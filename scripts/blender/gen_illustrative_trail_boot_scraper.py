@@ -5,6 +5,7 @@ Append `-- --replaceable-brush` to export the bolted brush-block variant.
 Append `-- --splayed-bristles` to export the standalone detailed variant.
 Append `-- --surface-finishes` to export that variant with separate metal and matte surfaces.
 Append `-- --anchor-washers` to export the surface-finish variant with seated washers.
+Append `-- --chamfered-cheeks` to ease the upper edges of both side supports.
 """
 
 import argparse
@@ -27,10 +28,12 @@ SURFACE_FINISHES_FILENAME = "trail-boot-scraper-illustrative-surface-finishes.gl
 
 
 ANCHOR_WASHERS_FILENAME = "trail-boot-scraper-illustrative-anchor-washers.glb"
+CHAMFERED_CHEEKS_FILENAME = "trail-boot-scraper-illustrative-chamfered-cheeks.glb"
 
 
 def main(*, replaceable_brush=False, splayed_bristles=False, surface_finishes=False,
-         anchor_washers=False):
+         anchor_washers=False, chamfered_cheeks=False):
+    anchor_washers = anchor_washers or chamfered_cheeks
     surface_finishes = surface_finishes or anchor_washers
     splayed_bristles = splayed_bristles or surface_finishes
     replaceable_brush = replaceable_brush or splayed_bristles
@@ -49,7 +52,12 @@ def main(*, replaceable_brush=False, splayed_bristles=False, surface_finishes=Fa
         rim = [edge for edge in foot.edges if all(vertex.co.z > 0.011 for vertex in edge.verts)]
         bmesh.ops.bevel(foot, geom=rim, offset=0.003, segments=1, affect="EDGES")
         add_part(mesh, colors, foot, painted_steel)
-        add_part(mesh, colors, make_box(0.032, 0.242, 0.068, (x, 0, 0.045)), painted_steel)
+        cheek = make_box(0.032, 0.242, 0.068, (x, 0, 0.045))
+        if chamfered_cheeks:
+            # Break the exposed top perimeter while retaining the flat mounting face.
+            rim = [edge for edge in cheek.edges if all(vertex.co.z > 0.078 for vertex in edge.verts)]
+            bmesh.ops.bevel(cheek, geom=rim, offset=0.004, segments=1, affect="EDGES")
+        add_part(mesh, colors, cheek, painted_steel)
         for y in (-0.139, 0.139):
             head_center = 0.015
             if anchor_washers:
@@ -117,9 +125,14 @@ def main(*, replaceable_brush=False, splayed_bristles=False, surface_finishes=Fa
     if splayed_bristles:
         filename = SPLAYED_BRISTLES_FILENAME
     if surface_finishes:
+        if chamfered_cheeks:
+            filename = CHAMFERED_CHEEKS_FILENAME
+        elif anchor_washers:
+            filename = ANCHOR_WASHERS_FILENAME
+        else:
+            filename = SURFACE_FINISHES_FILENAME
         finalize_and_export(
-            ANCHOR_WASHERS_FILENAME if anchor_washers else SURFACE_FINISHES_FILENAME,
-            mesh, colors,
+            filename, mesh, colors,
             roughness=0.55, metallic=0.65, illustrative=True,
             finishes=(("Matte paint, wood and bristles",
                        (painted_steel, brush_wood, *bristle_colors), 0.84, 0.0),),
@@ -136,7 +149,9 @@ if __name__ == "__main__":
     variants.add_argument("--splayed-bristles", action="store_true")
     variants.add_argument("--surface-finishes", action="store_true")
     variants.add_argument("--anchor-washers", action="store_true")
+    variants.add_argument("--chamfered-cheeks", action="store_true")
     script_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     args = parser.parse_args(script_args)
     main(replaceable_brush=args.replaceable_brush, splayed_bristles=args.splayed_bristles,
-         surface_finishes=args.surface_finishes, anchor_washers=args.anchor_washers)
+         surface_finishes=args.surface_finishes, anchor_washers=args.anchor_washers,
+         chamfered_cheeks=args.chamfered_cheeks)

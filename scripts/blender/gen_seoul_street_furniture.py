@@ -22,6 +22,7 @@ Usage:
   /usr/bin/blender --background --python scripts/blender/gen_seoul_street_furniture.py
   Append `-- --illustrative-gray-fence-collars` to export only the unplaced fence variant.
   Append `-- --illustrative-fence-base-fasteners` to export the unplaced bolted-base variant.
+  Append `-- --illustrative-fence-rounded-bollard-caps` to export the unplaced rounded-cap variant.
 """
 import math
 import os
@@ -321,9 +322,11 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
 
 # ── 1. Seoul Pedestrian Safety Fence + Twin Bollards (보행자 안전펜스 + 화강석/탄성 볼라드) ──
 def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=False,
-                             gray_fence_collars=False, fence_base_fasteners=False):
+                             gray_fence_collars=False, fence_base_fasteners=False,
+                             rounded_bollard_caps=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
+    fence_base_fasteners = fence_base_fasteners or rounded_bollard_caps
     gray_fence_collars = gray_fence_collars or fence_base_fasteners
     eased_top_strip = eased_top_strip or gray_fence_collars
 
@@ -379,10 +382,18 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         add_part(bm, cmap, make_cyl(0.077, 0.077, 0.038, 8, (bx, 0.0, 0.66), cap=False), SAFETY_YLW, smooth=True)
         add_part(bm, cmap, make_cyl(0.078, 0.078, 0.055, 8, (bx, 0.0, 0.71), cap=False), REFL_SILV, smooth=True)
         # Rounded shock-absorbing polyurethane dome cap (z = 0.75 .. 0.85m)
-        add_part(bm, cmap, make_cyl(0.076, 0.042, 0.10, 8, (bx, 0.0, 0.80)), RUBBER_CAP, smooth=True)
+        cap = make_cyl(0.076, 0.042, 0.10, 8, (bx, 0.0, 0.80))
+        if rounded_bollard_caps:
+            # Ease only the upper rim so the cap still seats at the original band.
+            rim = next(face for face in cap.faces if face.normal.z > 0.99)
+            bmesh.ops.bevel(cap, geom=list(rim.edges), offset=0.012,
+                           segments=3, profile=0.5, affect='EDGES')
+        add_part(bm, cmap, cap, RUBBER_CAP, smooth=True)
 
     if differentiated_finishes or eased_top_strip:
-        if fence_base_fasteners:
+        if rounded_bollard_caps:
+            filename = "seoul-bollard-fence-illustrative-rounded-bollard-caps.glb"
+        elif fence_base_fasteners:
             filename = "seoul-bollard-fence-illustrative-base-fasteners.glb"
         elif gray_fence_collars:
             filename = "seoul-bollard-fence-illustrative-gray-collars.glb"
@@ -660,6 +671,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-rounded-bollard-caps" in sys.argv:
+        build_seoul_bollard_fence(rounded_bollard_caps=True)
+        return
     if "--illustrative-fence-base-fasteners" in sys.argv:
         build_seoul_bollard_fence(fence_base_fasteners=True)
         return

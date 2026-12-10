@@ -2,6 +2,7 @@
 
 Run with blender -b --factory-startup --python-exit-code 1 -P <this script>.
 Append -- --strainer to export the separate drain-strainer variant.
+Append -- --swept-waste to export the strainer variant with a curved waste outlet.
 """
 
 from math import cos, pi, sin
@@ -148,11 +149,46 @@ def drain_strainer():
     return mesh
 
 
-def main(strainer=False):
+def swept_waste():
+    """Join the drain tail and wall return with a continuous quarter bend."""
+    mesh = bmesh.new()
+    bend_radius = .045
+    return_height = .653
+    profile = [(BOWL_CENTER, .734, 0, .020)]
+    for step in range(7):
+        turn = step * pi / 12
+        y = BOWL_CENTER + bend_radius * (1 - cos(turn))
+        z = return_height + bend_radius * (1 - sin(turn))
+        profile.append((y, z, turn, .019))
+    profile.append((0, return_height, pi / 2, .019))
+
+    sides = 12
+    rings = []
+    for y, z, turn, radius in profile:
+        ring = []
+        for side in range(sides):
+            angle = side * 2 * pi / sides
+            offset = radius * sin(angle)
+            ring.append(mesh.verts.new((radius * cos(angle),
+                                        y + offset * cos(turn), z + offset * sin(turn))))
+        rings.append(ring)
+
+    for first, second in zip(rings, rings[1:]):
+        for side in range(sides):
+            next_side = (side + 1) % sides
+            mesh.faces.new((first[side], first[next_side],
+                            second[next_side], second[side]))
+    mesh.faces.new(rings[0])
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def main(strainer=False, with_swept_waste=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     bowl_shell(mesh, colors)
-    if strainer:
+    if strainer or with_swept_waste:
         add_part(mesh, colors, drain_strainer(), (.48, .51, .51))
 
     # Mounting plane is Blender Y=0. The front faces Blender -Y (glTF +Z).
@@ -170,18 +206,25 @@ def main(strainer=False):
     add_part(mesh, colors, make_cyl(.013, .013, .021, 10, (0, -.057, 1.024)), RIM)
     add_part(mesh, colors, make_box(.064, .018, .009, (.020, -.057, 1.038)), RIM)
 
-    # Short waste tail and return disappear at the wall.
-    add_part(mesh, colors, make_cyl(.020, .023, .087, 12, (0, BOWL_CENTER, .690)), WASTE)
-    outlet = make_cyl(.019, .019, .222, 12, (0, -.111, .653), WALL_NORMAL)
-    add_part(mesh, colors, outlet, WASTE, smooth=True)
+    if with_swept_waste:
+        add_part(mesh, colors, swept_waste(), WASTE, smooth=True)
+        filename = FILENAME.replace(".glb", "-swept-waste.glb")
+    else:
+        # Short waste tail and return disappear at the wall.
+        add_part(mesh, colors, make_cyl(.020, .023, .087, 12, (0, BOWL_CENTER, .690)), WASTE)
+        outlet = make_cyl(.019, .019, .222, 12, (0, -.111, .653), WALL_NORMAL)
+        add_part(mesh, colors, outlet, WASTE, smooth=True)
+        filename = FILENAME.replace(".glb", "-drain-strainer.glb") if strainer else FILENAME
 
-    filename = FILENAME.replace(".glb", "-drain-strainer.glb") if strainer else FILENAME
     finalize_and_export(filename, mesh, colors, roughness=.38, metallic=.68,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--strainer", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--strainer", action="store_true")
+    variants.add_argument("--swept-waste", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(strainer=parser.parse_args(args).strainer)
+    options = parser.parse_args(args)
+    main(strainer=options.strainer, with_swept_waste=options.swept_waste)

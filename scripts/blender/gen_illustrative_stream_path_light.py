@@ -4,6 +4,7 @@ blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustr
 Append -- --chamfered-housing to export the separate chamfered variant.
 Append -- --eased-plinth to export that housing with a chamfered footing.
 Append -- --lens-gasket to export a separate preview with a sealed diffuser.
+Append -- --aperture-hood to export a separate preview with a projecting brow.
 """
 import argparse
 import math
@@ -30,7 +31,7 @@ DIFFUSER_EDGE = (0.52, 0.45, 0.33)
 LENS = (0.88, 0.76, 0.53)
 
 
-def add_housing(mesh, colors, chamfer, lens_gasket):
+def add_housing(mesh, colors, chamfer, lens_gasket, aperture_hood):
     def corners(half_width, bottom, top, bottom_y, top_y, color):
         ring = []
         for xyz in ((-half_width, bottom_y, bottom), (half_width, bottom_y, bottom),
@@ -55,6 +56,12 @@ def add_housing(mesh, colors, chamfer, lens_gasket):
     casing.append(front)
     mouth = corners(0.054, 0.668, 0.768, -0.080, -0.080, HOUSING)
     inset = corners(0.044, 0.720, 0.794, 0.038, -0.002, REVEAL)
+    opening = [mouth]
+    if aperture_hood:
+        # Keep the sill on its original slope. Fold the upper edge down and out
+        # to cast a small shadow into the opening above the tilted diffuser.
+        opening.append(corners(0.052, 0.6784, 0.750, -0.0564, -0.092, HOUSING))
+    opening.append(inset)
     # A muted shoulder gives the lens a visible edge set back from the reveal.
     shoulder = corners(0.036, 0.727, 0.787, 0.0342, 0.0018, DIFFUSER_EDGE)
     diffuser = corners(0.033, 0.730, 0.784, 0.0356, 0.0064, LENS)
@@ -80,7 +87,7 @@ def add_housing(mesh, colors, chamfer, lens_gasket):
     cover = corners(0.042, 0.113, 0.343, 0.068, 0.068, SERVICE_COVER)
 
     for rings in ((cover, gasket_inner, gasket_outer, seam, back),
-                  (*casing, mouth, inset, *lens_rings)):
+                  (*casing, *opening, *lens_rings)):
         for outer, inner in zip(rings, rings[1:]):
             for index in range(4):
                 next_index = (index + 1) % 4
@@ -103,16 +110,19 @@ def main():
     variant.add_argument("--chamfered-housing", action="store_true")
     variant.add_argument("--eased-plinth", action="store_true")
     variant.add_argument("--lens-gasket", action="store_true")
+    variant.add_argument("--aperture-hood", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_housing(mesh, colors,
                 chamfer=0.005 if args.chamfered_housing or args.eased_plinth else 0,
-                lens_gasket=args.lens_gasket)
+                lens_gasket=args.lens_gasket, aperture_hood=args.aperture_hood)
     footing = make_box(0.20, 0.22, 0.08, (0, 0, -0.03))
     suffix = "-chamfered-housing" if args.chamfered_housing else ""
     if args.lens_gasket:
         suffix = "-lens-gasket"
+    if args.aperture_hood:
+        suffix = "-aperture-hood"
     if args.eased_plinth:
         # Break the exposed top arris while keeping the mounting seat level.
         top_edges = [edge for edge in footing.edges

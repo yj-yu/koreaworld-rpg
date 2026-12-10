@@ -2,6 +2,7 @@
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_trench_drain.py
 Append -- --lift-slots to export the standalone review variant.
+Append -- --concrete-channel to export the lift-slot variant with a matte liner.
 """
 
 import sys
@@ -16,6 +17,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "seoul-trench-drain-illustrative.glb"
 LIFT_SLOT_FILENAME = "seoul-trench-drain-illustrative-lift-slots.glb"
+CONCRETE_FILENAME = "seoul-trench-drain-illustrative-concrete-channel.glb"
 FRAME = (0.32, 0.35, 0.36)
 CHANNEL = (0.16, 0.18, 0.18)
 STEEL = (0.49, 0.53, 0.54)
@@ -86,11 +88,17 @@ def build_drain(*, lift_slots=False):
 
 def main():
     clear_scene()
-    lift_slots = "--" in sys.argv and "--lift-slots" in sys.argv[sys.argv.index("--") + 1:]
-    mesh, colors = build_drain(lift_slots=lift_slots)
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else ()
+    concrete_channel = "--concrete-channel" in args
+    lift_slots = concrete_channel or "--lift-slots" in args
     filename = LIFT_SLOT_FILENAME if lift_slots else FILENAME
+    finishes = ()
+    if concrete_channel:
+        filename = CONCRETE_FILENAME
+        finishes = (("MatteConcreteChannel", (CHANNEL,), 0.86, 0.0),)
+    mesh, colors = build_drain(lift_slots=lift_slots)
     finalize_and_export(filename, mesh, colors, roughness=0.57, metallic=0.48,
-                        illustrative=True)
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":

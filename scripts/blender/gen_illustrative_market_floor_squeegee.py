@@ -3,6 +3,7 @@
 Run with blender -b --factory-startup --python-exit-code 1 -P <this script>.
 Append -- --blockout /tmp/before.glb to export the comparison blockout.
 Append -- --hanging-eye to export a separate grip variant.
+Append -- --blade-cassette to export a separate two-piece head variant.
 """
 import argparse
 from math import cos, sin, tau
@@ -20,7 +21,9 @@ from gen_seoul_street_furniture import (
 
 FILENAME = "seoul-market-floor-squeegee-illustrative.glb"
 HANGING_EYE_FILENAME = "seoul-market-floor-squeegee-illustrative-hanging-eye.glb"
+BLADE_CASSETTE_FILENAME = "seoul-market-floor-squeegee-illustrative-blade-cassette.glb"
 HOUSING = (0.21, 0.43, 0.39)
+CASSETTE = (0.29, 0.34, 0.31)
 RUBBER = (0.17, 0.18, 0.17)
 SHAFT = (0.61, 0.64, 0.63)
 GRIP = (0.19, 0.31, 0.28)
@@ -72,7 +75,7 @@ def grip_eye(tip, axis):
     return part
 
 
-def build(blockout, hanging_eye=False):
+def build(blockout, hanging_eye=False, blade_cassette=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     base = Vector((0, 0, 0.052))
@@ -87,11 +90,20 @@ def build(blockout, hanging_eye=False):
         add_part(mesh, colors, make_box(0.46, 0.064, 0.055, (0, 0, 0.0275)), HOUSING)
         shaft_section(0.88, 1.0, 0.015, GRIP)
     else:
+        carrier_bottom = 0.033 if blade_cassette else 0.026
         carrier = head_section(0.46, (
-            (-0.033, 0.026), (0.033, 0.026), (0.033, 0.041),
+            (-0.033, carrier_bottom), (0.033, carrier_bottom), (0.033, 0.041),
             (0.025, 0.052), (-0.025, 0.052), (-0.033, 0.041),
         ))
         add_part(mesh, colors, carrier, HOUSING)
+        if blade_cassette:
+            # Inset the removable rail beneath the carrier and bevel its
+            # lower shoulders. Both wiping lips seat inside this rail.
+            cassette = head_section(0.452, (
+                (-0.026, 0.022), (0.026, 0.022), (0.031, 0.026),
+                (0.031, 0.035), (-0.031, 0.035), (-0.031, 0.026),
+            ))
+            add_part(mesh, colors, cassette, CASSETTE)
 
         # The exposed wiping edges narrow toward the floor. The slot stays
         # open below the carrier so the blades read separately from the end.
@@ -123,9 +135,16 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--blockout", type=Path)
     variant.add_argument("--hanging-eye", action="store_true")
+    variant.add_argument("--blade-cassette", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    mesh, colors = build(blockout=args.blockout is not None, hanging_eye=args.hanging_eye)
+    mesh, colors = build(
+        blockout=args.blockout is not None,
+        hanging_eye=args.hanging_eye,
+        blade_cassette=args.blade_cassette,
+    )
     filename = HANGING_EYE_FILENAME if args.hanging_eye else FILENAME
+    if args.blade_cassette:
+        filename = BLADE_CASSETTE_FILENAME
     if args.blockout:
         filename = str(args.blockout.resolve())
     finalize_and_export(filename, mesh, colors, roughness=0.73, metallic=0.0, illustrative=True)

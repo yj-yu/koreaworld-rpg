@@ -1,4 +1,8 @@
-"""Export an original, unplaced market wash basin (시장 다라이)."""
+"""Export an original, unplaced market wash basin (시장 다라이).
+
+Append `-- --foot-ring` to export the variant with a recessed underside.
+"""
+import argparse
 from math import cos, sin, tau
 from pathlib import Path
 import sys
@@ -11,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 
 FILENAME = "seoul-market-basin-illustrative.glb"
+FOOT_RING_FILENAME = "seoul-market-basin-illustrative-foot-ring.glb"
 SEGMENTS = 24
 GREEN = (0.19, 0.40, 0.29)
 RIM = (0.23, 0.45, 0.33)
@@ -31,12 +36,21 @@ PROFILE = (
 )
 
 
-def main():
+def main(foot_ring=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     rings = []
+    profile = PROFILE
+    if foot_ring:
+        # Trace the recessed underside outward to the original outer heel.
+        profile = (
+            (0.137, 0.005, GREEN),
+            (0.141, 0.002, GREEN),
+            (0.143, 0.000, GREEN),
+            *PROFILE,
+        )
     # Follow the shell from the underside, over the lip and down to the inner floor.
-    for radius, height, color in PROFILE:
+    for radius, height, color in profile:
         ring = []
         for segment in range(SEGMENTS):
             angle = tau * segment / SEGMENTS
@@ -54,9 +68,13 @@ def main():
             face.smooth = True
     mesh.faces.new(rings[-1])
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.52, metallic=0,
+    filename = FOOT_RING_FILENAME if foot_ring else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.52, metallic=0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--foot-ring", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(foot_ring=args.foot_ring)
