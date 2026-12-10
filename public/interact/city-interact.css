@@ -38,3 +38,5 @@
 .ci-win-tabs button { padding: 4px 10px; border-radius: 99px; border: 1px solid #475569; background: transparent; color: #e2e8f0; font: inherit; cursor: pointer; }
 .ci-win-tabs button.on { background: #03c75a; border-color: #03c75a; color: #fff; font-weight: 700; }
 .ci-win-tabs span { margin-left: auto; }
+/* 가게 안에서는 바깥 안내(지하철역 입구 등)를 숨김 */
+.ci-inside #seoul-metro-prompt, .ci-inside #npc-prompt { display: none !important; }

@@ -1,7 +1,9 @@
 """Export an original, unplaced alley service enclosure in meters.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_alley_service_box.py
+Pass -- --slotted-latch to export the recessed-drive variant.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -15,12 +17,47 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
 
 FILENAME = "seoul-alley-service-box-illustrative.glb"
+SLOTTED_FILENAME = "seoul-alley-service-box-illustrative-slotted-latch.glb"
 COAT = (0.54, 0.59, 0.55)
 SEAM = (0.24, 0.27, 0.25)
 HARDWARE = (0.37, 0.40, 0.38)
 
 
-def build():
+def add_slotted_latch(mesh, colors):
+    # Rings progress from the back of the bezel to the floor of the drive.
+    # Flatten the slot's long sides without introducing sharp corners.
+    sections = (
+        (-0.1480, 0.0120, 0.0120, 1, HARDWARE),
+        (-0.1520, 0.0120, 0.0120, 1, HARDWARE),
+        (-0.1535, 0.0105, 0.0105, 1, HARDWARE),
+        (-0.1535, 0.0051, 0.0018, 0.5, HARDWARE),
+        (-0.1530, 0.0047, 0.0014, 0.5, HARDWARE),
+        (-0.1518, 0.0047, 0.0014, 0.5, SEAM),
+    )
+    rings = []
+    for y, half_width, half_height, exponent, color in sections:
+        ring = []
+        for side in range(16):
+            angle = side * math.tau / 16
+            u, v = math.cos(angle), math.sin(angle)
+            x = 0.113 + half_width * math.copysign(abs(u) ** exponent, u)
+            z = -0.017 + half_height * math.copysign(abs(v) ** exponent, v)
+            vertex = mesh.verts.new((x, y, z))
+            ring.append(vertex)
+            colors[vertex] = color
+        rings.append(ring)
+
+    faces = [mesh.faces.new(reversed(rings[0]))]
+    for outer, inner in zip(rings, rings[1:]):
+        for index in range(len(outer)):
+            following = (index + 1) % len(outer)
+            faces.append(mesh.faces.new(
+                (outer[index], outer[following], inner[following], inner[index])))
+    faces.append(mesh.faces.new(rings[-1]))
+    bmesh.ops.recalc_face_normals(mesh, faces=faces)
+
+
+def build(slotted_latch=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -71,15 +108,21 @@ def build():
             knuckle = make_cyl(0.006, 0.006, 0.010, 8, (hinge_x, hinge_y, z))
             add_part(mesh, colors, knuckle, HARDWARE)
 
-    # A small recessed-looking quarter-turn latch, seated against the door.
-    axis = Matrix.Rotation(math.pi / 2, 3, "X")
-    bezel = make_cyl(0.012, 0.012, 0.004, 10, (0.113, -0.150, -0.017), rot=axis)
-    add_part(mesh, colors, bezel, HARDWARE)
-    box((0.009, 0.001, 0.0025), (0.113, -0.152, -0.017), SEAM)
+    if slotted_latch:
+        add_slotted_latch(mesh, colors)
+    else:
+        axis = Matrix.Rotation(math.pi / 2, 3, "X")
+        bezel = make_cyl(0.012, 0.012, 0.004, 10, (0.113, -0.150, -0.017), rot=axis)
+        add_part(mesh, colors, bezel, HARDWARE)
+        box((0.009, 0.001, 0.0025), (0.113, -0.152, -0.017), SEAM)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.73,
+    filename = SLOTTED_FILENAME if slotted_latch else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.73,
                         metallic=0.0, illustrative=True)
 
 
 if __name__ == "__main__":
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--slotted-latch", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    build(args.slotted_latch)
