@@ -37,10 +37,10 @@ const tiles = fs.readdirSync(DIR).filter(f => /^height_-?\d+_-?\d+\.bin$/.test(f
 let gx0 = Infinity, gz0 = Infinity, gx1 = -Infinity, gz1 = -Infinity;
 for (const { d } of tiles) { gx0 = Math.min(gx0, d.x0); gz0 = Math.min(gz0, d.z0); gx1 = Math.max(gx1, d.x0 + (d.n - 1) * CELL); gz1 = Math.max(gz1, d.z0 + (d.n - 1) * CELL); }
 const nx = Math.round((gx1 - gx0) / CELL) + 1, nz = Math.round((gz1 - gz0) / CELL) + 1, N = nx * nz;
-const C = new Uint8Array(N).fill(255);
+const C = new Uint8Array(N).fill(255); // a halo copy that is not 6 wins, so a merge that kept the paint in only some copies is repainted everywhere
 for (const { d } of tiles) {
   const oi = Math.round((d.x0 - gx0) / CELL), oj = Math.round((d.z0 - gz0) / CELL);
-  for (let j = 0; j < d.n; j++) for (let i = 0; i < d.n; i++) { const g = (oj + j) * nx + oi + i; if (C[g] === 255) C[g] = d.cover[j * d.n + i]; }
+  for (let j = 0; j < d.n; j++) for (let i = 0; i < d.n; i++) { const g = (oj + j) * nx + oi + i; const c = d.cover[j * d.n + i]; if (C[g] === 255 || C[g] === 6) C[g] = c; }
 }
 
 function chamfer(seed) {
