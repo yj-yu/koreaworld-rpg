@@ -7,6 +7,7 @@ Pass -- --gutter-bead to export the purlin variant with a formed gutter rim.
 Pass -- --slim-beams to export the gutter-bead variant with shallower crossbeams.
 Pass -- --chamfered-plinths to export the slim-beam variant with eased footing tops.
 Pass -- --pipe-collars to export the chamfered-plinth variant with downpipe collars.
+Pass -- --matte-roof to export the pipe-collar variant with matte painted roofing.
 """
 import math
 import sys
@@ -29,6 +30,7 @@ GUTTER_BEAD_FILENAME = "park-rain-shelter-illustrative-gutter-bead.glb"
 SLIM_BEAMS_FILENAME = "park-rain-shelter-illustrative-slim-beams.glb"
 CHAMFERED_PLINTHS_FILENAME = "park-rain-shelter-illustrative-chamfered-plinths.glb"
 PIPE_COLLARS_FILENAME = "park-rain-shelter-illustrative-pipe-collars.glb"
+MATTE_ROOF_FILENAME = "park-rain-shelter-illustrative-matte-roof.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -204,7 +206,8 @@ def make_knee_brace(x, side):
 
 def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
          gutter_bead=False, slim_beams=False, chamfered_plinths=False,
-         pipe_collars=False):
+         pipe_collars=False, matte_roof=False):
+    pipe_collars = pipe_collars or matte_roof
     chamfered_plinths = chamfered_plinths or pipe_collars
     slim_beams = slim_beams or chamfered_plinths
     gutter_bead = gutter_bead or slim_beams
@@ -324,8 +327,14 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
         filename = CHAMFERED_PLINTHS_FILENAME
     if pipe_collars:
         filename = PIPE_COLLARS_FILENAME
+    finishes = ()
+    if matte_roof:
+        filename = MATTE_ROOF_FILENAME
+        # The visible surface is paint over steel. Keep the coated panels,
+        # seams and folded flashing on the same low-gloss finish.
+        finishes = (("Matte roof paint", (PANEL, SEAM), 0.94, 0.0),)
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
-                        illustrative=True)
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
@@ -334,4 +343,4 @@ if __name__ == "__main__":
          knee_braces="--knee-braces" in args, purlins="--purlins" in args,
          gutter_bead="--gutter-bead" in args, slim_beams="--slim-beams" in args,
          chamfered_plinths="--chamfered-plinths" in args,
-         pipe_collars="--pipe-collars" in args)
+         pipe_collars="--pipe-collars" in args, matte_roof="--matte-roof" in args)
