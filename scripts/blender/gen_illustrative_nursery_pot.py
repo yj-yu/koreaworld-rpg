@@ -13,6 +13,7 @@ import gen_seoul_street_furniture as furniture
 FILENAME = "seoul-nursery-pot-illustrative.glb"
 ROLLED_RIM_FILENAME = "seoul-nursery-pot-illustrative-rolled-rim.glb"
 MOLDED_FOOT_FILENAME = "seoul-nursery-pot-illustrative-molded-foot.glb"
+STACKING_LEDGE_FILENAME = "seoul-nursery-pot-illustrative-stacking-ledge.glb"
 SIDES = 24
 PLASTIC = (0.25, 0.25, 0.24)
 
@@ -41,9 +42,21 @@ MOLDED_FOOT_PROFILE = ROLLED_RIM_PROFILE[:1] + (
     (0.0337, 0.0100), (0.0332, 0.0110),
 ) + ROLLED_RIM_PROFILE[2:]
 
+# Insert a shoulder in the inner wall. The next pot's foot rests here
+# before its tapered wall can wedge against the receiving pot.
+INNER_FLOOR = (0.031, 0.006)
+INNER_FLOOR_INDEX = MOLDED_FOOT_PROFILE.index(INNER_FLOOR)
+STACKING_LEDGE_PROFILE = (
+    MOLDED_FOOT_PROFILE[:INNER_FLOOR_INDEX]
+    + ((0.0339, 0.020), (0.0314, 0.020))
+    + MOLDED_FOOT_PROFILE[INNER_FLOOR_INDEX:]
+)
 
 def molded_pot(profile=PROFILE):
     mesh = bmesh.new()
+    flat_faces = {len(profile) - 5, len(profile) - 3}
+    if profile is STACKING_LEDGE_PROFILE:
+        flat_faces.add(INNER_FLOOR_INDEX)
     rings = []
     for ring_index, (radius, height) in enumerate(profile):
         ring = []
@@ -62,7 +75,7 @@ def molded_pot(profile=PROFILE):
         for side in range(SIDES):
             following = (side + 1) % SIDES
             face = mesh.faces.new((lower[side], lower[following], upper[following], upper[side]))
-            face.smooth = ring_index not in (len(profile) - 5, len(profile) - 3)
+            face.smooth = ring_index not in flat_faces
     return mesh
 
 
@@ -73,6 +86,7 @@ def main():
     style.add_argument("--blockout", action="store_true", help="export the solid comparison mesh")
     style.add_argument("--rolled-rim", action="store_true", help="export the unplaced rolled-rim variant")
     style.add_argument("--molded-foot", action="store_true", help="export the rolled-rim pot with a reinforced foot")
+    style.add_argument("--stacking-ledge", action="store_true", help="export the molded-foot pot with an internal nesting stop")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     furniture.clear_scene()
     if args.blockout:
@@ -80,6 +94,9 @@ def main():
         mesh = furniture.make_cyl(0.032, 0.0475, 0.076, SIDES, (0, 0, 0.038))
         for face in mesh.faces:
             face.smooth = len(face.verts) == 4
+    elif args.stacking_ledge:
+        filename = STACKING_LEDGE_FILENAME
+        mesh = molded_pot(STACKING_LEDGE_PROFILE)
     elif args.molded_foot:
         filename = MOLDED_FOOT_FILENAME
         mesh = molded_pot(MOLDED_FOOT_PROFILE)

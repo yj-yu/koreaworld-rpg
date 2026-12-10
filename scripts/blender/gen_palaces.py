@@ -605,8 +605,42 @@ def building(b, r, idx_total):
                 box(F, -2.8, 2.8, min(d0, d0 + front * 0.35), max(d0, d0 + front * 0.35), gmin - 0.4, ytop - (s + 1) * (ytop - gmin) / 4, C_STONE_D, 'ashlar', tile=4.0)
             add_coll(F, fu0, fu1, fv0, fv1, ytop)
         floor = gmax + 1.05 * wt + hs
-    box(F, -ws, ws, -ds, ds, gmin - 0.6, floor, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
-    if kind not in ('corridor',):
+    fort = b.get('fort', 0)
+    if fort:
+        # 도성 문루 석축 (홍예 통로 하나, 위에 여장): 성곽 방향 u, 통로 방향 v
+        bu, bv = W / 2 + 4.5, D / 2 + 1.7
+        ytop = gmax + fort
+        ow = min(2.3, W * 0.18)
+        oh = gmin + min(fort - 0.9, ow + 2.6)
+        yb = gmin - 3.0
+        box(F, -bu, -ow, -bv, bv, yb, ytop, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
+        box(F, ow, bu, -bv, bv, yb, ytop, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
+        box(F, -ow, ow, -bv, bv, oh, ytop, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP, bottom=True)
+        # 홍예 반원 머리: 통로 위를 얇은 조각으로 채워 반지름 ow 반원 (홍예 기석 띠는 어두운 돌)
+        nsl = 10
+        for i in range(nsl):
+            u0, u1 = -ow + 2 * ow * i / nsl, -ow + 2 * ow * (i + 1) / nsl
+            uc = (u0 + u1) / 2
+            yb0 = oh - ow + math.sqrt(max(0.0, ow * ow - uc * uc))
+            box(F, u0, u1, -bv, bv, yb0, oh, C_STONE, 'ashlar', tile=4.0, bottom=True, top=False, sides=(1, 1, 0, 0))
+            yr = yb0 + 0.45
+            for vv in (-bv - 0.04, bv - 0.01):
+                box(F, u0, u1, vv, vv + 0.05, yb0, min(oh, yr), C_STONE_D, 'ashlar', tile=4.0, top=False)
+        FAR.append(('b', r['x'], gmin - 0.5, r['z'], 2 * bu, ytop + 1.1 - gmin + 0.5, 2 * bv, -r['a']))
+        add_coll(F, -bu, -ow, -bv, bv, ytop)
+        add_coll(F, ow, bu, -bv, bv, ytop)
+        # 여장 (석축 위 낮은 담): 네 변, 문루 바로 앞뒤는 비운다
+        pt, ph = 0.6, 1.1
+        for v0, v1 in ((-bv, -bv + pt), (bv - pt, bv)):
+            box(F, -bu, -W / 2 - 0.4, v0, v1, ytop, ytop + ph, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
+            box(F, W / 2 + 0.4, bu, v0, v1, ytop, ytop + ph, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
+        for u0, u1 in ((-bu, -bu + pt), (bu - pt, bu)):
+            box(F, u0, u1, -bv, bv, ytop, ytop + ph, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
+        floor = ytop + 0.35
+        box(F, -ws, ws, -ds, ds, ytop - 0.1, floor, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
+    else:
+        box(F, -ws, ws, -ds, ds, gmin - 0.6, floor, C_STONE, 'ashlar', tile=4.0, topcol=C_STONE_TOP)
+    if kind not in ('corridor',) and not fort:
         sv = ds if front > 0 else -ds
         nst = max(2, round((floor - gmin) / 0.22))
         sw = min(2.6, Wc / 6 + 0.8)

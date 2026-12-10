@@ -47,15 +47,16 @@ def node(script, payload):
 
 
 # ── 대상 자료 ──
-if AREA == 'myeongdong':
-    lines = [line_of(e) for e in SRC['segments'] if (e['name'] or '').startswith('명동') and '지하' not in e['name'] and e['class'] in ('residential', 'pedestrian', 'living_street')]
-    sb = sbox(*LAY['stall_box'])
+if AREA in ('myeongdong', 'namdaemun'):
+    PFX_ = LAY.get('prefix', '명동'); CLS_ = LAY.get('classes', ['residential', 'pedestrian', 'living_street'])
+    lines = [line_of(e) for e in SRC['segments'] if (e['name'] or '').startswith(PFX_) and '지하' not in e['name'] and e['class'] in CLS_]
+    sb = sbox(*LAY['stall_box']) if 'stall_box' in LAY else unary_union(lines).envelope.buffer(5)
     stall_lines = [g for e in SRC['segments'] if e['name'] in LAY['stall_streets'] for g in [line_of(e).intersection(sb)] if g.geom_type == 'LineString' and g.length > 8]
     zone = unary_union(lines).convex_hull.buffer(3)
 elif AREA == 'gangnam':
     gl = [line_of(e) for e in SRC['segments'] if e['name'] == '강남대로' and e['class'] == 'primary']
     zone = unary_union(gl).buffer(40)
-elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu'):
+elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro'):
     lines = [line_of(e) for e in SRC['segments'] if e.get('name') in LAY['streets'] and e['class'] in LAY['classes']]
     zone = unary_union([l.buffer(LAY['half_w'], cap_style=2) for l in lines])
     blds = unary_union([Polygon(ring_of(e['g'])).buffer(0) for e in SRC['buildings'] if e['g']['t'] != 'multi' and len(ring_of(e['g'])) > 2])
@@ -67,7 +68,7 @@ elif AREA in ('ddp', 'lotte-mall'):
     green = unary_union([p for c, p in lu if c in ('grass', 'garden', 'park') and p.area < 20000])
     zone = base.difference(blds.buffer(1.0)).difference(green.buffer(0.5))
 else:
-    park = [Polygon(ring_of(e['g'])) for e in SRC['land_use'] if e['class'] in ('grass', 'pedestrian') and e['g']['t'] != 'multi']
+    park = [Polygon(ring_of(e['g'])) for e in SRC['land_use'] if (e['class'] in ('grass', 'pedestrian') and 'park_name' not in LAY or e.get('name') == LAY.get('park_name')) and e['g']['t'] != 'multi']
     park = [p.buffer(0) for p in park if p.area > 300 and p.centroid.distance(Point(*LAY['park_center'])) < LAY['park_r']]
     zone = unary_union([p.buffer(20) for p in park])
 x0, z0, x1, z1 = zone.bounds
@@ -125,7 +126,7 @@ def stall(x, z, yaw, k):
     blob(GLOW, gx_, y + 2.05, gz_, 0.12, 0.12, 0.12, 0xffd890, jit=0.05, sub=0)
 
 
-if AREA == 'myeongdong':
+if AREA in ('myeongdong', 'namdaemun'):
     # 명동길, 명동8길 가운데 한 줄 노점 (서울시 노점 실명제 거리, 위치와 간격 추정)
     k = 0; sp = LAY['stall_step']
     for ln in stall_lines:
@@ -136,8 +137,8 @@ if AREA == 'myeongdong':
             stall(p.x, p.y, yaw, k); k += 1
     info['stalls'] = k
     # 보행 거리 가로등 (명동길 계열 중심선 따라 30 m, 추정)
-    n = 0; lb = sbox(*LAY['stall_box']).buffer(60)
-    for ln in lines:
+    n = 0; lb = sb.buffer(60)
+    for ln in (lines if LAY.get('lights', True) else []):
         for s in np.arange(10, ln.length - 5, 30.0):
             p = ln.interpolate(s); q = ln.interpolate(min(ln.length, s + 1.0))
             if big.buffer(4).contains(p) or not lb.contains(p): continue
@@ -203,7 +204,17 @@ elif AREA in ('ddp', 'lotte-mall'):
         box(STONE, bx_, bz_, 1.8, 0.5, y, y + 0.44, 0x8a6a4c); box(STONE, bx_, bz_, 1.9, 0.6, y, y + 0.12, 0x5a5650); b += 1
     info.update(lights=n, trees=t, benches=b, deck_m2=round(deckz.area))
     reclass = base.buffer(0) if LAY.get('reclass_from') else None
-elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu'):
+elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeong', 'euljiro'):
+    def plastic(x, z, yaw, k):
+        """을지로 노가리 골목 바깥 자리: 낮은 플라스틱 탁자, 등받이 없는 의자, 맥주 상자 (색과 배치 추정)."""
+        y = H(x, z) + 0.06; ca, sa = math.cos(yaw), math.sin(yaw)
+        box(STONE, x, z, 0.75, 0.75, y + 0.62, y + 0.66, [0xd8d4c8, 0x3a6ab0, 0xc8302a][k % 3], yaw=yaw)
+        for u, v in ((-0.3, -0.3), (0.3, -0.3), (-0.3, 0.3), (0.3, 0.3)):
+            box(STONE, x + u * ca - v * sa, z + u * sa + v * ca, 0.05, 0.05, y, y + 0.62, 0xb8b4a8, top=False)
+        for u, v in ((-0.7, 0), (0.7, 0), (0, -0.7), (0, 0.7)):
+            box(STONE, x + u * ca - v * sa, z + u * sa + v * ca, 0.32, 0.32, y, y + 0.42, [0x2a5ab0, 0xc83028, 0x2a8a4a][(k + int(u * 3 + v * 7)) % 3], yaw=yaw)
+        if k % 3 == 0:
+            box(STONE, x + 0.9 * sa, z - 0.9 * ca, 0.5, 0.35, y, y + 0.3, 0x1e6a3a, yaw=yaw); box(STONE, x + 0.9 * sa, z - 0.9 * ca, 0.5, 0.35, y + 0.3, y + 0.6, 0x1e6a3a, yaw=yaw)
     def terrace(x, z, yaw, k):
         """카페 바깥 자리: 둥근 탁자, 의자 둘, 파라솔 (모양과 위치 추정)."""
         y = H(x, z) + 0.06
@@ -236,7 +247,7 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu'):
             p = ln.interpolate(s_); q = ln.interpolate(min(ln.length, s_ + 1.0))
             if AREA not in ('garosugil', 'seongsu') and big.buffer(3).contains(p): continue
             yaw = math.atan2(q.y - p.y, q.x - p.x); nx_, nz_ = -math.sin(yaw), math.cos(yaw)
-            if AREA in ('garosugil', 'seongsu'):
+            if AREA in ('garosugil', 'seongsu', 'apgujeong', 'euljiro'):
                 for side in (-1, 1):
                     d = facade(p.x, p.y, nx_ * side, nz_ * side, 14)
                     cx_, cz_ = p.x + nx_ * side * d, p.y + nz_ * side * d
@@ -251,10 +262,14 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu'):
                             q3 = ln.interpolate(min(ln.length, s_ + LAY['step'] / 2))
                             K.light_pole(q3.x + nx_ * side * (e_ + 0.6), q3.y + nz_ * side * (e_ + 0.6), 6.0)
                     else:
-                        # 성수 연무장길: 건물 앞 카페 바깥 자리 (확률과 위치 추정)
+                        # 성수 연무장길, 압구정 로데오: 건물 앞 카페 바깥 자리 / 을지로: 골목 플라스틱 자리 (확률과 위치 추정)
                         if K.rng.random() < LAY['terrace_p']:
                             fx, fz = p.x + nx_ * side * (d - 0.9), p.y + nz_ * side * (d - 0.9)
-                            if not allr.contains(Point(fx, fz)): terrace(fx, fz, yaw, n)
+                            if AREA == 'euljiro': plastic(fx, fz, yaw, n)
+                            elif not allr.contains(Point(fx, fz)): terrace(fx, fz, yaw, n)
+                        if LAY.get('lamp_every') and n % LAY['lamp_every'] == 0:
+                            lx_, lz_ = p.x + nx_ * side * (d - 0.4), p.y + nz_ * side * (d - 0.4)
+                            if not allr.contains(Point(lx_, lz_)): K.light_pole(lx_, lz_, 5.5)
                 n += 1
                 continue
             if AREA == 'itaewon':
@@ -323,7 +338,7 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu'):
     reclass = zone.difference(big)
 else:
     # 여의도 한강공원 여의나루 입구: 공원 보행로(OSM footway, path) 흙색 → 포장 재분류 + 산책로 조명, 벤치 (간격 추정)
-    rl = [LineString(r['pts']) for r in roads_all if r['c'] in LAY['reclass_from'] and len(r['pts']) > 1]
+    rl = [LineString(r['pts']) for r in roads_all if r['c'] in set(LAY['reclass_from']) | {6} and len(r['pts']) > 1]
     print('park polys', len(park), 'zone', round(zone.area), 'paths', len(rl))
     n = b = 0
     for ln in rl:
@@ -339,6 +354,10 @@ else:
                 box(STONE, bx, bz, 1.8, 0.5, y, y + 0.42, 0x8a6a4c, yaw=yaw)
                 box(STONE, bx - math.sin(yaw) * -0.22, bz + math.cos(yaw) * -0.22, 1.8, 0.08, y + 0.42, y + 0.85, 0x8a6a4c, yaw=yaw)
                 b += 1
+            elif LAY.get('tree_p') and not allr.buffer(1.5).contains(Point(bx, bz)) and K.rng.random() < LAY['tree_p']:
+                tx_, tz_ = p.x - ox * 1.6, p.y - oz * 1.6   # 산책로 옆 나무 (경의선숲길 느티, 벚나무 줄, 위치 추정)
+                if not allr.buffer(1.5).contains(Point(tx_, tz_)):
+                    K.tree(tx_, tz_, H(tx_, tz_)); COLL.append([round(tx_ - 0.3 - AX, 2), round(tx_ + 0.3 - AX, 2), round(tz_ - 0.3 - AZ, 2), round(tz_ + 0.3 - AZ, 2), round(H(tx_, tz_) + 3, 2)])
     info.update(lights=n, benches=b)
     reclass = zone
 

@@ -29,7 +29,9 @@ export function mk(I, b, h) {
   }
   // SM 대입과 같은 작업 안에서 ready를 보내므로 첫 build 전에 준비가 끝난다
   self.postMessage({ type: 'ready' });
-  return (ch, ...X) => build(items, ch, X);
+  const f = (ch, ...X) => build(items, ch, X);
+  f.p = piers;
+  return f;
 }
 
 // 폴리라인 위 거리 s의 점, 방향, 높이
@@ -197,6 +199,49 @@ function build(items, ch, [B, ways]) {
       rails(Q, H, hw, 1.1);
       const m = along(Q, H, L * .5), g = ht(m[0], m[1]);
       if (m[2] - g > 2.4) box(B, m[0], g - .3, m[1], .5, m[2] - .5 - g, .5, steel, m[3], m[4], -1);
+    }
+  }
+}
+
+// 고가도로 교각 (가까운 청크, 워커 본체가 고가 상판마다 부른다): 32 m 간격, 땅에서 3.4 m 넘게 뜬 곳
+// 망치머리 모양 코핑(위 넓고 아래 좁은 육각 단면), 팔각 기둥(넓은 상판은 둘), 받침(교좌) 4개
+// openFn(x, z, y, ux, uz, 1): 다른 상판,한강 다리와 겹치는 자리면 참, onGround(x, z, pad): 땅 위 차도 위면 참
+const P8 = Array.from({ length: 8 }, (_, k) => [Math.cos((k + .5) * Math.PI / 4), Math.sin((k + .5) * Math.PI / 4)]);
+function column(B, x, z, r, y0, y1, c) {
+  for (let k = 0; k < 8; k++) {
+    const [ax, az] = P8[k], [bx, bz] = P8[(k + 1) & 7], nx = ax + bx, nz = az + bz, nl = hypot(nx, nz), sh = c.map(v => v * (.78 + .18 * nx / nl));
+    const v = (cx, cz, y, u) => B.v(x + cx * r, y, z + cz * r, nx / nl, 0, nz / nl, sh, -1, u, y - y0);
+    const a = v(ax, az, y0, 0), b = v(bx, bz, y0, 1), d = v(bx, bz, y1, 1), e = v(ax, az, y1, 0);
+    B.q(a, b, d, e);
+  }
+}
+// 단면 Q(가로 o, 높이 y)를 진행 방향 (ux, uz)로 길이 L만큼 민 기둥 (양 끝면 포함)
+function prism(B, x, z, ux, uz, y, Q, L, c) {
+  const nx = -uz, nz = ux, h = L / 2;
+  extrude(B, [[x - ux * h, z - uz * h], [x + ux * h, z + uz * h]], [y, y], Q.concat([Q[0]]), c);
+  for (const s of [1, -1]) {
+    const sh = c.map(v => v * (s > 0 ? .86 : .7)), vs = Q.map(([o, yy]) => B.v(x + ux * h * s + nx * o, y + yy, z + uz * h * s + nz * o, ux * s, 0, uz * s, sh, -1, o, yy));
+    for (let i = 1; i + 1 < vs.length; i++) s > 0 ? B.q(vs[0], vs[i], vs[i + 1], vs[i + 1]) : B.q(vs[0], vs[i + 1], vs[i], vs[i]);
+  }
+}
+function piers(B, P, ys, w, openFn, onGround) {
+  const conc = TB[8], cap = TB[8].map(v => min(1, v * 1.08)), brg = [.16, .16, .17];
+  for (let i = 1, acc = 0, nextP = 18; i + 1 < P.length; i++) {
+    acc += dir(P[i - 1], P[i])[2];
+    const [px, pz] = P[i];
+    if (acc < nextP || ys[i] - ht(px, pz) < 3.4) continue;
+    nextP = acc + 32;
+    const [ux, uz] = dir(P[i - 1], P[i + 1]), nx = -uz, nz = ux, capY = ys[i] - 2.45, two = w > 16, cols = two ? [-w * .22, w * .22] : [0];
+    const op = (x, z) => openFn(x, z, capY, nz, -nx, 1);
+    if (op(px, pz) || !two && onGround(px, pz, 1)) continue;
+    // 코핑: 윗면 폭 W, 아래 기둥 쪽으로 좁아짐 (높이 1.5 m, 깊이 1.9 m)
+    const W = min(w * .78, 13.5) / 2, bw = two ? W : min(W, 1.6);
+    prism(B, px, pz, ux, uz, capY - .4, [[-W, 1.5], [-W, .9], [-bw, 0], [bw, 0], [W, .9], [W, 1.5]].reverse(), 1.9, cap);
+    for (const o of [-W * .6, -W * .2, W * .2, W * .6]) box(B, px + nx * o, capY + 1.1, pz + nz * o, .55, .25, .55, brg, ux, uz, -1);
+    for (const co of cols) {
+      const cx = px + nx * co, cz = pz + nz * co;
+      if (op(cx, cz)) continue;
+      column(B, cx, cz, two ? .85 : 1.05, ht(cx, cz) - 2.5, capY - .3, conc);
     }
   }
 }
