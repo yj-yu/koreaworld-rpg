@@ -54,10 +54,24 @@ def rubber_stack():
     return ring_solid(rings)
 
 
+def rubber_finish(x):
+    """Shade the existing grooves and give each recycled pad a charcoal tone."""
+    pad_tones = (0.210, 0.232, 0.199, 0.221, 0.206, 0.229, 0.202, 0.218)
+    pad_position = (x + 0.20) / 0.05
+    seam = round(pad_position)
+    if 0 < seam < len(pad_tones) and abs(pad_position - seam) < 1e-5:
+        return (0.145, 0.145, 0.140)
+    tone = pad_tones[min(len(pad_tones) - 1, max(0, math.floor(pad_position)))]
+    return (tone, tone, tone - 0.01)
+
+
 def main(anchor_washers=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, rubber_stack(), (0.21, 0.21, 0.20))
+    if anchor_washers:
+        for vertex in mesh.verts:
+            colors[vertex] = rubber_finish(vertex.co.x)
 
     # Blender Y=0 is the wall plane. The rubber projects toward -Y.
     profile = ((0.20, -0.095), (0.209, -0.095), (0.209, -0.009),
