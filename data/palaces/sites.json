@@ -143,5 +143,21 @@
  "hwangudan": {
   "namedOnly": true,
   "_doc": "웨스틴조선 호텔과 붙어 있어 이름 있는 황궁우만 만들고 주변 청크 건물은 그대로 둔다"
+ },
+ "gate-hyehwamun": {
+  "namedOnly": true,
+  "noWalls": true
+ },
+ "gate-gwanghuimun": {
+  "namedOnly": true,
+  "noWalls": true
+ },
+ "gate-changuimun": {
+  "namedOnly": true,
+  "noWalls": true
+ },
+ "gate-sukjeongmun": {
+  "namedOnly": true,
+  "noWalls": true
  }
 }

@@ -10,7 +10,8 @@ LM_PATH = os.path.join(ROOT, 'public/data/landmarks-meta.json')
 NAMES = {'myeongdong-street': ('명동 노점 거리', '중구'), 'gangnam-street': ('강남대로 G-LIGHT 미디어폴', '강남구'),
          'yeouido-park-street': ('여의도한강공원 여의나루 입구', '영등포구'),
          'insadong-street': ('인사동길', '종로구'), 'itaewon-street': ('이태원 세계음식거리', '용산구'), 'hongdae-street': ('홍대 걷고싶은거리', '마포구'),
-         'garosugil-street': ('신사동 가로수길', '강남구'), 'seongsu-street': ('성수 연무장길', '성동구'), 'ddp-street': ('DDP 광장', '중구'), 'lotte-mall-street': ('롯데월드몰 광장', '송파구')}
+         'garosugil-street': ('신사동 가로수길', '강남구'), 'seongsu-street': ('성수 연무장길', '성동구'), 'ddp-street': ('DDP 광장', '중구'), 'lotte-mall-street': ('롯데월드몰 광장', '송파구'),
+         'apgujeong-street': ('압구정 로데오거리', '강남구'), 'yeonnam-street': ('연남동 경의선숲길', '마포구'), 'euljiro-street': ('을지로 노가리 골목', '중구'), 'namdaemun-street': ('남대문시장', '중구')}
 ws = json.load(open(WS_PATH)); lm = json.load(open(LM_PATH))
 heroes = [h for h in ws['heroLandmarks'] if h['id'] not in NAMES]
 metas = [e for e in lm['meta'] if e['id'] not in NAMES]

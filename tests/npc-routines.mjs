@@ -84,7 +84,7 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   let day = new Date(2026, 11, 10);
   const objs = { 'market-stall-awning': mk(1, [[10, 10]]), 'park-bench-lamp': mk(3, [[0, 0], [5, 0], [10, 0]]), 'bus-stops': mk(1, [[20, -20]]) }, added = [];
   const THREE = await import('three');
-  const pl = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: n => objs[n], add: m => added.push(m), remove() {} }, ar: AR, THREE, ok: (x, z) => (x * 7 + z * 3) % 5 < 2.5, now: () => day });
+  const pl = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: n => objs[n], add: m => added.push(m), remove() {} }, ar: AR, THREE, ok: (x, z) => (x * 7 + z * 3) % 5 < 2.5, now: () => day, pg: () => ({ '0,0': [[250, 250, .3, 40, -25], [251, 250, 1, 40, 25], [252, 250, 2, 30, 20], [253, 250, 0, 45, -30]] }) });
   const [sl, so] = PL.st[0], sx = toX(so), sz = toZ(sl);
   assert.ok(pl.mul(sx, sz, 8, false) > 1.5 && pl.mul(sx + 4000, sz + 4000, 8, false) >= 1 && pl.mul(sx, sz, 8, true) < 1.5, 'rush multiplier at stations on weekdays only');
   const e = PL.sc.find(r => r[2] === 0), ex = toX(e[1]), ez = toZ(e[0]);
@@ -126,6 +126,13 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   assert.ok(runs > 60 && runs < 200 && !pl.act(hx, hz, 13, 977 * 3) && !pl.act(hx + 9e4, hz, 6.5, 0), 'Han river joggers mornings/evenings: ' + runs);
   pl.props([{ x: 0, y: 0, z: 0, yaw: 0, hM: 1.7, activity: 'dog_walk', npc: { uuid: 'a' } }, { x: 3, y: 0, z: 0, yaw: 1, hM: 1.6, activity: 'cafe_break', npc: { uuid: 'b' } }], true);
   const [um, dg, kt] = added; assert.ok(added.length === 3 && um.count === 2 && dg.count === 1 && um.visible && kt.count === 0 && !kt.visible, 'umbrellas in rain, dog beside walker');
+  {
+    // 운동장 축구: 평일 방과 후, 주말 낮, 비 오면 없음. 뛰는 사람은 2점 경로, 골키퍼 2명
+    const fb = (h, we, rain = false) => pl.ex(250, 250, h, rain, we).filter(x => x.i.startsWith('fb:'));
+    const f16 = fb(16, false), run = f16.filter(x => x.pts);
+    assert.ok(run.length >= 6 && run.every(x => x.ac === 'exercise_run' && x.pts.length === 4 && x.pts.every(Number.isFinite) && Math.hypot(x.pts[0] - 250, x.pts[1] - 250) < 46) && f16.filter(x => !x.pts).length % 2 === 0 && f16.some(x => !x.pts), 'school field football after class: ' + f16.length);
+    assert.ok(!fb(11, false).length && !fb(16, false, true).length, 'no football in class time or rain');
+  }
   {
     // 12월 자선냄비: 1~24일 낮, 봉사자(손짓)와 냄비, 멈춘 사람
     const [sl, so] = PL.sa[0], sx = toX(so), sz = toZ(sl), sa = (h = 15) => pl.ex(sx, sz, h, false, false).filter(x => x.i.startsWith('sa:'));
