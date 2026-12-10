@@ -12,6 +12,7 @@ import gen_seoul_street_furniture as furniture
 
 FILENAME = "seoul-nursery-pot-illustrative.glb"
 ROLLED_RIM_FILENAME = "seoul-nursery-pot-illustrative-rolled-rim.glb"
+MOLDED_FOOT_FILENAME = "seoul-nursery-pot-illustrative-molded-foot.glb"
 SIDES = 24
 PLASTIC = (0.25, 0.25, 0.24)
 
@@ -32,6 +33,13 @@ ROLLED_RIM_PROFILE = PROFILE[:2] + (
     (0.0454, 0.0735), (0.0460, 0.0730), (0.0460, 0.0680),
     (0.0465, 0.0675), (0.0471, 0.0680), (0.0475, 0.0700),
 ) + PROFILE[5:]
+
+# Thicken the skirt near the bench and ease the shoulder into the tapered
+# wall. The existing foot slots and the entire internal profile stay intact.
+MOLDED_FOOT_PROFILE = ROLLED_RIM_PROFILE[:1] + (
+    (0.0335, 0.0040), (0.0340, 0.0050), (0.0340, 0.0090),
+    (0.0337, 0.0100), (0.0332, 0.0110),
+) + ROLLED_RIM_PROFILE[2:]
 
 
 def molded_pot(profile=PROFILE):
@@ -64,6 +72,7 @@ def main():
     style = parser.add_mutually_exclusive_group()
     style.add_argument("--blockout", action="store_true", help="export the solid comparison mesh")
     style.add_argument("--rolled-rim", action="store_true", help="export the unplaced rolled-rim variant")
+    style.add_argument("--molded-foot", action="store_true", help="export the rolled-rim pot with a reinforced foot")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     furniture.clear_scene()
     if args.blockout:
@@ -71,6 +80,9 @@ def main():
         mesh = furniture.make_cyl(0.032, 0.0475, 0.076, SIDES, (0, 0, 0.038))
         for face in mesh.faces:
             face.smooth = len(face.verts) == 4
+    elif args.molded_foot:
+        filename = MOLDED_FOOT_FILENAME
+        mesh = molded_pot(MOLDED_FOOT_PROFILE)
     elif args.rolled_rim:
         filename = ROLLED_RIM_FILENAME
         mesh = molded_pot(ROLLED_RIM_PROFILE)
