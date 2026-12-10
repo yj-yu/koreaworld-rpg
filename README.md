@@ -85,8 +85,8 @@ node tests/npc-sim.mjs         # 시민 대화와 배치
 논문, 보고서, 다른 프로젝트에서 KO-OP(Korea World RPG)를 쓰거나 언급하셨다면 아래 BibTeX로 인용해 주세요. GitHub 저장소 오른쪽의 "Cite this repository" 버튼도 같은 정보([CITATION.cff](CITATION.cff))를 보여 줍니다.
 
 ```bibtex
-@software{yu2026koop,
-  author       = {Yu, Youngjae and {Korea World RPG Contributors}},
+@software{koop2026,
+  author       = {{KO-OP Contributors}},
   title        = {KO-OP: A Playable Open-Data Digital Twin of Korea in the Browser},
   year         = {2026},
   version      = {0.1.0},
