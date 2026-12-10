@@ -21,15 +21,16 @@ const mBoxes = (specs, ex = []) => {
 const pSh = (s, ps) => { for (const [k, v] of ps) s = s.replace(`#include <${k}>`, k === 'color_vertex' || k === 'map_fragment' ? v : `#include <${k}>\n${v}`); return s; };
 const ptSeg = (px, pz, ax, az, bx, bz) => { const [, cx, cz, d2, L] = segProj(px, pz, ax, az, bx, bz), l = Msq(L) || 1; return { d: Msq(d2), cx, cz, dx: (bx - ax) / l, dz: (bz - az) / l }; };
 
+const cTex = (cv, s) => Object.assign(new THREE.CanvasTexture(cv), s ? { colorSpace: THREE.SRGBColorSpace, anisotropy: 4 } : { anisotropy: 4 });
 function makeBadgeTex() {
   const [cv, c] = mkCv(256, 256), B = getSh().ui.subB;
   c.fillStyle = '#f00'; c.fillRect(0, 0, 256, 256); c.strokeStyle = '#fff'; c.lineWidth = 10; c.beginPath(); c.arc(128, 128, 114, 0, PI * 2); c.stroke();
   for (const [x, y, w, h, r, f] of B.r) { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); }
   c.beginPath(); for (const [x, y, r] of B.a) c.arc(x, y, r, 0, PI * 2); c.fill();
-  c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); for (const [x0, y0, x1, y1] of B.l) { c.moveTo(x0, y0); c.lineTo(x1, y1); } c.stroke();
+  c.lineWidth = 6; c.lineCap = 'round'; c.beginPath(); for (const [x0, y0, x1, y1] of B.l) c.moveTo(x0, y0), c.lineTo(x1, y1); c.stroke();
   c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (const [f, tx, y] of B.t) { c.font = f + META.banner.f; c.fillText(tx, 128, y); }
-  return Object.assign(new THREE.CanvasTexture(cv), { anisotropy: 4 });
+  for (const [f, tx, y] of B.t) c.font = f + META.banner.f, c.fillText(tx, 128, y);
+  return cTex(cv);
 }
 
 export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sampleTerrainPair, mapRoads = null, streamer = null, onTeleport, onToast, stationsRaw = [] }) {
@@ -39,16 +40,49 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   if (!Array.isArray(stationsRaw)) { SEOUL_METRO_LINES = stationsRaw.lines || {}; LINE_ROUTES = stationsRaw.routes || {}; stationsRaw = stationsRaw.stations || []; }
   const stations = stationsRaw.map((s, i) => ({ ...s, _i: i, x: 0, y: 0, z: 0, exitX: 0, exitZ: 0, exitYaw: 0, totemX: 0, totemY: 0, totemZ: 0, spawnX: 0, spawnZ: 0, _cs: 0, _ns: [], primaryColor: SEOUL_METRO_LINES[s.lines[0]]?.color || SI[16] }));
 
-  const uN = { value: 0 };
+  const uN = { value: 0 }, lCol = (l, fb = SI[17]) => SEOUL_METRO_LINES[l]?.color || fb;
   const wM = (m, v, f, k, ex) => { m.onBeforeCompile = s => { s.uniforms.uNight = uN; ex && Object.assign(s.uniforms, ex); s.vertexShader = pSh(s.vertexShader, v); s.fragmentShader = pSh(s.fragmentShader, f); }; m.customProgramCacheKey = () => k; return m; };
   const mkI = (g, m, rs) => Object.assign(new THREE.InstancedMesh(g, m, stations.length), { frustumCulled: false, castShadow: false, receiveShadow: !!rs });
   const sm = o => new THREE.MeshStandardMaterial(o), bm = o => new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false, ...o });
-
-  const canG = mBoxes(MG.canopy), canM = wM(sm({ vertexColors: true, roughness: .45, metalness: .3 }), SH.subV, SH.subF, SUB.k[0], { uWell: { value: 1 } }), canI = mkI(canG, canM, 1);
+  const [fCv, fc] = mkCv(2048, 1040), ff = 'px ' + MB.f;
+  const fTx = (s, x, y, sz, cl, a = 'center', w) => (fc.fillStyle = cl, fc.font = '900 ' + sz + ff, fc.textAlign = a, fc.fillText(s, x, y, w));
+  fc.textBaseline = 'middle'; fc.lineWidth = 2.4;
+  stations.forEach((s, i) => {
+    const x = (i & 3) * 512, y = (i >> 2) * 80, ls = s.lines, n = ls.length, r = n > 1 ? 17 : 20, sp = n > 2 ? 36 : 39;
+    fc.fillStyle = '#112'; fc.fillRect(x, y, 512, 80);
+    ls.forEach((l, k) => {
+      fc.fillStyle = lCol(l); fc.fillRect(x + k * 512 / n, y, 512 / n + 1, 11);
+      const bx = x + 32 + k * sp;
+      fc.beginPath(); fc.arc(bx, y + 46, r, 0, PI * 2); fc.fill(); fc.strokeStyle = '#fff'; fc.stroke();
+      fTx(l, bx, y + 47, l.length > 1 ? 10 : 20, '#fff');
+    });
+    const t0 = x + 46 + (n - 1) * sp + r, mw = x + 404 - t0, nm = s.name.endsWith('역') ? s.name : s.name + '역';
+    fTx(nm, t0, y + 36, nm.length > 6 ? 22 : 28, '#fff', 'left', mw);
+    fTx(s.id.replace(/-/g, ' ').toUpperCase(), t0, y + 62, 13, '#cde', 'left', mw);
+    fc.fillStyle = '#013'; fc.beginPath(); fc.roundRect(x + 412, y + 17, 88, 56, 7); fc.fill(); fc.strokeStyle = '#fd0'; fc.stroke();
+    fTx((i % 8) + 1, x + 439, y + 47, 34, '#fd0'); fTx('출구', x + 478, y + 36, 15, '#fff'); fTx('EXIT', x + 478, y + 56, 10, '#fd0');
+  });
+  const fascT = cTex(fCv, 1), L = 0xff00ff, E = 0x00ff00, K = 0x161b23;
+  const sV = [['common', 'varying float vIdx;'], ['begin_vertex', 'vIdx=float(gl_InstanceID);'], ...SH.subV];
+  const sF = [
+    ['common', 'varying float vIdx;'], ['map_fragment', ''],
+    ['color_fragment', 'float qB=step(.8,vColor.g*vColor.b-vColor.r);if(qB>.5)diffuseColor.rgb=texture2D(map,(vec2(mod(vIdx,4.),12.-floor(vIdx*.25))+clamp(vMapUv,.01,.99))/vec2(4.,13.)).rgb;'],
+    ['metalnessmap_fragment', 'metalnessFactor*=1.-qB;'],
+    ['emissivemap_fragment', 'totalEmissiveRadiance+=diffuseColor.rgb*(qB*(.08+uNight)+vec3(.6,.45,.25)*sbIn*uNight);'],
+    ...SH.subF,
+  ];
+  const mkM = (r, m, u) => wM(sm({ vertexColors: true, map: fascT, roughness: r, metalness: m }), sV, sF, SUB.k[0] + '2', { uWell: { value: u } });
+  const bnPl = (w, h, y, z, d) => [0, 1].map(k => colGeo(new THREE.PlaneGeometry(w, h), 0x00ffff).rotateY(k * PI).translate(0, y, z + (k ? -d : d)));
+  const canG = mBoxes([
+    ...MG.canopy, ...[[.62, .22, 2.95, K], [.04, .24, 3.27, 0xd0d8e0], [.06, .24, 2.63, L]].map(([h, d, y, c]) => [4, h, d, 0, y, -2.93, c]), [3, .42, .06, 0, .34, 2.44, E],
+    ...[-1, 1].flatMap(s => [[.04, .07, 5.88, 1.85 * s, 2.66, -.02, L, .055], [.09, .03, 4.95, 1.08 * s, 2.57, .02, E, .055], [.03, .05, 4.8, 1.56 * s, .86, .05, E], ...[-1.7, 0, 1.7].map(z => [.05, 1.58, .05, 1.72 * s, 1.78, z, K])]),
+  ], bnPl(3.92, .56, 2.95, -2.93, .12)), canM = mkM(.45, .3, 1), canI = mkI(canG, canM, 1);
   const glG = mBoxes(MG.glass), glM = wM(sm({ color: 0x627788, roughness: .16, metalness: .36, transparent: true, opacity: .44, depthWrite: false, side: THREE.DoubleSide }), SH.glV, SH.glF, SUB.k[1]), glI = mkI(glG, glM);
-  const totG = mBoxes(MG.totem, [colGeo(new THREE.CylinderGeometry(.35, .35, .11, 20), 0x1b212a).rotateX(PI * .5).translate(0, 3.66, 0)]), totM = wM(sm({ vertexColors: true, roughness: .34, metalness: .45 }), SH.subV, SH.subF, SUB.k[0], { uWell: { value: 0 } }), totI = mkI(totG, totM);
-  const fD = new THREE.CircleGeometry(.305, 20).translate(0, 3.66, .059), bD = new THREE.CircleGeometry(.305, 20).rotateY(PI).translate(0, 3.66, -.059), bdgG = mergeGeometries([fD, bD], false);
-  fD.dispose(); bD.dispose(); bdgG.computeBoundingSphere();
+  const totG = mBoxes(MG.totem, [
+    ...[[.35, .11, K], [.37, .055, L]].map(([r, l, cl]) => colGeo(new THREE.CylinderGeometry(r, r, l, 20), cl).rotateX(PI * .5).translate(0, 3.66, 0)),
+    ...bnPl(.8, .14, 3.12, 0, .055),
+  ]), totM = mkM(.34, .45, 0), totI = mkI(totG, totM);
+  const bdgG = mBoxes([], [0, 1].map(k => new THREE.CircleGeometry(.305, 20).rotateY(k * PI).translate(0, 3.66, k ? -.059 : .059)));
   const bdgT = makeBadgeTex(), bdgM = wM(sm({ map: bdgT, roughness: .3, metalness: .08 }), SH.bdV, SH.bdF, SUB.k[2]), bdgI = mkI(bdgG, bdgM);
   const insts = [canI, glI, totI, bdgI]; root.add(...insts);
 
@@ -129,15 +163,13 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   }
   projectAll(O);
 
-  const pGrp = Object.assign(new THREE.Group(), { name: SI[14], visible: false });
+  const pGrp = Object.assign(new THREE.Group(), { name: SI[14], visible: false }), mkMsh = (g, m, r) => Object.assign(new THREE.Mesh(g, m), { renderOrder: r });
   const pG = mBoxes(MG.platform), pM = bm({ vertexColors: true, transparent: true, opacity: .92 });
-  const tG = mBoxes(MG.train), tM = bm({ vertexColors: true, color: new THREE.Color(0xffffff) });
-  const tMesh = Object.assign(new THREE.Mesh(tG, tM), { renderOrder: 7 }); tMesh.position.set(-5.05, .15, -24);
-  const [bCv, bCtx] = mkCv(512, 128), bTex = Object.assign(new THREE.CanvasTexture(bCv), { colorSpace: THREE.SRGBColorSpace });
-  const bG = new THREE.PlaneGeometry(11.5, 2.85), bM = bm({ map: bTex, transparent: true, side: THREE.DoubleSide });
+  const tG = mBoxes(MG.train), tM = bm({ vertexColors: true, color: new THREE.Color(0xffffff) }), tMesh = mkMsh(tG, tM, 7); tMesh.position.set(-5.05, .15, -24);
+  const [bCv, bCtx] = mkCv(512, 128), bTex = cTex(bCv, 1), bG = new THREE.PlaneGeometry(11.5, 2.85), bM = bm({ map: bTex, transparent: true, side: THREE.DoubleSide });
   bM.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace(getSh().misc.gl[15], M.bannerFrag); }; bM.customProgramCacheKey = () => SUB.k[3];
-  const bMesh = Object.assign(new THREE.Mesh(bG, bM), { renderOrder: 8 }); bMesh.position.set(0, 5.2, 0);
-  pGrp.add(Object.assign(new THREE.Mesh(pG, pM), { renderOrder: 6 }), tMesh, bMesh); root.add(pGrp);
+  const bMesh = mkMsh(bG, bM, 8); bMesh.position.set(0, 5.2, 0);
+  pGrp.add(mkMsh(pG, pM, 6), tMesh, bMesh); root.add(pGrp);
 
   let cutOn = false, actSt = stations.find(s => s.name === SI[15]) || stations[0], nearSt = null, nearD = Infinity, trT = 0, hT = 0, mOpen = false, selL = 'ALL', sQ = '', pSt = null, pShw = false;
   const paintB = st => {
@@ -161,7 +193,6 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   }
   const getNearestStation = (x, z, md = Infinity) => { let b = null, bd = md; for (const s of stations) { const d = Mn(Mh(s.x - x, s.z - z), Mh(s.exitX - x, s.exitZ - z)); if (d < bd) { bd = d; b = s; } } return b ? { station: b, dist: bd } : null; };
 
-  const lCol = (l, fb = SI[17]) => SEOUL_METRO_LINES[l]?.color || fb;
   const prEl = mkEl('div', { id: SI[0], onclick: () => toggleModal(true) }, D.body); prEl.style.display = 'none';
   const mEl = mkEl('div', { id: SI[1], innerHTML: M.modalHtml }, D.body);
   const $ = s => mEl.querySelector(s), lBar = $(SI[2]), svgE = $(SI[3]), lstE = $(SI[4]);
@@ -208,11 +239,9 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     if ((hT += dt) >= .45 && !streamer?.isFastFlight?.()) { hT = 0; refreshHeights(); }
     if (todId) uN.value = SUB.tod[todId] || 0;
     if (pos) {
-      let b = null, bd2 = Infinity;
-      for (const s of stations) { const d2 = Mn((s.x - pos.x) ** 2 + (s.z - pos.z) ** 2, (s.exitX - pos.x) ** 2 + (s.exitZ - pos.z) ** 2); if (d2 < bd2) { bd2 = d2; b = s; } }
-      nearSt = b; nearD = Msq(bd2);
-      if (b && bd2 < 2025 && !mOpen) {
-        if (pSt !== b) { pSt = b; prEl.textContent = fmt(META.prompt, { n: b.name, ls: b.lines.map(lineLbl).join(',') }); }
+      const q = getNearestStation(pos.x, pos.z); nearSt = q?.station || null; nearD = q?.dist ?? Infinity;
+      if (nearSt && nearD < 45 && !mOpen) {
+        if (pSt !== nearSt) { pSt = nearSt; prEl.textContent = fmt(META.prompt, { n: nearSt.name, ls: nearSt.lines.map(lineLbl).join(',') }); }
         if (!pShw) { pShw = true; prEl.style.display = 'block'; }
       } else if (pShw) { pShw = false; prEl.style.display = 'none'; }
     }
@@ -228,6 +257,6 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     setOrigin: projectAll, refreshHeights, getNearestStation,
     interactAtEntrance: pos => { const n = getNearestStation(pos.x, pos.z, 45); return n ? (toggleCutawayPlatform(n.station), true) : false; },
     toggleCutawayPlatform, toggleModal, rideTo, update,
-    dispose: () => { scene.remove(root); [canI, canG, canM, glI, glG, glM, totI, totG, totM, bdgI, bdgG, bdgT, bdgM, pG, pM, tG, tM, bG, bTex, bM].forEach(o => o.dispose()); prEl.remove(); mEl.remove(); },
+    dispose: () => { scene.remove(root); [...insts, canG, canM, glG, glM, totG, totM, bdgG, bdgT, bdgM, fascT, pG, pM, tG, tM, bG, bTex, bM].forEach(o => o.dispose()); prEl.remove(); mEl.remove(); },
   };
 }

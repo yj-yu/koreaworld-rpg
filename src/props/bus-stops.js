@@ -15,10 +15,10 @@ function buildShelterGeometry() {
   if (!TM.shelterSpecs) return new THREE.BoxGeometry(1, 1, 1);
   const PAL = TM.shelterPal, H = 2.62, sz = -SHELTER_DEPTH / 2 + SIGN_DV;
   const parts = [
-    colorPart(new THREE.BoxGeometry(SHELTER_LEN + 0.3, 0.12, SHELTER_DEPTH + 0.35).rotateX(-0.05), 0, H + 0.05, -0.1, PAL[3], 0),
+    [[0, SHELTER_LEN + .3, .12, H + .05, 3], ...(TM.roofRibs || [])].map(([x, w, h, y, ci]) => colorPart(new THREE.BoxGeometry(w, h, SHELTER_DEPTH + .35).rotateX(-.05), x, y, -.1, PAL[ci], 0)),
     colorPart(new THREE.CylinderGeometry(0.045, 0.055, 3.4, 8), SIGN_DX, 1.25, sz, PAL[1], 0),
     ...TM.shelterSpecs.map(([w, h, d, x, y, z, ci, k]) => colorPart(new THREE.BoxGeometry(w, h, d), x, y, z, PAL[ci], k)),
-  ];
+  ].flat();
   const merged = mergeGeometries(parts, false);
   parts.forEach(g => g.dispose());
   return merged;
@@ -31,7 +31,7 @@ function buildShelterMaterial(uGlow, uTime) {
     if (!TM.shelterVert) return;
     s.uniforms.uGlow = uGlow; s.uniforms.uTime = uTime;
     s.vertexShader = patchShader(s.vertexShader, [['common', TM.shelterVert[0]], ['begin_vertex', TM.shelterVert[1]]]);
-    s.fragmentShader = patchShader(s.fragmentShader, [['common', TM.shelterFrag[0]], ['roughnessmap_fragment', TM.shelterFrag[1]], ['metalnessmap_fragment', TM.shelterFrag[2]], ['emissivemap_fragment', TM.shelterFrag[3]]]);
+    s.fragmentShader = patchShader(s.fragmentShader, TM.shelterFrag.map((v, i) => [['common', 'roughnessmap_fragment', 'metalnessmap_fragment', 'emissivemap_fragment', 'color_fragment'][i], v]));
   };
   return mat;
 }
