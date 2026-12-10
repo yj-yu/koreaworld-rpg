@@ -12,6 +12,7 @@ Append `-- --radiused-posts` to export formed foot covers with radiused posts.
 Append `-- --radiused-handrail` to round the handrail corners on that variant.
 Append `-- --radiused-sleeves` to round its rail-to-post sleeve corners.
 Append `-- --matte-powder-coat` to export the matte finish on that variant.
+Append `-- --stainless-fasteners` to distinguish the sleeve hardware from the paint.
 """
 import argparse
 import sys
@@ -38,6 +39,7 @@ RADIUSED_POSTS_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-posts.
 RADIUSED_HANDRAIL_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-handrail.glb"
 RADIUSED_SLEEVES_FILENAME = "seoul-pedestrian-railing-illustrative-radiused-sleeves.glb"
 MATTE_POWDER_COAT_FILENAME = "seoul-pedestrian-railing-illustrative-matte-powder-coat.glb"
+STAINLESS_FASTENERS_FILENAME = "seoul-pedestrian-railing-illustrative-stainless-fasteners.glb"
 POST_SPACING = 0.96
 POST_WIDTH = 0.068
 POST = (0.25, 0.26, 0.27)
@@ -231,7 +233,8 @@ def add_formed_foot_cover(mesh, colors, x):
 def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
          visibility_inserts=False, rounded_pickets=False, upper_welds=False,
          formed_foot_covers=False, radiused_posts=False, radiused_handrail=False,
-         radiused_sleeves=False, matte_powder_coat=False):
+         radiused_sleeves=False, matte_powder_coat=False, stainless_fasteners=False):
+    matte_powder_coat = matte_powder_coat or stainless_fasteners
     radiused_sleeves = radiused_sleeves or matte_powder_coat
     radiused_handrail = radiused_handrail or radiused_sleeves
     radiused_posts = radiused_posts or radiused_handrail
@@ -332,9 +335,17 @@ def main(capped_sleeves=False, foot_gaskets=False, sloped_post_caps=False,
         filename = RADIUSED_SLEEVES_FILENAME
     if matte_powder_coat:
         filename = MATTE_POWDER_COAT_FILENAME
+    finishes = ()
+    if stainless_fasteners:
+        filename = STAINLESS_FASTENERS_FILENAME
+        # Exposed steel reflects the surroundings while the coated frame stays matte.
+        steel_colors = {FASTENER: (0.70, 0.71, 0.72), WASHER: (0.56, 0.57, 0.58)}
+        for vertex, color in colors.items():
+            colors[vertex] = steel_colors.get(color, color)
+        finishes = (("StainlessFasteners", tuple(steel_colors.values()), 0.42, 1.0),)
     finalize_and_export(filename, mesh, colors,
                         roughness=0.72 if matte_powder_coat else 0.38, metallic=0,
-                        illustrative=True)
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
@@ -351,5 +362,6 @@ if __name__ == "__main__":
     variants.add_argument("--radiused-handrail", action="store_true")
     variants.add_argument("--radiused-sleeves", action="store_true")
     variants.add_argument("--matte-powder-coat", action="store_true")
+    variants.add_argument("--stainless-fasteners", action="store_true")
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(**vars(parser.parse_args(args)))

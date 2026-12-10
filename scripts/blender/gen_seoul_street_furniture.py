@@ -20,6 +20,8 @@ Conventions:
 
 Usage:
   /usr/bin/blender --background --python scripts/blender/gen_seoul_street_furniture.py
+  Append `-- --illustrative-gray-fence-collars` to export only the unplaced fence variant.
+  Append `-- --illustrative-fence-base-fasteners` to export the unplaced bolted-base variant.
 """
 import math
 import os
@@ -318,9 +320,12 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
 
 
 # ── 1. Seoul Pedestrian Safety Fence + Twin Bollards (보행자 안전펜스 + 화강석/탄성 볼라드) ──
-def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=False):
+def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=False,
+                             gray_fence_collars=False, fence_base_fasteners=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
+    gray_fence_collars = gray_fence_collars or fence_base_fasteners
+    eased_top_strip = eased_top_strip or gray_fence_collars
 
     ANTHRACITE = (0.18, 0.20, 0.22)  # Seoul Design dark charcoal-gray steel
     STEEL_MID  = (0.34, 0.37, 0.40)  # Flanges & lower rail accent
@@ -331,11 +336,19 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
     REFL_SILV  = (0.96, 0.97, 0.99)  # High-vis reflective silver band (night glint rM)
 
     # Center 2.0m Seoul Design Pedestrian Safety Railing (x = -0.96 .. +0.96)
-    # 3 vertical steel posts with -0.30m burial skirt + cast-iron flange + reflective silver collar
+    # Reserve the silver visibility band for the bollards in the gray-collar variant.
+    collar_color = STEEL_MID if gray_fence_collars else REFL_SILV
+    # 3 vertical steel posts with -0.30m burial skirt, flange, and collar
     for px in (-0.96, 0.0, 0.96):
         add_part(bm, cmap, make_box(0.068, 0.068, 1.22, (px, 0.0, 0.31), drop_bottom=True), ANTHRACITE)
         add_part(bm, cmap, make_box(0.135, 0.135, 0.042, (px, 0.0, 0.021), drop_bottom=True), STEEL_MID)
-        add_part(bm, cmap, make_box(0.075, 0.075, 0.072, (px, 0.0, 0.72), drop_bottom=True), REFL_SILV)
+        if fence_base_fasteners:
+            # Only the exposed heads are modeled. Their bottoms seat into the plate by 1 mm.
+            for dx in (-0.050, 0.050):
+                for dy in (-0.050, 0.050):
+                    head = make_cyl(0.009, 0.008, 0.009, 6, (px + dx, dy, 0.0455), cap_bot=False)
+                    add_part(bm, cmap, head, STEEL_TOP)
+        add_part(bm, cmap, make_box(0.075, 0.075, 0.072, (px, 0.0, 0.72), drop_bottom=True), collar_color)
 
     # Upper double-profile handrail (z = 0.89m) + brushed steel top strip + mid rail + lower kick rail
     add_part(bm, cmap, make_box(2.04, 0.074, 0.052, (0.0, 0.0, 0.89)), ANTHRACITE)
@@ -369,10 +382,14 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         add_part(bm, cmap, make_cyl(0.076, 0.042, 0.10, 8, (bx, 0.0, 0.80)), RUBBER_CAP, smooth=True)
 
     if differentiated_finishes or eased_top_strip:
-        filename = (
-            "seoul-bollard-fence-illustrative-eased-top-strip.glb" if eased_top_strip
-            else "seoul-bollard-fence-illustrative-material-finishes.glb"
-        )
+        if fence_base_fasteners:
+            filename = "seoul-bollard-fence-illustrative-base-fasteners.glb"
+        elif gray_fence_collars:
+            filename = "seoul-bollard-fence-illustrative-gray-collars.glb"
+        elif eased_top_strip:
+            filename = "seoul-bollard-fence-illustrative-eased-top-strip.glb"
+        else:
+            filename = "seoul-bollard-fence-illustrative-material-finishes.glb"
         return finalize_and_export(
             filename, bm, cmap,
             roughness=0.49, metallic=0.38, illustrative=True,
@@ -643,6 +660,12 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-base-fasteners" in sys.argv:
+        build_seoul_bollard_fence(fence_base_fasteners=True)
+        return
+    if "--illustrative-gray-fence-collars" in sys.argv:
+        build_seoul_bollard_fence(gray_fence_collars=True)
+        return
     if "--illustrative-eased-top-strip" in sys.argv:
         build_seoul_bollard_fence(eased_top_strip=True)
         return

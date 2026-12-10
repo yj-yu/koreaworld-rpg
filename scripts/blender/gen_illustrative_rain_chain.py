@@ -31,6 +31,13 @@ CUP_PROFILE = (
     (-0.046, 0.021, INNER),
     (-0.068, 0.016, INNER),
 )
+# Round the upper return within the original 86 mm cup diameter and mouth datum.
+ROUNDED_CUP_PROFILE = (
+    *CUP_PROFILE[:4],
+    *((-0.002 + 0.002 * math.sin(angle), 0.041 + 0.002 * math.cos(angle), RIM)
+      for angle in (math.pi * i / 4 for i in range(5))),
+    *CUP_PROFILE[6:],
+)
 
 
 def stitch_closed(mesh, rings):
@@ -40,9 +47,9 @@ def stitch_closed(mesh, rings):
             mesh.faces.new((lower[i], lower[j], upper[j], upper[i])).smooth = True
 
 
-def add_cup(mesh, colors, height):
+def add_cup(mesh, colors, height, profile):
     rings = []
-    for offset, radius, color in CUP_PROFILE:
+    for offset, radius, color in profile:
         ring = [
             mesh.verts.new((radius * math.cos(a), radius * math.sin(a), height + offset))
             for a in (math.tau * i / 12 for i in range(12))
@@ -78,7 +85,7 @@ def add_link(mesh, colors, height, angle):
     stitch_closed(mesh, rings)
 
 
-def main():
+def main(rounded_rim=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     # The transverse gutter seat sets the hanging datum at local Z=0.
@@ -88,7 +95,7 @@ def main():
         add_link(mesh, colors, -0.053 - i * LINK_PITCH, i % 2 * math.pi / 2)
     for i in range(CUP_COUNT):
         mouth = -0.093 - i * 2 * LINK_PITCH
-        add_cup(mesh, colors, mouth)
+        add_cup(mesh, colors, mouth, ROUNDED_CUP_PROFILE if rounded_rim else CUP_PROFILE)
         # The crosspin seats into the cup wall on both sides and passes
         # through the lower end of the preceding link.
         add_part(mesh, colors, make_box(0.003, 0.080, 0.004, (0, 0, mouth - 0.004)),
@@ -96,9 +103,11 @@ def main():
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.58, metallic=0.65,
+    filename = (FILENAME.replace(".glb", "-rounded-rims.glb") if rounded_rim else FILENAME)
+    finalize_and_export(filename, mesh, colors, roughness=0.58, metallic=0.65,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    main(rounded_rim="--rounded-rims" in sys.argv[sys.argv.index("--") + 1:]
+         if "--" in sys.argv else False)

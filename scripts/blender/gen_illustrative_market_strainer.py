@@ -2,6 +2,7 @@
 
 Run with blender -b --factory-startup --python-exit-code 1 -P <this script>.
 Append -- --blockout /tmp/before.glb for the plain comparison bowl.
+Append -- --draining-base to export the unplaced floor-drain variant.
 """
 import argparse
 from math import cos, sin, tau
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 FILENAME = "seoul-market-strainer-illustrative.glb"
+DRAINING_FILENAME = "seoul-market-strainer-illustrative-draining-base.glb"
 SEGMENTS = 32
 STEEL = (0.63, 0.65, 0.65)
 WALL = (
@@ -23,7 +25,7 @@ WALL = (
 )
 
 
-def build(blockout):
+def build(blockout, draining_base=False):
     mesh, colors = bmesh.new(), {}
 
     def ring(radius, height):
@@ -38,11 +40,26 @@ def build(blockout):
     def face(vertices, smooth=False):
         mesh.faces.new(vertices).smooth = smooth
 
-    def band(lower, upper, *, slot_parity=None, smooth=True):
+    def band(lower, upper, *, openings=(), smooth=True):
         for index in range(SEGMENTS):
-            if index % 2 != slot_parity:
+            if index not in openings:
                 following = (index + 1) % SEGMENTS
                 face((lower[index], lower[following], upper[following], upper[index]), smooth)
+
+    def perforated_band(outer_lower, outer_upper, inner_lower, inner_upper,
+                        openings, *, smooth=True):
+        band(outer_lower, outer_upper, openings=openings, smooth=smooth)
+        band(inner_upper, inner_lower, openings=openings, smooth=smooth)
+        for index in openings:
+            following = (index + 1) % SEGMENTS
+            outer_loop = (outer_lower[index], outer_lower[following],
+                          outer_upper[following], outer_upper[index])
+            inner_loop = (inner_lower[index], inner_lower[following],
+                          inner_upper[following], inner_upper[index])
+            for corner in range(4):
+                next_corner = (corner + 1) % 4
+                face((outer_loop[corner], inner_loop[corner],
+                      inner_loop[next_corner], outer_loop[next_corner]))
 
     outer = [ring(radius, height) for radius, height in WALL]
     inner = [ring(radius - 0.002, height) for radius, height in WALL]
@@ -50,17 +67,8 @@ def build(blockout):
     slot_rows = {} if blockout else {2: 0, 4: 1}
     for row in range(len(WALL) - 1):
         parity = slot_rows.get(row)
-        band(outer[row], outer[row + 1], slot_parity=parity)
-        band(inner[row + 1], inner[row], slot_parity=parity)
-        if parity is None:
-            continue
-        for index in range(parity, SEGMENTS, 2):
-            following = (index + 1) % SEGMENTS
-            aperture = (
-                (row, index), (row, following), (row + 1, following), (row + 1, index),
-            )
-            for (a, i), (b, j) in zip(aperture, aperture[1:] + aperture[:1]):
-                face((outer[a][i], inner[a][i], inner[b][j], outer[b][j]))
+        openings = () if parity is None else range(parity, SEGMENTS, 2)
+        perforated_band(outer[row], outer[row + 1], inner[row], inner[row + 1], openings)
 
     rim = [(0.154, 0.116)] if blockout else [
         (0.155, 0.109), (0.160, 0.111), (0.160, 0.115),
@@ -70,18 +78,32 @@ def build(blockout):
     for first, second in zip(lip, lip[1:]):
         band(first, second)
 
-    # The annular foot is part of the underside profile and meets the worktop at Z=0.
+    # The low parts of the foot meet the worktop at Z=0.
     foot = [outer[0], *(ring(*section) for section in (
         (0.078, 0.018), (0.078, 0.003), (0.075, 0.000),
         (0.071, 0.000), (0.068, 0.003), (0.068, 0.017),
     ))]
+    if draining_base:
+        # Four raised spans let water escape beneath the annular foot.
+        for section in foot[2:6]:
+            for index, vertex in enumerate(section):
+                vertex.co.z += 0.004 * (1 - cos(4 * tau * index / SEGMENTS))
     for first, second in zip(foot, foot[1:]):
         band(first, second, smooth=False)
-    face(foot[-1])
     # Raise the interior floor just above the underside cap.
     for vertex in inner[0]:
         vertex.co.z = 0.023
-    face(inner[0])
+    underside, floor = foot[-1], inner[0]
+    if draining_base:
+        for radius in (0.051, 0.035):
+            next_underside = ring(radius, 0.020)
+            next_floor = ring(radius, 0.023)
+            openings = range(0, SEGMENTS, 4) if radius == 0.035 else ()
+            perforated_band(underside, next_underside, floor, next_floor,
+                            openings, smooth=False)
+            underside, floor = next_underside, next_floor
+    face(underside)
+    face(floor)
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
@@ -90,11 +112,15 @@ def build(blockout):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blockout", type=Path)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--blockout", type=Path)
+    modes.add_argument("--draining-base", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    mesh, colors = build(blockout=args.blockout is not None)
-    filename = str(args.blockout.resolve()) if args.blockout else FILENAME
+    mesh, colors = build(blockout=args.blockout is not None, draining_base=args.draining_base)
+    filename = DRAINING_FILENAME if args.draining_base else FILENAME
+    if args.blockout:
+        filename = str(args.blockout.resolve())
     finalize_and_export(filename, mesh, colors, roughness=0.37, metallic=0.86,
                         illustrative=True)
 
