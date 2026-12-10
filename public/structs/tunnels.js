@@ -41,7 +41,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     }
     flush();
   };
-  const plates = [], gants = [];
+  const plates = [], gants = [], tolls = [];
   let GJ = [], frameMat = null;
   fetch(assetUrl('data/junction-gantries.json')).then(r => r.ok ? r.json() : []).then(a => { GJ = a; }).catch(() => {});
   fetch(assetUrl('data/road-structures.bin')).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
@@ -69,6 +69,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         tunnels.push(A.tu = B.tu = { P, Y, w: t == 2 ? w + 1.2 : w + .5, nm, t });
       } else if (t == 3) { ramps.push({ P, Y, w }); addRamp(P, Y, w); }
       else if (t == 5) addRamp(P, null, w - .6, 1);
+      else if (t == 7 && nm) tolls.push({ x: (P[0][0] + P[1][0]) / 2, z: (P[0][1] + P[1][1]) / 2, y: min(Y[0], Y[1]), P, d: w, nm, toll: 1 });
     }
     streamer.setHeightHook?.(hook);
   }).catch(() => {});
@@ -109,6 +110,25 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     m.position.set(a.x - a.ux * off, y, a.z - a.uz * off);
     m.rotation.y = atan2(-a.ux, -a.uz);
     m.userData.ownMat = true;
+    return m;
+  }
+  // 요금소 지붕 앞뒤 면 이름 (흰 바탕, 남색 글자)
+  function mkToll(a) {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), n = [...a.nm].length;
+    c.width = min(2048, 80 + n * 110); c.height = 128;
+    g.fillStyle = '#eef1f2'; g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = '#123a6b'; g.font = 'bold 96px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(a.nm, c.width / 2, c.height / 2 + 4, c.width - 30);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const [p, q] = a.P, W = hypot(q[0] - p[0], q[1] - p[1]), nx = (q[0] - p[0]) / W, nz = (q[1] - p[1]) / W, ux = nz, uz = -nx;
+    const h = .85, wd = min(W * .8, h * c.width / c.height), f = new THREE.PlaneGeometry(wd, h), b = f.clone();
+    f.rotateY(atan2(ux, uz)); f.translate(ux * (a.d / 2 + .06), 0, uz * (a.d / 2 + .06));
+    b.rotateY(atan2(-ux, -uz)); b.translate(-ux * (a.d / 2 + .06), 0, -uz * (a.d / 2 + .06));
+    const G = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal', 'uv']) G.setAttribute(k, new THREE.Float32BufferAttribute([...f.toNonIndexed().attributes[k].array, ...b.toNonIndexed().attributes[k].array], k == 'uv' ? 2 : 3));
+    f.dispose(); b.dispose();
+    const m = new THREE.Mesh(G, new THREE.MeshStandardMaterial({ map: tex, roughness: .5, metalness: .05 }));
+    m.position.set(a.x, a.y + 6.78, a.z); m.userData.ownMat = true;
     return m;
   }
   // 상자 여러 개를 한 지오메트리로 [sx, sy, sz, x, y, z, z축 회전]
@@ -192,7 +212,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   let cd = 0, tHole = 0;
   const holes = streamer.holes;
   const api = {
-    portals: L, ramps, tunnels, gantries: gants, get junctions() { return GJ; }, rampY, hook, hideProps, get inside() { return inT; },
+    portals: L, ramps, tunnels, tolls, gantries: gants, get junctions() { return GJ; }, rampY, hook, hideProps, get inside() { return inT; },
     update(dt, P) {
       // 가까운 진입로 지형 구멍과 이름판 (0.4 초마다)
       if ((tHole -= dt) <= 0) {
@@ -204,11 +224,11 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         }
         hideProps(1);
         if (THREE && scene) {
-          const want = L.filter(a => a.nm && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
+          const want = [...L, ...tolls].filter(a => a.nm && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
           for (let i = plates.length; i--;) if (!want.includes(plates[i].a)) {
             const m = plates[i].m; scene.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); plates.splice(i, 1);
           }
-          for (const a of want) if (!plates.some(p => p.a === a)) { const m = mkPlate(a); scene.add(m); plates.push({ a, m }); }
+          for (const a of want) if (!plates.some(p => p.a === a)) { const m = a.toll ? mkToll(a) : mkPlate(a); scene.add(m); plates.push({ a, m }); }
           const gw = GJ.filter(g => hypot(g[1] - P.x, g[2] - P.z) < 600).sort((a, b) => hypot(a[1] - P.x, a[2] - P.z) - hypot(b[1] - P.x, b[2] - P.z)).slice(0, 5);
           for (let i = gants.length; i--;) if (!gw.includes(gants[i].g)) {
             const m = gants[i].m; scene.remove(m); m.children[0].geometry.dispose(); const b = m.children[1]; b.geometry.dispose(); b.material.map.dispose(); b.material.dispose(); gants.splice(i, 1);
