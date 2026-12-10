@@ -19,8 +19,8 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    # 브라우저 게이트가 멈추면 기본 6시간 동안 main CI가 막힌다. 정상 실행은 30~45분.
-    timeout-minutes: 75
+    # 브라우저 게이트가 멈추면 기본 6시간 동안 main CI가 막힌다. swiftshader에서 비행 계측이 길어져(고도 210 m 장면 약 460만 삼각형) 정상 실행이 45~70분.
+    timeout-minutes: 110
     env:
       NODE_OPTIONS: --max-old-space-size=2048
     steps:
@@ -61,5 +61,5 @@ jobs:
             node "$test"
           done
       - name: Run browser performance & Zero-Hitch gate
-        timeout-minutes: 55
+        timeout-minutes: 85
         run: npm run perf

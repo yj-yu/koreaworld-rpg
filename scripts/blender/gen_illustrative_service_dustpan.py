@@ -6,6 +6,7 @@ Append -- --hanging-eye to export the grip variant.
 Append -- --sweep-lip to export the floor-contact variant.
 Append -- --flared-socket to export the molded handle socket variant.
 Append -- --rounded-grip to export the flared-socket variant with a molded grip.
+Append -- --rounded-grip-sweep-lip to add a rubber floor edge to that variant.
 """
 import argparse
 import sys
@@ -26,6 +27,7 @@ HANGING_EYE_FILENAME = "seoul-service-dustpan-illustrative-hanging-eye.glb"
 SWEEP_LIP_FILENAME = "seoul-service-dustpan-illustrative-sweep-lip.glb"
 FLARED_SOCKET_FILENAME = "seoul-service-dustpan-illustrative-flared-socket.glb"
 ROUNDED_GRIP_FILENAME = "seoul-service-dustpan-illustrative-rounded-grip.glb"
+ROUNDED_GRIP_SWEEP_LIP_FILENAME = "seoul-service-dustpan-illustrative-rounded-grip-sweep-lip.glb"
 PAN = (0.31, 0.42, 0.50)
 GRIP = (0.18, 0.26, 0.32)
 SHAFT = (0.58, 0.61, 0.61)
@@ -186,7 +188,9 @@ def main():
     variants.add_argument("--sweep-lip", action="store_true")
     variants.add_argument("--flared-socket", action="store_true")
     variants.add_argument("--rounded-grip", action="store_true")
+    variants.add_argument("--rounded-grip-sweep-lip", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    use_rounded_grip = args.rounded_grip or args.rounded_grip_sweep_lip
     clear_scene()
     mesh, colors = bmesh.new(), {}
     base, top = Vector((0, 0.122, 0.099)), Vector((0, 0.160, 0.932))
@@ -200,29 +204,31 @@ def main():
         pan = make_box(0.346, 0.264, 0.122, (0, 0, 0.061))
     else:
         pan = molded_pan()
-        if args.flared_socket or args.rounded_grip:
+        if args.flared_socket or use_rounded_grip:
             add_part(mesh, colors, flared_socket(base, top), PAN, smooth=True)
         else:
             # Both the shaft and its socket extend inside the back of the pan.
             handle_part(-0.01, 0.076, 0.021, PAN)
         if args.hanging_eye:
             add_part(mesh, colors, hanging_eye(base.lerp(top, 0.979)), GRIP)
-        elif not args.rounded_grip:
+        elif not use_rounded_grip:
             handle_part(0.982, 1.0, 0.013, GRIP)
     add_part(mesh, colors, pan, PAN)
     handle_part(0.0, 0.960 if args.hanging_eye else 0.99, 0.010, SHAFT)
-    if args.rounded_grip:
+    if use_rounded_grip:
         add_part(mesh, colors, rounded_grip(base, top), GRIP, smooth=True)
     else:
         handle_part(0.869, 0.965 if args.hanging_eye else 0.987, 0.016, GRIP)
     filename = HANGING_EYE_FILENAME if args.hanging_eye else FILENAME
-    if args.sweep_lip:
+    if args.sweep_lip or args.rounded_grip_sweep_lip:
         add_part(mesh, colors, sweep_lip(), RUBBER)
         filename = SWEEP_LIP_FILENAME
     if args.flared_socket:
         filename = FLARED_SOCKET_FILENAME
     if args.rounded_grip:
         filename = ROUNDED_GRIP_FILENAME
+    if args.rounded_grip_sweep_lip:
+        filename = ROUNDED_GRIP_SWEEP_LIP_FILENAME
     if args.blockout:
         filename = str(args.blockout.resolve())
     finalize_and_export(filename, mesh, colors, roughness=0.69, metallic=0,

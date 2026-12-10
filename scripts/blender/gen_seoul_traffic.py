@@ -1455,8 +1455,9 @@ def make_bus():
 
 
 # ---------------------------------------------------------------- 1-ton cab-over truck with a dry cargo box
-def make_truck():
-    """Generic Seoul 1-ton cab-over light truck ('bongo' slot): tinted cab, aluminium dry-van box."""
+def make_truck(body="van"):
+    """Generic Seoul 1-ton cab-over light truck ('bongo' slot): tinted cab, aluminium dry-van box,
+    or body="garbage": small compactor refuse truck used in alleys (green body, tail hopper, rear step, amber beacons)."""
     g = Geo()
     zF, zR = 2.60, -2.56
     cw = 1.74                      # cab width
@@ -1505,24 +1506,27 @@ def make_truck():
     box(g, (0.62, 0.50, -0.05), (0.32, 0.26, 0.55), DARKMET)
     for s in (-1, 1):
         box(g, (s * 0.96, 0.58, (za_f - 0.55 + za_r + 0.55) / 2), (0.03, 0.05, za_f - za_r - 1.1 - 0.4), TRIM)
-    # dry cargo box (untinted aluminium) with ribs, rear doors, markers
-    bz0, bz1 = zR, zc0 - 0.06
-    rbox(g, (0, 1.66, (bz0 + bz1) / 2), (2.0, 1.76, bz1 - bz0), ALU, r=0.03, seg=1)
-    box(g, (0, 0.74, (bz0 + bz1) / 2), (1.96, 0.10, bz1 - bz0), DARKMET)               # floor sill
-    for s in (-1, 1):
-        for i in range(9):
-            z = bz0 + 0.12 + i * (bz1 - bz0 - 0.24) / 8
-            box(g, (s * 1.004, 1.66, z), (0.012, 1.70, 0.05), ALU_D)
-        box(g, (s * 1.006, 2.52, (bz0 + bz1) / 2), (0.012, 0.03, bz1 - bz0), ALU_D)
-        box(g, (s * 1.006, 0.80, (bz0 + bz1) / 2), (0.012, 0.03, bz1 - bz0), ALU_D)
-        box(g, (s * 0.92, 2.50, bz1 + 0.006), (0.08, 0.04, 0.012), AMBER)               # front top markers
-        box(g, (s * 0.92, 2.50, bz0 - 0.006), (0.08, 0.04, 0.012), TAIL)                # rear top markers
-        # rear door leaf: hinges + locking bar
-        for y in (1.05, 1.66, 2.27):
-            box(g, (s * 0.94, y, bz0 - 0.012), (0.10, 0.05, 0.02), ALU_D)
-        box(g, (s * 0.50, 1.66, bz0 - 0.016), (0.025, 1.62, 0.025), CHROME)
-        box(g, (s * 0.50, 1.40, bz0 - 0.03), (0.08, 0.03, 0.03), DARKMET)
-    box(g, (0, 1.66, bz0 - 0.004), (0.012, 1.72, 0.008), SEAM)                         # door split
+    if body == "garbage":
+        _garbage_body(g, zR, zc0, za_r)
+    else:
+        # dry cargo box (untinted aluminium) with ribs, rear doors, markers
+        bz0, bz1 = zR, zc0 - 0.06
+        rbox(g, (0, 1.66, (bz0 + bz1) / 2), (2.0, 1.76, bz1 - bz0), ALU, r=0.03, seg=1)
+        box(g, (0, 0.74, (bz0 + bz1) / 2), (1.96, 0.10, bz1 - bz0), DARKMET)               # floor sill
+        for s in (-1, 1):
+            for i in range(9):
+                z = bz0 + 0.12 + i * (bz1 - bz0 - 0.24) / 8
+                box(g, (s * 1.004, 1.66, z), (0.012, 1.70, 0.05), ALU_D)
+            box(g, (s * 1.006, 2.52, (bz0 + bz1) / 2), (0.012, 0.03, bz1 - bz0), ALU_D)
+            box(g, (s * 1.006, 0.80, (bz0 + bz1) / 2), (0.012, 0.03, bz1 - bz0), ALU_D)
+            box(g, (s * 0.92, 2.50, bz1 + 0.006), (0.08, 0.04, 0.012), AMBER)               # front top markers
+            box(g, (s * 0.92, 2.50, bz0 - 0.006), (0.08, 0.04, 0.012), TAIL)                # rear top markers
+            # rear door leaf: hinges + locking bar
+            for y in (1.05, 1.66, 2.27):
+                box(g, (s * 0.94, y, bz0 - 0.012), (0.10, 0.05, 0.02), ALU_D)
+            box(g, (s * 0.50, 1.66, bz0 - 0.016), (0.025, 1.62, 0.025), CHROME)
+            box(g, (s * 0.50, 1.40, bz0 - 0.03), (0.08, 0.03, 0.03), DARKMET)
+        box(g, (0, 1.66, bz0 - 0.004), (0.012, 1.72, 0.008), SEAM)                         # door split
     # rear underrun bar with lamps + plate
     box(g, (0, 0.46, zR - 0.02), (1.80, 0.10, 0.06), DARKMET)
     for s in (-1, 1):
@@ -1539,6 +1543,37 @@ def make_truck():
         box(g, (s * 0.86, 0.80, za_r), (0.24, 0.02, 0.92), DARKMET)                   # rear mud guard
         box(g, (s * 0.97, 0.62, za_r - 0.45), (0.22, 0.30, 0.01), BLACK)              # mud flap
     return g
+
+
+# ---------------------------------------------------------------- garbage truck
+REFUSE = (0.10, 0.40, 0.20)    # baked municipal green: every channel < .69 (no instance tint), never a lamp class
+REFUSE_D = (0.05, 0.22, 0.11)
+BEACON = (0.62, 0.30, 0.01)    # amber roof beacon lens: shader class 9 (lit while hazards blink)
+
+
+def _garbage_body(g, zR, zc0, za_r):
+    """Compactor body on the 1-ton chassis: rounded green box, sloped tailgate with loading hopper,
+    rear step and grab bars for the crew, hydraulic rams, amber beacons on cab and tail."""
+    bz0, bz1 = zR + 0.78, zc0 - 0.06
+    rbox(g, (0, 1.55, (bz0 + bz1) / 2), (1.86, 1.56, bz1 - bz0), REFUSE, r=0.22, seg=3)
+    box(g, (0, 0.74, (bz0 + bz1) / 2), (1.80, 0.10, bz1 - bz0), DARKMET)
+    for s in (-1, 1):
+        for i in range(4):                                                              # side ribs
+            z = bz0 + 0.25 + i * (bz1 - bz0 - 0.5) / 3
+            box(g, (s * 0.935, 1.50, z), (0.02, 1.30, 0.06), REFUSE_D)
+        box(g, (s * 0.94, 1.05, (bz0 + bz1) / 2), (0.012, 0.08, bz1 - bz0 - 0.2), ALU)  # reflective strip
+    # tailgate: a sloped shell behind the body, hopper mouth low at the back
+    rbox(g, (0, 1.62, bz0 - 0.36), (1.80, 1.30, 0.78), REFUSE_D, r=0.16, seg=2, rot=(0.22, 0, 0))
+    box(g, (0, 1.02, zR + 0.02), (1.62, 0.40, 0.30), BLACK)                              # hopper mouth
+    box(g, (0, 0.80, zR - 0.02), (1.70, 0.08, 0.36), DARKMET)                            # hopper sill
+    for s in (-1, 1):
+        box(g, (s * 0.86, 1.40, bz0 - 0.30), (0.07, 0.07, 0.95), CHROME, rot=(0.9, 0, 0))   # ram
+        box(g, (s * 0.80, 1.40, zR - 0.10), (0.03, 0.70, 0.03), CHROME)                     # grab bar
+        box(g, (s * 0.62, 0.46, zR - 0.16), (0.44, 0.04, 0.26), DARKMET)                    # crew step
+        rbox(g, (s * 0.72, 2.30, bz0 - 0.62), (0.14, 0.10, 0.12), BEACON, r=0.03, seg=1)    # tail beacons
+        box(g, (s * 0.88, 1.35, zR - 0.004), (0.06, 0.30, 0.01), AMBER)                     # tail marker
+    rbox(g, (0, 2.12, zc0 + 0.95), (0.42, 0.11, 0.16), BEACON, r=0.04, seg=1)               # cab roof beacon
+    box(g, (0, 2.06, zc0 + 0.95), (0.50, 0.03, 0.20), BLACK)
 
 
 # ---------------------------------------------------------------- ambulance
@@ -1859,11 +1894,11 @@ def write_glb(path, meshes):
 # ---------------------------------------------------------------- Blender previews
 TINTS = {"bus": [hexlin(0x1d56c4), hexlin(0x249642)], "taxi": [None], "sedan": [hexlin(0xf4f6f8), hexlin(0x325855)], "suv": [hexlin(0x1e3a8a), hexlin(0xe2e8f0)],
          "grandeur": [hexlin(0x334155), hexlin(0xf4f6f8)], "sorento": [hexlin(0xcbd5e1), hexlin(0x0f766e)], "ray": [hexlin(0xe2e8f0), hexlin(0x991b1b)],
-         "ev": [hexlin(0xf4f6f8), hexlin(0x64748b)], "truck": [hexlin(0x2c5ea8), hexlin(0xf4f6f8)], "police": [None], "ambulance": [None], "firetruck": [None],
+         "ev": [hexlin(0xf4f6f8), hexlin(0x64748b)], "truck": [hexlin(0x2c5ea8), hexlin(0xf4f6f8)], "police": [None], "ambulance": [None], "firetruck": [None], "garbage": [hexlin(0xf4f6f8)],
          "delivery": [hexlin(0xd92b2b), hexlin(0xf0b200)]}
 LINEUP = [("bus", 0, -10.6, 0.0), ("bus", 1, -7.5, 0.0), ("truck", 0, -4.6, 0.0), ("taxi", 0, -1.8, 3.0), ("sedan", 0, 0.6, 3.0),
           ("grandeur", 0, 3.0, 3.0), ("police", 0, 5.4, 3.0), ("suv", 0, -1.8, -3.0), ("sorento", 0, 0.6, -3.0),
-          ("ev", 0, 3.0, -3.0), ("ray", 0, 5.4, -3.0), ("delivery", 0, 7.4, 0.0), ("ambulance", 0, 10.0, 0.0)]
+          ("ev", 0, 3.0, -3.0), ("ray", 0, 5.4, -3.0), ("delivery", 0, 7.4, 0.0), ("ambulance", 0, 10.0, 0.0), ("garbage", 0, 12.6, 0.0)]
 
 
 def render_previews(compiled):
@@ -1974,7 +2009,8 @@ def main():
              (OUT_GLB2, [("grandeur", lambda: make_car("grandeur")), ("sorento", lambda: make_car("sorento")),
                          ("ray", lambda: make_car("ray")), ("ev", lambda: make_car("ev")), ("truck", make_truck),
                          ("police", lambda: make_car("police")), ("delivery", make_scooter),
-                         ("ambulance", make_ambulance), ("firetruck", make_firetruck)])]
+                         ("ambulance", make_ambulance), ("firetruck", make_firetruck),
+                         ("garbage", lambda: make_truck("garbage"))])]
     compiled = {}
     for out, builders in files:
         meshes = []
