@@ -2,6 +2,7 @@
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_litter_bin.py
 Pass -- --service-hinges for the separate, unplaced hinged variant.
+Pass -- --aperture-trim for the separate, unplaced metal-surround variant.
 """
 import argparse
 from math import cos, sin, tau
@@ -17,6 +18,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "park-litter-bin-illustrative-side-entry.glb"
 HINGED_FILENAME = "park-litter-bin-illustrative-service-hinges.glb"
+TRIMMED_FILENAME = "park-litter-bin-illustrative-aperture-trim.glb"
 
 
 def rectangle(mesh, half_width, depth, bottom, top):
@@ -88,6 +90,24 @@ def make_lid():
     return mesh
 
 
+def make_aperture_trim():
+    """Return a beveled surround with a short return into the existing throat."""
+    mesh = bmesh.new()
+    # The outer rear edge seats inside the shell, and the inner edge
+    # clears the painted throat. The cap remains the frontmost surface.
+    loops = [
+        rectangle(mesh, 0.205, -0.207, 0.696, 0.934),
+        rectangle(mesh, 0.202, -0.215, 0.699, 0.931),
+        rectangle(mesh, 0.183, -0.215, 0.718, 0.912),
+        rectangle(mesh, 0.176, -0.189, 0.723, 0.907),
+        rectangle(mesh, 0.187, -0.189, 0.713, 0.918),
+    ]
+    for outer, inner in zip(loops, loops[1:] + loops[:1]):
+        join_loops(mesh, outer, inner)
+    bmesh.ops.recalc_face_normals(mesh, faces=mesh.faces)
+    return mesh
+
+
 def add_service_latch(mesh, colors):
     """Model a flush-ended head with a blind horizontal tool slot."""
     direction = [(cos(tau * side / 8), -sin(tau * side / 8)) for side in range(8)]
@@ -135,7 +155,9 @@ def add_service_hinges(mesh, colors):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--service-hinges", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--service-hinges", action="store_true")
+    variants.add_argument("--aperture-trim", action="store_true")
     options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     clear_scene()
@@ -144,9 +166,13 @@ def main():
     add_part(mesh, colors, make_shell(), (0.36, 0.42, 0.39))
     add_part(mesh, colors, make_lid(), (0.29, 0.34, 0.31))
     add_service_latch(mesh, colors)
+    filename = FILENAME
     if options.service_hinges:
         add_service_hinges(mesh, colors)
-    filename = HINGED_FILENAME if options.service_hinges else FILENAME
+        filename = HINGED_FILENAME
+    if options.aperture_trim:
+        add_part(mesh, colors, make_aperture_trim(), (0.58, 0.59, 0.55))
+        filename = TRIMMED_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.57, metallic=0.12,
                         illustrative=True)
 
