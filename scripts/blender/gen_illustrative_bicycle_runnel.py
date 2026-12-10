@@ -1,4 +1,8 @@
-"""Generate an unplaced, illustrative Seoul stair-side bicycle wheel channel."""
+"""Generate an unplaced, illustrative Seoul stair-side bicycle wheel channel.
+
+Pass `-- --folded-lugs` to export the separate folded mounting lug variant.
+"""
+from argparse import ArgumentParser
 from math import atan, hypot
 from pathlib import Path
 import sys
@@ -14,6 +18,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-bicycle-runnel-illustrative.glb"
+FOLDED_LUGS_FILENAME = "seoul-bicycle-runnel-illustrative-folded-lugs.glb"
 FLOOR = (0.44, 0.47, 0.48)
 STEEL = (0.53, 0.56, 0.57)
 RIM = (0.59, 0.62, 0.63)
@@ -69,7 +74,28 @@ def make_grip_liner():
     return liner
 
 
-def main():
+def make_folded_lug(center, slope):
+    lug = bmesh.new()
+    # Keep the bolt seat flat and turn the outside edge down below it.
+    right_edge = (
+        (0.126, 0.004), (0.131, 0.003), (0.137, -0.002), (0.138, -0.010),
+        (0.133, -0.010), (0.132, -0.004), (0.128, -0.003), (0.123, -0.004),
+    )
+    profile = right_edge + tuple((-y, z) for y, z in reversed(right_edge))
+    front, back = [
+        [lug.verts.new(center + slope @ Vector((x, y, z))) for y, z in profile]
+        for x in (-0.030, 0.030)
+    ]
+    for i in range(len(profile)):
+        j = (i + 1) % len(profile)
+        lug.faces.new((front[i], back[i], back[j], front[j]))
+    lug.faces.new(front)
+    lug.faces.new(back[::-1])
+    bmesh.ops.recalc_face_normals(lug, faces=list(lug.faces))
+    return lug
+
+
+def main(folded_lugs=False):
     clear_scene()
     mesh, colors, sections = bmesh.new(), {}, []
     # X rises from the lower landing. Flare each low lip toward its landing.
@@ -99,16 +125,24 @@ def main():
     # The plates straddle the underside, with the hex heads outside the lips.
     for x in (0.14, 1.66):
         center_z = x * RISE_PER_METER
-        add_part(mesh, colors, make_box(0.060, 0.276, 0.008,
-                                        (x, 0, center_z), rot=slope), LUG)
+        center = Vector((x, 0, center_z))
+        if folded_lugs:
+            lug = make_folded_lug(center, slope)
+        else:
+            lug = make_box(0.060, 0.276, 0.008, center, rot=slope)
+        add_part(mesh, colors, lug, LUG)
         for y in (-0.117, 0.117):
-            head_center = Vector((x, y, center_z)) + slope @ Vector((0, 0, 0.006))
+            head_center = center + slope @ Vector((0, y, 0.006))
             add_part(mesh, colors, make_cyl(0.008, 0.007, 0.005, 6,
                                             head_center, rot=slope), FASTENER)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.52, metallic=0.55,
+    filename = FOLDED_LUGS_FILENAME if folded_lugs else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.52, metallic=0.55,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = ArgumentParser()
+    parser.add_argument("--folded-lugs", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(args.folded_lugs)
