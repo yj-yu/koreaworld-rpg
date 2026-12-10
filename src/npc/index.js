@@ -171,16 +171,17 @@ export function createNpcManager(
   // 게임 시계는 실제 90초에 1시간씩 흐르고, 계획 블록의 장소에 닿으면 보상을 받는다. 다른 시민은 그 나이에 맞춰 말을 건다.
   let life = null, LV;
   const lifeKey = KEY + '.life', G = () => window.__game, todIdx = h => (h < 6.5 || h >= 19.5 ? 2 : h < 10 ? 3 : h < 17 ? 0 : 1);
+  let lx = null;
   function liveAs(n, quiet) {
     const L = ui.lv, g = G();
     if (life) { const was = life; life = null; simClockH = null; try { localStorage.removeItem(lifeKey); } catch {} cls(tickerEl, 'show', 0);
-      const raw = ldJ(L.ak); raw && g?.avatar?.apply(raw, false); g?.setSkinMode?.(ldJ(L.sk) === 'avatar' ? 'avatar' : 'suit', true);
+      lx?.end(); lx = null; const raw = ldJ(L.ak); raw && g?.avatar?.apply(raw, false); g?.setSkinMode?.(ldJ(L.sk) === 'avatar' ? 'avatar' : 'suit', true);
       if (was.n === n || !n) { onToast?.(fmtTpl(L.end, [was.n.displayName])); render(); return; } }
     if (!n || isKid(n) || !n.plan) return;
     const f = n.sex === T.ch.sx[1], y = n.age < 35, off = !noOcc(n) && !/판매|음식|운전|경비|청소|건설|조작|정비/.test(n.occupation);
     g?.setSkinMode?.('avatar', true);
     g?.avatar?.apply({ body: f ? 'f' : 'm', preset: off && !y ? (f ? 'office-f' : 'office') : f ? 'casual-f' : y ? 'hoodie' : 'casual', face: hashString(n.uuid) % 3, mouth: 1, colors: { hair: n.age >= 62 ? '#b9b6b0' : n.age >= 50 ? '#4a4038' : '#221a14' } }, false);
-    life = { n, done: new Set(), k: '' }; simClockH = quiet ? simClockH ?? effH() : n.plan.find(r => r[2] !== 'home_rest')?.[0] ?? effH();
+    life = { n, done: new Set(), k: '' }; lx || import(/* @vite-ignore */ new URL('npc/npc-life.js', D.baseURI).href).then(m => m.create({ g, ui, toast: onToast, find: findNpc })).then(x => life ? (lx = x) : x.end(), () => {}); simClockH = quiet ? simClockH ?? effH() : n.plan.find(r => r[2] !== 'home_rest')?.[0] ?? effH();
     try { localStorage[lifeKey] = n.uuid; } catch {}
     const hm = n.anchors.home; if (!quiet) { void g?.teleport?.(toX(hm.lon), toZ(hm.lat)); onToast?.(fmtTpl(L.go, [n.displayName, hm.label])); closeDrawer(); }
     render();
@@ -190,6 +191,7 @@ export function createNpcManager(
     if (env && env.tod !== L.t[ti]) env.applyTod(ti);
     if (!b) return;
     const an = n.anchors[b[3]] || n.anchors.home, tx = toX(an.lon), tz = toZ(an.lat), d = round(d2(tx, tz, px, pz)), k = b[0] + b[2];
+    lx?.step(dt, { n, b, an, tx, tz, d, h, done: life.done.has(k), rain: effW() === NK[26], adv: m => { simClockH = (simClockH + m / 60) % 24; } });
     if (k !== life.k) { life.k = k; if (!life.done.has(k)) onToast?.(fmtTpl(L.now, [fmtClk(h), ui.ak[b[2]] || b[2], an.label])); }
     const dir = (x, z) => ui.rd.dirs[round(((atan2(x - px, pz - z) * 57.3 + 360) % 360) / 45) & 7], ak = ui.ak[b[2]] || b[2];
     const pay = (xp, won, m, mt, la, lo) => {
@@ -805,7 +807,7 @@ export function createNpcManager(
     cMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76, metalness: .02 });
     let merged = null; // [ARCH-3g] 병합 경로면 정점 접기 주입
     cMat.onBeforeCompile = sh => { sh.uniforms.uN = uN; sh.uniforms.uB = uB; ui.gl.forEach((p, i) => { const k = NT[i < 4 ? 2 : 3]; sh[k] = sh[k].replace(...p); }); if (merged) fold(sh, ''); };
-    citizens = data.citizens || []; for (const c of citizens) { c.plan = rt.plans?.[c.uuid]; c.rel = rt.rel?.[c.uuid]; }
+    citizens = data.citizens || []; for (const c of citizens) { c.plan = rt.plans?.[c.uuid]; rt.homes?.[c.uuid] && Object.assign(c.anchors.home, rt.homes[c.uuid]); c.rel = rt.rel?.[c.uuid]; }
     for (const c of citizens) for (const [u, , v] of c.rel || []) { const o = citizens.find(x => x.uuid === u), e = o && social.getEdge(c, o); if (e) e.affinity = max(e.affinity, v); }
     LV = ui.lv.b; try { const u = localStorage[lifeKey]; u && setTimeout(() => liveAs(citizens.find(c => c.uuid === u), 1), 1500); } catch {}
     const seen = new Set();
