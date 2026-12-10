@@ -62,16 +62,22 @@ def add_flashing(mesh, colors):
     sheet = (0.43, 0.46, 0.47)
     edge = (0.55, 0.58, 0.59)
     previous = None
-    for x, y, z, color in (
-        (0.194, 0.164, 0.000, curb),
-        (0.194, 0.164, 0.010, curb),
-        (0.205, 0.175, 0.010, sheet),
-        (0.205, 0.175, 0.015, edge),
-        (0.202, 0.172, 0.018, sheet),
+    # Clip the corners of the formed cap and follow that profile in the
+    # curb below, preserving the overhang around the diagonal faces.
+    for x, y, z, clip, color in (
+        (0.194, 0.164, 0.000, 0.013, curb),
+        (0.194, 0.164, 0.010, 0.013, curb),
+        (0.205, 0.175, 0.010, 0.020, sheet),
+        (0.205, 0.175, 0.015, 0.020, edge),
+        (0.202, 0.172, 0.018, 0.018, sheet),
     ):
+        outline = (
+            (-x + clip, -y), (x - clip, -y), (x, -y + clip), (x, y - clip),
+            (x - clip, y), (-x + clip, y), (-x, y - clip), (-x, -y + clip),
+        )
         current = [
             mesh.verts.new((px, py, z))
-            for px, py in ((-x, -y), (x, -y), (x, y), (-x, y))
+            for px, py in outline
         ]
         for vertex in current:
             colors[vertex] = color
