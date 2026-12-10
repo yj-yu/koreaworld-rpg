@@ -103,7 +103,11 @@ const v3 = (x = 0, y = 0, z = 0) => ({ x, y, z, set(a, b, c) { this.x = a; this.
 const st = { mode: 'drive', car: { pos: v3(), yaw: 0, speed: 15 } }, P = v3();
 let hook = null;
 const holes = new Float32Array(128);
-const tun = createTunnels({ assetUrl: u => u, st, streamer: { preempt() {}, holes, setHeightHook: f => { hook = f; } }, surfaceAt: () => 50, traffic: null, toast() {} });
+const { buildRoadGraph } = await import(pathToFileURL(path.join(ROOT, 'src/traffic/index.js')).href);
+const MAN = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8'));
+const TR = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/tunnel-roads.json'), 'utf8'));
+const graph = buildRoadGraph(MAN.mapRoads.concat(TR), MAN.places, MAN.zones);
+const tun = createTunnels({ assetUrl: u => u, st, streamer: { preempt() {}, holes, setHeightHook: f => { hook = f; } }, surfaceAt: () => 50, traffic: { graph }, toast() {} });
 await new Promise(r => setTimeout(r, 20));
 assert.equal(tun.portals.filter(a => a.t != 8).length, (cnt(2) + cnt(4)) * 2, 'two portals per tunnel and underpass');
 assert.equal(tun.portals.filter(a => a.t == 8).length, cnt(9) * 2, 'two portals per covered pedestrian underpass');
@@ -119,6 +123,14 @@ const end = T2.P.at(-1), pre = T2.P.at(-2), ux = end[0] - pre[0], uz = end[1] - 
 walkTo(end[0] + ux / ul * 15, end[1] + uz / ul * 15, T2.Y.at(-1)); walkTo(end[0] + ux / ul * 16, end[1] + uz / ul * 16, T2.Y.at(-1));
 assert.ok(!tun.inside, 'outside after leaving the far portal');
 assert.equal(hook(mid[0], mid[1], ym + 80), ym + 80, 'mountain surface again once outside');
+// AI 차량 터널 통과: mapRoads에 이은 터널 차로(scripts/add-tunnel-map-roads.mjs)가 교통 그래프 간선이 되고, 그 간선에 터널 노면 함수가 달린다
+{
+  assert.ok(TR.length >= 10 && TR.every(r => r[1] % 1 === .25 && r.length >= 6), `tunnel roads ${TR.length}`);
+  const te = graph.edges.filter(e => e.tun);
+  assert.ok(te.length >= 16, `traffic edges with tunnel floor ${te.length}`);
+  const e = te.find(e => e.pts.length >= 6) || te[0], k = (e.pts.length >> 2) * 2, y = e.tun(e.pts[k], e.pts[k + 1]);
+  assert.ok(y != null && Number.isFinite(y), 'tunnel floor on a traffic edge');
+}
 // 보행 지하보도: 계단 자리는 땅보다 낮고, 덮인 통로 입구로 들어가면 안, 통로 가운데 바닥 높이
 {
   const A8 = tun.portals.find(a => a.t == 8), T8 = A8.tu, m8 = T8.P[T8.P.length >> 1], y8 = T8.Y[T8.Y.length >> 1];
@@ -154,4 +166,4 @@ for (const [nm, x, z, ux, uz, w, y] of GJ) {
   assert.ok(Number.isFinite(x) && Number.isFinite(z) && Math.abs(Math.hypot(ux, uz) - 1) < .01 && w >= 3 && w <= 28, `gantry ${nm}`);
   assert.ok(y === null || (y > -20 && y < 900), `gantry y ${nm} ${y}`);
 }
-console.log(`[PASS] road-structures: ${cnt(4)} underpasses, ${items.filter(i => i.nm).length} names, ${cnt(0)} footbridge decks, ${cnt(1)} stairs, ${cnt(2)} tunnels, ${walk} worker decks walkable, ${GJ.length} junction gantries, ${(buf.byteLength / 1024).toFixed(1)} KB`);
+console.log(`[PASS] road-structures: ${cnt(4)} underpasses, ${items.filter(i => i.nm).length} names, ${cnt(0)} footbridge decks, ${cnt(1)} stairs, ${cnt(2)} tunnels, ${walk} worker decks walkable, ${GJ.length} junction gantries, ${graph.edges.filter(e => e.tun).length} traffic edges through tunnels, ${(buf.byteLength / 1024).toFixed(1)} KB`);
