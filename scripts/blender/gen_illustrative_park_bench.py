@@ -8,6 +8,7 @@ Append `-- --seat-support-cap` to export the capped center seat support variant.
 Append `-- --back-post-caps` to export the capped backrest post variant.
 Append `-- --matte-timber` to export a drier timber finish.
 Append `-- --rounded-foot-plates` to export radiused steel mounting plates.
+Append `-- --relieved-foot-plates` to export mounting plates with a lower bevel.
 """
 import argparse
 import math
@@ -33,6 +34,7 @@ SEAT_SUPPORT_CAP_FILENAME = "park-bench-illustrative-seat-support-cap.glb"
 BACK_POST_CAPS_FILENAME = "park-bench-illustrative-back-post-caps.glb"
 MATTE_TIMBER_FILENAME = "park-bench-illustrative-matte-timber.glb"
 ROUNDED_FEET_FILENAME = "park-bench-illustrative-rounded-foot-plates.glb"
+RELIEVED_FEET_FILENAME = "park-bench-illustrative-relieved-foot-plates.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
@@ -54,8 +56,8 @@ ANCHOR_HEAD = (0.43, 0.44, 0.43)
 WASHER = (0.34, 0.35, 0.35)
 
 
-def make_rounded_foot_plate(x, y):
-    """Keep the grade face flat and carry the corner radius through the top bevel."""
+def make_rounded_foot_plate(x, y, *, relieved=False):
+    """Carry the corner radius through the bevels and keep a flat bearing face."""
     plate = bmesh.new()
     half_width, half_depth = 0.0425, 0.045
     radius = 0.009
@@ -66,7 +68,8 @@ def make_rounded_foot_plate(x, y):
         (half_width - radius, radius - half_depth),
     )
     rings = []
-    for height, inset in ((0, 0), (0.009, 0), (0.012, 0.003)):
+    lower_rings = ((0, 0.003), (0.004, 0)) if relieved else ((0, 0),)
+    for height, inset in (*lower_rings, (0.009, 0), (0.012, 0.003)):
         ring = []
         for corner, (center_x, center_y) in enumerate(corner_centers):
             for segment in range(4):
@@ -300,14 +303,15 @@ def main():
     variants.add_argument("--back-post-caps", action="store_true")
     variants.add_argument("--matte-timber", action="store_true")
     variants.add_argument("--rounded-foot-plates", action="store_true")
+    variants.add_argument("--relieved-foot-plates", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
     for x in (-0.67, 0.67):
         for y in (-0.175, 0.205):
-            if args.rounded_foot_plates:
-                plate = make_rounded_foot_plate(x, y)
+            if args.rounded_foot_plates or args.relieved_foot_plates:
+                plate = make_rounded_foot_plate(x, y, relieved=args.relieved_foot_plates)
             else:
                 plate = make_box(0.085, 0.090, 0.012, (x, y, 0.006))
                 # Ease the exposed rim while retaining the flat ground contact.
@@ -423,6 +427,8 @@ def main():
         filename = MATTE_TIMBER_FILENAME
     elif args.rounded_foot_plates:
         filename = ROUNDED_FEET_FILENAME
+    elif args.relieved_foot_plates:
+        filename = RELIEVED_FEET_FILENAME
     export_bench(mesh, colors, filename, matte_timber=args.matte_timber)
 
 
