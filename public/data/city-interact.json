@@ -984,7 +984,10 @@
   "mealSub": "메뉴와 가격은 가게 정보에서 볼 수 있어요. 금액은 업종 평균 예시값이에요",
   "thisShop": "이 가게",
   "nearKind": "근처 {k}",
-  "notFound": "안 나오면 근처 검색"
+  "notFound": "안 나오면 근처 검색",
+  "singHere": "반주기에서 노래 고르기",
+  "pcHere": "카운터에서 이용권 사기",
+  "pcIn": "🖥️ 빈자리에 앉아 보세요"
  },
  "cat": [
   "음식점",
@@ -1062,5 +1065,18 @@
   "food": "음식점",
   "bank": "은행",
   "info": "가게"
+ },
+ "rooms": {
+  "conv": "conv",
+  "cafe": "cafe",
+  "food": "rest",
+  "chicken": "rest",
+  "snack": "rest",
+  "noodle": "rest",
+  "meat": "rest",
+  "pub": "rest",
+  "burger": "rest",
+  "pc": "pc",
+  "kara": "kara"
  }
 }
