@@ -1,6 +1,7 @@
 """Generate a static, unplaced Seoul park waist twister in meters.
 
 Run in Blender background mode with --python-exit-code 1.
+Pass -- --tapered-tread to export the unplaced tread variant.
 """
 import math
 import sys
@@ -46,7 +47,30 @@ def turned_profile(profile, segments, origin, rotation=None):
     return part
 
 
-def main():
+def tapered_rib(x, y):
+    """Build a molded tread rib with eased ends and sloping sides."""
+    part = bmesh.new()
+
+    def ring(half_length, half_width, clip, z):
+        return [part.verts.new((x + dx, y + dy, z)) for dx, dy in (
+            (-half_length + clip, -half_width), (half_length - clip, -half_width),
+            (half_length, -half_width + clip), (half_length, half_width - clip),
+            (half_length - clip, half_width), (-half_length + clip, half_width),
+            (-half_length, half_width - clip), (-half_length, -half_width + clip),
+        )]
+
+    # Sink the foot 1 mm into the disc so the raised rib reads as integral.
+    root = ring(0.0525, 0.0075, 0.004, 0.169)
+    crown = ring(0.049, 0.0045, 0.003, 0.174)
+    part.faces.new(root[::-1])
+    for index in range(len(root)):
+        next_index = (index + 1) % len(root)
+        part.faces.new((root[index], root[next_index], crown[next_index], crown[index]))
+    part.faces.new(crown)
+    return part
+
+
+def main(tapered_tread=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     # Post and footplate sit behind the disc, on the +Y side in Blender.
@@ -80,12 +104,20 @@ def main():
     for x in (-0.088, 0.088):
         for y_offset in (-0.088, -0.044, 0, 0.044, 0.088):
             # Two separate sets of molded ribs mark the standing zones.
-            rib = make_box(0.105, 0.015, 0.005, (x, disc_center[1] + y_offset, 0.1715))
+            y = disc_center[1] + y_offset
+            if tapered_tread:
+                rib = tapered_rib(x, y)
+            else:
+                rib = make_box(0.105, 0.015, 0.005, (x, y, 0.1715))
             add_part(mesh, colors, rib, TREAD)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.64, metallic=0.08,
+    filename = FILENAME.replace(".glb", "-tapered-tread.glb") if tapered_tread else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.64, metallic=0.08,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if args not in ([], ["--tapered-tread"]):
+        raise SystemExit("Expected --tapered-tread or no arguments")
+    main(tapered_tread=bool(args))
