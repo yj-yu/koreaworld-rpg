@@ -104,9 +104,10 @@ def add_slat(mesh, colors, dims, position, color, rotation=None, *,
             colors[vertex] = END_GRAIN[color]
 
 
-def add_seat_fastener(mesh, colors, x, y, surface_z):
-    """Model a low-profile head with a blind hex socket above the timber."""
+def add_socket_head(mesh, colors, surface, orientation=None):
+    """Model a low-profile fastener with a blind hex socket."""
     head = bmesh.new()
+    x, y, surface_z = surface if orientation is None else (0, 0, 0)
     rings = []
     for radius, height in ((0.009, -0.001), (0.007, 0.002),
                            (0.0035, 0.002), (0.0035, 0.0008)):
@@ -120,6 +121,9 @@ def add_seat_fastener(mesh, colors, x, y, surface_z):
             next_side = (side + 1) % 6
             head.faces.new((outer[side], outer[next_side], inner[next_side], inner[side]))
     head.faces.new(rings[-1])
+    if orientation is not None:
+        for vertex in head.verts:
+            vertex.co = surface + orientation @ vertex.co
     add_part(mesh, colors, head, FASTENER)
     mesh.verts.ensure_lookup_table()
     vertex_count = len(mesh.verts)
@@ -164,23 +168,26 @@ def add_domed_cap_nut(mesh, colors, center, orientation):
         mesh.faces.new((rings[-1][side], rings[-1][(side + 1) % 12], tip)).smooth = True
 
 
-def add_back_fastener(mesh, colors, slat_center, rotation, x, *, seat_washer):
-    head = bmesh.new()
-    bmesh.ops.create_cone(head, cap_ends=True, segments=8,
-                          radius1=0.0085, radius2=0.0065, depth=0.004)
-    # Sink the base 1 mm into the slat and follow its tilted front face.
-    center = Vector(slat_center) + rotation @ Vector((x, -0.017, 0))
+def add_back_fastener(mesh, colors, slat_center, rotation, x, *, capped):
     orientation = rotation @ Matrix.Rotation(math.pi / 2, 3, 'X')
-    for vertex in head.verts:
-        vertex.co = center + orientation @ vertex.co
-    bmesh.ops.recalc_face_normals(head, faces=list(head.faces))
-    add_part(mesh, colors, head, FASTENER)
+    if capped:
+        surface = Vector(slat_center) + rotation @ Vector((x, -0.016, 0))
+        add_socket_head(mesh, colors, surface, orientation)
+    else:
+        head = bmesh.new()
+        bmesh.ops.create_cone(head, cap_ends=True, segments=8,
+                              radius1=0.0085, radius2=0.0065, depth=0.004)
+        center = Vector(slat_center) + rotation @ Vector((x, -0.017, 0))
+        for vertex in head.verts:
+            vertex.co = center + orientation @ vertex.co
+        bmesh.ops.recalc_face_normals(head, faces=list(head.faces))
+        add_part(mesh, colors, head, FASTENER)
 
     # Align the rear cap nut with the front head. The post's rear face
     # is about 49 mm behind the slat center along this axis.
     rear_orientation = rotation @ Matrix.Rotation(-math.pi / 2, 3, 'X')
     rear_offset = 0.0515
-    if seat_washer:
+    if capped:
         # The washer straddles the post face and its center is hidden by
         # the cap nut. Embed the open nut base 1 mm into the washer.
         washer_center = Vector(slat_center) + rotation @ Vector((x, 0.050, 0))
@@ -189,7 +196,7 @@ def add_back_fastener(mesh, colors, slat_center, rotation, x, *, seat_washer):
         add_part(mesh, colors, washer, WASHER)
         rear_offset = 0.055
     rear_center = Vector(slat_center) + rotation @ Vector((x, rear_offset, 0))
-    if seat_washer:
+    if capped:
         add_domed_cap_nut(mesh, colors, rear_center, rear_orientation)
     else:
         nut = make_cyl(0.013, 0.010, 0.008, 6, rear_center,
@@ -306,7 +313,7 @@ def main():
         for x in (-0.67, 0.67):
             # Each head sits over a support rail, with its open base buried in wood.
             # Move the front pair toward the leading edge to clear the armrest posts.
-            add_seat_fastener(mesh, colors, x, head_y, seat_surface_z)
+            add_socket_head(mesh, colors, (x, head_y, seat_surface_z))
     back_rotation = Matrix.Rotation(math.radians(-14), 3, 'X')
     back_boards = (
         (0.568, 0.004, 1),
@@ -321,7 +328,7 @@ def main():
                  chamfer=chamfer, segments=segments)
         for x in (-0.67, 0.67):
             add_back_fastener(mesh, colors, center, back_rotation, x,
-                              seat_washer=args.armrest_caps)
+                              capped=args.armrest_caps)
 
     export_bench(mesh, colors, CAPPED_FILENAME if args.armrest_caps else FILENAME)
 

@@ -262,7 +262,8 @@ def make_saddle(pos, rbm):
     return bm
 
 
-def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *, illustrative=False):
+def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
+                        illustrative=False, surface_finishes=()):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
@@ -275,6 +276,15 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *, il
 
     mat = make_pbr_material("AssetPBR", roughness=roughness, metallic=metallic)
     mesh.materials.append(mat)
+    if surface_finishes:
+        slots_by_color = {}
+        for name, values, colors in surface_finishes:
+            slot = len(mesh.materials)
+            mesh.materials.append(make_pbr_material(name, **values))
+            slots_by_color.update(dict.fromkeys(colors, slot))
+        # Each stock component has one vertex tint across all of its faces.
+        for face in mesh.polygons:
+            face.material_index = slots_by_color.get(idx_cols[face.vertices[0]], 0)
     obj = bpy.data.objects.new("Asset", mesh)
     bpy.context.collection.objects.link(obj)
     if illustrative:
@@ -308,7 +318,7 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *, il
 
 
 # ── 1. Seoul Pedestrian Safety Fence + Twin Bollards (보행자 안전펜스 + 화강석/탄성 볼라드) ──
-def build_seoul_bollard_fence():
+def build_seoul_bollard_fence(*, differentiated_finishes=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -351,6 +361,17 @@ def build_seoul_bollard_fence():
         # Rounded shock-absorbing polyurethane dome cap (z = 0.75 .. 0.85m)
         add_part(bm, cmap, make_cyl(0.076, 0.042, 0.10, 8, (bx, 0.0, 0.80)), RUBBER_CAP, smooth=True)
 
+    if differentiated_finishes:
+        return finalize_and_export(
+            "seoul-bollard-fence-illustrative-material-finishes.glb", bm, cmap,
+            roughness=0.49, metallic=0.38, illustrative=True,
+            surface_finishes=(
+                ("Matte stone and elastomer", {"roughness": 0.83, "metallic": 0.0},
+                 (GRANITE, RUBBER_CAP)),
+                ("Satin visibility sheeting", {"roughness": 0.34, "metallic": 0.0},
+                 (REFL_SILV, SAFETY_YLW)),
+            ),
+        )
     return finalize_and_export("seoul-bollard-fence.glb", bm, cmap, roughness=0.46, metallic=0.38)
 
 
@@ -611,6 +632,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-material-finishes" in sys.argv:
+        build_seoul_bollard_fence(differentiated_finishes=True)
+        return
     if "--illustrative-curved-bonnet" in sys.argv:
         build_seoul_hydrant(curved_bonnet=True)
         return

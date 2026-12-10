@@ -13,6 +13,7 @@ Usage:
   /usr/bin/blender --background --python scripts/blender/gen_seoul_parks_and_entries.py
   blender --background --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-rafters
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-tile-ends
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-matte-giwa
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-villa-canopy
 """
 import math
@@ -248,7 +249,8 @@ def make_roof_ridge_rib(pts, hw=0.055, rh=0.075):
     return bm
 
 
-def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20, illustrative=False):
+def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20,
+                        illustrative=False, giwa_colors=()):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
@@ -261,6 +263,11 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20, illus
 
     mat = make_pbr_material("AssetPBR", roughness=roughness, metallic=metallic)
     mesh.materials.append(mat)
+    if giwa_colors:
+        mesh.materials.append(make_pbr_material("UnglazedGiwa", roughness=0.92, metallic=0.0))
+        for polygon in mesh.polygons:
+            if all(idx_cols[index] in giwa_colors for index in polygon.vertices):
+                polygon.material_index = 1
     obj = bpy.data.objects.new("Asset", mesh)
     bpy.context.collection.objects.link(obj)
     if illustrative:
@@ -295,7 +302,8 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20, illus
 
 # ── 1. Traditional Korean Hexagonal Timber Park Pavilion (육각정 / 정자) ─────────
 # ~5.4m diameter x ~4.45m tall, open front entry bay at -Y (Three.js +Z), -0.45m skirt.
-def build_park_pavilion(exposed_rafters=False, tile_ends=False):
+def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False):
+    exposed_rafters = exposed_rafters or matte_giwa
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -459,8 +467,11 @@ def build_park_pavilion(exposed_rafters=False, tile_ends=False):
     filename = "park-pavilion-illustrative-rafters.glb" if exposed_rafters else "park-pavilion.glb"
     if tile_ends:
         filename = "park-pavilion-illustrative-tile-ends.glb"
+    if matte_giwa:
+        filename = "park-pavilion-illustrative-matte-giwa.glb"
     return finalize_and_export(filename, bm, cmap, roughness=0.79, metallic=0.06,
-                               illustrative=exposed_rafters or tile_ends)
+                               illustrative=exposed_rafters or tile_ends,
+                               giwa_colors=(GIWA_DARK, GIWA_RIDGE) if matte_giwa else ())
 
 
 def add_pavilion_tile_ends(bm, cmap, a0, a1, eave):
@@ -753,10 +764,12 @@ if __name__ == "__main__":
         build_park_pavilion(exposed_rafters=True)
     elif args == ["--illustrative-tile-ends"]:
         build_park_pavilion(exposed_rafters=True, tile_ends=True)
+    elif args == ["--illustrative-matte-giwa"]:
+        build_park_pavilion(matte_giwa=True)
     elif args == ["--illustrative-villa-canopy"]:
         build_villa_stair_entry(folded_canopy=True)
     elif not args:
         main()
     else:
         raise SystemExit("Expected --illustrative-rafters, --illustrative-tile-ends, "
-                         "--illustrative-villa-canopy or no arguments")
+                         "--illustrative-matte-giwa, --illustrative-villa-canopy or no arguments")

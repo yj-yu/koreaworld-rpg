@@ -28,12 +28,14 @@ def build_wedge(stations):
         profile = (
             (-width + 0.001, 0), (width - 0.001, 0),
             (width, 0.001), (width, height - 0.001),
-            (width - 0.002, height + tread), (-width + 0.002, height + tread),
+            (width - 0.002, height), (width - 0.005, height + tread),
+            (-width + 0.005, height + tread), (-width + 0.002, height),
             (-width, height - 0.001), (-width, 0.001),
         )
         section = [mesh.verts.new((x, distance - LENGTH, z)) for x, z in profile]
         sections.append(section)
-        for vertex, shade in zip(section, (0.78, 0.78, 0.86, 0.96, 1.12, 1.12, 0.96, 0.86)):
+        shades = (0.78, 0.78, 0.86, 0.96, 1.12, 1.12, 1.12, 1.12, 0.96, 0.86)
+        for vertex, shade in zip(section, shades):
             colors[vertex] = tuple(channel * shade for channel in RUBBER)
 
     mesh.faces.new(sections[0])

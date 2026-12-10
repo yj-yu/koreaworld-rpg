@@ -1,6 +1,7 @@
 """Generate an unplaced Seoul façade downspout in meters.
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_downspout.py
+Append -- --cleanout to export the separate closed cleanout variant.
 """
 import math
 import sys
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
 
 FILENAME = "seoul-facade-downspout-illustrative.glb"
+CLEANOUT_FILENAME = "seoul-facade-downspout-illustrative-cleanout.glb"
 PIPE = (0.32, 0.35, 0.36)
 BAND = (0.25, 0.28, 0.29)
 FASTENER = (0.41, 0.43, 0.43)
@@ -67,7 +69,24 @@ def rectangular_tube(sections, half_width, half_depth, thickness, *, chamfer=0.0
     return mesh
 
 
-def main():
+def add_cleanout(mesh, colors, wall_normal):
+    """Seat a removable, closed cover against the flat face of the pipe."""
+    height = 0.88
+    pipe_front = -0.105
+    # A dark backing extends 2 mm past the cover to define its perimeter.
+    add_part(mesh, colors, make_box(0.080, 0.004, 0.206,
+                                   (0, pipe_front, height)), BAND)
+    cover = make_box(0.076, 0.006, 0.202, (0, pipe_front - 0.004, height))
+    bmesh.ops.bevel(cover, geom=list(cover.edges), offset=0.0015,
+                   segments=1, affect='EDGES')
+    add_part(mesh, colors, cover, (0.36, 0.39, 0.40))
+    for offset in (-0.079, 0.079):
+        head = make_cyl(0.005, 0.004, 0.003, 6,
+                        (0, pipe_front - 0.008, height + offset), rot=wall_normal)
+        add_part(mesh, colors, head, FASTENER)
+
+
+def main(*, cleanout=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -105,9 +124,13 @@ def main():
                             rot=wall_normal, cap_bot=False)
             add_part(mesh, colors, head, FASTENER)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.69, metallic=0.0,
+    if cleanout:
+        add_cleanout(mesh, colors, wall_normal)
+    filename = CLEANOUT_FILENAME if cleanout else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.69, metallic=0.0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(cleanout="--cleanout" in args)

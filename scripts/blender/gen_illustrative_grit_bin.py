@@ -2,20 +2,23 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_grit_bin.py
 Pass -- --eased-pull to export the separate unplaced variant.
+Pass -- --pinned-hinges to export the unplaced eased-pull bin with formed hinges.
 """
 import math
 import sys
 from pathlib import Path
 
 import bmesh
+from mathutils import Matrix
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_export, make_box
+from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_export, make_box, make_cyl
 
 FILENAME = "seoul-grit-bin-illustrative.glb"
 EASED_PULL_FILENAME = "seoul-grit-bin-illustrative-eased-pull.glb"
+PINNED_HINGES_FILENAME = "seoul-grit-bin-illustrative-pinned-hinges.glb"
 ORANGE = (0.88, 0.48, 0.16)
 LID = (0.97, 0.57, 0.20)
 LID_PITCH = 0.16
@@ -84,7 +87,23 @@ def add_finger_pull(mesh, colors):
     add_part(mesh, colors, part, DARK)
 
 
-def main(eased_pull=False):
+def add_pinned_hinge(mesh, colors, x):
+    """Show the lid leaf between two rim leaves on a common pin."""
+    axis_y, axis_z = 0.343, 0.616
+    rotate_to_x = Matrix.Rotation(math.pi / 2, 3, 'Y')
+    for offset, width, leaf_z in ((-0.040, 0.028, 0.605),
+                                  (0.000, 0.044, 0.627),
+                                  (0.040, 0.028, 0.605)):
+        add_part(mesh, colors, make_box(width, 0.061, 0.012,
+                                       (x + offset, 0.314, leaf_z)), DARK)
+        barrel = make_cyl(0.016, 0.016, width, 10,
+                          (x + offset, axis_y, axis_z), rot=rotate_to_x)
+        add_part(mesh, colors, barrel, DARK)
+    pin = make_cyl(0.007, 0.007, 0.116, 10, (x, axis_y, axis_z), rot=rotate_to_x)
+    add_part(mesh, colors, pin, (0.55, 0.53, 0.49))
+
+
+def main(eased_pull=False, pinned_hinges=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -125,8 +144,11 @@ def main(eased_pull=False):
         add_part(mesh, colors, rib, LID)
 
     for x in (-0.28, 0.28):
-        add_part(mesh, colors, make_box(0.13, 0.033, 0.049, (x, 0.309, 0.607)), DARK)
-    if eased_pull:
+        if pinned_hinges:
+            add_pinned_hinge(mesh, colors, x)
+        else:
+            add_part(mesh, colors, make_box(0.13, 0.033, 0.049, (x, 0.309, 0.607)), DARK)
+    if eased_pull or pinned_hinges:
         add_finger_pull(mesh, colors)
     else:
         for x in (-0.082, 0.082):
@@ -136,10 +158,12 @@ def main(eased_pull=False):
     add_part(mesh, colors, make_box(0.175, 0.027, 0.112, (0, -0.294, 0.38)), BADGE)
     add_snow_mark(mesh, colors)
     filename = EASED_PULL_FILENAME if eased_pull else FILENAME
+    if pinned_hinges:
+        filename = PINNED_HINGES_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(eased_pull="--eased-pull" in args)
+    main(eased_pull="--eased-pull" in args, pinned_hinges="--pinned-hinges" in args)

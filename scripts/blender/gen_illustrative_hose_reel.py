@@ -1,6 +1,7 @@
 """Generate an unplaced, illustrative manual reel for a Seoul service courtyard."""
 
-from math import cos, pi, sin, tau
+import argparse
+from math import copysign, cos, pi, sin, tau
 from pathlib import Path
 import sys
 
@@ -15,6 +16,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-hose-reel-illustrative.glb"
+FORMED_FILENAME = "seoul-hose-reel-illustrative-formed-flanges.glb"
 AXLE = Matrix.Rotation(pi / 2, 3, "Y")
 WALL_NORMAL = Matrix.Rotation(pi / 2, 3, "X")
 CENTER_Y = -0.198
@@ -73,7 +75,42 @@ def wound_hose():
     return mesh
 
 
+def formed_flange(center_x):
+    """Form a thin web with a raised, eased retaining rim."""
+    mesh = bmesh.new()
+    outward = copysign(1, center_x)
+    sides = 24
+    # Walk from the hose side to the exterior. Keep the outer envelope of
+    # the flat disc and leave room for the axle boss and wall bracket.
+    profile = (
+        (0.163, -0.009),
+        (0.166, -0.006),
+        (0.166, 0.006),
+        (0.163, 0.009),
+        (0.151, 0.009),
+        (0.143, 0.000),
+    )
+    angles = [tau * side / sides for side in range(sides)]
+    rings = [
+        [mesh.verts.new((center_x + outward * offset,
+                         CENTER_Y + radius * cos(angle), radius * sin(angle)))
+         for angle in angles]
+        for radius, offset in profile
+    ]
+    mesh.faces.new(tuple(reversed(rings[0])))
+    for inner, outer in zip(rings, rings[1:]):
+        for side in range(sides):
+            following = (side + 1) % sides
+            mesh.faces.new((inner[side], inner[following], outer[following], outer[side]))
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--formed-flanges", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -91,7 +128,10 @@ def main():
     drum = make_cyl(0.126, 0.126, 0.175, 24, (0, CENTER_Y, 0), AXLE)
     add_part(mesh, colors, drum, FRAME)
     for x in (-0.093, 0.093):
-        disc = make_cyl(0.166, 0.166, 0.018, 24, (x, CENTER_Y, 0), AXLE)
+        if args.formed_flanges:
+            disc = formed_flange(x)
+        else:
+            disc = make_cyl(0.166, 0.166, 0.018, 24, (x, CENTER_Y, 0), AXLE)
         add_part(mesh, colors, disc, FLANGE)
         boss = make_cyl(0.035, 0.035, 0.032, 16, (x, CENTER_Y, 0), AXLE)
         add_part(mesh, colors, boss, FRAME)
@@ -108,7 +148,8 @@ def main():
     add_part(mesh, colors, collar, GRIP)
     add_part(mesh, colors, tip, BRASS)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.64, metallic=0.0,
+    filename = FORMED_FILENAME if args.formed_flanges else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.64, metallic=0.0,
                         illustrative=True)
 
 

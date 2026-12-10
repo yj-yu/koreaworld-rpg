@@ -1,6 +1,7 @@
 """Generate an illustrative, unplaced Seoul sidewalk tree grate.
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_slotted_tree_grate.py
+Pass -- --matte-surround to export the separate finish study.
 """
 import sys
 from pathlib import Path
@@ -165,7 +166,19 @@ def main():
     ):
         add_panel(mesh, colors, rotate, stain_strength)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.66, metallic=0.24, illustrative=True)
+    if "--matte-surround" in sys.argv:
+        # Preserve the iron response while removing metallic reflections from
+        # the stone surround and the soil visible through the slots.
+        finalize_and_export(
+            "seoul-tree-grate-illustrative-matte-surround.glb",
+            mesh, colors, roughness=0.66, metallic=0.24, illustrative=True,
+            surface_finishes=(
+                ("Matte granite and soil", {"roughness": 0.88, "metallic": 0.0},
+                 (GRANITE, GRANITE_BEVEL_BASE, GRANITE_SEAT, SOIL)),
+            ),
+        )
+    else:
+        finalize_and_export(FILENAME, mesh, colors, roughness=0.66, metallic=0.24, illustrative=True)
 
 
 if __name__ == "__main__":

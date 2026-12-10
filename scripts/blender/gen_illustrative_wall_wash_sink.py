@@ -68,6 +68,50 @@ def bowl_shell(mesh, colors):
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
 
 
+def tap_spout(mesh, colors):
+    """Sweep a tube through a quarter bend and fold its lip into the outlet."""
+    bend_radius = .042
+    profile = [(-.041, 1.011, 0, .010, STEEL)]
+    for step in range(7):
+        angle = step * pi / 12
+        profile.append((-.150 - bend_radius * sin(angle),
+                        .969 + bend_radius * cos(angle), angle, .010, STEEL))
+
+    # Mouth shoulder, beveled lip and shallow recess share the same mesh.
+    profile.extend((-.192, height, pi / 2, radius, color) for height, radius, color in (
+        (.965, .010, STEEL),
+        (.962, .013, RIM),
+        (.956, .013, RIM),
+        (.954, .011, RIM),
+        (.954, .008, WASTE),
+        (.960, .008, WASTE),
+    ))
+
+    sides = 12
+    rings = []
+    faces = []
+    for y, z, turn, radius, color in profile:
+        ring = []
+        for side in range(sides):
+            angle = side * 2 * pi / sides
+            offset = radius * sin(angle)
+            vertex = mesh.verts.new((radius * cos(angle),
+                                     y - offset * sin(turn), z + offset * cos(turn)))
+            colors[vertex] = color
+            ring.append(vertex)
+        rings.append(ring)
+
+    for index, (first, second) in enumerate(zip(rings, rings[1:])):
+        for side in range(sides):
+            next_side = (side + 1) % sides
+            face = mesh.faces.new((first[side], first[next_side],
+                                   second[next_side], second[side]))
+            face.smooth = index != len(rings) - 3  # Flat annulus at the mouth.
+            faces.append(face)
+    faces.extend((mesh.faces.new(rings[0]), mesh.faces.new(rings[-1])))
+    bmesh.ops.recalc_face_normals(mesh, faces=faces)
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -84,13 +128,7 @@ def main():
 
     add_part(mesh, colors,
              make_cyl(.029, .029, .020, 12, (0, -.036, 1.011), WALL_NORMAL), RIM)
-    for start, end in (
-        ((0, -.041, 1.011), (0, -.155, 1.011)),
-        ((0, -.151, 1.011), (0, -.181, .994)),
-        ((0, -.179, .996), (0, -.179, .969)),
-    ):
-        add_part(mesh, colors, make_strut(start, end, .010, segs=10, cap=True), STEEL,
-                 smooth=True)
+    tap_spout(mesh, colors)
     add_part(mesh, colors, make_cyl(.013, .013, .021, 10, (0, -.057, 1.024)), RIM)
     add_part(mesh, colors, make_box(.064, .018, .009, (.020, -.057, 1.038)), RIM)
 

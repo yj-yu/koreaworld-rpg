@@ -62,16 +62,22 @@ def add_flashing(mesh, colors):
     sheet = (0.43, 0.46, 0.47)
     edge = (0.55, 0.58, 0.59)
     previous = None
-    for x, y, z, color in (
-        (0.194, 0.164, 0.000, curb),
-        (0.194, 0.164, 0.010, curb),
-        (0.205, 0.175, 0.010, sheet),
-        (0.205, 0.175, 0.015, edge),
-        (0.202, 0.172, 0.018, sheet),
+    # Clip the corners of the formed cap and follow that profile in the
+    # curb below, preserving the overhang around the diagonal faces.
+    for x, y, z, clip, color in (
+        (0.194, 0.164, 0.000, 0.013, curb),
+        (0.194, 0.164, 0.010, 0.013, curb),
+        (0.205, 0.175, 0.010, 0.020, sheet),
+        (0.205, 0.175, 0.015, 0.020, edge),
+        (0.202, 0.172, 0.018, 0.018, sheet),
     ):
+        outline = (
+            (-x + clip, -y), (x - clip, -y), (x, -y + clip), (x, y - clip),
+            (x - clip, y), (-x + clip, y), (-x, y - clip), (-x, -y + clip),
+        )
         current = [
             mesh.verts.new((px, py, z))
-            for px, py in ((-x, -y), (x, -y), (x, y), (-x, y))
+            for px, py in outline
         ]
         for vertex in current:
             colors[vertex] = color
@@ -84,7 +90,22 @@ def add_flashing(mesh, colors):
 
 
 def add_duct(mesh, colors):
-    previous = ring(mesh, colors, 0, 0.043, 0, 0.073, STEEL)
+    # Embed the underside in the flashing cap. The flange, tapered shoulder,
+    # and narrow neck form one continuous skin with the riser.
+    flashing = (0.46, 0.50, 0.51)
+    previous = ring(mesh, colors, 0, 0.016, 0, 0.112, flashing)
+    mesh.faces.new(previous[::-1])
+    for z, radius, color, smooth in (
+        (0.021, 0.112, flashing, False),
+        (0.024, 0.108, HEM, False),
+        (0.024, 0.097, flashing, False),
+        (0.048, 0.083, flashing, True),
+        (0.053, 0.080, HEM, False),
+        (0.053, 0.073, LINER, False),
+    ):
+        current = ring(mesh, colors, 0, z, 0, radius, color)
+        bridge(mesh, previous, current, smooth)
+        previous = current
 
     # Form the slip joint directly in the riser skin so the raised bead
     # and overlap have no coplanar sleeve faces.
@@ -146,8 +167,6 @@ def main():
 
     # Blender Z=0 is the roof plane, directly below the riser center.
     add_flashing(mesh, colors)
-    add_part(mesh, colors, make_cyl(0.112, 0.083, 0.044, SEGMENTS, (0, 0, 0.040)),
-             (0.46, 0.50, 0.51))
     for x in (-0.167, 0.167):
         for y in (-0.136, 0.136):
             add_part(mesh, colors, make_cyl(0.010, 0.009, 0.006, 6, (x, y, 0.021)),

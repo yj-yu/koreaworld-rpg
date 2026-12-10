@@ -1,7 +1,7 @@
 """Generate an original, unplaced Seoul park rain shelter.
 
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_park_rain_shelter.py
-Pass -- --folded-eave or -- --rake-trim to export an unplaced variant.
+Pass -- --folded-eave, -- --rake-trim or -- --knee-braces to export an unplaced variant.
 """
 import math
 import sys
@@ -18,6 +18,7 @@ from gen_seoul_parks_and_entries import (
 FILENAME = "park-rain-shelter-illustrative.glb"
 FOLDED_EAVE_FILENAME = "park-rain-shelter-illustrative-folded-eave.glb"
 RAKE_TRIM_FILENAME = "park-rain-shelter-illustrative-rake-trim.glb"
+KNEE_BRACES_FILENAME = "park-rain-shelter-illustrative-knee-braces.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -148,7 +149,22 @@ def make_downspout():
     return part
 
 
-def main(folded_eave=False, rake_trim=False):
+def make_knee_brace(x, side):
+    # Seat the lower cut inside the post and the upper cut inside the rafter.
+    # Profile heights are relative to the sloping roof plane.
+    profile = ((0.720, 2.177), (0.720, 2.242),
+               (0.449, 2.496), (0.384, 2.496))
+    part = extrude_eave_profile(
+        [(side * y, z - ROOF_SLOPE * side * y) for y, z in profile],
+        half_span=0.022,
+    )
+    for vertex in part.verts:
+        vertex.co.x += x
+    return part
+
+
+def main(folded_eave=False, rake_trim=False, knee_braces=False):
+    rake_trim = rake_trim or knee_braces
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -177,6 +193,11 @@ def main(folded_eave=False, rake_trim=False):
         box((2.88, 0.10, 0.10), (0, y, 2.45), FRAME, ROOF_SLOPE)
     for x in (-1.32, 0, 1.32):
         box((0.065, 1.90, 0.055), (x, 0, 2.513), FRAME, ROOF_SLOPE)
+
+    if knee_braces:
+        for x in (-1.32, 1.32):
+            for side in (-1, 1):
+                add_part(mesh, colors, make_knee_brace(x, side), FRAME)
 
     box((3.30, 1.98, 0.065), (0, 0, ROOF_CENTER), PANEL, ROOF_SLOPE)
     for x in (-1.10, -0.55, 0, 0.55, 1.10):
@@ -220,10 +241,13 @@ def main(folded_eave=False, rake_trim=False):
     filename = FOLDED_EAVE_FILENAME if folded_eave else FILENAME
     if rake_trim:
         filename = RAKE_TRIM_FILENAME
+    if knee_braces:
+        filename = KNEE_BRACES_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(folded_eave="--folded-eave" in args, rake_trim="--rake-trim" in args)
+    main(folded_eave="--folded-eave" in args, rake_trim="--rake-trim" in args,
+         knee_braces="--knee-braces" in args)
