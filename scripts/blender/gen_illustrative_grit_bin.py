@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_grit_bin.py
 Pass -- --eased-pull to export the separate unplaced variant.
 Pass -- --pinned-hinges to export the unplaced eased-pull bin with formed hinges.
+Pass -- --molded-skids to export the formed-hinge bin with tapered base skids.
 """
 import math
 import sys
@@ -19,6 +20,7 @@ from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_expor
 FILENAME = "seoul-grit-bin-illustrative.glb"
 EASED_PULL_FILENAME = "seoul-grit-bin-illustrative-eased-pull.glb"
 PINNED_HINGES_FILENAME = "seoul-grit-bin-illustrative-pinned-hinges.glb"
+MOLDED_SKIDS_FILENAME = "seoul-grit-bin-illustrative-molded-skids.glb"
 ORANGE = (0.88, 0.48, 0.16)
 LID = (0.97, 0.57, 0.20)
 LID_PITCH = 0.16
@@ -103,12 +105,26 @@ def add_pinned_hinge(mesh, colors, x):
     add_part(mesh, colors, pin, (0.55, 0.53, 0.49))
 
 
-def main(eased_pull=False, pinned_hinges=False):
+def main(eased_pull=False, pinned_hinges=False, molded_skids=False):
+    pinned_hinges = pinned_hinges or molded_skids
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
     for x in (-0.31, 0.31):
-        add_part(mesh, colors, make_box(0.13, 0.48, 0.055, (x, 0, 0.0275)), DARK)
+        if molded_skids:
+            # Flat bearing face with clipped corners and a tapered shoulder.
+            # The narrow top extends 3 mm into the bin body.
+            skid = molded_shell((
+                (0.060, 0.231, 0.000, 0.010),
+                (0.065, 0.240, 0.008, 0.012),
+                (0.055, 0.224, 0.048, 0.012),
+                (0.048, 0.216, 0.055, 0.010),
+            ))
+            for vertex in skid.verts:
+                vertex.co.x += x
+        else:
+            skid = make_box(0.13, 0.48, 0.055, (x, 0, 0.0275))
+        add_part(mesh, colors, skid, DARK)
 
     # Taper the molded bin toward its feet and shelter the mouth under the lid.
     body = molded_shell((
@@ -160,10 +176,13 @@ def main(eased_pull=False, pinned_hinges=False):
     filename = EASED_PULL_FILENAME if eased_pull else FILENAME
     if pinned_hinges:
         filename = PINNED_HINGES_FILENAME
+    if molded_skids:
+        filename = MOLDED_SKIDS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0,
                         illustrative=True)
 
 
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    main(eased_pull="--eased-pull" in args, pinned_hinges="--pinned-hinges" in args)
+    main(eased_pull="--eased-pull" in args, pinned_hinges="--pinned-hinges" in args,
+         molded_skids="--molded-skids" in args)
