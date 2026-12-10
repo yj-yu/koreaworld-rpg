@@ -32,6 +32,9 @@ const sigBytes = fs.readFileSync('public/data/seoul-signals.bin');
   assert.ok(gzBytes.length < 45 * 1024, `Gzipped binary too large: ${gzBytes.length}B`);
 
   const parsed = parseSeoulSignals(sigBytes);
+  // 엑셀(서울시) 레코드 뒤에 OSM 신호등으로 빈 교차로를 채운 레코드가 붙는다(헤더 offset 12 = 엑셀 레코드 수).
+  const excelN = sigBytes.readUInt32LE(12);
+  assert.ok(excelN >= 6500 && parsed.count - excelN >= 1500, `Expected >= 6500 Excel + >= 1500 OSM gap signals, got ${excelN} + ${parsed.count - excelN}`);
   assert.ok(parsed && parsed.count >= 6500, `Expected >= 6500 real Seoul signals, got ${parsed?.count}`);
   let arrows = 0, diags = 0, maj4 = 0;
   for (let i = 0; i < parsed.count; i++) {
@@ -232,6 +235,24 @@ try {
   assert.match(lensShader.fragmentShader, /sl<\.5\?gOn:sl<1\.5\?arOn\*arr:sl<2\.5\?yOn:sl<3\.5\?rOn:sl<4\.5\?pedRed:pedGrn/, 'lensFrag must map Korean L-to-R [RED][YELLOW][<-][GREEN] + PedRed/PedGreen');
 
   // Verify dense active heads around Gangnam with 0 road & 0 building intrusions + real road-name signs
+  // 신호등 배치는 갱신마다 몇 곳씩 나눠 하므로 몇 번 갱신한 뒤 센다.
+  for (let k = 0; k < 12; k++) traffic.update(0.3, gangnam, null);
+  // 길 중간 횡단보도 신호에 정지 지점, 실제 신호와 겹치는 추정 신호는 숨김, 보행자 NPC 보행등 판정
+  const g = traffic.graph, midStops = g.edges.filter(e => e.ms).length, dups = g.lights.filter(L => L.dup >= 0).length;
+  assert.ok(midStops >= 500, `Expected >= 500 edges with mid-block signal stops, got ${midStops}`);
+  assert.ok(dups >= 20, `Expected >= 20 synthetic lights folded into real ones, got ${dups}`);
+  const fakeNpc = {};
+  traffic.update(0.01, gangnam, null, fakeNpc);
+  assert.equal(typeof fakeNpc.pedGo, 'function', 'traffic must hand pedGo to the NPC manager');
+  const near = g.lights.find(L => L.real && Math.hypot(L[0] - gangnam.x, L[1] - gangnam.z) < 40);
+  assert.ok(near, 'real signal at Gangnam Station');
+  const goAt = (t, dx, dz) => { traffic.setSimTime(t - near[4]); return fakeNpc.pedGo(near[0], near[1], dx, dz); };
+  const ax0 = [near[2], near[3]], ax1 = [near[3], -near[2]];
+  assert.equal(goAt(2, ...ax0), true, 'crossing parallel to axis 0 goes on axis-0 green');
+  assert.equal(goAt(2, ...ax1), false, 'crossing parallel to axis 1 waits on axis-0 green');
+  assert.equal(goAt(23, ...ax1), true, 'crossing parallel to axis 1 goes on axis-1 green');
+  assert.equal(goAt(18, ...ax0), false, 'nobody crosses on yellow');
+  assert.equal(fakeNpc.pedGo(gangnam.x + 5000, gangnam.z + 5000, 1, 0), true, 'no signal nearby means free crossing');
   const state = traffic.getSignalState();
   assert.ok(state.activeHeads >= 60 && state.activeHeads <= 120, `Expected 60..120 active heads at Gangnam, got ${state.activeHeads}`);
   assert.equal(ims['traffic-road-signs'].count, state.activeHeads, 'Active road sign instances must match activeHeads');
