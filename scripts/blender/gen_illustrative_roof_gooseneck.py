@@ -1,7 +1,9 @@
 """Generate an illustrative, unplaced rooftop exhaust for Seoul's low-rise scenery.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_roof_gooseneck.py
+Append -- --retained-screen to generate the separate unplaced variant.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -20,6 +22,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-roof-gooseneck-illustrative.glb"
+RETAINED_SCREEN = "seoul-roof-gooseneck-illustrative-retained-screen.glb"
 SEGMENTS = 12
 BEND_STEPS = 12
 BEND_RADIUS = 0.160
@@ -90,7 +93,7 @@ def add_flashing(mesh, colors):
     mesh.faces.new(previous)
 
 
-def add_duct(mesh, colors):
+def add_duct(mesh, colors, retained_screen):
     # Embed the underside in the flashing cap. The flange, tapered shoulder,
     # and narrow neck form one continuous skin with the riser.
     flashing = (0.46, 0.50, 0.51)
@@ -133,12 +136,24 @@ def add_duct(mesh, colors):
 
     # A rolled rim surrounds the downward mouth. The dark backing is recessed
     # behind a short modeled liner so low views show depth inside the outlet.
-    for z, radius, color, smooth in (
+    outlet_profile = (
         (0.173, 0.073, STEEL, True),
         (0.170, 0.077, HEM, False),
         (0.162, 0.077, HEM, False),
         (0.159, 0.064, HEM, False),
         (0.166, 0.064, LINER, False),
+    )
+    if retained_screen:
+        # Form a seat in the liner, with an eased approach edge. The wire
+        # ends enter this flange between its lower and upper shoulders.
+        outlet_profile += (
+            (0.169, 0.064, LINER, False),
+            (0.171, 0.058, HEM, False),
+            (0.173, 0.056, HEM, False),
+            (0.179, 0.056, LINER, False),
+            (0.181, 0.064, LINER, False),
+        )
+    for z, radius, color, smooth in outlet_profile + (
         (0.214, 0.064, BAFFLE, True),
     ):
         current = ring(mesh, colors, OUTLET_X, z, math.pi, radius, color)
@@ -162,7 +177,7 @@ def add_outlet_guard(mesh, colors):
                                          (OUTLET_X + offset, 0, 0.1765)), wire_color)
 
 
-def main():
+def main(retained_screen=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -180,11 +195,15 @@ def main():
                                            cap_bot=False),
                      HEM)
 
-    add_duct(mesh, colors)
+    add_duct(mesh, colors, retained_screen)
     add_outlet_guard(mesh, colors)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.58, metallic=0.35,
+    filename = RETAINED_SCREEN if retained_screen else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.58, metallic=0.35,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--retained-screen", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(args.retained_screen)
