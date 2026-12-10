@@ -11,9 +11,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_seoul_street_furniture as furniture
 
 FILENAME = "seoul-park-hose-nozzle-illustrative.glb"
+SEALED_FILENAME = "seoul-park-hose-nozzle-illustrative-inlet-washer.glb"
 BRASS = (0.71, 0.51, 0.27)
 BORE = (0.30, 0.22, 0.12)
 RUBBER = (0.15, 0.22, 0.19)
+WASHER = (0.14, 0.13, 0.12)
 SIDES = 32
 AXIS_HEIGHT = 0.019
 
@@ -45,7 +47,7 @@ def add_profile(mesh, colors, profile, *, sleeve=False):
         mesh.faces.new(rings[-1])
 
 
-def build(blockout):
+def build(blockout, *, inlet_washer=False):
     mesh, colors = bmesh.new(), {}
     # From hose inlet (left) to spray outlet (right). The short blind cavities
     # show wall thickness and keep the prop closed for ordinary rendering.
@@ -70,6 +72,14 @@ def build(blockout):
         (0.023, 0.016, False), (0.023, 0.013, False),
     )
     add_profile(mesh, colors, [(x, r, RUBBER, fluted) for x, r, fluted in sleeve], sleeve=True)
+    if inlet_washer:
+        # The outer edge seats into the tapered pocket. Ease the inner edge
+        # facing the hose while leaving the water opening clear.
+        washer = (
+            (-0.054, 0.0105), (-0.052, 0.0101),
+            (-0.052, 0.0068), (-0.0536, 0.0068), (-0.054, 0.0072),
+        )
+        add_profile(mesh, colors, [(x, r, WASHER, False) for x, r in washer], sleeve=True)
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     assert all(edge.is_manifold for edge in mesh.edges)
     return mesh, colors
@@ -78,20 +88,27 @@ def build(blockout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview-dir", type=Path)
-    parser.add_argument("--blockout", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", action="store_true")
+    variants.add_argument("--inlet-washer", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.preview_dir is None:
         parser.error("--blockout requires --preview-dir")
 
     furniture.clear_scene()
-    mesh, colors = build(args.blockout)
+    mesh, colors = build(args.blockout, inlet_washer=args.inlet_washer)
     if args.preview_dir:
         args.preview_dir.mkdir(parents=True, exist_ok=True)
         furniture.OUT_DIR = str(args.preview_dir.resolve())
+    filename = FILENAME
+    if args.blockout:
+        filename = "hose-nozzle-blockout.glb"
+    elif args.inlet_washer:
+        filename = SEALED_FILENAME
     furniture.finalize_and_export(
-        "hose-nozzle-blockout.glb" if args.blockout else FILENAME,
+        filename,
         mesh, colors, roughness=0.42, metallic=0.72, illustrative=True,
-        surface_finishes=(("Molded rubber", {"roughness": 0.78, "metallic": 0}, (RUBBER,)),),
+        surface_finishes=(("Molded rubber", {"roughness": 0.78, "metallic": 0}, (RUBBER, WASHER)),),
     )
 
 
