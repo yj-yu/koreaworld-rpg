@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_bag_dispenser.py
 Append -- --eased-base to export the separate beveled-base preview.
+Append -- --anchor-washers to export the beveled base with seated washers.
 """
 import argparse
 import math
@@ -137,24 +138,37 @@ def add_refill_hinges(mesh, colors):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--eased-base", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--eased-base", action="store_true")
+    variants.add_argument("--anchor-washers", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
     base = make_box(0.18, 0.18, 0.012, (0, 0.035, 0.006))
     filename = FILENAME
-    if args.eased_base:
+    if args.eased_base or args.anchor_washers:
         # Ease the exposed upper perimeter and retain the full ground contact face.
         top_edges = [edge for edge in base.edges if all(v.co.z > 0 for v in edge.verts)]
         bmesh.ops.bevel(base, geom=top_edges, offset=0.0025, segments=1, affect='EDGES')
         filename = "park-bag-dispenser-illustrative-eased-base.glb"
+    if args.anchor_washers:
+        filename = "park-bag-dispenser-illustrative-anchor-washers.glb"
     add_part(mesh, colors, base, STEEL)
     # The post enters both the base plate and the back of the cabinet.
     add_part(mesh, colors, make_box(0.05, 0.05, 1.06, (0, 0.035, 0.54)), STEEL)
     for x in (-0.062, 0.062):
         for y in (-0.027, 0.097):
-            head = make_cyl(0.009, 0.007, 0.007, 6, (x, y, 0.014), cap_bot=False)
+            if args.anchor_washers:
+                # Bury the open washer underside in the plate and the head
+                # underside in the washer. Keep the original top elevation.
+                washer = make_cyl(0.011, 0.011, 0.002, 12, (x, y, 0.0125),
+                                  cap_bot=False)
+                add_part(mesh, colors, washer, (0.60, 0.62, 0.61))
+                head = make_cyl(0.009, 0.007, 0.0045, 6, (x, y, 0.01525),
+                                cap_bot=False)
+            else:
+                head = make_cyl(0.009, 0.007, 0.007, 6, (x, y, 0.014), cap_bot=False)
             add_part(mesh, colors, head, (0.51, 0.53, 0.50))
 
     cabinet(mesh, colors)
