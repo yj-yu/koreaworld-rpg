@@ -310,10 +310,11 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     await readyP;
     const n = 105, cell = 10, halo = 2, x0 = tx * TERRAIN_TILE_SIZE - 20, z0 = tz * TERRAIN_TILE_SIZE - 20, x1 = x0 + 1040, z1 = z0 + 1040, zm = fast ? 12 : 14;
     const land = !fast && hasLandChunk(tx * 2, tz * 2);
-    const [dEnt, mvts, sks] = await Promise.all([
+    const [dEnt, mvts, sks, rSlots] = await Promise.all([
       Promise.all(tileLoop(x0, z0, x1, z1, zm, (mx, my) => getH16(zm, mx, my, sig).then(v => [`${mx}_${my}`, v]))),
       land ? mvtBox(x0 + 20, z0 + 20, x1 - 20, z1 - 20, sig) : [],
       land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readSlot(tx * 2 + a, tz * 2 + b))) : [],
+      land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readRoadSlot(tx * 2 + a, tz * 2 + b))) : [],
     ]);
     const dMap = new Map(dEnt.filter(([, v]) => v)), heights = new Float32Array(n * n), cover = new Uint8Array(n * n);
     for (let j = 0; j < n; j++) for (let i = 0, wz = z0 + j * cell; i < n; i++) {
@@ -330,10 +331,13 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       for (let j = Mx(0, Mc((b.z0 - z0) / cell)), j1 = Mn(n - 1, Mf((b.z1 - z0) / cell)); j <= j1; j++)
         for (let i = Mx(0, Mc((b.x0 - x0) / cell)), i1 = Mn(n - 1, Mf((b.x1 - x0) / cell)); i <= i1; i++) fn(j * n + i, x0 + i * cell, z0 + j * cell);
     };
-    const stamp = (wx, wz, hr, v, keepW) => {
+    const stamp = (wx, wz, hr, v, keepW, minH = 0) => {
       const ci = Mr((wx - x0) / cell), cj = Mr((wz - z0) / cell);
       for (let dj = -hr; dj <= hr; dj++) for (let di = -hr; di <= hr; di++) {
-        const ii = ci + di, jj = cj + dj; if (ii >= 0 && jj >= 0 && ii < n && jj < n && (!keepW || cover[jj * n + ii] !== 3)) cover[jj * n + ii] = v;
+        const ii = ci + di, jj = cj + dj; if (ii < 0 || jj < 0 || ii >= n || jj >= n) continue;
+        const q = jj * n + ii;
+        if (!keepW || cover[q] !== 3) cover[q] = v;
+        if (minH > 0 && heights[q] < minH) heights[q] = minH;
       }
     };
     const inR = (o, x, z) => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1;
@@ -351,10 +355,23 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         }
       }
     }
+    // Reclaim dry land under all real buildings (+25m yard) and non-bridge official Juso roads (+30m corridor)
+    // so reclaimed cities (Songdo, Cheongna, Baegot, Saemangeum, Busan Myeongji, etc.) never flood.
     for (const sk of sks) if (sk) for (const b of sk.blds) {
-      const ci = Mr((b.cx - x0) / cell), cj = Mr((b.cz - z0) / cell);
-      if (ci >= 0 && cj >= 0 && ci < n && cj < n && cover[cj * n + ci] === 3) { cover[cj * n + ci] = 0; heights[cj * n + ci] = Mx(1.8, heights[cj * n + ci]); }
-      stamp(b.cx, b.cz, 1, 0, 1);
+      const i0 = Mx(0, Mf((b.x0 - 25 - x0) / cell)), i1 = Mn(n - 1, Mc((b.x1 + 25 - x0) / cell));
+      const j0 = Mx(0, Mf((b.z0 - 25 - z0) / cell)), j1 = Mn(n - 1, Mc((b.z1 + 25 - z0) / cell));
+      for (let jj = j0; jj <= j1; jj++) for (let ii = i0; ii <= i1; ii++) {
+        const q = jj * n + ii;
+        if (cover[q] === 3 || heights[q] < 2.6) { cover[q] = 0; heights[q] = Mx(2.6, heights[q]); }
+      }
+    }
+    for (const rs of rSlots) if (rs) for (const r of rs) {
+      if (r.flags & RFLAG_BRIDGE) continue;
+      const P = r.pts;
+      for (let k = 0; k + 3 < P.length; k += 2) {
+        const ax = P[k], az = P[k + 1], bx = P[k + 2], bz = P[k + 3], st = Mx(1, Mc(Mh(bx - ax, bz - az) / 10));
+        for (let s = 0; s <= st; s++) stamp(ax + (bx - ax) * s / st, az + (bz - az) * s / st, 3, 0, 0, 2.6);
+      }
     }
     if (seoulTilesByNum) {
       for (const [dx, dz, fl, vt] of atlas?.cfg?.nb || []) {

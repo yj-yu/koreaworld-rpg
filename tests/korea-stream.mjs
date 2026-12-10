@@ -188,7 +188,20 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
       }
     }
     assert.ok(patchedSample, 'Expected at least one Seoul border chunk to receive SKRB gap-fill buildings');
-    console.log(`[PASS] 3. Nationwide V-World+Overture+SEMAS chunks verified at seven sites and Seoul border gap-fill (${patchedSample.ck}: ${patchedSample.before} -> ${patchedSample.after} buildings)`);
+
+    // 4) Reclaimed land regression: Songdo must be dry land (never flooded) while Incheon Bridge sea stays water
+    const [sdX, sdZ] = toXZ(37.386, 126.643);
+    assert.notEqual(kr.macroCoverAt(sdX, sdZ), 3, 'Songdo Central must be dry land in korea-overview.bin');
+    assert.ok(kr.macroHeightAt(sdX, sdZ) >= 2.5, 'Songdo Central overview height must be >= 2.5m');
+    const sdTx = Math.floor(sdX / 1000), sdTz = Math.floor(sdZ / 1000);
+    const sdTile = decodeTerrainTile(await kr.buildTerrain(sdTx, sdTz, undefined, false));
+    const sdI = Math.round((sdX - sdTile.x0) / sdTile.cell), sdJ = Math.round((sdZ - sdTile.z0) / sdTile.cell);
+    assert.notEqual(sdTile.cover[sdJ * sdTile.n + sdI], 3, 'Songdo Central 10m terrain tile must be dry land');
+    assert.ok(sdTile.heights[sdJ * sdTile.n + sdI] >= 2.5, 'Songdo Central 10m terrain height must be >= 2.5m');
+    const [ibX, ibZ] = toXZ(37.413, 126.565);
+    assert.equal(kr.macroCoverAt(ibX, ibZ), 3, 'Incheon Bridge open sea must remain water (cover=3)');
+
+    console.log(`[PASS] 3. Nationwide V-World+Overture+SEMAS+Juso chunks, Songdo reclaimed land, and Seoul border gap-fill (${patchedSample.ck}: ${patchedSample.before} -> ${patchedSample.after} buildings)`);
   } finally {
     globalThis.fetch = origFetch;
   }
