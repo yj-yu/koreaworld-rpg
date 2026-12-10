@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_valve_box.py
 Append -- --chamfered-pry-slot or --rounded-grip-ribs to export a separate variant.
 Append -- --eased-lid-rim to ease the outer shoulder of the rounded-rib lid.
+Append -- --rounder-lid to refine the eased lid's circular outline.
 """
 import argparse
 import math
@@ -24,12 +25,13 @@ GRIP = (0.31, 0.46, 0.33)
 RECESS = (0.19, 0.30, 0.21)
 
 
-def ring(mesh, colors, radius, height, color, *, depth=None, center_y=0, exponent=2):
+def ring(mesh, colors, radius, height, color, *, depth=None, center_y=0, exponent=2,
+         sides=SIDES):
     """Sample an ellipse or rounded rectangle in scaled polar coordinates."""
     depth = radius if depth is None else depth
     vertices = []
-    for side in range(SIDES):
-        angle = math.tau * side / SIDES
+    for side in range(sides):
+        angle = math.tau * side / sides
         x, y = math.cos(angle), math.sin(angle)
         scale = (abs(x)**exponent + abs(y)**exponent)**(-1 / exponent)
         vertex = mesh.verts.new((radius * x * scale, center_y + depth * y * scale, height))
@@ -40,8 +42,8 @@ def ring(mesh, colors, radius, height, color, *, depth=None, center_y=0, exponen
 
 def bridge(mesh, first, second):
     smooth_band = first[0].co.z != second[0].co.z
-    for side in range(SIDES):
-        following = (side + 1) % SIDES
+    for side in range(len(first)):
+        following = (side + 1) % len(first)
         face = mesh.faces.new((first[side], first[following], second[following], second[side]))
         face.smooth = smooth_band
         # Keep the changes in slope sharp around the molded profile.
@@ -56,8 +58,11 @@ def main():
     variants.add_argument("--chamfered-pry-slot", action="store_true")
     variants.add_argument("--rounded-grip-ribs", action="store_true")
     variants.add_argument("--eased-lid-rim", action="store_true")
+    variants.add_argument("--rounder-lid", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    rounded_ribs = args.rounded_grip_ribs or args.eased_lid_rim
+    eased_rim = args.eased_lid_rim or args.rounder_lid
+    rounded_ribs = args.rounded_grip_ribs or eased_rim
+    lid_sides = 36 if args.rounder_lid else SIDES
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -98,7 +103,7 @@ def main():
             )
         )
     rim_steps = ()
-    if args.eased_lid_rim:
+    if eased_rim:
         # Ease the shoulder from the vertical skirt toward the flat lid.
         # Keep the original outer radius and upper landing at either end.
         rim_steps = (
@@ -107,13 +112,16 @@ def main():
             (0.1253, 0.0023, LID),
         )
         lid_profile = lid_profile[:3] + rim_steps + lid_profile[3:]
-    lid = [ring(mesh, colors, radius, height, color) for radius, height, color in lid_profile]
+    lid = [ring(mesh, colors, radius, height, color, sides=lid_sides)
+           for radius, height, color in lid_profile]
     # A blind offset pry pocket leaves the lid closed over the chamber.
     filename = FILENAME
     if args.chamfered_pry_slot or rounded_ribs:
         variant = "rounded-grip-ribs" if rounded_ribs else "chamfered-pry-slot"
-        if args.eased_lid_rim:
+        if eased_rim:
             variant = "eased-lid-rim"
+        if args.rounder_lid:
+            variant = "rounder-lid"
         filename = f"seoul-park-valve-box-illustrative-{variant}.glb"
         # A broad mouth guides the tool into the narrow pocket. The flat floor
         # leaves 6 mm of solid lid above the chamber.
@@ -123,7 +131,7 @@ def main():
             (0.018, 0.007, -0.005, RECESS),
         ):
             lid.append(ring(mesh, colors, width, height, color, depth=depth,
-                            center_y=-0.073, exponent=4))
+                            center_y=-0.073, exponent=4, sides=lid_sides))
     else:
         lid.extend((
             ring(mesh, colors, 0.025, 0.003, LID, depth=0.010, center_y=-0.073),
@@ -135,7 +143,7 @@ def main():
     if rounded_ribs:
         for start in (4, 12):
             smooth_rings.extend(start + index + len(rim_steps) for index in (1, 2, 5, 6))
-    if args.eased_lid_rim:
+    if eased_rim:
         smooth_rings.extend(range(2, 3 + len(rim_steps)))
     for index in smooth_rings:
         for vertex in lid[index]:

@@ -4,7 +4,7 @@
 // - Zero-Float: 1층 shop 외벽 또는 건물(blds) 외벽에 100% 밀착 (back -0.02m, front +0.16m, 20정점/30인덱스)
 // - 공용 재사용 API: createChannelSign(spec) 으로 어디든 1회 호출로 입체 채널 간판 부착 가능
 import * as THREE from './three-ns.js';
-import { getSignAtlas, getSignMaterial } from './sign-glyphs.js';
+import { getSignAtlas, getSignMaterial, tickSignTime } from './sign-glyphs.js';
 
 const { min: Mmin, max: Mmax, floor: Mfl, round: Mrd, abs: Mabs } = Math, Mhy = (a, b) => Math.sqrt(a * a + b * b); // Math.hypot는 V8에서 느려 간판 배치 핫 루프에 맞지 않음
 
@@ -454,6 +454,7 @@ let BRAND_STYLE = {};
 export const setSignBrands = o => { BRAND_STYLE = o || {}; };
 
 const WIN_C = ['#fbf8f2', '#ffd43b', '#ff6b6b', '#fbf8f2', '#74c0fc', '#fbf8f2'];
+const NEON = /(노래|코인|PC|피씨|호프|포차|주점|모텔|클럽|펍|게임|당구|비어|맥주|BAR|Bar)/;
 const V_BG = ['#c92a2a', '#1c5fb8', '#f2efe6', '#e8590c', '#2b8a3e', '#5f3dc4', '#c2255c', '#f2efe6'];
 const TOP_RE = /(병원|호텔|빌딩|타워|프라자|플라자|웨딩홀|백화점|증권|컨벤션|교회)$|^.{2,4}은행$/;
 
@@ -542,7 +543,7 @@ function bakeVertical(B, it, atlas) {
     for (let k = 0; k < chars.length; k++) {
       const s = atlas.glyph(chars[k]), yc = yT - .15 - g * (k + .5);
       atlas.uv(s, _uv);
-      quad(B, cx, cz, sx, sz, d, -q * .5, q * .5, yc - q * .5, yc + q * .5, _uv, faceC, 1);
+      quad(B, cx, cz, sx, sz, d, -q * .5, q * .5, yc - q * .5, yc + q * .5, _uv, faceC, NEON.test(name) ? 2 : 1);
     }
   }
 }
@@ -603,7 +604,7 @@ export function bakeGlyphSign(B, it, atlas) {
   const q = lh / .78, lw = lh * sx;
   let pen = (x0 + x1) * .5 - adv * lw * .5;
   const fD = bar ? .16 : frontD + .045, layers = bar ? [fD, fD - .04, fD - .09] : [fD, fD - .016, fD - .032];
-  const em = halo ? .3 : 1;
+  const em = halo ? .3 : NEON.test(name) ? 2 : 1;
   for (let k = 0; k < chars.length; k++) {
     const s = slots[k], a = atlas.adv(s), cxk = pen + a * lw * .5;
     pen += a * lw;
@@ -673,6 +674,7 @@ export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
         const mat = getSignMaterial(typeof getEm === 'function' ? getEm() : em);
         mesh = new THREE.Mesh(finishGeo(B), mat);
         mesh.userData.isSign = true;
+        mesh.onBeforeRender = tickSignTime;
         mesh.userData.signCount = n;
         mesh.userData.signNames = items.map(it => it[8]);
         // 1~2층 간판 자리(가운데 x,z, 반폭): 입면 소품(빌라 현관 등, 추정)이 실제 상호 간판을 가리지 않게 rooftop-props가 피해 갑니다

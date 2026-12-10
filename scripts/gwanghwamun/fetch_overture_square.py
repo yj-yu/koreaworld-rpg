@@ -10,7 +10,7 @@ import pyarrow.parquet as pq
 import shapely.wkb as WKB
 from concurrent.futures import ThreadPoolExecutor
 
-# 영역: gwanghwamun(기본), seoul-plaza(서울광장, 청계광장), gangnam(강남역 사거리), myeongdong(명동), yeouido-park(여의도 한강공원 입구), insadong(인사동길), itaewon(이태원로, 세계음식거리), hongdae(홍대 걷고싶은거리), garosugil(신사동 가로수길), seongsu(성수 연무장길), ddp(동대문디자인플라자 광장), lotte-mall(롯데월드몰 광장), apgujeong(압구정 로데오), yeonnam(연남동 경의선숲길), euljiro(을지로 노가리 골목), namdaemun(남대문시장). 사용: ... [release] [영역]
+# 영역: gwanghwamun(기본), seoul-plaza(서울광장, 청계광장), gangnam(강남역 사거리), myeongdong(명동), yeouido-park(여의도 한강공원 입구), insadong(인사동길), itaewon(이태원로, 세계음식거리), hongdae(홍대 걷고싶은거리), garosugil(신사동 가로수길), seongsu(성수 연무장길), ddp(동대문디자인플라자 광장), lotte-mall(롯데월드몰 광장), apgujeong(압구정 로데오), yeonnam(연남동 경의선숲길), euljiro(을지로 노가리 골목), namdaemun(남대문시장), seochon(서촌), mangwon(망원시장), gwangjang(광장시장), gyeongnidan(경리단길). 사용: ... [release] [영역]
 AREAS = {
     'gwanghwamun': ((126.9745, 37.5695, 126.9795, 37.5772), (126.9755, 37.5700, 126.9790, 37.5768), 'overture-square.json'),
     'seoul-plaza': ((126.9750, 37.5640, 126.9815, 37.5705), (126.9755, 37.5645, 126.9810, 37.5700), 'overture-seoul-plaza.json'),
@@ -28,6 +28,10 @@ AREAS = {
     'yeonnam': ((126.9180, 37.5560, 126.9290, 37.5640), (126.9185, 37.5565, 126.9285, 37.5635), 'overture-yeonnam.json'),
     'euljiro': ((126.9890, 37.5640, 126.9950, 37.5680), (126.9895, 37.5645, 126.9945, 37.5675), 'overture-euljiro.json'),
     'namdaemun': ((126.9740, 37.5575, 126.9800, 37.5610), (126.9745, 37.5580, 126.9795, 37.5605), 'overture-namdaemun.json'),
+    'seochon': ((126.9655, 37.5770, 126.9725, 37.5835), (126.9660, 37.5775, 126.9720, 37.5830), 'overture-seochon.json'),
+    'mangwon': ((126.9010, 37.5545, 126.9075, 37.5590), (126.9015, 37.5550, 126.9070, 37.5585), 'overture-mangwon.json'),
+    'gwangjang': ((126.9965, 37.5685, 127.0025, 37.5720), (126.9970, 37.5690, 127.0020, 37.5715), 'overture-gwangjang.json'),
+    'gyeongnidan': ((126.9855, 37.5355, 126.9915, 37.5425), (126.9860, 37.5360, 126.9910, 37.5420), 'overture-gyeongnidan.json'),
 }
 REL = sys.argv[1] if len(sys.argv) > 1 else '2026-11-18.0'
 (W, S, E, N), KEEP, fname = AREAS[sys.argv[2] if len(sys.argv) > 2 else 'gwanghwamun']

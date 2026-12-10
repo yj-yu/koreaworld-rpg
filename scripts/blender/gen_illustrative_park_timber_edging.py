@@ -16,8 +16,14 @@ STEEL = (0.45, 0.46, 0.43)
 STAKE = (0.31, 0.23, 0.16)
 
 
-def add_timber(mesh, colors, size, center, tint, bevel):
+def add_timber(mesh, colors, size, center, tint, bevel, *, crown_drop=0):
     part = furniture.make_box(*size, center)
+    if crown_drop:
+        front = center[1] - size[1] / 2
+        for vertex in part.verts:
+            if vertex.co.z > center[2]:
+                vertex.co.z -= crown_drop * (vertex.co.y - front) / size[1]
+        part.normal_update()
     bmesh.ops.bevel(part, geom=list(part.edges), offset=bevel, segments=1,
                     affect="EDGES")
     furniture.add_part(mesh, colors, part, tint)
@@ -52,8 +58,9 @@ def main():
 
     bolt_axis = Matrix.Rotation(math.pi / 2, 3, "X")
     for x in (-0.43, 0.43):
+        # Slope the stake top away from the boards toward the planting bed.
         add_timber(mesh, colors, (0.072, 0.070, 0.366), (x, 0.069, 0.013),
-                   STAKE, 0.004)
+                   STAKE, 0.004, crown_drop=0.018)
         for height, _ in board_courses:
             washer = furniture.make_cyl(0.012, 0.012, 0.002, 12,
                                         (x, -0.0455, height), bolt_axis)

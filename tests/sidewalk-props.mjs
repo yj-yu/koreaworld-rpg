@@ -244,6 +244,7 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
     }
   };
 
+  const heroStreetTrees = JSON.parse(fs.readFileSync('public/data/landmarks-meta.json', 'utf8')).meta.flatMap(m => m.streetTrees || []);
   const boulevards = [
     ['Daehak-ro Marronnier', 37.5803, 127.0021, 16, true],
     ['Daehak-ro SNU Hosp',   37.5775, 127.0021, 16, true],
@@ -251,7 +252,8 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
     ['Sejong-daero',         37.5716, 126.9768, 10, false],
     ['Teheran-ro',           37.5015, 127.0396, 20, true],
     ['Gangnam-daero',        37.5032, 127.0246, 12, false],
-    ['Garosu-gil',           37.5208, 127.0229,  6, true],
+    // 가로수길은 거리 GLB(models/heroes/garosugil-street.glb)가 은행나무를 직접 심고 landmark-tree-clear로 절차 가로수를 비운다 (968f2fb4)
+    ['Garosu-gil',           37.5208, 127.0229,  0, false],
     ['Mapo-daero',           37.5425, 126.9495, 16, true],
     ['Yeouido-daero',        37.5235, 126.9260,  8, false],
     ['Apgujeong-ro',         37.5276, 127.0390,  6, true],
@@ -272,11 +274,15 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
       roads: ways, blds, cx: x, cz: z, R: 120, heightAt: hAt, coverAt: cAt,
       treeClear, landmarks, inLandmark: inHeroLandmarkExclusion, zones, pointInPoly,
     });
+    // 거리 히어로 GLB가 직접 심은 가로수(가로수길 은행나무 등)는 절차 가로수 대신 센다 (landmarks-meta streetTrees)
+    const heroTrees = heroStreetTrees.filter(([hx, hz]) => Math.hypot(hx - x, hz - z) <= 120);
+    const ownTrees = trees.length;
+    if (heroTrees.length) { trees.push(...heroTrees.map(([hx, hz]) => ({ x: hx, z: hz, hero: true }))); }
     assert.ok(trees.length >= minTrees, `${name}: expected >= ${minTrees} boulevard trees, got ${trees.length}`);
     const wSide = trees.filter(t => t.x < x).length, eSide = trees.filter(t => t.x >= x).length;
     const minSide = minTrees >= 12 ? 3 : 2;
     if (bothSides) assert.ok(wSide >= minSide && eSide >= minSide, `${name}: expected both sides >=${minSide} (W=${wSide}, E=${eSide})`);
-    auditTrees(name, trees, ways, blds);
+    auditTrees(name, trees.filter(t => !t.hero), ways, blds);
     bvSummary.push(`${name}=${trees.length}(${wSide}/${eSide})`);
     // 서울시 가로수 위치정보 2026 격자: 실제 가로수 없는 칸은 비우고, 수종군을 격자에서 따른다
     const real = placeBoulevardTrees({

@@ -94,6 +94,7 @@ export async function createCityInteract(g) {
       if (!open && !seatAt) inside.near(out);
       // 실내 자리에 앉으면 그 자리에서 주문(식당 밥, 카페 음료), PC 게임, 미용실 머리하기
       const rk = inside.room.kind, c = inside.c;
+      if (!open && seatAt && rk === 'book') out.push({ kind: 'read', d: 0, r: 1, icon: '📖', label: T.seatRead });
       if (!open && seatAt && !seatAt.lean && /^(rest|cafe|pc|hair)$/.test(rk)) out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: 0, r: 1, icon: c.icon, label: T[rk === 'pc' ? 'seatPc' : rk === 'hair' ? 'seatHair' : 'seatOrder'] });
     }
     else if (st.mode === 'drive' && !open && st.car) shopNear(st.car.pos.x, st.car.pos.z, out, 1);
@@ -232,6 +233,15 @@ export async function createCityInteract(g) {
         return show(title, T.basketSub, items.map(([name, n]) => [name, n, () => { basket.push([name, n]); sfx('tap'); g.toast(fmt(T.basketAdd, { s: name, n: basket.length })); return false; }]));
       }
       if (c.sk === 'ticket') { sfx('tap'); return g.toast(fmt(T.ticketMsg, { n: 100 + Math.floor(Math.random() * 300), w: 1 + Math.floor(Math.random() * 6) })); }
+      if (c.sk === 'fit') { sfx('door'); return effect('wardrobe'); }
+      if (c.sk === 'booth' || c.sk === 'wash') { // 사진 부스(3, 2, 1 찰칵), 코인 세탁기(돌아가는 동안 화면 암전)
+        const n = J.spotFare[c.sk];
+        return show(c.icon + ' ' + T['sp_' + c.sk], T[c.sk + 'Sub'], [[T[c.sk + 'Go'], n, () => pay(n, '').then(ok => {
+          if (ok && c.sk === 'booth') [3, 2, 1].forEach((k, i) => setTimeout(() => { sfx('tap'); g.toast(String(k)); }, 600 + i * 800)), setTimeout(() => { effect('flash'); pop('🖼️'); }, 3000);
+          if (ok && c.sk === 'wash') effect('fade');
+          return ok;
+        })]]);
+      }
       if (c.sk === 'run' || c.sk === 'lift') { pop(c.icon); return effect('fit', c.icon); }
     },
     lift(c) {
@@ -277,6 +287,7 @@ export async function createCityInteract(g) {
       g.toast(msg);
     }])),
     seat: c => sit(c, T.seat), lean: c => sit(c, T.lean, 1), exit,
+    read: () => { pop('📖'); effect('read'); },
     game: () => g.toast(fmt(T.game, { r: T.gameR[Math.floor(Math.random() * 3)] })),
   };
   for (const k of ['drink', 'post', 'locker', 'gym', 'shade', 'guard']) act[k] ??= () => g.toast(T[k]);
@@ -311,7 +322,7 @@ export async function createCityInteract(g) {
   async function enter(c) {
     fade.classList.add('on');
     const [mod] = await Promise.all([roomMod ||= import(new URL('interact/interiors.js', D.baseURI).href), new Promise(r => setTimeout(r, 450))]);
-    const THREE = g.THREE, kind = J.rooms[c.sk], room = mod.buildInterior(THREE, kind, c.name, J.menu[kind]);
+    const THREE = g.THREE, kind = J.rooms[c.sk], room = mod.buildInterior(THREE, kind, c.name, J.menu[kind], c.sk);
     const p = st.pos, ent = { x: p.x, y: p.y, z: p.z }, ox = p.x - room.door[0], oz = p.z - room.door[1];
     let y = -Infinity; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) y = Math.max(y, g.heightAt(ox + a * room.W / 2, oz + b * room.D / 2));
     room.group.position.set(ox, y, oz); g.scene.add(room.group);
