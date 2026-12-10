@@ -22,6 +22,7 @@ FILENAME = "seoul-pedestrian-barricade-illustrative.glb"
 STEEL = (0.66, 0.68, 0.69)
 FOOT = (0.46, 0.48, 0.49)
 HARDWARE = (0.56, 0.58, 0.59)
+VISIBILITY_YELLOW = (0.98, 0.75, 0.12)
 POST = 0.98
 BOTTOM_RAIL = 0.19
 TOP_RAIL = 1.06
@@ -82,6 +83,14 @@ def add_end_fittings(mesh, colors, height):
     add_swept_tube(mesh, colors, eye, 0.006, 8, (0, 0, 1), HARDWARE)
 
 
+def add_visibility_bands(mesh, colors):
+    # Wrap both straight uprights above the link hardware. Reuse the frame's
+    # radial segments so the thin overlay stays clear of the underlying tube.
+    for x in (-POST, POST):
+        add_swept_tube(mesh, colors, [(x, 0, 0.850), (x, 0, 0.930)],
+                       FRAME_RADIUS + 0.0008, 10, (0, 1, 0), VISIBILITY_YELLOW)
+
+
 def add_foot_plate(mesh, colors, x):
     """Low steel plate with rounded ends and a chamfer along the top edge."""
     half_width = 0.053
@@ -114,6 +123,7 @@ def build(output, blockout):
         add_part(mesh, colors, make_box(1.96, 0.034, 0.034, (0, 0, BOTTOM_RAIL)), STEEL)
     else:
         add_frame(mesh, colors)
+        add_visibility_bands(mesh, colors)
         for height in (0.38, 0.79):
             add_end_fittings(mesh, colors, height)
 
@@ -139,7 +149,10 @@ def build(output, blockout):
                                 (x, 0, TOP_RAIL - 0.010), 0.008, 8)
         add_part(mesh, colors, picket, STEEL, smooth=not blockout)
     # The pavement-contact assemblies look duller than the exposed steel tubes.
-    finishes = () if blockout else (("WornFootSteel", (FOOT,), 0.83, 0.78),)
+    finishes = () if blockout else (
+        ("WornFootSteel", (FOOT,), 0.83, 0.78),
+        ("YellowVisibilityFilm", (VISIBILITY_YELLOW,), 0.43, 0.0),
+    )
     roughness = 0.49 if blockout else 0.36
     finalize_and_export(str(output), mesh, colors, roughness=roughness, metallic=0.78,
                         illustrative=True, finishes=finishes)
