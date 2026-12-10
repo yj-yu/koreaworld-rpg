@@ -482,3 +482,10 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 - Build: `python3 scripts/fetch-overture-transit.py && node scripts/build-seoul-subway-stations.mjs`.
 - Runtime: `src/subway.js` station name atlas switches from 4 columns of 512x80 to 8 columns at half size above 52 stations (2048x1560 for 307).
 - Metro map links: `links` in `subway-stations.json` from Wikidata P197 adjacent station with P81 line qualifier (CC0, `data/transit/wikidata-station-links.txt`, 411 pairs). A pair is kept only when both stations are on that line and within 4.5 km. Lines without links (airport, Suin-Bundang, ...) still use the curated `routes` polyline.
+
+### Seoul street trees (`public/data/seoul-street-trees.bin`, 2026-12-10)
+
+- Source: Seoul Open Data Plaza OA-22904 "2026 서울시 가로수 위치정보.xlsx" (KOGL Type 1), 287,635 rows with district, road, species and WGS84 position. Empty pits (공분) are dropped.
+- Reduced to a 50 m grid (780x720 cells, 2 bits each): 0 none, 1 ginkgo, 2 broadleaf (plane, zelkova, cherry, fringe tree, ...), 3 conifer (pine, metasequoia, ...). Cells with trees: ginkgo 15,701, broadleaf 27,074, conifer 1,507. 140,420 B, gzip 25 KB.
+- Build: `node scripts/seoul-street-trees-grid.mjs "<xlsx>" && node scripts/build-seoul-street-trees.mjs`. The xlsx is not stored in the repo.
+- Runtime: `src/street-trees.js`; `placeBoulevardTrees` skips trees where the grid (and its 8 neighbors) has no real street tree, and takes the species group from the grid (ginkgo and zelkova pools, conifers use the chunk pine pool, no new draw calls). Positions are still procedural (one tree per 16 to 18 m on the sidewalk); the grid only decides where and which kind.
