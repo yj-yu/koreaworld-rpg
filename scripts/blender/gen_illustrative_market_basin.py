@@ -2,6 +2,7 @@
 
 Append `-- --foot-ring` to export the variant with a recessed underside.
 Append `-- --rim-grips` to add molded lifting grips to that variant.
+Append `-- --coved-floor` for the rim-grip variant with a molded interior cove.
 """
 import argparse
 from math import cos, sin, tau
@@ -18,6 +19,7 @@ from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 FILENAME = "seoul-market-basin-illustrative.glb"
 FOOT_RING_FILENAME = "seoul-market-basin-illustrative-foot-ring.glb"
 RIM_GRIPS_FILENAME = "seoul-market-basin-illustrative-rim-grips.glb"
+COVED_FLOOR_FILENAME = "seoul-market-basin-illustrative-coved-floor.glb"
 SEGMENTS = 24
 GREEN = (0.19, 0.40, 0.29)
 RIM = (0.23, 0.45, 0.33)
@@ -48,18 +50,37 @@ GRIP_EXTENSION = {
 }
 
 
-def main(foot_ring=False, rim_grips=False):
+def main(foot_ring=False, rim_grips=False, coved_floor=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     rings = []
     profile = PROFILE
+    if coved_floor:
+        # The control point is the intersection of the sloping wall and floor.
+        # Sample a quadratic transition tangent to both surfaces.
+        wall_top_radius, wall_top_height, _ = PROFILE[-4]
+        wall_base_radius, wall_base_height, _ = PROFILE[-3]
+        slope = (wall_top_radius - wall_base_radius) / (wall_top_height - wall_base_height)
+        start_height = 0.033
+        start_radius = wall_base_radius + (start_height - wall_base_height) * slope
+        floor_height, floor_radius = 0.010, 0.129
+        corner_radius = start_radius - (start_height - floor_height) * slope
+        cove = []
+        for step in range(5):
+            t = step / 4
+            s = 1 - t
+            radius = s**2 * start_radius + 2 * s * t * corner_radius + t**2 * floor_radius
+            height = floor_height + s**2 * (start_height - floor_height)
+            cove.append((radius, height, GREEN))
+        profile = (*PROFILE[:-3], *cove)
+        rim_grips = True
     if foot_ring or rim_grips:
         # Trace the recessed underside outward to the original outer heel.
         profile = (
             (0.137, 0.005, GREEN),
             (0.141, 0.002, GREEN),
             (0.143, 0.000, GREEN),
-            *PROFILE,
+            *profile,
         )
     # Follow the shell from the underside, over the lip and down to the inner floor.
     for radius, height, color in profile:
@@ -83,11 +104,13 @@ def main(foot_ring=False, rim_grips=False):
             face = mesh.faces.new((lower[index], lower[next_index],
                                    upper[next_index], upper[index]))
             face.smooth = True
-    mesh.faces.new(rings[-1])
+    mesh.faces.new(rings[-1]).smooth = coved_floor
 
     filename = FOOT_RING_FILENAME if foot_ring else FILENAME
     if rim_grips:
         filename = RIM_GRIPS_FILENAME
+    if coved_floor:
+        filename = COVED_FLOOR_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.52, metallic=0,
                         illustrative=True)
 
@@ -97,5 +120,6 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--foot-ring", action="store_true")
     variants.add_argument("--rim-grips", action="store_true")
+    variants.add_argument("--coved-floor", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    main(foot_ring=args.foot_ring, rim_grips=args.rim_grips)
+    main(foot_ring=args.foot_ring, rim_grips=args.rim_grips, coved_floor=args.coved_floor)
