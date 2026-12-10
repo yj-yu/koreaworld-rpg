@@ -473,7 +473,7 @@ function buildChunkMesh(buf, lod, skip) {
       }
       W.q(A2, B2, wv(1, facadeTop), wv(0, facadeTop), nx, 0, nz);
       if (balc && !sideWall && L >= 6 && (m => seq(m).every(t => [.1, .25].every(o => !inB(...ep((.05 + t * (L - .1) / m) / L, o)))))(ceil(L * 2))) {
-        const bc = wc.map((v, i) => min(1, v * .3 + (i > 1 ? .6 : .62)) * shade), bu = mul(bc, .6), q = .1 / L, m2 = ceil(L / 2);
+        const bc = wc.map((v, i) => min(1, v * .3 + (i > 1 ? .6 : .62)) * shade), bu = mul(bc, .6), q = .2 / L, m2 = ceil(L / 2);
         const ge = max(...seq(m2).map(t => (t = ep(t / m2, .2), heightAt(...t) + (street(...t, .1) ? 2.5 : 2.2))));
         let lb = 0, lt = 0;
         for (let f = 1; f < rows; f++) {
