@@ -48,9 +48,17 @@ def main(recessed_footings=False):
         add_part(mesh, colors, make_box(0.19, 0.419, 0.016, (x, 0, 0.414)),
                  (0.24, 0.24, 0.23))
     for y, color in zip((-0.153, 0, 0.153), TIMBER):
+        first_vertex = len(mesh.verts)
         add_chamfered_box(mesh, colors, (1.6, 0.142, 0.039), (0, y, 0.4405),
                           color, 0.005)
         if recessed_footings:
+            # Darken the cut faces. The existing chamfer blends into the long faces.
+            end_color = tuple(channel * 0.82 for channel in color)
+            mesh.verts.ensure_lookup_table()
+            for index in range(first_vertex, len(mesh.verts)):
+                vertex = mesh.verts[index]
+                if abs(vertex.co.x) > 0.799:
+                    colors[vertex] = end_color
             # Center a beveled head over each rail. Its open base is buried
             # 1 mm into the board, leaving only 2 mm above the seating face.
             for x in support_x:
