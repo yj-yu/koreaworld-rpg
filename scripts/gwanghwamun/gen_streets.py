@@ -60,13 +60,15 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
     lines = [line_of(e) for e in SRC['segments'] if e.get('name') in LAY['streets'] and e['class'] in LAY['classes']]
     zone = unary_union([l.buffer(LAY['half_w'], cap_style=2) for l in lines])
     blds = unary_union([Polygon(ring_of(e['g'])).buffer(0) for e in SRC['buildings'] if e['g']['t'] != 'multi' and len(ring_of(e['g'])) > 2])
-elif AREA in ('ddp', 'lotte-mall'):
+elif AREA in ('ddp', 'lotte-mall', 'seoul-station'):
     lu = [(e['class'], Polygon(ring_of(e['g'])).buffer(0)) for e in SRC['land_use']]
     blds = unary_union([Polygon(ring_of(e['g'])).buffer(0) for e in SRC['buildings'] if len(ring_of(e['g'])) > 2])
     C0 = Point(*LAY['center'])
     base = unary_union([p for c, p in lu if c in LAY['base_class'] and p.centroid.distance(C0) < LAY['r']])
     green = unary_union([p for c, p in lu if c in ('grass', 'garden', 'park') and p.area < 20000])
     zone = base.difference(blds.buffer(1.0)).difference(green.buffer(0.5))
+    for cx_, cz_, cr_ in LAY.get('avoid', []):   # 기존 히어로 랜드마크 바닥은 피한다
+        zone = zone.difference(Point(cx_, cz_).buffer(cr_))
 else:
     park = [Polygon(ring_of(e['g'])) for e in SRC['land_use'] if (e['class'] in ('grass', 'pedestrian') and 'park_name' not in LAY or e.get('name') == LAY.get('park_name')) and e['g']['t'] != 'multi']
     park = [p.buffer(0) for p in park if p.area > 300 and p.centroid.distance(Point(*LAY['park_center'])) < LAY['park_r']]
@@ -197,7 +199,7 @@ elif AREA == 'gangnam':
             n += 1
     info['poles'] = n
     reclass = None
-elif AREA in ('ddp', 'lotte-mall'):
+elif AREA in ('ddp', 'lotte-mall', 'seoul-station'):
     # 광장 바닥: Overture 보행 면(또는 몰 부지)에서 건물, 잔디, 차도를 뺀 면에 판석 (판석 크기 추정)
     deckz = zone.difference(allr.buffer(0.8)).buffer(0)
     deckz = unary_union([g for g in getattr(deckz, 'geoms', [deckz]) if g.area > 40])
