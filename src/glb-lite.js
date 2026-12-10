@@ -14,6 +14,7 @@ function readAccessor(json, bin, idx) {
   if (ct === 5123) return new Uint16Array(bin.buffer, bin.byteOffset + off, count).slice();
   if (ct === 5125) return new Uint32Array(bin.buffer, bin.byteOffset + off, count).slice();
   if (ct === 5121) return new Uint8Array(bin.buffer, bin.byteOffset + off, count).slice();
+  if (ct === 5122) return new Int16Array(bin.buffer, bin.byteOffset + off, acc.count * 4).slice(); // quantized xyz + palette index (stride 8)
   throw new Error(`Unsupported glTF componentType ${ct}`);
 }
 
@@ -30,7 +31,13 @@ export function parseGlbGeometries(buf) {
     const p = m.primitives?.[0];
     if (!p) continue;
     const g = new THREE.BufferGeometry();
-    const pos = readAccessor(json, bin, p.attributes.POSITION);
+    let pos = readAccessor(json, bin, p.attributes.POSITION);
+    const x = m.extras;
+    if (x?.pal) {
+      const n = pos.length / 4 * 3, P = new Float32Array(n), C = new Float32Array(n);
+      for (let i = 0, v; i < n; i++) v = (i / 3 | 0) * 4, P[i] = pos[v + i % 3] * x.q, C[i] = x.pal[pos[v + 3] * 3 + i % 3];
+      pos = P; g.setAttribute('color', new THREE.BufferAttribute(C, 3));
+    }
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     if (p.attributes.NORMAL != null) {
       g.setAttribute('normal', new THREE.BufferAttribute(readAccessor(json, bin, p.attributes.NORMAL), 3));
