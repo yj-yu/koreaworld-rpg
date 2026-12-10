@@ -203,7 +203,7 @@ export const COVER_COL = [
   [0.46, 0.39, 0.25], // 8 해변,강변 모래 (OSM natural=beach/sand, 바다 30m 이내 낮은 땅)
   [0.155, 0.135, 0.105], // 9 갯벌 (OSM wetland=tidalflat, 젖은 회갈색 펄)
   [0.20, 0.25, 0.13], // 10 습지 (갈대밭, 염생습지, 늪)
-  [0.33, 0.33, 0.16], // 11 농경지 (ESA WorldCover cropland, OSM farmland: 논밭 조각보, groundMottle로 초록,황토 섞음)
+  [0.24, 0.28, 0.12], // 11 농경지 (ESA WorldCover cropland, OSM farmland: 논밭 조각보, groundMottle로 초록,황토 섞음)
   [0.35, 0.30, 0.21], // 12 맨땅 (WorldCover bare: 공사장, 채석장, 하천 자갈; 바다 80m 이내는 모래로 바뀜)
 ];
 
@@ -219,8 +219,8 @@ function valueNoise(x, z, cell, s) {
 export function groundMottle(cv, x, z, out) {
   if (cv === 11) {
     // 필지마다 다른 작물: 60m 노이즈로 초록 논과 누런 밭을 조각보처럼 섞는다
-    const t = valueNoise(x, z, 60, 8), k = 0.88 + valueNoise(x, z, 21, 9) * 0.22;
-    out[0] = (0.22 + t * 0.15) * k; out[1] = (0.31 + t * 0.03) * k; out[2] = (0.12 + t * 0.05) * k;
+    const u = valueNoise(x, z, 60, 8), t = u * u * 1.2, k = 0.88 + valueNoise(x, z, 21, 9) * 0.2;
+    out[0] = (0.19 + t * 0.09) * k; out[1] = (0.29 - t * 0.02) * k; out[2] = (0.10 + t * 0.03) * k;
     return out;
   }
   if (cv >= 8 && cv <= 12) {

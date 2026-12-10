@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { planChunkSigns, buildSignChunkMesh, createSignChunkTask, countSignVerts , cleanSignName } from '../src/signs.js';
+import { planChunkSigns, buildSignChunkMesh, createSignChunkTask, countSignVerts  } from '../src/signs.js';
+import { cleanSignName } from '../scripts/lib/sign-names.mjs';
 
 function pip(x, z, P) {
   let ins = false;

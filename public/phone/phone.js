@@ -25,7 +25,7 @@ const parseSTPT = ab => {
   return pts;
 };
 
-export async function createPhone({ G, THREE, toast, safeTeleport, toggleCar, ws = {} }) {
+export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport, toggleCar, ws = {} }) {
   D.head.appendChild(mkEl('link', { rel: 'stylesheet', href: U('phone/phone.css') }));
   const J = await fetch(new URL('data/phone.json', D.baseURI)).then(r => r.json()), T = J.t, FA = J.fare, f = (k, v) => fmt(T[k], v);
   const won = n => n.toLocaleString() + T.won, dist = m => (m < 1e3 ? R(m) + 'm' : (m / 1e3).toFixed(1) + 'km');
@@ -35,7 +35,7 @@ export async function createPhone({ G, THREE, toast, safeTeleport, toggleCar, ws
   sv.msgs ||= []; sv.shots ||= [];
   const dd = p => H(p.x - P.x, p.z - P.z), dir = p => J.dir[(R(atan2(p.x - P.x, P.z - P.z) / (PI / 4)) + 12) % 8];
   const near = (arr, n, r = Infinity) => arr.map(p => [dd(p), p]).filter(a => a[0] < r).sort((a, b) => a[0] - b[0]).slice(0, n);
-  const msg = (from, t) => { sv.msgs.unshift({ from, t, at: Date.now() }); sv.msgs.length = N(sv.msgs.length, 30); save(); };
+  const msg = (from, t) => { sv.msgs.unshift({ from, t, at: Date.now() }); sv.msgs.length = N(sv.msgs.length, 30); sv.unread = (sv.unread || 0) + 1; save(); };
 
   // 데이터: 장소 색인, 지하철(노선 순서 포함), 정류장/대여소 점. 필요할 때 한 번만 받는다.
   const data = {}, need = (k, fn) => { if (!(k in data)) { data[k] = undefined; fn().then(v => { data[k] = v; refresh(); }, () => { data[k] = null; }); } return data[k]; };
@@ -56,7 +56,7 @@ export async function createPhone({ G, THREE, toast, safeTeleport, toggleCar, ws
     return { list: s.stations.map(t => ({ s: t, name: t.name, x: t.exitX ?? t.x, z: t.exitZ ?? t.z })), lines: j.lines || {}, routes: j.routes || {}, rideTo: t => s.rideTo(t) };
   });
   const tp = () => need('tp', async () => {
-    const t = parseSTPT(await fetch(U('data/seoul-transit-points.bin')).then(r => r.arrayBuffer())); if (!t) return null;
+    const t = parseSTPT(await fetch(assetUrl('data/seoul-transit-points.bin')).then(r => r.arrayBuffer())); if (!t) return null;
     const bus = [], bike = [];
     for (const p of t) if (p.k < 2) (p.k ? bike : bus).push(p);
     return { bus, bike };
@@ -68,6 +68,57 @@ export async function createPhone({ G, THREE, toast, safeTeleport, toggleCar, ws
     return true;
   };
 
+  // 가게(공공데이터 상가정보, 청크별 s_*.json: [x, z, 각도, 업종, 이름]). 업종 0 음식, 4 생활서비스(공인중개사 포함).
+  const shopC = new Map(), shops = () => {
+    const tx = F(P.x / 500), tz = F(P.z / 500), k = 'sh' + tx + ',' + tz;
+    return need(k, async () => {
+      const out = [];
+      await Promise.all([-1, 0, 1].flatMap(a => [-1, 0, 1].map(async b => {
+        const key = `${tx + a},${tz + b}`, f = G.manifest.chunks?.[key]?.sFile; if (!f) return;
+        if (!shopC.has(key)) shopC.set(key, fetch(assetUrl('chunks/' + f)).then(r => (r.ok ? r.json() : []), () => []));
+        for (const r of await shopC.get(key)) if (r[4] && r[4] !== '업소명없음') out.push({ x: r[0], z: r[1], c: r[3], name: r[4] });
+      })));
+      return out;
+    });
+  };
+  const menuOf = n => J.menu.find(m => !m[0] || new RegExp(m[0], 'i').test(n));
+
+  // 음악: Web Audio로 코드 진행, 베이스, 멜로디, 드럼을 실시간 합성한다 (음원 파일 없음).
+  let ac = null, out = null, mus = null, vol = sv.vol ?? .5;
+  const hz = m => 440 * 2 ** ((m - 69) / 12);
+  const tone = (f, t, d, type, v) => {
+    const o = ac.createOscillator(), e = ac.createGain(); o.type = type; o.frequency.value = f;
+    e.gain.setValueAtTime(0, t); e.gain.linearRampToValueAtTime(v, t + .02); e.gain.exponentialRampToValueAtTime(.0008, t + d);
+    o.connect(e).connect(out); o.start(t); o.stop(t + d + .05);
+  };
+  let nz = null;
+  const hit = (t, d, v, hp) => {
+    nz ||= (() => { const b = ac.createBuffer(1, ac.sampleRate * .3, ac.sampleRate), c = b.getChannelData(0); for (let i = 0; i < c.length; i++) c[i] = Math.random() * 2 - 1; return b; })();
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), e = ac.createGain(); s.buffer = nz; f.type = 'highpass'; f.frequency.value = hp;
+    e.gain.setValueAtTime(v, t); e.gain.exponentialRampToValueAtTime(.0008, t + d); s.connect(f).connect(e).connect(out); s.start(t); s.stop(t + d);
+  };
+  const kick = t => { const o = ac.createOscillator(), e = ac.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + .16); e.gain.setValueAtTime(.5, t); e.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(e).connect(out); o.start(t); o.stop(t + .25); };
+  const playMusic = i => {
+    stopMusic(); ac ||= new AudioContext(); ac.resume();
+    out = ac.createGain(); out.gain.value = vol * .5; out.connect(ac.destination);
+    const [name, bpm, wave, prog, scale, sw] = J.music[i], e8 = 30 / bpm; let t = ac.currentTime + .08, n = 0, seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    mus = { i, name, id: setInterval(() => {
+      while (t < ac.currentTime + .35) {
+        const ch = prog[F(n / 16) % prog.length], b = n % 16, sv8 = b % 2 ? e8 * (sw - .5) * .6 : 0, tt = t + sv8;
+        if (!b) for (const m of ch) tone(hz(m), tt, e8 * 15, wave === 'sawtooth' ? 'triangle' : wave, .045);
+        if (b % 4 === 0) tone(hz(ch[0] - 24), tt, e8 * 3.4, 'sine', .22);
+        if (b % 2 === 0 && rnd() < .55) { const r = ch[0] + 12, deg = scale[F(rnd() * scale.length)]; tone(hz(r + deg), tt, e8 * (1 + F(rnd() * 3)), wave, .05); }
+        if (b % 8 === 0) kick(tt); if (b % 8 === 4) hit(tt, .18, .16, 1200); hit(tt, .05, b % 2 ? .035 : .06, 6000);
+        t += e8; n++;
+      }
+    }, 90) };
+    toast('🎵 ' + name); refresh();
+  };
+  const stopMusic = () => { if (!mus) return; clearInterval(mus.id); out?.gain.setTargetAtTime(0, ac.currentTime, .08); mus = null; refresh(); };
+
+  // 배달: 주문 후 거리만큼 기다리면 도착
+  let pick = null, order = null;
   // 길안내: 화면 위쪽 나침반 칩, 카메라 기준 방향 화살표.
   let nav = null;
   const navEl = mkEl('div', { id: 'ph-nav', innerHTML: '<i>⬆</i><span></span><small></small>' }, D.body);
@@ -209,6 +260,38 @@ export async function createPhone({ G, THREE, toast, safeTeleport, toggleCar, ws
       return (nav ? card(T.toNav, m(f('est', { n: esc(nav.name), f: won(taxiFare(nav)) })) + btn(T.callTaxi, () => callTaxi(nav), 'y')) : '')
         + search(T.taxiPh) + btn(T.myCar, shut(() => toggleCar(true)), 'k') + btn(T.garage, shut(() => G.fleet.toggleGarage(true)), 'k') + note(f('taxiNote', { f: won(FA.taxi) }));
     }, () => (trip ? '' : placeRows(callTaxi, p => won(taxiFare(p))))],
+    food: [() => {
+      if (order) { const s = (order.t - performance.now()) / 1e3; return card(f('ordering', { s: esc(order.s) }), m(`${esc(order.m)}, ${won(order.p)}`) + arr(T.foodEta, `<em>${s > 0 ? (s >= 60 ? F(s / 60) + T.min + ' ' : '') + F(s % 60) + T.sec : T.soon}</em>`)); }
+      const S = shops(); if (S === undefined) return wait;
+      if (pick) {
+        const [, e, kind, items] = menuOf(pick.name), d = dd(pick), tip = 3000;
+        return btn(T.back, () => { pick = null; refresh(); }, 'k') + card(`${e} ${esc(pick.name)} ${m(`${kind}, ${dist(d)}`)}`, items.map(([nm, pr]) => btn(f('order', { m: esc(nm), p: won(pr) }), () => {
+          if (order) return toast(T.busyOrder); if (!pay(pr + tip, T.food)) return;
+          order = { s: pick.name, m: nm, p: pr + tip, t: performance.now() + N(180, 35 + d / 9) * 1e3 }; pick = null; refresh();
+        }, 'k')).join('')) + note(f('foodNote', { f: won(tip) }));
+      }
+      const fs = near(S.filter(x => x.c === 0), 12, 1500);
+      return (fs.map(([d, x]) => { const [, e, kind] = menuOf(x.name); return row(e, x.name, `${kind}, ${dir(x)}${T.dirSfx}`, dist(d), () => { pick = x; refresh(); }); }).join('') || card(T.noShop, '')) + note(f('foodNote', { f: won(3000) }));
+    }],
+    home: [() => {
+      const h = sv.home, S = shops(), hd = h ? dd(h) : 0;
+      const top = h ? card(`${T.myHome} ${m(`${esc(h.name)}, ${dist(hd)}`)}`, btn(T.goHome, async () => { close(); fl.style.background = '#000'; fl.style.opacity = 1; await new Promise(r => setTimeout(r, 400)); await safeTeleport(h.x, h.z, h.name); fl.style.opacity = 0; }, 'g')
+        + btn(hd < 40 ? T.rest : T.restFar, () => { const ps = ws.todPresets || [], i = (ps.findIndex(t => t.id === G.env.tod) + 1) % ps.length; G.env.applyTod(i); toast(f('rested', { t: ps[i]?.label || '' })); refresh(); }, 'k', hd >= 40)
+        + btn(T.homeNav, () => setNav(h), 'k')) : card(T.myHome, m(T.noHome));
+      if (S === undefined) return top + wait;
+      const ag = near(S.filter(x => x.c === 4 && /공인중개|부동산/.test(x.name)), 1, 1500)[0]?.[1];
+      const ls = near(allPlaces().filter(p => p.e === '🏢'), 6, 1200);
+      return top + card(ag ? f('agent', { n: esc(ag.name) }) : T.agentNone, ls.map(([d, p]) => {
+        const hgt = +(p.k.match(/\d+/) || [20])[0], pr = 30000 + R(hgt / 10) * 2000;
+        return row('🏢', p.name, f('listing', { h: hgt, p: won(pr) }), dist(d), () => {
+          if (h?.name === p.name) return; if (!pay(pr, T.estate)) return;
+          sv.home = { name: p.name, x: p.x, z: p.z }; save(); msg(T.estate, f('homeMsg', { n: p.name, p: won(pr) })); toast(f('contract', { n: p.name })); refresh();
+        });
+      }).join('')) + note(T.homeNote);
+    }],
+    music: [() => (mus ? `<div class="card mus"><div class=eq><i></i><i></i><i></i><i></i><i></i></div><b>${esc(mus.name)}</b>${btn(T.stop, stopMusic, 'k')}</div>` : '')
+      + h4(T.stations) + J.music.map((x, i) => row(mus?.i === i ? '🔊' : '🎵', x[0], x[1] + ' BPM', '', () => playMusic(i))).join('')
+      + `${h4(T.vol)}<input type=range min=0 max=1 step=.05 value=${vol} id=ph-vol style="padding:0;height:24px">` + note(T.musicNote)],
     job: [() => {
       const Q = quests(); if (!Q) return wait;
       const a = Q.activeMission, dn = Q.state.jobsDone || {};
@@ -249,20 +332,22 @@ export async function createPhone({ G, THREE, toast, safeTeleport, toggleCar, ws
     acts = []; scr.classList.toggle('app', !!cur);
     if (!cur) {
       const w = G.weather?.liveData, Q = data.q, sm = s => `<small>${s}</small>`;
-      view.innerHTML = `<div class=ph-w><div class=big>${kst()}</div>${sm(esc($('where')?.textContent || '') + (w?.tempC != null ? `, ${R(w.tempC)}° ${esc(G.weather.label || '')}` : ''))}${Q ? sm('💳 ' + won(Q.state.won)) : ''}${nav ? sm(`🧭 ${esc(nav.name)} ${dist(dd(nav))}`) : ''}</div><div class=ph-g>`
-        + J.apps.map(([id, e, l, c]) => `<button class=ph-a data-k=${A(() => go(id))}><i style="background:${c}">${e}</i>${l}</button>`).join('') + '</div>';
+      view.innerHTML = `<div class=ph-w><div class=big>${kst()}</div>${sm(esc($('where')?.textContent || '') + (w?.tempC != null ? `, ${R(w.tempC)}° ${esc(G.weather.label || '')}` : ''))}${Q ? sm('💳 ' + won(Q.state.won)) : ''}${nav ? sm(`🧭 ${esc(nav.name)} ${dist(dd(nav))}`) : ''}${mus ? sm(f('nowPlay', { n: esc(mus.name) })) : ''}</div><div class=ph-g>`
+        + J.apps.map(([id, e, l, c]) => `<button class=ph-a data-k=${A(() => go(id))}><i style="--c:${c}">${e}${id === 'msg' && sv.unread ? `<b class=bd>${sv.unread}</b>` : id === 'music' && mus ? '<b class=bd>♪</b>' : id === 'food' && order ? '<b class=bd>🛵</b>' : ''}</i>${l}</button>`).join('') + '</div>';
       return;
     }
     const [fn, list] = APPS[cur];
     view.innerHTML = `<div class=ph-h><button data-k=${A(() => go(null))}>${T.home}</button><b>${J.apps.find(a => a[0] === cur)[2]}</b></div><div class=ph-c>${fn()}</div>`;
     const inp = view.querySelector('#ph-q'), L = view.querySelector('#ph-l');
     if (L) { const up = () => { L.innerHTML = list(); }; up(); inp.oninput = () => { q = inp.value; up(); }; }
+    const vr = view.querySelector('#ph-vol'); if (vr) vr.oninput = () => { vol = sv.vol = +vr.value; save(); if (out) out.gain.value = vol * .5; };
+    if (cur === 'msg' && sv.unread) { sv.unread = 0; save(); }
   }
   function refresh() {
     if (!open || (view.contains(D.activeElement) && D.activeElement.tagName === 'INPUT')) return;
     const y = view.querySelector('.ph-c')?.scrollTop || 0; render(); const c = view.querySelector('.ph-c'); if (c) c.scrollTop = y;
   }
-  const go = id => { if (!open) toggle(true); cur = id; q = ''; render(); };
+  const go = id => { if (!open) toggle(true); cur = id; q = ''; render(); view.classList.remove('in'); void view.offsetWidth; view.classList.add('in'); };
   view.onclick = e => { const b = e.target.closest('[data-k]'); if (b && !b.disabled) acts[+b.dataset.k]?.(); };
   root.querySelector('.ph-hb').onclick = () => go(null);
 
@@ -277,6 +362,7 @@ export async function createPhone({ G, THREE, toast, safeTeleport, toggleCar, ws
     return open;
   }
   function close() { toggle(false); }
+  G.ensureUi?.().then(u => { u.addBusy?.(() => open); u.addHelp?.('📱 스마트폰', T.help); }, () => {});
   addEventListener('keydown', e => {
     if (!open) return;
     if (e.code === 'Escape') close();
@@ -296,9 +382,10 @@ export async function createPhone({ G, THREE, toast, safeTeleport, toggleCar, ws
     }
     if (bikeM && st.mode !== 'walk') bikeM.visible = false;
     if (trip && !trip.go && performance.now() > trip.t) { trip.go = 1; ride(); }
+    if (order && performance.now() > order.t) { toast(f('foodDone', { s: order.s, m: order.m })); msg(T.food, f('foodMsg', { s: order.s, m: order.m, p: won(order.p) })); order = null; refresh(); }
     if (++tk % 10) return;
     tm.textContent = kst();
-    if (open && /sub|bus|bike|taxi/.test(cur)) refresh();
+    if (open && /sub|bus|bike|taxi|food/.test(cur)) refresh();
   }, 100);
   tm.textContent = kst();
 
