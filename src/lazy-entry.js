@@ -65,6 +65,8 @@ export function createLazy(A) {
       R.busStops = createBusStops({ ...base, graph: R.traffic.graph, streetlights: R.streetlights });
       // 터널,지하차도 통과와 이름판, 진입로 땅 파기: 번들 밖 모듈(public/structs)
       import(/* @vite-ignore */ new URL('structs/tunnels.js', document.baseURI).href).then(m => (R.tunnels = m.createTunnels({ assetUrl, st, streamer, surfaceAt, traffic: R.traffic, teleport, velVec, toast, THREE, scene }))).catch(() => {});
+      // 한강 선착장 부잔교와 한강버스,유람선 운항: 번들 밖 모듈(public/hanriver)
+      import(/* @vite-ignore */ new URL('hanriver/han-water.js', document.baseURI).href).then(m => (R.hw = m.createHanWater({ THREE, scene, assetUrl }))).catch(() => {});
       return R.traffic;
     },
     weather: () => (R.weather = createWeatherSystem({ scene, origin: O, streamer, onToast: toast, autoFetch: true })),
