@@ -1,7 +1,9 @@
 """Generate an unplaced, illustrative Seoul sidewalk bollard.
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_recessed_bollard.py
+Append `-- --recessed-seal` to export the unplaced pavement-contact variant.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -15,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 
 FILENAME = "seoul-bollard-illustrative-recessed.glb"
+RECESSED_SEAL_FILENAME = "seoul-bollard-illustrative-recessed-seal.glb"
 # Keep the rounded crown and inset band from reading as polygonal hardware
 # in close views.
 SIDES = 20
@@ -29,6 +32,7 @@ RUB_PROFILE = {0.24: 0.0, 0.30: 0.42, 0.38: 0.83, 0.45: 1.0, 0.52: 0.0}
 COLLAR = (0.17, 0.18, 0.19)
 SOCKET_SEAM = (0.11, 0.12, 0.13)
 PAVEMENT_SEAL = (0.095, 0.10, 0.105)
+SEAL_RECESS = (0.055, 0.060, 0.064)
 # A pale warm insert stays distinct from the charcoal sleeve in diffuse light.
 BAND = (0.96, 0.90, 0.72)
 BAND_JOINT = (0.82, 0.76, 0.58)
@@ -139,13 +143,24 @@ def split_band_joint(mesh, lower, upper):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--recessed-seal", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    profile = PROFILE
+    if args.recessed_seal:
+        # Shallow molded reveal in the existing seal. Keep both lips and the
+        # grade position so the contact detail fits the original footprint.
+        profile = PROFILE[:2] + (
+            (0.0012, 0.0875, SEAL_RECESS),
+            (0.0028, 0.0875, SEAL_RECESS),
+        ) + PROFILE[2:]
     clear_scene()
     mesh = bmesh.new()
     colors = mesh.loops.layers.color.new("Color")
     sleeve_colors = {}
     angles = [math.tau * i / SIDES for i in range(SIDES)]
     rings = []
-    for height, radius, color in PROFILE:
+    for height, radius, color in profile:
         ring = [mesh.verts.new((radius * math.cos(angle), radius * math.sin(angle), height))
                 for angle in angles]
         # BMesh BYTE_COLOR stores sRGB values. Blender exports linear COLOR_0.
@@ -168,7 +183,7 @@ def main():
         rings.append(ring)
 
     mesh.faces.new(reversed(rings[0]))
-    for (height, _, _), lower, upper in zip(PROFILE, rings, rings[1:]):
+    for (height, _, _), lower, upper in zip(profile, rings, rings[1:]):
         for i in range(SIDES):
             j = (i + 1) % SIDES
             face = mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
@@ -179,7 +194,7 @@ def main():
     # Blend normals across the band bevel while keeping the recess lip crisp.
     face_heights = (BAND_BOTTOM + BAND_EDGE_HEIGHT, BAND_TOP - BAND_EDGE_HEIGHT)
     edges = {frozenset(edge.verts): edge for edge in mesh.edges}
-    for (height, radius, _), ring in zip(PROFILE, rings):
+    for (height, radius, _), ring in zip(profile, rings):
         sleeve_seam = (
             0.0 <= height <= UPPER_BAND_SHOULDER
             and height not in SOCKET_SHOULDER_HEIGHTS
@@ -196,7 +211,7 @@ def main():
         for i in range(SIDES):
             edges[frozenset((ring[i - 1], ring[i]))].smooth = False
 
-    band_face_rings = [ring for (height, _, _), ring in zip(PROFILE, rings)
+    band_face_rings = [ring for (height, _, _), ring in zip(profile, rings)
                        if height in face_heights]
     joint = split_band_joint(mesh, *band_face_rings)
     # Use a subtle color step for the tape edge without adding another material.
@@ -223,7 +238,7 @@ def main():
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.export_scene.gltf(
-        filepath=str(Path(OUT_DIR) / FILENAME),
+        filepath=str(Path(OUT_DIR) / (RECESSED_SEAL_FILENAME if args.recessed_seal else FILENAME)),
         export_format="GLB",
         use_selection=True,
         export_yup=True,
