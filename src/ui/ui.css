@@ -73,7 +73,7 @@
 .uc-dots i { width: 18px; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .14); }
 .uc-dots i.on { background: #f8fafc; }
 .uc-dots i.ok { background: #38bdf8; }
-body.mb-touch #ui-coach { top: calc(200px + env(safe-area-inset-top, 0px)); }
+body.mb-touch #ui-coach { top: calc(124px + env(safe-area-inset-top, 0px)); width: calc(100vw - 84px); left: 12px; transform: none; }
 
 @media (max-width: 560px) {
   .ui-hd { flex-wrap: wrap; }
@@ -95,3 +95,16 @@ body.ui-z #hud { top: 60px; }
 body.mb-touch #ui-menu kbd, body.mb-touch .ui-x kbd { display: none; }
 body.mb-touch .ui-grid { grid-template-columns: repeat(2, 1fr); }
 body.mb-touch .ui-tile { grid-template-columns: auto 1fr; }
+#mb-top { display: none; }
+/* 폰: 메뉴를 아래에서 올라오는 시트로 */
+body.mb-touch #ui-menu { align-items: flex-end; padding: 0; }
+body.mb-touch #ui-menu .ui-card { width: 100%; height: auto; max-height: calc(88vh - env(safe-area-inset-top, 0px)); border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); animation: uiSheet .22s cubic-bezier(.2, .8, .2, 1); }
+body.mb-touch .ui-hd { padding: 14px 14px 10px; }
+body.mb-touch .ui-hd::before { content: ""; position: absolute; left: 50%; top: 6px; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: rgba(255, 255, 255, .25); }
+body.mb-touch .ui-card { position: relative; }
+@keyframes uiSheet { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
+body.mb-touch .ui-hd { flex-wrap: nowrap; }
+body.mb-touch .ui-tabs { order: 0; flex-basis: auto; }
+body.mb-touch .ui-tabs button { padding: 7px 10px; }
+body.mb-land #ui-coach { top: calc(10px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(360px, 42vw); padding: 8px 12px 9px; font-size: 12px; }
+body.mb-land #ui-coach li > b { font-size: 14px; }
