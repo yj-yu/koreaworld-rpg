@@ -987,7 +987,12 @@
   "notFound": "안 나오면 근처 검색",
   "singHere": "반주기에서 노래 고르기",
   "pcHere": "카운터에서 이용권 사기",
-  "pcIn": "🖥️ 빈자리에 앉아 보세요"
+  "pcIn": "🖥️ 빈자리에 앉아 보세요",
+  "sp_atm": "ATM 쓰기",
+  "sp_ticket": "번호표 뽑기",
+  "sp_run": "러닝머신 달리기",
+  "sp_lift": "벤치프레스 들기",
+  "ticketMsg": "🎫 대기 번호 {n}번, 앞에 {w}명 기다리고 있어요"
  },
  "cat": [
   "음식점",
@@ -1077,6 +1082,11 @@
   "pub": "rest",
   "burger": "rest",
   "pc": "pc",
-  "kara": "kara"
+  "kara": "kara",
+  "pharm": "pharm",
+  "hair": "hair",
+  "bank": "bank",
+  "hosp": "hosp",
+  "gym": "gym"
  }
 }
