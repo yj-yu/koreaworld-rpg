@@ -1,5 +1,6 @@
 """Generate an illustrative eave rain chain with the hanger datum at Z=0."""
 
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -16,6 +17,7 @@ COPPER = (0.55, 0.34, 0.24)
 RIM = (0.68, 0.46, 0.31)
 INNER = (0.39, 0.27, 0.20)
 HARDWARE = (0.31, 0.26, 0.22)
+CLIP = (0.42, 0.34, 0.27)
 CUP_COUNT = 10
 LINK_PITCH = 0.090
 # Heights are relative to the mouth. Trace from the outlet, over the lip
@@ -85,12 +87,38 @@ def add_link(mesh, colors, height, angle):
     stitch_closed(mesh, rings)
 
 
-def main(rounded_rim=False):
+def add_gutter_clip(mesh, colors):
+    # The shoulders sit on either side of the outlet. The lowered center
+    # crosses the first link's opening just under its upper inside edge.
+    stations = ((-0.060, 0.0, 0.003), (-0.042, 0.0, 0.003),
+                (-0.004, -0.007, 0.0008), (0.004, -0.007, 0.0008),
+                (0.042, 0.0, 0.003), (0.060, 0.0, 0.003))
+    section = ((0, 0.0), (-1, -0.003), (-1, -0.005),
+               (1, -0.005), (1, -0.003))
+    rings = []
+    for y, z, half_width in stations:
+        ring = [mesh.verts.new((side * half_width, y, z + offset))
+                for side, offset in section]
+        colors.update(dict.fromkeys(ring, CLIP))
+        rings.append(ring)
+
+    for start, end in zip(rings, rings[1:]):
+        for i in range(len(section)):
+            j = (i + 1) % len(section)
+            mesh.faces.new((start[i], start[j], end[j], end[i]))
+    mesh.faces.new(rings[0])
+    mesh.faces.new(rings[-1])
+
+
+def main(rounded_rim=False, gutter_clip=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     # The transverse gutter seat sets the hanging datum at local Z=0.
-    add_part(mesh, colors, make_box(0.004, 0.120, 0.006, (0, 0, -0.003)),
-             HARDWARE)
+    if gutter_clip:
+        add_gutter_clip(mesh, colors)
+    else:
+        add_part(mesh, colors, make_box(0.004, 0.120, 0.006, (0, 0, -0.003)),
+                 HARDWARE)
     for i in range(2 * CUP_COUNT + 1):
         add_link(mesh, colors, -0.053 - i * LINK_PITCH, i % 2 * math.pi / 2)
     for i in range(CUP_COUNT):
@@ -103,11 +131,19 @@ def main(rounded_rim=False):
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
-    filename = (FILENAME.replace(".glb", "-rounded-rims.glb") if rounded_rim else FILENAME)
+    filename = FILENAME
+    if gutter_clip:
+        filename = FILENAME.replace(".glb", "-gutter-clip.glb")
+    elif rounded_rim:
+        filename = FILENAME.replace(".glb", "-rounded-rims.glb")
     finalize_and_export(filename, mesh, colors, roughness=0.58, metallic=0.65,
                         illustrative=True)
 
 
 if __name__ == "__main__":
-    main(rounded_rim="--rounded-rims" in sys.argv[sys.argv.index("--") + 1:]
-         if "--" in sys.argv else False)
+    parser = argparse.ArgumentParser(description=__doc__)
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--rounded-rims", action="store_true")
+    variants.add_argument("--gutter-clip", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(rounded_rim=args.rounded_rims or args.gutter_clip, gutter_clip=args.gutter_clip)

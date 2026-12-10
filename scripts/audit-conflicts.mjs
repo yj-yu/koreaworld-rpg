@@ -204,6 +204,8 @@ async function auditChunks() {
   const sl = [];
   const slByReason = {};
   for (const b of B) {
+    // 역 출구로 바꾼 상자(scripts/build-station-exits.mjs): 꼭짓점을 한 점으로 모아 숨긴 것이라 파편이 아님
+    if (b.P.every((v, i) => v === b.P[i & 1])) continue;
     const reason = sliverReason(b.P, b.h);
     if (!reason) continue;
     sl.push({ building: b.id, chunk: b.ck, reason, h: +b.h.toFixed(1), A: +b.A.toFixed(1), at: [Math.round(b.cx), Math.round(b.cz)] });
