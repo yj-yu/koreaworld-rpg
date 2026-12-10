@@ -45,11 +45,10 @@ export function faceDests(D, g, face) {
 
 // host(): 문형 표지판 InstancedMesh(행 7). 글자 메시를 그 자식으로 달아 표시,숨김,저사양 처리를 그대로 따름
 export function createGuideSigns(host, toX, toZ) {
-  let D = null, mesh = null, key = '', pend = null, api = null;
+  let D = null, mesh = null, key = '';
   const atlas = getSignAtlas(), uv = [0, 0, 0, 0];
   fetch('data/guide-sign-dests.json').then(r => r.ok ? r.json() : null).then(rows => {
-    if (Array.isArray(rows)) D = rows.map(r => [r[0], r[1], r[2], r[3], r[4], toX(r[3]), toZ(r[2])]);
-    if (pend) api.update(pend);
+    if (Array.isArray(rows)) D = rows.map(r => [...r, toX(r[3]), toZ(r[2])]);
   }).catch(() => {});
 
   // 한 줄 글자를 판 위(u: 보는 사람 오른쪽, v: 판 중심 위) 사각형 안에 맞춰 넣음
@@ -74,13 +73,12 @@ export function createGuideSigns(host, toX, toZ) {
     B.idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
   };
   // 행선지 둘을 한 줄로: 사이를 넓은 빈칸으로 띄움(가운뎃점 대신)
-  const join = (ds, i) => ds.map(d => d[i]).join(i ? '   ' : '  ');
+  const join = (ds, i) => ds.map(d => d[i]).join(i ? '    ' : '   ');
 
-  return api = {
+  return {
     // gs: [{ x, y, z, yaw, sx }] 이번 rebuild 의 표지판들
     update(gs) {
-      if (!D) { pend = gs; return; }
-      pend = null;
+      if (!D) return;
       const k = gs.map(g => `${g.x | 0},${g.z | 0}`).join(';');
       if (k == key) return;
       key = k;
@@ -97,8 +95,8 @@ export function createGuideSigns(host, toX, toZ) {
             if (!ds.length) return;
             const lx = PANEL_X * (pi ? 1 : -1) * face * g.sx;
             const cx = g.x + Xx * lx + nx * FACE_Z, cz = g.z + Xz * lx + nz * FACE_Z, y = g.y + PANEL_Y, hw = FIELD_HW * g.sx;
-            line(B, join(ds, 0), cx, cz, nx, nz, 0, hw, y + .26, .62);
-            line(B, join(ds, 1), cx, cz, nx, nz, 0, hw, y + .04, .19);
+            line(B, join(ds, 0), cx, cz, nx, nz, 0, hw, y + .4, .62);
+            line(B, join(ds, 1), cx, cz, nx, nz, 0, hw, y + .05, .3);
           });
         }
       }
