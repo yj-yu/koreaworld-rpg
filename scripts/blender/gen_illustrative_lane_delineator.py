@@ -18,6 +18,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 FILENAME = "seoul-lane-delineator-illustrative.glb"
 CROWN_FILENAME = "seoul-lane-delineator-illustrative-recessed-crown.glb"
 WASHER_FILENAME = "seoul-lane-delineator-illustrative-anchor-washers.glb"
+HARDWARE_FILENAME = "seoul-lane-delineator-illustrative-satin-hardware.glb"
 ORANGE = (0.94, 0.35, 0.05, 1.0)
 SHEETING = (0.91, 0.91, 0.87, 1.0)
 ANCHOR = (0.33, 0.34, 0.35, 1.0)
@@ -61,7 +62,8 @@ RECESSED_CROWN = (
 GUSSET_EXTENSION = {(0.017, 0.063): 0.007, (0.022, 0.055): 0.014, (0.035, 0.047): 0.009}
 
 
-def lathe(mesh, colors, profile, sides, center, body_color, smooth, gussets=None, flat_top=False):
+def lathe(mesh, colors, profile, sides, center, body_color, smooth, gussets=None, flat_top=False,
+          material_override=None):
     rings = []
     for height, radius, _ in profile:
         extension = gussets.get((height, radius), 0) if gussets else 0
@@ -74,13 +76,16 @@ def lathe(mesh, colors, profile, sides, center, body_color, smooth, gussets=None
                                         center[1] + local_radius * math.sin(angle), height)))
         rings.append(ring)
 
-    mesh.faces.new(reversed(rings[0]))
+    bottom = mesh.faces.new(reversed(rings[0]))
     for (_, _, material), lower, upper in zip(profile, rings, rings[1:]):
         for i in range(sides):
             face = mesh.faces.new((lower[i - 1], lower[i], upper[i], upper[i - 1]))
             face.smooth = smooth
-            face.material_index = material
-    mesh.faces.new(rings[-1]).smooth = smooth and not flat_top
+            face.material_index = material if material_override is None else material_override
+    top = mesh.faces.new(rings[-1])
+    top.smooth = smooth and not flat_top
+    if material_override is not None:
+        bottom.material_index = top.material_index = material_override
 
     if smooth:
         # The bearing surface stays flat between the two soft flange edges.
@@ -92,7 +97,7 @@ def lathe(mesh, colors, profile, sides, center, body_color, smooth, gussets=None
     for ring in rings:
         for vertex in ring:
             for loop in vertex.link_loops:
-                loop[colors] = SHEETING if loop.face.material_index else body_color
+                loop[colors] = SHEETING if loop.face.material_index == 1 else body_color
 
 
 def main():
@@ -100,35 +105,42 @@ def main():
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--recessed-crown", action="store_true", help="Export the unplaced crown variant")
     variant.add_argument("--anchor-washers", action="store_true", help="Export the unplaced washer variant")
+    variant.add_argument("--satin-hardware", action="store_true", help="Export the unplaced satin hardware variant")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh = bmesh.new()
     colors = mesh.loops.layers.color.new("Color")
-    recessed_crown = args.recessed_crown or args.anchor_washers
+    has_washers = args.anchor_washers or args.satin_hardware
+    recessed_crown = args.recessed_crown or has_washers
     profile = POST + RECESSED_CROWN if recessed_crown else POST
     filename = CROWN_FILENAME if recessed_crown else FILENAME
-    if args.anchor_washers:
+    if has_washers:
         filename = WASHER_FILENAME
+    if args.satin_hardware:
+        filename = HARDWARE_FILENAME
     lathe(mesh, colors, profile, 16, (0, 0), ORANGE, True,
           gussets=GUSSET_EXTENSION, flat_top=recessed_crown)
 
     # The two forward anchors form a pair across the direction of travel.
     head = ((0.016, 0.008, 0), (0.023, 0.008, 0), (0.025, 0.006, 0))
-    if args.anchor_washers:
+    if has_washers:
         # Seat the washer into the flange and bury the bottom of the head.
         # Keep the original bolt height and leave a bevel around the washer rim.
         washer = ((0.016, 0.012, 0), (0.0185, 0.012, 0), (0.020, 0.0105, 0))
         head = ((0.019, 0.008, 0), *head[1:])
+    hardware_material = 2 if args.satin_hardware else None
     for center in ((-0.065, -0.040), (0.065, -0.040), (0, 0.079)):
-        if args.anchor_washers:
-            lathe(mesh, colors, washer, 12, center, WASHER, False)
-        lathe(mesh, colors, head, 6, center, ANCHOR, False)
+        if has_washers:
+            lathe(mesh, colors, washer, 12, center, WASHER, False, material_override=hardware_material)
+        lathe(mesh, colors, head, 6, center, ANCHOR, False, material_override=hardware_material)
 
     asset = bpy.data.meshes.new("Asset")
     mesh.to_mesh(asset)
     mesh.free()
     asset.materials.append(make_pbr_material("Molded body and anchors", roughness=0.72, metallic=0))
     asset.materials.append(make_pbr_material("Pale visibility sheeting", roughness=0.42, metallic=0))
+    if args.satin_hardware:
+        asset.materials.append(make_pbr_material("Satin steel hardware", roughness=0.40, metallic=1.0))
     obj = bpy.data.objects.new("Asset", asset)
     bpy.context.collection.objects.link(obj)
     obj["provenance"] = "illustrative"
