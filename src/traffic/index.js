@@ -792,6 +792,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const hw = e.w * 0.5, ok = best && (bd < 3 || bd < 4.5 && best[1] - best[0] >= 5 || bd < 10 && best[1] - best[0] >= 6 && near2 < 0), r0 = ok ? best[1] + 0.25 : hw, l0 = ok ? 0.25 - best[0] : hw;
       R[k] = Mmin(r0, hw + 1 + Mmax(0, hw - l0)); Lf[k] = Mmin(l0, hw + 1 + Mmax(0, hw - r0));
     }
+    // 길 가운데 교통섬(분리대)이 시작,끝나는 표본 사이(앞뒤로 같은 쪽 값이 이어지는 안정된 전환)는 섬 쪽 값을 써서 섬 머리를 넘지 않는다.
+    for (let k = 0; k < N; k++) { const a = Lf[k], b = Lf[k + 1]; if ((a < 0) !== (b < 0) && (k < 1 || (Lf[k - 1] < 0) === (a < 0)) && (k + 2 > N || (Lf[k + 2] < 0) === (b < 0))) { if (a < 0) Lf[k + 1] = a; else Lf[k] = b; k++; } }
     curbBudget -= N;
     const med = a => Array.from(a).sort((p, q) => p - q)[a.length >> 1];
     e.crA = R; e.clA = Lf; e.cr = med(R); e.cl = med(Lf);

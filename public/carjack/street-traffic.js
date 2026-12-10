@@ -17,10 +17,11 @@ export function createStreetTraffic() {
   function flow(tr, dt) {
     const tod = G().env?.tod, rush = rushOf(tod), night = tod === 'night';
     for (const ag of tr.agents) {
-      if (!ag.active || !ag.edge || ag.emg || ag.police) continue;
+      if (!ag.active || !ag.edge || ag.emg || ag.police && !ag._ps) continue;
       const m = ag.motion, e = ag.edge, c = Math.min(4, Math.max(0, e.c | 0));
       ag._b ??= ag.maxSpeed;
       let v = FREE[c] + (ag._b - 13) * 0.5;
+      if (ag._ps) { ag.maxSpeed = max(1.2, min(v, Math.sqrt(3 * max(0, ag._ps - m[0])))); continue; }
       if (ag.isBus) v = min(v, 16);
       if (ag.kind === 'garbage') v = c >= 2 ? 2.8 : min(v, 11);
       if (night) v *= 1.08;
@@ -29,6 +30,35 @@ export function createStreetTraffic() {
         v = c <= 1 ? 2.5 + (v * 0.6 - 2.5) * w * w : v * (0.55 + 0.25 * w);
       } else if (tod === 'noon' && c <= 1) v *= 0.85;
       ag.maxSpeed = max(2.5, v);
+    }
+  }
+  // 경찰 단속: 순찰 중인 경찰차가 가끔 같은 길 앞차를 길가에 세우고 뒤에 붙어 서서 경광등과 비상등을 켠다(30~40초). 빈도는 추정.
+  const pulls = new Set();
+  let pullT = 0;
+  function stops(tr, dt) {
+    for (const q of pulls) {
+      const { pc, car, e, n1, n2 } = q, done = () => { pulls.delete(q); pc._ps = car._ps = 0; pc.hl = car.hl = null; };
+      if (!pc.active || !car.active || pc.spawnN !== n1 || car.spawnN !== n2 || pc.pursuit) { done(); continue; }
+      if (q.t) { if ((q.t -= dt) <= 0) { done(); pc.motion[2] = car.motion[2] = 0; pc.sig = car.sig = 0; } continue; }
+      if (pc.edge !== e || car.edge !== e) { done(); continue; }
+      const cm = car.motion, pm = pc.motion;
+      car.hl = { a: null, s: cm[0] + 20, t: 0 }; pc.hl = { a: null, s: pm[0] + 20, t: 0 };
+      if (cm[0] >= car._ps - 1.5 && pm[0] >= pc._ps - 1) { q.t = 30 + hash(pc.slot, e.id) * 10; cm[2] = pm[2] = q.t + 1; cm[1] = pm[1] = 0; car.sig = pc.sig = 3; car.hl = pc.hl = null; }
+      else if ((q.w = (q.w || 0) + dt) > 25) { done(); }
+    }
+    if ((pullT -= dt) > 0) return;
+    pullT = 1;
+    const P = G().st?.pos;
+    if (!P || pulls.size || tr.wanted?.level > 0 || tr.wanted > 0) return;
+    for (const pc of tr.agents) {
+      if (!pc.police || !pc.active || !pc.edge || pc.pursuit || pc.sr || pc.edge.ys || pc.motion[2] > 0 || hash(pc.slot, floor(clock)) > 0.04) continue;
+      const e = pc.edge, pm = pc.motion;
+      if ((pm[4] - P.x) ** 2 + (pm[6] - P.z) ** 2 > 160000 || e.L - pm[0] < 90) continue;
+      const car = tr.agents.find(a => a !== pc && a.active && a.edge === e && !a.isBus && !a.emg && !a.police && !a.hl && !a._ps && a !== tr.riding?.agent && a.motion[2] <= 0 && a.motion[0] - pm[0] > 8 && a.motion[0] - pm[0] < 40);
+      if (!car) continue;
+      car._ps = car.motion[0] + 40; pc._ps = car._ps - car.len * 0.5 - pc.len * 0.5 - 2.5;
+      pulls.add({ pc, car, e, n1: pc.spawnN, n2: car.spawnN });
+      break;
     }
   }
   // 쓰레기 수거차: 서울은 주로 밤에 동네 길을 돌며 수거한다(자치구별 수거 시간은 다르고 여기서는 밤만 쓴다, 추정).
@@ -124,12 +154,13 @@ export function createStreetTraffic() {
   }
   return {
     get uturnList() { return [...uturns]; },
-    get stats() { return { boarding: boarding.size, shifted: shifted.size, uturning: uturns.size, uturns: uDone, uTry, uSeen }; },
+    get stats() { return { pulls: pulls.size, boarding: boarding.size, shifted: shifted.size, uturning: uturns.size, uturns: uDone, uTry, uSeen }; },
     update(dt) {
       clock += dt;
       const tr = G().traffic, P = G().st?.pos;
       if (!tr?.agents || !P) return;
       flow(tr, dt);
+      stops(tr, dt);
       garbage(tr, dt);
       uturn(tr, dt);
       // 탈 사람: 문 앞까지 걸어가면 탄다
