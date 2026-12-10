@@ -10,11 +10,12 @@ from mathutils.geometry import delaunay_2d_cdt
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gen_seoul_street_furniture import clear_scene, finalize_and_export
+from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_export, make_cyl
 
 FILENAME = "seoul-market-cutting-board-illustrative.glb"
 CARRY_SLOT_FILENAME = "seoul-market-cutting-board-illustrative-carry-slot.glb"
 ROUNDED_SLOT_FILENAME = "seoul-market-cutting-board-illustrative-rounded-slot.glb"
+GRIP_FEET_FILENAME = "seoul-market-cutting-board-illustrative-grip-feet.glb"
 HALF_LENGTH, HALF_DEPTH = 0.215, 0.140
 CORNER_RADIUS = 0.023
 COLOR = (0.42, 0.57, 0.46)
@@ -58,7 +59,7 @@ def add_carry_slot(mesh, bottom, top, rounded_slot):
                 mesh.faces.new(face[::-1] if underside else face)
 
 
-def build(blockout, carry_slot=False, rounded_slot=False):
+def build(blockout, carry_slot=False, rounded_slot=False, grip_feet=False):
     mesh = bmesh.new()
     # Each section is an inset from the same rounded outline, in metres.
     sections = [(0.002, 0.0), (0.0, 0.002), (0.0, 0.020), (0.002, 0.022)]
@@ -89,10 +90,19 @@ def build(blockout, carry_slot=False, rounded_slot=False):
             mesh.faces.new((lower[index], lower[following], upper[following], upper[index]))
     if not carry_slot:
         mesh.faces.new(rings[-1])
+    colors = dict.fromkeys(mesh.verts, COLOR)
+    if grip_feet:
+        # Seat the pads 1 mm into the body, with their flat soles at Z=0.
+        for vertex in mesh.verts:
+            vertex.co.z += 0.004
+        for x in (-0.179, 0.179):
+            for y in (-0.105, 0.105):
+                pad = make_cyl(0.009, 0.011, 0.005, 12, (x, y, 0.0025))
+                add_part(mesh, colors, pad, (0.19, 0.23, 0.21))
     assert all(face.calc_area() > 0 for face in mesh.faces)
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
     assert mesh.calc_volume(signed=True) > 0
-    return mesh, dict.fromkeys(mesh.verts, COLOR)
+    return mesh, colors
 
 
 def main():
@@ -101,18 +111,20 @@ def main():
     variants.add_argument("--blockout", type=Path, help="Export the flat-top baseline")
     variants.add_argument("--carry-slot", action="store_true", help="Export the through-slot variant")
     variants.add_argument("--rounded-slot", action="store_true", help="Export the roundover slot variant")
+    variants.add_argument("--grip-feet", action="store_true", help="Export the raised anti-slip foot variant")
     parser.add_argument("--output", type=Path, help="Export the finished board to this path")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
 
     clear_scene()
-    if args.blockout and args.output:
-        parser.error("--blockout supplies its own output path")
-    mesh, colors = build(args.blockout is not None, args.carry_slot or args.rounded_slot,
-                         args.rounded_slot)
+    rounded_slot = args.rounded_slot or args.grip_feet
+    mesh, colors = build(args.blockout is not None, args.carry_slot or rounded_slot,
+                         rounded_slot, args.grip_feet)
     output = args.blockout or args.output
     default_filename = CARRY_SLOT_FILENAME if args.carry_slot else FILENAME
-    if args.rounded_slot:
+    if rounded_slot:
         default_filename = ROUNDED_SLOT_FILENAME
+    if args.grip_feet:
+        default_filename = GRIP_FEET_FILENAME
     filename = str(output.resolve()) if output else default_filename
     finalize_and_export(filename, mesh, colors, roughness=0.68, metallic=0.0,
                         illustrative=True)
