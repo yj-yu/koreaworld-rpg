@@ -134,7 +134,7 @@ function estExits(x, z) {
     for (let a = 2; a < L - 2; a += 3) for (const sd of [1, -1]) {
       const cx = sg.ax + ux * a - uz * sd * off, cz = sg.az + uz * a + ux * sd * off, d = Math.hypot(cx - x, cz - z);
       if (d < 14 || d > 70) continue;
-      let y = Math.atan2(ux, uz); if (Math.sin(y) * (cx - x) + Math.cos(y) * (cz - z) < 0) y += Math.PI;
+      let y = Math.atan2(ux, uz); if (Math.sin(y) * (cx - x) + Math.cos(y) * (cz - z) > 0) y += Math.PI;
       cands.push({ cx, cz, y, d, c: sg.c });
     }
   }
@@ -154,9 +154,9 @@ function estExits(x, z) {
 let withEx = 0, nEst = 0, stDirty = false;
 for (const s of stations) {
   if (!rec.stations[s.id]) { const e = estExits(...xz(s)); if (e.length) { rec.stations[s.id] = e; nEst += e.length; } }
-  // 캐노피 입구는 모델의 -z 쪽(역명판 아래). 차도 방향 yaw는 부호가 임의라 입구가 역 중심(교차로) 쪽을 보도록 뒤집는다.
-  // 같은 보도의 두 출구가 서로 등지던 문제(사용자 확인, 서울대입구) 해결. 실제 방향은 추정치.
-  const [sx, sz] = xz(s), face = b => { const r = b.yaw * Math.PI / 180; return Math.sin(r) * (b.cx - sx) + Math.cos(r) * (b.cz - sz) < 0 ? (b.yaw + 180) % 360 : b.yaw; };
+  // 캐노피 입구는 모델의 -z 쪽(역명판 아래). 차도 방향 yaw는 부호가 임의라 입구가 역 중심 반대쪽을 보도록 뒤집는다
+  // (계단이 역 쪽으로 내려감, 같은 보도의 두 출구는 서로 등짐: 사용자 확인 2026-12-11, 서울대입구). 출구별 실제 방향은 추정치.
+  const [sx, sz] = xz(s), face = b => { const r = b.yaw * Math.PI / 180; return Math.sin(r) * (b.cx - sx) + Math.cos(r) * (b.cz - sz) > 0 ? (b.yaw + 180) % 360 : b.yaw; };
   const a = rec.stations[s.id], ex = a ? a.map(b => [+(O.lat - b.cz / O.kz).toFixed(7), +(O.lon + b.cx / O.kx).toFixed(7), +face(b).toFixed(1)]) : undefined;
   if (ex) withEx++;
   if (JSON.stringify(s.exits) !== JSON.stringify(ex)) { stDirty = true; if (ex) s.exits = ex; else delete s.exits; }
