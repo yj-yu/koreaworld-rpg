@@ -20,3 +20,6 @@
 .ci-x { margin-left: auto; padding: 6px 14px; border-radius: 8px; border: 0; background: #334155; color: #fff; font: inherit; cursor: pointer; }
 .ci-fade { position: fixed; inset: 0; z-index: 20; background: #000; opacity: 0; pointer-events: none; transition: opacity .8s; }
 .ci-fade.on { opacity: 1; }
+.ci-flash { background: #fff; transition: opacity .12s; }
+.ci-pop { position: fixed; left: 50%; top: 42%; z-index: 9; font-size: 40px; pointer-events: none; transform: translateX(-50%); animation: ci-up 1.6s ease-out forwards; }
+@keyframes ci-up { from { opacity: 0; transform: translate(-50%, 10px) scale(.6); } 20% { opacity: 1; transform: translate(-50%, -10px) scale(1.1); } to { opacity: 0; transform: translate(-50%, -70px) scale(1); } }
