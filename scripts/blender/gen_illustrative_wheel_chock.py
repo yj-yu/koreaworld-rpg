@@ -5,6 +5,7 @@ Append -- --baseline-dir /tmp/preview to export the smooth comparison blockout t
 Append -- --finger-recess to export the rear-grip variant.
 Append -- --cored-bottom to export the molded underside variant.
 Append -- --cored-grip to export the cored chock with a recessed rear grip.
+Append -- --contoured-ramp to export the cored-grip chock with a curved tire seat.
 """
 import argparse
 import sys
@@ -20,6 +21,7 @@ FILENAME = "seoul-wheel-chock-illustrative.glb"
 RECESS_FILENAME = "seoul-wheel-chock-illustrative-finger-recess.glb"
 CORE_FILENAME = "seoul-wheel-chock-illustrative-cored-bottom.glb"
 CORED_GRIP_FILENAME = "seoul-wheel-chock-illustrative-cored-grip.glb"
+CONTOURED_RAMP_FILENAME = "seoul-wheel-chock-illustrative-contoured-ramp.glb"
 RUBBER = (0.23, 0.24, 0.245)
 
 
@@ -72,7 +74,7 @@ def add_bottom_core(mesh):
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
 
 
-def build(baseline, finger_recess, cored_bottom=False):
+def build(baseline, finger_recess, cored_bottom=False, contoured_ramp=False):
     common.clear_scene()
     mesh = bmesh.new()
     front, shoulder = -0.135, 0.075
@@ -82,7 +84,13 @@ def build(baseline, finger_recess, cored_bottom=False):
         for y in (-0.101, -0.066, -0.031, 0.004, 0.039):
             for offset, height in ((0, 0), (0.004, 0.005), (0.009, 0.005), (0.013, 0)):
                 station = y + offset
-                ramp.append((station, 0.012 + (station - front) * 0.6 + height))
+                elevation = 0.012 + (station - front) * 0.6
+                if contoured_ramp:
+                    # Keep the nose and shoulder fixed and let the seat
+                    # curve inward by up to 10 mm between them.
+                    progress = (station - front) / (shoulder - front)
+                    elevation -= 0.040 * progress * (1 - progress)
+                ramp.append((station, elevation + height))
     outline = [(front, 0), (0.135, 0), (0.135, 0.113), (0.107, 0.138),
                (shoulder, 0.138), *reversed(ramp)]
     left, right = (
@@ -104,6 +112,8 @@ def build(baseline, finger_recess, cored_bottom=False):
     if cored_bottom:
         add_bottom_core(mesh)
         filename = CORED_GRIP_FILENAME if finger_recess else CORE_FILENAME
+    if contoured_ramp:
+        filename = CONTOURED_RAMP_FILENAME
     bmesh.ops.bevel(mesh, geom=exposed, offset=0.0008, segments=1, affect='EDGES')
     if finger_recess and any(not edge.is_manifold for edge in mesh.edges):
         raise ValueError("The finger recess must form a closed shell with the chock")
@@ -122,9 +132,11 @@ if __name__ == "__main__":
     variants.add_argument("--finger-recess", action="store_true")
     variants.add_argument("--cored-bottom", action="store_true")
     variants.add_argument("--cored-grip", action="store_true")
+    variants.add_argument("--contoured-ramp", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.baseline_dir:
         common.OUT_DIR = args.baseline_dir.resolve(strict=True)
     build(args.baseline_dir is not None,
-          args.finger_recess or args.cored_grip,
-          args.cored_bottom or args.cored_grip)
+          args.finger_recess or args.cored_grip or args.contoured_ramp,
+          args.cored_bottom or args.cored_grip or args.contoured_ramp,
+          args.contoured_ramp)
