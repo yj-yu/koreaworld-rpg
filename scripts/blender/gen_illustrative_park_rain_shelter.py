@@ -4,6 +4,7 @@ blender --background --factory-startup --python-exit-code 1 --python scripts/ble
 Pass -- --folded-eave, -- --rake-trim or -- --knee-braces to export an unplaced variant.
 Pass -- --purlins to export the knee-braced variant with roof purlins.
 Pass -- --gutter-bead to export the purlin variant with a formed gutter rim.
+Pass -- --slim-beams to export the gutter-bead variant with shallower crossbeams.
 """
 import math
 import sys
@@ -23,6 +24,7 @@ RAKE_TRIM_FILENAME = "park-rain-shelter-illustrative-rake-trim.glb"
 KNEE_BRACES_FILENAME = "park-rain-shelter-illustrative-knee-braces.glb"
 PURLINS_FILENAME = "park-rain-shelter-illustrative-purlins.glb"
 GUTTER_BEAD_FILENAME = "park-rain-shelter-illustrative-gutter-bead.glb"
+SLIM_BEAMS_FILENAME = "park-rain-shelter-illustrative-slim-beams.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -178,7 +180,8 @@ def make_knee_brace(x, side):
 
 
 def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
-         gutter_bead=False):
+         gutter_bead=False, slim_beams=False):
+    gutter_bead = gutter_bead or slim_beams
     purlins = purlins or gutter_bead
     knee_braces = knee_braces or purlins
     rake_trim = rake_trim or knee_braces
@@ -206,8 +209,12 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
             bottom = PLATE_TOP - 0.003
             top = 2.45 - ROOF_SLOPE * y
             box((0.095, 0.095, top - bottom), (x, y, (top + bottom) / 2), FRAME)
+    beam_depth = 0.072 if slim_beams else 0.10
+    beam_top = 2.50
     for y in (-0.76, 0.76):
-        box((2.88, 0.10, 0.10), (0, y, 2.45), FRAME, ROOF_SLOPE)
+        # Keep the upper bearing plane and lift the visible underside.
+        box((2.88, 0.10, beam_depth), (0, y, beam_top - beam_depth / 2),
+            FRAME, ROOF_SLOPE)
     for x in (-1.32, 0, 1.32):
         box((0.065, 1.90, 0.055), (x, 0, 2.513), FRAME, ROOF_SLOPE)
 
@@ -270,6 +277,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
         filename = PURLINS_FILENAME
     if gutter_bead:
         filename = GUTTER_BEAD_FILENAME
+    if slim_beams:
+        filename = SLIM_BEAMS_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True)
 
@@ -278,4 +287,4 @@ if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(folded_eave="--folded-eave" in args, rake_trim="--rake-trim" in args,
          knee_braces="--knee-braces" in args, purlins="--purlins" in args,
-         gutter_bead="--gutter-bead" in args)
+         gutter_bead="--gutter-bead" in args, slim_beams="--slim-beams" in args)
