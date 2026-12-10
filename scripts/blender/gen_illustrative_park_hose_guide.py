@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_seoul_street_furniture as furniture
 
 FILENAME = "seoul-park-hose-guide-illustrative.glb"
+POINTED_FILENAME = "seoul-park-hose-guide-illustrative-pointed-stake.glb"
 POLYMER = (0.26, 0.38, 0.30)
 STEEL = (0.56, 0.59, 0.58)
 
@@ -43,18 +44,47 @@ def roller():
     return mesh
 
 
+def pointed_stake():
+    mesh = bmesh.new()
+    sides = 8
+    angles = [math.tau * side / sides for side in range(sides)]
+    # The flat end of the taper avoids a fragile needle point. The
+    # flared shoulder starts at soil level and clears the roller collar.
+    profile = (
+        (-0.159, 0.001), (-0.120, 0.008), (0.0, 0.008),
+        (0.0, 0.022), (0.003, 0.022), (0.006, 0.019),
+        (0.006, 0.008), (0.144, 0.008),
+    )
+    rings = [
+        [mesh.verts.new((radius * math.cos(a), radius * math.sin(a), z)) for a in angles]
+        for z, radius in profile
+    ]
+    for lower, upper in zip(rings, rings[1:]):
+        for side in range(sides):
+            following = (side + 1) % sides
+            mesh.faces.new((lower[side], lower[following], upper[following], upper[side]))
+    mesh.faces.new(rings[0][::-1])
+    mesh.faces.new(rings[-1])
+    return mesh
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--preview-dir", type=Path)
     parser.add_argument("--blockout", action="store_true")
+    parser.add_argument("--pointed-stake", action="store_true",
+                        help="export the tapered stake with an integral soil stop")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.preview_dir is None:
         parser.error("--blockout requires --preview-dir")
+    if args.blockout and args.pointed_stake:
+        parser.error("--blockout and --pointed-stake are mutually exclusive")
 
     furniture.clear_scene()
     mesh, colors = bmesh.new(), {}
     # Local Z=0 is the soil line. The tapered steel stake extends below it.
-    stake = furniture.make_cyl(0.006, 0.009, 0.303, 8, (0, 0, -0.0075))
+    stake = (pointed_stake() if args.pointed_stake else
+             furniture.make_cyl(0.006, 0.009, 0.303, 8, (0, 0, -0.0075)))
     furniture.add_part(mesh, colors, stake, STEEL)
     body = (furniture.make_cyl(0.043, 0.043, 0.118, 16, (0, 0, 0.078))
             if args.blockout else roller())
@@ -69,6 +99,8 @@ def main():
     if args.preview_dir:
         furniture.OUT_DIR = str(args.preview_dir.resolve())
     filename = "hose-guide-blockout.glb" if args.blockout else FILENAME
+    if args.pointed_stake:
+        filename = POINTED_FILENAME
     furniture.finalize_and_export(
         filename, mesh, colors, roughness=0.68, metallic=0.0, illustrative=True,
         surface_finishes=(
