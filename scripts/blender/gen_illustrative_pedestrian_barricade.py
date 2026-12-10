@@ -154,7 +154,10 @@ def build(output, blockout):
             add_part(mesh, colors, post, STEEL)
         else:
             add_foot_plate(mesh, colors, x)
-            add_part(mesh, colors, make_box(0.046, 0.046, 0.052, (x, 0, 0.036)), FOOT)
+            socket = make_box(0.046, 0.046, 0.052, (x, 0, 0.036))
+            bmesh.ops.bevel(socket, geom=list(socket.edges), offset=0.003,
+                            segments=1, affect='EDGES')
+            add_part(mesh, colors, socket, FOOT)
             pin = make_strut((x - 0.028, 0, 0.032), (x + 0.027, 0, 0.032), 0.007, 8, cap=True)
             add_part(mesh, colors, pin, HARDWARE)
 

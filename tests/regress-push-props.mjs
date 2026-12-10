@@ -53,19 +53,20 @@ const opts = {
   streamer: { committedCount: 1, roadSegsAround: () => roadSegs, roadWaysAround: () => [road] },
 };
 const originalFetch = globalThis.fetch, originalWarn = console.warn;
-const bakeRows = [[15, 0, 0, 60, 0], [28, -20, 0, -60, 0], [29, 0, 0, -60, 0], [30, 20, 0, -60, 0]], tileOf = r => Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3);
+// [BLDG-C107] 도로변,입면 소품(7~12,22~24,27 등)도 빌드 단계(scripts/bake-street-props.mjs), 이 장면에서 옛 런타임 판정(scripts/lib/street-props-place.mjs)이 놓던 자리를 bake 행으로(A50 반올림)
+const streetRows = [[7, 0, 0, 0, 1.57, 0.97], [8, 72.6, 0, -9.7, -1.98], [9, 109.9, 0, 11.4, -0.52], [10, -59, 0.5, -9.6, 0], [10, -59, 0.5, 9.6, 3.14], [10, 77.3, 0.5, -6.8, -0.52], [10, 96.4, 0.5, 4.1, -0.52], [10, 87, 0.5, 20.7, 2.62], [10, 115.5, 0.5, 15, -0.52], [10, 106.1, 0.5, 31.6, 2.62], [10, 134.6, 0.5, 25.9, -0.52], [10, 125.2, 0.5, 42.5, 2.62], [11, -42, 0.5, 10.1, 3.14], [11, 36, 0.5, -10.1, 0], [11, 113.2, 0.5, 13.1, -0.52], [12, -56, 0.5, -10.4, 0], [12, -56, 0.5, 10.4, 3.14], [12, -36, 0.5, -10.4, 0], [12, -36, 0.5, 10.4, 3.14], [12, -16, 0.5, -10.4, 0], [12, -16, 0.5, 10.4, 3.14], [12, 4, 0.5, -10.4, 0], [12, 4, 0.5, 10.4, 3.14], [12, 24, 0.5, -10.4, 0], [12, 24, 0.5, 10.4, 3.14], [12, 44, 0.5, -10.4, 0], [12, 44, 0.5, 10.4, 3.14], [12, 64, 0.5, -10.4, 0], [12, 64, 0.5, 10.4, 3.14], [12, 87.3, 0.5, -2.1, -0.52], [12, 104.7, 0.5, 7.8, -0.52], [12, 94.3, 0.5, 25.9, 2.62], [12, 122.1, 0.5, 17.7, -0.52], [12, 111.7, 0.5, 35.9, 2.62], [12, 139.4, 0.5, 27.6, -0.52], [12, 129.1, 0.5, 45.8, 2.62], [22, -24, 0.5, -10.6, 0], [22, 118.5, 0.5, 40, 2.62], [23, 90.5, 0.5, 24.7, 2.62], [24, -46, 0.5, -11.1, 0], [24, -46, 0.5, 11.1, 3.14], [24, -12, 0.5, 11.1, 3.14], [24, -12, 0.5, -11.1, 0], [24, 56, 0.5, -11.1, 0], [24, 56, 0.5, 11.1, 3.14], [24, 92.8, 0.5, 0.3, -0.52], [24, 81.9, 0.5, 19.5, 2.62], [27, 50, 0.5, 10.3, 3.14], [27, 132.4, 0.5, 23.8, -0.52]];
+const bakeRows = [[15, 0, 0, 60, 0], [28, -20, 0, -60, 0], [29, 0, 0, -60, 0], [30, 20, 0, -60, 0], ...streetRows], tileOf = r => Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3);
 const warnings = [];
 let props, pending;
 try {
   console.warn = (...args) => warnings.push(args);
   globalThis.fetch = async path => {
     // [BLDG-C103] 공원 벤치(15),한강공원 난간,파고라,매점(28~30)은 빌드 단계 배치(scripts/bake-bike-parks.mjs), 옛 데이터 목(seoul-parks,hanriver-parks)과 같은 자리를 bake 행으로
-    // [BLDG-C103] 깨진 JSON 격리(경고 1건) 경로: 옛 ddareungi-parks.json 로드가 런타임에서 빠져, 런타임이 계속 받는 subway-stations.json으로 같은 실패를 줌
-    if (path === 'data/subway-stations.json') return new Response('{ invalid JSON');
     // [BLDG-A51] 런타임은 bake 행을 1km 타일로 받음: 행 있는 타일 키 목록(chunks/bake-tiles.json) → bake_{tx}_{tz}.json, 같은 행을 타일로 나눠 줌
     if (path.endsWith('chunks/bake-tiles.json')) return Response.json([...new Set(bakeRows.map(tileOf))]);
     const tile = path.match(/chunks\/bake_(-?\d+_-?\d+)\.json$/);
-    if (tile) return Response.json(bakeRows.filter(r => tileOf(r) === tile[1]));
+    // [BLDG-C107] 깨진 JSON 격리(경고 1건) 경로: 런타임이 받는 데이터가 이제 bake 타일뿐, 타일 하나(-1_0: 소화전,보도블록,펜스,화분만, 같은 종류가 다른 타일에도 있음)를 깨진 JSON으로
+    if (tile) return tile[1] === '-1_0' ? new Response('{ invalid JSON') : Response.json(bakeRows.filter(r => tileOf(r) === tile[1]));
     if (path.endsWith('.glb')) {
       const data = await readFile(new URL('../public/models/' + path.split('/').at(-1), import.meta.url));
       return new Response(data);
@@ -74,7 +75,8 @@ try {
   };
   props = createRooftopProps(opts);
   await props.readyPromise;
-  assert.equal(warnings.length, 1);
+  // [BLDG-C107] 준비 단계에 받는 선택 데이터는 이제 bake 타일 목록뿐(지하철역 JSON 로드가 런타임에서 빠짐) → 깨진 JSON 격리 경고는 타일을 받은 뒤(아래)에서 1건
+  assert.equal(warnings.length, 0);
   assert.deepEqual(scene.children.map(mesh => mesh.name).sort(), [...names].sort());
   for (const mesh of scene.children) {
     assert.ok(mesh.isInstancedMesh && mesh.geometry.index.count > 0, mesh.name);
@@ -84,6 +86,7 @@ try {
 
   props.update(1, camera, 'night');
   await new Promise(r => setTimeout(r, 20)); props.update(1, camera, 'night'); // [A51] bake 타일 도착 뒤 다시 rebuild
+  assert.equal(warnings.length, 1, 'broken bake tile is isolated: one warning, other tiles still placed'); // [BLDG-C107]
   const gantry = scene.getObjectByName('highway-gantry');
   const guardrail = scene.getObjectByName('road-delineator');
   assert.ok(gantry.count > 0 && guardrail.count > 0);

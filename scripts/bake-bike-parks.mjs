@@ -32,6 +32,33 @@ self.onmessage({ data: { type: 'init', grid: man.grid, overview: OV, roofPalette
 const demF = (tx, tz) => { const t = path.join(ROOT, 'public', man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)); return fs.existsSync(t) ? ab(t) : null; };
 const { ChunkCollider, pointInPoly } = await import(P('src/streamer.js'));
 const coll = new ChunkCollider(), segs = [], ways = new Map(), done = new Set();
+// [BLDG-C109] 렌더된 지면: 워커 Near road 버퍼(차도,보도 리본,연석)의 윗면 삼각형(|ny| > 0.7) 최고 y, 4m 격자. 없으면 DEM heightAt(지형 메시)
+const SG = new Map();
+const indexSurf = r => {
+  if (!r?.pos) return;
+  const { pos, idx } = r;
+  for (let t = 0; t < idx.length; t += 3) {
+    const [a, b, c] = [idx[t] * 3, idx[t + 1] * 3, idx[t + 2] * 3], T = [a, b, c].flatMap(o => [pos[o], pos[o + 1], pos[o + 2]]);
+    const ux = T[3] - T[0], uy = T[4] - T[1], uz = T[5] - T[2], vx = T[6] - T[0], vy = T[7] - T[1], vz = T[8] - T[2], ny = uz * vx - ux * vz;
+    if (!(Math.abs(ny) > .7 * Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx))) continue;
+    for (let i = Math.floor(Math.min(T[0], T[3], T[6]) / 4); i <= Math.floor(Math.max(T[0], T[3], T[6]) / 4); i++)
+      for (let j = Math.floor(Math.min(T[2], T[5], T[8]) / 4); j <= Math.floor(Math.max(T[2], T[5], T[8]) / 4); j++) (SG.get(i + ',' + j) || SG.set(i + ',' + j, []).get(i + ',' + j)).push(T);
+  }
+};
+const surfAt = (x, z) => {
+  let y = null;
+  for (const t of SG.get(Math.floor(x / 4) + ',' + Math.floor(z / 4)) || []) {
+    const d = (t[5] - t[8]) * (t[0] - t[6]) + (t[6] - t[3]) * (t[2] - t[8]);
+    if (!d) continue;
+    const l1 = ((t[5] - t[8]) * (x - t[6]) + (t[6] - t[3]) * (z - t[8])) / d, l2 = ((t[8] - t[2]) * (x - t[6]) + (t[0] - t[6]) * (z - t[8])) / d, l3 = 1 - l1 - l2;
+    if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
+    const v = l1 * t[1] + l2 * t[4] + l3 * t[7];
+    if (y == null || v > y) y = v;
+  }
+  return y ?? heightAt(x, z);
+};
+// 발판 여러 점의 렌더 지면 중 최고(어느 점도 묻히지 않게), 점끼리 0.15m 넘게 다르면(연석,경사에 걸침) null → 다음 후보 자리로
+const groundOf = pts => { const h = pts.map(([x, z]) => surfAt(x, z)), hi = Math.max(...h); return hi - Math.min(...h) > .15 ? null : hi; };
 const need = (x, z, r) => {
   for (let tx = Math.floor((x - r) / 500); tx <= Math.floor((x + r) / 500); tx++) for (let tz = Math.floor((z - r) / 500); tz <= Math.floor((z + r) / 500); tz++) {
     const k = tx + ',' + tz, f = path.join(CD, `c_${tx}_${tz}.bin`);
@@ -41,6 +68,7 @@ const need = (x, z, r) => {
     self.onmessage({ data: { type: 'build', id: 1, key: k, lod: 'near', buffer: ab(f), demBuf: demF(Math.floor(tx / 2), Math.floor(tz / 2)) } });
     if (last.type != 'built') throw new Error(`[bake-bike-parks] 청크 ${k}: ${last.message}`);
     coll.setChunk(k, last.coll || []);
+    indexSurf(last.road);
     ways.set(k, last.roadSegs || []);
     for (const w of last.roadSegs || []) if (w.c <= 5 && w.pts) for (let i = 0; i + 1 < w.pts.length; i++) segs.push({ c: w.c, w: w.w, ax: w.pts[i][0], az: w.pts[i][1], bx: w.pts[i + 1][0], bz: w.pts[i + 1][1] });
   }
@@ -58,7 +86,6 @@ const coverAt = (x, z) => {
 };
 
 // ── 옛 런타임과 같은 상수,도우미(src/props/rooftop-props.js 33b26076) ──
-const SW_Y = [.5, .495, .482, .47, .46];
 const SLIDE = [14, -14, 22, -22, 32, -32, 44, -44, 56, -56, 6, -6];
 const PAV_PTS = [[0, 0], [2.6, 0], [-2.6, 0], [0, 2.6], [0, -2.6]];
 const HR = [[28, 2.4, .3], [29, 2.1, 1.6], [30, 2.4, 1.4]];
@@ -163,7 +190,9 @@ for (const [ax, az, isPark] of bAnc) {
           const cx = fx + tx * al + nx * (s.w * .5 + ex), cz = fz + tz * al + nz * (s.w * .5 + ex);
           if (!far(avoid, cx, cz, 9.5) || !far(bikes, cx, cz, real ? 24 : 36) || (real && d2(cx, cz, ax, az) > SNAP_REAL * SNAP_REAL)) continue;
           const y0 = spanH(bikePts(cx, cz, tx, tz, nx, nz), .32, .45);
-          if (y0 != null) { row(13, cx, y0 + (SW_Y[s.c] || 0), cz, Math.atan2(-nx, -nz)); bikes.push([cx, cz]); ok = 1; break; }
+          const gy = y0 != null && groundOf(bikePts(cx, cz, tx, tz, nx, nz));
+          if (gy != null && gy !== false) { row(13, cx, gy, cz, Math.atan2(-nx, -nz)); // [BLDG-C109] 옛 y0 + SW_Y(차로 등급별 보도 높이 0.46~0.5, 실제 보도 윗면보다 약 0.25m 높고, 보도 없는 곳도 들어 올려 56개 중 51개가 0.15m 넘게 뜸)
+            bikes.push([cx, cz]); ok = 1; break; }
         }
         if (ok) break;
       }
@@ -172,7 +201,8 @@ for (const [ax, az, isPark] of bAnc) {
   }
   if (!ok && isPark === 1) for (let r = 0; r <= 32 && !ok; r += 8) for (let k = 0; k < (r ? 8 : 1); k++) {
     const a = k * .7854, cx = ax + Math.cos(a) * r, cz = az + Math.sin(a) * r, y0 = spanH(bikePts(cx, cz, 1, 0, 0, -1), .32, .45);
-    if (y0 != null && far(avoid, cx, cz, 9.5)) { row(13, cx, y0, cz, 0); bikes.push([cx, cz]); ok = 1; break; }
+    const gy = y0 != null && far(avoid, cx, cz, 9.5) && groundOf(bikePts(cx, cz, 1, 0, 0, -1));
+    if (gy != null && gy !== false) { row(13, cx, gy, cz, 0); bikes.push([cx, cz]); ok = 1; break; }
   }
 }
 

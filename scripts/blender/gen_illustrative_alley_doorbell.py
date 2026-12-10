@@ -41,6 +41,18 @@ def hood():
     return ring_solid([[(x, y, z) for y, z in profile] for x in (-0.035, 0.035)])
 
 
+def hood_side(sign):
+    # Taper the return toward the wall below the visor, leaving the button clear.
+    # The top edge seats inside the visor and the outer face is inset from its edge.
+    profile = (
+        (-0.001, 0.065), (-0.048, 0.056), (-0.041, 0.038),
+        (-0.021, 0.020), (-0.001, 0.020),
+    )
+    return ring_solid([
+        [(sign * x, y, z) for y, z in profile] for x in (0.0325, 0.0347)
+    ])
+
+
 def button(profile):
     return ring_solid([
         [(radius * cos(tau * i / 20), depth, radius * sin(tau * i / 20) - 0.004)
@@ -59,7 +71,10 @@ def main(output_dir, blockout):
         props.add_part(mesh, colors, button(((0.014, -0.026), (0.014, -0.0275))), ivory)
     else:
         props.add_part(mesh, colors, housing(), shell)
-        props.add_part(mesh, colors, hood(), (0.29, 0.32, 0.30))
+        hood_color = (0.29, 0.32, 0.30)
+        props.add_part(mesh, colors, hood(), hood_color)
+        for side in (-1, 1):
+            props.add_part(mesh, colors, hood_side(side), hood_color)
         props.add_part(mesh, colors, button(((0.019, -0.026), (0.019, -0.030),
                                             (0.017, -0.032))), (0.16, 0.18, 0.17))
         props.add_part(mesh, colors, button(((0.014, -0.031), (0.014, -0.035),
