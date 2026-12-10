@@ -338,7 +338,9 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       let nx = uz, nz = -ux; if (s < 0) nx = -nx, nz = -nz;
       if (isNear && PROFILE[13].every(t => inB(...ep(t, -.2), P, h))) xi -= nx * .05, zi -= nz * .05, xj -= nx * .05, zj -= nz * .05;
       const shade = .9 + .1 * abs(nx);
-      const bays = max(1, round(L / (k == 4 && nz < -.5 ? 1.6 : bay) * (gw + 1))), u0 = round(per), u1 = u0 + bays;
+      // [BLDG-C113] 절차적 추정: 다세대/단독(k 2)의 창 한 칸도 안 되는 짧은 변(곡선,모따기 모서리를 쪼갠 1~1.5m 변, 1/4 표본 k 2 변 81만 중 약 12만)은 창 1칸이 변 폭에 눌려 실 같은 틈 창이 됨(survey 이화동 컷, A5az nit 1).
+      //   그런 변은 창 칸 u를 정수로 끊지 않고 둘레 따라 이어서(per ~ per + L/bay), 이어진 짧은 변들(곡면 입면)에 창,벽돌이 끊김 없이 흐름
+      const bR = L / (k == 4 && nz < -.5 ? 1.6 : bay) * (gw + 1), bays = k == 2 && bR < .5 ? bR : max(1, round(bR)), u0 = bays % 1 ? per : round(per), u1 = u0 + bays;
       const edgeQuad = (B, a, b, o, y0, y1, c, ...r) => wq(B, ...ep(a, o), ...ep(b, o), y0, y1, nx, nz, c, ...r);
       const eq = (B, y0, y1, c, ...r) => wq(B, xi, zi, xj, zj, y0, y1, nx, nz, c, ...r);
       let lo = base;
@@ -437,7 +439,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
           PG ? PG.pts.push(...qP) : coll.push(PG = mkC(qP, x0, z0, x1, z1, t1, { bx: x0, bz: z0, in: 1 }));
         }, top]);
       }
-      per += bays; if (!sideWall && !palaceGate) win += bays;
+      per += bays; if (!sideWall && !palaceGate) win += ceil(bays);
     }
     if (isNear && dm & 8 && inP(cx, cz, 4)) {
       const w = min(bM * .44, 14);

@@ -2,6 +2,7 @@
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_trail_sign.py
 Append `-- --hemmed-cap` to export the unplaced rain-cap variant.
+Append `-- --matte-map` to export the hemmed-cap sign with matte print.
 """
 import argparse
 import math
@@ -28,6 +29,7 @@ FOLDED_CAP_FILENAME = "park-trail-sign-illustrative-folded-cap.glb"
 CHAMFERED_FRAME_FILENAME = "park-trail-sign-illustrative-chamfered-frame.glb"
 FRAME_FASTENERS_FILENAME = "park-trail-sign-illustrative-frame-fasteners.glb"
 HEMMED_CAP_FILENAME = "park-trail-sign-illustrative-hemmed-cap.glb"
+MATTE_MAP_FILENAME = "park-trail-sign-illustrative-matte-map.glb"
 METAL = (0.24, 0.27, 0.25)
 RIM = (0.29, 0.33, 0.30)
 TIMBER = (0.42, 0.29, 0.20)
@@ -36,6 +38,7 @@ PAPER = (0.84, 0.84, 0.74)
 PLANTING = (0.72, 0.77, 0.63)
 # Dark ink keeps the diagram and legend distinct from the muted planting field.
 TRAIL = (0.19, 0.29, 0.25)
+MAP_INKS = (HEADER, PAPER, PLANTING, TRAIL)
 
 
 def extrude_profile(profile, half_width):
@@ -201,10 +204,12 @@ def main():
     variants.add_argument("--chamfered-frame", action="store_true")
     variants.add_argument("--frame-fasteners", action="store_true")
     variants.add_argument("--hemmed-cap", action="store_true")
+    variants.add_argument("--matte-map", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    fasteners = args.frame_fasteners or args.hemmed_cap
+    hemmed = args.hemmed_cap or args.matte_map
+    fasteners = args.frame_fasteners or hemmed
     chamfer = args.chamfered_frame or fasteners
     folded = args.folded_cap or chamfer
 
@@ -212,7 +217,7 @@ def main():
         add_part(mesh, colors, make_box(0.052, 0.052, 1.66, (x, 0, 0.58)), METAL)
     rimmed = args.retaining_rim or folded
     add_part(mesh, colors,
-             make_rain_cap(drip_edges=rimmed, folded=folded, hemmed=args.hemmed_cap), METAL)
+             make_rain_cap(drip_edges=rimmed, folded=folded, hemmed=hemmed), METAL)
     add_part(mesh, colors, make_frame_member(0.628, 0.036, 0, 0.889, chamfer), TIMBER)
     add_part(mesh, colors, make_frame_member(0.528, 0.033, 0, 1.4115, chamfer), TIMBER)
     if folded:
@@ -242,8 +247,12 @@ def main():
         filename = FRAME_FASTENERS_FILENAME
     if args.hemmed_cap:
         filename = HEMMED_CAP_FILENAME
+    finishes = ()
+    if args.matte_map:
+        filename = MATTE_MAP_FILENAME
+        finishes = (("Matte print", MAP_INKS, 0.96, 0.0),)
     finalize_and_export(filename, mesh, colors, roughness=0.81, metallic=0.0,
-                        illustrative=True)
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
