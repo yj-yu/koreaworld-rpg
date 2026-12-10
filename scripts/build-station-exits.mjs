@@ -11,7 +11,8 @@
  *   1. --detect: 청크에서 그런 상자를 찾아 data/transit/station-exit-boxes.json 에 기록(청크, 건물 번호, 중심, 길이 방향).
  *   2. 기록된 상자 건물은 꼭짓점 4개를 중심 한 점으로 모아 보이지 않게 한다(건물 순번,개수,청크 바이트 수 그대로, 워커는 넓이 0이라 그리지 않음).
  *      arch-inst 머리와 arch-map 색인의 청크 SHA를 같이 맞춘다.
- *   3. public/data/subway-stations.json 역마다 exits: [[lat, lon, yawDeg], ...] (역 중심에 가까운 순, 첫째가 주 출구)를 넣는다.
+ *   3. 상자가 없는 역은 역 둘레 보도 빈자리에 출구를 4개까지 추정 배치(exitsEst: 1, 실제 출구 번호,위치 아님).
+ *   4. public/data/subway-stations.json 역마다 exits: [[lat, lon, yawDeg], ...] (역 중심에 가까운 순, 첫째가 주 출구)를 넣는다.
  *      src/subway.js 가 주 출구는 상호작용 출구로, 나머지는 캐노피만 세운다.
  * 사용: node scripts/build-station-exits.mjs [--detect] [--check] [--stats]
  */
@@ -114,16 +115,53 @@ for (const [f, list] of byF) {
   if (archMap?.chunks[f + '.bin']) archMap.chunks[f + '.bin'].chunkSha256 = dg.toString('hex');
 }
 if (archMap && dirty && !arg('--check')) fs.writeFileSync(ARCH, JSON.stringify(archMap, null, archTxt.startsWith('{\n  ') ? 2 : 0) + (archTxt.endsWith('\n') ? '\n' : ''));
-// 3. 역 출구 목록
-let withEx = 0, stDirty = false;
+// 3. 상자가 없는 역: 역 둘레 보도 위 빈자리에 출구 4개까지 추정 배치(exitsEst). 차도 가장자리에서 2.6 m, 역 중심 14~70 m,
+//    캐노피(4.2 x 6.4 m)와 입구 앞 3 m가 차도,건물과 겹치지 않고, 출구끼리 역 중심에서 본 방향이 55도 넘게 벌어지게.
+const pip = (x, z, p) => { let c = false; for (let i = 0, n = p.length / 2, j = n - 1; i < n; j = i++) { const xi = p[i * 2], zi = p[i * 2 + 1], xj = p[j * 2], zj = p[j * 2 + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)); return [Math.hypot(x - ax - dx * t, z - az - dz * t), t]; };
+function estExits(x, z) {
+  const R = 95, roads = [], blds = [];
+  for (let tx = Math.floor((x - R) / 500); tx <= Math.floor((x + R) / 500); tx++) for (let tz = Math.floor((z - R) / 500); tz <= Math.floor((z + R) / 500); tz++) {
+    const ch = chunk(tx, tz); if (!ch) continue;
+    for (const r of ch.roads) if (r.w >= 2.5) for (let j = 2; j < r.pts.length; j += 2) { const q = r.pts; if (segD(x, z, q[j - 2], q[j - 1], q[j], q[j + 1])[0] < R + 20) roads.push({ c: r.c, w: r.w, ax: q[j - 2], az: q[j - 1], bx: q[j], bz: q[j + 1] }); }
+    for (const b of ch.buildings) { const p = b.pts; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let k = 0; k < p.length; k += 2) { x0 = Math.min(x0, p[k]); x1 = Math.max(x1, p[k]); z0 = Math.min(z0, p[k + 1]); z1 = Math.max(z1, p[k + 1]); } if (x1 - x0 > .5 && x1 > x - R - 10 && x0 < x + R + 10 && z1 > z - R - 10 && z0 < z + R + 10) blds.push({ p, x0, x1, z0, z1 }); }
+  }
+  const cands = [];
+  for (const sg of roads) {
+    if (sg.c > 4) continue;
+    const dx = sg.bx - sg.ax, dz = sg.bz - sg.az, L = Math.hypot(dx, dz); if (L < 4) continue;
+    const ux = dx / L, uz = dz / L, off = sg.w / 2 + 2.6;
+    for (let a = 2; a < L - 2; a += 3) for (const sd of [1, -1]) {
+      const cx = sg.ax + ux * a - uz * sd * off, cz = sg.az + uz * a + ux * sd * off, d = Math.hypot(cx - x, cz - z);
+      if (d < 14 || d > 70) continue;
+      let y = Math.atan2(ux, uz); if (Math.sin(y) * (cx - x) + Math.cos(y) * (cz - z) < 0) y += Math.PI;
+      cands.push({ cx, cz, y, d, c: sg.c });
+    }
+  }
+  cands.sort((a, b) => a.c - b.c || a.d - b.d);
+  const out = [], ok = q => {
+    const fx = Math.sin(q.y), fz = Math.cos(q.y), rx = fz, rz = -fx, pts = [];
+    for (const [a, b] of [[3.2, 2.1], [3.2, -2.1], [-3.2, 2.1], [-3.2, -2.1], [0, 0], [0, 2.1], [0, -2.1], [-6.2, 0], [-6.2, 1.2], [-6.2, -1.2]]) pts.push([q.cx + fx * a + rx * b, q.cz + fz * a + rz * b]);
+    for (const s of roads) for (const [px, pz] of pts) if (segD(px, pz, s.ax, s.az, s.bx, s.bz)[0] < s.w / 2 + .3) return false;
+    for (const b of blds) { if (q.cx < b.x0 - 8 || q.cx > b.x1 + 8 || q.cz < b.z0 - 8 || q.cz > b.z1 + 8) continue; for (const [px, pz] of pts) if (pip(px, pz, b.p)) return false; }
+    const an = Math.atan2(q.cz - z, q.cx - x);
+    return out.every(o => Math.hypot(o.cx - q.cx, o.cz - q.cz) > 12 && Math.abs(((an - Math.atan2(o.cz - z, o.cx - x)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) > .96);
+  };
+  for (const q of cands) { if (out.length >= 4) break; if (ok(q)) out.push(q); }
+  return out.sort((a, b) => a.d - b.d).map(q => ({ cx: +q.cx.toFixed(1), cz: +q.cz.toFixed(1), yaw: +(((q.y * 180 / Math.PI) + 720) % 360).toFixed(1), est: 1 }));
+}
+// 4. 역 출구 목록
+let withEx = 0, nEst = 0, stDirty = false;
 for (const s of stations) {
+  if (!rec.stations[s.id]) { const e = estExits(...xz(s)); if (e.length) { rec.stations[s.id] = e; nEst += e.length; } }
   // 캐노피 입구는 모델의 -z 쪽(역명판 아래). 차도 방향 yaw는 부호가 임의라 입구가 역 중심(교차로) 쪽을 보도록 뒤집는다.
   // 같은 보도의 두 출구가 서로 등지던 문제(사용자 확인, 서울대입구) 해결. 실제 방향은 추정치.
   const [sx, sz] = xz(s), face = b => { const r = b.yaw * Math.PI / 180; return Math.sin(r) * (b.cx - sx) + Math.cos(r) * (b.cz - sz) < 0 ? (b.yaw + 180) % 360 : b.yaw; };
   const a = rec.stations[s.id], ex = a ? a.map(b => [+(O.lat - b.cz / O.kz).toFixed(7), +(O.lon + b.cx / O.kx).toFixed(7), +face(b).toFixed(1)]) : undefined;
   if (ex) withEx++;
   if (JSON.stringify(s.exits) !== JSON.stringify(ex)) { stDirty = true; if (ex) s.exits = ex; else delete s.exits; }
+  const est = a?.[0]?.est ? 1 : undefined; if (s.exitsEst !== est) { stDirty = true; if (est) s.exitsEst = 1; else delete s.exitsEst; }
 }
 if (stDirty && !arg('--check')) fs.writeFileSync(ST, JSON.stringify(stDoc));
-console.log(`[station-exits] 출구 상자 ${hidden}개를 역 출입구로 대체 (역 ${withEx}곳), 바뀐 청크 ${dirty}개${stDirty ? ', 역 목록 갱신' : ''}`);
+console.log(`[station-exits] 출구 상자 ${hidden}개를 역 출입구로 대체, 추정 출구 ${nEst}개, 출구 있는 역 ${withEx}곳, 바뀐 청크 ${dirty}개${stDirty ? ', 역 목록 갱신' : ''}`);
 if (arg('--check') && (dirty || stDirty)) { console.error('[station-exits] 청크나 역 목록이 기록과 다릅니다. node scripts/build-station-exits.mjs 를 실행하세요.'); process.exit(1); }

@@ -168,7 +168,7 @@ const anyOpen = () => !!(R.community?.open || R.search?.open || subway.modalOpen
 const ensureUi = once(() => import('./ui/menu.js').then(m => (R.ui = m.createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r), toLL, toXZ, anyOpen, openSearch, P }))));
 // E 키 도시 상호작용: 번들 밖 모듈(public/interact), 시작 버튼 뒤 한 번 받음
 const ensureInteract = once(() => import(/* @vite-ignore */ new URL('interact/city-interact.js', D.baseURI).href).then(m => m.createCityInteract({
-  st, keys, scene, streamer, env, getPerson, coll, heightAt, avatar: () => avatar, THREE, camera, velVec, toast, teleport, toXZ, quests: ensureQuests, subway: () => R.subway, traffic: () => R.traffic, npc: () => R.npc, weather: () => R.weather,
+  st, keys, scene, streamer, env, getPerson, coll, heightAt, avatar: () => avatar, THREE, camera, velVec, toLL, toast, teleport, toXZ, quests: ensureQuests, subway: () => R.subway, traffic: () => R.traffic, npc: () => R.npc, weather: () => R.weather,
   guAt: (x, z) => detectSeoulDistrictStrict(...toLL(x, z))?.name, phone: () => window.__game.phone?.(),
 })).then(i => (R.interact = i)));
 
@@ -285,7 +285,7 @@ async function teleport(x, z) {
   if (Mh(x - P.x, z - P.z) > 1800) streamer.preempt(x, z);
   const snapY = () => { const y = surfaceAt(P.x, P.z); coll.push(P, .4, y + .5); P.y = surfaceAt(P.x, P.z) + (st.mode === 'fly' ? 40 : 0); };
   P.set(x, 0, z); snapY(); st.vy = 0; velVec.set(0, 0, 0); syncP();
-  streamer.update(P, null, true, camera); zones.update(P); traffic.onTeleport(P); quests?.onTeleport?.(P); subway.refreshHeights?.();
+  streamer.update(P, null, true, camera); zones.update(P); traffic.onTeleport(P); quests?.onTeleport?.(P); subway.refreshHeights?.(P);
   snapY(); syncP(); updateHud(1);
   await ensureZones();
   if (zones?.ensureAt && zones?.activeAt?.(x, z)) { await zones.ensureAt(x, z); P.y = surfaceAt(P.x, P.z) + (st.mode === 'fly' ? 40 : 0); syncP(); }
