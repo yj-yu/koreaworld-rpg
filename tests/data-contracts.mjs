@@ -58,7 +58,7 @@ const consumers = {
   'citizens/curves.json': ['src/npc/index.js'],
   'community.json': ['src/worker-init-data.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
-  'apt-dong-numbers.json': ['src/props/guide-signs.js'],
+  'apt-dong-numbers.json': ['public/props-ext/sign-extras.js'],
   'guide-sign-dests.json': ['src/props/guide-signs.js'],
   'han-river.json': ['src/seoul-boot.js'],
   'korea-atlas.json': ['src/korea-stream.js'],
@@ -91,7 +91,7 @@ const consumers = {
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
 };
-const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js'].map(path => [
+const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/props-ext/sign-extras.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
 const urls = new Map();
