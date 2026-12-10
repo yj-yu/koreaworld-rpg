@@ -1,6 +1,7 @@
 """Generate an illustrative Seoul telescopic bollard in its raised position.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_telescopic_bollard.py
+Pass -- --flush-grip to export the unplaced manual-lift crown variant.
 """
 import math
 import sys
@@ -14,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 
 FILENAME = "seoul-bollard-illustrative-telescopic.glb"
+GRIP_FILENAME = "seoul-bollard-illustrative-telescopic-flush-grip.glb"
 SIDES = 24
 STEEL, SEAL, BAND = range(3)
 
@@ -45,7 +47,40 @@ FINISHES = (
 )
 
 
+def add_grip_crown(vertices, faces, finishes):
+    """Split the crown into a fixed flush grip and two finger pockets."""
+    outer = len(vertices) - SIDES
+    inner = len(vertices)
+    crown_height = PROFILE[-1][1]
+    for x, y, z in vertices[outer:]:
+        vertices.append((x * 0.6, y * 0.6, z))
+    for i in range(SIDES):
+        j = (i + 1) % SIDES
+        faces.append((outer + i, outer + j, inner + j, inner + i))
+        finishes.append(STEEL)
+
+    # The two chords leave a 19 mm wide strip at crown height.
+    faces.append(tuple(inner + i for i in (5, 6, 7, 17, 18, 19)))
+    finishes.append(STEEL)
+    for perimeter in (range(7, 18), (*range(19, 24), *range(6))):
+        opening = [inner + i for i in perimeter]
+        floor = len(vertices)
+        for i in opening:
+            x, y, _ = vertices[i]
+            vertices.append((x, y, crown_height - 0.018))
+        for i, top in enumerate(opening):
+            j = (i + 1) % len(opening)
+            faces.append((top, opening[j], floor + j, floor + i))
+            finishes.append(STEEL)
+        faces.append(tuple(range(floor, floor + len(opening))))
+        finishes.append(STEEL)
+
+
 def main():
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if args not in ([], ["--flush-grip"]):
+        raise ValueError("Expected no arguments or --flush-grip")
+    flush_grip = bool(args)
     clear_scene()
     vertices = [
         (radius * math.cos(angle), radius * math.sin(angle), height)
@@ -61,8 +96,12 @@ def main():
             j = (i + 1) % SIDES
             faces.append((lower + i, lower + j, upper + j, upper + i))
             finishes.append(finish)
-    faces.append(tuple(range(len(vertices) - SIDES, len(vertices))))
-    finishes.append(STEEL)
+    profile_face_count = len(faces)
+    if flush_grip:
+        add_grip_crown(vertices, faces, finishes)
+    else:
+        faces.append(tuple(range(len(vertices) - SIDES, len(vertices))))
+        finishes.append(STEEL)
 
     mesh = bpy.data.meshes.new("Telescopic bollard")
     mesh.from_pydata(vertices, [], faces)
@@ -75,7 +114,7 @@ def main():
         mesh.materials.append(material)
     for polygon, finish in zip(mesh.polygons, finishes):
         polygon.material_index = finish
-        polygon.use_smooth = len(polygon.vertices) == 4
+        polygon.use_smooth = 0 < polygon.index < profile_face_count
     # Isolate planar ledges from the long walls to keep the base and tape
     # edges crisp. Leave the rolled crown rings smooth across their bends.
     crisp_rings = {0, 2, 3, 5, 6, 7, 9, 10, 11, 12, len(PROFILE) - 1}
@@ -90,7 +129,7 @@ def main():
     obj["provenance"] = "illustrative"
     obj["placement"] = "unplaced"
     bpy.ops.export_scene.gltf(
-        filepath=str(Path(OUT_DIR) / FILENAME),
+        filepath=str(Path(OUT_DIR) / (GRIP_FILENAME if flush_grip else FILENAME)),
         export_format="GLB",
         use_selection=True,
         export_yup=True,
