@@ -163,7 +163,7 @@ const openSearch = q => ensureSearch().then(s => s.openModal(q)), searchTeleport
 const openCommunity = tab => ensureCommunity().then(c => c.openModal(tab));
 // E 키 도시 상호작용: 번들 밖 모듈(public/interact), 시작 버튼 뒤 한 번 받음
 const ensureInteract = once(() => import(/* @vite-ignore */ new URL('interact/city-interact.js', D.baseURI).href).then(m => m.createCityInteract({
-  st, keys, scene, streamer, env, getPerson, toast, teleport, toXZ, quests: ensureQuests, subway: () => R.subway, traffic: () => R.traffic, npc: () => R.npc, weather: () => R.weather,
+  st, keys, scene, streamer, env, getPerson, coll, heightAt, avatar: () => avatar, toast, teleport, toXZ, quests: ensureQuests, subway: () => R.subway, traffic: () => R.traffic, npc: () => R.npc, weather: () => R.weather,
   guAt: (x, z) => detectSeoulDistrictStrict(...toLL(x, z))?.name, phone: () => window.__game.phone?.(),
 })).then(i => (R.interact = i)));
 
