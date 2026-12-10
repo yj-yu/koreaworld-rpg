@@ -1,7 +1,9 @@
 """Generate an original recessed pull for an unplaced Seoul alley service door.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_service_door_pull.py
+Add -- --rounded-lip to export the rounded variant separately.
 """
+import argparse
 from math import cos, pi, sin
 from pathlib import Path
 import sys
@@ -15,6 +17,7 @@ from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 
 
 FILENAME = "seoul-service-door-pull-illustrative.glb"
+ROUNDED_FILENAME = "seoul-service-door-pull-illustrative-rounded-lip.glb"
 # X/Z span, corner radius, depth, vertical offset and sRGB shade, in profile order.
 # The mounting plane is Y=0 and the visible face points toward Blender -Y.
 FLANGE = (
@@ -35,6 +38,21 @@ REAR = (
     (0.096, 0.046, 0.008, 0.013, 0.004, 0.21),
     (0.082, 0.032, 0.007, 0.028, 0.004, 0.21),
 )
+
+
+def rounded_lip_profiles():
+    # Trim the flange and pocket wall where they meet, then ease the turn
+    # with a quadratic profile that is tangent to both original surfaces.
+    outer_face, lip = FLANGE[-2:]
+    wall = POCKET[0]
+    start = [edge + 0.12 * (face - edge) for edge, face in zip(lip, outer_face)]
+    end = [edge + 0.60 * (inside - edge) for edge, inside in zip(lip, wall)]
+    rounded = []
+    for t in (0.0, 1 / 3, 2 / 3, 1.0):
+        u = 1 - t
+        rounded.append(tuple(u*u*a + 2*u*t*b + t*t*c
+                             for a, b, c in zip(start, lip, end)))
+    return FLANGE[:-1] + tuple(rounded) + POCKET
 
 
 def rounded_loop(mesh, colors, profile):
@@ -69,9 +87,18 @@ def build_pull(profiles, rear_profiles):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rounded-lip", action="store_true")
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    filename = ROUNDED_FILENAME if args.rounded_lip else FILENAME
+    if args.output:
+        filename = str(args.output.resolve())
+    profiles = rounded_lip_profiles() if args.rounded_lip else FLANGE + POCKET
+
     clear_scene()
-    mesh, colors = build_pull(FLANGE + POCKET, REAR)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.64, metallic=0,
+    mesh, colors = build_pull(profiles, REAR)
+    finalize_and_export(filename, mesh, colors, roughness=0.64, metallic=0,
                         illustrative=True)
 
 
