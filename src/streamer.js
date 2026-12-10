@@ -9,6 +9,7 @@ import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js';
+import { HAN_RIVER_SPINE } from './hanriver.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { createShellPool, planes, inSphere } from './shell-pool.js';
 import { loadWorkerData } from './worker-init-data.js';
@@ -93,7 +94,7 @@ export function pointInPoly(x, z, P) {
   return c;
 }
 export const _sp = [0, 0, 0, 0, 0];
-// 청크 경계 35 m 안 간선(c0~c2, manifest.mapRoads) 조각 [ax, az, bx, bz, 반폭+1.5] — 청크 파일은 구간 중점 기준이라
+// 청크 경계 35 m 안 간선(c0~c2, manifest.mapRoads) 조각 [ax, az, bx, bz, 반폭+1.5], 청크 파일은 구간 중점 기준이라
 // 이웃 청크 도로를 워커가 못 봐서 경계 근처 수목이 차도에 서던 문제(scripts/audit-trees-on-roads.mjs)를 막는다.
 export function haloRoadSegs(mapRoads) {
   const out = [], nr = v => { const r = ((v % 500) + 500) % 500; return r < 35 || r > 465; };
@@ -188,11 +189,11 @@ const mkLakeMat = () => new THREE.ShaderMaterial({
   transparent: true, depthWrite: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
 });
 
-function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY) {
+function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY, lyg) {
   let any = 0;
   for (let q = 0; q < CV.length; q++) if (CV[q] === 3 && H[q] >= 5.8) { any = 1; break; }
   if (!any) return null;
-  const vis = new Uint8Array(n * n), lyg = new Float32Array(n * n); lyg.fill(-1e9);
+  const vis = new Uint8Array(n * n);
   const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   let hasLake = 0;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -261,10 +262,68 @@ function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY) {
   return { pos: new Float32Array(lPos), idx: new Uint32Array(lIdx), bs: [cx, cy, cz, r2 ** .5] };
 }
 
+// [STREAM-BANKS] 소하천 수면: 물 정점(cover 3, 호수,한강 제외)에 whOf 높이 + 0.25 m 수면 삼각형을 호수 메시에 합쳐 그린다(추가 Draw Call 0~1).
+// 둑 높이는 scripts/smooth-stream-banks.mjs가 가장자리 거리로 미리 다듬어 두었으므로 수면과 지형의 교선(물가선)이 격자 계단 대신 매끈하다.
+// 물 정점 색은 둑 지면을 어둡게(젖은 바닥) 칠해 지형 셰이더의 파란 물 판정이 계단 모양으로 번지지 않게 한다.
+const STREAM_DY = .25;
+let _hanS = null;
+function hanSegs() {
+  if (_hanS && _hanS.n === HAN_RIVER_SPINE.length) return _hanS.a;
+  const O = SEOUL_ORIGIN, p = HAN_RIVER_SPINE.map(([la, lo, w]) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz, w * .5 + 150]), a = [];
+  for (let i = 0; i + 1 < p.length; i++) a.push([p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], Mx(p[i][2], p[i + 1][2])]);
+  _hanS = { n: HAN_RIVER_SPINE.length, a }; return a;
+}
+function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ) {
+  if (!HAN_RIVER_SPINE.length) return null; // 한강 스파인 전에는 한강 물가와 구분할 수 없으므로 기존 지형 물색만
+  let any = 0;
+  for (let j = halo; j <= stp + halo && !any; j++) for (let i = halo; i <= stp + halo; i++) { const q = j * n + i; if (CV[q] == 3 && lyg[q] < -1e8) { any = 1; break; } }
+  if (!any) return null;
+  const x0 = bX - halo * cell, z0 = bZ - halo * cell, ext = (n - 1) * cell, near = hanSegs().filter(([ax, az, bx, bz, r]) => Mx(ax, bx) + r >= x0 && Mn(ax, bx) - r <= x0 + ext && Mx(az, bz) + r >= z0 && Mn(az, bz) - r <= z0 + ext);
+  const m = new Uint8Array(n * n); let cnt = 0;
+  for (let q = 0; q < n * n; q++) {
+    if (CV[q] != 3 || lyg[q] > -1e8) continue;
+    const x = x0 + (q % n) * cell, z = z0 + Mf(q / n) * cell;
+    let han = 0;
+    for (const [ax, az, bx, bz, r] of near) if (segProj(x, z, ax, az, bx, bz)[3] < r * r) { han = 1; break; }
+    if (!han) { m[q] = 1; cnt++; }
+  }
+  return cnt ? m : null;
+}
+const streamBankCv = (CV, q, n) => { for (const o of [-1, 1, -n, n, -n - 1, -n + 1, n - 1, n + 1]) { const c = CV[q + o]; if (c !== undefined && c != 3) return c; } return 0; };
+function buildStreamWater(H, CV, sw, n, halo, stp, cell, bX, bZ) {
+  const pos = [], idx = [], vm = new Map(), wy = q => whOf(CV, H, q) + STREAM_DY;
+  for (let j = 0; j < stp; j++) for (let i = 0; i < stp; i++) {
+    const q00 = (j + halo) * n + i + halo, qs = [q00, q00 + 1, q00 + n, q00 + n + 1];
+    let s = 0, c = 0;
+    for (const q of qs) if (sw[q]) { s += wy(q); c++; }
+    if (!c) continue;
+    const yl = s / c, vi = qs.map((q, e) => {
+      const key = sw[q] ? q : -(q * 4 + e) - 1;
+      let v = vm.get(key);
+      if (v === undefined) { v = pos.length / 3; vm.set(key, v); pos.push(bX + (i + (e & 1)) * cell, sw[q] ? wy(q) : yl, bZ + (j + (e >> 1)) * cell); }
+      return v;
+    });
+    idx.push(vi[0], vi[2], vi[1], vi[1], vi[2], vi[3]);
+  }
+  return idx.length ? { pos, idx } : null;
+}
+function mergeWaterPk(a, b) {
+  if (!b) return a;
+  const pos = a ? [...a.pos, ...b.pos] : b.pos, o = a ? a.pos.length / 3 : 0, idx = a ? [...a.idx, ...b.idx.map(v => v + o)] : b.idx;
+  let x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
+  for (let k = 0; k < pos.length; k += 3) { x0 = Mn(x0, pos[k]); x1 = Mx(x1, pos[k]); y0 = Mn(y0, pos[k + 1]); y1 = Mx(y1, pos[k + 1]); z0 = Mn(z0, pos[k + 2]); z1 = Mx(z1, pos[k + 2]); }
+  const cx = (x0 + x1) * .5, cy = (y0 + y1) * .5, cz = (z0 + z1) * .5; let r2 = 0;
+  for (let k = 0; k < pos.length; k += 3) r2 = Mx(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
+  return { pos: new Float32Array(pos), idx: new Uint32Array(idx), bs: [cx, cy, cz, r2 ** .5] };
+}
+
 async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null) {
   const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(buf, 1);
   const stp = Mr(TERRAIN_TILE_SIZE / cell), bX = tx * TERRAIN_TILE_SIZE, bZ = tz * TERRAIN_TILE_SIZE, v3 = (stp + 1) ** 2 * 3;
-  const lake = isSeoul ? extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY) : null;
+  const lyg = isSeoul ? new Float32Array(n * n).fill(-1e9) : null;
+  const lk = isSeoul ? extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY, lyg) : null;
+  const sw = isSeoul ? streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ) : null;
+  const lake = sw ? mergeWaterPk(lk, buildStreamWater(H, CV, sw, n, halo, stp, cell, bX, bZ)) : lk;
   const pos = new Float32Array(v3), norm = new Float32Array(v3), col = new Float32Array(v3), gc = [0, 0, 0];
   const hc = (x, y) => whOf(CV, H, Mx(0, Mn(n - 1, y)) * n + Mx(0, Mn(n - 1, x)));
   let k = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
@@ -277,6 +336,7 @@ async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null) {
       const dx = (hc(li + 1, lj) - hc(li - 1, lj)) / (2 * cell), dz = (hc(li, lj + 1) - hc(li, lj - 1)) / (2 * cell), inv = 1 / Mh(-dx, 1, -dz);
       norm[k] = -dx * inv; norm[k + 1] = inv; norm[k + 2] = -dz * inv;
       tCol(col, k, CV[q], Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc);
+      if (sw && sw[q]) { tCol(col, k, streamBankCv(CV, q, n), Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc); for (let m = 0; m < 3; m++) col[k + m] *= .58; }
     }
     if (!imm && !((j + 1) % 25)) await new Promise(r => setTimeout(r, 0));
   }
