@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_telescopic_bollard.py
 Pass -- --flush-grip to export the unplaced manual-lift crown variant.
+Pass -- --rolled-lip to export the unplaced rounded socket variant.
 """
 import math
 import sys
@@ -16,6 +17,7 @@ from gen_seoul_parks_and_entries import OUT_DIR, clear_scene, make_pbr_material
 
 FILENAME = "seoul-bollard-illustrative-telescopic.glb"
 GRIP_FILENAME = "seoul-bollard-illustrative-telescopic-flush-grip.glb"
+ROLLED_LIP_FILENAME = "seoul-bollard-illustrative-telescopic-rolled-lip.glb"
 SIDES = 24
 STEEL, SEAL, BAND = range(3)
 
@@ -78,18 +80,32 @@ def add_grip_crown(vertices, faces, finishes):
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if args not in ([], ["--flush-grip"]):
-        raise ValueError("Expected no arguments or --flush-grip")
-    flush_grip = bool(args)
+    if args not in ([], ["--flush-grip"], ["--rolled-lip"]):
+        raise ValueError("Expected no arguments, --flush-grip or --rolled-lip")
+    flush_grip = args == ["--flush-grip"]
+    profile = PROFILE
+    crisp_rings = {0, 2, 3, 5, 6, 7, 9, 10, 11, 12, len(PROFILE) - 1}
+    filename = GRIP_FILENAME if flush_grip else FILENAME
+    if args == ["--rolled-lip"]:
+        # Roll the exposed edge over a 5 mm quarter round. Maintain the
+        # socket footprint, top height and inner wiper seat.
+        rolled_edge = tuple(
+            (0.103 + 0.005 * math.cos(angle), -0.003 + 0.005 * math.sin(angle), STEEL)
+            for angle in (math.pi * step / 8 for step in range(5))
+        )
+        profile = (PROFILE[0], *rolled_edge, *PROFILE[3:])
+        offset = len(profile) - len(PROFILE)
+        crisp_rings = {0} | {ring + offset for ring in crisp_rings if ring >= 3}
+        filename = ROLLED_LIP_FILENAME
     clear_scene()
     vertices = [
         (radius * math.cos(angle), radius * math.sin(angle), height)
-        for radius, height, _ in PROFILE
+        for radius, height, _ in profile
         for angle in (math.tau * i / SIDES for i in range(SIDES))
     ]
     faces = [tuple(reversed(range(SIDES)))]
     finishes = [STEEL]
-    for ring, (_, _, finish) in enumerate(PROFILE[:-1]):
+    for ring, (_, _, finish) in enumerate(profile[:-1]):
         lower = ring * SIDES
         upper = lower + SIDES
         for i in range(SIDES):
@@ -117,7 +133,6 @@ def main():
         polygon.use_smooth = 0 < polygon.index < profile_face_count
     # Isolate planar ledges from the long walls to keep the base and tape
     # edges crisp. Leave the rolled crown rings smooth across their bends.
-    crisp_rings = {0, 2, 3, 5, 6, 7, 9, 10, 11, 12, len(PROFILE) - 1}
     for edge in mesh.edges:
         first, second = (vertex // SIDES for vertex in edge.vertices)
         edge.use_edge_sharp = first == second and first in crisp_rings
@@ -129,7 +144,7 @@ def main():
     obj["provenance"] = "illustrative"
     obj["placement"] = "unplaced"
     bpy.ops.export_scene.gltf(
-        filepath=str(Path(OUT_DIR) / (GRIP_FILENAME if flush_grip else FILENAME)),
+        filepath=str(Path(OUT_DIR) / filename),
         export_format="GLB",
         use_selection=True,
         export_yup=True,
