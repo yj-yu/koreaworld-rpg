@@ -14,6 +14,7 @@ FILENAME = "seoul-nursery-pot-illustrative.glb"
 ROLLED_RIM_FILENAME = "seoul-nursery-pot-illustrative-rolled-rim.glb"
 MOLDED_FOOT_FILENAME = "seoul-nursery-pot-illustrative-molded-foot.glb"
 STACKING_LEDGE_FILENAME = "seoul-nursery-pot-illustrative-stacking-ledge.glb"
+STACKING_PADS_FILENAME = "seoul-nursery-pot-illustrative-stacking-pads.glb"
 SIDES = 24
 PLASTIC = (0.25, 0.25, 0.24)
 
@@ -52,7 +53,8 @@ STACKING_LEDGE_PROFILE = (
     + MOLDED_FOOT_PROFILE[INNER_FLOOR_INDEX:]
 )
 
-def molded_pot(profile=PROFILE):
+
+def molded_pot(profile=PROFILE, *, stacking_pads=False):
     mesh = bmesh.new()
     flat_faces = {len(profile) - 5, len(profile) - 3}
     if profile is STACKING_LEDGE_PROFILE:
@@ -62,12 +64,21 @@ def molded_pot(profile=PROFILE):
         ring = []
         for side in range(SIDES):
             angle = math.tau * side / SIDES
+            vertex_radius, vertex_height = radius, height
+            if stacking_pads and ring_index == INNER_FLOOR_INDEX + 1 and side % 6 not in (2, 3, 4):
+                # Return to the tapered wall between four seats, with a
+                # 1 mm drop to keep the intervening faces nondegenerate.
+                vertex_height = 0.019
+                upper_radius, upper_height = profile[INNER_FLOOR_INDEX]
+                floor_radius, floor_height = INNER_FLOOR
+                fraction = (vertex_height - floor_height) / (upper_height - floor_height)
+                vertex_radius = floor_radius + fraction * (upper_radius - floor_radius)
             # Four slots interrupt the foot so the recessed drain can
             # discharge even when the pot rests on a flat bench.
             notch = ring_index in (0, len(profile) - 1) and side % 6 in (0, 1)
             ring.append(mesh.verts.new((
-                radius * math.cos(angle), radius * math.sin(angle),
-                0.0025 if notch else height,
+                vertex_radius * math.cos(angle), vertex_radius * math.sin(angle),
+                0.0025 if notch else vertex_height,
             )))
         rings.append(ring)
     for ring_index, lower in enumerate(rings):
@@ -87,6 +98,7 @@ def main():
     style.add_argument("--rolled-rim", action="store_true", help="export the unplaced rolled-rim variant")
     style.add_argument("--molded-foot", action="store_true", help="export the rolled-rim pot with a reinforced foot")
     style.add_argument("--stacking-ledge", action="store_true", help="export the molded-foot pot with an internal nesting stop")
+    style.add_argument("--stacking-pads", action="store_true", help="export four discrete internal nesting stops")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     furniture.clear_scene()
     if args.blockout:
@@ -94,6 +106,9 @@ def main():
         mesh = furniture.make_cyl(0.032, 0.0475, 0.076, SIDES, (0, 0, 0.038))
         for face in mesh.faces:
             face.smooth = len(face.verts) == 4
+    elif args.stacking_pads:
+        filename = STACKING_PADS_FILENAME
+        mesh = molded_pot(STACKING_LEDGE_PROFILE, stacking_pads=True)
     elif args.stacking_ledge:
         filename = STACKING_LEDGE_FILENAME
         mesh = molded_pot(STACKING_LEDGE_PROFILE)

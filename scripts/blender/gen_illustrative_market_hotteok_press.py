@@ -12,6 +12,7 @@ from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 
 FILENAME = "seoul-market-hotteok-press-illustrative.glb"
+GRAIN_FILENAME = "seoul-market-hotteok-press-illustrative-wood-grain.glb"
 STEEL = (0.73, 0.74, 0.75)
 WOOD = (0.65, 0.42, 0.23)
 
@@ -39,7 +40,7 @@ def add_turned_part(mesh, colors, profile, segments, color, smooth_bands):
     mesh.faces.new(rings[-1])
 
 
-def build(blockout):
+def build(blockout, wood_grain=False):
     mesh = bmesh.new()
     colors = {}
     if blockout:
@@ -60,6 +61,15 @@ def build(blockout):
 
     add_turned_part(mesh, colors, steel, 32, STEEL, steel_smooth)
     add_turned_part(mesh, colors, grip, 16, WOOD, grip_smooth)
+    if wood_grain:
+        for vertex, color in colors.items():
+            if color == WOOD:
+                x, y, z = vertex.co
+                # Sample broad growth bands on a slightly tilted grain axis.
+                # Evaluate in object space so the cap and shoulder share the grain.
+                phase = (0.91 * x + 0.42 * y + 0.048 * (z - 0.085)) * 740
+                shade = 1 + 0.12 * sin(phase) + 0.044 * sin(0.47 * phase + 0.6)
+                colors[vertex] = tuple(channel * shade for channel in WOOD)
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
     assert mesh.calc_volume(signed=True) > 0
     return mesh, colors
@@ -67,16 +77,20 @@ def build(blockout):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blockout", type=Path, help="Write the plain comparison GLB here")
+    outputs = parser.add_mutually_exclusive_group()
+    outputs.add_argument("--blockout", type=Path, help="Write the plain comparison GLB here")
+    outputs.add_argument("--wood-grain", action="store_true", help="Export the grained grip variant")
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     args = parser.parse_args(argv)
 
     clear_scene()
-    mesh, colors = build(blockout=args.blockout is not None)
-    output = str(args.blockout.resolve()) if args.blockout else FILENAME
+    mesh, colors = build(blockout=args.blockout is not None, wood_grain=args.wood_grain)
+    wood_colors = tuple(sorted(set(colors.values()) - {STEEL}))
+    filename = GRAIN_FILENAME if args.wood_grain else FILENAME
+    output = str(args.blockout.resolve()) if args.blockout else filename
     finalize_and_export(output, mesh, colors, roughness=0.34, metallic=0.78,
                         illustrative=True, surface_finishes=(
-                            ("TurnedWood", {"roughness": 0.53, "metallic": 0}, (WOOD,)),
+                            ("TurnedWood", {"roughness": 0.53, "metallic": 0}, wood_colors),
                         ))
 
 

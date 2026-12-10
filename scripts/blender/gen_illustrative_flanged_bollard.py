@@ -10,6 +10,7 @@ Pass -- --formed-cap to export the matte variant with a rounded cap shoulder.
 Pass -- --beveled-washers to export the formed-cap variant with eased washer rims.
 Pass -- --raised-band to export the beveled-washer variant with an applied band.
 Pass -- --smooth-washers to smooth the raised-band variant's washer rims.
+Pass -- --thin-band to export the smooth-washer variant with a thin applied band.
 """
 import argparse
 import math
@@ -32,6 +33,7 @@ FORMED_CAP_FILENAME = "seoul-bollard-illustrative-formed-cap.glb"
 BEVELED_WASHERS_FILENAME = "seoul-bollard-illustrative-beveled-washers.glb"
 RAISED_BAND_FILENAME = "seoul-bollard-illustrative-raised-band.glb"
 SMOOTH_WASHERS_FILENAME = "seoul-bollard-illustrative-smooth-washers.glb"
+THIN_BAND_FILENAME = "seoul-bollard-illustrative-thin-band.glb"
 COAT, BAND, STEEL = range(3)
 FINISHES = (
     ("Charcoal powder coat", (0.24, 0.26, 0.27), 0.47, 0.12),
@@ -141,9 +143,11 @@ def main():
     variant.add_argument("--beveled-washers", action="store_true")
     variant.add_argument("--raised-band", action="store_true")
     variant.add_argument("--smooth-washers", action="store_true")
+    variant.add_argument("--thin-band", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    raised_band = args.raised_band or args.smooth_washers
+    smooth_washers = args.smooth_washers or args.thin_band
+    raised_band = args.raised_band or smooth_washers
     beveled_washers = args.beveled_washers or raised_band
     formed_cap = args.formed_cap or beveled_washers
     matte_coat = args.matte_coat or formed_cap
@@ -176,13 +180,16 @@ def main():
             (0.052, 0.006, 0.790, COAT),
         )
         if raised_band:
+            # Approximate adhered tape with a shallow lift and short edge ramps.
+            reach = 0.0606 if args.thin_band else 0.0625
+            edge_rise = 0.0005 if args.thin_band else 0.002
             # The strip follows the clipped corners. Its tapered edges join
             # the post directly, so the band needs no overlay or extra faces.
             profile = profile[:5] + (
-                (0.0600, 0.008, 0.650, BAND),
-                (0.0625, 0.008, 0.652, BAND),
-                (0.0625, 0.008, 0.696, BAND),
-                (0.0600, 0.008, 0.698, COAT),
+                (0.0600, 0.008, 0.652 - edge_rise, BAND),
+                (reach, 0.008, 0.652, BAND),
+                (reach, 0.008, 0.696, BAND),
+                (0.0600, 0.008, 0.696 + edge_rise, COAT),
             ) + profile[9:]
         if rounded_weld:
             # Round the weld crown between its toes on the plate and post.
@@ -219,7 +226,7 @@ def main():
     if not args.blockout:
         for x, y in ((-0.083, -0.083), (-0.083, 0.083), (0.083, -0.083), (0.083, 0.083)):
             anchor = anchor_rings(x, y, round_washers, beveled_washers)
-            if args.smooth_washers:
+            if smooth_washers:
                 washers.append((len(faces), anchor, x, y))
             add_shell(vertices, faces, finishes, anchor)
 
@@ -266,6 +273,8 @@ def main():
         filename = RAISED_BAND_FILENAME
     if args.smooth_washers:
         filename = SMOOTH_WASHERS_FILENAME
+    if args.thin_band:
+        filename = THIN_BAND_FILENAME
     bpy.ops.export_scene.gltf(
         filepath=str(args.blockout or Path(OUT_DIR) / filename),
         export_format="GLB",
