@@ -2,12 +2,13 @@
 
 blender -b --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_alley_mirror.py
 """
-from math import cos, sin, tau
+from math import cos, pi, sin, tau
 from pathlib import Path
 import sys
 
 import bpy
 import bmesh
+from mathutils import Matrix
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -57,11 +58,25 @@ def add_profile(mesh, profile, material_index, front, flat_center=False):
 def main():
     clear_scene()
     mesh = bmesh.new()
-    support_parts = (
+    support_parts = [
         make_cyl(.036, .036, 2.22, 12, (0, 0, 1.11)),
         make_cyl(.043, .043, .11, 12, (0, 0, 2.05)),
         make_box(.065, .105, .076, (0, -.059, 2.05)),
-    )
+    ]
+    # Clamp ears overlap the collar and leave a visible split outboard.
+    # Hex ends sit proud of each ear, with a shank visible in the split.
+    bolt_axis = Matrix.Rotation(pi / 2, 3, "X")
+    for side in (-1, 1):
+        for y in (-.009, .009):
+            support_parts.append(make_box(.028, .014, .076, (side * .050, y, HEAD_HEIGHT)))
+        for z in (HEAD_HEIGHT - .023, HEAD_HEIGHT + .023):
+            support_parts.append(
+                make_cyl(.004, .004, .008, 8, (side * .052, 0, z), rot=bolt_axis)
+            )
+            for y in (-.019, .019):
+                support_parts.append(
+                    make_cyl(.008, .008, .008, 6, (side * .052, y, z), rot=bolt_axis)
+                )
     for part in support_parts:
         vertices = {vertex: mesh.verts.new(vertex.co) for vertex in part.verts}
         for face in part.faces:
