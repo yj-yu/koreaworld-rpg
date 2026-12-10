@@ -6,8 +6,6 @@ import { createSubwaySystem, loadSubwayMeta } from './subway.js';
 import { createNpcManager } from './npc/index.js';
 import { createWeatherSystem } from './weather.js';
 import { createMobileTouch } from './mobile-touch.js';
-import { createQuestManager, setPhotoSpots, loadQuestMeta } from './quests/index.js';
-import { createRacingManager, loadRacingMeta } from './racing/index.js';
 import { createAvatarManager, setAvatarUi, loadAvatarMeta } from './avatar/index.js';
 import { createSearchManager } from './search/index.js';
 import { createTrafficManager, loadTrafficPack } from './traffic/index.js';
@@ -16,7 +14,13 @@ import { createBusStops } from './props/bus-stops.js';
 import { createMountainDecks } from './props/mountain-decks.js';
 import * as THREE from './three-ns.js';
 import { createCommunityManager } from './community.js';
-import { fmt } from './streamer.js';
+import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo } from './streamer.js';
+import { loadGlbGeometries } from './glb-lite.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import * as Dist from './districts.js';
+
+// 레이싱, 퀘스트는 번들 밖 모듈(public/racing, public/quests). 쓰는 번들 함수는 여기서 한 번 넘겨 준다.
+const extMod = n => (globalThis.__koopLib ||= { THREE, fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, loadGlbGeometries, mergeGeometries, Dist }, import(/* @vite-ignore */ new URL(`${n}/${n}.js`, document.baseURI).href));
 export { createKoreaStreamer } from './korea-stream.js';
 
 const { min: Mn, max: Mx, abs: Ma, round: Mr, hypot: Mh, sin: Ms, cos: Mc, tan: Mtan, atan: Matan, PI } = Math;
@@ -70,6 +74,7 @@ export function createLazy(A) {
       mergeSubwayStations(R.subway.stations); return R.subway;
     },
     quests: async () => {
+      const { loadQuestMeta, setPhotoSpots, createQuestManager } = await extMod('quests');
       await loadQuestMeta(); setPhotoSpots(worldStatic.photoSpots, worldStatic.questStatic);
       return (R.quests = createQuestManager({ scene, manifest, st, fleet, traffic, zones, online: getOnline(), env, heightAt, assetUrl, teleport, onToast: toast, getRoofProgress, renderNow: () => renderer.render(scene, camera), renderer }));
     },
@@ -84,7 +89,7 @@ export function createLazy(A) {
       await Promise.all([R.rooftops.readyPromise, R.mountainDecks.readyPromise]);
       R.rooftops.update(1, st.pos, env.tod); R.mountainDecks.update(1, st.pos, env.tod); return R.rooftops;
     },
-    racing: async () => (await loadRacingMeta(), R.racing = createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast: toast })),
+    racing: async () => { const { loadRacingMeta, createRacingManager } = await extMod('racing'); await loadRacingMeta(); return (R.racing = createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast: toast })); },
     zones: async () => {
       R.zones = createZoneManager(scene, manifest.zones, (cfg, n, all) => { if (!n) toast(fmt(T[9], { n: cfg.name })); if (n === all) toast(fmt(T[10], { n: cfg.name })); }, { origin: O, coll, isCutaway: () => !!env?.cutaway, addTrees: streamer.addTrees });
       await R.zones.ready; R.zones.update(st.pos); return R.zones;

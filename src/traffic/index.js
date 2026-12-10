@@ -1291,7 +1291,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const best = PK_K.map(() => []);
     for (let X = Mfloor((px - 200) / 2000); X <= Mfloor((px + 200) / 2000); X++) for (let Z = Mfloor((pz - 200) / 2000); Z <= Mfloor((pz + 200) / 2000); Z++) {
       const k = X + ',' + Z, t = pkT.get(k);
-      if (t === undefined) { pkT.set(k, null); fetch(assetUrl(`data/parking/p_${X}_${Z}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { pkT.set(k, b && new DataView(b)); pkX = NaN; }).catch(() => {}); }
+      if (t === undefined) { pkT.set(k, null); fetch(assetUrl(`data/parking/p_${X}_${Z}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { pkT.set(k, b && new Uint8Array(b)[0] == 80 && new DataView(b)); pkX = NaN; }).catch(() => {}); }
       if (!t) continue;
       for (let i = 0, n = t.getUint32(4, true); i < n; i++) {
         const o = 8 + i * 6, x = X * 2000 + t.getUint16(o, true) * 0.05, z = Z * 2000 + t.getUint16(o + 2, true) * 0.05, d = (x - px) ** 2 + (z - pz) ** 2;
