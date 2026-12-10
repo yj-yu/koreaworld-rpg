@@ -72,7 +72,7 @@ function r11Lit(sd, bay, row, kind, todId) {
   const dsk = S(0.20, 0.92, uN), d2 = dsk * dsk, bH = t45Sample(sd, 0, -17);
   if (kind === 2) return step(t45Sample(sd, bay, row), ur[3] * mix(0.26, 1, d2));
   if (kind === 1) {
-    const base = mix(ur[2], 0.46, S(0.7, 1, uN)) * (0.78 + 0.44 * bH) * mix(0.22, 1, d2);
+    const base = mix(ur[2], 0.24, S(0.7, 1, uN)) * (0.78 + 0.44 * bH) * mix(0.22, 1, d2);
     const fh = t45Sample(sd, -11, row), flM = fh < 0.26 ? 0.22 : fh < 0.66 ? 0.95 : 1.68;
     const p = clamp(base * flM, 0, 0.92);
     const sh = t45Sample(sd, Math.floor(bay / 3), row + 73), wh = t45Sample(sd, bay, row);
@@ -157,11 +157,11 @@ assert.ok(shopGain(nSun, todMap.sunset.shopGlow) / shopGain(nNight, todMap.night
 
 // C. Rich Seoul nightscape occupancy, floor/suite clustering & zero 100%-uniform walls
 const nRes = measure(0, 'night'), nOff = measure(1, 'night'), nShop = measure(2, 'night');
-assert.ok(nRes.mean >= 0.38 && nRes.mean <= 0.62, `night res mean ${nRes.mean} must be in 38-62%`);
+assert.ok(nRes.mean >= 0.20 && nRes.mean <= 0.38, `night res mean ${nRes.mean} must be in 20-38% (2026-12-10 user: too many lit windows)`);
 assert.ok(nRes.bMax < 0.80 && nRes.bMax - nRes.bMin > 0.20, 'night res buildings must vary and never be 100% uniform');
 assert.ok(nRes.avgFloorSpread > 0.40, 'night res must have per-floor occupancy diversity');
 
-assert.ok(nOff.mean >= 0.35 && nOff.mean <= 0.58, `night office mean ${nOff.mean} must be in 35-58%`);
+assert.ok(nOff.mean >= 0.15 && nOff.mean <= 0.32, `night office mean ${nOff.mean} must be in 15-32%`);
 assert.ok(nOff.bMax < 0.82 && nOff.bMax - nOff.bMin > 0.20, 'night offices must vary and never be 100% uniform');
 assert.ok(nOff.avgFloorSpread > 0.60, 'night offices must exhibit floor-band overtime clustering');
 const iidAgreement = nOff.mean * nOff.mean + (1 - nOff.mean) * (1 - nOff.mean);

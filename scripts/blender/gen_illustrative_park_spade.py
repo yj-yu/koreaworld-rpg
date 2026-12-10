@@ -2,10 +2,11 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_spade.py
 Append -- --blockout /tmp/spade-blockout.glb for the flat-blade baseline.
+Append -- --lipped-socket to export the unplaced socket variant.
 """
 
 import argparse
-from math import pi
+from math import cos, pi, sin, tau
 import sys
 from pathlib import Path
 
@@ -85,9 +86,39 @@ def add_grip(mesh, colors):
     add_part(mesh, colors, grip, GRIP)
 
 
+def add_lipped_socket(mesh, colors):
+    """Turn the tapered body and its recessed shaft seat as one shell."""
+    # Radius and height in meters, from the blade end to the inner seat.
+    profile = (
+        (0.030, 0.219), (0.024, 0.290), (0.020, 0.365),
+        (0.020, 0.376), (0.022, 0.381), (0.022, 0.386),
+        (0.0205, 0.388), (0.018, 0.388), (0.0175, 0.383),
+        (0.0175, 0.345),
+    )
+    segments = 12
+    rings = [
+        [mesh.verts.new((radius * cos(tau * i / segments),
+                         0.010 + radius * sin(tau * i / segments), height))
+         for i in range(segments)]
+        for radius, height in profile
+    ]
+    for ring in rings:
+        colors.update(dict.fromkeys(ring, STEEL))
+
+    mesh.faces.new(rings[0][::-1])
+    for band, (lower, upper) in enumerate(zip(rings, rings[1:])):
+        for i in range(segments):
+            j = (i + 1) % segments
+            face = mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+            face.smooth = band != 6  # Keep the annular rim face flat.
+    mesh.faces.new(rings[-1])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--blockout", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--blockout", action="store_true")
+    variant.add_argument("--lipped-socket", action="store_true")
     parser.add_argument("output", nargs="?", type=Path)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and not args.output:
@@ -105,11 +136,13 @@ def main():
             bmesh.ops.bevel(tread, geom=list(tread.edges), offset=0.002, segments=1,
                            affect="EDGES")
             add_part(mesh, colors, tread, STEEL)
-        # Flared blade junction narrows into a lipped sleeve over the shaft.
-        add_part(mesh, colors, make_cyl(0.030, 0.020, 0.157, 12, (0, 0.010, 0.2975)),
-                 STEEL, smooth=True)
-        add_part(mesh, colors, make_cyl(0.022, 0.022, 0.013, 12, (0, 0.010, 0.3815)),
-                 STEEL)
+        if args.lipped_socket:
+            add_lipped_socket(mesh, colors)
+        else:
+            add_part(mesh, colors, make_cyl(0.030, 0.020, 0.157, 12, (0, 0.010, 0.2975)),
+                     STEEL, smooth=True)
+            add_part(mesh, colors, make_cyl(0.022, 0.022, 0.013, 12, (0, 0.010, 0.3815)),
+                     STEEL)
         add_part(mesh, colors, make_cyl(0.004, 0.004, 0.048, 8, (0, 0.010, 0.350),
                                         rot=CROSSWISE), CUTTING_EDGE)
     add_part(mesh, colors, make_cyl(0.017, 0.015, 0.538, 12, (0, 0.010, 0.627)),
@@ -118,7 +151,9 @@ def main():
     add_grip(mesh, colors)
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
 
-    output = args.output or Path(OUT_DIR) / "seoul-park-spade-illustrative.glb"
+    filename = ("seoul-park-spade-illustrative-lipped-socket.glb" if args.lipped_socket
+                else "seoul-park-spade-illustrative.glb")
+    output = args.output or Path(OUT_DIR) / filename
     finalize_and_export(str(output.resolve()), mesh, colors, roughness=0.57,
                         metallic=0.6, illustrative=True,
                         finishes=(("Sealed timber", {TIMBER}, 0.75, 0.0),
