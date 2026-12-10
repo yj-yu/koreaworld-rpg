@@ -198,7 +198,7 @@ export async function createCityInteract(g) {
   const act = {
     shop(c) {
       const k = c.sk, link = naver(c.name, c.x, c.z, k);
-      if (!c.inRoom && (k === 'conv' || k === 'cafe') && isOpen(k)) return enter(c);
+      if (!c.inRoom && J.rooms[k] && isOpen(k)) return enter(c);
       if (k === 'info') { placeInfo(link, '🏬 ' + c.name); return show('🏬 ' + c.name, J.cat[c.cat] || '', [], link); }
       if (!isOpen(k)) return show(c.icon + ' ' + c.name, fmt(T.closed, { a: J.open[k][0], b: J.open[k][1] % 24 }), [], link);
       // 식당은 가게마다 메뉴가 달라서 지어낸 메뉴 대신 '밥 먹기' 하나만 (실제 메뉴는 가게 정보 창)
@@ -216,6 +216,12 @@ export async function createCityInteract(g) {
     },
     street: c => show(c.icon + ' ' + c.label, '', buy('street', c.icon)),
     bell: () => g.toast(pick(T.bell)),
+    // 실내 소품: ATM, 번호표, 러닝머신, 역기
+    spot(c) {
+      if (c.sk === 'atm') return show('🏧 ATM', '', [atm()]);
+      if (c.sk === 'ticket') { sfx('tap'); return g.toast(fmt(T.ticketMsg, { n: 100 + Math.floor(Math.random() * 300), w: 1 + Math.floor(Math.random() * 6) })); }
+      if (c.sk === 'run' || c.sk === 'lift') { pop(c.icon); return effect('fit', c.icon); }
+    },
     lift(c) {
       fade.classList.add('on');
       liftBack = { x: c.from[0], z: c.from[1] };
@@ -292,7 +298,7 @@ export async function createCityInteract(g) {
   async function enter(c) {
     fade.classList.add('on');
     const [mod] = await Promise.all([roomMod ||= import(new URL('interact/interiors.js', D.baseURI).href), new Promise(r => setTimeout(r, 450))]);
-    const THREE = g.THREE, kind = c.sk === 'conv' ? 'conv' : 'cafe', room = mod.buildInterior(THREE, kind, c.name, J.menu[kind]);
+    const THREE = g.THREE, kind = J.rooms[c.sk], room = mod.buildInterior(THREE, kind, c.name, J.menu[kind]);
     const p = st.pos, ent = { x: p.x, y: p.y, z: p.z }, ox = p.x - room.door[0], oz = p.z - room.door[1];
     let y = -Infinity; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) y = Math.max(y, g.heightAt(ox + a * room.W / 2, oz + b * room.D / 2));
     room.group.position.set(ox, y, oz); g.scene.add(room.group);
@@ -307,7 +313,8 @@ export async function createCityInteract(g) {
       c, room, near(out) {
         const L = (x, z) => Math.hypot(lx - x, lz - z);
         if (L(...room.door) < 1.4) out.push({ kind: 'exit', d: L(...room.door), r: 1.4, icon: '🚪', label: T.exit });
-        if (room.counter.length && L(...room.counter) < 1.8) out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: L(...room.counter), r: 1.8, icon: c.icon, label: T.order });
+        if (room.counter.length && L(...room.counter) < 1.8) out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: L(...room.counter), r: 1.8, icon: kind === 'kara' ? '🎤' : c.icon, label: T[kind === 'kara' ? 'singHere' : kind === 'pc' ? 'pcHere' : 'order'] });
+        for (const [sx, sz, k2, icon] of room.spots || []) if (L(sx, sz) < 1.2) out.push({ kind: 'spot', sk: k2, d: L(sx, sz), r: 1.2, icon, label: T['sp_' + k2] });
         for (const [sx, sz, yaw] of room.seats) if (L(sx, sz) < 1.1) out.push({ kind: 'seat', x: ox + sx, z: oz + sz, y: y + 0.05, yaw, d: L(sx, sz), r: 1.1, icon: '🪑', label: T.sitIn });
       },
       step(dt) {
@@ -335,11 +342,12 @@ export async function createCityInteract(g) {
         st.pos.set(ent.x, ent.y, ent.z);
       },
     };
-    st.seat = control;
-    setTimeout(() => { fade.classList.remove('on'); sfx(kind === 'conv' ? 'chime' : 'door'); g.toast(fmt(T.welcome, { s: c.name })); }, 120);
+    st.seat = control; D.body.classList.add('ci-inside');
+    setTimeout(() => { fade.classList.remove('on'); sfx(kind === 'conv' ? 'chime' : 'door');
+      if (kind === 'pc') g.toast(T.pcIn); g.toast(fmt(T.welcome, { s: c.name })); }, 120);
   }
   function exit() {
-    if (!inside) return; const r = inside; inside = null; seatAt = null; r.out();
+    if (!inside) return; const r = inside; inside = null; seatAt = null; r.out(); D.body.classList.remove('ci-inside');
     fade.classList.add('on'); setTimeout(() => fade.classList.remove('on'), 350); sfx('door');
   }
   // 앉은 자세: 아바타 골격(Quaternius UpperLeg/LowerLeg) 또는 기본 인형 다리를 굽힙니다. avatar.update 뒤에 불려야 합니다.

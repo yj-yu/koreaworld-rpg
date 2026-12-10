@@ -14,6 +14,7 @@ export const cleanSignName = s => {
   while (tk.length > 1 && (/(점|호점)$/.test(tk[tk.length - 1]) && !KEEP_JEOM.test(tk[tk.length - 1]) || (st = /(역|역점|입구|출구)$/.test(tk[tk.length - 1])))) tk.pop();
   // 지점명이 뒤로 간 '달콤커피점 역삼역' -> 달콤커피
   if (st && /..점$/.test(tk[tk.length - 1]) && !/(반점|주점|정육점|편의점|백화점|할인점|문구점|서점|매점|상점|철물점|양품점|전문점)$/.test(tk[tk.length - 1])) tk[tk.length - 1] = tk[tk.length - 1].slice(0, -1);
+  tk[tk.length - 1] = tk[tk.length - 1].replace(/^(.*[^\d\s-])[\d-]+호(점)?$/, (a, b) => b.length > 1 ? b : a); // 커피나인2호 -> 커피나인
   s = tk.join(' ');
   if (s.charCodeAt(0) > 127) s = s.replace(/\s+[^가-힣\d,&].*/, '');
   const sp = s.length > 11 ? s.lastIndexOf(' ', 11) : -1;
