@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_street_furniture import clear_scene, finalize_and_export
 
 FILENAME = "seoul-market-crate-illustrative.glb"
+FEET_FILENAME = "seoul-market-crate-illustrative-molded-feet.glb"
 # Grid breakpoints in metres. The middle cells are deliberately wider than the ribs.
 X = (-0.290, -0.274, -0.200, -0.174, -0.071, 0.071, 0.174, 0.200, 0.274, 0.290)
 Y = (-0.190, -0.174, -0.085, -0.058, 0.058, 0.085, 0.174, 0.190)
@@ -47,7 +48,7 @@ def solid(x, y, z):
     return False
 
 
-def build(*, tapered_handholds=False):
+def build(*, tapered_handholds=False, molded_feet=False):
     mesh = bmesh.new()
     vertices = {}
     colors = {}
@@ -58,6 +59,10 @@ def build(*, tapered_handholds=False):
         for x in range(len(X) - 1)
         if solid(x, y, z)
     }
+    if molded_feet:
+        # One extra cell below each corner of the floor. Keep the original
+        # ground plane at the soles and lift the underside between the feet.
+        cells.update((x, y, -1) for x in (1, 7) for y in (1, 5))
     # Emit the exterior of the shell, including the inside faces of the vents.
     for x, y, z in sorted(cells):
         for (dx, dy, dz), corners in SIDES:
@@ -68,9 +73,15 @@ def build(*, tapered_handholds=False):
                 key = (x + ox, y + oy, z + oz)
                 if key not in vertices:
                     ix, iy, iz = key
-                    height = Z[iz]
+                    height = Z[iz] if iz >= 0 else 0.0
                     offset = RIM_OFFSETS.get(height, 0.0)
                     px, py = X[ix], Y[iy]
+                    if molded_feet and iz == 0:
+                        height = 0.008
+                    if iz == -1:
+                        # Inset each sole within its root for a molded taper.
+                        px += 0.008 if ix in (1, 7) else -0.008
+                        py += 0.008 if iy in (1, 5) else -0.008
                     if tapered_handholds and abs(px) >= X[-2] and abs(py) == Y[-3]:
                         height += HANDHOLD_CORNER_OFFSETS.get(height, 0.0)
                     vertex = mesh.verts.new((
@@ -88,9 +99,14 @@ def build(*, tapered_handholds=False):
 if __name__ == "__main__":
     clear_scene()
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    tapered_handholds = "--tapered-handholds" in args
-    filename = "seoul-market-crate-illustrative-tapered-handholds.glb" if tapered_handholds else FILENAME
-    shell, vertex_colors = build(tapered_handholds=tapered_handholds)
+    molded_feet = "--molded-feet" in args
+    tapered_handholds = molded_feet or "--tapered-handholds" in args
+    filename = FILENAME
+    if molded_feet:
+        filename = FEET_FILENAME
+    elif tapered_handholds:
+        filename = "seoul-market-crate-illustrative-tapered-handholds.glb"
+    shell, vertex_colors = build(tapered_handholds=tapered_handholds, molded_feet=molded_feet)
     finalize_and_export(
         filename, shell, vertex_colors, roughness=0.57, metallic=0.0, illustrative=True
     )
