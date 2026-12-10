@@ -11,6 +11,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 WS_PATH = os.path.join(ROOT, 'public/data/world-static.json')
 LM_PATH = os.path.join(ROOT, 'public/data/landmarks-meta.json')
 O = json.load(open(os.path.join(ROOT, 'public/chunks/manifest.json')))['origin']
+toX = lambda lon: (lon - O['lon']) * O['kx']
+toZ = lambda lat: (O['lat'] - lat) * O['kz']
 LAY = json.load(open(os.path.join(ROOT, 'data/gwanghwamun/city-plazas.json')))
 ws = json.load(open(WS_PATH)); lm = json.load(open(LM_PATH))
 NAMES = {'seoul-plaza': ('서울광장', '중구'), 'cheonggye-plaza': ('청계광장', '종로구')}
@@ -44,3 +46,16 @@ lm['meta'] = metas
 open(WS_PATH, 'w').write(json.dumps(ws, ensure_ascii=False, indent=2) + '\n')
 json.dump(lm, open(LM_PATH, 'w'), ensure_ascii=False, separators=(',', ':'))
 print('spring ->', sx, sz, 'demY', sy, '| heroes', [h['id'] for h in heroes if h['id'] in ids])
+
+# 광장 판석 안에 남은 옛 지면 높이 하천 소품(seoul-streams.json 등, 징검돌) 제거: 청계천은 이제 5 m 낮은 석축 수로라 광장 위 등이 떠 보인다
+from shapely.geometry import Polygon, Point
+SP = os.path.join(ROOT, 'public/data/seoul-streams.json')
+polys = [Polygon([(toX(lo), toZ(la)) for la, lo in h['exclusionPoly']]) for h in heroes if h['id'] in ids]
+streams = json.load(open(SP)); dropped = 0
+for st in streams:
+    for k in ('s', 'l'):
+        keep = [p for p in st[k] if not any(P.buffer(2.5).contains(Point(toX(p[1]), toZ(p[0]))) for P in polys)]
+        dropped += len(st[k]) - len(keep); st[k] = keep
+if dropped:
+    open(SP, 'w').write(json.dumps(streams, ensure_ascii=False, separators=(',', ':')))
+print('stream props dropped', dropped)

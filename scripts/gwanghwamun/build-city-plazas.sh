@@ -8,6 +8,7 @@ cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
 BPY=${BPY:-python3.11}
 python3 scripts/gwanghwamun/flatten_seoul_plaza_dem.py
+python3 scripts/gwanghwamun/trim_cheonggye_head_cover.py
 for a in seoul-plaza cheonggye-plaza; do
   (cd /tmp && "$BPY" "$ROOT/scripts/gwanghwamun/gen_city_plazas.py" "$a")
   f=public/models/heroes/$a.glb

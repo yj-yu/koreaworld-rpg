@@ -31,6 +31,7 @@ os.makedirs(BUILD, exist_ok=True)
 O = json.load(open(os.path.join(ROOT, 'public/chunks/manifest.json')))['origin']
 SRC = json.load(open(os.path.join(ROOT, 'data/gwanghwamun/overture-seoul-plaza.json')))
 LAY = json.load(open(os.path.join(ROOT, 'data/gwanghwamun/city-plazas.json')))[AREA]
+CG = json.load(open(os.path.join(ROOT, 'public/data/cheonggyecheon.json')))   # 청계천 석축 수로 (다른 스레드, 머리 위치와 깊이만 읽음)
 toX = lambda lon: (lon - O['lon']) * O['kx']
 toZ = lambda lat: (O['lat'] - lat) * O['kz']
 AX, AZ = LAY['anchor']
@@ -67,6 +68,9 @@ x0_, z0_, x1_, z1_ = plaza.bounds
 r = subprocess.run(['node', os.path.join(ROOT, 'scripts/gwanghwamun/dump-roads.mjs')], input=json.dumps([x0_, z0_, x1_, z1_]),
                    capture_output=True, text=True, check=True, cwd=ROOT)
 roads = unary_union([LineString(rd['pts']).buffer(rd['w'] / 2 + 0.3, cap_style=2) for rd in json.loads(r.stdout) if len(rd['pts']) > 1])
+if AREA == 'cheonggye-plaza':   # 광장 판석을 수로 머리 벽까지 잇는다
+    s0 = CG['s'][0]
+    plaza = unary_union([plaza, sbox(x1_ - 8, s0[1] - s0[3], s0[0] - 0.6, s0[1] + s0[2])])
 plaza = plaza.difference(roads)
 if plaza.geom_type == 'MultiPolygon': plaza = max(plaza.geoms, key=lambda g: g.area)
 plaza = plaza.buffer(0.3).buffer(-0.3).simplify(0.15)
@@ -439,28 +443,29 @@ else:
             blob(WATER, xx, fy + 0.4, zz, 0.28, 0.08, 0.28, C_JET, jit=0.3, sub=0)
             cyl(GLOW, xx, zz, 0.14, 0.14, fy + 0.34, fy + 0.37, 0xfff0d0, n=6)
     COLL.append([round(fx0 - AX, 2), round(fx1 - AX, 2), round(fz0 - AZ, 2), round(fz1 - AZ, 2), round(fy + 0.42, 2)])
-    # 팔석담과 2단 폭포: 광장 동쪽 끝에서 청계천 머리로 떨어지는 계단식 낙수 (게임 하천은 지면과 거의 같은 높이라 낙차는 짧게)
-    wf = LAY['falls']; wx0, wx1 = wf['x']; wz0, wz1 = wf['z']; wy0 = fy + 0.36; wy1 = H(wx1, (wz0 + wz1) / 2) - 0.3
-    steps = [(wx0, wx0 + (wx1 - wx0) * 0.45, wy0, wy0 - (wy0 - wy1) * 0.5), (wx0 + (wx1 - wx0) * 0.45, wx1, wy0 - (wy0 - wy1) * 0.5, wy1)]
-    for sa, sb, ya, yb in steps:
-        box(STONE, (sa + sb) / 2, (wz0 + wz1) / 2, sb - sa, wz1 - wz0, yb - 1.0, ya - 0.06, 0x6f6c66)
-        quad(WATER, L(sa, wz0, ya), L(sa, wz1, ya), L(sb - 0.6, wz1, ya - 0.02), L(sb - 0.6, wz0, ya - 0.02), C_WATER, (0, 1, 0))
-        quad(WATER, L(sb - 0.6, wz0, ya - 0.02), L(sb - 0.6, wz1, ya - 0.02), L(sb, wz1, yb), L(sb, wz0, yb), C_JET, (1, 1, 0))   # 낙수 막
-        box(WATER, sb + 0.15, (wz0 + wz1) / 2, 0.5, wz1 - wz0, yb - 0.02, yb + 0.06, 0xe8f4f8)   # 물보라
-        box(GLOW, sb - 0.62, (wz0 + wz1) / 2, 0.06, wz1 - wz0 - 0.4, ya - 0.12, ya - 0.06, 0xbfe6ff)
-    # 팔석담: 폭포 남북 양쪽 8도석 (도별로 다른 석색, 크기 추정)
+    # 팔석담과 2단 폭포: 청계천 수로 머리(public/data/cheonggyecheon.json 첫 점, 도로보다 depth m 낮은 석축 수로) 벽에서
+    # 광장 높이 → 중간 단 → 수로 물길로 떨어지는 2단 낙수. 머리 벽, 중간 단, 팔석담 8도석은 이 GLB가 그린다 (너비, 단 높이 추정).
+    wf = LAY['falls']; hx = CG['s'][0][0]; hz = CG['s'][0][1]; czn, czs = hz - CG['s'][0][3], hz + CG['s'][0][2]
+    top = CG['s'][0][4] - DEMY + LIFT; flo = top - CG['depth']; wz0, wz1 = wf['z']; lx = hx + wf['ledge']
+    ymid = flo + (top - flo) * 0.5
+    box(STONE, hx - 0.3, (czn + czs) / 2, 0.6, czs - czn, flo - 0.3, top + 0.06, 0x8f8a80)                     # 머리 석축 벽
+    box(STONE, (hx + lx) / 2, (wz0 + wz1) / 2, lx - hx, wz1 - wz0 + 1.2, flo - 0.3, ymid - 0.05, 0x6f6c66)          # 중간 단
+    box(WATER, (hx + lx) / 2, (wz0 + wz1) / 2, lx - hx - 0.2, wz1 - wz0, ymid - 0.05, ymid + 0.02, C_WATER)      # 중간 단 물
+    for xa, ya, yb in ((hx + 0.02, top, ymid), (lx + 0.02, ymid, flo + 0.12)):
+        quad(WATER, L(xa, wz0, ya), L(xa, wz1, ya), L(xa + 0.25, wz1, yb), L(xa + 0.25, wz0, yb), C_JET, (1, 0.2, 0))   # 낙수 막
+        box(WATER, xa + 0.6, (wz0 + wz1) / 2, 0.9, wz1 - wz0, yb - 0.02, yb + 0.07, 0xe8f4f8)                          # 물보라
+        box(GLOW, xa - 0.03, (wz0 + wz1) / 2, 0.04, wz1 - wz0 - 0.4, ya - 0.14, ya - 0.06, 0xbfe6ff)                   # 낙수 윗턱 조명
     stone_cols = [0xb9b2a6, 0x8e8a83, 0xa59a8a, 0x7d7a74, 0xc2b8a8, 0x96887a, 0xaaa59c, 0x847d70]
     k = 0
-    for side in (wz0 - 1.4, wz1 + 1.4):
+    for zz in (wz0 - 1.0, wz1 + 1.0):                                                                           # 팔석담: 폭포 양옆 8도석
         for i in range(4):
-            px = wx0 + 0.9 + i * (wx1 - wx0 - 1.2) / 3.5
-            hh = rng.uniform(0.9, 1.5)
-            box(STONE, px, side, rng.uniform(1.1, 1.6), rng.uniform(1.0, 1.4), H(px, side) - 0.3, H(px, side) + hh, stone_cols[k], yaw=rng.uniform(-0.25, 0.25)); k += 1
-    COLL.append([round(wx0 - AX, 2), round(wx1 - AX, 2), round(wz0 - 2.2 - AZ, 2), round(wz1 + 2.2 - AZ, 2), round(wy0 + 0.6, 2)])
-    # 하천 쪽 난간 (폭포 양옆 광장 끝, 낮은 스테인리스)
-    for zz in list(np.arange(z0_ + 1, wz0 - 2.2, 1.8)) + list(np.arange(wz1 + 2.2, z1_ - 1, 1.8)):
-        p = Point(x1_ - 0.6, zz)
-        if plaza.buffer(0.2).contains(p): cyl(STONE, p.x, p.y, 0.04, 0.04, H(p.x, p.y) + 0.06, H(p.x, p.y) + 1.1, 0xb8bcc0, n=5, top=False)
+            px = hx + 0.9 + i * 1.5
+            box(STONE, px, zz + rng.uniform(-0.3, 0.3), rng.uniform(1.0, 1.4), rng.uniform(0.9, 1.3), flo + 0.2, flo + 0.4 + rng.uniform(0.6, 1.6) * (1 - i * 0.15), stone_cols[k], yaw=rng.uniform(-0.3, 0.3)); k += 1
+    # 수로 머리 위 난간 (광장 끝)
+    for zz in np.arange(czn + 0.3, czs, 1.6):
+        cyl(STONE, hx - 0.35, zz, 0.04, 0.04, top + 0.06, top + 1.1, 0xb8bcc0, n=5, top=False)
+    box(STONE, hx - 0.35, (czn + czs) / 2, 0.08, czs - czn, top + 1.06, top + 1.12, 0xb8bcc0)
+    COLL.append([round(hx - 0.6 - AX, 2), round(hx - AX, 2), round(czn - AZ, 2), round(czs - AZ, 2), round(top + 1.1, 2)])
     # 화강석 벤치 (광장 남북 가장자리, 위치 추정)
     for bx, bz in LAY['benches']:
         if not floor.buffer(-0.2).contains(sbox(bx - 1.6, bz - 0.5, bx + 1.6, bz + 0.5)): print('skip bench', bx, bz); continue

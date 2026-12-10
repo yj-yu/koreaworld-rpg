@@ -33,7 +33,9 @@ function locate(x, z) {
   if (best < 0) return null;
   const i = best < S.length - 1 && (best === 0 || (S[best + 1][0] - x) ** 2 + (S[best + 1][1] - z) ** 2 < (S[best - 1][0] - x) ** 2 + (S[best - 1][1] - z) ** 2) ? best : best - 1;
   const A = S[i], C = S[i + 1], dx = C[0] - A[0], dz = C[1] - A[1], L = Mh(dx, dz) || 1, ux = dx / L, uz = dz / L;
-  const t = Mx(0, Mn(1, ((x - A[0]) * ux + (z - A[1]) * uz) / L)), sd = (x - A[0]) * -uz + (z - A[1]) * ux;
+  const tr = ((x - A[0]) * ux + (z - A[1]) * uz) / L;
+  if ((i === 0 && tr < 0) || (i === S.length - 2 && tr > 1)) return null; // 수로 머리(청계광장 폭포),끝 밖은 띠가 아니다
+  const t = Mx(0, Mn(1, tr)), sd = (x - A[0]) * -uz + (z - A[1]) * ux;
   const lerp = k => A[k] + (C[k] - A[k]) * t;
   _q.i = i; _q.t = t; _q.sd = sd; _q.hw = sd > 0 ? lerp(2) : lerp(3); _q.s = (i + t) * D.step; _q.top = lerp(4);
   return _q;
