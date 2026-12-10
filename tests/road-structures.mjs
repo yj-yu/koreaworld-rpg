@@ -14,7 +14,7 @@ const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffs
 
 // 1) 데이터 계약
 const buf = ab(path.join(ROOT, 'public/data/road-structures.bin'));
-assert.ok(buf.byteLength < 64 * 1024, `road-structures.bin ${buf.byteLength} B > 64 KB`);
+assert.ok(buf.byteLength < 80 * 1024, `road-structures.bin ${buf.byteLength} B > 80 KB`);
 const dv = new DataView(buf);
 assert.equal(dv.getUint32(0, true), 0x52545352, 'RSTR magic');
 const items = [], pending = {};
@@ -22,8 +22,8 @@ for (let k = 0, n = dv.getUint32(4, true), o = 8; k < n; k++) {
   const t = dv.getUint8(o), w = dv.getUint8(o + 1) / 10, m = dv.getUint16(o + 2, true), P = [], Y = [];
   o += 4;
   for (let i = 0; i < m; i++, o += 10) { P.push([dv.getInt32(o, true) / 10, dv.getInt32(o + 4, true) / 10]); Y.push(dv.getInt16(o + 8, true) / 10); }
-  assert.ok(t <= 5 && m >= 2 && w > 1 && w < 19, `item ${k} header`);
-  for (const y of Y) assert.ok(Number.isFinite(y) && y > -20 && y < 900, `item ${k} y ${y}`);
+  assert.ok(t <= 6 && m >= 2 && w > 1 && w < 19, `item ${k} header`);
+  for (const y of Y) assert.ok(Number.isFinite(y) && (y > -20 || t == 6 && y == -999) && y < 900, `item ${k} y ${y}`);
   items.push({ t, w, P, Y });
   if (k == n - 1) {
     // 이름 부록: 실제 터널,지하차도 이름만
@@ -133,4 +133,12 @@ assert.ok(holes[4] > 0 && holes[5] > R.w * .5, 'terrain hole box near the ramp')
   const onRoad = lastMsg.roadSegs.filter(s => s.c <= 4 && !s.ys && s.pts.length > 1).some(s => s.pts.some((p, i) => i && segD(m[0], m[1], s.pts[i - 1], p) < 1));
   assert.ok(!onRoad, 'ground road removed over the ramp');
 }
-console.log(`[PASS] road-structures: ${cnt(4)} underpasses, ${items.filter(i => i.nm).length} names, ${cnt(0)} footbridge decks, ${cnt(1)} stairs, ${cnt(2)} tunnels, ${walk} worker decks walkable, ${(buf.byteLength / 1024).toFixed(1)} KB`);
+// 나들목,분기점 표지 문형: 실제 이름, 고속도로 차도 위, 단위 방향
+const GJ = JSON.parse(fs.readFileSync(new URL('../public/data/junction-gantries.json', import.meta.url), 'utf8'));
+assert.ok(GJ.length >= 150, `gantries ${GJ.length} < 150`);
+for (const [nm, x, z, ux, uz, w, y] of GJ) {
+  assert.ok(typeof nm == 'string' && nm.length > 1 && nm.length < 30, `gantry name ${nm}`);
+  assert.ok(Number.isFinite(x) && Number.isFinite(z) && Math.abs(Math.hypot(ux, uz) - 1) < .01 && w >= 3 && w <= 28, `gantry ${nm}`);
+  assert.ok(y === null || (y > -20 && y < 900), `gantry y ${nm} ${y}`);
+}
+console.log(`[PASS] road-structures: ${cnt(4)} underpasses, ${items.filter(i => i.nm).length} names, ${cnt(0)} footbridge decks, ${cnt(1)} stairs, ${cnt(2)} tunnels, ${walk} worker decks walkable, ${GJ.length} junction gantries, ${(buf.byteLength / 1024).toFixed(1)} KB`);
