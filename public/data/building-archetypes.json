@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "total": 657591,
-  "eligible": 657568,
+  "total": 657571,
+  "eligible": 657548,
   "fills": 0,
   "invalid": 23,
   "selectedK": 20,
@@ -43,22 +43,22 @@
     "minRectangularity": 0.85,
     "maxVertices": 6
   },
-  "parametricCandidateCount": 351004,
+  "parametricCandidateCount": 350988,
   "parametricPercentOfAll": 53.38,
   "instanceData": {
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 179906,
+    "records": 179888,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 5163320
+    "bytes": 5162816
   },
   "safetyAudit": {
-    "checked": 351004,
+    "checked": 350988,
     "excluded": 74693,
     "shrunk": 0,
-    "accepted": 276311,
+    "accepted": 276295,
     "excludedByReason": {
       "road": 39330,
       "landmark": 7,
@@ -335,56 +335,56 @@
   "coverage": [
     {
       "n": 5,
-      "assigned": 354502,
-      "assignedPercent": 53.91,
-      "dimensions": 60564,
+      "assigned": 354533,
+      "assignedPercent": 53.92,
+      "dimensions": 60565,
       "dimensionPercent": 9.21,
-      "possible": 58578,
+      "possible": 58579,
       "possiblePercent": 8.91,
-      "parametric": 179697,
+      "parametric": 179702,
       "parametricPercent": 27.33
     },
     {
       "n": 10,
-      "assigned": 545421,
-      "assignedPercent": 82.94,
-      "dimensions": 87375,
+      "assigned": 545437,
+      "assignedPercent": 82.95,
+      "dimensions": 87383,
       "dimensionPercent": 13.29,
-      "possible": 82357,
-      "possiblePercent": 12.52,
-      "parametric": 319329,
+      "possible": 82363,
+      "possiblePercent": 12.53,
+      "parametric": 319315,
       "parametricPercent": 48.56
     },
     {
       "n": 16,
-      "assigned": 637335,
+      "assigned": 637319,
       "assignedPercent": 96.92,
-      "dimensions": 91575,
+      "dimensions": 91592,
       "dimensionPercent": 13.93,
-      "possible": 85860,
+      "possible": 85870,
       "possiblePercent": 13.06,
-      "parametric": 342480,
+      "parametric": 342466,
       "parametricPercent": 52.08
     },
     {
       "n": 20,
-      "assigned": 657568,
+      "assigned": 657548,
       "assignedPercent": 100,
-      "dimensions": 91889,
-      "dimensionPercent": 13.97,
-      "possible": 86083,
+      "dimensions": 91906,
+      "dimensionPercent": 13.98,
+      "possible": 86093,
       "possiblePercent": 13.09,
-      "parametric": 351004,
+      "parametric": 350988,
       "parametricPercent": 53.38
     }
   ],
   "proposalCoverage": {
-    "residual": 381280,
-    "clustered": 381257,
-    "estimatedAdditional": 207914,
+    "residual": 381276,
+    "clustered": 381253,
+    "estimatedAdditional": 207912,
     "additionalPercentagePoints": 31.62,
     "residualPercent": 54.53,
-    "projectedCount": 484225,
+    "projectedCount": 484207,
     "projectedPercent": 73.64,
     "minIoU": 0.8,
     "scales": [
@@ -406,14 +406,14 @@
         "activatedAdditional": 12075
       },
       "강남구": {
-        "total": 28026,
-        "active": 13313,
-        "estimatedAdditional": 8705,
-        "residual": 14713,
-        "activePercent": 47.5,
-        "additionalPercentagePoints": 31.06,
-        "projectedPercent": 78.56,
-        "activatedAdditional": 8705
+        "total": 28006,
+        "active": 13297,
+        "estimatedAdditional": 8703,
+        "residual": 14709,
+        "activePercent": 47.48,
+        "additionalPercentagePoints": 31.08,
+        "projectedPercent": 78.55,
+        "activatedAdditional": 8703
       },
       "서초구": {
         "total": 23770,
@@ -657,10 +657,10 @@
     }
   },
   "activation": {
-    "additional": 68092,
+    "additional": 68090,
     "shrunk": 89503,
     "additionalPercentagePoints": 10.35,
-    "combined": 179906,
+    "combined": 179888,
     "combinedPercent": 27.36
   },
   "tallCoverage": {
@@ -672,29 +672,29 @@
     "legacyTall": 13059
   },
   "compoundCoverage": {
-    "residual": 172362,
+    "residual": 172360,
     "reasons": {
       "fillOrInvalid": 23,
-      "protectedOrTall": 40552,
+      "protectedOrTall": 40597,
       "tiny": 3838,
-      "steep": 18967,
-      "nonResidential": 15392,
-      "lShape": 46508,
+      "steep": 18960,
+      "nonResidential": 15372,
+      "lShape": 46505,
       "uShape": 164,
-      "otherConcave": 27074,
-      "safety": 13103,
-      "other": 6741
+      "otherConcave": 27059,
+      "safety": 13102,
+      "other": 6740
     },
     "boundingBoxRejected": {
       "road": 19285,
       "landmark": 0,
-      "building": 18372
+      "building": 18369
     },
-    "recovered": 6911,
+    "recovered": 6909,
     "recoveredByReason": {
       "road": 1804,
       "landmark": 0,
-      "building": 5107
+      "building": 5105
     },
     "additionalPercentagePointsFromRecovery": 1.05,
     "accepted": 6717,
@@ -713,7 +713,7 @@
         0.102817,
         0.262019
       ],
-      "count": 129485,
+      "count": 129488,
       "percentOfAll": 19.69,
       "stats": {
         "w": {
@@ -734,7 +734,7 @@
         "area": {
           "p10": 64.537,
           "p50": 93.885,
-          "p90": 136.365
+          "p90": 136.364
         },
         "rectangularity": {
           "p10": 0.836,
@@ -763,7 +763,7 @@
         "구로구": 5719,
         "양천구": 4666,
         "강서구": 5677,
-        "종로구": 3093,
+        "종로구": 3096,
         "중구": 1717,
         "용산구": 4624,
         "성북구": 5450,
@@ -781,7 +781,7 @@
       },
       "dimensionMatches": 39605,
       "replacementCandidates": 38524,
-      "parametricCandidates": 50572,
+      "parametricCandidates": 50573,
       "parametricPercentOfArchetype": 39.06,
       "parametricPercentOfAll": 7.69,
       "style": {
@@ -882,7 +882,7 @@
         0.750209,
         -0.864844
       ],
-      "count": 90261,
+      "count": 90262,
       "percentOfAll": 13.73,
       "stats": {
         "w": {
@@ -932,7 +932,7 @@
         "구로구": 2752,
         "양천구": 3342,
         "강서구": 4622,
-        "종로구": 2034,
+        "종로구": 2036,
         "중구": 1047,
         "용산구": 2167,
         "성북구": 5068,
@@ -941,7 +941,7 @@
         "강북구": 5183,
         "도봉구": 3564,
         "동대문구": 4677,
-        "강남구": 3894,
+        "강남구": 3893,
         "노원구": 1808,
         "광진구": 3659,
         "중랑구": 6497,
@@ -950,7 +950,7 @@
       },
       "dimensionMatches": 9628,
       "replacementCandidates": 9556,
-      "parametricCandidates": 89801,
+      "parametricCandidates": 89802,
       "parametricPercentOfArchetype": 99.49,
       "parametricPercentOfAll": 13.66,
       "style": {
@@ -1061,13 +1061,13 @@
         0.50803,
         -0.353936
       ],
-      "count": 53303,
+      "count": 53306,
       "percentOfAll": 8.11,
       "stats": {
         "w": {
           "p10": 10.121,
           "p50": 13.723,
-          "p90": 20.102
+          "p90": 20.101
         },
         "d": {
           "p10": 7.511,
@@ -1080,9 +1080,9 @@
           "p90": 21.6
         },
         "area": {
-          "p10": 76.195,
-          "p50": 129.509,
-          "p90": 263.52
+          "p10": 76.196,
+          "p50": 129.511,
+          "p90": 263.497
         },
         "rectangularity": {
           "p10": 0.881,
@@ -1116,20 +1116,20 @@
         "용산구": 1448,
         "성북구": 2183,
         "서초구": 3327,
-        "성동구": 1755,
+        "성동구": 1756,
         "강북구": 1626,
         "도봉구": 1170,
         "동대문구": 2778,
         "강남구": 5730,
         "노원구": 1035,
         "광진구": 2046,
-        "중랑구": 2154,
-        "송파구": 3009,
+        "중랑구": 2155,
+        "송파구": 3010,
         "강동구": 1763
       },
       "dimensionMatches": 5311,
       "replacementCandidates": 5107,
-      "parametricCandidates": 39316,
+      "parametricCandidates": 39319,
       "parametricPercentOfArchetype": 73.76,
       "parametricPercentOfAll": 5.98,
       "style": {
@@ -1220,7 +1220,7 @@
         -0.564605,
         1.528222
       ],
-      "count": 44574,
+      "count": 44575,
       "percentOfAll": 6.78,
       "stats": {
         "w": {
@@ -1240,8 +1240,8 @@
         },
         "area": {
           "p10": 85.191,
-          "p50": 137.464,
-          "p90": 250.865
+          "p50": 137.468,
+          "p90": 250.863
         },
         "rectangularity": {
           "p10": 0.726,
@@ -1270,7 +1270,7 @@
         "구로구": 1605,
         "양천구": 1381,
         "강서구": 2471,
-        "종로구": 1761,
+        "종로구": 1762,
         "중구": 1040,
         "용산구": 2278,
         "성북구": 1784,
@@ -1389,18 +1389,18 @@
         -1.86359,
         0.187185
       ],
-      "count": 36879,
+      "count": 36902,
       "percentOfAll": 5.61,
       "stats": {
         "w": {
-          "p10": 7.485,
+          "p10": 7.487,
           "p50": 10.874,
           "p90": 15.98
         },
         "d": {
-          "p10": 4.921,
+          "p10": 4.922,
           "p50": 8.022,
-          "p90": 11.275
+          "p90": 11.276
         },
         "h": {
           "p10": 3.5,
@@ -1408,9 +1408,9 @@
           "p90": 10.5
         },
         "area": {
-          "p10": 25.724,
-          "p50": 60.61,
-          "p90": 112.289
+          "p10": 25.732,
+          "p50": 60.613,
+          "p90": 112.283
         },
         "rectangularity": {
           "p10": 0.582,
@@ -1439,7 +1439,7 @@
         "구로구": 1210,
         "양천구": 383,
         "강서구": 719,
-        "종로구": 2831,
+        "종로구": 2855,
         "중구": 1782,
         "용산구": 2322,
         "성북구": 3669,
@@ -1448,15 +1448,15 @@
         "강북구": 2155,
         "도봉구": 878,
         "동대문구": 3202,
-        "강남구": 392,
+        "강남구": 391,
         "노원구": 1555,
         "광진구": 863,
         "중랑구": 1760,
         "송파구": 504,
         "강동구": 714
       },
-      "dimensionMatches": 3085,
-      "replacementCandidates": 2875,
+      "dimensionMatches": 3086,
+      "replacementCandidates": 2876,
       "parametricCandidates": 0,
       "parametricPercentOfArchetype": 0,
       "parametricPercentOfAll": 0,
@@ -1558,7 +1558,7 @@
         0.495153,
         -0.862466
       ],
-      "count": 32751,
+      "count": 32746,
       "percentOfAll": 4.98,
       "stats": {
         "w": {
@@ -1577,9 +1577,9 @@
           "p90": 9.1
         },
         "area": {
-          "p10": 13.99,
+          "p10": 13.987,
           "p50": 24.156,
-          "p90": 50.345
+          "p90": 50.348
         },
         "rectangularity": {
           "p10": 0.899,
@@ -1608,7 +1608,7 @@
         "구로구": 1027,
         "양천구": 754,
         "강서구": 1143,
-        "종로구": 1763,
+        "종로구": 1765,
         "중구": 1118,
         "용산구": 1783,
         "서초구": 941,
@@ -1617,7 +1617,7 @@
         "강북구": 1518,
         "도봉구": 727,
         "동대문구": 2940,
-        "강남구": 933,
+        "강남구": 926,
         "노원구": 1840,
         "광진구": 613,
         "중랑구": 1741,
@@ -1626,7 +1626,7 @@
       },
       "dimensionMatches": 5238,
       "replacementCandidates": 5199,
-      "parametricCandidates": 31645,
+      "parametricCandidates": 31640,
       "parametricPercentOfArchetype": 96.62,
       "parametricPercentOfAll": 4.81,
       "style": {
@@ -1707,7 +1707,7 @@
         -0.201145,
         -0.017319
       ],
-      "count": 62381,
+      "count": 62404,
       "percentOfAll": 9.49,
       "stats": {
         "w": {
@@ -1716,9 +1716,9 @@
           "p90": 13.437
         },
         "d": {
-          "p10": 5.083,
+          "p10": 5.084,
           "p50": 7.504,
-          "p90": 10.201
+          "p90": 10.202
         },
         "h": {
           "p10": 3.5,
@@ -1726,9 +1726,9 @@
           "p90": 3.5
         },
         "area": {
-          "p10": 33.275,
-          "p50": 65.941,
-          "p90": 113.509
+          "p10": 33.272,
+          "p50": 65.948,
+          "p90": 113.508
         },
         "rectangularity": {
           "p10": 0.775,
@@ -1757,7 +1757,7 @@
         "구로구": 2087,
         "양천구": 1088,
         "강서구": 2194,
-        "종로구": 4167,
+        "종로구": 4193,
         "중구": 2234,
         "용산구": 2961,
         "성북구": 6488,
@@ -1766,17 +1766,17 @@
         "강북구": 4123,
         "도봉구": 2019,
         "동대문구": 4817,
-        "강남구": 1183,
+        "강남구": 1180,
         "노원구": 1985,
         "광진구": 1544,
         "중랑구": 2364,
         "송파구": 792,
         "강동구": 818
       },
-      "dimensionMatches": 12886,
-      "replacementCandidates": 10437,
-      "parametricCandidates": 29921,
-      "parametricPercentOfArchetype": 47.96,
+      "dimensionMatches": 12894,
+      "replacementCandidates": 10443,
+      "parametricCandidates": 29925,
+      "parametricPercentOfArchetype": 47.95,
       "parametricPercentOfAll": 4.55,
       "style": {
         "floorHeightM": 3,
@@ -1856,12 +1856,12 @@
         0.581714,
         -0.410211
       ],
-      "count": 37128,
+      "count": 37126,
       "percentOfAll": 5.65,
       "stats": {
         "w": {
           "p10": 14.347,
-          "p50": 18.381,
+          "p50": 18.38,
           "p90": 30.265
         },
         "d": {
@@ -1875,9 +1875,9 @@
           "p90": 15.1
         },
         "area": {
-          "p10": 87.552,
+          "p10": 87.555,
           "p50": 141.22,
-          "p90": 289.845
+          "p90": 289.854
         },
         "rectangularity": {
           "p10": 0.893,
@@ -1915,7 +1915,7 @@
         "강북구": 1414,
         "도봉구": 1239,
         "동대문구": 1250,
-        "강남구": 1575,
+        "강남구": 1573,
         "노원구": 998,
         "광진구": 1313,
         "중랑구": 1458,
@@ -1924,7 +1924,7 @@
       },
       "dimensionMatches": 2795,
       "replacementCandidates": 2655,
-      "parametricCandidates": 28686,
+      "parametricCandidates": 28684,
       "parametricPercentOfArchetype": 77.26,
       "parametricPercentOfAll": 4.36,
       "style": {
@@ -2005,7 +2005,7 @@
         0.427852,
         -0.782479
       ],
-      "count": 33521,
+      "count": 33525,
       "percentOfAll": 5.1,
       "stats": {
         "w": {
@@ -2025,7 +2025,7 @@
         },
         "area": {
           "p10": 17.059,
-          "p50": 35.618,
+          "p50": 35.613,
           "p90": 65.746
         },
         "rectangularity": {
@@ -2055,7 +2055,7 @@
         "구로구": 1391,
         "양천구": 615,
         "강서구": 1397,
-        "종로구": 1890,
+        "종로구": 1895,
         "중구": 1259,
         "용산구": 2251,
         "성북구": 2704,
@@ -2064,16 +2064,16 @@
         "강북구": 1454,
         "도봉구": 788,
         "동대문구": 2429,
-        "강남구": 916,
+        "강남구": 915,
         "노원구": 1781,
         "광진구": 555,
         "중랑구": 1302,
         "송파구": 1127,
         "강동구": 719
       },
-      "dimensionMatches": 3698,
-      "replacementCandidates": 3387,
-      "parametricCandidates": 30256,
+      "dimensionMatches": 3697,
+      "replacementCandidates": 3386,
+      "parametricCandidates": 30258,
       "parametricPercentOfArchetype": 90.26,
       "parametricPercentOfAll": 4.6,
       "style": {
@@ -2154,18 +2154,18 @@
         0.34879,
         -0.507773
       ],
-      "count": 25138,
+      "count": 25103,
       "percentOfAll": 3.82,
       "stats": {
         "w": {
-          "p10": 7.815,
+          "p10": 7.816,
           "p50": 11.204,
-          "p90": 16.22
+          "p90": 16.224
         },
         "d": {
-          "p10": 5.071,
+          "p10": 5.073,
           "p50": 7.906,
-          "p90": 11.141
+          "p90": 11.142
         },
         "h": {
           "p10": 3.5,
@@ -2173,9 +2173,9 @@
           "p90": 7.9
         },
         "area": {
-          "p10": 39.149,
-          "p50": 81.727,
-          "p90": 157.513
+          "p10": 39.168,
+          "p50": 81.744,
+          "p90": 157.525
         },
         "rectangularity": {
           "p10": 0.845,
@@ -2204,11 +2204,11 @@
         "구로구": 764,
         "양천구": 489,
         "강서구": 790,
-        "종로구": 2499,
+        "종로구": 2467,
         "중구": 1921,
         "용산구": 1712,
         "서초구": 628,
-        "성동구": 1112,
+        "성동구": 1111,
         "성북구": 1508,
         "강북구": 865,
         "도봉구": 541,
@@ -2216,14 +2216,14 @@
         "강남구": 785,
         "노원구": 539,
         "광진구": 690,
-        "중랑구": 763,
-        "송파구": 548,
+        "중랑구": 762,
+        "송파구": 547,
         "강동구": 411
       },
       "dimensionMatches": 2194,
       "replacementCandidates": 2101,
-      "parametricCandidates": 19124,
-      "parametricPercentOfArchetype": 76.08,
+      "parametricCandidates": 19106,
+      "parametricPercentOfArchetype": 76.11,
       "parametricPercentOfAll": 2.91,
       "style": {
         "floorHeightM": 3.5,
@@ -2303,18 +2303,18 @@
         -1.365531,
         0.496141
       ],
-      "count": 22898,
+      "count": 22864,
       "percentOfAll": 3.48,
       "stats": {
         "w": {
-          "p10": 10.089,
-          "p50": 14.566,
+          "p10": 10.093,
+          "p50": 14.568,
           "p90": 23.621
         },
         "d": {
           "p10": 7.243,
-          "p50": 10.562,
-          "p90": 16.321
+          "p50": 10.564,
+          "p90": 16.322
         },
         "h": {
           "p10": 3.5,
@@ -2322,12 +2322,12 @@
           "p90": 14.3
         },
         "area": {
-          "p10": 57.473,
-          "p50": 116.921,
-          "p90": 256.301
+          "p10": 57.51,
+          "p50": 116.979,
+          "p90": 256.328
         },
         "rectangularity": {
-          "p10": 0.623,
+          "p10": 0.624,
           "p50": 0.763,
           "p90": 0.853
         },
@@ -2347,30 +2347,30 @@
         "은평구": 728,
         "마포구": 1412,
         "영등포구": 1183,
-        "동작구": 824,
+        "동작구": 823,
         "관악구": 870,
         "금천구": 447,
         "구로구": 731,
         "양천구": 472,
         "강서구": 697,
-        "종로구": 2132,
+        "종로구": 2101,
         "중구": 1587,
         "용산구": 1329,
         "서초구": 628,
         "성동구": 899,
-        "성북구": 1170,
+        "성북구": 1169,
         "강북구": 738,
         "도봉구": 433,
         "동대문구": 1379,
-        "강남구": 1051,
+        "강남구": 1050,
         "노원구": 559,
         "광진구": 793,
         "중랑구": 786,
         "송파구": 632,
         "강동구": 549
       },
-      "dimensionMatches": 1076,
-      "replacementCandidates": 868,
+      "dimensionMatches": 1083,
+      "replacementCandidates": 871,
       "parametricCandidates": 31,
       "parametricPercentOfArchetype": 0.14,
       "parametricPercentOfAll": 0,
@@ -2452,18 +2452,18 @@
         -0.763764,
         1.645053
       ],
-      "count": 16038,
+      "count": 16041,
       "percentOfAll": 2.44,
       "stats": {
         "w": {
           "p10": 16.567,
-          "p50": 26.77,
-          "p90": 54.393
+          "p50": 26.763,
+          "p90": 54.392
         },
         "d": {
-          "p10": 10.947,
-          "p50": 16.989,
-          "p90": 32.384
+          "p10": 10.948,
+          "p50": 16.99,
+          "p90": 32.38
         },
         "h": {
           "p10": 12,
@@ -2471,9 +2471,9 @@
           "p90": 50.6
         },
         "area": {
-          "p10": 164.245,
-          "p50": 364.817,
-          "p90": 1255.009
+          "p10": 164.256,
+          "p50": 364.699,
+          "p90": 1254.656
         },
         "rectangularity": {
           "p10": 0.65,
@@ -2496,18 +2496,18 @@
         "은평구": 528,
         "마포구": 845,
         "영등포구": 966,
-        "동작구": 492,
+        "동작구": 493,
         "관악구": 539,
         "금천구": 413,
         "구로구": 651,
         "양천구": 479,
         "강서구": 811,
-        "종로구": 611,
+        "종로구": 612,
         "중구": 969,
         "용산구": 657,
         "서초구": 1294,
         "성동구": 325,
-        "성북구": 395,
+        "성북구": 396,
         "강북구": 230,
         "도봉구": 236,
         "동대문구": 462,
@@ -2518,8 +2518,8 @@
         "송파구": 747,
         "강동구": 430
       },
-      "dimensionMatches": 458,
-      "replacementCandidates": 282,
+      "dimensionMatches": 460,
+      "replacementCandidates": 283,
       "parametricCandidates": 332,
       "parametricPercentOfArchetype": 2.07,
       "parametricPercentOfAll": 0.05,
@@ -2601,17 +2601,17 @@
         0.450846,
         -0.337978
       ],
-      "count": 13880,
+      "count": 13879,
       "percentOfAll": 2.11,
       "stats": {
         "w": {
-          "p10": 16.955,
+          "p10": 16.957,
           "p50": 26.919,
-          "p90": 50.667
+          "p90": 50.669
         },
         "d": {
-          "p10": 5.84,
-          "p50": 9.13,
+          "p10": 5.841,
+          "p50": 9.131,
           "p90": 15.019
         },
         "h": {
@@ -2620,9 +2620,9 @@
           "p90": 17.8
         },
         "area": {
-          "p10": 97.329,
-          "p50": 242.607,
-          "p90": 617.955
+          "p10": 97.353,
+          "p50": 242.616,
+          "p90": 617.967
         },
         "rectangularity": {
           "p10": 0.853,
@@ -2651,7 +2651,7 @@
         "구로구": 618,
         "양천구": 412,
         "강서구": 797,
-        "종로구": 517,
+        "종로구": 516,
         "중구": 552,
         "용산구": 803,
         "서초구": 1305,
@@ -2670,7 +2670,7 @@
       "dimensionMatches": 641,
       "replacementCandidates": 576,
       "parametricCandidates": 9873,
-      "parametricPercentOfArchetype": 71.13,
+      "parametricPercentOfArchetype": 71.14,
       "parametricPercentOfAll": 1.5,
       "style": {
         "floorHeightM": 3.5,
@@ -3644,28 +3644,28 @@
         -0.354475,
         0.741212
       ],
-      "count": 2634,
+      "count": 2630,
       "percentOfAll": 0.4,
       "stats": {
         "w": {
-          "p10": 13.107,
-          "p50": 24.59,
-          "p90": 42.896
+          "p10": 13.121,
+          "p50": 24.598,
+          "p90": 42.911
         },
         "d": {
-          "p10": 8.548,
-          "p50": 15.529,
-          "p90": 27.925
+          "p10": 8.566,
+          "p50": 15.536,
+          "p90": 27.948
         },
         "h": {
           "p10": 3.8,
           "p50": 12,
-          "p90": 22.3
+          "p90": 22.31
         },
         "area": {
-          "p10": 107.546,
-          "p50": 326.688,
-          "p90": 858.06
+          "p10": 107.792,
+          "p50": 327.197,
+          "p90": 858.353
         },
         "rectangularity": {
           "p10": 0.682,
@@ -3703,7 +3703,7 @@
         "강북구": 116,
         "도봉구": 89,
         "동대문구": 119,
-        "강남구": 97,
+        "강남구": 93,
         "노원구": 111,
         "광진구": 78,
         "중랑구": 92,
@@ -3712,8 +3712,8 @@
       },
       "dimensionMatches": 85,
       "replacementCandidates": 61,
-      "parametricCandidates": 859,
-      "parametricPercentOfArchetype": 32.61,
+      "parametricCandidates": 857,
+      "parametricPercentOfArchetype": 32.59,
       "parametricPercentOfAll": 0.13,
       "style": {
         "floorHeightM": 3.5,
@@ -3794,7 +3794,7 @@
         0.048792,
         0.85772
       ],
-      "count": 121136,
+      "count": 121138,
       "stats": {
         "w": {
           "p10": 10.304,
@@ -3818,7 +3818,7 @@
         },
         "area": {
           "p10": 76.804,
-          "p50": 113.952,
+          "p50": 113.951,
           "p90": 202.657
         },
         "rectangularity": {
@@ -3922,7 +3922,7 @@
         "maxTriangles": 300
       },
       "activatedAdditional": 31696,
-      "estimatedAdditional": 87813,
+      "estimatedAdditional": 87815,
       "estimatedAdditionalPercentOfAll": 13.35,
       "estimatedAdditionalPercentOfResidual": 23.03
     },
@@ -3938,7 +3938,7 @@
         0.51633,
         -0.580054
       ],
-      "count": 46111,
+      "count": 46115,
       "stats": {
         "w": {
           "p10": 8.03,
@@ -3961,7 +3961,7 @@
           "p90": 5
         },
         "area": {
-          "p10": 35,
+          "p10": 35.002,
           "p50": 80.542,
           "p90": 147.092
         },
@@ -3979,13 +3979,13 @@
       "fittedDimensions": {
         "w": {
           "p10": 7.7,
-          "p50": 11.089,
+          "p50": 11.09,
           "p90": 16.936
         },
         "d": {
           "p10": 4.015,
           "p50": 7.373,
-          "p90": 9.913
+          "p90": 9.912
         },
         "h": {
           "p10": 3.5,
@@ -4066,7 +4066,7 @@
         "maxTriangles": 300
       },
       "activatedAdditional": 12130,
-      "estimatedAdditional": 33931,
+      "estimatedAdditional": 33935,
       "estimatedAdditionalPercentOfAll": 5.16,
       "estimatedAdditionalPercentOfResidual": 8.9
     },
@@ -4082,17 +4082,17 @@
         0.215969,
         0.026188
       ],
-      "count": 49231,
+      "count": 49176,
       "stats": {
         "w": {
-          "p10": 9.35,
-          "p50": 12.944,
-          "p90": 18.742
+          "p10": 9.351,
+          "p50": 12.945,
+          "p90": 18.741
         },
         "d": {
-          "p10": 6.399,
-          "p50": 9.443,
-          "p90": 13.338
+          "p10": 6.4,
+          "p50": 9.444,
+          "p90": 13.34
         },
         "h": {
           "p10": 3.5,
@@ -4105,12 +4105,12 @@
           "p90": 5
         },
         "area": {
-          "p10": 53.951,
-          "p50": 105.243,
-          "p90": 197.963
+          "p10": 53.985,
+          "p50": 105.28,
+          "p90": 198.038
         },
         "rectangularity": {
-          "p10": 0.717,
+          "p10": 0.718,
           "p50": 0.877,
           "p90": 0.97
         },
@@ -4124,11 +4124,11 @@
         "w": {
           "p10": 9.204,
           "p50": 12.639,
-          "p90": 17.98
+          "p90": 17.979
         },
         "d": {
-          "p10": 6.322,
-          "p50": 9.263,
+          "p10": 6.323,
+          "p50": 9.264,
           "p90": 12.601
         },
         "h": {
@@ -4210,9 +4210,9 @@
         "maxTriangles": 300
       },
       "activatedAdditional": 0,
-      "estimatedAdditional": 27523,
-      "estimatedAdditionalPercentOfAll": 4.19,
-      "estimatedAdditionalPercentOfResidual": 7.22
+      "estimatedAdditional": 27507,
+      "estimatedAdditionalPercentOfAll": 4.18,
+      "estimatedAdditionalPercentOfResidual": 7.21
     },
     {
       "id": 24,
@@ -4226,12 +4226,12 @@
         -0.589604,
         0.213901
       ],
-      "count": 93851,
+      "count": 93898,
       "stats": {
         "w": {
-          "p10": 6.641,
+          "p10": 6.642,
           "p50": 10.277,
-          "p90": 13.86
+          "p90": 13.861
         },
         "d": {
           "p10": 4.515,
@@ -4249,9 +4249,9 @@
           "p90": 2
         },
         "area": {
-          "p10": 24.675,
+          "p10": 24.68,
           "p50": 63.393,
-          "p90": 106.14
+          "p90": 106.146
         },
         "rectangularity": {
           "p10": 0.654,
@@ -4268,10 +4268,10 @@
         "w": {
           "p10": 5.812,
           "p50": 9.915,
-          "p90": 12.758
+          "p90": 12.759
         },
         "d": {
-          "p10": 4.284,
+          "p10": 4.285,
           "p50": 7.723,
           "p90": 10.134
         },
@@ -4354,7 +4354,7 @@
         "maxTriangles": 300
       },
       "activatedAdditional": 18721,
-      "estimatedAdditional": 36941,
+      "estimatedAdditional": 36949,
       "estimatedAdditionalPercentOfAll": 5.62,
       "estimatedAdditionalPercentOfResidual": 9.69
     },
@@ -4394,7 +4394,7 @@
         },
         "area": {
           "p10": 136.97,
-          "p50": 282.244,
+          "p50": 282.265,
           "p90": 894.504
         },
         "rectangularity": {
@@ -4411,13 +4411,13 @@
       "fittedDimensions": {
         "w": {
           "p10": 14.832,
-          "p50": 22.434,
-          "p90": 46.443
+          "p50": 22.438,
+          "p90": 46.436
         },
         "d": {
           "p10": 8.311,
-          "p50": 12.274,
-          "p90": 20.605
+          "p50": 12.27,
+          "p90": 20.604
         },
         "h": {
           "p10": 7.8,
@@ -4498,7 +4498,7 @@
         "maxTriangles": 300
       },
       "activatedAdditional": 0,
-      "estimatedAdditional": 10292,
+      "estimatedAdditional": 10294,
       "estimatedAdditionalPercentOfAll": 1.57,
       "estimatedAdditionalPercentOfResidual": 2.7
     },
@@ -5090,22 +5090,22 @@
         0.016512,
         0.945785
       ],
-      "count": 1931,
+      "count": 1929,
       "stats": {
         "w": {
-          "p10": 16.118,
-          "p50": 27.14,
-          "p90": 45.626
+          "p10": 16.146,
+          "p50": 27.167,
+          "p90": 45.632
         },
         "d": {
           "p10": 10.383,
-          "p50": 17.21,
+          "p50": 17.234,
           "p90": 29.87
         },
         "h": {
-          "p10": 6.1,
+          "p10": 6.36,
           "p50": 13,
-          "p90": 23.1
+          "p90": 23.12
         },
         "floors": {
           "p10": 2,
@@ -5113,9 +5113,9 @@
           "p90": 7
         },
         "area": {
-          "p10": 149.28,
-          "p50": 381.701,
-          "p90": 931.77
+          "p10": 149.271,
+          "p50": 382.22,
+          "p90": 931.922
         },
         "rectangularity": {
           "p10": 0.656,
@@ -5130,14 +5130,14 @@
       },
       "fittedDimensions": {
         "w": {
-          "p10": 14.283,
-          "p50": 24.203,
-          "p90": 38.448
+          "p10": 14.279,
+          "p50": 24.226,
+          "p90": 38.459
         },
         "d": {
-          "p10": 9.428,
-          "p50": 14.827,
-          "p90": 23.474
+          "p10": 9.423,
+          "p50": 14.828,
+          "p90": 23.492
         },
         "h": {
           "p10": 4,
@@ -5217,8 +5217,8 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 463,
-      "estimatedAdditional": 867,
+      "activatedAdditional": 461,
+      "estimatedAdditional": 865,
       "estimatedAdditionalPercentOfAll": 0.13,
       "estimatedAdditionalPercentOfResidual": 0.23
     },
@@ -5939,19 +5939,19 @@
       "name": "ㄱ자 복합형 39",
       "kind": 2,
       "status": "ready",
-      "count": 858,
+      "count": 856,
       "safetyAccepted": 280,
       "activatedAdditional": 280,
       "stats": {
         "w": {
-          "p10": 8.59,
+          "p10": 8.589,
           "p50": 10.612,
-          "p90": 17.756
+          "p90": 17.779
         },
         "d": {
-          "p10": 6.549,
-          "p50": 8.844,
-          "p90": 13.602
+          "p10": 6.548,
+          "p50": 8.846,
+          "p90": 13.606
         },
         "h": {
           "p10": 3.5,
@@ -5964,9 +5964,9 @@
           "p90": 4
         },
         "area": {
-          "p10": 34.553,
+          "p10": 34.442,
           "p50": 55.86,
-          "p90": 134.616
+          "p90": 134.861
         },
         "rectangularity": {
           "p10": 0.536,
@@ -6043,7 +6043,7 @@
       "name": "ㄱ자 복합형 40",
       "kind": 2,
       "status": "ready",
-      "count": 6737,
+      "count": 6736,
       "safetyAccepted": 1828,
       "activatedAdditional": 1828,
       "stats": {
@@ -7736,11 +7736,11 @@
     }
   ],
   "storefrontProtection": {
-    "removed": 321249,
+    "removed": 321247,
     "byReason": {
-      "commercial": 88240,
+      "commercial": 88217,
       "storefront": 22259,
-      "sign": 210750
+      "sign": 210771
     },
     "percentagePoints": 48.85
   },
