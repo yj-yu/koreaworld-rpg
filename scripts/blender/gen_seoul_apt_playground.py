@@ -1,14 +1,14 @@
 """
-scripts/blender/gen_seoul_apt_playground.py — [BLDG-B97] Low-poly Korean apartment-complex playground (Blender 4.x headless)
+scripts/blender/gen_seoul_apt_playground.py, [BLDG-B97] Low-poly Korean apartment-complex playground (Blender 4.x headless)
 
 Generates public/models/apt-playground.glb: one vertex-coloured (COLOR_0) mesh, 1:1 metres, Y-up
 (Blender (x, y, z) -> Three.js (x, z, -y)). Target: under 700 tris and about 30 KB.
 
 Reference pad REF_X × REF_Y = 12 × 9 m, long axis = local +X. Rows scale it to the OSM leisure=playground rectangle
-within about 0.8–1.3× (scripts/bake-apt-yards.mjs), so the equipment stays near its real size.
+within about 0.8~1.3× (scripts/bake-apt-yards.mjs), so the equipment stays near its real size.
 Position = OSM (real, ODbL). Contents = typical Korean apartment playground, estimated / procedural, not surveyed:
   - Rubber (urethane) safety mat top at y = +0.05 m on a terrace: concrete retaining-wall skirt down to −1.05 m (rows sit at the highest
-    ground under the pad and allow up to 1.0 m range — sloped complexes terrace their playgrounds).
+    ground under the pad and allow up to 1.0 m range, sloped complexes terrace their playgrounds).
   - Low concrete curb ring, 0.2 m wide, +0.12 m.
   - Combination play tower (−X half): 1.6 m square deck at 1.2 m on four yellow posts, red pyramid roof to 2.9 m,
     blue slide down to the mat towards +Y, short climbing ramp towards −Y.

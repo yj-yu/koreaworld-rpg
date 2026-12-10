@@ -2,9 +2,9 @@
 <!-- 어떤 동네 명소,건물색,캠퍼스,기능을 추가하거나 수정했는지 간단히 적어 주세요. -->
 
 ## 기여 트랙 (Contribution Track)
-- [ ] **Track 1/2 — 월드 데이터 기여** (`contributions/{places,buildings}/<id>.json` + `npm run contrib:build`)
-- [ ] **Track 3 — 대학 캠퍼스 / 3D GLB 특화 구역** (`contributions/zones/<id>.json` + `public/zones/`)
-- [ ] **Track 4 — 코어 엔진 / 히어로 랜드마크 / AI 시민 / UI 코드** (`src/`, `scripts/`, `tests/`)
+- [ ] **Track 1/2, 월드 데이터 기여** (`contributions/{places,buildings}/<id>.json` + `npm run contrib:build`)
+- [ ] **Track 3, 대학 캠퍼스 / 3D GLB 특화 구역** (`contributions/zones/<id>.json` + `public/zones/`)
+- [ ] **Track 4, 코어 엔진 / 히어로 랜드마크 / AI 시민 / UI 코드** (`src/`, `scripts/`, `tests/`)
 - [ ] **문서 / CI / 개발자 도구 개선**
 
 ## 위치 또는 스크린샷 (Location / Screenshot)

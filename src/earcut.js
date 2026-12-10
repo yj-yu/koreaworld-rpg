@@ -1,7 +1,7 @@
 /* eslint-disable */
 // copy of mapbox/earcut version 3.0.2
 // https://github.com/mapbox/earcut/tree/v3.0.2 (ISC License)
-// [T41] 구멍 처리 함수(eliminateHoles,eliminateHole,findHoleBridge,sectorContainsSector,compareXYSlope,getLeftmost) 제거 — 워커는 earcut(P, null, 2)만 호출
+// [T41] 구멍 처리 함수(eliminateHoles,eliminateHole,findHoleBridge,sectorContainsSector,compareXYSlope,getLeftmost) 제거, 워커는 earcut(P, null, 2)만 호출
 
 const { min, max, sign } = Math;
 

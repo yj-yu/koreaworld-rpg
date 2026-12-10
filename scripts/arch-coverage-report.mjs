@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // [ARCH-COV] 아키타입 미커버 건물군 집계: 청크 건물 중 arch-inst 레코드가 없는 동을 용도,높이,평면,도로 접촉으로 묶어 상위 군을 보고한다.
-// 도로 접촉 = 원본 건물의 최소 외접 사각형(MBR)이 ARCH-4 도로 포장 폭(전폭,사각 끝)과 겹침 — 인스턴스 MBR도 같은 검사로 탈락한다.
+// 도로 접촉 = 원본 건물의 최소 외접 사각형(MBR)이 ARCH-4 도로 포장 폭(전폭,사각 끝)과 겹침, 인스턴스 MBR도 같은 검사로 탈락한다.
 // 사용: node scripts/arch-coverage-report.mjs [--json out.json]
 import fs from 'node:fs';
 import path from 'node:path';

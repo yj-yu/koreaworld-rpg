@@ -1,11 +1,11 @@
 """
-scripts/blender/gen_seoul_road_racing.py — Blender 4.0.2 Headless Seoul Road-Racing Infrastructure Pack (Push 10)
+scripts/blender/gen_seoul_road_racing.py, Blender 4.0.2 Headless Seoul Road-Racing Infrastructure Pack (Push 10)
 
 Generates 3 compact, authentic Korean highway & street-racing 3D assets (1:1 meters,
 Three.js Y-up via export_yup=True; Blender (x, y, z) -> Three.js (x, z, -y)):
-  1. public/models/highway-gantry.glb  — Seoul expressway overhead green direction portal gantry (21m span, 6.25m clearance)
-  2. public/models/curve-chevron.glb   — Korean amber-yellow & matte-black curve-warning chevron sign (갈매기 표지판)
-  3. public/models/road-delineator.glb — 6m modular galvanized W-beam guardrail + Korean orange reflector delineators (가드레일 & 시선유도봉)
+  1. public/models/highway-gantry.glb, Seoul expressway overhead green direction portal gantry (21m span, 6.25m clearance)
+  2. public/models/curve-chevron.glb, Korean amber-yellow & matte-black curve-warning chevron sign (갈매기 표지판)
+  3. public/models/road-delineator.glb, 6m modular galvanized W-beam guardrail + Korean orange reflector delineators (가드레일 & 시선유도봉)
 
 All 3 models:
   - Single merged mesh 'Asset' per GLB (< 750 tris, < 40 KB each) for 1 InstancedMesh Draw Call per type

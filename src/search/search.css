@@ -39,7 +39,7 @@
 #sw-list em span:empty{display:none}
 #sw-list>[data-c=e] em span{background:rgba(3,199,90,.24);color:#86efac}
 #sw-list>[data-c=o] em span{background:rgba(14,165,233,.24);color:#7dd3fc}
-#sw-list:empty::after{content:'검색 결과가 없어요 — 네이버,카카오,구글 지도 URL이나 좌표를 붙여넣어 보세요';display:block;padding:22px 14px;text-align:center;color:#94a3b8;font-size:13px}
+#sw-list:empty::after{content:'검색 결과가 없어요. 네이버,카카오,구글 지도 URL이나 좌표를 붙여넣어 보세요';display:block;padding:22px 14px;text-align:center;color:#94a3b8;font-size:13px}
 .sw-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 14px;border-top:1px solid rgba(148,163,184,.16);background:rgba(9,14,24,.7)}
 .sw-cur{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:#94a3b8;min-width:0}
 .sw-links{display:flex;gap:6px;flex-wrap:wrap;align-items:center}

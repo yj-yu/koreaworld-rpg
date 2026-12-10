@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * flatten-school-yards.mjs — [BLDG-B86] Flatten terrain inside school playground rectangles (data step, runtime JS 0 B).
+ * flatten-school-yards.mjs, [BLDG-B86] Flatten terrain inside school playground rectangles (data step, runtime JS 0 B).
  *
  * Input: manifest.playgrounds rows [x, z, t, L, g(, n)] from build-playgrounds.mjs (with B85 these are the OSM field rectangle).
  * Rule, per terrain vertex (DEM tile, 10 m, halo vertices included):
@@ -9,7 +9,7 @@
  *   2. Target height T = median of runtime heightAt on a 9×5 grid inside the rectangle, taken before any change.
  *   3. Weight w by distance d outside the rectangle (box distance in local coordinates):
  *      d ≤ 10 m gives w = 1 (flat; the 10 m margin keeps every terrain triangle under the plate flat);
- *      10–30 m eases from 1 to 0 (smoothstep), so the edge joins the surrounding ground gradually; beyond that w = 0.
+ *      10~30 m eases from 1 to 0 (smoothstep), so the edge joins the surrounding ground gradually; beyond that w = 0.
  *      New height = orig + (T − orig),w. Overlapping rows take the largest w, ties to the earlier row in sorted order.
  *   0. Only rows whose 9×5 ground range is ≤ 4 m are flattened (others are terraced or on a slope). A vertex whose change would exceed 4 m is an embankment and is kept.
  *   4. Never touched (orig height kept, lead rule): vertices within road half-width + 0.5 m of a road centreline, or inside
@@ -21,7 +21,7 @@
  *
  * [B90] --terraced: a second, one-off pass for terraced yards (run after bake-school-yard). Rows whose 9×5 range is above 4 m and at most
  *   TMAX = 6 m, and that have no school-yard plate within 30 m (public/chunks/bake.json, slot 31), are flattened with the same rule, except that
- *   a vertex may move up to TMAX (an embankment on the 10–30 m eased edge). Vertices inside any existing plate rectangle + 30 m are never
+ *   a vertex may move up to TMAX (an embankment on the 10~30 m eased edge). Vertices inside any existing plate rectangle + 30 m are never
  *   touched, so plated yards keep their ground. Road and building vertices are kept as before. Then run build-playgrounds, bake-school-yard and
  *   trim-school-cover (which loops to its fixed point). Like the first pass it is run once; a second --terraced run would pick up the next rows.
  *
@@ -111,6 +111,6 @@ for (const k of touched.sort()) {
   }
   if (ch) { tilesChanged++; vChanged += ch; out.push([f, encodeTerrainTile({ tx, tz, cell: T.cell, n: T.n, halo: T.halo, heights: H, cover: T.cover })]); }
 }
-console.log(`[flatten-school-yards] rows ${rows.length} (range ${TERR ? MAXR + '–' + TMAX : '≤ ' + MAXR} m${TERR ? ', terraced pass' : ''}), tiles ${tilesChanged}, vertices changed ${vChanged} (kept for road/building ${vKept}), max change ${maxD.toFixed(1)} m, estimated`);
+console.log(`[flatten-school-yards] rows ${rows.length} (range ${TERR ? MAXR + '-' + TMAX : '≤ ' + MAXR} m${TERR ? ', terraced pass' : ''}), tiles ${tilesChanged}, vertices changed ${vChanged} (kept for road/building ${vKept}), max change ${maxD.toFixed(1)} m, estimated`);
 if (CHECK) process.exit(tilesChanged ? 1 : 0);
 for (const [f, b] of out) fs.writeFileSync(f, Buffer.from(b));

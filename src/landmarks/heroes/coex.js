@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — coex (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, coex (src/landmarks/index.js에서 무변경 이전)
 
 export function buildCoex(A) {
   const ry = 0.32, cs = Math.cos(ry), sn = Math.sin(ry);
@@ -14,7 +14,7 @@ export function buildCoex(A) {
   A.curvedShell('metal', -18, 22.2, -20, 98, 74, 1.8, 12, 8, ry, (u, v) => Math.sin(u * 6.2) * 3.8 + Math.cos(v * 4.5) * 2.2, 0xdce4ec);
   A.box('glow', -18, 20.6, -20, 84, 0.65, 2.2, ry, 0xe0f2fe);
 
-  // 남동측: 트레이드타워 (228m, dx=+72, dz=+84) — 4단 계단식 셋백 + 8각 수직 핀 + 기계층 띠 + 야간 크라운
+  // 남동측: 트레이드타워 (228m, dx=+72, dz=+84), 4단 계단식 셋백 + 8각 수직 핀 + 기계층 띠 + 야간 크라운
   const tx = 72, tz = 84;
   A.box('stone', tx, -6, tz, 48, 9, 48, ry, 0xc2cad2);
   const tiers = [

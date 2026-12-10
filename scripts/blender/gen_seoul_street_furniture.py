@@ -1,12 +1,12 @@
 """
-scripts/blender/gen_seoul_street_furniture.py — Blender 4.0.2 Headless Seoul Street Furniture & Ddareungi Pack (Push 11: R04 + R06)
+scripts/blender/gen_seoul_street_furniture.py, Blender 4.0.2 Headless Seoul Street Furniture & Ddareungi Pack (Push 11: R04 + R06)
 
 Generates 4 crisp, pedestrian-eye-level (1.65m) Seoul street-furniture & public-bike GLB assets
 (1:1 meters, Three.js Y-up via export_yup=True; Blender (x, y, z) -> Three.js (x, z, -y)):
-  1. public/models/seoul-bollard-fence.glb — 3m Seoul Design pedestrian safety railing + twin granite/elastic bollards (< 25 KB, < 450 tris)
-  2. public/models/seoul-hydrant.glb       — Korean crimson curbside pillar fire hydrant with brass/silver nozzles (< 22 KB, < 450 tris)
-  3. public/models/seoul-tree-grate.glb    — 1.44m cast-iron & granite Seoul street-tree protective grate (< 18 KB, < 260 tris)
-  4. public/models/ddareungi-station.glb   — 5.2m Seoul Ddareungi bike rental station + kiosk + 3 docked green/white bikes (< 38 KB, < 750 tris)
+  1. public/models/seoul-bollard-fence.glb, 3m Seoul Design pedestrian safety railing + twin granite/elastic bollards (< 25 KB, < 450 tris)
+  2. public/models/seoul-hydrant.glb, Korean crimson curbside pillar fire hydrant with brass/silver nozzles (< 22 KB, < 450 tris)
+  3. public/models/seoul-tree-grate.glb, 1.44m cast-iron & granite Seoul street-tree protective grate (< 18 KB, < 260 tris)
+  4. public/models/ddareungi-station.glb, 5.2m Seoul Ddareungi bike rental station + kiosk + 3 docked green/white bikes (< 38 KB, < 750 tris)
 
 Conventions:
   - Single merged mesh 'Asset' per GLB (1 InstancedMesh Draw Call per type)
@@ -613,7 +613,7 @@ def build_ddareungi_station():
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
-    # Authentic Seoul Bike (따릉이) palette — emerald linear diff < 0.36 < 0.50 (no accidental green beacon!)
+    # Authentic Seoul Bike (따릉이) palette, emerald linear diff < 0.36 < 0.50 (no accidental green beacon!)
     EMERALD    = (0.06, 0.66, 0.39)  # Iconic Seoul Ddareungi green (#0fa863); backlit at z=1.64..2.02 (hM)
     EMERALD_LT = (0.14, 0.74, 0.47)  # Lighter mint-green front basket
     PEARL_WHT  = (0.86, 0.88, 0.87)  # Kiosk pylon & step-through bike frame (lin < 0.75, no rM/hM glow!)
@@ -659,7 +659,7 @@ def build_ddareungi_station():
     add_part(bm, cmap, make_quad_xz(kx - 0.18, kx + 0.18, 1.67, 1.71, ky - 0.135, -1.0), LCD_CYAN)
     add_part(bm, cmap, make_quad_xz(kx - 0.12, kx + 0.12, 0.88, 1.02, ky - 0.126, -1.0), EMERALD)
 
-    # 3) 5 Metallic Docking Stands (x = -1.35, -0.45, +0.45, +1.35, +2.25 — 0.90m spacing) + LED dock-status pips!
+    # 3) 5 Metallic Docking Stands (x = -1.35, -0.45, +0.45, +1.35, +2.25~0.90m spacing) + LED dock-status pips!
     slot_xs = (-1.35, -0.45, 0.45, 1.35, 2.25)
     for sx in slot_xs:
         add_part(bm, cmap, make_cyl(0.042, 0.040, 0.74, 3, (sx, 0.52, 0.40), cap=False), STEEL_LT, smooth=True)

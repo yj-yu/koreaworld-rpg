@@ -1,4 +1,4 @@
-// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더 — namsan-tower (src/landmarks/index.js에서 무변경 이전)
+// [SENTINEL-08] 히어로 랜드마크 근접 지연 로드 빌더, namsan-tower (src/landmarks/index.js에서 무변경 이전)
 
 export function buildNamsanTower(A) {
   // 남산 팔각광장 다단 기단 (-8m 급경사 스커트) + 전망 테라스
@@ -6,7 +6,7 @@ export function buildNamsanTower(A) {
   A.frustum('glass', 0, 3, 0, 22, 22, 20.5, 20.5, 11.5, 8, 0, 0x88a4c0, 3.0, 3.8);
   A.box('stone', 0, 14.5, 0, 37, 1.8, 37, 0, 0xd8d2c6);
   A.box('glow', 0, 14.2, 0, 37.4, 0.45, 37.4, 0, 0xffe0a3);
-  // 팔각정 (광장 서남측 — 화강석 기단 + 8주홍 기둥 + 곡선 팔각 기와지붕)
+  // 팔각정 (광장 서남측, 화강석 기단 + 8주홍 기둥 + 곡선 팔각 기와지붕)
   A.frustum('stone', -24, 1.5, 18, 9.4, 9.4, 9.0, 9.0, 1.8, 8, 0, 0xd4cec2);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
@@ -25,7 +25,7 @@ export function buildNamsanTower(A) {
     }
   }
 
-  // 다단 캔틸레버 전망대 포드 (136~175m) — 16개 방사형 강철 캔틸레버 핀 + T1~T5 유리층 + 회전 레스토랑
+  // 다단 캔틸레버 전망대 포드 (136~175m), 16개 방사형 강철 캔틸레버 핀 + T1~T5 유리층 + 회전 레스토랑
   A.frustum('metal', 0, 136, 0, 5.5, 5.5, 19.2, 19.2, 8.2, 16, 0, 0xc2ccd6, 0, 0, false, false);
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
@@ -42,7 +42,7 @@ export function buildNamsanTower(A) {
   A.frustum('glass', 0, 168.4, 0, 13.8, 13.8, 12.6, 12.6, 5.6, 16, 0, 0x86b2da, 2.2, 3.0);
   A.frustum('glow', 0, 174.0, 0, 13.0, 13.0, 13.0, 13.0, 0.9, 16, 0, 0x34d399);
 
-  // 4각 개방형 강철 격자 송신 철탑 마스트 (174~237m) — X자 브레이싱 + 방송 안테나 링 + 야간 발광축
+  // 4각 개방형 강철 격자 송신 철탑 마스트 (174~237m), X자 브레이싱 + 방송 안테나 링 + 야간 발광축
   const mastTiers = 5;
   const mastY0 = 174.8, mastH = 42;
   const mRad = t => 3.5 * (1 - t * 0.66);

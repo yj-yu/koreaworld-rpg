@@ -1,4 +1,4 @@
-// R02 가로등 보도 스냅 회귀 테스트 — 차도 침범 0건, 교차로 진입부 회피, 교량 제외, 간격/상한
+// R02 가로등 보도 스냅 회귀 테스트, 차도 침범 0건, 교차로 진입부 회피, 교량 제외, 간격/상한
 // 사용: node tests/streetlights.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -36,7 +36,7 @@ for (const p of lamps) {
   // 지반 밀착: 보도 연석 높이(+0.42~0.44)만큼만 지형 위
   const dy = p.y - slope(p.x, p.z);
   assert.ok(dy > 0.4 && dy < 0.45, `ground snap drift ${dy}`);
-  // 헤드는 암 길이만큼 차도 쪽 — 자기 기준 도로에 더 가까워야 함
+  // 헤드는 암 길이만큼 차도 쪽, 자기 기준 도로에 더 가까워야 함
   assert.ok(Math.abs(Math.hypot(p.hx - p.x, p.hz - p.z) - ARM) < 1e-6, 'arm offset');
   assert.ok(Math.abs(Math.cos(p.yaw) - (p.hx - p.x) / ARM) < 1e-6 && Math.abs(-Math.sin(p.yaw) - (p.hz - p.z) / ARM) < 1e-6, 'yaw faces road');
   assert.ok(p.c === 1 || p.c === 2, 'only arterial classes');
@@ -82,7 +82,7 @@ lights.dispose();
 assert.equal(scene.children.length, 0);
 assert.equal(released, 6, 'both meshes, geometries and materials are released exactly once');
 
-// 실데이터: 시청, 강남역, 여의도 3×3 Near 청크 도로(OSM ODbL) + 건물 외곽 — 차도,건물 침범 0건
+// 실데이터: 시청, 강남역, 여의도 3×3 Near 청크 도로(OSM ODbL) + 건물 외곽, 차도,건물 침범 0건
 {
   let built;
   globalThis.self = { postMessage: message => { built = message; } };

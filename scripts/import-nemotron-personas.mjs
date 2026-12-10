@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * SeoulSim — Nemotron-Personas-Korea Importer, Seoul Spatial Grounder &
+ * SeoulSim, Nemotron-Personas-Korea Importer, Seoul Spatial Grounder &
  * arXiv:2606.12433v1 Joint-Distribution Audit Gate.
  *
  * Modes:

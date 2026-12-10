@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// [BLDG-A56] gpu-a b76 촬영 소견 반영 — gpu-a 원본 GLB(A52 시계탑,A53 골목 봉투)의 정점색만 다시 칠하고, 봉투는 좌우 반전 변형 2종을 더 만든다.
-//   원본 GLB에 한 번만 적용(출력이 입력을 덮음 — 다시 돌리면 색이 또 바뀌므로 --from에 원본 사본 경로를 줄 것). 위치,면,정점 수는 그대로(반전본만 x 부호,면 감김 반대).
+// [BLDG-A56] gpu-a b76 촬영 소견 반영, gpu-a 원본 GLB(A52 시계탑,A53 골목 봉투)의 정점색만 다시 칠하고, 봉투는 좌우 반전 변형 2종을 더 만든다.
+//   원본 GLB에 한 번만 적용(출력이 입력을 덮음, 다시 돌리면 색이 또 바뀌므로 --from에 원본 사본 경로를 줄 것). 위치,면,정점 수는 그대로(반전본만 x 부호,면 감김 반대).
 //   ② 시계탑: 녹슨 갈색,시계판이 어두운 구멍 → 몸체 밝은 크림, 앞면 시계판(중심 0.03, 3.05, r < 0.8, 오목면) 흰색, 시계판 테(돌출) 짙은 회청, 지붕 회청 슬레이트, 받침 회색 돌.
 //   ③ 봉투: 거의 흰색이라 흰 보도에서 흐림,반복 티 → 봉투별(xz k-평균으로 나눈 덩어리) 연회색,연노랑,흰색, 원래 명암 비는 유지(0.7~1.15배).
 //   값은 three가 선형으로 읽는 COLOR_0(uint8 정규화) 기준. 색은 실물 사진 근거 없는 `estimated` 보정(학교 시계탑 흰 판,밝은 몸체, 종량제 봉투 흰,노랑,회색 계열).
@@ -36,13 +36,13 @@ const write = (g, name) => { fs.writeFileSync(path.join(OUT, name + '.glb'), g.b
     else if (front && r < 1.06 && z >= 1.5) t = [34, 38, 46], s = 1; // 시계판 테
     else if (y > 4.4) t = [58, 64, 78]; // 지붕
     else if (y < 0.4) t = [150, 147, 142]; // 받침
-    else t = [214, 190, 152]; // 몸체(따뜻한 베이지 — 하늘빛을 받아도 시계판 흰색과 구분)
+    else t = [214, 190, 152]; // 몸체(따뜻한 베이지, 하늘빛을 받아도 시계판 흰색과 구분)
     g.setC(i, t.map(v => v * s));
   }
   write(g, 'school-clock-tower');
 }
 
-// ③ 봉투: 덩어리 나누기(결정적 k-평균 — 시작점 = x 최소,최대(,z 최대))
+// ③ 봉투: 덩어리 나누기(결정적 k-평균, 시작점 = x 최소,최대(,z 최대))
 function clusters(g, k) {
   const pts = Array.from({ length: g.n }, (_, i) => g.P(i));
   const ord = [...pts].sort((a, b) => a[0] - b[0]);
@@ -60,7 +60,7 @@ function bags(src, name, k, tints, mirror) {
   const g = read(path.join(from, src + '.glb')), lab = clusters(g, k), Lm = [];
   for (let q = 0; q < k; q++) { let s = 0, m = 0; for (let i = 0; i < g.n; i++) if (lab[i] === q) s += lum(g.C(i)), m++; Lm[q] = s / Math.max(1, m); }
   for (let i = 0; i < g.n; i++) { const s = Math.max(0.7, Math.min(1.15, lum(g.C(i)) / Lm[lab[i]])); g.setC(i, tints[lab[i]].map(v => v * s)); }
-  if (mirror) { // 좌우 반전(x 부호) + 면 감김 반대 — 런타임 음수 배율 대신 모델에 구워 빛 방향이 맞음
+  if (mirror) { // 좌우 반전(x 부호) + 면 감김 반대, 런타임 음수 배율 대신 모델에 구워 빛 방향이 맞음
     for (let i = 0; i < g.n; i++) g.b.writeFloatLE(-g.b.readFloatLE(g.po + 12 * i), g.po + 12 * i);
     for (let t = 0; t < g.ni; t += 3) { const o = g.io + 4 * t, a = g.b.readUInt32LE(o + 4); g.b.writeUInt32LE(g.b.readUInt32LE(o + 8), o + 4); g.b.writeUInt32LE(a, o + 8); }
     const { min, max } = g.posAcc; [min[0], max[0]] = [-max[0], -min[0]];
