@@ -219,6 +219,10 @@ for (const [g, [h0, h1]] of changed) {
 }
 
 console.log(`[smooth-stream-banks] ${list.length} bank vertices reshaped (max change ${(maxD / 10).toFixed(1)} m), kept ${kept.road} under roads or buildings near water (${nRoads} roads, ${nBld} buildings), ${kept.wide} beside the Han or other wide water, ${kept.cliff} on cliffs over 30 m (water mask in a valley), tiles ${dirty.length}/${tiles.length}, overview vertices ${ovChanged}`);
+if (process.env.DEBUG_AT) {
+  const [x, z] = process.env.DEBUG_AT.split(',').map(Number), ci = Math.round((x - gx0) / CELL), cj = Math.round((z - gz0) / CELL);
+  for (let j = cj - 6; j <= cj + 6; j++) { let r = ''; for (let i = ci - 8; i <= ci + 8; i++) { const g = j * nx + i; r += W[g] ? '  ~~ ' : (P[g] ? 'P' : nearDeep[g] <= WIDE ? 'D' : ' ') + String(H[g] / 10 | 0).padStart(3) + (changed.has(g) ? '*' : ' '); } console.log(r); }
+}
 if (process.env.DEBUG) {
   const hist = {}; for (const [, a, b] of list) { const k = Math.min(20, Math.floor((a - b) / 20) * 2); hist[k] = (hist[k] || 0) + 1; }
   console.log(hist);
