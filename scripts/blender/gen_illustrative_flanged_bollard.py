@@ -7,6 +7,7 @@ Pass -- --cap-seam to export the round-washer variant with a fitted cap.
 Pass -- --weld-fillet to export the fitted-cap variant with a rounded base weld.
 Pass -- --matte-coat to export the rounded-weld variant with matte powder coat.
 Pass -- --formed-cap to export the matte variant with a rounded cap shoulder.
+Pass -- --beveled-washers to export the formed-cap variant with eased washer rims.
 """
 import argparse
 import math
@@ -26,6 +27,7 @@ CAP_SEAM_FILENAME = "seoul-bollard-illustrative-cap-seam.glb"
 WELD_FILLET_FILENAME = "seoul-bollard-illustrative-weld-fillet.glb"
 MATTE_COAT_FILENAME = "seoul-bollard-illustrative-matte-coat.glb"
 FORMED_CAP_FILENAME = "seoul-bollard-illustrative-formed-cap.glb"
+BEVELED_WASHERS_FILENAME = "seoul-bollard-illustrative-beveled-washers.glb"
 COAT, BAND, STEEL = range(3)
 FINISHES = (
     ("Charcoal powder coat", (0.24, 0.26, 0.27), 0.47, 0.12),
@@ -81,7 +83,7 @@ def shade_cap_shoulder(mesh, rings):
     mesh.normals_split_custom_set(normals)
 
 
-def anchor_rings(x, y, round_washers):
+def anchor_rings(x, y, round_washers, beveled_washers):
     # Split each hex edge at its midpoint to match the washer's 12 points
     # while keeping a single closed shell and six flat bolt-head facets.
     sides = 12 if round_washers else 6
@@ -90,6 +92,10 @@ def anchor_rings(x, y, round_washers):
         (0.014, 0.019, True), (0.014, 0.023, True),
         (0.010, 0.023, False), (0.010, 0.030, False), (0.008, 0.032, False),
     )
+    if beveled_washers:
+        # Ease the exposed upper rim while leaving the bearing face seated
+        # in the plate and the hex head at its original elevation.
+        profile = (profile[0], (0.014, 0.0215, True), (0.0125, 0.023, True)) + profile[2:]
     for radius, z, washer in profile:
         outline = []
         for index in range(sides):
@@ -110,9 +116,11 @@ def main():
     variant.add_argument("--weld-fillet", action="store_true")
     variant.add_argument("--matte-coat", action="store_true")
     variant.add_argument("--formed-cap", action="store_true")
+    variant.add_argument("--beveled-washers", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
-    matte_coat = args.matte_coat or args.formed_cap
+    formed_cap = args.formed_cap or args.beveled_washers
+    matte_coat = args.matte_coat or formed_cap
     rounded_weld = args.weld_fillet or matte_coat
     fitted_cap = args.cap_seam or rounded_weld
     round_washers = args.round_washers or fitted_cap
@@ -157,7 +165,7 @@ def main():
                 (0.057, 0.007, 0.765, COAT),
                 (0.060, 0.008, 0.767, COAT),
             ) + profile[-2:]
-        if args.formed_cap:
+        if formed_cap:
             # A quarter-round shoulder joins the vertical cap to its flat
             # top. Keep the tangency endpoints and add two meridian samples.
             radius = 0.008
@@ -174,7 +182,7 @@ def main():
     add_shell(vertices, faces, finishes, rings)
     if not args.blockout:
         for x, y in ((-0.083, -0.083), (-0.083, 0.083), (0.083, -0.083), (0.083, 0.083)):
-            add_shell(vertices, faces, finishes, anchor_rings(x, y, round_washers))
+            add_shell(vertices, faces, finishes, anchor_rings(x, y, round_washers, args.beveled_washers))
 
     mesh = bpy.data.meshes.new("Flanged bollard")
     mesh.from_pydata(vertices, [], faces)
@@ -192,7 +200,7 @@ def main():
         mesh.materials.append(material)
     for polygon, finish in zip(mesh.polygons, finishes):
         polygon.material_index = finish
-    if args.formed_cap:
+    if formed_cap:
         shade_cap_shoulder(mesh, rings)
 
     bollard = bpy.data.objects.new("Illustrative flanged bollard", mesh)
@@ -209,6 +217,8 @@ def main():
         filename = MATTE_COAT_FILENAME
     if args.formed_cap:
         filename = FORMED_CAP_FILENAME
+    if args.beveled_washers:
+        filename = BEVELED_WASHERS_FILENAME
     bpy.ops.export_scene.gltf(
         filepath=str(args.blockout or Path(OUT_DIR) / filename),
         export_format="GLB",
