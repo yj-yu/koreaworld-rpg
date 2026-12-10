@@ -57,6 +57,38 @@ def add_twig_fan(mesh, colors):
             add_part(mesh, colors, twig, rng.choice(TWIGS))
 
 
+def wound_cord(z, rx, ry):
+    """Sweep a continuous two-turn cord with both ends tucked into the bundle."""
+    mesh = bmesh.new()
+    sides = 5
+    steps = 32
+    rings = []
+    for step in range(steps + 1):
+        turn = step / steps
+        angle = math.pi / 2 + 2 * math.tau * turn
+        # Seat each end inside the twigs over the first and last quarter-turn.
+        tuck = 0.013 * max(0, 1 - min(step, steps - step) / 4)
+        ring = []
+        for side in range(sides):
+            section = math.tau * side / sides
+            radial = 0.0024 * math.cos(section) - tuck
+            ring.append(mesh.verts.new((
+                (rx + radial) * math.cos(angle),
+                (ry + radial) * math.sin(angle),
+                z + (turn - 0.5) * 0.012 + 0.0024 * math.sin(section),
+            )))
+        rings.append(ring)
+
+    for first, second in zip(rings, rings[1:]):
+        for side in range(sides):
+            following = (side + 1) % sides
+            mesh.faces.new((first[side], second[side], second[following], first[following]))
+    mesh.faces.new(tuple(rings[0]))
+    mesh.faces.new(tuple(reversed(rings[-1])))
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
 def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -75,15 +107,8 @@ def main():
         add_part(mesh, colors, bundle, (0.40, 0.28, 0.17), smooth=True)
     add_twig_fan(mesh, colors)
 
-    # Two pairs of cord turns cinch the twig ends to the handle.
-    for z, rx, ry in ((0.329, 0.039, 0.026), (0.366, 0.031, 0.022)):
-        for offset in (-0.0026, 0.0026):
-            wrap = tapered_sections([
-                (0, 0, z + offset - 0.0023, rx - 0.002, ry - 0.002),
-                (0, 0, z + offset, rx, ry),
-                (0, 0, z + offset + 0.0023, rx - 0.002, ry - 0.002),
-            ], 12)
-            add_part(mesh, colors, wrap, CORD, smooth=True)
+    for z, rx, ry in ((0.329, 0.037, 0.024), (0.366, 0.029, 0.020)):
+        add_part(mesh, colors, wound_cord(z, rx, ry), CORD, smooth=True)
 
     finalize_and_export(FILENAME, mesh, colors, roughness=0.85, metallic=0,
                         illustrative=True)
