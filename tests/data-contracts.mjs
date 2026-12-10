@@ -44,6 +44,7 @@ const buildConsumers = {
   // 번들 밖 런타임 모듈(E 키 도시 상호작용, JS 가드 밖 지연 로드)
   'city-interact.json': ['public/interact/city-interact.js'],
   'seoul-emergency.json': ['public/carjack/carjack.js'],
+  'junction-gantries.json': ['public/structs/tunnels.js'],
   'npc/places.json': ['public/npc/npc-places.js'],
   'npc/life.json': ['public/npc/npc-life.js'],
   // 서울시 교차로 원자료 -> intersections.json(신호등 교차로명판)
@@ -69,9 +70,9 @@ const consumers = {
   'npc/routines.json': ['src/npc/index.js'],
   'npc/templates.json': ['src/npc/index.js'],
   'phone.json': ['public/phone/phone.js'],
-  'quests-catalog.json': ['src/quests/index.js'],
-  'racing-circuits.json': ['src/racing/index.js'],
-  'racing-meta.json': ['src/racing/index.js'],
+  'quests-catalog.json': ['public/quests/quests.js'],
+  'racing-circuits.json': ['public/racing/racing.js'],
+  'racing-meta.json': ['public/racing/racing.js'],
   'road-names/index.json': ['src/traffic/index.js'],
   'intersections.json': ['src/traffic/index.js'],
   'sign-brands.json': ['src/streamer.js'],
@@ -93,7 +94,7 @@ const consumers = {
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
 };
-const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/props-ext/sign-extras.js'].map(path => [
+const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/props-ext/sign-extras.js', 'public/quests/quests.js', 'public/racing/racing.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
 const urls = new Map();

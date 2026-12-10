@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_wall_weep_sleeve.py
 Pass -- --runoff-stain to export the weathered variant.
 Pass -- --runoff-trail to export the unplaced downward runoff variant.
+Pass -- --sloped-sleeve to export the unplaced gravity-drain variant.
 """
 import sys
 from pathlib import Path
@@ -21,8 +22,8 @@ CUT_EDGE = (0.49, 0.50, 0.49)
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    if args not in ([], ["--runoff-stain"], ["--runoff-trail"]):
-        raise SystemExit("Expected no arguments, --runoff-stain, or --runoff-trail after --")
+    if args not in ([], ["--runoff-stain"], ["--runoff-trail"], ["--sloped-sleeve"]):
+        raise SystemExit("Expected no arguments, --runoff-stain, --runoff-trail, or --sloped-sleeve after --")
     weathered = args == ["--runoff-stain"]
     runoff = args == ["--runoff-trail"]
     clear_scene()
@@ -47,6 +48,13 @@ def main():
         (-0.080, 0.046, BACK, False),
     ))
     filename = FILENAME
+    if args == ["--sloped-sleeve"]:
+        filename = "seoul-wall-weep-illustrative-sloped-sleeve.glb"
+        # Pitch the pipe and bore toward the outlet. Keep the outer grout
+        # ring fixed so the change blends into the existing wall-face chase.
+        for vertex in mesh.verts:
+            if colors[vertex] in (PIPE, CUT_EDGE, BORE, BACK):
+                vertex.co.z += 0.10 * vertex.co.y
     if runoff:
         filename = "seoul-wall-weep-illustrative-runoff-trail.glb"
         # Blend a broad damp mark under the lip into a narrower, offset

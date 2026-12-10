@@ -357,7 +357,7 @@ export function* planSignsGen(shops, ctx) {
     }
   };
 
-  const placed = [], scoredC = new Map();
+  const placed = [], scoredC = new Map(), topC = [];
 
   // 3) 실제 상가 우선 스냅 (16m 내 외벽 없으면 폐기 → 공중부양 0%, 1~3층 입체 스택 지원)
   for (let i = 0; i < real.length && placed.length < maxN; i++) {
@@ -376,6 +376,8 @@ export function* planSignsGen(shops, ctx) {
     }
     if (!scored.length) continue;
     if (fresh) scored.sort((a, b) => a[0] - b[0]);
+    // 업종 6 = 건물 이름판(Overture 건물 이름): 벽 간판 없이 꼭대기 간판 후보로만
+    if (cat === 6) { topC.push([(scored.find(e => !e[1][12]) || scored[0])[1], 0, 0, 0, 0, 0, 6, 5, name]); continue; }
     const hwR = clamp(name.length * .2 + .55, 1.1, 2.4);
     let sl = 0;
     for (let k = 0; k < Mmin(6, scored.length) && !sl; k++) sl = tryPlace(scored[k][1], scored[k][2], hwR, .76, 1, .3) || (k < 2 && scored[k][1][12] && tryPlace(scored[k][1], scored[k][2], hwR, .72, 2, .3));
@@ -403,12 +405,14 @@ export function* planSignsGen(shops, ctx) {
 
   // 5) 고층 외벽 꼭대기 간판(fl 6): 6층 이상 건물에 실제로 입주한 병원,호텔,은행,빌딩명 등 대형 상호만, 건물당 1개
   const topB = new Set();
-  for (let i = 0; i < placed.length && extra.length < (maxN * .25) | 0; i++) {
-    const [f, , , , , , , cat, name] = placed[i], n = [...name].length;
+  const tops = topC.concat(placed);
+  for (let i = 0; i < tops.length && extra.length < (maxN * .25) | 0; i++) {
+    const [f, , , , , , , cat, name] = tops[i], n = [...name].length;
     if (topB.has(f[11]) || n < 2 || n > 10 || f[5] - f[2] < 17 || !TOP_RE.test(name)) continue;
     const L = f[10], h = clamp((f[5] - f[2]) * .06, 1.2, 3.2), hw = Mmin(n * h * .42 + .5, L * .45, L * .5 - .35), yT = f[5] - .5;
     if (hw < 1.6) continue;
     const x = f[0] + f[8] * L * .5, z = f[1] + f[9] * L * .5;
+    if (extra.some(e => e[6] === 6 && Math.hypot(e[0][0] + e[0][8] * e[1] - x, e[0][1] + e[0][9] * e[1] - z) < e[2] + hw + 4)) continue;
     if ([-hw, 0, hw].some(e => !pip(x + f[8] * e - f[6] * .18, z + f[9] * e - f[7] * .18, f[11].pts) || hitB(x + f[8] * e + f[6] * .25, z + f[9] * e + f[7] * .25, f[11], yT - h))) continue;
     topB.add(f[11]); extra.push([f, L * .5, hw, h, yT - h, yT, 6, cat, name, 1]);
   }

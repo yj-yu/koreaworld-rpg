@@ -12,7 +12,7 @@ export async function createCityInteract(g) {
   panel.onclick = e => { if (e.target === panel) close(); };
   const shopRe = J.shop.map(([k, re, icon, verb]) => [k, re && new RegExp(re, 'i'), icon, verb]);
   const providers = [], st = g.st;
-  let basket = [], liftBack = null, cur = null, scanT = 0, open = false, waitBus = null, crossL = null, boostT = 0, seatAt = null;
+  let ramen = null, basket = [], liftBack = null, cur = null, scanT = 0, open = false, waitBus = null, crossL = null, boostT = 0, seatAt = null;
 
   // 돈: 퀘스트 지갑(J 패널의 won) 하나만 씁니다. addWon이 있으면 그걸로 결제합니다.
   const balance = q => q.stats?.().won ?? 0;
@@ -94,6 +94,7 @@ export async function createCityInteract(g) {
       if (!open && !seatAt) inside.near(out);
       // 실내 자리에 앉으면 그 자리에서 주문(식당 밥, 카페 음료), PC 게임, 미용실 머리하기
       const rk = inside.room.kind, c = inside.c;
+      if (!open && seatAt && rk === 'conv' && ramen) out.push({ kind: 'slurp', d: 0, r: 1, icon: ramen, label: T.slurp });
       if (!open && seatAt && rk === 'book') out.push({ kind: 'read', d: 0, r: 1, icon: '📖', label: T.seatRead });
       if (!open && seatAt && !seatAt.lean && /^(rest|cafe|pc|hair)$/.test(rk)) out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: 0, r: 1, icon: c.icon, label: T[rk === 'pc' ? 'seatPc' : rk === 'hair' ? 'seatHair' : 'seatOrder'] });
     }
@@ -153,10 +154,37 @@ export async function createCityInteract(g) {
       g.toast(say); pop(fx === 'fuel' ? '⛽' : '🔧'); return;
     }
     if (fx === 'song') { song(); g.toast(fmt(say, { s: 70 + Math.floor(Math.random() * 31) })); return; }
-    if (fx === 'game') { g.toast(pick(say)); return; }
+    if (fx === 'game') { if (inside?.room.kind === 'pc') return aimGame(); g.toast(pick(say)); return; }
     if (fx === 'flash') { flashSnd(); flash.classList.add('on'); setTimeout(() => flash.classList.remove('on'), 120); g.toast(say); return; }
     if (fx === 'fade') { fade.classList.add('on'); setTimeout(() => { fade.classList.remove('on'); g.toast(say); }, 2200); return; }
     g.toast(say || '');
+  }
+  // PC방 미니게임: 20초 동안 나타났다 줄어드는 과녁 맞히기(마우스,터치), 최고 기록은 이 기기에 저장
+  function aimGame() {
+    const wrap = el('div', 'ci-game', null, D.body), cv = el('canvas', null, null, wrap), hud = el('div', 'ci-game-hud', '', wrap);
+    const x = cv.getContext('2d'), KEY = 'seoulworld-rpg.ci.aim', best = +localStorage.getItem(KEY) || 0, DUR = 20;
+    let W = 0, H = 0, tg = [], hit = 0, miss = 0, t0 = performance.now(), last = t0, spawn = 0, done = false, raf = 0;
+    const fit = () => { W = cv.width = wrap.clientWidth; H = cv.height = wrap.clientHeight; }; fit();
+    const end = () => { if (done) return; done = true; cancelAnimationFrame(raf); if (hit > best) localStorage.setItem(KEY, hit);
+      const tier = T.aimTier[Math.min(T.aimTier.length - 1, Math.floor(hit / 7))];
+      hud.textContent = fmt(T.aimEnd, { n: hit, m: miss, r: tier, b: Math.max(best, hit) }); sfx(hit >= 21 ? 'chime' : 'pay');
+      setTimeout(() => { wrap.remove(); D.removeEventListener('keydown', esc, true); g.toast(fmt(T.aimToast, { n: hit, r: tier })); }, 2600); };
+    const esc = e => { if (e.code === 'Escape') { e.stopPropagation(); e.preventDefault(); end(); } };
+    D.addEventListener('keydown', esc, true);
+    cv.onpointerdown = e => { if (done) return; const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+      const i = tg.findIndex(q => Math.hypot(q.x - px, q.y - py) < q.r); if (i >= 0) { tg.splice(i, 1); hit++; sfx('tap'); } else miss++; };
+    const loop = now => {
+      const dt = (now - last) / 1000, el2 = (now - t0) / 1000; last = now;
+      if (el2 >= DUR) return end();
+      if ((spawn -= dt) <= 0) { spawn = Math.max(0.35, 0.9 - el2 * 0.03); const R = Math.min(W, H) * 0.07; tg.push({ x: R + Math.random() * (W - 2 * R), y: R + 40 + Math.random() * (H - 2 * R - 40), r: R, life: 1.6 }); }
+      tg = tg.filter(q => (q.life -= dt) > 0); for (const q of tg) q.r = Math.min(W, H) * 0.07 * Math.min(1, q.life / 1.2);
+      const gr = x.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#0b1020'); gr.addColorStop(1, '#1a0b2e'); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+      x.strokeStyle = 'rgba(80,200,255,.08)'; for (let i = 0; i < W; i += 40) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, H); x.stroke(); }
+      for (const q of tg) for (const [k, c] of [[1, '#ff4d6d'], [0.66, '#fff'], [0.33, '#ff4d6d']]) { x.fillStyle = c; x.beginPath(); x.arc(q.x, q.y, q.r * k, 0, 7); x.fill(); }
+      hud.textContent = fmt(T.aimHud, { n: hit, s: Math.ceil(DUR - el2), b: best });
+      raf = requestAnimationFrame(loop);
+    };
+    sfx('chime'); raf = requestAnimationFrame(loop);
   }
   const flashSnd = () => { try { ac ||= new AudioContext(); const n = ac.createBufferSource(), b = ac.createBuffer(1, 4800, 48000), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) * 0.3; n.buffer = b; n.connect(ac.destination); n.start(); } catch {} };
   const pop = icon => { const e = el('div', 'ci-pop', icon, D.body); setTimeout(() => e.remove(), 1600); };
@@ -233,6 +261,12 @@ export async function createCityInteract(g) {
         return show(title, T.basketSub, items.map(([name, n]) => [name, n, () => { basket.push([name, n]); sfx('tap'); g.toast(fmt(T.basketAdd, { s: name, n: basket.length })); return false; }]));
       }
       if (c.sk === 'ticket') { sfx('tap'); return g.toast(fmt(T.ticketMsg, { n: 100 + Math.floor(Math.random() * 300), w: 1 + Math.floor(Math.random() * 6) })); }
+      if (c.sk === 'water') { // 편의점 온수기,전자레인지: 사서 물 붓고(전자레인지 돌리고) 잠깐 기다렸다 먹기
+        return show(c.icon + ' ' + T.sp_water, T.waterSub, J.waterMenu.map(([name, n, wait, icon, sn]) => [name, n, () => pay(n, '').then(ok => {
+          if (ok) { sfx('tap'); g.toast(fmt(T.waterWait, { s: sn })); setTimeout(() => { sfx('chime'); g.toast(fmt(T.waterReady, { s: sn })); ramen = icon; }, wait * 1000); }
+          return ok;
+        })]));
+      }
       if (c.sk === 'fit') { sfx('door'); return effect('wardrobe'); }
       if (c.sk === 'booth' || c.sk === 'wash') { // 사진 부스(3, 2, 1 찰칵), 코인 세탁기(돌아가는 동안 화면 암전)
         const n = J.spotFare[c.sk];
@@ -288,6 +322,7 @@ export async function createCityInteract(g) {
     }])),
     seat: c => sit(c, T.seat), lean: c => sit(c, T.lean, 1), exit,
     read: () => { pop('📖'); effect('read'); },
+    slurp: () => { const i = ramen; ramen = null; effect('eat', i); },
     game: () => g.toast(fmt(T.game, { r: T.gameR[Math.floor(Math.random() * 3)] })),
   };
   for (const k of ['drink', 'post', 'locker', 'gym', 'shade', 'guard']) act[k] ??= () => g.toast(T[k]);
@@ -373,6 +408,7 @@ export async function createCityInteract(g) {
   function exit() {
     if (!inside) return; const r = inside; inside = null; seatAt = null; r.out(); D.body.classList.remove('ci-inside');
     if (basket.length) { basket = []; setTimeout(() => g.toast(T.basketDrop), 900); }
+    ramen = null;
     fade.classList.add('on'); setTimeout(() => fade.classList.remove('on'), 350); sfx('door');
   }
   // 앉은 자세: 아바타 골격(Quaternius UpperLeg/LowerLeg) 또는 기본 인형 다리를 굽힙니다. avatar.update 뒤에 불려야 합니다.

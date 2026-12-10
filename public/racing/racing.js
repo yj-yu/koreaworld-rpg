@@ -1,8 +1,8 @@
 // 서울 리얼로드 스트리트 레이싱 (Push 13~100% 지연 로드, 레이스 외 0 DC, 0 GPU 누수)
-import * as THREE from '../three-ns.js';
-import { loadGlbGeometries } from '../glb-lite.js';
-import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo } from '../streamer.js';
-import './racing.css';
+// 원래 src/racing/index.js
+// Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
+const { THREE, loadGlbGeometries, fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo } = globalThis.__koopLib;
+document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('racing.css', import.meta.url).href }));
 
 let RM, rmP, PB_KEY;
 const { max: Mx, min: Mn, abs: Ma, round: Mr, floor: Mf, ceil: Mc, hypot: Mh, sin: Ms, cos: Mco, atan2: Mat, random: Mrnd, sqrt: Msq, PI } = Math, D = document, $ = id => D.getElementById(id);

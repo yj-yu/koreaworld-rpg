@@ -14,6 +14,7 @@ Pass -- --gutter-cradles to export the plate-washer variant with folded gutter s
 Pass -- --rounded-rakes to export the gutter-cradle variant with rounded rake bends.
 Pass -- --rounded-eave to round the path-facing flashing bend as well.
 Pass -- --seated-eave-lap to bring the rounded flashing over the roof sheet.
+Pass -- --rounded-outlet to add a formed lip to the seated-eave variant.
 """
 import math
 import sys
@@ -44,6 +45,7 @@ GUTTER_CRADLES_FILENAME = "park-rain-shelter-illustrative-gutter-cradles.glb"
 ROUNDED_RAKES_FILENAME = "park-rain-shelter-illustrative-rounded-rakes.glb"
 ROUNDED_EAVE_FILENAME = "park-rain-shelter-illustrative-rounded-eave.glb"
 SEATED_EAVE_LAP_FILENAME = "park-rain-shelter-illustrative-seated-eave-lap.glb"
+ROUNDED_OUTLET_FILENAME = "park-rain-shelter-illustrative-rounded-outlet.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -174,7 +176,7 @@ def make_gutter_cradle(x):
     return part
 
 
-def make_downspout():
+def make_downspout(rounded_outlet=False):
     part = bmesh.new()
     bend_radius = 0.09
     bend_start = 0.245
@@ -188,23 +190,32 @@ def make_downspout():
     # A short, downward-facing outlet projects beyond the rear footing.
     sections.append((y + 0.085 * math.sin(angle), z - 0.085 * math.cos(angle), angle))
 
-    def make_wall(radius):
+    def make_ring(radius, y, z, angle):
         return [
-            [part.verts.new((
+            part.verts.new((
                 PIPE_X + radius * math.cos(theta),
                 y + radius * math.sin(theta) * math.cos(angle),
                 z + radius * math.sin(theta) * math.sin(angle),
-            )) for theta in (math.tau * side / PIPE_SIDES for side in range(PIPE_SIDES))]
-            for y, z, angle in sections
+            )) for theta in (math.tau * side / PIPE_SIDES for side in range(PIPE_SIDES))
         ]
 
-    outer = make_wall(0.034)
-    inner = make_wall(0.031)
+    outer = [make_ring(0.034, *section) for section in sections]
+    inner = [make_ring(0.031, *section) for section in sections]
     for rings in (outer, inner[::-1]):
         for first, second in zip(rings, rings[1:]):
             bridge_rings(part, first, second)
     bridge_rings(part, inner[0], outer[0])
-    bridge_rings(part, outer[-1], inner[-1])
+    outlet_rings = [outer[-1]]
+    if rounded_outlet:
+        y, z, angle = sections[-1]
+        # Round the return outward so the original bore stays clear.
+        for radius, advance in ((0.0365, 0.0015), (0.037, 0.004),
+                                (0.035, 0.006), (0.0325, 0.005)):
+            outlet_rings.append(make_ring(radius, y + advance * math.sin(angle),
+                                          z - advance * math.cos(angle), angle))
+    outlet_rings.append(inner[-1])
+    for first, second in zip(outlet_rings, outlet_rings[1:]):
+        bridge_rings(part, first, second)
     bmesh.ops.recalc_face_normals(part, faces=list(part.faces))
     return part
 
@@ -257,7 +268,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
          gutter_bead=False, slim_beams=False, chamfered_plinths=False,
          pipe_collars=False, matte_roof=False, split_clamps=False,
          plate_washers=False, gutter_cradles=False, rounded_rakes=False,
-         rounded_eave=False, seated_eave_lap=False):
+         rounded_eave=False, seated_eave_lap=False, rounded_outlet=False):
+    seated_eave_lap = seated_eave_lap or rounded_outlet
     rounded_eave = rounded_eave or seated_eave_lap
     rounded_rakes = rounded_rakes or rounded_eave
     gutter_cradles = gutter_cradles or rounded_rakes
@@ -399,7 +411,7 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
             box((0.045, 0.145, 0.028), (x, 0.910, 2.378), FRAME)
 
     # An outlet drops beside a rear post, with two ties back to the frame.
-    add_part(mesh, colors, make_downspout(), FRAME, smooth=True)
+    add_part(mesh, colors, make_downspout(rounded_outlet), FRAME, smooth=True)
     for z in (0.55, 1.91):
         if pipe_collars:
             # Bury each end of the standoff in its mating surface.
@@ -457,6 +469,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
         filename = ROUNDED_EAVE_FILENAME
     if seated_eave_lap:
         filename = SEATED_EAVE_LAP_FILENAME
+    if rounded_outlet:
+        filename = ROUNDED_OUTLET_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True, finishes=finishes)
 
@@ -471,4 +485,5 @@ if __name__ == "__main__":
          split_clamps="--split-clamps" in args, plate_washers="--plate-washers" in args,
          gutter_cradles="--gutter-cradles" in args, rounded_rakes="--rounded-rakes" in args,
          rounded_eave="--rounded-eave" in args,
-         seated_eave_lap="--seated-eave-lap" in args)
+         seated_eave_lap="--seated-eave-lap" in args,
+         rounded_outlet="--rounded-outlet" in args)
