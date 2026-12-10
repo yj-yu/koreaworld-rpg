@@ -32,6 +32,7 @@ function build(lod) {
 let entries;
 const originalFetch = globalThis.fetch;
 globalThis.self = worker;
+globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀(브라우저 워커 전역과 같음) — 목은 self로 보냄
 globalThis.fetch = async url => {
   assert.equal(url.href, 'https://example.test/data/landmark-tree-clear.json');
   return { json: async () => ({ circles: [] }) };
