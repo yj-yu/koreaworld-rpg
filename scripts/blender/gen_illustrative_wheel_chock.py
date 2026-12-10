@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_wheel_chock.py
 Append -- --baseline-dir /tmp/preview to export the smooth comparison blockout there.
 Append -- --finger-recess to export the rear-grip variant.
+Append -- --cored-bottom to export the molded underside variant.
 """
 import argparse
 import sys
@@ -16,6 +17,7 @@ import gen_seoul_parks_and_entries as common
 
 FILENAME = "seoul-wheel-chock-illustrative.glb"
 RECESS_FILENAME = "seoul-wheel-chock-illustrative-finger-recess.glb"
+CORE_FILENAME = "seoul-wheel-chock-illustrative-cored-bottom.glb"
 RUBBER = (0.23, 0.24, 0.245)
 
 
@@ -44,7 +46,31 @@ def add_finger_recess(mesh, rear):
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
 
 
-def build(baseline, finger_recess):
+def add_bottom_core(mesh):
+    """Inset a tapered mold cavity while keeping a flat perimeter on the ground."""
+    sole = next(face for face in mesh.faces if all(v.co.z == 0 for v in face.verts))
+    perimeter = list(sole.verts)
+    corners = [(v.co.x > 0, v.co.y > 0) for v in perimeter]
+    mesh.faces.remove(sole)
+    for half_width, front, rear, height in (
+        (0.083, -0.072, 0.110, 0),
+        (0.078, -0.067, 0.105, 0.004),
+        (0.066, -0.038, 0.092, 0.036),
+    ):
+        ring = [
+            mesh.verts.new((half_width if right else -half_width,
+                            rear if back else front, height))
+            for right, back in corners
+        ]
+        for index in range(4):
+            following = (index + 1) % 4
+            mesh.faces.new((perimeter[index], perimeter[following], ring[following], ring[index]))
+        perimeter = ring
+    mesh.faces.new(perimeter)
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+
+
+def build(baseline, finger_recess, cored_bottom=False):
     common.clear_scene()
     mesh = bmesh.new()
     front, shoulder = -0.135, 0.075
@@ -73,9 +99,14 @@ def build(baseline, finger_recess):
     if finger_recess:
         add_finger_recess(mesh, rear=0.135)
         filename = RECESS_FILENAME
+    if cored_bottom:
+        add_bottom_core(mesh)
+        filename = CORE_FILENAME
     bmesh.ops.bevel(mesh, geom=exposed, offset=0.0008, segments=1, affect='EDGES')
     if finger_recess and any(not edge.is_manifold for edge in mesh.edges):
         raise ValueError("The finger recess must form a closed shell with the chock")
+    if cored_bottom and any(not edge.is_manifold for edge in mesh.edges):
+        raise ValueError("The bottom core must form a closed shell with the chock")
     common.finalize_and_export(
         filename, mesh, dict.fromkeys(mesh.verts, RUBBER), roughness=0.88, metallic=0,
         illustrative=True,
@@ -87,7 +118,8 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--baseline-dir", type=Path)
     variants.add_argument("--finger-recess", action="store_true")
+    variants.add_argument("--cored-bottom", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.baseline_dir:
         common.OUT_DIR = args.baseline_dir.resolve(strict=True)
-    build(args.baseline_dir is not None, args.finger_recess)
+    build(args.baseline_dir is not None, args.finger_recess, args.cored_bottom)
