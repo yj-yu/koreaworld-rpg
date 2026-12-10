@@ -125,7 +125,7 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   const runs = Array.from({ length: 300 }, (_, i) => pl.act(hx, hz, 6.5, i * 977)).filter(Boolean).length;
   assert.ok(runs > 60 && runs < 200 && !pl.act(hx, hz, 13, 977 * 3) && !pl.act(hx + 9e4, hz, 6.5, 0), 'Han river joggers mornings/evenings: ' + runs);
   pl.props([{ x: 0, y: 0, z: 0, yaw: 0, hM: 1.7, activity: 'dog_walk', npc: { uuid: 'a' } }, { x: 3, y: 0, z: 0, yaw: 1, hM: 1.6, activity: 'cafe_break', npc: { uuid: 'b' } }], true);
-  const [um, dg, ms, sm, kt] = added; assert.ok(added.length === 5 && um.count === 2 && dg.count === 1 && um.visible && kt.count === 0 && !kt.visible, 'umbrellas in rain, dog beside walker');
+  const [um, dg, ms, sm, , , kt] = added; assert.ok(added.length === 7 && um.count === 2 && dg.count === 1 && um.visible && kt.count === 0 && !kt.visible, 'umbrellas in rain, dog beside walker');
   {
     // 운동장 축구: 평일 방과 후, 주말 낮, 비 오면 없음. 뛰는 사람은 2점 경로, 골키퍼 2명
     const fb = (h, we, rain = false) => pl.ex(250, 250, h, rain, we).filter(x => x.i.startsWith('fb:'));
@@ -149,6 +149,11 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
     const pl2 = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: () => null, add() {}, remove() {} }, ar: AR, THREE, bl: () => bl2 });
     const goers = Array.from({ length: 60 }, (_, i) => pl2.door({ x: 5, y: 0, z: 5, _cid: 'h' + i }, 22)).filter(Boolean);
     assert.ok(goers.length > 8 && goers.length < 35 && goers.every(d => d.h && Math.abs(d.x - 9.65) < 1e-9 && d.z === 5), 'night home-goers walk to the apartment wall: ' + goers.length);
+    // 배달 기사: 저녁, 주거 건물 앞 보도에서 벽까지 뛰어 오감
+    const bl3 = Array.from({ length: 60 }, (_, i) => ({ x0: i * 30, x1: i * 30 + 12, z0: 0, z1: 12, k: 1 }));
+    const pl3 = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: () => null, add() {}, remove() {} }, ar: AR, THREE, bl: () => bl3, ok: (x, z) => z < -3 || z > 15 });
+    const dl = h => pl3.ex(60, 0, h, false, false).filter(x => x.i.startsWith('dl:'));
+    const d19 = dl(19); assert.ok(d19.length >= 1 && d19.length <= PL.k.dlMax && d19.every(x => x.pts?.length === 4 && x.ac === 'exercise_run' && (x.pts[3] < .1 || x.pts[3] > 11.9)) && !dl(15).length && !pl3.ex(60, 0, 19, true, false).some(x => x.i.startsWith('dl:')), 'delivery riders at dinner: ' + d19.length);
     assert.ok(!Array.from({ length: 60 }, (_, i) => pl2.door({ x: 5, y: 0, z: 5, _cid: 'h' + i }, 15)).some(Boolean) && !Array.from({ length: 60 }, (_, i) => pl2.door({ x: -5, y: 0, z: 5, _cid: 'h' + i }, 22)).some(Boolean), 'not by day, not into offices');
   }
   {

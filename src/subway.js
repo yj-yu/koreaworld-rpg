@@ -46,7 +46,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   const XE = stations.flatMap(s => (s.exits || []).slice(1).map(e => ({ s, e, x: 0, y: 0, z: 0 }))), NS = stations.length, NI = NS + XE.length;
   for (const x of XE) (x.s._xe ||= []).push(x);
   const aIx = n => Object.assign(new THREE.BufferAttribute(Float32Array.from({ length: n }, (_, i) => i < NS ? i : XE[i - NS].s._i), 1), { isInstancedBufferAttribute: true, meshPerAttribute: 1 });
-  const mkI = (g, m, rs, n = NS) => Object.assign(new THREE.InstancedMesh(g, m, n), { frustumCulled: false, castShadow: false, receiveShadow: !!rs });
+  const mkI = (g, m, rs, n = NS) => Object.assign(new THREE.InstancedMesh(g, m, n), { frustumCulled: false, receiveShadow: !!rs });
   const sm = o => new THREE.MeshStandardMaterial(o), bm = o => new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false, ...o });
   // 역명판 아틀라스: 52역까지 512x80 칸 4열, 넘으면 반 크기 8열 (전 역 300곳 이상도 2048 폭, 높이 4096 이하)
   const FC = stations.length > 52 ? 8 : 4, FS = 4 / FC, FR = Math.max(13, Math.ceil(stations.length / FC)), [fCv, fc] = mkCv(2048, FR * 80 * FS), ff = 'px ' + MB.f;

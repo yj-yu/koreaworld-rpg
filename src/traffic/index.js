@@ -349,6 +349,8 @@ export function buildRoadGraph(mapRoads, places, zones) {
       busStops.push({ name: best.sn, edgeId: best.id, x: st.x, z: st.z });
     }
   }
+  // 빌드 전용 격자는 반환되는 clearRoad 클로저가 같은 스코프를 붙잡아 남으므로 비운다(약 4MB)
+  [cellTouch, nodeGrid, segG, candGrid].map(m => m.clear());
   return { nodes, edges, lights, busStops, edgeBuckets, maskedHanEdges, clearRoad };
 }
 
@@ -507,7 +509,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   glbLensMat.onBeforeCompile = s => { if (TM.lensVert) ps(s, [['common', TM.lensVert[0]], ['begin_vertex', TM.lensVert[1]]], [['common', TM.lensFrag[0]], ['color_fragment', TM.lensFrag[1]]]); };
 
   const makeIM = (g, m, n, name, recv) => {
-    const im = Object.assign(new THREE.InstancedMesh(g, m, n), { name, frustumCulled: false, castShadow: false });
+    const im = Object.assign(new THREE.InstancedMesh(g, m, n), { name, frustumCulled: false });
     if (recv) im.receiveShadow = true;
     root.add(im); return im;
   };
