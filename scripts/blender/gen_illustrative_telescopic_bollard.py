@@ -5,6 +5,7 @@ Pass -- --flush-grip to export the unplaced manual-lift crown variant.
 Pass -- --rolled-lip to export the unplaced rounded socket variant.
 Pass -- --satin-band to export the unplaced visibility band finish study.
 Pass -- --splash-weathering to export the unplaced shaft finish study.
+Pass -- --rounded-band-shoulders to export the unplaced band edge study.
 """
 import math
 import sys
@@ -22,6 +23,7 @@ GRIP_FILENAME = "seoul-bollard-illustrative-telescopic-flush-grip.glb"
 ROLLED_LIP_FILENAME = "seoul-bollard-illustrative-telescopic-rolled-lip.glb"
 SATIN_BAND_FILENAME = "seoul-bollard-illustrative-telescopic-satin-band.glb"
 SPLASH_FILENAME = "seoul-bollard-illustrative-telescopic-splash-weathering.glb"
+ROUNDED_BAND_FILENAME = "seoul-bollard-illustrative-telescopic-rounded-band-shoulders.glb"
 SIDES = 24
 STEEL, SEAL, BAND = range(3)
 
@@ -82,9 +84,32 @@ def add_grip_crown(vertices, faces, finishes):
         finishes.append(STEEL)
 
 
+def round_band_shoulders(profile, crisp_rings):
+    # The two steel shoulders ease into the shaft and the recessed band.
+    # Keep the full amber face and both end radii from the original profile.
+    rounded_profile = []
+    rounded_crisp_rings = set()
+    for index, (radius, height, finish) in enumerate(profile):
+        if index in crisp_rings and index not in (9, 10, 11, 12):
+            rounded_crisp_rings.add(len(rounded_profile))
+        rounded_profile.append((radius, height, finish))
+        if index in (9, 11):
+            next_radius, next_height, _ = profile[index + 1]
+            for step in range(1, 4):
+                fraction = step / 4
+                ease = (1 - math.cos(math.pi * fraction)) / 2
+                rounded_profile.append((
+                    radius + (next_radius - radius) * ease,
+                    height + (next_height - height) * fraction,
+                    finish,
+                ))
+    return rounded_profile, rounded_crisp_rings
+
+
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-    variants = ("--flush-grip", "--rolled-lip", "--satin-band", "--splash-weathering")
+    variants = ("--flush-grip", "--rolled-lip", "--satin-band", "--splash-weathering",
+                "--rounded-band-shoulders")
     if args and (len(args) != 1 or args[0] not in variants):
         raise ValueError(f"Expected at most one variant from {', '.join(variants)}")
     flush_grip = args == ["--flush-grip"]
@@ -113,6 +138,9 @@ def main():
         profile = (*profile[:fade_ring], (0.074, 0.150, STEEL), *profile[fade_ring:])
         crisp_rings = {ring + (ring >= fade_ring) for ring in crisp_rings}
         filename = SPLASH_FILENAME
+    if args == ["--rounded-band-shoulders"]:
+        profile, crisp_rings = round_band_shoulders(profile, crisp_rings)
+        filename = ROUNDED_BAND_FILENAME
     clear_scene()
     vertices = [
         (radius * math.cos(angle), radius * math.sin(angle), height)
