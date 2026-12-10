@@ -3,6 +3,7 @@
 blender --background --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_park_rain_shelter.py
 Pass -- --folded-eave, -- --rake-trim or -- --knee-braces to export an unplaced variant.
 Pass -- --purlins to export the knee-braced variant with roof purlins.
+Pass -- --gutter-bead to export the purlin variant with a formed gutter rim.
 """
 import math
 import sys
@@ -21,6 +22,7 @@ FOLDED_EAVE_FILENAME = "park-rain-shelter-illustrative-folded-eave.glb"
 RAKE_TRIM_FILENAME = "park-rain-shelter-illustrative-rake-trim.glb"
 KNEE_BRACES_FILENAME = "park-rain-shelter-illustrative-knee-braces.glb"
 PURLINS_FILENAME = "park-rain-shelter-illustrative-purlins.glb"
+GUTTER_BEAD_FILENAME = "park-rain-shelter-illustrative-gutter-bead.glb"
 FRAME = (0.27, 0.33, 0.31)
 PANEL = (0.30, 0.41, 0.37)
 SEAM = (0.37, 0.47, 0.43)
@@ -78,7 +80,7 @@ def make_standing_seam(center_x):
     return part
 
 
-def make_gutter():
+def make_gutter(formed_rim=False):
     part = bmesh.new()
 
     def ring(half_span, inner_y, outer_y, inner_z, outer_z):
@@ -95,10 +97,20 @@ def make_gutter():
     # without separate caps sharing a plane with the trough.
     rings = [
         ring(1.650, 0.965, 1.100, 2.350, 2.350),
+    ]
+    if formed_rim:
+        # Press a shallow bead into the outer wall while retaining the
+        # original upper rim, trough opening and drain connection.
+        rings.extend([
+            ring(1.650, 0.965, 1.100, 2.368, 2.393),
+            ring(1.650, 0.965, 1.111, 2.372, 2.400),
+            ring(1.650, 0.965, 1.111, 2.378, 2.415),
+        ])
+    rings.extend([
         ring(1.650, 0.965, 1.100, 2.383, 2.423),
         ring(1.638, 0.978, 1.087, 2.383, 2.423),
         ring(1.638, 0.978, 1.087, 2.363, 2.363),
-    ]
+    ])
     for lower, upper in zip(rings, rings[1:]):
         for i in range(4):
             j = (i + 1) % 4
@@ -165,7 +177,9 @@ def make_knee_brace(x, side):
     return part
 
 
-def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False):
+def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False,
+         gutter_bead=False):
+    purlins = purlins or gutter_bead
     knee_braces = knee_braces or purlins
     rake_trim = rake_trim or knee_braces
     clear_scene()
@@ -229,7 +243,7 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False):
         for side in (-1, 1):
             add_part(mesh, colors, make_rake_trim(side), SEAM)
 
-    add_part(mesh, colors, make_gutter(), FRAME)
+    add_part(mesh, colors, make_gutter(formed_rim=gutter_bead), FRAME)
 
     # Apron caps the cut panel edge and ends in a downward fold over
     # the open channel. Inset its ends from the roof and gutter end caps.
@@ -254,6 +268,8 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False):
         filename = KNEE_BRACES_FILENAME
     if purlins:
         filename = PURLINS_FILENAME
+    if gutter_bead:
+        filename = GUTTER_BEAD_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.78, metallic=0.12,
                         illustrative=True)
 
@@ -261,4 +277,5 @@ def main(folded_eave=False, rake_trim=False, knee_braces=False, purlins=False):
 if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     main(folded_eave="--folded-eave" in args, rake_trim="--rake-trim" in args,
-         knee_braces="--knee-braces" in args, purlins="--purlins" in args)
+         knee_braces="--knee-braces" in args, purlins="--purlins" in args,
+         gutter_bead="--gutter-bead" in args)
