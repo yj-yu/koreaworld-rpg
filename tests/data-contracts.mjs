@@ -64,6 +64,7 @@ const consumers = {
   'guide-sign-dests.json': ['src/props/guide-signs.js'],
   'han-river.json': ['public/props-ext/sign-extras.js', 'src/seoul-boot.js'],
   'hangang-water.json': ['public/hanriver/han-water.js'],
+  'hangang-pools.json': ['public/hanriver/han-water.js'],
   'korea-atlas.json': ['src/korea-stream.js'],
   'landmark-tree-clear.json': ['src/worker-init-data.js'],
   'landmarks-meta.json': ['src/landmarks/index.js'],

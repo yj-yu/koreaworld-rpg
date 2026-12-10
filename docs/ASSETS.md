@@ -487,50 +487,49 @@ Hanok roofs outside the precincts: `scripts/palaces/apply-hanok-roofs.mjs` gives
 
 ## Hanyang City Wall Segments (`public/models/heroes/hanyang-wall-*.glb`)
 
-40 segments, 3.3 MiB in total, one draw call each, loaded only near the wall. Line source: Overture Maps barrier `city_wall` lines (ODbL, release 2026-11-18.0, `scripts/palaces/fetch_overture_citywall.py` into `data/palaces/hanyang-wall.json`). `scripts/palaces/prepare_citywall.py` drops closed rings and walls within 1.2 km of the city center (palace and shrine walls mis-tagged as city wall), lines already covered by palace precincts or hero landmarks (숭례문, 흥인지문 wings), and lines drawn twice (about 3 km), opens 3.6 m gaps at mapped gates (암문), and cuts wherever a road crosses the wall. The remaining 13.7 km is close to the surviving length of the real wall. `scripts/blender/gen_citywall.py` (bpy 4.2.0, reuses the palace generator frame and accumulator, ISC) builds a terrain-following wall body, a stone-paved top and an outer parapet (여장) with crenel gaps every 3 m. Height 5 m, width 2.4 m and the outer side (away from the city center) are estimates (`approxDims: true`). Rebuild: prepare, generate, `gltfpack -kn -km -vp 14 -vt 12 -vn 8`, then `python3 scripts/palaces/apply_citywall_meta.py`, `node scripts/audit-conflicts.mjs --fix`, `node scripts/palaces/sync-arch-after-removal.mjs`.
+39 segments, 3.2 MiB in total, one draw call each, loaded only near the wall. Line source: Overture Maps barrier `city_wall` lines (ODbL, release 2026-11-18.0, `scripts/palaces/fetch_overture_citywall.py` into `data/palaces/hanyang-wall.json`). `scripts/palaces/prepare_citywall.py` drops closed rings and walls within 1.2 km of the city center (palace and shrine walls mis-tagged as city wall), lines already covered by palace precincts or hero landmarks (숭례문, 흥인지문 wings), and lines drawn twice (about 3 km), opens 3.6 m gaps at mapped gates (암문), and cuts wherever a road crosses the wall. The remaining 13.7 km is close to the surviving length of the real wall. `scripts/blender/gen_citywall.py` (bpy 4.2.0, reuses the palace generator frame and accumulator, ISC) builds a terrain-following wall body, a stone-paved top and an outer parapet (여장) with crenel gaps every 3 m. Height 5 m, width 2.4 m and the outer side (away from the city center) are estimates (`approxDims: true`). Rebuild: prepare, generate, `gltfpack -kn -km -vp 14 -vt 12 -vn 8`, then `python3 scripts/palaces/apply_citywall_meta.py`, `node scripts/audit-conflicts.mjs --fix`, `node scripts/palaces/sync-arch-after-removal.mjs`.
 
 | Local File | Length | Center | Size | SHA-256 |
 |---|---:|---|---:|---|
-| `public/models/heroes/hanyang-wall-1.glb` | 335.0 m | `37.586228, 126.959898` | 168,980 B | `6cb239abf62403b1ea50115a243dce0f1ce9bf0b12a093df295c9eb30c6df93b` |
-| `public/models/heroes/hanyang-wall-2.glb` | 335.0 m | `37.582458, 126.957774` | 172,296 B | `d8bd6b5ad16e4c2ff1670c54daba34ef727c9e126ee69f469e7961b956ea30f6` |
-| `public/models/heroes/hanyang-wall-3.glb` | 335.0 m | `37.579902, 126.95952` | 167,880 B | `693bd294066dcef0c9d8dbcdaceee2bf5485317867405430c7922a85f27edf2a` |
-| `public/models/heroes/hanyang-wall-4.glb` | 335.0 m | `37.592501, 126.966374` | 21,588 B | `be4ad39990cccbcafeeae9a29d011e0e455f3d10e91c9bbfae522926447270f0` |
-| `public/models/heroes/hanyang-wall-5.glb` | 335.0 m | `37.591878, 126.966312` | 36,492 B | `fda1358db91eac82e397bd1b91ed0e365131a18807a845fd1a7b50725dec579b` |
-| `public/models/heroes/hanyang-wall-6.glb` | 335.0 m | `37.589602, 126.964154` | 157,940 B | `80c328b0c05c36ed19fc3cf4ba2bd1e7efbabcf2022f0b13427d12f1177cabd7` |
-| `public/models/heroes/hanyang-wall-7.glb` | 335.0 m | `37.576019, 126.963136` | 154,076 B | `3aae909fa5315288e43a1826373e0da89abfdaf6d2c3fdcba6b7e3fcba815298` |
-| `public/models/heroes/hanyang-wall-8.glb` | 335.0 m | `37.571336, 126.965` | 34,836 B | `baf875f3574a855dde359efd8fa1d4b8256ce6841075abe0784bc4c03884c2f9` |
-| `public/models/heroes/hanyang-wall-9.glb` | 335.0 m | `37.571288, 126.965113` | 21,588 B | `1b38961f205c5d3dbcc5430b7222af53e81fc30bde6f16d0a6e1016f16ed9d3e` |
-| `public/models/heroes/hanyang-wall-10.glb` | 335.0 m | `37.57058, 126.96557` | 41,464 B | `c7748d1ed6880cdb7e855cd22ba9807b38d2146eb52e78f056a0b7e2ced849da` |
-| `public/models/heroes/hanyang-wall-11.glb` | 335.0 m | `37.593555, 126.969561` | 174,504 B | `8d7ecf9823c29928206a684ebf43608e83767bbd06ddd66a427067b58a437862` |
-| `public/models/heroes/hanyang-wall-12.glb` | 335.0 m | `37.595206, 126.974911` | 168,976 B | `987a4dd84408f19ce4425ae38c3d593ab1ad0152d4480736f113f1beb9cfcb4a` |
-| `public/models/heroes/hanyang-wall-13.glb` | 335.0 m | `37.597057, 126.978455` | 178,368 B | `e38296651ef705096ceb1e3c28387f5bf9a4c0c8a68dedfbca33c73ebffa853c` |
-| `public/models/heroes/hanyang-wall-14.glb` | 335.0 m | `37.557079, 126.97629` | 19,376 B | `a8e705ba59e4448790de1e77f48b8f6828811e456787c82255813ac308d56de8` |
-| `public/models/heroes/hanyang-wall-15.glb` | 335.0 m | `37.556479, 126.976487` | 42,568 B | `5e30b20eee182fcb2fd8fe7dd8639130e479f3afd8951d8a4b1b942556611164` |
-| `public/models/heroes/hanyang-wall-16.glb` | 335.0 m | `37.594748, 126.983632` | 130,892 B | `5ea3fcdd0be4d7e35b8c1e65eba2802ab05ddc217b05f9e7b843d632f592c1ba` |
-| `public/models/heroes/hanyang-wall-17.glb` | 335.0 m | `37.592415, 126.987568` | 133,100 B | `2dcd2b30c1c7937522101c687bcb7188636db5a59e0649dc33e923d34d33bb9e` |
-| `public/models/heroes/hanyang-wall-18.glb` | 335.0 m | `37.584739, 126.987349` | 22,692 B | `b83bded0a8d5995ee14c45d1c66df136320321654020bdcdf4dd6e11454862af` |
-| `public/models/heroes/hanyang-wall-19.glb` | 335.0 m | `37.552749, 126.986617` | 98,324 B | `a31d0e4b0fa078e4fc1f04ba71352e2f9044c5534a41a6941f283cab480a34e9` |
-| `public/models/heroes/hanyang-wall-20.glb` | 335.0 m | `37.551325, 126.989959` | 43,120 B | `92e6dfd95e126f0846ca7e28ebc1fbff13dc5f9ddb095429265e674eee62d16d` |
-| `public/models/heroes/hanyang-wall-21.glb` | 335.0 m | `37.549833, 126.992225` | 87,836 B | `50132f14ed6c44aed8de33b8350568b8961c0f3c2aea67d992d08f318b84939b` |
-| `public/models/heroes/hanyang-wall-22.glb` | 335.0 m | `37.548782, 126.99328` | 19,928 B | `1133fd2fe18fed93c4343b75e8ef93888d6ac4a27741b4789d182e2937bf6455` |
-| `public/models/heroes/hanyang-wall-23.glb` | 335.0 m | `37.591864, 126.994041` | 219,212 B | `59c44450334dcceb72f308d86b25246685229968465a5fb7c77b1e7c36c240b0` |
-| `public/models/heroes/hanyang-wall-24.glb` | 335.0 m | `37.578172, 126.996659` | 29,316 B | `f5bfa4798c0d4fdff3bf4927523b90ef66f4123fc04f5c7b6e32a1301392eeab` |
-| `public/models/heroes/hanyang-wall-25.glb` | 335.0 m | `37.548988, 126.997` | 101,080 B | `9d5706dd2441879206a195db2d0d0bea9c3c4a23682609a4a25131a621280ebd` |
-| `public/models/heroes/hanyang-wall-26.glb` | 335.0 m | `37.592329, 126.999767` | 34,284 B | `feff77665064ff349d8edf345a74b38639f9d21a8e2509d484880ef24711d2a0` |
-| `public/models/heroes/hanyang-wall-27.glb` | 335.0 m | `37.550037, 126.999078` | 34,284 B | `55f7c33fce1d55c605b1d7d89bc6dcefbb82dbd2b2b48e4603c48c18ba80a304` |
-| `public/models/heroes/hanyang-wall-28.glb` | 335.0 m | `37.588706, 127.003117` | 37,596 B | `52dcfea1dcd41654bba4537e0a50884635d60897a12054d5c0b524d1616155a1` |
-| `public/models/heroes/hanyang-wall-29.glb` | 335.0 m | `37.588144, 127.003554` | 30,420 B | `6b6e9754e7ae859ad97d7379a46526e0fb288ee4be2684e64f2e0c2ea2e28757` |
-| `public/models/heroes/hanyang-wall-30.glb` | 335.0 m | `37.587873, 127.004043` | 34,836 B | `f3934c92936349051fc3439ee04a2c6a51b48175f4e5984dc587933166bf14bc` |
-| `public/models/heroes/hanyang-wall-31.glb` | 335.0 m | `37.586187, 127.006053` | 129,236 B | `8658a341d9bf81c1eaeac66ef4c7f93c4cf7ed57c255aa9e12fafc46055400c7` |
-| `public/models/heroes/hanyang-wall-32.glb` | 335.0 m | `37.556121, 127.006985` | 136,964 B | `344d6c28691f40365f5c75da8d1b9db9a61157e2266418085e204390e5b956e6` |
-| `public/models/heroes/hanyang-wall-33.glb` | 335.0 m | `37.552552, 127.00435` | 137,516 B | `17ae70b90761d731207a146d4d4c0dcd488bbea7f3ebf671abb7b0824c1dcb31` |
-| `public/models/heroes/hanyang-wall-34.glb` | 335.0 m | `37.582342, 127.007568` | 143,588 B | `81f1e9f538cd9e66ffe382aa4e018d2be4d9057a12ba2fd0d59894519d12c232` |
-| `public/models/heroes/hanyang-wall-35.glb` | 335.0 m | `37.569758, 127.010016` | 24,348 B | `2e22ae08effd4611ffd5bdb5adf2ed177190f0e99a053432a98ce67e9678cf57` |
-| `public/models/heroes/hanyang-wall-36.glb` | 335.0 m | `37.569744, 127.009321` | 21,036 B | `10cc703b2d30e88c7fe7c514b303753a2888cbe6df8336019400fc8271afdf7c` |
-| `public/models/heroes/hanyang-wall-37.glb` | 335.0 m | `37.567411, 127.010848` | 78,448 B | `75e4242412d6cdb1d0a304fdfaa21153a6331967d868d666e87e835457b7a70e` |
-| `public/models/heroes/hanyang-wall-38.glb` | 335.0 m | `37.563774, 127.009994` | 35,384 B | `cc24d8c67bc56c1233a180d445f807e97c5e59eb5155e6fd272a5dffbcb57fb7` |
-| `public/models/heroes/hanyang-wall-39.glb` | 335.0 m | `37.560555, 127.009752` | 19,928 B | `4c63b884fde247caa35329787fcbff53fd6ddbf77385798df5a24598c3f26fb8` |
-| `public/models/heroes/hanyang-wall-40.glb` | 335.0 m | `37.573027, 127.018285` | 85,628 B | `7113e36109892d26c6d8dea854d4a778598cc57a3ed495f259962f2f94b236a1` |
+| `public/models/heroes/hanyang-wall-1.glb` | 609.2 m | `37.586228, 126.959898` | 168,980 B | `6cb239abf62403b1ea50115a243dce0f1ce9bf0b12a093df295c9eb30c6df93b` |
+| `public/models/heroes/hanyang-wall-2.glb` | 609.2 m | `37.582458, 126.957774` | 172,296 B | `d8bd6b5ad16e4c2ff1670c54daba34ef727c9e126ee69f469e7961b956ea30f6` |
+| `public/models/heroes/hanyang-wall-3.glb` | 609.2 m | `37.579902, 126.95952` | 167,880 B | `693bd294066dcef0c9d8dbcdaceee2bf5485317867405430c7922a85f27edf2a` |
+| `public/models/heroes/hanyang-wall-4.glb` | 18.8 m | `37.592501, 126.966374` | 21,588 B | `be4ad39990cccbcafeeae9a29d011e0e455f3d10e91c9bbfae522926447270f0` |
+| `public/models/heroes/hanyang-wall-5.glb` | 89.5 m | `37.591878, 126.966312` | 36,492 B | `54a282cdeb23b6cee1ab5518ebbb0a5575d08ba3d565e0c5ab8cc2b61bc8975d` |
+| `public/models/heroes/hanyang-wall-6.glb` | 609.2 m | `37.589602, 126.964154` | 157,940 B | `6aaab270e59fa7cf79b86a352b674090491d32bb5d369ede35506a4f4a1f60e1` |
+| `public/models/heroes/hanyang-wall-7.glb` | 571.4 m | `37.576019, 126.963136` | 154,076 B | `a68e89aa5a25bc61ac16cb8b03f1e56351524b53204823afb0c8067be67e924a` |
+| `public/models/heroes/hanyang-wall-8.glb` | 91.8 m | `37.571336, 126.965` | 34,836 B | `39ba0b72160fc9cf528e9c20ead8f84210e27efc2654d0d62b52d92646abc6fa` |
+| `public/models/heroes/hanyang-wall-9.glb` | 32.9 m | `37.571288, 126.965113` | 21,588 B | `b3ddecb66457fde0bf378ce5873f76e6e1197d2935d61e6f4eafa14c185d016b` |
+| `public/models/heroes/hanyang-wall-10.glb` | 124.2 m | `37.57058, 126.96557` | 41,464 B | `c7748d1ed6880cdb7e855cd22ba9807b38d2146eb52e78f056a0b7e2ced849da` |
+| `public/models/heroes/hanyang-wall-11.glb` | 645.6 m | `37.593555, 126.969561` | 174,504 B | `8d7ecf9823c29928206a684ebf43608e83767bbd06ddd66a427067b58a437862` |
+| `public/models/heroes/hanyang-wall-12.glb` | 645.6 m | `37.595206, 126.974911` | 168,976 B | `987a4dd84408f19ce4425ae38c3d593ab1ad0152d4480736f113f1beb9cfcb4a` |
+| `public/models/heroes/hanyang-wall-13.glb` | 645.6 m | `37.597057, 126.978455` | 178,368 B | `e38296651ef705096ceb1e3c28387f5bf9a4c0c8a68dedfbca33c73ebffa853c` |
+| `public/models/heroes/hanyang-wall-14.glb` | 22.5 m | `37.557079, 126.97629` | 19,376 B | `a8e705ba59e4448790de1e77f48b8f6828811e456787c82255813ac308d56de8` |
+| `public/models/heroes/hanyang-wall-15.glb` | 109.4 m | `37.556479, 126.976487` | 42,568 B | `5e30b20eee182fcb2fd8fe7dd8639130e479f3afd8951d8a4b1b942556611164` |
+| `public/models/heroes/hanyang-wall-16.glb` | 492.1 m | `37.594748, 126.983632` | 130,892 B | `5ea3fcdd0be4d7e35b8c1e65eba2802ab05ddc217b05f9e7b843d632f592c1ba` |
+| `public/models/heroes/hanyang-wall-17.glb` | 492.1 m | `37.592415, 126.987568` | 133,100 B | `2dcd2b30c1c7937522101c687bcb7188636db5a59e0649dc33e923d34d33bb9e` |
+| `public/models/heroes/hanyang-wall-18.glb` | 27.5 m | `37.584739, 126.987349` | 22,692 B | `b83bded0a8d5995ee14c45d1c66df136320321654020bdcdf4dd6e11454862af` |
+| `public/models/heroes/hanyang-wall-19.glb` | 355.0 m | `37.552749, 126.986617` | 98,324 B | `a31d0e4b0fa078e4fc1f04ba71352e2f9044c5534a41a6941f283cab480a34e9` |
+| `public/models/heroes/hanyang-wall-20.glb` | 119.3 m | `37.551325, 126.989959` | 43,120 B | `92e6dfd95e126f0846ca7e28ebc1fbff13dc5f9ddb095429265e674eee62d16d` |
+| `public/models/heroes/hanyang-wall-21.glb` | 286.3 m | `37.549833, 126.992225` | 87,836 B | `50132f14ed6c44aed8de33b8350568b8961c0f3c2aea67d992d08f318b84939b` |
+| `public/models/heroes/hanyang-wall-22.glb` | 20.1 m | `37.548782, 126.99328` | 19,928 B | `1133fd2fe18fed93c4343b75e8ef93888d6ac4a27741b4789d182e2937bf6455` |
+| `public/models/heroes/hanyang-wall-23.glb` | 863.8 m | `37.591864, 126.994041` | 219,212 B | `59c44450334dcceb72f308d86b25246685229968465a5fb7c77b1e7c36c240b0` |
+| `public/models/heroes/hanyang-wall-24.glb` | 71.1 m | `37.578172, 126.996659` | 29,316 B | `f5bfa4798c0d4fdff3bf4927523b90ef66f4123fc04f5c7b6e32a1301392eeab` |
+| `public/models/heroes/hanyang-wall-25.glb` | 376.2 m | `37.548988, 126.997` | 101,080 B | `9d5706dd2441879206a195db2d0d0bea9c3c4a23682609a4a25131a621280ebd` |
+| `public/models/heroes/hanyang-wall-26.glb` | 92.3 m | `37.592329, 126.999767` | 34,284 B | `feff77665064ff349d8edf345a74b38639f9d21a8e2509d484880ef24711d2a0` |
+| `public/models/heroes/hanyang-wall-27.glb` | 66.3 m | `37.550037, 126.999078` | 34,284 B | `55f7c33fce1d55c605b1d7d89bc6dcefbb82dbd2b2b48e4603c48c18ba80a304` |
+| `public/models/heroes/hanyang-wall-28.glb` | 96.1 m | `37.588706, 127.003117` | 37,596 B | `52dcfea1dcd41654bba4537e0a50884635d60897a12054d5c0b524d1616155a1` |
+| `public/models/heroes/hanyang-wall-29.glb` | 58.7 m | `37.588144, 127.003554` | 30,420 B | `6b6e9754e7ae859ad97d7379a46526e0fb288ee4be2684e64f2e0c2ea2e28757` |
+| `public/models/heroes/hanyang-wall-30.glb` | 95.6 m | `37.587873, 127.004043` | 34,836 B | `f3934c92936349051fc3439ee04a2c6a51b48175f4e5984dc587933166bf14bc` |
+| `public/models/heroes/hanyang-wall-31.glb` | 504.3 m | `37.586187, 127.006053` | 129,236 B | `8658a341d9bf81c1eaeac66ef4c7f93c4cf7ed57c255aa9e12fafc46055400c7` |
+| `public/models/heroes/hanyang-wall-32.glb` | 507.1 m | `37.556121, 127.006985` | 136,964 B | `344d6c28691f40365f5c75da8d1b9db9a61157e2266418085e204390e5b956e6` |
+| `public/models/heroes/hanyang-wall-33.glb` | 507.1 m | `37.552552, 127.00435` | 137,516 B | `17ae70b90761d731207a146d4d4c0dcd488bbea7f3ebf671abb7b0824c1dcb31` |
+| `public/models/heroes/hanyang-wall-34.glb` | 504.3 m | `37.582342, 127.007568` | 143,588 B | `81f1e9f538cd9e66ffe382aa4e018d2be4d9057a12ba2fd0d59894519d12c232` |
+| `public/models/heroes/hanyang-wall-35.glb` | 31.9 m | `37.569758, 127.010016` | 24,348 B | `2e22ae08effd4611ffd5bdb5adf2ed177190f0e99a053432a98ce67e9678cf57` |
+| `public/models/heroes/hanyang-wall-36.glb` | 24.0 m | `37.569744, 127.009321` | 21,036 B | `10cc703b2d30e88c7fe7c514b303753a2888cbe6df8336019400fc8271afdf7c` |
+| `public/models/heroes/hanyang-wall-37.glb` | 276.2 m | `37.567411, 127.010848` | 78,448 B | `75e4242412d6cdb1d0a304fdfaa21153a6331967d868d666e87e835457b7a70e` |
+| `public/models/heroes/hanyang-wall-38.glb` | 96.7 m | `37.563774, 127.009994` | 35,384 B | `cc24d8c67bc56c1233a180d445f807e97c5e59eb5155e6fd272a5dffbcb57fb7` |
+| `public/models/heroes/hanyang-wall-39.glb` | 23.5 m | `37.560555, 127.009752` | 19,928 B | `4c63b884fde247caa35329787fcbff53fd6ddbf77385798df5a24598c3f26fb8` |
 
 ## Seoul 5 Mountains Timber Viewing Deck & Trailhead Signpost (R21)
 
