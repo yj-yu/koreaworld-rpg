@@ -57,7 +57,7 @@ const COL = { apron: [.3, .295, .28], wall: [.56, .54, .5], cap: [.66, .65, .62]
 export function buildCgcMeshes(parent, waterMat) {
   if (!D) return null;
   const S = D.s, N = S.length, SEG = 200, dep = D.depth, wk = D.walk, grp = new THREE.Group(); grp.name = 'cheonggyecheon';
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, metalness: 0, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
   const nrm = i => { const a = S[Mx(0, i - 1)], b = S[Mn(N - 1, i + 1)], L = Mh(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / L, (b[0] - a[0]) / L]; };
   for (let s0 = 0; s0 < N - 1; s0 += SEG) {
     const s1 = Mn(N - 1, s0 + SEG), pos = [], col = [], idx = [], wp = [], wi = [];
