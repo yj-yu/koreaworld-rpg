@@ -47,6 +47,7 @@ const buildConsumers = {
   'junction-gantries.json': ['public/structs/tunnels.js'],
   'npc/places.json': ['public/npc/npc-places.js'],
   'npc/life.json': ['public/npc/npc-life.js'],
+  'npc/chat-intents.json': ['public/npc/npc-ui.js'],
   // 서울시 교차로 원자료 -> intersections.json(신호등 교차로명판)
   'seoul-intersections-raw.json': ['scripts/build-intersections.mjs'],
 };
@@ -58,6 +59,7 @@ const consumers = {
   'building-colors.json': ['src/worker-init-data.js'],
   'cheonggyecheon.json': ['src/seoul-boot.js'],
   'citizens/curves.json': ['src/npc/index.js'],
+  'tunnel-roads.json': ['src/lazy-entry.js'],
   'community.json': ['src/worker-init-data.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
   'apt-dong-numbers.json': ['public/props-ext/sign-extras.js'],

@@ -2,10 +2,11 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_floor_cleanout.py
 Use -- --blockout --output /tmp/cleanout-baseline.glb for the flat-face comparison.
+Use -- --radiused-drive for the separate eased socket variant.
 """
 
 import argparse
-from math import cos, pi, sin
+from math import cos, pi, sin, sqrt
 from pathlib import Path
 import sys
 
@@ -21,13 +22,28 @@ IRON = (0.33, 0.34, 0.33)
 BRONZE = (0.51, 0.42, 0.30)
 
 
-def make_ring(mesh, colors, radius, height, color, square=False):
+def make_ring(mesh, colors, radius, height, color, square=False, corner_radius=0):
     ring = []
     for index in range(SEGMENTS):
         angle = index * 2 * pi / SEGMENTS
         x, y = cos(angle), sin(angle)
         scale = radius / max(abs(x), abs(y)) if square else radius
-        vertex = mesh.verts.new((x * scale, y * scale, height))
+        x, y = x * scale, y * scale
+        if square and corner_radius:
+            # At each corner, use the existing three samples for the two
+            # tangencies and the arc midpoint. The broad drive flats stay put.
+            inset = radius - corner_radius
+            quadrant_sample = index % (SEGMENTS // 4)
+            if quadrant_sample in (2, 4):
+                if abs(x) > abs(y):
+                    y = inset if y > 0 else -inset
+                else:
+                    x = inset if x > 0 else -inset
+            elif quadrant_sample == 3:
+                diagonal = inset + corner_radius / sqrt(2)
+                x = diagonal if x > 0 else -diagonal
+                y = diagonal if y > 0 else -diagonal
+        vertex = mesh.verts.new((x, y, height))
         colors[vertex] = color
         ring.append(vertex)
     return ring
@@ -44,12 +60,13 @@ def bridge(mesh, first, second, *, smooth_band=False):
             mesh.edges.get((second[index], second[next_index])).smooth = False
 
 
-def main(output, blockout):
+def main(output, blockout, radiused_drive):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
     def ring(radius, height, color=IRON, *, square=False):
-        return make_ring(mesh, colors, radius, height, color, square)
+        corner_radius = 0.004 if radiused_drive and square else 0
+        return make_ring(mesh, colors, radius, height, color, square, corner_radius)
 
     if blockout:
         bottom, top = ring(0.085, -0.026), ring(0.085, 0)
@@ -82,8 +99,9 @@ def main(output, blockout):
         mesh.faces.new(reversed(plug[0]))
         mesh.faces.new(plug[-1])
 
+    filename = "floor-cleanout-illustrative-radiused-drive.glb" if radiused_drive else FILENAME
     finalize_and_export(
-        str(output.resolve()) if output else FILENAME, mesh, colors,
+        str(output.resolve()) if output else filename, mesh, colors,
         roughness=0.75, metallic=0.25, illustrative=True,
         finishes=() if blockout else (("Weathered Bronze", (BRONZE,), 0.55, 0.68),),
     )
@@ -92,8 +110,10 @@ def main(output, blockout):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--blockout", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--blockout", action="store_true")
+    variants.add_argument("--radiused-drive", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and not args.output:
         parser.error("--blockout requires --output")
-    main(args.output, args.blockout)
+    main(args.output, args.blockout, args.radiused_drive)

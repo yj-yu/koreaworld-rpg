@@ -17,7 +17,7 @@ export function createFlightFx(THREE, scene) {
   for (let r = 0; r < 2; r++) for (let i = 0; i < H - 1; i++) { const a = (r * H + i) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('color', new THREE.BufferAttribute(tc, 3)); tg.setIndex(idx);
   const trail = add(new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
-  let tOn = 0, tFill = 0;
+  let tOn = 0, tFill = 0, ringUp = false;
   let next = 0, alive = 0, vap = 0, ringT = 9, shake = 0, boomCd = 0, ac = null;
 
   function boom() {
@@ -55,7 +55,7 @@ export function createFlightFx(THREE, scene) {
       spray.visible = alive > 0; if (alive) geo.attributes.position.needsUpdate = true;
       // 베이퍼 콘과 소닉붐
       const hot = on && sp > max * .97;
-      if (hot && vap < .05 && boomCd <= 0) { boomCd = 5; ringT = 0; shake = 1; boom(); boomed = true; }
+      if (hot && vap < .05 && boomCd <= 0) { boomCd = 5; ringT = 0; ringUp = false; shake = 1; boom(); boomed = true; }
       vap += ((hot ? 1 : 0) - vap) * Mn(1, dt * (hot ? 4 : 2.5));
       if (sp > 1) dir.copy(v).normalize();
       cone.visible = vap > .02;
@@ -65,7 +65,7 @@ export function createFlightFx(THREE, scene) {
       }
       ring.visible = ringT < .9;
       if (ring.visible) {
-        ringT += dt; ring.position.copy(P).y += 1.1; ring.quaternion.setFromUnitVectors(Z, dir);
+        ringT += dt; ring.position.copy(P).y += 1.1; ring.quaternion.setFromUnitVectors(Z, ringUp ? Y : dir);
         ring.scale.setScalar(2 + ringT * 70); ring.material.opacity = Mx(0, .7 * (1 - ringT / .9));
       }
       // 빛 궤적: 밤에 시속 150km 넘게 날 때
@@ -88,6 +88,8 @@ export function createFlightFx(THREE, scene) {
       shake = Mx(0, shake - dt * 1.6);
       return boomed;
     },
+    // 변신(슈트 입기, 벗기): 몸 둘레로 퍼지는 빛 고리
+    burst() { ringT = .25; ringUp = true; },
     // 카메라 위치를 정한 뒤 호출: 소닉붐 직후 흔들림
     shakeCam(cam) { if (shake > 0) { const a = shake * shake * .9; cam.position.x += (Rn() - .5) * a; cam.position.y += (Rn() - .5) * a; cam.position.z += (Rn() - .5) * a; } },
   };
