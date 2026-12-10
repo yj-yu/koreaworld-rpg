@@ -364,6 +364,11 @@ flight_scenario = """async () => {
         // 지면 +210 m(비행 충돌 판정 y<200 위, Near 스트리밍 반경 900 m 안), 4프레임마다 렌더해 GPU 업로드까지 실행
         g.setMode('fly');
         g.st.camPitch = 0;
+        // 게임 자체 rAF 루프를 초당 1프레임으로 묶는다: 소프트웨어 GPU(swiftshader)에서 한 장면 렌더가 약 0.7초라
+        // 루프가 매 프레임 그리면 3구간 1800틱이 수십 분 걸려 게이트 시간 제한을 넘는다. 계측 대상인 틱,커밋과
+        // 4프레임마다의 렌더(GPU 업로드)는 그대로 이 루프가 직접 실행한다.
+        const fpsCap0 = g.st.fpsCap; g.st.fpsCap = 1;
+        window.__perfMark?.('flight legs');
         g.keys.add('KeyW');
         g.keys.add('ShiftLeft');
         const legs = [];
@@ -390,8 +395,11 @@ flight_scenario = """async () => {
             deferredByBytes: z.deferredByBytes, overCapMultiFrames: z.overCapMultiFrames, disposedItems: z.disposedItems, skippedFastSigns: z.skippedFastSigns,
             meters: Math.round(Math.hypot(g.st.pos.x - x0, g.st.pos.z - z0)), kmh: Math.round(maxSpeed * 3.6),
           });
+          window.__perfMark?.('flight leg ' + legs.length + ' done');
         }
         g.streamer.setSpikeLabel(null);
+        g.st.fpsCap = fpsCap0;
+        window.__perfMark?.('flight legs done');
         g.keys.delete('KeyW');
         g.keys.delete('ShiftLeft');
         g.setMode('walk');
