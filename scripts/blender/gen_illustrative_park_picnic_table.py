@@ -5,6 +5,7 @@ Pass -- --baseline /tmp/picnic-baseline.glb to export the solid-board blockout.
 Pass -- --braced to export the unplaced diagonal-brace variant.
 Pass -- --slat-fasteners to export the unplaced fastener variant.
 Pass -- --foot-anchors to export the unplaced surface-mount variant.
+Pass -- --clipped-foot-plates to export the anchored variant with clipped plate corners.
 Pass -- --rounded-seat-edges to export the unplaced rounded seat variant.
 Pass -- --rounded-tabletop-edges to export the unplaced rounded tabletop variant.
 Pass -- --tube-end-plugs to export the unplaced recessed crossmember plug variant.
@@ -27,6 +28,7 @@ FILENAME = "seoul-park-picnic-table-illustrative.glb"
 BRACED_FILENAME = "seoul-park-picnic-table-illustrative-diagonal-braces.glb"
 FASTENED_FILENAME = "seoul-park-picnic-table-illustrative-slat-fasteners.glb"
 ANCHORED_FILENAME = "seoul-park-picnic-table-illustrative-foot-anchors.glb"
+CLIPPED_PLATES_FILENAME = "seoul-park-picnic-table-illustrative-clipped-foot-plates.glb"
 ROUNDED_FILENAME = "seoul-park-picnic-table-illustrative-rounded-seat-edges.glb"
 ROUNDED_TABLETOP_FILENAME = "seoul-park-picnic-table-illustrative-rounded-tabletop-edges.glb"
 PLUGGED_FILENAME = "seoul-park-picnic-table-illustrative-tube-end-plugs.glb"
@@ -41,7 +43,7 @@ END_PLUG = (0.12, 0.13, 0.12)
 
 def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=False,
           rounded_seat_edges=False, rounded_tabletop_edges=False, tube_end_plugs=False,
-          seat_gussets=False, continuous_uprights=False):
+          seat_gussets=False, continuous_uprights=False, clipped_foot_plates=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     support_x = (-0.62, 0.62)
@@ -127,8 +129,15 @@ def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=F
             box((0.060, 1.43, 0.052), (x, 0, 0.373), FRAME)
         box((0.072, 0.61, 0.051), (x, 0, 0.691), FRAME)
         for side in (-1, 1):
-            box((0.115, 0.120, 0.010), (x, side * 0.260, 0.005), FRAME)
-            if foot_anchors:
+            plate = make_box(0.115, 0.120, 0.010, (x, side * 0.260, 0.005))
+            if clipped_foot_plates:
+                # Clip the four plan corners while retaining flat bearing faces.
+                corners = [edge for edge in plate.edges
+                           if abs(edge.verts[0].co.z - edge.verts[1].co.z) > 0.009]
+                bmesh.ops.bevel(plate, geom=corners, offset=0.008,
+                                segments=1, affect="EDGES")
+            add_part(mesh, colors, plate, FRAME)
+            if foot_anchors or clipped_foot_plates:
                 for offset in (-0.043, 0.043):
                     y = side * 0.260 + offset
                     # Sink the hidden ends into the plate and washer.
@@ -179,6 +188,8 @@ if __name__ == "__main__":
     variant.add_argument("--braced", action="store_true", help="Export diagonal-brace variant")
     variant.add_argument("--slat-fasteners", action="store_true", help="Export slat fastener variant")
     variant.add_argument("--foot-anchors", action="store_true", help="Export surface-mount variant")
+    variant.add_argument("--clipped-foot-plates", action="store_true",
+                         help="Export anchored plates with clipped plan corners")
     variant.add_argument("--rounded-seat-edges", action="store_true",
                          help="Export rounded outer bench slats")
     variant.add_argument("--rounded-tabletop-edges", action="store_true",
@@ -197,6 +208,8 @@ if __name__ == "__main__":
         filename = FASTENED_FILENAME
     elif args.foot_anchors:
         filename = ANCHORED_FILENAME
+    elif args.clipped_foot_plates:
+        filename = CLIPPED_PLATES_FILENAME
     elif args.rounded_seat_edges:
         filename = ROUNDED_FILENAME
     elif args.rounded_tabletop_edges:
@@ -211,4 +224,5 @@ if __name__ == "__main__":
           slat_fasteners=args.slat_fasteners, foot_anchors=args.foot_anchors,
           rounded_seat_edges=args.rounded_seat_edges,
           rounded_tabletop_edges=args.rounded_tabletop_edges, tube_end_plugs=args.tube_end_plugs,
-          seat_gussets=args.seat_gussets, continuous_uprights=args.continuous_uprights)
+          seat_gussets=args.seat_gussets, continuous_uprights=args.continuous_uprights,
+          clipped_foot_plates=args.clipped_foot_plates)
