@@ -304,13 +304,35 @@ export function createCarjack(g) {
   }
   function swapIn(j) {
     // 교통 인스턴스 차를 지우고(다음 프레임에 먼 곳에 다시 생김) 같은 자리에 플레이어 차를 같은 모델로 놓는다
-    const F = fl(), id = j.ag.kind === 'ambulance' && specOf('ambulance') ? 'ambulance' : specOf(j.ag.model) ? j.ag.model : 'avante';
+    const F = fl(), k = j.ag.kind, id = (k === 'ambulance' || k === 'firetruck') && specOf(k) ? k : specOf(j.ag.model) ? j.ag.model : 'avante';
     C.pos.set(j.cx, j.cy, j.cz); C.yaw = j.yaw + PI; C.speed = 0; C.pitch = C.roll = 0;
-    F.selectVehicle(id, true);
+    F.selectVehicle(id, true); dressAs(j.ag);
     j.ag.respawn = 1; j.ag.motion[2] = 0; j.swapped = true; j.spec = curSpec();
     npc = { o: makeDriver(j.cop), ph: 'pulled', t: 0, cop: j.cop, kind: j.cop ? 'chase' : random() < 0.3 ? 'chase' : 'flee', say: '', sayT: 0 };
     npc.o.position.set(j.seat.x, j.seatY, j.seat.z); npc.o.rotation.y = j.yaw;
     seated(npc.o.userData, 1);
+  }
+  // 버스, 청소차처럼 플릿 모델이 교통 모습과 다른 차종은 교통 GLB 형상(같은 셰이더, 같은 도색)을 1칸짜리 InstancedMesh로 입히고 플릿 모델은 숨긴다
+  const SKIN = new Set(['blueBus', 'greenBus', 'garbage']);
+  let skin = null;
+  function undress() { if (!skin) return; skin.m.parent?.remove(skin.m); if (skin.hid) skin.hid.visible = true; skin = null; }
+  function dressAs(ag) {
+    undress();
+    const im = ag?.im, F = fl(), hi = im?.hi || (im && !im.lo && [im.geometry, im.material]);
+    if (!SKIN.has(ag?.kind) || !hi?.[0] || !F?.root?.children) return;
+    const hid = F.root.children[F.root.children.length - 1], geo = hi[0].clone(), sa = geo.attributes.aSig;
+    if (sa) geo.setAttribute('aSig', new sa.constructor(new Float32Array(1), 1));
+    const m = new THREE.InstancedMesh(geo, hi[1], 1); m.frustumCulled = false; m.castShadow = true; m.receiveShadow = true;
+    m.setMatrixAt(0, new THREE.Matrix4()); m.rotation.y = PI;
+    if (im.instanceColor) { const c = new THREE.Color(); im.getColorAt(ag.slot ?? 0, c); m.setColorAt(0, c); }
+    hid.visible = false; F.root.add(m); skin = { m, hid, sa: geo.attributes.aSig, ag, id: F.currentId };
+  }
+  function stepSkin() {
+    if (!skin) return;
+    const F = fl();
+    // 수리, 차고 선택 등으로 플릿 모델이 새로 만들어지면 같은 차일 때 다시 입히고 다른 차면 벗긴다
+    if (skin.hid.parent !== F?.root) { const { ag, id } = skin; skin.hid = null; undress(); if (F?.currentId === id) dressAs(ag); return; }
+    const a = skin.sa; if (a) { const v = st.mode === 'drive' && C.speed > 0.5 && (keys.has('KeyS') || keys.has('ArrowDown')) ? 4 : 0; if (a.array[0] !== v) { a.array[0] = v; a.needsUpdate = true; } }
   }
   function seated(u, f) { u.ll.rotation.x = u.rl.rotation.x = -1.45 * f; u.body.position.y = -0.42 * f; }
   function limbs(person, la, ra, ll, rl) {
@@ -882,7 +904,7 @@ export function createCarjack(g) {
         prompt.style.display = near ? 'block' : 'none';
         if (near) prompt.textContent = `F  ${near.police ? T.takeCop : T.take}`;
       }
-      guardNaN(); stepFp(lastDt);
+      guardNaN(); stepFp(lastDt); stepSkin();
       stepTaxi(lastDt); stepEm(lastDt); stepWanted();
       street?.update(lastDt); stepStunt(lastDt); if ((scanT2 -= dt) <= 0) { scanT2 = 0.5; syncMb(); }
       if (shake > 0) { shake = max(0, shake - dt); const k = shake * 0.25; camera.position.x += (random() - 0.5) * k; camera.position.y += (random() - 0.5) * k; }

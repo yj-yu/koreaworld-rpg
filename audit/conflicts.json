@@ -1,16 +1,16 @@
 {
- "generated": "2026-12-10T23:06:49.446Z",
+ "generated": "2026-12-10T23:17:18.815Z",
  "source": "public/chunks",
  "chunks": 2624,
  "buildings": 657255,
  "roads": 190157,
- "signs": 386676,
+ "signs": 386674,
  "buildingOverlap": 0,
  "buildingOnRoad": 138,
  "buildingOnRoadNonBridge": 0,
  "campusBuildings": 0,
  "campusRoads": 0,
- "landmarkBuildings": 0,
+ "landmarkBuildings": 1,
  "orphanSigns": 0,
  "slivers": 0,
  "sliversByReason": {},
@@ -1685,7 +1685,17 @@
   "brTruncated": 0,
   "bc": [],
   "rc": [],
-  "lmc": [],
+  "lmc": [
+   {
+    "building": 40472,
+    "chunk": "-2,2",
+    "landmark": "seoul-station",
+    "at": [
+     -560,
+     1174
+    ]
+   }
+  ],
   "slivers": [],
   "sliversTruncated": 0
  }

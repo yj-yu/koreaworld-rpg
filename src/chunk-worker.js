@@ -133,7 +133,8 @@ const segHits = (H, pd) => {
     abs((H[i + 2] - H[i]) * own[2] + (H[i + 3] - H[i + 1]) * own[3]) > .85 * hypot(H[i + 2] - H[i], H[i + 3] - H[i + 1]) &&
     H[i + 4] < own[4] + .3 && segDist(own[0], own[1], H[i], H[i + 1], H[i + 2], H[i + 3]) < 3));
 };
-const haloHit = (x, z, pad) => I.haloRoads?.length > 0 && (HG ||= segHits(I.haloRoads, 12))(x, z, pad);
+// [BLDG-C113b] 바이트 상쇄: haloHit은 if 안 || 사슬에서만 쓰여(참,거짓만) ?.length > 0 → ?.length 같은 동작
+const haloHit = (x, z, pad) => I.haloRoads?.length && (HG ||= segHits(I.haloRoads, 12))(x, z, pad);
 
 let _st = 0;
 function segDist(x, z, ax, az, bx, bz) {
@@ -340,7 +341,11 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       const shade = .9 + .1 * abs(nx);
       // [BLDG-C113] 절차적 추정: 다세대/단독(k 2)의 창 한 칸도 안 되는 짧은 변(곡선,모따기 모서리를 쪼갠 1~1.5m 변, 1/4 표본 k 2 변 81만 중 약 12만)은 창 1칸이 변 폭에 눌려 실 같은 틈 창이 됨(survey 이화동 컷, A5az nit 1).
       //   그런 변은 창 칸 u를 정수로 끊지 않고 둘레 따라 이어서(per ~ per + L/bay), 이어진 짧은 변들(곡면 입면)에 창,벽돌이 끊김 없이 흐름
-      const bR = L / (k == 4 && nz < -.5 ? 1.6 : bay) * (gw + 1), bays = k == 2 && bR < .5 ? bR : max(1, round(bR)), u0 = bays % 1 ? per : round(per), u1 = u0 + bays;
+      // [BLDG-C113b] (bldg-d A5di) 짧은 변의 66%는 홀로 있는 모따기 모서리라 u를 정수 칸 끝(per)에서 시작하면 창(칸 u 0.17~0.83)이 모서리에서 잘림.
+      //   → 정수 per에서 시작하는 짧은 변(홀로, 또는 이어진 곡면의 첫 변)은 칸 경계 가운데로(u0 = per − bays/2): 칸 경계 벽 ±0.17칸(±0.52m)만 보임. 이어진 곡면 변은 앞 변 끝 u를 그대로 이어감.
+      //   짧은 변 문턱 0.5 → 0.34칸(1.03m): 그보다 긴 변(1.03~1.5m)은 가운데로 놓아도 양끝에 창 조각이 남으니 예전처럼 창 1칸(폭 0.68~0.98m, 틈 창 아님).
+      //   per = u1(정수 칸 변 뒤 per 정수 유지, 예전 per += bays는 곡면 뒤 per가 소수로 남아 뒤 홀로 변 위치가 어긋남), 창 수(win)는 창 없는 짧은 변을 0으로(bays | 0)
+      const bR = L / (k == 4 && nz < -.5 ? 1.6 : bay) * (gw + 1), bays = k == 2 && bR < .34 ? bR : max(1, round(bR)), u0 = bays % 1 ? per % 1 ? per : per - bays / 2 : round(per), u1 = per = u0 + bays;
       const edgeQuad = (B, a, b, o, y0, y1, c, ...r) => wq(B, ...ep(a, o), ...ep(b, o), y0, y1, nx, nz, c, ...r);
       const eq = (B, y0, y1, c, ...r) => wq(B, xi, zi, xj, zj, y0, y1, nx, nz, c, ...r);
       let lo = base;
@@ -439,7 +444,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
           PG ? PG.pts.push(...qP) : coll.push(PG = mkC(qP, x0, z0, x1, z1, t1, { bx: x0, bz: z0, in: 1 }));
         }, top]);
       }
-      per += bays; if (!sideWall && !palaceGate) win += ceil(bays);
+      win += nw ? 0 : bays | 0;
     }
     if (isNear && dm & 8 && inP(cx, cz, 4)) {
       const w = min(bM * .44, 14);
@@ -593,14 +598,19 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
   }
 
   const hitsBldg = (x, z) => giAt(x, z).some(b => inPoly(x, z, b.pts));
+  const ryOf = wi => { const r = ways[wi]; if (r.y0 == null) { let L = 0; for (let i = 1; i < r.pts.length; i++) L += sl(r.pts, i); r.y0 = r.t ? R0 : RY[r.c] + (r.c <= 5 ? min(.0025, L * KC[4]) + ((wi * 7) & 15) * KC[5] : 0); } return r.y0; };
+  const ovW = (o, wi) => ryOf(o) > ryOf(wi) || (ryOf(o) == ryOf(wi) && o > wi);
   const jAt = (x, z, wi, ux, uz) => {
     let d = 18;
     for (const [rx, rz, rr] of rbts) d = min(d, hypot(rx - x, rz - z) - rr);
     for (const s of gAt(x, z)) {
       if (s[9] || s[8] > 4 || s[7] === wi) continue;
       const sd = segDist(x, z, s[0], s[1], s[2], s[3]);
-      if (abs(ux * s[5] + uz * s[6]) < .85) d = min(d, sd - (s[4] + 1.5));
-      else if (_st > .02 && _st < .98 && sd < s[4] + 1.2) d = min(d, (sd - s[4]) * 4);
+      const dt = abs(ux * s[5] + uz * s[6]), o = ways[s[7]], me = ways[wi];
+      // 고속,도시고속 일방 램프가 얕게(약 60도 안) 합류,분기하는 곳은 교차로가 아니므로 위에 그려지는 쪽 차선은 그대로 둔다
+      if (dt < .85) { if (!(dt > .5 && s[8] < 2 && me.c < 2 && o.o && me.o && !ovW(s[7], wi))) d = min(d, sd - (s[4] + 1.5)); }
+      // 나란히 겹친 차도는 위에 그려지는 쪽(ry 큰 쪽)만 차선을 남긴다: 둘 다 지우면 올림픽대로 합류부처럼 넓은 민짜 아스팔트가 된다
+      else if (_st > .02 && _st < .98 && sd < s[4] + 1.2 && ovW(s[7], wi)) d = min(d, (sd - s[4]) * 4);
     }
     return d;
   };
@@ -620,10 +630,8 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     const r = ways[wi];
     if (!isNear && r.c > 3 && r.c != 8) continue;
     const c = r.c, w = r.w, pts = r.pts, P = [pts[0]];
-    let wayLen = 0;
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], segL = dst(a, b), m = max(1, ceil(segL / (r.t ? 2.2 : roadStep)));
-      wayLen += segL;
       if (r.t && m > 1) {
         const [rcx, rcz] = r.t, A = p => Math.atan2(p[1] - rcz, p[0] - rcx), a0 = A(a), r0 = dst(a, r.t), r1 = dst(b, r.t);
         let da = A(b) - a0;
@@ -635,7 +643,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     const rCol = lin(TB[4][atCh(TR0) && c == 7 && pts.every(([x, z]) => x >= TR0[2] && x <= TR0[3] && z >= TR0[4] && z <= TR0[5]) ? 6 : c == 7 && pts.every(([x, z]) => !(ht(x, z, 1) % 6) || ht(x, z) < 15) ? 5 : c]); // 도시(cover 0,6)와 강변 둔치(해발 15m 미만, 한강공원 자전거길,산책로) 보행로는 흙색 대신 포장색
     const bz = r.u ? 2 : r.v ? 6 : 0, rFlg = r.o | bz | (r.t ? 4 : 0) | (c == 0 && !bz || r.b) * 8; // 버스 2 = 중앙, 2|4 = 가로변(회전교차로와 겹치지 않음)
     const rCode = c <= 4 && w >= 5 ? clamp(round(w * 5), 10, 200) * 16 + rFlg : 0;
-    const ry = r.y = r.t ? R0 : RY[c] + (c <= 5 ? min(.0025, wayLen * KC[4]) + ((wi * 7) & 15) * KC[5] : 0);
+    const ry = r.y = ryOf(wi);
 
     if (isLandBr(r)) {
       let tot = 0; const dist = [0], n = P.length, last = n - 1;

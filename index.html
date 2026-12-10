@@ -76,11 +76,7 @@
     #map-chips button:hover { background: rgba(255, 255, 255, .16); color: #fff; }
 
     /* Fast-Travel Rail (Top-Right) */
-    #jump { position: fixed; top: 12px; right: 12px; padding: 6px 7px; display: grid; grid-template-columns: repeat(2, auto); gap: 1.5px 4px; font-size: 11px; max-height: calc(100vh - 300px); overflow: auto; background: rgba(9, 12, 19, .52); border-color: rgba(255, 255, 255, .08); opacity: .74; transition: opacity .2s ease, background .2s ease; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .18) transparent; z-index: 5; }
-    #jump:hover { opacity: 1; background: rgba(11, 15, 23, .84); }
-    #jump button { all: unset; cursor: pointer; padding: 3.5px 7px; border-radius: 5px; color: var(--ink-2); white-space: nowrap; transition: background .14s, color .14s, transform .14s; }
-    #jump button:hover { background: rgba(255, 255, 255, .12); color: #fff; transform: translateX(1px); }
-    #jump .h { grid-column: 1 / -1; font-weight: 800; padding: 4px 7px 5px; margin-bottom: 2px; color: var(--ink-3); font-size: 9.5px; letter-spacing: .09em; text-transform: uppercase; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+    #jump { display: none !important; }
 
     /* Cinematic AAA Loading / Title Screen */
     #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: radial-gradient(ellipse 75% 58% at 50% 38%, rgba(30, 48, 76, .42), rgba(7, 10, 16, .98) 72%), linear-gradient(180deg, #0b1019 0%, #06080d 100%); z-index: 10; }
@@ -150,8 +146,6 @@
       #topbar button kbd { display: none; }
       #mini { width: 158px; height: 158px; right: 10px; bottom: 10px; }
       #credit { right: 10px; bottom: 176px; font-size: 8.5px; line-height: 1.25; max-width: 280px; }
-      #jump { top: 8px; right: 8px; max-height: calc(100vh - 280px); font-size: 10px; padding: 5px; gap: 1px 2px; }
-      #jump button { padding: 2.5px 5px; }
       #keys { left: 8px; bottom: 8px; padding: 3px; gap: 2px; }
       #keys .k-tab { padding: 4px 7.5px; font-size: 10px; }
       #keys .k-hint { display: none; }
@@ -357,7 +351,6 @@
       <div class="ui-row"><div><b>미니맵</b></div><button type="button" class="ui-tog" data-g="mini"><i></i></button></div>
       <div class="ui-row"><div><b>미니맵 북쪽 고정</b><small>끄면 보는 방향이 위로 오게 돌아갑니다</small></div><button type="button" class="ui-tog" data-g="mup"><i></i></button></div>
       <div class="ui-row"><div><b>단축키 안내 막대</b><small>왼쪽 아래, H 키로도 켜고 끔</small></div><button type="button" class="ui-tog" data-g="dock"><i></i></button></div>
-      <div class="ui-row"><div><b>순간이동 목록</b><small>오른쪽 위 명소 목록</small></div><button type="button" class="ui-tog" data-g="jump"><i></i></button></div>
       <div class="ui-acts"><button type="button" class="ui-b" data-a="reset">기본값으로 되돌리기</button></div>
     </div>
     <div class="ui-body" data-p="help">
@@ -372,7 +365,7 @@
     <ol id="uc-steps">
       <li><b>걸어 보기</b><p class="uc-kb"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>로 걷고 <kbd>Shift</kbd>로 달립니다. <kbd>Space</kbd>는 점프입니다.</p><p class="uc-tc">왼쪽 아래 스틱을 밀어 걸어 보세요.</p></li>
       <li><b>둘러보기</b><p class="uc-kb">화면을 클릭한 뒤 마우스를 움직여 시점을 돌립니다. 휠로 카메라 거리를 조절합니다.</p><p class="uc-tc">오른쪽 화면을 손가락으로 끌어 시점을 돌려 보세요.</p></li>
-      <li><b>탈것</b><p class="uc-kb"><kbd>F</kbd>로 차를 불러 타고 내립니다. <kbd>G</kbd>는 하늘을 나는 비행 모드입니다.</p><p class="uc-tc">차 버튼을 누르면 바로 운전할 수 있습니다.</p></li>
+      <li><b>탈것</b><p class="uc-kb"><kbd>F</kbd>로 차를 불러 타고 내립니다. <kbd>G</kbd>를 누르면 아이언맨으로 변신해 날고, 내리면 다시 사람으로 돌아옵니다.</p><p class="uc-tc">차 버튼을 누르면 바로 운전할 수 있습니다.</p></li>
       <li><b>어디든 가기</b><p class="uc-kb"><kbd>/</kbd>로 장소를 검색하거나 <kbd>M</kbd> 지도에서 원하는 곳을 누르면 순간이동합니다.</p><p class="uc-tc">위쪽 <b>검색</b>에서 장소 이름을 찾으면 바로 그곳으로 이동합니다.</p></li>
       <li><b>메뉴</b><p class="uc-kb"><kbd>Esc</kbd>로 마우스를 풀고 한 번 더 누르면 메뉴가 열립니다. 설정, 도움말, 내 장소 저장이 있습니다.</p><p class="uc-tc">위쪽 <b>메뉴</b> 버튼에 설정, 도움말, 내 장소 저장이 있습니다.</p></li>
     </ol>
@@ -523,11 +516,11 @@
         move: ['이동 / 탈것', 'MOBILITY', [
           ['타기 / 내리기', 'F', 'KeyF'], ['시내버스 탑승', 'B', 'KeyB'],
           ['차고 / 항공', 'V', 'KeyV', 1], ['스트리트 레이싱', 'Y', 'KeyY', 1],
-          ['비행 모드', 'G', 'KeyG'], ['낙하산 펼치기', 'P', 'KeyP'],
+          ['아이언맨 변신 비행', 'G', 'KeyG'], ['낙하산 펼치기', 'P', 'KeyP'],
           ['경찰 경광등', 'L', 'KeyL'],
         ]],
         fly: ['아이언맨 비행', 'FLIGHT', [
-          ['비행 켜기 / 끄기', 'G', 'KeyG'], ['자동 비행 (목적지 고르기)', 'Z', 'KeyZ', 1],
+          ['변신하고 날기 / 내려서 해제', 'G', 'KeyG'], ['자동 비행 (목적지 고르기)', 'Z', 'KeyZ', 1],
           ['명소 투어 (가까운 6곳)', 'Shift+Z', 'KeyZ', 1, 1],
           ['방향 (카메라 기준)', 'WASD'], ['상승', 'Space'], ['하강', 'C'],
           ['가속 (최고 1000km/h)', 'Shift 누르기'], ['낙하산 (걷다 공중에서)', 'P', 'KeyP'],
@@ -535,7 +528,7 @@
         world: ['탐험 / 시민', 'EXPLORATION', [
           ['전국 지도', 'M', 'KeyM', 1], ['장소 / URL 검색', '/', 'Slash', 1],
           ['퀘스트 / 도감', 'J', 'KeyJ', 1], ['아바타 복장', 'Shift+K', 'KeyK', 1, 1],
-          ['스킨 전환', 'K', 'KeyK'], ['AI 시민 대화', 'E', 'KeyE', 1],
+          ['아이언맨 변신 (비행)', 'K', 'KeyK'], ['AI 시민 대화', 'E', 'KeyE', 1],
           ['지하철 노선도', 'U', 'KeyU', 1], ['스마트폰', 'I', 'KeyI', 1], ['오픈소스 참여', 'O', 'KeyO', 1],
         ]],
         env: ['환경 / 그래픽', 'ATMOSPHERE', [
