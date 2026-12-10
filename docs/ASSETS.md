@@ -640,3 +640,7 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 ## 주유소 캐노피 (gas-canopy-sk, gs, soil, hd, etc)
 - 위치: Overture Maps places `gas_station`, `fueling_station` + 저장소 상가 데이터(s_*.json) 이름이 '주유소','충전소'로 끝나는 점. `scripts/fetch-overture-fuel.py` → `raw/overture/fuel.json`(저장소 밖) → `scripts/bake-gas-stations.mjs` → `public/chunks/bake*.json`.
 - 모델: `scripts/gen-gas-canopy-glb.mjs`로 생성(저장소 자체 제작, 텍스처,로고 없음). 16 x 10 m 지붕, 기둥 4개, 주유 섬 2개. 띠 색은 이름 글자로 고른 정유사 계열 근사색이며 상표 도안이 아니다. 모양,자리 추정(estimated).
+
+## 공원,동네 운동장 코트 (pitch-tennis, basketball, badminton, soccer)
+- 위치,모양: Overture Maps base/land_use `class pitch` 면과 `sport` 태그(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-pitches.py` → `raw/overture/pitches.json`(저장소 밖) → `scripts/bake-pitches.mjs` → `public/chunks/bake*.json` 슬롯 156~159. 학교 운동장, 종목 없는 면, 경사 1.4 m 넘는 면은 뺀다.
+- 모델: `scripts/gen-pitch-glbs.mjs`로 생성(저장소 자체 제작, 텍스처 없음). 규격 코트 선(테니스 36 x 18 m, 농구 32 x 19 m, 배드민턴 16 x 9 m, 축구 100 x 64 m를 면 크기로 늘임). 바닥 색과 면 안 코트 개수,방향은 추정(estimated).

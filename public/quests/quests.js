@@ -1,9 +1,8 @@
 // T25 RPG 핵심 루프: 25개 구 탐험 도감, 택시/배달/버스 직업 퀘스트, 사진 미션, S-Map 타임머신
-import * as THREE from '../three-ns.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SEOUL_DISTRICTS, SEOUL_HERO_LANDMARKS, TIME_MACHINE_RECONSTRUCTIONS, detectSeoulDistrict } from '../districts.js';
-import { fmt, colGeo, mkEl, ldJ, svJ, getSh } from '../streamer.js';
-import './quests.css';
+// 원래 src/quests/index.js
+// Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
+const { THREE, mergeGeometries, Dist, fmt, colGeo, mkEl, ldJ, svJ, getSh } = globalThis.__koopLib;
+document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('quests.css', import.meta.url).href }));
 
 let Q, qP, SKEY, PPKEY, GID, PHOTO = [], QSTAT = { gates: [], gateBoxes: [], jobs: [] };
 export const loadQuestMeta = () => (qP ||= fetch('data/quests-catalog.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(d => ((Q = d, [SKEY, PPKEY, GID] = d.keys), d)));
@@ -17,9 +16,9 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const QI = getSh().ui.q, { toast: QT, btn: QB, hud: QH, titles: QTI, fallback: QF, codex: QC } = Q, P = st.pos;
   const O = manifest.origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
   const gr = manifest.grid, x1 = gr.x0 + (gr.nx - 1) * gr.cell, z1 = gr.z0 + (gr.nz - 1) * gr.cell;
-  const dists = SEOUL_DISTRICTS.map(d => { const lm = SEOUL_HERO_LANDMARKS.find(l => l.gu === d.name), [tx, tz] = toXZ(lm ? lm.lat : d.lat, lm ? lm.lon : d.lon); return { ...d, tx, tz, lm: lm?.name || '' }; });
+  const dists = Dist.SEOUL_DISTRICTS.map(d => { const lm = Dist.SEOUL_HERO_LANDMARKS.find(l => l.gu === d.name), [tx, tz] = toXZ(lm ? lm.lat : d.lat, lm ? lm.lon : d.lon); return { ...d, tx, tz, lm: lm?.name || '' }; });
   const photos = PHOTO.map(p => { const [x, z] = toXZ(p.lat, p.lon); return { ...p, x, z }; });
-  const gates = [...(QSTAT.gates || []), ...TIME_MACHINE_RECONSTRUCTIONS].map(g => { const l = SEOUL_HERO_LANDMARKS.find(x => x.id === (g.landmarkId ?? g.id)), { lat, lon } = l ?? g, [x, z] = toXZ(lat, lon); return { ...g, lat, lon, x, z, hasHeroModel: !!l }; });
+  const gates = [...(QSTAT.gates || []), ...Dist.TIME_MACHINE_RECONSTRUCTIONS].map(g => { const l = Dist.SEOUL_HERO_LANDMARKS.find(x => x.id === (g.landmarkId ?? g.id)), { lat, lon } = l ?? g, [x, z] = toXZ(lat, lon); return { ...g, lat, lon, x, z, hasHeroModel: !!l }; });
 
   const obj = (v, fb = {}) => v && typeof v === 'object' ? v : fb, sv = obj(ldJ(SKEY));
   const state = { xp: +sv.xp || 0, won: +sv.won || 0, visited: obj(sv.visited), jobsDone: obj(sv.jobsDone, { taxi: 0, delivery: 0, bus: 0 }), photos: obj(sv.photos), gates: obj(sv.gates) };
@@ -80,7 +79,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   function visitDistrictAt(x, z) {
     const zc = zones?.activeAt?.(x, z);
     let f = zc?.gu ? dists.find(d => d.code === Q.zoneGu[zc.id] || d.en.toLowerCase().startsWith(zc.gu)) : null;
-    if (!f) { const det = detectSeoulDistrict(O.lat - z / O.kz, O.lon + x / O.kx); if (det) f = dists.find(d => d.code === det.code) || null; }
+    if (!f) { const det = Dist.detectSeoulDistrict(O.lat - z / O.kz, O.lon + x / O.kx); if (det) f = dists.find(d => d.code === det.code) || null; }
     if (f && !state.visited[f.code]) { state.visited[f.code] = Date.now(); reward(150, 1e3); onToast?.(fmt(QT.district, { n: f.name, c: nK(state.visited) })); if (open && tab === QI[20]) renderModal(); }
     return f;
   }
