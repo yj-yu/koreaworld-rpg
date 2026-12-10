@@ -1,7 +1,9 @@
 """Generate an original, unplaced Seoul-style round utility cover.
 
 blender -b --factory-startup --python-exit-code 1 --python scripts/blender/gen_illustrative_utility_cover.py
+Append `-- --worn-tread` to export the unplaced wear study.
 """
+import argparse
 import math
 from pathlib import Path
 import sys
@@ -11,15 +13,18 @@ import bmesh
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export
+from gen_seoul_parks_and_entries import clear_scene, finalize_and_export
 
 FILENAME = "seoul-utility-cover-illustrative.glb"
+WORN_FILENAME = "seoul-utility-cover-illustrative-worn-tread.glb"
 # Keep the rim and recessed seam round in near-field views.
 SEGMENTS = 64
 LID = (0.31, 0.30, 0.28)
 FRAME = (0.36, 0.35, 0.33)
 SEAM = (0.15, 0.14, 0.13)
 TREAD = (0.37, 0.35, 0.32)
+TREAD_ROOT = (0.30, 0.28, 0.26)
+TREAD_CROWN = (0.43, 0.41, 0.38)
 
 
 def add_lid_with_key_recess(mesh, colors, rim):
@@ -83,14 +88,13 @@ def add_casting(mesh, colors):
     add_lid_with_key_recess(mesh, colors, rings[-1])
 
 
-def add_tread(mesh, colors, x, y, horizontal):
-    lug = bmesh.new()
+def add_tread(mesh, colors, x, y, horizontal, worn):
     rings = []
     # Keep the root 1 mm inside the lid. Clip the corners along the
     # full draft so the crown reads as a worn casting under grazing light.
-    for half_length, half_width, clip, z in (
-        (0.0295, 0.0095, 0.006, -0.001),
-        (0.0225, 0.0070, 0.005, 0.005),
+    for half_length, half_width, clip, z, tone in (
+        (0.0295, 0.0095, 0.006, -0.001, TREAD_ROOT),
+        (0.0225, 0.0070, 0.005, 0.005, TREAD_CROWN),
     ):
         outline = (
             (-half_length + clip, -half_width), (half_length - clip, -half_width),
@@ -101,27 +105,34 @@ def add_tread(mesh, colors, x, y, horizontal):
         ring = []
         for along, across in outline:
             dx, dy = (along, across) if horizontal else (-across, along)
-            ring.append(lug.verts.new((x + dx, y + dy, z)))
+            vertex = mesh.verts.new((x + dx, y + dy, z))
+            # Interpolate from dark cast roots to lighter contact surfaces.
+            colors[vertex] = tone if worn else TREAD
+            ring.append(vertex)
         rings.append(ring)
 
     base, crown = rings
-    lug.faces.new(base[::-1])
+    mesh.faces.new(base[::-1])
     for index in range(len(base)):
         following = (index + 1) % len(base)
-        lug.faces.new((base[index], base[following], crown[following], crown[index]))
-    lug.faces.new(crown)
-    add_part(mesh, colors, lug, TREAD)
+        mesh.faces.new((base[index], base[following], crown[following], crown[index]))
+    mesh.faces.new(crown)
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--worn-tread", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_casting(mesh, colors)
     for column in range(-3, 4):
         for row in range(-3, 4):
             if 0 < column * column + row * row <= 10:
-                add_tread(mesh, colors, column * 0.081, row * 0.081, (column + row) % 2 == 0)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.72, metallic=0.30,
+                add_tread(mesh, colors, column * 0.081, row * 0.081,
+                          (column + row) % 2 == 0, args.worn_tread)
+    filename = WORN_FILENAME if args.worn_tread else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0.30,
                         illustrative=True)
 
 
