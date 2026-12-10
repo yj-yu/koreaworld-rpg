@@ -14,6 +14,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-alley-pipe-bracket-illustrative.glb"
+FINISH_FILENAME = "seoul-alley-pipe-bracket-illustrative-metal-rubber.glb"
 CENTER_Y = -0.068
 STEEL = (0.61, 0.63, 0.62)
 HARDWARE = (0.46, 0.49, 0.48)
@@ -45,7 +46,7 @@ def band(start, end, segments, inner, outer, half_height, closed=False):
     return mesh
 
 
-def build(output, blockout):
+def build(output, blockout, separate_finishes):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     facing = Matrix.Rotation(pi / 2, 3, "X")
@@ -84,18 +85,28 @@ def build(output, blockout):
     mesh.normal_update()
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
     assert all(face.calc_area() > 1e-9 for face in mesh.faces)
-    finalize_and_export(str(output), mesh, colors, roughness=0.63,
-                        metallic=0.15, illustrative=True)
+    # The coating and the liner respond differently to a grazing light.
+    finishes = (("Matte EPDM liner", (LINER,), 0.88, 0.0),) if separate_finishes else ()
+    finalize_and_export(
+        str(output), mesh, colors, roughness=0.46 if separate_finishes else 0.63,
+        metallic=0.72 if separate_finishes else 0.15,
+        illustrative=True, finishes=finishes,
+    )
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", nargs="?", type=Path)
-    parser.add_argument("--blockout", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--blockout", action="store_true")
+    mode.add_argument("--separate-finishes", action="store_true",
+                      help="export the coated metal and matte liner variant")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.output is None:
         parser.error("--blockout requires a separate output path")
-    build((args.output or Path(OUT_DIR) / FILENAME).resolve(), args.blockout)
+    filename = FINISH_FILENAME if args.separate_finishes else FILENAME
+    build((args.output or Path(OUT_DIR) / filename).resolve(),
+          args.blockout, args.separate_finishes)
 
 
 if __name__ == "__main__":
