@@ -322,17 +322,11 @@ async function safeTeleport(x, z, label, lat, lon) {
 }
 map.onPick = (x, z) => { safeTeleport(x, z); };
 
-{
-  const J = $(HP[11]), mkB = (l, fn) => { const b = mkEl('button', { textContent: l, onclick: () => { fn(); b.blur(); } }, J); };
-  J.innerHTML = `<div class=h>${T[25]}</div>`;
-  for (const [label, name, lon, lat] of boot.worldStatic.jumpSpots || []) {
-    const p = name ? manifest.places.find(q => q.name === name) : null; if (name && !p) continue;
-    const [x, z] = p ? [p.x, p.z] : toXZ(lat, lon);
-    mkB(label, () => { teleport(x + 4, z + 4); toast(HP[3] + label); });
-  }
-  mkEl('div', { className: 'h', textContent: T[26] }, J);
-  for (const [label, lat, lon] of UI.krJ) { const [x, z] = toXZ(lat, lon); mkB(label, () => safeTeleport(x, z, label, lat, lon)); }
-}
+// 예전 오른쪽 위 '서울 전역 바로 가기' 목록은 화면에서 뺐다(사용자 요청). 같은 곳은 검색(/)과 지도에서 찾는다
+window.__jumpSpots = [
+  ...(boot.worldStatic.jumpSpots || []).map(([label, name, lon, lat]) => { const p = name ? manifest.places.find(q => q.name === name) : null; return name && !p ? null : [label, ...(p ? [p.x, p.z] : toXZ(lat, lon))]; }).filter(Boolean),
+  ...UI.krJ.map(([label, lat, lon]) => [label, ...toXZ(lat, lon)]),
+];
 
 // 자동 비행(Z): 공용 목적지 선택(큰 지도)으로 고른 곳까지 이륙, 순항, 착륙. 다시 Z나 수동 조작으로 해제.
 const flyBadge = t => { $(HP[9]).textContent = t; }, stopAF = () => { tour = []; autoFly.stop(); map.clearDest(); flyBadge(UI.m[3][0]); };

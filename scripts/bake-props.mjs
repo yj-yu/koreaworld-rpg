@@ -56,7 +56,10 @@ export const bakeRow = (slot, [x, y, z, yaw, sx = 1, sy = 1, sz = 1]) => {
   return r;
 };
 
-export function bakeSlot(name, rows, { dir, check = argv.includes('--check') } = {}) {
+// [BLDG-C107] part: 한 슬롯을 여러 스크립트가 나눠 구울 때(예: 소화전 11 = 골목 A49 + 큰길 C107) 행 끝에 이름표를 붙여 그 이름표 행만 교체.
+//   이름표는 빌드 원본 bake.json에만 있고 런타임 1km 타일 파일에선 뺌(런타임 행 형식 그대로). part 없으면 예전처럼 이름표 없는 행 = 기본 몫
+const partOf = r => typeof r[r.length - 1] == 'string' ? r[r.length - 1] : undefined, bare = r => partOf(r) === undefined ? r : r.slice(0, -1);
+export function bakeSlot(name, rows, { dir, check = argv.includes('--check'), part } = {}) {
   const slot = FILES.indexOf(name);
   if (slot < 0) throw new Error(`[bake] FILES에 '${name}' 없음, src/props/rooftop-props.js FILES 끝에 추가`);
   const { PUB, MAN } = ctx(dir);
@@ -72,7 +75,7 @@ export function bakeSlot(name, rows, { dir, check = argv.includes('--check') } =
     }
   }
   process.once('exit', unlock); // also released when process.exit(1) is called (the --check difference path)
-  try { return bakeSlotLocked(name, rows, slot, MAN, check); } finally { unlock(); process.removeListener('exit', unlock); }
+  try { return bakeSlotLocked(name, rows, slot, MAN, check, part); } finally { unlock(); process.removeListener('exit', unlock); }
 }
 // Community prop clearance: baked rows (estimated, procedural) give way to promoted community props (public/data/seoul-community-props.json,
 //   keys = rooftop-props-meta.json ck). Same rule as tests/promote-local-assets.mjs: no baked row within 2.4 m of an 's' prop or 3.5 m of any other.
@@ -90,7 +93,7 @@ const communityClear = man => {
   }
   return (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [px, pz, r] of CP.get((Math.floor(x / 10) + i) + ',' + (Math.floor(z / 10) + j)) || []) if (Math.hypot(x - px, z - pz) < r) return false; return true; };
 };
-function bakeSlotLocked(name, rows, slot, MAN, check) {
+function bakeSlotLocked(name, rows, slot, MAN, check, part) {
   const man = JSON.parse(fs.readFileSync(MAN, 'utf8')), size = man.chunkSize || 500, clear = communityClear(man);
   const DATA = path.join(path.dirname(MAN), 'bake.json'), META = path.join(path.dirname(MAN), 'bake-meta.json'), rd = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
   // [A50] 옮기기: 예전 manifest.bake(청크 키 → 행),bakeMeta가 있으면 그것이 기존 행, 쓰기 때 manifest에서 지움
@@ -98,16 +101,17 @@ function bakeSlotLocked(name, rows, slot, MAN, check) {
   for (const r of old) if (names[r[0]] !== FILES[r[0]]) throw new Error(`[bake] slot ${r[0]}: 구울 때 '${names[r[0]]}', 지금 FILES '${FILES[r[0]]}', FILES 순서가 바뀜(끝에만 추가), 모든 bake 스크립트 다시 실행`);
   const key = r => [Math.floor(r[1] / size), Math.floor(r[3] / size)], cmp = (a, b) => { const [ax, az] = key(a), [bx, bz] = key(b); return ax - bx || az - bz || a[0] - b[0] || a[1] - b[1] || a[3] - b[3] || a[2] - b[2] || a[4] - b[4]; };
   // 다른 슬롯의 예전 행도 지금 정밀도로 다시 반올림(같은 bakeRow, 이미 반올림된 행이면 그대로)
-  const bake = [...old.filter(r => r[0] !== slot).map(r => bakeRow(r[0], r.slice(1))), ...rows.map(row => bakeRow(slot, row)).filter(r => clear(r[1], r[3]))].sort(cmp);
-  const used = Math.max(-1, ...bake.map(r => r[0])), meta = { names: FILES.slice(0, used + 1) }, n = bake.filter(r => r[0] === slot).length;
+  const tag = (r, t) => t === undefined ? r : [...r, t];
+  const bake = [...old.filter(r => r[0] !== slot || partOf(r) !== part).map(r => tag(bakeRow(r[0], bare(r).slice(1)), partOf(r))), ...rows.map(row => tag(bakeRow(slot, row), part)).filter(r => clear(r[1], r[3]))].sort(cmp);
+  const used = bake.reduce((m, r) => r[0] > m ? r[0] : m, -1) /* [BLDG-C107] 펼침 인자는 행 6.5만 개 넘으면 호출 스택 초과, 같은 최댓값 */, meta = { names: FILES.slice(0, used + 1) }, n = bake.filter(r => r[0] === slot && partOf(r) === part).length;
   // [BLDG-A51] 런타임은 1km 타일(DEM 지형 타일과 같은 격자 ⌊x/1000⌋_⌊z/1000⌋)마다 bake_{tx}_{tz}.json만 받음(플레이어 400m 안에 걸치는 타일), 행 있는 타일 키 목록 bake-tiles.json을 먼저 받아
   //   빈 타일은 요청하지 않음(404 0). bake.json은 빌드 원본(다음 굽기,trim-school-cover 등 도구가 읽음, 런타임은 안 받음). 타일 행 = bake.json 순서 그대로 나눔
   const D = path.dirname(MAN), IDX = path.join(D, 'bake-tiles.json'), T = new Map();
-  for (const r of bake) { const k = Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3); (T.get(k) || T.set(k, []).get(k)).push(r); }
+  for (const r of bake) { const k = Math.floor(r[1] / 1e3) + '_' + Math.floor(r[3] / 1e3); (T.get(k) || T.set(k, []).get(k)).push(bare(r)); }
   const keys = [...T.keys()].sort(), stale = fs.readdirSync(D).filter(f => /^bake_-?\d+_-?\d+\.json$/.test(f) && !T.has(f.slice(5, -5)));
   const same = !legacy && JSON.stringify(rd(DATA)) === JSON.stringify(bake) && JSON.stringify(rd(META)) === JSON.stringify(meta)
     && !stale.length && JSON.stringify(rd(IDX)) === JSON.stringify(keys) && keys.every(k => JSON.stringify(rd(path.join(D, `bake_${k}.json`))) === JSON.stringify(T.get(k)));
-  if (same) { console.log(`[bake] ${name}(slot ${slot}) ${n}행, 변화 없음`); return { slot, n, changed: false }; }
+  if (same) { console.log(`[bake] ${name}(slot ${slot}${part ? ', ' + part : ''}) ${n}행, 변화 없음`); return { slot, n, changed: false }; }
   if (check) { console.error(`[bake] --check: ${name}(slot ${slot}) chunks/bake.json,bake-tiles.json,bake_{tx}_{tz}.json이 다름, node 해당 bake 스크립트로 다시 구울 것`); process.exit(1); }
   const put = (f, v) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f); };
   put(DATA, bake); put(META, meta);
