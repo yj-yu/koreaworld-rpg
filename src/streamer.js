@@ -172,23 +172,8 @@ const mkLakeMat = () => new THREE.ShaderMaterial({
     uFogCol: { value: new THREE.Color(0xc8ddf0) },
     uFogNear: { value: 2200 }, uFogFar: { value: 11500 },
   },
-  vertexShader: 'varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
-  fragmentShader:
-    'uniform float uTime,uNight,uFogNear,uFogFar;uniform vec3 uSkyTint,uSunDir,uSunCol,uFogCol;varying vec3 vW;'
-    + 'vec3 lwN(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f);vec4 j=mod(vec4(i,i+1.),289.),h=fract(sin(j.xzxz*127.1+j.yyww*311.7)*43758.5);float a=h.y-h.x,b=h.z-h.x,k=h.w-h.z-a;return vec3(h.x+a*u.x+(b+k*u.x)*u.y,6.*f*(1.-f)*vec2(a+k*u.y,b+k*u.x));}'
-    + 'void main(){float t=uTime,dm=length(cameraPosition-vW),de=exp(-dm*.0015),a=.52;vec2 q=vW.xz*.095;vec3 w=vec3(0.);mat2 R=mat2(.8,-.6,.6,.8),M=mat2(1.);'
-    + 'for(int i=0;i<3;i++){vec3 n=lwN(q+vec2(t*(i==1?-.32:.36),t*(i==2?-.25:.22)));w+=vec3(n.x*a,(n.yz*M)*a);q=R*q*2.08+17.3;M=R*M*2.08;a*=.52;}'
-    + 'float h=w.x*2.-.93,spk=lwN(vW.xz*.62+vec2(t*.85,-t*.6)).x;vec2 g=w.yz*de;'
-    + 'vec3 N=normalize(vec3(g.x*.44,1.,g.y*.44)),N2=normalize(N+vec3((spk-.5)*.28*de,0.,h*.18*de)),V=normalize(cameraPosition-vW),L=normalize(uSunDir),H=normalize(L+V);'
-    + 'float fr=.05+.95*pow(1.-max(dot(N,V),0.),3.4),dusk=smoothstep(.45,.04,L.y)*(1.-uNight*.75);'
-    + 'vec3 deepC=mix(vec3(.010,.062,.118),vec3(.005,.018,.042),uNight),shalC=mix(vec3(.038,.165,.225),vec3(.014,.042,.085),uNight);'
-    + 'vec3 skyR=mix(uSkyTint*mix(.44,.14,uNight),mix(uSunCol,uSkyTint,.42)*.52,dusk);'
-    + 'vec3 col=mix(mix(deepC,shalC,clamp(.46+.58*h,0.,1.)),skyR,min(fr*(.68+dusk*.08),.76));'
-    + 'float nh=max(dot(N,H),0.),nh2=max(dot(N2,H),0.),sunVis=smoothstep(-.05,.12,L.y)*(1.-uNight*.72)+uNight*.22;'
-    + 'col+=mix(uSunCol,vec3(.55,.72,1.),uNight)*sunVis*(pow(nh2,180.)*(2.1+2.6*smoothstep(.38,.85,spk))+pow(nh,28.)*.68*smoothstep(.04,.74,h+spk*.32)+pow(nh,7.)*.16*(.3+.7*fr));'
-    + 'float fg=smoothstep(uFogNear,uFogFar,dm);col=mix(col,uFogCol,fg);'
-    + 'col=pow(clamp((col*(2.51*col+.03))/(col*(2.43*col+.59)+.14),0.,1.),vec3(.4545));'
-    + 'gl_FragColor=vec4(col,mix(.94,.98,fr)*(1.-fg*.15));}',
+  vertexShader: SH?.lake?.[0] || 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: SH?.lake?.[1] || 'void main(){gl_FragColor=vec4(.06,.22,.32,.95);}',
   transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
 });
 
