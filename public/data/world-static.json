@@ -16175,6 +16175,33 @@
           126.9723221
         ]
       ]
+    },
+    {
+      "id": "coex-street",
+      "name": "코엑스 센트럴플라자",
+      "gu": "강남구",
+      "lat": 37.5100241,
+      "lon": 127.0600854,
+      "h": 9,
+      "exclusionRadius": 1,
+      "exclusionPoly": [
+        [
+          37.5100331,
+          127.0600967
+        ],
+        [
+          37.5100151,
+          127.0600967
+        ],
+        [
+          37.5100151,
+          127.0600741
+        ],
+        [
+          37.5100331,
+          127.0600741
+        ]
+      ]
     }
   ],
   "photoSpots": [
@@ -16599,7 +16626,8 @@
     "hanyang-wall-39": 45.7,
     "church-anglican": 43.6,
     "church-jeongdong": 39.77,
-    "church-yakhyeon": 44.43
+    "church-yakhyeon": 44.43,
+    "coex-street": 25.62
   },
   "jumpSpots": [
     [
