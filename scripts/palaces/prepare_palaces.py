@@ -49,6 +49,12 @@ PALACES = {
     'gate-gwanghuimun': ('광희문', '중구'),
     'gate-changuimun': ('창의문', '종로구'),
     'gate-sukjeongmun': ('숙정문', '종로구'),
+    'jeongneung': ('정릉', '성북구'),
+    'uireung': ('의릉', '성북구'),
+    'taereung': ('태릉', '노원구'),
+    'gangneung': ('강릉', '노원구'),
+    'heoninneung': ('헌릉, 인릉', '서초구'),
+    'hongneung': ('홍릉 영휘원, 숭인원', '동대문구'),
 }
 SITES = json.load(open(os.path.join(ROOT, 'data/palaces/sites.json')))
 MODERN_CLS = ('school', 'university', 'apartments', 'commercial', 'office', 'hotel', 'retail', 'kindergarten', 'hospital')
