@@ -162,7 +162,7 @@ const ensureNpc = () => (R.npc ? Promise.resolve(R.npc) : (npcP ||= getLazy().th
 const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () => { R.npc?.dispose(); R.npc = npcP = null; };
 const openSearch = q => ensureSearch().then(s => s.openModal(q)), searchTeleport = q => ensureSearch().then(s => s.teleportByInput(q));
 const openCommunity = tab => ensureCommunity().then(c => c.openModal(tab));
-const anyOpen = () => !!(R.community?.open || R.search?.open || subway.modalOpen || map.bigOpen || quests?.open || R.npc?.open || R.racing?.modalOpen || fleet.garageOpen || avatar.wardrobeOpen || R.phone?.open);
+const anyOpen = () => !!(R.community?.open || R.search?.open || subway.modalOpen || map.bigOpen || quests?.open || R.npc?.open || R.racing?.modalOpen || fleet.garageOpen || avatar.wardrobeOpen);
 const ensureUi = once(() => import('./ui/menu.js').then(m => (R.ui = m.createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r), toLL, toXZ, anyOpen, openSearch, P }))));
 // E 키 도시 상호작용: 번들 밖 모듈(public/interact), 시작 버튼 뒤 한 번 받음
 const ensureInteract = once(() => import(/* @vite-ignore */ new URL('interact/city-interact.js', D.baseURI).href).then(m => m.createCityInteract({
@@ -181,7 +181,7 @@ const walking = createWalking(
 const { updateWalk, getRoofProgress } = walking;
 const ensureAll = () => Promise.all([...[9, 0, 1, 2, 7, 3, 4, 5, 6].map(i => ensFns[i]()), ensureLandmarks()]);
 
-const togglePhone = once(() => import(/* @vite-ignore */ new URL('phone/phone.js', D.baseURI).href).then(m => m.createPhone({ G: window.__game, THREE: { Group: THREE.Group, Mesh: THREE.Mesh, MeshStandardMaterial: THREE.MeshStandardMaterial, Vector3: THREE.Vector3, CylinderGeometry: THREE.CylinderGeometry, TorusGeometry: THREE.TorusGeometry, BoxGeometry: THREE.BoxGeometry }, toast, safeTeleport, toggleCar, ws: boot.worldStatic })).then(p => (R.phone = p))), phoneT = () => togglePhone().then(p => p.toggle());
+const togglePhone = once(() => import(/* @vite-ignore */ new URL('phone/phone.js', D.baseURI).href).then(m => m.createPhone({ G: window.__game, assetUrl, THREE: { Group: THREE.Group, Mesh: THREE.Mesh, MeshStandardMaterial: THREE.MeshStandardMaterial, Vector3: THREE.Vector3, CylinderGeometry: THREE.CylinderGeometry, TorusGeometry: THREE.TorusGeometry, BoxGeometry: THREE.BoxGeometry }, toast, safeTeleport, toggleCar, ws: boot.worldStatic }))), phoneT = () => togglePhone().then(p => p.toggle());
 map.onSearch = q => { if (map.bigOpen) map.toggleBig(st); openSearch(q); };
 $('menu-btn').onclick = $('mb-menu').onclick = e => { ensureUi().then(u => u.open()); e.currentTarget.blur(); };
 $('mb-search').onclick = () => openSearch(); $('mb-phone').onclick = () => $('phone-btn')?.click(); $('mini').onclick = () => D.body.classList.contains('mb-touch') && map.toggleBig(st);
