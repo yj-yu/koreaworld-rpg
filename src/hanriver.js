@@ -334,7 +334,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
       if (lightMesh) { lightMesh.visible = lv > 0; lightMat.color.setScalar(night ? 1 : 0.72); }
       if (fountainMesh) { fountainMesh.visible = lv > 0; fountainMat.uniforms.uA.value = night ? 0.86 : 0.56; }
       if (sunDir) u.uL.value.copy(sunDir);
-      const pal = night ? [0x071324, 0x102542, 0x1c365c, 0x8ab2eb, 0.14] : dusk ? [0x112036, 0x203752, 0xa8827a, 0xffd280, 0.08] : [0x3a5f62, 0x52787a, 0xb3c8d2, 0xfff7e2, 0]; // 낮: 실제 한강처럼 탁한 청회녹색(예전 남색은 바다 같았음)
+      const pal = night ? [0x071324, 0x102542, 0x1c365c, 0x8ab2eb, 0.14] : dusk ? [0x2c3644, 0x41505f, 0xa9b0bc, 0xffd280, 0.08] : [0x3a5f62, 0x52787a, 0xb3c8d2, 0xfff7e2, 0]; // 낮: 실제 한강처럼 탁한 청회녹색(예전 남색은 바다 같았음)
       for (let i = 0; i < 4; i++) u.uC.value[i].setHex(pal[i]);
       accentMat.emissiveIntensity = pal[4];
     },
