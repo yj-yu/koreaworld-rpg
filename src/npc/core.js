@@ -250,6 +250,18 @@ const addM = (m, k, v, ts, imp, la, lo, tg) => addMem(m, fmtTpl(T.soc.mm[k], v),
 
 // 오프라인에서 구운 시민별 하루 계획(scripts/bake-npc-routines.mjs): [시작, 끝, 활동, 앵커, 속도, 실내, 이유]
 export const planAt = (n, h) => n?.plan?.find(r => h >= r[0] && h < r[1]);
+// [CIT-4] 말을 건, 태운 지명 NPC 1명만 계획 행을 따른다. t = { n } (t.a 목적지 앵커, t.in 실내, t.ex 나올 앵커)
+// 0 그대로, 1 새 목적지, 2 실내 행 앵커 45m 안 도착(사라짐), 3 실내에서 나옴(t.ex 근처 재등장)
+export function stepTrack(t, h, w, lat, lon) {
+  const an = t.n.anchors, rn = isRainW(w), r = !rn && planAt(t.n, normH(h)), a = an[rn ? 'shelter' : r ? r[3] : 'home'] || an.home, ex = t.in && t.a;
+  if (r !== t.r || a !== t.a) {
+    t.r = r; t.ind = rn || !r || !!r[5];
+    if (ex && t.ind && a === ex) return 0;
+    t.a = a; if (!ex) return 1;
+    t.in = 0; t.ex = ex; return 3;
+  }
+  return !t.in && t.ind && distanceMeters(lat, lon, a.lat, a.lon) <= 45 ? (t.in = 1, 2) : 0;
+}
 export function computeSpawnWeight(n, c = {}) {
   const h = normH(c.todHour), isR = isRainW(c.weather), br = todReg(h), S = T.sp, W = S.w, [HM, WK, LE, SH] = S.ak, Z = S.z;
   const cat = occCat(n), age = num(n?.age, 35), an = n?.anchors || {}, d = distOf(n), ez = !import.meta.env?.PROD && !/auto|mix/.test(c.zoneType || 'auto') ? c.zoneType : '';
