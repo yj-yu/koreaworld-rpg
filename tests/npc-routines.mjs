@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import {
-  setNpcTemplates, planAt, computeSpawnWeight, NemotronBridge, evaluateHonorificCompliance, fmtTpl,
+  setNpcTemplates, planAt, computeSpawnWeight, NemotronBridge, evaluateHonorificCompliance, fmtTpl, stepTrack,
 } from '../src/npc/core.js';
 
 const J = p => JSON.parse(fs.readFileSync(p, 'utf8'));
@@ -107,4 +107,27 @@ assert.match(fs.readFileSync('src/npc/index.js', 'utf8'), /function liveAs\(/);
   const src = fs.readFileSync('src/npc/index.js', 'utf8');
   assert.match(src, /npc\/npc-life\.js/); assert.match(src, /rt\.homes\?\.\[c\.uuid\]/);
 }
-console.log('[PASS] npc routines, activity dialogue pools, browser AI tier3 wiring');
+
+// 10. [CIT-4] 추적 NPC 1명: 계획 행이 바뀌면 목적지 앵커를 갱신하고, 실내 행 앵커에 닿으면 들어가 사라지며,
+//    실내 행 동안 머물다가 다음 실외 행 시각에 그 앵커에서 나와 다음 앵커로 향한다. 비 오면 shelter.
+{
+  const hit = (r, i, p) => i && !p[i - 1][5] && r[5] && p[i + 1] && !p[i + 1][5] && p[i + 1][3] !== r[3];
+  const n = { ...C.find(c => R.plans[c.uuid].some(hit)) }; n.plan = R.plans[n.uuid];
+  const p = n.plan, i = p.findIndex(hit), [o, ind, nx] = [p[i - 1], p[i], p[i + 1]], A = n.anchors, mid = r => (r[0] + r[1]) / 2, t = { n }, at = A[ind[3]];
+  assert.equal(stepTrack(t, mid(o), 'clear'), 1, 'first step sets a destination'); assert.equal(t.a, A[o[3]]);
+  assert.equal(stepTrack(t, mid(o), 'clear'), 0, 'same plan row keeps the destination');
+  assert.equal(stepTrack(t, ind[0] + .01, 'clear', at.lat + .01, at.lon), 1, 'row change updates the destination'); assert.equal(t.a, at);
+  assert.equal(stepTrack(t, mid(ind), 'clear', at.lat + .002, at.lon), 0, '220 m from the indoor anchor: still walking');
+  assert.equal(stepTrack(t, mid(ind), 'clear', at.lat + .0002, at.lon), 2, 'within 45 m of the indoor anchor: goes inside'); assert.equal(t.in, 1);
+  assert.equal(stepTrack(t, ind[1] - .01, 'clear'), 0, 'stays inside until the row ends'); assert.equal(t.in, 1);
+  assert.equal(stepTrack(t, nx[0] + .01, 'clear'), 3, 'next outdoor row: comes out');
+  assert.equal(t.in, 0); assert.equal(t.ex, at, 'reappears at the anchor it entered'); assert.equal(t.a, A[nx[3]], 'then heads to the next anchor');
+  const tr = { n }; assert.equal(stepTrack(tr, mid(o), 'rain'), 1); assert.equal(tr.a, A.shelter, 'rain sends the tracked NPC to shelter');
+  const lunch = C.map(c => [c, R.plans[c.uuid].findIndex((r, j, q) => r[2] === 'lunch_local' && q[j + 1]?.[2] === 'work_focus')]).find(([, j]) => j >= 0);
+  if (lunch) {
+    const [c, j] = lunch, q = R.plans[c.uuid], tl = { n: { ...c, plan: q } };
+    stepTrack(tl, mid(q[j]), 'clear'); assert.equal(stepTrack(tl, q[j + 1][0] + .01, 'clear'), 1, 'lunch over: back to work');
+    assert.equal(tl.a, c.anchors[q[j + 1][3]]); assert.equal(tl.ind, true);
+  }
+}
+console.log('[PASS] npc routines, activity dialogue pools, browser AI tier3 wiring, CIT-4 tracked plan legs');
