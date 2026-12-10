@@ -5,6 +5,7 @@ Append -- --tray-pull to export the standalone loop-pull variant.
 Append -- --eased-rails to export the loop-pull variant with chamfered top rails.
 Append -- --molded-feet to add slip-on feet to the eased-rail variant.
 Append -- --matte-feet for molded feet with a separate rubber finish.
+Append -- --ribbed-liner to add a molded insert to the drip tray.
 """
 import argparse
 import sys
@@ -21,8 +22,10 @@ TRAY_PULL_FILENAME = "seoul-umbrella-stand-illustrative-tray-pull.glb"
 EASED_RAILS_FILENAME = "seoul-umbrella-stand-illustrative-eased-rails.glb"
 MOLDED_FEET_FILENAME = "seoul-umbrella-stand-illustrative-molded-feet.glb"
 MATTE_FEET_FILENAME = "seoul-umbrella-stand-illustrative-matte-feet.glb"
+RIBBED_LINER_FILENAME = "seoul-umbrella-stand-illustrative-ribbed-liner.glb"
 FRAME = (0.37, 0.43, 0.42)
 FEET = (0.18, 0.19, 0.18)
+LINER = (0.23, 0.25, 0.23)
 
 
 def make_drip_tray(mesh, colors):
@@ -78,9 +81,35 @@ def add_tray_pull(mesh, colors):
     add_part(mesh, colors, pull, (0.58, 0.61, 0.59))
 
 
-def main(tray_pull=False, eased_rails=False, molded_feet=False, matte_feet=False):
+def add_ribbed_liner(mesh, colors):
+    """Extrude the rib profile, leaving a runoff gap around the insert."""
+    liner = bmesh.new()
+    # The underside seats into the tray floor by 0.2 mm.
+    profile = [(-0.075, 0.0538), (-0.075, 0.057)]
+    for center in (-0.056, -0.028, 0.0, 0.028, 0.056):
+        profile.extend((
+            (center - 0.005, 0.057), (center - 0.003, 0.064),
+            (center + 0.003, 0.064), (center + 0.005, 0.057),
+        ))
+    profile.extend(((0.075, 0.057), (0.075, 0.0538)))
+    left, right = [
+        [liner.verts.new((x, y, z)) for y, z in profile]
+        for x in (-0.200, 0.200)
+    ]
+    liner.faces.new(left)
+    liner.faces.new(right[::-1])
+    for i in range(len(profile)):
+        j = (i + 1) % len(profile)
+        liner.faces.new((left[i], right[i], right[j], left[j]))
+    bmesh.ops.recalc_face_normals(liner, faces=list(liner.faces))
+    add_part(mesh, colors, liner, LINER)
+
+
+def main(tray_pull=False, eased_rails=False, molded_feet=False, matte_feet=False,
+         ribbed_liner=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
+    matte_feet = matte_feet or ribbed_liner
     molded_feet = molded_feet or matte_feet
     eased_rails = eased_rails or molded_feet
 
@@ -137,6 +166,10 @@ def main(tray_pull=False, eased_rails=False, molded_feet=False, matte_feet=False
     if matte_feet:
         filename = MATTE_FEET_FILENAME
         finishes = (("MatteRubberFeet", (FEET,), 0.88, 0.0),)
+    if ribbed_liner:
+        add_ribbed_liner(mesh, colors)
+        filename = RIBBED_LINER_FILENAME
+        finishes = (("MatteRubber", (FEET, LINER), 0.88, 0.0),)
     finalize_and_export(filename, mesh, colors, roughness=0.58,
                         metallic=0.22, illustrative=True, finishes=finishes)
 
@@ -148,5 +181,6 @@ if __name__ == "__main__":
     variants.add_argument("--eased-rails", action="store_true")
     variants.add_argument("--molded-feet", action="store_true")
     variants.add_argument("--matte-feet", action="store_true")
+    variants.add_argument("--ribbed-liner", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     main(**vars(args))
