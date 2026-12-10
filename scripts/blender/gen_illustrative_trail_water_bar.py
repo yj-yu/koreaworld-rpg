@@ -1,7 +1,9 @@
 """Generate an illustrative timber water bar for a Seoul hillside trail.
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_trail_water_bar.py
+Append -- --steel-pins to export the unplaced finish variant.
 """
+import argparse
 import sys
 from math import cos, sin, tau
 from pathlib import Path
@@ -18,14 +20,16 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-trail-water-bar-illustrative.glb"
+STEEL_FILENAME = "seoul-trail-water-bar-illustrative-steel-pins.glb"
 LENGTH, WIDTH, HEIGHT = 1.56, 0.16, 0.15
 CREST = 0.045
 TIMBER = (0.43, 0.33, 0.24)
 WORN_TIMBER = (0.52, 0.43, 0.32)
 PIN_COLOR = (0.29, 0.28, 0.26)
+STEEL_COLOR = (0.52, 0.53, 0.53)
 
 
-def inlay_pin_heads(mesh, colors):
+def inlay_pin_heads(mesh, colors, pin_color):
     """Replace the flat crest with a tessellated surface and two flush pin heads."""
     crest_face = next(face for face in mesh.faces
                       if all(abs(v.co.z - CREST) < 1e-6 for v in face.verts))
@@ -59,13 +63,16 @@ def inlay_pin_heads(mesh, colors):
             if key not in surface_vertices:
                 x, y = vertices[index]
                 vertex = mesh.verts.new((x, y, CREST))
-                colors[vertex] = PIN_COLOR if is_pin else WORN_TIMBER
+                colors[vertex] = pin_color if is_pin else WORN_TIMBER
                 surface_vertices[key] = vertex
             corners.append(surface_vertices[key])
         mesh.faces.new(corners)
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--steel-pins", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh = make_box(LENGTH, WIDTH, HEIGHT, (0, 0, CREST - HEIGHT / 2))
     colors = {}
@@ -82,10 +89,13 @@ def main():
         elif z < 0:
             colors[vertex] = (0.33, 0.26, 0.19)
 
-    inlay_pin_heads(mesh, colors)
+    pin_color = STEEL_COLOR if args.steel_pins else PIN_COLOR
+    inlay_pin_heads(mesh, colors, pin_color)
     mesh.normal_update()
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.83,
-                        metallic=0.0, illustrative=True)
+    finishes = (("WeatheredSteel", (STEEL_COLOR,), 0.42, 0.72),) if args.steel_pins else ()
+    filename = STEEL_FILENAME if args.steel_pins else FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.83,
+                        metallic=0.0, illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
