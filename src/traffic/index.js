@@ -755,19 +755,25 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (!coll.hasRoad(Mfloor(x / 500), Mfloor(z / 500))) return;
       // 가로로 0.5m씩 훑어 보도가 아닌 도로면(차도) 구간을 찾고, 선에 가장 가까운 구간의 양 끝을 연석으로 본다.
       const W = e.w * 0.5 + 10;
-      let best = null, bd = 1e9, a0 = NaN, near2 = -1;
+      let best = null, bd = 1e9, a0 = NaN, near2 = -1, bR = null, bL = 0, onC = 0;
       for (let o = -W; o <= W + 1e-6; o += 0.5) {
         const px = x - tz * o, pz = z + tx * o, sw = coll.sidewalkAt(px, pz) > -1e8, cw = !sw && coll.roadAt(px, pz) > -1e8;
         if ((sw || cw) && o > -2 && o < 2) near2 = 1;
+        if (cw && o > -0.6 && o < 0.6) onC = 1;
         if (cw && a0 !== a0) a0 = o;
         if (a0 === a0 && (!cw || o + 0.5 > W + 1e-6)) {
           const b0 = cw ? o : o - 0.5, d = b0 < 0 ? -b0 : a0 > 0 ? a0 : 0;
           if (b0 - a0 >= 2 && d < bd) { bd = d; best = [a0, b0]; }
+          if (b0 - a0 >= 5 && a0 >= 0 && a0 < 10 && !bR) bR = [a0, b0];
+          if (b0 - a0 >= 5 && b0 <= 0 && b0 > -10) bL = 1;
           a0 = NaN;
         }
       }
       // 지도 선이 차도 밖으로 비껴 있으면(가까운 구간 4.5m 이내, 선 위가 빈 땅이면 10m 이내) 그 구간을 따른다. 한쪽 끝이 w/2보다 더 나가는 것은
       // 반대쪽이 그만큼 모자랄 때(선이 어긋남)만 허용해 옆 주차면,골목까지 차로로 넓히지 않는다.
+      // 일방(분리) 차로인데 선이 중앙분리대 위에 있으면 오른쪽 첫 차도를 따른다.
+      // 양방향 길인데 선이 가운데 교통섬(분리대) 위면 오른쪽 차도만 이 방향 차로로 쓴다(laneLeft가 음수 = 분리대 폭).
+      if (bR && (e.sep ? !(bd < 3) : !onC && bL)) best = bR, bd = 0;
       const hw = e.w * 0.5, ok = best && (bd < 3 || bd < 4.5 && best[1] - best[0] >= 5 || bd < 10 && best[1] - best[0] >= 6 && near2 < 0), r0 = ok ? best[1] + 0.25 : hw, l0 = ok ? 0.25 - best[0] : hw;
       R[k] = Mmin(r0, hw + 1 + Mmax(0, hw - l0)); Lf[k] = Mmin(l0, hw + 1 + Mmax(0, hw - r0));
     }
@@ -780,7 +786,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // 어긋난 곳이 있어 실제 양쪽 보도 사이 가운데를 중앙선으로 본다.
   const laneRight = (e, s) => (s >= 0 && e.crA ? curbAt(e.crA, e, s) : e.cr || e.w * 0.5);
   const laneLeft = (e, s) => (s >= 0 && e.clA ? curbAt(e.clA, e, s) : e.cl || e.w * 0.5);
-  const laneSpan = (e, s) => (e.ys ? -e.w * 0.5 : e.sep ? Mmax(-laneLeft(e, s), -e.sep * 0.5) : (laneRight(e, s) - laneLeft(e, s)) * 0.5);
+  const laneSpan = (e, s, L = laneLeft(e, s)) => (e.ys ? -e.w * 0.5 : e.sep ? Mmax(-L, -e.sep * 0.5) : L < 0 ? -L : (laneRight(e, s) - L) * 0.5);
   const laneCount = e => (e.ys ? 1 : Mmax(1, Mmin(4, Mround((laneRight(e) - laneSpan(e)) / 3.4))));
   const laneMin = (e, wid, s) => (e.sep || e.ys ? laneSpan(e, s) : -laneLeft(e, s)) + wid * 0.5 + 0.3;
   const laneOffset = (e, lane, wid = 1.9, s = -1) => {
@@ -1084,7 +1090,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const c0 = laneRight(e, m[0] + 26) + 2, gx = Mfloor((x + tx * 26 - tz * c0) / OB), gz = Mfloor((z + tz * 26 + tx * c0) / OB);
       for (let i = 0; i < 9; i++) for (const o of obGrid.get(cellKey(gx + i % 3 - 1, gz + ((i / 3) | 0) - 1)) || []) {
         const a = o.ref, dx = o.x - x, dz = o.z - z, al = dx * tx + dz * tz, lat = dz * tx - dx * tz, cr = laneRight(e, m[0] + al);
-        if (o.kind === 4 && a?.isCrowd && !a.ab && !a.st && al > 16 && al < 36 && lat > cr && lat < cr + 5 && hashSeed(ag.slot, Mfloor(simTime)) < 0.4) {
+        if (o.kind === 4 && a?.isCrowd && !a.ab && !a.st && al > 16 && al < 36 && m[0] + al < e.L - 25 && lat > cr && lat < cr + 5 && hashSeed(ag.slot, Mfloor(simTime)) < 0.4) {
           ag.hl = { a, s: m[0] + al, t: 0 }; a.wv = 3; return sp;
         }
       }
@@ -1103,6 +1109,16 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (Mhypot(a.x - a.st.x, a.z - a.st.z) < 0.5) { a.ab = 1; a.wt = 0; a.st = 0; h.t = 11; }
     return 0;
   }
+  // 옆 차로가 비었을 때만 차로를 바꾼다(옆이나 바로 앞뒤에 같은 방향 차가 있으면 깜빡이만 켜고 기다린다).
+  function laneFree(ag, e, lane) {
+    const m = ag.motion, x = m[4], z = m[6], tx = m[7], tz = m[8], t = laneOffset(e, lane, ag.wid, m[0]) - ag.lo;
+    for (let i = 0; i < 9; i++) for (const o of obGrid.get(cellKey(Mfloor(x / OB) + i % 3 - 1, Mfloor(z / OB) + ((i / 3) | 0) - 1)) || []) {
+      if (o.kind || o.ref === ag || o.ref.motion[7] * tx + o.ref.motion[8] * tz < 0.7) continue;
+      const dx = o.x - x, dz = o.z - z;
+      if (Mabs(dx * tx + dz * tz) < (ag.len + o.ref.len) * 0.5 + 2.5 && Mabs(dz * tx - dx * tz - t) < (ag.wid + o.ref.wid) * 0.5 + 0.2) return false;
+    }
+    return true;
+  }
   function advanceAgentSpeed(ag, e, dt) {
     const m = ag.motion;
     let sp = ag.pursuit ? 23 : ag.sr ? 17 : ag.maxSpeed;
@@ -1115,6 +1131,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (rem < 60 && !ag.pursuit) {
       if (ag.nf !== e) { ag.nf = e; ag.nx = chooseNextEdge(ag, e); const n = ag.nx, r = n ? n.dx0 * -e.dz1 + n.dz0 * e.dx1 : 0; ag.turn = r > 0.4 ? 2 : r < -0.4 ? 1 : 0; }
       if (ag.nx) { const vc = 5 + 13 * Mmax(0, e.dx1 * ag.nx.dx0 + e.dz1 * ag.nx.dz0) ** 3; sp = Mmin(sp, Msqrt(vc * vc + 5 * Mmax(0, rem - 3))); }
+      // 다음 길 입구에 다른 차 꽁무니가 걸려 있으면(합류 지점) 들어가지 않고 이 길 끝에서 기다린다(차가 겹쳐 쌓이지 않음).
+      if (ag.nx && entS.get(ag.nx.id) < hl + 1) sp = Mmin(sp, Msqrt(3 * Mmax(0, rem - hl - 0.5)));
     }
     // 교차로를 빠져나가면(신호 중심에서 멀어지면) 진입 순번을 지운다.
     // 회전할 쪽 차로로 미리 옮긴다: 깜빡이를 1.2초 켠 뒤 한 차로씩. 회전 35m 앞부터 회전 쪽 깜빡이.
@@ -1123,7 +1141,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       // 사이렌 켠 긴급차가 뒤에서 오면 맨 오른쪽 차로로 비키고, 이미 거기면 천천히 간다.
       const n = laneCount(e), y = !ag.sr && sirs.some(o => { const q = o.motion, dx = m[4] - q[4], dz = m[6] - q[6], al = dx * q[7] + dz * q[8]; return o !== ag && al > 2 && al < 50 && Mabs(dx * q[8] - dz * q[7]) < 7 && m[7] * q[7] + m[8] * q[8] > 0.6; }), want = y ? n - 1 : ag.turn === 2 ? n - 1 : ag.turn === 1 ? 0 : ag.lane;
       if (y && ag.lane === n - 1 && n > 1) sp = Mmin(sp, 5);
-      if (want !== ag.lane && rem > 12) { ag.sig = want > ag.lane ? 2 : 1; if ((ag.sigT += dt) > 1.2) ag.lane += want > ag.lane ? 1 : -1, ag.sigT = 0; }
+      if (want !== ag.lane && rem > 12) { ag.sig = want > ag.lane ? 2 : 1; if ((ag.sigT += dt) > 1.2 && laneFree(ag, e, ag.lane + (want > ag.lane ? 1 : -1))) ag.lane += want > ag.lane ? 1 : -1, ag.sigT = 0; }
       else { ag.sigT = 0; if (rem < 35 && ag.turn) ag.sig = ag.turn; }
     }
     if (m[0] < 8 && ag.pt) ag.sig = ag.pt;
@@ -1142,6 +1160,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
     if ((ag.kind === 'taxi' || ag.kind === 'truck' || ag.kind === 'delivery') && ag !== ridingAgent) sp = hail(ag, e, sp, dt);
     if (ag !== ridingAgent) sp = aheadLimit(ag, sp);
+    // 서 있던 차는 출발할 수 있게 돼도 0.5~1.1초 뒤에 움직인다(신호가 바뀌면 앞차부터 차례로 출발).
+    if (m[1] < 0.3 && sp > 1 && !ag.sr && !ag.pursuit && (ag.rw = (ag.rw || 0) + dt) < 0.5 + (ag.slot % 4) * 0.2) sp = 0; else if (m[1] >= 0.3) ag.rw = 0;
     // 멈춰 있는 장애물(사고 차, 쓰러진 사람, 서 있는 플레이어 차)은 안쪽(중앙선 쪽)으로 비켜 지나간다.
     ag.stuckT = sp < 0.5 && ag._who >= 0 && ag._whoV < 0.8 ? (ag.stuckT || 0) + dt : 0;
     if (ag.stuckT > (ag._who === 2 ? 3 : 1.4) && ag.swT <= 0 && !ag.pursuit) {
@@ -1181,8 +1201,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     ag.lo = Number.isFinite(ag.lo) && dt && !e.ys ? Mmax(lt - 1.2, Mmin(lt + 1.2, ag.lo)) : lt;
     if (dt) { const r = dt * (ag.swT > 0 ? 1.2 : Mmin(1.8, 0.3 + m[1] * 0.35)); ag.lo += Mmax(-r, Mmin(r, lt - ag.lo)); }
     { const lm = laneMin(e, ag.wid, m[0]), hm = laneRight(e, m[0]) - ag.wid * 0.5 - 0.3; if (lm <= hm) ag.lo = Mmax(lm, Mmin(hm, ag.lo)); }
-    let lo = ag.lo, tx = _sampleOut[2], tz = _sampleOut[3];
+    let tx = _sampleOut[2], tz = _sampleOut[3];
     const cx = _sampleOut[0], cz = _sampleOut[1];
+    let lo = ag.lo;
     let x = cx - tz * lo, z = cz + tx * lo;
     // 교차로 회전: 진입 차로 R m 앞에서 나갈 차로 R m 뒤까지 2차 베지어 곡선으로 돈다(모서리에서 꺾이지 않음).
     const n = ag.nx;
@@ -1294,7 +1315,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
 
   let respawnBudget = 0, emgD = Infinity;
-  const sirs = [];
+  const sirs = [], entS = new Map();
   function update(dt, playerPos, playerCarPos, npc) {
     curbBudget = 40;
     uNight.value = todN();
@@ -1316,11 +1337,12 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const lvl = wanted.level, drive = st?.mode === 'drive' && playerCarPos && !st.car?.raceLock, car = drive ? st.car : null;
     refreshParked(px, pz);
     if (car) for (const q of parked) if ((q.motion[4] - px) ** 2 + (q.motion[6] - pz) ** 2 < 64) collidePlayerCar(q, car);
-    sirs.length = 0; emgD = Infinity;
+    sirs.length = 0; emgD = Infinity; entS.clear();
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i];
       if (!ag.active || !ag.edge) continue;
       if (ag.sr || ag.pursuit) sirs.push(ag);
+      const rs = ag.motion[0] - ag.len * 0.5; if (!(entS.get(ag.edge.id) <= rs)) entS.set(ag.edge.id, rs);
       if (ag.sr) emgD = Mmin(emgD, Mhypot(ag.motion[4] - px, ag.motion[6] - pz));
       if (ag !== ridingAgent) addOb(ag.motion[4], ag.motion[5], ag.motion[6], 0, 0, ag);
     }
