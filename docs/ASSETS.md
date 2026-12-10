@@ -575,3 +575,7 @@ Original procedural texture-free Blender 4.0.2 GLB assets (`scripts/blender/gen_
 ## 어린이보호구역 붉은 노면 (school-zones)
 - 위치: Overture Maps base/land_use 교육 시설 면 중 초등학교(이름)와 유치원(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-schools.py` → `raw/overture/schools.json`(저장소 밖) → `scripts/build-school-zones.mjs` → `public/data/school-zones.json`.
 - 학교 면 외접 사각형을 18 m 넓힌 구역 안 생활도로(반폭 8 m 미만)를 도로 셰이더가 붉게 칠한다. 실제 지정 구역 경계,표시 위치가 아닌 추정(estimated).
+
+## 아파트 동 번호 (apt-dong-numbers)
+- 위치,번호: Overture Maps buildings 이름 'N동'(OpenStreetMap 기여자, ODbL). `scripts/fetch-overture-apt-dongs.py` → `raw/overture/apt-dongs.json`(저장소 밖) → `scripts/build-apt-dong-numbers.mjs` → `public/data/apt-dong-numbers.json`(청크 건물 풋프린트와 맞춘 5,861동).
+- 짧은 쪽 두 벽 위쪽에 번호를 그린다(공용 글리프 아틀라스). 글자 크기,색,높이는 일반적인 모습의 예시(estimated).

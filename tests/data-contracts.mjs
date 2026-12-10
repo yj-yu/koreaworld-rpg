@@ -58,6 +58,7 @@ const consumers = {
   'citizens/curves.json': ['src/npc/index.js'],
   'community.json': ['src/worker-init-data.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
+  'apt-dong-numbers.json': ['src/props/guide-signs.js'],
   'guide-sign-dests.json': ['src/props/guide-signs.js'],
   'han-river.json': ['src/seoul-boot.js'],
   'korea-atlas.json': ['src/korea-stream.js'],
