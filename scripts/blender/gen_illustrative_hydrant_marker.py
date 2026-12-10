@@ -10,7 +10,13 @@ import bmesh
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from gen_seoul_street_furniture import add_part, clear_scene, finalize_and_export, make_box
+from gen_seoul_street_furniture import (
+    add_part,
+    clear_scene,
+    finalize_and_export,
+    make_box,
+    make_cyl,
+)
 
 FILENAME = "seoul-hydrant-marker-illustrative.glb"
 CENTER_Z = 1.17
@@ -20,6 +26,7 @@ RIM = (0.15, 0.16, 0.17)
 EDGE = (0.35, 0.36, 0.37)
 RED = (0.70, 0.12, 0.15)
 WHITE = (0.95, 0.94, 0.87)
+ANCHOR = (0.32, 0.34, 0.35)
 
 # Original grid lettering for 소, 화 and 전.
 GLYPHS = (
@@ -81,15 +88,31 @@ def lettering(mesh, colors):
                 mesh.faces.new(quad)
 
 
+def mounting_foot(mesh, colors):
+    # The plate sits at grade, with a chamfer that catches grazing light.
+    plate = make_box(0.105, 0.105, 0.012, (0, 0, 0.006))
+    top_edges = [
+        edge for edge in plate.edges if all(vertex.co.z > 0.01 for vertex in edge.verts)
+    ]
+    bmesh.ops.bevel(plate, geom=top_edges, offset=0.003, segments=1, affect="EDGES")
+    add_part(mesh, colors, plate, RIM)
+
+    # Four low-profile hex heads seat just into the plate's flat top.
+    for x, y in ((-0.036, -0.036), (-0.036, 0.036), (0.036, -0.036), (0.036, 0.036)):
+        head = make_cyl(0.005, 0.004, 0.0045, 6, (x, y, 0.01375), cap_bot=False)
+        add_part(mesh, colors, head, ANCHOR)
+
+
 def main():
     clear_scene()
     mesh = bmesh.new()
     colors = {}
     add_part(mesh, colors, make_box(0.045, 0.045, 1.23, (0, 0, 0.615)), STEEL)
-    add_part(mesh, colors, make_box(0.105, 0.105, 0.012, (0, 0, 0.006)), RIM)
+    mounting_foot(mesh, colors)
     panel(mesh, colors)
     lettering(mesh, colors)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.48, metallic=0.15)
+    finalize_and_export(FILENAME, mesh, colors, roughness=0.48, metallic=0.15,
+                        illustrative=True)
 
 
 if __name__ == "__main__":

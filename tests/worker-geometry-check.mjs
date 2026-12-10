@@ -62,6 +62,7 @@ async function createChecker(workerPath, sigFilter, fixtures = {}) {
   const { decodeChunk, decodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, ROOF_PALETTE } = await import(pathToFileURL(path.join(workerDir, 'chunk-format.js')).href);
   let lastMsg = null;
   globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(workerPath).href } }; // [BLDG-A5bv] 병합: main 워커 init이 self.location 기준 데이터 fetch(노드 file: fetch 실패는 워커가 무시)
+  globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀 — 목은 self로 보냄
   await import(pathToFileURL(workerPath).href);
   const send = msg => { lastMsg = null; self.onmessage({ data: msg }); return lastMsg; };
 

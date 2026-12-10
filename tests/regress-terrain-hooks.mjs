@@ -81,4 +81,19 @@ try {
   if (prevDoc === undefined) delete globalThis.document;
   else globalThis.document = prevDoc;
 }
-console.log('[PASS] R07/SENTINEL-14c shader composition, cache key, and R15 weather PBR uniform lifecycle');
+
+const { COVER_COL, groundMottle } = await import('../src/chunk-format.js');
+assert.ok(Math.max(...COVER_COL[0]) <= 0.30, 'default cover=0 base must be grounded concrete rather than chalky white');
+let concreteCount = 0, grassCount = 0;
+for (let x = -4000; x <= 4000; x += 120) {
+  for (let z = -4000; z <= 4000; z += 120) {
+    const gc = [...COVER_COL[0]];
+    groundMottle(0, x, z, gc);
+    assert.ok(Math.max(...gc) < 0.45, `groundMottle(0, ${x}, ${z}) must not blow out to white: ${gc}`);
+    if (gc[1] > gc[0] + 0.05 && gc[1] > gc[2] + 0.07) grassCount++;
+    else if (Math.abs(gc[0] - gc[1]) < 0.03) concreteCount++;
+  }
+}
+const total = Math.floor(8000 / 120 + 1) ** 2;
+assert.ok(concreteCount > total * 0.35 && grassCount > total * 0.15, `expected balanced concrete+grass mix, got concrete=${concreteCount}/${total}, grass=${grassCount}/${total}`);
+console.log(`[PASS] R07/SENTINEL-14c shader composition, balanced concrete(${Math.round(concreteCount / total * 100)}%)+grass(${Math.round(grassCount / total * 100)}%) urban ground, and R15 weather PBR lifecycle`);

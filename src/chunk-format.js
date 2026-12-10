@@ -1,9 +1,15 @@
 // Seoul World RPG 500m×500m 바이너리 청크 & HLOD 코덱 (Node 빌더 / 브라우저 워커 공용)
 import {
   CHUNK_SIZE, CHUNK_MAGIC, CHUNK_VERSION, QUANT, BFLAG_ROOF_SHIFT, BFLAG_ROOF_MASK, rnd,
-  chunkOrigin, TERRAIN_TILE_SIZE, DEM_MAGIC, DEM_OVERVIEW_MAGIC,
+  chunkOrigin, TERRAIN_TILE_SIZE, DEM_MAGIC, DEM_OVERVIEW_MAGIC, demBody,
 } from './chunk-decode.js';
 export * from './chunk-decode.js';
+
+// [BLDG-A5cy] moved from chunk-decode.js: the worker never decodes the overview (init sends it decoded), so it stays out of the worker's shared chunk
+export function decodeTerrainOverview(buf) {
+  const [dv, heights, cover, u16] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, u => u(16) * u(18));
+  return { version: CHUNK_VERSION, cell: u16(6), x0: dv.getFloat32(8, true), z0: dv.getFloat32(12, true), nx: u16(16), nz: u16(18), heights, cover };
+}
 
 export const HLOD_MAGIC = 0x444f4c48; // 'HLOD'
 
@@ -183,17 +189,17 @@ export function decodeHLOD(buf) {
 // ── 2-Tier 타일형 DEM 코덱 (HDEM 1000m 타일 + HDEO 전역 개요) ──
 
 // ── 지표 피복 팔레트 (선형 RGB, worker 근거리 타일과 메인 원거리 개요가 공유) ──
-// [SENTINEL-14a] 시가지(0),바위(6)가 정오 햇빛에서 sRGB ~0.80 백회색 평면으로 떠 보이던 문제:
-// 노후 콘크리트,아스팔트 마당 톤으로 낮추고, 아래 groundMottle로 40m 저주파 얼룩을 더한다.
+// 기본 시가지(0)는 정오 햇빛에서도 하얗게 뜨지 않는 중명도 콘크리트,마당 톤을 바탕으로 두고,
+// groundMottle로 구역마다 자연스러운 콘크리트,화강석 변화와 녹지,잔디 패치를 섞어 실제 도시 바닥처럼 표현한다.
 export const COVER_COL = [
-  [0.43, 0.42, 0.39], // 0 시가지 (보도,마당,단지 공터)
+  [0.25, 0.245, 0.23], // 0 기본 도시 지면 (중명도 콘크리트,마당 — groundMottle로 잔디,녹지 패치 혼합)
   [0.25, 0.36, 0.20], // 1 숲
   [0.40, 0.55, 0.30], // 2 공원,잔디
   [0.015, 0.048, 0.135], // 3 물 (선형 짙은 남청 — 잔디,보도와 정점 보간 시 백청 띠 방지)
   [0.42, 0.28, 0.16], // 4 초,중,고 운동장 마사토 흙
-  [0.50, 0.55, 0.45], // 5 캠퍼스
-  [0.46, 0.45, 0.42], // 6 바위,광장
-  [0.50, 0.53, 0.44], // 7 서울대
+  [0.33, 0.44, 0.27], // 5 캠퍼스 잔디,녹지
+  [0.30, 0.295, 0.28], // 6 바위,석재 광장 (정오 직사광 백화 방지 중성 화강석 톤)
+  [0.32, 0.43, 0.26], // 7 서울대 잔디,숲
 ];
 
 function valueNoise(x, z, cell, s) {
@@ -204,15 +210,28 @@ function valueNoise(x, z, cell, s) {
   return ab + (c + (rnd(i + 1, j + 1, s) - c) * u - ab) * v;
 }
 
-// 시가지,광장 피복에만 세계 좌표 기반(타일 경계 연속) 얼룩을 곱한다. out=[r,g,b] 덮어쓰기.
-// 밝기 0.84~1.06 (40m+110m 두 옥타브) + 일부 구역 잡초 녹색 기운(최대 22%).
+// 기본 도시 지면(0)과 광장(6)에 세계 좌표 기반(타일 경계 연속) 콘크리트 명암,색감 변화와 자연 잔디 패치를 섞는다. out=[r,g,b] 덮어쓰기.
 export function groundMottle(cv, x, z, out) {
   if (cv !== 0 && cv !== 6) return out;
-  const k = 0.84 + (valueNoise(x, z, 40, 1) * 0.65 + valueNoise(x, z, 110, 2) * 0.35) * 0.22;
-  const w = Math.max(0, valueNoise(x, z, 60, 3) - 0.62) * (cv === 0 ? 0.58 : 0.25), m = 1 - w;
-  out[0] = (out[0] * m + 0.33 * w) * k;
-  out[1] = (out[1] * m + 0.40 * w) * k;
-  out[2] = (out[2] * m + 0.26 * w) * k;
+  const n40 = valueNoise(x, z, 40, 1), n110 = valueNoise(x, z, 110, 2);
+  const k = 0.80 + (n40 * 0.62 + n110 * 0.38) * 0.34;
+  if (cv === 0) {
+    // 콘크리트 구역별 미묘한 온,냉 톤 차이 (따뜻한 보도블록 vs 짙은 아스팔트 마당)
+    const warm = (valueNoise(x, z, 75, 4) - 0.5) * 0.03;
+    const cR = out[0] + warm, cG = out[1], cB = out[2] - warm;
+    // 약 35% 구역에 자연스러운 잔디,녹지 화단 패치 혼합 (g > r+0.08로 지형 셰이더 풀결 활성화)
+    const gn = valueNoise(x, z, 48, 3) * 0.65 + valueNoise(x, z, 115, 5) * 0.35;
+    const t = Math.max(0, Math.min(1, (gn - 0.54) / 0.16));
+    const gW = t * t * (3 - 2 * t), m = 1 - gW;
+    out[0] = (cR * m + 0.23 * gW) * k;
+    out[1] = (cG * m + 0.36 * gW) * k;
+    out[2] = (cB * m + 0.18 * gW) * k;
+    return out;
+  }
+  const w = Math.max(0, valueNoise(x, z, 60, 3) - 0.62) * 0.28, m = 1 - w;
+  out[0] = (out[0] * m + 0.25 * w) * k;
+  out[1] = (out[1] * m + 0.31 * w) * k;
+  out[2] = (out[2] * m + 0.20 * w) * k;
   return out;
 }
 

@@ -26,6 +26,7 @@
  *   trim-school-cover (which loops to its fixed point). Like the first pass it is run once; a second --terraced run would pick up the next rows.
  *
  * Usage: node scripts/flatten-school-yards.mjs [--check] [--terraced]   (--check: exit 1 if any tile would change)
+ * [BLDG-A5cw] Run node scripts/fix-dem-seams.mjs first: the 9×5 median target would otherwise pick up a one-cell DEM spike (x = 1940 trench, pits).
  */
 import fs from 'node:fs';
 import path from 'node:path';

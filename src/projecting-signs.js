@@ -9,6 +9,7 @@
 // [B7] 청크 캐시,상가 띠 메시 찾기,충돌체 색인,프레임당 1청크,InstancedMesh 관리는 공용 src/street-props.js — 여기엔 배치,지오메트리만
 import * as THREE from './three-ns.js';
 import { createStreetProps, pip, hash, run, mergeParts, ring, Mmax, Mmin, Mround, Mhypot, Matan2, Mfloor } from './street-props.js';
+import { getSh } from './streamer.js';
 
 // [BLDG-A5j] 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
 // [BLDG-A19] 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값,연산 순서 같아 결과 비트 동일) — 아래 객체가 이름,값 표(도구,문서용, 번들에선 tree-shake로 빠짐)
@@ -92,7 +93,15 @@ function buildSignGeometry() {
 //     상가 텍스처가 RepeatWrapping(streamer.js shopTexture)이라 어느 쪽이든 같은 모서리 텍셀. 이 텍스처를 clamp로 바꾸거나 소수 기본값을 쓰는 재질을 넣으면 밤 간판 색이 바뀜
 //   간판 지오메트리에 uv가 없어 모든 화소가 uv(0,0)을 읽음 = 반복 감싸기 모서리 4텍셀 평균(위 흰 띠 2 + 아래 #3b4148 2 → 선형 약 0.52 중성 회색)
 //   세기 = 4s², s = 상가 재질 emissiveIntensity(environment가 프리셋 shopGlow로 설정: 낮 0.04 → 0.006(한 화소 단계 미만), 새벽 0.12, 노을 0.52, 밤 1.15 → 5.3)
+// [W30/W31] 돌출 간판,2~4층 가로 간판 실존형 한글 상호 32종 SDF 3D 채널 문자(추정 배치 — 실제 개별 업소 DB 아님, `estimated`) GLSL은 public/data/streamer-shaders.json(`projSign`)에서 로드
+const psGlyph = s => {
+  const p = getSh()?.projSign;
+  if (!p) return;
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + p[0]).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + p[1]);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + p[2]).replace('#include <color_fragment>', '#include <color_fragment>\n' + p[3])
+    .replace('#include <lights_fragment_maps>', '').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + p[4]);
+};
 export const createProjectingSigns = o => createStreetProps({
-    ...o, material: Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), geometry: buildSignGeometry(), maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
+    ...o, material: Object.assign(Object.defineProperty(new THREE.MeshLambertMaterial({ vertexColors: true, lightMap: o.streamer.mats.shop.map }), 'lightMapIntensity', { get: () => o.streamer.mats.shop.emissiveIntensity ** 2 * 4 }), { onBeforeCompile: psGlyph, customProgramCacheKey: () => getSh()?.projSign ? 'psg3' : 'psg0' }), geometry: buildSignGeometry(), maxCount: 3000, /* [BLDG-A5w] 창 간판 포함 */ radius: [260, 180], move: 80, target: 'shop', col: 1,
     compute: placeSignsSteps, // 항목 s = [1, h, 1](기본 write)
   });

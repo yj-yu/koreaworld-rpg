@@ -6,7 +6,7 @@ import {
   decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask } from './signs.js';
-import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN } from './districts.js';
+import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
 import { disposeObject3D } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js';
 import { loadGlbGeometries } from './glb-lite.js';
@@ -156,9 +156,104 @@ export function buildTerrainOverview(scene) {
   return { mesh: r.mesh, mat: r.mat };
 }
 
-async function buildTerrainTileMesh(buf, imm) {
+export function makeLakeGeo(pk) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pk.pos, 3));
+  g.setIndex(new THREE.BufferAttribute(pk.idx, 1));
+  if (pk.bs) g.boundingSphere = mkBs(pk.bs); else g.computeBoundingSphere();
+  return g;
+}
+
+const mkLakeMat = () => new THREE.ShaderMaterial({
+  uniforms: {
+    uTime: _px.uTime, uNight: _px.uNight, uSkyTint: _px.uSkyTint,
+    uSunDir: { value: new THREE.Vector3(.3, .85, .4).normalize() },
+    uSunCol: { value: new THREE.Color(0xfff5e4) },
+    uFogCol: { value: new THREE.Color(0xc8ddf0) },
+    uFogNear: { value: 2200 }, uFogFar: { value: 11500 },
+  },
+  vertexShader: SH?.lake?.[0] || 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: SH?.lake?.[1] || 'void main(){gl_FragColor=vec4(.06,.22,.32,.95);}',
+  transparent: true, depthWrite: true, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+});
+
+function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY) {
+  let any = 0;
+  for (let q = 0; q < CV.length; q++) if (CV[q] === 3 && H[q] >= 5.8) { any = 1; break; }
+  if (!any) return null;
+  const vis = new Uint8Array(n * n), lyg = new Float32Array(n * n); lyg.fill(-1e9);
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let hasLake = 0;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const q0 = j * n + i; if (vis[q0] || CV[q0] !== 3) continue;
+    const st = [q0], cells = [], ch = [], shore = [], shoreQ = [], eKeys = []; vis[q0] = 1;
+    let low = 0, minI = n, maxI = 0, minJ = n, maxJ = 0, interior = 0;
+    while (st.length) {
+      const c = st.pop(), ci = c % n, cj = (c / n) | 0, h = H[c];
+      cells.push(c); ch.push(h); if (h < 5.8) low = 1;
+      if (ci < minI) minI = ci; if (ci > maxI) maxI = ci; if (cj < minJ) minJ = cj; if (cj > maxJ) maxJ = cj;
+      if (ci === halo) eKeys.push(`x:${bX}:${Mf((bZ + (cj - halo) * cell) / 100)}`);
+      else if (ci === stp + halo) eKeys.push(`x:${bX + TERRAIN_TILE_SIZE}:${Mf((bZ + (cj - halo) * cell) / 100)}`);
+      if (cj === halo) eKeys.push(`z:${bZ}:${Mf((bX + (ci - halo) * cell) / 100)}`);
+      else if (cj === stp + halo) eKeys.push(`z:${bZ + TERRAIN_TILE_SIZE}:${Mf((bX + (ci - halo) * cell) / 100)}`);
+      let wn = 0;
+      for (const [di, dj] of dirs) {
+        const ni = ci + di, nj = cj + dj; if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+        const nq = nj * n + ni;
+        if (CV[nq] === 3) { wn++; if (!vis[nq]) { vis[nq] = 1; st.push(nq); } } else { shore.push(H[nq]); shoreQ.push(nq); }
+      }
+      if (wn === 4) interior++;
+    }
+    if (low || cells.length < 24) continue;
+    const span = Mx(maxI - minI, maxJ - minJ) * cell;
+    const fill = cells.length / Mx(1, (maxI - minI + 1) * (maxJ - minJ + 1));
+    ch.sort((a, b) => a - b); shore.sort((a, b) => a - b);
+    const P = (a, f) => a[Mn(a.length - 1, Mf(a.length * f))];
+    if (span > 700 || P(ch, .8) - P(ch, .2) > 3.8 || fill < .22 || interior < cells.length * .3) continue;
+    let ly;
+    if (edgeY) for (const ek of eKeys) if (edgeY.has(ek)) { ly = edgeY.get(ek); break; }
+    if (ly === undefined) {
+      ly = Mr((shore.length ? Mx(P(ch, .25), Mn(P(shore, .15) - .2, P(ch, .7) + .35)) : P(ch, .5)) * 10) * .1;
+      if (edgeY) { for (const ek of eKeys) edgeY.set(ek, ly); lruCap(edgeY, 256); }
+    }
+    for (const c of cells) { H[c] = Mn(H[c], ly - .95); lyg[c] = ly; }
+    for (const sq of shoreQ) {
+      if (H[sq] < ly + .25) H[sq] = ly + .25;
+      else if (H[sq] > ly + 2) H[sq] = ly + 2 + (H[sq] - ly - 2) * .35;
+    }
+    hasLake = 1;
+  }
+  if (!hasLake) return null;
+  const lPos = [], lIdx = [];
+  let bx0 = 1e9, by0 = 1e9, bz0 = 1e9, bx1 = -1e9, by1 = -1e9, bz1 = -1e9;
+  const emitTri = (qa, qb, qc, xa, za, xb, zb, xc, zc) => {
+    const la = lyg[qa], lb = lyg[qb], lc = lyg[qc];
+    const ly = Mx(la, lb, lc); if (ly < -1e8) return;
+    if ((la < -1e8 && H[qa] < ly - .15) || (lb < -1e8 && H[qb] < ly - .15) || (lc < -1e8 && H[qc] < ly - .15)) return;
+    const o = lPos.length / 3;
+    lPos.push(xa, ly, za, xb, ly, zb, xc, ly, zc);
+    lIdx.push(o, o + 1, o + 2);
+    bx0 = Mn(bx0, xa, xb, xc); bx1 = Mx(bx1, xa, xb, xc);
+    by0 = Mn(by0, ly); by1 = Mx(by1, ly);
+    bz0 = Mn(bz0, za, zb, zc); bz1 = Mx(bz1, za, zb, zc);
+  };
+  for (let j = 0; j < stp; j++) for (let i = 0; i < stp; i++) {
+    const li = i + halo, lj = j + halo, q00 = lj * n + li, q10 = q00 + 1, q01 = q00 + n, q11 = q01 + 1;
+    if (lyg[q00] < -1e8 && lyg[q10] < -1e8 && lyg[q01] < -1e8 && lyg[q11] < -1e8) continue;
+    const x = bX + i * cell, z = bZ + j * cell, x2 = x + cell, z2 = z + cell;
+    emitTri(q00, q01, q10, x, z, x, z2, x2, z);
+    emitTri(q10, q01, q11, x2, z, x, z2, x2, z2);
+  }
+  if (!lPos.length) return null;
+  const cx = (bx0 + bx1) * .5, cy = (by0 + by1) * .5, cz = (bz0 + bz1) * .5; let r2 = 0;
+  for (let k = 0; k < lPos.length; k += 3) r2 = Mx(r2, (lPos[k] - cx) ** 2 + (lPos[k + 1] - cy) ** 2 + (lPos[k + 2] - cz) ** 2);
+  return { pos: new Float32Array(lPos), idx: new Uint32Array(lIdx), bs: [cx, cy, cz, r2 ** .5] };
+}
+
+async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null) {
   const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(buf, 1);
   const stp = Mr(TERRAIN_TILE_SIZE / cell), bX = tx * TERRAIN_TILE_SIZE, bZ = tz * TERRAIN_TILE_SIZE, v3 = (stp + 1) ** 2 * 3;
+  const lake = isSeoul ? extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY) : null;
   const pos = new Float32Array(v3), norm = new Float32Array(v3), col = new Float32Array(v3), gc = [0, 0, 0];
   const hc = (x, y) => whOf(CV, H, Mx(0, Mn(n - 1, y)) * n + Mx(0, Mn(n - 1, x)));
   let k = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
@@ -177,7 +272,7 @@ async function buildTerrainTileMesh(buf, imm) {
   const idx = new Uint16Array(stp * stp * 6); fillGridIdx(idx, stp, stp);
   const cx = (x0 + x1) * .5, cy = (y0 + y1) * .5, cz = (z0 + z1) * .5; let r2 = 0;
   for (k = 0; k < pos.length; k += 3) r2 = Mx(r2, (pos[k] - cx) ** 2 + (pos[k + 1] - cy) ** 2 + (pos[k + 2] - cz) ** 2);
-  return { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5] };
+  return { tx, tz, empty: false, pos, norm, col, idx, bs: [cx, cy, cz, r2 ** .5], lake };
 }
 
 function recipeTex(k) {
@@ -237,6 +332,7 @@ const loadPbr = (rel, srgb, ry = 1) => new Promise(res => {
 const _px = { uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: { value: 0 }, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: { value: WINDOW_LIGHT_RATES.noon }, uWet: { value: 0 }, uSnow: { value: 0 } };
 const cl01 = v => (v > 0 ? (v < 1 ? v : 1) : 0);
 export const setParallaxNight = v => { _px.uNight.value = cl01(v); };
+export const nightUniform = _px.uNight; // 0(낮)~1(밤). 밤에만 켜지는 소품이 같은 값을 읽는다.
 export const setWeatherPbr = (w, s) => { _px.uWet.value = cl01(w); _px.uSnow.value = cl01(s); };
 export function setStreamerShaders(d) { SH = d; }
 if (!import.meta.env?.PROD) {
@@ -245,7 +341,11 @@ if (!import.meta.env?.PROD) {
 }
 
 const pFrag = (s, pairs) => { for (const [k, v] of pairs || []) s = s.replace(`#include <${k}>`, `#include <${k}>\n${v}`); return s; };
-const t45Uv = sh => { sh.vertexShader = pFrag(sh.vertexShader, SH?.misc?.t45v); sh.fragmentShader = pFrag(sh.fragmentShader, [['common', SH.misc.gl[0]]]).replaceAll('t45Cell(vMapUv)', 't45Cell(vMapUv+vec2(0.,vT45))').replace('vMapUv.y>=512.', 'vT45>=256.'); };
+// [BLDG-A62] t45Cell(data/streamer-shaders.json 창 GLSL 3벌)이 vT45를 정수로 다시 더함: ivec2(floor(vMapUv)) + 반올림 블록*512 — 합 약 32,784를 float로 만들지 않아
+//   highp(층 경계 0.4% 반올림),mediump(±16층) 모두 정확. 그래서 여기 float 재조합 replaceAll은 뺌. misc.t45v의 vEmissiveMapUv도 #ifdef 가드(bldg-d A5cq 검토 nit ①②)
+// [BLDG-A62] 밤 간판(tex.s1): 띠 가운데 작은 상자만 빛나던 것 → 띠 전체 어둑한 아크릴 판. [BLDG-A63] 글자는 shop color_fragment shT가 가게 칸(t45Cell bay)마다 해시로
+//   — 글자 수 3~7,폭 30~72%,위치,글자색(어두운 판엔 흰/노랑, 밝은 판엔 검정),획 6종 조합, 먼 곳은 fwidth로 가는 줄. 밤엔 판의 3배 발광. `estimated`
+const t45Uv = sh => { sh.vertexShader = pFrag(sh.vertexShader, SH?.misc?.t45v); sh.fragmentShader = pFrag(sh.fragmentShader, [['common', SH.misc.gl[0]]]).replace('vMapUv.y>=512.', 'vT45>=256.'); };
 const wvV = (s, p, h = SH.misc.gl[6]) => pFrag(s, [['common', `varying vec3 v${p}W,v${p}N;`], [h, `v${p}W=(modelMatrix*vec4(transformed,1.)).xyz;v${p}N=normalize(mat3(modelMatrix)*objectNormal);`]]);
 const hookM = (m, k, fn) => { m.onBeforeCompile = fn; m.customProgramCacheKey = () => k; return m; };
 const pTerr = (sh, c = '', col = '', rgh = '', nrm = '') => {
@@ -309,6 +409,13 @@ function triHitY(P, a, b, c, x, z) {
   return v < -1e-3 || u + v > 1.001 ? NaN : u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1];
 }
 
+export const pickY = (b, y, c = Infinity) => {
+  if (!(y > -1e8)) return b;
+  if (!(b > -1e8) || c >= 1e8) return Mx(b, y);
+  const db = Ma(b - c), dy = Ma(y - c);
+  return dy <= 1.4 ? (db <= 1.4 ? Mx(b, y) : y) : db <= 1.4 ? b : dy < db + (y > b ? .3001 : -.3) ? y : b;
+};
+
 export class ChunkCollider {
   constructor() {
     this.quads = quadsOf; this.byChunk = new Map(); this._n = new Map(); this._gn = new Map();
@@ -356,15 +463,26 @@ export class ChunkCollider {
     return out;
   }
   _sc(x, z, fn) { for (const cl of this._rc(x, z)) for (let i = 0, P = cl.p, S = cl.s; i < S.length; i += 3) { const y = triHitY(P, S[i], S[i + 1], S[i + 2], x, z); if (y === y) fn(y, cl, S[i]); } }
-  roadAt(x, z, maxY = Infinity) {
+  roadAt(x, z, maxY = Infinity, refY = Infinity) {
     let best = bridgeSurfaceAt(x, z, 1.5, maxY) ?? -Infinity;
-    this._sc(x, z, y => { if (y <= maxY && y > best) best = y; }); return best;
+    for (const { p, s } of this._rc(x, z)) for (let i = 0; i < s.length; i += 3) {
+      const y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z);
+      if (y <= maxY) best = pickY(best, y, refY);
+    }
+    return best;
   }
   sidewalkAt(x, z, maxD = 1) {
     let best = -Infinity;
-    this._sc(x, z, (y, cl, s0) => { const dt = cl.d?.[s0 / 3]; if (dt >= 1 && dt <= maxD && y > best) best = y; }); return best;
+    for (const { p, s, d } of this._rc(x, z)) for (let i = 0; i < s.length; i += 3) {
+      const a = s[i], dt = d?.[a / 3];
+      if (dt >= 1 && dt <= maxD) {
+        const y = triHitY(p, a, s[i + 1], s[i + 2], x, z);
+        if (y > best) best = y;
+      }
+    }
+    return best;
   }
-  surfaceAt(x, z, refY = Infinity, step = 1.6) { return Mx(heightAt(x, z), this.roadAt(x, z, refY + step)); }
+  surfaceAt(x, z, refY = Infinity, step = 1.6) { return pickY(heightAt(x, z), this.roadAt(x, z, refY + step, refY), refY); }
   roadCeilAt(x, z, y0, y1) {
     let best = bridgeCeilAt(x, z, y0, y1), gh = NaN;
     this._sc(x, z, y => { const bot = y - 1.38; if (y0 < y - .35 && y1 > bot && bot < best) { if (gh !== gh) gh = heightAt(x, z); if (y > gh + 1.8) best = bot; } }); return best;
@@ -467,7 +585,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const UI = SH.ui, SS = UI.stS, NM = SS.nm;
   const root = Object.assign(new THREE.Group(), { name: NM[1] }), tGrp = Object.assign(new THREE.Group(), { name: NM[2] });
   scene.add(root, tGrp);
-  const terrainMat = mkTerrMat();
+  const terrainMat = mkTerrMat(), lakeMat = mkLakeMat(), seoulLakeY = new Map();
   const stn = SEOUL_HERO_LANDMARKS.find(l => l.id === NM[3]), stnO = new THREE.Vector2((stn.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - stn.lat) * SEOUL_ORIGIN.kz);
   const plazaMat = terrainMat.clone();
   installTerrainHooks(terrainMat);
@@ -534,9 +652,13 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const s of [s0, s1]) for (const o of [-hw, hw]) { xs.push(x1 + ux * s + nx * o); zs.push(z1 + uz * s + nz * o); }
     return { w, x1, z1, ux, uz, nx, nz, sw0, sw1, s0, s1, D: a[8], sA: a[9], yA: a[10], sa: a[11], sb: a[12], sB: a[13], yB: a[14], x0: Mn(...xs), x1b: Mx(...xs), z0: Mn(...zs), z1b: Mx(...zs) };
   });
-  let communityData = null, commSignsMap = new Map();
+  let communityData = null, commSignsMap = new Map(), treeClearC = [];
+  const O = SEOUL_ORIGIN, toX = lo => (lo - O.lon) * O.kx, toZ = la => (O.lat - la) * O.kz;
+  const lmEx = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
+  const zPolys = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
   initDataP.then(({ bldgColors, treeClear, tables, community, commSigns }) => {
     communityData = community; if (commSigns) commSignsMap = commSigns;
+    treeClearC = (treeClear || []).map(([x, z, r2]) => [x, z, Msq(r2)]); bvCmt = -1;
     workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables }));
   });
   const workersReady = Promise.all(readyPromises);
@@ -546,7 +668,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   for (const k of tSet) { const c = k.indexOf(','); tKeys.set(tKey(+k.slice(0, c), +k.slice(c + 1)), k); }
   for (const k in manifest.chunks) { const { tx, tz } = manifest.chunks[k]; cKeys.set(cKey(tx, tz), k); }
   const tTpl = manifest.terrain?.template || NM[4] + NM[6];
-  const tRawC = new Map(), tFetch = new Map(), tLoaded = new Map(), tInFl = new Map(), tQ = [], ctrls = new Map(), cmtQ = [], signQ = new Map(), signC = new Map();
+  const tRawC = new Map(), tFetch = new Map(), tLoaded = new Map(), tInFl = new Map(), tFast = new Set(), tQ = [], ctrls = new Map(), cmtQ = [], signQ = new Map(), signC = new Map();
   let flTok = 1, ctrlId = 1, abF = 0, spLbl = null, lCmt = 0, totCmt = 0, lPX = 0, lPZ = 0, hasP = false, lSpd = 0, lAlt = 0, lCam = null, totBF = 0, shEn = true, sgI = .08, actJ = 0, pDets = 0, lUpT = -1, cmtNx = false, upSer = 0;
   // P: 0:lCMs, 1:mCMs, 2:ovBF, 3:skFS, 4:mUpB, 5:cmtF, 6:defB, 7:dispI, 8:ovCM, 9:cMsN
   const P = new Float64Array(10), MAX_UP = 1572864, cMsRing = new Float32Array(1024), _cDir = new THREE.Vector3(), collider = new ChunkCollider(), MAX_J = poolSize * 2, pins = new Set(), pDisp = [];
@@ -579,6 +701,47 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const fetchBuf = (u, cx, cz, ab) => trFetch(assetUrl(u), cx, cz, ab).then(r => { if (!r.ok) throw Error(u); return r.arrayBuffer(); });
 
   const tPools = new Map(), I4 = new THREE.Matrix4();
+  const getTPool = (sl, m) => {
+    let p = tPools.get(sl);
+    if (!p) {
+      const im = Object.assign(new THREE.InstancedMesh(tGeos[sl], m, 8192), { count: 0, frustumCulled: false, receiveShadow: m !== mats.trunk });
+      im.userData.sharedGeo = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      if (!tGlbDone) tSwap.push({ im, sl });
+      root.add(im); tPools.set(sl, p = { im, hs: new Set() });
+    }
+    return p;
+  };
+  let bvX = 1e9, bvZ = 1e9, bvCmt = -1, bvAv = [], bvList = [], bvH = null, bvFn = null;
+  const syncBv = (px, pz) => {
+    if (!shell || !bvFn || !treeClearC.length) return;
+    const cmt = totCmt + loaded.size * 100003;
+    if (cmt === bvCmt && Mh(px - bvX, pz - bvZ) < 60) return;
+    bvX = px; bvZ = pz; bvCmt = cmt;
+    const R = 360, roads = [...roadWaysAround(px, pz, R + 60)], blds = [];
+    const [x0, z0] = chunkCoords(px - R - 60, pz - R - 60), [x1, z1] = chunkCoords(px + R + 60, pz + R + 60);
+    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) {
+      const a = collider.byChunk?.get(chunkKey(tx, tz)); if (a) blds.push(...a);
+    }
+    bvList = roads.length ? bvFn({
+      roads, blds, cx: px, cz: pz, R, heightAt, coverAt,
+      treeClear: treeClearC, landmarks: lmEx, inLandmark: inHeroLandmarkExclusion,
+      zones: zPolys, pointInPoly, avoid: bvAv,
+    }) : [];
+    const gArr = [], zArr = [];
+    for (const t of bvList) {
+      const a = t.k ? zArr : gArr, w = t.h * (t.k ? .84 : .92), c = Mco(t.rot) * w, sn = Ms(t.rot) * w;
+      a.push(c, 0, -sn, 0, 0, t.h, 0, 0, sn, 0, c, 0, t.x, t.y, t.z, 1);
+    }
+    const b = [px, heightAt(px, pz), pz, R + 30];
+    if (!bvH) {
+      bvH = [['ginkC', mats.tree1, 0], ['ginkT', mats.trunk, 0], ['zelkC', mats.tree1, 1], ['zelkT', mats.trunk, 1]].map(([sl, m, k]) => {
+        const p = getTPool(sl, m), h = { p, a: new Float32Array(0), b, on: true, k };
+        p.hs.add(h); return h;
+      });
+    }
+    const ga = new Float32Array(gArr), za = new Float32Array(zArr);
+    for (const h of bvH) { h.a = h.k ? za : ga; h.b = b; h.p.d = 1; }
+  };
   const treeFill = cam => {
     const P2 = planes(cam, I4);
     for (const p of tPools.values()) {
@@ -591,51 +754,59 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
   };
 
-  function assemble(built, skipDet = false) {
+  function* assemble(built, skipDet, sliced) {
     const g = new THREE.Group(), near = built.lod === 'near', sh = shEn, sn = sh && near;
-    const add = (k, mat, cs, rs) => {
+    function* add(k, mat, cs, rs) {
       if (!built[k]) return null;
       if (shell) {
         const ro = k === 'shop' || k === 'road', px = ro ? new THREE.Mesh(makeGeo(built[k]), mat) : new THREE.Object3D();
-        const h = shell.add(k === 'det' ? 'wall' : k, mat, !!rs, cs, built[k], px);
-        if (h) return px.layers.mask = 0, (g.userData.shell ||= []).push(h), g.add(px), px;
+        px.visible = false; g.add(px);
+        const h = yield* shell.prepare(k === 'det' ? 'wall' : k, mat, !!rs, cs, built[k], px, sliced);
+        if (h) return px.layers.mask = 0, (g.userData.shell ||= []).push(h), px;
+        if (ro) { px.visible = true; px.castShadow = !!cs; px.receiveShadow = !!rs; return px; }
+        g.remove(px);
       }
       const m = new THREE.Mesh(makeGeo(built[k]), mat); m.castShadow = !!cs; m.receiveShadow = !!rs; g.add(m); return m;
-    };
-    add('wall', mats.wall, sn, sn);
-    if (!skipDet) { const d = add('det', mats.wall, sh, sh); if (d) g.userData.det = d; }
-    add('glass', mats.glass, sn, sn);
-    const sp = add('shop', mats.shop, 0, sh); if (sp) g.userData.shopGeo = sp.geometry;
-    add('road', mats.road, 0, sn);
-    if (built.trees0Mats || built.trees1Mats) {
-      const tk = (built.tx * 31 + built.tz * 17) & 1 ? 'gink' : 'zelk';
-      for (const [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
-        if (!arr?.length) continue;
-        if (shell) {
-          let p = tPools.get(sl);
-          if (!p) {
-            const im = Object.assign(new THREE.InstancedMesh(tGeos[sl], m, 8192), { count: 0, frustumCulled: false, receiveShadow: m !== mats.trunk });
-            im.userData.sharedGeo = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-            if (!tGlbDone) tSwap.push({ im, sl });
-            root.add(im); tPools.set(sl, p = { im, hs: new Set() });
-          }
-          const h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9] };
-          p.hs.add(h); p.d = 1; (g.userData.shell ||= []).push(h);
-          continue;
-        }
-        const im = new THREE.InstancedMesh(tGeos[sl], m, arr.length >> 4); im.userData.sharedGeo = true; im.instanceMatrix.array.set(arr); im.instanceMatrix.needsUpdate = true; im.receiveShadow = rs;
-        if (built.treeBs) im.boundingSphere = mkBs(built.treeBs); else im.computeBoundingSphere();
-        if (!tGlbDone) tSwap.push({ im, sl }); g.add(im);
-      }
     }
-    return g;
+    let complete = false;
+    try {
+      yield* add('wall', mats.wall, sn, sn);
+      if (sliced && built.wall) yield;
+      if (!skipDet && built.det) { g.userData.det = yield* add('det', mats.wall, sh, sh); if (sliced) yield; }
+      yield* add('glass', mats.glass, sn, sn);
+      if (sliced && built.glass) yield;
+      const sp = yield* add('shop', mats.shop, 0, sh); if (sp) g.userData.shopGeo = sp.geometry;
+      if (sliced && sp) yield;
+      yield* add('road', mats.road, 0, sn);
+      if (sliced && built.road) yield;
+      if (built.trees0Mats || built.trees1Mats) {
+        const tk = (built.tx * 31 + built.tz * 17) & 1 ? 'gink' : 'zelk';
+        for (const [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
+          if (!arr?.length) continue;
+          if (shell) {
+            const p = getTPool(sl, m), h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9] };
+            p.hs.add(h); p.d = 1; (g.userData.shell ||= []).push(h);
+            continue;
+          }
+          const im = new THREE.InstancedMesh(tGeos[sl], m, arr.length >> 4); im.userData.sharedGeo = true; im.instanceMatrix.array.set(arr); im.instanceMatrix.needsUpdate = true; im.receiveShadow = rs;
+          if (built.treeBs) im.boundingSphere = mkBs(built.treeBs); else im.computeBoundingSphere();
+          if (!tGlbDone) tSwap.push({ im, sl }); g.add(im);
+        }
+      }
+      for (const range of g.userData.shell || []) if (range.vis) range.vis.visible = true;
+      complete = true;
+      return g;
+    } finally {
+      if (!complete) { shellFree(g); defDisp(g, false); }
+    }
   }
 
-  function cacheTD(k, buf) {
-    let d = lruG(tDataC, k);
+  function cacheTD(k, buf, force = false) {
+    let d = !force && lruG(tDataC, k);
     if (d) { if (d._nk !== undefined) tDataN.set(d._nk, d); return d; }
     d = decodeTerrainTile(buf, 1); const nk = d._nk = tKey(d.tx, d.tz);
     tDataC.set(k, d); tDataN.set(nk, d);
+    if (lTx === d.tx && lTz === d.tz) lTile = d;
     if (tDataC.size > MAX_TD) for (const [ck, v] of tDataC) {
       if (tDataC.size <= MAX_TD) break;
       if (!tLoaded.has(ck)) { tDataC.delete(ck); if (v?._nk !== undefined) tDataN.delete(v._nk); if (v === lTile) { lTx = lTz = 1e9; lTile = null; } }
@@ -645,18 +816,23 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   async function fetchTRaw(tx, tz, ab = true) {
     const k = terrainTileKey(tx, tz), isS = tSet.has(k); if (!isS && !krMod?.inKoreaTile(tx, tz)) return null;
-    const hit = lruG(tRawC, k); if (hit) { if (!tDataC.has(k)) cacheTD(k, hit); return hit; }
+    const fast = !isS && ab && lSpd > 28;
+    const hit = lruG(tRawC, k);
+    if (hit && (isS || fast || (!tFast.has(k) && krMod?.hasLakeEntry?.(tx, tz)))) { if (!tDataC.has(k)) cacheTD(k, hit); return hit; }
     if (tFetch.has(k)) {
-      const ex = await tFetch.get(k); if (ex || ab) return ex;
-      const rc = tRawC.get(k); if (rc) { if (!tDataC.has(k)) cacheTD(k, rc); return rc; }
+      const ex = await tFetch.get(k); if (ex && (isS || fast || !tFast.has(k))) return ex;
+      if (ab && fast) return ex;
+      const rc = tRawC.get(k); if (rc && (isS || fast || !tFast.has(k))) { if (!tDataC.has(k)) cacheTD(k, rc); return rc; }
       if (tFetch.has(k)) return tFetch.get(k);
     }
     const cx = tMid(tx), cz = tMid(tz);
     const pr = (async () => {
       try {
-        const buf = isS ? await fetchBuf(tTpl.replace('{tx}', tx).replace('{tz}', tz), cx, cz, ab) : await withCtrl(cx, cz, ab, s => krMod.buildTerrain(tx, tz, s, isFast()));
+        const buf = isS ? await fetchBuf(tTpl.replace('{tx}', tx).replace('{tz}', tz), cx, cz, ab) : await withCtrl(cx, cz, ab, s => krMod.buildTerrain(tx, tz, s, fast));
         if (!buf) return null;
-        totBF += buf.byteLength; tRawC.set(k, buf); lruCap(tRawC, MAX_TD); cacheTD(k, buf); return buf;
+        const upgraded = tFast.has(k) && !fast;
+        if (fast) tFast.add(k); else tFast.delete(k);
+        totBF += buf.byteLength; tRawC.set(k, buf); lruCap(tRawC, MAX_TD); cacheTD(k, buf, upgraded); return buf;
       } catch (e) { if (e?.name === NM[7]) return null; throw e; }
       finally { if (tFetch.get(k) === pr) tFetch.delete(k); }
     })();
@@ -688,7 +864,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const cCur = (k, lod, tok) => { const f = inFl.get(k); return !!f && f.lod === lod && f.tok === tok; };
   const cClr = (k, tok) => { if (inFl.get(k)?.tok === tok) inFl.delete(k); };
   const tCur = (k, tok) => tInFl.get(k) === tok, tClr = (k, tok) => { if (tInFl.get(k) === tok) tInFl.delete(k); };
-  const skipC = (cur, inf, lod, cx, cz) => (cur && (cur.lod === lod || (cur.lod === 'near' && lod === 'mid' && isPin(cx, cz, lodCfg.evictR)))) || (inf && (inf.lod === lod || inf.imm || (inf.lod === 'near' && lod === 'mid')));
+  const skipC = (cur, inf, lod, cx, cz) => (cur && !cur.staleT && (cur.lod === lod || (cur.lod === 'near' && lod === 'mid' && isPin(cx, cz, lodCfg.evictR)))) || (inf && (inf.lod === lod || inf.imm || (inf.lod === 'near' && lod === 'mid')));
   const disp1 = d => { d.isObject3D && !d.isInstancedMesh ? disposeObject3D(d) : d.dispose(); P[7]++; };
   const defDisp = (t, imm) => { if (!t) return; if (imm) (typeof t.dispose === 'function' && !t.isObject3D ? t.dispose() : disposeObject3D(t)); else t.isObject3D ? collectDisp(t, pDisp) : pDisp.push(t); };
   const drainDisposals = () => { while (pDisp.length) disp1(pDisp.pop()); };
@@ -706,16 +882,29 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (e.sf || !(e.m?.sFile || commSignsMap.has(k))) return; e.sf = true;
     fetchSigns(k, e.m, true).then(sg => {
       e.sf = false; const cur = loaded.get(k); if (!cur || cur !== e || cur.lod !== 'near' || cur.signMesh || cur.ps === null) return;
-      cur.ps = sg || []; if (!isFast() && (!hasP || distL(cMid(cur.tx), cMid(cur.tz)) <= 560)) enqSign(k, cur.tx, cur.tz, cur.ps);
+      cur.ps = sg || []; if (lSpd <= 28 && lAlt <= 160 && (!hasP || distL(cMid(cur.tx), cMid(cur.tz)) <= 640)) enqSign(k, cur.tx, cur.tz, cur.ps);
     }).catch(() => { e.sf = false; });
   };
 
-  function cmtChunk(e) {
+  // A queued job keeps its iterator and token until its replacement is ready.
+  const resumeCommit = (it, deadline) => {
+    let step;
+    do step = it.prep.next(); while (!step.done && performance.now() < deadline);
+    return step;
+  };
+  const dropCommit = it => it.prep?.return();
+
+  function cmtChunk(e, deadline = Infinity) {
     const { k, m, lod, b, sg, tk, i } = e, cur = cCur(k, lod, tk);
     if (!i && !cur) return false; if (i && !cur && loaded.get(k)?.lod === lod) return false;
-    cClr(k, tk); const cx = cMid(m.tx), cz = cMid(m.tz);
-    if (!i && ((lod === 'mid' && loaded.get(k)?.lod === 'near' && isPin(cx, cz, lodCfg.evictR)) || (hasP && farUnp(cx, cz, lodCfg.evictR)))) return false;
-    cancelSign(k); const prev = loaded.get(k), fast = !i && isFast(), defD = fast && lod === 'near' && !!b.det, group = assemble(b, defD);
+    const cx = cMid(m.tx), cz = cMid(m.tz);
+    if (!i && ((lod === 'mid' && loaded.get(k)?.lod === 'near' && isPin(cx, cz, lodCfg.evictR)) || (hasP && farUnp(cx, cz, lodCfg.evictR)))) { cClr(k, tk); return false; }
+    const fast = !i && isFast();
+    if (!e.prep) { e.deferDet = fast && lod === 'near' && !!b.det; e.prep = assemble(b, e.deferDet, deadline !== Infinity); }
+    const step = resumeCommit(e, deadline);
+    if (!step.done) return null;
+    cClr(k, tk); cancelSign(k);
+    const prev = loaded.get(k), defD = e.deferDet, group = step.value;
     let signMesh = null, ps = null;
     if (lod === 'near') {
       if ((m.sFile || commSignsMap.has(k)) && sg === null) ps = undefined;
@@ -734,40 +923,68 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     loaded.set(k, { key: k, tx: m.tx, tz: m.tz, m, lod, group, signMesh, ps, sf: false, pd: defD ? b.det : null, rs: b.roadSegs || prev?.rs || null, wu: 0 });
     hlod?.setChunkMasked(m.tx, m.tz, true); collider.setChunk(k, lod === 'near' ? b.coll || [] : null); collider.setRoad(k, b.road);
     if (ARCH_ON) archSet(k, b.arch);
-    if (!i && lod === 'near' && ps !== null) { if (fast) P[3]++; else if (ps && (!hasP || distL(cx, cz) <= 560)) enqSign(k, m.tx, m.tz, ps); }
+    if (!i && lod === 'near' && ps !== null) { if (fast) P[3]++; else if (ps && (!hasP || distL(cx, cz) <= 640)) enqSign(k, m.tx, m.tz, ps); }
     e._dd = defD ? pkBytes(b.det) : 0; return true;
   }
 
-  function cmtTerr(e) {
+  function cmtTerr(e, deadline = Infinity) {
     const { k, tx, tz, b, tk, i } = e, cur = tCur(k, tk);
     if (!i && !cur) return false; if (i && !cur && tLoaded.has(k)) return false;
-    tClr(k, tk); if (b.empty || (!i && hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500))) return false;
-    const prev = tLoaded.get(k), plazaTile = tx === Mf(stnO.x / TERRAIN_TILE_SIZE) && tz === Mf(stnO.y / TERRAIN_TILE_SIZE), mat = plazaTile ? plazaMat : terrainMat;
-    const px = shell && new THREE.Object3D(), h = px && shell.add(plazaTile ? 'plaza' : 'terrain', mat, 1, 0, b, px);
-    const mesh = h ? px : new THREE.Mesh(makeGeo(b), mat);
-    if (h) mesh.userData.shell = [h];
+    if (b.empty || (!i && hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500))) { tClr(k, tk); return false; }
+    const plazaTile = tx === Mf(stnO.x / TERRAIN_TILE_SIZE) && tz === Mf(stnO.y / TERRAIN_TILE_SIZE), mat = plazaTile ? plazaMat : terrainMat;
+    let mesh;
+    if (shell) {
+      if (!e.prep) e.prep = shell.prepare(plazaTile ? 'plaza' : 'terrain', mat, 1, 0, b, new THREE.Object3D(), deadline !== Infinity);
+      const step = resumeCommit(e, deadline);
+      if (!step.done) return null;
+      if (step.value) { mesh = step.value.vis; mesh.userData.shell = [step.value]; }
+    }
+    tClr(k, tk);
+    const prev = tLoaded.get(k);
+    mesh ||= new THREE.Mesh(makeGeo(b), mat);
     mesh.receiveShadow = shEn; mesh.castShadow = false; tGrp.add(mesh);
-    if (prev) { tGrp.remove(prev.mesh); shellFree(prev.mesh); defDisp(prev.mesh.geometry, i); }
-    tLoaded.set(k, { key: k, tx, tz, mesh, wu: 0 }); setOvMask(tx, tz, true); krMod?.setTileMasked(tx, tz, true); return true;
+    const lakePk = b.lake || (!tSet.has(k) ? krMod?.getLakeData?.(tx, tz) : null);
+    let lakeMesh = null;
+    if (lakePk?.pos?.length) {
+      lakeMesh = new THREE.Mesh(makeLakeGeo(lakePk), lakeMat);
+      lakeMesh.renderOrder = 1; lakeMesh.receiveShadow = false; lakeMesh.castShadow = false;
+      tGrp.add(lakeMesh);
+    }
+    const isFastT = !tSet.has(k) && tFast.has(k);
+    if (prev) {
+      tGrp.remove(prev.mesh); shellFree(prev.mesh); defDisp(prev.mesh.geometry, i);
+      if (prev.lakeMesh) { tGrp.remove(prev.lakeMesh); defDisp(prev.lakeMesh.geometry, i); }
+      if (prev.fast && !isFastT) {
+        for (let dz = 0; dz < 2; dz++) for (let dx = 0; dx < 2; dx++) {
+          const ch = loaded.get(chunkKey(tx * 2 + dx, tz * 2 + dz));
+          if (ch) ch.staleT = true;
+        }
+      }
+    }
+    tLoaded.set(k, { key: k, tx, tz, mesh, lakeMesh, fast: isFastT, wu: 0 }); setOvMask(tx, tz, true); krMod?.setTileMasked(tx, tz, true); return true;
   }
 
   function flushCommits(budget = 1.8) {
-    const fast = budget > 0 && isFast(), canS = !fast && signQ.size > 0, canD = !fast && pDets > 0;
+    const fast = budget > 0 && isFast(), canS = (budget <= 0 || (lSpd <= 28 && lAlt <= 160)) && signQ.size > 0, canD = !fast && pDets > 0;
     if (!cmtQ.length && !canS && !canD && !pDisp.length) { P[0] = lCmt = 0; return 0; }
-    const t0 = performance.now(); let cmt = 0, sw = false, sa = false, nearC = false, fB = 0;
+    const t0 = performance.now(); let cmt = 0, sw = false, sa = false, nearC = false, fB = 0, preparing = false;
+    const deadline = budget > 0 ? t0 + budget * .65 : Infinity;
     while (cmtQ.length) {
       if (cmt > 0 && budget > 0 && (nearC || fast || performance.now() - t0 >= budget * .32)) break;
       let bi = 0, bs = Infinity;
       for (let i = 0; i < cmtQ.length; i++) { const s = (cmtQ[i].s ?? 0) - (cmtQ[i].t ? 50 : 0); if (s < bs) { bs = s; bi = i; } }
       const by = cmtQ[bi].y || 0;
       if (budget > 0 && cmt > 0 && fB + by > MAX_UP) { P[6]++; break; }
-      const it = cmtQ[bi], last = cmtQ.pop(); if (bi < cmtQ.length) cmtQ[bi] = last;
-      if (it.t ? cmtTerr(it) : cmtChunk(it)) { fB += Mx(0, by - (it._dd || 0)); if (!it.t && it.lod === 'near') nearC = true; }
+      const it = cmtQ[bi], result = it.t ? cmtTerr(it, deadline) : cmtChunk(it, deadline);
+      if (result === null) { preparing = true; break; }
+      const last = cmtQ.pop(); if (bi < cmtQ.length) cmtQ[bi] = last;
+      if (!result) dropCommit(it);
+      if (result) { fB += Mx(0, by - (it._dd || 0)); if (!it.t && it.lod === 'near') nearC = true; }
       cmt++; totCmt++;
       if (budget > 0 && performance.now() - t0 >= budget) break;
     }
     if (budget <= 0) drainDisposals();
-    else if (pDisp.length && !cmt) { if (fast) disp1(pDisp.pop()); else do disp1(pDisp.pop()); while (pDisp.length && performance.now() - t0 < budget * .35); }
+    else if (pDisp.length && !cmt && !preparing) { if (fast) disp1(pDisp.pop()); else do disp1(pDisp.pop()); while (pDisp.length && performance.now() - t0 < budget * .35); }
     const idleOk = budget <= 0 || (!cmt && !cmtQ.length && performance.now() - t0 < budget * .4);
     if (canD && idleOk) {
       for (const r of loaded.values()) if (r.pd) {
@@ -781,19 +998,19 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         let bk = null, bj = null, bd = Infinity;
         for (const [k, j] of signQ) { const d = hasP ? distL(cMid(j.tx), cMid(j.tz)) : 0; if (d < bd) { bd = d; bk = k; bj = j; } }
         if (!bj) break;
-        const e = loaded.get(bk); if (!e || e.lod !== 'near' || e.signMesh || (budget > 0 && hasP && bd > 580)) { cancelSign(bk); continue; }
+        const e = loaded.get(bk); if (!e || e.lod !== 'near' || e.signMesh || (budget > 0 && hasP && bd > 660)) { cancelSign(bk); continue; }
         sw = true;
         if (bj.pm) { const m = bj.pm; bj.pm = null; attSign(e, m); sa = true; cancelSign(bk); if (budget <= 0) continue; break; }
         if (budget <= 0) {
           while (!bj.task.done) { const m = bj.task.step(Infinity, 32, () => sgI); if (m) { attSign(e, m); sa = true; break; } }
           cancelSign(bk);
-        } else { const m = bj.task.step(dl, 1, () => sgI); if (m) bj.pm = m; else if (bj.task.done) { e.ps = null; cancelSign(bk); } break; }
+        } else { const m = bj.task.step(dl, 3, () => sgI); if (m) bj.pm = m; else if (bj.task.done) { e.ps = null; cancelSign(bk); } break; }
       }
     }
     const el = performance.now() - t0; P[0] = +el.toFixed(2);
     if (spLbl && budget > 0 && el > budget) performance.measure(spLbl, { start: t0, end: t0 + el });
     lCmt = cmt;
-    if (budget > 0 && budget < 50 && (cmt || sw)) {
+    if (budget > 0 && budget < 50 && (cmt || sw || preparing)) {
       if (el > P[1]) P[1] = P[0]; if (el > budget * 1.5) P[2]++; if (fB > P[4]) P[4] = fB;
       if (cmt > 1 && fB > MAX_UP) P[8]++;
       cMsRing[P[9]++ & 1023] = el; P[5]++;
@@ -814,7 +1031,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const runTJ = (it, i = false, tk = it.tk) => runJob(it.k, tk, i, tClr, async () => {
     const { k, tx, tz } = it, dr = await fetchTRaw(tx, tz, !i); if (!dr) return tClr(k, tk);
     if (!i && !tCur(k, tk)) return;
-    const b = await buildTerrainTileMesh(dr, i);
+    const b = await buildTerrainTileMesh(dr, i, tSet.has(k), seoulLakeY);
     if (!i && (!tCur(k, tk) || (hasP && farUnp(tMid(tx), tMid(tz), lodCfg.evictR + 500)))) return tClr(k, tk);
     const p = { t: 1, k, tx, tz, b, i, tk, s: it.s ?? it.d ?? 0, y: upBytes(b) };
     i ? cmtTerr(p) : cmtQ.push(p);
@@ -833,7 +1050,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const cp = !m.kr && krMod ? await krMod.patchChunk(m.tx, m.tz, raw) : raw.slice(0), dc = dr ? dr.slice(0) : null, ex = [dX, dZ, dXZ].filter(Boolean).map(x => x.slice(0)), xf = dc ? [cp, dc, ...ex] : [cp, ...ex];
     if (am) xf.push(am.mask.buffer);
     const b = await runW({ type: 'build', key: k, lod, buffer: cp, demBuf: dc, extraDemBufs: ex, arch: am?.mask }, xf);
-    if (am) b.arch = b.archVeto ? am.drop(b.archVeto) : am.inst;
+    if (am) b.arch = am.drop(b.archVeto, b.archRoof);
     if (!i && (!cCur(k, lod, tk) || (hasP && farUnp(cMid(m.tx), cMid(m.tz), lodCfg.evictR)))) return cClr(k, tk);
     const p = { t: 0, k, m, lod, b, sg, i, tk, s: it.s ?? it.d ?? 0, y: upBytes(b) };
     i ? cmtChunk(p) : cmtQ.push(p);
@@ -842,7 +1059,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   function pumpQ() {
     while (actJ + cmtQ.length < MAX_J && (tQ.length || cQ.length)) {
       if (tQ.length && (!cQ.length || tQ[0].s <= cQ[0].s)) {
-        const it = tQ.shift(); if (tLoaded.has(it.k) || tInFl.has(it.k)) continue;
+        const it = tQ.shift(); const curT = tLoaded.get(it.k); if ((curT && !curT.fast) || tInFl.has(it.k)) continue;
         const tk = flTok++; tInFl.set(it.k, tk); actJ++; runTJ(it, false, tk);
       } else {
         const it = cQ.shift();
@@ -858,15 +1075,16 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     cQ.length = tQ.length = 0;
     for (let i = cmtQ.length - 1; i >= 0; i--) {
       const it = cmtQ[i]; if (it.i) continue;
-      if (farUnp(it.t ? tMid(it.tx) : cMid(it.m.tx), it.t ? tMid(it.tz) : cMid(it.m.tz), cut + 500)) { (it.t ? tClr : cClr)(it.k, it.tk); cmtQ.splice(i, 1); }
+      if (farUnp(it.t ? tMid(it.tx) : cMid(it.m.tx), it.t ? tMid(it.tz) : cMid(it.m.tz), cut + 500)) { (it.t ? tClr : cClr)(it.k, it.tk); dropCommit(it); cmtQ.splice(i, 1); }
     }
-    for (const [k, j] of signQ) if (distL(cMid(j.tx), cMid(j.tz)) > 580) cancelSign(k);
+    for (const [k, j] of signQ) if (distL(cMid(j.tx), cMid(j.tz)) > 660) cancelSign(k);
   }
 
   function update(pos, vel = null, force = false, fwdCam = null) {
     if (typeof force === 'object' && force !== null) { fwdCam = force; force = false; }
     if (archM) try { if (archD) { archD = false; archM.flush(archC); } archM.sync(); } catch (e) { archM = null; console.warn(e); }
     let fwd = fwdCam; if (fwdCam?.isCamera) lCam = fwdCam;
+    syncBv(pos.x, pos.z);
     if (lCam) lCam.updateMatrixWorld(), treeFill(lCam);
     lPX = pos.x; lPZ = pos.z; hasP = true; lSpd = vel ? Mh(vel.x || 0, vel.y || 0, vel.z || 0) : 0; lAlt = pos.y - heightAt(pos.x, pos.z);
     const now = performance.now(), due = force || now - lUpT >= 160, fast = !force && isFast();
@@ -877,8 +1095,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     lUpT = now; const wu = ++upSer;
     if (fwdCam?.isCamera) { fwdCam.getWorldDirection(_cDir); fwd = _cDir; }
     if (zeroHitch && lCam) { zeroHitch.updateFrustum(lCam); zeroHitch.cullChunkDetails(loaded, lCam, 520, isFast()); }
-    if (!isFast()) for (const e of loaded.values()) {
-      if (e.lod !== 'near' || e.signMesh || e.ps === null || signQ.has(e.key) || distL(cMid(e.tx), cMid(e.tz)) > 540) continue;
+    if (lSpd <= 28 && lAlt <= 160) for (const e of loaded.values()) {
+      if (e.lod !== 'near' || e.signMesh || e.ps === null || signQ.has(e.key) || distL(cMid(e.tx), cMid(e.tz)) > 620) continue;
       e.ps ? enqSign(e.key, e.tx, e.tz, e.ps) : (e.m?.sFile || commSignsMap.has(e.key)) && !e.sf && reqDefSigns(e.key, e);
     }
     let fX = 0, fZ = 0, hF = false; const fv = fwd || vel, fl = fv ? Mh(fv.x || 0, fv.z || 0) : 0;
@@ -895,12 +1113,14 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (let dz = -tSp; dz <= tSp; dz++) for (let dx = -tSp; dx <= tSp; dx++) {
       const tx = pttx + dx, tz = pttz + dz, k = tKeys.get(tKey(tx, tz)) ?? (krMod?.inKoreaTile(tx, tz) ? terrainTileKey(tx, tz) : undefined);
       if (k === undefined) continue; const s = scOf(tMid(tx), tMid(tz), tR); if (!s) continue;
-      const cur = tLoaded.get(k); if (cur) { cur.wu = wu; continue; }
+      const cur = tLoaded.get(k); if (cur) { cur.wu = wu; if (!cur.fast || lSpd > 28) continue; }
       if (!tInFl.has(k)) tQ.push({ k, tx, tz, ...s });
     }
     tQ.sort((a, b) => a.s - b.s);
     for (const e of tLoaded.values()) if (e.wu !== wu && farUnp(tMid(e.tx), tMid(e.tz), tEv)) {
-      tGrp.remove(e.mesh); shellFree(e.mesh); defDisp(e.mesh.geometry); tLoaded.delete(e.key); tInFl.delete(e.key); setOvMask(e.tx, e.tz, false); krMod?.setTileMasked(e.tx, e.tz, false);
+      tGrp.remove(e.mesh); shellFree(e.mesh); defDisp(e.mesh.geometry);
+      if (e.lakeMesh) { tGrp.remove(e.lakeMesh); defDisp(e.lakeMesh.geometry); }
+      tLoaded.delete(e.key); tInFl.delete(e.key); setOvMask(e.tx, e.tz, false); krMod?.setTileMasked(e.tx, e.tz, false);
     }
 
     const ptx = Mf(pos.x / CHUNK_SIZE), ptz = Mf(pos.z / CHUNK_SIZE), sp = Mc(lodCfg.midR / CHUNK_SIZE) + 1;
@@ -931,7 +1151,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         const cx = stx + dx, cz = stz + dz, ttx = Mf(cx / 2), ttz = Mf(cz / 2), tk2 = terrainTileKey(ttx, ttz);
         if ((tSet.has(tk2) || krMod?.inKoreaTile(ttx, ttz)) && !seenT.has(tk2)) {
           seenT.add(tk2);
-          if (!tLoaded.has(tk2)) { const tk = flTok++; tInFl.set(tk2, tk); tJ.push({ k: tk2, tx: ttx, tz: ttz, tk, d: Mh(tMid(ttx) - x, tMid(ttz) - z) }); }
+          if (!tLoaded.has(tk2) || tLoaded.get(tk2).fast) { const tk = flTok++; tInFl.set(tk2, tk); tJ.push({ k: tk2, tx: ttx, tz: ttz, tk, d: Mh(tMid(ttx) - x, tMid(ttz) - z) }); }
         }
         const gm = getMeta(cx, cz); if (!gm) return;
         const [k, m] = gm; cKs.add(k); const cur = loaded.get(k);
@@ -950,7 +1170,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       });
       const prQ = (q, s) => { for (let i = q.length - 1; i >= 0; i--) if (s.has(q[i].k)) q.splice(i, 1); };
       prQ(tQ, seenT); prQ(cQ, cKs);
-      for (let i = cmtQ.length - 1; i >= 0; i--) { const it = cmtQ[i]; if (!it.i && (it.t ? seenT : cKs).has(it.k)) { (it.t ? tClr : cClr)(it.k, it.tk); cmtQ.splice(i, 1); } }
+      for (let i = cmtQ.length - 1; i >= 0; i--) { const it = cmtQ[i]; if (!it.i && (it.t ? seenT : cKs).has(it.k)) { (it.t ? tClr : cClr)(it.k, it.tk); dropCommit(it); cmtQ.splice(i, 1); } }
       tJ.sort((a, b) => a.d - b.d); cJ.sort((a, b) => a.d - b.d);
       const tot = Mx(1, tJ.length + cJ.length); let done = 0;
       await Promise.all(tJ.map(j => runTJ(j, true).then(() => onP?.(++done / tot))));
@@ -986,24 +1206,20 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const s of roadWaysAround(x, z, maxR)) if (s.c <= maxC) eachSeg(s.pts, x, z, maxR, (ax, az, bx, bz) => out.push({ c: s.c, w: s.w, ax, az, bx, bz }));
     return out;
   }
-  function deckHeightAt(x, z, curY = Infinity, maxS = 2.8) {
-    let best = -Infinity, lim = curY + maxS;
-    for (const e of loaded.values()) if (e.lod === 'near' && e.rs) {
-      const ev = e._ev ||= e.rs.reduce((a, s) => {
-        if (!s.ys) return a;
-        let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-        for (const [px, pz] of s.pts) { x0 = Mn(x0, px); x1 = Mx(x1, px); z0 = Mn(z0, pz); z1 = Mx(z1, pz); }
-        const r = s.w * .5 + .6; a.push([s, x0 - r, z0 - r, x1 + r, z1 + r, r]); return a;
-      }, []);
-      for (const [s, x0, z0, x1, z1, r] of ev) {
-        if (x < x0 || x > x1 || z < z0 || z > z1) continue;
-        let bd = Infinity, wy = -Infinity; const Y = s.ys, r2 = r * r;
-        eachSeg(s.pts, x, z, r, (ax, az, bx, bz, i) => {
-          const [t, , , d2] = segProj(x, z, ax, az, bx, bz);
-          if (d2 <= r2) { const y = Y[i] + (Y[i + 1] - Y[i]) * t; if (y <= lim && (y > wy + 2.5 || wy <= y + 2.5 && d2 < bd)) { bd = d2; wy = y; } }
-        });
-        if (wy > best) best = wy;
-      }
+  function deckHeightAt(x, z, curY = Infinity, maxS = 2.8, tx = 0, tz = 0, pad = 0) {
+    let best = -Infinity;
+    const lim = curY + maxS;
+    for (const s of roadWaysAround(x, z, 250)) {
+      if (!s.ys) continue;
+      let bd = Infinity, wy = -Infinity; const Y = s.ys, r = s.w * .5 + .6 + pad, r2 = r * r;
+      eachSeg(s.pts, x, z, r, (ax, az, bx, bz, i) => {
+        const [t, , , d2, L] = segProj(x, z, ax, az, bx, bz);
+        if (d2 <= r2 && (!(tx || tz) || (tx * (bx - ax) + tz * (bz - az)) ** 2 >= .49 * L)) {
+          const y = Y[i] + (Y[i + 1] - Y[i]) * t;
+          if (y <= lim && (y > wy + 2.5 || wy <= y + 2.5 && d2 < bd)) { bd = d2; wy = y; }
+        }
+      });
+      best = pickY(best, wy, curY);
     }
     return best;
   }
@@ -1023,12 +1239,30 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       const idx = (communityData.places ||= []).findIndex(x => x.id === p.id);
       if (idx >= 0) communityData.places[idx] = p; else communityData.places.unshift(p);
     },
+    // 청크 밖(캠퍼스 존 등)에서 청크 가로수와 같은 나무를 세운다. kind: 'pine' | 'zelk' | 'gink', mats: 인스턴스 행렬(16 × n, 배율 = 나무 높이 m),
+    // bs: 경계 구 [x, y, z, r]. 반환: 해제 함수. 청크 나무와 같은 풀,재질을 쓰므로 Draw Call 이 늘지 않는다.
+    addTrees(kind, mats, bs) {
+      const it = assemble({ lod: 'mid', tx: kind === 'gink' ? 1 : 0, tz: 0, [kind === 'pine' ? 'trees0Mats' : 'trees1Mats']: mats, treeBs: bs }); // tx 홀짝이 은행/느티를 고른다
+      let st; do st = it.next(); while (!st.done); // assemble 은 프레임 예산용 제너레이터다. 나무 몇 그루라 한 번에 끝까지 돌린다.
+      const g = st.value;
+      root.add(g);
+      return () => { shellFree(g); root.remove(g); g.traverse(o => o.isInstancedMesh && o.dispose()); };
+    },
     setSpikeLabel: l => { spLbl = l || null; }, drainDisposals,
+    setTreePlacer: fn => { bvFn = fn; bvCmt = -1; }, setTreeAvoid: a => { bvAv = a || []; bvCmt = -1; }, get boulevardTrees() { return bvList; },
     update, ensureInitial, preempt, flushCommits, nearestRoad, roadSegsAround, roadWaysAround, deckHeightAt,
     setQuality: lv => { lodCfg = UI.lods[lv] || UI.lods.high; shEn = lv !== 'low'; for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
     setSignGlow: v => { sgI = v; root.traverse(o => { if (o.isMesh && o.userData.isSign && o.material) o.material.emissiveIntensity = v; }); },
     setGroundFill: hex => { lGFill = hex; [mats.road, terrainMat, plazaMat].forEach(m => m.emissive.setHex(hex)); krMod?.setGroundFill(hex); },
-    setTod: p => { setParallaxNight(p?.nightFactor ?? 0); _px.uWindowRates.value = WINDOW_LIGHT_RATES[p?.id] ?? WINDOW_LIGHT_RATES.noon; _px.uFacadeFill.value = p?.facadeFill ?? 0; _px.uSkyTint.value.setHex(UI.tod[p?.id] ?? 0x7bb2e2); },
+    setTod: p => {
+      setParallaxNight(p?.nightFactor ?? 0); _px.uWindowRates.value = WINDOW_LIGHT_RATES[p?.id] ?? WINDOW_LIGHT_RATES.noon; _px.uFacadeFill.value = p?.facadeFill ?? 0; _px.uSkyTint.value.setHex(UI.tod[p?.id] ?? 0x7bb2e2);
+      const u = lakeMat.uniforms;
+      if (p?.phi != null && p?.theta != null) { const ph = p.phi * MPI / 180, th = p.theta * MPI / 180, sp = Ms(ph); u.uSunDir.value.set(sp * Ms(th), Mco(ph), sp * Mco(th)).normalize(); }
+      if (p?.sunColor != null) u.uSunCol.value.setHex(p.sunColor);
+      if (p?.fogColor != null) u.uFogCol.value.setHex(p.fogColor);
+      if (p?.fogNear != null) u.uFogNear.value = p.fogNear;
+      if (p?.fogFar != null) u.uFogFar.value = p.fogFar;
+    },
     setWeatherPbr, ensurePbrTextures: () => Promise.all([pbrP, tGlbP]).then(() => pbrTexs), getPbrTextures: () => pbrTexs,
     resetPerfCounters: () => P.fill(0),
     stats() {

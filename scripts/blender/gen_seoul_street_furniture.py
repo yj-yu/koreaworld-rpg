@@ -20,6 +20,12 @@ Conventions:
 
 Usage:
   /usr/bin/blender --background --python scripts/blender/gen_seoul_street_furniture.py
+  Append `-- --illustrative-gray-fence-collars` to export only the unplaced fence variant.
+  Append `-- --illustrative-fence-base-fasteners` to export the unplaced bolted-base variant.
+  Append `-- --illustrative-fence-rounded-bollard-caps` to export the unplaced rounded-cap variant.
+  Append `-- --illustrative-fence-flush-bands` to export the unplaced fitted-band variant.
+  Append `-- --illustrative-fence-satin-strip` to export the unplaced satin strip variant.
+  Append `-- --illustrative-hydrant-cap-tethers` to export the unplaced tethered-cap variant.
 """
 import math
 import os
@@ -262,7 +268,8 @@ def make_saddle(pos, rbm):
     return bm
 
 
-def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *, illustrative=False):
+def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
+                        illustrative=False, surface_finishes=()):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
@@ -275,6 +282,15 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *, il
 
     mat = make_pbr_material("AssetPBR", roughness=roughness, metallic=metallic)
     mesh.materials.append(mat)
+    if surface_finishes:
+        slots_by_color = {}
+        for name, values, colors in surface_finishes:
+            slot = len(mesh.materials)
+            mesh.materials.append(make_pbr_material(name, **values))
+            slots_by_color.update(dict.fromkeys(colors, slot))
+        # Each stock component has one vertex tint across all of its faces.
+        for face in mesh.polygons:
+            face.material_index = slots_by_color.get(idx_cols[face.vertices[0]], 0)
     obj = bpy.data.objects.new("Asset", mesh)
     bpy.context.collection.objects.link(obj)
     if illustrative:
@@ -308,9 +324,16 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *, il
 
 
 # ── 1. Seoul Pedestrian Safety Fence + Twin Bollards (보행자 안전펜스 + 화강석/탄성 볼라드) ──
-def build_seoul_bollard_fence():
+def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=False,
+                             gray_fence_collars=False, fence_base_fasteners=False,
+                             rounded_bollard_caps=False, flush_bands=False,
+                             satin_top_strip=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
+    rounded_bollard_caps = rounded_bollard_caps or flush_bands
+    fence_base_fasteners = fence_base_fasteners or rounded_bollard_caps
+    gray_fence_collars = gray_fence_collars or fence_base_fasteners
+    eased_top_strip = eased_top_strip or gray_fence_collars or satin_top_strip
 
     ANTHRACITE = (0.18, 0.20, 0.22)  # Seoul Design dark charcoal-gray steel
     STEEL_MID  = (0.34, 0.37, 0.40)  # Flanges & lower rail accent
@@ -321,15 +344,30 @@ def build_seoul_bollard_fence():
     REFL_SILV  = (0.96, 0.97, 0.99)  # High-vis reflective silver band (night glint rM)
 
     # Center 2.0m Seoul Design Pedestrian Safety Railing (x = -0.96 .. +0.96)
-    # 3 vertical steel posts with -0.30m burial skirt + cast-iron flange + reflective silver collar
+    # Reserve the silver visibility band for the bollards in the gray-collar variant.
+    collar_color = STEEL_MID if gray_fence_collars else REFL_SILV
+    # 3 vertical steel posts with -0.30m burial skirt, flange, and collar
     for px in (-0.96, 0.0, 0.96):
         add_part(bm, cmap, make_box(0.068, 0.068, 1.22, (px, 0.0, 0.31), drop_bottom=True), ANTHRACITE)
         add_part(bm, cmap, make_box(0.135, 0.135, 0.042, (px, 0.0, 0.021), drop_bottom=True), STEEL_MID)
-        add_part(bm, cmap, make_box(0.075, 0.075, 0.072, (px, 0.0, 0.72), drop_bottom=True), REFL_SILV)
+        if fence_base_fasteners:
+            # Only the exposed heads are modeled. Their bottoms seat into the plate by 1 mm.
+            for dx in (-0.050, 0.050):
+                for dy in (-0.050, 0.050):
+                    head = make_cyl(0.009, 0.008, 0.009, 6, (px + dx, dy, 0.0455), cap_bot=False)
+                    add_part(bm, cmap, head, STEEL_TOP)
+        add_part(bm, cmap, make_box(0.075, 0.075, 0.072, (px, 0.0, 0.72), drop_bottom=True), collar_color)
 
     # Upper double-profile handrail (z = 0.89m) + brushed steel top strip + mid rail + lower kick rail
     add_part(bm, cmap, make_box(2.04, 0.074, 0.052, (0.0, 0.0, 0.89)), ANTHRACITE)
-    add_part(bm, cmap, make_box(2.06, 0.056, 0.016, (0.0, 0.0, 0.922), drop_bottom=True), STEEL_TOP)
+    top_strip = make_box(2.06, 0.056, 0.016, (0.0, 0.0, 0.922), drop_bottom=not eased_top_strip)
+    if eased_top_strip:
+        bmesh.ops.bevel(
+            top_strip, geom=list(top_strip.edges), offset=0.003,
+            segments=2, profile=0.5, affect='EDGES',
+        )
+        top_strip.normal_update()
+    add_part(bm, cmap, top_strip, STEEL_TOP)
     add_part(bm, cmap, make_box(1.94, 0.046, 0.042, (0.0, 0.0, 0.56)), ANTHRACITE)
     add_part(bm, cmap, make_box(1.94, 0.042, 0.036, (0.0, 0.0, 0.24)), STEEL_MID)
 
@@ -342,15 +380,67 @@ def build_seoul_bollard_fence():
         # Buried stem (-0.30..+0.02) + cast-iron base collar
         add_part(bm, cmap, make_cyl(0.072, 0.072, 0.32, 6, (bx, 0.0, -0.14), cap=False), RUBBER_CAP, smooth=True)
         add_part(bm, cmap, make_cyl(0.095, 0.088, 0.048, 8, (bx, 0.0, 0.024)), RUBBER_CAP, smooth=True)
-        # Main speckled Korean granite column (z = 0.04 .. 0.75m)
-        add_part(bm, cmap, make_cyl(0.075, 0.073, 0.71, 8, (bx, 0.0, 0.395), cap=False), GRANITE, smooth=True)
-        # High-vis silver reflective rings + amber-yellow safety ring
-        add_part(bm, cmap, make_cyl(0.078, 0.078, 0.055, 8, (bx, 0.0, 0.61), cap=False), REFL_SILV, smooth=True)
-        add_part(bm, cmap, make_cyl(0.077, 0.077, 0.038, 8, (bx, 0.0, 0.66), cap=False), SAFETY_YLW, smooth=True)
-        add_part(bm, cmap, make_cyl(0.078, 0.078, 0.055, 8, (bx, 0.0, 0.71), cap=False), REFL_SILV, smooth=True)
+        if flush_bands:
+            # Split the original taper at the sheeting edges. Adjacent spans
+            # meet on the same ring, with no concealed shaft or raised rim.
+            spans = (
+                (0.5825, GRANITE), (0.6375, REFL_SILV),
+                (0.6410, GRANITE), (0.6790, SAFETY_YLW),
+                (0.6825, GRANITE), (0.7375, REFL_SILV), (0.7500, GRANITE),
+            )
+            bottom, bottom_radius = 0.04, 0.075
+            for top, color in spans:
+                top_radius = 0.075 - 0.002 * (top - 0.04) / 0.71
+                span = make_cyl(bottom_radius, top_radius, top - bottom, 8,
+                                (bx, 0.0, (bottom + top) / 2), cap=False)
+                add_part(bm, cmap, span, color, smooth=True)
+                bottom, bottom_radius = top, top_radius
+        else:
+            # Main granite column and three visibility rings.
+            add_part(bm, cmap, make_cyl(0.075, 0.073, 0.71, 8, (bx, 0.0, 0.395), cap=False), GRANITE, smooth=True)
+            add_part(bm, cmap, make_cyl(0.078, 0.078, 0.055, 8, (bx, 0.0, 0.61), cap=False), REFL_SILV, smooth=True)
+            add_part(bm, cmap, make_cyl(0.077, 0.077, 0.038, 8, (bx, 0.0, 0.66), cap=False), SAFETY_YLW, smooth=True)
+            add_part(bm, cmap, make_cyl(0.078, 0.078, 0.055, 8, (bx, 0.0, 0.71), cap=False), REFL_SILV, smooth=True)
         # Rounded shock-absorbing polyurethane dome cap (z = 0.75 .. 0.85m)
-        add_part(bm, cmap, make_cyl(0.076, 0.042, 0.10, 8, (bx, 0.0, 0.80)), RUBBER_CAP, smooth=True)
+        cap = make_cyl(0.076, 0.042, 0.10, 8, (bx, 0.0, 0.80))
+        if rounded_bollard_caps:
+            # Ease only the upper rim so the cap still seats at the original band.
+            rim = next(face for face in cap.faces if face.normal.z > 0.99)
+            bmesh.ops.bevel(cap, geom=list(rim.edges), offset=0.012,
+                           segments=3, profile=0.5, affect='EDGES')
+        add_part(bm, cmap, cap, RUBBER_CAP, smooth=True)
 
+    if differentiated_finishes or eased_top_strip:
+        if satin_top_strip:
+            filename = "seoul-bollard-fence-illustrative-satin-strip.glb"
+        elif flush_bands:
+            filename = "seoul-bollard-fence-illustrative-flush-bands.glb"
+        elif rounded_bollard_caps:
+            filename = "seoul-bollard-fence-illustrative-rounded-bollard-caps.glb"
+        elif fence_base_fasteners:
+            filename = "seoul-bollard-fence-illustrative-base-fasteners.glb"
+        elif gray_fence_collars:
+            filename = "seoul-bollard-fence-illustrative-gray-collars.glb"
+        elif eased_top_strip:
+            filename = "seoul-bollard-fence-illustrative-eased-top-strip.glb"
+        else:
+            filename = "seoul-bollard-fence-illustrative-material-finishes.glb"
+        surface_finishes = (
+            ("Matte stone and elastomer", {"roughness": 0.83, "metallic": 0.0},
+             (GRANITE, RUBBER_CAP)),
+            ("Satin visibility sheeting", {"roughness": 0.34, "metallic": 0.0},
+             (REFL_SILV, SAFETY_YLW)),
+        )
+        if satin_top_strip:
+            surface_finishes += (
+                ("Satin stainless top strip", {"roughness": 0.30, "metallic": 1.0},
+                 (STEEL_TOP,)),
+            )
+        return finalize_and_export(
+            filename, bm, cmap,
+            roughness=0.49, metallic=0.38, illustrative=True,
+            surface_finishes=surface_finishes,
+        )
     return finalize_and_export("seoul-bollard-fence.glb", bm, cmap, roughness=0.46, metallic=0.38)
 
 
@@ -374,7 +464,41 @@ def make_curved_bonnet():
     return bonnet
 
 
-def build_seoul_hydrant(*, curved_bonnet=False):
+def make_hydrant_cap_tether(side):
+    """Low-poly retaining wire with both ends embedded in the barrel and cap."""
+    bm = bmesh.new()
+    sections = 8
+    sides = 6
+    radius = 0.004
+    span = 0.096
+    sag = 0.056
+    rise = 0.004
+    rings = []
+    for step in range(sections + 1):
+        t = step / sections
+        center = Vector((side * (0.094 + span * t), -0.023,
+                         0.496 + rise * t - 4 * sag * t * (1 - t)))
+        # Radial directions perpendicular to the local tangent of the sagging wire.
+        slope = rise - 4 * sag * (1 - 2 * t)
+        across = Vector((-slope, 0, side * span)).normalized() * radius
+        depth = Vector((0, radius, 0))
+        ring = []
+        for corner in range(sides):
+            angle = math.tau * corner / sides
+            ring.append(bm.verts.new(center + across * math.cos(angle) + depth * math.sin(angle)))
+        rings.append(ring)
+
+    for start, end in zip(rings, rings[1:]):
+        for corner in range(sides):
+            next_corner = (corner + 1) % sides
+            bm.faces.new((start[corner], start[next_corner], end[next_corner], end[corner]))
+    bm.faces.new(rings[0][::-1])
+    bm.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def build_seoul_hydrant(*, curved_bonnet=False, cap_tethers=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -420,6 +544,8 @@ def build_seoul_hydrant(*, curved_bonnet=False):
         add_part(bm, cmap, make_cyl(0.049, 0.047, 0.11, 6, (sx * 0.124, 0.0, 0.54), rot=rot_x, cap=False), CRIMSON, smooth=True)
         add_part(bm, cmap, make_cyl(0.055, 0.053, 0.040, 6, (sx * 0.184, 0.0, 0.54), rot=rot_x), AGED_BRASS, smooth=True)
         add_part(bm, cmap, make_box(0.022, 0.026, 0.026, (sx * 0.210, 0.0, 0.54)), IRON_BASE)
+        if cap_tethers:
+            add_part(bm, cmap, make_hydrant_cap_tether(sx), IRON_BOLT, smooth=True)
 
     # Front 100mm main steamer discharge nozzle (facing -Y = road side, z = 0.50m) with satin steel cap + aged-brass nut
     rot_y = Matrix.Rotation(math.radians(90), 3, 'X')
@@ -435,9 +561,13 @@ def build_seoul_hydrant(*, curved_bonnet=False):
         add_part(bm, cmap, make_cyl(0.076, 0.038, 0.044, 8, (0.0, 0.0, 0.810), cap_bot=False), CRIMSON_DK, smooth=True)
     add_part(bm, cmap, make_cyl(0.033, 0.029, 0.054, 5, (0.0, 0.0, 0.858), cap_bot=False), AGED_BRASS, smooth=False)
 
-    filename = "seoul-hydrant-illustrative-curved-bonnet.glb" if curved_bonnet else "seoul-hydrant.glb"
+    filename = "seoul-hydrant.glb"
+    if cap_tethers:
+        filename = "seoul-hydrant-illustrative-cap-tethers.glb"
+    elif curved_bonnet:
+        filename = "seoul-hydrant-illustrative-curved-bonnet.glb"
     return finalize_and_export(filename, bm, cmap, roughness=0.40, metallic=0.38,
-                               illustrative=curved_bonnet)
+                               illustrative=curved_bonnet or cap_tethers)
 
 
 # ── 3. Seoul Cast-Iron & Granite Street-Tree Grate (가로수 보호판) ──────────────
@@ -611,8 +741,32 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-satin-strip" in sys.argv:
+        build_seoul_bollard_fence(satin_top_strip=True)
+        return
+    if "--illustrative-fence-flush-bands" in sys.argv:
+        build_seoul_bollard_fence(flush_bands=True)
+        return
+    if "--illustrative-fence-rounded-bollard-caps" in sys.argv:
+        build_seoul_bollard_fence(rounded_bollard_caps=True)
+        return
+    if "--illustrative-fence-base-fasteners" in sys.argv:
+        build_seoul_bollard_fence(fence_base_fasteners=True)
+        return
+    if "--illustrative-gray-fence-collars" in sys.argv:
+        build_seoul_bollard_fence(gray_fence_collars=True)
+        return
+    if "--illustrative-eased-top-strip" in sys.argv:
+        build_seoul_bollard_fence(eased_top_strip=True)
+        return
+    if "--illustrative-material-finishes" in sys.argv:
+        build_seoul_bollard_fence(differentiated_finishes=True)
+        return
     if "--illustrative-curved-bonnet" in sys.argv:
         build_seoul_hydrant(curved_bonnet=True)
+        return
+    if "--illustrative-hydrant-cap-tethers" in sys.argv:
+        build_seoul_hydrant(curved_bonnet=True, cap_tethers=True)
         return
     build_seoul_bollard_fence()
     build_seoul_hydrant()

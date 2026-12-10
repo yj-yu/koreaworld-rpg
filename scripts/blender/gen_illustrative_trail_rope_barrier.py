@@ -1,7 +1,10 @@
 """Generate an unplaced, illustrative Seoul trail rope barrier in meters.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_trail_rope_barrier.py
+Append -- --flanged-ferrules to export the alternate joint.
+Append -- --satin-ferrules to export the flanged joint with a satin metal finish.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -15,12 +18,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_strut
 
 FILENAME = "seoul-trail-rope-barrier-illustrative.glb"
+FLANGED_FILENAME = "seoul-trail-rope-barrier-illustrative-flanged-ferrules.glb"
+SATIN_FILENAME = "seoul-trail-rope-barrier-illustrative-satin-ferrules.glb"
 POST_X = 0.75
 ROPE_HEIGHT = 0.76
 ROPE_SAG = 0.085
 WOOD = (0.39, 0.31, 0.23)
 END_GRAIN = (0.49, 0.40, 0.31)
 FERRULE = (0.23, 0.23, 0.21)
+FLANGED_FERRULE = (0.34, 0.35, 0.33)
 ROPE = (0.72, 0.63, 0.47)
 
 
@@ -85,11 +91,49 @@ def add_rope(mesh, colors):
     add_part(mesh, colors, rope, ROPE, smooth=True)
 
 
+def add_flanged_ferrule(mesh, colors, direction):
+    """Seat a flanged sleeve in the inner post face and model its open bore."""
+    sleeve = bmesh.new()
+    profile = (
+        (0.689, 0.036),  # Seat behind the timber face at x = 0.685.
+        (0.683, 0.036),
+        (0.680, 0.033),  # Beveled flange edge.
+        (0.680, 0.024),
+        (0.660, 0.023),
+        (0.657, 0.020),  # Eased mouth.
+        (0.661, 0.016),
+        (0.689, 0.016),
+    )
+    sides = 10
+    rings = []
+    for x, radius in profile:
+        z = ROPE_HEIGHT + 0.24 * (x - 0.685)
+        rings.append([
+            sleeve.verts.new((direction * x, radius * math.cos(angle),
+                              z + radius * math.sin(angle)))
+            for angle in (math.tau * i / sides for i in range(sides))
+        ])
+    for first, second in zip(rings, rings[1:] + rings[:1]):
+        for i in range(sides):
+            j = (i + 1) % sides
+            sleeve.faces.new((first[i], first[j], second[j], second[i]))
+    bmesh.ops.recalc_face_normals(sleeve, faces=list(sleeve.faces))
+    add_part(mesh, colors, sleeve, FLANGED_FERRULE)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--flanged-ferrules", action="store_true")
+    variant.add_argument("--satin-ferrules", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
     for direction in (-1, 1):
         add_post(mesh, colors, direction * POST_X)
+        if args.flanged_ferrules or args.satin_ferrules:
+            add_flanged_ferrule(mesh, colors, direction)
+            continue
         # Sink the inner end into the post and sleeve the rope's terminal.
         ferrule = make_strut(
             (direction * 0.695, 0, ROPE_HEIGHT),
@@ -98,8 +142,13 @@ def main():
         )
         add_part(mesh, colors, ferrule, FERRULE)
     add_rope(mesh, colors)
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.86, metallic=0.0,
-                        illustrative=True)
+    filename = FLANGED_FILENAME if args.flanged_ferrules else FILENAME
+    finishes = ()
+    if args.satin_ferrules:
+        filename = SATIN_FILENAME
+        finishes = (("SatinFerrules", (FLANGED_FERRULE,), 0.44, 0.72),)
+    finalize_and_export(filename, mesh, colors, roughness=0.86, metallic=0.0,
+                        illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":

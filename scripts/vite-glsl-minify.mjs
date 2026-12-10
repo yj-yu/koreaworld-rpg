@@ -36,7 +36,7 @@ function minifyLine(l) {
 }
 
 // text uses real '\n' newlines (template quasis) or the two-char escape "\n" (quoted strings)
-function minifyGLSL(text, escapedNL) {
+export function minifyGLSL(text, escapedNL) {
   const NL = escapedNL ? '\\n' : '\n';
   let s = escapedNL ? text.replace(/\\t/g, '\t') : text;
   s = s.replace(/\/\*[\s\S]*?\*\//g, '');

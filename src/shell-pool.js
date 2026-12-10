@@ -40,14 +40,23 @@ const give = (F, s, n) => {
 };
 
 export function createShellPool(root, scene) {
-  const pools = new Map(), I4 = new THREE.Matrix4();
+  const pools = new Map(), I4 = new THREE.Matrix4(), indexBuffers = new Map();
   let MT, IT, gl;
+  const recycle = a => {
+    if (a.buffer.byteLength <= 262144) indexBuffers.set(a.buffer.byteLength, a.buffer);
+  };
   const sb = scene.onBeforeRender; // 그림자 패스가 버퍼를 만들기(onUploadCallback) 전에 GL 컨텍스트 확보
   scene.onBeforeRender = function (r, ...a) { gl ||= r.getContext(); return sb.call(this, r, ...a); };
   const list = (page, cam, shadow) => {
     const m = page.m, S = m._multiDrawStarts, C = m._multiDrawCounts, P = planes(cam, I4), W = gl.COPY_WRITE_BUFFER;
     if (page.buf.size === page.n && page.q.length) { // 속성 + 인덱스 버퍼가 모두 생성된 뒤 대기 중 업로드 반영 → 범위 활성화(인덱스 항목이 범위의 마지막)
-      for (const [at, off, data, r] of page.q) { gl.bindBuffer(W, page.buf.get(at)); gl.bufferSubData(W, off, data); if (r) r.ok = 1; }
+      for (const [at, off, data, r, rebased] of page.q) {
+        if (!r.dead) {
+          gl.bindBuffer(W, page.buf.get(at)); gl.bufferSubData(W, off, data);
+          if (at === m.geometry.index) r.ok = 1;
+        }
+        if (rebased) recycle(data);
+      }
       gl.bindBuffer(W, null);
       page.q.length = 0;
     }
@@ -74,34 +83,58 @@ export function createShellPool(root, scene) {
     root.add(m); pool.pages.push(page);
     return page;
   };
-  return {
-    // pack(워커 산출: Float32 속성 + Uint32 idx + bs)을 풀에 복사 → 범위 핸들. vis: visible을 따를 프록시
-    add(name, mat, recv, cast, pack, vis) {
-      const attrs = ATTRS.filter(a => pack[a[1]]), b = pack.bs;
-      if (!b || attrs.some(a => !(pack[a[1]] instanceof Float32Array))) return null; // 예상 밖 형식 → 기존 개별 메시
-      const key = name + recv + attrs.map(a => a[1]);
-      let pool = pools.get(key), page, vs, is;
-      if (!pool) pools.set(key, pool = { mat, recv, attrs, pages: [] });
-      const nv = pack.pos.length / 3, src = pack.idx, ni = src.length, I = new Uint32Array(ni);
-      for (const p of pool.pages) {
-        if ((vs = take(p.vf, nv)) < 0) continue;
-        if ((is = take(p.xf, ni)) >= 0) { page = p; break; }
-        give(p.vf, vs, nv);
+  function free(r) {
+    if (r.page.ranges.delete(r)) {
+      r.dead = true;
+      give(r.page.vf, r.vs, r.nv); give(r.page.xf, r.is, r.ni);
+    }
+  }
+
+  // Reserve the page first, then rebase worker indices without exposing a partial range.
+  function* prepare(name, mat, recv, cast, pack, vis, sliced) {
+    const attrs = ATTRS.filter(a => pack[a[1]]), b = pack.bs;
+    if (!b || attrs.some(a => !(pack[a[1]] instanceof Float32Array))) return null; // 예상 밖 형식 → 기존 개별 메시
+    const key = name + recv + attrs.map(a => a[1]);
+    let pool = pools.get(key), page, vs, is;
+    if (!pool) pools.set(key, pool = { mat, recv, attrs, pages: [] });
+    const nv = pack.pos.length / 3, src = pack.idx, ni = src.length;
+    for (const p of pool.pages) {
+      if ((vs = take(p.vf, nv)) < 0) continue;
+      if ((is = take(p.xf, ni)) >= 0) { page = p; break; }
+      give(p.vf, vs, nv);
+    }
+    if (!page) { // 페이지 = DC 1이라 크게(벽 2^20,도로,지형 2^19,그 외 2^17 정점, 큰 팩은 팩 크기), 빈 페이지도 유지(재생성 업로드 방지)
+      const v = Math.max(name === 'wall' ? 1 << 20 : name === 'road' || name === 'terrain' ? 1 << 19 : 1 << 17, nv);
+      page = makePage(pool, v, Math.max(v * 1.6 | 0, ni));
+      vs = take(page.vf, nv); is = take(page.xf, ni);
+    }
+    const G = page.m.geometry, r = { page, vs, nv, is, ni, cast, vis, x: b[0], y: b[1], z: b[2], rad: b[3] };
+    page.ranges.add(r);
+    let indices = src, done = false;
+    const rebase = !!vs || !(src instanceof Uint32Array);
+    try {
+      if (rebase) {
+        const size = 4 * (ni <= 65536 ? 2 ** Math.ceil(Math.log2(Math.max(1, ni))) : ni);
+        const buffer = indexBuffers.get(size) || new ArrayBuffer(size);
+        indexBuffers.delete(size);
+        indices = new Uint32Array(buffer, 0, ni);
+        const step = sliced ? 16384 : Math.max(1, ni);
+        for (let j = 0; j < ni;) {
+          const stop = Math.min(ni, j + step);
+          for (; j < stop; j++) indices[j] = src[j] + vs;
+          if (j < ni) yield;
+        }
       }
-      if (!page) { // 페이지 = DC 1이라 크게(벽 2^20,도로,지형 2^19,그 외 2^17 정점, 큰 팩은 팩 크기), 빈 페이지도 유지(재생성 업로드 방지)
-        const v = Math.max(name === 'wall' ? 1 << 20 : name === 'road' || name === 'terrain' ? 1 << 19 : 1 << 17, nv);
-        page = makePage(pool, v, Math.max(v * 1.6 | 0, ni));
-        vs = take(page.vf, nv); is = take(page.xf, ni);
-      }
-      const G = page.m.geometry, r = { page, vs, nv, is, ni, cast, vis, x: b[0], y: b[1], z: b[2], rad: b[3] };
-      for (const [an, f, sz] of attrs) page.q.push([G.attributes[an], vs * sz * 4, pack[f]]);
-      for (let j = 0; j < ni; j++) I[j] = src[j] + vs;
-      page.q.push([G.index, is * 4, I, r]);
-      page.ranges.add(r);
+      for (const [an, f, sz] of attrs) page.q.push([G.attributes[an], vs * sz * 4, pack[f], r]);
+      page.q.push([G.index, is * 4, indices, r, rebase]);
+      done = true;
       return r;
-    },
-    free(r) {
-      if (r.page.ranges.delete(r)) { give(r.page.vf, r.vs, r.nv); give(r.page.xf, r.is, r.ni); }
-    },
-  };
+    } finally {
+      if (!done) {
+        if (indices !== src) recycle(indices);
+        free(r);
+      }
+    }
+  }
+  return { prepare, free };
 }

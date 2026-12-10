@@ -16,6 +16,9 @@ Y = (-0.190, -0.174, -0.085, -0.058, 0.058, 0.085, 0.174, 0.190)
 Z = (0.0, 0.026, 0.067, 0.087, 0.138, 0.176, 0.205, 0.213, 0.222, 0.226)
 # The flange grows out of the top rail. Its chamfer leaves the mouth unchanged.
 RIM_OFFSETS = {0.213: 0.009, 0.222: 0.009, 0.226: 0.005}
+# Taper the ends of each handhold into the surrounding molded wall.
+# Move the outer and inner wall vertices together to keep the bore straight.
+HANDHOLD_CORNER_OFFSETS = {0.176: 0.006, 0.205: -0.008}
 BOTTOM = (0.25, 0.36, 0.26)
 WALL = (0.30, 0.43, 0.30)
 RIM = (0.37, 0.49, 0.35)
@@ -44,7 +47,7 @@ def solid(x, y, z):
     return False
 
 
-def build():
+def build(*, tapered_handholds=False):
     mesh = bmesh.new()
     vertices = {}
     colors = {}
@@ -68,6 +71,8 @@ def build():
                     height = Z[iz]
                     offset = RIM_OFFSETS.get(height, 0.0)
                     px, py = X[ix], Y[iy]
+                    if tapered_handholds and abs(px) >= X[-2] and abs(py) == Y[-3]:
+                        height += HANDHOLD_CORNER_OFFSETS.get(height, 0.0)
                     vertex = mesh.verts.new((
                         px + math.copysign(offset, px) if abs(px) == X[-1] else px,
                         py + math.copysign(offset, py) if abs(py) == Y[-1] else py,
@@ -82,7 +87,10 @@ def build():
 
 if __name__ == "__main__":
     clear_scene()
-    shell, vertex_colors = build()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    tapered_handholds = "--tapered-handholds" in args
+    filename = "seoul-market-crate-illustrative-tapered-handholds.glb" if tapered_handholds else FILENAME
+    shell, vertex_colors = build(tapered_handholds=tapered_handholds)
     finalize_and_export(
-        FILENAME, shell, vertex_colors, roughness=0.57, metallic=0.0, illustrative=True
+        filename, shell, vertex_colors, roughness=0.57, metallic=0.0, illustrative=True
     )

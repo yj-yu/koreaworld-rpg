@@ -1,5 +1,6 @@
 // 서울시 버스 노선,배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동 (T23)
 import * as THREE from '../three-ns.js';
+import { InstancedBufferAttribute } from 'three';
 import { parkedGeometry, loadTrafficPack as _loadTrafficPack } from '../fleet/models.js';
 export { setFleetSpecs } from '../fleet/specs.js';
 import { setTrafficMeta, getTrafficMeta, patchShader, colorPart } from '../props/streetlights.js';
@@ -8,7 +9,7 @@ export { createStreetlights } from '../props/streetlights.js';
 export { createBusStops } from '../props/bus-stops.js';
 import { inHanBridgeWaterCorridor, bridgeSurfaceAt } from '../han-geo.js';
 import { loadGlbGeometries } from '../glb-lite.js';
-import { assetUrl, pointInPoly } from '../streamer.js';
+import { assetUrl, pointInPoly, fmt, segProj } from '../streamer.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const loadTrafficPack = async url => {
@@ -20,41 +21,68 @@ export const loadTrafficPack = async url => {
   return r;
 };
 
-const { min: Mmin, max: Mmax, abs: Mabs, hypot: Mhypot, floor: Mfloor, round: Mround, ceil: Mceil, sin: Msin, cos: Mcos, atan2: Matan2, PI } = Math;
+const { min: Mmin, max: Mmax, abs: Mabs, hypot: Mhypot, floor: Mfloor, round: Mround, ceil: Mceil, sin: Msin, cos: Mcos, atan2: Matan2, sqrt: Msqrt, PI } = Math;
 const BRIDGE_LAT_TOL = 1.5;
-const fmt = (s, v) => (s || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
-
-function ptSegD(px, pz, ax, az, bx, bz) {
-  const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
-  const t = L2 ? Mmax(0, Mmin(1, ((px - ax) * dx + (pz - az) * dz) / L2)) : 0;
-  return [Mhypot(px - ax - t * dx, pz - az - t * dz), t * Mhypot(dx, dz)];
-}
 
 function classifyHanEdge(pts) {
-  let crosses = false;
+  let cr = 0;
   for (let i = 0; i + 3 < pts.length; i += 2) {
-    const ax = pts[i], az = pts[i + 1], bx = pts[i + 2], bz = pts[i + 3];
-    const m = Mmax(1, Mceil(Mhypot(bx - ax, bz - az) / 10));
+    const ax = pts[i], az = pts[i + 1], dx = pts[i + 2] - ax, dz = pts[i + 3] - az, m = Mmax(1, Mceil(Mhypot(dx, dz) / 10));
     for (let k = 0; k <= m; k++) {
-      const x = ax + (bx - ax) * k / m, z = az + (bz - az) * k / m;
+      const x = ax + dx * k / m, z = az + dz * k / m;
       if (!inHanBridgeWaterCorridor(x, z)) continue;
-      crosses = true;
-      if (bridgeSurfaceAt(x, z, BRIDGE_LAT_TOL) === null) return 'mask';
+      cr = 1;
+      if (bridgeSurfaceAt(x, z, BRIDGE_LAT_TOL) === null) return 2;
     }
   }
-  return crosses ? 'bridge' : 'land';
+  return cr;
 }
 
 let SEOUL_BUS_LINES = { blue: [], green: [] };
 
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _pos = new THREE.Vector3();
 const _scale = new THREE.Vector3(1, 1, 1), _zeroScale = new THREE.Vector3(0, 0, 0);
-const _euler = new THREE.Euler(0, 0, 0, 'YXZ'), _col = new THREE.Color();
-const _phases = [0, 0.5, 1].map(r => new THREE.Color(r, 0, 0)), TOD_N = { night: 1, sunset: 0.6, morning: 0.15, noon: 0 };
+const _euler = new THREE.Euler(0, 0, 0, 'YXZ'), _col = new THREE.Color(), _sigCol = new THREE.Color();
+const TOD_N = { night: 1, sunset: 0.6, morning: 0.15, noon: 0 };
+
+// Korean 4-phase signal aspect encodings (match public/data/traffic-meta.json lensFrag):
+// veh (instanceColor.r): 0.00=Green, 0.25=Green+LeftArrow, 0.50=Yellow, 0.75=Red+LeftArrow, 1.00=Red
+// ped (instanceColor.g): 0.00=PedRed, 0.50=PedGreenBlinkOff, 1.00=PedGreenOn
+export const SIGNAL_VEH = { GREEN: 0, GREEN_LEFT: 0.25, YELLOW: 0.5, RED_LEFT: 0.75, RED: 1 };
+export const SIGNAL_PED = { RED: 0, BLINK_OFF: 0.5, GREEN: 1 };
+export const SIGNAL_FLAG = { LEFT_ARROW: 1, DIAGONAL: 2, MAJOR_4WAY: 4, PED_LIGHT: 8 };
+
+const CYCLE_STD = 42, CYCLE_DIAG = 55;
 
 function hashSeed(a, b) {
   let h = Math.imul((a * 73856093) ^ (b * 19349663), 2654435761);
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}
+
+// Smooth avenue green-wave phase offset so driving down major Seoul corridors feels alive
+function corridorOffset(cx, cz, flags) {
+  const cyc = (flags & SIGNAL_FLAG.DIAGONAL) ? CYCLE_DIAG : CYCLE_STD;
+  const wave = Mfloor(cx / 180) * 5.5 + Mfloor(cz / 180) * 7.0 + hashSeed(Mround(cx), Mround(cz)) * 2.5;
+  return ((wave % cyc) + cyc) % cyc;
+}
+
+export function parseSeoulSignals(buf) {
+  if (!buf || buf.byteLength < 16) return null;
+  const dv = new DataView(buf instanceof ArrayBuffer ? buf : buf.buffer, buf.byteOffset || 0, buf.byteLength);
+  if (dv.getUint8(0) !== 83 || dv.getUint8(1) !== 83 || dv.getUint8(2) !== 73 || dv.getUint8(3) !== 71) return null;
+  if (dv.getUint16(4, true) !== 1) return null;
+  const stepM = dv.getUint16(6, true) / 1000, count = dv.getUint32(8, true);
+  if (!count || dv.byteLength < 16 + count * 6) return null;
+  const offX = 16, offZ = offX + count * 2, offF = offZ + count * 2, offY = offF + count;
+  const xs = new Float32Array(count), zs = new Float32Array(count), flags = new Uint8Array(count), yaws = new Float32Array(count);
+  const kAng = PI / 256;
+  for (let i = 0; i < count; i++) {
+    xs[i] = dv.getInt16(offX + i * 2, true) * stepM;
+    zs[i] = dv.getInt16(offZ + i * 2, true) * stepM;
+    flags[i] = dv.getUint8(offF + i);
+    yaws[i] = dv.getUint8(offY + i) * kAng;
+  }
+  return { count, xs, zs, flags, yaws };
 }
 
 function boxParts(specs, base) {
@@ -89,219 +117,286 @@ function buildSeoulBusGeometry() {
 
 const buildTrafficPoleGeometry = () => boxParts(getTrafficMeta().trafficPoleSpecs || [[0.22, 5.7, 0.22, 0, 2.85, 0, 0x2b313a]]);
 
-export function buildRoadGraph(mapRoads, places, zones) {
-  const roads = [];
-  for (const r of mapRoads || []) if (r[0] <= 4 && r.length >= 6) roads.push({ c: r[0], w: r[1], pts: r });
-
-  const cellTouch = new Map();
-  const pushMap = (m, k, ...v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(...v); };
-  const k4 = (x, z) => cellKey(Mround(x / 4), Mround(z / 4));
-  const kF = (x, z, s) => cellKey(Mfloor(x / s), Mfloor(z / s));
-
-  for (const r of roads) {
-    const P = r.pts, seen = new Set();
-    for (let i = 2; i + 1 < P.length; i += 2) {
-      const k = k4(P[i], P[i + 1]);
-      if (!seen.has(k)) { seen.add(k); cellTouch.set(k, (cellTouch.get(k) || 0) + 1); }
+export function pickRoadSignIdx(x, z, yaw, signs = getTrafficMeta().roadSigns) {
+  if (!signs?.length) return 0;
+  const hasYaw = Number.isFinite(yaw), ax = hasYaw ? Mcos(yaw) : 0, az = hasYaw ? -Msin(yaw) : 0;
+  let best = 0, bestS = Infinity;
+  for (let i = 0; i < signs.length; i++) {
+    const r = signs[i];
+    for (let j = 2; j + 3 < r.length; j += 2) {
+      const p = segProj(x, z, r[j], r[j + 1], r[j + 2], r[j + 3]), d = Msqrt(p[3]);
+      let sc = d;
+      if (hasYaw && d < 120 && p[4] > 1) sc -= Mabs((r[j + 2] - r[j]) * ax + (r[j + 3] - r[j + 1]) * az) / Msqrt(p[4]) * 45 * (1 - d / 120);
+      if (sc < bestS) { bestS = sc; best = i; }
     }
   }
+  return best;
+}
 
-  const nodes = [], nodeGrid = new Map();
-  const findOrCreateNode = (x, z, cls) => {
+function buildRoadSignAtlas(signs) {
+  if (typeof document === 'undefined') return new THREE.CanvasTexture({ width: 1, height: 1 });
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 2048;
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#004C97';
+  ctx.fillRect(0, 0, 2048, 2048);
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 4;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (let i = 0; i < Mmin(64, signs.length); i++) {
+    const ox = (i & 3) * 512, oy = (i >> 2) * 128;
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(ox + 8, oy + 8, 496, 112, 8);
+    else ctx.rect(ox + 8, oy + 8, 496, 112);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    for (const s of [-1, 1]) {
+      const tip = ox + (s < 0 ? 22 : 490), mid = tip - s * 22, end = tip - s * 44;
+      ctx.beginPath();
+      ctx.moveTo(tip, oy + 64); ctx.lineTo(mid, oy + 46); ctx.lineTo(mid, oy + 56);
+      ctx.lineTo(end, oy + 56); ctx.lineTo(end, oy + 72); ctx.lineTo(mid, oy + 72); ctx.lineTo(mid, oy + 82);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.font = '800 50px "Noto Sans CJK KR","Noto Sans KR","Malgun Gothic",sans-serif';
+    ctx.fillText(signs[i][0], ox + 256, oy + 50, 356);
+    ctx.fillStyle = '#eef5ff';
+    ctx.font = '700 25px "Noto Sans","Inter",Arial,sans-serif';
+    ctx.fillText(signs[i][1], ox + 256, oy + 96, 356);
+  }
+  return Object.assign(new THREE.CanvasTexture(cv), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
+}
+
+function mkEdge(id, u, v, c, w, pts, ys) {
+  const n = pts.length >> 1, cumLen = new Float32Array(n);
+  let L = 0;
+  for (let i = 1; i < n; i++) cumLen[i] = (L += Mhypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]));
+  if (L < (ys ? 12 : 6)) return null;
+  const k = n * 2, l0 = cumLen[1] || 1, l1 = L - cumLen[n - 2] || 1;
+  return {
+    id, u, v, c, w, pts, ys, cumLen, L, mx: (pts[0] + pts[k - 2]) * 0.5, mz: (pts[1] + pts[k - 1]) * 0.5,
+    dx0: (pts[2] - pts[0]) / l0, dz0: (pts[3] - pts[1]) / l0, dx1: (pts[k - 2] - pts[k - 4]) / l1, dz1: (pts[k - 1] - pts[k - 3]) / l1,
+    b: c <= 2 && (!ys || w >= 6.5), bridge: false, el: -1, ea: 0, stopS: -1, sn: '',
+  };
+}
+
+function placeIntersectionHeads(cx, cz, ang0, spanM, major4Way, clearFn, out = []) {
+  out.length = 0;
+  const bA = Mmax(8.5, Mmin(24, spanM * 0.76)), bS = Mmax(5.8, Mmin(18, spanM * 0.48));
+  const axes = major4Way ? [0, 1] : [0];
+  for (const ax of axes) for (const fl of [0, PI]) {
+    const ang = ang0 + ax * (PI * 0.5) + fl, fx = Msin(ang), fz = Mcos(ang);
+    let placed = false;
+    for (const da of [0, 2.5, 5.5, 9, 13]) {
+      if (placed) break;
+      for (const ds of [0, 2.2, 4.8, 7.8, 11.5]) {
+        const a = bA + da, s = bS + ds, mx = cx + fx * a - fz * s, mz = cz + fz * a + fx * s;
+        if (a > 34 || s > 28 || Mhypot(a, s) > 38) continue;
+        let dup = false;
+        for (let k = 0; k < out.length; k++) if ((out[k][1] - mx) ** 2 + (out[k][2] - mz) ** 2 < 12.25) { dup = true; break; }
+        if (!dup && clearFn(mx, mz)) { out.push([ax, mx, mz, ang]); placed = true; break; }
+      }
+    }
+  }
+  return out;
+}
+
+export function buildRoadGraph(mapRoads, places, zones) {
+  const roads = [], cellTouch = new Map(), nodes = [], nodeGrid = new Map(), edges = [];
+  const pushMap = (m, k, ...v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(...v); };
+  const kF = (x, z, s) => cellKey(Mfloor(x / s), Mfloor(z / s)), k4 = (x, z) => cellKey(Mround(x / 4), Mround(z / 4));
+  for (const r of mapRoads || []) if (r[0] <= 4 && r.length >= 6) {
+    roads.push(r);
+    const seen = new Set();
+    for (let i = 2; i + 1 < r.length; i += 2) { const k = k4(r[i], r[i + 1]); if (!seen.has(k)) { seen.add(k); cellTouch.set(k, (cellTouch.get(k) || 0) + 1); } }
+  }
+  const nodeAt = (x, z, cls) => {
     const gx = Mround(x / 5), gz = Mround(z / 5);
-    let bestId = -1, bestD2 = 49;
-    eachNear(nodeGrid, gx, gz, id => {
-      const nd = nodes[id], d2 = (nd.x - x) ** 2 + (nd.z - z) ** 2;
-      if (d2 < bestD2) { bestD2 = d2; bestId = id; }
-    });
-    if (bestId >= 0) { nodes[bestId].minCls = Mmin(nodes[bestId].minCls, cls); return bestId; }
+    let bi = -1, bd = 49;
+    eachNear(nodeGrid, gx, gz, id => { const n = nodes[id], d = (n[0] - x) ** 2 + (n[1] - z) ** 2; if (d < bd) { bd = d; bi = id; } });
+    if (bi >= 0) { nodes[bi][2] = Mmin(nodes[bi][2], cls); return bi; }
     const id = nodes.length;
-    nodes.push({ id, x, z, minCls: cls, outEdges: [], inEdges: [], lightId: -1 });
+    nodes.push([x, z, cls, [], -1, id]);
     pushMap(nodeGrid, cellKey(gx, gz), id);
     return id;
   };
-
-  const edges = [];
   let maskedHanEdges = 0;
-  const pushDirectedEdge = (u, v, cls, width, arr) => {
+  const pushPair = (u, v, cls, w, arr) => {
     if (u === v || arr.length < 4) return;
-    const nPts = arr.length >> 1, pts = new Float32Array(arr), cumLen = new Float32Array(nPts);
-    let totalLen = 0;
-    for (let i = 1; i < nPts; i++) {
-      totalLen += Mhypot(pts[i * 2] - pts[(i - 1) * 2], pts[i * 2 + 1] - pts[(i - 1) * 2 + 1]);
-      cumLen[i] = totalLen;
-    }
-    if (totalLen < 6) return;
-    const hanCls = classifyHanEdge(pts);
-    if (hanCls === 'mask') { maskedHanEdges++; return; }
-    const n = arr.length, dx0 = pts[2] - pts[0], dz0 = pts[3] - pts[1], l0 = Mhypot(dx0, dz0) || 1;
-    const dx1 = pts[n - 2] - pts[n - 4], dz1 = pts[n - 1] - pts[n - 3], l1 = Mhypot(dx1, dz1) || 1;
-    const edge = {
-      id: edges.length, u, v, cls, width, pts, cumLen, totalLen,
-      mx: (pts[0] + pts[n - 2]) * 0.5, mz: (pts[1] + pts[n - 1]) * 0.5,
-      dx0: dx0 / l0, dz0: dz0 / l0, dx1: dx1 / l1, dz1: dz1 / l1,
-      busOk: cls <= 2, bridge: hanCls === 'bridge', endLight: -1, endAxis: 0, stopS: -1, stopName: '',
-    };
-    edges.push(edge);
-    nodes[u].outEdges.push(edge.id);
-    nodes[v].inEdges.push(edge.id);
+    const pts = new Float32Array(arr), e0 = mkEdge(edges.length, u, v, cls, w, pts);
+    if (!e0) return;
+    const h = classifyHanEdge(pts);
+    if (h === 2) { maskedHanEdges += 2; return; }
+    const n = arr.length, rev = new Float32Array(n);
+    for (let i = 0; i < n; i += 2) { rev[n - 2 - i] = arr[i]; rev[n - 1 - i] = arr[i + 1]; }
+    for (const e of [e0, mkEdge(edges.length + 1, v, u, cls, w, rev)]) { e.bridge = h === 1; edges.push(e); nodes[e.u][3].push(e.id); }
   };
-
-  for (const r of roads) {
-    const P = r.pts;
-    let run = [P[2], P[3]], startNode = findOrCreateNode(P[2], P[3], r.c);
+  for (const P of roads) {
+    let run = [P[2], P[3]], u = nodeAt(P[2], P[3], P[0]);
     for (let i = 4; i + 1 < P.length; i += 2) {
       const x = P[i], z = P[i + 1];
       run.push(x, z);
       if (i + 2 >= P.length || (cellTouch.get(k4(x, z)) || 0) >= 2) {
-        const endNode = findOrCreateNode(x, z, r.c);
-        pushDirectedEdge(startNode, endNode, r.c, r.w, run);
-        const rev = [];
-        for (let q = run.length - 2; q >= 0; q -= 2) rev.push(run[q], run[q + 1]);
-        pushDirectedEdge(endNode, startNode, r.c, r.w, rev);
-        startNode = endNode; run = [x, z];
+        const v = nodeAt(x, z, P[0]);
+        pushPair(u, v, P[0], P[1], run);
+        u = v; run = [x, z];
       }
     }
   }
-
-  const zonePolys = (zones || []).filter(z => z.poly?.length >= 6).map(z => {
-    const P = z.poly;
-    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
-    for (let i = 0; i < P.length; i += 2) { x0 = Mmin(x0, P[i]); x1 = Mmax(x1, P[i]); z0 = Mmin(z0, P[i + 1]); z1 = Mmax(z1, P[i + 1]); }
-    return [P, x0, z0, x1, z1];
-  });
-  const inCampusInterior = (x, z) => zonePolys.some(([P, x0, z0, x1, z1]) => {
-    if (x < x0 || x > x1 || z < z0 || z > z1 || !pointInPoly(x, z, P)) return false;
-    for (let i = 0; i < P.length; i += 2) if (ptSegD(x, z, P[i], P[i + 1], P[(i + 2) % P.length], P[(i + 3) % P.length])[0] <= 30) return false;
+  const inCampus = (x, z) => (zones || []).some(({ poly: P }) => {
+    if (!P || P.length < 6 || !pointInPoly(x, z, P)) return false;
+    for (let i = 0; i < P.length; i += 2) if (segProj(x, z, P[i], P[i + 1], P[(i + 2) % P.length], P[(i + 3) % P.length])[3] <= 900) return false;
     return true;
   });
-
   const candNodes = [], candGrid = new Map();
-  for (const nd of nodes) {
-    if (nd.minCls > 2 || nd.outEdges.length < 3 || inCampusInterior(nd.x, nd.z)) continue;
-    let minDot = 1, e0 = edges[nd.outEdges[0]];
-    for (let i = 1; i < nd.outEdges.length; i++) {
-      const ei = edges[nd.outEdges[i]];
-      minDot = Mmin(minDot, Mabs(e0.dx0 * ei.dx0 + e0.dz0 * ei.dz0));
-    }
-    if (minDot < 0.72) { candNodes.push(nd); pushMap(candGrid, kF(nd.x, nd.z, 40), nd); }
+  for (const n of nodes) {
+    if (n[2] > 2 || n[3].length < 3 || inCampus(n[0], n[1])) continue;
+    let md = 1, e0 = edges[n[3][0]];
+    for (let i = 1; i < n[3].length; i++) md = Mmin(md, Mabs(e0.dx0 * edges[n[3][i]].dx0 + e0.dz0 * edges[n[3][i]].dz0));
+    if (md < 0.72) { candNodes.push(n); pushMap(candGrid, kF(n[0], n[1], 40), n); }
   }
-
-  const lights = [], usedNode = new Uint8Array(nodes.length);
-  for (const nd of candNodes) {
-    if (usedNode[nd.id]) continue;
-    let sx = nd.x, sz = nd.z, cnt = 1;
-    usedNode[nd.id] = 1;
-    const cluster = [nd];
-    eachNear(candGrid, Mfloor(nd.x / 40), Mfloor(nd.z / 40), other => {
-      if (!usedNode[other.id] && (other.x - nd.x) ** 2 + (other.z - nd.z) ** 2 < 1444) {
-        usedNode[other.id] = 1; cluster.push(other); sx += other.x; sz += other.z; cnt++;
-      }
-    });
-    const cx = sx / cnt, cz = sz / cnt, eRef = edges[nd.outEdges[0]], axisAngle = Matan2(eRef.dx0, eRef.dz0);
-    let maxW = 8;
-    for (const cnd of cluster) for (const eid of [...cnd.outEdges, ...cnd.inEdges]) maxW = Mmax(maxW, edges[eid].width);
-    const lid = lights.length;
-    lights.push({ id: lid, x: cx, z: cz, halfW: maxW * 0.5, axisAngle, axX: Msin(axisAngle), axZ: Mcos(axisAngle), cycle: 28, phaseOffset: hashSeed(Mround(cx), Mround(cz)) * 28, heads: [] });
-    for (const cnd of cluster) cnd.lightId = lid;
+  const lights = [], used = new Uint8Array(nodes.length), poleB = new Map();
+  for (let ri = 0; ri < roads.length; ri++) for (let P = roads[ri], i = 2; i + 3 < P.length; i += 2) {
+    for (let gx = Mfloor((Mmin(P[i], P[i + 2]) - 24) / 100), gx1 = Mfloor((Mmax(P[i], P[i + 2]) + 24) / 100); gx <= gx1; gx++)
+      for (let gz = Mfloor((Mmin(P[i + 1], P[i + 3]) - 24) / 100), gz1 = Mfloor((Mmax(P[i + 1], P[i + 3]) + 24) / 100); gz <= gz1; gz++)
+        pushMap(poleB, cellKey(gx, gz), ri, i);
   }
-
-  const poleRoadBuckets = new Map();
-  for (let ri = 0; ri < roads.length; ri++) {
-    const P = roads[ri].pts;
-    for (let i = 2; i + 3 < P.length; i += 2) {
-      const gx0 = Mfloor((Mmin(P[i], P[i + 2]) - 24) / 100), gx1 = Mfloor((Mmax(P[i], P[i + 2]) + 24) / 100);
-      const gz0 = Mfloor((Mmin(P[i + 1], P[i + 3]) - 24) / 100), gz1 = Mfloor((Mmax(P[i + 1], P[i + 3]) + 24) / 100);
-      for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) pushMap(poleRoadBuckets, cellKey(gx, gz), ri, i);
-    }
-  }
-  const isSidewalkClear = (px, pz) => {
-    const arr = poleRoadBuckets.get(kF(px, pz, 100));
-    if (!arr) return true;
-    for (let q = 0; q < arr.length; q += 2) {
-      const r = roads[arr[q]], idx = arr[q + 1], P = r.pts;
-      if (ptSegD(px, pz, P[idx], P[idx + 1], P[idx + 2], P[idx + 3])[0] < r.w * 0.5 + 1.35) return false;
-    }
+  const clearRoad = (px, pz) => {
+    const a = poleB.get(kF(px, pz, 100));
+    if (!a) return true;
+    for (let q = 0; q < a.length; q += 2) { const P = roads[a[q]], i = a[q + 1]; if (segProj(px, pz, P[i], P[i + 1], P[i + 2], P[i + 3])[3] < (P[1] * 0.5 + 1.25) ** 2) return false; }
     return true;
   };
-  for (const L of lights) {
-    const baseAlong = Mmax(10.5, L.halfW + 2.2), baseSide = Mmax(7.2, L.halfW * 0.72 + 2);
-    for (let ax = 0; ax < 2; ax++) find: {
-      for (const flip of [0, PI]) {
-        const ang = L.axisAngle + ax * (PI * 0.5) + flip, fx = Msin(ang), fz = Mcos(ang), rx = -fz, rz = fx;
-        for (const da of [0, 3.5, 7, 11.5]) for (const ds of [0, 3.5, 7, 10.5, 14.5]) {
-          const along = baseAlong + da, side = baseSide + ds;
-          if (along > 32 || side > 28 || Mhypot(along, side) > 36) continue;
-          const mx = L.x + fx * along + rx * side, mz = L.z + fz * along + rz * side;
-          if (isSidewalkClear(mx, mz)) { L.heads.push({ axis: ax, x: mx, z: mz, yaw: Matan2(fx, fz) }); break find; }
-        }
-      }
-    }
-  }
-
-  for (const e of edges) {
-    const vNode = nodes[e.v];
-    if (vNode.lightId >= 0) {
-      const L = lights[vNode.lightId];
-      e.endLight = L.id;
-      e.endAxis = Mabs(e.dx1 * L.axX + e.dz1 * L.axZ) >= 0.65 ? 0 : 1;
-    }
-  }
-
-  const BUCKET = 250, edgeBuckets = new Map();
-  for (const e of edges) pushMap(edgeBuckets, kF(e.mx, e.mz, BUCKET), e.id);
-
-  const busStops = [];
-  for (const st of places || []) if (st.kind === 'station' || st.kind === 'gu') {
-    let bestEdge = null, bestS = 0, bestD = 95;
-    eachNear(edgeBuckets, Mfloor(st.x / BUCKET), Mfloor(st.z / BUCKET), eid => {
-      const e = edges[eid];
-      if (!e.busOk || e.totalLen < 35) return;
-      const P = e.pts;
-      for (let i = 0; i + 3 < P.length; i += 2) {
-        const [d, ds] = ptSegD(st.x, st.z, P[i], P[i + 1], P[i + 2], P[i + 3]);
-        if (d < bestD) { bestD = d; bestEdge = e; bestS = e.cumLen[i >> 1] + ds; }
-      }
+  for (const nd of candNodes) {
+    if (used[nd[5]]) continue;
+    let sx = nd[0], sz = nd[1], cnt = 1, maxW = 8; used[nd[5]] = 1;
+    const cl = [nd];
+    eachNear(candGrid, Mfloor(nd[0] / 40), Mfloor(nd[1] / 40), o => {
+      if (!used[o[5]] && (o[0] - nd[0]) ** 2 + (o[1] - nd[1]) ** 2 < 1444) { used[o[5]] = 1; cl.push(o); sx += o[0]; sz += o[1]; cnt++; }
     });
-    if (bestEdge && bestEdge.stopS < 0) {
-      bestEdge.stopS = Mmin(bestEdge.totalLen - 18, Mmax(18, bestS));
-      bestEdge.stopName = `${st.name}${st.kind === 'station' ? '역' : ''} 정류소`;
-      busStops.push({ name: bestEdge.stopName, edgeId: bestEdge.id, x: st.x, z: st.z });
+    const cx = sx / cnt, cz = sz / cnt, e0 = edges[nd[3][0]], ang0 = Matan2(e0.dx0, e0.dz0), lid = lights.length;
+    for (const c of cl) { c[4] = lid; for (const eid of c[3]) maxW = Mmax(maxW, edges[eid].w); }
+    const flags = SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.MAJOR_4WAY | SIGNAL_FLAG.PED_LIGHT;
+    const spanM = Mmax(11, maxW * 0.65 + 4);
+    const heads = placeIntersectionHeads(cx, cz, ang0, spanM, true, clearRoad);
+    lights.push([cx, cz, Msin(ang0), Mcos(ang0), corridorOffset(cx, cz, flags), heads, flags, spanM, -1]);
+  }
+  const BUCKET = 250, edgeBuckets = new Map(), busStops = [];
+  for (const e of edges) {
+    const lid = nodes[e.v][4];
+    if (lid >= 0) { const L = lights[lid]; e.el = lid; e.ea = Mabs(e.dx1 * L[2] + e.dz1 * L[3]) >= 0.65 ? 0 : 1; }
+    pushMap(edgeBuckets, kF(e.mx, e.mz, BUCKET), e.id);
+  }
+  for (const st of places || []) if (st.kind === 'station' || st.kind === 'gu') {
+    let best = null, bs = 0, bd = 9025;
+    eachNear(edgeBuckets, Mfloor(st.x / BUCKET), Mfloor(st.z / BUCKET), eid => {
+      const e = edges[eid], P = e.pts;
+      if (!e.b || e.L < 35) return;
+      for (let i = 0; i + 3 < P.length; i += 2) { const p = segProj(st.x, st.z, P[i], P[i + 1], P[i + 2], P[i + 3]); if (p[3] < bd) { bd = p[3]; best = e; bs = e.cumLen[i >> 1] + p[0] * Msqrt(p[4]); } }
+    });
+    if (best && best.stopS < 0) {
+      best.stopS = Mmin(best.L - 18, Mmax(18, bs));
+      best.sn = `${st.name}${st.kind === 'station' ? '역' : ''} 정류소`;
+      busStops.push({ name: best.sn, edgeId: best.id, x: st.x, z: st.z });
     }
   }
-  return { nodes, edges, lights, busStops, edgeBuckets, BUCKET, cellKey, maskedHanEdges };
+  return { nodes, edges, lights, busStops, edgeBuckets, maskedHanEdges, clearRoad };
 }
 
 // motion[0..13]: 0:distance 1:speed 2:dwell 3:stopCooldown 4:x 5:y 6:z 7:tx 8:tz 9:yaw 10:pitch 11:pitchRise 12:matrixPitch 13:matrixYaw
-function sampleEdgeAt(edge, motion, out) {
-  const s = motion[0], P = edge.pts, C = edge.cumLen, clamped = s <= 0 ? 0 : s >= edge.totalLen ? edge.totalLen : s;
+function sampleEdgeAt(e, motion, out) {
+  const s = motion[0], P = e.pts, C = e.cumLen, clamped = Mmax(0, Mmin(e.L, s));
   let idx = 0;
   for (let i = 1; i < C.length; i++) { idx = i - 1; if (C[i] >= clamped) break; }
   const s0 = C[idx], seg = Mmax(0.01, C[idx + 1] - s0), t = (clamped - s0) / seg;
   const ax = P[idx * 2], az = P[idx * 2 + 1], bx = P[idx * 2 + 2], bz = P[idx * 2 + 3];
   out[0] = ax + (bx - ax) * t; out[1] = az + (bz - az) * t; out[2] = (bx - ax) / seg; out[3] = (bz - az) / seg;
+  if (e.ys) { out[4] = e.ys[idx] + (e.ys[idx + 1] - e.ys[idx]) * t; out[5] = (e.ys[idx + 1] - e.ys[idx]) / seg; }
 }
 
-function signalPhaseState(light, simTime, axis) {
-  const t = (simTime + light.phaseOffset) % light.cycle, local = axis === 0 ? t : (t + 14) % light.cycle;
-  return local < 10.5 ? 0 : local < 13.2 ? 1 : 2;
+// Authentic Korean 4-phase intersection signal controller:
+// Standard 42s cycle (Axis 0: 0..21s, Axis 1: 21..42s); Diagonal Scramble 55s cycle (+13s All-Ped Scramble 42..55s).
+// Per-axis 21s sequence:
+//   0.0..10.5s: Straight Green + Parallel Ped Green (0..7.0s steady, 7.0..10.5s 2Hz blink)
+//  10.5..14.5s: Green + Protected Left-Turn Arrow (if hasLeftArrow) + Ped Red
+//  14.5..17.0s: Red + Protected Left-Turn Arrow (if hasLeftArrow) + Ped Red
+//  17.0..19.5s: Yellow + Ped Red
+//  19.5..21.0s: All-Red Safety Clearance
+const _phaseScratch = { veh: 1, ped: 0 };
+export function signalPhaseState(L, t, ax, out = _phaseScratch) {
+  const flags = L[6] ?? (SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.MAJOR_4WAY | SIGNAL_FLAG.PED_LIGHT);
+  const hasArrow = (flags & SIGNAL_FLAG.LEFT_ARROW) !== 0;
+  const isDiag = (flags & SIGNAL_FLAG.DIAGONAL) !== 0;
+  const cyc = isDiag ? CYCLE_DIAG : CYCLE_STD;
+  const u = (((t + L[4]) % cyc) + cyc) % cyc;
+  const blinkOn = (Mfloor(t * 4) & 1) === 0;
+
+  if (isDiag && u >= 42) {
+    const w = u - 42;
+    out.veh = SIGNAL_VEH.RED;
+    out.ped = w < 7.5 ? SIGNAL_PED.GREEN : w < 11.5 ? (blinkOn ? SIGNAL_PED.GREEN : SIGNAL_PED.BLINK_OFF) : SIGNAL_PED.RED;
+    return out;
+  }
+
+  const activeAx = u < 21 ? 0 : 1;
+  if (ax !== activeAx) {
+    out.veh = SIGNAL_VEH.RED;
+    out.ped = SIGNAL_PED.RED;
+    return out;
+  }
+
+  const v = activeAx === 0 ? u : u - 21;
+  if (v < 10.5) {
+    out.veh = SIGNAL_VEH.GREEN;
+    out.ped = v < 7.0 ? SIGNAL_PED.GREEN : (blinkOn ? SIGNAL_PED.GREEN : SIGNAL_PED.BLINK_OFF);
+  } else if (v < 14.5) {
+    if (hasArrow) { out.veh = SIGNAL_VEH.GREEN_LEFT; out.ped = SIGNAL_PED.RED; }
+    else { out.veh = SIGNAL_VEH.GREEN; out.ped = v < 12.0 ? SIGNAL_PED.GREEN : (blinkOn ? SIGNAL_PED.GREEN : SIGNAL_PED.BLINK_OFF); }
+  } else if (v < 17.0) {
+    if (hasArrow) { out.veh = SIGNAL_VEH.RED_LEFT; out.ped = SIGNAL_PED.RED; }
+    else { out.veh = SIGNAL_VEH.GREEN; out.ped = blinkOn ? SIGNAL_PED.GREEN : SIGNAL_PED.BLINK_OFF; }
+  } else if (v < 19.5) {
+    out.veh = SIGNAL_VEH.YELLOW;
+    out.ped = SIGNAL_PED.RED;
+  } else {
+    out.veh = SIGNAL_VEH.RED;
+    out.ped = SIGNAL_PED.RED;
+  }
+  return out;
 }
 
-export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, coll, st, onToast, onRideChange, busLines }) {
+export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainPair, coverAt, streamer, coll, st, onToast, onRideChange, busLines }) {
   if (busLines) SEOUL_BUS_LINES = busLines;
-  const TM = getTrafficMeta();
+  const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
+  const { nodes, edges, lights, busStops, edgeBuckets } = graph, ROAD_SURF_Y = TM.roadY || [];
   const motionFields = Object.fromEntries((TM.motion || []).map((name, i) => [name, { enumerable: true, get() { return this.motion[i]; }, set(v) { this.motion[i] = v; } }]));
   const _bulbs = (TM.bulbs || [0x1e242c, 0xff3b30, 0xffb703, 0x22c55e]).map(c => new THREE.Color(c));
-  const graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
-  const ROAD_SURF_Y = TM.roadY || [];
-  const roadLift = e => (e && !e.bridge ? (ROAD_SURF_Y[e.cls] ?? 0.1) : 0);
-  const surfY = (e, x, z, refY = Infinity) => {
-    if (e?.bridge) return bridgeSurfaceAt(x, z, BRIDGE_LAT_TOL + 3.2) ?? heightAt(x, z);
-    const rd = coll ? coll.roadAt(x, z, refY + 2.4) : -Infinity;
-    return rd > -1e8 ? rd : heightAt(x, z) + roadLift(e);
+  const roadLift = e => (e && !e.bridge ? (ROAD_SURF_Y[e.c] ?? 0.1) : 0);
+  const surfY = (e, x, z, r = Infinity, tx = 0, tz = 0, cx = x, cz = z) => {
+    const gh = heightAt(x, z), f = r < 1e8;
+    let y = e?.bridge ? bridgeSurfaceAt(x, z, 4.7, f ? r + 2.8 : Infinity) : null;
+    if (y !== null) return y;
+    y = streamer?.deckHeightAt?.(cx, cz, r, 2.8, tx, tz, f && r > gh + 2 ? 7 : 1.5);
+    if (y > -1e8) return y;
+    y = coll?.roadAt(x, z, f ? r + 2.4 : gh + 1.5, r);
+    if (!(y > -1e8)) y = gh + roadLift(e);
+    return coverAt?.(x, z) === 3 && y < 5.05 ? 5.05 : y;
   };
-  const root = new THREE.Group();
-  root.name = 'seoul-ai-traffic';
+  const vEdges = [];
+  let lastVC = -1;
+  const refreshViaducts = (px, pz, force) => {
+    const cc = streamer?.committedCount ?? 0, had = vEdges.length;
+    if (!streamer?.roadWaysAround || (!force && cc === lastVC)) return;
+    lastVC = cc; vEdges.length = 0;
+    for (const s of streamer.roadWaysAround(px, pz, 550)) if (s.ys && s.c <= 4 && s.w >= 4.5) for (let rev = 0; rev < 2; rev++) {
+      const n = s.pts.length, pts = new Float32Array(n * 2), ys = new Float32Array(n);
+      for (let i = 0; i < n; i++) { const k = rev ? n - 1 - i : i; pts[i * 2] = s.pts[k][0]; pts[i * 2 + 1] = s.pts[k][1]; ys[i] = s.ys[k]; }
+      const e = mkEdge(-1 - vEdges.length, -1, -1, s.c, s.w, pts, ys);
+      if (e) vEdges.push(e);
+    }
+    if (!force && !had && vEdges.length) for (let i = 1; i < agents.length; i += 2) if (agents[i] !== ridingAgent && !agents[i].edge?.ys) spawnAgent(agents[i], px, pz, i + 1);
+  };
+  const root = Object.assign(new THREE.Group(), { name: 'seoul-ai-traffic' });
   scene.add(root);
 
   const todN = () => TOD_N[globalThis.__game?.env?.tod] ?? +(scene?.fog?.color?.r < 0.15), uNight = { value: todN() };
@@ -330,170 +425,265 @@ if(w)totalEmissiveRadiance+=a*max(n-.15,0.)*(s?.8:p.z>4.5?.14:.42);}
 else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(length(fract(g)-.5)<.4&&abs(p.x)<.84&&abs(p.y-2.66)<.105&&mod(c.x,4.)<3.&&fract(sin(q.x*12.+q.y*78.+vC.a)*4e4)>.3)*(.85+1.55*n):k>3.5?(abs(p.x)>.14?(mod(vC.a,2.)<.5?r:r.grb)*(.2+l*.8):a*l*(.35+.65*step(.018,abs(p.y-1.51)))):(k>1.5?r:vec3(1))*l;}`],
     ]));
   };
-  const geometries = {
-    bus: buildSeoulBusGeometry(),
-    pole: buildTrafficPoleGeometry(), lamp: new THREE.BoxGeometry(0.28, 0.26, 0.3),
-  };
-  for (const [k, m, c] of TM.cars || []) geometries[k] = parkedGeometry(m, c).clone();
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const busG = buildSeoulBusGeometry(), lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const signalPoleMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.42, roughness: 0.4, envMapIntensity: 1.15 });
   const glbLensMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
-  glbLensMat.onBeforeCompile = s => {
-    if (TM.lensVert) ps(s, [['common', TM.lensVert[0]], ['begin_vertex', TM.lensVert[1]]], [['common', TM.lensFrag[0]], ['color_fragment', TM.lensFrag[1]]]);
-  };
+  glbLensMat.onBeforeCompile = s => { if (TM.lensVert) ps(s, [['common', TM.lensVert[0]], ['begin_vertex', TM.lensVert[1]]], [['common', TM.lensFrag[0]], ['color_fragment', TM.lensFrag[1]]]); };
 
   const makeIM = (g, m, n, name, recv) => {
-    const im = new THREE.InstancedMesh(g, m, n);
-    im.name = name; im.frustumCulled = im.castShadow = false; if (recv) im.receiveShadow = true;
+    const im = Object.assign(new THREE.InstancedMesh(g, m, n), { name, frustumCulled: false, castShadow: false });
+    if (recv) im.receiveShadow = true;
     root.add(im); return im;
   };
   let glbSignalReady = false, disposed = false;
-  const SPEC = TM.agentSpec || [], CAR_PALETTE = TM.carPalette || [0xf4f6f8];
-  const meshes = {}, meshList = [], agents = [];
-  for (const [k, cnt, isBus, busCat] of SPEC) {
-    const im = makeIM(geometries[isBus ? 'bus' : k], trafficMat, cnt, 'traffic-' + k, 1);
-    meshes[k] = im; meshList.push(im);
+  const CAR_PALETTE = TM.carPalette || [0xf4f6f8], meshList = [], agents = [];
+  for (const [k, cnt, isBus, busCat] of TM.agentSpec || []) {
+    const [, cm, cc] = (TM.cars || []).find(x => x[0] === k) || [];
+    const im = makeIM(isBus ? busG : parkedGeometry(cm, cc).clone(), trafficMat, cnt, 'traffic-' + k, 1);
+    meshList.push(im);
     if (k !== 'taxi') {
-      const off = k === 'suv' ? 3 : 0;
-      for (let i = 0; i < cnt; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : CAR_PALETTE[(i + off) % CAR_PALETTE.length]));
+      for (let i = 0, off = k === 'suv' ? 3 : 0; i < cnt; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : CAR_PALETTE[(i + off) % CAR_PALETTE.length]));
       im.instanceColor.needsUpdate = true;
     }
     const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null;
     for (let i = 0; i < cnt; i++) {
-      const route = routePool?.[i % routePool.length], motion = new Float64Array(14);
+      const r = routePool?.[i % routePool.length], motion = new Float64Array(14);
       motion[8] = 1; motion[11] = motion[12] = motion[13] = NaN;
-      const agent = { kind: k, slot: i, isBus, lineNo: route?.no || '', lineName: route?.name || '', headwayMin: route?.headwayMin || 0, edge: null, maxSpeed: isBus ? 11.5 : 13 + (i % 4) * 1.4, active: false };
-      Object.defineProperty(agent, 'motion', { value: motion });
-      Object.defineProperties(agent, motionFields);
-      agents.push(agent);
+      const ag = { kind: k, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, edge: null, maxSpeed: isBus ? 11.5 : 13 + (i % 4) * 1.4, active: false };
+      Object.defineProperty(ag, 'motion', { value: motion });
+      Object.defineProperties(ag, motionFields);
+      agents.push(ag);
     }
   }
 
-  const MAX_HEADS = 40;
-  const poleMesh = makeIM(geometries.pole, signalPoleMat, MAX_HEADS, 'traffic-light-poles');
-  const lampMesh = makeIM(geometries.lamp, lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
-  poleMesh.count = lampMesh.count = 0;
+  const MAX_HEADS = 120, poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
+  const roadSigns = TM.roadSigns || [], signTex = buildRoadSignAtlas(roadSigns);
+  const signGeo = new THREE.BoxGeometry(1.96, 0.57, 0.096).translate(1.62, 5.26, 0);
+  const signCells = new Float32Array(MAX_HEADS * 2), signCellAttr = new InstancedBufferAttribute(signCells, 2);
+  signGeo.setAttribute('aSignCell', signCellAttr);
+  const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.34, metalness: 0.12 });
+  signMat.onBeforeCompile = s => {
+    s.uniforms.uNight = uNight;
+    if (TM.signVert) ps(s, [['common', TM.signVert[0]], ['uv_vertex', TM.signVert[1]]], [['common', TM.signFrag[0]], ['map_fragment', TM.signFrag[1]], ['emissivemap_fragment', TM.signFrag[2]]]);
+  };
+  const signMesh = makeIM(signGeo, signMat, MAX_HEADS, 'traffic-road-signs');
+  poleMesh.count = lampMesh.count = signMesh.count = 0;
   for (let i = 0; i < MAX_HEADS * 3; i++) lampMesh.setColorAt(i, _bulbs[0]);
   lampMesh.instanceColor.needsUpdate = true;
 
-  loadGlbGeometries(assetUrl('models/seoul-signal.glb')).then(glb => {
-    if (disposed || !glb?.Structure || !glb?.Lenses) { if (glb) Object.values(glb).forEach(g => g.dispose()); return; }
-    geometries.pole.dispose(); geometries.lamp.dispose();
-    poleMesh.geometry = geometries.pole = glb.Structure;
-    lampMesh.geometry = geometries.lamp = glb.Lenses;
-    lampMesh.material = glbLensMat; glbSignalReady = true;
-    if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
-  }).catch(() => {});
-
-  const _candEdges = [], _sampleOut = new Float64Array(4), terrainPair = new Float64Array(4), headL = [], headA = new Uint8Array(MAX_HEADS);
-  let simTime = 0, ridingAgent = null, lightRefreshT = 0, lastLightPx = NaN, lastLightPz = NaN, activeHeadCount = 0;
-
+  const _candEdges = [], _sampleOut = new Float64Array(6), terrainPair = new Float64Array(4);
+  const headL = new Array(MAX_HEADS), headA = new Uint8Array(MAX_HEADS), headSign = new Uint8Array(MAX_HEADS), headPose = new Float32Array(MAX_HEADS * 4);
+  const _sigOut = { veh: 1, ped: 0 }, _probe = { x: 0, z: 0 }, _nearLights = [];
+  let simTime = 0, ridingAgent = null, lightRefreshT = 0, lastLightPx = NaN, lastLightPz = NaN, lastLightCommit = -1, lastLightNight = -1, activeHeadCount = 0, realSignalsLoaded = 0;
   const setM = (im, i, x, y, z, p = 0, yaw = 0, sc = _scale) => im.setMatrixAt(i, _m4.compose(_pos.set(x, y, z), _q.setFromEuler(_euler.set(p, yaw, 0)), sc));
 
-  function pickSpawnEdge(px, pz, wantBus, salt) {
-    if (!graph.edges.length) return null;
-    _candEdges.length = 0;
-    const gx = Mfloor(px / graph.BUCKET), gz = Mfloor(pz / graph.BUCKET);
-    const scan = fn => eachNear(graph.edgeBuckets, gx, gz, id => { const e = graph.edges[id]; if (fn(e)) _candEdges.push(e); }, 4);
-    scan(e => {
-      if ((wantBus && !e.busOk) || e.totalLen < 22) return false;
-      const d2 = (e.mx - px) ** 2 + (e.mz - pz) ** 2;
-      return d2 >= 5625 && d2 <= 1102500;
-    });
-    if (!_candEdges.length && wantBus) scan(e => e.cls <= 3 && e.totalLen >= 20);
-    if (!_candEdges.length) return null;
-    return _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length) % _candEdges.length];
+  const readySignalGlb = loadGlbGeometries(assetUrl('models/seoul-signal.glb')).then(glb => {
+    if (disposed || !glb?.Structure || !glb?.Lenses) return glb && Object.values(glb).forEach(g => g.dispose()), false;
+    poleMesh.geometry.dispose(); lampMesh.geometry.dispose();
+    poleMesh.geometry = glb.Structure; lampMesh.geometry = glb.Lenses;
+    lampMesh.material = glbLensMat; glbSignalReady = true;
+    if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
+    return true;
+  }).catch(() => false);
+
+  function fuseRealSignals(parsed) {
+    if (disposed || !parsed?.count) return 0;
+    const CELL = 50, grid = new Map();
+    const put = (x, z, lid) => { const k = cellKey(Mfloor(x / CELL), Mfloor(z / CELL)); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(lid); };
+    for (let i = 0; i < lights.length; i++) put(lights[i][0], lights[i][1], i);
+    const { count, xs, zs, flags, yaws } = parsed;
+    let added = 0;
+    for (let i = 0; i < count; i++) {
+      const rx = xs[i], rz = zs[i], fl = flags[i], yaw = yaws[i], spanM = 6 + (fl >> 4) * 2;
+      let match = -1, bestD2 = 1024;
+      eachNear(grid, Mfloor(rx / CELL), Mfloor(rz / CELL), lid => {
+        const L = lights[lid], d2 = (L[0] - rx) ** 2 + (L[1] - rz) ** 2;
+        if (d2 < bestD2) { bestD2 = d2; match = lid; }
+      });
+      if (match >= 0) {
+        const L = lights[match];
+        L[6] = (L[6] & ~(SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.DIAGONAL)) | (fl & (SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.DIAGONAL | SIGNAL_FLAG.MAJOR_4WAY | SIGNAL_FLAG.PED_LIGHT));
+        L[4] = corridorOffset(L[0], L[1], L[6]);
+        L[7] = Mmax(L[7] || 10, spanM);
+        L[8] = -2;
+      } else {
+        const lid = lights.length;
+        const f = fl & 15;
+        lights.push([rx, rz, Msin(yaw), Mcos(yaw), corridorOffset(rx, rz, f), null, f, spanM, -2]);
+        put(rx, rz, lid);
+        added++;
+      }
+    }
+    // Bind unlinked road edges ending near newly fused real intersections so AI obeys them
+    if (added && edges.length) {
+      for (const e of edges) {
+        if (e.el >= 0) continue;
+        const v = nodes[e.v];
+        if (!v) continue;
+        let match = -1, bestD2 = 784;
+        eachNear(grid, Mfloor(v[0] / CELL), Mfloor(v[1] / CELL), lid => {
+          const L = lights[lid], d2 = (L[0] - v[0]) ** 2 + (L[1] - v[1]) ** 2;
+          if (d2 < bestD2) { bestD2 = d2; match = lid; }
+        });
+        if (match >= 0) { const L = lights[match]; e.el = match; e.ea = Mabs(e.dx1 * L[2] + e.dz1 * L[3]) >= 0.65 ? 0 : 1; }
+      }
+    }
+    realSignalsLoaded = count;
+    if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
+    return count;
   }
 
-  function placeOnEdge(e, m) {
-    sampleEdgeAt(e, m, _sampleOut);
-    const laneOff = Mmin(3.1, Mmax(1.2, e.width * 0.22)), tx = _sampleOut[2], tz = _sampleOut[3];
-    m[4] = _sampleOut[0] - tz * laneOff; m[6] = _sampleOut[1] + tx * laneOff;
-    if (!Object.is(m[7], tx) || !Object.is(m[8], tz)) { m[7] = tx; m[8] = tz; m[9] = Matan2(tx, tz); }
+  const readySignals = fetch(assetUrl('data/seoul-signals.bin'))
+    .then(r => (r.ok ? r.arrayBuffer() : null))
+    .then(ab => (ab ? fuseRealSignals(parseSeoulSignals(ab)) : 0))
+    .catch(() => 0);
+
+  function pickSpawnEdge(px, pz, wantBus, salt) {
+    _candEdges.length = 0;
+    const d2 = e => (e.mx - px) ** 2 + (e.mz - pz) ** 2;
+    if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && d2(e) >= 400 && d2(e) <= 230400) _candEdges.push(e);
+    if (!_candEdges.length && edges.length) {
+      const scan = fn => eachNear(edgeBuckets, Mfloor(px / 250), Mfloor(pz / 250), id => { const e = edges[id]; if (fn(e)) _candEdges.push(e); }, 4);
+      scan(e => (!wantBus || e.b) && e.L >= 22 && d2(e) >= 5625 && d2(e) <= 1102500 && (e.bridge || coverAt?.(e.mx, e.mz) !== 3));
+      if (!_candEdges.length && wantBus) scan(e => e.c <= 3 && e.L >= 20);
+    }
+    return _candEdges.length ? _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length)] : null;
   }
 
   function spawnAgent(ag, px, pz, salt) {
     const e = pickSpawnEdge(px, pz, ag.isBus, salt);
-    if (!e) { ag.active = false; ag.edge = null; return; }
+    if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
-    ag.edge = e; ag.active = true;
-    m[0] = e.totalLen * (0.15 + 0.65 * hashSeed(salt, e.id));
-    m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5;
-    placeOnEdge(e, m);
-    m[5] = surfY(e, m[4], m[6]); m[10] = 0; m[11] = NaN;
+    ag.edge = e; ag.active = true; ag._u = !e.ys;
+    m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
+    updateAgentPose(ag, 1);
   }
 
   function chooseNextEdge(ag, cur) {
-    const nd = graph.nodes[cur.v];
-    if (!nd?.outEdges.length) return null;
-    let best = null, bestScore = -Infinity;
-    for (const eid of nd.outEdges) {
-      const cand = graph.edges[eid];
-      if (cand.v === cur.u && nd.outEdges.length > 1) continue;
-      const score = cur.dx1 * cand.dx0 + cur.dz1 * cand.dz0 + (ag.isBus ? (cand.busOk ? 1.8 : -1.5) : cand.cls <= 3 ? 0.35 : 0) + (hashSeed(cand.id, ag.slot + Mfloor(simTime)) - 0.5) * 0.55;
-      if (score > bestScore) { bestScore = score; best = cand; }
+    const m = ag.motion, n = cur.pts.length, ex = cur.pts[n - 2], ez = cur.pts[n - 1], ey = cur.ys ? cur.ys[cur.ys.length - 1] : m[5];
+    let best = null, bs = -Infinity;
+    const tryC = (c, maxD, minDot, cy, maxDy) => {
+      if (c === cur || (ag.isBus && !c.b)) return;
+      const d = Mhypot(c.pts[0] - ex, c.pts[1] - ez), dot = cur.dx1 * c.dx0 + cur.dz1 * c.dz0, sc = dot - d * 0.08;
+      if (d < maxD && dot > minDot && Mabs(cy - ey) <= maxDy && sc > bs) { bs = sc; best = c; }
+    };
+    if (cur.ys || (vEdges.length && !ag._u && m[5] > heightAt(ex, ez) + 1.8)) {
+      for (const c of vEdges) tryC(c, 8, cur.ys ? 0.2 : 0.55, c.ys[0], 1.6);
+      if (best || cur.ys) {
+        if (!best) eachNear(edgeBuckets, Mfloor(ex / 250), Mfloor(ez / 250), id => { const c = edges[id]; tryC(c, 15, 0.35, surfY(c, c.pts[0], c.pts[1], ey, c.dx0, c.dz0), 2.2); });
+        return best;
+      }
+    }
+    const nd = nodes[cur.v];
+    if (!nd?.[3].length) return null;
+    for (const eid of nd[3]) {
+      const c = edges[eid];
+      if (c.v === cur.u && nd[3].length > 1) continue;
+      let sc = cur.dx1 * c.dx0 + cur.dz1 * c.dz0 + (ag.isBus ? (c.b ? 1.8 : -1.5) : c.c <= 3 ? 0.35 : 0) + (hashSeed(c.id, ag.slot + Mfloor(simTime)) - 0.5) * 0.55;
+      if (!ag._u && streamer?.deckHeightAt && Mabs(surfY(c, c.pts[0] + c.dx0 * 6, c.pts[1] + c.dz0 * 6, Infinity, c.dx0, c.dz0) - m[5]) > 2.8) sc -= 10;
+      if (sc > bs) { bs = sc; best = c; }
     }
     return best;
   }
 
   function refreshNearbyLights(px, pz) {
     activeHeadCount = 0;
-    let count = 0;
-    for (let i = 0; i < graph.lights.length && count < 20; i++) {
-      const L = graph.lights[i];
-      if (!L.heads.length || Mhypot(L.x - px, L.z - pz) > 600) continue;
-      for (let hi = 0; hi < L.heads.length && activeHeadCount < MAX_HEADS; hi++) {
-        const hd = L.heads[hi], mx = hd.x, mz = hd.z, my = heightAt(mx, mz), yaw = hd.yaw, headIdx = activeHeadCount++;
-        headL[headIdx] = L; headA[headIdx] = hd.axis;
-        setM(poleMesh, headIdx, mx, my, mz, 0, yaw);
-        if (glbSignalReady) lampMesh.setMatrixAt(headIdx, _m4);
-        else {
-          const cY = Mcos(yaw), sY = Msin(yaw);
-          for (let b = 0; b < 3; b++) {
-            const lx = 1.95 + b * 0.4, lz = -0.16;
-            setM(lampMesh, headIdx * 3 + b, mx + lx * cY + lz * sY, my + 5.45, mz - lx * sY + lz * cY, 0, yaw);
-          }
+    const R2 = 422500, commitTag = streamer?.committedCount ?? 0;
+    _nearLights.length = 0;
+    for (let i = 0; i < lights.length; i++) {
+      const L = lights[i], d2 = (L[0] - px) ** 2 + (L[1] - pz) ** 2;
+      if (d2 <= R2) _nearLights.push([d2, L]);
+    }
+    _nearLights.sort((a, b) => a[0] - b[0]);
+
+    // Build local road segment spatial grid once per refresh for 0-intrusion shoulder snapping
+    let localGrid = null;
+    const localSegs = streamer?.roadSegsAround?.(px, pz, 680, 4);
+    if (localSegs?.length) {
+      localGrid = new Map();
+      for (let i = 0; i < localSegs.length; i++) {
+        const s = localSegs[i];
+        const gx0 = Mfloor((Mmin(s.ax, s.bx) - 24) / 80), gx1 = Mfloor((Mmax(s.ax, s.bx) + 24) / 80);
+        const gz0 = Mfloor((Mmin(s.az, s.bz) - 24) / 80), gz1 = Mfloor((Mmax(s.az, s.bz) + 24) / 80);
+        for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+          const k = cellKey(gx, gz); let a = localGrid.get(k); if (!a) localGrid.set(k, a = []); a.push(s);
         }
       }
-      count++;
     }
-    poleMesh.count = activeHeadCount; lampMesh.count = glbSignalReady ? activeHeadCount : activeHeadCount * 3;
-    poleMesh.instanceMatrix.needsUpdate = lampMesh.instanceMatrix.needsUpdate = true;
+    const clearPole = (mx, mz) => {
+      if (coverAt?.(mx, mz) === 3) return false;
+      if (graph.clearRoad && !graph.clearRoad(mx, mz)) return false;
+      if (localGrid) {
+        const segs = localGrid.get(cellKey(Mfloor(mx / 80), Mfloor(mz / 80)));
+        if (segs) for (let i = 0; i < segs.length; i++) {
+          const s = segs[i];
+          if (segProj(mx, mz, s.ax, s.az, s.bx, s.bz)[3] < (s.w * 0.5 + 1.05) ** 2) return false;
+        }
+      }
+      if (coll?.push) { _probe.x = mx; _probe.z = mz; if (coll.push(_probe, 0.55)) return false; }
+      return true;
+    };
+
+    for (let i = 0; i < _nearLights.length && activeHeadCount < MAX_HEADS; i++) {
+      const L = _nearLights[i][1];
+      if (!L[5] || L[8] !== commitTag) {
+        L[5] = placeIntersectionHeads(L[0], L[1], Matan2(L[2], L[3]), L[7] || 12, (L[6] & SIGNAL_FLAG.MAJOR_4WAY) !== 0, clearPole, L[5] || []);
+        L[8] = commitTag;
+      }
+      const hs = L[5];
+      if (!hs.length) continue;
+      for (let hi = 0; hi < hs.length && activeHeadCount < MAX_HEADS; hi++) {
+        const [ax, mx, mz, yaw] = hs[hi], gh = heightAt(mx, mz);
+        const sw = coll?.sidewalkAt?.(mx, mz), my = (sw > -1e8 && Mabs(sw - gh) < 2.2) ? sw : gh;
+        const h = activeHeadCount++;
+        headL[h] = L; headA[h] = ax;
+        const si = pickRoadSignIdx(mx, mz, yaw, roadSigns);
+        headSign[h] = si; signCells[h * 2] = si & 3; signCells[h * 2 + 1] = si >> 2;
+        const p4 = h * 4; headPose[p4] = mx; headPose[p4 + 1] = my; headPose[p4 + 2] = mz; headPose[p4 + 3] = yaw;
+        setM(poleMesh, h, mx, my, mz, 0, yaw);
+        signMesh.setMatrixAt(h, _m4);
+        if (glbSignalReady) lampMesh.setMatrixAt(h, _m4);
+        else for (let b = 0, cY = Mcos(yaw), sY = Msin(yaw); b < 3; b++) { const lx = 1.95 + b * 0.4; setM(lampMesh, h * 3 + b, mx + lx * cY - 0.16 * sY, my + 5.45, mz - lx * sY - 0.16 * cY, 0, yaw); }
+      }
+    }
+    lastLightCommit = commitTag;
+    poleMesh.count = signMesh.count = activeHeadCount; lampMesh.count = glbSignalReady ? activeHeadCount : activeHeadCount * 3;
+    poleMesh.instanceMatrix.needsUpdate = lampMesh.instanceMatrix.needsUpdate = signMesh.instanceMatrix.needsUpdate = signCellAttr.needsUpdate = true;
   }
 
   function updateLightColors() {
     if (!activeHeadCount) return;
+    const nt = uNight.value;
+    lastLightNight = nt;
     for (let i = 0; i < activeHeadCount; i++) {
-      const stCode = signalPhaseState(headL[i], simTime, headA[i]);
-      if (glbSignalReady) lampMesh.setColorAt(i, _phases[stCode]);
-      else for (let b = 0; b < 3; b++) lampMesh.setColorAt(i * 3 + b, _bulbs[stCode === 2 - b ? b + 1 : 0]);
+      const ph = signalPhaseState(headL[i], simTime, headA[i], _sigOut);
+      if (glbSignalReady) lampMesh.setColorAt(i, _sigCol.setRGB(ph.veh, ph.ped, nt));
+      else {
+        const c = ph.veh < 0.45 ? 0 : ph.veh < 0.65 ? 1 : 2;
+        for (let b = 0; b < 3; b++) lampMesh.setColorAt(i * 3 + b, _bulbs[c === 2 - b ? b + 1 : 0]);
+      }
     }
     lampMesh.instanceColor.needsUpdate = true;
   }
 
   function writeInstanceMatrix(ag) {
-    const im = meshes[ag.kind], m = ag.motion;
+    const im = ag.im, m = ag.motion;
     if (!ag.active) { m[12] = m[13] = NaN; return setM(im, ag.slot, 0, -9999, 0, 0, 0, _zeroScale); }
-    const pitch = m[10], yaw = m[9];
-    if (Object.is(pitch, m[12]) && Object.is(yaw, m[13])) {
-      const o = ag.slot * 16 + 12, a = im.instanceMatrix.array;
-      a[o] = m[4]; a[o + 1] = m[5]; a[o + 2] = m[6];
-      return;
-    }
-    m[12] = pitch; m[13] = yaw;
-    setM(im, ag.slot, m[4], m[5], m[6], pitch, yaw);
+    if (m[10] === m[12] && m[9] === m[13]) { const o = ag.slot * 16 + 12, a = im.instanceMatrix.array; a[o] = m[4]; a[o + 1] = m[5]; a[o + 2] = m[6]; return; }
+    m[12] = m[10]; m[13] = m[9]; setM(im, ag.slot, m[4], m[5], m[6], m[10], m[9]);
   }
 
   function initSpawn(px, pz) {
-    for (let i = 0; i < agents.length; i++) { spawnAgent(agents[i], px, pz, i + 1); writeInstanceMatrix(agents[i]); }
+    refreshViaducts(px, pz, 1);
+    for (let i = 0; i < agents.length; i++) spawnAgent(agents[i], px, pz, i + 1);
     for (const im of meshList) im.instanceMatrix.needsUpdate = true;
+    lastLightPx = px; lastLightPz = pz;
     refreshNearbyLights(px, pz); updateLightColors();
   }
 
   function nearestBus(pos, maxDist = 200) {
     let best = null, bd = maxDist;
-    for (const ag of agents) {
-      if (!ag.active || !ag.isBus) continue;
+    for (const ag of agents) if (ag.active && ag.isBus) {
       const d = Mhypot(ag.motion[4] - pos.x, ag.motion[6] - pos.z);
       if (d < bd) { bd = d; best = { agent: ag, dist: d, lineNo: ag.lineNo, lineName: ag.lineName, headwayMin: ag.headwayMin }; }
     }
@@ -506,102 +696,127 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
     if (ridingAgent) {
       const ag = ridingAgent, m = ag.motion; ridingAgent = null;
       const gx = m[4] - m[8] * 2.5, gz = m[6] + m[7] * 2.5;
-      st.pos.set(gx, surfY(ag.edge, gx, gz), gz); st.vy = 0; st.onGround = true;
-      onRideChange?.(false);
-      if (!forceOff) onToast?.(fmt(T.alight, { no: ag.lineNo }));
+      st.pos.set(gx, ag.edge?.ys ? m[5] : surfY(ag.edge, gx, gz, m[5], m[7], m[8]), gz); st.vy = 0; st.onGround = true;
+      onRideChange?.(false); if (!forceOff) onToast?.(fmt(T.alight, { no: ag.lineNo }));
       return false;
     }
     if (forceOff || st.mode !== 'walk') return false;
     const hit = nearestBus(st.pos, 16);
-    if (!hit) {
-      const far = nearestBus(st.pos, 600);
-      onToast?.(far ? fmt(T.near, { no: far.lineNo, name: far.lineName, dist: Mround(far.dist), hw: far.headwayMin }) : T.none);
-      return false;
-    }
-    ridingAgent = hit.agent; onRideChange?.(true);
-    onToast?.(fmt(T.board, { no: ridingAgent.lineNo, name: ridingAgent.lineName }));
+    if (!hit) { const far = nearestBus(st.pos, 600); onToast?.(far ? fmt(T.near, { no: far.lineNo, name: far.lineName, dist: Mround(far.dist), hw: far.headwayMin }) : T.none); return false; }
+    ridingAgent = hit.agent; onRideChange?.(true); onToast?.(fmt(T.board, { no: ridingAgent.lineNo, name: ridingAgent.lineName }));
     return true;
   }
 
-  function obstacleSpeed(m, ox, oz, radius, targetSpeed) {
-    const dx = ox - m[4], dz = oz - m[6], dist = Mhypot(dx, dz);
-    return dist < radius && dist > 0.1 && (dx * m[7] + dz * m[8]) / dist > 0.65 ? Mmin(targetSpeed, dist < 6.5 ? 0 : (dist - 5) * 1.1) : targetSpeed;
+  const obstacleSpeed = (m, ox, oy, oz, r, sp) => {
+    if (oy !== undefined && Mabs(oy - m[5]) > 3.5) return sp;
+    const dx = ox - m[4], dz = oz - m[6], d = Mhypot(dx, dz);
+    return d < r && d > 0.1 && (dx * m[7] + dz * m[8]) / d > 0.65 ? Mmin(sp, d < 6.5 ? 0 : (d - 5) * 1.1) : sp;
+  };
+
+  const edgeAgents = new Map(), edgeLists = [];
+  function addEdgeAgent(edge, index) {
+    let list = edgeAgents.get(edge);
+    if (!list) {
+      const slot = edgeAgents.size;
+      list = edgeLists[slot] ||= [];
+      list.length = 0;
+      edgeAgents.set(edge, list);
+    }
+    let end = list.length;
+    while (end > 0 && list[end - 1] > index) { list[end] = list[end - 1]; end--; }
+    list[end] = index;
   }
 
-  function advanceAgentSpeed(ag, e, dt, px, pz, playerCarPos) {
+  function advanceAgentSpeed(ag, e, dt, px, py, pz, pc) {
     const m = ag.motion;
-    let targetSpd = ag.maxSpeed;
+    let sp = ag.maxSpeed;
     if (ag.isBus && e.stopS > 0 && m[3] <= 0) {
-      const toStop = e.stopS - m[0];
-      if (toStop >= 0 && toStop < 18) {
-        if (toStop < 1.8) { m[2] = 3; m[3] = 28; m[1] = targetSpd = 0; if (ag === ridingAgent) onToast?.(fmt(T.stop, { stop: e.stopName, no: ag.lineNo })); }
-        else targetSpd = Mmin(targetSpd, Mmax(2.5, toStop * 0.6));
+      const s = e.stopS - m[0];
+      if (s >= 0 && s < 18) { if (s < 1.8) { m[2] = 3; m[3] = 28; m[1] = sp = 0; if (ag === ridingAgent) onToast?.(fmt(T.stop, { stop: e.sn, no: ag.lineNo })); } else sp = Mmin(sp, Mmax(2.5, s * 0.6)); }
+    }
+    if (e.el >= 0) {
+      const rem = e.L - m[0];
+      if (rem > 5 && rem < 30 && signalPhaseState(lights[e.el], simTime, e.ea, _sigOut).veh >= 0.45) {
+        sp = rem <= 11.2 ? 0 : Mmin(sp, (rem - 10) * 0.68);
       }
     }
-    if (e.endLight >= 0) {
-      const rem = e.totalLen - m[0];
-      if (rem > 5 && rem < 28 && signalPhaseState(graph.lights[e.endLight], simTime, e.endAxis) !== 0) {
-        const sd = rem - 10;
-        targetSpd = sd <= 1.2 ? 0 : Mmin(targetSpd, sd * 0.68);
-      }
-    }
-    if (ag !== ridingAgent) {
-      targetSpd = obstacleSpeed(m, px, pz, 13, targetSpd);
-      if (playerCarPos) targetSpd = obstacleSpeed(m, playerCarPos.x, playerCarPos.z, 14, targetSpd);
-    }
-    for (const o of agents) {
+    if (ag !== ridingAgent) { sp = obstacleSpeed(m, px, py, pz, 13, sp); if (pc) sp = obstacleSpeed(m, pc.x, pc.y, pc.z, 14, sp); }
+    for (const index of edgeAgents.get(e) || []) {
+      const o = agents[index];
       if (o === ag || !o.active || o.edge !== e) continue;
-      const gap = o.motion[0] - m[0], minGap = (ag.isBus || o.isBus) ? 14.5 : 10.5;
-      if (gap > 0 && gap < minGap + 8) targetSpd = gap < minGap ? 0 : Mmin(targetSpd, o.motion[1]);
+      const g = o.motion[0] - m[0], mg = ag.isBus || o.isBus ? 14.5 : 10.5;
+      if (g > 0 && g < mg + 8) sp = g < mg ? 0 : Mmin(sp, o.motion[1]);
     }
-    m[1] += (targetSpd - m[1]) * Mmin(1, dt * (targetSpd < m[1] ? 12 : 5.5));
-    if (m[1] < 0.05 && targetSpd === 0) m[1] = 0;
+    m[1] += (sp - m[1]) * Mmin(1, dt * (sp < m[1] ? 12 : 5.5));
+    if (m[1] < 0.05 && sp === 0) m[1] = 0;
     m[0] += m[1] * dt;
   }
 
   function updateAgentPose(ag, near = false) {
-    const m = ag.motion, edge = ag.edge;
-    placeOnEdge(edge, m);
-    const x = m[4], z = m[6], aheadX = x + m[7] * 1.8, aheadZ = z + m[8] * 1.8;
-    if (sampleTerrainPair && !edge.bridge && !(coll && near)) {
-      terrainPair[0] = x; terrainPair[1] = z; terrainPair[2] = aheadX; terrainPair[3] = aheadZ;
-      sampleTerrainPair(terrainPair);
-      const lift = roadLift(edge); terrainPair[0] += lift; terrainPair[1] += lift;
-    } else { terrainPair[0] = surfY(edge, x, z, m[5] || Infinity); terrainPair[1] = surfY(edge, aheadX, aheadZ, terrainPair[0]); }
-    m[5] = terrainPair[0];
-    const rise = terrainPair[1] - m[5];
-    if (!Object.is(m[11], rise)) { m[11] = rise; m[10] = -Matan2(rise, 1.8); }
+    const m = ag.motion, e = ag.edge;
+    sampleEdgeAt(e, m, _sampleOut);
+    const lo = Mmin(3.1, Mmax(0.8, e.w * (e.ys && e.w < 9 ? 0.15 : 0.22))), tx = _sampleOut[2], tz = _sampleOut[3];
+    const cx = _sampleOut[0], cz = _sampleOut[1], x = m[4] = cx - tz * lo, z = m[6] = cz + tx * lo;
+    if (m[7] !== tx || m[8] !== tz) { m[7] = tx; m[8] = tz; m[9] = Matan2(tx, tz); }
+    let rise;
+    if (e.ys) { m[5] = _sampleOut[4]; rise = _sampleOut[5] * 1.8; }
+    else {
+      const ax = x + tx * 1.8, az = z + tz * 1.8;
+      if (sampleTerrainPair && !e.bridge && !((coll || streamer) && near)) {
+        terrainPair[0] = x; terrainPair[1] = z; terrainPair[2] = ax; terrainPair[3] = az; sampleTerrainPair(terrainPair);
+        const l = roadLift(e); terrainPair[0] += l; terrainPair[1] += l;
+      } else {
+        const ref = ag._u ? Infinity : (m[5] || Infinity);
+        if (ag._u && (!streamer?.isChunkLoaded || streamer.isChunkLoaded(Mfloor(x / 500), Mfloor(z / 500)))) ag._u = false;
+        terrainPair[0] = surfY(e, x, z, ref, tx, tz, cx, cz);
+        terrainPair[1] = surfY(e, ax, az, terrainPair[0], tx, tz, cx + tx * 1.8, cz + tz * 1.8);
+      }
+      m[5] = terrainPair[0]; rise = terrainPair[1] - m[5];
+    }
+    rise = Mmax(-0.6, Mmin(0.6, rise));
+    if (m[11] !== rise) { m[11] = rise; m[10] = -Matan2(rise, 1.8); }
     writeInstanceMatrix(ag);
   }
 
   function update(dt, playerPos, playerCarPos) {
     uNight.value = todN();
-    if (!graph.edges.length || !playerPos || (st?.mode === 'fly' && st.flyVel?.lengthSq?.() > 784)) return;
+    if (!edges.length || !playerPos || (st?.mode === 'fly' && st.flyVel?.lengthSq?.() > 784)) return;
     simTime += dt;
-    const px = playerPos.x, pz = playerPos.z;
-    if ((lightRefreshT += dt) >= 0.25) {
-      lightRefreshT = 0;
-      if (!(Mhypot(px - lastLightPx, pz - lastLightPz) <= 120)) { lastLightPx = px; lastLightPz = pz; refreshNearbyLights(px, pz); }
+    const px = playerPos.x, py = playerPos.y, pz = playerPos.z;
+    refreshViaducts(px, pz);
+    const cc = streamer?.committedCount ?? 0;
+    if ((lightRefreshT += dt) >= 0.25 || uNight.value !== lastLightNight) {
+      if (lightRefreshT >= 0.25) lightRefreshT = 0;
+      if (!(Mhypot(px - lastLightPx, pz - lastLightPz) <= 100) || cc !== lastLightCommit) {
+        lastLightPx = px; lastLightPz = pz; refreshNearbyLights(px, pz); refreshViaducts(px, pz, 1);
+      }
       updateLightColors();
     }
+    edgeAgents.clear();
+    for (let i = 0; i < agents.length; i++) if (agents[i].active && agents[i].edge) addEdgeAgent(agents[i].edge, i);
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i], m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;
+      const edge = ag.active ? ag.edge : null;
       if (!ag.active || !ag.edge || d2 > 1822500) {
-        if (ag !== ridingAgent) { spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime)); writeInstanceMatrix(ag); continue; }
+        if (ag !== ridingAgent) {
+          spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime));
+          if (ag.edge && ag.edge !== edge) addEdgeAgent(ag.edge, i);
+          continue;
+        }
       }
       if (!ag.active || !ag.edge) continue;
       m[3] = Mmax(0, m[3] - dt);
       if (m[2] > 0) { m[2] = Mmax(0, m[2] - dt); m[1] = 0; writeInstanceMatrix(ag); }
       else {
-        const e = ag.edge;
-        advanceAgentSpeed(ag, e, dt, px, pz, playerCarPos);
-        if (m[0] >= e.totalLen) {
+        const e = edge;
+        advanceAgentSpeed(ag, e, dt, px, py, pz, playerCarPos);
+        if (m[0] >= e.L) {
           const next = chooseNextEdge(ag, e);
-          if (!next) spawnAgent(ag, px, pz, i + Mfloor(simTime * 7));
-          else { m[0] = Mmax(0, m[0] - e.totalLen); ag.edge = next; }
+          if (!next) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); if (ag.edge && ag.edge !== e) addEdgeAgent(ag.edge, i); continue; }
+          m[0] = Mmax(0, m[0] - e.L); ag.edge = next;
         }
-        if (!ag.edge) continue;
-        updateAgentPose(ag, d2 < 144400);
+        if (ag.edge !== e) addEdgeAgent(ag.edge, i);
+        updateAgentPose(ag, d2 < 810000);
       }
       if (ag === ridingAgent && st) { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; st.vy = 0; st.onGround = true; }
     }
@@ -611,22 +826,32 @@ else totalEmissiveRadiance+=k>4.5?mix(a,vC.rgb*2.5+.15,step(p.x,-.28))*float(len
   if (st?.pos) initSpawn(st.pos.x, st.pos.z);
 
   return {
-    root, graph, agents, update, nearestBus, toggleBusRide,
+    root, graph, agents, update, nearestBus, toggleBusRide, readySignals, readySignalGlb,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; initSpawn(pos.x, pos.z); },
+    setSimTime(t) { simTime = Number(t) || 0; uNight.value = todN(); updateLightColors(); return simTime; },
+    getSignalState() {
+      const heads = [];
+      for (let i = 0; i < activeHeadCount; i++) {
+        const L = headL[i], ax = headA[i], p4 = i * 4, ph = signalPhaseState(L, simTime, ax, { veh: 1, ped: 0 }), rs = roadSigns[headSign[i]];
+        heads.push({ x: headPose[p4], y: headPose[p4 + 1], z: headPose[p4 + 2], yaw: headPose[p4 + 3], ax, veh: ph.veh, ped: ph.ped, flags: L[6], offset: L[4], cx: L[0], cz: L[1], roadIdx: headSign[i], roadKo: rs?.[0] || '', roadEn: rs?.[1] || '' });
+      }
+      return { simTime, totalSignals: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, glbSignalReady, heads };
+    },
     get riding() { return ridingAgent ? { lineNo: ridingAgent.lineNo, lineName: ridingAgent.lineName } : null; },
     stats() {
-      let activeBuses = 0, activeCars = 0;
-      for (const a of agents) if (a.active) a.isBus ? activeBuses++ : activeCars++;
+      let activeBuses = 0, activeCars = 0, onViaduct = 0;
+      for (const a of agents) if (a.active) { a.isBus ? activeBuses++ : activeCars++; if (a.edge?.ys) onViaduct++; }
       return {
-        nodes: graph.nodes.length, edges: graph.edges.length,
-        hanBridgeEdges: graph.edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
-        lights: graph.lights.length, activeLights: activeHeadCount >> 1, busStops: graph.busStops.length,
+        nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
+        hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
+        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length,
         activeBuses, activeCars, riding: !!ridingAgent,
       };
     },
     dispose() {
       disposed = true; ridingAgent = null; scene.remove(root);
-      for (const o of [...meshList, poleMesh, lampMesh, ...Object.values(geometries), trafficMat, signalPoleMat, lampMat, glbLensMat]) o.dispose();
+      const ms = [...meshList, poleMesh, lampMesh, signMesh];
+      for (const o of [...ms, ...new Set(ms.map(m => m.geometry)), trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
     },
   };
 }

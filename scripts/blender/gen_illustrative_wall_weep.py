@@ -1,6 +1,7 @@
 """Generate an illustrative, unplaced Seoul retaining-wall drain insert.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_wall_weep.py
+Pass -- --chamfered-face to export the unplaced perimeter-chamfer variant.
 """
 import math
 import sys
@@ -46,18 +47,28 @@ def build_insert(profile):
 
 
 def main():
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    if args not in ([], ["--chamfered-face"]):
+        raise SystemExit("Expected no arguments or --chamfered-face after --")
+    chamfered = bool(args)
+    filename = ("seoul-wall-weep-illustrative-chamfered-face.glb"
+                if chamfered else FILENAME)
+    # Leave the outer envelope intact and ease only the visible perimeter.
+    face_edge = ((0.000, 0.140, CONCRETE, True),)
+    if chamfered:
+        face_edge = ((-0.006, 0.140, CONCRETE, True), (0.000, 0.134, CONCRETE, True))
     clear_scene()
     # Local +Z in glTF faces out from the wall. The concrete face lies at zero.
     mesh, colors = build_insert((
         (-0.100, 0.140, CONCRETE, True),
-        (0.000, 0.140, CONCRETE, True),
+        *face_edge,
         (0.000, 0.054, CONCRETE, False),
         (0.003, 0.053, PIPE, False),
         (0.003, 0.048, PIPE, False),
         (0.001, 0.046, BORE, False),
         (-0.080, 0.046, BACK, False),
     ))
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.84, metallic=0.0,
+    finalize_and_export(filename, mesh, colors, roughness=0.84, metallic=0.0,
                         illustrative=True)
 
 

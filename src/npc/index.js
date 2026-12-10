@@ -12,7 +12,7 @@ import './npc.css';
 
 const { hypot: hy, min, max, sin, cos, atan2, abs, round, floor, sqrt } = Math;
 // [ARCH-3g] 병합 NPC 메시: 다른 아키타입 정점은 셰이더 첫머리에서 클립 밖 한 점으로 보내고 반환(면적 0 → 래스터 없음, 본 텍스처 조회 생략)
-const fold = (sh, dec) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${dec}attribute float aKd;`).replace('void main() {', 'void main() {\nif(abs(aKd-aAnim.z)>.5){gl_Position=vec4(0,0,2,1);return;}'); };
+const fold = (sh, dec) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${dec}attribute float aKd;`).replace(/void\s+main\s*\(\s*\)\s*\{/, 'void main(){\nif(abs(aKd-aAnim.z)>.5){gl_Position=vec4(0,0,2,1);return;}'); };
 const MAX_VIS = 64, CORE_VIS = 14, CROWD_MAX = 40, CS = 500, D = document;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
 const show = (e, v) => { e.style.display = v ? 'block' : 'none'; }, cls = (e, c, v) => e?.classList.toggle(c, !!v);
@@ -448,24 +448,30 @@ export function createNpcManager(
     active = next; crowd = cr;
   }
 
-  function wayTarget(a) {
+  function cacheWayTarget(a) {
     const P = a.pts, nV = P.length >> 1, vi = cl(a.vi, 0, nV - 1);
-    if (a._tv === vi) return [a._tx, a._tz];
+    if (a._tv === vi) return;
     const i = vi * 2, vx = P[i], vz = P[i + 1]; let tx = vx, tz = vz;
     if (a.ln && nV > 1) {
       let j = cl(vi - (a.d || 1), 0, nV - 1) * 2; if (j === i) j = cl(vi + (a.d || 1), 0, nV - 1) * 2;
       const dx = (j < i ? vx - P[j] : P[j] - vx) * (a.d || 1), dz = (j < i ? vz - P[j + 1] : P[j + 1] - vz) * (a.d || 1), L = hy(dx, dz);
       if (L > .1) { const sx = vx - dz / L * a.ln, sz = vz + dx / L * a.ln; if (swOk(sx, sz, 2)) { tx = sx; tz = sz; } }
     }
-    return a._tv = vi, a._tx = tx, a._tz = tz, [tx, tz];
+    a._tv = vi; a._tx = tx; a._tz = tz;
   }
 
+  const availableWays = [], preferredWays = [];
   function advanceWay(a, cr) {
     const nV = a.pts.length >> 1, ni = a.vi + a.d;
     if (ni >= 0 && ni < nV) { a.vi = ni; a._tv = -1; return; }
-    const val = ((ni >= nV ? a.ch?.n1 : a.ch?.n0) || []).filter(l => hRd(l[0].tx, l[0].tz));
-    const pref = val.length > 1 ? val.filter(l => l[0] !== a.pCh) : val, use = pref.length ? pref : val;
+    availableWays.length = preferredWays.length = 0;
+    for (const l of (ni >= nV ? a.ch?.n1 : a.ch?.n0) || []) if (hRd(l[0].tx, l[0].tz)) {
+      availableWays.push(l);
+      if (l[0] !== a.pCh) preferredWays.push(l);
+    }
+    const use = preferredWays.length ? preferredWays : availableWays;
     const pick = use.length ? use[(a.hs0 + (a._st = (a._st || 0) + 1)) % use.length] : null;
+    availableWays.length = preferredWays.length = 0;
     if (pick) {
       a.pCh = a.ch; a.ch = pick[0]; a.pts = pick[0].p; a.zone = pick[0].zn;
       a.d = pick[1] ? -1 : 1; a.vi = pick[1] ? (a.pts.length >> 1) - 1 : 0; a._tv = -1;
@@ -527,7 +533,11 @@ export function createNpcManager(
       const dp = hy(a.x - px, ((a.y ?? py) - (playerPos.y || py)) * 2.2, a.z - pz);
       for (let i = 12; i < 15; i++) if (a[NK[i]] > 0) a[NK[i]] = max(0, a[NK[i]] - dt);
       const rw = !ride?.m && ride?.ag === a, g = !cr && isKid(a.npc) && a.npc.guardianUuid ? liveAct.get(a.npc.guardianUuid) : null, nV = a.pts.length >> 1;
-      const [tx, tz] = rw ? [px - 1.3, pz - 1.3] : g && !g.ab ? kidXY(g, a.ks) : wayTarget(a), rem = d2(tx, tz, a.x, a.z);
+      let tx, tz;
+      if (rw) { tx = px - 1.3; tz = pz - 1.3; }
+      else if (g && !g.ab) [tx, tz] = kidXY(g, a.ks);
+      else { cacheWayTarget(a); tx = a._tx; tz = a._tz; }
+      const rem = d2(tx, tz, a.x, a.z);
       const nc = a.talkT > 0 && a.w, spc = a.specT > 0, tk = !cr && open && sel?.uuid === a.npc.uuid, hl = a.hl && !ride, gr = a.grT > 0 && a.grW;
       const ps = !rw && (nc || spc || tk || hl || gr || (!cr && walking && dp < 2.8) || a.wt > 0 || (g && (g.talkT > 0 || g.grT > 0 || g.wt > 0)));
       let mv = false, lx = 0, lz = 0, lk = 0;
@@ -631,7 +641,51 @@ export function createNpcManager(
     // [ARCH-3g] 아키타입별 InstancedMesh(메인, 그림자 각 DC, 창동 중거리 6+6) → 병합 지오메트리 InstancedMesh 1개(메인 1 + 그림자 1).
     // 정점 aKd(아키타입) ≠ 인스턴스 aAnim.z면 정점 셰이더 첫머리에서 반환해 그리지 않는다(본 조회 생략). 그림자는 기존과 같은 기본 깊이 재질(본 애니메이션 없음)에 같은 접기만 더한 customDepthMaterial.
     // 보이는 시민 수십 명 × 병합 정점 수천 개라 정점 비용은 작다. 속성 형식이 예상과 다르면 기존 아키타입별 경로.
-    let gs = ars.map((a, idx) => { const [g, ...rest] = Object.values(loaded[idx]); rest.forEach(x => x.dispose()); return g; });
+    // 모든 시민 아키타입(머리 본 5) 정면에 귀여운 검은 점 눈 2개 추가 (추가 드로우 콜 0, GLB 해시 불변)
+    const addCuteEyes = g => {
+      if (!g?.attributes?.position || !g.attributes.normal || !g.attributes.color || !g.attributes.uv) return g;
+      const pos = g.attributes.position.array, uv = g.attributes.uv.array, nv0 = g.attributes.position.count;
+      let y0 = 9, y1 = -9;
+      for (let i = 0; i < nv0; i++) if ((Math.round(uv[i * 2]) >> 8) === 5) { const y = pos[i * 3 + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (!(y1 > y0 + .08)) return g;
+      const h = y1 - y0, eyeY = y0 + h * .44, dx = h * .135;
+      let zF = -9, xS = 0, xN = 0;
+      for (let i = 0; i < nv0; i++) {
+        if ((Math.round(uv[i * 2]) >> 8) !== 5) continue;
+        const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
+        if (abs(y - eyeY) < h * .14 && abs(x) < h * .22) { if (z > zF) zF = z; xS += x; xN++; }
+      }
+      if (zF < -1) return g;
+      const cx = xN ? xS / xN : 0, ez = zF + .003, rx = h * .044, ry = h * .05, rz = h * .028;
+      // 각 눈 = 6정점 8삼각형 작은 구슬(octahedron), 2개 = 12정점 16삼각형
+      const eP = new Float32Array(36), eN = new Float32Array(36), eC = new Float32Array(36), eU = new Float32Array(24), eI = [];
+      const D = [[0, 0, 1], [1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0], [0, 0, -1]];
+      const F = [[0, 1, 2], [0, 2, 3], [0, 3, 4], [0, 4, 1], [5, 2, 1], [5, 3, 2], [5, 4, 3], [5, 1, 4]];
+      for (let e = 0; e < 2; e++) {
+        const ex = cx + (e ? dx : -dx), b = e * 6;
+        for (let k = 0; k < 6; k++) {
+          const [ux, uy, uz] = D[k], v = b + k;
+          eP[v * 3] = ex + ux * rx; eP[v * 3 + 1] = eyeY + uy * ry; eP[v * 3 + 2] = ez + uz * rz;
+          eN[v * 3] = ux; eN[v * 3 + 1] = uy; eN[v * 3 + 2] = uz;
+          eC[v * 3] = .012; eC[v * 3 + 1] = .012; eC[v * 3 + 2] = .016;
+          eU[v * 2] = 5 * 256 + 5; eU[v * 2 + 1] = 1;
+        }
+        for (const [a, c2, d2] of F) eI.push(nv0 + b + a, nv0 + b + c2, nv0 + b + d2);
+      }
+      const catF = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
+      const g2 = new THREE.BufferGeometry();
+      g2.setAttribute('position', new THREE.BufferAttribute(catF(pos, eP), 3));
+      g2.setAttribute('normal', new THREE.BufferAttribute(catF(g.attributes.normal.array, eN), 3));
+      g2.setAttribute('color', new THREE.BufferAttribute(catF(g.attributes.color.array, eC), 3));
+      g2.setAttribute('uv', new THREE.BufferAttribute(catF(uv, eU), 2));
+      if (g.index) {
+        const oI = g.index.array, nI = new Uint32Array(oI.length + eI.length);
+        nI.set(oI); nI.set(eI, oI.length); g2.setIndex(new THREE.BufferAttribute(nI, 1));
+      }
+      g.dispose();
+      return g2;
+    };
+    let gs = ars.map((a, idx) => { const [g, ...rest] = Object.values(loaded[idx]); rest.forEach(x => x.dispose()); return g ? addCuteEyes(g) : g; });
     const AT = ['position', 'normal', 'color', 'uv'], cap = MAX_VIS * 2;
     if (gs.some(g => g) && gs.every(g => !g || AT.every(k => g.attributes[k]?.array instanceof Float32Array && !g.attributes[k].normalized))) {
       if (!gs.every(g => !g || g.index)) gs = gs.map(g => g?.index ? g.toNonIndexed() : g);

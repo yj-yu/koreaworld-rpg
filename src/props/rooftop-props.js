@@ -225,7 +225,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       }
     }
 
-    const placeFacade = (P, n, cx, cz, [slot, minE, dep, hw, maxR], q) => {
+    const placeFacade = (P, n, cx, cz, [slot, minE, dep, hw, maxR], q, w) => {
       if (!meshes[slot] || meshes[slot].count >= meshes[slot].instanceMatrix.count) return;
       // [BLDG-C83] cs: 다세대(q)의 편의점 정면(18),상업 차양(5) — slot % 13 == 5인 슬롯은 FAC 중 이 둘뿐(4*6,17은 아님). 상가 띠 없는 면은 점수 +99(상가 띠 면이 있으면 그리로 옮김, C83 A), 끝내 상가 띠 면이 아니면 같은 자리에 빌라 현관(C82*C83 B)
       const cs = q && slot % 13 == 5, shK = (x, z) => sh.has(Mround(x * 5) * 1e6 + Mround(z * 5));
@@ -240,7 +240,12 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         const fx = mx + nx * dep, fz = mz + nz * dep, wx = nz * hw, wz = nx * hw;
         // [BLDG-C81b] hit(d): 변 중점에서 바깥 d m, 좌우 ±hw 세 점 중 건물 안이 있나 — 원래 앞 가림 검사(d = dep, 같은 식,같은 순서 → 결과 동일)를 현관 깊이 탐침과 공용
         const hit = d => [-1, 0, 1].some(k => inR(mx + nx * d - wx * k, mz + nz * d + wz * k));
-        if (coverAt(fx, fz) == 3 || !far(avoid, fx, fz, 5.5) || !far(fp, mx, mz, 3.4) || !far(bikes, fx, fz, 4.5) || hit(dep)) continue;
+        // [BLDG-B99] 빌라 현관(17),편의점 정면(18),cs: 앞 가림 검사를 깊이 탐침 시작(1.55m)까지 — 이웃 벽이 1.35~1.55m면 축소 못 하고 1배로 남아 통로 0.3m 미만(전수 1/4 표본 1,573/47,627)이던 면은 후보에서 뺌
+        if (coverAt(fx, fz) == 3 || !far(avoid, fx, fz, 5.5) || !far(fp, mx, mz, 3.4) || !far(bikes, fx, fz, 4.5) || hit(slot > 16 || cs ? slot > 17 && !cs ? 2.15 : 1.55 : dep) || slot == 6 && [-.6, 0, .6].some(k => inR(mx + nx * 1.5 + nz * k, mz + nz * 1.5 - nx * k))) continue;
+        // [BLDG-B102] 한옥 대문(6): 문 폭(가운데 ±0.6m) 앞 1.5m(깊이 0.91 + 통로 0.6)에 이웃 벽이면 그 면은 뺌 — 통로 0.6m 미만(진짜 막힘, 1/4 표본 89/527)만. 0.6~0.9m 통로는 실제 북촌 골목 폭과 맞아 그대로(리드 결정, C85 축소 탐침 무변)
+        // [BLDG-B99] w(아파트,학교,업무 동): civic 담 변(src/civic-props.js A22 — 12m+ 변 중점 바깥 4.5m에서 2m 안 길)은 후보에서 뺌 — 담(벽 바깥 1.5m)이 캐노피,편의점 앞을 가로지르던 것(1/4 표본 담 가로지름 846 중 아파트,학교 779)
+        // [BLDG-B100] 길은 civic onRoad와 같은 c ≤ 7(segs는 c ≤ 5라 작은 길 앞 아파트 캐노피 담 90 남던 것), w = 변 최소 길이(아파트, 학교, 업무 12 / 한옥 대문 동 8 — civic A26 k=2 낮은 집 담, 대문 앞 담 27)
+        if (w && L >= w && streamer.roadSegsAround(mx + nx * 4.5, mz + nz * 4.5, 12, 7).some(s => rd(mx + nx * 4.5, mz + nz * 4.5, s) < 2)) continue;
         let minR = 99;
         // [BLDG-C80b] 다세대(q = k 2) 면 역할: 워커 무창 측벽(C76b*C77b — 25*75% 두 점 바깥 2m 또는 4m가 건물 안)과 같은 판정이면 점수 +99 → 빌라 현관,편의점 정면,차양은 쓸 만한 다른 면이 있으면 그 면으로, 없으면 원래 면 유지(현관 수 불변). 점수 < 40이라 다른 면끼리,맞벽면끼리 순서는 그대로
         const pw = q && [2, 4].some(o => [.25, .75].every(t => inR(ax + ex * t + nx * o, az + ez * t + nz * o)));
@@ -288,8 +293,9 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const hv = Mabs(Msin(cx + cz * 7) * 997) % 1;
       const inBuk = cx > -1200 && cx < 1700 && cz > -2500 && cz < -450;
 
-      const fa = d < 260 && FAC[h >= 28 && !b.pil ? hv < .28 ? 4 : 0 : h >= 8 && h < 28 && !b.pil && hv < .72 ? hv < .36 ? 4 : 1 : h >= 6.5 && h <= 17 && !b.pil && !b.ridge && b.x1 - b.x0 <= 28 && b.z1 - b.z0 <= 28 && !(h < 8 && inBuk) ? 3 : h < 8 && hv < .62 && inBuk ? 2 : 5]; // [BLDG-C95] 출력 동일 축약: else-if 네 호출 → 색인 하나(FAC[5] = undefined → 호출 없음)
-      fa && placeFacade(P, n, cx, cz, fa, b.k == 2);
+      // [BLDG-B99] K: 아파트(k 1),학교(4),업무(7) 동은 편의점 정면(18) 대신 유리 캐노피(4) — 이 동들 길 쪽 변엔 civic 담(1.5m),업무 캐노피(5×3m)가 서서 편의점 앞을 막던 것(1/4 표본 509/8,803, 98%가 이 셋)
+      const K = b.k % 3 != 1, fa = d < 260 && FAC[h >= 28 && !b.pil ? hv < .28 && K ? 4 : 0 : h >= 8 && h < 28 && !b.pil && hv < .72 ? hv < .36 ? K ? 4 : 0 : 1 : h >= 6.5 && h <= 17 && !b.pil && !b.ridge && b.x1 - b.x0 <= 28 && b.z1 - b.z0 <= 28 && !(h < 8 && inBuk) ? 3 : h < 8 && hv < .62 && inBuk ? 2 : 5]; // [BLDG-C95] 출력 동일 축약: else-if 네 호출 → 색인 하나(FAC[5] = undefined → 호출 없음)
+      fa && placeFacade(P, n, cx, cz, fa, b.k == 2, K ? fa == FAC[2] && 8 : 12);
 
       if (b.ridge || h < 22) continue;
       let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;

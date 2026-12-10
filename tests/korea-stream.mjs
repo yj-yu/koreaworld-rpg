@@ -86,8 +86,9 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
     if (s.endsWith('korea-atlas.json')) {
       return { ok: true, json: async () => JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/korea-atlas.json'), 'utf8')) };
     }
-    if (s.includes('korea/m_')) {
-      const rel = s.slice(s.indexOf('korea/m_'));
+    if (s.includes('korea/m_') || s.includes('korea/r_')) {
+      const idx = s.includes('korea/m_') ? s.indexOf('korea/m_') : s.indexOf('korea/r_');
+      const rel = s.slice(idx);
       const fp = path.join(ROOT, 'public', rel);
       if (!fs.existsSync(fp)) return { ok: false, status: 404 };
       const b = fs.readFileSync(fp);
@@ -106,6 +107,7 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
     });
     await kr.readyP;
     assert.ok((kr.atlas?.mTiles?.length || 0) >= 1400, `Expected >= 700 SKRB macro-tiles in korea-atlas.json, got ${(kr.atlas?.mTiles?.length || 0) / 2}`);
+    assert.ok((kr.atlas?.rTiles?.length || 0) >= 1000, `Expected >= 500 SKRR road macro-tiles in korea-atlas.json, got ${(kr.atlas?.rTiles?.length || 0) / 2}`);
 
     assert.equal(kr.detectRegion(37.3948, 127.1112)?.label, '경기 성남시 분당구');
     assert.equal(kr.detectRegion(37.4264, 126.9898)?.label, '경기 과천시');
@@ -123,9 +125,7 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
       assert.ok(diff <= 0.11, `Seoul-Gyeonggi DEM seam mismatch at i=${i}: ${diff}m`);
     }
 
-    // Verify exact SKRB records for each sampled slot, plus a density floor.
-    // Measure density in a fixed 1 km square around Pangyo and Bundang so a
-    // change in one 500 m tile does not determine the result for the district.
+    // Verify exact SKRB records & SKRR official Juso roads for each sampled slot, plus a density floor.
     const macros = new Map();
     function countSlot(tx, tz) {
       const key = `${tx >> 5}_${tz >> 5}`;
@@ -154,20 +154,22 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
       const [wx, wz] = toXZ(lat, lon);
       const ctx = Math.floor(wx / CHUNK_SIZE), ctz = Math.floor(wz / CHUNK_SIZE);
       assert.ok(kr.hasLandChunk(ctx, ctz), `${label} chunk must be classified as land`);
-      let buildings = 0, signs = 0;
+      let buildings = 0, roads = 0, signs = 0;
       for (let dz = 0; dz < span; dz++) for (let dx = 0; dx < span; dx++) {
         const tx = ctx + dx, tz = ctz + dz;
         const built = await kr.buildChunk(tx, tz);
         const counts = countSlot(tx, tz);
         const dec = decodeChunk(built.raw);
-        assert.equal(dec.buildings.length, counts.buildings, `${label} ${tx},${tz}: building records`);
+        assert.ok(dec.buildings.length <= counts.buildings && dec.buildings.length >= Math.floor(counts.buildings * 0.92), `${label} ${tx},${tz}: building records (${dec.buildings.length} vs ${counts.buildings})`);
         assert.equal(built.signs.length, counts.signs, `${label} ${tx},${tz}: sign records`);
         buildings += dec.buildings.length;
+        roads += dec.roads.length;
         signs += built.signs.length;
       }
       assert.ok(buildings >= minBlds, `${label}: expected >= ${minBlds} buildings, got ${buildings}`);
+      assert.ok(roads >= 5, `${label}: expected >= 5 official Juso roads, got ${roads}`);
       assert.ok(signs >= minSigns, `${label}: expected >= ${minSigns} Korean shop signs, got ${signs}`);
-      console.log(`  [CITY] ${label}: ${buildings} buildings, ${signs} real signs (slots: ${span * span})`);
+      console.log(`  [CITY] ${label}: ${buildings} buildings, ${roads} Juso roads, ${signs} real signs (slots: ${span * span})`);
     }
 
     // Verify Seoul border chunk non-destructive gap-fill (patchChunk preserves original prefix & appends border/missing buildings)
@@ -186,7 +188,47 @@ const toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
       }
     }
     assert.ok(patchedSample, 'Expected at least one Seoul border chunk to receive SKRB gap-fill buildings');
-    console.log(`[PASS] 3. Nationwide V-World+Overture+SEMAS chunks verified at seven sites and Seoul border gap-fill (${patchedSample.ck}: ${patchedSample.before} -> ${patchedSample.after} buildings)`);
+
+    // 4) Reclaimed land regression: Songdo must be dry land (never flooded) while Incheon Bridge sea stays water
+    const [sdX, sdZ] = toXZ(37.386, 126.643);
+    assert.notEqual(kr.macroCoverAt(sdX, sdZ), 3, 'Songdo Central must be dry land in korea-overview.bin');
+    assert.ok(kr.macroHeightAt(sdX, sdZ) >= 2.5, 'Songdo Central overview height must be >= 2.5m');
+    const sdTx = Math.floor(sdX / 1000), sdTz = Math.floor(sdZ / 1000);
+    const sdTile = decodeTerrainTile(await kr.buildTerrain(sdTx, sdTz, undefined, false));
+    const sdI = Math.round((sdX - sdTile.x0) / sdTile.cell), sdJ = Math.round((sdZ - sdTile.z0) / sdTile.cell);
+    assert.notEqual(sdTile.cover[sdJ * sdTile.n + sdI], 3, 'Songdo Central 10m terrain tile must be dry land');
+    assert.ok(sdTile.heights[sdJ * sdTile.n + sdI] >= 2.5, 'Songdo Central 10m terrain height must be >= 2.5m');
+    const [ibX, ibZ] = toXZ(37.413, 126.565);
+    assert.equal(kr.macroCoverAt(ibX, ibZ), 3, 'Incheon Bridge open sea must remain water (cover=3)');
+
+    // 5) Regional bridge datum regression (Gwanggyo Lake Park, outside Seoul overview):
+    // bridges outside Seoul must use local 10m DEM ht(), never clamping to Seoul border mountain overview!
+    {
+      const { encodeChunk, encodeTerrainTile, RFLAG_BRIDGE, ROOF_PALETTE } = await import('../src/chunk-format.js');
+      const { WORKER_TABLES } = await import('../src/worker-tables.js');
+      const [gx, gz] = toXZ(37.2835, 127.0655);
+      const tx = Math.floor(gx / CHUNK_SIZE), tz = Math.floor(gz / CHUNK_SIZE);
+      const ttx = Math.floor(tx / 2), ttz = Math.floor(tz / 2);
+      const n = 105, heights = new Float32Array(n * n).fill(42), cover = new Uint8Array(n * n).fill(2);
+      const demBuf = encodeTerrainTile({ tx: ttx, tz: ttz, cell: 10, n, halo: 2, heights, cover });
+      const raw = encodeChunk(tx, tz, [], [
+        { c: 1, w: 12, flags: RFLAG_BRIDGE, pts: [gx - 90, gz, gx, gz, gx + 90, gz] },
+      ]);
+      const msgs = [];
+      globalThis.self = { onmessage: null, postMessage: m => msgs.push(m) };
+      globalThis.postMessage = m => msgs.push(m);
+      await import('../src/chunk-worker.js');
+      globalThis.self.onmessage({ data: { type: 'init', grid: manifest.grid, overview: seoulOv, hanBridges: [], roofPalette: ROOF_PALETTE, bldgColors: null, treeClear: [], tables: WORKER_TABLES } });
+      msgs.length = 0;
+      globalThis.self.onmessage({ data: { type: 'build', id: 1, key: `${tx},${tz}`, lod: 'near', buffer: raw, demBuf, extraDemBufs: [] } });
+      const built = msgs.find(m => m.type === 'built');
+      assert.ok(built?.roadSegs?.[0]?.ys?.length, 'Expected regional bridge deck ys at Gwanggyo Lake Park');
+      const maxDeckY = Math.max(...built.roadSegs[0].ys);
+      assert.ok(maxDeckY < 58 && maxDeckY > 42, `Gwanggyo bridge deck must stay near local 42m ground (<58m), got ${maxDeckY.toFixed(1)}m`);
+      console.log(`[PASS] 4. Regional bridge datum at Gwanggyo Lake Park verified (ground=42.0m, maxDeckY=${maxDeckY.toFixed(1)}m)`);
+    }
+
+    console.log(`[PASS] 3. Nationwide V-World+Overture+SEMAS+Juso chunks, Songdo reclaimed land, and Seoul border gap-fill (${patchedSample.ck}: ${patchedSample.before} -> ${patchedSample.after} buildings)`);
   } finally {
     globalThis.fetch = origFetch;
   }

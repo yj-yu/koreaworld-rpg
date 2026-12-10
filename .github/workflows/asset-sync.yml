@@ -1,0 +1,54 @@
+name: Sync art/local-assets into main
+# 로컬 시각 개선 루프가 art/local-assets에 푸시하면 main에 자동 병합한다.
+# 병합 충돌이나 빠른 검사 실패 시 main은 건드리지 않고 실패로 끝난다.
+on:
+  push:
+    branches: [art/local-assets]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: asset-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Merge art/local-assets into main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin art/local-assets
+          if git merge-base --is-ancestor origin/art/local-assets HEAD; then
+            echo "already merged"; echo "SKIP=1" >> "$GITHUB_ENV"; exit 0
+          fi
+          git merge --no-edit origin/art/local-assets
+          node scripts/strip-middle-dot.mjs
+          git add -A
+          git diff --cached --quiet || git commit -m "docs: 인계 기록 가운뎃점(U+00B7)을 쉼표로 교체 (자동)"
+      - name: Quick checks
+        if: env.SKIP != '1'
+        run: |
+          npm ci --no-audit --no-fund
+          node scripts/contrib.mjs check --sync
+          node tests/community-oss.mjs
+          npm run perf:quick
+      - name: Push main and deploy Pages
+        if: env.SKIP != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push origin HEAD:main
+          gh workflow run pages.yml --ref main

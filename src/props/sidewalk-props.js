@@ -139,7 +139,7 @@ ${ext.emissive || ''}`);
 
 export function createSidewalkProps({
   scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec,
-  streetlights = null, busStops = null, getHubs = () => null,
+  streetlights = null, busStops = null, getHubs = () => null, treeClear = [],
 }) {
   const uGlow = { value: 0 };
   const mat = buildMaterial(uGlow);
@@ -165,7 +165,7 @@ export function createSidewalkProps({
     }
     placed = placeSidewalkProps({
       roads: streamer.roadWaysAround(x, z, radius + 60), cx: x, cz: z, R: radius,
-      heightAt, coverAt, isBlocked, avoid: facilityAvoid(streetlights, busStops, hubsRaw), hubs,
+      heightAt, coverAt, isBlocked, avoid: facilityAvoid(streetlights, busStops, hubsRaw), hubs, treeClear,
       max: { bollards: MAX.bollards, fences: MAX.fences, hydrants: 260, trees: MAX.fixtures - 260 },
     });
     placed.bollards.forEach((p, i) => bollards.setMatrixAt(i, matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z)));

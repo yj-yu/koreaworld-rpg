@@ -1,7 +1,21 @@
 """Generate a standalone, illustrative Seoul park bench (front faces glTF +Z).
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_bench.py
+Append `-- --armrest-caps` to export the capped variant.
+Append `-- --center-back-support` to export the center-supported variant.
+Append `-- --rounded-seat-edge` to export the rounded front slat variant.
+Append `-- --seat-support-cap` to export the capped center seat support variant.
+Append `-- --back-post-caps` to export the capped backrest post variant.
+Append `-- --matte-timber` to export a drier timber finish.
+Append `-- --rounded-foot-plates` to export radiused steel mounting plates.
+Append `-- --relieved-foot-plates` to export mounting plates with a lower bevel.
+Append `-- --button-head-seat-fasteners` to export rounded seat fasteners.
+Append `-- --button-head-back-fasteners` to export rounded backrest fasteners.
+Append `-- --front-stretcher-gussets` to export the braced front frame.
+Append `-- --eased-back-slats` to round the two lower backrest slats.
+Append `-- --stainless-fasteners` to distinguish satin fasteners from the coated frame.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -18,18 +32,78 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "park-bench-illustrative-slats.glb"
+CAPPED_FILENAME = "park-bench-illustrative-armrest-caps.glb"
+SUPPORTED_FILENAME = "park-bench-illustrative-center-back-support.glb"
+ROUNDED_SEAT_FILENAME = "park-bench-illustrative-rounded-seat-edge.glb"
+SEAT_SUPPORT_CAP_FILENAME = "park-bench-illustrative-seat-support-cap.glb"
+BACK_POST_CAPS_FILENAME = "park-bench-illustrative-back-post-caps.glb"
+MATTE_TIMBER_FILENAME = "park-bench-illustrative-matte-timber.glb"
+ROUNDED_FEET_FILENAME = "park-bench-illustrative-rounded-foot-plates.glb"
+RELIEVED_FEET_FILENAME = "park-bench-illustrative-relieved-foot-plates.glb"
+BUTTON_HEAD_FILENAME = "park-bench-illustrative-button-head-seat-fasteners.glb"
+BACK_BUTTON_HEAD_FILENAME = "park-bench-illustrative-button-head-back-fasteners.glb"
+FRONT_GUSSETS_FILENAME = "park-bench-illustrative-front-stretcher-gussets.glb"
+EASED_BACK_SLATS_FILENAME = "park-bench-illustrative-eased-back-slats.glb"
+STAINLESS_FASTENERS_FILENAME = "park-bench-illustrative-stainless-fasteners.glb"
 WOOD = (
     (0.57, 0.37, 0.22),
     (0.59, 0.39, 0.23),
     (0.55, 0.35, 0.21),
     (0.58, 0.38, 0.22),
 )
+END_GRAIN = {
+    color: tuple(channel * factor for channel, factor in zip(color, (0.84, 0.82, 0.81)))
+    for color in WOOD
+}
+TIMBER_COLORS = set(WOOD) | set(END_GRAIN.values())
 COATED_STEEL = (0.22, 0.23, 0.23)
+MOLDED_CAP = (0.13, 0.14, 0.14)
 FOOT_PLATE = (0.26, 0.27, 0.27)
 FOOT_PLATE_AT_GRADE = (0.19, 0.20, 0.20)
 FASTENER = (0.29, 0.29, 0.28)
 SOCKET_FLOOR = (0.15, 0.15, 0.15)
 ANCHOR_HEAD = (0.43, 0.44, 0.43)
+WASHER = (0.34, 0.35, 0.35)
+STAINLESS_COLORS = {
+    FASTENER: (0.57, 0.57, 0.56),
+    SOCKET_FLOOR: (0.26, 0.26, 0.26),
+    ANCHOR_HEAD: (0.66, 0.67, 0.66),
+    WASHER: (0.60, 0.61, 0.61),
+}
+
+
+def make_rounded_foot_plate(x, y, *, relieved=False):
+    """Carry the corner radius through the bevels and keep a flat bearing face."""
+    plate = bmesh.new()
+    half_width, half_depth = 0.0425, 0.045
+    radius = 0.009
+    corner_centers = (
+        (half_width - radius, half_depth - radius),
+        (radius - half_width, half_depth - radius),
+        (radius - half_width, radius - half_depth),
+        (half_width - radius, radius - half_depth),
+    )
+    rings = []
+    lower_rings = ((0, 0.003), (0.004, 0)) if relieved else ((0, 0),)
+    for height, inset in (*lower_rings, (0.009, 0), (0.012, 0.003)):
+        ring = []
+        for corner, (center_x, center_y) in enumerate(corner_centers):
+            for segment in range(4):
+                angle = math.pi * (corner + segment / 3) / 2
+                ring.append(plate.verts.new((
+                    x + center_x + (radius - inset) * math.cos(angle),
+                    y + center_y + (radius - inset) * math.sin(angle),
+                    height,
+                )))
+        rings.append(ring)
+
+    plate.faces.new(list(reversed(rings[0])))
+    for lower, upper in zip(rings, rings[1:]):
+        for index in range(len(lower)):
+            following = (index + 1) % len(lower)
+            plate.faces.new((lower[index], lower[following], upper[following], upper[index]))
+    plate.faces.new(rings[-1])
+    return plate
 
 
 def add_rail(mesh, colors, start, end, width):
@@ -44,70 +118,199 @@ def add_rail(mesh, colors, start, end, width):
     add_part(mesh, colors, rail, COATED_STEEL)
 
 
-def add_slat(mesh, colors, dims, position, color, rotation=None, *, chamfer=0.004, segments=1):
+def add_tube_cap(mesh, colors, end, tube_width, rotation=None):
+    """Seat a chamfered polymer cap just inside the steel tube outline."""
+    width = tube_width - 0.001
+    # Bury 1 mm into the sealed tube proxy and expose 5 mm.
+    offset = (0, -0.002, 0) if rotation is None else rotation @ Vector((0, -0.002, 0))
+    center = tuple(coordinate + delta for coordinate, delta in zip(end, offset))
+    cap = make_box(width, 0.006, width, center, rotation)
+    bmesh.ops.bevel(cap, geom=list(cap.edges), offset=0.0018, segments=1, affect='EDGES')
+    add_part(mesh, colors, cap, MOLDED_CAP)
+
+
+def add_stretcher_gusset(mesh, colors, leg_x, depth_edges, rail_height):
+    """Bridge a stretcher and leg with an inset steel plate."""
+    plate = bmesh.new()
+    inward = -math.copysign(1, leg_x)
+    # Both square edges overlap their tubes. Clip the exposed tip.
+    profile = (
+        (0.012, rail_height - 0.100),
+        (0.012, rail_height),
+        (0.132, rail_height),
+        (0.132, rail_height - 0.011),
+    )
+    front, rear = [
+        [plate.verts.new((leg_x + inward * offset, y, z)) for offset, z in profile]
+        for y in depth_edges
+    ]
+    plate.faces.new(front)
+    plate.faces.new(list(reversed(rear)))
+    for index in range(len(profile)):
+        following = (index + 1) % len(profile)
+        plate.faces.new((front[index], rear[index], rear[following], front[following]))
+    bmesh.ops.recalc_face_normals(plate, faces=list(plate.faces))
+    add_part(mesh, colors, plate, COATED_STEEL)
+
+
+def add_slat(mesh, colors, dims, position, color, rotation=None, *,
+             chamfer=0.004, segments=1, grain_axis=0):
     slat = make_box(*dims, position, rotation)
     bmesh.ops.bevel(slat, geom=list(slat.edges), offset=chamfer,
                    segments=segments, profile=0.5, affect='EDGES')
+    first_vertex = len(mesh.verts)
     add_part(mesh, colors, slat, color)
+    mesh.verts.ensure_lookup_table()
+    # Tint only the cut ends. The existing bevel interpolates into the long faces.
+    axis = Vector((float(grain_axis == 0), float(grain_axis == 1), 0))
+    if rotation is not None:
+        axis = rotation @ axis
+    center = Vector(position)
+    end = dims[grain_axis] / 2
+    for index in range(first_vertex, len(mesh.verts)):
+        vertex = mesh.verts[index]
+        distance = abs((vertex.co - center).dot(axis))
+        if math.isclose(distance, end, abs_tol=1e-6):
+            colors[vertex] = END_GRAIN[color]
 
 
-def add_seat_fastener(mesh, colors, x, y, surface_z):
-    """Model a low-profile head with a blind hex socket above the timber."""
+def add_socket_head(mesh, colors, surface, orientation=None, *, button_head=False):
+    """Model a low-profile fastener with a blind hex socket."""
     head = bmesh.new()
+    x, y, surface_z = surface if orientation is None else (0, 0, 0)
     rings = []
-    for radius, height in ((0.009, -0.001), (0.007, 0.002),
-                           (0.0035, 0.002), (0.0035, 0.0008)):
-        rings.append([
-            head.verts.new((x + radius * math.cos(angle),
-                            y + radius * math.sin(angle), surface_z + height))
-            for angle in (math.tau * side / 6 for side in range(6))
-        ])
+    sides = 12 if button_head else 6
+    shoulder = ((0.009, 0.0003), (0.0075, 0.0018), (0.005, 0.002)) if button_head else (
+        (0.007, 0.002),
+    )
+    profile = ((0.009, -0.001), *shoulder, (0.0035, 0.002), (0.0035, 0.0008))
+    for index, (radius, height) in enumerate(profile):
+        ring = []
+        for side in range(sides):
+            angle = math.tau * side / sides
+            # Keep the socket flats straight with a midpoint on each hex edge.
+            midpoint = button_head and index >= len(profile) - 2 and side % 2
+            distance = radius * math.cos(math.pi / 6) if midpoint else radius
+            ring.append(head.verts.new((x + distance * math.cos(angle),
+                                        y + distance * math.sin(angle), surface_z + height)))
+        rings.append(ring)
     for outer, inner in zip(rings, rings[1:]):
-        for side in range(6):
-            next_side = (side + 1) % 6
+        for side in range(sides):
+            next_side = (side + 1) % sides
             head.faces.new((outer[side], outer[next_side], inner[next_side], inner[side]))
     head.faces.new(rings[-1])
-    add_part(mesh, colors, head, FASTENER)
+    if orientation is not None:
+        for vertex in head.verts:
+            vertex.co = surface + orientation @ vertex.co
+    # Smooth the crown while keeping the recessed drive walls flat.
+    add_part(mesh, colors, head, FASTENER, smooth=button_head)
+    if button_head:
+        mesh.faces.ensure_lookup_table()
+        for index in range(len(mesh.faces) - sides - 1, len(mesh.faces)):
+            mesh.faces[index].smooth = False
     mesh.verts.ensure_lookup_table()
     vertex_count = len(mesh.verts)
     for index in range(vertex_count - len(rings[-1]), vertex_count):
         colors[mesh.verts[index]] = SOCKET_FLOOR
 
 
-def add_back_fastener(mesh, colors, slat_center, rotation, x):
-    head = bmesh.new()
-    bmesh.ops.create_cone(head, cap_ends=True, segments=8,
-                          radius1=0.0085, radius2=0.0065, depth=0.004)
-    # Sink the base 1 mm into the slat and follow its tilted front face.
-    center = Vector(slat_center) + rotation @ Vector((x, -0.017, 0))
+def add_domed_cap_nut(mesh, colors, center, orientation):
+    """Model an illustrative acorn nut with a hex wrenching base."""
+    directions = [
+        Vector((math.cos(math.tau * side / 12), math.sin(math.tau * side / 12), 0))
+        for side in range(12)
+    ]
+    dome_radius = 0.0085
+
+    def vertex(position):
+        result = mesh.verts.new(center + orientation @ position)
+        colors[result] = ANCHOR_HEAD
+        return result
+
+    def ring(radius, height, hexagonal=False):
+        return [
+            vertex(direction * (radius * math.cos(math.pi / 6) if hexagonal and side % 2
+                                else radius) + Vector((0, 0, height)))
+            for side, direction in enumerate(directions)
+        ]
+
+    # The open base is buried in the washer. Midpoints keep the hex flats
+    # straight while matching the vertex count of the circular crown.
+    rings = [ring(0.013, -0.004, True), ring(0.013, 0.0005, True)]
+    rings.extend(
+        ring(dome_radius * math.cos(angle), 0.002 + dome_radius * math.sin(angle))
+        for angle in (0, math.pi / 6, math.pi / 3)
+    )
+    for index, (lower, upper) in enumerate(zip(rings, rings[1:])):
+        for side in range(12):
+            following = (side + 1) % 12
+            face = mesh.faces.new((lower[side], lower[following], upper[following], upper[side]))
+            face.smooth = index >= 2
+    tip = vertex(Vector((0, 0, 0.002 + dome_radius)))
+    for side in range(12):
+        mesh.faces.new((rings[-1][side], rings[-1][(side + 1) % 12], tip)).smooth = True
+
+
+def add_back_fastener(mesh, colors, slat_center, rotation, x, *, capped, button_head):
     orientation = rotation @ Matrix.Rotation(math.pi / 2, 3, 'X')
-    for vertex in head.verts:
-        vertex.co = center + orientation @ vertex.co
-    bmesh.ops.recalc_face_normals(head, faces=list(head.faces))
-    add_part(mesh, colors, head, FASTENER)
+    if capped or button_head:
+        surface = Vector(slat_center) + rotation @ Vector((x, -0.016, 0))
+        add_socket_head(mesh, colors, surface, orientation, button_head=button_head)
+    else:
+        head = bmesh.new()
+        bmesh.ops.create_cone(head, cap_ends=True, segments=8,
+                              radius1=0.0085, radius2=0.0065, depth=0.004)
+        center = Vector(slat_center) + rotation @ Vector((x, -0.017, 0))
+        for vertex in head.verts:
+            vertex.co = center + orientation @ vertex.co
+        bmesh.ops.recalc_face_normals(head, faces=list(head.faces))
+        add_part(mesh, colors, head, FASTENER)
 
     # Align the rear cap nut with the front head. The post's rear face
     # is about 49 mm behind the slat center along this axis.
-    rear_center = Vector(slat_center) + rotation @ Vector((x, 0.0515, 0))
     rear_orientation = rotation @ Matrix.Rotation(-math.pi / 2, 3, 'X')
-    nut = make_cyl(0.013, 0.010, 0.008, 6, rear_center,
-                   rot=rear_orientation, cap_bot=False)
-    add_part(mesh, colors, nut, ANCHOR_HEAD)
+    rear_offset = 0.0515
+    if capped:
+        # The washer straddles the post face and its center is hidden by
+        # the cap nut. Embed the open nut base 1 mm into the washer.
+        washer_center = Vector(slat_center) + rotation @ Vector((x, 0.050, 0))
+        washer = make_cyl(0.016, 0.016, 0.004, 12, washer_center,
+                          rot=rear_orientation, cap_bot=False)
+        add_part(mesh, colors, washer, WASHER)
+        rear_offset = 0.055
+    rear_center = Vector(slat_center) + rotation @ Vector((x, rear_offset, 0))
+    if capped:
+        add_domed_cap_nut(mesh, colors, rear_center, rear_orientation)
+    else:
+        nut = make_cyl(0.013, 0.010, 0.008, 6, rear_center,
+                       rot=rear_orientation, cap_bot=False)
+        add_part(mesh, colors, nut, ANCHOR_HEAD)
 
 
-def export_bench(mesh, colors):
+def export_bench(mesh, colors, filename, *, matte_timber=False, stainless_fasteners=False):
     # Each board is a separate part with a timber palette color at every vertex.
     for face in mesh.faces:
-        face.material_index = int(all(colors[vertex] in WOOD for vertex in face.verts))
+        face.material_index = int(all(colors[vertex] in TIMBER_COLORS for vertex in face.verts))
+        if stainless_fasteners and all(colors[vertex] in STAINLESS_COLORS for vertex in face.verts):
+            face.material_index = 2
 
     asset = bpy.data.meshes.new("Asset")
     mesh.to_mesh(asset)
     attr = asset.color_attributes.new(name="Color", type="BYTE_COLOR", domain="POINT")
     for vertex in mesh.verts:
-        attr.data[vertex.index].color = (*map(srgb_to_linear, colors[vertex]), 1.0)
+        color = colors[vertex]
+        if stainless_fasteners:
+            color = STAINLESS_COLORS.get(color, color)
+        attr.data[vertex.index].color = (*map(srgb_to_linear, color), 1.0)
     mesh.free()
     asset.materials.append(make_pbr_material("Matte coated hardware", roughness=0.78, metallic=0.0))
-    asset.materials.append(make_pbr_material("Satin sealed timber", roughness=0.42, metallic=0.0))
+    # Broaden grazing highlights on the illustrative outdoor oil-stained timber.
+    timber_name = "Matte weathered timber" if matte_timber else "Low-sheen oil-stained timber"
+    timber_roughness = 0.82 if matte_timber else 0.62
+    asset.materials.append(make_pbr_material(timber_name, roughness=timber_roughness, metallic=0.0))
+    if stainless_fasteners:
+        asset.materials.append(make_pbr_material("Satin stainless fasteners", roughness=0.52,
+                                                 metallic=0.85))
 
     obj = bpy.data.objects.new("Asset", asset)
     bpy.context.collection.objects.link(obj)
@@ -116,7 +319,7 @@ def export_bench(mesh, colors):
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj
     bpy.ops.export_scene.gltf(
-        filepath=str(Path(OUT_DIR) / FILENAME),
+        filepath=str(Path(OUT_DIR) / filename),
         export_format="GLB",
         use_selection=True,
         export_apply=True,
@@ -133,15 +336,34 @@ def export_bench(mesh, colors):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--armrest-caps", action="store_true")
+    variants.add_argument("--center-back-support", action="store_true")
+    variants.add_argument("--rounded-seat-edge", action="store_true")
+    variants.add_argument("--seat-support-cap", action="store_true")
+    variants.add_argument("--back-post-caps", action="store_true")
+    variants.add_argument("--matte-timber", action="store_true")
+    variants.add_argument("--rounded-foot-plates", action="store_true")
+    variants.add_argument("--relieved-foot-plates", action="store_true")
+    variants.add_argument("--button-head-seat-fasteners", action="store_true")
+    variants.add_argument("--button-head-back-fasteners", action="store_true")
+    variants.add_argument("--front-stretcher-gussets", action="store_true")
+    variants.add_argument("--eased-back-slats", action="store_true")
+    variants.add_argument("--stainless-fasteners", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
     for x in (-0.67, 0.67):
         for y in (-0.175, 0.205):
-            plate = make_box(0.085, 0.090, 0.012, (x, y, 0.006))
-            # Ease the exposed rim while retaining the full flat ground contact.
-            top_edges = [edge for edge in plate.edges if all(v.co.z > 0.01 for v in edge.verts)]
-            bmesh.ops.bevel(plate, geom=top_edges, offset=0.003, segments=1, affect='EDGES')
+            if args.rounded_foot_plates or args.relieved_foot_plates:
+                plate = make_rounded_foot_plate(x, y, relieved=args.relieved_foot_plates)
+            else:
+                plate = make_box(0.085, 0.090, 0.012, (x, y, 0.006))
+                # Ease the exposed rim while retaining the flat ground contact.
+                top_edges = [edge for edge in plate.edges if all(v.co.z > 0.01 for v in edge.verts)]
+                bmesh.ops.bevel(plate, geom=top_edges, offset=0.003, segments=1, affect='EDGES')
             first_plate_vertex = len(mesh.verts)
             add_part(mesh, colors, plate, FOOT_PLATE)
             # Darken the pavement-facing edge. Vertex colors interpolate up
@@ -151,22 +373,55 @@ def main():
                 vertex = mesh.verts[index]
                 if vertex.co.z < 0.0001:
                     colors[vertex] = FOOT_PLATE_AT_GRADE
-            # Seat the two hex heads into the plate, clear of the leg tube.
+            # Keep the heads clear of the leg tube and the washers inside the rim.
             for offset in (-0.032, 0.032):
-                head = make_cyl(0.008, 0.007, 0.006, 6, (x, y + offset, 0.014),
+                anchor_y = y + offset
+                head_z = 0.014
+                if args.armrest_caps:
+                    # Expose 2 mm above the plate and bury the open underside.
+                    washer = make_cyl(0.010, 0.010, 0.003, 12, (x, anchor_y, 0.0125),
+                                      cap_bot=False)
+                    add_part(mesh, colors, washer, WASHER)
+                    head_z += 0.002
+                head = make_cyl(0.008, 0.007, 0.006, 6, (x, anchor_y, head_z),
                                 cap_bot=False)
                 add_part(mesh, colors, head, ANCHOR_HEAD)
         add_rail(mesh, colors, (x, -0.175, 0.010), (x, -0.155, 0.630), 0.040)
         add_rail(mesh, colors, (x, 0.205, 0.010), (x, 0.205, 0.425), 0.046)
-        add_rail(mesh, colors, (x, 0.205, 0.397), (x, 0.316, 0.848), 0.044)
+        back_start, back_end = (x, 0.205, 0.397), (x, 0.316, 0.848)
+        back_width = 0.044
+        add_rail(mesh, colors, back_start, back_end, back_width)
+        if args.back_post_caps:
+            axis = (Vector(back_end) - Vector(back_start)).normalized()
+            rotation = Vector((0, -1, 0)).rotation_difference(axis).to_matrix()
+            add_tube_cap(mesh, colors, back_end, back_width, rotation)
         add_rail(mesh, colors, (x, -0.215, 0.415), (x, 0.233, 0.415), 0.036)
-        add_rail(mesh, colors, (x, -0.178, 0.624), (x, 0.278, 0.624), 0.042)
+        arm_front, arm_rear = (x, -0.178, 0.624), (x, 0.278, 0.624)
+        arm_width = 0.042
+        add_rail(mesh, colors, arm_front, arm_rear, arm_width)
+        if args.armrest_caps:
+            add_tube_cap(mesh, colors, arm_front, arm_width)
         # Round the hand-contact edges and retain the flat underside seated in steel.
         add_slat(mesh, colors, (0.056, 0.390, 0.022), (x, 0.005, 0.654),
-                 WOOD[2], chamfer=0.009, segments=3)
+                 WOOD[2], chamfer=0.009, segments=3, grain_axis=1)
 
-    # Tie the rear legs together below the seat, clear of the slat gaps.
+    # Tie the side frames together and carry the center of the four seat boards.
     add_rail(mesh, colors, (-0.67, 0.205, 0.381), (0.67, 0.205, 0.381), 0.032)
+    for x in (-0.67, 0.67):
+        add_stretcher_gusset(mesh, colors, x, (0.200, 0.210), 0.376)
+    add_rail(mesh, colors, (-0.67, -0.135, 0.389), (0.67, -0.135, 0.389), 0.032)
+    if args.front_stretcher_gussets:
+        for x in (-0.67, 0.67):
+            add_stretcher_gusset(mesh, colors, x, (-0.150, -0.142), 0.384)
+    support_front = (0, -0.214, 0.412)
+    support_width = 0.038
+    add_rail(mesh, colors, support_front, (0, 0.213, 0.412), support_width)
+    if args.seat_support_cap:
+        add_tube_cap(mesh, colors, support_front, support_width)
+    if args.center_back_support:
+        # Continue the center seat frame up behind the three back slats.
+        # Seat the lower end inside the rear stretcher.
+        add_rail(mesh, colors, (0, 0.205, 0.381), (0, 0.313, 0.836), 0.038)
 
     # Slat gaps stay open for drainage and the chamfers catch grazing light.
     seat_center_z = 0.446
@@ -178,17 +433,20 @@ def main():
         (0.061, 0.061, 0.004),
         (0.183, 0.183, 0.004),
     )
-    for (y, head_y, chamfer), color in zip(seat_boards, WOOD):
+    for index, ((y, head_y, chamfer), color) in enumerate(zip(seat_boards, WOOD)):
+        segments = 4 if args.rounded_seat_edge and index == 0 else 1
         add_slat(mesh, colors, (1.80, 0.105, seat_thickness), (0, y, seat_center_z), color,
-                 chamfer=chamfer)
+                 chamfer=chamfer, segments=segments)
         for x in (-0.67, 0.67):
             # Each head sits over a support rail, with its open base buried in wood.
             # Move the front pair toward the leading edge to clear the armrest posts.
-            add_seat_fastener(mesh, colors, x, head_y, seat_surface_z)
+            add_socket_head(mesh, colors, (x, head_y, seat_surface_z),
+                            button_head=args.button_head_seat_fasteners)
     back_rotation = Matrix.Rotation(math.radians(-14), 3, 'X')
+    lower_chamfer, lower_segments = (0.006, 2) if args.eased_back_slats else (0.004, 1)
     back_boards = (
-        (0.568, 0.004, 1),
-        (0.692, 0.004, 1),
+        (0.568, lower_chamfer, lower_segments),
+        (0.692, lower_chamfer, lower_segments),
         (0.816, 0.006, 2),  # Round the exposed backrest crown.
     )
     for (z, chamfer, segments), color in zip(back_boards, WOOD[1:]):
@@ -198,9 +456,43 @@ def main():
         add_slat(mesh, colors, (1.80, 0.032, 0.106), center, color, back_rotation,
                  chamfer=chamfer, segments=segments)
         for x in (-0.67, 0.67):
-            add_back_fastener(mesh, colors, center, back_rotation, x)
+            add_back_fastener(mesh, colors, center, back_rotation, x,
+                              capped=args.armrest_caps, button_head=args.button_head_back_fasteners)
+        if args.center_back_support:
+            # The center screws seat into the tube's front wall.
+            surface = Vector(center) + back_rotation @ Vector((0, -0.016, 0))
+            orientation = back_rotation @ Matrix.Rotation(math.pi / 2, 3, 'X')
+            add_socket_head(mesh, colors, surface, orientation)
 
-    export_bench(mesh, colors)
+    filename = FILENAME
+    if args.armrest_caps:
+        filename = CAPPED_FILENAME
+    elif args.center_back_support:
+        filename = SUPPORTED_FILENAME
+    elif args.rounded_seat_edge:
+        filename = ROUNDED_SEAT_FILENAME
+    elif args.seat_support_cap:
+        filename = SEAT_SUPPORT_CAP_FILENAME
+    elif args.back_post_caps:
+        filename = BACK_POST_CAPS_FILENAME
+    elif args.matte_timber:
+        filename = MATTE_TIMBER_FILENAME
+    elif args.rounded_foot_plates:
+        filename = ROUNDED_FEET_FILENAME
+    elif args.relieved_foot_plates:
+        filename = RELIEVED_FEET_FILENAME
+    elif args.button_head_seat_fasteners:
+        filename = BUTTON_HEAD_FILENAME
+    elif args.button_head_back_fasteners:
+        filename = BACK_BUTTON_HEAD_FILENAME
+    elif args.front_stretcher_gussets:
+        filename = FRONT_GUSSETS_FILENAME
+    elif args.eased_back_slats:
+        filename = EASED_BACK_SLATS_FILENAME
+    elif args.stainless_fasteners:
+        filename = STAINLESS_FASTENERS_FILENAME
+    export_bench(mesh, colors, filename, matte_timber=args.matte_timber,
+                 stainless_fasteners=args.stainless_fasteners)
 
 
 if __name__ == "__main__":

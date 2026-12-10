@@ -14,6 +14,7 @@ from gen_seoul_street_furniture import (
 )
 
 FILENAME = "seoul-market-hand-truck-illustrative.glb"
+DISHED_FILENAME = "seoul-market-hand-truck-illustrative-dished-hubs.glb"
 PAINT = (0.20, 0.39, 0.34)
 STEEL = (0.42, 0.44, 0.43)
 RUBBER = (0.15, 0.16, 0.16)
@@ -56,7 +57,35 @@ def make_handle():
     return mesh
 
 
-def build():
+def make_dished_hub(side):
+    """Form a pressed rim and recessed bearing seat inside the existing tire."""
+    mesh = bmesh.new()
+    segments = 16
+    # Axial distances are measured outward from the cart centerline.
+    # The seat clears the tire's solid exterior face at 0.250 m.
+    profile = ((0.057, 0.246), (0.057, 0.258), (0.050, 0.258),
+               (0.034, 0.251))
+    rings = []
+    for radius, axial in profile:
+        ring = []
+        for step in range(segments):
+            angle = math.tau * step / segments
+            ring.append(mesh.verts.new((side * axial,
+                                        0.09 + radius * math.cos(angle),
+                                        0.09 + radius * math.sin(angle))))
+        rings.append(ring)
+
+    for inner, outer in zip(rings, rings[1:]):
+        for i in range(segments):
+            j = (i + 1) % segments
+            mesh.faces.new((inner[i], inner[j], outer[j], outer[i]))
+    mesh.faces.new(rings[0][::-1])
+    mesh.faces.new(rings[-1])
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def build(*, dished_hubs=False):
     mesh, colors = bmesh.new(), {}
     add_part(mesh, colors, make_handle(), PAINT, smooth=True)
 
@@ -84,17 +113,25 @@ def build():
         bmesh.ops.bevel(tire, geom=shoulder_edges, offset=0.010, segments=2,
                        affect="EDGES")
         add_part(mesh, colors, tire, RUBBER)
-        hub = make_cyl(0.057, 0.057, 0.008, 16, (side * 0.250, 0.09, 0.09),
-                       rot=WHEEL_AXIS)
+        if dished_hubs:
+            hub = make_dished_hub(side)
+            # Keep the original cap tip and seat its base in the recessed hub.
+            cap_depth, cap_center = 0.011, 0.255
+        else:
+            hub = make_cyl(0.057, 0.057, 0.008, 16, (side * 0.250, 0.09, 0.09),
+                           rot=WHEEL_AXIS)
+            cap_depth, cap_center = 0.009, 0.256
         add_part(mesh, colors, hub, (0.58, 0.56, 0.50))
-        cap = make_cyl(0.021, 0.021, 0.009, 8, (side * 0.256, 0.09, 0.09),
+        cap = make_cyl(0.021, 0.021, cap_depth, 8, (side * cap_center, 0.09, 0.09),
                        rot=WHEEL_AXIS)
         add_part(mesh, colors, cap, STEEL)
     return mesh, colors
 
 
 if __name__ == "__main__":
+    dished_hubs = "--" in sys.argv and sys.argv[sys.argv.index("--") + 1:] == ["--dished-hubs"]
     clear_scene()
-    cart, vertex_colors = build()
-    finalize_and_export(FILENAME, cart, vertex_colors, roughness=0.66, metallic=0,
+    cart, vertex_colors = build(dished_hubs=dished_hubs)
+    filename = DISHED_FILENAME if dished_hubs else FILENAME
+    finalize_and_export(filename, cart, vertex_colors, roughness=0.66, metallic=0,
                         illustrative=True)

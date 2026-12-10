@@ -1,4 +1,4 @@
-# Seoul & Korea 3D Open-World RPG (`yj-yu/seoulworld-rpg`)
+# Seoul & Korea 3D Open-World RPG (`yj-yu/koreaworld-rpg`)
 
 [![License: MIT](https://img.shields.io/badge/Code_License-MIT-2563eb.svg)](LICENSE)
 [![Open Data: ODbL + CC0](https://img.shields.io/badge/Data_%26_Assets-ODbL%2C_CC0%2C_KOGL-10b981.svg)](docs/ASSETS.md)
@@ -13,7 +13,7 @@
 ## ⚡ 30초 빠른 시작 (API 키 불필요)
 
 ```bash
-git clone https://github.com/yj-yu/seoulworld-rpg.git
+git clone https://github.com/yj-yu/koreaworld-rpg.git
 cd seoulworld-rpg
 npm install
 npm run dev            # http://localhost:5199 즉시 실행 (서울 프리베이크 + 전국 실시간 스트리밍)

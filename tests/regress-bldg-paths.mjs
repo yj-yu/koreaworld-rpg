@@ -53,6 +53,7 @@ const ready = new Promise(r => { signalReady = r; });
 const worker = { location: { href: 'https://example.test/src/chunk-worker.js' }, postMessage(v) { message = v; if (v.type === 'ready') signalReady(); } };
 const originalFetch = globalThis.fetch;
 globalThis.self = worker;
+globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀(브라우저 워커 전역과 같음) — 목은 self로 보냄
 globalThis.fetch = async () => ({ json: async () => ({ circles: [] }) });
 let built, buk, fac;
 try {

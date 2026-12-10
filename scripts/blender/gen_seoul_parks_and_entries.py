@@ -12,6 +12,10 @@ Blender (x, y, z) -> Three.js (x, z, -y)):
 Usage:
   /usr/bin/blender --background --python scripts/blender/gen_seoul_parks_and_entries.py
   blender --background --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-rafters
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-chamfered-rafters
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-tile-ends
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-matte-giwa
+  blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-beveled-coping
   blender --background --python-exit-code 1 --python scripts/blender/gen_seoul_parks_and_entries.py -- --illustrative-villa-canopy
 """
 import math
@@ -247,7 +251,8 @@ def make_roof_ridge_rib(pts, hw=0.055, rh=0.075):
     return bm
 
 
-def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20, illustrative=False):
+def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20,
+                        illustrative=False, giwa_colors=(), finishes=()):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
@@ -260,6 +265,14 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20, illus
 
     mat = make_pbr_material("AssetPBR", roughness=roughness, metallic=metallic)
     mesh.materials.append(mat)
+    if giwa_colors:
+        finishes = (("UnglazedGiwa", giwa_colors, 0.92, 0.0), *finishes)
+    for name, palette, finish_roughness, finish_metallic in finishes:
+        material_index = len(mesh.materials)
+        mesh.materials.append(make_pbr_material(name, finish_roughness, finish_metallic))
+        for polygon in mesh.polygons:
+            if all(idx_cols[index] in palette for index in polygon.vertices):
+                polygon.material_index = material_index
     obj = bpy.data.objects.new("Asset", mesh)
     bpy.context.collection.objects.link(obj)
     if illustrative:
@@ -294,7 +307,10 @@ def finalize_and_export(filename, bm, cmap, roughness=0.55, metallic=0.20, illus
 
 # ── 1. Traditional Korean Hexagonal Timber Park Pavilion (육각정 / 정자) ─────────
 # ~5.4m diameter x ~4.45m tall, open front entry bay at -Y (Three.js +Z), -0.45m skirt.
-def build_park_pavilion(exposed_rafters=False):
+def build_park_pavilion(exposed_rafters=False, tile_ends=False, matte_giwa=False,
+                        chamfered_rafters=False, slim_fascia=False, beveled_coping=False):
+    exposed_rafters = exposed_rafters or chamfered_rafters or slim_fascia or beveled_coping
+    exposed_rafters = exposed_rafters or matte_giwa
     clear_scene()
     bm, cmap = bmesh.new(), {}
 
@@ -314,7 +330,12 @@ def build_park_pavilion(exposed_rafters=False):
 
     # 1) Raised carved granite hexagonal plinth (-0.45m .. +0.44m) + coping cap + pine deck
     add_part(bm, cmap, make_hex_ring(2.44, 2.38, -0.45, 0.40, cap_top=False), GRANITE_DK)
-    add_part(bm, cmap, make_hex_ring(2.50, 2.48, 0.40, 0.48, cap_top=True), GRANITE_LT)
+    if beveled_coping:
+        # Ease the exposed upper arris while retaining the lower overhang and deck seat.
+        add_part(bm, cmap, make_hex_ring(2.50, 2.485, 0.40, 0.46, cap_top=False), GRANITE_LT)
+        add_part(bm, cmap, make_hex_ring(2.485, 2.462, 0.46, 0.48), GRANITE_LT)
+    else:
+        add_part(bm, cmap, make_hex_ring(2.50, 2.48, 0.40, 0.48), GRANITE_LT)
     add_part(bm, cmap, make_hex_ring(2.24, 2.22, 0.48, 0.54, cap_top=True), WOOD_DECK)
 
     # Front carved granite entry steps at -Y (2 tiers + flanking stone cheeks, -0.45m skirt)
@@ -396,19 +417,20 @@ def build_park_pavilion(exposed_rafters=False):
     add_part(bm, cmap, build_hex_roof_shell(roof_tiers), GIWA_DARK, smooth=False)
     eave_radius, eave_height, eave_lift = roof_tiers[0]
     fascia_inset = 0.985
-    fascia_depth = 0.065
+    fascia_depth = 0.040 if slim_fascia else 0.065
     soffit = [(eave_radius * fascia_inset, eave_height - fascia_depth, eave_lift),
               (2.04, 2.70, 0.02)]
     add_part(bm, cmap, build_hex_roof_shell(soffit, flip_down=True), RAFTER_PINE)
     if exposed_rafters:
-        add_pavilion_rafter_tails(bm, cmap, soffit)
+        add_pavilion_rafter_tails(bm, cmap, soffit, chamfered_rafters)
 
     # The preview rounds the lower edge into the soffit while keeping both
     # boundary rings aligned with the existing roof and soffit shells.
     fascia_bm = bmesh.new()
     profile = [(1.0, 0.0), (fascia_inset, fascia_depth)]
     if exposed_rafters:
-        profile[1:1] = [(1.0, 0.040), (0.997, 0.053), (0.992, 0.061)]
+        eased_edge = [(1.0, 0.040), (0.997, 0.053), (0.992, 0.061)]
+        profile[1:1] = [(inset, drop * (fascia_depth / 0.065)) for inset, drop in eased_edge]
     rings = [[] for _ in profile]
     for k in range(6):
         a0 = math.radians(k * 60.0)
@@ -447,6 +469,8 @@ def build_park_pavilion(exposed_rafters=False):
                 (rx * 0.24, ry * 0.24, 4.02),
             ]
             add_part(bm, cmap, make_roof_ridge_rib(rib_pts, hw=0.044, rh=0.056), GIWA_RIDGE, smooth=True)
+        if tile_ends:
+            add_pavilion_tile_ends(bm, cmap, a0, a1, roof_tiers[0])
 
     # 6) Carved Rooftop Lotus Finial (절병통, z = 4.00 .. 4.46m)
     add_part(bm, cmap, make_cyl(0.30, 0.24, 0.10, 6, (0, 0, 4.04), cap_bot=False), GIWA_RIDGE)
@@ -454,10 +478,39 @@ def build_park_pavilion(exposed_rafters=False):
     add_part(bm, cmap, make_cyl(0.19, 0.05, 0.20, 6, (0, 0, 4.34), cap_bot=False), FINIAL_STN, smooth=True)
 
     filename = "park-pavilion-illustrative-rafters.glb" if exposed_rafters else "park-pavilion.glb"
-    return finalize_and_export(filename, bm, cmap, roughness=0.79, metallic=0.06, illustrative=exposed_rafters)
+    if chamfered_rafters:
+        filename = "park-pavilion-illustrative-chamfered-rafters.glb"
+    if tile_ends:
+        filename = "park-pavilion-illustrative-tile-ends.glb"
+    if matte_giwa:
+        filename = "park-pavilion-illustrative-matte-giwa.glb"
+    if slim_fascia:
+        filename = "park-pavilion-illustrative-slim-fascia.glb"
+    if beveled_coping:
+        filename = "park-pavilion-illustrative-beveled-coping.glb"
+    return finalize_and_export(filename, bm, cmap, roughness=0.79, metallic=0.06,
+                               illustrative=exposed_rafters or tile_ends,
+                               giwa_colors=(GIWA_DARK, GIWA_RIDGE) if matte_giwa else ())
 
 
-def add_pavilion_rafter_tails(bm, cmap, soffit):
+def add_pavilion_tile_ends(bm, cmap, a0, a1, eave):
+    radius, height, lift = eave
+    start = Vector((math.cos(a0), math.sin(a0), 0)) * radius
+    end = Vector((math.cos(a1), math.sin(a1), 0)) * radius
+    outward = (start + end).normalized()
+    rotation = outward.to_track_quat("Z", "Y").to_matrix()
+    # The backs seat into the roof and fascia. Tile centers follow the
+    # upturned eave and line up with both existing ribs at thirds of each bay.
+    for index in range(1, 9):
+        fraction = index / 9
+        center = start.lerp(end, fraction) - outward * 0.026
+        center.z = height + lift * abs(2 * fraction - 1) + 0.014
+        clay = (0.25, 0.245, 0.238) if index in (3, 6) else (0.22, 0.218, 0.214)
+        add_part(bm, cmap, make_cyl(0.070, 0.058, 0.104, 8, center, rot=rotation,
+                                   cap_bot=False), clay)
+
+
+def add_pavilion_rafter_tails(bm, cmap, soffit, chamfered=False):
     # Fan across each hip face. Keep the ends behind the fascia and bury
     # the top of each timber in the soffit to avoid flush, overlapping faces.
     tail_color = (0.72, 0.51, 0.30)
@@ -480,7 +533,16 @@ def add_pavilion_rafter_tails(bm, cmap, soffit):
             span = points[1] - points[0]
             center = (points[0] + points[1]) * 0.5
             rotation = span.to_track_quat("X", "Z").to_matrix()
-            add_part(bm, cmap, make_box(span.length, 0.085, 0.11, center, rot=rotation), tail_color)
+            if chamfered:
+                tail = make_box(span.length, 0.085, 0.11, (0, 0, 0))
+                # Local -X points toward the eave. Ease the exposed end only.
+                rim = [edge for edge in tail.edges if all(v.co.x < 0 for v in edge.verts)]
+                bmesh.ops.bevel(tail, geom=rim, offset=0.010, segments=1, affect='EDGES')
+                bmesh.ops.transform(tail, matrix=Matrix.Translation(center) @ rotation.to_4x4(),
+                                    verts=tail.verts)
+            else:
+                tail = make_box(span.length, 0.085, 0.11, center, rot=rotation)
+            add_part(bm, cmap, tail, tail_color)
 
 
 # ── 2. Seoul Park Bench + Bronze Lantern + Park Trail Signboard (벤치+공원등+안내판) ──
@@ -728,9 +790,21 @@ if __name__ == "__main__":
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     if args == ["--illustrative-rafters"]:
         build_park_pavilion(exposed_rafters=True)
+    elif args == ["--illustrative-chamfered-rafters"]:
+        build_park_pavilion(chamfered_rafters=True)
+    elif args == ["--illustrative-tile-ends"]:
+        build_park_pavilion(exposed_rafters=True, tile_ends=True)
+    elif args == ["--illustrative-matte-giwa"]:
+        build_park_pavilion(matte_giwa=True)
+    elif args == ["--illustrative-slim-fascia"]:
+        build_park_pavilion(slim_fascia=True)
+    elif args == ["--illustrative-beveled-coping"]:
+        build_park_pavilion(beveled_coping=True)
     elif args == ["--illustrative-villa-canopy"]:
         build_villa_stair_entry(folded_canopy=True)
     elif not args:
         main()
     else:
-        raise SystemExit("Expected --illustrative-rafters, --illustrative-villa-canopy or no arguments")
+        raise SystemExit("Expected --illustrative-rafters, --illustrative-chamfered-rafters, --illustrative-tile-ends, "
+                         "--illustrative-matte-giwa, --illustrative-slim-fascia, "
+                         "--illustrative-beveled-coping, --illustrative-villa-canopy or no arguments")

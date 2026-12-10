@@ -2,6 +2,7 @@
 import * as THREE from '../three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops } from './bus-stop-placement.js';
+import { placeBoulevardTrees } from './sidewalk-props-placement.js';
 import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolMat, colorPart, getTrafficMeta, patchShader } from './streetlights.js';
 
 export { stopAnchors, placeBusStops };
@@ -14,10 +15,10 @@ function buildShelterGeometry() {
   if (!TM.shelterSpecs) return new THREE.BoxGeometry(1, 1, 1);
   const PAL = TM.shelterPal, H = 2.62, sz = -SHELTER_DEPTH / 2 + SIGN_DV;
   const parts = [
-    colorPart(new THREE.BoxGeometry(SHELTER_LEN + 0.3, 0.12, SHELTER_DEPTH + 0.35).rotateX(-0.05), 0, H + 0.05, -0.1, PAL[3], 0),
+    [[0, SHELTER_LEN + .3, .12, H + .05, 3], ...(TM.roofRibs || [])].map(([x, w, h, y, ci]) => colorPart(new THREE.BoxGeometry(w, h, SHELTER_DEPTH + .35).rotateX(-.05), x, y, -.1, PAL[ci], 0)),
     colorPart(new THREE.CylinderGeometry(0.045, 0.055, 3.4, 8), SIGN_DX, 1.25, sz, PAL[1], 0),
     ...TM.shelterSpecs.map(([w, h, d, x, y, z, ci, k]) => colorPart(new THREE.BoxGeometry(w, h, d), x, y, z, PAL[ci], k)),
-  ];
+  ].flat();
   const merged = mergeGeometries(parts, false);
   parts.forEach(g => g.dispose());
   return merged;
@@ -30,12 +31,13 @@ function buildShelterMaterial(uGlow, uTime) {
     if (!TM.shelterVert) return;
     s.uniforms.uGlow = uGlow; s.uniforms.uTime = uTime;
     s.vertexShader = patchShader(s.vertexShader, [['common', TM.shelterVert[0]], ['begin_vertex', TM.shelterVert[1]]]);
-    s.fragmentShader = patchShader(s.fragmentShader, [['common', TM.shelterFrag[0]], ['roughnessmap_fragment', TM.shelterFrag[1]], ['metalnessmap_fragment', TM.shelterFrag[2]], ['emissivemap_fragment', TM.shelterFrag[3]]]);
+    s.fragmentShader = patchShader(s.fragmentShader, TM.shelterFrag.map((v, i) => [['common', 'roughnessmap_fragment', 'metalnessmap_fragment', 'emissivemap_fragment', 'color_fragment'][i], v]));
   };
   return mat;
 }
 
 export function createBusStops({ scene, manifest, graph, heightAt, coverAt, streamer, coll, isLowSpec, streetlights = null }) {
+  streamer.setTreePlacer?.(placeBoulevardTrees);
   const anchors = stopAnchors(graph), maxCount = Math.max(1, anchors.length);
   const uGlow = { value: 0 }, uTime = { value: 0 };
   const geo = buildShelterGeometry(), mat = buildShelterMaterial(uGlow, uTime);
@@ -62,6 +64,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     shelters.count = placed.length; pools.count = poolCount;
     shelters.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = true;
     shelters.computeBoundingSphere(); pools.computeBoundingSphere();
+    streamer.setTreeAvoid?.(placed);
     bx = x; bz = z;
   }
 
@@ -90,7 +93,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
       disposed = true; scene.remove(shelters, pools);
       for (const o of [shelters, pools, geo, poolGeo, mat, poolMat]) o.dispose();
       shelters.count = pools.count = 0; shelters.visible = pools.visible = false;
-      placed = [];
+      placed = []; streamer.setTreeAvoid?.([]);
     },
   };
 }

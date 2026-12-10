@@ -1,9 +1,14 @@
 """Generate an illustrative, unplaced Seoul sidewalk tree grate.
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_slotted_tree_grate.py
+Pass -- --matte-surround to export the separate finish study.
+Pass -- --wood-chip-mulch to export the matte variant with loose mulch.
+Pass -- --matte-slot-walls to export the matte variant with dull slot throats.
 """
 import sys
+from math import cos, sin, tau
 from pathlib import Path
+from random import Random
 
 import bmesh
 
@@ -23,6 +28,7 @@ PANEL_TOP = -0.008
 PANEL_BOTTOM = PANEL_TOP - 0.020
 SLOT_BEVEL = 0.003
 TRUNK_EDGE_BEVEL = 0.004
+JOINT_BEVEL = 0.002
 SOIL_TOP = PANEL_TOP - 0.050
 SEAT_HALF = 0.575
 GRANITE = (0.66, 0.67, 0.65)
@@ -35,9 +41,34 @@ SOIL_STAINED_IRON = (0.34, 0.31, 0.27)
 IRON_BEVEL = (0.26, 0.28, 0.30)
 IRON_WALL = (0.18, 0.19, 0.20)
 SOIL = (0.24, 0.19, 0.14)
+WOOD_CHIPS = ((0.34, 0.25, 0.17), (0.40, 0.31, 0.22), (0.47, 0.36, 0.25))
 
 
-def add_panel(mesh, colors, rotate, stain_strength):
+def add_wood_chips(mesh, colors):
+    """Scatter low, angular fragments within the open trunk well."""
+    rng = Random(86)
+    for row in range(-2, 3):
+        for column in range(-2, 3):
+            x = column * 0.075 + rng.uniform(-0.020, 0.020)
+            y = row * 0.075 + rng.uniform(-0.020, 0.020)
+            angle = rng.uniform(0, tau)
+            c, s = cos(angle), sin(angle)
+            length = rng.uniform(0.016, 0.036)
+            width = rng.uniform(0.004, 0.010)
+            tint = rng.choice(WOOD_CHIPS)
+            rim = []
+            for u, v in ((-0.8, -0.5), (0.65, -1), (1, 0.25), (-0.5, 1)):
+                dx, dy = length * u, width * v
+                rim.append(mesh.verts.new((x + c * dx - s * dy, y + s * dx + c * dy,
+                                           SOIL_TOP - 0.001)))
+            ridge = mesh.verts.new((x, y, SOIL_TOP + rng.uniform(0.004, 0.010)))
+            for vertex in (*rim, ridge):
+                colors[vertex] = tint
+            for index, next_index in enumerate((1, 2, 3, 0)):
+                mesh.faces.new((rim[index], rim[next_index], ridge))
+
+
+def add_panel(mesh, colors, rotate, stain_strength, matte_slot_walls):
     """Build a perforated casting with eased slot mouths and straight throats."""
     # Leave a 6 mm joint where each panel meets its rotated neighbor.
     slot_centers = (-0.525, -0.393, -0.261, -0.129, 0.003, 0.135)
@@ -48,8 +79,8 @@ def add_panel(mesh, colors, rotate, stain_strength):
     xs.append(0.222)
     ys = (0.228, 0.269, 0.561, 0.603)
     # Widen only the mouths. The original grid coordinates define the throats.
-    top_xs = [xs[0], *(x + (-SLOT_BEVEL if i % 2 == 0 else SLOT_BEVEL)
-                       for i, x in enumerate(xs[1:-1])), xs[-1]]
+    top_xs = [xs[0] + JOINT_BEVEL, *(x + (-SLOT_BEVEL if i % 2 == 0 else SLOT_BEVEL)
+                       for i, x in enumerate(xs[1:-1])), xs[-1] - JOINT_BEVEL]
     top_ys = (ys[0] + TRUNK_EDGE_BEVEL, ys[1] - SLOT_BEVEL, ys[2] + SLOT_BEVEL, ys[3])
 
     top_vertices = {}
@@ -81,16 +112,18 @@ def add_panel(mesh, colors, rotate, stain_strength):
         for start, end, neighbor in zip(corners, (*corners[1:], corners[0]), neighbors):
             if neighbor in filled:
                 continue
-            # A missing cell inside the grid is a slot. The outside rim stays square.
+            # A missing cell inside the grid is a slot. Ease the side joints too.
             slot_edge = neighbor[1] == 1 and 0 <= neighbor[0] < len(xs) - 1
             trunk_edge = start[1] == end[1] == 0
+            joint_edge = start[0] == end[0] and start[0] in (0, len(xs) - 1)
+            beveled_edge = slot_edge or trunk_edge or joint_edge
             for corner in (start, end):
                 col, row = corner
-                # Side walls share the inner bevel endpoint at each panel joint.
-                if slot_edge or row == 0:
+                if slot_edge or row == 0 or col in (0, len(xs) - 1):
                     x, y = rotate(xs[col], ys[row])
                     if corner not in throat_vertices:
-                        bevel = TRUNK_EDGE_BEVEL if row == 0 else SLOT_BEVEL
+                        bevel = (TRUNK_EDGE_BEVEL if row == 0 else
+                                 JOINT_BEVEL if col in (0, len(xs) - 1) else SLOT_BEVEL)
                         throat = mesh.verts.new((x, y, PANEL_TOP - bevel))
                         throat_vertices[corner] = throat
                         colors[throat] = IRON_BEVEL
@@ -101,21 +134,29 @@ def add_panel(mesh, colors, rotate, stain_strength):
                     bottom_vertices[corner] = bottom
                     colors[bottom] = IRON_WALL
             upper = top_vertices
-            if slot_edge or trunk_edge:
+            if beveled_edge:
                 mesh.faces.new((top_vertices[end], top_vertices[start],
                                 throat_vertices[start], throat_vertices[end]))
                 upper = throat_vertices
             wall = [upper[end], upper[start]]
-            if not trunk_edge and start[1] == 0:
+            if not beveled_edge and start in throat_vertices:
                 wall.append(throat_vertices[start])
             wall.extend((bottom_vertices[start], bottom_vertices[end]))
-            if not trunk_edge and end[1] == 0:
+            if not beveled_edge and end in throat_vertices:
                 wall.append(throat_vertices[end])
+            if slot_edge and matte_slot_walls:
+                # The exporter uses the first corner tint to select the finish.
+                # Keep the same winding and colors, with the lower corner first.
+                wall = wall[2:] + wall[:2]
             mesh.faces.new(wall)
 
 
 def main():
     clear_scene()
+    matte_slot_walls = "--matte-slot-walls" in sys.argv
+    wood_chip_mulch = "--wood-chip-mulch" in sys.argv
+    if matte_slot_walls and wood_chip_mulch:
+        raise ValueError("Choose either --matte-slot-walls or --wood-chip-mulch")
     mesh, colors = bmesh.new(), {}
     outer_half, inner_half = 0.72, 0.61
     curb = make_chamfer_curb_frame(outer_half, inner_half, -0.22, -0.012, 0.0, FRAME_BEVEL)
@@ -160,9 +201,31 @@ def main():
         (lambda x, y: (-x, -y), 0.64),
         (lambda x, y: (y, -x), 0.24),
     ):
-        add_panel(mesh, colors, rotate, stain_strength)
+        add_panel(mesh, colors, rotate, stain_strength, matte_slot_walls)
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.66, metallic=0.24, illustrative=True)
+    if wood_chip_mulch:
+        add_wood_chips(mesh, colors)
+    if wood_chip_mulch or matte_slot_walls or "--matte-surround" in sys.argv:
+        filename = "seoul-tree-grate-illustrative-matte-surround.glb"
+        finishes = (
+            ("Matte granite and soil", {"roughness": 0.88, "metallic": 0.0},
+             (GRANITE, GRANITE_BEVEL_BASE, GRANITE_SEAT, SOIL, *WOOD_CHIPS)),
+        )
+        if wood_chip_mulch:
+            filename = "seoul-tree-grate-illustrative-wood-chip-mulch.glb"
+        if matte_slot_walls:
+            filename = "seoul-tree-grate-illustrative-matte-slot-walls.glb"
+            finishes += (
+                ("Matte cast slot walls", {"roughness": 0.94, "metallic": 0.0},
+                 (IRON_WALL,)),
+            )
+        finalize_and_export(
+            filename,
+            mesh, colors, roughness=0.66, metallic=0.24, illustrative=True,
+            surface_finishes=finishes,
+        )
+    else:
+        finalize_and_export(FILENAME, mesh, colors, roughness=0.66, metallic=0.24, illustrative=True)
 
 
 if __name__ == "__main__":

@@ -54,6 +54,7 @@ try {
   assert.equal(await pool.prep({ tx: 1, tz: 0 }, raw), null, 'missing archive leaves the entire chunk unchanged');
 
   globalThis.self = { postMessage: message => { workerResult = message; } };
+  globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀(브라우저 워커 전역과 같음) — 목은 self로 보냄
   await import('../src/chunk-worker.js');
   self.onmessage({ data: { type: 'init', grid: { x0: 0, z0: 0, nx: 2, nz: 2, cell: 500 }, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES, treeClear: [] } });
   assert.equal(workerResult.type, 'ready');
@@ -73,12 +74,18 @@ try {
   assert.ok(coll.roofAt(85, 24, 12) > 8, 'gable roof keeps its slope height');
   assert.ok(mixed.coll.some(b => b.ledge && b.x0 >= 99), 'balcony collision entries survive');
 
-  const instances = prepared.drop(mixed.archVeto);
-  assert.equal(instances.length, 12);
+  // [ARCH-QA5] the worker reports the source roof colour of every omitted shell (6-bit sRGB per channel)
+  assert.deepEqual(mixed.archRoof.filter((_, i) => !(i & 1)), [0]);
+  assert.ok(mixed.archRoof[1] > 0 && mixed.archRoof[1] < 2 ** 18);
+  const instances = prepared.drop(mixed.archVeto, mixed.archRoof);
+  assert.equal(instances.length, 14);
+  assert.equal(instances[12], mixed.archRoof[1], 'roof colour rides with the instance');
   const loaded = new Map([['0,0', instances]]);
   pool.flush(loaded);
   pool.sync();
   const [mesh] = root.children;
+  assert.equal(mesh._colorsTexture.image.data[3], instances[12] * 64, 'colour alpha packs roof colour and a zero plinth on flat ground');
+  assert.equal(mesh._matricesTexture.image.data[13], Math.fround(-1.2), 'foundation sits 1.2 m below the lowest ground sample');
   assert.ok(mesh.isBatchedMesh && mesh.visible && mesh.castShadow && mesh.receiveShadow);
   const cam = new PerspectiveCamera(55, 1, 1, 1000);
   cam.position.set(25, 15, 60); cam.lookAt(25, 8, 24); cam.updateMatrixWorld();

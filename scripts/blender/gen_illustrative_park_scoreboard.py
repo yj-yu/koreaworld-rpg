@@ -1,7 +1,10 @@
 """Generate a static, unplaced illustrative Seoul park court scoreboard.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_park_scoreboard.py
+Append -- --threaded-cards to export the separate variant with pierced card tops.
+Append -- --wind-retainers to export the threaded variant with lower retaining tabs.
 """
+import argparse
 import math
 import sys
 from pathlib import Path
@@ -15,27 +18,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_export, make_box, make_cyl
 
 FILENAME = "park-scoreboard-illustrative.glb"
+THREADED_FILENAME = "park-scoreboard-illustrative-threaded-cards.glb"
+RETAINER_FILENAME = "park-scoreboard-illustrative-wind-retainers.glb"
 FRAME = (0.23, 0.27, 0.27)
 HARDWARE = (0.56, 0.59, 0.60)
 PIVOT_Y = -0.052
 PIVOT_Z = 1.257
 ROTATE_TO_X = Matrix.Rotation(math.pi / 2, 3, "Y")
+RING_OFFSETS = (-0.075, 0.075)
 
 
-def hinge_loop(x):
+def hinge_loop(x, *, threaded):
     """Build a small wire loop with a clear bore about the horizontal shaft."""
     loop = bmesh.new()
     rings = []
-    for step in range(8):
-        angle = math.tau * step / 8
+    steps, major_radius, center_z = (12, 0.021, PIVOT_Z - 0.008) if threaded else (
+        8, 0.015, PIVOT_Z)
+    for step in range(steps):
+        angle = math.tau * step / steps
         ring = []
         for side in range(4):
             section_angle = math.tau * side / 4
-            radius = 0.015 + 0.003 * math.cos(section_angle)
+            radius = major_radius + 0.003 * math.cos(section_angle)
             ring.append(loop.verts.new((
                 x + 0.003 * math.sin(section_angle),
                 PIVOT_Y + radius * math.cos(angle),
-                PIVOT_Z + radius * math.sin(angle),
+                center_z + radius * math.sin(angle),
             )))
         rings.append(ring)
     for first, second in zip(rings, rings[1:] + rings[:1]):
@@ -44,6 +52,40 @@ def hinge_loop(x):
             loop.faces.new((first[side], first[following], second[following], second[side]))
     bmesh.ops.recalc_face_normals(loop, faces=list(loop.faces))
     return loop
+
+
+def pierced_card(x):
+    """Build a solid leaf with two through-slots for the lower ring arcs."""
+    card = bmesh.new()
+    half_width = 0.1275
+    half_slot = 0.005
+    columns = [-half_width]
+    for offset in RING_OFFSETS:
+        columns.extend((offset - half_slot, offset + half_slot))
+    columns.append(half_width)
+    rows = (1.0035, 1.224, 1.247, 1.251)
+    front, back = (
+        [[card.verts.new((x + dx, y, z)) for dx in columns] for z in rows]
+        for y in (-0.069, -0.061)
+    )
+    for row in range(len(rows) - 1):
+        for col in range(len(columns) - 1):
+            if row == 1 and col in (1, 3):
+                continue
+            for side in (front, back):
+                card.faces.new((side[row][col], side[row][col + 1],
+                                side[row + 1][col + 1], side[row + 1][col]))
+
+    # Skin only the perimeter edges of the two faces, including the slot walls.
+    rear_by_front = {a: b for a_row, b_row in zip(front, back) for a, b in zip(a_row, b_row)}
+    boundaries = [
+        tuple(edge.verts) for edge in card.edges
+        if edge.is_boundary and all(vertex in rear_by_front for vertex in edge.verts)
+    ]
+    for a, b in boundaries:
+        card.faces.new((a, b, rear_by_front[b], rear_by_front[a]))
+    bmesh.ops.recalc_face_normals(card, faces=list(card.faces))
+    return card
 
 
 def zero_glyph(x):
@@ -64,7 +106,22 @@ def zero_glyph(x):
     return glyph
 
 
-def main():
+def add_wind_retainer(mesh, colors, x):
+    """Seat a turn tab in front of the card with a small running clearance."""
+    pivot_z = 0.980
+    rotate_to_y = Matrix.Rotation(math.pi / 2, 3, "X")
+    add_part(mesh, colors, make_cyl(0.011, 0.011, 0.058, 8,
+                                    (x, -0.045, pivot_z), rotate_to_y), FRAME)
+    # The back of the tab is 4 mm in front of the card face.
+    tab = make_box(0.025, 0.007, 0.064, (x, -0.0765, 0.999))
+    bmesh.ops.bevel(tab, geom=list(tab.edges), offset=0.002, segments=1,
+                   affect="EDGES")
+    add_part(mesh, colors, tab, FRAME)
+    add_part(mesh, colors, make_cyl(0.007, 0.007, 0.004, 8,
+                                    (x, -0.081, pivot_z), rotate_to_y), HARDWARE)
+
+
+def main(threaded=False, wind_retainers=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -87,13 +144,27 @@ def main():
     for x, color in ((-0.151, (0.19, 0.37, 0.55)), (0.151, (0.64, 0.30, 0.22))):
         # The backing leaf peeks out under the face card and bridges to the backboard.
         box((0.265, 0.026, 0.229), (x, -0.029, 1.110), (0.32, 0.34, 0.33))
-        box((0.255, 0.008, 0.241), (x, -0.065, 1.124), color)
-        for offset in (-0.075, 0.075):
-            add_part(mesh, colors, hinge_loop(x + offset), HARDWARE)
+        if threaded or wind_retainers:
+            add_part(mesh, colors, pierced_card(x), color)
+        else:
+            box((0.255, 0.008, 0.241), (x, -0.065, 1.124), color)
+        for offset in RING_OFFSETS:
+            add_part(mesh, colors, hinge_loop(x + offset, threaded=threaded), HARDWARE)
         add_part(mesh, colors, zero_glyph(x), (0.94, 0.93, 0.85))
+        if wind_retainers:
+            # Keep the tab beside the number so it leaves the glyph clear.
+            add_wind_retainer(mesh, colors, x + math.copysign(0.083, x))
 
-    finalize_and_export(FILENAME, mesh, colors, roughness=0.72, metallic=0.0, illustrative=True)
+    filename = THREADED_FILENAME if threaded else FILENAME
+    if wind_retainers:
+        filename = RETAINER_FILENAME
+    finalize_and_export(filename, mesh, colors, roughness=0.72, metallic=0.0, illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--threaded-cards", action="store_true")
+    variants.add_argument("--wind-retainers", action="store_true")
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    main(threaded=args.threaded_cards, wind_retainers=args.wind_retainers)

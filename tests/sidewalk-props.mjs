@@ -6,9 +6,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { Scene } from 'three';
 import { segD } from '../src/props/streetlight-placement.js';
-import { placeSidewalkProps, SIDEWALK_LIFT, PANEL_LEN, GRATE_HALF, CANOPY_R } from '../src/props/sidewalk-props-placement.js';
+import { placeSidewalkProps, placeBoulevardTrees, SIDEWALK_LIFT, PANEL_LEN, GRATE_HALF, CANOPY_R } from '../src/props/sidewalk-props-placement.js';
 import { createSidewalkProps } from '../src/props/sidewalk-props.js';
-import { CHUNK_SIZE } from '../src/chunk-format.js';
+import { CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeTerrainOverview, decodeTerrainTile } from '../src/chunk-format.js';
+import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../src/districts.js';
+import { pointInPoly } from '../src/streamer.js';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
 // 각 소품의 지면 발자국 샘플(차도 침범 판정용) + 가로수 수관 투영
@@ -174,4 +176,154 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
   }
   assert.ok(stationsWithProps >= 30, `only ${stationsWithProps}/${stations.length} stations got sidewalk props`);
   console.log(`[PASS] R04 sidewalk props real chunks: ${stationsWithProps}/${stations.length}역 반경 200m — ${KINDS.map(k => `${k} ${totals[k]}`).join(', ')}, 차도,건물 침범 0건`);
+
+  // Wave 24: 대학로(양측 보도) + 서울 주요 가로수길(c1~c3) 회귀 + 차도(>=0.55m),건물(>=1.8m),교량,랜드마크,광장 침범 0건
+  const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+  const toX = lo => (lo - lon) * kx, toZ = la => (lat - la) * kz;
+  const OV = decodeTerrainOverview(ab(`public/${manifest.terrain.overview}`));
+  const tiles = new Map();
+  const getTile = (tx, tz) => {
+    const k = `${tx},${tz}`;
+    if (!tiles.has(k)) {
+      const f = `public/${manifest.terrain.template.replace('{tx}', tx).replace('{tz}', tz)}`;
+      tiles.set(k, fs.existsSync(f) ? decodeTerrainTile(ab(f)) : null);
+    }
+    return tiles.get(k);
+  };
+  const sampleTri = (H, nx, nz, x0, z0, cell, px, pz) => {
+    const fx = Math.min(Math.max((px - x0) / cell, 0), nx - 1.0001);
+    const fz = Math.min(Math.max((pz - z0) / cell, 0), nz - 1.0001);
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+    const ha = H[j * nx + i], hb = H[j * nx + i + 1], hc = H[(j + 1) * nx + i], hd = H[(j + 1) * nx + i + 1];
+    return u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v);
+  };
+  const hAt = (px, pz) => {
+    const t = getTile(Math.floor(px / TERRAIN_TILE_SIZE), Math.floor(pz / TERRAIN_TILE_SIZE));
+    if (t && px >= t.x0 && pz >= t.z0 && px <= t.x0 + (t.n - 1.0001) * t.cell && pz <= t.z0 + (t.n - 1.0001) * t.cell)
+      return sampleTri(t.heights, t.n, t.n, t.x0, t.z0, t.cell, px, pz);
+    return sampleTri(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, px, pz);
+  };
+  const cAt = (px, pz) => {
+    const t = getTile(Math.floor(px / TERRAIN_TILE_SIZE), Math.floor(pz / TERRAIN_TILE_SIZE));
+    if (t) {
+      const i = Math.round((px - t.x0) / t.cell), j = Math.round((pz - t.z0) / t.cell);
+      if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.cover[j * t.n + i];
+    }
+    return 0;
+  };
+  const treeClear = JSON.parse(fs.readFileSync('public/data/landmark-tree-clear.json', 'utf8')).circles.map(([la, lo, r]) => [toX(lo), toZ(la), r]);
+  const landmarks = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
+  const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
+  const polyDist = (px, pz, P) => {
+    let best = Infinity;
+    for (let i = 0; i < P.length; i += 2) {
+      const j = (i + 2) % P.length;
+      best = Math.min(best, segD(px, pz, { ax: P[i], az: P[i + 1], bx: P[j], bz: P[j + 1] })[0]);
+    }
+    return best;
+  };
+  const auditTrees = (label, trees, ways, blds) => {
+    for (const t of trees) {
+      for (const r of ways) {
+        if (r.c > 5 || !r.pts) continue;
+        for (let i = 1; i < r.pts.length; i++) {
+          const d = segD(t.x, t.z, { ax: r.pts[i - 1][0], az: r.pts[i - 1][1], bx: r.pts[i][0], bz: r.pts[i][1] })[0];
+          if (r.bridge) assert.ok(d >= r.w * 0.5 + 1.5, `${label}: bridge intrusion d=${d.toFixed(2)}`);
+          else assert.ok(d >= r.w * 0.5 + 0.55, `${label}: road intrusion d=${d.toFixed(2)} hw=${r.w / 2}`);
+        }
+      }
+      for (const b of blds) {
+        if (!b.pts || b.pts.length < 6 || b.tank || b.ledge || b.bx !== undefined) continue;
+        if (t.x < b.x0 - 1.8 || t.x > b.x1 + 1.8 || t.z < b.z0 - 1.8 || t.z > b.z1 + 1.8) continue;
+        assert.ok(!pointInPoly(t.x, t.z, b.pts) && polyDist(t.x, t.z, b.pts) >= 1.8, `${label}: building intrusion`);
+      }
+      for (const [lx, lz, lr] of treeClear) assert.ok((t.x - lx) ** 2 + (t.z - lz) ** 2 >= lr * lr - 1e-6, `${label}: landmark-tree-clear intrusion`);
+      for (const l of landmarks) assert.ok(!inHeroLandmarkExclusion(l, t.x, t.z, 2), `${label}: hero landmark intrusion`);
+      for (const zp of zones) assert.ok(!pointInPoly(t.x, t.z, zp), `${label}: campus zone intrusion`);
+    }
+  };
+
+  const boulevards = [
+    ['Daehak-ro Marronnier', 37.5803, 127.0021, 16, true],
+    ['Daehak-ro SNU Hosp',   37.5775, 127.0021, 16, true],
+    ['Jongno',               37.5704, 126.9860, 12, true],
+    ['Sejong-daero',         37.5716, 126.9768, 10, false],
+    ['Teheran-ro',           37.5015, 127.0396, 20, true],
+    ['Gangnam-daero',        37.5032, 127.0246, 12, false],
+    ['Garosu-gil',           37.5208, 127.0229,  6, true],
+    ['Mapo-daero',           37.5425, 126.9495, 16, true],
+    ['Yeouido-daero',        37.5235, 126.9260,  8, false],
+    ['Apgujeong-ro',         37.5276, 127.0390,  6, true],
+  ];
+  const bvSummary = [];
+  for (const [name, la, lo, minTrees, bothSides] of boulevards) {
+    const x = toX(lo), z = toZ(la);
+    const tx0 = Math.floor(x / CHUNK_SIZE), tz0 = Math.floor(z / CHUNK_SIZE);
+    const ways = [], blds = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const c = chunk(tx0 + dx, tz0 + dz);
+      if (c) { ways.push(...c.roads); blds.push(...c.coll); }
+    }
+    const trees = placeBoulevardTrees({
+      roads: ways, blds, cx: x, cz: z, R: 120, heightAt: hAt, coverAt: cAt,
+      treeClear, landmarks, inLandmark: inHeroLandmarkExclusion, zones, pointInPoly,
+    });
+    assert.ok(trees.length >= minTrees, `${name}: expected >= ${minTrees} boulevard trees, got ${trees.length}`);
+    const wSide = trees.filter(t => t.x < x).length, eSide = trees.filter(t => t.x >= x).length;
+    const minSide = minTrees >= 12 ? 3 : 2;
+    if (bothSides) assert.ok(wSide >= minSide && eSide >= minSide, `${name}: expected both sides >=${minSide} (W=${wSide}, E=${eSide})`);
+    auditTrees(name, trees, ways, blds);
+    bvSummary.push(`${name}=${trees.length}(${wSide}/${eSide})`);
+    // R04 placeSidewalkProps도 대학로 양측 보도에 가로수 배치 확인
+    if (name.startsWith('Daehak-ro')) {
+      const r04 = placeSidewalkProps({
+        roads: ways, cx: x, cz: z, R: 120, heightAt: () => 0, coverAt: () => 0,
+        isBlocked: buildingQuery(blds), treeClear,
+      });
+      const rW = r04.trees.filter(t => t.x < x).length, rE = r04.trees.filter(t => t.x >= x).length;
+      assert.ok(rW >= 6 && rE >= 6, `${name} R04 both sides failed (W=${rW}, E=${rE})`);
+    }
+  }
+  // 광화문광장(r=105m) 내부 무수목 + avoid(버스정류장) 회피 검증
+  {
+    const gx = toX(126.9769), gz = toZ(37.5755);
+    const tx0 = Math.floor(gx / CHUNK_SIZE), tz0 = Math.floor(gz / CHUNK_SIZE);
+    const ways = [], blds = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const c = chunk(tx0 + dx, tz0 + dz);
+      if (c) { ways.push(...c.roads); blds.push(...c.coll); }
+    }
+    const gwTrees = placeBoulevardTrees({
+      roads: ways, blds, cx: gx, cz: gz, R: 140, heightAt: hAt, coverAt: cAt,
+      treeClear, landmarks, inLandmark: inHeroLandmarkExclusion, zones, pointInPoly,
+    });
+    assert.equal(gwTrees.filter(t => Math.hypot(t.x - gx, t.z - gz) < 105).length, 0, 'Gwanghwamun Plaza must have 0 street trees');
+    if (gwTrees.length) {
+      const target = gwTrees[0];
+      const cleared = placeBoulevardTrees({
+        roads: ways, blds, cx: gx, cz: gz, R: 140, heightAt: hAt, coverAt: cAt,
+        treeClear, landmarks, inLandmark: inHeroLandmarkExclusion, zones, pointInPoly,
+        avoid: [{ x: target.x, z: target.z }],
+      });
+      assert.ok(cleared.every(t => Math.hypot(t.x - target.x, t.z - target.z) >= 5.8), 'boulevard trees avoid bus shelters');
+    }
+  }
+  // 50개 지하철역 반경 200m 전수 가로수 무침범 검증
+  let bv50 = 0;
+  for (const st of stations) {
+    const x = toX(st.lon), z = toZ(st.lat);
+    const tx0 = Math.floor(x / CHUNK_SIZE), tz0 = Math.floor(z / CHUNK_SIZE);
+    const ways = [], blds = [];
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      const c = chunk(tx0 + dx, tz0 + dz);
+      if (c) { ways.push(...c.roads); blds.push(...c.coll); }
+    }
+    const trees = placeBoulevardTrees({
+      roads: ways, blds, cx: x, cz: z, R: 200, heightAt: hAt, coverAt: cAt,
+      treeClear, landmarks, inLandmark: inHeroLandmarkExclusion, zones, pointInPoly,
+    });
+    auditTrees(st.name, trees, ways, blds);
+    bv50 += trees.length;
+  }
+  console.log(`[PASS] Wave 24 boulevard street trees: ${bvSummary.join(', ')} | 50역 ${bv50}그루, 차도/건물/교량/광장/랜드마크 침범 0건`);
 }
