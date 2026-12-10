@@ -60,7 +60,7 @@ const consumers = {
   'fleet-meta.json': ['src/fleet/models.js'],
   'apt-dong-numbers.json': ['public/props-ext/sign-extras.js'],
   'guide-sign-dests.json': ['src/props/guide-signs.js'],
-  'han-river.json': ['src/seoul-boot.js'],
+  'han-river.json': ['public/props-ext/sign-extras.js', 'src/seoul-boot.js'],
   'korea-atlas.json': ['src/korea-stream.js'],
   'landmark-tree-clear.json': ['src/worker-init-data.js'],
   'landmarks-meta.json': ['src/landmarks/index.js'],
