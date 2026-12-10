@@ -17,6 +17,7 @@ from gen_illustrative_dock_bumper import ring_solid
 
 FILENAME = "seoul-park-watering-can-illustrative.glb"
 RECESSED_ROSE = "seoul-park-watering-can-illustrative-recessed-rose.glb"
+ROUNDED_GRIP = "seoul-park-watering-can-illustrative-rounded-grip.glb"
 GREEN = (0.26, 0.46, 0.36)
 CHARCOAL = (0.24, 0.26, 0.25)
 
@@ -50,11 +51,12 @@ def reservoir(open_top):
     ])
 
 
-def grip():
+def grip(rounded):
     """Sweep an oval tube along a C-shaped carrying grip."""
     sections = []
-    for step in range(11):
-        angle = math.radians(-12 + 262 * step / 10)
+    arc_segments = 20 if rounded else 10
+    for step in range(arc_segments + 1):
+        angle = math.radians(-12 + 262 * step / arc_segments)
         center = Vector((-0.123 - 0.099 * math.sin(angle), 0,
                          0.159 - 0.117 * math.cos(angle)))
         normal = Vector((-0.117 * math.sin(angle), 0,
@@ -109,11 +111,11 @@ def cut_spray_recesses(rose):
         raise ValueError("Spray head must form a closed, consistently wound shell")
 
 
-def main(output_dir, blockout, recessed_rose=False):
+def main(output_dir, blockout, recessed_rose=False, rounded_grip=False):
     furniture.clear_scene()
     mesh, colors = bmesh.new(), {}
     furniture.add_part(mesh, colors, reservoir(not blockout), GREEN, smooth=True)
-    furniture.add_part(mesh, colors, grip(), GREEN, smooth=True)
+    furniture.add_part(mesh, colors, grip(rounded_grip), GREEN, smooth=True)
 
     root = Vector((0.113, 0, 0.065))
     outlet = Vector((0.310, 0, 0.252))
@@ -129,7 +131,7 @@ def main(output_dir, blockout, recessed_rose=False):
         for r, z in ((0.0145, -0.004), (0.018, 0.014), (0.039, 0.030),
                      (0.039, 0.037), (0.035, 0.039), (0.032, 0.035))
     ])
-    if recessed_rose:
+    if recessed_rose or rounded_grip:
         cut_spray_recesses(rose)
     for vert in rose.verts:
         vert.co = outlet + rotation @ vert.co
@@ -138,7 +140,9 @@ def main(output_dir, blockout, recessed_rose=False):
     output_dir.mkdir(parents=True, exist_ok=True)
     furniture.OUT_DIR = str(output_dir)
     filename = RECESSED_ROSE if recessed_rose else FILENAME
-    if blockout:
+    if rounded_grip:
+        filename = ROUNDED_GRIP
+    elif blockout:
         filename = "watering-can-blockout.glb"
     furniture.finalize_and_export(filename, mesh, colors, roughness=0.58,
                                   metallic=0, illustrative=True)
@@ -151,4 +155,6 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--blockout", action="store_true")
     variants.add_argument("--recessed-rose", action="store_true")
+    variants.add_argument("--rounded-grip", action="store_true",
+                          help="Export the recessed-rose can with a finer grip sweep")
     main(**vars(parser.parse_args(args)))
