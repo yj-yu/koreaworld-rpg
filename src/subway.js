@@ -92,6 +92,10 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   const bdgG = mBoxes([], [0, 1].map(k => new THREE.CircleGeometry(.305, 20).rotateY(k * PI).translate(0, 3.66, k ? -.059 : .059)));
   const bdgT = makeBadgeTex(), bdgM = wM(sm({ map: bdgT, roughness: .3, metalness: .08 }), SH.bdV, SH.bdF, SUB.k[2]), bdgI = mkI(bdgG, bdgM);
   const aI = aIx(NI); canG.setAttribute('aIdx', aI); totG.setAttribute('aIdx', aIx(NS));
+  // 원거리(고도 60 m 위) 캐노피: 가장 큰 상자 8개만(약 100 삼각형, 원본 976). 비행 화면에서 전 역 320개가 31만 삼각형이었다. 토템,배지는 숨김
+  const canFar = mBoxes(MG.canopy.slice().sort((a, b) => b[0] * b[1] * b[2] - a[0] * a[1] * a[2]).slice(0, 8)); canFar.setAttribute('aIdx', aI);
+  let farS = false;
+  const setFar = f => { if (f === farS) return; farS = f; canI.geometry = f ? canFar : canG; totI.visible = bdgI.visible = !f; };
   const insts = [canI, glI, totI, bdgI]; root.add(...insts);
 
   const setEx = (st, bx, bz, by) => { const dx = Ms(by), dz = Mc(by); st.exitX = bx; st.exitZ = bz; st.exitYaw = by; st.totemX = bx - dx * 3.8; st.totemZ = bz - dz * 3.8; st.spawnX = bx - dx * 3.2; st.spawnZ = bz - dz * 3.2; };
@@ -261,6 +265,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   const toggleModal = (f = null) => { mOpen = typeof f === 'boolean' ? f : !mOpen; mEl.style.display = mOpen ? 'flex' : 'none'; if (mOpen) { D.exitPointerLock?.(); pills(); renderM(); } return mOpen; };
 
   function update(dt, pos, todId) {
+    if (pos) setFar(pos.y - hAt(pos.x, pos.z, pos.y) > 60);
     if ((hT += dt) >= .45 && !streamer?.isFastFlight?.()) { hT = 0; refreshHeights(pos); }
     if (todId) uN.value = SUB.tod[todId] || 0;
     if (pos) {
@@ -282,6 +287,6 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     setOrigin: projectAll, refreshHeights, getNearestStation,
     interactAtEntrance: pos => { const n = getNearestStation(pos.x, pos.z, 45); return n ? (toggleCutawayPlatform(cutOn ? false : n.station), true) : false; },
     toggleCutawayPlatform, toggleModal, rideTo, update,
-    dispose: () => { scene.remove(root); [...insts, canG, canM, glG, glM, totG, totM, bdgG, bdgT, bdgM, fascT, pG, pM, tG, tM, bG, bTex, bM].forEach(o => o.dispose()); prEl.remove(); mEl.remove(); },
+    dispose: () => { scene.remove(root); [...insts, canG, canFar, canM, glG, glM, totG, totM, bdgG, bdgT, bdgM, fascT, pG, pM, tG, tM, bG, bTex, bM].forEach(o => o.dispose()); prEl.remove(); mEl.remove(); },
   };
 }
