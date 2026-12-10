@@ -1,5 +1,5 @@
 {
- "note": "거리 단위 소품 배치 규칙. 거리 중심선, 공원 면은 Overture/OSM에서 읽고, 여기 값은 OSM에 없는 요소라 추정치(estimated)다. 근거: 강남구청 보도자료(gangnam.go.kr/board/B_000031/1072536, G-LIGHT 미디어폴 18기, 강남역 ~ 신논현역 약 760 m, 3면 기둥과 하단 키오스크), 명동 노점 실명제 거리(명동길, 명동8길 가운데 줄), 여의도 한강공원 포장 산책로. 로드뷰는 눈 대조만 하고 이미지는 저장하지 않았다. 인사동길(보행 우선 거리, 전통 등 모양 가로등, 돌 화분, 가운데 돌 배수 줄), 이태원 세계음식거리(이태원로27가길 머리 위 전구 줄), 홍대 걷고싶은거리(어울마당로 옛 당인리선 철길 보행로, 벤치는 Overture 실측 지점).",
+ "note": "거리 단위 소품 배치 규칙. 거리 중심선, 공원 면은 Overture/OSM에서 읽고, 여기 값은 OSM에 없는 요소라 추정치(estimated)다. 근거: 강남구청 보도자료(gangnam.go.kr/board/B_000031/1072536, G-LIGHT 미디어폴 18기, 강남역 ~ 신논현역 약 760 m, 3면 기둥과 하단 키오스크), 명동 노점 실명제 거리(명동길, 명동8길 가운데 줄), 여의도 한강공원 포장 산책로. 로드뷰는 눈 대조만 하고 이미지는 저장하지 않았다. 인사동길(보행 우선 거리, 전통 등 모양 가로등, 돌 화분, 가운데 돌 배수 줄), 이태원 세계음식거리(이태원로27가길 머리 위 전구 줄), 홍대 걷고싶은거리(어울마당로 옛 당인리선 철길 보행로, 벤치는 Overture 실측 지점). 신사동 가로수길(은행나무 가로수, 서울시 가로수 자료 OA-22904 수종 은행), 성수 연무장길(카페 바깥 자리), DDP 광장과 롯데월드몰 광장(Overture 보행 면, 몰 부지에 판석, 벤치는 Overture 실측 지점).",
  "myeongdong": {
   "anchor": [
    592,
@@ -165,6 +165,94 @@
   "reclass_from": [
    4,
    5,
+   7
+  ]
+ },
+ "garosugil": {
+  "anchor": [
+   3991,
+   5285
+  ],
+  "estimated": [
+   "step",
+   "tree_offset",
+   "lamp_every"
+  ],
+  "streets": [
+   "가로수길"
+  ],
+  "classes": [
+   "tertiary",
+   "residential"
+  ],
+  "half_w": 10.0,
+  "step": 9.0,
+  "reclass_from": []
+ },
+ "seongsu": {
+  "anchor": [
+   7251,
+   2831
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "terrace_shape"
+  ],
+  "streets": [
+   "연무장길"
+  ],
+  "classes": [
+   "residential",
+   "tertiary"
+  ],
+  "half_w": 8.0,
+  "step": 11.0,
+  "terrace_p": 0.55,
+  "reclass_from": []
+ },
+ "ddp": {
+  "anchor": [
+   2759,
+   -125
+  ],
+  "estimated": [
+   "pave_pattern",
+   "light_grid",
+   "tree_p"
+  ],
+  "center": [
+   2753,
+   -60
+  ],
+  "r": 230,
+  "base_class": [
+   "pedestrian"
+  ],
+  "light_grid": 24.0,
+  "tree_p": 0.3
+ },
+ "lotte-mall": {
+  "anchor": [
+   10900,
+   6040
+  ],
+  "estimated": [
+   "pave_pattern",
+   "light_grid",
+   "tree_p"
+  ],
+  "center": [
+   10986,
+   5991
+  ],
+  "r": 300,
+  "base_class": [
+   "retail"
+  ],
+  "light_grid": 26.0,
+  "tree_p": 0.35,
+  "reclass_from": [
    7
   ]
  }

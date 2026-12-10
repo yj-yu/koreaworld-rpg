@@ -90,3 +90,31 @@ export function createBridgeNames({ atlas, line, legendMesh, THREE }, scene) {
   }, () => {});
   return { update() {}, dispose() { dead = 1; for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); } meshes = []; } };
 }
+
+// 고층 건물 꼭대기 이름(public/data/tower-names.json, scripts/build-tower-names.mjs, OSM 건물 이름): 폭 14 m 넘는 벽마다 꼭대기 바로 아래 흰 글자(밤에 은은히 빛남)
+//   이름만 데이터, 글자 크기,위치,색은 추정(estimated). 플레이어 1.6 km 안, 250 m 움직일 때마다 다시 만듦, 메시 1개
+export function createTowerNames({ atlas, line, legendMesh }, scene, heightAt) {
+  let D = [], mesh = null, key = '';
+  const uv = [0, 0, 0, 0];
+  fetch(new URL('data/tower-names.json', document.baseURI)).then(r => r.json()).then(a => { D = a; key = ''; }, () => {});
+  return {
+    update(px, pz) {
+      const k = D.length + ',' + Math.round(px / 250) + ',' + Math.round(pz / 250);
+      if (k == key) return;
+      key = k; mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
+      const P = [], U = [], I = [];
+      for (const [cx, cz, ux, uz, a, b, h, t] of D) {
+        if ((cx - px) ** 2 + (cz - pz) ** 2 > 2.56e6) continue;
+        const g = heightAt(cx, cz);
+        // 네 벽: 긴 축 끝(폭 2b), 짧은 축 끝(폭 2a)
+        for (const [nx, nz, d, hw] of [[ux, uz, a, b], [-ux, -uz, a, b], [-uz, ux, b, a], [uz, -ux, b, a]]) {
+          if (hw < 7) continue;
+          const th = Math.min(5, Math.max(2.2, hw * .18));
+          line(atlas, uv, P, U, I, t, cx + nx * (d + .15), cz + nz * (d + .15), nx, nz, hw * .8, g + h - th - 1.6, th);
+        }
+      }
+      if (P.length) scene.add(mesh = legendMesh(atlas, P, U, I, 'tower-names', [.96, .96, .94], .55));
+    },
+    dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; D = []; },
+  };
+}
