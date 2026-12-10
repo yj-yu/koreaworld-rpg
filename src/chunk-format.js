@@ -1,9 +1,15 @@
 // Seoul World RPG 500m×500m 바이너리 청크 & HLOD 코덱 (Node 빌더 / 브라우저 워커 공용)
 import {
   CHUNK_SIZE, CHUNK_MAGIC, CHUNK_VERSION, QUANT, BFLAG_ROOF_SHIFT, BFLAG_ROOF_MASK, rnd,
-  chunkOrigin, TERRAIN_TILE_SIZE, DEM_MAGIC, DEM_OVERVIEW_MAGIC,
+  chunkOrigin, TERRAIN_TILE_SIZE, DEM_MAGIC, DEM_OVERVIEW_MAGIC, demBody,
 } from './chunk-decode.js';
 export * from './chunk-decode.js';
+
+// [BLDG-A5cy] moved from chunk-decode.js: the worker never decodes the overview (init sends it decoded), so it stays out of the worker's shared chunk
+export function decodeTerrainOverview(buf) {
+  const [dv, heights, cover, u16] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, u => u(16) * u(18));
+  return { version: CHUNK_VERSION, cell: u16(6), x0: dv.getFloat32(8, true), z0: dv.getFloat32(12, true), nx: u16(16), nz: u16(18), heights, cover };
+}
 
 export const HLOD_MAGIC = 0x444f4c48; // 'HLOD'
 

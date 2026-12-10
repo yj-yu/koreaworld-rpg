@@ -73,7 +73,7 @@ function asDataView(buf) {
 }
 
 // [BLDG-A9] DEM 타일,개요 공용: 같은 검사,같은 오류 문구(k: 'tile'/'overview', m: ''/' overview'), 헤더 H바이트 뒤 높이(Int16/QUANT),피복(복사본) — 워커 번들 절감, 값 동일
-function demBody(buf, H, magic, lenOf) {
+export function demBody(buf, H, magic, lenOf) {
   const dv = asDataView(buf), u16 = o => dv.getUint16(o, true), i16 = o => dv.getInt16(o, true);
   const len = dv.byteLength >= H ? lenOf(u16) : -1;
   if (len < 0 || dv.getUint32(0, true) !== magic || u16(4) !== CHUNK_VERSION || dv.byteLength < H + len * 3) throw new Error('DEM');
@@ -89,7 +89,4 @@ export function decodeTerrainTile(buf, fixWater) {
   return { version: CHUNK_VERSION, tx, tz, cell, n, halo, x0: tx * TERRAIN_TILE_SIZE - halo * cell, z0: tz * TERRAIN_TILE_SIZE - halo * cell, heights, cover };
 }
 
-export function decodeTerrainOverview(buf) {
-  const [dv, heights, cover, u16] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, u => u(16) * u(18));
-  return { version: CHUNK_VERSION, cell: u16(6), x0: dv.getFloat32(8, true), z0: dv.getFloat32(12, true), nx: u16(16), nz: u16(18), heights, cover };
-}
+// [BLDG-A5cy] decodeTerrainOverview lives in chunk-format.js (main thread and Node only; the worker gets the decoded overview in init)
