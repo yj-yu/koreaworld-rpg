@@ -1,6 +1,7 @@
 """Generate an original, unplaced Seoul market counter scale. Front is glTF +Z.
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_market_counter_scale.py
+Add -- --formed-tray to export the unplaced formed-tray variant.
 """
 
 from math import cos, pi, radians, sin
@@ -50,7 +51,41 @@ def dial_mark(points, angle, depth):
     return mark
 
 
-def main():
+def make_formed_tray():
+    tray = bmesh.new()
+    # Trace the section from the underside up around the rolled edge and
+    # back down to the flat weighing surface. All dimensions are illustrative.
+    profiles = (
+        (0.125, 0.095, 0.012, 0.226),
+        (0.147, 0.117, 0.017, 0.247),
+        (0.150, 0.120, 0.018, 0.249),
+        (0.148, 0.118, 0.018, 0.252),
+        (0.144, 0.114, 0.016, 0.250),
+        (0.129, 0.099, 0.013, 0.235),
+        (0.124, 0.094, 0.012, 0.233),
+    )
+    rings = []
+    for width, depth, radius, height in profiles:
+        ring = []
+        for corner, (x, y) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+            for step in range(4):
+                angle = radians(90 * corner + 30 * step)
+                ring.append(tray.verts.new((
+                    x * (width - radius) + radius * cos(angle),
+                    y * (depth - radius) + radius * sin(angle),
+                    height,
+                )))
+        rings.append(ring)
+    tray.faces.new(rings[0][::-1])
+    for lower, upper in zip(rings, rings[1:]):
+        for i in range(len(lower)):
+            j = (i + 1) % len(lower)
+            tray.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    tray.faces.new(rings[-1])
+    return tray
+
+
+def main(formed_tray=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     enamel = (0.35, 0.49, 0.41)
@@ -68,7 +103,8 @@ def main():
             add_part(mesh, colors, make_cyl(0.016, 0.013, 0.018, 8, (x, y, 0.009)), dark)
 
     add_part(mesh, colors, make_box(0.068, 0.058, 0.021, (0, 0, 0.217)), dark)
-    add_part(mesh, colors, make_tray(), steel)
+    tray = make_formed_tray() if formed_tray else make_tray()
+    add_part(mesh, colors, tray, steel)
 
     front = Matrix.Rotation(pi / 2, 3, "X")
     bezel = make_cyl(0.079, 0.077, 0.016, 32, (0, -0.100, 0.115), front, cap_bot=False)
@@ -90,9 +126,11 @@ def main():
     add_part(mesh, colors, make_cyl(0.006, 0.006, 0.005, 12, (0, -0.113, 0.115),
                                    front, cap_bot=False), dark)
 
-    finalize_and_export("market-counter-scale-illustrative.glb", mesh, colors,
+    suffix = "-formed-tray" if formed_tray else ""
+    finalize_and_export(f"market-counter-scale-illustrative{suffix}.glb", mesh, colors,
                         roughness=0.52, metallic=0.17, illustrative=True)
 
 
 if __name__ == "__main__":
-    main()
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    main(formed_tray="--formed-tray" in args)
