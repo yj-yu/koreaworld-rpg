@@ -1,6 +1,7 @@
 """Generate the unplaced, illustrative Seoul park trail sign.
 
 blender --background --python-exit-code 1 --python scripts/blender/gen_illustrative_park_trail_sign.py
+Append `-- --hemmed-cap` to export the unplaced rain-cap variant.
 """
 import argparse
 import math
@@ -26,6 +27,7 @@ RIMMED_FILENAME = "park-trail-sign-illustrative-retaining-rim.glb"
 FOLDED_CAP_FILENAME = "park-trail-sign-illustrative-folded-cap.glb"
 CHAMFERED_FRAME_FILENAME = "park-trail-sign-illustrative-chamfered-frame.glb"
 FRAME_FASTENERS_FILENAME = "park-trail-sign-illustrative-frame-fasteners.glb"
+HEMMED_CAP_FILENAME = "park-trail-sign-illustrative-hemmed-cap.glb"
 METAL = (0.24, 0.27, 0.25)
 RIM = (0.29, 0.33, 0.30)
 TIMBER = (0.42, 0.29, 0.20)
@@ -51,14 +53,32 @@ def extrude_profile(profile, half_width):
     return cap
 
 
-def make_rain_cap(drip_edges=False, folded=False):
+def make_rain_cap(drip_edges=False, folded=False, hemmed=False):
     # Symmetric pitch drains to both sides. Short vertical hems extend
     # beyond the timber face, with the underside seated on its top rail.
     profile = (
         (-0.058, 1.424), (-0.058, 1.438), (0, 1.472),
         (0.058, 1.438), (0.058, 1.424),
     )
-    if folded:
+    if hemmed:
+        # The eave turns 180 degrees into a short return, leaving a 2 mm
+        # opening above the bend. Four segments describe each half-circle.
+        def bend(radius):
+            return [(0.066 + radius * math.cos(angle),
+                     1.416 - radius * math.sin(angle))
+                    for angle in (0, math.pi / 4, math.pi / 2, 3 * math.pi / 4, math.pi)]
+
+        right_hem = bend(0.004) + [(0.062, 1.423), (0.065, 1.423)] + bend(0.001)[::-1]
+        left_hem = [(-y, z) for y, z in reversed(right_hem)]
+        profile = (
+            *left_hem,
+            (-0.070, 1.435), (-0.067, 1.439), (0, 1.472),
+            (0.067, 1.439), (0.070, 1.435),
+            *right_hem,
+            (0.067, 1.434), (0.065, 1.437), (0, 1.469),
+            (-0.065, 1.437), (-0.067, 1.434),
+        )
+    elif folded:
         # Follow the outer pitch back along the inside face so the ends
         # expose a thin cross-section and the cavity above the timber.
         profile = (
@@ -180,16 +200,19 @@ def main():
     variants.add_argument("--folded-cap", action="store_true")
     variants.add_argument("--chamfered-frame", action="store_true")
     variants.add_argument("--frame-fasteners", action="store_true")
+    variants.add_argument("--hemmed-cap", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
-    chamfer = args.chamfered_frame or args.frame_fasteners
+    fasteners = args.frame_fasteners or args.hemmed_cap
+    chamfer = args.chamfered_frame or fasteners
     folded = args.folded_cap or chamfer
 
     for x in (-0.28, 0.28):
         add_part(mesh, colors, make_box(0.052, 0.052, 1.66, (x, 0, 0.58)), METAL)
     rimmed = args.retaining_rim or folded
-    add_part(mesh, colors, make_rain_cap(drip_edges=rimmed, folded=folded), METAL)
+    add_part(mesh, colors,
+             make_rain_cap(drip_edges=rimmed, folded=folded, hemmed=args.hemmed_cap), METAL)
     add_part(mesh, colors, make_frame_member(0.628, 0.036, 0, 0.889, chamfer), TIMBER)
     add_part(mesh, colors, make_frame_member(0.528, 0.033, 0, 1.4115, chamfer), TIMBER)
     if folded:
@@ -200,7 +223,7 @@ def main():
         add_part(mesh, colors, extrude_profile(packer, 0.264), TIMBER)
     for x in (-0.289, 0.289):
         add_part(mesh, colors, make_frame_member(0.05, 0.521, x, 1.1675, chamfer), TIMBER)
-    if args.frame_fasteners:
+    if fasteners:
         add_frame_fasteners(mesh, colors)
 
     # The opaque two-sided display sits 12 mm behind the frame face.
@@ -217,6 +240,8 @@ def main():
         filename = CHAMFERED_FRAME_FILENAME
     if args.frame_fasteners:
         filename = FRAME_FASTENERS_FILENAME
+    if args.hemmed_cap:
+        filename = HEMMED_CAP_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.81, metallic=0.0,
                         illustrative=True)
 
