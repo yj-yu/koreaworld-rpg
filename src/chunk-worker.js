@@ -321,9 +321,11 @@ function buildChunkMesh(buf, lod, skip) {
   const coll = [], veto = [], aroof = [], DQ = [];
   let bIdx = -1;
   const street = (x, z, p, skp) => onRoad(x, z, p, 4, skp), mainSt = (x, z, p) => onRoad(x, z, p, 3);
-  const [bgAdd, bgAt] = grid25(), inB = (x, z, S) => bgAt(x, z).some(Q => Q !== S && pointInPoly(x, z, Q));
+  const [bgAdd, bgAt] = grid25(), inB = (x, z, S, H) => bgAt(x, z).some(Q => Q !== S && !(Q.h < H) && pointInPoly(x, z, Q)); // [BLDG-A5cx] H: only footprints at least this tall (undefined → all, as before)
   const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S)));
-  if (isNear) for (const { pts: Q } of ch.buildings) {
+  // [BLDG-A5cx] Q.h: height on the polygon — shared-edge walls (two overlapping footprints on one edge line) yield to the taller one
+  if (isNear) for (const { pts: Q, h } of ch.buildings) {
+    Q.h = h;
     const X = Q.filter((_, i) => !(i & 1)), Z = Q.filter((_, i) => i & 1);
     bgAdd(min(...X), min(...Z), max(...X), max(...Z), Q);
   }
@@ -399,11 +401,13 @@ function buildChunkMesh(buf, lod, skip) {
     const lightV = windowUvOffset(windowBuildingSeed(cx, cz), k != 1 && k != 2 && (glass || k == 3 || k == 7));
     let per = 0, win = 0, sh = 0, q0 = DQ.length, PG, SG;
     for (let i = 0; i < n; i++) {
-      const j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
+      let j = (i + 1) % n, xi = P[i * 2], zi = P[i * 2 + 1], xj = P[j * 2], zj = P[j * 2 + 1];
       const dx = xj - xi, dz = zj - zi, L = hypot(dx, dz);
       if (L < .05) continue;
       const ux = dx / L, uz = dz / L, ep = (t, o) => [xi + dx * t + nx * o, zi + dz * t + nz * o];
       let nx = dz / L, nz = -dx / L; if (s < 0) { nx = -nx; nz = -nz; }
+      // [BLDG-A5cx] shared edge: 0.2 m inside this edge (middle and both ends) lies in a footprint at least as tall → this edge's facade 5 cm in (the taller wall wins the depth test; never a hole)
+      if (isNear && [.5, .02, .98].every(t => inB(...ep(t, -.2), P, h))) xi -= nx * .05, zi -= nz * .05, xj -= nx * .05, zj -= nz * .05;
       const shade = .9 + .1 * abs(nx);
       const bays = max(1, round(L / (k == 4 && nz < -.5 ? 1.6 : bay) * (gw + 1))), u0 = round(per), u1 = u0 + bays;
       const edgeQuad = (builder, a, b, offset, y0, y1, color, detail) =>

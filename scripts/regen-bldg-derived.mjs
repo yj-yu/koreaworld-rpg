@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 /**
- * regen-bldg-derived.mjs — [BLDG-A5cr,A5cu] Regenerate BLDG build-step artifacts (data derived from chunks, terrain and OSM inputs):
+ * regen-bldg-derived.mjs — [BLDG-A5cr,A5cu,A5cw] Regenerate BLDG build-step artifacts (data derived from chunks, terrain and OSM inputs):
  *   only the stale ones, plus everything that depends on them, and independent steps in parallel. --check only verifies.
  *   When another loop rebuilds chunks or terrain, the playground table hash and the bake rows go stale.
  *
  * Dependency graph (DEPS — read from each script's inputs; "A: B" = A reads what B writes):
- *   build-playgrounds    chunks + terrain (cover 4) + OSM → manifest.playgrounds(+Meta)   ← reads the cover trim writes (cycle, see below)
+ *   fix-dem-seams        terrain tiles + overview → same files (one-cell spike vertices only, [A5cw])   — first: every step below reads terrain
+ *   build-playgrounds    chunks + terrain (cover 4) + OSM → manifest.playgrounds(+Meta)   : fix-dem-seams ← reads the cover trim writes (cycle, see below)
  *   bake-school-yard     playgrounds + terrain cover → slot 31                        : build-playgrounds
  *   trim-school-cover    slot 31 → terrain tile cover                                 : bake-school-yard
  *   bake-school-clock    playgrounds → slot 32                                        : build-playgrounds
- *   bake-alley-hydrants  chunks + terrain heights → slot 11                           : (none)
+ *   bake-alley-hydrants  chunks + terrain heights → slot 11                           : fix-dem-seams
  *   bake-alley-bags      slot 11 + runtime alley pots → slots 33–36                  : bake-alley-hydrants
  *   bake-bike-parks      chunks + cover + runtime modules + apt-yards lib (B98 benches/pavilions) → slots 13–15, 28–30 : trim-school-cover (cover), build-playgrounds
  *   bake-apt-yards       OSM + playgrounds + chunks → apt-playground, bike-rack       : build-playgrounds
@@ -25,7 +26,8 @@
  *   --stale-first: the literal form — --check everything in parallel first, then regenerate only the stale ones + dependents (for listing what is stale first).
  *   --verify: --check every step once more at the end.
  *   --check: verify only (writes nothing). Any difference → exit 1 + the command to run.
- *   Excluded: flatten-school-yards (moves terrain heights, needs its own decision — run it by hand first, then this script).
+ *   Excluded: flatten-school-yards (moves terrain heights and is a run-once step — its --check is not clean even on a current tree; run it by hand,
+ *   after node scripts/fix-dem-seams.mjs, then this script).
  *   Guard: a scripts/bake-*.mjs that supports --check (other than bake-props and bake-fleet-models) but is missing from DEPS → exit 2.
  *   environment JOBS=<n> (concurrency, default min(6, cores)), BAKE_JOBS (if set by hand, passed through as is)
  */
@@ -37,8 +39,8 @@ import { createHash } from 'node:crypto';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DEPS = {
-  'build-playgrounds': [], 'bake-school-yard': ['build-playgrounds'], 'trim-school-cover': ['bake-school-yard'],
-  'bake-school-clock': ['build-playgrounds'], 'bake-alley-hydrants': [], 'bake-alley-bags': ['bake-alley-hydrants'],
+  'fix-dem-seams': [], 'build-playgrounds': ['fix-dem-seams'], 'bake-school-yard': ['build-playgrounds'], 'trim-school-cover': ['bake-school-yard'],
+  'bake-school-clock': ['build-playgrounds'], 'bake-alley-hydrants': ['fix-dem-seams'], 'bake-alley-bags': ['bake-alley-hydrants'],
   'bake-bike-parks': ['trim-school-cover', 'build-playgrounds'], 'bake-apt-yards': ['build-playgrounds'], 'gen-worker-tables': [],
 };
 const COVER_READERS = ['build-playgrounds', 'bake-school-yard']; // read the cover trim writes but run before it (cycle)
@@ -53,9 +55,9 @@ const steps = Object.keys(DEPS).filter(n => fs.existsSync(path.join(ROOT, 'scrip
 const deps = n => DEPS[n].filter(d => steps.includes(d));
 
 // did a write-mode step change anything: bakeSlot prints "N rows, M total" when it wrote ("no change" when not), trim prints tiles > 0 ,
-//   gen-worker-tables prints "no change", build-playgrounds always rewrites the manifest → manifest.json hash before and after (nothing running alongside writes the manifest)
+//   gen-worker-tables prints "no change", fix-dem-seams prints "N vertices" (0 when clean), build-playgrounds always rewrites the manifest → manifest.json hash before and after (nothing running alongside writes the manifest)
 const MAN = path.join(ROOT, 'public/chunks/manifest.json'), hash = f => fs.existsSync(f) ? createHash('sha1').update(fs.readFileSync(f)).digest('hex') : '';
-const wrote = (name, text, h0) => name === 'build-playgrounds' ? hash(MAN) !== h0 : name === 'trim-school-cover' ? /tiles [1-9]/.test(text)
+const wrote = (name, text, h0) => name === 'fix-dem-seams' ? /\] [1-9]\d* vertices/.test(text) : name === 'build-playgrounds' ? hash(MAN) !== h0 : name === 'trim-school-cover' ? /tiles [1-9]/.test(text)
   : name === 'gen-worker-tables' ? !/변화 없음/.test(text) : /\[bake\][^\n]*행, 전체/.test(text);
 const run = (name, check) => new Promise(ok => {
   const t0 = Date.now(), out = [], h0 = !check && name === 'build-playgrounds' ? hash(MAN) : '';

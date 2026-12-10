@@ -3559,5 +3559,30 @@ A5af는 내가 쓴 코드라 독립성이 약함(아래 A5af 항목은 자기 �
 - 파생물 재생성(임시 트리, JOBS 4, 425s): 바뀐 것 = 소화전 1행 이동 `[11, −6640.8 → −6637.5, 40.1, −1980.3 → −1975.9]`, 봉투(slot 36) 1행 추가 `[−6630.2, −1971.6]` — 둘 다 고친 61.7m 혹(상가 건물 밑) 옆, manifest는 `playgroundsMeta.inputSha256`만(운동장 행 같음). 그 뒤 `regen --check` 10/10 최신(350s).
 - 테스트(패치 적용 임시 트리): han-bridges,r21-mountains,elevated-roads,r18-streams,korea-stream,road-continuity,worker-geometry-check,data-contracts 통과. community-oss 실패는 **main 원래 문제** — B99가 남긴 가운뎃점(`scripts/lib/node-shim.mjs` 1줄, `src/props/rooftop-props.js` 주석 3줄). 고침 `.agent-shots/d-a5cw-oss-dots.patch`(주석만, 번들 0B) 적용하면 통과.
 - 안 한 것: GPU 촬영 전후 비교(A5ct `gpu-a-shots.json`의 DEM 골 6컷이 그 용도), perf:quick(JS 변경 없음).
+- **ff2d1ac2에 다시 뽑음**(같은 파일 이름 `d-a5cw-dem-seams.patch`, 105파일): 53cbdf67판은 그 뒤 manifest.json이 바뀌어 안 붙음. 임시 트리 `tmp-a5cy`에서 스크립트,타일,개요만 적용 → `fix-dem-seams --check` clean → regen(614s) → 바뀐 것은 53cbdf67 때와 똑같음(소화전 1행 이동, 봉투 1행, manifest는 `playgroundsMeta.inputSha256`만). 가운뎃점 패치 `d-a5cw-oss-dots.patch`는 **버림** — main이 이미 정리함(두 파일 가운뎃점 0).
 
 같은 판정,상수,변수를 공유하는 다른 기능: height 타일,개요를 읽는 모든 것 — 런타임 지형 메시,`heightAt`(도로 높이,차량,NPC,보행,소품 바닥), 도로 루프 fix-dem-roads(타일을 읽어 다시 씀 — 원본에서 다시 만들면 골이 돌아올 수 있음, 그때 fix-dem-seams 다시), flatten-school-yards(중앙값 대상), 우리 bake 전부(regen으로 확인), A5ct 감사(floatingDem,buriedDem 분류가 줄어야 함 — 미측정).
+
+## A5cx 겹친 풋프린트의 공유 변 외벽 z-fight 고침 (`.agent-shots/d-a5cx-shared-edge.patch`, `src/chunk-worker.js` +7/−3, f98c97c1,ff2d1ac2에 `git apply --check` 통과)
+
+- 원인(A5ct 표본 다시 봄): 맞벽(서로 반대 방향)이 아니라 **같은 방향** — 두 풋프린트가 겹치면서 한 변 선을 같이 쓰고(V-World 부속동,중복), 그 변의 두 외벽이 같은 평면,같은 법선에 색만 다름. 최대 표본 c_-3_2(37.553857, 126.962117): 45m 변, 두 벽 모두 밑 56.83m, 위 64.7 / 65.1m.
+- 고침(Near만 — 청크 건물 격자 `bgAdd`가 Near에서만 있음):
+  - 앞 단계에서 각 풋프린트 배열에 높이 `Q.h = h`.
+  - `inB(x, z, S, H)`에 선택 인자 H: 높이가 H 이상인 풋프린트만(`!(Q.h < H)` — H가 없으면 늘 참이라 기존 호출 7곳은 그대로).
+  - 변마다: 변 안쪽 0.2m의 가운데,양끝(t = .5, .02, .98) 세 점이 모두 같거나 더 높은 다른 풋프린트 안이면 그 변의 입면 전체를 법선 반대로 5cm 들임(`xi,zi,xj,zj`를 그대로 옮겨 그 변의 외벽,상가 띠,간판,발코니,코핑,파라펫,필로티가 함께 움직임). 높은 벽이 앞에서 깊이 시험을 이김.
+  - 건너뛰기(벽 생략) 대신 들임으로 한 이유: 상대 건물이 그 루프에서 일찍 빠지는 경우(ARCH 인스턴싱 `aroof` 건물, 박공 등)를 미리 알 수 없어 생략하면 구멍이 날 수 있음. 들임은 상대 벽이 없어도 5cm 들어간 벽일 뿐.
+  - 같은 높이 쌍은 둘 다 들어가 전과 같음(바이트 때문에 순서 비교 뺌). 순서 비교(인덱스)와 5점 판(+108B)을 먼저 만들어 같은 감사를 돌렸는데 결과가 **완전히 같아서** 줄인 판으로 냄.
+- 측정(A5ct 감사 `scripts/audit-building-defects.mjs`, 전 청크, 기준 = 53cbdf67 워커):
+  | 항목 | 전 | 후 |
+  |---|---:|---:|
+  | 보이는 같은 평면 wall×wall 0cm(서명 합) | 518 | 198 |
+  | 보이는 같은 평면 면적 합 | 9,976m² | 5,278m² |
+  | 상위 표본 최대 면적 | 178m² | 6m² |
+  | 상위 60 표본 중 wall×wall 면적 | 2,674m² | 112m²(그중 56m²는 x = 1940 DEM 골 — A5cw로 사라짐) |
+  - wall×wall 서명 `d=var × d=var gray0.4/0.5/0.7`, `d=10000 gray0.8 × d=var` 등 큰 묶음은 0. 남은 198은 부분 겹침(세 점 중 하나가 밖), 청크 경계 쌍(격자가 청크 안만), 같은 높이 쌍, DEM 골 건물.
+  - 다른 항목(det×det 발코니 모서리 등, 묻힘,뜸,관통)은 그대로(±12, 감사 표본 경계 차).
+- 비용: 워커+공유 gzip 15,809 → 15,857B(+48B), 한도 15,872B까지 **여유 15B**(main f98c97c1 기준 원래 여유 63B — A62~A64가 대부분 씀). 상쇄할 우리 쪽 코드를 못 찾음 — 리드 판단 필요(다음 워커 변경 전에 여유 확보). 점-다각형 호출 +11%(밀집 40청크 Near 45회 빌드 1,106만 → 1,228만회). 머신 부하(load 31/32)로 시간 측정은 무의미해 호출 수로 셈.
+- 테스트(f98c97c1 + 패치): worker-geometry-check, regress-bldg-paths, regress-rooftops, regress-arch-runtime, regress-push-props, regress-playgrounds, night-windows, r11-night-windows, data-contracts 통과. `npm run perf:quick` 통과(worker 15.5KB < 15.5KB, totalJS 377.8KB).
+- 안 한 것: GPU 전후 촬영(A5ct `gpu-a-shots.json` coplanar 12컷 — c_-3_2 37.553857,126.962117 등).
+
+같은 판정,상수,변수를 공유하는 다른 기능: `inB`(H 없이 부르는 7곳 — k=2 맞벽 pw, 상가 간판 띠 검사, 옥상 상자, 발코니, 코어 문, `inR` — 동작 불변), 들인 변의 입면 전체(외벽,상가 띠,A62~A64 간판,발코니,유리,코핑,파라펫,필로티가 5cm 같이), `gi,gj` 지면 높이(5cm 안쪽 표본), 충돌체(풋프린트 P 그대로 — 5cm 차이), Mid LOD(격자 없음 — 그대로 z-fight, 900m 밖).
