@@ -747,7 +747,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const tGeos = Object.fromEntries(UI.tGeo.map(([k, sp, a, b, c, d, e, ty, r, gv, bv]) => [k, colGeo((sp ? new THREE.SphereGeometry(a, b, c) : new THREE.CylinderGeometry(a, b, c, d, e)).translate(0, ty, 0), r, gv, bv, 0, 1)]));
   tGeos.ginkC = tGeos.zelkC; tGeos.ginkT = tGeos.zelkT;
   // Mid 청크 숲용 가벼운 원뿔 나무(삼각형 10개, 줄기 없음)
-  tGeos.farC = colGeo(new THREE.CylinderGeometry(0, .25, .9, 5, 1, true).translate(0, .5, 0), .03, .062, .026, 1, 1); mats.far = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: .25, flatShading: true });
+  { const cn = (r, h, y) => new THREE.CylinderGeometry(0, r, h, 5, 1, true).translate(0, y, 0).toNonIndexed(), A = cn(.27, .55, .45), B = cn(.19, .45, .74).rotateY(.63), G = new THREE.BufferGeometry();
+    for (const k of ['position', 'normal']) G.setAttribute(k, new THREE.BufferAttribute(Float32Array.from([...A.attributes[k].array, ...B.attributes[k].array]), 3));
+    tGeos.farC = colGeo(G, .03, .062, .026, 1, 1); A.dispose(); B.dispose(); } mats.far = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: .25, flatShading: true });
   const tSwap = []; let tGlbDone = false;
   const tGlbP = Promise.all(SS.tr.map(n => loadGlbGeometries(assetUrl(`${NM[5]}${n}.glb`)).catch(() => null))).then(glbs => {
     const old = new Set(), sw = (sl, g) => g && (tGeos[sl] && old.add(tGeos[sl]), tGeos[sl] = g);
@@ -867,7 +869,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     bvList = roads.length ? bvFn({
       roads, blds, cx: px, cz: pz, R, heightAt, coverAt,
       treeClear: treeClearC, landmarks: lmEx, inLandmark: inHeroLandmarkExclusion,
-      zones: zPolys, pointInPoly, avoid: bvAv, realTrees: bvReal,
+      zones: zPolys, pointInPoly, avoid: bvAv,
+      // 서울시 가로수 격자는 서울 청크에서만. 전국 청크는 자료가 없어 건물 25동 넘는(시가지) 청크의 간선 양쪽에 추정 배치(-1), 들판 국도는 비움
+      realTrees: bvReal && { at: (x, z) => { const c = chunkCoords(x, z); return cKeys.has(cKey(...c)) ? bvReal.at(x, z) : collider.byChunk?.get(chunkKey(...c))?.length > 25 ? -1 : 0; } },
     }) : [];
     const gArr = [], zArr = [], pArr = [];
     for (const t of bvList) {
