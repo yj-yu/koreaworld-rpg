@@ -38,7 +38,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   const SUB = getSh().ui.sub, SI = SUB.id, M = META, { geo: MG, sh: SH, banner: MB } = M, hAt = (x, z, fb = 0) => (heightAt ? heightAt(x, z) : fb);
   const root = Object.assign(new THREE.Group(), { name: SI[13] }); scene.add(root);
   if (!Array.isArray(stationsRaw)) { SEOUL_METRO_LINES = stationsRaw.lines || {}; LINE_ROUTES = stationsRaw.routes || {}; LINE_LINKS = stationsRaw.links || {}; stationsRaw = stationsRaw.stations || []; }
-  const stations = stationsRaw.map((s, i) => ({ ...s, _i: i, x: 0, y: 0, z: 0, exitX: 0, exitZ: 0, exitYaw: 0, totemX: 0, totemY: 0, totemZ: 0, spawnX: 0, spawnZ: 0, _cs: 0, _ns: [], primaryColor: SEOUL_METRO_LINES[s.lines[0]]?.color || SI[16] }));
+  const stations = stationsRaw.map((s, i) => ({ ...s, _i: i, x: 0, y: 0, z: 0, exitX: 0, exitZ: 0, exitYaw: 0, totemX: 0, totemY: 0, totemZ: 0, spawnX: 0, spawnZ: 0, _cs: 0, _k: i, _ns: [], primaryColor: SEOUL_METRO_LINES[s.lines[0]]?.color || SI[16] }));
 
   const uN = { value: 0 }, lCol = (l, fb = SI[17]) => SEOUL_METRO_LINES[l]?.color || fb;
   const wM = (m, v, f, k, ex) => { m.onBeforeCompile = s => { s.uniforms.uNight = uN; ex && Object.assign(s.uniforms, ex); s.vertexShader = pSh(s.vertexShader, v); s.fragmentShader = pSh(s.fragmentShader, f); }; m.customProgramCacheKey = () => k; return m; };
@@ -91,11 +91,11 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   ]), totM = mkM(.34, .45, 0), totI = mkI(totG, totM);
   const bdgG = mBoxes([], [0, 1].map(k => new THREE.CircleGeometry(.305, 20).rotateY(k * PI).translate(0, 3.66, k ? -.059 : .059)));
   const bdgT = makeBadgeTex(), bdgM = wM(sm({ map: bdgT, roughness: .3, metalness: .08 }), SH.bdV, SH.bdF, SUB.k[2]), bdgI = mkI(bdgG, bdgM);
-  const aI = aIx(NI); canG.setAttribute('aIdx', aI); totG.setAttribute('aIdx', aIx(NS));
+  const aI = aIx(NI), tA = aIx(NS); canG.setAttribute('aIdx', aI); totG.setAttribute('aIdx', tA);
   // 원거리(고도 60 m 위) 캐노피: 가장 큰 상자 8개만(약 100 삼각형, 원본 976). 비행 화면에서 전 역 320개가 31만 삼각형이었다. 토템,배지는 숨김
   const canFar = mBoxes(MG.canopy.slice().sort((a, b) => b[0] * b[1] * b[2] - a[0] * a[1] * a[2]).slice(0, 8)); canFar.setAttribute('aIdx', aI);
   let farS = false;
-  const setFar = f => { if (f === farS) return; farS = f; canI.geometry = f ? canFar : canG; totI.visible = bdgI.visible = !f; };
+  const setFar = f => { if (f === farS) return; farS = f; canI.geometry = f ? canFar : canG; totI.visible = bdgI.visible = !f; nP = null; };
   const insts = [canI, glI, totI, bdgI]; root.add(...insts);
 
   const setEx = (st, bx, bz, by) => { const dx = Ms(by), dz = Mc(by); st.exitX = bx; st.exitZ = bz; st.exitYaw = by; st.totemX = bx - dx * 3.8; st.totemZ = bz - dz * 3.8; st.spawnX = bx - dx * 3.2; st.spawnZ = bz - dz * 3.2; };
@@ -140,21 +140,32 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     setEx(st, ...(cands.find(clr) || cands[0] || [st.x + 5, st.z + 3, 0]));
   }
   // 추가 출구는 플레이어 900 m 안의 것만 인스턴스 앞쪽 칸에 모아 그린다(전 역 약 1천 개, 멀리 있는 것은 그리지 않음)
-  let xN = [], xP = null;
-  const upX = (x, k) => { x.k = k; _q.setFromAxisAngle(_yA, x.yw); _m4.compose(_p.set(x.x, x.y, x.z), _q, _s); canI.setMatrixAt(NS + k, _m4); glI.setMatrixAt(NS + k, _m4); _c.setStyle(x.s.primaryColor, THREE.SRGBColorSpace); canI.setColorAt(NS + k, _c); aI.array[NS + k] = x.s._i; };
+  let xN = [], xP = null, nC = NS, nP = null;
+  const upX = (x, k) => { x.k = k; _q.setFromAxisAngle(_yA, x.yw); _m4.compose(_p.set(x.x, x.y, x.z), _q, _s); canI.setMatrixAt(nC + k, _m4); glI.setMatrixAt(nC + k, _m4); _c.setStyle(x.s.primaryColor, THREE.SRGBColorSpace); canI.setColorAt(nC + k, _c); aI.array[nC + k] = x.s._i; };
   const syncX = pos => {
     if (pos) xP = { x: pos.x, z: pos.z }; if (!xP) return false;
     const nn = []; for (const x of XE) if (Mh(x.x - xP.x, x.z - xP.z) < 900) nn.push(x);
     if (nn.length === xN.length && nn.every((x, k) => x === xN[k])) return false;
-    xN = nn; nn.forEach((x, k) => { x.y = hAt(x.x, x.z); upX(x, k); }); canI.count = glI.count = NS + nn.length; aI.needsUpdate = true; return true;
+    xN = nn; nn.forEach((x, k) => { x.y = hAt(x.x, x.z); upX(x, k); }); canI.count = glI.count = nC + nn.length; aI.needsUpdate = true; return true;
+  };
+  // 걷기,운전(고도 60 m 아래)에서는 1.5 km 안 역만 인스턴스 앞쪽 칸에 모아 그린다. 전 역 307곳 캐노피가 늘 42만 삼각형이었고,
+  // 1.5 km 밖 4 m 캐노피는 몇 픽셀이라 건물에 가린다. 비행(원거리 캐노피 모드)은 전 역 그대로. 150 m 움직일 때마다 다시 고른다
+  const syncN = pos => {
+    if (nP && Mh(pos.x - nP.x, pos.z - nP.z) < 150) return;
+    nP = { x: pos.x, z: pos.z }; let k = 0;
+    for (const s of stations) s._k = farS || Mh(s.x - pos.x, s.z - pos.z) < 1500 ? k++ : -1;
+    nC = k; for (const s of stations) upInst(s);
+    totI.count = bdgI.count = nC; xN = []; canI.count = glI.count = nC; syncX(pos);
+    tA.needsUpdate = aI.needsUpdate = true; for (const m of insts) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   };
 
   const upInst = st => {
+    const i = st._k; if (i < 0) return; aI.array[i] = tA.array[i] = st._i;
     _q.setFromAxisAngle(_yA, st.exitYaw); _m4.compose(_p.set(st.exitX, st.y, st.exitZ), _q, _s);
-    canI.setMatrixAt(st._i, _m4); glI.setMatrixAt(st._i, _m4);
-    _c.setStyle(st.primaryColor, THREE.SRGBColorSpace); canI.setColorAt(st._i, _c);
+    canI.setMatrixAt(i, _m4); glI.setMatrixAt(i, _m4);
+    _c.setStyle(st.primaryColor, THREE.SRGBColorSpace); canI.setColorAt(i, _c);
     _m4.compose(_p.set(st.totemX, st.totemY, st.totemZ), _q, _s);
-    totI.setMatrixAt(st._i, _m4); bdgI.setMatrixAt(st._i, _m4); totI.setColorAt(st._i, _c); bdgI.setColorAt(st._i, _c);
+    totI.setMatrixAt(i, _m4); bdgI.setMatrixAt(i, _m4); totI.setColorAt(i, _c); bdgI.setColorAt(i, _c);
   };
 
   function projectAll(no = O) {
@@ -171,7 +182,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
         }
     }
     for (const s of stations) { snapSt(s, 0); s.y = hAt(s.exitX, s.exitZ); s.totemY = hAt(s.totemX, s.totemZ, s.y); upInst(s); }
-    for (const x of XE) [x.x, x.z, x.yw] = exXZ(x.e); xN = []; canI.count = glI.count = NS; syncX();
+    for (const x of XE) [x.x, x.z, x.yw] = exXZ(x.e); xN = []; canI.count = glI.count = nC; nP = null; syncX();
     for (const m of insts) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 
@@ -265,7 +276,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   const toggleModal = (f = null) => { mOpen = typeof f === 'boolean' ? f : !mOpen; mEl.style.display = mOpen ? 'flex' : 'none'; if (mOpen) { D.exitPointerLock?.(); pills(); renderM(); } return mOpen; };
 
   function update(dt, pos, todId) {
-    if (pos) setFar(pos.y - hAt(pos.x, pos.z, pos.y) > 60);
+    if (pos) { setFar(pos.y - hAt(pos.x, pos.z, pos.y) > 60); syncN(pos); }
     if ((hT += dt) >= .45 && !streamer?.isFastFlight?.()) { hT = 0; refreshHeights(pos); }
     if (todId) uN.value = SUB.tod[todId] || 0;
     if (pos) {
