@@ -29,7 +29,7 @@ export function create(capBuf, o = {}) {
     for (const d of dongs) { const q = (d.lat - la) ** 2 + ((d.lon - lo) * 0.79) ** 2; if (q < bd) { bd = q; best = d; } }
     dongMemo.set(c, best); return best;
   };
-  let key = '', byChunk = new Map(), day = 0;
+  let key = '', byChunk = new Map(), day = 0, lastPool = null, pin = null;
   const seg = new Float32Array(70), st = [0, 0, 0, 0];
 
   // 주변 청크 목록(tx, tz)의 지금 밖에 보이는 사람을 한 번에 평가한다(이동 220m 또는 30분마다)
@@ -59,8 +59,17 @@ export function create(capBuf, o = {}) {
    */
   function who(tx, tz, s, hour, weekend, pool) {
     const c = P.idx.get(tx + ',' + tz), list = c !== undefined && byChunk.get(c);
+    if (pool) lastPool = pool;
+    // 상황판에서 찾아가기를 누른 시민은 그 청크의 첫 군중 자리에 세운다
+    if (pin && pin.c === c && !pin.out) { pin.out = 1; return person(pin.i, pin.k, hour, weekend, pool, pin.act === ACT.TRANSIT); }
     if (!list || !list.length) return null;
-    const a = list[s % list.length], k = Math.floor(s / list.length), i = a.i, id = i * 64 + k, r = mix(id, 2026);
+    const a = list[s % list.length];
+    return person(a.i, Math.floor(s / list.length), hour, weekend, pool, a.act === ACT.TRANSIT);
+  }
+
+  // 모형 시민 i의 k번째 대표 사람(이름, 나이, 가구, 일과는 id에서 결정적)
+  function person(i, k, hour, weekend, pool, moving) {
+    const id = i * 64 + k, r = mix(id, 2026);
     const ro = P.role[i], [a0, a1] = AGE[ro], age = a0 + (r % (a1 - a0 + 1)), sx = (r >>> 9) & 1, sex = sx ? '여자' : '남자';
     const g1 = G1[sx ? 'f' : 'm'], g2 = G2[sx ? 'f' : 'm'], name = wpick(SUR, ((r >>> 11) % 1e4) / 1e4) + g1[(r >>> 3) % g1.length] + g2[(r >>> 17) % g2.length];
     const hsz = age < 20 ? 3 + ((r >>> 5) & 1) : wpick(HH, ((r >>> 13) % 1e3) / 1e3), home = P.home[i], work = P.work[i];
@@ -79,7 +88,103 @@ export function create(capBuf, o = {}) {
     // 화면 아키타입(templates.json ar)은 나이와 성별로: 아동, 청년, 사무(남성 현장직은 kr-worker), 노년
     const grp = groupOf(P, i), f = sx === 1;
     const ar = age < 13 ? (f ? 'kr-child-girl' : 'kr-child-boy') : age < 30 ? (f ? 'kr-youth-f' : 'kr-youth-m') : age >= 65 ? (f ? 'kr-senior-f' : 'kr-senior-m') : !f && grp === 2 ? 'kr-worker' : f ? 'kr-office-f' : 'kr-office-m';
-    return { npc, grp, ar, act: a.act === ACT.TRANSIT ? 'commute_transit' : hour > 11.3 && hour < 13.7 && P.work[i] !== NO_CHUNK ? 'lunch_local' : 'errand_shop' };
+    return { npc, grp, ar, act: moving ? 'commute_transit' : hour > 11.3 && hour < 13.7 && P.work[i] !== NO_CHUNK ? 'lunch_local' : 'errand_shop' };
   }
-  return { prep, who, P, estimated: true };
+  // ===== 거리의 사회생활: 아는 사람끼리 마주치면 멈춰 인사하고 잠깐 이야기한다 =====
+  // 관계는 인구 구조에서 정한다: 같은 모형 시민의 짝 대표(같은 집, 같은 일과)는 가족, 같은 일터 청크는 동료,
+  // 같은 학교 청크는 학교 친구, 같은 집 청크는 4쌍 중 1쌍만 아는 이웃. 만남은 so.log에 남는다(상황판 CSV).
+  const so = { t: 0, acc: 0, n: { fam: 0, cow: 0, sch: 0, nb: 0 }, log: [], cd: new Map(), say: [], live: 0, J: null };
+  fetch(new URL('../data/npc/social.json', import.meta.url)).then(r => r.json()).then(j => { so.J = j; }, () => {});
+  const kidR = ro => ro === ROLE.STUDENT || ro === ROLE.CHILD;
+  function tie(p, q) {
+    const a = p.agent, b = q.agent;
+    if (a === b && p.replica >> 1 === q.replica >> 1) return 'fam';
+    // 같은 일터(학교) 청크 안에서도 같은 팀(반)만: 모형 시민 번호 해시로 6팀(4반)에 나눈다
+    if (P.work[a] !== NO_CHUNK && P.work[a] === P.work[b] && kidR(p.role) === kidR(q.role)) { const m = kidR(p.role) ? 4 : 6; if (mix(a, 11) % m === mix(b, 11) % m) return kidR(p.role) ? 'sch' : 'cow'; }
+    if (P.home[a] === P.home[b] && !(mix(Math.min(a * 64 + p.replica, b * 64 + q.replica), Math.max(a * 64 + p.replica, b * 64 + q.replica)) & 3)) return 'nb';
+    return 0;
+  }
+  const free = (a, t) => !a._cp && !a.st && !(a.wt > 0) && !a.kdT && !(a.wv > 0) && !a.hl && !(a.talkT > 0) && !a.ab && a.activity !== 'exercise_run' && !((a._mt || -1e9) > t - 60);
+  const pickL = (arr, h) => arr[h % arr.length];
+  function meet(a, b, k, J) {
+    const ux = b.x - a.x, uz = b.z - a.z, d = Math.hypot(ux, uz) || 1, bx = a.x + ux / d * 0.95, bz = a.z + uz / d * 0.95;
+    if (o.ok && (!o.ok(bx, bz) || !o.ok((a.x + b.x) / 2, (a.z + b.z) / 2))) return false;
+    const h = mix(a.hs0 | 0, b.hs0 | 0), T = 6.5 + (h & 3), gp = J.gap || 1.9, L = J.lines[k], fill = (x, p) => x.replace('{n}', p.npc.displayName.slice(1)).replace('{g}', a.npc.districtShort || '동네');
+    a.st = { x: a.x, z: a.z, y: a.y, yaw: Math.atan2(ux, uz), s: 1 }; a.wt = T; a.ph = 0; a.wv = 1.4;
+    b.st = { x: bx, z: bz, y: a.y, yaw: Math.atan2(-ux, -uz), s: 1 }; b.wt = T + 1; b.ph = 0;
+    a._mt = b._mt = so.t;
+    // 넷이 번갈아: 인사, 대답, 이야기, 대답 (말풍선은 J.bubble 초만)
+    [[a, L.a], [b, L.b], [a, L.c], [b, L.d]].forEach(([p, arr], j) => so.say.push({ a: p, s: fill(pickL(arr, h >>> (j * 3)), p === a ? b : a), t0: so.t + 0.3 + j * gp }));
+    so.n[k]++; so.log.push([new Date().toISOString(), (o.hr?.() ?? 12).toFixed(2), a.npc.uuid, a.npc.displayName, b.npc.uuid, b.npc.displayName, k, a.npc.districtShort || '', Math.round(a.x), Math.round(a.z)]);
+    if (so.log.length > 5000) so.log.shift();
+    for (const [p, q] of [[a, b], [b, a]]) { const m = p.npc.met || (p.npc.met = {}); m[q.npc.displayName] = (m[q.npc.displayName] || 0) + 1; }
+    return true;
+  }
+  const bubs = [], V = o.cam?.position.clone();
+  function bubble(i) {
+    if (bubs[i]) return bubs[i];
+    const e = document.createElement('div');
+    e.style.cssText = 'position:fixed;left:0;top:0;z-index:25;pointer-events:none;max-width:200px;padding:4px 10px;border-radius:14px;background:#fffffff2;color:#1f2937;font:600 12px system-ui,sans-serif;box-shadow:0 2px 8px #0003;white-space:nowrap;display:none';
+    document.body.appendChild(e); return bubs[i] = e;
+  }
+  function tick(all, dt) {
+    so.t += dt; so.all = all; const J = so.J; if (!J) return;
+    // 말풍선: J.bubble 초 동안만 머리 위에 띄운다
+    so.say = so.say.filter(q => so.t < q.t0 + (J.bubble || 1.9));
+    let bi = 0;
+    for (const q of so.say) {
+      if (so.t < q.t0 || !V) continue;
+      const a = q.a; V.set(a.x, (a.y || 0) + (a.hM || 1.6) + 0.55, a.z);
+      if (V.distanceTo(o.cam.position) > 40) continue;
+      V.project(o.cam); if (Math.abs(V.z) > 1 || Math.abs(V.x) > 0.95 || Math.abs(V.y) > 0.95) continue;
+      const e = bubble(bi++); e.textContent = q.s; e.style.display = '';
+      e.style.transform = `translate(${((V.x + 1) / 2 * innerWidth) | 0}px,${((1 - V.y) / 2 * innerHeight) | 0}px) translate(-50%,-100%)`;
+    }
+    for (let i = bi; i < bubs.length; i++) bubs[i].style.display = 'none';
+    if ((so.acc += dt) < 0.5) return; so.acc = 0;
+    const L = [];
+    for (const a of all) if (a.isCrowd && a.npc?.sim && !a.ab) { L.push(a); a.npc.ties = []; }
+    // 함께 걷기: 새로 나타난 시민이 가족(또는 같은 팀, 같은 반)과 같이 나왔으면, 플레이어 눈에 띄지 않는 거리(J.hideR m 밖)에서
+    // 한 사람을 다른 사람 옆으로 옮겨 같은 길을 나란히 걷게 한다. 나란히 걷는 짝은 가끔 짧게 이야기한다.
+    const cp = o.cam?.position, far = a => !cp || (a.x - cp.x) ** 2 + (a.z - cp.z) ** 2 > (J.hideR || 35) ** 2;
+    for (const a of L) {
+      if (a._sj) continue; a._sj = 1;
+      if (a._cp || !far(a)) continue;
+      for (const b of L) {
+        if (b === a || b._cp || !far(b)) continue;
+        const k = tie(a.npc.sim, b.npc.sim); if (!k || k === 'nb' || (mix(a.hs0 | 0, b.hs0 | 0) % 100) / 100 >= (J.walk?.[k] ?? 0)) continue;
+        const sd = (b.hs0 & 1 ? 1 : -1) * 0.75;
+        Object.assign(b, { pts: a.pts, ch: a.ch, vi: a.vi, d: a.d, ln: a.ln, sw: a.sw, zone: a.zone, x: a.x + Math.cos(a.yaw || 0) * sd, z: a.z - Math.sin(a.yaw || 0) * sd, y: null, _tv: -1, spd: a.spd, activity: a.activity, wt: 0 });
+        a._cp = b; b._cp = a; a._wt = so.t + 4 + (a.hs0 % 9); so.n[k]++;
+        so.log.push([new Date().toISOString(), (o.hr?.() ?? 12).toFixed(2), a.npc.uuid, a.npc.displayName, b.npc.uuid, b.npc.displayName, k + '_walk', a.npc.districtShort || '', Math.round(a.x), Math.round(a.z)]);
+        break;
+      }
+    }
+    for (const a of L) {
+      const b = a._cp; if (!b || b._cp !== a || !(a._wt < so.t) || b.ab) continue;
+      a._wt = so.t + (J.walkTalk || 20) + (a.hs0 % 7);
+      if (cp && (a.x - cp.x) ** 2 + (a.z - cp.z) ** 2 > 1600) continue;
+      const k = tie(a.npc.sim, b.npc.sim) || 'nb', Lk = J.lines[k], h = mix(a.hs0 | 0, Math.floor(so.t));
+      so.say.push({ a, s: pickL(Lk.c, h), t0: so.t }, { a: b, s: pickL(Lk.d, h >>> 5), t0: so.t + (J.gap || 1.9) });
+    }
+    so.live = 0; for (const a of L) if (a.st && a._mt > so.t - 12) so.live++;
+    let room = (J.maxMeet || 4) - (so.live >> 1);
+    const R2 = (J.meetR || 11) ** 2;
+    for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) {
+      const a = L[i], b = L[j], k = tie(a.npc.sim, b.npc.sim); if (!k) continue;
+      a.npc.ties.push([b.npc.displayName, k]); b.npc.ties.push([a.npc.displayName, k]);
+      if (room <= 0 || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 > R2 || !free(a, so.t) || !free(b, so.t)) continue;
+      const key = a.npc.uuid + b.npc.uuid; if (so.cd.get(key) > so.t) continue;
+      so.cd.set(key, so.t + (J.cool || 150));
+      if ((mix(a.hs0 | 0, Math.floor(so.t)) % 1000) / 1000 < (J.p[k] ?? 0.5) && meet(a, b, k, J)) room--;
+    }
+  }
+  // 시민 상황판(public/npc/npc-board.js): 메뉴의 '시민 상황판' 타일이 숨은 #sim-btn을 누른다
+  let board = null;
+  const btn = typeof document === 'undefined' ? {} : document.getElementById('sim-btn') || document.body.appendChild(Object.assign(document.createElement('button'), { id: 'sim-btn', hidden: true, type: 'button' }));
+  btn.onclick = () => import('./npc-board.js').then(m => (board ||= m.create(api)).toggle());
+  // 콘솔 연구용: __seoulsim.so.log (만남 기록), __seoulsim.so.n (관계별 횟수)
+  const api = { prep, who, person, tick, P, so, cap, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P, i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true };
+  if (typeof window !== 'undefined') window.__seoulsim = api;
+  return api;
 }

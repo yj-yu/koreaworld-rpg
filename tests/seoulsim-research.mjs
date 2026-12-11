@@ -71,6 +71,26 @@ assert.deepEqual(L3.timeline, L4.timeline, 'server failure falls back to the uti
     assert.ok(/^[가-힣]{3}$/.test(npc.displayName) && npc.sim.estimated === true);
     assert.ok(!hasAiPunct(npc.persona));
   }
+  // 6. Street social life: family (paired replicas of one model citizen) close together stop, greet and talk (4 short lines), logged
+  const S = create(buf, { dongs, toLL }); S.so.J = JSON.parse(fs.readFileSync('public/data/npc/social.json', 'utf8'));
+  const i0 = 123, mk = (k, x) => ({ isCrowd: true, x, z: 0, y: 0, hs0: 7 + k, npc: S.person(i0, k, 12.5, false, pool, false).npc });
+  // a) family members who come out together walk side by side on the same path
+  const wa = Object.assign(mk(0, 0), { pts: [0, 0, 50, 0], vi: 0, d: 1, yaw: 0, spd: 1.3 }), wb = Object.assign(mk(1, 30), { pts: [30, 0, 30, 50], vi: 0, d: 1 });
+  S.tick([wa, wb], 0.6);
+  assert.ok(wa._cp === wb && wb.pts === wa.pts && Math.hypot(wb.x - wa.x, wb.z - wa.z) < 1 && wb.spd === wa.spd, 'family walk together');
+  assert.equal(S.so.log.at(-1)[6], 'fam_walk');
+  S.so.n.fam = 0; S.so.log.length = 0; S.so.say.length = 0;
+  // b) people already on screen who know each other stop and talk when they cross paths
+  const fa = mk(0, 0), fb = mk(1, 4), far = mk(2, 400); fa._sj = fb._sj = far._sj = 1;
+  S.tick([fa, fb, far], 0.6);
+  assert.ok(fa.st && fb.st && fa.wt > 0 && fb.wt > 0, 'family members meet');
+  assert.ok(Math.hypot(fb.st.x - fa.x, fb.st.z - fa.z) < 1.2, 'they stand face to face');
+  assert.equal(S.so.n.fam, 1); assert.equal(S.so.say.length, 4); assert.equal(S.so.log.length, 1);
+  assert.ok(fa.npc.ties.some(t => t[1] === 'fam') && fa.npc.met[fb.npc.displayName] === 1, 'card data: ties and met');
+  assert.ok(!far.st, 'far person keeps walking');
+  S.tick([fa, fb, far], 0.6); assert.equal(S.so.n.fam, 1, 'no repeat while cooling down');
+  for (const L of Object.values(S.so.J.lines)) for (const arr of Object.values(L)) for (const t of arr) assert.ok(!hasAiPunct(t));
+  assert.ok(S.so.J.bubble <= 2.5, 'speech bubbles disappear quickly');
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
