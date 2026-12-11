@@ -59,7 +59,7 @@ def flat_stone(name, profile, outline=SQUARE):
     return stone(name, [(z, span, 0) for z, span in profile], outline)
 
 
-def pilastered_outline(span, corner, depth, centers=(), pillar_width=0, joints=()):
+def pilastered_edge(span, corner, depth, centers=(), pillar_width=0, joints=()):
     half = span / 2
     shoulder = half - corner
     bevel = .008
@@ -70,12 +70,20 @@ def pilastered_outline(span, corner, depth, centers=(), pillar_width=0, joints=(
     for joint in joints:
         edge.extend([(joint - .007, depth), (joint, depth + .009), (joint + .007, depth)])
     edge.extend([(shoulder - bevel, depth), (shoulder, 0)])
-    return around([(x / half, -1 + inset / half) for x, inset in sorted(edge)])
+    return [(x / half, -1 + inset / half) for x, inset in sorted(edge)]
 
 
-def pedestal_panel(name, bottom, height, span, corner, depth, center, pillar_width):
-    outline = pilastered_outline(span, corner, depth, (-center, center),
-                                  pillar_width, (-center - .17, center + .17))
+def pedestal_panel(name, bottom, height, span, corner, depth, center, pillar_width,
+                   *, surveyed_east=False):
+    joints = (-center - .17, center + .17)
+    edge = pilastered_edge(span, corner, depth, (-center, center), pillar_width, joints)
+    outline = around(edge)
+    if surveyed_east:
+        # NRICH p. 167. East edge runs south to north. The northern pilaster
+        # sits on the corner block, above the joint in plan.
+        east = pilastered_edge(span, corner, depth, (-.318, .337), pillar_width,
+                               (-.470, .215))
+        outline[len(edge):2 * len(edge)] = [(-y, x) for x, y in east]
     flat_stone(name, [(bottom, span), (bottom + height, span)], outline)
 
 
@@ -113,7 +121,7 @@ def build():
         (.670, 2.370),
     ])
     pedestal_panel("upper-pedestal", UPPER_PANEL_START, .935, 2.288, .218,
-                    .051, .453, .221)
+                    .051, .453, .221, surveyed_east=True)
     flat_stone("upper-cap", [
         (1.605, 2.352), (1.711, 2.352), (1.711, 2.483), (1.830, 2.483),
         (1.846, 2.461), (1.856, 1.395), (1.931, 1.395), (1.931, 1.236),
@@ -124,7 +132,7 @@ def build():
     for index, (body_height, span, corner, depth, roof_height, eave, rise, run) in enumerate(STORIES, 1):
         roof_bottom = bottom + body_height
         flat_stone(f"body-{index}", [(bottom, span), (roof_bottom, span)],
-                   pilastered_outline(span, corner, depth))
+                   around(pilastered_edge(span, corner, depth)))
         add_roof(index, roof_bottom, span, roof_height, eave, rise, run,
                  (1.000, .815, .506)[index - 1])
         bottom = roof_bottom + roof_height
@@ -180,7 +188,19 @@ def check_geometry(scene):
         for x in (-center, center):
             check_face(x, z, span)
         check_face(0, z, span, relief)
-    print("Verified export bounds, three body widths and eaves, 15 corbel steps and paired pedestal relief.")
+    for turn in range(4):
+        centers = (-.318, .337) if turn == 1 else (-.453, .453)
+        for along in centers:
+            start, direction = Vector((along, -4, 1.137)), Vector((0, 1, 0))
+            for _ in range(turn):
+                start = Vector((-start.y, start.x, start.z))
+                direction = Vector((-direction.y, direction.x, 0))
+            hit, point, *_ = scene.ray_cast(depsgraph, start, direction)
+            assert hit and abs((point - start).length - (4 - 1.144)) < 1e-4
+    for along in (-.470, .215):
+        hit, point, *_ = scene.ray_cast(depsgraph, (4, along, 1.137), (-1, 0, 0))
+        assert hit and abs(point.x - (1.144 - .051 - .009)) < 1e-4
+    print("Verified bounds, three body widths and eaves, 15 corbel steps, eight upper pilasters, and two east joints.")
 
 
 def review():
@@ -212,8 +232,8 @@ def review():
     scene.render.resolution_x, scene.render.resolution_y = 850, 920
     scene.render.image_settings.file_format = "JPEG"
     for name, eye, target, scale in (
-        ("approach", (-7.6, -10, 3.72), (0, 0, 2.74), 6.34),
-        ("pedestal", (-4.2, -7.8, 2.05), (0, 0, 1.14), 5.06),
+        ("revision-approach", (-7.6, -10, 3.72), (0, 0, 2.74), 6.34),
+        ("revision-east-pedestal", (7.8, -2.4, 2.05), (0, 0, 1.14), 4.1),
     ):
         camera.location = eye
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
