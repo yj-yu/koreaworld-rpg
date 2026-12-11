@@ -901,6 +901,20 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // or logo); Seoul colours come back with the Seoul graph.
   const KR_LIV = [[0x2f6fd0, 0xeeeeee], [0x23944f, 0xf3c300], [0xd9532c, 0xeeeeee], [0x6b4fc2, 0x36b0e2], [0x0f8a8a, 0xf2a900], [0xbf3a5a, 0x2f6fd0]];
   const busCol = new Map();
+  // [BLDG-A] regional taxi body colours by city (traffic-meta taxiPal, scripts/patches/taxi-colours.mjs): plain instance colours on the taxi
+  // kind (moving and parked slots), the same tint path as the Seoul palette, no shader change. Generic common colours, estimated, no marks.
+  // Seoul (no regional graph) gets its own palette back.
+  const txOrig = [];
+  let krTx = '';
+  const taxiColours = sido => {
+    const im = meshList.find(m => m.name === 'traffic-taxi'), P = sido ? TM.taxiPal?.[sido] || TM.taxiPal?.generic : null, k = P ? sido : '';
+    if (!im || k === krTx) return;
+    krTx = k;
+    const n = im.instanceColor.count;
+    if (!txOrig.length) for (let i = 0; i < n; i++) txOrig.push(im.getColorAt(i, _col).getHex());
+    for (let i = 0; i < n; i++) im.setColorAt(i, _col.setHex(P ? P[(i * 7 + 3) % P.length] : txOrig[i]));
+    im.instanceColor.needsUpdate = true;
+  };
   const regionalBuses = () => {
     const ud = scene?.userData, xs = krN ? ud?.xs : null, t0 = performance.now();
     krV = ud?.xsV | 0;
@@ -908,7 +922,10 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     krR = o.routes; krB = { ...o, ms: performance.now() - t0 };
     const oc = RX?.planRegionalCoaches?.(graph, E0, xs, krX, krZ); krCS = oc?.spawn || []; krCo = oc;
     let key = '';
-    if (krR.length) { const O = manifest.origin, R = streamer?.korea?.detectRegion?.(O.lat - krX / O.kz, O.lon + krX / O.kx); key = R ? R.sido + R.sigungu.split(' ')[0] : 'kr'; }
+    // [BLDG-A] region of the regional graph centre (z is the latitude axis; it used krX before, so cities resolved to the wrong region)
+    const O = manifest.origin, R = krN ? streamer?.korea?.detectRegion?.(O.lat - krZ / O.kz, O.lon + krX / O.kx) : null;
+    if (krR.length) key = R ? R.sido + R.sigungu.split(' ')[0] : 'kr';
+    taxiColours(krN ? R?.sido || 'kr' : '');
     if (key === krLiv) return;
     krLiv = key;
     let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -1089,7 +1106,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const dropHail = ag => { const a = ag.hl?.a; if (a?.st?.tx && !a.ab) { a.st = 0; a.wt = 0; } ag.hl = null; };
   // at = [edge, s]: start there, standing, at the kerb for 3 s (a rank taxi pulling out, regional taxiRanks launch)
   function spawnAgent(ag, px, pz, salt, ring, tries = 4, at = null) {
-    dropHail(ag); ag.run = null;
+    dropHail(ag); ag.run = null; ag.sch = null;
     const e = at ? at[0] : ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
@@ -1115,6 +1132,23 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   let rkPX = 0, rkPZ = 0;
   // [BLDG-B] regional road works (traffic-ext/roadworks.js): kerb-lane closures with cones near construction sites; cars merge in
   let RW = null, rwP = null, rwX = 0, rwZ = 0;
+  // [BLDG-B] regional school runs (traffic-ext/school-runs.js): school vans and parents' cars stop at the school gates on weekday mornings
+  // and afternoons. launch: a school van (or a car in use) out of sight 200 m away starts at path[0], s and drives the path to the gate
+  let SR = null, srP = null, srX = 0, srZ = 0;
+  const SR_CARS = new Set(['sedan', 'sedan_l', 'suv', 'suv_mid', 'hatch', 'kcar_box']);
+  const srCtx = {
+    get scene() { return scene; },
+    edgesNear: (x, z, r) => { const out = []; eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => { const e = edges[id]; if (e?.kr) out.push(e); }, Mceil(r / 250)); return out; },
+    laneCount, laneOff: (e, l, s) => laneOffset(e, l, 1.9, s),
+    at: (e, s, o) => { _lp[0] = s; sampleEdgeAt(e, _lp, _lp); return [_lp[0] - _lp[3] * o, _lp[1] + _lp[2] * o]; },
+    unseen: (x, z) => unseen(x, z, srX, srZ),
+    launch: (kind, path, s, run) => {
+      const C = agents.filter(a => (kind === 'van' ? a.kind === 'schoolvan' : SR_CARS.has(a.kind) && !a.off) && !a.c0 && a !== ridingAgent && !a.sch && !a.pursuit && (!a.active || (a.motion[4] - srX) ** 2 + (a.motion[6] - srZ) ** 2 > 40000 && unseen(a.motion[4], a.motion[6], srX, srZ))), ag = C[Mfloor(hashSeed(run.t0 * 7 | 0, C.length) * C.length)];
+      if (!ag || spawnAgent(ag, srX, srZ, 1, null, 0, [path[0], s]) === false) return null;
+      ag.motion[1] = 7; ag.kb = 0; ag.sch = run; ag.nf = null;
+      return ag;
+    },
+  };
   const rwCtx = {
     edgesNear: (x, z, r) => { const out = []; eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => { const e = edges[id]; if (e?.kr) out.push(e); }, Mceil(r / 250)); return out; },
     out: e => (nodes[e.v]?.[3] || []).map(id => edges[id]).filter(Boolean), laneCount, laneOff: (e, l, s) => laneOffset(e, l, 1.9, s), kerbOff: (e, s) => laneRight(e, s),
@@ -1212,6 +1246,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   let taxiRk = null;
 
   function chooseNextEdge(ag, cur, ok) {
+    if (ag.sch) { const nx = SR.next(ag, cur); if (nx && (!ok || ok(nx))) return nx; }
     // [BLDG-B] regional bus: next edge of its estimated route (planRegionalBuses e.nbs), so it calls at the route's stops in order
     if (ag.hw && cur.hn && !cur.hn.dead && (!ok || ok(cur.hn))) return cur.hn;
     if (ag.isBus && cur.nbs) { if (!(ag.krt in cur.nbs)) ag.krt = cur.rt; const nx = cur.nbs[ag.krt]; if (nx && !nx.dead && (!ok || ok(nx))) return nx; }
@@ -1587,6 +1622,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
     if ((ag.kind === 'taxi' || ag.kind === 'truck' || ag.kind === 'delivery') && ag !== ridingAgent) sp = hail(ag, e, sp, dt);
     if (e.rw) sp = RW.speed(ag, e, m[0], sp, dt);
+    if (ag.sch) sp = SR.speed(ag, e, m[0], sp, simTime);
     if (ag !== ridingAgent) sp = aheadLimit(ag, sp);
     // 서 있던 차는 출발할 수 있게 돼도 0.5~1.1초 뒤에 움직인다(신호가 바뀌면 앞차부터 차례로 출발).
     if (m[1] < 0.3 && sp > 1 && !ag.sr && !ag.pursuit && (ag.rw = (ag.rw || 0) + dt) < 0.5 + (ag.slot % 4) * 0.2) sp = 0; else if (m[1] >= 0.3) ag.rw = 0;
@@ -1846,6 +1882,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     FX?.update(px, pz);
     if (krN && FX && !rwP) rwP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'roadworks.js')).then(m => { RW = m.createRoadworks({ THREE, scene }); }, () => {});
     if (RW) { rwX = px; rwZ = pz; RW.update(dt, px, pz, rushH, FX.sites, rwCtx); }
+    if (krN && !srP) srP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'school-runs.js')).then(m => { SR = m.createSchoolRuns(); }, () => {});
+    if (SR && krN) { srX = px; srZ = pz; SR.update(dt, simTime, px, pz, rushH, srCtx); }
     // [BLDG-A] regional emergency runs (traffic-ext/emergency.js): a fire station or emergency hospital near the player sends one of the
     // ambulance or fire engine agents out with lights now and then
     if (krN && !emP) emP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'emergency.js')).then(m => { EM = m.createEmergency({ assetUrl }); }, () => {});
@@ -1858,7 +1896,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const wasPursuit = ag.pursuit;
       ag.pursuit = ag.police && lvl > 0 && (lvl >= 2 || (ag.slot & 1) === 0);
       const far = ag.isBus || ag.hw ? 490000 : ag.pursuit || ag.run ? 810000 : 302500;
-      ag.off = ag.c0 || ag.fz && !FX?.on(ag.fz, px, pz, rushH) || ag.isBus && krN > 0 && !krR.length || !ag.isBus && !ag.police && !ag.emg && (ag.slot * 0.618 + ag.kind.length * 0.37) % 1 > (ag.kind === 'taxi' ? dnT : dn);
+      ag.off = ag.c0 || ag.fz && !FX?.on(ag.fz, px, pz, rushH) || ag.fz === 'school' && !SR?.on() || ag.isBus && krN > 0 && !krR.length || !ag.isBus && !ag.police && !ag.emg && (ag.slot * 0.618 + ag.kind.length * 0.37) % 1 > (ag.kind === 'taxi' ? dnT : dn);
       if (ag.off && !ag.active) continue;
       if (!ag.active || !ag.edge || d2 > far || (ag.off && d2 > 40000 || ag.respawn === 1) && unseen(m[4], m[6], px, pz) || ag.respawn > 1 || (ag.pursuit && !wasPursuit && d2 > 360000)) {
         if (ag !== ridingAgent) {
@@ -2039,7 +2077,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       return { simTime, totalSignals: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, glbSignalReady, heads };
     },
     get riding() { return ridingAgent ? { lineNo: ridingAgent.lineNo, lineName: ridingAgent.lineName } : null; },
-    get roadworks() { return RW; },
+    get roadworks() { return RW; }, get schoolRuns() { return SR; },
     stats() {
       let activeBuses = 0, activeCars = 0, onViaduct = 0;
       for (const a of agents) if (a.active) { a.isBus ? activeBuses++ : activeCars++; if (a.edge?.ys) onViaduct++; }
@@ -2047,11 +2085,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
         hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
         lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) }, cyclists: cyc?.stats || null, rush: krN && RX?.rushDensity ? { hour: rushH, density: RX.rushDensity(rushH) } : null, taxiRanks: taxiRk && { ranks: taxiRk.ranks.length, ...taxiRk.stats }, regionalCoach: krCo && { terminals: krCo.terminals, routes: krCo.routes, viaX: krCo.viaX, names: krCo.names },
-        activeBuses, activeCars, riding: !!ridingAgent, emergency: EM?.stats || null, roadworks: RW?.stats || null,
+        activeBuses, activeCars, riding: !!ridingAgent, emergency: EM?.stats || null, roadworks: RW?.stats || null, schoolRuns: SR?.stats || null,
       };
     },
     dispose() {
-      disposed = true; ridingAgent = null; scene.remove(root); scene.onBeforeRender = sceneBR; siren(); breakables.dispose(); cyc?.dispose(); RW?.dispose();
+      disposed = true; ridingAgent = null; scene.remove(root); scene.onBeforeRender = sceneBR; siren(); breakables.dispose(); cyc?.dispose(); RW?.dispose(); SR?.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
       for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hi?.[1], m.hiIM, m.rIM, m.rIM?.geometry, m.rIM?.material]).filter(Boolean)]), poleR, busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
       glbVehMat?.dispose();

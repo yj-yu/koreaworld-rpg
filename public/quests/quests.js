@@ -207,6 +207,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         // 해돋이, 해넘이 도장: 바닷가에서 시간대를 맞추고 해 쪽을 바라보기
         // 숨은 명소 핀: 광역시마다 지나치기 쉬운 것
         // 주간 지역 도전: 실제 한 주마다 과제 3개
+        // 여정 저장 코드: 다른 브라우저로 옮기기(복사, 붙여 넣기)
+        if (cd.saveCard) { const v = cd.saveCard(); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         if (cd.weekCard) { const v = cd.weekCard(); addCard(v.got, v.title, v.desc, v.btns); }
         if (cd.legendCard) { const v = cd.legendCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         if (cd.sunCard) { const v = cd.sunCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
