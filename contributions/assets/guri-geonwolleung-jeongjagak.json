@@ -1,0 +1,18 @@
+{
+  "id": "guri-geonwolleung-jeongjagak",
+  "kind": "landmark",
+  "name": "Ritual House at Geonwolleung Royal Tomb, Guri (구리 동구릉 건원릉 정자각)",
+  "files": [
+    "models/heroes/guri-geonwolleung-jeongjagak.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.131092945385,
+    37.6242532510724
+  ],
+  "notes": "Original Blender reconstruction of Treasure 1741 at Donggureung. Provisional WGS84 locator from the KHS designation map (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123117410000). KHS and the Gyeonggi Cultural Foundation document a three-by-two-bay main hall, a one-by-two-bay porch at right angles, and a dressed-stone terrace of at least four courses (https://gjicp.ggcf.kr/mediaObjects/146). The KHS survey photographs and published inspection plan establish the curved hanging gable boards and paired east stairs with a single west flight (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502655327504523&ctptNo=1123117410000&ctptUid=13898859672694200583 and https://www.kaah.or.kr/download/mailing/kaah_seminar_presentation2.pdf#page=29). Estimated terrace 13.2 x 18.4 m and nominal 1.12 m rise. Model dimensions and scale derivation are recorded in the audit. Blender reimport checked the roof height relationship and open T-plan corner, curved board clearance, porch passage and separated flights. Meters, +Y up, terrace center at ground level and +Z toward the porch. Exact terrace center, grade and true bearing remain provisional, so the model is unplaced. Roof ornaments, bracket carving, stair cheeks and painted finishes are simplified. See audit/regional-landmarks/guri-geonwolleung-jeongjagak.md."
+}
