@@ -6,7 +6,7 @@ import {
   RFLAG_BRIDGE, RFLAG_ONEWAY, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex,
 } from './chunk-format.js';
 import { pointInPoly as pip, segProj, sampleTri, lruG, lruCap, buildOvMesh, mkCv, KOREA_WORLD_BOUNDS } from './streamer.js';
-import { detectSeoulDistrictStrict } from './districts.js';
+import { detectSeoulDistrictStrict, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, overlapsHeroLandmark } from './districts.js';
 export { KOREA_WORLD_BOUNDS };
 export const KOREA_ATLAS_URL = 'data/korea-atlas.json';
 export const KOREA_OVERVIEW_URL = 'data/korea-overview.bin';
@@ -679,6 +679,8 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     return encodeTerrainTile({ tx, tz, cell, n, halo, heights, cover });
   }
 
+  let hEx = null;
+  const heroEx = () => hEx ||= SEOUL_HERO_LANDMARKS.filter(l => l.kr).map(l => heroLandmarkExclusion(l, lo => (lo - O.lon) * O.kx, la => (O.lat - la) * O.kz));
   const buildChunk = (tx, tz, sig) => cached(chC, chI, `${tx},${tz}`, async () => {
     await readyP;
     const cx0 = tx * CHUNK_SIZE, cz0 = tz * CHUNK_SIZE, cx1 = cx0 + CHUNK_SIZE, cz1 = cz0 + CHUNK_SIZE;
@@ -757,6 +759,14 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       const ri = rc >= 0 ? nearestRoofPaletteIndex(rc >> 16, rc >> 8 & 255, rc & 255)
         : inH && h < 10 ? 8 : kind === 6 ? (rs < .6 ? 11 : 9) : roofP[kind === 2 ? 0 : 1][Mf(rs * 6)];
       bCands.push({ h, k: kind, flags: packRoofFlags(kind === 3 && h >= 28 && rs < .55 ? BFLAG_GLASS : 0, ri), pts: [...b.pts], score: h * 4 + Mn(600, b.a) });
+    }
+    // 서울 밖 히어로(불국사, 화성행궁 등 kr 전용 GLB) 배제 구역 안 전국 건물은 뺀다 (서울 청크의 audit-conflicts --fix와 같은 판정)
+    const hx = heroEx().filter(e => e.x + e.r > cx0 && e.x - e.r < cx1 && e.z + e.r > cz0 && e.z - e.r < cz1);
+    if (hx.length) for (let i = bCands.length; i--;) {
+      const b = bCands[i], P = b.pts; let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9, mx = 0, mz = 0;
+      for (let k = 0; k < P.length; k += 2) { x0 = Mn(x0, P[k]); x1 = Mx(x1, P[k]); z0 = Mn(z0, P[k + 1]); z1 = Mx(z1, P[k + 1]); mx += P[k]; mz += P[k + 1]; }
+      mx /= P.length / 2; mz /= P.length / 2;
+      if (hx.some(e => overlapsHeroLandmark(e, mx, mz, P, x0, z0, x1, z1))) bCands.splice(i, 1);
     }
     if (bCands.length > 620) bCands.sort((a, b) => b.score - a.score).length = 620;
     const signs = [], seenP = new Set(), addSign = (px, pz, cat, nm) => {

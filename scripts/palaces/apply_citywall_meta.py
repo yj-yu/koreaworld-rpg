@@ -40,10 +40,12 @@ def main():
             a = math.atan2(z1 - z0, x1 - x0)
             m['far'] = [('b', (x0 + x1) / 2, min(g0, g1) - 0.5, (z0 + z1) / 2, max(2.0, math.hypot(x1 - x0, z1 - z0)), abs(g1 - g0) + 6.2, 2.4, -a)]
         far[i] = [['b', round(x, 1), round(y0, 2), round(z, 1), round(w, 1), round(h, 2), round(dd, 1), round(ry, 4), STONE] for _, x, y0, z, w, h, dd, ry in m['far']]
-    ws['heroLandmarks'] = heroes
-    ws['landmarkDemY'] = dem
-    lm['meta'] = metas
-    lm['farShapes'] = far
+    # 기존 순서 유지 (뒤에 붙은 다른 히어로와 순서가 바뀌면 world-static diff가 수천 줄이 된다)
+    from apply_palace_meta import merge_keep_order as mk
+    ws['heroLandmarks'] = mk(ws['heroLandmarks'], [h for h in heroes if h['id'].startswith(PREFIX)], lambda h: h['id'], PREFIX)
+    ws['landmarkDemY'] = {k: dem[k] for k in mk(list(ws['landmarkDemY']), [k for k in dem if k.startswith(PREFIX)], lambda k: k, PREFIX)}
+    lm['meta'] = mk(lm['meta'], [m for m in metas if m['id'].startswith(PREFIX)], lambda m: m['id'], PREFIX)
+    lm['farShapes'] = {k: far[k] for k in mk(list(lm['farShapes']), [k for k in far if k.startswith(PREFIX)], lambda k: k, PREFIX)}
     open(WS_PATH, 'w').write(json.dumps(ws, ensure_ascii=False, indent=2) + '\n')
     json.dump(lm, open(LM_PATH, 'w'), ensure_ascii=False, separators=(',', ':'))
     print('wall heroes', len(ids))

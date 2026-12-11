@@ -158,7 +158,7 @@ function rebuildDistrictSeeds() {
   DISTRICT_SEEDS = [
     ...SEOUL_DONGS.map(d => ({ lat: d.lat, lon: d.lon, name: d.gu })),
     ...SEOUL_DISTRICTS.map(d => ({ lat: d.lat, lon: d.lon, name: d.name })),
-    ...SEOUL_HERO_LANDMARKS.map(l => ({ lat: l.lat, lon: l.lon, name: l.gu })),
+    ...SEOUL_HERO_LANDMARKS.filter(l => !l.kr).map(l => ({ lat: l.lat, lon: l.lon, name: l.gu })),
   ];
 }
 rebuildDistrictSeeds();
