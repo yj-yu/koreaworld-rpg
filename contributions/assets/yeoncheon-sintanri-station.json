@@ -1,0 +1,15 @@
+{
+  "id": "yeoncheon-sintanri-station",
+  "kind": "landmark",
+  "name": "Sintan-ri Station, Yeoncheon (연천 신탄리역)",
+  "files": [
+    "models/heroes/yeoncheon-sintanri-station.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.1388815, 38.2127333],
+  "notes": "Unplaced original Blender station exterior at 4 Godaesan-gil, Sinseo-myeon, Yeoncheon (https://gnews.gg.go.kr/news/news_detail.do?number=202209301059462781C109&s_code=C109). The historical railway inventory reports 100 square meters for the station building (https://memory.library.kr/files/original/60deb7e12f9d11aff447066f8a65d18e.pdf#page=102). OSM way 623277170 v2 gives an approximately 34.74 x 8.79 m mapped envelope, a provisional WGS84 center of [127.1388815, 38.2127333] in longitude, latitude order and an estimated forecourt bearing of 323 degrees true (https://www.openstreetmap.org/way/623277170). The relationship between the historical enclosed area and the current mapped envelope is uncertain. The modeled wall extents of 34.20 x 6.75 m and roof peak of 5.16 m are estimates. The export uses meters, +Y up, a Y=0 base and local +Z toward the forecourt. Reimported Blender views were compared with the March 2026 forecourt photograph (https://zenith2.tistory.com/15862559) and December 2023 published trackside photograph (https://wmiraew.tistory.com/98). Geometry checks verified overall bounds and separate intersections at the recessed glazed doors and independent support post under the trackside eave. Roof junction profiles, secondary windows, masonry and eave supports are approximate. Confirm mapped corners, bearing and entry grade against current georeferenced evidence before placement. See audit/regional-landmarks/yeoncheon-sintanri-station.md."
+}
