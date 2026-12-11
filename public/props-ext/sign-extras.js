@@ -93,13 +93,14 @@ export function createBridgeNames({ atlas, line, legendMesh, THREE }, scene) {
 
 // 고층 건물 꼭대기 이름(public/data/tower-names.json, scripts/build-tower-names.mjs, OSM 건물 이름): 폭 14 m 넘는 벽마다 꼭대기 바로 아래 흰 글자(밤에 은은히 빛남)
 //   이름만 데이터, 글자 크기,위치,색은 추정(estimated). 플레이어 1.6 km 안, 250 m 움직일 때마다 다시 만듦, 메시 1개
-// 고층 이름과 함께 송전탑,송전선(power-lines.js), 버스정류장 글자(bus-boards.js)도 띄운다 (번들 쪽 호출 하나로 묶어 본 번들 크기를 늘리지 않는다)
+// 고층 이름과 함께 송전탑,송전선(power-lines.js), 버스정류장 글자(bus-boards.js), 지상 철도 선로(railways.js)도 띄운다 (번들 쪽 호출 하나로 묶어 본 번들 크기를 늘리지 않는다)
 export function createTowerNames(deps, scene, heightAt) {
   const a = towerNames(deps, scene, heightAt);
-  let pw = null, bb = null, dead = 0;
+  let pw = null, bb = null, rw = null, dead = 0;
   import('./power-lines.js').then(m => { if (!dead) pw = m.createPowerLines(deps, scene, heightAt); }, () => {});
   import('./bus-boards.js').then(m => { if (!dead) bb = m.createBusBoards(deps, scene); }, () => {});
-  return { update(px, pz) { a.update(px, pz); pw?.update(px, pz); bb?.update(px, pz); }, dispose() { dead = 1; a.dispose(); pw?.dispose(); bb?.dispose(); } };
+  import('./railways.js').then(m => { if (!dead) rw = m.createRailways(deps, scene, heightAt); }, () => {});
+  return { update(px, pz) { a.update(px, pz); pw?.update(px, pz); bb?.update(px, pz); rw?.update(px, pz); }, dispose() { dead = 1; a.dispose(); pw?.dispose(); bb?.dispose(); rw?.dispose(); } };
 }
 function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
   let D = [], mesh = null, key = '';

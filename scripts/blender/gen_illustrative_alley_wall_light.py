@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_alley_wall_light.py
 Append `-- --mounting-washers` to export the washer variant.
 Append `-- --beveled-hood` to export the beveled hood variant.
+Append `-- --satin-diffuser` to export the satin diffuser variant.
 """
 import argparse
 import math
@@ -19,6 +20,8 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 FILENAME = "seoul-alley-wall-light-illustrative.glb"
 WASHER_FILENAME = "seoul-alley-wall-light-illustrative-mounting-washers.glb"
 HOOD_FILENAME = "seoul-alley-wall-light-illustrative-beveled-hood.glb"
+DIFFUSER_FILENAME = "seoul-alley-wall-light-illustrative-satin-diffuser.glb"
+LENS_COLOR = (0.80, 0.77, 0.65)
 
 
 def chamfered_shell(profiles, lens_profile=()):
@@ -127,6 +130,7 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--mounting-washers", action="store_true")
     variants.add_argument("--beveled-hood", action="store_true")
+    variants.add_argument("--satin-diffuser", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     clear_scene()
     mesh, colors = bmesh.new(), {}
@@ -174,7 +178,7 @@ def main():
         (0.41, 0.003), (0.50, 0.007), (0.59, 0.003),
         (0.71, 0.002), (0.80, 0.006), (0.88, 0.002),
     ))
-    add_part(mesh, colors, lens, (0.80, 0.77, 0.65))
+    add_part(mesh, colors, lens, LENS_COLOR)
 
     for z in (-0.087, 0.087):
         if args.mounting_washers:
@@ -184,8 +188,12 @@ def main():
     filename = WASHER_FILENAME if args.mounting_washers else FILENAME
     if args.beveled_hood:
         filename = HOOD_FILENAME
+    if args.satin_diffuser:
+        filename = DIFFUSER_FILENAME
+    # Use an opaque satin response for the molded diffuser on this unlit prop.
+    finishes = (("SatinDiffuser", (LENS_COLOR,), 0.34, 0.0),) if args.satin_diffuser else ()
     finalize_and_export(filename, mesh, colors, roughness=0.78,
-                        metallic=0.0, illustrative=True)
+                        metallic=0.0, illustrative=True, finishes=finishes)
 
 
 if __name__ == "__main__":
