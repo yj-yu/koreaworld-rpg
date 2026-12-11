@@ -117,7 +117,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
       return best;
     },
     mul(x, z, h, we) {
-      return (rush(h, we) && near(x, z, K.stR, p => p[2] < 0) ? K.stMul : 1) * (near(x, z, K.scR, sch(h, we)) ? K.scMul : 1) * (nite(x, z, h) ? K.ntMul * (we ? K.ntWe : 1) : 1) * (dayHot(x, z, h) ? K.dyMul * (we ? K.ntWe : 1) : 1);
+      return (globalThis.__game?.news?.crowd?.(x, z) ?? 1) * (rush(h, we) && near(x, z, K.stR, p => p[2] < 0) ? K.stMul : 1) * (near(x, z, K.scR, sch(h, we)) ? K.scMul : 1) * (nite(x, z, h) ? K.ntMul * (we ? K.ntWe : 1) : 1) * (dayHot(x, z, h) ? K.dyMul * (we ? K.ntWe : 1) : 1);
     },
     act: (x, z, h, seed) => runner(x, z, h, seed) ? 'exercise_run' : null,
     ar(x, z, h, we, seed, zone) {
@@ -254,6 +254,9 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
         const id = 'sa:' + la, sl = floor(h * 20), nd = hs(id + sl) % 3;
         grp(out, id, [x0, z0], 2 + nd, (k, u) => k ? [[1, 8, 0, 3, 7, 5][(u + sl) % 6], ((k & 1) - .5) * .9, -1.4, 0, { ac: 'errand_shop', ph: 0 }] : [[0, 1, 2][u % 3], 0, 0, PI, { ac: 'work_focus', wv: 1e9 }]);
       }
+      // 도시 뉴스 행사(public/news/news.js gather): 축제 관객, 장날 손님이 행사 중심을 보고 선다. 보도, 빈자리만
+      let nn = 0;
+      for (const g of globalThis.__game?.news?.gather?.(px, pz) || []) if (nn < 26 && ok(g.x, g.z)) { nn++; out.push({ i: g.i, a: ar[[0, 1, 2, 3, 5, 6, 7, 8, 4][g.q % 9]] || ar[0], x: g.x, z: g.z, y: g.y, ac: g.ac, ph: g.ph }); }
       return out;
     },
     // 소품: 비 올 때 우산(모든 시민), 반려견 산책 중인 사람 옆의 강아지. InstancedMesh 2개 (draw call 2)

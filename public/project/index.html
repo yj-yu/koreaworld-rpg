@@ -47,7 +47,7 @@ h1 .ko{color:var(--accent)}
 .authors{font-size:18px;color:var(--ink2);margin:0 0 4px}
 .affil{font-size:14px;color:var(--mute);margin:0 0 26px}
 .links{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
-.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;background:var(--ink);color:#fff;font-weight:600;font-size:15px;border:1px solid var(--ink);transition:transform .15s ease, background .15s}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:9px 18px;border-radius:4px;background:var(--ink);color:#fff;font-weight:600;font-size:15px;border:1px solid var(--ink);transition:transform .15s ease, background .15s}
 .btn:hover{text-decoration:none;transform:translateY(-1px);background:#000}
 .btn.ghost{background:transparent;color:var(--ink)}
 .btn.ghost:hover{background:#fff}
@@ -56,7 +56,7 @@ h1 .ko{color:var(--accent)}
 .btn svg{width:16px;height:16px}
 
 /* hero carousel */
-.teaser{margin:34px auto 8px;position:relative;border-radius:18px;overflow:hidden;aspect-ratio:16/9;background:#0d1117;box-shadow:0 30px 60px -30px rgba(0,0,0,.45)}
+.teaser{margin:40px auto 8px;position:relative;border-radius:4px;overflow:hidden;aspect-ratio:16/9;background:#0d1117;}
 .teaser figure{position:absolute;inset:0;margin:0;opacity:0;transition:opacity 1.2s ease}
 .teaser figure.on{opacity:1}
 .teaser figure img{width:100%;height:100%;object-fit:cover;transform:scale(1.02)}
@@ -70,8 +70,8 @@ h1 .ko{color:var(--accent)}
 .teaser-note{text-align:center;color:var(--mute);font-size:13.5px;margin:10px 0 0}
 
 /* stats */
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:44px 0 0}
-.stat{background:var(--card);padding:20px 18px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);column-gap:32px;margin:56px 0 0;border-top:1px solid var(--ink)}
+.stat{padding:18px 0 20px;border-bottom:1px solid var(--line)}
 .stat .n{font-family:var(--serif);font-size:30px;font-weight:650;letter-spacing:-.01em;line-height:1.1}
 .stat .l{font-size:13px;color:var(--mute);margin-top:4px}
 @media (max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}.stat .n{font-size:24px}}
@@ -93,30 +93,29 @@ p.lead{font-size:18px;color:var(--ink2)}
 .feat li{margin:3px 0}
 .media{display:grid;gap:8px}
 .media.g2{grid-template-columns:1fr 1fr}
-.media img{border-radius:10px;width:100%;aspect-ratio:16/9;object-fit:cover;cursor:zoom-in;background:#ddd}
+.media img{border-radius:3px;width:100%;aspect-ratio:16/9;object-fit:cover;cursor:zoom-in;background:#ddd}
 .media img.wide{grid-column:1/-1}
 .media img.strip{aspect-ratio:auto}
 .tag{display:inline-block;font:500 11.5px/1 var(--mono);padding:5px 8px;border-radius:6px;background:var(--soft);color:var(--ink2);margin:10px 6px 0 0}
 @media (max-width:860px){.feat,.feat.rev{grid-template-columns:1fr}.feat.rev .media{order:0}}
 
 /* pipeline figure */
-.fig{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:26px}
+.fig{border-top:1px solid var(--ink);padding:22px 0 0}
 .fig-cap{font-size:14px;color:var(--mute);margin-top:12px}
 .fig-cap b{color:var(--ink)}
 .pipe{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-items:stretch}
-.pipe .s{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--paper);position:relative}
-.pipe .s:not(:last-child)::after{content:"";position:absolute;right:-12px;top:50%;width:10px;height:10px;border-top:2px solid var(--mute);border-right:2px solid var(--mute);transform:translateY(-50%) rotate(45deg)}
+.pipe .s{border-left:1px solid var(--line);padding:2px 14px;position:relative}
 .pipe .s h4{margin:0 0 6px;font-size:14px}
 .pipe .s p{margin:0;font-size:13px;color:var(--ink2);line-height:1.5}
 .pipe .s .k{font:500 11px/1 var(--mono);color:var(--accent);letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}
 @media (max-width:860px){.pipe{grid-template-columns:1fr 1fr}.pipe .s::after{display:none}}
-.lod{display:flex;height:42px;border-radius:10px;overflow:hidden;margin-top:20px;font-size:12.5px;font-weight:600;color:#fff}
+.lod{display:flex;height:38px;border-radius:2px;overflow:hidden;margin-top:20px;font-size:12.5px;font-weight:600;color:#fff}
 .lod div{display:flex;align-items:center;justify-content:center;text-align:center;padding:0 6px}
 
 /* compare slider */
 .cmp-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:26px}
 @media (max-width:760px){.cmp-grid{grid-template-columns:1fr}}
-.cmp{position:relative;border-radius:12px;overflow:hidden;aspect-ratio:16/9;user-select:none;touch-action:pan-y;cursor:ew-resize;background:#ccc}
+.cmp{position:relative;border-radius:3px;overflow:hidden;aspect-ratio:16/9;user-select:none;touch-action:pan-y;cursor:ew-resize;background:#ccc}
 .cmp img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 .cmp .top{clip-path:inset(0 0 0 var(--x,50%))}
 .cmp .hand{position:absolute;top:0;bottom:0;left:var(--x,50%);width:2px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.2)}
@@ -127,7 +126,7 @@ p.lead{font-size:18px;color:var(--ink2)}
 
 /* sim */
 .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:24px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.card{border-top:2px solid var(--ink);padding:14px 0 0}
 .card .n{font-family:var(--serif);font-size:32px;font-weight:650;line-height:1}
 .card .n small{font-size:15px;color:var(--mute);font-family:var(--sans);font-weight:500}
 .card .l{font-size:13.5px;color:var(--ink2);margin-top:8px;line-height:1.45}
@@ -137,10 +136,10 @@ p.lead{font-size:18px;color:var(--ink2)}
 @media (max-width:860px){.two{grid-template-columns:1fr}}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{font-weight:600;color:var(--ink);background:var(--soft)}
+th{font-weight:600;color:var(--ink);font-size:12.5px;letter-spacing:.02em}
 td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
-.tbl{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:auto}
-.tbl table th:first-child,.tbl table td:first-child{padding-left:16px}
+.tbl{border-top:1px solid var(--ink);overflow:auto}
+.tbl table th:first-child,.tbl table td:first-child{padding-left:0}
 .neg{color:#b91c1c;font-weight:600}
 .legend{display:flex;gap:16px;font-size:13px;color:var(--ink2);margin:4px 0 10px}
 .legend span{display:inline-flex;align-items:center;gap:6px}
@@ -148,7 +147,7 @@ td.r,th.r{text-align:right;font-variant-numeric:tabular-nums}
 svg text{font-family:var(--sans)}
 
 /* bibtex */
-pre.bib{background:var(--code);color:#e6edf3;border-radius:14px;padding:22px 24px;overflow:auto;font:13.5px/1.6 var(--mono);position:relative;margin:18px 0 0}
+pre.bib{background:var(--code);color:#e6edf3;border-radius:4px;padding:22px 24px;overflow:auto;font:13.5px/1.6 var(--mono);position:relative;margin:18px 0 0}
 .copy{position:absolute;top:12px;right:12px;background:#2a313a;color:#e6edf3;border:0;border-radius:8px;padding:6px 12px;font:600 12px var(--sans);cursor:pointer}
 .copy:hover{background:#39424d}
 
@@ -186,34 +185,33 @@ footer p{margin:6px 0}
     <p class="authors">KO-OP Contributors</p>
     <p class="affil">An ongoing open-source community project aiming at all of Korea. Code under MIT, data under the licenses of its sources.</p>
     <div class="links">
-      <a class="btn play" href="../"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>Play in browser</a>
-      <a class="btn" href="https://github.com/yj-yu/koreaworld-rpg"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.7 1.26 3.36.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.58.23 2.75.11 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.26 5.67.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>Code</a>
-      <a class="btn ghost" href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/research/SEOULSIM-ODD.md"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>Method (ODD)</a>
-      <a class="btn ghost" href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/research/RESULTS.md"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Results</a>
-      <a class="btn ghost" href="https://github.com/yj-yu/koreaworld-rpg#readme"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Docs</a>
+      <a class="btn play" href="../">Play in browser</a>
+      <a class="btn" href="https://github.com/yj-yu/koreaworld-rpg">Code</a>
+      <a class="btn ghost" href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/research/SEOULSIM-ODD.md">Method (ODD)</a>
+      <a class="btn ghost" href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/research/RESULTS.md">Results</a>
+      <a class="btn ghost" href="https://github.com/yj-yu/koreaworld-rpg#readme">Docs</a>
       <a class="btn ghost" href="#cite">BibTeX</a>
     </div>
   </header>
 
   <div class="teaser" id="teaser" aria-label="In-game captures">
-    <figure class="on"><img src="img/haeundae.webp" alt="Haeundae beach in Busan" data-cap="Haeundae, Busan"></figure>
+    <figure class="on"><img src="img/hero-namsan.webp" alt="Aerial view over Namsan toward N Seoul Tower" data-cap="Namsan and N Seoul Tower, aerial"></figure>
     <figure><img src="img/bukhansan.webp" alt="Bukhansan granite peaks" data-cap="Bukhansan granite peaks, terrain and land cover" loading="lazy"></figure>
-    <figure><img src="img/hero-namsan.webp" alt="Aerial view over Namsan toward N Seoul Tower" data-cap="Namsan and N Seoul Tower, aerial" loading="lazy"></figure>
     <figure><img src="img/hero-gwanghwamun.webp" alt="Gwanghwamun Gate and its restored Woldae terrace" data-cap="Gwanghwamun Gate and the Woldae terrace" loading="lazy"></figure>
     <figure><img src="img/hero-yeouido.webp" alt="Yeouido skyline with the 63 Building by the Han River" data-cap="Yeouido skyline and the 63 Building"></figure>
     <figure><img src="img/hero-gyeongbokgung.webp" alt="Gyeongbokgung palace precinct seen from the air" data-cap="Gyeongbokgung palace precinct" loading="lazy"></figure>
     <figure><img src="img/hero-night.webp" alt="Night skyline with lit office windows" data-cap="Night skyline, lit windows and HLOD city glow" loading="lazy"></figure>
-    <div class="cap"><span><b>In-game capture.</b> <span id="tcap">Haeundae, Busan</span></span><div class="dots" id="dots"></div></div>
+    <div class="cap"><span><b>In-game capture.</b> <span id="tcap">Namsan and N Seoul Tower, aerial</span></span><div class="dots" id="dots"></div></div>
   </div>
   <p class="teaser-note">Every image on this page is a capture from the running game in a web browser, only resized for the web.</p>
 
   <div class="stats">
     <div class="stat"><div class="n">8,839,785</div><div class="l">buildings streamed across Korea</div></div>
-    <div class="stat"><div class="n">17</div><div class="l">provinces and metropolitan cities, all playable</div></div>
-    <div class="stat"><div class="n">660 x 628 km</div><div class="l">continuous world, from Jeju to Ulleungdo and Dokdo</div></div>
+    <div class="stat"><div class="n">1,000,000</div><div class="l">simulated people in one run, a week in 16 s on one CPU core</div></div>
+    <div class="stat"><div class="n">660 x 628 km</div><div class="l">one continuous world covering all 17 provinces and cities, Jeju to Dokdo</div></div>
     <div class="stat"><div class="n">1,059,771</div><div class="l">ground-floor shop signs with real business names</div></div>
     <div class="stat"><div class="n">1,738,366</div><div class="l">road segments nationwide</div></div>
-    <div class="stat"><div class="n">16 km</div><div class="l">national tiles: 741 building, 529 road, 727 land cover</div></div>
+    <div class="stat"><div class="n">38 + 27</div><div class="l">hand-built landmarks and Han River bridges</div></div>
     <div class="stat"><div class="n">1.27 MB</div><div class="l">city data before the first frame</div></div>
     <div class="stat"><div class="n">0.983</div><div class="l">social simulation fit to held-out living population data (first region)</div></div>
   </div>
@@ -247,7 +245,7 @@ footer p{margin:6px 0}
 
   <section id="world">
     <div class="sec-k">The world</div>
-    <h2>What you can see and do</h2>
+    <h2>The world</h2>
 
     <div class="feat rev">
       <div class="media g2">
@@ -259,7 +257,6 @@ footer p{margin:6px 0}
       <div>
         <h3>The whole country, end to end</h3>
         <p>Walk, drive or fly anywhere in South Korea in one continuous world: Gyeonggi and Incheon, Gangwon, Chungcheong, Honam, Yeongnam, Jeju, Ulleungdo and Dokdo. 8,182,541 buildings outside the Seoul detail region come from V-World GIS building data for all provinces with Overture Maps gap fill, and 841,039 ground-floor shop signs carry real names from the national commercial district data. Land cover from ESA WorldCover paints beaches, farmland, wetlands and forests; streams and the Han River have their own water.</p>
-        <span class="tag">17 provinces and cities</span><span class="tag">8.2M regional buildings</span><span class="tag">ESA WorldCover</span>
       </div>
     </div>
 
@@ -272,7 +269,6 @@ footer p{margin:6px 0}
       <div>
         <h3>Landmarks, palaces and rivers</h3>
         <p>Hand-built hero models sit on the same terrain as the data-driven world: 38 landmarks and 27 Han River bridges so far, with regional landmarks open for contribution. Palace precincts, city walls, temples and royal tombs are modeled from footprints and public references, with approximate dimensions marked as such.</p>
-        <span class="tag">38 landmarks</span><span class="tag">27 bridges</span><span class="tag">Blender precinct GLBs</span>
       </div>
     </div>
 
@@ -286,7 +282,6 @@ footer p{margin:6px 0}
       <div>
         <h3>Streets that read like Korea</h3>
         <p>Over a million ground-floor signs carry real business names from open commercial data, rendered in Hangul through a shared glyph atlas. Rooftop colors, hanok giwa roofs, apartment block numbers, street trees from city inventories, bus lanes, crosswalks and street furniture come from public datasets. Where data is missing, the value is estimated and flagged, never shown as measured.</p>
-        <span class="tag">real shop names only</span><span class="tag">1.06M signs</span><span class="tag">bus lanes</span>
       </div>
     </div>
 
@@ -300,7 +295,6 @@ footer p{margin:6px 0}
       <div>
         <h3>Roads, transit and traffic</h3>
         <p>Elevated expressways, tunnels, Han River levees and footbridges follow the road network. Nationwide roads stream everywhere; in Seoul, 307 subway stations are placed on their real lines, 610 km of surface railway is drawn with viaducts, and buses, taxis, emergency vehicles and traffic signals keep the streets moving. Take the bus or the subway, or drive anything you find.</p>
-        <span class="tag">1.7M road segments</span><span class="tag">610 km railways</span><span class="tag">traffic and signals</span>
       </div>
     </div>
 
@@ -313,7 +307,6 @@ footer p{margin:6px 0}
       <div>
         <h3>Citizens with homes and routines</h3>
         <p>Street citizens follow baked daily routines (work, school, lunch queues, evening walks, church on weekends), live in real buildings and keep relationships with coworkers, friends and neighbors. Personas come from NVIDIA Nemotron-Personas-Korea. Dialogue is prewritten by default; players can opt in to a small language model (Qwen3 0.6B) that runs locally in the browser.</p>
-        <span class="tag">daily routines</span><span class="tag">opt-in local LLM</span><span class="tag">live as a citizen</span>
       </div>
     </div>
 
@@ -327,7 +320,6 @@ footer p{margin:6px 0}
       <div>
         <h3>An open-world game</h3>
         <p>Walk, run, drive, ride the bus and subway, rent a public bike, or fly over the whole country at up to 1,000 km/h. Enter cafes, convenience stores, PC rooms and karaoke rooms, use an in-game smartphone, take on emergency missions and explore together with friends in multiplayer.</p>
-        <span class="tag">multiplayer</span><span class="tag">missions</span><span class="tag">interiors</span>
       </div>
     </div>
 
