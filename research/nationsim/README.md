@@ -93,9 +93,9 @@ eng = Engine(pop, B, schedule=sched)
   matches). A weather only override keeps `region=""` and shares the cache entry of that weather nationally. The
   brain is asked once per distinct context, not once per group.
 - Edits are meant to be made ahead of time: the engine rebuilds its tables after an edit, but segments already
-  planned in the current window keep the old context. Days are game day indices (no calendar date mapping yet).
-  One event per context: a regional event replaces a national one for that group (a holiday plus a festival
-  in the same sido is not expressible yet).
+  planned in the current window keep the old context. Days are game day indices; real dates come from the
+  optional calendar (see "Calendar"). `set_region(...)` replaces the national event for that group (as before);
+  `set_region(..., merge=True)` adds it, so a sido can carry a national holiday plus a festival.
 - Region groups follow the estimated regions: a non Seoul home cell belongs to the nearest region centre, which can
   lie across a sido border, so group membership near borders is **estimated**. The festival and rain effects are
   the rule brain's ASSUMED factors.
@@ -104,6 +104,33 @@ eng = Engine(pop, B, schedule=sched)
   load noise, load average about 20); `make_plan` 2048 rows 0.59 vs 0.58 ms. CUDA (shared RTX 5090, compiled):
   1M agents 0.61 vs 0.54 to 0.60 s per game day, 10M agents 1.01 vs 1.10 to 1.13 s (up to about 10 percent, one run
   each); building 17 group tables for a day 1.8 to 2.0 ms (once per day, contexts shared through the brain cache).
+
+## Calendar
+
+Optional, off by default (no calendar: weekdays, tables and tile bytes are byte identical to before; checked
+against the previous commit with a state and tile hash, and in `tests/test_calendar.py`).
+
+- **Dates**: `WorldClock(origin_date="2026-09-21")` maps game day d to the date origin + d days (one game day =
+  one calendar day); the weekday is the date's weekday (`origin_weekday` is then ignored), `GameTime.date`,
+  `clock.date_of_day(d)`, `clock.day_of_date(date)`. A schedule filled from a calendar carries `origin_date`, and
+  `Engine` uses it for its default clock (an explicit clock with another date is an error).
+- **`calendar_kr.Calendar(origin_date)`** fills a `DaySchedule` per sido: `cal.schedule(regions, days)`.
+  Nationwide event `holiday` (public holidays 2026 to 2028: fixed solar days, Seollal, Buddha's Birthday,
+  Chuseok, election days, plus substitute holidays computed from the 대체공휴일 rules) and `vacation` (school
+  vacations, **estimated**); per sido event `festival` from a small curated table (부산불꽃축제, 서울세계불꽃축제,
+  진해군항제, 진주남강유등축제, 보령머드축제, 안동탈춤, 화천산천어, 대구치맥, 전주영화제, 함평나비, 인천펜타포트,
+  탐라문화제; dates **approximate**). Weather stays a hook (`weather=fn(date, sido or None)`, no network).
+  `cal.day_info(d, sido)` adds month, season and sunrise / sunset (computed, NOAA approximation; not used by the
+  rule brain yet).
+- **Several events per day**: `Context.extra` holds further events `(event, event_name, region)` (sorted, so the
+  merge is deterministic and order independent); `Context.kinds` is the set of event kinds, and
+  `ArchetypeBrain.rule_row` applies each kind once in a fixed order (holiday as weekend, weather, festival,
+  vacation). Contexts with one event keep their old keys, so `LLMArchetypeBrain` cache entries (and the committed
+  example cache) stay valid; a merged context gets its own key and the prompt lists the extra events ("also").
+- Sources: 공휴일에 관한 법률 and 관공서의 공휴일에 관한 규정 (rules), KASI lunisolar calendar for the lunar dates
+  (transcribed; tests check them against a computed new moon in KST, Meeus ch. 49). Not covered: years outside
+  2026 to 2028 for lunar holidays (a warning), ad hoc temporary holidays, Workers' Day (5/1), Constitution Day
+  (7/17). The vacation effect (students 0.4, children 0.15 times the commute probability) is ASSUMED.
 
 ## Usage
 
@@ -543,13 +570,14 @@ against TOPIS speeds and the household travel survey.
 | File | What |
 |---|---|
 | `backend.py` | numpy / torch shim, portable 32 bit hashing |
-| `clock.py` | world clock (UTC ms to game day, hour, weekday) |
+| `clock.py` | world clock (UTC ms to game day, hour, weekday; optional calendar date) |
 | `regions.py` | regions, coordinate frame, capacity split of region totals, CSV calibration hooks |
 | `capacity.py`, `build_capacity.py` | 1 km residential and non residential capacity from repo buildings and land cover |
 | `data/capacity_1km.npz` | baked cell table (estimated) |
 | `population.py` | synthetic population (homes, workplaces, schools in capacity cells) |
 | `archetypes.py` | archetype table, rule brain, optional LLM brain |
-| `schedule.py` | day calendar with regional (sido) overrides of weather and events |
+| `schedule.py` | day calendar with regional (sido) overrides of weather and events (replace or merge) |
+| `calendar_kr.py` | real calendar: Korean public holidays 2026 to 2028, school vacations (estimated), festivals by sido (approximate), daylight; fills a `DaySchedule` |
 | `plans.py` | closed form plans, brute force `state_at` (national or per region group tables) |
 | `engine.py` | event driven engine |
 | `traffic.py` | meso traffic coupling |

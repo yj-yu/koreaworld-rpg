@@ -70,7 +70,14 @@ class Engine:
         self.pop = pop.to(self.B)
         self.n = pop.n
         self.brain = brain or ArchetypeBrain()
-        self.clock = clock or WorldClock()
+        # a schedule filled from a calendar (calendar_kr) fixes the date of game day 0: the default clock follows
+        # it so weekdays match the dates; an explicit clock with another origin_date is an error
+        sdate = getattr(schedule, "origin_date", "") if schedule is not None else ""
+        if clock is None:
+            clock = WorldClock(origin_date=sdate)
+        elif sdate and clock.origin_date != sdate:
+            raise ValueError(f"clock.origin_date {clock.origin_date!r} differs from schedule.origin_date {sdate!r}")
+        self.clock = clock
         self.weather_seed = pop.seed if weather_seed is None else weather_seed
         self.traffic = traffic
         # regional contexts: with a schedule of G > 1 groups the day table is [G, K, P] and each agent reads the
