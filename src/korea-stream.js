@@ -570,6 +570,35 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         if (d < R) { const t = d / R; heights[q] = 2 + (heights[q] - 2) * t * t * (3 - 2 * t); }
       }
     }
+    // No map tiles (offline, blocked): inland rivers come from WorldCover water too (online they are MVT water drawn at h - 1.1 as inland water).
+    // River class per 40 m WorldCover cell: no water within 1 km lies more than 200 m from land (Taehwa, Geumho, Gapcheon reach 40 to 120 m;
+    // Soyang lake, 520 m, and its arms stay land, as the offline lake rule had it). Taken on the global grid with a 1,240 m margin, so tiles agree.
+    // Cells near buildings and roads go back to land in the reclaim pass below.
+    const lcRiv = new Uint8Array(n * n);
+    if (!mvts.length && land) {
+      const M = 1240, g0 = Mf((x0 - M) / 40), h0 = Mf((z0 - M) / 40), gn = Mc((x1 + M) / 40) - g0 + 1, hn = Mc((z1 + M) / 40) - h0 + 1, ext = [];
+      let any = false; for (let q = 0; q < n * n && !any; q++) any = lcW[q] && cover[q] !== 3;
+      if (any) {
+        for (let gz = Mf(h0 * 40 / LM); gz <= Mf((h0 + hn) * 40 / LM); gz++) for (let gx = Mf(g0 * 40 / LM); gx <= Mf((g0 + gn) * 40 / LM); gx++) ext.push(getLc(gx, gz));
+        const lcE = (await Promise.all(ext)).filter(Boolean), raw = (gi, gj) => { for (const t of lcE) { const i = gi - t.gx * t.n, j = gj - t.gz * t.n; if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.u8[8 + j * t.n + i]; } return 255; };
+        const W = new Uint8Array(gn * hn), D = new Float32Array(gn * hn), dg = 56.57;
+        for (let b = 0; b < hn; b++) for (let a = 0; a < gn; a++) { const q = b * gn + a; W[q] = raw(g0 + a, h0 + b) === 13; D[q] = W[q] ? 1e9 : 0; }
+        for (let b = 0; b < hn; b++) for (let a = 0; a < gn; a++) { const q = b * gn + a; if (a) D[q] = Mn(D[q], D[q - 1] + 40); if (b) { D[q] = Mn(D[q], D[q - gn] + 40); if (a) D[q] = Mn(D[q], D[q - gn - 1] + dg); if (a < gn - 1) D[q] = Mn(D[q], D[q - gn + 1] + dg); } }
+        for (let b = hn - 1; b >= 0; b--) for (let a = gn - 1; a >= 0; a--) { const q = b * gn + a; if (a < gn - 1) D[q] = Mn(D[q], D[q + 1] + 40); if (b < hn - 1) { D[q] = Mn(D[q], D[q + gn] + 40); if (a < gn - 1) D[q] = Mn(D[q], D[q + gn + 1] + dg); if (a) D[q] = Mn(D[q], D[q + gn - 1] + dg); } }
+        const riv = new Map(), rivAt = (a, b) => {
+          if (a < 25 || b < 25 || a >= gn - 25 || b >= hn - 25 || !W[b * gn + a]) return false;
+          const k = b * gn + a; let v = riv.get(k); if (v !== undefined) return v; v = true;
+          for (let db = -25; db <= 25 && v; db++) for (let da = -25; da <= 25; da++) if (da * da + db * db <= 625 && D[(b + db) * gn + a + da] > 200) { v = false; break; }
+          riv.set(k, v); return v;
+        };
+        for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+          const q = j * n + i; if (!lcW[q] || cover[q] === 3) continue;
+          const a = Mf((x0 + i * cell) / 40) - g0, b = Mf((z0 + j * cell) / 40) - h0;
+          let ok = rivAt(a, b); if (!ok && !W[b * gn + a]) for (let db = -1; db <= 1 && !ok; db++) for (let da = -1; da <= 1; da++) if (rivAt(a + da, b + db)) { ok = true; break; }
+          if (ok) { lcRiv[q] = 1; cover[q] = 3; heights[q] = Mx(0, heights[q] - 1.1); }
+        }
+      }
+    }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const q = j * n + i; if (cover[q] === 3 || hasL[q] && cover[q] !== 2) continue;
       const sx = heights[j * n + Mn(n - 1, i + 1)] - heights[j * n + Mx(0, i - 1)], sz = heights[Mn(n - 1, j + 1) * n + i] - heights[Mx(0, j - 1) * n + i];
@@ -598,6 +627,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     const inR = (o, x, z) => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1;
     const hitP = (arr, x, z) => arr.some(o => inR(o, x, z) && pip(x, z, o.pts));
     const inlandW = new Uint8Array(n * n), shoreB = new Uint8Array(n * n), lakeYG = new Float32Array(n * n); lakeYG.fill(-1e9);
+    for (let q = 0; q < n * n; q++) if (lcRiv[q]) inlandW[q] = 1;
     const lakes = [];
     for (const m of mvts) for (const w of m.w) if (!w.sea && w.lake && !w.inter) lakes.push(w);
     const nL = lakes.length, par = Array.from({ length: nL }, (_, i) => i);
@@ -733,6 +763,10 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
           if ((cover[q] === 3 && heights[q] < 4.5) || heights[q] < minH) { if (cover[q] < 8) cover[q] = 0; heights[q] = Mx(minH, heights[q]); }
           const bx = x0 + ii * cell, bz = z0 + jj * cell;
           if (bx >= b.x0 - 6 && bx <= b.x1 + 6 && bz >= b.z0 - 6 && bz <= b.z1 + 6) bltM[q] = 1;
+        } else if (lcRiv[q]) {
+          // offline WorldCover river: built land (building box + 6 m) stays land
+          const wx = x0 + ii * cell, wz = z0 + jj * cell;
+          if (wx >= b.x0 - 6 && wx <= b.x1 + 6 && wz >= b.z0 - 6 && wz <= b.z1 + 6) { cover[q] = 0; inlandW[q] = 0; lcRiv[q] = 0; heights[q] += 1.1; }
         } else if (b.a >= 120) {
           const wx = x0 + ii * cell, wz = z0 + jj * cell;
           if (wx >= b.x0 && wx <= b.x1 && wz >= b.z0 && wz <= b.z1 && pip(wx, wz, b.pts)) {
@@ -753,11 +787,34 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         const j0 = Mx(0, Mf((rz0 - 30 - z0) / cell)), j1 = Mn(n - 1, Mc((rz1 + 30 - z0) / cell));
         for (let jj = j0; jj <= j1; jj++) for (let ii = i0; ii <= i1; ii++) {
           const q = jj * n + ii;
+          // offline WorldCover river: the road and its nearest 10 m cells (half width + 6 m, bridges skipped above) stay land
+          if (lcRiv[q]) { const wx = x0 + ii * cell, wz = z0 + jj * cell; if (segProj(wx, wz, ax, az, bx, bz)[3] <= (r.w * .5 + 6) ** 2) { cover[q] = 0; inlandW[q] = 0; lcRiv[q] = 0; heights[q] += 1.1; } continue; }
           if (inlandW[q]) continue;
           const wx = x0 + ii * cell, wz = z0 + jj * cell;
           const minH = shoreB[q] ? 2.25 : 2.6;
           if (segProj(wx, wz, ax, az, bx, bz)[3] <= 900 && ((cover[q] === 3 && heights[q] < 4.5) || heights[q] < minH)) { if (cover[q] < 8) cover[q] = 0; heights[q] = Mx(minH, heights[q]); }
         }
+      }
+    }
+    // Offline WorldCover river cells also clear for roads and buildings stored in the 12 neighbouring 500 m slots (a road can cross into this tile from them).
+    if (lcRiv.some(v => v)) {
+      const ring = []; for (let b = -1; b <= 2; b++) for (let a = -1; a <= 2; a++) if (a < 0 || a > 1 || b < 0 || b > 1) ring.push([tx * 2 + a, tz * 2 + b]);
+      const [rr, bb] = await Promise.all([Promise.all(ring.map(([a, b]) => readRoadSlot(a, b))), Promise.all(ring.map(([a, b]) => readSlot(a, b)))]);
+      const dry = q => { cover[q] = 0; inlandW[q] = 0; lcRiv[q] = 0; heights[q] += 1.1; };
+      for (const rs of rr) if (rs) for (const r of rs) {
+        if (r.flags & RFLAG_BRIDGE) continue;
+        const P = r.pts, m = r.w * .5 + 6;
+        for (let k = 0; k + 3 < P.length; k += 2) {
+          const ax = P[k], az = P[k + 1], bx = P[k + 2], bz = P[k + 3];
+          if (Mx(ax, bx) < x0 - m || Mn(ax, bx) > x1 + m || Mx(az, bz) < z0 - m || Mn(az, bz) > z1 + m) continue;
+          for (let jj = Mx(0, Mf((Mn(az, bz) - m - z0) / cell)); jj <= Mn(n - 1, Mc((Mx(az, bz) + m - z0) / cell)); jj++) for (let ii = Mx(0, Mf((Mn(ax, bx) - m - x0) / cell)); ii <= Mn(n - 1, Mc((Mx(ax, bx) + m - x0) / cell)); ii++) {
+            const q = jj * n + ii; if (lcRiv[q] && segProj(x0 + ii * cell, z0 + jj * cell, ax, az, bx, bz)[3] <= m * m) dry(q);
+          }
+        }
+      }
+      for (const sk of bb) if (sk) for (const b of sk.blds) {
+        if (b.x1 + 6 < x0 || b.x0 - 6 > x1 || b.z1 + 6 < z0 || b.z0 - 6 > z1) continue;
+        for (let jj = Mx(0, Mf((b.z0 - 6 - z0) / cell)); jj <= Mn(n - 1, Mc((b.z1 + 6 - z0) / cell)); jj++) for (let ii = Mx(0, Mf((b.x0 - 6 - x0) / cell)); ii <= Mn(n - 1, Mc((b.x1 + 6 - x0) / cell)); ii++) { const q = jj * n + ii; if (lcRiv[q]) dry(q); }
       }
     }
     shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW);

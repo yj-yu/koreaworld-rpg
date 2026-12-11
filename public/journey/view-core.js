@@ -4,13 +4,18 @@
 export const NEAR_R = { peak: 600, view: 500, hill: 500 }, RING_M = 150, RISE_M = 12, TOP_SLACK = 3, TURN = Math.PI * 1.5;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
-export function createViewCore(data, toXZ, saved) {
+// tops(view-top.js, scripts/viewpoint-dem.mjs 가 게임 지형으로 확인): 지점마다 isTop 을 넘는 정상 자리(tx, tz). 주면 원래 좌표나 그 정상 자리
+// 어느 쪽이든 NEAR_R 안이면 가까운 것으로 침. null(옮길 수 있는 거리 안에서 못 넘는 지점)은 뺌. 안 주면 view-data 좌표만
+export function createViewCore(data, toXZ, saved, tops = null) {
   if (!saved.view || typeof saved.view !== 'object' || Array.isArray(saved.view)) saved.view = {};
   const S = saved.view;
-  const views = data.views.map(([name, kind, la, lo, area]) => { const [x, z] = toXZ(la, lo); return { id: name, name, kind, x, z, area }; });
+  const views = data.views.filter(([name]) => !tops || tops[name]).map(([name, kind, la, lo, area]) => {
+    const t = tops?.[name], [x, z] = toXZ(la, lo), [tx, tz] = t ? toXZ(t[0], t[1]) : [x, z];
+    return { id: name, name, kind, x, z, tx, tz, area };
+  });
   function near(x, z) {
     let b = null, bd = Infinity;
-    for (const v of views) { const d = Math.hypot(v.x - x, v.z - z); if (d < NEAR_R[v.kind] && d < bd) { bd = d; b = v; } }
+    for (const v of views) { const d = Math.min(Math.hypot(v.x - x, v.z - z), Math.hypot(v.tx - x, v.tz - z)); if (d < NEAR_R[v.kind] && d < bd) { bd = d; b = v; } }
     return b;
   }
   // 지금 선 자리가 둘레보다 높은 곳인가. 높이를 못 읽으면(청크가 아직 없음) false
