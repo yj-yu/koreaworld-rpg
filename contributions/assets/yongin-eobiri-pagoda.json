@@ -1,0 +1,13 @@
+{
+  "id": "yongin-eobiri-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Eobi-ri, Yongin (용인 어비리 삼층석탑)",
+  "files": ["models/heroes/yongin-eobiri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.198186252927, 37.1081066663551],
+  "notes": "Original Blender geometry in meters, +Y up, centered on the visible base at Y=0. The provisional WGS84 locator comes from the Korea Heritage Service map for Dongdosa, Eobi-ri 807-9 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113101940000). The 2.70 m published height is reported in a field account citing the Encyclopedia of Korean Local Culture (https://nykdarkforest69.tistory.com/15863450). The Korea Heritage Service records the two-tier base, three roofs with four soffit steps each, the missing finial and a separate stone seat beneath the first story (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=2113101940000&ctptUid=13898859692939402318). The 1.94 m base span and component dimensions are visual estimates. Front and low oblique Blender renders of the exported GLB were compared with heritage photographs (https://gjicp.ggcf.kr/mediaObjects/496). The GLB geometry check verified centered bounds, the bearing seat on four faces and 48 soffit tread hits. Block joints and weathering are simplified. The model is unplaced pending confirmation of the foundation center, local grade and true bearing. See audit/regional-landmarks/yongin-eobiri-pagoda.md."
+}
