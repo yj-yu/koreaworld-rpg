@@ -86,6 +86,8 @@ export function createStreetTraffic() {
   // 교통 그래프에는 간선(등급 0~2)만 있어 골목 대신 가장 좁은 등급 2 길에서 일한다. 낮에는 숨기고(lowSpec과 같은 c0 플래그),
   // 밤에는 연석에 붙어 천천히 가다 25~45m마다 6~10초 서서 비상등과 호박색 경광등을 켠다.
   function garbage(tr, dt) {
+    // [BLDG-B] regional cities run their garbage trucks by the in-game hour (public/traffic-ext/night-services.js): stand aside there
+    if (tr.regional) { for (const ag of tr.agents) if (ag.kind === 'garbage' && ag._c0 !== undefined) ag.c0 = ag._c0; return; }
     const night = G().env?.tod === 'night';
     for (const ag of tr.agents) {
       if (ag.kind !== 'garbage') continue;
