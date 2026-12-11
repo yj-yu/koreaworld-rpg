@@ -50,7 +50,7 @@ Press the `Contribute (O)` button at the top of the game screen to report someth
 |---|---|---|
 | Report in game | Anyone | Enter a facade color and sign under `O` and send it as a GitHub issue |
 | One JSON file | Locals, first time contributors | Add one file to [`contributions/`](contributions/README.md) from a map link |
-| Campuses and 3D models | Students, Blender users | Register `public/zones/<id>.json` or a CC0 `.glb` (1.5 MB or less) |
+| Campuses and 3D models | Students, Blender users | Add a `.glb` prop, landmark or zone with one manifest, see the [asset guide](docs/CONTRIBUTING-ASSETS.md) |
 | Engine and citizens | WebGL, frontend, AI researchers | Landmarks, streaming performance, Korean speaking citizen simulation |
 
 Adding a local spot from a KakaoMap or Naver Map link:
@@ -63,6 +63,8 @@ npm run contrib:new -- --type place --id daejeon-sungsimdang --name "대전 성�
 npm run contrib:build   # build public/data/community.json
 npm run contrib:check   # check coordinates, format, personal info, license
 ```
+
+Adding a 3D model or texture: follow the [asset contribution guide](docs/CONTRIBUTING-ASSETS.md) (spec, budgets, licenses, `npm run assets:check`, local preview at `/tools/asset-preview.html`).
 
 ## Controls
 
@@ -91,6 +93,7 @@ npm run contrib:check   # check coordinates, format, personal info, license
 
 ```bash
 npm run contrib:check          # check contribution files
+npm run assets:check           # check 3D models and textures
 npm run test:oss               # contribution pipeline and data contract tests
 npm run perf:quick             # production build and transfer budget
 npm run perf                   # frame and memory budget in a browser
@@ -184,7 +187,7 @@ npm run dev            # http://localhost:5199
 |---|---|---|
 | 게임 안에서 제보 | 누구나 | `O` 버튼에서 외벽 색과 간판을 입력하고 GitHub 이슈로 보내기 |
 | JSON 파일 하나 | 동네 주민, 처음 기여하는 개발자 | 지도 링크로 [`contributions/`](contributions/README.md)에 파일 하나 추가 |
-| 캠퍼스와 3D 모델 | 대학생, Blender 사용자 | `public/zones/<id>.json` 또는 CC0 `.glb`(1.5 MB 이하) 등록 |
+| 캠퍼스와 3D 모델 | 대학생, Blender 사용자 | 매니페스트 하나와 `.glb` 소품, 랜드마크, 구역 추가, [에셋 기여 안내](docs/CONTRIBUTING-ASSETS.md#한국어) 참고 |
 | 엔진과 시민 | WebGL, 프론트엔드, AI 연구자 | 랜드마크, 스트리밍 성능, 한국어로 말하는 시민 시뮬레이션 |
 
 카카오맵이나 네이버 지도 링크 하나로 동네 명소를 추가하는 예시입니다.
@@ -197,6 +200,8 @@ npm run contrib:new -- --type place --id daejeon-sungsimdang --name "대전 성�
 npm run contrib:build   # public/data/community.json 만들기
 npm run contrib:check   # 좌표, 형식, 개인정보, 라이선스 확인
 ```
+
+3D 모델이나 텍스처는 [에셋 기여 안내](docs/CONTRIBUTING-ASSETS.md#한국어)를 따릅니다 (규격, 예산, 라이선스, `npm run assets:check`, 미리보기 `/tools/asset-preview.html`).
 
 ## 조작법
 
@@ -225,6 +230,7 @@ npm run contrib:check   # 좌표, 형식, 개인정보, 라이선스 확인
 
 ```bash
 npm run contrib:check          # 기여 파일 검사
+npm run assets:check           # 3D 모델, 텍스처 검사
 npm run test:oss               # 기여 파이프라인과 데이터 계약 테스트
 npm run perf:quick             # 프로덕션 빌드와 전송량 예산 확인
 npm run perf                   # 브라우저에서 프레임과 메모리 예산 확인

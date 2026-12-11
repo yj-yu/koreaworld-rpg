@@ -1,0 +1,69 @@
+name: "Asset proposal or submission (3D model, texture) / 에셋 제안, 제출"
+description: "Propose or submit a GLB prop, landmark, zone or texture. Read docs/CONTRIBUTING-ASSETS.md first. / 3D 소품, 랜드마크, 구역, 텍스처 제안"
+title: "[Asset] "
+labels: ["asset", "community"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping build Korea in 3D. Please read the [asset guide](https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/CONTRIBUTING-ASSETS.md) (meters, +Y up, base on y = 0, budgets, licenses).
+        Open this issue before you start modeling so nobody builds the same thing twice. When the model is ready, open a pull request and link this issue.
+        에셋 안내서([한국어](https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/CONTRIBUTING-ASSETS.md#한국어))를 먼저 읽어 주세요.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: "Kind / 종류"
+      options:
+        - "prop (bench, bollard, kiosk, street furniture; 256 KB, 5,000 triangles)"
+        - "landmark (one building or structure; 1536 KB, 60,000 triangles)"
+        - "zone (campus, park, market street; 1536 KB per file)"
+        - "texture (power of two, 1024 px max)"
+    validations:
+      required: true
+  - type: input
+    id: what
+    attributes:
+      label: "What is it, and where? / 무엇이고 어디인가요?"
+      placeholder: "e.g. Seoul bus stop bench with metal slats / 37.5665, 126.9780 Jongno-gu"
+    validations:
+      required: true
+  - type: dropdown
+    id: license
+    attributes:
+      label: "License / 라이선스"
+      options:
+        - "Own work, CC0-1.0"
+        - "Own work, CC-BY-4.0"
+        - "Own work, MIT"
+        - "Third party CC0-1.0 (source URL below)"
+        - "Third party CC-BY-4.0 (source URL and credit below)"
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: "Source URL and credit (third party only) / 출처와 표기"
+      placeholder: "https://polyhaven.com/a/... , credit line for CC BY"
+  - type: textarea
+    id: refs
+    attributes:
+      label: "References and estimates / 참고 자료와 추정 치수"
+      description: "Your own photos, public data (OSM, building registry), measured or estimated sizes. Map street views are for eye comparison only; do not trace them. / 거리뷰는 눈 대조용이며 따라 그리지 않습니다."
+  - type: textarea
+    id: files
+    attributes:
+      label: "Screenshots or draft file / 스크린샷 또는 초안"
+      description: "Day and night screenshots from tools/asset-preview.html, or attach a zipped draft .glb. / 미리보기 페이지 낮, 밤 스크린샷"
+  - type: checkboxes
+    id: rules
+    attributes:
+      label: "Rules / 규칙"
+      options:
+        - label: "No logos, brand names, trademarks, chain store trade dress or vehicle emblems / 로고, 상표, 체인점 외관, 차량 엠블럼 없음"
+          required: true
+        - label: "Not copied from another 3D model, game, map service imagery or protected artwork / 다른 모델, 게임, 지도 서비스 이미지, 보호 작품을 베끼지 않음"
+          required: true
+        - label: "No real faces, readable license plates, phone numbers or private addresses / 실존 인물 얼굴, 번호판, 연락처, 개인 주소 없음"
+          required: true
+        - label: "I can release it under the license above / 위 라이선스로 공개할 권리가 있음"
+          required: true

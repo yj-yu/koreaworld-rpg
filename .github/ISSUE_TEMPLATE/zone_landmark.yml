@@ -10,7 +10,7 @@ body:
       options:
         - "대학교 캠퍼스 특화 구역 (zones/<id>.json 또는 GLB)"
         - "지역 대표 히어로 랜드마크 (src/landmarks/heroes/<id>.js)"
-        - "커스텀 CC0/CC-BY 3D 모델 (public/zones/<id>/*.glb, ≤ 1.5MB)"
+        - "커스텀 CC0/CC-BY 3D 모델 (public/zones/<id>/*.glb, 1536 KB 이하, docs/CONTRIBUTING-ASSETS.md)"
     validations:
       required: true
   - type: input
