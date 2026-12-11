@@ -123,6 +123,8 @@ export function make(L) {
     const up = api.update;
     api.update = (dt, p) => { up(dt, p); if (lit >= 0 && +(glow() > 0.3) !== lit) draw(last); else if (lit > 0) nmat.emissive.setRGB(...NEON.map(v => v * Mmin(1.4, 0.4 + glow()))); };
     api.meshes = all = [api.mesh, nm];
+    // 메시 이름(gpu-a 촬영,__game 장면 검색용): church-lights = 종탑,철골 탑,낮 십자가, church-lights-neon = 밤 네온
+    api.mesh.name = 'church-lights'; nm.name = 'church-lights-neon';
     api.poi = poi;
     return api;
   };

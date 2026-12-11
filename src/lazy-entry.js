@@ -9,7 +9,8 @@ import { wanted, lifeText } from './traffic/street-life.js';
 import { FleetSpecs } from './fleet/specs.js';
 import { createWeatherSystem } from './weather.js';
 import './mobile-touch.css';
-import { createAvatarManager, setAvatarUi, loadAvatarMeta } from './avatar/index.js';
+import './avatar/avatar.css';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createSearchManager, parseExternalMapInput } from './search/index.js';
 import { createTrafficManager, loadTrafficPack } from './traffic/index.js';
 import { createStreetlights } from './props/streetlights.js';
@@ -17,13 +18,13 @@ import { createBusStops } from './props/bus-stops.js';
 import { createMountainDecks } from './props/mountain-decks.js';
 import * as THREE from './three-ns.js';
 import './community.css';
-import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, assetUrl, n3 } from './streamer.js';
+import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, assetUrl, n3, lruG } from './streamer.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as Dist from './districts.js';
 
 // 레이싱, 퀘스트는 번들 밖 모듈(public/racing, public/quests). 쓰는 번들 함수는 여기서 한 번 넘겨 준다.
-const extMod = n => (globalThis.__koopLib ||= { THREE, fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, loadGlbGeometries, mergeGeometries, Dist, pem: parseExternalMapInput, SEOUL_DONGS: Dist.SEOUL_DONGS, assetUrl, n3, wanted, lifeText, FleetSpecs, T3: { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } }, import(/* @vite-ignore */ new URL(`${n}/${n}.js`, document.baseURI).href));
+const extMod = n => (globalThis.__koopLib ||= { THREE, GLTFLoader, lruG, fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, loadGlbGeometries, mergeGeometries, Dist, pem: parseExternalMapInput, SEOUL_DONGS: Dist.SEOUL_DONGS, assetUrl, n3, wanted, lifeText, FleetSpecs, T3: { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } }, import(/* @vite-ignore */ new URL(`${n}/${n}.js`, document.baseURI).href));
 export { createKoreaStreamer } from './korea-stream.js';
 
 const { min: Mn, max: Mx, abs: Ma, round: Mr, hypot: Mh, sin: Ms, cos: Mc, tan: Mtan, atan: Matan, PI } = Math;
@@ -56,6 +57,7 @@ export function createLazy(A) {
       f.root.position.copy(st.car.pos); f.root.rotation.y = st.car.yaw; return f;
     },
     avatar: async () => {
+      const { createAvatarManager, setAvatarUi, loadAvatarMeta } = await extMod('avatar');
       await loadAvatarMeta(); setAvatarUi(worldStatic.avatarUi);
       return (R.avatar = createAvatarManager({ st, camera, coll, skins, getPerson, setSkinMode, setMode, assetUrl, onToast: toast }));
     },

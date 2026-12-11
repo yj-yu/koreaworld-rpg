@@ -189,6 +189,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (tok !== cityTok || tab !== CTAB || !open) return;
         const sm = cd.summary();
         // 전국 여행 요약(도장 수, 도시 사이 이동 거리 추정)과 공유 문구 복사: 모듈이 옛 판이면 없음
+        // 여행 업적: 놀이마다 배지와 막대, 가장 가까운 다음 추천(지도 표시, 가기)
+        if (cd.achieveCard) { const v = cd.achieveCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         if (cd.summaryCard) { const j = cd.summaryCard(); addCard(j.got, j.title, j.desc, [['📋 공유 문구 복사', () => cd.copyShare()]]); }
         // 기념품 상자(도시 첫 도장 때 그 고장 기념품)
         if (cd.souvenirCard) { const v = cd.souvenirCard(); addCard(v.got, v.title, v.desc, []); }
@@ -198,6 +200,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         // 지역 축제 달력: 지금 기간인 곳과 '지금 축제로'
         // 지역 교통 패스: 광역시 버스 승차 도장
         // 도시 퀴즈 기록(꺼 두었으면 다시 켜기)
+        // 정상 전망: 높은 곳에서 직접 둘러보기 도장
+        // 시티 투어 버스: 도시를 골라 출발하면 미니맵 고리와 다음 정류장 목적지
+        if (cd.tourCard) { const v = cd.tourCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
+        if (cd.viewCard) { const v = cd.viewCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.go ? [['🏔️ 다음 전망 지점으로', () => { toggle(false); v.go(); }]] : []); }
         if (cd.quizCard) { const v = cd.quizCard(); addCard(v.got, v.title, v.desc, v.btns); }
         if (cd.passCard) { const v = cd.passCard(); addCard(v.got, v.title, v.desc, []); }
         if (cd.festCard) { const f = cd.festCard(P.x, P.z); addCard(f.got, f.title, f.desc, f.go ? [['🎉 지금 축제로', () => { toggle(false); f.go(); }]] : []); }

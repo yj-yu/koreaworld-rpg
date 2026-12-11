@@ -128,6 +128,46 @@ function tileRows(file, sub, pre, rowsOf, xz, keep) {
   fs.writeFileSync(p, idx);
   console.log(`[pack-chunks-v2] ${file}: ${by.size} tiles, start gzip ${(before / 1e3).toFixed(0)} KB -> index ${(zlib.gzipSync(idx).length / 1e3).toFixed(1)} KB`);
 }
+// 랜드마크 충돌 외곽(meta[].coll, 대부분 궁궐,한옥 마을)은 랜드마크별 파일로 빼고 collF를 단다. src/landmarks/index.js가 가까워지면 받는다
+{
+  const p = path.join(DIST, 'data', 'landmarks-meta.json');
+  if (fs.existsSync(p)) {
+    const j = JSON.parse(fs.readFileSync(p, 'utf8')), before = zlib.gzipSync(fs.readFileSync(p)).length, d = path.join(DIST, 'data', 'lm-coll');
+    fs.mkdirSync(d, { recursive: true });
+    let n = 0;
+    for (const e of j.meta) {
+      if (!e.coll || JSON.stringify(e.coll).length < 1500) continue;
+      if (!/^[\w-]+$/.test(e.id)) throw new Error('landmark id ' + e.id);
+      const s = JSON.stringify(e.coll), f = path.join(d, e.id + '.json');
+      fs.writeFileSync(f, s);
+      if (fs.readFileSync(f, 'utf8') !== s) throw new Error('lm-coll round trip ' + e.id);
+      delete e.coll; e.collF = 1; n++;
+    }
+    const js = JSON.stringify(j);
+    fs.writeFileSync(p, js);
+    console.log(`[pack-chunks-v2] landmarks-meta: ${n} collision outlines split, start gzip ${(before / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(js).length / 1e3).toFixed(0)} KB`);
+  }
+}
+// 시민 뼈 애니메이션(models/citizens/walk-bones.bin, int16): 한 프레임(뼈 20 x 12) 앞 값과의 차이를 지그재그로, 낮은,높은 바이트를 나눠 gzip이 잘 먹게.
+//   dist manifest boneAnimation.enc = 'd240z'. 풀기는 public/npc/npc.js
+{
+  const mp = path.join(DIST, 'models/citizens/manifest.json'), bp = path.join(DIST, 'models/citizens/walk-bones.bin');
+  if (fs.existsSync(mp) && fs.existsSync(bp)) {
+    const M = JSON.parse(fs.readFileSync(mp, 'utf8')), ba = M.boneAnimation;
+    if (ba && !ba.enc) {
+      const raw = fs.readFileSync(bp), a = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), n = a.length, S = 240, out = Buffer.alloc(n * 2);
+      let ok = true;
+      for (let i = 0; i < n; i++) { const v = a[i] - (i >= S ? a[i - S] : 0), z = v < 0 ? -v * 2 - 1 : v * 2; if (z > 65535) { ok = false; break; } out[i] = z & 255; out[n + i] = z >> 8; }
+      if (ok) {
+        const b = new Int16Array(n);
+        for (let i = 0; i < n; i++) { const z = out[i] | out[n + i] << 8; b[i] = (z & 1 ? -(z + 1) / 2 : z / 2) + (i >= S ? b[i - S] : 0); }
+        if (Buffer.compare(Buffer.from(b.buffer), Buffer.from(a.buffer)) !== 0) throw new Error('walk-bones round trip mismatch');
+        ba.enc = 'd240z'; fs.writeFileSync(bp, out); fs.writeFileSync(mp, JSON.stringify(M, null, 1));
+        console.log(`[pack-chunks-v2] walk-bones gzip ${(zlib.gzipSync(raw).length / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(out).length / 1e3).toFixed(0)} KB`);
+      }
+    }
+  }
+}
 tileRows('apt-dong-numbers.json', 'apt', 'a_', j => j, r => [r[0], r[1]], () => ({}));
 tileRows('intersections.json', 'ix', 'i_', j => j.rows, r => [r[2], r[3]], j => ({ v: j.v, src: j.src }));
 console.log(`[pack-chunks-v2] 지형 ${nt}개, gzip 표본 ${(ta / 1e6).toFixed(2)} MB -> ${(tb / 1e6).toFixed(2)} MB`);

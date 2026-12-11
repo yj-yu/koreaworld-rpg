@@ -23,22 +23,28 @@ const ext = (o, f) => {
 // 옥상 층 = 화분 층 + 옥상 살림 층(public/props/roof-life.js)
 // 층 둘 묶기: update,busy,dispose는 둘 다, items,mesh는 앞 층(목록 길이,__game 이름 그대로), 뒤 층은 .life
 const both = (a, b) => ({ mesh: a.mesh, life: b, get items() { return a.items; }, get busy() { return a.busy || b.busy; }, update(t, p) { a.update(t, p); b.update(t, p); }, dispose(e) { a.dispose(e); b.dispose(); } });
-// 옥상 층 = rooftop-props + (옥상 살림 + 지방 강판 박공지붕 public/props/metal-roofs.js): .life = 옥상 살림, .life.life = 강판 지붕
-const roofs = o => both(createRooftopProps(o), both(ext(o, 'roof-life.js'), ext(o, 'metal-roofs.js')));
+// 옥상 층 = rooftop-props + (옥상 살림 + 지방 강판 박공지붕 public/props/metal-roofs.js): .life = 옥상 살림, .life.life = 강판 지붕,
+//   .life.life.life = 지방 한옥 마을 곡선 기와 지붕(public/props/hanok-roofs.js), .life.life.life.life = 지방 워커 기와 우진각 먹색 용마루 덮개(public/props/giwa-ridges.js)
+const roofs = o => both(createRooftopProps(o), both(ext(o, 'roof-life.js'), both(ext(o, 'metal-roofs.js'), both(ext(o, 'hanok-roofs.js'), ext(o, 'giwa-ridges.js')))));
 // 실외기 층 = 실외기,2층 방범창 + 다세대 위층 창 살림(public/props/villa-windows.js: 창호 난간,방범창,화분대,얕은 발코니)
 const walls = o => both(createWallUnits(o), ext(o, 'villa-windows.js'));
 // 입간판 층 = 입간판 + 상가 1층 앞(public/props/shop-fronts.js: 셔터,유리문,진열대,탁자,배달 오토바이)
 // 입간판 층 = sidewalk-boards + (상가 1층 앞 public/props/shop-fronts.js + 지방 읍내 저층 가게 앞 public/props/town-fronts.js): .life = 상가 1층 앞, .life.life = 읍내 가게
 const fronts = o => both(createSidewalkBoards(o), both(ext(o, 'shop-fronts.js'), ext(o, 'town-fronts.js')));
 // 교회 첨탑 층 = civic-props + 지방 교회 밤 네온 십자가,이름 교회 옥상 십자가 탑(public/props/church-lights.js): .life,
-//   지방 학교 운동장,학교 동 외벽,창 띠,시계(public/props/school-yards.js): .life.life
+//   지방 학교 운동장,학교 동 외벽,창 띠,시계(public/props/school-yards.js): .life.life,
+//   지방 관공서,병원 앞 게양대,표지판,주차장 칸(public/props/civic-sites.js): .life.life.life
+//   지방 전통시장 골목 반투명 아케이드(public/props/market-arcades.js): .life.life.life.life
 // 동 번호 층 = apt-numbers + 지방 판상 아파트 계단실 띠,옥상 물탱크실(public/props/apt-blocks.js): .life
 import { createCivicProps } from './civic-props.js'; // 교회 첨탑,현관 캐노피,국기 게양대
 import { createAlleyPots } from './alley-pots.js'; //
 import { createSidewalkBoards } from './sidewalk-boards.js'; //
 import { createAptNumbers } from './apt-numbers.js'; //
 
-const ALL = [['streetPoles', createStreetPoles], ['projSigns', createProjectingSigns], ['wallUnits', walls], ['rooftopProps', roofs],
-  ['civicProps', o => both(createCivicProps(o), both(ext(o, 'church-lights.js'), ext(o, 'school-yards.js')))], ['alleyPots', createAlleyPots], ['boards', fronts], ['aptNumbers', o => both(createAptNumbers(o), ext(o, 'apt-blocks.js'))]];
+const ALL = [['streetPoles', o => both(createStreetPoles(o), both(ext(o, 'rural-stops.js'), ext(o, 'promenades.js')))], ['projSigns', createProjectingSigns], ['wallUnits', walls], ['rooftopProps', roofs],
+  ['civicProps', o => both(createCivicProps(o), both(ext(o, 'church-lights.js'), both(ext(o, 'school-yards.js'), both(ext(o, 'civic-sites.js'), ext(o, 'market-arcades.js')))))], ['alleyPots', createAlleyPots], ['boards', fronts], ['aptNumbers', o => both(createAptNumbers(o), both(ext(o, 'apt-blocks.js'), ext(o, 'apt-grounds.js')))]];
+// streetPoles.life = 지방 마을 버스정류장 작은 쉘터,표지 기둥(public/props/rural-stops.js, scene.userData.xs의 v = 1 정류장). items는 가로등 기둥 층 그대로(가로등 getPoles)
+// streetPoles.life.life = 지방 강변,해변 산책로 난간,의자,가로등(public/props/promenades.js, 자료 promenades.json + traffic-ext/bike-paths.json)
+// aptNumbers.life = 지방 판상 아파트 계단실,물탱크실(apt-blocks.js), .life.life = 단지 주차 칸,놀이터,경비실(public/props/apt-grounds.js)
 // o = { scene, manifest, heightAt, streamer, coll, isLowSpec } (모듈마다 필요한 것만 씀), game = window.__game(이름별 속성으로 붙임)
 export const createAllStreetProps = (o, game) => ALL.map(([k, f]) => game[k] = f(o));

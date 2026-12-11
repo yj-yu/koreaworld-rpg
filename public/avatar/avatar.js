@@ -1,8 +1,6 @@
 // Quaternius 모듈러 아바타 매니저 & 커스터마이징 UI
-import * as THREE from '../three-ns.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { lruG, mkEl, ldJ, svJ, makeGeo, getSh } from '../streamer.js';
-import './avatar.css';
+// 번들 밖 모듈(src/lazy-entry.js가 extMod('avatar')로 부름). 쓰는 번들 함수와 three는 __koopLib로 받는다. CSS는 src/avatar/avatar.css(번들)
+const { THREE, GLTFLoader, lruG, mkEl, ldJ, svJ, makeGeo, getSh } = globalThis.__koopLib;
 
 let AM, amP, SKEY, PKEY, ADIR, MPATH, PARTS, COLORS, COP, PRULES, FGEO, AVC, AVRE;
 const { max: Mx, min: Mn, abs: Ma, hypot: Mh, floor: Mf, round: Mr, random: Mrnd, sin: Ms, cos: Mc, PI } = Math;

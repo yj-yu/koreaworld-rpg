@@ -824,6 +824,46 @@ function siteExcav(g){
   box(s,dk,-.35,.78,3.02,.62,.5,.48);box(s,0x6d7176,-.35,.5,3.26,.6,.08,.12);
   part(g,"body",s);return [];
 }
+// 2026-12-12 지방 화물(교통 종류 container, mixer; truck_1t 키에 finish "container"/"mixer"): 일반 모양, 상표,글자 없음, 치수 추정.
+// 정점색은 흰,회색,검정만 쓰고 차 색은 인스턴스 색이 칠한다(교통 셰이더의 버스 창,꼬리등 판정 색을 피함: 유리는 짙은 무채색).
+const fGlass=0x2c3338;
+function cabOver(s,z0,col){
+  // 캡오버 운전석(앞 = +z, z0 = 운전석 뒷면), 폭 2.4 m, 높이 3.1 m
+  const W=1.2,ck=0x2b2e33;
+  box(s,col,0,1.15,z0+1.15,W*2,1.95,2.3);box(s,col,0,3.1,z0+1.0,W*2-.1,.12,2.0);
+  box(s,fGlass,0,2.45,z0+2.31,W*1.85,.95,.03);for(const side of [-1,1]){box(s,fGlass,side*(W-.01),2.45,z0+1.55,.02,.75,1.0);box(s,0x6d7176,side*(W+.12),2.3,z0+2.05,.05,.45,.2);}
+  box(s,0x30343a,0,1.55,z0+2.31,1.9,.45,.03);box(s,ck,0,.75,z0+2.33,W*2,.35,.14);
+  for(const side of [-1,1]){box(s,lamp,side*.92,1.0,z0+2.38,.32,.18,.05);box(s,0x55595e,side*(W-.25),.55,z0+1.25,.5,.25,.9);}
+}
+// 컨테이너 트럭(약 16.5 m): 캡오버 트랙터 + 골격 트레일러 + 40피트 컨테이너(12.2 x 2.4 x 2.6 m, 세로 골), 바퀴 앞 1축, 구동 2축, 트레일러 2축
+function containerTruck(g){
+  const s=shape(),ck=0x2b2e33,W=1.2,cw=0xeef0f2,cn=0xe6e8ea,rib=0xc6c9cc;
+  cabOver(s,5.9,cw);
+  box(s,ck,0,.9,-1.2,1.0,.28,14.0);box(s,ck,0,1.1,4.6,2.2,.12,2.4);
+  const z0=-8.15,z1=4.05,zc=(z0+z1)/2,d=z1-z0,y0=1.32,y1=3.92;
+  box(s,cn,0,y0,zc,W*2,y1-y0,d);
+  for(const side of [-1,1])for(let i=0;i<=12;i++)box(s,rib,side*(W+.005),(y0+y1)/2,z0+.2+i*(d-.4)/12,.02,y1-y0-.1,.1);
+  for(const x of [-.6,.6])box(s,0x9a9ea2,x,(y0+y1)/2,z0-.02,.05,y1-y0-.1,.04);box(s,0xb8bcc0,0,(y0+y1)/2,z0-.01,W*2-.1,y1-y0-.1,.02);
+  for(const side of [-1,1]){box(s,red,side*1.0,1.0,z0-.08,.22,.14,.04);box(s,ck,side*(W-.2),.75,z0+.1,.3,.5,.04);box(s,0x55595e,side*(W-.05),.85,-2.0,.08,.3,3.0);}
+  for(const z of [7.15,4.95,3.75,-5.75,-7.0])for(const side of [-1,1])wheel(s,side*.98,.52,z,.52,z>6?.36:.6,side,"truck");
+  part(g,"body",s);return [];
+}
+// 레미콘(콘크리트 믹서 트럭, 약 9.2 m): 캡오버 운전석, 기울어진 회전 드럼(8각, 앞이 낮음), 뒤 투입구,배출 홈통, 바퀴 앞 1축 + 뒤 2축
+function mixerTruck(g){
+  const s=shape(),ck=0x2b2e33,W=1.2,cw=0xeef0f2,dr=0xe4e6e8,dk=0x9fa3a7;
+  cabOver(s,2.3,cw);
+  box(s,ck,0,.9,-1.1,1.0,.3,7.0);box(s,dk,0,1.15,-1.2,2.2,.15,6.6);
+  // 드럼: 축은 (z 1.6, y 2.25) 에서 (z -3.9, y 2.9), 반지름 1.15 -> .65, 8각 고리 4개 사이를 사각형으로
+  const N=8,rings=[[1.7,2.2,.75],[0.6,2.35,1.15],[-2.3,2.7,1.15],[-3.9,2.95,.6]];
+  const ring=([z,y,r])=>Array.from({length:N},(_,i)=>[r*Math.sin((i+.5)/N*2*Math.PI),y+r*Math.cos((i+.5)/N*2*Math.PI),z]);
+  for(let k=0;k+1<rings.length;k++){const A=ring(rings[k]),B=ring(rings[k+1]);for(let i=0;i<N;i++){const j=(i+1)%N;quad(s,(k+i)%2?dr:0xd2d5d8,A[i],A[j],B[j],B[i]);}}
+  {const A=ring(rings[0]);for(let i=1;i+1<N;i++)tri(s,dr,A[0],A[i+1],A[i]);const B=ring(rings[3]);for(let i=1;i+1<N;i++)tri(s,dk,B[0],B[i],B[i+1]);}
+  for(const z of [.9,-3.0])for(const side of [-1,1])beam(s,dk,[side*.85,1.25,z],[side*.75,2.0,z],.1);
+  box(s,dk,0,3.25,-4.1,.9,.5,.6);beam(s,dk,[0,2.6,-4.3],[0,1.7,-4.75],.18);box(s,dk,0,1.25,-4.4,1.4,.2,.4);
+  for(const side of [-1,1]){box(s,red,side*1.0,1.05,-4.62,.2,.14,.04);box(s,0x55595e,side*(W-.05),.8,-1.0,.08,.3,2.4);}
+  for(const z of [3.55,-1.7,-3.0])for(const side of [-1,1])wheel(s,side*.98,.52,z,.52,z>0?.36:.6,side,"truck");
+  part(g,"body",s);return [];
+}
 function ambulance(g,spec){
   const slots=shell("truck_1t",g,0xf4f5f6,specs.truck_1t);
   const L=specs.truck_1t.length/2,W=specs.truck_1t.width/2,s=shape(),r=shape(),b=shape();
@@ -888,6 +928,8 @@ function template(id,finish){
   else if(id==="scooter_125")slots=scooter(root,spec,finish);
   else if(finish==="dump")slots=siteDump(root);
   else if(finish==="excav")slots=siteExcav(root);
+  else if(finish==="container")slots=containerTruck(root);
+  else if(finish==="mixer")slots=mixerTruck(root);
   else if(id==="ambulance")slots=ambulance(root,spec);
   else if(id==="firetruck")slots=firetruck(root,spec);
   else if(id===policeID)slots=FleetPoliceModel.build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList});

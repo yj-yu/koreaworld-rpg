@@ -1,5 +1,5 @@
 // 지방 1990년대 판상 아파트(5~15층) 뒷면 계단실 띠와 옥상 물탱크실, 절차적 추정(실측 아님: 계단실 위치,색,물탱크실 유무 데이터 없음)
-// 대상(지방 청크 = manifest에 없는 청크, Near 충돌체): 용도 k=1, 꼭짓점 4개 이상, 판상(긴 변 방향 길이 ≥ 폭 × 2, 폭 8~25m), 높이(옥상 − 꼭짓점 최저 지반) 12~45m
+// 대상(지방 청크 = manifest에 없는 청크, Near 충돌체): 용도 k=1, 꼭짓점 4개 이상, 판상(긴 변 방향 길이 ≥ 폭 × 2, 폭 8~25m), 높이(옥상 − 워커 밑면 min(꼭짓점 지반 평균, 꼭짓점 평균점 지반)) 12~45m
 // 축: 워커(src/chunk-worker.js)와 같은 가장 긴 변 방향, 투영 상자 a0~a1(길이), w0~w1(폭). 계단실 수 = max(1, round(길이 / 24)), 자리 a0 + 길이 × (c + 0.5) / 수
 //   = 워커 옥상 코어(높이 15m+ 판상)와 같은 자리라 계단실 띠가 옥상 코어 바로 아래로 이어짐
 // 계단실 띠(뒷면 = 바깥 법선이 북쪽(−z)에 가까운 긴 변, 남향 발코니 반대편): 폭 2.8m, 벽에서 0.6m 돌출(벽 안 0.1m), 지반 −0.3m ~ 옥상, 콘크리트색 + 꼭대기 0.6m 단지 색 띠,
@@ -17,15 +17,19 @@ export function make(L) {
   // 판상 축(워커와 같은 가장 긴 변, 투영 a = x,u, w = z,ux − x,uz), 높이 = 옥상 − 꼭짓점 최저 지반
   const slab = (b, H) => {
     const P = b.pts, n = P.length >> 1;
-    let bl = 0, ux = 1, uz = 0, g = Infinity;
+    let bl = 0, ux = 1, uz = 0, g = Infinity, gs = 0, sx = 0, sz = 0;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n, dx = P[j * 2] - P[i * 2], dz = P[j * 2 + 1] - P[i * 2 + 1], l = Math.hypot(dx, dz);
       if (l > bl) { bl = l; ux = dx / l; uz = dz / l; }
-      g = Mmin(g, H(P[i * 2], P[i * 2 + 1]));
+      const y = H(P[i * 2], P[i * 2 + 1]);
+      g = Mmin(g, y); gs += y; sx += P[i * 2]; sz += P[i * 2 + 1];
     }
     let a0 = Infinity, a1 = -Infinity, w0 = Infinity, w1 = -Infinity;
     for (let i = 0; i < n; i++) { const x = P[i * 2], z = P[i * 2 + 1], a = x * ux + z * uz, w = z * ux - x * uz; a0 = Mmin(a0, a); a1 = Mmax(a1, a); w0 = Mmin(w0, w); w1 = Mmax(w1, w); }
-    return { n, ux, uz, a0, a1, w0, w1, len: a1 - a0, W: w1 - w0, g, h: b.top - g };
+    // gb = 워커 건물 밑면(chunk-worker top = min(꼭짓점 지반 평균, 꼭짓점 평균점 지반) + h, rooftop-props와 같은 식): 높이 규칙은 이것으로 재야 워커 높이 그대로임
+    //   (최저 꼭짓점 지반으로 재면 기운 땅에서 h가 커져 높이 22m 학교가 22m 상한을 넘어 빠졌음, gpu-a shots-1212-a 3)
+    const gb = Mmin(gs / n, H(sx / n, sz / n));
+    return { n, ux, uz, a0, a1, w0, w1, len: a1 - a0, W: w1 - w0, g, gb, h: b.top - g, hb: b.top - gb };
   };
   function* placeAptBlocksSteps({ coll: own, bAt, H }) {
     const out = [];
@@ -34,7 +38,7 @@ export function make(L) {
       if (++k % 64 === 0) yield;
       if (b.k !== 1 || !isBldg(b) || !(b.pts?.length >= 8)) continue;
       const f = slab(b, H), { ux, uz, a0, len, W, g, h } = f;
-      if (len < 2 * W || W < 8 || W > 25 || h < 12 || h >= 45) continue;
+      if (len < 2 * W || W < 8 || W > 25 || f.hb < 12 || f.hb >= 45) continue;
       const P = b.pts, xz = (a, w) => [a * ux - w * uz, a * uz + w * ux], yaw = Matan2(-uz, ux);
       const inO = (x, z) => bAt(x, z).some(o => o !== b && pip(x, z, o.pts));
       const col = BAND[Math.floor(rnd(Mround(b.x0 / 150), Mround(b.z0 / 150)) * 5) % 5];
@@ -67,9 +71,14 @@ export function make(L) {
   }
   const placeAptBlocks = o => L.run(placeAptBlocksSteps(o));
   const buildGeometry = () => mergeParts([[new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), [1, 1, 1]]]);
-  const create = o => createStreetProps({
-    ...o, geometry: buildGeometry(), maxCount: 4000, radius: [360, 220], move: 60, target: 'coll', col: true,
-    compute: function* (ctx) { return isKr(o, ctx) ? yield* placeAptBlocksSteps(ctx) : []; },
-  });
+  const create = o => {
+    const api = createStreetProps({
+      ...o, geometry: buildGeometry(), maxCount: 4000, radius: [360, 220], move: 60, target: 'coll', col: true,
+      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeAptBlocksSteps(ctx) : []; },
+    });
+    // 메시 이름(gpu-a 촬영,__game 장면 검색용): 지방 아파트 박공 번호,물탱크실,계단실 띠
+    api.mesh.name = 'apt-blocks';
+    return api;
+  };
   return { placeSteps: placeAptBlocksSteps, place: placeAptBlocks, buildGeometry, create };
 }
