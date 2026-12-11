@@ -8,15 +8,20 @@ import { main, parseArgs } from '../research/seoulsim/run.mjs';
 import { run, loadInputs } from '../research/seoulsim/engine.mjs';
 import { liveDay, UtilityBrain, LLMBrain, ReplayBrain } from '../research/seoulsim/autonomy.mjs';
 import { hasAiPunct } from '../scripts/lib/ai-punct.mjs';
+import { runSociety } from '../research/seoulsim/society/index.mjs';
+import { LLMBrain as SocLLM, ReplayBrain as SocReplay } from '../research/seoulsim/society/llm.mjs';
+import { MemoryStream, jo } from '../research/seoulsim/society/memory.mjs';
+import { deffuant } from '../research/seoulsim/society/diffusion.mjs';
+import { normalizedAccuracy } from '../research/seoulsim/society/survey.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'seoulsim-'));
 const t0 = Date.now();
 
 // 1. Byte identical reruns
-const a = await main(parseArgs(['--agents', '15000', '--days', '2', '--seeds', '3', '--live', '40', '--quiet', '--out', path.join(tmp, 'a')]));
-const b = await main(parseArgs(['--agents', '15000', '--days', '2', '--seeds', '3', '--live', '40', '--quiet', '--out', path.join(tmp, 'b')]));
+const a = await main(parseArgs(['--agents', '15000', '--days', '2', '--seeds', '3', '--live', '40', '--society', '40', '--society-days', '2', '--quiet', '--out', path.join(tmp, 'a')]));
+const b = await main(parseArgs(['--agents', '15000', '--days', '2', '--seeds', '3', '--live', '40', '--society', '40', '--society-days', '2', '--quiet', '--out', path.join(tmp, 'b')]));
 assert.equal(a.manifest.summarySha256, b.manifest.summarySha256, 'summary must be identical across reruns');
-for (const f of ['metrics-3.json', 'presence-3.csv', 'od-3.csv', 'contacts-3.csv', 'live-3.json']) assert.equal(fs.readFileSync(path.join(tmp, 'a', f), 'utf8'), fs.readFileSync(path.join(tmp, 'b', f), 'utf8'), f + ' differs');
+for (const f of ['metrics-3.json', 'presence-3.csv', 'od-3.csv', 'contacts-3.csv', 'live-3.json', 'society-3.json']) assert.equal(fs.readFileSync(path.join(tmp, 'a', f), 'utf8'), fs.readFileSync(path.join(tmp, 'b', f), 'utf8'), f + ' differs');
 const man = JSON.parse(fs.readFileSync(path.join(tmp, 'a', 'manifest.json'), 'utf8'));
 for (const k of ['public/data/citizens/capacity.bin', 'research/seoulsim/data/living-pop-gu-2025.json', 'research/seoulsim/data/targets.json']) assert.match(man.inputs[k], /^[0-9a-f]{64}$/);
 
@@ -71,6 +76,55 @@ assert.deepEqual(L3.timeline, L4.timeline, 'server failure falls back to the uti
     assert.ok(/^[가-힣]{3}$/.test(npc.displayName) && npc.sim.estimated === true);
     assert.ok(!hasAiPunct(npc.persona));
   }
+  // 6. Street social life: family (paired replicas of one model citizen) close together stop, greet and talk (4 short lines), logged
+  const S = create(buf, { dongs, toLL }); S.so.J = JSON.parse(fs.readFileSync('public/data/npc/social.json', 'utf8'));
+  const i0 = 123, mk = (k, x) => ({ isCrowd: true, x, z: 0, y: 0, hs0: 7 + k, npc: S.person(i0, k, 12.5, false, pool, false).npc });
+  // a) family members who come out together walk side by side on the same path
+  const wa = Object.assign(mk(0, 0), { pts: [0, 0, 50, 0], vi: 0, d: 1, yaw: 0, spd: 1.3 }), wb = Object.assign(mk(1, 30), { pts: [30, 0, 30, 50], vi: 0, d: 1 });
+  S.tick([wa, wb], 0.6);
+  assert.ok(wa._cp === wb && wb.pts === wa.pts && Math.hypot(wb.x - wa.x, wb.z - wa.z) < 1 && wb.spd === wa.spd, 'family walk together');
+  assert.equal(S.so.log.at(-1)[6], 'fam_walk');
+  S.so.n.fam = 0; S.so.log.length = 0; S.so.say.length = 0;
+  // b) people already on screen who know each other stop and talk when they cross paths
+  const fa = mk(0, 0), fb = mk(1, 4), far = mk(2, 400); fa._sj = fb._sj = far._sj = 1;
+  S.tick([fa, fb, far], 0.6);
+  assert.ok(fa.st && fb.st && fa.wt > 0 && fb.wt > 0, 'family members meet');
+  assert.ok(Math.hypot(fb.st.x - fa.x, fb.st.z - fa.z) < 1.2, 'they stand face to face');
+  assert.equal(S.so.n.fam, 1); assert.equal(S.so.say.length, 4); assert.equal(S.so.log.length, 1);
+  assert.ok(fa.npc.ties.some(t => t[1] === 'fam') && fa.npc.met[fb.npc.displayName] === 1, 'card data: ties and met');
+  assert.ok(!far.st, 'far person keeps walking');
+  S.tick([fa, fb, far], 0.6); assert.equal(S.so.n.fam, 1, 'no repeat while cooling down');
+  for (const L of Object.values(S.so.J.lines)) for (const arr of Object.values(L)) for (const t of arr) assert.ok(!hasAiPunct(t));
+  assert.ok(S.so.J.bubble <= 2.5, 'speech bubbles disappear quickly');
+}
+
+// 7. AI society tier: components, ablation as negative control, LLM record and replay
+{
+  const so = m.society; assert.ok(so && so.dialogues > 0 && so.reflections > 0 && so.newsReachFinal > 0.05, 'society tier ran: ' + JSON.stringify(so));
+  const ms = new MemoryStream(1, { reflectThreshold: 10 }); ms.add(0, '민수와 커피를 마셨다', 'chat', ['민수'], 4); ms.add(1, '비가 왔다', 'obs', [], 1); ms.add(50, '민수와 공원을 걸었다', 'chat', ['민수'], 6);
+  assert.equal(ms.retrieve('민수 공원', 51, 1)[0].text, '민수와 공원을 걸었다', 'retrieval prefers recent, important, relevant');
+  assert.ok(ms.due()); const ins = await ms.reflect(52, { ask: async (k, key, msg, fb) => fb() }); assert.ok(ins.length && ins[0].evidence.length, 'reflection cites evidence');
+  assert.equal(jo('민수', '와', '과'), '민수와'); assert.equal(jo('지훈', '와', '과'), '지훈과');
+  const tr = { agreeableness: 0.5, conscientiousness: 0.5 }; assert.deepEqual(deffuant(0.9, -0.9, tr, tr).slice(2), [false], 'bounded confidence ignores far opinions');
+  assert.equal(normalizedAccuracy({ x: 1, y: 2 }, { x: 1, y: 3 }, { x: 1, y: 2 }).normalized, 1);
+  const base = await runSociety(r0, { agents: { n: 30 }, engine: { days: 2 } }), off = await runSociety(r0, { agents: { n: 30, dialogue: false }, engine: { days: 2 } });
+  assert.ok(base.metrics.dialogues > 0 && off.metrics.dialogues === 0);
+  for (const [k, r] of Object.entries(off.metrics.newsReach)) assert.equal(r[r.length - 1], r[0], 'without dialogue news cannot spread: ' + k);
+  for (const d of base.transcripts) for (const t of d.turns) assert.ok(!hasAiPunct(t.say));
+  // LLM brain with a fake server for every component; replay reproduces the run without the server
+  const srec = path.join(tmp, 'soc.jsonl');
+  const fake = async (url, init) => { const b = JSON.parse(init.body), sys = b.messages[0].content; let o;
+    if (/research interview/.test(sys)) o = { answer: '테스트 답변입니다.' }; else if (/expert summaries/.test(sys)) o = { psychologist: '가', economist: '나', sociologist: '다' };
+    else if (/Rewrite the "what"/.test(sys)) { const n = b.messages[1].content.split('Items: ')[1].split('; ').length; o = { items: Array.from({ length: n }, () => ({ what: '계획' })) }; }
+    else if (/conversation/.test(sys)) o = { turns: [{ who: 'A', say: '안녕' }, { who: 'B', say: '응' }], share: [], stanceA: 0.2, stanceB: 0.1 };
+    else if (/insights/.test(sys)) o = { insights: [{ text: '통찰', evidence: [0] }] }; else o = { answer: 4 };
+    return { ok: true, json: async () => ({ choices: [{ message: { content: JSON.stringify(o) } }] }) }; };
+  const L = new SocLLM({ fetchFn: fake, record: srec }), s1 = await runSociety(r0, { agents: { n: 12 }, engine: { days: 1 } }, L);
+  assert.ok(L.calls > 0 && L.failures === 0, 'every component accepted the server answers');
+  assert.ok(s1.transcripts.every(d => d.turns[0].say === '안녕') && s1.waves.w1.every(w => w.trust === 4));
+  const s2 = await runSociety(r0, { agents: { n: 12 }, engine: { days: 1 } }, new SocReplay(srec));
+  assert.equal(JSON.stringify(s2.metrics), JSON.stringify(s1.metrics), 'replay reproduces the LLM society run');
+  assert.notEqual(base.configHash, off.configHash, 'config hash records the ablation');
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

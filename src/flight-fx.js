@@ -68,7 +68,7 @@ export function createFlightFx(THREE, scene) {
       spray.visible = alive > 0; if (alive) geo.attributes.position.needsUpdate = true;
       // 베이퍼 콘과 소닉붐
       if (sp > 1) dir.copy(v).normalize();
-      const hot = on && sp > max * .97;
+      const hot = on && sp > max * .97 && sp < 430; // 베이퍼 콘은 음속 근처(천음속)에서만
       if (hot && vap < .05 && boomCd <= 0) { boomCd = 5; ring0(P, false); shake = 1; boom(); boomed = true; }
       vap += ((hot ? 1 : 0) - vap) * Mn(1, dt * (hot ? 4 : 2.5));
       cone.visible = vap > .02;
