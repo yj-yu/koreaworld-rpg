@@ -1319,6 +1319,7 @@ export function createLandmarkManager({
       y: demY,
       demSynced: !!meta.water,
       nearRadius: meta.near ?? 2300,
+      pre: meta.pre ?? 700, ev: meta.ev ?? 1500, // 거리 소품 히어로는 짧게 미리 받고 빨리 비운다 (메모리, 로드 몰림 완화)
       farRadius: 24000,
       boundR: Math.max(meta.r, meta.h * 0.55) + 30,
       nearGroup,
@@ -1379,10 +1380,10 @@ export function createLandmarkManager({
 
   // [SENTINEL-08] 히어로 빌더 지연 로드: 청크 도착 → 기존과 동일한 조립,머티리얼,그림자 규칙으로 nearGroup을 채운다.
   let disposed = false;
-  const NEAR_PREFETCH = 700; // Near 반경 진입 전 미리 받아 팝인 없이 전환
+  // 프리페치 반경(e.pre, 기본 700): Near 반경 진입 전 미리 받아 팝인 없이 전환
   // [A14] LRU 메모리 해제: 프리페치 반경 + 히스테리시스 밖으로 벗어난 히어로 Near 지오메트리는 VRAM/힙에서 회수한다.
   // (빌더 JS 모듈은 브라우저 모듈 캐시에 남으므로 재접근 시 네트워크 없이 즉시 재조립, 머티리얼은 공유라 해제하지 않음)
-  const NEAR_EVICT_MARGIN = 1500;
+  // 해제 여유(e.ev, 기본 1500)
   let cutaway = false;
   let lastTodId = 'noon';
 
@@ -1472,7 +1473,7 @@ export function createLandmarkManager({
     if (disposed || !pos) return Promise.resolve([]);
     const jobs = [];
     for (const e of entries) {
-      if (Math.hypot(e.x - pos.x, e.z - pos.z) < e.nearRadius + NEAR_PREFETCH) jobs.push(loadNear(e));
+      if (Math.hypot(e.x - pos.x, e.z - pos.z) < e.nearRadius + e.pre) jobs.push(loadNear(e));
     }
     return Promise.all(jobs);
   }
@@ -1542,8 +1543,8 @@ export function createLandmarkManager({
         e.nearGroup.position.y = e.demY + Math.sin(elapsed * 1.3) * 0.06;
       }
 
-      const pre = e.nearRadius + NEAR_PREFETCH;
-      const evictR = pre + NEAR_EVICT_MARGIN;
+      const pre = e.nearRadius + e.pre;
+      const evictR = pre + e.ev;
       if (e.nearPromise && distanceSquared > evictR * evictR) {
         if (e.nearLoaded) e.evictions++;
         clearNear(e);
