@@ -5,6 +5,18 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>KO-OP 한국: Korean Openworld Opensource Project</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='13' fill='white' font-family='sans-serif' font-weight='900'%3EKO%3C/text%3E%3C/svg%3E" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="theme-color" content="#080b10" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <script>
+    // 앱 실행 표시: 맥/PC 앱은 UA에 KOOPApp, 안드로이드 앱은 ?app=android 로 시작한다. 한 번 알면 이 탭 동안 기억
+    (() => { try {
+      const q = new URLSearchParams(location.search).get('app'), S = sessionStorage, ua = navigator.userAgent;
+      const a = /KOOPApp\/[\d.]+ \(desktop/.test(ua) ? 'desktop' : (q === 'android' || q === 'desktop') ? q : S.getItem('koop.app');
+      if (a) { S.setItem('koop.app', a); document.documentElement.classList.add('koop-app', 'koop-' + a); window.__koopApp = a; }
+    } catch {} })();
+  </script>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
   <script>
     // 언어: English가 기본, 한국어는 한 번 눌러 전환 (저장된 선택 우선, ?lang=ko|en 주소로도 고름)
@@ -405,7 +417,7 @@
       <p class="ui-empty">저장한 장소가 없습니다. 마음에 드는 곳에서 <b>지금 위치 저장</b>을 누르면 다음에 바로 돌아올 수 있습니다.</p>
     </div>
     <div class="ui-body" data-p="set">
-      <div class="ui-row"><div><b>그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button></div></div>
+      <div class="ui-row"><div><b>그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button><button type="button" data-v="ultra" class="ui-app-only">최고</button></div></div>
       <div class="ui-row"><div><b>배터리 절약</b><small>초당 30프레임으로 제한해 발열과 배터리 소모를 줄입니다</small></div><button type="button" class="ui-tog" data-g="bat"><i></i></button></div>
       <div class="ui-row"><div><b>마우스, 터치 감도</b></div><div class="ui-ctl"><input type="range" min="0.3" max="2.5" step="0.1" data-r="sens" aria-label="감도"><output></output></div></div>
       <div class="ui-row"><div><b>시점 상하 반전</b></div><button type="button" class="ui-tog" data-g="inv"><i></i></button></div>

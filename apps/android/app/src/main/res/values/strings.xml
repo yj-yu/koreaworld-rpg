@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appName">KO-OP</string>
+    <string name="launchUrl">https://yj-yu.github.io/koreaworld-rpg/?app=android&amp;source=twa</string>
+    <string name="assetStatements" translatable="false">[{\"relation\": [\"delegate_permission/common.handle_all_urls\"], \"target\": {\"namespace\": \"web\", \"site\": \"https://yj-yu.github.io\"}}]</string>
+</resources>
