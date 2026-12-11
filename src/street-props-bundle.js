@@ -27,7 +27,8 @@ const both = (a, b) => ({ mesh: a.mesh, life: b, get items() { return a.items; }
 //   .life.life.life = 지방 한옥 마을 곡선 기와 지붕(public/props/hanok-roofs.js), .life.life.life.life = 지방 워커 기와 우진각 먹색 용마루 덮개(public/props/giwa-ridges.js)
 const roofs = o => both(createRooftopProps(o), both(ext(o, 'roof-life.js'), both(ext(o, 'metal-roofs.js'), both(ext(o, 'hanok-roofs.js'), ext(o, 'giwa-ridges.js')))));
 // 실외기 층 = 실외기,2층 방범창 + 다세대 위층 창 살림(public/props/villa-windows.js: 창호 난간,방범창,화분대,얕은 발코니)
-const walls = o => both(createWallUnits(o), ext(o, 'villa-windows.js'));
+// 실외기 층 .life.life = 지방 도심 3 ~ 5층 상가 옥상 빨랫줄,창고,사각 물탱크,위성 안테나 묶음(public/props/roof-clutter.js, roof-life 결과를 피함; 다세대 창 살림은 그대로 .life 항목)
+const walls = o => both(createWallUnits(o), both(ext(o, 'villa-windows.js'), ext(o, 'roof-clutter.js')));
 // 입간판 층 = 입간판 + 상가 1층 앞(public/props/shop-fronts.js: 셔터,유리문,진열대,탁자,배달 오토바이)
 // 입간판 층 = sidewalk-boards + (상가 1층 앞 public/props/shop-fronts.js + 지방 읍내 저층 가게 앞 public/props/town-fronts.js): .life = 상가 1층 앞, .life.life = 읍내 가게
 const fronts = o => both(createSidewalkBoards(o), both(ext(o, 'shop-fronts.js'), ext(o, 'town-fronts.js')));
