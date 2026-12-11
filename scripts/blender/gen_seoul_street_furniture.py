@@ -276,7 +276,7 @@ def make_saddle(pos, rbm):
 
 
 def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
-                        illustrative=False, surface_finishes=()):
+                        illustrative=False, surface_finishes=(), face_colors=None):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
@@ -286,6 +286,19 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
 
     for vi, (r, g, b) in enumerate(idx_cols):
         col_attr.data[vi].color = (srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b), 1.0)
+
+    if face_colors is not None:
+        # A painted edge can share mesh vertices while carrying distinct corner colors.
+        mesh.color_attributes.remove(col_attr)
+        col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='CORNER')
+        for face in mesh.polygons:
+            tint = face_colors(face)
+            for loop_index in face.loop_indices:
+                vertex_index = mesh.loops[loop_index].vertex_index
+                r, g, b = idx_cols[vertex_index] if tint is None else tint
+                col_attr.data[loop_index].color = (
+                    srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b), 1.0,
+                )
 
     mat = make_pbr_material("AssetPBR", roughness=roughness, metallic=metallic)
     mesh.materials.append(mat)
