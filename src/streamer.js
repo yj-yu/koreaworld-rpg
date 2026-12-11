@@ -166,7 +166,8 @@ export function buildOvMesh(scene, ov, o = {}) {
 // 가린 구간만 원래 인덱스를 보관했다가 되돌린다 (전체 인덱스 사본을 두지 않음, 서울과 전국 판 합쳐 힙 약 5.6 MB 절약)
 export function ovSeg(o, p, n, hide) {
   const { idx, sv } = o;
-  if (hide) { sv.set(p, idx.slice(p, p + n)); idx.fill(0, p, p + n); } else if (sv.has(p)) { idx.set(sv.get(p), p); sv.delete(p); }
+  if (hide) { sv.set(p, idx.slice(p, p + n)); idx.fill(0, p, p + n); } else if (sv.has(p)) { idx.set(sv.get(p), p); sv.delete(p); } else return;
+  o.iA.addUpdateRange(p, n); // 바뀐 구간만 GPU로 (전에는 3 MB 인덱스 전체를 타일 하나 바뀔 때마다 다시 올렸다)
 }
 
 export function buildTerrainOverview(scene) {
@@ -902,7 +903,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (!ch) continue;
       const M2 = p.im.instanceMatrix, A = M2.array;
       for (const h of p.hs) if (h.on && o + h.a.length <= A.length) A.set(h.a, o), o += h.a.length;
-      p.d = 0; p.im.count = o >> 4; M2.clearUpdateRanges(); M2.addUpdateRange(0, o); M2.needsUpdate = true;
+      p.d = 0; p.im.count = o >> 4; M2.clearUpdateRanges(); if (o) M2.addUpdateRange(0, o), M2.needsUpdate = true; // o = 0이면 올릴 것이 없다 (길이 0 범위는 WebGL에서 배열 끝까지 올라가 512 KB를 매번 보냈다)
     }
   };
 

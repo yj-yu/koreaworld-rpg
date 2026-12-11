@@ -224,6 +224,18 @@ export function minorRoadsFill(base, mvts, tx, tz) {
 // Put a shared vertex where at-grade roads of class 1..4 cross and snap T junction ends, with the same noderizeWays the traffic graph uses
 // (public/traffic-ext/regional.js, outside the bundle, loaded once). Bridges, class 0 and minor ways (class 5+) are left as they are.
 let rxK = null;
+// line points from offset o without vertices closer than 0.25 m to the previous kept one; the exact end point is kept (it may be a
+// junction vertex shared with other lines); a line that collapses to one point comes back with 2 coordinates (dropped by the caller)
+const dropTiny = (a, o = 0) => {
+  const p = [a[o], a[o + 1]], n = a.length;
+  for (let j = o + 2; j + 1 < n; j += 2) if (Mh(a[j] - p[p.length - 2], a[j + 1] - p[p.length - 1]) >= .25) p.push(a[j], a[j + 1]);
+  if (p.length > 2 && (p[p.length - 2] !== a[n - 2] || p[p.length - 1] !== a[n - 1])) {
+    p.length -= 2;
+    while (p.length > 2 && Mh(a[n - 2] - p[p.length - 2], a[n - 1] - p[p.length - 1]) < .25) p.length -= 2;
+    p.push(a[n - 2], a[n - 1]);
+  }
+  return p;
+};
 const nodeRoads = async roads => {
   rxK ||= import(/* @vite-ignore */ (typeof document < 'u' ? new URL('traffic-ext/regional.js', document.baseURI) : new URL(['..', 'public', 'traffic-ext', 'regional.js'].join('/'), import.meta.url)).href).catch(() => null);
   const rx = await rxK, J = [], keep = [];
@@ -231,7 +243,10 @@ const nodeRoads = async roads => {
   for (const r of roads) (r.c >= 1 && r.c <= 4 && !(r.flags & RFLAG_BRIDGE) && r.pts.length >= 4 ? J : keep).push(r);
   if (J.length < 2) return roads;
   const [A, O] = rx.noderizeWays(J.map(r => [r.c, r.w, ...r.pts]), J);
-  return keep.concat(A.map((a, i) => ({ ...O[i], pts: a.slice(2) })));
+  // [BLDG-B] drop a vertex within 0.25 m of the previous one: noderizeWays puts a crossing or T junction point on a vertex the line
+  // already has (the other line's segment ends there), and the zero-length segments gave the worker degenerate ribbon and junction
+  // triangles (patchy junction surface, Seomyeon 35.15767,129.05908, gpu-a 1211-d)
+  return keep.concat(A.map((a, i) => ({ ...O[i], pts: dropTiny(a, 2) })).filter(r => r.pts.length >= 4));
 };
 export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulTilesByNum, terrainDetailInstaller }) {
   const O = manifest.origin, KB = KOREA_WORLD_BOUNDS;

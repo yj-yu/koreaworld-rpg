@@ -1,0 +1,24 @@
+// 도시 사이 이동 거리 기록 (DOM 없음, node 테스트 가능)
+// 자리(ctx) = 지금 있는 도시 id, 서울이면 'seoul', 도시 밖 시골,바다면 null. 다른 자리에 들어설 때마다 앞 자리의 마지막 지점에서 직선 거리를 더함.
+// 순간이동, 철도 카드, 운전, 비행 모두 같은 규칙: 실제 길 거리가 아닌 직선 추정. 5 km 미만은 안 셈(경계 오가기).
+// saved.trips = { km, n, at: [x, z, ctx] } (도장과 같은 저장 객체)
+export const MIN_LEG_M = 5e3;
+
+export function createTripLog(saved) {
+  if (!saved.trips || typeof saved.trips !== 'object' || !Number.isFinite(saved.trips.km)) saved.trips = { km: 0, n: 0, at: null };
+  const T = saved.trips;
+  // 처음 자리: 모듈을 받기 전의 출발점(순간이동 출발점 등)을 줄 수 있음
+  function seed(x, z, ctx) { if (!T.at) T.at = [x, z, ctx]; }
+  // 매 확인: 새 자리에 들어섰으면 다리 하나 { km } 를 돌려줌
+  function step(x, z, ctx) {
+    if (!ctx) return null;
+    if (!T.at) { T.at = [x, z, ctx]; return null; }
+    if (T.at[2] === ctx) { T.at[0] = x; T.at[1] = z; return null; }
+    const d = Math.hypot(x - T.at[0], z - T.at[1]);
+    T.at = [x, z, ctx];
+    if (d < MIN_LEG_M) return null;
+    T.km = Math.round((T.km + d / 1e3) * 10) / 10; T.n++;
+    return { km: d / 1e3 };
+  }
+  return { seed, step, get km() { return T.km; }, get n() { return T.n; }, get saved() { return T; } };
+}
