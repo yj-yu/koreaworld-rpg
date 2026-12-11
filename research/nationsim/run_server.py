@@ -8,6 +8,7 @@ flushed: "nationsim listening ws://HOST:PORT agents=N backend=..." (tests and sc
 --calib kosis builds the population from the measured calibration (calib.py; default none: unchanged).
 --minds <url> connects the mind service (research/seoulsim/society/mind-service.mjs) through minds_bridge.py:
 L1 promotion near players, L3 memory in {"agent": id} answers, per agent overrides (integration step 5; off by default).
+--paths --path-workers N moves the route work of the path block into N worker processes (pathpool.py; same bytes).
 SIGTERM or SIGINT shut down cleanly (exit code 0). GPU use goes through tools/gpu-run.sh on the shared machine.
 """
 from __future__ import annotations
@@ -59,6 +60,9 @@ def build_args(argv=None):
     ap.add_argument("--path-codec", choices=("raw", "delta"), default="raw",
                     help="with --paths: raw (bit4 block, default) or delta (compact block, header flag bit6, about "
                          "half the path bytes; clients need the bit6 decoder, nationsim-feed.js)")
+    ap.add_argument("--path-workers", type=int, default=0,
+                    help="with --paths: route work in this many worker processes (pathpool.py, same tile bytes; "
+                         "at most 8); 0 = in the engine thread (default)")
     ap.add_argument("--minds", default="",
                     help="mind service URL (research/seoulsim/society/mind-service.mjs): L1 promotion near players and "
                          "L3 memory in {\"agent\": id} answers (minds_bridge.py, integration step 5); off by default")
@@ -89,9 +93,14 @@ def make_hub(a) -> TileHub:
     paths = None
     if a.paths:
         from nationsim import roadpath
-        paths = roadpath.RoadPaths.load()
-        if paths is None:
+        if not roadpath.DEFAULT_PATH.exists():
             raise SystemExit(f"--paths: {roadpath.DEFAULT_PATH} missing (build_travel.py --paths-only)")
+        nw = min(8, max(0, getattr(a, "path_workers", 0)))
+        if nw:
+            from nationsim.pathpool import PathPool
+            paths = PathPool(nw)
+        else:
+            paths = roadpath.RoadPaths.load()
         paths.path_codec = getattr(a, "path_codec", "raw")   # read by tiles.encode_tiles (server.py unchanged)
     Hub = TileHub
     if a.minds:
@@ -119,7 +128,11 @@ def main(argv=None):
         print(f"nationsim listening ws://{a.host}:{port} agents={a.agents} backend={hub.engine.B} "
               f"build_s={build_s:.2f}", flush=True)
 
-    asyncio.run(srv.run(a.host, a.port, ready=ready))
+    try:
+        asyncio.run(srv.run(a.host, a.port, ready=ready))
+    finally:
+        if hasattr(hub.paths, "close"):
+            hub.paths.close()
     s = srv.fan.snapshot()
     print(f"nationsim stopped ticks={s['sim_ticks']} errors={s['sim_errors']} delivered={s['delivered']}", flush=True)
 
