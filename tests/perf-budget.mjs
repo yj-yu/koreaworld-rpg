@@ -345,6 +345,8 @@ def open_game(browser, **options):
     return page
 
 def load_game(page, query=""):
+    # 화면 기본 언어는 English지만 이 검사의 문구 비교(#where, 역 안내)는 한국어 기준이라 lang=ko로 고정
+    query = query + ("&" if "?" in query else "?") + "lang=ko"
     page.goto(url + query, wait_until="domcontentloaded", timeout=15000)
     page.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=25000)
 
