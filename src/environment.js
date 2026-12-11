@@ -13,8 +13,8 @@ const G = {
   night: [0, .72, 0, 0, .76, .58],
 };
 
-export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast }) {
-  let todIndex = 0, cutaway = false, qualityIdx = 0, envRT = null, disposed = false;
+export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast }) {
+  let qTok = 0, todIndex = 0, cutaway = false, qualityIdx = 0, envRT = null, disposed = false;
   const skyglow = { value: 0 }, hAmt = { value: .08 };
   Object.assign(sky.material.uniforms, { uCitySkyglow: skyglow, uHa: hAmt });
   if (SKY_FRAG) sky.material.fragmentShader = 'uniform float uCitySkyglow,uHa;\n' + sky.material.fragmentShader.replace('#include <tonemapping_fragment>', SKY_FRAG);
@@ -135,9 +135,13 @@ export function createEnvironment({ renderer, scene, sky, sun, sunDir, hemi, str
     const idx = QO.indexOf(level); qualityIdx = idx >= 0 ? idx : 0;
     const q = QO[qualityIdx], sm = q === 'high' ? 2048 : 1024;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, [1.5, 1.15, .85][qualityIdx]));
-    renderer.shadowMap.enabled = sun.castShadow = q !== 'low';
-    if (sun.shadow.mapSize.width !== sm) { sun.shadow.mapSize.set(sm, sm); sun.shadow.map?.dispose(); sun.shadow.map = null; }
-    streamer?.setQuality(q);
+    // 그림자를 켜고 끄면 모든 재질의 셰이더가 바뀐다. 바뀐 셰이더를 먼저 비동기로 컴파일한 뒤 적용해 한 프레임에 수십 개를 컴파일하는 멈춤을 막는다.
+    const sh = q !== 'low', tok = ++qTok, sw = v => { renderer.shadowMap.enabled = sun.castShadow = v; }, go = () => {
+      if (tok !== qTok) return; sw(sh);
+      if (sun.shadow.mapSize.width !== sm) { sun.shadow.mapSize.set(sm, sm); sun.shadow.map?.dispose(); sun.shadow.map = null; }
+      streamer?.setQuality(q);
+    };
+    if (camera && sh !== renderer.shadowMap.enabled) { let p; sw(sh); try { p = renderer.compileAsync(scene, camera); } catch (e) {} sw(!sh); Promise.resolve(p).catch(() => {}).then(go); } else go();
     return q;
   }
   const cycleQuality = () => { const q = setQuality(QO[(qualityIdx + 1) % 3]); onToast?.(`⚙️ 화질: ${QL[q]}`); return q; };
