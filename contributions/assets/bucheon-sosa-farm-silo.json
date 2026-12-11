@@ -1,0 +1,18 @@
+{
+  "id": "bucheon-sosa-farm-silo",
+  "kind": "landmark",
+  "name": "Sosa 4-H Training Farm Silo, Bucheon (부천 소사 4-H 훈련농장 사일로)",
+  "files": [
+    "models/heroes/bucheon-sosa-farm-silo.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.791417,
+    37.467278
+  ],
+  "notes": "Original Blender model of the surviving roofless cement-brick silo. Bucheon City identifies Sosa-bon-dong 364-6 (https://bucheon.go.kr/site/homepage/menu/viewMenu?menuid=148006001003008). WGS84 [126.791417, 37.467278] is the provisional centroid of that parcel from the national Eum cadastral map, converted from EPSG:5179 (https://www.eum.go.kr/web/ar/lu/luLandDet.jsp?pnu=4119410100103640006). Gyeonggi Cultural Foundation documents a 4.2 m diameter and 10 m height and shows the roofless cylinder, two hatches and stepped projection (https://gjicp.ggcf.kr/mediaObjects/773). Estimated overall bounds including the projection are 4.20 x 10.00 x 5.36 m (X/Y/Z). Wall thickness, portal and hatch dimensions, surface wear and exposed foundation are estimates. Meters, +Y up, Y=0 at the bottom on the cylinder axis, local +Z toward the hatch face. Blender renders and ray checks on the reimported export verified the silhouette, open rim, two hatch treatments and stepped projection with its open-bottom portal. Focused check passed at 303136 bytes, 9432 triangles, one draw call and no textures. The silo stays unplaced pending a confirmed cylinder center, true hatch-face bearing and contact grade. See audit/regional-landmarks/bucheon-sosa-farm-silo.md."
+}
