@@ -118,12 +118,11 @@ function setOvMask(tx, tz, masked) {
   const ov = _ovRef; if (!ov) return;
   const k = tKey(tx, tz); if (masked === ov.m.has(k)) return;
   masked ? ov.m.add(k) : ov.m.delete(k);
-  const { idx, bI, nx, nz, x0, z0, cell, iA } = ov;
+  const { nx, nz, x0, z0, cell, iA } = ov;
   const i0 = Mx(0, Mr((tx * TERRAIN_TILE_SIZE - x0) / cell)), i1 = Mn(nx - 1, Mr(((tx + 1) * TERRAIN_TILE_SIZE - x0) / cell));
   const j0 = Mx(0, Mr((tz * TERRAIN_TILE_SIZE - z0) / cell)), j1 = Mn(nz - 1, Mr(((tz + 1) * TERRAIN_TILE_SIZE - z0) / cell));
   for (let j = j0; j < j1; j++) {
-    const r = (j * (nx - 1) + i0) * 6, len = (i1 - i0) * 6;
-    if (masked) idx.fill(0, r, r + len); else idx.set(bI.subarray(r, r + len), r);
+    const r = (j * (nx - 1) + i0) * 6; ovSeg(ov, r, (i1 - i0) * 6, masked);
   }
   iA.needsUpdate = true;
 }
@@ -158,11 +157,16 @@ export function buildOvMesh(scene, ov, o = {}) {
   }
   const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); fillGridIdx(idx, nx - 1, nz - 1, o.kr ? null : (i, j) => quadFlip(H, CV, j * nx + i, nx));
   if (o.mask) o.mask(idx);
-  const bI = idx.slice(), iA = new THREE.BufferAttribute(idx, 1), geo = makeGeo({ pos, col });
+  const iA = new THREE.BufferAttribute(idx, 1), geo = makeGeo({ pos, col });
   geo.setIndex(iA); geo.computeVertexNormals(); dropCpu(geo); // 원거리 판 정점 CPU 사본(서울 약 8 MB)은 업로드 뒤 버린다, 가림은 인덱스로만
   const mesh = Object.assign(new THREE.Mesh(geo, mat), { name: o.name || SH.ui.stS.nm[0], renderOrder: 2, ...(o.kr && { frustumCulled: false }) });
   scene.add(mesh);
-  return { mesh, mat, idx, bI, iA, nx, nz, x0, z0, cell };
+  return { mesh, mat, idx, sv: new Map(), iA, nx, nz, x0, z0, cell };
+}
+// 가린 구간만 원래 인덱스를 보관했다가 되돌린다 (전체 인덱스 사본을 두지 않음, 서울과 전국 판 합쳐 힙 약 5.6 MB 절약)
+export function ovSeg(o, p, n, hide) {
+  const { idx, sv } = o;
+  if (hide) { sv.set(p, idx.slice(p, p + n)); idx.fill(0, p, p + n); } else if (sv.has(p)) { idx.set(sv.get(p), p); sv.delete(p); }
 }
 
 export function buildTerrainOverview(scene) {
@@ -736,6 +740,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
 
   const tGeos = Object.fromEntries(UI.tGeo.map(([k, sp, a, b, c, d, e, ty, r, gv, bv]) => [k, colGeo((sp ? new THREE.SphereGeometry(a, b, c) : new THREE.CylinderGeometry(a, b, c, d, e)).translate(0, ty, 0), r, gv, bv, 0, 1)]));
   tGeos.ginkC = tGeos.zelkC; tGeos.ginkT = tGeos.zelkT;
+  // Mid 청크 숲용 가벼운 원뿔 나무(삼각형 10개, 줄기 없음)
+  tGeos.farC = colGeo(new THREE.CylinderGeometry(0, .25, .9, 5, 1, true).translate(0, .5, 0), .03, .062, .026, 1, 1); mats.far = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, envMapIntensity: .25, flatShading: true });
   const tSwap = []; let tGlbDone = false;
   const tGlbP = Promise.all(SS.tr.map(n => loadGlbGeometries(assetUrl(`${NM[5]}${n}.glb`)).catch(() => null))).then(glbs => {
     const old = new Set(), sw = (sl, g) => g && (tGeos[sl] && old.add(tGeos[sl]), tGeos[sl] = g);
@@ -833,7 +839,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const getTPool = (sl, m) => {
     let p = tPools.get(sl);
     if (!p) {
-      const im = Object.assign(new THREE.InstancedMesh(tGeos[sl], m, 8192), { count: 0, frustumCulled: false, receiveShadow: m !== mats.trunk });
+      const im = Object.assign(new THREE.InstancedMesh(tGeos[sl], m, sl === 'farC' ? 24576 : 8192), { count: 0, frustumCulled: false, receiveShadow: m !== mats.trunk });
       im.userData.sharedGeo = true; im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       if (!tGlbDone) tSwap.push({ im, sl });
       root.add(im); tPools.set(sl, p = { im, hs: new Set() });
@@ -911,7 +917,8 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
       if (sliced && built.road) yield;
       if (built.trees0Mats || built.trees1Mats) {
         const tk = (built.tx * 31 + built.tz * 17) & 1 ? 'gink' : 'zelk';
-        for (const [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
+        for (let [sl, m, arr, rs] of [['pineC', mats.tree0, built.trees0Mats, sh], ['pineT', mats.trunk, built.trees0Mats, false], [tk + 'C', mats.tree1, built.trees1Mats, sh], [tk + 'T', mats.trunk, built.trees1Mats, false]]) {
+          if (!near && sl[0] == 'p') { if (sl == 'pineC') sl = 'farC', m = mats.far; else continue; } // Mid 청크 나무는 원뿔 하나
           if (!arr?.length) continue;
           if (shell) {
             const p = getTPool(sl, m), h = { p, a: arr, b: built.treeBs || [0, 0, 0, 1e9] };
@@ -1395,7 +1402,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     // 청크 밖(캠퍼스 존 등)에서 청크 가로수와 같은 나무를 세운다. kind: 'pine' | 'zelk' | 'gink', mats: 인스턴스 행렬(16 × n, 배율 = 나무 높이 m),
     // bs: 경계 구 [x, y, z, r]. 반환: 해제 함수. 청크 나무와 같은 풀,재질을 쓰므로 Draw Call 이 늘지 않는다.
     addTrees(kind, mats, bs) {
-      const it = assemble({ lod: 'mid', tx: kind === 'gink' ? 1 : 0, tz: 0, [kind === 'pine' ? 'trees0Mats' : 'trees1Mats']: mats, treeBs: bs }); // tx 홀짝이 은행/느티를 고른다
+      const it = assemble({ lod: 'near', tx: kind === 'gink' ? 1 : 0, tz: 0, [kind === 'pine' ? 'trees0Mats' : 'trees1Mats']: mats, treeBs: bs }); // tx 홀짝이 은행/느티를 고른다
       let st; do st = it.next(); while (!st.done); // assemble 은 프레임 예산용 제너레이터다. 나무 몇 그루라 한 번에 끝까지 돌린다.
       const g = st.value;
       root.add(g);

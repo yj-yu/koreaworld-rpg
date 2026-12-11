@@ -1,0 +1,13 @@
+{
+  "id": "busan-tower",
+  "kind": "landmark",
+  "name": "Busan Tower (부산타워)",
+  "files": ["models/heroes/busan-tower.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.03223, 35.10129],
+  "notes": "Unplaced exterior shell in Yongdusan Park. The WGS84 origin [129.03223, 35.10129] (longitude, latitude) is an estimated shaft center from the rounded part of OpenStreetMap way 480601129 v33 (https://www.openstreetmap.org/way/480601129/history). The Wikidata Q490777 locator is about 10 m away (https://www.wikidata.org/wiki/Q490777). Busan Metropolitan City (https://www.busan.go.kr/eng/park09) and VisitKorea (https://english.visitkorea.or.kr/svc/contents/rmsCsulView.do?menuSn=958&vcontsId=219689) report the 120 m overall height. Model estimates include a 21.58 m podium span, 7.6 to 8.5 m shaft diameter and 20.9 m maximum corner-to-corner crown span. Qualitative visual references: VisitKorea overview, the Yongdusan approach photo (https://commons.wikimedia.org/wiki/File:Busan_Tower_Busan_(45023979954).jpg), and the city approach photo (https://commons.wikimedia.org/wiki/File:In_late_summer_(29385325145).jpg). Original Blender geometry in meters, +Y up, ground at Y=0. Local +Z faces a flat crown panel for preview. Confirm the shaft center, podium footprint and grade, approach clearance and crown bearing before placement. Focused validation passed at 2420 triangles, five draw calls, zero images and zero warnings. The exported GLB was reimported and visually checked from a low approach view and a crown close-up. See audit/regional-landmarks/busan-tower.md for evidence and remaining uncertainty."
+}

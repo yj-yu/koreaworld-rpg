@@ -1,0 +1,13 @@
+{
+  "id": "gangneung-gulsansa-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole Supports at Gulsansa Temple Site, Gangneung (강릉 굴산사지 당간지주)",
+  "files": ["models/heroes/gangneung-gulsansa-flagpole-supports.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.891837, 37.707306],
+  "notes": "Original Blender geometry for the two extant granodiorite supports. The provisional WGS84 longitude and latitude come from the Korea Heritage Service portal map (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123200860000&pageNo=1_1_1_1). The Academy of Korean Studies reports a 5.4 m height and describes the lower through-bores, upper recesses and a damaged tip (https://encykorea.aks.ac.kr/Article/E0006751). The Korea Heritage Service digital record identifies the stone as granodiorite (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123200860000&ctptUid=13898859667550200155). Official east and west-side photo evidence in the Korea Heritage Service archive (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13921921849344500012&ctptNo=1123200860000&ctptUid=13898859667550200155) shows upper exits on the outside faces, and the revised model gives each shaft two through-bores. The 3.08 x 5.40 x 1.20 m model uses a nominal 1 m face-to-face gap reported in a published site account (https://san.chosun.com/news/articleView.html?idxno=2753) and consistent with the proportions of the official south elevation photo (https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?type=T&ichDataUid=13984450301460510373). Spacing remains provisional because another account reports 0.40 m and the survey dimensions are unverified. The 2.02 m center spacing derives from the nominal gap and estimated section width. Shaft sections, the 5.18 m shorter tip, hole dimensions and the shallow procedural relief are estimates. The east and opposing oblique archive photos show finer tooling low on the shafts, represented with denser original geometry in this revision. Local +Y is up with the origin at ground level between the stones and the pair aligned along local X. The focused check passed with 27132 triangles, one draw call, zero textures and zero warnings. Matched Blender renders from opposing obliques were inspected against public photos. Blender reimport confirmed a 0.965 m projected near-base gap, watertight geometry and all four bores open from both ends. Asset is unplaced pending verification of the exact base midpoint, bearing, grade and public approach. See audit/regional-landmarks/gangneung-gulsansa-flagpole-supports.md."
+}
