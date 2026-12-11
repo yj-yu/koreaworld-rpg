@@ -224,10 +224,23 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   // 인스턴스 메시 목록은 0.4 초마다 새로 모으고, 버전 확인은 매 프레임 (소품이 다시 놓인 그 프레임에 숨김)
   // 한 프레임에 4 ms까지만 보고, 다 못 보면 다음 프레임에 이어서 본다(빠르게 날 때 소품이 한꺼번에 다시 놓이면 수십 ms 걸렸다)
   let ims = [], hi = 0;
+  let cur = null;
   function hideProps(full) {
     if (!scene || !grid.size && !inT) return;
     if (full) { ims = []; scene.traverse(o => { if (o.isInstancedMesh) ims.push(o); }); }
     const t0 = performance.now();
+    // 인스턴스가 많은 메시(원거리 상자 2만여 개 등) 하나를 한 번에 훑으면 17 ms까지 걸려, 512개마다 시간을 보고 넘으면 다음 호출에서 이어 간다
+    const scan = (o, i, v) => {
+      const im = o.instanceMatrix, a = im.array, e = o.matrixWorld.elements;
+      for (; i < o.count; i++) {
+        if ((i & 511) === 511 && performance.now() - t0 > 4) { cur = { o, i, v }; return false; }
+        const k = i * 16, x = a[k + 12], y = a[k + 13], z = a[k + 14], wx = e[0] * x + e[4] * y + e[8] * z + e[12], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
+        if (!a[k] && !a[k + 1] && !a[k + 2]) continue;
+        if (rampY(wx, wz, Infinity) < Infinity || (inT && segY(inT.G, wx, wz) != null)) { for (let j = 0; j < 11; j++) a[k + j] = 0; if (im.version === v) im.needsUpdate = true, v++; else im.needsUpdate = true; }
+      }
+      cur = null; seen.set(o, [v, 0]); return true;
+    };
+    if (cur && !scan(cur.o, cur.i, cur.v)) return;
     for (let c = 0; c < ims.length && performance.now() - t0 < 4; c++) {
       const o = ims[hi = (hi + 1) % ims.length];
       // 바뀌지 않았으면 그대로, 많이 바뀌는 중이면 멈출 때까지 기다렸다가 본다
@@ -236,14 +249,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       if (im.version - last[0] > 3 && last[0] >= 0) { seen.set(o, [im.version, 1]); continue; }
       if (last[1] && !full) continue;
       seen.set(o, [im.version, 0]);
-      const a = im.array, e = o.matrixWorld.elements;
-      let n = 0;
-      for (let i = 0; i < o.count; i++) {
-        const k = i * 16, x = a[k + 12], y = a[k + 13], z = a[k + 14], wx = e[0] * x + e[4] * y + e[8] * z + e[12], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
-        if (!a[k] && !a[k + 1] && !a[k + 2]) continue;
-        if (rampY(wx, wz, Infinity) < Infinity || (inT && segY(inT.G, wx, wz) != null)) { for (let j = 0; j < 11; j++) a[k + j] = 0; n++; }
-      }
-      if (n) { im.needsUpdate = true; seen.set(o, [im.version, 0]); }
+      if (!scan(o, 0, im.version)) return;
     }
   }
   let cd = 0, tHole = 0, pend = [];

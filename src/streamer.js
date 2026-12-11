@@ -863,23 +863,36 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // rule for regional chunks (realTrees used to be null then, and every arterial, rural ones included, got estimated trees; reviewer 1211 nit)
   const BV_EST = { at: () => -1 };
   let bvX = 1e9, bvZ = 1e9, bvCmt = -1, bvAv = [], bvList = [], bvH = null, bvFn = null, bvReal = BV_EST;
+  let bvJob = null;
+  // 가로수 배치는 생성기로 프레임마다 3 ms까지만 돌린다 (빠른 비행 중 한 번에 20 ms 걸렸다). 다 끝나면 한꺼번에 바꿔 끼우고, 그 전엔 이전 가로수를 그대로 둔다
   const syncBv = (px, pz) => {
     if (!shell || !bvFn || !treeClearC.length) return;
     const cmt = totCmt + loaded.size * 100003;
-    if (cmt === bvCmt && Mh(px - bvX, pz - bvZ) < 60) return;
+    if (cmt !== bvCmt || Mh(px - bvX, pz - bvZ) >= 60) startBv(px, pz, cmt);
+    if (!bvJob) return;
+    const t0 = performance.now(); let r;
+    while (!(r = bvJob.g.next()).done) if (performance.now() - t0 > 3) return;
+    const { px: jx, pz: jz } = bvJob; bvJob = null; applyBv(r.value, jx, jz);
+  };
+  const startBv = (px, pz, cmt) => {
     bvX = px; bvZ = pz; bvCmt = cmt;
     const R = 360, roads = [...roadWaysAround(px, pz, R + 60)], blds = [];
     const [x0, z0] = chunkCoords(px - R - 60, pz - R - 60), [x1, z1] = chunkCoords(px + R + 60, pz + R + 60);
     for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) {
       const a = collider.byChunk?.get(chunkKey(tx, tz)); if (a) blds.push(...a);
     }
-    bvList = roads.length ? bvFn({
+    if (!roads.length) { bvJob = null; applyBv([], px, pz); return; }
+    const args = ({
       roads, blds, cx: px, cz: pz, R, heightAt, coverAt,
       treeClear: treeClearC, landmarks: lmEx, inLandmark: inHeroLandmarkExclusion,
       zones: zPolys, pointInPoly, avoid: bvAv,
       // 서울시 가로수 격자는 서울 청크에서만. 전국 청크는 자료가 없어 건물 25동 넘는(시가지) 청크의 간선 양쪽에 추정 배치(-1), 들판 국도는 비움
       realTrees: { at: (x, z) => { const c = chunkCoords(x, z); return cKeys.has(cKey(...c)) ? bvReal.at(x, z) : collider.byChunk?.get(chunkKey(...c))?.length > 25 ? -1 : 0; } },
-    }) : [];
+    });
+    bvJob = { px, pz, g: bvFn.steps ? bvFn.steps(args) : (function* () { return bvFn(args); })() };
+  };
+  const applyBv = (list, px, pz) => {
+    bvList = list; const R = 360;
     const gArr = [], zArr = [], pArr = [];
     for (const t of bvList) {
       const a = [gArr, zArr, pArr][t.k], w = t.h * [.92, .84, 1][t.k], c = Mco(t.rot) * w, sn = Ms(t.rot) * w;
