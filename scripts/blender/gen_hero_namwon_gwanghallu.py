@@ -57,7 +57,7 @@ def tiled_slope(group, surface, width, double_eave):
 
 
 def roof(group, center, half_length, half_depth, ridge_half, gable_depth,
-         eave, shoulder, crest, rotation=False):
+         eave, shoulder, crest, rotation=False, ridge_exponent=4):
     """A paljak roof, with a lower end hip and a timber gable above it."""
     def world(x, y, z):
         if rotation:
@@ -73,9 +73,11 @@ def roof(group, center, half_length, half_depth, ridge_half, gable_depth,
             return world(u*(half_length+(ridge_half-half_length)*s),
                          side*(half_depth+(gable_depth-half_depth)*s), lower(u, s))
         s = 2*t-1
+        # Blend the ridge correction in above the existing hip shoulder.
+        lift = u**4*(0.23+0.37*s) + 0.60*s*(u**ridge_exponent-u**4)
         return world(u*ridge_half, side*gable_depth*(1-s),
                      shoulder+(crest-shoulder)*(0.23*s+0.77*s**1.65)
-                     + u**4*(0.23+0.37*s))
+                     + lift)
 
     def hip(u, t, side):
         return world(side*(half_length+(ridge_half-half_length)*t),
@@ -191,7 +193,9 @@ def main_pavilion():
                 y = -7.34
             post(group, "stone", x, y, [(0, 0.21, 0.21), (0.48, 0.13, 0.13)], 8)
             timber(group, x, y, 0.42, 6.27, 0.077)
-    roof("main-roof", (0, 0), 10.45, 8.10, 7.05, 4.4, 6.10, 8.04, 11.29)
+    # KHS south elevation A-06 shows a shallow rise across the span.
+    roof("main-roof", (0, 0), 10.45, 8.10, 7.05, 4.4, 6.10, 8.04, 11.29,
+         ridge_exponent=2)
 
 
 def east_wing():
@@ -291,7 +295,7 @@ def export():
                                  export_animations=False)
         run([str(ROOT / "node_modules/.bin/gltfpack"), "-i", str(raw),
              "-o", str(ROOT / "public/models/heroes" / raw.name),
-             "-vp", "15", "-si", "0.78", "-se", "0.003", "-kn", "-km"], check=True)
+             "-vp", "15", "-si", "0.77", "-se", "0.003", "-kn", "-km"], check=True)
 
 
 if __name__ == "__main__":
