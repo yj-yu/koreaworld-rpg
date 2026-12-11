@@ -5706,5 +5706,13 @@
 "한여름 더위 아지랑이": "midsummer heat haze",
 "{0} 🍜 맛 지도": "{0} 🍜 food map",
 "{0} 🎫 도시 도장": "{0} 🎫 city stamp",
-"{0} 📸 사진 명소": "{0} 📸 photo spot"
+"{0} 📸 사진 명소": "{0} 📸 photo spot",
+"🎫 도시 {0}/{1} (완성 {2})": "🎫 Cities {0}/{1} ({2} complete)",
+"📋 공유 문구 복사": "📋 Copy share text",
+"📋 복사하지 못했어요: {0}": "📋 Could not copy: {0}",
+"📋 여행 요약을 복사했어요": "📋 Journey summary copied",
+"🗺️ 전국 여행 요약": "🗺️ Nationwide journey",
+"🚄 철도 역 {0}/{1}": "🚄 Rail stops {0}/{1}",
+"🧭 내 전국 여행: 도시 {0}/{1}, 맛 지도 {2}/{3}, 사진 명소 {4}/{5}, 철도 역 {6}/{7}, 도시 사이 약 {8} km (추정)": "🧭 My trip around Korea: cities {0}/{1}, food map {2}/{3}, photo spots {4}/{5}, rail stops {6}/{7}, about {8} km between cities (estimated)",
+"🧭 도시 사이 약 {0} km ({1}번 이동, 직선 추정)": "🧭 About {0} km between cities ({1} trips, straight line, estimated)"
 }
