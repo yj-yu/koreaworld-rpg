@@ -928,7 +928,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // respawn path never places a car within 220 m in front of the camera: city streets stayed empty for many seconds (Seomyeon 0 cars
     // 5 s after arrival). Place every car like a teleport does (in view allowed), and for 6 s, while near chunks keep arriving and the graph
     // grows, fill the cars that found no edge yet the same way.
-    regionalBuses();
+    regionalBuses(); pkX = NaN;
     // [BLDG-B] cars on retired edges (reviewer 1211 item 1): the old edge is dead with its signal binding cleared, and a cached next edge
     // (ag.nx) could still lead into another dead edge and run the junction. Move each such car onto the new edge under it going the same
     // way (keeps its place, takes the new signals) and drop its cached next edge, turn and hold line. A car with no match keeps rolling to
@@ -943,7 +943,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         if (id < E1) return;
         for (let j = 0; j + 3 < P.length; j += 2) { const p = segProj(x, z, P[j], P[j + 1], P[j + 2], P[j + 3]), L = Msqrt(p[4]) || 1; if (p[3] < bd && (P[j + 2] - P[j]) * m[7] + (P[j + 3] - P[j + 1]) * m[8] > 0.7 * L) { bd = p[3]; be = c; bs = c.cumLen[j >> 1] + p[0] * L; } }
       });
-      a.nf = a.nx = a.n2 = a.n2e = a.hl = a.rc = null; a.turn = 0;
+      dropHail(a); a.nf = a.nx = a.n2 = a.n2e = a.rc = null; a.turn = 0;
       if (be && (!a.isBus || be.b)) { a.edge = be; m[0] = bs; a.lane = pickLane(a, be); } else a.respawn = 1;
     }
     if (!k0 || simTime < krF) {
@@ -1057,7 +1057,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     return Mmin(n - 1, Mfloor(hashSeed(ag.slot * 31 + ag.kind.length, e.id) * n));
   }
 
+  // [BLDG-B] a taxi dropping its hail (gave up, drove past, respawned or retired) releases the citizen it called to its door: the door point is on
+  // the carriageway next to the taxi, and a citizen left with that target walked out and stood at the outer lane edge for 10 s (gpu-a 1211)
+  const dropHail = ag => { const a = ag.hl?.a; if (a?.st?.tx && !a.ab) { a.st = 0; a.wt = 0; } ag.hl = null; };
   function spawnAgent(ag, px, pz, salt, ring, tries = 4) {
+    dropHail(ag);
     const e = ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
@@ -1362,10 +1366,10 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (m[1] > 0.3) return 0;
       m[2] = 20 + hashSeed(ag.slot, e.id) * 20; ag.sig = 3; ag.hl = null; ag.hc = 90; return 0;
     }
-    if (a.ab || d < -4 || (h.t += m[1] < 0.3 ? dt : 0) > 12) { ag.hl = null; ag.hc = 30; return sp; }
+    if (a.ab || d < -4 || (h.t += m[1] < 0.3 ? dt : 0) > 12) { dropHail(ag); ag.hc = 30; return sp; }
     ag.sig = 2;
     if (d > 0.5) return Mmin(sp, Mmax(1.2, Msqrt(3 * d)));
-    if (!a.st) a.st = { x: x - tz * (ag.wid * 0.5 + 0.7), z: z + tx * (ag.wid * 0.5 + 0.7), y: a.y, yaw: 0, s: 1 }, a.wt = 10;
+    if (!a.st) a.st = { x: x - tz * (ag.wid * 0.5 + 0.7), z: z + tx * (ag.wid * 0.5 + 0.7), y: a.y, yaw: 0, s: 1, tx: 1 }, a.wt = 10;
     if (Mhypot(a.x - a.st.x, a.z - a.st.z) < 0.5) { a.ab = 1; a.wt = 0; a.st = 0; h.t = 11; }
     return 0;
   }
@@ -1588,18 +1592,32 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
 
   // 골목 주차(public/data/parking, scripts/bake-alley-parking.mjs), 서울 밖 갓길 주차(parking-kr, bake-regional-parking.mjs)와 공사장 차량(public/data/site-veh, scripts/bake-site-vehicles.mjs, 같은 형식): 30m 움직일 때마다 2km 타일에서 차종별로 가까운 자리 PK_N대를 세운다.
   // 카메라 뒤쪽 자리는 4배 멀게 쳐서 바뀌는 차는 주로 뒤에서 빠지고 앞 먼 곳에서 생긴다(눈앞에서 사라지지 않게).
+  // [BLDG-B] tiles start with 'ALPK' (u32 LE 0x4b504c41, first byte 65); the old check wanted first byte 80 and dropped every tile
   function refreshParked(px, pz) {
     if (Mhypot(px - pkX, pz - pkZ) < 30) return;
     pkX = px; pkZ = pz;
     const best = PK_K.map(() => []);
+    // [BLDG-B] regional roadside spots (parking-kr) keep 10 m from junctions of the live regional graph (no parking within 5 m of an
+    // intersection, plus half a car): cars turning onto the road swing wide over the shoulder there and drove through parked cars
+    // (Daegu Banwoldang). Junction = a regional node with 3 or more outgoing edges; re-run after every regional rebuild (pkX = NaN).
+    const JN = [];
+    if (krN) {
+      const seen = new Set();
+      eachNear(edgeBuckets, Mfloor(px / 250), Mfloor(pz / 250), id => {
+        const e = edges[id];
+        if (id < E0 || e.dead) return;
+        for (const n of [e.u, e.v]) if (!seen.has(n)) { seen.add(n); const N = nodes[n]; if (N?.[3].length >= 3) JN.push(N[0], N[1]); }
+      }, 1);
+    }
+    const nearJn = (x, z) => { for (let i = 0; i < JN.length; i += 2) if ((JN[i] - x) ** 2 + (JN[i + 1] - z) ** 2 < 100) return true; return false; };
     // 타일 한 변: 골목 주차 2km, 나머지 6km(파일 수 줄임), 좌표 단위는 한 변/40000(0.05m, 0.15m)
     for (const D of ['parking', 'parking-kr', 'site-veh']) for (let T = D == 'parking' ? 2000 : 6000, q = T / 4e4, X = Mfloor((px - 200) / T); X <= Mfloor((px + 200) / T); X++) for (let Z = Mfloor((pz - 200) / T); Z <= Mfloor((pz + 200) / T); Z++) {
       const k = D + X + ',' + Z, t = pkT.get(k);
-      if (t === undefined) { pkT.set(k, null); fetch(assetUrl(`data/${D}/p_${X}_${Z}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { pkT.set(k, b && new Uint8Array(b)[0] == 80 && new DataView(b)); pkX = NaN; }).catch(() => {}); }
+      if (t === undefined) { pkT.set(k, null); fetch(assetUrl(`data/${D}/p_${X}_${Z}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { pkT.set(k, b && b.byteLength >= 8 && new DataView(b).getUint32(0, true) === 0x4b504c41 && new DataView(b)); pkX = NaN; }).catch(() => {}); }
       if (!t) continue;
       for (let i = 0, n = t.getUint32(4, true); i < n; i++) {
         const o = 8 + i * 6, x = X * T + t.getUint16(o, true) * q, z = Z * T + t.getUint16(o + 2, true) * q, d = (x - px) ** 2 + (z - pz) ** 2;
-        if (d < 28900) best[t.getUint8(o + 5)]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128]);
+        if (d < 28900 && !(D === 'parking-kr' && nearJn(x, z))) best[t.getUint8(o + 5)]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128]);
       }
     }
     parked.length = 0;
@@ -1677,7 +1695,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (!ag.active || !ag.edge || d2 > far || (ag.off && d2 > 40000 || ag.respawn === 1) && unseen(m[4], m[6], px, pz) || ag.respawn > 1 || (ag.pursuit && !wasPursuit && d2 > 360000)) {
         if (ag !== ridingAgent) {
           if (respawnBudget-- > 0) spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime), ag.pursuit ? PURSUIT_R : undefined);
-          else if (ag.active) { ag.active = false; ag.edge = null; writeInstanceMatrix(ag); }
+          else if (ag.active) { dropHail(ag); ag.active = false; ag.edge = null; writeInstanceMatrix(ag); }
           continue;
         }
       }
