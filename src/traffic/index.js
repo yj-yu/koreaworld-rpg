@@ -596,8 +596,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // 차종별 InstancedMesh 1개(종류당 +1 DC). 저사양은 승용차 대수를 절반만 움직이고 그리는 수도 줄인다.
   const setM = (im, i, x, y, z, p = 0, yaw = 0, sc = _scale, r = 0) => im.setMatrixAt(i, _m4.compose(_pos.set(x, y, z), _q.setFromEuler(_euler.set(p, yaw, r)), sc));
   // 골목 주차 차량은 같은 차종 InstancedMesh 뒤쪽 칸을 쓴다(DC 추가 없음).
-  const PK_K = ['sedan', 'sedan_l', 'suv', 'suv_mid', 'kcar_box', 'ev', 'truck', 'dump', 'excav'], PK_N = lowSpec ? 3 : 10, pkIM = [], pkT = new Map(), parked = [], PKE = { L: 1 };
-  let pkX = NaN, pkZ = NaN, pkL;
+  const PK_K = ['sedan', 'sedan_l', 'suv', 'suv_mid', 'kcar_box', 'ev', 'truck', 'dump', 'excav', 'taxi', 'delivery'], PK_N = lowSpec ? 3 : 10, pkIM = [], pkT = new Map(), parked = [], PKE = { L: 1 };
+  let pkX = NaN, pkZ = NaN, pkL, pkN;
   for (const [k, model, fin, cnt, isBus, busCat, pal0, vmax] of TM.agentSpec || []) {
     const pk = PK_K.indexOf(k), tot = cnt + (pk < 0 ? 0 : PK_N);
     const im = makeIM(isBus ? busG.clone() : parkedGeometry(model, fin).clone(), trafficMat, tot, 'traffic-' + k, 1);
@@ -1590,13 +1590,14 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
   }
 
-  // 골목 주차(public/data/parking, scripts/bake-alley-parking.mjs), 서울 밖 갓길 주차(parking-kr, bake-regional-parking.mjs)와 공사장 차량(public/data/site-veh, scripts/bake-site-vehicles.mjs, 같은 형식): 30m 움직일 때마다 2km 타일에서 차종별로 가까운 자리 PK_N대를 세운다.
+  // 골목 주차(public/data/parking, scripts/bake-alley-parking.mjs), 서울 밖 갓길 주차(parking-kr, bake-regional-parking.mjs)와 공사장 차량(public/data/site-veh, scripts/bake-site-vehicles.mjs, 같은 형식), 택시 승강장,밤 배달 오토바이(rest-veh, bake-rest-vehicles.mjs): 30m 움직일 때마다 2km 타일에서 차종별로 가까운 자리 PK_N대를 세운다.
   // 카메라 뒤쪽 자리는 4배 멀게 쳐서 바뀌는 차는 주로 뒤에서 빠지고 앞 먼 곳에서 생긴다(눈앞에서 사라지지 않게).
   // [BLDG-B] tiles start with 'ALPK' (u32 LE 0x4b504c41, first byte 65); the old check wanted first byte 80 and dropped every tile
   function refreshParked(px, pz) {
     // 타일 목록(data/parked-tiles.json)에 있는 타일만 받는다(없는 타일 404 방지).
     if (pkL === undefined) { pkL = null; fetch(assetUrl('data/parked-tiles.json')).then(r => r.json()).then(j => { pkL = {}; for (const d in j) pkL[d] = new Set(j[d].split(',')); pkX = NaN; }).catch(() => {}); }
-    if (!pkL || Mhypot(px - pkX, pz - pkZ) < 30) return;
+    // 밤이 되거나 끝나면 다시 고른다(배달 오토바이 무리는 밤에만)
+    if (!pkL || Mhypot(px - pkX, pz - pkZ) < 30 && pkN === (pkN = uNight.value > 0.5)) return;
     pkX = px; pkZ = pz;
     const best = PK_K.map(() => []);
     // [BLDG-B] regional roadside spots (parking-kr) keep 10 m from junctions of the live regional graph (no parking within 5 m of an
@@ -1613,13 +1614,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
     const nearJn = (x, z) => { for (let i = 0; i < JN.length; i += 2) if ((JN[i] - x) ** 2 + (JN[i + 1] - z) ** 2 < 100) return true; return false; };
     // 타일 한 변: 골목 주차 2km, 나머지 6km(파일 수 줄임), 좌표 단위는 한 변/40000(0.05m, 0.15m)
-    for (const D of ['parking', 'parking-kr', 'site-veh']) for (let T = D == 'parking' ? 2000 : 6000, q = T / 4e4, X = Mfloor((px - 200) / T); X <= Mfloor((px + 200) / T); X++) for (let Z = Mfloor((pz - 200) / T); Z <= Mfloor((pz + 200) / T); Z++) {
+    for (const D of ['parking', 'parking-kr', 'site-veh', 'rest-veh']) for (let T = D == 'parking' ? 2000 : 6000, q = T / 4e4, X = Mfloor((px - 200) / T); X <= Mfloor((px + 200) / T); X++) for (let Z = Mfloor((pz - 200) / T); Z <= Mfloor((pz + 200) / T); Z++) {
       const k = D + X + ',' + Z, t = pkT.get(k);
       if (t === undefined && pkL[D]?.has(X + '_' + Z)) { pkT.set(k, null); fetch(assetUrl(`data/${D}/p_${X}_${Z}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { pkT.set(k, b && b.byteLength >= 8 && new DataView(b).getUint32(0, true) === 0x4b504c41 && new DataView(b)); pkX = NaN; }).catch(() => {}); }
       if (!t) continue;
       for (let i = 0, n = t.getUint32(4, true); i < n; i++) {
         const o = 8 + i * 6, x = X * T + t.getUint16(o, true) * q, z = Z * T + t.getUint16(o + 2, true) * q, d = (x - px) ** 2 + (z - pz) ** 2;
-        if (d < 28900 && !(D === 'parking-kr' && nearJn(x, z))) best[t.getUint8(o + 5)]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128]);
+        if (d < 28900 && !(D === 'parking-kr' && nearJn(x, z)) && (pkN || t.getUint8(o + 5) < 10)) best[t.getUint8(o + 5)]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128]);
       }
     }
     parked.length = 0;
@@ -1632,7 +1633,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         const [, x, z, yaw] = c, r = coll?.roadAt?.(x, z, heightAt(x, z) + 1.5), y = r > -1e8 ? r : heightAt(x, z), m = new Float64Array(14);
         m[4] = x; m[5] = y; m[6] = z; m[7] = Msin(yaw); m[8] = Mcos(yaw); m[9] = yaw;
         setM(im, im.pk0 + i, x, y, z, 0, yaw);
-        parked.push({ motion: m, len: j === 7 ? 8.4 : j === 8 ? 4.6 : j === 6 ? 5.1 : j === 4 ? 3.6 : 4.7, wid: j > 6 ? 2.4 : 1.85, edge: PKE, model: im.name });
+        parked.push({ motion: m, len: j === 7 ? 8.4 : j === 8 ? 4.6 : j === 6 ? 5.1 : j === 4 ? 3.6 : j > 9 ? 2 : 4.7, wid: j > 9 ? 0.8 : j > 6 && j < 9 ? 2.4 : 1.85, edge: PKE, model: im.name });
       }
       im.instanceMatrix.needsUpdate = true;
     });
