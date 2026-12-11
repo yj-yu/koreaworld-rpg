@@ -314,6 +314,7 @@ function toggleCar(force = false) {
 
 const syncP = () => { person.position.copy(P); updateCamera(1 / 60); };
 async function teleport(x, z) {
+  st.tpFrom = [P.x, P.z, performance.now()]; // 출발점: public/journey 철도 여행 카드
   if (st.mode === 'drive') setMode('walk');
   fleet.stowParachute(true);
   if (Mh(x - P.x, z - P.z) > 1800) streamer.preempt(x, z);
