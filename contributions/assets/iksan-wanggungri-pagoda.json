@@ -1,0 +1,13 @@
+{
+  "id": "iksan-wanggungri-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda in Wanggung-ri, Iksan (익산 왕궁리 오층석탑)",
+  "files": ["models/heroes/iksan-wanggungri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.0545837, 35.9731253],
+  "notes": "Original Blender exterior at the Wanggung-ri archaeological site, unplaced. The provisional WGS84 origin in longitude-latitude order comes from the Korea Heritage Service map control (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113502890000). The digital record gives 8.50 m overall height, lists a 4.46 m dimension labeled depth without identifying the measured member, and describes the granite single base, five roof stones and shallow corner lift (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1113502890000&ctptUid=13898859666651200081). The provincial record confirms the three-step roof supports (https://tour.jb.go.kr/travel/info/view.do?category_top_id=a&contentsSid=30&ctnt_id=9717&menuCd=DOM_000000110002000000). The model uses the 8.50 m height. Its 5.61 m square overall span, footing, tier heights and stone relief are visual estimates. Reimported Blender renders checked the five-roof silhouette and three-step undersides against dated approach photographs (https://commons.wikimedia.org/wiki/File:Five_stories_stone_pagoda_in_Wanggungri_20190506002.jpg and https://commons.wikimedia.org/wiki/File:Wanggungri_5_story_stone_pagoda.jpg). Exported in meters with a centered base at Y=0 and local +Z as the preview front. Focused validation passed with 14,280 triangles, one draw call, zero textures and zero warnings. Confirm the footprint center, true bearing, grade and approach clearance against a georeferenced survey or overhead before placement. Eave bell holes and individual masonry joints remain unresolved in the model. See audit/regional-landmarks/iksan-wanggungri-pagoda.md."
+}
