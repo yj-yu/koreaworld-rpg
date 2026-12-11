@@ -616,13 +616,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // 색 없는 차종도 흰색 instanceColor를 둔다: 같은 재질을 쓰는 메시끼리 셰이더 조건이 달라 매 그리기마다 프로그램을 다시 고르던 것(프레임당 할당)을 막음. 흰색이라 화면은 같다.
     for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal ? pal[(i * 3 + k.length) % pal.length] : 0xffffff));
     im.instanceColor.needsUpdate = true; im.rIM.setColorAt(0, _col.setHex(0xffffff));
-    const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null, fs = FleetSpecs[model], len = isBus ? 11 : fs?.length || 4.7, wid = isBus ? 2.5 : fs?.width || 1.85;
+    const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null, fs = FleetSpecs[model], hw = k === 'coach', len = hw ? 12 : isBus ? 11 : fs?.length || 4.7, wid = isBus || hw ? 2.5 : fs?.width || 1.85;
     for (let i = 0; i < cnt; i++) {
       const r = routePool?.[i % routePool.length], motion = new Float64Array(14);
       motion[8] = 1; motion[11] = motion[12] = motion[13] = NaN;
       const ag = {
         kind: k, model, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, l0: r || null, edge: null,
-        maxSpeed: (vmax || 13) + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, c0: i >= cap, police: k === 'police', emg: k === 'ambulance' || k === 'firetruck', len, wid,
+        maxSpeed: (vmax || 13) + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, c0: i >= cap, police: k === 'police', hw, emg: k === 'ambulance' || k === 'firetruck', len, wid,
         lane: 0, otT: 0, otL: 0, otE: null, lo: NaN, sa: 0, bp: 0, br: 0, _br: 0, pv: NaN, py: NaN, blockT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, turn: 0, pt: 0, cv: null, brk: false,
       };
       Object.defineProperty(ag, 'motion', { value: motion });
@@ -961,7 +961,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // 오픈월드식 스폰 고리: 승용차는 플레이어 60~420m(버스 700m) 안의 도로에만 둔다. 카메라 앞 220m 안에는 새로 나타나지 않게 한다.
   const SPAWN_R = [60, 420], BUS_R = [75, 700], PURSUIT_R = [150, 360];
   let anyView = true;
-  function pickSpawnEdge(px, pz, wantBus, salt, ring = wantBus ? BUS_R : SPAWN_R) {
+  function pickSpawnEdge(px, pz, wantBus, salt, ring = wantBus ? BUS_R : SPAWN_R, hw) {
     _candEdges.length = 0;
     const lo2 = ring[0] ** 2, hi2 = ring[1] ** 2, ca = (st?.camYaw ?? (st?.yaw ?? 0) - PI) + PI, fx = Msin(ca), fz = Mcos(ca);
     const ok = e => {
@@ -969,11 +969,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (d2 < lo2 || d2 > hi2) return false;
       return anyView || d2 > 48400 || (dx * fx + dz * fz) < 0.35 * Msqrt(d2);
     };
-    if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && ok(e)) _candEdges.push(e);
+    if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && !(hw && e.c) && ok(e)) _candEdges.push(e);
     if (!_candEdges.length && edges.length) {
       const r = Mceil(ring[1] / 250);
       const scan = fn => eachNear(edgeBuckets, Mfloor(px / 250), Mfloor(pz / 250), id => { const e = edges[id]; if (fn(e)) { _candEdges.push(e); if (e.c <= 2 && !wantBus) _candEdges.push(e); } }, r);
-      scan(e => (!wantBus || e.b) && e.L >= 22 && ok(e) && (e.bridge || coverAt?.(e.mx, e.mz) !== 3));
+      scan(e => (!wantBus || e.b) && !(hw && e.c) && e.L >= 22 && ok(e) && (e.bridge || coverAt?.(e.mx, e.mz) !== 3));
       if (!_candEdges.length && wantBus) scan(e => e.c <= 3 && !e.kr && e.L >= 20 && ok(e));
     }
     return _candEdges.length ? _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length)] : null;
@@ -1062,7 +1062,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const dropHail = ag => { const a = ag.hl?.a; if (a?.st?.tx && !a.ab) { a.st = 0; a.wt = 0; } ag.hl = null; };
   function spawnAgent(ag, px, pz, salt, ring, tries = 4) {
     dropHail(ag);
-    const e = ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring);
+    const e = ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
     if (ag.isBus) { const r = e.kr ? krR[e.rt] : ag.l0; ag.lineNo = r?.no || ''; ag.lineName = r?.name || ''; ag.headwayMin = r?.headwayMin || 0; }
@@ -1099,7 +1099,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (const eid of nd[3]) {
       const c = edges[eid];
       if (c.v === cur.u && nd[3].length > 1 && !ag.pursuit || ok && !ok(c)) continue;
-      let sc = cur.dx1 * c.dx0 + cur.dz1 * c.dz0 + (ag.isBus ? (c.b ? 1.8 : -1.5) : c.c <= 3 ? 0.35 : 0) + (hashSeed(c.id, ag.slot + Mfloor(simTime)) - 0.5) * 0.55;
+      let sc = cur.dx1 * c.dx0 + cur.dz1 * c.dz0 + (ag.isBus ? (c.b ? 1.8 : -1.5) : ag.hw ? (c.c ? -2 : 2) : c.c <= 3 ? 0.35 : 0) + (hashSeed(c.id, ag.slot + Mfloor(simTime)) - 0.5) * 0.55;
       if (ag.pursuit) {
         // 추격 순찰차: 플레이어 쪽으로 향하는 길을 고른다(유턴 허용).
         const k = c.pts.length, ox = pursueX - c.pts[0], oz = pursueZ - c.pts[1], od = Mhypot(ox, oz) || 1;
