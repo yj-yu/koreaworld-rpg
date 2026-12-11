@@ -500,7 +500,7 @@ export const pickY = (b, y, c = Infinity) => {
 export class ChunkCollider {
   constructor() {
     this.quads = quadsOf; this.byChunk = new Map(); this._n = new Map(); this._gn = new Map();
-    this._p = new Map(); this._g = new Map(); this._c = []; this._rh = {};
+    this._p = new Map(); this._g = new Map(); this._pg = new Map(); this._wq = []; this._c = []; this._rh = {};
     this._l = []; this._bg = new WeakMap(); this._h = { nx: 0, nz: 0, b: null }; this.extra = []; this.propObstacles = null; this.lastRoof = null;
   }
   _nk(k) { const c = k.indexOf(','); return cKey(+k.slice(0, c), +k.slice(c + 1)); }
@@ -509,15 +509,23 @@ export class ChunkCollider {
     if (list?.length) { this.byChunk.set(key, list); this._n.set(nk, list); } else { this.byChunk.delete(key); this._n.delete(nk); }
   }
   setRoad(key, pk) {
-    const nk = this._nk(key); this._g.delete(nk);
-    if (pk?.idx?.length) this._p.set(nk, pk); else this._p.delete(nk);
+    const nk = this._nk(key); this._g.delete(nk); this._pg.delete(nk);
+    if (pk?.idx?.length) { this._p.set(nk, pk); this._wq.push(nk); } else this._p.delete(nk);
   }
-  _rg(nk) {
-    let g = this._g.get(nk); if (g !== undefined) return g;
-    const pk = this._p.get(nk); if (!pk) return null;
-    g = new Map(); const P = pk.pos, N = pk.norm, I = pk.idx, D = pk.detail;
+  // 도로 충돌 격자는 처음 물을 때 청크 하나를 통째로 만들어 수십 ms 걸렸다. 붙은 청크부터 프레임마다 조금씩(warm) 미리 만들고,
+  // 다 안 된 청크를 물으면 이어서 끝까지 만든다(결과 같음)
+  warm(ms) {
+    const end = performance.now() + ms;
+    while (this._wq.length && performance.now() < end) { const nk = this._wq[0]; if (this._g.has(nk) || !this._p.has(nk) || this._rb(nk, end)) this._wq.shift(); }
+  }
+  _rg(nk) { const g = this._g.get(nk); return g !== undefined ? g : this._p.has(nk) ? (this._rb(nk, Infinity), this._g.get(nk)) : null; }
+  _rb(nk, end) {
+    const pk = this._p.get(nk); let st = this._pg.get(nk);
+    if (!st) this._pg.set(nk, st = { g: new Map(), i: 0 });
+    const g = st.g, P = pk.pos, N = pk.norm, I = pk.idx, D = pk.detail;
     const h2 = (u, v) => (P[u] - P[v]) ** 2 + (P[u + 2] - P[v + 2]) ** 2, vE = (u, v) => h2(u, v) < .04 && Ma(P[u + 1] - P[v + 1]) > .44;
-    for (let i = 0; i < I.length; i += 3) {
+    for (let i = st.i; i < I.length; i += 3) {
+      if (!(i % 768) && i > st.i && performance.now() > end) { st.i = i; return false; }
       const i0 = I[i], a = i0 * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, det = D ? D[i0] : 0;
       const ny = (N[a + 1] + N[b + 1] + N[c + 1]) / 3, y0 = Mn(P[a + 1], P[b + 1], P[c + 1]), y1 = Mx(P[a + 1], P[b + 1], P[c + 1]);
       const d0 = h2(a, b), d1 = h2(b, c), d2 = h2(c, a);
@@ -533,7 +541,7 @@ export class ChunkCollider {
           if (surf) cl.s.push(a, b, c); else cl.w.push(P[e[0]], P[e[0] + 2], P[e[1]], P[e[1] + 2], y0, y1, N[a] / nh, N[a + 2] / nh);
         }
     }
-    this._g.set(nk, g); return g;
+    this._pg.delete(nk); this._g.set(nk, g); return true;
   }
   hasRoad(tx, tz) { return this._p.get(cKey(tx, tz)) || null; }
   _rc(x, z) {
@@ -1214,6 +1222,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (typeof force === 'object' && force !== null) { fwdCam = force; force = false; }
     if (archM) try { if (archD) { archD = false; archM.flush(archC); } archM.sync(); } catch (e) { archM = null; console.warn(e); }
     let fwd = fwdCam; if (fwdCam?.isCamera) lCam = fwdCam;
+    collider.warm(2);
     syncBv(pos.x, pos.z);
     if (szA.length && Mh(pos.x - szX, pos.z - szZ) > 60) { szX = pos.x; szZ = pos.z; const u = _px.uSZ.value.fill(0); szA.map(z => [Mh(z[0] - szX, z[1] - szZ), z]).sort((a, b) => a[0] - b[0]).slice(0, 12).forEach(([, z], i) => u.set(z, i * 8)); }
     if (lCam) lCam.updateMatrixWorld(), treeFill(lCam);

@@ -117,17 +117,24 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     }
   };
 
-  function rebuild(px, pz) {
+  // 다시 놓기는 생성기: 계산은 프레임마다 4 ms씩 나눠 하고(놓을 자리는 S에 모음), 다 모이면 한 프레임에 한꺼번에 바꿔 넣는다(반쯤 놓인 모습 없음).
+  //   글자판(옥상 광고판, 아파트 동 번호, 고층 이름)은 그다음 프레임들에 하나씩. 첫 배치와 브라우저가 아닌 곳(node 테스트)은 한 번에 끝까지.
+  let gen = null, sliceT = 0;
+  const over = () => performance.now() - sliceT > 4;
+  function* rebuildGen(px, pz) {
     if (!ready) return;
-    obstacles.length = 0;
-    meshes.forEach(m => m && (m.count = 0));
+    const S = [], stage = (...a) => S.push(a);
+    gInfo.length = 0;
+    let n19 = 0;
     const seen = new Set();
     sNames.length = 0; // [BLDG-C107] 거리 소품은 빌드 단계로, 옥상 광고판용 상호 목록만 모음
     for (const g of streamer.root?.children || []) for (const c of g.children) c.userData.signInfo && sNames.push(...c.userData.signInfo);
     const blk = (x, z, r = 8) => lms.some(l => inHeroLandmarkExclusion(l, x, z, r)) || zones.some(p => pointInPoly(x, z, p));
     const allSegs = streamer.roadSegsAround?.(px, pz, 460, 5) || [];
     // [BLDG-C74] 병합: 통합본 충돌체 목록엔 파라펫 띠(in),옥상 부속(옥탑방,물탱크 등, 둘 다 소속 건물 표식 bx 보유, streamer _gNum과 같은 기준)이 건물과 따로 들어 있음 → 동 루프에서 빼야 입면 소품(villa-stair-entry 등)이 띠마다 중복,200개 상한 선점하지 않음
-    for (const list of coll.byChunk.values()) for (const b of list) {
+    let it = 0;
+    for (const list of [...coll.byChunk.values()]) for (const b of list) {
+      if (!(++it & 63) && over()) yield;
       const P = b.pts;
       if (b.tank || b.ledge || b.bx !== undefined || !P || P.length < 6 || Mabs(P[0] - px) > 880 || Mabs(P[1] - pz) > 880) continue;
       const n = P.length >> 1;
@@ -161,22 +168,22 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       if (vS >= 10 && uS >= 18 && uS / vS >= 1.6 && h <= 92 && hv < .85) {
         const sX = clamp(uS * .032, .7, 2.2), sZ = clamp(vS * .064, .6, 1.5);
         if (inRect(P, cx, cz, ux, uz, 10 * sX, 5 * sZ, 0)) {
-          put(3, cx, b.top, cz, yaw, sX, clamp(.85 + sZ * .2, .95, 1.22), sZ); continue;
+          stage(3, cx, b.top, cz, yaw, sX, clamp(.85 + sZ * .2, .95, 1.22), sZ); continue;
         }
       }
-      if (d < 640 && h <= 65 && vS >= 8 && uS >= 12 && !b.pil && !(cx > -550 && cx < 420 && cz > -950 && cz < 400) && meshes[19]?.count < 200 && (h < 34 ? hv < .45 : hv >= .72)) {
+      if (d < 640 && h <= 65 && vS >= 8 && uS >= 12 && !b.pil && !(cx > -550 && cx < 420 && cz > -950 && cz < 400) && meshes[19] && n19 < 200 && (h < 34 ? hv < .45 : hv >= .72)) {
         const rs = clamp(uS * .046, .85, 1.32);
         let ry = yaw, fx = Msin(ry), fz = Mcos(ry);
         const ns = allSegs.find(s => s.w >= 10 && Mabs((s.ax + s.bx) * .5 - cx) < 70 && Mabs((s.az + s.bz) * .5 - cz) < 70);
         if (ns && ((ns.ax + ns.bx) * .5 - cx) * fx + ((ns.az + ns.bz) * .5 - cz) * fz < 0) { ry += Math.PI; fx = -fx; fz = -fz; }
         const off = Mmax(0, vS * .5 - 2.3 * rs), sx = cx + fx * off, sz = cz + fz * off;
-        if (inRect(P, sx, sz, ux, uz, 4.8 * rs, 1.75 * rs, 0)) { put(19, sx, b.top, sz, ry, rs, rs, rs); continue; }
-        if (inRect(P, cx, cz, ux, uz, 4.8 * rs, 1.9 * rs, 1)) { put(19, cx, b.top, cz, ry, rs, rs, rs); continue; }
+        if (inRect(P, sx, sz, ux, uz, 4.8 * rs, 1.75 * rs, 0)) { stage(19, sx, b.top, sz, ry, rs, rs, rs); n19++; continue; }
+        if (inRect(P, cx, cz, ux, uz, 4.8 * rs, 1.9 * rs, 1)) { stage(19, cx, b.top, cz, ry, rs, rs, rs); n19++; continue; }
       }
       if (h < 34 || vS < 14) continue;
       const s = clamp(vS * .058, .85, 2.1);
       if (inRect(P, cx, cz, ux, uz, 5 * s, 5 * s, 1))
-        put(((hv * 3 | 0) + (h >= 65 ? 2 : 0)) % 3,
+        stage(((hv * 3 | 0) + (h >= 65 ? 2 : 0)) % 3,
           cx, b.top, cz, yaw + (hv * 4 | 0) * 1.57, s, clamp(.85 + s * .2, .95, 1.22), s);
     }
 
@@ -184,24 +191,37 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯,장애물,결과 불변). 판정 코드는 빌드 스크립트에만, 런타임은 넣기만
     // [BLDG-A51] 1km 타일 행(bk)은 update에서 받음([BLDG-A56], 아래 update 첫머리)
     // [BLDG-C107] 가까운 순: 입면,도로변 소품도 bake 행이 되어 400m 안 행이 슬롯 상한(200, 현관 400)을 넘을 수 있음, 먼 행부터 빠지게
-    bk.filter(r => d2(r[1], r[3], px, pz) < 16e4).sort((a, b) => d2(a[1], a[3], px, pz) - d2(b[1], b[3], px, pz)).map(r => put(...r));
+    if (over()) yield;
+    bk.filter(r => d2(r[1], r[3], px, pz) < 16e4).sort((a, b) => d2(a[1], a[3], px, pz) - d2(b[1], b[3], px, pz)).map(r => S.push(r));
     // [BLDG-C107] 문형 안내표지판(guide-signs) 행선지: 갠트리(7)도 bake 행이라 행에서 위치,방향,폭 배율을 받음(옛 런타임 gInfo와 같은 값)
     for (const r of bk) r[0] == 7 && d2(r[1], r[3], px, pz) < 16e4 && gInfo.push({ x: r[1], y: r[2], z: r[3], yaw: r[4], sx: r[5] ?? 1 });
     for (const [sl, x, z, yaw, o = 0] of streams) {
       if (d2(x, z, px, pz) > 302500 || !meshes[sl]) continue;
       const r = meta.cr[sl - 38], c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
-      put(sl, x, (sl > 42 ? Mmin(h0, h1, h2) - .015 : Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25)) + o, z, yaw);
+      stage(sl, x, (sl > 42 ? Mmin(h0, h1, h2) - .015 : Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25)) + o, z, yaw);
     }
+    // 한꺼번에 바꿔 넣기(이 프레임만 인스턴스를 씀)
+    yield 1;
+    obstacles.length = 0; bInfo.length = 0;
+    meshes.forEach(m => m && (m.count = 0));
+    for (const a of S) put(...a);
     guide.update(gInfo.splice(0));
-    roofBb.update(bInfo.splice(0), sNames);
-    aptN.update(px, pz); twN.update(px, pz);
     meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
+    const bi = bInfo.splice(0), sn = sNames.slice();
+    yield 1; roofBb.update(bi, sn);
+    yield 1; aptN.update(px, pz);
+    yield 1; twN.update(px, pz);
+  }
+  const rebuild = (px, pz, sync) => { gen = rebuildGen(px, pz); step(sync); };
+  function step(sync) {
+    sliceT = performance.now();
+    while (gen) { const r = gen.next(); if (r.done) { gen = null; break; } if (!sync) break; }
   }
 
   return {
     readyPromise,
-    get busy() { return nf + (ready && lastC < 0 && !isLowSpec?.()); }, // [BLDG-A56] 촬영 대기(main shot): 받는 중인 타일 수 + 도착 뒤 아직 안 한 rebuild
+    get busy() { return nf + (ready && lastC < 0 && !isLowSpec?.()) + !!gen; }, // [BLDG-A56] 촬영 대기(main shot): 받는 중인 타일 수 + 도착 뒤 아직 안 한 rebuild
     update(dt, p, tod) {
       if (!p) return;
       // [BLDG-A51] 플레이어 ±500m 상자가 걸치는 1km 타일(항상 2×2)을 처음 한 번만 받음(ix에서 지움, 색인에 없는 빈 타일은 요청 0).
@@ -218,8 +238,8 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         const av = sgN * 7 + (scene.getObjectByName('bus-stops')?.count || 0) + (scene.getObjectByName('seoul-metro-network') ? 1000 : 0);
         dtSum += dt;
         if (dtSum > .75 && (c != lastC || av != lastA || Mhypot(p.x - lastX, p.z - lastZ) > 140)) {
-          lastC = c; lastA = av; dtSum = 0; rebuild(p.x, p.z);
-        }
+          lastC = c; lastA = av; dtSum = 0; rebuild(p.x, p.z, lastX > 1e8 || !globalThis.requestAnimationFrame);
+        } else if (gen) step(!globalThis.requestAnimationFrame);
         uN.value = tod == 'night' ? 1 : tod == 'sunset' ? .65 : 0;
       }
       meshes.forEach(m => m && (m.visible = !low && m.count > 0));
@@ -227,7 +247,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     },
     dispose() {
       if (disposed) return;
-      disposed = 1; ready = 0;
+      disposed = 1; ready = 0; gen = null;
       if (coll.propObstacles == obstacles) coll.propObstacles = null;
       obstacles.length = 0;
       meshes.forEach((m, i) => m && (scene.remove(m), m.geometry.dispose(), m.dispose(), meshes[i] = null));
