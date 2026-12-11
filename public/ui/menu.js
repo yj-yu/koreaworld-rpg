@@ -21,14 +21,15 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     st.miniUp = s.mup;
     for (const k of ['mini', 'keys']) { const e = $(k); if (e) e.style.display = s[k === 'keys' ? 'dock' : k] ? '' : 'none'; }
   }
-  if (s.q) env.setQuality(s.q);
+  // 맥/PC 앱은 따로 고르지 않았으면 최고화질로 시작하고, 끊기면 아래 자동 규칙이 한 단계씩 낮춘다
+  if (s.q) env.setQuality(s.q); else if (window.__koopApp === 'desktop') env.setQuality('ultra');
   // 화질 자동: 4초 넘게 초당 26프레임 밑이면 한 단계 낮춘다 (올리지는 않는다)
   let slow = 0;
   setInterval(() => {
     const f = window.__fps, cur = env.perf?.quality;
     if (s.q || D.hidden || !f || st.fpsCap || cur === 'low') return void (slow = 0);
     if (f < 26 ? ++slow < 2 : (slow = 0, 1)) return;
-    slow = 0; env.setQuality(cur === 'high' ? 'med' : 'low'); toast('⚙️ 화면이 끊겨 화질을 한 단계 낮췄습니다 (메뉴, 설정)');
+    slow = 0; env.setQuality(cur === 'ultra' ? 'high' : cur === 'high' ? 'med' : 'low'); toast('⚙️ 화면이 끊겨 화질을 한 단계 낮췄습니다 (메뉴, 설정)');
   }, 2e3);
   apply();
 

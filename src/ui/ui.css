@@ -208,3 +208,5 @@ html body.mb-touch.mb-land #life-pill { bottom: calc(env(safe-area-inset-bottom,
 @media (max-width: 1120px), (max-height: 600px) { #ui-clock { right: 126px; bottom: 150px; } }
 body.mb-touch #ui-clock { right: calc(82px + var(--mb-r)); bottom: auto; top: calc(8px + var(--mb-t)); padding: 2px 7px; font-size: 11px; }
 body.mb-touch.mb-land #ui-clock { right: calc(10px + var(--mb-r)); top: calc(114px + var(--mb-t)); }
+/* 맥/PC 앱에서만 보이는 항목(최고화질 등). 웹에서는 ?app=desktop 으로도 켤 수 있다 */
+html:not(.koop-desktop) .ui-app-only { display: none !important; }
