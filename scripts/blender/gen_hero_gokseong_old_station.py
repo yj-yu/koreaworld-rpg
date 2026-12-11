@@ -120,6 +120,9 @@ def build():
             return (along, across, height) if axis == "x" else (across, along, height)
 
         center = 0 if axis == "x" else axis
+        # Use slightly wider surface-color cells on the main roof to fund
+        # the platform braces without increasing the original mesh budget.
+        tile_span = 0.40 if axis == "x" else 0.38
         profile = [(center - half_span, eave), (center, ridge), (center + half_span, eave)]
         for (a, ah), (b, bh) in zip(profile, profile[1:]):
             outline = [point(start, a, ah), point(end, a, ah),
@@ -133,14 +136,14 @@ def build():
                 aa, bb = a + (b - a) * f0, a + (b - a) * f1
                 za, zb = ah + (bh - ah) * f0 + 0.005, ah + (bh - ah) * f1 + 0.005
                 u = start
-                span = 0.19 if row % 2 else 0.38
+                span = tile_span / 2 if row % 2 else tile_span
                 while u < end - 0.001:
                     v = min(end, u + span)
                     tone = rng.uniform(0.83, 1.18)
                     tile = (point(u, aa, za), point(v, aa, za),
                             point(v, bb, zb), point(u, bb, zb))
                     face(tile if axis == "x" else tile[::-1], tuple(c * tone for c in ROOF))
-                    u, span = v, 0.38
+                    u, span = v, tile_span
 
     def tympanum(left, right, bottom, peak, y, toward_street, color):
         points = [(left, y, bottom), (right, y, bottom), ((left + right) / 2, y, peak)]
@@ -193,6 +196,20 @@ def build():
     roof(-12.65, 12.65, 4.62, 3.27, RIDGE, "x")
     roof(front_y - 0.44, -0.25, front_half + 0.30, 3.27, 5.80, front_x)
     roof(0.08, rear_y + 0.38, rear_half + 0.34, 3.32, 5.95, rear_x)
+
+    # Exposed platform-eave knees on the long run beside the office gable.
+    # Positions follow the photographed wall piers. Sections are estimated.
+    for center in (11.96, 8.95, 4.01, 2.43, -0.25, -2.92):
+        x = center - 0.065
+        profile = [
+            (x, ry - 0.012, 2.48),
+            (x, ry - 0.012, 3.43),
+            (x, 4.57, 3.19),
+            (x, 4.57, 3.11),
+            (x, ry + 0.09, 2.62),
+            (x, ry + 0.09, 2.48),
+        ]
+        solid(profile, [(a + 0.13, b, z) for a, b, z in profile], WOOD)
 
     # The shallow entry hood and side braces sit under the taller cross-gable.
     solid([(fl - 0.08, front_y - 0.84, 2.83), (fr + 0.08, front_y - 0.84, 2.83),
