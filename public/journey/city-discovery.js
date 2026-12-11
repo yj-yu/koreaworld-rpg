@@ -17,6 +17,7 @@ import { createTransitPass, GOAL as PASS_GOAL } from './transit-pass.js';
 import { QUIZ_DATA } from './quiz-data.js';
 import { VIEW_DATA } from './view-data.js';
 import { createViewCore } from './view-core.js';
+import { VIEW_TOP } from './view-top.js';
 import { createQuizCore, createQuizLog } from './quiz-core.js';
 import { FEST_DATA } from './festival-data.js';
 import { createFestivalCore, kstNow, DECO_R as F_DECO_R, DROP_R as F_DROP_R } from './festival-core.js';
@@ -567,7 +568,7 @@ body.mb-touch #city-quiz .qz-h{display:none}`;
   }
   // 정상 전망(view-core.js): 산 정상(아틀라스)과 언덕 위 사진 명소 가까이 걸어 올라 지형으로 확인한 높은 곳에 서면 화면 가운데 아래에 작은 안내
   // (돌아가는 화살표, 둘러본 정도, 도심 방향 ◀ ▶). 플레이어가 직접 3/4 바퀴 둘러보면 도장. 카메라는 움직이지 않음(st.camYaw 를 읽기만)
-  const view = createViewCore(VIEW_DATA, toXZ, core.saved);
+  const view = createViewCore(VIEW_DATA, toXZ, core.saved, VIEW_TOP);
   const vcss = D.createElement('style');
   vcss.textContent = `#view-hint{position:fixed;left:50%;top:62%;transform:translate(-50%,6px);z-index:39;pointer-events:none;padding:8px 14px;border-radius:12px;background:rgba(10,16,28,.72);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:13px;line-height:1.5;text-align:center;opacity:0;transition:opacity .4s,transform .4s}
 #view-hint.on{opacity:1;transform:translate(-50%,0)}
