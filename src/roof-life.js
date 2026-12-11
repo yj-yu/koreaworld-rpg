@@ -6,4 +6,4 @@ import { rnd, insideWithMargin, lin } from './rooftop-props.js';
 import { make } from '../public/props/roof-life.js';
 
 export const THREE_L = { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage };
-export const { T, placeRoofLifeSteps, placeRoofLife, buildRoofGeometries, createRoofLife } = make({ THREE: THREE_L, createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, insideWithMargin, lin });
+export const { T, placeRoofLifeSteps, placeRoofLife, buildRoofGeometries, createRoofLife, placeMetalRoofs, buildMetalRoofGeometry, createMetalRoofs } = make({ THREE: THREE_L, createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, insideWithMargin, lin });
