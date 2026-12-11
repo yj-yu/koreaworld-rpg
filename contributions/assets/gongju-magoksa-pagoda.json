@@ -1,0 +1,13 @@
+{
+  "id": "gongju-magoksa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda of Magoksa Temple, Gongju (공주 마곡사 오층석탑)",
+  "files": ["models/heroes/gongju-magoksa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.0120892, 36.5590264],
+  "notes": "Original Blender geometry in meters, +Y up, with the square footing centered at Y=0 and local +Z facing the courtyard approach. The provisional WGS84 origin comes from OpenStreetMap's pagoda node (https://www.openstreetmap.org/node/10104655727). The Korea Heritage Service register identifies the site (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1112501090001), and notice 2024-0206 gives 8.6 m overall and 1.8 m for the gilt-bronze stupa (https://talk.gongju.go.kr/thumbnail/BBSMSTR_000000000836/BBS_202411040921599760.pdf). Other descriptions give 8.4 m and the height datum difference is unresolved. The 2.70 m footing and 2.06 to 1.32 m eave widths, individual course heights, corner lifts and crown diameters are visual estimates. The heritage south view and Jjw's dated courtyard photo support the two-tier base, five upturned roofs and urn-shaped metal crown (https://commons.wikimedia.org/wiki/File:Magoksa_Pagoda.JPG). Dongguk University's detail record describes a cross-shaped seat, three metal pedestal tiers and thirteen neck disks (https://buddhaland.dongguk.edu/article?dataId=KBA0008531). Blender reimport confirmed the five raised eaves, 1.8 m crown, thirteen disks and base height. Focused validation passed at 539,448 bytes, 8,712 triangles, two draw calls and zero textures. Fine reliefs, roof bells and exact stone joints are omitted. The asset is unplaced pending a surveyed footing center, grade and bearing. See audit/regional-landmarks/gongju-magoksa-pagoda.md."
+}
