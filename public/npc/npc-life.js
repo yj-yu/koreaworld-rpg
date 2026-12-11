@@ -17,9 +17,12 @@ export async function create({ g, ui, toast, find }) {
   box.innerHTML = '<button type="button"></button><div class="th"></div>';
   box.style.cssText = 'position:fixed;left:50%;bottom:164px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;z-index:30;pointer-events:none;font:700 12px system-ui,sans-serif';
   const btn = box.firstChild, th = box.lastChild;
-  btn.style.cssText = 'pointer-events:auto;padding:5px 12px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#6d28d9cc';
+  // 자동 생활 버튼은 왼쪽 아래 구석, 기분 표시(#life-pill) 위에 작게 둔다 (가운데 말풍선과 따로)
+  btn.id = 'npc-life-btn';
+  btn.style.cssText = 'position:fixed;left:12px;bottom:176px;z-index:11;pointer-events:auto;padding:4px 10px;border-radius:99px;border:0;cursor:pointer;color:#fff;background:#6d28d9b3;font:700 11px system-ui,sans-serif;box-shadow:0 3px 10px #0004';
   th.style.cssText = 'max-width:min(420px,86vw);padding:8px 14px;border-radius:18px;color:#1f2937;background:#fffffff0;box-shadow:0 4px 14px #0003;opacity:0;transition:opacity .4s';
-  D.body.append(box);
+  D.body.append(box, btn);
+  const bs = D.createElement('style'); bs.textContent = 'body.mb-touch #npc-life-btn{left:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 244px)!important}body.mb-touch.mb-land #npc-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 194px)!important}body.photo-mode #npc-life-btn{display:none}'; D.head.append(bs);
   let on = false, ours = false, last = null, stuck = 0, lp = null, wp = null, rest = 0, hT = 0, tT = 0, tk = '', moved = '', pick = 0;
   const go = v => {
     on = v; btn.textContent = A.btn[+on];
@@ -82,6 +85,6 @@ export async function create({ g, ui, toast, find }) {
         lp = [p.x, p.z]; stuck = 0;
       }
     },
-    end() { go(false); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); box.remove(); },
+    end() { go(false); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); box.remove(); btn.remove(); bs.remove(); },
   };
 }

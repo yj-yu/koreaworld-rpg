@@ -94,7 +94,7 @@ export function create(X) {
   let life = null, LV;
   const lifeKey = KEY + '.life', G = () => window.__game, todIdx = h => (h < 6.5 || h >= 19.5 ? 2 : h < 10 ? 3 : h < 17 ? 0 : 1);
   let lx = null;
-  function liveAs(n, quiet) {
+  function liveAs(n, quiet, hr) {
     const L = ui.lv, g = G();
     if (life) { const was = life; life = null; S.simClockH = null; try { localStorage.removeItem(lifeKey); } catch {} cls(tickerEl, 'show', 0);
       lx?.end(); lx = null; const raw = ldJ(L.ak); raw && g?.avatar?.apply(raw, false); g?.setSkinMode?.(ldJ(L.sk) === 'avatar' ? 'avatar' : 'suit', true);
@@ -103,7 +103,7 @@ export function create(X) {
     const f = n.sex === T.ch.sx[1], y = n.age < 35, off = !noOcc(n) && !/판매|음식|운전|경비|청소|건설|조작|정비/.test(n.occupation);
     g?.setSkinMode?.('avatar', true);
     g?.avatar?.apply({ body: f ? 'f' : 'm', preset: off && !y ? (f ? 'office-f' : 'office') : f ? 'casual-f' : y ? 'hoodie' : 'casual', face: hashString(n.uuid) % 3, mouth: 1, colors: { hair: n.age >= 62 ? '#b9b6b0' : n.age >= 50 ? '#4a4038' : '#221a14' } }, false);
-    life = { n, done: new Set(), k: '' }; lx || import(/* @vite-ignore */ new URL('npc/npc-life.js', D.baseURI).href).then(m => m.create({ g, ui, toast: onToast, find: findNpc })).then(x => life ? (lx = x) : x.end(), () => {}); S.simClockH = quiet ? S.simClockH ?? effH() : n.plan.find(r => r[2] !== 'home_rest')?.[0] ?? effH();
+    life = { n, done: new Set(), k: '' }; lx || import(/* @vite-ignore */ new URL('npc/npc-life.js', D.baseURI).href).then(m => m.create({ g, ui, toast: onToast, find: findNpc })).then(x => life ? (lx = x) : x.end(), () => {}); S.simClockH = hr ?? (quiet ? S.simClockH ?? effH() : n.plan.find(r => r[2] !== 'home_rest')?.[0] ?? effH());
     try { localStorage[lifeKey] = n.uuid; } catch {}
     // 빙의: 그 시민의 마음 상태가 나의 생활 욕구의 시작값이 된다 (외로우면 친구, 스트레스면 에너지와 재미가 낮게)
     !quiet && syP().then(() => { if (!PY || life?.n !== n) return; const s = PY.state(n), p = s.p, U = SJ.ui || {};

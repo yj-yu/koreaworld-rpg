@@ -488,13 +488,24 @@
       ];
       const svg = document.getElementById('kr-svg'), pinsG = document.getElementById('kr-pins'), ret = document.getElementById('kr-reticle');
       const locEl = document.getElementById('ld-loc'), rstBtn = document.getElementById('ld-rst'), gpsBtn = document.getElementById('ld-gps'), stBtn = document.getElementById('start');
-      let manual = false;
+      let manual = false, bs;
+      // 첫 시작 기본값: 랜덤 시민 빙의. public/data/npc/spawn-pool.json(scripts/build-spawn-pool.mjs)에서 낮 활동 중인 시민 한 명과
+      // 그 장소 가까운 역 출구 앞 보도를 고른다. 자동 테스트(webdriver)와 ?spawn=default, 주소의 lat/lon은 예전처럼 서울대입구역 또는 그 좌표
+      const qp0 = new URLSearchParams(location.search);
+      if (!navigator.webdriver && qp0.get('spawn') !== 'default' && !qp0.get('lat')) {
+        window.__bootSpawnP = Promise.race([fetch(new URL('data/npc/spawn-pool.json', document.baseURI)).then(r => r.json()).then(P => {
+          const c = P.c[Math.floor(Math.random() * P.c.length)], b = c[1][Math.floor(Math.random() * c[1].length)], e = P.exits[b[2]];
+          return { lat: e[0], lon: e[1], hd: e[2], stn: e[3], u: c[0], h: b[0] + Math.random() * (b[1] - b[0]), d: b[3] };
+        }), new Promise(ok => setTimeout(() => ok(null), 5000))]).catch(() => null);
+        window.__bootSpawnP.then(v => { bs = v || null; if (!manual) setPick(v ? v.lat : 37.4812, v ? v.lon : 126.9527, '', true); });
+      }
+      const defLbl = () => bs ? '랜덤 시민 (' + bs.stn + '역 근처)' : bs === undefined && window.__bootSpawnP ? '랜덤 시민 고르는 중…' : '서울대입구역 (기본)';
       const setPick = (lat, lon, label, isDef) => {
         const [x, y] = toXY(lat, lon);
         ret.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')');
         if (isDef) {
           window.__spawnPick = null;
-          locEl.textContent = '서울대입구역 (기본)';
+          locEl.textContent = defLbl();
           rstBtn.style.display = 'none';
           stBtn.textContent = '조선의 궁궐에 당도한 것을 환영하오, 낯선이여';
         } else {
@@ -511,7 +522,7 @@
         const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', i === 0 ? '5' : '4.2');
         const t = document.createElementNS(NS, 'text'); t.setAttribute('x', dx); t.setAttribute('y', dy); t.textContent = name;
         g.append(c, t);
-        g.addEventListener('click', e => { e.stopPropagation(); manual = true; setPick(lat, lon, name, i === 0); });
+        g.addEventListener('click', e => { e.stopPropagation(); manual = true; setPick(lat, lon, name, false); });
         pinsG.appendChild(g);
       });
       svg.addEventListener('click', e => {
@@ -522,23 +533,23 @@
           if (d < bd) { bd = d; best = i; }
         }
         manual = true;
-        if (best != null) return setPick(PINS[best][1], PINS[best][2], PINS[best][0], best === 0);
+        if (best != null) return setPick(PINS[best][1], PINS[best][2], PINS[best][0], false);
         const [lat, lon] = toLL(x, y);
         if (!inKR(lat, lon)) return;
         setPick(lat, lon, '', false);
       });
       const askGps = silent => {
-        if (!navigator.geolocation) { if (!silent) locEl.textContent = 'GPS 미지원 (기본: 서울대입구역)'; return; }
+        if (!navigator.geolocation) { if (!silent) locEl.textContent = 'GPS 미지원'; return; }
         if (!silent) gpsBtn.textContent = '탐색중…';
         navigator.geolocation.getCurrentPosition(pos => {
           gpsBtn.textContent = 'GPS';
           if (silent && manual) return;
           const { latitude: lat, longitude: lon } = pos.coords;
           if (inKR(lat, lon)) setPick(lat, lon, '내 위치(GPS)', false);
-          else if (!silent) { locEl.textContent = '한국 권역 밖 (기본: 서울대입구역)'; setTimeout(() => { if (!window.__spawnPick) locEl.textContent = '서울대입구역 (기본)'; }, 2600); }
+          else if (!silent) { locEl.textContent = '한국 권역 밖'; setTimeout(() => { if (!window.__spawnPick) locEl.textContent = defLbl(); }, 2600); }
         }, () => {
           gpsBtn.textContent = 'GPS';
-          if (!silent) { locEl.textContent = 'GPS 권한 필요 (기본: 서울대입구역)'; setTimeout(() => { if (!window.__spawnPick) locEl.textContent = '서울대입구역 (기본)'; }, 2600); }
+          if (!silent) { locEl.textContent = 'GPS 권한 필요'; setTimeout(() => { if (!window.__spawnPick) locEl.textContent = defLbl(); }, 2600); }
         }, { enableHighAccuracy: false, timeout: 5000, maximumAge: 180000 });
       };
       gpsBtn.addEventListener('click', () => { manual = true; askGps(false); });
@@ -546,10 +557,11 @@
       try { last = JSON.parse(localStorage.getItem('seoulworld.lastpos.v1')); } catch {}
       if (last && inKR(last.lat, last.lon)) { lastBtn.title = '지난 위치: ' + (last.n || '') ; lastBtn.addEventListener('click', () => { manual = true; setPick(last.lat, last.lon, '지난 위치' + (last.n ? ' (' + last.n + ')' : ''), false); }); }
       else lastBtn.style.display = 'none';
-      rstBtn.addEventListener('click', () => { manual = true; setPick(37.4812, 126.9527, '서울대입구역', true); });
+      rstBtn.addEventListener('click', () => { manual = true; setPick(bs ? bs.lat : 37.4812, bs ? bs.lon : 126.9527, '', true); });
       const qp = new URLSearchParams(location.search), qlat = parseFloat(qp.get('lat')), qlon = parseFloat(qp.get('lon'));
       if (inKR(qlat, qlon)) { manual = true; setPick(qlat, qlon, qp.get('label') || '', false); }
       else navigator.permissions?.query?.({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && !manual) askGps(true); }).catch(() => {});
+      if (window.__bootSpawnP && !manual && !bs) locEl.textContent = defLbl();
     })();
   </script>
   <script>
