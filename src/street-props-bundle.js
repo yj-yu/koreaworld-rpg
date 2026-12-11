@@ -36,6 +36,7 @@ const fronts = o => both(createSidewalkBoards(o), both(ext(o, 'shop-fronts.js'),
 //   지방 관공서,병원 앞 게양대,표지판,주차장 칸(public/props/civic-sites.js): .life.life.life
 //   지방 전통시장 골목 반투명 아케이드(public/props/market-arcades.js): .life.life.life.life
 //   지방 산업 지역 탱크 덮개,톱날 지붕,굴뚝(public/props/industry.js): .life.life.life.life.life (시장 아케이드는 그대로 .life.life.life.life 항목)
+//   지방 항만 안벽 크레인,컨테이너 단,야드 크레인(public/props/ports.js): .life.life.life.life.life.life (산업은 그대로 .life.life.life.life.life 항목)
 // 동 번호 층 = apt-numbers + 지방 판상 아파트 계단실 띠,옥상 물탱크실(public/props/apt-blocks.js): .life
 import { createCivicProps } from './civic-props.js'; // 교회 첨탑,현관 캐노피,국기 게양대
 import { createAlleyPots } from './alley-pots.js'; //
@@ -43,7 +44,7 @@ import { createSidewalkBoards } from './sidewalk-boards.js'; //
 import { createAptNumbers } from './apt-numbers.js'; //
 
 const ALL = [['streetPoles', o => both(createStreetPoles(o), both(ext(o, 'rural-stops.js'), ext(o, 'promenades.js')))], ['projSigns', createProjectingSigns], ['wallUnits', walls], ['rooftopProps', roofs],
-  ['civicProps', o => both(createCivicProps(o), both(ext(o, 'church-lights.js'), both(ext(o, 'school-yards.js'), both(ext(o, 'civic-sites.js'), both(ext(o, 'market-arcades.js'), ext(o, 'industry.js'))))))], ['alleyPots', createAlleyPots], ['boards', fronts], ['aptNumbers', o => both(createAptNumbers(o), both(ext(o, 'apt-blocks.js'), ext(o, 'apt-grounds.js')))]];
+  ['civicProps', o => both(createCivicProps(o), both(ext(o, 'church-lights.js'), both(ext(o, 'school-yards.js'), both(ext(o, 'civic-sites.js'), both(ext(o, 'market-arcades.js'), both(ext(o, 'industry.js'), ext(o, 'ports.js')))))))], ['alleyPots', createAlleyPots], ['boards', fronts], ['aptNumbers', o => both(createAptNumbers(o), both(ext(o, 'apt-blocks.js'), ext(o, 'apt-grounds.js')))]];
 // streetPoles.life = 지방 마을 버스정류장 작은 쉘터,표지 기둥(public/props/rural-stops.js, scene.userData.xs의 v = 1 정류장). items는 가로등 기둥 층 그대로(가로등 getPoles)
 // streetPoles.life.life = 지방 강변,해변 산책로 난간,의자,가로등(public/props/promenades.js, 자료 promenades.json + traffic-ext/bike-paths.json)
 // aptNumbers.life = 지방 판상 아파트 계단실,물탱크실(apt-blocks.js), .life.life = 단지 주차 칸,놀이터,경비실(public/props/apt-grounds.js)
