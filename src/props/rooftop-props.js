@@ -195,10 +195,17 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     // 1km 타일 행(bk)은 update에서 받음([BLDG-A56], 아래 update 첫머리)
     // 가까운 순: 입면,도로변 소품도 bake 행이 되어 400m 안 행이 슬롯 상한(200, 현관 400)을 넘을 수 있음, 먼 행부터 빠지게
     if (over()) yield;
-    bk.filter(r => d2(r[1], r[3], px, pz) < 16e4).sort((a, b) => d2(a[1], a[3], px, pz) - d2(b[1], b[3], px, pz)).map(r => S.push(r));
+    // 거리는 한 번만 재서 정렬(같은 비교값, 안정 정렬이라 순서 같음)
+    const bD = [];
+    for (const r of bk) { const d = d2(r[1], r[3], px, pz); if (d < 16e4) bD.push([d, r]); }
+    bD.sort((a, b) => a[0] - b[0]);
+    for (const e of bD) S.push(e[1]);
+    if (over()) yield;
     // 문형 안내표지판(guide-signs) 행선지: 갠트리(7)도 bake 행이라 행에서 위치,방향,폭 배율을 받음(옛 런타임 gInfo와 같은 값)
     for (const r of bk) r[0] == 7 && d2(r[1], r[3], px, pz) < 16e4 && gInfo.push({ x: r[1], y: r[2], z: r[3], yaw: r[4], sx: r[5] ?? 1 });
+    let si = 0;
     for (const [sl, x, z, yaw, o = 0] of streams) {
+      if (!(++si & 63) && over()) yield;
       if (d2(x, z, px, pz) > 302500 || !meshes[sl]) continue;
       const r = meta.cr[sl - 38], c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
       stage(sl, x, (sl > 42 ? Mmin(h0, h1, h2) - .015 : Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25)) + o, z, yaw);
