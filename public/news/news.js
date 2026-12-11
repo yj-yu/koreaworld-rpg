@@ -297,7 +297,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     c.fillStyle = e.k === 'acc' || e.k === 'wx' ? 'rgba(185,28,28,.92)' : e.k === 'jam' ? 'rgba(180,83,9,.92)' : 'rgba(15,23,42,.88)';
     c.beginPath(); c.roundRect(4, 4, 248, 64, 32); c.fill(); c.beginPath(); c.moveTo(118, 66); c.lineTo(138, 66); c.lineTo(128, 90); c.fill();
     c.font = '40px sans-serif'; c.textBaseline = 'middle'; c.fillText(e.e, 16, 38);
-    c.fillStyle = '#fff'; c.font = 'bold 24px Pretendard, system-ui, sans-serif';
+    c.fillStyle = '#fff'; c.font = 'bold 24px Pretendard Variable, system-ui, sans-serif';
     const s = e.n.length > 9 ? e.n.slice(0, 9) + '..' : e.n; c.fillText(s, 66, 37);
     m.tex.needsUpdate = true; m.id = e.id;
   };

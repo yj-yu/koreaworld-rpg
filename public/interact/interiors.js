@@ -292,11 +292,11 @@ export function buildInterior(THREE, kind, name, menu, sk) {
   const x2 = cv.getContext('2d');
   if (kind === 'kara') { const gr = x2.createLinearGradient(0, 0, 1024, 512); gr.addColorStop(0, '#1e1b4b'); gr.addColorStop(1, '#831843'); x2.fillStyle = gr; } else x2.fillStyle = kind === 'cafe' ? '#1f1a17' : c1;
   x2.fillRect(0, 0, cv.width, cv.height);
-  x2.fillStyle = kind === 'cafe' ? '#f5e6c8' : '#fff'; x2.font = `bold ${big ? 64 : 80}px Pretendard, sans-serif`; x2.textAlign = 'center'; x2.textBaseline = 'middle';
-  for (let fs = big ? 64 : 80; fs > 24 && x2.measureText(name).width > 940; fs -= 4) x2.font = `bold ${fs}px Pretendard, sans-serif`; // 긴 상호는 줄여서 맞춤
+  x2.fillStyle = kind === 'cafe' ? '#f5e6c8' : '#fff'; x2.font = `bold ${big ? 64 : 80}px Pretendard Variable, sans-serif`; x2.textAlign = 'center'; x2.textBaseline = 'middle';
+  for (let fs = big ? 64 : 80; fs > 24 && x2.measureText(name).width > 940; fs -= 4) x2.font = `bold ${fs}px Pretendard Variable, sans-serif`; // 긴 상호는 줄여서 맞춤
   x2.fillText(name, 512, kind === 'kara' ? 110 : big ? 70 : 66);
-  if (kind === 'kara') { x2.font = 'bold 54px Pretendard, sans-serif'; x2.fillStyle = '#fde047'; x2.fillText('♪ 노래 번호를 눌러 주세요 ♪', 512, 300); x2.font = '40px Pretendard, sans-serif'; x2.fillStyle = '#e9d5ff'; x2.fillText('반주 시작 전, 마이크를 켜 주세요', 512, 400); }
-  else if (kind === 'cafe') { x2.font = '44px Pretendard, sans-serif'; (menu || []).slice(0, 5).forEach(([n, p], i) => { x2.textAlign = 'left'; x2.fillText(n, 120, 170 + i * 64); x2.textAlign = 'right'; x2.fillText(p.toLocaleString(), 900, 170 + i * 64); }); }
+  if (kind === 'kara') { x2.font = 'bold 54px Pretendard Variable, sans-serif'; x2.fillStyle = '#fde047'; x2.fillText('♪ 노래 번호를 눌러 주세요 ♪', 512, 300); x2.font = '40px Pretendard Variable, sans-serif'; x2.fillStyle = '#e9d5ff'; x2.fillText('반주 시작 전, 마이크를 켜 주세요', 512, 400); }
+  else if (kind === 'cafe') { x2.font = '44px Pretendard Variable, sans-serif'; (menu || []).slice(0, 5).forEach(([n, p], i) => { x2.textAlign = 'left'; x2.fillText(n, 120, 170 + i * 64); x2.textAlign = 'right'; x2.fillText(p.toLocaleString(), 900, 170 + i * 64); }); }
   else { x2.fillStyle = c2; x2.fillRect(0, 118, 1024, 10); }
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
   const sw = kind === 'kara' ? 3.6 : big ? 3.2 : W - 1, sh = big ? sw / 2 : (W - 1) / 8;
