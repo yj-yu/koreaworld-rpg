@@ -5,6 +5,8 @@ receives binary tile snapshots (tiles.py) for its tiles when the tile content ch
 push_every real seconds per tile. {"hot": n} returns the n most occupied tiles (all agents, refreshed every
 10 s; for tests and load tests). A text heartbeat {"hb": game_ms, "n": clients} is sent every heartbeat_s so a
 client can tell "no change" from "dead link" (the JS client ignores text frames). {"stats": 1} returns counters.
+Tiles carry the identity block (tiles.py header flag bit3: home, primary place, age band) unless ident=False
+(run_server --no-ident), so every client names an agent the same way (integration step 3).
 
 Concurrency model (the reason connections used to drop, see README "Live server"):
 - all engine work (step, catch-up re-init, tile index, encoding) runs in ONE worker thread, never in the event
@@ -40,8 +42,9 @@ class TileHub:
     """Keeps the engine on the world clock and encodes tiles (transport agnostic, single threaded use)."""
 
     def __init__(self, engine: Engine, clock: WorldClock, push_every: float = 2.0, max_catchup_s: float = 6 * 3600,
-                 agent_scale: float = 1.0, max_records: int = 4096):
+                 agent_scale: float = 1.0, max_records: int = 4096, ident: bool = True):
         self.engine, self.clock = engine, clock
+        self.ident = ident   # identity block per record (tiles.py header flag bit3): every client names agents alike
         self.push_every, self.max_catchup_s = push_every, max_catchup_s
         self.agent_scale, self.max_records = agent_scale, max_records
         self.clients: dict[object, dict] = {}
@@ -74,7 +77,8 @@ class TileHub:
             return []
         index = tiles.TileIndex(self.engine)
         want = sorted({k for c in due for k in self.clients[c]["tiles"]})
-        enc = tiles.encode_tiles(index, want, agent_scale=self.agent_scale, max_records=self.max_records)
+        enc = tiles.encode_tiles(index, want, agent_scale=self.agent_scale, max_records=self.max_records,
+                                 ident=self.ident)
         out = []
         for c in due:
             st = self.clients[c]
@@ -96,7 +100,7 @@ class TileHub:
             return {}
         index = tiles.TileIndex(self.engine)
         enc = tiles.encode_tiles(index, [tiles.parse_key(k) for k in due], agent_scale=self.agent_scale,
-                                 max_records=self.max_records)
+                                 max_records=self.max_records, ident=self.ident)
         out = {}
         for k in due:
             dg = tiles.digest(enc[k])

@@ -47,7 +47,10 @@ in the wire format); see "Calibration" below.
   records (id, activity, archetype, flags, destination activity, from/to as int16 decimeters relative to the tile,
   t0/t1 as seconds relative to the snapshot). Trips are rebased to start at the snapshot so `from` lies in the
   tile; far destinations switch to 10 m units (flag). By default only visible agents (transit, shop, leisure)
-  are listed; the density block counts everyone.
+  are listed; the density block counts everyone. Optional identity block (header flag bit3, sent by the live
+  server by default, `--no-ident` to drop it; static bakes only with `--ident`): 10 bytes per record after the
+  records (home and primary place as int16 10 m units relative to the tile, age band), so every client names an
+  agent from server facts. v1 readers that ignore the flag still decode the same records.
 - **Serving.** `run_server.py` / `server.py`: asyncio WebSocket (`websockets`, optional import). Client sends
   `{"sub": ["tx_tz", ...]}`, gets binary tiles only when their content changed, at most `--rate` pushes per tile
   per second; engine work runs in a worker thread, pushes go through per client coalescing outboxes
@@ -56,9 +59,10 @@ in the wire format); see "Calibration" below.
   live server; with `--pack` (`layout="pack"`) one hour pack `nsim_h<hour>.bin` per game hour instead: 16 byte
   header (`NSPK`, version, entry size, count, hour), 16 byte entries (tx, tz, offset, length), then the unchanged
   tile blobs, so a static deploy holds 24 files.
-- **Client** (`client/nationsim-feed.js`, about 3.3 KB gzip, no dependencies): `decodeTile`, `positionAt`,
+- **Client** (`client/nationsim-feed.js`, about 3.8 KB gzip, no dependencies): `decodeTile`, `positionAt`,
   `gameMsFromUtc`, `gameClock`, `unpackHour` and `start({ wsUrl, staticBase, pack, getPlayerXZ, nowMs })` returning
-  `{ segmentsNear(x, z, radiusM), clock(), busy(), agentScale(), stop() }`. It subscribes to the 3x3 tiles around the player (re-subscribes only
+  `{ segmentsNear(x, z, radiusM), agent(id), clock(), busy(), agentScale(), stop() }`; `agent(id)` (click or talk
+  hook, scans the cached tiles on demand) returns the latest segment of one agent with its identity fields. It subscribes to the 3x3 tiles around the player (re-subscribes only
   on a tile change, polled once per second), falls back to static hourly tiles when the WebSocket fails, never
   throws into the caller, and does no per frame work except inside `segmentsNear`.
 
@@ -88,6 +92,11 @@ python research/nationsim/bake_seoul_tiles.py --area seoul    # all of Seoul -> 
 node research/nationsim/client/test-npc-feed.mjs              # npc-sim crowd from the feed; flag off untouched
 node research/nationsim/client/bench-npc-feed.mjs             # npc-sim CPU: local population vs feed
 
+# step 3: two players see the same NPCs (starts run_server.py + relay.py, two feed clients; pytest runs it too)
+NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-two-players.mjs
+node research/nationsim/client/test-ident.mjs                 # identity block, agent(id), npc-sim naming
+python research/nationsim/tests/fixture_ident.py              # regenerate the identity block fixture
+
 # archetype LLM cache with a local model (GPU guard; writes the generated example cache)
 tools/gpu-run.sh <gpu python> research/nationsim/llm_local.py --out research/nationsim/data/llm_archetypes_example.json
 python research/nationsim/run_server.py --llm-cache research/nationsim/data/llm_archetypes_example.json
@@ -105,6 +114,17 @@ baked weekday (game day 0, Monday); the feed shifts their times to the current g
 trips that start before the hour ends; a trip ends within about 25 game minutes, after which the person stands at
 the destination until the next hour's file (crowd placement uses only the chunk and activity, so this is mostly
 invisible).
+
+Step 3 (live server, one relay, two players): a feed agent is the same person on every client. npc-sim derives
+name, sex and household from the id and the role from the archetype (as before); with the identity block the
+home dong, work or school dong, the story and the age (inside the server's age band) come from what the server
+holds, not from where the agent happens to be. `handle.agent(id)` and `__seoulsim.nsAgent(id)` (npc-sim, returns
+the crowd person) are the hooks for inspecting or talking to an NPC; both do nothing until called and do not exist
+with the flag off. `client/test-two-players.mjs` (measured 2026-12-11, synthetic 40k agents, world clock set to
+12:00): two clients 600 m apart through one relay, at one pinned game time, hold the same snapshots of the shared
+tile, the same 52 ids, positions equal to the bit, the same identity strings for every agent, and home and work
+within 4.9 m (10 m quantisation) of the server population; about 4 s wall time. The voice persona borrowed from
+the caller's district pool can still differ between players at different places (it is not part of identity).
 
 
 Python API:
@@ -396,4 +416,6 @@ Calibration hooks for real data:
 | `bench.py` | benchmark |
 | `client/nationsim-feed.js` | reference JS client (decode, lerp, `start()` feed) |
 | `client/test-decode.mjs`, `client/fixture-*` | cross language test and fixture |
+| `client/test-ident.mjs`, `tests/fixture_ident.py`, `tests/test_ident.py` | identity block, `agent(id)`, npc-sim naming |
+| `client/test-two-players.mjs` | step 3: engine + relay subprocesses, two feed clients see the same NPCs |
 | `tests/` | pytest suite |

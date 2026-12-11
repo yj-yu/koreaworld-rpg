@@ -57,14 +57,16 @@ def unpack_hour(buf: bytes) -> dict:
 
 
 def bake(engine: Engine, out: Path, day: int = 0, hours=range(24), bbox=None, min_count: int = 1,
-         agent_scale: float = 1.0, include: str = "visible", tick: float = 60.0, layout: str = "tile") -> dict:
+         agent_scale: float = 1.0, include: str = "visible", tick: float = 60.0, layout: str = "tile",
+         ident: bool = False) -> dict:
     """engine must start at or before day * 86400. bbox: (x0, z0, x1, z1) meters or None for all tiles.
-    layout: "tile" (one file per tile and hour) or "pack" (one file per hour, pack_hour)."""
+    layout: "tile" (one file per tile and hour) or "pack" (one file per hour, pack_hour).
+    ident: add the identity block (home, primary place, age band) to every tile (tiles.py, about 50 percent more bytes)."""
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"format": "NSIM", "version": tiles.VERSION, "day": day, "hours": {}, "tile_m": tiles.TILE_M,
                 "frame": "meters from SEOUL_ORIGIN (37.5665, 126.978), x east, z south",
                 "name": "nsim_h{hour}.bin" if layout == "pack" else "nsim_{tx}_{tz}_{hour}.bin", "layout": layout,
-                "estimated": True, "agent_scale": agent_scale}
+                "estimated": True, "agent_scale": agent_scale, "ident": bool(ident)}
     for h in hours:
         t = day * DAY + h * 3600.0
         if engine.now < t:
@@ -73,7 +75,8 @@ def bake(engine: Engine, out: Path, day: int = 0, hours=range(24), bbox=None, mi
         occ = [(tx, tz) for tx, tz, n in index.occupied() if n >= min_count and _inside(tx, tz, bbox)]
         written, blobs = 0, {}
         for a in range(0, len(occ), 256):
-            for key, buf in tiles.encode_tiles(index, occ[a:a + 256], include, agent_scale=agent_scale).items():
+            for key, buf in tiles.encode_tiles(index, occ[a:a + 256], include, agent_scale=agent_scale,
+                                                 ident=ident).items():
                 if layout == "pack":
                     blobs[key] = buf
                 else:
@@ -103,11 +106,13 @@ def main():
     ap.add_argument("--backend", default="auto")
     ap.add_argument("--device", default=None)
     ap.add_argument("--pack", action="store_true", help="one file per hour (nsim_h<hour>.bin) instead of per tile")
+    ap.add_argument("--ident", action="store_true", help="add the identity block (home, work, age band)")
     a = ap.parse_args()
     bbox = None if a.bbox == "all" else tuple(float(v) for v in a.bbox.split(","))
     pop = population.build(regions.load_korea(), a.agents, a.seed)
     eng = Engine(pop, Backend(a.backend, a.device), t_start=a.day * DAY)
-    m = bake(eng, Path(a.out), a.day, bbox=bbox, agent_scale=pop.meta["agent_scale"], layout="pack" if a.pack else "tile")
+    m = bake(eng, Path(a.out), a.day, bbox=bbox, agent_scale=pop.meta["agent_scale"], layout="pack" if a.pack else "tile",
+             ident=a.ident)
     print(json.dumps(m["hours"]))
 
 

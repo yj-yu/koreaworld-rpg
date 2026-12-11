@@ -44,6 +44,7 @@ def main():
     ap.add_argument("--seed", type=int, default=2026)
     ap.add_argument("--out", default=None)
     ap.add_argument("--per-tile", action="store_true", help="old layout nsim_<tx>_<tz>_<hour>.bin")
+    ap.add_argument("--ident", action="store_true", help="identity block (home, work, age band) per record, +50%% bytes")
     a = ap.parse_args()
     bbox, out = AREAS[a.area]
     out = Path(a.out) if a.out else out
@@ -52,7 +53,8 @@ def main():
             f.unlink()
     pop = population.build(regions.load_korea(), a.agents, a.seed)
     eng = Engine(pop, Backend("numpy"), t_start=0 * DAY)
-    m = bake(eng, out, 0, bbox=bbox, agent_scale=pop.meta["agent_scale"], layout="tile" if a.per_tile else "pack")
+    m = bake(eng, out, 0, bbox=bbox, agent_scale=pop.meta["agent_scale"], layout="tile" if a.per_tile else "pack",
+             ident=a.ident)
     files = list(out.glob("nsim_*.bin"))
     total = sum(f.stat().st_size for f in files)
     m.update(area=a.area, bbox=bbox, agents=a.agents, seed=a.seed, weekday="mon", files=len(files), bytes=total)
