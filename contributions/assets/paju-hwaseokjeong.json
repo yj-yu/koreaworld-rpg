@@ -1,0 +1,13 @@
+{
+  "id": "paju-hwaseokjeong",
+  "kind": "landmark",
+  "name": "Hwaseokjeong Pavilion, Paju (파주 화석정)",
+  "files": ["models/heroes/paju-hwaseokjeong.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.80537, 37.88791],
+  "notes": "Original Blender geometry of the standing 1966 pavilion at 152-72 Hwaseokjeong-ro, Yulgok-ri, Papyeong-myeon. The Korea Heritage Service identifies the three-by-two-bay double-eaved hip-and-gable pavilion (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=2113100610000&ctptUid=13898859692082402244). The library study quoting the 2009 measured survey reports approximately 2.27 m per bay and a roughly 0.4 to 0.5 m stone platform (https://memory.library.kr/files/original/f8613fd27764e9a192d3edfea8716628.pdf#page=53). The 6.81 by 4.54 m post grid derives from that spacing. Platform plan, 0.475 m platform height, about 5.43 m overall height, roof profiles, aprons, joinery and simplified dancheong are model estimates informed by the Paju city and Gyeonggi Foundation galleries (https://tour.paju.go.kr/user/tour/place/BD_tourPlaceInfoView.do?cntntsSn=642&menuCode=30 and https://gjicp.ggcf.kr/mediaObjects/570). Blender reimport checked the centered envelope, raised eave corners, front and side bays, low panel band and clear center entry. Meters, Y-up, Y=0 at the base, local +Z toward the landward entrance. OpenStreetMap node 6958775492 supplies a provisional WGS84 locator (https://mapcarta.com/N6958775492). The exact platform center, grade and true bearing remain pending. Unplaced. See audit/regional-landmarks/paju-hwaseokjeong.md."
+}
