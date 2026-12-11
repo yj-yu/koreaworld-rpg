@@ -14,6 +14,17 @@ SQUARE = [(1, 0), (1, .76), (.98, .98), (.76, 1), (0, 1), (-.76, 1),
           (-.98, .98), (-1, .76), (-1, 0), (-1, -.76), (-.98, -.98),
           (-.76, -1), (0, -1), (.76, -1), (.98, -.98), (1, -.76)]
 
+# One side runs from bottom to top on +X. Its shallow setback leaves the
+# raised corner pilasters visible at each end of the story stone.
+STORY_SIDE = [(1, -.96), (1, -.73), (.998, -.71), (.954, -.70),
+              (.954, .70), (.998, .71), (1, .73), (1, .96), (.984, .984)]
+STORY_OUTLINE = (
+    STORY_SIDE
+    + [(-y, x) for x, y in STORY_SIDE]
+    + [(-x, -y) for x, y in STORY_SIDE]
+    + [(y, -x) for x, y in STORY_SIDE]
+)
+
 
 def stone(name, rings, outline=SQUARE):
     """Build from (elevation, span, corner rise) rings in meters."""
@@ -34,9 +45,9 @@ def stone(name, rings, outline=SQUARE):
     return obj
 
 
-def block(name, bottom, top, span):
+def block(name, bottom, top, span, outline=SQUARE):
     return stone(name, [(bottom, span - .024, 0), (bottom + .012, span, 0),
-                        (top - .012, span, 0), (top, span - .024, 0)])
+                        (top - .012, span, 0), (top, span - .024, 0)], outline)
 
 
 def lotus_petal(offset, angle):
@@ -135,15 +146,15 @@ def main():
                               (1.40, 1.66, 0), (1.49, 1.16, 0)])
     block("first-story-bearing-slab", 1.48, 1.66, 1.40)
 
-    first = block("first-story", 1.65, 2.08, .93)
+    first = block("first-story", 1.65, 2.08, .93, STORY_OUTLINE)
     # Blender -Y exports to glTF +Z, the face with the niche.
     recess(first, (0, -.465, 1.87), (.125, .20, .26))
     roof(2.07, 2.43, 1.46, .89)
     block("second-story-bearing-slab", 2.42, 2.56, 1.04)
-    block("second-story", 2.55, 2.70, .79)
+    block("second-story", 2.55, 2.70, .79, STORY_OUTLINE)
     roof(2.69, 3.05, 1.27, .77)
     block("third-story-bearing-slab", 3.04, 3.16, .88)
-    block("third-story", 3.15, 3.27, .64)
+    block("third-story", 3.15, 3.27, .64, STORY_OUTLINE)
     roof(3.26, 3.58, 1.08, .59)
     block("finial-seat", 3.58, 3.75, .60)
 

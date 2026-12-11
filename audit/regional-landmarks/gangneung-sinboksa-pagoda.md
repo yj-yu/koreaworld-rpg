@@ -2,7 +2,7 @@
 
 The contribution covers one exterior at 403-2 Naegok-dong, Gangneung. The baseline at `e77c5d1a` had no dedicated Sinboksa pagoda GLB, manifest, generator or hero placement. The worktree was clean and all three previous regional manifests passed validation. The asset wishlist and its comments, open issues and PRs, and the local and tracked branch asset inventories showed no competing Sinboksa pagoda work. Cheomseongdae was already in a separate PR. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Cheomseongdae PR](https://github.com/yj-yu/koreaworld-rpg/pull/71)
 
-The draft was already in the local history at `b60a7b0d` and absent from the remote regional branch at `9b2552e8` when this review began. This pass finishes the same contribution using newly located survey drawings.
+The draft entered local history at `b60a7b0d` and was still absent from the published regional branch at `9b2552e8` when this round began. It was the only regional contribution pending publication. The starting model at `7635218e` had plain story faces. The 2018 left and right elevations show raised corner pilasters at each story, consistent with the Academy's description of corner posts.
 
 ## Published evidence
 
@@ -17,14 +17,16 @@ The draft was already in the local history at `b60a7b0d` and absent from the rem
 
 The heritage portal photograph shows the broad footing, thick bearing slabs, projecting eaves and complete finial from an oblique view. Its camera pose and date are unknown. The photograph was consulted visually. The GLB contains original geometry and procedural granite vertex colors. The separately designated seated bodhisattva, fences and site surfaces are outside the model footprint. [Heritage portal photograph](https://www.heritage.go.kr/unisearch/images/treasure/thumb/1616364.jpg)
 
-[2018 survey plan](https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000772934808785) [2018 front and rear elevations](https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000772961808787)
+[2018 survey plan](https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000772934808785) [2018 front and rear elevations](https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000772961808787) [2018 left and right elevations](https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000772985808789)
 
 ## Model estimates
 
 The front elevation's 3 m scale bar gives estimated roof widths of 1.46 m, 1.27 m and 1.08 m from bottom to top. The first-story niche is approximately 0.13 m wide by 0.26 m tall. The elevation also guides tier heights and the stacked finial profile. The current Blender revision uses extra profile rings to flatten each roof toward its eave and steepen it below the bearing seat. The finial rings approximate the broad bowl and rounder stacked stones shown in both elevations. Their radii and transition heights are visual estimates. The model uses rounded proportions and a near-square plan. The front and rear survey elevations show a continuous row of elongated lotus petals following the sloped footing. The revised model uses tapered relief along that slope on all four faces, with estimated petal spacing, depth and corner treatment. It omits individual joints, chipped corners and stone damage.
 
+Each story now has four continuous raised corners formed by setting back the middle of each face. The estimated setback is about 0.015 to 0.021 m, with the pilasters occupying about 15% of the face width at each end. The profile repeats symmetrically, while the survey shows uneven outlines and cracking.
+
 ## Verification and placement
 
-- The draft measured 2.71 m across the base and used a 2.13 m first roof. The revised Blender 5.3 export measures 2.46 x 4.55 x 2.43 m, with the base centered at Y=0 and the niche at local +Z. The focused landmark check passed with 9,316 triangles, one draw call and zero warnings. The 784 KiB GLB uses procedural vertex colors and zero embedded images.
-- Front and rear oblique CPU Cycles renders of the reimported GLB were compared with the prior preview and the 2018 elevations. Both show the revised roof curvature and rounder finial outline. The front view also shows the recessed niche on the approach side. The previews show the relief following the slope of the footing, with more regular spacing and edges than the survey shows. The preview angles were illustrative. The uneven relief and chipped stone edges visible in the survey remain simplified.
+- The Blender 5.3 export measures 2.46 x 4.55 x 2.43 m, with the base centered at Y=0 and the niche at local +Z. The focused landmark check passed with 9,792 triangles, one draw call and zero warnings. The 826 KiB GLB uses procedural vertex colors and zero embedded images.
+- The baseline and revised GLBs were reimported into Blender and rendered with the same right-side orthographic and front-oblique cameras. Compared with the 2018 side elevations, the revised side shows the raised corners on all three stories. The front-oblique view shows those corners framing the first-story niche and confirms that the recess remains visible. The footing relief and stone edges remain more regular than in the survey. The camera angles were chosen for asset review and have no verified world bearing.
 - The manifest check also passed with zero warnings. The pagoda remains unplaced. Confirm the footing center against a georeferenced survey or dated overhead view, establish ground grade and true bearing, and check clearance from the public approach and seated statue. The elevation shows local front and rear faces without establishing their true azimuth.
