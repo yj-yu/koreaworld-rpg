@@ -48,7 +48,7 @@ export function createNpcManager(
   addEventListener('keydown', onKey, true);
 
   const el = id => drawerEl.querySelector('#ni-' + id), H = (id, s) => { const x = el(id); if (x) x.innerHTML = s; }, f = (i, v) => fmtTpl(ui.f[i], v);
-  const todOf = () => env?.tod || NK[24], effW = w => (rainShock || (w ?? weather?.mode) === NK[26] ? NK[26] : NK[25]), effH = () => (simClockH ?? (ui?.th[todOf()] ?? 12.5));
+  const todOf = () => env?.tod || NK[24], effW = w => (rainShock || (w ?? weather?.mode) === NK[26] ? NK[26] : NK[25]), effH = () => (+globalThis.__game?.hour >= 0 ? +globalThis.__game.hour % 24 : simClockH ?? (ui?.th[todOf()] ?? 12.5));
   const actIds = () => active.map(a => a.npc.uuid), noOcc = n => n.occupation === NID[12], occOf = n => (noOcc(n) ? ui.rd.res : n.occupation);
   const findAg = u => active.find(a => a.npc.uuid === u), findNpc = u => findAg(u)?.npc || citizens.find(c => c.uuid === u);
   const bump = n => { unread = open ? 0 : min(99, unread + n); const b = D.getElementById(NID[1]); if (b && ui) b.textContent = fmtTpl(ui.rd.hud[+!!unread], [unread]); };
@@ -298,13 +298,16 @@ export function createNpcManager(
     if (d2(px, pz, lastPX, lastPZ) > 220 || key !== lastKey) { warmed = false; if (key !== lastKey) { liveAct.clear(); liveCr.clear(); } }
     const [cLat, cLon] = toLL(px, pz, 6), dGu = detectDistrict?.(cLat, cLon)?.name, krR = !dGu && streamer.korea?.detectRegion?.(cLat, cLon);
     // [BLDG-B] regional citizens by hour and five-day market crowds (npc/regional-crowd.js): rc.f scales the walking crowd, rc.cap the
-    // people in view; the sidewalk zone weights are taken at a neutral hour (14.5) so the hour shape comes from rc alone
-    const rc = krR ? regCrowd()?.at(px, pz, h, new Date(Date.now() + 9 * 36e5).getUTCDate()) : null, fh = rc ? 14.5 : h;
+    // people in view; the sidewalk zone weights and the chunk capacity are read at the curve's peak hour (12.5, as Seoul at lunch) and
+    // rc.f (<= 1, 1 at the peak) scales them down at other hours, so the hour shape comes from rc alone
+    const rc = krR ? regCrowd()?.at(px, pz, h, new Date(Date.now() + 9 * 36e5).getUTCDate()) : null, fh = rc ? 12.5 : h;
+    // regional crowd size from the building capacity of the chunk (public/korea/cp_*.bin), read at the same peak hour
+    if (rc) n3((dx, dz) => regCap?.need(tx0 + dx, tz0 + dz));
     curGu = krR ? krR.sigungu : poolFor(px, pz, dGu)[0];
     modeLbl = T.sp.mk[wKey === 'rain' ? 'rain' : T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2]] || T.sp.mk.default;
     const nets = activeNets(tx0, tz0), allChains = nets.flatMap(n => n.chs), cold = !warmed, minD = cold ? 7 : 38;
     // 청크 야외 추정 인원(건물 수용력 × 시간대 곡선) → 군중 배율. 데이터 없으면 1(기존과 동일)
-    const wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, h, wkEnd)) : 1) * (pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? rc.f : 1);
+    const wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, rc ? fh : h, wkEnd)) : 1) * (pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? rc.f : 1);
     // 군중 아키타입: 기존 구,시각,구역 가중치 × (0.5 + 2.5 × 생활 모형 묶음 비율). 기존 가중 0(예: 밤 아동)은 그대로 0
     const crowdArch = (it, zone) => {
       const m = dens && it.n && dens.groupMixAt(it.n.tx, it.n.tz, h, wkEnd);
@@ -403,9 +406,13 @@ export function createNpcManager(
     const cr = [], arKeys = [...slots.keys()], cands = [];
     // 군중은 생활 시뮬레이션 속 사람(public/npc/npc-sim.js): 집, 직장, 하루 일과를 가진 시민이 지금 밖에 나와 있는 만큼 선다
     sim?.prep(nets.map(n => [n.tx, n.tz]), h, wkEnd);
+    lastDem = []; lastRej = [0, 0, 0];
     for (const net of nets) {
       if (!net.chs.length || !arKeys.length) continue;
-      const [ws, tot] = netFlow(net.chs, fh, wKey), nCr = min(32 * min(2, pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1), floor(tot * .72 * mixAt(net)));
+      // regional: twice the per-chunk ceiling, standing in for the Seoul-only place extras (stalls, bench groups, station crowds from
+      // npc-places data) that fill Seoul streets; the people-in-view cap rc.cap still bounds the total
+      const [ws, tot] = netFlow(net.chs, fh, wKey), nCr = min((rc ? 64 : 32) * min(2, pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1), floor(tot * .72 * mixAt(net)));
+      lastDem.push(nCr);
       if (nCr <= 0) continue;
       const [cGu, gPool] = poolFor(mid(net.tx), mid(net.tz), curGu);
       for (let s = 0; s < nCr; s++) {
@@ -415,7 +422,7 @@ export function createNpcManager(
         if (dM <= 245) cands.push({ i: id, h: hs0, c: pick, f: .06 + ((hs0 >>> 8) % 88) * .01, r: gPool[(hs0 + s) % gPool.length], g: cGu, d: dM, n: net, s, p: gPool });
       }
     }
-    cands.sort((a, b) => (!!b.l - !!a.l) || (a.d - b.d));
+    cands.sort((a, b) => (!!b.l - !!a.l) || (a.d - b.d)); lastCands = cands.length;
     const keptCr = new Set();
     const crMax0 = CROWD_MAX + (pl?.mul(px, pz, h, wkEnd) > 1.5 ? 18 : 0), crMax = rc ? rc.cap(crMax0) : crMax0;
     lastRc = rc && { h, f: rc.f, cap: crMax, market: rc.market };
@@ -423,7 +430,7 @@ export function createNpcManager(
       const it = cands[i];
       if (it.l) { placed.push([it.l.x, it.l.z]); cr.push(it.l); keptCr.add(it.l._cid); continue; }
       const sp = sampleChain(it.c, it.f, it.h, placed, 2.2, dens && it.n && dens.flowAt(it.n.tx, it.n.tz, h, wkEnd)), dp = sp && dpOf(sp);
-      if (!sp || dp < minD || dp > 185) continue;
+      if (!sp || dp < minD || dp > 185) { lastRej[!sp ? 0 : dp < minD ? 1 : 2]++; continue; }
       const Q = sim?.who(it.n.tx, it.n.tz, it.s, h, wkEnd, it.p);
       // 외형과 프로필을 맞춘다: 장소 규칙(학교 앞 아이, 공원 어르신)이 외형을 정하면 그에 맞는 시민을, 아니면 시민 프로필대로 외형을
       const [fa, fn] = fitLook(pl?.ar(sp.x, sp.z, h, wkEnd, it.h, sp.zone) || (slots.has(Q?.ar) ? Q.ar : crowdArch(it, sp.zone)), Q?.npc || it.r, it.p, it.h, hasA);
@@ -710,9 +717,14 @@ export function createNpcManager(
 
   const getJ = (p, m = 'json') => fetch(p).then(r => { if (!r.ok) throw Error(p); return r[m](); });
   // [BLDG-B] loaded on the first regional refresh (about 4 KB); the refresh after it arrives uses it
-  let regC = null, regP = null, lastRc = null;
+  let regC = null, regP = null, lastRc = null, regCap = null, lastDem = [], lastRej = [0, 0, 0], lastCands = 0;
+  const inflate = ab => new Response(new Blob([ab]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
   const regCrowd = () => regC || (regP ||= Promise.all([import('./regional-crowd.js'), import('../journey/market-data.js')])
-    .then(([m, d]) => { if (!disposed) { regC = m.createRegionalCrowd(d.MARKET_DATA, (la, lo) => [toX(lo), toZ(la)]); lastKey = ''; } })
+    .then(([m, d]) => {
+      if (disposed) return;
+      regC = m.createRegionalCrowd(d.MARKET_DATA, (la, lo) => [toX(lo), toZ(la)]); lastKey = '';
+      regCap = m.createRegionalCap(p => fetch(assetUrl(p)).then(r => (r.ok ? r.arrayBuffer().then(inflate) : null)), cells => { if (dens?.addCells?.(cells)) lastKey = ''; });
+    })
     .catch(e => console.warn('[npc] regional crowd off', e.message)), null);
   // 시민 생활 밀도: NPC 준비와 독립 로드(실패해도 기존 군중 휴리스틱 유지). 도착하면 다음 갱신에 반영
   Promise.all([getJ('data/citizens/capacity.bin', 'arrayBuffer'), getJ('data/citizens/curves.json')])
@@ -789,7 +801,15 @@ export function createNpcManager(
     who: findNpc, aff: u => pAff.get(u) || 0, chatLog: u => chatMap.get(u) || [],
     chat: async (u, t) => { const n = findNpc(u), m = chatMap.get(u); if (!n) return; sel = n; t ? await sendUtterance(t) : m?.some(x => !x.o) || await sendUtterance(ui.gr, !!m?.length); },
     lm: async o => (await uxP, ux?.lm(o)),
-    liveAs: async (n, q, h) => (await readyPromise, await uxP, ux?.liveAs(n, q, h)), get life() { return ux?.life; }, get regionalCrowd() { return lastRc; }, get simH() { return ux?.life ? simClockH : null; },
+    liveAs: async (n, q, h) => (await readyPromise, await uxP, ux?.liveAs(n, q, h)), get life() { return ux?.life; }, get regionalCrowd() { return lastRc; },
+    // [BLDG-B] console: (await __game.ensureNpc()).countInView() -> people placed, in the camera view within 120 m, and why none would show
+    countInView() {
+      camera.updateMatrixWorld(); const F = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), V = new THREE.Vector3();
+      const all = [...active, ...crowd], cp = camera.position, vis = a => F.containsPoint(V.set(a.x, (a.y ?? 0) + 1, a.z)) && hy(a.x - cp.x, a.z - cp.z) < 120;
+      const hidden = !ready ? 'not ready (models loading)' : !slots.size ? 'no citizen models' : isLowSpec?.() ? 'low spec: citizens off' : !ride && st?.mode === 'fly' ? 'fly mode: citizens hidden' : !ride && abs(st?.car?.speed || 0) > 24 ? 'driving fast: citizens hidden' : '';
+      const nets = [...chunkNets.values()].map(n => n.chs.length);
+      return { inView: all.filter(vis).length, active: active.length, crowd: crowd.length, hour: +effH().toFixed(2), place: curGu, regional: lastRc, walkNets: nets.length, walkChains: nets.reduce((a, b) => a + b, 0), crowdWanted: Math.round(lastDem.reduce((a, d) => a + d, 0)), cands: lastCands, rejected: { noSpot: lastRej[0], tooNear: lastRej[1], tooFar: lastRej[2] }, minD: warmed ? 38 : 7, hidden: hidden || (!nets.some(Boolean) ? 'no walking paths here (sidewalks not built yet?)' : null) };
+    }, get simH() { return ux?.life ? simClockH : null; },
     startRide: x => setNav(x, 0), startSpot: x => setNav(x, 1), sendUtterance, injectTopic, stepSocialNow, update, dispose,
   };
 }
