@@ -1,7 +1,7 @@
 /* KO-OP digital twin panel (public/twin/twin.js) */
 .tw-win { position: fixed; right: 16px; top: 64px; z-index: 14; display: none; flex-direction: column; width: min(480px, 94vw); max-height: min(820px, 86vh);
   border-radius: 14px; overflow: hidden; background: rgba(15, 23, 42, .96); color: #e2e8f0; border: 1px solid rgba(34, 211, 238, .4);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, .55); font: 13px/1.45 Pretendard, system-ui, sans-serif; }
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .55); font: 13px/1.45 Pretendard Variable, system-ui, sans-serif; }
 .tw-win.on { display: flex; }
 .tw-hd { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px 6px; }
 .tw-hd b { font-size: 15px; }

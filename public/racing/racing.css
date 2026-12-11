@@ -40,7 +40,7 @@
 #rc-tel.boost{border-color:rgba(56,189,248,.55);box-shadow:0 0 28px rgba(56,189,248,.28),0 14px 36px rgba(0,0,0,.56)}
 #rc-sp-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 #rc-spd{font:900 42px/.95 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;letter-spacing:-.04em;color:#fff}
-#rc-spd small{font:700 10.5px/1 Pretendard,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#8a99ad;margin-left:4px}
+#rc-spd small{font:700 10.5px/1 Pretendard Variable,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#8a99ad;margin-left:4px}
 #rc-gear{padding:4px 10px;border-radius:6px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);font:900 16px/1 ui-monospace,monospace;color:#fff;letter-spacing:.02em}
 .rc-bar{position:relative;height:7px;border-radius:3px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:8px}
 .rc-bar::after{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(90deg,transparent 0 11px,rgba(8,11,17,.78) 11px 13px)}

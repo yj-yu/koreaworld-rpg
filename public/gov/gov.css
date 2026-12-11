@@ -1,7 +1,7 @@
 /* KO-OP 시정 대시보드 (public/gov/gov.js) */
 .gov-win { position: fixed; right: 16px; top: 64px; z-index: 14; display: none; flex-direction: column; width: min(420px, 94vw); max-height: min(720px, 84vh);
   border-radius: 14px; overflow: hidden; background: rgba(15, 23, 42, .96); color: #e2e8f0; border: 1px solid rgba(148, 163, 184, .35);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, .55); font: 13px/1.45 Pretendard, system-ui, sans-serif; }
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .55); font: 13px/1.45 Pretendard Variable, system-ui, sans-serif; }
 .gov-win.on { display: flex; }
 .gv-hd { display: flex; align-items: baseline; gap: 8px; padding: 10px 12px 6px; }
 .gv-hd b { font-size: 15px; }
@@ -42,7 +42,7 @@
 .gv-chips button { padding: 2px 8px; font-size: 12px; }
 .gv-map { width: 100%; height: auto; background: #0b1324; border-radius: 10px; margin-bottom: 8px; }
 .gv-map g { cursor: pointer; } .gv-map circle { opacity: .85; } .gv-map g:hover circle { opacity: 1; }
-.gv-map text { font: 600 9px Pretendard, system-ui, sans-serif; fill: #0f172a; text-anchor: middle; pointer-events: none; }
+.gv-map text { font: 600 9px Pretendard Variable, system-ui, sans-serif; fill: #0f172a; text-anchor: middle; pointer-events: none; }
 .gv-note { color: #94a3b8 !important; font-size: 12px; margin: 4px 0 8px !important; }
 .gv-sl { display: grid; grid-template-columns: 1fr 58px; gap: 0 8px; margin: 6px 0; }
 .gv-sl span { grid-column: 1 / 3; font-size: 12px; color: #cbd5e1; }
@@ -61,7 +61,7 @@
 .gv-log { font-size: 12px; }
 /* 데스크톱: 왼쪽 위 위치 카드(#hud) 바로 아래. 폰: 화면 위 가운데 */
 .gov-chip { position: fixed; left: 12px; top: 128px; z-index: 12; display: flex; gap: 10px; align-items: center; padding: 7px 14px; border-radius: 99px; border: 1px solid rgba(148, 163, 184, .35);
-  background: rgba(15, 23, 42, .88); color: #e2e8f0; font: 13px Pretendard, system-ui, sans-serif; cursor: pointer; white-space: nowrap;
+  background: rgba(15, 23, 42, .88); color: #e2e8f0; font: 13px Pretendard Variable, system-ui, sans-serif; cursor: pointer; white-space: nowrap;
   opacity: 0; pointer-events: none; transform: translateX(-10px); transition: opacity .35s, transform .35s; }
 .gov-chip.on { opacity: 1; pointer-events: auto; transform: none; }
 .gov-chip small { color: #64748b; font-size: 11px; }

@@ -21,7 +21,7 @@ export function createOnline(g) {
   const remember = o => { saved = { ...saved, ...o }; try { localStorage.setItem(OKEY, JSON.stringify(saved)); } catch {} };
 
   D.head.appendChild(Object.assign(D.createElement('style'), { textContent: `
-#mp-panel{position:fixed;top:54px;right:12px;z-index:60;width:min(330px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;background:rgba(15,23,42,.92);color:#e2e8f0;border:1px solid rgba(148,163,184,.3);border-radius:14px;padding:12px 14px;font:13px/1.45 Pretendard,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);backdrop-filter:blur(8px)}
+#mp-panel{position:fixed;top:54px;right:12px;z-index:60;width:min(330px,calc(100vw - 24px));max-height:calc(100vh - 140px);overflow:auto;background:rgba(15,23,42,.92);color:#e2e8f0;border:1px solid rgba(148,163,184,.3);border-radius:14px;padding:12px 14px;font:13px/1.45 Pretendard Variable,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);backdrop-filter:blur(8px)}
 #mp-panel[hidden]{display:none}#mp-panel h3{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
 #mp-panel .x{background:none;border:0;color:#94a3b8;font-size:18px;cursor:pointer}#mp-panel .row{display:flex;gap:6px;margin:6px 0;align-items:center}
 #mp-panel input{flex:1;min-width:0;background:#0b1220;border:1px solid #334155;color:#e2e8f0;border-radius:8px;padding:5px 8px;font:inherit}
@@ -29,14 +29,14 @@ export function createOnline(g) {
 #mp-panel button.b:hover{background:#334155}#mp-panel button.go{background:#2563eb;border-color:#2563eb}#mp-panel button.out{color:#fca5a5}
 #mp-panel .who{margin:8px 0;padding:0;list-style:none}#mp-panel .who li{display:flex;gap:8px;align-items:center;padding:5px 0;border-top:1px solid rgba(148,163,184,.15)}
 #mp-panel .dot{width:10px;height:10px;border-radius:50%;flex:none}#mp-panel .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mp-panel .sub{color:#94a3b8;font-size:12px}
-#mp-chat{position:fixed;left:12px;bottom:150px;z-index:55;width:min(360px,calc(100vw - 24px));font:13px/1.4 Pretendard,system-ui,sans-serif;pointer-events:none}
+#mp-chat{position:fixed;left:12px;bottom:150px;z-index:55;width:min(360px,calc(100vw - 24px));font:13px/1.4 Pretendard Variable,system-ui,sans-serif;pointer-events:none}
 #mp-chat .log div{background:rgba(15,23,42,.62);color:#f1f5f9;border-radius:8px;padding:3px 8px;margin-top:3px;width:fit-content;max-width:100%;word-break:break-all;transition:opacity .6s}
 #mp-chat .log div.old{opacity:0}#mp-chat.open .log div.old{opacity:1}#mp-chat .log b{margin-right:6px}#mp-chat .log .sys{color:#fde68a}
 #mp-chat form{display:none;margin-top:6px;pointer-events:auto}#mp-chat.open form{display:flex;gap:6px}
 #mp-chat input{flex:1;background:rgba(2,6,23,.9);border:1px solid #475569;color:#fff;border-radius:8px;padding:6px 9px;font:inherit}
 #mp-chat button{background:#2563eb;border:0;color:#fff;border-radius:8px;padding:6px 10px;font:inherit}
 #mp-panel .emo{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0}#mp-panel .emo button{font-size:18px;padding:3px 7px}
-#mp-race{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:58;background:rgba(124,45,18,.9);color:#fff;border-radius:12px;padding:6px 14px;font:700 14px/1.4 Pretendard,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3);pointer-events:none}#mp-race[hidden]{display:none}
+#mp-race{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:58;background:rgba(124,45,18,.9);color:#fff;border-radius:12px;padding:6px 14px;font:700 14px/1.4 Pretendard Variable,system-ui,sans-serif;box-shadow:0 6px 18px rgba(0,0,0,.3);pointer-events:none}#mp-race[hidden]{display:none}
 @media (max-width:700px){#mp-chat{bottom:200px}}` }));
 
   // ───────── 패널, 채팅 UI ─────────
@@ -98,7 +98,7 @@ export function createOnline(g) {
 
   // ───────── 아바타 ─────────
   const labelTex = (text, bg) => {
-    const c = D.createElement('canvas'), x = c.getContext('2d'), f = 'bold 28px Pretendard,sans-serif';
+    const c = D.createElement('canvas'), x = c.getContext('2d'), f = 'bold 28px Pretendard Variable,sans-serif';
     x.font = f; c.width = Math.ceil(x.measureText(text).width) + 24; c.height = 42; x.font = f;
     x.fillStyle = bg; x.beginPath(); x.roundRect ? x.roundRect(0, 0, c.width, 42, 10) : x.rect(0, 0, c.width, 42); x.fill();
     x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(text, 12, 22);

@@ -181,7 +181,7 @@ function makeGatePlateMesh(spec, bgHex = '#14386b') {
   const g = c.getContext('2d');
   g.fillStyle = bgHex; g.fillRect(0, 0, 512, 64);
   g.strokeStyle = 'rgba(255,220,140,.75)'; g.lineWidth = 4; g.strokeRect(4, 4, 504, 56);
-  g.fillStyle = '#fff'; g.font = 'bold 30px Pretendard,"Noto Sans KR",sans-serif';
+  g.fillStyle = '#fff'; g.font = 'bold 30px Pretendard Variable,"Noto Sans KR",sans-serif';
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(spec.plateText, 256, 33.3);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshBasicMaterial({ map: tex });

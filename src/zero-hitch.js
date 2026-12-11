@@ -86,7 +86,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   }
 
   const BG = { station: 'rgba(30,90,200,.85)', peak: 'rgba(40,90,50,.85)', gu: 'rgba(30,41,59,.82)' };
-  const MAXD = { place: 2200, peak: 1800, campus: 2000 }, LF = 'bold 28px Pretendard, sans-serif';
+  const MAXD = { place: 2200, peak: 1800, campus: 2000 }, LF = 'bold 28px Pretendard Variable, sans-serif';
   function createPlaceLabels(places, hAt) {
     const items = [], labels = [], atlasTextures = [], W = 1024, CH = 44, MH = 1024, pages = [];
     for (const p of places || []) {

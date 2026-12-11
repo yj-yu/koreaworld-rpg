@@ -3,7 +3,7 @@
 .sw-card{width:min(640px,93vw);max-height:82vh;display:flex;flex-direction:column;border-radius:16px;background:rgba(13,18,28,.94);border:1px solid rgba(125,211,252,.28);box-shadow:0 24px 64px rgba(0,0,0,.68),0 0 0 1px rgba(255,255,255,.06) inset;color:#f1f5f9;overflow:hidden}
 .sw-top{display:flex;align-items:center;gap:10px;padding:12px 15px;border-bottom:1px solid rgba(148,163,184,.16);background:rgba(15,23,42,.75)}
 .sw-top .ico{font-size:18px;opacity:.9}
-.sw-top input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#fff;font:600 15px/1.3 Pretendard,system-ui,sans-serif}
+.sw-top input{flex:1;min-width:0;border:0;outline:0;background:transparent;color:#fff;font:600 15px/1.3 Pretendard Variable,system-ui,sans-serif}
 .sw-top input::placeholder{color:#94a3b8;font-weight:500}
 .sw-top button{all:unset;cursor:pointer;padding:4px 9px;border-radius:7px;font-size:11.5px;font-weight:700;color:#cbd5e1;background:rgba(255,255,255,.09)}
 .sw-top button:hover{background:rgba(255,255,255,.18);color:#fff}
