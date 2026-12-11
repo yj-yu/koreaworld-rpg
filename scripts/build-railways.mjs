@@ -66,6 +66,16 @@ const HAN = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.js
 const nearHan = (x, z) => HAN.some(b => segD(x, z, ...b) < 45);
 
 const J = JSON.parse(fs.readFileSync(RAW, 'utf8'));
+// 선로 위 역 건물(선상역사, scripts/build-rail-station-houses.mjs가 청크에서 숨기고 적은 것): 그 안 선로는 덮개(is_covered)라도 지상으로 그리고,
+// 건물은 레일 타일 h 칸으로 넘겨 railways.js가 기둥 위에 띄워 그린다
+const HSF = path.join(ROOT, 'data/transit/rail-station-houses.json');
+const HOUSES = (fs.existsSync(HSF) ? JSON.parse(fs.readFileSync(HSF, 'utf8')).houses : []).map(h => {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < h.P.length; i += 2) { x0 = Math.min(x0, h.P[i]); x1 = Math.max(x1, h.P[i]); z0 = Math.min(z0, h.P[i + 1]); z1 = Math.max(z1, h.P[i + 1]); }
+  return { ...h, x0, x1, z0, z1 };
+});
+const edgeDist = (x, z, p) => { let d = Infinity; for (let i = 0, n = p.length / 2, j = n - 1; i < n; j = i++) d = Math.min(d, segD(x, z, p[j * 2], p[j * 2 + 1], p[i * 2], p[i * 2 + 1])); return d; };
+const inHouse = (x, z, pad = 0) => HOUSES.find(h => x >= h.x0 - pad && x <= h.x1 + pad && z >= h.z0 - pad && z <= h.z1 + pad && (pipF(x, z, h.P) || (pad && edgeDist(x, z, h.P) < pad)));
 const CLS = { standard_gauge: 0, subway: 1, light_rail: 2, unknown: 3 };
 const BAD = new Set(['is_tunnel', 'is_covered', 'is_disused', 'is_abandoned', 'is_under_construction']);
 const inR = (f, bw) => !bw || (f >= bw[0] && f <= bw[1]);
@@ -84,7 +94,7 @@ for (const r of J.rails) {
   for (const s of S) {
     const f = s.d / L;
     let bad = false, br = false;
-    for (const [vals, bw] of r.fl) if (inR(f, bw)) { if (vals.some(v => BAD.has(v))) bad = true; if (vals.includes('is_bridge')) br = true; }
+    for (const [vals, bw] of r.fl) if (inR(f, bw)) { if (vals.some(v => BAD.has(v) && (v !== 'is_covered' || !inHouse(s.x, s.z, 3)))) bad = true; if (vals.includes('is_bridge')) br = true; }
     for (const [v, bw] of r.lv) if (v < 0 && inR(f, bw)) bad = true;
     s.st = bad ? -1 : br ? 1 : 0;
     if (s.st < 0) { inc('flag'); continue; }
@@ -234,16 +244,43 @@ for (const pl of J.platforms || []) {
   (PL[g] ||= []).push([P.flat().map(v => Math.round(v * 10)), tri, Math.round(Y * 10), edges.join(''), pl.covered ? 1 : 0, elev * 2 > ys.length ? 1 : 0]);
   inc('platform');
 }
+// 7) 선로 위 역 건물: [다각형(0.1 m), 삼각형, 바닥판 밑 높이, 지붕 높이, 기둥 자리(0.1 m), 땅 높이, 높이 추정]. 바닥판은 안을 지나는 선로 중 가장 높은 곳 + 7.8 m
+//    (전차선 조가선 6.6 m 위, 추정). 지붕은 청크 높이(땅 + h), 바닥판 + 4 m보다 낮으면 올리고 추정 표시. 기둥은 긴 축 12 m 격자와 꼭짓점 안쪽, 선로 3.2 m 안은 뺀다
+const HS = {};
+for (const h of HOUSES) {
+  const P = h.P, n = P.length / 2;
+  let g = 0; for (let i = 0; i < n; i++) g += heightAt(P[i * 2], P[i * 2 + 1]); g /= n;
+  let ty = -Infinity;
+  for (const pts of tracks) for (const s of pts) if (s.x >= h.x0 && s.x <= h.x1 && s.z >= h.z0 && s.z <= h.z1 && pipF(s.x, s.z, P)) ty = Math.max(ty, s.y);
+  if (!Number.isFinite(ty)) { inc('houseNoTrack'); continue; }
+  const deck = ty + 7.8, top0 = g + h.h, top = Math.max(top0, deck + 4), est = top > top0 + .05 ? 1 : 0;
+  const tri = earcut(P); if (!tri.length) { inc('houseTri'); continue; }
+  let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += P[i * 2]; cz += P[i * 2 + 1]; } cx /= n; cz /= n;
+  let sxx = 0, sxz = 0, szz = 0; for (let i = 0; i < n; i++) { const dx = P[i * 2] - cx, dz = P[i * 2 + 1] - cz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
+  const th = .5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th);
+  const cand = [];
+  for (let a = -400; a <= 400; a += 12) for (let b = -400; b <= 400; b += 12) { const x = cx + ux * a - uz * b, z = cz + uz * a + ux * b; if (x > h.x0 && x < h.x1 && z > h.z0 && z < h.z1 && pipF(x, z, P) && edgeDist(x, z, P) > 1.5) cand.push([x, z]); }
+  for (let i = 0; i < n; i++) {
+    const j = (i + n - 1) % n, k = (i + 1) % n, x = P[i * 2], z = P[i * 2 + 1];
+    const mx = (P[j * 2] + P[k * 2]) / 2 - x, mz = (P[j * 2 + 1] + P[k * 2 + 1]) / 2 - z, L = Math.hypot(mx, mz) || 1;
+    for (const sd of [1, -1]) { const qx = x + mx / L * .8 * sd, qz = z + mz / L * .8 * sd; if (pipF(qx, qz, P)) { cand.push([qx, qz]); break; } }
+  }
+  const cols = [];
+  for (const [x, z] of cand) if (!nearTrack(x, z, 3.2)) { if (cols.some((c, i) => !(i & 1) && Math.hypot(c - x * 10, cols[i + 1] - z * 10) < 40)) continue; cols.push(Math.round(x * 10), Math.round(z * 10)); }
+  const gk2 = Math.floor(cx / 1000) + ',' + Math.floor(cz / 1000);
+  (HS[gk2] ||= []).push([P.map(v => Math.round(v * 10)), tri, Math.round(deck * 10), Math.round(top * 10), cols, Math.round(g * 10), est]);
+  inc('stationHouse');
+}
 const sortObj = o => Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]]));
 // k: 서울 밖 전국 타일 목록(build-korea-railways.mjs가 채움), 그대로 둔다
 const prevK = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')).k : undefined;
 // 4 km 타일(public/rail/s_{gx}_{gz}.json, 안은 1 km 칸 그대로)로 나눠 런타임이 근처만 받는다. 목록은 railways.json s
 const TD = path.join(ROOT, 'public/rail'), tiles = new Map();
-for (const [f, O] of [['t', T], ['m', M], ['p', PL]]) for (const k of Object.keys(O)) {
+for (const [f, O] of [['t', T], ['m', M], ['p', PL], ['h', HS]]) for (const k of Object.keys(O)) {
   const [gx, gz] = k.split(',').map(Number), tk = Math.floor(gx / 4) + '_' + Math.floor(gz / 4);
-  const e = tiles.get(tk) || tiles.set(tk, { t: {}, m: {}, p: {} }).get(tk); e[f][k] = O[k];
+  const e = tiles.get(tk) || tiles.set(tk, { t: {}, m: {}, p: {}, h: {} }).get(tk); e[f][k] = O[k];
 }
-const tkeys = [...tiles.keys()].sort(), want = new Map(tkeys.map(k => { const e = tiles.get(k); return [`s_${k}.json`, JSON.stringify({ t: sortObj(e.t), m: sortObj(e.m), p: sortObj(e.p) })]; }));
+const tkeys = [...tiles.keys()].sort(), want = new Map(tkeys.map(k => { const e = tiles.get(k); return [`s_${k}.json`, JSON.stringify({ t: sortObj(e.t), m: sortObj(e.m), p: sortObj(e.p), ...(Object.keys(e.h).length ? { h: sortObj(e.h) } : {}) })]; }));
 const out = JSON.stringify({ src: 'OSM via Overture ' + J.release + ' (ODbL); viaduct heights, mast est=1 estimated; Seoul tiles in public/rail', s: tkeys.flatMap(k => k.split('_').map(Number)), ...(prevK ? { k: prevK } : {}) });
 let len = 0; for (const p of tracks) len += p[p.length - 1].d - p[0].d;
 console.log('[railways]', JSON.stringify(st), `조각 ${tracks.length}, 길이 ${(len / 1000).toFixed(1)} km, 고가 점 ${tracks.flat().filter(s => s.st === 1).length}, 타일 ${tkeys.length}`);
