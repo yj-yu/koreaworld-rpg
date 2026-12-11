@@ -229,11 +229,11 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     if (!scene || !grid.size && !inT) return;
     if (full) { ims = []; scene.traverse(o => { if (o.isInstancedMesh) ims.push(o); }); }
     const t0 = performance.now();
-    // 인스턴스가 많은 메시(원거리 상자 2만여 개 등) 하나를 한 번에 훑으면 17 ms까지 걸려, 512개마다 시간을 보고 넘으면 다음 호출에서 이어 간다
+    // 인스턴스가 많은 메시(원거리 상자 2만여 개 등) 하나를 한 번에 훑으면 17 ms까지 걸려, 64개마다 시간을 보고 넘으면 다음 호출에서 이어 간다
     const scan = (o, i, v) => {
       const im = o.instanceMatrix, a = im.array, e = o.matrixWorld.elements;
       for (; i < o.count; i++) {
-        if ((i & 511) === 511 && performance.now() - t0 > 4) { cur = { o, i, v }; return false; }
+        if ((i & 63) === 63 && performance.now() - t0 > 4) { cur = { o, i, v }; return false; }
         const k = i * 16, x = a[k + 12], y = a[k + 13], z = a[k + 14], wx = e[0] * x + e[4] * y + e[8] * z + e[12], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
         if (!a[k] && !a[k + 1] && !a[k + 2]) continue;
         if (rampY(wx, wz, Infinity) < Infinity || (inT && segY(inT.G, wx, wz) != null)) { for (let j = 0; j < 11; j++) a[k + j] = 0; if (im.version === v) im.needsUpdate = true, v++; else im.needsUpdate = true; }
