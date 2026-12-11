@@ -1,0 +1,13 @@
+{
+  "id": "hongseong-gosansa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Gosan Temple, Hongseong (홍성 고산사 삼층석탑)",
+  "files": ["models/heroes/hongseong-gosansa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.53733, 36.545033],
+  "notes": "Original Blender geometry in meters, +Y up, with Y=0 at the center of the footing and local +Z toward the modeled courtyard approach. The Korea Heritage Service identifies the pagoda at Gosan Temple (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=3413404190000). The WGS84 coordinate is the provisional temple facility pin (https://nagaja.kr/place/125901). The 25 December 2020 photo sequence and interpretive sign show the broad pedestal cap, separate roof and body stones, three soffit courses, a sharply reduced second body and two surviving crown shapes (https://sajin365.net/2838). Visitor records report 2.18 m and 2.19 m overall (https://kelim.tistory.com/15714698 and https://twj4689.tistory.com/3331), with the measurement endpoints unspecified. The 1.28 x 2.19 x 1.28 m model treats the 2.19 m height as inclusive of the pale footing. Footing span, roof spans of 0.87/0.76/0.59 m, support rise and wear are visual estimates. Blender renders and reimported bounds, eave and soffit measurements verified the silhouette and three courses. The latest referenced photos guide the roof and crown profiles. Carvings, the footing seams and precise weathering are simplified or omitted. Keep unplaced pending footing-center, grade and face-bearing checks. See audit/regional-landmarks/hongseong-gosansa-pagoda.md."
+}
