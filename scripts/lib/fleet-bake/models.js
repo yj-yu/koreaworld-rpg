@@ -64,16 +64,16 @@ function part(g,name,s,pivot=[0,0,0]){
 }
 // A recessed rim and separate tread shoulder preserve the tyre profile without individual lug meshes.
 function wheel(s,x,y,z,r,thick,side,style){
-  const n=style==="roadster"?20:style==="cybertruck"?10:style==="grandeur"?18:16,rx=x+side*(thick/2+.002), ring=(xx,rr,i)=>[xx,y+rr*Math.sin(i*Math.PI*2/n),z+rr*Math.cos(i*Math.PI*2/n)];
+  const n=style==="roadster"?20:style==="pickup_ev"?10:style==="sedan_l"?18:16,rx=x+side*(thick/2+.002), ring=(xx,rr,i)=>[xx,y+rr*Math.sin(i*Math.PI*2/n),z+rr*Math.cos(i*Math.PI*2/n)];
   for(let i=0;i<n;i++){
     const j=i+1,inner=x-side*thick/2,mid=rx-side*.025;
     quad(s,0x202328,ring(inner,r*.96,i),ring(inner,r*.96,j),ring(mid,r,j),ring(mid,r,i));
     quad(s,0x303238,ring(mid,r,i),ring(mid,r,j),ring(rx,r*.91,j),ring(rx,r*.91,i));
     quad(s,0x25282d,ring(rx,r*.91,i),ring(rx,r*.91,j),ring(rx,r*.66,j),ring(rx,r*.66,i));
     quad(s,0xb6bec3,ring(rx+side*.002,r*.675,i),ring(rx+side*.002,r*.675,j),ring(rx+side*.002,r*.63,j),ring(rx+side*.002,r*.63,i));
-    const disk=style==="cybercab"?0xb99a65:style==="cybertruck"?0x30363b:style==="modely"?0x343b41:0x40484e;
+    const disk=style==="cab_2s"?0xb99a65:style==="pickup_ev"?0x30363b:style==="suv_ev"?0x343b41:0x40484e;
     tri(s,disk,[rx,y,z],ring(rx,r*.63,i),ring(rx,r*.63,j));
-    if(style==="ioniq5police")continue; // The cut aero spokes are part of its dedicated wheel face.
+    if(style==="police_ev")continue; // The cut aero spokes are part of its dedicated wheel face.
     if(style==="roadster"){
       if(i%4===0){
         const face=rx+side*.013;
@@ -82,15 +82,15 @@ function wheel(s,x,y,z,r,thick,side,style){
       }
       continue;
     }
-    if(style==="grandeur"||style==="sonata"||style==="ray"){
-      const split=style==="ray"?2:1;
+    if(style==="sedan_l"||style==="sedan_mid"||style==="kcar_box"){
+      const split=style==="kcar_box"?2:1;
       if(i%split===0){
         quad(s,0xa6b1ba,ring(rx+side*.005,r*.21,i),ring(rx+side*.005,r*.61,i+.43),ring(rx+side*.005,r*.58,i+1.01),ring(rx+side*.005,r*.22,i+.41));
       }
       continue;
     }
-    if(style!=="cybercab"&&i%2===0){
-      quad(s,style==="roadster"?0x777e83:style==="cybertruck"?0x454b51:0x9da6ac,ring(rx+side*.003,r*.18,i),ring(rx+side*.003,r*.61,i-.15),ring(rx+side*.003,r*.62,i+(style==="modely"?1.65:.82)),ring(rx+side*.003,r*.17,i+.47));
+    if(style!=="cab_2s"&&i%2===0){
+      quad(s,style==="roadster"?0x777e83:style==="pickup_ev"?0x454b51:0x9da6ac,ring(rx+side*.003,r*.18,i),ring(rx+side*.003,r*.61,i-.15),ring(rx+side*.003,r*.62,i+(style==="suv_ev"?1.65:.82)),ring(rx+side*.003,r*.17,i+.47));
     }
   }
 }
@@ -111,9 +111,9 @@ function human(s,x,y,z,i,bike){
   }
 }
 function seatOrder(id,n,i){
-  if(id==="pcx")return [0,i?-.32:.13];
+  if(id==="scooter_125")return [0,i?-.32:.13];
   if(i===0||i===1)return [i?-1:1,0];
-  if(id==="bongo")return [0,0];
+  if(id==="truck_1t")return [0,0];
   if(id==="shuttle")return [i%2?-1:1,Math.ceil((i-1)/2)];
   if(n===6)return [i%2?-1:1,Math.floor(i/2)];
   return [i===4?0:i===2?1:-1,1];
@@ -123,25 +123,28 @@ function seatList(id,spec,H,W,L){
   return Array.from({length:n},(_,i)=>{
     const [side,row]=seatOrder(id,n,i);
     if(id==="roadster")return [side*W*.46,.29,-.005*L];
-    if(id==="pcx")return [0,i?.83:.77,row];
+    if(id==="scooter_125")return [0,i?.83:.77,row];
     if(id==="shuttle")return [side*.56,.89, i===0?L-.8:i===1?L-2.15:L-1.62-row*.73];
-    const front=id==="bongo"?.52:id==="sl63"?-.09:.135;
-    const floor=id==="bongo"?.67:id==="sl63"?.29:H*.32;
-    return [side*W*(id==="bongo"?.60:.48),floor,L*(front-(n===6?.35:.42)*row)];
+    const front=id==="truck_1t"?.52:id==="roadster_open"?-.09:.135;
+    const floor=id==="truck_1t"?.67:id==="roadster_open"?.29:H*.32;
+    return [side*W*(id==="truck_1t"?.60:.48),floor,L*(front-(n===6?.35:.42)*row)];
   });
 }
 function shell(id,g,finish,spec){
   // finish "van": 중형 SUV 치수에 지붕을 뒤까지 높인 승합차(교통 전용 변형, 흰 차체), 단면은 박스형 경차처럼 짧은 보닛
-  const van=finish==="van";if(van)finish=0xf2f4f7;
-  const [base,belt,tail,back,crown,front,hood,frontAxle,rearAxle,R,roofWidth,tip]=van?[0,.56,-.97,-.93,-.1,.38,.72,.64,-.62,.36,.9,.55]:profiles[id];
-  const L=spec.length/2,W=spec.width/2,H=id==="bongo"?2.0:van?1.96:spec.height,B=H*belt;
+  // finish "amb": 같은 승합차에 지붕 경광등(빨강,파랑: 교통 셰이더 경광등 색 판별 값)과 옆 빨간 띠를 단 구급차
+  // finish "hatch"(kcar_box 키): 박스형 경차 치수(3.6 m)에 준중형 세단 얼굴,문을 쓰고 뒤를 짧게 깎은 소형 해치백(교통 전용 변형, 흰 차체)
+  const hatch=finish==="hatch";if(hatch){id="sedan_c";spec={...spec,height:1.45,seats:4};finish=0xf2f4f7;}
+  const amb=finish==="amb",van=amb||finish==="van";if(van)finish=0xf2f4f7;
+  const [base,belt,tail,back,crown,front,hood,frontAxle,rearAxle,R,roofWidth,tip]=van?[0,.56,-.97,-.93,-.1,.38,.72,.64,-.62,.36,.9,.55]:hatch?[0,.6,-.97,-.76,-.04,.2,.6,.66,-.68,.31,.78,.5]:profiles[id];
+  const L=spec.length/2,W=spec.width/2,H=id==="truck_1t"?2.0:van?1.96:spec.height,B=H*belt;
   // finish "open": 1톤 화물차 짐칸을 탑 대신 낮은 알루미늄 적재함(문짝 3면, 앞 보호대)으로 굽는다(교통 전용 변형, 흰 차체)
   // finish "pack": 쓰레기 압축 수거차(교통 전용 변형): 둥근 지붕 적재함과 뒤 투입구 문짝, 흰 차체
   const pack=finish==="pack",open=finish==="open",col=open||pack?0xf2f4f7:finish??base,s=shape(),windscreen=shape(),slots=seatList(id,spec,H,W,L);
   g.userData.wheelContact={front:frontAxle*L,rear:rearAxle*L,track:2*(W-.091)};
-  const style={truck:id==="bongo",boxy:["ray","sorento","tucson"].includes(id)};
-  const rocker=Math.max(.18,R*.64),frontDoor=hood-.025,rearDoor=id==="bongo"?tail+.025:Math.max(tail+.12,-.62);
-  const split=id==="ray"?-.12:id==="sorento"?-.04:-.035;
+  const style={truck:id==="truck_1t",boxy:["kcar_box","suv_mid","suv_c"].includes(id)};
+  const rocker=Math.max(.18,R*.64),frontDoor=hood-.025,rearDoor=id==="truck_1t"?tail+.025:Math.max(tail+.12,-.62);
+  const split=id==="kcar_box"?-.12:id==="suv_mid"?-.04:-.035;
   const twoDoor=style.truck;
   // y/width at the waist and roof are sampled by fixed body and moving door panels.
   const rearCrown=H*.964,frontCrown=H*.977;
@@ -161,7 +164,7 @@ function shell(id,g,finish,spec){
   for(let j=1;j<canopyCuts.length;j++){
     const a=canopyCuts[j-1],b=canopyCuts[j],i=stations.findIndex(p=>p[0]>=b),wind=i===1||i===4;
     const target=i===4?windscreen:s;
-    const paint=wind?glass:id==="ray"?0xc2c9bf:col;
+    const paint=wind?glass:id==="kcar_box"?0xc2c9bf:col;
     // Production windscreens wrap forward through the centre. The upper edge turns
     // into the roof header while the lower edge meets a curved, black cowl.
     const fractions=[-1,-.82,-.48,0,.48,.82,1];
@@ -225,7 +228,7 @@ function shell(id,g,finish,spec){
       const panel=d?d.panel:s;
       const coords=z=>{
         const w=width(z),h=top(z),bottom=Math.min(h-.07,low(z)),x=side*w;
-        const p=longitudinal(z),sculpt=id==="avante"||id==="tucson";
+        const p=longitudinal(z),sculpt=id==="sedan_c"||id==="suv_c";
         const crease=sculpt?Math.cos((z+.17)*6)*.18:0;
         const flare=.026*Math.max(...[rearAxle,frontAxle].map(a=>Math.exp(-((z-a)**2)/.030)));
         return [[x*(.913+flare),bottom,p],[x*.944+side*flare,bottom+(h-bottom)*(.40+crease),p],[x*(.965+flare),bottom+(h-bottom)*.66,p],[x*(.99+flare),h-.11,p],[x*.947,h,p]];
@@ -240,7 +243,7 @@ function shell(id,g,finish,spec){
       }
       if(mid>tail&&mid<hood){
         const glassSide=(z,f)=>{const [h,w]=cap(z),sag=style.boxy?.047:.07;return [side*(W*.947*(1-f)+w*f),B*(1-f)+(Math.max(B+.013,h-sag))*f,z*L];};
-        const pillar=mid<back-.10&&style.boxy||id==="ray"&&mid<-.71||id==="bongo"&&mid<.265;
+        const pillar=mid<back-.10&&style.boxy||id==="kcar_box"&&mid<-.71||id==="truck_1t"&&mid<.265;
         quad(panel,pillar?col:glass,glassSide(a,.03),glassSide(a,.96),glassSide(b,.96),glassSide(b,.03));
         for(let k=0;k<6;k++){
           const f=[.56,1,1,.56,1,.56][k];
@@ -250,9 +253,9 @@ function shell(id,g,finish,spec){
         for(const v of [pa,pb,qa,qb])v[0]+=side*.002;
         if(!pillar)quad(panel,0x49616e,pa,pb,qb,qa);
         const loA=glassSide(a,.02),loB=glassSide(b,.02),bot=p=>[p[0]+side*.007,p[1]-.024,p[2]];
-        quad(panel,id==="tucson"?chrome:windowEdge,loA,loB,bot(loB),bot(loA));
-        if(mid<back+.115&&mid>back-.04&&["grandeur","sorento","tucson"].includes(id))
-          quad(panel,id==="tucson"?chrome:col,glassSide(a,.015),glassSide(a,.968),glassSide(b,.968),glassSide(b,.015));
+        quad(panel,id==="suv_c"?chrome:windowEdge,loA,loB,bot(loB),bot(loA));
+        if(mid<back+.115&&mid>back-.04&&["sedan_l","suv_mid","suv_c"].includes(id))
+          quad(panel,id==="suv_c"?chrome:col,glassSide(a,.015),glassSide(a,.968),glassSide(b,.968),glassSide(b,.015));
       }
       if(!d||mid<tail||mid>hood)continue;
       if(!twoDoor&&Math.abs(a-split)<.0001){
@@ -272,18 +275,18 @@ function shell(id,g,finish,spec){
         }
       }
     }
-    if(id==="ray"&&side<0)beam(s,trim,[side*W, B-.084,rearDoor*L],[side*W,B-.084,tail*L+.04],.025);
-    if(!["bongo","ray"].includes(id)){
-      const z=id==="grandeur"?-.52:id==="tucson"?-.61:back+.04,q=cap(z),to=[side*q[1],q[0]-.058,z*L],from=[side*width(z-.07)*.948,B+.018,(z-.07)*L];
-      beam(s,id==="tucson"?chrome:windowEdge,from,to,id==="grandeur"?.065:.052);
+    if(id==="kcar_box"&&side<0)beam(s,trim,[side*W, B-.084,rearDoor*L],[side*W,B-.084,tail*L+.04],.025);
+    if(!["truck_1t","kcar_box"].includes(id)){
+      const z=id==="sedan_l"?-.52:id==="suv_c"?-.61:back+.04,q=cap(z),to=[side*q[1],q[0]-.058,z*L],from=[side*width(z-.07)*.948,B+.018,(z-.07)*L];
+      beam(s,id==="suv_c"?chrome:windowEdge,from,to,id==="sedan_l"?.065:.052);
     }
-    if(id!=="bongo"){
+    if(id!=="truck_1t"){
       for(const d of doors){
         // A different stamped character line on each door, following the actual panel when opened.
         const pts=[];
         for(let i=0;i<5;i++){
           const z=d.a+(d.b-d.a)*i/4,y=top(z),v=low(z),x=side*width(z);
-          const frac=id==="avante"?.56+.23*(1-Math.abs(z+.08)*1.7):id==="sorento"||id==="tucson"?.52:.72;
+          const frac=id==="sedan_c"?.56+.23*(1-Math.abs(z+.08)*1.7):id==="suv_mid"||id==="suv_c"?.52:.72;
           pts.push([x*.991,v+(y-v)*frac,z*L]);
         }
         for(let i=1;i<pts.length;i++){
@@ -311,7 +314,7 @@ function shell(id,g,finish,spec){
   for(const d of doorData){
     const mesh=part(g,"door-"+d.idx,d.panel,d.pivot);
     mesh.userData.side=d.side;
-    mesh.userData.mode=id==="ray"&&d.idx===3?"slide":"swing";
+    mesh.userData.mode=id==="kcar_box"&&d.idx===3?"slide":"swing";
   }
   // Closed bonnet and boot sections stop at the cabin; an open door reveals the cabin floor.
   for(let i=1;i<zz.length;i++){
@@ -338,13 +341,13 @@ function shell(id,g,finish,spec){
     const [y,w]=cap(hood);
     beam(s,trim,[side*w*.86,y+.011,(hood-.013)*L],[side*w*.21,y+.026,(hood-.045)*L],.020);
   }
-  slots.forEach(([x,y,z])=>cushion(s,x,y,z,spec.id==="bongo"?.34:W*.43));
+  slots.forEach(([x,y,z])=>cushion(s,x,y,z,spec.id==="truck_1t"?.34:W*.43));
   const [x,y,z]=slots[0];const radius=.148;
   for(let i=0;i<9;i++){
     const p=a=>[x+radius*Math.cos(a),y+.36+radius*Math.sin(a),z+.35+Math.sin(a)*.032];
     beam(s,trim,p(i*2*Math.PI/9),p((i+1)*2*Math.PI/9),.026);
   }
-  if(style.boxy&&id!=="ray")for(const side of [-1,1]){
+  if(style.boxy&&id!=="kcar_box")for(const side of [-1,1]){
     const x=side*W*.69,ends=[back+.063,crown,front-.075];
     for(let i=1;i<ends.length;i++){
       const a=ends[i-1],b=ends[i],roof=z=>cap(z)[0]-.026;
@@ -357,7 +360,7 @@ function shell(id,g,finish,spec){
   }
   if(style.boxy){
     // A pressed lip follows the top of the tailgate, with curved corners flush against the roof.
-    const colors=id==="ray"?col:rgb(col).clone().multiplyScalar(.78).getHex();
+    const colors=id==="kcar_box"?col:rgb(col).clone().multiplyScalar(.78).getHex();
     const xEnd=cap(back)[1]*.99,sag=.044,z=back*L;
     for(let i=0;i<6;i++){
       const a=-1+i/3,b=a+1/3;
@@ -383,7 +386,7 @@ function shell(id,g,finish,spec){
       beam(s,col,va,vb,.021);
     }
   }
-  if(id==="bongo"){
+  if(id==="truck_1t"){
     (open?openBed:pack?packer:cargo)(s,W,L,H);
     box(s,0x31383e,0,.51,-L*.32,W*1.2,.19,L*1.28);
     for(const side of [-1,1]){
@@ -391,20 +394,21 @@ function shell(id,g,finish,spec){
       box(s,0x7d8284,side*W*.77,.46,-.38,.22,.29,.54);
     }
   }
-  if(id==="sonata"){box(s,0xf6df92,0,H+.072,-.04,.42,.135,.18);box(s,trim,0,H+.02,-.04,.46,.04,.21);}
+  if(amb){box(s,0xcb1919,-.3,H+.07,.1,.5,.12,.26);box(s,0x2759c4,.3,H+.07,.1,.5,.12,.26);for(const side of [-1,1])box(s,0xd52b2b,side*(W+.004),B-.05,-.3,.012,.14,3);}
+  if(id==="sedan_mid"){box(s,0xf6df92,0,H+.072,-.04,.42,.135,.18);box(s,trim,0,H+.02,-.04,.46,.04,.21);}
   part(g,"body",s);return slots;
 }
-const koreanCars=new Set(["avante","tucson","grandeur","sorento","ray","sonata","bongo"]);
+const koreanCars=new Set(["sedan_c","suv_c","sedan_l","suv_mid","kcar_box","sedan_mid","truck_1t"]);
 // Each fascia is drawn in its own orthographic front elevation, then formed around the
 // convex bumper. Thin lenses, radiator openings, intake vanes and the plated rims all
 // have separate depths. This preserves the identity at oblique angles with a single material.
 function koreanFascia(id,s,W,L,h,t,paint){
   const dark=0x161a1f, graphite=0x373d43, smoke=0x53616d, sil=0x9fadb6, ice=0xe5f4fd;
-  const square=["ray","tucson","sorento"].includes(id);
+  const square=["kcar_box","suv_c","suv_mid"].includes(id);
   let back=false,depth=.043;
   const point=(x,y)=>{
     const sign=back?-1:1,top=back?t:h;
-    const bow=(square?.095:.16)*Math.min(1,Math.abs(x)/(.947*(square?.935:id==="bongo"?.955:.893)))**3;
+    const bow=(square?.095:.16)*Math.min(1,Math.abs(x)/(.947*(square?.935:id==="truck_1t"?.955:.893)))**3;
     return [x*W,y*top,sign*(L-bow+depth)];
   };
   function polygon(c,points){
@@ -465,7 +469,7 @@ function koreanFascia(id,s,W,L,h,t,paint){
     }
     depth-=.023;
   }
-  if(id==="avante"){
+  if(id==="sedan_c"){
     // Upper brow and dark corner pods read independently of the trapezoid below.
     band(0x253044,-.79,.79,.845,.881,.013);
     grille(.77,.30,.752,"vanes");
@@ -477,7 +481,7 @@ function koreanFascia(id,s,W,L,h,t,paint){
       flank(k,paint,[[.56,.30],[.83,.31],[.84,.49],[.69,.49]],.042);
     });
     plate(.55);
-  }else if(id==="grandeur"){
+  }else if(id==="sedan_l"){
     // Wide oval diamond intake, low bright lip and uninterrupted horizon lamp.
     const limit=x=>Math.max(0,(Math.abs(x)-.69)/.15)**2;
     band(sil,-.85,.85,x=>.26+.115*limit(x),x=>.751-.122*limit(x),.008);
@@ -485,7 +489,7 @@ function koreanFascia(id,s,W,L,h,t,paint){
     band(dark,-.86,.86,x=>.852+.035*limit(x),x=>.896+.035*limit(x),.017);
     trace(ice,[[-.86,.912],[-.61,.866],[0,.858],[.61,.866],[.86,.912]],.021,.038);
     plate(.51);
-  }else if(id==="sonata"){
+  }else if(id==="sedan_mid"){
     trace(windowEdge,[[-.91,.97],[-.71,.91],[0,.873],[.71,.91],[.91,.97]],.037,.023);
     trace(ice,[[-.91,.97],[-.71,.91],[0,.873],[.71,.91],[.91,.97]],.018,.043);
     grille(.77,.29,.79,"vanes");
@@ -495,7 +499,7 @@ function koreanFascia(id,s,W,L,h,t,paint){
       trace(sil,[[k*.57,.78],[k*.73,.45],[k*.835,.329]],.039,.063);
       flank(k,paint,[[.62,.314],[.85,.30],[.88,.35],[.72,.438]],.055);
     });plate(.57,true);
-  }else if(id==="tucson"){
+  }else if(id==="suv_c"){
     // Long body-colour plinth above the skid plate, DRLs turning vertically at the corners.
     band(0x453f38,-.85,.85,.844,.875,.015);
     band(0x605f58,-.81,.81,.740,.760,.017);
@@ -507,7 +511,7 @@ function koreanFascia(id,s,W,L,h,t,paint){
       flank(k,sil,[[.49,.56],[.77,.56],[.84,.337],[.69,.352],[.61,.462]],.048);
       flank(k,0x38434c,[[.72,.595],[.82,.642],[.806,.49],[.72,.484]],.058);
     });plate(.59);
-  }else if(id==="sorento"){
+  }else if(id==="suv_mid"){
     grille(.73,.59,.894,"mesh");
     grille(.63,.27,.47,"vanes");
     mirrored(k=>{
@@ -516,7 +520,7 @@ function koreanFascia(id,s,W,L,h,t,paint){
       lamps(k,[[.43,.887],[.799,.898],[.793,.555],[.757,.494]],.030);
       flank(k,sil,[[.44,.28],[.78,.288],[.81,.416],[.70,.405],[.655,.344],[.47,.339]],.045);
     });plate(.52);
-  }else if(id==="ray"){
+  }else if(id==="kcar_box"){
     // Rounded blank upper panel and two separate graphite, C-shaped lamp housings.
     const v=x=>Math.max(0,(Math.abs(x)-.46)/.18);
     band(0x373e40,-.67,.67,x=>.611+.038*v(x),x=>.898-.026*v(x),.015);
@@ -530,7 +534,7 @@ function koreanFascia(id,s,W,L,h,t,paint){
     });
     grille(.71,.28,.466,"mesh");plate(.535);
   }else{
-    // Bongo's narrow cab face, tall wrapped lenses and full-width grey bumper.
+    // The 1-ton truck's narrow cab face, tall wrapped lenses and full-width grey bumper.
     band(0x747a7c,-.88,.88,.29,.456,.02);
     grille(.49,.456,.61,"vanes");
     mirrored(k=>{
@@ -543,10 +547,10 @@ function koreanFascia(id,s,W,L,h,t,paint){
   }
   // No maker badges: real brand emblems are left off the stamped face.
   function badge(){}
-  badge(id==="ray"?.78:id==="bongo"?.80:.962);
+  badge(id==="kcar_box"?.78:id==="truck_1t"?.80:.962);
   back=true;depth=.038;
-  if(id==="bongo")return;
-  if(id==="ray"){
+  if(id==="truck_1t")return;
+  if(id==="kcar_box"){
     mirrored(k=>{
       flank(k,0x292b31,[[.59,.99],[.81,.98],[.90,.90],[.89,.77],[.81,.60],[.60,.59]],.018);
       const hook=[[.61,.95],[.74,.95],[.781,.916],[.781,.669],[.744,.624],[.61,.624]];
@@ -554,7 +558,7 @@ function koreanFascia(id,s,W,L,h,t,paint){
       for(const y of [.66,.826])flank(k,0xa82e35,[[.633,y],[.716,y],[.731,y+.081],[.638,y+.081]],.044);
       for(const y of [.757,.782])trace(sil,[[k*.603,y],[k*.81,y],[k*.856,y+.014]],.014,.052);
     });
-  }else if(id==="sorento"){
+  }else if(id==="suv_mid"){
     mirrored(k=>{
       flank(k,0x392c34,[[.56,.979],[.83,.968],[.858,.938],[.851,.61],[.76,.60],[.75,.872],[.686,.87],[.68,.591],[.59,.595]],.024);
       trace(red,[[k*.60,.945],[k*.676,.934],[k*.672,.619]],.032,.051);
@@ -562,22 +566,22 @@ function koreanFascia(id,s,W,L,h,t,paint){
     });
     band(0x3c4145,-.83,.83,.29,.37,.022);
     band(sil,-.72,.72,.295,.319,.035);
-  }else if(id==="tucson"||id==="avante"){
+  }else if(id==="suv_c"||id==="sedan_c"){
     mirrored(k=>{
-      const x=id==="avante"?.70:.74;
+      const x=id==="sedan_c"?.70:.74;
       flank(k,0x452d33,[[x-.11,.94],[x+.10,.92],[x+.105,.66],[x+.015,.583],[x-.06,.65]],.012);
       trace(red,[[k*(x-.07),.92],[k*(x+.066),.904],[k*(x+.059),.641]],.037,.04);
     });
   }else{
     trace(0x482c32,[[-.84,.89],[-.72,.84],[0,.817],[.72,.84],[.84,.89]],.063,.018);
     trace(red,[[-.84,.89],[-.72,.84],[0,.817],[.72,.84],[.84,.89]],.026,.043);
-    if(id==="sonata")mirrored(k=>trace(red,[[k*.79,.868],[k*.79,.686]],.031,.04));
+    if(id==="sedan_mid")mirrored(k=>trace(red,[[k*.79,.868],[k*.79,.686]],.031,.04));
   }
   // The tailgate recess, low reflectors and badge should still read at a rear quarter angle.
-  badge(id==="grandeur"||id==="sonata"?.739:.858);
+  badge(id==="sedan_l"||id==="sedan_mid"?.739:.858);
   if(square)band(graphite,-.272,.272,.47,.641,.016);
   mirrored(k=>trace(0x9b3034,[[k*.66,.343],[k*.80,.350]],.020,.042));
-  plate(.57,id==="sonata");
+  plate(.57,id==="sedan_mid");
 }
 function cargo(s,W,L,H){
   const front=.19*L,rear=-.985*L,low=.83,top=2.54,z=(front+rear)/2,d=front-rear;
@@ -675,7 +679,7 @@ function scooter(g,spec,finish){
     loft(s,paint,sections);
   };
   for(const z of [-.66,.655]){
-    for(const side of [-1,1])wheel(s,side*.036,.252,z,.252,.08,side,"pcx");
+    for(const side of [-1,1])wheel(s,side*.036,.252,z,.252,.08,side,"scooter_125");
   }
   pod(col,[[-.89,.10,.47,.18],[-.64,.216,.40,.31],[-.23,.221,.30,.39],[.04,.17,.22,.21],[.38,.20,.23,.26],[.55,.185,.40,.43],[.69,.13,.58,.24]]);
   pod(trim,[[-.77,.12,.73,.07],[-.56,.184,.76,.092],[-.32,.193,.71,.096],[-.18,.171,.66,.10],[.07,.14,.67,.075]]);
@@ -686,7 +690,7 @@ function scooter(g,spec,finish){
     panel(col,[[.17,.80,.65],[.241,.78,.53],[.237,.59,.36],[.18,.41,.12],[.164,.56,.42]]);
     panel(trim,[[.183,.535,.39],[.168,.33,.26],[.169,.29,-.24],[.188,.37,-.28]]);
     beam(s,0x34383d,[side*.18,.342,.22],[side*.20,.35,-.24],.044);
-    // PCX's pair of swept lamp buckets is proud of the front cowl, with a
+    // The 125cc scooter's pair of swept lamp buckets is proud of the front cowl, with a
     // dark rim around each reflector, a divided projector and a two-stroke DRL.
     const nose=(x,y,d=0)=>[x,y,.808-.148*(x/.23)**2+d];
     const lens=(color,coords,d)=>panel(color,coords.map(([x,y])=>nose(x,y,d)));
@@ -714,7 +718,7 @@ function scooter(g,spec,finish){
   beam(s,chrome,[.156,.45,-.75],[.161,.366,-.52],.073);
   pod(0x34383e,[[-.87,.077,.30,.075],[-.39,.085,.25,.14],[-.25,.04,.29,.065]]);
   if(dl){box(s,0x3a3e42,0,.83,-.74,.32,.04,.36);for(const side of [-1,1])beam(s,0x3a3e42,[side*.14,.83,-.58],[side*.13,.62,-.78],.025);box(s,col,0,1.05,-.76,.44,.40,.42);box(s,trim,0,1.26,-.76,.46,.03,.44);box(s,0xe9d36a,0,1.06,-.972,.30,.08,.006);}
-  part(g,"body",s);return seatList("pcx",spec,spec.height,spec.width/2,spec.length/2);
+  part(g,"body",s);return seatList("scooter_125",spec,spec.height,spec.width/2,spec.length/2);
 }
 // Smooth small changes of panel curvature while retaining the stamped creases. Shared
 // vertices are grouped once per vehicle; frames and narrow lamp strips keep sharp normals.
@@ -758,8 +762,8 @@ function paintNormals(model){
 // 경광등은 em-red, em-blue 이름의 별도 부품이라 런타임이 번갈아 켜고 끈다.
 const emRed=0xff2a2a,emBlue=0x2a6bff;
 function ambulance(g,spec){
-  const slots=shell("bongo",g,0xf4f5f6,specs.bongo);
-  const L=specs.bongo.length/2,W=specs.bongo.width/2,s=shape(),r=shape(),b=shape();
+  const slots=shell("truck_1t",g,0xf4f5f6,specs.truck_1t);
+  const L=specs.truck_1t.length/2,W=specs.truck_1t.width/2,s=shape(),r=shape(),b=shape();
   const front=.19*L,rear=-.985*L,z=(front+rear)/2,d=front-rear;
   for(const side of [-1,1]){
     box(s,0xd7262e,side*(W+.016),1.42,z,.02,.20,d*.98);                 // 빨간 띠
@@ -809,7 +813,7 @@ function firetruck(g,spec){
   return [[-W*.5,.95,(cabF+cabR)/2+.1],[W*.5,.95,(cabF+cabR)/2+.1]];
 }
 // Keep the patrol, doors and beacons usable while the detailed exterior downloads.
-const policeID="ioniq5police",pendingPolice=new Set(),fleetScript=globalThis.document?.currentScript?.src;
+const policeID="police_ev",pendingPolice=new Set(),fleetScript=globalThis.document?.currentScript?.src;
 let loadingPolice=false,retryDelay=1000;
 function template(id,finish){
   const spec=specs[id];if(!spec)throw new RangeError("Unknown campus vehicle "+id);
@@ -817,14 +821,14 @@ function template(id,finish){
   root=new T.Group();root.name=id;root.userData.fleetId=id;
   let slots;
   if(id==="shuttle")slots=shuttle(root,spec,finish);
-  else if(id==="pcx")slots=scooter(root,spec,finish);
+  else if(id==="scooter_125")slots=scooter(root,spec,finish);
   else if(id==="ambulance")slots=ambulance(root,spec);
   else if(id==="firetruck")slots=firetruck(root,spec);
   else if(id===policeID)slots=FleetPoliceModel.build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList});
   else if(koreanCars.has(id))slots=shell(id,root,finish,spec);
   else slots=FleetDetails.build(id,root,spec,finish,{shape,tri,quad,beam,box,part,wheel,cushion,seatList});
   root.userData.seats=slots;
-  if(id!=="shuttle"&&id!=="cybertruck")paintNormals(root);
+  if(id!=="shuttle"&&id!=="pickup_ev")paintNormals(root);
   root.traverse(o=>{if(o.isMesh)o.userData.sharedGeo=true;});
   cache.set(key,root);return root;
 }
@@ -842,7 +846,7 @@ function batchDoorDamage(root,damaged){
 function create(id,finish,batchDoors=false){
   const source=template(id,finish),model=source.clone(true);
   // Police door decals move on their named parent and the patrol can upgrade in flight.
-  if(batchDoors&&id!==policeID&&id!=="pcx"){
+  if(batchDoors&&id!==policeID&&id!=="scooter_125"){
     const r=rig(model);r.restModel=source;
     if(prepareDoorBatch)prepareDoorBatch(r);
     else if(typeof WeakRef==="function")waitingDoors.push(new WeakRef(r));
@@ -896,19 +900,19 @@ function rig(root){
   return record;
 }
 function doorIndex(id,index){
-  if(id==="bongo"&&index===2)return 1;
-  if(id==="sl63"||id==="roadster"||id==="cybercab")return index%2;
-  if(id==="sorento"&&index>=4)return 2+index%2;
+  if(id==="truck_1t"&&index===2)return 1;
+  if(id==="roadster_open"||id==="roadster"||id==="cab_2s")return index%2;
+  if(id==="suv_mid"&&index>=4)return 2+index%2;
   return index>3?3:index;
 }
-// Different seats can share a physical door, particularly in the shuttle and the Bongo.
+// Different seats can share a physical door, particularly in the shuttle and the 1-ton truck.
 function doorKey(root,index){
-  const r=rig(root);if(!r||r.id==="pcx")return null;
+  const r=rig(root);if(!r||r.id==="scooter_125")return null;
   return r.id==="shuttle"?Number(index>=10):doorIndex(r.id,index);
 }
 // A dihedral hinge rotates about a fixed, tilted pin at the foot of the A-pillar.
 const wingAxes={
-  cybercab:[1,-1].map(side=>new T.Vector3(.71,-side*.58,side*.13).normalize()),
+  cab_2s:[1,-1].map(side=>new T.Vector3(.71,-side*.58,side*.13).normalize()),
   roadster:[1,-1].map(side=>new T.Vector3(.91,-side*.46,side*.15).normalize())
 };
 function door(root,index,fraction){
@@ -930,7 +934,7 @@ function door(root,index,fraction){
     p.userData.rest??=p.position.toArray();p.position.x=p.userData.rest[0]+side*Math.min(1,f*5)*.077;
     p.position.z=p.userData.rest[2]-.83*f;
   }else if(p.userData.mode==="butterfly"){
-    p.quaternion.setFromAxisAngle(wingAxes[r.id][side>0?0:1],f*(r.id==="cybercab"?1.30:1.36));
+    p.quaternion.setFromAxisAngle(wingAxes[r.id][side>0?0:1],f*(r.id==="cab_2s"?1.30:1.36));
   }else p.rotation.y=-side*f*1.12;
 }
 function seat(root,index=0){
@@ -940,11 +944,11 @@ function entry(root,index=0){
   const r=rig(root);if(!r)return null;
   const spec=specs[r.id],w=spec.width/2;
   if(r.id==="shuttle"){const [a,b]=FleetShuttle.gates[index>=10?1:0];return new T.Vector3(-1.47,.29,(a+b)/2);}
-  if(r.id==="pcx")return new T.Vector3(w+.21,0,index?-.30:.11);
+  if(r.id==="scooter_125")return new T.Vector3(w+.21,0,index?-.30:.11);
   const p=r.parts.get("door-"+doorIndex(r.id,index));if(!p)return null;
   if(p.userData.mode==="butterfly")return new T.Vector3(p.userData.side*(w+.33),0,seat(root,index).z);
   const hinge=p.userData.rest||template(r.id).getObjectByName(p.name).position.toArray();
-  return new T.Vector3(p.userData.side*(w+.24),0,hinge[2]-(r.id==="bongo"?.52:.61));
+  return new T.Vector3(p.userData.side*(w+.24),0,hinge[2]-(r.id==="truck_1t"?.52:.61));
 }
 function roof(root,fraction){
   const r=rig(root),p=r?.parts.get("soft-top");if(!p)return;
@@ -975,9 +979,9 @@ function occupant(root,index,visible){
   const r=rig(root),p=seat(root,index);if(!r||!p)return;
   const key="occupant-"+index;let m=r.parts.get(key);
   if(!m&&visible){
-    const typ=(r.id==="pcx"?"bike":"car")+":"+index%4;
+    const typ=(r.id==="scooter_125"?"bike":"car")+":"+index%4;
     if(!occupantModels.has(typ)){
-      const s=shape();human(s,0,0,0,index,r.id==="pcx");occupantModels.set(typ,geometry(s));
+      const s=shape();human(s,0,0,0,index,r.id==="scooter_125");occupantModels.set(typ,geometry(s));
     }
     m=new T.Mesh(occupantModels.get(typ),surface);m.name=key;m.position.copy(p);m.castShadow=true;m.userData.pillion=true;
     r.model.add(m);r.parts.set(key,m);

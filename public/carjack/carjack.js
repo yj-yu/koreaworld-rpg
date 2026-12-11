@@ -306,7 +306,7 @@ export function createCarjack(g) {
   }
   function swapIn(j) {
     // 교통 인스턴스 차를 지우고(다음 프레임에 먼 곳에 다시 생김) 같은 자리에 플레이어 차를 같은 모델로 놓는다
-    const F = fl(), k = j.ag.kind, id = (k === 'ambulance' || k === 'firetruck') && specOf(k) ? k : specOf(j.ag.model) ? j.ag.model : 'avante';
+    const F = fl(), k = j.ag.kind, id = (k === 'ambulance' || k === 'firetruck') && specOf(k) ? k : specOf(j.ag.model) ? j.ag.model : 'sedan_c';
     C.pos.set(j.cx, j.cy, j.cz); C.yaw = j.yaw + PI; C.speed = 0; C.pitch = C.roll = 0;
     F.selectVehicle(id, true); dressAs(j.ag);
     j.ag.respawn = 1; j.ag.motion[2] = 0; j.swapped = true; j.spec = curSpec();
@@ -685,7 +685,7 @@ export function createCarjack(g) {
     taxi = null; if (beacon) beacon.visible = false; if (msg) toast(msg); taxiT = 6;
   }
   function stepTaxi(dt) {
-    const isTaxi = st.mode === 'drive' && fl()?.currentId === 'sonata' && !C.raceMode;
+    const isTaxi = st.mode === 'drive' && fl()?.currentId === 'sedan_mid' && !C.raceMode;
     if (!isTaxi) { if (taxi) taxiEnd(taxi.onboard ? '🚕 손님이 화를 내며 내렸습니다' : ''); return; }
     const spd = abs(C.speed);
     if (!taxi) {
