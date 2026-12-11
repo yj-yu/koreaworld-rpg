@@ -221,12 +221,13 @@ function placeIntersectionHeads(cx, cz, ang0, spanM, major4Way, clearFn, out = [
   return out;
 }
 
-export function buildRoadGraph(mapRoads, places, zones, mapOW) {
+export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW) {
   const roads = [], rOW = [], cellTouch = new Map(), nodes = [], nodeGrid = new Map(), edges = [];
   const pushMap = (m, k, ...v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(...v); };
   const kF = (x, z, s) => cellKey(Mfloor(x / s), Mfloor(z / s)), k4 = (x, z) => cellKey(Mround(x / 4), Mround(z / 4));
   (mapRoads || []).forEach((r, i) => { if (r[0] <= 4 && r.length >= 6) {
-    roads.push(r); rOW.push(mapOW?.[i]);
+    // 일방 선의 지도 폭이 등급 기본값(18,22m)이라 실제 청크 차도보다 넓은 곳은 청크 폭(manifest.mapW)을 쓴다(고가 램프 등).
+    roads.push(mapW?.[i] ? [r[0], mapW[i], ...r.slice(2)] : r); rOW.push(mapOW?.[i]);
     const seen = new Set();
     for (let i = 2; i + 1 < r.length; i += 2) { const k = k4(r[i], r[i + 1]); if (!seen.has(k)) { seen.add(k); cellTouch.set(k, (cellTouch.get(k) || 0) + 1); } }
   } });
@@ -271,6 +272,11 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW) {
   });
   const pushPair = (u, v, cls, w, arr, ow) => {
     if (u === v || arr.length < 4) return;
+    // 30m 안에서 되돌아가는(130도 넘게 꺾이는) 꼭짓점이 있는 구간은 지도 선 오류(교차로 고리 등)라 차가 서로 겹쳐 달리므로 뺀다.
+    for (let i = 2; i + 3 < arr.length; i += 2) {
+      const ax = arr[i] - arr[i - 2], az = arr[i + 1] - arr[i - 1], bx = arr[i + 2] - arr[i], bz = arr[i + 3] - arr[i + 1], la = Mhypot(ax, az), lb = Mhypot(bx, bz);
+      if (ax * bx + az * bz < -0.64 * la * lb && Mmin(la, lb) < 30) return;
+    }
     const pts = new Float32Array(arr), h = classifyHanEdge(pts);
     if (h === 2) { maskedHanEdges += 2; return; }
     const n = arr.length, rev = new Float32Array(n);
@@ -463,7 +469,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   if (onToast) wanted.setToast(onToast);
   const breakables = createBreakables({ scene, st, onHit: spd => st?.car?.onHit?.(Math.min(6, spd * 0.3)) });
   const lowSpec = !!isLowSpec?.();
-  const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones, manifest?.mapOW);
+  const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones, manifest?.mapOW, manifest?.mapW);
   if (TM.help) globalThis.__game?.ui?.addHelp?.(...TM.help);
   const { nodes, edges, lights, busStops, edgeBuckets } = graph, ROAD_SURF_Y = TM.roadY || [];
   const motionFields = Object.fromEntries((TM.motion || []).map((name, i) => [name, { enumerable: true, get() { return this.motion[i]; }, set(v) { this.motion[i] = v; } }]));
@@ -1204,7 +1210,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // 교차로 회전: 다음 간선을 미리 골라 꺾이는 각도만큼 진입 전에 줄인다(직진 18, 직각 5m/s).
     const rem = e.L - m[0], hl = ag.len * 0.5, v = m[1];
     if (rem < 60 && !ag.pursuit) {
-      if (ag.nf !== e) { ag.nf = e; ag.nx = chooseNextEdge(ag, e); const n = ag.nx, r = n ? n.dx0 * -e.dz1 + n.dz0 * e.dx1 : 0; ag.turn = r > 0.4 ? 2 : r < -0.4 ? 1 : 0; }
+      if (ag.nf !== e) { ag.nf = e; ag.nx = chooseNextEdge(ag, e); const n = ag.nx, r = n ? n.dx0 * -e.dz1 + n.dz0 * e.dx1 : 0; ag.turn = r > 0.4 ? 2 : r < -0.4 || n?.v === e.u ? 1 : 0; }
       if (ag.nx) { const vc = 5 + 13 * Mmax(0, e.dx1 * ag.nx.dx0 + e.dz1 * ag.nx.dz0) ** 3; sp = Mmin(sp, Msqrt(vc * vc + 5 * Mmax(0, rem - 3))); }
       // 다음 길 입구에 다른 차 꽁무니가 걸려 있으면(합류 지점) 들어가지 않고 이 길 끝에서 기다린다(차가 겹쳐 쌓이지 않음).
       if (ag.nx && entS.get(ag.nx.id) < hl + 1) sp = Mmin(sp, Msqrt(3 * Mmax(0, rem - hl - 0.5)));
