@@ -80,15 +80,19 @@ propensity to consume is the survey propensity times the consumption ratio over 
 
 | Scenario | CPI y/y | Unemployment | Mean pay a month | Rent index | Shop vacancy |
 |---|---|---|---|---|---|
-| Baseline | 2.13% | 3.78% | 4.87 million | 102.1 | 4.70% |
-| Minimum wage +10% | 2.67% | 3.93% | 4.92 million | 102.6 | 4.81% |
-| Base rate -1.0 point | 2.87% | 3.13% | 4.90 million | 103.8 | 4.55% |
-| Base rate +1.0 point | 1.47% | 4.47% | 4.84 million | 100.4 | 4.85% |
-| Rent cap 2% a year | 2.12% | 3.78% | 4.87 million | 102.0 | 4.70% |
-| Shop subsidy 300,000 won a month | 2.13% | 3.78% | 4.87 million | 102.1 | 4.11% |
+| Baseline | 2.13% | 3.78% | 4.87 million | 102.2 | 4.71% |
+| Minimum wage +10% | 2.67% | 3.93% | 4.92 million | 102.6 | 4.82% |
+| Base rate -1.0 point | 2.37% | 3.55% | 4.88 million | 102.9 | 4.65% |
+| Base rate +1.0 point | 1.91% | 4.01% | 4.86 million | 101.6 | 4.77% |
+| Rent cap 2% a year | 2.12% | 3.78% | 4.87 million | 102.0 | 4.71% |
+| Shop subsidy 300,000 won a month | 2.13% | 3.78% | 4.87 million | 102.2 | 4.12% |
 
-Signs are tested (`tests/economy.mjs`); magnitudes depend on the assumed elasticities and are not yet fitted to
-Korean episodes.
+Signs are tested (`tests/economy.mjs`); magnitudes depend on the assumed elasticities and are not fitted to Korean
+episodes. One magnitude was checked in the 2026-12-11 audit ([AUDIT-2026-12.md](AUDIT-2026-12.md)): the Bank of Korea
+estimates that a 0.25 point cut raises GDP by about 0.05% and consumer prices by about 0.03% in the same year
+(Bank of Korea estimate reported 2015-09-17), so 1 point moves prices by about 0.12 points. The loop gave 0.74 points
+before the audit and gives 0.24 points now (rate sensitivity of demand 0.015 lowered to 0.005), still about twice the
+Bank of Korea figure. Rents now move toward a target level instead of growing faster forever after a rate change.
 
 ## National economy (17 provinces)
 
@@ -111,8 +115,8 @@ In the loop, the demand for a tradable sector in province g is the trade weighte
 province has its own demand shock, so a slump in one province spills into its suppliers. Shop open and close events
 are switched off for the national base because province shop counts are estimated.
 
-52 weeks after the bake week: baseline CPI 2.46%, unemployment 3.27%; minimum wage +10%: 2.99% / 3.37%; base rate
--1 point: 3.25% / 2.80%; +1 point: 1.72% / 3.83%.
+52 weeks after the bake week: baseline CPI 2.46%, unemployment 3.27%; minimum wage +10%: 2.98% / 3.37%; base rate
+-1 point: 2.72% / 3.10%; +1 point: 2.20% / 3.43%.
 
 ## In the game
 
@@ -154,3 +158,7 @@ Node: `buildEconomy`, `assignIndustries(W, P, K, shops)` (works on any engine po
 Census commuting OD for all provinces (KOSIS 통근통학 tables) to replace the gravity estimate, interregional input
 output tables for trade, Seoul household survey by region, commuting OD by industry, fitting
 elasticities to past minimum wage and rate episodes, firm level wage posting, housing market with jeonse.
+
+## References
+
+Literature and official sources for this layer: [REFERENCES.md](REFERENCES.md). Audit of 2026-12-11: [AUDIT-2026-12.md](AUDIT-2026-12.md).

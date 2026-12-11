@@ -7,7 +7,7 @@ import { createStreetlightPlacementScratch, placeStreetlights } from './streetli
 
 export { placeStreetlights };
 
-const { abs: Mabs, max: Mmax, hypot: Mhypot, cos: Mcos, sin: Msin, exp: Mexp, PI } = Math;
+const { abs: Mabs, max: Mmax, min: Mmin, hypot: Mhypot, cos: Mcos, sin: Msin, exp: Mexp, PI } = Math;
 const TOD_GLOW = { sunset: 0.6, night: 1 }, TEE_ARM = 0.5; // T 자형 한쪽 팔 길이 = 도로용 팔 길이 × TEE_ARM
 const POOL_EDGE = Array.from({ length: 8 }, (_, i) => [Mcos(i * PI / 4), Msin(i * PI / 4)]);
 
@@ -52,13 +52,14 @@ export function createPropBlocker({ manifest, streamer, coll }) {
   const { lat, lon, kx, kz } = manifest.origin;
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
   const lms = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
-  const camps = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
+  // 캠퍼스 다각형은 상자 먼저 보고 안일 때만 점-다각형 검사
+  const camps = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6).map(p => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < p.length; i += 2) { a = Mmin(a, p[i]); b = Mmax(b, p[i]); c = Mmin(c, p[i + 1]); d = Mmax(d, p[i + 1]); } return [p, a, b, c, d]; });
   const gates = TIME_MACHINE_RECONSTRUCTIONS.map(g => ({ x: toX(g.lon), z: toZ(g.lat) }));
   const probe = { x: 0, z: 0 };
   // lit: 캠퍼스 존이 내준 간선 차도의 가로등. 캠퍼스 경계 안이라는 이유로는 막지 않는다.
   return (x, z, c = 0.45, lit = false) => {
     if (!streamer.hasTerrainAt(x, z) || lms.some(l => inHeroLandmarkExclusion(l, x, z, c)) ||
-        (!lit && camps.some(p => pointInPoly(x, z, p))) || gates.some(g => Mabs(x - g.x) < 14 && Mabs(z - g.z) < 6)) return true;
+        (!lit && camps.some(([p, a, b, c, d]) => x >= a && x <= b && z >= c && z <= d && pointInPoly(x, z, p))) || gates.some(g => Mabs(x - g.x) < 14 && Mabs(z - g.z) < 6)) return true;
     probe.x = x; probe.z = z;
     return !!coll.push(probe, Mmax(0.45, c));
   };

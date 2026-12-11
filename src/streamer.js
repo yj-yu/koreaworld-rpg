@@ -575,12 +575,12 @@ export class ChunkCollider {
     this._sc(x, z, y => { const bot = y - 1.38; if (y0 < y - .35 && y1 > bot && bot < best) { if (gh !== gh) gh = heightAt(x, z); if (y > gh + 1.8) best = bot; } }); return best;
   }
   addExtra(list) { this.extra.push(...list); }
-  // 청크 건물 목록이 크면 32m 칸 격자(상자 + 8m)로 나눠 p가 든 칸의 건물만 본다(목록 순서 유지, 길이가 바뀌면 다시 만든다, 반경 3m 넘으면 전체)
+  // 건물 목록(청크별, extra)이 크면 32m 칸 격자(상자 + 8m)로 나눠 p가 든 칸의 건물만 본다(목록 순서 유지, 길이나 처음,끝 항목이 바뀌면 다시 만든다, 반경 3m 넘으면 전체)
   _bc(list, p, r) {
     if (list.length < 48 || r > 3) return list;
     let G = this._bg.get(list);
-    if (!G || G.n !== list.length) {
-      G = { n: list.length, m: new Map() };
+    if (!G || G.n !== list.length || G.f !== list[0] || G.l !== list[list.length - 1]) {
+      G = { n: list.length, f: list[0], l: list[list.length - 1], m: new Map() };
       for (const b of list) for (let i = Mf((b.x0 - 8) / 32), i1 = Mf((b.x1 + 8) / 32); i <= i1; i++) for (let j = Mf((b.z0 - 8) / 32), j1 = Mf((b.z1 + 8) / 32); j <= j1; j++) { const k = (i + 65536) * 131072 + j + 65536, a = G.m.get(k); a ? a.push(b) : G.m.set(k, [b]); }
       this._bg.set(list, G);
     }
@@ -598,7 +598,7 @@ export class ChunkCollider {
     });
     for (let it = 0; it < 3; it++) {
       let moved = false;
-      for (let li = 0; li < lists.length; li++) for (const b0 of li < k0 ? lists[li] : this._bc(lists[li], p, r)) {
+      for (let li = 0; li < lists.length; li++) for (const b0 of li && li < k0 ? lists[li] : this._bc(lists[li], p, r)) {
         if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || y > b0.top || b0.ledge || b0.bx !== undefined && y < (b0.rt ?? b0.top - 3) || y > slopeTop(b0, p.x, p.z)) continue;
         for (const b of quadsOf(b0)) {
           const P = b.pts, n = P.length / 2; let inside = pointInPoly(p.x, p.z, P), best = Infinity, qx = 0, qz = 0;

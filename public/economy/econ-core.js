@@ -33,7 +33,7 @@ export const DEFAULT_POLICY = Object.freeze({
 export const PARAM = Object.freeze({
   targetInfl: 2.0, demandElasticity: 0.85, priceElasticity: 0.3, laborElasticity: 0.75, wageElasticity: 0.3,
   shockRho: 0.92, shockSigma: 0.012, aggSigma: 0.004, sepMonth: 0.018, match: 0.55, layoff: 0.03,
-  phillips: 0.6, priceAdj: 0.9, expectAdj: 0.08, rateDemand: 0.015, rentRate: 1.2, rentIncome: 0.6,
+  phillips: 0.6, priceAdj: 0.9, expectAdj: 0.08, rateDemand: 0.005, rentRate: 1.2, rentIncome: 0.6, rentRepriceRes: 0.5, rentRepriceCom: 0.2,
   closureYear: 0.12, entryYear: 0.12, closureK: 1.5,
 });
 
@@ -124,13 +124,21 @@ export function step(B, st, pol, seed = 'seoul') {
     const gp = st.pie + P.priceAdj * util * 100 + B.ratio[s].labor * (gw - st.pie);
     st.p[s] *= 1 + gp / 100 * dt;
   }
-  // Rents: residential follows real income and rates, commercial follows district shop revenue
+  // Rents: error correction toward a target level (audit 2026-12-11). Income and rates move the rent LEVEL that the
+  // market clears at, and contracts reprice toward it at the lease renewal speed. The earlier form put the income and
+  // rate gaps into the growth rate, so a permanent rate cut raised rent growth forever (rents x2.2 in ten years).
+  //   residential target: cpi x real income^rentIncome x exp(-rentRate% x dr); income elasticity of housing demand
+  //   about 0.5 to 0.8 (Mayo 1981, Hanushek and Quigley 1980); repricing 0.5 per year (two year leases, Korean
+  //   Housing Lease Protection Act). Commercial: district shop revenue^0.8, repricing 0.2 per year (renewal right up
+  //   to 10 years with a 5% cap, Commercial Building Lease Protection Act).
   for (let g = 0; g < G; g++) {
     let rev = 0, rev0 = 0; for (let s = 0; s < S; s++) if (B.shopSector[s]) { rev += real[g * S + s] * B.D0[g * S + s]; rev0 += B.D0[g * S + s]; }
-    let gr = st.pie + P.rentIncome * (yReal - 1) * 100 - P.rentRate * dr;
+    const tRes = st.cpi * Math.pow(Math.max(0.05, yReal), P.rentIncome) * Math.exp(-P.rentRate / 100 * dr);
+    let gr = st.pie + P.rentRepriceRes * Math.log(tRes / st.Rres[g]) * 100;
     if (pol.rentCapPct != null) gr = Math.min(gr, pol.rentCapPct);
     st.Rres[g] *= 1 + gr / 100 * dt;
-    let gc = st.pie + 0.8 * (rev / Math.max(1, rev0) - 1) * 100 - 0.6 * dr;
+    const tCom = st.cpi * Math.pow(Math.max(0.05, rev / Math.max(1, rev0)), 0.8) * Math.exp(-0.006 * dr);
+    let gc = st.pie + P.rentRepriceCom * Math.log(tCom / st.Rcom[g]) * 100;
     if (pol.commRentCapPct != null) gc = Math.min(gc, pol.commRentCapPct);
     st.Rcom[g] *= 1 + gc / 100 * dt;
   }
