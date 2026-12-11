@@ -168,6 +168,8 @@ export function make(L) {
     const up = api.update;
     api.update = (dt, p) => { up(dt, p); if (night >= 0 && isNight() !== night) draw(last); };
     api.meshes = all = [api.mesh, txt];
+    // 메시 이름(gpu-a 촬영,__game 장면 검색용): town-fronts = 간판,차양 상자, town-fronts-text = 간판 글자
+    api.mesh.name = 'town-fronts'; txt.name = 'town-fronts-text';
     return api;
   };
   return { placeSteps, place: o => run(placeSteps(o)), buildGeometry, buildTextGeometry, create };

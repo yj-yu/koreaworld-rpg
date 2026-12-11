@@ -301,6 +301,8 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
     // 모프 표는 첫 setMorphAt 때 그때 count 크기로 만들어지므로 용량(instanceMatrix.count)으로 한 번 만듦
     const m0 = api.mesh, c0 = m0.count;
     m0.setColorAt(0, C.set(1, 1, 1)); m0.count = m0.instanceMatrix.count; m0.setMorphAt(0, MO); m0.count = c0;
+    // 메시 이름(gpu-a 촬영,__game 장면 검색용): 지방 강판 박공지붕
+    m0.name = 'metal-roofs';
     return api;
   };
 
@@ -344,6 +346,8 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       onDispose: () => { for (const [c, l] of on) l.includes(c) && l.splice(l.indexOf(c), 1); on.clear(); meshes.forEach(m => { o.scene.remove(m); m.dispose(); m.geometry.dispose(); m.material.dispose(); }); },
     });
     api.meshes = all = [api.mesh, ...meshes]; // 종류 순서(검사,__game 확인용)
+    // 메시 이름(gpu-a 촬영,__game 장면 검색용): roof-life, roof-life-1 … roof-life-3(종류 순서)
+    all.forEach((m, i) => { m.name = i ? 'roof-life-' + i : 'roof-life'; });
     return api;
   };
   return { T, placeRoofLifeSteps, placeRoofLife, buildRoofGeometries, createRoofLife, create: createRoofLife, metalRoof, placeMetalRoofsSteps, placeMetalRoofs: o => run(placeMetalRoofsSteps(o)), buildMetalRoofGeometry, createMetalRoofs };
