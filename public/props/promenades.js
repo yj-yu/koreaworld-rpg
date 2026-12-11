@@ -1,0 +1,110 @@
+// 지방 강변,해변 산책로 소품: 물 쪽 난간, 물을 보는 의자, 땅 쪽 가로등. 절차적 추정(실측 아님: 산책로 선은 추정, 소품 위치,간격 데이터 없음)
+// 선: public/props/promenades.json(scripts/bake-regional-promenades.mjs)
+//   해변(해운대,광안리): WorldCover 모래 칸 육지 끝 + 3m, 물 쪽 water(+1 = 진행 방향 왼쪽)
+//   강변(태화강,금호강,갑천): bldg-b public/traffic-ext/bike-paths.json 둑 자전거길 그대로(복사 안 함), 물 쪽은 promenades.json rivers[].water
+// 소품(선의 호 길이 s로 정함, 청크와 무관하게 같은 자리):
+//   난간: 물 쪽 d = +2.6m에 기둥(0.06 × 1.1m) 2.5m마다, 이웃 기둥 사이 가로대 2(높이 0.5, 1.0m). 60m마다 4m 틈(물가 내려가는 곳)
+//   의자: s = 22.5 + 45k, 물 쪽 d = +1.6m, 물을 봄(앉는 판 1.6 × 0.45m 높이 0.45, 등판은 땅 쪽, 다리 2)
+//   가로등: s = 30k, 땅 쪽 d = −2.2m, 기둥 0.14 × 4.6m, 산책로 쪽 팔 1m, 등 머리(밝은 색)
+//   생략: 소품의 어느 부분 자리라도 건물 안, 차도(등급 ≤ 5) 0.3m 안. 가로대는 양끝 기둥과 가운데가 다 될 때만
+// 메시 1개(DC +1): 단위 상자(Lambert + instanceColor), 이름 promenades. 충돌체 없음. 지방 청크(manifest에 없는 청크)만
+// 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o); 자료 둘은 이 모듈 URL 기준으로 받음(받기 전엔 빈 층)
+export function make(L) {
+  const { THREE, createStreetProps, pip, isBldg, run, mergeParts } = L;
+  const { hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math;
+  const lin = c => c.map(v => v ** 2.2);
+  const RAIL = lin([0.32, 0.36, 0.34]), WOOD = lin([0.56, 0.4, 0.25]), IRON = lin([0.2, 0.21, 0.22]), POLE = lin([0.45, 0.47, 0.5]), HEAD = lin([0.96, 0.93, 0.82]);
+  const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
+  const POST = 2.5, GAPE = 60, GAPW = 4, BENCH = 45, LAMP = 30, DR = 2.6, DB = 1.6, DL = -2.2, C0 = 500;
+  // 선 목록 [{ id, kind, P: [[x, z]...], water }]
+  const linesOf = (prom, bike) => {
+    const out = [], pairs = p => { const o = []; for (let i = 0; i + 1 < p.length; i += 2) o.push([p[i], p[i + 1]]); return o; };
+    for (const b of prom?.beaches || []) b.paths.forEach((p, i) => out.push({ id: b.id, kind: 'beach', P: pairs(p), water: b.water[i] }));
+    for (const r of bike?.rivers || []) { const w = prom?.rivers?.find(q => q.id === r.id)?.water; r.paths.forEach((p, i) => w && w[i] && out.push({ id: r.id, kind: 'river', P: pairs(p), water: w[i] })); }
+    return out;
+  };
+  // 선을 따라 호 길이 s의 점,접선 (s는 0부터)
+  const walker = P => {
+    const cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Mhypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    let j = 1;
+    return { len: cum[cum.length - 1], at: s => { if (s < cum[j - 1]) j = 1; while (j < P.length - 1 && cum[j] < s) j++; const a = P[j - 1], b = P[j], l = cum[j] - cum[j - 1] || 1, t = (s - cum[j - 1]) / l, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, tx, tz]; } };
+  };
+  // 표본(청크별): { k: 'post'|'bench'|'lamp', line, s, x, z, tx, tz, nx, nz(물 쪽 법선) }
+  const samplesOf = lines => {
+    // B.posts: 선:s → 기둥 표본(이웃 청크 기둥과 가로대를 잇는 데)
+    const B = new Map(), PI = new Map(), put = o => { const key = Mfloor(o.x / C0) + ',' + Mfloor(o.z / C0); (B.get(key) || B.set(key, []).get(key)).push(o); if (o.k === 'post') PI.set(o.line + ':' + o.s.toFixed(2), o); };
+    B.posts = PI;
+    lines.forEach((ln, li) => {
+      const w = walker(ln.P);
+      const at = (s, d, k) => { const [x, z, tx, tz] = w.at(s), nx = -tz * ln.water, nz = tx * ln.water; put({ k, line: li, s, x: x + nx * d, z: z + nz * d, tx, tz, nx, nz }); };
+      for (let s = 0; s <= w.len + 1e-6; s += POST) if (s % GAPE >= GAPW) at(s, DR, 'post');
+      for (let s = BENCH / 2; s <= w.len; s += BENCH) at(s, DB, 'bench');
+      for (let s = 0; s <= w.len; s += LAMP) at(s, DL, 'lamp');
+    });
+    return B;
+  };
+  // 반환 [{ x, y(가운데), z, yaw, s, col }], 기록 placeSteps.last = { posts, rails, benches, lamps, lines(이 청크에 소품 있는 선 id) }
+  function* placeSteps({ tx, tz, bAt, rd, H, samples }) {
+    const out = [], S = samples.get(tx + ',' + tz) || [], stat = { posts: 0, rails: 0, benches: 0, lamps: 0, lines: new Set() };
+    const ok = (x, z) => !rd(x, z, 0.3, 5) && !bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
+    const box = (x, y, z, yaw, s, col) => out.push({ x, y, z, yaw, s, col });
+    let n = 0;
+    for (const p of S) {
+      if (++n % 256 === 0) yield;
+      // 소품 부분 자리(의자 등판,다리, 가로등 팔,머리)도 모두 건물,차도 밖일 때만
+      const parts = p.k === 'bench' ? [[0, 0], [-0.22, 0], [0, -0.65], [0, 0.65]] : p.k === 'lamp' ? [[0, 0], [0.5, 0], [0.95, 0]] : [[0, 0]];
+      if (!parts.every(([d, t]) => ok(p.x + p.nx * d + p.tx * t, p.z + p.nz * d + p.tz * t))) continue;
+      const g = H(p.x, p.z), yawT = Matan2(-p.tz, p.tx);
+      stat.lines.add(p.line);
+      if (p.k === 'post') { box(p.x, g + 0.55, p.z, yawT, [0.06, 1.1, 0.06], RAIL); stat.posts++; }
+      else if (p.k === 'bench') {
+        // 의자: 로컬 x = 접선, 등판은 땅 쪽(−n)
+        box(p.x, g + 0.45, p.z, yawT, [1.6, 0.06, 0.45], WOOD);
+        box(p.x - p.nx * 0.22, g + 0.75, p.z - p.nz * 0.22, yawT, [1.6, 0.4, 0.05], WOOD);
+        for (const e of [-0.65, 0.65]) box(p.x + p.tx * e, g + 0.21, p.z + p.tz * e, yawT, [0.06, 0.42, 0.42], IRON);
+        stat.benches++;
+      } else {
+        box(p.x, g + 2.3, p.z, yawT, [0.14, 4.6, 0.14], POLE);
+        // 팔은 산책로 쪽(+n)으로 1m
+        box(p.x + p.nx * 0.5, g + 4.55, p.z + p.nz * 0.5, yawT + Math.PI / 2, [0.08, 0.08, 1.0], POLE);
+        box(p.x + p.nx * 0.95, g + 4.45, p.z + p.nz * 0.95, yawT, [0.4, 0.14, 0.26], HEAD);
+        stat.lamps++;
+      }
+    }
+    // 가로대: 이 청크 기둥에서 같은 선 다음 기둥(s + 2.5m, 이웃 청크여도)까지, 두 기둥이 다 서 있을 때(가로대는 앞 기둥 청크 몫)
+    for (const a of S) {
+      if (a.k !== 'post') continue;
+      const b = samples.posts.get(a.line + ':' + (a.s + POST).toFixed(2));
+      if (!b || !ok(a.x, a.z) || !ok(b.x, b.z) || !ok((a.x + b.x) / 2, (a.z + b.z) / 2)) continue;
+      const l = Mhypot(b.x - a.x, b.z - a.z), yaw = Matan2(-(b.z - a.z), b.x - a.x), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, gm = (H(a.x, a.z) + H(b.x, b.z)) / 2;
+      for (const y of [0.5, 1.0]) box(mx, gm + y, mz, yaw, [l, 0.05, 0.04], RAIL);
+      stat.rails++;
+    }
+    placeSteps.last = { ...stat, lines: [...stat.lines] };
+    return out;
+  }
+  const MAX = 9000;
+  const create = (o, data) => {
+    let inner = null, dead = false, loading = !data;
+    const build = (prom, bike) => {
+      if (dead || inner) return;
+      const lines = linesOf(prom, bike), samples = samplesOf(lines);
+      inner = createStreetProps({
+        ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
+        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, samples }) : []; },
+      });
+      inner.mesh.name = 'promenades';
+      inner.lines = lines;
+    };
+    if (data) build(data.prom, data.bike);
+    else {
+      const u = f => new URL(f, import.meta.url).href, get = f => fetch(u(f)).then(r => (r.ok ? r.json() : null));
+      Promise.all([get('./promenades.json'), get('../traffic-ext/bike-paths.json')]).then(([p, b]) => p && b && build(p, b)).catch(() => {}).finally(() => { loading = false; });
+    }
+    return {
+      get items() { return inner?.items || []; }, get busy() { return loading || !!inner?.busy; }, get mesh() { return inner?.mesh; }, get lines() { return inner?.lines || []; },
+      update(t, p) { inner?.update(t, p); }, dispose() { dead = true; inner?.dispose(); },
+    };
+  };
+  return { linesOf, samplesOf, placeSteps, place: o => run(placeSteps(o)), create };
+}
