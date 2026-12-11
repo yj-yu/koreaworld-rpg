@@ -12,6 +12,7 @@ Pass -- --tube-end-plugs to export the unplaced recessed crossmember plug varian
 Pass -- --seat-gussets to export the unplaced seat crossmember gusset variant.
 Pass -- --continuous-uprights to export the unplaced continuous steel post variant.
 Pass -- --satin-frame to export the unplaced satin-painted steel finish variant.
+Pass -- --tabletop-cleat to export the unplaced cross-grain tabletop cleat variant.
 """
 import argparse
 import sys
@@ -36,6 +37,7 @@ PLUGGED_FILENAME = "seoul-park-picnic-table-illustrative-tube-end-plugs.glb"
 GUSSET_FILENAME = "seoul-park-picnic-table-illustrative-seat-gussets.glb"
 UPRIGHT_FILENAME = "seoul-park-picnic-table-illustrative-continuous-uprights.glb"
 SATIN_FRAME_FILENAME = "seoul-park-picnic-table-illustrative-satin-frame.glb"
+CLEAT_FILENAME = "seoul-park-picnic-table-illustrative-tabletop-cleat.glb"
 FRAME = (0.25, 0.29, 0.27)
 TIMBER = (0.59, 0.40, 0.25)
 SLAT_COLORS = (TIMBER, (0.62, 0.43, 0.28), (0.56, 0.38, 0.24))
@@ -46,7 +48,7 @@ END_PLUG = (0.12, 0.13, 0.12)
 def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=False,
           rounded_seat_edges=False, rounded_tabletop_edges=False, tube_end_plugs=False,
           seat_gussets=False, continuous_uprights=False, clipped_foot_plates=False,
-          satin_frame=False):
+          satin_frame=False, tabletop_cleat=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     support_x = (-0.62, 0.62)
@@ -177,6 +179,10 @@ def build(filename, baseline, braced=False, slat_fasteners=False, foot_anchors=F
             add_part(mesh, colors, brace, FRAME)
 
     boards(0, 0.72, 0.755, 5, rounded_slats=(0, 4) if rounded_tabletop_edges else ())
+    if tabletop_cleat:
+        # Cross all five slats with a 40 mm setback from each tabletop edge.
+        # Seat the cleat 1 mm into the boards and 3 mm into the steel spine.
+        box((0.065, 0.640, 0.024), (0, 0, 0.702), TIMBER, bevel=0.0015)
     boards(-0.595, 0.30, 0.483, 2, rounded_slats=(0,) if rounded_seat_edges else ())
     boards(0.595, 0.30, 0.483, 2, rounded_slats=(1,) if rounded_seat_edges else ())
 
@@ -207,6 +213,8 @@ if __name__ == "__main__":
                          help="Export four continuous steel posts with eased corners")
     variant.add_argument("--satin-frame", action="store_true",
                          help="Give the painted steel frame a separate satin finish")
+    variant.add_argument("--tabletop-cleat", action="store_true",
+                         help="Tie the five tabletop slats together from below")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     filename = str(args.baseline.resolve()) if args.baseline else FILENAME
     if args.braced:
@@ -229,9 +237,12 @@ if __name__ == "__main__":
         filename = UPRIGHT_FILENAME
     elif args.satin_frame:
         filename = SATIN_FRAME_FILENAME
+    elif args.tabletop_cleat:
+        filename = CLEAT_FILENAME
     build(filename, baseline=args.baseline is not None, braced=args.braced,
           slat_fasteners=args.slat_fasteners, foot_anchors=args.foot_anchors,
           rounded_seat_edges=args.rounded_seat_edges,
           rounded_tabletop_edges=args.rounded_tabletop_edges, tube_end_plugs=args.tube_end_plugs,
           seat_gussets=args.seat_gussets, continuous_uprights=args.continuous_uprights,
-          clipped_foot_plates=args.clipped_foot_plates, satin_frame=args.satin_frame)
+          clipped_foot_plates=args.clipped_foot_plates, satin_frame=args.satin_frame,
+          tabletop_cleat=args.tabletop_cleat)
