@@ -14,10 +14,13 @@ in the wire format); see "Calibration" below.
   that day)`: up to 8 stops (home, work or school, lunch, back, outing, home, evening, home) with departure times.
   Segments alternate stay and trip; position inside a segment is `lerp(from, to, (t - t0) / (t1 - t0))`.
 - **Event driven engine** (`engine.py`). Structure of arrays on torch CUDA (falls back to torch CPU or numpy, same
-  code through `backend.py`). Per tick only agents whose segment ends inside the tick are touched: once per game
-  hour the agents due in that hour are selected and sorted by event time (calendar window); each tick consumes a
-  slice of that queue with `searchsorted`, plus a small pending set for agents rescheduled inside the hour.
-  52 bytes per agent in total (21 static + 31 dynamic).
+  code through `backend.py`). Work is done per calendar window (one game hour, or the 5 minute congestion
+  interval): at the window start the agents with an event in the window are selected with one compare and all
+  their segments up to the window end are computed in a few big batches (entry i = state after i events).
+  A tick only slices the window's time sorted events (searchsorted on a host copy of their times) and writes
+  the agents that changed: about 25 small kernels and no host to device sync. `advance_to(t)` (or one long
+  `step`) jumps window by window. On CUDA `make_plan` runs as one `torch.compile` (Inductor / Triton) kernel,
+  bit identical to eager. 52 bytes per agent in total (21 static + 31 dynamic).
 - **Exactness.** Stored times are float32 and both the engine and the brute force evaluator round at the same
   points, so the event driven state equals the closed form `plans.state_at()` bit for bit, on every backend, for
   any tick size (tests check this, also across midnight and over several days).
@@ -111,52 +114,73 @@ msgs = tiles.encode_tiles(idx, tiles.neighborhood(0, 0), agent_scale=pop.meta["a
 
 ## Measured numbers
 
-Measured 2026-12-11 on the development machine: RTX 5090 32 GB, 32 CPU cores, torch 2.11 (CUDA 12.8), numpy 2.5,
-Python 3.12. The GPU was **shared** with another team's jobs (about 15.6 GB of VRAM and up to 98 percent
-utilisation in use by others), so GPU latencies are pessimistic. Every run: national population (159 regions),
-start at day 0 00:00, simulate one full game day with 60 game second ticks (1440 ticks), event driven, no
-congestion unless noted. A game day lasts 2160 real seconds at 90 s per game hour, so one tick has a 1.5 s real
-time budget. Tile numbers: TileIndex rebuild (global sort by tile) and encoding of the 3x3 tiles around Seoul City
-Hall (tile 0_0) at 12:00, default filter (visible agents only). Raw JSON: `bench.py --out`.
+Measured 2026-12-11 on the development machine: RTX 5090 32 GB, 32 CPU cores, torch 2.11 (CUDA 12.8), Triton
+3.6, numpy 2.5, Python 3.12. The GPU was **shared** with another tenant (about 15.6 GB of VRAM and 57 to 98
+percent utilisation in use by others, host sync round trip 130 us instead of about 20 us), and the CPU had a load
+average of about 16, so all latencies are pessimistic and vary run to run by up to 2x. Every run: national
+population (159 regions), start at day 0 00:00, simulate one full game day with 60 game second ticks (1440
+ticks), no congestion unless noted. A game day lasts 2160 real seconds at 90 s per game hour, so one tick has a
+1.5 s real time budget. "day s" synchronises the device after every tick (honest per tick latency; tile benches
+excluded); "day, no sync s" is the following game day without per tick syncs (throughput, what a server that only
+reads state when it pushes sees). Tile numbers: TileIndex rebuild and encoding of the 3x3 tiles around Seoul City
+Hall (tile 0_0) at 12:00, default filter. Raw JSON: `bench.py --out`.
 
-GPU (torch CUDA, VRAM capped at 8 GB per process):
+GPU (torch CUDA, VRAM capped at 8 GB per process; `torch.compile` of `make_plan` once per process: 6 s, not
+included in init):
 
-| agents | build s | init s | day wall s | tick p50 / p99 / max ms | peak VRAM MB | events per agent day | index ms | 3x3 encode ms | 3x3 records / bytes |
-|---:|---:|---:|---:|---|---:|---:|---:|---:|---|
-| 100k | 0.04 | 0.41 | 31.0 | 32.0 / 44.8 / 56.0 | 214 | 5.07 | 0.4 | 1.1 | 113 / 2.8 KB |
-| 1M | 0.36 | 0.73 | 32.5 | 32.5 / 45.1 / 45.7 | 592 | 5.07 | 1.5 | 10.6 | 973 / 20 KB |
-| 5M | 2.09 | 2.20 | 33.2 | 32.6 / 45.5 / 51.0 | 2016 | 5.06 | 5.9 | 9.2 | 5108 / 103 KB |
-| 10M | 4.16 | 4.96 | 35.2 | 32.9 / 46.0 / 95.6 | 4031 | 5.06 | 11.5 | 11.0 | 10074 / 202 KB |
-| 1M + congestion | 0.39 | 1.00 | 34.8 | 24.8 / 56.5 / 57.2 | 595 | 5.07 | 1.5 | 10.3 | 975 / 20 KB |
-| 10M + congestion | 3.85 | 4.70 | 36.8 | 27.3 / 55.3 / 58.9 | 4035 | 5.06 | 9.0 | 5.4 | 10083 / 202 KB |
+| agents | build s | init s | day s | day, no sync s | tick p50 / p99 / max ms | peak VRAM MB | events per agent day | index ms | 3x3 encode ms | 3x3 records / bytes |
+|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---|
+| 100k | 0.04 | 0.16 | 2.3 | 0.38 | 2.3 / 15.9 / 45.9 | 230 | 5.07 | 1.5 | 10.2 | 113 / 2.8 KB |
+| 1M | 0.43 | 0.10 | 1.9 | 0.48 | 0.22 / 11.9 / 23.2 | 655 | 5.07 | 1.5 | 10.4 | 973 / 20 KB |
+| 5M | 2.03 | 0.28 | 2.3 | 0.73 | 1.0 / 18.0 / 50.4 | 1453 | 5.06 | 6.6 | 9.5 | 5108 / 103 KB |
+| 10M | 4.25 | 0.79 | 2.7 | 0.99 | 2.3 / 21.7 / 73.0 | 2722 | 5.06 | 9.1 | 7.6 | 10074 / 202 KB |
+| 1M + congestion | 0.61 | 0.26 | 6.5 | 4.35 | 2.4 / 17.1 / 46.4 | 635 | 5.07 | 0.4 | 1.4 | 975 / 20 KB |
+| 10M + congestion | 4.30 | 0.72 | 7.0 | 5.31 | 2.4 / 16.8 / 25.2 | 2040 | 5.06 | 7.2 | 9.0 | 10083 / 202 KB |
+
+Before the window engine (same machine and day, per tick event queue, eager `make_plan`): game day 31.0 s (100k),
+32.5 s (1M), 33.2 s (5M), 35.2 s (10M), 34.8 s and 36.8 s with congestion; tick p50 / p99 32 / 46 ms at every
+size; init 4.96 s at 10M.
 
 CPU fallback (numpy, one process):
 
-| agents | build s | init s | day wall s | tick p50 / p99 / max ms | peak RSS MB | index ms | 3x3 encode ms |
+| agents | build s | init s | day s | tick p50 / p99 / max ms | peak RSS MB | index ms | 3x3 encode ms |
 |---:|---:|---:|---:|---|---:|---:|---:|
-| 100k | 0.04 | 0.36 | 0.9 | 0.41 / 2.1 / 16.5 | 285 | 6.4 | 1.0 |
-| 1M | 0.38 | 4.13 | 10.5 | 2.5 / 23.1 / 736 | 723 | 99 | 2.5 |
+| 100k | 0.05 | 0.45 | 0.51 | 0.02 / 10.1 / 75 | 292 | 6.6 | 1.1 |
+| 1M | 0.42 | 4.60 | 5.8 | 0.42 / 105 / 778 | 744 | 115 | 3.3 |
 
-(torch on CPU, measured before the single plan call change: 100k 4.7 s, 1M 15.1 s per game day.)
+(before: 100k 0.9 s and 1M 10.5 s per game day, tile benches included; torch on CPU, measured before the single
+plan call change: 100k 4.7 s, 1M 15.1 s.)
 
 Reading the numbers:
 
-- 10 million agents simulate a game day in 35 s on the GPU, 61 times faster than real time; the p99 tick
-  (46 ms) uses 3 percent of the 1.5 s budget. State is 52 bytes per agent (520 MB at 10M); peak VRAM 4 GB includes
-  init chunks and the tile sort.
-- GPU tick time is flat from 100k to 10M: it is bound by kernel launches (about a thousand small kernels per
-  tick for plan evaluation of the due agents), not by the number of agents. The host sync probe was 10 to 180 us
-  depending on the other tenant. On the CPU, numpy wins below about 1M agents and grows about linearly
-  (0.9 s at 100k, 10.5 s at 1M); the GPU wins above that. A fused kernel for `make_plan` (CUDA graph, Triton or a
-  fixed `torch.compile` path) is the obvious next speedup; `torch.compile` currently fails in Inductor on the
-  int64 hash ops.
-- About 5 events per agent per day: only those agents are touched; the hourly calendar refill (one compare and a
-  sort of the agents due in the hour) explains the CPU max tick.
-- A 3x3 neighbourhood in central Seoul at noon is about 20 KB per push at 1M agents and 200 KB at 10M with the
-  visible filter; the record cap (`max_records`, default 4096 per tile) or the density block keep far LOD cheap.
-- Correctness checks (pytest, 31 tests on numpy, torch CPU and CUDA): event driven state equals the closed form
-  bit for bit; identical state for ticks of 37, 60 and 900 s, with and without congestion; numpy and torch agree
-  bit for bit.
+- 10 million agents simulate a game day in 2.7 s on the shared GPU with a sync after every tick (800 times
+  faster than real time) and in 1.0 s without; the p99 tick (22 ms) uses 1.5 percent of the 1.5 s budget.
+  State is 52 bytes per agent (520 MB at 10M); peak VRAM 2.7 GB includes init chunks, window tables and the
+  tile sort.
+- What was slow before: not the GPU work (under 1 ms per tick) but host to device syncs, 5 to 10 per tick
+  (`.item()` of the queue searchsorted, boolean masks, the loop over due agents, and hidden ones: every
+  `torch.where` with a Python scalar copied that scalar from pageable host memory, which synchronises), each
+  costing about 2 ms on the shared card, plus about 560 small kernels per tick for `make_plan`. Now a tick has
+  no sync and about 25 kernels; all syncs (about 6) happen once per window. The per tick p50 of 2.3 ms in the
+  synced runs is the sync wait itself under the other tenant (0.2 ms when the card was quieter, 0.1 ms host
+  time without sync).
+- p99 and max ticks are the window refills (24 per day; with congestion 288, but smaller). The refill of the
+  busiest hour at 10M (4 M agents, 5.4 M events) took 70 to 125 ms with the compiled `make_plan` and 150 to
+  330 ms eager, depending on the other tenant; on the same inputs the compiled kernel is 7 to 15 times faster
+  than the few hundred eager kernels, the rest of a refill is syncs and gathers.
+- `torch.compile` notes: `emulate_precision_casts` keeps the float32 rounding points and disables FMA
+  contraction, so compiled and eager agree bit for bit (tests run the CUDA engine against the eager brute
+  force). The seed is passed as a 0-d tensor (as a changing Python int Inductor mistyped the hash xor, the
+  error seen before), sizes are marked dynamic and the single compile uses a large warm up batch, because the
+  kernel's block size is tuned for the size hint of the compile (tiny hint: about 10 times slower); the FX
+  graph cache is off for the same reason. `NSIM_COMPILE=0` or `Engine(compile=False)` uses eager.
+- Congestion splits the day into 5 minute windows (the multiplier changes only there), so it costs 288
+  refills; at 7 s per game day it is launch and sync bound, about the same at 1M and 10M.
+- On the CPU the window engine evaluates plans in batches of 2048 agents (numpy temporaries stay in cache) and
+  is about 1.8 times faster than before; the 1M max tick is the 07:00 to 08:00 refill.
+- Correctness checks (pytest: 26 on numpy, 32 with torch CPU, 37 with CUDA): event driven state equals the
+  closed form bit for bit (also after `advance_to` jumps over days); identical state and event counts for ticks
+  of 37, 45, 60 and 900 s and for one long step, with and without congestion; numpy and torch agree bit for bit.
 - The WebSocket server was smoke tested in process (client subscribes to 3x3 tiles, 30 changed tile pushes
   received and decoded).
 
@@ -218,8 +242,8 @@ Calibration hooks for real data:
   incremental index would be needed for many concurrent snapshot times.
 - One process, one GPU; no persistence (state is regenerated from seeds plus the clock, which is the point of the
   closed form, but L1 changes such as relationships are out of scope here).
-- On the shared development GPU per tick latency is dominated by host to device synchronisation (see the sync
-  probe); the work per tick itself is small.
+- On the shared development GPU a synced tick is dominated by the sync wait (see the sync probe); the work per
+  tick itself is about 0.1 ms. Window refills are not spread over ticks, so they set the p99.
 
 ## Calibration (hooks, no data shipped)
 
