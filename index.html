@@ -155,7 +155,7 @@
     #ld-tip kbd { font: 700 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .18); color: #f8fafc; }
     #bar { width: min(320px, 76vw); height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; }
     #bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, rgba(248, 250, 252, .45), #f8fafc); transition: width .22s ease; }
-    #start { all: unset; cursor: pointer; margin-top: 6px; padding: 13px 40px; border-radius: 6px; background: #f8fafc; color: #090d14; font-weight: 800; font-size: 15px; letter-spacing: .04em; display: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .4); transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
+    #start { all: unset; cursor: pointer; margin-top: 6px; padding: 13px 28px; max-width: min(460px, 82vw); text-align: center; word-break: keep-all; line-height: 1.4; border-radius: 6px; background: #f8fafc; color: #090d14; font-weight: 800; font-size: 15px; letter-spacing: -.01em; display: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .4); transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
     #start:hover { background: #fff; transform: translateY(-1px); box-shadow: 0 14px 36px rgba(0, 0, 0, .55), 0 0 24px rgba(255, 255, 255, .22); }
 
     #toast { position: fixed; top: 18%; left: 50%; transform: translateX(-50%); padding: 9px 18px; font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; opacity: 0; transition: opacity .22s ease; pointer-events: none; z-index: 14; }
@@ -441,7 +441,7 @@
         <div id="bar"><i></i></div>
         <div id="ld-tip" aria-live="polite"></div>
         <div class="ld-pick"><span>스폰 위치:</span><b id="ld-loc">서울대입구역 (기본)</b><button type="button" id="ld-last" title="지난번에 있던 곳에서 시작">이어하기</button><button type="button" id="ld-gps" title="현재 GPS 위치로 스폰">GPS</button><button type="button" id="ld-rst">기본값</button></div>
-        <button id="start">한국 입장</button>
+        <button id="start">조선의 궁궐에 당도한 것을 환영하오, 낯선이여</button>
       </div>
       <div class="ld-map">
         <div class="ld-map-hd"><span>KOREA SPAWN MAP</span><span>클릭해 시작 위치 선택</span></div>
@@ -488,7 +488,7 @@
           window.__spawnPick = null;
           locEl.textContent = '서울대입구역 (기본)';
           rstBtn.style.display = 'none';
-          stBtn.textContent = '한국 입장';
+          stBtn.textContent = '조선의 궁궐에 당도한 것을 환영하오, 낯선이여';
         } else {
           window.__spawnPick = { lat, lon, label };
           locEl.textContent = label || (lat.toFixed(3) + '°N, ' + lon.toFixed(3) + '°E');
