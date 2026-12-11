@@ -2357,6 +2357,7 @@
 "상행": "Inbound",
 "상황판 기록 내보내기 완료 ({0}건)": "Dashboard log exported ({0} entries)",
 "새 국공립 자리 1개당 이사 오는 사람 수 (가족 0.3가구 x 3명), 가정": "People moving in per new public daycare spot (0.3 families x 3 people), assumption",
+"새 버전이 나와 이 자리에서 다시 불러옵니다.": "A new version is out. Reloading right here.",
 "새 소식": "New",
 "새 시설은 알려지고 이용이 습관이 되기까지 1~3년이 걸린다고 가정 (지수 수렴)": "Assumes a new facility takes 1 to 3 years to become known and habitual (exponential convergence)",
 "새 창": "New window",
