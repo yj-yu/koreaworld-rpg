@@ -240,8 +240,16 @@ export async function createGov(G = window.__game) {
   G.ensureUi?.().then(u => { u.addBusy?.(() => open); u.addHelp?.('🏛️ 시정 대시보드', [['구별 만족도, 공공 서비스, 정책 실험', 'Shift+I'], ['구 경계 알림 칩 누르기', '그 구 상세']]); }, () => {});
   const mb = D.createElement('button'); mb.id = 'mb-gov'; mb.className = 'mb-ext'; mb.textContent = '🏛️'; mb.title = '시정'; mb.style.display = D.body.classList.contains('mb-touch') ? '' : 'none';
   mb.onclick = () => (open ? hide() : show()); D.body.appendChild(mb);
-  const app = { id: 'gov', e: '🏛️', l: '시정', c: '#0f766e', render: ui => { show('gu'); ui?.close?.(); return ''; } };
-  (G.phoneApps ||= []).push?.(app); // 휴대폰 앱 목록 (휴대폰 모듈이 열릴 때 읽는다)
+  // 휴대폰 앱: 지금 있는 구 요약과 대시보드 열기 (phone.js 의 G.phoneApps 계약)
+  const app = { id: 'gov', e: '🏛️', l: '시정', c: '#0f766e', render: ui => {
+    const gi = playerGu(), e = gi >= 0 ? now.gus[gi] : null, c = now.city, op = t => () => { ui.close?.(); show(t, gi); };
+    return ui.card(`🏛️ ${e ? esc(e.name) : '서울특별시'}`, ui.m(e ? `만족도 ${e.sat.toFixed(0)}, 지지율 ${pc(e.approval)}${e.top ? `, 주요 불만 ${COMPLAINT[e.top]}` : ''}` : `만족도 ${c.sat}, 지지율 ${pc(c.approval)}`))
+      + ui.card('서울 전체', ui.m(`만족도 ${c.sat}, 지지율 ${pc(c.approval)}, 평균 통근 ${c.commuteMin}분`))
+      + ui.btn('📊 우리 구 대시보드', op('gu'), 'g') + ui.btn('🧪 정책 실험실', op('lab'), 'k') + ui.btn('🗺️ 서울 25개 구 비교', op('city'), 'k')
+      + ui.note('가상 시정 시뮬레이션입니다. 컴퓨터에서는 Shift+I 로도 엽니다.');
+  } };
+  (G.phoneApps ||= []).push(app); // 휴대폰이 처음 열릴 때 읽는다
+  if (D.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); // 이미 열린 적 있으면 바로 붙인다
 
   const api = {
     open: show, close: hide, get isOpen() { return open; }, policy: () => normPolicy(enacted), enacted: () => now,

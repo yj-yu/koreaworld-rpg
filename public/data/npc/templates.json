@@ -549,10 +549,11 @@
       ["bio", "{bio}"],
       ["stat", "{st}"]
     ],
+    "tie": { "fam": "가족", "cow": "동료", "sch": "학교 친구", "nb": "이웃" },
     "kv": [
       ["사는 곳", "{hl}, {housing_type}"],
       ["하는 일", "{om} ({education_level})"],
-      ["외출 이유", "{spawnTag}"], ["하루 일과", "{routine}"],
+      ["외출 이유", "{spawnTag}"], ["하루 일과", "{routine}"], ["아는 사람", "{ties}"],
       ["가족,생활", "{family_type}"],
       ["여가,취향", "{hb}"],
       ["단골,명소", "{ll}, {nearbyLandmark}"], ["이웃 관계", "{rl}"]

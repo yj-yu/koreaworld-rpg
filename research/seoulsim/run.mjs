@@ -7,19 +7,25 @@
 //   node research/seoulsim/run.mjs --agents 50000 --days 2 --seeds 1 --live 500 --out out/live
 //   node research/seoulsim/run.mjs ... --live 200 --brain llm --endpoint http://gpu-box:8000/v1 --model <name> --record out/llm.jsonl
 //   node research/seoulsim/run.mjs ... --live 200 --brain replay --replay out/llm.jsonl
+//   node research/seoulsim/run.mjs ... --society 200 --society-days 3 [--ablate dialogue,memory,opinions,media,planning]
+//   node research/seoulsim/run.mjs ... --society 200 --society-brain llm --endpoint ... --society-kinds dialogue,survey --society-record out/soc.jsonl
+//   node research/seoulsim/run.mjs ... --society 200 --society-brain replay --society-replay out/soc.jsonl
 //
 // Outputs (in --out): manifest.json (inputs, SHA-256, parameters, git commit, timing), summary.json (mean and
 // 95% interval over seeds), per seed metrics-<seed>.json, presence-<seed>.csv, od-<seed>.csv, contacts-<seed>.csv,
-// optional edges-<seed>.csv and agents-<seed>.csv (--export-network), live-<seed>.json (--live), REPORT.md.
+// optional edges-<seed>.csv and agents-<seed>.csv (--export-network), live-<seed>.json (--live),
+// society-<seed>.json (--society: AI society tier, research/seoulsim/society), REPORT.md.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execSync } from 'node:child_process';
 import { run, loadInputs, ENGINE_VERSION, AGE_BANDS, LAYERS, ROLE_NAMES } from './engine.mjs';
 import { liveDay, UtilityBrain, LLMBrain, ReplayBrain } from './autonomy.mjs';
+import { runSociety } from './society/index.mjs';
+import { brainFrom } from './society/llm.mjs';
 
 export function parseArgs(argv) {
-  const a = { agents: 100000, days: 7, seeds: [1], out: 'out/seoulsim', decay: 16, wfh: 0, calibrate: true, exportNetwork: false, live: 0, brain: 'utility', startDow: 0 };
+  const a = { agents: 100000, days: 7, seeds: [1], out: 'out/seoulsim', decay: 16, wfh: 0, calibrate: true, exportNetwork: false, live: 0, brain: 'utility', startDow: 0, society: 0, societyDays: 3, ablate: [] };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i], v = argv[i + 1];
     if (k === '--agents') a.agents = +v, i++;
@@ -39,6 +45,14 @@ export function parseArgs(argv) {
     else if (k === '--model') a.model = v, i++;
     else if (k === '--record') a.record = v, i++;
     else if (k === '--replay') a.replay = v, i++;
+    else if (k === '--society') a.society = +v, i++;
+    else if (k === '--society-days') a.societyDays = +v, i++;
+    else if (k === '--society-config') a.societyConfig = v, i++;
+    else if (k === '--society-brain') a.societyBrain = v, i++;
+    else if (k === '--society-kinds') a.societyKinds = v.split(','), i++;
+    else if (k === '--society-record') a.societyRecord = v, i++;
+    else if (k === '--society-replay') a.societyReplay = v, i++;
+    else if (k === '--ablate') a.ablate = v.split(','), i++;
     else if (k === '--quiet') a.quiet = true;
   }
   return a;
@@ -76,6 +90,20 @@ export async function main(args) {
       const L = await liveDay(R, focus, { day: 0, weekend: false, brain });
       metrics.live = { brain: L.brain, agents: L.agents, meanMotive: L.meanMotive, crisisShare: L.crisisShare, hoursPerAgent: L.hoursPerAgent, toiletVisitsPerAgent: L.toiletVisitsPerAgent, interactions: L.interactions.length, positiveInteractionShare: L.interactions.length ? +(L.interactions.filter(x => x.ok).length / L.interactions.length).toFixed(4) : null, sleepHoursPerAgent: L.hoursPerAgent.sleep || 0, sleepTarget: inputs.targets.timeUse.sleepHoursMean, llmCalls: brain.calls ?? 0, llmFailures: brain.failures ?? 0 };
       fs.writeFileSync(path.join(args.out, `live-${seed}.json`), JSON.stringify({ ...L, timeline: L.timeline.slice(0, 50), memory: L.memory.slice(0, 50) }));
+    }
+    if (args.society > 0) {
+      // EASE config: file (--society-config) merged with command line sizes and ablations
+      const cfg = args.societyConfig ? JSON.parse(fs.readFileSync(args.societyConfig, 'utf8')) : {};
+      cfg.agents = { ...(cfg.agents || {}), n: args.society }; cfg.engine = { ...(cfg.engine || {}), days: args.societyDays };
+      const ab = new Set(args.ablate);
+      if (ab.has('dialogue')) cfg.agents.dialogue = false; if (ab.has('planning')) cfg.agents.planning = false;
+      if (ab.has('memory')) cfg.agents.memory = { ...(cfg.agents.memory || {}), on: false }; if (ab.has('opinions')) cfg.agents.opinions = { ...(cfg.agents.opinions || {}), on: false };
+      if (ab.has('media')) cfg.environment = { ...(cfg.environment || {}), media: { ...(cfg.environment?.media || {}), on: false } };
+      const sb = brainFrom({ brain: args.societyBrain, endpoint: args.endpoint, model: args.model, record: args.societyRecord && args.societyRecord.replace('.jsonl', `-${seed}.jsonl`), replay: args.societyReplay && args.societyReplay.replace('.jsonl', `-${seed}.jsonl`), kinds: args.societyKinds });
+      const SO = await runSociety(R, cfg, sb, { startDow: args.startDow });
+      const om = SO.metrics, fin = a => a[a.length - 1];
+      metrics.society = { agents: SO.agents, configHash: SO.configHash, brain: SO.brain, llmCalls: SO.llmCalls, llmFailures: SO.llmFailures, encounters: om.encounters, dialogues: om.dialogues, meanTurns: om.meanTurns, newsReachFinal: +(Object.values(om.newsReach).reduce((x, r) => x + fin(r), 0) / Object.keys(om.newsReach).length).toFixed(4), opinionSdChange: Object.fromEntries(Object.entries(om.opinions).map(([k, v]) => [k, +(v.end.sd - v.start.sd).toFixed(4)])), opinionAssortativityEnd: Object.fromEntries(Object.entries(om.opinions).map(([k, v]) => [k, v.end.assortativity])), reflections: om.reflections, replans: om.replans, memoriesPerAgent: om.memoriesPerAgent, surveyTestRetestEnd: om.survey.testRetest.end };
+      fs.writeFileSync(path.join(args.out, `society-${seed}.json`), JSON.stringify(SO, null, 1));
     }
     fs.writeFileSync(path.join(args.out, `metrics-${seed}.json`), JSON.stringify(metrics, null, 1));
     fs.writeFileSync(path.join(args.out, `presence-${seed}.csv`), csv([['gu_code', 'gu', 'day_type', 'hour', 'simulated', 'observed'], ..._rows.map(r => [r.gu, r.name, r.day, r.hour, r.sim, r.obs])]));
@@ -136,6 +164,11 @@ ${m0.live ? `
 ## Autonomy tier (${m0.live.agents} agents, brain: ${m0.live.brain})
 Sleep hours per agent: ${g('live.sleepHoursPerAgent')} (2024 Time Use Survey mean ${m0.live.sleepTarget}).
 Positive interaction share: ${g('live.positiveInteractionShare')}. Fun crisis share: ${g('live.crisisShare.fun')}.
+` : ''}
+${m0.society ? `
+## AI society tier (${m0.society.agents} agents, brain: ${m0.society.brain}, config ${m0.society.configHash})
+Encounters ${g('society.encounters')}, dialogues ${g('society.dialogues')}, final news reach ${g('society.newsReachFinal')}, reflections ${g('society.reflections')}, re plans ${g('society.replans')}.
+Survey test retest agreement (end): ${g('society.surveyTestRetestEnd')}. Opinion sd change (redevelopment, media biased topic): ${g('society.opinionSdChange.redevelop')}.
 ` : ''}
 Inputs and their SHA-256 are in manifest.json. Methods: docs/research/SEOULSIM-ODD.md.
 `;

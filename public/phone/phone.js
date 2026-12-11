@@ -722,8 +722,12 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }],
   };
 
+  // 다른 번들 밖 모듈이 앱을 붙인다: { id, e, l, c, render(ui) -> html, live?, badge?() } (G.phoneApps에 넣거나 addApp)
+  const ext = {}, ui = { A, btn, row, card, m, note, h4, esc, dist, dd, dir, setNav: p => { setNav(p); refresh(); }, refresh: () => refresh(), go: id => go(id), close: () => close(), toast };
+  const addApp = d => { if (!d?.id || ext[d.id] || APPS[d.id]) return; ext[d.id] = d; APPS[d.id] = [() => d.render(ui)]; if (!J.apps.some(a => a[0] === d.id)) J.apps.push([d.id, d.e, d.l, d.c]); if (open && !cur) render(); };
+  for (const d of G.phoneApps || []) addApp(d);
   const camFx = () => { G.renderer.domElement.style.filter = open && cur === 'cam' && !call ? J.camF[sv.fx || 0][2].replace('none', '') : ''; };
-  const icon = ([id, e, l, c]) => `<button class=ph-a data-k=${A(() => go(id))}><i style="--c:${c}">${e}${id === 'msg' && sv.unread ? `<b class=bd>${sv.unread}</b>` : id === 'music' && mus ? '<b class=bd>♪</b>' : id === 'food' && order ? '<b class=bd>🛵</b>' : ''}</i>${l}</button>`;
+  const icon = ([id, e, l, c]) => `<button class=ph-a data-k=${A(() => go(id))}><i style="--c:${c}">${e}${id === 'msg' && sv.unread ? `<b class=bd>${sv.unread}</b>` : id === 'music' && mus ? '<b class=bd>♪</b>' : id === 'food' && order ? '<b class=bd>🛵</b>' : ext[id]?.badge?.() ? `<b class=bd>${ext[id].badge()}</b>` : ''}</i>${l}</button>`;
   function render() {
     acts = []; scr.classList.toggle('app', !!cur || !!call); camFx(); scr.style.background = cur || call ? '' : J.wall[sv.wall || 0];
     if (call) { view.innerHTML = callView(); return; }
@@ -824,7 +828,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (order && performance.now() > order.t) { toast(f('foodDone', { s: order.s, m: order.m })); msg(T.food, f('foodMsg', { s: order.s, m: order.m, p: won(order.p) })); cnt('food'); order = null; refresh(); }
     if (++tk % 10) return;
     tm.textContent = kst();
-    if (open && /sub|bus|bike|taxi|food|stock|lotto/.test(cur)) refresh();
+    if (open && (/sub|bus|bike|taxi|food|stock|lotto/.test(cur) || ext[cur]?.live)) refresh();
     lottoCheck();
     if (call) { if (call.s === 'ring' && Date.now() - call.at > 2e4) hang(1); else if (open) render(); }
     if (Date.now() > sv.nextC) { sv.nextC = Date.now() + (24e4 + Math.random() * 24e4); save(); contact(); }
@@ -832,5 +836,5 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   }, 100);
   tm.textContent = kst();
 
-  return { toggle, close, go, setNav, call: startCall, contact, get open() { return open; }, get nav() { return nav; } };
+  return { toggle, close, go, setNav, addApp, call: startCall, contact, get open() { return open; }, get nav() { return nav; } };
 }

@@ -1,7 +1,11 @@
 // 스카이 슈트 자동 비행: 이륙, 경로 앞 건물,지형 위로 순항(높은 탑은 올라 넘음), 목적지 위 감속 후 착륙.
 // 장애물 높이는 근거리 충돌 건물(roofAt)과 랜드마크 충돌 상자(extra), 지형(heightAt)에서 0.25초마다 찾는다.
 const { min: Mn, max: Mx, hypot: Mh } = Math;
-export const FLY_MAX = 1000 / 3.6; // 최고 속도 1000km/h (m/s)
+export const FLY_MAX = 1000 / 3.6; // 낮은 고도 최고 속도 1000km/h (m/s)
+export const FLY_TOP = 3700 / 3.6; // 높은 고도 최고 속도, 마하 3 (약 3700km/h)
+// 고도(지면 위 m)별 속도 한도: 300m 아래는 1000km/h, 위로 갈수록 늘어 1200m에서 마하 3.
+// 높이 날면 근거리 상세 청크가 덜 필요하고 원거리 HLOD로 보이므로 스트리밍이 따라온다(측정은 커밋 메시지 참고).
+export const capAt = agl => agl <= 300 ? FLY_MAX : Math.min(FLY_TOP, FLY_MAX + (FLY_TOP - FLY_MAX) * (agl - 300) / 900);
 
 export function createAutoFly(coll, heightAt) {
   let dest = null, probeT = 0, obst = 0, land = 0, fixed = false;
@@ -29,19 +33,19 @@ export function createAutoFly(coll, heightAt) {
         probeT = 0;
       }
       const dx = dest.x - P.x, dz = dest.z - P.z, d = Mh(dx, dz), ux = d > .01 ? dx / d : 0, uz = d > .01 ? dz / d : 0;
-      const V = Mn(ps ? 140 : FLY_MAX, d * .45 + Mn(d, 4) + (ps ? 25 : 0));
+      const agl = P.y - heightAt(P.x, P.z), far = !ps && d > 8e3, V = Mn(ps ? 140 : capAt(agl), d * .45 + Mn(d, 4) + (ps ? 25 : 0));
       if ((probeT -= dt) <= 0) {
         probeT = .25; obst = heightAt(P.x, P.z);
         const L = Mn(d - 12, V * 3 + 80);
         for (let s = 20; s <= L; s += Mx(25, L / 8)) for (const o of [-14, 0, 14]) obst = Mx(obst, topAt(P.x + ux * s - uz * o, P.z + uz * s + ux * o));
         land = topAt(dest.x, dest.z, 0);
       }
-      const near = d < 140, cruise = Mx(obst + 45, heightAt(P.x, P.z) + 90 + V * .35);
+      const near = d < 140, cruise = Mx(obst + 45, heightAt(P.x, P.z) + (far ? 1250 : 90 + Mn(V, FLY_MAX) * .35)); // 8km 넘게 남으면 1250m로 올라 마하 3 순항
       const T = ps ? Mx(cruise * (near ? 0 : 1), land + 35, obst + 25) : near ? (d < 30 ? land : Mx(land, obst + 8)) : cruise, dy = T - P.y;
       // 장애물보다 낮으면 앞으로 덜 가고 먼저 올라간다(이륙 포함).
       const k = near ? 1 : Mn(1, Mx(.08, (P.y - obst) / 35));
-      out.set(ux * V * k, Mx(-45, Mn(70, dy * (near ? 1.6 : 1.1))), uz * V * k);
-      if (out.length() > FLY_MAX) out.setLength(FLY_MAX);
+      out.set(ux * V * k, Mx(-Mx(45, agl * .15), Mn(agl > 300 ? 160 : 70, dy * (near ? 1.6 : 1.1))), uz * V * k);
+      const lim = Mx(FLY_MAX, capAt(agl)); if (out.length() > lim) out.setLength(lim);
       return ps ? d < 40 : d < 3 && P.y - land < 1.6;
     },
   };
