@@ -22,7 +22,8 @@ const tpl = [...src.matchAll(/toast\??\.?\((?:[^`'()]*\?\s*)?[`']([^`']+)[`']/g)
 const asX = t => t.replace(/\$\{[^}]*\}?/g, 'X'), as1 = t => t.replace(/\$\{[^}]*\}?/g, '1');
 assert.ok(tpl.length >= 40, 'found toast templates: ' + tpl.length);
 const HINT = [/^📸 사진 명소 X: F2/, /\(계절 연출\)$/, /^🧺 오늘은 X 장날/, /지금 축제 기간/, /^🏮 X 열렸어요/, /^🧭 /, /^📋 /, /^🧠 /, /^🏔️ X: 높은 곳/, /^🚌 X 시티 투어 출발/, /^🚌 X 시티 투어 그만둠/,
-  /^📮 X: Shift\+P/, /^📮 엽서/, /^🌅 X: 해돋이 명소/, /^🌇 X: 해넘이 명소/, /^📤 /, /^📥 /, /^🔔 |^🔕 |^🚫 /, /^X$/];
+  /^📮 X: Shift\+P/, /^📮 엽서/, /^🌅 X: 해돋이 명소/, /^🌇 X: 해넘이 명소/, /^📤 /, /^📥 /, /^🔔 |^🔕 |^🚫 /, /^X$/,
+  /^X X: Shift\+T 로 X (맛보기|한 그릇 더)$/, /^😋 맛보기는 /, /^X X 한 그릇 더 \(맛보기 기록은 그대로예요\)$/];
 const unknown = [];
 for (const t of tpl) {
   const hint = HINT.some(r => r.test(asX(t))), rew = isReward(as1(t));

@@ -51,7 +51,12 @@ let SEOUL_BUS_LINES = { blue: [], green: [] };
 
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _pos = new THREE.Vector3();
 const _scale = new THREE.Vector3(1, 1, 1), _zeroScale = new THREE.Vector3(0, 0, 0);
-const _euler = new THREE.Euler(0, 0, 0, 'YXZ'), _col = new THREE.Color(), _sigCol = new THREE.Color();
+const _euler = new THREE.Euler(0, 0, 0, 'YXZ'), _col = new THREE.Color(), _sigCol = new THREE.Color(), _lvC = new THREE.Color();
+// [BLDG-A] 버스 도색 칸 색: 채널마다 2 + 몸(0~255) + 띠(0~255)/256, 파랑 정수부에 무늬 x 256(셰이더 veh가 풂, scripts/patches/bus-livery.mjs)
+const packLiv = (im, i, [body, band, pat]) => {
+  _col.setHex(body); _lvC.setHex(band); const q = v => Mmin(255, Mmax(0, Mround(v * 255)));
+  im.setColorAt(i, _col.setRGB(2 + q(_col.r) + q(_lvC.r) / 256, 2 + q(_col.g) + q(_lvC.g) / 256, 2 + 256 * pat + q(_col.b) + q(_lvC.b) / 256));
+};
 const TOD_N = { night: 1, sunset: 0.6, morning: 0.15, noon: 0 };
 
 // Korean 4-phase signal aspect encodings (match public/data/traffic-meta.json lensFrag):
@@ -601,12 +606,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // 차종별 InstancedMesh 1개(종류당 +1 DC). 저사양은 승용차 대수를 절반만 움직이고 그리는 수도 줄인다.
   const setM = (im, i, x, y, z, p = 0, yaw = 0, sc = _scale, r = 0) => im.setMatrixAt(i, _m4.compose(_pos.set(x, y, z), _q.setFromEuler(_euler.set(p, yaw, r)), sc));
   // 골목 주차 차량은 같은 차종 InstancedMesh 뒤쪽 칸을 쓴다(DC 추가 없음).
-  const PK_K = ['sedan', 'sedan_l', 'suv', 'suv_mid', 'kcar_box', 'ev', 'truck', 'dump', 'excav', 'taxi', 'delivery'], PK_N = lowSpec ? 3 : 10, pkIM = [], pkT = new Map(), parked = [], PKE = { L: 1 };
-  let pkX = NaN, pkZ = NaN, pkL, pkN;
+  const PK_K = ['sedan', 'sedan_l', 'suv', 'suv_mid', 'kcar_box', 'ev', 'truck', 'dump', 'excav', 'taxi', 'delivery'], PK_N = lowSpec ? 3 : 10, PK_A = lowSpec ? 0 : 12, pkIM = [], pkT = new Map(), parked = [], PKE = { L: 1 };
+  let pkX = NaN, pkZ = NaN, pkL, pkN, pkAV = 0, pkAN = 0, pkAP = 0;
   for (const [k, model, fin, cnt, isBus, busCat, pal0, vmax] of TM.agentSpec || []) {
     // [BLDG-A] regional freight kinds: zone and size from TM.freightSpec (scripts/patches/freight-agents.mjs)
     const fx = TM.freightSpec?.[k];
-    const pk = PK_K.indexOf(k), tot = cnt + (pk < 0 ? 0 : PK_N);
+    // [BLDG-A] car kinds 0..5 carry PK_A more parked slots, used only where regional apartment stalls are handed over (refreshParked)
+    const pk = PK_K.indexOf(k), tot = cnt + (pk < 0 ? 0 : PK_N + (pk <= 5 ? PK_A : 0));
     const im = makeIM(isBus ? busG.clone() : parkedGeometry(model, fin).clone(), trafficMat, tot, 'traffic-' + k, 1);
     im.geometry.setAttribute('aSig', new InstancedBufferAttribute(im.sigA = new Float32Array(tot), 1));
     im.geometry.setAttribute('aHid', new InstancedBufferAttribute(im.hidA = new Float32Array(tot), 1));
@@ -622,6 +628,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     meshList.push(im);
     // 색 없는 차종도 흰색 instanceColor를 둔다: 같은 재질을 쓰는 메시끼리 셰이더 조건이 달라 매 그리기마다 프로그램을 다시 고르던 것(프레임당 할당)을 막음. 흰색이라 화면은 같다.
     for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal ? pal[(i * 3 + k.length) % pal.length] : 0xffffff));
+    // [BLDG-A] 고속,시외 코치: 일반 투톤(위 흰색, 아래 짙은 색, 추정), traffic-meta busLivery.coach
+    if (k === 'coach' && TM.busLivery?.coach) for (let i = 0; i < tot; i++) packLiv(im, i, [...TM.busLivery.coach[i % TM.busLivery.coach.length], 5]);
     im.instanceColor.needsUpdate = true; im.rIM.setColorAt(0, _col.setHex(0xffffff));
     const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null, fs = FleetSpecs[model], hw = k === 'coach', len = fx?.len || (hw ? 12 : isBus ? 11 : fs?.length || 4.7), wid = fx?.wid || (isBus || hw ? 2.5 : fs?.width || 1.85);
     for (let i = 0; i < cnt; i++) {
@@ -899,7 +907,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // [BLDG-B] regional estimated bus routes (planRegionalBuses) from the stops korea-stops.js puts in scene.userData.xs, re-planned when the
   // regional graph is rebuilt or the stop set changes (xsV). Generic livery by city (two body colours picked by the sigungu name, no operator
   // or logo); Seoul colours come back with the Seoul graph.
-  const KR_LIV = [[0x2f6fd0, 0xeeeeee], [0x23944f, 0xf3c300], [0xd9532c, 0xeeeeee], [0x6b4fc2, 0x36b0e2], [0x0f8a8a, 0xf2a900], [0xbf3a5a, 0x2f6fd0]];
+  // [BLDG-A] colour-band liveries (traffic-meta busLivery, scripts/patches/bus-livery.mjs): one per metro city by sido, provinces hash the
+  // sigungu over the generic set; a third of the fleet runs the reversed variant (band colour body, body colour band). Estimated, no marks.
+  const LIV = TM.busLivery || { metro: {}, generic: [[0xf2f2ee, 0x2f6fd0, 2]] };
   const busCol = new Map();
   // [BLDG-A] regional taxi body colours by city (traffic-meta taxiPal, scripts/patches/taxi-colours.mjs): plain instance colours on the taxi
   // kind (moving and parked slots), the same tint path as the Seoul palette, no shader change. Generic common colours, estimated, no marks.
@@ -915,7 +925,10 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (let i = 0; i < n; i++) im.setColorAt(i, _col.setHex(P ? P[(i * 7 + 3) % P.length] : txOrig[i]));
     im.instanceColor.needsUpdate = true;
   };
+  // [BLDG-B] work counters for tests/perf-guard-regional.mjs: regional graph rebuilds, regional bus plans, agent (re)spawns
+  const perfN = { graph: 0, buses: 0, spawns: 0 };
   const regionalBuses = () => {
+    perfN.buses++;
     const ud = scene?.userData, xs = krN ? ud?.xs : null, t0 = performance.now();
     krV = ud?.xsV | 0;
     const o = RX ? RX.planRegionalBuses(graph, E0, xs) : { routes: [], stops: 0, edges: 0 };
@@ -923,16 +936,17 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const oc = RX?.planRegionalCoaches?.(graph, E0, xs, krX, krZ); krCS = oc?.spawn || []; krCo = oc;
     let key = '';
     // [BLDG-A] region of the regional graph centre (z is the latitude axis; it used krX before, so cities resolved to the wrong region)
-    const O = manifest.origin, R = krN ? streamer?.korea?.detectRegion?.(O.lat - krZ / O.kz, O.lon + krX / O.kx) : null;
+    const O = manifest.origin, R = krN ? streamer?.korea?.detectRegion?.(O.lat - krZ / O.kz, O.lon + krX / O.kx) : null, sido = krR.length ? R?.sido || '' : '';
     if (krR.length) key = R ? R.sido + R.sigungu.split(' ')[0] : 'kr';
     taxiColours(krN ? R?.sido || 'kr' : '');
     if (key === krLiv) return;
     krLiv = key;
     let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    const L = KR_LIV[h % KR_LIV.length];
+    const L = LIV.metro[sido] || LIV.generic[h % LIV.generic.length];
     for (const a of agents) if (a.isBus) {
       if (!busCol.has(a)) busCol.set(a, a.im.getColorAt(a.slot, _col).getHex());
-      a.im.setColorAt(a.slot, _col.setHex(key ? L[a.slot % 3 ? 0 : 1] : busCol.get(a))); a.im.instanceColor.needsUpdate = true;
+      if (key) packLiv(a.im, a.slot, a.slot % 3 ? L : [L[1], L[0], L[2]]); else a.im.setColorAt(a.slot, _col.setHex(busCol.get(a)));
+      a.im.instanceColor.needsUpdate = true;
     }
   };
   let krB = null, krCS = [], krCo = null;
@@ -950,6 +964,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (const s of W) add += !krW.has(s);
     if (n ? Mhypot(px - krX, pz - krZ) < 900 && add + krW.size - (n - add) <= krN * 0.15 + 4 : edges.length === E0) return;
     const k0 = krN;
+    perfN.graph++;
     krX = px; krZ = pz; krN = n; krW = new Set(W);
     for (let i = E0; i < edges.length; i++) Object.assign(edges[i], { dead: 1, u: N0, v: N0, el: -1, ms: null });
     for (const k of KB) { const a = edgeBuckets.get(k).filter(id => id < E0); a.length ? edgeBuckets.set(k, a) : edgeBuckets.delete(k); }
@@ -1106,7 +1121,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const dropHail = ag => { const a = ag.hl?.a; if (a?.st?.tx && !a.ab) { a.st = 0; a.wt = 0; } ag.hl = null; };
   // at = [edge, s]: start there, standing, at the kerb for 3 s (a rank taxi pulling out, regional taxiRanks launch)
   function spawnAgent(ag, px, pz, salt, ring, tries = 4, at = null) {
-    dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null;
+    dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null; perfN.spawns++;
     const e = at ? at[0] : ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
@@ -1792,7 +1807,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // 타일 목록(data/parked-tiles.json)에 있는 타일만 받는다(없는 타일 404 방지).
     if (pkL === undefined) { pkL = null; fetch(assetUrl('data/parked-tiles.json')).then(r => r.json()).then(j => { pkL = {}; for (const d in j) pkL[d] = new Set(j[d].split(',')); pkX = NaN; }).catch(() => {}); }
     // 밤이 되거나 끝나면 다시 고른다(배달 오토바이 무리는 밤에만)
-    if (!pkL || Mhypot(px - pkX, pz - pkZ) < 30 && pkN === (pkN = uNight.value > 0.5)) return;
+    if (!pkL || Mhypot(px - pkX, pz - pkZ) < 30 && pkN === (pkN = uNight.value > 0.5) && pkAV === (pkAV = scene?.userData?.aptStallsV | 0)) return;
     pkX = px; pkZ = pz;
     const best = PK_K.map(() => []);
     // [BLDG-B] regional roadside spots (parking-kr) keep 10 m from junctions of the live regional graph (no parking within 5 m of an
@@ -1818,16 +1833,27 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         if (d < 28900 && !(D === 'parking-kr' && nearJn(x, z)) && (pkN || t.getUint8(o + 5) < 10)) best[t.getUint8(o + 5)]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128]);
       }
     }
+    // [BLDG-A] regional apartment complex stalls (public/props/apt-grounds.js scene.userData.aptStalls, procedural estimate): a stable
+    // per-stall hash keeps 85 % filled at night and 35 % by day (estimated: residents home at night), kinds by a second hash (sedan 30 %,
+    // large sedan, SUV, mid SUV, small car 15 % each, van 10 %), placed head-in at the stall's asphalt top. Same slots as roadside spots,
+    // plus PK_A more per car kind while stalls are handed over (desktop 12, low spec 0): a big complex has 150+ stalls within 60 m.
+    const AS = krN ? scene?.userData?.aptStalls : null; pkAN = pkAP = 0;
+    if (AS) for (const arr of AS.values()) for (const s of arr) {
+      const d = (s.x - px) ** 2 + (s.z - pz) ** 2; if (d >= 28900 || hashSeed(Mround(s.x * 4), Mround(s.z * 4)) >= (pkN ? 0.85 : 0.35)) continue;
+      const u = hashSeed(Mround(s.z * 4) + 7, Mround(s.x * 4) + 3), j = u < 0.3 ? 0 : u < 0.45 ? 1 : u < 0.6 ? 2 : u < 0.75 ? 3 : u < 0.9 ? 4 : 5;
+      best[j].push([unseen(s.x, s.z, px, pz) ? d * 4 : d, s.x, s.z, s.yaw, s.y]); pkAN++;
+    }
     parked.length = 0;
     best.forEach((a, j) => {
       const im = pkIM[j]; if (!im) return;
       a.sort((p, q) => p[0] - q[0]);
-      for (let i = 0; i < PK_N; i++) {
-        const c = a[i];
+      const lim = PK_N + (j <= 5 ? PK_A : 0), use = AS?.size && j <= 5 ? lim : PK_N;
+      for (let i = 0; i < lim; i++) {
+        const c = i < use ? a[i] : null;
         if (!c) { setM(im, im.pk0 + i, 0, -9999, 0, 0, 0, _zeroScale); continue; }
-        const [, x, z, yaw] = c, r = coll?.roadAt?.(x, z, heightAt(x, z) + 1.5), y = r > -1e8 ? r : heightAt(x, z), m = new Float64Array(14);
+        const [, x, z, yaw, ay] = c, r = ay === undefined ? coll?.roadAt?.(x, z, heightAt(x, z) + 1.5) : 0, y = ay ?? (r > -1e8 ? r : heightAt(x, z)), m = new Float64Array(14);
         m[4] = x; m[5] = y; m[6] = z; m[7] = Msin(yaw); m[8] = Mcos(yaw); m[9] = yaw;
-        setM(im, im.pk0 + i, x, y, z, 0, yaw);
+        setM(im, im.pk0 + i, x, y, z, 0, yaw); if (ay !== undefined) pkAP++;
         parked.push({ motion: m, len: j === 7 ? 8.4 : j === 8 ? 4.6 : j === 6 ? 5.1 : j === 4 ? 3.6 : j > 9 ? 2 : 4.7, wid: j > 9 ? 0.8 : j > 6 && j < 9 ? 2.4 : 1.85, edge: PKE, model: im.name });
       }
       im.instanceMatrix.needsUpdate = true;
@@ -1917,7 +1943,10 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (ag.off && !ag.active) continue;
       if (!ag.active || !ag.edge || d2 > far || (ag.off && d2 > 40000 || ag.respawn === 1) && unseen(m[4], m[6], px, pz) || ag.respawn > 1 || (ag.pursuit && !wasPursuit && d2 > 360000)) {
         if (ag !== ridingAgent) {
-          if (respawnBudget-- > 0) spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime), ag.pursuit ? PURSUIT_R : undefined);
+          // [BLDG-B] an agent whose spawn found no edge (e.g. a regional express coach far from any expressway) waits 1 s before the next
+          // try: it retried every frame, each try a spawn edge search, and used up the frame's respawn budget (perf guard 1212)
+          if (!ag.active && ag.spT > simTime) continue;
+          if (respawnBudget-- > 0) { spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime), ag.pursuit ? PURSUIT_R : undefined); if (!ag.active) ag.spT = simTime + 1; }
           else if (ag.active) { dropHail(ag); ag.active = false; ag.edge = null; writeInstanceMatrix(ag); }
           continue;
         }
@@ -2104,7 +2133,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
         hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
         lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) }, cyclists: cyc?.stats || null, rush: krN && RX?.rushDensity ? { hour: rushH, density: RX.rushDensity(rushH) } : null, taxiRanks: taxiRk && { ranks: taxiRk.ranks.length, ...taxiRk.stats }, regionalCoach: krCo && { terminals: krCo.terminals, routes: krCo.routes, viaX: krCo.viaX, names: krCo.names },
-        activeBuses, activeCars, riding: !!ridingAgent, emergency: EM?.stats || null, roadworks: RW?.stats || null, schoolRuns: SR?.stats || null, nightServices: NS?.stats || null,
+        aptParking: { candidates: pkAN, placed: pkAP },
+        activeBuses, activeCars, riding: !!ridingAgent, emergency: EM?.stats || null, roadworks: RW?.stats || null, schoolRuns: SR?.stats || null, nightServices: NS?.stats || null, perf: { ...perfN },
       };
     },
     dispose() {

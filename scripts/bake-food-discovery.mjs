@@ -2,6 +2,8 @@
 // 고른 곳마다 저장소 데이터에서 근거를 찾아야 함(없으면 실패): public/korea/bs_*.json 버스 정류장 이름(OSM via Overture, ODbL)과
 // research/nationsim/data/regional_rail.json 역 이름. 위치 = 그 도시 안 근거 지점들의 중앙값(정류장은 시장 입구 근처라 근사).
 // 소개 글은 사실 주장 없이 일반적으로 쓴 것(한국어, 영어). 영어는 public/i18n/en.json 에도 같은 글이 있어야 함(테스트가 확인).
+// 맛보기(public/journey/taste-core.js)용 대표 요리: 그 고장에 흔히 알려진 요리를 일반 이름으로 적은 것(가게,상표,특정 상품 없음, 사실 주장 아닌 놀이용).
+// 영어 이름은 public/i18n/en.json 에도 같아야 함(tests/food-tasting.mjs 가 확인).
 // 사용: node scripts/bake-food-discovery.mjs [--check]
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 
@@ -28,6 +30,16 @@ const PICKS = [
     [['울산 중앙전통시장', 'm', /^중앙전통시장$/], ['태화시장', 'm', /^태화시장/]]],
 ];
 
+// [도시 id, [[요리 이름, 영어, 아이콘]]]
+const DISHES = {
+  부산: [['돼지국밥', 'pork and rice soup', '🍲'], ['밀면', 'cold wheat noodles', '🍜'], ['어묵', 'fish cakes', '🍢']],
+  대구: [['찜갈비', 'spicy braised short ribs', '🍖'], ['납작만두', 'flat dumplings', '🥟'], ['막창구이', 'grilled tripe', '🔥']],
+  인천: [['짜장면', 'black bean noodles', '🍜'], ['쫄면', 'chewy spicy noodles', '🍜'], ['닭강정', 'sweet crispy chicken', '🍗']],
+  광주: [['떡갈비', 'grilled short rib patties', '🍖'], ['오리탕', 'duck soup', '🍲'], ['상추튀김', 'fried snacks in lettuce', '🥬']],
+  대전: [['칼국수', 'knife cut noodle soup', '🍜'], ['두부두루치기', 'spicy stir fried tofu', '🍳']],
+  울산: [['언양식 불고기', 'grilled marinated beef', '🥩'], ['물회', 'cold raw fish soup', '🐟']],
+};
+
 // 근거 지점: 버스 정류장(이름, 위경도), 철도역
 const ev = [];
 for (const f of readdirSync(new URL('public/korea/', root)).filter(f => /^bs_.*\.json$/.test(f)).sort())
@@ -49,12 +61,14 @@ for (const [id, ko, en, picks] of PICKS) {
     const near = m.filter(e => dM(e.la, e.lo, m[0].la, m[0].lo) < 1500);
     return [name, kind, r5(med(near.map(e => e.la))), r5(med(near.map(e => e.lo))), near.length, [...new Set(near.map(e => e.src))].join('+')];
   });
-  cities.push({ id, blurb: [ko, en], spots });
+  if (!DISHES[id]?.length) throw Error('no dishes for ' + id);
+  cities.push({ id, blurb: [ko, en], spots, dishes: DISHES[id] });
 }
 
 const body = `// 자동 생성: node scripts/bake-food-discovery.mjs (손으로 고치지 말 것)
 // 근거: public/korea/bs_*.json 정류장 이름(OSM via Overture, ODbL), research/nationsim/data/regional_rail.json 역 이름. 위치는 근거 지점 중앙값(근사).
 // spots: [이름, 종류(m 전통시장, f 먹거리 골목), 위도, 경도, 근거 지점 수, 근거 종류]
+// dishes: [요리 이름, 영어, 아이콘] 그 고장에 흔히 알려진 요리의 일반 이름(놀이용, 가게,상표 없음)
 export const FOOD_DATA = ${JSON.stringify({ version: 1, cities })};
 `;
 if (process.argv.includes('--check')) {

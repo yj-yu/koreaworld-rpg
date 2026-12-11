@@ -45,7 +45,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
 
   const meshes = [];
   const obstacles = [], bk = [], ix = new Set(); // bk: 빌드 단계 배치 행, ix: 아직 안 받은 행 있는 1km 타일 키(chunks/bake-tiles.json)
-  let ready = 0, disposed = 0, nf = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
+  let ready = 0, disposed = 0, nf = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9, avT = 9;
   const m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
 
   const getJ = async (url, apply) => {
@@ -258,10 +258,14 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const low = isLowSpec?.();
       if (!low) {
         const c = streamer.committedCount;
-        let sgN = 0; for (const g of streamer.root?.children || []) for (const o of g.children) o.userData.spots && sgN++;
-        const av = sgN * 7 + (scene.getObjectByName('bus-stops')?.count || 0) + (scene.getObjectByName('seoul-metro-network') ? 1000 : 0);
         dtSum += dt;
-        if (dtSum > .75 && (c != lastC || av != lastA || Mhypot(p.x - lastX, p.z - lastZ) > 140)) {
+        // [BLDG-B] the spot and stop count (two whole-scene name searches and a walk over every chunk group) runs every 0.75 s, not every
+        // frame (dtSum only resets on a rebuild, so it stayed past 0.75 between rebuilds; perf check 1212: about 5 % of the world step).
+        // A change is seen within 0.75 s; a rebuild for new chunks or a move counts first, so lastA is current
+        let av = lastA; avT += dt;
+        const mv = Mhypot(p.x - lastX, p.z - lastZ) > 140;
+        if (dtSum > .75 && (avT > .75 || c != lastC || mv)) { avT = 0; let sgN = 0; for (const g of streamer.root?.children || []) for (const o of g.children) o.userData.spots && sgN++; av = sgN * 7 + (scene.getObjectByName('bus-stops')?.count || 0) + (scene.getObjectByName('seoul-metro-network') ? 1000 : 0); }
+        if (dtSum > .75 && (c != lastC || av != lastA || mv)) {
           lastC = c; lastA = av; dtSum = 0; rebuild(p.x, p.z, lastX > 1e8 || !globalThis.requestAnimationFrame);
         } else if (gen) step(!globalThis.requestAnimationFrame);
         uN.value = tod == 'night' ? 1 : tod == 'sunset' ? .65 : 0;

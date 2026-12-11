@@ -56,7 +56,7 @@ export function buildHanyangGate(A, o) {
   const L1 = o.l1;
   // 석축 상단에서 열주 밑면까지 이어지는 문루 바닥.
   box('stone', 0, top, 0, L1.w + 0.9, L1.y - top, L1.d + 1.6, o.stoneHex);
-  box('dark', 0, L1.y, 0, L1.w, L1.h, L1.d, 0x261a16);
+  box('dark', 0, L1.y, 0, L1.w, L1.h, L1.d, 0x5a2a20); // 판문,벽: 주칠(검붉은 밤색). 예전 0x261a16은 그늘에서 새까맸음
   box('heritage', 0, L1.y, 0, L1.w + 0.6, 0.45, L1.d + 0.4, 0x8f2d22);
   const sp1 = L1.w / (L1.cols - 1);
   for (let i = 0; i < L1.cols; i++) {
@@ -70,7 +70,7 @@ export function buildHanyangGate(A, o) {
 
   // 6) 2층 문루 + 세로 현판 + 상층 우진각 지붕
   const L2 = o.l2;
-  box('dark', 0, L2.y, 0, L2.w, L2.h, L2.d, 0x261a16);
+  box('dark', 0, L2.y, 0, L2.w, L2.h, L2.d, 0x5a2a20);
   const sp2 = L2.w / (L2.cols - 1);
   for (let i = 0; i < L2.cols; i++) {
     const lx = -L2.w * 0.5 + i * sp2;

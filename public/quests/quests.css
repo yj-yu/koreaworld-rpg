@@ -31,3 +31,5 @@ body:has(#quest-modal[style*="flex"]) #ui-coach.open { opacity: 0; pointer-event
 /* 접근성(journey 접근성 패스): 단추가 all: unset 이라 키보드 초점이 안 보였음. 초점 고리 #ffd36b(배경 대비 10:1 이상), 메뉴의 UI 크기(--uiz)를 따라 J 창 크기 */
 #quest-modal button:focus-visible { outline: 2px solid #ffd36b; outline-offset: 2px; }
 body.ui-z #quest-modal .qpanel { zoom: var(--uiz); width: min(760px, calc(94vw / var(--uiz, 1))); max-height: calc(84vh / var(--uiz, 1)); }
+/* 여정 안내 탭 키 표시(public/journey/guide-core.js sectionHtml): 글자 #0b0f16 / 바탕 #ffd36b 13.5:1 */
+#quest-modal .qcard kbd { display: inline-block; min-width: 1.4em; padding: 0 6px; margin: 2px 0; border-radius: 5px; background: #ffd36b; color: #0b0f16; font: 800 12px system-ui, sans-serif; line-height: 1.6; text-align: center; }
