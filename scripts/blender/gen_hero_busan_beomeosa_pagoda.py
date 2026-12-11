@@ -7,11 +7,42 @@ See audit/regional-landmarks/busan-beomeosa-pagoda.md for the evidence and estim
 from math import cos, pi, sin
 from pathlib import Path
 
+import bmesh
 import bpy
 from mathutils import Vector, noise
 
 
 OUTPUT = Path(__file__).resolve().parents[2] / "public/models/heroes/busan-beomeosa-pagoda.glb"
+
+
+def color_stone(mesh):
+    # Sample across broad faces as well as along the original molding edges.
+    # Start with Blender's export tessellation to preserve the curved roof slabs.
+    mesh.calc_loop_triangles()
+    vertices = [vertex.co.copy() for vertex in mesh.vertices]
+    triangles = [tuple(triangle.vertices) for triangle in mesh.loop_triangles]
+    mesh.clear_geometry()
+    mesh.from_pydata(vertices, [], triangles)
+    surface = bmesh.new()
+    surface.from_mesh(mesh)
+    for spacing in (0.26, 0.14):
+        edges = [edge for edge in surface.edges if edge.calc_length() > spacing]
+        bmesh.ops.subdivide_edges(surface, edges=edges, cuts=1, use_grid_fill=True)
+    surface.to_mesh(mesh)
+    surface.free()
+    mesh.update()
+
+    color = mesh.color_attributes.new(name="Stone", type="BYTE_COLOR", domain="POINT")
+    for vertex in mesh.vertices:
+        position = vertex.co
+        patch = noise.noise(position * 5.2 + Vector((9.4, 2.1, 6.8)))
+        grain = noise.noise(position * 18.0 + Vector((3.0, 5.6, 4.4)))
+        base_exposure = max(0.0, 1.0 - position.z / 1.6)
+        staining = max(0.0, patch - 0.04) * (0.11 + 0.22 * base_exposure)
+        lightness = 0.28 - staining + 0.047 * grain + 0.035 * patch
+        color.data[vertex.index].color = (
+            lightness, lightness * 0.97, lightness * (0.91 - 0.06 * base_exposure), 1
+        )
 
 
 def mesh_object(name, vertices, faces):
@@ -143,12 +174,7 @@ def main():
     obj.name = "three-story-stone-pagoda"
     obj.data.name = obj.name
     obj.data.materials.append(stone_material)
-    color = obj.data.color_attributes.new(name="Stone", type="BYTE_COLOR", domain="POINT")
-    for vertex in obj.data.vertices:
-        x, y, z = vertex.co
-        mottling = noise.fractal(Vector((x, y, z)) * 6.2, 1.0, 2.1, 2)
-        lightness = 0.29 + 0.036 * mottling
-        color.data[vertex.index].color = (lightness, lightness * 0.96, lightness * 0.86, 1)
+    color_stone(obj.data)
     bpy.ops.export_scene.gltf(filepath=str(OUTPUT), export_yup=True, export_apply=True,
                              export_texcoords=False, export_vertex_color="ACTIVE",
                              export_cameras=False, export_lights=False)

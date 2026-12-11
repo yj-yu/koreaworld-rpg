@@ -8,6 +8,8 @@ At `d40ae429`, all six regional manifests passed and their asset files matched p
 
 The existing `palace-kr-beomeosa.glb` is placed as a complex model. A Blender reimport and 5-by-5 grid of downward rays at 1 m intervals around the provisional pagoda pin hit no geometry in that GLB. This sampled the approximate courtyard window using the complex origin and zero rotation. It established the local blockout baseline and does not resolve the footprint, terrain or runtime clearance at placement precision.
 
+At `3f06c958`, the Beomeosa pagoda was the only contribution manifest absent from published regional head `3dedf653`. The wishlist had no comments and the only open pull request was Cheomseongdae. The published local-assets tree contained the Beomeosa temple complex only.
+
 ## Published evidence
 
 | Feature | Source-backed detail |
@@ -26,9 +28,11 @@ The designation page's map link provides [129.068414124906, 35.2840296177467] in
 
 The estimated platform is 2.36 m square and 0.36 m tall. The first body is 0.67 m tall and about 0.91 m wide. The first, second and third eaves span approximately 1.37, 1.17 and 0.91 m. These are authored proportions informed by the south view and published descriptions. The plan assumes square, centered courses. Recess depths, exact moldings, corner rise, crown profile and weathered gray color are estimates. The model simplifies individual joints, wear and asymmetry. The barrier, posts and halls lie outside the standalone mesh. All geometry and vertex colors are original. Archive images served as visual references only.
 
+The 2018 south photo shows mottled stone and darker patches around the platform and lower courses. The pending export rendered those faces nearly uniform. The revision adds vertex samples across broad faces and uses procedural color with stronger staining near the ground. The pattern, hue and intensity are visual estimates. Fine surface pitting and individual chips remain simplified. [2018 south archive image](https://www.heritage.go.kr/unisearch/images/treasure/2021070615203600.jpg)
+
 ## Verification and placement
 
-- Blender 5.3 reimport and inspection covered a south-facing comparison against the 2018 photo, an opposing oblique and a low-light preview. The south comparison used an approximate pose. The reviewed silhouette preserves the progression of the three eaves and the tall first body. The model is cleaner and more symmetrical than the photographed monument.
-- Ray checks on opposing faces confirmed that the upper and lower cut panels have inset surfaces and that the stone between adjacent lower panels stays solid.
-- The focused validator reported 8,856 triangles, one draw call, 403 KiB, zero textures, zero warnings, and bounds of 2.36 x 4.00 x 2.36 m. The export uses meters, +Y up, and Y=0 at the platform center on the ground. Local +Z faces the illustrative south side.
+- Matched Blender 5.3 renders of the reimported baseline and revision showed stronger mottling on the lower courses in the south and opposing oblique views. The south camera approximates the pose of the 2018 archive photo. A low-light render was inspected as well.
+- After reimport, 61,692 rays sampled all four elevations of each export. All hit/miss results matched and the maximum sampled depth difference was within 0.0001 m. Targeted rays on opposing faces confirmed inset panel surfaces and solid stone between adjacent lower recesses.
+- The focused validator reported 21,218 triangles, one draw call, 767 KiB, zero textures, zero warnings, and bounds of 2.36 x 4.00 x 2.36 m. The export uses meters, +Y up, and Y=0 at the platform center on the ground. Local +Z faces the illustrative south side.
 - Keep unplaced until a georeferenced overhead image or measured plan establishes the foundation center and bearing. Confirm the courtyard grade, current barriers and clearance from the placed temple complex before any runtime placement or collision work.
