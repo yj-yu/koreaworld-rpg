@@ -6384,7 +6384,6 @@
 "영월": "Yeongwol",
 "영양 현리 오층모전석탑": "Five-story Stone Brick Pagoda in Hyeon-ri, Yeongyang",
 "영양": "Yeongyang",
-},
 "⚠️ 덮어쓰면 이 브라우저의 여정이 코드 내용으로 바뀌어요. 한 번 더 누르면 덮어써요": "⚠️ Replacing turns this browser's journey into the code's. Press again to replace",
 "❌ 더 새 게임판에서 만든 코드예요. 게임을 새로 고친 뒤 다시": "❌ This code was made by a newer game version. Reload the game and try again",
 "❌ 이 브라우저는 압축된 코드를 못 풀어요": "❌ This browser cannot unpack compressed codes",
@@ -6405,4 +6404,5 @@
 "📥 여정을 합쳤어요: 도시 {0}곳, 발견 {1}곳, 맛 지도 {2}곳, 철도 역 {3}곳": "📥 Journey merged: {0} cities, {1} finds, {2} food spots, {3} rail stations",
 "📥 코드 붙여 넣기": "📥 Paste code",
 "📤 여정 코드 (직접 골라 복사하세요)": "📤 Journey code (select and copy it yourself)",
-"📥 여정 코드 붙여 넣기": "📥 Paste a journey code",
+"📥 여정 코드 붙여 넣기": "📥 Paste a journey code"
+}
