@@ -1,0 +1,13 @@
+{
+  "id": "cheongyang-dorimsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Dorimsa Temple Site, Cheongyang (도림사지 삼층석탑)",
+  "files": ["models/heroes/cheongyang-dorimsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.89249824213, 36.4046552541136],
+  "notes": "Original Blender geometry for the surviving Goryeo granite pagoda at the Dorimsa temple site on Chilgapsan. The Korea Heritage Service designation gives the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113400270000) and the front photograph (https://www.heritage.go.kr/unisearch/images/tangible_cult_prop/1639039.jpg). The Academy of Korean Studies reports a 4.36 m height and three soffit steps on each roof (https://encykorea.aks.ac.kr/Article/E0015620). HeritageWiki documents the raised horizontal band on the lower pedestal and shows the base joints in an oblique close-up (https://dh.aks.ac.kr/~heritage/wiki/index.php/도림사지_삼층석탑). The 2.48 m square foundation envelope, 1.52/1.31/1.06 m eave spans, individual stone dimensions, curvature, and relief depths are visual estimates. Front and base-oblique Blender renders use the reimported GLB. Ray checks confirmed the band on all four faces and three stepped, narrowing and upturned roofs. The model uses meters, +Y up, and a foundation-centered ground origin, with local +Z toward the reference approach. The asset is unplaced pending confirmation of the exact footing center, approach azimuth, and terrain grade. Hidden joint patterns, weathering, and the finial profile remain approximate. See audit/regional-landmarks/cheongyang-dorimsa-pagoda.md."
+}
