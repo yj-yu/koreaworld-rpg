@@ -34,6 +34,7 @@ npm run sim -- --agents 50000 --days 1 --live 200 --brain replay --replay out/ll
 |---|---|
 | `engine.mjs` | population synthesis, calibration, schedules, contacts, ties, metrics |
 | `autonomy.mjs` | needs and autonomy tier, Brain interface (`UtilityBrain`, `LLMBrain`, `ReplayBrain`) |
+| `society/` | AI society tier: interview personas, memory and reflection, planning, dialogue, opinion and news spread, survey emulation, EASE config (`--society K`, `--ablate`), see [AI-SOCIETY.md](../../docs/research/AI-SOCIETY.md) |
 | `run.mjs` | command line runner, exports, multi seed summary, report |
 | `experiments.mjs` | reference experiments behind `docs/research/RESULTS.md` |
 | `data/living-pop-gu-2025.json` | Seoul living population 2025 by district, hour and day type (OA-15439 aggregate) |
