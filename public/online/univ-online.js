@@ -291,7 +291,7 @@ export function createOnline(g) {
     title.textContent = on ? `🌐 함께하기, ${chName(roomKey)}` : state === 'connecting' ? '🌐 연결 중' : '🌐 함께하기 (꺼짐)';
     info.textContent = on ? `지금 ${peers.size + 1}명이 같은 서울에 있어요.` : state === 'connecting' ? '서버에 붙는 중이에요.' : '버튼을 누르면 바로 다시 들어갑니다.';
     if (D.activeElement !== nameIn) nameIn.value = myName || PP().get().name || '';
-    outB.textContent = on || state === 'connecting' ? '나가기' : '들어가기';
+    outB.textContent = on || state === 'connecting' ? '나가기' : '접속하기';
     outB.onclick = on || state === 'connecting' ? () => { leave(); remember({ on: false }); panel.hidden = true; toast?.('🔌 혼자 하기로 돌아왔어요'); } : () => join(CHANNELS[0], nameIn.value);
     who.textContent = '';
     const me = el('li', null, null, who); el('span', 'dot', null, me).style.background = PP().get().color || '#3b82f6';
