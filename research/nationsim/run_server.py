@@ -5,6 +5,8 @@
 --rate is the maximum number of pushes per tile per real second (0.5 = one push per tile every 2 s; a tile is
 only pushed when its content changed). --port 0 picks a free port. When listening, one line is printed and
 flushed: "nationsim listening ws://HOST:PORT agents=N backend=..." (tests and scripts parse the port from it).
+--minds <url> connects the mind service (research/seoulsim/society/mind-service.mjs) through minds_bridge.py:
+L1 promotion near players, L3 memory in {"agent": id} answers, per agent overrides (integration step 5; off by default).
 SIGTERM or SIGINT shut down cleanly (exit code 0). GPU use goes through tools/gpu-run.sh on the shared machine.
 """
 from __future__ import annotations
@@ -51,6 +53,13 @@ def build_args(argv=None):
     ap.add_argument("--paths", action="store_true",
                     help="add the path block (waypoints along roads for transit records; tiles.py flag bit4, "
                          "roadpath.py, needs data/roadpath_korea.npz); off by default")
+    ap.add_argument("--minds", default="",
+                    help="mind service URL (research/seoulsim/society/mind-service.mjs): L1 promotion near players and "
+                         "L3 memory in {\"agent\": id} answers (minds_bridge.py, integration step 5); off by default")
+    ap.add_argument("--minds-every", type=float, default=10.0, help="real seconds between L1 promotion rounds")
+    ap.add_argument("--minds-l1", type=int, default=64, help="agents promoted per L1 round at most")
+    ap.add_argument("--minds-nudge", type=float, default=0.35,
+                    help="share of promoted agents whose thought may change their day (ESTIMATED)")
     return ap.parse_args(argv)
 
 
@@ -73,7 +82,10 @@ def make_hub(a) -> TileHub:
         paths = roadpath.RoadPaths.load()
         if paths is None:
             raise SystemExit(f"--paths: {roadpath.DEFAULT_PATH} missing (build_travel.py --paths-only)")
-    return TileHub(eng, clock, push_every=1.0 / max(a.rate, 1e-3), agent_scale=pop.meta["agent_scale"],
+    Hub = TileHub
+    if a.minds:
+        from nationsim.minds_bridge import MindsTileHub as Hub
+    return Hub(eng, clock, push_every=1.0 / max(a.rate, 1e-3), agent_scale=pop.meta["agent_scale"],
                    max_records=a.max_records, ident=not a.no_ident, regions=R, paths=paths)
 
 
@@ -83,8 +95,14 @@ def main(argv=None):
     t0 = time.perf_counter()
     hub = make_hub(a)
     build_s = time.perf_counter() - t0
-    srv = LiveServer(hub, tick_real_s=a.tick, heartbeat_s=a.heartbeat, relay_max_sub=a.relay_max_sub,
-                     send_timeout=a.send_timeout, max_clients=a.max_clients, log=lambda m: print(m, flush=True))
+    kw = dict(tick_real_s=a.tick, heartbeat_s=a.heartbeat, relay_max_sub=a.relay_max_sub,
+              send_timeout=a.send_timeout, max_clients=a.max_clients, log=lambda m: print(m, flush=True))
+    if a.minds:
+        from nationsim.minds_bridge import MindClient, MindsBridge, MindsLiveServer
+        bridge = MindsBridge(hub, MindClient(a.minds), every_s=a.minds_every, l1_max=a.minds_l1, nudge=a.minds_nudge)
+        srv = MindsLiveServer(hub, bridge, **kw)
+    else:
+        srv = LiveServer(hub, **kw)
 
     def ready(port):
         print(f"nationsim listening ws://{a.host}:{port} agents={a.agents} backend={hub.engine.B} "
