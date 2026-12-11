@@ -2,7 +2,7 @@ import sys, json, time
 from playwright.sync_api import sync_playwright
 # [MOBILE-DC] 모바일 프로필(844x390, 터치, DPR 2 요청, ?touch=1&lowspec=1 → DPR 1, 그림자 끔, 저화질 LOD) 장면 Draw Call 측정.
 # 5개 구 대표 지점에서 걷기 카메라 4방향(또는 aerial: 150m, 내려다보기 20도)을 렌더하고
-# renderer.renderBufferDirect를 감싸 객체(이름, 부모 이름), 종류, 재질별 호출 수를 센다. 결과는 audit/mobile-dc.md.
+# renderer.renderBufferDirect를 감싸 객체(이름, 부모 이름), 종류, 재질별 호출 수를 센다. 결과는 out.json (인자로 준 경로).
 # 사용: npm run build → python -m http.server 4795 --bind 127.0.0.1 --directory dist (측정 후 바로 종료)
 #       python scripts/mobile-dc-probe.py "http://127.0.0.1:4795/?touch=1&lowspec=1[&arch=1]" out.json [aerial]
 # 헤드리스 브라우저 1개만 띄우고 끝나면 닫는다.

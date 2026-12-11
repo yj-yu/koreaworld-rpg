@@ -3,7 +3,7 @@ scripts/blender/gen_a57_lotte_hotel_jamsil.py -- Blender 4.0.2 Headless Hero Lan
 
 A57 Songpa-gu Olympic-ro 240 Lotte Department Store Jamsil & Lotte Hotel World
 (잠실 롯데백화점 & 롯데호텔월드, 37.511836, 127.099660, ry = +0.312 rad, demY = 16.50 m, h = 129.0 m)
-Directly closes audit/streetview.md (SV-SONGPA) height-attribution bug where Dept Store c_21_12 #0
+Directly closes the SV-SONGPA street view check height-attribution bug where Dept Store c_21_12 #0
 was wrongly extruded to 128.7 m and Lotte Hotel World c_21_12 #2 was wrongly flattened to 34.0 m!
 Zero-JS GLB Hero Asset (`public/models/heroes/lotte-hotel-jamsil.glb`, +0 B JS), paired with
 `farShapes["lotte-hotel-jamsil"]` in `public/data/landmarks-meta.json`.

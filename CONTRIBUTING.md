@@ -1,6 +1,6 @@
-# Contributing to Seoul & Korea 3D Open-World RPG (`CONTRIBUTING.md`)
+# Contributing to KO-OP
 
-**서울 25개 자치구 초정밀 3D 월드**에서 출발해 **수도권과 대한민국 전국 17개 시도**로 실시간 스트리밍되는 오픈소스 3D 디지털 트윈,오픈월드 RPG에 오신 것을 환영합니다!
+서울에서 시작해 전국 17개 시도로 이어지는 오픈소스 3D 오픈월드에 오신 것을 환영합니다.
 코드를 전혀 모르는 동네 주민부터 3D 모델러(Blender), 프론트엔드/WebGL 엔지니어, AI 시뮬레이션 연구자까지 누구나 참여할 수 있도록 설계되어 있습니다.
 
 ## Start here (English)
