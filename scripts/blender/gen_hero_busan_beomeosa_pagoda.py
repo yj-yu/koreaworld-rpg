@@ -224,9 +224,11 @@ def main():
                     0.478, 1.145, 0.018, side, petals=7)
     # Estimate joint offsets from the outer band in the south and north
     # survey elevations, measured left of center as viewed from outside.
+    # The first-story bearing pad widens toward its foot in the west
+    # elevation and section (pp. 115, 118). The 14 mm flare is estimated.
     square_stone("upper-cap", [(1.185, 0.754, 0), (1.266, 0.765, 0),
                               (1.266, 0.819, 0), (1.360, 0.819, 0),
-                              (1.382, 0.475, 0), (1.382, 0.426, 0),
+                              (1.382, 0.475, 0), (1.382, 0.440, 0),
                               (1.430, 0.426, 0)],
                  joints=((-0.009,), (), (-0.042,), ()))
 
