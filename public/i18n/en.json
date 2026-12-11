@@ -5897,5 +5897,9 @@
 "🚌 시티 투어 버스 (완주 {0}/{1})": "🚌 City tour bus ({0}/{1} completed)",
 "🛑 투어 그만두기": "🛑 Stop the tour",
 "🧭 다음 정류장 표시": "🧭 Mark the next stop",
-"🚌 {0} 시티 투어 ({1}/{2})": "🚌 {0} city tour ({1}/{2})"
+"🚌 {0} 시티 투어 ({1}/{2})": "🚌 {0} city tour ({1}/{2})",
+"📮 {0}: Shift+P 엽서 저장": "📮 {0}: Shift+P saves a postcard",
+"📮 엽서 저장: {0}": "📮 Postcard saved: {0}",
+"📮 엽서는 사진 명소나 정상 전망 꼭대기에서 Shift+P": "📮 Postcards work at a photo spot or on a viewpoint summit (Shift+P)",
+"📮 엽서를 만들지 못했어요": "📮 Could not make the postcard"
 }

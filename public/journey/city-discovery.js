@@ -18,6 +18,7 @@ import { QUIZ_DATA } from './quiz-data.js';
 import { VIEW_DATA } from './view-data.js';
 import { createViewCore } from './view-core.js';
 import { VIEW_TOP } from './view-top.js';
+import { drawPostcard, layout as postLayout, kstStamp, safeName } from './postcard-core.js';
 import { buildTours, createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
 import { createQuizCore, createQuizLog } from './quiz-core.js';
 import { FEST_DATA } from './festival-data.js';
@@ -384,10 +385,10 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   // 0.5 s 폴: 검사마다 따로 감쌈. 하나가 던지면(예: window.__game 게터를 함수로 부르던 일) 그 뒤 검사가 다 멈추고 아무 말이 없었음.
   // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
-  const pollChecks = { checkRail, checkPhoto, checkSeason, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass };
+  const pollChecks = { checkRail, checkPhoto, checkPost, checkSeason, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, f)]));
   // 아래 이름들은 감싼 것(safe)으로 가림
-  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos, { checkRail, checkPhoto, checkSeason, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass } = safe; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos, { checkRail, checkPhoto, checkPost, checkSeason, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass } = safe; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -728,6 +729,51 @@ body.photo-mode #view-hint{display:none}`;
       btns: tour.tours.map(t => [`🚌 ${t.city}`, () => startTour(t.id)]),
     };
   }
+  // 엽서(postcard-core.js): 사진 명소(photo.near) 안이나 정상 전망 꼭대기(view.near 이고 isTop)에서 Shift+P 로 지금 화면을 종이 틀에 넣어
+  // 장소 이름, 도시, 날짜(KST)를 찍고 JPEG 로 내려받기(toDataURL, 네트워크 없음). 화면 캔버스는 사진 모드,폰 카메라처럼 그리기 직후 바로 읽음.
+  // Shift+P 는 캡처 단계에서 먼저 받아 다른 P 동작으로 안 감(public/life/life.js Shift+J 와 같은 방식), 운전 중은 빼고. 키 듣기는 그런 자리에
+  // 서 있는 동안만 붙임(다른 곳의 키 동작과 퀴즈 카드 키 듣기에 손대지 않음). 처음 그 자리에 오면 알림 한 번
+  let postKey = null, postOn = false;
+  const postSeen = new Set();
+  function postPlace(x, z) {
+    const s = photo.near(x, z); if (s) return { id: 'p:' + s.id, place: s.name, kind: '📸' };
+    const v = view.near(x, z);
+    try { if (v && view.isTop(x, z, G?.heightAt)) return { id: 'v:' + v.id, place: v.name, kind: '🏔️' }; } catch {}
+    return null;
+  }
+  function checkPost(x, z) {
+    const pl = postPlace(x, z), k = pl?.id || null;
+    if (k && k !== postKey && !postSeen.has(k)) { postSeen.add(k); setTimeout(() => toast?.(`📮 ${pl.place}: Shift+P 엽서 저장`), 2600); }
+    postKey = k;
+    if (!!pl !== postOn) { postOn = !!pl; globalThis[postOn ? 'addEventListener' : 'removeEventListener']?.('keydown', postKd, true); }
+    return pl;
+  }
+  function makePostcard(x = G?.st?.pos?.x, z = G?.st?.pos?.z, now = Date.now()) {
+    const pl = Number.isFinite(x) ? postPlace(x, z) : null;
+    if (!pl) { toast?.('📮 엽서는 사진 명소나 정상 전망 꼭대기에서 Shift+P'); return null; }
+    const r = G?.renderer, c = r?.domElement; if (!c?.width) return null;
+    try { r.render?.(G.scene, G.camera); } catch {}
+    const L = postLayout(c.width, c.height), cv = D.createElement('canvas'); cv.width = L.W; cv.height = L.H;
+    const g = cv.getContext?.('2d'); if (!g) return null;
+    const tr = s => { try { return globalThis.__i18n?.tr?.(s) ?? s; } catch { return s; } };
+    drawPostcard(g, c, c.width, c.height, { place: pl.place, city: core.cityAt(x, z)?.name || '', kind: pl.kind, now, tr });
+    let url = ''; try { url = cv.toDataURL('image/jpeg', .92); } catch {}
+    if (!url) { toast?.('📮 엽서를 만들지 못했어요'); return null; }
+    const name = `postcard-${safeName(pl.place)}-${kstStamp(now).file}.jpg`, a = D.createElement('a');
+    a.href = url; a.download = name; D.body?.appendChild?.(a); a.click?.(); a.remove?.();
+    if (!core.saved.post || typeof core.saved.post !== 'object') core.saved.post = {};
+    core.saved.post[pl.id] = (core.saved.post[pl.id] || 0) + 1; save();
+    toast?.(`📮 엽서 저장: ${pl.place}`);
+    return { name, url, place: pl.place, w: L.W, h: L.H };
+  }
+  const postKd = e => {
+    if (e.code !== 'KeyP' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    // 운전 중 Shift+P 는 차 네온 색 바꾸기(public/carjack/carjack.js)라 그대로 둠
+    if (G?.st?.mode === 'drive') return;
+    const ae = D.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName || '')) return;
+    e.preventDefault?.(); e.stopImmediatePropagation?.();
+    if (!e.repeat) makePostcard();
+  };
   function viewCard(x, z) {
     const { got, n } = view.progress(), nx = view.next(x, z);
     return {
@@ -736,7 +782,7 @@ body.photo-mode #view-hint{display:none}`;
       go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
     };
   }
-  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
