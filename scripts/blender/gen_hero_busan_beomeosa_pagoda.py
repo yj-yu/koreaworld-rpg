@@ -206,10 +206,12 @@ def main():
                         0.069, 0.213, 0.012, side, petals=6)
     # Use representative drainage runs from survey table 3. The short
     # shoulders between the slope and the bearing pad are regularized.
+    # The lower pad flares into the shoulder in the section on p. 118.
     square_stone("lower-cap", [(0.233, 1.144, 0), (0.250, 1.158, 0),
                               (0.369, 1.158, 0), (0.388, 0.829, 0),
-                              (0.388, 0.770, 0),
-                              (0.388, 0.752, 0), (0.429, 0.752, 0)],
+                              (0.388, 0.770, 0), (0.393, 0.761, 0),
+                              (0.402, 0.755, 0), (0.414, 0.752, 0),
+                              (0.429, 0.752, 0)],
                  joints=((-0.35, 0.23), (0.03,), (-0.12,), (-0.15,)))
     # Raised corner strips frame the upper base in the survey's south
     # elevation (p. 116). The strip width and relief depth are estimates.
