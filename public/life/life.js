@@ -73,6 +73,8 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
 
   // 활동 하나: 가게 효과, 대화, 집 가구가 모두 여기로 온다
   function act(fx, d = {}) {
+    // 빙의(시민으로 살아보기): 그 시민의 마음 상태(public/npc/psyche.js)로 욕구를 다시 맞춘다
+    if (fx === 'possess' && d.need) { for (const k of NEED) if (d.need[k] != null) sv.n[k] = cl(d.need[k]); if (d.t) log(d.t); save(); pill(); refresh(); return; }
     const a = J.acts[fx]; if (!a) return;
     const [need, ml, sk, xp] = a;
     addNeeds(need); if (ml) addMl(ml); gainSk(sk, xp);
