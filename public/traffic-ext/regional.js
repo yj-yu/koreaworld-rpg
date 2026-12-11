@@ -257,11 +257,24 @@ export function planRegionalCoaches(graph, e0, xs, px, pz) {
 // carriageway (half of them: the heading's sign is random) is turned round. Estimated behaviour (no real rank
 // data). set(list) takes the parked taxi slots [d, x, z, yaw] in slot order after each parked refresh; frame(dt, now, ctx) poses them.
 const RANK_GAP = 7.5, RANK_SHIFT = 4, RANK_BOARD_MAX = 25;
+// [BLDG-B] after a train at a regional KTX station (public/props-ext/ktx-stations.js scene.userData.kxS, arrivals stamped with
+// performance.now() s), ranks within RANK_KTX_R of it take fares much faster for RANK_KTX_T s: the gap between fares drops from 40 to 90 s
+// to 4 to 10 s at first (growing back as the arrival ages), fares are looked for within 60 m (not 35), and the tail spot a departed taxi
+// leaves is filled up to 5 times sooner (a line of taxis waiting behind the rank).
+// Estimated (no taxi data).
+export const RANK_KTX_R = 600, RANK_KTX_T = 300;
+export function rankBoost(x, z, stations, now) {
+  let b = 0;
+  for (const S of stations || []) { if ((S.x - x) ** 2 + (S.z - z) ** 2 > RANK_KTX_R * RANK_KTX_R) continue; for (const [t] of S.arr) { const a = now - t; if (a >= 0 && a < RANK_KTX_T) b = Mmax(b, 1 - a / RANK_KTX_T); } }
+  return b;
+}
+// gap to the next fare: 40 to 90 s, with boost b (0 to 1) down to 6 to 14 s
+const rankGap = (b, u) => (40 + u * 50) * (1 - b) + (4 + u * 6) * b;
 const rh = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Mfloor(s); };
 export function createTaxiRanks() {
   const state = new Map();
   let ranks = [], slots = [], dirty = true;
-  const stats = { departs: 0, boards: 0, joins: 0, driveIns: 0, gaveUp: 0 };
+  const stats = { departs: 0, boards: 0, joins: 0, driveIns: 0, gaveUp: 0, boosted: 0 };
   // ctx.side(x, z, yaw): +1 when the point stands right of a nearby road running along yaw (kerb side), -1 left, 0 unknown
   function set(list, ctx) {
     slots = list.map(c => ({ x: c[1], z: c[2], yaw: c[3] }));
@@ -287,23 +300,28 @@ export function createTaxiRanks() {
     ranks.push({ mem, key, fx, fz });
   }
   function frame(dt, now, ctx) {
+    // stations and clock: ctx.ktx / ctx.pnow in tests, else the scene's (ktx-stations.js stamps arrivals with performance.now() s)
+    const kxS = ctx.ktx ? ctx.ktx() : globalThis.__game?.scene?.userData?.kxS, pn = ctx.pnow ? ctx.pnow() : performance.now() / 1e3;
     for (const r of ranks) {
-      const S = state.get(r.key), H = slots[r.mem[0]], T0 = slots[r.mem.at(-1)];
+      const S = state.get(r.key), H = slots[r.mem[0]], T0 = slots[r.mem.at(-1)], B = kxS?.length ? rankBoost(H.x, H.z, kxS, pn) : 0;
       if (!S.next) S.next = now + 20 + rh(H.x, H.z) * 50;
+      // a train just came in: a long wait for the next fare is cut short
+      if (B > 0 && S.ph === 0 && S.next > now + rankGap(B, 1)) S.next = now + rankGap(B, rh(H.x + now, H.z));
       if (S.ph === 0 && now > S.next) {
         // a citizen for the head taxi: kerb side = right of its heading
-        const dx = H.x - r.fz * 1.6, dz = H.z + r.fx * 1.6, a = ctx.nearCitizen(dx, dz, 35);
-        if (a) { a.st = { x: dx, z: dz, y: a.y, yaw: Math.atan2(H.x - dx, H.z - dz), s: 1, tx: 1 }; a.wt = RANK_BOARD_MAX; a.wv = 3; S.cit = a; S.ph = 1; S.t = now; }
-        else S.next = now + 8;
+        const dx = H.x - r.fz * 1.6, dz = H.z + r.fx * 1.6, a = ctx.nearCitizen(dx, dz, B > 0 ? 60 : 35);
+        // time to reach the door: RANK_BOARD_MAX, longer for a fare from farther (boosted ranks look 60 m out)
+        if (a) { const tm = Mmax(RANK_BOARD_MAX, Mhypot(a.x - dx, a.z - dz) / 1.1 + 6); a.st = { x: dx, z: dz, y: a.y, yaw: Math.atan2(H.x - dx, H.z - dz), s: 1, tx: 1 }; a.wt = tm; a.wv = 3; S.cit = a; S.ph = 1; S.t = now; S.tm = tm; }
+        else S.next = now + (B > 0 ? 3 : 8);
       } else if (S.ph === 1) {
         const a = S.cit;
         if (a && !a.ab && a.st && Mhypot(a.x - a.st.x, a.z - a.st.z) < 0.6) { a.ab = 1; a.st = 0; a.wt = 0; stats.boards++; }
         if (a?.ab) {
-          if (ctx.launch(H.x, H.z, H.yaw)) { S.ph = 2; S.t = now; S.cit = null; stats.departs++; dirty = true; }
-        } else if (!a || now - S.t > RANK_BOARD_MAX || !a.st) { if (a && a.st?.tx) { a.st = 0; a.wt = 0; } S.cit = null; S.ph = 0; S.next = now + 30; stats.gaveUp++; }
+          if (ctx.launch(H.x, H.z, H.yaw)) { S.ph = 2; S.t = now; S.cit = null; stats.departs++; if (B > 0) stats.boosted++; dirty = true; }
+        } else if (!a || now - S.t > (S.tm || RANK_BOARD_MAX) || !a.st) { if (a && a.st?.tx) { a.st = 0; a.wt = 0; } S.cit = null; S.ph = 0; S.next = now + (B > 0 ? 6 : 30); stats.gaveUp++; }
       } else if (S.ph === 2) {
         dirty = true;
-        if (now - S.t > RANK_SHIFT) { S.ph = 3; S.t = now + 8 + rh(H.z, H.x) * 12; }
+        if (now - S.t > RANK_SHIFT) { S.ph = 3; S.t = now + (8 + rh(H.z, H.x) * 12) * (1 - B * .8); }
       } else if (S.ph === 3 && now > S.t) {
         // join: a live taxi called in drives up and stops at the tail spot; failing that, after 40 s a taxi appears there out of view
         const c = S.cap;
@@ -312,7 +330,7 @@ export function createTaxiRanks() {
         if (c?.active) ctx.stopIfOn(c);
         const parked = c && Mhypot(c.motion[4] - T0.x, c.motion[6] - T0.z) < 4 && c.motion[1] < 0.3;
         if (parked) { ctx.park(c); stats.driveIns++; }
-        if (parked || now > S.t + 40 && !c && ctx.unseen(T0.x, T0.z)) { S.cap = null; S.ph = 0; S.next = now + 40 + rh(H.x + now, H.z) * 50; stats.joins++; dirty = true; }
+        if (parked || now > S.t + 40 * (1 - B * .8) && !c && ctx.unseen(T0.x, T0.z)) { S.cap = null; S.ph = 0; S.next = now + rankGap(B, rh(H.x + now, H.z)); stats.joins++; dirty = true; }
       }
     }
     if (!dirty) return;

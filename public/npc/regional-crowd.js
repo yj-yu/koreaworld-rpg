@@ -140,13 +140,14 @@ export function createBusRiders() {
 // metro trips are mostly commutes, so the metro is far quieter at noon than the street is. Estimated (no regional ridership data).
 export const METRO_PEAK = 3, METRO_OFF = 0.45, METRO_NEAR = 150, METRO_MAX = 4;
 export const metroRate = (h, wkEnd) => METRO_PEAK * pedDensity(h) * (!wkEnd && ((h >= 7 && h < 9) || (h >= 17.5 && h < 19.5)) ? 1 : METRO_OFF);
-export function createMetroFlow() {
+// opt.rate(m, ctx) -> [up, down] people a minute for one entrance (station doors after a train, createStationFlow below); default metroRate
+export function createMetroFlow(opt = {}) {
   const acc = new Map(), pool = [], walkers = [], downs = [];
   const stats = { up: 0, down: 0, entrances: 0 };
   function frame(dt, now, mx, crowd, ctx) {
     const live = new Set(crowd || []);
     for (const L of [pool, walkers, downs]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
-    const r = metroRate(ctx.h, ctx.wkEnd) / 60;
+    const r0 = metroRate(ctx.h, ctx.wkEnd) / 60;
     const near = (mx || []).map(m => [Math.hypot(m.mx - ctx.px, m.mz - ctx.pz), m]).filter(q => q[0] <= METRO_NEAR).sort((a, b) => a[0] - b[0]).slice(0, METRO_MAX);
     let n = 0;
     for (const [, m] of near) {
@@ -154,7 +155,8 @@ export function createMetroFlow() {
       const k = m.x.toFixed(1) + ',' + m.z.toFixed(1), fx = -Math.sin(m.yaw), fz = -Math.cos(m.yaw);
       const hk = (Math.imul(Math.round(m.x * 10), 0x9e3779b1) ^ Math.imul(Math.round(m.z * 10), 0x85ebca6b)) >>> 0;
       // start phases hashed from the place (reproducible), each way in [0, 1)
-      const t = (acc.get(k) || [(hk & 1023) / 1024, ((hk >>> 10) & 1023) / 1024]).map(v => v + r * dt);
+      const t = (acc.get(k) || [(hk & 1023) / 1024, ((hk >>> 10) & 1023) / 1024])
+        .map((v, i) => v + (opt.rate ? opt.rate(m, ctx)[i] / 60 : r0) * dt);
       // up: from 1.2 m inside the canopy (top of the stairs) out of the mouth, then 12 to 18 m along the pavement
       if (t[0] >= 1) {
         t[0] -= 1;
@@ -191,3 +193,19 @@ export function createMetroFlow() {
   return { frame, stats, get pool() { return pool.length; }, get walking() { return walkers.length + downs.length; } };
 }
 
+
+// [BLDG-B] Regional KTX stations (public/props-ext/ktx-stations.js puts each station door on scene.userData.kx, with the trains that
+// arrived): the metro flow at station doors, with its rate from the trains. Per door, people a minute:
+//  out: STN_UP x the departure curve, plus each arrival's passengers (n, shared by the station's doors) released over STN_SPAN s,
+//       most at once and tapering off (triangle);
+//  in:  STN_DOWN x the departure curve (people coming for their train).
+// The clock is performance.now() in seconds, the one ktx-stations.js stamps arrivals with. Estimated (no ridership data).
+export const STN_UP = 0.6, STN_DOWN = 1.6, STN_SPAN = 180;
+export function stationRate(m, h, now) {
+  let up = STN_UP * pedDensity(h);
+  for (const [t, n] of m.arr || []) { const age = now - t; if (age >= 0 && age < STN_SPAN) up += (n / (m.nd || 1)) * (2 / STN_SPAN) * (1 - age / STN_SPAN) * 60; }
+  return [up, STN_DOWN * pedDensity(h)];
+}
+export function createStationFlow() {
+  return createMetroFlow({ rate: (m, ctx) => stationRate(m, ctx.h, ctx.now ?? performance.now() / 1e3) });
+}
