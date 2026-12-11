@@ -4,6 +4,8 @@
     python research/nationsim/bake_seoul_tiles.py --area seoul  # all of Seoul -> out/nationsim-seoul-tiles (gitignored)
     python research/nationsim/bake_seoul_tiles.py --per-tile    # old layout: one file per tile and hour
     python research/nationsim/bake_seoul_tiles.py --calib kosis --out out/nationsim-kosis  # measured calibration
+    python research/nationsim/bake_seoul_tiles.py --area busan --calib kosis --detail metro --ident --paths --travel table
+                                                                # Busan Seomyeon to Haeundae -> public/nationsim/tiles-busan
 
 Default layout: one hour pack per game hour, nsim_h<hour>.bin (bake_static.pack_hour), 24 files plus manifest.json,
 which the client fetches with start({ pack: true }) (src/main.js does).
@@ -20,6 +22,10 @@ unchanged.
 position) and --travel table the road and subway trip durations (subway trips underground); both off by default.
 --path-codec delta (default) writes the waypoints in the compact path block (tiles.py header flag bit6), raw the
 6 byte waypoints of the bit4 block (the previous demo, byte for byte).
+--detail metro builds the regions with the six regional metropolitan cities split by gu (regions.load_korea(detail=
+"metro")); the manifest then records "detail". --area busan bakes Seomyeon to Haeundae (the busiest regional city)
+into public/nationsim/tiles-busan; the game reads nationsim/tiles, so serve that directory at nationsim/tiles (or
+start the feed with staticBase pointing at it, see the README "Regional cities").
 The committed demo is baked with every feature (measured 2026-12-11 with one-way streets, 35 s):
     python research/nationsim/bake_seoul_tiles.py --calib kosis --ident --paths --travel table
 3.66 MB in 24 packs (gzip 2.83 MB; 19:00 0.46 MB, 8:00 0.44 MB, 0:00 to 5:00 under 9 KB each; with --path-codec
@@ -47,6 +53,9 @@ AREAS = {
     "demo": ((-2000, -2000, 7000, 10000), ROOT / "public" / "nationsim" / "tiles"),
     # Seoul bounding box (lon 126.76 to 127.18, lat 37.42 to 37.70)
     "seoul": ((-20000, -15000, 18000, 17000), ROOT / "out" / "nationsim-seoul-tiles"),
+    # Busan: Seomyeon (35.158 N, 129.060 E; x 183.7 km, z 267.2 km) to Haeundae (35.163 N, 129.159 E; x 192.4 km)
+    # with a 2 to 3 km margin (Busan station, Gwangalli and Centum City inside)
+    "busan": ((181000, 263000, 195000, 271000), ROOT / "public" / "nationsim" / "tiles-busan"),
 }
 
 
@@ -60,6 +69,8 @@ def main():
     ap.add_argument("--ident", action="store_true", help="identity block (home, work, age band) per record, +50%% bytes")
     ap.add_argument("--calib", choices=("none", "kosis"), default="none",
                     help="kosis: calibrate regions to the measured statistics (research/nationsim/calib.py)")
+    ap.add_argument("--detail", choices=("none", "metro"), default="none",
+                    help="metro: regional metropolitan cities split by gu (regions.load_korea(detail='metro'))")
     ap.add_argument("--paths", action="store_true", help="add the path block (waypoints along roads, roadpath.py)")
     ap.add_argument("--travel", choices=("line", "table"), default="line",
                     help="trip durations: straight line (default) or road and subway table (subway underground)")
@@ -72,7 +83,8 @@ def main():
         for f in out.glob("nsim_*.bin"):
             f.unlink()
     calib = None if a.calib == "none" else a.calib
-    pop = population.build(regions.load_korea(calib=calib), a.agents, a.seed)
+    detail = None if a.detail == "none" else a.detail
+    pop = population.build(regions.load_korea(calib=calib, **({"detail": detail} if detail else {})), a.agents, a.seed)
     eng = Engine(pop, Backend("numpy"), t_start=0 * DAY, travel=a.travel)
     paths = None
     if a.paths:
@@ -87,6 +99,8 @@ def main():
     m.update(area=a.area, bbox=bbox, agents=a.agents, seed=a.seed, weekday="mon", files=len(files), bytes=total)
     if calib:
         m["calib"] = calib
+    if detail:
+        m["detail"] = detail
     if a.travel != "line":
         m["travel"] = a.travel
     (out / "manifest.json").write_text(json.dumps(m, indent=1), "utf8")

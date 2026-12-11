@@ -3,9 +3,16 @@
     python3 research/nationsim/build_travel.py [--out research/nationsim/data/travel_korea.npz] [--workers 8]
     python3 research/nationsim/build_travel.py --paths-only     # only data/roadpath_korea.npz (road paths, about 2 min)
     python3 research/nationsim/build_travel.py --no-oneway      # ignore one way streets: the files before one way
+    python3 research/nationsim/build_travel.py --no-regional    # without the regional rail set: the file before it
+    python3 research/nationsim/build_travel.py --add-regional   # only (re)place the regional rail arrays (seconds)
 
 One way streets (OSM flags of the Seoul chunks) are on by default: directed edges for the road table and the road
 path graph (version 2 with edge directions); --no-oneway reproduces the previous files byte for byte.
+
+Regional rail (default on): the combined rail network of regional.py (Seoul subway plus regional metro, light rail,
+Donghae line, KTX and SRT from data/regional_rail.json, CURATED stations, ASSUMED times) is added as the rg_* arrays
+and meta["regional"]; the road and Seoul subway arrays are unchanged. --no-regional writes the file before it byte
+for byte; --add-regional replaces only the rg_* arrays of an existing file (same bytes as a full build).
 
 Needs numpy and scipy (build only; the run time lookup in travel.py needs numpy or torch). Reads public/korea/r_*.bin,
 public/chunks/c_*.bin, public/data/tunnel-roads.json, public/data/subway-stations.json and
@@ -28,7 +35,17 @@ SOURCES = {
     "seoul_roads": "public/chunks/c_*.bin, public/data/tunnel-roads.json: OpenStreetMap via Overture (ODbL-1.0)",
     "subway": "public/data/subway-stations.json: OpenStreetMap via Overture (ODbL-1.0), Wikidata (CC0-1.0)",
     "density": "research/nationsim/data/capacity_1km.npz (estimated)"}
+REGIONAL_SOURCE = ("research/nationsim/data/regional_rail.json (build_regional_rail.py): station order transcribed "
+                   "from operators' line maps, positions from OSM bus stops via Overture (ODbL-1.0) or approximate")
 LICENSE = "ODbL-1.0 (contains data derived from OpenStreetMap) and KOGL Type 1"
+
+
+def _add_regional(arrays: dict, meta: dict) -> None:
+    rg_arrays, rg_meta = roadgraph.build_regional()
+    if rg_arrays:
+        arrays.update(rg_arrays)
+        meta["regional"] = rg_meta
+        meta["sources"] = dict(meta["sources"], regional_rail=REGIONAL_SOURCE)
 
 
 def main(argv=None):
@@ -39,8 +56,24 @@ def main(argv=None):
     ap.add_argument("--paths-only", action="store_true", help="only write the road path graph")
     ap.add_argument("--paths-out", default=str(roadpath.DEFAULT_PATH))
     ap.add_argument("--no-oneway", action="store_true", help="undirected road graph (ignore one way streets)")
+    ap.add_argument("--no-regional", action="store_true", help="leave out the regional rail set (the file before it)")
+    ap.add_argument("--add-regional", action="store_true",
+                    help="only replace the regional rail arrays of the existing --out file (no road build)")
     a = ap.parse_args(argv)
     t0 = time.time()
+    if a.add_regional:
+        import json
+        import numpy as np
+        d = np.load(a.out)
+        arrays = {k: d[k] for k in d.files if k != "meta" and not k.startswith("rg_")}
+        meta = json.loads(bytes(d["meta"]).decode("utf8"))
+        meta.pop("regional", None)
+        meta["sources"] = {k: v for k, v in meta["sources"].items() if k != "regional_rail"}
+        _add_regional(arrays, meta)
+        out = Path(a.out)
+        travel.save_npz(out, arrays, meta)
+        print(f"[travel] regional rail -> {out} ({out.stat().st_size / 1e6:.2f} MB) in {time.time() - t0:.1f} s")
+        return
     g = roadgraph.build_graph(oneway=not a.no_oneway)
     if a.paths or a.paths_only:
         p_arrays, p_meta = roadgraph.build_paths(g)
@@ -68,6 +101,8 @@ def main(argv=None):
         "sources": SOURCES,
         "license": LICENSE,
     }
+    if not a.no_regional:
+        _add_regional(arrays, meta)
     out = Path(a.out)
     travel.save_npz(out, arrays, meta)
     print(f"[travel] -> {out} ({out.stat().st_size / 1e6:.2f} MB) in {time.time() - t0:.1f} s {timings}")

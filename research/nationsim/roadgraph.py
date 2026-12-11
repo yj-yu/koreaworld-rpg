@@ -1002,3 +1002,66 @@ def build_subway(repo: Path = REPO, verbose: bool = True) -> tuple[dict, dict]:
             "assumed": {"speed_kmh": 32.0, "track_detour": SUB_TRACK_DETOUR, "dwell_s": SUB_DWELL_S,
                         "wait_s": SUB_WAIT_S, "transfer_s": SUB_TRANSFER_S, "vertical_s": SUB_VERTICAL_S}}
     return arrays, meta
+
+
+# --------------------------------------------------------------------------------------------- regional rail
+RG_CELL_M = 250.0            # near station grid cell (as the subway grid)
+RG_BLOCK = 16                # cells per block side (4 km blocks); only blocks within SUB_NEAR_M of a station stored
+
+
+def build_regional(repo: Path = REPO, verbose: bool = True) -> tuple[dict, dict]:
+    """Station to station times and the sparse near station grid of the combined rail network (regional.py:
+    Seoul subway plus regional metro, light rail, Donghae line, KTX and SRT; CURATED stations, ASSUMED times).
+    Arrays: rg_x, rg_z (float32 station positions), rg_r (u16 seconds entry of a to exit of b, 65535 = no route),
+    rg_blk (int32 per 4 km block of the travel grid: row in rg_near or -1), rg_near (int16 [rows * 256, 3]: the 3
+    nearest stations within SUB_NEAR_M of every 250 m cell of a stored block, -1 = none)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    from scipy.spatial import cKDTree
+    from . import regional
+    net = regional.network(repo)
+    if net is None:
+        return {}, {}
+    S, x, z = net["S"], net["x"], net["z"]
+    A = coo_matrix((net["ew"], (net["ei"], net["ej"])), shape=(net["n"], net["n"])).tocsr()
+    D = dijkstra(A, directed=True, indices=np.arange(S))[:, S:2 * S]
+    np.fill_diagonal(D, np.inf)
+    R = np.where(np.isfinite(D), np.minimum(np.round(D), 65534), 65535).astype(np.uint16)
+    x0, z0 = GX0 * 1000.0, GZ0 * 1000.0
+    bm = RG_CELL_M * RG_BLOCK
+    nbx, nbz = int(NX * 1000 // bm), int(NZ * 1000 // bm)
+    used = set()
+    r = SUB_NEAR_M + bm
+    for sx, sz in zip(x.tolist(), z.tolist()):
+        for bx in range(int(math.floor((sx - r - x0) / bm)), int(math.floor((sx + r - x0) / bm)) + 1):
+            for bz in range(int(math.floor((sz - r - z0) / bm)), int(math.floor((sz + r - z0) / bm)) + 1):
+                if 0 <= bx < nbx and 0 <= bz < nbz:
+                    cx, cz = x0 + (bx + 0.5) * bm, z0 + (bz + 0.5) * bm
+                    # keep blocks whose nearest point lies within SUB_NEAR_M of the station
+                    dx = max(abs(sx - cx) - bm / 2, 0.0)
+                    dz = max(abs(sz - cz) - bm / 2, 0.0)
+                    if dx * dx + dz * dz <= SUB_NEAR_M * SUB_NEAR_M:
+                        used.add(bz * nbx + bx)
+    rows = sorted(used)
+    blk = np.full(nbx * nbz, -1, np.int32)
+    blk[rows] = np.arange(len(rows), dtype=np.int32)
+    gb = np.array(rows, np.int64)
+    bx, bz = gb % nbx, gb // nbx
+    k = np.arange(RG_BLOCK * RG_BLOCK)
+    cx = x0 + (bx[:, None] * RG_BLOCK + k[None, :] % RG_BLOCK + 0.5) * RG_CELL_M
+    cz = z0 + (bz[:, None] * RG_BLOCK + k[None, :] // RG_BLOCK + 0.5) * RG_CELL_M
+    tree = cKDTree(np.stack([x, z], 1))
+    dd, ii = tree.query(np.stack([cx.ravel(), cz.ravel()], 1), k=SUB_NEAR_K, distance_upper_bound=SUB_NEAR_M)
+    near = np.where(np.isfinite(dd), ii, -1).astype(np.int16)
+    reach = int(np.isfinite(D).sum())
+    if verbose:
+        print(f"[travel] regional rail: {S} stations ({net['seoul_S']} Seoul), {net['lines']} lines, "
+              f"{net['line_nodes']} station lines, {reach} reachable ordered pairs, {len(rows)} near blocks")
+    arrays = {"rg_x": x.astype(np.float32), "rg_z": z.astype(np.float32), "rg_r": R, "rg_blk": blk,
+              "rg_near": near}
+    rr = regional.load()
+    meta = {"x0": x0, "z0": z0, "cell": RG_CELL_M, "block": RG_BLOCK, "nbx": nbx, "nbz": nbz, "k": SUB_NEAR_K,
+            "stations": S, "seoul_stations": net["seoul_S"], "lines": net["lines"], "station_lines": net["line_nodes"],
+            "reachable_pairs": reach, "blocks": len(rows), "source": "research/nationsim/data/regional_rail.json",
+            "estimated": True, "kinds": rr["params"]["kinds"], "summary": rr["summary"]}
+    return arrays, meta
