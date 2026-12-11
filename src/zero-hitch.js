@@ -24,17 +24,19 @@ export function createZeroHitch({ renderer, scene, camera }) {
   // 비동기 셰이더 컴파일: 새 셰이더 조합을 쓰는 물체가 장면에 붙으면 KHR_parallel_shader_compile로 백그라운드 컴파일이
   // 끝날 때까지 그리지 않는다(visible 게터로 가림, 그 사이 코드가 바꾼 visible 값은 그대로 기억). 첫 등장 때 수백 ms 멈춤 대신 잠깐 늦게 나타난다.
   const props = renderer?.properties, Ob = THREE.Object3D.prototype, add0 = Ob.add, done = new WeakSet();
-  let asyncOk = !!(props && renderer.compileAsync && (renderer.extensions?.has?.('KHR_parallel_shader_compile') || /[?&]hz=1/.test(location.search)));
+  let asyncOk = !!(props && renderer.compile && (renderer.extensions?.has?.('KHR_parallel_shader_compile') || /[?&]hz=1/.test(location.search)));
   const inScene = o => { for (let i = 0; o && i < 64; o = o.parent, i++) if (o === scene) return true; return false; };
   const fresh = o => { let n = 0; o.traverse(c => { if (n || !(c.isMesh || c.isPoints || c.isLine || c.isSprite)) return; for (const m of [].concat(c.material)) if (m && !done.has(m)) { if (props.get(m).currentProgram) done.add(m); else n = 1; } }); return n; };
   const gate = o => {
+    // compileAsync는 경량 three 빌드에서 빠져 있어 compile(제출만, 비차단) 뒤 프로그램 isReady를 직접 확인한다
+    const ms = [...renderer.compile(o, camera, scene)], t0 = performance.now();
     let want = o.visible, live = 1;
     Object.defineProperty(o, 'visible', { configurable: true, get: () => false, set: v => { want = v; } });
     const open = () => { if (!live) return; live = 0; delete o.visible; o.visible = want; };
-    setTimeout(open, 4000);
-    renderer.compileAsync(o, camera, scene).then(open, open);
+    const poll = () => { if (!live) return; if (performance.now() - t0 > 4000 || ms.every(m => { const p = props.get(m).currentProgram; return !p || p.isReady(); })) open(); else setTimeout(poll, 10); };
+    poll();
   };
-  if (asyncOk) Ob.add = function (...a) { const r = add0.apply(this, a); try { if (asyncOk && inScene(this)) for (const o of a) if (o?.isObject3D && fresh(o)) gate(o); } catch { asyncOk = false; } return r; };
+  if (asyncOk) Ob.add = function (...a) { const r = add0.apply(this, a); try { if (asyncOk && inScene(this)) for (const o of a) if (o?.isObject3D && fresh(o)) gate(o); } catch (e) { asyncOk = false; console.warn('async compile off', e); } return r; };
 
   const initTexture = t => { if (t && typeof renderer?.initTexture === 'function') renderer.initTexture(t); };
 
