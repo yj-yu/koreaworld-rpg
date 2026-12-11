@@ -11,6 +11,7 @@ import { createPhotoCore } from './photo-core.js';
 import { createSeasonFx, kstMonth } from './season-core.js';
 import { createTripLog } from './trip-core.js';
 import { MARKET_DATA } from './market-data.js';
+import { createNightMarkets, TOAST_R as NM_TOAST_R, PROP_R as NM_PROP_R, DROP_R as NM_DROP_R, PICK_R as NM_PICK_R } from './night-market.js';
 import { createSouvenirs } from './souvenir.js';
 import { createTransitPass, GOAL as PASS_GOAL } from './transit-pass.js';
 import { QUIZ_DATA } from './quiz-data.js';
@@ -288,7 +289,57 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
       go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
     };
   }
-  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); checkTrip(p.x, p.z); checkMarket(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  // 야시장(night-market.js: 부산 부평깡통 매일, 전주 남부시장 금,토, 시각과 위치 추정): 여는 시각에 1.2 km 안이면 알림 한 번(하루에 시장마다),
+  // 700 m 안이면 큰길이 아닌 가장 가까운 골목에 불 켠 노점(천막, 좌판, 기둥, 등: InstancedMesh 4개, 그리기 4번), 1 km 밖이나 닫으면 dispose
+  const night = createNightMarkets(toXZ), nSeen = new Set();
+  let nStalls = null;
+  function dropNight() {
+    if (!nStalls) return;
+    G?.scene?.remove?.(nStalls.group);
+    for (const o of nStalls.group.children) { o.geometry?.dispose?.(); o.material?.dispose?.(); o.dispose?.(); }
+    nStalls = null;
+  }
+  function buildNight(m, road) {
+    const T = G.THREE, spots = market.layoutFit(road), n = spots.length, grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
+    grp.name = 'journey-night-market';
+    const mk = (geo, mat, count) => { const im = new T.InstancedMesh(geo, mat, count); im.frustumCulled = false; grp.add(im); return im; };
+    const roof = mk(new T.BoxGeometry(2.8, .12, 2.2), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .8, emissive: 0x2a1406, emissiveIntensity: 1 }), n);
+    const table = mk(new T.BoxGeometry(2.4, .8, 1.2), new T.MeshStandardMaterial({ color: 0x6b4f36, roughness: .85 }), n);
+    const pole = mk(new T.BoxGeometry(.08, 2.3, .08), new T.MeshStandardMaterial({ color: 0x4b5563, roughness: .8 }), n * 2);
+    // 천막 아래 노란 등 하나씩(스스로 빛나는 재질, 실제 광원은 안 늘림)
+    const lamp = mk(new T.BoxGeometry(.32, .32, .32), new T.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb347, emissiveIntensity: 2.2, roughness: .4 }), n);
+    const ROOF = [0xc0392b, 0xe67e22, 0xf1c40f, 0x8e44ad, 0x16a085];
+    spots.forEach(([x, z, yaw], i) => {
+      const y = G.heightAt?.(x, z) ?? 0, c = Math.cos(yaw), sn = Math.sin(yaw);
+      const put = (im, j, ox, oy, oz) => { dm.position.set(x + ox * c + oz * sn, y + oy, z - ox * sn + oz * c); dm.rotation.set(0, yaw, 0); dm.updateMatrix(); im.setMatrixAt(j, dm.matrix); };
+      put(roof, i, 0, 2.35, 0); put(table, i, 0, .4, -.2); put(lamp, i, 0, 2.05, .3);
+      put(pole, i * 2, 1.3, 1.15, -1.0); put(pole, i * 2 + 1, -1.3, 1.15, -1.0);
+      roof.setColorAt(i, col.setHex(ROOF[i % ROOF.length]));
+    });
+    for (const im of [roof, table, pole, lamp]) im.instanceMatrix.needsUpdate = true;
+    if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
+    G.scene.add(grp);
+    nStalls = { m, group: grp, n, road: { x: road.x, z: road.z, w: road.w }, at: spots.map(([x, z]) => [x, z]) };
+  }
+  function checkNight(x, z, now = Date.now()) {
+    const m = night.nearOpen(x, z, now, NM_TOAST_R), K = kstDay(now);
+    if (m && !nSeen.has(m.id + K.key)) { nSeen.add(m.id + K.key); toast?.(`🏮 ${m.name} 열렸어요 (${night.when(m)}, 추정)`); }
+    if (nStalls && (!night.open(nStalls.m, now) || Math.hypot(nStalls.m.x - x, nStalls.m.z - z) > NM_DROP_R)) dropNight();
+    if (!nStalls && m && Math.hypot(m.x - x, m.z - z) < NM_PROP_R && G?.THREE && G?.scene) {
+      let segs = null; try { segs = G.streamer?.roadSegsAround?.(m.x, m.z, NM_PICK_R, 5) || null; } catch {}
+      // 큰길뿐이면 노점 없이 알림만. roadSegsAround 가 없는 streamer 는 가장 가까운 길
+      const road = segs ? night.pickRoad(segs, m.x, m.z) : G.streamer?.nearestRoad?.(m.x, m.z, 250);
+      if (road) buildNight(m, road);
+    }
+    return m;
+  }
+  // 0.5 s 폴: 검사마다 따로 감쌈. 하나가 던지면(예: window.__game 게터를 함수로 부르던 일) 그 뒤 검사가 다 멈추고 아무 말이 없었음.
+  // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
+  const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
+  const pollChecks = { checkRail, checkPhoto, checkSeason, checkTrip, checkMarket, checkNight, checkView, checkFest, checkPass };
+  const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, f)]));
+  // 아래 이름들은 감싼 것(safe)으로 가림
+  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos, { checkRail, checkPhoto, checkSeason, checkTrip, checkMarket, checkNight, checkView, checkFest, checkPass } = safe; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); checkTrip(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -559,7 +610,7 @@ body.photo-mode #view-hint{display:none}`;
       go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
     };
   }
-  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

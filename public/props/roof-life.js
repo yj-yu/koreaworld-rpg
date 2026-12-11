@@ -49,7 +49,10 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
 
   // 순수 배치 생성기(three 비의존, 노드 검사용). 인자 이름 = 공용 compute ctx(coll, bAt, H)
   // 반환 [{ t, x, y, z, yaw, s?, col?, r? }], y = 놓이는 면(옥상 또는 옥탑방 지붕), 로컬 +Z = 앞
-  function* placeRoofLifeSteps({ coll: list, bAt, H: heightAt, kr }) {
+  // 한옥 마을(korea-atlas.json cfg.hanok 원) 낮은 k=2 집은 public/props/hanok-roofs.js가 곡선 기와 지붕을 씌움: 옥상 살림,강판 지붕 없음(그쪽 isHanokHouse와 같은 식)
+  const hanokCircles = o => { const C = o.streamer?.korea?.atlas?.cfg?.hanok, O = o.manifest?.origin; return C && O ? C.map(([la, lo, r]) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz, r * r]) : []; };
+  const hanokSkip = (hk, b, cx, cz, h) => !!hk?.length && b.k === 2 && b.pts.length >= 8 && h >= 2.5 && h <= 8.5 && hk.some(([x, z, r2]) => (cx - x) ** 2 + (cz - z) ** 2 <= r2);
+  function* placeRoofLifeSteps({ coll: list, bAt, H: heightAt, kr, hk }) {
     const parts = new Map();
     for (const b of list) if (b.bx !== undefined && !b.rl) { // rl = 이 층이 넣은 충돌체(아래), 다시 계산할 때 무시
     const k = b.bx + ',' + b.bz; (parts.get(k) || parts.set(k, []).get(k)).push(b); }
@@ -62,6 +65,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       if (++nb % 4 === 0) yield;
       const P = b.pts, [cx, cz, s, n, gs] = ring(P, heightAt), D = s < 0 ? -1 : 1, A = Mabs(s) / 2;
       const top = b.top, h = top - Mmin(gs / n, heightAt(cx, cz)), bw = b.x1 - b.x0, bd = b.z1 - b.z0, bM = Mmin(bw, bd);
+      if (hanokSkip(hk, b, cx, cz, h)) continue;
       const villa = k === 2, com = k === 3 || k === 0, pub = k === 4 || k === 7, apt = k === 1;
       const hr = (a, c) => rnd(Mround(cx * a), Mround(cz * c));
       const own = parts.get(b.x0 + ',' + b.z0) || [];
@@ -244,7 +248,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
   // kr = 서울 manifest에 없는 청크(전국 스트리밍 건물): 강판 박공지붕 대상
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   // 지방 강판 박공지붕 배치(public/props/metal-roofs.js 층): 옥상 살림과 같은 건물 순회,복원 높이
-  function* placeMetalRoofsSteps({ coll: list, bAt, H: heightAt }) {
+  function* placeMetalRoofsSteps({ coll: list, bAt, H: heightAt, hk }) {
     const parts = new Map(), out = [];
     for (const b of list) if (b.bx !== undefined && !b.rl) { const k = b.bx + ',' + b.bz; (parts.get(k) || parts.set(k, []).get(k)).push(b); }
     let nb = 0;
@@ -252,6 +256,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       if (b.bx !== undefined || b.tank || b.ledge || b.ridge || b.gw || b.k !== 2 || !(b.pts?.length >= 6)) continue;
       if (++nb % 8 === 0) yield;
       const P = b.pts, [cx, cz, s, n, gs] = ring(P, heightAt), top = b.top, h = top - Mmin(gs / n, heightAt(cx, cz));
+      if (hanokSkip(hk, b, cx, cz, h)) continue;
       const it = metalRoof(b, P, n, s, h, top, (a, c) => rnd(Mround(cx * a), Mround(cz * c)), parts.get(b.x0 + ',' + b.z0) || [], bAt);
       if (it) out.push(it);
     }
@@ -281,7 +286,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), MO = { morphTargetInfluences: [0] };
     const api = createStreetProps({
       ...o, geometry: buildMetalRoofGeometry(), maxCount: 4000, radius: [320, 200], move: 60, target: 'coll', col: true,
-      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeMetalRoofsSteps(ctx) : []; },
+      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeMetalRoofsSteps({ ...ctx, hk: hanokCircles(o) }) : []; },
       write: () => {},
       onRebuild: placed => {
         const m = api.mesh;
@@ -318,7 +323,7 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
     let all, on = new Map();
     const api = createStreetProps({
       ...o, geometry: G[0], maxCount: 13500, radius: [320, 200], move: 60, target: 'coll', col: true,
-      compute: ctx => placeRoofLifeSteps({ ...ctx, kr: isKr(o, ctx) }),
+      compute: ctx => placeRoofLifeSteps({ ...ctx, kr: isKr(o, ctx), hk: isKr(o, ctx) ? hanokCircles(o) : [] }),
       write: () => {},
       onRebuild: placed => {
         // 충돌체 등록 집합을 반경 안 실제 항목에 맞춤(빠진 것은 그 목록에서 1개 제거, 새것은 추가)

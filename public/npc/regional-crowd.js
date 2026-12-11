@@ -30,3 +30,28 @@ export function createRegionalCrowd(data, toXZ) {
   }
   return { at, markets: mk };
 }
+
+// Regional building capacity for the crowd size (public/korea/cp_{gx}_{gz}.bin, scripts/bake-korea-capacity.mjs: 500 m chunks, the same
+// columns and rules as Seoul's public/data/citizens/capacity.bin, scaled to sigungu population; estimated). Without it every regional
+// chunk counted as empty (crowdMix 0.35, the floor) and Dongseong-ro drew a third of the crowd of a Seoul shopping street.
+// need(tx, tz): fetch the 16 km tile holding that chunk once; onCells([[tx, tz, cap5], ...]) when it arrives. fetchBuf(path) -> ArrayBuffer|null
+export const KCAP_MAGIC = 0x5041434b;
+export function decodeKCapTile(ab, gx, gz) {
+  const dv = new DataView(ab), out = [];
+  if (dv.byteLength < 8 || dv.getUint32(0, true) !== KCAP_MAGIC) return out;
+  for (let k = 0, n = dv.getUint16(4, true); k < n; k++) {
+    const o = 8 + k * 16, sl = dv.getUint16(o, true);
+    out.push([gx * 32 + (sl & 31), gz * 32 + (sl >> 5), [dv.getUint32(o + 2, true), dv.getUint32(o + 6, true), dv.getUint16(o + 10, true), dv.getUint16(o + 12, true), dv.getUint16(o + 14, true)]]);
+  }
+  return out;
+}
+export function createRegionalCap(fetchBuf, onCells) {
+  const asked = new Set();
+  return {
+    need(tx, tz) {
+      const gx = tx >> 5, gz = tz >> 5, k = gx + '_' + gz; if (asked.has(k)) return; asked.add(k);
+      Promise.resolve(fetchBuf(`korea/cp_${k}.bin`)).then(ab => { if (ab) onCells(decodeKCapTile(ab, gx, gz)); }).catch(() => {});
+    },
+  };
+}
+

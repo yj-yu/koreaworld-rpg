@@ -23,8 +23,9 @@ const ext = (o, f) => {
 // 옥상 층 = 화분 층 + 옥상 살림 층(public/props/roof-life.js)
 // 층 둘 묶기: update,busy,dispose는 둘 다, items,mesh는 앞 층(목록 길이,__game 이름 그대로), 뒤 층은 .life
 const both = (a, b) => ({ mesh: a.mesh, life: b, get items() { return a.items; }, get busy() { return a.busy || b.busy; }, update(t, p) { a.update(t, p); b.update(t, p); }, dispose(e) { a.dispose(e); b.dispose(); } });
-// 옥상 층 = rooftop-props + (옥상 살림 + 지방 강판 박공지붕 public/props/metal-roofs.js): .life = 옥상 살림, .life.life = 강판 지붕
-const roofs = o => both(createRooftopProps(o), both(ext(o, 'roof-life.js'), ext(o, 'metal-roofs.js')));
+// 옥상 층 = rooftop-props + (옥상 살림 + 지방 강판 박공지붕 public/props/metal-roofs.js): .life = 옥상 살림, .life.life = 강판 지붕,
+//   .life.life.life = 지방 한옥 마을 곡선 기와 지붕(public/props/hanok-roofs.js)
+const roofs = o => both(createRooftopProps(o), both(ext(o, 'roof-life.js'), both(ext(o, 'metal-roofs.js'), ext(o, 'hanok-roofs.js'))));
 // 실외기 층 = 실외기,2층 방범창 + 다세대 위층 창 살림(public/props/villa-windows.js: 창호 난간,방범창,화분대,얕은 발코니)
 const walls = o => both(createWallUnits(o), ext(o, 'villa-windows.js'));
 // 입간판 층 = 입간판 + 상가 1층 앞(public/props/shop-fronts.js: 셔터,유리문,진열대,탁자,배달 오토바이)
