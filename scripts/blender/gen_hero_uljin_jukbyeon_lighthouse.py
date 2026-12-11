@@ -3,6 +3,7 @@
 from math import cos, pi, sin, tan
 from pathlib import Path
 
+import bmesh
 import bpy
 from mathutils import Vector
 
@@ -20,21 +21,25 @@ def material(name, color, roughness):
     return mat
 
 
-def profile(name, rings, mat, sides=8):
-    """Build a closed profile from (height, apothem) pairs."""
+def profile(name, rings, mat, sides=8, loop=False):
+    """Build a capped solid or a rail with a closed cross section."""
     vertices = []
     for height, apothem in rings:
         for side in range(sides):
             theta = (2 * side + 1) * pi / sides
             radius = apothem / cos(pi / sides)
             vertices.append((radius * cos(theta), radius * sin(theta), height))
-    faces = [tuple(reversed(range(sides)))]
-    for band in range(len(rings) - 1):
+    faces = [] if loop else [tuple(reversed(range(sides)))]
+    for band in range(len(rings) if loop else len(rings) - 1):
+        next_band = (band + 1) % len(rings)
         for side in range(sides):
             a = band * sides + side
             b = band * sides + (side + 1) % sides
-            faces.append((a, b, b + sides, a + sides))
-    faces.append(tuple(range(len(vertices) - sides, len(vertices))))
+            c = next_band * sides + (side + 1) % sides
+            d = next_band * sides + side
+            faces.append((a, b, c, d))
+    if not loop:
+        faces.append(tuple(range(len(vertices) - sides, len(vertices))))
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(vertices, [], faces)
     mesh.update()
@@ -118,15 +123,28 @@ def build():
     half_edge = 1.74 * tan(pi / 8)
     for side in range(8):
         angle = side * pi / 4
-        for offset, width, height, depth, z in (
-            (-half_edge + 0.045, 0.16, 0.70, 0.16, 13.27),
-            (0, 0.11, 0.70, 0.13, 13.27),
-            (0, 2 * half_edge + 0.05, 0.10, 0.15, 13.63),
+        for offset, width, depth in (
+            (-half_edge + 0.055, 0.16, 0.14),
+            (0, 0.11, 0.13),
         ):
-            x = offset * cos(angle) + 1.74 * sin(angle)
-            y = offset * sin(angle) - 1.74 * cos(angle)
-            rail = box("Open gallery railing", (x, y, z), (width, depth, height), white)
-            rail.rotation_euler.z = angle
+            x = offset * cos(angle) + 1.735 * sin(angle)
+            y = offset * sin(angle) - 1.735 * cos(angle)
+            post = box("Gallery upright", (x, y, 13.27), (width, depth, 0.70), white)
+            post.rotation_euler.z = angle
+            # The deck and upper rail enclose the ends of each upright.
+            mesh = bmesh.new()
+            mesh.from_mesh(post.data)
+            caps = [face for face in mesh.faces if abs(face.normal.z) > 0.99]
+            bmesh.ops.delete(mesh, geom=caps, context="FACES_ONLY")
+            mesh.to_mesh(post.data)
+            mesh.free()
+    # Continuous octagonal bands meet at mitres; no overlapping beam ends.
+    profile("Gallery cap rail",
+            [(13.58, 1.665), (13.58, 1.815), (13.68, 1.815), (13.68, 1.665)],
+            white, loop=True)
+    profile("Gallery intermediate rail",
+            [(13.24, 1.71), (13.24, 1.77), (13.30, 1.77), (13.30, 1.71)],
+            white, loop=True)
 
     profile("Lantern base and enclosed drum",
             [(12.93, 0.98), (13.31, 0.98), (13.35, 0.89), (14.59, 0.89)], trim, 24)
