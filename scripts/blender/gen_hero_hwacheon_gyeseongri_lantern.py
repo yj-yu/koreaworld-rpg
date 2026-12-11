@@ -15,6 +15,8 @@ GLB = ROOT / "public/models/heroes" / f"{ASSET}.glb"
 HEIGHT = 2.795
 SECTOR = math.tau / 6
 PHASE = -math.pi / 2 - SECTOR / 2
+# Estimated carving envelopes, centered on the three rounded shaft collars.
+COLLARS = ((.278, .058, .0035), (.671, .080, .006), (1.171, .074, .005))
 
 
 def hex_outline(radius, height):
@@ -37,6 +39,43 @@ def turned(stone, rows, petals=0):
     start = len(stone.faces)
     stone.stack(rings)
     stone.smooth_faces.extend(range(start + 1, len(stone.faces) - 1))
+
+
+def shaft(stone):
+    profile = (
+        (.215, .179), (.237, .198), (.259, .201), (.278, .203), (.306, .199),
+        (.333, .187), (.390, .154), (.459, .145), (.533, .148), (.576, .164), (.600, .200),
+        (.635, .218), (.652, .220), (.671, .221), (.695, .217), (.733, .197),
+        (.788, .159), (.836, .149), (.975, .144), (1.071, .155), (1.104, .185),
+        (1.133, .201), (1.151, .205), (1.171, .207), (1.200, .206),
+        (1.241, .188), (1.277, .172),
+    )
+    rings, cuts = [], []
+    # Alternate a simplified flower and an oval outline. The repeat and phase
+    # are visual approximations of worn carving on the visible faces.
+    for z, radius in profile:
+        ring = []
+        for index in range(40):
+            angle = -math.pi / 2 + math.tau * index / 40
+            band = (angle + math.pi / 2) * 6 / math.tau
+            motif = round(band)
+            x = (band - motif) / .39
+            cut = 0
+            for center, half_height, depth in COLLARS:
+                y = (z - center) / half_height
+                outline = math.hypot(x, y)
+                edge = 1 if motif % 2 else .74 + .18 * math.cos(5 * math.atan2(y, x))
+                groove = math.exp(-((outline - edge) / .26) ** 2)
+                heart = .40 * math.exp(-(outline / .28) ** 2) if motif % 2 == 0 else 0
+                cut += depth * max(0, 1 - y ** 4) * max(groove, heart)
+            ring.append(polar(angle, radius - cut, z))
+            cuts.append(cut)
+        rings.append(ring)
+    first_vertex = len(stone.vertices)
+    start = len(stone.faces)
+    stone.stack(rings)
+    stone.smooth_faces.extend(range(start + 1, len(stone.faces) - 1))
+    return dict(enumerate(cuts, first_vertex))
 
 
 def chamber(stone):
@@ -96,14 +135,7 @@ def build():
     hex_stack(stone, [(0, .45), (.03, .477), (.091, .48), (.139, .453), (.178, .374)])
     turned(stone, [(.115, .374, .022), (.148, .352, .036), (.182, .319, .033),
                    (.214, .243, .020), (.226, .191, 0)], 9)
-    turned(stone, [
-        (.215, .179, 0), (.237, .198, 0), (.291, .202, 0), (.333, .187, 0),
-        (.390, .154, 0), (.459, .145, 0), (.533, .148, 0), (.576, .164, 0),
-        (.600, .200, 0), (.641, .219, 0), (.693, .218, 0), (.741, .192, 0),
-        (.788, .159, 0), (.836, .149, 0), (.975, .144, 0), (1.071, .155, 0),
-        (1.104, .185, 0), (1.141, .203, 0), (1.200, .206, 0), (1.241, .188, 0),
-        (1.277, .172, 0),
-    ])
+    shaft_cuts = shaft(stone)
     turned(stone, [(1.257, .174, 0), (1.292, .231, .017), (1.329, .294, .026),
                    (1.372, .356, .037), (1.405, .357, .016), (1.429, .344, 0)], 9)
     hex_stack(stone, [(1.408, .402), (1.437, .427), (1.489, .423),
@@ -136,7 +168,7 @@ def build():
         patches = math.sin(19 * x + 21 * z) * math.cos(22 * y - 13 * z)
         grain = .018 * math.sin(103 * x + 71 * y - 98 * z)
         lichen = max(0, patches - .3) * (.31 if z > 2.02 else .08)
-        tone = .35 + .048 * patches + grain - lichen
+        tone = .35 + .048 * patches + grain - lichen - 11 * shaft_cuts.get(vertex.index, 0)
         color.color = (tone, tone * .965, tone * .89, 1)
     bpy.ops.export_scene.gltf(filepath=str(GLB), export_format="GLB", export_yup=True)
 
@@ -150,6 +182,15 @@ def check_mesh(scene):
         assert math.isclose(min(point[axis] for point in points), low, abs_tol=tolerance), (axis, min(point[axis] for point in points))
         assert math.isclose(max(point[axis] for point in points), high, abs_tol=tolerance), (axis, max(point[axis] for point in points))
     graph = bpy.context.evaluated_depsgraph_get()
+
+    for center, _, depth in COLLARS:
+        radii = []
+        for index in range(40):
+            direction = Vector(polar(-math.pi / 2 + math.tau * index / 40, 1, 0))
+            hit, location, *_ = scene.ray_cast(graph, direction + Vector((0, 0, center)), -direction, distance=1)
+            assert hit, (center, index)
+            radii.append(math.hypot(location.x, location.y))
+        assert depth * .7 < max(radii) - min(radii) <= depth + 1e-5, center
 
     def hits(direction, height, offset, distance):
         tangent = Vector((-direction.y, direction.x, 0))
@@ -168,7 +209,7 @@ def check_mesh(scene):
             assert hits(direction, height, .105, 1), (face, height)
         assert hits(direction, 1.48, 0, 1) and hits(direction, 2.055, 0, 1), face
         assert hits(corner, 1.78, 0, 1), face
-    print("Verified grounded centered bounds and six open, tapered chamber windows.")
+    print("Verified grounded centered bounds, shallow relief on three collars, and six tapered windows.")
 
 
 def review():
@@ -193,8 +234,8 @@ def review():
     scene.cycles.use_denoising = True
     scene.render.image_settings.file_format = "JPEG"
     for name, eye, target, lens, size in (
-        ("approach", (.5, -5.9, 1.62), (0, 0, 1.40), 58, (640, 800)),
-        ("chamber", (1.5, -3.2, 1.70), (0, 0, 1.92), 80, (740, 670)),
+        ("collar-revision-approach", (.5, -5.9, 1.62), (0, 0, 1.40), 58, (640, 800)),
+        ("collar-revision-detail", (.42, -2.4, .91), (0, 0, .74), 55, (620, 820)),
     ):
         camera.location = eye
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
