@@ -65,8 +65,10 @@ export function create(capBuf, o = {}) {
   const PS_MAX = 32, psRows = new Map(), psAsk = new Set();
   let psIdx = o.kp !== undefined ? o.kp : undefined;
   const psIndex = () => {
+    // 지금은 NPC 진화와 전국 확장을 미뤄 두었으므로 기본 꺼짐: ?personas=1일 때만 색인을 받는다 (부하 0)
     if (psIdx !== undefined) return psIdx; psIdx = null;
-    if (typeof fetch === 'function' && !o.sync) getJ('../data/npc/korea-personas.json').then(j => { psIdx = j?.d ? j : null; }, () => {});
+    let on = false; try { on = new URLSearchParams(location.search).get('personas') === '1'; } catch {}
+    if (on && typeof fetch === 'function' && !o.sync) getJ('../data/npc/korea-personas.json').then(j => { psIdx = j?.d ? j : null; }, () => {});
     return null;
   };
   function psGot(i, rows) { psAsk.delete(i); if (!rows) return; psRows.delete(i); psRows.set(i, rows); if (psRows.size > PS_MAX) psRows.delete(psRows.keys().next().value); }
@@ -361,6 +363,7 @@ export function create(capBuf, o = {}) {
       a.npc.ties.push([b.npc.displayName, k]); b.npc.ties.push([a.npc.displayName, k]);
       if (room <= 0 || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 > R2 || !free(a, so.t) || !free(b, so.t)) continue;
       const key = a.npc.uuid + b.npc.uuid; if (so.cd.get(key) > so.t) continue;
+      if (so.cd.size > 4000) for (const [k2, t2] of so.cd) if (t2 < so.t) so.cd.delete(k2);
       so.cd.set(key, so.t + (J.cool || 150));
       if ((mix(a.hs0 | 0, Math.floor(so.t)) % 1000) / 1000 < (J.p[k] ?? 0.5) && meet(a, b, k, J)) room--;
     }

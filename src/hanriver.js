@@ -4,6 +4,7 @@
 import * as THREE from './three-ns.js';
 import { dropCpu } from './zero-hitch.js';
 import { HAN_BRIDGE_PROFILES, deckYAt, setHanBridgePacked, HAN_RIVER_URL } from './han-geo.js';
+import { warmHidden } from './zero-hitch.js';
 
 // 스파인,교량 27개 원천 좌표,지형 접합 packed 프로파일은 public/data/han-river.json (scripts/build-han-bridges.mjs 생성,
 // 원천은 노드 전용 src/han-bridges-src.js), main.js가 매니페스트와 병렬로 받아 setHanRiverData()로 주입
@@ -318,7 +319,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   addM(Ag(), accentMat);
   const lightMesh = addM(Gg(), lightMat, { name: 'han-bridge-lights', visible: false });
   const fountainMesh = addM(fountainGeo, fountainMat, { name: 'banpo-rainbow-fountain', visible: false, renderOrder: 2 });
-  scene.add(group);
+  scene.add(group); warmHidden(lightMesh); warmHidden(fountainMesh);
 
   let disposed = false;
   return {

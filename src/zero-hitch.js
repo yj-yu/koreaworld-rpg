@@ -20,7 +20,18 @@ export function disposeObject3D(root) {
 // 다시 읽거나 needsUpdate 하지 않는 메시에만 쓴다(경계 구는 미리 계산되어 있어야 함).
 export const dropCpu = g => { for (const a of Object.values(g.attributes)) a.onUpload(function () { this.array = new this.array.constructor(0); }); return g; };
 
+// 늦게 불러오는 GLB는 화면에 넣기 전에 병렬 컴파일(KHR_parallel_shader_compile)로 셰이더를 미리 만들어 첫 프레임 끊김을 없앤다
+// 밤에는 해 그림자가 꺼져 셰이더 키가 달라지므로(shadowMapEnabled) 그림자 켬,끔 두 변형을 모두 만든다.
+export let warmObj = () => Promise.resolve();
+// 밤에만 보이는 메시(빛 웅덩이 등)도 낮에 미리 컴파일: 가시성을 잠깐 켜고 컴파일을 건 뒤 바로 되돌린다 (컴파일 대상 수집은 동기)
+const _wq = [];
+const _wFlush = () => { for (const o of _wq.splice(0)) { if (!o.parent && !o.isGroup) { if (!o.userData.wSkip) { o.userData.wSkip = 1; _wq.push(o); } continue; } const v = []; o.traverse(x => { v.push([x, x.visible]); x.visible = true; }); warmObj(o); for (const [x, b] of v) x.visible = b; } };
+// 생성 직후(부팅 중)에는 렌더러 설정이 아직 달라 다른 셰이더 키로 컴파일되므로, 게임 프레임이 90번 돈 뒤 모아서 예열한다.
+let _wf = 0;
+export const warmHidden = o => { if (o) { _wq.push(o); _wf = 0; } };
 export function createZeroHitch({ renderer, scene, camera }) {
+  const cA = o => { try { return Promise.resolve(renderer.compileAsync?.(o, camera, scene)).catch(() => {}); } catch (e) { return Promise.resolve(); } };
+  warmObj = o => { const sm = renderer.shadowMap, e = sm.enabled, a = cA(o); sm.enabled = !e; const b = cA(o); sm.enabled = e; return Promise.all([a, b]); };
   const _pm = new THREE.Matrix4(), _lpm = new THREE.Matrix4(), _fr = new THREE.Frustum(), _cp = new THREE.Vector3();
   const MAXL = 10, _tl = new Array(MAXL).fill(null), _td = new Float32Array(MAXL);
   let frOk = false, prewarmMs = 0, prewarmed = false;
@@ -111,6 +122,7 @@ export function createZeroHitch({ renderer, scene, camera }) {
   }
 
   function updateLabels(labels, cam = camera, hideAll = false, maxVis = 8) {
+    if (_wq.length && ++_wf > 90) _wFlush();
     if (!labels?.length) return 0;
     const cap = Math.min(MAXL, maxVis);
     updateFrustum(cam);
@@ -139,5 +151,5 @@ export function createZeroHitch({ renderer, scene, camera }) {
     }
   }
 
-  return { updateFrustum, prewarmShaders, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, get info() { return { prewarmed, prewarmMs }; } };
+  return { warmHidden, updateFrustum, prewarmShaders, initTexture, createPlaceLabels, updateLabels, cullChunkDetails, disposeObject3D, get info() { return { prewarmed, prewarmMs }; } };
 }

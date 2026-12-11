@@ -39,7 +39,9 @@ in the wire format); see "Calibration" below.
   entries (sido totals re-split by building capacity, **estimated**). Homes are drawn in 1 km cells by residential
   capacity, workplaces by a gravity model between regions (15 km decay, 60 km cap) and then by non residential
   capacity inside the destination region, schools at fixed points of the home cell (children) or of the 2 x 2 km
-  block cell with most school places (students). See "Synthetic population data" below.
+  block cell with most school places (students). Optional `load_korea(calib="kosis")` replaces the estimates
+  with measured statistics already in the repo (sido and sigungu resident registration, age by region, jobs by
+  sido, capital region commuting); see "Measured calibration (KOSIS)". See "Synthetic population data" below.
 - **World clock** (`clock.py`). UTC epoch ms to game time at 90 real seconds per game hour (configurable),
   never the local time zone.
 - **Wire format** (`tiles.py`). Per 1 km tile `"tx_tz"` (meters from SEOUL_ORIGIN, x east, z south): 56 byte
@@ -157,6 +159,9 @@ python research/nationsim/tests/fixture.py   # regenerate the JS decoder fixture
 # game integration (steps 1 and 2): static tiles for ?nationsim=1, crowd test, CPU benchmark
 python research/nationsim/bake_seoul_tiles.py                 # demo City Hall to Gangnam -> public/nationsim/tiles (24 hour packs)
 python research/nationsim/bake_seoul_tiles.py --area seoul    # all of Seoul -> out/nationsim-seoul-tiles (gitignored)
+python research/nationsim/bake_seoul_tiles.py --calib kosis --out out/nationsim-kosis   # measured calibration
+python research/nationsim/build_kosis.py                      # rebuild data/kosis_calib.json (--check: compare)
+python -m nationsim.calib --agents 1000000                    # (from research/) before / after validation tables
 node research/nationsim/client/test-npc-feed.mjs              # npc-sim crowd from the feed; flag off untouched
 node research/nationsim/client/bench-npc-feed.mjs             # npc-sim CPU: local population vs feed
 
@@ -431,7 +436,8 @@ tile grid (meters from SEOUL_ORIGIN, x east, z south, cell `floor(x / 1000), flo
 | `public/korea/m_{gx}_{gz}.bin` (741 files) | SKRB macro tiles, deflate-raw, 16 km = 32 x 32 chunks of 500 m; per building kind (1 apartment, 2 house, 3 commercial, 4 civic or education, 6 industrial), height, footprint polygon or box (reader: `src/korea-stream.js` readSlot; writer: `scripts/build-korea-buildings.mjs`; V-World building GIS plus Overture gap fill) | floor area per cell, 8.18M buildings |
 | `public/korea/lc_{gx}_{gz}.bin` (727 files) | SKLC, deflate-raw, 400 x 400 u8 at 40 m, ESA WorldCover 2021 mapped to game cover (0 = built up) | built up area, fallback where no buildings |
 | `public/data/citizens/capacity.bin` | SCAP, per 500 m Seoul chunk residents, jobs, students (from the full Seoul chunk buildings, `scripts/build-citizen-capacity.mjs`) | Seoul cells (divided back by its scales so units match) |
-| `public/data/korea-atlas.json` | 134 regions `[sido, name, lat, lon, radius km]`, tile lists | region centres; the repo has **no** sigungu population and no sido or sigungu boundaries |
+| `public/data/korea-atlas.json` | 134 regions `[sido, name, lat, lon, radius km]`, tile lists | region centres; the repo has no sido or sigungu boundaries |
+| `research/nationsim/data/kosis_calib.json` (from `research/seoulsim/data/korea-targets.json`, `research/seoulsim/data/economy-kr.json`, `public/data/social/korea-social.json`; `build_kosis.py`) | measured sido age table, sigungu population and 65+, sido jobs, capital region commuting | only with `load_korea(calib="kosis")`, see below |
 | `public/data/world-static.json`, `research/seoulsim/data/living-pop-gu-2025.json` | Seoul gu centres, living population by hour | Seoul gu totals (measured) |
 
 Method (ESTIMATED; unit rates mirror `scripts/build-citizen-capacity.mjs`): floor area = footprint x floors
@@ -452,7 +458,106 @@ capacity to population ratio is 1.0 to 1.6, so both splits agree within about 25
 Chuncheon catchment 281k (registered about 286k), Ulleung 6.6k (about 9k). `load_korea(use_capacity=False)` and
 `population.build(..., use_cells=False)` give the previous disc placement unchanged (synthetic regions too).
 
-Calibration hooks for real data:
+### Measured calibration (KOSIS)
+
+`regions.load_korea(calib="kosis")` (default `None`: everything above, unchanged byte for byte) calibrates the
+regions to measured statistics that other teams already put in the repo. Nothing is downloaded.
+
+What the repo holds (inventory, 2026-12-11):
+
+| File | Geography | Content | Period | Source |
+|---|---|---|---|---|
+| `research/seoulsim/data/korea-targets.json` `ageStructure.registration2024` | 17 sido | resident registration population by sex and 21 five year bands (sum 51,217,221) | 2024-12 | KOSIS DT_1B04005N (MOIS) |
+| same, `migration2024.od` and `byAge` | 17 x 17 sido | movers (residential moves, not commuting) by origin and destination, in and out movers by 5 year age | 2024 | KOSIS DT_1B26003_A01, DT_1B26001_A04 |
+| same, `births2024`, `deaths2024`, `projection2022`, `meanAge` | 17 sido | births, TFR, deaths, rates, 2022 based projection, mean age | 2024, 2026-11 | Statistics Korea, MOIS |
+| same, `households`, `international` | national | married prevalence, living with parents, one person share (36.1 percent measured, rest assumed) | | flagged `measured: false` where assumed |
+| `public/data/korea-demography.json` | 17 sido | model output of `research/seoulsim/korea.mjs` (projections 2025 to 2052), not measurement | | estimated |
+| `public/data/social/korea-social.json` `units` | 228 sigungu (city level, 수원시 not split into gu; Gwangju under the merged 전남광주) | registered Korean nationals, 0 to 4, 65+ | 2026-11 | MOIS jumin.mois.go.kr |
+| `research/seoulsim/data/economy-kr.json` `national` | 17 sido | workers by sido and industry; households; per capita income; 6 commuting flows between Seoul, Incheon and Gyeonggi | jobs 2023, commuting 2020 | KOSIS DT_1K52D01; 2020 census via KIRI |
+| `public/data/gov/korea-gov.json` | 230 sigungu | population (via Wikipedia list of MOIS 2025-10), area | 2025-10 | not used (secondary source) |
+
+No file records a licence; KOSIS and MOIS publish these tables for free reuse with source attribution (not
+re-verified). There is no sigungu age table beyond 0 to 4 and 65+, no household table by region, and no commuting
+table outside the capital region or below sido level.
+
+Converter: `build_kosis.py` copies what is used into `data/kosis_calib.json` (20 KB, deterministic bytes, sources,
+periods, input hashes and the licence note inside; `--check` compares). Method (`calib.py`):
+
+- **Region residents**: each sigungu keeps its 2026-11 share of its sido, applied to the 2024-12 sido total, so the
+  17 sido totals equal the registration exactly (region level). Mapping onto the 159 regions (stored per sigungu in
+  the file): Seoul gu 1:1; elsewhere a sigungu goes to the atlas entries of its sido whose first name token matches
+  (111 sigungu, for example 수원시 -> its 4 entries, split by residential capacity), else to the nearest atlas entry
+  of its sido (92 sigungu without an entry, for example 경산시 -> 경주시, 양구군 -> 춘천시). Regions remain nearest centre
+  catchments, so a region's total is measured while its cells may not match the real boundary. 90 regions fed only
+  by their own sigungu get `estimated = False` (all 25 Seoul gu among them; Seoul uses registration instead of the
+  living population at 03:00).
+- **Jobs**: each sido's job weights are scaled to the 2023 establishment census (25.4M); the split inside a sido is
+  still building capacity (Seoul gu: living population at 14:00).
+- **Age and roles**: `Regions.age_w` (R x 14) is the sido age table with each region's 65+ share tilted to its
+  sigungu's measured 65+ share (IPF inside the sido, so the sido band totals stay exact); `population.build` draws
+  the age band from the home region's row. Roles follow from age through `population.ROLE_BY_AGE`, so the role mix
+  per region (children, students, workers, retirees, homemakers, self employed) changes with the measured age
+  structure, while the role shares per age band stay the national estimate.
+- **Commuting**: `Regions.od` replaces the gravity default. The decay is fitted (grid 2 to 80 km) to the share of
+  Seoul, Incheon and Gyeonggi resident commuters who work in another of these sido (15.9 percent: the six 2020
+  census flows over employed residents = jobs + out - in commuters, a derived denominator), then a factor per
+  ordered sido pair of the three makes each of the six flows match. Result: decay 4.4 km (default 15 km), pair
+  factors 0.39 (Gyeonggi -> Incheon) to 2.3 (Seoul -> Gyeonggi). The 2024 migration matrix is not used: residential
+  moves are not commutes.
+
+Validation (`python -m nationsim.calib --agents 1000000`, seed 2026; sampled agents times the agent scale, so small
+sido carry sampling noise of about 1 percent at 1M agents; the region weights match exactly):
+
+| sido | measured 2024-12 | before | err | after | err |
+|---|---:|---:|---:|---:|---:|
+| 서울 | 9,331,828 | 9,940,205 | +6.5% | 9,364,045 | +0.3% |
+| 부산 | 3,266,598 | 3,282,433 | +0.5% | 3,250,398 | -0.5% |
+| 대구 | 2,363,629 | 2,361,951 | -0.1% | 2,359,782 | -0.2% |
+| 인천 | 3,021,010 | 2,987,707 | -1.1% | 3,002,046 | -0.6% |
+| 광주 | 1,408,422 | 1,424,949 | +1.2% | 1,411,803 | +0.2% |
+| 대전 | 1,439,157 | 1,438,259 | -0.1% | 1,438,026 | -0.1% |
+| 울산 | 1,098,049 | 1,093,247 | -0.4% | 1,089,185 | -0.8% |
+| 세종 | 390,685 | 398,406 | +2.0% | 396,933 | +1.6% |
+| 경기 | 13,694,685 | 13,592,923 | -0.7% | 13,694,717 | +0.0% |
+| 강원 | 1,517,766 | 1,514,646 | -0.2% | 1,511,625 | -0.4% |
+| 충북 | 1,591,177 | 1,595,798 | +0.3% | 1,596,031 | +0.3% |
+| 충남 | 2,136,574 | 2,132,737 | -0.2% | 2,143,748 | +0.3% |
+| 전북 | 1,738,690 | 1,743,964 | +0.3% | 1,732,320 | -0.4% |
+| 전남 | 1,788,819 | 1,797,409 | +0.5% | 1,783,281 | -0.3% |
+| 경북 | 2,531,384 | 2,562,164 | +1.2% | 2,543,754 | +0.5% |
+| 경남 | 3,228,380 | 3,252,136 | +0.7% | 3,230,731 | +0.1% |
+| 제주 | 670,368 | 669,154 | -0.2% | 668,794 | -0.2% |
+| mean abs error | | | 1.0% | | 0.4% |
+
+| age group | measured national | before | after | sido max abs diff before | after |
+|---|---:|---:|---:|---:|---:|
+| 0-9 | 6.1% | 7.0% | 6.1% | 2.8 pt | 1.0 pt |
+| 10-19 | 9.0% | 9.0% | 9.0% | 3.7 pt | 0.3 pt |
+| 20-39 | 24.6% | 25.0% | 24.5% | 6.3 pt | 0.5 pt |
+| 40-64 | 40.3% | 40.0% | 40.3% | 2.8 pt | 1.2 pt |
+| 65+ | 20.0% | 19.0% | 20.0% | 8.4 pt | 0.5 pt |
+
+| commuters (share of employed residents of the origin) | measured 2020 | before | after |
+|---|---:|---:|---:|
+| 서울 -> 인천 | 1.2% | 5.1% | 1.2% |
+| 서울 -> 경기 | 9.4% | 21.3% | 9.4% |
+| 인천 -> 서울 | 10.5% | 38.0% | 10.5% |
+| 인천 -> 경기 | 11.9% | 25.2% | 11.9% |
+| 경기 -> 서울 | 16.8% | 42.3% | 16.8% |
+| 경기 -> 인천 | 1.6% | 7.1% | 1.6% |
+| gravity decay | | 15.0 km | 4.4 km |
+| all commuters crossing a sido border (no national measurement) | | 31.9% | 9.3% |
+| sampled workers crossing a sido border, capital region | | 43.0% | 16.1% |
+| median home to work distance, workers | | 17.1 km | 8.6 km |
+
+Commuter shares are expected values from the OD weights (workers plus the 30 percent of self employed who commute);
+the sampled worker line counts built agents whose work cell lies in another sido. Still ESTIMATED with
+`calib="kosis"`: the split of a sigungu over several atlas entries and every placement inside a region (building
+capacity), the region catchments, role shares per age band, schools, the gravity form and its decay outside the
+capital region (fitted only to capital region flows, so commutes elsewhere may be too short), and 2020 commuting
+applied to 2024 residents.
+
+Calibration hooks for other real data:
 
 - `regions.load_region_csv(R, path, "residents" | "jobs")`: KOSIS sigungu population or NPS workplace counts per
   region key; cell placement inside each region stays capacity weighted. With real sigungu boundaries (SGIS) the
@@ -574,8 +679,10 @@ against TOPIS speeds and the household travel survey.
 - Congestion is a cell level BPR proxy with assumed capacity; no links, no transit crowding.
 - Schedules are rule based assumptions (no fit to the Time Use Survey yet); no night shift agents (everyone is
   home at some point every night), no multi day travel, no household coupling.
-- Non Seoul region weights are estimated (sido totals split by building capacity; no sigungu population in the
-  repo); regions are nearest centre catchments, not administrative areas; school points are hashed points in
+- By default non Seoul region weights are estimated (sido totals split by building capacity); with
+  `calib="kosis"` region totals come from sigungu registration, but sigungu without an atlas entry are lumped into
+  the nearest entry of their sido and the gravity decay is fitted on capital region flows only; regions are nearest
+  centre catchments, not administrative areas; school points are hashed points in
   residential cells, not real schools; inside a 1 km cell homes and workplaces are uniform (not on buildings).
 - The macro tiles keep at most 440 buildings per 500 m chunk (largest first); 1177 chunks hit the cap and their
   cells hold 15 percent of the residents, so dense low rise areas are somewhat under weighted.
@@ -586,12 +693,16 @@ against TOPIS speeds and the household travel survey.
 - On the shared development GPU a synced tick is dominated by the sync wait (see the sync probe); the work per
   tick itself is about 0.1 ms. Window refills are not spread over ticks, so they set the p99.
 
-## Calibration (hooks, no data shipped)
+## Calibration
 
-- KOSIS census, sigungu population by age and sex: `regions.load_region_csv(regions, path, "residents")`, and
-  per region age shares in place of `population.AGE_W` (see also "Synthetic population data" above).
-- NPS workplace to residence sigungu flows or the census commuting table: `regions.load_od_csv()` gives an OD
-  matrix for `population.build(..., od=...)` instead of the gravity model.
+- Done (`load_korea(calib="kosis")`, see "Measured calibration (KOSIS)"): sido and sigungu residents (resident
+  registration), age by region (sido 5 year table, sigungu 65+), sido jobs (establishment census), gravity decay
+  and capital region pair factors (2020 census commuting).
+- Still open: full sigungu age and sex tables and sigungu boundaries (SGIS) to drop the nearest entry mapping
+  (`regions.load_region_csv` accepts sigungu counts per region key); NPS workplace to residence sigungu flows or the
+  full census commuting table (`regions.load_od_csv()` gives an OD matrix for `population.build(..., od=...)`, which
+  overrides `Regions.od`); employment and student rates by region (the establishment census counts jobs at the
+  workplace and leaves out farm households, so it is not used for role shares).
 - Seoul living population (OA-15439, already used for the Seoul weights): validation of presence by gu and hour.
 - Time Use Survey and household travel survey: departure and duration distributions of the archetype table.
 - Road speeds (for example TOPIS) for the congestion capacity and the BPR parameters, and for
@@ -603,7 +714,9 @@ against TOPIS speeds and the household travel survey.
 |---|---|
 | `backend.py` | numpy / torch shim, portable 32 bit hashing |
 | `clock.py` | world clock (UTC ms to game day, hour, weekday; optional calendar date) |
-| `regions.py` | regions, coordinate frame, capacity split of region totals, CSV calibration hooks |
+| `regions.py` | regions, coordinate frame, capacity split of region totals, CSV calibration hooks, `load_korea(calib=)` |
+| `calib.py` | KOSIS calibration (residents, jobs, age by region, fitted commuting OD) and before / after validation |
+| `build_kosis.py`, `data/kosis_calib.json` | converter and derived measured inputs (sources, periods, licence note inside) |
 | `capacity.py`, `build_capacity.py` | 1 km residential and non residential capacity from repo buildings and land cover |
 | `data/capacity_1km.npz` | baked cell table (estimated) |
 | `population.py` | synthetic population (homes, workplaces, schools in capacity cells) |
@@ -631,4 +744,4 @@ against TOPIS speeds and the household travel survey.
 | `client/test-ident.mjs`, `tests/fixture_ident.py`, `tests/test_ident.py` | identity block, `agent(id)`, npc-sim naming |
 | `client/test-two-players.mjs` | step 3: engine + relay subprocesses, two feed clients see the same NPCs |
 | `client/test-talk.mjs`, `tests/test_talk.py` | step 4: `{"agent": id}` through the relay, `ask(id)`, `nsTalk(id)` |
-| `tests/` | pytest suite |
+| `tests/` | pytest suite (`tests/test_kosis.py`: calibration) |

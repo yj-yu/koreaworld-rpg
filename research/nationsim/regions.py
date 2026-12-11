@@ -10,8 +10,8 @@ Sources (read only, shipped in the repo):
 - Seoul: 25 districts (gu) from public/data/world-static.json (centre and bbox). Resident weight = Seoul living
   population 2025, weekday 03:00 (research/seoulsim/data/living-pop-gu-2025.json, OA-15439); job weight =
   weekday 14:00. These are measured aggregates (estimated = False).
-- Rest of the country: 134 sido/sigungu entries of public/data/korea-atlas.json (centre, radius km). The repo has
-  no sigungu population, so the resident total per sido is the rounded sido population (approximate 2024 resident
+- Rest of the country: 134 sido/sigungu entries of public/data/korea-atlas.json (centre, radius km). By default
+  the resident total per sido is the rounded sido population (approximate 2024 resident
   registration, embedded below). Inside a sido it is split by building capacity (capacity.py,
   research/nationsim/data/capacity_1km.npz): every 1 km cell with capacity goes to the nearest region centre
   (Seoul cells only to Seoul gu, other cells only to atlas regions), and a region gets the sido total times its
@@ -21,6 +21,11 @@ Sources (read only, shipped in the repo):
 - Regions.cells (capacity.CellTable with .region) carries the cells to population.build, which then places homes in
   residential cells and workplaces in non residential cells. Seoul gu keep their measured totals; only the
   placement inside a gu uses the cells.
+
+Measured calibration (optional): load_korea(calib="kosis") replaces the estimated totals with the resident
+registration (2024-12 sido totals, 2026-11 sigungu shares), 2023 establishment census jobs by sido, age shares per
+region (Regions.age_w) and a commuting OD fitted to the 2020 capital region census flows (Regions.od); see calib.py
+and research/nationsim/data/kosis_calib.json. The default (calib=None) is unchanged.
 
 Calibration hooks: load_region_csv() overrides weights from a CSV (for example KOSIS sigungu census counts); cell
 placement inside a region stays capacity weighted, so CSV totals and cells combine.
@@ -67,6 +72,8 @@ class Regions:
     estimated: np.ndarray           # bool per region
     meta: dict = field(default_factory=dict)
     cells: object = None            # capacity.CellTable with .region set, or None (disc placement)
+    age_w: np.ndarray | None = None  # R x 14 age band shares per region (calib.py), None = population.AGE_W
+    od: np.ndarray | None = None     # R x R home -> work weights (calib.py), None = population.gravity()
 
     def __len__(self) -> int:
         return len(self.keys)
@@ -107,7 +114,12 @@ def _atlas(repo: Path):
 
 
 def load_korea(repo: Path = REPO, use_capacity: bool = True, capacity_path: str | Path | None = None,
-               split: str = "sido") -> Regions:
+               split: str = "sido", calib: str | None = None, calib_path: str | Path | None = None) -> Regions:
+    """The 159 regions. calib=None (default): weights as described in the module doc (unchanged). calib="kosis":
+    calibrate to the measured statistics in research/nationsim/data/kosis_calib.json after the cells are attached
+    (sido and sigungu residents, sido jobs, age by region, commuting fitted gravity; see calib.py)."""
+    if calib not in (None, "kosis"):
+        raise ValueError("calib must be None or 'kosis'")
     rows = _seoul(repo) + _atlas(repo)
     k, x, z, r, res, job, est = zip(*rows)
     R = Regions(list(k), np.array(x), np.array(z), np.array(r), np.array(res), np.array(job), np.array(est),
@@ -119,6 +131,9 @@ def load_korea(repo: Path = REPO, use_capacity: bool = True, capacity_path: str 
         cells = capacity.load(capacity_path or capacity.DEFAULT_PATH)
         if cells is not None:
             attach_cells(R, cells, split=split)
+    if calib == "kosis":
+        from . import calib as calib_mod
+        calib_mod.apply(R, path=calib_path or calib_mod.DEFAULT_PATH)
     return R
 
 
