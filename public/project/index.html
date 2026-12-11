@@ -94,6 +94,17 @@ h1 .ko{color:var(--accent)}
 @media (max-width:860px){.cols{grid-template-columns:1fr;gap:18px}}
 
 /* numbers */
+.numline{font-family:var(--serif);font-size:clamp(22px,2.6vw,30px);line-height:1.35;font-weight:500;max-width:860px;margin:6px 0 10px;color:var(--ink)}
+.numline b{color:var(--accent);font-weight:650}
+.kfig{margin:0}
+.kfig svg{width:100%;height:auto;display:block}
+.kfig .ld{stroke:var(--ink);stroke-width:.8;fill:none}
+.kfig .pt{fill:var(--accent)}
+.kfig .ct{font:italic 600 17px var(--serif);fill:var(--ink)}
+.kfig .cb{font:400 14px var(--sans);fill:var(--ink2)}
+.kfig figcaption{font-size:13.5px;color:var(--mute);max-width:720px;margin:6px auto 0;text-align:center}
+section.first{padding-top:56px}
+
 .nums{display:grid;grid-template-columns:1.15fr 1fr;gap:48px;align-items:center;margin-top:18px}
 @media (max-width:860px){.nums{grid-template-columns:1fr;gap:20px}}
 .kmap{position:relative;margin:0}
@@ -200,8 +211,8 @@ footer p{margin:6px 0}
 <div class="bar"><div class="wrap">
   <a class="brand" href="#top"><i></i>KO-OP</a>
   <nav>
+    <a href="#numbers">Map</a>
     <a href="#world">World</a>
-    <a href="#numbers">Numbers</a>
     <a href="#seoulsim">Simulation</a>
     <a href="#system">System</a>
     <a href="#roadmap">Roadmap</a>
@@ -236,6 +247,18 @@ footer p{margin:6px 0}
   </div>
   <p class="teaser-note">Captured in the running game in a web browser, highest graphics setting, resized for the web.</p>
 
+  <section id="numbers" class="first">
+    <h2>Korea, as the game sees it</h2>
+    <p class="numline"><b>8.8 million</b> buildings, <b>1.06 million</b> shop signs with real names and <b>1 million</b> simulated people, in one browser tab.</p>
+    <figure class="kfig">
+      <svg viewBox="0 0 1032 600" role="img" aria-label="Map of South Korea drawn from the buildings in the game, with notes on Seoul, Jeonju, Jeju, Busan, Ulleungdo and Dokdo">
+        <image href="img/korea-buildings.webp" x="216" y="14" width="600" height="573"/>
+        <path d="M413,127 L208,87" class="ld"/><circle cx="413" cy="127" r="3.5" class="pt"/><text x="200" y="70" text-anchor="end" class="ct">Seoul</text><text x="200" y="92" text-anchor="end" class="cb"><tspan x="200" dy="0">657,244 buildings in full detail:</tspan><tspan x="200" dy="19">floor counts, landmarks,</tspan><tspan x="200" dy="19">307 subway stations, citizens</tspan></text><path d="M427,305 L208,347" class="ld"/><circle cx="427" cy="305" r="3.5" class="pt"/><text x="200" y="330" text-anchor="end" class="ct">Jeonju</text><text x="200" y="352" text-anchor="end" class="cb"><tspan x="200" dy="0">hanok roofs, like Gyeongju</tspan><tspan x="200" dy="19">and Andong</tspan></text><path d="M375,542 L208,515" class="ld"/><circle cx="375" cy="542" r="3.5" class="pt"/><text x="200" y="498" text-anchor="end" class="ct">Jeju</text><text x="200" y="520" text-anchor="end" class="cb"><tspan x="200" dy="0">the southern end of a world</tspan><tspan x="200" dy="19">660 km wide and 628 km tall</tspan></text><path d="M732,135 L837,227" class="ld"/><circle cx="732" cy="135" r="3.5" class="pt"/><text x="845" y="210" text-anchor="start" class="ct">Ulleungdo, Dokdo</text><text x="845" y="232" text-anchor="start" class="cb"><tspan x="845" dy="0">part of the same</tspan><tspan x="845" dy="19">world as Seoul</tspan></text><path d="M589,370 L837,395" class="ld"/><circle cx="589" cy="370" r="3.5" class="pt"/><text x="845" y="378" text-anchor="start" class="ct">Busan</text><text x="845" y="400" text-anchor="start" class="cb"><tspan x="845" dy="0">Haeundae and the</tspan><tspan x="845" dy="19">412 m LCT tower</tspan></text>
+      </svg>
+      <figcaption>Every dot is a 500 m square that holds buildings in the game, darker where there are more. Drawn straight from the game's own data files, with no basemap underneath. The playable world also reaches into Tsushima, Kyushu and the North, which brings the total to 8.8 million; 6.8 million of them are in South Korea.</figcaption>
+    </figure>
+  </section>
+
   <section id="world">
     <h2>Walk, drive and fly across Korea</h2>
     <p class="lead narrowish">Cities, coasts, mountains and islands share one continuous world. These were captured on a laptop GPU at the highest graphics setting, after streaming finished.</p>
@@ -257,33 +280,6 @@ footer p{margin:6px 0}
     </div>
   </section>
 
-  <section id="numbers">
-    <h2>Korea, as the game sees it</h2>
-    <div class="nums">
-      <figure class="kmap">
-        <img src="img/korea-buildings.webp" alt="Map of South Korea drawn from the buildings in the game" width="1305" height="1247" loading="lazy">
-        <span style="left:32.9%;top:19.7%">Seoul</span>
-        <span style="left:58.5%;top:16.4%">Gangneung</span>
-        <span style="left:38.5%;top:41.4%">Daejeon</span>
-        <span style="left:55.3%;top:49.9%">Daegu</span>
-        <span style="left:31.1%;top:62.6%">Gwangju</span>
-        <span style="left:62.1%;top:62.2%">Busan</span>
-        <span style="left:26.5%;top:92.1%">Jeju</span>
-        <span style="left:86%;top:21.2%">Ulleungdo</span>
-        <span class="r" style="left:99.2%;top:25.5%">Dokdo</span>
-      </figure>
-      <div class="facts">
-        <p class="hero-num"><b>8.8 million</b> buildings</p>
-        <p class="hero-note">in the playable world, 6.8 million of them in South Korea. Each dot on the map is a 500 m square that holds buildings in the game, darker where there are more. The map is drawn straight from the game's own data files, with no basemap underneath.</p>
-        <dl>
-          <dt>1.06 million</dt><dd>ground-floor shop signs carrying real business names</dd>
-          <dt>660 by 628 km</dt><dd>of continuous terrain, Jeju to Ulleungdo and Dokdo, all 17 provinces and cities</dd>
-          <dt>1.3 MB</dt><dd>of map data is all it takes to draw the first frame</dd>
-          <dt>1 million</dt><dd>simulated people, a week of city life in 16 seconds on one CPU core</dd>
-        </dl>
-      </div>
-    </div>
-  </section>
 
   <section id="abstract" class="narrow abstract">
     <h2>About</h2>
