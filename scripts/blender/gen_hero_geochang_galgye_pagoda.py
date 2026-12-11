@@ -21,19 +21,19 @@ def course(height, width, depth=None, lift=0.0, relief=0.0, center_post=False):
     return height, width / 2, (width if depth is None else depth) / 2, lift, relief, center_post
 
 
-def stone(name, courses, tone):
+def stone(name, courses, tone, sections=SECTIONS):
     vertices = []
     faces = []
     for height, half_width, half_depth, lift, relief, center_post in courses:
         for side in range(4):
-            for index in range(SECTIONS):
-                u = 2 * index / SECTIONS - 1
+            for index in range(sections):
+                u = 2 * index / sections - 1
                 center = 1 - abs(u) / 0.16 if center_post else 0.0
                 pilaster = max(0.0, center, (abs(u) - 0.78) / 0.22)
                 normal = 1 - relief * (1 - pilaster)
                 x, y = ((u, -normal), (normal, u), (-u, normal), (-normal, -u))[side]
                 vertices.append((x * half_width, y * half_depth, height + lift * u**4))
-    count = 4 * SECTIONS
+    count = 4 * sections
     faces.append(tuple(reversed(range(count))))
     for row in range(len(courses) - 1):
         lower = row * count
@@ -61,7 +61,7 @@ GRANITE = (0.43, 0.40, 0.37)
 ROOFS = (
     (1.73, (0.47, 0.53, 0.60, 0.68), 0.91, 2.08, 0.40, 0.070),
     (2.31, (0.37, 0.43, 0.50, 0.57), 0.79, 2.66, 0.31, 0.078),
-    (2.82, (0.32, 0.38, 0.44, 0.51), 0.74, 3.105, 0.29, 0.084),
+    (2.785, (0.32, 0.38, 0.44, 0.51), 0.74, 3.055, 0.30, 0.084),
 )
 
 
@@ -102,7 +102,7 @@ def build():
     for index, (bottom, top, base_width, top_width) in enumerate((
         (1.30, 1.73, 0.47, 0.46),
         (2.08, 2.31, 0.38, 0.36),
-        (2.66, 2.82, 0.33, 0.27),
+        (2.66, 2.785, 0.33, 0.27),
     ), 1):
         stone(f"Body {index}", [
             course(bottom, base_width, relief=0.032),
@@ -110,10 +110,15 @@ def build():
         ], GRANITE)
     for index, profile in enumerate(ROOFS, 1):
         roof(index, *profile)
-    stone("Surviving crown fragment", [
-        course(3.105, 0.28, 0.25), course(3.15, 0.26, 0.23),
-        course(3.188, 0.205, 0.19), course(3.20, 0.11, 0.12),
-    ], (0.45, 0.41, 0.36))
+    # Two visible crown masses in the 2023 roadside views. Their identity is uncertain.
+    stone("Broad crown block", [
+        course(3.055, 0.29, 0.26), course(3.085, 0.34, 0.30),
+        course(3.145, 0.35, 0.31), course(3.166, 0.31, 0.27),
+    ], (0.43, 0.40, 0.37), sections=8)
+    stone("Small crown fragment", [
+        course(3.166, 0.18, 0.17), course(3.178, 0.23, 0.20),
+        course(3.195, 0.20, 0.18), course(3.20, 0.16, 0.14),
+    ], (0.38, 0.35, 0.32), sections=8)
 
 
 def verify(scene):
@@ -137,7 +142,19 @@ def verify(scene):
                 start = 2 * outward + tangent * offset + Vector((0, 0, height))
                 hit, point, *_ = scene.ray_cast(depsgraph, start, -outward)
                 assert (hit and abs(point.dot(outward) - span / 2) < 0.001) == reaches_lip
-    print("Reimport check passed: extents, 48 soffit samples and 24 eave-lift samples.")
+    # Probe the shoulder of the broad block, the inset fragment and the shoulder tread.
+    for axis, block_width, fragment_width in ((0, 0.345, 0.23), (1, 0.305, 0.20)):
+        for sign in (-1, 1):
+            outward = Vector((0, 0, 0))
+            outward[axis] = sign
+            for height, width in ((3.115, block_width), (3.178, fragment_width)):
+                start = 2 * outward + Vector((0, 0, height))
+                hit, point, *_ = scene.ray_cast(depsgraph, start, -outward)
+                assert hit and abs(point.dot(outward) - width / 2) < 0.001
+            start = 0.13 * outward + Vector((0, 0, 4))
+            hit, point, *_ = scene.ray_cast(depsgraph, start, Vector((0, 0, -1)))
+            assert hit and abs(point.z - 3.166) < 0.001
+    print("Reimport check passed: extents, 48 soffit, 24 eave-lift and 12 crown samples.")
 
 
 def render(scene, label, location, target, scale):
@@ -172,8 +189,8 @@ def review():
     light.data.energy = 470
     light.data.shape = "DISK"
     light.data.size = 4
-    render(scene, "south", (0.42, -7, 1.86), (0, 0, 1.60), 3.60)
-    render(scene, "southeast-eaves", (4, -5, 1.54), (0, 0, 2.43), 1.85)
+    render(scene, "revision-south", (0.42, -7, 1.86), (0, 0, 1.60), 3.60)
+    render(scene, "revision-crown", (4, -5, 2.05), (0, 0, 2.93), 0.95)
 
 
 if __name__ == "__main__":
