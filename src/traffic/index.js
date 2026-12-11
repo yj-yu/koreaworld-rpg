@@ -505,6 +505,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     s.uniforms.uNight = uNight;
     const V = TM.veh;
     ps(s, inc([['common', V[0]], ['color_vertex', V[1]]]), inc([['common', V[2]], ['emissivemap_fragment', V[3]]]));
+    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifndef TGLB\ntransformed*=1.-aHid;\n#endif').replace('void main', '#ifndef TGLB\nattribute float aHid;\n#endif\nvoid main');
   };
   const busG = buildSeoulBusGeometry(), lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const signalPoleMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.42, roughness: 0.4, envMapIntensity: 1.15 });
@@ -527,6 +528,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const pk = PK_K.indexOf(k), tot = cnt + (pk < 0 ? 0 : PK_N);
     const im = makeIM(isBus ? busG.clone() : parkedGeometry(model, fin).clone(), trafficMat, tot, 'traffic-' + k, 1);
     im.geometry.setAttribute('aSig', new InstancedBufferAttribute(im.sigA = new Float32Array(tot), 1));
+    im.geometry.setAttribute('aHid', new InstancedBufferAttribute(im.hidA = new Float32Array(tot), 1));
     const cap = isBus || !lowSpec ? cnt : Mmax(1, Mceil(cnt * 0.5)), pal = pal0 === 'body' ? CAR_PALETTE : pal0;
     im.count = cap < cnt || pk < 0 ? cap : tot;
     if (pk >= 0) { pkIM[pk] = im; im.pk0 = cnt; for (let i = cnt; i < tot; i++) setM(im, i, 0, -9999, 0, 0, 0, _zeroScale); }
@@ -656,14 +658,40 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     return true;
   }).catch(() => false);
   let glbVehMat, farLod = false;
-  const setFarLod = f => { if (f === farLod) return; farLod = f; for (const im of meshList) { const v = f ? im.lo : im.hi; if (im.hi && v) [im.geometry, im.material] = v; } };
-  // 저사양(모바일 포함)은 1대 8천~1만6천 삼각형 GLB 차(압축 전송 약 1 MB)를 받지 않고 절차 저폴리 형상만 쓴다
+  // 거리 LOD (2026-12-11): 차 1대 GLB가 8천~1만6천 삼각형이라 전부 고정밀로 그리면 지상 장면 삼각형의 절반(약 170만)이었다.
+  // 카메라 HI_R 안의 가까운 차만 차종별 고정밀 InstancedMesh(hiIM, 차종당 HI_N칸, +1 DC)로 옮겨 그리고,
+  // 저폴리 원본(im)에서는 aHid=1로 접어 숨긴다. 60 m 넘게 날면 고정밀은 0대.
+  const HI_R2 = 140 * 140, HI_N = 12;
+  const setFarLod = (f, x, z) => { if (f !== farLod) { farLod = f; syncHi(x, z); } };
   if (!lowSpec) for (const f of ['', '-2']) loadGlbGeometries(assetUrl(`models/seoul-traffic${f}.glb`)).then(g => {
     if (disposed) return;
     if (!glbVehMat) glbVehMat = trafficMat.clone(), glbVehMat.defines.TGLB = 1, glbVehMat.onBeforeCompile = trafficMat.onBeforeCompile;
-    // 원거리용으로 절차 저폴리 형상(lo)을 남겨 두고, 고도 60 m 넘게 날 때만 바꿔 그린다(DC 추가 없음, 차 1대 8천~1만6천 삼각형이라 비행 화면에서 170여 대가 170만 삼각형)
-    for (const im of meshList) { const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (n) { const q = n.attributes.aSig ? n.clone() : n; q.setAttribute('aSig', im.geometry.attributes.aSig); im.lo = im.lo || [im.geometry, im.material]; im.hi = [q, glbVehMat]; if (!farLod) im.geometry = q, im.material = glbVehMat; } }
+    for (const im of meshList) {
+      const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (!n || im.hiIM) continue;
+      const q = n.clone(), sa = new Float32Array(HI_N), h = makeIM(q, glbVehMat, HI_N, im.name + '-hi', 1);
+      q.setAttribute('aSig', new InstancedBufferAttribute(sa, 1)); h.count = 0; h.sigA = sa;
+      if (im.instanceColor) h.setColorAt(0, _col.setHex(0xffffff));
+      im.lo = [im.geometry, im.material]; im.hi = [q, glbVehMat]; im.hiIM = h;
+    }
   }).catch(() => {});
+  function syncHi(cx, cz) {
+    for (const im of meshList) {
+      const h = im.hiIM; if (!h) continue;
+      const hid = im.hidA, M = im.instanceMatrix.array, HM = h.instanceMatrix.array, C = im.instanceColor?.array, HC = h.instanceColor?.array;
+      let j = 0, ch = 0;
+      for (let i = 0; i < im.count; i++) {
+        const o = i * 16, dx = M[o + 12] - cx, dz = M[o + 14] - cz, near = !farLod && j < HI_N && M[o] * M[o] + M[o + 2] * M[o + 2] > 1e-6 && dx * dx + dz * dz < HI_R2;
+        if (near) {
+          for (let k = 0; k < 16; k++) HM[j * 16 + k] = M[o + k];
+          if (C && HC) HC[j * 3] = C[i * 3], HC[j * 3 + 1] = C[i * 3 + 1], HC[j * 3 + 2] = C[i * 3 + 2];
+          h.sigA[j++] = im.sigA[i];
+        }
+        if (hid[i] !== +near) hid[i] = +near, ch = 1;
+      }
+      if (ch) im.geometry.attributes.aHid.needsUpdate = true;
+      if (j || h.count) { h.count = j; h.instanceMatrix.needsUpdate = true; h.geometry.attributes.aSig.needsUpdate = true; if (HC) h.instanceColor.needsUpdate = true; }
+    }
+  }
 
   function fuseRealSignals(parsed) {
     if (disposed || !parsed?.count) return 0;
@@ -776,7 +804,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const W = e.w * 0.5 + 10;
       let best = null, bd = 1e9, a0 = NaN, near2 = -1, bR = null, bL = 0, onC = 0;
       for (let o = -W; o <= W + 1e-6; o += 0.5) {
-        const px = x - tz * o, pz = z + tx * o, sw = coll.sidewalkAt(px, pz) > -1e8, cw = !sw && coll.roadAt(px, pz) > -1e8;
+        const px = x - tz * o, pz = z + tx * o, kd = coll.kindAt(px, pz, e.bridge), sw = kd > 1, cw = kd === 1;
         if ((sw || cw) && o > -2 && o < 2) near2 = 1;
         if (cw && o > -0.6 && o < 0.6) onC = 1;
         if (cw && a0 !== a0) a0 = o;
@@ -1343,7 +1371,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   function update(dt, playerPos, playerCarPos, npc) {
     curbBudget = 40;
     uNight.value = todN();
-    if (playerPos) setFarLod(st?.mode === 'fly' && playerPos.y - heightAt(playerPos.x, playerPos.z) > 60);
+    if (playerPos) setFarLod(st?.mode === 'fly' && playerPos.y - heightAt(playerPos.x, playerPos.z) > 60, playerPos.x, playerPos.z);
     if (!edges.length || !playerPos || (st?.mode === 'fly' && st.flyVel?.lengthSq?.() > 784)) return;
     simTime += dt; ramCd -= dt; if (npc) npc.pedGo = pedGo;
     const px = playerPos.x, py = playerPos.y, pz = playerPos.z;
@@ -1433,6 +1461,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       wanted.clear(lifeText('busted'));
     }
     for (const im of meshList) im.instanceMatrix.needsUpdate = true;
+    syncHi(px, pz);
   }
 
   // ---- 자동 주행 (2026-12-10): 플레이어 차가 도로 그래프를 따라 오른쪽 차로로 달린다. 지도에서 고른 목적지가 있으면
@@ -1573,7 +1602,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     dispose() {
       disposed = true; ridingAgent = null; scene.remove(root); siren(); breakables.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
-      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0]]).filter(Boolean)]), busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
+      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hiIM]).filter(Boolean)]), busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
       glbVehMat?.dispose();
     },
   };
