@@ -178,6 +178,40 @@ export function createStreetTraffic() {
       uturns.set(ag, { e, p, n: ag.spawnN });
     }
   }
+  // 실제 노선 번호: 버스가 새로 나타나거나 1.5 km 넘게 옮겨질 때마다 그 자리 300 m 안(없으면 800 m) 정류장들의 OSM route_ref(public/busb, bus-boards와 같은 타일) 중
+  // 차체 색에 맞는 노선을 고른다. 파랑 간선(3자리), 빨강 광역(9xxx, M), 초록 지선(4자리, 마을버스), 노랑 순환(2자리).
+  // 노선 이름 대신 종류(간선, 지선 등)를 붙인다. 배차 간격은 원래 추정값 그대로. 근처에 맞는 노선이 없으면 원래 번호를 둔다.
+  let rtIdx = null, rtAsk = 0;
+  const RT = {}, RTT = new Map();
+  const RCAT = [[/^\d{3}$/, '간선'], [/^(9\d{3}|M\d+)$/, '광역'], [/^([1-8]\d{3}|[가-힣]+\d+[가-힣A-Z]?)$/, '지선'], [/^\d{2}[A-Z]?$/, '순환']];
+  const catOf = ag => ag.kind === 'blueBus' ? (ag.slot < 4 ? 0 : 1) : ag.kind === 'greenBus' ? (ag.slot < 5 ? 2 : 3) : -1;
+  function busRoutes(tr, P) {
+    if (!rtAsk) { rtAsk = 1; fetch(new URL('data/bus-boards.json', document.baseURI)).then(r => r.json()).then(j => { rtIdx = j.s || []; }, () => {}); }
+    if (!rtIdx) return;
+    const gx = floor(P.x / 4000), gz = floor(P.z / 4000), want = new Set();
+    for (let i = 0; i < rtIdx.length; i += 2) if (Math.abs(rtIdx[i] - gx) <= 1 && Math.abs(rtIdx[i + 1] - gz) <= 1) want.add(rtIdx[i] + '_' + rtIdx[i + 1]);
+    for (const k of want) if (!RTT.has(k)) { RTT.set(k, null); fetch(new URL(`busb/b_${k}.json`, document.baseURI)).then(r => r.json()).then(o => { RTT.set(k, o); Object.assign(RT, o); }, () => {}); }
+    for (const [k, o] of RTT) if (!want.has(k) && o) { RTT.delete(k); for (const c in o) delete RT[c]; }
+    for (const ag of tr.agents) {
+      if (!ag.isBus || !ag.active || catOf(ag) < 0 || tr.riding?.lineNo === ag.lineNo) continue;
+      const c = catOf(ag), x = ag.motion[4], z = ag.motion[6];
+      // 마지막으로 고른 자리에서 1.5 km 안이면 그대로(다시 나타나거나 순간이동하면 새로 고른다)
+      if ((x - P.x) ** 2 + (z - P.z) ** 2 > 4e6 || (x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2.25e6) continue;
+      for (const r of [300, 800]) {
+        const got = new Set(), cx = floor(x / 1000), cz = floor(z / 1000);
+        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const st of RT[(cx + i) + ',' + (cz + j)] || []) {
+          if (!st[4] || (st[0] - x) ** 2 + (st[1] - z) ** 2 > r * r) continue;
+          for (const q of st[4].split(';')) { const t = q.trim(); if (RCAT[c][0].test(t)) got.add(t); }
+        }
+        if (!got.size) continue;
+        const a = [...got].sort();
+        ag.lineNo = a[floor(hash(ag.slot, ag.spawnN) * a.length)]; ag.lineName = RCAT[c][1]; ag._rtX = x; ag._rtZ = z;
+        break;
+      }
+      // 정류장 타일이 다 왔는데도 근처에 맞는 노선이 없으면 다시 찾지 않는다
+      if (ag._rtX !== x && [...RTT.values()].every(Boolean)) { ag._rtX = x; ag._rtZ = z; }
+    }
+  }
   // 운전 중 제한속도 표지(속도계 위): 차 위치에서 가장 가까운 간선(30 m 안)의 제한속도. OSM 값이 아니면 '추정'을 붙인다.
   let bEl = null, bT = 0, bG = null, bK = '';
   function limBadge(tr, P, dt) {
@@ -215,6 +249,7 @@ export function createStreetTraffic() {
   }
   return {
     get limit() { return { loaded: limSt === 2, shown: bK }; },
+    get routes() { return { idx: !!rtIdx, tiles: [...RTT].map(([k, o]) => k + (o ? '' : '?')).join(' ') }; },
     get uturnList() { return [...uturns]; },
     get stats() { return { pulls: pulls.size, boarding: boarding.size, shifted: shifted.size, uturning: uturns.size, uturns: uDone, uTry, uSeen }; },
     update(dt) {
@@ -242,9 +277,12 @@ export function createStreetTraffic() {
         if (q && q.lane >= 1 || q && ag.lane >= 1) { ag._ls = e; ag.lane = 0.5; }
       }
       // 배달 오토바이: 길가에 선 동안은 인도 가장자리(가게 앞)로 올려 세운다. 정차가 끝나면 교통 매니저가 차로 위치를 다시 잡는다.
+      // 길가에 섰던 차(버스 정류장, 비상등 정차)는 떠나기 1.5초 전부터 왼쪽 깜빡이를 켜고 차로로 나간다.
       for (const ag of tr.agents) {
-        if (ag.kind !== 'delivery' || !ag.active) continue;
+        if (!ag.active) continue;
         const m = ag.motion;
+        if (m[2] > 0 && m[2] < 1.5 && (ag.sig === 3 || ag.isBus && ag.edge?.stopS > 0 && Math.abs(m[0] - ag.edge.stopS) < 4) && !uturns.has(ag)) ag.sig = 1;
+        if (ag.kind !== 'delivery') continue;
         if (m[2] > 1 && ag.sig === 3 && !shifted.has(ag)) {
           const rx = -m[8], rz = m[7], x = m[4] + rx * 1.8, z = m[6] + rz * 1.8;
           if (onWalk(x, z)) { m[4] = x; m[6] = z; m[5] += 0.15; shifted.add(ag); }
@@ -252,6 +290,7 @@ export function createStreetTraffic() {
       }
       if ((tick -= dt) > 0) return;
       tick = 0.5;
+      busRoutes(tr, P);
       stations ||= (G().manifest?.places || []).filter(p => p.kind === 'station');
       const sl = floor(clock * 2);
       for (const ag of tr.agents) {

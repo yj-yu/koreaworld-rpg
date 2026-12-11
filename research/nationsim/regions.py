@@ -27,6 +27,14 @@ registration (2024-12 sido totals, 2026-11 sigungu shares), 2023 establishment c
 region (Regions.age_w) and a commuting OD fitted to the 2020 capital region census flows (Regions.od); see calib.py
 and research/nationsim/data/kosis_calib.json. The default (calib=None) is unchanged.
 
+Finer regions (optional): load_korea(detail="metro") replaces the atlas entries of the six regional metropolitan
+cities (부산, 대구, 인천, 광주, 대전, 울산: 26 entries, several named after a landmark) with one region per gu or gun
+(49 sigungu of public/data/social/korea-social.json, centres from Wikidata as listed there, area from
+public/data/gov/korea-gov.json), and adds the gu of 창원시 and 청주시 that have no atlas entry (5, approximate gu
+office coordinates written below, ESTIMATED). Keys are "sido/<gu>" ("부산/해운대구"), so talk.py names the gu. The
+default (detail=None) is unchanged byte for byte. With calib="kosis" each of these sigungu then feeds its own region
+(measured residents; 창원시 and 청주시 are split over their gu by building capacity).
+
 Calibration hooks: load_region_csv() overrides weights from a CSV (for example KOSIS sigungu census counts); cell
 placement inside a region stays capacity weighted, so CSV totals and cells combine.
 """
@@ -113,19 +121,73 @@ def _atlas(repo: Path):
     return out
 
 
+# regional metropolitan cities split into their gu and gun with detail="metro"
+DETAIL_SIDO = ("부산", "대구", "인천", "광주", "대전", "울산")
+GWANGJU_GU = ("동구", "서구", "남구", "북구", "광산구")   # korea-social lists them under the merged 전남광주
+# gu without an atlas entry or a sigungu row (the sigungu table is city level): approximate gu office, ESTIMATED
+DETAIL_EXTRA = (("경남", "창원시 의창구", 35.2537, 128.6393, 13.0), ("경남", "창원시 마산회원구", 35.2205, 128.5799, 5.6),
+                ("경남", "창원시 진해구", 35.1329, 128.7101, 6.9), ("충북", "청주시 서원구", 36.6379, 127.4697, 6.3),
+                ("충북", "청주시 청원구", 36.6519, 127.4895, 7.2))
+
+
+def _detail(repo: Path):
+    """Region rows of the gu and gun of DETAIL_SIDO (korea-social centres, korea-gov area) plus DETAIL_EXTRA."""
+    soc = json.loads((repo / "public/data/social/korea-social.json").read_text("utf8"))["units"]
+    gov = json.loads((repo / "public/data/gov/korea-gov.json").read_text("utf8"))["units"]
+    area = {(u["short"], u["name"]): u.get("area") for u in gov}
+    out = []
+    for sido in DETAIL_SIDO:
+        for u in soc:
+            name, sd, la, lo = u[0], u[1], u[2], u[3]
+            if sido == "광주":
+                if not (sd == "전남광주" and name in GWANGJU_GU):
+                    continue
+            elif sd != sido:
+                continue
+            a = area.get((sd, name)) or 50.0
+            rkm = max(2.0, math.sqrt(a / math.pi))
+            x, z = to_xz(la, lo)
+            out.append((f"{sido}/{name}", float(x), float(z), rkm * 1000.0 * 0.6, None, None, True))
+    for sido, name, la, lo, rkm in DETAIL_EXTRA:
+        x, z = to_xz(la, lo)
+        out.append((f"{sido}/{name}", float(x), float(z), rkm * 1000.0 * 0.6, None, None, True))
+    return out
+
+
 def load_korea(repo: Path = REPO, use_capacity: bool = True, capacity_path: str | Path | None = None,
-               split: str = "sido", calib: str | None = None, calib_path: str | Path | None = None) -> Regions:
+               split: str = "sido", calib: str | None = None, calib_path: str | Path | None = None,
+               detail: str | None = None) -> Regions:
     """The 159 regions. calib=None (default): weights as described in the module doc (unchanged). calib="kosis":
     calibrate to the measured statistics in research/nationsim/data/kosis_calib.json after the cells are attached
-    (sido and sigungu residents, sido jobs, age by region, commuting fitted gravity; see calib.py)."""
+    (sido and sigungu residents, sido jobs, age by region, commuting fitted gravity; see calib.py). detail="metro":
+    the six regional metropolitan cities by gu and gun and the missing gu of 창원시 and 청주시 (187 regions, see the
+    module doc); detail=None (default) unchanged."""
     if calib not in (None, "kosis"):
         raise ValueError("calib must be None or 'kosis'")
+    if detail not in (None, "metro"):
+        raise ValueError("detail must be None or 'metro'")
     rows = _seoul(repo) + _atlas(repo)
+    if detail == "metro":
+        rows = [r for r in rows if r[0].split("/", 1)[0] not in DETAIL_SIDO] + _detail(repo)
+        # initial weights: new rows get the mean of their sido, then every touched sido is rescaled to its total
+        # (re-split by building capacity in attach_cells, so only the sido totals matter)
+        sd_of = lambda r: r[0].split("/", 1)[0]  # noqa: E731
+        new = {r[0] for r in rows if r[4] is None}
+        for sd in sorted({sd_of(r) for r in rows if r[0] in new}):
+            old_w = [r[4] for r in rows if sd_of(r) == sd and r[0] not in new]
+            mean = sum(old_w) / len(old_w) if old_w else 1.0
+            n = sum(1 for r in rows if sd_of(r) == sd)
+            scale = SIDO_POP_M[sd] * 1e6 / (sum(old_w) + mean * (n - len(old_w)))
+            rows = [r if sd_of(r) != sd else r[:4] + ((r[4] if r[0] not in new else mean) * scale,) * 2 + r[6:]
+                    for r in rows]
     k, x, z, r, res, job, est = zip(*rows)
     R = Regions(list(k), np.array(x), np.array(z), np.array(r), np.array(res), np.array(job), np.array(est),
                 meta={"sources": ["public/data/world-static.json", "research/seoulsim/data/living-pop-gu-2025.json",
                                   "public/data/korea-atlas.json"],
                       "note": "non Seoul weights are estimated (sido total split by 1/radius)"})
+    if detail == "metro":
+        R.meta["detail"] = "metro"
+        R.meta["sources"] = R.meta["sources"] + ["public/data/social/korea-social.json", "public/data/gov/korea-gov.json"]
     if use_capacity:
         from . import capacity
         cells = capacity.load(capacity_path or capacity.DEFAULT_PATH)

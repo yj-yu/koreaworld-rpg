@@ -6,6 +6,7 @@
 only pushed when its content changed). --port 0 picks a free port. When listening, one line is printed and
 flushed: "nationsim listening ws://HOST:PORT agents=N backend=..." (tests and scripts parse the port from it).
 --calib kosis builds the population from the measured calibration (calib.py; default none: unchanged).
+--detail metro splits the six regional metropolitan cities into their gu (regions.load_korea(detail=); default none).
 --minds <url> connects the mind service (research/seoulsim/society/mind-service.mjs) through minds_bridge.py:
 L1 promotion near players, L3 memory in {"agent": id} answers, per agent overrides (integration step 5; off by default).
 --paths --path-workers N moves the route work of the path block into N worker processes (pathpool.py; same bytes).
@@ -48,6 +49,8 @@ def build_args(argv=None):
     ap.add_argument("--send-timeout", type=float, default=10.0)
     ap.add_argument("--calib", choices=("none", "kosis"), default="none",
                     help="kosis: regions calibrated to the measured statistics (calib.py, regions.load_korea(calib=))")
+    ap.add_argument("--detail", choices=("none", "metro"), default="none",
+                    help="metro: regional metropolitan cities split by gu (regions.load_korea(detail=))")
     ap.add_argument("--synthetic", default="", help="WxH synthetic regions instead of Korea (tests)")
     ap.add_argument("--origin-utc-ms", type=int, default=0,
                     help="world clock origin (UTC ms of game day 0 00:00); default 0 = the shared world clock")
@@ -81,7 +84,9 @@ def make_hub(a) -> TileHub:
         w, h = (int(v) for v in a.synthetic.lower().split("x"))
         R = regions.synthetic(w, h)
     else:
-        R = regions.load_korea(calib=None if getattr(a, "calib", "none") == "none" else a.calib)
+        det = getattr(a, "detail", "none")
+        R = regions.load_korea(calib=None if getattr(a, "calib", "none") == "none" else a.calib,
+                               **({} if det == "none" else {"detail": det}))
     pop = population.build(R, a.agents, a.seed)
     brain = None
     if a.llm_cache:

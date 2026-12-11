@@ -11,9 +11,15 @@ Photographic PBR maps come from [Poly Haven](https://polyhaven.com) (CC0-1.0), r
 - Player avatar and citizens (`public/avatar-assets/`, `public/models/citizens/`): Quaternius Ultimate Modular Characters, CC0-1.0 (`public/avatar-assets/LICENSE-Quaternius.txt`), assembled and recolored in Blender.
 - Citizen traits: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0), synthetic personas, no real people.
 
+## Third-party CC0 models
+
+| File | Source | License | Changes |
+|---|---|---|---|
+| `public/models/wall-ac-unit-polyhaven.glb` (outdoor AC units on villa walls, `src/wall-units.js`) | [Poly Haven `exterior_aircon_unit`](https://polyhaven.com/a/exterior_aircon_unit) by Monsta3D | CC0-1.0 ([polyhaven.com/license](https://polyhaven.com/license)), record in `public/models/LICENSE-PolyHaven.txt` and `contributions/assets/wall-ac-unit-polyhaven.json` | Clean variant only, grille removed, decimated to 299 triangles, albedo baked to vertex colours and lifted toward off-white. No labels or text remain. Placement is the existing procedural rule (estimated) |
+
 ## 3D models made for this project (MIT)
 
-Everything else under `public/models/` and `public/zones/*.glb` is original geometry built by scripts in this repository (Blender `scripts/blender/*.py`, Node `scripts/gen-*.mjs`), with vertex colors or the shared atlas `public/models/arch/atlas.png`. No third-party meshes, logos or brand artwork are embedded.
+Everything else under `public/models/` and `public/zones/*.glb` is original geometry built by scripts in this repository (Blender `scripts/blender/*.py`, Node `scripts/gen-*.mjs`), with vertex colors or the shared atlas `public/models/arch/atlas.png`. Apart from the CC0 models listed above, no third-party meshes, logos or brand artwork are embedded.
 
 | Group | Files | Placement data | Notes |
 |---|---|---|---|

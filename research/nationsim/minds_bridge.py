@@ -78,6 +78,8 @@ def _hhmm(s: float) -> str:
 
 
 def _place(r) -> str:
+    if r and r.get("label"):           # talk._place, only with regions.load_korea(detail=...)
+        return r["label"]
     return f"{r['sido']} {r['sigungu']}".strip() if r else ""
 
 
@@ -115,7 +117,7 @@ def to_profile(info: dict, regions=None) -> dict:
     elif act in ("work", "school"):
         place = _place(info.get("work_region"))
     elif regions is not None:
-        place = _place(talk._region(regions, talk._nearest_region(regions, now["x"], now["z"])))
+        place = _place(talk._region(regions, talk._nearest_region(regions, now["x"], now["z"]), now["x"], now["z"]))
     else:
         place = ""
     return {"age": age_of(info["age_band"]["label"]), "job": JOB.get(info["role"], info["role"]),
