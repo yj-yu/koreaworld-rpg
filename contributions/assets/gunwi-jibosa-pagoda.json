@@ -1,0 +1,13 @@
+{
+  "id": "gunwi-jibosa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Jibosa Temple, Gunwi (군위 지보사 삼층석탑)",
+  "files": ["models/heroes/gunwi-jibosa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.601955, 36.257691],
+  "notes": "Original Blender geometry in meters, centered on the footing at Y=0 with +Y up. The Korea Heritage Service designation map supplies the provisional WGS84 locator at Jibosa, 233 Sanggok-gil, Gunwi County (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?VdkVgwKey=12,06820000,22). The Academy of Korean Studies gives a 4.2 m overall height and describes four soffit steps per roof, shallow false doors and the separate upturned-lotus bearing stone (https://encykorea.aks.ac.kr/Article/E0054212). The 2.46 m square footing, individual courses, petal count and profiles are visual estimates. Reimported Blender views were compared with the 2015 KHS front photo (https://www.heritage.go.kr/unisearch/images/treasure/thumb/2021040610162001.jpg) and the Academy rear oblique. Ray casts confirmed four distinct horizontal soffit treads per roof. Pedestal relief figures and specific chips are omitted. Local +Z denotes the nominal review face. The locator is provisional and true azimuth, footing center and terrace grade require validation before placement. See audit/regional-landmarks/gunwi-jibosa-pagoda.md."
+}
