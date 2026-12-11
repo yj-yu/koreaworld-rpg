@@ -7,6 +7,8 @@
 //     침엽 비율을 0.55 이상으로(해송 줄), 나머지는 비율대로 줄임(개관만으론 해변 띠가 육지 칸, 지형 물만으론 강변도 들어감)
 //   높이: 침엽 7.5 + r × 2.2, 그 밖 8.8 + r × 2.2(r = 원래 높이에서 되찾은 같은 해시, 서울 격자 침엽 높이와 같은 식)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o). 메시 없음(항목 = 바꾼 나무 수 기록용 빈 목록)
+// 지방 국립대 캠퍼스 길 가로수 줄(public/props/campus-data.js 윤곽, scripts/bake-regional-campuses.mjs): 같은 가로수 풀,재질에 나무를 더함(아래 campusTrees)
+import { CAMPUSES } from './campus-data.js';
 export function make(L) {
   const { hash } = L;
   const { hypot: Mhypot, floor: Mfloor, max: Mmax } = Math;
@@ -38,8 +40,11 @@ export function make(L) {
     return { k: pick(ratios(reg, coast), hash(P[0][0] * 1.37 + 11, P[0][1] * 0.73 - 5)), reg, coast };
   };
   const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; return Mhypot(x - ax - dx * t, z - az - dz * t); };
-  // list: 가로수 배치 결과 [{ x, y, z, c, k, h, rot }], args.roads: 배치에 쓴 길. 반환: 새 목록(지방 나무만 새 항목), remap.last = { kr, changed, roads, coast }
-  function remap(list, args, ctx) {
+  // list: 가로수 배치 결과 [{ x, y, z, c, k, h, rot }], args.roads: 배치에 쓴 길. 반환: 새 목록(지방 나무만 새 항목, 끝에 캠퍼스 길 나무), remap.last = { kr, changed, roads, coast, campus }
+  // 생성기 판(remapSteps: 캠퍼스 길 선분마다 yield, 스트리머가 프레임 3 ms 예산으로 나눠 돌림), remap = 끝까지 돌린 값
+  const drain = g => { let r; while (!(r = g.next()).done); return r.value; };
+  function remap(list, args, ctx) { return drain(remapSteps(list, args, ctx)); }
+  function* remapSteps(list, args, ctx) {
     const st = { kr: 0, changed: 0, roads: 0, coast: 0 }, art = (args.roads || []).filter(r => !r.bridge && r.c >= 1 && r.c <= 3 && r.pts?.length > 1), memo = new Map();
     remap.last = st;
     const out = list.map(t => {
@@ -58,12 +63,63 @@ export function make(L) {
       st.changed++;
       return { ...t, k: sp.k, h };
     });
+    const add = yield* campusSteps(out, args, ctx);
+    st.campus = add.length;
+    return add.length ? out.concat(add) : out;
+  }
+  // 캠퍼스 길 가로수 줄(추정): 배치 반경(args.cx, cz, R) 안 캠퍼스 안길(campus-data roads, OSM; 전국 도로 타일엔 캠퍼스 안길이 거의 없음) 양쪽, 길 가장자리 + 1.8m, 약 12m 간격(6m+ 선분, 끝 2m 안쪽), 한 번에 600그루까지(가까운 것부터)
+  //   빼는 곳: 윤곽 밖, 건물(args.blds) 안, 어느 길(배치 길 등급 ≤ 7, 캠퍼스 안길) 가장자리 1m 안, 운동장 사각형 + 2m 안, 정문 10m 안, 나무(이미 있는 가로수,더한 나무) 4m 안
+  //   수종: 길마다 하나(길 첫 점 해시: 은행 0 45 % / 느티 1 55 %), 높이 8.5 + 해시 × 2.5m, 지반 = args.heightAt
+  const CAMPUS_MAX = 600;
+  const pipF = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) { const xi = P[i], zi = P[i + 1], xj = P[j], zj = P[j + 1]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+  function campusTrees(list, args, ctx) { return drain(campusSteps(list, args, ctx)); }
+  function* campusSteps(list, args, ctx) {
+    const out = [], R = args.R ?? 360, cx = args.cx ?? 0, cz = args.cz ?? 0, roads = args.roads || [];
+    for (const c of CAMPUSES) {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (let i = 0; i < c.poly.length; i += 2) { x0 = Math.min(x0, c.poly[i]); x1 = Math.max(x1, c.poly[i]); z0 = Math.min(z0, c.poly[i + 1]); z1 = Math.max(z1, c.poly[i + 1]); }
+      if (x1 < cx - R || x0 > cx + R || z1 < cz - R || z0 > cz + R || !isKr(ctx.manifest, (x0 + x1) / 2, (z0 + z1) / 2)) continue;
+      const near = roads.filter(r => r.pts?.length > 1 && r.c <= 7 && r.pts.some(([x, z]) => x > x0 - 30 && x < x1 + 30 && z > z0 - 30 && z < z1 + 30));
+      const blds = (args.blds || []).filter(b => b.pts && b.x1 > x0 && b.x0 < x1 && b.z1 > z0 && b.z0 < z1);
+      const G = new Map(), gk = (x, z) => Mfloor(x / 4) + ',' + Mfloor(z / 4), taken = (x, z) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [px, pz] of G.get((Mfloor(x / 4) + a) + ',' + (Mfloor(z / 4) + b)) || []) if (Mhypot(px - x, pz - z) < 4) return true; return false; };
+      const mark = (x, z) => { const k = gk(x, z); (G.get(k) || G.set(k, []).get(k)).push([x, z]); };
+      for (const t of list) if (t.x > x0 - 8 && t.x < x1 + 8 && t.z > z0 - 8 && t.z < z1 + 8) mark(t.x, t.z);
+      const inField = (x, z) => c.fields.some(([fx, fz, ux, uz, hl, hw]) => { const dx = x - fx, dz = z - fz; return Math.abs(dx * ux + dz * uz) < hl + 2 && Math.abs(-dx * uz + dz * ux) < hw + 2; });
+      // 캠퍼스 안길(campus-data roads: [폭, 종류, 추정, x, z, ...]) 모두 = 피할 길에도 넣음
+      const CR = c.roads.map(r => { const pts = []; for (let i = 3; i < r.length; i += 2) pts.push([r[i], r[i + 1]]); return { w: r[0], pts }; });
+      near.push(...CR);
+      for (const r of CR) {
+        const k = hash(r.pts[0][0] * 0.91 + 17, r.pts[0][1] * 1.13 - 9) < 0.45 ? 0 : 1, hw = r.w / 2;
+        for (let i = 1; i < r.pts.length; i++) {
+          const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], l = Mhypot(bx - ax, bz - az);
+          if (l < 6) continue;
+          yield;
+          const ux = (bx - ax) / l, uz = (bz - az) / l, n = Math.max(1, Math.round((l - 4) / 12));
+          for (let j = 0; j <= n; j++) {
+            const t = 2 + (l - 4) * j / n;
+            for (const e of [1, -1]) {
+              const x = ax + ux * t - uz * e * (hw + 1.8), z = az + uz * t + ux * e * (hw + 1.8);
+              if (Mhypot(x - cx, z - cz) > R || !pipF(x, z, c.poly) || taken(x, z) || inField(x, z)) continue;
+              if (c.gate && Mhypot(x - c.gate[0], z - c.gate[1]) < 10) continue;
+              if (near.some(q => q.pts.some((p, m) => m && segD(x, z, q.pts[m - 1][0], q.pts[m - 1][1], p[0], p[1]) < q.w / 2 + 1))) continue;
+              if (blds.some(b => x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pipF(x, z, b.pts))) continue;
+              const h1 = hash(x * 3.1 + 7, z * 2.3 - 1), y = args.heightAt ? args.heightAt(x, z) : 0;
+              if (!Number.isFinite(y)) continue;
+              out.push({ x, y, z, c: 5, k, h: 8.5 + h1 * 2.5, rot: h1 * 2 * Math.PI, campus: c.id });
+              mark(x, z);
+            }
+          }
+        }
+      }
+    }
+    // 상한 CAMPUS_MAX(가로수 풀 8192/종을 청크 나무와 나눠 씀; 넘치면 그 종 가로수 전체가 빠지므로): 배치 가운데에 가까운 것부터
+    if (out.length > CAMPUS_MAX) { const d = t => (t.x - (args.cx ?? 0)) ** 2 + (t.z - (args.cz ?? 0)) ** 2; out.sort((a, b) => d(a) - d(b) || a.x - b.x || a.z - b.z); out.length = CAMPUS_MAX; }
     return out;
   }
   // 배치 함수 감싸기(생성기 판 steps도). wrapped = 원래 함수
   const wrap = (orig, ctx) => {
     const w = args => remap(orig(args), args, ctx);
-    w.steps = function* (args) { const list = orig.steps ? yield* orig.steps(args) : orig(args); return remap(list, args, ctx); };
+    w.steps = function* (args) { const list = orig.steps ? yield* orig.steps(args) : orig(args); return yield* remapSteps(list, args, ctx); };
     w.wrapped = orig;
     return w;
   };
@@ -85,5 +141,5 @@ export function make(L) {
       dispose() { dead = true; if (w && st?.treePlacer === w) st.setTreePlacer(w.wrapped); },
     };
   };
-  return { SIDO, SGG, ratios, regionOf, coastal, speciesOf, remap, wrap, create };
+  return { SIDO, SGG, ratios, regionOf, coastal, speciesOf, remap, remapSteps, campusTrees, CAMPUS_MAX, wrap, create };
 }

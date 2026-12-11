@@ -11,6 +11,10 @@
 //     운동장 쪽 교실 창: 층선 + 0.9 ~ + 2.6m, 그 밖 복도 띠창: + 1.1 ~ + 2.2m, 띠 밑 흰 창턱(0.15m), 흰 창살 3m마다(교실),2m마다(복도)
 //   운동장 쪽 긴 변 가운데 옥상 − 1.6m에 둥근 시계(지름 1.7m, 벽 앞 0.12m, 10시 10분 고정)
 // 메시 2개(DC +2): 0 단위 상자(판,선,골대,조회대,게양대,외벽 판,창, Lambert + instanceColor), 1 시계(병합 지오메트리). 충돌체 없음(보행 통과)
+// 지방 국립대 캠퍼스 윤곽(public/props/campus-data.js, scripts/bake-regional-campuses.mjs) 안 동은 건너뜀: 대학 강의동,운동장은 public/props/regional-campuses.js 몫
+import { CAMPUSES } from './campus-data.js';
+// 캠퍼스 윤곽 상자(바깥 학교 운동장이 윤곽 안으로 들어가는지 빨리 거름)
+const CBOX = CAMPUSES.map(c => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i < c.poly.length; i += 2) { x0 = Math.min(x0, c.poly[i]); x1 = Math.max(x1, c.poly[i]); z0 = Math.min(z0, c.poly[i + 1]); z1 = Math.max(z1, c.poly[i + 1]); } return [x0, z0, x1, z1, c.poly]; });
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, run } = L;
   const { max: Mmax, min: Mmin, round: Mround, hypot: Mhypot, atan2: Matan2, sin: Msin, cos: Mcos, abs: Mabs, PI } = Math;
@@ -48,6 +52,7 @@ export function make(L) {
       if (len < 35 || len < 2.2 * W || W < 8 || W > 22 || hb < 9 || hb > 22) continue;
       const am = (f.a0 + f.a1) / 2, wm = (f.w0 + f.w1) / 2, P = b.pts, n = f.n;
       const xz = (a, w) => [a * ux - w * uz, a * uz + w * ux];
+      if (CAMPUSES.some(c => pip(...xz(am, wm), c.poly))) continue;
       // +w 방향 (−uz, ux)의 z 성분 = ux: 남쪽(+z) 먼저
       let yd = null;
       for (const sd of ux >= 0 ? [1, -1] : [-1, 1]) {
@@ -58,7 +63,8 @@ export function make(L) {
             let ok = true, lo = Infinity, hi = -Infinity;
             for (let p = -Lx / 2 - 1.5; ok && p <= Lx / 2 + 1.5; p += 4) for (let q = -D / 2 - 1.5; ok && q <= D / 2 + 1.5; q += 4) {
               const [x, z] = xz(am + p, qc + q);
-              if (inB(x, z) || rd(x, z, 1, 6)) { ok = false; break; }
+              // 운동장 격자 점이 캠퍼스 윤곽 안이면 그 자리 안 씀
+              if (inB(x, z) || rd(x, z, 1, 6) || CBOX.some(([x0, z0, x1, z1, P]) => x > x0 && x < x1 && z > z0 && z < z1 && pip(x, z, P))) { ok = false; break; }
               const y = H(x, z); lo = Mmin(lo, y); hi = Mmax(hi, y);
             }
             if (ok && hi - lo <= STEP && !yards.some(Y => Mhypot(Y.cx - xz(am, qc)[0], Y.cz - xz(am, qc)[1]) < (Y.Lx + Lx) / 2)) { yd = { sd, gap, D, Lx, qc, lo, hi }; break; }
