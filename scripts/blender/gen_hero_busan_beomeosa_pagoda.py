@@ -67,7 +67,7 @@ def stacked_rings(name, rings):
     return mesh_object(name, [vertex for ring in rings for vertex in ring], faces)
 
 
-def square_stone(name, profile, face_inset=0):
+def square_stone(name, profile):
     """Each ring gives elevation, half-width and optional corner rise."""
     rings = []
     for z, half, rise in profile:
@@ -76,10 +76,25 @@ def square_stone(name, profile, face_inset=0):
             for step in range(12):
                 t = -1 + step / 6
                 x, y = [(t, -1), (1, t), (-t, 1), (-1, -t)][corner]
-                radius = half - face_inset if abs(t) <= 2 / 3 + 1e-6 else half
-                ring.append((radius * x, radius * y, z + rise * t ** 4))
+                ring.append((half * x, half * y, z + rise * t ** 4))
         rings.append(ring)
     return stacked_rings(name, rings)
+
+
+def body_stone(bottom, height, width, panel_width, inset):
+    half = width / 2
+    panel = panel_width / 2
+    south_edge = [
+        (-half, -half), (-panel, -half), (-panel, -half + inset),
+        (panel, -half + inset), (panel, -half),
+    ]
+    outline = []
+    for _ in range(4):
+        outline.extend(south_edge)
+        south_edge = [(-y, x) for x, y in south_edge]
+    stacked_rings("body-stone", [
+        [(x, y, z) for x, y in outline] for z in (bottom, bottom + height)
+    ])
 
 
 def carve_panel(stone, half, center, width, bottom, top, depth, side, petals):
@@ -170,20 +185,19 @@ def main():
     # Body sizes and roof profiles from NRICH 2018, pp. 97-99.
     # Each course is (height, outward step to the next course), bottom first.
     bottom = 1.430
-    for width, height, inset, span, courses, eave, slope, pads, corner_rise in [
-        (0.804, 0.721, 0.015, 1.402,
+    for width, height, panel, inset, span, courses, eave, slope, pads, corner_rise in [
+        (0.804, 0.721, 0.472, 0.015, 1.402,
          ((0.036, 0.049), (0.035, 0.048), (0.034, 0.045), (0.035, 0)),
          (0.086, 0.060), (0.306, 0.151), (0.025, 0.029, 0.024), 0.055),
-        (0.628, 0.239, 0.010, 1.187,
+        (0.628, 0.239, 0.352, 0.010, 1.187,
          ((0.034, 0.047), (0.030, 0.047), (0.030, 0.044), (0.035, 0)),
          (0.073, 0.054), (0.246, 0.132), (0.025, 0.018, 0.019), 0.041),
-        (0.524, 0.209, 0.010, 0.929,
+        (0.524, 0.209, 0.282, 0.010, 0.929,
          ((0.025, 0.033), (0.028, 0.033), (0.031, 0.034), (0.034, 0)),
          (0.053, 0.052), (0.265, 0.139), (0.020, 0.030, 0.017), 0.033),
     ]:
-        half = width / 2
         top = bottom + height
-        square_stone("body-stone", [(bottom, half, 0), (top, half, 0)], face_inset=inset)
+        body_stone(bottom, height, width, panel, inset)
         bottom = roof(top, span, courses, eave, slope, pads, corner_rise)
 
     # The 2010 work corrected the orientation of the finial block. Its
