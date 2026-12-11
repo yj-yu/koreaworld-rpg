@@ -1,0 +1,13 @@
+{
+  "id": "goheung-sangnimri-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Sangnim-ri, Goheung (고흥 상림리 삼층석탑)",
+  "files": ["models/heroes/goheung-sangnimri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.323169, 34.628185],
+  "notes": "Original Blender geometry in meters, +Y up, base centered at Y=0 and local +Z toward the modeled approach. Goheung County records the relocation to Buncheong Culture Museum (https://tour.goheung.go.kr/front/M0000062/content/view.do). WGS84 [127.323169, 34.628185] is a provisional museum facility pin (https://rus.clubrichtour.co.kr/bbs/board.php?bo_table=public_museum_artgr&wr_id=1976). The March 2025 photographs show the restored stack in the museum courtyard (https://12977705.tistory.com/8728707). KHS records a single pedestal, three roof stones, four support courses per roof, slightly upturned eaves, and a drip groove (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=3413601840000&ctptUid=13898859706988503515). No scale measurements were found in the consulted sources. The 1.48 x 2.70 x 1.48 m envelope, 1.13/0.99/0.89 m roof spans and 16 mm by 8 mm continuous groove profile are model estimates. Blender approach and low-oblique renders were compared with the references. Reimport checks verified the base and silhouette bounds, three lifted eaves, corner pilasters, four soffit courses per roof, and the modeled drip recess. The stone wear and ornament are simplified. Keep unplaced pending a surveyed courtyard center, grade and geographic bearing. See audit/regional-landmarks/goheung-sangnimri-pagoda.md."
+}
