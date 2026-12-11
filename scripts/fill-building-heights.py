@@ -132,8 +132,16 @@ log('overture heights matched', int(np.isfinite(oh).sum()))
 
 # ── resolve ──
 newH = H.copy(); newE = EST0.copy(); src = np.zeros(N, dtype=np.int8)  # 0 keep, 1 juso, 2 overture, 3 estimate
+# needle guard (상도동 2026-12-10): a small V-World fragment of a newer tower (inside the juso footprint, IoU < 0.5) must not take
+#   the whole tower's height; h >= 25 m with h / sqrt(area) > 4 counts as a needle and falls through to the estimate.
+#   scripts/consolidate-juso-towers.py replaces such fragment clusters with the real footprint.
+needle = lambda h, a: h >= 25 and h / np.sqrt(max(PA[a], 1)) > 4
 for a in np.nonzero(cand)[0]:
     j = jmatch[a]
+    if j >= 0 and JF[j] > 0 and needle(JF[j] * FLOOR_H, a) and bestIv[a] < 0.5:
+        j = -1
+    if j < 0 and np.isfinite(oh[a]) and needle(oh[a], a):
+        oh[a] = np.nan
     if j >= 0 and JF[j] > 0:
         newH[a], newE[a], src[a] = JF[j] * FLOOR_H, 0, 1
     elif np.isfinite(oh[a]):
@@ -142,12 +150,15 @@ for a in np.nonzero(cand)[0]:
         src[a] = 3
 grp = np.where(np.isin(K, (1, 2, 3)), K, 9)
 abin = np.searchsorted(BINS, PA, side='right') - 1
-known = ~cand | (src == 1) | (src == 2)
+known = (~cand | (src == 1) | (src == 2)) & ~np.array([needle(newH[a], a) for a in range(N)])
 cx = np.array([r[5].mean() for r in recs]); cz = np.array([r[6].mean() for r in recs])
 table = collections.defaultdict(list)
 for a in np.nonzero(known)[0]:
     table[(grp[a], abin[a], covered[a])].append(newH[a])
 tmed = {k: float(np.median(v)) for k, v in table.items() if len(v) >= 20}
+tcap = {}  # estimate ceiling per kind group and size bin: p90 of surveyed, non-needle buildings
+for (g_, b_, c_), v in table.items():
+    tcap[(g_, b_)] = max(tcap.get((g_, b_), 0), float(np.percentile(v, 90)) if len(v) >= 20 else 0)
 cell = collections.defaultdict(list)
 for a in np.nonzero(known)[0]:
     cell[(int(cx[a] // 80), int(cz[a] // 80))].append(a)
@@ -160,6 +171,7 @@ for a in np.nonzero(src == 3)[0]:
         v = float(np.median(newH[near])); nLocal += 1
     else:
         v = tmed.get((grp[a], abin[a], covered[a])) or tmed.get((grp[a], abin[a], not covered[a])) or H[a]
+    v = min(v, tcap.get((grp[a], abin[a])) or v)
     newH[a], newE[a] = max(3.0, round(v, 1)), 1
 
 # kind fix from the address map use code: 아파트 (BDTYP_CD 02001, 5 floors or more) still drawn as k=2 low-rise housing
