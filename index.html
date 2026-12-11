@@ -657,6 +657,8 @@
       let m = null; const load = () => (m ||= import(new URL('god/god.js', document.baseURI).href));
       const hit = id => { if (s.a[id] || !(window.__game && window.__game.st)) return; s.a[id] = Date.now(); sv(); load().then(g => g.wake(id)).catch(() => {}); };
       window.__god = { s, sv, hit };
+      // 깃든 하루(public/god/vignette.js): 시민으로 살아보기로 새로 깃들 때만 불러와 그 사람의 첫 장면을 띄운다
+      addEventListener('koop:act', e => { if (e.detail?.fx === 'possess') setTimeout(() => window.__game?.ensureNpc?.().then(n => n.life?.n && import(new URL('god/vignette.js', document.baseURI).href).then(m => m.start(n.life.n))).catch(() => {}), 3200); });
       const KM = { Slash: 'door', KeyM: 'door', KeyG: 'sky', KeyT: 'tod', KeyN: 'tod', KeyO: 'fix' }, SH = { KeyT: 'twin', KeyY: 'whatif', KeyI: 'gov', KeyU: 'social' };
       addEventListener('keydown', e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return; const id = (e.shiftKey ? SH : KM)[e.code]; if (id) hit(id); }, true);
       const CK = [['[data-sim="twin"]', 'twin'], ['[data-sim="whatif"]', 'whatif'], ['[data-sim="gov"],#mb-gov', 'gov'], ['[data-sim="social"],#mb-social', 'social'], ['#oss-btn', 'fix'], ['#mb-btn-fly', 'sky'], ['[data-a="door"]', 'door']];
