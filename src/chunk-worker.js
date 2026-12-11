@@ -802,12 +802,13 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     }
   }
 
+  // Mid 청크도 40% 밀도로 나무를 낸다(모두 trees0, streamer가 가벼운 원뿔로 그림): 가까운 반경 밖에서 숲이 직선으로 끊기지 않게
   const trees0 = [], trees1 = [];
-  if (isNear && (activeTiles.length || I.overview)) {
+  if (activeTiles.length || I.overview) {
     const { cell = 10, x0: gX0 = hcx0, z0: gZ0 = hcz0 } = I.grid || {}, fi = (v, o) => fl((v - o) / cell);
     for (let j = fi(hcz0, gZ0), j1 = fi(hcz0 + 500, gZ0); j <= j1; j++) for (let i = fi(hcx0, gX0), i1 = fi(hcx0 + 500, gX0); i <= i1; i++) {
       const gx = gX0 + i * cell, gz = gZ0 + j * cell, cv = ht(gx, gz, 1);
-      if (!(rnd(i, j) < PROFILE[4][cv])) continue;
+      if (!(rnd(i, j) < PROFILE[4][cv] * (isNear ? 1 : .4))) continue;
       const x = gx + (rnd(j, i) - .5) * 9, z = gz + (rnd(i + 7, j) - .5) * 9;
       // 수관이 차도에 걸리지 않게: 소나무 원뿔 밑면 0.28h, 느티,은행 구 0.38h (streamer-shaders tGeo)
       const f1 = cv == 1, pine = f1 && rnd(i + 1, j) < .55, th = (f1 ? 10 : 6.5) + rnd(i, j + 1) * (f1 ? 8 : 5), cr = max(2, th * (pine ? .28 : .38));
@@ -815,7 +816,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       if (ht(x, z, 1) == 3 || ht(x + 4, z, 1) == 3 || ht(x - 4, z, 1) == 3 || ht(x, z + 4, 1) == 3 || ht(x, z - 4, 1) == 3) continue;
       const y = ht(x, z);
       if (y > 560 && rnd(i, j + 3) < .6) continue;
-      (pine ? trees0 : trees1).push(x, y, z, th, rnd(i + 2, j) * 6.28);
+      (pine || !isNear ? trees0 : trees1).push(x, y, z, th, rnd(i + 2, j) * 6.28);
     }
   }
 
