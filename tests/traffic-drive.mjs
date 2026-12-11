@@ -4,6 +4,7 @@
 // 여러 지점(서울대입구, 광화문, 여의도, 잠실, 강남)에서 30초씩 돌리며 차체 네 모서리, 겹친 쌍, 오래 막힌 차를 센다.
 
 import assert from 'node:assert/strict';
+import { signalPhaseState } from '../src/traffic/index.js';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import * as THREE from 'three';
@@ -120,7 +121,7 @@ try {
 
   // 3) 여러 지점에서 돌려 본다.
   const rows = [], dbg = {};
-  let boarded = 0, sirens = 0, parked = 0;
+  let boarded = 0, sirens = 0, parked = 0, crossN = 0, redRun = 0;
   for (const [name, [x, z], offMax] of spots.filter(s => !process.env.TD_ONLY || s[0] === process.env.TD_ONLY)) {
     st.pos.set(x, 0, z);
     loadSpot(x, z);
@@ -133,8 +134,16 @@ try {
       if (classify(cx, cz) === 2) crowd.push({ x: cx, y: 0, z: cz, isCrowd: true });
     }
     const npc = { active: [], crowd };
+    let T = traffic.getSignalState().simTime;
     for (let k = 0; k < 900; k++) {
-      traffic.update(1 / 30, st.pos, null, npc);
+      traffic.update(1 / 30, st.pos, null, npc); T += 1 / 30;
+      // 신호 위반: 신호 간선을 떠날 때(새로 나타난 차, 교차로 안에서 시작한 간선, 추격,긴급 차 제외) 지금과 2초 전 모두 적색이면 센다.
+      for (const a of traffic.agents) {
+        const pe = a._pe, sn = a._sn; a._pe = a.active ? a.edge : null; a._sn = a.spawnN;
+        const L = pe && G.lights[pe.el];
+        if (!a.active || !L || sn !== a.spawnN || pe === a.edge || a.pursuit || a.sr || Math.hypot(pe.pts[0] - L[0], pe.pts[1] - L[1]) < Math.max(10, L[7] * 0.6)) continue;
+        crossN++; if (signalPhaseState(L, T, pe.ea, {}).veh === 1 && signalPhaseState(L, T - 2, pe.ea, {}).veh === 1) redRun++;
+      }
       for (const c of crowd) if (c.st && c.wt > 0) { const d = Math.hypot(c.st.x - c.x, c.st.z - c.z), s = Math.min(d, 1.4 / 30); if (d > 0.01) { c.x += (c.st.x - c.x) / d * s; c.z += (c.st.z - c.z) / d * s; } c.wt -= 1 / 30; }
       if (traffic.agents.some(a => a.active && a.sr)) sirens++;
       for (const a of traffic.agents) if (a.active && a.sig === 3 && a.motion[2] > 0 && !a.dpN) a.dpN = 1, parked++;
@@ -169,6 +178,9 @@ try {
   assert.ok(parked >= 1, 'no delivery vehicle double-parked with hazards');
   assert.ok(boarded >= 1, 'no taxi stopped to pick up a waving pedestrian');
   assert.ok(sirens > 0, 'no emergency vehicle ran with its siren on');
+  // 적신호 통과: 정지선 너머 스폰, 30m 안 짧은 간선 뒤 신호, 적색 딜레마 통과, 신호 무시 유턴을 고쳐 6.1%에서 0.3%로 내려왔다(2026-12-11).
+  console.log(`[traffic-drive] signalled junction exits ${crossN}, on a red held for 2 s ${redRun}`);
+  assert.ok(crossN > 300 && redRun <= crossN * 0.01, `cars running red lights: ${redRun} of ${crossN}`);
   assert.ok(rows.reduce((a, r) => a + r.cornering, 0) > 100, 'no corner curves seen');
   for (const r of rows) {
     assert.ok(r.cars >= 5, `${r.name}: too few active cars (${r.cars})`);
