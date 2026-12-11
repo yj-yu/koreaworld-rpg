@@ -1,0 +1,13 @@
+{
+  "id": "geochang-galgye-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Galgye-ri, Geochang (거창 갈계리 삼층석탑)",
+  "files": ["models/heroes/geochang-galgye-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.81481096, 35.79303550],
+  "notes": "Original Blender geometry of the standing Galgye-ri pagoda. The Korea Heritage Service designation locator at Galgye-ri 728-1, Buksang-myeon, gives provisional WGS84 longitude and latitude (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113800770000). The Academy documents the 3.20 m height and two-tier pedestal, and both records describe four soffit courses per roof and pronounced eave-tip lift (https://encykorea.aks.ac.kr/Article/E0000622 and https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=2113800770000&ctptUid=13898859694755402478). The 1.85 m square footing, 0.91/0.79/0.74 m eave spans, tier heights, eave lift, masonry relief and surviving crown fragment profile are estimates from the KHS south and southeast photos (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502643880499112&ctptNo=2113800770000&ctptUid=13898859694755402478). The reimported GLB was compared in south and low southeast Blender views, and verified with 48 soffit and 24 eave-lift ray samples. Surface erosion, stone joints and the crown fragment are simplified. Meters, +Y up, centered ground base at Y=0. Local +Z is the south review face. The asset stays unplaced pending precise footing center, ground level and true bearing. See audit/regional-landmarks/geochang-galgye-pagoda.md."
+}
