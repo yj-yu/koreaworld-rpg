@@ -12,7 +12,7 @@ const AK = {
 };
 const CSS = `#koop-me{position:fixed;left:50%;top:max(84px,calc(env(safe-area-inset-top,0px) + 76px));transform:translate(-50%,-8px);z-index:45;width:min(400px,92vw);padding:16px 18px 14px;border-radius:18px;
 background:linear-gradient(160deg,#1b2333f2,#0e131cf5);color:#e5e7eb;box-shadow:0 18px 50px #0008;border:1px solid #ffffff1f;font:500 13px/1.5 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;opacity:0;transition:opacity .25s,transform .25s}
-#koop-me.on{opacity:1;transform:translate(-50%,0)}#koop-me .k{font-size:11px;font-weight:800;letter-spacing:.08em;color:#fbbf24}
+#koop-me.on{opacity:1;transform:translate(-50%,0)}#koop-me .g{margin:0 0 10px;padding:0 0 10px;border-bottom:1px solid #ffffff14;color:#e9d5ff;font-size:12.5px;line-height:1.55}#koop-me .k{font-size:11px;font-weight:800;letter-spacing:.08em;color:#fbbf24}
 #koop-me h3{margin:2px 0 2px;font-size:19px;color:#fff}#koop-me .s{color:#9ca3af;font-size:12.5px}#koop-me .p{margin:8px 0 0;color:#cbd5e1;font-size:12.5px}
 #koop-me .n{margin:10px 0 0;padding:9px 11px;border-radius:11px;background:#ffffff0f;display:grid;grid-template-columns:auto 1fr;gap:2px 9px;align-items:center}
 #koop-me .n b{color:#fff}#koop-me .n i{font-style:normal;font-size:20px;grid-row:1/3}#koop-me .n small{color:#9ca3af}
@@ -37,7 +37,11 @@ export async function run(G, bs, toast) {
 
   const s = D.createElement('style'); s.textContent = CSS; D.head.appendChild(s);
   const el = D.createElement('div'); el.id = 'koop-me'; el.setAttribute('role', 'dialog');
-  el.innerHTML = `<div class="k">오늘 당신은</div><h3 translate="no">${esc(n.displayName)}</h3>`
+  // 처음 한 번만 프롤로그 (docs/STORY.md): 당신은 바깥에서 온 신이고, 시민에게 깃들어야 세상을 만질 수 있다
+  const god = window.__god, pro = god && !god.s.i;
+  if (pro) { god.s.i = 1; god.sv(); }
+  el.innerHTML = (pro ? `<p class="g">이 한국은 공공데이터로 지은 시뮬레이션입니다. 당신은 그 바깥에서 왔습니다. 몸이 없어 시민 한 사람에게 깃들어야 세상을 만질 수 있고, 깃들어 지내는 동안 권능이 하나씩 깨어납니다.</p>` : '')
+    + `<div class="k">오늘 당신이 깃든 사람</div><h3 translate="no">${esc(n.displayName)}</h3>`
     + `<div class="s"><span>${n.age}세</span>, <span translate="no">${esc(n.occupation)}</span>, <span translate="no">${esc(n.districtShort)}</span></div>`
     + (n.persona ? `<p class="p" translate="no">${esc(pers(n.persona))}</p>` : '')
     + `<div class="n"><i>🕒</i><b><span>${hh}</span> <span>${esc(AK[b[2]] || '외출 중')}</span></b><small><span translate="no">${esc(an.label)}</span> <span>${d < 120 ? '바로 이 근처' : d.toLocaleString() + 'm 앞'}</span></small></div>`
