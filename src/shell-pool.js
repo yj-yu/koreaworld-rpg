@@ -41,24 +41,30 @@ const give = (F, s, n) => {
 
 export function createShellPool(root, scene) {
   const pools = new Map(), I4 = new THREE.Matrix4(), indexBuffers = new Map();
-  let MT, IT, gl;
+  let MT, IT, gl, upF = -1, upB = 0;
+  const UPB = 6 << 20;
   const recycle = a => {
     if (a.buffer.byteLength <= 262144) indexBuffers.set(a.buffer.byteLength, a.buffer);
   };
   const sb = scene.onBeforeRender; // 그림자 패스가 버퍼를 만들기(onUploadCallback) 전에 GL 컨텍스트 확보
   scene.onBeforeRender = function (r, ...a) { gl ||= r.getContext(); return sb.call(this, r, ...a); };
-  const list = (page, cam, shadow) => {
+  const list = (rr, page, cam, shadow) => {
     const m = page.m, S = m._multiDrawStarts, C = m._multiDrawCounts, P = planes(cam, I4), W = gl.COPY_WRITE_BUFFER;
     if (page.buf.size === page.n && page.q.length) { // 속성 + 인덱스 버퍼가 모두 생성된 뒤 대기 중 업로드 반영 → 범위 활성화(인덱스 항목이 범위의 마지막)
-      for (const [at, off, data, r, rebased] of page.q) {
+      // 한 프레임 업로드 상한(UPB): 빠른 비행 중 청크가 몰려 오면 한 프레임에 20 MB 넘게 올라가 GPU 프레임이 20 ms를 넘던 문제(노트북 RTX 4060 측정).
+      // 순서대로 상한까지만 올리고 나머지는 다음 프레임으로, 범위는 인덱스(마지막 항목)가 올라간 뒤에만 켜지므로 반쯤 그려지는 일은 없다.
+      const f = rr.info.render.frame; if (f !== upF) upF = f, upB = 0;
+      let i = 0;
+      for (; i < page.q.length && upB < UPB; i++) {
+        const [at, off, data, r, rebased] = page.q[i];
         if (!r.dead) {
-          gl.bindBuffer(W, page.buf.get(at)); gl.bufferSubData(W, off, data);
+          gl.bindBuffer(W, page.buf.get(at)); gl.bufferSubData(W, off, data); upB += data.byteLength;
           if (at === m.geometry.index) r.ok = 1;
         }
         if (rebased) recycle(data);
       }
       gl.bindBuffer(W, null);
-      page.q.length = 0;
+      page.q.splice(0, i);
     }
     let k = 0;
     for (const r of page.ranges) if (r.ok && (!shadow || r.cast) && r.vis.visible && k < MAXD && inSphere(P, r.x, r.y, r.z, r.rad)) { S[k] = r.is * 4; C[k++] = r.ni; }
@@ -78,7 +84,7 @@ export function createShellPool(root, scene) {
     Object.assign(m, {
       isBatchedMesh: true, frustumCulled: false, castShadow: true, receiveShadow: pool.recv, renderOrder: pool.mat.userData.ro | 0, boundingSphere: new THREE.Sphere(new THREE.Vector3(), 1e6),
       _matricesTexture: MT, _indirectTexture: IT, _colorsTexture: null, _multiDrawStarts: new Int32Array(MAXD), _multiDrawCounts: new Int32Array(MAXD), _multiDrawCount: 0,
-      raycast() {}, onBeforeRender: (r, s, cam) => list(page, cam), onBeforeShadow: (r, o, cam, sc) => list(page, sc, 1),
+      raycast() {}, onBeforeRender: (r, s, cam) => list(r, page, cam), onBeforeShadow: (r, o, cam, sc) => list(r, page, sc, 1),
     });
     root.add(m); pool.pages.push(page);
     return page;
