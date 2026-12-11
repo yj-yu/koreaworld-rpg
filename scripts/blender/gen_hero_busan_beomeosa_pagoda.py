@@ -114,26 +114,37 @@ def carve_panel(stone, half, center, width, bottom, top, depth, side, petals):
     bpy.data.objects.remove(cutter, do_unlink=True)
 
 
-def roof(base, span, body_half, height, corner_rise, course_run, eave_run, pad_step):
-    # Four underside courses, a thin eave and two square pads above the slope.
-    eave_height = height * 0.15
-    course_height = height * 0.085
-    outer_course = span - eave_run
-    profile = []
-    for step in range(4):
-        width = outer_course - (3 - step) * course_run
-        z = base + step * course_height
-        profile.extend([(z, width, 0), (z + course_height, width, 0)])
+def roof(base, span, courses, eave, slope, pads, corner_rise):
+    # Figured dimensions are in meters and regularized across the four faces.
+    eave_run, eave_height = eave
+    slope_run, slope_height = slope
+    first_pad_height, pad_step, second_pad_height = pads
+    width = span / 2 - eave_run - sum(run for _, run in courses)
+    z = base
+    profile = [(z, width, 0)]
+    for height, run in courses:
+        z += height
+        profile.append((z, width, 0))
+        width += run
+        profile.append((z, width, 0))
+    profile[-1] = (z, span / 2, 0)
+    z += eave_height
+    # A curved interpolation joins the measured eave and upper pad. The
+    # photograph shows a shallow pitch at the eave and a steeper upper slope.
+    for t in (0, 0.25, 0.50, 0.75, 1):
+        rise_fraction = t ** 1.65
+        profile.append((z + slope_height * rise_fraction,
+                        span / 2 - slope_run * t,
+                        corner_rise * (1 - rise_fraction)))
+    pad_half = span / 2 - slope_run
+    z += slope_height + first_pad_height
     profile.extend([
-        (base + 4 * course_height, span, 0),
-        (base + 4 * course_height + eave_height, span * 0.99, corner_rise),
-        (base + height * 0.70, span * 0.76, corner_rise * 0.35),
-        (base + height - 0.045, body_half + pad_step, 0),
-        (base + height - 0.021, body_half + pad_step, 0),
-        (base + height - 0.021, body_half, 0),
-        (base + height, body_half, 0),
+        (z, pad_half, 0),
+        (z, pad_half - pad_step, 0),
+        (z + second_pad_height, pad_half - pad_step, 0),
     ])
-    return square_stone("roof-stone", profile)
+    square_stone("roof-stone", profile)
+    return z + second_pad_height
 
 
 def main():
@@ -156,19 +167,24 @@ def main():
                               (1.266, 0.819, 0), (1.360, 0.819, 0),
                               (1.382, 0.426, 0), (1.430, 0.426, 0)])
 
-    # Each tuple gives the measured-range representative body and roof
-    # dimensions, plus the roof corner rise and horizontal runs in meters.
+    # Body sizes and roof profiles from NRICH 2018, pp. 97-99.
+    # Each course is (height, outward step to the next course), bottom first.
     bottom = 1.430
-    for width, height, inset, span, roof_height, pad, rise, course, eave, pad_step in [
-        (0.804, 0.721, 0.015, 1.402, 0.400, 0.321, 0.055, 0.047, 0.086, 0.029),
-        (0.628, 0.239, 0.010, 1.187, 0.359, 0.268, 0.041, 0.046, 0.073, 0.018),
-        (0.524, 0.209, 0.010, 0.929, 0.346, 0.123, 0.033, 0.034, 0.053, 0.030),
+    for width, height, inset, span, courses, eave, slope, pads, corner_rise in [
+        (0.804, 0.721, 0.015, 1.402,
+         ((0.036, 0.049), (0.035, 0.048), (0.034, 0.045), (0.035, 0)),
+         (0.086, 0.060), (0.306, 0.151), (0.025, 0.029, 0.024), 0.055),
+        (0.628, 0.239, 0.010, 1.187,
+         ((0.034, 0.047), (0.030, 0.047), (0.030, 0.044), (0.035, 0)),
+         (0.073, 0.054), (0.246, 0.132), (0.025, 0.018, 0.019), 0.041),
+        (0.524, 0.209, 0.010, 0.929,
+         ((0.025, 0.033), (0.028, 0.033), (0.031, 0.034), (0.034, 0)),
+         (0.053, 0.052), (0.265, 0.139), (0.020, 0.030, 0.017), 0.033),
     ]:
         half = width / 2
         top = bottom + height
         square_stone("body-stone", [(bottom, half, 0), (top, half, 0)], face_inset=inset)
-        roof(top, span / 2, pad, roof_height, rise, course, eave, pad_step)
-        bottom = top + roof_height
+        bottom = roof(top, span, courses, eave, slope, pads, corner_rise)
 
     # The 2010 work corrected the orientation of the finial block. Its
     # wider ridges are above the narrower foot in the 2018 survey.
