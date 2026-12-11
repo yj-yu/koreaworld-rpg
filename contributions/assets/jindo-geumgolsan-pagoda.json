@@ -1,0 +1,13 @@
+{
+  "id": "jindo-geumgolsan-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda in Geumgolsan Mountain, Jindo (진도 금골산 오층석탑)",
+  "files": ["models/heroes/jindo-geumgolsan-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.292486693719, 34.53741327621],
+  "notes": "Original Blender geometry in meters, +Y up, centered at the visible pedestal base (Y=0). The provisional WGS84 longitude/latitude is the Korea Heritage Service pin for the pagoda at Geumseong Elementary School, 58 Geumgol-gil, Dunjeon-ri 356-2 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123605290000). The Academy of Korean Studies reports a 4.50 m total height and describes the single pedestal, five roofs with 5/5/4/5/3 soffit courses, clipped corner undersides and round finial (https://encykorea.aks.ac.kr/Article/E0007594). The 1.50 m widest span, individual course sizes, shallow pilaster relief, corner cuts and finish are visual estimates. A KHS near-front photo and Academy low oblique were compared with two Blender renders of the reimported GLB. Upward rays checked all 22 roof treads on four faces and the clipped underside at one corner of each roof. The model is unplaced pending confirmation of the pedestal center, ground datum and true bearing of local +Z. The buried foundation and precise stone dimensions remain unresolved. See audit/regional-landmarks/jindo-geumgolsan-pagoda.md."
+}
