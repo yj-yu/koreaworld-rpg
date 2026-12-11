@@ -247,7 +247,7 @@ for (const c of builtChunks) {
     real: realCount,
     fallback: fallbackCount,
     droppedOrphans: Math.max(0, shops.length - realCount),
-    vertical: placed.filter(i => i[6] === 5).length, stacked: [...vCols.values()].reduce((a, v) => a + v.length - 1, 0),
+    vertical: placed.filter(i => i[6] === 5).length, plaques: placed.filter(i => i[6] === 7), stacked: [...vCols.values()].reduce((a, v) => a + v.length - 1, 0),
     maxWallGapMm: +(maxWallGap * 1000).toFixed(3),
     planMs: +planMs.toFixed(2),
   });
@@ -343,5 +343,5 @@ for (const c of builtChunks) {
 
 console.log('[PASS] Facade-flush 3D channel-letter signage regression (0 floating signs, 0 overhang, 0 overlap, bar/panel/halo + createChannelSign OK):');
 for (const s of summary) {
-  console.log(`  ${s.chunk}: total=${s.total} (real=${s.real}, fallback=${s.fallback}, droppedOrphans=${s.droppedOrphans}), vertical=${s.vertical} (stacked ${s.stacked}), maxWallGap=${s.maxWallGapMm}mm, plan=${s.planMs}ms`);
+  console.log(`  ${s.chunk}: total=${s.total} (real=${s.real}, fallback=${s.fallback}, droppedOrphans=${s.droppedOrphans}), vertical=${s.vertical} (stacked ${s.stacked}), plaques=${s.plaques.length}${process.env.PLQ ? " " + JSON.stringify(s.plaques.slice(0, 6).map(p => [p[8], +(p[0][0] + p[0][8] * p[1]).toFixed(1), +(p[0][1] + p[0][9] * p[1]).toFixed(1), +p[0][6].toFixed(2), +p[0][7].toFixed(2)])) : ""}, maxWallGap=${s.maxWallGapMm}mm, plan=${s.planMs}ms`);
 }

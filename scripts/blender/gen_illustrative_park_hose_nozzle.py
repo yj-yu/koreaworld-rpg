@@ -1,4 +1,7 @@
-"""Generate an original, unplaced twist nozzle for a fictional Seoul park."""
+"""Generate an original, unplaced twist nozzle for a fictional Seoul park.
+
+Append `-- --recessed-jet` to export the variant with a recessed spray outlet.
+"""
 import argparse
 import math
 from pathlib import Path
@@ -12,6 +15,7 @@ import gen_seoul_street_furniture as furniture
 
 FILENAME = "seoul-park-hose-nozzle-illustrative.glb"
 SEALED_FILENAME = "seoul-park-hose-nozzle-illustrative-inlet-washer.glb"
+JET_FILENAME = "seoul-park-hose-nozzle-illustrative-recessed-jet.glb"
 BRASS = (0.71, 0.51, 0.27)
 BORE = (0.30, 0.22, 0.12)
 RUBBER = (0.15, 0.22, 0.19)
@@ -47,7 +51,7 @@ def add_profile(mesh, colors, profile, *, sleeve=False):
         mesh.faces.new(rings[-1])
 
 
-def build(blockout, *, inlet_washer=False):
+def build(blockout, *, inlet_washer=False, recessed_jet=False):
     mesh, colors = bmesh.new(), {}
     # From hose inlet (left) to spray outlet (right). The short blind cavities
     # show wall thickness and keep the prop closed for ordinary rendering.
@@ -58,8 +62,15 @@ def build(blockout, *, inlet_washer=False):
         (0.022, 0.0135, BRASS), (0.024, 0.016, BRASS),
         (0.033, 0.016, BRASS), (0.038, 0.014, BRASS),
         (0.056, 0.009, BRASS), (0.057, 0.0075, BRASS),
-        (0.057, 0.0045, BRASS), (0.050, 0.003, BORE),
+        (0.057, 0.0045, BRASS),
     )
+    if recessed_jet:
+        # Turn the rim back to a recessed annular seat and a smaller jet bore.
+        # The pocket is blind because only the exposed outlet is modeled.
+        body += ((0.0545, 0.0041, BRASS), (0.0545, 0.0021, BRASS),
+                 (0.0540, 0.0016, BRASS), (0.0510, 0.0016, BORE))
+    else:
+        body += ((0.050, 0.003, BORE),)
     if blockout:
         body = ((-0.057, 0.017, BRASS), (-0.039, 0.0135, BRASS),
                 (0.024, 0.0135, BRASS), (0.057, 0.009, BRASS))
@@ -91,12 +102,14 @@ def main():
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--blockout", action="store_true")
     variants.add_argument("--inlet-washer", action="store_true")
+    variants.add_argument("--recessed-jet", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.preview_dir is None:
         parser.error("--blockout requires --preview-dir")
 
     furniture.clear_scene()
-    mesh, colors = build(args.blockout, inlet_washer=args.inlet_washer)
+    mesh, colors = build(args.blockout, inlet_washer=args.inlet_washer,
+                         recessed_jet=args.recessed_jet)
     if args.preview_dir:
         args.preview_dir.mkdir(parents=True, exist_ok=True)
         furniture.OUT_DIR = str(args.preview_dir.resolve())
@@ -105,6 +118,8 @@ def main():
         filename = "hose-nozzle-blockout.glb"
     elif args.inlet_washer:
         filename = SEALED_FILENAME
+    elif args.recessed_jet:
+        filename = JET_FILENAME
     furniture.finalize_and_export(
         filename,
         mesh, colors, roughness=0.42, metallic=0.72, illustrative=True,

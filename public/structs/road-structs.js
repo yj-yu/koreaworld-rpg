@@ -141,7 +141,7 @@ function build(items, ch, [B, ways]) {
 
   if (near) {
     // 평면 보행로 감추기: 모든 구간 중점이 육교,계단 중심선 가까이
-    const walk = mine.filter(it => it.t < 2);
+    const walk = mine.filter(it => it.t < 2 || it.t == 12);
     for (const r of ways) if (r.c >= 6 && r.pts.length > 1 && r.pts.every((p, i) => !i || walk.some(it => polyD((p[0] + r.pts[i - 1][0]) / 2, (p[1] + r.pts[i - 1][1]) / 2, it.P) < it.w * .5 + 1.4))) { r.c = 9; r.pts = [r.pts[0]]; }
   }
   if (near) {
@@ -168,6 +168,31 @@ function build(items, ch, [B, ways]) {
       if (!near || t == 5) continue;
       if (t == 8) { pedTube(P, Y, w); continue; }
       if (t == 9) continue;
+      if (t == 12) {
+        // 데크길: 땅 위 0.5 m 나무 데크(완만하게 다듬음), 2 m 간격 기둥, 1 m 난간, 걸을 수 있게 길(ys)로도 돌려준다. 이 청크 안 구간만
+        const [Q] = dense(P, Y, 1), G = Q.map(p => ht(...p)), H = G.map(g => g + .5);
+        for (let r = 0; r < 3; r++) for (let i = 1; i + 1 < H.length; i++) H[i] = max(G[i] + .3, (H[i - 1] + 2 * H[i] + H[i + 1]) / 4);
+        const WD = [.4, .28, .18], WD2 = [.28, .19, .12];
+        for (let i = 0, a = -1; i <= Q.length; i++) {
+          const ok = i < Q.length && inCh(Q[i]);
+          if (ok && a < 0) a = max(0, i - 1);
+          if ((!ok || i == Q.length) && a >= 0) {
+            const e = min(Q.length, i + 1), q = Q.slice(a, e), h = H.slice(a, e), g = G.slice(a, e);
+            if (q.length > 1) {
+              out.push({ c: 7, w, b: true, pts: q, ys: h });
+              ext(q, h, [[-hw, 0], [hw, 0]], WD);
+              ext(q, h, [[hw, -.02], [hw, -.2], [-hw, -.2], [-hw, -.02]], WD2);
+              for (const sd of [1, -1]) { const o = (hw - .05) * sd; ext(q, h, sd > 0 ? [[o - .04, 1], [o - .04, 1.08], [o + .04, 1.08]] : [[o + .04, 1.08], [o - .04, 1.08], [o - .04, 1]], WD2); }
+              for (let k = 0; k < q.length; k += 2) {
+                const [ux, uz] = dir(q[max(0, k - 1)], q[min(q.length - 1, k + 1)]);
+                for (const sd of [1, -1]) box(B, q[k][0] - uz * (hw - .05) * sd, g[k] - .2, q[k][1] + ux * (hw - .05) * sd, .09, h[k] - g[k] + 1.25, .09, WD2, ux, uz, -1);
+              }
+            }
+            a = -1;
+          }
+        }
+        continue;
+      }
       if (t == 11) {
         // 가드레일: 2 m 간격 H형 기둥 + 두 면 W형 빔 (아연도금 강판 색), 방호벽: 뉴저지형 콘크리트. 이 청크 안 구간만
         const [Q] = dense(P, Y, 2), H = Q.map(p => ht(...p)), GV = [.6, .63, .64];
