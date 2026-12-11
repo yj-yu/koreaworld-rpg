@@ -12,7 +12,7 @@
  *   승강장: OSM railway=platform 다각형(테두리 40 % 넘게가 선로 4.5 m 안), 윗면 = 선로 높이 + 1.6 m(고상홈), 지붕은 OSM covered/shelter=yes만.
  *   출력: { src, t: { "gx,gz": [[cls, [x, z, s, dx, dz, ds, ...]]] }, m: { "gx,gz": [[x, z, y, yaw, est], ...] },
  *           p: { "gx,gz": [[[x, z, ...] 0.1 m, 삼각형 번호, y 0.1 m, 선로 쪽 변 '0101..', 지붕, 고가]] } } (1 km 타일)
- *         선로 점: x,z 0.1 m 정수, s = y(0.1 m) * 4 + 상태(0 지상, 1 고가, 2 차도 안 건널목), 첫 점 뒤로는 차이값.
+ *         선로 점: x,z 0.1 m 정수, s = y(0.1 m) * 4 + 상태(0 지상, 1 고가, 2 차도 안 건널목, 3 여러 선로가 함께 건너는 차도 안: 그리지 않음), 첫 점 뒤로는 차이값.
  *         cls 0 일반철도, 1 도시철도, 2 경전철, 3 모름.
  * 사용: node scripts/build-railways.mjs [--check] [--stats]
  */
@@ -105,6 +105,21 @@ for (const sg of segs) {
     if (n >= 4 && rd > n * .3) { for (let i = a; i <= b; i++) sg.S[i].st = -1; inc('roadRun'); inc('roadRunPts', b - a + 1); }
   }
 }
+// 2b) 세 선로 넘게 한 차도를 함께 건너는 곳(차량기지, 역 구내: 상암 DMC 수색기지 앞 8차로)은 실제로 지하차도나 고가차도라 건널목이 아님.
+//     청크 차도는 땅 위에 있으니 그 차도 안 선로 점은 그리지 않는다(선로가 차도,횡단보도 위에 깔리던 것). 서울의 실제 건널목은 1~2선.
+//     열차가 이어 달리도록 점은 남기고 상태 3(차도 밑으로 지나는 선로, 그리지 않음)으로 둔다.
+{
+  const xG = new Map();
+  segs.forEach((sg, si) => { for (const s of sg.S) if (s.road && s.st === 0) { const k = gk(s.x, s.z); (xG.get(k) || xG.set(k, []).get(k)).push([s, si]); } });
+  const drop = [];
+  for (const L of xG.values()) for (const [s] of L) {
+    const seen = new Set(), gx = Math.floor(s.x / G), gz = Math.floor(s.z / G);
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const [t, si] of xG.get((gx + a) + ',' + (gz + b)) || []) if (Math.hypot(t.x - s.x, t.z - s.z) < 30) seen.add(si);
+    if (seen.size >= 3) drop.push(s);
+  }
+  for (const s of drop) s.road = 3; // 상태 3: 선은 이어 두고(열차 경로) 그리지만 않음
+  inc('multiTrackCrossingPts', drop.length);
+}
 // 3) 고가 높이: 선로 그물망(같은 선로 이웃 점 + 끝점 같은 자리) 위 지상 점에서 3.5 % 기울기 다익스트라
 const nodes = [], key = new Map();
 for (const sg of segs) sg.S.forEach((s, i) => { if (s.st < 0) return; s.id = nodes.length; nodes.push(s); s.adj = []; if (i && sg.S[i - 1].st >= 0) { const p = sg.S[i - 1], d = Math.hypot(s.x - p.x, s.z - p.z); s.adj.push([p.id, d]); p.adj.push([s.id, d]); } });
@@ -140,7 +155,7 @@ for (const sg of segs) for (const [a, b] of runs(sg.S)) {
     const arr = [], pts = [];
     let px = 0, pz = 0, ps = 0;
     for (let k = i; k <= j; k++) {
-      const s = sg.S[k], x = q(s.x), z = q(s.z), sv = q(s.y) * 4 + (s.st === 1 ? 1 : s.road ? 2 : 0);
+      const s = sg.S[k], x = q(s.x), z = q(s.z), sv = q(s.y) * 4 + (s.st === 1 ? 1 : s.road === 3 ? 3 : s.road ? 2 : 0);
       arr.push(x - px, z - pz, sv - ps); px = x; pz = z; ps = sv; pts.push(s);
     }
     const g = Math.floor(sg.S[i].x / 1000) + ',' + Math.floor(sg.S[i].z / 1000);
