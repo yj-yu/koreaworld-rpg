@@ -2692,5 +2692,14 @@
 "변신": "Suit up",
 "가속": "Speed up",
 "브레이크": "Brake",
-"지역 도감": "Regions"
+"지역 도감": "Regions",
+"디지털 트윈": "Digital twin",
+"실제 날씨, 출처, 통계 검증": "Real weather, sources, validation",
+"트윈": "Twin",
+"지금 실제": "Live now",
+"이 건물 출처": "Building sources",
+"통계 검증": "Validation against statistics",
+"컴퓨터에서는 Shift+T 로도 엽니다.": "On a computer, Shift+T also opens it.",
+"지금 이곳의 실제 날씨, 대기질, 해 위치와 게임을 맞추고, 건물마다 어떤 공공데이터에서 왔는지, 모형이 공식 통계와 얼마나 맞는지 봅니다.": "Match the game to the real weather, air quality and sun here, see which public dataset each building comes from, and how well the models match official statistics.",
+"실제 날씨, 대기질, 해 위치와 맞추기, 건물 출처, 공식 통계 검증": "Match real weather, air quality and sun, building sources, validation against official statistics"
 }
