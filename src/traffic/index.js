@@ -9,6 +9,7 @@ export { createStreetlights } from '../props/streetlights.js';
 export { createBusStops } from '../props/bus-stops.js';
 import { inHanBridgeWaterCorridor, bridgeSurfaceAt } from '../han-geo.js';
 import { loadGlbGeometries } from '../glb-lite.js';
+import { warmHidden } from '../zero-hitch.js';
 import { assetUrl, pointInPoly, fmt, segProj } from '../streamer.js';
 import { loadTransitPoints, TRANSIT_KIND } from '../transit-points.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -514,7 +515,59 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     s.uniforms.uNight = uNight;
     const V = TM.veh;
     ps(s, inc([['common', V[0]], ['color_vertex', V[1]]]), inc([['common', V[2]], ['emissivemap_fragment', V[3]]]));
-    s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifndef TGLB\ntransformed*=1.-aHid;\n#endif').replace('void main', '#ifndef TGLB\nattribute float aHid;\n#endif\nvoid main');
+    s.vertexShader = s.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + V[5]).replace('#include <begin_vertex>', '#include <begin_vertex>\n' + V[4] + '\n#ifndef TGLB\ntransformed*=1.-aHid;\n#endif').replace('void main', '#ifndef TGLB\nattribute float aHid;\n#endif\nvoid main');
+  };
+  // 바퀴 굴림: 차종 정점에서 바퀴(바닥 근처 어두운 정점, 축마다 z로 묶음)를 찾아 축 z(최대 4개), 중심 높이, 반지름, 안쪽 x를
+  // 재질 uniform으로 두고, 셰이더가 aSig 소수부(바퀴 위상)만큼 바퀴 정점을 돌리고 휠에 바큇살 무늬를 그린다. 새 버퍼,텍스처 없음.
+  const wheelMat = (base, g) => {
+    const P = g.attributes.position, C = g.attributes.color, dk = i => !C || Mmax(C.getX(i), C.getY(i), C.getZ(i)) < 0.15, W = [];
+    // 땅에 닿는 정점(y < 5 cm, 어두운 색)은 타이어뿐이라 z로 묶으면 축이 나온다. 반지름은 그 축 단면, 접지면 x 폭 안에서 땅부터 끊기지 않고 이어진 어두운 정점 높이의 절반.
+    for (let i = 0; i < P.count; i++) if (P.getY(i) < 0.05 && dk(i)) W.push([P.getZ(i), Mabs(P.getX(i))]);
+    W.sort((p, q) => p[0] - q[0]);
+    const A = [], R = [], uB = [0, 0, 9];
+    let xO = 0;
+    for (let i = 0, j; i < W.length; i = j) {
+      for (j = i + 1; j < W.length && W[j][0] - W[j - 1][0] < 0.3; j++);
+      const z = (W[i][0] + W[j - 1][0]) / 2; let xi = 9, xo = 0, top = 0;
+      for (let k = i; k < j; k++) xi = Mmin(xi, W[k][1]), xo = Mmax(xo, W[k][1]);
+      const Y = [];
+      for (let k = 0; k < P.count; k++) { const x = Mabs(P.getX(k)); if (Mabs(P.getZ(k) - z) < 0.08 && x >= xi - 0.02 && x <= xo + 0.01 && P.getY(k) < 1.5 && dk(k)) Y.push(P.getY(k)); }
+      Y.sort((p, q) => p - q);
+      for (const y of Y) if (y - top < 0.2) top = y; else break;
+      if (A.length < 4 && top > 0.3) A.push(z), R.push(top / 2), uB[2] = Mmin(uB[2], xi), xO = Mmax(xO, xo);
+    }
+    R.sort((p, q) => p - q); uB[0] = uB[1] = R.length ? Mmax(0.28, Mmin(0.6, R[R.length >> 1])) : 0;
+    // 바퀴 정점 표시: 정점 위치로 이은 덩어리(타이어, 휠, 허브 같은 부품) 중 상자 중심이 축 중심에서 반지름의 20% 안이고
+    // 상자가 바퀴 지름 안인 것만 고른다(캘리퍼, 펜더, 옆 표시등은 중심이 어긋나 빠짐). 표시는 색 파랑 값을 -(b+0.001)로 바꿔 두고
+    // 셰이더가 abs로 되돌린다(메모리 그대로).
+    if (C && A.length) {
+      // 바퀴 둘레 상자 안 정점만 본다(불러올 때 차종당 수 ms). 상자 밖 정점과 이어진 덩어리는 차체라 뺀다.
+      const N = P.count, par = new Int32Array(N).fill(-1), key = new Map(), I = g.index, n = I ? I.count : N, Rr = uB[1], bad = [];
+      const f = v => { while (par[v] !== v) v = par[v] = par[par[v]]; return v; }, u = (a, b) => { a = f(a); b = f(b); if (a !== b) par[a] = b; };
+      for (let v = 0; v < N; v++) {
+        const x = Mabs(P.getX(v)), y = P.getY(v), z = P.getZ(v);
+        if (x < uB[2] - 0.1 || x > xO + 0.1 || y > Rr * 2.3 || !A.some(a => Mabs(z - a) < Rr * 1.15)) continue;
+        par[v] = v;
+        const k = ((Mround(P.getX(v) * 500) + 2048) * 4096 + Mround(y * 500) + 2048) * 8192 + Mround(z * 500) + 4096, q = key.get(k);
+        q === undefined ? key.set(k, v) : u(v, q);
+      }
+      for (let t = 0; t < n; t += 3) {
+        const v0 = I ? I.getX(t) : t, v1 = I ? I.getX(t + 1) : t + 1, v2 = I ? I.getX(t + 2) : t + 2, c = (par[v0] >= 0) + (par[v1] >= 0) + (par[v2] >= 0);
+        if (c === 3) u(v0, v1), u(v0, v2); else if (c) bad.push(v0, v1, v2);
+      }
+      const bb = new Map(), no = new Set();
+      for (const v of bad) if (par[v] >= 0) no.add(f(v));
+      for (let v = 0; v < N; v++) if (par[v] >= 0) { const r = f(v), x = Mabs(P.getX(v)), y = P.getY(v), z = P.getZ(v); let b = bb.get(r); if (!b) bb.set(r, b = [9, -9, 99, -99]); b[0] = Mmin(b[0], y); b[1] = Mmax(b[1], y); b[2] = Mmin(b[2], z); b[3] = Mmax(b[3], z); }
+      const ok = new Set();
+      for (const [r, b] of bb) if (!no.has(r) && Mabs((b[0] + b[1]) / 2 - uB[0]) < Rr * 0.2 && A.some(a => Mabs((b[2] + b[3]) / 2 - a) < Rr * 0.2)) ok.add(r);
+      for (let v = 0; v < N; v++) if (par[v] >= 0 && ok.has(f(v))) C.setZ(v, -C.getZ(v) - 0.001);
+      C.needsUpdate = true;
+    }
+    while (A.length < 4) A.push(99);
+    const m = base.clone(), uA = { value: A }, uW = { value: uB }, f = base.onBeforeCompile;
+    m.onBeforeCompile = s => { f(s); s.uniforms.uA = uA; s.uniforms.uW = uW; };
+    m.wR = uB[1] || 0.33; m.wA = A;
+    return m;
   };
   const busG = buildSeoulBusGeometry(), lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const signalPoleMat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.42, roughness: 0.4, envMapIntensity: 1.15 });
@@ -546,7 +599,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const rg = new THREE.BufferGeometry(), rs = new Float32Array(tot);
     for (const n in im.geometry.attributes) if (n !== 'aSig' && n !== 'aHid') rg.setAttribute(n, im.geometry.attributes[n]);
     rg.setIndex(im.geometry.index); rg.setAttribute('aSig', new InstancedBufferAttribute(rs, 1));
-    im.rIM = makeIM(rg, trafficMat, tot, im.name + '-lo', 1); im.rIM.sigA = rs; im.rIM.count = 0; im.visible = false;
+    im.rIM = makeIM(rg, wheelMat(trafficMat, rg), tot, im.name + '-lo', 1); im.wR = im.rIM.material.wR; im.rIM.sigA = rs; im.rIM.count = 0; im.visible = false;
     meshList.push(im);
     // 색 없는 차종도 흰색 instanceColor를 둔다: 같은 재질을 쓰는 메시끼리 셰이더 조건이 달라 매 그리기마다 프로그램을 다시 고르던 것(프레임당 할당)을 막음. 흰색이라 화면은 같다.
     for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal ? pal[(i * 3 + k.length) % pal.length] : 0xffffff));
@@ -676,7 +729,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
     return true;
   }).catch(() => false);
-  let glbVehMat, farLod = false;
+  // 고정밀 차종의 바퀴 찾기는 불러온 직후 한꺼번에 하지 않고 프레임마다 한 차종씩(끊김 방지)
+  let glbVehMat, farLod = false; const wheelQ = [];
   // 거리 LOD (2026-12-11): 차 1대 GLB가 8천~1만6천 삼각형이라 전부 고정밀로 그리면 지상 장면 삼각형의 절반(약 170만)이었다.
   // 카메라 HI_R 안의 가까운 차만 차종별 고정밀 InstancedMesh(hiIM, 차종당 HI_N칸, +1 DC)로 옮겨 그리고,
   // 저폴리 원본(im)에서는 aHid=1로 접어 숨긴다. 60 m 넘게 날면 고정밀은 0대.
@@ -688,9 +742,10 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (const im of meshList) {
       const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (!n || im.hiIM) continue;
       const q = n.clone(), sa = new Float32Array(HI_N), h = makeIM(q, glbVehMat, HI_N, im.name + '-hi', 1);
+      wheelQ.push(im);
       q.setAttribute('aSig', new InstancedBufferAttribute(sa, 1)); h.count = 0; h.sigA = sa;
       h.setColorAt(0, _col.setHex(0xffffff));
-      im.lo = [im.geometry, im.material]; im.hi = [q, glbVehMat]; im.hiIM = h;
+      im.lo = [im.geometry, im.material]; im.hi = [q, h.material]; im.hiIM = h;
     }
   }).catch(() => {});
   // aSig에는 칸 번호 x 32를 더해 넘긴다(앞 5비트 = 깜빡이,브레이크,경광등). 셰이더 vP.w = floor(aSig / 32)로 차마다 무늬가 칸을 따라간다.
@@ -1505,7 +1560,10 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         ag._fd = d2 > 62500; updateAgentPose(ag, d2 < 810000, dt);
       }
       const sv = (ag.sig && simTime * 1.5 % 1 < 0.5 ? ag.sig : 0) + (ag.brk || m[2] > 0 && ag.sig !== 3 ? 4 : 0) + (ag.sr || ag.pursuit ? (simTime * 3 % 1 < 0.5 ? 8 : 16) : 0);
-      if (ag.im.sigA[ag.slot] !== sv) ag.im.sigA[ag.slot] = sv, ag.im.sigU = 1;
+      // 소수부 = 바퀴 위상(간 거리 / 바퀴 둘레)
+      if (m[1] > 0.05) ag.wp = ((ag.wp || 0) + m[1] * dt / (6.283 * ag.im.wR)) % 1;
+      const sw = sv + (ag.wp || 0);
+      if (ag.im.sigA[ag.slot] !== sw) ag.im.sigA[ag.slot] = sw, ag.im.sigU = 1;
       if (car && d2 < 64 && ag !== ridingAgent) collidePlayerCar(ag, car);
       if (ag === ridingAgent && st) { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; st.vy = 0; st.onGround = true; }
     }
@@ -1520,6 +1578,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
     for (const im of meshList) im.instanceMatrix.needsUpdate = true;
     syncHi(px, pz);
+    const wq = wheelQ.pop(); if (wq) { wq.hi[1] = wq.hiIM.material = wheelMat(glbVehMat, wq.hi[0]); warmHidden(wq.hiIM); }
   }
 
   // ---- 자동 주행 (2026-12-10): 플레이어 차가 도로 그래프를 따라 오른쪽 차로로 달린다. 지도에서 고른 목적지가 있으면
@@ -1662,7 +1721,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     dispose() {
       disposed = true; ridingAgent = null; scene.remove(root); siren(); breakables.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
-      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hiIM, m.rIM, m.rIM?.geometry]).filter(Boolean)]), poleR, busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
+      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hi?.[1], m.hiIM, m.rIM, m.rIM?.geometry, m.rIM?.material]).filter(Boolean)]), poleR, busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
       glbVehMat?.dispose();
     },
   };
