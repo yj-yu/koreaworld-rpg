@@ -4,7 +4,7 @@
 //   부잔교 크기, 연결 다리, 배 모양은 한강 선착장과 쌍동선의 일반형 추정이며 선착장별 실측이 아니다. 위치와 방향만 실제 데이터.
 // 배: 한강버스는 선착장을 서쪽에서 동쪽 순서로 오가며(정박 40초), 유람선은 유람선 선착장에서 동쪽으로 갔다가 돌아온다.
 // 한강공원 야외수영장: public/data/hangang-pools.json (scripts/build-hangang-pools.mjs, OSM 수영장 면, 데크 높이는 둘레 지형), 물면과 테두리. 물 색,테두리 폭은 추정.
-// Draw call: 선착장 1, 배 선체 1, 배 창 1 (인스턴스), 수영장 물 1, 수영장 테두리 1, 지역 항구 어선 1, 여객선 1(port-boats.js, 보일 때만), 농기계 1(traffic-ext/farm-vehicles.js, 농촌에서만), 주유소 앞마당 1(traffic-ext/fuel-stations.js, 지방 주유소 근처에서만), OSM 주유소 더,전기차 충전 칸 1(같은 파일 createOsmFuelStations, 근처에서만)
+// Draw call: 선착장 1, 배 선체 1, 배 창 1 (인스턴스), 수영장 물 1, 수영장 테두리 1, 지역 항구 어선 1, 여객선 1(port-boats.js, 보일 때만), 농기계 1(traffic-ext/farm-vehicles.js, 농촌에서만), 항만 야드 장비 1과 컨테이너 더미 1(traffic-ext/harbour-yards.js, 야드 2 km 안에서만), 주유소 앞마당 1(traffic-ext/fuel-stations.js, 지방 주유소 근처에서만), OSM 주유소 더,전기차 충전 칸 1(같은 파일 createOsmFuelStations, 근처에서만)
 const { hypot, sin, cos, atan2, min, max, floor, PI } = Math;
 
 export function createHanWater({ THREE, scene, assetUrl }) {
@@ -13,7 +13,8 @@ export function createHanWater({ THREE, scene, assetUrl }) {
   const extra = [];
   // 지역 항구 어선,여객선(public/hanriver/port-boats.js): 같은 갱신 고리를 쓴다(번들 밖, src/main.js가 R.hw.update를 부른다)
   // 농촌 농기계(public/traffic-ext/farm-vehicles.js), 지방 주유소 앞마당(public/traffic-ext/fuel-stations.js, 간판 묶음 + OSM 묶음)도 같은 고리
-  for (const [u, f] of [['./port-boats.js', 'createPortBoats'], ['../traffic-ext/farm-vehicles.js', 'createFarmVehicles'], ['../traffic-ext/fuel-stations.js', 'createFuelStations'], ['../traffic-ext/fuel-stations.js', 'createOsmFuelStations']])
+  // 부산 신항, 광양항 컨테이너 야드 장비와 더미(public/traffic-ext/harbour-yards.js, V33)도 같은 고리
+  for (const [u, f] of [['./port-boats.js', 'createPortBoats'], ['../traffic-ext/farm-vehicles.js', 'createFarmVehicles'], ['../traffic-ext/fuel-stations.js', 'createFuelStations'], ['../traffic-ext/fuel-stations.js', 'createOsmFuelStations'], ['../traffic-ext/harbour-yards.js', 'createHarbourYards']])
     import(u).then(m => { if (!disposed) extra.push(m[f]({ THREE, scene, assetUrl })); }).catch(e => console.warn('[han-water]', u, e));
   if (globalThis.__game) globalThis.__game.hanWater = api;
   fetch(assetUrl('data/hangang-water.json')).then(r => r.json()).then(d => { if (!disposed) build(d); }).catch(e => console.warn('[han-water]', e));
