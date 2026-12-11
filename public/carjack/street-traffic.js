@@ -16,6 +16,8 @@ export function createStreetTraffic() {
   // 파동은 같은 방향 차들이 공유하는 위치 위상이라 앞차부터 서고 뒤로 약 5 m/s로 번진다(실제 정체 충격파와 같은 방향). 정체 정도는 추정치다.
   function flow(tr, dt) {
     const tod = G().env?.tod, rush = rushOf(tod), night = tod === 'night';
+    // 비 오면 15%, 눈 오면 35% 천천히 간다(추정).
+    const wm = G().weather?.mode, wf = wm === 'rain' ? 0.85 : wm === 'snow' ? 0.65 : 1;
     for (const ag of tr.agents) {
       if (!ag.active || !ag.edge || ag.emg || ag.police && !ag._ps) continue;
       const m = ag.motion, e = ag.edge, c = Math.min(4, Math.max(0, e.c | 0));
@@ -29,7 +31,7 @@ export function createStreetTraffic() {
         const ph = (m[4] * m[7] + m[6] * m[8]) * 0.035 + clock * 0.18 + (m[7] > 0 ? 0 : 1.7), w = 0.5 + 0.5 * sin(ph);
         v = c <= 1 ? 2.5 + (v * 0.6 - 2.5) * w * w : v * (0.55 + 0.25 * w);
       } else if (tod === 'noon' && c <= 1) v *= 0.85;
-      ag.maxSpeed = max(2.5, v);
+      ag.maxSpeed = max(2.5, v * wf);
     }
   }
   // 경찰 단속: 순찰 중인 경찰차가 가끔 같은 길 앞차를 길가에 세우고 뒤에 붙어 서서 경광등과 비상등을 켠다(30~40초). 빈도는 추정.
@@ -169,6 +171,16 @@ export function createStreetTraffic() {
       uturn(tr, dt);
       // 탈 사람: 문 앞까지 걸어가면 탄다
       for (const a of boarding) if (a.ab || !a.st) boarding.delete(a); else if (hypot(a.x - a.st.x, a.z - a.st.z) < 0.6) { a.ab = 1; a.wt = 0; a.st = 0; boarding.delete(a); }
+      // 배달 오토바이 차로 사이 빠져나가기: 신호 대기 줄에서 앞차에 막히면 1,2차로 사이(차선 위)로 붙어 줄 앞으로 나간다.
+      // 차 옆을 지나갈 폭(차 중심에서 1.7m)이 있어 앞차 판정에 걸리지 않고, 버스처럼 넓은 차 옆은 못 지나간다. 다시 달리면 원래 차로로 돌아간다.
+      for (const ag of tr.agents) {
+        if (ag.kind !== 'delivery' || !ag.active || !ag.edge || ag.edge.ys || ag.hl) continue;
+        const m = ag.motion, e = ag.edge;
+        if (ag._ls) { if (m[1] > 6 || e !== ag._ls) { ag._ls = 0; if (ag.lane % 1) ag.lane = Math.ceil(ag.lane); } else { ag.lane = 0.5; continue; } }
+        if (m[1] > 3 || e.L - m[0] < 15) continue;
+        const q = tr.agents.find(o => o !== ag && o.active && o.edge === e && !o.isBus && o.motion[0] - m[0] > 2 && o.motion[0] - m[0] < 12 && Math.abs(o.lo - ag.lo) < 1.2 && o.motion[1] < 1);
+        if (q && q.lane >= 1 || q && ag.lane >= 1) { ag._ls = e; ag.lane = 0.5; }
+      }
       // 배달 오토바이: 길가에 선 동안은 인도 가장자리(가게 앞)로 올려 세운다. 정차가 끝나면 교통 매니저가 차로 위치를 다시 잡는다.
       for (const ag of tr.agents) {
         if (ag.kind !== 'delivery' || !ag.active) continue;

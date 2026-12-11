@@ -369,5 +369,13 @@
    "chunk:7,-22:24"
   ],
   "_doc": "봉분 두 기는 Overture land_use 연산군묘 경계 북쪽 윗단에 동서로 나란히 놓은 추정 (est). 청크의 평평한 1375 m2 상자는 묘역 전체를 덮은 잘못된 건물이라 부속채로 만들지 않음"
+ },
+ "bugak-palgakjeong": {
+  "namedOnly": true,
+  "_doc": "북악 팔각정 (Overture 팔각 외곽선, 이름은 land_use에서). 주차장, 매점 청크 건물은 그대로"
+ },
+ "sayuksinmyo": {
+  "namedOnly": true,
+  "_doc": "의절사 (Overture 외곽선, 이름은 위치로 붙임). 묘역 경계는 land_use 사육신묘. 봉분 위치 자료 없음"
  }
 }

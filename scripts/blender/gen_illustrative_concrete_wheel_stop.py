@@ -3,6 +3,7 @@
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_concrete_wheel_stop.py
 Pass -- --recessed-anchors to export the unplaced anchor-pocket variant.
 Pass -- --drainage-relief to export the anchor-pocket variant with a cast-in drain.
+Pass -- --masked-paint to export the drain variant with sharp paint edges.
 """
 
 import argparse
@@ -21,6 +22,7 @@ from gen_seoul_street_furniture import clear_scene, finalize_and_export
 FILENAME = "seoul-concrete-wheel-stop-illustrative.glb"
 ANCHORED_FILENAME = "seoul-concrete-wheel-stop-illustrative-recessed-anchors.glb"
 DRAIN_FILENAME = "seoul-concrete-wheel-stop-illustrative-drainage-relief.glb"
+MASKED_PAINT_FILENAME = "seoul-concrete-wheel-stop-illustrative-masked-paint.glb"
 CONCRETE = (0.54, 0.52, 0.48)
 PAINT = (0.94, 0.72, 0.18)
 
@@ -66,7 +68,15 @@ def recess_anchor(mesh, colors, face):
     mesh.faces.new(rings[-1])
 
 
-def main(recessed_anchors=False, drainage_relief=False):
+def masked_paint_color(face):
+    # The bands wrap the crown and shoulders. The bearing face stays bare.
+    if 0.195 < abs(face.center.x) < 0.274 and face.normal.z >= 0:
+        return PAINT
+    return None
+
+
+def main(recessed_anchors=False, drainage_relief=False, masked_paint=False):
+    drainage_relief = drainage_relief or masked_paint
     clear_scene()
     # Cross-section in (depth, height), with battered faces and eased shoulders.
     profile = (
@@ -87,6 +97,10 @@ def main(recessed_anchors=False, drainage_relief=False):
         (0.362, CONCRETE, False),
         (0.375, CONCRETE, True),
     )
+    if masked_paint:
+        # Drop the inner transition rings. The outer rings locate the anchor pockets.
+        stations = tuple((x, CONCRETE, end) for x, _, end in stations
+                         if abs(x) != 0.192)
     sections = [
         [(x, y * 0.87, 0.010 + z * 0.81) if end else (x, y, z)
          for y, z in profile]
@@ -105,7 +119,8 @@ def main(recessed_anchors=False, drainage_relief=False):
                            (0.030, relief_profile), (0.042, profile)):
             relief_sections.append([(x, y, z) for y, z in section])
             finish_by_x[x] = CONCRETE
-        sections[6:6] = relief_sections  # Between the two painted bands.
+        center = len(sections) // 2
+        sections[center:center] = relief_sections
 
     mesh = ring_solid(sections)
     colors = {
@@ -126,8 +141,11 @@ def main(recessed_anchors=False, drainage_relief=False):
         filename = ANCHORED_FILENAME
     if drainage_relief:
         filename = DRAIN_FILENAME
+    if masked_paint:
+        filename = MASKED_PAINT_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.89, metallic=0,
-                        illustrative=True)
+                        illustrative=True,
+                        face_colors=masked_paint_color if masked_paint else None)
 
 
 if __name__ == "__main__":
@@ -136,4 +154,5 @@ if __name__ == "__main__":
     variants = parser.add_mutually_exclusive_group()
     variants.add_argument("--recessed-anchors", action="store_true")
     variants.add_argument("--drainage-relief", action="store_true")
+    variants.add_argument("--masked-paint", action="store_true")
     main(**vars(parser.parse_args(args)))

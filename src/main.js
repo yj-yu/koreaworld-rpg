@@ -16,6 +16,7 @@ import { getJ, loadSeoulBootData } from './seoul-boot.js';
 import { createWalking } from './walking.js';
 import { createAutoFly, FLY_MAX } from './autofly.js';
 import { createFlightFx } from './flight-fx.js';
+import { createSuitUp } from './suit-up.js';
 import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
 import './ui/ui.css';
 
@@ -204,7 +205,14 @@ if (qP.get('npc') === '1') void ensureNpc(); else if (!isCL && qP.get('npc') !==
 if (isCL) void ensureMobile();
 
 // G는 어디서나 비행. 역 승강장 보기는 역 안내(클릭, 터치)나 E 메뉴에서
-const triggerActionG = () => { setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
+// 걷다가 G(K, 모바일 변신 버튼): 2초 변신 시네마틱 뒤 이륙. 연출 중 다시 누르거나 아무 키, 클릭이면 건너뛴다.
+const suitCine = createSuitUp();
+function startSuitCine() {
+  fleet.stowParachute(true);
+  suitCine.start(skins.suit, person, scene, person.position, st.yaw, () => { setMode('fly'); st.flyVel.y = 24; });
+  toast('🦾 변신! (아무 키나 누르면 건너뛰기)');
+}
+const triggerActionG = () => { if (suitCine.on) return suitCine.skip(); if (st.mode === 'walk' && !traffic.riding) return startSuitCine(); setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
 const closeModals = all => {
   R.community?.open && R.community.close(); R.search?.open && R.search.close(); subway.modalOpen && subway.toggleModal(false);
   map.bigOpen && map.toggleBig(st); quests?.open && quests.toggle(false); R.npc?.open && R.npc.closeDrawer(); R.interact?.open && R.interact.close();
@@ -226,6 +234,7 @@ const keyActions = Object.fromEntries(UI.kMap.map((k, i) => [k, kH[i]]));
 
 addEventListener('keydown', e => {
   if (e.repeat) return;
+  if (suitCine.on && !/^(Shift|Control|Alt|Meta)/.test(e.code)) { suitCine.skip(); return; }
   if (D.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement.tagName)) { if (e.code === 'Escape') { D.activeElement.blur(); closeModals(0); } return; }
   if ((e.key === '/' || e.code === 'Slash') && !(e.ctrlKey || e.metaKey || e.altKey)) { e.preventDefault(); openSearch(); return; }
   keys.add(e.code);
@@ -239,7 +248,7 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 
 const canvas = renderer.domElement; let drag = null;
-canvas.addEventListener('click', () => { if (!D.pointerLockElement && !R.community?.open && !R.search?.open && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open && !R.racing?.modalOpen && !R.npc?.open) canvas.requestPointerLock?.()?.catch?.(() => {}); });
+canvas.addEventListener('click', () => { if (suitCine.on) return suitCine.skip(); if (!D.pointerLockElement && !R.community?.open && !R.search?.open && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open && !R.racing?.modalOpen && !R.npc?.open) canvas.requestPointerLock?.()?.catch?.(() => {}); });
 canvas.addEventListener('mousedown', e => { drag = [e.clientX, e.clientY]; }); addEventListener('mouseup', () => { drag = null; });
 addEventListener('mousemove', e => {
   const [dx, dy] = D.pointerLockElement === canvas ? [e.movementX, e.movementY] : drag ? [e.clientX - drag[0], e.clientY - drag[1]] : [0, 0];
@@ -499,8 +508,9 @@ stBtn.onclick = () => {
 let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast, deps: { makePerson, makeSuit, camera, keys, teleport: safeTeleport, vehicleModel: id => ensureFleet().then(f => f.model(id)), isAircraft: () => fleet.isAircraft, heightAt, getPerson, setMode, map, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r) } });
 
 function stepWorld(dt, fdt, live) {
+  if (suitCine.on) { suitCine.update(dt, st); dt *= .3; } // 변신 중 세상은 슬로모션
   mobile.update(dt, fdt);
-  if (st.mode === 'walk' && !traffic.riding) updateWalk(dt); else if (st.mode === 'fly') updateFly(dt);
+  if (st.mode === 'walk' && !traffic.riding && !suitCine.on) updateWalk(dt); else if (st.mode === 'fly') updateFly(dt);
   fleet.update(dt, keys, velVec); R.racing?.update(dt, env.tod); traffic.update(dt, P, C.pos, R.npc); avatar.update(dt, st, fleet, velVec);
   if (live && st.mode === 'drive') $(HP[15]).textContent = Ma(Mr(C.speed * 3.6));
   if (flightFx.update(dt, st.mode === 'fly', P, st.flyVel, skimY, FLY_MAX, env.tod === 'night')) toast('💥 소닉붐! 베이퍼 콘 (마하 0.82)');

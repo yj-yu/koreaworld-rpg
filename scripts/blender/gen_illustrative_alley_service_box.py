@@ -2,6 +2,7 @@
 
 blender -b --factory-startup --python-exit-code 1 -P scripts/blender/gen_illustrative_alley_service_box.py
 Pass -- --slotted-latch to export the recessed-drive variant.
+Pass -- --folded-hood to export the recessed drive with a sheet-metal hood.
 """
 import argparse
 import math
@@ -18,6 +19,7 @@ from gen_seoul_parks_and_entries import add_part, clear_scene, finalize_and_expo
 
 FILENAME = "seoul-alley-service-box-illustrative.glb"
 SLOTTED_FILENAME = "seoul-alley-service-box-illustrative-slotted-latch.glb"
+FOLDED_FILENAME = "seoul-alley-service-box-illustrative-folded-hood.glb"
 COAT = (0.54, 0.59, 0.55)
 SEAM = (0.24, 0.27, 0.25)
 HARDWARE = (0.37, 0.40, 0.38)
@@ -57,7 +59,7 @@ def add_slotted_latch(mesh, colors):
     bmesh.ops.recalc_face_normals(mesh, faces=faces)
 
 
-def build(slotted_latch=False):
+def build(slotted_latch=False, folded_hood=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
@@ -83,6 +85,17 @@ def build(slotted_latch=False):
     hood = bmesh.new()
     profile = [(0, 0.2252), (-0.169, 0.2058), (-0.169, 0.1905),
                (-0.163, 0.1905), (-0.163, 0.1975), (0, 0.2162)]
+    if folded_hood:
+        # Keep the outside silhouette and fold the lower edge back into a hem.
+        profile = [
+            (0, 0.2252), (-0.169, 0.2058), (-0.169, 0.1905),
+            (-0.163, 0.1905), (-0.163, 0.1925), (-0.167, 0.1925),
+            (-0.167, 0.2040), (0, 0.2232),
+        ]
+        # Two concealed spacers bridge the clearance above the cabinet.
+        for x in (-0.118, 0.118):
+            box((0.026, 0.029, 0.011), (x, -0.071, 0.210), COAT,
+                top_pitch=roof_pitch)
     left, right = [[hood.verts.new((x, y, z)) for y, z in profile]
                    for x in (-0.182, 0.182)]
     hood.faces.new(left)
@@ -108,7 +121,7 @@ def build(slotted_latch=False):
             knuckle = make_cyl(0.006, 0.006, 0.010, 8, (hinge_x, hinge_y, z))
             add_part(mesh, colors, knuckle, HARDWARE)
 
-    if slotted_latch:
+    if slotted_latch or folded_hood:
         add_slotted_latch(mesh, colors)
     else:
         axis = Matrix.Rotation(math.pi / 2, 3, "X")
@@ -117,12 +130,16 @@ def build(slotted_latch=False):
         box((0.009, 0.001, 0.0025), (0.113, -0.152, -0.017), SEAM)
 
     filename = SLOTTED_FILENAME if slotted_latch else FILENAME
+    if folded_hood:
+        filename = FOLDED_FILENAME
     finalize_and_export(filename, mesh, colors, roughness=0.73,
                         metallic=0.0, illustrative=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--slotted-latch", action="store_true")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--slotted-latch", action="store_true")
+    variants.add_argument("--folded-hood", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
-    build(args.slotted_latch)
+    build(args.slotted_latch, args.folded_hood)
