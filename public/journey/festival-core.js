@@ -1,6 +1,10 @@
 // 지역 축제 달력 판정과 등불 줄 배치 (DOM, three 없음, node 테스트 가능)
 // 기간 규칙은 뉴스 앱(public/news/news.js koreaDay)과 같음: KST MMDD 가 [시작, 끝] 안(해를 넘기는 기간 포함), 또는 그 달 몇째 주 그 요일
 // 등불 줄: 축제 자리에서 가장 가까운 도로를 가로질러 기둥 4쌍, 쌍마다 처진 줄에 등 9개
+// 축제 노점: 등불 기둥 쌍 사이 빈칸마다 가운데에서 앞뒤 STALL_OFF 에 둘(넓은 길은 양쪽 가장자리 안 1.4 m, 좁은 길은 가운데 한 줄).
+// 노점 상자는 길 따라 STALL_D, 길 가로 STALL_W(night-market 노점과 같은 크기). 미니맵 핀: 기간 중 PIN_R 안 축제.
+// NEAR_FEST_M: 도장 도시 밖 축제를 오늘의 도시 카드에 '가까운 곳'으로 보일 도시 중심 거리(태백에서 가장 가까운 영주가 41.6 km)
+export const STALL_OFF = 2.6, STALL_W = 2.8, STALL_D = 2.2, STALL_WIDE = 7.2, PIN_R = 20000, NEAR_FEST_M = 45000;
 export const TOAST_R = 4000, DECO_R = 900, DROP_R = 1300, PAIRS = 4, PAIR_GAP = 12, PER_STRING = 9, POLE_H = 6.2, SAG = 1.1;
 
 export function kstNow(now = Date.now()) {
@@ -49,5 +53,18 @@ export function createFestivalCore(data, toXZ) {
     }
     return { poles, lanterns, ropes, half };
   }
-  return { fests, active, activeList, nearActive, layout };
+  // 노점 [x, z, yaw]: yaw 는 night-market 과 같은 뜻(노점 앞뒤가 길 방향)
+  function stallLayout(road) {
+    const w = road.w || 6, nx = -road.dz, nz = road.dx, yaw = Math.atan2(road.dx, road.dz), wide = w >= STALL_WIDE, half = Math.max(2.2, w / 2 - 1.4), out = [];
+    for (let k = 0; k < PAIRS - 1; k++) {
+      const g = (k + 0.5 - (PAIRS - 1) / 2) * PAIR_GAP;
+      for (const o of [-STALL_OFF, STALL_OFF]) {
+        const a = g + o, cx = road.x + road.dx * a, cz = road.z + road.dz * a;
+        if (wide) for (const sd of [1, -1]) out.push([cx + nx * sd * half, cz + nz * sd * half, yaw + (sd < 0 ? Math.PI : 0)]);
+        else out.push([cx, cz, yaw]);
+      }
+    }
+    return out;
+  }
+  return { fests, active, activeList, nearActive, layout, stallLayout };
 }

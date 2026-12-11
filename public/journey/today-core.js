@@ -8,7 +8,7 @@ export const NEXT_MARKET_DAYS = 10, NEXT_FEST_DAYS = 120;
 export const kstYMD = (now = Date.now()) => { const d = new Date(now + 9 * 36e5); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate(), dow: d.getUTCDay() }; };
 
 // s: { m, d, dow, weather, month, sun: { rise, set } | null, markets: [이름], nextMarket: { m, d, name } | null, fest: 이름 | null,
-//      nextFest: { m, d, name } | null, night: { name, from, to } | null, dish: 이름 | null }
+//      nextFest: { m, d, name } | null, nearFest: { name, km } | null(도시 밖 축제가 가까이에서 지금), night: { name, from, to } | null, dish: 이름 | null }
 export function todayLines(s) {
   const L = [], add = (icon, text) => text && L.push({ icon, text });
   add('📅', `오늘은 ${s.m}월 ${s.d}일 ${DOWS[s.dow]}이에요`);
@@ -19,7 +19,11 @@ export function todayLines(s) {
   else if (s.markets?.length > 1) add('🧺', `오늘 ${s.markets[0]} 등 ${s.markets.length}곳 장날이에요 (추정)`);
   else if (s.nextMarket) add('🧺', `오늘은 장이 안 서요. 다음 장날은 ${s.nextMarket.m}월 ${s.nextMarket.d}일 ${s.nextMarket.name}이에요 (추정)`);
   if (s.fest) add('🎉', `지금 ${s.fest} 기간이에요 (추정)`);
-  else if (s.nextFest) add('🎉', `다음 축제는 ${s.nextFest.name}이고 ${s.nextFest.m}월 ${s.nextFest.d}일쯤 시작해요 (추정)`);
+  else {
+    // 도시 밖 축제 자리(화천,태백,함평 같은 곳)가 도시 중심 45 km(NEAR_FEST_M) 안이면 '가까운 곳' 한 줄
+    if (s.nearFest) add('🎉', `가까운 곳에서 ${s.nearFest.name} 기간이에요 (약 ${s.nearFest.km}km 추정)`);
+    if (s.nextFest) add('🎉', `다음 축제는 ${s.nextFest.name}이고 ${s.nextFest.m}월 ${s.nextFest.d}일쯤 시작해요 (추정)`);
+  }
   if (s.night) add('🏮', `오늘 밤 ${s.night.name}이 열려요 (${s.night.from}~${s.night.to})`);
   if (s.dish) add('😋', `오늘의 맛: ${s.dish}`);
   return L;
