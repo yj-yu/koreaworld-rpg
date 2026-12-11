@@ -80,14 +80,16 @@ export function createRailways({ THREE }, scene, heightAt) {
   let D = null, key = '', mesh = null, masts = null, wires = null, probes = [], lastProbe = 0;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .92, metalness: 0, side: THREE.DoubleSide });
   mat.onBeforeCompile = s => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aR;varying vec2 vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vR;').replace('#include <color_fragment>', `#include <color_fragment>
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aR;varying vec2 vR;varying float vNy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR=aR;vNy=normalize(mat3(modelMatrix)*objectNormal).y;');
+    // 고가 상판 밑면(아래를 보는 면)은 반구광 땅색만 받아 거의 검게 보였음. 실제 밑면은 밝은 길바닥에서 튄 빛으로 회색이라, 하늘빛의 일부를 되비춤으로 더함(밤엔 하늘빛을 따라 어두워짐)
+    s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#if NUM_HEMI_LIGHTS>0\nreflectedLight.indirectDiffuse+=BRDF_Lambert(diffuseColor.rgb)*dot(hemisphereLights[0].skyColor,vec3(.8,1.1,.8))*clamp(-vNy*faceDirection,0.,1.);\n#endif');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vR;varying float vNy;').replace('#include <color_fragment>', `#include <color_fragment>
 if(abs(vR.y)<5.){float fu=fract(vR.x/.6),aw=clamp(fwidth(vR.x)*1.2,.0,1.),sl=mix(step(fu,.4),.4,clamp(aw*2.-.3,0.,1.))*step(abs(vR.y),1.3);
 float n=fract(sin(dot(floor(vR*vec2(6.,6.)),vec2(12.9898,78.233)))*43758.5453);
 diffuseColor.rgb=mix(diffuseColor.rgb*(.86+.28*n*(1.-clamp(aw*3.,0.,1.))),vec3(.58,.57,.54),sl);
 float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw),0.,1.)*min(1.,.07/rw);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.5,.48,.46),rl);}`);
   };
-  mat.customProgramCacheKey = () => 'railways-v1';
+  mat.customProgramCacheKey = () => 'railways-v6';
   const mgeo = mastGeo(THREE), mmat = new THREE.MeshStandardMaterial({ color: 0x8a8e90, metalness: .3, roughness: .6, side: THREE.DoubleSide });
   const lmat = new THREE.LineBasicMaterial({ color: 0x2c2f33 });
   // 첫 생성 때 렌더 중 셰이더 컴파일 끊김이 없게 세 재질을 미리 병렬 컴파일 (작은 임시 메시, 장면에는 넣지 않음)
