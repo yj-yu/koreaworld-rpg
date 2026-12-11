@@ -1,0 +1,13 @@
+{
+  "id": "gochang-seonunsa-pagoda",
+  "kind": "landmark",
+  "name": "Six-story Stone Pagoda of Seonunsa Temple, Gochang",
+  "files": ["models/heroes/gochang-seonunsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.578298, 35.497151],
+  "notes": "Original Blender geometry in meters with +Y up and the footing centered at Y=0. The published standing height is 6.2 m (https://heritagekorea.kr/wiki/index.php/고창_선운사_육층석탑). The KHS gallery (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113500290000) and September 2021 courtyard and low oblique photographs (https://sajin365.net/2953) show the six-story taper, single pedestal, five soffit steps per roof and flowered crown. The 2.25 m footing, 1.65/1.41/1.15/0.92/0.74/0.62 m roof spans, course dimensions and crown profile are estimates. Fine pedestal carving and edge loss are simplified. Reimported GLB ray checks verified the roof taper, 30 support spans, corner rise, pedestal recess and canopy flare. The WGS84 origin is the provisional KHS pagoda pin. Local +Z faces the courtyard approach. Keep unplaced pending verification of the footing center, contact grade and true bearing. See audit/regional-landmarks/gochang-seonunsa-pagoda.md."
+}
