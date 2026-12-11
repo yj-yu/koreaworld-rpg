@@ -24,6 +24,7 @@ import { METRO_DATA } from './metro-data.js';
 import { createSunSpots } from './sun-core.js';
 import { createLegends, miniPoints, LEGEND_REWARD } from './legend-core.js';
 import { createWeekly, isoWeek, WEEK_REWARD } from './challenge-core.js';
+import { encode as saveEncode, decode as saveDecode, merge as saveMerge, applyInPlace, summary as saveSummary } from './save-code.js';
 import { compose as radioCompose, createRadioGate, TRAFFIC_R as RADIO_R, DELAY as RADIO_DELAY } from './radio-core.js';
 import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
 import { buildTours, createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
@@ -1061,7 +1062,76 @@ body.photo-mode #view-hint{display:none}`;
       btns: [], tasks: ts,
     };
   }
-  const api = { tick, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  // 여정 저장 코드(save-code.js): 지금 도장 기록을 짧은 코드로 클립보드에 복사, 다른 브라우저에서 붙여 넣어 합치거나 덮어씀. 네트워크 없음.
+  // 붙여 넣기 창(#journey-code)은 열 때만 만들고 닫으면 지움. 글 칸에 있는 동안 게임 키는 main.js 가 무시함(입력 칸 검사)
+  const CODE_ERR = { format: '❌ 저장 코드 모양이 아니에요', version: '❌ 더 새 게임판에서 만든 코드예요. 게임을 새로 고친 뒤 다시', damaged: '❌ 코드가 잘렸거나 바뀌었어요 (검사값이 안 맞음)',
+    json: '❌ 코드 안 기록이 올바르지 않아요', schema: '❌ 코드 안 기록이 올바르지 않아요', size: '❌ 코드가 너무 커요', nozip: '❌ 이 브라우저는 압축된 코드를 못 풀어요' };
+  const codeErr = e => CODE_ERR[e?.code] || CODE_ERR.format;
+  async function copyText(t) {
+    let ok = false;
+    try { await globalThis.navigator?.clipboard?.writeText(t); ok = !!globalThis.navigator?.clipboard; } catch {}
+    if (!ok) try { const a = D.createElement('textarea'); a.value = t; D.body.appendChild(a); a.select?.(); ok = !!D.execCommand?.('copy'); a.remove?.(); } catch {}
+    return ok;
+  }
+  async function exportCode() {
+    const code = await saveEncode(core.saved), ok = await copyText(code);
+    toast?.(ok ? `📤 여정 코드를 복사했어요 (${code.length}자). 다른 브라우저의 J 창에서 붙여 넣으세요` : '📤 복사하지 못했어요. 붙여 넣기 창에 코드를 띄웠어요');
+    if (!ok) openImport(code, true);
+    return code;
+  }
+  // mode: 'merge' 합치기(잃는 것 없음) | 'replace' 덮어쓰기. 돌려줌 { ok, msg, sum, dropped }
+  async function importCode(code, mode = 'merge') {
+    let d;
+    try { d = await saveDecode(code); } catch (e) { return { ok: false, msg: codeErr(e) }; }
+    const next = mode === 'replace' ? d.data : saveMerge(core.saved, d.data);
+    for (const k of ['cities', 'spots', 'food']) if (!next[k]) next[k] = {};
+    applyInPlace(core.saved, next);
+    Object.keys(core.saved.cities).forEach(id => souv.grant(id));
+    weekly.sync();
+    save();
+    const sum = saveSummary(core.saved);
+    // 두 틀을 따로(겹친 틀은 영어 화면에서 로마자로 바뀜)
+    const msg = mode === 'replace' ? `📥 여정을 덮어썼어요: 도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳` : `📥 여정을 합쳤어요: 도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳`;
+    toast?.(msg);
+    return { ok: true, msg, sum, dropped: d.dropped };
+  }
+  let codeBox = null;
+  function closeImport() { codeBox?.remove?.(); codeBox = null; }
+  function openImport(prefill = '', exported = false) {
+    closeImport();
+    const b = codeBox = D.createElement('div');
+    b.id = 'journey-code';
+    b.innerHTML = `<b>${exported ? '📤 여정 코드 (직접 골라 복사하세요)' : '📥 여정 코드 붙여 넣기'}</b><textarea rows="5" spellcheck="false" aria-label="여정 코드"></textarea>`
+      + '<div class="jc-msg"></div><div class="jc-btns"><button type="button" data-m="merge">합치기</button><button type="button" data-m="replace">덮어쓰기</button><button type="button" data-m="close">닫기</button></div>';
+    Object.assign(b.style, { position: 'fixed', left: '50%', top: '30%', transform: 'translateX(-50%)', zIndex: 60, width: 'min(440px,90vw)', padding: '12px', borderRadius: '12px', background: 'rgba(20,24,32,.95)', color: '#fff', font: '13px/1.45 sans-serif' });
+    D.body.appendChild(b);
+    const ta = b.querySelector?.('textarea'), msg = b.querySelector?.('.jc-msg');
+    if (ta) { Object.assign(ta.style, { width: '100%', boxSizing: 'border-box', margin: '6px 0', font: '12px monospace', wordBreak: 'break-all' }); ta.value = prefill; }
+    // 붙여 넣기 창이면 클립보드에서 읽어 보기(권한이 없으면 그냥 빈 칸)
+    if (!exported && !prefill) globalThis.navigator?.clipboard?.readText?.().then(t => { if (ta && !ta.value && /^\s*SWJ\d/.test(t || '')) ta.value = t.trim(); }).catch(() => {});
+    if (exported) { ta?.focus?.(); ta?.select?.(); }
+    let armed = false;
+    b.addEventListener?.('keydown', e => { if (e.key === 'Escape') { e.stopPropagation?.(); closeImport(); } });
+    b.addEventListener?.('click', async e => {
+      const m = e.target?.dataset?.m; if (!m) return;
+      if (m === 'close') return closeImport();
+      // 덮어쓰기는 한 번 더 눌러야 함
+      if (m === 'replace' && !armed) { armed = true; if (msg) msg.textContent = '⚠️ 덮어쓰면 이 브라우저의 여정이 코드 내용으로 바뀌어요. 한 번 더 누르면 덮어써요'; return; }
+      const r = await importCode(ta?.value || '', m);
+      if (!r.ok) { if (msg) msg.textContent = r.msg; return; }
+      closeImport();
+    });
+    return b;
+  }
+  function saveCard() {
+    const sum = saveSummary(core.saved);
+    return {
+      got: false, title: '💾 여정 저장 코드',
+      desc: `<span>도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳</span><br>다른 브라우저로 옮기기: 코드를 복사해 그쪽 J 창에서 붙여 넣으면 합치거나 덮어써요. 서버로 보내지 않아요`,
+      btns: [['📤 코드 복사', () => { exportCode(); }], ['📥 코드 붙여 넣기', () => { openImport(); }]],
+    };
+  }
+  const api = { tick, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
