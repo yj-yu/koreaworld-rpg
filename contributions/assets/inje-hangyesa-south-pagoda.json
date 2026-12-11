@@ -1,0 +1,13 @@
+{
+  "id": "inje-hangyesa-south-pagoda",
+  "kind": "landmark",
+  "name": "South Three-story Stone Pagoda at Hangyesa Temple Site, Inje (인제 한계사지 남 삼층석탑)",
+  "files": ["models/heroes/inje-hangyesa-south-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.3411, 38.1207],
+  "notes": "Original unplaced Blender reconstruction of the granite south pagoda restored at the Hangyesa temple site in 1985. The Korea National Park Service landscape inventory supplies the provisional WGS84 longitude/latitude [128.3411, 38.1207] (https://gmg.purpleo.kr/article/1876). The Academy gives a published overall height of 3.32 m (https://encykorea.aks.ac.kr/Article/E0060986). The Korea Heritage Service lists 2280 for its plan depth, interpreted here as 2.28 m, and the same height as 3320 (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123212750000&ctptUid=13898859671986200523). Model width is estimated equal to that depth. The cover spans, component heights, shallow relief and wear are estimates. The model uses meters, +Y up, base center at Y=0 and local +Z facing a pedestal face. Front and oblique gallery imagery checked the silhouette, restored finial and eave shape. Blender GLB reimport checked the centered envelope, the documented 5/5/4 soffit courses, and three blind arches per lower pedestal face. Exact stone joints, weathering, footing center, grade and true bearing remain unresolved. See audit/regional-landmarks/inje-hangyesa-south-pagoda.md."
+}
