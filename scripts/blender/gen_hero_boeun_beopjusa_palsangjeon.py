@@ -197,7 +197,7 @@ def roof(model, tier):
         return (across * radius, -radius, height + offset)
 
     for side in range(4):
-        segments = 18
+        segments = 14 if tier == 4 else 18
         points = [turn(surface(t, 2*i/segments-1), side)
                   for t in runs for i in range(segments+1)]
         row = segments + 1
@@ -242,6 +242,30 @@ def roof(model, tier):
                       (0.09, 0.66, 0.12), "jade", side)
 
 
+def finial_stays(model):
+    # Four slack stays run from the mast head to projecting hip-end fittings.
+    for side in range(4):
+        model.box((3.49, -3.49, 18.34), (0.22, 0.22, 0.08), "bronze", side)
+        points = []
+        steps = 6
+        for j in range(steps + 1):
+            t = j / steps
+            radius = 0.07 + 3.49 * t
+            height = 22.56 + (18.37 - 22.56) * t - 2.0 * t * (1 - t)
+            for k in range(3):
+                angle = 2 * pi * k / 3
+                offset = 0.015 * cos(angle)
+                points.append(turn((radius + offset, -radius + offset,
+                                    height + 0.021 * sin(angle)), side))
+        faces = []
+        for j in range(steps):
+            for k in range(3):
+                a = 3 * j + k
+                b = 3 * j + (k + 1) % 3
+                faces.append((a, b, b + 3, a + 3))
+        model.add(points, faces, "bronze", smooth=True)
+
+
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = "METRIC"
@@ -259,6 +283,7 @@ def main():
         z = 21.0 + i * 0.29
         r = 0.27 - i * 0.024
         model.vertical_profile([(z, 0.11), (z + 0.045, r), (z + 0.10, 0.11)], "bronze")
+    finial_stays(model)
     model.export()
 
 
