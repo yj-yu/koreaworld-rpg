@@ -3,7 +3,7 @@
 // 지금 이 청크 밖에 나와 있는 사람만 골라 군중 자리에 세운다. 한 모형 시민은 실제 약 150명을 대표하므로
 // 같은 일과(집, 직장, 출발 시각)를 가진 여러 사람으로 펼친다(대표 시민 확장). 이름, 나이, 가구는 시드에서 결정적이다.
 // 그래서 같은 시각 같은 거리에 다시 오면 같은 사람이 같은 이유로 걷고 있다. 나이, 성별, 이름 분포는 추정치다.
-import { createPopulation, decodeCapacity, stateAt, queryLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP, ROLE_MIX } from './citizen-sim.js';
+import { createPopulation, decodeCapacity, stateAt, queryLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP } from './citizen-sim.js';
 // [NSIM] 전국 서버 피드(docs/research/NATION-SIM-GPU.md 8절 1, 2단계). ?nationsim=<wss 주소 또는 1> 또는 localStorage 'nationsim'일 때만 켠다.
 // 켜져 있고 피드(window.__game.nationsim)가 사람을 주면 6만 명 모형을 만들지 않고 서버 이동 구간을 군중 자리에 세운다(시각은 세계 시계).
 // 피드가 비면 기존 모형으로 돌아간다. 꺼져 있으면 아래 [NSIM] 줄은 하나도 실행되지 않는다.
@@ -39,64 +39,35 @@ export function create(capBuf, o = {}) {
     for (const d of typeof c !== 'string' && P?.region ? P.region.places : dongs) { const q = (d.lat - la) ** 2 + ((d.lon - lo) * 0.79) ** 2; if (q < bd) { bd = q; best = d; } }
     M.set(c, best); return best;
   };
-  // ===== 서울 밖 도시의 합성 시민 =====
-  // 전국 시군구 인구, 면적, 중심 좌표(public/data/gov/korea-gov.json)로 플레이어 주변 14 km 창의 500 m 청크 수용력을 만든다.
-  // 시군구 인구를 중심에서 가우스 커널로 펼치고(폭은 면적에서), 일자리는 시도 고용 대비 인구 비율로 더 좁게 모은다.
-  // 역할 비율은 시도 고령, 유소년 비율(public/data/korea-demography.json, 2025 기준 모형)을 서울과 견줘 조정한다.
-  // 그 수용력으로 서울과 같은 인구 모형(집, 직장, 학교, 일과)을 만든다. 업종과 월급은 전국 경제(economy/national.json).
-  // 모두 추정치다(실제 건물 분포가 아니라 시군구 중심 둘레의 매끈한 분포).
-  const RW = 28, RS = 8;
-  let KR = null, krLoad = null, regC = null;
+  // ===== 서울 밖 도시의 합성 시민 (public/npc/region-pop.js) =====
+  // 플레이어 주변 14 km 창의 실제 건물 수용력(public/korea/cp_*.bin)으로 서울과 같은 인구 모형을 만든다. 모두 추정치다.
+  const RW = 28, RS = 8, kcap = new Map(), kcapI = new Map();
+  let KR = null, krLoad = null, regC = null, RM = null;
   const getJ = u => fetch(new URL(u, import.meta.url)).then(r => r.json());
   function loadKR() {
-    if (o.korea && !KR) { KR = buildKR(...o.korea); return; } // 시험용: [korea-gov, national, korea-demography]
+    if (o.korea && !KR) { RM ||= o.regionMod; if (RM) KR = RM.buildKR(...o.korea); return; } // 시험용: [korea-gov, national, korea-demography, korea-capacity]
     if (krLoad || typeof fetch === 'undefined') return;
-    krLoad = Promise.all([getJ('../data/gov/korea-gov.json'), getJ('../data/economy/national.json'), getJ('../data/korea-demography.json')])
-      .then(([g, n, d]) => { KR = buildKR(g, n, d); }, () => {});
+    krLoad = Promise.all([import('./region-pop.js'), getJ('../data/gov/korea-gov.json'), getJ('../data/economy/national.json'), getJ('../data/korea-demography.json'), getJ('../data/npc/korea-capacity.json').catch(() => null)])
+      .then(([m, g, n, d, x]) => { RM = m; KR = m.buildKR(g, n, d, x); }, () => {});
   }
-  function buildKR(g, n, d) {
-    const pv = d.provinces, pr = d.scenarios?.baseline?.prov || [], s0 = pv.indexOf('서울');
-    const jr = n.gus.map((_, k) => { let e = 0; for (let s = 0; s < n.sectors.length; s++) e += n.E0[k * n.sectors.length + s]; return e / Math.max(1, n.gu[k].residents); });
-    const units = g.units.map(u => {
-      const prov = u.short === '전남광주' ? (u.type === '구' ? '광주' : '전남') : u.short, pi = pv.indexOf(prov), ni = n.gus.indexOf(prov);
-      return { ...u, prov, pi, jr: jr[ni] || 0.5, sig: Math.min(12, Math.max(1.2, Math.sqrt(u.area / Math.PI) * 0.5)) };
-    });
-    const mixOf = pi => {
-      const a = pr[pi], b = pr[s0]; if (!a || !b) return ROLE_MIX;
-      const kid = (a.share0to14?.[0] ?? 0.1) / (b.share0to14?.[0] || 0.1), old = a.share65[0] / b.share65[0], m = ROLE_MIX.slice();
-      m[ROLE.CHILD] *= kid; m[ROLE.STUDENT] *= kid; m[ROLE.RETIREE] *= old; const t = m.reduce((x, y) => x + y, 0); return m.map(v => v / t);
-    };
-    return { units, mixOf, nat: n };
+  // cp 타일: 받아서 풀어 둔다(최근 12장). 시험에서는 o.kcap(key)가 Map을 바로 준다
+  function tileGet(k) {
+    if (o.kcap) return o.kcap(k);
+    if (kcap.has(k)) return kcap.get(k);
+    if (!kcapI.has(k)) kcapI.set(k, fetch(new URL(`../korea/cp_${k}.bin`, import.meta.url)).then(r => (r.ok ? new Response(r.body.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer() : null))
+      .then(ab => { kcap.set(k, ab ? RM.decodeKCap(ab) : new Map()); if (kcap.size > 12) kcap.delete(kcap.keys().next().value); }, () => kcap.set(k, new Map())).finally(() => kcapI.delete(k)));
+    return undefined;
   }
   function region(tx, tz) {
     if (!KR) loadKR();
-    if (!KR || !o.toLL) return null;
+    if (!KR || !RM || !o.toLL) return null;
     const cx = Math.round(tx / RS) * RS, cz = Math.round(tz / RS) * RS, k = cx + ',' + cz;
     if (regC?.k === k) return regC;
-    const [la, lo] = o.toLL(cx * 500, cz * 500, 5), cs = Math.cos(la * Math.PI / 180);
-    const near = KR.units.filter(u => Math.abs(u.lat - la) < 0.5 && Math.abs(u.lon - lo) < 0.6);
-    if (!near.length) return null;
-    const n = RW * RW, c = { n, estimated: true, tx: new Int16Array(n), tz: new Int16Array(n), res: new Float32Array(n), jobs: new Float32Array(n), stu: new Float32Array(n), retail: new Float32Array(n), leisure: new Float32Array(n) };
-    const pw = new Map();
-    for (let j = 0; j < n; j++) {
-      const x = cx - RW / 2 + (j % RW), z = cz - RW / 2 + Math.floor(j / RW); c.tx[j] = x; c.tz[j] = z;
-      if (seoul().idx.has(x + ',' + z)) continue; // 서울 청크는 서울 인구가 맡는다
-      const [a, b] = o.toLL((x + 0.5) * 500, (z + 0.5) * 500, 5); let r = 0, w = 0, st = 0;
-      for (const u of near) {
-        const dy = (a - u.lat) * 111, dx = (b - u.lon) * 111 * cs, d2 = dx * dx + dy * dy, s2 = u.sig * u.sig, sj = s2 * 0.36;
-        const v = u.pop / (2 * Math.PI * s2) * Math.exp(-d2 / (2 * s2)) * 0.25; r += v; st += u.pop / (2 * Math.PI * s2 * 0.64) * Math.exp(-d2 / (2 * s2 * 0.64)) * 0.25 * 0.15;
-        w += u.pop * u.jr / (2 * Math.PI * sj) * Math.exp(-d2 / (2 * sj)) * 0.25;
-        if (v > 0.01) pw.set(u.pi, (pw.get(u.pi) || 0) + v);
-      }
-      c.res[j] = r; c.jobs[j] = w; c.stu[j] = st; c.retail[j] = w * 0.02 + r * 0.004; c.leisure[j] = r * 0.003 + 0.5;
-    }
-    const tot = c.res.reduce((x, y) => x + y, 0); if (!(tot > 50)) return null;
-    const pi = [...pw].sort((x, y) => y[1] - x[1])[0]?.[0] ?? -1;
-    const RP = createPopulation(c, { count: Math.max(3000, Math.min(12000, Math.round(tot / 150))), seed: (2026 + cx * 7919 + cz * 104729) >>> 0, roleMix: KR.mixOf(pi) });
-    const places = near.map(u => ({ lat: u.lat, lon: u.lon, gu: u.prov, name: u.name, prov: u.prov }));
-    const top = near.slice().sort((x, y) => ((x.lat - la) ** 2 + ((x.lon - lo) * cs) ** 2) - ((y.lat - la) ** 2 + ((y.lon - lo) * cs) ** 2))[0];
-    RP.region = { k, places, label: `${top.prov} ${top.name}`, prov: top.prov };
-    RP.tag = 'r' + k;
+    // 창의 타일이 아직 오는 중이면 기다린다(그동안 군중은 기존 방식)
+    let wait = false; for (const t of RM.tilesFor(KR, cx, cz, RW)) if (tileGet(t) === undefined) wait = true;
+    if (wait) return null;
+    const RP = RM.regionPopulation(KR, cx, cz, { RW, toLL: (x, z) => o.toLL(x, z, 5), skip: (x, z) => seoul().idx.has(x + ',' + z), tile: tileGet });
+    if (!RP) return null;
     regC = { k, P: RP };
     return regC;
   }
