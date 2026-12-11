@@ -40,6 +40,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const modalEl = mkEl('div', { id: QI[1], innerHTML: Q.modalHtml }, D.body);
   const [hTitle, hDist] = hudEl.querySelector(QI[2]).children, hBody = hudEl.querySelector(QI[3]), hActs = hudEl.querySelector(QI[4]);
   const statsEl = modalEl.querySelector(QI[5]), bodyEl = modalEl.querySelector(QI[6]), tabBtns = [...modalEl.querySelectorAll(QI[7])];
+  // 전국 도시 도장 탭(public/journey): 지방 도시 도착,발견 도장 목록. 처음 열 때 journey 모듈을 받음(서울 밖에서 이미 받았으면 같은 것)
+  const CTAB = 'cities', cityTab = tabBtns[0] && mkEl('button', { type: 'button', textContent: '🧭 전국 도시 도장' }, tabBtns[0].parentNode);
+  if (cityTab) { cityTab.dataset.qtab = CTAB; tabBtns.push(cityTab); }
+  let cityP = null, cityTok = 0;
+  const cityStat = mkEl('div', { className: 'qstats' }, statsEl.parentNode); // 도시 도장 수(journey 모듈을 받은 뒤에만, 25구 통계 줄과 따로라 그 줄 번역 그대로)
+  const cityMod = () => (cityP ||= Promise.resolve(window.__game?.loadCities?.()).then(c => c || import(new URL('../journey/city-discovery.js', import.meta.url).href).then(m => m.createCityDiscovery({ toast: onToast, toXZ, teleport, G: window.__game, reward: (xp, won) => (reward(xp, won), upHud(true)) }))));
 
   let open = false, tab = QI[22], actM = null, tmOn = false, elap = 0, chkT = 0, hudT = 0, hSig = '', hActM = '';
   const upMark = () => {
@@ -168,6 +174,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   function renderModal() {
     const { roofs, titles, hopBest, tankN } = getRoofProgress();
     statsEl.textContent = fmt(Q.statsTpl, { lv: 1 + Mf(Msq(state.xp / 80)), xp: state.xp.toLocaleString(), won: state.won.toLocaleString(), v: nK(state.visited), r: nK(roofs), h: hopBest > 1 ? fmt(Q.comboTpl, { h: hopBest }) : '', t: tankN ? fmt(Q.tankTpl, { t: tankN }) : '', p: nK(state.photos), pn: photos.length, g: nK(state.gates) });
+    const cs = window.__game?.cities?.summary(); cityStat.textContent = cs?.cities ? `🧭 도착 도장 ${cs.cities}/${cs.total}, 완성 ${cs.complete}` : '';
     tabBtns.forEach(b => b.classList.toggle(QI[27], b.dataset.qtab === tab)); bodyEl.replaceChildren();
     if (tab === QI[22]) for (const [id, t, desc, btn] of QSTAT.jobs || []) addCard(0, fmt(Q.jobDone, { t, n: state.jobsDone[id] || 0 }), desc, [[btn, () => startJob(id)]]);
     else if (tab === QI[20]) for (const d of dists) {
@@ -176,6 +183,14 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     } else if (tab === QI[21]) for (const p of photos) {
       const g = !!state.photos[p.id], th = thumbs.get(p.id);
       addCard(g, `${g ? '📸' : '⬜'} ${p.name}`, `${p.gu}, ${p.tip}`, [[QB.go, async () => { startPhoto(p.id); await teleport(p.x + 18, p.z + 18); }], [QB.mis, () => startPhoto(p.id)]], th ? `<img class="${QI[24]}" src="${th}" alt="${p.name}" />` : '');
+    } else if (tab === CTAB) {
+      const tok = ++cityTok;
+      cityMod().then(cd => {
+        if (tok !== cityTok || tab !== CTAB || !open) return;
+        const sm = cd.summary();
+        addCard(sm.cities > 0, `🧭 도착 도장 ${sm.cities}/${sm.total}, 완성 ${sm.complete}`, '서울 밖 도시에 들어서면 이름 배너와 첫 도착 도장, 도시 안 명소,역 근처(200~350m)에 가면 발견 도장. / 검색으로 해운대, 경주 첨성대 등', []);
+        for (const c of cd.cards(P.x, P.z)) addCard(c.got, c.title, c.desc, c.here ? [['🧭 다음 발견 표시', () => { toggle(false); cd.mark(P.x, P.z); }]] : [[QB.go, () => { toggle(false); c.go(); }]]);
+      }).catch(() => {});
     } else if (tab === QI[13]) {
       addCard(tmOn, Q.era.title, Q.era.desc, [[tmOn ? QB.eraOn : QB.eraOff, () => toggleTimeMachineEra()]]);
       for (const g of gates) addCard(!!state.gates[g.id], `${state.gates[g.id] ? '🏯' : '⬜'} ${g.name}`, `${g.gu}, ${g.desc}`, [[QB.warp, async () => { startTimeMachine(g.id); await teleport(g.x + 18, g.z + 24); }]]);
@@ -190,6 +205,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
 
   return {
     get open() { return open; }, get activeMission() { return actM; }, get timeMachineOn() { return tmOn; },
+    // 번들 밖 다른 모듈(public/journey 지방 도시 도장)이 주는 XP,원
+    addXp: (xp, won = 0) => xp > 0 && won >= 0 && (reward(xp, won), upHud(true), open && renderModal(), true),
     state, toggle, startJob, addWon: w => state.won + w >= 0 && (state.won += w, save(), upHud(true), true), startPhoto, capturePhoto, startTimeMachine, toggleTimeMachineEra, visitDistrictAt, update,
     onTeleport: pos => { visitDistrictAt(pos.x, pos.z); upMark(); upHud(true); },
     stats: () => ({ xp: state.xp, won: state.won, visitedDistricts: nK(state.visited), photosTaken: nK(state.photos), gatesVisited: nK(state.gates), jobsDone: { ...state.jobsDone }, activeKind: actM?.kind || null, timeMachineOn: tmOn }),

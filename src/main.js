@@ -187,6 +187,9 @@ const ensureCj = once(() => import(/* @vite-ignore */ new URL('carjack/carjack.j
 // 서울 경제 시뮬레이션(산업, 임금, 가계, 실제 상점 매출, 물가): 번들 밖 모듈(public/economy)
 const ensureEcon = once(() => import(/* @vite-ignore */ new URL('economy/economy.js', D.baseURI).href).then(m => m.createEconomy({ G: window.__game, toast, toLL, gu: (x, z) => detectSeoulDistrictStrict(...toLL(x, z)), region: (x, z) => streamer?.korea?.detectRegion?.(...toLL(x, z))?.sido })));
 
+// 지방 도시 도착 배너,발견 목록,도장: 번들 밖 모듈(public/journey), 서울 밖에 처음 나갔을 때 한 번 받음
+const ensureCity = once(() => import(/* @vite-ignore */ new URL('journey/city-discovery.js', D.baseURI).href).then(m => (R.city = m.createCityDiscovery({ toast, toXZ, teleport: safeTeleport, G: window.__game, reward: (xp, won) => ensureQuests().then(q => q.addXp?.(xp, won)) }))).catch(() => {}));
+
 // 도시 뉴스,이벤트(축제, 명절, 정체, 사고, 특보): 번들 밖 모듈(public/news), G.news를 스스로 단다
 const ensureNews = once(() => import(/* @vite-ignore */ new URL('news/news.js', D.baseURI).href).then(m => m.createNews({ G: window.__game, toast, toXZ, THREE })));
 
@@ -473,7 +476,9 @@ function updateHud(dt) {
   } else {
     const krR = streamer.korea?.detectRegion(lat, lon);
     $(HP[12]).textContent = krR ? krR.label : HP[1];
+    if (krR) R.city ? R.city.tick(x, z) : ensureCity();
     if (krR?.nearPlace && krR.nearDistM < nd) { ns = { name: krR.nearPlace.name.split(',')[0].trim().replace(/역$/, ''), regional: krR.nearPlace.kind !== 's' }; nd = krR.nearDistM; }
+    const ch = R.city?.hint(); if (ch && ch.d < nd) { ns = { name: ch.name, regional: 1 }; nd = ch.d; } // 지방 도시 미발견 지점(public/journey)
   }
   const nearName = namedB.find(b => Ma(b[0] - x) < 28 && Ma(b[1] - z) < 28)?.[3] || '';
   let shel = '';
@@ -562,3 +567,4 @@ const pFbs = [landmarks, fleet, avatar, traffic, weather, subway, quests, mobile
 UI.prx.forEach(([k], i) => Object.defineProperty(G, k, { get: () => R[k] || pFbs[i] }));
 UI.gK.forEach(k => Object.defineProperty(G, k, { get: () => R[k] }));
 window.__game = G;
+G.loadCities = ensureCity; // 퀘스트 창 '전국 도시' 탭이 같은 것(safeTeleport)을 씀

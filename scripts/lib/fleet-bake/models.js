@@ -131,9 +131,13 @@ function seatList(id,spec,H,W,L){
   });
 }
 function shell(id,g,finish,spec){
-  const [base,belt,tail,back,crown,front,hood,frontAxle,rearAxle,R,roofWidth,tip]=profiles[id];
-  const L=spec.length/2,W=spec.width/2,H=id==="bongo"?2.0:spec.height,B=H*belt;
-  const col=finish??base,s=shape(),windscreen=shape(),slots=seatList(id,spec,H,W,L);
+  // finish "van": 중형 SUV 치수에 지붕을 뒤까지 높인 승합차(교통 전용 변형, 흰 차체), 단면은 박스형 경차처럼 짧은 보닛
+  const van=finish==="van";if(van)finish=0xf2f4f7;
+  const [base,belt,tail,back,crown,front,hood,frontAxle,rearAxle,R,roofWidth,tip]=van?[0,.56,-.97,-.93,-.1,.38,.72,.64,-.62,.36,.9,.55]:profiles[id];
+  const L=spec.length/2,W=spec.width/2,H=id==="bongo"?2.0:van?1.96:spec.height,B=H*belt;
+  // finish "open": 1톤 화물차 짐칸을 탑 대신 낮은 알루미늄 적재함(문짝 3면, 앞 보호대)으로 굽는다(교통 전용 변형, 흰 차체)
+  // finish "pack": 쓰레기 압축 수거차(교통 전용 변형): 둥근 지붕 적재함과 뒤 투입구 문짝, 흰 차체
+  const pack=finish==="pack",open=finish==="open",col=open||pack?0xf2f4f7:finish??base,s=shape(),windscreen=shape(),slots=seatList(id,spec,H,W,L);
   g.userData.wheelContact={front:frontAxle*L,rear:rearAxle*L,track:2*(W-.091)};
   const style={truck:id==="bongo",boxy:["ray","sorento","tucson"].includes(id)};
   const rocker=Math.max(.18,R*.64),frontDoor=hood-.025,rearDoor=id==="bongo"?tail+.025:Math.max(tail+.12,-.62);
@@ -380,7 +384,7 @@ function shell(id,g,finish,spec){
     }
   }
   if(id==="bongo"){
-    cargo(s,W,L,H);
+    (open?openBed:pack?packer:cargo)(s,W,L,H);
     box(s,0x31383e,0,.51,-L*.32,W*1.2,.19,L*1.28);
     for(const side of [-1,1]){
       box(s,trim,side*W*.86,.60,-L*.60,.22,.10,.83);
@@ -589,6 +593,38 @@ function cargo(s,W,L,H){
   }
   box(s,trim,0,(low+top)/2,rear-.01,.015,top-low,.018);
 }
+// 1톤 화물차 낮은 적재함: 바닥판, 알루미늄 옆,뒷문(가로 골 2줄, 기둥 3개), 앞판과 운전석 뒤 보호대 틀
+function openBed(s,W,L){
+  const front=.19*L,rear=-.985*L,z=(front+rear)/2,d=front-rear,alu=0xc6cbcf,rib=0x8f969b,lo=.83,hi=1.27,m=(lo+hi)/2;
+  box(s,0x55595c,0,lo+.03,z,W*1.99,.07,d);
+  for(const side of [-1,1]){
+    box(s,alu,side*(W-.02),m,z,.04,hi-lo,d);
+    for(const y of [lo+.15,hi-.12])box(s,rib,side*(W+.004),y,z,.012,.028,d);
+    for(let i=0;i<4;i++)box(s,rib,side*(W+.006),m,rear+.03+i*(d-.06)/3,.03,hi-lo+.02,.05);
+    box(s,rib,side*W*.9,(hi+2.)/2,front-.05,.05,2.-hi,.05);
+    box(s,red,side*.64,.65,rear-.015,.18,.105,.05);
+  }
+  box(s,alu,0,m,rear+.02,W*1.99,hi-lo,.04);
+  for(const y of [lo+.15,hi-.12])box(s,rib,0,y,rear-.004,W*1.99,.028,.012);
+  box(s,alu,0,(lo+1.62)/2,front-.03,W*1.99,1.62-lo,.05);
+  box(s,rib,0,1.98,front-.05,W*1.84,.05,.05);
+  for(let i=1;i<4;i++)box(s,rib,(i/2-1)*W*.9,(1.62+1.98)/2,front-.05,.03,.36,.03);
+}
+// 압축 수거차 적재함: 모서리를 깎은 단면을 앞뒤로 이은 몸통, 아래가 비스듬히 올라간 뒤 문짝, 어두운 투입구, 유압 실린더, 뒤 발판
+function packer(s,W,L){
+  const ring=(z,y0,y1,w=W*.99)=>[[-w,y0,z],[-w,y1-.22,z],[-w*.8,y1,z],[w*.8,y1,z],[w,y1-.22,z],[w,y0,z]].reverse();
+  const f=.19*L,r=-.8*L,e=-1.05*L,body=0xf2f4f7,dk=0x1c1f22,mt=0x6c7378;
+  loft(s,body,[ring(f,.83,2.18),ring(r,.83,2.24)]);
+  loft(s,body,[ring(r,.83,2.3,W),ring(r-.25,.9,2.28,W),ring(e,1.25,2.12,W*.97)]);
+  quad(s,dk,[-W*.7,1.0,e-.06],[W*.7,1.0,e-.06],[W*.72,1.5,e+.005],[-W*.72,1.5,e+.005]);
+  box(s,mt,0,.86,r,W*2.02,.06,.06);
+  for(const side of [-1,1]){
+    box(s,mt,side*(W+.01),1.5,(f+r)/2,.02,.05,f-r);
+    beam(s,0x9aa1a6,[side*(W+.04),1.0,r+.1],[side*(W+.04),2.05,r-.32],.07);
+    box(s,red,side*.72,1.14,e+.02,.12,.18,.05);
+  }
+  box(s,mt,0,.6,e+.12,W*1.7,.05,.32);
+}
 function shuttle(g,spec){
   const W=1.25,L=5,H=3.10,slots=seatList("shuttle",spec,H,W,L);
   g.userData.wheelContact={front:2.9,rear:-2.8,track:2.16};
@@ -632,7 +668,8 @@ function shuttle(g,spec){
 }
 function scooter(g,spec,finish){
   g.userData.wheelContact={front:.655,rear:-.66,track:0};
-  const s=shape(),col=finish??0xe6e8e6;
+  // finish "dlv": 배달 스쿠터(교통 전용 변형): 뒤 짐받이 위 배달통, 흰 차체라 인스턴스 색이 통,차체 색이 된다
+  const dl=finish==="dlv",s=shape(),col=dl?0xf2f4f7:finish??0xe6e8e6;
   const pod=(paint,rows)=>{
     const sections=rows.map(([z,w,y,h])=>[[-w*.64,y,z],[-w,y+h*.44,z],[-w*.8,y+h*.85,z],[0,y+h,z],[w*.8,y+h*.85,z],[w,y+h*.44,z],[w*.64,y,z]]);
     loft(s,paint,sections);
@@ -676,6 +713,7 @@ function scooter(g,spec,finish){
   beam(s,trim,[.147,.44,-.78],[.15,.31,-.38],.102);
   beam(s,chrome,[.156,.45,-.75],[.161,.366,-.52],.073);
   pod(0x34383e,[[-.87,.077,.30,.075],[-.39,.085,.25,.14],[-.25,.04,.29,.065]]);
+  if(dl){box(s,0x3a3e42,0,.83,-.74,.32,.04,.36);for(const side of [-1,1])beam(s,0x3a3e42,[side*.14,.83,-.58],[side*.13,.62,-.78],.025);box(s,col,0,1.05,-.76,.44,.40,.42);box(s,trim,0,1.26,-.76,.46,.03,.44);box(s,0xe9d36a,0,1.06,-.972,.30,.08,.006);}
   part(g,"body",s);return seatList("pcx",spec,spec.height,spec.width/2,spec.length/2);
 }
 // Smooth small changes of panel curvature while retaining the stamped creases. Shared
