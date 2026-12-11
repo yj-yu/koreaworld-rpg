@@ -1,0 +1,874 @@
+{
+ "note": "거리 단위 소품 배치 규칙. 거리 중심선, 공원 면은 Overture/OSM에서 읽고, 여기 값은 OSM에 없는 요소라 추정치(estimated)다. 근거: 강남구청 보도자료(gangnam.go.kr/board/B_000031/1072536, G-LIGHT 미디어폴 18기, 강남역 ~ 신논현역 약 760 m, 3면 기둥과 하단 키오스크), 명동 노점 실명제 거리(명동길, 명동8길 가운데 줄), 여의도 한강공원 포장 산책로. 로드뷰는 눈 대조만 하고 이미지는 저장하지 않았다. 인사동길(보행 우선 거리, 전통 등 모양 가로등, 돌 화분, 가운데 돌 배수 줄), 이태원 세계음식거리(이태원로27가길 머리 위 전구 줄), 홍대 걷고싶은거리(어울마당로 옛 당인리선 철길 보행로, 벤치는 Overture 실측 지점). 신사동 가로수길(은행나무 가로수, 서울시 가로수 자료 OA-22904 수종 은행), 성수 연무장길(카페 바깥 자리), DDP 광장과 롯데월드몰 광장(Overture 보행 면, 몰 부지에 판석, 벤치는 Overture 실측 지점). 압구정 로데오(Overture 압구정로데오거리 면 안 골목, 블록 포장, 카페 자리), 연남동 경의선숲길(공원 산책로 포장, 벤치는 Overture 실측 지점), 을지로 노가리 골목(플라스틱 탁자, 의자, 맥주 상자), 남대문시장(시장 골목 가운데 노점). 서촌(자하문로7길, 필운대로 카페 자리), 망원시장(포은로8길 노점과 아케이드 지붕), 광장시장(창경궁로12길, 종로32길 먹자골목 노점과 지붕), 경리단길(회나무로 카페 자리, 가로등). 잠실새내 먹자골목, 건대 맛의거리(플라스틱 자리), 신촌 연세로(보행 중심 거리, 포장), 연남동 카페 골목, 익선동 한옥 골목(포장). 가게 앞 화분과 입간판은 밀도 보강용 추정. 북촌 계동길(한옥 골목 포장, 카페 자리), 대학로 동숭길(소극장 골목 카페 자리), 문래창작촌(공장 골목 플라스틱 자리). 종각 젊음의거리(종로12길 보행 포장, 카페 자리), 신당동 떡볶이골목(플라스틱 자리), 강남역 먹자골목(강남대로94길 일대 카페 자리). 서울역 광장(Overture 서울역광장 면에 판석, 서울역 히어로 반경은 피함). 코엑스 센트럴플라자(Overture 면, 트레이드타워와 도심공항타워 사이).",
+ "myeongdong": {
+  "anchor": [
+   592,
+   421
+  ],
+  "estimated": [
+   "stall_step",
+   "stall_box",
+   "lights"
+  ],
+  "stall_streets": [
+   "명동8길",
+   "명동길"
+  ],
+  "stall_box": [
+   480,
+   260,
+   700,
+   560
+  ],
+  "stall_step": 9.0,
+  "stall_end_gap": 5.0,
+  "reclass_from": [
+   4,
+   5
+  ]
+ },
+ "gangnam": {
+  "anchor": [
+   4275,
+   7333
+  ],
+  "estimated": [
+   "axis",
+   "pole_from",
+   "pole_to_gap",
+   "poles_per_side",
+   "pole_h",
+   "pole_curb_offset"
+  ],
+  "axis": [
+   [
+    4372,
+    7600
+   ],
+   [
+    4275,
+    7333
+   ],
+   [
+    4200,
+    7130
+   ],
+   [
+    4106,
+    6893
+   ]
+  ],
+  "pole_from": 50,
+  "pole_to_gap": 40,
+  "poles_per_side": 9,
+  "pole_h": 9.0,
+  "pole_curb_offset": 2.2
+ },
+ "yeouido-park": {
+  "anchor": [
+   -4012,
+   4380
+  ],
+  "estimated": [
+   "light_step",
+   "benches"
+  ],
+  "park_center": [
+   -4012,
+   4399
+  ],
+  "park_r": 280,
+  "light_step": 32.0,
+  "reclass_from": [
+   7
+  ]
+ },
+ "insadong": {
+  "anchor": [
+   608,
+   -834
+  ],
+  "estimated": [
+   "step",
+   "lamp_off",
+   "lamp_shape",
+   "planters",
+   "drain_strip"
+  ],
+  "streets": [
+   "인사동길"
+  ],
+  "classes": [
+   "residential",
+   "service",
+   "footway",
+   "pedestrian"
+  ],
+  "half_w": 6.0,
+  "step": 22.0,
+  "lamp_off": 4.2,
+  "reclass_from": [
+   4,
+   5,
+   7
+  ]
+ },
+ "itaewon": {
+  "anchor": [
+   1340,
+   3500
+  ],
+  "estimated": [
+   "step",
+   "wire_h"
+  ],
+  "streets": [
+   "이태원로27가길"
+  ],
+  "classes": [
+   "residential",
+   "service",
+   "footway",
+   "pedestrian"
+  ],
+  "half_w": 4.5,
+  "step": 7.0,
+  "wire_h": 5.2,
+  "reclass_from": [
+   4,
+   5,
+   7
+  ]
+ },
+ "hongdae": {
+  "anchor": [
+   -4994,
+   1685
+  ],
+  "estimated": [
+   "step",
+   "lamp_off",
+   "lights"
+  ],
+  "streets": [
+   "어울마당로"
+  ],
+  "classes": [
+   "residential",
+   "service",
+   "pedestrian",
+   "footway"
+  ],
+  "half_w": 7.0,
+  "step": 26.0,
+  "lamp_off": 4.5,
+  "reclass_from": [
+   4,
+   5,
+   7
+  ]
+ },
+ "garosugil": {
+  "anchor": [
+   3991,
+   5285
+  ],
+  "estimated": [
+   "step",
+   "tree_offset",
+   "lamp_every"
+  ],
+  "streets": [
+   "가로수길"
+  ],
+  "classes": [
+   "tertiary",
+   "residential"
+  ],
+  "half_w": 10.0,
+  "step": 9.0,
+  "reclass_from": []
+ },
+ "seongsu": {
+  "anchor": [
+   7251,
+   2831
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "terrace_shape"
+  ],
+  "streets": [
+   "연무장길"
+  ],
+  "classes": [
+   "residential",
+   "tertiary"
+  ],
+  "half_w": 8.0,
+  "step": 11.0,
+  "terrace_p": 0.55,
+  "reclass_from": []
+ },
+ "ddp": {
+  "anchor": [
+   2759,
+   -125
+  ],
+  "estimated": [
+   "pave_pattern",
+   "light_grid",
+   "tree_p"
+  ],
+  "center": [
+   2753,
+   -60
+  ],
+  "r": 230,
+  "base_class": [
+   "pedestrian"
+  ],
+  "light_grid": 24.0,
+  "tree_p": 0.3
+ },
+ "lotte-mall": {
+  "anchor": [
+   10900,
+   6040
+  ],
+  "estimated": [
+   "pave_pattern",
+   "light_grid",
+   "tree_p"
+  ],
+  "center": [
+   10986,
+   5991
+  ],
+  "r": 300,
+  "base_class": [
+   "retail"
+  ],
+  "light_grid": 26.0,
+  "tree_p": 0.35,
+  "reclass_from": [
+   7
+  ]
+ },
+ "apgujeong": {
+  "anchor": [
+   5336,
+   4404
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "선릉로157길",
+   "선릉로161길",
+   "압구정로50길",
+   "언주로172길",
+   "선릉로155길",
+   "압구정로48길",
+   "압구정로54길",
+   "압구정로56길",
+   "압구정로46길"
+  ],
+  "classes": [
+   "residential",
+   "service",
+   "living_street",
+   "pedestrian"
+  ],
+  "half_w": 6.0,
+  "step": 10.0,
+  "terrace_p": 0.35,
+  "lamp_every": 5,
+  "reclass_from": [
+   4,
+   5
+  ]
+ },
+ "euljiro": {
+  "anchor": [
+   1230,
+   -43
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "table_colors"
+  ],
+  "streets": [
+   "충무로9길",
+   "을지로13길",
+   "을지로11길"
+  ],
+  "classes": [
+   "residential",
+   "service"
+  ],
+  "half_w": 4.0,
+  "step": 3.2,
+  "terrace_p": 0.8,
+  "reclass_from": []
+ },
+ "namdaemun": {
+  "anchor": [
+   -195,
+   776
+  ],
+  "estimated": [
+   "stall_step",
+   "stall_streets"
+  ],
+  "prefix": "남대문시장",
+  "classes": [
+   "footway",
+   "service",
+   "residential",
+   "pedestrian"
+  ],
+  "stall_streets": [
+   "남대문시장길",
+   "남대문시장4길"
+  ],
+  "stall_step": 6.0,
+  "stall_end_gap": 4.0,
+  "lights": false,
+  "reclass_from": [
+   4,
+   5,
+   7
+  ]
+ },
+ "yeonnam": {
+  "anchor": [
+   -4884,
+   481
+  ],
+  "estimated": [
+   "light_step",
+   "benches",
+   "trees"
+  ],
+  "park_name": "경의선숲길공원",
+  "park_center": [
+   -4884,
+   481
+  ],
+  "park_r": 2000,
+  "light_step": 24.0,
+  "reclass_from": [
+   7
+  ],
+  "tree_p": 0,
+  "tree_step": 8.0,
+  "tree_off": 3.4,
+  "grove_step": 13.0
+ },
+ "seochon": {
+  "anchor": [
+   -693,
+   -1413
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "lamp_every",
+   "pot_p"
+  ],
+  "streets": [
+   "자하문로7길",
+   "필운대로",
+   "자하문로5길"
+  ],
+  "classes": [
+   "service",
+   "residential",
+   "tertiary",
+   "footway"
+  ],
+  "half_w": 5.0,
+  "step": 6.0,
+  "terrace_p": 0.5,
+  "lamp_every": 6,
+  "reclass_from": [],
+  "pot_p": 0.6
+ },
+ "gyeongnidan": {
+  "anchor": [
+   1095,
+   2971
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "lamp_every",
+   "pot_p"
+  ],
+  "streets": [
+   "회나무로"
+  ],
+  "classes": [
+   "secondary"
+  ],
+  "half_w": 8.0,
+  "step": 6.0,
+  "terrace_p": 0.5,
+  "lamp_every": 6,
+  "reclass_from": [],
+  "pot_p": 0.6
+ },
+ "mangwon": {
+  "anchor": [
+   -6461,
+   1134
+  ],
+  "estimated": [
+   "stall_step",
+   "arcade_w",
+   "arcade_h"
+  ],
+  "streets": [
+   "포은로8길"
+  ],
+  "classes": [
+   "residential",
+   "service",
+   "pedestrian"
+  ],
+  "stall_streets": [
+   "포은로8길"
+  ],
+  "stall_step": 7.0,
+  "stall_end_gap": 4.0,
+  "lights": false,
+  "arcade": true,
+  "arcade_w": 7.0,
+  "arcade_h": 6.0,
+  "arcade_col": 14212312,
+  "reclass_from": [
+   4,
+   5
+  ]
+ },
+ "gwangjang": {
+  "anchor": [
+   1917,
+   -317
+  ],
+  "estimated": [
+   "stall_step",
+   "arcade_w",
+   "arcade_h"
+  ],
+  "streets": [
+   "창경궁로12길",
+   "종로32길"
+  ],
+  "classes": [
+   "pedestrian",
+   "footway",
+   "service",
+   "residential"
+  ],
+  "stall_streets": [
+   "창경궁로12길",
+   "종로32길"
+  ],
+  "stall_step": 4.5,
+  "stall_end_gap": 3.0,
+  "lights": false,
+  "arcade": true,
+  "arcade_w": 8.0,
+  "arcade_h": 7.0,
+  "arcade_col": 13159620,
+  "reclass_from": [
+   4,
+   5,
+   7
+  ]
+ },
+ "saenae": {
+  "anchor": [
+   9445,
+   6320
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "pot_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "백제고분로7길",
+   "백제고분로9길"
+  ],
+  "classes": [
+   "residential",
+   "living_street",
+   "service"
+  ],
+  "half_w": 5.0,
+  "step": 6.0,
+  "terrace_p": 0.5,
+  "pot_p": 0.5,
+  "lamp_every": 6,
+  "reclass_from": [],
+  "style": "plastic"
+ },
+ "sinchon": {
+  "anchor": [
+   -3627,
+   1096
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "pot_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "연세로",
+   "명물길"
+  ],
+  "classes": [
+   "tertiary",
+   "residential",
+   "pedestrian"
+  ],
+  "half_w": 5.0,
+  "step": 8.0,
+  "terrace_p": 0.5,
+  "pot_p": 0.5,
+  "lamp_every": 6,
+  "reclass_from": [
+   4,
+   5
+  ]
+ },
+ "konkuk": {
+  "anchor": [
+   7912,
+   2829
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "pot_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "동일로22길",
+   "아차산로33길",
+   "동일로20길"
+  ],
+  "classes": [
+   "residential",
+   "living_street",
+   "service"
+  ],
+  "half_w": 5.0,
+  "step": 6.0,
+  "terrace_p": 0.5,
+  "pot_p": 0.5,
+  "lamp_every": 6,
+  "reclass_from": [],
+  "style": "plastic"
+ },
+ "yeonnamdong": {
+  "anchor": [
+   -4956,
+   115
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "pot_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "동교로41길",
+   "성미산로29길",
+   "동교로46길",
+   "성미산로23길",
+   "연희로5길"
+  ],
+  "classes": [
+   "residential",
+   "service"
+  ],
+  "half_w": 5.0,
+  "step": 9.0,
+  "terrace_p": 0.4,
+  "pot_p": 0.35,
+  "lamp_every": 7,
+  "reclass_from": []
+ },
+ "ikseon": {
+  "anchor": [
+   1019,
+   -672
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "pot_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "수표로28길",
+   "돈화문로11가길",
+   "돈화문로11나길",
+   "돈화문로11다길"
+  ],
+  "classes": [
+   "residential",
+   "footway",
+   "service"
+  ],
+  "half_w": 5.0,
+  "step": 6.0,
+  "terrace_p": 0.5,
+  "pot_p": 0.5,
+  "lamp_every": 6,
+  "reclass_from": [
+   4,
+   5
+  ]
+ },
+ "bukchon": {
+  "anchor": [
+   625,
+   -1686
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "pot_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "계동길",
+   "창덕궁3길",
+   "북촌로12길"
+  ],
+  "classes": [
+   "residential",
+   "service"
+  ],
+  "half_w": 5.0,
+  "step": 6.0,
+  "terrace_p": 0.45,
+  "pot_p": 0.5,
+  "lamp_every": 6,
+  "reclass_from": [
+   4,
+   5
+  ]
+ },
+ "daehakro": {
+  "anchor": [
+   2119,
+   -1673
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "pot_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "동숭길",
+   "대학로8가길",
+   "대학로12길",
+   "대학로10길",
+   "동숭1길"
+  ],
+  "classes": [
+   "service",
+   "residential"
+  ],
+  "half_w": 5.0,
+  "step": 9.0,
+  "terrace_p": 0.4,
+  "pot_p": 0.35,
+  "lamp_every": 7,
+  "reclass_from": []
+ },
+ "mullae": {
+  "anchor": [
+   -7254,
+   5838
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "pot_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "도림로128가길",
+   "도림로131길",
+   "도림로139길",
+   "도림로128길",
+   "당산로2길"
+  ],
+  "classes": [
+   "residential",
+   "service"
+  ],
+  "half_w": 5.0,
+  "step": 6.0,
+  "terrace_p": 0.45,
+  "pot_p": 0.5,
+  "lamp_every": 6,
+  "reclass_from": [],
+  "style": "plastic"
+ },
+ "jonggak": {
+  "anchor": [
+   678,
+   -403
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "pot_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "종로12길",
+   "우정국로2길",
+   "삼일대로17길"
+  ],
+  "classes": [
+   "service",
+   "residential"
+  ],
+  "half_w": 5.0,
+  "step": 5.0,
+  "terrace_p": 0.65,
+  "pot_p": 0.75,
+  "lamp_every": 6,
+  "reclass_from": [
+   4,
+   5
+  ]
+ },
+ "sindang": {
+  "anchor": [
+   3179,
+   156
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "pot_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "다산로39길",
+   "퇴계로76길",
+   "퇴계로80길",
+   "퇴계로78길"
+  ],
+  "classes": [
+   "residential",
+   "service"
+  ],
+  "half_w": 5.0,
+  "step": 5.0,
+  "terrace_p": 0.65,
+  "pot_p": 0.75,
+  "lamp_every": 6,
+  "reclass_from": [],
+  "style": "plastic"
+ },
+ "gangnam-alley": {
+  "anchor": [
+   4608,
+   7507
+  ],
+  "estimated": [
+   "step",
+   "terrace_p",
+   "pot_p",
+   "lamp_every"
+  ],
+  "streets": [
+   "강남대로94길",
+   "강남대로92길",
+   "강남대로96길",
+   "테헤란로5길",
+   "테헤란로1길"
+  ],
+  "classes": [
+   "residential",
+   "service"
+  ],
+  "half_w": 5.0,
+  "step": 8.0,
+  "terrace_p": 0.65,
+  "pot_p": 0.75,
+  "lamp_every": 6,
+  "reclass_from": []
+ },
+ "seoul-station": {
+  "anchor": [
+   -500,
+   1150
+  ],
+  "estimated": [
+   "pave_pattern",
+   "light_grid",
+   "tree_p"
+  ],
+  "center": [
+   -538,
+   1173
+  ],
+  "r": 200,
+  "base_class": [
+   "plaza",
+   "pedestrian"
+  ],
+  "light_grid": 18.0,
+  "tree_p": 0.15,
+  "avoid": [
+   [
+    -659,
+    1254,
+    40
+   ]
+  ]
+ },
+ "coex": {
+  "anchor": [
+   7243,
+   6266
+  ],
+  "estimated": [
+   "pave_pattern",
+   "light_grid",
+   "tree_p"
+  ],
+  "center": [
+   7243,
+   6266
+  ],
+  "r": 140,
+  "base_class": [
+   "plaza"
+  ],
+  "light_grid": 16.0,
+  "tree_p": 0.5,
+  "underground": [
+   "별마당도서관"
+  ]
+ }
+}

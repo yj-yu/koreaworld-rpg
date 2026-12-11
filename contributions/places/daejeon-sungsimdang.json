@@ -1,0 +1,22 @@
+{
+  "type": "place",
+  "id": "daejeon-sungsimdang",
+  "name": "대전 성심당 본점",
+  "region": "대전 중구 은행동",
+  "category": "landmark",
+  "lat": 36.32766,
+  "lon": 127.42728,
+  "sign": "성심당 본점",
+  "signCat": 0,
+  "building": {
+    "r": 22,
+    "wall": "#b86b43",
+    "roof": "#6d584d",
+    "accent": "#3e271d",
+    "style": "brick",
+    "detail": ["crown", "band", "sign"]
+  },
+  "description": "1956년 대전역 앞에서 시작해 대전을 대표하는 랜드마크가 된 로컬 베이커리",
+  "contributor": "yj-yu",
+  "license": "CC0-1.0"
+}

@@ -1,0 +1,48 @@
+name: "🌏 동네 건물 색상, 명소, 3D 간판 제보 (코드 없이 참여)"
+description: "우리 동네 실제 건물 외벽색, 한글 간판, 로컬 명소를 제보해 서울,전국 3D 월드에 반영합니다."
+title: "[월드기여] "
+labels: ["world-contribution", "community"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **참여해 주셔서 감사합니다!** 게임 화면 상단의 **`🤝 오픈소스 (O)`** 버튼에서 **`🚀 코드 없이 GitHub 이슈로 30초 제보`**를 누르면 아래 항목이 자동으로 채워집니다. 직접 네이버,카카오,구글 지도 링크만 남겨 주셔도 반영 가능합니다!
+  - type: input
+    id: region
+    attributes:
+      label: "행정구역 (시도 / 시군구)"
+      placeholder: "예: 서울 관악구 봉천동 / 대전 중구 은행동 / 부산 해운대구 우동"
+    validations:
+      required: true
+  - type: input
+    id: coords
+    attributes:
+      label: "좌표(위도, 경도) 또는 네이버,카카오,구글 지도 URL"
+      placeholder: "예: 36.32766, 127.42728 또는 https://map.kakao.com/link/map/..."
+    validations:
+      required: true
+  - type: textarea
+    id: payload
+    attributes:
+      label: "기여 JSON (인게임 '🤝 오픈소스'에서 자동 생성됨, 선택 사항)"
+      description: "비워 두셔도 메인테이너나 기여자가 JSON으로 변환해 반영합니다."
+      render: json
+      placeholder: |
+        {
+          "type": "place",
+          "id": "my-spot",
+          "name": "장소 이름",
+          "wall": "#f2c22e"
+        }
+  - type: textarea
+    id: notes
+    attributes:
+      label: "실제 건물 색상, 외장 특징, 참고 설명"
+      placeholder: "예: 역 출구 바로 앞 노란색 알루미늄 패널 건물이고 1층에 베이커리 간판이 있어요."
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: "프라이버시 & 오픈데이터 확인"
+      options:
+        - label: "개인 휴대전화 번호,사적 거주지 식별 정보,비방 문구가 포함되지 않았으며, 사실 정보(CC0-1.0)로 오픈소스 반영에 동의합니다."
+          required: true

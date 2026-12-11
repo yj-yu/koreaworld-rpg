@@ -1,0 +1,187 @@
+// 공용 게임 메뉴(Esc), 설정, 도움말, 내 장소, 첫 방문 가이드. 마크업은 index.html(#ui-menu, #ui-coach), 스타일은 ui.css.
+// 다른 기능 연결: __game.ui.addHelp(제목, [[설명, 키]]), __game.ui.addBusy(() => 내 창 열림 여부)
+const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = id => D.getElementById(id);
+const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
+const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const DEF = { q: '', bat: 0, sens: 1, inv: 0, zoom: 100, mini: 1, mup: 0, dock: 1, tips: 1, guide: 0, places: [] };
+const MAXP = 12;
+
+export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad, toLL, toXZ, anyOpen, P, snap, getPerson }) {
+  const s = { ...DEF, ...ld(LS) }, busy = [anyOpen], extra = [], root = $('ui-menu'), coach = $('ui-coach');
+  const save = () => sv(LS, s), where = () => $('where')?.textContent.trim() || '';
+  const here = () => { const [a, o] = toLL(P.x, P.z); return { lat: +a.toFixed(5), lon: +o.toFixed(5) }; };
+  const press = (code, shiftKey) => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code, shiftKey, key: code === 'Slash' ? '/' : code, bubbles: true })); };
+  const isBusy = () => busy.some(f => { try { return f(); } catch {} });
+  let tab = 'quick', isOpen = false;
+
+  function apply() {
+    st.sens = s.sens; st.invY = !!s.inv; st.fpsCap = s.bat ? 30 : 0;
+    D.body.classList.toggle('ui-z', s.zoom !== 100); D.body.style.setProperty('--uiz', s.zoom / 100);
+    st.miniUp = s.mup;
+    for (const k of ['mini', 'keys']) { const e = $(k); if (e) e.style.display = s[k === 'keys' ? 'dock' : k] ? '' : 'none'; }
+  }
+  if (s.q) env.setQuality(s.q);
+  // 화질 자동: 4초 넘게 초당 26프레임 밑이면 한 단계 낮춘다 (올리지는 않는다)
+  let slow = 0;
+  setInterval(() => {
+    const f = window.__fps, cur = env.perf?.quality;
+    if (s.q || D.hidden || !f || st.fpsCap || cur === 'low') return void (slow = 0);
+    if (f < 26 ? ++slow < 2 : (slow = 0, 1)) return;
+    slow = 0; env.setQuality(cur === 'high' ? 'med' : 'low'); toast('⚙️ 화면이 끊겨 화질을 한 단계 낮췄습니다 (메뉴, 설정)');
+  }, 2e3);
+  apply();
+
+  function render(t = tab) {
+    tab = t;
+    for (const b of root.querySelectorAll('.ui-tabs button')) b.classList.toggle('on', b.dataset.t === t);
+    for (const b of root.querySelectorAll('.ui-body')) b.hidden = b.dataset.p !== t;
+    const p = here();
+    $('ui-where').textContent = where() || '알 수 없는 곳'; $('ui-ll').textContent = `${p.lat}, ${p.lon}`;
+    $('ui-pn').textContent = s.places.length;
+    $('ui-pl').innerHTML = s.places.map((q, i) => `<div class="ui-li"><div><b>${esc(q.n)}</b><small>${q.lat.toFixed(4)}, ${q.lon.toFixed(4)}</small></div><button type="button" class="ui-b pri" data-go="${i}">이동</button><button type="button" class="ui-b" data-rn="${i}">이름</button><button type="button" class="ui-b" data-del="${i}">삭제</button></div>`).join('');
+    root.querySelector('.ui-empty').hidden = !!s.places.length;
+    for (const g of root.querySelectorAll('.ui-seg')) for (const b of g.children) b.classList.toggle('on', b.dataset.v === String(s[g.dataset.s]));
+    $('ui-favs').innerHTML = s.places.slice(0, 6).map((q, i) => `<button type="button" class="ui-b" data-go="${i}">⭐ ${esc(q.n)}</button>`).join('');
+    for (const b of root.querySelectorAll('[data-g]')) { b.classList.toggle('on', !!s[b.dataset.g]); b.setAttribute('aria-pressed', !!s[b.dataset.g]); }
+    const r = root.querySelector('[data-r]'); r.value = s.sens; r.nextElementSibling.textContent = s.sens.toFixed(1);
+    if (t === 'help') $('ui-help').innerHTML = [...Object.values(window.__keyHelp || {}).map(([a, , rows]) => [a, rows]), ...extra]
+      .map(([a, rows]) => `<section><h4>${esc(a)}</h4>${rows.map(([l, k]) => `<div><span>${esc(l)}</span><kbd>${esc(k)}</kbd></div>`).join('')}</section>`).join('');
+  }
+
+  function savePlace() {
+    if (s.places.length >= MAXP) return toast(`내 장소는 ${MAXP}곳까지 저장됩니다`);
+    const p = here(); s.places.unshift({ n: where() || `${p.lat}, ${p.lon}`, ...p }); save(); toast('⭐ 내 장소에 저장했습니다'); render('places');
+  }
+  const ACT = {
+    save: savePlace,
+    link() {
+      const p = here(), u = `${location.origin}${location.pathname}?lat=${p.lat}&lon=${p.lon}&label=${encodeURIComponent(where())}`;
+      const fb = () => { history.replaceState(null, '', u); toast('🔗 주소창에 위치 링크를 넣었습니다. 복사해 공유하세요'); };
+      navigator.clipboard ? navigator.clipboard.writeText(u).then(() => toast('🔗 위치 링크를 복사했습니다. 열면 같은 곳에서 시작합니다'), fb) : fb();
+    },
+    unstuck() { const r = nearestRoad(P.x, P.z, 400); close(); r ? safeTeleport(r.x, r.z, '가까운 길') : toast('가까운 길을 찾지 못했습니다. 지도(M)에서 이동해 보세요'); },
+    guide() { close(); startGuide(); },
+    photo() { close(); photo(1); },
+    reset() { Object.assign(s, { ...DEF, places: s.places, guide: 1 }); save(); env.setQuality(D.body.classList.contains('mb-touch') ? 'low' : 'high'); apply(); render(); },
+  };
+
+  root.addEventListener('click', e => {
+    if (e.target === root) return close();
+    const b = e.target.closest('button'); if (!b) return;
+    const d = b.dataset, g = b.parentElement.dataset.s;
+    if (b.classList.contains('ui-x')) return close();
+    if (d.t) return render(d.t);
+    if (d.k) { close(); return press(d.k, !!d.sh); }
+    if (d.c) { close(); return $(d.c)?.click(); }
+    if (d.a) return ACT[d.a]();
+    if (d.go) { const q = s.places[+d.go], [x, z] = toXZ(q.lat, q.lon); close(); return safeTeleport(x, z, q.n, q.lat, q.lon); }
+    if (d.del) { s.places.splice(+d.del, 1); save(); return render(); }
+    if (d.g) { s[d.g] = s[d.g] ? 0 : 1; save(); apply(); return render(); }
+    if (g) { s[g] = g === 'zoom' ? +d.v : d.v; save(); if (g === 'q' && d.v) env.setQuality(d.v); apply(); return render(); }
+    if (d.rn) {
+      const q = s.places[+d.rn], inp = D.createElement('input'); inp.className = 'ui-in'; inp.value = q.n; inp.maxLength = 30;
+      b.parentElement.firstElementChild.replaceWith(inp); inp.focus(); inp.select();
+      const done = ok => { if (ok && inp.value.trim()) { q.n = inp.value.trim(); save(); } inp.onblur = null; render(); };
+      inp.onkeydown = ev => { if (ev.key === 'Enter') done(1); };
+      inp.onblur = () => done(1);
+    }
+  });
+  root.addEventListener('input', e => { if (e.target.dataset.r) { s.sens = +e.target.value; save(); apply(); render(); } });
+
+  function open(t) {
+    if (isOpen && (!t || t === tab)) return close();
+    isOpen = true; keys.clear(); D.exitPointerLock?.(); root.classList.add('open'); coach.classList.add('dim'); render(t || tab);
+  }
+  function close() { isOpen = false; root.classList.remove('open'); coach.classList.remove('dim'); }
+
+  // F1은 도움말. Esc는 마우스가 풀려 있고 다른 창이 없을 때 메뉴를 연다. 메뉴가 열린 동안 게임 키는 막는다.
+  addEventListener('keydown', e => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName);
+    if (typing && !root.contains(D.activeElement)) return;
+    if (e.code === 'F1') { e.preventDefault(); e.stopImmediatePropagation(); return open('help'); }
+    if (e.code === 'F2' || pm() && e.code === 'Escape' && !D.pointerLockElement) { e.preventDefault(); e.stopImmediatePropagation(); if (isOpen) close(); return photo(!pm()); }
+    if (pm() && e.code === 'Enter') { e.preventDefault(); return shoot(); }
+    if (e.code === 'Escape') {
+      if (isOpen) { e.stopImmediatePropagation(); return close(); }
+      if (!e.repeat && !D.pointerLockElement && !isBusy()) { e.stopImmediatePropagation(); open(); }
+    } else if (isOpen && !e.code.startsWith('F')) e.stopImmediatePropagation();
+  }, true);
+
+  // 사진 모드: UI를 모두 숨기고 화면을 PNG로 저장 (F2 켜고 끄기, Enter 찍기). 폰은 공유 시트로 사진첩에 저장
+  const pb = $('ui-photo'), pm = () => D.body.classList.contains('photo-mode');
+  function photo(on) {
+    D.body.classList.toggle('photo-mode', on);
+    const me = getPerson?.(); if (me && !on) me.visible = st.mode !== 'drive';
+    if (on) toast('📸 사진 모드: 구도를 잡고 찍기, F2나 Esc로 나가기');
+  }
+  function shoot() {
+    const c = snap(), d = new Date(), p2 = n => String(n).padStart(2, '0');
+    const name = `KO-OP_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.png`;
+    pb.classList.remove('flash'); void pb.offsetWidth; pb.classList.add('flash');
+    c.toBlob(b => {
+      if (!b) return toast('사진을 만들지 못했습니다');
+      const f = new File([b], name, { type: 'image/png' });
+      if (D.body.classList.contains('mb-touch') && navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] }).catch(() => {});
+      const a = D.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4e3);
+      toast('📸 ' + name + ' 저장');
+    }, 'image/png');
+  }
+  pb.addEventListener('click', e => {
+    const a = e.target.closest('button')?.dataset.p; if (!a) return;
+    if (a === 'shot') shoot(); else if (a === 'x') photo(0); else { const me = getPerson?.(); if (me) me.visible = !me.visible; }
+  });
+
+  // 메뉴 막대 아래 추천 단축키: 지금 상황(걷기, 운전, 비행, 역 근처)에 맞는 키 3개. 누르면 실행, ✕로 끄고 설정에서 다시 켬
+  const tipEl = $('ui-tips'), TIPS = {
+    walk: [['G', '슈트 변신 후 비행', 'KeyG'], ['F', '차 타기', 'KeyF'], ['/', '장소 검색', 'Slash']],
+    st: [['클릭', '역 안내로 승강장 보기'], ['U', '지하철 노선도', 'KeyU'], ['G', '슈트 변신 후 비행', 'KeyG']],
+    drive: [['Z', '자동 주행', 'KeyZ'], ['Shift', '부스트'], ['F', '내리기', 'KeyF']],
+    fly: [['Z', '자동 비행', 'KeyZ'], ['Shift', '최고 1000km/h'], ['G', '착지', 'KeyG']],
+  };
+  let tipK = '';
+  setInterval(() => {
+    const k = !s.tips || isOpen || pm() || coach.classList.contains('open') || D.body.classList.contains('mb-touch') || map.bigOpen || anyOpen() ? ''
+      : st.mode === 'walk' && $('seoul-metro-prompt')?.style.display === 'block' ? 'st' : TIPS[st.mode] ? st.mode : 'walk';
+    if (k === tipK) return; tipK = k; tipEl.hidden = !k; if (!k) return;
+    tipEl.innerHTML = '<span>추천</span>' + TIPS[k].map(([kb, t, c]) => `<button type="button"${c ? ` data-k="${c}"` : ' disabled'}><kbd>${kb}</kbd>${t}</button>`).join('') + '<button type="button" class="x" aria-label="추천 단축키 끄기">✕</button>';
+  }, 400);
+  tipEl.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; b.blur();
+    if (b.classList.contains('x')) { s.tips = 0; tipK = ''; tipEl.hidden = true; save(); render(); return toast('추천 단축키를 껐습니다. 메뉴, 설정에서 다시 켤 수 있어요'); }
+    if (b.dataset.k) press(b.dataset.k);
+  });
+
+  // 시작 화면의 이어하기용 지난 위치
+  setInterval(() => { if (!D.hidden) sv(LP, { ...here(), n: where() }); }, 15e3);
+
+  // 첫 방문 가이드: 해당 행동을 하면 다음 단계, 25초가 지나도 넘어간다
+  let tm = 0;
+  function startGuide() {
+    clearInterval(tm);
+    const p0 = [P.x, P.z, st.camYaw + st.camPitch], steps = [...$('uc-steps').children], dots = coach.querySelectorAll('.uc-dots i');
+    const DONE = [
+      () => Math.hypot(P.x - p0[0], P.z - p0[1]) > 8, () => Math.abs(st.camYaw + st.camPitch - p0[2]) > .8,
+      () => st.mode !== 'walk', () => map.bigOpen || anyOpen(), () => isOpen,
+    ];
+    let i = 0, t = 0;
+    const show = () => { steps.forEach((e, k) => { e.hidden = k !== i; dots[k].className = k < i ? 'ok' : k === i ? 'on' : ''; }); $('uc-n').textContent = `${i + 1}/${steps.length}`; };
+    const end = () => { clearInterval(tm); coach.classList.remove('open'); s.guide = 1; save(); };
+    coach.querySelector('button').onclick = end;
+    coach.classList.add('open'); show();
+    tm = setInterval(() => {
+      if (!DONE[i]() && (t += .25) < 25) return;
+      coach.classList.add('pass'); setTimeout(() => coach.classList.remove('pass'), 450);
+      if (++i >= steps.length) { toast('준비 끝! 즐거운 여행 되세요'); return end(); }
+      t = 0; show();
+    }, 250);
+  }
+  if (!s.guide) setTimeout(startGuide, 1500);
+
+  return {
+    open, close, startGuide, settings: s, photo,
+    get isOpen() { return isOpen; },
+    addHelp(title, rows) { extra.push([title, rows]); if (isOpen && tab === 'help') render(); },
+    addBusy: fn => busy.push(fn),
+  };
+}

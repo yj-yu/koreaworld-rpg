@@ -1,0 +1,65 @@
+name: Quality Gate CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Many threads and the asset loop push to main every few minutes, and each run takes 30 to 45 min.
+# Without this, dozens of runs held every runner and Pages deploys waited in the queue.
+# main: one run at a time, a newer push replaces the waiting one (the running one finishes, so main still gets results).
+# PR branches: a new push cancels the older run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    # 브라우저 게이트가 멈추면 기본 6시간 동안 main CI가 막힌다. swiftshader에서 비행 계측이 길어져(고도 210 m 장면 약 460만 삼각형) 정상 실행이 45~70분.
+    timeout-minutes: 110
+    env:
+      NODE_OPTIONS: --max-old-space-size=2048
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: No committed git conflict markers
+        run: node scripts/check-conflict-markers.mjs
+      - run: npm ci --no-audit --no-fund
+      - name: Validate open-source community contributions & sync
+        run: node scripts/contrib.mjs check --sync
+      - name: Audit zero conflicts across 25-gu chunks
+        run: node scripts/audit-conflicts.mjs
+      - name: Build production bundle & verify gzip budgets
+        run: npm run perf:quick
+      - name: Setup Playwright for boot smoke and browser performance gate
+        run: |
+          python3 -m venv /tmp/pw-venv
+          /tmp/pw-venv/bin/pip install --no-cache-dir playwright
+          if [ ! -x /usr/bin/google-chrome ]; then
+            /tmp/pw-venv/bin/playwright install chromium
+          fi
+          echo "/tmp/pw-venv/bin" >> "$GITHUB_PATH"
+      - name: Boot smoke (start game, 7 s, finite position, zero console errors)
+        run: npm run smoke
+      - name: Run Node regression tests in order
+        shell: bash
+        run: |
+          for test in tests/*.mjs; do
+            case "$test" in
+              tests/asset-audit.mjs|tests/perf-budget.mjs) continue ;;
+            esac
+            printf 'Running %s\n' "$test"
+            node "$test"
+          done
+      - name: Run browser performance & Zero-Hitch gate
+        timeout-minutes: 85
+        run: npm run perf

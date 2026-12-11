@@ -1,0 +1,105 @@
+// R03 서울 버스정류장 쉘터 + BIS 안내판, traffic busStops(실제 서울 정류장, Overture ODbL; 로드 전 역,구청 임시 53곳) 연동 보도 정렬, 추가 Draw Call ≤ 2
+import * as THREE from '../three-ns.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops } from './bus-stop-placement.js';
+import { placeBoulevardTrees } from './sidewalk-props-placement.js';
+import { loadStreetTrees } from '../street-trees.js';
+import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolMat, colorPart, getTrafficMeta, patchShader } from './streetlights.js';
+
+export { stopAnchors, placeBusStops };
+
+const MAX_SHELTERS = 160; // 반경 420 m 안 간선 정류장 상한 (도심 최대 약 60곳)
+const POOL_SCALE = [SHELTER_LEN * 0.45, SHELTER_DEPTH * 0.4];
+const POOL_PTS = [-1, 0, 1].flatMap(u => [-1, 0, 1].map(v => [u, v]));
+
+function buildShelterGeometry() {
+  const TM = getTrafficMeta();
+  if (!TM.shelterSpecs) return new THREE.BoxGeometry(1, 1, 1);
+  const PAL = TM.shelterPal, H = 2.62, sz = -SHELTER_DEPTH / 2 + SIGN_DV;
+  const parts = [
+    [[0, SHELTER_LEN + .3, .12, H + .05, 3], ...(TM.roofRibs || [])].map(([x, w, h, y, ci]) => colorPart(new THREE.BoxGeometry(w, h, SHELTER_DEPTH + .35).rotateX(-.05), x, y, -.1, PAL[ci], 0)),
+    colorPart(new THREE.CylinderGeometry(0.045, 0.055, 3.4, 8), SIGN_DX, 1.25, sz, PAL[1], 0),
+    ...TM.shelterSpecs.map(([w, h, d, x, y, z, ci, k]) => colorPart(new THREE.BoxGeometry(w, h, d), x, y, z, PAL[ci], k)),
+  ].flat();
+  const merged = mergeGeometries(parts, false);
+  parts.forEach(g => g.dispose());
+  return merged;
+}
+
+function buildShelterMaterial(uGlow, uTime) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.45 });
+  mat.onBeforeCompile = s => {
+    const TM = getTrafficMeta();
+    if (!TM.shelterVert) return;
+    s.uniforms.uGlow = uGlow; s.uniforms.uTime = uTime;
+    s.vertexShader = patchShader(s.vertexShader, [['common', TM.shelterVert[0]], ['begin_vertex', TM.shelterVert[1]]]);
+    s.fragmentShader = patchShader(s.fragmentShader, TM.shelterFrag.map((v, i) => [['common', 'roughnessmap_fragment', 'metalnessmap_fragment', 'emissivemap_fragment', 'color_fragment'][i], v]));
+  };
+  return mat;
+}
+
+export function createBusStops({ scene, manifest, graph, heightAt, coverAt, streamer, coll, isLowSpec, streetlights = null }) {
+  streamer.setTreePlacer?.(placeBoulevardTrees);
+  loadStreetTrees(manifest?.streetTreesUrl || 'data/seoul-street-trees.bin').then(g => g && streamer.setTreeGrid?.(g));
+  let anchors = stopAnchors(graph), anchorVersion = graph?.busStopsVersion || 0;
+  const maxCount = MAX_SHELTERS;
+  const uGlow = { value: 0 }, uTime = { value: 0 };
+  const geo = buildShelterGeometry(), mat = buildShelterMaterial(uGlow, uTime);
+  const shelters = new THREE.InstancedMesh(geo, mat, maxCount);
+  shelters.name = 'bus-stops'; shelters.count = 0; shelters.receiveShadow = true;
+  shelters.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const TM = getTrafficMeta();
+  const poolMat = makePoolMat(uGlow, TM.canopyLed || [1, 0.9, 0.78], TM.busPoolFrag);
+  const { poolGeo, pools } = makePoolMesh(maxCount, poolMat, 'bus-stop-pools');
+  scene.add(shelters, pools);
+
+  const matrix = new THREE.Matrix4();
+  const isBlocked = createPropBlocker({ manifest, streamer, coll }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
+  let bx, bz, lastCommit, lastLampVersion, placed = [], sinceRebuild = Infinity, disposed = false, radius = 0;
+
+  function rebuild(x, z, lowSpec) {
+    placed = placeBusStops({ anchors, roads: streamer.roadWaysAround(x, z, radius + 60), cx: x, cz: z, R: radius, heightAt, coverAt, isBlocked, avoid: streetlights?.lamps || [] });
+    if (placed.length > maxCount) placed.length = maxCount;
+    let poolCount = 0;
+    placed.forEach((p, i) => {
+      shelters.setMatrixAt(i, matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z));
+      const pm = lowSpec ? null : tiltPool(p.x, p.z, p.yaw, 1, SIDEWALK_LIFT[p.c], POOL_SCALE[0], POOL_SCALE[1], POOL_PTS, 0.08, 0.03);
+      if (pm) pools.setMatrixAt(poolCount++, pm);
+    });
+    shelters.count = placed.length; pools.count = poolCount;
+    shelters.instanceMatrix.needsUpdate = pools.instanceMatrix.needsUpdate = true;
+    shelters.computeBoundingSphere(); pools.computeBoundingSphere();
+    streamer.setTreeAvoid?.(placed);
+    bx = x; bz = z;
+  }
+
+  function update(dt, p, tod) {
+    if (disposed || !p) return;
+    const lowSpec = isLowSpec(), nextRadius = lowSpec ? 280 : 420;
+    const commit = streamer.committedCount, lampVersion = streetlights?.version;
+    sinceRebuild += dt;
+    if ((graph?.busStopsVersion || 0) !== anchorVersion) { anchorVersion = graph.busStopsVersion; anchors = stopAnchors(graph); bx = Infinity; }
+    if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 110) || lampVersion !== lastLampVersion || (commit !== lastCommit && sinceRebuild >= 0.5))) {
+      lastCommit = commit; lastLampVersion = lampVersion; sinceRebuild = 0; radius = nextRadius;
+      rebuild(p.x, p.z, lowSpec);
+    }
+    uTime.value += dt;
+    stepTodGlow(uGlow, tod, dt);
+    shelters.visible = shelters.count > 0;
+    pools.visible = pools.count > 0 && uGlow.value > 0.01;
+  }
+
+  return {
+    shelters, pools, update,
+    get stops() { return placed; },
+    get anchors() { return anchors.length; },
+    get glow() { return uGlow.value; },
+    dispose() {
+      if (disposed) return;
+      disposed = true; scene.remove(shelters, pools);
+      for (const o of [shelters, pools, geo, poolGeo, mat, poolMat]) o.dispose();
+      shelters.count = pools.count = 0; shelters.visible = pools.visible = false;
+      placed = []; streamer.setTreeAvoid?.([]);
+    },
+  };
+}

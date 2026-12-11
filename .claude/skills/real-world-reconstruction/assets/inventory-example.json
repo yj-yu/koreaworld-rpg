@@ -1,0 +1,10 @@
+[
+  {"id":"bldg:main","kind":"building","revision":"scene-v1"},
+  {"id":"annex:east","kind":"annex","revision":"scene-v1"},
+  {"id":"passage:court","kind":"passage","revision":"scene-v1"},
+  {"id":"road:gate-junction","kind":"road","revision":"scene-v1"},
+  {"id":"crossing:gate","kind":"crossing","revision":"scene-v1"},
+  {"id":"trail:ridge","kind":"trail","revision":"scene-v1"},
+  {"id":"landmark:gate","kind":"landmark","revision":"scene-v1"},
+  {"id":"terrain:west","kind":"terrain","revision":"scene-v1"}
+]

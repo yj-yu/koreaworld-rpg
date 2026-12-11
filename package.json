@@ -1,0 +1,70 @@
+{
+  "name": "koreaworld-rpg",
+  "version": "0.1.0",
+  "description": "Seoul & Korea 3D Open-World RPG, 서울 25개 자치구 초정밀 3D + 수도권,전국 실시간 스트리밍 오픈소스 월드",
+  "main": "index.js",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yj-yu/koreaworld-rpg.git"
+  },
+  "homepage": "https://github.com/yj-yu/koreaworld-rpg#readme",
+  "bugs": {
+    "url": "https://github.com/yj-yu/koreaworld-rpg/issues"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "build:pages-r2": "SPLIT_R2_ASSETS=1 vite build",
+    "deploy:r2": "node scripts/r2-deploy.mjs",
+    "deploy:r2:dry": "node scripts/r2-deploy.mjs --dry-run",
+    "preview": "vite preview",
+    "data": "node scripts/fetch-osm.mjs && node scripts/fetch-terrain.mjs && node scripts/fetch-overture.mjs && node scripts/build-data.mjs && node scripts/audit-conflicts.mjs --fix && node scripts/audit-conflicts.mjs && node scripts/build-chunks.mjs",
+    "build-data": "node scripts/build-data.mjs && node scripts/audit-conflicts.mjs --fix && node scripts/audit-conflicts.mjs && node scripts/build-chunks.mjs",
+    "build-chunks": "node scripts/build-chunks.mjs",
+    "fetch-corridor": "node scripts/fetch-seoul-corridor.mjs",
+    "fetch-vworld": "node scripts/fetch-vworld.mjs",
+    "import-vworld-shp": "node scripts/import-vworld-shp.mjs",
+    "build-korea-buildings": "node scripts/build-korea-buildings.mjs",
+    "fetch-shops": "node scripts/fetch-shops.mjs",
+    "fetch-seoul-open": "node scripts/fetch-seoul-open.mjs",
+    "check-apis": "node scripts/check-apis.mjs",
+    "perf:quick": "npm run build && node tests/perf-budget.mjs --static-only",
+    "perf": "node tests/perf-budget.mjs",
+    "smoke": "node scripts/boot-smoke.mjs",
+    "audit:assets": "node tests/asset-audit.mjs",
+    "test:han-bridges": "node tests/han-bridges.mjs",
+    "build-han-bridges": "node scripts/build-han-bridges.mjs",
+    "contrib:new": "node scripts/contrib.mjs new",
+    "contrib:build": "node scripts/contrib.mjs build",
+    "contrib:check": "node scripts/contrib.mjs check --sync",
+    "test:oss": "node scripts/contrib.mjs check --sync && node tests/community-oss.mjs && node tests/data-contracts.mjs",
+    "sim": "node --max-old-space-size=12000 research/seoulsim/run.mjs",
+    "sim:experiments": "node --max-old-space-size=12000 research/seoulsim/experiments.mjs"
+  },
+  "keywords": [
+    "seoul",
+    "korea",
+    "3d",
+    "open-world",
+    "threejs",
+    "webgl",
+    "openstreetmap",
+    "digital-twin",
+    "social-simulation"
+  ],
+  "author": "Youngjae Yu & SeoulWorld Contributors",
+  "license": "MIT",
+  "type": "module",
+  "dependencies": {
+    "pngjs": "^7.0.0",
+    "three": "^0.187.0",
+    "vite": "^8.4.1"
+  },
+  "devDependencies": {
+    "@duckdb/node-api": "^2.0.1-r.1",
+    "@gltf-transform/cli": "^4.5.1",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "gltfpack": "^0.24.0"
+  }
+}

@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>KO-OP 한국: Korean Openworld Opensource Project</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='13' fill='white' font-family='sans-serif' font-weight='900'%3EKO%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" />
+  <style>
+    :root {
+      --bg-glass: linear-gradient(168deg, rgba(14, 18, 26, .78), rgba(8, 11, 17, .68));
+      --bg-panel: rgba(10, 13, 20, .86);
+      --line: rgba(255, 255, 255, .11);
+      --line-hi: rgba(255, 255, 255, .22);
+      --ink: #f8fafc;
+      --ink-2: #cbd5e1;
+      --ink-3: #8a99ad;
+      --accent: #38bdf8;
+      --shadow: 0 12px 34px rgba(0, 0, 0, .44), inset 0 1px 0 rgba(255, 255, 255, .09);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #080b10; font-family: Pretendard, system-ui, -apple-system, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+    canvas#c { display: block; width: 100%; height: 100%; }
+    .glass { background: var(--bg-glass); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); }
+
+    /* Location Plate (Top-Left) */
+    #hud { position: fixed; top: 12px; left: 12px; padding: 10px 14px 10px 16px; width: 228px; max-width: 228px; font-size: 12.5px; line-height: 1.45; pointer-events: none; z-index: 5; border-radius: 10px; overflow: hidden; }
+    #hud::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 2.5px; border-radius: 2px; background: linear-gradient(180deg, #f8fafc, rgba(248, 250, 252, .18)); }
+    #hud .t { font-weight: 700; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+    #hud .where { font-size: 17.5px; font-weight: 800; letter-spacing: -.03em; margin-top: 2px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #hud .sub { color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    #hud .mode { display: inline-flex; align-items: center; padding: 1.5px 7px; border-radius: 5px; background: rgba(248, 250, 252, .14); border: 1px solid rgba(255, 255, 255, .18); color: #fff; font-weight: 700; font-size: 11px; letter-spacing: .02em; margin-right: 7px; }
+
+    #perf { position: fixed; top: 116px; left: 12px; padding: 8px 11px; max-width: 228px; font-size: 11px; line-height: 1.5; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; color: #a7f3d0; display: none; pointer-events: none; z-index: 5; }
+    #speed { position: fixed; right: 248px; bottom: 20px; font-size: 36px; font-weight: 900; letter-spacing: -.04em; font-variant-numeric: tabular-nums; text-shadow: 0 4px 18px rgba(0, 0, 0, .75); display: none; z-index: 5; }
+    #speed small { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin-left: 4px; }
+
+    /* Radar Minimap (Bottom-Right) */
+    #mini { position: fixed; right: 16px; bottom: 16px; width: 212px; height: 212px; border-radius: 50%; overflow: hidden; border: 2px solid rgba(255, 255, 255, .24); box-shadow: 0 0 0 4px rgba(8, 11, 17, .64), 0 14px 36px rgba(0, 0, 0, .58); z-index: 5; }
+    #mini::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; box-shadow: inset 0 0 22px rgba(8, 11, 18, .48), inset 0 0 0 1px rgba(255, 255, 255, .18); }
+    #mini canvas { width: 100%; height: 100%; display: block; }
+
+    /* Categorized AAA Quick-Action Dock & Sub-Menu (Bottom-Left) */
+    #keys { position: fixed; left: 12px; bottom: 12px; padding: 4px; display: flex; align-items: center; gap: 3px; border-radius: 11px; background: rgba(10, 13, 20, .76); border: 1px solid var(--line); z-index: 7; user-select: none; }
+    #keys .k-tab { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 7px; font-size: 11.5px; font-weight: 700; letter-spacing: -.01em; color: var(--ink-2); transition: background .14s ease, color .14s ease; white-space: nowrap; }
+    #keys .k-tab:hover { background: rgba(255, 255, 255, .1); color: #fff; }
+    #keys .k-tab.on { background: #f8fafc; color: #090d14; }
+    #keys .k-hint { padding: 0 9px 0 7px; margin-left: 3px; border-left: 1px solid rgba(255, 255, 255, .1); font-size: 10.5px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+    #keys .k-hint b { font: 700 9.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1.5px 4.5px; border-radius: 4px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); border-bottom-width: 2px; color: #f8fafc; }
+    #keys-pop { position: absolute; left: 0; bottom: calc(100% + 8px); width: 348px; max-width: calc(100vw - 24px); padding: 12px; border-radius: 12px; background: rgba(9, 12, 19, .96); backdrop-filter: blur(20px) saturate(145%); -webkit-backdrop-filter: blur(20px) saturate(145%); border: 1px solid rgba(255, 255, 255, .15); box-shadow: 0 18px 46px rgba(0, 0, 0, .68), inset 0 1px 0 rgba(255, 255, 255, .1); display: none; flex-direction: column; gap: 9px; z-index: 9; }
+    #keys-pop.open { display: flex; }
+    .kp-hd { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; border-bottom: 1px solid rgba(255, 255, 255, .09); }
+    .kp-hd strong { font-size: 13px; font-weight: 800; letter-spacing: -.02em; color: #fff; }
+    .kp-hd small { font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+    .kp-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .kp-item { all: unset; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 8px; background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .08); color: var(--ink-2); font-size: 11.5px; font-weight: 700; transition: background .14s, border-color .14s, color .14s, transform .12s; }
+    .kp-item:hover { background: rgba(255, 255, 255, .12); border-color: rgba(255, 255, 255, .24); color: #fff; transform: translateY(-1px); }
+    .kp-item:active { transform: translateY(0); }
+    .kp-item.info { cursor: default; opacity: .82; }
+    .kp-item.info:hover { transform: none; background: rgba(255, 255, 255, .045); border-color: rgba(255, 255, 255, .08); color: var(--ink-2); }
+    .kp-item kbd { font: 700 9.5px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 5px; border-radius: 4px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .18); border-bottom-width: 2px; color: #f8fafc; white-space: nowrap; }
+
+    /* Big World Map Modal */
+    #bigmap { position: fixed; inset: 0; background: rgba(6, 9, 15, .86); backdrop-filter: blur(12px); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 12px; z-index: 8; }
+    #bigmap canvas { max-width: 94vw; max-height: 78vh; border-radius: 12px; border: 1px solid var(--line); cursor: crosshair; box-shadow: 0 20px 60px rgba(0, 0, 0, .7); }
+    #bigmap .hint { font-size: 12.5px; color: var(--ink-3); letter-spacing: .01em; }
+    #map-search-bar { display: flex; gap: 6px; align-items: center; width: min(760px, 93vw); flex-wrap: wrap; justify-content: center; }
+    #map-search-bar input { flex: 1; min-width: 220px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-hi); background: rgba(12, 16, 25, .92); color: #fff; font: 600 13px Pretendard, sans-serif; outline: none; transition: border-color .15s; }
+    #map-search-bar input:focus { border-color: rgba(255, 255, 255, .45); }
+    #map-search-bar .mp-b { all: unset; cursor: pointer; padding: 7px 12px; border-radius: 8px; font: 700 12px Pretendard, sans-serif; white-space: nowrap; text-decoration: none; color: #f8fafc; background: rgba(255, 255, 255, .1); border: 1px solid var(--line); transition: background .15s, border-color .15s; }
+    #map-search-bar .mp-b:hover { background: rgba(255, 255, 255, .18); border-color: var(--line-hi); }
+    #map-search-bar .mp-nv { background: rgba(3, 199, 90, .16); border-color: rgba(3, 199, 90, .38); color: #86efac; }
+    #map-search-bar .mp-kk { background: rgba(254, 229, 0, .14); border-color: rgba(254, 229, 0, .35); color: #fef08a; }
+    #map-chips { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; width: 100%; min-height: 26px; }
+    #map-chips button { all: unset; cursor: pointer; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700; background: rgba(255, 255, 255, .08); border: 1px solid var(--line); color: var(--ink-2); transition: background .15s, color .15s; }
+    #map-chips button:hover { background: rgba(255, 255, 255, .16); color: #fff; }
+
+    /* Fast-Travel Rail (Top-Right) */
+    #jump { display: none !important; }
+
+    /* Cinematic AAA Loading / Title Screen */
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: radial-gradient(ellipse 75% 58% at 50% 38%, rgba(30, 48, 76, .42), rgba(7, 10, 16, .98) 72%), linear-gradient(180deg, #0b1019 0%, #06080d 100%); z-index: 10; }
+    #loading::before { content: ""; position: absolute; inset: 24px; border: 1px solid rgba(255, 255, 255, .06); border-radius: 4px; pointer-events: none; }
+    #loading .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; color: rgba(148, 163, 184, .82); }
+    #loading h1 { margin: 0; font-size: clamp(34px, 4.8vw, 54px); font-weight: 900; letter-spacing: -.04em; line-height: 1.08; color: #f8fafc; text-shadow: 0 8px 36px rgba(0, 0, 0, .55); }
+    #loading .slogan { font-size: 14px; font-weight: 600; color: var(--ink-2); letter-spacing: -.01em; max-width: 520px; text-align: center; }
+    #ld-src { max-width: 760px; margin-top: 6px; padding: 0 32px; text-align: center; font-size: 10px; line-height: 1.45; color: rgba(148, 163, 184, .5); }
+    #loading .vision { word-break: keep-all; margin-top: -6px; font-size: 12.5px; font-weight: 500; color: rgba(148, 163, 184, .9); letter-spacing: -.01em; max-width: 520px; }
+    #loading .rule { width: 48px; height: 2px; background: rgba(255, 255, 255, .28); }
+    #loading p { margin: 0; font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
+@media (max-width: 480px) { #loading { padding: 0 36px; box-sizing: border-box; text-align: center; } #loading .eyebrow { font-size: 10px; letter-spacing: .12em; } #loading .slogan { font-size: 12.5px; } #loading .vision { font-size: 11.5px; } #ld-src { display: none; } #loading p { font-size: 12px; } } /* [UX-HUD] 세로 폰에서 문구가 테두리(24px 안쪽) 밖으로 나가던 문제 */
+
+    .ld-wrap { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(280px, 420px) minmax(250px, 310px); align-items: center; gap: clamp(24px, 4vw, 56px); max-width: min(860px, 92vw); }
+    .ld-info { display: flex; flex-direction: column; align-items: flex-start; gap: 13px; text-align: left; }
+    .ld-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 11px; border-radius: 8px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .11); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+    .ld-pick b { color: #fff; font-weight: 800; }
+    .ld-pick button { all: unset; cursor: pointer; padding: 2px 8px; border-radius: 5px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .14); color: var(--ink-2); font-size: 10.5px; font-weight: 700; transition: background .14s, color .14s; }
+    .ld-pick button:hover { background: rgba(255, 255, 255, .2); color: #fff; }
+    #ld-rst { display: none; }
+    #ld-gps { color: #7dd3fc; border-color: rgba(56, 189, 248, .32); background: rgba(56, 189, 248, .12); }
+    #ld-gps:hover { background: rgba(56, 189, 248, .24); color: #e0f2fe; }
+    .ld-map { position: relative; padding: 14px 14px 10px; border-radius: 14px; background: rgba(12, 17, 27, .74); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 20px 54px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .09); display: flex; flex-direction: column; gap: 8px; }
+    .ld-map-hd { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+    .ld-map-hd span:last-child { color: var(--ink-2); letter-spacing: 0; text-transform: none; font-weight: 600; }
+    #kr-svg { width: 100%; height: auto; max-height: 320px; display: block; cursor: crosshair; user-select: none; }
+    #kr-svg .land { fill: rgba(248, 250, 252, .085); stroke: rgba(248, 250, 252, .34); stroke-width: 2.2; stroke-linejoin: round; transition: fill .15s; }
+    #kr-svg:hover .land { fill: rgba(248, 250, 252, .12); }
+    #kr-svg .grid { stroke: rgba(255, 255, 255, .05); stroke-width: 1; }
+    #kr-svg .pin { cursor: pointer; }
+    #kr-svg .pin circle { fill: rgba(248, 250, 252, .72); stroke: rgba(8, 11, 17, .9); stroke-width: 2; transition: r .12s, fill .12s; }
+    #kr-svg .pin:hover circle { fill: #38bdf8; }
+    #kr-svg .pin text { fill: rgba(226, 232, 240, .82); font: 700 15px Pretendard, sans-serif; pointer-events: none; paint-order: stroke; stroke: rgba(8, 11, 17, .88); stroke-width: 4px; }
+    #kr-reticle circle.pulse { fill: none; stroke: #38bdf8; stroke-width: 3; opacity: .85; animation: krPulse 1.6s ease-out infinite; transform-origin: center; transform-box: fill-box; }
+    #kr-reticle circle.dot { fill: #38bdf8; stroke: #fff; stroke-width: 3; }
+    @keyframes krPulse { 0% { transform: scale(.7); opacity: .95; } 100% { transform: scale(2.3); opacity: 0; } }
+    @media (max-width: 760px) {
+      .ld-wrap { grid-template-columns: 1fr; gap: 14px; max-height: calc(100vh - 56px); overflow: auto; }
+      .ld-info { align-items: center; text-align: center; }
+      #kr-svg { max-height: 210px; }
+    }
+    #ld-tip { min-height: 38px; max-width: 420px; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); transition: opacity .35s; }
+    #ld-tip b { color: #fff; font-weight: 800; margin-right: 6px; }
+    #ld-tip kbd { font: 700 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .18); color: #f8fafc; }
+    #bar { width: min(320px, 76vw); height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+    #bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, rgba(248, 250, 252, .45), #f8fafc); transition: width .22s ease; }
+    #start { all: unset; cursor: pointer; margin-top: 6px; padding: 13px 40px; border-radius: 6px; background: #f8fafc; color: #090d14; font-weight: 800; font-size: 15px; letter-spacing: .04em; display: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .4); transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
+    #start:hover { background: #fff; transform: translateY(-1px); box-shadow: 0 14px 36px rgba(0, 0, 0, .55), 0 0 24px rgba(255, 255, 255, .22); }
+
+    #toast { position: fixed; top: 18%; left: 50%; transform: translateX(-50%); padding: 9px 18px; font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; opacity: 0; transition: opacity .22s ease; pointer-events: none; z-index: 14; }
+    #credit { position: fixed; right: 16px; bottom: 236px; font-size: 9.5px; line-height: 1.32; color: rgba(226, 232, 240, .48); text-align: right; text-shadow: 0 1px 4px rgba(0, 0, 0, .85); pointer-events: none; z-index: 5; }
+
+    /* Unified Top Command Dock */
+    #topbar { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 12px; background: rgba(10, 13, 20, .72); backdrop-filter: blur(18px) saturate(140%); -webkit-backdrop-filter: blur(18px) saturate(140%); border: 1px solid var(--line); box-shadow: var(--shadow); z-index: 6; white-space: nowrap; }
+    #topbar button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 6px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 700; letter-spacing: -.01em; color: var(--ink-2); transition: background .15s ease, color .15s ease; white-space: nowrap; }
+    #topbar button:hover { background: rgba(255, 255, 255, .12); color: #fff; }
+    #topbar button kbd { font: 700 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4.5px; border-radius: 4px; background: rgba(255, 255, 255, .09); border: 1px solid rgba(255, 255, 255, .12); color: var(--ink-3); }
+    #topbar button:hover kbd { color: #fff; border-color: rgba(255, 255, 255, .28); }
+    #search-btn { background: rgba(255, 255, 255, .11) !important; color: #fff !important; }
+    #search-btn:hover { background: rgba(255, 255, 255, .2) !important; }
+
+    @media (max-width: 1120px), (max-height: 600px) {
+      #hud { width: 170px; max-width: 170px; padding: 6px 8px 6px 11px; font-size: 11px; top: 8px; left: 8px; }
+      #hud .t { font-size: 9px; }
+      #hud .where { font-size: 13.5px; }
+      #perf { top: 92px; left: 8px; max-width: 170px; font-size: 10px; }
+      #topbar { top: 8px; padding: 2.5px; gap: 1px; left: calc(50% - 4px); border-radius: 9px; }
+      #topbar button { padding: 3.5px 5.5px; font-size: 9.5px; gap: 3px; }
+      #topbar button kbd { display: none; }
+      #mini { width: 158px; height: 158px; right: 10px; bottom: 10px; }
+      #credit { right: 10px; bottom: 176px; font-size: 8.5px; line-height: 1.25; max-width: 280px; }
+      #keys { left: 8px; bottom: 8px; padding: 3px; gap: 2px; }
+      #keys .k-tab { padding: 4px 7.5px; font-size: 10px; }
+      #keys .k-hint { display: none; }
+      #speed { right: 180px; bottom: 14px; font-size: 26px; }
+    }
+
+    /* Garage Modal */
+    #garage { position: fixed; inset: 0; background: rgba(6, 9, 15, .82); backdrop-filter: blur(10px); display: none; align-items: center; justify-content: center; z-index: 9; }
+    #garage .panel { width: min(660px, 92vw); max-height: 82vh; padding: 20px; display: flex; flex-direction: column; gap: 14px; background: var(--bg-panel); border-color: var(--line-hi); }
+    #garage .ghdr { display: flex; justify-content: space-between; align-items: center; font-size: 17px; font-weight: 800; letter-spacing: -.02em; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+    #garage .ghdr button { all: unset; cursor: pointer; padding: 5px 11px; border-radius: 7px; background: rgba(255, 255, 255, .09); border: 1px solid var(--line); font-size: 12px; font-weight: 700; color: var(--ink-2); transition: background .15s, color .15s; }
+    #garage .ghdr button:hover { background: rgba(255, 255, 255, .18); color: #fff; }
+    #garage .g-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(248px, 1fr)); gap: 8px; overflow: auto; padding-right: 4px; }
+    #garage .g-list button { all: unset; cursor: pointer; display: flex; gap: 11px; align-items: center; padding: 10px 12px; border-radius: 10px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .08); transition: background .15s, border-color .15s, transform .15s; }
+    #garage .g-list button:hover { background: rgba(255, 255, 255, .09); border-color: var(--line-hi); transform: translateY(-1px); }
+    #garage .g-list button.active { background: rgba(248, 250, 252, .14); border-color: rgba(255, 255, 255, .48); }
+    #garage .g-list .ico { font-size: 21px; flex: none; }
+    #garage .g-list .nm { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    #garage .g-list .nm b { font-size: 13.5px; color: #fff; }
+    #garage .g-list .nm small { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #cross { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255, 255, 255, .75); box-shadow: 0 0 6px rgba(0, 0, 0, .8); display: none; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="topbar">
+    <button id="menu-btn" title="메뉴: 설정, 도움말, 내 장소 (Esc)">☰ 메뉴 <kbd>Esc</kbd></button>
+    <button id="search-btn" title="장소,초성,네이버/카카오 지도 URL 검색 (/)">검색 <kbd>/</kbd></button>
+    <button id="fleet-btn">차고 <kbd>V</kbd></button>
+    <button id="race-btn">레이싱 <kbd>Y</kbd></button>
+    <button id="quest-btn">퀘스트 <kbd>J</kbd></button>
+    <button id="npc-btn">AI 시민</button>
+    <button id="net-btn">온라인</button>
+    <button id="hub-btn">허브</button>
+    <button id="phone-btn" title="스마트폰: 지도, 지하철, 버스, 따릉이, 택시, 알바, 카메라 (I)">폰 <kbd>I</kbd></button>
+    <button id="oss-btn" title="내 동네 건물색,3D 간판,명소,캠퍼스 오픈소스 참여 (O)">참여 <kbd>O</kbd></button>
+  </div>
+  <div id="mb-top"><button type="button" id="mb-menu" aria-label="메뉴">☰</button><button type="button" id="mb-search" aria-label="장소 검색">🔍</button><button type="button" id="mb-phone" aria-label="스마트폰">📱</button></div>
+  <div id="hud" class="glass">
+    <div class="t">KO-OP / KOREA 3D</div>
+    <div class="where" id="where">-</div>
+    <div class="sub" id="near"></div>
+    <div class="sub"><span class="mode" id="mode">걷기</span><span id="alt"></span></div>
+  </div>
+  <div id="perf" class="glass"></div>
+  <div id="speed"><span id="spd">0</span><small>km/h</small></div>
+  <div id="mini"><canvas id="minic" width="460" height="460"></canvas></div>
+  <div id="credit" hidden>지도 © OpenStreetMap 기여자 (ODbL), 고도 AWS Terrain Tiles, 토지피복 ESA WorldCover 2021 (CC BY 4.0), 재질 Poly Haven (CC0)<br />건물 바닥 보강 © Overture Maps Foundation (ODbL), 공공데이터 서울 열린데이터광장, 행정안전부, 소상공인시장진흥공단 (공공누리 제1유형), 시민 특성 NVIDIA Nemotron-Personas-Korea (CC BY 4.0), 오픈소스 MIT</div>
+  <div id="keys" class="glass">
+    <div id="keys-pop"></div>
+    <button type="button" class="k-tab" data-cat="move">이동</button>
+    <button type="button" class="k-tab" data-cat="fly">비행</button>
+    <button type="button" class="k-tab" data-cat="world">탐험</button>
+    <button type="button" class="k-tab" data-cat="env">환경</button>
+    <button type="button" class="k-tab" data-cat="ctrl">조작</button>
+    <span class="k-hint"><b>WASD</b>이동 <b>Space</b>점프 <b>H</b>숨김</span>
+  </div>
+  <div id="jump" class="glass"></div>
+  <div id="cross"></div>
+  <div id="garage"><div class="panel glass"><div class="ghdr"><span>🚗 서울 차고, 항공 플릿 (T22)</span><button id="garage-close">닫기 (V/Esc)</button></div><div class="g-list"></div></div></div>
+  <div id="bigmap">
+    <div id="map-search-bar">
+      <span id="map-scopes" style="display:inline-flex;gap:4px">
+        <button type="button" class="mp-b mp-s" data-sc="seoul" style="background:rgba(37,99,235,.85)">서울</button>
+        <button type="button" class="mp-b mp-s" data-sc="metro" style="background:rgba(15,23,42,.78)">수도권</button>
+        <button type="button" class="mp-b mp-s" data-sc="korea" style="background:rgba(15,23,42,.78)">전국</button>
+      </span>
+      <input id="map-inp" type="search" placeholder="서울,수도권,전국 장소,초성(ㅍㄱㅇ, ㅎㅇㄷ), 네이버/카카오 URL 입력 후 Enter" />
+      <button id="map-sp" type="button" class="mp-b">🔍 검색 (/)</button>
+      <a id="map-nv" class="mp-b mp-nv" target="_blank" rel="noopener noreferrer">🗺️ 네이버 지도</a>
+      <a id="map-kk" class="mp-b mp-kk" target="_blank" rel="noopener noreferrer">📍 카카오맵</a>
+      <div id="map-chips"></div>
+    </div>
+    <canvas id="bigc"></canvas><div class="hint">서울, 수도권, 전국 어디든 누르면 실시간 스트리밍 이동, 휠 확대/축소, M / Esc 닫기</div>
+  </div>
+  <div id="sw-srch" style="display:none" data-k="seoulworld_recent_tp_v1" data-f="subway-stations,seoul-parks,racing-circuits" data-oob="대한민국 권역(33.02~38.68°N, 124.48~131.97°E) 밖 좌표입니다" data-nom="https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=kr&viewbox=126.70,37.75,127.25,37.35&accept-language=ko&q="><div class="sw-card">
+    <div class="sw-top"><span class="ico">🔍</span><input id="sw-inp" type="search" autocomplete="off" placeholder="서울,전국 장소,초성(ㄱㄴㅇ, ㅍㄱㅇ, ㅎㅇㄷ) 또는 네이버,카카오,구글 지도 URL / 좌표" /><button id="sw-x" type="button">Esc</button></div>
+    <div class="sw-tabs"><button id="sw-t0" type="button" data-t="a" class="on">전체</button><button type="button" data-t="l">랜드마크,명소</button><button type="button" data-t="s">역,KTX</button><button type="button" data-t="p">산,바다,공원</button><button type="button" data-t="u">대학</button></div>
+    <div class="sw-hint"><div>💡 서울 중심 + 전국 실시간 스트리밍, 네이버,카카오,구글 지도 링크나 좌표 붙여넣기 → 3D 순간이동</div><span id="sw-st">전국 즉시 검색</span></div>
+    <div class="sw-list" id="sw-list"></div>
+    <div class="sw-foot"><div class="sw-cur" id="sw-cur"></div><div class="sw-links"><a id="sw-nv" class="sw-nv" target="_blank" rel="noopener noreferrer">🗺️ 네이버 지도에서 보기</a><a id="sw-kk" class="sw-kk" target="_blank" rel="noopener noreferrer">📍 카카오맵에서 보기</a></div></div>
+  </div></div>
+  <div id="oss-modal">
+    <div class="oc">
+      <div class="oh">
+        <h2>🤝 서울,전국 3D 월드 오픈소스 참여 <span class="obadge" id="oss-stat">명소, 건물색, 구역</span></h2>
+        <div style="display:flex;gap:6px">
+          <a class="obtn" href="https://github.com/yj-yu/koreaworld-rpg" target="_blank" rel="noopener noreferrer">⭐ GitHub 저장소 ↗</a>
+          <button type="button" class="obtn" id="oss-x">닫기 (Esc)</button>
+        </div>
+      </div>
+      <div class="otabs">
+        <button type="button" id="oss-t0" class="on">📍 지금 위치 제보, 기여 JSON 만들기</button>
+        <button type="button" id="oss-t1">🌟 커뮤니티 기여 명소, 4대 참여 트랙</button>
+      </div>
+      <div class="obody" id="oss-p0">
+        <div class="ogrid">
+          <label>기여 트랙
+            <select id="oss-type">
+              <option value="place">🏠 동네 명소 + 3D 간판 + 건물색 (place)</option>
+              <option value="building">🎨 건물 실제 외벽색, 마감재 (building)</option>
+              <option value="zone">🏛️ 대학 캠퍼스, 3D GLB 특화구역 (zone)</option>
+            </select>
+          </label>
+          <label>고유 ID (영문 소문자,하이픈)
+            <input type="text" id="oss-id" value="my-neighborhood-spot" placeholder="예: daejeon-sungsimdang" />
+          </label>
+          <label>장소 / 건물 이름
+            <input type="text" id="oss-name" placeholder="예: 대전 성심당 본점" />
+          </label>
+          <label>3D 한글 간판 문구 (2~16자)
+            <input type="text" id="oss-sign" placeholder="예: 성심당 본점" />
+          </label>
+          <label>위치 좌표 또는 네이버,카카오,구글 지도 URL
+            <div class="ocol">
+              <input type="text" id="oss-ll" style="flex:1" placeholder="위도, 경도 또는 지도 링크 붙여넣기" />
+              <button type="button" class="obtn" id="oss-here">📍 내 위치</button>
+            </div>
+          </label>
+          <label>행정구역 (시도 / 시군구)
+            <input type="text" id="oss-reg" placeholder="예: 대전 중구 은행동" />
+          </label>
+          <label>외벽 실제 색상 & 마감 스타일
+            <div class="ocol">
+              <input type="color" id="oss-wall" value="#f2c22e" />
+              <select id="oss-style" style="flex:1">
+                <option value="panel">컬러 알루미늄/복합패널 (panel)</option>
+                <option value="brick">적벽돌/테라코타 조적 (brick)</option>
+                <option value="stone">화강석/석재 마감 (stone)</option>
+                <option value="glass">유리 커튼월 (glass)</option>
+              </select>
+            </div>
+          </label>
+          <label>건축 디테일 부착
+            <div class="odets">
+              <span><input type="checkbox" class="oss-dt" value="crown" checked />옥상 크라운</span>
+              <span><input type="checkbox" class="oss-dt" value="band" checked />수평 띠</span>
+              <span><input type="checkbox" class="oss-dt" value="fins" />수직 루버</span>
+              <span><input type="checkbox" class="oss-dt" value="sign" checked />옥상 간판틀</span>
+            </div>
+          </label>
+          <label>한줄 소개
+            <input type="text" id="oss-desc" placeholder="동네 특징이나 건물 설명 (120자 이내)" />
+          </label>
+          <label>기여자 GitHub ID
+            <input type="text" id="oss-by" placeholder="예: my-github-id" />
+          </label>
+        </div>
+        <div style="font-size:11.5px;color:#94a3b8">생성 파일 경로: <code id="oss-path" style="color:#93c5fd">contributions/places/my-neighborhood-spot.json</code></div>
+        <pre id="oss-pre"></pre>
+        <div class="oacts">
+          <button type="button" class="obtn" id="oss-prev">✨ 내 화면에 즉시 미리보기</button>
+          <button type="button" class="obtn pri" id="oss-copy">📋 PR용 JSON 복사</button>
+          <button type="button" class="obtn gh" id="oss-gh">🚀 코드 없이 GitHub 이슈로 30초 제보 ↗</button>
+        </div>
+      </div>
+      <div class="obody" id="oss-p1" style="display:none">
+        <div class="otracks">
+          <div><b>① 코드 없이 30초 제보</b><br />원하는 위치에서 건물 실제 색상,간판,명소를 적고 <b>GitHub 이슈 제보</b>를 누르면 좌표와 JSON이 자동 입력됩니다.</div>
+          <div><b>② PR 한 파일로 충돌 없는 기여</b><br /><code>contributions/places/&lt;id&gt;.json</code> 파일 하나만 추가하고 <code>npm run contrib:build</code>를 실행해 PR을 보내세요.</div>
+          <div><b>③ 전국 대학 캠퍼스, 블렌더 GLB</b><br /><code>public/zones/&lt;id&gt;/</code>에 CC0 <code>.glb</code>(&le;1.5MB) 또는 캠퍼스 JSON을 추가하면 근접 스트리밍됩니다.</div>
+          <div><b>④ 코어 3D 엔진, 히어로 랜드마크, AI 시민</b><br /><code>src/landmarks/heroes/</code> 지역 랜드마크(&lt;6KB) 및 한국어 존댓말(<code>HVR=0%</code>) 시민 시뮬레이션을 함께 고도화합니다.</div>
+        </div>
+        <div style="font-size:12.5px;font-weight:800;color:#cbd5e1;margin-top:4px">🌟 커뮤니티가 함께 채워가는 전국 명소</div>
+        <div class="olist" id="oss-list"></div>
+      </div>
+    </div>
+  </div>
+  <div id="ui-menu" role="dialog" aria-label="메뉴"><div class="ui-card">
+    <div class="ui-hd"><b>메뉴</b><div class="ui-tabs"><button type="button" data-t="quick">빠른 메뉴</button><button type="button" data-t="places">내 장소</button><button type="button" data-t="set">설정</button><button type="button" data-t="help">도움말</button></div><button type="button" class="ui-x">닫기 <kbd>Esc</kbd></button></div>
+    <div class="ui-body" data-p="quick">
+      <div class="ui-here"><div><small>지금 위치</small><b id="ui-where"></b><small id="ui-ll"></small></div><div class="ui-acts"><button type="button" class="ui-b" data-a="save">⭐ 이곳 저장</button><button type="button" class="ui-b" data-a="link">🔗 위치 링크 복사</button></div></div>
+      <div class="ui-favs" id="ui-favs"></div>
+      <div class="ui-grid">
+        <button type="button" class="ui-tile" data-k="Slash"><span>🔍</span><b>장소 검색</b><kbd>/</kbd></button>
+        <button type="button" class="ui-tile" data-k="KeyM"><span>🗺️</span><b>전국 지도</b><kbd>M</kbd></button>
+        <button type="button" class="ui-tile" data-c="phone-btn"><span>📱</span><b>스마트폰</b><kbd>I</kbd></button>
+        <button type="button" class="ui-tile" data-k="KeyF"><span>🚗</span><b>차 타기</b><kbd>F</kbd></button>
+        <button type="button" class="ui-tile" data-k="KeyV"><span>🚙</span><b>차고, 항공기</b><kbd>V</kbd></button>
+        <button type="button" class="ui-tile" data-k="KeyU"><span>🚇</span><b>지하철 노선도</b><kbd>U</kbd></button>
+        <button type="button" class="ui-tile" data-k="KeyJ"><span>📜</span><b>퀘스트, 도감</b><kbd>J</kbd></button>
+        <button type="button" class="ui-tile" data-a="photo"><span>📸</span><b>사진 모드</b><kbd>F2</kbd></button>
+        <button type="button" class="ui-tile" data-k="KeyT"><span>🌙</span><b>시간대 바꾸기</b><kbd>T</kbd></button>
+        <button type="button" class="ui-tile" data-k="KeyN"><span>🌦️</span><b>날씨 바꾸기</b><kbd>N</kbd></button>
+        <button type="button" class="ui-tile" data-k="KeyK" data-sh="1"><span>👕</span><b>아바타 복장</b><kbd>Shift+K</kbd></button>
+        <button type="button" class="ui-tile" data-c="race-btn"><span>🏁</span><b>레이싱</b><kbd>Y</kbd></button>
+        <button type="button" class="ui-tile" data-c="npc-btn"><span>👥</span><b>AI 시민</b></button>
+        <button type="button" class="ui-tile" data-c="net-btn"><span>🌐</span><b>온라인 함께하기</b></button>
+      </div>
+      <div class="ui-acts"><button type="button" class="ui-b" data-a="unstuck">🧭 끼었을 때 가까운 길로 탈출</button><button type="button" class="ui-b" data-a="guide">🎓 처음 가이드 다시 보기</button></div>
+    </div>
+    <div class="ui-body" data-p="places">
+      <div class="ui-acts"><button type="button" class="ui-b pri" data-a="save">⭐ 지금 위치 저장</button><span class="ui-note"><span id="ui-pn"></span>/12, 이 브라우저에만 저장됩니다</span></div>
+      <div class="ui-list" id="ui-pl"></div>
+      <p class="ui-empty">저장한 장소가 없습니다. 마음에 드는 곳에서 <b>지금 위치 저장</b>을 누르면 다음에 바로 돌아올 수 있습니다.</p>
+    </div>
+    <div class="ui-body" data-p="set">
+      <div class="ui-row"><div><b>그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button></div></div>
+      <div class="ui-row"><div><b>배터리 절약</b><small>초당 30프레임으로 제한해 발열과 배터리 소모를 줄입니다</small></div><button type="button" class="ui-tog" data-g="bat"><i></i></button></div>
+      <div class="ui-row"><div><b>마우스, 터치 감도</b></div><div class="ui-ctl"><input type="range" min="0.3" max="2.5" step="0.1" data-r="sens" aria-label="감도"><output></output></div></div>
+      <div class="ui-row"><div><b>시점 상하 반전</b></div><button type="button" class="ui-tog" data-g="inv"><i></i></button></div>
+      <div class="ui-row"><div><b>화면 글자 크기</b><small>위치판, 상단 버튼, 메뉴 크기</small></div><div class="ui-seg" data-s="zoom"><button type="button" data-v="90">작게</button><button type="button" data-v="100">기본</button><button type="button" data-v="115">크게</button><button type="button" data-v="130">아주 크게</button></div></div>
+      <div class="ui-row"><div><b>미니맵</b></div><button type="button" class="ui-tog" data-g="mini"><i></i></button></div>
+      <div class="ui-row"><div><b>추천 단축키</b><small>메뉴 막대 아래, 지금 상황에 맞는 키 안내</small></div><button type="button" class="ui-tog" data-g="tips"><i></i></button></div>
+      <div class="ui-row"><div><b>미니맵 북쪽 고정</b><small>끄면 보는 방향이 위로 오게 돌아갑니다</small></div><button type="button" class="ui-tog" data-g="mup"><i></i></button></div>
+      <div class="ui-row"><div><b>단축키 안내 막대</b><small>왼쪽 아래, H 키로도 켜고 끔</small></div><button type="button" class="ui-tog" data-g="dock"><i></i></button></div>
+      <div class="ui-acts"><button type="button" class="ui-b" data-a="reset">기본값으로 되돌리기</button></div>
+    </div>
+    <div class="ui-body" data-p="help">
+      <p class="ui-note uc-kb">화면을 클릭하면 마우스로 시점을 돌립니다. Esc로 마우스를 풀고, 한 번 더 누르면 이 메뉴가 열립니다. F1은 이 도움말입니다.</p>
+      <p class="ui-note uc-tc">왼쪽 스틱으로 이동하고 오른쪽 화면을 끌어 시점을 돌립니다. 키보드를 연결하면 아래 키도 쓸 수 있습니다.</p>
+      <div class="ui-help" id="ui-help"></div>
+      <div class="ui-src"><b>데이터 출처</b><p>지도 © OpenStreetMap 기여자 (ODbL), 고도 AWS Terrain Tiles, 토지피복 ESA WorldCover 2021 (CC BY 4.0), 재질 Poly Haven (CC0)<br />건물 바닥 보강 © Overture Maps Foundation (ODbL), 공공데이터 서울 열린데이터광장, 행정안전부, 소상공인시장진흥공단 (공공누리 제1유형), 시민 특성 NVIDIA Nemotron-Personas-Korea (CC BY 4.0), 오픈소스 MIT</p></div>
+    </div>
+  </div></div>
+  <div id="ui-tips" hidden></div>
+  <div id="ui-photo" role="toolbar" aria-label="사진 모드"><button type="button" class="pri" data-p="shot">📸 찍기<kbd>Enter</kbd></button><button type="button" data-p="me">🙈 캐릭터</button><button type="button" data-p="x">✕ 나가기<kbd>F2</kbd></button></div>
+  <div id="ui-coach">
+    <div class="uc-top"><span><span class="uc-lbl">처음 가이드 </span><span id="uc-n"></span></span><button type="button" aria-label="가이드 끄기">가이드 끄기</button></div>
+    <ol id="uc-steps">
+      <li><b>걸어 보기</b><p class="uc-kb"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>로 걷고 <kbd>Shift</kbd>로 달립니다. <kbd>Space</kbd>는 점프입니다.</p><p class="uc-tc">왼쪽 아래 스틱을 밀어 걸어 보세요.</p></li>
+      <li><b>둘러보기</b><p class="uc-kb">화면을 클릭한 뒤 마우스를 움직여 시점을 돌립니다. 휠로 카메라 거리를 조절합니다.</p><p class="uc-tc">오른쪽 화면을 손가락으로 끌어 시점을 돌려 보세요.</p></li>
+      <li><b>탈것</b><p class="uc-kb"><kbd>F</kbd>로 차를 불러 타고 내립니다. <kbd>G</kbd>를 누르면 스카이 슈트로 변신해 날고, 내리면 다시 사람으로 돌아옵니다.</p><p class="uc-tc">차 버튼을 누르면 바로 운전할 수 있습니다.</p></li>
+      <li><b>어디든 가기</b><p class="uc-kb"><kbd>/</kbd>로 장소를 검색하거나 <kbd>M</kbd> 지도에서 원하는 곳을 누르면 순간이동합니다.</p><p class="uc-tc">위쪽 <b>검색</b>에서 장소 이름을 찾으면 바로 그곳으로 이동합니다.</p></li>
+      <li><b>메뉴</b><p class="uc-kb"><kbd>Esc</kbd>로 마우스를 풀고 한 번 더 누르면 메뉴가 열립니다. 설정, 도움말, 내 장소 저장이 있습니다.</p><p class="uc-tc">위쪽 <b>메뉴</b> 버튼에 설정, 도움말, 내 장소 저장이 있습니다.</p></li>
+    </ol>
+    <div class="uc-dots"><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div id="toast" class="glass"></div>
+  <div id="loading">
+    <div class="ld-wrap">
+      <div class="ld-info">
+        <div class="eyebrow">KOREAN OPENWORLD OPENSOURCE PROJECT</div>
+        <h1>KO-OP 한국</h1>
+        <div class="slogan">모두가 협동(Co-op)해 한 채씩 이어 그리는 21세기 대동여지도</div>
+        <div class="vision">차후에는 서버와 함께 대한민국 전체가 살아 움직이는 시뮬레이션을 지향합니다</div>
+        <div class="rule"></div>
+        <p id="lmsg">대한민국 디지털트윈 스트리밍 월드를 불러오는 중…</p>
+        <div id="bar"><i></i></div>
+        <div id="ld-tip" aria-live="polite"></div>
+        <div class="ld-pick"><span>스폰 위치:</span><b id="ld-loc">서울대입구역 (기본)</b><button type="button" id="ld-last" title="지난번에 있던 곳에서 시작">이어하기</button><button type="button" id="ld-gps" title="현재 GPS 위치로 스폰">GPS</button><button type="button" id="ld-rst">기본값</button></div>
+        <button id="start">한국 입장</button>
+      </div>
+      <div class="ld-map">
+        <div class="ld-map-hd"><span>KOREA SPAWN MAP</span><span>클릭해 시작 위치 선택</span></div>
+        <svg id="kr-svg" viewBox="0 0 550.1 575" role="img" aria-label="대한민국 스폰 위치 선택 지도">
+          <g class="grid">
+            <line x1="0" y1="145" x2="550" y2="145"/><line x1="0" y1="290" x2="550" y2="290"/><line x1="0" y1="435" x2="550" y2="435"/>
+            <line x1="138" y1="0" x2="138" y2="575"/><line x1="275" y1="0" x2="275" y2="575"/><line x1="412" y1="0" x2="412" y2="575"/>
+          </g>
+          <path class="land" d="M321 13L343 62L377 107L378 114L399 147L407 168L411 202L406 213L408 234L404 243L407 267L403 271L409 276L417 267L420 273L408 311L409 324L406 328L402 322L401 340L394 343L388 360L382 360L381 366L377 363L372 371L369 370L369 362L366 367L364 363L363 367L355 367L355 364L353 367L348 365L348 361L346 363L341 361L341 354L338 357L344 369L333 365L322 371L321 374L331 370L332 373L325 377L326 386L330 386L327 391L322 391L325 389L318 386L320 384L318 380L316 384L309 381L308 386L296 382L297 367L291 372L292 376L288 377L285 373L282 380L272 379L269 376L262 385L257 382L263 393L273 390L270 402L263 402L261 405L262 413L256 409L257 399L252 386L250 391L240 393L245 395L239 399L242 399L251 416L239 416L239 420L246 421L237 428L238 430L228 420L225 423L221 421L226 412L226 418L232 415L230 408L233 404L236 410L239 405L237 401L234 403L231 398L226 406L211 415L202 433L195 430L192 416L188 431L181 436L178 445L172 446L172 441L168 440L171 434L167 428L173 424L173 419L161 422L156 418L153 415L155 413L151 411L153 401L158 405L159 414L167 417L163 410L161 411L160 404L166 404L173 413L173 410L180 412L171 403L159 400L167 397L173 400L173 396L183 394L176 393L175 385L171 397L169 394L160 396L165 377L159 378L159 382L155 381L154 378L158 378L160 373L155 367L153 370L150 363L155 363L157 359L157 365L164 373L166 365L159 358L159 351L154 352L160 350L163 338L167 340L163 336L169 323L182 318L186 322L182 315L171 317L167 315L167 311L182 296L193 299L194 296L187 290L197 286L195 284L179 286L179 282L172 281L172 278L190 276L200 269L186 275L177 262L172 260L169 262L170 259L178 258L173 254L177 246L171 243L177 240L170 233L180 228L170 230L171 222L168 221L166 216L172 212L169 210L168 200L164 214L159 212L160 205L157 201L154 205L157 214L153 217L152 203L143 207L147 202L142 199L140 205L140 199L143 193L145 197L148 195L145 186L148 185L148 187L151 188L154 178L156 187L152 195L158 196L156 190L162 189L160 188L164 183L158 180L160 178L158 175L166 175L168 191L171 181L177 185L170 176L176 177L170 170L180 175L180 184L184 176L194 180L193 186L197 184L198 199L199 192L203 193L199 188L210 183L214 176L209 177L208 182L203 182L196 175L203 173L202 166L199 171L191 170L191 163L200 157L197 159L194 157L185 162L187 159L183 157L188 154L183 150L191 150L194 153L196 148L200 148L185 142L188 137L179 137L181 134L178 128L182 125L178 124L173 98L182 98L183 108L191 111L184 106L186 92L184 92L183 81L191 77L208 54L218 46L271 42L275 46L295 45L309 35L314 27L314 17L321 13ZM162 229L164 234L159 234L159 228L156 228L155 217L159 214L162 229ZM206 527L198 544L179 551L157 551L151 555L143 548L144 541L151 531L169 523L194 519L206 528ZM224 427L229 427L229 432L220 431L219 429L224 427ZM160 425L157 434L146 439L141 440L142 437L138 435L148 422L151 423L150 418L158 420L160 425ZM274 407L277 412L275 417L270 413L272 404L275 404L274 407ZM130 397L121 402L122 398L130 397ZM297 393L296 405L289 405L286 398L283 404L277 388L284 381L286 384L285 391L288 394L296 393ZM352 388L351 396L347 394L344 399L347 401L340 404L340 398L337 398L340 391L334 394L331 388L338 384L344 386L341 380L347 376L348 372L349 387L352 388ZM138 370L134 369L135 365L143 361L138 370ZM175 124L175 127L165 133L159 131L159 128L170 122L175 124ZM526 120L526 129L520 128L519 123L526 120ZM158 106L160 108L158 109L152 105L155 100L158 106ZM171 115L159 112L163 110L159 102L162 93L171 98L173 111L171 115ZM27 77L27 80L23 80L23 83L17 81L18 77L27 77ZM297 391L289 390L291 384L292 388L294 386L297 391ZM191 444L189 446L182 442L182 436L187 436L191 444ZM191 437L194 431L199 435L193 439L191 437ZM323 393L327 393L325 399L318 392L322 393ZM157 389L157 393L154 390L148 390L154 383L157 389ZM148 370L143 365L149 365L151 372L148 370Z"/>
+          <g id="kr-pins"></g>
+          <g id="kr-reticle" transform="translate(206.5,126.9)">
+            <circle class="pulse" r="11"/>
+            <circle class="dot" r="5.5"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+    <div id="ld-src">지도 © OpenStreetMap 기여자 (ODbL), 고도 AWS Terrain Tiles, 토지피복 ESA WorldCover 2021 (CC BY 4.0), 재질 Poly Haven (CC0), 건물 바닥 보강 © Overture Maps Foundation (ODbL), 공공데이터 서울 열린데이터광장, 행정안전부, 소상공인시장진흥공단 (공공누리 제1유형), 시민 특성 NVIDIA Nemotron-Personas-Korea (CC BY 4.0), 오픈소스 MIT</div>
+  </div>
+  <script>
+    (() => {
+      const K = 80.9017, L0 = 124.4, A0 = 38.75, inKR = (a, b) => a >= 33.05 && a <= 38.68 && b >= 124.5 && b <= 131.95;
+      const toXY = (lat, lon) => [(lon - L0) * K, (A0 - lat) * 100];
+      const toLL = (x, y) => [A0 - y / 100, L0 + x / K];
+      const PINS = [
+        ['서울대입구역', 37.4812, 126.9527, 10, 5],
+        ['광화문', 37.5759, 126.9769, 10, -8],
+        ['인천 송도', 37.3925, 126.6388, -74, 5],
+        ['강릉', 37.7954, 128.9086, 10, 4],
+        ['대전', 36.3504, 127.3845, 10, 5],
+        ['전주', 35.8150, 127.1530, -40, 5],
+        ['대구', 35.8714, 128.6014, 10, 5],
+        ['광주', 35.1595, 126.8526, -42, 5],
+        ['부산', 35.1587, 129.1604, 10, 5],
+        ['제주', 33.4996, 126.5312, 12, 5],
+      ];
+      const svg = document.getElementById('kr-svg'), pinsG = document.getElementById('kr-pins'), ret = document.getElementById('kr-reticle');
+      const locEl = document.getElementById('ld-loc'), rstBtn = document.getElementById('ld-rst'), gpsBtn = document.getElementById('ld-gps'), stBtn = document.getElementById('start');
+      let manual = false;
+      const setPick = (lat, lon, label, isDef) => {
+        const [x, y] = toXY(lat, lon);
+        ret.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')');
+        if (isDef) {
+          window.__spawnPick = null;
+          locEl.textContent = '서울대입구역 (기본)';
+          rstBtn.style.display = 'none';
+          stBtn.textContent = '한국 입장';
+        } else {
+          window.__spawnPick = { lat, lon, label };
+          locEl.textContent = label || (lat.toFixed(3) + '°N, ' + lon.toFixed(3) + '°E');
+          rstBtn.style.display = 'inline-block';
+          stBtn.textContent = (label ? label + '으로 ' : '선택 위치로 ') + '입장';
+        }
+      };
+      const NS = 'http://www.w3.org/2000/svg';
+      PINS.forEach(([name, lat, lon, dx, dy], i) => {
+        const [x, y] = toXY(lat, lon), g = document.createElementNS(NS, 'g');
+        g.setAttribute('class', 'pin'); g.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')');
+        const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', i === 0 ? '5' : '4.2');
+        const t = document.createElementNS(NS, 'text'); t.setAttribute('x', dx); t.setAttribute('y', dy); t.textContent = name;
+        g.append(c, t);
+        g.addEventListener('click', e => { e.stopPropagation(); manual = true; setPick(lat, lon, name, i === 0); });
+        pinsG.appendChild(g);
+      });
+      svg.addEventListener('click', e => {
+        const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 550.1, y = (e.clientY - r.top) / r.height * 575;
+        let best = null, bd = 20;
+        for (let i = 0; i < PINS.length; i++) {
+          const [px, py] = toXY(PINS[i][1], PINS[i][2]), d = Math.hypot(x - px, y - py);
+          if (d < bd) { bd = d; best = i; }
+        }
+        manual = true;
+        if (best != null) return setPick(PINS[best][1], PINS[best][2], PINS[best][0], best === 0);
+        const [lat, lon] = toLL(x, y);
+        if (!inKR(lat, lon)) return;
+        setPick(lat, lon, '', false);
+      });
+      const askGps = silent => {
+        if (!navigator.geolocation) { if (!silent) locEl.textContent = 'GPS 미지원 (기본: 서울대입구역)'; return; }
+        if (!silent) gpsBtn.textContent = '탐색중…';
+        navigator.geolocation.getCurrentPosition(pos => {
+          gpsBtn.textContent = 'GPS';
+          if (silent && manual) return;
+          const { latitude: lat, longitude: lon } = pos.coords;
+          if (inKR(lat, lon)) setPick(lat, lon, '내 위치(GPS)', false);
+          else if (!silent) { locEl.textContent = '한국 권역 밖 (기본: 서울대입구역)'; setTimeout(() => { if (!window.__spawnPick) locEl.textContent = '서울대입구역 (기본)'; }, 2600); }
+        }, () => {
+          gpsBtn.textContent = 'GPS';
+          if (!silent) { locEl.textContent = 'GPS 권한 필요 (기본: 서울대입구역)'; setTimeout(() => { if (!window.__spawnPick) locEl.textContent = '서울대입구역 (기본)'; }, 2600); }
+        }, { enableHighAccuracy: false, timeout: 5000, maximumAge: 180000 });
+      };
+      gpsBtn.addEventListener('click', () => { manual = true; askGps(false); });
+      const lastBtn = document.getElementById('ld-last'); let last = null;
+      try { last = JSON.parse(localStorage.getItem('seoulworld.lastpos.v1')); } catch {}
+      if (last && inKR(last.lat, last.lon)) { lastBtn.title = '지난 위치: ' + (last.n || '') ; lastBtn.addEventListener('click', () => { manual = true; setPick(last.lat, last.lon, '지난 위치' + (last.n ? ' (' + last.n + ')' : ''), false); }); }
+      else lastBtn.style.display = 'none';
+      rstBtn.addEventListener('click', () => { manual = true; setPick(37.4812, 126.9527, '서울대입구역', true); });
+      const qp = new URLSearchParams(location.search), qlat = parseFloat(qp.get('lat')), qlon = parseFloat(qp.get('lon'));
+      if (inKR(qlat, qlon)) { manual = true; setPick(qlat, qlon, qp.get('label') || '', false); }
+      else navigator.permissions?.query?.({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && !manual) askGps(true); }).catch(() => {});
+    })();
+  </script>
+  <script>
+    (() => {
+      const touch = matchMedia('(pointer: coarse)').matches, el = document.getElementById('ld-tip');
+      const T = touch ? [
+        '왼쪽 아래 아무 곳이나 눌러 끌면 그 자리에 이동 스틱이 생깁니다.',
+        '오른쪽 화면을 끌어 시점을 돌리고, 두 손가락으로 벌려 카메라 거리를 바꿉니다.',
+        '오른쪽 위 미니맵을 누르면 전국 지도가 열리고, 원하는 곳을 누르면 바로 이동합니다.',
+        '☰ 메뉴에서 마음에 드는 곳을 저장해 두면 다음에 한 번에 돌아올 수 있습니다.',
+        '휴대폰이 뜨거우면 ☰ 메뉴, 설정에서 배터리 절약을 켜 보세요.',
+        '🎯 자동 버튼을 누르면 차는 자동 운전, 비행 중에는 자동 비행을 합니다.',
+      ] : [
+        '<kbd>/</kbd> 키로 장소 이름이나 초성(ㄱㅎㅁ)으로 검색해 바로 이동합니다.',
+        '<kbd>M</kbd> 전국 지도에서 원하는 곳을 누르면 그 자리로 순간이동합니다.',
+        '<kbd>F</kbd>로 차를 불러 타고, <kbd>G</kbd>로 하늘을 날 수 있습니다.',
+        '<kbd>E</kbd>로 가게, 벤치, 정류장 같은 도시와 상호작용합니다.',
+        '<kbd>Esc</kbd>를 두 번 누르면 메뉴가 열립니다. 설정, 도움말, 내 장소가 있습니다.',
+        '<kbd>T</kbd>로 시간대를 바꿔 서울의 야경을 볼 수 있습니다.',
+        '<kbd>F1</kbd>을 누르면 모든 단축키를 한눈에 볼 수 있습니다.',
+        '느리면 메뉴, 설정에서 화질을 낮추거나 배터리 절약을 켜 보세요.',
+      ];
+      let i = Math.floor(Math.random() * T.length);
+      const show = () => { el.style.opacity = 0; setTimeout(() => { el.innerHTML = '<b>팁</b>' + T[i++ % T.length]; el.style.opacity = 1; }, 350); };
+      show(); const tm = setInterval(() => { if (!el.offsetParent) return clearInterval(tm); show(); }, 5000);
+    })();
+  </script>
+  <script>
+    (() => {
+      const C = {
+        move: ['이동 / 탈것', 'MOBILITY', [
+          ['타기 / 내리기', 'F', 'KeyF'], ['시내버스 탑승', 'B', 'KeyB'],
+          ['차고 / 항공', 'V', 'KeyV', 1], ['스트리트 레이싱', 'Y', 'KeyY', 1],
+          ['슈트 변신 비행', 'G', 'KeyG'], ['낙하산 펼치기', 'P', 'KeyP'],
+          ['경찰 경광등', 'L', 'KeyL'],
+        ]],
+        fly: ['슈트 비행', 'FLIGHT', [
+          ['변신하고 날기 / 내려서 해제', 'G', 'KeyG'], ['자동 비행 (목적지 고르기)', 'Z', 'KeyZ', 1],
+          ['명소 투어 (가까운 6곳)', 'Shift+Z', 'KeyZ', 1, 1],
+          ['방향 (카메라 기준)', 'WASD'], ['상승', 'Space'], ['하강', 'C'],
+          ['가속 (최고 1000km/h)', 'Shift 누르기'], ['낙하산 (걷다 공중에서)', 'P', 'KeyP'],
+        ]],
+        world: ['탐험 / 시민', 'EXPLORATION', [
+          ['전국 지도', 'M', 'KeyM', 1], ['장소 / URL 검색', '/', 'Slash', 1],
+          ['퀘스트 / 도감', 'J', 'KeyJ', 1], ['아바타 복장', 'Shift+K', 'KeyK', 1, 1],
+          ['슈트 변신 (비행)', 'K', 'KeyK'], ['AI 시민 대화', 'E', 'KeyE', 1],
+          ['지하철 노선도', 'U', 'KeyU', 1], ['스마트폰', 'I', 'KeyI', 1], ['오픈소스 참여', 'O', 'KeyO', 1],
+        ]],
+        env: ['환경 / 그래픽', 'ATMOSPHERE', [
+          ['시간대 / 야경', 'T', 'KeyT'], ['날씨 전환', 'N', 'KeyN'],
+          ['건물 투명화', 'X', 'KeyX'], ['그래픽 화질', 'Q', 'KeyQ'],
+          ['성능 계측 HUD', 'F3', 'F3'],
+        ]],
+        ctrl: ['기본 조작 / 도움말', 'CONTROLS', [
+          ['시점 둘러보기', '클릭'], ['커서 풀기 / 닫기', 'Esc', 'Escape', 1],
+          ['이동', 'WASD'], ['달리기 / 니트로', 'Shift'],
+          ['점프 / 드리프트', 'Space'], ['이 막대 숨기기', 'H', 'KeyH', 1],
+          ['전체 도움말', 'F1', 'F1', 1], ['사진 모드', 'F2', 'F2', 1], ['메뉴, 설정', 'Esc 두 번'],
+        ]],
+      };
+      window.__keyHelp = Object.fromEntries(Object.entries(C).map(([k, [t, en, rows]]) => [k, [t, en, rows.map(([l, kb]) => [l, kb])]]));
+      const box = document.getElementById('keys'), pop = document.getElementById('keys-pop');
+      let cur = null;
+      const close = () => { cur = null; pop.classList.remove('open'); box.querySelectorAll('.k-tab').forEach(b => b.classList.remove('on')); };
+      const open = id => {
+        if (cur === id) return close();
+        cur = id; const [t, en, rows] = C[id];
+        box.querySelectorAll('.k-tab').forEach(b => b.classList.toggle('on', b.dataset.cat === id));
+        pop.innerHTML = `<div class="kp-hd"><strong>${t}</strong><small>${en}</small></div><div class="kp-grid">${rows.map(([lb, kb, cd, cl, sh]) => `<button type="button" class="kp-item${cd ? '' : ' info'}"${cd ? ` data-k="${cd}"` : ''}${cl ? ' data-cl="1"' : ''}${sh ? ' data-sh="1"' : ''}><span>${lb}</span><kbd>${kb}</kbd></button>`).join('')}</div>`;
+        pop.classList.add('open');
+      };
+      box.addEventListener('click', e => {
+        const tb = e.target.closest('.k-tab'); if (tb) { e.stopPropagation(); return open(tb.dataset.cat); }
+        const it = e.target.closest('.kp-item[data-k]'); if (!it) return;
+        e.stopPropagation();
+        const code = it.dataset.k, key = code === 'Slash' ? '/' : code === 'Escape' ? 'Escape' : code;
+        window.dispatchEvent(new KeyboardEvent('keydown', { code, key, shiftKey: !!it.dataset.sh, bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true }));
+        if (it.dataset.cl) close();
+      });
+      document.addEventListener('click', e => { if (cur && !box.contains(e.target)) close(); });
+      window.addEventListener('keydown', e => { if (cur && e.code === 'Escape') close(); });
+    })();
+  </script>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
