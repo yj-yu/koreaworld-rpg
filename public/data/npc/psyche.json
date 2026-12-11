@@ -2,7 +2,7 @@
  "schema": "koop-psyche/1",
  "version": 1,
  "estimated": true,
- "note": "개인 값은 합성 추정입니다. 연령대 절편만 공표 수치에 맞췄고 기울기는 메타분석 문헌값입니다. 정, 눈치는 해석 지표이며 측정 척도가 아닙니다.",
+ "note": "개인 값은 합성 추정입니다. 연령대 절편, 연령대별 성별 차이(스트레스), 정서의 소득 기울기는 공표 수치에 맞췄고 나머지 기울기는 메타분석 문헌값입니다. 정, 눈치는 해석 지표이며 측정 척도가 아닙니다.",
  "b5": {
   "O": {
    "age": -0.03,
@@ -74,6 +74,8 @@
    "weekend": 0.2,
    "relief": 0.8,
    "dayPa": 1,
+   "paInc": 0.1565,
+   "naInc": -0.1005,
    "naN": 0.9,
    "naStress": 1,
    "naLonely": 0.8,
@@ -104,12 +106,17 @@
   ],
   "lonely": -1.931,
   "stress": [
-   -1.3163,
-   -1.0008,
-   -0.8422,
-   -1.6721
+   -1.3968,
+   -1.0706,
+   -0.5619,
+   -1.7703
   ],
-  "stressF": 0.0871,
+  "stressF": [
+   0.2516,
+   0.2301,
+   -0.4751,
+   0.2516
+  ],
   "ls": [
    6.9412,
    6.673,
@@ -118,14 +125,14 @@
    6.3996
   ],
   "trust": 0.3434,
-  "pa": 6.8271,
-  "na": 3.3214
+  "pa": 6.8246,
+  "na": 3.3231
  },
  "validation": {
   "n": 120000,
   "seed": 2026,
   "fittedMAE": 0.01,
-  "heldOutMAE": 0.88,
+  "heldOutMAE": 0.31,
   "heldOut": [
    [
     "삶의 만족, 소득 100만 미만",
@@ -148,62 +155,38 @@
    [
     "긍정 정서, 소득 100만 미만",
     6.1,
-    6.6,
+    6.3,
     "S1"
    ],
    [
     "긍정 정서, 소득 100~200만",
     6.3,
-    6.7,
+    6.5,
     "S1"
    ],
    [
     "긍정 정서, 소득 500만 이상",
     6.85,
-    6.9,
+    7,
     "S1"
    ],
    [
     "부정 정서, 소득 100만 미만",
     3.5,
-    4,
+    4.2,
     "S1"
    ],
    [
     "부정 정서, 소득 100~200만",
     3.4,
-    3.9,
+    4,
     "S1"
    ],
    [
     "부정 정서, 소득 500만 이상",
     2.95,
-    3.8,
+    3.7,
     "S1"
-   ],
-   [
-    "긍정 정서 소득 격차(500만 이상 빼기 100만 미만)",
-    0.75,
-    0.2,
-    "S1"
-   ],
-   [
-    "부정 정서 소득 격차(500만 이상 빼기 100만 미만)",
-    -0.55,
-    -0.2,
-    "S1"
-   ],
-   [
-    "스트레스(%) 40대 남성",
-    36.3,
-    30.4,
-    "S3"
-   ],
-   [
-    "스트레스(%) 30대 여성",
-    41.5,
-    39.9,
-    "S3"
    ]
   ],
   "lonelyByAge": [
@@ -242,6 +225,8 @@
   "L9": "Kim and Choi (1994), Choi, Kim and Kim (2000): 한국 토착 심리학의 정(情)과 눈치 개념. 측정 척도로 쓰지 않고 해석 틀로만 쓴다.",
   "L10": "Vickery (1977). The time-poor: A new look at poverty. Journal of Human Resources 12(1), 27-48.",
   "L11": "Russell (1996). UCLA Loneliness Scale (Version 3). Journal of Personality Assessment 66(1), 20-40. (공표 수치가 단일 문항이라 척도 점수는 쓰지 않는다)",
+  "L13": "Kahneman and Deaton (2010). High income improves evaluation of life but not emotional well-being. PNAS 107(38), 16489-16493.",
+  "L14": "Killingsworth, Kahneman and Mellers (2023). Income and emotional well-being: A conflict resolved. PNAS 120(10), e2208661120.",
   "L12": "Bardasi and Wodon (2010). Working long hours and having no choice: Time poverty in Guinea. Feminist Economics 16(3), 45-78. (중앙값의 60% 상대 기준)"
  }
 }
