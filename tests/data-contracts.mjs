@@ -53,6 +53,16 @@ const buildConsumers = {
   // 사회문제 실험실(번들 밖, research/seoulsim/social.mjs 가 굽는다)
   'social/seoul-social.json': ['public/social/social.js'],
   'npc/social.json': ['public/npc/npc-sim.js'],
+  'npc/korea-capacity.json': ['public/npc/npc-sim.js'],
+  // 서울 밖 대도시 맥박: news.js가 korea.json pulses 목록으로 'data/news/pulse-' + id 를 읽는다
+  'news/pulse-busan.json': ['scripts/bake-korea-pulses.mjs'],
+  'news/pulse-daegu.json': ['scripts/bake-korea-pulses.mjs'],
+  'news/pulse-incheon.json': ['scripts/bake-korea-pulses.mjs'],
+  'news/pulse-gwangju.json': ['scripts/bake-korea-pulses.mjs'],
+  'news/pulse-daejeon.json': ['scripts/bake-korea-pulses.mjs'],
+  'news/pulse-ulsan.json': ['scripts/bake-korea-pulses.mjs'],
+  'news/pulse-suwon.json': ['scripts/bake-korea-pulses.mjs'],
+  'news/pulse-changwon.json': ['scripts/bake-korea-pulses.mjs'],
   'economy/base.json': ['public/economy/economy.js', 'public/npc/npc-sim.js'],
   'economy/national.json': ['public/economy/economy.js', 'public/npc/npc-sim.js'],
   // 서울시 교차로 원자료 -> intersections.json(신호등 교차로명판)
