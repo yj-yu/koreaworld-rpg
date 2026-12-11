@@ -1,0 +1,13 @@
+{
+  "id": "jeongseon-najeon-station",
+  "kind": "landmark",
+  "name": "Najeon Station House (나전역)",
+  "files": ["models/heroes/jeongseon-najeon-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.668397, 37.449855],
+  "notes": "Original Blender geometry of the restored station house in Bukpyeong-myeon, Jeongseon County. The county site and dated front photos show the present station and forecourt (https://www.jeongseon.go.kr/tour/travelinformation/photo_travel?articleSeq=244692, https://v.daum.net/v/QwTqrO3Ic9). OpenStreetMap way 486530747 v4 supplies the provisional main-block center and map-derived dimensions of approximately 20.67 x 10.25 m, a 5.9 x 5.2 m west attachment, and a forecourt-facing normal near 171 degrees true (https://www.openstreetmap.org/way/486530747/history/4). Heights, eaves, entry projections and opening dimensions are photo estimates. In meters with +Y up, Y=0 at the center of the main wall rectangle, and +Z toward the forecourt. Blender renders and ray checks on the reimported GLB verify the cross-gabled silhouette and distinct shallow canopy over the door and transom. The trackside layout and roof junctions are approximate, annex openings are obscured, and ground grade and final bearing still require independent confirmation. Unplaced. See audit/regional-landmarks/jeongseon-najeon-station.md."
+}
