@@ -75,11 +75,13 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
   };
   // 한 번에 다 만들면 프레임이 끊기므로 생성기로 만들고 update가 프레임마다 3 ms씩 돌린다. 다 만들면 옛 메시와 바꾼다
   let gen = null, sliceT = 0, dirty = 0, lp = null, raf = 0, api = null;
+  // [BLDG-A] 서울 밖 열차(trains.js, 번들 밖): 지방 일반 선로가 처음 생길 때 불러 오고, 다시 만들 때마다 그린 높이 그대로의 선로를 넘긴다
+  let TR = null, trP = null;
   // update는 소품을 다시 놓을 때만 불리므로, 만드는 중이거나 타일이 새로 오면 자체 프레임 루프로 이어 간다
   const pump = () => { raf = 0; if (!lp || !D) return; api.update(lp[0], lp[1]); if (gen || dirty) raf = requestAnimationFrame(pump); };
   const kick = () => { if (!raf) raf = requestAnimationFrame(pump); };
   function* buildGen(px, pz) {
-    const newProbes = []; kG.clear();
+    const newProbes = [], newTrk = []; kG.clear();
     const P = [], N = [], C = [], A = [], I = [], W = [];
     // 면 법선은 그 자리에서(computeVertexNormals 없이), 색은 0~255 정수(Uint8 정규화)
     const quad = (a, b, c, d, col, r0 = [0, 9], r1 = r0, r2 = r1, r3 = r0) => {
@@ -88,7 +90,7 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
       for (let k = 0; k < 4; k++) { N.push(nx, ny, nz); C.push(col[0] * 255, col[1] * 255, col[2] * 255); } A.push(...r0, ...r1, ...r2, ...r3); I.push(o, o + 1, o + 2, o, o + 2, o + 3);
     };
-    for (const [, p] of tracksOf(px, pz)) {
+    for (const [cls, p] of tracksOf(px, pz)) {
       if (performance.now() - sliceT > 3) yield;
       // 가까운 조각(500 m 안)만 5 m 간격,레일 입체,노반 비탈. 먼 조각은 10 m 간격, 레일은 노반 셰이더 줄로
       const d0 = Math.hypot(p[0][0] - px, p[0][1] - pz), near = d0 < 500, step = near ? STEP : 10, slope = d0 < 1000;
@@ -115,6 +117,7 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
           i = j;
         }
         for (const s of S) { const kk = Math.floor(s[0] / 20) + ',' + Math.floor(s[1] / 20); (kG.get(kk) || kG.set(kk, []).get(kk)).push(s); }
+        if (cls === 0) newTrk.push(S.map(s => [s[0], s[1], s[2]]));
       }
       if (p[0][3] != 1) newProbes.push([p[0][0], p[0][1], gnd(p[0][0], p[0][1], 0)]);
       let lastPier = -99;
@@ -209,6 +212,8 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
     yield; const fA = new Float32Array(A), fI = P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I);
     yield;
     clear(); probes = newProbes;
+    if (newTrk.length && !trP) trP = import('./trains.js').then(m => { if (D) TR = m.createTrains({ THREE, scene }); }, () => {});
+    trP?.then(() => { TR?.setPlayer(px, pz); TR?.setTracks(newTrk); });
     if (I.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(fP, 3)); g.setAttribute('normal', new THREE.BufferAttribute(fN, 3));
@@ -234,8 +239,9 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
     }
   }
   return api = {
+    get trains() { return TR; },
     update(px, pz) {
-      lp = [px, pz];
+      lp = [px, pz]; TR?.setPlayer(px, pz);
       if (!D) return;
       if (gen) { sliceT = performance.now(); if (gen.next().done) gen = null; }
       const kt = ktiles(px, pz);
@@ -258,6 +264,6 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
         if (probes.some(([x, z, y]) => Math.abs(gnd(x, z, y) - y) > .5 && Math.abs(gnd(x, z, y) - y) < 200)) { gen = buildGen(px, pz); kick(); }
       }
     },
-    dispose() { gen = null; lp = null; cancelAnimationFrame(raf); clear(); mgeo.dispose(); mmat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
+    dispose() { gen = null; lp = null; cancelAnimationFrame(raf); clear(); TR?.dispose(); TR = null; mgeo.dispose(); mmat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
   };
 }
