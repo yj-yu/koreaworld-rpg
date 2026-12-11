@@ -199,8 +199,21 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
   };
   const poiCat = (c = '', s = '') => { const i = poiR.findIndex(r => r.test(`${c} ${s}`.toLowerCase())); return i < 0 ? 5 : i; };
 
+  // 2 km 격자 원거리 판은 해안 꼭짓점이 바다 쪽으로 1 km 넘게 번져, 섬,해안 앞바다에 평평한 초록 판이 깔렸다.
+  // 낮은 해안 꼭짓점(바다 이웃 3칸 이상, 15 m 미만)은 원거리 판에서만 바다로 내린다 (가까운 해안선은 상세 타일이 그린다).
+  function horizonOv(ov) {
+    const { nx, nz } = ov, cv = ov.cover.slice(), h = ov.heights.slice();
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const q = j * nx + i; if (ov.cover[q] === 3 || ov.heights[q] >= 15) continue;
+      let n = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if ((di || dj) && a >= 0 && b >= 0 && a < nx && b < nz && ov.cover[b * nx + a] === 3) n++; }
+      if (n >= 3) { cv[q] = 3; h[q] = 0; }
+    }
+    return { ...ov, cover: cv, heights: h };
+  }
   function buildHorizon(ov) {
     if (!scene || !ov) return null;
+    ov = horizonOv(ov);
     const qW = ov.nx - 1, qH = ov.nz - 1, sq = new Uint8Array(qW * qH);
     const r = buildOvMesh(scene, ov, {
       kr: 1, em: gHex, hook: terrainDetailInstaller, name: atlas?.cfg?.k?.[17] || 'korea-horizon-skirt',
