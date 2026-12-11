@@ -204,6 +204,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         // 시티 투어 버스: 도시를 골라 출발하면 미니맵 고리와 다음 정류장 목적지
         if (cd.tourCard) { const v = cd.tourCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         // 역 수집가: 지방 도시철도 역 출입구에 걸어서 들러 노선 배지
+        // 해돋이, 해넘이 도장: 바닷가에서 시간대를 맞추고 해 쪽을 바라보기
+        if (cd.sunCard) { const v = cd.sunCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         if (cd.metroCard) { const v = cd.metroCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         if (cd.viewCard) { const v = cd.viewCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.go ? [['🏔️ 다음 전망 지점으로', () => { toggle(false); v.go(); }]] : []); }
         if (cd.quizCard) { const v = cd.quizCard(); addCard(v.got, v.title, v.desc, v.btns); }

@@ -21,6 +21,7 @@ import { VIEW_TOP } from './view-top.js';
 import { drawPostcard, layout as postLayout, kstStamp, safeName } from './postcard-core.js';
 import { summarize, suggest, barHtml, tier, TIERS } from './achieve-core.js';
 import { METRO_DATA } from './metro-data.js';
+import { createSunSpots } from './sun-core.js';
 import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
 import { buildTours, createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
 import { createQuizCore, createQuizLog } from './quiz-core.js';
@@ -35,7 +36,7 @@ const SEP = '<span>, </span>';
 const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
 
 // 보상(퀘스트 XP, 원): 새 도장마다 한 번. 25구 첫 방문(150 XP, 1,000원)과 비슷한 크기
-export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000], pass: [40, 400], passAll: [300, 3000], quiz: [30, 300], view: [50, 500], viewAll: [300, 3000], metro: [10, 100], metroLine: [200, 2000], metroCity: [300, 3000], tourStop: [20, 200], tour: [150, 1500] };
+export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000], pass: [40, 400], passAll: [300, 3000], quiz: [30, 300], view: [50, 500], viewAll: [300, 3000], metro: [10, 100], sun: [40, 400], sunAll: [300, 3000], metroLine: [200, 2000], metroCity: [300, 3000], tourStop: [20, 200], tour: [150, 1500] };
 const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
 
 export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
@@ -394,10 +395,10 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   // 0.5 s 폴: 검사마다 따로 감쌈. 하나가 던지면(예: window.__game 게터를 함수로 부르던 일) 그 뒤 검사가 다 멈추고 아무 말이 없었음.
   // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
-  const pollChecks = { checkRail, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass };
+  const pollChecks = { checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, f)]));
   // 아래 이름들은 감싼 것(safe)으로 가림
-  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos, { checkRail, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass } = safe; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos, { checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass } = safe; checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -839,7 +840,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const acss = D.createElement('style');
-  acss.textContent = '.ach-row{margin:3px 0;font-size:13px}.ach-row em{float:right;font-style:normal;opacity:.8}.ach-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:2px}.ach-bar i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#fde68a)}.ach-next{margin-top:6px;font-size:13px;opacity:.95}';
+  acss.textContent = '.ach-row{margin:3px 0;font-size:13px}.ach-h{display:flex;align-items:baseline;gap:4px;white-space:nowrap}.ach-h span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}.ach-h em{flex:none;margin-left:auto;font-style:normal;opacity:.8;font-variant-numeric:tabular-nums}.ach-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:2px}.ach-bar i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#fde68a)}.ach-next{margin-top:6px;font-size:13px;opacity:.95}';
   D.head?.appendChild?.(acss);
   // 역 수집가(metro-core.js, 데이터 metro-data.js): 지방 도시철도는 탈 수 없으니 걸어서 역 출입구 30 m 안에 들면 그 역 수집.
   // 노선마다 배지(achieve-core 단계: 하나 🥉, 절반 🥈, 모두 🥇), 노선을 다 모으면 보상, 도시 노선을 모두 모으면 도시 완성
@@ -870,7 +871,39 @@ body.photo-mode #view-hint{display:none}`;
       next: nx,
     };
   }
-  const api = { tick, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  // 해돋이, 해넘이 도장(sun-core.js): 바닷가 해돋이 5곳, 해넘이 2곳. 시간대(T)가 맞고 해 쪽을 바라보면 도장. 처음 오면 알림 한 번,
+  // 카드에 실제 오늘 시각(계산). 카메라와 시간대는 읽기만 함(바꾸지 않음)
+  const sun = createSunSpots({ cities: CITY_DATA.cities, photo: PHOTO_DATA.cities, views: VIEW_DATA.views, tops: VIEW_TOP }, toXZ, core.saved);
+  let sunHint = null;
+  function checkSun(x, z, now = Date.now()) {
+    const st = G?.st, ev = sun.step({ x, z, ok: !st || st.mode !== 'fly', camYaw: st?.camYaw, tod: G?.env?.tod }, now), R = REWARD;
+    const at = ev.at;
+    if (at && at.id !== sunHint && !ev.done && !ev.stamped) {
+      const rise = at.kind === 'rise', t = sun.todayTime(at, now);
+      toast?.(rise ? `🌅 ${at.name}: 해돋이 명소예요. T 키로 아침 시간대로 바꾸고 동쪽 바다를 바라보면 도장 (실제 오늘 해돋이 ${t}, 계산)`
+        : `🌇 ${at.name}: 해넘이 명소예요. T 키로 노을 시간대로 바꾸고 서쪽 바다를 바라보면 도장 (실제 오늘 해넘이 ${t}, 계산)`);
+    }
+    sunHint = at ? at.id : null;
+    if (ev.stamped) {
+      const { got, n } = sun.progress(), s = ev.stamped;
+      toast?.(s.kind === 'rise' ? `🌅 해돋이 도장: ${s.name} (${got}/${n}) +${R.sun[0]} XP` : `🌇 해넘이 도장: ${s.name} (${got}/${n}) +${R.sun[0]} XP`);
+      if (ev.complete) setTimeout(() => toast?.(`🏆 해돋이, 해넘이 ${n}곳 모두! +${R.sunAll[0]} XP, ${R.sunAll[1].toLocaleString()}원`), 2400);
+      try { reward?.(R.sun[0] + (ev.complete ? R.sunAll[0] : 0), R.sun[1] + (ev.complete ? R.sunAll[1] : 0)); } catch {}
+      save();
+    }
+    return ev;
+  }
+  function sunCard(x, z, now = Date.now()) {
+    const { got, n } = sun.progress(), nx = sun.next(x, z);
+    return {
+      got: got === n, title: `${got === n ? '🏆' : '🌅'} 해돋이, 해넘이 (${got}/${n})`,
+      desc: sun.spots.map(s => `${sun.saved[s.id] ? '✅' : '⬜'} ${s.kind === 'rise' ? '🌅' : '🌇'} <span>${s.name}</span> <span>${s.kind === 'rise' ? '해돋이' : '해넘이'} ${sun.todayTime(s, now)}</span>`).join(SEP)
+        + '<br>바닷가에서 T 키로 시간대를 아침(해돋이)이나 노을(해넘이)로 바꾸고 해 쪽 바다를 바라보면 도장. 시각은 오늘 실제 시각(계산, 추정)',
+      btns: nx ? [['🧭 가까운 곳 지도에 표시', () => { const m = map(); if (m) m.dest = { x: nx.spot.x, z: nx.spot.z, label: nx.spot.name }; toast?.(`🧭 ${nx.spot.name} ${fmtD(nx.d)}, 지도에 표시`); }]] : [],
+      next: nx,
+    };
+  }
+  const api = { tick, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
