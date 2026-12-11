@@ -5,6 +5,7 @@
 // - 공용 재사용 API: createChannelSign(spec) 으로 어디든 1회 호출로 입체 채널 간판 부착 가능
 import * as THREE from './three-ns.js';
 import { getSignAtlas, getSignMaterial, tickSignTime } from './sign-glyphs.js';
+import { dropCpu } from './zero-hitch.js';
 
 const { min: Mmin, max: Mmax, floor: Mfl, round: Mrd, abs: Mabs } = Math, Mhy = (a, b) => Math.sqrt(a * a + b * b); // Math.hypot는 V8에서 느려 간판 배치 핫 루프에 맞지 않음
 
@@ -676,7 +677,8 @@ function finishGeo(B) {
   geo.setAttribute('aSgEm', new THREE.BufferAttribute(sub(B.em, B.v), 1));
   geo.setIndex(new THREE.BufferAttribute(sub(B.idx, B.i), 1));
   geo.computeBoundingSphere();
-  return geo;
+  // 간판 메시는 올린 뒤 다시 읽지 않으므로 GPU에 올라가면 CPU 사본(미리 크게 잡은 버퍼 포함)을 놓는다
+  return dropCpu(geo, 1);
 }
 
 export function createSignChunkTask(shops, heightAt, em = .08, ctx = null) {
