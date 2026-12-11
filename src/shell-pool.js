@@ -53,7 +53,8 @@ export function createShellPool(root, scene) {
     if (page.buf.size === page.n && page.q.length) { // 속성 + 인덱스 버퍼가 모두 생성된 뒤 대기 중 업로드 반영 → 범위 활성화(인덱스 항목이 범위의 마지막)
       // 한 프레임 업로드 상한(UPB): 빠른 비행 중 청크가 몰려 오면 한 프레임에 20 MB 넘게 올라가 GPU 프레임이 20 ms를 넘던 문제(노트북 RTX 4060 측정).
       // 순서대로 상한까지만 올리고 나머지는 다음 프레임으로, 범위는 인덱스(마지막 항목)가 올라간 뒤에만 켜지므로 반쯤 그려지는 일은 없다.
-      const f = rr.info.render.frame; if (f !== upF) upF = f, upB = 0;
+      // (a renderer without info.render.frame, as the node test renderers: every call is a new frame, NaN never equals upF)
+      const f = rr.info?.render?.frame ?? NaN; if (f !== upF) upF = f, upB = 0;
       let i = 0;
       for (; i < page.q.length && upB < UPB; i++) {
         const [at, off, data, r, rebased] = page.q[i];

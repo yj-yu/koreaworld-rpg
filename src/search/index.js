@@ -56,7 +56,8 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
     (globalThis.__jumpSpots || []).map(([n, x, z]) => pushDb([n, '', 'p', x, z]));
     bridges.map(b => add(b[0], '', 'p', (b[1] + b[3]) / 2, (b[2] + b[4]) / 2));
     // 지방 여행 발견(도시 도장, 맛 지도, 사진 명소, KTX 역): 번들 밖 public/journey/search-index.js
-    jp = import(/* @vite-ignore */ new URL('journey/search-index.js', doc.baseURI).href).then(m => { m.journeyRows(xz).map(pushDb); op && draw(); }).catch(() => {});
+    //   (the URL inside the chain: without a base URI, as the node test document, it fails into the catch instead of throwing out of init)
+    jp = Promise.resolve().then(() => import(/* @vite-ignore */ new URL('journey/search-index.js', doc.baseURI).href)).then(m => { m.journeyRows(xz).map(pushDb); op && draw(); }).catch(() => {});
     ds.f.split(',').filter(Boolean).map(u => fj(`data/${u}.json`).then(d => d && (
       (d.stations || d.circuits || d).map(x => x.c ? add(x.name, '', 'p', ...x.c) : x.grid ? pushDb([x.nameKo, '', 'l', x.grid.x, x.grid.z]) : add((x.name + '역').replace('역역', '역'), x.lines.join(', '), 's', x.lat, x.lon)),
       op && draw()
