@@ -147,7 +147,7 @@ export async function main(a) {
   fs.writeFileSync(path.join(out, 'manifest.json'), JSON.stringify(man, null, 1));
   fs.writeFileSync(path.join(out, 'REPORT.md'), rep);
   if (a.publish) {
-    fs.writeFileSync(path.join(ROOT, 'docs/research/DEMOGRAPHY.md'), rep);
+    fs.writeFileSync(path.join(ROOT, 'docs/research/DEMOGRAPHY.md'), rep + '\n## References\n\nLiterature and official sources for this layer: [REFERENCES.md](REFERENCES.md). Audit of 2026-12-11: [AUDIT-2026-12.md](AUDIT-2026-12.md).\n');
     fs.writeFileSync(path.join(ROOT, 'public/data/demography.json'), JSON.stringify(game));
   }
   if (!a.quiet) console.log(`[demography] done in ${((Date.now() - t0) / 1e3).toFixed(1)} s -> ${path.relative(ROOT, out)}`);

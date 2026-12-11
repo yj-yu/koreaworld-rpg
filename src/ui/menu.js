@@ -76,8 +76,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       + `<div class="ui-acts">${done ? '' : '<button type="button" class="ui-b pri" data-a="mark">🧭 지도에 표시</button>'}<button type="button" class="ui-b" data-a="door">🎲 어디든 문</button></div>` : '';
     const me = (q = {}) => {
       const xp = q.xp || 0, lv = Math.floor(Math.sqrt(xp / 150)) + 1, a = 150 * (lv - 1) ** 2, b = 150 * lv * lv;
-      $('ui-me').innerHTML = `<div class="ui-av">${['🧑', '🧑‍🎒', '🧑‍✈️', '🦸', '🧑‍🚀'][Math.min(4, lv >> 1)]}</div><div class="ui-mi"><b>Lv.${lv} ${TITLE[Math.min(6, lv - 1)]}</b><i><u style="width:${Math.round((xp - a) / (b - a) * 100)}%"></u></i><small>XP ${xp.toLocaleString()} / ${b.toLocaleString()}</small></div>`
-        + `<div class="ui-st"><span><b>${(q.won || 0).toLocaleString()}원</b>지갑</span><span><b>${(q.visitedDistricts || 0) + Object.keys(s.rg).length}/${RTOT()}</b>시군구</span><span><b>${s.places.length}</b>내 장소</span><span><b>${s.pt.m}분</b>오늘</span></div>`;
+      $('ui-me').innerHTML = `<div class="ui-av">${['🧑', '🧑‍🎒', '🧑‍✈️', '🦸', '🧑‍🚀'][Math.min(4, lv >> 1)]}</div><div class="ui-mi"><b>Lv.${lv} <span>${TITLE[Math.min(6, lv - 1)]}</span></b><i><u style="width:${Math.round((xp - a) / (b - a) * 100)}%"></u></i><small>XP ${xp.toLocaleString()} / ${b.toLocaleString()}</small></div>`
+        + `<div class="ui-st"><span><b>${(q.won || 0).toLocaleString()}원</b>지갑</span><span><b>${(q.visitedDistricts || 0) + Object.keys(s.rg).length}/${RTOT()}</b>지역 도감</span><span><b>${s.places.length}</b>내 장소</span><span><b>${s.pt.m}분</b>오늘</span></div>`;
     };
     me(); G()?.ensureQuests?.().then(q => isOpen && me(q.stats())).catch(() => {});
   }

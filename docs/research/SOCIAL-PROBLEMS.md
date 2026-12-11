@@ -16,24 +16,25 @@ options*, not official statistics. Assumptions are listed at the end with their 
 - Dispatch points: all 120 Seoul 119 safety centres (서울 열린데이터광장 OA-21072 서울시 소방서 안전센터 구조대 위치정보 (소방서 안전센터 구조대 위치정보_2025.xlsx). Emergency departments used: 38 (open map data, name based).
 - Validation: simulated case demand per district vs real 119 ambulance dispatches per district (620,690 dispatches, OA-22849): r = 0.894 (resident count alone: r = 0.893).
 - Simulated mean ambulance arrival: **5.1 min**, cases reached within 8 min: **97.2%**.
-- Survival model: survival falls about 10% per minute before CPR starts and 3.5% per minute between CPR and the first shock, 1% per minute until the emergency department. Scale calibrated so the baseline equals 7.8% (소방청, 질병관리청 보도자료 2023-12-13 (생존율 7.8%)).
+- Survival model: logistic survival in the collapse to CPR and collapse to defibrillation intervals (Valenzuela et al. 1997: 1 / (1 + exp(-0.260 + 0.106 CPR + 0.139 defib))), times 1% loss per minute from the first shock to the emergency department. Scale calibrated so the baseline equals 9.5% (질병관리청, 소방청 2025년 급성심장정지조사 통계 보도자료 2026-12-03 (생존율 9.5%, 2024년 9.2%)). The baseline uses the national rate because no Seoul rate is published in that release, so Seoul survival is probably understated.
+- Sanity check: modelled survival with bystander CPR is 1.35 times survival without it; the registry reports 2.36 times (14.4% vs 6.1%, 질병관리청 보도자료 2025-12-09 (시행 14.4%, 미시행 6.1%); confounded by witnessed status and place, used only as a sanity check). The registry ratio is observational and confounded, so the model's CPR effect is, if anything, conservative.
 - Slowest districts (mean arrival, min): 송파구 5.84, 은평구 5.81, 강남구 5.71, 광진구 5.5, 서초구 5.48.
 
 | Intervention | Lives saved per year (model) |
 |---|---:|
-| New 119 safety centre #1 near 송파구 문정동 | +0.76 (total 0.76) |
-| New 119 safety centre #2 near 송파구 신천동 | +0.67 (total 1.44) |
-| New 119 safety centre #3 near 강남구 대치동 | +0.64 (total 2.08) |
-| New 119 safety centre #4 near 강남구 논현동 | +0.6 (total 2.68) |
-| New 119 safety centre #5 near 송파구 가락동 | +0.41 (total 3.09) |
-| Bystander CPR rate 29.3% | +0 |
-| Bystander CPR rate 40.0% | +10.21 |
-| Bystander CPR rate 50.0% | +19.76 |
-| Bystander CPR rate 60.0% | +29.3 |
+| New 119 safety centre #1 near 송파구 문정동 | +1.67 (total 1.67) |
+| New 119 safety centre #2 near 송파구 신천동 | +1.49 (total 3.16) |
+| New 119 safety centre #3 near 강남구 대치동 | +1.41 (total 4.57) |
+| New 119 safety centre #4 near 강남구 논현동 | +1.35 (total 5.92) |
+| New 119 safety centre #5 near 송파구 방이동 | +1.04 (total 6.96) |
+| Bystander CPR rate 33.8% | +0 |
+| Bystander CPR rate 40.0% | +7.77 |
+| Bystander CPR rate 50.0% | +20.3 |
+| Bystander CPR rate 60.0% | +32.83 |
 | Citizen responder app, 0.0% of adults enrolled | +0 |
-| Citizen responder app, 1.0% of adults enrolled | +16.13 |
-| Citizen responder app, 2.0% of adults enrolled | +19.4 |
-| Citizen responder app, 5.0% of adults enrolled | +22.8 |
+| Citizen responder app, 1.0% of adults enrolled | +24.75 |
+| Citizen responder app, 2.0% of adults enrolled | +30.58 |
+| Citizen responder app, 5.0% of adults enrolled | +36.58 |
 
 Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, when 67.1% of cases happen; 75.3% of simulated cases are at home (reported 62.9%). The app works where awake adults are dense (business and shopping districts by day); home and night cases in residential areas depend on household members knowing CPR, so CPR training for families of older residents complements the app.
 
@@ -94,11 +95,12 @@ Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, w
 - `turnoutMin`: 1
 - `nearestBusy`: 0.2 (probability the nearest unit is already on a call and the second nearest comes, assumed)
 - `onSceneMin`: 12 (scene time before transport, assumed)
-- `bystanderCpr`: 0.293
+- `bystanderCpr`: 0.338
 - `bystanderCprStartMin`: 2
-- `survivalModel`: "survival falls about 10% per minute before CPR starts and 3.5% per minute between CPR and the first shock, 1% per minute until the emergency department" (rule of thumb from Valenzuela 1997 and Larsen 1993 as used in AHA guidance; scale calibrated to the reported survival rate)
-- `decayNoCpr`: 0.9
-- `decayCpr`: 0.965
+- `survivalModel`: "logistic survival in the collapse to CPR and collapse to defibrillation intervals (Valenzuela et al. 1997: 1 / (1 + exp(-0.260 + 0.106 CPR + 0.139 defib))), times 1% loss per minute from the first shock to the emergency department" (coefficients of the published logistic model of Valenzuela et al. 1997 (Circulation 96:3308, witnessed VF arrests in Tucson); replaced on 2026-12-11 an exponential rule of thumb (10% and 3.5% per minute) that gave a CPR survival ratio of only 1.3; the shape is kept and the level is calibrated to the reported Korean survival rate; decay to the emergency department assumed)
+- `valB0`: -0.26
+- `valCpr`: 0.106
+- `valDefib`: 0.139
 - `decayToEr`: 0.99
 - `appAccept`: 0.15 (share of alerted enrolled responders who accept, are free and actually set off, assumed)
 - `appMaxReach`: 0.45 (cap on the share of cases where a volunteer arrives before the ambulance, assumed near the upper range reported by Nordic responder programmes)
@@ -132,8 +134,9 @@ Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, w
 
 - Seoul cardiac arrest patients transported by 119 (2022): 4174 (서울시 안전총괄실 보도, 2022년 119 구급대 심정지 이송 4,174명 (62.9% 가정))
 - Share of Seoul cardiac arrests at home (2022): 0.629 (서울시 안전총괄실 보도, 2022년)
-- Cardiac arrest survival, Korea (2022): 0.078 (소방청, 질병관리청 보도자료 2023-12-13 (생존율 7.8%))
-- Bystander CPR rate, Korea (2022): 0.293 (소방청, 질병관리청 보도자료 2023-12-13 (일반인 심폐소생술 시행률 29.3%))
+- Cardiac arrest survival to discharge, Korea (2025): 0.095 (질병관리청, 소방청 2025년 급성심장정지조사 통계 보도자료 2026-12-03 (생존율 9.5%, 2024년 9.2%))
+- Bystander CPR rate, Korea (2025): 0.338 (질병관리청, 소방청 2025년 급성심장정지조사 통계 보도자료 2026-12-03 (일반인 심폐소생술 시행률 33.8%))
+- Survival with and without bystander CPR, Korea (2024, observational): 0.144,0.061 (질병관리청 보도자료 2025-12-09 (시행 14.4%, 미시행 6.1%); confounded by witnessed status and place, used only as a sanity check)
 - Seoul cooling shelters operated (2025): 3770 (내 손안에 서울 2025-07-31, 무더위쉼터 3,770여 곳)
 - Seoul households in smart check-in care: 45000 (내 손안에 서울, AI 스마트 안부확인 고립위험 4만5천 가구)
 - Seoul semi-basement households (end of 2021): 202741 (서울연구원 서울시 반지하주택 유형과 침수위험 해소방안 (뉴시스 2023-07-22 보도): 반지하 202,741가구, 시간당 100mm 침수예상 15,102가구, 2회 이상 침수 흔적 상위 동작 양천 관악 강서 서초)
@@ -145,3 +148,7 @@ Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, w
 - Travel uses straight line distance times a detour factor and two speed regimes, not the road graph.
 - Isolation is measured on simulated ties in one week; real isolation also depends on phone contact and family outside Seoul.
 - The heat index is a building intensity proxy, not measured land surface temperature.
+
+## References
+
+Literature and official sources for this layer: [REFERENCES.md](REFERENCES.md). Audit of 2026-12-11: [AUDIT-2026-12.md](AUDIT-2026-12.md).
