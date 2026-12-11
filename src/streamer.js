@@ -7,7 +7,7 @@ import {
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask, setSignBrands } from './signs.js';
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
-import { disposeObject3D } from './zero-hitch.js';
+import { disposeObject3D, dropCpu } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js';
 import { HAN_RIVER_SPINE } from './hanriver.js';
 import { inCgcBand, cgcFloorAt, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
@@ -159,7 +159,7 @@ export function buildOvMesh(scene, ov, o = {}) {
   const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); fillGridIdx(idx, nx - 1, nz - 1, o.kr ? null : (i, j) => quadFlip(H, CV, j * nx + i, nx));
   if (o.mask) o.mask(idx);
   const bI = idx.slice(), iA = new THREE.BufferAttribute(idx, 1), geo = makeGeo({ pos, col });
-  geo.setIndex(iA); geo.computeVertexNormals();
+  geo.setIndex(iA); geo.computeVertexNormals(); dropCpu(geo); // 원거리 판 정점 CPU 사본(서울 약 8 MB)은 업로드 뒤 버린다, 가림은 인덱스로만
   const mesh = Object.assign(new THREE.Mesh(geo, mat), { name: o.name || SH.ui.stS.nm[0], renderOrder: 2, ...(o.kr && { frustumCulled: false }) });
   scene.add(mesh);
   return { mesh, mat, idx, bI, iA, nx, nz, x0, z0, cell };
