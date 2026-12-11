@@ -53,19 +53,31 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   // 홈: 내 기록 카드, 오늘의 목적지(날마다 바뀜, 도착하면 보상), 어디든 문(무작위 명소), 세계 시뮬레이션 창 바로 열기
   const G = () => window.__game, day = (o = 0) => new Date(Date.now() + 324e5 - o * 864e5).toISOString().slice(0, 10);
   const TITLE = ['서울 새내기', '동네 탐험가', '골목 여행자', '도시 탐험가', '서울 가이드', '서울 마스터', '전국 유랑자'];
-  const spots = () => (window.__jumpSpots || []).filter(([, x, z]) => Math.abs(x) < 3e4 && Math.abs(z) < 3e4);
+  // 전국: 오늘의 목적지는 예전 바로 가기 26곳(서울 16, 전국 10, 잘 그려지는 곳만), 어디든 문은 여기에 전국 지도 명소와 공원(korea-atlas l, p)까지
+  const spots = () => window.__jumpSpots || [];
+  const doorSpots = () => [...spots(), ...(G()?.streamer?.korea?.places || []).filter(p => p.kind === 'l' || p.kind === 'p').map(p => [p.name.split(',')[0], p.x, p.z])];
+  // 전국 시군구 도감: 서울 25구(퀘스트 도감)와 서울 밖 시군구(korea-atlas regions)를 위치판 이름으로 센다
+  const regs = () => G()?.streamer?.korea?.regions || [], RTOT = () => 25 + (regs().length || 134);
+  s.rg ||= {};
+  setInterval(() => {
+    const w = where(); if (!w || w.startsWith('서울') || D.hidden) return;
+    const r = regs().find(r => w.startsWith(r.sido + ' ' + r.sigungu)); if (!r) return;
+    const k = r.sido + ' ' + r.sigungu; if (s.rg[k]) return;
+    s.rg[k] = day(); save(); G()?.ensureQuests?.().then(q => { q.addWon(2e3); toast(`🗺️ 새 지역 발견: ${k} (${(q.stats().visitedDistricts || 0) + Object.keys(s.rg).length}/${RTOT()}), 2,000원`); }).catch(() => {});
+  }, 3e3);
   const goal = () => { const l = spots(), d = day(); let h = 0; for (const c of d) h = h * 31 + c.charCodeAt(0) | 0; return l.length ? l[Math.abs(h) % l.length] : null; };
   const km = (x, z) => { const m = Math.hypot(x - P.x, z - P.z); return m < 1e3 ? Math.round(m) + 'm' : (m / 1e3).toFixed(1) + 'km'; };
   if (s.pt?.d !== day()) s.pt = { d: day(), m: 0 };
   setInterval(() => { if (!D.hidden) { if (s.pt.d !== day()) s.pt = { d: day(), m: 0 }; s.pt.m++; save(); } }, 6e4);
   function hub() {
+    G()?.streamer?.enableKorea?.();
     const g = goal(), done = s.dd === day();
     $('ui-today').innerHTML = g ? `<div><small>오늘의 목적지${s.ds > 1 ? ` <em>🔥 ${s.ds}일 연속</em>` : ''}</small><b>${done ? '✅ ' : '🎯 '}${esc(g[0])}</b><small>${done ? '오늘 도착 완료, 내일 새 목적지가 나와요' : `여기서 ${km(g[1], g[2])}, 도착하면 10,000원`}</small></div>`
       + `<div class="ui-acts">${done ? '' : '<button type="button" class="ui-b pri" data-a="mark">🧭 지도에 표시</button>'}<button type="button" class="ui-b" data-a="door">🎲 어디든 문</button></div>` : '';
     const me = (q = {}) => {
       const xp = q.xp || 0, lv = Math.floor(Math.sqrt(xp / 150)) + 1, a = 150 * (lv - 1) ** 2, b = 150 * lv * lv;
       $('ui-me').innerHTML = `<div class="ui-av">${['🧑', '🧑‍🎒', '🧑‍✈️', '🦸', '🧑‍🚀'][Math.min(4, lv >> 1)]}</div><div class="ui-mi"><b>Lv.${lv} ${TITLE[Math.min(6, lv - 1)]}</b><i><u style="width:${Math.round((xp - a) / (b - a) * 100)}%"></u></i><small>XP ${xp.toLocaleString()} / ${b.toLocaleString()}</small></div>`
-        + `<div class="ui-st"><span><b>${(q.won || 0).toLocaleString()}원</b>지갑</span><span><b>${q.visitedDistricts || 0}/25</b>자치구</span><span><b>${s.places.length}</b>내 장소</span><span><b>${s.pt.m}분</b>오늘</span></div>`;
+        + `<div class="ui-st"><span><b>${(q.won || 0).toLocaleString()}원</b>지갑</span><span><b>${(q.visitedDistricts || 0) + Object.keys(s.rg).length}/${RTOT()}</b>시군구</span><span><b>${s.places.length}</b>내 장소</span><span><b>${s.pt.m}분</b>오늘</span></div>`;
     };
     me(); G()?.ensureQuests?.().then(q => isOpen && me(q.stats())).catch(() => {});
   }
@@ -95,7 +107,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     unstuck() { const r = nearestRoad(P.x, P.z, 400); close(); r ? safeTeleport(r.x, r.z, '가까운 길') : toast('가까운 길을 찾지 못했습니다. 지도(M)에서 이동해 보세요'); },
     guide() { close(); startGuide(); },
     mark() { const g = goal(); if (!g) return; map.dest = { x: g[1], z: g[2], label: g[0] }; close(); toast(`🧭 오늘의 목적지 ${g[0]}, 지도에 표시했어요. Z를 누르면 자동으로 갑니다`); },
-    door() { const l = spots().filter(([, x, z]) => Math.hypot(x - P.x, z - P.z) > 300), r = l[Math.random() * l.length | 0]; if (!r) return; close(); toast('🎲 어디든 문이 열립니다...'); safeTeleport(r[1], r[2], r[0]); },
+    door() { const l = doorSpots().filter(([, x, z]) => Math.hypot(x - P.x, z - P.z) > 300), r = l[Math.random() * l.length | 0]; if (!r) return; close(); toast('🎲 어디든 문이 열립니다...'); safeTeleport(r[1], r[2], r[0]); },
     photo() { close(); photo(1); },
     reset() { Object.assign(s, { ...DEF, places: s.places, guide: 1 }); save(); env.setQuality(D.body.classList.contains('mb-touch') ? 'low' : 'high'); apply(); render(); },
   };
