@@ -1,0 +1,114 @@
+{
+  "schema": "seoulsim.economy.v1",
+  "note": "Measured Korean statistics used by economy.mjs (measured: true, with source) and tagged modelling assumptions (measured: false). Money in won unless a unit is given.",
+  "sectors": {
+    "measured": true,
+    "source": "Statistics Korea, Census on Establishments 2023 (전국사업체조사), KOSIS DT_1K52D01 시도, 산업, 사업체구분별 사업체수, 종사자수, Seoul, all establishment types. Read 2026-12-11 in the KOSIS web viewer.",
+    "ids": ["UTIL", "MFG", "CON", "TRADE", "TRANS", "FOOD", "ICT", "FIN", "RE", "PRO", "BIZ", "PUB", "EDU", "HEALTH", "ARTS", "PERS"],
+    "names": ["농림광업과 전기가스수도", "제조업", "건설업", "도매 및 소매업", "운수 및 창고업", "숙박 및 음식점업", "정보통신업", "금융 및 보험업", "부동산업", "전문 과학 기술 서비스업", "사업시설 관리와 사업지원", "공공행정", "교육 서비스업", "보건업과 사회복지", "예술 스포츠 여가", "협회 수리 개인 서비스"],
+    "short": ["기반산업", "제조", "건설", "도소매", "운수", "음식숙박", "정보통신", "금융", "부동산", "전문서비스", "사업지원", "공공행정", "교육", "보건복지", "여가", "개인서비스"],
+    "establishments": [1629, 67269, 66079, 332064, 117785, 138619, 57551, 24874, 71119, 80707, 28626, 1267, 49232, 32286, 28777, 79403],
+    "workers": [18630, 241919, 408445, 950356, 285491, 462916, 507543, 293487, 193591, 628504, 524790, 157992, 364171, 486955, 91995, 183832],
+    "total": { "establishments": 1177287, "workers": 5800617 },
+    "utilParts": "UTIL = 농림어업 (112, 522) + 광업 (21, 141) + 전기가스 (755, 7368) + 수도하수폐기물 (741, 10599)"
+  },
+  "serviceSurvey": {
+    "measured": true,
+    "source": "Statistics Korea, Service Industry Survey 2024 (서비스업조사, 등록기반), KOSIS DT_3KB9001 시도/산업별 총괄, Seoul. Units: establishments, workers, then million won per year. Read 2026-12-11.",
+    "columns": ["establishments", "workers", "sales", "opex", "cogs", "labor", "payroll", "rent", "other", "opProfit"],
+    "rows": {
+      "retail": [210679, 440995, 164279540, 157241460, 101273231, 11918722, 9673891, 3089654, 40959853, 7038080],
+      "wholesale": [115847, 469074, 464136797, 446111415, 347649139, 30019290, 24380474, 3539076, 64903910, 18025382],
+      "autoSales": [5304, 26467, 52553288, 50294584, 40042915, 1743923, 1399028, 292095, 8215651, 2258704],
+      "lodging": [7571, 31580, 6157230, 5278873, 0, 1120390, 927968, 387202, 3771280, 878357],
+      "restaurants": [130960, 418925, 46909678, 43580147, 0, 7409870, 6475403, 2888957, 33281319, 3329531],
+      "ict": [53716, 463913, 134385044, 129945481, 0, 29859763, 24182511, 2257309, 97828409, 4439563],
+      "realEstate": [68325, 188936, 68714068, 61658866, 0, 8422359, 7074307, 1178107, 52058400, 7055202],
+      "professional": [76900, 556864, 147797970, 141668967, 0, 36299156, 30076937, 2787494, 102582318, 6129003],
+      "businessSupport": [27912, 520190, 49121719, 47171335, 0, 20823837, 17942783, 960089, 25387409, 1950384],
+      "education": [48377, 164678, 14780260, 12782157, 0, 3134049, 2632915, 1030835, 8617273, 1998103],
+      "health": [19933, 281236, 46680557, 41668689, 0, 17097389, 14407084, 1749215, 22822085, 5011868],
+      "socialWelfare": [12882, 227662, 10033520, 9957622, 0, 4869728, 4450191, 215252, 4872642, 75898],
+      "arts": [30188, 93249, 16649611, 14648121, 0, 2418102, 1991568, 736569, 11493450, 2001490],
+      "repair": [15148, 33988, 6358267, 6092186, 0, 1333581, 1123330, 182831, 4575774, 266081],
+      "personal": [48130, 89526, 6118450, 5486589, 0, 1051279, 893820, 536023, 3899287, 631861]
+    },
+    "cogsNote": "The survey reports cost of goods sold only for wholesale and retail; for other industries purchases sit inside 'other'."
+  },
+  "households": {
+    "measured": true,
+    "source": "Statistics Korea, Household Income and Expenditure Survey (가계동향조사), KOSIS DT_1L9U105 가구원수별 가구당 월평균 가계수지 (전국, 1인이상, 명목), 2026 Q3, all households. National, not Seoul. Read 2026-12-11.",
+    "period": "2026-Q3",
+    "monthly": {
+      "all": { "share": 1.0, "members": 2.16, "income": 5479992, "wage": 3487118, "business": 975132, "property": 47436, "transfer": 845241, "consumption": 3030151, "nonConsumption": 1174099 },
+      "1": { "share": 0.3643, "income": 3230623, "wage": 2061520, "transfer": 610539, "consumption": 1823225, "nonConsumption": 674046 },
+      "2": { "share": 0.2953, "income": 5306122, "wage": 2828908, "business": 1132114, "transfer": 1131143, "consumption": 2772679, "nonConsumption": 1120843 },
+      "3": { "share": 0.1855, "income": 7519648, "wage": 5028581, "business": 1280097, "transfer": 1004404, "consumption": 4004504, "nonConsumption": 1602238 },
+      "4": { "share": 0.1289, "income": 8562858, "wage": 6340969, "business": 1441772, "transfer": 572708, "consumption": 5104896, "nonConsumption": 1947704 },
+      "5": { "share": 0.0261, "income": 9122998, "wage": 5784790, "transfer": 1100638, "consumption": 5618071, "nonConsumption": 1893268 }
+    },
+    "coicop": ["식료품", "주류담배", "의류신발", "주거광열", "가정용품", "보건", "교통", "정보통신", "오락문화", "교육", "음식숙박", "기타"],
+    "spendAll": [471929, 38775, 112852, 350923, 127725, 237937, 357430, 180571, 177584, 231305, 489977, 253144],
+    "spendBySize": {
+      "1": [252753, 33829, 66177, 322943, 60752, 152640, 195977, 117964, 117539, 41693, 321509, 139448],
+      "2": [513182, 36989, 101983, 299800, 124022, 271643, 360402, 158224, 161134, 61317, 427155, 256828],
+      "3": [614755, 41680, 157846, null, 196156, 297448, 446381, 240155, 227353, 332254, 654089, 365714],
+      "4": [724085, 51550, 186521, 412621, null, 291093, null, 293870, 277308, 843572, 822689, 371382],
+      "5": [804023, null, 203704, 448394, 242949, null, null, 324260, null, 1059725, 742920, 414437]
+    },
+    "spendNote": "null cells were not captured from the viewer; economy.mjs fills them with the all-household share times the size's total consumption."
+  },
+  "householdFinance": {
+    "measured": true,
+    "source": "Statistics Korea, Survey of Household Finances and Living Conditions 2026 (가계금융복지조사, income year 2025), as reported by Financial News 2026-12-03.",
+    "meanIncomeYear": 75870000, "meanWageIncomeYear": 47790000, "meanNonConsumptionYear": 14340000, "meanDisposableYear": 61520000,
+    "seoulAboveNational": true
+  },
+  "wages": {
+    "measured": true,
+    "source": "Korea Enterprises Federation analysis of the 2025 Establishment Labor Force Survey (사업체노동력조사), regular workers, annual pay, reported by Segye Ilbo 2026-03-23.",
+    "annual": { "FIN": 93870000, "UTIL": 91030000, "PRO": 68730000, "ICT": 63840000, "FOOD": 31750000, "all": 50610000 }
+  },
+  "policy": {
+    "measured": true,
+    "minWage": { "value": 10320, "year": 2026, "source": "Minimum Wage Commission decision 2025-07-10 (시간급 10,320원), 209 hours a month = 2,156,880 won." },
+    "baseRate": { "value": 3.25, "since": "2026-11-26", "source": "Bank of Korea Monetary Policy Board raised the base rate from 3.00 to 3.25 percent on 2026-11-26 (Hankyung)." },
+    "cpiYoY": { "value": 2.7, "period": "2026-11", "source": "Statistics Korea, Consumer Price Index November 2026: 2.7 percent year on year, core 2.9 percent." },
+    "vat": { "value": 0.10, "source": "Value Added Tax Act, standard rate 10 percent." }
+  },
+  "rent": {
+    "measured": true,
+    "oneRoomSeoul": { "value": 640000, "period": "2026-06", "source": "Dabang monthly report (MOLIT transactions, rooms up to 33 m2, deposit normalised to 10 million won), reported by Money Today 2026-07-28. Gangnam 1,020,000 won; ratios to the Seoul mean: Seongdong 1.34, Yongsan 1.30, Dongdaemun 1.16, Seocho 1.16, Gwangjin 1.11, Mapo 1.06, Yangcheon 1.02, Jung 1.02, Seongbuk 1.01." },
+    "guRatio": { "11680": 1.59, "11200": 1.34, "11170": 1.30, "11230": 1.16, "11650": 1.16, "11215": 1.11, "11440": 1.06, "11470": 1.02, "11140": 1.02, "11290": 1.01 },
+    "shopMonthlySeoul": { "value": 1580000, "deposit": 33130000, "areaM2": 99.1, "source": "Ministry of SMEs and Startups, 2025 Commercial Lease Survey (상가건물임대차 실태조사), small business tenants, Seoul mean monthly rent 1.58 million won; national deposit 33.13 million won, area 99.1 m2 (SBS Biz 2026-05-17)." },
+    "groundFloorVacancySeoul": { "value": 0.046, "period": "2026-Q1", "source": "Korea Real Estate Board, commercial lease trends Q1 2026, Seoul ground floor vacancy 4.6 percent (Newsis 2026-04-30)." },
+    "smallBizNational": { "salesYear": 212000000, "opProfitYear": 48000000, "source": "2025 Commercial Lease Survey, 2024 results, small business tenants, national means." }
+  },
+  "assumptions": {
+    "measured": false,
+    "note": "Modelling assumptions. Each is a single number so sensitivity runs can vary it.",
+    "wageSigma": 0.45,
+    "retailStorefrontShare": 0.5,
+    "clinicStorefrontShare": 0.4,
+    "wageAnnualFallback": { "MFG": 52000000, "CON": 48000000, "TRANS": 42000000, "PUB": 55000000, "EDU": 45000000 },
+    "ageWage": { "bands": [20, 25, 30, 35, 40, 45, 50, 55, 60, 65], "factor": [0.62, 0.78, 0.92, 1.03, 1.12, 1.16, 1.14, 1.05, 0.86, 0.66] },
+    "pensionMonthly": 720000,
+    "childTransferMonthly": 120000,
+    "homemakerTransferMonthly": 90000,
+    "propensityElasticity": -0.35,
+    "rateSensitivity": 0.015,
+    "workLunchShare": 0.35,
+    "homeRadiusChunks": 3,
+    "shopAttractSigma": 0.6,
+    "closureRateYear": 0.12,
+    "matchingEfficiency": 0.55,
+    "separationRateMonth": 0.018,
+    "unemploymentRate": 0.035,
+    "coicopToSector": {
+      "식료품": { "TRADE": 1 }, "주류담배": { "TRADE": 1 }, "의류신발": { "TRADE": 1 },
+      "주거광열": { "RE": 0.45, "UTIL": 0.55 }, "가정용품": { "TRADE": 0.7, "PERS": 0.3 }, "보건": { "HEALTH": 1 },
+      "교통": { "TRANS": 0.6, "TRADE": 0.4 }, "정보통신": { "ICT": 1 }, "오락문화": { "ARTS": 0.5, "TRADE": 0.2, "PERS": 0.3 },
+      "교육": { "EDU": 1 }, "음식숙박": { "FOOD": 1 }, "기타": { "PERS": 0.4, "FIN": 0.4, "TRADE": 0.2 }
+    }
+  }
+}

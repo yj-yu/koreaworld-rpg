@@ -6,7 +6,7 @@
 <title>KO-OP: A Playable Open-Data Digital Twin of Korea</title>
 <meta name="description" content="KO-OP is an open-source, browser-playable 3D reconstruction of all of South Korea built only from open data, with a research-grade social simulation of its population.">
 <meta property="og:title" content="KO-OP: A Playable Open-Data Digital Twin of Korea">
-<meta property="og:description" content="About 8.8 million buildings across all 17 provinces and metropolitan cities of Korea, streamed in the browser from open data. Plus SeoulSim, a validated social simulation.">
+<meta property="og:description" content="About 6.8 million buildings across all 17 provinces and metropolitan cities of South Korea, streamed in the browser from open data. Plus SeoulSim, a validated social simulation.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://yj-yu.github.io/koreaworld-rpg/project/img/hero-namsan.webp">
 <meta name="twitter:card" content="summary_large_image">
@@ -75,6 +75,23 @@ h1 .ko{color:var(--accent)}
 .stat .n{font-family:var(--serif);font-size:30px;font-weight:650;letter-spacing:-.01em;line-height:1.1}
 .stat .l{font-size:13px;color:var(--mute);margin-top:4px}
 @media (max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}.stat .n{font-size:24px}}
+
+
+/* numbers */
+.nums{display:grid;grid-template-columns:1.15fr 1fr;gap:48px;align-items:center;margin-top:18px}
+@media (max-width:860px){.nums{grid-template-columns:1fr;gap:20px}}
+.kmap{position:relative;margin:0}
+.kmap img{width:100%;height:auto}
+.kmap span{position:absolute;transform:translate(10px,-50%);font:italic 500 13px/1 var(--serif);color:var(--accent);white-space:nowrap;text-shadow:0 0 3px var(--paper),0 0 3px var(--paper),0 0 6px var(--paper)}
+.kmap span::before{content:"";position:absolute;left:-9px;top:50%;width:5px;height:5px;margin-top:-2.5px;border-radius:50%;background:var(--accent)}
+.kmap span.r{transform:translate(calc(-100% - 10px),-50%)}
+.kmap span.r::before{left:auto;right:-9px}
+.hero-num{font-family:var(--serif);font-size:clamp(30px,3.6vw,44px);line-height:1.1;margin:0 0 10px;font-weight:500}
+.hero-num b{font-weight:650;color:var(--accent)}
+.hero-note{color:var(--ink2);margin:0 0 26px;font-size:15.5px}
+.facts dl{margin:0;border-top:1px solid var(--ink)}
+.facts dt{font-family:var(--serif);font-weight:650;font-size:22px;margin-top:14px;line-height:1.2}
+.facts dd{margin:2px 0 14px;color:var(--ink2);font-size:15px;padding-bottom:14px;border-bottom:1px solid var(--line)}
 
 /* sections */
 section{padding:72px 0 0}
@@ -167,10 +184,10 @@ footer p{margin:6px 0}
 <div class="bar"><div class="wrap">
   <a class="brand" href="#top"><i></i>KO-OP</a>
   <nav>
-    <a href="#abstract">Abstract</a>
-    <a href="#system">System</a>
     <a href="#world">World</a>
+    <a href="#numbers">Numbers</a>
     <a href="#seoulsim">Simulation</a>
+    <a href="#system">System</a>
     <a href="#roadmap">Roadmap</a>
     <a href="#data">Data</a>
     <a href="#cite">Cite</a>
@@ -180,8 +197,7 @@ footer p{margin:6px 0}
 <main id="top">
 <div class="wrap">
   <header class="hero-head">
-    <div class="kicker">Ongoing open-source project, since 2026</div>
-    <h1>KO-OP: A Playable Open-Data<br>Digital Twin of <span class="ko">Korea</span></h1>
+        <h1>KO-OP: A Playable Open-Data<br>Digital Twin of <span class="ko">Korea</span></h1>
     <p class="authors">KO-OP Contributors</p>
     <p class="affil">An ongoing open-source community project aiming at all of Korea. Code under MIT, data under the licenses of its sources.</p>
     <div class="links">
@@ -205,47 +221,8 @@ footer p{margin:6px 0}
   </div>
   <p class="teaser-note">Every image on this page is a capture from the running game in a web browser, only resized for the web.</p>
 
-  <div class="stats">
-    <div class="stat"><div class="n">8,839,785</div><div class="l">buildings streamed across Korea</div></div>
-    <div class="stat"><div class="n">1,000,000</div><div class="l">simulated people in one run, a week in 16 s on one CPU core</div></div>
-    <div class="stat"><div class="n">660 x 628 km</div><div class="l">one continuous world covering all 17 provinces and cities, Jeju to Dokdo</div></div>
-    <div class="stat"><div class="n">1,059,771</div><div class="l">ground-floor shop signs with real business names</div></div>
-    <div class="stat"><div class="n">1,738,366</div><div class="l">road segments nationwide</div></div>
-    <div class="stat"><div class="n">38 + 27</div><div class="l">hand-built landmarks and Han River bridges</div></div>
-    <div class="stat"><div class="n">1.27 MB</div><div class="l">city data before the first frame</div></div>
-    <div class="stat"><div class="n">0.983</div><div class="l">social simulation fit to held-out living population data (first region)</div></div>
-  </div>
-
-  <section id="abstract" class="narrow abstract">
-    <div class="sec-k">Abstract</div>
-    <h2>A country you can walk, drive and fly through, built from open data</h2>
-    <p>We present <b>KO-OP</b>, an open-source digital twin of Korea that runs as a game in an ordinary web browser, with no install and no API keys. The whole country is one continuous world, 660 x 628 km from Jeju to Ulleungdo and Dokdo, covering all 17 provinces and metropolitan cities: about 8.8 million buildings from V-World GIS building data with Overture Maps gap fill, 1.7 million road segments from OpenStreetMap, 1.06 million shop signs with real business names, terrain from public elevation tiles and land cover from ESA WorldCover. KO-OP is ongoing work toward one goal: a digital twin of all of Korea that matches the real country street by street. Detail is furthest along today in Seoul (floor counts, landmarks, transit, street furniture and citizens), and every region is meant to reach the same level with community help. A streaming engine splits the world into binary tiles decoded in a Web Worker and drawn at three levels of detail, so the first frame needs only about 1.3 MB of city data.</p>
-    <p>On top of the world we build a headless agent-based simulation of the population (<b>SeoulSim</b>, its first region): households, jobs and schools, daily schedules, contacts and social ties, and Sims-style needs and autonomy for a detailed tier. Calibrated on a single hour of the 2025 Seoul living population, it reproduces the held-out district by hour presence with Pearson r = 0.983 and the household size distribution of the 2025 census, and scales to one million agents at a few seconds per simulated day on one CPU core. Every estimated value in the world and the model is flagged as estimated. Code, data pipelines and experiments are public so the country can keep growing, one neighborhood at a time.</p>
-  </section>
-
-  <section id="system">
-    <div class="sec-k">System</div>
-    <h2>Streaming a whole country into a browser tab</h2>
-    <p class="lead">Open datasets are fused offline into compact binary chunks. At runtime only the tiles around the player are fetched, decoded off the main thread and freed when they fall out of range.</p>
-    <div class="fig">
-      <div class="pipe">
-        <div class="s"><div class="k">1. Sources</div><h4>Open data fusion</h4><p>V-World buildings, Overture Maps gap fill, OpenStreetMap roads and POIs, road-name address floor counts, DEM, ESA WorldCover land cover.</p></div>
-        <div class="s"><div class="k">2. Bake</div><h4>Audited chunks</h4><p>Conflicts between buildings, roads, campuses and landmarks are removed by an audit pass (0 overlaps). Output: 16 km national tiles (741 building tiles, 529 road tiles, 727 land cover tiles), full-detail 500 m chunks for Seoul (2,624) and an HLOD skyline file.</p></div>
-        <div class="s"><div class="k">3. Stream</div><h4>Worker decode</h4><p>A Web Worker decodes each chunk and builds geometry, then hands the buffers to the main thread as zero-copy transferables.</p></div>
-        <div class="s"><div class="k">4. Render</div><h4>Three LOD tiers</h4><p>Out-of-range chunks are disposed in LRU order. Shop signs share one glyph atlas and draw in one call per chunk.</p></div>
-      </div>
-      <div class="lod">
-        <div style="flex:900;background:#c8102e">Near 0 to 900 m: full detail and collision</div>
-        <div style="flex:1500;background:#0047a0">Mid 900 to 2,400 m: light shells</div>
-        <div style="flex:1600;background:#3d434d">Far 2,400 m and beyond: HLOD skyline</div>
-      </div>
-      <p class="fig-cap"><b>Figure 1.</b> Data and rendering pipeline. Performance budgets checked in CI: under 220 draw calls and 60 fps (p99 frame under 16.6 ms) on desktop, under 120 draw calls on mobile, under 8 MB for the core plus the first 3 x 3 chunks, and zero building, road or campus overlaps.</p>
-    </div>
-  </section>
-
   <section id="world">
-    <div class="sec-k">The world</div>
-    <h2>The world</h2>
+    <h2>Walk, drive and fly across Korea</h2>
 
     <div class="feat rev">
       <div class="media g2">
@@ -256,7 +233,7 @@ footer p{margin:6px 0}
       </div>
       <div>
         <h3>The whole country, end to end</h3>
-        <p>Walk, drive or fly anywhere in South Korea in one continuous world: Gyeonggi and Incheon, Gangwon, Chungcheong, Honam, Yeongnam, Jeju, Ulleungdo and Dokdo. 8,182,541 buildings outside the Seoul detail region come from V-World GIS building data for all provinces with Overture Maps gap fill, and 841,039 ground-floor shop signs carry real names from the national commercial district data. Land cover from ESA WorldCover paints beaches, farmland, wetlands and forests; streams and the Han River have their own water.</p>
+        <p>Walk, drive or fly anywhere in South Korea in one continuous world: Gyeonggi and Incheon, Gangwon, Chungcheong, Honam, Yeongnam, Jeju, Ulleungdo and Dokdo. About 6.1 million buildings outside Seoul come from V-World GIS building data for all provinces with Overture Maps gap fill, and 841,039 ground-floor shop signs carry real names from the national commercial district data. Land cover from ESA WorldCover paints beaches, farmland, wetlands and forests; streams and the Han River have their own water.</p>
       </div>
     </div>
 
@@ -337,8 +314,41 @@ footer p{margin:6px 0}
     </div>
   </section>
 
+  <section id="numbers">
+    <h2>Korea, as the game sees it</h2>
+    <div class="nums">
+      <figure class="kmap">
+        <img src="img/korea-buildings.webp" alt="Map of South Korea drawn from the buildings in the game" width="1305" height="1247" loading="lazy">
+        <span style="left:32.9%;top:19.7%">Seoul</span>
+        <span style="left:58.5%;top:16.4%">Gangneung</span>
+        <span style="left:38.5%;top:41.4%">Daejeon</span>
+        <span style="left:55.3%;top:49.9%">Daegu</span>
+        <span style="left:31.1%;top:62.6%">Gwangju</span>
+        <span style="left:62.1%;top:62.2%">Busan</span>
+        <span style="left:26.5%;top:92.1%">Jeju</span>
+        <span style="left:86%;top:21.2%">Ulleungdo</span>
+        <span class="r" style="left:99.2%;top:25.5%">Dokdo</span>
+      </figure>
+      <div class="facts">
+        <p class="hero-num"><b>6.8 million</b> buildings</p>
+        <p class="hero-note">Each dot is a 500 m square that holds buildings in the game, darker where there are more. The map is drawn straight from the game's own data files, with no basemap underneath.</p>
+        <dl>
+          <dt>1.06 million</dt><dd>ground-floor shop signs carrying real business names</dd>
+          <dt>660 by 628 km</dt><dd>of continuous terrain, Jeju to Ulleungdo and Dokdo, all 17 provinces and cities</dd>
+          <dt>1.3 MB</dt><dd>of map data is all it takes to draw the first frame</dd>
+          <dt>1 million</dt><dd>simulated people, a week of city life in 16 seconds on one CPU core</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <section id="abstract" class="narrow abstract">
+    <h2>About</h2>
+    <p>We present <b>KO-OP</b>, an open-source digital twin of Korea that runs as a game in an ordinary web browser, with no install and no API keys. The whole country is one continuous world, 660 x 628 km from Jeju to Ulleungdo and Dokdo, covering all 17 provinces and metropolitan cities: about 6.8 million buildings from V-World GIS building data with Overture Maps gap fill, roads from OpenStreetMap, 1.06 million shop signs with real business names, terrain from public elevation tiles and land cover from ESA WorldCover. KO-OP is ongoing work toward one goal: a digital twin of all of Korea that matches the real country street by street. Detail is furthest along today in Seoul (floor counts, landmarks, transit, street furniture and citizens), and every region is meant to reach the same level with community help. A streaming engine splits the world into binary tiles decoded in a Web Worker and drawn at three levels of detail, so the first frame needs only about 1.3 MB of city data.</p>
+    <p>On top of the world we build a headless agent-based simulation of the population (<b>SeoulSim</b>, its first region): households, jobs and schools, daily schedules, contacts and social ties, and Sims-style needs and autonomy for a detailed tier. Calibrated on a single hour of the 2025 Seoul living population, it reproduces the held-out district by hour presence with Pearson r = 0.983 and the household size distribution of the 2025 census, and scales to one million agents at a few seconds per simulated day on one CPU core. Every estimated value in the world and the model is flagged as estimated. Code, data pipelines and experiments are public so the country can keep growing, one neighborhood at a time.</p>
+  </section>
+
   <section id="seoulsim">
-    <div class="sec-k">Research</div>
     <h2>A living society behind the game</h2>
     <p class="lead">The goal is that every citizen is a simulated person with a home, a household, a job or school, a routine, needs and relationships, and that the country keeps living whether or not a player is watching. The first calibrated region is Seoul (<b>SeoulSim</b>); the same pipeline is designed to take other regions as their population data is added.</p>
 
@@ -367,12 +377,12 @@ footer p{margin:6px 0}
         <h3 style="font-size:16px">Household size: simulated vs census</h3>
         <div class="legend"><span><i style="background:#0047a0"></i>SeoulSim</span><span><i style="background:#c8b8a6"></i>Census 2025</span></div>
         <svg id="hh" viewBox="0 0 460 250" width="100%" role="img" aria-label="Household size distribution, simulated versus census"></svg>
-        <p class="fig-cap"><b>Figure 2.</b> Mean household size 2.093 (census 2.10). Four-person households are slightly under-produced because minors are scarce in many cells.</p>
+        <p class="fig-cap"><b>Figure 1.</b> Mean household size 2.093 (census 2.10). Four-person households are slightly under-produced because minors are scarce in many cells.</p>
       </div>
       <div class="fig">
         <h3 style="font-size:16px">Counterfactual: 30% of workers stay home</h3>
         <svg id="cf" viewBox="0 0 460 250" width="100%" role="img" aria-label="Change in contacts, ties and trips under 30 percent remote work"></svg>
-        <p class="fig-cap"><b>Figure 3.</b> Work ties need contact on at least half of the weekdays, so fewer office days remove weak work ties first: work contacts fall 45.1% and the tie network loses 23.1% of its mean degree.</p>
+        <p class="fig-cap"><b>Figure 2.</b> Work ties need contact on at least half of the weekdays, so fewer office days remove weak work ties first: work contacts fall 45.1% and the tie network loses 23.1% of its mean degree.</p>
       </div>
     </div>
 
@@ -404,8 +414,44 @@ footer p{margin:6px 0}
     <p style="color:var(--ink2);margin-top:22px">Reproduce: <code>npm run sim -- --agents 200000 --days 7 --seeds 1,2,3</code> and <code>npm run sim:experiments</code>. Methods follow the ODD protocol (Grimm et al. 2006, 2020): <a href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/research/SEOULSIM-ODD.md">SEOULSIM-ODD.md</a>, full numbers in <a href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/research/RESULTS.md">RESULTS.md</a>.</p>
   </section>
 
+  <section id="system">
+    <h2>Streaming a whole country into a browser tab</h2>
+    <p class="lead">Open datasets are fused offline into compact binary chunks. At runtime only the tiles around the player are fetched, decoded off the main thread and freed when they fall out of range.</p>
+    <div class="fig">
+      <div class="pipe">
+        <div class="s"><div class="k">1. Sources</div><h4>Open data fusion</h4><p>V-World buildings, Overture Maps gap fill, OpenStreetMap roads and POIs, road-name address floor counts, DEM, ESA WorldCover land cover.</p></div>
+        <div class="s"><div class="k">2. Bake</div><h4>Audited chunks</h4><p>Conflicts between buildings, roads, campuses and landmarks are removed by an audit pass (0 overlaps). Output: 16 km national tiles (741 building tiles, 529 road tiles, 727 land cover tiles), full-detail 500 m chunks for Seoul (2,624) and an HLOD skyline file.</p></div>
+        <div class="s"><div class="k">3. Stream</div><h4>Worker decode</h4><p>A Web Worker decodes each chunk and builds geometry, then hands the buffers to the main thread as zero-copy transferables.</p></div>
+        <div class="s"><div class="k">4. Render</div><h4>Three LOD tiers</h4><p>Out-of-range chunks are disposed in LRU order. Shop signs share one glyph atlas and draw in one call per chunk.</p></div>
+      </div>
+      <div class="lod">
+        <div style="flex:900;background:#c8102e">Near 0 to 900 m: full detail and collision</div>
+        <div style="flex:1500;background:#0047a0">Mid 900 to 2,400 m: light shells</div>
+        <div style="flex:1600;background:#3d434d">Far 2,400 m and beyond: HLOD skyline</div>
+      </div>
+      <p class="fig-cap"><b>Figure 3.</b> Data and rendering pipeline. Performance budgets checked in CI: under 220 draw calls and 60 fps (p99 frame under 16.6 ms) on desktop, under 120 draw calls on mobile, under 8 MB for the core plus the first 3 x 3 chunks, and zero building, road or campus overlaps.</p>
+    </div>
+  </section>
+
+  <section id="roadmap">
+    <h2>Ongoing, with the whole country as the goal</h2>
+    <p class="lead">Every region already streams terrain, land cover, roads, building footprints and shop signs. The deeper layers are being filled in region by region, from the repository's <a href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/OPEN-SOURCE-ROADMAP.md">open-source roadmap</a>.</p>
+    <div class="tbl" style="margin-top:20px">
+      <table>
+        <tr><th>Region</th><th>Streaming today</th><th>Next, open for contribution</th></tr>
+        <tr><td><b>Seoul</b> (25 districts)</td><td>full detail: 2,624 baked chunks, floor counts, 38 hero landmarks, transit, citizens, social simulation</td><td>real facade colors and shop signs per neighborhood, more campuses</td></tr>
+        <tr><td><b>Gyeonggi, Incheon</b></td><td>seamless with Seoul at the border (Gwacheon, Pangyo, Suwon, Ilsan, Songdo)</td><td>Suwon Hwaseong gates, Pangyo and Songdo towers, coastal landmarks</td></tr>
+        <tr><td><b>Gangwon</b></td><td>Taebaek mountains, Seoraksan, east coast terrain and towns</td><td>Gyeongpodae, Sokcho market, Chuncheon skywalk</td></tr>
+        <tr><td><b>Chungcheong</b> (Daejeon, Sejong, Chungnam, Chungbuk)</td><td>streaming, Sungsimdang main store added by the community</td><td>KAIST and Chungnam National University campuses, Expo Hanbit Tower, Baekje sites</td></tr>
+        <tr><td><b>Honam</b> (Gwangju, Jeonbuk, Jeonnam)</td><td>streaming, Jeonju hanok village roofs</td><td>Gyeonggijeon, Asia Culture Center, Yeosu night sea, Suncheon Bay</td></tr>
+        <tr><td><b>Yeongnam</b> (Busan, Daegu, Ulsan, Gyeongbuk, Gyeongnam)</td><td>streaming, Haeundae LCT (412 m), Gyeongju and Andong hanok areas</td><td>Gwangan Bridge, Cheomseongdae, Bulguksa, Daegu modern alleys</td></tr>
+        <tr><td><b>Jeju, Ulleungdo, Dokdo</b></td><td>surveyed terrain: Hallasan, Seongsan Ilchulbong, Ulleungdo, Dokdo</td><td>stone wall lanes, oreum trails, Dokdo lighthouse and pier</td></tr>
+      </table>
+    </div>
+    <p class="fig-cap"><b>Table 3.</b> Coverage by region. Bringing floor counts, transit, citizens and the social simulation beyond Seoul is the main ongoing work.</p>
+  </section>
+
   <section id="data">
-    <div class="sec-k">Data and licenses</div>
     <h2>Open data in, open source out</h2>
     <div class="tbl" style="margin-top:20px">
       <table>
@@ -427,33 +473,12 @@ footer p{margin:6px 0}
     <p style="color:var(--ink2);margin-top:14px">Street view services and S-Map are used only as visual references; no proprietary imagery is stored. Estimated heights (87,353 buildings), facades and other inferred values carry an estimated flag in the data. Full provenance: <a href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/ASSETS.md">docs/ASSETS.md</a>.</p>
   </section>
 
-  <section id="roadmap">
-    <div class="sec-k">Status and roadmap</div>
-    <h2>Ongoing, with the whole country as the goal</h2>
-    <p class="lead">Every region already streams terrain, land cover, roads, building footprints and shop signs. The deeper layers are being filled in region by region, from the repository's <a href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/OPEN-SOURCE-ROADMAP.md">open-source roadmap</a>.</p>
-    <div class="tbl" style="margin-top:20px">
-      <table>
-        <tr><th>Region</th><th>Streaming today</th><th>Next, open for contribution</th></tr>
-        <tr><td><b>Seoul</b> (25 districts)</td><td>full detail: 2,624 baked chunks, floor counts, 38 hero landmarks, transit, citizens, social simulation</td><td>real facade colors and shop signs per neighborhood, more campuses</td></tr>
-        <tr><td><b>Gyeonggi, Incheon</b></td><td>seamless with Seoul at the border (Gwacheon, Pangyo, Suwon, Ilsan, Songdo)</td><td>Suwon Hwaseong gates, Pangyo and Songdo towers, coastal landmarks</td></tr>
-        <tr><td><b>Gangwon</b></td><td>Taebaek mountains, Seoraksan, east coast terrain and towns</td><td>Gyeongpodae, Sokcho market, Chuncheon skywalk</td></tr>
-        <tr><td><b>Chungcheong</b> (Daejeon, Sejong, Chungnam, Chungbuk)</td><td>streaming, Sungsimdang main store added by the community</td><td>KAIST and Chungnam National University campuses, Expo Hanbit Tower, Baekje sites</td></tr>
-        <tr><td><b>Honam</b> (Gwangju, Jeonbuk, Jeonnam)</td><td>streaming, Jeonju hanok village roofs</td><td>Gyeonggijeon, Asia Culture Center, Yeosu night sea, Suncheon Bay</td></tr>
-        <tr><td><b>Yeongnam</b> (Busan, Daegu, Ulsan, Gyeongbuk, Gyeongnam)</td><td>streaming, Haeundae LCT (412 m), Gyeongju and Andong hanok areas</td><td>Gwangan Bridge, Cheomseongdae, Bulguksa, Daegu modern alleys</td></tr>
-        <tr><td><b>Jeju, Ulleungdo, Dokdo</b></td><td>surveyed terrain: Hallasan, Seongsan Ilchulbong, Ulleungdo, Dokdo</td><td>stone wall lanes, oreum trails, Dokdo lighthouse and pier</td></tr>
-      </table>
-    </div>
-    <p class="fig-cap"><b>Table 3.</b> Coverage by region. Bringing floor counts, transit, citizens and the social simulation beyond Seoul is the main ongoing work.</p>
-  </section>
-
   <section id="contribute" class="narrow">
-    <div class="sec-k">Join</div>
     <h2>The people who know a street best live on it</h2>
     <p>Matching the real country is a multi-year effort, and the city keeps changing. Press <b>O</b> in the game to report a facade color or a shop sign from where you stand, add a neighborhood spot as one JSON file, contribute a CC0 3D model, or work on the engine and the simulation. See <a href="https://github.com/yj-yu/koreaworld-rpg/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a>.</p>
   </section>
 
   <section id="cite">
-    <div class="sec-k">Citation</div>
     <h2>BibTeX</h2>
     <p style="color:var(--ink2);margin:0">If you use KO-OP in research or another project, please cite it and the original data providers.</p>
 <pre class="bib" id="bib"><button class="copy" id="copy">Copy</button>@software{koop2026,
