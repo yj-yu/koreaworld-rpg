@@ -4,6 +4,8 @@
 //      이웃 차 간격이 차 길이 합의 절반 + 0.8 m에서 1.5 m 안, 같은 편 차끼리 겹침 없음, 한 번에 최대 3편.
 //   3) 동해(영동선, 회랑 밖) 10분: KTX 0, 무궁화,화물이 다님.
 //   4) 서울 청크 안은 지방 선로가 없어 열차 0.
+//   결정성: 천안을 두 번 돌려 차 자리 표본(개수, 위치 해시)이 같음. 시험은 모든 선로 타일로 다시 만든 뒤, 실제 시간으로 돈 열차 rAF를 끄고 reset()한 다음 tick(0.1)만 쓴다.
+//   차 가운데는 선로 위 점(방향,기울기만 앞뒤 대차 점)이라 선로 꺾은선 0.6 m 안 검사는 곡선 현(chord) 처짐에 기대지 않는다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,9 +33,13 @@ async function site(la, lo, secs, tod = 'noon') {
   rafOn = true;
   const rw = createRailways({ THREE }, scene, hAt);
   for (let k = 0; k < 400 && !rw.trains?.runs?.length; k++) { rw.update(px, pz); await sleep(10); }
+  // 모든 선로 타일이 온 뒤 다시 만든 결과까지 기다림: 선로 길이 합이 30번(0.3 s) 그대로면 끝(일부 타일로 만든 run에서 시작하지 않게)
+  const sig = () => (rw.trains?.runs || []).map(r => r.L.toFixed(1)).join();
+  for (let k = 0, same = 0, last = ''; k < 600 && same < 30; k++) { rw.update(px, pz); await sleep(10); const s = sig(); same = s === last ? same + 1 : 0; last = s; }
   const TR = rw.trains;
-  rafOn = false; await sleep(30);
-  const S = { cars: 0, off: 0, offMax: 0, dyMax: 0, gapBad: 0, overlap: 0, maxTrains: 0, frames: 0 };
+  // 열차 모듈의 rAF는 실제 시간(벽시계)으로 돌았으므로 끄고 처음부터: 이후 tick(0.1)만으로 결정적
+  rafOn = false; await sleep(30); TR?.reset();
+  const S = { cars: 0, off: 0, offMax: 0, dyMax: 0, gapBad: 0, overlap: 0, maxTrains: 0, frames: 0, hash: 0 };
   if (TR) {
     // 선로 꺾은선(노반 높이 포함)에 가장 가까운 점
     const segs = TR.runs.flatMap(r => r.pts.slice(1).map((b, i) => [r.pts[i], b]));
@@ -48,7 +54,7 @@ async function site(la, lo, secs, tod = 'noon') {
       for (let i = 0; i < TR.mesh.count; i++) {
         TR.mesh.getMatrixAt(i, m); m.decompose(p, q, sc); const [d, y] = nearest(p.x, p.z);
         S.cars++; S.offMax = Math.max(S.offMax, d); if (d > 0.6) S.off++; S.dyMax = Math.max(S.dyMax, Math.abs(p.y - (y + .47)));
-        pos.push([p.x, p.z]);
+        pos.push([p.x, p.z]); S.hash = (Math.imul(S.hash, 31) + Math.round(p.x * 100) + Math.imul(Math.round(p.z * 100), 7)) | 0;
       }
       // 같은 편 이웃 차: 화면 순서가 편,차 순서와 같다
       let i0 = 0;
@@ -82,6 +88,11 @@ assert.ok(A.S.dyMax < 0.35, `cars at rail height (${A.S.dyMax.toFixed(2)} m)`);
 assert.equal(A.S.gapBad, 0, 'coupled car spacing');
 assert.equal(A.S.overlap, 0, 'no overlapping cars');
 assert.ok(A.S.maxTrains <= 3, 'at most 3 trains');
+
+// 결정성(V22): 같은 자리를 다시 돌리면 차 자리 표본이 하나도 다르지 않음(벽시계 rAF 몫,일부 타일 빌드에 기대지 않음)
+const A2 = await site(36.80, 127.15, 600);
+console.log(`[info] Cheonan rerun: ${A2.S.cars} car samples, hash ${A2.S.hash} (first ${A.S.hash})`);
+assert.equal(A2.S.cars, A.S.cars, 'deterministic car samples'); assert.equal(A2.S.hash, A.S.hash, 'deterministic car positions');
 
 // 3) 동해(영동선)
 const B = await site(37.49, 129.11, 600, 'night');

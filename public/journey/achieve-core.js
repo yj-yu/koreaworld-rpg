@@ -26,4 +26,6 @@ export function suggest(cands, x, z) {
   return b && { ...b, d: Math.hypot(b.x - x, b.z - z) };
 }
 // HTML 막대 한 줄(카드 설명 안, 이름은 따로 감싸 영어 화면 번역이 맞게)
-export const barHtml = r => `<div class="ach-row"><b>${r.badge}</b> ${r.icon} <span>${r.name}</span> <em>${r.got}/${r.goal}</em><div class="ach-bar"><i style="width:${Math.round(r.frac * 100)}%"></i></div></div>`;
+// 좁은 칸(J 창 카드 약 207 px)에서도 숫자가 막대 위로 밀리지 않게: 배지, 아이콘, 이름, 숫자를 한 줄(ach-h, flex)에 두고 이름만 줄임표로 줄임,
+// 숫자는 오른쪽에 고정(줄바꿈 없음), 막대는 그 아래 따로
+export const barHtml = r => `<div class="ach-row"><div class="ach-h"><b>${r.badge}</b> ${r.icon} <span>${r.name}</span> <em>${r.got}/${r.goal}</em></div><div class="ach-bar"><i style="width:${Math.round(r.frac * 100)}%"></i></div></div>`;

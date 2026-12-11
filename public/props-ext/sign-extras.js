@@ -115,7 +115,7 @@ export function createBridgeNames({ atlas, line, legendMesh, THREE }, scene) {
 // 고층 이름과 함께 송전탑,송전선(power-lines.js), 버스정류장 글자(bus-boards.js), 지상 철도 선로(railways.js), 서울 밖 버스정류장 자리(korea-stops.js), 도시고속도로 출구 표지(exit-signs.js), 국도 노선 번호 표지(route-shields.js), 높이 제한 막대(height-bars.js), 정지,양보 표지(stop-signs.js), 주차 차단기(lift-gates.js), 주차장 입구 표지(parking-entrances.js), 실제 차로 수 차선(lane-paint.js)도 띄운다 (번들 쪽 호출 하나로 묶어 본 번들 크기를 늘리지 않는다)
 export function createTowerNames(deps, scene, heightAt) {
   const a = towerNames(deps, scene, heightAt);
-  let pw = null, bb = null, rw = null, ks = null, ex = null, rs = null, hb = null, ss = null, lg = null, pe = null, ln = null, me = null, dead = 0;
+  let pw = null, bb = null, rw = null, ks = null, ex = null, rs = null, hb = null, ss = null, lg = null, pe = null, ln = null, me = null, kt = null, dead = 0;
   import('./power-lines.js').then(m => { if (!dead) pw = m.createPowerLines(deps, scene, heightAt); }, () => {});
   import('./bus-boards.js').then(m => { if (!dead) bb = m.createBusBoards(deps, scene); }, () => {});
   import('./railways.js').then(m => { if (!dead) rw = m.createRailways(deps, scene, heightAt); }, () => {});
@@ -129,6 +129,9 @@ export function createTowerNames(deps, scene, heightAt) {
   import('./stop-signs.js').then(m => { if (!dead) ss = m.createStopSigns(deps, scene, heightAt); }, () => {});
   // [BLDG-B] regional metro entrance canopies (metro-entrances.js; it also follows the player by itself)
   import('./metro-entrances.js').then(m => { if (!dead) me = m.createMetroEntrances(deps, scene, heightAt); }, () => {});
+  // [BLDG-B] regional KTX station arrivals (ktx-stations.js) watch the regional trains that railways.js runs
+  scene.userData.trainsApi = () => rw?.trains;
+  import('./ktx-stations.js').then(m => { if (!dead) kt = m.createKtxStations(deps, scene, heightAt); }, () => {});
   // 소품 재배치 한 번에 다섯 모듈을 다 돌리면 한 프레임이 길어지므로 한 프레임에 하나씩 차례로 돌린다
   let q = [], raf = 0;
   const step = () => { raf = 0; const f = q.shift(); if (dead) return; f?.(); if (q.length) raf = requestAnimationFrame(step); };
@@ -136,7 +139,7 @@ export function createTowerNames(deps, scene, heightAt) {
     a.update(px, pz);
     q = [() => pw?.update(px, pz), () => bb?.update(px, pz), () => rw?.update(px, pz), () => ks?.update(px, pz), () => ex?.update(px, pz), () => rs?.update(px, pz), () => hb?.update(px, pz), () => ss?.update(px, pz), () => lg?.update(px, pz), () => pe?.update(px, pz), () => me?.update(px, pz)];
     if (!raf) raf = requestAnimationFrame(step);
-  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; a.dispose(); pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); ln?.dispose(); me?.dispose(); } };
+  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; a.dispose(); pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); ln?.dispose(); me?.dispose(); kt?.dispose(); scene.userData.trainsApi = null; } };
 }
 function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
   let D = [], mesh = null, key = '', raf = 0;

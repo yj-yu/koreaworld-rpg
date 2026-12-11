@@ -6,7 +6,7 @@ let TOD_PRESETS = [], SKY_FRAG = '';
 export const setTodPresets = l => (TOD_PRESETS = Array.isArray(l) ? l : []);
 export const setSkyFrag = s => { if (s) SKY_FRAG = s; };
 
-const QO = ['high', 'med', 'low'], QL = { high: '고화질', med: '중화질', low: '저화질' };
+const QO = ['high', 'med', 'low', 'ultra'], QL = { high: '고화질', med: '중화질', low: '저화질', ultra: '최고화질' };
 const G = {
   noon: [0, 2.46, 0xb8d9ff, 0, .64, .28, 0xc0d4e8, 0, 0, .08],
   sunset: [0xff9b52, 2.65, 0x8d9ec8, 0x6c6066, .9, .44, 0xc69d8e, .5, .004, .22],
@@ -133,8 +133,8 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
 
   function setQuality(level) {
     const idx = QO.indexOf(level); qualityIdx = idx >= 0 ? idx : 0;
-    const q = QO[qualityIdx], sm = q === 'high' ? 2048 : 1024;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, [1.5, 1.15, .85][qualityIdx]));
+    const q = QO[qualityIdx], sm = q === 'ultra' ? 4096 : q === 'high' ? 2048 : 1024;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, [1.5, 1.15, .85, 2][qualityIdx]));
     // 그림자를 켜고 끄면 모든 재질의 셰이더가 바뀐다. 바뀐 셰이더를 먼저 비동기로 컴파일한 뒤 적용해 한 프레임에 수십 개를 컴파일하는 멈춤을 막는다.
     const sh = q !== 'low', tok = ++qTok, sw = v => { renderer.shadowMap.enabled = sun.castShadow = v; }, go = () => {
       if (tok !== qTok) return; sw(sh);
@@ -144,7 +144,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     if (camera && sh !== renderer.shadowMap.enabled) { let p; sw(sh); try { p = renderer.compileAsync(scene, camera); } catch (e) {} sw(!sh); Promise.resolve(p).catch(() => {}).then(go); } else go();
     return q;
   }
-  const cycleQuality = () => { const q = setQuality(QO[(qualityIdx + 1) % 3]); onToast?.(`⚙️ 화질: ${QL[q]}`); return q; };
+  const cycleQuality = () => { const q = setQuality(QO[(qualityIdx + 1) % (window.__koopApp === 'desktop' ? 4 : 3)]); onToast?.(`⚙️ 화질: ${QL[q]}`); return q; };
 
   const BUF = 120, fts = new Float32Array(BUF), srt = new Float32Array(BUF), hudEl = document.getElementById('perf');
   let ftIdx = 0, ftCount = 0, perfVis = false, lastHud = 0;

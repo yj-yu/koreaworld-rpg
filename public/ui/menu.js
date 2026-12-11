@@ -21,14 +21,15 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     st.miniUp = s.mup;
     for (const k of ['mini', 'keys']) { const e = $(k); if (e) e.style.display = s[k === 'keys' ? 'dock' : k] ? '' : 'none'; }
   }
-  if (s.q) env.setQuality(s.q);
+  // 맥/PC 앱은 따로 고르지 않았으면 최고화질로 시작하고, 끊기면 아래 자동 규칙이 한 단계씩 낮춘다
+  if (s.q) env.setQuality(s.q); else if (window.__koopApp === 'desktop') env.setQuality('ultra');
   // 화질 자동: 4초 넘게 초당 26프레임 밑이면 한 단계 낮춘다 (올리지는 않는다)
   let slow = 0;
   setInterval(() => {
     const f = window.__fps, cur = env.perf?.quality;
     if (s.q || D.hidden || !f || st.fpsCap || cur === 'low') return void (slow = 0);
     if (f < 26 ? ++slow < 2 : (slow = 0, 1)) return;
-    slow = 0; env.setQuality(cur === 'high' ? 'med' : 'low'); toast('⚙️ 화면이 끊겨 화질을 한 단계 낮췄습니다 (메뉴, 설정)');
+    slow = 0; env.setQuality(cur === 'ultra' ? 'high' : cur === 'high' ? 'med' : 'low'); toast('⚙️ 화면이 끊겨 화질을 한 단계 낮췄습니다 (메뉴, 설정)');
   }, 2e3);
   apply();
 
@@ -174,9 +175,14 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       toast('📸 ' + name + ' 저장');
     }, 'image/png');
   }
+  // 공유 카드: 지금 화면을 바로 복사해 두고(다음 프레임이면 지워진다) 번들 밖 share 모듈을 읽어 후기와 함께 연다
+  function share() {
+    const c = snap(), cp = D.createElement('canvas'); cp.width = c.width; cp.height = c.height; cp.getContext('2d').drawImage(c, 0, 0);
+    import(/* @vite-ignore */ new URL('share/share.js', D.baseURI).href).then(m => m.openShare({ shot: cp, where: where(), toast })).catch(() => toast('공유 창을 열지 못했습니다'));
+  }
   pb.addEventListener('click', e => {
     const a = e.target.closest('button')?.dataset.p; if (!a) return;
-    if (a === 'shot') shoot(); else if (a === 'x') photo(0); else { const me = getPerson?.(); if (me) me.visible = !me.visible; }
+    if (a === 'shot') shoot(); else if (a === 'share') share(); else if (a === 'x') photo(0); else { const me = getPerson?.(); if (me) me.visible = !me.visible; }
   });
 
   // 메뉴 막대 아래 추천 단축키: 지금 상황(걷기, 운전, 비행, 역 근처)에 맞는 키 3개. 누르면 실행, ✕로 끄고 설정에서 다시 켬

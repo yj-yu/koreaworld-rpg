@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>KO-OP</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #080b10; color: #e5e9f0; font: 16px/1.5 system-ui, -apple-system, sans-serif; }
+  main { height: 100%; display: grid; place-content: center; text-align: center; gap: 10px; padding: 24px; }
+  h1 { margin: 0; font-size: 22px; }
+  p { margin: 0; color: #a8b3c7; }
+  button { margin-top: 12px; font: inherit; padding: 10px 22px; border: 0; border-radius: 10px; background: #2b6cdf; color: #fff; cursor: pointer; }
+</style>
+</head>
+<body>
+<main>
+  <h1 data-ko="게임 서버에 연결하지 못했습니다" data-en="Could not reach the game server">Could not reach the game server</h1>
+  <p data-ko="인터넷 연결을 확인한 뒤 다시 시도해 주세요. 한 번 받은 데이터는 저장되어 다음에는 더 빨리 열립니다." data-en="Check your internet connection and try again. Data you have loaded once is cached, so the next start is faster.">Check your internet connection and try again.</p>
+  <button id="r" data-ko="다시 시도" data-en="Try again">Try again</button>
+</main>
+<script>
+  const ko = (navigator.language || '').startsWith('ko');
+  for (const e of document.querySelectorAll('[data-en]')) e.textContent = e.dataset[ko ? 'ko' : 'en'];
+  document.documentElement.lang = ko ? 'ko' : 'en';
+  const u = new URLSearchParams(location.search).get('u');
+  document.getElementById('r').onclick = () => { if (u && /^https:\/\//.test(u)) location.href = u; };
+</script>
+</body>
+</html>
