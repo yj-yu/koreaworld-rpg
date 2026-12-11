@@ -180,6 +180,8 @@ try {
   assert.ok(sirens > 0, 'no emergency vehicle ran with its siren on');
   // 적신호 통과: 정지선 너머 스폰, 30m 안 짧은 간선 뒤 신호, 적색 딜레마 통과, 신호 무시 유턴을 고쳐 6.1%에서 0.3%로 내려왔다(2026-12-11).
   console.log(`[traffic-drive] signalled junction exits ${crossN}, on a red held for 2 s ${redRun}`);
+  console.log(`[traffic-drive] turns on multi-lane roads ${traffic.tlS[0]}, from the wrong lane ${traffic.tlS[1]}`);
+  assert.ok(traffic.tlS[0] > 100 && traffic.tlS[1] <= traffic.tlS[0] * 0.02, `turns from the wrong lane: ${traffic.tlS[1]} of ${traffic.tlS[0]}`);
   assert.ok(crossN > 300 && redRun <= crossN * 0.01, `cars running red lights: ${redRun} of ${crossN}`);
   assert.ok(rows.reduce((a, r) => a + r.cornering, 0) > 100, 'no corner curves seen');
   for (const r of rows) {

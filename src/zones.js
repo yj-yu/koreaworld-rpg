@@ -100,6 +100,7 @@ function mkCol(withUV = true) {
     for (const [k, a, s] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['uv', uv, 2]])
       if (a) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), s));
     g.computeBoundingSphere();
+    pos.length = nor.length = col.length = 0; if (uv) uv.length = 0; // 캠퍼스 빌드 함수의 클로저 문맥이 이 수집기를 계속 잡고 있어 JS 배열을 비운다
     return g;
   };
   return { tri, quad, box, toGeo };
