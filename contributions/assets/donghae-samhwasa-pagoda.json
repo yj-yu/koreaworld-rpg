@@ -1,0 +1,13 @@
+{
+  "id": "donghae-samhwasa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Samhwasa Temple, Donghae (동해 삼화사 삼층석탑)",
+  "files": ["models/heroes/donghae-samhwasa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.014504, 37.463575],
+  "notes": "Original unplaced Blender geometry of the pagoda at the present Samhwasa courtyard in Donghae. Provisional WGS84 origin [129.014504, 37.463575] from the KHS designation map (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123212770000). The KHS gives 4.80 m overall (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123212770000&ctptUid=13898859672010200525). The Academy gives 3.60 m to the bowl finial and 4.80 m to the spire tip and documents the separate first-story seat and four soffit courses at each roof (https://encykorea.aks.ac.kr/Article/E0016878). The 1.98 m square footing, 1.36, 1.16 and 0.96 m eave spans and stone profiles are visual estimates. Export is in meters, +Y up, centered at the footing on Y=0, with a local +Z approach face. Reimported Blender views and ray checks verify the silhouette, corner lift, four soffit courses, pedestal relief and separate seat. Confirm exact footing center, grade and face bearing before placement. Edge wear, masonry joints and finish are simplified. See audit/regional-landmarks/donghae-samhwasa-pagoda.md."
+}
