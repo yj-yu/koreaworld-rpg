@@ -44,6 +44,7 @@
     "sim": "node --max-old-space-size=12000 research/seoulsim/run.mjs",
     "sim:economy": "node --max-old-space-size=12000 research/seoulsim/economy.mjs --agents 200000 --bake --out out/economy && node research/seoulsim/economy-national.mjs --bake",
     "test:economy": "node tests/economy.mjs",
+    "test:node-all": "node scripts/test-node-all.mjs",
     "sim:demography": "node --max-old-space-size=12000 research/seoulsim/demography-run.mjs --publish",
     "sim:loop": "node --max-old-space-size=8000 research/seoulsim/loop.mjs",
     "sim:loop:korea": "node research/seoulsim/loop-korea.mjs",
