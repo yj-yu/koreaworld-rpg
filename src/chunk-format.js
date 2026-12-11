@@ -7,7 +7,7 @@ export * from './chunk-decode.js';
 
 // moved from chunk-decode.js: the worker never decodes the overview (init sends it decoded), so it stays out of the worker's shared chunk
 export function decodeTerrainOverview(buf) {
-  const [dv, heights, cover, u16] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, u => u(16) * u(18));
+  const [dv, heights, cover, u16] = demBody(buf, 20, DEM_OVERVIEW_MAGIC, u => u(16) * u(18), u => u(16));
   return { version: CHUNK_VERSION, cell: u16(6), x0: dv.getFloat32(8, true), z0: dv.getFloat32(12, true), nx: u16(16), nz: u16(18), heights, cover };
 }
 
