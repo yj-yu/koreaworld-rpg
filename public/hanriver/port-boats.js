@@ -4,6 +4,8 @@
 // 런타임 지형이 받아져 있고(streamer.hasTerrainAt) 선체 9점이 모두 바다 칸(coverAt 3)일 때만 그린다: 해안선 자료가 굽기 때와 달라도
 //   땅 위에 배가 서지 않는다. 플레이어 둘레 어선 900 m 안 가까운 160척, 여객선 2.2 km 안 가까운 12척.
 // Draw call: 어선 1, 여객선 1 (인스턴스, 보일 때만)
+// THREE here is src/three-ns.js (picked exports, no InstancedBufferAttribute): a BufferAttribute flagged as instanced is the same thing to the renderer
+const iba = (T, a, n) => { if (T.InstancedBufferAttribute) return new T.InstancedBufferAttribute(a, n); const b = new T.BufferAttribute(a, n); b.isInstancedBufferAttribute = true; b.meshPerAttribute = 1; return b; };
 const { hypot, sin, cos, PI, floor } = Math;
 
 // 선체: 평면 윤곽(선미 사각, 앞 38 %에서 이물 끝으로 좁아짐)을 용골, 색 경계(wl), 갑판 세 층으로 이은 덩어리. 앞쪽 = +z, 물면 y 0.
@@ -77,7 +79,7 @@ export function createPortBoats({ THREE, scene, assetUrl }) {
   const meshes = [fishingBoat(), ferry()].map((p, k) => {
     const m = new THREE.InstancedMesh(geo(THREE, p), mat, CAP[k]);
     m.name = k ? 'port-ferries' : 'port-fishing-boats'; m.count = 0; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP[k] * 3).fill(1), 3);
+    m.instanceColor = iba(THREE, new Float32Array(CAP[k] * 3).fill(1), 3);
     scene.add(m); return m;
   });
   // 어선 선체 색 변화(흰색, 옅은 하늘색, 옅은 민트, 옅은 노랑)
