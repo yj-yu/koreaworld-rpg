@@ -25,6 +25,7 @@ SIDE_SAMPLES = (-1, -.96, -.88, -.72, -.48, -.24, 0, .24, .48, .72, .88, .96)
 GRANITE = (.38, .34, .28)
 ROOF_STONE = (.31, .29, .25)
 DOOR_FACE = ROOFS[0][1] / 2 - .010
+CAP_JOINT_DEPTH = .012
 
 
 def stone(name, rings, tone, material):
@@ -49,13 +50,20 @@ def stone(name, rings, tone, material):
     mesh.materials.append(material)
 
 
-def square(z, width, lift=0, pilaster=0):
+def square(z, width, lift=0, pilaster=0, *, lower_pedestal=False, joint_depth=0):
     points = []
     half = width / 2
     for side in range(4):
-        for u in SIDE_SAMPLES:
+        samples = SIDE_SAMPLES
+        if lower_pedestal:
+            samples = (-1, -.88, -.60, -.28, 0, .28, .60, .88)
+            if side == 0:
+                samples = (-1, -.88, -.60, -.28, -.009, 0, .009, .28, .60, .88)
+        for u in samples:
             t = u * half
             normal = half - (pilaster if abs(u) <= .72 else 0)
+            if side == 0 and u == 0:
+                normal -= joint_depth
             x, y = ((t, -normal), (normal, t), (-t, normal), (-normal, -t))[side]
             points.append((x, y, z + lift * u**4))
     return points
@@ -130,11 +138,16 @@ def door_ring(x, material):
 
 
 def build(material):
-    stone("Lower pedestal", [square(z, span, lift) for z, span, lift in (
-        (0, 1.89, 0), (.038, 1.93, 0), (.105, 1.91, 0), (.119, 1.83, 0),
-        (.257, 1.83, 0), (.277, 1.95, .008), (.382, 1.95, .016),
-        (.427, 1.14, 0), (.463, 1.10, 0),
-    )], (.33, .31, .27), material)
+    stone("Lower pedestal", [
+        square(z, span, lift, lower_pedestal=True, joint_depth=depth)
+        for z, span, lift, depth in (
+            (0, 1.89, 0, 0), (.038, 1.93, 0, 0), (.105, 1.91, 0, 0),
+            (.119, 1.83, 0, 0), (.257, 1.83, 0, 0),
+            (.277, 1.95, .008, CAP_JOINT_DEPTH),
+            (.382, 1.95, .016, CAP_JOINT_DEPTH),
+            (.427, 1.14, 0, 0), (.463, 1.10, 0, 0),
+        )
+    ], (.33, .31, .27), material)
     stone("Upper pedestal", [square(z, span, pilaster=depth) for z, span, depth in (
         (.463, 1.09, .006), (1.205, 1.075, .006),
     )], GRANITE, material)
@@ -197,7 +210,12 @@ def verify(scene):
     for sign in (-1, 1):
         assert edge(front, door_height(1.76), sign * .076) > edge(front, door_height(1.76), sign * .056) + .003
     assert edge(front, door_height(1.850)) > edge(front, door_height(1.81)) + .010
-    print("Reimport passed: bounds, 48 soffit samples, 12 eave spans, paired handles and lock.")
+    for z in (.293, .330, .366):
+        assert abs(edge(front, z) - (.975 - CAP_JOINT_DEPTH)) < .001
+        for offset in (-.014, .014):
+            assert abs(edge(front, z, offset) - .975) < .001
+    assert abs(edge(front, .190) - .915) < .001
+    print("Reimport passed: bounds, soffits, eaves, door relief and lower cap joint.")
 
 
 def review():
@@ -225,8 +243,8 @@ def review():
     camera.data.type = "ORTHO"
     scene.camera = camera
     for label, location, target, scale in (
-        ("courtyard", (3.7, -7.5, 2.70), (0, 0, 1.70), 4.03),
-        ("door-soffits", (0.6, -5.0, 1.34), (0, 0, 1.84), 1.40),
+        ("revision-courtyard", (3.7, -7.5, 2.70), (0, 0, 1.70), 4.03),
+        ("revision-cap-joint", (1.15, -4.0, 1.18), (0, 0, .40), 2.50),
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
