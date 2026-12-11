@@ -1,0 +1,133 @@
+// 지방 고속도로 휴게소: 주차장(아스팔트 판, 흰 칸 선), 낮은 건물 앞 차양, 세운 승용차와 버스. 절차적 추정(실측 아님: 주차장 모양,차 수 자료 없음, 상호 표시 없음)
+// 자리: public/props/rest-areas.json(scripts/bake-regional-rest-areas.mjs: '휴게소' 이름 점 묶음 + 등급 0 도로 220 m 안)
+//   로컬 틀: 원점 o(도로 중심선), u = 도로 방향, n = 휴게소 쪽. 묶음 점 c = o + n,d(cu = 0)
+// 건물: c 둘레 100 m 안(15 m 간격 표본) 건물 조각 중 n > 도로 반폭 + 27, |u| < 150, 면적 250 ~ 12000㎡이고 앞면이 주차장 시작 + 8m보다 먼 가장 큰 것. 앞면 nF = 꼭짓점 최소 n
+//   없으면 낮은 건물 하나(48 × 16m, 높이 5.5m)를 그림: 앞면 nF = 반폭 + 62, 50, 75, u = 0, ±30, ±60 순서로 네 모서리,가운데가 건물,차도,물 밖인 첫 자리
+//   차양: 건물 앞면을 따라(길이 = 건물 u 폭, 80m까지) 깊이 6m, 높이 4.2m 판 + 7m마다 기둥
+// 주차장: n = 반폭 + 12 ~ nF − 10, u = 건물 u 폭 ± 25(140m까지). 맨 앞(도로 쪽) 12m 버스 줄 + 8m 통로, 그 뒤 승용차 줄(5m)이 7m 통로 / 등 맞댐 번갈아
+//   아스팔트 판 10 × 6m 칸(가운데,네 모서리가 건물,차도(등급 ≤ 5) 0.5m,물 밖일 때만), 칸 선 2.5m(버스 4m)마다 흰 선
+//   승용차: 칸마다 해시 < 0.4(몸통 + 어두운 유리 윗부분, 색 6가지), 버스: 4m 칸마다 해시 < 0.35, 5대까지(몸통 + 창 띠). 차체 네 모서리도 같은 검사
+// 메시 1개(DC +1): 단위 상자(Lambert + instanceColor), 이름 rest-areas. 충돌체 없음. 지방 청크(manifest에 없는 청크)만
+// 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o); 자료는 이 모듈 URL 기준(받기 전엔 빈 층)
+export function make(L) {
+  const { THREE, createStreetProps, pip, isBldg, run, mergeParts } = L;
+  const { hypot: Mhypot, atan2: Matan2, floor: Mfloor, max: Mmax, min: Mmin, abs: Mabs } = Math;
+  const lin = c => c.map(v => v ** 2.2);
+  const ASPH = lin([0.24, 0.25, 0.26]), LINE = lin([0.9, 0.9, 0.88]), CANOPY = lin([0.86, 0.86, 0.84]), POST = lin([0.55, 0.57, 0.6]), WALL = lin([0.78, 0.74, 0.66]), ROOF = lin([0.42, 0.45, 0.48]);
+  const CARS = [[0.88, 0.88, 0.87], [0.7, 0.71, 0.73], [0.1, 0.1, 0.11], [0.42, 0.43, 0.45], [0.14, 0.22, 0.42], [0.6, 0.1, 0.1]].map(lin), GLASS = lin([0.13, 0.15, 0.18]);
+  const BUS = [[0.92, 0.92, 0.9], [0.62, 0.78, 0.88], [0.9, 0.86, 0.72]].map(lin);
+  const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
+  const hs = (a, b, k) => { const v = Math.sin(a * 12.9898 + b * 78.233 + k * 37.719) * 43758.5453; return v - Mfloor(v); };
+  const C0 = 500;
+  const sitesOf = data => (data?.sites || []).map(s => ({ ...s, ox: s.o[0], oz: s.o[1], ux: s.u[0], uz: s.u[1], nx: s.n[0], nz: s.n[1] }));
+  const xzOf = (s, u, n) => [s.ox + s.ux * u + s.nx * n, s.oz + s.uz * u + s.nz * n];
+  // 자리마다 닻 청크 = 주차장 가운데(n = 반폭 + 40) 청크
+  const byChunk = sites => { const m = new Map(); for (const s of sites) { const [x, z] = xzOf(s, 0, s.hw + 40), k = Mfloor(x / C0) + ',' + Mfloor(z / C0); if (!m.has(k)) m.set(k, []); m.get(k).push(s); } return m; };
+  const area = P => { let a = 0; for (let i = 0; i < P.length; i += 2) { const j = (i + 2) % P.length; a += P[i] * P[j + 1] - P[j] * P[i + 1]; } return Mabs(a / 2); };
+  // 반환 [{ x, y(가운데), z, yaw, s, col }], 기록 placeSteps.last = { sites, built, canopies, tiles, cars, buses }
+  function* placeSteps({ tx, tz, bAt, rd, H, ter, cover, chunks }) {
+    const out = [], S = chunks.get(tx + ',' + tz) || [], stat = { sites: 0, built: 0, canopies: 0, tiles: 0, cars: 0, buses: 0 };
+    const bld = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
+    const free = (x, z, pad = 0.5) => !bld(x, z) && !rd(x, z, pad, 5) && cover?.(x, z) !== 3 && (!ter || ter(x, z));
+    for (const s of S) {
+      yield;
+      const yawU = Matan2(-s.uz, s.ux), yawN = Matan2(-s.nz, s.nx), at = (u, n) => xzOf(s, u, n);
+      const box = (u, n, y, sz, col, yaw = yawU) => { const [x, z] = at(u, n); out.push({ x, y, z, yaw, s: sz, col }); };
+      const rect = (u, n, hu, hn) => [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([a, b]) => at(u + a * hu, n + b * hn));
+      const nA = s.hw + 12;
+      // 건물 찾기
+      const [cx, cz] = at(0, s.d), seen = new Set();
+      let best = null;
+      for (let a = -100; a <= 100; a += 15) for (let b = -100; b <= 100; b += 15) for (const o of bAt(cx + a, cz + b)) {
+        if (seen.has(o) || !isBldg(o) || !(o.pts?.length >= 6)) continue;
+        seen.add(o);
+        const P = o.pts, A = area(P);
+        let mu = 0, mn = 0, u0 = Infinity, u1 = -Infinity, n0 = Infinity;
+        for (let i = 0; i < P.length; i += 2) { const dx = P[i] - s.ox, dz = P[i + 1] - s.oz, u = dx * s.ux + dz * s.uz, n = dx * s.nx + dz * s.nz; mu += u; mn += n; u0 = Mmin(u0, u); u1 = Mmax(u1, u); n0 = Mmin(n0, n); }
+        mu /= P.length / 2; mn /= P.length / 2;
+        if (A < 250 || A > 12000 || mn < s.hw + 27 || Mabs(mu) > 150 || n0 < nA + 8) continue;
+        if (!best || A > best.A) best = { A, u0, u1, n0 };
+      }
+      let bu0, bu1, nF, gen = false;
+      if (best) { bu0 = best.u0; bu1 = best.u1; nF = best.n0; }
+      else {
+        nF = s.hw + 62; bu0 = -24; bu1 = 24;
+        for (const f of [62, 50, 75]) for (const u of [0, 30, -30, 60, -60]) {
+          if (gen || !rect(u, s.hw + f + 8, 24, 8).every(([x, z]) => free(x, z, 1))) continue;
+          nF = s.hw + f; bu0 = u - 24; bu1 = u + 24;
+          const g = Mmin(...rect(u, nF + 8, 24, 8).map(([x, z]) => H(x, z)));
+          box(u, nF + 8, g + 2.75 - 0.3, [48, 5.5 + 0.6, 16], WALL);
+          box(u, nF + 8, g + 5.6, [48.4, 0.3, 16.4], ROOF);
+          gen = true; stat.built++;
+        }
+      }
+      // 차양
+      const cl = Mmin(80, bu1 - bu0), cm = (bu0 + bu1) / 2;
+      if ((best || gen) && cl >= 8 && rect(cm, nF - 3, cl / 2, 3).every(([x, z]) => !bld(x, z) && cover?.(x, z) !== 3)) {
+        const g = Mmin(...rect(cm, nF - 3, cl / 2, 3).map(([x, z]) => H(x, z)));
+        box(cm, nF - 3, g + 4.2, [cl, 0.35, 6], CANOPY);
+        for (let u = cm - cl / 2 + 1; u <= cm + cl / 2 - 1 + 1e-6; u += 7) box(u, nF - 5.6, g + 2.1, [0.3, 4.2, 0.3], POST);
+        stat.canopies++;
+      }
+      // 주차장
+      const nB = nF - 10, lu0 = Mmax(bu0 - 25, cm - 70), lu1 = Mmin(bu1 + 25, cm + 70);
+      if (nB - nA < 20) { stat.sites++; continue; }
+      for (let u = lu0; u + 10 <= lu1 + 1e-6; u += 10) for (let n = nA; n + 6 <= nB + 1e-6; n += 6) {
+        const pts = rect(u + 5, n + 3, 5, 3);
+        if (!pts.every(([x, z]) => free(x, z))) continue;
+        box(u + 5, n + 3, H(...pts[0]) + 0.05, [10, 0.1, 6], ASPH);
+        stat.tiles++;
+      }
+      const tileOk = (u, n) => { const t0 = lu0 + Mfloor((u - lu0) / 10) * 10, s0 = nA + Mfloor((n - nA) / 6) * 6; return t0 + 10 <= lu1 + 1e-6 && s0 + 6 <= nB + 1e-6 && rect(t0 + 5, s0 + 3, 5, 3).every(([x, z]) => free(x, z)); };
+      // 버스 줄(nA ~ nA + 12)
+      let buses = 0;
+      for (let u = lu0 + 2; u + 2 <= lu1; u += 4) {
+        if (!tileOk(u, nA + 1) || !tileOk(u, nA + 11)) continue;
+        const g = H(...at(u, nA + 6)) + 0.1;
+        box(u - 2, nA + 6, g + 0.01, [0.12, 0.02, 12], LINE);
+        if (buses >= 5 || hs(s.id, u, 3) >= 0.35 || !rect(u, nA + 6, 1.3, 5.9).every(([x, z]) => free(x, z, 0.3))) continue;
+        const c = BUS[Mfloor(hs(s.id, u, 4) * BUS.length)];
+        box(u, nA + 6, g + 0.35 + 1.5, [11.5, 3, 2.5], c, yawN);
+        box(u, nA + 6, g + 2.55, [11.3, 0.9, 2.54], GLASS, yawN);
+        buses++; stat.buses++;
+      }
+      // 승용차 줄: 5m 줄 시작 n(nA + 20부터 7m 통로 / 등 맞댐 번갈아)
+      const rows = [];
+      for (let n = nA + 20, k = 0; n + 5 <= nB; k++) { rows.push(n); n += 5 + (k % 2 === 0 ? 0 : 7); }
+      for (const n of rows) for (let u = lu0 + 1.25; u + 1.25 <= lu1; u += 2.5) {
+        if (!tileOk(u, n + 0.5) || !tileOk(u, n + 4.5)) continue;
+        const g = H(...at(u, n + 2.5)) + 0.1;
+        box(u - 1.25, n + 2.5, g + 0.01, [0.12, 0.02, 5], LINE);
+        if (hs(s.id * 7 + n, u, 5) >= 0.4 || !rect(u, n + 2.5, 0.95, 2.3).every(([x, z]) => free(x, z, 0.3))) continue;
+        const c = CARS[Mfloor(hs(u, s.id + n, 6) * CARS.length)];
+        box(u, n + 2.5, g + 0.68, [4.5, 0.75, 1.8], c, yawN);
+        box(u, n + 2.4, g + 1.32, [2.4, 0.55, 1.6], GLASS, yawN);
+        stat.cars++;
+      }
+      stat.sites++;
+    }
+    placeSteps.last = stat;
+    return out;
+  }
+  const MAX = 12000;
+  const create = (o, data) => {
+    let inner = null, dead = false, loading = !data;
+    const build = d => {
+      if (dead || inner) return;
+      const sites = sitesOf(d), chunks = byChunk(sites);
+      inner = createStreetProps({
+        ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [600, 360], move: 60, target: 'coll', col: true,
+        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, cover: o.coverAt, chunks }) : []; },
+      });
+      inner.mesh.name = 'rest-areas';
+      inner.sites = sites;
+    };
+    if (data) build(data);
+    else fetch(new URL('./rest-areas.json', import.meta.url).href).then(r => (r.ok ? r.json() : null)).then(j => j && build(j)).catch(() => {}).finally(() => { loading = false; });
+    return {
+      get items() { return inner?.items || []; }, get busy() { return loading || !!inner?.busy; }, get mesh() { return inner?.mesh; }, get sites() { return inner?.sites || []; },
+      update(t, p) { inner?.update(t, p); }, dispose() { dead = true; inner?.dispose(); },
+    };
+  };
+  return { sitesOf, byChunk, placeSteps, place: o => run(placeSteps(o)), create };
+}
