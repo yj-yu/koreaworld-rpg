@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeChunk } from '../src/chunk-decode.js';
+import { writeParkedTiles } from './lib/parked-tiles.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHK = path.join(ROOT, 'public/chunks'), OUT = path.join(ROOT, 'public/data/parking');
@@ -78,4 +79,5 @@ for (const [tk, t] of tiles) {
   t.forEach(([x, z, y, m], i) => { const o = 8 + i * 6; b.writeUInt16LE(x, o); b.writeUInt16LE(z, o + 2); b.writeUInt8(y, o + 4); b.writeUInt8(m, o + 5); });
   const [X, Z] = tk.split(','); fs.writeFileSync(path.join(OUT, `p_${X}_${Z}.bin`), b); bytes += b.length;
 }
+writeParkedTiles();
 console.log(`[parking] ${total} parked cars in ${tiles.size} tiles, ${(bytes / 1024).toFixed(0)} KB`);
