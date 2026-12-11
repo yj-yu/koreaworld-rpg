@@ -6506,6 +6506,18 @@
 "오늘 밤 {0}이 열려요 ({1}~{2})": "{0} opens tonight ({1} to {2})",
 "오늘의 맛: {0}": "Dish of the day: {0}",
 "🧺 오늘 장으로": "🧺 To today's market",
+"밤하늘 올려다보기": "Look up at the night sky",
+"⭐ 맑은 밤 시골에서만 별이 잘 보여요 (도시 불빛과 구름이 없는 곳)": "⭐ Stars show best on clear nights in the countryside (away from city lights and clouds)",
+"⭐ 밤하늘 도장: 별자리 {0}개 +{1} XP": "⭐ Night sky stamp: {0} constellations +{1} XP",
+"별자리 모양은 놀이용이에요 (Esc 나 움직이면 돌아가요)": "The constellation shapes are for the game (press Esc or move to look back down)",
+"북두칠성": "Big Dipper",
+"카시오페이아": "Cassiopeia",
+"백조자리": "Cygnus",
+"여름 대삼각형": "Summer Triangle",
+"국자 모양 일곱 별": "seven stars in a ladle shape",
+"W 모양 다섯 별": "five stars in a W",
+"밝은 세 별 큰 삼각형": "three bright stars in a big triangle",
+"은하수 위 십자 모양": "a cross on the Milky Way",
 "가까운 곳에서 {0} 기간이에요 (약 {1}km 추정)": "{0} is on nearby (about {1} km away, estimated)",
 "🗺️ 수집 지도": "🗺️ Collection map",
 "첫 방문": "First visit",
@@ -6546,5 +6558,6 @@
 "서부산 시외버스터미널": "Seobusan Intercity Bus Terminal",
 "부산 종합버스터미널": "Busan General Bus Terminal",
 "광주 종합버스터미널": "Gwangju General Bus Terminal",
-"대전 고속버스터미널": "Daejeon Express Bus Terminal"
+"대전 고속버스터미널": "Daejeon Express Bus Terminal",
+"심야 {0}": "Night {0}"
 }
