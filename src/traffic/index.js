@@ -883,6 +883,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     krV = ud?.xsV | 0;
     const o = RX ? RX.planRegionalBuses(graph, E0, xs) : { routes: [], stops: 0, edges: 0 };
     krR = o.routes; krB = { ...o, ms: performance.now() - t0 };
+    const oc = RX?.planRegionalCoaches?.(graph, E0, xs, krX, krZ); krCS = oc?.spawn || []; krCo = oc;
     let key = '';
     if (krR.length) { const O = manifest.origin, R = streamer?.korea?.detectRegion?.(O.lat - krX / O.kz, O.lon + krX / O.kx); key = R ? R.sido + R.sigungu.split(' ')[0] : 'kr'; }
     if (key === krLiv) return;
@@ -894,7 +895,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       a.im.setColorAt(a.slot, _col.setHex(key ? L[a.slot % 3 ? 0 : 1] : busCol.get(a))); a.im.instanceColor.needsUpdate = true;
     }
   };
-  let krB = null;
+  let krB = null, krCS = [], krCo = null;
   readySignals.then(() => { L0 = lights.length; lastLightCommit = -2; });
   const refreshRegional = (px, pz) => {
     const cc = streamer?.committedCount;
@@ -969,6 +970,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (d2 < lo2 || d2 > hi2) return false;
       return anyView || d2 > 48400 || (dx * fx + dz * fz) < 0.35 * Msqrt(d2);
     };
+    // [BLDG-B] regional coaches start on their terminal loops (planRegionalCoaches spawn edges) when one is out of view
+    if (hw && krCS.length) { for (const e of krCS) if (!e.dead && ok(e)) _candEdges.push(e); if (_candEdges.length) return _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length)]; }
     if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && !(hw && e.c) && ok(e)) _candEdges.push(e);
     if (!_candEdges.length && edges.length) {
       const r = Mceil(ring[1] / 250);
@@ -1069,6 +1072,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (ag.isBus) { const r = e.kr ? krR[e.rt] : ag.l0; ag.lineNo = r?.no || ''; ag.lineName = r?.name || ''; ag.headwayMin = r?.headwayMin || 0; }
     ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.turn = ag.pt = ag.sig = 0; ag.cv = ag.hl = null; ag.sr = ag.emg && !anyView && hashSeed(salt, 7) < 0.3; ag.lo = NaN; ag.sa = ag.bp = ag.br = 0; ag.pv = ag.py = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
     m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
+    // [BLDG-B] a coach starting on its terminal's stop edge starts short of the stop, so it pulls in and calls
+    if (ag.hw && e.ts > 0) { m[0] = Mmax(0, Mmin(m[0], e.ts - 25 - (ag.slot % 3) * 15)); m[1] = 6; m[3] = 0; }
     // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
     if (e.el >= 0 && !inBox(e)) { m[0] = Mmin(m[0], Mmax(0, e.L - stopRem(e) - ag.len * 0.5 - 3)); m[1] = Mmin(m[1], Msqrt(6 * Mmax(0, e.L - stopRem(e) - m[0] - 3))); }
     updateAgentPose(ag, 1);
@@ -1081,6 +1086,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
 
   function chooseNextEdge(ag, cur, ok) {
     // [BLDG-B] regional bus: next edge of its estimated route (planRegionalBuses e.nbs), so it calls at the route's stops in order
+    if (ag.hw && cur.hn && !cur.hn.dead && (!ok || ok(cur.hn))) return cur.hn;
     if (ag.isBus && cur.nbs) { if (!(ag.krt in cur.nbs)) ag.krt = cur.rt; const nx = cur.nbs[ag.krt]; if (nx && !nx.dead && (!ok || ok(nx))) return nx; }
     const m = ag.motion, n = cur.pts.length, ex = cur.pts[n - 2], ez = cur.pts[n - 1], ey = cur.ys ? cur.ys[cur.ys.length - 1] : m[5];
     let best = null, bs = -Infinity;
@@ -1399,8 +1405,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   function advanceAgentSpeed(ag, e, dt) {
     const m = ag.motion;
     let sp = ag.pursuit ? 23 : ag.sr ? 17 : ag.maxSpeed;
-    if (ag.isBus && e.stopS > 0 && m[3] <= 0) {
-      const s = e.stopS - m[0];
+    // [BLDG-B] coaches keep their 22 m/s for expressways (c 0); on city roads (terminal loops) 14 m/s
+    if (ag.hw && e.c) sp = Mmin(sp, 14);
+    const sS = ag.isBus ? e.stopS : ag.hw ? e.ts : 0;
+    if (sS > 0 && m[3] <= 0) {
+      const s = sS - m[0];
       if (s >= 0 && s < 18) { if (s < 1.8) { m[2] = e.kr && RX ? RX.busDwell(ag, e) : 3; m[3] = e.kr ? m[2] + 4 : 28; m[1] = sp = 0; if (ag === ridingAgent) onToast?.(fmt(T.stop, { stop: e.sn, no: ag.lineNo })); } else sp = Mmin(sp, Mmax(2.5, s * 0.6)); }
     }
     // 교차로 회전: 다음 간선을 미리 골라 꺾이는 각도만큼 진입 전에 줄인다(직진 18, 직각 5m/s).
@@ -1489,7 +1498,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     sampleEdgeAt(e, m, _sampleOut);
     if (near && !e.cr) curbOf(e);
     // 버스는 정류장 40m 앞부터 연석 쪽으로 붙어 선다.
-    const l0 = ag.isBus && e.stopS > 0 && m[0] > e.stopS - 40 && m[0] < e.stopS + 8 || ag.hl && ag.hl.s - m[0] < 40 ? Mmin(laneRight(e, m[0] - ag.len * 0.5), laneRight(e, m[0]), laneRight(e, m[0] + ag.len * 0.5)) - ag.wid * 0.5 - 0.3 : laneOffset(e, ag.lane, ag.wid, m[0]), lt = ag.swT > 0 ? Mmin(l0, Mmax(laneMin(e, ag.wid, m[0]), l0 - 2.8)) : l0;
+    const sK = ag.isBus ? e.stopS : ag.hw ? e.ts : 0, l0 = sK > 0 && m[0] > sK - 40 && m[0] < sK + 8 || ag.hl && ag.hl.s - m[0] < 40 ? Mmin(laneRight(e, m[0] - ag.len * 0.5), laneRight(e, m[0]), laneRight(e, m[0] + ag.len * 0.5)) - ag.wid * 0.5 - 0.3 : laneOffset(e, ag.lane, ag.wid, m[0]), lt = ag.swT > 0 ? Mmin(l0, Mmax(laneMin(e, ag.wid, m[0]), l0 - 2.8)) : l0;
     const lo0 = ag.lo;
     ag.lo = Number.isFinite(ag.lo) && dt && !e.ys ? Mmax(lt - 1.2, Mmin(lt + 1.2, ag.lo)) : lt;
     if (dt) { const r = dt * (ag.swT > 0 ? 1.2 : Mmin(1.8, 0.3 + m[1] * 0.35)); ag.lo += Mmax(-r, Mmin(r, lt - ag.lo)); }
@@ -1695,7 +1704,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       ag.honkCd -= dt;
       const wasPursuit = ag.pursuit;
       ag.pursuit = ag.police && lvl > 0 && (lvl >= 2 || (ag.slot & 1) === 0);
-      const far = ag.isBus ? 490000 : ag.pursuit ? 810000 : 302500;
+      const far = ag.isBus || ag.hw ? 490000 : ag.pursuit ? 810000 : 302500;
       ag.off = ag.c0 || ag.isBus && krN > 0 && !krR.length || !ag.isBus && !ag.police && !ag.emg && (ag.slot * 0.618 + ag.kind.length * 0.37) % 1 > dn;
       if (ag.off && !ag.active) continue;
       if (!ag.active || !ag.edge || d2 > far || (ag.off && d2 > 40000 || ag.respawn === 1) && unseen(m[4], m[6], px, pz) || ag.respawn > 1 || (ag.pursuit && !wasPursuit && d2 > 360000)) {
@@ -1883,7 +1892,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       return {
         nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
         hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
-        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) },
+        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) }, regionalCoach: krCo && { terminals: krCo.terminals, routes: krCo.routes, viaX: krCo.viaX, names: krCo.names },
         activeBuses, activeCars, riding: !!ridingAgent,
       };
     },

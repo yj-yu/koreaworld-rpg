@@ -17,6 +17,7 @@ export function noderizeWays(R, OW) {
   const seen = new Set(), A = [], O = [];
   R.forEach((r, i) => { const n = r.length, k = Mround(r[2]) + ',' + Mround(r[3]) + ',' + Mround(r[n - 2]) + ',' + Mround(r[n - 1]) + ',' + n; if (!seen.has(k)) { seen.add(k); A.push(r.slice()); O.push(OW[i]); } });
   const G = new Map(), ins = A.map(() => []);
+  let bd2 = null, rj = 0;
   A.forEach((r, a) => { for (let j = 2; j + 3 < r.length; j += 2) for (let gx = Mfloor(Mmin(r[j], r[j + 2]) / 50); gx <= Mfloor(Mmax(r[j], r[j + 2]) / 50); gx++) for (let gz = Mfloor(Mmin(r[j + 1], r[j + 3]) / 50); gz <= Mfloor(Mmax(r[j + 1], r[j + 3]) / 50); gz++) { const k = cellKey(gx, gz); (G.get(k) || G.set(k, []).get(k)).push(a, j); } });
   // T junctions first (moves an end), then crossings
   A.forEach((r, a) => { for (const e of [2, r.length - 2]) {
@@ -27,6 +28,19 @@ export function noderizeWays(R, OW) {
       if (p[3] < bd && p[0] * L > 3 && (1 - p[0]) * L > 3) { bd = p[3]; best = [b, j, p[0], p[1], p[2]]; }
     }
     if (best) { r[e] = best[3]; r[e + 1] = best[4]; ins[best[0]].push([best[1], best[2], best[3], best[4]]); }
+    // [BLDG-B] ramp joins: the Juso data has no interchange ramps, and city roads that feed an expressway (c 0, one centreline for both
+    // directions) end at its edge, 10 to 25 m from the line, so the expressway was an island in the regional graph (Gumi: 0 joins). A city
+    // line end within the expressway half width + 14 m of it, running within 45 deg of it, joins the expressway line there (graph only).
+    if (!best && r[0] > 0) {
+      const o = e === 2 ? 4 : r.length - 4, ux = x - r[o], uz = z - r[o + 1], ul = Mhypot(ux, uz) || 1;
+      for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) for (const [b, j] of pairs(G.get(cellKey(Mfloor(x / 50) + gx, Mfloor(z / 50) + gz)))) {
+        const q = A[b]; if (q[0] !== 0 || b === a) continue;
+        const p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3]), L = Msqrt(p[4]), dx = q[j + 2] - q[j], dz = q[j + 3] - q[j + 1];
+        if (p[3] < Mmin(bd2 ?? 1e9, (q[1] / 2 + 14) ** 2) && p[0] * L > 3 && (1 - p[0]) * L > 3 && Mabs(ux * dx + uz * dz) / ul / (L || 1) > 0.7) { bd2 = p[3]; best = [b, j, p[0], p[1], p[2]]; }
+      }
+      bd2 = null;
+      if (best) { rj++; r[e] = best[3]; r[e + 1] = best[4]; ins[best[0]].push([best[1], best[2], best[3], best[4]]); }
+    }
   } });
   // a segment pair shares every cell both cover: count the crossing only in the cell holding the crossing point
   for (const [ck, L] of G) for (let i = 0; i < L.length; i += 2) {
@@ -44,6 +58,7 @@ export function noderizeWays(R, OW) {
       ins[a].push([j, t, x, z]); ins[b].push([m, u, x, z]);
     }
   }
+  noderizeWays.rampJoins = rj;
   return [A.map((r, a) => { if (!ins[a].length) return r; ins[a].sort((p, q) => p[0] - q[0] || p[1] - q[1]); const o = [r[0], r[1], r[2], r[3]]; let n = 0; for (let j = 2; j + 3 < r.length; j += 2) { for (; n < ins[a].length && ins[a][n][0] === j; n++) o.push(ins[a][n][2], ins[a][n][3]); o.push(r[j + 2], r[j + 3]); } return o; }), O];
 }
 function* pairs(L) { if (L) for (let i = 0; i < L.length; i += 2) yield [L[i], L[i + 1]]; }
@@ -136,7 +151,8 @@ export function planRegionalBuses(graph, e0, xs) {
 // (Seoul buses keep 3 s); busDoors draws the two kerb-side doorways (front and middle, right side in Korea's right-hand traffic) of
 // buses standing at a regional stop as dark openings that open over 0.7 s and close over the last 0.7 s. One instanced mesh, made on
 // first use; the traffic manager calls it every frame (agents null outside regional cities hides it).
-export const busDwell = (ag, e) => (ag._dw = 8 + ((e.id * 31 + ag.slot * 17) % 7));
+// a coach (ag.hw) at its terminal stands 20 to 30 s
+export const busDwell = (ag, e) => (ag._dw = ag.hw ? 20 + ((e.id * 13 + ag.slot * 7) % 11) : 8 + ((e.id * 31 + ag.slot * 17) % 7));
 let doorIM = null;
 const DOOR_H = 2, DOOR_Y = 0.35, DOOR_W = 1.1, DOOR_OPEN = 0.7;
 export function busDoors(T, scene, agents) {
@@ -149,15 +165,84 @@ export function busDoors(T, scene, agents) {
   let n = 0;
   for (const a of agents) {
     const m = a.motion;
-    if (!a.isBus || !a.active || !a.edge?.kr || !(m[2] > 0) || !a._dw || n + 2 > 64) continue;
+    if (!(a.isBus || a.hw) || !a.active || !a.edge?.kr || !(m[2] > 0) || !a._dw || n + 2 > 64) continue;
     const f = Mmin(1, (a._dw - m[2]) / DOOR_OPEN, m[2] / DOOR_OPEN);
     if (f <= 0.02) continue;
     // forward (m[7], m[8]) = (sin yaw, cos yaw), right of travel (-cos, sin); box: x across the bus, y up, z along it
     const fx = m[7], fz = m[8], rx = -fz, rz = fx, hw = a.wid * 0.5 + 0.03, w = DOOR_W * f;
-    for (const o of [a.len * 0.36, -a.len * 0.04]) {
+    // a coach has one door, ahead of the front axle
+    for (const o of a.hw ? [a.len * 0.4] : [a.len * 0.36, -a.len * 0.04]) {
       A.splice(0, 16, fz * 0.06, 0, -fx * 0.06, 0, 0, DOOR_H, 0, 0, fx * w, 0, fz * w, 0, m[4] + fx * o + rx * hw, m[5] + DOOR_Y + DOOR_H / 2, m[6] + fz * o + rz * hw, 1);
       doorIM.setMatrixAt(n++, M.fromArray(A));
     }
   }
   if (n || doorIM.count) { doorIM.count = n; doorIM.instanceMatrix.needsUpdate = true; }
+}
+
+// [BLDG-B] Intercity coaches at regional bus terminals (estimated: no real coach timetable or terminal bay data). Terminals are the
+// regional stops whose name says 시외, 고속, 종합, 공용 or 버스 터미널 (not 화물, 여객, 사거리, 공항, 구터미널), grouped within 300 m, the
+// same rule scripts/bake-rest-vehicles.mjs uses for its taxi ranks. Each terminal gets one coach loop on the regional graph:
+// in-route: from an expressway edge (c 0) upstream of the nearest join, or failing that from an arterial (c <= 2) entering the graph from
+// beyond 900 m, along the cheapest path to the terminal's stop edge; the coach stands at the stop (e.ts, 20 to 30 s); out-route: the
+// cheapest path to an expressway edge (or an arterial leaving the graph), then on along the expressway. e.hn = next edge (chooseNextEdge
+// follows it for coaches), e.ts / e.tn = terminal stop distance / name. Returns { terminals, routes, viaX, spawn, names }: spawn lists
+// the loop edges, the stop edge weighted to a third of the list, the traffic manager starts coaches on those within its spawn ring.
+const TERM_RE = /(시외|고속|종합|공용|버스)\s*터미널/, TERM_NOT = /화물|여객|사거리|공항|구터미널/;
+export function planRegionalCoaches(graph, e0, xs, px, pz) {
+  const { edges, nodes, edgeBuckets } = graph, out = { terminals: 0, routes: 0, viaX: 0, spawn: [], names: [] };
+  for (let i = e0; i < edges.length; i++) { const e = edges[i]; e.hn = null; e.ts = -1; e.tn = ''; }
+  const G = [];
+  for (const st of xs || []) if (TERM_RE.test(st.name || '') && !TERM_NOT.test(st.name)) { const g = G.find(g => Mhypot(g.x - st.x, g.z - st.z) < 300); if (g) g.s.push(st); else G.push({ x: st.x, z: st.z, s: [st] }); }
+  out.terminals = G.length;
+  if (!G.length) return out;
+  const live = id => id >= e0 && !edges[id].dead, inc = new Map();
+  for (let i = e0; i < edges.length; i++) if (!edges[i].dead) (inc.get(edges[i].v) || inc.set(edges[i].v, []).get(edges[i].v)).push(i);
+  const far = (x, z) => Mhypot(x - px, z - pz) > 900;
+  // multi-target Dijkstra over edges: from node n0, forward (out) or backward (in); goal(e) marks a target edge; cost prefers c <= 2
+  const search = (n0, fwd, goal, cap = 4000) => {
+    const dist = new Map([[n0, 0]]), prev = new Map(), H = [[0, n0]];
+    while (H.length) {
+      let [d, u] = H[0]; const last = H.pop();
+      if (H.length) { H[0] = last; for (let i = 0; ;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < H.length && H[l][0] < H[m][0]) m = l; if (r < H.length && H[r][0] < H[m][0]) m = r; if (m === i) break; [H[i], H[m]] = [H[m], H[i]]; i = m; } }
+      if (d > dist.get(u) || d > cap) continue;
+      for (const id of fwd ? nodes[u]?.[3] || [] : inc.get(u) || []) {
+        if (!live(id)) continue;
+        const e = edges[id], w = fwd ? e.v : e.u;
+        if (goal(e)) { const o = [e]; for (let n = u; n !== n0; ) { const pe = prev.get(n); o.push(pe); n = fwd ? pe.u : pe.v; } return fwd ? o.reverse() : o; }
+        const nd = d + e.L * (e.c >= 3 ? 1.5 : 1);
+        if (nd < (dist.get(w) ?? Infinity)) { dist.set(w, nd); prev.set(w, e); H.push([nd, w]); for (let i = H.length - 1; i > 0; ) { const q = (i - 1) >> 1; if (H[q][0] <= H[i][0]) break; [H[i], H[q]] = [H[q], H[i]]; i = q; } }
+      }
+    }
+    return null;
+  };
+  // follow the expressway on from an edge (forward) or back from it (backward), straightest c 0 edge each time, up to 1.5 km
+  const along = (e, fwd) => {
+    const o = []; let L = 0, cur = e;
+    while (L < 1500 && o.length < 40) {
+      let best = null, bs = 0.3;
+      for (const id of fwd ? nodes[cur.v]?.[3] || [] : inc.get(cur.u) || []) { const c = edges[id]; if (!live(id) || c.c !== 0 || c === cur || o.includes(c)) continue; const dot = fwd ? cur.dx1 * c.dx0 + cur.dz1 * c.dz0 : c.dx1 * cur.dx0 + c.dz1 * cur.dz0; if (dot > bs) { bs = dot; best = c; } }
+      if (!best) break; o.push(cur = best); L += best.L;
+    }
+    return fwd ? o : o.reverse();
+  };
+  for (const g of G) {
+    if (out.routes >= 4) break;
+    // terminal stop edge: the stop snapped like a bus stop (edge it stands right of, within half width + 9 m)
+    let T = null, ts = 0, bd = 400;
+    for (const st of g.s) eachNear(edgeBuckets, Mfloor(st.x / 250), Mfloor(st.z / 250), eid => {
+      const e = edges[eid], P = e.pts; if (!live(eid) || e.L < 30 || e.c === 0) return;
+      for (let j = 0; j + 3 < P.length; j += 2) { const p = segProj(st.x, st.z, P[j], P[j + 1], P[j + 2], P[j + 3]), dx = P[j + 2] - P[j], dz = P[j + 3] - P[j + 1]; if (p[3] < bd && p[3] < (e.w / 2 + 9) ** 2 && (st.x - P[j]) * -dz + (st.z - P[j + 1]) * dx > 0) { bd = p[3]; T = e; ts = e.cumLen[j >> 1] + p[0] * Msqrt(p[4]); } }
+    });
+    if (!T || T.ts > 0) continue;
+    const isX = e => e.c === 0, outB = e => e.c <= 2 && far(e.pts[e.pts.length - 2], e.pts[e.pts.length - 1]), inB = e => e.c <= 2 && far(e.pts[0], e.pts[1]);
+    let o1 = search(T.v, 1, isX), i1 = search(T.u, 0, isX), via = o1 && i1;
+    if (!o1) o1 = search(T.v, 1, outB);
+    if (!i1) i1 = search(T.u, 0, inB);
+    if (!o1 || !i1) continue;
+    const seq = [...(isX(i1[0]) ? along(i1[0], 0) : []), ...i1, T, ...o1, ...(isX(o1.at(-1)) ? along(o1.at(-1), 1) : [])];
+    for (let i = 0; i + 1 < seq.length; i++) if (!seq[i].hn && seq[i + 1] !== seq[i]) seq[i].hn = seq[i + 1];
+    T.ts = Mmax(18, Mmin(T.L - 20, ts)); T.tn = g.s[0].name;
+    out.routes++; out.viaX += via ? 1 : 0; const U = new Set(seq); for (const e of U) out.spawn.push(e); for (let i = U.size >> 1; i > 0; i--) out.spawn.push(T); out.names.push(T.tn + (via ? ' (고속도로)' : ''));
+  }
+  return out;
 }
