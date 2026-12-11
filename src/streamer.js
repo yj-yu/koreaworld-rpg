@@ -118,12 +118,11 @@ function setOvMask(tx, tz, masked) {
   const ov = _ovRef; if (!ov) return;
   const k = tKey(tx, tz); if (masked === ov.m.has(k)) return;
   masked ? ov.m.add(k) : ov.m.delete(k);
-  const { idx, bI, nx, nz, x0, z0, cell, iA } = ov;
+  const { nx, nz, x0, z0, cell, iA } = ov;
   const i0 = Mx(0, Mr((tx * TERRAIN_TILE_SIZE - x0) / cell)), i1 = Mn(nx - 1, Mr(((tx + 1) * TERRAIN_TILE_SIZE - x0) / cell));
   const j0 = Mx(0, Mr((tz * TERRAIN_TILE_SIZE - z0) / cell)), j1 = Mn(nz - 1, Mr(((tz + 1) * TERRAIN_TILE_SIZE - z0) / cell));
   for (let j = j0; j < j1; j++) {
-    const r = (j * (nx - 1) + i0) * 6, len = (i1 - i0) * 6;
-    if (masked) idx.fill(0, r, r + len); else idx.set(bI.subarray(r, r + len), r);
+    const r = (j * (nx - 1) + i0) * 6; ovSeg(ov, r, (i1 - i0) * 6, masked);
   }
   iA.needsUpdate = true;
 }
@@ -158,11 +157,16 @@ export function buildOvMesh(scene, ov, o = {}) {
   }
   const idx = new Uint32Array((nx - 1) * (nz - 1) * 6); fillGridIdx(idx, nx - 1, nz - 1, o.kr ? null : (i, j) => quadFlip(H, CV, j * nx + i, nx));
   if (o.mask) o.mask(idx);
-  const bI = idx.slice(), iA = new THREE.BufferAttribute(idx, 1), geo = makeGeo({ pos, col });
+  const iA = new THREE.BufferAttribute(idx, 1), geo = makeGeo({ pos, col });
   geo.setIndex(iA); geo.computeVertexNormals(); dropCpu(geo); // 원거리 판 정점 CPU 사본(서울 약 8 MB)은 업로드 뒤 버린다, 가림은 인덱스로만
   const mesh = Object.assign(new THREE.Mesh(geo, mat), { name: o.name || SH.ui.stS.nm[0], renderOrder: 2, ...(o.kr && { frustumCulled: false }) });
   scene.add(mesh);
-  return { mesh, mat, idx, bI, iA, nx, nz, x0, z0, cell };
+  return { mesh, mat, idx, sv: new Map(), iA, nx, nz, x0, z0, cell };
+}
+// 가린 구간만 원래 인덱스를 보관했다가 되돌린다 (전체 인덱스 사본을 두지 않음, 서울과 전국 판 합쳐 힙 약 5.6 MB 절약)
+export function ovSeg(o, p, n, hide) {
+  const { idx, sv } = o;
+  if (hide) { sv.set(p, idx.slice(p, p + n)); idx.fill(0, p, p + n); } else if (sv.has(p)) { idx.set(sv.get(p), p); sv.delete(p); }
 }
 
 export function buildTerrainOverview(scene) {
