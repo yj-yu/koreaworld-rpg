@@ -47,6 +47,7 @@ const buildConsumers = {
   'junction-gantries.json': ['public/structs/tunnels.js'],
   'npc/places.json': ['public/npc/npc-places.js'],
   'npc/life.json': ['public/npc/npc-life.js'],
+  'npc/stories.json': ['public/npc/npc-ui.js'],
   // 시정 대시보드(번들 밖, research/seoulsim/governance.mjs 가 굽는다)
   'gov/seoul-gov.json': ['public/gov/gov.js'],
   'gov/korea-gov.json': ['public/gov/gov.js', 'public/npc/npc-sim.js'],
