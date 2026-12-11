@@ -586,8 +586,12 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
     const wb = A.length > 1 ? Mmax(...A) - Mmin(...A) : 0;
     while (A.length < 4) A.push(99);
-    const m = base.clone(), uA = { value: A }, uW = { value: uB }, f = base.onBeforeCompile;
-    m.onBeforeCompile = s => { f(s); s.uniforms.uA = uA; s.uniforms.uW = uW; };
+    // [BLDG-A] lamp cut uZ (traffic-meta veh[1] Z): vehicles under 4.6 m (small car, hatchback, scooters) use half length - 0.3 m, as the
+    // fixed 2 m cut left their head and tail lamps dark at night; 0 = the old 2 m (scripts/patches/small-lamps.mjs)
+    let zM = 0; for (let i = 0; i < P.count; i++) zM = Mmax(zM, Mabs(P.getZ(i)));
+    const m = base.clone(), uA = { value: A }, uW = { value: uB }, uZ = { value: zM < 2.3 ? zM - 0.3 : 0 }, f = base.onBeforeCompile;
+    m.onBeforeCompile = s => { f(s); s.uniforms.uA = uA; s.uniforms.uW = uW; s.uniforms.uZ = uZ; };
+    m.uZ = uZ.value;
     m.wR = uB[1] || 0.33; m.wA = A; m.wB = wb;
     return m;
   };
