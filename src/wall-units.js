@@ -11,6 +11,9 @@
 import * as THREE from './three-ns.js';
 import { createStreetProps, pip, hash, run, isBldg as isBuilding, ring, edge, mergeParts, Mmax, Mround, Mabs, Matan2, Mmin } from './street-props.js';
 import { rnd } from './rooftop-props.js'; // 워커 건물 해시(hr)와 같은 정수 해시
+import { assetUrl } from './streamer.js';
+import { loadGlbGeometries } from './glb-lite.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 // 상수는 지역 const(최소화 때 숫자로 접힘), 객체는 도구,검사용 export(번들에서 안 쓰이면 제거됨)
 // 숫자 상수는 쓰는 곳에 같은 리터럴로 바꿈(번들 gzip 절감, 값,연산 순서 같아 결과 비트 동일), 아래 객체가 이름,값 표(도구,문서용, 번들에선 tree-shake로 빠짐)
@@ -78,21 +81,27 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
 export const placeUnits = opts => run(placeUnitsSteps(opts));
 
 // 로컬: 벽면 z=0, +Z 바깥, y=0 = 본체 바닥
-function buildUnitGeometry() {
+// glb(있으면): CC0 실외기 메시(public/models/wall-ac-unit-polyhaven.glb, Poly Haven exterior_aircon_unit 299 tris, 정점색, 같은 로컬 틀)를 본체,그릴,받침 대신 쓰고
+//   방범창 살만 절차로 붙임. 같은 InstancedMesh 지오메트리 교체라 DC 그대로, 받기 전,실패 땐 아래 절차 상자
+export function buildUnitGeometry(glb) {
   const body = [0.72, 0.72, 0.66], grille = [0.16, 0.17, 0.18], steel = [0.22, 0.23, 0.24]; // 선형 색(lin(0.86..) 근사)
-  const parts = [], add = (g, rgb) => parts.push([g, rgb]);
+  const parts = [], add = (g, rgb) => glb && rgb != steel || parts.push([g, rgb]);
   add(new THREE.BoxGeometry(0.8, 0.6, 0.3).translate(0, 0.3, 0.2), body);
   add(new THREE.PlaneGeometry(0.42, 0.42).translate(-0.13, 0.3, 0.354), grille); // 팬 그릴(앞면 왼쪽)
   // 철제 삼각 받침: 벽(z=0) 위 0.35m 아래 꼭짓점 → 본체 밑면 앞끝, 양면(±X 법선) 각 1장
   for (const x of [-0.32, 0.32]) {
     // 법선은 감기 방향으로 계산(+X 면,−X 면, 저장 값 ±1,0 비트 동일, 정적 해시로 확인)
     const tri = v => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); return g; };
-    add(tri([x, 0, 0, x, 0, 0.35, x, -0.35, 0]), steel); add(tri([x, 0, 0, x, -0.35, 0, x, 0, 0.35]), steel);
+    glb || add(tri([x, 0, 0, x, 0, 0.35, x, -0.35, 0]), steel), glb || add(tri([x, 0, 0, x, -0.35, 0, x, 0, 0.35]), steel);
   }
   // 방범창 세로 창살 12개(로컬 폭 1 × 높이 1, 인스턴스 크기로 창 크기). 벽 뒤 z = −0.09, 법선 −Z(scale z −1: 감기 방향은 +Z 그대로),
   //   방범창 항목의 거울 행렬(s z −1)이 위치를 벽 앞 +0.09로, 법선을 바깥으로 돌림(거울은 감기를 뒤집으므로 앞면이 바깥을 향함). 실외기와 한 메시라 DC 0
   for (let i = 0; i < 12; i++) add(new THREE.PlaneGeometry(0.012, 1).scale(1, 1, -1).translate(i / 11 - 0.5, 0.5, -0.09), steel); //
-  return mergeParts(parts);
+  const bars = mergeParts(parts);
+  if (!glb) return bars;
+  const g = mergeGeometries([glb.toNonIndexed(), bars.toNonIndexed()]); // 살만 남으면 색인 지오메트리
+  bars.dispose(); glb.dispose();
+  return g;
 }
 
 export const createWallUnits = o => {
@@ -112,7 +121,10 @@ export const createWallUnits = o => {
     compute: placeUnitsSteps,
     write: wr,
   }), up = api.update;
-  let rev = 0, w = api.mesh;
+  let rev = 0, w = api.mesh, dead, mine;
+  // CC0 실외기 메시로 교체(실패,노드 검사에선 절차 상자 유지)
+  loadGlbGeometries(assetUrl('models/wall-ac-unit-polyhaven.glb')).then(l => { const g = Object.values(l)[0]; if (g && !dead) { const old = w.geometry; w.geometry = mine = buildUnitGeometry(g); old.dispose(); } }, () => {});
+  const dp = api.dispose; api.dispose = e => { dead = 1; dp(e); mine?.dispose(); };
   // 간판 메시가 새로 붙으면(배치는 그대로) 이미 놓인 실외기만 다시 검사
   api.update = (dt, p) => { up(dt, p); const r = o.streamer.signRev; if (r !== rev && api.items.length) { rev = r; api.items.forEach((it, i) => wr(it, i, w)); w.instanceMatrix.needsUpdate = true; } };
   return api;
