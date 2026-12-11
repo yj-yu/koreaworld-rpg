@@ -177,10 +177,16 @@ def main():
     # Representative sections from NRICH 2018, pp. 95-99. Regularize
     # the four face measurements to square sections and level bed joints.
     square_stone("ground-course", [(0, 1.148, 0), (0.050, 1.148, 0)])
-    lower = square_stone("lower-base", [(0.050, 1.130, 0), (0.233, 1.130, 0)])
+    # The survey describes corner pilasters around the three lower ansang
+    # on each face. Regularize the shoulders visible in the south elevation.
+    lower_base_half = 1.130
+    lower_base_inset = 0.006
+    lower = pilastered_stone("lower-base", 0.050, 0.183, 2 * lower_base_half,
+                             2.080, lower_base_inset)
     for side in range(4):
         for center in (-0.64, 0, 0.64):
-            carve_panel(lower, 1.130, center, 0.42, 0.069, 0.213, 0.012, side, petals=6)
+            carve_panel(lower, lower_base_half - lower_base_inset, center, 0.42,
+                        0.069, 0.213, 0.012, side, petals=6)
     square_stone("lower-cap", [(0.233, 1.144, 0), (0.250, 1.158, 0),
                               (0.369, 1.158, 0), (0.388, 0.770, 0),
                               (0.388, 0.752, 0), (0.429, 0.752, 0)])
