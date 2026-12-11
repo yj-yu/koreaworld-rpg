@@ -222,11 +222,20 @@ for (const pl of J.platforms || []) {
 const sortObj = o => Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]]));
 // k: 서울 밖 전국 타일 목록(build-korea-railways.mjs가 채움), 그대로 둔다
 const prevK = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')).k : undefined;
-const out = JSON.stringify({ src: 'OSM via Overture ' + J.release + ' (ODbL); viaduct heights, mast est=1 estimated', t: sortObj(T), m: sortObj(M), p: sortObj(PL), ...(prevK ? { k: prevK } : {}) });
+// 4 km 타일(public/rail/s_{gx}_{gz}.json, 안은 1 km 칸 그대로)로 나눠 런타임이 근처만 받는다. 목록은 railways.json s
+const TD = path.join(ROOT, 'public/rail'), tiles = new Map();
+for (const [f, O] of [['t', T], ['m', M], ['p', PL]]) for (const k of Object.keys(O)) {
+  const [gx, gz] = k.split(',').map(Number), tk = Math.floor(gx / 4) + '_' + Math.floor(gz / 4);
+  const e = tiles.get(tk) || tiles.set(tk, { t: {}, m: {}, p: {} }).get(tk); e[f][k] = O[k];
+}
+const tkeys = [...tiles.keys()].sort(), want = new Map(tkeys.map(k => { const e = tiles.get(k); return [`s_${k}.json`, JSON.stringify({ t: sortObj(e.t), m: sortObj(e.m), p: sortObj(e.p) })]; }));
+const out = JSON.stringify({ src: 'OSM via Overture ' + J.release + ' (ODbL); viaduct heights, mast est=1 estimated; Seoul tiles in public/rail', s: tkeys.flatMap(k => k.split('_').map(Number)), ...(prevK ? { k: prevK } : {}) });
 let len = 0; for (const p of tracks) len += p[p.length - 1].d - p[0].d;
-if (process.argv.includes('--stats') || true) console.log('[railways]', JSON.stringify(st), `조각 ${tracks.length}, 길이 ${(len / 1000).toFixed(1)} km, 고가 점 ${tracks.flat().filter(s => s.st === 1).length}`);
-if (process.argv.includes('--check')) {
-  const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
-  if (cur !== out) { console.log('[railways] --check: public/data/railways.json 다름'); process.exit(1); }
-  console.log('[railways] --check 같음');
-} else { fs.writeFileSync(OUT, out); console.log(`[railways] ${OUT} ${out.length} B`); }
+console.log('[railways]', JSON.stringify(st), `조각 ${tracks.length}, 길이 ${(len / 1000).toFixed(1)} km, 고가 점 ${tracks.flat().filter(s => s.st === 1).length}, 타일 ${tkeys.length}`);
+let diff = 0;
+if (!fs.existsSync(TD)) fs.mkdirSync(TD);
+for (const f of fs.readdirSync(TD).filter(f => /^s_-?\d+_-?\d+\.json$/.test(f))) if (!want.has(f)) { diff++; if (!process.argv.includes('--check')) fs.unlinkSync(path.join(TD, f)); }
+for (const [f, v] of want) { const q = path.join(TD, f); if (!fs.existsSync(q) || fs.readFileSync(q, 'utf8') !== v) { diff++; if (!process.argv.includes('--check')) fs.writeFileSync(q, v); } }
+if (!fs.existsSync(OUT) || fs.readFileSync(OUT, 'utf8') !== out) { diff++; if (!process.argv.includes('--check')) fs.writeFileSync(OUT, out); }
+if (process.argv.includes('--check')) { if (diff) { console.log(`[railways] --check: 다른 파일 ${diff}`); process.exit(1); } console.log('[railways] --check 같음'); }
+else console.log(`[railways] ${OUT} ${out.length} B, public/rail 타일 ${want.size}`);

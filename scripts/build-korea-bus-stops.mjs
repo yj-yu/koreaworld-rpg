@@ -3,8 +3,8 @@
  * build-korea-bus-stops.mjs, 서울 밖 전국 버스정류장 자리를 16 km 타일 public/korea/bs_{gx}_{gz}.json으로 만든다.
  *   입력: raw/overture/bus-boards-korea.json (python3 scripts/fetch-overture-bus-boards.py --korea, OSM via Overture, ODbL).
  *   서울(청크가 있는 곳), 북한(대략 군사분계선 북쪽), 규슈는 뺀다.
- *   자리,방향: OSM 점을 25 m 안 가장 가까운 전국 도로 타일(public/korea/r_*.bin) 간선(c 1 주간선, 2 보조간선) 선분 가운데선 위로 옮기고, 정류장 쪽이 왼쪽 법선이 되게 방향을 정한다.
- *         간선이 없으면 뺀다(쉘터 배치 src/props/bus-stop-placement.js가 간선 보도에만 세움).
+ *   자리,방향: OSM 점을 25 m 안 가장 가까운 전국 도로 타일(public/korea/r_*.bin) 도로(간선 c 1, 2를 4 m 먼저, 없으면 시골,동네길 c 3, 4) 선분 가운데선 위로 옮기고, 정류장 쪽이 왼쪽 법선이 되게 방향을 정한다.
+ *         25 m 안에 도로가 없으면 뺀다.
  *   런타임: public/props-ext/korea-stops.js가 가까운 타일을 받아 scene.userData.xs(쉘터 자리 후보)로 넘긴다.
  *   쉘터 자리: 가운데선에서 반폭 + 1.8 m 정류장 쪽, 발자국이 차도(c 0~5, 반폭 + 0.6 m)에 걸리면 길이 방향으로 15 m까지 밀고, 안 되면 뺀다.
  *   출력 타일: [[쉘터 x, z, tx, tz, 이름, 정류장 번호, 노선 "r1;r2"]] (x,z 0.1 m, tx,tz 0.001), 타일 목록은 public/data/korea-bus-stops.json { k }.
@@ -45,6 +45,8 @@ const roadsOf = (tx, tz) => {
   }
   return out;
 };
+// 저장소 규칙: 가운뎃점은 쉼표, 긴 줄표는 붙임표로
+const cl = v => String(v || '').replace(/\u00b7/g, ',').replace(/[\u2013\u2014]/g, '-');
 const J = JSON.parse(fs.readFileSync(RAW, 'utf8')), st = {}, inc = k => { st[k] = (st[k] || 0) + 1; };
 // 쉘터 발자국(로컬 u 길이 방향, v 법선 방향): 지붕 7.9 x 2.0 m와 안내 기둥(u 4.65, v -0.45)
 const FOOT = []; for (let i = -4; i <= 4; i++) for (const v of [-1, 0, 1]) FOOT.push([i * .99, v]); FOOT.push([4.65, -.45]);
@@ -56,13 +58,16 @@ for (const r of J.rows) {
   if (!korea(r.lon, r.lat)) { inc('outsideKorea'); continue; }
   const [x, z] = xz(r.lon, r.lat), tx = Math.floor(x / 500), tz = Math.floor(z / 500);
   if (seoulChunk.has(tx + '_' + tz)) { inc('seoul'); continue; }
-  let best = 25, ux = 0, uz = 0, fx = 0, fz = 0, rw = 0;
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const rd of roadsOf(tx + a, tz + b)) if (rd.c === 1 || rd.c === 2) for (let i = 0; i + 3 < rd.P.length; i += 2) {
+  let best = 29, ux = 0, uz = 0, fx = 0, fz = 0, rw = 0, rc = 0;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const rd of roadsOf(tx + a, tz + b)) if (rd.c >= 1 && rd.c <= 4) for (let i = 0; i + 3 < rd.P.length; i += 2) {
     const ax = rd.P[i], az = rd.P[i + 1], dx = rd.P[i + 2] - ax, dz = rd.P[i + 3] - az, L2 = dx * dx + dz * dz; if (L2 < 1) continue;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), d = Math.hypot(x - ax - dx * t, z - az - dz * t);
-    if (d < best) { best = d; const L = Math.sqrt(L2); ux = dx / L; uz = dz / L; fx = ax + dx * t; fz = az + dz * t; rw = rd.w; }
+    // 간선(c 1, 2)을 4 m 먼저 고른다. 간선이 없으면 시골,동네길(c 3 지방도급, 4 소로)
+    const sc = d + (rd.c > 2 ? 4 : 0);
+    if (d < 25 && sc < best) { best = sc; const L = Math.sqrt(L2); ux = dx / L; uz = dz / L; fx = ax + dx * t; fz = az + dz * t; rw = rd.w; rc = rd.c; }
   }
-  if (!ux && !uz) { inc('noArterial'); continue; }
+  if (!ux && !uz) { inc('noRoad'); continue; }
+  inc(rc > 2 ? 'minorRoad' : 'arterial');
   const k = Math.floor(x / 16000) + '_' + Math.floor(z / 16000);
   // 방향은 정류장 쪽이 왼쪽 법선 n = (-uz, ux)이 되게. 쉘터 가운데 = 가운데선 + n * (반폭 + 1.8 m: 연석 여유 1 + 쉘터 반깊이 0.8)
   if (-uz * (x - fx) + ux * (z - fz) < 0) { ux = -ux; uz = -uz; }
@@ -74,14 +79,14 @@ for (const r of J.rows) {
     ok = [cx, cz]; break;
   }
   if (!ok) { inc('roadOverlap'); continue; }
-  (T.get(k) || T.set(k, []).get(k)).push([Math.round(ok[0] * 10), Math.round(ok[1] * 10), Math.round(ux * 1000), Math.round(uz * 1000), r.name || '', r.ref || '', r.routes || '']);
+  (T.get(k) || T.set(k, []).get(k)).push([Math.round(ok[0] * 10), Math.round(ok[1] * 10), Math.round(ux * 1000), Math.round(uz * 1000), cl(r.name), cl(r.ref), cl(r.routes)]);
   inc('stop');
 }
 const keys = [...T.keys()].sort(), want = new Map(keys.map(k => [`bs_${k}.json`, JSON.stringify(T.get(k).sort((a, b) => a[0] - b[0] || a[1] - b[1]))]));
 let diff = 0, bytes = 0;
 for (const f of fs.readdirSync(DIR).filter(f => /^bs_-?\d+_-?\d+\.json$/.test(f))) if (!want.has(f)) { diff++; if (!CHECK) fs.unlinkSync(path.join(DIR, f)); }
 for (const [f, s] of want) { bytes += s.length; const p = path.join(DIR, f); if (!fs.existsSync(p) || fs.readFileSync(p, 'utf8') !== s) { diff++; if (!CHECK) fs.writeFileSync(p, s); } }
-const idx = JSON.stringify({ src: 'OSM via Overture ' + J.release + ' (ODbL), bus_stop outside Seoul on arterial roads', k: keys.flatMap(k => k.split('_').map(Number)) });
+const idx = JSON.stringify({ src: 'OSM via Overture ' + J.release + ' (ODbL), bus_stop outside Seoul within 25 m of a road', k: keys.flatMap(k => k.split('_').map(Number)) });
 if (!fs.existsSync(IDX) || fs.readFileSync(IDX, 'utf8') !== idx) { diff++; if (!CHECK) fs.writeFileSync(IDX, idx); }
 console.log('[korea-bus-stops]', JSON.stringify(st), `타일 ${keys.length}, ${(bytes / 1e6).toFixed(1)} MB`);
 if (CHECK) { if (diff) { console.log(`[korea-bus-stops] --check: 다른 파일 ${diff}`); process.exit(1); } console.log('[korea-bus-stops] --check 같음'); }

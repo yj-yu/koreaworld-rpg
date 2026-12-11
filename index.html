@@ -360,8 +360,10 @@
       <div class="ui-favs" id="ui-favs"></div>
       <h4 class="ui-h">세계 시뮬레이션</h4>
       <div class="ui-sims">
+        <button type="button" data-c="life-pill"><span>🙂</span><b>나의 생활</b><small>욕구, 집 꾸미기, 인생 목표</small></button>
         <button type="button" data-sim="gov"><span>🏛️</span><b>시정 국정</b><small>구별 만족도, 정책 실험</small></button>
         <button type="button" data-sim="social"><span>🧭</span><b>사회문제 실험실</b><small>심정지, 폭염, 고립</small></button>
+        <button type="button" data-sim="whatif"><span>⏳</span><b>만약에 타임머신</b><small>우리 동네 가상 미래</small></button>
         <button type="button" data-sim="pop"><span>👶</span><b>인구</b><small>출생, 이사, 서울의 미래</small></button>
         <button type="button" data-sim="econ"><span>📈</span><b>경제</b><small>임금, 물가, 가게 매출</small></button>
         <button type="button" data-sim="news"><span>📰</span><b>도시 뉴스</b><small>축제, 사고, 특보</small></button>
@@ -584,7 +586,7 @@
         ]],
         world: ['탐험 / 시민', 'EXPLORATION', [
           ['전국 지도', 'M', 'KeyM', 1], ['장소 / URL 검색', '/', 'Slash', 1],
-          ['퀘스트 / 도감', 'J', 'KeyJ', 1], ['아바타 복장', 'Shift+K', 'KeyK', 1, 1],
+          ['퀘스트 / 도감', 'J', 'KeyJ', 1], ['나의 생활 (욕구, 집, 목표)', 'Shift+J', 'KeyJ', 1, 1], ['아바타 복장', 'Shift+K', 'KeyK', 1, 1],
           ['슈트 변신 (비행)', 'K', 'KeyK'], ['AI 시민 대화', 'E', 'KeyE', 1],
           ['지하철 노선도', 'U', 'KeyU', 1], ['스마트폰', 'I', 'KeyI', 1], ['시정 대시보드', 'Shift+I', 'KeyI', 1, 1], ['사회문제 실험실', 'Shift+U', 'KeyU', 1, 1], ['오픈소스 참여', 'O', 'KeyO', 1],
         ]],
@@ -627,8 +629,18 @@
   <script>
     // 시정 대시보드(public/gov, 번들 밖 지연 모듈): 게임 객체가 생긴 뒤 조금 늦게 불러온다
     (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('gov/gov.js', document.baseURI).href).catch(e => console.warn('[gov]', e)), 4000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
-    // 사회문제 실험실(public/social, 번들 밖 지연 모듈): 심정지, 폭염, 고립, 소아과 해결책 시뮬레이션
-    (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('social/social.js', document.baseURI).href).catch(e => console.warn('[social]', e)), 5000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    // 사회문제 실험실(public/social, 번들 밖 지연 모듈): 시작 때는 3 KB 시동 모듈만, 본체와 자료는 처음 열 때 받는다
+    (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('social/social-boot.js', document.baseURI).href).catch(e => console.warn('[social]', e)), 5000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    // 만약에 타임머신(public/whatif, 번들 밖): 처음 열 때까지 아무것도 받지 않는다. Shift+Y, 메뉴 칸, 폰 앱이 열 때 모듈을 불러온다.
+    (function () {
+      let m = null; const go = k => (m ||= import(new URL('whatif/whatif.js', document.baseURI).href)).then(() => { removeEventListener('keydown', kd, true); document.removeEventListener('click', ck, true); window.__game?.whatif?.open(k); }).catch(e => console.warn('[whatif]', e));
+      const kd = e => { if (e.code === 'KeyY' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) go(); } };
+      const ck = e => { if (e.target.closest?.('[data-sim="whatif"]')) setTimeout(() => go(), 0); };
+      addEventListener('keydown', kd, true); document.addEventListener('click', ck, true);
+      const K = [['bus', '🚌 마을버스 노선'], ['daycare', '👶 국공립 어린이집'], ['park', '🌳 동네 공원'], ['hall', '🏠 동네 사랑방'], ['clinic', '🩺 소아과 의원']];
+      const app = { id: 'whatif', e: '⏳', l: '만약에', c: '#8b5cf6', render: ui => ui.card('⏳ 만약에 타임머신', ui.m('우리 동네에 시설 하나가 생기면 몇 년 뒤 거리와 이웃은 어떻게 달라질까요?')) + K.map(([k, l], i) => ui.btn(l, () => { ui.close?.(); go(k); }, i ? 'k' : 'g')).join('') + ui.note('가상 시뮬레이션입니다. 컴퓨터에서는 Shift+Y 로도 엽니다.') };
+      (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    })();
   </script>
   <script type="module" src="/src/main.js"></script>
 </body>

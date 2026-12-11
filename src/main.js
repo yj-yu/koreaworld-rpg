@@ -509,6 +509,7 @@ stBtn.onclick = () => {
   [9, 4, 2, 7, 0].forEach(i => void ensFns[i]()); void ensureLandmarks(); void ensureUi(); void ensureInteract(); void ensureCj(); void ensureNews(); setTimeout(ensureEcon, 4e3);
   // 인구 시뮬레이션 대시보드와 폰 앱(번들 밖 public/population), 생활 사건은 뉴스가 구독
   setTimeout(() => import(/* @vite-ignore */ new URL('population/population.js', D.baseURI).href).then(m => m.createPopulation({ toast })).catch(() => {}), 6e3);
+  setTimeout(() => import(/* @vite-ignore */ new URL('life/life.js', D.baseURI).href).then(m => m.createLife({ toast })).catch(() => {}), 9e3); // 나의 생활 (부팅이 끝난 뒤)
   const pk = window.__spawnPick;
   if (pk && Number.isFinite(pk.lat) && Number.isFinite(pk.lon)) {
     const O = manifest.origin;
@@ -548,7 +549,7 @@ const G = {
   streamer, env, hanRiver, map, ensureLandmarks, ensureNpc, openNpc, disposeNpc, openSearch, searchTeleport, openCommunity, ensureAll,
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)), stopRace: s => R.racing?.stopRace(s) || false,
   get ui() { return R.ui; }, ensureUi,
-  setSkinMode, phone: togglePhone, economy: ensureEcon, zeroHitch, online: univOnline, manifest, st, teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds, renderer, scene, camera, keys, tick,
+  setSkinMode, phone: togglePhone, economy: ensureEcon, zeroHitch, THREE, online: univOnline, manifest, st, teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds, renderer, scene, camera, keys, tick,
 };
 ensKeys.forEach((k, i) => { G['ensure' + k[0].toUpperCase() + k.slice(1)] = ensFns[i]; }); G.ensureInteract = ensureInteract;
 Object.defineProperty(G, 'interact', { get: () => R.interact });

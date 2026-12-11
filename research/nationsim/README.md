@@ -29,10 +29,11 @@ in the wire format); see "Calibration" below.
   that start afterwards. The update cadence splits ticks, so results stay independent of the tick size.
 - **Archetypes** (`archetypes.py`, AgentTorch style, arXiv 2409.10568). Behaviour parameters live in a 64 x 16
   table (6 roles x 8 variants), not per agent. `ArchetypeBrain` (rules) adapts the table to the day context
-  (weekday, weather, event). `LLMArchetypeBrain` optionally asks an OpenAI compatible endpoint
-  (`NSIM_LLM_BASE_URL`, `NSIM_LLM_MODEL`, `NSIM_LLM_API_KEY`; disabled when the URL is unset) and caches answers
-  on disk by (archetype, base row, context, model). Any failure falls back to the rule row. Tests never touch the
-  network.
+  (weekday, weather, event). `LLMArchetypeBrain` optionally asks a chat model for ten bounded behaviour factors
+  per archetype and context (local model through `llm_local.py`, or an OpenAI compatible endpoint via
+  `NSIM_LLM_BASE_URL`, `NSIM_LLM_MODEL`, `NSIM_LLM_API_KEY`), validates and clamps them, and caches rows in one
+  JSON file by (archetype, context, prompt version). Any failure falls back to the rule row. Tests never touch a
+  model or the network (see "Local LLM archetypes").
 - **Synthetic population** (`population.py`, `regions.py`, `capacity.py`). 159 regions: the 25 Seoul gu (resident
   and job weights from the 2025 Seoul living population at 03:00 and 14:00, measured) and the 134 atlas sigungu
   entries (sido totals re-split by building capacity, **estimated**). Homes are drawn in 1 km cells by residential
@@ -46,16 +47,22 @@ in the wire format); see "Calibration" below.
   records (id, activity, archetype, flags, destination activity, from/to as int16 decimeters relative to the tile,
   t0/t1 as seconds relative to the snapshot). Trips are rebased to start at the snapshot so `from` lies in the
   tile; far destinations switch to 10 m units (flag). By default only visible agents (transit, shop, leisure)
-  are listed; the density block counts everyone.
-- **Serving.** `server.py`: asyncio WebSocket (`websockets`, optional import). Client sends
-  `{"sub": ["tx_tz", ...]}`, gets binary tiles only when their content changed, at most every 2 s.
+  are listed; the density block counts everyone. Optional identity block (header flag bit3, sent by the live
+  server by default, `--no-ident` to drop it; static bakes only with `--ident`): 10 bytes per record after the
+  records (home and primary place as int16 10 m units relative to the tile, age band), so every client names an
+  agent from server facts. v1 readers that ignore the flag still decode the same records.
+- **Serving.** `run_server.py` / `server.py`: asyncio WebSocket (`websockets`, optional import). Client sends
+  `{"sub": ["tx_tz", ...]}`, gets binary tiles only when their content changed, at most `--rate` pushes per tile
+  per second; engine work runs in a worker thread, pushes go through per client coalescing outboxes
+  (`fanout.py`). `relay.py`: fan-out tier holding the client sockets with one upstream subscription per tile.
   `bake_static.py`: hourly static tiles `nsim_<tx>_<tz>_<hour>.bin` + `manifest.json` for a CDN (R2) with no
   live server; with `--pack` (`layout="pack"`) one hour pack `nsim_h<hour>.bin` per game hour instead: 16 byte
   header (`NSPK`, version, entry size, count, hour), 16 byte entries (tx, tz, offset, length), then the unchanged
   tile blobs, so a static deploy holds 24 files.
-- **Client** (`client/nationsim-feed.js`, about 3.3 KB gzip, no dependencies): `decodeTile`, `positionAt`,
+- **Client** (`client/nationsim-feed.js`, about 3.8 KB gzip, no dependencies): `decodeTile`, `positionAt`,
   `gameMsFromUtc`, `gameClock`, `unpackHour` and `start({ wsUrl, staticBase, pack, getPlayerXZ, nowMs })` returning
-  `{ segmentsNear(x, z, radiusM), clock(), busy(), agentScale(), stop() }`. It subscribes to the 3x3 tiles around the player (re-subscribes only
+  `{ segmentsNear(x, z, radiusM), agent(id), clock(), busy(), agentScale(), stop() }`; `agent(id)` (click or talk
+  hook, scans the cached tiles on demand) returns the latest segment of one agent with its identity fields. It subscribes to the 3x3 tiles around the player (re-subscribes only
   on a tile change, polled once per second), falls back to static hourly tiles when the WebSocket fails, never
   throws into the caller, and does no per frame work except inside `segmentsNear`.
 
@@ -72,8 +79,10 @@ node research/nationsim/client/test-decode.mjs
 tools/gpu-run.sh <python with torch> research/nationsim/bench.py --sizes 100000,1000000,5000000 --out out/nsim-bench.json
 python research/nationsim/bench.py --backend numpy --sizes 100000        # CPU fallback
 
-# live server and static bake
-python research/nationsim/server.py --agents 1000000 --port 8765
+# live server, relay, load test, static bake
+python research/nationsim/run_server.py --agents 1000000 --seed 2026 --rate 0.5 --host 127.0.0.1 --port 8765
+python research/nationsim/relay.py --upstream ws://127.0.0.1:8765 --port 8766
+python research/nationsim/loadtest.py --mode relay --clients 2000 --procs 4 --seconds 30 --agents 1000000
 python research/nationsim/bake_static.py --agents 1000000 --out out/nationsim-static --bbox -20000,-20000,20000,20000
 python research/nationsim/tests/fixture.py   # regenerate the JS decoder fixture after a format change
 
@@ -82,6 +91,15 @@ python research/nationsim/bake_seoul_tiles.py                 # demo City Hall t
 python research/nationsim/bake_seoul_tiles.py --area seoul    # all of Seoul -> out/nationsim-seoul-tiles (gitignored)
 node research/nationsim/client/test-npc-feed.mjs              # npc-sim crowd from the feed; flag off untouched
 node research/nationsim/client/bench-npc-feed.mjs             # npc-sim CPU: local population vs feed
+
+# step 3: two players see the same NPCs (starts run_server.py + relay.py, two feed clients; pytest runs it too)
+NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-two-players.mjs
+node research/nationsim/client/test-ident.mjs                 # identity block, agent(id), npc-sim naming
+python research/nationsim/tests/fixture_ident.py              # regenerate the identity block fixture
+
+# archetype LLM cache with a local model (GPU guard; writes the generated example cache)
+tools/gpu-run.sh <gpu python> research/nationsim/llm_local.py --out research/nationsim/data/llm_archetypes_example.json
+python research/nationsim/run_server.py --llm-cache research/nationsim/data/llm_archetypes_example.json
 ```
 
 Game integration (flag `?nationsim=1`, `?nationsim=wss://...` or localStorage `nationsim`; off by default):
@@ -96,6 +114,17 @@ baked weekday (game day 0, Monday); the feed shifts their times to the current g
 trips that start before the hour ends; a trip ends within about 25 game minutes, after which the person stands at
 the destination until the next hour's file (crowd placement uses only the chunk and activity, so this is mostly
 invisible).
+
+Step 3 (live server, one relay, two players): a feed agent is the same person on every client. npc-sim derives
+name, sex and household from the id and the role from the archetype (as before); with the identity block the
+home dong, work or school dong, the story and the age (inside the server's age band) come from what the server
+holds, not from where the agent happens to be. `handle.agent(id)` and `__seoulsim.nsAgent(id)` (npc-sim, returns
+the crowd person) are the hooks for inspecting or talking to an NPC; both do nothing until called and do not exist
+with the flag off. `client/test-two-players.mjs` (measured 2026-12-11, synthetic 40k agents, world clock set to
+12:00): two clients 600 m apart through one relay, at one pinned game time, hold the same snapshots of the shared
+tile, the same 52 ids, positions equal to the bit, the same identity strings for every agent, and home and work
+within 4.9 m (10 m quantisation) of the server population; about 4 s wall time. The voice persona borrowed from
+the caller's district pool can still differ between players at different places (it is not part of identity).
 
 
 Python API:
@@ -181,8 +210,115 @@ Reading the numbers:
 - Correctness checks (pytest: 26 on numpy, 32 with torch CPU, 37 with CUDA): event driven state equals the
   closed form bit for bit (also after `advance_to` jumps over days); identical state and event counts for ticks
   of 37, 45, 60 and 900 s and for one long step, with and without congestion; numpy and torch agree bit for bit.
-- The WebSocket server was smoke tested in process (client subscribes to 3x3 tiles, 30 changed tile pushes
-  received and decoded).
+- The live server, relay and LLM numbers are in the next three sections.
+
+## Live server (measured 2026-12-11, CPU numpy backend, GPU shared and not used)
+
+`run_server.py` keeps the engine on the UTC world clock and pushes changed tiles. Why connections used to drop,
+reproduced across processes with the original `server.py` (2M agents, game noon, one client subscribed to the 25
+busiest tiles and stopped reading, a second client read a 3x3): the second client received 45, 36, 27 frames in
+the first three 10 s windows, then **nothing for about 20 s** until the server's keepalive killed the stalled
+socket (close 1006). Root cause: the single loop that advanced the simulation also did `await ws.send()` per
+client in sequence with no timeout, so one slow or non reading peer (or a client busy decoding) filled its
+socket buffer and blocked the push loop, the simulation and every other client; keepalive then cut the slow
+peer (and, before that, any peer whose pongs could not be read). Two further hazards in the same loop: any
+exception in a tick ended the loop and closed every connection, and engine work (catch up re-init after a pause:
+4 s at 1M on numpy) ran inside the event loop. In process smoke tests never showed it because the only client
+read everything. Same test with the new server: 45 frames in every 10 s window for 60 s.
+
+Fixes: engine step, catch up, tile index and encoding run in one worker thread (`run_in_executor`); delivery
+goes through `fanout.py` (sync write when the socket buffer is small, otherwise a per client coalescing outbox,
+at most one pending blob per tile, drained by a writer task with a 10 s send timeout that closes only that
+client with 1013); per tile encode at most `--rate` per second whatever the number of subscribers; tick
+exceptions are logged and counted, the server keeps running; ping_interval 15 s, ping_timeout 30 s, write_limit
+256 KB, incoming max_size 64 KB, max_queue 16; subscription messages are token bucket limited (2 per s, burst 5);
+a text heartbeat `{"hb": game_ms, "n": clients}` every 5 s lets a client tell "nothing changed" (night, quiet
+tile) from a dead link; `{"stats": 1}` and `{"hot": n}` text requests; SIGTERM or SIGINT exit cleanly with code
+0. `tests/test_live.py` starts `run_server.py` as a subprocess on a free port, a client in another process
+subscribes to the 9 busiest tiles for 10 s and must decode at least 20 pushes and 5 heartbeats, then SIGTERM
+must give exit code 0 (about 8 s for the test).
+
+## Relay (measured 2026-12-11)
+
+`relay.py` holds the client sockets, keeps ONE upstream connection to the engine subscribed to the union of the
+client tiles (`{"sub": [...], "relay": true}`, accepted from loopback peers up to `--relay-max-sub` 4096 tiles),
+caches the latest blob per tile (a joining client gets its tiles at once), keeps unwatched tiles 10 s (no churn
+at tile borders) and reconnects upstream with backoff while clients stay connected.
+
+`loadtest.py`: engine (`run_server.py`, 1M agents, numpy, `--rate 0.5`, clock shifted to Wednesday 12:00 so runs
+are comparable) + relay + 4 or 8 client processes, every client on the 3x3 tiles around one of the 32 most
+occupied tiles (players cluster), 5 s ramp then 30 s. Latency = receive wall time minus the UTC time of the
+tile's snapshot game time, after the first (possibly cached) frame per tile; it includes the engine tick that
+encodes the due tiles. CPU is percent of one core over the steady window. Same machine for everything (32 cores),
+so the numbers are an upper bound on cost, not a network test.
+
+| run | clients | client msgs/s | client MB/s | latency p50 / p99 ms | engine msgs (35 s) | engine MB | engine loop lag max ms | engine CPU % | relay CPU % | relay RSS MB |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| relay (a) | 500 | 2105 | 11.5 | 337 / 775 | 3404 | 16.3 | 9 | 15 | 34 | 77 |
+| relay | 1000 | 4343 | 22.5 | 468 / 1082 | 3956 | 18.2 | 9 | 13 | 48 | 111 |
+| relay | 2000 | 8383 | 42.7 | 896 / 2306 | 3956 | 18.2 | 6 | 13 | 89 (peak 101) | 180 |
+| direct (a) | 500 | 2013 | 10.3 | 305 / 767 | 73033 | 380 | 642 | 42 | - | - |
+| direct | 2000 | 7900 | 40.3 | 861 / 2155 | 277803 | 1419 | 2114 | 93 | - | - |
+
+(a) measured before the synchronous write path was added to `fanout.py` (per client writer task only); the other
+rows use the final code.
+
+Reading the table: with the relay the engine sends each changed tile once (about 4000 messages and 18 MB in
+35 s for 160 to 170 subscribed tiles, flat from 500 to 2000 clients) instead of once per client (70 times fewer
+messages at 2000 clients), and its event loop stays responsive (lag under 10 ms against 2.1 s when it serves
+2000 sockets itself; the engine RSS is 2.3 GB at 1M agents on numpy either way). Zero connect errors, zero
+drops, zero slow client closes in every run. One relay process (pure Python, one core) handles about 2000
+clients at 8400 msgs/s and 43 MB/s before its core saturates, which is where its latency grows; scale out with
+one relay per zone (the Durable Object shape of the design) or several relay processes behind the same engine.
+The 300 ms floor at 500 clients is the numpy engine encoding the due tiles at 1M agents (tick max 210 to 430
+ms), not the relay. Before the synchronous write path was added (per client writer task only), the same relay
+saturated at about 6900 msgs/s with p50 2.7 s at 2000 clients.
+
+## Local LLM archetypes (measured 2026-12-11, GPU shared)
+
+`llm_local.LocalChatBackend` runs `Qwen/Qwen2.5-VL-7B-Instruct` (already in the team HF cache; text only, the
+vision tower stays on the CPU) with transformers 5.26 and torch 2.11, bf16, greedy, batches of 16 prompts,
+`HF_HUB_OFFLINE=1`, always through `tools/gpu-run.sh`. The VRAM budget is min(16 GB, free minus 3 GB); decoder
+layers that do not fit stay in host RAM. The other cached models are vision or 3D models (DINO, SAM, OWLv2,
+Kandinsky, TRELLIS, TripoSR), so Qwen2.5-VL is the only usable text model; nothing was downloaded.
+
+Prompt (one per archetype and context, about 460 tokens): the person (role and variant in words), the context
+(weekday or weekend with "offices and schools open / closed", weather, named event and region), the archetype's
+weekday clear baseline, and ten bounded factors (commute, lunch, outing and evening probability factors,
+departure, outing and evening shifts in hours, duration, leisure radius and speed factors, each with [min, max]).
+The model answers one JSON object with a short `reason` and the factors. Validation: first JSON object in the
+reply, at least 6 finite numeric factors (missing ones neutral), each clamped to its bounds; the factors are
+applied to the baseline row, then every column is clamped to `BOUNDS` and to a trust region of plus or minus 35
+percent of the column range around the rule row of the same context. Anything else (no JSON, too few factors,
+exception, load failure) keeps the rule row and is not cached. Cache: one JSON file keyed by sha256 of
+(archetype, context key, prompt version), entries keep the factors, the reason, the final row and which values
+were clamped. A server can use a cache read only (`run_server.py --llm-cache`, no model needed, misses fall back
+to rules).
+
+Run: 48 archetypes x 3 contexts (Wednesday clear; Saturday rain; Saturday clear with "Busan International
+Fireworks Festival, in Busan"), 144 prompts, 144 valid replies, 0 fallbacks; 0 factors out of bounds; trust
+region clamps: 17, 58 and 84 column values in the three contexts. Timing depends on the other tenant: with 30
+GB free (all 28 layers on the GPU, an earlier prompt version) 3.9 s per batch of 16, **0.24 s per prompt**, peak
+VRAM 16.1 GB; for the committed cache 15.6 GB were free, 23 of 28 layers fit, peak VRAM 12.6 GB and it took 54
+to 80 s per batch, 5.4 s per prompt (layer streaming over PCIe). Load 4 to 9 s. The model is freed after the run.
+Samples (factors, then the model's reason):
+
+- Saturday rain, worker/standard: commute 0.0, everything else neutral; "on a weekend with closed schools and
+  offices, so they are likely not commuting".
+- Saturday rain, retiree/standard: outing 0.0, evening 0.0, lunch 0.0; "less likely to include an outing due to
+  the rain". The trust region keeps outing_p at 0.19 instead of 0 (rule row 0.54); evening_p 0 (rule 0.24).
+- Festival, retiree/standard: evening 2.5, outing 2.5, leisure radius 2.0; "attending the Busan International
+  Fireworks Festival".
+- Festival, worker/standard: commute 1.2 on a Saturday (wrong) with evening 2.5 and leisure radius 4.0; the
+  trust region caps commute_p at 0.46 (rule row 0.11).
+
+So the 7B model gets the direction of weekend, rain and festival effects mostly right but is inconsistent
+(weekend commute sometimes kept, magnitudes at the bounds), which is why the bounds and the trust region are
+not optional. `data/llm_archetypes_example.json` (136 KB, flagged `"generated": true`) is the committed output;
+`tests/test_archetypes.py` serves all three contexts from it with no model and checks bounds.
+Hook still needed outside this module: the engine builds one national table per day (`Engine.context` has no
+region), so a regional event table (the festival context applies to Busan residents) needs a per region table
+lookup in `engine.py` / `plans.py`.
 
 ## Synthetic population data (all already in the repo, no downloads)
 
@@ -240,7 +376,7 @@ Calibration hooks for real data:
   cells hold 15 percent of the residents, so dense low rise areas are somewhat under weighted.
 - The tile index is rebuilt for each push (a global sort); fine at 10M agents on a GPU, but a per tile
   incremental index would be needed for many concurrent snapshot times.
-- One process, one GPU; no persistence (state is regenerated from seeds plus the clock, which is the point of the
+- One engine process, one GPU; one relay process saturates one CPU core at about 2000 busy clients; no persistence (state is regenerated from seeds plus the clock, which is the point of the
   closed form, but L1 changes such as relationships are out of scope here).
 - On the shared development GPU a synced tick is dominated by the sync wait (see the sync probe); the work per
   tick itself is about 0.1 ms. Window refills are not spread over ticks, so they set the p99.
@@ -270,8 +406,16 @@ Calibration hooks for real data:
 | `engine.py` | event driven engine |
 | `traffic.py` | meso traffic coupling |
 | `tiles.py` | wire format, tile index, encode and decode |
-| `server.py`, `bake_static.py` | WebSocket server, static CDN bake |
+| `server.py`, `run_server.py` | live tile server (engine thread + fan-out), CLI |
+| `fanout.py` | client sockets, subscriptions, per client coalescing outbox (server and relay) |
+| `relay.py` | fan-out relay, one upstream subscription per tile, tile cache |
+| `loadtest.py` | multi process load test (engine, relay, simulated clients) |
+| `llm_local.py` | local transformers backend for `LLMArchetypeBrain`, example cache generator |
+| `data/llm_archetypes_example.json` | GENERATED example LLM cache (3 contexts x 48 archetypes) |
+| `bake_static.py` | static CDN bake |
 | `bench.py` | benchmark |
 | `client/nationsim-feed.js` | reference JS client (decode, lerp, `start()` feed) |
 | `client/test-decode.mjs`, `client/fixture-*` | cross language test and fixture |
+| `client/test-ident.mjs`, `tests/fixture_ident.py`, `tests/test_ident.py` | identity block, `agent(id)`, npc-sim naming |
+| `client/test-two-players.mjs` | step 3: engine + relay subprocesses, two feed clients see the same NPCs |
 | `tests/` | pytest suite |

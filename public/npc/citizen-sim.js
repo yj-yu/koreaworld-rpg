@@ -234,8 +234,18 @@ export function daySchedule(P, i, day, weekend, seg) {
 }
 
 /** 시민 i의 시각 hour(0~24) 상태. out = [act, chunkA, chunkB, frac] */
+// 하루 일과 기억: 같은 날 같은 사람의 일과는 한 번만 계산한다(stateAt 전용, 인구마다 최근 16384명).
+// 게임에서 군중 갱신, 일과표(48칸), 상황판이 같은 사람을 여러 시각으로 되물어도 일과 계산은 한 번이다.
+const schedMemo = new WeakMap(), SCHED_MAX = 16384, schedTmp = new Float32Array(SEG * MAX_SEG);
+function schedOf(P, i, day, weekend) {
+  const dk = day * 2 + (weekend ? 1 : 0); let M = schedMemo.get(P);
+  if (!M || M.dk !== dk) schedMemo.set(P, M = { dk, m: new Map() });
+  let s = M.m.get(i);
+  if (!s) { s = schedTmp.slice(0, daySchedule(P, i, day, weekend, schedTmp) * SEG); if (M.m.size >= SCHED_MAX) M.m.delete(M.m.keys().next().value); M.m.set(i, s); }
+  return s;
+}
 export function stateAt(P, i, day, weekend, hour, seg, out) {
-  let n = daySchedule(P, i, day, weekend, seg);
+  const s = schedOf(P, i, day, weekend), n = s.length / SEG; seg.set(s);
   for (let k = 0; k < n; k++) {
     const o = k * SEG;
     if (hour < seg[o + 1]) { out[0] = seg[o + 2]; out[1] = seg[o + 3]; out[2] = seg[o + 4]; out[3] = (hour - seg[o]) / Math.max(1e-6, seg[o + 1] - seg[o]); return out; }

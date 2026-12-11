@@ -101,3 +101,19 @@ export const RAMP = {
   bad: v => { const t = Math.max(0, Math.min(1, v)); const a = [[34, 197, 94], [234, 179, 8], [249, 115, 22], [220, 38, 38]]; const x = t * 3, i = Math.min(2, Math.floor(x)), f = x - i; return a[i].map((c, k) => Math.round(c + (a[i + 1][k] - c) * f)); },
   need: v => { const t = Math.max(0, Math.min(1, v)); return [Math.round(30 + 200 * t), Math.round(41 + 60 * t), Math.round(59 + 120 * (1 - t))]; },
 };
+
+// 지점 목록 압축: [위도, 경도, 종류?] 배열을 위도순으로 정렬해 1e-4도(약 10 m) 정수 차분으로 저장한다 (지도 점 표시용).
+// 이름은 화면에 쓰지 않으므로 싣지 않는다. 종류는 K 목록의 번호로 둔다.
+export function packPts(list, q = 1e4) {
+  const o = list.map((r, i) => [Math.round(r[0] * q), Math.round(r[1] * q), r[2], i]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const K = [...new Set(o.map(r => r[2]).filter(v => v != null))], la = [], lo = [], k = [];
+  let pa = 0, po = 0;
+  for (const r of o) { la.push(r[0] - pa); lo.push(r[1] - po); pa = r[0]; po = r[1]; if (K.length) k.push(K.indexOf(r[2])); }
+  return { q, la, lo, ...(K.length ? { K, k } : {}), order: o.map(r => r[3]) };
+}
+export function unpackPts(p) {
+  if (Array.isArray(p)) return p;
+  const out = []; let a = 0, b = 0;
+  for (let i = 0; i < p.la.length; i++) { a += p.la[i]; b += p.lo[i]; out.push(p.K ? [a / p.q, b / p.q, p.K[p.k[i]]] : [a / p.q, b / p.q]); }
+  return out;
+}
