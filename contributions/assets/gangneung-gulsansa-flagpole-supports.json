@@ -1,0 +1,13 @@
+{
+  "id": "gangneung-gulsansa-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole Supports at Gulsansa Temple Site, Gangneung (강릉 굴산사지 당간지주)",
+  "files": ["models/heroes/gangneung-gulsansa-flagpole-supports.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.891837, 37.707306],
+  "notes": "Original Blender geometry for the two extant granodiorite supports. The provisional WGS84 longitude and latitude come from the Korea Heritage Service portal map (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123200860000&pageNo=1_1_1_1). The Academy of Korean Studies reports a 5.4 m height and describes the lower through-bores, upper sockets and damaged south tip (https://encykorea.aks.ac.kr/Article/E0006751). The Korea Heritage Service digital record identifies the stone as granodiorite (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123200860000&ctptUid=13898859667550200155). The model bounds are 2.71 x 5.40 x 1.19 m. Spans, spacing, shorter tip height, hole dimensions and surface finish are estimates based on oblique photographs. Local +Y is up with the origin at ground level between the stones and the pair aligned along local X. The focused check passed with 8492 triangles, one draw call, zero textures and zero warnings. Reimported views were inspected against public photos and the two kinds of bores were checked by ray casts. Asset is unplaced pending verification of the exact base midpoint, bearing, grade and public approach. See audit/regional-landmarks/gangneung-gulsansa-flagpole-supports.md."
+}
