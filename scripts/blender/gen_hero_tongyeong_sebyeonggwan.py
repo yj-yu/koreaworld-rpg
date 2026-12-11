@@ -1,4 +1,4 @@
-"""Original Sebyeonggwan exterior in meters. Blender -Y faces the entry court."""
+"""Original Sebyeonggwan hall in meters. Blender -Y faces the entry court."""
 
 from math import cos, pi, sin
 from pathlib import Path
@@ -15,6 +15,10 @@ import gen_hero_jecheon_cheongpung_hanbyeongnu as timber
 ASSET = "tongyeong-sebyeonggwan"
 XS = (-16.8, -13.25, -9.45, -5.65, -1.95, 1.95, 5.65, 9.45, 13.25, 16.8)
 YS = (-9.001, -6.15, -2.9, 2.9, 6.15, 9.001)
+# KHS plan rows, scaled to the existing model's exterior axes.
+INNER_OUTER_Y = (-6.1, 5.98)
+REAR_INNER_Y = 2.04
+REAR_INNER_X = XS[2:8]
 FLOOR = 1.23
 EAVE_X, EAVE_Y = 19.70, 11.92
 GABLE_X, GABLE_Y = 12.0, 5.65
@@ -71,17 +75,19 @@ def build_base():
     for x in (XS[0], XS[-1]):
         box("floor-edge", "wood", (x, 0, 1.10), (0.17, 18.0, 0.25))
     box("floor-edge", "wood", (0, YS[-1], 1.10), (33.6, 0.17, 0.25))
-    box("platform", "deck", (0, 4.52, FLOOR+0.17), (11.30, 7.14, 0.34), 0.09)
+    rear_y = INNER_OUTER_Y[1]
+    box("platform", "deck", (0, (rear_y+REAR_INNER_Y)/2, FLOOR+0.17),
+        (11.30, rear_y-REAR_INNER_Y, 0.34), 0.09)
 
 
-def column(x, y, top, radius):
+def column(x, y, top, radius, sides=14):
     post("columns", "stone", x, y,
          [(0.69, radius+0.19, radius+0.17), (0.96, radius+0.04, radius+0.04)], 9, 0.12)
     post("columns", "wood", x, y,
          [(0.94, radius, radius), (2.58, radius*1.01, radius*1.01),
-          (top, radius*0.78, radius*0.78)], 14)
+          (top, radius*0.78, radius*0.78)], sides)
     post("columns", "trim", x, y,
-         [(top-0.22, radius*0.84, radius*0.84), (top-0.09, radius*0.83, radius*0.83)], 14)
+         [(top-0.22, radius*0.84, radius*0.84), (top-0.09, radius*0.83, radius*0.83)], sides)
 
 
 def ikgong(x, y, axis, side):
@@ -115,15 +121,14 @@ def build_frame():
             if end:
                 ikgong(x, y, 0, -1 if x < 0 else 1)
     for x in XS[1:-1]:
-        for y in (-2.9, 2.9):
-            column(x, y, 7.35, 0.32)
+        for y in INNER_OUTER_Y:
+            column(x, y, 7.35, 0.32, sides=9)
         box("crossbeams", "wood", (x, 0, 5.90), (0.40, 18.22, 0.45), 0.11)
-    for x in (-5.65, -1.95, 1.95, 5.65):
-        box("platform", "jade", (x, 6.12, 3.09), (0.17, 0.23, 3.45))
-    for x in (-5.65, 5.65):
-        for y in (3.80, 7.85):
-            box("platform", "jade", (x, y, 3.09), (0.17, 0.23, 3.45))
-    box("platform", "wood", (0, 5.34, 4.88), (11.48, 5.25, 0.27))
+    for x in REAR_INNER_X:
+        column(x, REAR_INNER_Y, 7.35, 0.32, sides=9)
+    for y, axes in [(y, XS[1:-1]) for y in INNER_OUTER_Y] + [(REAR_INNER_Y, REAR_INNER_X)]:
+        box("interior-beams", "wood", ((axes[0]+axes[-1])/2, y, 7.48),
+            (axes[-1]-axes[0]+0.50, 0.44, 0.34), 0.09)
     for y in (YS[0], YS[-1]):
         box("perimeter-beams", "jade", (0, y, 5.37), (34.2, 0.56, 0.41))
         box("perimeter-beams", "wood", (0, y, 5.67), (34.55, 0.63, 0.18))
