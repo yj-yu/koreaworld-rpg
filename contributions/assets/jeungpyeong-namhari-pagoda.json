@@ -1,0 +1,13 @@
+{
+  "id": "jeungpyeong-namhari-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Temple Site in Namha-ri, Jeungpyeong (증평 남하리사지 삼층석탑)",
+  "files": ["models/heroes/jeungpyeong-namhari-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.594796038334, 36.7528859480481],
+  "notes": "Original Blender geometry for the standing pagoda at San 35-2, Namha-ri, Jeungpyeong-eup. The Korea Heritage Service designation map supplies the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113301410000). The Academy reports 2.90 m height, an outcrop of 4.40 by 3.40 by 1.65 m, a 9.5 cm finial-seat bore and the shared first-roof and second-body stone (https://encykorea.aks.ac.kr/Article/E0005389). Jeungpyeong County reports a 1.80 m square, 0.35 m tall base slab and a different 1.65 m pagoda height (https://jp.go.kr/tour/prog/cultureAssets/sub02_07_03/CA02/view.do?pageIndex=1&progNo=p00000006839vg7vN7ku). The model adopts 2.90 m as the height above the rock seat, an interpretation of ambiguous measurement endpoints. The modeled envelope is 4.20 by 4.55 by 3.33 m (width, height, depth); rock shape, stone profiles and 2.16/1.85/1.52 m eaves are estimates. The model uses meters and +Y up with the origin directly below the tower center at the modeled rock base. Local +Z faces the reference approach. Blender renders and reimported geometry checks verified the stepped, narrowing roofs and the uninterrupted first roof-to-second body transition against KHS oblique and detail views. The bore is shallow, the small wind-bell holes and weathering are omitted, and the asset remains unplaced pending a surveyed base datum, exact center and bearing. See audit/regional-landmarks/jeungpyeong-namhari-pagoda.md."
+}
