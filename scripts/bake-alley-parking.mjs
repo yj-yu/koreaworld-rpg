@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 골목,동네길 길가 주차 차량 자리 (청크 도로선 c3 tertiary, c4 동네길 폭 5m 이상, OSM ODbL에서 절차적 추정).
 // 실제 주차 위치 데이터는 없어서 한쪽 길가에 5.8m 간격으로 자리를 잡고 일부를 비운다(추정 배치, 실측 아님).
-// 교차로(다른 도로선 가까이), 다리, 건물 안에 걸리는 자리는 뺀다. 교통 AI가 달리는 간선(c0~c2)에는 세우지 않는다.
+// 교차로(다른 도로선 가까이), 다리, 건물 안에 걸리는 자리와 주차 금지 구역(교차로 횡단보도,정지선 판, 횡단보도 앞뒤 10 m, 모퉁이 5 m,
+// scripts/lib/parking-clear.mjs)은 뺀다. 교통 AI가 달리는 간선(c0~c2)에는 세우지 않는다.
 // 출력: public/data/parking/p_{X}_{Z}.bin, 2km 타일(청크 4x4), 'ALPK' u32 + count u32 + count x (u16 x, u16 z (0.05m, 타일 원점 기준), u8 yaw(256분할), u8 차종)
 // 차종: 0 sedan 1 sedan_l 2 suv 3 suv_mid 4 kcar_box 5 ev 6 truck. 청크를 다시 만들면 다시 돌린다.
 // Usage: node scripts/bake-alley-parking.mjs
@@ -10,6 +11,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decodeChunk } from '../src/chunk-decode.js';
 import { writeParkedTiles } from './lib/parked-tiles.mjs';
+import { parkingClearZones } from './lib/parking-clear.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CHK = path.join(ROOT, 'public/chunks'), OUT = path.join(ROOT, 'public/data/parking');
@@ -21,6 +23,13 @@ for (const f of fs.readdirSync(CHK)) {
   const raw = fs.readFileSync(path.join(CHK, f));
   chunks.set(m[1] + ',' + m[2], decodeChunk(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)));
 }
+// 주차 금지 구역(교차로 횡단보도,정지선 판, 횡단보도 앞뒤 10 m, 모퉁이 5 m), scripts/lib/parking-clear.mjs
+const XWB = path.join(ROOT, 'public/data/seoul-crossings.bin'), clear = parkingClearZones([...chunks.values()].map(d => d.roads), fs.existsSync(XWB) ? fs.readFileSync(XWB) : null);
+// 가게 앞(상가정보 점 public/chunks/s_*.json이 차 옆 10 m 안, 길이 방향 반 차 + 1 m 안)은 비운다: 손님,배달 오토바이가 서는 자리
+const shopG = new Map();
+for (const f of fs.readdirSync(CHK)) { const m = f.match(/^s_(-?\d+)_(-?\d+)\.json$/); if (!m) continue; for (const [x, z, , , label] of JSON.parse(fs.readFileSync(path.join(CHK, f), 'utf8'))) if (label) { const sx = +m[1] * 500 + x, sz = +m[2] * 500 + z, k = Math.floor(sx / 50) + ',' + Math.floor(sz / 50); (shopG.get(k) || shopG.set(k, []).get(k)).push([sx, sz]); } }
+const besideShop = (x, z, ux, uz) => { for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [sx, sz] of shopG.get((Math.floor(x / 50) + a) + ',' + (Math.floor(z / 50) + b)) || []) { const u = (sx - x) * ux + (sz - z) * uz, v = Math.abs(-(sx - x) * uz + (sz - z) * ux); if (Math.abs(u) < LEN / 2 + 1 && v > 1 && v < 10) return true; } return false; };
+let lenKerb = 0;
 const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
 const MODEL = [0.26, 0.40, 0.56, 0.66, 0.80, 0.88, 1];
 const tiles = new Map();
@@ -45,10 +54,13 @@ for (const [key, d] of chunks) {
       for (let s = (PITCH - acc % PITCH) % PITCH; s < L; s += PITCH) {
         const k = Math.round((acc + s) / PITCH);
         if (hash(k + ri * 1013, tx * 31 + tz) < 0.38 || hash((k >> 2) + ri * 389, tz * 17 - tx) < 0.22) continue;
-        const cx = ax + ux * s + nx * off, cz = az + uz * s + nz * off;
+        // 저장 정밀도(0.05 m, 방향 1/256 바퀴)로 먼저 맞춘 자리,방향으로 판정한다(저장 뒤 차체가 건물,금지 구역에 걸치지 않게)
+        const fw = hash(k, ri * 5) < 0.7 ? 1 : -1, qy = Math.round(((Math.atan2(ux * side * fw, uz * side * fw) / (2 * Math.PI)) % 1 + 1) % 1 * 256) & 255;
+        const cx = Math.round((ax + ux * s + nx * off) / 0.05) * 0.05, cz = Math.round((az + uz * s + nz * off) / 0.05) * 0.05, gx = Math.sin(qy * Math.PI / 128), gz = Math.cos(qy * Math.PI / 128);
         if (cx < tx * 500 || cx >= tx * 500 + 500 || cz < tz * 500 || cz >= tz * 500 + 500) continue;
-        const pts = [[cx, cz], [cx + ux * LEN * 0.5, cz + uz * LEN * 0.5], [cx - ux * LEN * 0.5, cz - uz * LEN * 0.5]];
-        for (const sg of [1, -1]) for (const sl of [1, -1]) pts.push([cx + ux * LEN * 0.5 * sg + nx * WID * 0.5 * sl, cz + uz * LEN * 0.5 * sg + nz * WID * 0.5 * sl]);
+        const pts = [[cx, cz]];
+        for (const a of [LEN * 0.5, 0, -LEN * 0.5]) for (const b of [WID * 0.5, -WID * 0.5]) pts.push([cx + gx * a + gz * b, cz + gz * a - gx * b]);
+        pts.push([cx + gx * LEN * 0.5, cz + gz * LEN * 0.5], [cx - gx * LEN * 0.5, cz - gz * LEN * 0.5]);
         // 다른 길(교차로,골목 입구)이 차 가까이 오면 빼고, 같은 길의 굽은 다른 부분도 차체에서 떨어져 있어야 한다.
         let bad = false;
         for (const sgm of segs) {
@@ -57,16 +69,16 @@ for (const [key, d] of chunks) {
           if (Math.abs(sgm[1] - cz) > 60 && Math.abs(sgm[3] - cz) > 60) continue;
           if (pts.some(([x, z]) => segD(x, z, sgm) < sgm[4] + 4)) { bad = true; break; }
         }
+        if (!bad && (clear.hit(cx, cz, gx, gz, LEN / 2, WID / 2) || besideShop(cx, cz, ux, uz))) bad = true;
         if (!bad) for (const [x0, x1, z0, z1, BP] of blds) if (cx > x0 - 4 && cx < x1 + 4 && cz > z0 - 4 && cz < z1 + 4 && pts.some(([x, z]) => pointInPoly(x, z, BP))) { bad = true; break; }
         if (bad) continue;
-        const h = hash(k * 3 + 1, ri + tx * 7 - tz), mdl = MODEL.findIndex(v => h < v), fw = hash(k, ri * 5) < 0.7 ? 1 : -1;
-        const yaw = Math.atan2(ux * side * fw, uz * side * fw);
+        const h = hash(k * 3 + 1, ri + tx * 7 - tz), mdl = MODEL.findIndex(v => h < v);
         const X = Math.floor(cx / TILE), Z = Math.floor(cz / TILE), tk = X + ',' + Z;
         let t = tiles.get(tk); if (!t) tiles.set(tk, t = []);
-        t.push([Math.round((cx - X * TILE) / 0.05), Math.round((cz - Z * TILE) / 0.05), Math.round(((yaw / (2 * Math.PI)) % 1 + 1) % 1 * 256) & 255, mdl]);
+        t.push([Math.round((cx - X * TILE) / 0.05), Math.round((cz - Z * TILE) / 0.05), qy, mdl]);
         total++;
       }
-      acc += L;
+      acc += L; lenKerb += L;
     }
   });
 }
@@ -80,4 +92,4 @@ for (const [tk, t] of tiles) {
   const [X, Z] = tk.split(','); fs.writeFileSync(path.join(OUT, `p_${X}_${Z}.bin`), b); bytes += b.length;
 }
 writeParkedTiles();
-console.log(`[parking] ${total} parked cars in ${tiles.size} tiles, ${(bytes / 1024).toFixed(0)} KB`);
+console.log(`[parking] ${total} parked cars in ${tiles.size} tiles, ${(bytes / 1024).toFixed(0)} KB, ${(lenKerb / 1000).toFixed(0)} km of kerb (one side), ${(total / lenKerb * 100).toFixed(1)} cars per 100 m`);

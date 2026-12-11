@@ -19,13 +19,13 @@ export const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(
 export const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) c = !c; return c; };
 export const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
 export const seoulChunk = (tx, tz) => fs.existsSync(path.join(CHK, `c_${tx}_${tz}.bin`));
-// 칸 = { b: 건물 윤곽 [x,z,...] 목록, r: [반폭, 선 [x,z,...], c, 다리] 목록, seoul }
+// 칸 = { b: 건물 윤곽 [x,z,...] 목록, r: [반폭, 선 [x,z,...], c, 다리] 목록, s: 가게 점 [x, z] 목록(서울 s_*.json, 밖은 m_ 타일 간판), seoul }
 const cell = new Map(), mac = new Map();
 const macro = (p, gx, gz) => { const k = p + gx + '_' + gz; if (!mac.has(k)) { const f = path.join(KR, `${p}_${gx}_${gz}.bin`); mac.set(k, fs.existsSync(f) ? zlib.inflateRawSync(fs.readFileSync(f)) : null); } return mac.get(k); };
 const slot = (b, tx, tz) => { if (!b) return null; const sl = ((tz & 31) << 5) | (tx & 31), o0 = b.readUInt32LE(4 + sl * 4), o1 = b.readUInt32LE(8 + sl * 4); return o1 > o0 + 2 ? [o0, o1] : null; };
 export const cellOf = (tx, tz) => {
   const k = tx + ',' + tz; if (cell.has(k)) return cell.get(k);
-  const c = { b: [], r: [], seoul: false }; cell.set(k, c);
+  const c = { b: [], r: [], s: [], seoul: false }; cell.set(k, c);
   if (cell.size > 6000) cell.delete(cell.keys().next().value);
   const f = path.join(CHK, `c_${tx}_${tz}.bin`);
   if (fs.existsSync(f)) {
@@ -33,6 +33,8 @@ export const cellOf = (tx, tz) => {
     c.seoul = true;
     for (const B of d.buildings) c.b.push(B.pts);
     for (const R of d.roads) if (R.c <= 6) c.r.push([R.w * 0.5, R.pts, R.c, 0]);
+    const sf = path.join(CHK, `s_${tx}_${tz}.json`);
+    if (fs.existsSync(sf)) for (const [x, z, , , label] of JSON.parse(fs.readFileSync(sf, 'utf8'))) if (label) c.s.push([tx * 500 + x, tz * 500 + z]);
     return c;
   }
   const m = macro('m', tx >> 5, tz >> 5), ms = slot(m, tx, tz), cx0 = tx * 500, cz0 = tz * 500, dc = (q, b) => b - 250 + q / 64;
@@ -46,6 +48,8 @@ export const cellOf = (tx, tz) => {
         c.b.push([cx - ux - nx, cz - uz - nz, cx + ux - nx, cz + uz - nz, cx + ux + nx, cz + uz + nz, cx - ux + nx, cz - uz + nz]);
       } else { const P = []; for (let i = 0; i < nv; i++, o += 4) P.push(dc(m.readUInt16LE(o), cx0), dc(m.readUInt16LE(o + 2), cz0)); c.b.push(P); }
     }
+    // 간판(가게) 점: u8 개수, 개수 x (u16 x, u16 z, u8 업종, u8 이름 길이, 이름), src/korea-stream.js readSlot과 같은 형식
+    for (let k = 0, ns = o < ms[1] ? m[o++] : 0; k < ns && o + 6 <= ms[1]; k++) { c.s.push([dc(m.readUInt16LE(o), cx0), dc(m.readUInt16LE(o + 2), cz0)]); o += 6 + m[o + 5]; }
   }
   const r = macro('r', tx >> 5, tz >> 5), rs = slot(r, tx, tz);
   if (rs) {

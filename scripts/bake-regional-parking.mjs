@@ -3,15 +3,15 @@
 // 서울 골목 주차(scripts/bake-alley-parking.mjs, 청크만)는 차로 안 한쪽에 세우지만, 서울 밖은 교통 AI가 c4까지 달리고 세운 차를 피하지 않아
 // 차로 밖 갓길(반폭 + 0.45 m부터)에 세운다. 실제 주차 자료는 없음(추정 배치, 실측 아님):
 //   건물 20동 이상인 500m 칸(마을,읍내)만, 같은 쪽 14 m 안에 건물이 있는 자리(집,가게 앞)만, 6.5 m 간격에서 해시로 약 40 %만 채움.
-//   뺌: 다리, 서울 청크 칸, 차체(길이,바깥쪽 여유 0.3 m, 차도쪽 면은 반폭 + 0.45 m, 0.15 m 맞춤 뒤에도 0.3 m 넘게)가 건물 안이거나 어느 도로든 반폭 + 0.3 m 안(교차로 포함).
+//   뺌: 다리, 서울 청크 칸, 가게 앞(간판 점이 차 옆 10 m 안), 차체(길이,바깥쪽 여유 0.3 m, 차도쪽 면은 반폭 + 0.45 m, 0.15 m 맞춤 뒤에도 0.3 m 넘게)가 건물 안이거나 어느 도로든 반폭 + 0.3 m 안(교차로 포함).
 // 출력: public/data/parking-kr/p_{X}_{Z}.bin, 6km 타일, 골목 주차와 같은 형식(좌표 단위만 0.15 m), 차종 0..6 같은 순서(런타임 PK_K).
 // 사용: node scripts/bake-regional-parking.mjs [--check] [--jobs N](기본 8, 매크로 타일 단위 병렬)
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
-import { hash, inPoly, segD, blocked, cellOf, seoulChunk } from './lib/korea-cells.mjs';
 import { writeParkedTiles } from './lib/parked-tiles.mjs';
+import { hash, inPoly, segD, blocked, cellOf, seoulChunk, near } from './lib/korea-cells.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, 'public/data/parking-kr'), argv = process.argv.slice(2);
 const PITCH = 6.5, LEN = 4.7, WID = 1.9, FILL = 0.4, MIN_BLD = 20, FRONT = 14;
@@ -39,6 +39,8 @@ function bakeMacro(gx, gz) {
           // 같은 쪽 앞 FRONT m 안에 건물(집,가게 앞에 세운 차)
           const fx = cx + nx * FRONT * 0.5, fz = cz + nz * FRONT * 0.5;
           if (!c.b.some(B => { for (let k = 0; k + 1 < B.length; k += 2) if (Math.hypot(B[k] - fx, B[k + 1] - fz) < FRONT * 0.6) return true; return inPoly(fx, fz, B); })) continue;
+          // 가게 앞(간판 점이 차 옆 10 m 안, 길이 방향 반 차 + 1 m 안)은 비운다
+          if (near(cx, cz, n => n.s.some(([sx, sz]) => { const u = (sx - cx) * gx + (sz - cz) * gz, v = Math.abs(-(sx - cx) * gz + (sz - cz) * gx); return Math.abs(u) < LEN / 2 + 1 && v > 1 && v < 10; }))) continue;
           if (blocked(pts, 0.3)) continue;
           const h = hash(Math.round(cx), Math.round(cz));
           rows.push([cx, cz, qa, MODEL.findIndex(v => h < v)]);
