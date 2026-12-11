@@ -6403,6 +6403,18 @@
 "📥 여정을 덮어썼어요: 도시 {0}곳, 발견 {1}곳, 맛 지도 {2}곳, 철도 역 {3}곳": "📥 Journey replaced: {0} cities, {1} finds, {2} food spots, {3} rail stations",
 "📥 여정을 합쳤어요: 도시 {0}곳, 발견 {1}곳, 맛 지도 {2}곳, 철도 역 {3}곳": "📥 Journey merged: {0} cities, {1} finds, {2} food spots, {3} rail stations",
 "📥 코드 붙여 넣기": "📥 Paste code",
+"끔: 저절로 뜨는 여정 알림과 도시 배너 숨김. 도장과 보상은 그대로 받아요": "Off: hides automatic journey notices and city banners. You still get stamps and rewards",
+"모두: 다 보여요": "All: shows everything",
+"조용히: 도장과 보상 알림만 (지역 라디오, 도시 퀴즈, 장날,야시장,명소 안내 숨김)": "Quiet: stamps and rewards only (hides local radio, city quiz, market, night market and spot hints)",
+"🔔 모두": "🔔 All",
+"🔕 조용히 (도장만)": "🔕 Quiet (stamps only)",
+"🚫 끔": "🚫 Off",
+"🔔 여정 알림: 모두": "🔔 Journey notices: all",
+"🔕 여정 알림: 조용히 (도장만)": "🔕 Journey notices: quiet (stamps only)",
+"🚫 여정 알림: 끔": "🚫 Journey notices: off",
+"🔔 여정 알림: 모두 보여요": "🔔 Journey notices: showing everything",
+"🔕 여정 알림: 도장과 보상만 보여요 (라디오, 퀴즈, 안내 숨김)": "🔕 Journey notices: stamps and rewards only (radio, quiz and hints hidden)",
+"🚫 여정 알림: 끔 (도장과 보상은 그대로 받아요)": "🚫 Journey notices: off (you still get stamps and rewards)",
 "📤 여정 코드 (직접 골라 복사하세요)": "📤 Journey code (select and copy it yourself)",
 "📥 여정 코드 붙여 넣기": "📥 Paste a journey code"
 }
