@@ -277,9 +277,12 @@ export function createStreetTraffic() {
         if (q && q.lane >= 1 || q && ag.lane >= 1) { ag._ls = e; ag.lane = 0.5; }
       }
       // 배달 오토바이: 길가에 선 동안은 인도 가장자리(가게 앞)로 올려 세운다. 정차가 끝나면 교통 매니저가 차로 위치를 다시 잡는다.
+      // 길가에 섰던 차(버스 정류장, 비상등 정차)는 떠나기 1.5초 전부터 왼쪽 깜빡이를 켜고 차로로 나간다.
       for (const ag of tr.agents) {
-        if (ag.kind !== 'delivery' || !ag.active) continue;
+        if (!ag.active) continue;
         const m = ag.motion;
+        if (m[2] > 0 && m[2] < 1.5 && (ag.sig === 3 || ag.isBus && ag.edge?.stopS > 0 && Math.abs(m[0] - ag.edge.stopS) < 4) && !uturns.has(ag)) ag.sig = 1;
+        if (ag.kind !== 'delivery') continue;
         if (m[2] > 1 && ag.sig === 3 && !shifted.has(ag)) {
           const rx = -m[8], rz = m[7], x = m[4] + rx * 1.8, z = m[6] + rz * 1.8;
           if (onWalk(x, z)) { m[4] = x; m[6] = z; m[5] += 0.15; shifted.add(ag); }
