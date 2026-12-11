@@ -24,9 +24,9 @@ SECTION_CORNERS = (
 )
 
 SECTION = tuple(
-    point
+    (a[0] + (b[0] - a[0]) * step / 4, a[1] + (b[1] - a[1]) * step / 4)
     for a, b in zip(SECTION_CORNERS, SECTION_CORNERS[1:] + SECTION_CORNERS[:1])
-    for point in (a, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+    for step in range(4)
 )
 
 # Normalized height, section width, depth and offsets from the base center.
@@ -54,7 +54,7 @@ WEST_PROFILE = (
 def stone_profile(center, height, profile, seed):
     vertices = []
     for lower, upper in zip(profile, profile[1:]):
-        band_count = max(1, round((upper[0] - lower[0]) * height / 0.075))
+        band_count = max(1, round((upper[0] - lower[0]) * height / 0.045))
         for step in range(band_count):
             fraction = step / band_count
             band = tuple(a + (b - a) * fraction for a, b in zip(lower, upper))
@@ -87,11 +87,14 @@ def stone_profile(center, height, profile, seed):
 def stone_ring(center, height, band, seed):
     level, width, depth, dx, dy = band
     z = level * height
-    roughness = 0.024 - 0.009 * level
+    # The lower shaft shows stronger tooling than the rounded tip. Use two
+    # scales of shallow relief and keep the ground line and top at their levels.
+    tooling = 0.027 - 0.016 * level
     for x, y in SECTION:
         point = Vector((x * width, y * depth, z))
         sample = point * 8 + Vector((seed, seed, seed))
-        offset = noise.noise_vector(sample) * roughness
+        offset = noise.noise_vector(sample) * 0.014
+        offset += noise.noise_vector(point * 18 + Vector((seed, 0, seed))) * tooling
         vertical_offset = offset.z if 0 < level < 1 else 0
         yield (center + dx + point.x + offset.x, dy + point.y + offset.y, z + vertical_offset)
 
