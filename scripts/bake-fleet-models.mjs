@@ -214,6 +214,9 @@ const trafficSpecs = [
   ['truck_1t', 'excav'],
   // 'coach' 종류(+1 DC): 고속도로(c 0)만 달리는 하이데크 고속,시외버스
   ['shuttle', 'coach'],
+  // 2026-12-12 'container','mixer' 종류(+2 DC): 부산항~경부고속도로 컨테이너 트럭, 지방 공사장 근처 레미콘(public/traffic-ext/freight.js 구역)
+  ['truck_1t', 'container'],
+  ['truck_1t', 'mixer'],
 ];
 for (const [id, finish] of trafficSpecs) {
   const key = id + ':' + (finish ?? 'default');
