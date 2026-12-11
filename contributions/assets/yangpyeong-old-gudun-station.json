@@ -1,0 +1,13 @@
+{
+  "id": "yangpyeong-old-gudun-station",
+  "kind": "landmark",
+  "name": "Former Gudun Station, Yangpyeong (양평 구 구둔역)",
+  "files": ["models/heroes/yangpyeong-old-gudun-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.688420, 37.437353],
+  "notes": "Unplaced original Blender exterior of the former station at 3 Gudunyeok-gil, Ilsin-ri, Yangpyeong. The provisional WGS84 locator [127.688420, 37.437353] comes from the KHS register (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413102960000). KHS records a single storey and 95.2 square meters of station building area (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413102960000&ctptUid=13898859682310301414). The provincial architecture record describes the transverse entry gable, platform canopy and separate office gable (https://ggarchimap.gg.go.kr/archives/gg_building-modern/07/56/2539/). The September 2026 street and platform views show the roof silhouette, supports and office projection (https://sts6058.tistory.com/2050). Estimated main rectangle 15.10 x 5.90 m. Export bounds 15.78 x 5.74 x 9.31 m in X/Y/Z order. Meters, +Y up, Y=0 at the base and local +Z facing the road. The abandoned track runs about 4.9 degrees true, consistent with a provisional road-facing normal of about 275 degrees (https://www.openstreetmap.org/way/449859537). Verify the station-house center, true wall bearing and current grade before placement. Roof sections, sash, signage and member sizes are approximations. The Blender reimport passed three roof ridge checks, canopy post and brace checks, open-span checks and the office projection check. Focused validation passed at 190880 bytes, 2430 triangles, one draw call and zero textures. See audit/regional-landmarks/yangpyeong-old-gudun-station.md."
+}

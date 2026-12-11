@@ -1,0 +1,13 @@
+{
+  "id": "wonju-bangok-station",
+  "kind": "landmark",
+  "name": "Former Bangok Station, Wonju (원주 구 반곡역사)",
+  "files": ["models/heroes/wonju-bangok-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.994368344052, 37.3229330550546],
+  "notes": "Original Blender station exterior, meters and Y-up, platform at local +Z. The provisional WGS84 locator is the designation pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413201650000). The KHS register publishes one story and 138.8 square meters of building area (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413201650000&ctptUid=13898859681083301307). OpenStreetMap building and platform ways imply a platform-facing normal near 121 degrees true (https://www.openstreetmap.org/way/520735559 and https://www.openstreetmap.org/way/520735562). The 18 x 7 m main wall rectangle plus projections and the 18.62 x 6.64 x 11.27 m export envelope are model estimates. KHS archival platform and entrance views (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748261818900016&ctptNo=4413201650000&ctptUid=13898859681083301307), Wonju's 2026 archive entry, and the National Museum of Korean Contemporary History's station photo catalog supported the silhouette, projecting gables and braced canopy. Three Blender renders from the reimported GLB checked those features, and ray casts verified three ridge heights, three canopy posts and the intervening open spans. Exact elevations, wall projections, grade, color and joinery are unsurveyed. The asset remains unplaced pending confirmation of the building center, bearing and platform clearance. See audit/regional-landmarks/wonju-bangok-station.md for sources, views and the next regional revision."
+}

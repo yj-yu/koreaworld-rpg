@@ -1,0 +1,13 @@
+{
+  "id": "hongcheon-huimangri-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Huimang-ri, Hongcheon (홍천 희망리 삼층석탑)",
+  "files": ["models/heroes/hongcheon-huimangri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.8888473, 37.6942717],
+  "notes": "Original Blender model of the relocated pagoda at Hongcheon Art Museum, 51 Huimang-ro. The Korea Heritage Service designation map supplies the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123200790000). The 2017 west-east survey section gives 2.581 m to the top above the west grade and sets the principal stone interface heights (https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000770961808635). The plan labels a slab span of 1.531 m (https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000770892808630). The 1.75 m square foundation envelope, roof spans, stone relief and regularized edge profiles are estimates. The Academy of Korean Studies documents the missing third body and finial, the paired stones carved integrally, and four, three and three stepped soffit courses (https://encykorea.aks.ac.kr/Article/E0064482). Two renders from the reimported GLB were checked against the south elevation and Academy photos. Forty mid-face ray samples verified the soffit profile and a separate section ray verified the upper roof seat. Focused validation passed at 615952 bytes, 11872 triangles, one draw call and zero textures. Meters, +Y up, centered base at Y=0. Local +Z is the review face. The exact foundation center, surveyed grade offset and geographic bearing remain unverified. The asset remains unplaced. See audit/regional-landmarks/hongcheon-huimangri-pagoda.md."
+}

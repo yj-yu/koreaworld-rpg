@@ -1,0 +1,18 @@
+{
+  "id": "yecheon-gaesimsa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda at Gaesimsa Temple Site, Yecheon (예천 개심사지 오층석탑)",
+  "files": [
+    "models/heroes/yecheon-gaesimsa-pagoda.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.4547744,
+    36.6520043
+  ],
+  "notes": "Unplaced original Blender exterior. The Korea Heritage Service digital record gives granite, 4.38 m height and 2.58 m depth (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123700530000&ctptUid=13898859667262200131). The National Research Institute of Cultural Heritage lists a 2.15 m plinth width and a separately reported height of 4.33 m (https://portal.nrich.go.kr/kor/ksmUsrView.do?menuIdx=584&ksm_idx=3126). The model follows 4.38 m and adopts 2.58 m for the square footing, with 2.15 m assigned to the lower plinth body. The square footing width, assignment of source widths to courses, tier dimensions, corner lift and simplified relief profiles are estimates. The two plinth levels, five roofs with four underside steps each, short bowl finial and south door relief follow Yecheon County and the Academy of Korean Studies (https://www.ycg.kr/open.content/tour/culture.history/national/national.treasure/?id=484 and https://encykorea.aks.ac.kr/Article/E0001683). Roof drain grooves, bell holes, inscriptions and individual carving details are omitted. The heritage portal map pin gives provisional WGS84 [128.4547744, 36.6520043] in longitude-latitude order (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123700530000). The GLB is in meters with +Y up, a centered base at Y=0 and the door face toward local +Z. Frontal and oblique reference comparisons and Blender reimport verified the five-roof silhouette. Eighty underside rays verified four bearing steps on all faces of each roof. Focused validation passed at 538496 bytes, 9082 triangles, one draw call and zero textures. Confirm the footing center, ground elevation, true bearing and approach clearance before placement. See audit/regional-landmarks/yecheon-gaesimsa-pagoda.md."
+}

@@ -1,0 +1,18 @@
+{
+  "id": "cheorwon-dopiansa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Dopiansa Temple, Cheorwon (철원 도피안사 삼층석탑)",
+  "files": [
+    "models/heroes/cheorwon-dopiansa-pagoda.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.218097,
+    38.240405
+  ],
+  "notes": "Unplaced original Blender geometry in meters, +Y up, with a centered footing at Y=0 and a square body face toward local +Z. The Academy of Korean Studies reports a 4.10 m height and describes the square footing, octagonal pedestal, opposing 16-petal lotus bands and 4/3/3 roof soffit steps (https://encykorea.aks.ac.kr/Article/E0015906). The 2015 study of Silla ansang panels, figure 4 and pp. 66 and 83, records one closed, pointed panel on each face of the lower octagonal support (https://journal.kci.go.kr/munmul/archive/articlePdf?artiId=ART001982071). July 2022 courtyard photos show the projecting cap under the lower lotus band and the pagoda's three-roof silhouette (https://dapsa.kr/blog/?p=63255). The 1.88 m footing span, course heights, roof spans, relief profiles and corner lift are visual estimates. Each panel is modeled at about 0.40 m wide, 0.08 m high and 0.012 m deep. Reimported Blender renders and ray casts verified all eight recesses, ten roof soffit steps, three corner lifts and 32 lotus lobes. The focused check passed at 334420 bytes, 5428 triangles, one draw call and zero textures. The KHS designation map supplies the provisional WGS84 locator [127.218097, 38.240405] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123202230000). Exact panel dimensions, individual erosion, footing center, courtyard grade and true bearing remain unresolved. See audit/regional-landmarks/cheorwon-dopiansa-pagoda.md."
+}

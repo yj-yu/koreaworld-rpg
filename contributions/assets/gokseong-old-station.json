@@ -1,0 +1,18 @@
+{
+  "id": "gokseong-old-station",
+  "kind": "landmark",
+  "name": "Former Gokseong Station Building (구 곡성역사)",
+  "files": [
+    "models/heroes/gokseong-old-station.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.308278,
+    35.277548
+  ],
+  "notes": "Original Blender geometry of the former station house, in meters, with a ground-level origin, +Y up and local +Z facing the street. Korea Heritage Service records one story and a 216.19 m² station building footprint, with a timber gable roof, street-entry and trackside-office gables, and a masonry chimney (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413601220000&ctptUid=13898859680650301269). The 24.50 x 8.25 m main wall rectangle and the projections, heights, openings and finishes are estimates. Street and trackside renders of the reimported GLB check the long roof silhouette, offset cross-gables, bracketed entrance hood and grouped sash against the 2017 street photograph (https://commons.wikimedia.org/wiki/File:Oldgokseongst.jpg), county street view (https://www.gokseong.go.kr/tour/experience/village?idx=9&mode=view) and KHS trackside photograph (https://www.heritage.go.kr/unisearch/images/register/thumb/1668918.jpg). The origin is the provisional KHS locator point. The OSM outline (https://www.openstreetmap.org/way/658672496) indicates a street-facing normal near 222 degrees true. The exact station-house center, bearing, platform grade, paint chronology and side-connector limits still need confirmation. The asset remains unplaced. A focused revision adds six platform-side timber knees visible in the county gallery, including its close view (https://www.gokseong.go.kr/tour/build/images/1552/15523717/1552371768.jpg/1x640x85/1x640_1552371768.jpg). The 0.13 m member width, 0.44 m projection, drop and pier positions are visual estimates. Matched Blender details and reimported roof, bracket and gap probes verified the revision. The Y-up bounds are 25.30 x 7.03 x 12.49 m and the base is at Y=0. See audit/regional-landmarks/gokseong-old-station.md."
+}

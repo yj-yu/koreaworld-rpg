@@ -1,0 +1,13 @@
+{
+  "id": "gunsan-old-impi-station",
+  "kind": "landmark",
+  "name": "Former Impi Station, Gunsan (군산 구 임피역)",
+  "files": ["models/heroes/gunsan-old-impi-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.864144, 35.953964],
+  "notes": "Original Blender station-house exterior. The Korea Heritage Service designation places it at 37 Seowonseokgok-ro and reports one story, 86.48 m² and a hipped trackside office projection (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413502080000; https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413502080000&ctptUid=13898859681539301347). The 2018 measured survey gives 17.140 x 5.740 m main plan grid spans, a 1.900 m office projection, and 6.582 and 7.532 m for the two ridge datums (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748267247900507&ctptNo=4413502080000&ctptUid=13898859681539301347). The registry area and modeled plan area are not reconciled. Eaves, chimney, openings, brace joinery and finish are approximate. Final reimported GLB renders check the continuous cross-ridge, shorter forecourt hood, projecting hipped office and braced platform canopy against the survey, Gunsan tourism photos (https://www.gunsan.go.kr/tour/m2093/view/305283), and KHS underside view (https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13898236306251535858&type=T). Meters, +Y up, Y=0 at the base, with local +Z toward the forecourt. The origin uses the provisional KHS locator. The OSM outline and road suggest a forecourt azimuth near 18.5 degrees true (https://www.openstreetmap.org/way/1358094146; https://www.openstreetmap.org/way/105107019). The exact site tie, bearing and local grade remain unverified. The asset remains unplaced. The forecourt revision adds the three drops shown in 2018 north elevation A-007 (https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13897468918189717912&type=L) and the city oblique (https://www.gunsan.go.kr/upload_data/board_data/CULTURES/150589253703831.jpg). The pipe section is estimated at about 0.08 m. Elbow angles, fittings and lower terminations are approximate. Matching Blender renders and reimport ray checks verified both roof ridges and the three pipe runs and eave connections. Focused validation passed at 481,748 bytes, 5,910 triangles, one draw call and zero textures. See audit/regional-landmarks/gunsan-old-impi-station.md."
+}

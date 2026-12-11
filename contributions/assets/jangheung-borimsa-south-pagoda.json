@@ -1,0 +1,13 @@
+{
+  "id": "jangheung-borimsa-south-pagoda",
+  "kind": "landmark",
+  "name": "South Three-story Stone Pagoda of Borimsa Temple, Jangheung (장흥 보림사 남삼층석탑)",
+  "files": ["models/heroes/jangheung-borimsa-south-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.896264, 34.807744],
+  "notes": "Original unplaced Blender geometry of the southern pagoda in the Borimsa courtyard. The provisional WGS84 longitude and latitude [126.896264, 34.807744] are the KHS group locator shared by both pagodas and the lantern (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113600440000). Confirm the individual south footing center, local grade and face bearing before placement. The Academy reports 5.40 m overall for the south tower, five underside courses per roof and three bead rings in the crown (https://encykorea.aks.ac.kr/Article/E0023323). KJAH 307 table 1 records mean upper pedestal cap and underside prop heights of 0.166 and 0.039 m (https://www.kjah.org/upload/pdf/kjah-307-202009-002.pdf#page=4). The 3.05 m footing span, 1.84/1.44/1.05 m eave spans and remaining proportions are estimates informed by the March 2, 2017 courtyard photos (https://dapsa.kr/blog/?p=34713). The mesh simplifies stone joints, wear and crown carvings. Export is in meters with +Y up, Y=0 at the footing center and local +Z toward the worship-stone face. Reimported Blender ray checks and renders verify the three-roof silhouette, corner lift, five corbel courses and three separated finial rings. See audit/regional-landmarks/jangheung-borimsa-south-pagoda.md."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "hwasun-unjusa-pagoda",
+  "kind": "landmark",
+  "name": "Nine-story Stone Pagoda of Unjusa Temple, Hwasun (화순 운주사 구층석탑)",
+  "files": ["models/heroes/hwasun-unjusa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.879201, 34.923293],
+  "notes": "Original Blender geometry in meters, +Y up, with a centered ground origin and local +Z toward the review face. The Korea Heritage Service designation supplies the provisional WGS84 locator [126.879201, 34.923293] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123607960000). The Academy records the 10.70 m overall height, double diamonds and nested V-shaped soffit incisions (https://encykorea.aks.ac.kr/Article/E0040380). Dated front and oblique photographs support the groove direction and nine-roof silhouette (https://dapsa.kr/blog/?p=34778). The 4.01 x 3.25 m rock footprint, course heights, groove counts and spacing, and 12 mm groove recess are modeled estimates. Exact upper-tier counts, wear, slab seams and corner terminations remain unresolved. Blender renders and ray casts verified all nine eaves, groove profiles on all four faces per roof and both diamonds on the first decorated body. Focused checks passed at 282,056 bytes, 5,004 triangles, one draw call and zero textures. The asset remains unplaced pending verification of the footing center, approach grade and true bearing. See audit/regional-landmarks/hwasun-unjusa-pagoda.md."
+}

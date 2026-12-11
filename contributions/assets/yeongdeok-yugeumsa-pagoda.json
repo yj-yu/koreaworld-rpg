@@ -1,0 +1,13 @@
+{
+  "id": "yeongdeok-yugeumsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Yugeumsa Temple, Yeongdeok (영덕 유금사 삼층석탑)",
+  "files": ["models/heroes/yeongdeok-yugeumsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.365675, 36.645802],
+  "notes": "Original unplaced Blender geometry in meters, +Y up, with the footing center at Y=0 and local +Z facing the photographed worship-stone approach. WGS84 origin is the rounded provisional Korea Heritage Service designation locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123706740000). The heritage committee records the return to the original site (https://www.khs.go.kr/cmm/fms/BoardFileDown.do?atchFileId=FILE_000000000443831&bbsId=BBSMSTR_1105&dwldHistYn=N&fileSn=1#page=11). The provincial record gives 3.20 m without measurement endpoints (https://www.gb.go.kr/Main/open_contents/section/chis/page.do?cmd=2&id=000225&mnu_uid=15593). Footing span of 2.13 m, roof spans of 0.99/0.83/0.69 m and all section dimensions are visual estimates. The June 6, 2026 approach shows the exposed two-level pedestal and three decreasing roofs below the restored crown (https://shinwooit8665.tistory.com/1754). The Academy describes four corbel courses and an inset drip groove beneath each roof (https://encykorea.aks.ac.kr/Article/E0041303). Two Blender renders, reimported GLB ray checks and the focused asset validator passed. The exact post-relocation footing center, bearing, grade, and endpoints of the 3.20 m dimension remain unverified. See audit/regional-landmarks/yeongdeok-yugeumsa-pagoda.md."
+}

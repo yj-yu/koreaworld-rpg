@@ -1,0 +1,13 @@
+{
+  "id": "yeongam-dogapsa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda of Dogapsa Temple, Yeongam (영암 도갑사 오층석탑)",
+  "files": ["models/heroes/yeongam-dogapsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.662873, 34.752824],
+  "notes": "Original Blender reconstruction of Treasure 1433 at Dogapsa, 306 Dogapsa-ro, Yeongam. The Korea Heritage Service map control supplies the provisional WGS84 longitude and latitude (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123614330000). Its digital record places the restored pagoda in front of Daeungjeon after the lower pedestal was recovered (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123614330000&ctptUid=13898859672400200558). The Academy publishes a 5.45 m height and describes the two-tier pedestal, tall first body, narrowing eaves and 5/5/5/4/3 shallow soffit courses (https://encykorea.aks.ac.kr/Article/E0015489). The 2.40 m square base, 1.55/1.33/1.23/1.08/0.89 m eave spans, course depths, corner lift, crown profile and individual elevations are visual estimates. The Academy frontal and underside photographs and Amlou2518's August 2016 courtyard views were consulted visually (https://commons.wikimedia.org/wiki/Category:Dogapsa). Blender renders of the reimported GLB were checked for the silhouette, including the disproportionate first body and compact finial, and rays confirmed all five eave spans and soffit counts on four faces. Stone joints, edge wear and relief are simplified. Meters, +Y up, base centered at Y=0. Local +Z is the modeled courtyard review face. Survey-grade footing center, ground grade and face azimuth remain uncertain. Asset remains unplaced. See audit/regional-landmarks/yeongam-dogapsa-pagoda.md."
+}

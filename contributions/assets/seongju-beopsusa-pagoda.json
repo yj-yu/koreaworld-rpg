@@ -1,0 +1,13 @@
+{
+  "id": "seongju-beopsusa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Beopsusa Temple Site, Seongju (성주 법수사지 삼층석탑)",
+  "files": ["models/heroes/seongju-beopsusa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.146679188225, 35.803289159357],
+  "notes": "Original Blender geometry in meters with +Y up, centered footing at Y=0 and local +Z toward the archive's south review face. KHS lists the present Baegun-ri site and the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123716560000). KHS and the Academy publish 5.80 m height and describe the two pedestal tiers and three stories. KHS lists five soffit courses per roof, and the Academy records three recessed ansang panels per lower pedestal face (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123716560000&ctptUid=13898859672601200575 and https://encykorea.aks.ac.kr/Article/E0022682). The 3.87 m base envelope, eave widths of 2.17/1.83/1.46 m, tier heights, crown profile and panel contours and depths are estimates. South and southeast Blender renders of the reimported GLB were compared with KHS archive views and the standing monument photographed in a 2026 report (https://www.yeongnam.com/web/view.php?key=20260130026063646). Rays verified twelve recesses and surrounding stone, 60 soffit samples and 24 eave-lift samples. Weathering, joints and carved edges are simplified. The asset remains unplaced pending footing center, grade and true bearing validation. See audit/regional-landmarks/seongju-beopsusa-pagoda.md."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "bonghwa-buncheon-station",
+  "kind": "landmark",
+  "name": "Buncheon Station, Bonghwa (봉화 분천역)",
+  "files": ["models/heroes/bonghwa-buncheon-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.058, 36.9327],
+  "notes": "Original Blender exterior for the main station house at 49 Buncheon-gil, Socheon-myeon, Bonghwa, identified by Korea Policy Briefing (https://www.korea.kr/news/policyNewsView.do?newsId=148937514). The provisional WGS84 station point comes from Wikimedia Commons (https://commons.wikimedia.org/wiki/Category:Buncheon_Station). No surveyed building dimensions were established. Modeled bounds are an estimated 17.20 x 5.55 x 10.10 m in X/Y/Z order, with +Y up, ground at Y=0 and local +Z facing the forecourt. Blender forecourt and entrance renders of the reimported GLB were compared with the 2018 forecourt photograph (https://commons.wikimedia.org/wiki/File:Buncheonst.jpg) and VisitKorea's December 2025 feature (https://big5chinese.visitkorea.or.kr/svc/sp/HallyuNew/contentsView.do?vcontsId=251782). They check the continuous main ridge, offset entrance cross gable, recessed sidelights and left approach ramp. The rear elevation and full depth are simplified estimates. The asset remains unplaced pending footprint-center, grade and true bearing validation. See audit/regional-landmarks/bonghwa-buncheon-station.md."
+}

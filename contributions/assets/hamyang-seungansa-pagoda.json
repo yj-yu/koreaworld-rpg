@@ -1,0 +1,13 @@
+{
+  "id": "hamyang-seungansa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Seungansa Temple Site, Hamyang (함양 승안사지 삼층석탑)",
+  "files": ["models/heroes/hamyang-seungansa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.797204, 35.572636],
+  "notes": "Original Blender granite geometry in meters with +Y up and the footing centered at Y=0. The Korea Heritage Service record lists height 4330 and depth 2270 (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123802940000&ctptUid=13898859669029200280), interpreted as millimeters and used for the 4.33 m height and 2.27 m base depth. The matching width, course divisions and individual profiles are estimates. The designation map provides the provisional WGS84 pin for the standing pagoda at Umyeong-ri 263 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123802940000). The Academy records the 1962 relocation, four soffit steps per roof and fourteen lotus petals (https://encykorea.aks.ac.kr/Article/E0032218). Reimported Blender renders compare the silhouette and eaves against the 2015 designation and 2019 survey views (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502694076524745&ctptNo=1123802940000&ctptUid=13898859669029200280). Blender ray casts confirm four soffit tread heights per roof. Petal layout and broken crown are simplified. Figurative relief, repair hardware and the site enclosure are omitted. Local +Z is the nominal south review face. Exact face azimuth, footing center and grade need validation before placement. See audit/regional-landmarks/hamyang-seungansa-pagoda.md."
+}

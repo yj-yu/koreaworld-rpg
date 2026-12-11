@@ -1,0 +1,13 @@
+{
+  "id": "chuncheon-seven-story-pagoda",
+  "kind": "landmark",
+  "name": "Seven-story Stone Pagoda, Chuncheon (춘천 칠층석탑)",
+  "files": ["models/heroes/chuncheon-seven-story-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.724237, 37.885560],
+  "notes": "Original Blender model of the pagoda at its December 2018 relocated site in Soyang-ro Historic Park. The KHS designation map provides the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123200770000). The interpretation for the relocated site supplies the 6.223 m total height (https://dh.aks.ac.kr/~heritage/wiki/index.php/춘천_칠층석탑). The 4.05 m square sill, stone interface heights, eave spans, relief and socket dimensions are visual estimates. The 2022 survey photographs (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502703723529857&ctptNo=1123200770000&ctptUid=13898859667468200148) and the Academy construction account (https://encykorea.aks.ac.kr/Article/E0058028) support the broad two-tier base, seven tapering roofs, six soffit courses on tiers 1 to 3 and five on tiers 4 to 7. South and low oblique renders of the reimported GLB check the silhouette and support profile, with 152 soffit ray samples, seven eave checks and two socket samples. Focused validation passed at 738656 bytes, 13952 triangles, one draw call and zero textures. Meters, +Y up, centered base at Y=0 and local +Z toward the south review face. Fine lotus carving and exact stone wear are unresolved. Site center, true face bearing and grade need placement validation. The model remains unplaced. See audit/regional-landmarks/chuncheon-seven-story-pagoda.md."
+}

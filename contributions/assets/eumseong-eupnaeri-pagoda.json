@@ -1,0 +1,13 @@
+{
+  "id": "eumseong-eupnaeri-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Eupnaeri, Eumseong (음성 읍내리 삼층석탑)",
+  "files": ["models/heroes/eumseong-eupnaeri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.691504258671, 36.9320955509897],
+  "notes": "Original unplaced Blender geometry in meters, +Y up, centered on the footing at Y=0. Local +Z faces the modeled park approach. The origin is the provisional WGS84 KHS designation map point (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113301290000). The 2025 county photograph published by Kyunghyang shows the relocated pagoda beside Gyeonghojeong in Seolseong Park (https://v.daum.net/v/brlnc0xpyv). The Academy reports 3.80 m, used here as footing-to-roof scale. The datum is unspecified and its description includes a loose crown stone. The model follows the published park photographs with the upper roof exposed (https://encykorea.aks.ac.kr/Article/E0043014). Footing span 1.85 m, eave spans 1.65/1.43/1.24 m, vertical splits and profiles are estimates. Reimported Blender geometry and renders verify the single pedestal, corner pilasters, diminishing roof silhouette, three soffit courses per roof and raised eave corners. Crown chronology, exact footing center, grade and bearing remain unresolved. See audit/regional-landmarks/eumseong-eupnaeri-pagoda.md."
+}

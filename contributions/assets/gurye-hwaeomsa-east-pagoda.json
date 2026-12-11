@@ -1,0 +1,13 @@
+{
+  "id": "gurye-hwaeomsa-east-pagoda",
+  "kind": "landmark",
+  "name": "East Five-story Stone Pagoda of Hwaeomsa Temple, Gurye (구례 화엄사 동 오층석탑)",
+  "files": ["models/heroes/gurye-hwaeomsa-east-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.497845, 35.256979],
+  "notes": "Original Blender geometry in meters with a Y-up ground origin centered on the tower axis. The Korea Heritage Service designation map supplies the provisional WGS84 locator and the 2015 courtyard photograph (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123601320000&pageNo=1_1_1_1). The Korea Heritage Agency program reports the 6.4 m height (https://uci.k-heritage.tv/resolver/I801%3A1807001-001-V00008). The Academy of Korean Studies documents the single pedestal, unbroken panel fields between corner posts, four ledges under each roof and finial assembly (https://encykorea.aks.ac.kr/Article/E0064792). The modeled 2.80 m footing span, individual course dimensions and corner lifts are estimates. Focused Blender renders and ray casts on the reimported GLB confirmed the five progressively narrower roof spans, four soffit ledges per roof and a pedestal field without a central post. The model simplifies masonry joints and weathering and omits the surrounding courtyard stones. Local +Z is the review face. The asset remains unplaced pending independent verification of the exact footing center, face azimuth and grade. See audit/regional-landmarks/gurye-hwaeomsa-east-pagoda.md."
+}

@@ -1,0 +1,18 @@
+{
+  "id": "gumi-jukjangri-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda in Jukjang-ri, Gumi (구미 죽장리 오층석탑)",
+  "files": [
+    "models/heroes/gumi-jukjangri-pagoda.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.281699693,
+    36.248557992
+  ],
+  "notes": "Unplaced original Blender geometry in meters, +Y up and centered at Y=0. The KHS size fields give 7070 depth and 10720 height without unit labels (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1113701300000&ctptUid=13898859666454200065). Interpreted as millimeters, with estimated width equal to depth. The resulting bounds are 7.07 x 10.72 x 7.07 m. KHS prose and the Academy give about 10 m, and the dimensional datum for the difference is unresolved. Individual course heights, roof spans, upper-story step counts, niche depth and joints are estimates. The Academy records six underside and seven upper steps on the first roof and a south-facing niche (https://encykorea.aks.ac.kr/Article/E0028756). A Blender approach render of the reimported GLB was compared with the 2015 KHS photograph (https://www.heritage.go.kr/unisearch/images/national_treasure/thumb/2021070710384302.JPG). A revised reimport and matched south oblique show the projecting jambs, head and raised sill in the 2015 KHS and Academy archival views (https://devin.aks.ac.kr/image/473afa3f-1a90-4fa7-9e01-92b79c3ef632?preset=orig). The Academy and provincial record describe square and rounded moldings (https://www.gb.go.kr/Main/support/page.do?cmd=2&id=000032&mnu_uid=15593). Modeled clear opening about 0.66 x 0.97 m and maximum projection about 0.075 m are visual estimates. Reimported Blender ray checks verified the four projected edges, three clear opening samples, the solid opposite face and thirteen first-roof treads. The courtyard render retains the five-roof silhouette and two-level pedestal. Focused validation passed at 101312 bytes, 1596 triangles, one draw call and zero textures. The designation map pin [128.281699693, 36.248557992] is a provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113701300000). Local +Z faces the niche. Confirm footing center, actual bearing, grade and clearance before placement. The carved surround is simplified. Hinge sockets, drainage grooves and wear are omitted. See audit/regional-landmarks/gumi-jukjangri-pagoda.md."
+}

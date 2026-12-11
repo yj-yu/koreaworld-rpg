@@ -1,0 +1,13 @@
+{
+  "id": "gimje-geumsansa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda of Geumsansa Temple, Gimje (김제 금산사 오층석탑)",
+  "files": ["models/heroes/gimje-geumsansa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.053868, 35.723437],
+  "notes": "Original Blender geometry in meters with a centered base at Y=0. The Academy of Korean Studies gives 7.2 m overall and describes the two-tier stylobate, three low corbel courses beneath each roof and oversized crown (https://encykorea.aks.ac.kr/Article/E0007810). The model uses that published height. The 3.55 m square footprint and individual course, roof and finial dimensions are visual estimates. Blender renders of the reimported GLB check the west silhouette and the three corbel steps and stylobate masonry against the 2015 Korea Heritage Service west photograph (https://www.heritage.go.kr/unisearch/images/treasure/thumb/2021051108493202.jpg) and Steve46814's 2007 oblique photograph (https://commons.wikimedia.org/wiki/File:Korea-Gimje-Geumsansa_Ocheung_Seoktap_4154-07.JPG). The first roof now uses two stones with a modeled joint across the west eave and three soffit courses, based on the Academy construction account and the full-resolution 2015 west photograph (https://www.heritage.go.kr/unisearch/images/treasure/2021051108493202.jpg). The 12 mm nominal joint width and opposite exit are estimates. Matched Blender detail renders and rays through the reimported GLB checked the seam and stone on both sides. The revised west render checks the overall silhouette. The focused asset check passed at 1,209,452 bytes, 18,352 triangles, one draw call and zero images. Fine finial carving and stone weathering remain simplified. The origin is the provisional WGS84 landmark pin from the Korea Heritage Service record (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123500250000). Local +Z is the reference-facing side for the west preview. Confirm the stone base center, true bearing and terrace elevation before placement. See audit/regional-landmarks/gimje-geumsansa-pagoda.md."
+}

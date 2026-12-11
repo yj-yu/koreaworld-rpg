@@ -1,0 +1,18 @@
+{
+  "id": "yeongju-buseoksa-stone-lantern",
+  "kind": "landmark",
+  "name": "Stone Lantern at Muryangsujeon Hall of Buseoksa Temple, Yeongju (영주 부석사 무량수전 앞 석등)",
+  "files": [
+    "models/heroes/yeongju-buseoksa-stone-lantern.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.687452,
+    36.998805
+  ],
+  "notes": "Original Blender geometry of the Buseoksa lantern in front of Muryangsujeon Hall. The Korea Heritage Service monument record gives the provisional WGS84 locator [128.687452, 36.998805] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113700170000). The Academy publishes a 2.97 m height and records two ansang panels per face on the square base stone (https://encykorea.aks.ac.kr/Article/E0024300). The 31 March 2012 courtyard photograph by Jjw (https://commons.wikimedia.org/wiki/File:Stone_lantern_at_Muryangsujeon.jpg) and KBB lower-stone photo credited to the national heritage portal (https://kbbtv.co.kr/35/31?page=8) informed the silhouette and the low panels with rounded shoulders. The 1.17 m square footing, 0.15 x 0.39 m windows and approximately 0.44 x 0.07 m panels with 0.013 m insets are visual estimates. Blender reimport renders checked the full silhouette and paired recesses. BVH rays verified three points in each of the eight recesses as well as the solid margins and center strips. The focused check passed at 252,972 bytes, 3,660 triangles, one draw call, zero textures and zero warnings. The centered base is at Y=0 in meters with Y up and a window on local +Z. Exact carving profiles, shutter holes, weathering, footing center, courtyard grade and true bearing remain unresolved. The asset is unplaced. See audit/regional-landmarks/yeongju-buseoksa-stone-lantern.md."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "okcheon-yongamsa-twin-pagodas",
+  "kind": "landmark",
+  "name": "East and West Three-story Stone Pagodas of Yongamsa Temple, Okcheon (옥천 용암사 동서 삼층석탑)",
+  "files": ["models/heroes/okcheon-yongamsa-twin-pagodas.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.564223954755, 36.2598244963343],
+  "notes": "Original Blender geometry of Treasure 1338 on the knoll north of Yongamsa's main hall. Provisional WGS84 locator [127.564223954755, 36.2598244963343] from the KHS designation map (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123313380000). The Academy publishes heights of 4.30 m east and 4.10 m west and documents the double pedestals, unusually tall first stories with corner pilasters, shallow roof taper, and three surviving finial elements (https://encykorea.aks.ac.kr/Article/E0038803). Estimated 3.10 m spacing, 2.05 m east footing, and 1.37/1.31/1.24 m east eave spans. The NRICH summary lists an unassigned 5.75 m height (https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=345). Reimported Blender renders compared the standing silhouette and stonework to the Academy oblique. Ray checks confirmed both heights, six eave spans and corner lifts, first-story pilasters and lower-cap seam relief. Meters, +Y up at the shared model footing plane, origin halfway between tower axes and +Z facing the modeled approach. Unplaced pending survey confirmation of origin, pair bearing, footing elevations and gap. Finials, repairs, seams and weathering are simplified. See audit/regional-landmarks/okcheon-yongamsa-twin-pagodas.md."
+}

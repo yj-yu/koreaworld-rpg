@@ -1,0 +1,13 @@
+{
+  "id": "suncheon-seonamsa-east-pagoda",
+  "kind": "landmark",
+  "name": "East Three-story Stone Pagoda of Seonamsa Temple, Suncheon (순천 선암사 동 삼층석탑)",
+  "files": ["models/heroes/suncheon-seonamsa-east-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.331204443346, 34.9964273194268],
+  "notes": "Original Blender geometry for the east pagoda in the Daeungjeon courtyard at Seonamsa, Suncheon. The Korea Heritage Service map locator [127.331204443346, 34.9964273194268] is for the pair and is provisional for this asset (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123603950000&pageNo=1_1_1_1). The Academy describes the two-tier pedestal, four soffit courses per roof, and the pair's nominal height of 4.7 m, used as the scale anchor (https://encykorea.aks.ac.kr/Article/E0028794). The 2.92 m square base, 1.78/1.43/1.22 m eave spans, tier heights, eave lift, weathering and finial profile are modeling estimates. The 2015 Academy front and KHS southwest photographs were compared with the export silhouette, and Blender reimport checked twelve eave spans, forty-eight soffit course depths, two-step roof seats and both pedestal tiers (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13921921849344500012&ctptNo=1123603950000&ctptUid=13898859669651200332). Meters, +Y up, centered base at Y=0 and local +Z toward the modeled approach. Unplaced pending confirmation of the east tower's footing center, grade and true bearing. See audit/regional-landmarks/suncheon-seonamsa-east-pagoda.md."
+}

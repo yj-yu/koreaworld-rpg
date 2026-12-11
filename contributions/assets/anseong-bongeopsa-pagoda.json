@@ -1,0 +1,13 @@
+{
+  "id": "anseong-bongeopsa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda at Bongeopsa Temple Site, Anseong (안성 봉업사지 오층석탑)",
+  "files": ["models/heroes/anseong-bongeopsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.430766189259, 37.0784498584666],
+  "notes": "Original Blender geometry for the standing pagoda at Juksan-ri 148-5. The Korea Heritage Service designation page supplies the provisional WGS84 locator in longitude-latitude order and a 2015 front photograph (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123104350000). The KHS digital catalogue gives 6.00 m height and a 2.31 m longitudinal dimension, used here as the nominal depth (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123104350000&ctptUid=13898859669885200351). The 2.43 m transverse width, course sizes, recess depth, roof curves and stone joints are estimates or simplifications. Blender checked the reimported model against the 2015 front view and the Academy oblique (https://encykorea.aks.ac.kr/Article/E0034818), including the five diminishing eaves, five soffit steps per roof and recessed south niche. GLB bounds are 2.43 x 6.00 x 2.31 m in X/Y/Z order, with +Y up, the footing centered at Y=0 and the niche facing local +Z. Unplaced pending verification of the footing center, grade and true bearing. See audit/regional-landmarks/anseong-bongeopsa-pagoda.md."
+}

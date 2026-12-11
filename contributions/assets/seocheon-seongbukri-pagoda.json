@@ -1,0 +1,13 @@
+{
+  "id": "seocheon-seongbukri-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda in Seongbuk-ri, Seocheon (서천 성북리 오층석탑)",
+  "files": ["models/heroes/seocheon-seongbukri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.598637694712, 36.1473872652323],
+  "notes": "Original Blender geometry for the surviving pagoda at 182-1 Seongbuk-ri, Biin-myeon. The Korea Heritage Service designation provides the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123402240000). The Academy of Korean Studies reports a height of 6.2 m and describes four surviving roof stones, separate first-body corner posts and wall slabs, and a two-stage first-roof bearing (https://encykorea.aks.ac.kr/Article/E0025222). The heritage front photograph (https://www.heritage.go.kr/unisearch/images/treasure/1617638.jpg) and the photograph published with the November 2020 conservation report (https://www.ccnnews.co.kr/news/articleView.html?idxno=199097) inform the surviving silhouette. The 2.62 m square footing, 2.91/2.25/1.74/0.86 m eave widths, individual heights, corner rise and stone joints are visual estimates. Front and close oblique renders of the reimported GLB were compared with the reference evidence. Ray checks verified the four diminishing, upturned eaves, first-body post projection, and two jointed bearing courses on all four faces. The model uses meters, +Y up, a centered ground origin and local +Z toward the comparison approach. Exact bearing, grade, foundation center, concealed joints and upper crown details remain uncertain. The asset remains unplaced. See audit/regional-landmarks/seocheon-seongbukri-pagoda.md."
+}

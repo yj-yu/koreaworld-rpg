@@ -1,0 +1,13 @@
+{
+  "id": "yeoju-silleuksa-brick-pagoda",
+  "kind": "landmark",
+  "name": "Multi-story Brick Pagoda of Silleuksa Temple, Yeoju (여주 신륵사 다층전탑)",
+  "files": ["models/heroes/yeoju-silleuksa-brick-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.662231449411, 37.2971187137826],
+  "notes": "Original Blender geometry for Treasure 226 on the rock bluff southeast of the main Silleuksa precinct. The Korea Heritage Service designation supplies the provisional WGS84 locator and a 2015 front photograph (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123102260000). The Academy of Korean Studies gives an approximate 9.4 m height, seven granite courses and six narrow brick roofs with 2/2/2/1/1/1 soffit courses and 4/2/2/2/2/2 upper steps (https://encykorea.aks.ac.kr/Article/E0032893). The Gyeonggi Cultural Foundation describes the centered granite projections on all four faces (https://gjicp.ggcf.kr/mediaObjects/431). The 2015 KHS front view and July 2021 photograph (https://commons.wikimedia.org/wiki/File:Multi-story_Brick_Pagoda_of_Silleuksa_Temple_1.jpg) guided the overall proportions. The 4.90 m plan envelope, individual spans, course heights, brick bonding and crown dimensions are estimates. Two reimported Blender renders checked the narrowing silhouette and projecting base stones. Ray checks verified four projections, six roof profiles, a centered Y=0 base and a 9.40 m total height. The GLB uses meters and +Y up, with local +Z at the photographed stair approach. The asset is unplaced pending verification of the exact foundation center, terrain grade and bearing. Individual historic relief bricks, incisions and crown fittings are unresolved. See audit/regional-landmarks/yeoju-silleuksa-brick-pagoda.md."
+}

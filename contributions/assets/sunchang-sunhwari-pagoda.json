@@ -1,0 +1,13 @@
+{
+  "id": "sunchang-sunhwari-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Sunhwa-ri, Sunchang (순창 순화리 삼층석탑)",
+  "files": ["models/heroes/sunchang-sunhwari-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.133728432637, 35.3777872155395],
+  "notes": "Original Blender geometry of the standing stone pagoda in the courtyard of Sunchang Girls' Middle School, 295-11 Jangnyu-ro. The Korea Heritage Service designation map supplies this provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113500260000). The Academy reports 5.80 m overall, approximately 1.50 m to the buried footing, a 0.66 m pedestal body, a 2.11 to 2.15 m wide and 0.11 m thick upper pedestal cap, a 0.91 m first body and a 1.84 to 1.91 m first eave (https://encykorea.aks.ac.kr/Article/E0032007). The 4.30 m exposed height is a modeling estimate based on those figures and courtyard views. The published height datum is ambiguous. Upper roof dimensions, exposed footing and crown proportions, relief depths and eave curvature are estimates. Blender renders were compared with the KHS representative photo, the January 2012 oblique by Eggmoon (https://commons.wikimedia.org/wiki/File:Three-story_Stone_Pagoda_at_Sunhwa-ri_in_Sunchang,_Korea_01.jpg) and the Sunchang County photo story published in 2023 (https://www.welfarehello.com/community/hometownNews/%EC%88%9C%EC%B0%BD-%EC%88%9C%ED%99%94%EB%A6%AC-%EC%82%BC%EC%B8%B5%EC%84%9D%ED%83%91%EA%B3%BC-%EC%88%9C%EC%B0%BD-%EA%B0%9D%EC%82%AC--a54197cc-6432-4180-8ec4-abc79a3dc5aa). Reimported GLB checks verified the three narrowing eaves, five soffit steps on all roof faces, and the pedestal and body pilaster relief. The asset uses meters, +Y up and a centered Y=0 surface origin. It remains unplaced pending footing center, grade, lean and true bearing validation. See audit/regional-landmarks/sunchang-sunhwari-pagoda.md."
+}

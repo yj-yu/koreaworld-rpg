@@ -1,0 +1,13 @@
+{
+  "id": "hanam-dongsa-three-story-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Dongsa Temple Site, Hanam (하남 동사지 삼층석탑)",
+  "files": ["models/heroes/hanam-dongsa-three-story-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.18591287, 37.51694352],
+  "notes": "Original Blender geometry for the standing three-story pagoda east of the five-story pagoda in Chungung-dong. Provisional WGS84 locator from the KHS designation map: [127.18591287, 37.51694352] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123100130000). Published nominal height 3.60 m from Hanam City (https://www.hanam.go.kr/www/contents.do?key=3344) and the Academy of Korean Studies, which documents the 5/5/4 roof-support courses and missing finial (https://encykorea.aks.ac.kr/Article/E0005294). Estimated square base 2.40 m and diminishing eave spans 1.78/1.48/1.23 m. Compared reimported Blender approach and soffit renders to dated public obliques (https://commons.wikimedia.org/wiki/Category:Three-story_Stone_Pagoda_at_Dongsa_Temple_site_in_Hanam). Geometry checks verified centered bounds, eave spans and corner lift, 56 face-level course depths and pilaster relief. Meters, +Y up, centered footing at Y=0 and local +Z facing the modeled approach. Unplaced pending confirmation of the footing center, grade and true bearing. Buried carving, damage contours, stone seams and weathering are omitted or simplified. See audit/regional-landmarks/hanam-dongsa-three-story-pagoda.md."
+}

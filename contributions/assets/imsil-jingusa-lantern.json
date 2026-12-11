@@ -1,0 +1,13 @@
+{
+  "id": "imsil-jingusa-lantern",
+  "kind": "landmark",
+  "name": "Stone Lantern at Jingusa Temple Site, Imsil (임실 진구사지 석등)",
+  "files": ["models/heroes/imsil-jingusa-lantern.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.210446, 35.634179],
+  "notes": "Original unplaced Blender model of the lantern at Yongam-ri 187-1. The provisional WGS84 origin is the rounded KHS designation map locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123502670000). Ground is Y=0 at the footing center in meters, +Y is up, and local +Z points out through a chamber face. The Academy and Korea Tourism Organization report 5.18 m, used for the asset (https://encykorea.aks.ac.kr/Article/E0047534 and https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=418e0c7a-8cb6-4105-a1b9-03613d0f79a0). The KHS digital register lists 5360 for height and 2980 for depth without visible units or measurement endpoints (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123502670000&ctptUid=13898859668889200268). The 2.73 m axis-aligned footprint, 2.50 m roof corner span and section dimensions are visual estimates. A May 2022 approach and low oblique show the drum shaft, octagonal chamber and upturned corner flowers (https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0002837799). Blender renders and reimport ray checks verified the silhouette, eight open windows and eight projecting roof flowers. Lotus and stone carving are simplified. Exact footing center, grade, dimensional endpoints and face azimuth remain to be verified before placement. See audit/regional-landmarks/imsil-jingusa-lantern.md."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "danyang-hyangsan-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Hyangsan-ri, Danyang (단양 향산리 삼층석탑)",
+  "files": ["models/heroes/danyang-hyangsan-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.417768, 37.054234],
+  "notes": "Original Blender geometry in meters with +Y up and a footing-centered Y=0 origin. The Academy of Korean Studies records the 4.05 m total height and 0.26 x 0.40 m carved false door (https://encykorea.aks.ac.kr/Article/E0013636). The 2.30 m square footing, individual stone spans, eave lift and depth of the carved frame are modeling estimates. Southeast and south-detail renders of the reimported GLB were checked against the Korea Heritage Service survey archive (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502689573522315) for the two-tier base, three diminishing roofs with four soffit steps each, and the double-framed south false door. Stone weathering and masonry joints are simplified. The origin uses the provisional designation map locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123304050000). Local +Z faces the documented south relief. Asset remains unplaced pending confirmation of the exact footing center, true bearing and grade. See audit/regional-landmarks/danyang-hyangsan-pagoda.md."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "hapcheon-haeinsa-gilsang-pagoda",
+  "kind": "landmark",
+  "name": "Gilsang Pagoda of Haeinsa Temple, Hapcheon (합천 해인사 길상탑)",
+  "files": ["models/heroes/hapcheon-haeinsa-gilsang-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.096533, 35.79918],
+  "notes": "Original Blender geometry in meters with a centered Y-up ground origin. The Korea Heritage Service designation map supplies the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123812420000). The Haeinsa Museum confirms the roadside site before Iljumun (https://haeinsamuseum.kr/relics/36?sca=%ED%95%B4%EC%9D%B8%EC%82%AC). The 2017 stone pagoda survey provides the 3.325 m section height, approximately 2.420 m footing span, and measured eave ranges of 1.117 to 1.127 m, 0.902 to 0.910 m and 0.715 to 0.731 m (https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=8263&menuIdx=1046, printed pp. 227 to 231 and 246). The model regularizes side-to-side measurements, roof curves, foundation joints, surface wear and the replacement crown. Blender reimport checks verified the bounds, five distinct soffit ledges and outer eave on opposite faces of each roof, and shallow central pilasters on both plinth courses. Local +Z is the review face. The asset remains unplaced pending validation of the exact footing center, face azimuth and grade. See audit/regional-landmarks/hapcheon-haeinsa-gilsang-pagoda.md."
+}

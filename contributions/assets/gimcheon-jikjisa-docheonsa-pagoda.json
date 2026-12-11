@@ -1,0 +1,13 @@
+{
+  "id": "gimcheon-jikjisa-docheonsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda from Docheonsa Temple Site at Jikjisa, Gimcheon (문경 도천사지 삼층석탑)",
+  "files": ["models/heroes/gimcheon-jikjisa-docheonsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.003297442394, 36.1168703793494],
+  "notes": "Original Blender geometry for Treasure 607 in front of Birojeon at Jikjisa, Gimcheon. The Korea Heritage Service designation supplies the provisional WGS84 locator [128.003297442394, 36.1168703793494] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123706070000&pageNo=1_1_1_1). The Academy of Korean Studies reports a nominal 5.3 m height and five soffit courses beneath each of the three roofs (https://encykorea.aks.ac.kr/Article/E0054543). The 2.23 m base, 1.23/1.04/0.83 m eave spans, tier heights and restored crown profiles are visual estimates from the 2015 Korea Heritage Service reference set (https://www.kogl.or.kr/recommend/recommendDivView.do?division=img&recommendIdx=984). Blender approach and soffit renders were compared with front and oblique references. Reimported geometry passed bounds, 12 eave spans, 60 soffit depths and pedestal/body relief checks. Meters, +Y up, centered footing at Y=0 with local +Z facing the modeled approach. Unplaced pending verification of the footing center, courtyard grade and true bearing. Stone joints, weathering and finial carving are simplified. See audit/regional-landmarks/gimcheon-jikjisa-docheonsa-pagoda.md."
+}

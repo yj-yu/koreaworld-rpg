@@ -1,0 +1,18 @@
+{
+  "id": "muju-hanpungnu",
+  "kind": "landmark",
+  "name": "Hanpungnu Pavilion, Muju (무주 한풍루)",
+  "files": [
+    "models/heroes/muju-hanpungnu.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.662294,
+    36.00394
+  ],
+  "notes": "Unplaced original Blender exterior of Treasure 2129 at its current Jinam Park site, 326-5 Hanpungnu-ro, Muju-eup. WGS84 [127.662294, 36.003940] is the provisional Korea Heritage Service map locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123521290000). The KHS record documents the 1971 relocation, three-by-two upper bays, double eaves, two-tier column brackets and hip-and-gable roof (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123521290000&ctptUid=13898859704420503299). The Academy records three-by-four lower bays and three-by-two upper bays (https://encykorea.aks.ac.kr/Article/E0019258). KHS publishes 155 square meters of designated area. Building dimensions are estimates: 13.70 x 7.60 x 9.97 m overall (X/Y/Z), 9.10 x 6.10 m outer post grid and 2.34 m upper deck height. Ground centered at Y=0, meters, +Y up, with +Z toward the 2021 designation-photo approach. Compared the reimported GLB front and low oblique renders against the KHS views. Blender rays verified post lines on both levels, the open undercroft, center-to-end ridge rise, paired bracket projections and pierced low railing. Focused validation passed at 1323128 bytes, 25380 triangles, one draw call and zero images. Profiles, internal framing and stairs, colors and decorative carving are simplified estimates, and plaque lettering is omitted. Confirm pad center, absolute bearing and grade before placement. See audit/regional-landmarks/muju-hanpungnu.md."
+}

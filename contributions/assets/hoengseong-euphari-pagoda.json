@@ -1,0 +1,13 @@
+{
+  "id": "hoengseong-euphari-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Euphari, Hoengseong (횡성 읍하리 삼층석탑)",
+  "files": ["models/heroes/hoengseong-euphari-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.985318933995, 37.4922806365779],
+  "notes": "Original Blender geometry for the surviving pagoda in Hoengseong's March First Park, modeled in meters with +Y up, Y=0 at the lowest body and +Z toward the modeled approach. The KHS designation map point is a provisional WGS84 origin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113200230000). The Academy and Hoengseong Cultural Center report 2.20 m overall (https://encykorea.aks.ac.kr/Article/E0043066, https://hs-culture.or.kr/board/board.php?b_id=hsculture). KHS records four support courses per roof, no surviving pedestal or finial, and a roughly 0.06 m crown opening (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=2113200230000&ctptUid=13898859688688401955). Eave widths of 1.21/1.07/0.88 m, height splits, profiles, 0.035 m socket depth and finish are estimates. Compared the diminishing three-roof silhouette and exposed lowest body to public obliques. Reimported Blender geometry verified the bounds, eave spans, pilaster relief, four soffit courses per roof, corner lift and recessed socket. Unplaced pending survey of the actual center, grade and bearing. Shelter chronology and photographic capture dates remain unresolved. See audit/regional-landmarks/hoengseong-euphari-pagoda.md."
+}

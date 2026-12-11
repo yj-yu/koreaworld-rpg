@@ -1,0 +1,13 @@
+{
+  "id": "yeonggwang-sincheonri-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Sincheon-ri, Yeonggwang (영광 신천리 삼층석탑)",
+  "files": ["models/heroes/yeonggwang-sincheonri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.527874, 35.252298],
+  "notes": "Original unplaced Blender geometry in meters, +Y up, with the footing center at Y=0 and local +Z facing the visitor side shown in the dated photographs. The coordinates are the provisional WGS84 Korea Heritage Service designation locator for Sincheon-ri 1226 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123605040000). The site sign photographed March 1, 2026 gives 3.50 m and the same photo set shows the exposed two-level pedestal, tall first body, three shrinking roofs and rounded crown (https://sajin365.net/m/3425). The Academy reports 4.18 m, with endpoints unresolved, and body heights of 0.62 m and 0.175 m for the first two stories. It documents four roof corbel steps and two lower versus one upper center pilaster per face (https://encykorea.aks.ac.kr/Article/E0037217). The export uses the sign's 3.50 m as model ground-to-tip and the Academy's two body heights. The square 1.94 m footing, eave spans of 0.91, 0.82 and 0.73 m, cap profiles and other dimensions are estimates. Blender oblique and soffit renders and reimported GLB ray checks verified the silhouette, four corbel courses per roof and pedestal pilaster pattern. Footing center, site grade, face bearing and the reason for the conflicting overall height figures remain unverified. See audit/regional-landmarks/yeonggwang-sincheonri-pagoda.md."
+}

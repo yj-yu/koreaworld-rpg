@@ -1,6 +1,6 @@
 """Build an original exterior shell. Run with Blender in background mode."""
 
-from math import cos, pi
+from math import atan2, cos, hypot, pi, sin
 from pathlib import Path
 from random import Random
 
@@ -42,6 +42,56 @@ class Masonry:
 
     def box(self, x, y, width, depth, bottom, top, color):
         self.rings(((bottom, width, depth), (top, width, depth)), color, (x, y))
+
+    def relief_lobe(self, start, end, radius, surface, depth):
+        """Build a shallow convex carving along an axis in the south face."""
+        dx, dz = end[0] - start[0], end[1] - start[1]
+        angle = atan2(dz, dx)
+        cx, cz = (start[0] + end[0]) / 2, (start[1] + end[1]) / 2
+        length = hypot(dx, dz) / 2
+        loops = []
+        for scale, lift in ((1, 0), (0.78, 0.70), (0.40, 0.96)):
+            loop = []
+            for i in range(10):
+                theta = i * pi / 5
+                u, v = length * cos(theta) * scale, radius * sin(theta) * scale
+                loop.append((cx + u * cos(angle) - v * sin(angle),
+                             surface - depth * lift,
+                             cz + u * sin(angle) + v * cos(angle)))
+            loops.append(loop)
+        for lower, upper in zip(loops, loops[1:]):
+            for i in range(10):
+                j = (i + 1) % 10
+                self.face((lower[i], lower[j], upper[j], upper[i]), STONE)
+        self.face(loops[-1], STONE)
+
+    def guardian_panel(self, width, low, high):
+        face = -width / 2
+        surface = face + 0.067
+        self.box(0, surface + 0.026, 0.79, 0.064, low + 0.005, high - 0.005, STONE)
+        for side in (-1, 1):
+            self.box(side * 0.354, face + 0.027, 0.080, 0.081, low, high, STONE)
+            self.box(side * 0.298, face + 0.041, 0.035, 0.064, low + 0.085, high, STONE)
+        self.box(0, face + 0.024, 0.63, 0.086, low + 0.005, low + 0.115, STONE)
+
+        # Paired standing forms with separate heads, torsos and bent limbs.
+        # The pose and depth are illustrative; no photographic surface is used.
+        forms = (
+            ((0, .49), (0, .63), .051, .057),
+            ((-.018, .27), (.012, .53), .086, .051),
+            ((-.061, .16), (-.015, .34), .045, .050),
+            ((.090, .15), (.015, .34), .046, .049),
+            ((-.130, .45), (-.044, .49), .043, .053),
+            ((-.128, .45), (-.120, .32), .029, .041),
+            ((.055, .49), (.128, .39), .039, .044),
+            ((.128, .39), (.091, .35), .031, .052),
+        )
+        for side, center in ((1, -.157), (-1, .151)):
+            lift = 0.015 if side == -1 else 0
+            for start, end, radius, depth in forms:
+                self.relief_lobe((center + side * start[0], low + start[1] + lift),
+                                 (center + side * end[0], low + end[1] + lift),
+                                 radius, surface - 0.006, depth)
 
     @staticmethod
     def point(side, along, outward, height):
@@ -111,11 +161,14 @@ class Masonry:
             self.box(0, face_y, 0.76, 0.18, low, sill, STONE)
             self.box(0, face_y, 0.76, 0.16, sill + 0.47, high, STONE)
         elif level in (1, 2):
-            # The AKS record describes two-course niches. The south face on
-            # tier two gets the plain relief slab instead.
+            # The AKS record describes two-course niches on the other faces.
             sides = (1, 2, 3) if level == 1 else (0,)
             openings = {side: (-0.08, 0.08, bottom + 4 * 0.066, bottom + 6 * 0.066)
                         for side in sides}
+            if level == 1:
+                low, high = bottom + 0.066, bottom + 13 * 0.066
+                openings[0] = (-0.40, 0.40, low, high)
+                self.guardian_panel(width, low, high)
         self.recessed_walls(width, bottom, top, openings)
         for row in range(rows):
             self.course(width, bottom + row * 0.066, bottom + (row + 1) * 0.066,
@@ -185,9 +238,6 @@ def main():
     z = 0.42
     for index, (width, rows, steps, rise, upper) in enumerate(levels):
         z = pagoda.body(index, width, z, rows)
-        if index == 1:
-            # Plain inset-face proxy for the documented southern relief slab.
-            pagoda.box(0, -width / 2 - 0.008, 0.51, 0.027, z - 0.77, z - 0.24, STONE)
         z = pagoda.roof(width, upper, z, steps, rise)
 
     # Low surviving cap. The earlier finial is absent in the exterior references.

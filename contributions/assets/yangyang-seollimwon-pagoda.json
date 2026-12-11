@@ -1,0 +1,13 @@
+{
+  "id": "yangyang-seollimwon-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Seollimwon Temple Site, Yangyang (양양 선림원지 삼층석탑)",
+  "files": ["models/heroes/yangyang-seollimwon-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.5162706, 37.9444976],
+  "notes": "Original Blender geometry of the restored granite pagoda at Hwang-i-ri 424, Seo-myeon, Yangyang. The KHS designation map supplies the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123204440000). KHS and the Academy document the 4.10 m height, and the Academy locates the pagoda about 6.5 m south of the former main hall (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123204440000&ctptUid=13898859669951200356 and https://encykorea.aks.ac.kr/Article/E0028679). The 2.52 m square footing, tier heights, roof widths, corner lift and relief depth are visual estimates from the KHS survey photo set (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502687322521114&ctptNo=1123204440000&ctptUid=13898859669951200356). Two Blender renders of the reimported GLB were compared with the archived south elevation and pedestal detail, and ray checks verified 60 soffit samples across the three roofs and all eight raised panels. The paired figure relief is simplified, and stone joints, corner bell holes and present conservation condition remain unresolved at this detail. Meters, +Y up, centered base at Y=0. Local +Z is the south review face. The exact footing center, grade and true bearing remain unverified and the asset stays unplaced. See audit/regional-landmarks/yangyang-seollimwon-pagoda.md."
+}

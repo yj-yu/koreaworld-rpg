@@ -1,0 +1,18 @@
+{
+  "id": "tongyeong-sebyeonggwan",
+  "kind": "landmark",
+  "name": "Sebyeonggwan Hall, Tongyeong (통영 세병관)",
+  "files": [
+    "models/heroes/tongyeong-sebyeonggwan.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.423095,
+    34.84775
+  ],
+  "notes": "Original Blender hall in meters with +Y up, ground at Y=0, and the central hall footprint as model origin. Local +Z faces the entry courtyard. Korea Heritage Service identifies the current hall at 27 Sebyeong-ro, Tongyeong and gives the provisional WGS84 locator [128.423095, 34.847750] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113803050000). OpenStreetMap node 5065236976 independently locates the hall about 2.3 m away (https://www.openstreetmap.org/node/5065236976). The Korean heritage guide documents a single-story nine-by-five-bay hip-and-gable hall, nine purlins in the historical framing and a raised inner platform across the central three bays (https://www.heritage.go.kr/heri/cul/culGuidePostDetail.do?ccbaCpno=1113803050000&ccgbGbtype=UNI). Hyun-Min Jeong's 2014 field article reports a building width of 39.493 m and height of 13.966 m (https://en.hyunmin.org/13). The modeled envelope of 39.64 m wide by 13.70 m high by 24.13 m deep, column centerlines, bracket dimensions, platform and skirt proportions are photo-guided estimates. The Academy account describes two projecting bracket arms and a bearing block above the column (https://encykorea.aks.ac.kr/Article/E0029803). The KHS archive provides close bracket and raised-platform views (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502670188512153&ctptNo=1113803050000&ctptUid=13898859666687200084). The courtyard and oblique Blender renders were checked against public photographs. Ray casts on the reimported GLB checked the eave upturn, nine front bays and five side bays, two projecting arms at each front post and 24 skirt openings. The KHS signboard-location plan dimensions the perimeter axes at about 33.98 by 17.1 m and shows 28 perimeter pillars, two internal rows of eight, and a shorter rear internal row of six (https://digital.khs.go.kr/recommend/partRecordDetail.do?ctptNo=1113803050000&ichaccessoriesUid=13905501600410100130). The model fits this row pattern within its existing 33.60 by 18.00 m perimeter axes. A 2002 rear interior photo shows the raised central deck and the rear aisle (https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984449977146421509&type=T). Blender checks on the revised export sampled all 50 post axes, the clear gaps and the courtyard roof profile, and renders were compared with KHS courtyard and rear interior photographs. Focused validation passed at 1145020 bytes, 36044 triangles, one draw call and zero textures. Post heights, sections, deck levels, joinery and paint remain simplified. The suspended rear panels and board lettering are omitted. The asset remains unplaced pending georeferenced footprint, true bearing, grade and access clearance checks. See audit/regional-landmarks/tongyeong-sebyeonggwan.md."
+}

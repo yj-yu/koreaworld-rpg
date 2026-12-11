@@ -108,12 +108,45 @@ def recess(obj, center, dimensions):
     bevel.width = .023
     bevel.segments = 3
     bpy.ops.object.modifier_apply(modifier=bevel.name)
+    subtract(obj, cutter)
+
+
+def subtract(obj, cutter):
     bpy.context.view_layer.objects.active = obj
     modifier = obj.modifiers.new("carved-stone", "BOOLEAN")
     modifier.operation = "DIFFERENCE"
     modifier.object = cutter
     bpy.ops.object.modifier_apply(modifier=modifier.name)
     bpy.data.objects.remove(cutter, do_unlink=True)
+
+
+def plinth_panel(obj, offset, angle):
+    # A flat sill, rounded shoulders and three low crown lobes are visible
+    # in the 2018 elevations. The depth and regularized outline are estimates.
+    outline = [
+        (-.172, .276), (.172, .276), (.195, .284), (.220, .310),
+        (.228, .337), (.216, .360), (.188, .375), (.152, .371),
+        (.125, .389), (.095, .392), (.067, .382), (.034, .378),
+        (0, .394), (-.034, .378), (-.067, .382), (-.095, .392),
+        (-.125, .389), (-.152, .371), (-.188, .375), (-.216, .360),
+        (-.228, .337), (-.220, .310), (-.195, .284),
+    ]
+    vertices = [
+        ((x + offset) * cos(angle) + depth * sin(angle),
+         (x + offset) * sin(angle) - depth * cos(angle), height)
+        for depth in (.91, .79) for x, height in outline
+    ]
+    count = len(outline)
+    faces = [tuple(range(count)), tuple(reversed(range(count, 2 * count)))]
+    for i in range(count):
+        j = (i + 1) % count
+        faces.append((j, i, i + count, j + count))
+    mesh = bpy.data.meshes.new("lobed-panel-cutter")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    cutter = bpy.data.objects.new("lobed-panel-cutter", mesh)
+    bpy.context.collection.objects.link(cutter)
+    subtract(obj, cutter)
 
 
 def main():
@@ -133,10 +166,9 @@ def main():
             lotus_petal((index - 4.5) * .202, angle)
 
     lower = block("lower-plinth", .23, .48, 1.67)
-    for offset in (-.52, 0, .52):
-        for sign in (-1, 1):
-            recess(lower, (offset, sign * .84, .335), (.44, .10, .12))
-            recess(lower, (sign * .84, offset, .335), (.10, .44, .12))
+    for side in range(4):
+        for offset in (-.55, 0, .55):
+            plinth_panel(lower, offset, side * pi / 2)
     stone("lower-plinth-cap", [(.47, 1.98, 0), (.51, 2.008, 0),
                               (.60, 2.008, 0), (.65, 1.68, 0)])
     stone("upper-plinth-support", [(.64, 1.43, 0), (.73, 1.67, 0),

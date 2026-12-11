@@ -1,0 +1,18 @@
+{
+  "id": "uiryeong-bocheonsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Bocheonsa Temple Site, Uiryeong (의령 보천사지 삼층석탑)",
+  "files": [
+    "models/heroes/uiryeong-bocheonsa-pagoda.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.234263821251,
+    35.3097461566871
+  ],
+  "notes": "Original Blender geometry for Treasure 373 near the Suamsa entrance in Hari, Uiryeong. The KHS designation map supplies the provisional WGS84 longitude and latitude (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123803730000). The KHS digital catalogue lists a depth of 2.43 m and height of 4.34 m, both used for the model (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123803730000&ctptUid=13898859669485200318). The Academy gives 4.57 m and describes the pedestal assembly and five soffit courses (https://encykorea.aks.ac.kr/Article/E0023558). The measurement endpoints behind the height discrepancy are unresolved. Matching 2.43 m transverse width, 1.35/1.15/0.93 m eave spans, and component sizes are visual estimates. Public KHS and Academy photographs guided the taper, square finial base, corner lifts and pilasters. Blender renders and GLB reimport ray checks verified the silhouette, five courses per roof, lower-only central pilasters and a seam between the lower cap slabs. The Academy describes right-angle rebates engaging both adjoining base stones. The KHS oblique (https://www.heritage.go.kr/unisearch/images/treasure/1622535.jpg) and Academy side view show the exposed corner shoulders. Each support now has an estimated 45 mm outer lip and a 60 mm-deep seat. Blender reimport checks and two footing obliques verified the four seats and both arms of each lip. Hidden joinery and stone wear remain approximate. The focused validator passed at 479,896 bytes, 9,464 triangles, one draw call and zero textures. Export uses meters, +Y up and a base-centered Y=0 origin. Local +Z is the modeled approach face. Footing center, ground height and site azimuth require field or survey confirmation. Asset remains unplaced. See audit/regional-landmarks/uiryeong-bocheonsa-pagoda.md."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "haenam-bungmireugam-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Bungmireugam Hermitage of Daeheungsa Temple, Haenam (해남 대흥사 북미륵암 삼층석탑)",
+  "files": ["models/heroes/haenam-bungmireugam-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.63090217, 34.47482548],
+  "notes": "Original unplaced Blender geometry in meters, +Y up, centered at the footing at Y=0. The WGS84 origin is the provisional KHS designation pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123603010000). Local +Z faces the photographed visitor approach. The Academy construction account gives 4.00 m and documents a two-level pedestal, four first-story wall slabs and four, four and three soffit courses (https://encykorea.aks.ac.kr/Article/E0015286). The model uses 4.00 m ground-to-crown provisionally. Other catalogue heights have unresolved datums. The 2.20 m square footing, 1.40/1.14/0.91 m eave spans and stone profiles are estimates. The April 6, 2025 visit shows the pagoda beside the boulders at the hermitage (https://lovemountains.tistory.com/entry/두륜산전남-해남-고즈넉한-북미륵암과-동백숲길). Blender renders and reimported geometry checks verify the overall silhouette, diminishing eaves, slight corner lift and the 4/4/3 corbel sequence. Exact footing center, grade, bearing, measured spans and height datum remain unresolved. See audit/regional-landmarks/haenam-bungmireugam-pagoda.md."
+}

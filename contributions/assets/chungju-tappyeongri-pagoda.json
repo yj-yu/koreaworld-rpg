@@ -1,0 +1,18 @@
+{
+  "id": "chungju-tappyeongri-pagoda",
+  "kind": "landmark",
+  "name": "Seven-story Stone Pagoda in Tappyeong-ri, Chungju (충주 탑평리 칠층석탑)",
+  "files": [
+    "models/heroes/chungju-tappyeongri-pagoda.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.8666301,
+    37.0158885
+  ],
+  "notes": "Unplaced original Blender exterior in meters, +Y up, base centered at Y=0. The Korea Heritage Service record gives a height of 14.50 m and a depth of 5.50 m (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1113300060000&ctptUid=13898859665736200007). The model uses that depth for the footing and estimates its width as 5.50 m. Course heights, roof spans, corner lift, pilaster depths and the crown profiles are visual estimates. The Academy of Korean Studies documents the two-tier pedestal, seven roofs with five soffit steps each and the doubled crown blocks below the banded bowl and lotus (https://encykorea.aks.ac.kr/Article/E0053906). The revised roofs use thinner outer rims and a shallow outer slope that steepens near the seat, based on the 2013 KHS south elevation 1-2 (https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13903000672882000976&type=T) and the Academy close oblique (https://devin.aks.ac.kr/image/7ee51acd-4322-4484-ad27-d0efc56e45af?preset=page). Rim thickness and slope breaks are visual estimates. Matched Blender renders of the reimported GLBs were compared with the 2013 Academy mound approach and the close oblique. Ray casts verified 28 sloped face profiles and 140 soffit treads across seven roofs and four faces. Focused validation passed at 575572 bytes, 11312 triangles, one draw call and zero textures. The designation map gives provisional WGS84 [127.8666301, 37.0158885] in longitude-latitude order (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113300060000). The model ends at the stone footing and uses local +Z as the review face. Verify the footing center, mound grade, approach clearance and true bearing before placement. Stone joints and weathering are simplified. The Academy records bell holes, but the reviewed views do not establish the surviving tiers, corners or bore directions, so they remain omitted. See audit/regional-landmarks/chungju-tappyeongri-pagoda.md."
+}

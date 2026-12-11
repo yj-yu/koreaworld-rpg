@@ -1,0 +1,18 @@
+{
+  "id": "sancheong-beopgyesa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Beopgyesa Temple, Sancheong (산청 법계사 삼층석탑)",
+  "files": [
+    "models/heroes/sancheong-beopgyesa-pagoda.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.7361317,
+    35.3276225
+  ],
+  "notes": "Unplaced asset built from original Blender geometry. At Beopgyesa in Jungsan-ri, Sicheon-myeon, Sancheong, the Korea Heritage Service designation map gives provisional WGS84 longitude and latitude [127.7361317, 35.3276225] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123804730000). Published height is 2.50 m for the tower and 3.60 m for the natural pedestal, as corroborated by the Academy construction account and the on-site interpretation panel photographed on 2026-09-16 (https://encykorea.aks.ac.kr/Article/E0022618 and https://99sangk.tistory.com/10445). Rock plan, seam depth, roof widths of 1.36, 1.11 and 0.94 m, roof corner lift, tier divisions and finish are visually estimated. Blender 5.3 reimport and orthographic renders checked the full boulder and three-roof silhouette against the KHS representative image and the dated site's approaches. Geometry checks confirmed all three soffit courses on four faces of each roof, and the two stepped seats below the pilastered first body. The export is in meters with +Y up and the tower axis above the ground origin at Y=0. Bounds are 4.67 x 6.10 x 3.37 m. The focused validator passed at 702508 bytes, 15648 triangles, one draw call, zero images and zero warnings. Rock fissures and stone finish are simplified. Confirm the origin at the rock base, terrain grade, true bearing and approach clearance before placement. See audit/regional-landmarks/sancheong-beopgyesa-pagoda.md."
+}
