@@ -155,6 +155,10 @@ export function createNpcManager(
     const bldgs = [], xLo = tx * CS - 80, xHi = (tx + 1) * CS + 80, zLo = tz * CS - 80, zHi = (tz + 1) * CS + 80;
     n3((dx, dz) => { for (const b of coll.byChunk?.get(`${tx + dx},${tz + dz}`) || []) if (b.bx === undefined) bldgs.push(b); });
     for (const b of coll.extra || []) if (b.x1 >= xLo && b.x0 <= xHi && b.z1 >= zLo && b.z0 <= zHi) bldgs.push(b);
+    // 75 m 격자: 구간마다 수천 동을 다 훑지 않고 주변 칸만 본다(원래 순서로 정렬해 결과는 같다)
+    const BG = new Map(), bS = new Int32Array(bldgs.length), bc = v => floor(v / 75); let bSt = 0;
+    bldgs.forEach((b, i) => { for (let gx = bc(b.x0); gx <= bc(b.x1); gx++) for (let gz = bc(b.z0); gz <= bc(b.z1); gz++) { const q = gx * 65536 + gz, a = BG.get(q); a ? a.push(i) : BG.set(q, [i]); } });
+    const near = [];
     const chs = [];
     for (const w of streamer.roadWaysAround?.(mid(tx), mid(tz), 10) || []) {
       // 골목(5), 보행로(6): 보도 없이 길 전체가 보행 공간 (명동 같은 보행가). 길 가운데 양쪽 두 줄, 번화가(상업, 역세권)에서만
@@ -167,8 +171,11 @@ export function createNpcManager(
             const [mx, mz, my] = raw[raw.length >> 1];
             if (floor(mx / CS) === tx && floor(mz / CS) === tz) {
               let fb = 0, nb = 0, cv = 0, rc = 0, cc = 0;
-              for (const b of bldgs) {
-                const d = hy(max(0, b.x0 - mx, mx - b.x1), max(0, b.z0 - mz, mz - b.z1));
+              near.length = 0; bSt++;
+              for (let gx = bc(mx - 75); gx <= bc(mx + 75); gx++) for (let gz = bc(mz - 75); gz <= bc(mz + 75); gz++) for (const i of BG.get(gx * 65536 + gz) || []) if (bS[i] !== bSt) { bS[i] = bSt; near.push(i); }
+              near.sort((p, q) => p - q);
+              for (const i of near) {
+                const b = bldgs[i], ex = max(0, b.x0 - mx, mx - b.x1), ez = max(0, b.z0 - mz, mz - b.z1), d = sqrt(ex * ex + ez * ez);
                 if (d > 75) continue;
                 const gY = b.top - my > 16 ? heightAt((b.x0 + b.x1) * .5, (b.z0 + b.z1) * .5) : my;
                 if (b.top < my - 5 || gY > my + 12) continue;
