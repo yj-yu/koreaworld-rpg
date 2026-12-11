@@ -1,0 +1,13 @@
+{
+  "id": "damyang-gaeseonsa-lantern",
+  "kind": "landmark",
+  "name": "Stone Lantern at Gaeseonsa Temple Site, Damyang (담양 개선사지 석등)",
+  "files": ["models/heroes/damyang-gaeseonsa-lantern.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.98259802868, 35.1854857041315],
+  "notes": "Original Blender geometry of the lantern and its square footing at the registered Hakseon-ri site. The Korea Heritage Service provides the provisional WGS84 locator and representative photograph (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123601110000). The KHS digital register and Academy of Korean Studies report 3.50 m overall (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123601110000&ctptUid=13898859667738200171 and https://encykorea.aks.ac.kr/Article/E0001640). The conservation database lists 6.4 m with no shared measurement endpoints established, so the model uses the KHS and Academy figure. The Academy describes the short drum shaft, eight rectangular through-windows and sixteen-corner roof profile. National Research Institute of Cultural Heritage photographs from 2003 support the silhouette and window construction (https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=173). The estimated export bounds are 2.02 x 3.50 x 2.02 m. Footing width, component heights, apertures, roof lifts and relief depths are visual estimates. Petal carving, corner ornaments and cap damage are simplified. The inscription is omitted. Ground-centered in meters with +Y up and a chamber face normal toward local +Z. Blender reimport, approach and chamber renders, and ray checks verified overall height, all eight open windows, and closed sills and lintels. Focused validation passed with 6,324 triangles, one draw call and zero textures. The GLB remains unplaced pending a surveyed footing center, grade and true bearing. See audit/regional-landmarks/damyang-gaeseonsa-lantern.md."
+}
