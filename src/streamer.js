@@ -1178,9 +1178,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const { k, m, lod } = it; await workersReady;
     const ttx = Mf(m.tx / 2), ttz = Mf(m.tz / 2), tKey2 = terrainTileKey(ttx, ttz), ndx = m.tx & 1 ? 1 : -1, ndz = m.tz & 1 ? 1 : -1;
     // 근경 청크는 이웃 8칸 원본도 넘겨 청크 경계 교차로에서 보도 띠가 옆 청크 차로 위에 깔리지 않게 한다 (이웃은 어차피 중경 반경 안이라 곧 받는 파일)
-    const nbP = lod === 'near' && !m.kr ? Promise.all([-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => {
+    // 전국(kr) 청크도 같은 규칙: 이웃은 buildChunk 캐시(같은 매크로타일,벡터 타일)라 추가 내려받기가 거의 없다
+    const nbP = lod === 'near' ? Promise.all([-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => {
       const g = (a || b) && getMeta(m.tx + a, m.tz + b);
-      return g && !g[1].kr ? fetchRaw(g[0], g[1], !i).catch(() => null) : null;
+      return g ? fetchRaw(g[0], g[1], !i).catch(() => null) : null;
     }))) : null;
     const [raw, dr, dX, dZ, dXZ, sg] = await Promise.all([
       fetchRaw(k, m, !i), ...[[0, 0], [ndx, 0], [0, ndz], [ndx, ndz]].map(([a, b]) => fetchTRaw(ttx + a, ttz + b, !i)),
