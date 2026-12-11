@@ -2678,5 +2678,14 @@
 "T23 서울 AI 간선,지선버스(B키 탑승) 또는 셔틀로 정류장 순회": "T23 Seoul AI trunk and branch buses (B to ride) or the shuttle, visiting stops",
 "TV 보기": "Watch TV",
 "Web Worker 스트리머 초기화 중…": "Starting the Web Worker streamer…",
-"WebGL 셰이더,PBR 텍스처 사전 워밍업 중…": "Warming up WebGL shaders and PBR textures…"
+"WebGL 셰이더,PBR 텍스처 사전 워밍업 중…": "Warming up WebGL shaders and PBR textures…",
+"디지털 트윈": "Digital twin",
+"실제 날씨, 출처, 통계 검증": "Real weather, sources, validation",
+"트윈": "Twin",
+"지금 실제": "Live now",
+"이 건물 출처": "Building sources",
+"통계 검증": "Validation against statistics",
+"컴퓨터에서는 Shift+T 로도 엽니다.": "On a computer, Shift+T also opens it.",
+"지금 이곳의 실제 날씨, 대기질, 해 위치와 게임을 맞추고, 건물마다 어떤 공공데이터에서 왔는지, 모형이 공식 통계와 얼마나 맞는지 봅니다.": "Match the game to the real weather, air quality and sun here, see which public dataset each building comes from, and how well the models match official statistics.",
+"실제 날씨, 대기질, 해 위치와 맞추기, 건물 출처, 공식 통계 검증": "Match real weather, air quality and sun, building sources, validation against official statistics"
 }

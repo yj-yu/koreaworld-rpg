@@ -1,0 +1,503 @@
+{
+ "version": 1,
+ "generator": "scripts/build-twin-validation.mjs",
+ "groups": [
+  {
+   "id": "living-pop",
+   "title": "생활인구: 시민 시뮬레이션 vs 서울 생활인구",
+   "en": "Living population: citizen simulation vs Seoul living population",
+   "source": "living-pop",
+   "doc": "docs/research/RESULTS.md",
+   "noteKo": "보정에는 평일 오후 2시만 썼고, 여기 모든 행은 맞추지 않은 칸입니다. 20만 명, 시드 3개, 95% 구간.",
+   "note": "Only weekday 14:00 was used for calibration; every row here is held out. 200,000 agents, 3 seeds, 95% intervals.",
+   "rows": [
+    {
+     "name": "구별 시간대 인구 (보정 안 한 칸 575개), 상관",
+     "en": "District by hour population, 575 held out cells, Pearson r",
+     "sim": 0.993,
+     "lo": 0.992,
+     "hi": 0.993,
+     "target": 1,
+     "unit": "",
+     "type": "held-out",
+     "metric": "r",
+     "src": "OA-15439 2025"
+    },
+    {
+     "name": "새벽 3시 대비 변화량, 상관",
+     "en": "Change from 03:00, held out, Pearson r",
+     "sim": 0.965,
+     "lo": 0.964,
+     "hi": 0.966,
+     "target": 1,
+     "unit": "",
+     "type": "held-out",
+     "metric": "r",
+     "src": "OA-15439 2025"
+    },
+    {
+     "name": "구별 24시간 곡선 (평일), 상관 중앙값",
+     "en": "Per district 24 h curve, weekdays, median r",
+     "sim": 0.948,
+     "lo": 0.935,
+     "hi": 0.96,
+     "target": 1,
+     "unit": "",
+     "type": "held-out",
+     "metric": "r",
+     "src": "OA-15439 2025"
+    },
+    {
+     "name": "구별 24시간 곡선 (주말), 상관 중앙값",
+     "en": "Per district 24 h curve, weekends, median r",
+     "sim": 0.955,
+     "lo": 0.949,
+     "hi": 0.962,
+     "target": 1,
+     "unit": "",
+     "type": "held-out",
+     "metric": "r",
+     "src": "OA-15439 2025"
+    },
+    {
+     "name": "주말 곡선, 맞추지 않은 12개 구, 상관 중앙값",
+     "en": "Weekend curve, 12 districts not used in fitting, median r",
+     "sim": 0.9225,
+     "lo": null,
+     "hi": null,
+     "target": 1,
+     "unit": "",
+     "type": "held-out",
+     "metric": "r",
+     "src": "OA-15439 2025"
+    }
+   ]
+  },
+  {
+   "id": "households",
+   "title": "가구원수 분포: 합성 인구 vs 2025 인구총조사",
+   "en": "Household size: synthetic population vs 2025 census",
+   "source": "census",
+   "doc": "docs/research/RESULTS.md",
+   "noteKo": "가구원수는 합성 인구의 입력이라 잘 맞는 것이 당연합니다.",
+   "note": "Household sizes are an input of the synthesis, so a close match is expected.",
+   "rows": [
+    {
+     "name": "1인 가구 비율",
+     "en": "1 person households, share",
+     "sim": 0.407,
+     "lo": 0.406,
+     "hi": 0.409,
+     "target": 0.4053,
+     "unit": "share",
+     "type": "fitted",
+     "metric": "value",
+     "src": "census 2025"
+    },
+    {
+     "name": "2인 가구 비율",
+     "en": "2 person households, share",
+     "sim": 0.266,
+     "lo": 0.261,
+     "hi": 0.271,
+     "target": 0.2647,
+     "unit": "share",
+     "type": "fitted",
+     "metric": "value",
+     "src": "census 2025"
+    },
+    {
+     "name": "3인 가구 비율",
+     "en": "3 person households, share",
+     "sim": 0.185,
+     "lo": 0.183,
+     "hi": 0.187,
+     "target": 0.1847,
+     "unit": "share",
+     "type": "fitted",
+     "metric": "value",
+     "src": "census 2025"
+    },
+    {
+     "name": "4인 가구 비율",
+     "en": "4 person households, share",
+     "sim": 0.116,
+     "lo": 0.114,
+     "hi": 0.117,
+     "target": 0.1178,
+     "unit": "share",
+     "type": "fitted",
+     "metric": "value",
+     "src": "census 2025"
+    },
+    {
+     "name": "5인 가구 비율",
+     "en": "5 person households, share",
+     "sim": 0.022,
+     "lo": 0.022,
+     "hi": 0.022,
+     "target": 0.0226,
+     "unit": "share",
+     "type": "fitted",
+     "metric": "value",
+     "src": "census 2025"
+    },
+    {
+     "name": "6+인 가구 비율",
+     "en": "6+ person households, share",
+     "sim": 0.005,
+     "lo": 0.004,
+     "hi": 0.005,
+     "target": 0.0049,
+     "unit": "share",
+     "type": "fitted",
+     "metric": "value",
+     "src": "census 2025"
+    }
+   ]
+  },
+  {
+   "id": "demography",
+   "title": "인구 동태: 모형 vs 공식 통계, 장래추계",
+   "en": "Population dynamics: model vs official statistics and projections",
+   "source": "census",
+   "doc": "docs/research/DEMOGRAPHY.md",
+   "noteKo": "보정 행은 첫 해에만 맞추고 고정했고, 창발 행은 한 번도 맞추지 않았습니다.",
+   "note": "Calibrated rows are fitted in the first year only; emergent rows were never fitted.",
+   "rows": [
+    {
+     "name": "합계출산율 (첫 해)",
+     "en": "Total fertility rate (first year)",
+     "sim": 0.5713,
+     "lo": null,
+     "hi": null,
+     "target": 0.58,
+     "unit": "",
+     "type": "calibrated",
+     "metric": "value",
+     "src": "Seoul 2024 TFR"
+    },
+    {
+     "name": "조사망률 (첫 해)",
+     "en": "Crude death rate (first year)",
+     "sim": 5.8067,
+     "lo": null,
+     "hi": null,
+     "target": 5.7,
+     "unit": "per 1,000",
+     "type": "calibrated",
+     "metric": "value",
+     "src": "Seoul 2024 crude death rate"
+    },
+    {
+     "name": "혼인 건수 (첫 해)",
+     "en": "Marriages (first year)",
+     "sim": 42729.3333,
+     "lo": null,
+     "hi": null,
+     "target": 42400,
+     "unit": "per year",
+     "type": "calibrated",
+     "metric": "value",
+     "src": "19.1% of 2024 marriages"
+    },
+    {
+     "name": "조이혼율 (첫 해)",
+     "en": "Crude divorce rate (first year)",
+     "sim": 1.7757,
+     "lo": null,
+     "hi": null,
+     "target": 1.78,
+     "unit": "per 1,000",
+     "type": "calibrated",
+     "metric": "value",
+     "src": "national 2024"
+    },
+    {
+     "name": "인구이동률 (첫 해)",
+     "en": "Residential move rate (first year)",
+     "sim": 0.1233,
+     "lo": null,
+     "hi": null,
+     "target": 0.123,
+     "unit": "share",
+     "type": "calibrated",
+     "metric": "value",
+     "src": "national 2024"
+    },
+    {
+     "name": "순이동 (첫 해)",
+     "en": "Net migration (first year)",
+     "sim": -44979.3333,
+     "lo": null,
+     "hi": null,
+     "target": -45000,
+     "unit": "persons",
+     "type": "calibrated",
+     "metric": "value",
+     "src": "Seoul 2024"
+    },
+    {
+     "name": "남자 평균 초혼연령",
+     "en": "Mean age at first marriage, men",
+     "sim": 33.2476,
+     "lo": null,
+     "hi": null,
+     "target": 34.3,
+     "unit": "years",
+     "type": "emergent",
+     "metric": "value",
+     "src": "Seoul 2024, not fitted"
+    },
+    {
+     "name": "여자 평균 초혼연령",
+     "en": "Mean age at first marriage, women",
+     "sim": 31.6417,
+     "lo": null,
+     "hi": null,
+     "target": 32.4,
+     "unit": "years",
+     "type": "emergent",
+     "metric": "value",
+     "src": "Seoul 2024, not fitted"
+    },
+    {
+     "name": "1인 가구 비율 (첫 해)",
+     "en": "One person household share (first year)",
+     "sim": 0.4126,
+     "lo": null,
+     "hi": null,
+     "target": 0.4053,
+     "unit": "share",
+     "type": "emergent",
+     "metric": "value",
+     "src": "census 2025 Seoul, start state drift after one year"
+    },
+    {
+     "name": "평균 가구원수 (첫 해)",
+     "en": "Mean household size (first year)",
+     "sim": 2.0708,
+     "lo": null,
+     "hi": null,
+     "target": 2.1034,
+     "unit": "persons",
+     "type": "emergent",
+     "metric": "value",
+     "src": "census 2025 Seoul"
+    },
+    {
+     "name": "남자 기대수명 (생명표 적합)",
+     "en": "Life expectancy, men (life table fit)",
+     "sim": 80.903,
+     "lo": null,
+     "hi": null,
+     "target": 80.8,
+     "unit": "years",
+     "type": "fitted",
+     "metric": "value",
+     "src": "2024 life table"
+    },
+    {
+     "name": "여자 기대수명 (생명표 적합)",
+     "en": "Life expectancy, women (life table fit)",
+     "sim": 87.294,
+     "lo": null,
+     "hi": null,
+     "target": 86.6,
+     "unit": "years",
+     "type": "fitted",
+     "metric": "value",
+     "src": "2024 life table"
+    },
+    {
+     "name": "연평균 인구 변화율 (장기)",
+     "en": "Yearly population change (long run)",
+     "sim": -0.0058,
+     "lo": null,
+     "hi": null,
+     "target": -0.0057,
+     "unit": "per year",
+     "type": "emergent",
+     "metric": "value",
+     "src": "official 2022 based projection, Seoul 2022 to 2052"
+    },
+    {
+     "name": "가구 수 정점 연도",
+     "en": "Peak year of household count",
+     "sim": 2034,
+     "lo": null,
+     "hi": null,
+     "target": 2038,
+     "unit": "year",
+     "type": "emergent",
+     "metric": "value",
+     "src": "official 2022 based household projection"
+    },
+    {
+     "name": "1인 가구 비율 (마지막 해)",
+     "en": "One person household share (last year)",
+     "sim": 0.4746,
+     "lo": null,
+     "hi": null,
+     "target": 0.413,
+     "unit": "share",
+     "type": "emergent",
+     "metric": "value",
+     "src": "official projection 2052, national (Seoul similar)"
+    }
+   ]
+  },
+  {
+   "id": "economy",
+   "title": "가계 경제: 모형 vs 가계동향조사",
+   "en": "Household economy: model vs household survey",
+   "source": "household-survey",
+   "doc": "docs/research/ECONOMY.md",
+   "noteKo": "서울 평균은 임금 배율 하나로 맞췄고, 가구원수별 행은 맞추지 않은 값이며 전국 조사값과 비교합니다.",
+   "note": "Seoul means are fitted with one wage scalar; household size rows are not fitted and compare with national survey values.",
+   "rows": [
+    {
+     "name": "가구 월평균 소득",
+     "en": "Mean household income a month",
+     "sim": 6.06,
+     "lo": null,
+     "hi": null,
+     "target": 6.02,
+     "unit": "million won",
+     "type": "calibrated",
+     "metric": "value",
+     "src": "Seoul, derived from national survey"
+    },
+    {
+     "name": "가구 월평균 소비",
+     "en": "Mean consumption a month",
+     "sim": 3.65,
+     "lo": null,
+     "hi": null,
+     "target": 3.63,
+     "unit": "million won",
+     "type": "calibrated",
+     "metric": "value",
+     "src": "Seoul, derived from national survey"
+    },
+    {
+     "name": "1인 가구 월소득",
+     "en": "1 person households, income a month",
+     "sim": 3.32,
+     "lo": null,
+     "hi": null,
+     "target": 3.23,
+     "unit": "million won",
+     "type": "emergent",
+     "metric": "value",
+     "src": "national household survey"
+    },
+    {
+     "name": "1인 가구 월소비",
+     "en": "1 person households, consumption a month",
+     "sim": 2.13,
+     "lo": null,
+     "hi": null,
+     "target": 1.82,
+     "unit": "million won",
+     "type": "emergent",
+     "metric": "value",
+     "src": "national household survey"
+    },
+    {
+     "name": "4인 가구 월소득",
+     "en": "4 person households, income a month",
+     "sim": 9.4,
+     "lo": null,
+     "hi": null,
+     "target": 8.56,
+     "unit": "million won",
+     "type": "emergent",
+     "metric": "value",
+     "src": "national household survey"
+    },
+    {
+     "name": "4인 가구 월소비",
+     "en": "4 person households, consumption a month",
+     "sim": 6.04,
+     "lo": null,
+     "hi": null,
+     "target": 5.1,
+     "unit": "million won",
+     "type": "emergent",
+     "metric": "value",
+     "src": "national household survey"
+    }
+   ]
+  },
+  {
+   "id": "time-use",
+   "title": "하루 생활: 시민 일과 vs 생활시간조사",
+   "en": "Daily life: citizen routines vs Time Use Survey",
+   "source": "census",
+   "doc": "research/kit/baselines/rule/REPORT.md",
+   "noteKo": "시민 100명, 평일 하루, 시드 3개, 규칙 기반 두뇌.",
+   "note": "100 citizens, one weekday, 3 seeds, rule brain.",
+   "rows": [
+    {
+     "name": "수면 시간 (10세 이상)",
+     "en": "Sleep hours (age 10+)",
+     "sim": 8.286,
+     "lo": 8.0439,
+     "hi": 8.528,
+     "target": 8.02,
+     "unit": "hours",
+     "type": "emergent",
+     "metric": "value",
+     "src": "2024 Time Use Survey"
+    }
+   ]
+  }
+ ],
+ "coverage": {
+  "buildings": 658292,
+  "roads": 190157,
+  "heightEstimated": 88782,
+  "heightSurveyedShare": 0.8651,
+  "kindDefaultOrCommercial": 131487,
+  "sourceBuildings": {
+   "vworld": 682298,
+   "overtureGapFill": 18369,
+   "droppedConflicts": {
+    "campusOrLandmark": 667,
+    "roadCenterline": 4920,
+    "buildingOverlap": 3271
+   }
+  },
+  "heightSources": {
+   "juso": 38595,
+   "overture": 330,
+   "estimated": 89931,
+   "apartmentKindFromJuso": 4681
+  },
+  "chunksGenerated": "2026-12-06T08:18:01.967Z",
+  "heightUpdated": "2026-12-11T01:06:12Z"
+ },
+ "limits": [
+  [
+   "건물 하나하나의 원천 ID는 청크에 없습니다. 바닥 모양은 V-World 또는 Overture 둘 중 하나라는 것까지만 압니다.",
+   "Chunks keep no per building source id; a footprint is known to be V-World or Overture gap fill, not which."
+  ],
+  [
+   "도로 폭은 도로 등급별 기본값이며 실측 차로 수가 아닙니다.",
+   "Road widths are class defaults, not surveyed lane counts."
+  ],
+  [
+   "실시간 교통, 지하철 도착 정보는 인증키가 필요한 API라 아직 연결하지 않았습니다.",
+   "Live traffic and subway arrivals need keyed APIs and are not connected yet."
+  ],
+  [
+   "날씨와 대기질은 Open-Meteo 모형값이며 기상청, 에어코리아 측정소 값이 아닙니다.",
+   "Weather and air quality are Open-Meteo model values, not KMA or AirKorea station readings."
+  ],
+  [
+   "경제, 시정, 사회문제 실험실의 정책 결과는 비교용 모형 추정치이며 검증된 예측이 아닙니다.",
+   "Policy outcomes in the economy, governance and social labs are model estimates for comparison, not validated forecasts."
+  ]
+ ]
+}
