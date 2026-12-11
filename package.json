@@ -13,8 +13,8 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
-    "build:pages-r2": "SPLIT_R2_ASSETS=1 vite build",
+    "build": "vite build && node scripts/gzip-lite-glbs.mjs",
+    "build:pages-r2": "SPLIT_R2_ASSETS=1 vite build && node scripts/gzip-lite-glbs.mjs",
     "deploy:r2": "node scripts/r2-deploy.mjs",
     "deploy:r2:dry": "node scripts/r2-deploy.mjs --dry-run",
     "preview": "vite preview",
