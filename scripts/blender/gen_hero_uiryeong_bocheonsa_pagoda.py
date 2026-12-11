@@ -16,6 +16,10 @@ AUDIT = ROOT / "audit/regional-landmarks"
 DEPTH = 2.43
 HEIGHT = 4.34
 STEP = .032
+FOOT_INNER = .92
+FOOT_SHOULDER = 1.17
+FOOT_SEAT = .09
+FOOT_TOP = .15
 # Soffit base, body span, eave span, top elevation, roof seat span.
 ROOFS = (
     (2.45, .80, 1.35, 2.94, .69),
@@ -33,6 +37,10 @@ def stone(name, rings, material, shade=1):
             j = (i + 1) % count
             faces.append((start + i, start + j, start + count + j, start + count + i))
     faces.append(tuple(range(len(points) - count, len(points))))
+    colored_mesh(name, points, faces, material, shade)
+
+
+def colored_mesh(name, points, faces, material, shade):
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata(points, [], faces)
     mesh.update()
@@ -73,13 +81,32 @@ def course_span(body, eave, course):
     return body + .035 + (eave - body - .13) * course / 4
 
 
+def corner_support(x_sign, y_sign, material):
+    inner, shoulder, outer = FOOT_INNER, FOOT_SHOULDER, DEPTH / 2
+    # A low square seat with a continuous raised lip along its two outer edges.
+    points = [
+        (inner, inner, 0), (outer, inner, 0), (outer, outer, 0), (inner, outer, 0),
+        (inner, inner, FOOT_SEAT), (shoulder, inner, FOOT_SEAT),
+        (shoulder, shoulder, FOOT_SEAT), (inner, shoulder, FOOT_SEAT),
+        (shoulder, inner, FOOT_TOP), (outer, inner, FOOT_TOP), (outer, outer, FOOT_TOP),
+        (inner, outer, FOOT_TOP), (inner, shoulder, FOOT_TOP), (shoulder, shoulder, FOOT_TOP),
+    ]
+    faces = [
+        (3, 2, 1, 0), (4, 5, 6, 7), (8, 9, 10, 11, 12, 13),
+        (0, 1, 9, 8, 5, 4), (1, 2, 10, 9), (2, 3, 11, 10),
+        (3, 0, 4, 7, 12, 11), (5, 8, 13, 6), (6, 13, 12, 7),
+    ]
+    if x_sign != y_sign:
+        faces = [face[::-1] for face in faces]
+    colored_mesh("Rebated corner support",
+                 [(x_sign * x, y_sign * y, z) for x, y, z in points], faces, material, .82)
+
+
 def build(material):
     half = DEPTH / 2
     for x in (-1, 1):
         for y in (-1, 1):
-            x0, x1 = sorted((x * .92, x * half))
-            y0, y1 = sorted((y * .92, y * half))
-            slab("Corner footing block", (x0, x1, y0, y1), 0, .15, material, .82)
+            corner_support(x, y, material)
     stone("Lower pedestal with center pilasters", [
         square(.042, 2.29), square(.18, 2.35),
         square(.205, 2.27, recess=.023, middle=True),
@@ -162,7 +189,16 @@ def verify(scene):
                              (.9, 0, .58), (.608, -.9, .39)):
         hit, point, *_ = scene.ray_cast(depsgraph, (x, y, .8), (0, 0, -1))
         assert hit and abs(point.z - cap_height) < .001, (x, y, point.z)
-    print("Reimport passed: bounds, 60 soffit levels, 12 eave extents, pilasters and cap seam.")
+    for x in (-1, 1):
+        for y in (-1, 1):
+            for a, b in ((1.19, 1.04), (1.04, 1.19), (1.19, 1.19)):
+                hit, point, *_ = scene.ray_cast(depsgraph, (x * a, y * b, .2), (0, 0, -1))
+                assert hit and abs(point.z - FOOT_TOP) < .001, (x, y, a, b, point.z)
+            for a, b in ((FOOT_INNER, FOOT_INNER), (FOOT_SHOULDER, FOOT_SHOULDER),
+                         (FOOT_SHOULDER, FOOT_INNER), (FOOT_INNER, FOOT_SHOULDER)):
+                seat = Vector((x * a, y * b, FOOT_SEAT))
+                assert any((point - seat).length < .001 for point in points), seat
+    print("Reimport passed: bounds, soffits, eaves, pilasters, cap seam and four rebated supports.")
 
 
 def review():
@@ -192,8 +228,9 @@ def review():
     camera.data.type = "ORTHO"
     scene.camera = camera
     for label, location, target, scale in (
-        ("approach", (3.6, -8, 3), (0, 0, 2.16), 4.96),
-        ("soffits", (3.6, -5.8, 1.35), (0, 0, 3.30), 2.38),
+        ("revision-approach", (3.6, -8, 3), (0, 0, 2.16), 4.96),
+        ("revision-footing", (4, -5, 1.05), (1, -1, .22), 1.16),
+        ("revision-opposite-footing", (-5, 4, .95), (-1, 1, .22), 1.16),
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
