@@ -1,0 +1,13 @@
+{
+  "id": "yeongyang-hyeonri-stone-brick-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Brick Pagoda in Hyeon-ri, Yeongyang (영양 현리 오층모전석탑)",
+  "files": ["models/heroes/yeongyang-hyeonri-stone-brick-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.114161, 36.650477],
+  "notes": "Original Blender geometry for Treasure 2069 at Hyeon-ri 464, Yeongyang-eup. The Korea Heritage Service designation gives the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123720690000). Its digital record lists a 6.98 m height, rounded masonry corners and relief scrolls on both niche jambs (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123720690000&ctptUid=13898859704239503283). The designation photo and heritage archive detail guided the five stepped roofs and the recessed niche (https://www.heritage.go.kr/unisearch/images/treasure/2020072712561600.JPG and https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984737333085762949&type=T). The 3.32 m maximum span, 2.73 m footing width, individual course and opening dimensions, grille pattern and crown profile are estimates. Blender renders and ray checks on the reimported GLB verified the five eave spans, approximately 81-degree taper, 6.98 m height and a blind niche set behind the paired jambs on one face. Meters, +Y up and centered Y=0 base. Local +Z faces the documented south niche. The asset is unplaced pending exact footing center, grade and bearing validation. The surrounding platform and temple are omitted. Post-2024 footing details and the degree to which the reported height includes the platform are unresolved. See audit/regional-landmarks/yeongyang-hyeonri-stone-brick-pagoda.md."
+}
