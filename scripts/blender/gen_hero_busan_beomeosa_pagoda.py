@@ -82,14 +82,18 @@ def square_stone(name, profile, face_inset=0):
     return stacked_rings(name, rings)
 
 
-def carve_panel(stone, half, center, width, bottom, top, depth, side):
-    # Stylized traditional ansang recess with a central cusp and curved shoulders.
+def carve_panel(stone, half, center, width, bottom, top, depth, side, petals):
+    # The measured elevations show broad ansang panels with scalloped crowns.
+    # Use original, symmetric profiles with six lower and seven upper lobes.
+    crown = []
+    for step in range(4 * petals + 1):
+        u = 0.40 - 0.80 * step / (4 * petals)
+        scallop = 0.065 * sin(pi * (step % 4) / 4)
+        crown.append((u, 0.86 + 0.08 * (1 - (u / 0.40) ** 2) + scallop))
     outline = [
-        (-0.50, 0.00), (0.50, 0.00), (0.43, 0.15), (0.40, 0.34),
-        (0.45, 0.56), (0.39, 0.75), (0.29, 0.85), (0.17, 0.86),
-        (0.08, 0.91), (0.00, 1.00), (-0.08, 0.91), (-0.17, 0.86),
-        (-0.29, 0.85), (-0.39, 0.75), (-0.45, 0.56), (-0.40, 0.34),
-        (-0.43, 0.15),
+        (-0.34, 0.00), (0.34, 0.00), (0.42, 0.14), (0.49, 0.36),
+        (0.50, 0.60), (0.47, 0.77), *crown, (-0.47, 0.77),
+        (-0.50, 0.60), (-0.49, 0.36), (-0.42, 0.14),
     ]
     angle = side * pi / 2
     rings = []
@@ -110,18 +114,24 @@ def carve_panel(stone, half, center, width, bottom, top, depth, side):
     bpy.data.objects.remove(cutter, do_unlink=True)
 
 
-def roof(base, span, neck, height, center):
-    profile = [(base, center, 0)]
+def roof(base, span, body_half, height, corner_rise, course_run, eave_run, pad_step):
+    # Four underside courses, a thin eave and two square pads above the slope.
+    eave_height = height * 0.15
+    course_height = height * 0.085
+    outer_course = span - eave_run
+    profile = []
     for step in range(4):
-        width = center + (span * 0.76 - center) * (step + 1) / 4
-        z = base + height * (0.085 + step * 0.095)
-        profile.extend([(z, profile[-1][1], 0), (z, width, 0)])
+        width = outer_course - (3 - step) * course_run
+        z = base + step * course_height
+        profile.extend([(z, width, 0), (z + course_height, width, 0)])
     profile.extend([
-        (base + height * 0.49, span * 0.96, 0),
-        (base + height * 0.55, span, 0),
-        (base + height * 0.68, span * 0.97, height * 0.12),
-        (base + height * 0.77, span * 0.71, height * 0.04),
-        (base + height, neck, 0),
+        (base + 4 * course_height, span, 0),
+        (base + 4 * course_height + eave_height, span * 0.99, corner_rise),
+        (base + height * 0.70, span * 0.76, corner_rise * 0.35),
+        (base + height - 0.045, body_half + pad_step, 0),
+        (base + height - 0.021, body_half + pad_step, 0),
+        (base + height - 0.021, body_half, 0),
+        (base + height, body_half, 0),
     ])
     return square_stone("roof-stone", profile)
 
@@ -129,37 +139,45 @@ def roof(base, span, neck, height, center):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = "METRIC"
-    # Post-2010 base. The broad low slab is the lower cap, above the
-    # shallow visible lower base. The removed extra tier is omitted.
-    lower = square_stone("lower-base", [(0, 1.11, 0), (0.21, 1.11, 0)])
+    # Representative sections from NRICH 2018, pp. 95-99. Regularize
+    # the four face measurements to square sections and level bed joints.
+    square_stone("ground-course", [(0, 1.148, 0), (0.050, 1.148, 0)])
+    lower = square_stone("lower-base", [(0.050, 1.130, 0), (0.233, 1.130, 0)])
     for side in range(4):
         for center in (-0.64, 0, 0.64):
-            carve_panel(lower, 1.11, center, 0.42, 0.025, 0.185, 0.012, side)
-    square_stone("lower-cap", [(0.21, 1.13, 0), (0.24, 1.18, 0),
-                              (0.39, 1.18, 0), (0.42, 1.15, 0),
-                              (0.42, 0.83, 0), (0.47, 0.81, 0),
-                              (0.47, 0.77, 0), (0.50, 0.76, 0)])
-    upper = square_stone("upper-base", [(0.50, 0.76, 0), (1.24, 0.75, 0)])
+            carve_panel(lower, 1.130, center, 0.42, 0.069, 0.213, 0.012, side, petals=6)
+    square_stone("lower-cap", [(0.233, 1.144, 0), (0.250, 1.158, 0),
+                              (0.369, 1.158, 0), (0.388, 0.770, 0),
+                              (0.388, 0.752, 0), (0.429, 0.752, 0)])
+    upper = square_stone("upper-base", [(0.429, 0.732, 0), (1.185, 0.732, 0)])
     for side in range(4):
-        carve_panel(upper, 0.75, 0, 1.20, 0.55, 1.20, 0.018, side)
-    square_stone("upper-cap", [(1.24, 0.77, 0), (1.27, 0.80, 0),
-                              (1.32, 0.81, 0), (1.34, 0.85, 0),
-                              (1.45, 0.85, 0), (1.49, 0.52, 0),
-                              (1.53, 0.46, 0)])
-    for bottom, top, roof_top, half, span, neck in [
-        (1.53, 2.18, 2.59, 0.407, 0.683, 0.39),
-        (2.59, 2.83, 3.19, 0.327, 0.587, 0.28),
-        (3.19, 3.39, 3.70, 0.268, 0.456, 0.22),
+        carve_panel(upper, 0.732, 0, 1.20, 0.478, 1.145, 0.018, side, petals=7)
+    square_stone("upper-cap", [(1.185, 0.754, 0), (1.266, 0.765, 0),
+                              (1.266, 0.819, 0), (1.360, 0.819, 0),
+                              (1.382, 0.426, 0), (1.430, 0.426, 0)])
+
+    # Each tuple gives the measured-range representative body and roof
+    # dimensions, plus the roof corner rise and horizontal runs in meters.
+    bottom = 1.430
+    for width, height, inset, span, roof_height, pad, rise, course, eave, pad_step in [
+        (0.804, 0.721, 0.015, 1.402, 0.400, 0.321, 0.055, 0.047, 0.086, 0.029),
+        (0.628, 0.239, 0.010, 1.187, 0.359, 0.268, 0.041, 0.046, 0.073, 0.018),
+        (0.524, 0.209, 0.010, 0.929, 0.346, 0.123, 0.033, 0.034, 0.053, 0.030),
     ]:
-        square_stone("body-stone", [(bottom, half, 0), (bottom + 0.014, half + 0.011, 0),
-                                   (top - 0.012, half + 0.004, 0), (top, half - 0.006, 0)],
-                     face_inset=0.018)
-        roof(top, span, neck, roof_top - top, half - 0.01)
-    square_stone("finial-block", [(3.70, 0.16, 0), (3.75, 0.17, 0),
-                                  (3.82, 0.19, 0), (3.87, 0.13, 0)])
+        half = width / 2
+        top = bottom + height
+        square_stone("body-stone", [(bottom, half, 0), (top, half, 0)], face_inset=inset)
+        roof(top, span / 2, pad, roof_height, rise, course, eave, pad_step)
+        bottom = top + roof_height
+
+    # The 2010 work corrected the orientation of the finial block. Its
+    # wider ridges are above the narrower foot in the 2018 survey.
+    square_stone("finial-block", [(bottom, 0.117, 0), (bottom + 0.115, 0.158, 0),
+                                  (bottom + 0.115, 0.173, 0), (bottom + 0.152, 0.173, 0),
+                                  (bottom + 0.152, 0.166, 0), (bottom + 0.183, 0.166, 0)])
     stacked_rings("finial-bud", [
-        [(r * cos(i * pi / 12), r * sin(i * pi / 12), z) for i in range(24)]
-        for z, r in [(3.87, 0.113), (3.90, 0.128), (3.94, 0.104), (3.98, 0.061), (4.0, 0.01)]
+        [(r * cos(i * pi / 12), r * sin(i * pi / 12), bottom + 0.183 + z) for i in range(24)]
+        for z, r in [(0, 0.058), (0.037, 0.081), (0.074, 0.074), (0.120, 0.047), (0.160, 0.006)]
     ])
 
     # Use a single material with original procedural vertex color.
