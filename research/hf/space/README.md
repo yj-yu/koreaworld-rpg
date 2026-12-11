@@ -6,9 +6,15 @@ colorTo: green
 sdk: static
 pinned: true
 license: mit
-short_description: Walk, drive and fly through an open-data digital twin of Korea
+thumbnail: https://yj-yu.github.io/koreaworld-rpg/project/img/hq-river-sunset.webp
+short_description: Open world Korea built from open data. Play in browser
 tags:
 - game
+- open-world
+- browser-game
+- threejs
+- 3d
+- seoul
 - webgl
 - digital-twin
 - open-data
@@ -26,8 +32,24 @@ Seoul is the most detailed region so far; terrain, roads and buildings stream fo
 - Code (MIT): https://github.com/yj-yu/koreaworld-rpg
 - Research dataset: https://huggingface.co/datasets/yj2218/koop-research
 
-Controls: WASD to move, mouse to look (click the game first), Esc for the menu and settings.
+![Han River at sunset in KO-OP](https://yj-yu.github.io/koreaworld-rpg/project/img/hq-river-sunset.webp)
+
+## Controls
+
+| Key | Action |
+|---|---|
+| Click the game | capture the mouse to look around |
+| W A S D | move |
+| E | interact (shops, benches, buses, taxis) |
+| F | get in or out of a car |
+| C | first person view |
+| I | phone (map, news, apps) |
+| Z | auto flight to a destination |
+| Esc | menu, settings, language |
+
+The game starts in English; switch to Korean under Menu, Settings, Language.
 A desktop browser with a GPU works best. Phones get a touch layout.
+If the mouse does not lock inside this page, use the Full screen tab button at the bottom left.
 
 Data: © OpenStreetMap contributors (ODbL), Overture Maps (ODbL), ESA WorldCover (CC BY 4.0), Korean public data
 (KOGL Type 1) and others, listed in the repository's docs/ASSETS.md.
