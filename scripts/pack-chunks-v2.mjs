@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { decodeChunk, decodeTerrainTile } from '../src/chunk-decode.js';
-import { decodeTerrainOverview } from '../src/chunk-format.js';
+import { decodeTerrainOverview, decodeHLOD } from '../src/chunk-format.js';
 
 const DIST = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..', 'dist')), dir = path.join(DIST, 'chunks');
 
@@ -72,6 +72,21 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
   if (!eqF(A.heights, B.heights) || !eqF(A.cover, B.cover)) throw new Error('dem v2 round trip mismatch: ' + f);
   fs.writeFileSync(p, out); nt++;
   if (ov || nt % 8 === 0) { ta += zlib.gzipSync(raw).length; tb += zlib.gzipSync(out).length; }
+}
+// 원거리 HLOD(hlod.bin): 블록마다 24바이트(Float32 5개 + 색, 종류)의 같은 바이트 자리끼리 모은다. src/chunk-format.js decodeHLOD가 되돌린다
+{
+  const p = path.join(dir, 'hlod.bin');
+  if (fs.existsSync(p)) {
+    const raw = fs.readFileSync(p);
+    if (raw[3] !== 0x32) {
+      const nb = raw.readUInt32LE(8), out = Buffer.from(raw);
+      out[3] = 0x32;
+      for (let k = 0; k < 24; k++) for (let i = 0; i < nb; i++) out[12 + k * nb + i] = raw[12 + i * 24 + k];
+      if (JSON.stringify(decodeHLOD(ab(raw))) !== JSON.stringify(decodeHLOD(ab(out)))) throw new Error('hlod v2 round trip mismatch');
+      fs.writeFileSync(p, out);
+      console.log(`[pack-chunks-v2] hlod gzip ${(zlib.gzipSync(raw).length / 1e6).toFixed(2)} MB -> ${(zlib.gzipSync(out).length / 1e6).toFixed(2)} MB`);
+    }
+  }
 }
 console.log(`[pack-chunks-v2] 지형 ${nt}개, gzip 표본 ${(ta / 1e6).toFixed(2)} MB -> ${(tb / 1e6).toFixed(2)} MB`);
 console.log(`[pack-chunks-v2] ${n}개 청크, gzip 표본 ${(ga / 1e6).toFixed(2)} MB -> ${(gb / 1e6).toFixed(2)} MB`);
