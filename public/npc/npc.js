@@ -297,8 +297,11 @@ export function createNpcManager(
   // traffic-ext/nightlife.js). One function for refreshActive and update: [BLDG-B] update kept the key without the weekday, so the two
   // never matched and the crowd was rebuilt every frame (about half the world step, perf check 1212)
   const crowdKey = (wKey, h) => `${wKey}:${~~(h * 2)}:${sim?.gen | 0}:${weekday()}`;
+  // [BLDG-B] crowd rebuild count, read by tests/perf-guard-regional.mjs (an every-frame rebuild shows as one per frame)
+  let refreshN = 0;
   function refreshActive(px, pz, tod, wMode) {
     if (!ready || disposed) return;
+    refreshN++;
     const h = effH(), wKey = effW(wMode), key = crowdKey(wKey, h), tx0 = floor(px / CS), tz0 = floor(pz / CS), dpOf = a => d2(a.x, a.z, px, pz);
     if (d2(px, pz, lastPX, lastPZ) > 220 || key !== lastKey) { warmed = false; if (key !== lastKey) { liveAct.clear(); liveCr.clear(); } }
     const [cLat, cLon] = toLL(px, pz, 6), dGu = detectDistrict?.(cLat, cLon)?.name, krR = !dGu && streamer.korea?.detectRegion?.(cLat, cLon);
@@ -814,7 +817,7 @@ export function createNpcManager(
   });
 
   return {
-    readyPromise, social,
+    readyPromise, social, get refreshCount() { return refreshN; },
     get open() { return open; }, get citizens() { return citizens; }, get active() { return active; }, get crowd() { return crowd; },
     get activeGu() { return curGu; }, get quietMode() { return quietMode; }, get nearest() { return nearest; }, get ride() { return ride; },
     openDrawer, closeDrawer, interactNearest,
