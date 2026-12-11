@@ -1,0 +1,13 @@
+{
+  "id": "hampyeong-yongcheonsa-lantern",
+  "kind": "landmark",
+  "name": "Stone Lantern of Yongcheonsa Temple, Hampyeong (함평 용천사 석등)",
+  "files": ["models/heroes/hampyeong-yongcheonsa-lantern.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.545183045715, 35.1834483747698],
+  "notes": "Original Blender geometry of the Yongcheonsa stone lantern beside Daeungjeon in Gwangam-ri, Haebo-myeon, Hampyeong. The Korea Heritage Service supplies the provisional WGS84 locator and overview (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113600840000). The Academy of Korean Studies and VisitKorea report 2.38 m (https://encykorea.aks.ac.kr/Article/E0062266 and https://access.visitkorea.or.kr/ms/detail.do?cotId=8bc448f7-08c3-455b-b2b7-3e950565a96f). NRICH gives 2.428 m (https://portal.nrich.go.kr/kor/ksmUsrView.do?ksm_idx=1523&menuIdx=584). The model uses 2.38 m. The 1.106 by 1.062 m roof, 1.06 by 0.94 m ground slab, shaft proportions, and 0.254 by 0.280 m aperture mouths are visual estimates from the official overview and May 2022 field photos (https://dbsqkqh.tistory.com/5915). Blender renders and reimport checks verified the centered ground bounds, short ridge, four lifted corners and four open chamber windows with solid jambs, sills and lintels. Focused validation passed at 223104 bytes, 3340 triangles, one draw call and zero textures. Meters, +Y up, Y=0 centered base, with local +Z toward the reference approach along the lantern and pagoda. Carving details and weathering are simplified. Exact base center, ground contact, geographic bearing and the 48 mm published height discrepancy need independent checks. Unplaced. See audit/regional-landmarks/hampyeong-yongcheonsa-lantern.md."
+}
