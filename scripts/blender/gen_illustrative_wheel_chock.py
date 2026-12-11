@@ -7,6 +7,7 @@ Append -- --cored-bottom to export the molded underside variant.
 Append -- --cored-grip to export the cored chock with a recessed rear grip.
 Append -- --contoured-ramp to export the cored-grip chock with a curved tire seat.
 Append -- --rounded-tread to export the curved seat with rounded rib crowns.
+Append -- --visibility-strips to add yellow side markings to the rounded-tread chock.
 """
 import argparse
 import sys
@@ -24,7 +25,9 @@ CORE_FILENAME = "seoul-wheel-chock-illustrative-cored-bottom.glb"
 CORED_GRIP_FILENAME = "seoul-wheel-chock-illustrative-cored-grip.glb"
 CONTOURED_RAMP_FILENAME = "seoul-wheel-chock-illustrative-contoured-ramp.glb"
 ROUNDED_TREAD_FILENAME = "seoul-wheel-chock-illustrative-rounded-tread.glb"
+VISIBILITY_STRIPS_FILENAME = "seoul-wheel-chock-illustrative-visibility-strips.glb"
 RUBBER = (0.23, 0.24, 0.245)
+STRIP_YELLOW = (0.89, 0.64, 0.075)
 
 
 def add_finger_recess(mesh, rear):
@@ -76,8 +79,21 @@ def add_bottom_core(mesh):
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
 
 
+def add_visibility_strips(mesh, colors):
+    # Clipped corners suggest die-cut tape. The 0.35 mm offset keeps it
+    # clear of the underlying rubber face without adding visible thickness.
+    profile = ((0.006, 0.019), (0.102, 0.019), (0.105, 0.022),
+               (0.105, 0.043), (0.102, 0.046), (0.006, 0.046),
+               (0.003, 0.043), (0.003, 0.022))
+    for side in (-1, 1):
+        outline = profile if side > 0 else reversed(profile)
+        vertices = [mesh.verts.new((side * 0.11035, y, z)) for y, z in outline]
+        mesh.faces.new(vertices)
+        colors.update(dict.fromkeys(vertices, STRIP_YELLOW))
+
+
 def build(baseline, finger_recess, cored_bottom=False, contoured_ramp=False,
-          rounded_tread=False):
+          rounded_tread=False, visibility_strips=False):
     common.clear_scene()
     mesh = bmesh.new()
     front, shoulder = -0.135, 0.075
@@ -127,10 +143,12 @@ def build(baseline, finger_recess, cored_bottom=False, contoured_ramp=False,
         raise ValueError("The finger recess must form a closed shell with the chock")
     if cored_bottom and any(not edge.is_manifold for edge in mesh.edges):
         raise ValueError("The bottom core must form a closed shell with the chock")
-    common.finalize_and_export(
-        filename, mesh, dict.fromkeys(mesh.verts, RUBBER), roughness=0.88, metallic=0,
-        illustrative=True,
-    )
+    colors = dict.fromkeys(mesh.verts, RUBBER)
+    if visibility_strips:
+        add_visibility_strips(mesh, colors)
+        filename = VISIBILITY_STRIPS_FILENAME
+    common.finalize_and_export(filename, mesh, colors, roughness=0.88, metallic=0,
+                               illustrative=True)
 
 
 if __name__ == "__main__":
@@ -142,11 +160,14 @@ if __name__ == "__main__":
     variants.add_argument("--cored-grip", action="store_true")
     variants.add_argument("--contoured-ramp", action="store_true")
     variants.add_argument("--rounded-tread", action="store_true")
+    variants.add_argument("--visibility-strips", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.baseline_dir:
         common.OUT_DIR = args.baseline_dir.resolve(strict=True)
-    curved_seat = args.contoured_ramp or args.rounded_tread
+    rounded_tread = args.rounded_tread or args.visibility_strips
+    curved_seat = args.contoured_ramp or rounded_tread
     build(args.baseline_dir is not None,
           args.finger_recess or args.cored_grip or curved_seat,
           args.cored_bottom or args.cored_grip or curved_seat,
-          curved_seat, rounded_tread=args.rounded_tread)
+          curved_seat, rounded_tread=rounded_tread,
+          visibility_strips=args.visibility_strips)
