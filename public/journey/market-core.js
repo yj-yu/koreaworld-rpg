@@ -2,6 +2,10 @@
 // 장날: KST 날짜의 끝자리(날짜 % 10)가 그 장의 두 끝자리 중 하나 (뉴스 앱 public/news/news.js 와 같은 규칙: 10,20,30일은 0, 31일은 1)
 // 노점: 장 자리에서 가장 가까운 도로(G.streamer.nearestRoad) 양쪽 가장자리 안쪽(차로 끝, 건물에 안 닿게)에 도로 방향으로 줄지어
 export const TOAST_R = 1200, PROP_R = 700, DROP_R = 1000, STALLS_PER_SIDE = 5, STALL_GAP = 4.6;
+// 장 길 고르기(pickRoad): 장 자리 PICK_R 안에서 노점 두 줄이 차로 안에 들어가는 넓은 길(폭 WIDE_W 이상, 길이 MIN_LEN 이상) 가운데 가장 가까운 것.
+// 가장 가까운 길만 쓰면 정선처럼 3.4 m 골목이 잡혀 노점이 길 밖(건물 쪽)으로 나감(shots-1211-j 3번)
+// WIDE_W 7.2 m: layout 의 노점 가운데가 길 가운데에서 max(2.2, 폭/2 - 1.4) 라 깊이 2.8 m 노점 두 줄이 차로 안에 들려면 폭 7.2 m 이상
+export const PICK_R = 120, WIDE_W = 7.2, MIN_LEN = 12, MIN_SEGS = 8;
 
 export const kstDay = (now = Date.now()) => { const d = new Date(now + 9 * 36e5); return { d: d.getUTCDate(), h: d.getUTCHours() + d.getUTCMinutes() / 60, key: d.toISOString().slice(0, 10) }; };
 
@@ -25,5 +29,26 @@ export function createMarketCore(data, toXZ) {
     }
     return out;
   }
-  return { markets, isDay, open, today, nearToday, layout, hours: data.hours };
+  // segs: streamer.roadSegsAround 의 { c, w, ax, az, bx, bz }. 돌려줌 { x, z, dx, dz, w } 또는 null.
+  // 노점 줄(가운데에서 앞뒤로 9.2 m)이 그 마디 안에 들도록 가운데 점을 마디 안쪽으로 당김
+  function pickRoad(segs, x, z, r = PICK_R) {
+    const half = (STALLS_PER_SIDE - 1) / 2 * STALL_GAP;
+    let b = null, bd = r;
+    for (const s of segs || []) {
+      if (!(s.w >= WIDE_W) || s.c > 5) continue;
+      const vx = s.bx - s.ax, vz = s.bz - s.az, L = Math.hypot(vx, vz);
+      if (L < MIN_LEN) continue;
+      let t = Math.max(0, Math.min(1, ((x - s.ax) * vx + (z - s.az) * vz) / (L * L)));
+      const d = Math.hypot(x - s.ax - vx * t, z - s.az - vz * t);
+      if (d >= bd) continue;
+      const m = Math.min(0.5, half / L); t = Math.max(m, Math.min(1 - m, t));
+      bd = d; b = { x: s.ax + vx * t, z: s.az + vz * t, dx: vx / L, dz: vz / L, w: s.w, c: s.c, d };
+    }
+    return b;
+  }
+  // 길 폭에 맞춘 배치: 넓으면 양쪽 두 줄(layout), 좁으면(장날 골목을 막는 장) 길 가운데 한 줄 5칸이라 노점이 길 밖으로 안 나감
+  const layoutFit = road => (road.w >= WIDE_W ? layout(road) : Array.from({ length: STALLS_PER_SIDE }, (_, k) => {
+    const a = (k - (STALLS_PER_SIDE - 1) / 2) * STALL_GAP; return [road.x + road.dx * a, road.z + road.dz * a, Math.atan2(road.dx, road.dz)];
+  }));
+  return { markets, isDay, open, today, nearToday, layout, layoutFit, pickRoad, hours: data.hours };
 }

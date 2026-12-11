@@ -17,8 +17,8 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of T[(Math.floor(x / 1000) + i) + ',' + (Math.floor(z / 1000) + j)] || []) {
       const d = (s[0] - x) ** 2 + (s[1] - z) ** 2; if (d < bd) { bd = d; best = s; }
     }
-    // 서울 밖: korea-stops.js가 넘긴 정류장 자리(scene.userData.xs)
-    for (const s of best ? [] : scene.userData.xs || []) { const d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < bd) { bd = d; best = [s.x, s.z, s.name, s.ref, s.routes]; } }
+    // 서울 밖: korea-stops.js가 넘긴 정류장 자리(scene.userData.xs), 마을 정류장(v, 유리 쉘터 없음)은 건너뜀
+    for (const s of best ? [] : scene.userData.xs || []) { if (s.v) continue; const d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < bd) { bd = d; best = [s.x, s.z, s.name, s.ref, s.routes]; } }
     return best;
   };
   // update는 소품을 다시 놓을 때만 불리므로 데이터가 오면 마지막 자리로 한 번 더 부른다

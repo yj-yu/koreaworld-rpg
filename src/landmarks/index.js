@@ -1347,8 +1347,7 @@ export function createLandmarkManager({
     };
     entries.push(entry);
 
-    // 배포본은 큰 충돌 외곽(coll)을 data/lm-coll/<id>.json으로 빼 둔다(collF, scripts/pack-chunks-v2.mjs): 가까워지면 받아 만든다
-    entry.footprints = meta.collF ? [] : buildLandmarkFootprints(entry, demY);
+    entry.footprints = buildLandmarkFootprints(entry, demY);
     footprints.push(...entry.footprints);
   }
 
@@ -1555,14 +1554,6 @@ export function createLandmarkManager({
       const dx = e.x - px, dz = e.z - pz;
       const distanceSquared = dx * dx + dz * dz;
       const nr = e.nearRadius * k, isNear = distanceSquared < nr * nr;
-      if (e.collF === 1 && distanceSquared < (e.nearRadius + 1500) ** 2) {
-        e.collF = 2;
-        fetch('data/lm-coll/' + e.id + '.json').then(r => r.json()).then(c => {
-          if (disposed) return;
-          e.coll = c; const f = e.footprints = buildLandmarkFootprints(e, e.y);
-          footprints.push(...f); coll?.addExtra(f);
-        }, () => { e.collF = 1; });
-      }
 
       if (isNear && !e.water && !e.demSynced && heightAt) {
         if (!hasTerrainAt || hasTerrainAt(e.x, e.z)) {

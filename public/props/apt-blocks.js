@@ -67,9 +67,14 @@ export function make(L) {
   }
   const placeAptBlocks = o => L.run(placeAptBlocksSteps(o));
   const buildGeometry = () => mergeParts([[new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), [1, 1, 1]]]);
-  const create = o => createStreetProps({
-    ...o, geometry: buildGeometry(), maxCount: 4000, radius: [360, 220], move: 60, target: 'coll', col: true,
-    compute: function* (ctx) { return isKr(o, ctx) ? yield* placeAptBlocksSteps(ctx) : []; },
-  });
+  const create = o => {
+    const api = createStreetProps({
+      ...o, geometry: buildGeometry(), maxCount: 4000, radius: [360, 220], move: 60, target: 'coll', col: true,
+      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeAptBlocksSteps(ctx) : []; },
+    });
+    // 메시 이름(gpu-a 촬영,__game 장면 검색용): 지방 아파트 박공 번호,물탱크실,계단실 띠
+    api.mesh.name = 'apt-blocks';
+    return api;
+  };
   return { placeSteps: placeAptBlocksSteps, place: placeAptBlocks, buildGeometry, create };
 }

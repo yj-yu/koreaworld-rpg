@@ -145,6 +145,8 @@ export function make(L) {
       onDispose: () => { o.scene.remove(clock); clock.dispose(); clock.geometry.dispose(); clock.material.dispose(); },
     });
     api.meshes = all = [api.mesh, clock];
+    // 메시 이름(gpu-a 촬영,__game 장면 검색용): school-yards = 판,선,골대,외벽,창 상자, school-yards-clock = 시계
+    api.mesh.name = 'school-yards'; clock.name = 'school-yards-clock';
     return api;
   };
   return { placeSteps, place: o => run(placeSteps(o)), buildClock, create };
