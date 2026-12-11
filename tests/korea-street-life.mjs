@@ -79,7 +79,8 @@ console.log(`[PASS] 2. ${act.length} cars on regional roads (${off} off the carr
 
 // 3) moving 1.2 km rebuilds the regional graph; cars on stale edges hand over to new edges instead of vanishing
 const before = new Set(act);
-cc++; run(10, BX + 700, BZ + 700);
+// the walking player stands inside a block (650, 650), not on a junction: cars wait (and honk) for a person on the carriageway by design
+cc++; run(10, BX + 650, BZ + 650);
 assert.ok(G.edges.slice(base.edges).every(e => !e.dead), 'only live regional edges in the graph');
 assert.ok([...before].some(a => a.edge?.dead), 'some cars still on stale edges right after the rebuild');
 run(900);
