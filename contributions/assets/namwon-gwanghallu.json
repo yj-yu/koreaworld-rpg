@@ -1,0 +1,13 @@
+{
+  "id": "namwon-gwanghallu",
+  "kind": "landmark",
+  "name": "Gwanghallu Pavilion, Namwon (남원 광한루)",
+  "files": ["models/heroes/namwon-gwanghallu.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.379771, 35.403955],
+  "notes": "Unplaced original Blender exterior of the main pavilion, east Yoseongak wing and north Wolrang stair at Gwanghalluwon. The origin is the provisional WGS84 Korea Heritage Service locator [127.379771, 35.403955], longitude first (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123502810000&pageNo=1_1_1_1). The pond-facing local +Z corresponds to an estimated 187 degrees true from OpenStreetMap way 666037082 (https://www.openstreetmap.org/way/666037082). The heritage register gives the main 5 x 4 bay count and roof form (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123502810000&ctptUid=13898859668960200274). KHS survey sheets A-05 through A-09 give scale-derived estimates of 15.3 x 10.9 m for the main post grid, 2.4 m to the deck and 11.9 m to the ridge tips (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748262101900042&ctptNo=1123502810000&ctptUid=13898859668960200274). Model bounds are 30.23 x 12.00 x 22.41 m, with +Y up and Y=0 at the center of the main plinth. Reimported Blender views were compared with the dated pond front and southwest views (https://en.sedaily.com/culture/2026/07/01/namwons-gwanghallu-setting-of-chunhyangjeon-designated), and the survey side and rear elevations. Checks cover the main ridge, open bays on square stone piers, lower east roof connection, pierced pond railing apron and stepped rear roof. The focused asset check passed at 37301 triangles, one draw call and zero embedded images. Roof junctions, railing pattern, timber joints and colors are approximate. Confirm the georeferenced plinth center, exact bearing and grade before placement. See audit/regional-landmarks/namwon-gwanghallu.md."
+}
