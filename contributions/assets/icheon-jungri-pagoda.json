@@ -1,0 +1,13 @@
+{
+  "id": "icheon-jungri-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Jung-ri, Icheon (이천중리삼층석탑)",
+  "files": ["models/heroes/icheon-jungri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.441058463821, 37.277743727388],
+  "notes": "Original Blender geometry in meters with +Y up and the footing centered at Y=0. WGS84 [127.441058463821, 37.277743727388] is the provisional Korea Heritage Service locator for the restored pagoda at Jungni-dong 187 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113101060000). The model adopts Icheon City's 4.55 m height and uses its 1.37 m published pedestal width for the pedestal face stones (https://www.icheon.go.kr/tour/cultureTour/manage/view.do?idx=97&mid=0101000000). The Gyeonggi Cultural Foundation reports 4.65 m. The exact height datum and which stone course the city measured for width are unresolved. Footing spans, roof spans, body heights, relief depth and stone finish are visual estimates. The 2017 Foundation oblique and Academy side view support the broad first story, narrowing eaves, uncrowned third roof and molded seat above the pedestal cap. Two Blender renders and 44 ray hits on the reimported GLB checked the silhouette and the outward treads of the documented 5/5/4 soffit profiles (https://ggc.ggcf.kr/p/5bb2030f2fe91a16f080c11c and https://encykorea.aks.ac.kr/Article/E0046227). Local +Z denotes the comparison face. The asset is unplaced pending verification of the footing center, grade and true bearing. See audit/regional-landmarks/icheon-jungri-pagoda.md."
+}
