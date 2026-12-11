@@ -15,7 +15,7 @@
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o); 자료 둘은 이 모듈 URL 기준으로 받음(받기 전엔 빈 층)
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, mergeParts } = L;
-  const { hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math;
+  const { hypot: Mhypot, atan2: Matan2, floor: Mfloor, min: Mmin, max: Mmax } = Math;
   const lin = c => c.map(v => v ** 2.2);
   const RAIL = lin([0.32, 0.36, 0.34]), WOOD = lin([0.56, 0.4, 0.25]), IRON = lin([0.2, 0.21, 0.22]), POLE = lin([0.45, 0.47, 0.5]), HEAD = lin([0.96, 0.93, 0.82]);
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
@@ -34,18 +34,46 @@ export function make(L) {
     return { len: cum[cum.length - 1], at: s => { if (s < cum[j - 1]) j = 1; while (j < P.length - 1 && cum[j] < s) j++; const a = P[j - 1], b = P[j], l = cum[j] - cum[j - 1] || 1, t = (s - cum[j - 1]) / l, tx = (b[0] - a[0]) / l, tz = (b[1] - a[1]) / l; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, tx, tz]; } };
   };
   // 표본(청크별): { k: 'post'|'bench'|'lamp', line, s, x, z, tx, tz, nx, nz(물 쪽 법선) }
+  // 전국 산책로 표본을 처음에 한꺼번에 만들면 서울에서도 힙 2.5 MB를 잡아, 청크를 처음 물을 때 그 청크 것만 만든다.
+  // 선마다 예전과 같은 걸음(새 walker, 기둥, 의자, 가로등 순)으로 훑고 그 청크 열쇠만 남기므로 결과가 같다. 최근 청크 48개만 든다
   const samplesOf = lines => {
-    // B.posts: 선:s → 기둥 표본(이웃 청크 기둥과 가로대를 잇는 데)
-    const B = new Map(), PI = new Map(), put = o => { const key = Mfloor(o.x / C0) + ',' + Mfloor(o.z / C0); (B.get(key) || B.set(key, []).get(key)).push(o); if (o.k === 'post') PI.set(o.line + ':' + o.s.toFixed(2), o); };
-    B.posts = PI;
-    lines.forEach((ln, li) => {
+    const M = Math.abs(DR) + Math.abs(DB) + Math.abs(DL) + 1;
+    const bb = lines.map(ln => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const [x, z] of ln.P) { x0 = Mmin(x0, x); x1 = Mmax(x1, x); z0 = Mmin(z0, z); z1 = Mmax(z1, z); } return [x0 - M, z0 - M, x1 + M, z1 + M]; });
+    // 선 하나를 예전 순서대로 훑으며 표본마다 put(o)
+    const scan = (ln, li, put) => {
       const w = walker(ln.P);
       const at = (s, d, k) => { const [x, z, tx, tz] = w.at(s), nx = -tz * ln.water, nz = tx * ln.water; put({ k, line: li, s, x: x + nx * d, z: z + nz * d, tx, tz, nx, nz }); };
       for (let s = 0; s <= w.len + 1e-6; s += POST) if (s % GAPE >= GAPW) at(s, DR, 'post');
       for (let s = BENCH / 2; s <= w.len; s += BENCH) at(s, DB, 'bench');
       for (let s = 0; s <= w.len; s += LAMP) at(s, DL, 'lamp');
-    });
-    return B;
+    };
+    const ck = o => Mfloor(o.x / C0) + ',' + Mfloor(o.z / C0), pk = o => o.line + ':' + o.s.toFixed(2);
+    const cache = new Map();
+    // 청크 하나: [표본 목록 또는 null, 기둥 열쇠 → 표본]
+    const chunk = key => {
+      let c = cache.get(key);
+      if (c) { cache.delete(key); cache.set(key, c); return c; }
+      const [tx, tz] = key.split(',').map(Number), x0 = tx * C0, z0 = tz * C0, L = [], PI = new Map();
+      lines.forEach((ln, li) => { const b = bb[li]; if (b[2] < x0 || b[0] > x0 + C0 || b[3] < z0 || b[1] > z0 + C0) return; scan(ln, li, o => { if (ck(o) !== key) return; L.push(o); if (o.k === 'post') PI.set(pk(o), o); }); });
+      cache.set(key, c = [L.length ? L : null, PI]);
+      if (cache.size > 48) cache.delete(cache.keys().next().value);
+      return c;
+    };
+    // 전부(시험용): 예전처럼 청크별 Map과 B.posts
+    const all = () => { const B = new Map(), PI = new Map(); lines.forEach((ln, li) => scan(ln, li, o => { const k = ck(o); (B.get(k) || B.set(k, []).get(k)).push(o); if (o.k === 'post') PI.set(pk(o), o); })); B.posts = PI; return B; };
+    // 기둥 찾기 (이웃 청크 기둥과 가로대를 잇는 데): 대략 자리로 청크를 정하고, 경계에 걸리면 둘레 청크도 본다
+    const posts = {
+      get(k) {
+        const i = k.indexOf(':'), li = +k.slice(0, i), s = +k.slice(i + 1), ln = lines[li]; if (!ln) return undefined;
+        const w = walker(ln.P); if (s > w.len + 1e-6) return undefined;
+        const [x, z, tx, tz] = w.at(s), px = x - tz * ln.water * DR, pz = z + tx * ln.water * DR, cx = Mfloor(px / C0), cz = Mfloor(pz / C0);
+        const o = chunk(cx + ',' + cz)[1].get(k); if (o) return o;
+        for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) if (dx || dz) { const q = chunk((cx + dx) + ',' + (cz + dz))[1].get(k); if (q) return q; }
+        return undefined;
+      },
+      values: () => all().posts.values(),
+    };
+    return { all, posts, get: key => chunk(key)[0] || undefined, values: () => all().values() };
   };
   // 반환 [{ x, y(가운데), z, yaw, s, col }], 기록 placeSteps.last = { posts, rails, benches, lamps, lines(이 청크에 소품 있는 선 id) }
   function* placeSteps({ tx, tz, bAt, rd, H, samples }) {
