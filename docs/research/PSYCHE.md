@@ -124,3 +124,7 @@
 - L10: Vickery (1977). The time-poor: A new look at poverty. Journal of Human Resources 12(1), 27-48.
 - L11: Russell (1996). UCLA Loneliness Scale (Version 3). Journal of Personality Assessment 66(1), 20-40. (공표 수치가 단일 문항이라 척도 점수는 쓰지 않는다)
 - L12: Bardasi and Wodon (2010). Working long hours and having no choice: Time poverty in Guinea. Feminist Economics 16(3), 45-78. (중앙값의 60% 상대 기준)
+
+## References
+
+Literature and official sources for this layer: [REFERENCES.md](REFERENCES.md). Audit of 2026-12-11: [AUDIT-2026-12.md](AUDIT-2026-12.md).

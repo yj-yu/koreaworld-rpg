@@ -74,6 +74,18 @@
 - Bouchama, A. et al. (2007). Prognostic factors in heat wave related deaths: a meta-analysis. *Archives of Internal Medicine* 167(20), 2170 to 2176.
 - Holt-Lunstad, J., Smith, T. B., Layton, J. B. (2010). Social relationships and mortality risk: a meta-analytic review. *PLoS Medicine* 7(7), e1000316. (사회적 고립의 건강 위험)
 
+## 시민 심리 (public/npc/psyche.js, research/seoulsim/psyche-fit.mjs)
+
+전체 출처 목록은 [PSYCHE.md](PSYCHE.md) 7절에 있습니다. 나이별 절편은 공표 값에 맞추고, 기울기는 메타분석에서 가져옵니다. 개인 값은 모두 합성 추정치입니다.
+
+- 통계청 통계개발원, 국민 삶의 질 2024 보고서 (2025-02), 국민 삶의 질 2025 보고서 (2026-03); 통계청, 2024 한국의 사회지표 (2025-03, 외로움 21.1%); 질병관리청, 2024 국민건강통계 스트레스 인지율.
+- Steel, P., Schmidt, J., Shultz, J. (2008). Refining the relationship between personality and subjective well-being. *Psychological Bulletin* 134(1), 138 to 161.
+- Buecker, S., Maes, M., Denissen, J. J. A., Luhmann, M. (2020). Loneliness and the Big Five personality traits: a meta-analysis. *European Journal of Personality* 34(1), 8 to 28.
+- Stevenson, B., Wolfers, J. (2013). Subjective well-being and income: is there any evidence of satiation? *American Economic Review* 103(3), 598 to 604.
+- Soto, C. J., John, O. P., Gosling, S. D., Potter, J. (2011). Age differences in personality traits from 10 to 65. *Journal of Personality and Social Psychology* 100(2), 330 to 348.
+- Hawkley, L. C., Cacioppo, J. T. (2010). Loneliness matters. *Annals of Behavioral Medicine* 40(2), 218 to 227; Masi, C. M. et al. (2011). A meta-analysis of interventions to reduce loneliness. *Personality and Social Psychology Review* 15(3), 219 to 266.
+- 정(情)과 눈치: 한국 토착 심리학의 해석 틀로만 쓰며 측정 척도가 아닙니다 (PSYCHE.md L9).
+
 ## 만약에 타임머신 (public/whatif/whatif-model.js)
 
 - Crompton, J. L. (2001). The impact of parks on property values: a review of the empirical evidence. *Journal of Leisure Research* 33(1), 1 to 31. (근린공원 주택가격 효과)
