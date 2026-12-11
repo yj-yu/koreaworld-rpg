@@ -161,7 +161,27 @@ export function planRegionalBuses(graph, e0, xs) {
 // buses standing at a regional stop as dark openings that open over 0.7 s and close over the last 0.7 s. One instanced mesh, made on
 // first use; the traffic manager calls it every frame (agents null outside regional cities hides it).
 // a coach (ag.hw) at its terminal stands 20 to 30 s
-export const busDwell = (ag, e) => (ag._dw = ag.hw ? 20 + ((e.id * 13 + ag.slot * 7) % 11) : 8 + ((e.id * 31 + ag.slot * 17) % 7));
+// [BLDG-A] V36: on night service (nightBus below) a city bus stands 5 to 7 s: few riders (the street crowd is about 4 % of its peak after 23:00,
+// regional-crowd.js PED_SHARE), and the driver still waits for anyone walking up (regional-crowd.js WAIT_HOLDBUS)
+export const busDwell = (ag, e) => (ag._dw = ag.hw ? 20 + ((e.id * 13 + ag.slot * 7) % 11) : NB ? 5 + ((e.id * 31 + ag.slot * 17) % 3) : 8 + ((e.id * 31 + ag.slot * 17) % 7));
+
+// [BLDG-A] V36 regional night buses (estimated: no night timetables in the repo). Many Korean cities run a few late-night city bus lines
+// (simya beoseu, often numbered N...) after the day lines stop. Here, from NIGHT_BUS_H[0] to NIGHT_BUS_H[1] (23:00 to 05:00 in-game):
+//  - only NIGHT_BUS_ROUTES of the planned regional routes (planRegionalBuses) run: numbered routes first (most stops, then longest),
+//    then estimated chains, so the night lines are the main corridors;
+//  - only NIGHT_BUS_N regional city buses (the first by agent order) are out; the rest are off (they leave when out of sight), and a
+//    running bus on a day route moves, out of sight, onto a night route (src/traffic/index.js: off rule, spawn edge, route pick);
+//  - their line number reads N<no> (numbered) or 심야 <no> (estimated chains), the name gets '심야 ' in front;
+//  - they stand 5 to 7 s at a stop (busDwell above).
+// nightBus(h) is called once a frame with the in-game hour and keeps the state busDwell reads.
+export const NIGHT_BUS_H = [23, 5], NIGHT_BUS_ROUTES = 3, NIGHT_BUS_N = 4;
+let NB = false;
+export const nightBus = h => (NB = h >= NIGHT_BUS_H[0] || h < NIGHT_BUS_H[1]);
+export function nightRoutes(routes) {
+  const o = routes.map((r, i) => [i, r.est === 1 ? 1 : 0, r.n, r.seq?.length || 0]).sort((a, b) => b[1] - a[1] || b[2] - a[2] || b[3] - a[3] || a[0] - b[0]);
+  return new Set(o.slice(0, NIGHT_BUS_ROUTES).map(r => r[0]));
+}
+export const nightLine = r => (r ? { no: r.est === 1 ? 'N' + r.no : '심야 ' + r.no, name: '심야 ' + r.name } : { no: '', name: '' });
 let doorIM = null;
 // doorway from the floor line (0.45 m; the side skirt ends 0.30 to 0.34 m up) to 2.3 m, 1.2 cm thick, its centre 0.8 cm outside the flank of
 // the shuttle model both share (|x| 1.25 m bus, 1.22 m coach; gpu-a 1211-f: a 6 cm thick board 3 cm out, down to 0.35 m, read as a plank)
