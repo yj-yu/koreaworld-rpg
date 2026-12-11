@@ -1,0 +1,13 @@
+{
+  "id": "buyeo-jeongnimsa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda at Jeongnimsa Temple Site, Buyeo (부여 정림사지 오층석탑)",
+  "files": ["models/heroes/buyeo-jeongnimsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.913286, 36.279343],
+  "notes": "Original Blender geometry in meters, with a centered base at Y=0 and local +Z toward the southern approach. Baekje Historic Areas gives 8.3 m overall height and describes the five thin roofs, low platform, separate first-story corner pillars and infill, and surviving finial base (https://new.baekje-heritage.or.kr/html/en/historic/historic_010302.html). The overall height follows that record. The 4.05 m square envelope, individual tier sizes and stone profiles are visual estimates. Blender renders of the reimported GLB checked the five-roof silhouette and pillar-and-slab construction against dated photographs (https://commons.wikimedia.org/wiki/File:Jeongnimsa_Temple_03.jpg and https://commons.wikimedia.org/wiki/File:PaekjePagodaJeongnimsaji3.jpg). Fine joints, weathering and the historic inscription are simplified or omitted. The provisional WGS84 origin is the center of the OpenStreetMap enclosure-sized outline (https://www.openstreetmap.org/way/860922356). Its south-facing normal is about 179 degrees true. The Korea Heritage Service locator marks the same site but is about 8.6 m southeast of that center (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113400090000). Confirm the stone base center, true bearing and grade from a georeferenced survey or orthophoto before placement. See audit/regional-landmarks/buyeo-jeongnimsa-pagoda.md for views, checks and uncertainty."
+}
