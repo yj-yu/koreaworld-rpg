@@ -169,6 +169,7 @@ def chain(B: Backend, plan, start):
 def state_at(B: Backend, pop, ids, t_abs: float, table_for_day):
     """Brute force closed form segment of agents ids at absolute game time t_abs.
 
+    table_for_day(day) -> [K, P] national table, or [G, K, P] regional tables (pop.rgroup selects the group).
     Returns dict: day (i64), seg (i64), fx, fz, tx, tz (f64), t0, t1 (f64, relative to day), act, dest (i64).
     Segment convention: t0 <= t < t1."""
     d = int(np.floor(t_abs / DAY))
@@ -177,7 +178,8 @@ def state_at(B: Backend, pop, ids, t_abs: float, table_for_day):
     plans, chains = {}, {}
     zero = B.zeros(n, "f64")
     for dd in (d - 1, d, d + 1):
-        plans[dd] = make_plan(B, pop, ids, dd, table_for_day(dd))
+        tb = table_for_day(dd)  # [K, P], or [G, K, P] per region group (row of agent = pop.rgroup, archetype)
+        plans[dd] = make_plan(B, pop, ids, dd, tb, B.cast(pop.rgroup[ids], "i64") if tb.ndim == 3 else None)
     chains[d - 1] = chain(B, plans[d - 1], zero)
     a_prev = chains[d - 1][3]
     start_d = B.where(plans[d - 1]["m"] > 1, q(B, a_prev - DAY), zero)
