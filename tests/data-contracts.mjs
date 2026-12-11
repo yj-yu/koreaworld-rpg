@@ -47,6 +47,7 @@ const buildConsumers = {
   'twin/sources.json': ['public/twin/twin.js'],
   'twin/validation.json': ['public/twin/twin.js', 'scripts/build-twin-validation.mjs'],
   'seoul-emergency.json': ['public/carjack/carjack.js'],
+  'speed-limits.json': ['public/carjack/street-traffic.js'],
   // 첫 시작 랜덤 시민 빙의 스폰 표 (index.html 부팅 스크립트가 받음, scripts/build-spawn-pool.mjs)
   'npc/spawn-pool.json': ['index.html'],
   'junction-gantries.json': ['public/structs/tunnels.js'],

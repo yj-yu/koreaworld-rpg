@@ -222,12 +222,12 @@ function placeIntersectionHeads(cx, cz, ang0, spanM, major4Way, clearFn, out = [
 }
 
 export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW) {
-  const roads = [], rOW = [], cellTouch = new Map(), nodes = [], nodeGrid = new Map(), edges = [];
+  const roads = [], rOW = [], rI = [], cellTouch = new Map(), nodes = [], nodeGrid = new Map(), edges = [];
   const pushMap = (m, k, ...v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(...v); };
   const kF = (x, z, s) => cellKey(Mfloor(x / s), Mfloor(z / s)), k4 = (x, z) => cellKey(Mround(x / 4), Mround(z / 4));
   (mapRoads || []).forEach((r, i) => { if (r[0] <= 4 && r.length >= 6) {
     // 일방 선의 지도 폭이 등급 기본값(18,22m)이라 실제 청크 차도보다 넓은 곳은 청크 폭(manifest.mapW)을 쓴다(고가 램프 등).
-    roads.push(mapW?.[i] ? [r[0], mapW[i], ...r.slice(2)] : r); rOW.push(mapOW?.[i]);
+    roads.push(mapW?.[i] ? [r[0], mapW[i], ...r.slice(2)] : r); rOW.push(mapOW?.[i]); rI.push(i);
     const seen = new Set();
     for (let i = 2; i + 1 < r.length; i += 2) { const k = k4(r[i], r[i + 1]); if (!seen.has(k)) { seen.add(k); cellTouch.set(k, (cellTouch.get(k) || 0) + 1); } }
   } });
@@ -270,7 +270,7 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW) {
     }
     return k ? [k, hit >= n * 0.6 ? sep / hit : 0] : hit >= n * 0.6 ? [left * 2 >= hit ? 1 : -1, sep / hit] : null;
   });
-  const pushPair = (u, v, cls, w, arr, ow) => {
+  const pushPair = (u, v, cls, w, arr, ow, ri) => {
     if (u === v || arr.length < 4) return;
     // 30m 안에서 되돌아가는(130도 넘게 꺾이는) 꼭짓점이 있는 구간은 지도 선 오류(교차로 고리 등)라 차가 서로 겹쳐 달리므로 뺀다.
     for (let i = 2; i + 3 < arr.length; i += 2) {
@@ -285,7 +285,7 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW) {
       if (ow && ow[0] !== s) continue;
       const e = mkEdge(edges.length, a, b, cls, w, P);
       if (!e) return;
-      e.bridge = h === 1; if (ow) ow[1] ? e.sep = ow[1] : e.ow = 1;
+      e.bridge = h === 1; e.ri = ri; if (ow) ow[1] ? e.sep = ow[1] : e.ow = 1;
       edges.push(e); nodes[e.u][3].push(e.id);
     }
   };
@@ -296,7 +296,7 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW) {
       run.push(x, z);
       if (i + 2 >= P.length || (cellTouch.get(k4(x, z)) || 0) >= 2) {
         const v = nodeAt(x, z, P[0]);
-        pushPair(u, v, P[0], P[1], run, oneWay[ri]);
+        pushPair(u, v, P[0], P[1], run, oneWay[ri], rI[ri]);
         u = v; run = [x, z];
       }
     }
@@ -1604,8 +1604,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (!apAt(Ld)) return;
     const yt = Matan2(c.pos.x - _o6[0], c.pos.z - _o6[1]) - c.yaw, a = Matan2(Msin(yt), Mcos(yt));
     const wb = Mmax(3, (sp.length || 4.6) * 0.85), ms = sp.steer || 0.6;
-    // 목표 속도: 도로 등급 제한, 앞 곡선, 신호, 앞차,보행자, 목적지
-    let vt = Mmin([22, 19, 16, 13.5, 10][e.c] || 12, (sp.maxSpeed || 30) * 0.9);
+    // 목표 속도: 도로 제한속도(e.vl, street-traffic이 채움, 없으면 등급별), 앞 곡선, 신호, 앞차,보행자, 목적지
+    let vt = Mmin(e.vl || [22, 19, 16, 13.5, 10][e.c] || 12, (sp.maxSpeed || 30) * 0.9);
     const cap = (d, vc) => { vt = Mmin(vt, Msqrt(vc * vc + 2 * 2.6 * Mmax(0, d))); };
     if (Mabs(a) > 1.9) vt = Mmin(vt, 3);
     // 곡선: 6m 간격 접선 변화로 반경을 어림해 횡가속 3.2m/s² 이하가 되도록 미리 줄인다.

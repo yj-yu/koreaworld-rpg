@@ -9,6 +9,24 @@ export function createStreetTraffic() {
   let sepEdges = null, uDone = 0, uTry = 0, uSeen = 0;
   // 도로 등급별 자유 속도(m/s): 도시고속도로(강변북로,올림픽대로 등) 80, 간선 70, 주간선 55, 보조 47, 이면 36 km/h 정도(추정).
   const FREE = [22, 19, 15.5, 13, 10];
+  // 도로별 제한속도(data/speed-limits.json, scripts/build-speed-limits.mjs): OSM maxspeed(Overture)가 있는 도로는 그 값, 없으면 이어진 도로 값이나
+  // 서울 안전속도 5030(간선 50, 학교 앞 이면도로 30) 추정. 지도 도로 목록이 같을 때만(sig) 간선에 e.vl(m/s), e.vo(OSM 실측 여부)를 붙인다.
+  let limSt = 0;
+  const roadSig = rs => { let h = 2166136261; for (const r of rs) for (let i = 0; i < r.length; i += 7) h = Math.imul(h ^ Math.round(r[i] * 10), 16777619); return (h >>> 0).toString(36) + ':' + rs.length; };
+  function loadLimits(tr) {
+    const R = G().manifest?.mapRoads, E = tr.graph?.edges;
+    if (!R || !E) return;
+    limSt = 1;
+    fetch(new URL('data/speed-limits.json', document.baseURI)).then(r => r.json()).then(j => {
+      if (roadSig(R.slice(0, j.n)) !== j.sig) return console.warn('[speed-limits] map roads changed, rerun scripts/build-speed-limits.mjs');
+      for (const e of E) {
+        if (!(e.ri < j.n)) continue;
+        const k = parseInt(j.v[e.ri], 36) * 10;
+        if (k) { e.vl = k / 3.6; e.vo = j.s[e.ri] === 'o'; }
+      }
+      limSt = 2;
+    }, () => {});
+  }
   const rushOf = tod => tod === 'morning' || tod === 'sunset';
   const crowdNear = (x, z, r) => (G().npc?.crowd || []).filter(a => a && a.isCrowd && !a.ab && !a.st && !(a.wt > 0) && hypot(a.x - x, a.z - z) < r);
   const onWalk = (x, z) => G().streamer?.collider?.sidewalkAt?.(x, z) > -1e8;
@@ -22,7 +40,8 @@ export function createStreetTraffic() {
       if (!ag.active || !ag.edge || ag.emg || ag.police && !ag._ps) continue;
       const m = ag.motion, e = ag.edge, c = Math.min(4, Math.max(0, e.c | 0));
       ag._b ??= ag.maxSpeed;
-      let v = FREE[c] + (ag._b - 13) * 0.5;
+      // 제한속도가 있으면 그 언저리(차마다 1~2 m/s 차이)로 달린다
+      let v = (e.vl || FREE[c]) + (ag._b - 13) * 0.5;
       if (ag._ps) { ag.maxSpeed = max(1.2, min(v, Math.sqrt(3 * max(0, ag._ps - m[0])))); continue; }
       if (ag.isBus) v = min(v, 16);
       if (ag.kind === 'garbage') v = c >= 2 ? 2.8 : min(v, 11);
@@ -159,13 +178,51 @@ export function createStreetTraffic() {
       uturns.set(ag, { e, p, n: ag.spawnN });
     }
   }
+  // 운전 중 제한속도 표지(속도계 위): 차 위치에서 가장 가까운 간선(30 m 안)의 제한속도. OSM 값이 아니면 '추정'을 붙인다.
+  let bEl = null, bT = 0, bG = null, bK = '';
+  function limBadge(tr, P, dt) {
+    if ((bT -= dt) > 0) return;
+    bT = 0.4;
+    const st = G().st;
+    if (st?.mode !== 'drive' || !st.car?.pos) { if (bEl) bEl.style.display = 'none'; return; }
+    P = st.car.pos;
+    if (!bG) { bG = new Map(); for (const e of tr.graph.edges) if (e.vl && !e.ys) for (let i = 0; i + 3 < e.pts.length; i += 2) { const q = floor(e.pts[i] / 40) * 4096 + floor(e.pts[i + 1] / 40); let a = bG.get(q); if (!a) bG.set(q, a = []); a.push(e, i); } }
+    let bd = 900, be = null;
+    for (let gx = floor(P.x / 40) - 1; gx <= floor(P.x / 40) + 1; gx++) for (let gz = floor(P.z / 40) - 1; gz <= floor(P.z / 40) + 1; gz++) {
+      const a = bG.get(gx * 4096 + gz);
+      if (a) for (let k = 0; k < a.length; k += 2) {
+        const e = a[k], p = e.pts, i = a[k + 1], ax = p[i], az = p[i + 1], dx = p[i + 2] - ax, dz = p[i + 3] - az, l2 = dx * dx + dz * dz || 1;
+        const t = max(0, min(1, ((P.x - ax) * dx + (P.z - az) * dz) / l2)), d = (ax + dx * t - P.x) ** 2 + (az + dz * t - P.z) ** 2;
+        if (d < bd) { bd = d; be = e; }
+      }
+    }
+    if (!bEl) {
+      bEl = document.createElement('div');
+      bEl.id = 'speed-limit';
+      // 속도계 바로 위(모바일 터치 화면은 속도계가 왼쪽 위라 그 아래)
+      const pos = document.body.classList.contains('mb-touch') ? 'left:calc(14px + var(--mb-l, 0px));top:calc(124px + var(--mb-t, 0px));' : 'right:' + (innerWidth < 720 ? 180 : 248) + 'px;bottom:' + (innerWidth < 720 ? 54 : 70) + 'px;';
+      bEl.style.cssText = 'position:fixed;' + pos + 'z-index:5;display:none;text-align:center;pointer-events:none;font-weight:900;';
+      bEl.innerHTML = '<div style="width:44px;height:44px;margin:0 auto;border-radius:50%;background:#fff;border:5px solid #d62828;box-sizing:border-box;color:#111;font-size:17px;line-height:34px;font-variant-numeric:tabular-nums;letter-spacing:-.04em"></div><small style="display:block;margin-top:3px;font-size:10px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.8)"></small>';
+      document.body.appendChild(bEl);
+    }
+    const kmh = be ? Math.round(be.vl * 3.6) : 0, key = kmh + (be?.vo ? 'o' : 'e');
+    bEl.style.display = kmh ? '' : 'none';
+    if (!kmh || key === bK) return;
+    bK = key;
+    bEl.firstChild.textContent = kmh;
+    bEl.lastChild.textContent = be.vo ? '제한속도' : '제한속도 추정';
+    bEl.title = be.vo ? '제한속도 ' + kmh + 'km/h, OpenStreetMap 자료' : '제한속도 ' + kmh + 'km/h, 자료가 없어 이어진 도로나 서울 안전속도 5030으로 추정';
+  }
   return {
+    get limit() { return { loaded: limSt === 2, shown: bK }; },
     get uturnList() { return [...uturns]; },
     get stats() { return { pulls: pulls.size, boarding: boarding.size, shifted: shifted.size, uturning: uturns.size, uturns: uDone, uTry, uSeen }; },
     update(dt) {
       clock += dt;
       const tr = G().traffic, P = G().st?.pos;
       if (!tr?.agents || !P) return;
+      if (!limSt) loadLimits(tr);
+      if (limSt === 2) limBadge(tr, P, dt);
       // 긴급차 사이렌은 출동 한 번에 40~90초만 켠다(계속 울리지 않음).
       for (const ag of tr.agents) if (ag.emg && ag.sr) { if (ag._srN !== ag.spawnN) ag._srN = ag.spawnN, ag._srT = 40 + hash(ag.slot, ag.spawnN) * 50; if ((ag._srT -= dt) <= 0) ag.sr = false; }
       flow(tr, dt);
