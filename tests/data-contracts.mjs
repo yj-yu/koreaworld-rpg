@@ -48,6 +48,7 @@ const buildConsumers = {
   'twin/validation.json': ['public/twin/twin.js', 'scripts/build-twin-validation.mjs'],
   'seoul-emergency.json': ['public/carjack/carjack.js'],
   'turn-bans.json': ['public/carjack/street-traffic.js'],
+  'road-lanes.json': ['public/carjack/street-traffic.js', 'scripts/match-osm-lanes.mjs'],
   'stop-signs.json': ['public/props-ext/stop-signs.js'],
   'height-bars.json': ['public/props-ext/height-bars.js'],
   'lift-gates.json': ['public/props-ext/lift-gates.js'],
