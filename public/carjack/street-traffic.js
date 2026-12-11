@@ -215,6 +215,27 @@ export function createStreetTraffic() {
   // 회전 금지(data/turn-bans.json, OSM 회전 제한 via Overture, scripts/fetch-overture-turn-bans.py + build-turn-bans.mjs):
   // 규칙 [x, z, 들어오는 각, 나가는 각]마다 15 m 안 교통 그래프 노드에서 방향이 맞는(cos > 0.8) 들어오는 간선, 나가는 간선 짝을 금지로 묶는다.
   // 교통 매니저가 고른 다음 간선(ag.nx)이 금지 짝이면, 같은 노드의 다른 나가는 간선 중 가장 곧은 것으로 바꾼다(되돌아가는 길 제외). 추격 중인 경찰차는 그대로.
+  // OSM 차로 수 (public/data/road-lanes.json, scripts/match-osm-lanes.mjs): 지도 도로마다 두 글자(선 방향, 반대 방향), 0은 모름.
+  // 간선이 선 점 순서와 같은 방향인지는 간선 첫 점과 끝 점에 가장 가까운 선 꼭짓점 순번으로 가린다. 교통은 그린 차도 폭과 이 값 중 작은 쪽을 쓴다.
+  let lnSt = 0;
+  function loadLanes(tr) {
+    const R = G().manifest?.mapRoads, E = tr.graph?.edges; if (!R || !E) return;
+    lnSt = 1;
+    fetch(new URL('data/road-lanes.json', document.baseURI)).then(r => r.json()).then(j => {
+      let h = 2166136261; for (const r of R) for (let i = 0; i < r.length; i += 7) h = Math.imul(h ^ Math.round(r[i] * 10), 16777619);
+      if (j.sig !== (h >>> 0).toString(36) + ':' + R.length) { console.warn('[street-traffic] road-lanes.json is for other map roads, skipped'); return; }
+      const near = (r, x, z) => { let b = 0, bd = 1e18; for (let i = 2; i + 1 < r.length; i += 2) { const d = (r[i] - x) ** 2 + (r[i + 1] - z) ** 2; if (d < bd) { bd = d; b = i; } } return b; };
+      let n = 0;
+      for (const e of E) {
+        const r = R[e.ri]; if (!r || e.ys) continue;
+        const a = +j.v[e.ri * 2], b = +j.v[e.ri * 2 + 1]; if (!a && !b) continue;
+        const p = e.pts, k = p.length, fw = near(r, p[k - 2], p[k - 1]) >= near(r, p[0], p[1]), v = fw ? a : b;
+        if (v) { e.nl = v; n++; }
+      }
+      lnSt = 2; lnN = n;
+    }, () => {});
+  }
+  let lnN = 0;
   let tbSt = 0;
   function loadTurnBans(tr) {
     const g = tr.graph; if (!g?.nodes || !g.edges) return;
@@ -282,6 +303,7 @@ export function createStreetTraffic() {
   }
   return {
     get limit() { return { loaded: limSt === 2, shown: bK }; },
+    get lanes() { return { loaded: lnSt === 2, edges: lnN }; },
     get turnBans() { const b = G().traffic?.graph?.tb; return { loaded: tbSt === 2, pairs: b?.size || 0 }; },
     get routes() { return { idx: !!rtIdx, tiles: [...RTT].map(([k, o]) => k + (o ? '' : '?')).join(' ') }; },
     get uturnList() { return [...uturns]; },
@@ -292,6 +314,7 @@ export function createStreetTraffic() {
       if (!tr?.agents || !P) return;
       if (!limSt) loadLimits(tr);
       if (!tbSt) loadTurnBans(tr);
+      if (!lnSt) loadLanes(tr);
       if (limSt === 2) limBadge(tr, P, dt);
       // 긴급차 사이렌은 출동 한 번에 40~90초만 켠다(계속 울리지 않음).
       for (const ag of tr.agents) if (ag.emg && ag.sr) { if (ag._srN !== ag.spawnN) ag._srN = ag.spawnN, ag._srT = 40 + hash(ag.slot, ag.spawnN) * 50; if ((ag._srT -= dt) <= 0) ag.sr = false; }
