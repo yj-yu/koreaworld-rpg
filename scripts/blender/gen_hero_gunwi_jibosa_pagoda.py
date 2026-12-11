@@ -9,6 +9,19 @@ from mathutils import Vector, noise
 ASSET = (Path(__file__).resolve().parents[2] /
          "public/models/heroes/gunwi-jibosa-pagoda.glb")
 CORNERS = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+# Local front is the surveyed east face. The rim samples run east, north,
+# west and south, in the same order as the square's sides.
+RIM_FRACTIONS = (0, 0.13, 0.33, 0.48, 0.62, 0.84, 0.92)
+RIM_LOSSES = (
+    ((0, 0.043, 0.017, 0, 0, 0, 0),
+     (0, 0, 0, 0.052, 0.069, 0.013, 0),
+     (0, 0, 0, 0, 0, 0, 0),
+     (0, 0, 0.025, 0.086, 0.058, 0, 0)),
+    ((0, 0, 0, 0, 0, 0, 0),
+     (0, 0, 0.042, 0.040, 0.009, 0, 0),
+     (0, 0.014, 0.027, 0.031, 0.026, 0, 0),
+     (0, 0, 0, 0, 0, 0, 0)),
+)
 
 
 def build():
@@ -30,18 +43,26 @@ def build():
                     faces.append((a, b, b + stride, a + stride))
         faces.append(tuple(range(len(vertices) - stride, len(vertices))))
 
-    def square(profile, tone, recess=0, center_post=False):
+    def square(profile, tone, recess=0, center_post=False, rim_losses=None):
         samples = [(0, 0), (0.13, 0), (0.16, recess)]
         if center_post:
             samples.extend(((0.44, recess), (0.46, 0), (0.54, 0), (0.56, recess)))
         samples.extend(((0.84, recess), (0.87, 0)))
+        if rim_losses is not None:
+            samples = [(fraction, 0) for fraction in RIM_FRACTIONS]
+        elif not recess and all(len(course) == 2 for course in profile):
+            # Omit redundant collinear samples on plain stone courses.
+            samples = [(0, 0), (0.5, 0)]
         rings = []
         for z, width, *rim in profile:
             corner_lift = rim[0] if rim else 0
+            loss_scale = rim[1] if len(rim) > 1 else 0
             ring = []
             for side, (ax, ay) in enumerate(CORNERS):
                 bx, by = CORNERS[(side + 1) % 4]
-                for fraction, inset in samples:
+                for sample, (fraction, inset) in enumerate(samples):
+                    if rim_losses is not None:
+                        inset += rim_losses[side][sample] * loss_scale
                     lift = corner_lift * abs(2 * fraction - 1) ** 4
                     ring.append(((ax + (bx - ax) * fraction) * width / 2 - (by - ay) * inset / 2,
                                  (ay + (by - ay) * fraction) * width / 2 + (bx - ax) * inset / 2,
@@ -100,12 +121,13 @@ def build():
             profile.extend(((eave_base + rise * 0.105 * step, span),
                             (eave_base + rise * 0.105 * (step + 1), span)))
         next_span = stories[index + 1][3] if index < 2 else 0.38
-        profile.extend(((eave_base + rise * 0.54, eave, 0.012),
-                        (eave_base + rise * 0.70, eave, 0.012),
-                        (eave_base + rise * 0.80, eave - 0.07, 0.008),
+        losses = RIM_LOSSES[index] if index < len(RIM_LOSSES) else None
+        profile.extend(((eave_base + rise * 0.54, eave, 0.012, 0.78),
+                        (eave_base + rise * 0.70, eave, 0.012, 1),
+                        (eave_base + rise * 0.80, eave - 0.07, 0.008, 0.45),
                         (roof_top, next_span + 0.035)))
         # Keep the soffit horizontal. Turn only the exposed eave rim upward.
-        square(profile, 0.41)
+        square(profile, 0.41, rim_losses=losses)
 
     for side in range(4):
         # A lightly raised frame and seam suggest the shallow false door.
