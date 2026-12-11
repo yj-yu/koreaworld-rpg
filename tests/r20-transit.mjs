@@ -50,6 +50,7 @@ try {
   traffic.root.traverse(o => { if (o.isInstancedMesh && !/-lo$/.test(o.name)) ims[o.name] = o; });
   for (const a of trafficMeta.agentSpec) { const im = ims['traffic-' + a[0]]; assert.ok(im && !im.visible && im.rIM?.name === 'traffic-' + a[0] + '-lo' && im.rIM.visible, `draw mesh for ${a[0]}`); }
   const expectIms = [...trafficMeta.agentSpec.map(a => 'traffic-' + a[0]), 'traffic-light-lamps', 'traffic-light-poles', 'traffic-road-signs'].sort();
+  assert.ok(!ims['traffic-light-poles'].visible && traffic.root.getObjectByName('traffic-light-poles-lo')?.visible, 'signal poles drawn through the in-view copy');
   assert.deepEqual(Object.keys(ims).sort(), expectIms, `Expected ${expectIms.length} instanced meshes`);
 
   // 2) 4-color Seoul bus livery verification (Blue/Red on blueBus, Green/Yellow on greenBus)

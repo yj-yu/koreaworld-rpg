@@ -162,8 +162,14 @@ export function encodeHLOD(blocks) {
 }
 
 export function decodeHLOD(buf) {
-  const dv = new DataView(buf);
+  let dv = new DataView(buf);
   let o = 0;
+  // 'HLO2'(빌드가 dist에서 바꿈, scripts/pack-chunks-v2.mjs): 블록 24바이트의 각 바이트 자리를 따로 모아 둔 형식. 원래 배치로 되돌린다
+  if (dv.getUint8(3) === 50) {
+    const n = dv.getUint32(8, true), s = new Uint8Array(buf), t = s.slice(0, 12 + n * 24);
+    for (let k = 0; k < 24; k++) for (let i = 0; i < n; i++) t[12 + i * 24 + k] = s[12 + k * n + i];
+    t[3] = HLOD_MAGIC >>> 24; dv = new DataView(t.buffer);
+  }
   if (dv.getUint32(o, true) !== HLOD_MAGIC) throw new Error('Invalid HLOD magic');
   const withYaw = !!(dv.getUint16(6, true) & HLOD_FLAG_YAW);
   o += 8;
