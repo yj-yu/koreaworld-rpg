@@ -1,0 +1,13 @@
+{
+  "id": "gangneung-sinboksa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Sinboksa Temple Site, Gangneung (강릉 신복사지 삼층석탑)",
+  "files": ["models/heroes/gangneung-sinboksa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.8855959, 37.7427897],
+  "notes": "Unplaced exterior built from original Blender geometry. The Academy of Korean Studies gives the 4.55 m height and identifies the stone as granite (https://encykorea.aks.ac.kr/Article/E0033010). The August 2018 Korea Heritage Service plan labels the footing 2.459 m wide by 2.425 m deep (https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000772934808785). Roof spans and tier heights are approximate scale-bar readings from the survey elevation (https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000772961808787). The footing uses tapered lotus relief in original geometry based on the survey elevations. The roof curvature and finial contours follow the front and rear elevations qualitatively. The survey side elevations show raised story corner pilasters (https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000772985808789). All three story stones now have them, with an estimated 0.015 to 0.021 m face setback. Finial and roof profiles, petal spacing, relief depth, stone finish and edge wear are also estimated. The Korea Heritage Service map locator is provisional WGS84 [128.8855959, 37.7427897] in longitude-latitude order (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123200870000). Blender exported in meters with +Y up, the footing centered at Y=0 and the niche on local +Z. The exported bounds are 2.46 x 4.55 x 2.43 m. The focused and manifest checks passed with 9792 triangles, one draw call, zero images and zero warnings. Matching right-side and front-oblique renders of the baseline and revised GLBs were inspected against the 2018 elevations. The raised corners are visible on all three stories and the front niche remains visible. Confirm footing center, grade, true bearing and current approach clearance before placement. See audit/regional-landmarks/gangneung-sinboksa-pagoda.md."
+}

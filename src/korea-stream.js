@@ -5,7 +5,7 @@ import {
   encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview,
   RFLAG_BRIDGE, RFLAG_ONEWAY, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex,
 } from './chunk-format.js';
-import { pointInPoly as pip, segProj, sampleTri, lruG, lruCap, buildOvMesh, mkCv, KOREA_WORLD_BOUNDS } from './streamer.js';
+import { pointInPoly as pip, segProj, sampleTri, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS } from './streamer.js';
 import { detectSeoulDistrictStrict, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, overlapsHeroLandmark } from './districts.js';
 export { KOREA_WORLD_BOUNDS };
 export const KOREA_ATLAS_URL = 'data/korea-atlas.json';
@@ -181,6 +181,42 @@ export function shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW = null, 
   return cover;
 }
 
+// Regional roads (r_*.bin, Juso road-name map) carry no alleys, service lanes or footpaths; Seoul chunks have them from OSM.
+// Add the OSM vector-tile ways of class 4..7 (already fetched for buildings) only where no official road ribbon lies (width = class default, estimated).
+// A run that meets an official road keeps its first covered point so the alley still joins the street.
+export function minorRoadsFill(base, mvts, tx, tz) {
+  const C = 32, G = new Map(), gk = (x, z) => Mf(x / C) * 100003 + Mf(z / C), out = [], seen = new Set();
+  for (const { w, pts: P } of base) for (let i = 0; i + 3 < P.length; i += 2) {
+    const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3], e = w * .5 + 9;
+    for (let gx = Mf((Mn(ax, bx) - e) / C); gx <= Mf((Mx(ax, bx) + e) / C); gx++)
+      for (let gz = Mf((Mn(az, bz) - e) / C); gz <= Mf((Mx(az, bz) + e) / C); gz++) { const k = gx * 100003 + gz; (G.get(k) || G.set(k, []).get(k)).push([ax, az, bx, bz, w * .5]); }
+  }
+  // footways get a wider margin: OSM sidewalks drawn beside a road would double the worker's own sidewalk strip
+  const cov = (x, z, hw, m) => (G.get(gk(x, z)) || []).some(s => segProj(x, z, s[0], s[1], s[2], s[3])[3] < (s[4] + hw + m) ** 2);
+  for (const m of mvts) for (const r of m.r) {
+    if (r.c < 4 || r.c > 7) continue;
+    const P = r.pts, hw = r.w * .5, mg = r.c > 5 ? 4.5 : 1.5;
+    let run = null, last = null;
+    const flush = () => {
+      if (run?.length >= 4) { let L = 0; for (let i = 2; i < run.length; i += 2) L += Mh(run[i] - run[i - 2], run[i + 1] - run[i - 1]); if (L >= 6) out.push({ c: r.c, w: r.w, flags: r.fl, pts: run }); }
+      run = null;
+    };
+    for (let i = 0; i + 3 < P.length; i += 2) {
+      const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3], mx = (ax + bx) * .5, mz = (az + bz) * .5, sk = `${r.c}:${Mr(mx * 2)},${Mr(mz * 2)}`;
+      if (Mf(mx / CHUNK_SIZE) !== tx || Mf(mz / CHUNK_SIZE) !== tz || seen.has(sk)) { flush(); last = null; continue; }
+      seen.add(sk);
+      for (let k = last ? 1 : 0, st = Mx(1, Mc(Mh(bx - ax, bz - az) / 3)); k <= st; k++) {
+        const px = ax + (bx - ax) * k / st, pz = az + (bz - az) * k / st, c = cov(px, pz, hw, mg);
+        if (!c) { if (!run) run = last?.c ? [last.x, last.z, px, pz] : [px, pz]; else if (k === st) run.push(px, pz); }
+        else if (run) { run.push(px, pz); flush(); }
+        last = { x: px, z: pz, c };
+      }
+    }
+    flush();
+  }
+  return out;
+}
+
 export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulTilesByNum, terrainDetailInstaller }) {
   const O = manifest.origin, KB = KOREA_WORLD_BOUNDS;
   const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
@@ -237,8 +273,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     const q = qj * h.qW + qi; if (h.sq[q]) return;
     const prev = h.qC[q], next = h.qC[q] = Mx(0, prev + (masked ? 1 : -1));
     if ((prev >= 4) === (next >= 4)) return;
-    const p = q * 6;
-    if (next >= 4) h.idx.fill(0, p, p + 6); else h.idx.set(h.bI.subarray(p, p + 6), p);
+    ovSeg(h, q * 6, 6, next >= 4);
     h.iA.needsUpdate = true;
   }
 
@@ -436,7 +471,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       for (const f of rd(K[7])) {
         const P = f.props, nm = f.type === 1 && f.rings.length && (P[K[15]] || P.name); if (!nm || nm.length < 2) continue;
         const r = f.rings[0], [wx, wz] = toXZ(t2la(my + r[1] / f.extent, 14), t2lo(mx + r[0] / f.extent, 14));
-        p0.push([Mr(wx * 10) * .1, Mr(wz * 10) * .1, poiCat(P.class, P[K[16]]), nm]);
+        p0.push([Mr(wx * 10) * .1, Mr(wz * 10) * .1, poiCat(P.class, P[K[16]]), nm, P.class === 'place_of_worship' && P[K[16]] === 'christian']);
       }
       const tx0 = (t2lo(mx, 14) - O.lon) * O.kx, tx1 = (t2lo(mx + 1, 14) - O.lon) * O.kx;
       const tz0 = -(t2la(my, 14) - O.lat) * O.kz, tz1 = -(t2la(my + 1, 14) - O.lat) * O.kz;
@@ -724,6 +759,10 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         roads.push(r);
         for (let i = 0; i + 3 < r.pts.length; i += 2) regRoadSeg(r.pts[i], r.pts[i + 1], r.pts[i + 2], r.pts[i + 3], r.c, r.flags);
       }
+      for (const r of minorRoadsFill(rSlot, mvts, tx, tz)) {
+        roads.push(r);
+        for (let i = 0; i + 3 < r.pts.length; i += 2) regRoadSeg(r.pts[i], r.pts[i + 1], r.pts[i + 2], r.pts[i + 3], r.c, r.flags);
+      }
     } else if (mvts.length) {
       for (const m of mvts) for (const r of m.r) {
         if (!ovl(r, cx0, cz0, cx1, cz1, 30)) continue;
@@ -787,7 +826,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       const rc = b.c ? parseInt(b.c.slice(1), 16) : -1;
       const ri = rc >= 0 ? nearestRoofPaletteIndex(rc >> 16, rc >> 8 & 255, rc & 255)
         : inH && h < 10 ? 8 : kind === 6 ? (rs < .6 ? 11 : 9) : roofP[kind === 2 ? 0 : 1][Mf(rs * 6)];
-      bCands.push({ h, k: kind, flags: packRoofFlags(kind === 3 && h >= 28 && rs < .55 ? BFLAG_GLASS : 0, ri), pts: [...b.pts], score: h * 4 + Mn(600, b.a) });
+      bCands.push({ h, k: kind, hEst: b.rh > 6.5 ? 0 : 1, flags: packRoofFlags(kind === 3 && h >= 28 && rs < .55 ? BFLAG_GLASS : 0, ri), pts: [...b.pts], score: h * 4 + Mn(600, b.a) });
     }
     // 서울 밖 히어로(불국사, 화성행궁 등 kr 전용 GLB) 배제 구역 안 전국 건물은 뺀다 (서울 청크의 audit-conflicts --fix와 같은 판정)
     const hx = heroEx().filter(e => e.x + e.r > cx0 && e.x - e.r < cx1 && e.z + e.r > cz0 && e.z - e.r < cz1);
@@ -797,6 +836,8 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       mx /= P.length / 2; mz /= P.length / 2;
       if (hx.some(e => overlapsHeroLandmark(e, mx, mz, P, x0, z0, x1, z1))) bCands.splice(i, 1);
     }
+    // OSM 기독교 예배소(교회,성당) 점이 든 주거,공공 건물(전국 자료엔 종교시설이 k 4)은 종교 k 5로: 옥상 첨탑,십자가(civic-props)와 종교 외벽색. 상가(k 3) 안 교회는 상가 그대로
+    for (const m of mvts) for (const p of m.p) if (p[4]) { const b = bCands.find(o => (o.k === 4 || o.k === 2 || o.k === 7 || !o.k) && o.h >= 6 && o.h <= 30 && pip(p[0], p[1], o.pts)); if (b) b.k = 5; }
     if (bCands.length > 620) bCands.sort((a, b) => b.score - a.score).length = 620;
     const signs = [], seenP = new Set(), addSign = (px, pz, cat, nm) => {
       if (signs.length >= 96 || px < cx0 - 8 || px > cx1 + 8 || pz < cz0 - 8 || pz > cz1 + 8) return;

@@ -1,0 +1,13 @@
+{
+  "id": "jeju-bultapsa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda of Bultapsa Temple, Jeju (제주 불탑사 오층석탑)",
+  "files": ["models/heroes/jeju-bultapsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.5985442, 33.5293781],
+  "notes": "Unplaced original Blender exterior. The Korea Heritage Service map control provides the provisional WGS84 locator [126.5985442, 33.5293781] in longitude-latitude order and a dated front photograph (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123911870000). VisitJeju reports 3.85 m height and front/side widths of 0.89/0.84 m without naming the measured member (https://www.visitjeju.net/kr/detail/view?contentsid=CONT_000000000500262). The Academy of Korean Studies reports 4 m and describes the basalt plinth, five roofs and south niche (https://encykorea.aks.ac.kr/Article/E0025044). The model uses the 3.85 m height. The footing, tier widths, niche, relief and material appearance are visual estimates, informed also by the 2013 approach photograph (https://commons.wikimedia.org/wiki/File:Five_layers_stone_pagoda.jpg). Exported in meters with a centered base at Y=0 and the niche face at local +Z. Focused validation passed with 2934 triangles, one draw call, zero images and zero warnings. Two renders of the reimported GLB were inspected. Confirm ground-level center, grade, true bearing and courtyard approach clearance before placement. See audit/regional-landmarks/jeju-bultapsa-pagoda.md for evidence and remaining uncertainty."
+}

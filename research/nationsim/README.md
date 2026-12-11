@@ -476,35 +476,91 @@ Fixes (tile bytes unchanged, checked byte for byte on the bake and the profile r
 2. `RoadPaths._road_trip` built its leg keys with numpy scalar indexing (4.3 s self time per profiled round at 10M,
    the largest single item); now one `tolist()`.
 
-What remains at 10M with paths is spread over pure Python route work in the engine thread: building new trips
-(two `node_of` lookups, the compiled coarse A*, the polyline; about 50 us per trip, 17 s of the cold round), street
-legs (`CellGraph.ends`, street A*, Douglas Peucker `_dp` with numpy per sub segment, 24 s of the cold round),
-route positions of every transit candidate within `PATH_RING` of a watched tile (9 s of a warm round) and the
-waypoints of the listed records (9 s). A round needs about 9.4 s for 80 game s of new trips, so at 40 game s per
-real second the engine falls behind (4.7 times too slow), each later round then sees mostly new trips, and rounds
-stay at 25 to 35 s. None of it is small: the next steps would be moving `_dp`, `ends` and the trip polyline into the
-compiled helper (bit identical arithmetic needed, as for the A*), routing new trips in worker processes, or
-sharding the engine by region. `--max-records 1024` does not help (tiles hold about 500 records at 10M; 36.6 against
-37.9 MB per three rounds).
+What remained at 10M with paths was pure Python route work in the engine thread: building new trips (two
+`node_of` lookups, the compiled coarse A*, the polyline; about 50 us per trip, 17 s of the cold round), street legs
+(`CellGraph.ends`, street A*, Douglas Peucker `_dp`, 24 s of the cold round), route positions of every transit
+candidate within `PATH_RING` of a watched tile and the waypoints of the listed records. A round needed about 9.4 s
+for 80 game s of new trips, so at 40 game s per real second the engine fell behind (4.7 times too slow) and rounds
+stayed at 25 to 35 s. `--max-records 1024` does not help (tiles hold about 500 records at 10M).
+
+Route worker processes (`--path-workers N`, `pathpool.py`, "Road paths" item 8; measured 2026-12-11, same machine,
+load average 4 to 8 from other jobs). Tile bytes unchanged: `tests/test_path_pool.py` (raw and delta codecs, one
+way, subway) and a replay of every `RoadPaths` call of 5 captured push rounds at 10M (8:00, 191 tiles, 80 game s
+apart) and 4 at 1M compared result by result with one `RoadPaths`: 0 differences. Moving `_dp`, `ends` or the
+polyline into C was not done: `_dp` uses numpy dot products (BLAS, possibly fused multiply add), so a C version
+would not round the same way.
+
+Route work alone (replay of the captured calls, no engine; warm = rounds 2 to 5):
+
+| | 1M, one thread | 1M, 4 workers | 10M, one thread | 10M, 8 workers |
+|---|---:|---:|---:|---:|
+| cold round | 6.7 s | 3.2 s | 40.2 s | 8.2 s |
+| warm round | 1.26 s | 0.39 to 0.43 s (8 workers: 0.29 s) | 9.1 to 10.6 s | 1.8 s (each worker 1.3 to 1.4 s) |
+
+Of the 10M one thread warm round 1.5 to 2 s were full passes of the cyclic garbage collector over the caches
+(8.6 s with it off); workers freeze their caches out of it. In process server loop at 10M (CUDA, 8 workers, game
+time advanced by 40 x the real round time, 191 tiles): the cold round takes 8.5 to 9.2 s, then rounds converge to
+1.9 to 2.6 s (workers 1.25 to 1.9 s, the rest is engine thread work outside the route code: tile index, gathers,
+membership, record and path block encoding, about 0.7 s), against the 2 s of one push interval. Workers hold
+about 0.2 GB each plus their cell graphs (about 400 per worker, 0.6 MB each) and trips (1 / N each).
+
+Live, `loadtest.py` as above (it gained `--path-workers` and samples the server's child processes as `workers`,
+summed), `--path-workers 4` at 1M and 8 at 10M (CPU in percent of one core):
+
+| run | clients | client msgs/s | client MB/s | latency p50 / p99 ms | engine tick p99 / max ms | engine CPU % | engine RSS MB | workers CPU % | workers RSS MB | relay CPU % |
+|---|---:|---:|---:|---|---|---:|---:|---:|---:|---:|
+| 1M 8:00, before (one thread) | 200 | 737 | 5.0 | 1309 / 3291 | 3086 / 3147 | 58 | 2536 | | | 12 |
+| 1M 8:00 | 200 | 850 | 5.7 | 394 / 806 | 1090 / 1810 | 18 | 2536 | 64 | 1899 | 13 |
+| 1M 8:00, 8 workers | 200 | 844 | 5.8 | 294 / 946 | 917 / 1398 | 23 | 2559 | 83 | 3678 | 14 |
+| 1M 8:00, before | 1000 | 3520 | 24.1 | 1824 / 3114 | 2189 / 5066 | 60 | 2536 | | | 50 |
+| 1M 8:00 | 1000 | 4240 | 29.9 | 1112 / 1687 | 998 / 2682 | 13 | 2536 | 59 | 1920 | 56 |
+| 1M 12:00, before | 200 | 764 | 4.2 | 662 / 1757 | 1689 / 1737 | 54 | 2535 | | | 11 |
+| 1M 12:00 | 200 | 856 | 5.4 | 270 / 1274 | 1221 / 1231 | 20 | 2536 | 38 | 1640 | 14 |
+| 1M 12:00, before | 1000 | 3776 | 21.6 | 1451 / 2419 | 1211 / 2795 | 47 | 2536 | | | 48 |
+| 1M 12:00 | 1000 | 4266 | 27.0 | 839 / 1775 | 1087 / 1799 | 13 | 2536 | 37 | 1642 | 59 |
+| 10M 8:00, before | 200 | 38 | 2.5 | 35322 / 36619 | - / 34126 | 100 | 5377 | | | 6 |
+| 10M 8:00 | 200 | 479 | 32.4 | 4429 / 7778 | 4608 / 5745 | 31 | 2736 | 541 | 8300 | 78 |
+| 10M 8:00, before | 1000 | 125 | 7.3 | no second frame in 65 s | - / 35686 | 100 | 5242 | | | 18 |
+| 10M 8:00 | 1000 | 598 | 40.6 | 10539 / 14886 (b) | 4786 / 7300 | 30 | 2716 | 568 | 8291 | 98 |
+| 10M 12:00, before (this run) | 200 | 126 | 4.3 | 19576 / 22944 | 20493 / 20493 | 100 | 3931 | | | 11 |
+| 10M 12:00 | 200 | 669 | 32.9 | 1853 / 8299 | 1118 / 1894 | 33 | 2378 | 358 | 5667 | 84 |
+| 10M 12:00, before | 1000 | 554 | 16.6 | 17531 / 33359 | - / 25050 | 100 | 3948 | | | 44 |
+| 10M 12:00 | 1000 | 1291 | 41.5 | 8812 / 14708 (b) | 1659 / 2357 | 22 | 2593 | 348 | 5703 | 100 |
+
+(b) relay saturated (98 to 100 percent CPU at 40 MB/s): the latency is the relay's, the engine keeps its ticks.
+Zero connect errors, drops or slow closes. The 10M runs start at 7:41 and 11:41 game time (the build takes about
+11 s of the 40 s lead) and the p99 includes the cold round and the catch up after it.
+
+Remaining gap: at 10M and 8:00 the engine still falls behind somewhat (rounds about 2 to 2.6 s in process, tick
+p99 4.6 s live with the relay and the client processes on the same machine, against 2 s per push interval; so
+about 1.3 to 2.3 times short at the morning peak); at noon it keeps up (tick p99 1.1 to 1.7 s). The worker side is
+at the 8 process cap, and about 0.7 s of each round is engine thread work outside the route code; next steps would
+be overlapping that work with the workers (encode the records of a tile while its waypoints are computed), fewer
+duplicated cell graphs (shared memory), or an engine shard per region.
 
 What one server serves:
 
-- Engine, 1M agents on numpy with every feature: about 200 busy tiles (32 player clusters) at 0.5 pushes per s, one
-  round 1.2 s warm, 50 to 65 percent of one core, 2.5 GB RSS; push latency p50 0.7 s (noon) to 1.3 s (8:00) with few
-  clients. The limit is the single engine thread (GIL bound route work; loop lag 0.2 to 0.35 s from the same
-  thread): expect trouble from about 300 to 350 busy tiles, or earlier when players spread over more tiles. Without
-  paths the same engine idles at 15 percent with 0.3 s ticks.
-- Engine, 10M on CUDA: fine without paths (ticks under 0.3 s, 15 percent CPU, 2 GB RSS) but not with paths (above).
-  Use 10M without `--paths`, or 1M with paths, until the route work is compiled or sharded.
+- Engine, 1M agents on numpy with every feature and `--path-workers 4`: about 200 busy tiles (32 player clusters)
+  at 0.5 pushes per s, push latency p50 0.3 to 0.4 s with few clients (0.8 to 1.1 s at 1000 clients, relay
+  included), engine 13 to 20 percent of one core and 2.5 GB, the 4 workers 40 to 65 percent and 1.6 to 1.9 GB
+  together. In the engine thread alone (no workers): one round 1.2 s warm, 50 to 65 percent of a core, latency 0.7
+  to 1.3 s, trouble from about 300 to 350 busy tiles. Without paths the engine idles at 15 percent with 0.3 s
+  ticks.
+- Engine, 10M on CUDA: fine without paths (ticks under 0.3 s, 15 percent CPU, 2 GB RSS). With paths it needs
+  `--path-workers 8`: noon keeps up (tick p99 1.1 to 1.7 s, latency p50 1.9 s with 200 clients), the 8:00 peak is
+  still 1.3 to 2.3 times too slow (latency p50 4.4 s with 200 clients, against 35 s in one thread). Workers take
+  3.5 to 5.7 cores and 5.7 to 8.3 GB together.
 - Relay: bound by bytes, about 45 MB/s per relay process (one core) whatever the message count (16 MB/s at 40
   percent without paths, 45 MB/s at 95 percent with). One full feature client at a busy hour takes 22 to 33 KB/s (5
   to 8 KB without paths at 1M, 35 KB at 10M without paths), so one relay serves about 1000 to 1500 players with
   paths at 1M, about 2000 to 2500 without paths, and under 1000 at 10M. Past that its latency grows without bound,
   so add relays before 80 percent CPU: one relay per about 1000 players with paths.
 - Shards: add an engine shard (regions split between processes, each with its own relay set) when the watched busy
-  tiles of one engine pass about 300 at 1M with paths, or as soon as paths are wanted at 10M.
-- RAM: engine 2.5 GB (1M numpy) or 4 to 5.4 GB (10M CUDA, path caches 1.8 GB included), relay 55 to 180 MB at 1M and
-  about 600 MB at 10M (outboxes of 67 KB tiles).
+  tiles of one engine pass about 300 at 1M with paths in the engine thread, or for the morning peak at 10M with
+  paths even with 8 route workers.
+- RAM: engine 2.5 GB (1M numpy) or 4 to 5.4 GB (10M CUDA, path caches 1.8 GB included; 2.4 to 2.7 GB with route
+  workers, which then hold the caches: 1.6 to 1.9 GB for 4 workers at 1M, 5.7 to 8.3 GB for 8 at 10M, so about 11
+  GB in all at 10M), relay 55 to 180 MB at 1M and about 600 MB at 10M (outboxes of 67 KB tiles).
 
 ## Local LLM archetypes (measured 2026-12-11, GPU shared)
 
@@ -948,7 +1004,25 @@ Design (`roadpath.py`, numpy only at run time; the reasons are measured below):
    `NSIM_ASTAR=py` or no compiler: the pure Python loop). Same heap order, closed set and arithmetic (heuristic
    `sqrt(dx * dx + dz * dz)`, compiled without fast math or contraction), so both give the same routes (tested on
    random graphs, random directed graphs and on the undirected, directed and wrong way road graphs; `_astar.c` is
-   unchanged, the search only follows the adjacency it is given).
+   unchanged, the search only follows the adjacency it is given). The work arrays of the compiled search (g,
+   parent, stamps) are one set per thread shared by all searches (a new stamp per call, so nothing left by another
+   graph counts), and the searches of one cell graph share its vertex coordinates: about 0.25 MB less per cell
+   graph, same routes.
+8. Route worker processes (`pathpool.PathPool(n)`, `run_server.py --paths --path-workers N`, off by default, at
+   most 8): the same `RoadPaths` interface on N subprocesses (`pathpool.py` run as a script, length prefixed
+   pickles over stdin and stdout, torch blocked at import so a worker does not load it). Every route function is a
+   pure function of its inputs and the baked graph (caches only store results), so splitting rows changes nothing:
+   rows go to worker (agent id mod N), always the same one, so each worker's trip cache keeps its agents warm, and
+   results are put back in row order. `positions` also computes, in the same pass, the waypoints of every candidate
+   whose route position falls in a requested tile (the record it is about to get), so the encoder's later
+   `waypoints` calls are lookups, checked against all arguments of the request (anything else goes to the workers
+   on demand); `subway_pairs` is elementwise and split by rows. A worker freezes its caches out of the cyclic
+   garbage collector after each request (they hold millions of objects without cycles; full collections cost 1.5
+   to 2 s per round at 10M), and its trip and coarse caps are sized for 1 / N of the agents (same total as one
+   `RoadPaths`). Tile bytes are identical to one `RoadPaths` for both path codecs (`tests/test_path_pool.py`, with
+   one way and subway trips; also replayed on the 10M captures below: 0 differences over 5 rounds). Workers exit
+   when their pipe closes (server exit or crash). Cost: each worker builds its own cell graphs (about 400 x 0.6 MB
+   at 10M, the main RAM cost) and they are rebuilt in every worker on the cold round.
 
 Alternatives rejected: a precomputed next hop table (every node towards every 4 km and 16 km zone) would be tens of
 MB to hundreds of MB and still only reach cell centroids; one full road vertex path per trip would need the
