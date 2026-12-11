@@ -22,12 +22,23 @@ The 2004 conservation report and the Academy of Korean Studies give 3.71 m. The 
 
 ## Model estimates and scope
 
-The survey describes corner and center pilasters on the platforms, corner pilasters on the three body stones, four underside steps per roof and paired seats above the roof slopes. The previous model used the same fractional layout for both platforms. This revision uses representative widths and projections from printed p. 15, with symmetric panels and estimated 5 mm transitions at the pilaster edges. Step heights use representative values from the report. Eave curvature, seat transitions, pilaster edge bevels and coloration are approximations. The model omits individual joints, drip grooves, measured lean, chips and cracks. The stone footing sets the model boundary. The surrounding earthen terrace, enclosure, hall and approaches remain site context.
+The survey describes corner and center pilasters on the platforms, corner pilasters on the three body stones, four underside steps per roof and paired seats above the roof slopes. The previous model used the same fractional layout for both platforms. This revision uses representative widths and projections from printed p. 15, with symmetric panels and estimated 5 mm transitions at the pilaster edges. Step heights use representative values from the report. Eave curvature, seat transitions, pilaster edge bevels and coloration are approximations. The model omits individual joints, measured lean, chips and cracks. The stone footing sets the model boundary. The surrounding earthen terrace, enclosure, hall and approaches remain site context.
 
 The Korea Heritage Service locator gives provisional WGS84 `[128.702764, 35.991914]` in longitude-latitude order. A Wikimedia Commons pin is about 5 m away. The origin is centered on the footing at Y=0 and the modeled front is local +Z. Confirm the footing center, ground grade, true azimuth and clearance from the public route and enclosure before placement. [Korea Heritage Service locator](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1122202470000) [Wikimedia Commons site pin](https://commons.wikimedia.org/wiki/Category:Donghwasa_Biroam_Samcheungseoktap)
+
+## Roof drip grooves
+
+The pending GLB had a smooth band between the four underside steps and the eave tip. The 2009 survey documents a carved drip groove on each of the three roof stones (printed pp. 17-18). The model treats the published inset as the distance from the tip to the groove's outer lip. Groove profiles and corner transitions are simplified. [Survey publication and PDF](https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=350&menuIdx=1046)
+
+| Roof | Survey inset / width / depth (mm) | Model inset / width / depth (mm) |
+| --- | --- | --- |
+| Lowest | 28 to 33 / 10 / 3 to 5 | 30 / 10 / 4 |
+| Middle | 25 to 29 / approximately 8 / unreported | 27 / 8 / 3 (depth estimated) |
+| Highest | 19 to 24 / 8 / 2 to 3 | 22 / 8 / 2.5 |
 
 ## Verification
 
 - Matched front and oblique Blender renders of the reimported starting and revised GLBs show the wider recessed panels between narrower platform corner pilasters. The oblique view confirms the relief continues around the adjoining face. The 2004 conservation overview shows the upper platform and roofs, with the fence obscuring much of the lower platform. The lower platform dimensions come from the survey. Camera poses are local inspection views. [2004 conservation overview and other photographs](https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=365)
 - Reimported the final GLB and inspected a front and an oblique render at the same poses as the previous export. Wider story corner pilasters and shallower upper-story relief appear on the front and return, with the three-roof silhouette intact. The 2004 overview shows the story panels, but the shallow projections come from the survey. The comparison covers the pagoda exterior from these views. The survey and photos served as factual and visual references for original Blender geometry and procedural colors.
-- Blender 5.3 exported the model in meters with +Y up. Focused and manifest checks passed with zero warnings. The GLB measures 2.34 x 3.849 x 2.36 m with base Y=0, 8,452 triangles, one draw call and 435 KiB. It uses procedural vertex colors and zero embedded images. The asset remains unplaced.
+- Matched low oblique renders of the starting and regenerated GLBs show the recessed line turning the corner beneath the lower and middle eaves. Eighteen vertical ray samples on the two visible faces of the reimported GLB confirmed the recess and adjacent lips on all three roofs. The published roof section and measurements establish the detail. The low oblique angle is a local inspection view.
+- Blender 5.3 exported the model in meters with +Y up. Focused and manifest checks passed with zero warnings. The GLB measures 2.34 x 3.849 x 2.36 m with base Y=0, 9,508 triangles, one draw call and 492 KiB. It uses procedural vertex colors and zero embedded images. The asset remains unplaced.

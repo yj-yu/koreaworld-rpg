@@ -84,7 +84,7 @@ class Masonry:
             (top, span - 0.024, 0, relief),
         ], tone)
 
-    def roof(self, bottom, top, width, seat, rise, step_height, tone):
+    def roof(self, bottom, top, width, seat, rise, step_height, drip_groove, tone):
         # Four underside steps share the roof stone's continuous mesh.
         profile = []
         for index in range(4):
@@ -92,8 +92,17 @@ class Masonry:
             level = bottom + index * step_height
             profile.extend(((level, step_width), (level + step_height, step_width)))
         eave = bottom + 4 * step_height
+        # Offset is measured in from the eave tip to the outer lip of the groove.
+        inset, groove_width, groove_depth = drip_groove
+        outer_lip = width - 2 * inset
+        inner_lip = outer_lip - 2 * groove_width
+        underside_rise = rise * 0.68
         profile.extend([
-            (eave, width * 0.974, rise * 0.68),
+            (eave, inner_lip, underside_rise),
+            (eave + groove_depth, inner_lip, underside_rise),
+            (eave + groove_depth, outer_lip, underside_rise),
+            (eave, outer_lip, underside_rise),
+            (eave, width * 0.974, underside_rise),
             (eave + 0.044, width, rise),
             (eave + 0.067, width * 0.94, rise * 0.90),
             (top - 0.053, seat * 1.08, 0),
@@ -134,13 +143,18 @@ def main():
         (1.468, 0.74), (1.476, 0.71),
     ], 0.31)
 
-    for bottom, body_top, roof_top, body_width, pilaster, roof_width, seat, rise, step_height in (
-        (1.475, 2.026, 2.399, 0.636, (0.103, 0, 0.013), 1.10, 0.61, 0.036, 0.035),
-        (2.398, 2.631, 2.946, 0.549, (0.080, 0, 0.008), 0.942, 0.486, 0.032, 0.028),
-        (2.945, 3.116, 3.399, 0.442, (0.072, 0, 0.008), 0.809, 0.383, 0.028, 0.026),
+    # Survey pp. 17-18: groove inset, width and depth in meters.
+    # The middle roof's 3 mm depth is estimated.
+    for bottom, body_top, roof_top, body_width, pilaster, roof_width, seat, rise, step_height, groove in (
+        (1.475, 2.026, 2.399, 0.636, (0.103, 0, 0.013), 1.10, 0.61, 0.036, 0.035,
+         (0.030, 0.010, 0.004)),
+        (2.398, 2.631, 2.946, 0.549, (0.080, 0, 0.008), 0.942, 0.486, 0.032, 0.028,
+         (0.027, 0.008, 0.003)),
+        (2.945, 3.116, 3.399, 0.442, (0.072, 0, 0.008), 0.809, 0.383, 0.028, 0.026,
+         (0.022, 0.008, 0.0025)),
     ):
         stone.panel(bottom, body_top, body_width, pilaster, 0.36)
-        stone.roof(body_top - 0.001, roof_top, roof_width, seat, rise, step_height, 0.30)
+        stone.roof(body_top - 0.001, roof_top, roof_width, seat, rise, step_height, groove, 0.30)
 
     stone.square([
         (3.398, 0.36), (3.528, 0.35), (3.536, 0.31), (3.551, 0.29),
