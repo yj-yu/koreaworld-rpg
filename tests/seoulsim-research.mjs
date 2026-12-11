@@ -99,6 +99,15 @@ assert.deepEqual(L3.timeline, L4.timeline, 'server failure falls back to the uti
     assert.ok(K.P.region && !K.P.region.real, 'kernel fallback');
     R.prep(tiles, 12.5, false); assert.equal(R.P, R.seoul, 'back in Seoul the Seoul population is used');
   }
+  // 5c. The population worker (public/npc/pop-worker.js) builds the same Seoul population off the main thread
+  {
+    const got = []; globalThis.self = { postMessage: m => got.push(m) };
+    await import('../public/npc/pop-worker.js');
+    await self.onmessage({ data: { t: 'seoul', buf: buf.slice(0), count: 60000 } });
+    const S1 = create(buf, { dongs, toLL }), Pw = structuredClone(got[0].P);
+    assert.equal(got[0].t, 'seoul'); assert.deepEqual(Array.from(Pw.home.slice(0, 500)), Array.from(S1.P.home.slice(0, 500)), 'worker population equals the main thread one');
+    delete globalThis.self;
+  }
   // 6. Street social life: family (paired replicas of one model citizen) close together stop, greet and talk (4 short lines), logged
   const S = create(buf, { dongs, toLL }); S.so.J = JSON.parse(fs.readFileSync('public/data/npc/social.json', 'utf8'));
   const i0 = 123, mk = (k, x) => ({ isCrowd: true, x, z: 0, y: 0, hs0: 7 + k, npc: S.person(i0, k, 12.5, false, pool, false).npc });

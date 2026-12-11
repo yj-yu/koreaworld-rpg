@@ -1,10 +1,10 @@
 // KO-OP 사회문제 실험실 (번들 밖 지연 모듈, JS 가드와 무관)
 // 가상 시민(합성 인구)의 하루 동선과 관계망으로 서울의 사회문제를 재고, 해결책을 비교하고, 추천 지점을 지도와 3D 세계에 보여 준다.
 // 데이터: public/data/social/seoul-social.json (npm run sim:social 이 굽는다, research/seoulsim/social.mjs)
-// 열기: Shift+U, 모바일 🧭 버튼, 휴대폰 앱 목록(G.phoneApps)
-// API: __game.social = { open(tab), close(), data, at(), beacons(on), korea() }
+// 이 파일은 실험실 창을 처음 열 때 social-boot.js 가 불러온다. 단축키, 버튼, 휴대폰 앱, near() 는 social-boot.js 에 있다.
+// createSocial(G) 가 돌려주는 객체: { open(tab), close(), isOpen, data, at(), near(lat, lon), beacons(on), korea() }
 // 데이터 2: public/data/social/korea-social.json (전국 탭, research/seoulsim/social-korea.mjs)
-import { ASSUME, RAMP } from './social-model.js';
+import { ASSUME, RAMP, unpackPts } from './social-model.js';
 
 const D = document;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -15,6 +15,9 @@ const KCLS = [['#22c55e', '낮음'], ['#a3e635', '보통'], ['#eab308', '주의'
 
 export async function createSocial(G = window.__game) {
   const data = await fetch(new URL('data/social/seoul-social.json', D.baseURI)).then(r => r.json());
+  // 압축된 지점 목록 풀기 (research/seoulsim/social.mjs packPts)
+  data.heat.shelters = unpackPts(data.heat.shelters); data.kids.clinics = unpackPts(data.kids.clinics); data.flood.shelters = unpackPts(data.flood.shelters);
+  data.lonely.centres = data.lonely.centres.ref ? data.lonely.centres.i.map(i => data.heat.shelters[i]) : unpackPts(data.lonely.centres);
   const css = D.createElement('link'); css.rel = 'stylesheet'; css.href = new URL('social/social.css', D.baseURI).href; D.head.appendChild(css);
   const O = data.origin, cells = data.cells;
   let tx0 = Infinity, tz0 = Infinity, tx1 = -Infinity, tz1 = -Infinity;
@@ -56,7 +59,7 @@ export async function createSocial(G = window.__game) {
       const v = vals[k]; if (t !== 'ems' && !v) { c.fillStyle = '#1e293b'; } else { const [r, g, b] = t === 'ems' || t === 'commute' ? ramp(v) : ramp(v / max); c.fillStyle = `rgb(${r},${g},${b})`; }
       c.fillRect(ox + (tx - tx0) * s, oz + (tz - tz0) * s, Math.ceil(s), Math.ceil(s));
     });
-    const dots = t === 'ems' ? data.ems.stations : t === 'heat' ? (S.heat.night ? data.heat.shelters.filter(f => f[3] === 'dong_office' || f[3] === 'library') : data.heat.shelters) : t === 'lonely' ? data.lonely.centres : t === 'kids' ? data.kids.clinics : t === 'flood' ? data.flood.shelters : [];
+    const dots = t === 'ems' ? data.ems.stations : t === 'heat' ? (S.heat.night ? data.heat.shelters.filter(f => f[2] === 'dong_office' || f[2] === 'library') : data.heat.shelters) : t === 'lonely' ? data.lonely.centres : t === 'kids' ? data.kids.clinics : t === 'flood' ? data.flood.shelters : [];
     c.fillStyle = t === 'ems' ? '#f8fafc' : 'rgba(248,250,252,.55)';
     for (const [lat, lon] of dots) { const [x, z] = toXZ(lat, lon); c.fillRect(X(x) - 1, Z(z) - 1, t === 'ems' ? 3 : 2, t === 'ems' ? 3 : 2); }
     if (t === 'ems') { c.fillStyle = '#38bdf8'; for (const [lat, lon] of data.ems.er) { const [x, z] = toXZ(lat, lon); c.beginPath(); c.arc(X(x), Z(z), 2.5, 0, 7); c.fill(); } }
@@ -136,6 +139,7 @@ export async function createSocial(G = window.__game) {
       <div class=sc-res><div class=sc-tot><small>모임에 들어오는 고립 어르신 (참여율 ${pc(ASSUME.hubParticipation)} 가정)</small><b>약 ${num(site?.cum || 0)}명</b></div></div>
       ${siteList('lonely', x => num(x.reach) + '명 근처')}
       <p class=sc-note>안부확인 대상 ${num(l.facts.checkIn)}가구와 비교하면 시뮬레이션의 고립 집단이 훨씬 큽니다. 전화 연락과 서울 밖 가족은 아직 모형에 없어서 고립을 크게 잡는 쪽입니다.</p></div>
+      ${l.valid ? `<div class=sc-card><h4>공식 통계와 맞춰 보기</h4><div class=sc-kv><span>서울 등록 독거노인 (2025)</span><b>${num(l.valid.official)}명</b><span>모형의 65세 이상 홀몸</span><b>${num(l.valid.sim)}명 (${pc(l.valid.sim / l.valid.official)})</b><span>구별 상관</span><b>r = ${l.valid.rGu}</b></div><p class=sc-note>출처: ${esc(l.valid.src)}. 모형은 공식 집계보다 적게 잡히지만 구별 순서는 어느 정도 맞습니다.</p></div>` : ''}
       <div class=sc-card><h4>구별 고립 어르신</h4><div class=sc-gus>${guTop(l.gu, 'iso', 6, v => num(v) + '명')}</div></div>`;
   }
   function renderKids() {
@@ -178,7 +182,8 @@ export async function createSocial(G = window.__game) {
       ${siteList('commute', x => '-' + num(x.saveH) + '시간')}
       <p class=sc-note>월세를 잰 ${m.rentN}개 구에서 월세가 쌀수록 출근이 길었습니다 (상관 r = ${m.rentR}). 집값을 피해 멀리 사는 만큼 시간을 냅니다. 재택근무 효과는 단순 비례 계산입니다.</p></div>
       <div class=sc-card><h4>구별 출근 시간</h4><div class=sc-gus>${guTop(m.gu, 'min', 6, v => v + '분')}</div>
-      <h4 style="margin-top:8px">원룸 월세 (실측 구만)</h4><div class=sc-gus>${rents.map(([n, g]) => `<span>${esc(n)} <b>${Math.round(g.rent / 10000)}만</b> ${g.min}분</span>`).join('')}</div></div>`;
+      <h4 style="margin-top:8px">원룸 월세 (실측 구만)</h4><div class=sc-gus>${rents.map(([n, g]) => `<span>${esc(n)} <b>${Math.round(g.rent / 10000)}만</b> ${g.min}분</span>`).join('')}</div></div>
+      ${m.valid ? `<div class=sc-card><h4>서울서베이와 맞춰 보기</h4><div class=sc-kv><span>평균 편도</span><b>모형 ${m.valid.sim.mean}분, 조사 ${m.valid.survey.mean}분</b><span>30분 미만</span><b>모형 ${pc(m.valid.sim.under30)}, 조사 ${pc(m.valid.survey.under30)}</b><span>1시간 이상</span><b>모형 ${pc(m.valid.sim.over60)}, 조사 ${pc(m.valid.survey.over60)}</b><span>구별 평균 상관</span><b>r = ${m.valid.rGu}</b></div><p class=sc-note>출처: ${esc(m.valid.src)}. 서울 전체 분포는 잘 맞고, 1시간 넘는 장거리는 모형이 적게 잡습니다 (경기도로 오가는 사람이 모형에 없음). 구별 차이는 아직 약하게만 맞습니다.</p></div>` : ''}`;
   }
   function renderFlood() {
     const f = data.flood, s = S.flood, site = f.sites[s.k - 1];
@@ -297,32 +302,14 @@ export async function createSocial(G = window.__game) {
     (G.toast || (() => {}))(`🧭 제안을 시정 소식으로 보냈습니다: ${text}`);
   }
 
-  // 입력과 다른 UI 연결
-  addEventListener('keydown', e => {
-    if (D.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement.tagName) && D.activeElement.type !== 'range' && D.activeElement.type !== 'checkbox') return;
-    if (e.code === 'KeyU' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) open ? hide() : show(); }
-    else if (open && e.code === 'Escape') { e.stopImmediatePropagation(); hide(); }
-  }, true);
-  G?.ensureUi?.().then(u => { u.addBusy?.(() => open); u.addHelp?.('🧭 사회문제 실험실', [['심정지, 폭염, 고립, 소아과, 보육, 통근, 침수, 전국 소멸 해결책 시험', 'Shift+U'], ['지도 누르기', '그곳으로 이동']]); }, () => {});
-  const mb = D.createElement('button'); mb.id = 'mb-social'; mb.className = 'mb-ext'; mb.textContent = '🧭'; mb.title = '사회문제 실험실'; mb.style.display = D.body.classList.contains('mb-touch') ? '' : 'none';
-  mb.onclick = () => (open ? hide() : show()); D.body.appendChild(mb);
-  const app = { id: 'social', e: '🧭', l: '사회실험', c: '#7c3aed', render: ui => {
-    const k = here(), op = t => () => { ui.close?.(); show(t); };
-    const line = k >= 0 ? `여기서 구급차 약 ${data.ems.cell.arr[k]}분, 쉼터 밖 홀몸 어르신 ${num(data.heat.cell.unc[k])}명, 출근 평균 ${data.commute.cell.min[k]}분` : '서울 밖에서는 전국 탭에서 지역 소멸과 병원 거리를 봅니다';
-    return ui.card('🧭 우리 동네 사회문제', ui.m(line))
-      + ui.btn('🚑 심정지 골든타임', op('ems'), 'g') + ui.btn('🌡️ 폭염 쉼터', op('heat'), 'k') + ui.btn('🫂 홀몸 어르신 고립', op('lonely'), 'k') + ui.btn('🧒 소아과 거리', op('kids'), 'k') + ui.btn('👶 어린이집 자리', op('care'), 'k') + ui.btn('🚇 출퇴근 시간', op('commute'), 'k') + ui.btn('🌊 폭우 대피', op('flood'), 'k') + ui.btn('🗺️ 전국 지역 소멸', op('korea'), 'k')
-      + ui.note('가상 시민 시뮬레이션입니다. 컴퓨터에서는 Shift+U 로도 엽니다.');
-  } };
-  if (G) { (G.phoneApps ||= []).push(app); if (D.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); }
-
   const api = {
     open: show, close: hide, get isOpen() { return open; }, data,
     at: () => { const k = here(); return k < 0 ? null : { gu: data.gus[cells[k][2]], emsMin: data.ems.cell.arr[k], heatUncovered: data.heat.cell.unc[k], isolated: data.lonely.cell.iso[k], kidsUncovered: data.kids.cell.unc[k], publicSeatsPerChild: data.care.cell.aPub[k] / 100, commuteMin: data.commute.cell.min[k], floodExposed: data.flood.cell.expo[k] }; },
     korea: loadKorea,
+    // 위도 경도의 500m 칸 사실 (시민 이야기, 타임머신 등 다른 모듈용). 서울 밖이면 null
+    near: (lat, lon) => { const [x, z] = toXZ(lat, lon), k = cellIdx.get(Math.floor(x / 500) + ',' + Math.floor(z / 500)); if (k === undefined) return null;
+      return { gu: data.gus[cells[k][2]], emsMin: data.ems.cell.arr[k], heatUncovered: data.heat.cell.unc[k], isolated: data.lonely.cell.iso[k], kidsUncovered: data.kids.cell.unc[k], publicSeatsPerChild: data.care.cell.kids[k] ? data.care.cell.aPub[k] / 100 : null, commuteMin: data.commute.cell.min[k], floodLow: data.flood.cell.low[k], floodExposed: data.flood.cell.expo[k] }; },
     beacons: on => { beaconsOn = !!on; beaconsOn ? placeBeacons() : clearBeacons(); },
   };
-  if (G) G.social = api;
   return api;
 }
-
-if (typeof window !== 'undefined' && !window.__koopSocialStarted) { window.__koopSocialStarted = 1; createSocial(window.__game).catch(e => console.warn('[social] 사회문제 실험실을 불러오지 못했습니다', e)); }

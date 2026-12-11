@@ -64,6 +64,7 @@ export function create(S) {
     return [energy, full, soc, fun];
   }
   function thought(n, st, h) {
+    const md = S.minds?.get(n.uuid)?.thought; if (md) return md; // 마음 층 서버가 준 생각(기억, 성찰에서)
     const T = J().th, a = st[0], kid = n.age < 20;
     const k = a === ACT.HOME ? (h >= 23 || h < 6 ? 'sleep' : 'home') : a === ACT.TRANSIT ? 'move' : a === ACT.OUT ? 'out' : kid ? 'school' : 'work';
     const arr = T[k]; return arr[(n.uuid.length + Math.floor(h * 2) + n.displayName.charCodeAt(1)) % arr.length];

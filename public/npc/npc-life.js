@@ -2,7 +2,7 @@
 //   자동 생활: 켜면 빙의한 시민이 하루 계획(routines.json)대로 스스로 움직인다.
 //     가까운 곳(ap.walkR m 안)은 걸어서(가상 W 키, 카메라 방향을 목적지로), 막히면 그 자리로 이동.
 //     먼 곳은 버스(1.5km 미만) 또는 지하철을 탄 것으로 치고 도착지로 옮긴 뒤 이동 시간만큼 시계를 앞당긴다.
-//     도착한 뒤에는 근처를 돌아다니다 쉬기를 되풀이한다. 사용자가 직접 방향키를 누르면 꺼진다.
+//     도착한 뒤에는 근처를 돌아다니다 쉬기를 되풀이한다. 사용자가 직접 방향키를 누르거나 폰 조이스틱을 잡으면 꺼진다.
 //   생각 말풍선: 지금 활동, 다음 일정, 날씨, 가족, 친구 관계로 시민의 속마음을 30초마다 3초 동안 보여 준다.
 // 문구와 수치: public/data/npc/life.json
 const { atan2, hypot, PI, round, max } = Math;
@@ -28,7 +28,9 @@ export async function create({ g, ui, toast, find }) {
   btn.onclick = () => { go(!on); toast?.(on ? fill(A.on, { 0: last?.n.displayName || '' }) : A.off); };
   // 사용자가 직접 움직이면 자동 생활을 끈다 (가상 W와 구분: isTrusted 키 입력만)
   const kd = e => { if (on && e.isTrusted && MV.includes(e.code)) { go(false); toast?.(A.off); } };
-  addEventListener('keydown', kd, true);
+  // 폰: 조이스틱은 키 입력을 만들지 않으므로 왼쪽 조이스틱을 잡는 순간 끈다
+  const pd = e => { if (on && e.target?.closest?.('#mb-stickzone,#mb-stick')) { go(false); toast?.(A.off); } };
+  addEventListener('keydown', kd, true); addEventListener('pointerdown', pd, true);
   go(false);
 
   const think = c => {
@@ -80,6 +82,6 @@ export async function create({ g, ui, toast, find }) {
         lp = [p.x, p.z]; stuck = 0;
       }
     },
-    end() { go(false); removeEventListener('keydown', kd, true); box.remove(); },
+    end() { go(false); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); box.remove(); },
   };
 }
