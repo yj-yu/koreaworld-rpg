@@ -775,7 +775,7 @@ export function createNpcManager(
     who: findNpc, aff: u => pAff.get(u) || 0, chatLog: u => chatMap.get(u) || [],
     chat: async (u, t) => { const n = findNpc(u), m = chatMap.get(u); if (!n) return; sel = n; t ? await sendUtterance(t) : m?.some(x => !x.o) || await sendUtterance(ui.gr, !!m?.length); },
     lm: async o => (await uxP, ux?.lm(o)),
-    liveAs: async (n, q, h) => (await readyPromise, await uxP, ux?.liveAs(n, q, h)), get life() { return ux?.life; },
+    liveAs: async (n, q, h) => (await readyPromise, await uxP, ux?.liveAs(n, q, h)), get life() { return ux?.life; }, get simH() { return ux?.life ? simClockH : null; },
     startRide: x => setNav(x, 0), startSpot: x => setNav(x, 1), sendUtterance, injectTopic, stepSocialNow, update, dispose,
   };
 }

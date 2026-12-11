@@ -199,6 +199,17 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (b.dataset.k) press(b.dataset.k);
   });
 
+  // 미니맵 옆 작은 시계: 시민으로 살기 중이면 그 사람의 일과 시계, 아니면 지금 시간대(T)의 대표 시각부터 90초에 1시간씩 흐르다 시간대 끝에서 멈춘다. 누르면 시간대를 바꾼다
+  const clk = $('ui-clock'), TH = { morning: [8.3, 10], noon: [12.5, 17], sunset: [18.4, 19.5], night: [20.2, 30.5] }, TI = { morning: '🌅', noon: '☀️', sunset: '🌇', night: '🌙' };
+  let cT = '', cH = 0, cL = 0;
+  setInterval(() => {
+    const t = env.tod, b = TH[t] || TH.noon, sim = G()?.npc?.simH, now = performance.now();
+    cH = t !== cT ? b[0] : Math.min(b[1] - .02, cH + (now - cL) / 9e4); cT = t; cL = now;
+    const h = (sim ?? cH) % 24, tx = `${TI[t] || '🕐'} ${String(~~h).padStart(2, '0')}:${String(~~(h % 1 * 60)).padStart(2, '0')}`;
+    if (clk.textContent !== tx) clk.textContent = tx; clk.hidden = false;
+  }, 1e3);
+  clk.onclick = () => { clk.blur(); env.cycleTod(); };
+
   // 시작 화면의 이어하기용 지난 위치
   setInterval(() => { if (!D.hidden) sv(LP, { ...here(), n: where() }); }, 15e3);
 

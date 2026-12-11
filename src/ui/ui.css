@@ -201,3 +201,10 @@ body.mb-touch .gov-chip { top: calc(160px + var(--mb-t, 0px)) !important; left: 
 html body #life-pill { z-index: 11; }
 html body.mb-touch #life-pill { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 200px); }
 html body.mb-touch.mb-land #life-pill { bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); }
+/* 미니맵 옆 작은 시계 (menu.js): 데스크톱은 미니맵 왼쪽 위 모서리, 휴대폰도 미니맵 왼쪽 위 모서리 */
+#ui-clock { all: unset; position: fixed; right: 178px; bottom: 208px; z-index: 6; cursor: pointer; padding: 3px 9px; border-radius: 99px; background: rgba(8, 11, 17, .72); border: 1px solid rgba(255, 255, 255, .16); color: #f1f5f9; font: 700 12px/1.4 system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; box-shadow: 0 4px 12px rgba(0, 0, 0, .3); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+#ui-clock:hover { background: rgba(30, 41, 59, .9); }
+#ui-clock[hidden] { display: none; }
+@media (max-width: 1120px), (max-height: 600px) { #ui-clock { right: 126px; bottom: 150px; } }
+body.mb-touch #ui-clock { right: calc(82px + var(--mb-r)); bottom: auto; top: calc(8px + var(--mb-t)); padding: 2px 7px; font-size: 11px; }
+body.mb-touch.mb-land #ui-clock { right: calc(10px + var(--mb-r)); top: calc(114px + var(--mb-t)); }
