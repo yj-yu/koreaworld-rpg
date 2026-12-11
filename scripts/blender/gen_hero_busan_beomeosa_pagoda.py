@@ -69,24 +69,24 @@ def stacked_rings(name, rings):
     return mesh_object(name, [vertex for ring in rings for vertex in ring], faces)
 
 
-def square_stone(name, profile, joints=(None, None, None, None)):
+def square_stone(name, profile, joints=((), (), (), ())):
     """Each ring gives elevation, half-width and optional corner rise."""
     rings = []
     for z, half, rise in profile:
         ring = []
-        for corner, joint in enumerate(joints):
-            if joint is None:
+        for corner, face_joints in enumerate(joints):
+            if not face_joints:
                 samples = [(half * (-1 + step / 6), 0) for step in range(12)]
             else:
-                # Insert a shallow V groove at a fixed offset from face center.
-                # Keep the same ring topology through each course and slope.
-                left = joint - JOINT_HALF_WIDTH
-                right = joint + JOINT_HALF_WIDTH
-                samples = [
-                    *[(-half + (left + half) * step / 6, 0) for step in range(6)],
-                    (left, 0), (joint, JOINT_DEPTH),
-                    *[(right + (half - right) * step / 6, 0) for step in range(6)],
-                ]
+                # Keep the groove offsets and topology through every course.
+                samples = []
+                start = -half
+                for joint in face_joints:
+                    left = joint - JOINT_HALF_WIDTH
+                    samples.extend((start + (left - start) * step / 6, 0) for step in range(6))
+                    samples.extend(((left, 0), (joint, JOINT_DEPTH)))
+                    start = joint + JOINT_HALF_WIDTH
+                samples.extend((start + (half - start) * step / 6, 0) for step in range(6))
             for u, depth in samples:
                 t = u / half
                 face = half - depth
@@ -192,7 +192,7 @@ def main():
     # The south elevation shows the lower face and footing sharing a joint.
     south_base_joint = -0.36
     square_stone("ground-course", [(0, 1.148, 0), (0.050, 1.148, 0)],
-                 joints=(south_base_joint, None, None, None))
+                 joints=((south_base_joint,), (), (), ()))
     # The survey describes corner pilasters around the three lower ansang
     # on each face. Regularize the shoulders visible in the south elevation.
     lower_base_half = 1.130
@@ -209,7 +209,7 @@ def main():
                               (0.369, 1.158, 0), (0.388, 0.829, 0),
                               (0.388, 0.770, 0),
                               (0.388, 0.752, 0), (0.429, 0.752, 0)],
-                 joints=(0.23, 0.03, -0.12, -0.15))
+                 joints=((-0.35, 0.23), (0.03,), (-0.12,), (-0.15,)))
     # Raised corner strips frame the upper base in the survey's south
     # elevation (p. 116). The strip width and relief depth are estimates.
     upper_base_half = 0.732
@@ -223,7 +223,7 @@ def main():
                               (1.266, 0.819, 0), (1.360, 0.819, 0),
                               (1.382, 0.475, 0), (1.382, 0.426, 0),
                               (1.430, 0.426, 0)],
-                 joints=(0, None, 0, None))
+                 joints=((0,), (), (0,), ()))
 
     # Body sizes and roof profiles from NRICH 2018, pp. 97-99.
     # Each course is (height, outward step to the next course), bottom first.
