@@ -47,12 +47,14 @@ const buildConsumers = {
   'junction-gantries.json': ['public/structs/tunnels.js'],
   'npc/places.json': ['public/npc/npc-places.js'],
   'npc/life.json': ['public/npc/npc-life.js'],
+  'npc/stories.json': ['public/npc/npc-ui.js'],
   // 시정 대시보드(번들 밖, research/seoulsim/governance.mjs 가 굽는다)
   'gov/seoul-gov.json': ['public/gov/gov.js'],
   'gov/korea-gov.json': ['public/gov/gov.js', 'public/npc/npc-sim.js'],
   // 사회문제 실험실(번들 밖, research/seoulsim/social.mjs 가 굽는다)
   'social/seoul-social.json': ['public/social/social.js'],
   'social/korea-social.json': ['public/social/social.js'],
+  'social/seoul-social-cells.json': ['public/social/social-boot.js'],
   'npc/social.json': ['public/npc/npc-sim.js'],
   'npc/korea-capacity.json': ['public/npc/npc-sim.js'],
   // 서울 밖 대도시 맥박: news.js가 korea.json pulses 목록으로 'data/news/pulse-' + id 를 읽는다
