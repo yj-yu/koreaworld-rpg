@@ -8,7 +8,8 @@ its engine thread, so it reads the same state as the tile encoder.
 
 Fields: id, archetype {id, name, role, variant}, role, age_band {band, label}, home and work (meters, server frame
 of regions.py), region and work_region {key, sido, sigungu} (home region from the population; work region =
-nearest region centre, like the cell assignment), day (calendar game day of engine time), context (the day context
+nearest region centre, like the cell assignment; with regions.load_korea(detail=...) also dong, near_station and
+label, see _place), day (calendar game day of engine time), context (the day context
 of the agent's region group: weekday, weather, event ...), params (the archetype parameter row of that context)
 and factors (that row relative to the archetype's weekday clear baseline, the FACTORS of archetypes.py), plan (the
 closed form segments of that day: stays and trips with times in seconds of the day, uncongested as in
@@ -51,12 +52,71 @@ def _pop_view(engine) -> SimpleNamespace:
     return ns
 
 
-def _region(regions, r: int) -> dict | None:
+def _region(regions, r: int, x: float | None = None, z: float | None = None) -> dict | None:
     if regions is None or not 0 <= r < len(regions.keys):
         return None
     key = regions.keys[r]
     sido, _, sgg = key.partition("/")
-    return {"key": key, "sido": sido, "sigungu": sgg}
+    out = {"key": key, "sido": sido, "sigungu": sgg}
+    if x is not None and regions.meta.get("detail"):
+        out.update(_place(sido, sgg, x, z))
+    return out
+
+
+PLACE_STATION_M = 1500.0      # "near <station>" only within this distance of the point
+
+
+def _place_tables():
+    """Cached (Seoul dongs: names, gu, x, z) and (rail stations of the combined network: names, x, z)."""
+    global _PLACES
+    if _PLACES is None:
+        import json
+        from . import regional
+        from .regions import REPO, to_xz
+        dn = json.loads((REPO / "public/data/seoul-dongs.json").read_text("utf8"))
+        dx, dz = to_xz(np.array([d["lat"] for d in dn]), np.array([d["lon"] for d in dn]))
+        st = json.loads((REPO / "public/data/subway-stations.json").read_text("utf8"))["stations"]
+        names = [s["name"] for s in st]
+        la, lo = [s["lat"] for s in st], [s["lon"] for s in st]
+        rr = regional.load()
+        for s in (rr or {}).get("stations", []):
+            names.append(s["name"])
+            la.append(s["lat"])
+            lo.append(s["lon"])
+        sx, sz = to_xz(np.array(la, np.float64), np.array(lo, np.float64))
+        _PLACES = ([d["name"] for d in dn], [d["gu"] for d in dn], np.asarray(dx), np.asarray(dz),
+                   names, np.asarray(sx), np.asarray(sz))
+    return _PLACES
+
+
+_PLACES = None
+
+
+def _place(sido: str, sgg: str, x: float, z: float) -> dict:
+    """Finer place names of a point, only with regions.load_korea(detail=...): dong (Seoul: the nearest of the 184
+    named dong centres of public/data/seoul-dongs.json in the same gu), near_station (nearest station of the
+    combined rail network within PLACE_STATION_M: Seoul subway plus data/regional_rail.json) and label ("부산
+    해운대구 해운대역 근처", "서울 강남구 역삼동"). The repo has no dong names outside Seoul, so regional points get
+    the gu and the nearest station. Positions approximate (ESTIMATED)."""
+    dn, dg, dx, dz, sn, sx, sz = _place_tables()
+    out = {}
+    if sido == "서울":
+        m = np.array([g == sgg for g in dg])
+        if m.any():
+            d2 = np.where(m, (dx - x) ** 2 + (dz - z) ** 2, np.inf)
+            out["dong"] = dn[int(np.argmin(d2))]
+    d2 = (sx - x) ** 2 + (sz - z) ** 2
+    k = int(np.argmin(d2))
+    if d2[k] <= PLACE_STATION_M ** 2:
+        nm = sn[k]
+        out["near_station"] = nm if nm.endswith("역") else nm + "역"
+    parts = [sido, sgg]
+    if "dong" in out:
+        parts.append(out["dong"])
+    elif "near_station" in out:
+        parts.append(out["near_station"] + " 근처")
+    out["label"] = " ".join(p for p in parts if p)
+    return out
 
 
 def _nearest_region(regions, x: float, z: float) -> int:
@@ -143,8 +203,8 @@ def agent_info(engine, regions, i: int) -> dict | None:
                                "role": ROLES[role_of_archetype(arch)], "variant": VARIANTS[arch % N_VARIANTS]},
         "role": ROLES[int(p.role[i])], "age_band": {"band": age, "label": AGE_BANDS[age]},
         "home": [hx, hz], "work": [wx, wz],
-        "region": _region(regions, reg),
-        "work_region": _region(regions, _nearest_region(regions, wx, wz)) if regions is not None else None,
+        "region": _region(regions, reg, hx, hz),
+        "work_region": _region(regions, _nearest_region(regions, wx, wz), wx, wz) if regions is not None else None,
         "day": d, "context": dataclasses.asdict(ctx) | {"weekend": ctx.weekday >= 5},
         "params": {k: round(float(row[C[k]]), 4) for k in COLS},
         "factors": factors(row, _BASE[arch]),

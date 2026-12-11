@@ -5,7 +5,9 @@ speed. With a TravelTable (Engine(travel="table"), state_at(..., travel=t)) a mo
 
     road  = VEH_OVERHEAD_S + (acc(o) + T(node(o), node(d)) + acc(d)) / speed_scale
     rail  = min over 3 x 3 nearby station pairs of walk(o, s) + R[s, s'] + walk(s', d)   (Seoul subway, if near)
-    trip  = min(road, rail); walks (straight line route under WALK_MAX_M) are unchanged
+    rg    = the same over the combined rail network (rg_* arrays, if the file has them: Seoul subway plus regional
+            metro, light rail, Donghae line, KTX and SRT; regional.py, CURATED stations, ASSUMED times)
+    trip  = min(road, rail, rg); walks (straight line route under WALK_MAX_M) are unchanged
 
 where node(p) is the road graph access node of the 500 m sub cell of p (one gather), acc(p) the access time from
 p to that node (straight distance x 1.25 at the local street speed) and T the network time between the two nodes:
@@ -85,6 +87,7 @@ class TravelTable:
         self.a["node_x"] = (cell % NX + GX0) * 1000.0 + arrays["node_ox"].astype(np.float64) / 10.0
         self.a["node_z"] = (cell // NX + GZ0) * 1000.0 + arrays["node_oz"].astype(np.float64) / 10.0
         self.has_subway = "st_x" in arrays and arrays["st_x"].shape[0] > 0
+        self.has_regional = "rg_x" in arrays and arrays["rg_x"].shape[0] > 0 and "regional" in meta
         self._dev = {}
 
     @classmethod
@@ -204,6 +207,50 @@ class TravelTable:
                 best = B.minimum(best, wo[i] + ride + wd[j])
         return best
 
+    # ----------------------------------------------------------------------------------------- regional rail
+    def regional_near(self, B: Backend, t, x, z):
+        """The k nearest stations of the combined rail network around (x, z) (sparse 4 km blocks of 250 m cells), a
+        list of k index arrays, -1 = none."""
+        g = self.meta["regional"]
+        nb = g["block"]
+        cx = B.cast(B.floor((x - g["x0"]) / g["cell"]), "i64")
+        cz = B.cast(B.floor((z - g["z0"]) / g["cell"]), "i64")
+        ok = (cx >= 0) & (cx < g["nbx"] * nb) & (cz >= 0) & (cz < g["nbz"] * nb)
+        cx, cz = B.where(ok, cx, 0), B.where(ok, cz, 0)
+        bx, bz = cx // nb, cz // nb
+        row = t["rg_blk"][bz * g["nbx"] + bx]
+        ok = ok & (row >= 0)
+        idx = B.where(ok, row * (nb * nb) + (cz - bz * nb) * nb + (cx - bx * nb), 0)
+        return [B.where(ok, t["rg_near"][idx, k], -1) for k in range(g["k"])]
+
+    def regional_seconds(self, B: Backend, fx, fz, tx, tz, walk_scale):
+        """Door to door seconds on the combined rail network (inf where no station pair is near both ends or the
+        file has no regional set); same rule as subway_seconds."""
+        from .plans import DETOUR, WALK_MS
+        n = fx.shape[0]
+        if not self.has_regional:
+            return B.full(n, float("inf"), "f64")
+        t = self.on(B)
+        so, sd = self.regional_near(B, t, fx, fz), self.regional_near(B, t, tx, tz)
+        inf = float("inf")
+        ws = WALK_MS * walk_scale
+        best = B.full(n, inf, "f64")
+        wo, wd = [], []
+        for s in so:
+            s0 = B.maximum(s, 0)
+            dx, dz = fx - t["rg_x"][s0], fz - t["rg_z"][s0]
+            wo.append(B.where(s >= 0, B.sqrt(dx * dx + dz * dz) * DETOUR / ws, inf))
+        for s in sd:
+            s0 = B.maximum(s, 0)
+            dx, dz = tx - t["rg_x"][s0], tz - t["rg_z"][s0]
+            wd.append(B.where(s >= 0, B.sqrt(dx * dx + dz * dz) * DETOUR / ws, inf))
+        for i, s in enumerate(so):
+            for j, e in enumerate(sd):
+                r = t["rg_r"][B.maximum(s, 0), B.maximum(e, 0)]
+                ride = B.where((s >= 0) & (e >= 0) & (r < 65535), B.cast(r, "f64"), inf)
+                best = B.minimum(best, wo[i] + ride + wd[j])
+        return best
+
     # ----------------------------------------------------------------------------------------- trip
     def trip_duration(self, B: Backend, fx, fz, tx, tz, speed_scale):
         """Same contract as plans.trip_duration: (duration s, flag). The flag is True for trips that road
@@ -217,6 +264,8 @@ class TravelTable:
         ferry = FERRY_OVERHEAD_S + route / FERRY_MS
         road = B.where(code == 0, VEH_OVERHEAD_S + net / speed_scale, B.where(code == 1, line, ferry))
         rail = self.subway_seconds(B, fx, fz, tx, tz, speed_scale)
+        if self.has_regional:
+            rail = B.minimum(rail, self.regional_seconds(B, fx, fz, tx, tz, speed_scale))
         use_rail = rail < road
         dur = B.where(walk, route / WALK_MS, B.minimum(road, rail))
         return B.maximum(dur, 60.0), walk | use_rail

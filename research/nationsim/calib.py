@@ -3,7 +3,8 @@
 Input: research/nationsim/data/kosis_calib.json (built by build_kosis.py from files already in the repo; sources,
 years and licence inside). What it changes, after the capacity cells are attached:
 
-- Region residents (MEASURED totals, partly estimated split): every sigungu of the 2026-11 resident registration
+- Region residents (MEASURED totals, partly estimated split; with regions.load_korea(detail="metro") a sigungu goes
+  to its own region "sido/<name>" or to the regions "sido/<name> <gu>" instead of the stored atlas targets): every sigungu of the 2026-11 resident registration
   keeps its share of its sido, applied to the 2024-12 sido total (KOSIS DT_1B04005N), so the 17 sido totals equal the
   2024 registration exactly. A sigungu that maps to several atlas regions (수원시 -> 4 entries) is split by the
   regions' residential building capacity (estimated); without cells equally. Seoul gu get their own sigungu counts
@@ -58,8 +59,13 @@ def region_people(regions, data: dict):
     res, o65 = np.zeros(R), np.zeros(R)
     feeders = np.zeros(R, np.int64)
     own = np.zeros(R, bool)
-    for sd, _n, p, o, how, targets in data["sgg"]:
+    detail = bool(regions.meta.get("detail"))
+    for sd, nm, p, o, how, targets in data["sgg"]:
         k = spop[sd] / tot[sd]
+        if detail:  # regions.load_korea(detail=...): a sigungu feeds its own region(s) "sd/nm" or "sd/nm <gu>"
+            own_keys = [key for key in regions.keys if key == f"{sd}/{nm}" or key.startswith(f"{sd}/{nm} ")]
+            if own_keys:
+                targets, how = own_keys, ("gu" if len(own_keys) == 1 else "name")
         ti = np.array([idx[t] for t in targets if t in idx], np.int64)
         if not len(ti):
             continue

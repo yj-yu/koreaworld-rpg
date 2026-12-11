@@ -1190,6 +1190,84 @@ thoughts and plain Korean model thoughts, nothing more. The follow ups below rem
 Still open: the nudge words; an L3 ask waits for the service (2 s timeout); live sharing of overrides between
 concurrently running engine processes; the rejoin under congestion uses plan times, not the engine's congested times.
 
+## Regional cities (regional rail, gu regions, Busan demo)
+
+Goal: regional cities with the same detail as Seoul where the repo has data. Three optional parts; the defaults
+(`travel=None` or `"line"`, `load_korea()` and `load_korea(calib="kosis")` without `detail`, talk output without
+`detail`) are byte identical to before (`tests/test_regional_metro.py` checks region and population digests
+recorded on origin/main and the road and Seoul subway arrays of the table).
+
+Regional data already in the repo (inventory, 2026-12-11):
+
+| File | Content | Source, licence | Used |
+|---|---|---|---|
+| `public/data/railways.json` (`src`, `s`, `k`) | tile index of `public/korea/rw_*.json` (234 tiles) | OSM via Overture 2026-11-18.0, ODbL-1.0 | no: surface tracks, catenary masts and platforms without names; tunnels dropped, so the mostly underground metros are missing |
+| `public/korea/bs_*.json` (419 tiles) | OSM bus stops outside Seoul: position, name, stop id, route numbers (no route order) | OSM via Overture, ODbL-1.0 | station positions (stops named "<station>역") |
+| `public/korea/cp_*.bin`, `m_*.bin`, `lc_*.bin` | building capacity, building macro tiles, WorldCover land cover | OSM via Overture (ODbL-1.0), ESA WorldCover 2021 (CC BY 4.0) | already in `capacity.py` |
+| `public/data/social/korea-social.json` | 228 sigungu: centre (Wikidata), residents 2026-11, ages | MOIS resident registration (KOGL), Wikidata (CC0) | gu centres of `detail="metro"` |
+| `public/data/gov/korea-gov.json` | sigungu area, population, number of eup / myeon / dong (`emd`, counts only) and public facilities | Wikipedia lists (CC BY-SA), Overture places (CDLA-Permissive-2.0) | gu areas |
+| `public/data/korea-atlas.json` | 134 atlas regions outside Seoul, 81 named places | curated | default regions (unchanged) |
+| `public/data/seoul-dongs.json` | 184 Seoul dong names with gu and centre | curated (repo) | dong of Seoul labels |
+| eup / myeon / dong names outside Seoul | not in the repo (only counts per sigungu; about 1,700 bus stops named after a dong office, 18 in Busan) | | not used |
+
+Regional rail (`regional.py`, `build_regional_rail.py`, `data/regional_rail.json`, all ESTIMATED): 21 lines, 371
+stations: Busan 1 to 4, Busan Gimhae LRT, Donghae line Busan to Ulsan, Daegu 1 to 3, Daejeon 1, Gwangju 1,
+Incheon 1 and 2, KTX and SRT trunk lines (Gyeongbu, Honam, Jeolla, Gyeongjeon, Gangneung, Jungang; main stops
+only). Station order is transcribed from the operators' line maps (the repo has no regional station data); 177
+positions are measured (median of OSM bus stops named "<station>역" within 900 m of the approximate point, moved
+p50 184 m, p90 581 m), the rest approximate. Speeds and waits are ASSUMED by kind (metro 32 km/h, 240 to 300 s
+wait; light rail 30 km/h; Donghae line 50 km/h, 600 s; KTX 170 km/h, 1200 s wait, 300 s access per end, 1200 s
+transfer). The combined network (674 stations, the 307 Seoul stations first; KTX 서울역, 용산, 수서, 청량리 merge
+into the Seoul station) is added to `data/travel_korea.npz` as `rg_*` arrays (5.15 to 5.91 MB), and a trip takes
+the fastest of road, Seoul subway and this network. Rail legs in the path block run along the station chain with
+the underground flag ("in a train"; elevated lines and KTX too).
+
+```bash
+python3 research/nationsim/build_regional_rail.py         # data/regional_rail.json (--check: compare)
+python3 research/nationsim/build_travel.py                # full table incl. rg_* (4 min 43 s with 8 processes, 5.8 GB RSS)
+python3 research/nationsim/build_travel.py --add-regional  # only replace the rg_* arrays (seconds, same bytes)
+python3 research/nationsim/build_travel.py --no-regional   # the table before, byte for byte
+```
+
+Measured (2026-12-11; door to door, uncongested): 노포 to 남포 (Busan line 1) 65 min by metro against 68 by road;
+상무 to 문화전당 (Gwangju) 28 against 31; 서면 to 해운대 stays on the road (38 against 47); Seoul City Hall to
+Busan station 3 h 35 min (subway, KTX) against 6 h 6 min by road, to Gwangju Songjeong 2 h 56 min, 수서 to
+Dong Daegu 2 h 34 min. Of 300k home to work trips with `calib="kosis"`, 0.5 percent of Busan residents and 0.1 to
+0.2 percent elsewhere get a faster trip; Seoul trips inside Seoul are unchanged (tested on 60k agents and 40k
+random Seoul station pairs). The rebuilt table changed two records of the Seoul demo (a commuter next to KTX
+Gwangmyeong now rides the KTX), so `public/nationsim/tiles` was re-baked (hours 9 and 19, +70 bytes). The full
+road table and `data/roadpath_korea.npz` rebuild to the same bytes.
+
+Finer regions (`regions.load_korea(detail="metro")`, `run_server.py --detail metro`, `bake_seoul_tiles.py --detail
+metro`; off by default): the 26 atlas entries of 부산, 대구, 인천, 광주, 대전 and 울산 become one region per gu or gun
+(49, keys "부산/해운대구"), plus the gu of 창원시 and 청주시 without an atlas entry (5, approximate office
+coordinates); 187 regions. With `calib="kosis"` every one of these gu gets its own measured residents. With
+`detail` set, `talk.agent_info` adds `dong` (Seoul: nearest named dong of the gu), `near_station` (nearest station
+of the combined network within 1.5 km) and `label` to `region` and `work_region`, for example "부산 해운대구
+해운대역 근처" or "서울 강남구 역삼동"; `minds_bridge` uses the label as the place. Without dong names outside Seoul
+there is no "우동"; npc-sim already names regional feed agents by the nearest sigungu of `korea-gov.json`.
+
+Busan demo (`public/nationsim/tiles-busan`, Seomyeon to Haeundae, 14 x 8 km incl. Busan station, Gwangalli and
+Centum City):
+
+```bash
+python research/nationsim/bake_seoul_tiles.py --area busan --calib kosis --detail metro --ident --paths --travel table
+```
+
+28 s, 2.6 GB RSS; 2.14 MB in 24 packs (gzip 1.62 MB; 86 to 110 tiles per hour, largest 19:00 with 0.25 MB),
+20,738 paths, 190 with regional rail legs; 8:00 has 3,627 records. `tests/test_regional_metro.py` re-bakes hours 8
+and 12 byte for byte; `client/test-busan.mjs` decodes every pack in JS like Python and runs the feed on it. The
+game always reads `nationsim/tiles`, so to look at Busan without touching `src/`: serve a copy of the site where
+`nationsim/tiles` is the Busan directory (or bake with `--out public/nationsim/tiles` locally, do not commit),
+open `?nationsim=1` and go to Seomyeon; or start a second feed from the console with
+`(await import(new URL('nationsim/nationsim-feed.js', document.baseURI).href)).start({ staticBase: new
+URL('nationsim/tiles-busan', document.baseURI).href, pack: true, getPlayerXZ: () => [x, z] })`.
+
+Limits: station order and positions are curated and partly approximate; trains are not scheduled (one assumed
+wait per line kind), express trains that skip stops, the Busan to Gimhae and Daegu to Gumi commuter trains,
+ITX and Mugunghwa are missing; KTX is used for commutes when it is faster door to door (no fare, no reservation);
+road times are uncongested, so the metro wins less often than in reality; dong names exist only for Seoul.
+
 ## Known limitations
 
 - By default trips are straight line (detour factor 1.3). With `travel="table"` durations come from the road
@@ -1247,7 +1325,8 @@ concurrently running engine processes; the rejoin under congestion uses plan tim
 | `plans.py` | closed form plans, brute force `state_at` (national or per region group tables) |
 | `engine.py` | event driven engine |
 | `traffic.py` | meso traffic coupling |
-| `travel.py` | optional travel time table lookup (road network and Seoul subway), `Engine(travel="table")` |
+| `travel.py` | optional travel time table lookup (road network, Seoul subway, regional rail set), `Engine(travel="table")` |
+| `regional.py`, `build_regional_rail.py`, `data/regional_rail.json` | combined rail network (regional metro, light rail, Donghae line, KTX, SRT; curated stations, assumed times) |
 | `roadgraph.py`, `build_travel.py` | offline build of the travel time table and the road path graph (scipy) |
 | `data/travel_korea.npz` | baked travel time table (estimated speeds; ODbL-1.0 derived data, KOGL Type 1) |
 | `roadpath.py` | waypoints along roads for transit records at tile encode time (path block, `--paths`), route positions for tile membership, subway trips underground |
@@ -1275,4 +1354,5 @@ concurrently running engine processes; the rejoin under congestion uses plan tim
 | `client/test-talk.mjs`, `tests/test_talk.py` | step 4: `{"agent": id}` through the relay, `ask(id)`, `nsTalk(id)` |
 | `minds_bridge.py` | step 5: adapter to the mind service (profiles, L1 rounds, L3 answers, per agent overrides in `OverlayEngine`), `run_server.py --minds` |
 | `client/test-minds.mjs`, `tests/test_minds.py` | step 5: profile mapping, only the promoted agent changes, demotion, live server with the mind service, npc-sim equal to origin/main with the flags off |
+| `tests/test_regional_metro.py`, `client/test-busan.mjs` | regional rail used where faster, Seoul unchanged, gu regions and place labels, default digests, Busan demo re-bake and JS decode |
 | `tests/` | pytest suite (`tests/test_kosis.py`: calibration) |
