@@ -39,6 +39,39 @@ def block(name, bottom, top, span):
                         (top - .012, span, 0), (top, span - .024, 0)])
 
 
+def lotus_petal(offset, angle):
+    """Shape a tapered relief along the sloping footing face."""
+    sections = [
+        (.061, 1.197, .021, .006),
+        (.081, 1.187, .065, .029),
+        (.116, 1.155, .088, .039),
+        (.166, 1.109, .090, .034),
+        (.207, 1.073, .078, .023),
+        (.225, 1.053, .057, .006),
+    ]
+    vertices = []
+    sides = 8
+    for height, radius, half_width, relief in sections:
+        for index in range(sides):
+            phase = index * 2 * pi / sides
+            x = offset + half_width * cos(phase)
+            y = -(radius + relief * sin(phase))
+            vertices.append((x * cos(angle) - y * sin(angle),
+                             x * sin(angle) + y * cos(angle), height))
+    top = len(vertices) - sides
+    faces = [tuple(range(sides)), tuple(reversed(range(top, top + sides)))]
+    for start in range(0, top, sides):
+        for index in range(sides):
+            following = (index + 1) % sides
+            faces.append((start + index, start + index + sides,
+                          start + following + sides, start + following))
+    mesh = bpy.data.meshes.new("lotus-relief")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new("lotus-relief", mesh)
+    bpy.context.collection.objects.link(obj)
+
+
 def roof(bottom, top, span, neck):
     return stone("three-step-roof", [
         (bottom, span * .61, 0), (bottom + .026, span * .61, 0),
@@ -80,15 +113,7 @@ def main():
     for side in range(4):
         angle = side * pi / 2
         for index in range(10):
-            offset = (index - 4.5) * .20
-            x = offset * cos(angle) + 1.076 * sin(angle)
-            y = offset * sin(angle) - 1.076 * cos(angle)
-            bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=5,
-                                                 location=(x, y, .13))
-            petal = bpy.context.object
-            petal.name = "lotus-petal"
-            petal.rotation_euler = (.33, 0, angle)
-            petal.scale = (.083, .108, .103)
+            lotus_petal((index - 4.5) * .202, angle)
 
     lower = block("lower-plinth", .23, .48, 1.67)
     for offset in (-.52, 0, .52):
