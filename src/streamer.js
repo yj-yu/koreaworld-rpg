@@ -501,7 +501,7 @@ export class ChunkCollider {
   constructor() {
     this.quads = quadsOf; this.byChunk = new Map(); this._n = new Map(); this._gn = new Map();
     this._p = new Map(); this._g = new Map(); this._c = []; this._rh = {};
-    this._l = []; this._h = { nx: 0, nz: 0, b: null }; this.extra = []; this.propObstacles = null; this.lastRoof = null;
+    this._l = []; this._bg = new WeakMap(); this._h = { nx: 0, nz: 0, b: null }; this.extra = []; this.propObstacles = null; this.lastRoof = null;
   }
   _nk(k) { const c = k.indexOf(','); return cKey(+k.slice(0, c), +k.slice(c + 1)); }
   setChunk(key, list) {
@@ -563,15 +563,33 @@ export class ChunkCollider {
     }
     return best;
   }
+  // 보도 2, 차도 1, 없음 0: sidewalkAt(x, z) + roadAt(x, z)를 칸 한 번 훑기로 (br이면 한강 교량 상판도 차도)
+  kindAt(x, z, br) {
+    let k = 0;
+    for (const { p, s, d } of this._rc(x, z)) for (let i = 0, y; i < s.length; i += 3) if ((y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z)) === y) { if (d?.[s[i] / 3] === 1) return 2; k = 1; }
+    return k || (br && bridgeSurfaceAt(x, z, 1.5) !== null ? 1 : 0);
+  }
   surfaceAt(x, z, refY = Infinity, step = 1.6) { return pickY(heightAt(x, z), this.roadAt(x, z, refY + step, refY), refY); }
   roadCeilAt(x, z, y0, y1) {
     let best = bridgeCeilAt(x, z, y0, y1), gh = NaN;
     this._sc(x, z, y => { const bot = y - 1.38; if (y0 < y - .35 && y1 > bot && bot < best) { if (gh !== gh) gh = heightAt(x, z); if (y > gh + 1.8) best = bot; } }); return best;
   }
   addExtra(list) { this.extra.push(...list); }
+  // 청크 건물 목록이 크면 32m 칸 격자(상자 + 8m)로 나눠 p가 든 칸의 건물만 본다(목록 순서 유지, 길이가 바뀌면 다시 만든다, 반경 3m 넘으면 전체)
+  _bc(list, p, r) {
+    if (list.length < 48 || r > 3) return list;
+    let G = this._bg.get(list);
+    if (!G || G.n !== list.length) {
+      G = { n: list.length, m: new Map() };
+      for (const b of list) for (let i = Mf((b.x0 - 8) / 32), i1 = Mf((b.x1 + 8) / 32); i <= i1; i++) for (let j = Mf((b.z0 - 8) / 32), j1 = Mf((b.z1 + 8) / 32); j <= j1; j++) { const k = (i + 65536) * 131072 + j + 65536, a = G.m.get(k); a ? a.push(b) : G.m.set(k, [b]); }
+      this._bg.set(list, G);
+    }
+    return G.m.get((Mf(p.x / 32) + 65536) * 131072 + Mf(p.z / 32) + 65536) || [];
+  }
   push(p, r, y = -Infinity) {
     let hit = null; const tx = Mf(p.x / CHUNK_SIZE), tz = Mf(p.z / CHUNK_SIZE), lists = this._l, gOnly = y === -Infinity;
     lists.push(this.extra); if (this.propObstacles) lists.push(this.propObstacles);
+    const k0 = lists.length;
     n3((dx, dz) => {
       const nk = cKey(tx + dx, tz + dz);
       let l = gOnly ? this._gn.get(nk) : this._n.get(nk);
@@ -580,7 +598,7 @@ export class ChunkCollider {
     });
     for (let it = 0; it < 3; it++) {
       let moved = false;
-      for (const list of lists) for (const b0 of list) {
+      for (let li = 0; li < lists.length; li++) for (const b0 of li < k0 ? lists[li] : this._bc(lists[li], p, r)) {
         if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || y > b0.top || b0.ledge || b0.bx !== undefined && y < (b0.rt ?? b0.top - 3) || y > slopeTop(b0, p.x, p.z)) continue;
         for (const b of quadsOf(b0)) {
           const P = b.pts, n = P.length / 2; let inside = pointInPoly(p.x, p.z, P), best = Infinity, qx = 0, qz = 0;
@@ -613,9 +631,9 @@ export class ChunkCollider {
     lists.length = 0; this._h.b = hit ? hit.b : null; return hit;
   }
   roofAt(x, z, y, step = .6) {
-    const tx = Mf(x / CHUNK_SIZE), tz = Mf(z / CHUNK_SIZE); let best = -Infinity; this.lastRoof = null;
+    const tx = Mf(x / CHUNK_SIZE), tz = Mf(z / CHUNK_SIZE), q0 = { x, z }; let best = -Infinity; this.lastRoof = null;
     n3((dx, dz) => {
-      for (const b of this._n.get(cKey(tx + dx, tz + dz)) || []) {
+      for (const b of this._bc(this._n.get(cKey(tx + dx, tz + dz)) || [], q0, 0)) {
         if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || b.ledge && (y === Infinity || y + step < b.lb)) continue;
         const top = b.ledge ? Mn(b.top, b.lb + Mf((y + step - b.lb) / b.ledge) * b.ledge) : slopeTop(b, x, z);
         if (top > y + step || top <= best || b.in && y < Infinity) continue;
@@ -1319,11 +1337,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     for (const s of roadWaysAround(x, z, maxR)) if (s.c <= maxC) eachSeg(s.pts, x, z, maxR, (ax, az, bx, bz) => out.push({ c: s.c, w: s.w, ax, az, bx, bz }));
     return out;
   }
+  const ysW = new WeakMap();
   function deckHeightAt(x, z, curY = Infinity, maxS = 2.8, tx = 0, tz = 0, pad = 0) {
     let best = -Infinity;
-    const lim = curY + maxS;
-    for (const s of roadWaysAround(x, z, 250)) {
-      if (!s.ys) continue;
+    const lim = curY + maxS, [x0, z0] = chunkCoords(x - 250, z - 250), [x1, z1] = chunkCoords(x + 250, z + 250);
+    // 고가(ys) 길만 청크별로 한 번 골라 두고, 길 전체 상자 밖이면 건너뛴다(차마다 매 프레임 부르므로)
+    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) { const e = loaded.get(chunkKey(tx, tz)); if (e?.lod !== 'near' || !e.rs) continue; let L = ysW.get(e.rs);
+    if (!L) ysW.set(e.rs, L = e.rs.filter(s => s.ys).map(s => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [px, pz] of s.pts) { a = Mn(a, px); b = Mx(b, px); c = Mn(c, pz); d = Mx(d, pz); } s.bb = [a - s.w, b + s.w, c - s.w, d + s.w]; return s; }));
+    for (const s of L) {
+      const B = s.bb; if (x < B[0] - pad || x > B[1] + pad || z < B[2] - pad || z > B[3] + pad) continue;
       let bd = Infinity, wy = -Infinity; const Y = s.ys, r = s.w * .5 + .6 + pad, r2 = r * r;
       eachSeg(s.pts, x, z, r, (ax, az, bx, bz, i) => {
         const [t, , , d2, L] = segProj(x, z, ax, az, bx, bz);
@@ -1333,7 +1355,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         }
       });
       best = pickY(best, wy, curY);
-    }
+    } }
     return best;
   }
   const p95 = () => { const n = Mn(P[9], 1024); return n ? +Array.from(cMsRing.subarray(0, n)).sort((a, b) => a - b)[Mn(n - 1, Mf(.95 * n))].toFixed(2) : 0; };
@@ -1344,7 +1366,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     arch: () => ({ chunks: archC.size, ...(archM?.stats() || { on: ARCH_ON }) }),
     isChunkLoaded: (tx, tz) => loaded.has(chunkKey(tx, tz)),
     hasTerrainAt: (x, z) => !!getCachedT(x, z),
-    isFastFlight: isFast, get committedCount() { return totCmt; }, get signRev() { return sgRev; }, get korea() { return krMod; }, enableKorea,
+    isFastFlight: isFast, get committedCount() { return totCmt; }, get terrainLoaded() { return tLoaded.size; }, get signRev() { return sgRev; }, get korea() { return krMod; }, enableKorea,
     getCommunity: () => communityData,
     addLiveCommunityPlace(p) {
       if (!p) return;

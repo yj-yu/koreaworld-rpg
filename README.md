@@ -26,6 +26,9 @@ Project page, regenerated automatically with each major update:
 https://yj-yu.github.io/koreaworld-rpg/project/
 (screenshots, social simulation results, data sources, BibTeX)
 
+Research dataset on Hugging Face (synthetic citizens, simulation outputs, agent benchmark):
+https://huggingface.co/datasets/yj2218/koop-research
+
 ## Run it
 
 No API keys needed.
@@ -77,7 +80,7 @@ npm run contrib:check   # check coordinates, format, personal info, license
 | Landmarks and the Han | `src/landmarks/`, `src/hanriver.js` | About 230 landmarks, 27 Han River bridges, river water |
 | Citizens | `src/npc/` | Citizens shaped by each district's population traits, with Korean dialogue |
 | Social simulation | `research/seoulsim/` | Headless simulation that scales to Seoul's population (published results use a 200k sample): households, work and school, daily routines, meetings and social networks, needs driven behavior, GPU LLM hookup. Compared with 2025 living population data ([method](docs/research/SEOULSIM-ODD.md), [results](docs/research/RESULTS.md)) |
-| Research kit | `research/kit/` | Run your own agent model (any language, or an OpenAI compatible server) in the same synthetic city on fixed tracks, with record and replay, and compare with the rule baseline. Code and synthetic data only ([how to](research/kit/README.md)) |
+| Research kit | `research/kit/` | Run your own agent model (any language, or an OpenAI compatible server) in the same synthetic city on fixed tracks, with record and replay, and compare with the rule baseline. Code and synthetic data only ([how to](research/kit/README.md), [dataset](https://huggingface.co/datasets/yj2218/koop-research)) |
 | English UI | `public/i18n/` | Optional English UI text, loaded only when picked (`en.json` holds the strings) |
 | Community | `src/community.js`, `scripts/contrib.mjs` | Collects reports from `contributions/` into the game |
 
@@ -154,6 +157,9 @@ AI 프로젝트 소개 페이지, 주요 업데이트 마다 자동으로 생성
 https://yj-yu.github.io/koreaworld-rpg/project/ 
 (스크린샷, 사회 시뮬레이션 결과, 데이터 출처, BibTeX)
 
+허깅페이스 연구 데이터셋 (합성 시민, 시뮬레이션 결과, 에이전트 벤치마크):
+https://huggingface.co/datasets/yj2218/koop-research
+
 ## 바로 실행하기
 
 API 키 없이 실행됩니다.
@@ -205,7 +211,7 @@ npm run contrib:check   # 좌표, 형식, 개인정보, 라이선스 확인
 | 랜드마크와 한강 | `src/landmarks/`, `src/hanriver.js` | 랜드마크 230여 곳과 한강 다리 27개, 한강 물결 |
 | 시민 | `src/npc/` | 자치구별 인구 특성을 반영한 시민과 한국어 대화 |
 | 사회 시뮬레이션 | `research/seoulsim/` | 서울 인구 규모까지 늘릴 수 있는 헤드리스 시뮬레이션(공개 결과는 20만 명 표본): 가구, 직장과 학교, 하루 일과, 만남과 관계망, 욕구 기반 자율 행동, GPU LLM 연동. 2025 생활인구와 비교 ([방법](docs/research/SEOULSIM-ODD.md), [결과](docs/research/RESULTS.md)) |
-| 연구 키트 | `research/kit/` | 연구자가 자기 에이전트 모델(어떤 언어든, OpenAI 호환 서버도 가능)을 같은 합성 도시에서 정해진 과제로 돌리고 기록과 재현, 규칙 기준선과 비교. 코드와 합성 데이터만 공개 ([사용법](research/kit/README.md)) |
+| 연구 키트 | `research/kit/` | 연구자가 자기 에이전트 모델(어떤 언어든, OpenAI 호환 서버도 가능)을 같은 합성 도시에서 정해진 과제로 돌리고 기록과 재현, 규칙 기준선과 비교. 코드와 합성 데이터만 공개 ([사용법](research/kit/README.md), [데이터셋](https://huggingface.co/datasets/yj2218/koop-research)) |
 | 영어 화면 | `public/i18n/` | 고를 때만 받는 영어 화면 문구 (`en.json`에 문구 모음) |
 | 커뮤니티 | `src/community.js`, `scripts/contrib.mjs` | `contributions/`의 제보를 모아 게임에 반영 |
 

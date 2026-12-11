@@ -66,6 +66,45 @@ in the wire format); see "Calibration" below.
   on a tile change, polled once per second), falls back to static hourly tiles when the WebSocket fails, never
   throws into the caller, and does no per frame work except inside `segmentsNear`.
 
+## Regional contexts
+
+`schedule.DaySchedule` is a calendar: game day -> national override plus overrides by region group (weather, event,
+event name). Groups are the 17 sido (`DaySchedule.for_regions(regions)`, from `regions.sido_of`); a group's residents
+are the agents whose home region has that sido. `Engine(pop, B, schedule=sched)` then builds per plan day a
+`[G, K, P]` table (17 x 64 x 16 float32, 70 KB) from one context per group, and the window stack becomes
+`[4 G, K, P]`; `make_plan` is unchanged and still reads each agent's row with one gather `table[idx, arch]`, with
+`idx = day slot * G + group` computed from a per agent uint8 group (1 byte per agent, only with a schedule).
+`plans.state_at` accepts the `[G, K, P]` table too, so the event driven state still equals the closed form bit for
+bit, and the `torch.compile` path is the same function (tested compiled against eager on CUDA).
+
+```python
+sched = DaySchedule.for_regions(regions.load_korea())
+sched.set_day(3, event="holiday")                               # everywhere
+sched.set_region(5, "부산", event="festival", event_name="Busan International Fireworks Festival")
+sched.set_region(5, "강원", weather="rain")                     # rain only in Gangwon
+eng = Engine(pop, B, schedule=sched)
+```
+
+- Without a schedule nothing changes (G = 1, national `[K, P]` table). With a schedule but no regional overrides
+  every group gets the national context, and states and tile bytes are identical to the national engine
+  (`tests/test_regional.py`).
+- A regional event sets `Context.region` to the sido name, so `LLMArchetypeBrain` gets its own cache entry and a
+  prompt naming the region; contexts without a region keep their old keys (the committed example cache still
+  matches). A weather only override keeps `region=""` and shares the cache entry of that weather nationally. The
+  brain is asked once per distinct context, not once per group.
+- Edits are meant to be made ahead of time: the engine rebuilds its tables after an edit, but segments already
+  planned in the current window keep the old context. Days are game day indices (no calendar date mapping yet).
+  One event per context: a regional event replaces a national one for that group (a holiday plus a festival
+  in the same sido is not expressible yet).
+- Region groups follow the estimated regions: a non Seoul home cell belongs to the nearest region centre, which can
+  lie across a sido border, so group membership near borders is **estimated**. The festival and rain effects are
+  the rule brain's ASSUMED factors.
+- Cost (measured 2026-12-11, shared machine, `bench.py --regional` and a scratch A/B with 17 groups and no
+  overrides): numpy 1M agents, one game day 5.3 to 6.3 s national vs 5.1 to 6.8 s regional over two runs (within the
+  load noise, load average about 20); `make_plan` 2048 rows 0.59 vs 0.58 ms. CUDA (shared RTX 5090, compiled):
+  1M agents 0.61 vs 0.54 to 0.60 s per game day, 10M agents 1.01 vs 1.10 to 1.13 s (up to about 10 percent, one run
+  each); building 17 group tables for a day 1.8 to 2.0 ms (once per day, contexts shared through the brain cache).
+
 ## Usage
 
 ```bash
@@ -402,7 +441,8 @@ Calibration hooks for real data:
 | `data/capacity_1km.npz` | baked cell table (estimated) |
 | `population.py` | synthetic population (homes, workplaces, schools in capacity cells) |
 | `archetypes.py` | archetype table, rule brain, optional LLM brain |
-| `plans.py` | closed form plans, brute force `state_at` |
+| `schedule.py` | day calendar with regional (sido) overrides of weather and events |
+| `plans.py` | closed form plans, brute force `state_at` (national or per region group tables) |
 | `engine.py` | event driven engine |
 | `traffic.py` | meso traffic coupling |
 | `tiles.py` | wire format, tile index, encode and decode |
@@ -413,7 +453,7 @@ Calibration hooks for real data:
 | `llm_local.py` | local transformers backend for `LLMArchetypeBrain`, example cache generator |
 | `data/llm_archetypes_example.json` | GENERATED example LLM cache (3 contexts x 48 archetypes) |
 | `bake_static.py` | static CDN bake |
-| `bench.py` | benchmark |
+| `bench.py` | benchmark (`--regional`: 17 sido tables, Busan festival, Gangwon rain) |
 | `client/nationsim-feed.js` | reference JS client (decode, lerp, `start()` feed) |
 | `client/test-decode.mjs`, `client/fixture-*` | cross language test and fixture |
 | `client/test-ident.mjs`, `tests/fixture_ident.py`, `tests/test_ident.py` | identity block, `agent(id)`, npc-sim naming |

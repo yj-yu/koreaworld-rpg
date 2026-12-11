@@ -60,6 +60,7 @@ const coll = {
   hasRoad: () => true,
   roadAt: (x, z) => (classify(x, z) ? 0 : -Infinity),
   sidewalkAt: (x, z) => (classify(x, z) === 2 ? 0.16 : -Infinity),
+  kindAt: classify,
   push: () => null,
 };
 

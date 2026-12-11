@@ -223,7 +223,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       t = 0; show();
     }, 250);
   }
-  if (!s.guide) setTimeout(startGuide, 1500);
+  // 시작 화면이 닫힌 뒤에만 (다른 모듈이 메뉴를 시작 전에 미리 불러도 가이드가 제목 화면 위에 뜨지 않게)
+  if (!s.guide) { const w = setInterval(() => { const l = $('loading'); if (l && getComputedStyle(l).display !== 'none') return; clearInterval(w); setTimeout(startGuide, 1500); }, 500); }
 
   return {
     open, close, startGuide, settings: s, photo,
