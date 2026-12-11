@@ -82,3 +82,7 @@ Seed spread of the final population: mean 7,545,167, standard deviation 83,748 (
 - Births fall even at a constant TFR because the cohorts born after 2002 (fewer than half the size of the early 1990s cohorts) enter their thirties. The fertility recovery scenario slows the decline but does not reverse it within 25 years.
 - One person households grow faster than in the official projection (47.5% vs about 41.3% nationally in 2052). The model sends young single in migrants into Seoul and families with children out, which is the observed Seoul pattern, but has no rule for older singles moving in with relatives or into care; that is the main known gap.
 - Known limits: no international migration, no housing supply constraint (destinations follow residential capacity), no cause of death or health state, marriage only between residents of Seoul (in migrant couples arrive married), employment follows the age profile of the employment shape rather than an economic model.
+
+## References
+
+Literature and official sources for this layer: [REFERENCES.md](REFERENCES.md). Audit of 2026-12-11: [AUDIT-2026-12.md](AUDIT-2026-12.md).

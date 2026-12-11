@@ -133,6 +133,7 @@ function emsEval({ dist1 = d1, dist2 = d2, cpr = ASSUME.bystanderCpr, app = 0, s
 const raw = emsEval();
 const S0 = FACTS.ohcaSurvival.v / raw.surv; // calibrate the survival scale to the reported survival rate
 const ems0 = emsEval({ s0: S0 });
+const cprRatio = emsEval({ s0: S0, cpr: 1 }).surv / emsEval({ s0: S0, cpr: 0 }).surv; // sanity check vs registry
 const cases = FACTS.seoulOhca.v, lives = e => (e.surv - ems0.surv) * cases;
 log('ems baseline arrival', ems0.arrMean.toFixed(2), 'min, within 8 min', (ems0.within8 * 100).toFixed(1) + '%');
 // greedy new 119 safety centres (candidate = centre of any populated Seoul chunk)
@@ -479,7 +480,8 @@ options*, not official statistics. Assumptions are listed at the end with their 
 - Dispatch points: all ${fireList.length} Seoul 119 safety centres (${c119.source.split(',')[0]}). Emergency departments used: ${erList.length} (open map data, name based).
 - Validation: simulated case demand per district vs real 119 ambulance dispatches per district (${num(valid.dispatches)} dispatches, OA-22849): r = ${valid.rDemand} (resident count alone: r = ${valid.rResidents}).
 - Simulated mean ambulance arrival: **${ems0.arrMean.toFixed(1)} min**, cases reached within 8 min: **${pct(ems0.within8)}**.
-- Survival model: ${ASSUME.survivalModel}. Scale calibrated so the baseline equals ${pct(FACTS.ohcaSurvival.v)} (${FACTS.ohcaSurvival.src}).
+- Survival model: ${ASSUME.survivalModel}. Scale calibrated so the baseline equals ${pct(FACTS.ohcaSurvival.v)} (${FACTS.ohcaSurvival.src}). The baseline uses the national rate because no Seoul rate is published in that release, so Seoul survival is probably understated.
+- Sanity check: modelled survival with bystander CPR is ${cprRatio.toFixed(2)} times survival without it; the registry reports ${(FACTS.survivalByCpr.v[0] / FACTS.survivalByCpr.v[1]).toFixed(2)} times (${FACTS.survivalByCpr.v.map(pct).join(' vs ')}, ${FACTS.survivalByCpr.src}). The registry ratio is observational and confounded, so the model's CPR effect is, if anything, conservative.
 - Slowest districts (mean arrival, min): ${ems.gu.map((g, i) => [W.guName[i], g.arr]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => `${n} ${v}`).join(', ')}.
 
 | Intervention | Lives saved per year (model) |
@@ -552,5 +554,5 @@ ${Object.values(FACTS).map(f => `- ${f.label}: ${f.v} (${f.src})`).join('\n')}
 - Isolation is measured on simulated ties in one week; real isolation also depends on phone contact and family outside Seoul.
 - The heat index is a building intensity proxy, not measured land surface temperature.
 `;
-fs.writeFileSync(OUT_MD, md);
+fs.writeFileSync(OUT_MD, md + '\n## References\n\nLiterature and official sources for this layer: [REFERENCES.md](REFERENCES.md). Audit of 2026-12-11: [AUDIT-2026-12.md](AUDIT-2026-12.md).\n');
 log('wrote', path.relative(ROOT, OUT_MD));

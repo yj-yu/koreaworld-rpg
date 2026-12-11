@@ -32,3 +32,7 @@
 ## 가정
 
 측정값이 아닌 숫자는 `ASSUME`과 `ASSUME.why`에 근거와 함께 있고 게임 창의 "모형의 가정 보기"에도 그대로 보입니다. 값은 비교를 위한 출발점이며, 실제 효과 연구와 맞춰 보는 검증은 아직 하지 않았습니다.
+
+## References
+
+Literature and official sources for this layer: [REFERENCES.md](REFERENCES.md). Audit of 2026-12-11: [AUDIT-2026-12.md](AUDIT-2026-12.md).
