@@ -109,5 +109,26 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
     console.log(`[pack-chunks-v2] manifest+mapRoads gzip ${(before / 1e3).toFixed(0)} KB -> ${((zlib.gzipSync(js).length + zlib.gzipSync(bin).length) / 1e3).toFixed(0)} KB`);
   }
 }
+// 서울 전역 json 행을 2km 타일로 나눈다(처음에 다 받던 것을 근처만 받게). 인덱스는 원래 파일 자리에 {tile, k}로 남긴다
+//   아파트 동 번호(public/props-ext/sign-extras.js), 교차로명판(src/traffic/index.js)
+function tileRows(file, sub, pre, rowsOf, xz, keep) {
+  const p = path.join(DIST, 'data', file);
+  if (!fs.existsSync(p)) return;
+  const j = JSON.parse(fs.readFileSync(p, 'utf8')), rows = rowsOf(j);
+  if (!Array.isArray(rows)) return;
+  const T = 2000, by = new Map();
+  for (const r of rows) { const [x, z] = xz(r), k = Math.floor(x / T) + '_' + Math.floor(z / T); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+  const d = path.join(DIST, 'data', sub); fs.mkdirSync(d, { recursive: true });
+  let n = 0;
+  for (const [k, a] of by) { fs.writeFileSync(path.join(d, pre + k + '.json'), JSON.stringify(a)); n += a.length; }
+  if (n !== rows.length) throw new Error(file + ': tile row count mismatch');
+  const back = [...by.keys()].flatMap(k => JSON.parse(fs.readFileSync(path.join(d, pre + k + '.json'), 'utf8')));
+  if (JSON.stringify(back.map(r => JSON.stringify(r)).sort()) !== JSON.stringify(rows.map(r => JSON.stringify(r)).sort())) throw new Error(file + ': tile round trip mismatch');
+  const before = zlib.gzipSync(fs.readFileSync(p)).length, idx = JSON.stringify({ ...keep(j), tile: T, k: [...by.keys()] });
+  fs.writeFileSync(p, idx);
+  console.log(`[pack-chunks-v2] ${file}: ${by.size} tiles, start gzip ${(before / 1e3).toFixed(0)} KB -> index ${(zlib.gzipSync(idx).length / 1e3).toFixed(1)} KB`);
+}
+tileRows('apt-dong-numbers.json', 'apt', 'a_', j => j, r => [r[0], r[1]], () => ({}));
+tileRows('intersections.json', 'ix', 'i_', j => j.rows, r => [r[2], r[3]], j => ({ v: j.v, src: j.src }));
 console.log(`[pack-chunks-v2] 지형 ${nt}개, gzip 표본 ${(ta / 1e6).toFixed(2)} MB -> ${(tb / 1e6).toFixed(2)} MB`);
 console.log(`[pack-chunks-v2] ${n}개 청크, gzip 표본 ${(ga / 1e6).toFixed(2)} MB -> ${(gb / 1e6).toFixed(2)} MB`);

@@ -659,12 +659,27 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // 교차로명판(서울시 교차로 관리번호별 이름, public/data/intersections.json): 교차로마다 첫 신호등 도로명판 아래에 같은 메시 인스턴스로(DC 0 추가)
   let ixGrid = null, plateN = 0;
   const readyIntersections = fetch(assetUrl('data/intersections.json')).then(r => (r.ok ? r.json() : null)).then(j => {
-    if (!j?.rows?.length) return false;
+    if (!j?.rows?.length && !j?.k) return false;
     ixGrid = new Map();
-    for (const r of j.rows) { const k = Mfloor(r[2] / 100) * 65536 + Mfloor(r[3] / 100); let a = ixGrid.get(k); if (!a) ixGrid.set(k, a = []); a.push(r); }
-    if (Number.isFinite(lastLightPx)) { lastLightCommit = -2; refreshNearbyLights(lastLightPx, lastLightPz); }
+    // 배포본은 2km 타일(data/ix/i_*.json, scripts/pack-chunks-v2.mjs)로 나뉘어 근처만 받는다
+    if (j.k) { ixIdx = { T: j.tile, has: new Set(j.k), got: new Set() }; if (Number.isFinite(lastLightPx)) ensureIx(lastLightPx, lastLightPz); } else ixAdd(j.rows);
     return true;
   }).catch(() => false);
+  let ixIdx = null;
+  function ixAdd(rows) {
+    for (const r of rows) { const k = Mfloor(r[2] / 100) * 65536 + Mfloor(r[3] / 100); let a = ixGrid.get(k); if (!a) ixGrid.set(k, a = []); a.push(r); }
+    if (Number.isFinite(lastLightPx)) { lastLightCommit = -2; refreshNearbyLights(lastLightPx, lastLightPz); }
+  }
+  function ensureIx(px, pz) {
+    if (!ixIdx) return;
+    const T = ixIdx.T;
+    for (let tx = Mfloor((px - 700) / T); tx <= Mfloor((px + 700) / T); tx++) for (let tz = Mfloor((pz - 700) / T); tz <= Mfloor((pz + 700) / T); tz++) {
+      const k = `${tx}_${tz}`;
+      if (ixIdx.got.has(k) || !ixIdx.has.has(k)) continue;
+      ixIdx.got.add(k);
+      fetch(assetUrl('data/ix/i_' + k + '.json')).then(r => r.json()).then(ixAdd, () => ixIdx.got.delete(k));
+    }
+  }
   const ixAt = (x, z, maxD = 50) => {
     let best = null, bd = maxD;
     for (let gx = Mfloor((x - maxD) / 100); gx <= Mfloor((x + maxD) / 100); gx++) for (let gz = Mfloor((z - maxD) / 100); gz <= Mfloor((z + maxD) / 100); gz++) for (const r of ixGrid.get(gx * 65536 + gz) || []) { const d = Math.hypot(r[2] - x, r[3] - z); if (d < bd) { bd = d; best = r; } }
@@ -1201,6 +1216,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
 
   function refreshNearbyLights(px, pz, budget = 8) {
     ensureRoadTiles(px, pz);
+    ensureIx(px, pz);
     activeHeadCount = 0;
     const R2 = 422500, commitTag = streamer?.committedCount ?? 0;
     _nearLights.length = 0;
