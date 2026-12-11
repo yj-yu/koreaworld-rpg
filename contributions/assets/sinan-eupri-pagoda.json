@@ -1,0 +1,13 @@
+{
+  "id": "sinan-eupri-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Eupri, Sinan (신안 읍리 삼층석탑)",
+  "files": ["models/heroes/sinan-eupri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.142576273544, 34.7816636540783],
+  "notes": "Original Blender geometry in meters with +Y up, centered at grade, and local +Z facing the modeled approach. The provisional WGS84 locator is from the Korea Heritage Service register for Eupri 350-1, Palgeum-myeon (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113600710000). The Academy of Korean Studies reports a 3.4 m height (https://encykorea.aks.ac.kr/Article/E0033171). The 1.80 m foundation span, 1.13/1.03/0.89 m roof spans, modest eave lifts and stone profiles are visual estimates informed by the March 2026 photos (https://sajin365.net/3427). The KHS describes four soffit courses and the Academy describes three. The model provisionally follows the KHS count. Blender reimport verified the bounds, eave spans and four modeled course widths on each face of each roof. The courtyard and low-angle renders check the tall first body, thick roofs, shallow corner lift and short surviving crown. Foundation joints and surface erosion are simplified, and loose stones and fencing are outside scope. Keep unplaced pending footing-center, grade and bearing confirmation. See audit/regional-landmarks/sinan-eupri-pagoda.md."
+}
