@@ -64,12 +64,15 @@ def roof(index, bottom, top, body, span, neck):
         width = body * 1.045 + (span * .935 - body * 1.045) * course / 4
         rings.extend([(z, width, 0), (z + height * .096, width, 0)])
     lift = span * .026
+    shoulder = neck * 1.16
+    # The survey shows a thin rim and a shallow outer slope that steepens
+    # toward the seat of the next story.
     rings.extend([
         (bottom + height * .52, span, lift),
-        (bottom + height * .70, span, lift),
-        (bottom + height * .78, span * .89, lift * .52),
-        (bottom + height * .91, neck * 1.16, 0),
-        (bottom + height * .95, neck * 1.16, 0),
+        (bottom + height * .64, span, lift),
+        (bottom + height * .70, span + (shoulder - span) * .32, lift * .50),
+        (bottom + height * .89, shoulder, 0),
+        (bottom + height * .95, shoulder, 0),
         (bottom + height * .95, neck, 0),
         (top, neck, 0),
     ])
