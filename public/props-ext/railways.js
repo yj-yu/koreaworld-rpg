@@ -1,10 +1,11 @@
 // 지상 철도 선로 (public/data/railways.json, scripts/build-railways.mjs, OSM via Overture, ODbL). 번들 밖 모듈, sign-extras.js createTowerNames가 불러온다.
 // 선로: 자갈 노반(윗면에 0.6 m 간격 콘크리트 침목 무늬, 셰이더) + 레일 2줄(표준궤 1,435 mm). 차도 안 건널목은 레일만.
 // 고가: 상판(폭 5.2 m, 거더 높이 1.8 m), 양옆 방호벽, 25 m마다 교각과 머리(땅과 3 m 넘게 떨어진 곳). 높이,교각 간격은 추정.
+// 승강장: OSM 다각형, 윗면은 선로 + 1.6 m(고상홈), 선로 쪽 노란 안전선, OSM covered/shelter=yes일 때만 지붕과 기둥.
 // 전차선: 전주(실제 OSM 점 또는 50 m마다 추정) InstancedMesh, 전차선,조가선 2가닥 LineSegments.
 // 메시 3개(그리기 3번). 플레이어 1.5 km 안만, 250 m 움직이면 다시 만든다. 땅 높이가 늦게 오면(지형 타일) 2초마다 확인해 다시 만든다.
 const R = 1500, STEP = 5, GAUGE = .7175, CL = 1.3;
-const C_BAL = [.37, .345, .315], C_RAIL = [.46, .44, .42], C_RAILT = [.72, .71, .70], C_CON = [.60, .60, .58], C_CON2 = [.50, .50, .49];
+const C_PLAT = [.66, .65, .62], C_YEL = [.86, .70, .12], C_ROOF = [.42, .45, .48], C_COL = [.30, .33, .36], C_BAL = [.37, .345, .315], C_RAIL = [.46, .44, .42], C_RAILT = [.72, .71, .70], C_CON = [.60, .60, .58], C_CON2 = [.50, .50, .49];
 
 function mastGeo(THREE) {
   const P = [], I = [];
@@ -119,6 +120,36 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
         }
         // 전차선(땅,상판 위 5.45 m, 레일 윗면 위 약 5 m), 조가선(6.6 m). 전주 팔 높이와 같음, 처짐은 생략
         W.push(a[0], a[2] + 5.45, a[1], b[0], b[2] + 5.45, b[1], a[0], a[2] + 6.6, a[1], b[0], b[2] + 6.6, b[1]);
+      }
+    }
+    // 승강장: 윗면(콘크리트), 선로 쪽 변 안쪽 0.6 m 노란 안전선, 옆벽(땅 0.3 m 아래까지, 고가는 3.4 m 아래까지), OSM 지붕 있으면 지붕과 기둥
+    const gx0p = Math.floor((px - R) / 1000), gx1p = Math.floor((px + R) / 1000), gz0p = Math.floor((pz - R) / 1000), gz1p = Math.floor((pz + R) / 1000);
+    for (let gx = gx0p; gx <= gx1p; gx++) for (let gz = gz0p; gz <= gz1p; gz++) for (const [pp, tri, y10, em, cov, elev] of D.p?.[gx + ',' + gz] || []) {
+      const n = pp.length / 2, X = i => pp[i * 2] / 10, Z = i => pp[i * 2 + 1] / 10, Y = y10 / 10;
+      if ((X(0) - px) ** 2 + (Z(0) - pz) ** 2 > R * R) continue;
+      const tri3 = (ia, ib, ic, y, col) => { const o = P.length / 3; for (const i of [ia, ib, ic]) { P.push(X(i), y, Z(i)); C.push(...col); A.push(0, 9); } I.push(o, o + 1, o + 2); };
+      for (let t = 0; t < tri.length; t += 3) tri3(tri[t], tri[t + 1], tri[t + 2], Y, C_PLAT);
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, ax = X(i), az = Z(i), bx = X(j), bz = Z(j), L = Math.hypot(bx - ax, bz - az) || 1, ix = -(bz - az) / L, iz = (bx - ax) / L;
+        const lo = elev ? Y - 3.4 : Math.min(gnd(ax, az, Y - 1.6), gnd(bx, bz, Y - 1.6)) - .3;
+        quad([ax, Y, az], [bx, Y, bz], [bx, lo, bz], [ax, lo, az], C_CON2);
+        if (em[i] == '1') quad([ax + ix * .1, Y + .015, az + iz * .1], [bx + ix * .1, Y + .015, bz + iz * .1], [bx + ix * .7, Y + .015, bz + iz * .7], [ax + ix * .7, Y + .015, az + iz * .7], C_YEL);
+      }
+      if (cov) {
+        // 지붕: 윗면 3.6 m 위 같은 다각형, 기둥은 긴 축을 따라 12 m마다(다각형 안만)
+        for (let t = 0; t < tri.length; t += 3) tri3(tri[t], tri[t + 1], tri[t + 2], Y + 3.6, C_ROOF);
+        for (let i = 0; i < n; i++) { const j = (i + 1) % n; quad([X(i), Y + 3.6, Z(i)], [X(j), Y + 3.6, Z(j)], [X(j), Y + 3.85, Z(j)], [X(i), Y + 3.85, Z(i)], C_ROOF); }
+        for (let t = 0; t < tri.length; t += 3) tri3(tri[t], tri[t + 1], tri[t + 2], Y + 3.85, C_ROOF);
+        let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += X(i); cz += Z(i); } cx /= n; cz /= n;
+        let sxx = 0, sxz = 0, szz = 0; for (let i = 0; i < n; i++) { const dx = X(i) - cx, dz = Z(i) - cz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
+        const th = .5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th);
+        let t0 = Infinity, t1 = -Infinity; for (let i = 0; i < n; i++) { const t = (X(i) - cx) * ux + (Z(i) - cz) * uz; t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+        const inside = (x, z) => { let c = false; for (let i = 0, k = n - 1; i < n; k = i++) if ((Z(i) > z) !== (Z(k) > z) && x < (X(k) - X(i)) * (z - Z(i)) / (Z(k) - Z(i)) + X(i)) c = !c; return c; };
+        for (let t = t0 + 4; t < t1 - 3; t += 12) {
+          const x = cx + ux * t, z = cz + uz * t; if (!inside(x, z)) continue;
+          const c = [[x - .15, z - .15], [x + .15, z - .15], [x + .15, z + .15], [x - .15, z + .15]];
+          for (let k = 0; k < 4; k++) { const a = c[k], b = c[(k + 1) % 4]; quad([a[0], Y, a[1]], [b[0], Y, b[1]], [b[0], Y + 3.6, b[1]], [a[0], Y + 3.6, a[1]], C_COL); }
+        }
       }
     }
     if (I.length) {

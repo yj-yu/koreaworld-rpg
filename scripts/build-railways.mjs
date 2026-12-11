@@ -9,7 +9,9 @@
  *         지상과 이어지는 곳에서 3.5 % 기울기로 올라간다(선로 그물망 위 다익스트라, 추정). 세 점 평균 두 번으로 다듬는다.
  *   전주: OSM catenary_mast(Overture) 실제 점을 6 m 안 선로에 붙이고(est 0), 실제 전주가 30 m 안에 없는 곳은 50 m마다 추정 전주(est 1).
  *         추정 전주는 옆 5 m 안 다른 선로가 없는 쪽에 세우고, 양쪽이 다 막히면(복선 사이) 세우지 않는다.
- *   출력: { src, t: { "gx,gz": [[cls, [x, z, s, dx, dz, ds, ...]]] }, m: { "gx,gz": [[x, z, y, yaw, est], ...] } } (1 km 타일)
+ *   승강장: OSM railway=platform 다각형(테두리 40 % 넘게가 선로 4.5 m 안), 윗면 = 선로 높이 + 1.6 m(고상홈), 지붕은 OSM covered/shelter=yes만.
+ *   출력: { src, t: { "gx,gz": [[cls, [x, z, s, dx, dz, ds, ...]]] }, m: { "gx,gz": [[x, z, y, yaw, est], ...] },
+ *           p: { "gx,gz": [[[x, z, ...] 0.1 m, 삼각형 번호, y 0.1 m, 선로 쪽 변 '0101..', 지붕, 고가]] } } (1 km 타일)
  *         선로 점: x,z 0.1 m 정수, s = y(0.1 m) * 4 + 상태(0 지상, 1 고가, 2 차도 안 건널목), 첫 점 뒤로는 차이값.
  *         cls 0 일반철도, 1 도시철도, 2 경전철, 3 모름.
  * 사용: node scripts/build-railways.mjs [--check] [--stats]
@@ -18,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { heightAt } from './bake-props.mjs';
 import { decodeChunk, RFLAG_BRIDGE } from '../src/chunk-decode.js';
+import earcut from '../src/earcut.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/overture/railways.json'), OUT = path.join(ROOT, 'public/data/railways.json');
 if (!fs.existsSync(RAW)) { console.log('[railways] raw/overture/railways.json 없음, python3 scripts/fetch-overture-railways.py 먼저 (건너뜀)'); process.exit(0); }
@@ -190,8 +193,34 @@ tracks.forEach((pts, ti) => {
     }
   }
 });
+// 6) 승강장: OSM railway=platform 다각형 중 테두리 40 % 넘게가 남은 선로 4.5 m 안인 것. 윗면 = 가까운 선로 높이 + 1.6 m(레일 윗면 + 1,135 mm, 고상홈)
+//    건물 지붕이 승강장보다 높게 덮으면(역 건물 안) 뺀다. 선로 쪽 변은 노란 안전선. 지붕은 OSM covered/shelter=yes일 때만
+const PL = {};
+for (const pl of J.platforms || []) {
+  const P = pl.pts.map(([lo, la]) => xz(lo, la)); if (P.length > 2 && P[0][0] == P[P.length - 1][0] && P[0][1] == P[P.length - 1][1]) P.pop();
+  if (P.length < 3) continue;
+  let A = 0; for (let i = 0, j = P.length - 1; i < P.length; j = i++) A += P[j][0] * P[i][1] - P[i][0] * P[j][1];
+  if (A < 0) P.reverse();
+  A = Math.abs(A) / 2; if (A < 20) { inc('platSmall'); continue; }
+  let tot = 0, near = 0; const ys = [], edges = []; let elev = 0;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i], b = P[(i + 1) % P.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+    tot += L; const n = nearTrack(mx, mz, 4.5);
+    if (n) { near += L; const t = tracks[n[0]], s0 = t[n[1]], s1 = t[n[1] + 1]; ys.push((s0.y + s1.y) / 2); if (s0.st === 1 || s1.st === 1) elev++; }
+    edges.push(n && n[2] < 3.2 ? 1 : 0);
+  }
+  if (near < tot * .4 || !ys.length) { inc('platNoTrack'); continue; }
+  ys.sort((a, b) => a - b);
+  const Y = ys[ys.length >> 1] + 1.6;
+  let cx = 0, cz = 0; for (const p of P) { cx += p[0]; cz += p[1]; } cx /= P.length; cz /= P.length;
+  if (inBuilding(cx, cz, Y + 2)) { inc('platInBuilding'); continue; }
+  const tri = earcut(P.flat()); if (!tri.length) { inc('platTri'); continue; }
+  const g = Math.floor(cx / 1000) + ',' + Math.floor(cz / 1000);
+  (PL[g] ||= []).push([P.flat().map(v => Math.round(v * 10)), tri, Math.round(Y * 10), edges.join(''), pl.covered ? 1 : 0, elev * 2 > ys.length ? 1 : 0]);
+  inc('platform');
+}
 const sortObj = o => Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]]));
-const out = JSON.stringify({ src: 'OSM via Overture ' + J.release + ' (ODbL); viaduct heights, mast est=1 estimated', t: sortObj(T), m: sortObj(M) });
+const out = JSON.stringify({ src: 'OSM via Overture ' + J.release + ' (ODbL); viaduct heights, mast est=1 estimated', t: sortObj(T), m: sortObj(M), p: sortObj(PL) });
 let len = 0; for (const p of tracks) len += p[p.length - 1].d - p[0].d;
 if (process.argv.includes('--stats') || true) console.log('[railways]', JSON.stringify(st), `조각 ${tracks.length}, 길이 ${(len / 1000).toFixed(1)} km, 고가 점 ${tracks.flat().filter(s => s.st === 1).length}`);
 if (process.argv.includes('--check')) {
