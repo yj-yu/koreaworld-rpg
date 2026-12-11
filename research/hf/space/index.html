@@ -13,7 +13,7 @@
 </style>
 </head>
 <body>
-<iframe id="game" src="https://yj-yu.github.io/koreaworld-rpg/"
+<iframe id="game" src="https://yj-yu.github.io/koreaworld-rpg/?lang=en"
   allow="fullscreen; autoplay; gamepad; geolocation; clipboard-write; xr-spatial-tracking; web-share"
   allowfullscreen title="KO-OP Korea Open World"></iframe>
 <div id="bar">
@@ -23,7 +23,7 @@
   <a href="https://huggingface.co/datasets/yj2218/koop-research" target="_blank" rel="noopener">Dataset</a>
 </div>
 <script>
-  // pass ?lang=en and other query options through to the game
+  // English by default for visitors here; any query options (for example ?lang=ko) pass through to the game
   if (location.search) document.getElementById('game').src = 'https://yj-yu.github.io/koreaworld-rpg/' + location.search;
 </script>
 </body>

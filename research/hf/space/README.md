@@ -47,7 +47,7 @@ Seoul is the most detailed region so far; terrain, roads and buildings stream fo
 | Z | auto flight to a destination |
 | Esc | menu, settings, language |
 
-The game starts in English; switch to Korean under Menu, Settings, Language.
+The game starts in English here; switch to Korean under Menu, Settings, Language. Shop signs and street names stay in Korean, as in the real city.
 A desktop browser with a GPU works best. Phones get a touch layout.
 If the mouse does not lock inside this page, use the Full screen tab button at the bottom left.
 
