@@ -95,11 +95,16 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     ready = !disposed; lastC = -1;
   })();
 
-  const put = (i, x, y, z, yaw, sx = 1, sy = 1, sz = 1) => {
+  // 놓기는 그림자 배열(shM, 칸 수 shN)에 먼저 쓰고, 다 되면 한 프레임에 복사해 바꾼다(행렬 계산을 여러 프레임에 나눔)
+  const shM = [], shN = [];
+  const put = (obs, bis, i, x, y, z, yaw, sx = 1, sy = 1, sz = 1) => {
     const m = meshes[i];
-    if (!m || m.count >= m.instanceMatrix.count) return;
-    m.setMatrixAt(m.count++, m4.makeRotationY(yaw).scale(scl.set(sx, sy, sz)).setPosition(x, y, z));
-    i == 19 && bInfo.push({ x, y, z, yaw, s: sx });
+    if (!m) return;
+    const cap = m.instanceMatrix.count, n = shN[i] | 0;
+    if (n >= cap) return;
+    let A = shM[i]; if (!A || A.length !== cap * 16) A = shM[i] = new Float32Array(cap * 16);
+    m4.makeRotationY(yaw).scale(scl.set(sx, sy, sz)).setPosition(x, y, z).toArray(A, n * 16); shN[i] = n + 1;
+    i == 19 && bis.push({ x, y, z, yaw, s: sx });
     const boxes = meta.obstacles[i];
     if (!boxes) return;
     const e = m4.elements;
@@ -113,7 +118,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         x0 = Mmin(x0, wx); x1 = Mmax(x1, wx);
         z0 = Mmin(z0, wz); z1 = Mmax(z1, wz);
       }
-      obstacles.push({ pts, x0, x1, z0, z1, top: y + h * sy });
+      obs.push({ pts, x0, x1, z0, z1, top: y + h * sy });
     }
   };
 
@@ -210,15 +215,24 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
       const r = meta.cr[sl - 38], c = Mcos(yaw) * r, s = Msin(yaw) * r, h0 = heightAt(x, z), h1 = heightAt(x + c, z - s), h2 = heightAt(x - c, z + s);
       stage(sl, x, (sl > 42 ? Mmin(h0, h1, h2) - .015 : Mmin(Mmax(h0, h1, h2), Mmin(h0, h1, h2) + .25)) + o, z, yaw);
     }
-    // 한꺼번에 바꿔 넣기(이 프레임만 인스턴스를 씀)
+    // 행렬,장애물은 여러 프레임에 걸쳐 그림자 배열에 만들고, 바꿔 넣기는 한 프레임에 복사로(반쯤 놓인 모습 없음)
     yield 1;
-    obstacles.length = 0; bInfo.length = 0;
-    meshes.forEach(m => m && (m.count = 0));
-    for (const a of S) put(...a);
+    shN.length = 0;
+    const obS = [], biS = [];
+    let k = 0;
+    for (const a of S) { if (!(++k & 63) && over()) yield; put(obS, biS, ...a); }
+    yield 1;
+    obstacles.length = 0; for (const o of obS) obstacles.push(o);
+    bInfo.length = 0;
+    meshes.forEach((m, i) => {
+      if (!m) return;
+      const n = Mmin(shN[i] | 0, m.instanceMatrix.count);
+      m.count = n; if (n) m.instanceMatrix.array.set(shM[i].subarray(0, n * 16));
+      m.instanceMatrix.needsUpdate = true; if (n) m.computeBoundingSphere();
+    });
     guide.update(gInfo.splice(0));
-    meshes.forEach(m => { if (m) { m.instanceMatrix.needsUpdate = true; if (m.count) m.computeBoundingSphere(); } });
     lastX = px; lastZ = pz;
-    const bi = bInfo.splice(0), sn = sNames.slice();
+    const bi = biS, sn = sNames.slice();
     yield 1; roofBb.update(bi, sn);
     yield 1; aptN.update(px, pz);
     yield 1; twN.update(px, pz);
