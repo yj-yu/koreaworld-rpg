@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // [BLDG-A] V32 큰 관광지 대형버스 주차장의 관광버스(낮에만, 런타임 src/traffic/index.js refreshParked가 uNight로 거름, 차종 11 coach:
 //   traffic-coach 메시, 일반 투톤 도색 traffic-meta busLivery.coach). 불국사, 해운대, 전주 한옥마을, 안동 하회마을.
-//   자리: 공개 지도로 본 대형버스 주차장 근처 근사 좌표(추정, 실측 아님) 300 m 안 지방 c2~c5 길 옆 빈터에 길에 직각으로 나란히(칸 3.8 m, 앞이 길 쪽,
-//   차도 끝에서 2 m 떨어져) 4~8대, 가장 많이 들어가는 줄(같으면 먼저 찾은 것). 차체(12.4 x 2.5 m, 길이 방향 5점 x 양옆)가 건물, 다른 차도(반폭 + 2 m),
-//   자기 차도(반폭 + 0.3 m), 이미 있는 차(골목,갓길 주차, rest-veh)와 겹치면 뺀다.
+//   자리: 관광지마다 고른 OpenStreetMap 주차장 면(아래 TOUR, ODbL) 안에 외곽 변과 나란히 칸 3.8 m로 나란히 4~8대(차 길이 방향은 변에 직각).
+//   차체(12.4 x 2.5 m, 길이 방향 5점 x 양옆 + 가운데)가 외곽 0.5 m 안쪽이고 건물, 차도(반폭 + 2 m), 이미 있는 차(골목,갓길 주차, rest-veh)와 겹치지 않게.
+//   V32 첫판은 근사 좌표 옆 길가 빈터였는데 네 곳 모두 OSM 주차장 밖이었다(gpu-a 확인: 불국사가 기준점 남동 200 m).
 //   길,건물 판정과 길 걷기는 scripts/bake-rest-vehicles.mjs와 같은 코드(복사).
 // 출력: public/data/tour-veh/p_{X}_{Z}.bin, 6km 타일, 주차 차와 같은 형식(좌표 0.15 m), 차종 11. 목록은 public/data/parked-tiles.json('tour-veh').
 // 사용: node scripts/bake-tour-coaches.mjs [--check]
@@ -47,33 +47,36 @@ function* walk(P, i, t, dir, pitch, first) {
 const rows = [];
 const q15 = v => Math.round(v / 0.15) * 0.15, qy = a => Math.round(((a / (2 * Math.PI)) % 1 + 1) % 1 * 256) & 255;
 const TOUR = [
-  // [이름, 위도, 경도, 대수]: 대형버스 주차장 근처 근사 좌표(추정)
-  ['불국사', 35.7868, 129.3310, 8], ['해운대', 35.1625, 129.1590, 6], ['전주 한옥마을', 35.8125, 127.1545, 8], ['안동 하회마을', 36.5353, 128.5205, 6],
+  // [이름, OSM way id, 대수, 주차장 외곽 [위도, 경도]...]: OpenStreetMap amenity=parking 면(© OpenStreetMap contributors, ODbL, Overpass 2026-12-12,
+  //   좌표 소수 6자리만). OSM에 버스 전용 표시가 없어 관광지 이름이 붙은 가장 큰 주차장(이름 없으면 관광지 가까운 큰 노면 주차장)을 고름(추정).
+  ['불국사', 374030155, 8, [[35.78737, 129.328132], [35.787034, 129.327687], [35.786351, 129.328579], [35.786383, 129.328712], [35.786316, 129.328801], [35.786217, 129.328735], [35.785493, 129.32965], [35.78594, 129.329832], [35.786139, 129.329736]]],
+  ['해운대', 471691019, 6, [[35.158393, 129.155213], [35.158286, 129.15497], [35.158034, 129.154598], [35.157777, 129.154047], [35.157596, 129.153659], [35.157363, 129.153965], [35.157473, 129.154189], [35.157771, 129.15478], [35.158095, 129.155812], [35.158259, 129.156017], [35.158174, 129.156305], [35.158204, 129.156628], [35.158282, 129.156626], [35.158416, 129.156786], [35.158375, 129.15652], [35.158417, 129.155794], [35.158435, 129.155251]]],
+  ['전주 한옥마을', 408468176, 8, [[35.818369, 127.15431], [35.819287, 127.153967], [35.819487, 127.153838], [35.81944, 127.153645], [35.819496, 127.153629], [35.819413, 127.153297], [35.818474, 127.153592], [35.818489, 127.153682], [35.818224, 127.153785]]],
+  ['안동 하회마을', 1368603707, 6, [[36.541342, 128.518536], [36.541045, 128.518579], [36.541097, 128.520875], [36.54117, 128.520902], [36.541286, 128.520848], [36.541387, 128.520792], [36.541409, 128.51977], [36.541374, 128.518718]]],
 ];
 st.tourLots = 0; st.tourCoaches = 0; st.tourNoRoom = 0;
 const coachBody = (x, z, fx, fz) => { const p = [[x, z]]; for (const a of [6.2, 3.1, 0, -3.1, -6.2]) for (const s of [1.25, -1.25]) p.push([x + fx * a + fz * s, z + fz * a - fx * s]); return p; };
-for (const [name, la, lo, want] of TOUR) {
-  const [cx, cz] = xz(lo, la); let best = null;
-  for (const [d0, R, i, t] of roadsNear(cx, cz, 300, (R, seoul) => !seoul && R[2] >= 2 && R[2] <= 5)) {
-    if (best?.length >= want) break;
-    const [hw, P] = R;
-    for (const dir of [1, -1]) for (const side of [1, -1]) {
-      if (best?.length >= want) break;
-      // 길 따라 4 m마다 줄 시작점을 옮겨 보며(150 m까지) 칸 want개(적어도 4개)가 들어가는 줄
-      let k = 0;
-      for (const [px, pz, ux, uz] of walk(P, i, t, dir, 4, 0)) {
-        if (++k > 38 || best?.length >= want) break;
-        const nx = -uz * side, nz = ux * side, off = hw + 2 + 6.25, a = Math.atan2(-nx, -nz), y = qy(a), fx = Math.sin(y * Math.PI / 128), fz = Math.cos(y * Math.PI / 128), got = [];
-        for (let b = 0; b < want; b++) {
-          const x = q15(px + ux * 3.8 * b + nx * off), z = q15(pz + uz * 3.8 * b + nz * off);
-          if (bad(coachBody(x, z, fx, fz), P, true) || nearParked(x, z, 7) || rows.some(r => Math.hypot(r[0] - x, r[1] - z) < 7)) break;
-          got.push([x, z, y, 11]);
-        }
-        if (got.length >= Math.min(4, want) && got.length > (best?.length || 0)) best = got;
+const inLot = (x, z, L) => { let c = false; for (let i = 0, j = L.length - 1; i < L.length; j = i++) if ((L[i][1] > z) !== (L[j][1] > z) && x < (L[j][0] - L[i][0]) * (z - L[i][1]) / (L[j][1] - L[i][1]) + L[i][0]) c = !c; return c; };
+const edgeD = (x, z, L) => { let d = Infinity; for (let i = 0, j = L.length - 1; i < L.length; j = i++) d = Math.min(d, segD(x, z, L[j][0], L[j][1], L[i][0], L[i][1])); return d; };
+for (const [name, , want, poly] of TOUR) {
+  // 주차장 안: 외곽 변마다 그 변과 나란히 칸 3.8 m 줄(차 길이 방향은 변에 직각), 줄 시작점을 2 m 격자로 옮겨 보며 차체 11점이 모두 외곽 0.5 m 안쪽,
+  //   건물 밖, 차도(반폭 + 2 m) 밖, 이미 있는 차 7 m 밖인 칸이 이어지는 가장 긴 줄(want개까지, 같으면 먼저 찾은 것)
+  const L = poly.map(([la, lo]) => xz(lo, la)); let best = null;
+  const x0 = Math.min(...L.map(p => p[0])), x1 = Math.max(...L.map(p => p[0])), z0 = Math.min(...L.map(p => p[1])), z1 = Math.max(...L.map(p => p[1]));
+  for (let e = 0; e < L.length && !(best?.length >= want); e++) {
+    const A = L[e], B = L[(e + 1) % L.length], el = Math.hypot(B[0] - A[0], B[1] - A[1]); if (el < 12) continue;
+    const ux = (B[0] - A[0]) / el, uz = (B[1] - A[1]) / el, y = qy(Math.atan2(-uz, ux)), fx = Math.sin(y * Math.PI / 128), fz = Math.cos(y * Math.PI / 128);
+    for (let gx = x0; gx <= x1 && !(best?.length >= want); gx += 2) for (let gz = z0; gz <= z1 && !(best?.length >= want); gz += 2) {
+      const got = [];
+      for (let b = 0; b < want; b++) {
+        const x = q15(gx + ux * 3.8 * b), z = q15(gz + uz * 3.8 * b), body = coachBody(x, z, fx, fz);
+        if (!body.every(([px, pz]) => inLot(px, pz, L) && edgeD(px, pz, L) >= 0.5) || bad(body, null, false) || nearParked(x, z, 7) || rows.some(r => Math.hypot(r[0] - x, r[1] - z) < 3.7)) break;
+        got.push([x, z, y, 11]);
       }
+      if (got.length >= Math.min(4, want) && got.length > (best?.length || 0)) best = got;
     }
   }
-  if (best) { rows.push(...best); st.tourLots++; st.tourCoaches += best.length; } else { st.tourNoRoom++; if (process.env.RV_DEBUG) console.log('no room', name); }
+  if (best) { rows.push(...best); st.tourLots++; st.tourCoaches += best.length; } else { st.tourNoRoom++; console.log('no room', name); }
 }
 // 쓰기
 const tiles = new Map();
