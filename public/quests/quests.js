@@ -55,6 +55,10 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   // 여정 안내 탭(public/journey/guide-core.js): 지역 놀이마다 짧은 설명과 키, 숫자는 각 놀이 데이터에서(모듈이 옛 판이면 탭 내용 없음)
   const GTAB = 'guide', guideTab = cityTab && mkEl('button', { type: 'button', textContent: '📖 여정 안내' }, cityTab.parentNode);
   if (guideTab) { guideTab.dataset.qtab = GTAB; tabBtns.push(guideTab); }
+  // 수집 지도 탭(public/journey/progress-map-core.js): 시도마다 모은 것을 칠한 도식 지도, 시도를 누르면 그곳 목록(모듈이 옛 판이면 탭 내용 없음)
+  const MTAB = 'map', mapTab = guideTab && mkEl('button', { type: 'button', textContent: '🗺️ 수집 지도' }, guideTab.parentNode);
+  if (mapTab) { mapTab.dataset.qtab = MTAB; tabBtns.push(mapTab); }
+  let mapSel = -1, mapFocus = -1;
   let cityP = null, cityTok = 0;
   const cityStat = mkEl('div', { className: 'qstats' }, statsEl.parentNode); // 도시 도장 수(journey 모듈을 받은 뒤에만, 25구 통계 줄과 따로라 그 줄 번역 그대로)
   const cityMod = () => (cityP ||= Promise.resolve(window.__game?.loadCities?.()).then(c => c || import(new URL('../journey/city-discovery.js', import.meta.url).href).then(m => m.createCityDiscovery({ toast: onToast, toXZ, teleport, G: window.__game, reward: (xp, won) => (reward(xp, won), upHud(true)) }))));
@@ -251,6 +255,18 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       cityMod().then(cd => {
         if (tok !== cityTok || tab !== GTAB || !open) return;
         for (const g of cd.guide?.() || []) addCard(0, g.title, g.desc, []);
+      }).catch(() => {});
+    } else if (tab === MTAB) {
+      const tok = ++cityTok;
+      cityMod().then(cd => {
+        if (tok !== cityTok || tab !== MTAB || !open || !cd.mapView) return;
+        // 같은 시도를 다시 고르면 닫힘. 다시 그린 뒤 고른 단추에 초점(키보드로 이어 고르기)
+        const v = cd.mapView(mapSel), bs = v.provs.filter(p => p.n);
+        const pick = k => { mapSel = mapSel === k ? -1 : k; mapFocus = bs.findIndex(p => p.k === k); renderModal(); };
+        addCard(v.got, v.title, v.desc, bs.map(p => [p.label, () => pick(p.k)]));
+        bodyEl.querySelectorAll?.('.jmap [data-prov]').forEach(el => { el.onclick = () => pick(+el.dataset.prov); });
+        if (v.detail) addCard(v.detail.got, v.detail.title, v.detail.desc, []);
+        if (mapFocus >= 0) { bodyEl.querySelector?.(`button[data-i="${mapFocus}"]`)?.focus?.(); mapFocus = -1; }
       }).catch(() => {});
     } else if (tab === QI[13]) {
       addCard(tmOn, Q.era.title, Q.era.desc, [[tmOn ? QB.eraOn : QB.eraOff, () => toggleTimeMachineEra()]]);
