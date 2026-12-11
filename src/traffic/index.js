@@ -615,8 +615,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   for (const [k, model, fin, cnt, isBus, busCat, pal0, vmax] of TM.agentSpec || []) {
     // [BLDG-A] regional freight kinds: zone and size from TM.freightSpec (scripts/patches/freight-agents.mjs)
     const fx = TM.freightSpec?.[k];
-    // [BLDG-A] car kinds 0..5 carry PK_A more parked slots, used only where regional apartment stalls are handed over (refreshParked)
-    const pk = PK_K.indexOf(k), tot = cnt + (pk < 0 ? 0 : PK_N + (pk <= 5 ? PK_A : 0));
+    // [BLDG-A] car kinds 0..5 carry PK_A more parked slots, used only where regional apartment stalls are handed over (refreshParked);
+    // taxis (9) too, used in regional cities, where a big station's ranks and a nearby terminal hold 15 to 25 rank taxis (V30)
+    const pk = PK_K.indexOf(k), tot = cnt + (pk < 0 ? 0 : PK_N + (pk <= 5 || pk === 9 ? PK_A : 0));
     const im = makeIM(isBus ? busG.clone() : parkedGeometry(model, fin).clone(), trafficMat, tot, 'traffic-' + k, 1);
     im.geometry.setAttribute('aSig', new InstancedBufferAttribute(im.sigA = new Float32Array(tot), 1));
     im.geometry.setAttribute('aHid', new InstancedBufferAttribute(im.hidA = new Float32Array(tot), 1));
@@ -1851,7 +1852,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     best.forEach((a, j) => {
       const im = pkIM[j]; if (!im) return;
       a.sort((p, q) => p[0] - q[0]);
-      const lim = PK_N + (j <= 5 ? PK_A : 0), use = AS?.size && j <= 5 ? lim : PK_N;
+      const lim = PK_N + (j <= 5 || j === 9 ? PK_A : 0), use = AS?.size && j <= 5 || krN && j === 9 ? lim : PK_N;
       for (let i = 0; i < lim; i++) {
         const c = i < use ? a[i] : null;
         if (!c) { setM(im, im.pk0 + i, 0, -9999, 0, 0, 0, _zeroScale); continue; }
@@ -1862,7 +1863,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       }
       im.instanceMatrix.needsUpdate = true;
     });
-    if (krN && RX?.createTaxiRanks) (taxiRk ||= RX.createTaxiRanks()).set(best[9].slice(0, PK_N), rkCtx);
+    if (krN && RX?.createTaxiRanks) (taxiRk ||= RX.createTaxiRanks()).set(best[9].slice(0, PK_N + PK_A), rkCtx);
     else if (taxiRk) taxiRk.set([]);
   }
 

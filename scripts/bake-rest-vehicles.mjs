@@ -49,23 +49,34 @@ function* walk(P, i, t, dir, pitch, first) {
 }
 const rows = [];
 const q15 = v => Math.round(v / 0.15) * 0.15, qy = a => Math.round(((a / (2 * Math.PI)) % 1 + 1) % 1 * 256) & 255;
-// 택시 승강장 한 줄
-function rank(name, cx, cz, want) {
-  const cands = [...roadsNear(cx, cz, 250, (R, seoul) => seoul ? R[2] >= 3 && R[2] <= 5 && R[0] * 2 >= 4 : R[2] >= 2 && R[2] <= 4)].sort((p, q) => (p[4] && p[1][2] !== 5) - (q[4] && q[1][2] !== 5) || p[0] - q[0]);
-  for (const [, R, i, t, seoul] of cands) {
+// 택시 승강장 한 줄(rows > 1: 큰 역,터미널은 한 줄이 막히면 다른 길,반대쪽에 줄을 더 세워 want대까지, 줄마다 3대 이상, 줄 rows개까지)
+function rank(name, cx, cz, want, rows0 = 1, rad = 250) {
+  let total = 0, nRows = 0;
+  const cands = [...roadsNear(cx, cz, rad, (R, seoul) => seoul ? R[2] >= 3 && R[2] <= 5 && R[0] * 2 >= 4 : R[2] >= 2 && R[2] <= 4)].sort((p, q) => (p[4] && p[1][2] !== 5) - (q[4] && q[1][2] !== 5) || p[0] - q[0]);
+  for (const [d0, R, i, t, seoul] of cands) {
     const [hw, P, rc] = R, shoulder = !seoul, side = hash(Math.round(cx), Math.round(cz)) < 0.5 ? 1 : -1, off = shoulder ? hw + 0.45 + 0.95 : Math.max(0, hw - 0.95 - 0.12);
     for (const dir of [1, -1]) {
       const got = [];
       for (const [px, pz, ux, uz] of walk(P, i, t, dir, 5.6, 0)) {
-        if (got.length >= want || Math.hypot(px - cx, pz - cz) > 270) break;
+        if (got.length >= want || Math.hypot(px - cx, pz - cz) > Math.max(270, d0 + 60)) break;
         const nx = -uz * side * dir, nz = ux * side * dir, x = q15(px + nx * off), z = q15(pz + nz * off), y = qy(Math.atan2(nz, -nx)), fx = Math.sin(y * Math.PI / 128), fz = Math.cos(y * Math.PI / 128);
         // 막힌 자리를 만나면 3대 넘게 모였으면 끝, 아니면 그 뒤에서 다시 줄을 시작
         if (bad(body(x, z, fx, fz, 2.55, 1.1), P, shoulder) || nearParked(x, z, 5)) { if (got.length >= 3) break; got.length = 0; continue; }
+        // [BLDG-A] on a tight curve the 5.6 m walk pitch gave a 4.7 m chord (two rank taxis touching): such a spot ends the row
+        if (got.some(g => Math.hypot(g[0] - x, g[1] - z) < 5.2)) { if (got.length >= 3) break; got.length = 0; continue; }
         got.push([x, z, y, 9]);
       }
-      if (got.length >= 3) { rows.push(...got); inc(seoul ? 'rankSeoul' : 'rankRegional'); st.taxis = (st.taxis || 0) + got.length; return got.length; }
+      if (got.length >= 3) {
+        // 다음 줄은 이미 놓은 택시와 7.5 m(런타임 RANK_GAP) 넘게 떨어져야 한 줄로 이어지지 않는다
+        if (nRows && got.some(([x, z]) => rows.some(r => r[3] === 9 && Math.hypot(r[0] - x, r[1] - z) < 8))) continue;
+        rows.push(...got); total += got.length; nRows++;
+        if (nRows === 1) inc(seoul ? 'rankSeoul' : 'rankRegional'); st.taxis = (st.taxis || 0) + got.length;
+        if (nRows >= rows0 || total >= want) return total;
+        break;
+      }
     }
   }
+  if (total) { inc('rankMulti' + nRows); return total; }
   inc('rankNoRoom'); if (process.env.RV_DEBUG) console.log('no room', name, cands.length, Math.round(cx), Math.round(cz)); return 0;
 }
 // 배달 오토바이 무리(연석에 직각)
@@ -90,14 +101,29 @@ function bikes(name, cx, cz) {
 // 1) KTX,SRT 역
 const RR = JSON.parse(fs.readFileSync(path.join(ROOT, 'research/nationsim/data/regional_rail.json'), 'utf8')), ktx = new Set();
 for (const l of RR.lines) if (l.kind === 'ktx') for (const s of l.stations) ktx.add(s);
-for (const s of [...ktx].sort((a, b) => a - b)) { const S = RR.stations[s], [x, z] = xz(S.lon, S.lat); rank(S.name, x, z, 8); }
-// 2) 버스 터미널: 정류장 이름으로 찾고 300 m 안끼리 묶음
-const T = [];
+// [BLDG-A] V30 지방 광역시 큰 역(MAJOR: 동대구, 부산, 광주송정, 대전, 울산): 역 위치(src approx, 선로 위 근사) 700 m 안에 역 이름으로 시작하는
+//   버스 정류장(예: 부산역, 대전역동광장, 광주송정역(동), 동대구역지하도1; OSM via Overture)이 있으면 가장 가까운 것과 그 150 m 안 같은 이름 정류장의
+//   가운데(역 앞 광장, 택시가 서는 곳)를 중심으로 쓰고, 줄을 3개까지 세워 12대까지(찾는 반경 350 m). 없으면(울산) 선로 근사 위치. 같은 도시 터미널(역 22 km 안)도 줄 2개, 10대까지.
+//   추정 배치(실제 승강장 위치 자료 없음).
+const BS = [];
 for (const f of fs.readdirSync(path.join(ROOT, 'public/korea')).filter(f => /^bs_-?\d+_-?\d+\.json$/.test(f)).sort())
-  for (const s of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/korea', f), 'utf8'))) if (/(시외|고속|종합|공용|버스)\s*터미널/.test(s[4]) && !/화물|여객|사거리|공항|구터미널/.test(s[4])) T.push([s[0] / 10, s[1] / 10]);
+  for (const s of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/korea', f), 'utf8'))) BS.push([s[0] / 10, s[1] / 10, s[4]]);
+const MAJOR = new Set(['동대구역', '부산역', '광주송정역', '대전역', '울산']), majorXZ = [];
+st.forecourt = 0;
+for (const s of [...ktx].sort((a, b) => a - b)) {
+  const S = RR.stations[s]; let [x, z] = xz(S.lon, S.lat);
+  if (MAJOR.has(S.name)) {
+    const base = S.name.replace(/역$/, '') + '역', m = BS.filter(b => b[2].startsWith(base) && Math.hypot(b[0] - x, b[1] - z) < 700).sort((a, b) => Math.hypot(a[0] - x, a[1] - z) - Math.hypot(b[0] - x, b[1] - z));
+    if (m.length) { const g = m.filter(b => Math.hypot(b[0] - m[0][0], b[1] - m[0][1]) < 150); x = g.reduce((a, b) => a + b[0], 0) / g.length; z = g.reduce((a, b) => a + b[1], 0) / g.length; st.forecourt++; }
+    majorXZ.push([x, z]); rank(S.name, x, z, 12, 3, 350);
+  } else rank(S.name, x, z, 8);
+}
+// 2) 버스 터미널: 정류장 이름으로 찾고 300 m 안끼리 묶음. [BLDG-A] V30: 복합터미널(대전), 시외,고속버스 승차장, 노포동역(부산종합버스터미널이 붙은 역, 추정)도
+const T = [];
+for (const [x, z, n] of BS) if ((/(시외|고속|종합|공용|버스|복합)\s*터미널|(시외|고속)버스\s*승차장|^노포동역$/.test(n)) && !/화물|여객|사거리|공항|구터미널/.test(n)) T.push([x, z]);
 const groups = [];
 for (const [x, z] of T) { const g = groups.find(g => Math.hypot(g[0] / g[2] - x, g[1] / g[2] - z) < 300); if (g) { g[0] += x; g[1] += z; g[2]++; } else groups.push([x, z, 1]); }
-for (const g of groups) rank('terminal', g[0] / g[2], g[1] / g[2], 6);
+for (const g of groups) { const x = g[0] / g[2], z = g[1] / g[2], big = majorXZ.some(([a, b]) => Math.hypot(a - x, b - z) < 22000); rank('terminal', x, z, big ? 10 : 6, big ? 2 : 1, big ? 350 : 250); }
 st.terminals = groups.length;
 // 3) 맛 지도 장소
 const FD = (await import(path.join(ROOT, 'public/journey/food-data.js'))).FOOD_DATA;
