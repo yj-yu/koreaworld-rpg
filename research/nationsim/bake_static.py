@@ -58,13 +58,14 @@ def unpack_hour(buf: bytes) -> dict:
 
 def bake(engine: Engine, out: Path, day: int = 0, hours=range(24), bbox=None, min_count: int = 1,
          agent_scale: float = 1.0, include: str = "visible", tick: float = 60.0, layout: str = "tile",
-         ident: bool = False, paths=None, path_tiles: bool | None = None) -> dict:
+         ident: bool = False, paths=None, path_tiles: bool | None = None, path_codec: str = "raw") -> dict:
     """engine must start at or before day * 86400. bbox: (x0, z0, x1, z1) meters or None for all tiles.
     layout: "tile" (one file per tile and hour) or "pack" (one file per hour, pack_hour).
     ident: add the identity block (home, primary place, age band) to every tile (tiles.py, about 50 percent more bytes).
     paths: a roadpath.RoadPaths to add the path block (waypoints along roads for transit records, tiles.py bit4).
     path_tiles (default: on with paths): transit agents are listed in the tile of their route position, so tiles
-    next to occupied ones are encoded too (written when they hold an agent)."""
+    next to occupied ones are encoded too (written when they hold an agent).
+    path_codec (with paths): "raw" (bit4 block, 6 bytes per waypoint) or "delta" (compact bit6 block, tiles.py)."""
     path_tiles = paths is not None if path_tiles is None else bool(path_tiles) and paths is not None
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"format": "NSIM", "version": tiles.VERSION, "day": day, "hours": {}, "tile_m": tiles.TILE_M,
@@ -73,6 +74,8 @@ def bake(engine: Engine, out: Path, day: int = 0, hours=range(24), bbox=None, mi
                 "estimated": True, "agent_scale": agent_scale, "ident": bool(ident)}
     if paths is not None:
         manifest["paths"] = True
+        if path_codec != "raw":
+            manifest["path_codec"] = path_codec
     for h in hours:
         t = day * DAY + h * 3600.0
         if engine.now < t:
@@ -88,7 +91,8 @@ def bake(engine: Engine, out: Path, day: int = 0, hours=range(24), bbox=None, mi
         written, blobs = 0, {}
         for a in range(0, len(occ), 256):
             for key, buf in tiles.encode_tiles(index, occ[a:a + 256], include, agent_scale=agent_scale,
-                                                 ident=ident, paths=paths, path_tiles=path_tiles).items():
+                                                 ident=ident, paths=paths, path_tiles=path_tiles,
+                                                 path_codec=path_codec).items():
                 if path_tiles and tiles.parse_key(key) not in base and not any(struct.unpack_from("<6I", buf, 32)):
                     continue
                 if layout == "pack":
@@ -124,6 +128,8 @@ def main():
     ap.add_argument("--paths", action="store_true", help="add the path block (waypoints along roads, roadpath.py)")
     ap.add_argument("--travel", choices=("line", "table"), default="line",
                     help="trip durations: straight line (default) or road and subway table (subway underground)")
+    ap.add_argument("--path-codec", choices=tiles.PATH_CODECS, default="delta",
+                    help="with --paths: delta (compact block, header flag bit6, default) or raw (bit4 block)")
     a = ap.parse_args()
     bbox = None if a.bbox == "all" else tuple(float(v) for v in a.bbox.split(","))
     pop = population.build(regions.load_korea(), a.agents, a.seed)
@@ -135,7 +141,7 @@ def main():
         if paths is None:
             raise SystemExit(f"--paths: {roadpath.DEFAULT_PATH} missing (build_travel.py --paths-only)")
     m = bake(eng, Path(a.out), a.day, bbox=bbox, agent_scale=pop.meta["agent_scale"], layout="pack" if a.pack else "tile",
-             ident=a.ident, paths=paths)
+             ident=a.ident, paths=paths, path_codec=a.path_codec)
     print(json.dumps(m["hours"]))
 
 

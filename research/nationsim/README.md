@@ -54,7 +54,9 @@ in the wire format); see "Calibration" below.
   records (home and primary place as int16 10 m units relative to the tile, age band), so every client names an
   agent from server facts. v1 readers that ignore the flag still decode the same records. Optional path block
   (flag bit4, `run_server.py --paths` / `bake_static.py --paths`, off by default): waypoints along roads for transit
-  records, see "Road paths"; records are unchanged, so older readers keep working.
+  records, see "Road paths"; records are unchanged, so older readers keep working. The same waypoints can travel
+  in the compact path block instead (flag bit6, `--path-codec delta`, the default of the bakes; see "Compact path
+  block").
 - **Serving.** `run_server.py` / `server.py`: asyncio WebSocket (`websockets`, optional import). Client sends
   `{"sub": ["tx_tz", ...]}`, gets binary tiles only when their content changed, at most `--rate` pushes per tile
   per second; engine work runs in a worker thread, pushes go through per client coalescing outboxes
@@ -63,8 +65,8 @@ in the wire format); see "Calibration" below.
   live server; with `--pack` (`layout="pack"`) one hour pack `nsim_h<hour>.bin` per game hour instead: 16 byte
   header (`NSPK`, version, entry size, count, hour), 16 byte entries (tx, tz, offset, length), then the unchanged
   tile blobs, so a static deploy holds 24 files.
-- **Client** (`client/nationsim-feed.js`, about 4.6 KB gzip, no dependencies): `decodeTile`, `positionAt` (follows
-  the waypoints of the path block when a record has them), `underAt` (true while the agent rides the subway,
+- **Client** (`client/nationsim-feed.js`, about 5.1 KB gzip, no dependencies): `decodeTile`, `positionAt` (follows
+  the waypoints of the path block or the compact path block when a record has them), `underAt` (true while the agent rides the subway,
   underground block),
   `gameMsFromUtc`, `gameClock`, `unpackHour` and `start({ wsUrl, staticBase, pack, getPlayerXZ, nowMs })` returning
   `{ segmentsNear(x, z, radiusM), agent(id), clock(), busy(), agentScale(), stop() }`; `agent(id)` (click or talk
@@ -166,7 +168,7 @@ python research/nationsim/tests/fixture.py   # regenerate the JS decoder fixture
 python research/nationsim/bake_seoul_tiles.py                 # demo City Hall to Gangnam -> public/nationsim/tiles (24 hour packs)
 python research/nationsim/bake_seoul_tiles.py --area seoul    # all of Seoul -> out/nationsim-seoul-tiles (gitignored)
 python research/nationsim/bake_seoul_tiles.py --calib kosis --out out/nationsim-kosis   # measured calibration
-python research/nationsim/bake_seoul_tiles.py --calib kosis --ident --paths --travel table   # the committed demo (every feature, 5.45 MB)
+python research/nationsim/bake_seoul_tiles.py --calib kosis --ident --paths --travel table   # the committed demo (every feature, compact path block, 3.66 MB)
 python research/nationsim/build_kosis.py                      # rebuild data/kosis_calib.json (--check: compare)
 python -m nationsim.calib --agents 1000000                    # (from research/) before / after validation tables
 node research/nationsim/client/test-npc-feed.mjs              # npc-sim crowd from the feed; flag off untouched
@@ -182,6 +184,9 @@ python research/nationsim/run_server.py --agents 1000000 --paths   # live tiles 
 python research/nationsim/run_server.py --agents 1000000 --paths --travel table   # plus subway trips underground
 node research/nationsim/client/test-under.mjs                 # underground block: decoder, underAt, feed, npc-sim
 python research/nationsim/tests/fixture_under.py              # regenerate the underground block fixture
+python research/nationsim/run_server.py --agents 1000000 --paths --travel table --path-codec delta   # compact path block
+NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-dpath.mjs   # compact path block: fixture, bit4 codec, real trips JS = Python
+python research/nationsim/tests/fixture_dpath.py              # regenerate the compact path block fixtures
 
 # step 4: talking to an NPC ({"agent": id} through the relay, feed ask(id), npc-sim nsTalk(id))
 NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-talk.mjs
@@ -406,12 +411,13 @@ were taken before the one-way streets commit (c4cd76bb6); the demo bake and the 
 after it.
 
 Static demo tiles (`public/nationsim/tiles`, `bake_seoul_tiles.py --calib kosis --ident --paths --travel table`,
-with one-way streets): 24 hour packs, 5.45 MB (gzip 4.07 MB), against 2.21 MB without `--paths`. Largest packs
+with one-way streets; the numbers in this paragraph are for the bit4 path block, `--path-codec raw`, which still
+gives these bytes; the committed packs now use the compact block, 3.66 MB, see "Compact path block"):
+24 hour packs, 5.45 MB (gzip 4.07 MB), against 2.21 MB without `--paths`. Largest packs
 8:00 0.82 MB, 19:00 0.74 MB, 20:00 0.61 MB, 9:00 0.59 MB; 0:00 to 5:00 under 9 KB each. 68,209 records, 38,567
 with waypoints (13.5 per path, 6 bytes each: the waypoints are 3.1 MB of the 3.2 MB the path block adds), 468 with
-an underground stretch. Bake 32 s on one core. Under the 6 MB budget, so no cheaper variant was added; if it ever
-has to shrink, delta coded waypoints (i8 or varint steps instead of i16 absolute per point) would save an
-estimated 1 to 1.5 MB, and leaving paths out of hours 0 to 5 saves almost nothing (those packs are tiny). The
+an underground stretch. Bake 32 s on one core. Leaving paths out of hours 0 to 5 saves almost nothing (those packs
+are tiny); the compact path block ("Compact path block") cuts the waypoints from 3.2 MB to 1.4 MB. The
 static client is unchanged (`client/test-npc-feed.mjs` and the other client tests pass on the new packs).
 
 `loadtest.py` gained `--calib`, `--paths`, `--travel`, `--no-ident`, `--max-records` (passed to `run_server.py`)
@@ -846,6 +852,52 @@ with `under` out of the crowd (flag off: unchanged, `who()` and `person()` compa
 differences). Python: `decode_tile(...)["under"]`, `tiles.under_at(dec, now_ms)` (`client/test-under.mjs`,
 `tests/test_path_tiles.py`).
 
+### Compact path block (header flag bit6, `--path-codec delta`)
+
+Relays are bound by bytes, and waypoints were most of them (6 bytes each, gzip barely helps). The compact block
+carries the same paths and underground flags in about 2.7 bytes per waypoint. Selectable everywhere: `tiles.
+encode_tiles(..., path_codec="delta")` / `encode_records`, `bake_static.bake(path_codec=)`, `bake_static.py` and
+`bake_seoul_tiles.py --path-codec raw|delta` (default delta for these two CLIs), `run_server.py --path-codec
+delta` (default raw; it sets `paths.path_codec`, which `encode_tiles` reads, so `server.py` is unchanged). The
+library default stays raw (bit4), so every existing caller and test gets the same bytes; `--path-codec raw`
+rebakes the previous demo byte for byte. `tiles.recode(buf)` rewrites a bit4 tile as a compact one (records
+untouched) without running the simulation.
+
+Format (full grammar in the `tiles.py` docstring): bit6 replaces bit4 (never both), so readers without bit6 see
+the records and the identity block and no paths (bit5 alone is ignored by them). After the identity block, one
+entry per record, all LEB128 varints, signed values zigzag coded: a header `n * 4 + u * 2 + f`; the first waypoint
+only when it is not the record's `from` (f; with `path_tiles` it always is); then per waypoint k >= 1 a token that
+is a new point (step from the previous waypoint in whole meters), an earlier point of the tile's table of points,
+or a run of "the point that followed this one last time" (trips on the same streets share legs: 57 percent of the
+demo's waypoints after the first are repeats, three quarters of those successors coded in runs), and the fraction as the difference
+from the speed of the previous waypoint pair applied to the next step (integer arithmetic on correctly rounded
+doubles, the same in Python and JS); with u, run lengths of the underground flags. Waypoints are rounded to whole
+meters (within 0.5 m per axis of the exact point, 0.55 m of the bit4 block; positions at any time within 1 m),
+fractions are the bit4 integers, underground flags the same. JS: `decodeTile` gives the same `rec.path` and
+`rec.ug` as for the bit4 block, so `positionAt`, `underAt`, the feed and npc-sim are unchanged.
+
+Measured (2026-12-11, 1M agents, `--calib kosis`, identity block, `--travel table`, `path_tiles`, Wednesday):
+
+| tiles | records | bit4 bytes per record (gzip) | compact bytes per record (gzip) | encode warm bit4 / compact |
+|---|---:|---:|---:|---|
+| 3x3 around (0, 0), 8:00 | 608 | 125.2 (93.3) | 65.7 (55.6) | 28 / 29 ms |
+| 3x3 around (-7, 4), the busiest Seoul tile, 8:00 | 889 | 116.8 (86.5) | 63.9 (53.2) | 34 / 44 ms |
+| 3x3 around (0, 0), 12:00 | 1074 | 45.8 (35.6) | 39.4 (30.5) | 16 / 19 ms |
+| 3x3 around (7, 6), the busiest Seoul tile, 12:00 | 1343 | 41.8 (31.5) | 37.4 (28.2) | 20 / 23 ms |
+
+So a relay at about 45 MB/s carries about 1.9 times the 8:00 tiles (paths make the morning records 120 bytes)
+and 1.1 times the 12:00 ones. Demo bake (`bake_seoul_tiles.py --calib kosis --ident --paths --travel table`, 35
+s): 3.66 MB against 5.45 MB (gzip 2.83 MB against 4.07 MB; 53.6 against 79.9 bytes per record), path and
+underground blocks 1.42 MB against 3.22 MB for 520,280 waypoints; 8:00 pack 0.44 MB against 0.82 MB, 12:00 0.29
+against 0.33 MB, 19:00 0.46 against 0.74 MB. JS decode of an hour pack (node, 108 tiles, median): 8:00 3.3 ms
+against 0.7 ms for the bit4 pack, 12:00 0.9 against 0.3 ms, 19:00 2.4 against 0.6 ms (once per game hour, 90 real
+s). Python decode of the 24 demo packs 0.6 s. Feed module 5,205 bytes with gzip -9 (was 4,728).
+Tests: `tests/test_dpath.py` (fixture, round trip against the bit4 codec, old readers, varints, recode, codec
+selection, empty tiles, real road trips around (0, 0) and (4, 7) and real subway trips within 1 m with the same
+underground flags at every sampled time, determinism, overlapping requests) and `client/test-dpath.mjs` (JS
+decoder, positionAt and underAt against Python, against the bit4 fixture, readers without bit6, feed, and every
+hour pack of the demo: JS and Python decode the same waypoint doubles, 38,567 paths).
+
 Design (`roadpath.py`, numpy only at run time; the reasons are measured below):
 
 1. Coarse route of the whole trip on a baked node graph (`data/roadpath_korea.npz`, 2.7 MB, built with
@@ -1142,6 +1194,7 @@ concurrently running engine processes; the rejoin under congestion uses plan tim
 | `client/test-ident.mjs`, `tests/fixture_ident.py`, `tests/test_ident.py` | identity block, `agent(id)`, npc-sim naming |
 | `client/test-path.mjs`, `tests/fixture_path.py`, `tests/test_paths.py` | path block, roads, bridges, determinism |
 | `client/test-under.mjs`, `tests/fixture_under.py`, `tests/test_path_tiles.py` | underground block, membership by route position, subway trips, compiled A* = Python, default bytes |
+| `client/test-dpath.mjs`, `tests/fixture_dpath.py`, `tests/test_dpath.py` | compact path block: fixture, against the bit4 codec, old readers, recode, real road and subway trips within 1 m, JS = Python on every demo pack |
 | `tests/test_path_cache.py` | `RoadPaths.reserve` cache caps, cache size never changes tile bytes |
 | `tests/test_oneway.py` | one way streets: a known one way pair, vehicle routes never against the chunk direction, walks undirected, directed A* C = Python, determinism, rebuilds |
 | `client/test-two-players.mjs` | step 3: engine + relay subprocesses, two feed clients see the same NPCs |

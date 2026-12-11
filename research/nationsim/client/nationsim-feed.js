@@ -23,13 +23,16 @@ export const tileOf = (x, z) => [Math.floor(x / TILE), Math.floor(z / TILE)];
 /** Decode one tile message. Positions in meters (absolute frame), times in game ms. With the identity block
  * (header flag 8) each record also has hx, hz (home), wx, wz (work or school) in meters and age (band 0..13).
  * With the path block (flag 16) a transit record may have path = [x, z, g, ...]: waypoints along roads, g = fraction
- * of [t0, t1] (first = position at t0), ending with tx, tz, 1. Flag 32: ug = [1 if underground from this waypoint on, 0]. */
+ * of [t0, t1] (first = position at t0), ending with tx, tz, 1. Flag 32: ug = [1 if underground from this waypoint on, 0].
+ * Flag 64: path and ug from the compact block. */
 export function decodeTile(buf) {
   const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x4d49534e || dv.getUint8(4) !== 1 || dv.getUint16(6, true) !== REC) throw new Error('not an NSIM v1 tile');
   const tx = dv.getInt32(8, true), tz = dv.getInt32(12, true), snapMs = dv.getFloat64(16, true), count = dv.getUint32(24, true);
   const ox = tx * TILE, oz = tz * TILE, density = [], recs = new Array(count), fl = dv.getUint8(5), io = HEADER + count * REC;
   let po = io + (fl & 8 ? count * 10 : 0), withPath = [];
+  const T = [], S = [], vr = () => { let v = 0, s = 1, b; do { b = dv.getUint8(po++); v += (b & 127) * s; s *= 128; } while (b > 127); return v; };
+  const zz = (v = vr()) => (v & 1 ? -(v + 1) / 2 : v / 2), mt = q => Math.floor((dv.getInt16(q, true) + 5) / 10);
   for (let k = 0; k < 6; k++) density.push(dv.getUint32(32 + 4 * k, true));
   for (let i = 0, o = HEADER; i < count; i++, o += REC) {
     const flags = dv.getUint8(o + 6), u = flags & 1 ? 10 : 0.1;
@@ -48,10 +51,29 @@ export function decodeTile(buf) {
       const n = dv.getUint8(po++);
       if (n) { const r = recs[i], p = r.path = []; for (let k = 0; k < n; k++, po += 6) p.push(ox + dv.getInt16(po, true) * 0.1, oz + dv.getInt16(po + 2, true) * 0.1, dv.getUint16(po + 4, true) / 65535); p.push(r.tx, r.tz, 1); withPath.push(r); }
     }
+    if (fl & 64) {
+      const h = vr(), n = h >> 2, r = recs[i], p = [], d = [0];
+      let x = mt(o + 8), z = mt(o + 10), q, L = 0, j, k, g = 0, e = 0;
+      if (h & 1) { x += zz(); z += zz(); }
+      for (k = 0; k < n; k++) {
+        if (k) {
+          const a = L-- > 0 ? 0 : vr(), lx = x, lz = z;
+          if (a & 1) { x += zz(a >> 1); z += zz(); j = T.push([x, z]) - 1; } else if (a & 2) j = T.length - 1 - (a >> 2); else { if (a) L = a >> 2; j = S[q]; }
+          S[q] = q = j; [x, z] = T[j]; d[k] = Math.floor(Math.sqrt((x - lx) ** 2 + (z - lz) ** 2) + 0.5);
+          j = Math.min(65535, d[k - 1] ? g + Math.floor((g - e) * d[k] / d[k - 1] + 0.5) : g) + zz(); e = g; g = j;
+        }
+        p.push(ox + x, oz + z, g / 65535);
+      }
+      if (n) {
+        p.push(r.tx, r.tz, 1); r.path = p;
+        if (fl & 32) for (let v = 0, c, u = r.ug = []; u.length < n; v ^= 1) for (c = h & 2 ? vr() : n; c--;) u.push(v);
+      }
+    }
   }
-  if (fl & 32) for (const r of withPath) { const n = r.path.length / 3 - 1; r.ug = []; for (let k = 0; k < n; k++) r.ug.push(dv.getUint8(po + (k >> 3)) >> (k & 7) & 1); po += (n + 7) >> 3; }
+  if (fl & 16 && fl & 32) for (const r of withPath) { const n = r.path.length / 3 - 1; r.ug = []; for (let k = 0; k < n; k++) r.ug.push(dv.getUint8(po + (k >> 3)) >> (k & 7) & 1); po += (n + 7) >> 3; }
   return { tx, tz, flags: fl, snapMs, agentScale: dv.getFloat32(28, true), density, recs };
 }
+
 
 /** Index an hour pack (bake_static.pack_hour: "NSPK" header, entries tx, tz, offset, length, then the tile blobs).
  * Returns Map "tx_tz" -> ArrayBuffer slice that decodeTile reads unchanged. */
