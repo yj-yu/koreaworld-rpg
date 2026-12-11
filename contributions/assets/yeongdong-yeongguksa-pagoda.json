@@ -1,0 +1,13 @@
+{
+  "id": "yeongdong-yeongguksa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Yeongguksa Temple, Yeongdong (영동 영국사 삼층석탑)",
+  "files": ["models/heroes/yeongdong-yeongguksa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.610713905151, 36.1583335575777],
+  "notes": "Original Blender reconstruction of Treasure 533 in the courtyard of Daeungjeon at 225-35 Yeonggukdong-gil, Yeongdong. The Korea Heritage Service locator supplies provisional WGS84 [longitude, latitude] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123305330000). The Chungbuk archive reports 3.41 m (https://archive.chungbuk.re.kr/prog/assetsDetail/0208/AS000000007887Ok7vC0/view.do?mno=0208_0_6347&searchFirst=6347), used as the model height. The Academy account reports 3.15 m and describes the four soffit courses and first-story door relief (https://encykorea.aks.ac.kr/Article/E0037236). Footing span 1.95 m, eave spans 1.38/1.15/0.91 m, individual levels, carving depths and crown profile are visual estimates. The KHS oblique and May 2008 frontal photograph (https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0000900119) guided the two-tier pedestal, narrowing roofs and paired door rings under a lock. Blender reimport renders and ray checks confirmed the reduced roof spans, four soffit courses on every face and the paired rings and lock. Pedestal carvings, bell holes and detailed crown ornament remain unresolved in the simplified model. Meters, +Y up, base center at Y=0, local +Z toward the door face. The eastward description is qualitative. Exact footing center, grade, face azimuth and the discrepancy between published heights require confirmation. Asset remains unplaced. See audit/regional-landmarks/yeongdong-yeongguksa-pagoda.md."
+}
