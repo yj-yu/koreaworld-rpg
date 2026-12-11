@@ -1,0 +1,13 @@
+{
+  "id": "asan-eupnaedong-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole Supports in Eupnae-dong, Asan",
+  "files": ["models/heroes/asan-eupnaedong-flagpole-supports.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.016374592385, 36.7612756115363],
+  "notes": "Original Blender geometry in meters, +Y up, centered between the two stone bases at Y=0. The Korea Heritage Service documents a 4.10 m height, rounded outer crowns, chamfered edges and inward-facing square pole sockets (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123405370000&ctptUid=13898859670579200406). The sign survey lists 0.55 m width and 0.39 m thickness (https://heritagekorea.kr/wiki/index.php/토론:아산_읍내동_당간지주). The 0.86 m gap, 0.06 m crown height difference, socket dimensions and extent of the chipped east socket are visual approximations. The Academy documents the east-west pair and damage to one edge of the east socket (https://encykorea.aks.ac.kr/Article/E0034346). Reference comparison and Blender checks on the reimported GLB verified the paired silhouette, open gap, rounded crowns and recessed sockets. The origin is the provisional WGS84 heritage map locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123405370000). Keep unplaced until the midpoint, exact bearing, current foot exposure and contact grade are verified. The model covers the standing stones. See audit/regional-landmarks/asan-eupnaedong-flagpole-supports.md."
+}
