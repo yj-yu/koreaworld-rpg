@@ -1,7 +1,7 @@
 // 서울 지하철,광역철도 역 전수 (Overture Maps base/infrastructure, ODbL) → public/data/subway-stations.json stations 보강
 // 입력: raw/overture/transit.json (python3 scripts/fetch-overture-transit.py)
 // 기존 큐레이션 역(깊이,노선,id 수동 확인)은 그대로 두고, 같은 이름이 없는 역만 더한다.
-// 노선은 OSM ref의 공식 역번호 체계(2xx = 2호선, K2xx = 수인분당선 등)와 Wikidata(CC0) P81 연결 노선
+// 노선은 OSM ref의 공식 역번호 체계(2xx = 2호선, K2xx = 수인분당선 등)와 Wikidata P81 연결 노선
 // (data/transit/wikidata-seoul-stations.csv, 같은 이름 600 m 안)으로 정한다. 둘 다 없으면 역을 넣지 않는다(추측하지 않음).
 // 깊이는 실측이 아니므로 기본 15 m에 depthEst: true 플래그를 붙인다.
 // 사용: node scripts/build-seoul-subway-stations.mjs

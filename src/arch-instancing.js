@@ -1,11 +1,11 @@
-// [ARCH-3] 건물 아키타입 인스턴싱 (?arch=1 전용 지연 청크). ARCHETYPES.md ARCH-1c 계약:
+// 건물 아키타입 인스턴싱 (?arch=1 전용 지연 청크). ARCHETYPES.md 계약:
 // public/data/arch-inst/{tx}_{tz}.bin(매직,버전,좌표,길이,청크 SHA-256 검증) → 인스턴스(12f: x,y,z,ux,uz,w,d,h,id,r,g,b) + 워커용 비트 마스크(설정 비트 = 렌더 메시만 생략).
 // [ARCH-3b/3c] 전 아키타입,변형을 멀티 드로우 메시 1개(DC 1, 그림자 패스 +1, 절두체 안 청크가 없으면 0)로 그림.
-// 3c: three BatchedMesh(부팅 vendor-three +4.4KB) 대신 렌더러의 isBatchedMesh 경로(batchingTexture,batchingIdTexture,batchingColorTexture + WEBGL_multi_draw)를 직접 채우는 경량 구현, 청크 단위 절두체 컬링. 모델 public/models/arch/<id>.glb 와 ARCH-2c 변형 <id>_v<k>.glb
+// 3c: three BatchedMesh(부팅 vendor-three +4.4KB) 대신 렌더러의 isBatchedMesh 경로(batchingTexture,batchingIdTexture,batchingColorTexture + WEBGL_multi_draw)를 직접 채우는 경량 구현, 청크 단위 절두체 컬링. 모델 public/models/arch/<id>.glb 와 변형 <id>_v<k>.glb
 // (building-archetypes.json archetypes[].variants: 개수 또는 배열, 위치 해시로 선택). 변형→기본 GLB 모두 실패하면 워커의 원본 셸을 유지한다.
 // 창,층은 셰이더에서 월드 좌표로 타일링(칸 3.3m, 층고 = 아키타입 style.floorHeightM) → 비균등 스케일에도 창 비율 유지. 외벽색 = style.facadePaletteSrgb(건물 인덱스 해시).
 import * as THREE from './three-ns.js';
-import { tex, planes, inSphere, fr } from './shell-pool.js'; // [ARCH-3d] 공유 헬퍼(부팅 streamer 청크)
+import { tex, planes, inSphere, fr } from './shell-pool.js'; // 공유 헬퍼(부팅 streamer 청크)
 import { loadGlbGeometries } from './glb-lite.js';
 
 // 모델 = 정점 속성 Float32Array 묶음(+ 정점 수 n), 병합 전용이라 BufferGeometry를 만들지 않는다
@@ -110,7 +110,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
       }
       if (!bis.length) return null;
       const inst = new Float32Array(values);
-      // 워커 veto(유리,채움 등 기존 메시 유지 건물) 인스턴스 제외, [ARCH-QA5] 워커가 준 원본 지붕색(bi, 패킹) → 슬롯 12
+      // 워커 veto(유리,채움 등 기존 메시 유지 건물) 인스턴스 제외, 워커가 준 원본 지붕색(bi, 패킹) → 슬롯 12
       return { mask, inst, drop: (vt, rf) => { const s = new Set(vt), m = new Map(), o = []; for (let i = 0; rf && i < rf.length; i += 2) m.set(rf[i], rf[i + 1]); bis.forEach((bi, k) => s.has(bi) || o.push(...inst.subarray(k * S, k * S + 12), m.get(bi) || 0, 0)); return new Float32Array(o); } };
     },
     flush(chunks) {
@@ -118,8 +118,8 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
       for (const a of chunks.values()) N += a.length / S;
       if (!N) { releaseBatch(); return; }
       if (!mat) {
-        mat = wall.clone(); // 공유 벽 재질 훅(R01,Push7 외벽 셰이딩) 그대로 상속, 정점부만 인스턴스용으로 보강
-        mat.side = 2; // [ARCH-QA5] GLB 재질 arch_vc는 doubleSided: 박공 끝면 등 안쪽 감김 면이 단면 컬링되면 지붕 경사면만 떠 막대처럼 보임(ARCH-VQA #11)
+        mat = wall.clone(); // 공유 벽 재질 훅(,Push7 외벽 셰이딩) 그대로 상속, 정점부만 인스턴스용으로 보강
+        mat.side = 2; // GLB 재질 arch_vc는 doubleSided: 박공 끝면 등 안쪽 감김 면이 단면 컬링되면 지붕 경사면만 떠 막대처럼 보임(ARCH-VQA #11)
         const ob = mat.onBeforeCompile;
         mat.onBeforeCompile = (s, r) => {
           ob?.call(mat, s, r);
@@ -129,7 +129,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
             .replace('#include <beginnormal_vertex>', sh.norm)
             .replace('#include <begin_vertex>', sh.begin)
             .replace('#include <fog_vertex>', sh.fog);
-          for (const [a, b] of sh.frag || []) s.fragmentShader = s.fragmentShader.replace(RegExp(a), b); // [ARCH-QA5] 경사 낙차 구간 무창 기단(정규식: 빌드 GLSL 축소로 void main(){ 공백이 사라짐)
+          for (const [a, b] of sh.frag || []) s.fragmentShader = s.fragmentShader.replace(RegExp(a), b); // 경사 낙차 구간 무창 기단(정규식: 빌드 GLSL 축소로 void main(){ 공백이 사라짐)
         };
         mat.customProgramCacheKey = () => 'arch3-batch-v7';
       }
@@ -163,7 +163,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
         for (let o = 0; o < a.length; o += S) {
           const x = a[o], z = a[o + 2], ux = a[o + 3], uz = a[o + 4], w = a[o + 5], d = a[o + 6];
           if (a[o + 1] !== a[o + 1]) { // 지반 배치(1회): 기단 = MBR 격자(6m 이하 간격) 최저 지반 − 1.2m, 꼭대기 = 중심 지반 + 원본 h
-            // [ARCH-QA5] 경사지: 네 모서리만 보면 변 중간 골에서 뜸 → 격자 최저값. 낙차(최대 한 층 3.3m, 슬롯 13)만큼 창 시작을 올려 낮은 쪽은 무창 기단(셰이더). 상한이 없으면 급경사 학교 동이 2층 높이 민벽이 됨
+            // 경사지: 네 모서리만 보면 변 중간 골에서 뜸 → 격자 최저값. 낙차(최대 한 층 3.3m, 슬롯 13)만큼 창 시작을 올려 낮은 쪽은 무창 기단(셰이더). 상한이 없으면 급경사 학교 동이 2층 높이 민벽이 됨
             let g0 = 1e9, g1 = -1e9;
             for (let nu = Math.min(8, Math.ceil(w / 6)), nv = Math.min(8, Math.ceil(d / 6)), s = 0; s <= nu; s++) for (let t = 0; t <= nv; t++) {
               const fu = w * (s / nu - .5), fv = d * (t / nv - .5), y = heightAt(x + ux * fu - uz * fv, z + uz * fu + ux * fv);
@@ -175,7 +175,7 @@ export function createArchPool({ root, mats, assetUrl, heightAt, shadows }) {
           const r = (v && ranges.get(`${id}_v${v}`)) || ranges.get(id);
           iS[i] = r[0]; iC[i] = r[1];
           MD.set([ux * w, 0, uz * w, 0, 0, a[o + 7], 0, 0, -uz * d, 0, ux * d, 0, x, a[o + 1], z, 1], i * 16);
-          CD.set(a.subarray(o + 9, o + 12), i * 4); CD[i * 4 + 3] = a[o + 12] * 64 + Math.min(63, Math.round(a[o + 13] * 4)); // [ARCH-QA5] 알파 = 지붕색 18비트 × 64 + 기단 낙차(0.25m 단위), arch-shaders.json에서 풂
+          CD.set(a.subarray(o + 9, o + 12), i * 4); CD[i * 4 + 3] = a[o + 12] * 64 + Math.min(63, Math.round(a[o + 13] * 4)); // 알파 = 지붕색 18비트 × 64 + 기단 낙차(0.25m 단위), arch-shaders.json에서 풂
           const rr = Math.hypot(w, d) / 2 + 4; // + 지붕(roofH) 여유
           const lo = box.min, hi = box.max, y0 = a[o + 1];
           sp.set([x, y0 + a[o + 7] / 2, z, Math.hypot(rr, a[o + 7] / 2 + 4)], i * 4);

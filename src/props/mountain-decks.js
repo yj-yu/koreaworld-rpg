@@ -1,4 +1,4 @@
-// R21: 서울 5대 산악(북한산,남산,관악산,도봉산,인왕산) 목재 전망데크 & 이정표 인스턴서
+// 서울 5대 산악(북한산,남산,관악산,도봉산,인왕산) 목재 전망데크 & 이정표 인스턴서
 import * as THREE from '../three-ns.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { assetUrl } from '../streamer.js';

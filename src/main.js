@@ -1,4 +1,4 @@
-// 서울 오픈월드 RPG, 500m 바이너리 청크, 2-Tier 타일형 DEM, Web Worker, 3-Tier LOD, S-Map 환경, T22 플릿
+// 서울 오픈월드 RPG, 500m 바이너리 청크, 2-Tier 타일형 DEM, Web Worker, 3-Tier LOD, S-Map 환경, 플릿
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {

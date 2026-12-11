@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * extract-osm-school-fields.mjs, [BLDG-B85] Extract school sports-field rectangles and education-site extents from OpenStreetMap
+ * extract-osm-school-fields.mjs, Extract school sports-field rectangles and education-site extents from OpenStreetMap
  *   into data/osm-school-fields.json, as input for build-playgrounds.mjs.
  *
  * Source: © OpenStreetMap contributors, ODbL 1.0 (Overpass API). Only derived values are stored (rectangle, bounding box,

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Reapply ARCH-1b style after rebuilding the source chunks and ARCH instance files.
+// Reapply style after rebuilding the source chunks and ARCH instance files.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';

@@ -57,7 +57,7 @@ DOOR_IND = (0.48, 0.50, 0.52)      # 셔터,화물 문
 CROSS = (0.95, 0.95, 0.93)
 
 
-# ── [ARCH-2b] 공용 창 패턴 아틀라스 ─────────────────────────────
+# ── 공용 창 패턴 아틀라스 ─────────────────────────────
 ATLAS_PX, GRID = 1024, 4
 CELL = ATLAS_PX // GRID          # 256
 PAD = 8                          # 셀 가장자리 랩 패딩(밉맵 번짐 방지), 안쪽 240px가 반복 단위
@@ -577,7 +577,7 @@ ARCHES = [
 ]
 
 
-# ── [ARCH-2c] 반복감 제거 변형 (커버리지 상위 5개 × 3종) ─────────────────
+# ── 반복감 제거 변형 (커버리지 상위 5개 × 3종) ─────────────────
 def ac_units(m, spots):
     """옥상 실외기,설비 박스(정규화 x,y 중심, 미터 높이)."""
     for (cx, cy) in spots:
@@ -878,7 +878,7 @@ def build_compound_models(catalog):
     for arch in catalog["archetypes"]:
         aid = arch["id"]
         spec = arch.get("modelSpec") or {}
-        # [ARCH-COV2b] 복합형은 39 이상이며 평면 윤곽(footprintXZ)을 가진다(47~55 비대칭 ㄱ자 추가)
+        # 복합형은 39 이상이며 평면 윤곽(footprintXZ)을 가진다(47~55 비대칭 ㄱ자 추가)
         if aid < 39 or "footprintXZ" not in spec:
             continue
         if "--ids" in sys.argv and aid not in ARCH9_IDS:

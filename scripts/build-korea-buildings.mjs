@@ -909,7 +909,7 @@ async function main() {
           finalSeoulGapBlds++;
         }
       } else {
-        // 전국 16개 시도 청크: V-World(D164+D162) 주력 + Overture 위성 ML 빈틈 보강
+        // 전국 16개 시도 청크: V-World 주력 + Overture 위성 ML 빈틈 보강
         for (const b of cands) {
           let dup = false;
           const pad = b.src === 2 ? 4.0 : 1.0;

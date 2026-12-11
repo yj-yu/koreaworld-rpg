@@ -10,7 +10,7 @@ const getHook = (sec, name) => {
   return pair[1];
 };
 
-// 1. Shader contract & hook preservation (BLDG-A59/A60/A61, R12, R15, R21)
+// 1. Shader contract & hook preservation
 for (const sec of ['px', 'wall', 'shop']) {
   const common = getHook(sec, 'common');
   const uNightPos = common.indexOf('uniform float uNight');
@@ -26,7 +26,7 @@ const shopCol = getHook('shop', 'color_fragment');
 const shopLights = getHook('shop', 'lights_fragment_maps');
 const shopEmis = getHook('shop', 'emissivemap_fragment');
 
-// t45Uv runtime rewrite targets in src/streamer.js (BLDG-A60)
+// t45Uv runtime rewrite targets in src/streamer.js
 assert.ok(pxEmis.includes('t45Cell(vMapUv)'), 'px:emissivemap_fragment must keep t45Cell(vMapUv)');
 assert.ok(pxEmis.includes('vMapUv.y>=512.'), 'px:emissivemap_fragment must keep vMapUv.y>=512. for BLDG-A60 rewrite');
 assert.ok(pxEmis.includes('floor(vPxW.y/2.9)'), 'px:emissivemap_fragment must derive per-floor row for untagged apartment balconies');
@@ -42,15 +42,15 @@ assert.ok(wallEmis.includes('emissive.r*nSc*wLt'), 'wall must use scalar wallGlo
 assert.ok(shopLights.includes('radiance*=1.-.8*S(.5,1.,uNight)*shG;'), 'shop must preserve BLDG-A61 night glass reflection fix');
 assert.ok(shopEmis.includes('sLum=dot(totalEmissiveRadiance,vec3(.3,.59,.11))'), 'shop must preserve s1 emissive texture mask');
 
-// R12 neutral low-iron steel-gray curtain-wall color_fragment preservation
+// neutral low-iron steel-gray curtain-wall color_fragment preservation
 assert.ok(pxCol.includes('glT=vec3(.105,.132,.162);skT=vec3(.40,.45,.51);'), 'px must preserve R12 neutral curtain-wall gs==0 tone');
 assert.ok(pxCol.includes('glT=vec3(.084,.112,.148);skT=vec3(.36,.42,.50);'), 'px must preserve R12 neutral curtain-wall gs==4 tone');
 
-// R15 weather PBR & R21 granite outcrop terrain preservation
+// weather PBR & granite outcrop terrain preservation
 assert.ok(wallCol.includes('uWet') && wallCol.includes('uSnow'), 'wall must preserve R15 uWet/uSnow');
 assert.ok(shaders.terrain[1].includes('gAlt=S(65.,118.,vTrW.y)'), 'terrain must preserve R21 granite outcrop shader');
 
-// 2. Exact GLSL mirror simulation of R11 occupancy, clustering, color temperatures & sunset curve
+// 2. Exact GLSL mirror simulation of occupancy, clustering, color temperatures & sunset curve
 const S = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 const mix = (a, b, t) => a + (b - a) * t;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -137,7 +137,7 @@ for (const tod of ['noon', 'morning']) {
   }
 }
 
-// B. Restrained sunset activation curve (T62)
+// B. Restrained sunset activation curve
 const sunRes = measure(0, 'sunset'), sunOff = measure(1, 'sunset'), sunShop = measure(2, 'sunset');
 assert.ok(sunRes.mean >= 0.15 && sunRes.mean <= 0.30, `sunset res occupancy ${sunRes.mean} must be in 15-30%`);
 assert.ok(sunOff.mean >= 0.15 && sunOff.mean <= 0.30, `sunset office occupancy ${sunOff.mean} must be in 15-30%`);
@@ -168,7 +168,7 @@ const iidAgreement = nOff.mean * nOff.mean + (1 - nOff.mean) * (1 - nOff.mean);
 assert.ok(nOff.adjAgreement > iidAgreement + 0.08, `office adjacent-bay agreement ${nOff.adjAgreement} must exceed i.i.d. ${iidAgreement} (suite clustering)`);
 assert.ok(nShop.mean >= 0.78 && nShop.mean <= 0.92, `night shop mean ${nShop.mean} must be vibrant`);
 
-// D. Korean multi-temperature color diversity & zero blue oversaturation (R12)
+// D. Korean multi-temperature color diversity & zero blue oversaturation
 let resWarm = 0, resNeutral = 0, resLed = 0, resTv = 0;
 for (let i = 0; i < 600; i++) {
   const [r, g, b] = r11Col(17, i % 15, Math.floor(i / 15), 0, 'night');
@@ -189,7 +189,7 @@ for (let i = 0; i < 600; i++) {
 }
 assert.ok(offCool / 600 > 0.35 && offWarm / 600 > 0.30, 'offices must mix 5000K fluorescent and 3000K-4000K warm/neutral suites');
 
-// E. Legacy T45 JS API remains intact
+// E. Legacy JS API remains intact
 assert.equal(isWindowLit('residential', 'noon', windowBuildingSeed(100, 200), 3, 5), false);
 assert.equal(windowUvOffset(0, 0), 528);
 

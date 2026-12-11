@@ -1,4 +1,4 @@
-// [JS-DIET-2] Node(스크립트,테스트)용 동기 주입: 브라우저는 부팅 시 fetch로 받는 public/data/han-river.json을
+// Node(스크립트,테스트)용 동기 주입: 브라우저는 부팅 시 fetch로 받는 public/data/han-river.json을
 // 디스크에서 바로 읽어 src/han-geo.js의 교량 프로파일 live binding(HAN_BRIDGE_PACKED/PROFILES)을 채운다.
 // 사용: han-geo(트래픽 도로 그래프 등)를 쓰는 스크립트/테스트에서 `import './lib/han-river.mjs'`(경로는 위치에 맞게).
 import fs from 'node:fs';

@@ -1,6 +1,6 @@
 // [SENTINEL-10] 한강 교량 지형 접합 프로파일 런타임 질의 (three 무의존, 메인/워커/트래픽/노드 감사 공용)
 // 데이터: public/data/han-river.json packed (scripts/build-han-bridges.mjs 생성, 상판 고도,경사는 추정치)
-// [JS-DIET-2] 번들 상수 대신 부팅 시 setHanBridgePacked()로 주입 (main.js 매니페스트와 병렬 로드, 노드 테스트는 파일에서 주입)
+// 번들 상수 대신 부팅 시 setHanBridgePacked()로 주입 (main.js 매니페스트와 병렬 로드, 노드 테스트는 파일에서 주입)
 
 export const HAN_RIVER_URL = 'data/han-river.json';
 const STYLES = ['beam', 'arch', 'cable', 'truss', 'double'];

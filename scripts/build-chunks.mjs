@@ -419,7 +419,7 @@ const manifest = {
 
 const manifestJson = JSON.stringify(manifest);
 fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), manifestJson);
-// [B71e] 리뷰 Q24 P1: 새 manifest 객체에는 playgrounds,playgroundsMeta가 없음 → 이 빌드가 쓴 청크,지형(피복 4 포함)으로 운동장 표를 바로 다시 구움
+// 리뷰 Q24 P1: 새 manifest 객체에는 playgrounds,playgroundsMeta가 없음 → 이 빌드가 쓴 청크,지형(피복 4 포함)으로 운동장 표를 바로 다시 구움
 // (fix-dem-roads가 학교 마사토를 보강하면 거기서 한 번 더 구움). 실패하면 빌드 실패, 운동장 없는 manifest를 조용히 배포하지 않음
 execFileSync(process.execPath, [path.join(import.meta.dirname, 'build-playgrounds.mjs'), '--dir', path.resolve(OUT_DIR)], { stdio: 'inherit' });
 

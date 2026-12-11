@@ -93,7 +93,7 @@ const BUDGET = {
   console.log('[PASS] Binary chunk, HLOD & 2-Tier DEM (HDEM/HDEO) codec roundtrip');
 }
 
-// 1b) T20 자치구 경계 판별(역,학교 실좌표), 히어로 랜드마크 원/실측 외곽 다각형 배제 단위 검증
+// 1b) 자치구 경계 판별(역,학교 실좌표), 히어로 랜드마크 원/실측 외곽 다각형 배제 단위 검증
 {
   const cases = [
     ['구로구', 37.4852, 126.9015], ['구로구', 37.4860, 126.8873], ['구로구', 37.4982, 126.8671], // 구로디지털단지,남구로,고척돔
@@ -226,13 +226,13 @@ assert.ok(
   `Boot core JS gzip ${(bootCoreGzip / 1024).toFixed(1)} KB exceeded 300 KB budget`
 );
 // 히어로 랜드마크(A01~)는 지연 로드 청크로 자산당 ~2KB씩 늘어남. 부팅 경로는 bootJS(<300KB),entry(<60KB) 가드가 지키므로
-// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 390KB 유지. (2026-12-07 A06,R09 통합 시 사용자 승인으로 375→390 임시 상향, JS 감량 후 375 복귀 예정(JS-DIET), 2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인, 개별 브랜치에서 낮추지 말 것)
-const TOTAL_JS_GUARD_KB = 400; // [BLDG-A5bv] 390→400: 사용자 승인 2026-12-08, 임시, JS-DIET 때 복귀(bldg-integrate 병합)
+// totalJS는 트리셰이킹 회귀(three 중복 번들 등)만 잡는 여유 가드로 390KB 유지. (2026-12-07,R09 통합 시 사용자 승인으로 375→390 임시 상향, JS 감량 후 375 복귀 예정(JS-DIET), 2026-12-07 M5B-1 IBL+Parallax 오케스트레이터 통합 승인, 개별 브랜치에서 낮추지 말 것)
+const TOTAL_JS_GUARD_KB = 400; // 390→400: 사용자 승인 2026-12-08, 임시, JS-DIET 때 복귀(bldg-integrate 병합)
 assert.ok(
   totalJsGzip < TOTAL_JS_GUARD_KB * 1024,
   `Total JS gzip ${(totalJsGzip / 1024).toFixed(1)} KB exceeded ${TOTAL_JS_GUARD_KB} KB tree-shake guard`
 );
-// [JS-DIET-8] 가까운 지역의 근접 빌더가 청크를 공유한다. 각 지역과 전체 전송 상한은 그대로 둔다.
+// 가까운 지역의 근접 빌더가 청크를 공유한다. 각 지역과 전체 전송 상한은 그대로 둔다.
 const HERO_CHUNK_IDS = fs.readdirSync('src/landmarks/hero-regions')
   .filter(f => /^hero-[a-z-]+\.js$/.test(f)).map(f => f.slice(0, -3)).sort();
 // 히어로 id는 [a-z0-9-]만 사용 (정규식 이스케이프 불필요), 해시는 Vite 기본 8자
@@ -578,7 +578,7 @@ with sync_playwright() as p:
         g.renderer.render(g.scene, g.camera);
         const memTod2 = memSnap();
 
-        // T22 차량, 항공 플릿 17종 반복 교체 GPU 무누수 검증
+        // 차량, 항공 플릿 17종 반복 교체 GPU 무누수 검증
         window.__perfMark?.("T22 차량 항공 플릿 17종 반복 교체 GPU 무누수 검증");
         const allIds = g.fleet.order.slice();
         for (const id of allIds) g.fleet.selectVehicle(id, true);
@@ -638,7 +638,7 @@ with sync_playwright() as p:
         const callsShot = g.renderer.info.render.calls;
         g.endShot();
 
-        // T21 Quaternius 모듈러 아바타 프리셋,부품,헤어,표정 교체 & GPU 무누수 검증
+        // Quaternius 모듈러 아바타 프리셋,부품,헤어,표정 교체 & GPU 무누수 검증
         window.__perfMark?.("T21 Quaternius 모듈러 아바타 프리셋부품헤어표정 교체  GPU 무누수 검증");
         g.setSkinMode('avatar', true);
         await g.avatar.ensureReady();
@@ -675,7 +675,7 @@ with sync_playwright() as p:
         const wardrobeClosed = !(await g.avatar.toggleWardrobe(false));
         g.setSkinMode('suit', true);
 
-        // T23 서울시내버스 + 도로 그래프 AI 차량 + 신호등 연동 & 버스 탑승 검증
+        // 서울시내버스 + 도로 그래프 AI 차량 + 신호등 연동 & 버스 탑승 검증
         window.__perfMark?.("T23 서울시내버스 + 도로 그래프 AI 차량 + 신호등 연동  버스 탑승 검증");
         const trafficStats = g.traffic.stats();
         const posBefore = g.traffic.agents.map(a => [a.x, a.z]);
@@ -780,7 +780,7 @@ with sync_playwright() as p:
 
         await drainChunkCycle(sx, sz);
 
-        // T17 4대 캠퍼스 등록 + 노원 서울과기대 zone ensureAt + 무누수 복귀 검증
+        // 4대 캠퍼스 등록 + 노원 서울과기대 zone ensureAt + 무누수 복귀 검증
         window.__perfMark?.("T17 4대 캠퍼스 등록 + 노원 서울과기대 zone ensureAt + 무누수 복귀 검증");
         const zoneIds = (g.zones.entries || []).map(e => e.cfg.id);
         const stCenter = g.zones.entries.find(e => e.cfg.id === 'seoultech')?.center;
@@ -796,7 +796,7 @@ with sync_playwright() as p:
           seoultechLoaded = !!g.zones.get('seoultech')?.active;
         }
 
-        // T18/T24 지하철 + T19 날씨 + T25 퀘스트(25구) + T28 모바일 터치 API 연동 검증
+        // 지하철 + 날씨 + 퀘스트(25구) + 모바일 터치 API 연동 검증
         window.__perfMark?.("T18/T24 지하철 + T19 날씨 + T25 퀘스트(25구) + T28 모바일 터치 API 연동 검증");
         const subwayStations = g.subway?.stations?.length ?? 0;
         const nearStation = g.subway?.getNearestStation?.(0, 0) || null;
@@ -917,7 +917,7 @@ with sync_playwright() as p:
         const memChunk1 = await chunkRoundTrip();
         const memChunk2 = await chunkRoundTrip();
 
-        // T16 서울 핵심 랜드마크 Top 15, Draw Calls, 광화문 홍예문 보행 통과 검증
+        // 서울 핵심 랜드마크 Top 15, Draw Calls, 광화문 홍예문 보행 통과 검증
         window.__perfMark?.("T16 서울 핵심 랜드마크 Top 15 Draw Calls 광화문 홍예문 보행 통과 검증");
         const lmStatsCity = g.landmarks?.stats?.() || {};
         await g.shot(37.5105, 127.1005, 38, 12, 22, 75, 0);

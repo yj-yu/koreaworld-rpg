@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * build-playgrounds.mjs, [BLDG-B71] 학교 운동장(골대 2,조회대,철봉) 자리를 빌드 단계에서 계산해 manifest.playgrounds에 싣는다.
+ * build-playgrounds.mjs, 학교 운동장(골대 2,조회대,철봉) 자리를 빌드 단계에서 계산해 manifest.playgrounds에 싣는다.
  *   런타임(civic-props.js)은 이 표만 읽어 배치(길,건물 free 검사,지면 높이,충돌체는 런타임 그대로), 채우기,주축 계산 JS를 번들에서 뺌(totalJS −258B).
  *
  * estimated: true, 절차적 추정. 골대,조회대,철봉 위치 데이터 없음. 운동장 = 지형 피복 4(초,중,고 마사토, fix-dem-roads 2a-school),
  *   학교 = 청크 건물 용도 k=4. 결과는 '이런 자리에 있을 법함'이지 실측이 아니다.
- *   [B85] When data/osm-school-fields.json (OSM school sports fields, ODbL) exists, it supplies the field centre, axis and size,
+ * When data/osm-school-fields.json (OSM school sports fields, ODbL) exists, it supplies the field centre, axis and size,
  *   drops yards that are not at a school, and adds missed school fields. Goal and platform placement stays estimated. See ① ② ③ under the B85 comment below.
  *
  * 규칙([B71e] 전역 한 번, B71d의 청크마다 3×3 계산을 대체, 리뷰 Q24):
@@ -37,7 +37,7 @@ const buf = p => { const b = fs.readFileSync(p); return b.buffer.slice(b.byteOff
 const fp = crypto.createHash('sha256');
 
 // ── 피복(런타임 coverAt과 같은 식)
-// [B71e] 리뷰 P2: 지문에 경로 문자열만이 아니라 개요,읽은 타일의 내용 SHA(없는 타일은 'missing')를 정렬해 넣음 → 피복만 바뀌어도 --check가 잡음
+// 리뷰 P2: 지문에 경로 문자열만이 아니라 개요,읽은 타일의 내용 SHA(없는 타일은 'missing')를 정렬해 넣음 → 피복만 바뀌어도 --check가 잡음
 const sha = b => crypto.createHash('sha256').update(new Uint8Array(b)).digest('hex'), OVB = buf(path.join(PUB, man.terrain.overview));
 const OV = decodeTerrainOverview(OVB), TL = new Map(), TH = new Map();
 const tile = (x, z) => {
@@ -71,10 +71,10 @@ for (const f of files) {
   if (L.length) SCH.set(c.tx + ',' + c.tz, L);
 }
 
-// ── [B73] 지반 높이 = 런타임 streamer.heightAt과 같은 식(타일 삼각 보간, 타일 밖,없으면 개요), 조회대 경사 범위 = 런타임 civic-props와 같은 자리
+// ── 지반 높이 = 런타임 streamer.heightAt과 같은 식(타일 삼각 보간, 타일 밖,없으면 개요), 조회대 경사 범위 = 런타임 civic-props와 같은 자리
 //   (반올림한 행 값으로 rect4 9표본: 중심 (0, g), 반 3 × 1.5) 최고 − 최저. > 0.6m면 행 6번째 = 1 → 런타임이 조회대만 생략(골대,게양대,깃발,철봉 유지)
 //   (B73 조회대는 윗면 = 최고 지반 + 1.2라 경사 큰 자리에서 3.9m 상자가 됨, 실제라면 계단,옹벽 자리)
-//   [B74] 스탠드도 같은 식: 중심 (−10, g) 반 5 × 1.2, 범위 > 0.3m([B76b], 0.6m에서) 또는 피복 칸 밖이면 6번째 비트 2
+// 스탠드도 같은 식: 중심 (−10, g) 반 5 × 1.2, 범위 > 0.3m([B76b], 0.6m에서) 또는 피복 칸 밖이면 6번째 비트 2
 const tri = (H, nx, nz, x0, z0, cell, x, z) => {
   let fx = (x - x0) / cell, fz = (z - z0) / cell;
   fx = Math.min(Math.max(fx, 0), nx - 1.0001); fz = Math.min(Math.max(fz, 0), nz - 1.0001);
@@ -85,25 +85,25 @@ const hAt = (x, z) => {
   const T = tile(x, z);
   return T && x >= T.x0 && z >= T.z0 && x <= T.x0 + (T.n - 1.0001) * T.cell && z <= T.z0 + (T.n - 1.0001) * T.cell ? tri(T.heights, T.n, T.n, T.x0, T.z0, T.cell, x, z) : tri(OV.heights, OV.nx, OV.nz, OV.x0, OV.z0, OV.cell, x, z);
 };
-// [B74] 일반화: 행의 (p, g) 중심,반 a × b 사각 rect4 9표본 지반 범위, 조회대 (0, g, 3, 1.5), 스탠드 (−10, g, 5, 1.2)
+// 일반화: 행의 (p, g) 중심,반 a × b 사각 rect4 9표본 지반 범위, 조회대 (0, g, 3, 1.5), 스탠드 (−10, g, 5, 1.2)
 const rangeAt = ([mx, mz, t, , g], p, a, b) => {
   const ux = Math.cos(t), uz = Math.sin(t), cx = mx + p * ux - g * uz, cz = mz + p * uz + g * ux;
   const Q = [[1, 1], [-1, 1], [-1, -1], [1, -1], [0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([s, q]) => hAt(cx + s * a * ux - q * b * uz, cz + s * a * uz + q * b * ux));
   return Math.max(...Q) - Math.min(...Q);
 };
 
-// ── [B71e] 전역 한 번 계산(리뷰 P2 경계 누락): 청크 파일 순서 → 그 청크 학교 동 기록 순서 → 씨앗 169 → 0, 방문 집합 V는 전역(한 운동장 = 한 번)
+// ── 전역 한 번 계산(리뷰 P2 경계 누락): 청크 파일 순서 → 그 청크 학교 동 기록 순서 → 씨앗 169 → 0, 방문 집합 V는 전역(한 운동장 = 한 번)
 //   소유 청크 = 그 운동장에 처음 닿은 학교 동의 청크(학교가 있는 청크는 반드시 manifest 목록,Near 충돌 배열이 있음, 중심 청크가 빈 청크여서 빠지던 것 해소)
 //   반길이: 균일 직사각형 분산 = 반길이²/3 → L = √(3λ₁), λ₁ = (a + d + r)/2 (B71d는 2λ₁로 √2배 과대, 리뷰 P2), H = √(3λ₂) − 3
 //   배치 자리 검사(리뷰 P2 운동장 밖 배치): 런타임 civic-props와 같은 자리(골대 ±(L−4) 양 기둥,조회대 네 모서리,게양대 끝 7.9,철봉 12~14)가
 //   이 운동장 칸(10m 격자 반올림)에 다 들어갈 때까지 L → H(철봉은 −g 쪽이라 H로 함께) 순으로 0.5m씩 줄임 → L ≤ 19 또는 H ≤ 7이면 버림. 런타임 바이트 0
 const r2 = v => Math.round(v * 100) / 100, out = {}, V = new Set(), c10 = v => Math.round(v / 10) * 10;
 let count = 0;
-// [B85] OSM school field rectangles and education sites. Source: data/osm-school-fields.json (ODbL), written by scripts/extract-osm-school-fields.mjs.
+// OSM school field rectangles and education sites. Source: data/osm-school-fields.json (ODbL), written by scripts/extract-osm-school-fields.mjs.
 //   Without the file, the B71e rule runs unchanged and the output is the same bytes. With it:
 //   ① A cover component whose centre falls inside a school field rectangle (10 m margin) takes that field's centre, long axis t,
 //      half-length a and half-width b − 3 as its starting values. The OK zone becomes the component's cells ∪ the field rectangle,
-//      then the same shrink and skip rules apply. If that fails, or the field was already used, the cell-based row (B71e) is used instead.
+// then the same shrink and skip rules apply. If that fails, or the field was already used, the cell-based row is used instead.
 //   ② A component with no school field, and with no school/university/college polygon within 40 m and no such node within 120 m,
 //      is discarded. These are cover 4 next to kindergartens, academies or other education buildings, not school yards.
 //   ③ A school field of at least 1,500 m² that no row hit gets a new row: zone = the field rectangle, school side = the school polygon's centre,
@@ -119,7 +119,7 @@ const FS = OS ? [...OS.fields].sort((p, q) => q[3] * q[4] - p[3] * p[4] || p[0] 
 const fieldAt = (x, z, m) => FS.find(f => inF(f, x, z, m));
 const eduNear = (x, z) => fieldAt(x, z, 25) || OS.edu.some(([x0, z0, x1, z1]) => x > x0 - 40 && x < x1 + 40 && z > z0 - 40 && z < z1 + 40) || OS.eduPts.some(([px, pz]) => Math.hypot(px - x, pz - z) <= 120);
 const used = new Set(), osmN = { aligned: 0, added: 0, dropped: 0 };
-// [B86] Buildings (all kinds) and roads, loaded lazily per chunk (3×3 around the sample point), for the plate clearance check
+// Buildings (all kinds) and roads, loaded lazily per chunk (3×3 around the sample point), for the plate clearance check
 const BLK = new Map(), segD = (x, z, ax, az, bx2, bz2) => { const dx = bx2 - ax, dz = bz2 - az, l = dx * dx + dz * dz, u = l ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l)) : 0; return Math.hypot(x - ax - u * dx, z - az - u * dz); };
 const pip = (x, z, p) => { let c = false; for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) if ((p[i + 1] > z) != (p[j + 1] > z) && x < (p[j] - p[i]) * (z - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) c = !c; return c; };
 const blkOf = k => {
@@ -144,7 +144,7 @@ const blocked = (x, z) => {
 const mk = (cx, cz, t, L, H, Yon, bx, bz) => {
   const ux = Math.cos(t), uz = Math.sin(t), s = (bz - cz) * ux > (bx - cx) * uz ? 1 : -1;
   const on = (p, k) => Yon(cx + p * ux - k * uz, cz + p * uz + k * ux);
-  // [B86] The plate rectangle (L + 3) × (H + 3), the area school-yard.glb covers at runtime, must not hold a building or road:
+  // The plate rectangle (L + 3) × (H + 3), the area school-yard.glb covers at runtime, must not hold a building or road:
   //   9×5 samples must all be clear of footprint + 1 m and road half-width + 0.5 m. If not, shrink the longer side (relative to 19 / 7) by 0.5 m
   //   and recheck the goal and platform positions. If it gets below L 19 or H 7, drop the row.
   for (;;) {
@@ -156,7 +156,7 @@ const mk = (cx, cz, t, L, H, Yon, bx, bz) => {
     if (ok) break;
     if (L - 19 >= H - 7) L -= .5; else H -= .5;
   }
-  // [B89] Fit the row to the flat ground, so the school-yard plate (bake-school-yard, ground range ≤ 0.3 m) can cover it with the goals, platform and stand on it.
+  // Fit the row to the flat ground, so the school-yard plate (bake-school-yard, ground range ≤ 0.3 m) can cover it with the goals, platform and stand on it.
   //   Same test as bake-school-yard: runtime heightAt on a 5 m grid over the (L + 3) × (H + 3) rectangle, edges and corners included.
   //   If the range is above 0.3 m, move one side in by 0.5 m at a time (the side nearest the sample farthest from the median); the centre may shift.
   //   Stop at L 19.5 or H 7.5 (regress guards L > 19, H > 7). If no fit is found, or the equipment positions of the fitted row leave the OK zone, keep the row as it was.
@@ -180,7 +180,7 @@ const mk = (cx, cz, t, L, H, Yon, bx, bz) => {
     }
   }
   const row = [r2(cx), r2(cz), Math.round(t * 1e5) / 1e5, r2(L), r2(s * H)];
-  // [B74] 6th value = skip bits (omitted when 0). Bit 1: no assembly platform (B73: ground range > 0.6 m).
+  // 6th value = skip bits (omitted when 0). Bit 1: no assembly platform (B73: ground range > 0.6 m).
   //   Bit 2: no stand ([B76b] ground range > 0.3 m, or any of its four corners outside this playground's cells).
   //   At 0.3 m, top step (highest ground + 1.6) − lowest ground ≤ 1.9 m, under the 2 m rooftop-landing record.
   const skip = (rangeAt(row, 0, 3, 1.5) > .6) | (rangeAt(row, -10, 5, 1.2) > .3 || ![-15, -5].every(p => on(p, s * H - 1.2) && on(p, s * H + 1.2))) << 1;

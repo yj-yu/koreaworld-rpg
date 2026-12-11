@@ -85,7 +85,7 @@ for (const [ck, list] of byCk) {
       const o = 48 + k * 28, id = ib.readUInt16LE(o + 24), bi = ib.readUInt16LE(o + 26);
       if (want.has(bi)) {
         instDropped++; instBytes += 28;
-        // 잔여(ARCH-7) 아키타입 기록은 activatedAdditional 로 세므로 같이 줄인다
+        // 잔여 아키타입 기록은 activatedAdditional 로 세므로 같이 줄인다
         //   (활성 합계: 21~30 activation.additional, 31~38 tallCoverage.activated, 39~ compoundCoverage.activated, 31~ safetyAccepted)
         if (residual.has(id)) {
           const a = residual.get(id); a.activatedAdditional--;

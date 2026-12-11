@@ -1,4 +1,4 @@
-// 서울시 버스 노선,배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동 (T23)
+// 서울시 버스 노선,배차 기반 AI 시내버스 + 도로 그래프 기반 AI 차량 및 신호등 연동
 import * as THREE from '../three-ns.js';
 import { InstancedBufferAttribute } from 'three';
 import { parkedGeometry, loadTrafficPack as _loadTrafficPack } from '../fleet/models.js';

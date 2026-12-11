@@ -439,7 +439,7 @@ await test('6d. 24h activity scheduler reacts to rain and festival interventions
 });
 
 // ---------------------------------------------------------------------------
-// 7. Phase 3: Demographic-Spatiotemporal Spawn Rules & Emergent Social Sim
+// 7.: Demographic-Spatiotemporal Spawn Rules & Emergent Social Sim
 // ---------------------------------------------------------------------------
 await test('7a. All Phase 3 social dialogue templates (L0..L3) achieve strict HVR = 0.0%', () => {
   const T = getNpcTemplates();
@@ -665,7 +665,7 @@ await test('8b. eval-npc-grounding.mjs produces valid 4-experiment 5-seed benchm
 });
 
 // ---------------------------------------------------------------------------
-// 9. Wave 4: 9-Archetype Quaternius Korean Character Pack & Multi-Gen Roster
+// 9.: 9-Archetype Quaternius Korean Character Pack & Multi-Gen Roster
 // ---------------------------------------------------------------------------
 await test('9a. All 9 public/models/citizens/kr-*.glb, walk-bones.bin & manifest.json pass GLB, TEXCOORD_0 bone, budget, SHA-256 & CC0 checks', () => {
   const packManifestPath = path.join(ROOT, 'public/models/citizens/manifest.json');
@@ -844,7 +844,7 @@ await test('10. NPK 5-column lifestyle extraction (125/125), zero-truncation bio
 });
 
 // ---------------------------------------------------------------------------
-// 11. Wave 10: Zero-Skate Archetype Cadence, District/TOD Crowd Rhythm & Quiet Greetings
+// 11.: Zero-Skate Archetype Cadence, District/TOD Crowd Rhythm & Quiet Greetings
 // ---------------------------------------------------------------------------
 await test('11a. ARCHETYPE_CADENCE & stepWalkPhase enforce 9-archetype cadence differentiation & zero-skate stride proportionality', () => {
   const expectedIds = [

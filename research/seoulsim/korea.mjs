@@ -74,7 +74,7 @@ export function runKorea(opt = {}, kt = loadKoreaTargets(), tg = loadDemographyT
   const AS = provinceAgeSex(kt), popP = AS.map(([m, f]) => m.reduce((a, b) => a + b, 0) + f.reduce((a, b) => a + b, 0));
   const total = popP.reduce((a, b) => a + b, 0), N0 = opt.agents ?? 400000, scale = total / N0;
   const nat = new Float64Array(105); AS.forEach(([m, f]) => { for (let a = 0; a < 105; a++) nat[a] += (m[a] + f[a]) / total; });
-  // band multipliers: the fitted life table reproduces e0, e60 and S80 but not the shape of young adult deaths, so each
+  // band multipliers: the fitted life table reproduces e0, e60 and but not the shape of young adult deaths, so each
   // 10 year band is scaled to the measured 2024 national death rate under the starting age shape (first year fit)
   const bm = AGE10.map(([a0, a1], k) => { let s = 0, q = 0; for (let a = a0; a <= Math.min(104, a1); a++) { s += nat[a]; q += nat[a] * (life[0].q[a] + life[1].q[a]) / 2; } return kt.deaths2024.nationalAgeRatePer100k.rate[k] / 1e5 / (q / s); });
   const shapes = AS.map(([m, f]) => cdfOf([...m, ...f]));

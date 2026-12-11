@@ -1,4 +1,4 @@
-// [A16] 전쟁기념관 ([JS-DIET-8] 스펙 박스 테이블 이관)
+// 전쟁기념관 ([JS-DIET-8] 스펙 박스 테이블 이관)
 import { WAR_MEMORIAL_SPEC, localFrame, WATER_UV } from '../index.js';
 
 export function buildWarMemorial(A) {

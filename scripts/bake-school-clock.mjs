@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * bake-school-clock.mjs, [BLDG-A52] 학교 운동장 시계탑(school-clock-tower.glb, gpu-a asset3d s1 후보, Apache-2.0, TRELLIS 생성)을
+ * bake-school-clock.mjs, 학교 운동장 시계탑(school-clock-tower.glb, gpu-a asset3d s1 후보, Apache-2.0, TRELLIS 생성)을
  *   운동장 표(manifest.playgrounds, build-playgrounds.mjs, civic-props B71~B74와 같은 표)에서 자리를 정해 public/chunks/bake.json에 굽는다.
  *
  * estimated: true, 절차적 추정. 실제 시계탑 위치 데이터 없음(한국 초,중,고 운동장 조회대 옆 시계탑이 흔하다는 관찰 수준).

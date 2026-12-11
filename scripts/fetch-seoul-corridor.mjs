@@ -1,8 +1,8 @@
-// 서울 멀티-자치구 확장 수집기 (T09: 5개 구 한강 코리더 또는 25개 구 전체 OSM/지형/상가 일괄 확장)
+// 서울 멀티-자치구 확장 수집기 (: 5개 구 한강 코리더 또는 25개 구 전체 OSM/지형/상가 일괄 확장)
 // 사용: node scripts/fetch-seoul-corridor.mjs [--districts=관악구,동작구,서초구,용산구,영등포구] [--all]
 import fs from 'node:fs';
 import { SEOUL_DISTRICTS } from '../src/districts.js';
-import './lib/world-static.mjs'; // [JS-DIET-3] SEOUL_DISTRICTS ← public/data/world-static.json
+import './lib/world-static.mjs'; // SEOUL_DISTRICTS ← public/data/world-static.json
 
 const arg = (name, def) => {
   const f = process.argv.find(a => a.startsWith(`--${name}=`));

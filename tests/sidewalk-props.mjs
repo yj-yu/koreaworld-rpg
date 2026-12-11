@@ -1,6 +1,6 @@
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
 import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
-// R04 보도 거리 소품 회귀 테스트, 보도 안착, 차도/건물 침범 0건, 교차로 코너 배치, 시설 이격, Draw Call 3, dispose
+// 보도 거리 소품 회귀 테스트, 보도 안착, 차도/건물 침범 0건, 교차로 코너 배치, 시설 이격, Draw Call 3, dispose
 // 사용: node tests/sidewalk-props.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -178,7 +178,7 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
   assert.ok(stationsWithProps >= 30, `only ${stationsWithProps}/${stations.length} stations got sidewalk props`);
   console.log(`[PASS] R04 sidewalk props real chunks: ${stationsWithProps}/${stations.length}역 반경 200m, ${KINDS.map(k => `${k} ${totals[k]}`).join(', ')}, 차도,건물 침범 0건`);
 
-  // Wave 24: 대학로(양측 보도) + 서울 주요 가로수길(c1~c3) 회귀 + 차도(>=0.55m),건물(>=1.8m),교량,랜드마크,광장 침범 0건
+  // 대학로(양측 보도) + 서울 주요 가로수길(c1~c3) 회귀 + 차도(>=0.55m),건물(>=1.8m),교량,랜드마크,광장 침범 0건
   const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
   const toX = lo => (lo - lon) * kx, toZ = la => (lat - la) * kz;
   const OV = decodeTerrainOverview(ab(`public/${manifest.terrain.overview}`));
@@ -292,7 +292,7 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
     for (const t of real) assert.equal(t.k, streetTrees.at(t.x, t.z) - 1, `${name}: tree kind must follow street tree grid`);
     assert.ok(real.length <= trees.length, `${name}: real grid can only remove trees`);
     realSummary.push(`${name}=${real.length}/${trees.length}[${[0, 1, 2].map(k => real.filter(t => t.k === k).length).join(',')}]`);
-    // R04 placeSidewalkProps도 대학로 양측 보도에 가로수 배치 확인
+    // placeSidewalkProps도 대학로 양측 보도에 가로수 배치 확인
     if (name.startsWith('Daehak-ro')) {
       const r04 = placeSidewalkProps({
         roads: ways, cx: x, cz: z, R: 120, heightAt: () => 0, coverAt: () => 0,

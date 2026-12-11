@@ -1,4 +1,4 @@
-// [A15] 국립중앙박물관 ([JS-DIET-8] 스펙 테이블 이관)
+// 국립중앙박물관 ([JS-DIET-8] 스펙 테이블 이관)
 import { NMK_SPEC, localFrame, WATER_UV } from '../index.js';
 
 export function buildNationalMuseum(A) {

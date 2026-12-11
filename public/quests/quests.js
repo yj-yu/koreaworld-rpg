@@ -1,4 +1,4 @@
-// T25 RPG 핵심 루프: 25개 구 탐험 도감, 택시/배달/버스 직업 퀘스트, 사진 미션, S-Map 타임머신
+// RPG 핵심 루프: 25개 구 탐험 도감, 택시/배달/버스 직업 퀘스트, 사진 미션, S-Map 타임머신
 // 원래 src/quests/index.js
 // Vite 번들 밖 모듈(public/phone, public/interact와 같은 방식): 처음 쓸 때 한 번 받는다. 번들 함수와 three.js는 lazy-entry가 globalThis.__koopLib로 넘겨 준다.
 const { THREE, mergeGeometries, Dist, fmt, colGeo, mkEl, ldJ, svJ, getSh } = globalThis.__koopLib;

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// [FUN-03] 25개 자치구별 최고층 기본(청크) 건물 표 → public/data/roof-records.json
+// 25개 자치구별 최고층 기본(청크) 건물 표 → public/data/roof-records.json
 // 형식: { "강남구": [h, cx, cz], ... } (h=청크 데이터 건물 높이 m, cx/cz=풋프린트 꼭짓점 평균 월드 좌표)
 // 사용: node scripts/build-roof-records.mjs  (청크 재생성 후 다시 실행)
 import fs from 'node:fs';

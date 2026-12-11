@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
- * bake-bike-parks.mjs, [BLDG-C103] 따릉이 대여소(13),공원 정자(14),벤치 가로등(15),한강공원 난간,파고라,매점(28,29,30)을
- *   빌드 단계에서 배치(A48 bake 형식 행). 판정은 옛 런타임 src/props/rooftop-props.js rebuild(R06,R10,R14 구간)를 그대로 옮긴 것.
+ * bake-bike-parks.mjs, 따릉이 대여소(13),공원 정자(14),벤치 가로등(15),한강공원 난간,파고라,매점(28,29,30)을
+ * 빌드 단계에서 배치(A48 bake 형식 행). 판정은 옛 런타임 src/props/rooftop-props.js rebuild(,R14 구간)를 그대로 옮긴 것.
  *   입력: public/data/{subway-stations,ddareungi-parks,seoul-parks,hanriver-parks}.json + 청크(워커 Near 결과의 충돌체,도로 조각) + DEM(heightAt,cover).
- *   출력: public/chunks/bake.json(A50, bake-props bakeSlot, 슬롯마다 그 슬롯 행만 교체, 0.1m). 런타임은 rebuild 끝에 400m 안 행을 put만, 대여소 자리는 far(bikes) 간격 판정에도 씀.
+ * 출력: public/chunks/bake.json(, bake-props bakeSlot, 슬롯마다 그 슬롯 행만 교체, 0.1m). 런타임은 rebuild 끝에 400m 안 행을 put만, 대여소 자리는 far(bikes) 간격 판정에도 씀.
  * 사용: node scripts/bake-bike-parks.mjs [--check]
  * 옛 런타임과 다른 점(절차적 추정 그대로, BLDG-C103):
  *   - 대여소 탐욕 배치(36m 간격)를 플레이어 주변 320m가 아니라 전체 앵커 순서(지하철역 → 따릉이 공원)로 한 번, 위치가 플레이어 위치에 따라 바뀌지 않음
@@ -32,7 +32,7 @@ self.onmessage({ data: { type: 'init', grid: man.grid, overview: OV, roofPalette
 const demF = (tx, tz) => { const t = path.join(ROOT, 'public', man.terrain.template.replace('{tx}', tx).replace('{tz}', tz)); return fs.existsSync(t) ? ab(t) : null; };
 const { ChunkCollider, pointInPoly } = await import(P('src/streamer.js'));
 const coll = new ChunkCollider(), segs = [], ways = new Map(), done = new Set();
-// [BLDG-C109] 렌더된 지면: 워커 Near road 버퍼(차도,보도 리본,연석)의 윗면 삼각형(|ny| > 0.7) 최고 y, 4m 격자. 없으면 DEM heightAt(지형 메시)
+// 렌더된 지면: 워커 Near road 버퍼(차도,보도 리본,연석)의 윗면 삼각형(|ny| > 0.7) 최고 y, 4m 격자. 없으면 DEM heightAt(지형 메시)
 const SG = new Map();
 const indexSurf = r => {
   if (!r?.pos) return;
@@ -136,7 +136,7 @@ const SNAP_REAL = 30; // 실측 대여소는 점에서 30 m 안 보도에만 둔
 // 옛 런타임 avoid(9.5m): 버스 정류장(bus-stops) + 지하철 지상 출구(seoul-metro-network InstancedMesh들) 중 플레이어 400m 안
 const AVOID = !process.argv.includes('--no-avoid');
 const THREE = await import(P('src/three-ns.js'));
-// [BLDG-A5co,A5cp] subway.js의 CSS import,모듈 첫 줄 fetch('data/subway-meta.json')는 scripts/lib/node-shim.mjs가 받음(bake-props.mjs가 import)
+// subway.js의 CSS import,모듈 첫 줄 fetch('data/subway-meta.json')는 scripts/lib/node-shim.mjs가 받음(bake-props.mjs가 import)
 const { createSubwaySystem } = await import(P('src/subway.js'));
 const { stopAnchors, placeBusStops } = await import(P('src/props/bus-stop-placement.js'));
 const { placeStreetlights, createStreetlightPlacementScratch } = await import(P('src/props/streetlight-placement.js'));
@@ -170,7 +170,7 @@ const avoidAt = (px, pz) => {
   return [...stops.map(p => [p.x, p.z]), ...metro].filter(([x, z]) => d2(x, z, px, pz) < 160000);
 };
 
-// R06: 따릉이 대여소 (지하철역 출구 + 공원 진입로 보도 스냅)
+// 따릉이 대여소 (지하철역 출구 + 공원 진입로 보도 스냅)
 const bikes = [];
 for (const [ax, az, isPark] of bAnc) {
   const real = isPark === 2;
@@ -191,7 +191,7 @@ for (const [ax, az, isPark] of bAnc) {
           if (!far(avoid, cx, cz, 9.5) || !far(bikes, cx, cz, real ? 24 : 36) || (real && d2(cx, cz, ax, az) > SNAP_REAL * SNAP_REAL)) continue;
           const y0 = spanH(bikePts(cx, cz, tx, tz, nx, nz), .32, .45);
           const gy = y0 != null && groundOf(bikePts(cx, cz, tx, tz, nx, nz));
-          if (gy != null && gy !== false) { row(13, cx, gy, cz, Math.atan2(-nx, -nz)); // [BLDG-C109] 옛 y0 + SW_Y(차로 등급별 보도 높이 0.46~0.5, 실제 보도 윗면보다 약 0.25m 높고, 보도 없는 곳도 들어 올려 56개 중 51개가 0.15m 넘게 뜸)
+          if (gy != null && gy !== false) { row(13, cx, gy, cz, Math.atan2(-nx, -nz)); // 옛 y0 + SW_Y(차로 등급별 보도 높이 0.46~0.5, 실제 보도 윗면보다 약 0.25m 높고, 보도 없는 곳도 들어 올려 56개 중 51개가 0.15m 넘게 뜸)
             bikes.push([cx, cz]); ok = 1; break; }
         }
         if (ok) break;
@@ -206,14 +206,14 @@ for (const [ax, az, isPark] of bAnc) {
   }
 }
 
-// R10: 공원 정자,벤치 가로등
+// 공원 정자,벤치 가로등
 for (const k of J('seoul-parks.json')) {
   const P3 = a => a.map(([la, lo, y]) => [toX(lo), toZ(la), y]);
   for (const [x, z, yaw] of P3(k.p)) { need(x, z, 120); const y0 = spanH(PAV_PTS.map(([u, v]) => [x + u, z + v]), 1.5, .75); if (y0 != null) row(14, x, y0, z, yaw); }
   for (const [x, z, yaw] of P3(k.b)) { need(x, z, 120); const c = Math.cos(yaw), s = Math.sin(yaw), y0 = spanH([[x, z], [x + c * 1.5, z - s * 1.5], [x - c * 1.5, z + s * 1.5]], 1.0, .55); if (y0 != null) row(15, x, y0, z, yaw); }
 }
 
-// R14: 한강공원 수변 소품 (안전난간,그늘막 파고라,라면 매점)
+// 한강공원 수변 소품 (안전난간,그늘막 파고라,라면 매점)
 for (const k of J('hanriver-parks.json')) [k.r, k.g, k.k].forEach((grp, gi) => {
   const [sl, hw, hd] = HR[gi];
   for (const [la, lo, yaw] of grp) {
@@ -227,7 +227,7 @@ for (const k of J('hanriver-parks.json')) [k.r, k.g, k.k].forEach((grp, gi) => {
 // 한강공원 실제 편의점(scripts/lib/hangang-stores.mjs, Overture places): 15 m 안 추정 매점 대신
 { const { hangangStoreRows, mergeStores } = await import('./lib/hangang-stores.mjs'); rows[30] = mergeStores(rows[30] || [], hangangStoreRows(console.log)); }
 
-// [BLDG-B98] apartment-yard benches (15) and pavilions (14) at OSM points, scripts/lib/apt-yards.mjs (bldg-civic); rows within 3 m (bench) / 6 m (pavilion)
+// apartment-yard benches (15) and pavilions (14) at OSM points, scripts/lib/apt-yards.mjs (bldg-civic); rows within 3 m (bench) / 6 m (pavilion)
 //   of a park row above are dropped. Skipped with --no-apt (comparison).
 if (!process.argv.includes('--no-apt')) {
   const { aptYardRows } = await import('./lib/apt-yards.mjs');

@@ -1,4 +1,4 @@
-// S-Map 실시간 서울 기상, 미세먼지, 강우/강설 & 한강,산악 바람길 시각화 시스템 (T19)
+// S-Map 실시간 서울 기상, 미세먼지, 강우/강설 & 한강,산악 바람길 시각화 시스템
 import * as THREE from './three-ns.js';
 import { SEOUL_ORIGIN } from './districts.js';
 

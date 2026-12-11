@@ -1,5 +1,5 @@
-// R06 따릉이(서울 공공자전거) 대여소, 지하철역 출구 50곳, 한강공원 진입로 보도 스냅, 추가 Draw Call ≤ 2
-//  1) racks : 거치대(은회색 몸체 + 녹색 캡 + 잠금 암 + 상태 LED) + 대여소 표지(녹색 패널), R04 aType/aPart 퇴화 삼각형 분기 1 Draw Call
+// 따릉이(서울 공공자전거) 대여소, 지하철역 출구 50곳, 한강공원 진입로 보도 스냅, 추가 Draw Call ≤ 2
+// 1) racks : 거치대(은회색 몸체 + 녹색 캡 + 잠금 암 + 상태 LED) + 대여소 표지(녹색 패널), aType/aPart 퇴화 삼각형 분기 1 Draw Call
 //  2) bikes : 녹색 자전거(스텝스루 프레임, 24" 바퀴 + 절차 스포크, 녹색 펜더/체인가드/앞 바구니, 전조등/후미 반사기) 1 Draw Call
 // 노을/야간: 거치대 LED, 표지 패널, 전조등/반사기 발광(R04 재귀반사 kind 1 공유). 외부 텍스처/GLB 0 B, 그림자 투사 0.
 // 형상 치수는 공공자전거 일반형(바퀴 24", 전장 ~1.75m) 참고 예시값. 배치는 ./ddareungi-placement.js (three.js 비의존).
@@ -11,7 +11,7 @@ import { PAVILION_EAVE } from './park-props-placement.js';
 
 export { placeDdareungi };
 
-// R04 재질 분기: 0 기본, 1 발광, 2 바구니 망
+// 재질 분기: 0 기본, 1 발광, 2 바구니 망
 const K = { glow: 1, mesh: 2 };
 const MAX = { docks: 420, bikes: 420, signs: 60 };
 const GREEN = [0.05, 0.42, 0.2], SILVER = [0.72, 0.74, 0.74], BLACK = [0.03, 0.03, 0.03];
@@ -94,7 +94,7 @@ export function createDdareungi({
   const isBlocked = makeBlocker(manifest, streamer, coll, 0.3);
   let placed = { docks: [], bikes: [], signs: [], stations: 0 }, disposed = false;
 
-  // R04 소품(볼라드,소화전,가로수 보호판,방호울타리) 발자국 회피
+  // 소품(볼라드,소화전,가로수 보호판,방호울타리) 발자국 회피
   function propAvoid() {
     const p = sidewalkProps?.placed, out = [];
     const park = parkProps?.placed;

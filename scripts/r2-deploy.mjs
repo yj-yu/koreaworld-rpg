@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Cloudflare R2 분리 배포 자동화 스크립트 (T27)
+// Cloudflare R2 분리 배포 자동화 스크립트
 // public/{chunks,avatar-assets,textures,zones,snu} 정적 자산을 SHA-256 차분 비교 후 R2 버킷에 증분 업로드.
 // 사용:
 //   node scripts/r2-deploy.mjs --dry-run

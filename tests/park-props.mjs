@@ -1,6 +1,6 @@
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
 import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
-// R05 공원 조경 소품 회귀 테스트, 공원 내부 한정, 산책로/차도/건물 침범 0건, 지형 밀착, 수간 회피, Draw Call 3, TOD, dispose
+// 공원 조경 소품 회귀 테스트, 공원 내부 한정, 산책로/차도/건물 침범 0건, 지형 밀착, 수간 회피, Draw Call 3, TOD, dispose
 // 사용: node tests/park-props.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

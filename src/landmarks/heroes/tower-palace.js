@@ -1,4 +1,4 @@
-// [A21] 도곡 타워팰리스 3차 G동 (강남구 도곡동, 69층 264m, 3날개 Y형 트레포일 초고층 주거타워 + 테이퍼 계단식 크라운 + 수직 메탈 챔퍼 핀 + 야간 크라운 조명, 4버킷 공유)
+// 도곡 타워팰리스 3차 G동 (강남구 도곡동, 69층 264m, 3날개 Y형 트레포일 초고층 주거타워 + 테이퍼 계단식 크라운 + 수직 메탈 챔퍼 핀 + 야간 크라운 조명, 4버킷 공유)
 import { TOWER_PALACE_SPEC, localFrame } from '../index.js';
 
 export function buildTowerPalace(A) {

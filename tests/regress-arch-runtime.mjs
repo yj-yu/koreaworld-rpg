@@ -74,7 +74,7 @@ try {
   assert.ok(coll.roofAt(85, 24, 12) > 8, 'gable roof keeps its slope height');
   assert.ok(mixed.coll.some(b => b.ledge && b.x0 >= 99), 'balcony collision entries survive');
 
-  // [ARCH-QA5] the worker reports the source roof colour of every omitted shell (6-bit sRGB per channel)
+  // the worker reports the source roof colour of every omitted shell (6-bit sRGB per channel)
   assert.deepEqual(mixed.archRoof.filter((_, i) => !(i & 1)), [0]);
   assert.ok(mixed.archRoof[1] > 0 && mixed.archRoof[1] < 2 ** 18);
   const instances = prepared.drop(mixed.archVeto, mixed.archRoof);

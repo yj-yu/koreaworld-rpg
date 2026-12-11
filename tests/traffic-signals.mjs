@@ -1,4 +1,4 @@
-// Wave 30 Real Seoul Traffic Signals & 4-Phase Controller Verification Suite
+// Real Seoul Traffic Signals & 4-Phase Controller Verification Suite
 // Usage: node tests/traffic-signals.mjs
 
 import assert from 'node:assert/strict';

@@ -36,7 +36,7 @@ function files(dir, extensions) {
 
 // Fetch entry points, including imports of shared URL constants. The only archived reader
 // is world.js: its monolithic source is generated into data/, outside public/.
-// [BLDG-C103] 빌드 단계 소비자: 이 데이터는 런타임이 받지 않고 빌드 스크립트가 읽어 chunks/bake.json 행으로 구움(따릉이 대여소,공원,한강공원)
+// 빌드 단계 소비자: 이 데이터는 런타임이 받지 않고 빌드 스크립트가 읽어 chunks/bake.json 행으로 구움(따릉이 대여소,공원,한강공원)
 const buildConsumers = {
   'ddareungi-parks.json': ['scripts/bake-bike-parks.mjs'],
   'hanriver-parks.json': ['scripts/bake-bike-parks.mjs'],
@@ -122,7 +122,7 @@ const consumers = {
   'seoul-streams.json': ['src/props/rooftop-props.js'],
   'streamer-shaders.json': ['src/seoul-boot.js'],
   'subway-meta.json': ['src/subway.js'],
-  'subway-stations.json': ['src/main.js'], // [BLDG-C107] rooftop-props 역 소품은 빌드 단계(scripts/bake-street-props.mjs)로
+  'subway-stations.json': ['src/main.js'], // rooftop-props 역 소품은 빌드 단계(scripts/bake-street-props.mjs)로
   'tower-names.json': ['public/props-ext/sign-extras.js'],
   'power-lines.json': ['public/props-ext/power-lines.js'],
   'bus-boards.json': ['public/props-ext/bus-boards.js'],
@@ -350,7 +350,7 @@ for (const [name, ref] of Object.entries(archive.chunks).sort(([, a], [, b]) => 
   for (let offset = 48; offset < instance.length; offset += 28) {
     const id = instance.readUInt16LE(offset + 24), building = instance.readUInt16LE(offset + 26);
     assert.ok(building > previous && building < count && ids.has(id), name);
-    // ARCH-7 appends residual IDs to arch-inst without rewriting the original clustering archive.
+    // appends residual IDs to arch-inst without rewriting the original clustering archive.
     if (residualCounts.has(id)) residualCounts.set(id, residualCounts.get(id) + 1);
     else assert.equal(assignments[ref.offset + building], id, name);
     previous = building;
@@ -442,7 +442,7 @@ try {
   const pool = createArchPool({ mats: {}, assetUrl: path => path });
   const raw = Uint8Array.from(chunk).buffer;
   const valid = await pool.prep({ tx, tz }, raw);
-  assert.equal(valid.inst.length, instance.readUInt16LE(12) * 14); // [ARCH-QA5] + 원본 지붕색, 기단 낙차
+  assert.equal(valid.inst.length, instance.readUInt16LE(12) * 14); // + 원본 지붕색, 기단 낙차
   assert.notDeepEqual([...valid.inst.subarray(9, 12)], [Math.fround(.7), Math.fround(.7), Math.fround(.68)]);
   for (const [offset, value] of [[4, 1], [6, 46], [14, instance.readUInt16LE(14) + 1], [74, 65535], [102, instance.readUInt16LE(74)]]) {
     response = Buffer.from(instance);
@@ -459,8 +459,8 @@ try {
     if (url === 'data/seoul-streams.json') return Response.json(seoulStreams);
     if (url === 'data/seoul-markets.json') return Response.json(seoulMarkets);
     if (url === 'data/seoul-community-props.json') return Response.json(seoulCommunity);
-    // [BLDG-C103] 대여소는 빌드 단계 배치, 런타임은 chunks/bake.json 행([slot 13, x, y, z, yaw])을 넣기만 함
-    // [BLDG-A51] 행은 1km 타일로: 행 있는 타일 키 목록(chunks/bake-tiles.json) → bake_0_0.json
+    // 대여소는 빌드 단계 배치, 런타임은 chunks/bake.json 행([slot 13, x, y, z, yaw])을 넣기만 함
+    // 행은 1km 타일로: 행 있는 타일 키 목록(chunks/bake-tiles.json) → bake_0_0.json
     if (url.endsWith('chunks/bake-tiles.json')) return Response.json(['0_0']);
     if (url.endsWith('chunks/bake_0_0.json')) return Response.json([[13, 3, 0, 4, 0]]);
     if (url.endsWith('/ddareungi-station.glb')) return new Response(read('public/models/ddareungi-station.glb'));
@@ -473,7 +473,7 @@ try {
   });
   await props.readyPromise;
   props.update(1, { x: 0, z: 0 }, 'noon');
-  await new Promise(r => setTimeout(r, 20)); props.update(1, { x: 0, z: 0 }, 'noon'); // [A51] bake 타일 도착 뒤 다시 rebuild
+  await new Promise(r => setTimeout(r, 20)); props.update(1, { x: 0, z: 0 }, 'noon'); // bake 타일 도착 뒤 다시 rebuild
   assert.ok(scene.getObjectByName('ddareungi-station')?.count > 0, 'bake.json bike rows must seed bike placement');
   const bikeAt = scene.getObjectByName('ddareungi-station').instanceMatrix.array;
   assert.deepEqual([bikeAt[12], bikeAt[14]], [3, 4], 'bike station sits at its bake row');

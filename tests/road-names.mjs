@@ -1,4 +1,4 @@
-// 실제 도로명판 런타임(RNM2) 단위 검사: 파싱, 팔과 나란한 교차 도로 선택, 기초번호 방향, 로마자 표기
+// 실제 도로명판 런타임 단위 검사: 파싱, 팔과 나란한 교차 도로 선택, 기초번호 방향, 로마자 표기
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseRoadNames, pickRoadName, signNumbers } from '../src/traffic/road-names.js';

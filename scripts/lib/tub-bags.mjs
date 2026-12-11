@@ -1,9 +1,9 @@
 /**
- * tub-bags.mjs, [BLDG-B91] Bag piles next to the red rubber tubs of the alley pot groups (B75), as bake rows for the A53 bag models.
- *   Used by scripts/bake-alley-bags.mjs, which bakes them into the same slots (alley-bags-3, alley-bags-2) as the A53 alley piles.
+ * tub-bags.mjs, Bag piles next to the red rubber tubs of the alley pot groups, as bake rows for the bag models.
+ * Used by scripts/bake-alley-bags.mjs, which bakes them into the same slots (alley-bags-3, alley-bags-2) as the alley piles.
  *
  * estimated: true, procedural. There is no data on where bags are put out; this only moves the B75 bags (three identical balls in every
- *   tub group) to the A53 models with varied shape.
+ * tub group) to the models with varied shape.
  * Positions: the runtime pot groups are recomputed here with the runtime code. The chunk worker runs in Node (Near build), and
  *   src/alley-pots.js placePotsSteps gets the same inputs as src/street-props.js chunkJob: own collider, 3×3 roads and building quads
  *   (ChunkCollider.quads, without bx/tank/ledge), road index (pad 0.3), shop strip geometry, road meshes within 12 m (groundIndex), runtime heightAt, terrain-loaded test.
@@ -37,7 +37,7 @@ export async function tubBagRows({ jobs = +(process.env.BAKE_JOBS || Math.min(6,
 }
 
 if (!isMainThread) {
-  await import('./node-shim.mjs'); // [BLDG-A5cp] 훅,fetch 대역은 스레드마다, 워커 안에서도 src/ 모듈보다 먼저
+  await import('./node-shim.mjs'); // 훅,fetch 대역은 스레드마다, 워커 안에서도 src/ 모듈보다 먼저
   const P = f => pathToFileURL(path.join(ROOT, f)).href;
   const man = JSON.parse(fs.readFileSync(path.join(CD, 'manifest.json'), 'utf8'));
   const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };

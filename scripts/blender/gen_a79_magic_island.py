@@ -59,7 +59,7 @@ def to_b(lx, ly, lz):
     return (lx, -lz, ly)
 
 
-# Palette: pastel theme-park facades around the A46 castle's ivory and royal blue
+# Palette: pastel theme-park facades around the castle's ivory and royal blue
 PASTELS = [0xf3d9c4, 0xf6e7b5, 0xd6e8d0, 0xcfe0ef, 0xf1cfd8, 0xe9dcf2, 0xf7f1e6]
 ROOF_COLS = [0x255da8, 0xc8553d, 0x2f8f83, 0x7a4fa0, 0xd9a13b]
 TRIM = 0xf8f4ec

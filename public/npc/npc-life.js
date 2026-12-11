@@ -54,7 +54,7 @@ export async function create({ g, ui, toast, find }) {
         if (tk !== k) pick = (n.uuid.charCodeAt(0) + ~~b[0]) % 7;
         tk = k; tT = 30; th.textContent = '💭 ' + think(c); th.style.opacity = 1; hT = 3;
       }
-      if (hT > 0 && (hT -= dt) <= 0) th.style.opacity = 0; // 3초만 보이고 사라진다 (2026-12-11 사용자 요청)
+      if (hT > 0 && (hT -= dt) <= 0) th.style.opacity = 0; // 3초만 보이고 사라진다
       if (!on || st.mode !== 'walk') { if (ours) { keys.delete('KeyW'); ours = false; } return; }
       const p = st.pos, walk = (x, z) => { st.camYaw = atan2(x - p.x, z - p.z) - PI; if (!ours) { keys.add('KeyW'); ours = true; } }, halt = () => { if (ours) { keys.delete('KeyW'); ours = false; } };
       // 도착한 뒤에는 그 자리 근처(ap.wanR m)를 천천히 돌아다니며 쉬기를 되풀이한다 (가만히 서 있지 않게). 막히면 다른 곳을 고른다.

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Wave 7 Track 3: Elevated Viaduct, Bukak Skyway & Han River Bridge Multi-Level Physics Regression Test
+// Track 3: Elevated Viaduct, Bukak Skyway & Han River Bridge Multi-Level Physics Regression Test
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -222,7 +222,7 @@ console.log(JSON.stringify({
 }, null, 2));
 console.log('[PASS] elevated-roads: viaduct ys export, mesh-vertex <=0.15m match, ramp climbing, deck continuity, underpass & Han double-deck isolation');
 
-// 4) Wave 21 Track 1: pickY 3-tier isolation, Han bridge <-> IC ramp continuity, and AI traffic viaduct riding
+// 4) Track 1: pickY 3-tier isolation, Han bridge <-> IC ramp continuity, and AI traffic viaduct riding
 import * as THREE from 'three';
 import { pickY, segProj, ChunkCollider, initTerrainOverview } from '../src/streamer.js';
 import { bridgeSurfaceAt } from '../src/han-geo.js';

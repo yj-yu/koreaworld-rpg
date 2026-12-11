@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * extract-osm-apt-yards.mjs, [BLDG-B97] Extract playground rectangles and bicycle-parking points from OpenStreetMap
+ * extract-osm-apt-yards.mjs, Extract playground rectangles and bicycle-parking points from OpenStreetMap
  *   into data/osm-apt-yards.json, as input for scripts/bake-apt-yards.mjs.
  *
  * Source: © OpenStreetMap contributors, ODbL 1.0 (Overpass API). Only derived values are stored (rectangle, point;
@@ -17,8 +17,8 @@
  *       folded into [−π/2, π/2)); half-length a ≥ half-width b.
  *   bike: [[x, z], ...]
  *     - amenity=bicycle_parking nodes, and the vertex centroid of amenity=bicycle_parking ways.
- *   bench: [[x, z], ...], [BLDG-B98] amenity=bench nodes.
- *   shelter: [[x, z, k], ...], [BLDG-B98] amenity=shelter nodes; k = 1 shelter_type gazebo|picnic_shelter, 0 no shelter_type
+ * bench: [[x, z], ...], amenity=bench nodes.
+ * shelter: [[x, z, k], ...], amenity=shelter nodes; k = 1 shelter_type gazebo|picnic_shelter, 0 no shelter_type
  *                                         (other types, public_transport, weather_shelter, basic_hut …, are skipped).
  *   World coordinates use the manifest.origin formula (x = (lon − lon0),kx, z = (lat0 − lat),kz).
  */
