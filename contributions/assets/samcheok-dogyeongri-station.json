@@ -1,0 +1,13 @@
+{
+  "id": "samcheok-dogyeongri-station",
+  "kind": "landmark",
+  "name": "Former Dogyeong-ri Station, Samcheok (삼척 구 도경리역)",
+  "files": ["models/heroes/samcheok-dogyeongri-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.115389, 37.4424],
+  "notes": "Original exterior geometry of the former station at 121 Dogyeongbuk-gil, Samcheok. The Korea Heritage Service records a single-story wood structure with cement finish, 102.4 square meters of building area and offset gables on opposite sides (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413202980000&ctptUid=13898859682342301416). The approximate station locator [129.115389, 37.4424] is WGS84 longitude and latitude from https://commons.wikimedia.org/wiki/Category:Dogyeong-ri_Station. Model bounds of 15.36 x 5.69 x 10.43 m in X/Y/Z order are estimates, with local Y-up, base at Y=0 and forecourt toward +Z. Blender renders of the reimported GLB were compared with a forecourt photo (https://commons.wikimedia.org/wiki/File:Dogyeongni_Station.JPG) and the 2019 KHS inspection views (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748262698900097&ctptNo=4413202980000&ctptUid=13898859682342301416). The renders check the low main ridge, staggered entrance and office gables, and the lean-to canopy with braced timber posts and individual stone feet. Window and roof details, surveyed dimensions, local grade, exact footprint center and geographic bearing remain uncertain. Asset remains unplaced. See audit/regional-landmarks/samcheok-dogyeongri-station.md."
+}
