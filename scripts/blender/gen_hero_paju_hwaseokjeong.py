@@ -121,6 +121,12 @@ def structure():
 
 
 def roof():
+    def shoulder_slope_adjustment(u):
+        lower = (1.62 * (SHOULDER - EAVE_Z) - 0.34 * u**8) / (EAVE_Y - GABLE_Y)
+        upper = (0.32 * (RIDGE - SHOULDER) + 0.28 * u**4 - 0.12 * u**8) / GABLE_Y
+        # The tile skin samples three spans on either side of the shoulder.
+        return (upper - lower) / 4
+
     def hip_height(u, t):
         return EAVE_Z + (SHOULDER - EAVE_Z) * t**1.62 + u**8 * (0.46 - 0.34*t)
 
@@ -131,12 +137,14 @@ def roof():
     def main(u, t, side):
         if t <= 0.5:
             s = 2*t
+            ease = shoulder_slope_adjustment(u) * (EAVE_Y - GABLE_Y) * s**2 * (s-1)
             return (u * (EAVE_X + (GABLE_X-EAVE_X)*s),
-                    side * (EAVE_Y + (GABLE_Y-EAVE_Y)*s), hip_height(u, s))
+                    side * (EAVE_Y + (GABLE_Y-EAVE_Y)*s), hip_height(u, s) + ease)
         s = 2*t-1
         lift = (1-s)*0.12*u**8 + s*0.28*u**4
+        ease = -shoulder_slope_adjustment(u) * GABLE_Y * s * (1-s)**2
         return (u*GABLE_X, side*GABLE_Y*(1-s),
-                SHOULDER + (RIDGE-SHOULDER)*(0.32*s+0.68*s**1.7) + lift)
+                SHOULDER + (RIDGE-SHOULDER)*(0.32*s+0.68*s**1.7) + lift + ease)
 
     for sign in (-1, 1):
         def long_slope(u, t):
@@ -163,7 +171,7 @@ def roof():
         mesh("roof", "wood", panel, [face if sign < 0 else face[::-1]])
         for side in (-1, 1):
             tube("roof", "ridge", [main(sign, t/24, side) for t in range(25)], 0.085)
-    tube("roof", "ridge", [main(i/16, 1, 1) for i in range(-16, 17)], 0.102)
+    tube("roof", "ridge", [main(i/15, 1, 1) for i in range(-15, 16)], 0.102)
 
 
 def export():
@@ -203,9 +211,9 @@ def export():
                              export_animations=False)
 
 
-def review(baseline=None):
+def review(baseline=None, roof_baseline=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(baseline or GLB))
+    bpy.ops.import_scene.gltf(filepath=str(roof_baseline or baseline or GLB))
     scene = bpy.context.scene
     obj = next(obj for obj in scene.objects if obj.type == "MESH")
     bounds = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
@@ -230,8 +238,8 @@ def review(baseline=None):
         assert not hit(5, y, 1.8, (-1, 0, 0), 3)
         assert hit(5, y, 0.98, (-1, 0, 0), 3)
     # Raised hip corners at the same fore-aft station as the lower eave center.
-    def roof_height(x):
-        found, location, *_ = scene.ray_cast(graph, (x, -3.44, 7), (0, 0, -1))
+    def roof_height(x, y=-3.44):
+        found, location, *_ = scene.ray_cast(graph, (x, y, 7), (0, 0, -1))
         assert found
         return location.z
 
@@ -270,10 +278,21 @@ def review(baseline=None):
     camera = bpy.context.object
     camera.data.type = "ORTHO"
     scene.camera = camera
-    views = [("eave-frame-baseline" if baseline else "eave-frame-revision",
-              (5, -14, 1.9), (1.9, -2.27, 2.67), 4.4)]
-    if not baseline:
-        views.append(("eave-frame-approach", (8, -24, 3.7), (0, 0, 2.64), 12.8))
+    if baseline:
+        views = [("eave-frame-baseline", (5, -14, 1.9), (1.9, -2.27, 2.67), 4.4)]
+    else:
+        label = "roof-profile-baseline" if roof_baseline else "roof-profile-revision"
+        views = [(label, (8, -24, 3.7), (0, 0, 2.64), 12.8)]
+        if not roof_baseline:
+            views.append(("roof-profile-gable", (14, -11, 5.3), (1.25, 0, 4.1), 8))
+        outer = roof_height(0, -(GABLE_Y + (EAVE_Y - GABLE_Y) / 3))
+        joint = roof_height(0, -GABLE_Y)
+        inner = roof_height(0, -2 * GABLE_Y / 3)
+        lower_slope = (joint - outer) / ((EAVE_Y - GABLE_Y) / 3)
+        upper_slope = (inner - joint) / (GABLE_Y / 3)
+        print(f"Roof shoulder rise per meter: {lower_slope:.3f} below, {upper_slope:.3f} above.")
+        if not roof_baseline:
+            assert abs(lower_slope - upper_slope) < 0.05
     for label, position, target, scale in views:
         camera.location = position
         camera.rotation_euler = (Vector(target)-camera.location).to_track_quat("-Z", "Y").to_euler()
