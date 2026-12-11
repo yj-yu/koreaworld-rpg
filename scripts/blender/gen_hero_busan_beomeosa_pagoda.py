@@ -169,8 +169,10 @@ def roof(base, span, courses, eave, slope, pads, corner_rise):
         profile.append((z, width + course_flare, 0))
         width += run
         profile.append((z, width, 0))
-    # The measured elevations show the eave face widening toward its top.
-    profile[-1] = (z, lower_edge, 0)
+    # The elevations show a small kick at the ends of the lower lip and a
+    # stronger rise along the upper edge. Estimate the lower rise as one
+    # fifth of the surveyed upper rise, fading to zero at the fourth course.
+    profile[-1] = (z, lower_edge, corner_rise / 5)
     z += eave_height
     # A curved interpolation joins the measured eave and upper pad. The
     # photograph shows a shallow pitch at the eave and a steeper upper slope.
