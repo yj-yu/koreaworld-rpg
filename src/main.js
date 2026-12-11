@@ -73,7 +73,9 @@ try {
       return { pts, x0, z0, x1, z1, top: heightAt(cx / n, cz / n) + a[0] + 1, name: a[1] };
     }));
   }
-  spawn = manifest.places.find(p => p.name === UI.st[7]) || { x: 0, z: 0 };
+  // 첫 시작 기본값: 랜덤 시민 빙의 (index.html이 public/data/npc/spawn-pool.json에서 고른 역 출구 앞 보도). 없으면 서울대입구역
+  const bs = window.__bootSpawn = await window.__bootSpawnP?.catch(() => null), bO = manifest.origin, bY = bs && bs.hd * PI / 180;
+  spawn = bs ? { x: (bs.lon - bO.lon) * bO.kx - Ms(bY) * 3.2 - 18, z: (bO.lat - bs.lat) * bO.kz - Mc(bY) * 3.2 - 6 } : manifest.places.find(p => p.name === UI.st[7]) || { x: 0, z: 0 };
   await step(UI.st[2], .72);
   await streamer.ensureInitial(spawn.x + 18, spawn.z + 6, f => setP(.72 + f * .16));
   await step(UI.st[3], .9);
@@ -515,7 +517,8 @@ stBtn.onclick = () => {
   if (pk && Number.isFinite(pk.lat) && Number.isFinite(pk.lon)) {
     const O = manifest.origin;
     void teleport((pk.lon - O.lon) * O.kx, (O.lat - pk.lat) * O.kz).then(() => toast(HP[3] + (pk.label || `${pk.lat.toFixed(4)}, ${pk.lon.toFixed(4)}`)));
-  } else toast(tch() ? UI.tc[4] : T[8]);
+  } else if (window.__bootSpawn) void import(/* @vite-ignore */ new URL('npc/npc-spawn.js', D.baseURI).href).then(m => m.run(window.__game, window.__bootSpawn, toast)).catch(() => {});
+  else toast(tch() ? UI.tc[4] : T[8]);
 };
 
 let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast, deps: { makePerson, makeSuit, camera, keys, teleport: safeTeleport, vehicleModel: id => ensureFleet().then(f => f.model(id)), isAircraft: () => fleet.isAircraft, heightAt, getPerson, setMode, map, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r) } });
