@@ -593,6 +593,7 @@ travel="table")` (or a `travel.TravelTable`; `state_at(..., travel=...)`, `bench
 
 ```bash
 python3 research/nationsim/build_travel.py      # needs numpy + scipy (build only), about 5 min with 8 processes, 6 GB RAM
+python3 research/nationsim/build_travel.py --no-oneway   # the files before one way streets, byte for byte
 ```
 
 Data (all already in the repo, read only, no downloads):
@@ -634,7 +635,22 @@ Method (`roadgraph.py`):
    trips: 2 km zones (window +-3 zones, from a 1 hour limited Dijkstra of all 134k candidate nodes), 4 km zones
    (window +-6) and 16 km zones (all pairs), both from full Dijkstra of one source per 4 km zone (6837), u8 log
    scale. Islands (no road link): ferry estimate 30 min + line route at 30 km/h (ASSUMED).
-6. Subway: station graph per line (OSM links plus the Euclidean minimum spanning tree of each line's stations,
+6. One way streets (default; `--no-oneway` ignores them): the Seoul chunks carry the OSM one way flag per road
+   (`RFLAG_ONEWAY` = 2 in the road flags, travel in the order of the points, the flag the street traffic uses since
+   `manifest.mapOW`): 78k of 9.8M segments, 99.6 percent of the class 0 roads (motorway / trunk, drawn as two
+   carriageways), 84 percent of primary, 40 percent of secondary, 14 percent of tertiary, 6 percent of residential
+   and service roads. The national tiles have no one way data (the road name address map TL_SPRD_MANAGE is used
+   for class and width only; `public/korea/r_*.bin` keeps only the bridge flag) and neither has
+   `public/data/tunnel-roads.json`, so those stay two way. Duplicate segments keep the union of their directions,
+   a snap connector follows the direction of the segment it joins, border, tunnel, expressway access and fragment
+   links are two way. Within a 1 km cell one way is ignored (the cell's pieces form the node); a crossing segment
+   gives a directed node edge per allowed direction, the fastest per direction (632k directed edges for the 317k
+   pairs; 717 pairs are one way, 565 pairs have a different crossing per direction). Nodes that one way gaps trap
+   (no way out or in, 353 nodes, almost all in Seoul) get the reverse of their one way edges (302 edges), so
+   every node stays reachable. Exact times are directed Dijkstra. The run time lookup is unchanged and stays
+   symmetric: the local table takes the larger of both directions and the zone ratios average both directions,
+   so a road trip takes as long as its reverse (`travel.py` unchanged; `tests/test_travel.py` checks symmetry).
+7. Subway: station graph per line (OSM links plus the Euclidean minimum spanning tree of each line's stations,
    because the OSM links have gaps), 32 km/h commercial speed, track 1.15 x straight, 30 s dwell, 3 min wait,
    4 min transfer, 1 min vertical access per end (all ASSUMED); all 307 x 306 station times (u16 s) and the 3
    nearest stations within 2 km of every 250 m cell. Trip = min over the 3 x 3 station pairs of walk + ride + walk.
@@ -653,7 +669,8 @@ Measured 2026-12-11 (same machine as above, GPU shared):
 | | value |
 |---|---|
 | build (8 processes, `build_travel.py`) | 5.0 to 5.5 min wall, 35 CPU min, 5.7 GB peak RSS; byte identical on rebuild (also with 7 processes) |
-| file `data/travel_korea.npz` | 5.15 MB (local table 1.9, zone ratios 1.9, nodes 0.7, sub cell grid 0.4, subway 0.2) |
+| same with one way (measured 2026-12-11, load from other jobs) | 4.6 to 4.8 min wall (graph 20 s, 1 s more for one way), 5.8 GB peak RSS; byte identical on rebuild with 7 processes; `--no-oneway` gives the previous file byte for byte |
+| file `data/travel_korea.npz` | 5.15 MB (local table 1.9, zone ratios 1.9, nodes 0.7, sub cell grid 0.4, subway 0.2); with one way 259 bytes more |
 | numpy, 1M agents, one game day (60 s ticks) | line 4.3 s, table 6.8 s; init 2.3 s / 9.6 s; peak RSS 756 / 839 MB |
 | CUDA, 10M agents, one game day | synced 2.77 s / 3.12 s, no sync 1.07 s / 1.44 s; init 0.8 s / 2.4 s; peak VRAM 2823 / 2850 MB |
 
@@ -661,6 +678,16 @@ Accuracy of the compression (1500 synthetic commutes, table road time vs exact D
 the same access nodes, absolute log error): p50 0.06, p90 0.20 (line model against the same exact times: p50
 0.28, p90 0.67); by distance 0 to 3 km p50 0.01 / p90 0.14, 3 to 8 km 0.06 / 0.21, 8 to 20 km 0.07 / 0.21, 20 to
 70 km 0.06 / 0.19; bias under 2 percent. This measures the table, not reality: the node graph itself is ESTIMATED.
+
+With one way (measured 2026-12-11, 1496 commutes of a 20k population, table against the exact directed time from
+the origin's to the destination's access node, network part only): p50 0.073, p90 0.223, bias 1.2 percent
+(the undirected table against undirected exact times on the same trips: p50 0.071, p90 0.220); by distance 0 to
+3 km 0.014 / 0.144, 3 to 8 km 0.088 / 0.276, 8 to 20 km 0.078 / 0.217, 20 to 70 km 0.071 / 0.212. The exact
+directed times are asymmetric (|log(T(a, b) / T(b, a))| p90 0.066, p99 0.23, 25 percent of the commutes differ by
+more than 1 percent between directions) and 0 / 3.5 / 16 percent longer than undirected (p50 / p90 / p99); the
+symmetric lookup cannot show the direction. Road seconds of random trips of 1.5 to 30 km against the previous
+table: Seoul median +1.9 percent, mean +3.4 percent, p99 +26 percent (65 percent of the trips change); outside
+Seoul 0.8 percent of the trips change (Seoul access nodes on the way).
 
 Spot checks (minutes door to door: line model, road, subway, chosen trip; no congestion):
 
@@ -682,7 +709,8 @@ also go underground between stations); one mode choice rule (faster of road and 
 no car ownership, no buses, no rail outside Seoul (subway data covers the 307 Seoul stations; lines leaving Seoul
 end at the city limit), no KTX; long trips are 10 to 20 percent slower than typical off peak driving (Daejeon 2 h
 50 min door to door against about 2 h) because access is at cell centroids and expressway speeds blend with
-density; the node graph ignores one way streets and turn costs; within a 1 km cell travel is straight to the node
+density; one way streets only in Seoul and only where a road crosses a cell border, the lookup is symmetric (the
+larger or the mean of both directions), no turn costs; within a 1 km cell travel is straight to the node
 centroid; the local table uses the destination cell's main node (a destination sub cell with its own node
 across a river takes the larger of both directions); the subway graph fills link gaps with a spanning tree
 (wrong where a line has a loop or branches); every speed, wait and penalty above is an assumption to calibrate
@@ -744,11 +772,26 @@ Design (`roadpath.py`, numpy only at run time; the reasons are measured below):
    fill, same ASSUMED times, rebuilt at first use with numpy and heapq; straight between stations, pieces of at
    most 500 m), walk on streets from the exit station. Time is split as the table does: walk at the walking speed,
    wait and vertical access held at the entry station, vertical access at the exit, the ride by underground length.
-6. Both A* searches run in an optional compiled helper (`_astar.c`, about 80 lines of C, built once per process
+6. One way streets (`RoadPaths(oneway=True)`, the default, needs the version 2 graph built with one way): a road
+   trip longer than a walk (straight line x 1.3 at least `plans.WALK_MAX_M`, as `plans.trip_duration`) is a
+   vehicle trip. Its coarse route uses the directed edge records (version 2 file: records sorted by ei, ej, dir;
+   dir bit 0 ei to ej, bit 1 ej to ei, bit 2 the record of the undirected graph; a pair whose carriageways cross
+   the border at two points has a record and a midpoint per direction; 317,202 records against 316,637 edges,
+   2.72 MB as before), its street legs the directed cell graph (one way chunk pieces only in their direction).
+   A leg end within 30 m (`SNAP_EDGE_M`) of a one way piece starts at its head or ends at its tail, so the
+   vehicle joins the carriageway that goes its way (the crossing midpoints lie on such pieces). A leg without a
+   legal route inside its cell plus 300 m (one way data gaps, a carriageway whose way back leaves the window: 3
+   to 5 percent of the vehicle legs in central Seoul) takes the route with the least wrong way driving (against
+   the direction at 50 times the cost, `WRONG_WAY_X`), counted in `stats["drive_fallback"]`. Walks, the walks to
+   and from subway stations and `RoadPaths(oneway=False)` use the undirected graphs: the undirected records of
+   the version 2 file are the version 1 edges byte for byte, so these routes and `oneway=False` tiles are byte
+   identical to before (tested against the previous code and file). Turns cost nothing.
+7. Both A* searches run in an optional compiled helper (`_astar.c`, about 80 lines of C, built once per process
    with the system `cc` into a private temporary directory that is removed after loading; nothing is installed;
    `NSIM_ASTAR=py` or no compiler: the pure Python loop). Same heap order, closed set and arithmetic (heuristic
    `sqrt(dx * dx + dz * dz)`, compiled without fast math or contraction), so both give the same routes (tested on
-   random graphs and on the road graphs); the tile bytes with paths are byte identical to the previous version.
+   random graphs, random directed graphs and on the undirected, directed and wrong way road graphs; `_astar.c` is
+   unchanged, the search only follows the adjacency it is given).
 
 Alternatives rejected: a precomputed next hop table (every node towards every 4 km and 16 km zone) would be tens of
 MB to hundreds of MB and still only reach cell centroids; one full road vertex path per trip would need the
@@ -810,7 +853,24 @@ The static bake of 6 x 6 km, 24 hours at 1M (packs, identity block, `--paths`) n
 before (this run; 6.4 s without paths) and holds 3.34 MB against 2.97 MB (gzip 2.38 against 2.28 MB): every
 listed trip has waypoints now.
 
-Limits: one way streets and turns are ignored; cost is length, so expressways are not preferred; underground legs
+Measured 2026-12-11 with one way (1M agents, 3 x 3 tiles at City Hall, identity block, `--paths` with membership,
+compiled A*, one core, machine shared; `oneway=False` / `oneway=True`):
+
+| | noon | 8:00 |
+|---|---:|---:|
+| encode cold | 353 / 384 ms | 663 / 853 ms |
+| same snapshot again (cached) | 17.4 / 18.5 ms | 41.5 / 45.9 ms |
+| records (with waypoints) | 1273 (471) / 1271 (469) | 1088 (1081) / 965 (958) |
+| waypoints per path, bytes per record | 7.7, 48.6 / 7.6, 48.3 | 16.6, 130.7 / 16.8, 131.8 |
+| vehicle legs routed directed, of them without a legal route | 79, 2 | 547, 16 |
+
+At 8:00 the 3 x 3 lists 11 percent fewer agents with one way (the same with `PATH_RING` 5 or 8: vehicle routes
+around City Hall's one way streets put them elsewhere at the snapshot, not a membership miss).
+
+Limits: one way streets only from the Seoul chunks (national roads and tunnels two way), a few percent of the vehicle
+legs drive a short stretch against a one way street (no legal route inside the cell graph), turns cost nothing (no
+turn restrictions or turn penalties: an edge based search would double the state and the C helper); cost is length,
+so expressways are not preferred; underground legs
 are straight between stations (no track geometry), wait and transfer times are the table's assumptions, and the
 subway choice is recomputed on the host from the stored (float32) trip ends, so a trip at the exact tie of road and
 subway could be drawn on the other mode; agents whose route position is more than `PATH_RING` tiles from their
@@ -976,6 +1036,7 @@ concurrently running engine processes; the rejoin under congestion uses plan tim
 | `client/test-ident.mjs`, `tests/fixture_ident.py`, `tests/test_ident.py` | identity block, `agent(id)`, npc-sim naming |
 | `client/test-path.mjs`, `tests/fixture_path.py`, `tests/test_paths.py` | path block, roads, bridges, determinism |
 | `client/test-under.mjs`, `tests/fixture_under.py`, `tests/test_path_tiles.py` | underground block, membership by route position, subway trips, compiled A* = Python, default bytes |
+| `tests/test_oneway.py` | one way streets: a known one way pair, vehicle routes never against the chunk direction, walks undirected, directed A* C = Python, determinism, rebuilds |
 | `client/test-two-players.mjs` | step 3: engine + relay subprocesses, two feed clients see the same NPCs |
 | `client/test-talk.mjs`, `tests/test_talk.py` | step 4: `{"agent": id}` through the relay, `ask(id)`, `nsTalk(id)` |
 | `minds_bridge.py` | step 5: adapter to the mind service (profiles, L1 rounds, L3 answers, per agent overrides in `OverlayEngine`), `run_server.py --minds` |
