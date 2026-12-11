@@ -221,15 +221,15 @@ function placeIntersectionHeads(cx, cz, ang0, spanM, major4Way, clearFn, out = [
   return out;
 }
 
-export function buildRoadGraph(mapRoads, places, zones) {
-  const roads = [], cellTouch = new Map(), nodes = [], nodeGrid = new Map(), edges = [];
+export function buildRoadGraph(mapRoads, places, zones, mapOW) {
+  const roads = [], rOW = [], cellTouch = new Map(), nodes = [], nodeGrid = new Map(), edges = [];
   const pushMap = (m, k, ...v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(...v); };
   const kF = (x, z, s) => cellKey(Mfloor(x / s), Mfloor(z / s)), k4 = (x, z) => cellKey(Mround(x / 4), Mround(z / 4));
-  for (const r of mapRoads || []) if (r[0] <= 4 && r.length >= 6) {
-    roads.push(r);
+  (mapRoads || []).forEach((r, i) => { if (r[0] <= 4 && r.length >= 6) {
+    roads.push(r); rOW.push(mapOW?.[i]);
     const seen = new Set();
     for (let i = 2; i + 1 < r.length; i += 2) { const k = k4(r[i], r[i + 1]); if (!seen.has(k)) { seen.add(k); cellTouch.set(k, (cellTouch.get(k) || 0) + 1); } }
-  }
+  } });
   const nodeAt = (x, z, cls) => {
     const gx = Mround(x / 5), gz = Mround(z / 5);
     let bi = -1, bd = 49;
@@ -245,8 +245,11 @@ export function buildRoadGraph(mapRoads, places, zones) {
   // 우측 통행이라 짝 선이 왼쪽에 오는 방향만 달리고, 차로는 두 선 사이 중앙선(sep/2)부터 바깥 가장자리까지 나눈다.
   const segG = new Map();
   roads.forEach((r, ri) => { if (r[0] <= 3 && r[1] >= 7) for (let i = 2; i + 3 < r.length; i += 2) pushMap(segG, kF((r[i] + r[i + 2]) / 2, (r[i + 1] + r[i + 3]) / 2, 40), ri, i); });
+  // 청크 도로의 OSM 일방 표시(manifest.mapOW: '1' 선 방향, '2' 반대, '0' 양방향)가 있으면 그것을 따르고, 짝 선 거리는
+  // 차로 나눔에만 쓴다(폭의 1.8배까지). 짝이 없는 일방로(ow 1)는 선 중심 폭 w 안에서만 왼쪽 차로를 두어 붙어 그린 반대 차도로 넘어가지 않는다. 표시가 없는 선만 위 추정을 쓴다.
   const oneWay = roads.map((r, ri) => {
-    if (r[0] > 3 || r[1] < 7) return null;
+    const f = rOW[ri], k = f === '1' ? 1 : f === '2' ? -1 : 0;
+    if (f === '0' || r[0] > 3 || (r[1] < 7 && !k)) return k ? [k, 0] : null;
     let n = 0, hit = 0, left = 0, sep = 0;
     for (let i = 2; i + 3 < r.length; i += 2) {
       const mx = (r[i] + r[i + 2]) / 2, mz = (r[i + 1] + r[i + 3]) / 2, l = Mhypot(r[i + 2] - r[i], r[i + 3] - r[i + 1]) || 1, dx = (r[i + 2] - r[i]) / l, dz = (r[i + 3] - r[i + 1]) / l;
@@ -259,12 +262,12 @@ export function buildRoadGraph(mapRoads, places, zones) {
           if (a[q] === ri || o[0] !== r[0]) continue;
           if (Mabs((o[j + 2] - o[j]) * dx + (o[j + 3] - o[j + 1]) * dz) < 0.94 * Mhypot(o[j + 2] - o[j], o[j + 3] - o[j + 1])) continue;
           const p = segProj(mx, mz, o[j], o[j + 1], o[j + 2], o[j + 3]), d = Msqrt(p[3]);
-          if (p[0] > 0 && p[0] < 1 && d > 4 && d < Mmax(r[1], o[1]) && d < bd) { bd = d; side = (p[1] - mx) * -dz + (p[2] - mz) * dx; }
+          if (p[0] > 0 && p[0] < 1 && d > 4 && d < Mmax(r[1], o[1]) * (k ? 1.8 : 1) && d < bd) { bd = d; side = (p[1] - mx) * -dz + (p[2] - mz) * dx; }
         }
       }
       if (bd < Infinity) { hit++; sep += bd; if (side < 0) left++; }
     }
-    return hit >= n * 0.6 ? [left * 2 >= hit ? 1 : -1, sep / hit] : null;
+    return k ? [k, hit >= n * 0.6 ? sep / hit : 0] : hit >= n * 0.6 ? [left * 2 >= hit ? 1 : -1, sep / hit] : null;
   });
   const pushPair = (u, v, cls, w, arr, ow) => {
     if (u === v || arr.length < 4) return;
@@ -276,7 +279,7 @@ export function buildRoadGraph(mapRoads, places, zones) {
       if (ow && ow[0] !== s) continue;
       const e = mkEdge(edges.length, a, b, cls, w, P);
       if (!e) return;
-      e.bridge = h === 1; if (ow) e.sep = ow[1];
+      e.bridge = h === 1; if (ow) ow[1] ? e.sep = ow[1] : e.ow = 1;
       edges.push(e); nodes[e.u][3].push(e.id);
     }
   };
@@ -460,7 +463,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   if (onToast) wanted.setToast(onToast);
   const breakables = createBreakables({ scene, st, onHit: spd => st?.car?.onHit?.(Math.min(6, spd * 0.3)) });
   const lowSpec = !!isLowSpec?.();
-  const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones);
+  const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones, manifest?.mapOW);
   if (TM.help) globalThis.__game?.ui?.addHelp?.(...TM.help);
   const { nodes, edges, lights, busStops, edgeBuckets } = graph, ROAD_SURF_Y = TM.roadY || [];
   const motionFields = Object.fromEntries((TM.motion || []).map((name, i) => [name, { enumerable: true, get() { return this.motion[i]; }, set(v) { this.motion[i] = v; } }]));
@@ -853,17 +856,18 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const curbAt = (A, e, s) => { const f = Mmax(0, Mmin(1, s / e.L)) * (A.length - 1), i = Mmin(A.length - 2, Mfloor(f)); return A.length < 2 ? A[0] : A[i] + (A[i + 1] - A[i]) * (f - i); };
   // s(간선 위 거리)를 주면 그 지점의 실제 차도 폭, 없으면 간선 대표값. 양방향 도로는 지도 선과 그려진 차도 중심이
   // 어긋난 곳이 있어 실제 양쪽 보도 사이 가운데를 중앙선으로 본다.
-  const laneRight = (e, s) => (s >= 0 && e.crA ? curbAt(e.crA, e, s) : e.cr || e.w * 0.5);
+  // 짝 없는 일방로는 청크 도로선(차도 중심)과 3m 안에서 맞춘 선이라 오른쪽도 w/2+1m를 넘지 않는다(합류부 옆 램프까지 재는 것 방지).
+  const laneRight = (e, s) => Mmin(e.ow ? e.w * 0.5 + 1 : 1e9, s >= 0 && e.crA ? curbAt(e.crA, e, s) : e.cr || e.w * 0.5);
   const laneLeft = (e, s) => (s >= 0 && e.clA ? curbAt(e.clA, e, s) : e.cl || e.w * 0.5);
-  const laneSpan = (e, s, L = laneLeft(e, s)) => (e.ys ? -e.w * 0.5 : e.sep ? Mmax(-L, -e.sep * 0.5) : L < 0 ? -L : (laneRight(e, s) - L) * 0.5);
+  const laneSpan = (e, s, L = laneLeft(e, s)) => (e.ys ? -e.w * 0.5 : e.sep || e.ow ? Mmax(-L, -(e.sep || e.w) * 0.5) : L < 0 ? -L : (laneRight(e, s) - L) * 0.5);
   const laneCount = e => (e.ys ? 1 : Mmax(1, Mmin(4, Mround((laneRight(e) - laneSpan(e)) / 3.4))));
-  const laneMin = (e, wid, s) => (e.sep || e.ys ? laneSpan(e, s) : -laneLeft(e, s)) + wid * 0.5 + 0.3;
+  const laneMin = (e, wid, s) => (e.sep || e.ys || e.ow ? laneSpan(e, s) : -laneLeft(e, s)) + wid * 0.5 + 0.3;
   const laneOffset = (e, lane, wid = 1.9, s = -1) => {
     const a = laneSpan(e, s), b = s < 0 ? laneRight(e, s) : Mmin(laneRight(e, Mmax(0, s - 5)), laneRight(e, s), laneRight(e, s + 5)), h = wid * 0.5 + 0.3, n0 = laneCount(e);
     // 차도가 좁아지는 곳은 차로 수를 줄여(바깥 차로가 안쪽으로 합류) 나란히 겹치지 않는다.
     const n = s >= 0 && n0 > 1 ? Mmax(1, Mmin(n0, Mfloor((b - a) / 3))) : n0;
     lane = Mmin(lane, n - 1);
-    const o = e.ys ? Mmin(3.1, Mmax(0.8, e.w * (e.w < 9 ? 0.15 : 0.22))) : n === 1 && !e.sep ? a + Mmin(3.1, Mmax(0.8, (b - a) * 0.44)) : a + (b - a) * (lane + 0.5) / n;
+    const o = e.ys ? Mmin(3.1, Mmax(0.8, e.w * (e.w < 9 ? 0.15 : 0.22))) : n === 1 && !e.sep && !e.ow ? a + Mmin(3.1, Mmax(0.8, (b - a) * 0.44)) : a + (b - a) * (lane + 0.5) / n;
     const lo = laneMin(e, wid, s), hi = b - h;
     return lo > hi ? (lo + hi) * 0.5 : Mmax(lo, Mmin(hi, o));
   };

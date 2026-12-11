@@ -4,7 +4,7 @@
 // (여의도 등, 차가 보도,공원 위를 달림). 청크 파일(public/chunks/c_*.bin)의 원래 도로선은 정밀하므로
 // 5m마다 표본을 잡아 같은 방향의 가장 가까운 청크 간선(c<=3) 위로 옮기고, Douglas-Peucker(0.8m)로 다시 줄인다.
 // 교차로 꼭짓점(다른 간선과 4m 칸을 공유)과 양 끝점은 그대로 두어 교통 그래프 연결이 바뀌지 않는다.
-// Usage: node scripts/snap-map-roads.mjs [--check]   (--check: 감사만, 파일 안 씀)
+// Usage: node scripts/snap-map-roads.mjs [--check | --ow-only]   (--check: 감사만, 파일 안 씀. --ow-only: 선은 두고 mapOW만 씀)
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,8 +13,8 @@ import { decodeChunk } from '../src/chunk-decode.js';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const MAN = path.join(ROOT, 'public/chunks/manifest.json');
 const CHK = path.join(ROOT, 'public/chunks');
-const CHECK = process.argv.includes('--check');
-const RFLAG_BRIDGE = 1;
+const CHECK = process.argv.includes('--check'), OW_ONLY = process.argv.includes('--ow-only');
+const RFLAG_BRIDGE = 1, RFLAG_ONEWAY = 2;
 
 const man = JSON.parse(fs.readFileSync(MAN, 'utf8'));
 const CELL = 25, grid = new Map(), segs = [];
@@ -29,7 +29,7 @@ for (const f of fs.readdirSync(CHK)) {
     for (let i = 0; i + 3 < P.length; i += 2) {
       const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
-      const k = segs.push([ax, az, bx, bz, (bx - ax) / L, (bz - az) / L, r.c, r.flags & RFLAG_BRIDGE]) - 1;
+      const k = segs.push([ax, az, bx, bz, (bx - ax) / L, (bz - az) / L, r.c, r.flags & RFLAG_BRIDGE, r.flags & RFLAG_ONEWAY]) - 1;
       for (let gx = Math.floor(Math.min(ax, bx) / CELL); gx <= Math.floor(Math.max(ax, bx) / CELL); gx++)
         for (let gz = Math.floor(Math.min(az, bz) / CELL); gz <= Math.floor(Math.max(az, bz) / CELL); gz++) {
           let a = grid.get(key(gx, gz)); if (!a) grid.set(key(gx, gz), a = []); a.push(k);
@@ -162,11 +162,42 @@ const out = man.mapRoads.map(r => {
   return nr;
 });
 for (const r of out) dev(r, after);
+// 일방 통행(OSM oneway): 5m 표본의 절반 넘게 3m 안에 나란한 청크 도로선이 있고, 그중 75% 넘게 같은 방향 일방이면 '1'(선 방향),
+// 반대 방향 일방이면 '2', 아니면 '0'(양방향). 교통 그래프가 manifest.mapOW로 받아 분리 차로,일방로 방향을 정한다.
+const owOf = r => {
+  if (r[0] > 4 || r.length < 6) return 0;
+  let n = 0; const c = [0, 0, 0];
+  for (let i = 2; i + 3 < r.length; i += 2) {
+    const ax = r[i], az = r[i + 1], L = Math.hypot(r[i + 2] - ax, r[i + 3] - az);
+    if (L < 1) continue;
+    const ux = (r[i + 2] - ax) / L, uz = (r[i + 3] - az) / L;
+    for (let s = 2.5; s < L; s += STEP) {
+      n++;
+      const x = ax + ux * s, z = az + uz * s;
+      let bd = 3, v = -1;
+      for (let gx = Math.floor((x - 3) / CELL); gx <= Math.floor((x + 3) / CELL); gx++) for (let gz = Math.floor((z - 3) / CELL); gz <= Math.floor((z + 3) / CELL); gz++) {
+        for (const k of grid.get(key(gx, gz)) || []) {
+          const [sx, sz, ex, ez, dx, dz, cl, , ow] = segs[k], cs = dx * ux + dz * uz;
+          if (Math.abs(cl - r[0]) > 1 || Math.abs(cs) < 0.9) continue;
+          const t = Math.max(0, Math.min(1, ((x - sx) * (ex - sx) + (z - sz) * (ez - sz)) / ((ex - sx) ** 2 + (ez - sz) ** 2))), d = Math.hypot(sx + (ex - sx) * t - x, sz + (ez - sz) * t - z);
+          if (d < bd) { bd = d; v = ow ? (cs > 0 ? 1 : 2) : 0; }
+        }
+      }
+      if (v >= 0) c[v]++;
+    }
+  }
+  const h = c[0] + c[1] + c[2];
+  return h < n * 0.5 ? 0 : c[1] >= h * 0.75 ? 1 : c[2] >= h * 0.75 ? 2 : 0;
+};
+const mapOW = (OW_ONLY ? man.mapRoads : out).map(owOf).join('');
+console.log(`[snap-map-roads] oneway lines: ${mapOW.split('').filter(v => v !== '0').length} of ${out.length}`);
+if (CHECK && man.mapOW !== mapOW) console.log('[snap-map-roads] mapOW differs from manifest');
 const pct = (h, k) => (100 * h[k] / h.s).toFixed(2);
 console.log(`[snap-map-roads] ${segs.length} chunk segments; mapRoads ${man.mapRoads.length} lines, ${changed} changed, points ${ptsBefore} -> ${ptsAfter}, ${despiked} zigzag vertices removed`);
 console.log(`[snap-map-roads] 5 m samples off the drawn centreline: before >2m ${pct(hist, 'd2')}%, >5m ${pct(hist, 'd5')}%, >10m ${pct(hist, 'd10')}% | after >2m ${pct(after, 'd2')}%, >5m ${pct(after, 'd5')}%, >10m ${pct(after, 'd10')}%`);
 if (!CHECK) {
-  man.mapRoads = out;
+  if (!OW_ONLY) man.mapRoads = out;
+  man.mapOW = mapOW;
   fs.writeFileSync(MAN, JSON.stringify(man));
   console.log('[snap-map-roads] wrote', MAN);
 }
