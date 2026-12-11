@@ -1,0 +1,13 @@
+{
+  "id": "taean-heungjusa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Heungjusa Temple, Taean (흥주사 삼층석탑)",
+  "files": ["models/heroes/taean-heungjusa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.313922374275, 36.7712590334382],
+  "notes": "Unplaced original Blender exterior of the Heungjusa pagoda in Sangok-ri, Taean. The KHS register supplies the provisional WGS84 locator [126.313922374275, 36.7712590334382] in longitude-latitude order (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113400280000). The Academy of Korean Studies reports a 3 m height, two surviving stories, and three underside courses per roof (https://encykorea.aks.ac.kr/Article/E0066056). The November 5, 2022 courtyard views support the two-roof silhouette and the square seat with a rounded cap as seen on that date (https://99sangk.tistory.com/6328). The County identifies the pagoda in front of Daeungjeon (https://www.taean.go.kr/prog/cultureAssets/tour/sub02_08_06/C06/view.do?cntno=38&pageIndex=1). The 1.69 m square visible footing, 1.02 and 0.96 m eave spans, height breakdown and relief profiles are visual estimates. The date and provenance of the rounded cap, exact height datum, buried pedestal, and fine carvings are uncertain. Export is in meters with a centered Y-up origin at ground level and a model face toward local +Z. The two reimported Blender views check the overall silhouette and stepped soffits, and 16 ray samples verify both roofs. Focused validation passed at 124624 bytes, 2036 triangles, one draw call, zero textures and zero warnings. Confirm footing center, grade and true bearing before placement. See audit/regional-landmarks/taean-heungjusa-pagoda.md."
+}
