@@ -1,0 +1,13 @@
+{
+  "id": "gwangju-gyeonggi-sueojangdae",
+  "kind": "landmark",
+  "name": "Sueojangdae Command Post, Namhansanseong (남한산성 수어장대)",
+  "files": ["models/heroes/gwangju-gyeonggi-sueojangdae.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.1766014, 37.4798450],
+  "notes": "Unplaced original Blender exterior of the west command post in Gwangju, Gyeonggi. The provisional WGS84 origin is the center of OSM way 745308585 (https://www.openstreetmap.org/way/745308585). The front steps are consistent with the roughly 184-degree south edge normal and a geotagged 2015 courtyard oblique (https://commons.wikimedia.org/wiki/File:수어장대_(2).jpg). Confirm the building center, surveyed bearing and courtyard datum before placement. The Gyeonggi maintenance specification reports 9.3 m height and 149 m² total floor area. KHS records the 5-by-4 lower and 3-by-2 upper bay grids, octagonal outer footings and hip-and-gable roof (https://digital.khs.go.kr/heri/heriDetail.do?ctptUid=13898859732337705653). VisitKorea reports 0.60 m footing height (https://korean.visitkorea.or.kr/detail/fes_detail.do?cotid=d23e3015-f2ec-4a7e-b4fd-4518ea4bf6d5). Lower column spread, 1.18 m terrace rise, roof profiles, bay pitches, footing widths and ornament geometry are estimates. Blender reimport rays verified two separate roof levels, open lower front bays and six tapered octagonal front footings. Courtyard and oblique renders were compared visually with public photographs. Meters, Y-up, local +Z faces the steps. See audit/regional-landmarks/gwangju-gyeonggi-sueojangdae.md for sources, bounds and open evidence."
+}
