@@ -34,7 +34,8 @@ function bakeMacro(gx, gz) {
           const cx = Math.round((ax + ux * s + nx * off) / .15) * .15, cz = Math.round((az + uz * s + nz * off) / .15) * .15;
           if (Math.floor(cx / 500) !== tx || Math.floor(cz / 500) !== tz) continue;
           // 저장 방향(1/256 바퀴)으로 맞춘 앞 방향으로 차체 점을 잡는다(꼭짓점 그대로 + 바깥 여유 0.3 m)
-          const flip = hash(s * 31, ri) < 0.5, qa = Math.round(((Math.atan2(ux, uz) + (flip ? Math.PI : 0)) / (2 * Math.PI)) * 256) * Math.PI / 128, gx = Math.sin(qa), gz = Math.cos(qa);
+          // 우측 통행: 갓길 쪽 법선 n이 차 오른쪽(-fz, fx)이 되게 앞 방향 f = (nz, -nx) = side * (ux, uz) (V13 택시 승강장 규칙, 무작위로 반이 역방향이던 것)
+          const flip = side < 0, qa = Math.round(((Math.atan2(ux, uz) + (flip ? Math.PI : 0)) / (2 * Math.PI)) * 256) * Math.PI / 128, gx = Math.sin(qa), gz = Math.cos(qa);
           const pts = [[cx, cz]]; for (const a of [LEN / 2 + .3, LEN / 2, 0, -LEN / 2, -LEN / 2 - .3]) for (const w of [WID / 2 + .3, WID / 2, -WID / 2]) pts.push([cx + gx * a + nx * w, cz + gz * a + nz * w]);
           // 같은 쪽 앞 FRONT m 안에 건물(집,가게 앞에 세운 차)
           const fx = cx + nx * FRONT * 0.5, fz = cz + nz * FRONT * 0.5;

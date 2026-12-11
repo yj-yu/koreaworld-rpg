@@ -130,6 +130,8 @@ export function make({ THREE, createStreetProps, pip, hash, run, mergeParts, war
     const up = api.update;
     api.update = (dt, p) => { up(dt, p); if (night >= 0 && isNight() !== night) draw(last); }; // 낮,밤이 바뀌면 같은 배치로 다시 그림
     api.meshes = all = [api.mesh, ...extra];
+    // 메시 이름(gpu-a 촬영,__game 장면 검색용): shop-fronts, shop-fronts-1 … shop-fronts-3(종류 순서)
+    all.forEach((m, i) => { m.name = i ? 'shop-fronts-' + i : 'shop-fronts'; });
     return api;
   };
   return { placeSteps, place: o => run(placeSteps(o)), buildGeometries, create };

@@ -185,6 +185,8 @@ export function make(L) {
       onDispose: () => { gone = true; o.scene.remove(txt); txt.dispose(); txt.geometry.dispose(); txt.material.map.dispose(); txt.material.dispose(); },
     });
     api.meshes = all = [api.mesh, txt];
+    // 메시 이름(gpu-a 촬영,__game 장면 검색용): civic-sites = 게양대,표지판,주차장 상자, civic-sites-text = 표지판 글자
+    api.mesh.name = 'civic-sites'; txt.name = 'civic-sites-text';
     api.poi = poi;
     Object.defineProperty(api, 'items', { get: () => shown }); // 프레임워크 배치는 늘 비어 있음(자리는 비동기 이름 표지에서): 그린 항목을 items로(번들 ext,촬영 대기)
     return api;

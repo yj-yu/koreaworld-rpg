@@ -60,8 +60,8 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
 
   function rebuild(x, z, lowSpec) {
     placed = placeBusStops({ anchors, roads: streamer.roadWaysAround(x, z, radius + 60), cx: x, cz: z, R: radius, heightAt, coverAt, isBlocked, avoid: streetlights?.lamps || [] });
-    // 서울 밖: 빌드 때 자리를 정한 쉘터(가운데 x,z, 길 방향 tx,tz, 정류장 쪽 = (-tz, tx))
-    for (const f of fixed) if ((f.x - x) ** 2 + (f.z - z) ** 2 < radius * radius) {
+    // 서울 밖: 빌드 때 자리를 정한 쉘터(가운데 x,z, 길 방향 tx,tz, 정류장 쪽 = (-tz, tx)). 마을 정류장(v, korea-stops.js)은 public/props/rural-stops.js 몫
+    for (const f of fixed) if (!f.v && (f.x - x) ** 2 + (f.z - z) ** 2 < radius * radius) {
       const nx = -f.tz, nz = f.tx;
       placed.push({ name: f.name, c: 1, x: f.x, z: f.z, sx: f.x + f.tx * SIGN_DX + nx * (SIGN_DV - SHELTER_DEPTH / 2), sz: f.z + f.tz * SIGN_DX + nz * (SIGN_DV - SHELTER_DEPTH / 2), y: heightAt(f.x, f.z) + SIDEWALK_LIFT[1], yaw: Math.atan2(-f.tz, f.tx), flipped: false });
     }
