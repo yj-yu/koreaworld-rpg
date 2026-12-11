@@ -1,0 +1,13 @@
+{
+  "id": "goyang-old-ilsan-station",
+  "kind": "landmark",
+  "name": "Former Ilsan Station, Goyang (고양 구 일산역사)",
+  "files": ["models/heroes/goyang-old-ilsan-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.768549, 37.683003],
+  "notes": "Unplaced original Blender exterior of the former Ilsan Station, now the Ilsan Station Exhibition Hall. The KHS record reports a one-story timber station building of 174.48 square meters with a shallow cross gable (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413102940000&ctptUid=13898859682287301412). The provisional WGS84 origin [126.768549, 37.683003], longitude first, comes from the Goyang city exhibition-hall map (https://www.goyang.go.kr/visitgoyang/www/tourRsrcView.do?key=205&searchCtgry=1669872887926&tourRsrcNo=530). OpenStreetMap way 468707077 provides an approximate 26.1 x 9.9 m mapped envelope and a forecourt-facing outward normal near 28 degrees true (https://www.openstreetmap.org/way/468707077). Exported model dimensions are estimated at 25.80 x 5.89 x 10.74 m (X/Y/Z), with +Y up, Y=0 at ground level and local +Z facing the forecourt. Reimported Blender renders verified the long roof and offset cross gable against the 2015 KHS forecourt reference (https://www.heritage.go.kr/unisearch/images/register/2021030508282904.JPG) and checked the platform canopy's forked timber supports against the KHS joint close-up (https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13898242904364010647&type=T) and the Goyang gallery. Focused validation passed at 886988 bytes, 11358 triangles, one draw call and zero embedded images. Roof pitch, finish, joinery, platform window layout and the canopy span are approximate. Confirm the wall-center datum, true bearing and local grade with a georeferenced survey or dated overhead imagery before runtime placement. See audit/regional-landmarks/goyang-old-ilsan-station.md."
+}
