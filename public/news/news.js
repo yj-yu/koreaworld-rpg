@@ -353,11 +353,15 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   const hookSrc = () => {
     for (const k in SRC) {
       const f = G[k]; if (hooked.has(k) || !f) continue; hooked.add(k);
-      Promise.resolve(typeof f === 'function' ? f() : f).then(s => s?.on?.('event', e => {
+      Promise.resolve(typeof f === 'function' ? f() : f).then(s => { const on = e => {
         if (!e?.text) return;
-        const p = guXZ(e.guName || e.gu), near = p && hypot(p[0] - P.x, p[1] - P.z) < 3000, minor = /^shop-/.test(e.type || '') && !near;
+        const p = guXZ(e.guName || e.gu), near = p && hypot(p[0] - P.x, p[1] - P.z) < 3000, minor = /^(shop-|crowd)/.test(e.type || '') && !near;
         api.post({ id: k + ':' + (e.id ?? e.t), e: e.e || SRC[k], n: e.text, b: [e.guName, e.sector].filter(Boolean).join(', '), x: p?.[0], z: p?.[1], r: 600, minor, dur: 20 * 6e4 });
-      })).catch(() => {});
+      };
+      // 구독 전에 나온 최근 소식 몇 개는 기록으로만 (띠에 한꺼번에 뜨지 않게)
+      for (const e of (s?.events?.() || []).slice(0, 4).reverse()) if (e?.text) api.post({ id: k + ':' + (e.id ?? e.t), e: e.e || SRC[k], n: e.text, b: [e.guName, e.sector].filter(Boolean).join(', '), minor: 1 });
+      s?.on?.('event', on);
+    }).catch(() => {});
     }
   };
   setTimeout(hookSrc, 8000); setInterval(hookSrc, 60000);
