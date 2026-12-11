@@ -2,12 +2,17 @@
   "id": "miryang-maneosa-pagoda",
   "kind": "landmark",
   "name": "Three-story Stone Pagoda of Maneosa Temple, Miryang (밀양 만어사 삼층석탑)",
-  "files": ["models/heroes/miryang-maneosa-pagoda.glb"],
+  "files": [
+    "models/heroes/miryang-maneosa-pagoda.glb"
+  ],
   "license": "CC0-1.0",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [128.846474, 35.454683],
-  "notes": "Original Blender geometry for the standing pagoda. The Korea Heritage Service gives the provisional WGS84 locator and a 2018 southern view (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123804660000). OSM node 13507945273 also marks the same monument (https://www.openstreetmap.org/node/13507945273). Miryang City reports a 3.70 m overall height and a 1.86 m footing side (https://miryang.go.kr/tur/EgovCultureDetail.do?mnNo=30301020000&nmtIdx=111&pageIndex=1&searchCondition=&searchKeyword=&searchKeywordTo=302). The Academy of Korean Studies describes the single plinth, incised corner pilasters, three underside steps on each roof and replacement finial (https://encykorea.aks.ac.kr/Article/E0017655). Roof spans of 1.49, 1.30 and 1.12 m, internal height divisions and corner lift are visual estimates. Blender reimport renders checked the silhouette and roof supports against the references. Ray checks confirmed the plinth relief and three underside support bands on each roof. Focused validation passed at 3,948 triangles, one draw call and 236,532 bytes. Meters, +Y up, centered ground origin, representative face on local +Z. Masonry joints and weathering are simplified. Exact footing center, site bearing and terrain seating remain unverified. Asset is unplaced. See audit/regional-landmarks/miryang-maneosa-pagoda.md."
+  "origin": [
+    128.846474,
+    35.454683
+  ],
+  "notes": "Original Blender geometry for the standing pagoda. The Korea Heritage Service gives the provisional WGS84 locator and a 2018 southern view (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123804660000). OSM node 13507945273 also marks the same monument (https://www.openstreetmap.org/node/13507945273). Miryang City reports a 3.70 m overall height and a 1.86 m footing side (https://miryang.go.kr/tur/EgovCultureDetail.do?mnNo=30301020000&nmtIdx=111&pageIndex=1&searchCondition=&searchKeyword=&searchKeywordTo=302). The Academy of Korean Studies describes the single plinth, incised corner pilasters, three underside steps on each roof and replacement finial (https://encykorea.aks.ac.kr/Article/E0017655). Roof spans of 1.49, 1.30 and 1.12 m, internal height divisions and corner lift are visual estimates. The 2018 National Research Institute survey confirms four footing slabs, four plinth slabs and a two-piece cap. The visible joint locations follow its photographs and plans on printed pp. 197 and 207-208 (https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=8440&menuIdx=1046). The 2018 south view (https://www.heritage.go.kr/unisearch/images/treasure/2021070615364800.jpg) and Academy rear oblique (https://devin.aks.ac.kr/image/956df27d-8fb1-4a82-a13c-65342e6031c8?preset=orig) were checked against reimport renders. The survey reports 1.808-1.842 m footing widths and 3.727 m height in the south elevation account. The model retains the municipal 1.86 m and 3.70 m dimensions. The 12 mm cap gap and groove widths and depths are modeling estimates. Hidden slab interfaces, crack extents and current mortar remain uncertain. Blender ray checks confirmed the visible joints and the three underside steps on each roof. Focused validation passed at 3,632 triangles, one draw call, zero images and 230,748 bytes. Meters, +Y up, centered ground origin at Y=0, with the represented south face on local +Z. Exact footing center, true site bearing and terrain seating remain unverified. Asset is unplaced. See audit/regional-landmarks/miryang-maneosa-pagoda.md."
 }

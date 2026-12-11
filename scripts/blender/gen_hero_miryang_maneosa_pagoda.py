@@ -15,6 +15,61 @@ ASSET_ID = "miryang-maneosa-pagoda"
 OUTPUT = Path(__file__).resolve().parents[2] / "public/models/heroes" / f"{ASSET_ID}.glb"
 
 
+def footing_stone():
+    # Survey plan, p. 207. Each side runs counterclockwise from its first corner.
+    seams = ((-.55,), (-.41,), (-.55,), (-.54, .21))
+    outline = []
+    joint_axes = {}
+    for side, joints in enumerate(seams):
+        edge = [(-1, 1)]
+        for center in joints:
+            edge.extend([(center - .014, 1), (center - .007, .984),
+                         (center + .007, .984), (center + .014, 1)])
+        for index, (t, radius) in enumerate(edge):
+            if index:
+                axis = side % 2
+                joint_axes[len(outline)] = (axis, t * (.93 if side < 2 else -.93))
+            outline.append(((t, -radius), (radius, t), (-t, radius), (-radius, -t))[side])
+    rings = [(0, 1.81536, 0), (.02232, 1.86, 0), (.11768, 1.86, 0),
+             (.14, 1.81536, 0), (.14, 1.72, 0), (.17, 1.72, 0),
+             (.17, 1.61, 0), (.21, 1.61, 0)]
+    footing = profile("footing", rings, outline)
+    # Keep the exposed joints aligned through both ledges of the footing.
+    for vertex in footing.data.vertices:
+        joint = joint_axes.get(vertex.index % len(outline))
+        if joint is not None:
+            axis, position = joint
+            vertex.co[axis] = position
+    return footing
+
+
+def plinth_outline():
+    # The short north and south face stones meet the ends of the long side stones.
+    outline = []
+    for side in range(4):
+        face = PILASTERS[side * 5:(side + 1) * 5]
+        if side % 2 == 0:
+            outline.extend(face)
+            continue
+        edge = [(1, -1), (1, -.72), (.95, -.714), (.95, -.699),
+                (.967, -.69), (.967, .69), (.95, .699), (.95, .714),
+                (1, .72)]
+        outline.extend((-y, x) if side == 1 else (y, -x) for x, y in edge)
+    return outline
+
+
+def plinth_cap():
+    rings = [(.91, 1.54, 0), (.95, 1.64, 0), (.98, 1.79, 0),
+             (1.07, 1.79, 0), (1.10, 1.63, 0), (1.10, .99, 0),
+             (1.125, .99, 0), (1.125, .92, 0), (1.15, .92, 0)]
+    west = profile("plinth-cap-west", rings, [(-1, -1), (0, -1), (0, 1), (-1, 1)])
+    east = profile("plinth-cap-east", rings, [(0, -1), (1, -1), (1, 1), (0, 1)])
+    for stone, offset in ((west, -.006), (east, .006)):
+        for vertex in stone.data.vertices:
+            if vertex.co.x == 0:
+                vertex.co.x = -.038 + .005 * vertex.co.y / .895 + offset
+
+
 def roof(story, bottom, span, neck):
     # Three stepped supports lead to a thin fascia and pitched drainage surface.
     rings = []
@@ -41,14 +96,9 @@ def main():
     bpy.context.scene.unit_settings.system = "METRIC"
 
     # Municipal dimensions anchor the exposed footing and overall height.
-    footing = block("footing", 0, .14, 1.86)
-    profile("footing-seat", [(.14, 1.72, 0), (.17, 1.72, 0),
-                             (.17, 1.61, 0), (.21, 1.61, 0)])
-    block("single-plinth", .21, .91, 1.52, PILASTERS)
-    profile("plinth-cap", [(.91, 1.54, 0), (.95, 1.64, 0),
-                           (.98, 1.79, 0), (1.07, 1.79, 0), (1.10, 1.63, 0)])
-    profile("plinth-cap-seat", [(1.10, .99, 0), (1.125, .99, 0),
-                                (1.125, .92, 0), (1.15, .92, 0)])
+    footing = footing_stone()
+    block("single-plinth", .21, .91, 1.52, plinth_outline())
+    plinth_cap()
 
     # The first body is markedly taller; the two upper bodies are compact.
     stories = [
@@ -64,7 +114,7 @@ def main():
     profile("replacement-finial", [
         (3.43, .13, 0), (3.46, .20, 0), (3.53, .24, 0),
         (3.61, .22, 0), (3.67, .16, 0), (3.70, .075, 0),
-    ], BOWL)
+    ], [point for index, point in enumerate(BOWL) if index % 4 != 2])  # Keep the prior byte budget.
 
     bpy.ops.object.select_all(action="SELECT")
     bpy.context.view_layer.objects.active = footing
