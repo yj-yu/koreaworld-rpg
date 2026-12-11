@@ -1,6 +1,6 @@
 # Overture Maps places near Seoul used by the social problem lab (research/seoulsim/social.mjs):
 # 119 safety centres and fire stations, senior centres (경로당, 노인복지관), welfare centres, bank branches,
-# pharmacies, pediatric clinics, hospitals with emergency rooms (name based).
+# pharmacies, pediatric clinics, daycare centres and kindergartens, hospitals with emergency rooms (name based).
 # -> data/social/overture-social-places.json
 # Source: Overture Maps Foundation (CDLA-Permissive-2.0, parts OpenStreetMap contributors ODbL)
 # Usage: python3 scripts/fetch-overture-social-places.py [release]   (needs pyarrow: uv venv /tmp/ovenv; uv pip install pyarrow)
@@ -19,7 +19,8 @@ def kind(n, c):
     if n.endswith('복지관') or '종합사회복지관' in n: return 'welfare'
     if n.endswith('지점') and any(b in n for b in BANKS) or (n.endswith('우체국') and len(n) <= 10) or c.startswith('bank'): return 'bank'
     if n.endswith('약국') or c.startswith('pharmacy'): return 'pharmacy'
-    if any(x in n for x in ('치과', '한의원', '조리원', '어린이집')): return None
+    if (n.endswith('어린이집') or n.endswith('유치원') or c.startswith('child_care') or c.startswith('preschool') or c.startswith('kindergarten')) and '학원' not in n: return 'childcare'
+    if any(x in n for x in ('치과', '한의원', '조리원')): return None
     if '소아' in n and ('의원' in n or '과' in n or '병원' in n) or c.startswith('pediatric'): return 'pediatric'
     if ('응급의료센터' in n or n.endswith('응급실')) and '이송' not in n: return 'er'
     return None
