@@ -1,0 +1,46 @@
+// 정상 전망 (DOM 없음, node 테스트 가능)
+// 전망 지점(view-data.js) 가까이 걸어서 올라 '정말 높은 곳'(지형 높이: 둘레 150 m 8곳보다 높고 평균보다 12 m 이상)에 서면 둘러보기 안내.
+// 플레이어가 직접 카메라를 3/4 바퀴(270°) 넘게 돌려 둘러보면 도장. 카메라는 절대 움직이지 않음(안내 화살표와 알림만)
+export const NEAR_R = { peak: 600, view: 500, hill: 500 }, RING_M = 150, RISE_M = 12, TOP_SLACK = 3, TURN = Math.PI * 1.5;
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+
+export function createViewCore(data, toXZ, saved) {
+  if (!saved.view || typeof saved.view !== 'object' || Array.isArray(saved.view)) saved.view = {};
+  const S = saved.view;
+  const views = data.views.map(([name, kind, la, lo, area]) => { const [x, z] = toXZ(la, lo); return { id: name, name, kind, x, z, area }; });
+  function near(x, z) {
+    let b = null, bd = Infinity;
+    for (const v of views) { const d = Math.hypot(v.x - x, v.z - z); if (d < NEAR_R[v.kind] && d < bd) { bd = d; b = v; } }
+    return b;
+  }
+  // 지금 선 자리가 둘레보다 높은 곳인가. 높이를 못 읽으면(청크가 아직 없음) false
+  function isTop(x, z, heightAt) {
+    const h0 = heightAt?.(x, z);
+    if (!Number.isFinite(h0)) return false;
+    let mx = -Infinity, sum = 0;
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4, h = heightAt(x + Math.cos(a) * RING_M, z + Math.sin(a) * RING_M);
+      if (!Number.isFinite(h)) return false;
+      mx = Math.max(mx, h); sum += h;
+    }
+    return h0 >= mx - TOP_SLACK && h0 - sum / 8 >= RISE_M;
+  }
+  let cur = null, turned = 0, lastYaw = null;
+  // p: { x, z, walk(걷는 중이고 땅 위), camYaw }, 돌려줌 { at(안내 중인 지점 또는 null), turned(0..1), stamped(도장 찍힌 지점), complete }
+  function step(p, heightAt, now = Date.now()) {
+    const v = p.walk ? near(p.x, p.z) : null, top = v && !S[v.id] && isTop(p.x, p.z, heightAt);
+    if (!top) { cur = null; turned = 0; lastYaw = null; return { at: null, turned: 0 }; }
+    if (cur !== v) { cur = v; turned = 0; lastYaw = p.camYaw; }
+    if (Number.isFinite(p.camYaw) && Number.isFinite(lastYaw)) turned += Math.abs(wrap(p.camYaw - lastYaw));
+    lastYaw = p.camYaw;
+    if (turned < TURN) return { at: v, turned: turned / TURN };
+    S[v.id] = now; cur = null; turned = 0; lastYaw = null;
+    const pr = progress();
+    return { at: null, turned: 1, stamped: v, complete: pr.got === pr.n };
+  }
+  // 카메라 기준 목표 방향: 0 앞, 양수 왼쪽, 음수 오른쪽(라디안). 카메라 앞 방향은 (-sin yaw, -cos yaw)
+  const rel = (x, z, tx, tz, camYaw) => wrap(Math.atan2(-(tx - x), -(tz - z)) - camYaw);
+  const progress = () => ({ got: views.filter(v => S[v.id]).length, n: views.length });
+  function next(x, z) { let b = null, bd = Infinity; for (const v of views) { if (S[v.id]) continue; const d = Math.hypot(v.x - x, v.z - z); if (d < bd) { bd = d; b = v; } } return b; }
+  return { views, near, isTop, step, rel, progress, next, get saved() { return S; } };
+}
