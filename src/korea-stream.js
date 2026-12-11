@@ -544,16 +544,18 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     const dMap = new Map(dEnt.filter(([, v]) => v)), heights = new Float32Array(n * n), cover = new Uint8Array(n * n);
     // Without a DEM sample the height is the 2 km overview mean (about 50 to 90 m at Busan Jagalchi), which says nothing about a harbour:
     // there a 2 km sea cell within 4 km lets WorldCover water stand in for the sea instead of the h < 4 test.
-    const noDem = new Uint8Array(n * n); let fbSea = false;
+    const noDem = new Uint8Array(n * n); let anyNoDem = false;
     const seaN = new Map(), seaNear = (wx, wz) => { const k = Mr(wx / 2000) * 4096 + Mr(wz / 2000); let v = seaN.get(k); if (v === undefined) { v = false; for (let b = -2; b <= 2 && !v; b++) for (let a = -2; a <= 2; a++) if (macroCoverAt(wx + a * 2000, wz + b * 2000) === 3) { v = true; break; } seaN.set(k, v); } return v; };
     for (let j = 0; j < n; j++) for (let i = 0, wz = z0 + j * cell; i < n; i++) {
       const wx = x0 + i * cell, q = j * n + i, [la, lo] = toLL(wx, wz), dh = sampleH16(dMap, zm, la, lo), h = dh ?? macroHeightAt(wx, wz), mc = macroCoverAt(wx, wz);
-      if (dh === null) noDem[q] = 1;
-      if (h <= .12 && mc === 3) cover[q] = 3; else { heights[q] = Mx(0, h); /* no OSM map tiles (offline, blocked): WorldCover water near sea level stands in for the sea */ const l = lcAt(wx, wz); if (l === 13) { lcW[q] = 1; if (!mvts.length && land && (h < 4 || dh === null && seaNear(wx, wz))) { cover[q] = 3; heights[q] = 0; if (dh === null) fbSea = true; continue; } } cover[q] = l < 13 ? (hasL[q] = 1, l) : mc === 3 ? 2 : mc; }
+      if (dh === null) { noDem[q] = 1; anyNoDem = true; }
+      if (h <= .12 && mc === 3) cover[q] = 3; else { heights[q] = Mx(0, h); /* no OSM map tiles (offline, blocked): WorldCover water near sea level stands in for the sea */ const l = lcAt(wx, wz); if (l === 13) { lcW[q] = 1; if (!mvts.length && land && (h < 4 || dh === null && seaNear(wx, wz))) { cover[q] = 3; heights[q] = 0; continue; } } cover[q] = l < 13 ? (hasL[q] = 1, l) : mc === 3 ? 2 : mc; }
     }
     // Same offline case: overview heights left the land 50 m above that sea. Ease no-DEM land down to 2 m over 800 m from the fallback sea,
     // with the distance taken on the global 40 m WorldCover grid (margin 880 m), so neighbouring tiles agree at their seams.
-    if (fbSea) {
+    // Every offline coastal tile runs it, also one with no fallback sea of its own: easing only the tiles that had sea left 50 m cliffs
+    // at the edges of their inland neighbours (ground missing behind the Nampo-dong buildings, shots-1211-i section 2).
+    if (anyNoDem && !mvts.length && land) {
       const R = 800, g0 = Mf((x0 - R - 80) / 40), h0 = Mf((z0 - R - 80) / 40), gn = Mc((x1 + R + 80) / 40) - g0 + 1, hn = Mc((z1 + R + 80) / 40) - h0 + 1, ext = [];
       for (let gz = Mf(h0 * 40 / LM); gz <= Mf((h0 + hn) * 40 / LM); gz++) for (let gx = Mf(g0 * 40 / LM); gx <= Mf((g0 + gn) * 40 / LM); gx++) ext.push(getLc(gx, gz));
       const lcE = (await Promise.all(ext)).filter(Boolean), raw = (gi, gj) => { for (const t of lcE) { const i = gi - t.gx * t.n, j = gj - t.gz * t.n; if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.u8[8 + j * t.n + i]; } return 255; };
