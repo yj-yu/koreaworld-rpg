@@ -4,7 +4,7 @@
 //     남한 안(scripts/lib/korea-cells.mjs korea), 서울 청크 안은 뺀다(서울은 scripts/bake-gas-stations.mjs 캐노피가 따로 있음).
 //   앞마당: 간판 점 50 m 안 가장 가까운 차도(c <= 5, 다리 아님) 옆, 간판 쪽에 길과 나란히, 앞 가장자리가 차도 끝에서 2 m.
 //     크기 길 방향 20 또는 16 m x 깊이 14, 12, 10 m(간판 61 %가 주유소 사무동 건물 안이라 앞마당은 길과 사무동 사이에 들어가야 함),
-//     건물, 다른 차도(반폭 + 1 m), 자기 차도(반폭 + 1 m), 이미 있는 주차 차(public/data/parking, parking-kr, rest-veh)와 겹치면
+//     건물, 다른 차도(반폭 + 1 m), 자기 차도(반폭 + 1 m), 철도(선로 가운데선이 앞마당 끝 3.5 m 안), 이미 있는 주차 차(public/data/parking, parking-kr, rest-veh)와 겹치면
 //     큰 것부터, 길 따라 0, ±6, ±12, ±18 m로 옮겨 보고 안 되면 뺀다. 런타임은 20 x 14 m 모델을 이 크기로 늘이고 줄인다. 브랜드 색,로고 없음(흰 지붕, 회색 띠).
 //   차: 해시로 0대 30 %, 1대 45 %, 2대 25 %, 주유기 섬 양옆 4자리 중 고른 자리, 우측 통행 진행 방향(앞마당 쪽 법선이 차 오른쪽, V13 택시 규칙).
 // 출력: public/data/fuel-stations.bin (형식은 아래 쓰기 부분), 런타임 public/traffic-ext/fuel-stations.js
@@ -12,7 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { hash, inPoly, segD, near, seoulChunk, korea, O } from './lib/korea-cells.mjs';
+import { hash, inPoly, segD, near, nearRail, seoulChunk, korea, O } from './lib/korea-cells.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, 'public/data/fuel-stations.bin'), CHECK = process.argv.includes('--check');
 const st = { signs: 0, sites: 0, seoul: 0, outside: 0, noRoad: 0, noRoom: 0, small: 0, stations: 0, cars: 0 };
@@ -53,6 +53,8 @@ const inPad = (x, z, cx, cz, ux, uz, hl, hd) => { const dx = x - cx, dz = z - cz
 const blocked = (cx, cz, ux, uz, hl, hd) => {
   const P = padPts(cx, cz, ux, uz, hl, hd);
   if (P.some(([x, z]) => seoulChunk(Math.floor(x / 500), Math.floor(z / 500)))) return true;
+  // 철도(지상,고가,건널목, public/korea/rw_*.json): 앞마당 + 1 m 테두리 점이 선로 가운데선 2.5 m 안이면 막힘(bake-regional-osm-fuel.mjs와 같은 규칙)
+  if (nearRail(P, 2.5)) return true;
   if (near(cx, cz, c => c.b.some(B => { for (let i = 0; i < B.length; i += 2) if (inPad(B[i], B[i + 1], cx, cz, ux, uz, hl, hd)) return true; return P.some(([x, z]) => inPoly(x, z, B)); }) ||
     c.r.some(([hw, R, rc]) => { if (rc > 6) return false; for (let i = 0; i + 3 < R.length; i += 2) if (P.some(([x, z]) => segD(x, z, R[i], R[i + 1], R[i + 2], R[i + 3]) < hw + 1)) return true; return false; }))) return true;
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const Q = parkedAt.get((Math.floor(cx / 50) + a) + ',' + (Math.floor(cz / 50) + b)); if (Q) for (let i = 0; i < Q.length; i += 2) if (inPad(Q[i], Q[i + 1], cx, cz, ux, uz, hl, hd)) return true; }
