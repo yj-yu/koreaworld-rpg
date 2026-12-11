@@ -18,6 +18,8 @@ export function buildHanyangGate(A, o) {
 
   // 1) 석축 기단 (-1.5m 지반 스커트) + 단일 홍예문 (보행 통과 -pw/2..+pw/2)
   A.archPortalWall(0, -1.5, 0, W, top + 1.5, D, ry, [{ x0: -pw * 0.5, x1: pw * 0.5, h: o.passH + 1.5 }], o.stoneHex, 0x15110e);
+  // 홍예 통로 바닥: 화강석 박석(예전엔 땅이 그대로 보여 공원 잔디가 깔려 있었음). 윗면은 기준 지면 + 25 cm(통로 안 지형 기울기를 덮음)
+  box('stone', 0, -0.6, 0, pw + 0.1, 0.85, D + 0.4, 0xa9a397);
   // 지대석 (좌,우 육축만, 통로 바닥 단차 0)
   for (const s of [-1, 1]) {
     const cx = s * (pw * 0.5 + (hw - pw * 0.5) * 0.5 + 0.2);
