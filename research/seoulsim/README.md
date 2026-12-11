@@ -15,6 +15,12 @@ is deterministic for a given seed, and scales to the full population of Seoul.
 - Brains: deterministic utility brain by default; salient decisions can go to an LLM server on a GPU machine
   (OpenAI compatible API) with full record and replay.
 
+## Bring your own agent
+
+The [open research kit](../kit/README.md) runs any agent model (JavaScript module, external program over JSON
+lines, OpenAI compatible server, or a recorded run) on fixed benchmark tracks with synthetic people, and compares
+it with the rule baseline: `npm run kit -- --agent rule --quick`.
+
 ## Quick start
 
 ```bash
