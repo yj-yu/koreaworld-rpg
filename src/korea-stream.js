@@ -218,6 +218,21 @@ export function minorRoadsFill(base, mvts, tx, tz) {
   return out;
 }
 
+// [BLDG-B] Regional chunk roads cross without a shared vertex (Juso lines), so chunk-worker painted crosswalk pads and stop lines only at
+// the few junctions that happened to share one (21 % of estimated signal junctions at Seomyeon, 32 % at Banwoldang). Citizens cross a road
+// only over sidewalk or crosswalk pads (sidewalkAt(x, z, 2), public/npc/npc.js), so they could not cross at most regional junctions.
+// Put a shared vertex where at-grade roads of class 1..4 cross and snap T junction ends, with the same noderizeWays the traffic graph uses
+// (public/traffic-ext/regional.js, outside the bundle, loaded once). Bridges, class 0 and minor ways (class 5+) are left as they are.
+let rxK = null;
+const nodeRoads = async roads => {
+  rxK ||= import(/* @vite-ignore */ (typeof document < 'u' ? new URL('traffic-ext/regional.js', document.baseURI) : new URL(['..', 'public', 'traffic-ext', 'regional.js'].join('/'), import.meta.url)).href).catch(() => null);
+  const rx = await rxK, J = [], keep = [];
+  if (!rx) return roads;
+  for (const r of roads) (r.c >= 1 && r.c <= 4 && !(r.flags & RFLAG_BRIDGE) && r.pts.length >= 4 ? J : keep).push(r);
+  if (J.length < 2) return roads;
+  const [A, O] = rx.noderizeWays(J.map(r => [r.c, r.w, ...r.pts]), J);
+  return keep.concat(A.map((a, i) => ({ ...O[i], pts: a.slice(2) })));
+};
 export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulTilesByNum, terrainDetailInstaller }) {
   const O = manifest.origin, KB = KOREA_WORLD_BOUNDS;
   const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
@@ -847,7 +862,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     };
     for (const s of sk?.signs || []) addSign(s[0], s[1], s[3], s[4]);
     for (const m of mvts) for (const [px, pz, cat, nm] of m.p) addSign(px, pz, cat, nm);
-    return lruS(chC, `${tx},${tz}`, { raw: encodeChunk(tx, tz, bCands, roads), signs }, 96);
+    return lruS(chC, `${tx},${tz}`, { raw: encodeChunk(tx, tz, bCands, await nodeRoads(roads)), signs }, 96);
   });
 
   const patchChunk = async (tx, tz, raw) => {

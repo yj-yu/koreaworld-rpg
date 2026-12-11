@@ -5699,5 +5699,9 @@
 "🏆 사진 명소 {0}곳 모두 찍음! +{1} XP, {2}원": "🏆 All {0} photo spots shot! +{1} XP, {2} won",
 "📸 다음 명소로": "📸 Next spot",
 "📸 사진 도장: {0} ({1}/{2}) +{3} XP": "📸 Photo stamp: {0} ({1}/{2}) +{3} XP",
-"📸 사진 명소 {0}: F2 사진 모드로 둘러보면 사진 도장": "📸 Photo spot {0}: look around in photo mode (F2) for a photo stamp"
+"📸 사진 명소 {0}: F2 사진 모드로 둘러보면 사진 도장": "📸 Photo spot {0}: look around in photo mode (F2) for a photo stamp",
+"{0} {1}: {2} (계절 연출)": "{0} {1}: {2} (seasonal effect)",
+"겨울 눈": "winter snow",
+"바다 안개 낀 아침": "a sea fog morning",
+"한여름 더위 아지랑이": "midsummer heat haze"
 }
