@@ -1,0 +1,13 @@
+{
+  "id": "uiseong-tamni-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda in Tamni-ri, Uiseong (의성 탑리리 오층석탑)",
+  "files": ["models/heroes/uiseong-tamni-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.683830, 36.255207],
+  "notes": "Original Blender geometry in meters, +Y up, centered at the footing at Y=0. Uiseong Geopark and the Academy of Korean Studies publish a height of 9.6 m (https://www.usc.go.kr/geoparkeng/page.do?mnu_uid=2569 and https://encykorea.aks.ac.kr/Article/E0043296). The 5.03 m square pedestal span and individual course and niche dimensions are visual estimates. The reimported GLB renders were checked against the 2001 NRICH front and right views (https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=52) and Trainholic's 2021 south oblique (https://commons.wikimedia.org/wiki/File:Five-story_stone_pagoda_located_in_Tamni-ri,_Uiseong.jpg). They show the five diminishing roofs, each with five underside and six upper steps, and the recessed first-story niche. Joint patterns, the crown's stonework and the weathered tuff finish are simplified. The provisional WGS84 locator comes from the KHS designation map (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113700770000). Local +Z faces the documented south niche. The exact footing center, true bearing and grade require confirmation before placement. See audit/regional-landmarks/uiseong-tamni-pagoda.md."
+}
