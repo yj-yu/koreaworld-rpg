@@ -14,7 +14,7 @@ import { createUnivOnline } from './univ-online.js';
 import { createZeroHitch } from './zero-hitch.js';
 import { getJ, loadSeoulBootData } from './seoul-boot.js';
 import { createWalking } from './walking.js';
-import { createAutoFly, FLY_MAX } from './autofly.js';
+import { createAutoFly, FLY_MAX, capAt } from './autofly.js';
 import { createFlightFx } from './flight-fx.js';
 import { createSuitUp } from './suit-up.js';
 import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
@@ -284,7 +284,7 @@ function setMode(m) {
   }
   st.mode = m;
   const [ml, mc] = UI.m[m === 'walk' ? 0 : m === 'fly' ? 3 : fleet.isAircraft ? 2 : 1], me = $(HP[9]);
-  me.textContent = ml; me.style.background = mc; if (kHint) kHint.innerHTML = m === 'fly' ? '<b>Z</b>자동 비행 <b>Space/C</b>상승,하강 <b>Shift</b>최고 1000km/h' : kHint0; $(HP[10]).style.display = m === 'walk' ? 'none' : 'block'; person.visible = m !== 'drive';
+  me.textContent = ml; me.style.background = mc; if (kHint) kHint.innerHTML = m === 'fly' ? '<b>Z</b>자동 비행 <b>Space/C</b>상승,하강 <b>Shift</b>가속, 높이 날면 마하 3' : kHint0; $(HP[10]).style.display = m === 'walk' ? 'none' : 'block'; person.visible = m !== 'drive';
 }
 
 function toggleCar(force = false) {
@@ -357,12 +357,14 @@ function toggleAutoFly(tr) {
   });
 }
 function nextTour() { const d = tour.shift(); map.dest = d; autoFly.start(d); toast(`🗺 명소 투어 ${tourN - tour.length}/${tourN}: ${d.label}`); }
-let flyBoost = 0;
+let flyBoost = 0, machN = 0;
 function updateFly(dt) {
   const [fwd, side, , upd] = axes(keys), cp = Mc(st.camPitch), manual = fwd || side || upd;
-  // Shift를 누르고 있으면 140에서 최고 1000km/h까지 3초에 걸쳐 가속
-  flyBoost = keys.has(UI.ax[8]) || keys.has(UI.ax[9]) ? Mn(1, flyBoost + dt / 3) : 0;
-  const sp = flyBoost ? 140 + (FLY_MAX - 140) * flyBoost : 40;
+  // Shift: 140에서 1000km/h까지 3초, 높이(300m 위) 오르면 고도 한도(capAt)까지 더 가속해 1200m에서 마하 3
+  const agl = P.y - heightAt(P.x, P.z);
+  flyBoost = keys.has(UI.ax[8]) || keys.has(UI.ax[9]) ? Mn(capAt(agl), (flyBoost || 140) + dt * (flyBoost < FLY_MAX ? 46 : 160)) : 0;
+  const sp = flyBoost || 40, mn = st.flyVel.length() / 340 | 0;
+  if (mn > machN && mn > 1) toast(`🚀 마하 ${mn}! 고도 ${Mr(agl)}m`); machN = mn;
   if (autoFly.on && manual) { stopAF(); toast('🕹 수동 비행'); }
   if (autoFly.on) {
     if (autoFly.step(dt, P, _fW)) { if (autoFly.dest.pass) { if (tour.length) nextTour(); else { stopAF(); toast('🏁 명소 투어 끝! 그대로 떠 있어요'); } return; } const l = autoFly.dest.label; stopAF(); setMode('walk'); toast('🛬 도착' + (l ? ': ' + l : '')); return; }
