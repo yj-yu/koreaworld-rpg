@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { decodeChunk, decodeTerrainTile } from '../src/chunk-decode.js';
-import { decodeTerrainOverview, decodeHLOD } from '../src/chunk-format.js';
+import { decodeTerrainOverview, decodeHLOD, decodeMapRoads } from '../src/chunk-format.js';
 
 const DIST = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..', 'dist')), dir = path.join(DIST, 'chunks');
 
@@ -86,6 +86,27 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
       fs.writeFileSync(p, out);
       console.log(`[pack-chunks-v2] hlod gzip ${(zlib.gzipSync(raw).length / 1e6).toFixed(2)} MB -> ${(zlib.gzipSync(out).length / 1e6).toFixed(2)} MB`);
     }
+  }
+}
+// 지도 도로선: dist manifest.json의 mapRoads를 map-roads.bin(차이 가변 정수)으로 옮긴다. src/seoul-boot.js가 받아 manifest.mapRoads로 되돌린다
+{
+  const p = path.join(dir, 'manifest.json'), m = JSON.parse(fs.readFileSync(p, 'utf8'));
+  if (Array.isArray(m.mapRoads)) {
+    const out = [], v = x => { x = x < 0 ? -x * 2 - 1 : x * 2; do { const b = x % 128; x = Math.floor(x / 128); out.push(x ? b | 128 : b); } while (x); };
+    v(m.mapRoads.length);
+    for (const r of m.mapRoads) {
+      const w = Math.round(r[1] * 10);
+      if (Math.abs(r[1] * 10 - w) > 1e-6 || r.length % 2 || r.slice(2).some(q => q !== Math.round(q))) throw new Error('mapRoads: unexpected value');
+      v(r[0]); v(w); v((r.length - 2) / 2);
+      for (let i = 2, x = 0, z = 0; i < r.length; i += 2) { v(r[i] - x); v(r[i + 1] - z); x = r[i]; z = r[i + 1]; }
+    }
+    const bin = Buffer.from(out);
+    if (JSON.stringify(decodeMapRoads(new Uint8Array(bin))) !== JSON.stringify(m.mapRoads)) throw new Error('map-roads round trip mismatch');
+    const before = zlib.gzipSync(JSON.stringify(m)).length;
+    delete m.mapRoads; m.mapRoadsBin = 'map-roads.bin';
+    const js = JSON.stringify(m);
+    fs.writeFileSync(path.join(dir, 'map-roads.bin'), bin); fs.writeFileSync(p, js);
+    console.log(`[pack-chunks-v2] manifest+mapRoads gzip ${(before / 1e3).toFixed(0)} KB -> ${((zlib.gzipSync(js).length + zlib.gzipSync(bin).length) / 1e3).toFixed(0)} KB`);
   }
 }
 console.log(`[pack-chunks-v2] 지형 ${nt}개, gzip 표본 ${(ta / 1e6).toFixed(2)} MB -> ${(tb / 1e6).toFixed(2)} MB`);
