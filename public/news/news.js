@@ -1,0 +1,324 @@
+// 도시 뉴스와 이벤트 (번들 밖 모듈, src/main.js가 시작 버튼 뒤 한 번 불러옴)
+//   시민 시뮬레이션 요약(public/data/news/pulse.json, scripts/bake-city-pulse.mjs)과 달력, 날씨 상태에서
+//   그날 서울에 일어나는 일을 만든다: 명절 귀성,귀경, 공휴일, 축제, 장날, 출퇴근 정체, 사고, 날씨 특보.
+//   같은 날짜와 시각이면 누구에게나 같은 사건이 나온다 (해시 결정적, 함께하기 모드와도 맞음).
+// 세계 반영: 행사 주변 보행 인파 배율(npc-places mul), 행사장 관객(npc-places ex), 정체 구간 차량 최고 속도,
+//   멀리서 보이는 행사 표지, 그 안에 들어가면 '지금 여기' 카드. 화면 위 뉴스 띠와 폰 뉴스 앱으로 알린다.
+// 다른 모듈도 소식을 올릴 수 있다: __game.news.post({ e, n, b, x?, z?, k? }).
+// 규칙과 문구: public/data/news/events.json (장소, 날짜는 실제, 배율과 확률은 추정치).
+const D = globalThis.document, { hypot, floor, min, max, sin, cos, PI, round, atan2 } = Math;
+const KEY = 'seoulworld-rpg.news';
+const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); x ^= x >>> 15; x = Math.imul(x, 2246822507); x ^= x >>> 13; return x >>> 0; };
+const u01 = s => hs(s) / 4294967296;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const fmt = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+const H = 36e5, DAY = 864e5, KST = 9 * H;
+
+// KST 날짜 정보: 자정(KST) 기준 ms, 연, 월, 일, 요일, 'MMDD'
+export function kstDay(t) {
+  const d = new Date(t + KST), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1, dd = d.getUTCDate();
+  const t0 = Date.UTC(y, m - 1, dd) - KST;
+  return { t0, y, m, d: dd, dow: d.getUTCDay(), md: String(m).padStart(2, '0') + String(dd).padStart(2, '0'), key: y + '-' + m + '-' + dd };
+}
+const mdOf = t => kstDay(t).md;
+
+// 하루치 사건 목록 (순수 함수, 테스트에서도 쓴다). J = events.json, PU = pulse.json, MK = 시장 목록
+export function dayEvents(t, J, PU, MK = [], toXZ = (la, lo) => [lo, la]) {
+  const K = kstDay(t), out = [], T = J.t, at = (h, mi = 0) => K.t0 + h * H + mi * 6e4;
+  const add = e => { e.id ||= e.k + ':' + K.key + ':' + out.length; out.push(e); };
+  const pt = (la, lo) => { const [x, z] = toXZ(la, lo); return { x, z }; };
+  const gu = PU.gus, gp = g => pt(gu[g].la, gu[g].lo);
+  // 명절 (음력 날짜 표), 공휴일
+  let hol = 0;
+  for (const [nm, tab] of [['설날', J.lunar.seollal], ['추석', J.lunar.chuseok]]) {
+    const c = tab[K.y]; if (!c) continue;
+    const ct = Date.UTC(K.y, +c.slice(0, 2) - 1, +c.slice(2)) - KST, off = round((K.t0 - ct) / DAY);
+    if (off < -3 || off > 1) continue;
+    if (off >= -1 && off <= 1) hol = 1;
+    const ex = pt(T.exit[1], T.exit[2]);
+    if (off === -2 || off === -1) add({ k: 'hol', e: T.hol[0], n: fmt(T.hol[1], { n: nm }), b: fmt(T.hol[2], { n: nm }), s: at(7), t: at(23), ...ex, r: 900, jam: off === -1 ? .85 : .6, city: .75, p: 3 });
+    if (off === 0) add({ k: 'hol', e: nm === '설날' ? '🧧' : '🌕', n: fmt(T.holDay[1], { n: nm }), b: fmt(T.holDay[2], { n: nm }), s: at(0), t: at(24), city: .55, p: 3 });
+    if (off === 1) add({ k: 'hol', e: T.holBack[0], n: fmt(T.holBack[1], { n: nm }), b: T.holBack[2], s: at(11), t: at(23), ...ex, r: 900, jam: .8, city: .7, p: 3 });
+    if (off >= -3 && off <= -1) for (const mk of MK) add({ k: 'mkt', id: 'mkt:' + mk.id + ':' + K.key, e: J.market.e, n: fmt(J.market.n, { m: mk.name }), b: fmt(J.market.b, { m: mk.name }), s: at(J.market.h[0]), t: at(J.market.h[1]), ...pt(mk.c[0], mk.c[1]), r: J.market.r, crowd: J.market.crowd + .4, p: 1, minor: 1 });
+  }
+  for (const [md, nm, e] of J.solar) if (md === K.md) { hol = 1; add({ k: 'hol', e, n: fmt(T.holDay[1], { n: nm }), b: fmt(T.holDay[2], { n: nm }), s: at(0), t: at(24), city: .85, p: 2 }); }
+  const off = hol || K.dow === 0 || K.dow === 6;
+  // 축제, 행사
+  for (const f of J.fest) {
+    if (f.d && !(K.md >= f.d[0] && K.md <= f.d[1])) continue;
+    if (f.m && !(K.m >= f.m[0] && K.m <= f.m[1])) continue;
+    if (f.dow && !f.dow.includes(K.dow)) continue;
+    if (f.nth && !(String(K.m).padStart(2, '0') === f.nth[1] && floor((K.d - 1) / 7) + 1 === f.nth[0])) continue;
+    add({ k: 'fest', id: 'fest:' + f.id + ':' + K.key, e: f.e, n: f.n, b: f.b, s: at(f.h[0]), t: at(f.h[1]), ...pt(f.at[0], f.at[1]), r: f.r, crowd: f.crowd, jam: f.jam, p: 2 });
+  }
+  // 장날: 시장마다 주 1회 (요일은 이름 해시, 명절 앞 3일은 위에서 매일)
+  if (!out.some(e => e.k === 'mkt')) for (const mk of MK) if (hs(mk.id) % 7 === K.dow) add({ k: 'mkt', id: 'mkt:' + mk.id + ':' + K.key, e: J.market.e, n: fmt(J.market.n, { m: mk.name }), b: fmt(J.market.b, { m: mk.name }).split('.')[0] + '.', s: at(J.market.h[0]), t: at(J.market.h[1]), ...pt(mk.c[0], mk.c[1]), r: J.market.r, crowd: J.market.crowd, p: 1, minor: 1 });
+  // 정체: 시뮬레이션 출발 시각 분포(dep)와 자치구 간 이동(od) 상위 쌍. 휴일에는 출퇴근 정체 대신 낮 나들이 정체 하나
+  const odMax = PU.od[0]?.[2] || 1, JM = J.jam;
+  for (let h = 0; h < 24; h++) {
+    const dv = off ? (h >= 13 && h <= 17 ? .55 : 0) : PU.dep[h]; if (dv < JM.min) continue;
+    const pool = PU.od.slice(0, 16), used = new Set(), n = off ? 1 : JM.top;
+    for (let k = 0; k < n; k++) {
+      const i = hs(K.key + ':jam:' + h + ':' + k) % pool.length, [a, b, v] = pool[i]; if (used.has(i)) continue; used.add(i);
+      const pa = gp(a), pb = gp(b), f = .3 + u01(K.key + 'f' + h + k) * .3, sev = min(1, dv * (.55 + .45 * v / odMax) * (.8 + .4 * u01(K.key + 's' + h + k)));
+      const tl = JM.t[off ? 2 : h < 12 ? 0 : 1];
+      add({ k: 'jam', e: JM.e, n: fmt(JM.n, { a: gu[a].n, b: gu[b].n, t: tl }), b: fmt(T.jamB, { a: gu[a].n, b: gu[b].n, v: round(v / 1e4), p: round(sev * 60) + '%' }), s: at(h, floor(u01(K.key + 'm' + h + k) * 15)), t: at(h + 1, 10), x: pa.x + (pb.x - pa.x) * f, z: pa.z + (pb.z - pa.z) * f, r: 520, jam: sev, p: 1, sim: 1, od: [a, b, v], snap: 1 });
+    }
+  }
+  // 사고, 공사, 열차 지연: 2시간 칸마다 확률 acc.p
+  const AC = J.acc, kinds = AC.kinds;
+  for (let s = 0; s < 12; s++) {
+    if (u01(K.key + ':acc:' + s) >= AC.p) continue;
+    let kd = kinds[hs(K.key + ':ak:' + s) % kinds.length];
+    const night = s >= 11 || s <= 2; if (kd[0] === 'work' && !night) kd = kinds[0];
+    const [a, b] = PU.od[hs(K.key + ':ao:' + s) % 24], pa = gp(a), pb = gp(b), f = .2 + u01(K.key + ':af:' + s) * .6, j = (u01(K.key + ':aj:' + s) - .5) * 900;
+    const ln = 1 + hs(K.key + ':al:' + s) % 9, st = at(s * 2, floor(u01(K.key + ':am:' + s) * 100));
+    const v = { a: gu[a].n, b: gu[b].n, l: ln };
+    add({ k: kd[0] === 'sub' ? 'sub' : 'acc', e: kd[1], n: fmt(kd[2], v), b: fmt(kd[3], v), s: st, t: st + kd[5] * 6e4, ...(kd[0] === 'sub' ? {} : { x: pa.x + (pb.x - pa.x) * f + j, z: pa.z + (pb.z - pa.z) * f - j * .6, r: 260 }), jam: kd[4], p: 2, snap: kd[0] !== 'sub', line: kd[0] === 'sub' ? ln : 0 });
+  }
+  return out.sort((a, b) => a.s - b.s);
+}
+
+// 지금 시각 자치구 체류 인구 (천 명), 시뮬레이션 값과 관측 값. 분 단위로 선형 보간
+export function pulseAt(PU, t, weekend) {
+  const d = new Date(t + KST), hf = d.getUTCHours() + d.getUTCMinutes() / 60, h0 = floor(hf), h1 = (h0 + 1) % 24, w = hf - h0;
+  return PU.gus.map(g => { const s = weekend ? g.we : g.wd, o = weekend ? g.oe : g.ow; return { n: g.n, sim: s[h0] * (1 - w) + s[h1] * w, obs: o[h0] * (1 - w) + o[h1] * w, night: s[3] }; });
+}
+
+export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
+  const U = p => new URL(p, D.baseURI).href, getJ = p => fetch(U(p)).then(r => r.json());
+  const [J, PU, MK] = await Promise.all([getJ('data/news/events.json'), getJ('data/news/pulse.json'), getJ('data/seoul-markets.json').catch(() => [])]);
+  D.head.appendChild(Object.assign(D.createElement('link'), { rel: 'stylesheet', href: U('news/news.css') }));
+  const T = J.t, st = G.st, P = st.pos, qp = new URLSearchParams(location.search);
+  let tOff = qp.get('newsT') ? Date.parse(qp.get('newsT') + '+09:00') - Date.now() : 0;
+  const now = () => Date.now() + tOff;
+  const sv = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
+  sv.log ||= []; sv.seen ||= {};
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch {} };
+  const dist = m => (m < 1e3 ? round(m) + 'm' : (m / 1e3).toFixed(1) + 'km');
+  const hhmm = t => { const d = new Date(t + KST); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+
+  // 하루 목록 캐시 (KST 날짜가 바뀌면 다시)
+  let dKey = '', day = [];
+  const today = () => { const t = now(), K = kstDay(t); if (K.key !== dKey) { dKey = K.key; day = dayEvents(t, J, PU, MK, toXZ); } return day; };
+  // 날씨 상태에서 나오는 특보 (켜진 순간을 기억)
+  const wx = { cur: null };
+  function weatherEvent() {
+    const W = G.weather, mode = W?.mode, L = W?.liveData, t = now(), K = kstDay(t), h = new Date(t + KST).getUTCHours();
+    const live = L?.source === 'open-meteo-seoul', c = live ? L.tempC : null;
+    let k = null;
+    if (mode === 'rain') k = 'wxRain'; else if (mode === 'snow') k = 'wxSnow'; else if (mode === 'haze') k = 'wxHaze';
+    else if ((K.m >= 6 && K.m <= 8) && h >= 12 && h < 18 && (live ? c >= 31 : u01(K.key + 'heat') < .5)) k = 'wxHeat';
+    else if ((K.m === 12 || K.m <= 2) && h >= 5 && h < 10 && (live ? c <= -8 : u01(K.key + 'cold') < .35)) k = 'wxCold';
+    if (!k) return (wx.cur = null);
+    if (wx.cur?.wk === k) return wx.cur;
+    const tx = T[k], spots = k === 'wxRain' ? J.flood : k === 'wxSnow' ? J.icy : null, sp = spots?.[hs(K.key + k) % spots.length];
+    const v = { p: sp?.[0] || '', c: c != null ? round(c) : (k === 'wxHeat' ? 33 : -11) };
+    const [x, z] = sp ? toXZ(sp[1], sp[2]) : [];
+    return (wx.cur = { k: 'wx', wk: k, id: k + ':' + K.key + ':' + (sp?.[0] || ''), e: tx[0], n: fmt(tx[1], v), b: fmt(tx[2], v), s: t, t: t + 6 * H, ...(sp ? { x, z, r: 380, jam: .6 } : {}), city: k === 'wxHaze' ? .8 : k === 'wxHeat' ? .75 : k === 'wxCold' ? .8 : 1, p: 3, live: 1 });
+  }
+  const active = () => { const t = now(), a = today().filter(e => e.s <= t && t < e.t), w = weatherEvent(); if (w) a.push(w); for (const p of posted) if (p.t > t && p.x != null) a.push(p); return a; };
+  const posted = [], dup = new Map();
+
+  // 세계 반영 1: 보행 인파 배율 (npc-places.js mul이 곱한다), 행사장 관객 (npc-places.js ex가 사람으로 만든다)
+  let act = [], aT = 0;
+  const actNow = () => { const t = performance.now(); if (t - aT > 1500) { act = active(); aT = t; } return act; };
+  const crowd = (x, z) => {
+    let m = 1;
+    for (const e of actNow()) {
+      if (e.city) m *= e.city;
+      if (e.crowd && e.x != null) { const d = hypot(e.x - x, e.z - z); if (d < e.r) { const s = 1 - d / e.r; m *= 1 + (e.crowd - 1) * min(1, s * 1.6); } }
+    }
+    return min(3.2, max(.4, m));
+  };
+  const gather = (px, pz) => {
+    const out = [];
+    for (const e of actNow()) {
+      if (!e.crowd || e.crowd < 1.8 || e.x == null || hypot(e.x - px, e.z - pz) > e.r + 200) continue;
+      const R0 = min(70, e.r * .35), n = e.k === 'mkt' ? 22 : 34;
+      for (let k = 0; k < n; k++) {
+        const q = hs(e.id + ':g' + k), a = (q % 6283) / 1000, r = 4 + ((q >>> 13) % 1000) / 1000 * R0, x = e.x + sin(a) * r, z = e.z + cos(a) * r;
+        out.push({ i: 'nw:' + e.id + k, x, z, y: atan2(e.x - x, e.z - z) + (((q >>> 5) % 7) - 3) * .3, q, ph: q % 4 === 0, ac: e.k === 'mkt' ? 'errand_shop' : 'social_chat' });
+      }
+    }
+    return out;
+  };
+
+  // 세계 반영 2: 정체 구간 안 차량 최고 속도를 낮춘다 (경찰, 구급, 소방차 제외). 끝나면 원래대로
+  const jamAt = (x, z) => { let f = 1; for (const e of act) if (e.jam && e.x != null) { const d = hypot(e.x - x, e.z - z); if (d < e.r) f = min(f, 1 - e.jam * .8 * min(1, (1 - d / e.r) * 1.8)); } return f; };
+  const jamTick = () => {
+    const ag = G.traffic?.agents; if (!ag) return;
+    for (const a of ag) {
+      if (a.police || a.emg) continue;
+      if (a._ms0 === undefined) a._ms0 = a.maxSpeed;
+      const f = a.active ? jamAt(a.motion[4], a.motion[6]) : 1;
+      a.maxSpeed = a._ms0 * max(.18, f);
+    }
+  };
+
+  // 화면: 위 가운데 뉴스 띠, 그 아래 '지금 여기' 카드
+  const el = (tag, cls, html = '') => Object.assign(D.createElement(tag), { className: cls, innerHTML: html });
+  const tk = el('div', 'nw-tk'), here = el('div', 'nw-here');
+  tk.id = 'nw-tk'; here.id = 'nw-here';
+  D.body.append(tk, here);
+  tk.onclick = () => openApp();
+  let tkI = 0, tkT = 0, tkHold = 0, brk = null, cur = null;
+  const pri = e => (e.p || 1) * 10 + (e.x != null ? 6 / (1 + hypot(e.x - P.x, e.z - P.z) / 1500) : 2) + (e.live ? 5 : 0) - (e.minor ? 8 : 0);
+  function ticker(dt) {
+    const list = act.filter(e => !e.minor || hypot(e.x - P.x, e.z - P.z) < 2500).sort((a, b) => pri(b) - pri(a));
+    // 새로 시작된 사건: 속보로 띄우고 기록에 남긴다
+    for (const e of act) if (!sv.seen[e.id]) {
+      sv.seen[e.id] = now(); if (!e.minor) { brk = e; tkHold = 9; }
+      if (e.live || e.k === 'post') { sv.log.unshift({ id: e.id, e: e.e, n: e.n, b: e.b, s: e.s }); sv.log.length = min(sv.log.length, 30); }
+      save(); bump++;
+    }
+    if (Object.keys(sv.seen).length > 400) { const c = now() - 2 * DAY; for (const k in sv.seen) if (sv.seen[k] < c) delete sv.seen[k]; }
+    tkT -= dt; tkHold = max(0, tkHold - dt);
+    if (tkT <= 0 && !tkHold) { tkI = (tkI + 1) % max(1, list.length); tkT = 7; brk = null; }
+    if (!list.length && !brk) { tk.classList.remove('on'); return; }
+    const e = brk || list[tkI % list.length], d = e.x != null ? hypot(e.x - P.x, e.z - P.z) : null;
+    {
+      cur = e;
+      tk.innerHTML = `<b class="${brk ? 'br' : ''}">${brk ? T.brk : T.live}</b><i>${e.e}</i><span>${esc(e.n)}</span>${d != null ? `<em>${dist(d)}</em>` : ''}${list.length > 1 ? `<small>+${list.length - 1}</small>` : ''}`;
+    }
+    tk.classList.toggle('brk', !!brk); tk.classList.add('on');
+  }
+  let hereId = '', hereT = 0;
+  function hereCard() {
+    let best = null, bs = 0;
+    for (const e of act) if (e.x != null && e.r) { const d = hypot(e.x - P.x, e.z - P.z); if (d < e.r && 1 - d / e.r + (e.p || 1) > bs) { bs = 1 - d / e.r + (e.p || 1); best = e; } }
+    const id = best?.id || '';
+    if (id === hereId) { if (best && performance.now() - hereT > 12000) here.classList.remove('on'); return; }
+    hereId = id; hereT = performance.now();
+    here.classList.toggle('on', !!best); if (!best) return;
+    const tags = [best.crowd > 1.2 && `${T.crowdUp} ${best.crowd.toFixed(1)}x`, best.jam > .3 && `${T.jamUp} ${round(best.jam * 60)}%`].filter(Boolean);
+    here.innerHTML = `<small>${T.here}</small><b>${best.e} ${esc(best.n)}</b><span>${esc(best.b)}</span>${tags.length ? `<div>${tags.map(s => `<em>${s}</em>`).join('')}</div>` : ''}`;
+  }
+
+  // 멀리서 보이는 행사 표지 (스프라이트, 6km 안 가까운 것 최대 5개)
+  const marks = [];
+  let hideMarks = !!qp.get('newsMarks') && qp.get('newsMarks') === '0';
+  if (THREE && G.scene) {
+    for (let i = 0; i < 5; i++) {
+      const cv = D.createElement('canvas'); cv.width = 256; cv.height = 96;
+      const tex = new THREE.CanvasTexture(cv), mat = new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true, sizeAttenuation: false });
+      const sp = new THREE.Sprite(mat); sp.renderOrder = 998; sp.visible = false; sp.scale.set(.2, .075, 1); sp.name = 'news-marker'; sp.frustumCulled = false;
+      G.scene.add(sp); marks.push({ sp, cv, tex, id: '' });
+    }
+    // 거리뷰 대조 촬영 중에는 숨긴다
+    for (const [k, v] of [['shot', 1], ['endShot', 0]]) { const f = G[k]; if (typeof f === 'function') G[k] = (...a) => { hideMarks = !!v; return f(...a); }; }
+  }
+  const drawMark = (m, e) => {
+    const c = m.cv.getContext('2d'); c.clearRect(0, 0, 256, 96);
+    c.fillStyle = e.k === 'acc' || e.k === 'wx' ? 'rgba(185,28,28,.92)' : e.k === 'jam' ? 'rgba(180,83,9,.92)' : 'rgba(15,23,42,.88)';
+    c.beginPath(); c.roundRect(4, 4, 248, 64, 32); c.fill(); c.beginPath(); c.moveTo(118, 66); c.lineTo(138, 66); c.lineTo(128, 90); c.fill();
+    c.font = '40px sans-serif'; c.textBaseline = 'middle'; c.fillText(e.e, 16, 38);
+    c.fillStyle = '#fff'; c.font = 'bold 24px Pretendard, system-ui, sans-serif';
+    const s = e.n.length > 9 ? e.n.slice(0, 9) + '..' : e.n; c.fillText(s, 66, 37);
+    m.tex.needsUpdate = true; m.id = e.id;
+  };
+  function markTick() {
+    const vis = hideMarks ? [] : act.filter(e => e.x != null && !e.minor).map(e => [hypot(e.x - P.x, e.z - P.z), e]).filter(([d, e]) => d < 6000 && d > e.r * .7).sort((a, b) => a[0] - b[0]).slice(0, marks.length);
+    marks.forEach((m, i) => {
+      const v = vis[i]; m.sp.visible = !!v; if (!v) return;
+      const [d, e] = v; if (m.id !== e.id) drawMark(m, e);
+      const y = (G.heightAt?.(e.x, e.z) || 0) + 40 + min(160, d * .03);
+      m.sp.position.set(e.x, y, e.z); m.sp.material.opacity = min(1, 1.4 - d / 6000);
+    });
+  }
+  // 정체,사고 위치를 도로 위로 붙인다 (청크가 불러와져야 하므로 가까울 때 한 번)
+  function snapTick() {
+    for (const e of act) if (e.snap && !e.snapped && hypot(e.x - P.x, e.z - P.z) < 900) { const r = G.streamer?.nearestRoad?.(e.x, e.z, 260); if (r) { e.x = r.x; e.z = r.z; e.snapped = 1; } }
+  }
+
+  // 폰 뉴스 앱: 지금 / 도시 맥박 / 오늘 / 다가오는 날
+  let tab = 0, bump = 0;
+  const lineBar = (v, o, mx) => `<i style="width:${min(100, v / mx * 100).toFixed(1)}%"></i><u style="left:${min(100, o / mx * 100).toFixed(1)}%"></u>`;
+  function upcoming() {
+    const out = [], t = now();
+    for (let k = 1; k <= 45 && out.length < 6; k++) {
+      const evs = dayEvents(t + k * DAY, J, PU, MK, toXZ).filter(e => e.k === 'hol' || e.k === 'fest');
+      const seen = new Set(out.map(o => o.n));
+      for (const e of evs) if (!seen.has(e.n) && out.length < 6) out.push({ ...e, dd: k });
+    }
+    return out;
+  }
+  function appView(ui) {
+    const tabs = [T.now, T.pulseTab, T.feed, T.cal], t = now();
+    let h = `<div class="nw-tabs">${tabs.map((l, i) => `<button class="${i === tab ? 'on' : ''}" data-k=${ui.A(() => { tab = i; ui.refresh(); })}>${l}</button>`).join('')}</div>`;
+    const go = e => () => ui.setNav({ name: e.n, x: e.x, z: e.z });
+    if (tab === 0) {
+      const list = active().sort((a, b) => pri(b) - pri(a));
+      h += list.length ? list.map(e => {
+        const d = e.x != null ? hypot(e.x - P.x, e.z - P.z) : null;
+        return `<div class="card nw-c k-${e.k}"><h4>${e.e} ${esc(e.n)}</h4><span class=m>${esc(e.b)}</span><div class=nw-meta>${e.t - e.s >= DAY - 6e4 ? T.allDay : hhmm(e.s) + ' ~ ' + (e.live ? '' : hhmm(e.t))}${d != null ? ', ' + fmt(T.far, { d: dist(d) }) : ''}${e.sim ? ', SeoulSim' : ''}</div>${d != null && d > (e.r || 0) ? ui.btn('🧭 ' + T.go, go(e), 'k') : ''}</div>`;
+      }).join('') : ui.note(T.none);
+    } else if (tab === 1) {
+      const K = kstDay(t), we = K.dow === 0 || K.dow === 6, pz = pulseAt(PU, t, we), tot = pz.reduce((s, g) => s + g.sim, 0), nt = pz.reduce((s, g) => s + g.night, 0);
+      const hr = new Date(t + KST).getUTCHours(), mx = max(...pz.map(g => max(g.sim, g.obs)));
+      h += `<div class=card><h4>📊 ${fmt(T.now2, { h: hr, n: round(tot / 10), p: (tot >= nt ? '+' : '') + round((tot / nt - 1) * 100) + '%' })}</h4>`
+        + `<svg class=nw-sp viewBox="0 0 240 48">${[['wd', '#60a5fa'], ['we', '#f472b6']].map(([k, c]) => { const s = PU.gus.reduce((a, g) => a.map((v, i) => v + g[k][i]), Array(24).fill(0)), m2 = max(...s), m1 = min(...s); return `<polyline fill=none stroke="${c}" stroke-width=2 points="${s.map((v, i) => `${i * 10.4},${44 - (v - m1) / (m2 - m1 || 1) * 40}`).join(' ')}"/>`; }).join('')}<line x1="${hr * 10.4}" x2="${hr * 10.4}" y1=0 y2=48 stroke="#facc15" stroke-dasharray="3 2"/></svg>`
+        + '<div class=nw-lg><span style="color:#60a5fa">평일</span> <span style="color:#f472b6">주말</span></div></div>';
+      h += `<h4 style="margin:12px 2px 6px">${T.topGu}</h4><div class=nw-bars>` + pz.map((g, i) => [g, i]).sort((a, b) => b[0].sim / b[0].night - a[0].sim / a[0].night).slice(0, 8).map(([g]) => `<div><span>${g.n}</span><b>${lineBar(g.sim, g.obs, mx)}</b><em>${round(g.sim)}k ${g.sim >= g.night ? '+' : ''}${round((g.sim / g.night - 1) * 100)}%</em></div>`).join('') + '</div>';
+      const fl = active().filter(e => e.od);
+      h += `<h4 style="margin:12px 2px 6px">${T.flows}</h4>` + (fl.length ? fl : PU.od.slice(0, 3).map(od => ({ od }))).map(e => { const [a, b, v] = e.od; return ui.row('🚗', PU.gus[a].n + ' → ' + PU.gus[b].n, fmt(T.flowN, { n: round(v / 1e4) }), e.jam ? round(e.jam * 60) + '%' : '', e.x != null ? go(e) : () => {}); }).join('');
+      h += ui.note(T.pulseNote);
+    } else if (tab === 2) {
+      const list = [...today().filter(e => e.s <= t && !e.minor), ...sv.log.filter(l => l.s > t - DAY)].sort((a, b) => b.s - a.s);
+      h += list.length ? list.map(e => `<div class="card nw-c"><h4>${e.e} ${esc(e.n)}</h4><span class=m>${esc(e.b)}</span><div class=nw-meta>${hhmm(e.s)}</div></div>`).join('') : ui.note(T.none);
+      const mk = today().filter(e => e.minor); if (mk.length) h += ui.note('🛒 ' + mk.map(e => esc(e.n)).join(', '));
+    } else {
+      h += upcoming().map(e => ui.row(e.e, e.n, esc(e.b), fmt(T.dday, { n: e.dd }), e.x != null ? go(e) : () => {})).join('') || ui.note(T.none);
+    }
+    return h;
+  }
+  const appDef = { id: 'news', e: '📰', l: T.app, c: '#dc2626', live: 1, render: appView, badge: () => (act.filter(e => !e.minor).length || '') };
+  (G.phoneApps ||= []).push(appDef);
+  const openApp = () => G.phone?.().then(p => { p.addApp?.(appDef); p.go('news'); });
+
+  // 매 프레임: 1.5초마다 목록, 띠, 카드, 표지, 정체
+  let acc = 0, last = performance.now();
+  const loop = () => {
+    const t = performance.now(), dt = min(.5, (t - last) / 1e3); last = t; acc += dt;
+    if (acc >= .5) {
+      acc = 0; actNow();
+      try { ticker(.5); hereCard(); markTick(); snapTick(); jamTick(); } catch (e) { console.warn('[news]', e.message); }
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+
+  // 다른 시뮬레이션 모듈 소식 받기: __game.economy / governance / population 이 () => Promise<{ on('event', fn) }> 이면 구독
+  const guXZ = n => { const g = PU.gus.find(q => q.n === n || q.c === n); return g ? toXZ(g.la, g.lo) : null; };
+  const hooked = new Set(), SRC = { economy: '💹', governance: '🏛️', population: '👪' };
+  const hookSrc = () => {
+    for (const k in SRC) {
+      const f = G[k]; if (hooked.has(k) || !f) continue; hooked.add(k);
+      Promise.resolve(typeof f === 'function' ? f() : f).then(s => s?.on?.('event', e => {
+        if (!e?.text) return;
+        const p = guXZ(e.guName || e.gu), near = p && hypot(p[0] - P.x, p[1] - P.z) < 3000, minor = /^shop-/.test(e.type || '') && !near;
+        api.post({ id: k + ':' + (e.id ?? e.t), e: e.e || SRC[k], n: e.text, b: [e.guName, e.sector].filter(Boolean).join(', '), x: p?.[0], z: p?.[1], r: 600, minor, dur: 20 * 6e4 });
+      })).catch(() => {});
+    }
+  };
+  setTimeout(hookSrc, 8000); setInterval(hookSrc, 60000);
+
+  const api = {
+    get active() { return actNow(); }, today, dayEvents: t => dayEvents(t, J, PU, MK, toXZ), pulse: (t = now()) => pulseAt(PU, t, [0, 6].includes(kstDay(t).dow)),
+    crowd, gather, jamAt, openApp, appDef,
+    // 다른 모듈(경제, 행정, 인구 시뮬레이션 등)이 소식을 올린다. x, z, r, crowd, jam을 주면 세계에도 반영된다
+    post(o) {
+      if (!o?.n) return null;
+      // 같은 소식이 직접 올리기와 구독으로 두 번 오면 1분 안 같은 제목은 한 번만
+      if ((dup.get(o.n) || 0) > Date.now() - 6e4) return null; dup.set(o.n, Date.now()); if (dup.size > 200) dup.clear();
+      const t = now(), e = { k: 'post', id: o.id || 'post:' + t + ':' + posted.length, e: o.e || '📰', n: String(o.n), b: o.b || '', s: t, t: t + (o.dur || 30 * 6e4), x: o.x, z: o.z, r: o.r || 300, crowd: o.crowd, jam: o.jam, p: o.p || 2, live: 1, minor: o.minor ? 1 : 0 };
+      if (e.minor || e.x == null) { if (!sv.seen[e.id]) { sv.seen[e.id] = t; sv.log.unshift({ id: e.id, e: e.e, n: e.n, b: e.b, s: t }); sv.log.length = min(sv.log.length, 30); save(); if (!e.minor) { brk = e; tkHold = 9; cur = null; } } }
+      else posted.push(e);
+      if (posted.length > 40) posted.splice(0, posted.length - 40);
+      aT = 0; return e;
+    },
+    setTime(iso) { tOff = iso == null ? 0 : Date.parse(iso + '+09:00') - Date.now(); dKey = ''; aT = 0; },
+  };
+  G.news = api;
+  return api;
+}
