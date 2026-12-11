@@ -316,12 +316,17 @@ const polyEdgeD = (x, z, P) => {
 };
 
 // 서울 간선,집산 가로수(c1~c3 양측 보도) 배치, streamer 전역 GLB 수목 풀(gink/zelk) 공급용 순수 함수(Draw Call +0).
-export function placeBoulevardTrees({
+// 생성기 판: 일정 개수마다 멈춰(yield) 호출하는 쪽이 여러 프레임에 나눠 돌릴 수 있다. 결과는 한 번에 돌린 것과 같다
+export function* placeBoulevardTreesSteps({
   roads, blds, cx, cz, R, heightAt, coverAt,
   treeClear = [], landmarks = [], inLandmark = null, zones = [], pointInPoly = null,
   avoid = [], max = 700, realTrees = null,
 }) {
   const R2 = R * R, reach = R + 60, rGrid = new Map(), bGrid = new Map(), tGrid = new Map(), out = [];
+  // 반경 밖 캠퍼스 다각형과 랜드마크 제외 구역은 후보 점마다 검사할 필요가 없어 미리 거른다 (결과 같음, 비행 중 한 번에 20 ms 걸리던 호출을 줄인다)
+  const near = (x0, z0, x1, z1) => x1 >= cx - R && x0 <= cx + R && z1 >= cz - R && z0 <= cz + R;
+  zones = zones.filter(zp => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i + 1 < zp.length; i += 2) { const x = zp[i], z = zp[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return near(x0, z0, x1, z1); });
+  landmarks = landmarks.filter(l => !Number.isFinite(l?.x) || !Number.isFinite(l?.r) || near(l.x - l.r - (l.margin || 0) - 3, l.z - l.r - (l.margin || 0) - 3, l.x + l.r + (l.margin || 0) + 3, l.z + l.r + (l.margin || 0) + 3));
   const addG = (g, x0, z0, x1, z1, v) => {
     for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
       for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
@@ -329,7 +334,9 @@ export function placeBoulevardTrees({
         if (a) a.push(v); else g.set(k, [v]);
       }
   };
+  let it = 0;
   for (const r of roads) {
+    if (!(++it & 31)) yield;
     if (r.c > 5 || !r.pts || r.pts.length < 2) continue;
     const m = r.w * 0.5 + 11;
     for (let i = 1; i < r.pts.length; i++) {
@@ -341,6 +348,7 @@ export function placeBoulevardTrees({
     }
   }
   for (const b of blds) {
+    if (!(++it & 255)) yield;
     if (!b.pts || b.pts.length < 6 || b.tank || b.ledge || b.bx !== undefined) continue;
     if (b.x1 < cx - reach || b.x0 > cx + reach || b.z1 < cz - reach || b.z0 > cz + reach) continue;
     addG(bGrid, b.x0 - 2.2, b.z0 - 2.2, b.x1 + 2.2, b.z1 + 2.2, b);
@@ -379,6 +387,7 @@ export function placeBoulevardTrees({
       for (; next <= cum + L; next += sp) {
         const t = (next - cum) / L, px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
         if ((px - cx) ** 2 + (pz - cz) ** 2 > (R + 24) ** 2) continue;
+        if (!(++it & 15)) yield;
         for (const side of [1, -1]) {
           if (out.length >= max) return out;
           const nx = -uz * side, nz = ux * side, x = px + nx * vOff, z = pz + nz * vOff;
@@ -413,3 +422,9 @@ export function placeBoulevardTrees({
   }
   return out;
 }
+export function placeBoulevardTrees(o) {
+  const g = placeBoulevardTreesSteps(o); let r;
+  while (!(r = g.next()).done);
+  return r.value;
+}
+placeBoulevardTrees.steps = placeBoulevardTreesSteps;
