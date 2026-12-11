@@ -19,11 +19,19 @@ STATIONS = (-1.0, -0.94, -0.78, -0.72, -0.12, -0.07, 0.07, 0.12, 0.72, 0.78, 0.9
 
 def square_ring(height, span, rise=0, relief=None):
     ring = []
+    stations = STATIONS
+    if isinstance(relief, tuple):
+        corner_width, center_width, setback = relief
+        corner = 1 - 2 * corner_width / span
+        center = center_width / span
+        bevel = 0.010 / span
+        stations = (-1, -corner, -corner + bevel, -center - bevel, -center,
+                    center, center + bevel, corner - bevel, corner)
     for side in range(4):
-        for station in STATIONS:
+        for station in stations:
             recess = 0
-            if relief == "center" and 0.12 <= abs(station) <= 0.72:
-                recess = 0.019
+            if isinstance(relief, tuple) and center < abs(station) < corner:
+                recess = setback
             if relief == "corner" and abs(station) <= 0.72:
                 recess = 0.015
             x = station * span / 2
@@ -110,13 +118,13 @@ def main():
     # Side-to-side variation is averaged. Intermediate profiles are approximate.
     stone.square([(0, 2.34), (0.135, 2.34), (0.15, 2.33)], 0.24, depth_ratio=2.36 / 2.34)
     stone.square([(0.149, 1.99), (0.249, 1.99), (0.257, 1.93)], 0.27)
-    stone.panel(0.256, 0.396, 1.93, "center", 0.27)
+    stone.panel(0.256, 0.396, 1.93, (0.17, 0.187, 0.015), 0.27)
     stone.square([
         (0.395, 1.96), (0.401, 2.00), (0.495, 2.00), (0.503, 1.98),
         (0.525, 1.50), (0.541, 1.47), (0.557, 1.41), (0.571, 1.41),
         (0.588, 1.31), (0.605, 1.27), (0.626, 1.22),
     ], 0.28)
-    stone.panel(0.625, 1.253, 1.205, "center", 0.32)
+    stone.panel(0.625, 1.253, 1.205, (0.132, 0.134, 0.019), 0.32)
     stone.square([
         (1.252, 1.27), (1.310, 1.27), (1.314, 1.42), (1.379, 1.42),
         (1.392, 1.40), (1.405, 0.96), (1.432, 0.91), (1.458, 0.78),
