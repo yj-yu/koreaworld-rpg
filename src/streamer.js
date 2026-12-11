@@ -769,9 +769,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const tSwap = []; let tGlbDone = false;
   const tGlbP = Promise.all(SS.tr.map(n => loadGlbGeometries(assetUrl(`${NM[5]}${n}.glb`)).catch(() => null))).then(glbs => {
     // 줄기 모델 밑동 반지름이 높이의 7%라 10 m 가로수 줄기가 1.4 m 굵기였다. 밑동은 절반, 가지 끝은 거의 그대로 가늘게 (서울 가로수 흉고 지름 30~50 cm 안팎)
-    const thin = G => { const a = G.attributes.position; for (let i = 0; i < a.count; i++) { const y = a.getY(i), t = y < .12 ? 0 : y > .55 ? 1 : (y - .12) / .43, f = .5 + .38 * t * t * (3 - 2 * t); a.setX(i, a.getX(i) * f); a.setZ(i, a.getZ(i) * f); } a.needsUpdate = true; G.boundingSphere = null; const c = G.attributes.color; if (c) { for (let i = 0; i < c.count; i++) { const l = (c.getX(i) + c.getY(i) + c.getZ(i)) / 3, k = l > 0 && l < .12 ? Mn(5, .12 / l) : 1; if (k > 1) c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); } c.needsUpdate = true; } };
+    const thin = (G, ds) => { const a = G.attributes.position; for (let i = 0; i < a.count; i++) { const y = a.getY(i), t = y < .12 ? 0 : y > .55 ? 1 : (y - .12) / .43, f = .5 + .38 * t * t * (3 - 2 * t); a.setX(i, a.getX(i) * f); a.setZ(i, a.getZ(i) * f); } a.needsUpdate = true; G.boundingSphere = null; const c = G.attributes.color; if (c) { for (let i = 0; i < c.count; i++) { const l = (c.getX(i) + c.getY(i) + c.getZ(i)) / 3, k = l > 0 && l < .12 ? Mn(5, .12 / l) : 1; if (k > 1) c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k); if (ds) { const m = (c.getX(i) + c.getY(i) + c.getZ(i)) / 3; c.setXYZ(i, m + (c.getX(i) - m) * .6, m + (c.getY(i) - m) * .6, m + (c.getZ(i) - m) * .6); } } c.needsUpdate = true; } };
     const old = new Set(), sw = (sl, g) => g && (tGeos[sl] && old.add(tGeos[sl]), tGeos[sl] = g);
-    glbs.forEach((g, i) => { const k = SS.tk[i]; if (g?.Canopy && g?.Trunk) { thin(g.Trunk); sw(k + 'C', g.Canopy); sw(k + 'T', g.Trunk); } });
+    glbs.forEach((g, i) => { const k = SS.tk[i]; if (g?.Canopy && g?.Trunk) { thin(g.Trunk, k === 'pine'); sw(k + 'C', g.Canopy); sw(k + 'T', g.Trunk); } });
     tGlbDone = true; for (const { im, sl } of tSwap) if (im && tGeos[sl]) im.geometry = tGeos[sl]; tSwap.length = 0;
     const live = new Set(Object.values(tGeos)); for (const g of old) if (!live.has(g)) g.dispose();
   }).catch(() => { tGlbDone = true; tSwap.length = 0; });
