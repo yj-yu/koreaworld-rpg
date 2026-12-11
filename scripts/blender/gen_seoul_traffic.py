@@ -1,15 +1,15 @@
 """
 scripts/blender/gen_seoul_traffic.py -- procedural detailed AI traffic vehicles for src/traffic/index.js
 
-Writes public/models/seoul-traffic.glb (bus/taxi/sedan/suv) and public/models/seoul-traffic-2.glb (grandeur, sorento,
-ray, ev, truck, police, delivery; lighter level of detail) with named meshes (KHR_mesh_quantization int16 POSITION, stride 8;
+Writes public/models/seoul-traffic.glb (bus/taxi/sedan/suv) and public/models/seoul-traffic-2.glb (sedan_l, suv_mid,
+kcar_box, ev, truck, police, delivery; lighter level of detail) with named meshes (KHR_mesh_quantization int16 POSITION, stride 8;
 the 4th short is a palette index into mesh.extras.pal, expanded to a colour attribute by src/glb-lite.js; no NORMAL
 so three.js computeVertexNormals() rebuilds smooth/hard shading from the split vertices):
   'bus'   -- generic Seoul low-floor 10.9 m city bus (shared by traffic-blueBus / traffic-greenBus)
   'taxi'  -- generic mid-size sedan + Seoul roof taxi cap, baked orange taxi paint
   'sedan' -- generic compact sedan
   'suv'   -- generic compact SUV
-  file 2: 'grandeur' large sedan, 'sorento' mid-size SUV, 'ray' tall kei box car, 'ev' closed-nose electric crossover,
+  file 2: 'sedan_l' large sedan, 'suv_mid' mid-size SUV, 'kcar_box' tall kei box car, 'ev' closed-nose electric crossover,
           'truck' 1-ton cab-over with dry cargo box, 'police' crossover with baked white/blue livery + generic light bar
           (no emblem or text), 'delivery' 125 cc scooter with top box and a seated helmeted rider,
           'ambulance' high-roof van with red band, red/blue roof bar and rear beacons (no text or emblem),
@@ -771,15 +771,15 @@ CAR_SPECS = {
                 zA_off=1.40, ws_len=0.70, roof_len=2.14, bl_len=0.22, suv=True, paint=PAINT),
     # ---- seoul-traffic-2.glb (lighter level of detail: lod < 1)
     # large sedan
-    "grandeur": dict(L=5.16, W=1.88, wb=2.885, f_oh=0.99, r=0.345, tw=0.235, rim=0.225,
+    "sedan_l": dict(L=5.16, W=1.88, wb=2.885, f_oh=0.99, r=0.345, tw=0.235, rim=0.225,
                      roof_y=1.405, nose_y=0.72, cowl_y=0.975, deck_y=1.04, tail_y=1.00, clear=0.15,
                      zA_off=1.80, ws_len=0.86, roof_len=1.00, bl_len=1.00, suv=False, paint=PAINT, lod=0.7, dn=0.02, dt=0.025),
     # mid-size SUV
-    "sorento": dict(L=4.94, W=1.90, wb=2.815, f_oh=0.94, r=0.365, tw=0.24, rim=0.235,
+    "suv_mid": dict(L=4.94, W=1.90, wb=2.815, f_oh=0.94, r=0.365, tw=0.24, rim=0.235,
                     roof_y=1.668, nose_y=0.88, cowl_y=1.06, deck_y=1.09, tail_y=1.07, clear=0.20,
                     zA_off=1.44, ws_len=0.72, roof_len=2.36, bl_len=0.22, suv=True, paint=PAINT, lod=0.7, dn=0.04, dt=0.03),
     # tall kei box car
-    "ray": dict(L=3.70, W=1.60, wb=2.52, f_oh=0.62, r=0.29, tw=0.185, rim=0.19,
+    "kcar_box": dict(L=3.70, W=1.60, wb=2.52, f_oh=0.62, r=0.29, tw=0.185, rim=0.19,
                 roof_y=1.655, nose_y=0.80, cowl_y=1.00, deck_y=1.02, tail_y=1.00, clear=0.15,
                 zA_off=0.72, ws_len=0.72, roof_len=1.86, bl_len=0.10, suv=True, paint=PAINT, lod=0.7, dn=-0.04, dt=-0.04,
                 rails=False, over=dict(Rf=0.40, Rr=0.24, nf=3.4, nr=5.0)),
@@ -1456,7 +1456,7 @@ def make_bus():
 
 # ---------------------------------------------------------------- 1-ton cab-over truck with a dry cargo box
 def make_truck(body="van"):
-    """Generic Seoul 1-ton cab-over light truck ('bongo' slot): tinted cab, aluminium dry-van box,
+    """Generic Seoul 1-ton cab-over light truck ('truck_1t' slot): tinted cab, aluminium dry-van box,
     or body="garbage": small compactor refuse truck used in alleys (green body, tail hopper, rear step, amber beacons)."""
     g = Geo()
     zF, zR = 2.60, -2.56
@@ -1762,7 +1762,7 @@ def make_firetruck():
 
 # ---------------------------------------------------------------- delivery scooter
 def make_scooter():
-    """Generic 125 cc delivery scooter ('pcx' slot): tinted body panels + top box and a seated helmeted rider."""
+    """Generic 125 cc delivery scooter ('scooter_125' slot): tinted body panels + top box and a seated helmeted rider."""
     g = Geo()
     zf, zr, r = 0.62, -0.62, 0.255
     for za, w in ((zf, 0.105), (zr, 0.12)):
@@ -1893,12 +1893,12 @@ def write_glb(path, meshes):
 
 # ---------------------------------------------------------------- Blender previews
 TINTS = {"bus": [hexlin(0x1d56c4), hexlin(0x249642)], "taxi": [None], "sedan": [hexlin(0xf4f6f8), hexlin(0x325855)], "suv": [hexlin(0x1e3a8a), hexlin(0xe2e8f0)],
-         "grandeur": [hexlin(0x334155), hexlin(0xf4f6f8)], "sorento": [hexlin(0xcbd5e1), hexlin(0x0f766e)], "ray": [hexlin(0xe2e8f0), hexlin(0x991b1b)],
+         "sedan_l": [hexlin(0x334155), hexlin(0xf4f6f8)], "suv_mid": [hexlin(0xcbd5e1), hexlin(0x0f766e)], "kcar_box": [hexlin(0xe2e8f0), hexlin(0x991b1b)],
          "ev": [hexlin(0xf4f6f8), hexlin(0x64748b)], "truck": [hexlin(0x2c5ea8), hexlin(0xf4f6f8)], "police": [None], "ambulance": [None], "firetruck": [None], "garbage": [hexlin(0xf4f6f8)],
          "delivery": [hexlin(0xd92b2b), hexlin(0xf0b200)]}
 LINEUP = [("bus", 0, -10.6, 0.0), ("bus", 1, -7.5, 0.0), ("truck", 0, -4.6, 0.0), ("taxi", 0, -1.8, 3.0), ("sedan", 0, 0.6, 3.0),
-          ("grandeur", 0, 3.0, 3.0), ("police", 0, 5.4, 3.0), ("suv", 0, -1.8, -3.0), ("sorento", 0, 0.6, -3.0),
-          ("ev", 0, 3.0, -3.0), ("ray", 0, 5.4, -3.0), ("delivery", 0, 7.4, 0.0), ("ambulance", 0, 10.0, 0.0), ("garbage", 0, 12.6, 0.0)]
+          ("sedan_l", 0, 3.0, 3.0), ("police", 0, 5.4, 3.0), ("suv", 0, -1.8, -3.0), ("suv_mid", 0, 0.6, -3.0),
+          ("ev", 0, 3.0, -3.0), ("kcar_box", 0, 5.4, -3.0), ("delivery", 0, 7.4, 0.0), ("ambulance", 0, 10.0, 0.0), ("garbage", 0, 12.6, 0.0)]
 
 
 def render_previews(compiled):
@@ -2006,8 +2006,8 @@ def render_previews(compiled):
 def main():
     files = [(OUT_GLB, [("bus", make_bus), ("taxi", lambda: make_car("taxi")), ("sedan", lambda: make_car("sedan")),
                         ("suv", lambda: make_car("suv"))]),
-             (OUT_GLB2, [("grandeur", lambda: make_car("grandeur")), ("sorento", lambda: make_car("sorento")),
-                         ("ray", lambda: make_car("ray")), ("ev", lambda: make_car("ev")), ("truck", make_truck),
+             (OUT_GLB2, [("sedan_l", lambda: make_car("sedan_l")), ("suv_mid", lambda: make_car("suv_mid")),
+                         ("kcar_box", lambda: make_car("kcar_box")), ("ev", lambda: make_car("ev")), ("truck", make_truck),
                          ("police", lambda: make_car("police")), ("delivery", make_scooter),
                          ("ambulance", make_ambulance), ("firetruck", make_firetruck),
                          ("garbage", lambda: make_truck("garbage"))])]

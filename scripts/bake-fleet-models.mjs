@@ -176,7 +176,7 @@ function packNode(o, packer) {
 const fleetPacker = createPacker();
 const fleetModels = {};
 for (const id of FLEET_ORDER) {
-  if (id === 'cessna' || id === 'heli') continue;
+  if (id === 'plane_4s' || id === 'heli') continue;
   const root = FM.create(id);
   fleetModels[id] = packNode(root, fleetPacker);
 }
@@ -184,27 +184,31 @@ const fleetBin = fleetPacker.serialize(fleetModels);
 const fleetOut = 'public/models/fleet-pack.fmb';
 fs.writeFileSync(fleetOut, fleetBin);
 
-// 2) Bake traffic-pack.fmb (12 AI traffic parked geometries)
+// 2) Bake traffic-pack.fmb (14 AI traffic parked geometries)
 const trafficPacker = createPacker();
 const trafficModels = {};
 const trafficSpecs = [
   ['shuttle', undefined],
   // 2026-12-11 택시는 흰 차체로 굽고 인스턴스 색(주황,은색,흰색,검정)으로 칠한다
-  ['sonata', 0xf2f4f7],
-  ['avante', 0xf2f4f7],
-  ['tucson', 0xf2f4f7],
+  ['sedan_mid', 0xf2f4f7],
+  ['sedan_c', 0xf2f4f7],
+  ['suv_c', 0xf2f4f7],
   // 2026-12-10 길거리 차종 확대: 같은 gwanak-rpg 절차 모델을 AI 교통용 단일 메시로 굽는다 (외부 에셋 없음)
-  ['grandeur', 0xf2f4f7],
-  ['sorento', 0xf2f4f7],
-  ['ray', 0xf2f4f7],
-  ['ioniq5police', undefined],
+  ['sedan_l', 0xf2f4f7],
+  ['suv_mid', 0xf2f4f7],
+  ['kcar_box', 0xf2f4f7],
+  ['police_ev', undefined],
   // 2026-12-11 교통 변형(문자열 finish): 1톤 낮은 적재함 화물차, 배달통 스쿠터
-  ['bongo', 'open'],
-  ['pcx', 'dlv'],
-  // 'ev' 종류는 수입 전기 SUV 대신 흰 승합차(중형 SUV 치수, 높은 지붕)로 바꿈, modely 키는 교통 팩에서 뺌
-  ['sorento', 'van'],
-  // 'garbage' 종류: 탑차 대신 압축 수거차 몸통. 'ambulance'는 흰 승합차(sorento:van)를 같이 쓰고, 탑차 키(bongo 흰색)는 교통 팩에서 뺌
-  ['bongo', 'pack'],
+  ['truck_1t', 'open'],
+  ['scooter_125', 'dlv'],
+  // 'ev' 종류는 수입 전기 SUV 대신 흰 승합차(중형 SUV 치수, 높은 지붕)로 바꿈, suv_ev 키는 교통 팩에서 뺌
+  ['suv_mid', 'van'],
+  // 'garbage' 종류: 탑차 대신 압축 수거차 몸통. 탑차 키(truck_1t 흰색)는 교통 팩에서 뺌
+  ['truck_1t', 'pack'],
+  // 'ambulance': 승합차에 경광등,빨간 띠(traffic-glb-sync.mjs가 옛 고정밀 구급차 메시를 뺌)
+  ['suv_mid', 'amb'],
+  // 'hatch' 종류(+1 DC): 경차 치수 소형 해치백
+  ['kcar_box', 'hatch'],
 ];
 for (const [id, finish] of trafficSpecs) {
   const key = id + ':' + (finish ?? 'default');

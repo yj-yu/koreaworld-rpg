@@ -122,8 +122,8 @@ export const createWallUnits = o => {
     write: wr,
   }), up = api.update;
   let rev = 0, w = api.mesh, dead, mine;
-  // CC0 실외기 메시로 교체(실패,노드 검사에선 절차 상자 유지)
-  loadGlbGeometries(assetUrl('models/wall-ac-unit-polyhaven.glb')).then(l => { const g = Object.values(l)[0]; if (g && !dead) { const old = w.geometry; w.geometry = mine = buildUnitGeometry(g); old.dispose(); } }, () => {});
+  // CC0 실외기 메시로 교체(실패,노드 검사에선 절차 상자 유지). 절차 상자는 createStreetProps 정리가 한 번 지운다(여기서 또 지우면 두 번)
+  loadGlbGeometries(assetUrl('models/wall-ac-unit-polyhaven.glb')).then(l => { const g = Object.values(l)[0]; if (g && !dead) w.geometry = mine = buildUnitGeometry(g); }, () => {});
   const dp = api.dispose; api.dispose = e => { dead = 1; dp(e); mine?.dispose(); };
   // 간판 메시가 새로 붙으면(배치는 그대로) 이미 놓인 실외기만 다시 검사
   api.update = (dt, p) => { up(dt, p); const r = o.streamer.signRev; if (r !== rev && api.items.length) { rev = r; api.items.forEach((it, i) => wr(it, i, w)); w.instanceMatrix.needsUpdate = true; } };
