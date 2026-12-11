@@ -11,6 +11,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { hash, inPoly, segD, blocked, cellOf, seoulChunk } from './lib/korea-cells.mjs';
+import { writeParkedTiles } from './lib/parked-tiles.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, 'public/data/parking-kr'), argv = process.argv.slice(2);
 const PITCH = 6.5, LEN = 4.7, WID = 1.9, FILL = 0.4, MIN_BLD = 20, FRONT = 14;
@@ -71,6 +72,6 @@ else {
     console.log(`[parking-kr] --check: ${rows.length} cars, ${bufs.length} tiles, ${diff ? 'MISMATCH' : 'same'}`); process.exit(diff ? 1 : 0);
   }
   fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
-  for (const [f, b] of bufs) fs.writeFileSync(path.join(OUT, f), b);
+  for (const [f, b] of bufs) fs.writeFileSync(path.join(OUT, f), b); writeParkedTiles();
   console.log(`[parking-kr] ${rows.length} cars in ${bufs.length} tiles, ${(bytes / 1048576).toFixed(1)} MB`);
 }

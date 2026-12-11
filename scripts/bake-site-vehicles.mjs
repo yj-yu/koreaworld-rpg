@@ -9,6 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { xz, korea, hash, inPoly, segD, blocked } from './lib/korea-cells.mjs';
+import { writeParkedTiles } from './lib/parked-tiles.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/osm/construction-korea.json'), OUT = path.join(ROOT, 'public/data/site-veh');
 const CHECK = process.argv.includes('--check');
@@ -59,4 +60,5 @@ if (CHECK) {
 }
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
 for (const [f, b] of bufs) fs.writeFileSync(path.join(OUT, f), b);
+writeParkedTiles();
 console.log(`[site-veh] ${total} vehicles in ${bufs.length} tiles, ${(bufs.reduce((a, [, b]) => a + b.length, 0) / 1024).toFixed(0)} KB`, JSON.stringify(st));
