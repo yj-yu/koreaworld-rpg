@@ -4,12 +4,14 @@
 //   부잔교 크기, 연결 다리, 배 모양은 한강 선착장과 쌍동선의 일반형 추정이며 선착장별 실측이 아니다. 위치와 방향만 실제 데이터.
 // 배: 한강버스는 선착장을 서쪽에서 동쪽 순서로 오가며(정박 40초), 유람선은 유람선 선착장에서 동쪽으로 갔다가 돌아온다.
 // 한강공원 야외수영장: public/data/hangang-pools.json (scripts/build-hangang-pools.mjs, OSM 수영장 면, 데크 높이는 둘레 지형), 물면과 테두리. 물 색,테두리 폭은 추정.
-// Draw call: 선착장 1, 배 선체 1, 배 창 1 (인스턴스), 수영장 물 1, 수영장 테두리 1
+// Draw call: 선착장 1, 배 선체 1, 배 창 1 (인스턴스), 수영장 물 1, 수영장 테두리 1, 지역 항구 어선 1, 여객선 1(port-boats.js, 보일 때만)
 const { hypot, sin, cos, atan2, min, max, floor, PI } = Math;
 
 export function createHanWater({ THREE, scene, assetUrl }) {
-  const api = { piers: [], boats: [], update() {}, dispose() {} };
-  let disposed = false;
+  const api = { piers: [], boats: [], update(dt, P, tod) { hanUpdate(dt, P, tod); ports?.update(dt, P, tod); }, dispose() { hanDispose(); disposed = true; ports?.dispose(); } };
+  let disposed = false, hanUpdate = () => {}, hanDispose = () => {}, ports = null;
+  // 지역 항구 어선,여객선(public/hanriver/port-boats.js): 같은 갱신 고리를 쓴다(번들 밖, src/main.js가 R.hw.update를 부른다)
+  import('./port-boats.js').then(m => { if (!disposed) ports = m.createPortBoats({ THREE, scene, assetUrl }); }).catch(e => console.warn('[port-boats]', e));
   if (globalThis.__game) globalThis.__game.hanWater = api;
   fetch(assetUrl('data/hangang-water.json')).then(r => r.json()).then(d => { if (!disposed) build(d); }).catch(e => console.warn('[han-water]', e));
   fetch(assetUrl('data/hangang-pools.json')).then(r => r.json()).then(d => { if (!disposed) buildPools(d.pools); }).catch(e => console.warn('[han-water] pools', e));
@@ -231,7 +233,7 @@ export function createHanWater({ THREE, scene, assetUrl }) {
     };
     const night = new THREE.Color(8, 6.2, 3.6), day = new THREE.Color(0.35, 0.37, 0.4);
     let t0 = 0;
-    api.update = (dt, P, tod) => {
+    hanUpdate = (dt, P, tod) => {
       t0 += dt;
       for (let i = 0; i < NB; i++) {
         let t = (t0 + i * T / NB) % T, k = 0;
@@ -253,7 +255,7 @@ export function createHanWater({ THREE, scene, assetUrl }) {
       winMat.color.copy(day).lerp(night, lit);
     };
     api.boats = { count: N, mesh: hullI, at: i => { hullI.getMatrixAt(i, M); V.setFromMatrixPosition(M); return [V.x, V.y, V.z]; } };
-    api.dispose = () => {
+    hanDispose = () => {
       disposed = true;
       for (const m of [pierMesh, hullI, winI, ...poolParts]) { scene.remove(m); m.geometry.dispose(); }
       poolParts.forEach(m => m.material.dispose());
