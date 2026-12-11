@@ -81,6 +81,7 @@
 - 통계청 통계개발원, 국민 삶의 질 2024 보고서 (2025-02), 국민 삶의 질 2025 보고서 (2026-03); 통계청, 2024 한국의 사회지표 (2025-03, 외로움 21.1%); 질병관리청, 2024 국민건강통계 스트레스 인지율.
 - Steel, P., Schmidt, J., Shultz, J. (2008). Refining the relationship between personality and subjective well-being. *Psychological Bulletin* 134(1), 138 to 161.
 - Buecker, S., Maes, M., Denissen, J. J. A., Luhmann, M. (2020). Loneliness and the Big Five personality traits: a meta-analysis. *European Journal of Personality* 34(1), 8 to 28.
+- Kahneman, D., Deaton, A. (2010). High income improves evaluation of life but not emotional well-being. *PNAS* 107(38), 16489 to 16493; Killingsworth, M. A., Kahneman, D., Mellers, B. (2023). Income and emotional well-being: a conflict resolved. *PNAS* 120(10), e2208661120. (정서의 로그 소득 항)
 - Stevenson, B., Wolfers, J. (2013). Subjective well-being and income: is there any evidence of satiation? *American Economic Review* 103(3), 598 to 604.
 - Soto, C. J., John, O. P., Gosling, S. D., Potter, J. (2011). Age differences in personality traits from 10 to 65. *Journal of Personality and Social Psychology* 100(2), 330 to 348.
 - Hawkley, L. C., Cacioppo, J. T. (2010). Loneliness matters. *Annals of Behavioral Medicine* 40(2), 218 to 227; Masi, C. M. et al. (2011). A meta-analysis of interventions to reduce loneliness. *Personality and Social Psychology Review* 15(3), 219 to 266.

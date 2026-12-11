@@ -12,7 +12,7 @@ const CHECK = process.argv.includes('--check'), N = 120000, SEED = 2026;
 // ---------- 문헌값 (기울기) ----------
 const P = {
   schema: 'koop-psyche/1', version: 1, estimated: true,
-  note: '개인 값은 합성 추정입니다. 연령대 절편만 공표 수치에 맞췄고 기울기는 메타분석 문헌값입니다. 정, 눈치는 해석 지표이며 측정 척도가 아닙니다.',
+  note: '개인 값은 합성 추정입니다. 연령대 절편, 연령대별 성별 차이(스트레스), 정서의 소득 기울기는 공표 수치에 맞췄고 나머지 기울기는 메타분석 문헌값입니다. 정, 눈치는 해석 지표이며 측정 척도가 아닙니다.',
   b5: { // 10년당 SD 이동(age), 60세 이후 추가 이동(old), 여성 평균 차이(sex)
     O: { age: -0.03, old: -0.08, sex: 0.0 }, C: { age: 0.08, sex: 0.05 }, E: { age: -0.03, sex: 0.04 }, A: { age: 0.09, sex: 0.2 }, N: { age: -0.07, sex: 0.25 },
   },
@@ -22,12 +22,12 @@ const P = {
     lonely: { N: 0.6, E: -0.6, alone: 0.9, iso: 1.1, ties: -0.1 },
     stress: { N: 0.6, long: 0.5, comm: 0.25, inc: -0.25, care: 0.35 },
     trust: { A: 0.35, E: 0.15, N: -0.2, iso: -0.5 },
-    aff: { paE: 0.5, paN: -0.35, paLs: 0.25, rain: -0.25, weekend: 0.2, relief: 0.8, dayPa: 1.0, naN: 0.9, naStress: 1.0, naLonely: 0.8, dayNa: 1.0 },
+    aff: { paE: 0.5, paN: -0.35, paLs: 0.25, rain: -0.25, weekend: 0.2, relief: 0.8, dayPa: 1.0, paInc: 0, naInc: 0, naN: 0.9, naStress: 1.0, naLonely: 0.8, dayNa: 1.0 },
   },
   incMed: [300, 520, 620, 600, 330], // 가구 월소득 중앙값 근사(만원), 가계금융복지조사 2024 가구주 연령대별 평균소득을 낮춰 잡은 추정
   timePoorH: 0, // 아래에서 상대 기준으로 정한다
   emoji: ['😞', '😐', '🙂', '😄'],
-  fit: { iso: [0, 0, 0, 0, 0], lonely: 0, stress: [0, 0, 0, 0], stressF: 0.25, ls: [6, 6, 6, 6, 6], trust: 0, pa: 6.8, na: 3.8 },
+  fit: { iso: [0, 0, 0, 0, 0], lonely: 0, stress: [0, 0, 0, 0], stressF: [0.25, 0.25, 0.25, 0.25], ls: [6, 6, 6, 6, 6], trust: 0, pa: 6.8, na: 3.8 },
 };
 
 // ---------- 맞출 공표 수치 ----------
@@ -35,7 +35,8 @@ const T = {
   ls: { v: [6.5, 6.5, 6.6, 6.4, 6.2], src: 'S1', y: 2023, l: '삶의 만족도(0~10) 연령대별: 19~29, 30대, 40대, 50대, 60+' },
   iso: { v: [24.5, 27.5, 30.1, 35.0, 40.7], src: 'S1', y: 2023, l: '사회적 고립도(어려울 때 도움받을 곳 없음, %) 연령대별' },
   lonely: { v: 21.1, src: 'S2', y: 2023, l: '외로움을 느낀다(%), 19세 이상' },
-  stress: { v: [30.3, 34.7, 35.1], all: 25.9, m: 23.3, f: 28.6, src: 'S3', y: 2024, l: '스트레스 인지율(%) 19~29, 30대, 40대, 전체, 남, 여' },
+  stress: { v: [30.3, 34.7, 35.1], all: 25.9, m: 23.3, f: 28.6, m40: 36.3, f30: 41.5, src: 'S3', y: 2024, l: '스트레스 인지율(%) 19~29, 30대, 40대, 전체, 남, 여, 40대 남성, 30대 여성' },
+  affInc: { pa: 0.75, na: -0.55, src: 'S1', y: 2023, l: '소득별 정서 격차(500만원 이상 빼기 100만원 미만): 긍정 6.85 - 6.1, 부정 2.95 - 3.5' },
   trust: { v: 55.7, src: 'S4', y: 2024, l: '대인 신뢰도(%)' },
   pa: { v: 6.8, src: 'S4', y: 2024, l: '긍정 정서(0~10)' }, na: { v: 3.8, src: 'S4', y: 2024, l: '부정 정서(0~10)' },
 };
@@ -43,7 +44,6 @@ const H = { // 맞추지 않고 검증에만 쓰는 수치
   lsInc: { v: [5.7, 6.1, 6.6], src: 'S1', y: 2023, l: '가구 월소득별 삶의 만족도: 100만원 미만, 100~200만원, 500만원 이상' },
   paInc: { v: [6.1, 6.3, 6.85], src: 'S1', y: 2023, l: '소득별 긍정 정서: 100만원 미만, 100~200만원, 500만원 이상(500~600 6.9, 600+ 6.8의 평균)' },
   naInc: { v: [3.5, 3.4, 2.95], src: 'S1', y: 2023, l: '소득별 부정 정서: 같은 칸' },
-  stressPeak: { v: [36.3, 41.5], src: 'S3', y: 2024, l: '스트레스 인지율 최고 집단: 40대 남성, 30대 여성' },
   lonelyOld: { src: 'S2', y: 2023, l: '외로움은 60세 이상에서 가장 높다(순서만 공표)' },
 };
 const SRC = {
@@ -62,6 +62,8 @@ const SRC = {
   L9: 'Kim and Choi (1994), Choi, Kim and Kim (2000): 한국 토착 심리학의 정(情)과 눈치 개념. 측정 척도로 쓰지 않고 해석 틀로만 쓴다.',
   L10: 'Vickery (1977). The time-poor: A new look at poverty. Journal of Human Resources 12(1), 27-48.',
   L11: 'Russell (1996). UCLA Loneliness Scale (Version 3). Journal of Personality Assessment 66(1), 20-40. (공표 수치가 단일 문항이라 척도 점수는 쓰지 않는다)',
+  L13: 'Kahneman and Deaton (2010). High income improves evaluation of life but not emotional well-being. PNAS 107(38), 16489-16493.',
+  L14: 'Killingsworth, Kahneman and Mellers (2023). Income and emotional well-being: A conflict resolved. PNAS 120(10), e2208661120.',
   L12: 'Bardasi and Wodon (2010). Working long hours and having no choice: Time poverty in Guinea. Feminist Economics 16(3), 45-78. (중앙값의 60% 상대 기준)',
 };
 
@@ -82,6 +84,7 @@ function sample() {
   return out;
 }
 
+const r2b = x => Math.round(x * 1e4) / 1e4;
 // ---------- 보정 ----------
 const S = sample();
 const run = () => S.map(d => { const p = profile(P, d); return { d, p, t: today(P, p, d.id, { day: 0 }) }; });
@@ -100,11 +103,26 @@ bis(v => { P.fit.lonely = v; }, () => rate(S, p => p.lonely), T.lonely.v);
 for (let it = 0; it < 6; it++) {
   for (let b = 0; b < 3; b++) bis(v => { P.fit.stress[b] = v; }, () => rate(byB4[b], p => p.stress), T.stress.v[b]);
   bis(v => { P.fit.stress[3] = v; }, () => rate(S, p => p.stress), T.stress.all);
-  bis(v => { P.fit.stressF = v; }, () => { const R = sub(S, (p, d) => [p.stress, d.sx]); const f = R.filter(x => x[1]), m = R.filter(x => !x[1]); return 100 * (f.filter(x => x[0]).length / f.length - m.filter(x => x[0]).length / m.length); }, T.stress.f - T.stress.m, -3, 3);
+  // 성별 차이는 연령대마다 다르다: 공표 칸(30대 여성 41.5, 40대 남성 36.3)과 전체 남녀 차이(5.3%p)에 맞춘다.
+  // 40대는 남성이 더 높아 여성 쪽 차이가 음수가 된다 (2024 국민건강통계). 19~29와 50+는 한 값을 함께 쓴다.
+  const sxRate = (L, s) => { const R = sub(L, (p, d) => [p.stress, d.sx]).filter(x => x[1] === s); return 100 * R.filter(x => x[0]).length / R.length; };
+  // 띠 절편을 다시 맞추면서 성별 차이를 정한다 (띠 전체는 공표값 그대로)
+  const band = b => bis(v => { P.fit.stress[b] = v; }, () => rate(byB4[b], p => p.stress), T.stress.v[b]);
+  bis(v => { P.fit.stressF[1] = v; }, () => { band(1); return sxRate(byB4[1], 1); }, T.stress.f30, -4, 4);
+  bis(v => { P.fit.stressF[2] = v; }, () => { band(2); return -sxRate(byB4[2], 0); }, -T.stress.m40, -4, 4);
+  bis(v => { P.fit.stressF[0] = P.fit.stressF[3] = v; }, () => { const R = sub(S, (p, d) => [p.stress, d.sx]); const f = R.filter(x => x[1]), m = R.filter(x => !x[1]); return 100 * (f.filter(x => x[0]).length / f.length - m.filter(x => x[0]).length / m.length); }, T.stress.f - T.stress.m, -4, 4);
 }
 for (let b = 0; b < 5; b++) bis(v => { P.fit.ls[b] = v; }, () => sub(byB5[b], p => p.ls).reduce((a, x) => a + x, 0) / byB5[b].length, T.ls.v[b], 0, 12);
 bis(v => { P.fit.trust = v; }, () => rate(S, p => p.trust), T.trust.v);
-for (let it = 0; it < 4; it++) { const R = run(); P.fit.pa += T.pa.v - mean(R, x => x.t.pa); P.fit.na += T.na.v - mean(R, x => x.t.na); }
+// 정서의 소득 기울기: 문헌의 로그 소득 효과(Kahneman and Deaton 2010, Killingsworth, Kahneman and Mellers 2023)를 공표 소득별 격차에 맞춘다
+const lo100 = S.filter(d => d.inc < 100), hi500 = S.filter(d => d.inc >= 500);
+const affGap = k => { const m = L => L.reduce((a, d) => a + today(P, profile(P, d), d.id, { day: 0 })[k], 0) / L.length; return m(hi500) - m(lo100); };
+for (let it = 0; it < 3; it++) {
+  bis(v => { P.beta.aff.paInc = v; }, () => affGap('pa'), T.affInc.pa, -2, 2);
+  bis(v => { P.beta.aff.naInc = v; }, () => affGap('na'), T.affInc.na, -2, 2);
+  for (let k = 0; k < 4; k++) { const R = run(); P.fit.pa += T.pa.v - mean(R, x => x.t.pa); P.fit.na += T.na.v - mean(R, x => x.t.na); }
+}
+P.beta.aff.paInc = r2b(P.beta.aff.paInc); P.beta.aff.naInc = r2b(P.beta.aff.naInc);
 const r2 = x => Math.round(x * 1e4) / 1e4;
 P.fit = JSON.parse(JSON.stringify(P.fit, (k, v) => typeof v === 'number' ? r2(v) : v));
 
@@ -119,16 +137,14 @@ const V = {
     ['외로움(%) 전체', T.lonely.v, f1(pct(R, x => x.p.lonely)), 'S2'],
     ...T.stress.v.map((v, b) => ['스트레스(%) ' + ['19~29', '30대', '40대'][b], v, f1(pct(R, x => x.p.stress, x => band4(x.d.age) === b)), 'S3']),
     ['스트레스(%) 전체', T.stress.all, f1(pct(R, x => x.p.stress)), 'S3'], ['스트레스(%) 남', T.stress.m, f1(pct(R, x => x.p.stress, x => !x.d.sx)), 'S3'], ['스트레스(%) 여', T.stress.f, f1(pct(R, x => x.p.stress, x => x.d.sx)), 'S3'],
+    ['스트레스(%) 40대 남성', T.stress.m40, f1(pct(R, x => x.p.stress, x => !x.d.sx && band4(x.d.age) === 2)), 'S3'], ['스트레스(%) 30대 여성', T.stress.f30, f1(pct(R, x => x.p.stress, x => x.d.sx && band4(x.d.age) === 1)), 'S3'],
+    ['긍정 정서 소득 격차(500만 이상 빼기 100만 미만)', T.affInc.pa, f1(mean(R, x => x.t.pa, ib[2]) - mean(R, x => x.t.pa, ib[0])), 'S1'], ['부정 정서 소득 격차(500만 이상 빼기 100만 미만)', T.affInc.na, f1(mean(R, x => x.t.na, ib[2]) - mean(R, x => x.t.na, ib[0])), 'S1'],
     ['대인 신뢰(%)', T.trust.v, f1(pct(R, x => x.p.trust)), 'S4'], ['긍정 정서', T.pa.v, f1(mean(R, x => x.t.pa)), 'S4'], ['부정 정서', T.na.v, f1(mean(R, x => x.t.na)), 'S4'],
   ],
   heldOut: [
     ...H.lsInc.v.map((v, i) => ['삶의 만족, 소득 ' + ['100만 미만', '100~200만', '500만 이상'][i], v, f1(mean(R, x => x.p.ls, ib[i])), 'S1']),
     ...H.paInc.v.map((v, i) => ['긍정 정서, 소득 ' + ['100만 미만', '100~200만', '500만 이상'][i], v, f1(mean(R, x => x.t.pa, ib[i])), 'S1']),
     ...H.naInc.v.map((v, i) => ['부정 정서, 소득 ' + ['100만 미만', '100~200만', '500만 이상'][i], v, f1(mean(R, x => x.t.na, ib[i])), 'S1']),
-    ['긍정 정서 소득 격차(500만 이상 빼기 100만 미만)', 0.75, f1(mean(R, x => x.t.pa, ib[2]) - mean(R, x => x.t.pa, ib[0])), 'S1'],
-    ['부정 정서 소득 격차(500만 이상 빼기 100만 미만)', -0.55, f1(mean(R, x => x.t.na, ib[2]) - mean(R, x => x.t.na, ib[0])), 'S1'],
-    ['스트레스(%) 40대 남성', H.stressPeak.v[0], f1(pct(R, x => x.p.stress, x => !x.d.sx && band4(x.d.age) === 2)), 'S3'],
-    ['스트레스(%) 30대 여성', H.stressPeak.v[1], f1(pct(R, x => x.p.stress, x => x.d.sx && band4(x.d.age) === 1)), 'S3'],
   ],
   lonelyByAge: [0, 1, 2, 3, 4].map(b => f1(pct(R, x => x.p.lonely, x => band5(x.d.age) === b))),
   design: [
@@ -174,13 +190,13 @@ const md = `# 시민 마음 모형 (psyche): 근거와 검증
 | 삶의 만족 (0~10) | 연령대 절편 + 성격, 로그 소득, 고립, 1인 가구 | 절편 S1, 성격 기울기 L1, 소득 기울기 L6 |
 | 사회적 고립 | 로지스틱, 연령대 절편 | 절편 S1, 방향 L7 |
 | 외로움 | 로지스틱, 단일 절편 | 절편 S2, 성격 L2, 기제 L7, 척도 L11 |
-| 스트레스 | 로지스틱, 연령대와 성별 절편, 장시간 노동, 통근, 소득, 30~40대 여성 돌봄 | S3 |
+| 스트레스 | 로지스틱, 연령대 절편과 연령대별 성별 차이, 장시간 노동, 통근, 소득, 30~40대 여성 돌봄 | S3 |
 | 대인 신뢰 | 로지스틱 | S4 |
-| 오늘의 정서 | 긍정, 부정 정서 (0~10) + 날마다 바뀌는 몫, 비, 주말 | S4 |
+| 오늘의 정서 | 긍정, 부정 정서 (0~10) + 로그 가구 소득 + 날마다 바뀌는 몫, 비, 주말 | 수준 S4, 소득 기울기 S1 (형태 L13, L14) |
 | 시간 빈곤 | 평일 자유 시간이 일하는 사람 중앙값의 60% (${P.timePoorH}시간) 미만 | L10, L12 (상대 기준) |
 | 정, 눈치 | 해석 지표 (친화성, 성실성, 신경성, 나이, 가구) | L9, 측정 척도 아님 |
 
-연령대 절편만 공표 수치에 맞췄고, 기울기는 문헌값을 그대로 썼습니다. 그래서 소득별 수치는 맞추지 않은 검증 자료가 됩니다.
+연령대 절편, 스트레스의 연령대별 성별 차이, 정서의 소득 기울기는 공표 수치에 맞췄고, 나머지 기울기는 문헌값을 그대로 썼습니다.\n그래서 소득별 삶의 만족과 소득별 정서 수준은 맞추지 않은 검증 자료로 남습니다.
 
 ## 2. 맞춘 수치 (보정)
 
@@ -196,9 +212,14 @@ ${tbl(V.fitted)}
 ${tbl(V.heldOut)}
 
 읽는 법: 소득별 삶의 만족은 문헌 소득 기울기(L6)만으로 공표 격차(1.0점)를 거의 재현합니다.
-소득별 정서는 2023년 값이고 모형 평균은 2024년(부정 정서가 전년보다 0.7 오름)에 맞춰 수준 차이가 큽니다. 그래서 격차 행을 함께 봅니다.
-모형은 정서의 소득 격차를 공표치의 절반 이하로 작게 냅니다. 40대 남성의 스트레스(일 스트레스 46.6%가 원인)도 낮게 나옵니다.
-두 차이는 기울기를 공표치에 맞춰 손대지 않고 그대로 남긴 알려진 한계입니다 (6절).
+소득별 정서 수준은 2023년 값이고 모형 평균은 2024년(부정 정서가 전년보다 0.7 오름)에 맞춰 수준 차이가 있습니다. 격차는 2절에서 맞춘 값입니다.
+
+2026-12-11 점검에서 바꾼 두 가지 ([AUDIT-2026-12.md](AUDIT-2026-12.md)):
+- 정서의 소득 격차: 예전 모형은 소득이 삶의 만족을 거쳐서만 정서에 닿아 격차가 공표치의 절반 이하(긍정 0.2 대 0.75)였습니다. 정서는 로그 소득과
+  직접 연관된다는 문헌(L13, L14)에 따라 로그 소득 항을 넣고 기울기를 공표 격차에 맞췄습니다. 이 두 줄은 이제 검증이 아니라 보정입니다.
+- 40대 남성 스트레스: 예전 모형은 성별 차이를 모든 나이에 같게 두어 30.4%였습니다. 공표 자료에서는 40대만 남성이 더 높습니다(40대 전체 35.1%, 남성 36.3%).
+  남녀 고용과 근로 시간 차이만 넣어 보는 시험은 거의 바꾸지 못했습니다(30.2%). 그래서 성별 차이를 연령대마다 따로 두고 공표 칸 두 개와 전체 남녀 차이에 맞췄습니다.
+  스트레스는 이제 검증 칸이 없습니다. 원인 분포(40대 남성은 직장생활 46.6%)는 원인 배정에만 씁니다.
 
 외로움은 단일 절편만 맞췄습니다. 연령대별 모형 값: ${V.lonelyByAge.map((v, b) => ['19~29', '30대', '40대', '50대', '60+'][b] + ' ' + v + '%').join(', ')}.
 공표 자료의 "60세 이상이 가장 높다"와 ${P.validation.lonelyOldHighest ? '맞습니다' : '맞지 않습니다'} (1인 가구와 고립을 거쳐 생긴 결과).
@@ -221,7 +242,7 @@ ${tbl(V.design, '| 관계 | 문헌 | 모형 | 출처 |')}
 ## 6. 한계
 
 - 공표 수치가 대부분 단일 문항 비율이라 UCLA 외로움 척도 점수나 성격 척도 평균을 직접 맞추지 못했습니다. 한국판 BFI-2(L5)의 규준 평균은 초록에 없어 성격 평균 이동은 국제 문헌값입니다.
-- 정서의 소득 격차와 40대 남성 스트레스는 공표치보다 작게 나옵니다 (3절). 다음 단계는 직무 요구와 고용 불안 같은 일터 변수를 넣는 것입니다.
+- 정서의 소득 격차와 연령대별 성별 스트레스 차이는 공표 수치에 맞춘 값이라 검증이 아닙니다 (3절). 일터 변수(직무 요구, 고용 불안)로 같은 차이를 설명하는 것이 다음 단계입니다.
 - 소득, 1인 가구, 고용률, 근로 시간 분포는 공표치를 단순화한 근사입니다.
 - 정과 눈치는 한국 문화심리학의 개념을 대화와 행동의 색깔로 쓰는 해석 지표입니다. 측정, 진단, 평가에 쓰면 안 됩니다.
 - 모형은 횡단 연관을 재현할 뿐 인과를 주장하지 않습니다. 게임 속 개입 효과(말벗, 타임머신)는 놀이용 가정입니다.
