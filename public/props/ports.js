@@ -8,6 +8,10 @@
 //   칸 10개(12.6m 간격) 묶음 + 20m 통로(u 주기 146m). 단 0 ~ 4(해시, 0은 빈 자리), 단마다 상자 하나, 색 9가지(빨강,파랑,초록,주황,회색,흰,청록,밤,노랑)
 //   단 자리 네 모서리와 가운데가 건물 밖, 차도(등급 ≤ 6) 1m 밖, 물 칸 아님일 때만
 // 야드 크레인(RTG): 묶음(u 146m)마다 하나, 묶음 6줄을 걸침(폭 23.5m, 높이 20m), 다리 넷이 건물 밖,물 아님일 때만
+// 안벽 앞치마,벽(gpu-a shots-1212-g 2, 3: 크레인 다리 아래 안벽과 물 사이가 해안 모래 칸(korea-stream shoreSand)으로 그려져 해변처럼 보임):
+//   안벽 10m 조각마다 d −40부터 물 쪽으로 2m씩 가며 처음 그려진 물 칸(cover 3) 자리 dW를 찾아(+100m까지, 없으면 생략) d −40 ~ dW − 1 콘크리트 덩어리.
+//   윗면 = 덩어리 밑 땅 표본(u 0, ±4.9, 2m마다 + 끝) 최고 + 0.15, 밑면 = 물가(dW + 6),가운데 땅 중 낮은 쪽 − 2.5(물 쪽 면이 수직 안벽). 물 쪽 끝 위 어두운 연석(0.6 × 0.25m).
+//   조각 가운데 선에 건물이 있으면 뒤 끝을 그 건물 바로 앞(0.5m 표본)으로 당김(7m 미만이면 생략). 지형이 아직 없으면 생략(지형이 오면 다시 계산)
 // 메시 1개(DC +1): 단위 상자(Lambert + instanceColor), 이름 ports. 충돌체 없음. 지방 청크(manifest에 없는 청크)만
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o); 자료는 이 모듈 URL 기준(받기 전엔 빈 층)
 export function make(L) {
@@ -16,7 +20,7 @@ export function make(L) {
   const lin = c => c.map(v => v ** 2.2);
   const FRAME = [[0.8, 0.26, 0.14], [0.16, 0.34, 0.62], [0.8, 0.81, 0.82], [0.2, 0.46, 0.3]].map(lin), HOUSE = lin([0.92, 0.92, 0.9]), CAB = lin([0.3, 0.33, 0.36]);
   const BOX = [[0.62, 0.16, 0.12], [0.15, 0.3, 0.55], [0.2, 0.45, 0.28], [0.85, 0.45, 0.12], [0.6, 0.6, 0.58], [0.88, 0.88, 0.85], [0.12, 0.42, 0.48], [0.45, 0.12, 0.16], [0.85, 0.7, 0.2]];
-  const RTG = lin([0.86, 0.78, 0.3]);
+  const RTG = lin([0.86, 0.78, 0.3]), CONC = lin([0.6, 0.59, 0.56]), KERB = lin([0.24, 0.24, 0.25]);
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   const hs = (a, b, k) => { const v = Math.sin(a * 12.9898 + b * 78.233 + k * 37.719) * 43758.5453; return v - Mfloor(v); };
   const STS = 75, CL = 12.2, CH = 2.59, CW = 2.44, LANE = 2.6, BAY = 12.6, NL = 6, NB = 10, DP = NL * LANE + 12, UP_ = NB * BAY + 20, C0 = 500;
@@ -33,6 +37,7 @@ export function make(L) {
     const m = new Map(), add = (q, k, u, d, extra) => { const [x, z] = xzOf(q, u, d); if (taken(q, x, z)) return; const key = Mfloor(x / C0) + ',' + Mfloor(z / C0); if (!m.has(key)) m.set(key, []); m.get(key).push({ k, q, u, d, x, z, ...extra }); };
     for (const q of quays) {
       for (let u = 30; u <= q.len - 30; u += STS) add(q, 'sts', u, 0);
+      for (let u = 5; u <= q.len - 5 + 1e-6; u += 10) add(q, 'apron', u, 0);
       const dEnd = -(q.yard - 20);
       for (let g = 0; -60 - g * DP - NL * LANE >= dEnd; g++) {
         const dg = -60 - g * DP;
@@ -46,9 +51,9 @@ export function make(L) {
     }
     return m;
   };
-  // 반환 [{ x, y(가운데), z, yaw, s, col }], 기록 placeSteps.last = { cranes, stacks, boxes, rtgs }
+  // 반환 [{ x, y(가운데), z, yaw, s, col }], 기록 placeSteps.last = { cranes, stacks, boxes, rtgs, aprons }
   function* placeSteps({ tx, tz, bAt, rd, H, ter, cover, samples }) {
-    const out = [], S = samples.get(tx + ',' + tz) || [], stat = { cranes: 0, stacks: 0, boxes: 0, rtgs: 0 };
+    const out = [], S = samples.get(tx + ',' + tz) || [], stat = { cranes: 0, stacks: 0, boxes: 0, rtgs: 0, aprons: 0 };
     const bld = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
     const land = (x, z) => (!ter || ter(x, z)) && cover?.(x, z) !== 3;
     let n = 0;
@@ -56,6 +61,27 @@ export function make(L) {
       if (++n % 128 === 0) yield;
       const q = a.q, yaw = Matan2(-q.uz, q.ux), at = (u, d) => xzOf(q, a.u + u, a.d + d);
       const box = (u, d, y, s, col, yw = yaw) => { const [x, z] = at(u, d); out.push({ x, y, z, yaw: yw, s, col }); };
+      if (a.k === 'apron') {
+        // 처음 물 칸(2m 걸음)
+        let dW = null;
+        for (let d = -40; d <= 100; d += 2) { const [x, z] = at(0, d); if (ter && !ter(x, z)) { dW = null; break; } if (cover?.(x, z) === 3) { dW = d; break; } }
+        if (dW === null || dW <= -30) continue;
+        // 뒤쪽 시작 dS: 물 쪽에서 땅 쪽으로 0.5m씩, 처음 건물 표본 + 0.75(없으면 −40)
+        let dS = -40;
+        for (let d = dW - 1.5; d >= -40; d -= 0.5) if (bld(...at(0, d))) { dS = d + 0.75; break; }
+        const dE = dW - 1, L = dE - dS, dm = (dE + dS) / 2;
+        if (L < 7) continue;
+        let gmax = -Infinity;
+        for (let d = dS; ; d += 2) {
+          for (const u of [-4.9, 0, 4.9]) gmax = Mmax(gmax, H(...at(u, Mmin(d, dE))));
+          if (d >= dE) break;
+        }
+        const top = gmax + 0.15, yb = Mmin(H(...at(0, dW + 6)), H(...at(0, dm))) - 2.5;
+        box(0, dm, (top + yb) / 2, [10.02, top - yb, L], CONC);
+        box(0, dE - 0.3, top + 0.125, [10.02, 0.25, 0.6], KERB);
+        stat.aprons++;
+        continue;
+      }
       if (a.k === 'sts') {
         const legs = [[-8, -6], [8, -6], [-8, -36], [8, -36]].map(([u, d]) => at(u, d)), tip = at(0, 50);
         if (ter && !legs.concat([tip]).every(([x, z]) => ter(x, z))) continue;
