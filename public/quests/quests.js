@@ -204,6 +204,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         const sm = cd.summary();
         // 전국 여행 요약(도장 수, 도시 사이 이동 거리 추정)과 공유 문구 복사: 모듈이 옛 판이면 없음
         // 여행 업적: 놀이마다 배지와 막대, 가장 가까운 다음 추천(지도 표시, 가기)
+        // 오늘의 도시: 지금 도시(서울이면 가장 가까운 도시)의 날씨,장날,축제,야시장,맛
+        if (cd.todayCard) { const v = cd.todayCard(P.x, P.z); if (v) addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         if (cd.achieveCard) { const v = cd.achieveCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         if (cd.summaryCard) { const j = cd.summaryCard(); addCard(j.got, j.title, j.desc, [['📋 공유 문구 복사', () => cd.copyShare()]]); }
         // 기념품 상자(도시 첫 도장 때 그 고장 기념품)

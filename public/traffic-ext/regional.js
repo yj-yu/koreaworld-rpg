@@ -192,7 +192,7 @@ export function busDoors(T, scene, agents) {
 // the loop edges, the stop edge weighted to a third of the list, the traffic manager starts coaches on those within its spawn ring.
 const TERM_RE = /(시외|고속|종합|공용|버스)\s*터미널/, TERM_NOT = /화물|여객|사거리|공항|구터미널/;
 export function planRegionalCoaches(graph, e0, xs, px, pz) {
-  const { edges, nodes, edgeBuckets } = graph, out = { terminals: 0, routes: 0, viaX: 0, spawn: [], names: [] };
+  const { edges, nodes, edgeBuckets } = graph, out = { terminals: 0, routes: 0, viaX: 0, spawn: [], names: [], miss: [] };
   for (let i = e0; i < edges.length; i++) { const e = edges[i]; e.hn = null; e.ts = -1; e.tn = ''; }
   const G = [];
   for (const st of xs || []) if (TERM_RE.test(st.name || '') && !TERM_NOT.test(st.name)) { const g = G.find(g => Mhypot(g.x - st.x, g.z - st.z) < 300); if (g) g.s.push(st); else G.push({ x: st.x, z: st.z, s: [st] }); }
@@ -200,7 +200,10 @@ export function planRegionalCoaches(graph, e0, xs, px, pz) {
   if (!G.length) return out;
   const live = id => id >= e0 && !edges[id].dead, inc = new Map();
   for (let i = e0; i < edges.length; i++) if (!edges[i].dead) (inc.get(edges[i].v) || inc.set(edges[i].v, []).get(edges[i].v)).push(i);
-  const far = (x, z) => Mhypot(x - px, z - pz) > 900;
+  // far: a graph edge end beyond 900 m of the graph centre (an arterial entering or leaving the graph). With fewer chunks loaded the
+  // graph can end short of that (browser, Dongdaegu: every terminal 'no way out'), so 900 m or three quarters of its reach if less
+  let reach = 0; for (let i = e0; i < edges.length; i++) if (!edges[i].dead) { const P = edges[i].pts; reach = Mmax(reach, Mhypot(P[0] - px, P[1] - pz), Mhypot(P[P.length - 2] - px, P[P.length - 1] - pz)); }
+  const farR = Mmin(900, reach * 0.75), far = (x, z) => Mhypot(x - px, z - pz) > farR;
   // multi-target Dijkstra over edges: from node n0, forward (out) or backward (in); goal(e) marks a target edge; cost prefers c <= 2
   const search = (n0, fwd, goal, cap = 4000) => {
     const dist = new Map([[n0, 0]]), prev = new Map(), H = [[0, n0]];
@@ -230,18 +233,32 @@ export function planRegionalCoaches(graph, e0, xs, px, pz) {
   };
   for (const g of G) {
     if (out.routes >= 4) break;
-    // terminal stop edge: the stop snapped like a bus stop (edge it stands right of, within half width + 9 m)
-    let T = null, ts = 0, bd = 400;
+    // terminal stop edge: the stop snapped like a bus stop (nearest edge it stands right of, within half width + 9 m). st.r (an approximate
+    // terminal place, traffic-ext/terminals.js, 120 m): the edges within reach in distance order, the first with a way in and out
+    const wide = g.s.some(st => st.r), C = [];
     for (const st of g.s) eachNear(edgeBuckets, Mfloor(st.x / 250), Mfloor(st.z / 250), eid => {
       const e = edges[eid], P = e.pts; if (!live(eid) || e.L < 30 || e.c === 0) return;
-      for (let j = 0; j + 3 < P.length; j += 2) { const p = segProj(st.x, st.z, P[j], P[j + 1], P[j + 2], P[j + 3]), dx = P[j + 2] - P[j], dz = P[j + 3] - P[j + 1]; if (p[3] < bd && p[3] < (e.w / 2 + 9) ** 2 && (st.x - P[j]) * -dz + (st.z - P[j + 1]) * dx > 0) { bd = p[3]; T = e; ts = e.cumLen[j >> 1] + p[0] * Msqrt(p[4]); } }
+      let best = null;
+      for (let j = 0; j + 3 < P.length; j += 2) { const p = segProj(st.x, st.z, P[j], P[j + 1], P[j + 2], P[j + 3]), dx = P[j + 2] - P[j], dz = P[j + 3] - P[j + 1]; if (p[3] < (best?.[0] ?? (st.r ? st.r ** 2 : 400)) && p[3] < (e.w / 2 + (st.r || 9)) ** 2 && (st.x - P[j]) * -dz + (st.z - P[j + 1]) * dx > 0) best = [p[3], e, e.cumLen[j >> 1] + p[0] * Msqrt(p[4])]; }
+      if (best) C.push(best);
     });
-    if (!T || T.ts > 0) continue;
+    C.sort((p, q) => p[0] - q[0]);
     const isX = e => e.c === 0, outB = e => e.c <= 2 && far(e.pts[e.pts.length - 2], e.pts[e.pts.length - 1]), inB = e => e.c <= 2 && far(e.pts[0], e.pts[1]);
-    let o1 = search(T.v, 1, isX), i1 = search(T.u, 0, isX), via = o1 && i1;
-    if (!o1) o1 = search(T.v, 1, outB);
-    if (!i1) i1 = search(T.u, 0, inB);
-    if (!o1 || !i1) continue;
+    let T = null, ts = 0, o1 = null, i1 = null, via = false, why = 'no stop edge';
+    for (const [, e, s] of wide ? C.slice(0, 6) : C.slice(0, 1)) {
+      // miss: why a terminal got no loop (no stop edge within reach, or no way in / out)
+      if (e.ts > 0) { why = 'shared'; continue; }
+      let a = search(e.v, 1, isX), b = search(e.u, 0, isX); const v = !!(a && b);
+      if (!a) a = search(e.v, 1, outB);
+      if (!b) b = search(e.u, 0, inB);
+      // a terminal deep in a small loaded graph (browser, near chunks only): out along a road (c <= 3) to where the graph ends (no way on
+      // but back), 300 m on; in from such an end
+      if (!a && wide) a = search(e.v, 1, f => f.c <= 3 && !(nodes[f.v]?.[3] || []).some(id => live(id) && edges[id].v !== f.u) && Mhypot(f.pts[f.pts.length - 2] - e.pts[0], f.pts[f.pts.length - 1] - e.pts[1]) > 300);
+      if (!b && wide) b = search(e.u, 0, f => f.c <= 3 && !(inc.get(f.u) || []).some(id => edges[id].u !== f.v) && Mhypot(f.pts[0] - e.pts[0], f.pts[1] - e.pts[1]) > 300);
+      if (!a || !b) { why = !a ? 'no way out' : 'no way in'; continue; }
+      T = e; ts = s; o1 = a; i1 = b; via = v; break;
+    }
+    if (!T) { out.miss.push([g.s[0].name, why]); continue; }
     const seq = [...(isX(i1[0]) ? along(i1[0], 0) : []), ...i1, T, ...o1, ...(isX(o1.at(-1)) ? along(o1.at(-1), 1) : [])];
     for (let i = 0; i + 1 < seq.length; i++) if (!seq[i].hn && seq[i + 1] !== seq[i]) seq[i].hn = seq[i + 1];
     T.ts = Mmax(18, Mmin(T.L - 20, ts)); T.tn = g.s[0].name;
