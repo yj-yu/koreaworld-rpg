@@ -64,11 +64,12 @@ def ring_faces(sides, rings):
     return faces
 
 
-def post(group, color, x, y, levels, sides=10, roughness=0):
+def post(group, color, x, y, levels, sides=10, roughness=0, lean=None):
     outline = [random.uniform(1-roughness, 1+roughness) for _ in range(sides)]
-    points = [(x + rx * outline[i] * cos(2*pi*i/sides),
-               y + ry * outline[i] * sin(2*pi*i/sides), z)
-              for z, rx, ry in levels for i in range(sides)]
+    offsets = lean or [(0, 0)] * len(levels)
+    points = [(x + dx + rx * outline[i] * cos(2*pi*i/sides),
+               y + dy + ry * outline[i] * sin(2*pi*i/sides), z)
+              for (z, rx, ry), (dx, dy) in zip(levels, offsets) for i in range(sides)]
     mesh(group, color, points, ring_faces(sides, len(levels)), 0.14)
 
 
@@ -123,11 +124,17 @@ def rail(group, start, end, level):
     base_size = (span+0.05, 0.105) if along_x else (0.105, span+0.05)
     box(group, "trim", (*center.xy, level+0.06), (*base_size, 0.12))
     tube(group, "wood", [a+Vector((0, 0, 0.54)), b+Vector((0, 0, 0.54))], 0.043, 8)
+    # The railing shoes swell outward at the deck fascia on each elevation.
+    if along_x:
+        outward = Vector((0, 1 if start[1] > 0 else -1))
+    else:
+        outward = Vector((1 if start[0] > 0 else -1, 0))
     count = ceil(span/0.62)
     for i in range(count+1):
         x, y = a.lerp(b, i/count).xy
-        post(group, "wood", x, y, [(level-0.15, 0.064, 0.064),
-             (level+0.21, 0.058, 0.058), (level+0.48, 0.04, 0.04)], 4)
+        post(group, "wood", x, y, [(level-0.15, 0.045, 0.045),
+             (level+0.13, 0.079, 0.079), (level+0.48, 0.039, 0.039)], 4,
+             lean=[(0, 0), outward * 0.057, (0, 0)])
         post(group, "trim", x, y,
              [(level+0.44, 0.055, 0.055), (level+0.56, 0.079, 0.079)], 6)
 
