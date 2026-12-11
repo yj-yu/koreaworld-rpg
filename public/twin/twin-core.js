@@ -88,16 +88,18 @@ export function parseAir(j) {
 }
 
 // ---- chunks (layout of src/chunk-decode.js decodeChunk; kept in sync by tests/twin.mjs) ----
-export const CHUNK = 500, MAGIC = 0x554f4553;
+export const CHUNK = 500, MAGIC = 0x554f4553, MAGIC2 = 0x324f4553;
 export const chunkOf = (x, z) => [Math.floor(x / CHUNK), Math.floor(z / CHUNK)];
 export function decodeChunk(buf) {
   const dv = new DataView(buf);
-  if (dv.getUint32(0, true) !== MAGIC) throw new Error('chunk magic');
+  const v2 = dv.getUint32(0, true) === MAGIC2;
+  if (dv.getUint32(0, true) !== MAGIC && !v2) throw new Error('chunk magic');
   let o = 4;
   const u16 = () => dv.getUint16((o += 2) - 2, true), i16 = () => dv.getInt16((o += 2) - 2, true), u8 = () => dv.getUint8(o++);
+  const vd = () => { let z = 0, s = 0, c; do { c = u8(); z += (c & 127) * 2 ** s; s += 7; } while (c & 128); return z & 1 ? -(z + 1) / 2 : z / 2; };
   const version = u16(), tx = i16(), tz = i16(), nb = u16(), nr = u16(); o += 6;
   const ox = tx * CHUNK + CHUNK / 2, oz = tz * CHUNK + CHUNK / 2;
-  const pts = () => { const n = u16() * 2, p = new Float32Array(n); for (let j = 0; j < n; j += 2) { p[j] = ox + i16() / 10; p[j + 1] = oz + i16() / 10; } return p; };
+  const pts = () => { const n = u16() * 2, p = new Float32Array(n); for (let j = 0, a = 0, b = 0; j < n; j += 2) if (v2) { p[j] = ox + (a += vd()) / 10; p[j + 1] = oz + (b += vd()) / 10; } else { p[j] = ox + i16() / 10; p[j + 1] = oz + i16() / 10; } return p; };
   const buildings = [], roads = [];
   for (let i = 0; i < nb; i++) { const h = u16() / 10, k = u8(), flags = u8(); buildings.push({ h, k: k & 127, hEst: k >> 7, flags, pts: pts() }); }
   for (let i = 0; i < nr; i++) { const c = u8(), flags = u8(), w = u16() / 10; roads.push({ c, flags, w, pts: pts() }); }
