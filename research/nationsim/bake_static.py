@@ -58,15 +58,18 @@ def unpack_hour(buf: bytes) -> dict:
 
 def bake(engine: Engine, out: Path, day: int = 0, hours=range(24), bbox=None, min_count: int = 1,
          agent_scale: float = 1.0, include: str = "visible", tick: float = 60.0, layout: str = "tile",
-         ident: bool = False) -> dict:
+         ident: bool = False, paths=None) -> dict:
     """engine must start at or before day * 86400. bbox: (x0, z0, x1, z1) meters or None for all tiles.
     layout: "tile" (one file per tile and hour) or "pack" (one file per hour, pack_hour).
-    ident: add the identity block (home, primary place, age band) to every tile (tiles.py, about 50 percent more bytes)."""
+    ident: add the identity block (home, primary place, age band) to every tile (tiles.py, about 50 percent more bytes).
+    paths: a roadpath.RoadPaths to add the path block (waypoints along roads for transit records, tiles.py bit4)."""
     out.mkdir(parents=True, exist_ok=True)
     manifest = {"format": "NSIM", "version": tiles.VERSION, "day": day, "hours": {}, "tile_m": tiles.TILE_M,
                 "frame": "meters from SEOUL_ORIGIN (37.5665, 126.978), x east, z south",
                 "name": "nsim_h{hour}.bin" if layout == "pack" else "nsim_{tx}_{tz}_{hour}.bin", "layout": layout,
                 "estimated": True, "agent_scale": agent_scale, "ident": bool(ident)}
+    if paths is not None:
+        manifest["paths"] = True
     for h in hours:
         t = day * DAY + h * 3600.0
         if engine.now < t:
@@ -76,7 +79,7 @@ def bake(engine: Engine, out: Path, day: int = 0, hours=range(24), bbox=None, mi
         written, blobs = 0, {}
         for a in range(0, len(occ), 256):
             for key, buf in tiles.encode_tiles(index, occ[a:a + 256], include, agent_scale=agent_scale,
-                                                 ident=ident).items():
+                                                 ident=ident, paths=paths).items():
                 if layout == "pack":
                     blobs[key] = buf
                 else:
@@ -107,12 +110,19 @@ def main():
     ap.add_argument("--device", default=None)
     ap.add_argument("--pack", action="store_true", help="one file per hour (nsim_h<hour>.bin) instead of per tile")
     ap.add_argument("--ident", action="store_true", help="add the identity block (home, work, age band)")
+    ap.add_argument("--paths", action="store_true", help="add the path block (waypoints along roads, roadpath.py)")
     a = ap.parse_args()
     bbox = None if a.bbox == "all" else tuple(float(v) for v in a.bbox.split(","))
     pop = population.build(regions.load_korea(), a.agents, a.seed)
     eng = Engine(pop, Backend(a.backend, a.device), t_start=a.day * DAY)
+    paths = None
+    if a.paths:
+        from nationsim import roadpath
+        paths = roadpath.RoadPaths.load()
+        if paths is None:
+            raise SystemExit(f"--paths: {roadpath.DEFAULT_PATH} missing (build_travel.py --paths-only)")
     m = bake(eng, Path(a.out), a.day, bbox=bbox, agent_scale=pop.meta["agent_scale"], layout="pack" if a.pack else "tile",
-             ident=a.ident)
+             ident=a.ident, paths=paths)
     print(json.dumps(m["hours"]))
 
 

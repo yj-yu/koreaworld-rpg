@@ -1,6 +1,7 @@
 """Bake the travel time table (ESTIMATED speeds) from road and subway data already in the repo.
 
     python3 research/nationsim/build_travel.py [--out research/nationsim/data/travel_korea.npz] [--workers 8]
+    python3 research/nationsim/build_travel.py --paths-only     # only data/roadpath_korea.npz (road paths, about 2 min)
 
 Needs numpy and scipy (build only; the run time lookup in travel.py needs numpy or torch). Reads public/korea/r_*.bin,
 public/chunks/c_*.bin, public/data/tunnel-roads.json, public/data/subway-stations.json and
@@ -16,16 +17,36 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # research/ so that "import nationsim" works
 
-from nationsim import roadgraph, travel  # noqa: E402
+from nationsim import roadgraph, roadpath, travel  # noqa: E402
+
+SOURCES = {
+    "national_roads": "public/korea/r_*.bin: MOIS road name address map TL_SPRD_MANAGE (KOGL Type 1)",
+    "seoul_roads": "public/chunks/c_*.bin, public/data/tunnel-roads.json: OpenStreetMap via Overture (ODbL-1.0)",
+    "subway": "public/data/subway-stations.json: OpenStreetMap via Overture (ODbL-1.0), Wikidata (CC0-1.0)",
+    "density": "research/nationsim/data/capacity_1km.npz (estimated)"}
+LICENSE = "ODbL-1.0 (contains data derived from OpenStreetMap) and KOGL Type 1"
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--out", default=str(travel.DEFAULT_PATH))
     ap.add_argument("--workers", type=int, default=8)
+    ap.add_argument("--paths", action="store_true", help="also write the road path graph (roadpath.py)")
+    ap.add_argument("--paths-only", action="store_true", help="only write the road path graph")
+    ap.add_argument("--paths-out", default=str(roadpath.DEFAULT_PATH))
     a = ap.parse_args(argv)
     t0 = time.time()
     g = roadgraph.build_graph()
+    if a.paths or a.paths_only:
+        p_arrays, p_meta = roadgraph.build_paths(g)
+        p_meta["sources"] = SOURCES
+        p_meta["license"] = LICENSE
+        pout = Path(a.paths_out)
+        travel.save_npz(pout, p_arrays, p_meta)
+        print(f"[roadpath] -> {pout} ({pout.stat().st_size / 1e6:.2f} MB), {p_meta['nodes']} nodes, "
+              f"{p_meta['edges']} edges")
+        if a.paths_only:
+            return
     tb = roadgraph.build_tables(g, workers=a.workers)
     sub_arrays, sub_meta = roadgraph.build_subway()
     stats = {**g["stats"], **tb.pop("stats")}
@@ -38,12 +59,8 @@ def main(argv=None):
                    "snap_m": roadgraph.SNAP_M, "border_m": roadgraph.BORDER_M, "r_local": roadgraph.R_LOCAL,
                    "local_unit_s": roadgraph.LOCAL_UNIT_S, "zones_km": [roadgraph.Z2, roadgraph.Z4, roadgraph.Z16],
                    "windows": [roadgraph.W2, roadgraph.W4], "acc_detour": roadgraph.ACC_DETOUR},
-        "sources": {
-            "national_roads": "public/korea/r_*.bin: MOIS road name address map TL_SPRD_MANAGE (KOGL Type 1)",
-            "seoul_roads": "public/chunks/c_*.bin, public/data/tunnel-roads.json: OpenStreetMap via Overture (ODbL-1.0)",
-            "subway": "public/data/subway-stations.json: OpenStreetMap via Overture (ODbL-1.0), Wikidata (CC0-1.0)",
-            "density": "research/nationsim/data/capacity_1km.npz (estimated)"},
-        "license": "ODbL-1.0 (contains data derived from OpenStreetMap) and KOGL Type 1",
+        "sources": SOURCES,
+        "license": LICENSE,
     }
     out = Path(a.out)
     travel.save_npz(out, arrays, meta)

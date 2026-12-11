@@ -8,7 +8,8 @@ All little endian. Header, 56 bytes:
     4  u8       version (1)
     5  u8       flags: bit0 estimated data, bit1 filtered (not every agent in the tile is listed),
                 bit2 sampled (record cap hit, deterministic subsample by id hash),
-                bit3 identity block present (see below; v1 decoders that ignore it still work)
+                bit3 identity block present (see below; v1 decoders that ignore it still work),
+                bit4 path block present (see below; same: records are unchanged)
     6  u16      record size in bytes (20)
     8  i32      tx
     12 i32      tz
@@ -40,7 +41,18 @@ Identity block (only when header flag bit3), right after the records, 10 bytes p
     9  u8   reserved (0)
 It is static per agent, so it lets every client name the same person from the same server facts (home and work
 dong, age band) instead of guessing them from the current position. The digest ignores it (it never changes).
-Client: position(t) = from + (to - from) * clamp((t - t0) / (t1 - t0), 0, 1). Trips are rebased to start at the
+Path block (only when header flag bit4), after the records and the identity block, one entry per record in record
+order (roadpath.py: positions along roads for transit records):
+    0  u8   n, number of waypoints (0: no path, the record moves on the straight line as before)
+    then n times 6 bytes:
+       i16  x, decimeters relative to the tile origin
+       i16  z
+       u16  g, fraction of the record span [t0, t1] at which the agent passes the waypoint (x 65535, non decreasing)
+The first waypoint is the agent's road position at t0 (g = 0); after the last waypoint it goes straight to 'to'
+(g = 1). Clients with paths ignore from (fx, fz) for such records. The digest ignores the block (a trip's route is a
+function of the trip and the tile).
+Client: position(t) = from + (to - from) * clamp((t - t0) / (t1 - t0), 0, 1) (with a path: the same fraction
+walks the waypoints, then 'to'). Trips are rebased to start at the
 snapshot so 'from' always lies in the tile. A client needs a new message only when a segment ends.
 """
 from __future__ import annotations
@@ -61,7 +73,8 @@ assert HEADER.size == 56
 REC = np.dtype([("id", "<u4"), ("act", "u1"), ("arch", "u1"), ("flags", "u1"), ("dest", "u1"),
                 ("fx", "<i2"), ("fz", "<i2"), ("tx", "<i2"), ("tz", "<i2"), ("t0", "<i2"), ("t1", "<u2")])
 assert REC.itemsize == 20
-F_EST, F_FILTERED, F_SAMPLED, F_IDENT = 1, 2, 4, 8
+F_EST, F_FILTERED, F_SAMPLED, F_IDENT, F_PATH = 1, 2, 4, 8, 16
+PATH_WP = np.dtype([("x", "<i2"), ("z", "<i2"), ("g", "<u2")])
 IDENT = np.dtype([("hx", "<i2"), ("hz", "<i2"), ("wx", "<i2"), ("wz", "<i2"), ("age", "u1"), ("res", "u1")])
 assert IDENT.itemsize == 10
 R_COARSE, R_T0CLAMP, R_T1CLAMP, R_TOCLAMP, R_REBASED = 1, 2, 4, 8, 16
@@ -125,9 +138,10 @@ class TileIndex:
 
 def encode_tiles(index: TileIndex, tiles: list[tuple[int, int]], include: str = "visible",
                  max_records: int = 4096, agent_scale: float = 1.0, estimated: bool = True,
-                 ident: bool = False) -> dict[str, bytes]:
+                 ident: bool = False, paths=None) -> dict[str, bytes]:
     """Encode several tiles with one device to host transfer. include: 'visible' (transit, shop, leisure) or 'all'.
-    ident: append the identity block (home, primary place, age band; header flag bit3)."""
+    ident: append the identity block (home, primary place, age band; header flag bit3).
+    paths: a roadpath.RoadPaths to append the path block (waypoints along roads for transit records; flag bit4)."""
     B, eng = index.B, index.engine
     lohi = index.bounds(tiles)
     sizes = [int(h - lo) for lo, h in lohi]
@@ -135,8 +149,8 @@ def encode_tiles(index: TileIndex, tiles: list[tuple[int, int]], include: str = 
     if sum(sizes) == 0:
         for (tx, tz) in tiles:
             out[tile_key(tx, tz)] = _pack(tx, tz, index.t, np.zeros(0, REC), np.zeros(6, np.uint32),
-                                          F_IDENT if ident else 0, agent_scale,
-                                          np.zeros(0, IDENT) if ident else None)
+                                          (F_IDENT if ident else 0) | (F_PATH if paths is not None else 0),
+                                          agent_scale, np.zeros(0, IDENT) if ident else None)
         return out
     pos = np.concatenate([np.arange(lo, h, dtype=np.int64) for lo, h in lohi])
     ids = index.order[B.asarray(pos)]
@@ -160,14 +174,14 @@ def encode_tiles(index: TileIndex, tiles: list[tuple[int, int]], include: str = 
         part = {k: v[a:a + n] for k, v in host.items()}
         a += n
         out[tile_key(tx, tz)] = encode_records(tx, tz, index.t, part, include, max_records, agent_scale, estimated,
-                                               ident)
+                                               ident, paths)
     return out
 
 
 def encode_records(tx: int, tz: int, t_snap: float, p: dict, include: str = "visible", max_records: int = 4096,
-                   agent_scale: float = 1.0, estimated: bool = True, ident: bool = False) -> bytes:
+                   agent_scale: float = 1.0, estimated: bool = True, ident: bool = False, paths=None) -> bytes:
     """p: host arrays id, act, dest, arch, fx, fz, tx, tz, t0, t1 (absolute game s), x, z (position at t_snap);
-    with ident also home_x, home_z, work_x, work_z (absolute m) and age (band)."""
+    with ident also home_x, home_z, work_x, work_z (absolute m) and age (band). paths: roadpath.RoadPaths or None."""
     density = np.bincount(p["act"].astype(np.int64), minlength=6)[:6].astype(np.uint32)
     flags = F_EST if estimated else 0
     sel = np.ones(len(p["id"]), bool) if include == "all" else np.isin(p["act"], VISIBLE_ACTS)
@@ -207,13 +221,50 @@ def encode_records(tx: int, tz: int, t_snap: float, p: dict, include: str = "vis
         for k, src, o in (("hx", "home_x", ox), ("hz", "home_z", oz), ("wx", "work_x", ox), ("wz", "work_z", oz)):
             idn[k] = np.clip(np.rint((np.asarray(p[src], np.float64)[idx] - o) / 10.0), -32768, 32767)
         idn["age"] = np.asarray(p["age"])[idx]
-    return _pack(tx, tz, t_snap, r, density, flags, agent_scale, idn)
+    pblk = None
+    if paths is not None:
+        flags |= F_PATH
+        pblk = _path_block(paths, tx, tz, t_snap, p, idx, trip)
+    return _pack(tx, tz, t_snap, r, density, flags, agent_scale, idn, pblk)
 
 
-def _pack(tx, tz, t_snap, recs, density, flags, agent_scale, idn=None) -> bytes:
+def _path_block(paths, tx, tz, t_snap, p, idx, trip) -> bytes:
+    """Path block bytes (one entry per record, see the module docstring)."""
+    ox, oz = tx * TILE_M, tz * TILE_M
+    tr = np.flatnonzero(trip)
+    sel = idx[tr]
+    wps = paths.waypoints((tx, tz), p["id"][sel], p["fx"][sel], p["fz"][sel], p["tx"][sel], p["tz"][sel],
+                          p["t0"][sel], p["t1"][sel], t_snap) if tr.shape[0] else []
+    per = [None] * len(idx)
+    for k, w in zip(tr, wps):
+        per[k] = w
+    out = bytearray()
+    for w in per:
+        if w is None:
+            out.append(0)
+            continue
+        P, G = w
+        qx, qz = np.rint((P[:, 0] - ox) * 10.0), np.rint((P[:, 1] - oz) * 10.0)
+        bad = np.flatnonzero((np.abs(qx) > 32767) | (np.abs(qz) > 32767))
+        m = min(int(bad[0]) if bad.shape[0] else P.shape[0], 255)
+        if m == 0:
+            out.append(0)
+            continue
+        e = np.zeros(m, PATH_WP)
+        e["x"], e["z"] = qx[:m], qz[:m]
+        g = np.maximum.accumulate(np.clip(np.rint(np.asarray(G[:m]) * 65535.0), 0, 65535))
+        g[0] = 0
+        e["g"] = g
+        out.append(m)
+        out += e.tobytes()
+    return bytes(out)
+
+
+def _pack(tx, tz, t_snap, recs, density, flags, agent_scale, idn=None, pblk=None) -> bytes:
     head = HEADER.pack(MAGIC, VERSION, flags, REC.itemsize, tx, tz, t_snap * 1000.0, len(recs), agent_scale,
                        *[int(v) for v in density])
-    return head + recs.tobytes() + (idn.tobytes() if idn is not None else b"")
+    return (head + recs.tobytes() + (idn.tobytes() if idn is not None else b"")
+            + (pblk if pblk is not None else (b"\0" * len(recs) if flags & F_PATH else b"")))
 
 
 def decode_tile(buf: bytes) -> dict:
@@ -229,6 +280,19 @@ def decode_tile(buf: bytes) -> dict:
         d = np.frombuffer(buf, IDENT, count, HEADER.size + count * REC.itemsize)
         out = {"home_x": ox + d["hx"] * 10.0, "home_z": oz + d["hz"] * 10.0, "work_x": ox + d["wx"] * 10.0,
                "work_z": oz + d["wz"] * 10.0, "age_band": d["age"].copy()}
+    if flags & F_PATH:
+        o = HEADER.size + count * REC.itemsize + (count * IDENT.itemsize if flags & F_IDENT else 0)
+        paths = []
+        for _ in range(count):
+            m = buf[o]
+            o += 1
+            if m:
+                a = np.frombuffer(buf, PATH_WP, m, o)
+                o += m * PATH_WP.itemsize
+                paths.append(np.stack([ox + a["x"] * 0.1, oz + a["z"] * 0.1, a["g"] / 65535.0], 1))
+            else:
+                paths.append(None)
+        out["path"] = paths
     return out | {
         "tx": tx, "tz": tz, "flags": flags, "snap_ms": snap_ms, "agent_scale": scale, "density": list(density),
         "id": r["id"].copy(), "act": r["act"].copy(), "dest": r["dest"].copy(), "arch": r["arch"].copy(),
@@ -241,7 +305,25 @@ def decode_tile(buf: bytes) -> dict:
 def position_at(dec: dict, now_ms: float):
     span = np.maximum(dec["t1_ms"] - dec["t0_ms"], 1e-3)
     f = np.clip((now_ms - dec["t0_ms"]) / span, 0.0, 1.0)
-    return dec["fx"] + (dec["tx_m"] - dec["fx"]) * f, dec["fz"] + (dec["tz_m"] - dec["fz"]) * f
+    x, z = dec["fx"] + (dec["tx_m"] - dec["fx"]) * f, dec["fz"] + (dec["tz_m"] - dec["fz"]) * f
+    for i, w in enumerate(dec.get("path") or ()):
+        if w is not None:
+            x[i], z[i] = path_point(w, dec["tx_m"][i], dec["tz_m"][i], f[i])
+    return x, z
+
+
+def path_point(w, to_x: float, to_z: float, f: float):
+    """Position at record fraction f on waypoints w ([n, 3]: x, z, g) followed by 'to' at g = 1."""
+    xs = np.append(w[:, 0], to_x)
+    zs = np.append(w[:, 1], to_z)
+    gs = np.append(w[:, 2], 1.0)
+    i = min(int(np.searchsorted(gs, f, "right")), gs.shape[0] - 1)
+    if i == 0:
+        return float(xs[0]), float(zs[0])
+    a, b = gs[i - 1], gs[i]
+    u = (f - a) / (b - a) if b > a else 1.0
+    u = min(max(u, 0.0), 1.0)
+    return float(xs[i - 1] + (xs[i] - xs[i - 1]) * u), float(zs[i - 1] + (zs[i] - zs[i - 1]) * u)
 
 
 def digest(buf: bytes) -> str:
