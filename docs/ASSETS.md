@@ -20,6 +20,7 @@ Everything else under `public/models/` and `public/zones/*.glb` is original geom
 | Landmarks and palaces | `public/models/heroes/*.glb` | OSM and Overture footprints (ODbL) | Shapes and heights of landmark buildings, palace halls and city walls are simplified and partly estimated from public photos and maps |
 | Building archetypes | `public/models/arch/*.glb` | V-World building footprints, Overture | Generic Seoul building types, not specific buildings |
 | Street props, transit, parks | `public/models/seoul-*.glb`, `park-*`, `market-*`, `trail-*`, `stream-*`, `hanriver-*` | OSM, Overture, Seoul Open Data | Generic designs. Dimensions are typical values, marked estimated where not measured |
+| Launch pad and two stage rocket | `public/space/space.js` (built in code) | | Generic original design; pad position near Naro Space Center is approximate and placed on the nearest clear flat ground |
 | Vehicles | `public/models/*-pack.fmb` | | Generic vehicles with generic names, not modeled on specific products |
 | Gas station canopies | `public/models/gas-canopy-*.glb` | Overture places | Plain canopy, no logos |
 | Campus plaza | `public/zones/snu-gate-plaza.glb` | OSM | The floor inlay uses the Seoul National University emblem (`data/zone-src/snu_seal.webp`, from the university's public UI download, used with the university's knowledge for this depiction). It is not covered by the MIT license and must not be reused elsewhere |
@@ -38,5 +39,7 @@ Everything else under `public/models/` and `public/zones/*.glb` is original geom
 | Street trees, bus lanes, intersections, safety centres, senior halls, living population | Seoul Open Data Plaza (OA-22904, OA-22396, OA-21072, OA-15052, OA-15439) | KOGL Type 1 |
 | Shop names on signs | Small Enterprise and Market Service commercial district data | KOGL Type 1 |
 | Statistics for the population, economy and governance simulations | Statistics Korea KOSIS, MOIS resident registration population | KOGL Type 1 |
+| Earth coastline in the space scene (`public/space/earth-land.png`, built by `scripts/space/build-earth-mask.py`) | Natural Earth 1:50m land | public domain |
+| Planet orbits and sizes in the space scene | JPL approximate J2000 orbital elements, NASA planetary fact sheets (scaled for play, circular orbits) | public facts |
 
 Real business and institution names appear as written in public data. Trademarks belong to their owners. Sign colors of chain stores are approximate and no logos are drawn. Values the data does not give (heights, colors, shapes, exit positions and the like) are estimates and flagged `est` in the data files where possible.

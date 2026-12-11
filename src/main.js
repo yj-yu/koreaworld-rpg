@@ -543,6 +543,7 @@ let lastF = 0;
   requestAnimationFrame(loop);
   if (st.fpsCap && now - lastF < 1e3 / st.fpsCap - 3) return; lastF = now; // 배터리 절약: 프레임 제한
   const raw = clock.getDelta(), dt = Mn(raw, .05), fdt = Mn(raw, 1);
+  if (window.__loopHook) return window.__loopHook(dt); // 우주(public/space) 같은 번들 밖 장면이 프레임을 넘겨받는다
   stepWorld(dt, fdt, 1); updateHud(dt); map.drawMini(st, camera); renderer.render(scene, camera); env.recordFrame(fdt);
   frames++; if ((fpsT += fdt) > 1) { window.__fps = frames / fpsT; frames = fpsT = 0; }
 })();
