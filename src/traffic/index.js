@@ -572,10 +572,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       for (let v = 0; v < N; v++) if (par[v] >= 0 && ok.has(f(v))) C.setZ(v, -C.getZ(v) - 0.001);
       C.needsUpdate = true;
     }
+    const wb = A.length > 1 ? Mmax(...A) - Mmin(...A) : 0;
     while (A.length < 4) A.push(99);
     const m = base.clone(), uA = { value: A }, uW = { value: uB }, f = base.onBeforeCompile;
     m.onBeforeCompile = s => { f(s); s.uniforms.uA = uA; s.uniforms.uW = uW; };
-    m.wR = uB[1] || 0.33; m.wA = A;
+    m.wR = uB[1] || 0.33; m.wA = A; m.wB = wb;
     return m;
   };
   const busG = buildSeoulBusGeometry(), lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -608,7 +609,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const rg = new THREE.BufferGeometry(), rs = new Float32Array(tot);
     for (const n in im.geometry.attributes) if (n !== 'aSig' && n !== 'aHid') rg.setAttribute(n, im.geometry.attributes[n]);
     rg.setIndex(im.geometry.index); rg.setAttribute('aSig', new InstancedBufferAttribute(rs, 1));
-    im.rIM = makeIM(rg, wheelMat(trafficMat, rg), tot, im.name + '-lo', 1); im.wR = im.rIM.material.wR; im.rIM.sigA = rs; im.rIM.count = 0; im.visible = false;
+    im.rIM = makeIM(rg, wheelMat(trafficMat, rg), tot, im.name + '-lo', 1); im.wR = im.rIM.material.wR; im.wB = im.rIM.material.wB; im.rIM.sigA = rs; im.rIM.count = 0; im.visible = false;
     meshList.push(im);
     // 색 없는 차종도 흰색 instanceColor를 둔다: 같은 재질을 쓰는 메시끼리 셰이더 조건이 달라 매 그리기마다 프로그램을 다시 고르던 것(프레임당 할당)을 막음. 흰색이라 화면은 같다.
     for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal ? pal[(i * 3 + k.length) % pal.length] : 0xffffff));
@@ -620,7 +621,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const ag = {
         kind: k, model, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, edge: null,
         maxSpeed: (vmax || 13) + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, c0: i >= cap, police: k === 'police', emg: k === 'ambulance' || k === 'firetruck', len, wid,
-        lane: 0, lo: NaN, bp: 0, br: 0, _br: 0, pv: NaN, py: NaN, blockT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, turn: 0, pt: 0, cv: null, brk: false,
+        lane: 0, lo: NaN, sa: 0, bp: 0, br: 0, _br: 0, pv: NaN, py: NaN, blockT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, turn: 0, pt: 0, cv: null, brk: false,
       };
       Object.defineProperty(ag, 'motion', { value: motion });
       Object.defineProperties(ag, motionFields);
@@ -1000,7 +1001,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const e = ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
-    ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.turn = ag.pt = ag.sig = 0; ag.cv = ag.hl = null; ag.sr = ag.emg && !anyView && hashSeed(salt, 7) < 0.3; ag.lo = NaN; ag.bp = ag.br = 0; ag.pv = ag.py = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
+    ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.turn = ag.pt = ag.sig = 0; ag.cv = ag.hl = null; ag.sr = ag.emg && !anyView && hashSeed(salt, 7) < 0.3; ag.lo = NaN; ag.sa = ag.bp = ag.br = 0; ag.pv = ag.py = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
     m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
     // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
     if (e.el >= 0 && !inBox(e)) { m[0] = Mmin(m[0], Mmax(0, e.L - stopRem(e) - ag.len * 0.5 - 3)); m[1] = Mmin(m[1], Msqrt(6 * Mmax(0, e.L - stopRem(e) - m[0] - 3))); }
@@ -1484,6 +1485,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       let w = m[9] - ag.py; w -= Mround(w / 6.2832) * 6.2832;
       const nr = near && !ag._fd, ax = nr && ag.pv === ag.pv ? (m[1] - ag.pv) / dt : 0, k = Mmin(1, dt * 6);
       w = nr && w === w ? m[1] * w / dt : 0; ag.pv = m[1]; ag.py = m[9];
+      ag.sa += (Mmax(-0.5, Mmin(0.5, w * (ag.im.wB || 2.7) / Mmax(4, m[1] * m[1]))) - ag.sa) * k;
       ag.bp += (Mmax(-0.03, Mmin(0.03, -ax * 0.005)) - ag.bp) * k; ag.br += (Mmax(-0.035, Mmin(0.035, w * 0.008)) - ag.br) * k;
       if (Mabs(ag.bp) < 1e-4) ag.bp = 0; if (Mabs(ag.br) < 1e-4) ag.br = 0;
     }
@@ -1631,7 +1633,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const sv = (ag.sig && simTime * 1.5 % 1 < 0.5 ? ag.sig : 0) + (ag.brk || m[2] > 0 && ag.sig !== 3 ? 4 : 0) + (ag.sr || ag.pursuit ? (simTime * 3 % 1 < 0.5 ? 8 : 16) : 0);
       // 소수부 = 바퀴 위상(간 거리 / 바퀴 둘레)
       if (m[1] > 0.05) ag.wp = ((ag.wp || 0) + m[1] * dt / (6.283 * ag.im.wR)) % 1;
-      const sw = sv + (ag.wp || 0);
+      // 소수부: 바퀴 회전(64단계) + 앞바퀴 조향(32단계, 0.5rad까지).
+      const sw = sv + (Mfloor((ag.wp || 0) * 64) + (Mround(ag.sa * 30) + 16) / 32) / 64;
       if (ag.im.sigA[ag.slot] !== sw) ag.im.sigA[ag.slot] = sw, ag.im.sigU = 1;
       if (car && d2 < 64 && ag !== ridingAgent) collidePlayerCar(ag, car);
       if (ag === ridingAgent && st) { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; st.vy = 0; st.onGround = true; }
