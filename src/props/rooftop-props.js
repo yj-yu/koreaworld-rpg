@@ -130,13 +130,14 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     sNames.length = 0; // 거리 소품은 빌드 단계로, 옥상 광고판용 상호 목록만 모음
     for (const g of streamer.root?.children || []) for (const c of g.children) c.userData.signInfo && sNames.push(...c.userData.signInfo);
     // 아래에서 보는 건물은 모두 플레이어 900 m 안이라, 그 밖의 캠퍼스 다각형은 미리 뺀다 (결과 같음, 건물마다 전 다각형을 돌던 비용 제거)
-    const zN = zones.filter(p => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i + 1 < p.length; i += 2) { const x = p[i], z = p[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return x1 > px - 900 && x0 < px + 900 && z1 > pz - 900 && z0 < pz + 900; });
-    const blk = (x, z, r = 8) => lms.some(l => inHeroLandmarkExclusion(l, x, z, r)) || zN.some(p => pointInPoly(x, z, p));
+    const zN = []; zones.forEach(p => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (let i = 0; i + 1 < p.length; i += 2) { const x = p[i], z = p[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } if (x1 > px - 900 && x0 < px + 900 && z1 > pz - 900 && z0 < pz + 900) zN.push([p, x0, x1, z0, z1]); });
+    const lN = lms.filter(l => Mabs(l.x - px) < 900 + l.r + (l.margin || 0) + 8 && Mabs(l.z - pz) < 900 + l.r + (l.margin || 0) + 8);
+    const blk = (x, z, r = 8) => lN.some(l => inHeroLandmarkExclusion(l, x, z, r)) || zN.some(q => x >= q[1] && x <= q[2] && z >= q[3] && z <= q[4] && pointInPoly(x, z, q[0]));
     const allSegs = streamer.roadSegsAround?.(px, pz, 460, 5) || [];
     // 병합: 통합본 충돌체 목록엔 파라펫 띠(in),옥상 부속(옥탑방,물탱크 등, 둘 다 소속 건물 표식 bx 보유, streamer _gNum과 같은 기준)이 건물과 따로 들어 있음 → 동 루프에서 빼야 입면 소품(villa-stair-entry 등)이 띠마다 중복,200개 상한 선점하지 않음
     let it = 0;
     for (const list of [...coll.byChunk.values()]) for (const b of list) {
-      if (!(++it & 63) && over()) yield;
+      if (!(++it & 15) && over()) yield;
       const P = b.pts;
       if (b.tank || b.ledge || b.bx !== undefined || !P || P.length < 6 || Mabs(P[0] - px) > 880 || Mabs(P[1] - pz) > 880) continue;
       const n = P.length >> 1;

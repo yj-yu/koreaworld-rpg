@@ -992,7 +992,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       // 교차로 끝 12m는 옆길 보도가 걸리므로 안쪽 값을 쓴다.
       _cp[0] = e.L > 30 ? Mmax(12, Mmin(e.L - 12, e.L * k / N)) : e.L * 0.5; sampleEdgeAt(e, _cp, _cp);
       const x = _cp[0], z = _cp[1], tx = _cp[2], tz = _cp[3];
-      if (!coll.hasRoad(Mfloor(x / 500), Mfloor(z / 500))) return;
+      if (!coll.hasRoad(Mfloor(x / 500), Mfloor(z / 500)) || coll.roadReady?.(x, z, e.w * 0.5 + 40) === false) return;
       // 가로로 0.5m씩 훑어 보도가 아닌 도로면(차도) 구간을 찾고, 선에 가장 가까운 구간의 양 끝을 연석으로 본다.
       const W = e.w * 0.5 + 10;
       let best = null, bd = 1e9, a0 = NaN, near2 = -1, bR = null, bL = 0, onC = 0;
