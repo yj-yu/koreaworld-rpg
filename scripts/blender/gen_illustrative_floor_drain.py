@@ -1,8 +1,10 @@
 """Generate a slotted floor drain for a fictional Seoul market service entry.
 
 Run Blender in background mode with -P and this script from the repository root.
+Pass -- --satin to export the separate satin-finish candidate.
 """
 
+import argparse
 from pathlib import Path
 import sys
 
@@ -95,9 +97,13 @@ def add_grate(mesh, colors):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--satin", action="store_true")
+    options = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    filename = "seoul-floor-drain-illustrative-satin.glb" if options.satin else "seoul-floor-drain-illustrative.glb"
     clear_scene()
     mesh, colors = bmesh.new(), {}
     add_frame(mesh, colors)
     add_grate(mesh, colors)
-    finalize_and_export("seoul-floor-drain-illustrative.glb", mesh, colors,
-                        roughness=0.39, metallic=0.78, illustrative=True)
+    finalize_and_export(filename, mesh, colors, roughness=0.63 if options.satin else 0.39,
+                        metallic=0.78, illustrative=True)
