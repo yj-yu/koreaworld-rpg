@@ -1417,6 +1417,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (near && !e.cr) curbOf(e);
     // 버스는 정류장 40m 앞부터 연석 쪽으로 붙어 선다.
     const l0 = ag.isBus && e.stopS > 0 && m[0] > e.stopS - 40 && m[0] < e.stopS + 8 || ag.hl && ag.hl.s - m[0] < 40 ? Mmin(laneRight(e, m[0] - ag.len * 0.5), laneRight(e, m[0]), laneRight(e, m[0] + ag.len * 0.5)) - ag.wid * 0.5 - 0.3 : laneOffset(e, ag.lane, ag.wid, m[0]), lt = ag.swT > 0 ? Mmin(l0, Mmax(laneMin(e, ag.wid, m[0]), l0 - 2.8)) : l0;
+    const lo0 = ag.lo;
     ag.lo = Number.isFinite(ag.lo) && dt && !e.ys ? Mmax(lt - 1.2, Mmin(lt + 1.2, ag.lo)) : lt;
     if (dt) { const r = dt * (ag.swT > 0 ? 1.2 : Mmin(1.8, 0.3 + m[1] * 0.35)); ag.lo += Mmax(-r, Mmin(r, lt - ag.lo)); }
     { const lm = laneMin(e, ag.wid, m[0]), hm = laneRight(e, m[0]) - ag.wid * 0.5 - 0.3; if (lm <= hm) ag.lo = Mmax(lm, Mmin(hm, ag.lo)); }
@@ -1448,7 +1449,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     m[4] = x; m[6] = z;
     // 꺾이는 점에서 차체 방향이 한 번에 돌지 않게 속도에 비례해 따라 돈다(유턴,재배치는 즉시).
     m[7] = tx; m[8] = tz;
-    const yw = Matan2(tx, tz), dy = Matan2(Msin(yw - m[9]), Mcos(yw - m[9]));
+    // 차로를 옮길 때는 옆으로 미끄러지지 않고 옮기는 쪽으로 차체를 튼다.
+    const lv = dt && !cv && lo0 === lo0 ? Mmax(-2, Mmin(2, (ag.lo - lo0) / dt)) : 0, yw = Matan2(tx, tz) - Matan2(lv, Mmax(3, m[1])), dy = Matan2(Msin(yw - m[9]), Mcos(yw - m[9]));
     m[9] = dt && Mabs(dy) < 2 ? m[9] + dy * Mmin(1, dt * (2.5 + m[1] * 0.5)) : yw;
     let rise;
     if (e.ys) {

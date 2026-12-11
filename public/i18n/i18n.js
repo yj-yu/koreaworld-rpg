@@ -16,7 +16,7 @@
   let obs = null, on = false, dictP = null, adds = 0;
   const sq = s => s.replace(/\s+/g, ' ').trim();
   const NUM = /^\s*[\d,.%+\-\u2212]*\s*$/;
-  const NUMU = '시분초세년월일명개회위곳층번주배'; // a slot right before one of these is a number
+  const NUMU = '시분초세년월일명개회위곳층번주배원건대쌍km'; // a slot right before one of these is a number
   const BIG = { 천: 1e3, 만: 1e4, 억: 1e8, 조: 1e12 };
   // 12.3만 -> 123,000, 3.5억 -> 350 million, 727.9조 -> 727.9 trillion
   const big = (c, k) => {
@@ -36,7 +36,7 @@
       const bits = key.split(/(\{\w+\})/);
       const re = bits.map((p, i) => {
         const m = /^\{(\w+)\}$/.exec(p);
-        if (m) { names.push(m[1]); const nx = (bits[i + 1] || '')[0]; const u = BIG[nx] || (NUMU.includes(nx) && -1); if (u) { mult[m[1]] = u; return '(\\s*[\\d,.%+\\-\\u2212]*\\s*)'; } return '([\\s\\S]*?)'; }
+        if (m) { names.push(m[1]); const nx = (bits[i + 1] || '')[0]; const u = BIG[nx] || (NUMU.includes(nx) && -1); if (u) { mult[m[1]] = u; return '(\\s*[+\\-\\u2212]?\\d[\\d,.%]*\\s*)'; } return '([\\s\\S]*?)'; }
         if (p) lits.push(p);
         return esc(p);
       }).join('');
@@ -48,7 +48,8 @@
     }
     pats.sort((a, b) => b.n - a.n);
   }
-  const part = x => { const t = sq(x); const e = exact.get(t) ?? units(t); return e !== t ? x.replace(t, e) : x; };
+  // A slot's runtime value: translate it if known, else it is a name (person, place, shop) and gets romanized.
+  const part = x => { const t = sq(x); let e = exact.get(t) ?? units(t); if (HAN.test(e) && !window.__i18nStrict) e = romanize(e, 1); return e !== t ? x.replace(t, e) : x; };
   function look(s) {
     const e = exact.get(s);
     if (e != null) return e;
@@ -64,7 +65,14 @@
     return null;
   }
   // Numbers with Korean units that UI code glues together ("3,000원", "5분", "12초").
+  const MON = ',Jan,Feb,Mar,Apr,May,Jun,Jul,Aug,Sep,Oct,Nov,Dec'.split(',');
   const units = s => s
+    .replace(/(\d{4})년\s?(\d{1,2})월\s?(\d{1,2})일(?![가-힣])/g, (m, y, a, b) => MON[+a] ? MON[+a] + ' ' + b + ', ' + y : m)
+    .replace(/(\d{1,2})월\s?(\d{1,2})일(?![가-힣])/g, (m, a, b) => MON[+a] ? MON[+a] + ' ' + b : m)
+    .replace(/(\d[\d,.]*)\s?개월(?![가-힣])/g, (_, n) => n + (n === '1' ? ' month' : ' months'))
+    .replace(/(^|[^\d])(\d{1,2})월(?![가-힣])/g, (m, p, a) => MON[+a] ? p + MON[+a] : m)
+    .replace(/(\d[\d,.]*)\s?일(?![가-힣])/g, (_, n) => n + (n === '1' ? ' day' : ' days'))
+    .replace(/(오전|오후|새벽|밤|저녁|아침)?\s?(\d{1,2})시\s?(?:(\d{1,2})분)?(?=[^가-힣]|$|부터|까지|에|쯤|경|반)/g, (m, ap, h, mi) => { let x = +h; if ((ap === '오후' || ap === '밤' || ap === '저녁') && x < 12) x += 12; return (m.startsWith(' ') ? ' ' : '') + x + ':' + String(mi || 0).padStart(2, '0'); })
     .replace(/(\d[\d,.]*)\s?(조|억|만|천)(\s?원)?(?=\s?(?:명|개|가구|곳|건|쌍)|$|[\s),.])/g, (_, n, u, w) => big(n, BIG[u]) + (w ? ' won' : ''))
     .replace(/(\d[\d,.]*)\s?원/g, '$1 won')
     .replace(/(\d[\d,.]*)\s?명(?![가-힣])/g, '$1 people')
@@ -78,8 +86,10 @@
     .replace(/(\d[\d,.]*)\s?초(?![가-힣])/g, '$1s')
     .replace(/(\d[\d,.]*)\s?층(?![가-힣])/g, 'floor $1')
     .replace(/(\d+)\s?호선/g, 'Line $1')
+    .replace(/오전\s?(\d+):00/g, '$1 am').replace(/오후\s?(\d+):00/g, '$1 pm').replace(/오전\s?(\d+)/g, '$1 am').replace(/오후\s?(\d+)/g, '$1 pm')
+    .replace(/(^|[\s(])약\s(?=[\d+\-])/g, '$1about ').replace(/(^|[\s(])총\s(?=\d)/g, '$1total ').replace(/(^|[\s(])최대\s(?=\d)/g, '$1up to ').replace(/(^|[\s(])평균\s(?=\d)/g, '$1avg ')
     // Administrative unit counts: "2구 4읍 10면 15동" -> "2 gu, 4 eup, 10 myeon, 15 dong"
-    .replace(/^(?:\d+(?:구|읍|면|동)\s?)+$/, m => (/[구읍면]/.test(m) ? m.trim().split(/\s+/).map(x => x.replace(/(\d+)(구|읍|면|동)/, (_, n, u) => n + ' ' + { 구: 'gu', 읍: 'eup', 면: 'myeon', 동: 'dong' }[u])).join(', ') : m));
+    .replace(/^(?:\d+(?:구|읍|면|동)\s?)+$/, m => (true ? m.trim().split(/\s+/).map(x => x.replace(/(\d+)(구|읍|면|동)/, (_, n, u) => n + ' ' + { 구: 'gu', 읍: 'eup', 면: 'myeon', 동: 'dong' }[u])).join(', ') : m));
   // Try the whole text, then with number units, then without a leading emoji or symbol prefix.
   // Look up a piece, also after dropping a leading number ("15° ") or emoji/symbol prefix ("🚦 ").
   const PRE = [/^([\d.,°%-]+\s+)([\s\S]+)$/u, /^([\d.,°%-]*\s*[^\p{L}\p{N}"'(\[{<]+)([\s\S]+)$/u];
@@ -174,19 +184,34 @@
   const SUF = [[/특별자치도$/, ' Special Self-Governing Province'], [/특별자치시$/, ' Special Self-Governing City'], [/광역시$/, ' Metropolitan City'], [/특별시$/, ' Special City'], [/(?<=[가-힣]{2})도$/, '-do'], [/역$/, ' Station'], [/대교$/, ' Bridge'], [/시장$/, ' Market'], [/광장$/, ' Plaza'], [/공원$/, ' Park'], [/대학교$/, ' University'], [/터널$/, ' Tunnel'], [/궁$/, 'gung Palace'], [/병원$/, ' Hospital'], [/학교$/, ' School'], [/구$/, '-gu'], [/동$/, '-dong'], [/시$/, '-si'], [/군$/, '-gun'], [/읍$/, '-eup'], [/면$/, '-myeon'], [/(?<=[가-힣]{2})로$/, '-ro'], [/(?<=[가-힣]{2})길$/, '-gil']];
   const SUR = { 김: 'Kim', 이: 'Lee', 박: 'Park', 최: 'Choi', 정: 'Jung', 강: 'Kang', 조: 'Cho', 윤: 'Yoon', 장: 'Jang', 임: 'Lim', 한: 'Han', 오: 'Oh', 서: 'Seo', 신: 'Shin', 권: 'Kwon', 황: 'Hwang', 안: 'Ahn', 송: 'Song', 류: 'Ryu', 유: 'Yoo', 전: 'Jeon', 홍: 'Hong', 고: 'Ko', 문: 'Moon', 양: 'Yang', 손: 'Son', 배: 'Bae', 백: 'Baek', 허: 'Heo', 노: 'Noh', 심: 'Shim', 하: 'Ha', 곽: 'Kwak', 성: 'Sung', 차: 'Cha', 주: 'Joo', 우: 'Woo', 구: 'Koo', 민: 'Min', 진: 'Jin', 나: 'Na', 지: 'Ji', 엄: 'Eom', 변: 'Byun', 채: 'Chae', 원: 'Won', 천: 'Cheon', 방: 'Bang', 공: 'Kong', 현: 'Hyun', 함: 'Ham', 염: 'Yeom', 여: 'Yeo', 석: 'Seok', 추: 'Choo', 도: 'Do', 소: 'So', 설: 'Seol', 선: 'Sun', 마: 'Ma', 길: 'Gil', 표: 'Pyo', 명: 'Myung', 기: 'Ki', 반: 'Ban', 왕: 'Wang', 금: 'Geum', 옥: 'Ok', 육: 'Yuk', 인: 'In', 맹: 'Maeng', 제: 'Je', 모: 'Mo', 남: 'Nam', 탁: 'Tak', 국: 'Kook', 어: 'Eo', 은: 'Eun', 편: 'Pyeon', 용: 'Yong', 예: 'Ye', 경: 'Kyung', 봉: 'Bong', 사: 'Sa', 부: 'Boo', 가: 'Ka', 복: 'Bok', 태: 'Tae', 목: 'Mok', 형: 'Hyung', 피: 'Pi', 두: 'Doo', 감: 'Kam', 음: 'Eum', 빈: 'Bin', 동: 'Dong', 온: 'On', 호: 'Ho', 범: 'Beom', 좌: 'Jwa', 팽: 'Paeng', 승: 'Seung', 간: 'Kan', 상: 'Sang', 시: 'Si', 갈: 'Gal', 위: 'Wi', 연: 'Yeon', 단: 'Dan', 견: 'Gyeon', 당: 'Dang' };
   const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  const FIX = { 서울: 'Seoul', 부산: 'Busan', 대구: 'Daegu', 인천: 'Incheon', 광주: 'Gwangju', 대전: 'Daejeon', 울산: 'Ulsan', 세종: 'Sejong', 경기: 'Gyeonggi', 강원: 'Gangwon', 충북: 'Chungbuk', 충남: 'Chungnam', 전북: 'Jeonbuk', 전남: 'Jeonnam', 경북: 'Gyeongbuk', 경남: 'Gyeongnam', 제주: 'Jeju', 종로: 'Jongno', 한강: 'Han River' };
   function romanWord(w, i, all) {
     const m = /^([가-힣]+)(.*)$/.exec(w);
     if (!m) return w;
+    if (FIX[m[1]]) return FIX[m[1]] + m[2];
     let k = m[1], tail = '';
     // A lone 2 to 4 syllable word that starts with a common surname reads as a person: Surname Given-name.
-    if (all.length <= 2 && k.length >= 3 && k.length <= 4 && SUR[k[0]] && !SUF.some(([re]) => re.test(k)) && !/[리로길문산천강섬봉]$/.test(k)) return SUR[k[0]] + ' ' + cap(roman(k.slice(1))) + m[2];
+    if (all.length <= 2 && k.length === 3 && SUR[k[0]] && !SUF.some(([re]) => re.test(k)) && !/[리로길문산천강섬봉]$/.test(k)) return SUR[k[0]] + ' ' + cap(roman(k.slice(1))) + m[2];
     for (const [re, en] of SUF) if (k.length >= 2 && re.test(k)) { tail = en; k = k.replace(re, ''); break; }
     return cap(roman(k)) + tail + m[2];
   }
   // Only short leftovers (names) are romanized; a long untranslated sentence stays Korean so it is easy to spot.
-  function romanize(t) {
+  // Key hints and decorations around a phrase ("F  빼앗기", "빼앗기 (F)", "[E] 노래 부르기"): translate the Korean core.
+  function core(t) {
+    const m = /^([^가-힣]*?)([가-힣][\s\S]*[가-힣][.!?]?)([^가-힣]*)$/.exec(t);
+    if (!m || (!m[1] && !m[3])) return null;
+    const r = find(m[2]);
+    return r == null ? null : m[1] + r + m[3];
+  }
+  // Words that end like verbs, actions or sentences are UI text, not names: never romanize those.
+  const NOTNAME = /(?:하기|기|다|요|죠|까|니다|세요|함|됨|중|게)$/;
+  const NAMEOK = /^(?:경기|부산|대구|인천|광주|대전|울산|세종|강원|충북|충남|전북|전남|경북|경남|제주|서울|이태원|종로|명동|홍대|신촌|여의도|잠실|강남|강북|한강|남산|청계천)$/;
+  const PLACEW = /(?:구|동|시|군|읍|면|리|로|길|역|도|가|교|산|천|강|섬|봉|문|궁|사|원|관|장|센터|병원|공원|광장|시장|은행|우체국|대교|터널|마을|거리|골목|공항|항|해변|호수|숲|대학교|학교)$/;
+  const nameLike = t => { const ws = t.match(/[가-힣]+/g) || []; if (!ws.length || ws.length > 3) return false; if (ws.length === 1 && ws[0].length === 3 && SUR[ws[0][0]]) return true; return ws.every(w => FIX[w] || NAMEOK.test(w) || (w.length >= 2 && PLACEW.test(w))); };
+  function romanize(t, force) {
     const words = t.match(/[가-힣]+/g) || [];
     if (!words.length || words.length > 4 || words.join('').length > 14) return t;
+    if (!force && words.some(w => NOTNAME.test(w) && !NAMEOK.test(w) && !/(?:구|동|시|군|읍|면|리|로|길|역|도|가|교|산|천|강|섬|봉|문|궁|사|원|관|장|센터|병원|공원|광장|시장|은행|우체국)$/.test(w))) return t;
     return t.replace(/([가-힣]+)(\d+)가(?![가-힣])/g, (_, w, n) => cap(roman(w)) + ' ' + n + '-ga').replace(/[가-힣][가-힣\d]*/g, (w, i) => romanWord(w, i, words));
   }
   function tr(s) {
@@ -194,8 +219,9 @@
     const c = cache.get(s);
     if (c !== undefined) return c;
     const t = sq(s);
-    let r = find(t) ?? t;
-    if (HAN.test(r) && !window.__i18nStrict) r = romanize(r);
+    let r = find(t) ?? core(t) ?? t;
+    // Whole text left over: romanize only when it reads as a name; other Korean stays visible (and is logged) rather than turned into nonsense.
+    if (HAN.test(r) && !window.__i18nStrict) { if (nameLike(r)) r = romanize(r); else (window.__i18nLeft ||= new Set()).add(t); }
     r = r === t ? s : (/^\s*/.exec(s)[0] + r + /\s*$/.exec(s)[0]);
     if (cache.size > 6000) cache.clear();
     cache.set(s, r);

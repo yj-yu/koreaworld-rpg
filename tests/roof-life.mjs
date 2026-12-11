@@ -1,0 +1,113 @@
+// 일반 건물 옥상 살림(src/roof-life.js) 회귀 검사, 실제 서울 청크 3개(c_0_0 명동,시청, c_7_12 강남, c_2_-6 다세대 밀집)를 워커로 빌드해서
+//  1. 종류 6개(물탱크,계단실,실외기,안테나,난간,텃밭)가 모두 한 번 이상 놓임, 좌표,크기 유한
+//  2. 모든 항목 중심이 건물 풋프린트(또는 옥탑방 지붕) 안, 놓이는 높이 = 그 건물 옥상 또는 옥탑방 지붕
+//  3. 워커 물탱크,옥탑방 충돌체, rooftop-props 화분,대야,평상, 옥상 살림 항목끼리 겹침 0건
+//  4. 결정론: 두 번 돌린 결과 같음
+//  5. 지오메트리 6개 삼각형 수 상한, 런타임 층: 메시 6개(DC 6), 반경 안 배치 수 = 메시 인스턴스 합, dispose 후 장면 비움
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { WORKER_TABLES } from '../src/worker-tables.js';
+import { ChunkCollider } from '../src/streamer.js';
+
+let last, rr;
+const ready = new Promise(r => { rr = r; });
+const origFetch = globalThis.fetch;
+globalThis.self = { location: { href: 'https://example.test/src/chunk-worker.js' }, postMessage(v) { last = v; if (v.type === 'ready') rr(); } };
+globalThis.postMessage = (...a) => globalThis.self.postMessage(...a);
+globalThis.fetch = async () => ({ json: async () => ({ circles: [] }) });
+const built = [];
+try {
+  await import('../src/chunk-worker.js');
+  self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES } });
+  await ready;
+  for (const [tx, tz] of [[0, 0], [7, 12], [2, -6]]) {
+    const bin = fs.readFileSync(`public/chunks/c_${tx}_${tz}.bin`);
+    last = null;
+    self.onmessage({ data: { type: 'build', lod: 'near', buffer: bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) } });
+    assert.equal(last?.type, 'built', `chunk ${tx},${tz} build`);
+    built.push({ tx, tz, coll: last.coll, roadSegs: last.roadSegs });
+  }
+} finally {
+  delete globalThis.self;
+  globalThis.fetch = origFetch;
+}
+
+const sp = await import('../src/street-props.js');
+const rl = await import('../src/roof-life.js');
+const rp = await import('../src/rooftop-props.js');
+const H = () => 0; // 워커도 DEM 없이 지반 0으로 빌드
+const R = it => it.t === 0 ? it.s[0] / 2 : it.t === 1 ? Math.min(it.s[0], it.s[2]) / 2 : it.t === 2 ? 0.5 : it.t === 3 ? 0.35 : it.t === 5 ? it.s[0] / 2 : 0;
+const distPoly = (x, z, P) => {
+  if (sp.pip(x, z, P)) return 0;
+  let d = Infinity;
+  for (let i = 0, n = P.length >> 1; i < n; i++) { const j = (i + 1) % n; d = Math.min(d, sp.segD(x, z, P[i * 2], P[i * 2 + 1], P[j * 2], P[j * 2 + 1])); }
+  return d;
+};
+const total = [0, 0, 0, 0, 0, 0], stats = {};
+let bad = 0, outside = 0, wrongY = 0, ovParts = 0, ovSelf = 0, ovPots = 0, ms = 0;
+for (const c of built) {
+  const coll = new ChunkCollider();
+  coll.setChunk(`${c.tx},${c.tz}`, c.coll);
+  const blds = c.coll.filter(b => !b.bx && !b.tank && !b.ledge).flatMap(b => coll.quads(b));
+  const ctx = { coll: c.coll, bAt: sp.gridIndex(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]), H };
+  const t0 = performance.now();
+  const out = rl.placeRoofLife(ctx);
+  ms += performance.now() - t0;
+  assert.deepEqual(rl.placeRoofLife(ctx), out, `${c.tx},${c.tz}: deterministic`);
+  const n = [0, 0, 0, 0, 0, 0];
+  const owners = c.coll.filter(b => b.pts?.length >= 6 && !b.tank && !b.ledge && !b.in);
+  const parts = c.coll.filter(b => b.bx !== undefined && !b.in && b.pts?.length >= 6);
+  for (const it of out) {
+    n[it.t]++;
+    if (![it.x, it.y, it.z, it.yaw, ...(it.s || [])].every(Number.isFinite)) bad++;
+    const own = owners.filter(b => sp.pip(it.x, it.z, b.pts));
+    if (!own.length) outside++;
+    else if (!own.some(b => Math.abs(b.top - it.y) < 1e-6)) wrongY++;
+    const r = R(it);
+    if (r) for (const p of parts) if (Math.abs(p.top - it.y) > 1e-6 && Math.abs(p.x0 - it.x) < 12 && Math.abs(p.z0 - it.z) < 12 && distPoly(it.x, it.z, p.pts) < r) ovParts++;
+  }
+  for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) {
+    const a = out[i], b = out[j];
+    if (a.t === 4 || b.t === 4 || a.y !== b.y || Math.abs(a.x - b.x) > 6 || Math.abs(a.z - b.z) > 6) continue;
+    if (Math.hypot(a.x - b.x, a.z - b.z) < R(a) + R(b) - 0.05) ovSelf++;
+  }
+  for (const q of rp.placeRooftop(ctx)) for (const it of out) if (it.t !== 4 && Math.abs(it.y - q.y) < 1e-6 && Math.hypot(q.x - it.x, q.z - it.z) < Math.max(q.s[0], q.s[2]) / 2 + R(it)) ovPots++;
+  n.forEach((v, i) => { total[i] += v; });
+  stats[`c_${c.tx}_${c.tz}`] = n.join('/');
+}
+assert.equal(bad, 0, 'finite items');
+assert.ok(total.every(v => v > 0), `every item type placed: ${total.join('/')}`);
+assert.equal(outside, 0, 'items inside a building footprint');
+assert.equal(wrongY, 0, 'items rest on roof or penthouse top');
+assert.equal(ovParts, 0, 'no overlap with worker tanks and penthouses');
+assert.equal(ovSelf, 0, 'no overlap between roof items');
+assert.equal(ovPots, 0, 'no overlap with rooftop-props pots, tubs, benches');
+
+// 지오메트리
+const G = rl.buildRoofGeometries();
+assert.equal(G.length, 6);
+const tris = G.map(g => (g.index ? g.index.count : g.attributes.position.count) / 3);
+assert.ok(tris.every(t => t > 0 && t <= 400), `triangles per item ${tris.join('/')}`);
+assert.ok(G.every(g => [...g.attributes.position.array].every(Number.isFinite) && g.attributes.color), 'finite positions with vertex colours');
+G.forEach(g => g.dispose());
+
+// 런타임 층(가짜 scene,streamer,collider)
+const c0 = built[0], coll = new ChunkCollider();
+coll.setChunk('0,0', c0.coll);
+const scene = new THREE.Scene();
+const streamer = { root: { children: [] }, mats: {}, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround(x, z, r) { if (x - r < 500 && x + r > 0 && z - r < 500 && z + r > 0) yield* c0.roadSegs; } };
+const layer = rl.createRoofLife({ scene, streamer, coll, isLowSpec: () => false, heightAt: H });
+const p = { x: 250, y: 0, z: 250 };
+for (let f = 0; f < 3000 && !layer.items.length; f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
+const meshes = layer.meshes;
+assert.equal(scene.children.filter(m => m.isInstancedMesh).length, 6, 'one InstancedMesh per item type');
+assert.ok(meshes.every(m => scene.children.includes(m)), 'type-ordered meshes are in the scene');
+const counts = meshes.map(m => m.count);
+assert.ok(layer.items.length > 0, 'runtime layer places items');
+assert.equal(counts.reduce((a, b) => a + b, 0), layer.items.length, 'every placed item drawn once');
+assert.ok(meshes.every(m => Array.from(m.instanceMatrix.array.subarray(0, m.count * 16)).every(Number.isFinite)), 'finite instance matrices');
+const viewTris = counts.reduce((a, v, i) => a + v * tris[i], 0);
+layer.dispose();
+assert.equal(scene.children.length, 0, 'dispose removes every mesh');
+console.log(`[PASS] roof-life ${JSON.stringify(stats)} total ${total.join('/')} place ${ms.toFixed(0)}ms | tris/item ${tris.join('/')} | runtime c_0_0 r320 ${counts.join('/')} = ${viewTris} tris, DC ${counts.filter(Boolean).length}`);
