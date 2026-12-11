@@ -191,8 +191,11 @@ def main():
         for center in (-0.64, 0, 0.64):
             carve_panel(lower, lower_base_half - lower_base_inset, center, 0.42,
                         0.069, 0.213, 0.012, side, petals=6)
+    # Use representative drainage runs from survey table 3. The short
+    # shoulders between the slope and the bearing pad are regularized.
     square_stone("lower-cap", [(0.233, 1.144, 0), (0.250, 1.158, 0),
-                              (0.369, 1.158, 0), (0.388, 0.770, 0),
+                              (0.369, 1.158, 0), (0.388, 0.829, 0),
+                              (0.388, 0.770, 0),
                               (0.388, 0.752, 0), (0.429, 0.752, 0)],
                  joints=(0.23, 0.03, -0.12, -0.15))
     # Raised corner strips frame the upper base in the survey's south
@@ -206,7 +209,8 @@ def main():
                     0.478, 1.145, 0.018, side, petals=7)
     square_stone("upper-cap", [(1.185, 0.754, 0), (1.266, 0.765, 0),
                               (1.266, 0.819, 0), (1.360, 0.819, 0),
-                              (1.382, 0.426, 0), (1.430, 0.426, 0)],
+                              (1.382, 0.475, 0), (1.382, 0.426, 0),
+                              (1.430, 0.426, 0)],
                  joints=(0, None, 0, None))
 
     # Body sizes and roof profiles from NRICH 2018, pp. 97-99.
