@@ -126,7 +126,7 @@ export function createCarjack(g) {
     grid.clear(); obs.length = 0; obsX = P.x; obsZ = P.z;
     const R = 55, sc = G().scene; if (!sc) return;
     sc.traverse(o => {
-      if (!o.isInstancedMesh || !o.count || !o.visible && o.name !== 'bus-stops') return;
+      if (!o.isInstancedMesh || !o.count || !o.visible && o.name !== 'bus-stops' && o.name !== 'traffic-light-poles') return;
       const k = kindOf(o); if (!k) return;
       const a = o.instanceMatrix.array, segs = k === 2 ? SHELTER : k === 4 ? CANOPY : null;
       for (let i = 0; i < o.count; i++) {
