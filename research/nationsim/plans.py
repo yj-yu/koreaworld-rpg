@@ -102,12 +102,39 @@ def make_plan(B: Backend, pop, ids, day, table, table_idx=None):
                     B.where(u[9] < 0.5, LEISURE, SHOP), hm])
     act = B.cast(act, "i64")
     # compaction: enabled slots first, original order kept
-    slot = B.arange(N_SLOTS)[None, :] + 0 * B.cast(en, "i64")
-    order = B.argsort(B.where(en, slot, slot + N_SLOTS), axis=1)
+    # destination of slot j: enabled slots to cs - 1, disabled ones to m + j - cs (cs = inclusive count of
+    # enabled slots); the inverse permutation equals a stable argsort on (disabled, slot) without a sort
+    en_i = B.cast(en, "i64")
+    cs = B.cumsum1(en_i)
+    slot = B.arange(N_SLOTS)[None, :] + 0 * en_i
+    m_col = cs[:, N_SLOTS - 1:N_SLOTS]
+    order = B.scatter_along1(B.where(en, cs - 1, m_col + slot - cs), slot)
     return {
         "act": B.take_along1(act, order), "x": B.take_along1(x, order), "z": B.take_along1(z, order),
-        "dep": B.take_along1(dep, order), "m": B.sum_axis1(B.cast(en, "i64")), "speed": col("speed_scale"),
+        "dep": B.take_along1(dep, order), "m": cs[:, N_SLOTS - 1], "speed": col("speed_scale"),
     }
+
+
+_COMPILED = {}
+
+
+def compiled_make_plan():
+    """make_plan fused by torch.compile (Inductor / Triton), for CUDA: about 15 times faster than eager at
+    millions of rows, because eager runs a few hundred memory bound elementwise kernels.
+
+    Bit identical to the eager function: emulate_precision_casts keeps every float32 rounding point (q()) and
+    disables FMA contraction in the generated kernels; integer hashing stays in int64. dynamic=None (not True):
+    with dynamic=True the Python int seed becomes a symbolic int and Inductor mistypes the xor. The engine
+    always passes at least 2 rows (ids twice), so the 0 / 1 size specialisation never triggers a recompile.
+    The FX graph cache is off: its key ignores the size hint of the dynamic kernel, so a graph first compiled
+    for a tiny batch (tests) would be reused with a block size about 10 times too slow for big batches. Triton's
+    own kernel cache (keyed by source, hints included) still makes later processes compile faster."""
+    f = _COMPILED.get("make_plan")
+    if f is None:
+        import torch
+        f = torch.compile(make_plan, dynamic=None, options={"emulate_precision_casts": True, "fx_graph_cache": False})
+        _COMPILED["make_plan"] = f
+    return f
 
 
 def stop(plan, rows, j):
