@@ -1,0 +1,13 @@
+{
+  "id": "jinju-cheonggoksa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Cheonggoksa Temple, Jinju (진주 청곡사 삼층석탑)",
+  "files": ["models/heroes/jinju-cheonggoksa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.18168349, 35.19029146],
+  "notes": "Original Blender reconstruction of the standing pagoda beside Cheonggoksa's main hall at 138 Wolasan-ro 1440beon-gil, Jinju. The Korea Heritage Service map locator supplies the provisional WGS84 origin [128.18168349, 35.19029146] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113800050000). The Academy of Korean Studies reports a 2.50 m height, two granite pedestal tiers, a damaged capstone, and four roof support courses (https://encykorea.aks.ac.kr/Article/E0056264). The 1.53 m square footing, roof spans and levels, pilaster relief, capstone damage and surviving crown proportions are visual estimates. The four-course interpretation follows the Academy and its underside photo. The HeritageWiki interpretive text counts three. Blender renders of the reimported GLB were compared with the Academy's court obliques and crown detail. Ray checks confirmed four course widths on every roof face, three decreasing eave spans and the localized capstone recess. Meters, +Y up, base center at Y=0. Local +Z faces the modeled chipped edge for review. The precise footing center, grade and true face azimuth require validation. The landmark remains unplaced. See audit/regional-landmarks/jinju-cheonggoksa-pagoda.md."
+}
