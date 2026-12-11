@@ -15,8 +15,8 @@ const dispFm = ins => { if (ins.fm) { ins.fm.removeFromParent(); ins.fm.geometry
 let UI = { slotLabel: {}, colorLabel: {}, swatch: {}, lockLegs: new Set(), hairTargets: new Set(), hairStyles: [], faces: [], brows: [], mouths: [], cheeks: [], eyeCfg: {} };
 export const setAvatarUi = u => { if (u) UI = { ...UI, ...u, lockLegs: new Set(u.lockLegs || []), hairTargets: new Set(u.hairTargets || []) }; };
 
-// 피부색을 따로 고르지 않았을 때 쓰는 밝은 복숭아빛 기본 피부 (원본 Quaternius 황갈색보다 밝고 따뜻하게)
-const DEF_SKIN = '#f2c6a2';
+// 피부색을 따로 고르지 않았을 때 쓰는 밝은 복숭아빛 기본 피부 (원본 Quaternius 황갈색보다 밝고, 툰 명암에서도 귤빛으로 뜨지 않게)
+const DEF_SKIN = '#f7d3bd';
 // 절차 모션 덧입히기(점프, 낙하 허우적, 착지 웅크림): 믹서 결과 위에 로컬 회전을 곱한다
 const PB = ['UpperArmL', 'UpperArmR', 'LowerArmL', 'LowerArmR', 'UpperLegL', 'UpperLegR', 'LowerLegL', 'LowerLegR', 'Torso', 'Head', 'FootL', 'FootR'];
 const _m = new THREE.Matrix4(), _r = [new THREE.Matrix4(), new THREE.Matrix4()];
@@ -35,10 +35,38 @@ export const loadAvatarMeta = () => (amP ||= fetch('data/avatar-meta.json').then
   return d;
 }));
 
-const faceMat = new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24, side: THREE.DoubleSide });
+const faceMat = new THREE.MeshToonMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24, side: THREE.DoubleSide });
 const hideMat = new THREE.MeshBasicMaterial({ visible: false }), sideMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), ray = new THREE.Raycaster();
 const headSpace = src => { const hi = src.skeleton.bones.findIndex(b => b.name === AVC[23]); return hi < 0 ? null : M4().multiplyMatrices(src.skeleton.boneInverses[hi], src.bindMatrix); };
 const xfPos = (pos, m, v) => { const a = new Float32Array(pos.count * 3); for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m); a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z; } return a; };
+
+// KHR_mesh_quantization GLB의 int16 정규화 위치, 법선이 interleaved로 들어오면 일부 iPhone GPU에서 정점이 뭉개져 피부와 옷이 얼룩덜룩하게 깨진다.
+// 아바타 정점은 수천 개뿐이라 처음 한 번 Float32(관절 번호는 Uint16)로 풀어 둔다.
+function floatGeo(g) {
+  if (g.userData.f32) return; g.userData.f32 = true;
+  for (const [k, a] of Object.entries(g.attributes)) {
+    if (!a.isInterleavedBufferAttribute && !a.normalized && (a.array instanceof Float32Array || k === 'skinIndex')) continue;
+    const n = a.count, s = a.itemSize, out = k === 'skinIndex' ? new Uint16Array(n * s) : new Float32Array(n * s), get = [a.getX, a.getY, a.getZ, a.getW];
+    for (let i = 0; i < n; i++) for (let c = 0; c < s; c++) out[i * s + c] = get[c].call(a, i);
+    g.setAttribute(k, new THREE.BufferAttribute(out, s));
+  }
+}
+
+// 귀여운 셀 셰이딩: 3단 명암 툰 재질. 표준 PBR보다 모바일에서 가볍고, 너무 어두운 옷색은 살짝 띄워 뭉개지지 않게 한다.
+let GRAD = null;
+const gradMap = () => GRAD ||= Object.assign(new THREE.DataTexture(new Uint8Array([178, 228, 255]), 3, 1, THREE.RedFormat), { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, needsUpdate: true });
+const toonC = new Map();
+const toonOf = m => {
+  if (!m || m.isMeshToonMaterial || !m.color) return m;
+  let t = toonC.get(m.uuid);
+  if (!t) {
+    t = new THREE.MeshToonMaterial({ name: m.name, color: m.color.clone(), map: m.map || null, gradientMap: gradMap(), side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest || 0 });
+    t.color.multiplyScalar(.9).addScalar(.025);
+    toonC.set(m.uuid, t);
+  }
+  return t;
+};
+const toonAll = m => Array.isArray(m) ? m.map(toonOf) : toonOf(m);
 
 function smoothNormals(g) {
   // 양자화 GLB는 위치,법선이 interleaved(stride)일 수 있어 .array 직접 인덱싱 금지, getX/Y/Z로 읽는다
@@ -118,6 +146,7 @@ function buildFaceMesh(s, fIdx, fx) {
     const mid = midOf(s), y = -.76, fv = faceDepth(s, 0, y), z = fv == null ? -.04 : fv - .04;
     for (const [g, hex, sx, sy, sz, ox, oy, oz, rz] of mp) push(FGEO[g], hex, mid, sx, sy, sz, ox, y + oy, z + oz, rz);
   }
+  faceMat.gradientMap ||= gradMap();
   return P.length ? Object.assign(new THREE.Mesh(makeGeo({ pos: new Float32Array(P), norm: new Float32Array(N), col: new Float32Array(C) }), faceMat), { name: AVC[9], renderOrder: 2 }) : null;
 }
 
@@ -125,6 +154,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   const loader = new GLTFLoader(), gltfC = new Map(), paintC = new Map(), eyeS = new Map(), meas = new Map(), tuck = new WeakSet(), hairC = new Map();
   const bodies = new Map(), parts = new Map(), presets = new Map(), order = [];
   let clipN = { ...AM.clips }, act = null, prof = null, status = AVC[25], readyP = null, lGen = 0, waveT = 0;
+  let shCast = true;
   let wOpen = false, draft = null, before = null, camR = null, prevSk = 'suit', panelEl = null, bodyEl = null, topBtn = null;
 
   const resA = p => (assetUrl ? assetUrl(p) : p);
@@ -190,7 +220,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
         for (let t = 0; t < cnt; t += 3) { const a = src ? src[t] : t, b = src ? src[t + 1] : t + 1, c = src ? src[t + 2] : t + 2; if (kp[a] && kp[b] && kp[c]) ix.push(a, b, c); }
         if (!ix.length) continue;
         const geo = makeGeo({ pos: P, norm: N, idx: new Uint32Array(ix) }); if (!nor) geo.computeVertexNormals();
-        smoothNormals(geo); tuckBangs({ geometry: geo }, dst, M4()); out.push({ geo, mat: o.material });
+        smoothNormals(geo); tuckBangs({ geometry: geo }, dst, M4()); out.push({ geo, mat: toonOf(o.material) });
       }
     }
     hairC.set(k, out);
@@ -245,11 +275,11 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const model = base.scene.clone(true), byN = new Map(), pc = []; let sp = null;
     model.traverse(o => { if (o.name) byN.set(o.name, o); });
     PARTS.forEach((sl, i) => onSk(pg[i].scene, src => {
-      smoothNormals(src.geometry);
+      floatGeo(src.geometry); smoothNormals(src.geometry); src.material = toonAll(src.material);
       const m = new THREE.SkinnedMesh(src.geometry, src.material); m.name = src.name; m.position.copy(src.position); m.quaternion.copy(src.quaternion); m.scale.copy(src.scale);
       (byN.get(src.parent?.name) || model).add(m);
       const bones = src.skeleton.bones.map(b => byN.get(b.name)); if (bones.some(b => !b)) throw Error(p[sl]);
-      m.bind(new THREE.Skeleton(bones, src.skeleton.boneInverses), src.bindMatrix); m.castShadow = true; m.receiveShadow = m.frustumCulled = false;
+      m.bind(new THREE.Skeleton(bones, src.skeleton.boneInverses), src.bindMatrix); m.castShadow = shCast; m.receiveShadow = m.frustumCulled = false;
       pc.push({ m, src: [].concat(src.material), sl, mn: mainMat(src) });
       if (sl === AVC[32]) sp ||= findEyes(p.head, src);
     }));
@@ -270,7 +300,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       const hg = getHairGeos(hId, hGltf.scene, p.head, sp);
       if (hg.length) {
         for (const x of pc) if (x.sl === AVC[32] && x.src.some(m => isHair(m.name))) x.m.visible = false;
-        for (const { geo, mat } of hg) { const m = Object.assign(new THREE.Mesh(geo, mat), { name: AVC[10], castShadow: true }); hb.add(m); pc.push({ m, src: [mat], sl: AVC[32], mn: 0 }); }
+        for (const { geo, mat } of hg) { const m = Object.assign(new THREE.Mesh(geo, mat), { name: AVC[10], castShadow: shCast }); hb.add(m); pc.push({ m, src: [mat], sl: AVC[32], mn: 0 }); }
       }
     }
     const sh = []; model.traverse(o => { if (!o.isMesh) for (const [re, v] of PRULES) if (re.test(o.name)) { sh.push([o, v]); break; } });
@@ -485,6 +515,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     get presets() { return [...presets.values()].map(p => ({ id: p.id, body: p.body, label: p.label?.[0] || p.id })); },
     get parts() { return order.map(id => { const p = parts.get(id); return { id, body: p.body, slot: p.slot, label: p.label?.[0] || p.id }; }); },
     get clip() { return act?.cl || null; },
+    setShadowCast(v) { shCast = !!v; for (const x of act?.pc || []) x.m.castShadow = shCast; },
     ensureReady, apply, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, update, set motion(v) { mo.force = v || null; }, sit() { mo.sitT = .2; }, pose: POSE,
     dispose() {
       closeW(true); dispInst(act); act = null;
