@@ -1,9 +1,9 @@
 // public/data/parked-tiles.json: 주차, 공사장 차량 타일 목록. 런타임은 여기 있는 타일만 받는다(없는 타일 404 콘솔 에러 방지).
-// 형식: { "parking": "X_Z,X_Z,...", "parking-kr": "...", "site-veh": "..." }
+// 형식: { "parking": "X_Z,X_Z,...", "parking-kr": "...", "site-veh": "...", "rest-veh": "..." }
 import fs from 'node:fs';
 import path from 'node:path';
 
-const DIRS = ['parking', 'parking-kr', 'site-veh'];
+const DIRS = ['parking', 'parking-kr', 'site-veh', 'rest-veh'];
 
 export function parkedTilesIndex(root = 'public/data') {
   const out = {};
