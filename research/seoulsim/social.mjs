@@ -20,7 +20,7 @@ import { loadInputs, world, synthesize, calibrate, formGroups, simulate, buildNe
 import { SEOUL_ORIGIN as O } from '../../src/districts.js';
 import { ACT } from '../../scripts/lib/citizen-sim.mjs';
 import { decodeTerrainTile } from '../../src/chunk-format.js';
-import { greedySites, emsSurvival, ASSUME, FACTS } from '../../public/social/social-model.js';
+import { greedySites, emsSurvival, packPts, ASSUME, FACTS } from '../../public/social/social-model.js';
 
 const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
 const AGENTS = +arg('--agents', 400000), DAYS = +arg('--days', 7), SEED = +arg('--seed', 1);
@@ -438,8 +438,24 @@ const out = {
     ...Object.values(FACTS).map(f => f.src),
   ],
 };
+// 게임용 압축: 지점 목록은 이름 없이 정수 차분, 고립 거점은 쉼터 목록의 번호로 (쉼터에 다 들어 있다)
+const pubOut = { ...out, heat: { ...heat }, lonely: { ...lonely }, kids: { ...kids }, flood: { ...flood } };
+{
+  const hp = packPts(heat.shelters.map(f => [f[0], f[1], f[3]])), pos = new Map();
+  hp.order.forEach((src, j) => pos.set(heat.shelters[src][0] + ',' + heat.shelters[src][1], j));
+  const ci = lonely.centres.map(c => pos.get(c[0] + ',' + c[1]));
+  pubOut.heat.shelters = hp;
+  pubOut.lonely.centres = ci.every(v => v !== undefined) ? { ref: 'heat.shelters', i: ci.sort((x, y) => x - y) } : packPts(lonely.centres.map(c => [c[0], c[1]]));
+  pubOut.kids.clinics = packPts(kids.clinics.map(c => [c[0], c[1]]));
+  pubOut.flood.shelters = packPts(flood.shelters);
+  for (const o of [hp, pubOut.kids.clinics, pubOut.flood.shelters, pubOut.lonely.centres]) delete o.order;
+}
 fs.mkdirSync(path.dirname(OUT_JSON), { recursive: true });
-fs.writeFileSync(OUT_JSON, JSON.stringify(out));
+fs.writeFileSync(OUT_JSON, JSON.stringify(pubOut));
+// 시민 대화와 휴대폰 앱이 쓰는 칸별 요약 (실험실을 열지 않아도 이것만 받는다)
+const cellsOut = { v: 1, origin: out.origin, gus: out.gus, cells,
+  f: { emsMin: ems.cell.arr, heatUncovered: heat.cell.unc, isolated: lonely.cell.iso, kidsUncovered: kids.cell.unc, careKids: care.cell.kids, aPub: care.cell.aPub, commuteMin: commute.cell.min, floodLow: flood.cell.low, floodExposed: flood.cell.expo } };
+fs.writeFileSync(OUT_JSON.replace('seoul-social.json', 'seoul-social-cells.json'), JSON.stringify(cellsOut));
 log('wrote', path.relative(ROOT, OUT_JSON), (fs.statSync(OUT_JSON).size / 1024).toFixed(0) + ' KB');
 
 // Report -------------------------------------------------------------------------------------------------------------

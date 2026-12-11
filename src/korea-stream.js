@@ -149,6 +149,13 @@ export function decodeMVT(buf) {
   });
 }
 
+// Smooth value noise in [-1, 1] with wavelength L metres (land cover edge warp; deterministic so tiles agree at seams).
+const lcH = (i, j) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 2147483648 - 1; };
+export function lcWarp(x, z, L) {
+  const u = x / L, v = z / L, i = Mf(u), j = Mf(v), fu = u - i, fv = v - j, su = fu * fu * (3 - 2 * fu), sv = fv * fv * (3 - 2 * fv);
+  const a = lcH(i, j), b = lcH(i + 1, j), c = lcH(i, j + 1), d = lcH(i + 1, j + 1);
+  return (a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv;
+}
 // MVT land use/cover code (korea-atlas cfg lu, lc, lcs) -> terrain cover. 3 commercial, 6 industrial, 7 civic, 11 residential stay paved (0).
 const ZK_COV = { 1: 1, 2: 2, 4: 5, 8: 8, 9: 9, 10: 10, 21: 11 };
 // Shore ground: low land within 30 m of open sea (beaches) and natural grass within 10 m of rivers becomes sand (cover 8).
@@ -192,8 +199,21 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
   };
   const poiCat = (c = '', s = '') => { const i = poiR.findIndex(r => r.test(`${c} ${s}`.toLowerCase())); return i < 0 ? 5 : i; };
 
+  // 2 km 격자 원거리 판은 해안 꼭짓점이 바다 쪽으로 1 km 넘게 번져, 섬,해안 앞바다에 평평한 초록 판이 깔렸다.
+  // 낮은 해안 꼭짓점(바다 이웃 3칸 이상, 15 m 미만)은 원거리 판에서만 바다로 내린다 (가까운 해안선은 상세 타일이 그린다).
+  function horizonOv(ov) {
+    const { nx, nz } = ov, cv = ov.cover.slice(), h = ov.heights.slice();
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const q = j * nx + i; if (ov.cover[q] === 3 || ov.heights[q] >= 15) continue;
+      let n = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const a = i + di, b = j + dj; if ((di || dj) && a >= 0 && b >= 0 && a < nx && b < nz && ov.cover[b * nx + a] === 3) n++; }
+      if (n >= 3) { cv[q] = 3; h[q] = 0; }
+    }
+    return { ...ov, cover: cv, heights: h };
+  }
   function buildHorizon(ov) {
     if (!scene || !ov) return null;
+    ov = horizonOv(ov);
     const qW = ov.nx - 1, qH = ov.nz - 1, sq = new Uint8Array(qW * qH);
     const r = buildOvMesh(scene, ov, {
       kr: 1, em: gHex, hook: terrainDetailInstaller, name: atlas?.cfg?.k?.[17] || 'korea-horizon-skirt',
@@ -430,7 +450,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     const n = 105, cell = 10, halo = 2, x0 = tx * TERRAIN_TILE_SIZE - 20, z0 = tz * TERRAIN_TILE_SIZE - 20, x1 = x0 + 1040, z1 = z0 + 1040, zm = fast ? 12 : 14;
     const land = !fast && hasLandChunk(tx * 2, tz * 2);
     const LM = 16e3, lcs = [];
-    for (let gz = Mf(z0 / LM); gz <= Mf(z1 / LM); gz++) for (let gx = Mf(x0 / LM); gx <= Mf(x1 / LM); gx++) lcs.push(getLc(gx, gz));
+    for (let gz = Mf((z0 - 80) / LM); gz <= Mf((z1 + 80) / LM); gz++) for (let gx = Mf((x0 - 80) / LM); gx <= Mf((x1 + 80) / LM); gx++) lcs.push(getLc(gx, gz));
     const [dEnt, mvts, sks, rSlots, lcT] = await Promise.all([
       Promise.all(tileLoop(x0, z0, x1, z1, zm, (mx, my) => getH16(zm, mx, my, sig).then(v => [`${mx}_${my}`, v]))),
       land ? mvtBox(x0, z0, x1, z1, sig) : [],
@@ -438,12 +458,21 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readRoadSlot(tx * 2 + a, tz * 2 + b))) : [],
       Promise.all(lcs),
     ]);
-    const lcAt = (wx, wz) => {
-      for (const t of lcT) if (t) {
-        const i = Mf((wx - t.gx * LM) / t.cell), j = Mf((wz - t.gz * LM) / t.cell);
-        if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.u8[8 + j * t.n + i];
-      }
+    // 40 m WorldCover cells drawn on the 10 m terrain grid: a nearest lookup gave stair-step blocks. Each sample now takes a
+    // tent-weighted vote (radius 1.25 cells) over the 4x4 nearby cells at a gently warped point, so class edges follow smooth, organic curves.
+    const lcRaw = (gi, gj) => {
+      for (const t of lcT) if (t) { const i = gi - t.gx * t.n, j = gj - t.gz * t.n; if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.u8[8 + j * t.n + i]; }
       return 255;
+    };
+    const lcCell = lcT.find(Boolean)?.cell || 40, lcV = new Float32Array(16);
+    const lcAt = (wx, wz) => {
+      const w1 = lcWarp(wx, wz, 23.7), w2 = lcWarp(wx + 517, wz - 331, 23.7);
+      const u = (wx + w1 * 13) / lcCell - .5, v = (wz + w2 * 13) / lcCell - .5;
+      const i0 = Mf(u), j0 = Mf(v); lcV.fill(0); let best = 255, bw = 0;
+      for (let dj = -1; dj <= 2; dj++) { const wz_ = 1 - Ma(j0 + dj - v) / 1.25; if (wz_ <= 0) continue;
+        for (let di = -1; di <= 2; di++) { const wx_ = 1 - Ma(i0 + di - u) / 1.25; if (wx_ <= 0) continue;
+          const c = lcRaw(i0 + di, j0 + dj); if (c > 13) continue; const w = lcV[c] += wx_ * wz_; if (w > bw) { bw = w; best = c; } } }
+      return best;
     };
     const hasL = new Uint8Array(n * n), lcW = new Uint8Array(n * n);
     const dMap = new Map(dEnt.filter(([, v]) => v)), heights = new Float32Array(n * n), cover = new Uint8Array(n * n);
