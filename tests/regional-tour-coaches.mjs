@@ -28,7 +28,8 @@ assert.ok(coaches.every(c => c.k === 11), 'tour-veh holds coaches (kind 11) only
 const idx = JSON.parse(fs.readFileSync('public/data/parked-tiles.json', 'utf8'));
 assert.deepEqual(idx['tour-veh'].split(',').sort(), fs.readdirSync('public/data/tour-veh').map(f => f.slice(2, -4)).sort(), 'parked-tiles.json lists the tour-veh tiles');
 for (const c of coaches) assert.ok(!manifest.chunks[Math.floor(c.x / 500) + ',' + Math.floor(c.z / 500)], 'no coach in a Seoul chunk');
-const SITES = [['Bulguksa', 35.7868, 129.3310], ['Haeundae', 35.1625, 129.1590], ['Jeonju Hanok Village', 35.8125, 127.1545], ['Andong Hahoe', 36.5353, 128.5205]];
+// site points: centres of the OSM parking lots the bake uses (V33b; V32 used rough points beside them)
+const SITES = [['Bulguksa', 35.78646, 129.32880], ['Haeundae', 35.15810, 129.15535], ['Jeonju Hanok Village', 35.81890, 127.15381], ['Andong Hahoe', 36.54127, 128.51973]];
 for (const [n, la, lo] of SITES) {
   const [x, z] = xz(la, lo), L = coaches.filter(c => Math.hypot(c.x - x, c.z - z) < 350);
   assert.ok(L.length >= 4, `${n}: ${L.length} coaches`);
@@ -48,7 +49,7 @@ const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 globalThis.fetch = async url => { const fp = path.join(ROOT, 'public', String(url).replace(/^\.?\//, '')); if (!String(url).includes('://') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => ab(b) }; } return { ok: false, status: 404 }; };
 const TM = JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8')), ws = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
 setFleetSpecs(ws.fleetSpecs); setTrafficMeta(TM); await loadTrafficPack('models/traffic-pack.fmb');
-const [bx, bz] = xz(35.7868, 129.3310), near = coaches.filter(c => Math.hypot(c.x - bx, c.z - bz) < 350), cx = near.reduce((a, c) => a + c.x, 0) / near.length, cz = near.reduce((a, c) => a + c.z, 0) / near.length;
+const [bx, bz] = xz(35.78646, 129.32880), near = coaches.filter(c => Math.hypot(c.x - bx, c.z - bz) < 350), cx = near.reduce((a, c) => a + c.x, 0) / near.length, cz = near.reduce((a, c) => a + c.z, 0) / near.length;
 async function run(tod) {
   globalThis.__game = { env: { tod } };
   const scene = new THREE.Scene(), st = { pos: new THREE.Vector3(cx + 30, 0, cz), mode: 'walk', yaw: 0, vy: 0, onGround: true };

@@ -148,6 +148,31 @@ export function createNpcManager(
     const k = `${tx},${tz}`, pk = hRd(tx, tz);
     if (!pk || !coll.sidewalkAt) return chunkNets.delete(k), null;
     const hit = chunkNets.get(k); if (hit?.pk === pk) return hit;
+    if (nJob?.k === k) nJob = null;
+    const g = netSteps(tx, tz, k, pk); let r;
+    while (!(r = g.next()).done);
+    return r.value;
+  }
+  // 청크 보행 길망 만들기는 한 번에 30 ms쯤 걸려(번화가), 둘레 5 x 5 청크 중 아직 없는 것을 프레임당 2 ms씩 미리 만들어 둔다.
+  // 같은 함수(netSteps)를 나눠 돌릴 뿐이라 결과는 그 자리에서 만든 것과 같다. 다 되었을 때 도로 자료가 바뀌었으면 버린다
+  let nJob = null;
+  function warmNets(px, pz) {
+    if (!coll.sidewalkAt) return;
+    if (!nJob) {
+      const cx = floor(px / CS), cz = floor(pz / CS); let best = null, bd = 9;
+      for (let dx = -2; dx <= 2; dx++) for (let dz = -2; dz <= 2; dz++) {
+        const tx = cx + dx, tz = cz + dz, k = `${tx},${tz}`, pk = hRd(tx, tz), d = dx * dx + dz * dz;
+        if (pk && chunkNets.get(k)?.pk !== pk && d < bd) { bd = d; best = [tx, tz, k, pk]; }
+      }
+      if (!best) return;
+      nJob = { k: best[2], pk: best[3], tx: best[0], tz: best[1], g: netSteps(best[0], best[1], best[2], best[3], 1) };
+    }
+    const t0 = performance.now(); let r;
+    while (!(r = nJob.g.next()).done) if (performance.now() - t0 > 2) return;
+    const j = nJob; nJob = null;
+    if (hRd(j.tx, j.tz) === j.pk && chunkNets.get(j.k)?.pk !== j.pk) chunkNets.set(j.k, r.value);
+  }
+  function* netSteps(tx, tz, k, pk, slow) {
     const bldgs = [], xLo = tx * CS - 80, xHi = (tx + 1) * CS + 80, zLo = tz * CS - 80, zHi = (tz + 1) * CS + 80;
     n3((dx, dz) => { for (const b of coll.byChunk?.get(`${tx + dx},${tz + dz}`) || []) if (b.bx === undefined) bldgs.push(b); });
     for (const b of coll.extra || []) if (b.x1 >= xLo && b.x0 <= xHi && b.z1 >= zLo && b.z0 <= zHi) bldgs.push(b);
@@ -156,7 +181,10 @@ export function createNpcManager(
     bldgs.forEach((b, i) => { for (let gx = bc(b.x0); gx <= bc(b.x1); gx++) for (let gz = bc(b.z0); gz <= bc(b.z1); gz++) { const q = gx * 65536 + gz, a = BG.get(q); a ? a.push(i) : BG.set(q, [i]); } });
     const near = [];
     const chs = [];
-    for (const w of streamer.roadWaysAround?.(mid(tx), mid(tz), 10) || []) {
+    if (slow) yield;
+    let nW = 0;
+    for (const w of Array.from(streamer.roadWaysAround?.(mid(tx), mid(tz), 10) || [])) {
+      if (slow) yield;
       // 골목(5), 보행로(6): 보도 없이 길 전체가 보행 공간 (명동 같은 보행가). 길 가운데 양쪽 두 줄, 번화가(상업, 역세권)에서만
       if (w.c < 1 || w.c > 6 || w.bridge || w.ys || !(w.pts?.length > 1)) continue;
       const pw = w.c > 4, P = w.pts, hw = w.w * .5, cands = pw ? [[hw * .4, .2]] : w.c <= 1 ? [[hw + 1.9, .46], [hw + .9, .18]] : w.c <= 3 ? [[hw + 1.45, .34], [hw + .9, .18]] : [[hw + .9, .18]];
@@ -200,6 +228,7 @@ export function createNpcManager(
           raw = []; rLen = 0;
         };
         for (let i = 0; i + 1 < P.length; i++) {
+          if (slow && !(++nW & 7)) yield;
           const [x0, z0] = P[i], [x1, z1] = P[i + 1], segL = d2(x1, z1, x0, z0); if (segL < .4) continue;
           const ux = (x1 - x0) / segL, uz = (z1 - z0) / segL, nx = uz * s, nz = -ux * s, stp = max(1, round(segL / 4.2));
           for (let j = raw.length ? 1 : 0; j <= stp; j++) {
@@ -222,7 +251,9 @@ export function createNpcManager(
         flush();
       }
     }
-    return chunkNets.set(k, { tx, tz, pk, chs, ls: '' }).get(k);
+    const net = { tx, tz, pk, chs, ls: '' };
+    if (!slow) chunkNets.set(k, net);
+    return net;
   }
 
   function activeNets(tx0, tz0) {
@@ -565,6 +596,7 @@ export function createNpcManager(
     if (speedMult > 1) simClockH = (effH() + sdt / 120) % 24;
     const { x: px, z: pz } = playerPos, wKey = effW(wMode), h = effH(), key = crowdKey(wKey, h), py = heightAt(px, pz), tx0 = floor(px / CS), tz0 = floor(pz / CS);
     uN.value = tod === 'night' || h >= 19.5 ? 1 : tod === 'sunset' || h >= 17.5 ? .35 : 0;
+    warmNets(px, pz);
     if (((recheckT += dt) > .35 && roadSigAt(tx0, tz0) !== lastSig) || key !== lastKey || d2(px, pz, lastPX, lastPZ) > 55) { recheckT = 0; refreshActive(px, pz, tod, wMode); }
     simT += dt; socClk += sdt; if (bubCd > 0) bubCd = max(0, bubCd - dt);
     if ((socAcc += sdt) >= 3.2) { socAcc = 0; stepSocialNow(); }

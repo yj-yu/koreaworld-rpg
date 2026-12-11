@@ -65,6 +65,7 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
   };
   const seats = new Map(), m4 = new THREE.Matrix4(), col = new THREE.Color();
   let pr = null;
+  const sgM = new Map(), NO = [];
   // 부품 상자,원기둥을 정점 색과 함께 하나의 지오메트리로 합친다 (인덱스 없이)
   const merge = parts => {
     const pos = [], nor = [], cl = [];
@@ -271,11 +272,12 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
       if (!pr) pr = mkProps();
       // 서로 비켜 걷기: 0.6m 안으로 겹친 두 사람(앉은 사람, 넘어진 사람, 보호자와 아이 짝 제외)을 서로 옆으로 조금씩 밀어낸다 (프레임마다 겹친 거리의 30%)
       if (all?.length > 1) {
-        const sg = new Map();
-        for (const a of all) if (!a.sit && !(a.kdT > 0) && a.y != null) { const k = floor(a.x) + ',' + floor(a.z); (sg.get(k) || sg.set(k, []).get(k)).push(a); }
+        // 1 m 칸 열쇠는 숫자로 (문자열 열쇠는 사람마다 프레임마다 10개씩 만들어 갱신 시간의 큰 몫이었다). 칸,순서는 그대로
+        const sg = sgM.clear() || sgM, ck = (fx, fz) => (fx + 524288) * 1048576 + fz + 524288;
+        for (const a of all) if (!a.sit && !(a.kdT > 0) && a.y != null) { const k = ck(floor(a.x), floor(a.z)); (sg.get(k) || sg.set(k, []).get(k)).push(a); }
         for (const a of all) {
           if (a.sit || a.kdT > 0 || a.y == null) continue;
-          for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of sg.get((floor(a.x) + i) + ',' + (floor(a.z) + j)) || []) {
+          for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const b of sg.get(ck(floor(a.x) + i, floor(a.z) + j)) || NO) {
             if (b === a || b.npc?.guardianUuid === a.npc?.uuid || a.npc?.guardianUuid === b.npc?.uuid || a.cmp === b.npc?.uuid || b.cmp === a.npc?.uuid) continue;
             const dx = a.x - b.x, dz = a.z - b.z, d = hypot(dx, dz); if (d >= .6) continue;
             const ux = d > 1e-3 ? dx / d : sin(a.yaw + PI / 2), uz = d > 1e-3 ? dz / d : cos(a.yaw + PI / 2), m = (.6 - d) * .3 * (a.wt > 9 ? .2 : 1);
