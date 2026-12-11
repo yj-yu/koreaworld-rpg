@@ -220,6 +220,8 @@ export function timeline(R) {
     if (d(t, 'commute') < -1) push(t, 'c', `아침 정류장에 줄이 생기고, 출근이 평균 ${(-d(t, 'commute')).toFixed(1)}분 빨라져요`);
     if (d(t, 'work') >= 5) push(t, 'w', `아이를 맡긴 부모 ${R.alt[t].work}명이 다시 일을 시작해요`);
     if (d(t, 'iso') <= -10) push(t, 'i', `혼자 지내던 어르신 ${-d(t, 'iso')}명에게 자주 보는 이웃이 생겨요`);
+    // 마음 모형(public/npc/psyche.js)의 고립과 외로움 연관 R.liso를 곱한 추정: 고립에서 벗어난 어르신 중 외로움이 풀리는 몫
+    if (R.liso > 0 && Math.round(-d(t, 'iso') * R.liso) >= 3) push(t, 'l', `마음 모형 추정으로 외롭다고 느끼는 어르신이 약 ${Math.round(-d(t, 'iso') * R.liso)}명 줄어요`);
     if (d(t, 'heatUnc') <= -20) push(t, 'h', `여름 한낮에 갈 곳이 생긴 어르신이 ${-d(t, 'heatUnc')}명 늘어요`);
     if (d(t, 'kidsUnc') <= -50) push(t, 'k', `아이가 아플 때 걸어서 갈 소아과가 생긴 아이 ${-d(t, 'kidsUnc')}명`);
     if (d(t, 'shop') >= 1.5) push(t, 's', `골목 가게 매출이 ${d(t, 'shop').toFixed(1)}% 늘고 새 가게가 들어올 자리가 생겨요`);

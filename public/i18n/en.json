@@ -2692,5 +2692,19 @@
 "변신": "Suit up",
 "가속": "Speed up",
 "브레이크": "Brake",
-"지역 도감": "Regions"
+"지역 도감": "Regions",
+"마음 지표 (마음 모형 추정)": "Mood indicators (mind model estimate)",
+"삶의 만족": "Life satisfaction",
+"도움받을 곳 없음": "No one to turn to",
+"스트레스 높음": "High stress",
+"시간 빈곤(일하는 사람)": "Time poverty (workers)",
+"공표 전국 값 {0}": "Official national value {0}",
+"상대 기준(중앙값의 60%), 게임 일과표 기준": "Relative line (60% of median), from in-game schedules",
+"오늘 기분 (마음 모형 추정)": "Today's mood (mind model estimate)",
+"성인 표본 {0}명의 오늘 기분: {1}. 플레이어가 말벗이 되어 준 시민 {2}명. 공표 값: 통계청 삶의 질 2024와 2025, 한국의 사회지표 2024, 질병관리청 국민건강통계 2024 (근거 docs/research/PSYCHE.md). 시민 개인 값은 합성 추정입니다.": "Today's mood of {0} sampled adults: {1}. Citizens you kept company: {2}. Official values: Statistics Korea Quality of Life 2024 and 2025, Korean Social Indicators 2024, KDCA National Health Statistics 2024 (see docs/research/PSYCHE.md). Individual citizen values are synthetic estimates.",
+"💞 {0} 씨의 말벗이 되어 줬어요. 오늘 하루는 덜 외로울 거예요": "💞 You kept {0} company. They will feel less lonely today",
+"🤝 {0} 씨와 조금 가까워졌어요 ({1}/3일)": "🤝 You got a little closer to {0} ({1}/3 days)",
+"🏠 {0} 씨에게 어려울 때 연락할 사람이 생겼어요. 단골 이웃이 됐어요": "🏠 {0} now has someone to call in hard times. You are a regular neighbor",
+"🧠 {0} 씨의 마음: {1} (삶의 만족 {2}/10, 마음 모형 추정)": "🧠 How {0} feels: {1} (life satisfaction {2}/10, mind model estimate)",
+"정을 나눴어요": "Shared warmth (jeong)"
 }

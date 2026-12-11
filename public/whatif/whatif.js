@@ -109,7 +109,7 @@ export function createWhatIf(G = window.__game) {
     if (!W) return null;
     const p = x === undefined ? pos() : { x, z }; if (!p) return null;
     const R = simulate(W, kind, p.x, p.z, years); if (!R.ok) { (G?.toast || (() => {}))('⏳ ' + R.reason); return R; }
-    S.kind = kind; S.years = years; S.R = R; S.shown = 0; placeHolo(); return R;
+    R.liso = LISO; S.kind = kind; S.years = years; S.R = R; S.shown = 0; placeHolo(); return R;
   }
 
   // 3D 미리보기: 반투명 시설 모형 + 걷는 사람(가상) + 연도 팻말. 2~4 draw call, 창을 닫아도 남고 끄기 버튼으로 지운다.
@@ -175,6 +175,8 @@ export function createWhatIf(G = window.__game) {
     (G?.toast || (() => {}))('⏳ 가상 미래를 도시 소식에 올렸어요');
   }
 
+  // 마음 모형의 고립과 외로움 연관(public/data/npc/psyche.json link.isoLonely65): 고립이 줄어든 어르신 중 외로움이 풀리는 몫
+  let LISO = 0; fetch(new URL('data/npc/psyche.json', D.baseURI)).then(r => r.json()).then(j => { LISO = j.link?.isoLonely65 || 0; if (S.R) S.R.liso = LISO; }, () => {});
   function show(kind) { if (kind && KINDS.some(k => k.id === kind)) { S.kind = kind; S.R = null; } open = true; win.classList.add('on'); D.exitPointerLock?.(); render(); if (!W) load().then(() => open && render(), () => { body.innerHTML = '<div class=wi-card><p>자료를 불러오지 못했어요.</p></div>'; }); }
   function hide() { open = false; win.classList.remove('on'); }
 
