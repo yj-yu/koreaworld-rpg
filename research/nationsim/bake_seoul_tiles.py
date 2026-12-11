@@ -18,11 +18,13 @@ by region, commuting fitted gravity; see calib.py); the manifest then records "c
 unchanged.
 --paths adds the path block (waypoints along roads, roadpath.py; transit agents listed in the tile of their route
 position) and --travel table the road and subway trip durations (subway trips underground); both off by default.
-The committed demo is baked with every feature (measured 2026-12-11 with one-way streets, 32 s):
+--path-codec delta (default) writes the waypoints in the compact path block (tiles.py header flag bit6), raw the
+6 byte waypoints of the bit4 block (the previous demo, byte for byte).
+The committed demo is baked with every feature (measured 2026-12-11 with one-way streets, 35 s):
     python research/nationsim/bake_seoul_tiles.py --calib kosis --ident --paths --travel table
-5.45 MB in 24 packs (gzip 4.07 MB; 8:00 0.82 MB, 19:00 0.74 MB, 0:00 to 5:00 under 9 KB each) against 2.21 MB with
---calib kosis --ident --travel table alone; 68,209 records, 38,567 of them with waypoints (13.5 per path), 468 with
-an underground stretch.
+3.66 MB in 24 packs (gzip 2.83 MB; 19:00 0.46 MB, 8:00 0.44 MB, 0:00 to 5:00 under 9 KB each; with --path-codec
+raw 5.45 MB, gzip 4.07 MB) against 2.21 MB with --calib kosis --ident --travel table alone; 68,209 records, 38,567
+of them with waypoints (13.5 per path), 468 with an underground stretch.
 """
 from __future__ import annotations
 
@@ -61,6 +63,8 @@ def main():
     ap.add_argument("--paths", action="store_true", help="add the path block (waypoints along roads, roadpath.py)")
     ap.add_argument("--travel", choices=("line", "table"), default="line",
                     help="trip durations: straight line (default) or road and subway table (subway underground)")
+    ap.add_argument("--path-codec", choices=("raw", "delta"), default="delta",
+                    help="with --paths: delta (compact block, header flag bit6, default) or raw (bit4 block)")
     a = ap.parse_args()
     bbox, out = AREAS[a.area]
     out = Path(a.out) if a.out else out
@@ -77,7 +81,7 @@ def main():
         if paths is None:
             raise SystemExit(f"--paths: {roadpath.DEFAULT_PATH} missing (build_travel.py --paths-only)")
     m = bake(eng, out, 0, bbox=bbox, agent_scale=pop.meta["agent_scale"], layout="tile" if a.per_tile else "pack",
-             ident=a.ident, paths=paths)
+             ident=a.ident, paths=paths, path_codec=a.path_codec)
     files = list(out.glob("nsim_*.bin"))
     total = sum(f.stat().st_size for f in files)
     m.update(area=a.area, bbox=bbox, agents=a.agents, seed=a.seed, weekday="mon", files=len(files), bytes=total)

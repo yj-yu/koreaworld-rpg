@@ -5,9 +5,10 @@ the URL has `?nationsim=<wss url or 1>` or localStorage `nationsim` is set (see 
 Off by default: no request, no work. Design: `docs/research/NATION-SIM-GPU.md`.
 
 `tiles/`: one baked weekday of hourly static tiles for Seoul City Hall to Gangnam, the no server fallback for
-`?nationsim=1`: 24 hour packs `nsim_h<hour>.bin` (108 tiles each, 5.45 MB in all, gzip 4.1 MB; largest pack
-8:00 with 0.82 MB) plus `manifest.json`, baked with every feature: measured calibration, identity block, waypoints
-along roads and the road and subway travel table (subway trips underground). The feed fetches one pack per game
+`?nationsim=1`: 24 hour packs `nsim_h<hour>.bin` (108 tiles each, 3.66 MB in all, gzip 2.8 MB; largest pack
+19:00 with 0.46 MB) plus `manifest.json`, baked with every feature: measured calibration, identity block, waypoints
+along roads in the compact path block (header flag bit6, `path_codec` in the manifest; `--path-codec raw` gives
+the older 6 byte waypoints, 5.45 MB) and the road and subway travel table (subway trips underground). The feed fetches one pack per game
 hour (90 real seconds) and slices the 3x3 tiles around the player from it. Rebuild: `python
 research/nationsim/bake_seoul_tiles.py --calib kosis --ident --paths --travel table` (about 30 s; without `--paths`
 2.2 MB; all of Seoul: `--area seoul`, written to the gitignored `out/`). With the flag on, `public/npc/npc-sim.js` takes crowd people

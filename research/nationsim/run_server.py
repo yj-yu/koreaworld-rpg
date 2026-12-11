@@ -56,6 +56,9 @@ def build_args(argv=None):
     ap.add_argument("--paths", action="store_true",
                     help="add the path block (waypoints along roads for transit records; tiles.py flag bit4, "
                          "roadpath.py, needs data/roadpath_korea.npz); off by default")
+    ap.add_argument("--path-codec", choices=("raw", "delta"), default="raw",
+                    help="with --paths: raw (bit4 block, default) or delta (compact block, header flag bit6, about "
+                         "half the path bytes; clients need the bit6 decoder, nationsim-feed.js)")
     ap.add_argument("--minds", default="",
                     help="mind service URL (research/seoulsim/society/mind-service.mjs): L1 promotion near players and "
                          "L3 memory in {\"agent\": id} answers (minds_bridge.py, integration step 5); off by default")
@@ -89,6 +92,7 @@ def make_hub(a) -> TileHub:
         paths = roadpath.RoadPaths.load()
         if paths is None:
             raise SystemExit(f"--paths: {roadpath.DEFAULT_PATH} missing (build_travel.py --paths-only)")
+        paths.path_codec = getattr(a, "path_codec", "raw")   # read by tiles.encode_tiles (server.py unchanged)
     Hub = TileHub
     if a.minds:
         from nationsim.minds_bridge import MindsTileHub as Hub
