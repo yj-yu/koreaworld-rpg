@@ -28,28 +28,38 @@ class Geometry:
         self.faces = []
         self.colors = []
 
-    def solid(self, rings, color):
+    def solid(self, rings, color, *, cap_bottom=True, cap_top=True, hidden_side=None):
         start = len(self.vertices)
         count = len(rings[0])
         self.vertices.extend(point for ring in rings for point in ring)
         self.colors.extend([(*color, 1)] * (count * len(rings)))
-        self.faces.append(tuple(start + i for i in reversed(range(count))))
+        if cap_bottom:
+            self.faces.append(tuple(start + i for i in reversed(range(count))))
         for row in range(len(rings) - 1):
             for i in range(count):
+                if i == hidden_side:
+                    continue
                 a = start + row * count + i
                 b = start + row * count + (i + 1) % count
                 self.faces.append((a, b, b + count, a + count))
         top = start + (len(rings) - 1) * count
-        self.faces.append(tuple(top + i for i in range(count)))
+        if cap_top:
+            self.faces.append(tuple(top + i for i in range(count)))
 
-    def block(self, x, y, sx, sy, low, high, color, bevel=0):
+    def face(self, points, color):
+        start = len(self.vertices)
+        self.vertices.extend(points)
+        self.colors.extend([(*color, 1)] * len(points))
+        self.faces.append(tuple(range(start, start + len(points))))
+
+    def block(self, x, y, sx, sy, low, high, color, bevel=0, *, hidden_side=None):
         profile = ((low, 0), (high, 0))
         if bevel:
             profile = ((low, bevel), (low + bevel, 0),
                        (high - bevel, 0), (high, bevel))
         self.solid([[(x + dx * (sx / 2 - inset), y + dy * (sy / 2 - inset), z)
                      for dx, dy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-                    for z, inset in profile], color)
+                    for z, inset in profile], color, hidden_side=hidden_side)
 
     def post(self, x, y, profile, color):
         self.solid([[(x + r * math.cos(i * math.tau / 12),
@@ -107,10 +117,13 @@ def masonry(g):
                     tone = rng.uniform(.72, 1.33)
                     color = tuple(value * tone for value in STONE)
                     along = cursor + width / 2
+                    # The back of each facing stone is buried in the platform core.
                     if transverse:
-                        g.block(sign * 7.70, along, .15, width - .018, low, low + .223, color)
+                        g.block(sign * 7.70, along, .15, width - .018, low, low + .223,
+                                color, hidden_side=3 if sign > 0 else 1)
                     else:
-                        g.block(along, sign * 3.85, width - .018, .15, low, low + .223, color)
+                        g.block(along, sign * 3.85, width - .018, .15, low, low + .223,
+                                color, hidden_side=0 if sign > 0 else 2)
                     cursor += width
     for x in (-4.85, 0, 4.85):
         for step in range(5):
@@ -122,6 +135,27 @@ def masonry(g):
             depth = 1.16 - step * .206
             g.block(sign * (7.78 + depth / 2), .63, depth, 1.18, step * .16,
                     (step + 1) * .16, (.27, .254, .218), .012)
+
+
+def side_infill(g, sign):
+    x = sign * 6.25
+    g.block(x, 0, .16, 5.10, GRADE, 1.66, (.20, .185, .153))
+    g.block(x, 0, .21, 5.17, 1.63, 3.14, (.245, .123, .105))
+    rng = random.Random(53 + sign)
+    posts = (-2.55, -.85, .85, 2.55)
+    for start, end in zip(posts, posts[1:]):
+        for row in range(3):
+            bottom = GRADE + row * .271 + .016
+            middle = (start + end) / 2 + rng.uniform(-.22, .22)
+            for low, high in ((start + .10, middle), (middle + .023, end - .10)):
+                tone = rng.uniform(.68, 1.27)
+                color = tuple(value * tone for value in STONE)
+                outer = x + sign * rng.uniform(.088, .102)
+                points = ((outer, low, bottom), (outer, high, bottom + .012),
+                          (outer, high - .018, bottom + .252),
+                          (outer, low + .022, bottom + .242))
+                g.face(points if sign > 0 else points[::-1], color)
+    g.block(x, 0, .26, 5.10, 1.61, 1.69, TIMBER)
 
 
 def frame(g):
@@ -139,8 +173,7 @@ def frame(g):
         for y in (-.85, .85):
             g.post(x, y, ((GRADE, .215), (.95, .192)), STONE)
             g.post(x, y, ((.94, .17), (3.45, .145)), TIMBER)
-        g.block(x, 0, .24, 5.22, GRADE, 1.66, (.125, .127, .113))
-        g.block(x, 0, .21, 5.17, 1.63, 3.14, (.245, .123, .105))
+        side_infill(g, sign)
         g.block(x, 0, .23, 5.40, 3.03, 3.45, GREEN)
         for y in (-POST_Y, POST_Y):
             # Chamju outside the corner columns carry the projecting eave purlin.
@@ -190,9 +223,10 @@ def roof(g):
     steps = 16
     rings = [roof_ring(section, steps) for section in LOWER]
     inset = [v + Vector((0, 0, -.15)) for v in rings[0]]
-    # Close the hidden faces and leave the two high triangular gables exposed.
-    g.solid([inset, *rings], TILE)
-    g.solid([roof_ring(section, steps) for section in UPPER], (.083, .089, .104))
+    # Both shells meet at the same ring. Omit the two coincident interior caps.
+    g.solid([inset, *rings], TILE, cap_top=False)
+    g.solid([roof_ring(section, steps) for section in UPPER], (.083, .089, .104),
+            cap_bottom=False)
     for side in range(4):
         front_or_back = side % 2 == 0
         profiles = LOWER + UPPER[1:] if front_or_back else LOWER
@@ -266,7 +300,17 @@ def review():
     center_hit, center, *_ = scene.ray_cast(graph, (0, -4.03, 3), (0, 0, 1))
     corner_hit, corner, *_ = scene.ray_cast(graph, (7.86, -4.03, 3), (0, 0, 1))
     assert center_hit and corner_hit and corner.z - center.z > .25
-    print(f"GLB Blender bounds {bounds}. Verified five bays, four outboard posts, three front stairs and swept eave.")
+    for sign in (-1, 1):
+        for y in (-1.70, 0, 1.70):
+            for z in (1.15, 1.65, 2.10):
+                hit, location, *_ = scene.ray_cast(graph, (sign * 8, y, z), (-sign, 0, 0))
+                assert hit and 6.33 < abs(location.x) < 6.39, (y, z, location)
+            hit, location, *_ = scene.ray_cast(graph, (sign * 8, y, 1.078), (-sign, 0, 0))
+            assert hit and math.isclose(abs(location.x), 6.33, abs_tol=.001), (y, location)
+        for y in (-.85, .85):
+            hit, location, *_ = scene.ray_cast(graph, (sign * 8, y, 1.15), (-sign, 0, 0))
+            assert hit and abs(location.x) > 6.40, (y, location)
+    print(f"GLB Blender bounds {bounds}. Verified bays, outboard posts, front stairs, swept eave and side infill.")
 
     scene.world = bpy.data.worlds.new("Sky")
     scene.world.use_nodes = True
@@ -286,8 +330,8 @@ def review():
     scene.render.image_settings.file_format = "JPEG"
     scene.render.image_settings.quality = 90
     for view, position, target, lens in (
-        ("courtyard", (-9, -25, 3.5), (0, 0, 3), 43),
-        ("eave-support", (12.8, -9, 2.6), (5.2, -.7, 3.0), 57),
+        ("side-infill-courtyard", (-13, -25, 3.5), (0, 0, 3), 40),
+        ("side-infill-detail", (12.8, -9, 2.6), (5.2, -.7, 3.0), 57),
     ):
         camera.location = position
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
