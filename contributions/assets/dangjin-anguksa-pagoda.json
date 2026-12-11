@@ -1,0 +1,13 @@
+{
+  "id": "dangjin-anguksa-pagoda",
+  "kind": "landmark",
+  "name": "Stone Pagoda at Anguksa Temple Site, Dangjin (당진 안국사지 석탑)",
+  "files": ["models/heroes/dangjin-anguksa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.557427344102, 36.8319335505028],
+  "notes": "Original Blender geometry of the standing pagoda at the lower Anguksa site in Jeongmi-myeon, Dangjin. WGS84 origin is the provisional KHS monument locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123401010000). The 2017 KHS survey sections measure approximately 3.28 and 3.33 m to the top from their respective datums (https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13903000775756909006&type=T); the Academy entry reports 3 m (https://encykorea.aks.ac.kr/Article/E0034541). The model uses 3.30 m and rounded elevation-derived estimates of 2.04 x 1.84 m for the footing and 1.38, 1.19, 0.99 and 0.91 m for the roof spans. The north elevation identifies the false-door face, which is local +Z. +Y is up and the centered ground plane is Y=0. Exact face bearing, footing center and grade still require independent confirmation before placement. The reliefs, surface wear and top stone are simplified. Blender reimport verified the silhouette, four lifted eave tips, 16 support courses and projecting door hardware. The focused validator passed with 647588 bytes, 8660 triangles, one draw call and zero textures. See audit/regional-landmarks/dangjin-anguksa-pagoda.md."
+}
