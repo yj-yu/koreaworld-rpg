@@ -156,13 +156,13 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     const live = L?.source === 'open-meteo-seoul', c = live ? L.tempC : null;
     let k = null;
     if (mode === 'rain') k = 'wxRain'; else if (mode === 'snow') k = 'wxSnow'; else if (mode === 'haze') k = 'wxHaze';
-    else if ((K.m >= 6 && K.m <= 8) && h >= 12 && h < 18 && (live ? c >= 31 : u01(K.key + 'heat') < .5)) k = 'wxHeat';
-    else if ((K.m === 12 || K.m <= 2) && h >= 5 && h < 10 && (live ? c <= -8 : u01(K.key + 'cold') < .35)) k = 'wxCold';
+    else if ((K.m >= 6 && K.m <= 8) && h >= 12 && h < 18 && (live ? c >= 33 : u01(K.key + 'heat') < .5)) k = 'wxHeat';
+    else if ((K.m === 12 || K.m <= 2) && h >= 5 && h < 10 && (live ? c <= -12 : u01(K.key + 'cold') < .35)) k = 'wxCold';
     if (!k) return (wx.cur = null);
-    const R0 = region(), inSeoul = R0[0] === '서울', tx = T[k], spots = k !== 'wxRain' && k !== 'wxSnow' ? null : !inSeoul ? [[R0[0] + ' ' + R0[1], 0, 0]] : k === 'wxRain' ? J.flood : J.icy;
+    const R0 = region(), inSeoul = R0[0] === '서울', tx = (!live && T[k + 'G']) || T[k], spots = k !== 'wxRain' && k !== 'wxSnow' ? null : !inSeoul ? [[R0[0] + ' ' + R0[1], 0, 0]] : k === 'wxRain' ? J.flood : J.icy;
     if (wx.cur?.wk === k && wx.cur.rg === R0[1]) return wx.cur;
     const sp = spots?.[hs(K.key + k) % spots.length];
-    const v = { p: sp?.[0] || '', c: c != null ? round(c) : (k === 'wxHeat' ? 33 : -11) };
+    const v = { p: sp?.[0] || '', c: c != null ? round(c) : (k === 'wxHeat' ? 33 : -12) };
     const [x, z] = !sp ? [] : inSeoul ? toXZ(sp[1], sp[2]) : [R0[2], R0[3]];
     return (wx.cur = { k: 'wx', wk: k, rg: R0[1], sd: R0[0], id: k + ':' + K.key + ':' + (sp?.[0] || ''), e: tx[0], n: fmt(tx[1], v), b: fmt(tx[2], v), s: t, t: t + 6 * H, ...(sp ? { x, z, r: 380, jam: .6 } : {}), city: k === 'wxHaze' ? .8 : k === 'wxHeat' ? .75 : k === 'wxCold' ? .8 : 1, p: 3, live: 1 });
   }
@@ -442,17 +442,17 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
 
   // 다른 시뮬레이션 모듈 소식 받기: __game.economy / governance / population 이 () => Promise<{ on('event', fn) }> 이면 구독
   const guXZ = n => { const g = PU.gus.find(q => q.n === n || q.c === n); return g ? toXZ(g.la, g.lo) : null; };
-  const hooked = new Set(), SRC = { economy: '💹', governance: '🏛️', population: '👪' };
+  const hooked = new Set(), SRC = { economy: '💹', governance: '🏛️', population: '👪' }, SRCN = { economy: '게임 경제 시뮬레이션', governance: '게임 시정 시뮬레이션', population: '게임 인구 시뮬레이션' };
   const hookSrc = () => {
     for (const k in SRC) {
       const f = G[k]; if (hooked.has(k) || !f) continue; hooked.add(k);
       Promise.resolve(typeof f === 'function' ? f() : f).then(s => { const on = e => {
         if (!e?.text) return;
         const p = guXZ(e.guName || e.gu), near = p && hypot(p[0] - P.x, p[1] - P.z) < 3000, minor = /^(shop-|crowd)/.test(e.type || '') && !near;
-        api.post({ id: k + ':' + (e.id ?? e.t), e: e.e || SRC[k], n: e.text, b: [e.guName, e.sector].filter(Boolean).join(', '), x: p?.[0], z: p?.[1], r: 600, minor, dur: 20 * 6e4 });
+        api.post({ id: k + ':' + (e.id ?? e.t), e: e.e || SRC[k], n: e.text, b: [SRCN[k], e.guName, e.sector].filter(Boolean).join(', '), x: p?.[0], z: p?.[1], r: 600, minor, dur: 20 * 6e4 });
       };
       // 구독 전에 나온 최근 소식 몇 개는 기록으로만 (띠에 한꺼번에 뜨지 않게)
-      for (const e of (s?.events?.() || []).slice(0, 4).reverse()) if (e?.text) api.post({ id: k + ':' + (e.id ?? e.t), e: e.e || SRC[k], n: e.text, b: [e.guName, e.sector].filter(Boolean).join(', '), minor: 1 });
+      for (const e of (s?.events?.() || []).slice(0, 4).reverse()) if (e?.text) api.post({ id: k + ':' + (e.id ?? e.t), e: e.e || SRC[k], n: e.text, b: [SRCN[k], e.guName, e.sector].filter(Boolean).join(', '), minor: 1 });
       s?.on?.('event', on);
     }).catch(() => {});
     }

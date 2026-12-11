@@ -15,6 +15,12 @@ is deterministic for a given seed, and scales to the full population of Seoul.
 - Brains: deterministic utility brain by default; salient decisions can go to an LLM server on a GPU machine
   (OpenAI compatible API) with full record and replay.
 
+## Bring your own agent
+
+The [open research kit](../kit/README.md) runs any agent model (JavaScript module, external program over JSON
+lines, OpenAI compatible server, or a recorded run) on fixed benchmark tracks with synthetic people, and compares
+it with the rule baseline: `npm run kit -- --agent rule --quick`.
+
 ## Quick start
 
 ```bash
@@ -40,6 +46,7 @@ npm run sim -- --agents 50000 --days 1 --live 200 --brain replay --replay out/ll
 | `engine.mjs` | population synthesis, calibration, schedules, contacts, ties, metrics |
 | `autonomy.mjs` | needs and autonomy tier, Brain interface (`UtilityBrain`, `LLMBrain`, `ReplayBrain`) |
 | `loop.mjs` | coupled yearly loop: demography, daily life, economy, city government, news, AI society, policy rule (`npm run sim:loop`, [LOOP.md](../../docs/research/LOOP.md)) |
+| `society/mind-service.mjs`, `mind-bench.mjs` | mind layer service for millions of ids: promotion of on-screen people, memory and reflection, thoughts, dialogue memory, pooled GPU LLM calls, HTTP API (`npm run sim:mind`, `npm run sim:mind:bench`, [AI-SOCIETY.md](../../docs/research/AI-SOCIETY.md)) |
 | `loop-korea.mjs` | the same yearly loop for all of Korea: province demography, national economy (17 provinces by 16 industries), national government over 228 si-gun-gu, news, an opinion sample in every province, policy rule (`npm run sim:loop:korea`, [LOOP-KOREA.md](../../docs/research/LOOP-KOREA.md)) |
 | `fit-weekend.mjs` | fits weekend schedule parameters to the living population (even districts fit, odd districts held out) |
 | `society/` | AI society tier: interview personas, memory and reflection, planning, dialogue, opinion and news spread, survey emulation, EASE config (`--society K`, `--ablate`), see [AI-SOCIETY.md](../../docs/research/AI-SOCIETY.md) |

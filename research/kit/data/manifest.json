@@ -1,0 +1,13 @@
+{
+ "track": "society",
+ "seed": 1,
+ "people": 60,
+ "ties": 118,
+ "inputs": {
+  "public/data/citizens/capacity.bin": "fb34d72c2289d2b634efdc61a63cec847b9ea1b466ada7fffde343670b4b2dd8",
+  "research/seoulsim/data/living-pop-gu-2025.json": "8833c8c9fd377354ba3c632b4649c484b931ae9c242b4fd7cc6d28a68f225066",
+  "research/seoulsim/data/targets.json": "07ab3d253b4586d979d3df86911694f81f71d870dbf20fa3b96bb87cd708d2f8",
+  "public/data/seoul-district-boundaries.json": "8793f2feecaf527eab8cab3832aef2fc0a542783acf66f591aac4e570895ffab"
+ },
+ "note": "synthetic people generated from aggregate statistics; no real individual data"
+}

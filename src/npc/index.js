@@ -286,7 +286,7 @@ export function createNpcManager(
 
   function refreshActive(px, pz, tod, wMode) {
     if (!ready || disposed) return;
-    const h = effH(), wKey = effW(wMode), key = `${wKey}:${~~(h * 2)}`, tx0 = floor(px / CS), tz0 = floor(pz / CS), dpOf = a => d2(a.x, a.z, px, pz);
+    const h = effH(), wKey = effW(wMode), key = `${wKey}:${~~(h * 2)}:${sim?.gen | 0}`, tx0 = floor(px / CS), tz0 = floor(pz / CS), dpOf = a => d2(a.x, a.z, px, pz);
     if (d2(px, pz, lastPX, lastPZ) > 220 || key !== lastKey) { warmed = false; if (key !== lastKey) { liveAct.clear(); liveCr.clear(); } }
     const [cLat, cLon] = toLL(px, pz, 6), dGu = detectDistrict?.(cLat, cLon)?.name, krR = !dGu && streamer.korea?.detectRegion?.(cLat, cLon);
     curGu = krR ? krR.sigungu : poolFor(px, pz, dGu)[0];
@@ -531,7 +531,7 @@ export function createNpcManager(
     }
     const sdt = dt * speedMult, walking = !st || st.mode === 'walk', RD = ui.rd;
     if (speedMult > 1) simClockH = (effH() + sdt / 120) % 24;
-    const { x: px, z: pz } = playerPos, wKey = effW(wMode), h = effH(), key = `${wKey}:${~~(h * 2)}`, py = heightAt(px, pz), tx0 = floor(px / CS), tz0 = floor(pz / CS);
+    const { x: px, z: pz } = playerPos, wKey = effW(wMode), h = effH(), key = `${wKey}:${~~(h * 2)}:${sim?.gen | 0}`, py = heightAt(px, pz), tx0 = floor(px / CS), tz0 = floor(pz / CS);
     uN.value = tod === 'night' || h >= 19.5 ? 1 : tod === 'sunset' || h >= 17.5 ? .35 : 0;
     if (((recheckT += dt) > .35 && roadSigAt(tx0, tz0) !== lastSig) || key !== lastKey || d2(px, pz, lastPX, lastPZ) > 55) { recheckT = 0; refreshActive(px, pz, tod, wMode); }
     simT += dt; socClk += sdt; if (bubCd > 0) bubCd = max(0, bubCd - dt);

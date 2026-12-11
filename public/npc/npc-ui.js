@@ -168,18 +168,29 @@ export function create(X) {
     return rep;
   }
 
+  // 시민 자기 이야기(public/npc/npc-story.js): 하루, 일, 동네, 가족, 요즘 일을 물으면 그 시민의 시뮬레이션 상태로 답한다.
+  // 정치, 선거, 정책 질문은 브라우저 AI에도 넘기지 않고 일상 이야기로 돌린다. AI 답에 정치 이야기가 섞이면 자기 이야기로 바꾼다.
+  // 처음 말을 걸 때만 불러온다 (게임 시작과 매 프레임 비용 0)
+  let SY = null, syQ = null;
+  const syP = () => syQ ||= Promise.all([import(/* @vite-ignore */ new URL('npc/npc-story.js', D.baseURI).href), fetch(new URL('data/npc/stories.json', D.baseURI)).then(r => r.json())])
+    .then(([m, j]) => (SY = m.create(j, { now: effH, findAg, hobby: n => npkTrait(n)[0], ak: k => ui.ak[k] || k, tie: k => ui.tie?.[k] || k })), () => null);
+
   async function sendUtterance(text, met) {
     if (!S.sel || S.disposed) return;
     const n = S.sel, c = ctxFor(n), ir = interFor(n), ms = getMem(n), msgs = chatMap.get(n.uuid) || [];
     msgs.push({ r: 1, t: text }); chatMap.set(n.uuid, msgs); render(text, c);
+    const sy = SY || await syP(), si = sy && text !== ui.gr ? sy.intent(text) : null, sc = { ...c, todHour: effH() };
     const w2 = T.soc.we.slice(2).includes(c.activity), evObj = w2 || social.activeTopic ? { name: social.activeTopic || c.placeLabel, type: w2 ? c.activity : NT[5] } : null;
-    const lf = cfg.tier === LM && await lmGet(), res = await new NemotronBridge({ ...cfg, tier: cfg.tier === LM && !lf ? NID[3] : cfg.tier, fetchFn: lf || void 0, apiKey: getKey() }).generateDialogue(mkO(30, [n, ir, { ...c, setting: ir.setting, event: evObj, met, ak: ui.ak[c.activity] || c.activity, plan: n.plan?.filter(r => r[2] !== 'home_rest').map(r => `${fmtClk(r[0])} ${ui.ak[r[2]]}(${n.anchors[r[3]]?.label})`).join(', '), who: life && fmtTpl(ui.lv.who, [life.n.displayName, life.n.age, occOf(life.n), life.n.districtShort]), lt: met && saved[n.uuid]?.c?.findLast(m => m.r && m.t !== ui.gr)?.t?.slice(0, 18) }, ms.retrieve(mkO(31, [text, Date.now(), c.lat, c.lon, 4])), text]));
+    const lf = cfg.tier === LM && si !== 'pol' && await lmGet(), tr = si === 'pol' ? 'tier0' : cfg.tier === LM && !lf ? NID[3] : cfg.tier;
+    const res = await new NemotronBridge({ ...cfg, tier: tr, fetchFn: lf || void 0, apiKey: getKey() }).generateDialogue(mkO(30, [n, ir, { ...c, setting: ir.setting, event: evObj, met, ak: ui.ak[c.activity] || c.activity, plan: n.plan?.filter(r => r[2] !== 'home_rest').map(r => `${fmtClk(r[0])} ${ui.ak[r[2]]}(${n.anchors[r[3]]?.label})`).join(', '), who: life && fmtTpl(ui.lv.who, [life.n.displayName, life.n.age, occOf(life.n), life.n.districtShort]), lt: met && ldJ(KEY + '.mem', {})[n.uuid]?.c?.findLast(m => m.r && m.t !== ui.gr)?.t?.slice(0, 18), lf: sy?.factText(n, sc) }, ms.retrieve(mkO(31, [text, Date.now(), c.lat, c.lon, 4])), text]));
     if (S.disposed) return;
     const { honorific: h, compliance: cp } = res;
-    if (res.tierUsed === 'tier0' && !res.injectionDetected) res.reply = vary(n, c, text, h.level, res.reply);
+    if (res.tierUsed === 'tier0' && !res.injectionDetected) res.reply = si ? sy.tell(n, sc, si, h.level) : vary(n, c, text, h.level, res.reply);
+    else if (sy?.pol(res.reply)) res.reply = sy.tell(n, sc, 'day', h.level);
     hvr[0]++; hvr[1] += !cp.compliant; pAff.set(n.uuid, cl((pAff.get(n.uuid) || 0) + .04, 0, 1));
     addMem(ms, f(17, [text, res.reply.split(/(?<=[.!?])/)[0]]), Date.now(), .86, c.lat, c.lon, [c.placeLabel, h.level, 'p']);
     msgs.push({ t: res.reply, g: f(16, [h.level, h.nameKo]) }); render(text, c); saveMem(n);
+    dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'talk', u: n.uuid, n: n.displayName } })); // 나의 생활(public/life)
   }
 
   function selectCitizen(n) { if (!n) return; S.sel = n; track(n); el(NK[7]).value = n.uuid; const cm = chatMap.get(n.uuid); cm?.some(m => !m.o) ? render() : (cm || chatMap.set(n.uuid, []), void sendUtterance(ui.gr, !!cm?.length)); }

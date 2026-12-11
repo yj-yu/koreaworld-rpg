@@ -222,11 +222,14 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   // 행렬이 바뀐 메시만 다시 보고, 매 프레임 움직이는 메시(차량, 보행자: 0.4 초 사이 버전이 여러 번 오름)는 멈출 때까지 건너뛴다
   const seen = new WeakMap();
   // 인스턴스 메시 목록은 0.4 초마다 새로 모으고, 버전 확인은 매 프레임 (소품이 다시 놓인 그 프레임에 숨김)
-  let ims = [];
+  // 한 프레임에 4 ms까지만 보고, 다 못 보면 다음 프레임에 이어서 본다(빠르게 날 때 소품이 한꺼번에 다시 놓이면 수십 ms 걸렸다)
+  let ims = [], hi = 0;
   function hideProps(full) {
     if (!scene || !grid.size && !inT) return;
     if (full) { ims = []; scene.traverse(o => { if (o.isInstancedMesh) ims.push(o); }); }
-    for (const o of ims) {
+    const t0 = performance.now();
+    for (let c = 0; c < ims.length && performance.now() - t0 < 4; c++) {
+      const o = ims[hi = (hi + 1) % ims.length];
       // 바뀌지 않았으면 그대로, 많이 바뀌는 중이면 멈출 때까지 기다렸다가 본다
       const im = o.instanceMatrix, last = seen.get(o) ?? [-9, 0];
       if (im.version === last[0] && !last[1]) continue;
@@ -243,7 +246,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
       if (n) { im.needsUpdate = true; seen.set(o, [im.version, 0]); }
     }
   }
-  let cd = 0, tHole = 0;
+  let cd = 0, tHole = 0, pend = [];
   const holes = streamer.holes;
   const api = {
     portals: L, ramps, tunnels, tolls, gantries: gants, get junctions() { return GJ; }, rampY, hook, hideProps, get inside() { return inT; },
@@ -262,14 +265,17 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
           for (let i = plates.length; i--;) if (!want.includes(plates[i].a)) {
             const m = plates[i].m; scene.remove(m); m.geometry.dispose(); m.material.map.dispose(); m.material.dispose(); plates.splice(i, 1);
           }
-          for (const a of want) if (!plates.some(p => p.a === a)) { const m = a.toll ? mkToll(a) : mkPlate(a); scene.add(m); plates.push({ a, m }); }
+          // 캔버스 글자판은 한 프레임에 하나씩 만든다(한 번에 여러 장 그리면 끊김). 만들 것은 pend에 모으고 아래에서 하나씩
+          pend = [];
+          for (const a of want) if (!plates.some(p => p.a === a)) pend.push(() => { if (plates.some(p => p.a === a)) return; const m = a.toll ? mkToll(a) : mkPlate(a); scene.add(m); plates.push({ a, m }); });
           const gw = GJ.filter(g => hypot(g[1] - P.x, g[2] - P.z) < 600).sort((a, b) => hypot(a[1] - P.x, a[2] - P.z) - hypot(b[1] - P.x, b[2] - P.z)).slice(0, 5);
           for (let i = gants.length; i--;) if (!gw.includes(gants[i].g)) {
             const m = gants[i].m; scene.remove(m); m.children[0].geometry.dispose(); const b = m.children[1]; b.geometry.dispose(); b.material.map.dispose(); b.material.dispose(); gants.splice(i, 1);
           }
-          for (const g of gw) if (!gants.some(q => q.g === g)) { const m = mkGantry(g); if (m) { scene.add(m); gants.push({ g, m }); } }
+          for (const g of gw) if (!gants.some(q => q.g === g)) pend.push(() => { if (gants.some(q => q.g === g)) return; const m = mkGantry(g); if (m) { scene.add(m); gants.push({ g, m }); } });
         }
       }
+      if (pend.length) pend.shift()();
       hideProps();
       if (st.mode === 'fly' || traffic?.riding) return void (inT = null);
       const Q = st.mode === 'drive' ? st.car.pos : P;

@@ -4,9 +4,12 @@ Behaviour parameters live in a small K x P table, not per agent. Every agent car
 A Brain turns a day context (weekday, weather, event) into the table used for that day's plans.
 
 - ArchetypeBrain: deterministic rule based table (default, used by tests).
-- LLMArchetypeBrain: optional. Asks an OpenAI compatible chat endpoint to adjust each archetype's row for the
-  context, with an on disk cache keyed by (archetype, base row, context, model). Disabled unless the base URL
-  environment variable NSIM_LLM_BASE_URL is set; any failure falls back to the rule row. Never needed by tests.
+- LLMArchetypeBrain: optional. Asks a chat model (OpenAI compatible endpoint, or a local transformers model via
+  llm_local.py) for ten bounded behaviour factors per archetype and day context (strict JSON, see FACTORS); the
+  factors are clamped, applied to the archetype's weekday baseline, and the row is clamped to BOUNDS and to a
+  trust region around the rule row, and cached on disk in one JSON file keyed by (archetype,
+  context, prompt version). Disabled unless a backend, NSIM_LLM_BASE_URL or a cache file is given; any failure
+  falls back to the rule row. Tests use the committed example cache or a stub, never a model.
 
 All numbers below are ASSUMPTIONS (plausible Korean daily rhythms), not fitted. Fitting target: the Korean
 Time Use Survey and household travel surveys (departure time histograms by age and role).
@@ -17,7 +20,7 @@ import hashlib
 import json
 import os
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -68,6 +71,9 @@ _BASE = {
 VARIANT_MIX = np.array([0.40, 0.12, 0.10, 0.10, 0.10, 0.08, 0.05, 0.05])
 # Weekend commute probability factor per role.
 _WEEKEND_COMMUTE = {WORKER: 0.12, STUDENT: 0.05, CHILD: 0.0, RETIREE: 0.0, HOMEMAKER: 0.0, SELF_EMPLOYED: 0.7}
+# School vacation commute factor (children and students). ASSUMED: after school care, hagwon and university
+# vacations keep part of the trips.
+_VACATION_COMMUTE = {STUDENT: 0.4, CHILD: 0.15}
 
 
 def _variant(row: dict, v: int) -> dict:
@@ -94,10 +100,38 @@ class Context:
     weekday: int = 0          # 0 = Monday
     weather: str = "clear"    # clear | rain | snow | heat
     event: str = ""           # "" | holiday | festival | ...
+    event_name: str = ""      # optional, for the LLM prompt (for example "Busan International Fireworks Festival")
+    region: str = ""          # optional region the event happens in (the table then applies to that region)
+    # further events of the same day, sorted ((event, event_name, region), ...); empty for a day with one event
+    # (for example a national holiday plus a regional festival: event="holiday", extra=(("festival", name, "부산"),))
+    extra: tuple = ()
 
     @property
     def key(self) -> str:
-        return f"{self.weekday}|{self.weather}|{self.event}"
+        k = f"{self.weekday}|{self.weather}|{self.event}"
+        k = k + f"|{self.event_name}|{self.region}" if (self.event_name or self.region) else k
+        # contexts with a single event keep their old keys (LLM cache entries stay valid)
+        return k + "|+" + "+".join("/".join(e) for e in self.extra) if self.extra else k
+
+    @property
+    def kinds(self) -> frozenset:
+        """Every event kind of the day (primary event and extras), for deterministic merging into the table."""
+        return frozenset([self.event] + [e[0] for e in self.extra]) - {""}
+
+    def with_events(self, events, region: str = "") -> "Context":
+        """Context with events (pairs (event, event_name)) added: the first becomes the primary event when there is
+        none yet, the others go to extra (sorted, duplicates dropped). Deterministic and order independent for the
+        extras."""
+        items = [(str(e), str(n or ""), region) for e, n in events if e or n]
+        if not items:
+            return self
+        ctx = self
+        if not ctx.event:
+            e, n, r = items.pop(0)
+            ctx = replace(ctx, event=e, event_name=n, region=r or ctx.region)
+        prim = (ctx.event, ctx.event_name, ctx.region)
+        extra = tuple(sorted({x for x in list(ctx.extra) + items if x != prim}))
+        return replace(ctx, extra=extra)
 
 
 def clamp_row(row: np.ndarray) -> np.ndarray:
@@ -132,7 +166,8 @@ class ArchetypeBrain:
     def rule_row(self, a: int, ctx: Context) -> np.ndarray:
         r = self._base[a].astype(np.float64).copy()
         role = role_of_archetype(a)
-        weekend = ctx.weekday >= 5 or ctx.event == "holiday"
+        kinds = ctx.kinds  # merged events: each kind applies once, in this fixed order
+        weekend = ctx.weekday >= 5 or "holiday" in kinds
         if weekend:
             r[C["commute_p"]] *= _WEEKEND_COMMUTE.get(role, 0.0)
             r[C["outing_p"]] = min(1.0, r[C["outing_p"]] + 0.25)
@@ -148,10 +183,14 @@ class ArchetypeBrain:
         r[C["lunch_out_p"]] *= 1.0 - 0.5 * damp
         if ctx.weather in ("rain", "snow"):
             r[C["speed_scale"]] *= 0.9
-        if ctx.event == "festival":
+        if "festival" in kinds:
             r[C["evening_p"]] = min(1.0, r[C["evening_p"]] + 0.2)
             r[C["evening_dur_h"]] *= 1.3
             r[C["leisure_radius_m"]] *= 2.0
+        if "vacation" in kinds and role in _VACATION_COMMUTE:  # school vacation (ASSUMED: care, hagwon remain)
+            r[C["commute_p"]] *= _VACATION_COMMUTE[role]
+            r[C["outing_p"]] = min(1.0, r[C["outing_p"]] + 0.15)
+            r[C["outing_dur_h"]] *= 1.3
         return clamp_row(r)
 
     def table(self, ctx: Context) -> np.ndarray:
@@ -162,85 +201,328 @@ class ArchetypeBrain:
         return t
 
 
-class LLMArchetypeBrain(ArchetypeBrain):
-    """Re-derives archetype rows with an OpenAI compatible chat endpoint. OPTIONAL, disabled by default.
+USED = len(ROLES) * N_VARIANTS   # archetype rows actually used by population.py (the rest are spare)
+PROMPT_VERSION = 3
+WEEKDAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+ROLE_TEXT = {
+    "worker": "salaried employee aged 25 to 64 who commutes to an office or workplace",
+    "student": "secondary school or university student aged 13 to 24, after school academy (hagwon) common",
+    "child": "child aged 6 to 12 attending elementary school, moves with a parent nearby",
+    "retiree": "retired person aged 65 or more, no commute, morning outings",
+    "homemaker": "person managing a household, no commute, shopping and errands in the neighbourhood",
+    "self_employed": "small shop or restaurant owner, opens late morning and works until late evening",
+}
+VARIANT_TEXT = {
+    "standard": "typical schedule", "early": "early riser, starts and ends earlier",
+    "late": "late schedule, starts and ends later", "long_hours": "works or studies long hours",
+    "homebody": "rarely goes out", "social": "often goes out in the evening",
+    "outdoors": "likes outings and parks, travels further for leisure", "car": "drives a car, faster trips, wider range",
+}
+COL_TEXT = {
+    "dep_mean_h": "mean hour leaving home for work or school", "dep_sd_h": "spread of that hour",
+    "end_mean_h": "mean hour work or school ends", "end_sd_h": "spread of that hour",
+    "commute_p": "probability of going to work or school today", "lunch_out_p": "probability of lunch outside",
+    "evening_p": "probability of an evening outing", "evening_start_h": "evening outing start hour",
+    "evening_dur_h": "evening outing hours", "outing_p": "probability of a daytime outing",
+    "outing_start_h": "daytime outing start hour", "outing_dur_h": "daytime outing hours",
+    "speed_scale": "travel speed factor", "shop_radius_m": "typical distance to shops in meters",
+    "leisure_radius_m": "typical distance to leisure places in meters",
+    "weather_sens": "how much bad weather keeps this person at home",
+}
 
-    Environment: NSIM_LLM_BASE_URL (for example http://gpu-host:8000/v1), NSIM_LLM_MODEL, NSIM_LLM_API_KEY.
-    transport: callable(url, payload_dict, headers) -> response_dict; injectable for tests (no network).
-    """
 
-    def __init__(self, cache_dir: str | Path = "out/nationsim-llm-cache", base_url: str | None = None,
-                 model: str | None = None, transport=None, timeout: float = 30.0):
-        super().__init__()
-        self.base_url = (base_url if base_url is not None else os.environ.get("NSIM_LLM_BASE_URL", "")).rstrip("/")
-        self.model = model or os.environ.get("NSIM_LLM_MODEL", "default")
-        self.cache_dir = Path(cache_dir)
+def archetype_name(a: int) -> str:
+    return f"{ROLES[role_of_archetype(a)]}/{VARIANTS[a % N_VARIANTS]}"
+
+
+def describe_context(ctx: Context) -> dict:
+    day = WEEKDAY_NAMES[ctx.weekday % 7] + (" (weekend)" if ctx.weekday >= 5 else " (weekday)")
+    d = {"day": day, "weather": ctx.weather}
+    if ctx.event:
+        ev = ctx.event_name or ctx.event
+        d["event"] = ev + (f", in {ctx.region}; the parameters apply to residents of {ctx.region}" if ctx.region else "")
+    if ctx.extra:
+        d["also"] = [(n or e) + (f", in {r}" if r else "") for e, n, r in ctx.extra]
+    return d
+
+
+# What the model answers: a few bounded behaviour factors relative to the archetype's weekday clear baseline.
+# A small model handles 10 semantic knobs far better than 16 raw columns (it tends to copy raw baselines).
+FACTORS = {
+    "commute_factor": ((0.0, 1.2), "multiplies the probability of going to work or school"),
+    "lunch_out_factor": ((0.0, 1.5), "multiplies the probability of lunch outside"),
+    "outing_factor": ((0.0, 2.5), "multiplies the probability of a daytime outing"),
+    "evening_factor": ((0.0, 2.5), "multiplies the probability of an evening outing"),
+    "departure_shift_h": ((-2.0, 2.0), "hours added to the work or school start and end"),
+    "outing_shift_h": ((-3.0, 3.0), "hours added to the daytime outing start"),
+    "evening_shift_h": ((-3.0, 3.0), "hours added to the evening outing start"),
+    "duration_factor": ((0.5, 2.0), "multiplies outing and evening durations"),
+    "leisure_radius_factor": ((0.5, 4.0), "multiplies how far the person travels for leisure"),
+    "speed_factor": ((0.6, 1.2), "multiplies travel speed"),
+}
+MIN_FACTORS = 6
+DAY_NOTE = {False: "weekday: offices and schools open", True: "weekend: schools and most offices closed"}
+
+
+def build_messages(a: int, ctx: Context, ref: np.ndarray) -> list[dict]:
+    """Compact prompt: person, context, the person's weekday clear baseline and the factor schema; strict JSON."""
+    role, variant = ROLES[role_of_archetype(a)], VARIANTS[a % N_VARIANTS]
+    base = {c: round(float(ref[C[c]]), 2) for c in ("dep_mean_h", "end_mean_h", "commute_p", "lunch_out_p",
+                                                     "outing_p", "outing_start_h", "evening_p", "evening_start_h")}
+    ctxd = describe_context(ctx)
+    ctxd["note"] = DAY_NOTE[ctx.weekday >= 5 or "holiday" in ctx.kinds]
+    user = {
+        "person": f"{ROLE_TEXT[role]}; {VARIANT_TEXT[variant]}",
+        "context": ctxd,
+        "baseline_on_a_clear_weekday": base,
+        "factors [min, max, meaning]": {k: [lo, hi, m] for k, ((lo, hi), m) in FACTORS.items()},
+        "task": "Decide how this person's day in the context differs from the clear weekday baseline. A factor of "
+                "1 or a shift of 0 means no change. Reply with ONE JSON object: first \"reason\" (one short "
+                "sentence), then every factor as a number within [min, max]. No other text.",
+    }
+    return [
+        {"role": "system", "content": "You model daily routines of people in South Korea for a city simulation. "
+         "You answer with a single strict JSON object and no other text."},
+        {"role": "user", "content": json.dumps(user, separators=(",", ":"))},
+    ]
+
+
+def factors_to_row(f: dict, base: np.ndarray) -> np.ndarray:
+    """Apply (already clamped) factors to a baseline row."""
+    r = base.astype(np.float64).copy()
+    r[C["commute_p"]] *= f["commute_factor"]
+    r[C["lunch_out_p"]] *= f["lunch_out_factor"]
+    r[C["outing_p"]] *= f["outing_factor"]
+    r[C["evening_p"]] *= f["evening_factor"]
+    r[C["dep_mean_h"]] += f["departure_shift_h"]
+    r[C["end_mean_h"]] += f["departure_shift_h"]
+    r[C["outing_start_h"]] += f["outing_shift_h"]
+    r[C["evening_start_h"]] += f["evening_shift_h"]
+    r[C["outing_dur_h"]] *= f["duration_factor"]
+    r[C["evening_dur_h"]] *= f["duration_factor"]
+    r[C["leisure_radius_m"]] *= f["leisure_radius_factor"]
+    r[C["speed_scale"]] *= f["speed_factor"]
+    return r
+
+
+def validate_factors(data: dict | None):
+    """Clamp each factor to its bounds; missing or invalid ones are neutral. None if fewer than MIN_FACTORS."""
+    rep = {"valid": 0, "invalid": [], "clamped": []}
+    if not isinstance(data, dict):
+        return None, rep
+    out = {}
+    for k, ((lo, hi), _) in FACTORS.items():
+        v = data.get(k)
+        neutral = 1.0 if k.endswith("factor") else 0.0
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not np.isfinite(v):
+            if k in data:
+                rep["invalid"].append(k)
+            out[k] = neutral
+            continue
+        x = min(hi, max(lo, float(v)))
+        if abs(x - float(v)) > 1e-9:
+            rep["clamped"].append(k)
+        out[k] = x
+        rep["valid"] += 1
+    return (out if rep["valid"] >= MIN_FACTORS else None), rep
+
+
+def parse_reply(text) -> dict | None:
+    """First JSON object in a model reply (tolerates code fences and leading text)."""
+    if isinstance(text, dict):
+        return text
+    if not isinstance(text, str):
+        return None
+    i = text.find("{")
+    while i >= 0:
+        depth = 0
+        for j in range(i, len(text)):
+            if text[j] == "{":
+                depth += 1
+            elif text[j] == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        d = json.loads(text[i:j + 1])
+                        return d if isinstance(d, dict) else None
+                    except ValueError:
+                        break
+        i = text.find("{", i + 1)
+    return None
+
+
+def validate_row(data: dict | None, rule: np.ndarray, max_shift: float = 0.35, min_valid: int = 8):
+    """Validate a parsed reply against the rule row of the same context.
+
+    Each value must be a finite number; it is clamped to BOUNDS and then to rule +- max_shift * (bound range)
+    (trust region). Missing or invalid keys keep the rule value. Returns (row, report) or (None, report) when
+    fewer than min_valid keys are usable (the caller then falls back to the rule row)."""
+    rep = {"valid": 0, "invalid": [], "clamped": []}
+    if not isinstance(data, dict):
+        return None, rep
+    row = rule.astype(np.float64).copy()
+    for i, c in enumerate(COLS):
+        v = data.get(c)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not np.isfinite(v):
+            if c in data:
+                rep["invalid"].append(c)
+            continue
+        lo, hi = BOUNDS[c]
+        w = max_shift * (hi - lo)
+        lo2, hi2 = max(lo, float(rule[i]) - w), min(hi, float(rule[i]) + w)
+        x = min(hi2, max(lo2, float(v)))
+        if abs(x - float(v)) > 1e-9:
+            rep["clamped"].append(c)
+        row[i] = x
+        rep["valid"] += 1
+    if rep["valid"] < min_valid:
+        return None, rep
+    return clamp_row(row), rep
+
+
+class HTTPChatBackend:
+    """OpenAI compatible /chat/completions. transport(url, payload, headers) -> response dict (injectable)."""
+
+    def __init__(self, base_url: str, model: str = "default", transport=None, timeout: float = 30.0):
+        self.base_url, self.model, self.timeout = base_url.rstrip("/"), model, timeout
         self.transport = transport or self._http
-        self.timeout = timeout
-        self.calls = 0
-
-    @property
-    def enabled(self) -> bool:
-        return bool(self.base_url)
+        self.name = model
 
     def _http(self, url: str, payload: dict, headers: dict) -> dict:
         req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers=headers, method="POST")
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # noqa: S310 (explicit opt in URL)
             return json.loads(resp.read())
 
-    def _cache_key(self, a: int, base: np.ndarray, ctx: Context) -> str:
-        blob = json.dumps({"a": a, "row": [round(float(v), 4) for v in base], "ctx": ctx.key, "model": self.model})
-        return hashlib.sha256(blob.encode()).hexdigest()[:32]
-
-    def _prompt(self, a: int, base: np.ndarray, ctx: Context) -> list[dict]:
-        role = ROLES[role_of_archetype(a)]
-        variant = VARIANTS[a % N_VARIANTS]
-        params = {c: round(float(base[i]), 3) for i, c in enumerate(COLS)}
-        return [
-            {"role": "system", "content": "You calibrate daily activity parameters for a synthetic population of "
-             "South Korea. Reply with one JSON object using exactly the given keys and numeric values."},
-            {"role": "user", "content": json.dumps({
-                "archetype": f"{role}/{variant}", "weekday": ctx.weekday, "weather": ctx.weather,
-                "event": ctx.event, "bounds": BOUNDS, "current_parameters": params,
-                "task": "Adjust the parameters for this day context. Keep values inside bounds."})},
-        ]
-
-    def llm_row(self, a: int, ctx: Context) -> np.ndarray:
-        base = self.rule_row(a, ctx)
-        if not self.enabled:
-            return base
-        key = self._cache_key(a, base, ctx)
-        path = self.cache_dir / f"{key}.json"
-        if path.exists():
-            data = json.loads(path.read_text("utf8"))
-        else:
-            headers = {"Content-Type": "application/json"}
-            api_key = os.environ.get("NSIM_LLM_API_KEY")
-            if api_key:
-                headers["Authorization"] = f"Bearer {api_key}"
-            payload = {"model": self.model, "messages": self._prompt(a, base, ctx), "temperature": 0,
+    def complete_many(self, batch: list[list[dict]]) -> list[str | None]:
+        headers = {"Content-Type": "application/json"}
+        api_key = os.environ.get("NSIM_LLM_API_KEY")
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        out = []
+        for msgs in batch:
+            payload = {"model": self.model, "messages": msgs, "temperature": 0,
                        "response_format": {"type": "json_object"}}
             try:
-                self.calls += 1
                 resp = self.transport(self.base_url + "/chat/completions", payload, headers)
-                data = json.loads(resp["choices"][0]["message"]["content"])
+                out.append(resp["choices"][0]["message"]["content"])
             except Exception:
-                return base  # any failure: keep the rule row, do not cache
-            self.cache_dir.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(data), "utf8")
-        row = base.astype(np.float64).copy()
-        for i, c in enumerate(COLS):
-            v = data.get(c) if isinstance(data, dict) else None
-            if isinstance(v, (int, float)):
-                row[i] = float(v)
-        return clamp_row(row)
+                out.append(None)
+        return out
+
+
+class LLMArchetypeBrain(ArchetypeBrain):
+    """Archetype rows from a chat model, validated, clamped and cached. OPTIONAL, disabled by default.
+
+    backend: object with complete_many(list of message lists) -> list of reply strings (None on failure) and a
+    name; llm_local.LocalChatBackend runs a cached Hugging Face model on the local GPU. Without a backend, the
+    environment NSIM_LLM_BASE_URL (+ NSIM_LLM_MODEL, NSIM_LLM_API_KEY) selects an OpenAI compatible endpoint.
+    cache_path: one JSON file (default cache_dir/llm_cache.json). read_only: never call a model, use the cache
+    and fall back to rule rows (what a server does with the committed example cache).
+    """
+
+    def __init__(self, cache_dir: str | Path = "out/nationsim-llm-cache", base_url: str | None = None,
+                 model: str | None = None, transport=None, timeout: float = 30.0, backend=None,
+                 cache_path: str | Path | None = None, read_only: bool = False, max_shift: float = 0.35):
+        super().__init__()
+        url = (base_url if base_url is not None else os.environ.get("NSIM_LLM_BASE_URL", "")).rstrip("/")
+        if backend is None and url and not read_only:
+            backend = HTTPChatBackend(url, model or os.environ.get("NSIM_LLM_MODEL", "default"), transport, timeout)
+        self.backend = None if read_only else backend
+        self.cache_path = Path(cache_path) if cache_path else Path(cache_dir) / "llm_cache.json"
+        self.read_only, self.max_shift = read_only, max_shift
+        self.calls = 0
+        self.report: dict[str, dict] = {}
+        self._disk: dict | None = None
+        self._has_cache_file = bool(cache_path) and self.cache_path.exists()
+
+    @property
+    def enabled(self) -> bool:
+        return self.backend is not None or self._has_cache_file
+
+    # cache --------------------------------------------------------------------------------------------
+    @staticmethod
+    def cache_key(a: int, ctx: Context) -> str:
+        blob = json.dumps({"a": a, "name": archetype_name(a), "ctx": ctx.key, "v": PROMPT_VERSION})
+        return hashlib.sha256(blob.encode()).hexdigest()[:24]
+
+    def _load(self) -> dict:
+        if self._disk is None:
+            try:
+                self._disk = json.loads(self.cache_path.read_text("utf8"))
+                self._disk.setdefault("entries", {})
+            except Exception:
+                self._disk = {"entries": {}}
+        return self._disk
+
+    def _save(self):
+        d = self._load()
+        d.update(generated=True, prompt_version=PROMPT_VERSION, columns=list(COLS),
+                 note="GENERATED by LLMArchetypeBrain (archetypes.py); values are model output after validation "
+                      "and clamping, not data. Regenerate with llm_local.py.")
+        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.cache_path.with_suffix(".tmp")
+        head = {k: v for k, v in d.items() if k != "entries"}
+        lines = [json.dumps(k) + ": " + json.dumps(d["entries"][k], sort_keys=True, separators=(",", ":"))
+                 for k in sorted(d["entries"])]
+        body = json.dumps(head, sort_keys=True, indent=1)[:-2] + ',\n "entries": {\n  ' + ",\n  ".join(lines)
+        tmp.write_text(body + "\n }\n}\n", "utf8")
+        tmp.replace(self.cache_path)
+
+    # rows ---------------------------------------------------------------------------------------------
+    def rows(self, ctx: Context) -> np.ndarray:
+        """Table for ctx: cached rows, then one batched model call for the misses, rule rows for the rest."""
+        t = np.stack([self.rule_row(a, ctx) for a in range(K)]).astype(np.float32)
+        entries = self._load()["entries"]
+        miss = []
+        for a in range(USED):
+            e = entries.get(self.cache_key(a, ctx))
+            if e is not None:
+                row, _ = validate_row(e.get("params"), t[a], self.max_shift, min_valid=1)
+                if row is not None:
+                    t[a] = row
+                continue
+            miss.append(a)
+        if miss and self.backend is not None:
+            ref = self._base
+            batch = [build_messages(a, ctx, ref[a]) for a in miss]
+            self.calls += len(batch)
+            try:
+                replies = self.backend.complete_many(batch)
+            except Exception:
+                replies = [None] * len(batch)
+            wrote = False
+            for a, text in zip(miss, replies):
+                data = parse_reply(text)
+                fac, rep = validate_factors(data)
+                row = None
+                if fac is not None:
+                    row, rep2 = validate_row({c: v for c, v in zip(COLS, factors_to_row(fac, ref[a]))}, t[a],
+                                             self.max_shift, min_valid=len(COLS))
+                    rep["trust_clamped"] = rep2["clamped"]
+                self.report[f"{ctx.key}/{archetype_name(a)}"] = rep
+                if row is None:
+                    continue  # rule row, not cached (retried next time)
+                t[a] = row
+                entries[self.cache_key(a, ctx)] = {
+                    "archetype": archetype_name(a), "context": ctx.key, "model": getattr(self.backend, "name", "?"),
+                    "params": {c: float(row[i]) for i, c in enumerate(COLS)},
+                    "factors": fac, "reason": str(data.get("reason", ""))[:200], "clamped": rep["clamped"],
+                    "trust_clamped": rep["trust_clamped"],
+                }
+                wrote = True
+            if wrote:
+                self._save()
+        return t
+
+    def llm_row(self, a: int, ctx: Context) -> np.ndarray:
+        return self.table(ctx)[a]
 
     def table(self, ctx: Context) -> np.ndarray:
         if not self.enabled:
             return super().table(ctx)
         t = self._cache.get(ctx.key)
         if t is None:
-            t = np.stack([self.llm_row(a, ctx) for a in range(K)]).astype(np.float32)
+            t = self.rows(ctx)
             self._cache[ctx.key] = t
         return t
 

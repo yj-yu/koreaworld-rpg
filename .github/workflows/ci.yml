@@ -27,6 +27,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 2 # HEAD^1 = base of the PR merge commit (or the previous main commit) for the asset check
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -36,6 +37,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Validate open-source community contributions & sync
         run: node scripts/contrib.mjs check --sync
+      - name: Validate contributed assets (GLB, textures; docs/CONTRIBUTING-ASSETS.md)
+        run: node tests/validate-assets.mjs && node scripts/validate-assets.mjs --changed HEAD^1
       - name: Audit zero conflicts across 25-gu chunks
         run: node scripts/audit-conflicts.mjs
       - name: Build production bundle & verify gzip budgets

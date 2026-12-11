@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>KO-OP Korea Open World</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1220; overflow: hidden; font: 13px/1.4 system-ui, sans-serif; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
+  #bar { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 2; display: flex; gap: 6px; opacity: .55; transition: opacity .2s; }
+  #bar:hover { opacity: 1; }
+  #bar.off { opacity: 0; pointer-events: none; }
+  #bar a { color: #e5edff; background: rgba(15, 23, 42, .78); padding: 5px 9px; border-radius: 6px; text-decoration: none; }
+</style>
+</head>
+<body>
+<iframe id="game" src="https://yj-yu.github.io/koreaworld-rpg/?lang=en"
+  allow="fullscreen; autoplay; gamepad; geolocation; clipboard-write; xr-spatial-tracking; web-share"
+  allowfullscreen title="KO-OP Korea Open World"></iframe>
+<div id="bar">
+  <a href="https://yj-yu.github.io/koreaworld-rpg/" target="_blank" rel="noopener">Full screen tab</a>
+  <a href="https://yj-yu.github.io/koreaworld-rpg/project/" target="_blank" rel="noopener">Project</a>
+  <a href="https://github.com/yj-yu/koreaworld-rpg" target="_blank" rel="noopener">Code</a>
+  <a href="https://huggingface.co/datasets/yj2218/koop-research" target="_blank" rel="noopener">Dataset</a>
+</div>
+<script>
+  // English by default for visitors here; any query options (for example ?lang=ko) pass through to the game
+  if (location.search) document.getElementById('game').src = 'https://yj-yu.github.io/koreaworld-rpg/' + location.search;
+  // the links get out of the way of the game's own HUD after a few seconds
+  setTimeout(() => document.getElementById('bar').classList.add('off'), 9000);
+</script>
+</body>
+</html>

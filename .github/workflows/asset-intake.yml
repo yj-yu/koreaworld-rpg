@@ -1,0 +1,53 @@
+name: Asset intake
+# Checks the zip attached to an "asset" issue (made by https://yj-yu.github.io/koreaworld-rpg/contribute/),
+# comments the result, and when it passes puts the files on branch asset-intake/issue-<n> for a maintainer to review.
+# Security: the issue body is read only by scripts/asset-intake.mjs from the event file (never interpolated into shell),
+# the zip is parsed, never executed, and this workflow runs the default branch code only.
+on:
+  issues:
+    types: [opened, edited, labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: asset-intake-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  intake:
+    if: contains(github.event.issue.labels.*.name, 'asset') && contains(github.event.issue.body, '.zip')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the package
+        run: node scripts/asset-intake.mjs --event "$GITHUB_EVENT_PATH" --write --report /tmp/report.md --out /tmp/out.json
+      - name: Push review branch
+        env:
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          ok=$(node -e "const o=require('/tmp/out.json');process.stdout.write(o.ok?'1':'0')")
+          [ "$ok" = 1 ] || exit 0
+          branch="asset-intake/issue-${ISSUE}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          node -e "for (const f of require('/tmp/out.json').files) console.log(f)" | xargs -d '\n' git add --
+          git commit -m "Asset from issue #${ISSUE} (asset intake)"
+          git push -f origin "$branch"
+      - name: Comment the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          skip=$(node -e "process.stdout.write(require('/tmp/out.json').skip?'1':'0')")
+          [ "$skip" = 1 ] && exit 0
+          gh api "repos/${GITHUB_REPOSITORY}/issues/${ISSUE}/comments" -F body=@/tmp/report.md > /dev/null

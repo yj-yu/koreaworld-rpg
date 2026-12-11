@@ -56,13 +56,14 @@ const hang = (() => {
 })();
 
 export function createPowerLines({ THREE }, scene, heightAt) {
-  let D = null, key = '', tw = null, wl = null;
+  let D = null, key = '', tw = null, wl = null, lp = null, api = null;
   const geo = towerGeo(THREE), mat = new THREE.MeshStandardMaterial({ color: 0x9ea3a8, metalness: .35, roughness: .6 });
   const lmat = new THREE.LineBasicMaterial({ color: 0x575b60 });
-  fetch(new URL('data/power-lines.json', document.baseURI)).then(r => r.json()).then(j => { D = j; key = ''; }, () => {});
+  fetch(new URL('data/power-lines.json', document.baseURI)).then(r => r.json()).then(j => { D = j; key = ''; if (lp) api.update(lp[0], lp[1]); }, () => {});
   const clear = () => { tw?.removeFromParent(); tw?.dispose(); wl?.removeFromParent(); wl?.geometry.dispose(); tw = wl = null; };
-  return {
+  return api = {
     update(px, pz) {
+      lp = [px, pz];
       if (!D) return;
       const k = Math.round(px / 300) + ',' + Math.round(pz / 300);
       if (k == key) return;

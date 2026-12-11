@@ -7,14 +7,16 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='13' fill='white' font-family='sans-serif' font-weight='900'%3EKO%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" />
   <script>
-    // 언어 전환 (한국어 기본, English는 public/i18n/i18n.js를 그때 받아 화면 문구만 바꾼다. 간판, 지명, 시민 대사는 한국어 유지)
+    // 언어: English가 기본, 한국어는 한 번 눌러 전환 (저장된 선택 우선, ?lang=ko|en 주소로도 고름)
+    // English일 때 public/i18n/i18n.js와 en.json을 바로 받아 화면 문구만 바꾼다. 간판, 지명, 시민 대사는 한국어 유지
     (() => {
-      const K = 'seoulworld.lang.v1', D = document;
-      let p = null, en = false;
-      try { en = localStorage.getItem(K) === 'en'; } catch {}
+      const K = 'seoulworld.lang.v1', D = document, H = D.documentElement;
+      let p = null, en = true;
+      try { en = localStorage.getItem(K) !== 'ko'; } catch {}
       const q = new URLSearchParams(location.search).get('lang');
       if (q === 'en' || q === 'ko') en = q === 'en';
       const load = () => (p ||= new Promise((ok, no) => { const e = D.createElement('script'); e.src = new URL('i18n/i18n.js', D.baseURI).href; e.onload = ok; e.onerror = no; D.head.appendChild(e); }));
+      const ready = () => H.classList.remove('i18n-wait');
       const paint = () => {
         for (const b of D.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String((b.dataset.lang === 'en') === en));
         const t = D.getElementById('ld-lang'); if (t) t.textContent = en ? '🌐 한국어' : '🌐 English';
@@ -25,7 +27,11 @@
         if (en) { await load(); if (en) window.__i18n.enable(); } else if (window.__i18n) window.__i18n.disable();
       };
       window.__koopLang = set;
-      if (en) { D.documentElement.lang = 'en'; load().then(() => en && window.__i18n.enable(), () => {}); }
+      if (en) {
+        H.lang = 'en'; H.classList.add('i18n-wait'); setTimeout(ready, 2500);
+        window.__i18nDict = fetch(new URL('i18n/en.json', D.baseURI));
+        load().then(() => en && window.__i18n.enable()).then(ready, ready);
+      }
       D.addEventListener('click', e => {
         const b = e.target.closest && e.target.closest('[data-lang], #ld-lang');
         if (b) set(b.id === 'ld-lang' ? (en ? 'ko' : 'en') : b.dataset.lang);
@@ -106,7 +112,12 @@
     #jump { display: none !important; }
 
     /* Cinematic AAA Loading / Title Screen */
-    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: radial-gradient(ellipse 75% 58% at 50% 38%, rgba(30, 48, 76, .42), rgba(7, 10, 16, .98) 72%), linear-gradient(180deg, #0b1019 0%, #06080d 100%); z-index: 10; }
+    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: radial-gradient(ellipse 62% 44% at 50% 30%, rgba(205, 46, 58, .30), transparent 70%), radial-gradient(ellipse 62% 44% at 50% 66%, rgba(0, 71, 160, .34), transparent 70%), linear-gradient(180deg, #120b12 0%, #070a12 55%, #050812 100%); z-index: 10; }
+    /* 태극: 가운데 큰 태극 문양(국기와 같은 방향, 위 빨강 아래 파랑), 빛이 천천히 숨쉰다. 국기 색 #CD2E3A, #0047A0 */
+    #ld-tg { position: absolute; left: 50%; top: 50%; width: min(86vmin, 760px); aspect-ratio: 1; translate: -50% -50%; pointer-events: none; opacity: .2; filter: drop-shadow(0 0 60px rgba(205, 46, 58, .45)) drop-shadow(0 0 90px rgba(0, 71, 160, .5)); animation: ld-tg 6s ease-in-out infinite alternate; }
+    #ld-tg svg { width: 100%; height: 100%; display: block; }
+    @keyframes ld-tg { from { opacity: .15; scale: .985; } to { opacity: .24; scale: 1.015; } }
+    @media (prefers-reduced-motion: reduce) { #ld-tg { animation: none; } }
     #loading::before { content: ""; position: absolute; inset: 24px; border: 1px solid rgba(255, 255, 255, .06); border-radius: 4px; pointer-events: none; }
     #loading .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; color: rgba(148, 163, 184, .82); }
     #loading h1 { margin: 0; font-size: clamp(34px, 4.8vw, 54px); font-weight: 900; letter-spacing: -.04em; line-height: 1.08; color: #f8fafc; text-shadow: 0 8px 36px rgba(0, 0, 0, .55); }
@@ -150,7 +161,7 @@
     #ld-tip kbd { font: 700 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .18); color: #f8fafc; }
     #bar { width: min(320px, 76vw); height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; }
     #bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, rgba(248, 250, 252, .45), #f8fafc); transition: width .22s ease; }
-    #start { all: unset; cursor: pointer; margin-top: 6px; padding: 13px 40px; border-radius: 6px; background: #f8fafc; color: #090d14; font-weight: 800; font-size: 15px; letter-spacing: .04em; display: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .4); transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
+    #start { all: unset; cursor: pointer; margin-top: 6px; padding: 13px 28px; max-width: min(460px, 82vw); text-align: center; word-break: keep-all; line-height: 1.4; border-radius: 6px; background: #f8fafc; color: #090d14; font-weight: 800; font-size: 15px; letter-spacing: -.01em; display: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .4); transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
     #start:hover { background: #fff; transform: translateY(-1px); box-shadow: 0 14px 36px rgba(0, 0, 0, .55), 0 0 24px rgba(255, 255, 255, .22); }
 
     #toast { position: fixed; top: 18%; left: 50%; transform: translateX(-50%); padding: 9px 18px; font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; opacity: 0; transition: opacity .22s ease; pointer-events: none; z-index: 14; }
@@ -197,6 +208,7 @@
     #garage .g-list .nm small { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #cross { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255, 255, 255, .75); box-shadow: 0 0 6px rgba(0, 0, 0, .8); display: none; }
     #ld-lang { all: unset; position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 2; cursor: pointer; padding: 6px 12px; border-radius: 8px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); color: #e2e8f0; font-size: 12.5px; font-weight: 700; }
+    html.i18n-wait #loading .ld-wrap, html.i18n-wait #loading #ld-src { visibility: hidden; }
     #ld-lang:hover { background: rgba(255, 255, 255, .18); color: #fff; }
     .ui-lang button[aria-pressed="true"] { background: #f8fafc; color: #090d14; }
   </style>
@@ -347,10 +359,24 @@
     </div>
   </div>
   <div id="ui-menu" role="dialog" aria-label="메뉴"><div class="ui-card">
-    <div class="ui-hd"><b>메뉴</b><div class="ui-tabs"><button type="button" data-t="quick">빠른 메뉴</button><button type="button" data-t="places">내 장소</button><button type="button" data-t="set">설정</button><button type="button" data-t="help">도움말</button></div><button type="button" class="ui-x">닫기 <kbd>Esc</kbd></button></div>
+    <div class="ui-hd"><b>메뉴</b><div class="ui-tabs"><button type="button" data-t="quick">홈</button><button type="button" data-t="places">내 장소</button><button type="button" data-t="set">설정</button><button type="button" data-t="help">도움말</button></div><button type="button" class="ui-x">닫기 <kbd>Esc</kbd></button></div>
     <div class="ui-body" data-p="quick">
+      <div class="ui-me" id="ui-me"></div>
+      <div class="ui-today" id="ui-today"></div>
       <div class="ui-here"><div><small>지금 위치</small><b id="ui-where"></b><small id="ui-ll"></small></div><div class="ui-acts"><button type="button" class="ui-b" data-a="save">⭐ 이곳 저장</button><button type="button" class="ui-b" data-a="link">🔗 위치 링크 복사</button></div></div>
       <div class="ui-favs" id="ui-favs"></div>
+      <h4 class="ui-h">세계 시뮬레이션</h4>
+      <div class="ui-sims">
+        <button type="button" data-c="life-pill"><span>🙂</span><b>나의 생활</b><small>욕구, 집 꾸미기, 인생 목표</small></button>
+        <button type="button" data-sim="gov"><span>🏛️</span><b>시정 국정</b><small>구별 만족도, 정책 실험</small></button>
+        <button type="button" data-sim="social"><span>🧭</span><b>사회문제 실험실</b><small>심정지, 폭염, 고립</small></button>
+        <button type="button" data-sim="whatif"><span>⏳</span><b>만약에 타임머신</b><small>우리 동네 가상 미래</small></button>
+        <button type="button" data-sim="pop"><span>👶</span><b>인구</b><small>출생, 이사, 서울의 미래</small></button>
+        <button type="button" data-sim="econ"><span>📈</span><b>경제</b><small>임금, 물가, 가게 매출</small></button>
+        <button type="button" data-sim="news"><span>📰</span><b>도시 뉴스</b><small>축제, 사고, 특보</small></button>
+        <button type="button" data-sim="twin"><span>🛰️</span><b>디지털 트윈</b><small>실제 날씨, 출처, 통계 검증</small></button>
+      </div>
+      <h4 class="ui-h">할 수 있는 것</h4>
       <div class="ui-grid">
         <button type="button" class="ui-tile" data-k="Slash"><span>🔍</span><b>장소 검색</b><kbd>/</kbd></button>
         <button type="button" class="ui-tile" data-k="KeyM"><span>🗺️</span><b>전국 지도</b><kbd>M</kbd></button>
@@ -410,7 +436,8 @@
   </div>
   <div id="toast" class="glass"></div>
   <div id="loading">
-    <button type="button" id="ld-lang" translate="no" aria-label="Language">🌐 English</button>
+    <div id="ld-tg" aria-hidden="true"><svg viewBox="-52 -52 104 104"><g transform="rotate(-56.31)"><circle r="50" fill="#CD2E3A"/><path d="M0-50A25 25 0 0 0 0 0A25 25 0 0 1 0 50A50 50 0 0 1 0-50Z" fill="#0047A0"/></g><circle r="50.6" fill="none" stroke="rgba(255,255,255,.35)" stroke-width=".5"/></svg></div>
+    <button type="button" id="ld-lang" translate="no" aria-label="Language">🌐 한국어</button>
     <div class="ld-wrap">
       <div class="ld-info">
         <div class="eyebrow">KOREAN OPENWORLD OPENSOURCE PROJECT</div>
@@ -422,7 +449,7 @@
         <div id="bar"><i></i></div>
         <div id="ld-tip" aria-live="polite"></div>
         <div class="ld-pick"><span>스폰 위치:</span><b id="ld-loc">서울대입구역 (기본)</b><button type="button" id="ld-last" title="지난번에 있던 곳에서 시작">이어하기</button><button type="button" id="ld-gps" title="현재 GPS 위치로 스폰">GPS</button><button type="button" id="ld-rst">기본값</button></div>
-        <button id="start">한국 입장</button>
+        <button id="start">조선의 궁궐에 당도한 것을 환영하오, 낯선이여</button>
       </div>
       <div class="ld-map">
         <div class="ld-map-hd"><span>KOREA SPAWN MAP</span><span>클릭해 시작 위치 선택</span></div>
@@ -469,7 +496,7 @@
           window.__spawnPick = null;
           locEl.textContent = '서울대입구역 (기본)';
           rstBtn.style.display = 'none';
-          stBtn.textContent = '한국 입장';
+          stBtn.textContent = '조선의 궁궐에 당도한 것을 환영하오, 낯선이여';
         } else {
           window.__spawnPick = { lat, lon, label };
           locEl.textContent = label || (lat.toFixed(3) + '°N, ' + lon.toFixed(3) + '°E');
@@ -567,7 +594,7 @@
         ]],
         world: ['탐험 / 시민', 'EXPLORATION', [
           ['전국 지도', 'M', 'KeyM', 1], ['장소 / URL 검색', '/', 'Slash', 1],
-          ['퀘스트 / 도감', 'J', 'KeyJ', 1], ['아바타 복장', 'Shift+K', 'KeyK', 1, 1],
+          ['퀘스트 / 도감', 'J', 'KeyJ', 1], ['나의 생활 (욕구, 집, 목표)', 'Shift+J', 'KeyJ', 1, 1], ['아바타 복장', 'Shift+K', 'KeyK', 1, 1],
           ['슈트 변신 (비행)', 'K', 'KeyK'], ['AI 시민 대화', 'E', 'KeyE', 1],
           ['지하철 노선도', 'U', 'KeyU', 1], ['스마트폰', 'I', 'KeyI', 1], ['시정 대시보드', 'Shift+I', 'KeyI', 1, 1], ['사회문제 실험실', 'Shift+U', 'KeyU', 1, 1], ['오픈소스 참여', 'O', 'KeyO', 1],
         ]],
@@ -610,8 +637,32 @@
   <script>
     // 시정 대시보드(public/gov, 번들 밖 지연 모듈): 게임 객체가 생긴 뒤 조금 늦게 불러온다
     (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('gov/gov.js', document.baseURI).href).catch(e => console.warn('[gov]', e)), 4000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
-    // 사회문제 실험실(public/social, 번들 밖 지연 모듈): 심정지, 폭염, 고립, 소아과 해결책 시뮬레이션
-    (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('social/social.js', document.baseURI).href).catch(e => console.warn('[social]', e)), 5000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    // 사회문제 실험실(public/social, 번들 밖 지연 모듈): 시작 때는 3 KB 시동 모듈만, 본체와 자료는 처음 열 때 받는다
+    (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('social/social-boot.js', document.baseURI).href).catch(e => console.warn('[social]', e)), 5000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    // 만약에 타임머신(public/whatif, 번들 밖): 처음 열 때까지 아무것도 받지 않는다. Shift+Y, 메뉴 칸, 폰 앱이 열 때 모듈을 불러온다.
+    (function () {
+      let m = null; const go = k => (m ||= import(new URL('whatif/whatif.js', document.baseURI).href)).then(() => { removeEventListener('keydown', kd, true); document.removeEventListener('click', ck, true); window.__game?.whatif?.open(k); }).catch(e => console.warn('[whatif]', e));
+      const kd = e => { if (e.code === 'KeyY' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) go(); } };
+      const ck = e => { if (e.target.closest?.('[data-sim="whatif"]')) setTimeout(() => go(), 0); };
+      addEventListener('keydown', kd, true); document.addEventListener('click', ck, true);
+      const K = [['bus', '🚌 마을버스 노선'], ['daycare', '👶 국공립 어린이집'], ['park', '🌳 동네 공원'], ['hall', '🏠 동네 사랑방'], ['clinic', '🩺 소아과 의원']];
+      const app = { id: 'whatif', e: '⏳', l: '만약에', c: '#8b5cf6', render: ui => ui.card('⏳ 만약에 타임머신', ui.m('우리 동네에 시설 하나가 생기면 몇 년 뒤 거리와 이웃은 어떻게 달라질까요?')) + K.map(([k, l], i) => ui.btn(l, () => { ui.close?.(); go(k); }, i ? 'k' : 'g')).join('') + ui.note('가상 시뮬레이션입니다. 컴퓨터에서는 Shift+Y 로도 엽니다.') };
+      (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    })();
+  </script>
+  <script>
+    // 디지털 트윈(public/twin, 번들 밖): 처음 열 때까지 아무것도 받지 않는다. Shift+T, 메뉴 칸, 폰 앱이 열 때 불러온다.
+    // 자동 맞추기를 켠 사람만(seoulworld-rpg.twin.v1 auto) 시작 20초 뒤 조용히 불러와 실제 날씨와 해에 맞춘다.
+    (function () {
+      let m = null; const load = () => (m ||= import(new URL('twin/twin.js', document.baseURI).href).then(() => { removeEventListener('keydown', kd, true); document.removeEventListener('click', ck, true); }));
+      const go = t => load().then(() => window.__game?.twin?.open(t)).catch(e => console.warn('[twin]', e));
+      const kd = e => { if (e.code === 'KeyT' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) go(); } };
+      const ck = e => { if (e.target.closest?.('[data-sim="twin"]')) setTimeout(() => go(), 0); };
+      addEventListener('keydown', kd, true); document.addEventListener('click', ck, true);
+      let auto = 0; try { auto = (JSON.parse(localStorage.getItem('seoulworld-rpg.twin.v1') || '{}') || {}).auto; } catch {}
+      const app = { id: 'twin', e: '🛰️', l: '트윈', c: '#0891b2', render: ui => ui.card('🛰️ 디지털 트윈', ui.m('지금 이곳의 실제 날씨, 대기질, 해 위치와 게임을 맞추고, 건물마다 어떤 공공데이터에서 왔는지, 모형이 공식 통계와 얼마나 맞는지 봅니다.')) + [['now', '🌤️ 지금 실제'], ['here', '🏢 이 건물 출처'], ['val', '📏 통계 검증']].map(([k, l], i) => ui.btn(l, () => { ui.close?.(); go(k); }, i ? 'k' : 'g')).join('') + ui.note('컴퓨터에서는 Shift+T 로도 엽니다.') };
+      (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); if (auto) setTimeout(() => load().catch(() => {}), 20000); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    })();
   </script>
   <script type="module" src="/src/main.js"></script>
 </body>

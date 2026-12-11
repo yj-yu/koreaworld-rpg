@@ -9,25 +9,33 @@ const DARK = [.09, .11, .15], WHITE = [.97, .97, .95];
 const rc = r => /^(9\d{3}|M|P)/.test(r) ? [1, .3, .22] : /^N/.test(r) ? [.5, .8, 1] : /^\d{3}$/.test(r) ? [.35, .6, 1] : /^\d{2}$/.test(r) ? [1, .8, .2] : [.4, .95, .45];
 
 export function createBusBoards({ atlas, line, legendMesh }, scene) {
-  let J = null, asked = 0, mesh = null, key = '', host = null, t0 = 0;
+  let J = null, asked = 0, T = {}, TT = new Map(), lp = null, api = null, mesh = null, key = '', host = null, t0 = 0;
   const uv = [0, 0, 0, 0];
   const clear = () => { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; };
   const near = (x, z) => {
     let best = null, bd = 900;
-    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of J.t[(Math.floor(x / 1000) + i) + ',' + (Math.floor(z / 1000) + j)] || []) {
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of T[(Math.floor(x / 1000) + i) + ',' + (Math.floor(z / 1000) + j)] || []) {
       const d = (s[0] - x) ** 2 + (s[1] - z) ** 2; if (d < bd) { bd = d; best = s; }
     }
     // 서울 밖: korea-stops.js가 넘긴 정류장 자리(scene.userData.xs)
     for (const s of best ? [] : scene.userData.xs || []) { const d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < bd) { bd = d; best = [s.x, s.z, s.name, s.ref, s.routes]; } }
     return best;
   };
-  return {
+  // update는 소품을 다시 놓을 때만 불리므로 데이터가 오면 마지막 자리로 한 번 더 부른다
+  const again = () => { key = ''; t0 = 0; if (lp) api.update(lp[0], lp[1]); };
+  return api = {
     update(px, pz) {
+      lp = [px, pz];
       const now = performance.now(); if (now - t0 < 700) return; t0 = now;
       host ||= scene.getObjectByName('bus-stops');
       if (!host?.count) return;
-      if (!asked) { asked = 1; fetch(new URL('data/bus-boards.json', document.baseURI)).then(r => r.json()).then(j => { J = j; key = ''; }, () => {}); }
+      if (!asked) { asked = 1; fetch(new URL('data/bus-boards.json', document.baseURI)).then(r => r.json()).then(j => { J = j; again(); }, () => {}); }
       if (!J) return;
+      // 4 km 타일 중 근처(3x3)만 받고, 멀어진 타일은 버린다
+      const gx = Math.floor(px / 4000), gz = Math.floor(pz / 4000), want = new Set();
+      for (let i = 0; i < (J.s || []).length; i += 2) if (Math.abs(J.s[i] - gx) <= 1 && Math.abs(J.s[i + 1] - gz) <= 1) want.add(J.s[i] + '_' + J.s[i + 1]);
+      for (const k of want) if (!TT.has(k)) { TT.set(k, null); fetch(new URL(`busb/b_${k}.json`, document.baseURI)).then(r => r.json()).then(o => { TT.set(k, o); Object.assign(T, o); again(); }, () => {}); }
+      for (const [k, o] of TT) if (!want.has(k) && o) { TT.delete(k); for (const c in o) delete T[c]; }
       const e = host.instanceMatrix.array, ids = [];
       for (let i = 0; i < host.count; i++) if ((e[i * 16 + 12] - px) ** 2 + (e[i * 16 + 14] - pz) ** 2 < 48400) ids.push(i);
       const k = ids.map(i => Math.round(e[i * 16 + 12]) + ':' + Math.round(e[i * 16 + 14])).join(',');

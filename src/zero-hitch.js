@@ -16,10 +16,31 @@ export function disposeObject3D(root) {
   });
 }
 
+// 정적 메시의 CPU 사본 해제: GPU 업로드 직후 정점 배열을 빈 배열로 바꾼다(three 문서의 onUpload 예). 인덱스는 남긴다.
+// 다시 읽거나 needsUpdate 하지 않는 메시에만 쓴다(경계 구는 미리 계산되어 있어야 함).
+export const dropCpu = g => { for (const a of Object.values(g.attributes)) a.onUpload(function () { this.array = new this.array.constructor(0); }); return g; };
+
 export function createZeroHitch({ renderer, scene, camera }) {
   const _pm = new THREE.Matrix4(), _lpm = new THREE.Matrix4(), _fr = new THREE.Frustum(), _cp = new THREE.Vector3();
   const MAXL = 10, _tl = new Array(MAXL).fill(null), _td = new Float32Array(MAXL);
   let frOk = false, prewarmMs = 0, prewarmed = false;
+
+  // 비동기 셰이더 컴파일: 새 셰이더 조합을 쓰는 물체가 장면에 붙으면 KHR_parallel_shader_compile로 백그라운드 컴파일이
+  // 끝날 때까지 그리지 않는다(visible 게터로 가림, 그 사이 코드가 바꾼 visible 값은 그대로 기억). 첫 등장 때 수백 ms 멈춤 대신 잠깐 늦게 나타난다.
+  const props = renderer?.properties, Ob = THREE.Object3D.prototype, add0 = Ob.add, done = new WeakSet();
+  let asyncOk = !!(props && renderer.compile && (renderer.extensions?.has?.('KHR_parallel_shader_compile') || /[?&]hz=1/.test(location.search)));
+  const inScene = o => { for (let i = 0; o && i < 64; o = o.parent, i++) if (o === scene) return true; return false; };
+  const fresh = o => { let n = 0; o.traverse(c => { if (n || !(c.isMesh || c.isPoints || c.isLine || c.isSprite)) return; for (const m of [].concat(c.material)) if (m && !done.has(m)) { if (props.get(m).currentProgram) done.add(m); else n = 1; } }); return n; };
+  const gate = o => {
+    // compileAsync는 경량 three 빌드에서 빠져 있어 compile(제출만, 비차단) 뒤 프로그램 isReady를 직접 확인한다
+    const ms = [...renderer.compile(o, camera, scene)], t0 = performance.now();
+    let want = o.visible, live = 1;
+    Object.defineProperty(o, 'visible', { configurable: true, get: () => false, set: v => { want = v; } });
+    const open = () => { if (!live) return; live = 0; delete o.visible; o.visible = want; };
+    const poll = () => { if (!live) return; if (performance.now() - t0 > 4000 || ms.every(m => { const p = props.get(m).currentProgram; return !p || p.isReady(); })) open(); else setTimeout(poll, 10); };
+    poll();
+  };
+  if (asyncOk) Ob.add = function (...a) { const r = add0.apply(this, a); try { if (asyncOk && inScene(this)) for (const o of a) if (o?.isObject3D && fresh(o)) gate(o); } catch (e) { asyncOk = false; console.warn('async compile off', e); } return r; };
 
   const initTexture = t => { if (t && typeof renderer?.initTexture === 'function') renderer.initTexture(t); };
 

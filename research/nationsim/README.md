@@ -29,10 +29,11 @@ in the wire format); see "Calibration" below.
   that start afterwards. The update cadence splits ticks, so results stay independent of the tick size.
 - **Archetypes** (`archetypes.py`, AgentTorch style, arXiv 2409.10568). Behaviour parameters live in a 64 x 16
   table (6 roles x 8 variants), not per agent. `ArchetypeBrain` (rules) adapts the table to the day context
-  (weekday, weather, event). `LLMArchetypeBrain` optionally asks an OpenAI compatible endpoint
-  (`NSIM_LLM_BASE_URL`, `NSIM_LLM_MODEL`, `NSIM_LLM_API_KEY`; disabled when the URL is unset) and caches answers
-  on disk by (archetype, base row, context, model). Any failure falls back to the rule row. Tests never touch the
-  network.
+  (weekday, weather, event). `LLMArchetypeBrain` optionally asks a chat model for ten bounded behaviour factors
+  per archetype and context (local model through `llm_local.py`, or an OpenAI compatible endpoint via
+  `NSIM_LLM_BASE_URL`, `NSIM_LLM_MODEL`, `NSIM_LLM_API_KEY`), validates and clamps them, and caches rows in one
+  JSON file by (archetype, context, prompt version). Any failure falls back to the rule row. Tests never touch a
+  model or the network (see "Local LLM archetypes").
 - **Synthetic population** (`population.py`, `regions.py`, `capacity.py`). 159 regions: the 25 Seoul gu (resident
   and job weights from the 2025 Seoul living population at 03:00 and 14:00, measured) and the 134 atlas sigungu
   entries (sido totals re-split by building capacity, **estimated**). Homes are drawn in 1 km cells by residential
@@ -46,18 +47,90 @@ in the wire format); see "Calibration" below.
   records (id, activity, archetype, flags, destination activity, from/to as int16 decimeters relative to the tile,
   t0/t1 as seconds relative to the snapshot). Trips are rebased to start at the snapshot so `from` lies in the
   tile; far destinations switch to 10 m units (flag). By default only visible agents (transit, shop, leisure)
-  are listed; the density block counts everyone.
-- **Serving.** `server.py`: asyncio WebSocket (`websockets`, optional import). Client sends
-  `{"sub": ["tx_tz", ...]}`, gets binary tiles only when their content changed, at most every 2 s.
+  are listed; the density block counts everyone. Optional identity block (header flag bit3, sent by the live
+  server by default, `--no-ident` to drop it; static bakes only with `--ident`): 10 bytes per record after the
+  records (home and primary place as int16 10 m units relative to the tile, age band), so every client names an
+  agent from server facts. v1 readers that ignore the flag still decode the same records.
+- **Serving.** `run_server.py` / `server.py`: asyncio WebSocket (`websockets`, optional import). Client sends
+  `{"sub": ["tx_tz", ...]}`, gets binary tiles only when their content changed, at most `--rate` pushes per tile
+  per second; engine work runs in a worker thread, pushes go through per client coalescing outboxes
+  (`fanout.py`). `relay.py`: fan-out tier holding the client sockets with one upstream subscription per tile.
   `bake_static.py`: hourly static tiles `nsim_<tx>_<tz>_<hour>.bin` + `manifest.json` for a CDN (R2) with no
   live server; with `--pack` (`layout="pack"`) one hour pack `nsim_h<hour>.bin` per game hour instead: 16 byte
   header (`NSPK`, version, entry size, count, hour), 16 byte entries (tx, tz, offset, length), then the unchanged
   tile blobs, so a static deploy holds 24 files.
-- **Client** (`client/nationsim-feed.js`, about 3.3 KB gzip, no dependencies): `decodeTile`, `positionAt`,
+- **Client** (`client/nationsim-feed.js`, about 3.8 KB gzip, no dependencies): `decodeTile`, `positionAt`,
   `gameMsFromUtc`, `gameClock`, `unpackHour` and `start({ wsUrl, staticBase, pack, getPlayerXZ, nowMs })` returning
-  `{ segmentsNear(x, z, radiusM), clock(), busy(), agentScale(), stop() }`. It subscribes to the 3x3 tiles around the player (re-subscribes only
+  `{ segmentsNear(x, z, radiusM), agent(id), clock(), busy(), agentScale(), stop() }`; `agent(id)` (click or talk
+  hook, scans the cached tiles on demand) returns the latest segment of one agent with its identity fields. It subscribes to the 3x3 tiles around the player (re-subscribes only
   on a tile change, polled once per second), falls back to static hourly tiles when the WebSocket fails, never
   throws into the caller, and does no per frame work except inside `segmentsNear`.
+
+## Regional contexts
+
+`schedule.DaySchedule` is a calendar: game day -> national override plus overrides by region group (weather, event,
+event name). Groups are the 17 sido (`DaySchedule.for_regions(regions)`, from `regions.sido_of`); a group's residents
+are the agents whose home region has that sido. `Engine(pop, B, schedule=sched)` then builds per plan day a
+`[G, K, P]` table (17 x 64 x 16 float32, 70 KB) from one context per group, and the window stack becomes
+`[4 G, K, P]`; `make_plan` is unchanged and still reads each agent's row with one gather `table[idx, arch]`, with
+`idx = day slot * G + group` computed from a per agent uint8 group (1 byte per agent, only with a schedule).
+`plans.state_at` accepts the `[G, K, P]` table too, so the event driven state still equals the closed form bit for
+bit, and the `torch.compile` path is the same function (tested compiled against eager on CUDA).
+
+```python
+sched = DaySchedule.for_regions(regions.load_korea())
+sched.set_day(3, event="holiday")                               # everywhere
+sched.set_region(5, "부산", event="festival", event_name="Busan International Fireworks Festival")
+sched.set_region(5, "강원", weather="rain")                     # rain only in Gangwon
+eng = Engine(pop, B, schedule=sched)
+```
+
+- Without a schedule nothing changes (G = 1, national `[K, P]` table). With a schedule but no regional overrides
+  every group gets the national context, and states and tile bytes are identical to the national engine
+  (`tests/test_regional.py`).
+- A regional event sets `Context.region` to the sido name, so `LLMArchetypeBrain` gets its own cache entry and a
+  prompt naming the region; contexts without a region keep their old keys (the committed example cache still
+  matches). A weather only override keeps `region=""` and shares the cache entry of that weather nationally. The
+  brain is asked once per distinct context, not once per group.
+- Edits are meant to be made ahead of time: the engine rebuilds its tables after an edit, but segments already
+  planned in the current window keep the old context. Days are game day indices; real dates come from the
+  optional calendar (see "Calendar"). `set_region(...)` replaces the national event for that group (as before);
+  `set_region(..., merge=True)` adds it, so a sido can carry a national holiday plus a festival.
+- Region groups follow the estimated regions: a non Seoul home cell belongs to the nearest region centre, which can
+  lie across a sido border, so group membership near borders is **estimated**. The festival and rain effects are
+  the rule brain's ASSUMED factors.
+- Cost (measured 2026-12-11, shared machine, `bench.py --regional` and a scratch A/B with 17 groups and no
+  overrides): numpy 1M agents, one game day 5.3 to 6.3 s national vs 5.1 to 6.8 s regional over two runs (within the
+  load noise, load average about 20); `make_plan` 2048 rows 0.59 vs 0.58 ms. CUDA (shared RTX 5090, compiled):
+  1M agents 0.61 vs 0.54 to 0.60 s per game day, 10M agents 1.01 vs 1.10 to 1.13 s (up to about 10 percent, one run
+  each); building 17 group tables for a day 1.8 to 2.0 ms (once per day, contexts shared through the brain cache).
+
+## Calendar
+
+Optional, off by default (no calendar: weekdays, tables and tile bytes are byte identical to before; checked
+against the previous commit with a state and tile hash, and in `tests/test_calendar.py`).
+
+- **Dates**: `WorldClock(origin_date="2026-09-21")` maps game day d to the date origin + d days (one game day =
+  one calendar day); the weekday is the date's weekday (`origin_weekday` is then ignored), `GameTime.date`,
+  `clock.date_of_day(d)`, `clock.day_of_date(date)`. A schedule filled from a calendar carries `origin_date`, and
+  `Engine` uses it for its default clock (an explicit clock with another date is an error).
+- **`calendar_kr.Calendar(origin_date)`** fills a `DaySchedule` per sido: `cal.schedule(regions, days)`.
+  Nationwide event `holiday` (public holidays 2026 to 2028: fixed solar days, Seollal, Buddha's Birthday,
+  Chuseok, election days, plus substitute holidays computed from the 대체공휴일 rules) and `vacation` (school
+  vacations, **estimated**); per sido event `festival` from a small curated table (부산불꽃축제, 서울세계불꽃축제,
+  진해군항제, 진주남강유등축제, 보령머드축제, 안동탈춤, 화천산천어, 대구치맥, 전주영화제, 함평나비, 인천펜타포트,
+  탐라문화제; dates **approximate**). Weather stays a hook (`weather=fn(date, sido or None)`, no network).
+  `cal.day_info(d, sido)` adds month, season and sunrise / sunset (computed, NOAA approximation; not used by the
+  rule brain yet).
+- **Several events per day**: `Context.extra` holds further events `(event, event_name, region)` (sorted, so the
+  merge is deterministic and order independent); `Context.kinds` is the set of event kinds, and
+  `ArchetypeBrain.rule_row` applies each kind once in a fixed order (holiday as weekend, weather, festival,
+  vacation). Contexts with one event keep their old keys, so `LLMArchetypeBrain` cache entries (and the committed
+  example cache) stay valid; a merged context gets its own key and the prompt lists the extra events ("also").
+- Sources: 공휴일에 관한 법률 and 관공서의 공휴일에 관한 규정 (rules), KASI lunisolar calendar for the lunar dates
+  (transcribed; tests check them against a computed new moon in KST, Meeus ch. 49). Not covered: years outside
+  2026 to 2028 for lunar holidays (a warning), ad hoc temporary holidays, Workers' Day (5/1), Constitution Day
+  (7/17). The vacation effect (students 0.4, children 0.15 times the commute probability) is ASSUMED.
 
 ## Usage
 
@@ -71,9 +144,13 @@ node research/nationsim/client/test-decode.mjs
 # benchmark (GPU shared machine: always through the guard, one job at a time)
 tools/gpu-run.sh <python with torch> research/nationsim/bench.py --sizes 100000,1000000,5000000 --out out/nsim-bench.json
 python research/nationsim/bench.py --backend numpy --sizes 100000        # CPU fallback
+python research/nationsim/bench.py --backend numpy --sizes 1000000 --travel table   # road / subway travel table
+python3 research/nationsim/build_travel.py   # rebuild data/travel_korea.npz (scipy, about 5 min)
 
-# live server and static bake
-python research/nationsim/server.py --agents 1000000 --port 8765
+# live server, relay, load test, static bake
+python research/nationsim/run_server.py --agents 1000000 --seed 2026 --rate 0.5 --host 127.0.0.1 --port 8765
+python research/nationsim/relay.py --upstream ws://127.0.0.1:8765 --port 8766
+python research/nationsim/loadtest.py --mode relay --clients 2000 --procs 4 --seconds 30 --agents 1000000
 python research/nationsim/bake_static.py --agents 1000000 --out out/nationsim-static --bbox -20000,-20000,20000,20000
 python research/nationsim/tests/fixture.py   # regenerate the JS decoder fixture after a format change
 
@@ -82,6 +159,18 @@ python research/nationsim/bake_seoul_tiles.py                 # demo City Hall t
 python research/nationsim/bake_seoul_tiles.py --area seoul    # all of Seoul -> out/nationsim-seoul-tiles (gitignored)
 node research/nationsim/client/test-npc-feed.mjs              # npc-sim crowd from the feed; flag off untouched
 node research/nationsim/client/bench-npc-feed.mjs             # npc-sim CPU: local population vs feed
+
+# step 3: two players see the same NPCs (starts run_server.py + relay.py, two feed clients; pytest runs it too)
+NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-two-players.mjs
+node research/nationsim/client/test-ident.mjs                 # identity block, agent(id), npc-sim naming
+python research/nationsim/tests/fixture_ident.py              # regenerate the identity block fixture
+
+# step 4: talking to an NPC ({"agent": id} through the relay, feed ask(id), npc-sim nsTalk(id))
+NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-talk.mjs
+
+# archetype LLM cache with a local model (GPU guard; writes the generated example cache)
+tools/gpu-run.sh <gpu python> research/nationsim/llm_local.py --out research/nationsim/data/llm_archetypes_example.json
+python research/nationsim/run_server.py --llm-cache research/nationsim/data/llm_archetypes_example.json
 ```
 
 Game integration (flag `?nationsim=1`, `?nationsim=wss://...` or localStorage `nationsim`; off by default):
@@ -96,6 +185,46 @@ baked weekday (game day 0, Monday); the feed shifts their times to the current g
 trips that start before the hour ends; a trip ends within about 25 game minutes, after which the person stands at
 the destination until the next hour's file (crowd placement uses only the chunk and activity, so this is mostly
 invisible).
+
+Step 3 (live server, one relay, two players): a feed agent is the same person on every client. npc-sim derives
+name, sex and household from the id and the role from the archetype (as before); with the identity block the
+home dong, work or school dong, the story and the age (inside the server's age band) come from what the server
+holds, not from where the agent happens to be. `handle.agent(id)` and `__seoulsim.nsAgent(id)` (npc-sim, returns
+the crowd person) are the hooks for inspecting or talking to an NPC; both do nothing until called and do not exist
+with the flag off. `client/test-two-players.mjs` (measured 2026-12-11, synthetic 40k agents, world clock set to
+12:00): two clients 600 m apart through one relay, at one pinned game time, hold the same snapshots of the shared
+tile, the same 52 ids, positions equal to the bit, the same identity strings for every agent, and home and work
+within 4.9 m (10 m quantisation) of the server population; about 4 s wall time. The voice persona borrowed from
+the caller's district pool can still differ between players at different places (it is not part of identity).
+
+Step 4 (talking to a nationwide NPC): a text request `{"agent": id, "rid": r}` on the WebSocket returns
+`{"agent": {...}, "rid": r}` to the asking socket only (`talk.agent_info`): archetype (id, name, role, variant),
+age band, home and work (meters), region and work region (`{key, sido, sigungu}` from `regions`; work region =
+nearest region centre), the day context of the agent's region group (weekday, weather, event), the archetype
+parameter row of that context and its factors relative to the weekday clear baseline (the `FACTORS` terms of
+`archetypes.py`), today's closed form plan (stays and trips with times in seconds of the calendar day, the
+`state_at` rules, uncongested) and the engine's current segment; `{"agent": null, "error": ...}` for an unknown id.
+It is computed only on request, in the engine thread (serialised with ticks, no per tick cost): 0.8 ms per ask
+and about 2.2 KB of JSON at 1M agents on numpy. `fanout.py` limits asks per client like subscriptions (token
+bucket 2 per s, burst 5, at most 4 pending; refused asks get `"error": "rate"` or `"busy"` at once); a trusted relay
+peer (loopback, `"relay": true`) gets 200 per s and 256 pending because it forwards the asks of all its players
+and limits each of them itself. `relay.py` forwards an ask upstream with its own request id and routes the reply,
+with the client's rid restored, back to the asking client only (`--ask-timeout`, default 5 s; upstream loss fails
+pending asks at once). The feed client's `ask(id, ms = 4000)` returns a Promise of that object, or null in static
+mode, without a link, on timeout or refusal; nothing is sent until it is called. npc-sim's `nsTalk(id, k)` (a
+Promise) builds the crowd person with the answer: the home and work region named by the server (outside Seoul the
+sido and sigungu, in Seoul the dong when it lies in the server's gu), today's plan as game plan rows and a story
+with the day, the departure, work or school hours, lunch and outings and what the person is doing now; without an
+answer it equals `nsAgent(id, k)`. Positions outside Seoul are also named without a server: npc-sim looks up the
+nearest of the 228 sigungu centres of `public/data/gov/korea-gov.json` (fetched once, only with the flag on and
+only when a feed agent is named) instead of the nearest Seoul dong. With the flag off npc-sim is unchanged: who()
+and person() over 141,948 calls (tiles, hours, weekdays and weekends) equal origin/main. `client/test-talk.mjs`
+(synthetic 40k agents, clock pinned to Thursday 12:00): two concurrent asks and an unknown id through the relay;
+identity equals the server population exactly, the current segment equals `plans.state_at` at the answer's game
+time bit for bit, every plan segment of the day equals `state_at` in its middle, the parameter row equals the rule
+table of the day; about 1 s after the server is up. Limits: the plan is uncongested (with `traffic` on, trip
+arrival times differ from the engine's); non Seoul region names are the atlas entries the population uses (134,
+some carry a landmark, for example "동구 대전역"), coarser than the 228 sigungu npc-sim uses without a server.
 
 
 Python API:
@@ -181,8 +310,115 @@ Reading the numbers:
 - Correctness checks (pytest: 26 on numpy, 32 with torch CPU, 37 with CUDA): event driven state equals the
   closed form bit for bit (also after `advance_to` jumps over days); identical state and event counts for ticks
   of 37, 45, 60 and 900 s and for one long step, with and without congestion; numpy and torch agree bit for bit.
-- The WebSocket server was smoke tested in process (client subscribes to 3x3 tiles, 30 changed tile pushes
-  received and decoded).
+- The live server, relay and LLM numbers are in the next three sections.
+
+## Live server (measured 2026-12-11, CPU numpy backend, GPU shared and not used)
+
+`run_server.py` keeps the engine on the UTC world clock and pushes changed tiles. Why connections used to drop,
+reproduced across processes with the original `server.py` (2M agents, game noon, one client subscribed to the 25
+busiest tiles and stopped reading, a second client read a 3x3): the second client received 45, 36, 27 frames in
+the first three 10 s windows, then **nothing for about 20 s** until the server's keepalive killed the stalled
+socket (close 1006). Root cause: the single loop that advanced the simulation also did `await ws.send()` per
+client in sequence with no timeout, so one slow or non reading peer (or a client busy decoding) filled its
+socket buffer and blocked the push loop, the simulation and every other client; keepalive then cut the slow
+peer (and, before that, any peer whose pongs could not be read). Two further hazards in the same loop: any
+exception in a tick ended the loop and closed every connection, and engine work (catch up re-init after a pause:
+4 s at 1M on numpy) ran inside the event loop. In process smoke tests never showed it because the only client
+read everything. Same test with the new server: 45 frames in every 10 s window for 60 s.
+
+Fixes: engine step, catch up, tile index and encoding run in one worker thread (`run_in_executor`); delivery
+goes through `fanout.py` (sync write when the socket buffer is small, otherwise a per client coalescing outbox,
+at most one pending blob per tile, drained by a writer task with a 10 s send timeout that closes only that
+client with 1013); per tile encode at most `--rate` per second whatever the number of subscribers; tick
+exceptions are logged and counted, the server keeps running; ping_interval 15 s, ping_timeout 30 s, write_limit
+256 KB, incoming max_size 64 KB, max_queue 16; subscription messages are token bucket limited (2 per s, burst 5);
+a text heartbeat `{"hb": game_ms, "n": clients}` every 5 s lets a client tell "nothing changed" (night, quiet
+tile) from a dead link; `{"stats": 1}` and `{"hot": n}` text requests; SIGTERM or SIGINT exit cleanly with code
+0. `tests/test_live.py` starts `run_server.py` as a subprocess on a free port, a client in another process
+subscribes to the 9 busiest tiles for 10 s and must decode at least 20 pushes and 5 heartbeats, then SIGTERM
+must give exit code 0 (about 8 s for the test).
+
+## Relay (measured 2026-12-11)
+
+`relay.py` holds the client sockets, keeps ONE upstream connection to the engine subscribed to the union of the
+client tiles (`{"sub": [...], "relay": true}`, accepted from loopback peers up to `--relay-max-sub` 4096 tiles),
+caches the latest blob per tile (a joining client gets its tiles at once), keeps unwatched tiles 10 s (no churn
+at tile borders) and reconnects upstream with backoff while clients stay connected.
+
+`loadtest.py`: engine (`run_server.py`, 1M agents, numpy, `--rate 0.5`, clock shifted to Wednesday 12:00 so runs
+are comparable) + relay + 4 or 8 client processes, every client on the 3x3 tiles around one of the 32 most
+occupied tiles (players cluster), 5 s ramp then 30 s. Latency = receive wall time minus the UTC time of the
+tile's snapshot game time, after the first (possibly cached) frame per tile; it includes the engine tick that
+encodes the due tiles. CPU is percent of one core over the steady window. Same machine for everything (32 cores),
+so the numbers are an upper bound on cost, not a network test.
+
+| run | clients | client msgs/s | client MB/s | latency p50 / p99 ms | engine msgs (35 s) | engine MB | engine loop lag max ms | engine CPU % | relay CPU % | relay RSS MB |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| relay (a) | 500 | 2105 | 11.5 | 337 / 775 | 3404 | 16.3 | 9 | 15 | 34 | 77 |
+| relay | 1000 | 4343 | 22.5 | 468 / 1082 | 3956 | 18.2 | 9 | 13 | 48 | 111 |
+| relay | 2000 | 8383 | 42.7 | 896 / 2306 | 3956 | 18.2 | 6 | 13 | 89 (peak 101) | 180 |
+| direct (a) | 500 | 2013 | 10.3 | 305 / 767 | 73033 | 380 | 642 | 42 | - | - |
+| direct | 2000 | 7900 | 40.3 | 861 / 2155 | 277803 | 1419 | 2114 | 93 | - | - |
+
+(a) measured before the synchronous write path was added to `fanout.py` (per client writer task only); the other
+rows use the final code.
+
+Reading the table: with the relay the engine sends each changed tile once (about 4000 messages and 18 MB in
+35 s for 160 to 170 subscribed tiles, flat from 500 to 2000 clients) instead of once per client (70 times fewer
+messages at 2000 clients), and its event loop stays responsive (lag under 10 ms against 2.1 s when it serves
+2000 sockets itself; the engine RSS is 2.3 GB at 1M agents on numpy either way). Zero connect errors, zero
+drops, zero slow client closes in every run. One relay process (pure Python, one core) handles about 2000
+clients at 8400 msgs/s and 43 MB/s before its core saturates, which is where its latency grows; scale out with
+one relay per zone (the Durable Object shape of the design) or several relay processes behind the same engine.
+The 300 ms floor at 500 clients is the numpy engine encoding the due tiles at 1M agents (tick max 210 to 430
+ms), not the relay. Before the synchronous write path was added (per client writer task only), the same relay
+saturated at about 6900 msgs/s with p50 2.7 s at 2000 clients.
+
+## Local LLM archetypes (measured 2026-12-11, GPU shared)
+
+`llm_local.LocalChatBackend` runs `Qwen/Qwen2.5-VL-7B-Instruct` (already in the team HF cache; text only, the
+vision tower stays on the CPU) with transformers 5.26 and torch 2.11, bf16, greedy, batches of 16 prompts,
+`HF_HUB_OFFLINE=1`, always through `tools/gpu-run.sh`. The VRAM budget is min(16 GB, free minus 3 GB); decoder
+layers that do not fit stay in host RAM. The other cached models are vision or 3D models (DINO, SAM, OWLv2,
+Kandinsky, TRELLIS, TripoSR), so Qwen2.5-VL is the only usable text model; nothing was downloaded.
+
+Prompt (one per archetype and context, about 460 tokens): the person (role and variant in words), the context
+(weekday or weekend with "offices and schools open / closed", weather, named event and region), the archetype's
+weekday clear baseline, and ten bounded factors (commute, lunch, outing and evening probability factors,
+departure, outing and evening shifts in hours, duration, leisure radius and speed factors, each with [min, max]).
+The model answers one JSON object with a short `reason` and the factors. Validation: first JSON object in the
+reply, at least 6 finite numeric factors (missing ones neutral), each clamped to its bounds; the factors are
+applied to the baseline row, then every column is clamped to `BOUNDS` and to a trust region of plus or minus 35
+percent of the column range around the rule row of the same context. Anything else (no JSON, too few factors,
+exception, load failure) keeps the rule row and is not cached. Cache: one JSON file keyed by sha256 of
+(archetype, context key, prompt version), entries keep the factors, the reason, the final row and which values
+were clamped. A server can use a cache read only (`run_server.py --llm-cache`, no model needed, misses fall back
+to rules).
+
+Run: 48 archetypes x 3 contexts (Wednesday clear; Saturday rain; Saturday clear with "Busan International
+Fireworks Festival, in Busan"), 144 prompts, 144 valid replies, 0 fallbacks; 0 factors out of bounds; trust
+region clamps: 17, 58 and 84 column values in the three contexts. Timing depends on the other tenant: with 30
+GB free (all 28 layers on the GPU, an earlier prompt version) 3.9 s per batch of 16, **0.24 s per prompt**, peak
+VRAM 16.1 GB; for the committed cache 15.6 GB were free, 23 of 28 layers fit, peak VRAM 12.6 GB and it took 54
+to 80 s per batch, 5.4 s per prompt (layer streaming over PCIe). Load 4 to 9 s. The model is freed after the run.
+Samples (factors, then the model's reason):
+
+- Saturday rain, worker/standard: commute 0.0, everything else neutral; "on a weekend with closed schools and
+  offices, so they are likely not commuting".
+- Saturday rain, retiree/standard: outing 0.0, evening 0.0, lunch 0.0; "less likely to include an outing due to
+  the rain". The trust region keeps outing_p at 0.19 instead of 0 (rule row 0.54); evening_p 0 (rule 0.24).
+- Festival, retiree/standard: evening 2.5, outing 2.5, leisure radius 2.0; "attending the Busan International
+  Fireworks Festival".
+- Festival, worker/standard: commute 1.2 on a Saturday (wrong) with evening 2.5 and leisure radius 4.0; the
+  trust region caps commute_p at 0.46 (rule row 0.11).
+
+So the 7B model gets the direction of weekend, rain and festival effects mostly right but is inconsistent
+(weekend commute sometimes kept, magnitudes at the bounds), which is why the bounds and the trust region are
+not optional. `data/llm_archetypes_example.json` (136 KB, flagged `"generated": true`) is the committed output;
+`tests/test_archetypes.py` serves all three contexts from it with no model and checks bounds.
+Hook still needed outside this module: the engine builds one national table per day (`Engine.context` has no
+region), so a regional event table (the festival context applies to Busan residents) needs a per region table
+lookup in `engine.py` / `plans.py`.
 
 ## Synthetic population data (all already in the repo, no downloads)
 
@@ -227,9 +463,114 @@ Calibration hooks for real data:
 - `regions.cell_people(R)`: estimated residents and jobs per cell, for validation against SGIS 1 km grid
   population (격자 인구) or the Seoul living population by hour.
 
+## Travel times (optional road and subway table, ESTIMATED speeds)
+
+Default trips stay straight line x 1.3 at one door to door speed (`travel=None` or `"line"`, byte identical to
+before: `tests/test_travel.py` checks the engine state digest recorded on the previous code). `Engine(pop, B,
+travel="table")` (or a `travel.TravelTable`; `state_at(..., travel=...)`, `bench.py --travel table`) uses
+`data/travel_korea.npz` instead. Built offline, no path finding at run time:
+
+```bash
+python3 research/nationsim/build_travel.py      # needs numpy + scipy (build only), about 5 min with 8 processes, 6 GB RAM
+```
+
+Data (all already in the repo, read only, no downloads):
+
+| Input | Content | Licence |
+|---|---|---|
+| `public/korea/r_*.bin` (529 SKRR tiles) | national roads outside Seoul, 1.55M lines, 10.9M points, road class from the road name address map (expressway, daero, ro, gil) and width | MOIS road name address map TL_SPRD_MANAGE, KOGL Type 1 |
+| `public/chunks/c_*.bin` (2624 Seoul chunks) | Seoul roads classes 0 to 5 (motorway / trunk to service; footways, paths and streams skipped) | OpenStreetMap via Overture, ODbL-1.0 |
+| `public/data/tunnel-roads.json` | Seoul tunnels and underpasses (not in the chunks) | OpenStreetMap via Overture, ODbL-1.0 |
+| `public/data/subway-stations.json` | 307 Seoul subway stations, lines, station links | OpenStreetMap via Overture (ODbL-1.0), Wikidata (CC0) |
+| `data/capacity_1km.npz` | built density per cell (urban / rural speed blend) | estimated (see above) |
+
+Also present but not used: `public/korea/rw_*.json` (surface rail tracks outside Seoul, no tunnels, so no network),
+`public/korea/bs_*.json` and `public/data/bus-boards.json` (bus stops with route numbers but no route geometry or
+order), `public/data/road-structures.bin` (bridges, tunnels for rendering), `public/data/road-names/` (names only).
+The table therefore contains ODbL derived data (treat the file as ODbL-1.0, plus KOGL Type 1 attribution).
+
+Method (`roadgraph.py`):
+
+1. Road graph: segments joined at shared vertices (0.1 m). 860k of 1.41M dangling ends are snapped to another
+   road's segment within 5 m (the simplified national lines drop the junction vertex where a straight road passes
+   a T junction); never onto expressways. Seoul and national data are joined at the chunk border (1689 links,
+   80 m), tunnels to Seoul roads (61 links, 30 m). National expressways share almost no vertex with other roads
+   (ramps are not in the address map), so each expressway vertex within 30 m of another road gets an access link
+   costing 1 km extra (4004 links; ASSUMED stand in for ramps and the detour to the real interchange). Fragments
+   within 500 m of the main network get one link (2420, data gaps); islands without a bridge stay separate.
+2. Node graph: every 1 km cell splits into the connected components of its own road pieces (a cell cut by a river
+   without a bridge gives two nodes); the node sits at the length weighted centroid; segments crossing a cell
+   border link two nodes with time (|rep_a - a| + |a b| + |b - rep_b|) / speed. 279k nodes, 317k edges.
+3. Speeds, km/h, urban / rural, blended by log density between 500 and 5000 people units per km2 (ASSUMED, order
+   of the Seoul TOPIS daytime averages in the city): national expressway 80 / 95, urban expressway 50 / 90,
+   daero or primary 24 / 60, wide ro or secondary 22 / 50, ro or tertiary 20 / 40, gil or residential 15 / 30,
+   service 10 / 20. Peak congestion stays with `traffic.py` (BPR multiplier on road trips).
+4. Access: a 500 m sub cell maps to the node with the most road length in it; a sub cell keeps its own node only
+   when that node is badly connected to the cell's main node (17k sub cells, rivers and ridges), otherwise the main
+   node: 99k access nodes. Sub cells without roads take the nearest node within 3 km.
+5. Exact shortest times (scipy Dijkstra) are compressed into: a local table (each access node to the main node of
+   the 5 x 5 surrounding cells, u8 in 16 s units), and mean seconds per straight meter per zone pair for longer
+   trips: 2 km zones (window +-3 zones, from a 1 hour limited Dijkstra of all 134k candidate nodes), 4 km zones
+   (window +-6) and 16 km zones (all pairs), both from full Dijkstra of one source per 4 km zone (6837), u8 log
+   scale. Islands (no road link): ferry estimate 30 min + line route at 30 km/h (ASSUMED).
+6. Subway: station graph per line (OSM links plus the Euclidean minimum spanning tree of each line's stations,
+   because the OSM links have gaps), 32 km/h commercial speed, track 1.15 x straight, 30 s dwell, 3 min wait,
+   4 min transfer, 1 min vertical access per end (all ASSUMED); all 307 x 306 station times (u16 s) and the 3
+   nearest stations within 2 km of every 250 m cell. Trip = min over the 3 x 3 station pairs of walk + ride + walk.
+
+Run time (`travel.py`): access node of both ends (one gather each), access time (straight x 1.25 at the local
+street speed), local table when the cells are within 2, else node distance x zone ratio (2 km, 4 km, 16 km,
+first with data), plus the 480 s overhead; the trip takes the faster of road and subway, walks (line route under
+1.5 km) are unchanged, and subway trips are not slowed by road congestion. Only gathers, + - * /, sqrt, floor,
+min, max, so the event driven engine equals the closed form on numpy, torch CPU and CUDA (tested); the lookup runs
+outside the compiled `make_plan` (trip durations were already computed outside it). torch's float64 sqrt on the
+CPU is not correctly rounded, so durations can differ from numpy in the last bit (as with the line model); modes
+and table entries agree exactly.
+
+Measured 2026-12-11 (same machine as above, GPU shared):
+
+| | value |
+|---|---|
+| build (8 processes, `build_travel.py`) | 5.0 to 5.5 min wall, 35 CPU min, 5.7 GB peak RSS; byte identical on rebuild (also with 7 processes) |
+| file `data/travel_korea.npz` | 5.15 MB (local table 1.9, zone ratios 1.9, nodes 0.7, sub cell grid 0.4, subway 0.2) |
+| numpy, 1M agents, one game day (60 s ticks) | line 4.3 s, table 6.8 s; init 2.3 s / 9.6 s; peak RSS 756 / 839 MB |
+| CUDA, 10M agents, one game day | synced 2.77 s / 3.12 s, no sync 1.07 s / 1.44 s; init 0.8 s / 2.4 s; peak VRAM 2823 / 2850 MB |
+
+Accuracy of the compression (1500 synthetic commutes, table road time vs exact Dijkstra on the node graph between
+the same access nodes, absolute log error): p50 0.06, p90 0.20 (line model against the same exact times: p50
+0.28, p90 0.67); by distance 0 to 3 km p50 0.01 / p90 0.14, 3 to 8 km 0.06 / 0.21, 8 to 20 km 0.07 / 0.21, 20 to
+70 km 0.06 / 0.19; bias under 2 percent. This measures the table, not reality: the node graph itself is ESTIMATED.
+
+Spot checks (minutes door to door: line model, road, subway, chosen trip; no congestion):
+
+| from | to | km | line | road | subway | trip |
+|---|---|---:|---:|---:|---:|---:|
+| Seoul City Hall | Gangnam station | 8.8 | 35 | 38 | 43 | 38 |
+| Jamsil | Konkuk Univ. (across the Han) | 4.1 | 21 | 23 | 18 | 18 |
+| Seoul City Hall | Yeouido (across the Han) | 6.5 | 28 | 29 | 36 | 29 |
+| Nowon | Guro | 23.1 | 80 | 61 | 103 | 61 |
+| Gimpo Wolgot | Paju Gyoha (estuary, no bridge) | 4.0 | 20 | 77 | - | 77 |
+| Gangnam | Bundang | 15.1 | 55 | 41 | - | 41 |
+| Seoul City Hall | Suwon | 33.4 | 111 | 71 | - | 71 |
+| Seoul City Hall | Daejeon | 139.6 | 440 | 169 | - | 169 |
+| Seoul City Hall | Busan | 327.3 | 1021 | 351 | - | 351 |
+| Seoul City Hall | Jeju (no road) | 452.9 | 1410 | ferry | - | 1212 |
+
+Limits: positions still move on the straight line; one mode choice rule (faster of road and subway) for everyone,
+no car ownership, no buses, no rail outside Seoul (subway data covers the 307 Seoul stations; lines leaving Seoul
+end at the city limit), no KTX; long trips are 10 to 20 percent slower than typical off peak driving (Daejeon 2 h
+50 min door to door against about 2 h) because access is at cell centroids and expressway speeds blend with
+density; the node graph ignores one way streets and turn costs; within a 1 km cell travel is straight to the node
+centroid; the local table uses the destination cell's main node (a destination sub cell with its own node
+across a river takes the larger of both directions); the subway graph fills link gaps with a spanning tree
+(wrong where a line has a loop or branches); every speed, wait and penalty above is an assumption to calibrate
+against TOPIS speeds and the household travel survey.
+
 ## Known limitations
 
-- Straight line trips (detour factor 1.3), no road or transit network; positions on a trip are not on roads.
+- By default trips are straight line (detour factor 1.3). With `travel="table"` durations come from the road
+  network and the Seoul subway (see "Travel times"), but positions on a trip are still interpolated on the straight
+  line (not on roads), and mode choice is the faster of road and subway for everyone (no car ownership, no bus).
 - Congestion is a cell level BPR proxy with assumed capacity; no links, no transit crowding.
 - Schedules are rule based assumptions (no fit to the Time Use Survey yet); no night shift agents (everyone is
   home at some point every night), no multi day travel, no household coupling.
@@ -240,7 +581,7 @@ Calibration hooks for real data:
   cells hold 15 percent of the residents, so dense low rise areas are somewhat under weighted.
 - The tile index is rebuilt for each push (a global sort); fine at 10M agents on a GPU, but a per tile
   incremental index would be needed for many concurrent snapshot times.
-- One process, one GPU; no persistence (state is regenerated from seeds plus the clock, which is the point of the
+- One engine process, one GPU; one relay process saturates one CPU core at about 2000 busy clients; no persistence (state is regenerated from seeds plus the clock, which is the point of the
   closed form, but L1 changes such as relationships are out of scope here).
 - On the shared development GPU a synced tick is dominated by the sync wait (see the sync probe); the work per
   tick itself is about 0.1 ms. Window refills are not spread over ticks, so they set the p99.
@@ -253,25 +594,41 @@ Calibration hooks for real data:
   matrix for `population.build(..., od=...)` instead of the gravity model.
 - Seoul living population (OA-15439, already used for the Seoul weights): validation of presence by gu and hour.
 - Time Use Survey and household travel survey: departure and duration distributions of the archetype table.
-- Road speeds (for example TOPIS) for the congestion capacity and the BPR parameters.
+- Road speeds (for example TOPIS) for the congestion capacity and the BPR parameters, and for
+  `roadgraph.SPEED_KMH` of the travel table.
 
 ## Files
 
 | File | What |
 |---|---|
 | `backend.py` | numpy / torch shim, portable 32 bit hashing |
-| `clock.py` | world clock (UTC ms to game day, hour, weekday) |
+| `clock.py` | world clock (UTC ms to game day, hour, weekday; optional calendar date) |
 | `regions.py` | regions, coordinate frame, capacity split of region totals, CSV calibration hooks |
 | `capacity.py`, `build_capacity.py` | 1 km residential and non residential capacity from repo buildings and land cover |
 | `data/capacity_1km.npz` | baked cell table (estimated) |
 | `population.py` | synthetic population (homes, workplaces, schools in capacity cells) |
 | `archetypes.py` | archetype table, rule brain, optional LLM brain |
-| `plans.py` | closed form plans, brute force `state_at` |
+| `schedule.py` | day calendar with regional (sido) overrides of weather and events (replace or merge) |
+| `calendar_kr.py` | real calendar: Korean public holidays 2026 to 2028, school vacations (estimated), festivals by sido (approximate), daylight; fills a `DaySchedule` |
+| `plans.py` | closed form plans, brute force `state_at` (national or per region group tables) |
 | `engine.py` | event driven engine |
 | `traffic.py` | meso traffic coupling |
+| `travel.py` | optional travel time table lookup (road network and Seoul subway), `Engine(travel="table")` |
+| `roadgraph.py`, `build_travel.py` | offline build of the travel time table (scipy) |
+| `data/travel_korea.npz` | baked travel time table (estimated speeds; ODbL-1.0 derived data, KOGL Type 1) |
 | `tiles.py` | wire format, tile index, encode and decode |
-| `server.py`, `bake_static.py` | WebSocket server, static CDN bake |
-| `bench.py` | benchmark |
+| `server.py`, `run_server.py` | live tile server (engine thread + fan-out), CLI |
+| `talk.py` | facts about one agent on request (`{"agent": id}`): region, plan of the day, day context |
+| `fanout.py` | client sockets, subscriptions, per client coalescing outbox (server and relay) |
+| `relay.py` | fan-out relay, one upstream subscription per tile, tile cache |
+| `loadtest.py` | multi process load test (engine, relay, simulated clients) |
+| `llm_local.py` | local transformers backend for `LLMArchetypeBrain`, example cache generator |
+| `data/llm_archetypes_example.json` | GENERATED example LLM cache (3 contexts x 48 archetypes) |
+| `bake_static.py` | static CDN bake |
+| `bench.py` | benchmark (`--regional`: 17 sido tables, Busan festival, Gangwon rain) |
 | `client/nationsim-feed.js` | reference JS client (decode, lerp, `start()` feed) |
 | `client/test-decode.mjs`, `client/fixture-*` | cross language test and fixture |
+| `client/test-ident.mjs`, `tests/fixture_ident.py`, `tests/test_ident.py` | identity block, `agent(id)`, npc-sim naming |
+| `client/test-two-players.mjs` | step 3: engine + relay subprocesses, two feed clients see the same NPCs |
+| `client/test-talk.mjs`, `tests/test_talk.py` | step 4: `{"agent": id}` through the relay, `ask(id)`, `nsTalk(id)` |
 | `tests/` | pytest suite |

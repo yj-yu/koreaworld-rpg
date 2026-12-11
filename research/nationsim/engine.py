@@ -34,9 +34,11 @@ import numpy as np
 from .archetypes import ArchetypeBrain, Context, weather_for_day
 from .backend import Backend
 from .clock import WorldClock
+from .schedule import DaySchedule
 from .plans import (DAY, HOME, MIN_STAY, TRANSIT, WALK_MAX_M, DETOUR, compiled_make_plan, lerp_position, make_plan,
                     q, state_at, trip_duration)
 from .traffic import Traffic
+from .travel import resolve as resolve_travel
 
 STATE_FIELDS = {"fx": "f32", "fz": "f32", "tx": "f32", "tz": "f32", "t0": "f32", "t1": "f32",
                 "act": "u8", "dest": "u8", "seg": "u8", "day": "i32"}
@@ -60,15 +62,33 @@ class Engine:
     def __init__(self, pop, B: Backend | None = None, brain: ArchetypeBrain | None = None,
                  clock: WorldClock | None = None, t_start: float = 0.0, traffic: Traffic | None = None,
                  window_s: float = 3600.0, traffic_every_s: float = 300.0, init_chunk: int = 1_000_000,
-                 weather_seed: int | None = None, batch: int | None = None, compile: bool | None = None):
+                 weather_seed: int | None = None, batch: int | None = None, compile: bool | None = None,
+                 schedule: DaySchedule | None = None, travel=None):
         self.B = B or Backend("auto")
+        self.travel = resolve_travel(travel)   # None: straight line trips (default); TravelTable: travel.py
         self.pop_host = pop
         self.pop = pop.to(self.B)
         self.n = pop.n
         self.brain = brain or ArchetypeBrain()
-        self.clock = clock or WorldClock()
+        # a schedule filled from a calendar (calendar_kr) fixes the date of game day 0: the default clock follows
+        # it so weekdays match the dates; an explicit clock with another origin_date is an error
+        sdate = getattr(schedule, "origin_date", "") if schedule is not None else ""
+        if clock is None:
+            clock = WorldClock(origin_date=sdate)
+        elif sdate and clock.origin_date != sdate:
+            raise ValueError(f"clock.origin_date {clock.origin_date!r} differs from schedule.origin_date {sdate!r}")
+        self.clock = clock
         self.weather_seed = pop.seed if weather_seed is None else weather_seed
         self.traffic = traffic
+        # regional contexts: with a schedule of G > 1 groups the day table is [G, K, P] and each agent reads the
+        # row (group of its home region, archetype); without one (or G == 1) the table stays national [K, P]
+        self.schedule = schedule
+        self.G = schedule.n_groups if schedule is not None else 1
+        self._sched_version = schedule.version if schedule is not None else 0
+        if self.G > 1:
+            if schedule.region_group is not None and int(pop.region.max(initial=0)) >= len(schedule.region_group):
+                raise ValueError("schedule.region_group does not cover the population's region ids")
+            self.pop.rgroup = self.B.asarray(schedule.agent_groups(pop.region))
         self.window_s = window_s
         self.traffic_every_s = traffic_every_s
         self._tables: dict[int, object] = {}
@@ -114,7 +134,7 @@ class Engine:
             n = 1 << 18
             ids = B.arange(n) % self.n
             days = B.cast(ids % 2, "i64")
-            table, tidx = self._tables_for(days)
+            table, tidx = self._tables_for(days, ids)
             for t in (ids, days, tidx):
                 mark(t, 0)
             f(B, pp, ids, days, table, tidx)
@@ -125,26 +145,55 @@ class Engine:
             self._make_plan, self._plan_pop = make_plan, self.pop
 
     # tables ---------------------------------------------------------------------------------------
-    def context(self, day: int) -> Context:
+    def _base_context(self, day: int) -> Context:
         return Context(self.clock.weekday_of_day(day), weather_for_day(self.weather_seed, day))
 
+    def context(self, day: int) -> Context:
+        """National context of a plan day (schedule national overrides applied)."""
+        base = self._base_context(day)
+        return base if self.schedule is None else self.schedule.national_context(day, base)
+
+    def contexts(self, day: int) -> list[Context]:
+        """Context per region group (one entry without a schedule)."""
+        if self.schedule is None:
+            return [self.context(day)]
+        return self.schedule.contexts(day, self._base_context(day))
+
+    def _check_schedule(self):
+        if self.schedule is not None and self.schedule.version != self._sched_version:
+            self._sched_version = self.schedule.version
+            self._tables, self._stack = {}, {}
+
     def table(self, day: int):
+        """Archetype table of a plan day: [K, P] (national), or [G, K, P] with a regional schedule (G > 1)."""
+        self._check_schedule()
         t = self._tables.get(day)
         if t is None:
-            t = self.B.asarray(self.brain.table(self.context(day)))
+            if self.G == 1:
+                t = self.brain.table(self.context(day))
+            else:
+                t = np.stack([self.brain.table(c) for c in self.contexts(day)])
+            t = self.B.asarray(t)
             self._tables[day] = t
         return t
 
-    def _tables_for(self, days):
+    def _tables_for(self, days, ids):
         """Day tables stacked for plan days around the current time, indexed per agent without a host sync.
-        Due agents always have plan days in [dc - 1, dc + 2] with dc the current day (see module notes)."""
+        Due agents always have plan days in [dc - 1, dc + 2] with dc the current day (see module notes).
+        Regional: the stack is [4 * G, K, P] (day major) and the index is day slot * G + group of the agent, so
+        make_plan still reads its row with one gather table[idx, arch]."""
         B = self.B
+        self._check_schedule()
         dc = int(np.floor(self.now / DAY))
         st = self._stack.get(dc)
         if st is None:
-            st = B.asarray(np.stack([B.to_numpy(self.table(d)) for d in range(dc - 1, dc + 3)]))
+            st = np.stack([B.to_numpy(self.table(d)) for d in range(dc - 1, dc + 3)])
+            st = B.asarray(st.reshape((-1,) + st.shape[-2:]))
             self._stack = {dc: st}
-        return st, B.clip(days - (dc - 1), 0, 3)
+        slot = B.clip(days - (dc - 1), 0, 3)
+        if self.G == 1:
+            return st, slot
+        return st, slot * self.G + B.cast(self.pop.rgroup[ids], "i64")
 
     # state ----------------------------------------------------------------------------------------
     def _init_state(self, chunk: int):
@@ -152,7 +201,7 @@ class Engine:
         self.s = {k: B.zeros(self.n, dt) for k, dt in STATE_FIELDS.items()}
         for a in range(0, self.n, chunk):
             ids = B.arange(min(chunk, self.n - a)) + a
-            st = state_at(B, self.pop, ids, self.now, self.table)
+            st = state_at(B, self.pop, ids, self.now, self.table, self.travel)
             self._write(ids, st)
 
     def _write(self, ids, st):
@@ -203,8 +252,9 @@ class Engine:
         rows = B.arange(n)
         # one plan evaluation for the current and the next plan day (halves kernel launches)
         both = B.cat([day, day + 1])
-        table, tidx = self._tables_for(both)
-        pp = self._make_plan(B, self._plan_pop, B.cat([ids, ids]), both, table, tidx)
+        both_ids = B.cat([ids, ids])
+        table, tidx = self._tables_for(both, both_ids)
+        pp = self._make_plan(B, self._plan_pop, both_ids, both, table, tidx)
         p = {k: v[:n] for k, v in pp.items()}
         pr = {k: v[n:] for k, v in pp.items()}
         m = p["m"]
@@ -214,7 +264,7 @@ class Engine:
         # stay j ended -> trip j
         fx, fz = p["x"][rows, j], p["z"][rows, j]
         nx, nz = p["x"][rows, jn], p["z"][rows, jn]
-        dur, walk = trip_duration(B, fx, fz, nx, nz, p["speed"])
+        dur, walk = trip_duration(B, fx, fz, nx, nz, p["speed"], self.travel)
         if self.traffic is not None:
             dur = dur * B.where(walk, 1.0, self.traffic.multiplier(fx, fz, nx, nz))
         trip_t1 = q(B, tend + dur)
@@ -359,4 +409,4 @@ class Engine:
     @property
     def state_bytes_per_agent(self) -> int:
         return sum(np.dtype({"f32": np.float32, "u8": np.uint8, "i32": np.int32}[d]).itemsize
-                   for d in STATE_FIELDS.values()) + self.pop_host.bytes_per_agent
+                   for d in STATE_FIELDS.values()) + self.pop_host.bytes_per_agent + (1 if self.G > 1 else 0)

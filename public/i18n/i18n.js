@@ -15,22 +15,36 @@
   const attrOrig = new Map(); // Element -> { attr: Korean source }
   let obs = null, on = false, dictP = null, adds = 0;
   const sq = s => s.replace(/\s+/g, ' ').trim();
+  const NUM = /^\s*[\d,.%+\-\u2212]*\s*$/;
+  const NUMU = '시분초세년월일명개회위곳층번주배'; // a slot right before one of these is a number
+  const BIG = { 천: 1e3, 만: 1e4, 억: 1e8, 조: 1e12 };
+  // 12.3만 -> 123,000, 3.5억 -> 350 million, 727.9조 -> 727.9 trillion
+  const big = (c, k) => {
+    const t = String(c).trim(), v = parseFloat(t.replace(/,/g, '')) * k;
+    if (!t) return '';
+    if (!isFinite(v) || !/^[\d,.]+$/.test(t)) return part(c);
+    const f = (x, w) => (Math.round(x * 10) / 10).toLocaleString('en-US') + ' ' + w;
+    return v >= 1e12 ? f(v / 1e12, 'trillion') : v >= 1e9 ? f(v / 1e9, 'billion') : v >= 1e6 ? f(v / 1e6, 'million') : Math.round(v).toLocaleString('en-US');
+  };
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   function compile(d) {
     for (const k of Object.keys(d)) {
       const key = sq(k), v = d[k];
       if (!/\{\w+\}/.test(key)) { exact.set(key, v); continue; }
-      const names = [], lits = [];
-      const re = key.split(/(\{\w+\})/).map(p => {
+      const names = [], lits = [], mult = {};
+      const bits = key.split(/(\{\w+\})/);
+      const re = bits.map((p, i) => {
         const m = /^\{(\w+)\}$/.exec(p);
-        if (m) { names.push(m[1]); return '([\\s\\S]*?)'; }
+        if (m) { names.push(m[1]); const nx = (bits[i + 1] || '')[0]; const u = BIG[nx] || (NUMU.includes(nx) && -1); if (u) mult[m[1]] = u; return '([\\s\\S]*?)'; }
         if (p) lits.push(p);
         return esc(p);
       }).join('');
       const lit = lits.reduce((a, b) => (b.length > a.length ? b : a), '');
       if (!HAN.test(lits.join(''))) continue; // a pattern with no Korean anchor would match anything
-      pats.push({ re: new RegExp('^' + re + '$'), names, v, lit, n: lits.join('').length });
+      // Short one-slot keys such as "{0}명" only take a number or one word, so they can't swallow a sentence.
+      const strict = names.length === 1 && lits.join('').replace(/\s/g, '').length <= 2;
+      pats.push({ re: new RegExp('^' + re + '$'), names, mult, strict, v, lit, n: lits.join('').length });
     }
     pats.sort((a, b) => b.n - a.n);
   }
@@ -42,27 +56,48 @@
       if (!s.includes(p.lit)) continue;
       const m = p.re.exec(s);
       if (!m) continue;
+      if (m.slice(1).some((c, i) => (p.mult[p.names[i]] && !NUM.test(c)) || (p.strict && /\S\s+\S/.test(c.trim()) && !NUM.test(c)))) continue;
       let v = p.v;
-      p.names.forEach((n, i) => { v = v.split('{' + n + '}').join(part(m[i + 1])); });
-      return v;
+      p.names.forEach((n, i) => { const c = m[i + 1]; v = v.split('{' + n + '}').join(p.mult[n] > 0 ? big(c, p.mult[n]) : part(c)); });
+      return v.replace(/ {2,}/g, ' ').replace(/ ([,.)])/g, '$1').trim();
     }
     return null;
   }
   // Numbers with Korean units that UI code glues together ("3,000원", "5분", "12초").
   const units = s => s
+    .replace(/(\d[\d,.]*)\s?(조|억|만|천)(\s?원)?(?=\s?(?:명|개|가구|곳|건|쌍)|$|[\s),.])/g, (_, n, u, w) => big(n, BIG[u]) + (w ? ' won' : ''))
     .replace(/(\d[\d,.]*)\s?원/g, '$1 won')
+    .replace(/(\d[\d,.]*)\s?명(?![가-힣])/g, '$1 people')
+    .replace(/(\d[\d,.]*)\s?가구(?![가-힣])/g, '$1 households')
+    .replace(/(\d[\d,.]*)\s?곳(?![가-힣])/g, '$1 places')
+    .replace(/(\d[\d,.]*)\s?(개|건)(?![가-힣])/g, '$1')
+    .replace(/(\d[\d,.]*)\s?쌍(?![가-힣])/g, '$1 couples')
+    .replace(/(\d[\d,.]*)\s?위(?![가-힣])/g, '#$1')
+    .replace(/\b(\d{4})년(?![가-힣])/g, '$1')
     .replace(/(\d[\d,.]*)\s?분(?![가-힣])/g, '$1 min')
     .replace(/(\d[\d,.]*)\s?초(?![가-힣])/g, '$1s')
     .replace(/(\d[\d,.]*)\s?층(?![가-힣])/g, 'floor $1')
     .replace(/(\d+)\s?호선/g, 'Line $1');
   // Try the whole text, then with number units, then without a leading emoji or symbol prefix.
+  // Look up a piece, also after dropping a leading number ("15° ") or emoji/symbol prefix ("🚦 ").
+  const PRE = [/^([\d.,°%-]+\s+)([\s\S]+)$/u, /^([\d.,°%-]*\s*[^\p{L}\p{N}"'(\[{<]+)([\s\S]+)$/u];
+  function piece(k) {
+    let r = look(k);
+    if (r != null) return r;
+    for (const re of PRE) { const m = re.exec(k); if (m && (r = look(m[2])) != null) return m[1] + r; }
+    return null;
+  }
+  // Try the whole text, then with number units, then each comma separated part on its own
+  // (place names in between stay Korean).
   function find(t) {
-    let r = look(t);
+    let r = piece(t);
     if (r != null) return r;
     const u = units(t);
-    if (u !== t && (r = look(u)) != null) return r;
-    const m = /^([^\p{L}\p{N}"'(\[{<]+)([\s\S]+)$/u.exec(u);
-    if (m && (r = look(m[2])) != null) return m[1] + r;
+    if (u !== t && (r = piece(u)) != null) return r;
+    if (u.includes(', ')) {
+      const ps = u.split(', ').map(sq), out = ps.map(x => piece(x) ?? x);
+      if (out.some((x, i) => x !== ps[i])) return out.join(', ');
+    }
     return u !== t ? u : null;
   }
   function tr(s) {
@@ -114,7 +149,7 @@
     }
   }
   function load() {
-    return (dictP ||= fetch(new URL('i18n/en.json', document.baseURI)).then(r => { if (!r.ok) throw new Error('en.json ' + r.status); return r.json(); }).then(compile));
+    return (dictP ||= (window.__i18nDict || fetch(new URL('i18n/en.json', document.baseURI))).then(r => { if (!r.ok) throw new Error('en.json ' + r.status); return r.json(); }).then(compile));
   }
   async function enable() {
     if (on) return;

@@ -26,6 +26,11 @@ Project page, regenerated automatically with each major update:
 https://yj-yu.github.io/koreaworld-rpg/project/
 (screenshots, social simulation results, data sources, BibTeX)
 
+Play on Hugging Face: https://huggingface.co/spaces/yj2218/ko-op
+
+Research dataset on Hugging Face (synthetic citizens, simulation outputs, agent benchmark):
+https://huggingface.co/datasets/yj2218/koop-research
+
 ## Run it
 
 No API keys needed.
@@ -45,52 +50,16 @@ Press the `Contribute (O)` button at the top of the game screen to report someth
 |---|---|---|
 | Report in game | Anyone | Enter a facade color and sign under `O` and send it as a GitHub issue |
 | One JSON file | Locals, first time contributors | Add one file to [`contributions/`](contributions/README.md) from a map link |
-| Campuses and 3D models | Students, Blender users | Register `public/zones/<id>.json` or a CC0 `.glb` (1.5 MB or less) |
+| Campuses and 3D models | Students, Blender users | Add a `.glb` prop, landmark or zone with one manifest, see the [asset guide](docs/CONTRIBUTING-ASSETS.md) |
 | Engine and citizens | WebGL, frontend, AI researchers | Landmarks, streaming performance, Korean speaking citizen simulation |
 
-Adding a local spot from a KakaoMap or Naver Map link:
-
-```bash
-npm run contrib:new -- --type place --id daejeon-sungsimdang --name "대전 성심당 본점" \
-  --url "https://map.kakao.com/link/map/성심당,36.32766,127.42728" \
-  --wall "#b86b43" --style brick --sign "성심당 본점" --contributor your-github-id
-
-npm run contrib:build   # build public/data/community.json
-npm run contrib:check   # check coordinates, format, personal info, license
-```
+Adding a 3D model or texture: follow the [asset contribution guide](docs/CONTRIBUTING-ASSETS.md) (spec, budgets, licenses, `npm run assets:check`, or skip git entirely with the [upload page](https://yj-yu.github.io/koreaworld-rpg/contribute/)). Reusable tools are listed in [tools/README.md](tools/README.md).
 
 ## Controls
 
 - Moving and driving: `WASD` move, `Shift` run, `Space` jump, `C` descend, `F` get in a car, `B` ride a bus, `V` garage, `G` fly and enter the subway, `P` parachute, `K` avatar
 - Map and search: `/` or `Ctrl+K` to search places, Korean initials or map URLs, `M` big map
-- Other: `E` talk to citizens, `N` citizen dashboard, `O` contribute, `J` quests, `Y` racing, `T` time of day, `X` building X-ray, `Q` quality, `F3` performance info
-
-## Structure
-
-| Part | Files | What it does |
-|---|---|---|
-| Chunk format | `src/chunk-format.js` | 500 m city chunks, 1 km detailed terrain, 2 km nationwide terrain, far skyline |
-| Geometry worker | `src/chunk-worker.js` | Builds buildings, roads, sidewalks and trees off the main thread |
-| Streaming | `src/streamer.js`, `src/korea-stream.js` | Joins Seoul chunks and nationwide terrain without seams |
-| Signs | `src/signs.js` | Draws Korean shop signs in one draw call per chunk |
-| Campuses | `src/zones.js` | Loads university campuses and community `.glb` files as you get close |
-| Landmarks and the Han | `src/landmarks/`, `src/hanriver.js` | About 230 landmarks, 27 Han River bridges, river water |
-| Citizens | `src/npc/` | Citizens shaped by each district's population traits, with Korean dialogue |
-| Social simulation | `research/seoulsim/` | Headless simulation that scales to Seoul's population (published results use a 200k sample): households, work and school, daily routines, meetings and social networks, needs driven behavior, GPU LLM hookup. Compared with 2025 living population data ([method](docs/research/SEOULSIM-ODD.md), [results](docs/research/RESULTS.md)) |
-| English UI | `public/i18n/` | Optional English UI text, loaded only when picked (`en.json` holds the strings) |
-| Community | `src/community.js`, `scripts/contrib.mjs` | Collects reports from `contributions/` into the game |
-
-## Checks
-
-```bash
-npm run contrib:check          # check contribution files
-npm run test:oss               # contribution pipeline and data contract tests
-npm run perf:quick             # production build and transfer budget
-npm run perf                   # frame and memory budget in a browser
-node tests/korea-stream.mjs    # seams between nationwide terrain and Seoul
-node tests/npc-sim.mjs         # citizen dialogue and placement
-npm run sim -- --agents 200000 --days 7 --seeds 1,2,3   # run and export the social simulation
-```
+- Other: `E` talk to citizens, `N` citizen dashboard, `O` contribute, `J` quests, `Y` racing, `T` time of day, `Shift+T` digital twin, `X` building X-ray, `Q` quality, `F3` performance info
 
 ## Citing
 
@@ -116,7 +85,7 @@ If you also use the map and terrain data, please credit the original providers l
 - Maps, terrain, 3D assets: see [docs/ASSETS.md](docs/ASSETS.md)
   - Maps, buildings, roads: © OpenStreetMap contributors (ODbL-1.0), Overture Maps Foundation (ODbL-1.0), OpenFreeMap
   - Elevation: AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1)
-  - Land cover: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project), baked by `scripts/build-korea-landcover.py` into 40 m, 16 km tiles (`public/korea/lc_*.bin`) and used for shore sand, farmland, bare ground and wetland colors. Seoul terrain tiles get park grass, urban forest and farmland painted from the 10 m source by `scripts/paint-worldcover-seoul.py` (roads, buildings and park props excluded)
+  - Land cover: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project)
   - Materials and characters: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
   - Citizen population traits: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0)
   - Places and facilities: Overture Maps places and base themes (CDLA-Permissive-2.0, ODbL-1.0 for parts derived from OSM)
@@ -153,6 +122,11 @@ AI 프로젝트 소개 페이지, 주요 업데이트 마다 자동으로 생성
 https://yj-yu.github.io/koreaworld-rpg/project/ 
 (스크린샷, 사회 시뮬레이션 결과, 데이터 출처, BibTeX)
 
+허깅페이스에서 플레이: https://huggingface.co/spaces/yj2218/ko-op
+
+허깅페이스 연구 데이터셋 (합성 시민, 시뮬레이션 결과, 에이전트 벤치마크):
+https://huggingface.co/datasets/yj2218/koop-research
+
 ## 바로 실행하기
 
 API 키 없이 실행됩니다.
@@ -172,52 +146,16 @@ npm run dev            # http://localhost:5199
 |---|---|---|
 | 게임 안에서 제보 | 누구나 | `O` 버튼에서 외벽 색과 간판을 입력하고 GitHub 이슈로 보내기 |
 | JSON 파일 하나 | 동네 주민, 처음 기여하는 개발자 | 지도 링크로 [`contributions/`](contributions/README.md)에 파일 하나 추가 |
-| 캠퍼스와 3D 모델 | 대학생, Blender 사용자 | `public/zones/<id>.json` 또는 CC0 `.glb`(1.5 MB 이하) 등록 |
+| 캠퍼스와 3D 모델 | 대학생, Blender 사용자 | 매니페스트 하나와 `.glb` 소품, 랜드마크, 구역 추가, [에셋 기여 안내](docs/CONTRIBUTING-ASSETS.md#한국어) 참고 |
 | 엔진과 시민 | WebGL, 프론트엔드, AI 연구자 | 랜드마크, 스트리밍 성능, 한국어로 말하는 시민 시뮬레이션 |
 
-카카오맵이나 네이버 지도 링크 하나로 동네 명소를 추가하는 예시입니다.
-
-```bash
-npm run contrib:new -- --type place --id daejeon-sungsimdang --name "대전 성심당 본점" \
-  --url "https://map.kakao.com/link/map/성심당,36.32766,127.42728" \
-  --wall "#b86b43" --style brick --sign "성심당 본점" --contributor 본인깃허브ID
-
-npm run contrib:build   # public/data/community.json 만들기
-npm run contrib:check   # 좌표, 형식, 개인정보, 라이선스 확인
-```
+3D 모델이나 텍스처는 [에셋 기여 안내](docs/CONTRIBUTING-ASSETS.md#한국어)를 따릅니다 (규격, 예산, 라이선스, `npm run assets:check`, git 없이 [업로드 페이지](https://yj-yu.github.io/koreaworld-rpg/contribute/)로 보내도 됩니다). 다시 쓸 수 있는 도구 목록은 [tools/README.md](tools/README.md)에 있습니다.
 
 ## 조작법
 
 - 이동과 주행: `WASD` 이동, `Shift` 달리기, `Space` 점프, `C` 하강, `F` 차 타기, `B` 버스 타기, `V` 차고, `G` 비행과 지하철 출입, `P` 낙하산, `K` 아바타
 - 지도와 검색: `/` 또는 `Ctrl+K`로 장소, 초성, 지도 URL 검색, `M` 큰 지도
-- 그 밖에: `E` 시민과 대화, `N` 시민 상황판, `O` 참여하기, `J` 퀘스트, `Y` 레이싱, `T` 시간대, `X` 건물 투명화, `Q` 화질, `F3` 성능 정보
-
-## 구조
-
-| 부분 | 파일 | 하는 일 |
-|---|---|---|
-| 청크 형식 | `src/chunk-format.js` | 500m 도시 청크, 1km 정밀 지형, 2km 전국 지형, 원경 스카이라인 |
-| 지오메트리 워커 | `src/chunk-worker.js` | 건물, 도로, 인도, 나무를 메인 스레드 밖에서 생성 |
-| 스트리밍 | `src/streamer.js`, `src/korea-stream.js` | 서울 청크와 전국 지형을 경계 없이 이어 붙이기 |
-| 간판 | `src/signs.js` | 한글 간판을 청크마다 한 번의 드로우 콜로 그리기 |
-| 캠퍼스 | `src/zones.js` | 대학 캠퍼스와 커뮤니티 `.glb`를 가까이 갈 때 불러오기 |
-| 랜드마크와 한강 | `src/landmarks/`, `src/hanriver.js` | 랜드마크 230여 곳과 한강 다리 27개, 한강 물결 |
-| 시민 | `src/npc/` | 자치구별 인구 특성을 반영한 시민과 한국어 대화 |
-| 사회 시뮬레이션 | `research/seoulsim/` | 서울 인구 규모까지 늘릴 수 있는 헤드리스 시뮬레이션(공개 결과는 20만 명 표본): 가구, 직장과 학교, 하루 일과, 만남과 관계망, 욕구 기반 자율 행동, GPU LLM 연동. 2025 생활인구와 비교 ([방법](docs/research/SEOULSIM-ODD.md), [결과](docs/research/RESULTS.md)) |
-| 영어 화면 | `public/i18n/` | 고를 때만 받는 영어 화면 문구 (`en.json`에 문구 모음) |
-| 커뮤니티 | `src/community.js`, `scripts/contrib.mjs` | `contributions/`의 제보를 모아 게임에 반영 |
-
-## 검사
-
-```bash
-npm run contrib:check          # 기여 파일 검사
-npm run test:oss               # 기여 파이프라인과 데이터 계약 테스트
-npm run perf:quick             # 프로덕션 빌드와 전송량 예산 확인
-npm run perf                   # 브라우저에서 프레임과 메모리 예산 확인
-node tests/korea-stream.mjs    # 전국 지형과 서울 경계 이음새
-node tests/npc-sim.mjs         # 시민 대화와 배치
-npm run sim -- --agents 200000 --days 7 --seeds 1,2,3   # 사회 시뮬레이션 실행과 내보내기
-```
+- 그 밖에: `E` 시민과 대화, `N` 시민 상황판, `O` 참여하기, `J` 퀘스트, `Y` 레이싱, `T` 시간대, `Shift+T` 디지털 트윈, `X` 건물 투명화, `Q` 화질, `F3` 성능 정보
 
 ## 인용하기
 
@@ -243,7 +181,7 @@ npm run sim -- --agents 200000 --days 7 --seeds 1,2,3   # 사회 시뮬레이션
 - 지도, 지형, 3D 에셋: 자세한 내용은 [docs/ASSETS.md](docs/ASSETS.md)
   - 지도, 건물, 도로: © OpenStreetMap contributors (ODbL-1.0), Overture Maps Foundation (ODbL-1.0), OpenFreeMap
   - 지형 고도: AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1)
-  - 토지 피복: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project), `scripts/build-korea-landcover.py`로 40m, 16km 타일(`public/korea/lc_*.bin`)로 구움. 해안 모래, 농경지, 맨땅, 습지 색 배정에 사용. 서울 지형 타일은 `scripts/paint-worldcover-seoul.py`로 10m 원본에서 공원 잔디, 도심 숲, 농경지를 칠함 (도로, 건물, 공원 소품 주변 제외)
+  - 토지 피복: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project)
   - 재질과 캐릭터: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
   - 시민 인구 특성: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0)
   - 장소, 시설: Overture Maps places와 base 테마 (CDLA-Permissive-2.0, OSM 유래 부분은 ODbL-1.0)

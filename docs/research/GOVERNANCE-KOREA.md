@@ -9,7 +9,7 @@ the detailed model with simulated citizens ([GOVERNANCE.md](GOVERNANCE.md)); thi
 
 ## Inputs
 
-- 시군구 인구 면적: 행정안전부 주민등록 인구 2025-10-31 (2026-07-01 행정구역, 위키백과 대한민국의 기초자치단체 목록에서 수치만 옮김), 좌표 Wikidata (CC0)
+- 시군구 인구 면적: 위키백과 대한민국의 기초자치단체 목록 (행정안전부 주민등록 인구 2025-10-31, 2026-07-01 행정구역), 좌표 Wikidata
 - 시설: Overture Maps places 2026-11-18.0 (경찰, 소방, 병원, 보건소, 학교, 주민센터 읍면사무소, 시군구청, 도서관 15,654곳)
 - 중앙정부 총지출: 2026년 예산 727.9조원 (2025-12-02 국회 통과 보도)
 - 지방 이전 재원(지방교부세, 국고보조금 등) 비중 36%는 모형 가정. Sector split of the national budget (보건 복지 고용 34%, 의료 인프라 4%, 교육 14%, 공공질서 안전 4%, 교통 SOC 4%, 일반 지방행정 18%, 국방 외교 10%, 산업 R&D 12%) is a game assumption.

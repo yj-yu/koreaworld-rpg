@@ -64,22 +64,28 @@ export function placeBusStops({ anchors, roads, cx, cz, R, heightAt, coverAt, is
   });
 
   const placed = [], arterials = near.filter(r => (r.c === 1 || r.c === 2) && !r.bridge && r.sidewalkRuns?.length);
+  // 간선 선분 64m 칸 격자: 정류장마다 48m 안 칸의 선분만 본다(전체 간선 x 정류장 수를 매번 훑지 않게). 순서는 간선, 선분 순 그대로.
+  const AG = new Map(), AC = 64;
+  arterials.forEach((r, ri) => { for (let i = 1; i < r.pts.length; i++) { const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i]; for (let gi = Mfloor(Mmin(ax, bx) / AC); gi <= Mfloor(Mmax(ax, bx) / AC); gi++) for (let gj = Mfloor(Mmin(az, bz) / AC); gj <= Mfloor(Mmax(az, bz) / AC); gj++) { const k = key(gi, gj), b = AG.get(k), v = ri * 65536 + i; if (b) b.push(v); else AG.set(k, [v]); } } });
   for (const a of localAnchors) {
     let road = null, best = Infinity, fx = 0, fz = 0, ux = 0, uz = 0;
-    for (const r of arterials) for (let i = 1; i < r.pts.length; i++) {
+    const segs = new Set();
+    for (let gi = Mfloor((a.x - 48) / AC); gi <= Mfloor((a.x + 48) / AC); gi++) for (let gj = Mfloor((a.z - 48) / AC); gj <= Mfloor((a.z + 48) / AC); gj++) for (const v of AG.get(key(gi, gj)) || []) segs.add(v);
+    const sl = [...segs].sort((p, q) => p - q), near48 = new Set();
+    for (const v of sl) {
+      const r = arterials[v >> 16], i = v & 65535, [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], [d0, L20, dx0, dz0] = segD(a.x, a.z, { ax, az, bx, bz });
+      if (L20 >= 1 && d0 < 48 && Mabs(dx0 * a.tx + dz0 * a.tz) / Msqrt(L20) > 0.85) near48.add(v >> 16);
+    }
+    for (const v of sl) { const r = arterials[v >> 16], i = v & 65535; {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], [d, L2, dx, dz] = segD(a.x, a.z, { ax, az, bx, bz });
       if (L2 < 1 || d > Mmax(6, r.w * 0.4) || d >= best) continue;
       const L = Msqrt(L2), dot = (dx * a.tx + dz * a.tz) / L;
       if (Mabs(dot) < 0.85) continue;
       const t = Mmax(0, Mmin(1, ((a.x - ax) * dx + (a.z - az) * dz) / L2));
       best = d; road = r; fx = ax + dx * t; fz = az + dz * t; ux = dx / L * Msign(dot); uz = dz / L * Msign(dot);
-    }
+    } }
     if (!road) continue;
-    const cands = arterials.filter(r => r.pts.some((b, i) => {
-      if (!i) return false;
-      const [d, L2, dx, dz] = segD(a.x, a.z, { ax: r.pts[i - 1][0], az: r.pts[i - 1][1], bx: b[0], bz: b[1] });
-      return L2 >= 1 && d < 48 && Mabs(dx * a.tx + dz * a.tz) / Msqrt(L2) > 0.85;
-    }));
+    const cands = arterials.filter((r, ri) => near48.has(ri));
     const off = road.w / 2 + CURB_GAP + SHELTER_DEPTH / 2, tx0 = ux, tz0 = uz;
     let done = false;
     for (const side of [1, -1]) for (const ds of SLIDE) {

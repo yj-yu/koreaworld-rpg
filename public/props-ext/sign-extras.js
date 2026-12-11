@@ -101,7 +101,14 @@ export function createTowerNames(deps, scene, heightAt) {
   import('./bus-boards.js').then(m => { if (!dead) bb = m.createBusBoards(deps, scene); }, () => {});
   import('./railways.js').then(m => { if (!dead) rw = m.createRailways(deps, scene, heightAt); }, () => {});
   import('./korea-stops.js').then(m => { if (!dead) ks = m.createKoreaStops(scene); }, () => {});
-  return { update(px, pz) { a.update(px, pz); pw?.update(px, pz); bb?.update(px, pz); rw?.update(px, pz); ks?.update(px, pz); }, dispose() { dead = 1; a.dispose(); pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); } };
+  // 소품 재배치 한 번에 다섯 모듈을 다 돌리면 한 프레임이 길어지므로 한 프레임에 하나씩 차례로 돌린다
+  let q = [], raf = 0;
+  const step = () => { raf = 0; const f = q.shift(); if (dead) return; f?.(); if (q.length) raf = requestAnimationFrame(step); };
+  return { update(px, pz) {
+    a.update(px, pz);
+    q = [() => pw?.update(px, pz), () => bb?.update(px, pz), () => rw?.update(px, pz), () => ks?.update(px, pz)];
+    if (!raf) raf = requestAnimationFrame(step);
+  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; a.dispose(); pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); } };
 }
 function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
   let D = [], mesh = null, key = '';

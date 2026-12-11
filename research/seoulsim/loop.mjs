@@ -146,6 +146,6 @@ if (isMain) {
   const L = await runLoop({ years: +arg('--years', 5), agents: +arg('--agents', 60000), society: +arg('--society', 200), seed: +arg('--seed', 1), brain: brainFrom({ brain: arg('--brain', 'rule'), endpoint: arg('--endpoint'), model: arg('--model'), record: arg('--record'), replay: arg('--replay'), kinds: arg('--kinds')?.split(',') }) });
   const dir = path.join(ROOT, 'out/loop'); fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `loop-${L.seed}.json`), JSON.stringify(L, null, 1));
-  if (!argv.includes('--no-doc')) fs.writeFileSync(path.join(ROOT, 'docs/research/LOOP.md'), loopDoc(L));
+  if (!argv.includes('--no-doc')) fs.writeFileSync(path.join(ROOT, 'docs/research/LOOP.md'), loopDoc(L) + '\n## References\n\nLiterature and official sources for this layer: [REFERENCES.md](REFERENCES.md). Audit of 2026-12-11: [AUDIT-2026-12.md](AUDIT-2026-12.md).\n');
   console.log('wrote out/loop and docs/research/LOOP.md');
 }

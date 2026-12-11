@@ -1,0 +1,151 @@
+// 시민 자기 이야기: 길에서 만난 시민이 자기 하루, 일, 동네, 가족, 요즘 일을 들려준다.
+// 말의 재료는 그 시민의 시뮬레이션 상태뿐이다: 일과표(plan), 집과 일터(anchors, sim.home/work), 업종과 추정 월급(sim.industry/wageMan),
+// 가구(family_type), 아는 사람(ties), 오늘 만난 사람(met), 근처 게임 속 소식(__game.news.active), 집 칸의 동네 사정(__game.social.near). 없는 사실은 문장째 빠진다.
+// 정치, 선거, 정책 찬반은 말하지 않고 자기 일상으로 돌린다. 문장 모음은 public/data/npc/stories.json.
+// 메인 번들 밖 모듈이라 JS 예산에 들지 않는다. npc-ui.js가 불러 쓰고, 노드 테스트(tests/npc-story.mjs)도 그대로 쓴다.
+const RL = 'wtcrhsn'; // citizen-sim ROLE 순서: 직장인, 학생, 어린이, 은퇴, 가사, 가게, 야간
+const JO = { 이에요: '예요', 이야: '야', 을: '를', 이랑: '랑', 이: '가', 은: '는', 으로: '로' };
+const hs = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+const bat = s => { const q = String(s).charCodeAt(String(s).length - 1) - 0xAC00; return q >= 0 && q < 11172 ? q % 28 !== 0 : /[013678]$/.test(s); };
+const R = Math.PI / 180;
+const km = (a, b) => { const x = (b.lon - a.lon) * R * Math.cos((a.lat + b.lat) * R / 2), y = (b.lat - a.lat) * R; return Math.hypot(x, y) * 6371; };
+
+export function create(J, o = {}) {
+  const re = J.order.map(k => [k, RegExp(J.re[k], 'i')]), polRe = re[0][1], said = new Map();
+  const G = () => o.game?.() || globalThis.window?.__game, now = () => (o.now ? o.now() : 12);
+  const day = () => { const d = new Date(Date.now() + 9 * 3600e3); return d.getUTCFullYear() * 1e4 + d.getUTCMonth() * 100 + d.getUTCDate(); };
+  // 한국어 시각: 아침 7시 반, 오후 6시
+  const tK = h => {
+    h = ((h % 24) + 24) % 24; const H = Math.floor(h), m = Math.round((h - H) * 60) >= 30 ? ' 반' : '';
+    return `${H < 5 ? '새벽' : H < 11 ? '아침' : H < 13 ? '낮' : H < 18 ? '오후' : H < 22 ? '저녁' : '밤'} ${H % 12 || 12}시${m}`;
+  };
+  const fill = (s, v) => s.replace(/\{(\w+)(?:\|([^}]*))?\}/g, (_, k, j) => { const x = String(v[k] ?? ''); return j ? x + (bat(x) ? j : JO[j] ?? j) : x; });
+  const has = (s, v) => [...s.matchAll(/\{(\w+)/g)].every(m => v[m[1]] != null && v[m[1]] !== '');
+
+  // 역할 글자: 생활 시뮬 시민은 sim.role, 이름 있는 시민은 나이와 직업으로
+  function role(n) {
+    if (n.sim && n.sim.role != null) return RL[n.sim.role] || 'w';
+    const oc = String(n.occupation || ''), a = +n.age || 35;
+    return a < 13 ? 'c' : a < 20 || /학생/.test(oc) ? 't' : /은퇴|무직/.test(oc) || a >= 68 ? 'r' : /주부|가사/.test(oc) ? 'h' : 'x';
+  }
+  // 가구 크기와 '누구랑 산다' 말: 시뮬 시민은 'N인 가구', 이름 있는 시민은 '어머니와 동거', '배우자,자녀와 거주' 같은 글
+  const fsz = n => { const t = String(n.family_type || ''), m = t.match(/(\d)인/); return /혼자|1인/.test(t) ? 1 : /부부|^배우자와/.test(t) ? 2 : m ? +m[1] : t ? 3 : 1; };
+  const hhOf = (n, fz) => { const w = String(n.family_type || '').match(/^([가-힣,\s]+?)(와|과)\s*(거주|동거)/); return fz <= 2 || /\d인/.test(n.family_type) ? J.hh[Math.min(5, fz) - 1] : w ? w[1].replace(/,\s*/g, ', ') + '랑 같이' : '식구들이랑 같이'; };
+
+  // 오늘 지난 일과: 일하는 날은 아침 출근, 일한 시간(점심 등 짧은 외출은 묶음), 그 뒤 일과. 아니면 마지막 두 줄.
+  function doneOf(plan, h, w0, w1) {
+    const past = plan.filter(r => r[1] <= h + .01 && r[0] >= 4);
+    if (w0 == null || w0 > h) return past.slice(-2);
+    const out = plan.find(r => r[2] === 'commute_transit' && r[0] >= 4 && r[1] <= w0 + .01), e = Math.min(w1, h);
+    return [...(out ? [out] : []), [w0, e, 'work_focus'], ...past.filter(r => r[0] >= w1 - .01)].filter(r => r[1] <= h + .01).slice(-3);
+  }
+  // 시민 한 사람의 이야기 재료 (지금 시각 h, 대화 상황 c: activity, weather)
+  function facts(n, c = {}) {
+    const s = n.sim || {}, an = n.anchors || {}, h = c.todHour ?? now(), plan = (n.plan || []).filter(r => r[2] !== 'home_rest'), rl = role(n), kid = rl === 'c' || rl === 't';
+    const wk = plan.filter(r => r[2] === 'work_focus'), w0 = wk[0]?.[0], w1 = wk[wk.length - 1]?.[1];
+    const hm = an.home, wp = an.work, d = hm && wp && !s.nsim && s.work !== '' ? km(hm, wp) : null;
+    const fz = fsz(n), ties = n.ties || [], tie = k => ties.find(t => t[1] === k)?.[0];
+    const met = Object.entries(n.met || {}).sort((a, b) => b[1] - a[1])[0];
+    const v = {
+      n: n.displayName, a: n.age, o: n.occupation, rl, kid, fz, ft: n.family_type,
+      hd: s.home || String(hm?.label || n.districtShort || '').replace(/\s*(집|동네)$/, ''), wkd: s.work || null, k: wp?.label,
+      wgu: s.work ? s.work.split(' ')[0] : null, ind: s.industry || null, wage: s.wageMan || null,
+      w0: w0 != null ? tK(w0) : null, w1: w1 != null ? tK(w1) : null,
+      km: d != null && d >= 1.2 ? (d < 10 ? d.toFixed(1) : Math.round(d)) : null, near: d != null && d < 1.2,
+      mode: d == null ? null : J.mode[d < 1.2 ? 0 : d < 5 ? 1 : 2],
+      hh: hhOf(n, fz), l: an.leisure?.label, hb: o.hobby?.(n),
+      fam: tie('fam'), cow: tie('cow'), nb: tie('nb'), sch: tie('sch'), met: met?.[0], mc: met?.[1] > 1 ? met[1] : null,
+      act: c.activity, wx: c.weather, h,
+      done: doneOf(plan, h, w0, w1), cur: plan.find(r => h >= r[0] && h < r[1]), nx: plan.find(r => r[0] > h + .01),
+      ev: evNear(n), lab: labOf(n, hm, rl, fz, kid, d),
+    };
+    return v;
+  }
+  // 우리 동네 사정: 사회문제 실험실(__game.social.near)이 계산한 집 칸의 사실에서 하나 (없으면 null)
+  function labOf(n, hm, rl, fz, kid, d) {
+    let L; try { L = hm?.lat != null ? G()?.social?.near?.(hm.lat, hm.lon) : null; } catch { L = null; } if (!L) return null;
+    const k = L.floodLow >= 30 ? 'flood' : rl === 'r' && L.heatUncovered > 0 ? 'heat' : rl === 'r' && L.heatUncovered === 0 ? 'heatOk'
+      : fz >= 3 && !kid && L.publicSeatsPerChild != null && L.publicSeatsPerChild < 0.3 ? 'care' : (rl === 'w' || rl === 'n') && d != null && d > 12 ? 'commute' : null;
+    return k ? { k, L } : null;
+  }
+  // 근처(2.5km) 게임 속 소식 하나: 축제, 장날, 정체, 명절, 날씨. 사고와 정책 소식은 고르지 않는다.
+  function evNear(n) {
+    let L; try { L = G()?.news?.active; } catch { L = null; } if (!L?.length) return null;
+    const a = o.findAg?.(n.uuid), ok = { fest: 1, mkt: 1, jam: 1, hol: 1, wx: 1 };
+    const e = L.filter(e => ok[e.k] && (e.x == null || !a || Math.hypot(e.x - a.x, e.z - a.z) < 2500)).sort((p, q) => (q.p || 0) - (p.p || 0))[0];
+    return e ? { k: e.k, n: String(e.n).replace(/['"<>]/g, '').slice(0, 30) } : null;
+  }
+
+  // 같은 시민에게 최근 한 말은 피해서 고르기 (시민, 날짜, 순번으로 결정적)
+  function pick(n, arr, v, key) {
+    const ok = arr.map(s => { const m = s.match(/^([a-zN0-9]+)\|/); return m ? [m[1], s.slice(m[0].length)] : ['', s]; })
+      .filter(([t, s]) => (!t || (/^f\d$/.test(t) ? (t === 'f3' ? v.fz >= 3 : +t[1] === v.fz) && !v.kid : (!/[a-z]/.test(t.replace('N', '')) || t.includes(v.rl)) && (!t.includes('N') || v.near))) && has(s, v)).map(x => x[1]);
+    if (!ok.length) return '';
+    const rc = said.get(n.uuid) || [], fr = ok.filter(s => !rc.includes(s)), L = fr.length ? fr : ok;
+    const s = L[hs(n.uuid + key + day() + rc.length) % L.length];
+    rc.push(s); rc.length > 16 && rc.shift(); said.set(n.uuid, rc);
+    return fill(s, v);
+  }
+  const P = lv => J[lv === 'L0' ? 'c' : 'p'];
+
+  // 오늘 하루: 지난 일과 두 줄, 지금, 다음 일정
+  function day1(n, v, B) {
+    const ak = r => (r[2] === 'work_focus' && v.kid ? 'school' : r[2] === 'commute_transit' && r[0] >= 14 ? (v.kid ? 'school_home' : 'commute_home') : r[2]), out = [];
+    for (const r of v.done) { const a = B.past[ak(r)]; a && out.push(pick(n, a, { ...v, h: tK(r[0]), h0: tK(r[0]), h1: tK(r[1]) }, 'p' + r[0])); }
+    out.splice(0, Math.max(0, out.length - 3));
+    if (!out.length) out.push(pick(n, B.none, v, 'none'));
+    const ca = v.act === 'work_focus' && v.kid ? 'school' : v.act, na = B.now[ca];
+    na && out.push(pick(n, na, v, 'now'));
+    const x = v.nx;
+    if (x) out.push(pick(n, x[2] === 'commute_transit' && x[0] >= 14 ? B.nextHome : B.next, { ...v, h: tK(x[0]), x: B.xk[x[2] === 'work_focus' && v.kid ? 'school' : x[2]] }, 'nx'));
+    const w = /rain/.test(v.wx) ? 'rain' : /snow/.test(v.wx) ? 'snow' : /haze|dust/.test(v.wx) ? 'haze' : '';
+    w && out.push(pick(n, B.wx[w], v, 'wx'));
+    return pick(n, B.dayOpen, v, 'op') + out.filter(Boolean).slice(0, 4).join(' ');
+  }
+  function recent(n, v, B) {
+    const out = [];
+    if (v.ev && B.ev[v.ev.k]) out.push(pick(n, B.ev[v.ev.k], { ...v, ev: v.ev.n }, 'ev'));
+    if (v.lab && B.lab?.[v.lab.k]) out.push(pick(n, B.lab[v.lab.k], v, 'lab'));
+    out.push(pick(n, B.recent, v, 'rc'));
+    return out.filter(Boolean).slice(0, 2).join(' ');
+  }
+  // 두 문장: 같은 말로 시작하는 문장(혼자 살아요, 혼자 사니까)은 겹치니 하나만
+  const two = (n, v, arr, k) => { const a = pick(n, arr, v, k + 1), w = a.split(' ')[0], b = pick(n, arr.filter(x => fill(x.replace(/^[a-zN0-9]+\|/, ''), v).split(' ')[0] !== w), v, k + 2); return [a, b].filter(Boolean).join(' '); };
+
+  /** 주제(topic)에 맞는 자기 이야기. lv: 말투 등급(L0 반말, 그 밖은 해요체) */
+  function tell(n, c, topic, lv) {
+    const B = P(lv), v = facts(n, c);
+    let s = '';
+    if (topic === 'pol') s = pick(n, B.pol, v, 'pol');
+    else if (topic === 'day') s = day1(n, v, B);
+    else if (topic === 'job') s = two(n, v, B.job, 'j');
+    else if (topic === 'home') s = two(n, v, B.home, 'h');
+    else if (topic === 'fam') s = two(n, v, B.fam, 'f');
+    else if (topic === 'recent') s = recent(n, v, B);
+    else {
+      const side = hs(n.uuid + day()) % 3;
+      s = [pick(n, B.job, v, 'aj'), day1(n, v, B), side === 0 ? pick(n, B.fam, v, 'af') : side === 1 ? recent(n, v, B) : pick(n, B.home, v, 'ah')].filter(Boolean).join(' ');
+    }
+    if (!s) s = pick(n, B.recent, v, 'fb');
+    if (topic !== 'pol' && hs(n.uuid + s) % 3 === 0) s += ' ' + pick(n, B.tail, v, 't');
+    return s.trim();
+  }
+
+  /** 브라우저 AI용 사실 목록(프롬프트에 그대로 넣는다). 지어내지 말라는 규칙과 정치 금지 규칙이 함께 간다. */
+  function factText(n, c) {
+    const v = facts(n, c), F = J.facts, L = [];
+    const add = (k, x) => { const t = F[k]; t && has(t, x) && L.push(fill(t, x)); };
+    add('head', v); add('home', v); add('work', v); add('hours', v); add('wage', v);
+    add('done', { done: v.done.map(r => tK(r[0]) + ' ' + (o.ak?.(r[2]) || r[2])).join(', ') });
+    add('now', { now: o.ak?.(v.act) || v.act });
+    v.nx && add('next', { nx: tK(v.nx[0]) + ' ' + (o.ak?.(v.nx[2]) || v.nx[2]) });
+    add('ties', { ties: (n.ties || []).slice(0, 3).map(([m, k]) => m + '(' + (o.tie?.(k) || k) + ')').join(', ') });
+    add('met', v); v.ev && add('ev', { ev: v.ev.n });
+    if (v.lab) { const x = v.lab.L; add('lab', { lab: [x.floodLow >= 30 ? `폭우 때 침수 위험 지대 (칸의 ${x.floodLow}%)` : '', x.heatUncovered > 0 ? `걸어서 10분 안 무더위쉼터 없는 홀몸 어르신 ${x.heatUncovered}명` : '', x.publicSeatsPerChild != null ? `아이 1명당 국공립 어린이집 자리 ${x.publicSeatsPerChild}` : '', x.commuteMin ? `동네 직장인 출근 평균 ${x.commuteMin}분` : ''].filter(Boolean).join(', ') }); }
+    L.push(F.rule);
+    return L.join('; ');
+  }
+
+  const intent = t => { const u = String(t || '').trim(); return u ? re.find(([, r]) => r.test(u))?.[0] || null : null; };
+  return { intent, tell, facts, factText, pol: t => polRe.test(String(t || '')), tK };
+}

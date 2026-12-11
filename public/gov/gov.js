@@ -120,7 +120,7 @@ export async function createGov(G = window.__game) {
     const dongs = [...g.dongs].sort((a, b) => b[1] - a[1]);
     const rank = [...now.gus].sort((a, b) => b.sat - a.sat).findIndex(x => x.code === g.code) + 1;
     return `<div class=gv-card><div class=gv-row>${gauge(e.sat)}<div class=gv-g1><h3>${esc(g.name)} ${here ? '<span class=gv-here>지금 여기</span>' : ''}</h3>
-      <p>지지율 <b>${pc(e.approval)}</b>, 서울 25개 구 중 만족도 <b>${rank}위</b></p>
+      <p>모형 지지율 <b>${pc(e.approval)}</b>, 서울 25개 구 중 만족도 <b>${rank}위</b></p>
       <p>${e.top ? `주요 불만 <b class=gv-bad>${COMPLAINT[e.top]}</b>` : '두드러진 불만 없음'}${e.best ? `, 강점 <b class=gv-good>${COMPLAINT[e.best].replace(/ 부족| 과밀| 혼잡| 인력| 접근| 창구/, '')}</b>` : ''}</p></div></div>
       ${here ? '' : `<button class=gv-btn data-go=${gi}>이 구로 이동</button>`}</div>
       <div class=gv-card><h4>인구 <small>생활인구 2025 평일 평균 (서울 열린데이터광장)</small></h4>
@@ -145,8 +145,8 @@ export async function createGov(G = window.__game) {
     const met = i => k >= 0 ? { c: loadCol(val(i)), t: '부하 ' + val(i).toFixed(2) } : { c: satCol(now.gus[i].sat), t: '만족도 ' + now.gus[i].sat };
     const order = data.gus.map((_, i) => i).sort((a, b) => k >= 0 ? val(b) - val(a) : val(b) - val(a));
     const c = now.city;
-    return `<div class=gv-card><div class=gv-row>${gauge(c.sat)}<div class=gv-g1><h3>서울특별시</h3><p>지지율 <b>${pc(c.approval)}</b>, 평균 편도 통근 <b>${c.commuteMin}분</b></p><p>예산 <b>${won(now.budget.revenue)}</b> <small>(2025 예산안 기준)</small></p></div></div></div>
-      <div class=gv-chips>${[['sat', '만족도'], ['ap', '지지율'], ...SERVICES.map(([id, l]) => [id, l])].map(([id, l]) => `<button class="${sortBy === id ? 'on' : ''}" data-sort=${id}>${l}</button>`).join('')}</div>
+    return `<div class=gv-card><div class=gv-row>${gauge(c.sat)}<div class=gv-g1><h3>서울특별시</h3><p>모형 지지율 <b>${pc(c.approval)}</b>, 평균 편도 통근 <b>${c.commuteMin}분</b></p><p>예산 <b>${won(now.budget.revenue)}</b> <small>(2025 예산안 기준)</small></p></div></div></div>
+      <div class=gv-chips>${[['sat', '만족도'], ['ap', '모형 지지율'], ...SERVICES.map(([id, l]) => [id, l])].map(([id, l]) => `<button class="${sortBy === id ? 'on' : ''}" data-sort=${id}>${l}</button>`).join('')}</div>
       ${mapSvg(met)}
       <div class=gv-card>${order.map(i => { const e = now.gus[i], v = val(i); return `<div class=gv-svc data-g=${i}><span>${esc(e.name)}</span>${bar(k >= 0 ? v : sortBy === 'ap' ? v * 100 : v, k >= 0 ? 2.5 : 100, k >= 0 ? loadCol(v) : satCol(e.sat))}<b>${k >= 0 ? v.toFixed(2) : sortBy === 'ap' ? pc(v) : v.toFixed(1)}</b><small>${e.top ? COMPLAINT[e.top] : ''}</small></div>`; }).join('')}</div>
       <p class=gv-note>원 크기는 거주 인구, 색은 선택한 지표입니다. 눌러서 구 상세를 봅니다.</p>`;
@@ -164,7 +164,7 @@ export async function createGov(G = window.__game) {
     const sd = nNow.sido.find(x => x.name === u.sido), seoul = u.sido === '서울특별시' ? byName.get(u.name) : undefined;
     return `<div class=gv-card><div class=gv-row>${gauge(e.sat)}<div class=gv-g1><h3>${esc(unitName(i))} ${here ? '<span class=gv-here>지금 여기</span>' : ''}</h3>
       <p>${esc(u.sido)} ${esc(u.type)}, 전국 ${K.units.length}개 시군구 중 만족도 <b>${rank}위</b></p>
-      <p>지지율 <b>${pc(e.approval)}</b>${e.top ? `, 주요 불만 <b class=gv-bad>${NCOMPLAINT[e.top]}</b>` : ''}</p></div></div>
+      <p>모형 지지율 <b>${pc(e.approval)}</b>${e.top ? `, 주요 불만 <b class=gv-bad>${NCOMPLAINT[e.top]}</b>` : ''}</p></div></div>
       <div class=gv-acts>${here ? '' : `<button class=gv-btn data-gou=${i}>이곳으로 이동</button>`}${seoul !== undefined ? `<button class=gv-btn data-g=${seoul}>서울 상세 모형 보기</button>` : ''}<button class=gv-btn data-sd="${esc(u.sido)}" data-t=nation>${esc(u.short)} 전체 보기</button></div></div>
       <div class=gv-card><h4>인구와 면적 <small>주민등록 2025-10-31</small></h4><div class=gv-kv><span>인구</span><b>${num(u.pop)}명</b><span>면적</span><b>${u.area.toLocaleString('ko-KR')} km²</b><span>인구 밀도</span><b>${num(u.pop / u.area)}명/km²</b>${u.emd ? `<span>읍면동</span><b>${esc(u.emd)}</b>` : ''}<span>${esc(u.short)} 평균 만족도</span><b>${sd ? sd.sat : '-'}</b></div></div>
       <div class=gv-card><h4>공공 서비스 부하 <small>1.0 = 전국 평균, 시설은 가까운 시군구로 근사 배정</small></h4>
@@ -181,7 +181,7 @@ export async function createGov(G = window.__game) {
   }
   function renderNation() {
     const n = nNow.nation, sorted = [...nNow.sido].sort((a, b) => b.sat - a.sat), bs = nNow.budget.sector;
-    return `<div class=gv-card><div class=gv-row>${gauge(n.sat)}<div class=gv-g1><h3>대한민국 <small>가상 국정</small></h3><p>지지율 <b>${pc(n.approval)}</b>, 인구 <b>${num(n.pop / 1e4)}만 명</b></p><p>중앙정부 총지출 <b>${won(nNow.budget.revenue)}</b> <small>(2026 예산 기준)</small></p></div></div></div>
+    return `<div class=gv-card><div class=gv-row>${gauge(n.sat)}<div class=gv-g1><h3>대한민국 <small>가상 국정</small></h3><p>모형 지지율 <b>${pc(n.approval)}</b>, 인구 <b>${num(n.pop / 1e4)}만 명</b></p><p>중앙정부 총지출 <b>${won(nNow.budget.revenue)}</b> <small>(2026 예산 기준)</small></p></div></div></div>
       ${koreaSvg()}<p class=gv-note>점 하나가 시군구 하나입니다. 크기는 인구, 색은 만족도. 눌러서 상세를 봅니다.</p>
       <div class=gv-card><h4>광역자치단체 <small>${nNow.sido.length}곳, 눌러서 시군구 펼치기</small></h4>${sorted.map(sd => {
         const op = sdOpen === sd.name, list = op ? K.units.map((u, i) => [u, i]).filter(([u]) => u.sido === sd.name).sort((a, b) => nNow.units[b[1]].sat - nNow.units[a[1]].sat) : [];
@@ -200,7 +200,7 @@ export async function createGov(G = window.__game) {
     const mx = Math.max(0.5, ...top.map(t => Math.abs(t[0])));
     return `<div class=gv-card><h4>예상 효과 <small>기본 정책 대비</small></h4><div class=gv-kv>
       <span>시민 만족도</span><b class=${c.city.sat >= 0 ? 'gv-good' : 'gv-bad'}>${b.city.sat} (${sgn(c.city.sat)})</b>
-      <span>지지율</span><b class=${c.city.approval >= 0 ? 'gv-good' : 'gv-bad'}>${pc(b.city.approval, 1)} (${sgn(c.city.approval * 100)}%p)</b>
+      <span>모형 지지율</span><b class=${c.city.approval >= 0 ? 'gv-good' : 'gv-bad'}>${pc(b.city.approval, 1)} (${sgn(c.city.approval * 100)}%p)</b>
       <span>평균 통근</span><b>${b.city.commuteMin}분 (${sgn(c.city.commuteMin)})</b>
       <span>대중교통 이용</span><b>${sgn(c.city.transit * 100)}%</b>
       <span>세입</span><b>${won(b.budget.revenue)} (${c.city.revenue >= 0 ? '+' : '-'}${won(Math.abs(c.city.revenue))})</b>
@@ -215,7 +215,7 @@ export async function createGov(G = window.__game) {
     const c = compareNation(K, nDraft), b = c.b, top = [...c.sido].sort((a, z) => z.sat - a.sat), mx = Math.max(0.5, ...top.map(t => Math.abs(t.sat)));
     return `<div class=gv-card><h4>전국 예상 효과 <small>기본 정책 대비</small></h4><div class=gv-kv>
       <span>국민 만족도</span><b class=${c.sat >= 0 ? 'gv-good' : 'gv-bad'}>${b.nation.sat} (${sgn(c.sat)})</b>
-      <span>국정 지지율</span><b class=${c.approval >= 0 ? 'gv-good' : 'gv-bad'}>${pc(b.nation.approval, 1)} (${sgn(c.approval * 100)}%p)</b>
+      <span>모형 국정 지지율</span><b class=${c.approval >= 0 ? 'gv-good' : 'gv-bad'}>${pc(b.nation.approval, 1)} (${sgn(c.approval * 100)}%p)</b>
       <span>총지출</span><b>${won(b.budget.revenue)} (${c.revenue >= 0 ? '+' : '-'}${won(Math.abs(c.revenue))})</b>
       <span>지방 이전 비중</span><b>${pc(b.budget.localShare)}</b></div></div>
       <div class=gv-card><h4>시도별 만족도 변화</h4><div class=gv-delta>${top.map(sd => `<div data-sd="${esc(sd.name)}" data-t=nation><span>${esc(sShort(sd.name))}</span><i><i style="${sd.sat >= 0 ? 'left:50%' : 'right:50%'};width:${(Math.abs(sd.sat) / mx * 50).toFixed(1)}%;background:${sd.sat >= 0 ? '#22c55e' : '#ef4444'}"></i></i><b>${sgn(sd.sat)}</b></div>`).join('')}</div></div>`;
@@ -304,7 +304,7 @@ export async function createGov(G = window.__game) {
       const text = describe(prev, enacted), delta = +(now.city.sat - before.city.sat).toFixed(2);
       log.unshift({ d: stamp, t: `서울시: ${text} (만족도 ${sgn(delta)})` });
       emit({ id: 'policy', t: Date.now(), level: 'seoul', text: `서울시 새 정책 시행: ${text}`, policy: enacted, sat: now.city.sat, approval: now.city.approval, delta });
-      G.news?.post?.({ e: '🏛️', n: `시정 소식: ${text}`, b: `시뮬레이션 예상 시민 만족도 ${now.city.sat} (${sgn(delta)}), 지지율 ${pc(now.city.approval)}. 가상 시정입니다.` });
+      G.news?.post?.({ e: '🏛️', n: `시정 소식: ${text}`, b: `시뮬레이션 예상 시민 만족도 ${now.city.sat} (${sgn(delta)}), 모형 지지율 ${pc(now.city.approval)}. 가상 시정입니다.` });
       (G.toast || toast)(`🏛️ 서울시 정책 시행: ${text}`);
     }
     if (JSON.stringify(nDraft) !== JSON.stringify(nEn)) {
@@ -312,7 +312,7 @@ export async function createGov(G = window.__game) {
       const text = describeN(prev, nEn), delta = +(nNow.nation.sat - before.nation.sat).toFixed(2);
       log.unshift({ d: stamp, t: `중앙정부: ${text} (국민 만족도 ${sgn(delta)})` });
       emit({ id: 'policy', t: Date.now(), level: 'nation', text: `정부 새 정책 시행: ${text}`, policy: nEn, sat: nNow.nation.sat, approval: nNow.nation.approval, delta });
-      G.news?.post?.({ e: '🇰🇷', n: `국정 소식: ${text}`, b: `시뮬레이션 예상 국민 만족도 ${nNow.nation.sat} (${sgn(delta)}), 국정 지지율 ${pc(nNow.nation.approval)}. 가상 국정입니다.` });
+      G.news?.post?.({ e: '🇰🇷', n: `국정 소식: ${text}`, b: `시뮬레이션 예상 국민 만족도 ${nNow.nation.sat} (${sgn(delta)}), 모형 국정 지지율 ${pc(nNow.nation.approval)}. 가상 국정입니다.` });
       (G.toast || toast)(`🇰🇷 정부 정책 시행: ${text}`);
     }
     save(); render();
@@ -356,8 +356,8 @@ export async function createGov(G = window.__game) {
   // 휴대폰 앱: 지금 있는 구 요약과 대시보드 열기 (phone.js 의 G.phoneApps 계약)
   const app = { id: 'gov', e: '🏛️', l: '시정', c: '#0f766e', render: ui => {
     const gi = playerGu(), e = gi >= 0 ? now.gus[gi] : null, c = now.city, op = t => () => { ui.close?.(); show(t, gi); };
-    return ui.card(`🏛️ ${e ? esc(e.name) : '서울특별시'}`, ui.m(e ? `만족도 ${e.sat.toFixed(0)}, 지지율 ${pc(e.approval)}${e.top ? `, 주요 불만 ${COMPLAINT[e.top]}` : ''}` : `만족도 ${c.sat}, 지지율 ${pc(c.approval)}`))
-      + ui.card('서울 전체', ui.m(`만족도 ${c.sat}, 지지율 ${pc(c.approval)}, 평균 통근 ${c.commuteMin}분`))
+    return ui.card(`🏛️ ${e ? esc(e.name) : '서울특별시'}`, ui.m(e ? `만족도 ${e.sat.toFixed(0)}, 모형 지지율 ${pc(e.approval)}${e.top ? `, 주요 불만 ${COMPLAINT[e.top]}` : ''}` : `만족도 ${c.sat}, 모형 지지율 ${pc(c.approval)}`))
+      + ui.card('서울 전체', ui.m(`만족도 ${c.sat}, 모형 지지율 ${pc(c.approval)}, 평균 통근 ${c.commuteMin}분`))
       + ui.btn('📊 우리 구 대시보드', op('gu'), 'g') + ui.btn('🧪 정책 실험실', op('lab'), 'k') + ui.btn('🗺️ 서울 25개 구 비교', op('city'), 'k')
       + ui.note('가상 시정 시뮬레이션입니다. 컴퓨터에서는 Shift+I 로도 엽니다.');
   } };

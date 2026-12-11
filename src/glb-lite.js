@@ -69,5 +69,8 @@ export function parseGlbGeometries(buf) {
 export async function loadGlbGeometries(url) {
   const res = await fetch(url);
   if (!res.ok) throw new Error(`GLB HTTP ${res.status}: ${url}`);
-  return parseGlbGeometries(await res.arrayBuffer());
+  let buf = await res.arrayBuffer();
+  // 빌드가 gzip으로 바꿔 둔 GLB(scripts/gzip-lite-glbs.mjs): 1f 8b로 시작하면 풀어서 읽는다
+  if (new Uint8Array(buf, 0, 2).join() == '31,139') buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  return parseGlbGeometries(buf);
 }
