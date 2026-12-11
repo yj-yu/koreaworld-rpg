@@ -8,6 +8,10 @@
 //   가로등: s = 30k, 땅 쪽 d = −2.2m, 기둥 0.14 × 4.6m, 산책로 쪽 팔 1m, 등 머리(밝은 색)
 //   생략: 소품의 어느 부분 자리라도 건물 안, 차도(등급 ≤ 5) 0.3m 안. 가로대는 양끝 기둥과 가운데가 다 될 때만
 // 메시 1개(DC +1): 단위 상자(Lambert + instanceColor), 이름 promenades. 충돌체 없음. 지방 청크(manifest에 없는 청크)만
+// 밤(gpu-a shots-1212-c 3: 해운대 밤 가로등 빛이 거의 안 보임): 가로등 머리 발광 메시 promenade-lamp-heads와 빛 웅덩이 promenade-light-pools(밤에만, DC +2)
+//   길 가로등과 같은 밤 모습: 웅덩이는 길 가로등 웅덩이 메시(streetlight-pools)의 재질을 그대로 같이 씀(같은 셰이더, 같은 uGlow 해질녘 0.6,밤 1 곡선),
+//   머리 발광 = 길 가로등 등 부분 발광과 같은 세기(TM led × 9 × uGlow). 웅덩이 크기는 보행 가로등이라 길 등(7.5 × 10m)보다 작게 산책로 방향 8m × 가로 6m,
+//   등 머리 아래 중심, 둘레 8점 땅 높이가 가운데와 0.35m 넘게 다르면 줄여 보고(0.8, 0.6, 0.45배) 안 되면 생략
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o); 자료 둘은 이 모듈 URL 기준으로 받음(받기 전엔 빈 층)
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, mergeParts } = L;
@@ -47,7 +51,7 @@ export function make(L) {
   function* placeSteps({ tx, tz, bAt, rd, H, samples }) {
     const out = [], S = samples.get(tx + ',' + tz) || [], stat = { posts: 0, rails: 0, benches: 0, lamps: 0, lines: new Set() };
     const ok = (x, z) => !rd(x, z, 0.3, 5) && !bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
-    const box = (x, y, z, yaw, s, col) => out.push({ x, y, z, yaw, s, col });
+    const box = (x, y, z, yaw, s, col, lh) => out.push(lh ? { x, y, z, yaw, s, col, lh } : { x, y, z, yaw, s, col });
     let n = 0;
     for (const p of S) {
       if (++n % 256 === 0) yield;
@@ -67,7 +71,7 @@ export function make(L) {
         box(p.x, g + 2.3, p.z, yawT, [0.14, 4.6, 0.14], POLE);
         // 팔은 산책로 쪽(+n)으로 1m
         box(p.x + p.nx * 0.5, g + 4.55, p.z + p.nz * 0.5, yawT + Math.PI / 2, [0.08, 0.08, 1.0], POLE);
-        box(p.x + p.nx * 0.95, g + 4.45, p.z + p.nz * 0.95, yawT, [0.4, 0.14, 0.26], HEAD);
+        box(p.x + p.nx * 0.95, g + 4.45, p.z + p.nz * 0.95, yawT, [0.4, 0.14, 0.26], HEAD, 1);
         stat.lamps++;
       }
     }
@@ -83,15 +87,66 @@ export function make(L) {
     placeSteps.last = { ...stat, lines: [...stat.lines] };
     return out;
   }
-  const MAX = 9000;
+  const MAX = 9000, LMAX = 600, LED = [1, 0.82, 0.64], GLOW = 9, PX = 8, PZ = 6, LIFT = 0.29;
+  const RING = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4)]);
+  // 웅덩이 행렬 자리 { x, y, z, yaw, k } 또는 null: 둘레 땅이 평평할 때까지 줄여 봄
+  const poolAt = (H, it) => {
+    const g = H(it.x, it.z), c = Math.cos(it.yaw), s = Math.sin(it.yaw);
+    for (const k of [1, 0.8, 0.6, 0.45]) {
+      if (RING.every(([u, v]) => { const lx = u * PX * k, lz = v * PZ * k; return Math.abs(H(it.x + lx * c + lz * s, it.z - lx * s + lz * c) - g) <= 0.35; })) return { x: it.x, y: g + LIFT, z: it.z, yaw: it.yaw, k };
+    }
+    return null;
+  };
+  // 밤 층: 머리 발광 + 빛 웅덩이(웅덩이 재질은 길 가로등 것을 찾으면 같이 씀)
+  const nightLayer = o => {
+    const { scene } = o, H = o.heightAt;
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3();
+    const hm = new THREE.MeshLambertMaterial({ color: new THREE.Color(...HEAD), emissive: new THREE.Color(...LED), emissiveIntensity: 0 });
+    const hg = new THREE.BoxGeometry(0.42, 0.16, 0.28);
+    const heads = new THREE.InstancedMesh(hg, hm, LMAX);
+    heads.name = 'promenade-lamp-heads'; heads.count = 0; heads.visible = false; heads.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(heads);
+    const pg = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    pg.deleteAttribute('uv'); pg.deleteAttribute('normal');
+    let pools = null, src = null, lit = [], dirty = false;
+    const glow = () => src?.material?.uniforms?.uGlow?.value || 0;
+    const fill = () => {
+      heads.count = 0;
+      for (const it of lit) { if (heads.count >= LMAX) break; heads.setMatrixAt(heads.count++, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), S.set(1, 1, 1))); }
+      heads.instanceMatrix.needsUpdate = true; heads.computeBoundingSphere();
+      if (pools) {
+        pools.count = 0;
+        for (const it of lit) { const p = pools.count < LMAX && H && poolAt(H, it); if (p) pools.setMatrixAt(pools.count++, M4.compose(V.set(p.x, p.y, p.z), Q.setFromAxisAngle(UP, p.yaw), S.set(PX * p.k, 1, PZ * p.k))); }
+        pools.instanceMatrix.needsUpdate = true; pools.computeBoundingSphere();
+      }
+      dirty = false;
+    };
+    return {
+      heads, get pools() { return pools; },
+      set(placed) { lit = placed.filter(it => it.lh); dirty = true; },
+      update() {
+        if (!src) {
+          src = scene.getObjectByName?.('streetlight-pools') || null;
+          if (src?.material) { pools = new THREE.InstancedMesh(pg, src.material, LMAX); pools.name = 'promenade-light-pools'; pools.count = 0; pools.visible = false; pools.renderOrder = src.renderOrder; pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(pools); dirty = true; }
+        }
+        const gl = glow();
+        if (dirty && gl > 0.01) fill();
+        hm.emissiveIntensity = GLOW * gl;
+        heads.visible = heads.count > 0 && gl > 0.01;
+        if (pools) pools.visible = pools.count > 0 && gl > 0.01;
+      },
+      dispose() { scene.remove(heads); hg.dispose(); hm.dispose(); if (pools) { scene.remove(pools); pools.dispose?.(); } pg.dispose(); },
+    };
+  };
   const create = (o, data) => {
     let inner = null, dead = false, loading = !data;
+    const night = nightLayer(o);
     const build = (prom, bike) => {
       if (dead || inner) return;
       const lines = linesOf(prom, bike), samples = samplesOf(lines);
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
         compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, samples }) : []; },
+        onRebuild: placed => night.set(placed),
       });
       inner.mesh.name = 'promenades';
       inner.lines = lines;
@@ -103,7 +158,8 @@ export function make(L) {
     }
     return {
       get items() { return inner?.items || []; }, get busy() { return loading || !!inner?.busy; }, get mesh() { return inner?.mesh; }, get lines() { return inner?.lines || []; },
-      update(t, p) { inner?.update(t, p); }, dispose() { dead = true; inner?.dispose(); },
+      get night() { return night; },
+      update(t, p) { inner?.update(t, p); night.update(); }, dispose() { dead = true; inner?.dispose(); night.dispose(); },
     };
   };
   return { linesOf, samplesOf, placeSteps, place: o => run(placeSteps(o)), create };
