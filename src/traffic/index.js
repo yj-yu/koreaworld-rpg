@@ -51,7 +51,12 @@ let SEOUL_BUS_LINES = { blue: [], green: [] };
 
 const _m4 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _pos = new THREE.Vector3();
 const _scale = new THREE.Vector3(1, 1, 1), _zeroScale = new THREE.Vector3(0, 0, 0);
-const _euler = new THREE.Euler(0, 0, 0, 'YXZ'), _col = new THREE.Color(), _sigCol = new THREE.Color();
+const _euler = new THREE.Euler(0, 0, 0, 'YXZ'), _col = new THREE.Color(), _sigCol = new THREE.Color(), _lvC = new THREE.Color();
+// [BLDG-A] 버스 도색 칸 색: 채널마다 2 + 몸(0~255) + 띠(0~255)/256, 파랑 정수부에 무늬 x 256(셰이더 veh가 풂, scripts/patches/bus-livery.mjs)
+const packLiv = (im, i, [body, band, pat]) => {
+  _col.setHex(body); _lvC.setHex(band); const q = v => Mmin(255, Mmax(0, Mround(v * 255)));
+  im.setColorAt(i, _col.setRGB(2 + q(_col.r) + q(_lvC.r) / 256, 2 + q(_col.g) + q(_lvC.g) / 256, 2 + 256 * pat + q(_col.b) + q(_lvC.b) / 256));
+};
 const TOD_N = { night: 1, sunset: 0.6, morning: 0.15, noon: 0 };
 
 // Korean 4-phase signal aspect encodings (match public/data/traffic-meta.json lensFrag):
@@ -622,6 +627,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     meshList.push(im);
     // 색 없는 차종도 흰색 instanceColor를 둔다: 같은 재질을 쓰는 메시끼리 셰이더 조건이 달라 매 그리기마다 프로그램을 다시 고르던 것(프레임당 할당)을 막음. 흰색이라 화면은 같다.
     for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal ? pal[(i * 3 + k.length) % pal.length] : 0xffffff));
+    // [BLDG-A] 고속,시외 코치: 일반 투톤(위 흰색, 아래 짙은 색, 추정), traffic-meta busLivery.coach
+    if (k === 'coach' && TM.busLivery?.coach) for (let i = 0; i < tot; i++) packLiv(im, i, [...TM.busLivery.coach[i % TM.busLivery.coach.length], 5]);
     im.instanceColor.needsUpdate = true; im.rIM.setColorAt(0, _col.setHex(0xffffff));
     const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null, fs = FleetSpecs[model], hw = k === 'coach', len = fx?.len || (hw ? 12 : isBus ? 11 : fs?.length || 4.7), wid = fx?.wid || (isBus || hw ? 2.5 : fs?.width || 1.85);
     for (let i = 0; i < cnt; i++) {
@@ -899,7 +906,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // [BLDG-B] regional estimated bus routes (planRegionalBuses) from the stops korea-stops.js puts in scene.userData.xs, re-planned when the
   // regional graph is rebuilt or the stop set changes (xsV). Generic livery by city (two body colours picked by the sigungu name, no operator
   // or logo); Seoul colours come back with the Seoul graph.
-  const KR_LIV = [[0x2f6fd0, 0xeeeeee], [0x23944f, 0xf3c300], [0xd9532c, 0xeeeeee], [0x6b4fc2, 0x36b0e2], [0x0f8a8a, 0xf2a900], [0xbf3a5a, 0x2f6fd0]];
+  // [BLDG-A] colour-band liveries (traffic-meta busLivery, scripts/patches/bus-livery.mjs): one per metro city by sido, provinces hash the
+  // sigungu over the generic set; a third of the fleet runs the reversed variant (band colour body, body colour band). Estimated, no marks.
+  const LIV = TM.busLivery || { metro: {}, generic: [[0xf2f2ee, 0x2f6fd0, 2]] };
   const busCol = new Map();
   // [BLDG-A] regional taxi body colours by city (traffic-meta taxiPal, scripts/patches/taxi-colours.mjs): plain instance colours on the taxi
   // kind (moving and parked slots), the same tint path as the Seoul palette, no shader change. Generic common colours, estimated, no marks.
@@ -923,16 +932,17 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const oc = RX?.planRegionalCoaches?.(graph, E0, xs, krX, krZ); krCS = oc?.spawn || []; krCo = oc;
     let key = '';
     // [BLDG-A] region of the regional graph centre (z is the latitude axis; it used krX before, so cities resolved to the wrong region)
-    const O = manifest.origin, R = krN ? streamer?.korea?.detectRegion?.(O.lat - krZ / O.kz, O.lon + krX / O.kx) : null;
+    const O = manifest.origin, R = krN ? streamer?.korea?.detectRegion?.(O.lat - krZ / O.kz, O.lon + krX / O.kx) : null, sido = krR.length ? R?.sido || '' : '';
     if (krR.length) key = R ? R.sido + R.sigungu.split(' ')[0] : 'kr';
     taxiColours(krN ? R?.sido || 'kr' : '');
     if (key === krLiv) return;
     krLiv = key;
     let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-    const L = KR_LIV[h % KR_LIV.length];
+    const L = LIV.metro[sido] || LIV.generic[h % LIV.generic.length];
     for (const a of agents) if (a.isBus) {
       if (!busCol.has(a)) busCol.set(a, a.im.getColorAt(a.slot, _col).getHex());
-      a.im.setColorAt(a.slot, _col.setHex(key ? L[a.slot % 3 ? 0 : 1] : busCol.get(a))); a.im.instanceColor.needsUpdate = true;
+      if (key) packLiv(a.im, a.slot, a.slot % 3 ? L : [L[1], L[0], L[2]]); else a.im.setColorAt(a.slot, _col.setHex(busCol.get(a)));
+      a.im.instanceColor.needsUpdate = true;
     }
   };
   let krB = null, krCS = [], krCo = null;
