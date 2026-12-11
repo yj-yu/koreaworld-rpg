@@ -67,7 +67,7 @@ function same(raw, packed) {
 
 const meta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/rooftop-props-meta.json'), 'utf8'));
 const archDir = path.join(DIST, 'models/arch');
-const names = [...new Set([...meta.files, 'seoul-traffic', 'seoul-traffic-2', 'seoul-signal'])];
+const names = [...new Set([...meta.files, 'seoul-traffic', 'seoul-traffic-2', 'seoul-signal', 'wall-ac-unit-polyhaven'])];
 if (fs.existsSync(archDir)) for (const f of fs.readdirSync(archDir)) if (f.endsWith('.glb')) names.push('arch/' + f.slice(0, -4));
 let n = 0, a = 0, b = 0;
 for (const f of names) {
