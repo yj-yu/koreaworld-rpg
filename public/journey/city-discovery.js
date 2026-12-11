@@ -8,6 +8,7 @@ import { RAIL_DATA } from './rail-data.js';
 import { createRailCore } from './rail-core.js';
 import { PHOTO_DATA } from './photo-data.js';
 import { createPhotoCore } from './photo-core.js';
+import { createSeasonFx, kstMonth } from './season-core.js';
 
 export const STORE_KEY = 'koreaCityStamps';
 const KIND_ICON = { r: '🚉', s: '🚉', l: '📍', p: '🌳', a: '🏘️', m: '🧺', f: '🍜' };
@@ -121,7 +122,17 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
       go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
     }];
   }
-  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); }, 500); iv.unref?.(); }
+  // 계절 날씨 연출(season-core.js): 지금 있는 도시, KST 달, 하루 때(env.tod)로 날씨 모드를 잠깐 빌림. 날씨 모듈이 실제로 받아진 뒤에만(대역은 root 가 없음):
+  // 대역에 setWeather 를 부르면 모드를 못 읽어 되돌릴 수 없음
+  const season = createSeasonFx();
+  function checkSeason(x, z, now = Date.now()) {
+    const W = G?.weather?.root ? G.weather : null, c = core.cityAt(x, z);
+    const ev = season.step(c?.id || null, kstMonth(now), G?.env?.tod, W);
+    // 도착 순간의 순간이동 알림이 덮지 않게 조금 뒤에
+    if (ev.applied) { const r = ev.applied; setTimeout(() => toast?.(`${r.icon} ${c.name}: ${r.label} (계절 연출)`), 2600); }
+    return ev;
+  }
+  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -226,7 +237,7 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   const railSummary = () => rail.progress();
 
   // HUD 장소 줄(main.js updateHud)용: 지금 도시의 가장 가까운 미발견, 서울 밖 tick 뒤 값
-  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
