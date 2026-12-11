@@ -1,59 +1,54 @@
-"""Minimal asyncio WebSocket tile server (optional dependency: websockets).
+"""Live tile server: engine on the world clock, WebSocket push of changed tiles (optional dependency: websockets).
 
 Protocol: the client sends text {"sub": ["tx_tz", ...]} (at most MAX_SUB tiles; replaces the previous set) and
-receives binary tile snapshots (tiles.py) for its tiles, only when the tile content changed and at most every
-push_every real seconds. The simulation follows the authoritative world clock (clock.py).
+receives binary tile snapshots (tiles.py) for its tiles when the tile content changed, at most once per
+push_every real seconds per tile. {"hot": n} returns the n most occupied tiles (all agents, refreshed every
+10 s; for tests and load tests). A text heartbeat {"hb": game_ms, "n": clients} is sent every heartbeat_s so a
+client can tell "no change" from "dead link" (the JS client ignores text frames). {"stats": 1} returns counters.
 
-Run (not started by tests):
-    python research/nationsim/server.py --agents 1000000 --port 8765 [--device cuda]
+Concurrency model (the reason connections used to drop, see README "Live server"):
+- all engine work (step, catch-up re-init, tile index, encoding) runs in ONE worker thread, never in the event
+  loop, so pings, pongs and subscriptions are always served;
+- pushes go through fanout.Fanout: per client coalescing outbox and writer task, a send timeout closes only the
+  slow client, nothing awaits a client inside the simulation loop;
+- an exception in a simulation tick is logged and counted, the server keeps running;
+- encoding is per tile: one encode per tile per push_every no matter how many clients (or relays) want it.
+
+Run: python research/nationsim/run_server.py --agents 1000000 --port 8765 (server.py main is the same CLI).
 """
 from __future__ import annotations
 
-import argparse
 import asyncio
+import concurrent.futures
 import json
+import signal
 import sys
 import time
+import traceback
 from pathlib import Path
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from nationsim import population, regions, tiles  # noqa: E402
-from nationsim.backend import Backend  # noqa: E402
+from nationsim import tiles  # noqa: E402
 from nationsim.clock import WorldClock  # noqa: E402
 from nationsim.engine import Engine  # noqa: E402
-
-MAX_SUB = 25
-
-
-def parse_sub(msg: str) -> list[tuple[int, int]] | None:
-    """Parse a subscription message; None if invalid."""
-    try:
-        data = json.loads(msg)
-        keys = data["sub"]
-        if not isinstance(keys, list):
-            return None
-        out = []
-        for k in keys[:MAX_SUB]:
-            tx, tz = tiles.parse_key(str(k))
-            if abs(tx) < 1 << 19 and abs(tz) < 1 << 19:
-                out.append((tx, tz))
-        return out
-    except Exception:
-        return None
+from nationsim.fanout import MAX_SUB, Fanout, parse_sub, ws_options  # noqa: E402,F401  (parse_sub re-exported)
 
 
 class TileHub:
-    """Keeps the engine on the world clock and pushes changed tiles to subscribers (transport agnostic)."""
+    """Keeps the engine on the world clock and encodes tiles (transport agnostic, single threaded use)."""
 
     def __init__(self, engine: Engine, clock: WorldClock, push_every: float = 2.0, max_catchup_s: float = 6 * 3600,
-                 agent_scale: float = 1.0):
+                 agent_scale: float = 1.0, max_records: int = 4096):
         self.engine, self.clock = engine, clock
         self.push_every, self.max_catchup_s = push_every, max_catchup_s
-        self.agent_scale = agent_scale
+        self.agent_scale, self.max_records = agent_scale, max_records
         self.clients: dict[object, dict] = {}
+        self.tile_state: dict[str, tuple[float, str]] = {}   # key -> (last encode real time, digest)
+        self.reinits = 0
 
+    # legacy synchronous API (tests, embedding) ------------------------------------------------------
     def subscribe(self, client, keys: list[tuple[int, int]]):
         st = self.clients.setdefault(client, {"tiles": [], "sent": {}, "last": 0.0})
         st["tiles"] = keys
@@ -66,18 +61,20 @@ class TileHub:
     def advance(self, game_s: float):
         gap = game_s - self.engine.now
         if gap > self.max_catchup_s:  # far behind (server was paused): restart from the closed form state
-            self.engine = Engine(self.engine.pop_host, self.engine.B, self.engine.brain, self.clock, t_start=game_s)
+            e = self.engine
+            self.engine = Engine(e.pop_host, e.B, e.brain, self.clock, t_start=game_s, traffic=e.traffic)
+            self.reinits += 1
         elif gap > 0:
             self.engine.step(gap)
 
     def collect(self, now_real: float) -> list[tuple[object, bytes]]:
-        """Messages to send now: (client, bytes)."""
+        """Messages to send now: (client, bytes). Per client rate limit (push_every)."""
         due = [c for c, st in self.clients.items() if st["tiles"] and now_real - st["last"] >= self.push_every]
         if not due:
             return []
         index = tiles.TileIndex(self.engine)
         want = sorted({k for c in due for k in self.clients[c]["tiles"]})
-        enc = tiles.encode_tiles(index, want, agent_scale=self.agent_scale)
+        enc = tiles.encode_tiles(index, want, agent_scale=self.agent_scale, max_records=self.max_records)
         out = []
         for c in due:
             st = self.clients[c]
@@ -90,51 +87,152 @@ class TileHub:
                     out.append((c, enc[key]))
         return out
 
+    # per tile API used by the live server ------------------------------------------------------------
+    def encode_changed(self, keys: list[str], now_real: float) -> dict[str, bytes]:
+        """Encode the tiles in keys whose last encode is at least push_every old; return those whose content
+        digest changed since their previous encode (a tile seen for the first time always counts as changed)."""
+        due = [k for k in keys if now_real - self.tile_state.get(k, (-1e18, ""))[0] >= self.push_every]
+        if not due:
+            return {}
+        index = tiles.TileIndex(self.engine)
+        enc = tiles.encode_tiles(index, [tiles.parse_key(k) for k in due], agent_scale=self.agent_scale,
+                                 max_records=self.max_records)
+        out = {}
+        for k in due:
+            dg = tiles.digest(enc[k])
+            prev = self.tile_state.get(k)
+            self.tile_state[k] = (now_real, dg)
+            if prev is None or prev[1] != dg:
+                out[k] = enc[k]
+        return out
 
-async def serve(hub: TileHub, host: str, port: int, tick_real_s: float = 1.0):
-    import websockets  # optional dependency
+    def forget(self, keep: set[str]):
+        for k in [k for k in self.tile_state if k not in keep]:
+            del self.tile_state[k]
 
-    async def handler(ws):
-        try:
-            async for msg in ws:
-                if isinstance(msg, str):
-                    keys = parse_sub(msg)
-                    if keys is not None:
-                        hub.subscribe(ws, keys)
-        finally:
-            hub.drop(ws)
 
-    async def loop():
-        while True:
-            hub.advance(hub.clock.now().game_s)
-            for c, buf in hub.collect(time.monotonic()):
-                try:
-                    await c.send(buf)
-                except Exception:
-                    hub.drop(c)
-            await asyncio.sleep(tick_real_s)
+class LiveServer:
+    """Engine thread + fan-out. Use await run(host, port, ready=callback)."""
 
-    async with websockets.serve(handler, host, port, max_size=1 << 16):
-        await loop()
+    def __init__(self, hub: TileHub, tick_real_s: float = 0.5, heartbeat_s: float = 5.0, max_sub: int = MAX_SUB,
+                 relay_max_sub: int = 0, relay_hosts=("127.0.0.1", "::1"), send_timeout: float = 10.0,
+                 max_clients: int = 10000, log=print):
+        self.hub, self.tick_real_s, self.heartbeat_s, self.log = hub, tick_real_s, heartbeat_s, log
+        self.pool = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="nsim-engine")
+        self.fan = Fanout(max_sub=max_sub, relay_max_sub=relay_max_sub, relay_hosts=relay_hosts,
+                          send_timeout=send_timeout, max_clients=max_clients, extra_stats=self._extra_stats,
+                          on_command=self._command)
+        self.hot: list[list] = []        # most occupied tiles [key, agents], refreshed every hot_every_s
+        self.hot_every_s, self._hot_t = 10.0, -1e9
+        self.tick_ms: list[float] = []
+        self.lag_ms_max = 0.0
+        self.sim = {"ticks": 0, "errors": 0, "encoded_changed": 0, "game_s": 0.0, "last_error": ""}
+        self._stop: asyncio.Event | None = None
+
+    def _extra_stats(self) -> dict:
+        t = sorted(self.tick_ms[-600:])
+        return {"sim_ticks": self.sim["ticks"], "sim_errors": self.sim["errors"], "last_error": self.sim["last_error"],
+                "tick_ms_p50": round(t[len(t) // 2], 2) if t else 0.0, "tick_ms_max": round(t[-1], 2) if t else 0.0,
+                "loop_lag_ms_max": round(self.lag_ms_max, 2), "game_s": round(self.sim["game_s"], 1),
+                "tiles_changed": self.sim["encoded_changed"], "engine_reinits": self.hub.reinits,
+                "relay_clients": sum(1 for c in self.fan.clients.values() if c.relay)}
+
+    def _command(self, req: dict):
+        if "hot" in req:
+            n = max(1, min(int(req["hot"]), len(self.hot) or 1))
+            return {"hot": self.hot[:n]}
+        return None
+
+    def _work(self, game_s: float, keys: list[str], now_real: float) -> tuple[dict[str, bytes], float]:
+        t0 = time.perf_counter()
+        self.hub.advance(game_s)
+        if now_real - self._hot_t >= self.hot_every_s:
+            occ = tiles.TileIndex(self.hub.engine).occupied()
+            occ.sort(key=lambda t: -t[2])
+            self.hot = [[tiles.tile_key(tx, tz), n] for tx, tz, n in occ[:256]]
+            self._hot_t = now_real
+        out = self.hub.encode_changed(keys, now_real) if keys else {}
+        self.hub.forget(set(keys))
+        return out, (time.perf_counter() - t0) * 1000.0
+
+    async def _sim_loop(self):
+        loop = asyncio.get_running_loop()
+        while not self._stop.is_set():
+            t_next = time.monotonic() + self.tick_real_s
+            try:
+                keys = self.fan.tile_keys()
+                game_s = self.hub.clock.now().game_s
+                changed, ms = await loop.run_in_executor(self.pool, self._work, game_s, keys, time.monotonic())
+                self.sim["ticks"] += 1
+                self.sim["game_s"] = game_s
+                self.tick_ms.append(ms)
+                if len(self.tick_ms) > 2400:
+                    del self.tick_ms[:1200]
+                for k, blob in changed.items():
+                    self.fan.publish(k, blob)
+                self.sim["encoded_changed"] += len(changed)
+                self.fan.forget([k for k in list(self.fan.cache) if k not in self.fan.subs])
+            except Exception as e:  # keep serving; the next tick retries
+                self.sim["errors"] += 1
+                self.sim["last_error"] = f"{type(e).__name__}: {e}"
+                self.log("tick error: " + "".join(traceback.format_exception_only(type(e), e)).strip())
+                t_next += min(10.0, self.sim["errors"] * 0.5)
+            try:
+                await asyncio.wait_for(self._stop.wait(), max(0.0, t_next - time.monotonic()))
+            except asyncio.TimeoutError:
+                pass
+
+    async def _heartbeat(self):
+        import websockets
+        while not self._stop.is_set():
+            try:
+                await asyncio.wait_for(self._stop.wait(), self.heartbeat_s)
+            except asyncio.TimeoutError:
+                pass
+            msg = json.dumps({"hb": round(self.sim["game_s"] * 1000.0), "n": len(self.fan.clients)})
+            websockets.broadcast([c.ws for c in self.fan.clients.values() if not c.closed], msg)
+
+    async def _lag_probe(self):
+        while not self._stop.is_set():
+            t = time.monotonic()
+            await asyncio.sleep(0.1)
+            self.lag_ms_max = max(self.lag_ms_max, (time.monotonic() - t - 0.1) * 1000.0)
+
+    def stop(self):
+        if self._stop is not None:
+            self._stop.set()
+
+    async def run(self, host: str, port: int, ready=None):
+        import websockets
+        self._stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            try:
+                loop.add_signal_handler(sig, self.stop)
+            except (NotImplementedError, RuntimeError):
+                pass
+        async with websockets.serve(self.fan.handler, host, port, **ws_options()) as srv:
+            bound = srv.sockets[0].getsockname()[1] if srv.sockets else port
+            if ready:
+                ready(bound)
+            tasks = [asyncio.ensure_future(f()) for f in (self._sim_loop, self._heartbeat, self._lag_probe)]
+            await self._stop.wait()
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            srv.close()
+            await srv.wait_closed()
+        self.pool.shutdown(wait=True, cancel_futures=True)
+
+
+async def serve(hub: TileHub, host: str, port: int, tick_real_s: float = 0.5, **kw):
+    """Backwards compatible entry point."""
+    await LiveServer(hub, tick_real_s=tick_real_s, **kw).run(host, port)
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--agents", type=int, default=200_000)
-    ap.add_argument("--seed", type=int, default=2026)
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--backend", default="auto")
-    ap.add_argument("--device", default=None)
-    ap.add_argument("--push-every", type=float, default=2.0)
-    a = ap.parse_args()
-    R = regions.load_korea()
-    pop = population.build(R, a.agents, a.seed)
-    clock = WorldClock()
-    eng = Engine(pop, Backend(a.backend, a.device), clock=clock, t_start=clock.now().game_s)
-    hub = TileHub(eng, clock, a.push_every, agent_scale=pop.meta["agent_scale"])
-    print(f"nationsim server ws://{a.host}:{a.port} agents={a.agents} backend={eng.B}")
-    asyncio.run(serve(hub, a.host, a.port))
+    from nationsim import run_server
+    run_server.main()
 
 
 if __name__ == "__main__":

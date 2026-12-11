@@ -20,7 +20,7 @@ import { loadInputs, world, synthesize, calibrate, formGroups, simulate, buildNe
 import { SEOUL_ORIGIN as O } from '../../src/districts.js';
 import { ACT } from '../../scripts/lib/citizen-sim.mjs';
 import { decodeTerrainTile } from '../../src/chunk-format.js';
-import { greedySites, emsSurvival, ASSUME, FACTS } from '../../public/social/social-model.js';
+import { greedySites, emsSurvival, packPts, ASSUME, FACTS } from '../../public/social/social-model.js';
 
 const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
 const AGENTS = +arg('--agents', 400000), DAYS = +arg('--days', 7), SEED = +arg('--seed', 1);
@@ -354,6 +354,20 @@ const commute = {
   rentR: measured.length > 3 ? r2(pearsonR(measured.map(g => rentGu[g].r), measured.map(g => mGu[g]))) : null, rentN: measured.length,
   sites: homeSites.map(({ c, ...s }) => s),
 };
+// validation against official statistics: Seoul Survey 2025 commute time by district, registered older people living alone 2025
+const svy = read('data/social/seoul-commute-survey-2025.json'), aloneOff = read('data/social/seoul-alone-elderly-2025.json');
+const gOf = n => W.guName.indexOf(n);
+const under30 = workers.reduce((s, i, k) => s + (tOld[k] < 30 ? 1 : 0), 0) / workers.length;
+commute.valid = {
+  src: svy.source, survey: svy.seoul, sim: { mean: commute.base.mean, under30: r3(under30), over60: commute.base.longShare },
+  rGu: r2(pearsonR(svy.rows.map(r => r[1]), svy.rows.map(r => mGu[gOf(r[0])]))),
+  rGuOver60: r2(pearsonR(svy.rows.map(r => r[3]), svy.rows.map(r => cmLongGu[gOf(r[0])] / Math.max(1, cmGuN[gOf(r[0])])))),
+};
+lonely.valid = {
+  src: aloneOff.source, official: aloneOff.total, sim: lonely.base.alone,
+  rGu: r2(pearsonR(aloneOff.rows.map(r => r[1]), aloneOff.rows.map(r => lonely.gu[gOf(r[0])].alone))),
+};
+log('valid commute', JSON.stringify(commute.valid.sim), 'survey', JSON.stringify(svy.seoul), 'r gu', commute.valid.rGu, 'r over60', commute.valid.rGuOver60, '| alone sim', lonely.base.alone, 'official', aloneOff.total, 'r gu', lonely.valid.rGu);
 log('commute mean', commute.base.mean, 'min, over 60 min', commute.base.long, 'rent vs commute r', commute.rentR, 'n', commute.rentN);
 
 // ===================================================================================================================
@@ -424,8 +438,24 @@ const out = {
     ...Object.values(FACTS).map(f => f.src),
   ],
 };
+// 게임용 압축: 지점 목록은 이름 없이 정수 차분, 고립 거점은 쉼터 목록의 번호로 (쉼터에 다 들어 있다)
+const pubOut = { ...out, heat: { ...heat }, lonely: { ...lonely }, kids: { ...kids }, flood: { ...flood } };
+{
+  const hp = packPts(heat.shelters.map(f => [f[0], f[1], f[3]])), pos = new Map();
+  hp.order.forEach((src, j) => pos.set(heat.shelters[src][0] + ',' + heat.shelters[src][1], j));
+  const ci = lonely.centres.map(c => pos.get(c[0] + ',' + c[1]));
+  pubOut.heat.shelters = hp;
+  pubOut.lonely.centres = ci.every(v => v !== undefined) ? { ref: 'heat.shelters', i: ci.sort((x, y) => x - y) } : packPts(lonely.centres.map(c => [c[0], c[1]]));
+  pubOut.kids.clinics = packPts(kids.clinics.map(c => [c[0], c[1]]));
+  pubOut.flood.shelters = packPts(flood.shelters);
+  for (const o of [hp, pubOut.kids.clinics, pubOut.flood.shelters, pubOut.lonely.centres]) delete o.order;
+}
 fs.mkdirSync(path.dirname(OUT_JSON), { recursive: true });
-fs.writeFileSync(OUT_JSON, JSON.stringify(out));
+fs.writeFileSync(OUT_JSON, JSON.stringify(pubOut));
+// 시민 대화와 휴대폰 앱이 쓰는 칸별 요약 (실험실을 열지 않아도 이것만 받는다)
+const cellsOut = { v: 1, origin: out.origin, gus: out.gus, cells,
+  f: { emsMin: ems.cell.arr, heatUncovered: heat.cell.unc, isolated: lonely.cell.iso, kidsUncovered: kids.cell.unc, careKids: care.cell.kids, aPub: care.cell.aPub, commuteMin: commute.cell.min, floodLow: flood.cell.low, floodExposed: flood.cell.expo } };
+fs.writeFileSync(OUT_JSON.replace('seoul-social.json', 'seoul-social-cells.json'), JSON.stringify(cellsOut));
 log('wrote', path.relative(ROOT, OUT_JSON), (fs.statSync(OUT_JSON).size / 1024).toFixed(0) + ' KB');
 
 // Report -------------------------------------------------------------------------------------------------------------
@@ -472,6 +502,7 @@ Finding: ${finding}
 ## 3. Isolation: older people living alone without ties
 
 - 65+ living alone: ${num(lonely.base.alone)}; with **no tie outside the household** in the simulated week: **${num(lonely.base.isolated)}** (${pct(lonely.base.isolated / lonely.base.alone)}); at most one tie: ${num(lonely.base.weak)}.
+- Validation: registered older people living alone in 2025 (Seoul statistics DT_201004_F030013): ${num(lonely.valid.official)}; synthetic population ${num(lonely.valid.sim)} (${pct(lonely.valid.sim / lonely.valid.official)} of it, the census based household synthesis misses part of the registered single elderly). By district r = ${lonely.valid.rGu}.
 - Of the isolated, beyond ${R} m of any senior hall or senior or welfare centre: ${num(lonely.base.unreached)}.
 - Most isolated by district: ${topGu(lonely.gu, 'iso')}.
 - New community programme hubs (greedy, participation ${pct(ASSUME.hubParticipation)} assumed): first 10 hubs bring about ${num(hubSites[9]?.cum || 0)} isolated people into a group.
@@ -495,6 +526,7 @@ Finding: ${finding}
 
 - Simulated Seoul residents who work in Seoul: ${num(commute.base.workers)}; mean one way trip **${commute.base.mean} min** (door to door model, see assumptions), over 60 min: ${num(commute.base.long)} (${pct(commute.base.longShare)}). For comparison, Statistics Korea reported 83.2 min for a round trip in the capital region in 2023 (Newsis 2023-12-20).
 - Longest by district: ${W.guName.map((n, g) => [n, commute.gu[g].min]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => n + ' ' + v).join(', ')} min.
+- Validation (Seoul Survey 2025, commuters and students, one way): survey mean ${commute.valid.survey.mean} min, under 30 min ${pct(commute.valid.survey.under30)}, over 60 min ${pct(commute.valid.survey.over60)}; model (workers) ${commute.valid.sim.mean} min, ${pct(commute.valid.sim.under30)}, ${pct(commute.valid.sim.over60)}. District means r = ${commute.valid.rGu}, share over 60 min r = ${commute.valid.rGuOver60}.
 - Rent and commute: across the ${commute.rentN} districts with a measured one room rent, rent ratio vs mean commute r = ${commute.rentR} (cheaper rent, longer trips).
 - A complex of ${num(ASSUME.newHomes)} homes near jobs, filled by long commuters who work within ${ASSUME.nearJobM / 1000} km: best sites ${homeSites.slice(0, 3).map(s => `${s.dong} (${num(s.saveH)} hours a day saved)`).join(', ')}.
 

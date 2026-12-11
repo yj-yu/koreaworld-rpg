@@ -49,6 +49,7 @@ Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, w
 ## 3. Isolation: older people living alone without ties
 
 - 65+ living alone: 407,817; with **no tie outside the household** in the simulated week: **270,912** (66.4%); at most one tie: 299,472.
+- Validation: registered older people living alone in 2025 (Seoul statistics DT_201004_F030013): 537,710; synthetic population 407,817 (75.8% of it, the census based household synthesis misses part of the registered single elderly). By district r = 0.57.
 - Of the isolated, beyond 400 m of any senior hall or senior or welfare centre: 18,231.
 - Most isolated by district: 송파구 19,445, 강동구 16,968, 강남구 15,729, 노원구 15,432, 강서구 14,639.
 - New community programme hubs (greedy, participation 25.0% assumed): first 10 hubs bring about 663 isolated people into a group.
@@ -72,6 +73,7 @@ Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, w
 
 - Simulated Seoul residents who work in Seoul: 5,396,638; mean one way trip **34.6 min** (door to door model, see assumptions), over 60 min: 507,368 (9.4%). For comparison, Statistics Korea reported 83.2 min for a round trip in the capital region in 2023 (Newsis 2023-12-20).
 - Longest by district: 도봉구 42.5, 노원구 41.6, 강동구 38.6, 은평구 38.5, 강북구 38.2 min.
+- Validation (Seoul Survey 2025, commuters and students, one way): survey mean 32.66 min, under 30 min 42.2%, over 60 min 13.8%; model (workers) 34.6 min, 44.3%, 9.4%. District means r = 0.3, share over 60 min r = 0.19.
 - Rent and commute: across the 10 districts with a measured one room rent, rent ratio vs mean commute r = -0.58 (cheaper rent, longer trips).
 - A complex of 3,000 homes near jobs, filled by long commuters who work within 2.5 km: best sites 강서구 발산동 (8,528 hours a day saved), 금천구 가산동 (8,103 hours a day saved), 강동구 고덕동 (7,858 hours a day saved).
 

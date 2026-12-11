@@ -657,7 +657,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }).catch(() => false);
   let glbVehMat, farLod = false;
   const setFarLod = f => { if (f === farLod) return; farLod = f; for (const im of meshList) { const v = f ? im.lo : im.hi; if (im.hi && v) [im.geometry, im.material] = v; } };
-  for (const f of ['', '-2']) loadGlbGeometries(assetUrl(`models/seoul-traffic${f}.glb`)).then(g => {
+  // 저사양(모바일 포함)은 1대 8천~1만6천 삼각형 GLB 차(압축 전송 약 1 MB)를 받지 않고 절차 저폴리 형상만 쓴다
+  if (!lowSpec) for (const f of ['', '-2']) loadGlbGeometries(assetUrl(`models/seoul-traffic${f}.glb`)).then(g => {
     if (disposed) return;
     if (!glbVehMat) glbVehMat = trafficMat.clone(), glbVehMat.defines.TGLB = 1, glbVehMat.onBeforeCompile = trafficMat.onBeforeCompile;
     // 원거리용으로 절차 저폴리 형상(lo)을 남겨 두고, 고도 60 m 넘게 날 때만 바꿔 그린다(DC 추가 없음, 차 1대 8천~1만6천 삼각형이라 비행 화면에서 170여 대가 170만 삼각형)
