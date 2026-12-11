@@ -1,0 +1,51 @@
+#!/usr/bin/env node
+/**
+ * 빌드 뒤 dist/chunks/c_*.bin을 'SEO2' 형식으로 바꾼다 (원본 public/chunks는 'SEOU' 그대로).
+ *   건물,도로 꼭짓점을 Int16 절대값 대신 앞 꼭짓점과의 차이를 지그재그 가변 길이 정수(LEB128)로 담는다.
+ *   손실 없음: 파일마다 두 형식을 decodeChunk로 풀어 모든 값이 같은지 비교한다. gzip 기준 전체 약 25% 작아진다.
+ *   읽는 쪽: src/chunk-decode.js decodeChunk, public/twin/twin-core.js decodeChunk (둘 다 두 형식을 읽는다)
+ *   사용: vite build 뒤 node scripts/pack-chunks-v2.mjs [distDir]
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { decodeChunk } from '../src/chunk-decode.js';
+
+const DIST = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..', 'dist')), dir = path.join(DIST, 'chunks');
+
+function enc2(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.length), out = [...buf.subarray(0, 20)];
+  out[3] = 0x32;
+  let o = 20;
+  const n = dv.getUint16(10, true) + dv.getUint16(12, true);
+  for (let k = 0; k < n; k++) {
+    for (let q = 0; q < 6; q++) out.push(buf[o + q]);
+    const m = dv.getUint16(o + 4, true); o += 6;
+    let px = 0, pz = 0;
+    for (let j = 0; j < m * 2; j++) {
+      const v = dv.getInt16(o, true), d = v - (j & 1 ? pz : px); o += 2;
+      if (j & 1) pz = v; else px = v;
+      let z = d < 0 ? -2 * d - 1 : 2 * d;
+      while (z >= 128) { out.push(z & 127 | 128); z = Math.floor(z / 128); }
+      out.push(z);
+    }
+  }
+  if (o !== buf.length) throw new Error('unexpected tail');
+  return Buffer.from(out);
+}
+
+const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+const same = (a, b) => a.buildings.length === b.buildings.length && a.roads.length === b.roads.length &&
+  [...a.buildings, ...a.roads].every((x, i) => { const y = i < a.buildings.length ? b.buildings[i] : b.roads[i - a.buildings.length]; return Object.keys(x).every(k => k === 'pts' ? x.pts.length === y.pts.length && x.pts.every((v, j) => v === y.pts[j]) : x[k] === y[k]); });
+
+let n = 0, ga = 0, gb = 0;
+if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
+  if (!/^c_-?\d+_-?\d+\.bin$/.test(f)) continue;
+  const p = path.join(dir, f), raw = fs.readFileSync(p);
+  if (raw.readUInt32LE(0) !== 0x554f4553) continue;
+  const out = enc2(raw);
+  if (!same(decodeChunk(ab(raw)), decodeChunk(ab(out)))) throw new Error('chunk v2 round trip mismatch: ' + f);
+  fs.writeFileSync(p, out); n++;
+  if (n % 8 === 0) { ga += zlib.gzipSync(raw).length; gb += zlib.gzipSync(out).length; }
+}
+console.log(`[pack-chunks-v2] ${n}개 청크, gzip 표본 ${(ga / 1e6).toFixed(2)} MB -> ${(gb / 1e6).toFixed(2)} MB`);

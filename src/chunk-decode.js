@@ -1,6 +1,7 @@
 // Binary geometry and terrain decoders shared by the main thread and chunk worker.
 export const CHUNK_SIZE = 500;
 export const CHUNK_MAGIC = 0x554f4553; // 'SEOU'
+export const CHUNK_MAGIC2 = 0x324f4553; // 'SEO2'
 export const CHUNK_VERSION = 1;
 export const QUANT = 10; // 0.1 m 양자화 (Int16 범위: ±3276.7 m)
 
@@ -49,13 +50,16 @@ export function decodeChunk(buf) {
   const dv = new DataView(buf);
   let o = 4;
   const u16 = () => dv.getUint16((o += 2) - 2, true), i16 = () => dv.getInt16((o += 2) - 2, true), u8 = () => dv.getUint8(o++);
-  if (dv.getUint32(0, true) !== CHUNK_MAGIC) throw new Error('chunk');
+  // 'SEO2'(빌드가 dist에서 바꿔 둠, scripts/pack-chunks-v2.mjs): 꼭짓점이 Int16 대신 앞 점과의 차이를 지그재그 가변 길이 정수로 담는다
+  const m = dv.getUint32(0, true), v2 = m === CHUNK_MAGIC2;
+  if (m !== CHUNK_MAGIC && !v2) throw new Error('chunk');
   const version = u16(), tx = i16(), tz = i16(), bCount = u16(), rCount = u16();
   o += 6;
   const [ox, oz] = chunkOrigin(tx, tz), invQ = 1 / QUANT;
+  const vd = () => { let z = 0, s = 1, c; do z += ((c = u8()) & 127) * s, s *= 128; while (c & 128); return z & 1 ? -(z + 1 >> 1) : z >> 1; };
   const rdPts = () => {
-    const n = u16() * 2, pts = new Float32Array(n);
-    for (let j = 0; j < n; j += 2) { pts[j] = ox + i16() * invQ; pts[j + 1] = oz + i16() * invQ; }
+    const n = u16() * 2, pts = new Float32Array(n), a = [0, 0];
+    for (let j = 0; j < n; j++) pts[j] = (j & 1 ? oz : ox) + (v2 ? a[j & 1] += vd() : i16()) * invQ;
     return pts;
   };
   return {
