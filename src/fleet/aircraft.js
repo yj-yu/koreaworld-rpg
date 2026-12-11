@@ -20,17 +20,17 @@ const toMesh = (s, name, cast = true) => {
 };
 const part = (arr, name, pos) => { const s = mk(); boxes(s, arr); const m = toMesh(s, name, false); m.position.set(...pos); return m; };
 
-let cCessna, cHeli, cPara;
+let cPlane, cHeli, cPara;
 
-export function createCessna() {
-  if (cCessna) return cCessna.clone(true);
-  const FC = getSh().ui.fltC, root = Object.assign(new THREE.Group(), { name: FC[5] }), b = mk(), C = getFleetMeta().cessna, W = 0xf2f4f7;
+export function createPlane() {
+  if (cPlane) return cPlane.clone(true);
+  const FC = getSh().ui.fltC, root = Object.assign(new THREE.Group(), { name: FC[5] }), b = mk(), C = getFleetMeta().plane_4s, W = 0xf2f4f7;
   root.userData.fleetId = FC[5];
   const rings = C.rings.map(([z, w, y0, y1]) => [[-w * .7, y0, z], [w * .7, y0, z], [w, (y0 + y1) * .5, z], [w * .7, y1, z], [-w * .7, y1, z], [-w, (y0 + y1) * .5, z]]);
   for (let i = 1; i < rings.length; i++) for (let k = 0; k < 6; k++) quad(b, W, rings[i - 1][k], rings[i][k], rings[i][(k + 1) % 6], rings[i - 1][(k + 1) % 6]);
   for (let k = 1; k < 5; k++) { tri(b, W, rings[0][0], rings[0][k + 1], rings[0][k]); tri(b, W, rings[5][0], rings[5][k], rings[5][k + 1]); }
   boxes(b, C.body); root.add(toMesh(b, 'body'), part(C.prop, FC[11], [0, 1.15, 3.92]));
-  return (cCessna = root).clone(true);
+  return (cPlane = root).clone(true);
 }
 
 export function createHeli() {

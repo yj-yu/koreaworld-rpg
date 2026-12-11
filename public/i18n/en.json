@@ -5637,7 +5637,19 @@
 "인천1": "Incheon 1",
 "인천2": "Incheon 2",
 "에버라인": "Everline",
-"의정부": "Uijeongbu",
 "접속하기": "Join",
-"좋아요 {0}": "{0} likes"
+"좋아요 {0}": "{0} likes",
+"+{0} XP, {1}원 (완성 {2}곳)": "+{0} XP, {1} won ({2} complete)",
+"{0} {1} 맛 지도 ({2}/{3})": "{0} {1} food map ({2}/{3})",
+"{0} {1} 맛 지도: {2} ({3}/{4}) +{5} XP": "{0} {1} food map: {2} ({3}/{4}) +{5} XP",
+"강을 따라 옛 시가지에 전통시장이 이어져요. 동네 사람들이 장을 보는 모습을 가까이에서 볼 수 있어요.": "Traditional markets run through the old town along the river. You can watch locals doing their shopping up close.",
+"기차역 가까이와 온천 동네에 오래된 시장이 있어요. 오가는 길에 들러 간식을 사기 좋아요.": "Old markets sit near the train station and in the hot spring district. Good for a snack on the way.",
+"동인동 찜갈비 골목": "Dongin-dong braised short rib alley",
+"바다와 가까운 큰 시장들이 많은 도시예요. 해산물과 따뜻한 국물 요리를 파는 가게가 골목마다 이어져요.": "A city of big markets close to the sea. Stalls with seafood and warm soups line every alley.",
+"시내 곳곳에 동네 시장이 살아 있는 도시예요. 시장 안 밥집에서 푸짐한 한 상을 만나 보세요.": "Neighbourhood markets are still busy all over town. Try a generous meal at a market diner.",
+"연안부두 어시장": "Yeonan Pier fish market",
+"오래된 큰 시장과 이름난 먹거리 골목이 시내 가까이에 모여 있어요. 매콤한 음식을 좋아한다면 들러 볼 만해요.": "Old big markets and well known food alleys sit close to downtown. Worth a stop if you like spicy food.",
+"항구와 옛 도심을 따라 시장이 자리 잡은 도시예요. 수산물 가게와 오래된 분식집 골목을 찾아보세요.": "Markets follow the harbour and the old town. Look for fish stalls and old snack alleys.",
+"🍜 맛 지도 {0}/{1}: {2}": "🍜 Food map {0}/{1}: {2}",
+"🍲 {0} 맛 지도 완성": "🍲 {0} food map complete"
 }

@@ -161,6 +161,7 @@ export function createHanWater({ THREE, scene, assetUrl }) {
     }
     const pierMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.05, side: THREE.DoubleSide });
     const pierMesh = new THREE.Mesh(geo(G), pierMat); pierMesh.name = 'hangang-piers';
+    for (const a of [...Object.values(pierMesh.geometry.attributes), pierMesh.geometry.index]) a?.onUpload(function () { this.array = new this.array.constructor(0); }); // 정적 선착장, 업로드 뒤 CPU 사본을 버린다
     scene.add(pierMesh);
 
     // ── 배 (로컬 +x = 앞, y = 0 수면) ──

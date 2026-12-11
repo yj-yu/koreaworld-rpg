@@ -2,6 +2,7 @@
 // 지형은 수로 띠 안 삼각형을 빼고(streamer.js), 이 모듈이 벽,산책로,바닥,가장자리 포장과 수면을 1 km 구간 메시로 그린다(구간당 2 Draw Call, 시야 밖 컬링).
 // heightAt은 띠 안에서 바닥 높이를 돌려주고, 차도가 건너는 다리 구간(cross)은 도로 높이 그대로 둔다.
 import * as THREE from './three-ns.js';
+import { dropCpu } from './zero-hitch.js';
 
 const { floor: Mf, hypot: Mh, max: Mx, min: Mn, abs: Ma, round: Mr } = Math;
 const BK = 25;
@@ -86,9 +87,9 @@ export function buildCgcMeshes(parent, waterMat) {
     for (let k = 0; k < s1 - s0; k++) { const a = k * 2; wi.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
-    g.computeVertexNormals(); g.computeBoundingSphere();
+    g.computeVertexNormals(); g.computeBoundingSphere(); dropCpu(g, 1); // 정적 메시, 업로드 뒤 CPU 사본을 버린다
     const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'cgc-stone'; grp.add(m);
-    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setIndex(wi); wg.computeBoundingSphere();
+    const wg = new THREE.BufferGeometry(); wg.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3)); wg.setIndex(wi); wg.computeBoundingSphere(); dropCpu(wg, 1);
     const w = new THREE.Mesh(wg, waterMat); w.renderOrder = 1; w.name = 'cgc-water'; grp.add(w);
   }
   parent.add(grp);
