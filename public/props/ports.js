@@ -31,11 +31,27 @@ export function make(L) {
   });
   const xzOf = (q, u, d) => [q.ox + q.ux * u + q.nx * d, q.oz + q.uz * u + q.nz * d];
   // 닻 점(크레인 하나, 컨테이너 단 하나, RTG 하나)을 500m 청크별로: Map 'tx,tz' → [{ k, q, u, d }]
+  // 전국 안벽의 모든 닻 점을 처음에 한꺼번에 만들면 힙 6 MB를 잡아(서울에서도), 청크를 처음 물을 때 그 청크 것만 만든다.
+  // 같은 안벽 순서, 같은 반복 순서에서 그 청크 열쇠만 남기므로 결과는 한꺼번에 만든 것과 같다. 최근 청크 48개만 들고 있는다
   const samplesOf = quays => {
     // 안벽 띠(u −20 ~ len + 20, d −야드 ~ +60)가 겹치는 곳은 번호 작은 안벽 몫(다른 안벽 컨테이너,크레인과 안 겹치게)
     const taken = (q, x, z) => quays.some(p => { if (p.id >= q.id) return false; const dx = x - p.ox, dz = z - p.oz, u = dx * p.ux + dz * p.uz, d = dx * p.nx + dz * p.nz; return u > -20 && u < p.len + 20 && d > -p.yard - 15 && d < 60; });
-    const m = new Map(), add = (q, k, u, d, extra) => { const [x, z] = xzOf(q, u, d); if (taken(q, x, z)) return; const key = Mfloor(x / C0) + ',' + Mfloor(z / C0); if (!m.has(key)) m.set(key, []); m.get(key).push({ k, q, u, d, x, z, ...extra }); };
-    for (const q of quays) {
+    // 안벽마다 닻 점이 놓일 수 있는 범위(u 0 ~ len, d −야드 ~ 0)의 상자, 10 m 여유
+    const bb = quays.map(q => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (const u of [-10, q.len + 10]) for (const d of [-q.yard - 10, 10]) { const [x, z] = xzOf(q, u, d); x0 = Mmin(x0, x); x1 = Mmax(x1, x); z0 = Mmin(z0, z); z1 = Mmax(z1, z); } return [x0, z0, x1, z1]; });
+    const cache = new Map();
+    const build = key => {
+      const [tx, tz] = key.split(',').map(Number), cx0 = tx * C0, cz0 = tz * C0, out = [];
+      const add = (q, k, u, d, extra) => { const [x, z] = xzOf(q, u, d); if (Mfloor(x / C0) !== tx || Mfloor(z / C0) !== tz || taken(q, x, z)) return; out.push({ k, q, u, d, x, z, ...extra }); };
+      quays.forEach((q, qi) => { const b = bb[qi]; if (b[2] < cx0 || b[0] > cx0 + C0 || b[3] < cz0 || b[1] > cz0 + C0) return; each(q, add); });
+      return out.length ? out : null;
+    };
+    // 전부(시험,굽기 도구용): 예전처럼 청크별 Map을 한꺼번에 만든다
+    const all = () => { const m = new Map(); for (const q of quays) each(q, (q, k, u, d, extra) => { const [x, z] = xzOf(q, u, d); if (taken(q, x, z)) return; const key = Mfloor(x / C0) + ',' + Mfloor(z / C0); if (!m.has(key)) m.set(key, []); m.get(key).push({ k, q, u, d, x, z, ...extra }); }); return m; };
+    return { all, values: () => all().values(), get(key) { if (cache.has(key)) { const v = cache.get(key); cache.delete(key); cache.set(key, v); return v || undefined; } const v = build(key); cache.set(key, v); if (cache.size > 48) cache.delete(cache.keys().next().value); return v || undefined; } };
+  };
+  // 한 안벽의 닻 점을 정해진 순서로: 크레인, 앞치마, (단 묶음마다 컨테이너 단, RTG)
+  const each = (q, add) => {
+    {
       for (let u = 30; u <= q.len - 30; u += STS) add(q, 'sts', u, 0);
       for (let u = 5; u <= q.len - 5 + 1e-6; u += 10) add(q, 'apron', u, 0);
       const dEnd = -(q.yard - 20);
@@ -49,7 +65,6 @@ export function make(L) {
         }
       }
     }
-    return m;
   };
   // 반환 [{ x, y(가운데), z, yaw, s, col }], 기록 placeSteps.last = { cranes, stacks, boxes, rtgs, aprons }
   function* placeSteps({ tx, tz, bAt, rd, H, ter, cover, samples }) {
