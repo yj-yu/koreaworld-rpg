@@ -89,6 +89,6 @@ const manifests = ['facade-villa-brick-polyhaven', 'facade-detail-atlas-polyhave
 assert.deepEqual(manifests.flatMap(m => m.files).sort(), Object.keys(FILES).map(n => `textures/${n}.webp`).sort(), 'every new texture has a manifest');
 const assetsMd = read('docs/ASSETS.md').toString();
 for (const s of [...Object.keys(FILES).map(n => n + '.webp'), 'red_brick_03', 'painted_concrete', 'painted_plaster_wall', 'long_white_tiles']) assert.ok(assetsMd.includes(s), `docs/ASSETS.md lists ${s}`);
-for (const m of manifests) assert.ok(!/[·–—]/.test(JSON.stringify(m)), 'plain ASCII punctuation');
+for (const m of manifests) assert.ok(!/[\u00B7\u2013\u2014]/.test(JSON.stringify(m)), 'plain ASCII punctuation');
 
 console.log(`[PASS] facade PBR textures: ${Object.keys(FILES).length} files ${(bytes / 1024).toFixed(1)} KB, wall samplers ${6 + hookSamplers.length}/16, villa archetypes ${villa.join('')}, 0 new materials`);
