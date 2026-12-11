@@ -9,6 +9,7 @@ import { createRailCore } from './rail-core.js';
 import { PHOTO_DATA } from './photo-data.js';
 import { createPhotoCore } from './photo-core.js';
 import { createSeasonFx, kstMonth } from './season-core.js';
+import { createTripLog } from './trip-core.js';
 
 export const STORE_KEY = 'koreaCityStamps';
 const KIND_ICON = { r: '🚉', s: '🚉', l: '📍', p: '🌳', a: '🏘️', m: '🧺', f: '🍜' };
@@ -132,7 +133,14 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
     if (ev.applied) { const r = ev.applied; setTimeout(() => toast?.(`${r.icon} ${c.name}: ${r.label} (계절 연출)`), 2600); }
     return ev;
   }
-  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); }, 500); iv.unref?.(); }
+  // 도시 사이 이동 거리(trip-core.js, 직선 추정): 자리 = 도시 id, 서울(시청에서 16 km 안, 근사) 'seoul', 그 밖 null.
+  // 모듈은 서울 밖에 처음 나갔을 때 받으므로, 막 순간이동했으면 그 출발점(main.js st.tpFrom)을 첫 자리로 삼음
+  const SEOUL_R = 16e3;
+  const ctxAt = (x, z) => core.cityAt(x, z)?.id || (Math.hypot(x, z) < SEOUL_R ? 'seoul' : null);
+  const trips = createTripLog(core.saved);
+  { const tp = G?.st?.tpFrom; if (tp && !(tp[2] < performance.now() - 5e3)) trips.seed(tp[0], tp[1], ctxAt(tp[0], tp[1])); }
+  function checkTrip(x, z) { const leg = trips.step(x, z, ctxAt(x, z)); if (leg) save(); return leg; }
+  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); checkTrip(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -236,8 +244,37 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   }
   const railSummary = () => rail.progress();
 
+  // 퀘스트 창 '전국 도시' 탭 맨 위 여행 요약 카드와 공유 문구(클립보드만, 네트워크 없음)
+  function journeySummary() {
+    const sm = api.summary(), fs = core.cities.reduce((n, c) => n + c.food.length, 0);
+    return { cities: sm.cities, total: sm.total, complete: sm.complete, food: Object.keys(core.saved.food).length, foodTotal: fs,
+      photo: photo.progress().got, photoTotal: photo.progress().n, rail: rail.progress().got, railTotal: rail.progress().n, km: Math.round(trips.km), legs: trips.n };
+  }
+  const fmtKm = km => km.toLocaleString('en-US');
+  function summaryCard() {
+    const j = journeySummary();
+    return {
+      got: j.cities > 0, title: `🗺️ 전국 여행 요약`,
+      desc: `<span>🎫 도시 ${j.cities}/${j.total} (완성 ${j.complete})</span><br><span>🍜 맛 지도 ${j.food}/${j.foodTotal}</span><span>, </span><span>📸 사진 명소 ${j.photo}/${j.photoTotal}</span><span>, </span><span>🚄 철도 역 ${j.rail}/${j.railTotal}</span><br><span>🧭 도시 사이 약 ${fmtKm(j.km)} km (${j.legs}번 이동, 직선 추정)</span>`,
+    };
+  }
+  // 공유 문구: 영어 화면이면 번역기(public/i18n)로 바꿔서 복사
+  function shareText() {
+    const j = journeySummary();
+    const t = `🧭 내 전국 여행: 도시 ${j.cities}/${j.total}, 맛 지도 ${j.food}/${j.foodTotal}, 사진 명소 ${j.photo}/${j.photoTotal}, 철도 역 ${j.rail}/${j.railTotal}, 도시 사이 약 ${fmtKm(j.km)} km (추정)`;
+    return globalThis.__i18n?.on ? globalThis.__i18n.tr(t) : t;
+  }
+  async function copyShare() {
+    const t = shareText();
+    let ok = false;
+    try { await globalThis.navigator?.clipboard?.writeText(t); ok = !!globalThis.navigator?.clipboard; } catch {}
+    if (!ok) try { const a = D.createElement('textarea'); a.value = t; D.body.appendChild(a); a.select?.(); ok = !!D.execCommand?.('copy'); a.remove?.(); } catch {}
+    toast?.(ok ? '📋 여행 요약을 복사했어요' : '📋 복사하지 못했어요: ' + t);
+    return t;
+  }
+
   // HUD 장소 줄(main.js updateHud)용: 지금 도시의 가장 가까운 미발견, 서울 밖 tick 뒤 값
-  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

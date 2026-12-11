@@ -14,7 +14,7 @@
 // 지방 저층 주택 색 강판 박공지붕(별도 층 public/props/metal-roofs.js가 이 make를 써서 그림, 서울 청크 밖 kr만): 서울 manifest에 없는 청크(korea-stream 전국 건물)의 k=2 주택 3~7.5m(단층 80%, 2층 50%),
 //   직사각형(네 각 ±10°, 마주 변 차 < 0.8m, 짧은 변 3.5~12m, 긴 변 ≤ 26m), 옥상 부속(옥탑방,탱크,파라펫) 없음, 워커 기와 박공(gw) 아님,
 //   워커 소형 실외기,rooftop-props 화분 자리(둘 다 6m 이상, 같은 해시)가 아닌 집 → 긴 변 방향 용마루, 기울기 약 20°(높이 = 짧은 변 0.18, 0.6~1.8m), 처마 0.3m
-//   (처마가 더 높은 이웃 건물에 들면 처마 없이 벽 5cm 안쪽, 그래도 들면 생략).
+//   (처마가 더 높은 이웃 건물에 들면 처마 없이 벽 5cm 안쪽, 그래도 들면 생략). 거의 정사각(긴 변 ≤ 짧은 변 × 1.3) 집은 모임(사각뿔) 지붕(같은 메시 모프 대상).
 //   색 = 시골,지방 도시 칼라 강판(파랑 30%, 청록 10%, 빨강 20%, 고동 10%, 초록 30%), 추정(지붕 재질,색 데이터 없음). 이 집엔 다른 옥상 살림을 두지 않음
 // 번들 밖 모듈(public/props, totalJS 밖): 런타임은 src/street-props-bundle.js가 처음 쓸 때 URL로 한 번 받아 make(L)에 공용부를 넘김, 노드 검사는 src/roof-life.js가 같은 L로 묶음
 // L = { THREE(쓰는 클래스만), createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, insideWithMargin, lin }
@@ -39,7 +39,8 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
         const fits = ov => [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]].every(([a, c]) => { const x = mx + uz * a * (lo / 2 + ov) + ux * c * (hi / 2 + ov), z = mz - ux * a * (lo / 2 + ov) + uz * c * (hi / 2 + ov); return !bAt(x, z).some(o => o !== b && o.pts !== P && o.top > top - 0.05 && pip(x, z, o.pts)); });
         const ov = fits(0.3) ? 0.3 : fits(-0.05) ? -0.05 : 0;
         if (ov) {
-          return { t: 0, x: mx, y: top, z: mz, yaw: Matan2(ux, uz), s: [lo + ov * 2, Mmin(1.8, Mmax(0.6, lo * 0.18)), hi + ov * 2], col: METAL[Mfloor(hr(281, 283) * 10)] };
+          // 거의 정사각(긴 변 ≤ 짧은 변 × 1.3)이면 모임(사각뿔) 지붕 p = 1(같은 메시의 모프 대상), 아니면 박공
+          return { t: 0, x: mx, y: top, z: mz, yaw: Matan2(ux, uz), s: [lo + ov * 2, Mmin(1.8, Mmax(0.6, lo * 0.18)), hi + ov * 2], col: METAL[Mfloor(hr(281, 283) * 10)], p: +(hi <= lo * 1.3) };
         }
       }
     }
@@ -268,11 +269,16 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       rcol.setXYZ(i, v, v, v);
     }
     roof.setAttribute('color', rcol);
+    // 모프 대상 0 = 모임(사각뿔) 지붕: 용마루 꼭짓점을 가운데(x = z = 0)로 모음, 같은 꼭짓점 순서라 인스턴스마다 0(박공)/1(모임)로 고름
+    const pyr = roof.clone(), pp = pyr.attributes.position;
+    for (let i = 0; i < pp.count; i++) if (pp.getY(i) > 0.99) pp.setXYZ(i, 0, 1, 0);
+    pyr.computeVertexNormals();
+    roof.morphAttributes.position = [pp]; roof.morphAttributes.normal = [pyr.attributes.normal];
     return roof;
   }
   // 층: InstancedMesh 1개(DC +1), instanceColor = 강판 색. 서울 청크는 빈 배치
   const createMetalRoofs = o => {
-    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color(), MO = { morphTargetInfluences: [0] };
     const api = createStreetProps({
       ...o, geometry: buildMetalRoofGeometry(), maxCount: 4000, radius: [320, 200], move: 60, target: 'coll', col: true,
       compute: function* (ctx) { return isKr(o, ctx) ? yield* placeMetalRoofsSteps(ctx) : []; },
@@ -283,14 +289,18 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
         for (const it of placed) {
           if (i >= 4000) break;
           m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q.setFromAxisAngle(UP, it.yaw), S.set(...it.s)));
+          MO.morphTargetInfluences[0] = it.p || 0; m.setMorphAt(i, MO);
           m.setColorAt(i++, C.setRGB(...it.col));
         }
         m.count = i; m.instanceMatrix.needsUpdate = true;
         if (m.instanceColor) m.instanceColor.needsUpdate = true;
+        if (m.morphTexture) m.morphTexture.needsUpdate = true;
         if (i) m.computeBoundingSphere();
       },
     });
-    api.mesh.setColorAt(0, C.set(1, 1, 1));
+    // 모프 표는 첫 setMorphAt 때 그때 count 크기로 만들어지므로 용량(instanceMatrix.count)으로 한 번 만듦
+    const m0 = api.mesh, c0 = m0.count;
+    m0.setColorAt(0, C.set(1, 1, 1)); m0.count = m0.instanceMatrix.count; m0.setMorphAt(0, MO); m0.count = c0;
     return api;
   };
 

@@ -362,7 +362,9 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
           } else {
             quad(shopB, [[xi, b0, zi, u0, vb], [xj, b0, zj, u0 + sb, vb], [xj, st, zj, u0 + sb, 1 + lightV], [xi, st, zi, u0, 1 + lightV]], nx, L / sb / 500, nz, sc);
             const sa = max(1.6 / L, .5 - 6 / L), sp = .2 - sa * .4;
-            if (k == 3 && L > 5.2 && r2 < .5 && !glass && !seq(48).some(q => inB(...ep(sa + (1 - 2 * sa) * q / 48, .15)))) {
+            // 지방 벽돌 상가(scripts/patches/regional-walls.mjs r12Rg: 서울 상자 밖, 회청색 rb < −.075, 씨앗 해시 t45Sample(sd,−29,−31) < .6 = 씨앗 비트표 0x6578bc8,
+            //   k=3은 lightV >> 10 = 씨앗 + 1이라 한 칸 민 표 0xcaf1790)로 셰이더가 벽돌로 바꾸는 건물엔 유리 외벽용 2~4층 색 가로 간판 없음
+            if (k == 3 && L > 5.2 && r2 < .5 && !glass && !((abs(cx + 250) > 19050 || abs(cz - 700) > 15600) && wc[2] - wc[0] > .075 * (wc[0] + wc[1] + wc[2]) && 0xcaf1790 >> (lightV >> 10) & 1) && !seq(48).some(q => inB(...ep(sa + (1 - 2 * sa) * q / 48, .15)))) {
               (SG ||= []).push(i);
               for (let f = 1; f < 4 && f < rows - 1; f++) {
                 const y = gc + (f + .8) * floorA, h = rR(mx * f, mz) * 7;
