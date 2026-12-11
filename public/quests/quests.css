@@ -20,7 +20,7 @@
 #quest-modal .qcard { padding: 11px 12px; border-radius: 11px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); display: flex; flex-direction: column; gap: 6px; }
 #quest-modal .qcard.done { border-color: rgba(52,211,153,.45); background: rgba(16,185,129,.12); }
 #quest-modal .qcard b { font-size: 13.5px; color: #f8fafc; }
-#quest-modal .qcard small { font-size: 11.5px; color: #9fb0c2; line-height: 1.4; }
+#quest-modal .qcard small { font-size: 12px; color: #a9b8c9; line-height: 1.45; }
 #quest-modal .qcard .qbtn-row { display: flex; gap: 6px; margin-top: auto; flex-wrap: wrap; }
 #quest-modal .qcard button { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; background: rgba(59,130,246,.32); border: 1px solid rgba(96,165,250,.4); color: #f1f5f9; }
 #quest-modal .qcard button:hover { background: rgba(37,99,235,.78); }
@@ -28,3 +28,6 @@
 body.tm-era canvas#c { filter: sepia(.32) saturate(1.18) contrast(1.04); }
 /* 퀘스트 창이 열려 있는 동안 처음 가이드 카드(#ui-coach, z 11)가 탭 머리를 가리지 않게 잠시 숨김(메뉴의 dim 과 같은 모습) */
 body:has(#quest-modal[style*="flex"]) #ui-coach.open { opacity: 0; pointer-events: none; }
+/* 접근성(journey 접근성 패스): 단추가 all: unset 이라 키보드 초점이 안 보였음. 초점 고리 #ffd36b(배경 대비 10:1 이상), 메뉴의 UI 크기(--uiz)를 따라 J 창 크기 */
+#quest-modal button:focus-visible { outline: 2px solid #ffd36b; outline-offset: 2px; }
+body.ui-z #quest-modal .qpanel { zoom: var(--uiz); width: min(760px, calc(94vw / var(--uiz, 1))); max-height: calc(84vh / var(--uiz, 1)); }
