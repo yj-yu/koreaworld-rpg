@@ -1,8 +1,8 @@
 // three.js 직렬화(toJSON) 제거: 게임은 장면,재질,형상을 JSON으로 내보내지 않는다(src에서 호출 0건, ObjectLoader 미사용).
 // three/src 클래스의 toJSON(meta) 본문을 uuid,type만 돌려주는 한 줄로 바꿔 번들에서 뺀다. 렌더 동작은 같다.
 const STUB = '\ttoJSON() {\n\n\t\treturn { uuid: this.uuid, type: this.type };\n\n\t}';
-// WebGLRenderer의 픽셀 읽기,텍스처 복사,비동기 컴파일도 src에서 호출 0건(2026-12-10)이라 경고만 하는 빈 함수로 바꾼다.
-const RENDERER_DROP = ['copyFramebufferToTexture', 'copyTextureToTexture', 'readRenderTargetPixels', 'readRenderTargetPixelsAsync', 'compileAsync'];
+// WebGLRenderer의 픽셀 읽기,텍스처 복사는 src에서 호출 0건(2026-12-10)이라 경고만 하는 빈 함수로 바꾼다. compileAsync는 늦게 불러오는 GLB 셰이더 예열(zero-hitch warmObj)에 쓰므로 남긴다.
+const RENDERER_DROP = ['copyFramebufferToTexture', 'copyTextureToTexture', 'readRenderTargetPixels', 'readRenderTargetPixelsAsync'];
 function stubRenderer(code) {
   for (const name of RENDERER_DROP) {
     const m = new RegExp(`\\n\\t\\tthis\\.${name} = (async )?function \\(`).exec(code);

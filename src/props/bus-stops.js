@@ -5,6 +5,7 @@ import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchor
 import { placeBoulevardTrees } from './sidewalk-props-placement.js';
 import { loadStreetTrees } from '../street-trees.js';
 import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolMat, colorPart, getTrafficMeta, patchShader } from './streetlights.js';
+import { warmHidden } from '../zero-hitch.js';
 
 export { stopAnchors, placeBusStops };
 
@@ -51,7 +52,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
   const TM = getTrafficMeta();
   const poolMat = makePoolMat(uGlow, TM.canopyLed || [1, 0.9, 0.78], TM.busPoolFrag);
   const { poolGeo, pools } = makePoolMesh(maxCount, poolMat, 'bus-stop-pools');
-  scene.add(shelters, pools);
+  scene.add(shelters, pools); warmHidden(pools);
 
   const matrix = new THREE.Matrix4();
   const isBlocked = createPropBlocker({ manifest, streamer, coll }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });

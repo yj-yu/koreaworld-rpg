@@ -10,6 +10,8 @@ A project to build a virtual South Korea you can walk around in your web browser
 
 You start in Seoul by default, or at your own location if your browser can share GPS. The goal is an open source, open world RPG where the terrain and roads of the whole country connect, and you can take a trip, drive a car, ride buses and the subway, and talk with citizens on the street. We hope anyone can take part, and over time we want to grow it with the latest AI models.
 
+There is a small story under it. This Korea is a simulation, and its citizens go about their days without knowing that. You come from outside. With no body of your own, you wake up inside a random citizen's day, and while you live there you slowly pick up powers: flying in the Sky Suit, changing the sky and the hour, peeking at a neighborhood's future, reading what the world is made of. The last power, mending the world, is real: a fix you report goes into this repository. More in [docs/STORY.md](docs/STORY.md).
+
 The game has an English UI. Press **🌐 English** at the top right of the loading screen, or pick it under Menu, Settings, Language. You can also open the game with `?lang=en`. Shop signs, place names and citizen dialogue stay in Korean.
 
 ## Goal
@@ -106,6 +108,8 @@ If you also use the map and terrain data, please credit the original providers l
 웹 브라우저에서 걸어 다닐 수 있는 가상 대한민국을 만드는 프로젝트입니다.
 
 일단 기본은 서울에서 시작하지만, 본인 GPS가 가능하다면, 본인 위치에서 시작할 수 있습니다. 전국 지형과 도로가 이어지고, 여행을 떠나며 차를 몰고, 버스와 지하철을 타고, 길에서 시민과 이야기할 수 있는 오픈소스 오픈월드 RPG를 지향합니다. 모두가 참여할 수 있다면 좋겠고, 장기적으로는 최신 AI 모델들을 적용해 발전시키려 합니다.
+
+밑에 작은 이야기가 하나 있습니다. 이 한국은 시뮬레이션이고, 시민들은 그 사실을 모른 채 하루를 삽니다. 당신은 그 바깥에서 온 존재라 몸이 없어서, 무작위 시민의 하루 한가운데에 깃들어 눈을 뜹니다. 그렇게 지내다 보면 권능이 하나씩 깨어납니다. 스카이 슈트로 하늘을 날고, 하늘과 시간을 바꾸고, 동네의 몇 해 뒤를 엿보고, 이 세상이 무엇으로 짜였는지 들여다봅니다. 마지막 권능인 세상 고치기만은 진짜라서, 제보한 고침이 이 저장소에 들어갑니다. 자세한 내용은 [docs/STORY.md](docs/STORY.md)에 있습니다.
 
 게임 화면은 영어로도 볼 수 있습니다. 로딩 화면 오른쪽 위 **🌐 English** 버튼이나 메뉴, 설정, Language에서 고르고, 주소 끝에 `?lang=en`을 붙여도 됩니다. 간판, 지명, 시민 대사는 한국어 그대로입니다.
 

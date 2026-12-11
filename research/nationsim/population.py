@@ -17,8 +17,10 @@ Without cells (synthetic regions or no capacity file) the old placement is used:
 disc of the region's placement radius, schools snapped to a 2 km (children 800 m) grid near home.
 
 Age, role and variant shares below are ESTIMATED approximations; the output carries estimated = True.
-Real calibration (hooks, no data shipped):
-- KOSIS census, sigungu population by age and sex -> regions.load_region_csv + AGE_W per region;
+regions.load_korea(calib="kosis") (calib.py) sets measured age shares per region (Regions.age_w, used instead of
+AGE_W) and a fitted commuting OD (Regions.od, used instead of gravity()); roles per age band stay ROLE_BY_AGE.
+Further calibration hooks:
+- KOSIS census, sigungu population by age and sex -> regions.load_region_csv;
 - NPS (national pension) workplace-residence sigungu flows or the census commuting table -> regions.load_od_csv;
 - Seoul living population (OA-15439, already used for Seoul resident/job weights) for validation by hour.
 """
@@ -84,13 +86,14 @@ def _cdf_pick(w: np.ndarray, u: np.ndarray) -> np.ndarray:
 
 
 def _rows_pick(m: np.ndarray, rows: np.ndarray, u: np.ndarray) -> np.ndarray:
-    """Pick a column per row from row weight matrix m (R x R): vectorized conditional sampling."""
-    R = m.shape[0]
+    """Pick a column per row from row weight matrix m (R x C, e.g. the R x R OD weights or R x 14 age shares):
+    vectorized conditional sampling."""
+    R, C = m.shape
     c = np.cumsum(m, axis=1)
     c = c / np.maximum(c[:, -1:], 1e-300)
     flat = (c + np.arange(R)[:, None]).ravel()
-    col = np.searchsorted(flat, rows + u, side="right") - rows * R
-    return np.clip(col, 0, R - 1)
+    col = np.searchsorted(flat, rows + u, side="right") - rows * C
+    return np.clip(col, 0, C - 1)
 
 
 def gravity(regions: Regions, decay_m: float = 15000.0, cap_m: float = 60000.0) -> np.ndarray:
@@ -181,9 +184,14 @@ def _disc(rng, n, radius):
 def build(regions: Regions, n: int, seed: int = 2026, od: np.ndarray | None = None, decay_m: float = 15000.0,
           cap_m: float = 60000.0, chunk: int = 2_000_000, use_cells: bool = True) -> Population:
     """Build n agents. Deterministic for (regions, n, seed, od, use_cells). Processes in chunks to cap host memory.
-    use_cells=False forces the disc placement even when regions.cells is set."""
+    use_cells=False forces the disc placement even when regions.cells is set. Calibrated regions (calib.py) carry
+    regions.od (used when od is None) and regions.age_w (age band drawn from the home region's row, same number of
+    random draws, so uncalibrated regions give the same bytes as before)."""
     rng = np.random.default_rng(seed)
+    if od is None and getattr(regions, "od", None) is not None:
+        od = regions.od
     od_w = od if od is not None else gravity(regions, decay_m, cap_m)
+    age_w = getattr(regions, "age_w", None)
     cp = CellPlacement(regions) if (use_cells and regions.cells is not None) else None
     out = {k: [] for k in Population.STATIC_FIELDS}
     role_cdf = np.cumsum(ROLE_BY_AGE, axis=1)
@@ -194,7 +202,7 @@ def build(regions: Regions, n: int, seed: int = 2026, od: np.ndarray | None = No
         if cp is None:  # same draw order as before cells existed (synthetic regions stay byte identical)
             jx, jz = _disc(rng, m, regions.radius[reg])
             hx, hz = regions.x[reg] + jx, regions.z[reg] + jz
-        age = _cdf_pick(AGE_W, rng.random(m))
+        age = _cdf_pick(AGE_W, rng.random(m)) if age_w is None else _rows_pick(age_w, reg, rng.random(m))
         role = np.minimum((rng.random(m)[:, None] > role_cdf[age] / role_cdf[age, -1:]).sum(1), 5)
         variant = _cdf_pick(VARIANT_MIX, rng.random(m))
         wreg = _rows_pick(od_w, reg, rng.random(m))
@@ -239,4 +247,6 @@ def build(regions: Regions, n: int, seed: int = 2026, od: np.ndarray | None = No
             "worker_role_id": WORKER, "placement": "cells" if cp is not None else "discs"}
     if cp is not None:
         meta["cells"] = len(cp.cells)
+    if "calib" in regions.meta:
+        meta["calib"] = regions.meta["calib"]["name"]
     return Population(seed=seed, estimated=True, meta=meta, **arrays)

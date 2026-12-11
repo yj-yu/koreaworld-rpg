@@ -532,10 +532,16 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const cap = isBus || !lowSpec ? cnt : Mmax(1, Mceil(cnt * 0.5)), pal = pal0 === 'body' ? CAR_PALETTE : pal0;
     im.count = cap < cnt || pk < 0 ? cap : tot;
     if (pk >= 0) { pkIM[pk] = im; im.pk0 = cnt; for (let i = cnt; i < tot; i++) setM(im, i, 0, -9999, 0, 0, 0, _zeroScale); }
+    // 그리는 것은 im.rIM(같은 정점 버퍼 공유): 매 프레임 살아 있고 시야(여유 각) 안이며 고정밀로 옮겨지지 않은 차만 앞에서부터 채운다.
+    // im은 차 칸별 자료(행렬, 색, aSig)로만 쓰고 그리지 않는다(빈 칸, 뒤쪽 차의 삼각형을 그리지 않음, DC 같음).
+    const rg = new THREE.BufferGeometry(), rs = new Float32Array(tot);
+    for (const n in im.geometry.attributes) if (n !== 'aSig' && n !== 'aHid') rg.setAttribute(n, im.geometry.attributes[n]);
+    rg.setIndex(im.geometry.index); rg.setAttribute('aSig', new InstancedBufferAttribute(rs, 1));
+    im.rIM = makeIM(rg, trafficMat, tot, im.name + '-lo', 1); im.rIM.sigA = rs; im.rIM.count = 0; im.visible = false;
     meshList.push(im);
     if (isBus || pal) {
       for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal[(i * 3 + k.length) % pal.length]));
-      im.instanceColor.needsUpdate = true;
+      im.instanceColor.needsUpdate = true; im.rIM.setColorAt(0, _col.setHex(0xffffff));
     }
     const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null, fs = FleetSpecs[model], len = isBus ? 11 : fs?.length || 4.7, wid = isBus ? 2.5 : fs?.width || 1.85;
     for (let i = 0; i < cnt; i++) {
@@ -677,22 +683,32 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       im.lo = [im.geometry, im.material]; im.hi = [q, glbVehMat]; im.hiIM = h;
     }
   }).catch(() => {});
+  // aSig에는 칸 번호 x 32를 더해 넘긴다(앞 5비트 = 깜빡이,브레이크,경광등). 셰이더 vP.w = floor(aSig / 32)로 차마다 무늬가 칸을 따라간다.
+  // 시야 검사: 카메라 절두체를 구(반경 12 m + 거리의 25 %, 약 14도 여유)로 본다. 카메라가 빨리 돌아도 가장자리 차가 늦게 나타나지 않게.
+  const _fr = new THREE.Frustum(), _fm = new THREE.Matrix4(), _sp = new THREE.Sphere();
   function syncHi(cx, cz) {
+    const cam = globalThis.__game?.camera;
+    if (cam) _fr.setFromProjectionMatrix(_fm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+    const vx = cam ? cam.matrixWorld.elements[12] : cx, vz = cam ? cam.matrixWorld.elements[14] : cz;
     for (const im of meshList) {
-      const h = im.hiIM; if (!h) continue;
-      const hid = im.hidA, M = im.instanceMatrix.array, HM = h.instanceMatrix.array, C = im.instanceColor?.array, HC = h.instanceColor?.array;
-      let j = 0, ch = 0;
+      const h = im.hiIM, r = im.rIM, M = im.instanceMatrix.array, C = im.instanceColor?.array, HC = h?.instanceColor?.array, RM = r.instanceMatrix.array, RC = r.instanceColor?.array;
+      if (C && !RC) r.setColorAt(0, _col.setHex(0xffffff));
+      let j = 0, n = 0;
       for (let i = 0; i < im.count; i++) {
-        const o = i * 16, dx = M[o + 12] - cx, dz = M[o + 14] - cz, near = !farLod && j < HI_N && M[o] * M[o] + M[o + 2] * M[o + 2] > 1e-6 && dx * dx + dz * dz < HI_R2;
+        const o = i * 16, dx = M[o + 12] - cx, dz = M[o + 14] - cz, live = M[o] * M[o] + M[o + 2] * M[o + 2] > 1e-6, near = h && !farLod && j < HI_N && live && dx * dx + dz * dz < HI_R2;
         if (near) {
+          const HM = h.instanceMatrix.array;
           for (let k = 0; k < 16; k++) HM[j * 16 + k] = M[o + k];
           if (C && HC) HC[j * 3] = C[i * 3], HC[j * 3 + 1] = C[i * 3 + 1], HC[j * 3 + 2] = C[i * 3 + 2];
-          h.sigA[j++] = im.sigA[i];
+          h.sigA[j++] = im.sigA[i] + 32 * i;
+        } else if (live && (!cam || _fr.intersectsSphere(_sp.set(_pos.set(M[o + 12], M[o + 13], M[o + 14]), 12 + 0.25 * Mhypot(M[o + 12] - vx, M[o + 14] - vz))))) {
+          for (let k = 0; k < 16; k++) RM[n * 16 + k] = M[o + k];
+          if (C) { const RC2 = r.instanceColor.array; RC2[n * 3] = C[i * 3]; RC2[n * 3 + 1] = C[i * 3 + 1]; RC2[n * 3 + 2] = C[i * 3 + 2]; }
+          r.sigA[n++] = im.sigA[i] + 32 * i;
         }
-        if (hid[i] !== +near) hid[i] = +near, ch = 1;
       }
-      if (ch) im.geometry.attributes.aHid.needsUpdate = true;
-      if (j || h.count) { h.count = j; h.instanceMatrix.needsUpdate = true; h.geometry.attributes.aSig.needsUpdate = true; if (HC) h.instanceColor.needsUpdate = true; }
+      r.count = n; r.instanceMatrix.needsUpdate = true; r.geometry.attributes.aSig.needsUpdate = true; if (C) r.instanceColor.needsUpdate = true;
+      if (h && (j || h.count)) { h.count = j; h.instanceMatrix.needsUpdate = true; h.geometry.attributes.aSig.needsUpdate = true; if (HC) h.instanceColor.needsUpdate = true; }
     }
   }
 
@@ -1614,7 +1630,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     dispose() {
       disposed = true; ridingAgent = null; scene.remove(root); siren(); breakables.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
-      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hiIM]).filter(Boolean)]), busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
+      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hiIM, m.rIM, m.rIM?.geometry]).filter(Boolean)]), busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
       glbVehMat?.dispose();
     },
   };
