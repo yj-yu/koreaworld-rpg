@@ -316,7 +316,7 @@ const polyEdgeD = (x, z, P) => {
 };
 
 // 서울 간선,집산 가로수(c1~c3 양측 보도) 배치, streamer 전역 GLB 수목 풀(gink/zelk) 공급용 순수 함수(Draw Call +0).
-// 생성기 판: 일정 개수마다 멈춰(yield) 호출하는 쪽이 여러 프레임에 나눠 돌릴 수 있다. 결과는 한 번에 돌린 것과 같다
+// 생성기 판: 일정 개수마다 멈춰(yield, 선분 128개, 건물 16개, 후보 4개) 호출하는 쪽이 여러 프레임에 나눠 돌릴 수 있다. 결과는 한 번에 돌린 것과 같다
 export function* placeBoulevardTreesSteps({
   roads, blds, cx, cz, R, heightAt, coverAt,
   treeClear = [], landmarks = [], inLandmark = null, zones = [], pointInPoly = null,
@@ -340,6 +340,7 @@ export function* placeBoulevardTreesSteps({
     if (r.c > 5 || !r.pts || r.pts.length < 2) continue;
     const m = r.w * 0.5 + 11;
     for (let i = 1; i < r.pts.length; i++) {
+      if (!(++it & 127)) yield;
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.5) continue;
       const x0 = Math.min(ax, bx) - m, x1 = Math.max(ax, bx) + m, z0 = Math.min(az, bz) - m, z1 = Math.max(az, bz) + m;
@@ -348,7 +349,7 @@ export function* placeBoulevardTreesSteps({
     }
   }
   for (const b of blds) {
-    if (!(++it & 255)) yield;
+    if (!(++it & 15)) yield;
     if (!b.pts || b.pts.length < 6 || b.tank || b.ledge || b.bx !== undefined) continue;
     if (b.x1 < cx - reach || b.x0 > cx + reach || b.z1 < cz - reach || b.z0 > cz + reach) continue;
     addG(bGrid, b.x0 - 2.2, b.z0 - 2.2, b.x1 + 2.2, b.z1 + 2.2, b);
@@ -381,13 +382,15 @@ export function* placeBoulevardTreesSteps({
     const kind = hash(r.pts[0][0], r.pts[0][1]) < 0.42 ? 0 : 1;
     let cum = 0, next = sp * 0.5;
     for (let i = 1; i < r.pts.length; i++) {
+      // 멀리 있는 길의 점을 훑기만 하는 동안에도 쉰다 (후보 16개마다만 쉬면 한 번에 20 ms 넘게 돌았다)
+      if (!(++it & 127)) yield;
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.5) continue;
       const ux = (bx - ax) / L, uz = (bz - az) / L;
       for (; next <= cum + L; next += sp) {
         const t = (next - cum) / L, px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
         if ((px - cx) ** 2 + (pz - cz) ** 2 > (R + 24) ** 2) continue;
-        if (!(++it & 15)) yield;
+        if (!(++it & 3)) yield;
         for (const side of [1, -1]) {
           if (out.length >= max) return out;
           const nx = -uz * side, nz = ux * side, x = px + nx * vOff, z = pz + nz * vOff;
