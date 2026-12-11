@@ -6,6 +6,15 @@ New model or texture? See [CONTRIBUTING-ASSETS.md](CONTRIBUTING-ASSETS.md) for b
 
 Photographic PBR maps come from [Poly Haven](https://polyhaven.com) (CC0-1.0), resized to 512 px WebP: `brushed_concrete` (wall), `brick_wall_04` (shop), `asphalt_02` (road), `rectangular_facade_tiles` (glass), `grey_roof_tiles` (giwa roof), `granite_tile_03` (plinth), `granite_tile` (sidewalk), `japanese_zelkova_bark` (tree bark). Albedo and night glow for building walls are drawn procedurally in the browser.
 
+Ordinary buildings (wall shader, `scripts/patches/facade-pbr.mjs`, built by `scripts/textures/build-facade-pbr.py`, records in `contributions/assets/facade-*.json`), all Poly Haven CC0-1.0:
+
+| File | Source | Used for |
+|---|---|---|
+| `villa_brick_albedo.webp` (512 px, sRGB) | [`red_brick_03`](https://polyhaven.com/a/red_brick_03) albedo, mortar made neutral grey from its displacement map | Red brick villa and house walls; the palette colour keeps the tone |
+| `facade_detail_atlas.webp` (1024 px grey, four 512 px tiles) | [`painted_concrete`](https://polyhaven.com/a/painted_concrete) luminance, [`painted_plaster_wall`](https://polyhaven.com/a/painted_plaster_wall) luminance, [`long_white_tiles`](https://polyhaven.com/a/long_white_tiles) luminance (rotated), `red_brick_03` displacement | Flat roof coating with worn patches on green urethane roofs, painted wall mottling, small glazed tiles on beige villas, brick relief |
+
+Which walls are brick, tiled or painted and which roofs are green is the existing procedural palette rule (estimated, not surveyed).
+
 ## Characters
 
 - Player avatar and citizens (`public/avatar-assets/`, `public/models/citizens/`): Quaternius Ultimate Modular Characters, CC0-1.0 (`public/avatar-assets/LICENSE-Quaternius.txt`), assembled and recolored in Blender.
