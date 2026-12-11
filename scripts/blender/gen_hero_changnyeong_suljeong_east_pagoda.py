@@ -33,6 +33,29 @@ def perimeter(z, span, lift=0, setback=0, piers=()):
     return points
 
 
+def upper_cap_ring(z, span):
+    """Follow the four near-midface joints from the fascia to the body seat."""
+    half_width = .009
+    depth = .014
+    points = []
+    for side, (ax, ay) in enumerate(CORNERS):
+        bx, by = CORNERS[(side + 1) % 4]
+        # Keep a narrow beveled groove in the continuous export mesh.
+        samples = (
+            (-span / 2, 0), (-span / 4, 0),
+            (-half_width, 0), (-half_width / 2, depth),
+            (half_width / 2, depth), (half_width, 0), (span / 4, 0),
+        )
+        for along, inset in samples:
+            t = .5 + along / span
+            points.append((
+                (ax + (bx - ax) * t) * span / 2 + (ay - by) * inset / 2,
+                (ay + (by - ay) * t) * span / 2 - (ax - bx) * inset / 2,
+                z,
+            ))
+    return points
+
+
 def build():
     vertices, faces, colors = [], [], []
 
@@ -69,9 +92,11 @@ def build():
     course([(.48, 4.17), (.50, 4.21), (.65, 4.21), (.77, 3.06),
             (.77, 2.91), (.84, 2.83), (.84, 2.77), (.91, 2.75)], .33)
     panels(.91, 1.97, 2.74, .039, .35, (.32, .68))
-    course([(1.97, 2.85), (2.06, 2.85), (2.06, 2.89), (2.16, 3.00),
-            (2.23, 3.00), (2.27, 1.75), (2.27, 1.65), (2.32, 1.65),
-            (2.32, 1.53), (2.37, 1.53)], .33)
+    # NRICH 2018, pp. 36-39 and 43: four cap stones with one joint per face.
+    cap_profile = [(1.97, 2.85), (2.06, 2.85), (2.06, 2.89), (2.16, 3.00),
+                   (2.23, 3.00), (2.27, 1.75), (2.27, 1.65), (2.32, 1.65),
+                   (2.32, 1.53), (2.37, 1.53)]
+    masonry([upper_cap_ring(*ring) for ring in cap_profile], .33)
 
     # Body bottom, roof seat, span, eave span, eave midline and ridge.
     stories = (
@@ -162,6 +187,11 @@ def render_review():
         ("approach", (7.9, -12, 2.1), (0, 0, 2.83)),
         ("soffit", (2.65, -4.8, 2.1), (0, 0, 4.33)),
     )
+    if "--cap-review" in sys.argv:
+        views = (
+            ("revision-approach", (7.9, -12, 2.1), (0, 0, 2.83)),
+            ("revision-cap", (3.7, -5.2, 3.15), (0, 0, 2.17)),
+        )
     for label, location, target in views:
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
@@ -175,5 +205,5 @@ if __name__ == "__main__":
     build()
     bpy.ops.export_scene.gltf(filepath=str(ASSET), export_format="GLB",
                               export_yup=True, export_animations=False)
-    if "--review" in sys.argv:
+    if "--review" in sys.argv or "--cap-review" in sys.argv:
         render_review()
