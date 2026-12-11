@@ -1,0 +1,13 @@
+{
+  "id": "gangjin-wollamsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Wollamsa Temple Site, Gangjin (강진 월남사지 삼층석탑)",
+  "files": ["models/heroes/gangjin-wollamsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.711694890015, 34.7425415958354],
+  "notes": "Unplaced original Blender exterior of the restored pagoda in Wollam-ri, Gangjin. The Korea Heritage Service register supplies the provisional WGS84 locator [126.711694890015, 34.7425415958354] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123602980000). The KHS digital record lists a height of 8390, consistent with the 8.4 m reported after restoration (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123602980000&ctptUid=13898859669051200282, https://v.daum.net/v/20200218164759726). The Academy's detailed construction account describes three soffit courses on the lower roofs and two on the top roof (https://encykorea.aks.ac.kr/Article/E0040959). The February 2020 restoration photograph supports that arrangement, the stepped upper treads, the broad first eave, and the capped finial. The 3.16 m footing, 3.88/3.13/2.22 m eave spans, joint layout and height breakdown are photo estimates. Exact joint patterns, surface wear, carving and survey height endpoints remain uncertain. The export uses meters with a centered Y-up origin at the bottom of the footing and one face toward local +Z. Reimported Blender views check silhouette and roof masonry. Sixteen soffit samples and six eave samples passed. Focused validation passed at 454880 bytes, 6400 triangles, one draw call and zero textures. Confirm footing center, grade and true bearing before placement. See audit/regional-landmarks/gangjin-wollamsa-pagoda.md."
+}

@@ -1,0 +1,25 @@
+# Three-story Stone Pagoda at Wollamsa Temple Site, Gangjin
+
+The worktree was clean at `486c52d5` after Taean Heungjusa. In tier-two order, Jecheon Cheongpung Hanbyeongnu and Namwon Gwanghallu already had committed generators, manifests and GLBs. Gangjin had no hero or manifest in the local inventory. The placement data and live main, regional, regional-batch and local-assets trees showed no Gangjin or Wollamsa asset. Wishlist #63 had no comments or assignees, the title searches found no matching issue or PR, and open regional PR #73 covered Busan Beomeosa. Cheomseongdae has its own branch. [Wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and dimensions
+
+The KHS map button supplies a WGS84 locator of `[126.711694890015, 34.7425415958354]` in longitude-latitude order for the designated pagoda at Wollam-ri 854, Seongjeon-myeon. The Academy locates it in front of the former hall with Wolchulsan behind it, consistent with the February 2020 post-restoration approach and the July 2024 published site view. The asset uses the center of the visible footing as its origin, with ground at Y=0 and a face toward local +Z. Placement requires a georeferenced check of the footing center, grade and face bearing. [KHS register and locator](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123602980000) [February 2020 post-restoration view](https://v.daum.net/v/20200218164759726) [July 2024 site view](https://www.knfc.kr/assets/pdf/2024/knf_20240708.pdf#page=25)
+
+| Published or visible evidence | Model decisions and estimates |
+| --- | --- |
+| The digital register lists a height of 8390. Post-restoration reporting gives 8.4 m. An older Academy temple-site entry gives 7.4 m with unspecified endpoints. | The export uses 8.39 m from visible footing to the top of the cap, consistent with the post-restoration height. Survey endpoints remain unknown. |
+| The first eave projects beyond the single pedestal, with a tall first body and two shorter bodies above. The Academy describes multi-piece masonry in the first two bodies and a single stone in the third. | The footing is estimated at 3.16 m square, the pedestal cap at 3.20 m, and the three eaves at 3.88, 3.13 and 2.22 m. Body proportions and recessed masonry joints are approximations. |
+| The Academy distinguishes three underside courses on the first two roofs, including a squarer middle course, and two on the third. The 2020 photo shows the same stepped profile and a small capped finial. | The lower courses alternate rounded and squarer shoulders. The upper faces use three, three and two narrowing treads above slightly rising eave corners. Individual stone seams, corner lifts and crown shapes are estimated. Fine carving, weathering and the surrounding stone enclosure are outside the model. |
+
+[KHS digital record](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123602980000&ctptUid=13898859669051200282) [Academy construction account](https://encykorea.aks.ac.kr/Article/E0040959) [Older site account](https://encykorea.aks.ac.kr/Article/E0040958) [2020 restoration photograph](https://t1.daumcdn.net/news/202002/18/hankooki/20200218164801817ymiy.jpg)
+
+## Blender verification
+
+- The [approach render](gangjin-wollamsa-pagoda-approach.jpg) was compared with the February 2020 post-restoration oblique. The single pedestal, first eave wider than its cap, diminishing roof spans and compact capped finial are all visible. The camera angle is approximate and the model's courses are more regular than the restored stone.
+- The [roof detail](gangjin-wollamsa-pagoda-roof-courses.jpg) shows the three lower roof courses and their rounded-square-rounded profiles. Blender sampled all eight soffit courses from opposing faces and checked the maximum spans of all three eaves from both directions. The reimported GLB measured 3.88 x 8.39 x 3.88 m and its bottom is at Y=0.
+- The focused check passed at 454,880 bytes, 6,400 triangles, one draw call and zero embedded images, with zero warnings and errors. The model uses original geometry and vertex colors. The Blender run emitted a deprecation warning for the review scene's world node setting. Reproduce with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_gangjin_wollamsa_pagoda.py -- --review`.
+
+## Next regional revision
+
+Keep the Gaeseonsa Temple Site Stone Lantern in Damyang queued for the next revision. The NRICH epigraphy record identifies the western chamber pier as the start of the reading, while the existing model has plain piers. Use the conservation close-up to establish the visible strokes and their placement. Preserve the unplaced 3.50 m export and its existing ceiling of 458,736 bytes, 6,324 triangles, one draw call and zero textures. Check the matched chamber oblique, all eight openings and the full silhouette. [Damyang baseline](damyang-gaeseonsa-lantern.md) [NRICH epigraphy](https://portal.nrich.go.kr/kor/ksmUsrView.do?ksm_idx=2869&menuIdx=584) [NRICH conservation views](https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=173)
