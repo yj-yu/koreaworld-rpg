@@ -151,6 +151,36 @@ capacity, work and school places by a distance-decay gravity model fitted to the
 
 Each step must keep the existing budgets and pass the existing gates; the first two need no server at all.
 
+Status (2026-12-11), all behind the flag, which stays off by default:
+
+| Step | State | Evidence |
+|---|---|---|
+| 1. Clock | done | `gameClock()` in the feed; every client derives the same game hour from UTC |
+| 2. Static tiles | done | 24 hour packs for City Hall to Gangnam (2.3 MB); `npc-sim.js` `prep()` 4.0 ms to 0.09 ms with the feed |
+| 3. Live server, relay, two players | done | `client/test-two-players.mjs`: same ids, bit-equal positions, equal identities on two clients through one relay |
+| 4. Talk to one agent | done | `{"agent": id}` request (`talk.py`), `ask(id)` in the feed, `nsTalk(id)` in `npc-sim.js`; 0.8 ms per ask at 1M |
+| 4. Archetype LLM | prototype | local Qwen2.5 7B, 144 of 144 answers valid after bounds and trust region; cached JSON |
+| 4. Whole country data | partial | 1 km building capacity grid (estimated); KOSIS, SGIS and commuting data still to load |
+| 5. L1 promotion, L3 memory | not started | |
+
+Model features added since the first measurements, each off unless asked for and byte-identical to the
+previous output when off (tests prove it):
+
+- Regional day contexts (`schedule.py`): one behaviour table per sido, so a festival or rain can apply to one
+  province only. Cost at 10M on the GPU: about 1.01 s to 1.10 s per game day.
+- Real calendar (`calendar_kr.py`): game day = calendar day from a start date, public holidays with substitute
+  days, Seollal and Chuseok for 2026 to 2028, school vacations (estimated), sido festivals (approximate dates),
+  several events per day.
+- Road network travel times (`travel.py`, `roadgraph.py`): exact shortest path times over the national road
+  address roads, Seoul OSM roads and tunnels and the Seoul subway, compressed into a 5 MB table. Median error
+  against exact times 6 percent (the straight line model: 28 percent). Cost at 10M: 2.77 s to 3.12 s per game day.
+- Identity block in tiles: home, work and age band per agent, so every client tells the same story for one id.
+
+Server robustness: delivery goes through per client outboxes with a send timeout, so one slow client can no
+longer stall the simulation or the others (the cause of the disconnects seen earlier). One relay process serves
+about 2,000 busy clients on one core; the engine then sends each changed tile once, 70 times fewer messages than
+direct connections at 2,000 clients.
+
 ## 9. Module in this repo
 
 `research/nationsim/` holds the prototype: synthetic population, event-driven torch engine, archetype interface
