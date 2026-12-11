@@ -42,7 +42,9 @@ export function createCitizenDensity(capBuf, curves) {
     const g = Math.hypot(gx, gz);
     return g < 0.02 || Math.abs(bias) < 0.05 ? null : [gx / g, gz / g, bias * Math.min(1, g * 4)];
   }
-  return { outdoorAt, groupMixAt, flowAt, estimated: true };
+  // [BLDG-B] regional chunks (public/korea/cp_*.bin, same 5 columns and rules as capacity.bin): [[tx, tz, [res, jobs, stu, retail, leisure]], ...]
+  function addCells(list) { let n = 0; for (const [tx, tz, c] of list) { const k = tx + ',' + tz; if (!cap.has(k)) { cap.set(k, c); n++; } } return n; }
+  return { outdoorAt, groupMixAt, flowAt, addCells, estimated: true };
 }
 
 /** 군중 배율: 0.35(한산) ~ 1.65(포화). 기존 시간대, 보행로 휴리스틱에 곱한다. p0 = 포화 기준 야외 인원 */
