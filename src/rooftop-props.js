@@ -25,7 +25,7 @@ export const insideWithMargin = (P, n, x, z, m) => [...Array(n)].every((_, i) =>
 //  반환: [{ x, y, z, yaw, s:[w,h,d], col }], 생성기(건물 4동마다 yield, 공용부 시간 분할), placeRooftop은 끝까지 돌린 동기판
 export const placeRooftop = o => run(placeRooftopSteps(o));
 // 인자 이름 = 공용 compute ctx 이름(coll,blds,H*ter) → compute에 함수 그대로
-export function* placeRooftopSteps({ coll: list, bAt, H: heightAt }) {
+export function* placeRooftopSteps({ coll: list, bAt, H: heightAt, hk }) {
   const parts = new Map();
   for (const b of list) if (b.bx !== undefined) { const k = b.bx + ',' + b.bz; (parts.get(k) || parts.set(k, []).get(k)).push(b); }
   const out = [];
@@ -48,6 +48,8 @@ export function* placeRooftopSteps({ coll: list, bAt, H: heightAt }) {
     }
     if (g >= 0.2 || Mabs(s) < 80) continue; // 크라운 뒤로 옮김(앞 const들은 부수효과 없음 → 기존 출력 같음)
     if (b.k !== 2 || h < 6 || h >= 20) continue; // [재리뷰 important 4] 충돌체 용도 k=2(다세대)만, 물탱크 시도 추론 폴백 제거
+    // 지방 한옥 구역(public/props/hanok-roofs.js isHanokHouse와 같은 식, 물탱크 없는 집)은 곡선 기와지붕이 덮으므로 화분,대야,평상이 기와를 뚫음(shots-1211-m 2): 건너뜀
+    if (hk?.length && h <= 8.5 && P.length >= 8 && !b.ledge && !own.some(p => p.tank) && hk.some(([x, z, r2]) => (cx - x) ** 2 + (cz - z) ** 2 <= r2)) continue;
     // 점유 원: 중앙 코어 근사, 물탱크, 옥탑방, 실외기(워커와 같은 순서)
     const O = [[cx, cz, Mmin(b.x1 - b.x0, b.z1 - b.z0) * 0.16 + 1]], fr = (x, z, r) => O.every(([a, c, q]) => Mhypot(x - a, z - c) > q + r);
     for (const p of own) p.tank ? O.push([(p.x0 + p.x1) / 2, (p.z0 + p.z1) / 2, p.x1 - p.x0]) : Mabs(p.top - top - 2.4) < 1e-6 && O.push([p.x0 + 2.6, p.z0 + 2.6, 2.6]);
@@ -78,5 +80,9 @@ export function buildGeometry(bottom) { // bottom: 밑면 포함(캐노피 밑�
 
 export const createRooftopProps = o => createStreetProps({ // castShadow는 기본 false(원래 명시하던 줄 제거)
   ...o, geometry: buildGeometry(), maxCount: 2500, radius: [450, 300], move: 60, target: 'coll',
-  compute: placeRooftopSteps,
+  // 지방 청크만 한옥 구역 원(atlas cfg.hanok [lat, lon, r] → [x, z, r²])
+  compute: ctx => {
+    const C = o.streamer?.korea?.atlas?.cfg?.hanok, O = o.manifest?.origin, kr = !!o.manifest?.chunks && !o.manifest.chunks[ctx.tx + ',' + ctx.tz];
+    return placeRooftopSteps({ ...ctx, hk: kr && C && O ? C.map(([la, lo, r]) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz, r * r]) : null });
+  },
 });
