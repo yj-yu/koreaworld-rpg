@@ -395,7 +395,8 @@ export class LandmarkAssembler {
     const g = this.b.heritage;
     const [rt, gt, bt] = this.rgb(tileHex, 1.02);
     const [rs, gs, bs] = this.rgb(tileHex, 0.90);
-    const [ru, gu, bu] = this.rgb(0x2a1f1a, 0.95);
+    // 처마 밑면: 서까래,부연에 칠한 녹청 단청(eaveHex). 예전 0x2a1f1a(짙은 밤색)는 아래를 보는 면이라 낮에도 새까맸음
+    const [ru, gu, bu] = this.rgb(eaveHex, 1.3);
     const rw = Math.max(2.2, w * 0.44);
     const rhw = rw * 0.5;
     const lift = Math.min(1.6, Math.max(0.55, h * 0.26)); // 추녀 처마 반전 곡률
