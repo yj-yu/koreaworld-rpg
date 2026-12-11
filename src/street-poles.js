@@ -117,7 +117,9 @@ function* addWires(poles, bAt) {
 }
 
 export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새로 넘어가는 키는 heightAt뿐이고 이 compute는 ctx H를 안 씀
-  const { scene, manifest, heightAt } = o;
+  const { scene, manifest, heightAt, coverAt } = o;
+  // 공원,잔디,모래밭 한가운데 길(한강공원 산책로 등)엔 전봇대가 없다: 사방 10,20m 8곳 중 6곳 이상이 숲(1),잔디(2),모래(8),갯벌(9),습지(10)이고 잔디가 한 곳이라도 있으면 생략(숲만인 산동네 골목은 그대로)
+  const park = (x, z) => { if (!coverAt) return false; let n = 0, g = 0; for (const [a, b] of [[10, 0], [-10, 0], [0, 10], [0, -10], [20, 0], [-20, 0], [0, 20], [0, -20]]) { const c = coverAt(x + a, z + b); if (c === 2) g++; if (c === 1 || c === 2 || c > 7 && c < 11) n++; } return n > 5 && g > 0; };
   const maxCount = 1500;
   const { lat, lon, kx, kz } = manifest.origin;
   const toX = v => (v - lon) * kx, toZ = v => (lat - v) * kz;
@@ -139,7 +141,7 @@ export function createStreetPoles(o) { // o를 공용부에 그대로(...o), 새
     ...o, geometry: buildPoleGeometry(), morph: 'tr', alias: 'poles', maxCount, radius: [320, 200], move: 90,
     *compute({ own, roads, bAt, ter }) {
       // 충돌체(0.4m 여유로 안,가장자리, streamer collider.push와 같은 반경),지형,랜드마크,캠퍼스,궁궐 정문
-      const isBlocked = (x, z) => !ter(x, z) ||
+      const isBlocked = (x, z) => !ter(x, z) || park(x, z) ||
         landmarks.some(l => inHeroLandmarkExclusion(l, x, z, 0.4)) ||
         campuses.some(p => pip(x, z, p)) ||
         gates.some(q => Mabs(x - q.x) < 14 && Mabs(z - q.z) < 6) ||
