@@ -154,7 +154,9 @@ export function planRegionalBuses(graph, e0, xs) {
 // a coach (ag.hw) at its terminal stands 20 to 30 s
 export const busDwell = (ag, e) => (ag._dw = ag.hw ? 20 + ((e.id * 13 + ag.slot * 7) % 11) : 8 + ((e.id * 31 + ag.slot * 17) % 7));
 let doorIM = null;
-const DOOR_H = 2, DOOR_Y = 0.35, DOOR_W = 1.1, DOOR_OPEN = 0.7;
+// doorway from the floor line (0.45 m; the side skirt ends 0.30 to 0.34 m up) to 2.3 m, 1.2 cm thick, its centre 0.8 cm outside the flank of
+// the shuttle model both share (|x| 1.25 m bus, 1.22 m coach; gpu-a 1211-f: a 6 cm thick board 3 cm out, down to 0.35 m, read as a plank)
+const DOOR_H = 1.85, DOOR_Y = 0.45, DOOR_W = 1.1, DOOR_OPEN = 0.7, DOOR_T = 0.012, FLANK_BUS = 1.25, FLANK_COACH = 1.22;
 export function busDoors(T, scene, agents) {
   if (!agents) { if (doorIM) doorIM.count = 0; return; }
   if (!doorIM) {
@@ -169,10 +171,10 @@ export function busDoors(T, scene, agents) {
     const f = Mmin(1, (a._dw - m[2]) / DOOR_OPEN, m[2] / DOOR_OPEN);
     if (f <= 0.02) continue;
     // forward (m[7], m[8]) = (sin yaw, cos yaw), right of travel (-cos, sin); box: x across the bus, y up, z along it
-    const fx = m[7], fz = m[8], rx = -fz, rz = fx, hw = a.wid * 0.5 + 0.03, w = DOOR_W * f;
+    const fx = m[7], fz = m[8], rx = -fz, rz = fx, hw = (a.hw ? FLANK_COACH : FLANK_BUS) + 0.008, w = DOOR_W * f;
     // a coach has one door, ahead of the front axle
     for (const o of a.hw ? [a.len * 0.4] : [a.len * 0.36, -a.len * 0.04]) {
-      A.splice(0, 16, fz * 0.06, 0, -fx * 0.06, 0, 0, DOOR_H, 0, 0, fx * w, 0, fz * w, 0, m[4] + fx * o + rx * hw, m[5] + DOOR_Y + DOOR_H / 2, m[6] + fz * o + rz * hw, 1);
+      A.splice(0, 16, fz * DOOR_T, 0, -fx * DOOR_T, 0, 0, DOOR_H, 0, 0, fx * w, 0, fz * w, 0, m[4] + fx * o + rx * hw, m[5] + DOOR_Y + DOOR_H / 2, m[6] + fz * o + rz * hw, 1);
       doorIM.setMatrixAt(n++, M.fromArray(A));
     }
   }
@@ -245,4 +247,88 @@ export function planRegionalCoaches(graph, e0, xs, px, pz) {
     out.routes++; out.viaX += via ? 1 : 0; const U = new Set(seq); for (const e of U) out.spawn.push(e); for (let i = U.size >> 1; i > 0; i--) out.spawn.push(T); out.names.push(T.tn + (via ? ' (고속도로)' : ''));
   }
   return out;
+}
+
+// [BLDG-B] Regional taxi ranks: the rest-veh rank taxis (scripts/bake-rest-vehicles.mjs: 6 to 8 in a line, 5.6 m apart, all one heading,
+// at stations and bus terminals) were parked for good. Now and then (40 to 90 s per rank) a citizen on the pavement within 35 m walks to
+// the head taxi's kerb-side door; when the citizen is aboard, the head taxi pulls out as a live traffic taxi (launch), the others move up
+// one place over 4 s, and a new taxi joins at the tail 8 to 20 s later: a live taxi coming along the rank's road is called in and
+// parks there, or after 40 s more a taxi appears there while that spot is out of view. A rank whose bake heading faces the oncoming
+// carriageway (half of them: the heading's sign is random) is turned round. Estimated behaviour (no real rank
+// data). set(list) takes the parked taxi slots [d, x, z, yaw] in slot order after each parked refresh; frame(dt, now, ctx) poses them.
+const RANK_GAP = 7.5, RANK_SHIFT = 4, RANK_BOARD_MAX = 25;
+const rh = (a, b) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Mfloor(s); };
+export function createTaxiRanks() {
+  const state = new Map();
+  let ranks = [], slots = [], dirty = true;
+  const stats = { departs: 0, boards: 0, joins: 0, driveIns: 0, gaveUp: 0 };
+  // ctx.side(x, z, yaw): +1 when the point stands right of a nearby road running along yaw (kerb side), -1 left, 0 unknown
+  function set(list, ctx) {
+    slots = list.map(c => ({ x: c[1], z: c[2], yaw: c[3] }));
+    ranks = []; const used = new Set();
+    // a rank: slots chained head to tail along one heading, neighbours within RANK_GAP
+    slots.forEach((s, i) => {
+      if (used.has(i)) return;
+      const fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), mem = [i]; used.add(i);
+      for (let grow = true; grow; ) { grow = false; slots.forEach((q, j) => { if (used.has(j) || Mabs(Math.sin(q.yaw - s.yaw)) > 0.2) return; if (mem.some(k => Mhypot(slots[k].x - q.x, slots[k].z - q.z) < RANK_GAP)) { mem.push(j); used.add(j); grow = true; } }); }
+      if (mem.length < 3) return;
+      // the bake's rank heading has a random sign (half the ranks faced the oncoming carriageway): turn such a rank round
+      const flip = ctx?.side(s.x, s.z, s.yaw) < 0;
+      if (flip) for (const k of mem) slots[k].yaw += Math.PI;
+      addRank(mem, s, flip ? -fx : fx, flip ? -fz : fz);
+    });
+    dirty = true;
+  }
+  // members head (most forward) to tail
+  function addRank(mem, s, fx, fz) {
+    mem.sort((a, b) => (slots[b].x - s.x) * fx + (slots[b].z - s.z) * fz - ((slots[a].x - s.x) * fx + (slots[a].z - s.z) * fz));
+    const h = slots[mem[0]], key = Mround(h.x / 4) + ',' + Mround(h.z / 4);
+    if (!state.has(key)) state.set(key, { ph: 0, t: 0, next: 0, cit: null });
+    ranks.push({ mem, key, fx, fz });
+  }
+  function frame(dt, now, ctx) {
+    for (const r of ranks) {
+      const S = state.get(r.key), H = slots[r.mem[0]], T0 = slots[r.mem.at(-1)];
+      if (!S.next) S.next = now + 20 + rh(H.x, H.z) * 50;
+      if (S.ph === 0 && now > S.next) {
+        // a citizen for the head taxi: kerb side = right of its heading
+        const dx = H.x - r.fz * 1.6, dz = H.z + r.fx * 1.6, a = ctx.nearCitizen(dx, dz, 35);
+        if (a) { a.st = { x: dx, z: dz, y: a.y, yaw: Math.atan2(H.x - dx, H.z - dz), s: 1, tx: 1 }; a.wt = RANK_BOARD_MAX; a.wv = 3; S.cit = a; S.ph = 1; S.t = now; }
+        else S.next = now + 8;
+      } else if (S.ph === 1) {
+        const a = S.cit;
+        if (a && !a.ab && a.st && Mhypot(a.x - a.st.x, a.z - a.st.z) < 0.6) { a.ab = 1; a.st = 0; a.wt = 0; stats.boards++; }
+        if (a?.ab) {
+          if (ctx.launch(H.x, H.z, H.yaw)) { S.ph = 2; S.t = now; S.cit = null; stats.departs++; dirty = true; }
+        } else if (!a || now - S.t > RANK_BOARD_MAX || !a.st) { if (a && a.st?.tx) { a.st = 0; a.wt = 0; } S.cit = null; S.ph = 0; S.next = now + 30; stats.gaveUp++; }
+      } else if (S.ph === 2) {
+        dirty = true;
+        if (now - S.t > RANK_SHIFT) { S.ph = 3; S.t = now + 8 + rh(H.z, H.x) * 12; }
+      } else if (S.ph === 3 && now > S.t) {
+        // join: a live taxi called in drives up and stops at the tail spot; failing that, after 40 s a taxi appears there out of view
+        const c = S.cap;
+        if (c && (!c.active || !c.edge)) S.cap = null;
+        else if (!c && ctx.capture && !(S.ct > now)) { S.cap = ctx.capture(T0.x, T0.z, T0.yaw); S.ct = now + 3; }
+        if (c?.active) ctx.stopIfOn(c);
+        const parked = c && Mhypot(c.motion[4] - T0.x, c.motion[6] - T0.z) < 4 && c.motion[1] < 0.3;
+        if (parked) { ctx.park(c); stats.driveIns++; }
+        if (parked || now > S.t + 40 && !c && ctx.unseen(T0.x, T0.z)) { S.cap = null; S.ph = 0; S.next = now + 40 + rh(H.x + now, H.z) * 50; stats.joins++; dirty = true; }
+      }
+    }
+    if (!dirty) return;
+    dirty = false;
+    const shown = new Set();
+    for (const r of ranks) {
+      const S = state.get(r.key), n = r.mem.length;
+      if (S.ph < 2) continue;
+      // head gone: member i stands between its place and the one ahead (ease over RANK_SHIFT s), the tail place stays empty until the join
+      const f = S.ph === 2 ? Mmin(1, (now - S.t) / RANK_SHIFT) : 1, e = f * f * (3 - 2 * f);
+      ctx.setSlot(r.mem[0], 0, 0, 0, false);
+      for (let i = 1; i < n; i++) { const A = slots[r.mem[i]], B = slots[r.mem[i - 1]]; ctx.setSlot(r.mem[i], A.x + (B.x - A.x) * e, A.z + (B.z - A.z) * e, A.yaw, true); }
+      r.mem.forEach(k => shown.add(k));
+    }
+    // everything else at its parked place
+    slots.forEach((s, k) => { if (!shown.has(k)) ctx.setSlot(k, s.x, s.z, s.yaw, true); });
+  }
+  return { set, frame, stats, get ranks() { return ranks.map(r => ({ n: r.mem.length, ...state.get(r.key) })); } };
 }
