@@ -20,4 +20,4 @@
 - [ ] `npm run assets:check` passes (meters, +Y up, base on y = 0, within budget)
 - [ ] License is CC0-1.0, CC-BY-4.0 or MIT, with `ownWork` or `sourceUrl` (and `attribution` for CC BY)
 - [ ] No logos, brand names, trade dress, copied models, traced map imagery, faces or plates
-- [ ] Day and night screenshots from `tools/asset-preview.html` attached
+- [ ] Day and night screenshots from the upload page (`/contribute/`) attached

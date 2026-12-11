@@ -64,7 +64,7 @@ npm run contrib:build   # build public/data/community.json
 npm run contrib:check   # check coordinates, format, personal info, license
 ```
 
-Adding a 3D model or texture: follow the [asset contribution guide](docs/CONTRIBUTING-ASSETS.md) (spec, budgets, licenses, `npm run assets:check`, local preview at `/tools/asset-preview.html`).
+Adding a 3D model or texture: follow the [asset contribution guide](docs/CONTRIBUTING-ASSETS.md) (spec, budgets, licenses, `npm run assets:check`, or skip git entirely with the [upload page](https://yj-yu.github.io/koreaworld-rpg/contribute/)). Reusable tools are listed in [tools/README.md](tools/README.md).
 
 ## Controls
 
@@ -200,7 +200,7 @@ npm run contrib:build   # public/data/community.json 만들기
 npm run contrib:check   # 좌표, 형식, 개인정보, 라이선스 확인
 ```
 
-3D 모델이나 텍스처는 [에셋 기여 안내](docs/CONTRIBUTING-ASSETS.md#한국어)를 따릅니다 (규격, 예산, 라이선스, `npm run assets:check`, 미리보기 `/tools/asset-preview.html`).
+3D 모델이나 텍스처는 [에셋 기여 안내](docs/CONTRIBUTING-ASSETS.md#한국어)를 따릅니다 (규격, 예산, 라이선스, `npm run assets:check`, git 없이 [업로드 페이지](https://yj-yu.github.io/koreaworld-rpg/contribute/)로 보내도 됩니다). 다시 쓸 수 있는 도구 목록은 [tools/README.md](tools/README.md)에 있습니다.
 
 ## 조작법
 
