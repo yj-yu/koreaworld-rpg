@@ -85,10 +85,12 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
     const P = [], N = [], C = [], A = [], I = [], W = [];
     // 면 법선은 그 자리에서(computeVertexNormals 없이), 색은 0~255 정수(Uint8 정규화)
     const quad = (a, b, c, d, col, r0 = [0, 9], r1 = r0, r2 = r1, r3 = r0) => {
-      const o = P.length / 3; P.push(...a, ...b, ...c, ...d);
+      // 펼침(...) 없이 값을 하나씩 넣는다(같은 값, 펼침이 이 생성기 시간의 절반이었다)
+      const o = P.length / 3; P.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-      for (let k = 0; k < 4; k++) { N.push(nx, ny, nz); C.push(col[0] * 255, col[1] * 255, col[2] * 255); } A.push(...r0, ...r1, ...r2, ...r3); I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      const cr = col[0] * 255, cg = col[1] * 255, cb = col[2] * 255;
+      for (let k = 0; k < 4; k++) { N.push(nx, ny, nz); C.push(cr, cg, cb); } A.push(r0[0], r0[1], r1[0], r1[1], r2[0], r2[1], r3[0], r3[1]); I.push(o, o + 1, o + 2, o, o + 2, o + 3);
     };
     for (const [cls, p] of tracksOf(px, pz)) {
       if (performance.now() - sliceT > 3) yield;
