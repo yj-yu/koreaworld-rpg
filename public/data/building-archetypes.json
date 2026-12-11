@@ -49,10 +49,10 @@
     "version": 2,
     "path": "data/arch-inst/{tx}_{tz}.bin",
     "files": 2624,
-    "records": 179663,
+    "records": 179422,
     "headerBytes": 48,
     "recordBytes": 28,
-    "bytes": 5156516
+    "bytes": 5149768
   },
   "safetyAudit": {
     "checked": 350988,
@@ -657,7 +657,7 @@
     }
   },
   "activation": {
-    "additional": 68045,
+    "additional": 67809,
     "shrunk": 89503,
     "additionalPercentagePoints": 10.35,
     "combined": 179888,
@@ -697,8 +697,8 @@
       "building": 5105
     },
     "additionalPercentagePointsFromRecovery": 1.05,
-    "accepted": 6714,
-    "activated": 6714,
+    "accepted": 6713,
+    "activated": 6713,
     "additionalPercentagePoints": 1.02
   },
   "archetypes": [
@@ -3921,7 +3921,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 31690,
+      "activatedAdditional": 31687,
       "estimatedAdditional": 87815,
       "estimatedAdditionalPercentOfAll": 13.35,
       "estimatedAdditionalPercentOfResidual": 23.03
@@ -4065,7 +4065,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 12123,
+      "activatedAdditional": 11981,
       "estimatedAdditional": 33935,
       "estimatedAdditionalPercentOfAll": 5.16,
       "estimatedAdditionalPercentOfResidual": 8.9
@@ -4353,7 +4353,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 18707,
+      "activatedAdditional": 18625,
       "estimatedAdditional": 36949,
       "estimatedAdditionalPercentOfAll": 5.62,
       "estimatedAdditionalPercentOfResidual": 9.69
@@ -4641,7 +4641,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 2990,
+      "activatedAdditional": 2983,
       "estimatedAdditional": 5926,
       "estimatedAdditionalPercentOfAll": 0.9,
       "estimatedAdditionalPercentOfResidual": 1.55
@@ -4929,7 +4929,7 @@
         },
         "maxTriangles": 300
       },
-      "activatedAdditional": 453,
+      "activatedAdditional": 451,
       "estimatedAdditional": 1615,
       "estimatedAdditionalPercentOfAll": 0.25,
       "estimatedAdditionalPercentOfResidual": 0.42
@@ -6148,8 +6148,8 @@
       "kind": 2,
       "status": "ready",
       "count": 3874,
-      "safetyAccepted": 523,
-      "activatedAdditional": 523,
+      "safetyAccepted": 522,
+      "activatedAdditional": 522,
       "stats": {
         "w": {
           "p10": 8.639,
