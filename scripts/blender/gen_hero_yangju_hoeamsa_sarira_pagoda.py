@@ -2,7 +2,9 @@
 
 from math import cos, pi, sin
 from pathlib import Path
+from subprocess import run
 import sys
+from tempfile import TemporaryDirectory
 
 import bpy
 from mathutils import Vector, noise
@@ -28,27 +30,27 @@ class Stonework:
         self.tones = []
         self.smooth_faces = []
 
-    def rings(self, profile, *, octagonal=False, smooth=False, tone=0, shape=None):
+    def rings(self, profile, *, octagonal=False, smooth=False, tone=0, shape=None, segments=SEGMENTS, relief_tone=0):
         start = len(self.vertices)
         for level, (height, radius) in enumerate(profile):
-            for index in range(SEGMENTS):
-                angle = -pi / 2 + index * 2 * pi / SEGMENTS
+            for index in range(segments):
+                angle = -pi / 2 + index * 2 * pi / segments
                 distance = radius * (flat_radius(angle) if octagonal else 1)
                 dz, dr = shape(level, angle) if shape else (0, 0)
                 self.vertices.append(((distance + dr) * cos(angle),
                                       (distance + dr) * sin(angle), height + dz))
-                self.tones.append(tone)
-        self.faces.append(tuple(start + i for i in reversed(range(SEGMENTS))))
+                self.tones.append(tone + dr * relief_tone)
+        self.faces.append(tuple(start + i for i in reversed(range(segments))))
         for level in range(len(profile) - 1):
-            lower = start + level * SEGMENTS
-            for index in range(SEGMENTS):
-                following = (index + 1) % SEGMENTS
+            lower = start + level * segments
+            for index in range(segments):
+                following = (index + 1) % segments
                 if smooth:
                     self.smooth_faces.append(len(self.faces))
                 self.faces.append((lower + index, lower + following,
-                                   lower + SEGMENTS + following, lower + SEGMENTS + index))
-        top = start + (len(profile) - 1) * SEGMENTS
-        self.faces.append(tuple(top + i for i in range(SEGMENTS)))
+                                   lower + segments + following, lower + segments + index))
+        top = start + (len(profile) - 1) * segments
+        self.faces.append(tuple(top + i for i in range(segments)))
 
     def course(self, bottom, top, radius, bevel, tone=0):
         self.rings(((bottom, radius - bevel), (bottom + bevel, radius),
@@ -78,6 +80,35 @@ class Stonework:
         self.rings(((bottom, radius - 0.026), (bottom + 0.035, radius),
                     (top - 0.035, radius * 0.99), (top, radius - 0.030)),
                    octagonal=True, tone=-0.012, shape=pilasters)
+
+    def guardian_drum(self, bottom, top, radius):
+        # Shallow, framed figures on the upper drum. Poses are simplified
+        # interpretations of the visible relief, with alternating lean.
+        levels = (0, 0.055, 0.15, 0.29, 0.43, 0.57, 0.71, 0.85, 0.945, 1)
+        profile = [(bottom + (top - bottom) * height,
+                    radius - (0.028 if height in (0, 1) else 0))
+                   for height in levels]
+
+        def relief(level, angle):
+            face = round(angle / (pi / 4))
+            local_angle = angle - face * pi / 4
+            x = sin(local_angle) / cos(local_angle) / (sin(pi / 8) / cos(pi / 8))
+            height = levels[level]
+            if level in (0, len(levels) - 1):
+                return 0, 0
+            if abs(x) > 0.78 or height in (levels[1], levels[-2]):
+                return 0, 0.008
+
+            x = x if face % 2 == 0 else -x
+            # Each row defines the center and width of the head, torso,
+            # bent legs and loose drapery within the panel.
+            center, width = ((-0.20, 0.40), (-0.12, 0.37), (0.04, 0.42),
+                             (0.14, 0.58), (0.20, 0.46), (0.02, 0.29))[level - 2]
+            figure = max(0, 1 - ((x - center) / width) ** 2)
+            streamer = max(0, 1 - ((x + 0.55 - 0.18 * sin(pi * height)) / 0.20) ** 2)
+            return 0, -0.013 + 0.038 * figure + 0.013 * streamer
+
+        self.rings(profile, octagonal=True, smooth=True, tone=-0.012, shape=relief, segments=96, relief_tone=3.0)
 
     def lotus(self, bottom, top, radius, petals):
         profile = ((bottom, radius * 0.90), (bottom + (top - bottom) * 0.23, radius),
@@ -136,20 +167,20 @@ def build():
     stone.course(0.23, 0.76, 1.29, 0.072)
     stone.pedestal_drum(0.75, 1.44, 0.98)
     stone.carved_cap(1.43, 1.84, 1.17)
-    stone.pedestal_drum(1.83, 2.49, 0.82)
+    stone.guardian_drum(1.83, 2.49, 0.82)
     stone.carved_cap(2.48, 2.87, 0.98)
     stone.course(2.86, 3.11, 0.74, 0.050)
     stone.course(3.10, 3.24, 0.59, 0.035)
     stone.lotus(3.23, 3.52, 0.53, 16)
     stone.rings(((3.48, 0.39), (3.54, 0.46), (3.64, 0.53), (3.77, 0.57),
                  (3.91, 0.59), (4.04, 0.58), (4.17, 0.54), (4.26, 0.47),
-                 (4.33, 0.41)), smooth=True)
+                 (4.33, 0.41)), smooth=True, segments=48)
     stone.roof()
     stone.lotus(5.06, 5.40, 0.24, 16)
     stone.rings(((5.38, 0.21), (5.47, 0.22), (5.51, 0.20), (5.56, 0.20),
                  (5.59, 0.19), (5.65, 0.19), (5.68, 0.18), (5.76, 0.18),
                  (5.80, 0.19), (5.84, 0.17), (5.86, 0.13), (5.92, 0.13),
-                 (5.97, 0.10), (HEIGHT, 0.035)), smooth=True)
+                 (5.97, 0.10), (HEIGHT, 0.035)), smooth=True, segments=24)
     stone.finish()
 
 
@@ -182,6 +213,15 @@ def review():
         angle = index * pi / 4
         assert radius_at(1.485, angle + pi / 8) > radius_at(1.485, angle) + 0.07
         assert radius_at(4.51, angle + pi / 8) > radius_at(4.51, angle) + 0.09
+        # The head projects from a recessed field, bounded by the upright frame.
+        face_center = 0.82 * cos(pi / 8)
+        assert radius_at(2.39, angle) > face_center + 0.016
+        shoulder_angle = angle + (1 if index % 2 == 0 else -1) * pi / 24
+        field_angle = angle + (1 if index % 2 == 0 else -1) * pi / 12
+        shoulder = radius_at(2.21, shoulder_angle) * cos(pi / 24)
+        field = radius_at(2.21, field_angle) * cos(pi / 12)
+        assert shoulder > field + 0.012, (index, shoulder, field)
+    print("Verified eight framed upper pedestal reliefs.")
     print("Verified ground, rounded body, two projecting octagonal caps and eight raised roof hips.")
 
     scene.render.engine = "CYCLES"
@@ -190,7 +230,7 @@ def review():
     scene.world = bpy.data.worlds.new("Daylight")
     scene.world.use_nodes = True
     scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.58, 0.65, 0.76, 1)
-    bpy.ops.object.light_add(type="SUN", rotation=(0.58, -0.60, -0.32))
+    bpy.ops.object.light_add(type="SUN", rotation=(1.22, -0.64, -0.28))
     bpy.context.object.data.energy = 2.3
     scene.render.image_settings.file_format = "JPEG"
     scene.render.image_settings.quality = 90
@@ -199,8 +239,8 @@ def review():
     camera = bpy.context.object
     scene.camera = camera
     views = (
-        ("approach", (1.7, -12.2, 2.1), (0, 0, 2.98), 55),
-        ("roof-hips", (2.75, -5.5, 3.32), (0, 0, 4.46), 91),
+        ("guardian-revision-approach", (1.7, -12.2, 2.1), (0, 0, 2.98), 55),
+        ("guardian-revision-detail", (1.1, -4.6, 2.06), (0, 0, 2.14), 80),
     )
     for name, eye, target, lens in views:
         camera.location = eye
@@ -214,7 +254,11 @@ if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = "METRIC"
     build()
-    bpy.ops.export_scene.gltf(filepath=str(OUTPUT), export_format="GLB",
-                              export_yup=True, export_animations=False)
+    with TemporaryDirectory() as directory:
+        draft = Path(directory) / f"{ASSET}.glb"
+        bpy.ops.export_scene.gltf(filepath=str(draft), export_format="GLB",
+                                  export_yup=True, export_animations=False)
+        run([str(ROOT / "node_modules/.bin/gltfpack"), "-i", str(draft),
+             "-o", str(OUTPUT), "-vp", "14"], check=True)
     if "--review" in sys.argv:
         review()
