@@ -2,7 +2,7 @@
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt, assetUrl, bounds, nightUniform } from './streamer.js';
-import { disposeObject3D } from './zero-hitch.js';
+import { disposeObject3D, warmObj } from './zero-hitch.js';
 import earcut from './earcut.js';
 
 const { min: Mn, max: Mx, floor: Mf, round: Mr, ceil: Mc, sin: Ms, cos: Mcs, hypot: Mh, atan2: Ma, PI } = Math;
@@ -478,6 +478,7 @@ export function createZoneManager(scene, zones, onStatus, opts = {}) {
                   o.castShadow = o.receiveShadow = true;
                   for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m.map) m.map.anisotropy = 4;
                 });
+                await warmObj(sc); if (!e.started) return;
                 e.root.add(sc);
               }
             } catch (err) { console.warn('zone', e.cfg.id, f, err); }

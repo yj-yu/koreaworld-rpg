@@ -750,8 +750,8 @@ export function createNpcManager(
       dm.onBeforeCompile = sh => fold(sh, 'attribute vec3 aAnim;');
       const m = Object.assign(new THREE.InstancedMesh(G, cMat, cap), { count: 0, castShadow: true, visible: false, boundingSphere: b, customDepthMaterial: dm });
       const r = new Float32Array(cap * 3), an = new m.instanceMatrix.constructor(r, 3), c = { k: 0 };
-      an.setUsage(THREE.DynamicDrawUsage); G.setAttribute(NID[10], an); m.setColorAt(0, tmpCol.setHex(0xffffff)); scene.add(m);
-      merged = m;
+      an.setUsage(THREE.DynamicDrawUsage); G.setAttribute(NID[10], an); m.setColorAt(0, tmpCol.setHex(0xffffff));
+      merged = m; scene.add(m); // merged를 먼저: scene.add 때 미리 컴파일(zero-hitch)하므로 접기(fold)가 셰이더에 들어가 있어야 한다
       gs.forEach((g, idx) => g && (g.dispose(), slots.set(ars[idx].id, { i: idx, h: ars[idx].heightM || 1.68, g: G, m, a: an, r, b, n: 0, c, cap })));
     } else ars.forEach((a, idx) => {
       const g = gs[idx]; if (!g) return;

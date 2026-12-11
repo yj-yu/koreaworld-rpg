@@ -97,7 +97,8 @@ export function create(X) {
   function liveAs(n, quiet, hr) {
     const L = ui.lv, g = G();
     if (life) { const was = life; life = null; S.simClockH = null; try { localStorage.removeItem(lifeKey); } catch {} cls(tickerEl, 'show', 0);
-      lx?.end(); lx = null; const raw = ldJ(L.ak); raw && g?.avatar?.apply(raw, false); g?.setSkinMode?.(ldJ(L.sk) === 'avatar' ? 'avatar' : 'suit', true);
+      lx?.end(); lx = null; // 돌아올 때 스카이 슈트는 비행 중일 때만 (슈트는 탈것처럼 비행에만 입는다. 예전 저장값 suit 때문에 시작부터 슈트를 입던 버그)
+      g?.avatar?.apply(ldJ(L.ak) || { face: 1, mouth: 1 }, false); g?.setSkinMode?.(g?.st?.mode === 'fly' ? 'suit' : 'avatar', true);
       if (was.n === n || !n) { onToast?.(fmtTpl(L.end, [was.n.displayName])); render(); return; } }
     if (!n || isKid(n) || !n.plan) return;
     const f = n.sex === T.ch.sx[1], y = n.age < 35, off = !noOcc(n) && !/판매|음식|운전|경비|청소|건설|조작|정비/.test(n.occupation);

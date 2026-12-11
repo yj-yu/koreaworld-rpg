@@ -46,7 +46,9 @@ try {
   // 1) DC check: exact InstancedMesh set (one per vehicle kind in traffic-meta agentSpec + signal poles, lenses, road-name signs)
   //    road-name signs: 913fbe8d (+1 DC). Vehicle kinds: 2026-12-10 길거리 교통 (12종). Any further mesh must update this list on purpose.
   const ims = {};
-  traffic.root.traverse(o => { if (o.isInstancedMesh) ims[o.name] = o; });
+  // 차종 im은 칸별 자료(그리지 않음), 그리는 것은 같은 버퍼를 쓰는 '-lo'(보이는 차만 채움). DC는 차종당 1개 그대로.
+  traffic.root.traverse(o => { if (o.isInstancedMesh && !/-lo$/.test(o.name)) ims[o.name] = o; });
+  for (const a of trafficMeta.agentSpec) { const im = ims['traffic-' + a[0]]; assert.ok(im && !im.visible && im.rIM?.name === 'traffic-' + a[0] + '-lo' && im.rIM.visible, `draw mesh for ${a[0]}`); }
   const expectIms = [...trafficMeta.agentSpec.map(a => 'traffic-' + a[0]), 'traffic-light-lamps', 'traffic-light-poles', 'traffic-road-signs'].sort();
   assert.deepEqual(Object.keys(ims).sort(), expectIms, `Expected ${expectIms.length} instanced meshes`);
 
