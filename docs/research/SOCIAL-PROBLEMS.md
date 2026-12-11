@@ -14,28 +14,28 @@ options*, not official statistics. Assumptions are listed at the end with their 
 
 - Yearly cases (Seoul, 119 transported): 4,174 (서울시 안전총괄실 보도, 2022년 119 구급대 심정지 이송 4,174명 (62.9% 가정)).
 - Dispatch points: all 120 Seoul 119 safety centres (서울 열린데이터광장 OA-21072 서울시 소방서 안전센터 구조대 위치정보 (소방서 안전센터 구조대 위치정보_2025.xlsx). Emergency departments used: 38 (open map data, name based).
-- Validation: simulated case demand per district vs real 119 ambulance dispatches per district (620,690 dispatches, OA-22849): r = 0.889 (resident count alone: r = 0.893).
+- Validation: simulated case demand per district vs real 119 ambulance dispatches per district (620,690 dispatches, OA-22849): r = 0.894 (resident count alone: r = 0.893).
 - Simulated mean ambulance arrival: **5.1 min**, cases reached within 8 min: **97.2%**.
 - Survival model: survival falls about 10% per minute before CPR starts and 3.5% per minute between CPR and the first shock, 1% per minute until the emergency department. Scale calibrated so the baseline equals 7.8% (소방청, 질병관리청 보도자료 2023-12-13 (생존율 7.8%)).
-- Slowest districts (mean arrival, min): 송파구 5.85, 은평구 5.82, 강남구 5.72, 광진구 5.51, 서초구 5.49.
+- Slowest districts (mean arrival, min): 송파구 5.84, 은평구 5.81, 강남구 5.71, 광진구 5.5, 서초구 5.48.
 
 | Intervention | Lives saved per year (model) |
 |---|---:|
-| New 119 safety centre #1 near 송파구 문정동 | +0.77 (total 0.77) |
+| New 119 safety centre #1 near 송파구 문정동 | +0.76 (total 0.76) |
 | New 119 safety centre #2 near 송파구 신천동 | +0.67 (total 1.44) |
-| New 119 safety centre #3 near 강남구 대치동 | +0.65 (total 2.09) |
-| New 119 safety centre #4 near 강남구 논현동 | +0.58 (total 2.67) |
+| New 119 safety centre #3 near 강남구 대치동 | +0.64 (total 2.08) |
+| New 119 safety centre #4 near 강남구 논현동 | +0.6 (total 2.68) |
 | New 119 safety centre #5 near 송파구 가락동 | +0.41 (total 3.09) |
 | Bystander CPR rate 29.3% | +0 |
-| Bystander CPR rate 40.0% | +10.22 |
-| Bystander CPR rate 50.0% | +19.78 |
-| Bystander CPR rate 60.0% | +29.33 |
+| Bystander CPR rate 40.0% | +10.21 |
+| Bystander CPR rate 50.0% | +19.76 |
+| Bystander CPR rate 60.0% | +29.3 |
 | Citizen responder app, 0.0% of adults enrolled | +0 |
-| Citizen responder app, 1.0% of adults enrolled | +16.14 |
-| Citizen responder app, 2.0% of adults enrolled | +19.41 |
-| Citizen responder app, 5.0% of adults enrolled | +22.81 |
+| Citizen responder app, 1.0% of adults enrolled | +16.13 |
+| Citizen responder app, 2.0% of adults enrolled | +19.4 |
+| Citizen responder app, 5.0% of adults enrolled | +22.8 |
 
-Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, when 67.1% of cases happen; 78.3% of simulated cases are at home (reported 62.9%). The app works where awake adults are dense (business and shopping districts by day); home and night cases in residential areas depend on household members knowing CPR, so CPR training for families of older residents complements the app.
+Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, when 67.1% of cases happen; 75.3% of simulated cases are at home (reported 62.9%). The app works where awake adults are dense (business and shopping districts by day); home and night cases in residential areas depend on household members knowing CPR, so CPR training for families of older residents complements the app.
 
 ## 2. Heat waves: older people living alone and cooling shelters
 
@@ -48,17 +48,39 @@ Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, w
 
 ## 3. Isolation: older people living alone without ties
 
-- 65+ living alone: 407,817; with **no tie outside the household** in the simulated week: **267,494** (65.6%); at most one tie: 299,348.
-- Of the isolated, beyond 400 m of any senior hall or senior or welfare centre: 17,909.
-- Most isolated by district: 송파구 19,395, 강동구 16,794, 강남구 15,283, 노원구 15,110, 강서구 14,515.
-- New community programme hubs (greedy, participation 25.0% assumed): first 10 hubs bring about 675 isolated people into a group.
-- Seoul's check-in service supports about 45,000 households (내 손안에 서울, AI 스마트 안부확인 고립위험 4만5천 가구); the simulated isolated group is 267,494 people.
+- 65+ living alone: 407,817; with **no tie outside the household** in the simulated week: **270,912** (66.4%); at most one tie: 299,472.
+- Of the isolated, beyond 400 m of any senior hall or senior or welfare centre: 18,231.
+- Most isolated by district: 송파구 19,445, 강동구 16,968, 강남구 15,729, 노원구 15,432, 강서구 14,639.
+- New community programme hubs (greedy, participation 25.0% assumed): first 10 hubs bring about 663 isolated people into a group.
+- Seoul's check-in service supports about 45,000 households (내 손안에 서울, AI 스마트 안부확인 고립위험 4만5천 가구); the simulated isolated group is 270,912 people.
 
 ## 4. Children's doctors
 
 - Children under 10: 696,662; beyond 1000 m of a mapped pediatric clinic: **254,167** (173 clinics in the map data, real count is higher).
 - Most uncovered by district: 양천구 24,399, 강동구 21,203, 노원구 15,556, 동대문구 13,822, 은평구 13,277.
 - First 10 new clinic sites would bring 56,228 children within 1000 m.
+
+## 5. Childcare seats near home
+
+- Children aged 0 to 4: 209,416 (resident registration 2026-11, spread inside each district by the synthetic population).
+- Daycare centres in operation: 3,902 with 188,502 places, 101,352 of them public, 131,369 enrolled (official Seoul list OA-20300, 2026-12-11).
+- Access is measured with the two step floating catchment method (Luo and Wang 2003, 1000 m catchment). Children counted short: those living where public places per child fall below 0.5, weighted by the gap: **36,355**.
+- Most short by district: 송파구 5,368, 강남구 3,873, 노원구 2,372, 영등포구 2,217, 강동구 2,213.
+- New public centres of 60 places (greedy): the first 10 close the gap for about 1,200 children.
+
+## 6. Commuting and homes near jobs
+
+- Simulated Seoul residents who work in Seoul: 5,396,638; mean one way trip **34.6 min** (door to door model, see assumptions), over 60 min: 507,368 (9.4%). For comparison, Statistics Korea reported 83.2 min for a round trip in the capital region in 2023 (Newsis 2023-12-20).
+- Longest by district: 도봉구 42.5, 노원구 41.6, 강동구 38.6, 은평구 38.5, 강북구 38.2 min.
+- Rent and commute: across the 10 districts with a measured one room rent, rent ratio vs mean commute r = -0.58 (cheaper rent, longer trips).
+- A complex of 3,000 homes near jobs, filled by long commuters who work within 2.5 km: best sites 강서구 발산동 (8,528 hours a day saved), 금천구 가산동 (8,103 hours a day saved), 강동구 고덕동 (7,858 hours a day saved).
+
+## 7. Flash floods and night evacuation
+
+- Flood prone points: within 800 m of a stream or drain (Overture/OSM waterways, 18,370 points, Han river banks left out because of levees) and below a height above that stream (HAND). The threshold (-1.5 m against the DEM at the mapped stream line, which sits above the water surface where streams are covered or embanked) is the single calibrated parameter: it makes the exposed share of residents equal 7.4%, the share of semi-basement homes inside Seoul's 100 mm per hour flood projection (서울연구원 서울시 반지하주택 유형과 침수위험 해소방안 (뉴시스 2023-07-22 보도): 반지하 202,741가구, 시간당 100mm 침수예상 15,102가구, 2회 이상 침수 흔적 상위 동작 양천 관악 강서 서초).
+- Residents at home at night in flood prone parts: 735,528; aged 75+ or under 10: 105,171; of those beyond a 500 m walk from a school or public building above the flood line: **25,043**.
+- Check: districts with repeated flooding (2010 to 2014 traces) 동작구, 양천구, 관악구, 강서구, 서초구; 3 of them are in the model's top 8 by exposure (서초구, 영등포구, 동작구, 중랑구, 도봉구, 서대문구, 노원구, 관악구); a random top 8 would hold 1.6 on average.
+- First 10 extra night evacuation points (greedy over community centres, libraries, senior and welfare centres above the flood line, to be opened at night during heavy rain warnings) bring 3,146 people within 500 m.
 
 ## Assumptions
 
@@ -88,6 +110,21 @@ Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, w
 - `hubParticipation`: 0.25 (share of isolated older people within reach who join a new programme, assumed)
 - `maxNewSites`: 10
 - `maxBankShelters`: 40
+- `daycareM`: 1000 (catchment of the two step floating catchment method, about a 15 minute walk with a stroller)
+- `publicSeatTarget`: 0.5 (public daycare seats per child aged 0 to 4 taken as enough; Seoul policy aimed at half of children in public centres, assumed)
+- `newDaycareSeats`: 60 (typical capacity of a new public daycare centre in an apartment complex, assumed)
+- `walkMaxM`: 1200
+- `walkKmh`: 4.5
+- `transitAccessMin`: 12
+- `transitKmh`: 24 (door to door speed of bus and subway trips in Seoul including transfers, assumed; access and waiting time added separately)
+- `transitDetour`: 1.25
+- `sameChunkM`: 400
+- `longCommuteMin`: 40
+- `newHomes`: 3000 (homes in one new complex near jobs; each home takes one long distance commuter who works within reach, assumed)
+- `nearJobM`: 2500
+- `streamReachM`: 800 (only points within this distance of a stream or drain can be flood prone; the height threshold above the stream (HAND index, Renno et al. 2008) is calibrated)
+- `evacWalkM`: 500 (distance a person over 75 or a small child can be moved to a shelter at night in heavy rain, assumed)
+- `hospitalKmh`: 50 (average road speed between towns for the hospital access proxy, assumed)
 
 ## Facts used
 
@@ -97,6 +134,8 @@ Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, w
 - Bystander CPR rate, Korea (2022): 0.293 (소방청, 질병관리청 보도자료 2023-12-13 (일반인 심폐소생술 시행률 29.3%))
 - Seoul cooling shelters operated (2025): 3770 (내 손안에 서울 2025-07-31, 무더위쉼터 3,770여 곳)
 - Seoul households in smart check-in care: 45000 (내 손안에 서울, AI 스마트 안부확인 고립위험 4만5천 가구)
+- Seoul semi-basement households (end of 2021): 202741 (서울연구원 서울시 반지하주택 유형과 침수위험 해소방안 (뉴시스 2023-07-22 보도): 반지하 202,741가구, 시간당 100mm 침수예상 15,102가구, 2회 이상 침수 흔적 상위 동작 양천 관악 강서 서초)
+- Korean extinction risk index: undefined (한국고용정보원 지방소멸 위험지수 (20~39세 여성 인구 / 65세 이상 인구, 0.5 미만 위험, 0.2 미만 고위험))
 
 ## Limits and next data
 

@@ -52,6 +52,7 @@ const buildConsumers = {
   'gov/korea-gov.json': ['public/gov/gov.js', 'public/npc/npc-sim.js'],
   // 사회문제 실험실(번들 밖, research/seoulsim/social.mjs 가 굽는다)
   'social/seoul-social.json': ['public/social/social.js'],
+  'social/korea-social.json': ['public/social/social.js'],
   'npc/social.json': ['public/npc/npc-sim.js'],
   'economy/base.json': ['public/economy/economy.js', 'public/npc/npc-sim.js'],
   'economy/national.json': ['public/economy/economy.js', 'public/npc/npc-sim.js'],

@@ -8,6 +8,8 @@ export const FACTS = {
   bystanderCpr: { label: 'Bystander CPR rate, Korea (2022)', v: 0.293, src: '소방청, 질병관리청 보도자료 2023-12-13 (일반인 심폐소생술 시행률 29.3%)' },
   seoulShelters: { label: 'Seoul cooling shelters operated (2025)', v: 3770, src: '내 손안에 서울 2025-07-31, 무더위쉼터 3,770여 곳' },
   seoulCheckIn: { label: 'Seoul households in smart check-in care', v: 45000, src: '내 손안에 서울, AI 스마트 안부확인 고립위험 4만5천 가구' },
+  semiBasement: { label: 'Seoul semi-basement households (end of 2021)', v: 202741, flood100: 15102, repeatTop: ['동작구', '양천구', '관악구', '강서구', '서초구'], src: '서울연구원 서울시 반지하주택 유형과 침수위험 해소방안 (뉴시스 2023-07-22 보도): 반지하 202,741가구, 시간당 100mm 침수예상 15,102가구, 2회 이상 침수 흔적 상위 동작 양천 관악 강서 서초' },
+  dorm: { label: 'Korean extinction risk index', src: '한국고용정보원 지방소멸 위험지수 (20~39세 여성 인구 / 65세 이상 인구, 0.5 미만 위험, 0.2 미만 고위험)' },
 };
 
 export const ASSUME = {
@@ -20,7 +22,18 @@ export const ASSUME = {
   appAccept: 0.15, appMaxReach: 0.45, appRadiusM: 500, appAlertMin: 1.5, appWalkMps: 1.4, appAedShare: 0.5, appAedExtraMin: 2,
   cprLevels: [0.293, 0.4, 0.5, 0.6], appLevels: [0, 0.01, 0.02, 0.05],
   shelterWalkM: 400, clinicM: 1000, hubParticipation: 0.25, maxNewSites: 10, maxBankShelters: 40,
+  daycareM: 1000, publicSeatTarget: 0.5, newDaycareSeats: 60,
+  walkMaxM: 1200, walkKmh: 4.5, transitAccessMin: 12, transitKmh: 24, transitDetour: 1.25, sameChunkM: 400, longCommuteMin: 40, newHomes: 3000, nearJobM: 2500,
+  streamReachM: 800, evacWalkM: 500, hospitalKmh: 50,
   why: {
+    daycareM: 'catchment of the two step floating catchment method, about a 15 minute walk with a stroller',
+    publicSeatTarget: 'public daycare seats per child aged 0 to 4 taken as enough; Seoul policy aimed at half of children in public centres, assumed',
+    newDaycareSeats: 'typical capacity of a new public daycare centre in an apartment complex, assumed',
+    transitKmh: 'door to door speed of bus and subway trips in Seoul including transfers, assumed; access and waiting time added separately',
+    newHomes: 'homes in one new complex near jobs; each home takes one long distance commuter who works within reach, assumed',
+    streamReachM: 'only points within this distance of a stream or drain can be flood prone; the height threshold above the stream (HAND index, Renno et al. 2008) is calibrated',
+    evacWalkM: 'distance a person over 75 or a small child can be moved to a shelter at night in heavy rain, assumed',
+    hospitalKmh: 'average road speed between towns for the hospital access proxy, assumed',
     ohcaRateByAge: 'shape of age specific incidence in Korean registry reports, scaled; only relative weights matter',
     ambulanceKmh: 'siren driving on Seoul arterials, assumed; peak 7 to 10 and 17 to 20 h slower',
     detour: 'road distance over straight line distance in a grid city, assumed',

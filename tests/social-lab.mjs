@@ -36,6 +36,27 @@ assert.ok(D.lonely.base.isolated <= D.lonely.base.weak && D.lonely.base.weak <= 
 assert.ok(D.kids.base.uncovered <= D.kids.base.kids);
 const inSeoul = ([lat, lon]) => lat > 37.41 && lat < 37.72 && lon > 126.75 && lon < 127.2;
 for (const s of [...D.ems.sites, ...D.heat.banks, ...D.lonely.sites, ...D.kids.sites]) assert.ok(inSeoul(s.ll) && s.dong, 'site in Seoul with a dong name');
+// childcare: official seats and children, gap shrinks as centres are added
+assert.ok(D.care.base.centres > 3500 && D.care.base.cap > 150000 && D.care.base.pub < D.care.base.cap, 'official daycare list');
+assert.ok(Math.abs(D.care.base.kids - 209416) < 50, 'children 0 to 4 match resident registration');
+for (let i = 1; i < D.care.sites.length; i++) assert.ok(D.care.sites[i].cum >= D.care.sites[i - 1].cum);
+assert.ok(D.care.cell.aPub.length === n && D.care.cell.kids.length === n);
+// commuting: plausible door to door times, housing sites help, rent vs commute recorded
+assert.ok(D.commute.base.mean > 20 && D.commute.base.mean < 60, 'mean commute ' + D.commute.base.mean);
+assert.ok(D.commute.sites.length && D.commute.sites.every(s => s.saveH > 0 && inSeoul(s.ll)));
+assert.ok(D.commute.rentN >= 8 && D.commute.rentR !== null);
+// flood: calibrated to the semi-basement flood share, shelters above the line
+assert.ok(Math.abs(D.flood.base.target - 15102 / 202741) < 0.002, 'calibration target is the semi-basement flood share');
+assert.ok(D.flood.base.weakFar <= D.flood.base.weak && D.flood.base.weak <= D.flood.base.exposed);
+assert.ok(D.flood.check.hit.length >= 2, 'repeated flood districts show up in the model top 8');
+for (let i = 1; i < D.flood.sites.length; i++) assert.ok(D.flood.sites[i].cum >= D.flood.sites[i - 1].cum);
+// nationwide: all 228 units, index from official age data, greedy hospitals in units without one
+const K = J('public/data/social/korea-social.json');
+assert.equal(K.units.length, 228);
+assert.ok(K.base.risk > 100 && K.base.risk < 200 && K.base.high < K.base.risk, 'extinction risk counts');
+for (const u of K.units) assert.ok(u[7] > 0 && u[7] < 5 && u[8] >= 0 && u[8] <= 4);
+for (let i = 1; i < K.sites.length; i++) assert.ok(K.sites[i].cum >= K.sites[i - 1].cum);
+assert.ok(K.sites.every(s => K.units.find(u => u[0] === s.name)[10] === 0), 'new hospitals go where there is none');
 // greedy cover helper
 const g = greedySites({ k: 3, cands: [[0], [1], [2]], cover: c => [[1, 2, 3], [3, 4], [9]][c[0]] });
 assert.deepEqual(g.map(x => x.gainN), [3, 1, 1]);
