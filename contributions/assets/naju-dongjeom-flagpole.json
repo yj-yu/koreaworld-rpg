@@ -1,0 +1,13 @@
+{
+  "id": "naju-dongjeom-flagpole",
+  "kind": "landmark",
+  "name": "Stone Flagpole Outside the East Gate, Naju (나주 동점문 밖 석당간)",
+  "files": ["models/heroes/naju-dongjeom-flagpole.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.722739, 35.036915],
+  "notes": "Original Blender geometry. The Korea Heritage Service portal locates the standing monument at 229-9 Seongbuk-dong and provides the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123600490000). The Academy of Korean Studies reports 11 m height and describes five tapering octagonal granite shaft stones with four overlapping joints, each with two iron straps and two pins, and an eight-corner canopy and finial (https://encykorea.aks.ac.kr/Article/E0011470). The 2017 KHS repair plan shows approximately 3.0 m across the footing and unequal depth readings of approximately 2.0 to 2.3 m (https://digital.khs.go.kr/record/recordDetailDwg.do?ichDataUid=13903000762791707996). The 3.02 x 11.00 x 2.25 m Y-up export uses a regularized footing. Brace profiles, shaft sections, joint heights and hardware sizes are estimates informed by elevation previews and dated photos. The surveyed height datum, exact grade, footing center and geographic bearing are unverified. The asset remains unplaced. Blender reimport checks verified height, octagonal profiles, four lap seams with paired straps and pins, and eight lifted canopy corners. Focused GLB validation passed with 8,268 triangles, one draw call, zero textures and zero warnings. See audit/regional-landmarks/naju-dongjeom-flagpole.md for references, render comparisons and remaining uncertainty."
+}
