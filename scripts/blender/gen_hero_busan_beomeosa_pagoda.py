@@ -245,14 +245,16 @@ def main():
         pilastered_stone("body-stone", bottom, height, width, panel, inset)
         bottom = roof(top, span, courses, eave, slope, pads, corner_rise)
 
-    # The 2010 work corrected the orientation of the finial block. Its
-    # wider ridges are above the narrower foot in the 2018 survey.
-    square_stone("finial-block", [(bottom, 0.117, 0), (bottom + 0.115, 0.158, 0),
-                                  (bottom + 0.115, 0.173, 0), (bottom + 0.152, 0.173, 0),
-                                  (bottom + 0.152, 0.166, 0), (bottom + 0.183, 0.166, 0)])
+    # NRICH 2018 pp. 114-118 show the widest ridge above the narrower ridge.
+    # Intermediate heights and widths regularize the drawn stone profiles.
+    block_profile = [(0, 0.117), (0.073, 0.130), (0.080, 0.144),
+                     (0.089, 0.151), (0.119, 0.153), (0.127, 0.163),
+                     (0.138, 0.173), (0.173, 0.173), (0.183, 0.166)]
+    square_stone("finial-block", [(bottom + z, half, 0) for z, half in block_profile])
     stacked_rings("finial-bud", [
         [(r * cos(i * pi / 12), r * sin(i * pi / 12), bottom + 0.183 + z) for i in range(24)]
-        for z, r in [(0, 0.058), (0.037, 0.081), (0.074, 0.074), (0.120, 0.047), (0.160, 0.006)]
+        for z, r in [(0, 0.074), (0.040, 0.081), (0.067, 0.078), (0.100, 0.065),
+                     (0.132, 0.034), (0.151, 0.013), (0.160, 0.002)]
     ])
 
     # Use a single material with original procedural vertex color.
