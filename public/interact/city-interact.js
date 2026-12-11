@@ -272,12 +272,13 @@ export async function createCityInteract(g) {
       if (k === 'info') { placeInfo(link, '🏬 ' + c.name); return show('🏬 ' + c.name, J.cat[c.cat] || '', [], link); }
       if (!isOpen(k)) return show(c.icon + ' ' + c.name, fmt(T.closed, { a: J.open[k][0], b: J.open[k][1] % 24 }), [], link);
       // 식당은 가게마다 메뉴가 달라서 지어낸 메뉴 대신 '밥 먹기' 하나만 (실제 메뉴는 가게 정보 창)
-      const meal = J.meal[k];
-      if (meal) return show(c.icon + ' ' + c.name, T.mealSub, [[meal[0], meal[1], () => pay(meal[1], fmt(T.paid, { i: c.icon, name: c.name, n: meal[1].toLocaleString() })).then(ok => { if (ok) setTimeout(() => effect('eat', c.icon), 1500); return ok; })]], link);
+      const meal0 = J.meal[k], E = window.__game?.econ, ec = E?.shopLine?.(c); // 경제 시뮬레이션: 외식 물가 지수와 가게 추정치
+      const meal = meal0 && [meal0[0], Math.round(meal0[1] * (E?.px?.('FOOD') || 1) / 100) * 100];
+      if (meal) return show(c.icon + ' ' + c.name, T.mealSub + (ec ? ', ' + ec : ''), [[meal[0], meal[1], () => pay(meal[1], fmt(T.paid, { i: c.icon, name: c.name, n: meal[1].toLocaleString() })).then(ok => { if (ok) setTimeout(() => effect('eat', c.icon), 1500); return ok; })]], link);
       const rows = k === 'bank' ? [atm()] : buy(J.menu[k] ? k : 'conv', c.icon);
       if (c.inRoom && basket.length) { const w = basket.reduce((a, b) => a + b[1], 0), n = basket.length; rows.unshift([fmt(T.basketPay, { n }), w, () => pay(w, fmt(T.basketPaid, { n, w: w.toLocaleString() })).then(ok => { if (ok) { basket = []; setTimeout(() => effect('eat', c.icon), 1500); } return ok; })]); }
       if (k === 'conv') rows.push(atm(), ['💳 ' + T.charge, null, async () => { g.toast(fmt(T.chargeMsg, { n: balance(await g.quests()).toLocaleString() })); }]);
-      return show(c.icon + ' ' + c.name, J.cat[c.cat] || '', rows, link);
+      return show(c.icon + ' ' + c.name, (J.cat[c.cat] || '') + (ec ? ', ' + ec : ''), rows, link);
     },
     conv: c => show(c.icon + ' ' + fmt(T.conv, { s: g.guAt(c.x, c.z) || '' }), '', [...buy('conv', c.icon), atm()]),
     ramen: c => show(c.icon + ' ' + c.label, '', buy('ramen', c.icon)),

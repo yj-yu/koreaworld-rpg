@@ -3,6 +3,7 @@
 // 고가: 상판(폭 5.2 m, 거더 높이 1.8 m), 양옆 방호벽, 25 m마다 교각과 머리(땅과 3 m 넘게 떨어진 곳). 높이,교각 간격은 추정.
 // 승강장: OSM 다각형, 윗면은 선로 + 1.6 m(고상홈), 선로 쪽 노란 안전선, OSM covered/shelter=yes일 때만 지붕과 기둥.
 // 전차선: 전주(실제 OSM 점 또는 50 m마다 추정) InstancedMesh, 전차선,조가선 2가닥 LineSegments.
+// 서울 밖 전국은 16 km 타일(public/korea/rw_*.json)을 필요할 때 받고, 높이는 지형에서 그때 구한다.
 // 메시 3개(그리기 3번). 플레이어 1.5 km 안만, 250 m 움직이면 다시 만든다. 땅 높이가 늦게 오면(지형 타일) 2초마다 확인해 다시 만든다.
 const R = 1500, STEP = 5, GAUGE = .7175, CL = 1.3;
 const C_PLAT = [.66, .65, .62], C_YEL = [.86, .70, .12], C_ROOF = [.42, .45, .48], C_COL = [.30, .33, .36], C_BAL = [.37, .345, .315], C_RAIL = [.46, .44, .42], C_RAILT = [.72, .71, .70], C_CON = [.60, .60, .58], C_CON2 = [.50, .50, .49];
@@ -39,6 +40,12 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
   const mgeo = mastGeo(THREE), mmat = new THREE.MeshStandardMaterial({ color: 0x8a8e90, metalness: .3, roughness: .6, side: THREE.DoubleSide });
   const lmat = new THREE.LineBasicMaterial({ color: 0x2c2f33 });
   fetch(new URL('data/railways.json', document.baseURI)).then(r => r.json()).then(j => { D = j; key = ''; }, () => {});
+  // 서울 밖 전국: public/korea/rw_{gx}_{gz}.json (16 km 타일, scripts/build-korea-railways.mjs), 목록은 D.k. 높이 없이 상태와 고가 여유 높이 c만 있다
+  const KT = new Map(), ktiles = (px, pz) => {
+    const o = []; if (!D.k) return o;
+    for (let i = 0; i < D.k.length; i += 2) { const gx = D.k[i], gz = D.k[i + 1], cx = Math.max(gx * 16000, Math.min(px, gx * 16000 + 16000)), cz = Math.max(gz * 16000, Math.min(pz, gz * 16000 + 16000)); if ((cx - px) ** 2 + (cz - pz) ** 2 < R * R) o.push(gx + '_' + gz); }
+    return o;
+  };
   const tracksOf = (px, pz) => {
     const out = [], gx0 = Math.floor((px - R - 200) / 1000), gx1 = Math.floor((px + R) / 1000), gz0 = Math.floor((pz - R - 200) / 1000), gz1 = Math.floor((pz + R) / 1000);
     for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) for (const [cls, a] of D.t[gx + ',' + gz] || []) {
@@ -46,15 +53,21 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
       for (let i = 0; i < a.length; i += 3) { x += a[i]; z += a[i + 1]; s += a[i + 2]; p.push([x / 10, z / 10, (s >> 2) / 10, s & 3]); }
       if ((p[0][0] - px) ** 2 + (p[0][1] - pz) ** 2 < (R + 200) ** 2) out.push([cls, p]);
     }
+    for (const k of ktiles(px, pz)) for (const [cls, a] of KT.get(k)?.t || []) {
+      const p = []; let x = 0, z = 0, s = 0, near = false;
+      for (let i = 0; i < a.length; i += 3) { x += a[i]; z += a[i + 1]; s += a[i + 2]; p.push([x / 10, z / 10, (s >> 2) / 10, s & 3]); if (!near && (x / 10 - px) ** 2 + (z / 10 - pz) ** 2 < R * R) near = true; }
+      if (near) { p.kr = 1; out.push([cls, p]); }
+    }
     return out;
   };
+  const kG = new Map(), kNear = (x, z, r) => { let b = null, bd = r * r; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of kG.get((Math.floor(x / 20) + i) + ',' + (Math.floor(z / 20) + j)) || []) { const d = (s[0] - x) ** 2 + (s[1] - z) ** 2; if (d < bd) { bd = d; b = s; } } return b; };
   const gnd = (x, z, y) => { const h = heightAt(x, z); return Number.isFinite(h) ? h : y; };
   const clear = () => {
     for (const o of [mesh, wires]) { o?.removeFromParent(); o?.geometry.dispose(); }
     masts?.removeFromParent(); masts?.dispose(); mesh = masts = wires = null;
   };
   const build = (px, pz) => {
-    clear(); probes = [];
+    clear(); probes = []; kG.clear();
     const P = [], C = [], A = [], I = [], W = [];
     const quad = (a, b, c, d, col, r0 = [0, 9], r1 = r0, r2 = r1, r3 = r0) => {
       const o = P.length / 3; P.push(...a, ...b, ...c, ...d); for (let k = 0; k < 4; k++) C.push(...col); A.push(...r0, ...r1, ...r2, ...r3); I.push(o, o + 1, o + 2, o, o + 2, o + 3);
@@ -69,12 +82,24 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
           const a = p[i - 1], b = p[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(L / step));
           for (let k = 1; k <= n; k++) {
             const f = k / n, x = a[0] + (b[0] - a[0]) * f, z = a[1] + (b[1] - a[1]) * f, yi = a[2] + (b[2] - a[2]) * f, br = a[3] == 1 || b[3] == 1;
-            S.push([x, z, br ? yi : gnd(x, z, yi), br ? 1 : f < .5 ? a[3] : b[3], dist + L * f]);
+            S.push([x, z, p.kr ? gnd(x, z, 0) : br ? yi : gnd(x, z, yi), br ? 1 : f < .5 ? a[3] : b[3], dist + L * f, yi]);
           }
           dist += L;
-        } else S.push([p[0][0], p[0][1], p[0][3] == 1 ? p[0][2] : gnd(p[0][0], p[0][1], p[0][2]), p[0][3], 0]);
+        } else S.push([p[0][0], p[0][1], p[0][3] == 1 && !p.kr ? p[0][2] : gnd(p[0][0], p[0][1], p[0][2]), p[0][3], 0, p[0][2]]);
       }
-      if (p[0][3] != 1) probes.push([p[0][0], p[0][1], S[0][2]]);
+      if (p.kr) {
+        // 서울 밖: 지상은 땅 높이를 앞뒤 3점 평균으로 다듬고, 고가는 양 끝 지상 높이 직선과 땅 + c 중 높은 쪽
+        const g = S.map(s => s[2]);
+        for (let i = 0; i < S.length; i++) if (S[i][3] != 1) { let t = 0, n = 0; for (let j = Math.max(0, i - 3); j <= Math.min(S.length - 1, i + 3); j++) if (S[j][3] != 1) { t += g[j]; n++; } S[i][2] = t / n; }
+        for (let i = 0; i < S.length; i++) if (S[i][3] == 1) {
+          let j = i; while (j + 1 < S.length && S[j + 1][3] == 1) j++;
+          const ya = i ? S[i - 1][2] : g[i], yb = j + 1 < S.length ? S[j + 1][2] : g[j], d0 = S[i][4], d1 = S[j][4] || d0 + 1;
+          for (let k = i; k <= j; k++) S[k][2] = Math.max(ya + (yb - ya) * (S[k][4] - d0) / (d1 - d0 || 1), g[k] + S[k][5]);
+          i = j;
+        }
+        for (const s of S) { const kk = Math.floor(s[0] / 20) + ',' + Math.floor(s[1] / 20); (kG.get(kk) || kG.set(kk, []).get(kk)).push(s); }
+      }
+      if (p[0][3] != 1) probes.push([p[0][0], p[0][1], gnd(p[0][0], p[0][1], 0)]);
       let lastPier = -99;
       for (let i = 0; i + 1 < S.length; i++) {
         const a = S[i], b = S[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = dz / L, nz = -dx / L;
@@ -124,9 +149,10 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
     }
     // 승강장: 윗면(콘크리트), 선로 쪽 변 안쪽 0.6 m 노란 안전선, 옆벽(땅 0.3 m 아래까지, 고가는 3.4 m 아래까지), OSM 지붕 있으면 지붕과 기둥
     const gx0p = Math.floor((px - R) / 1000), gx1p = Math.floor((px + R) / 1000), gz0p = Math.floor((pz - R) / 1000), gz1p = Math.floor((pz + R) / 1000);
-    for (let gx = gx0p; gx <= gx1p; gx++) for (let gz = gz0p; gz <= gz1p; gz++) for (const [pp, tri, y10, em, cov, elev] of D.p?.[gx + ',' + gz] || []) {
+    for (let gx = gx0p; gx <= gx1p; gx++) for (let gz = gz0p; gz <= gz1p; gz++) for (const a of D.p?.[gx + ',' + gz] || []) platform(...a);
+    function platform(pp, tri, y10, em, cov, elev) {
       const n = pp.length / 2, X = i => pp[i * 2] / 10, Z = i => pp[i * 2 + 1] / 10, Y = y10 / 10;
-      if ((X(0) - px) ** 2 + (Z(0) - pz) ** 2 > R * R) continue;
+      if ((X(0) - px) ** 2 + (Z(0) - pz) ** 2 > R * R) return;
       const tri3 = (ia, ib, ic, y, col) => { const o = P.length / 3; for (const i of [ia, ib, ic]) { P.push(X(i), y, Z(i)); C.push(...col); A.push(0, 9); } I.push(o, o + 1, o + 2); };
       for (let t = 0; t < tri.length; t += 3) tri3(tri[t], tri[t + 1], tri[t + 2], Y, C_PLAT);
       for (let i = 0; i < n; i++) {
@@ -152,6 +178,12 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
         }
       }
     }
+    // 서울 밖 승강장: 높이 = 가까운 선로 + 1.6 m
+    for (const k of ktiles(px, pz)) for (const [pp, tri, em, cov] of KT.get(k)?.p || []) {
+      if ((pp[0] / 10 - px) ** 2 + (pp[1] / 10 - pz) ** 2 > R * R) continue;
+      let s = null; for (let i = 0; i < pp.length && !s; i += 2) s = kNear(pp[i] / 10, pp[i + 1] / 10, 6);
+      if (s) platform(pp, tri, Math.round((s[2] + 1.6) * 10), em, cov, 0);
+    }
     if (I.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(A, 2));
@@ -165,17 +197,23 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
     const ms = [];
     const gx0 = Math.floor((px - R) / 1000), gx1 = Math.floor((px + R) / 1000), gz0 = Math.floor((pz - R) / 1000), gz1 = Math.floor((pz + R) / 1000);
     for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) for (const m of D.m[gx + ',' + gz] || []) if ((m[0] - px) ** 2 + (m[1] - pz) ** 2 < R * R) ms.push(m);
+    // 서울 밖 전주 [x, z, yaw, est, 고가]
+    for (const k of ktiles(px, pz)) for (const m of KT.get(k)?.m || []) if ((m[0] - px) ** 2 + (m[1] - pz) ** 2 < R * R) { const c = m.slice(); c.kr = 1; c.br = m[4]; ms.push(c); }
     if (ms.length) {
       masts = new THREE.InstancedMesh(mgeo, mmat, ms.length); masts.name = 'railway-masts'; masts.frustumCulled = false;
       const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
       // 전주 받침 높이: 지상은 땅, 고가 위는 저장된 상판 높이(땅보다 3 m 넘게 높으면)
-      ms.forEach((m, i) => { const g = gnd(m[0], m[1], m[2]), y = m[2] - g > 3 ? m[2] : g; masts.setMatrixAt(i, m4.compose(v.set(m[0], y, m[1]), q.setFromAxisAngle(up, m[3]), one)); });
+      ms.forEach((m, i) => { const g = gnd(m[0], m[1], m[2]), y = m.kr ? (m.br ? kNear(m[0], m[1], 5)?.[2] ?? g : g) : m[2] - g > 3 ? m[2] : g; masts.setMatrixAt(i, m4.compose(v.set(m[0], y, m[1]), q.setFromAxisAngle(up, m.kr ? m[2] : m[3]), one)); });
       scene.add(masts);
     }
   };
   return {
     update(px, pz) {
       if (!D) return;
+      for (const t of ktiles(px, pz)) if (!KT.has(t)) {
+        KT.set(t, null);
+        fetch(new URL(`korea/rw_${t}.json`, document.baseURI)).then(r => r.ok ? r.json() : null).then(j => { if (j) { KT.set(t, j); key = ''; } }, () => {});
+      }
       const k = Math.round(px / 250) + ',' + Math.round(pz / 250);
       if (k != key) { key = k; build(px, pz); lastProbe = performance.now(); return; }
       const now = performance.now();

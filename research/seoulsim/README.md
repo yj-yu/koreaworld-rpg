@@ -9,6 +9,9 @@ is deterministic for a given seed, and scales to the full population of Seoul.
   contacts become ties of a social network.
 - Autonomy tier: for the people near the player (or any focus set), Sims style needs, personality, actions,
   relationships and memory in 15 minute ticks.
+- Life course tier: a yearly population model (births, deaths, marriage, divorce, leaving home, moving between
+  districts, migration in and out of Seoul, school, work, retirement) calibrated to 2024 Korean vital and migration
+  statistics, projected to 2051 and validated against the official projections. See [DEMOGRAPHY.md](../../docs/research/DEMOGRAPHY.md).
 - Brains: deterministic utility brain by default; salient decisions can go to an LLM server on a GPU machine
   (OpenAI compatible API) with full record and replay.
 
@@ -18,6 +21,7 @@ is deterministic for a given seed, and scales to the full population of Seoul.
 npm run sim -- --agents 200000 --days 7 --seeds 1,2,3 --out out/seoulsim
 npm run sim -- --agents 200000 --days 7 --seeds 1,2,3 --wfh 0.3 --out out/remote-work
 npm run sim -- --agents 50000 --days 2 --seeds 1 --live 500 --export-network --out out/live
+npm run sim:demography        # life course projection 2025 to 2051, rewrites docs/research/DEMOGRAPHY.md and the game's public/data/demography.json (about 2 minutes)
 npm run sim:experiments        # regenerates docs/research/RESULTS.md (about 1 to 2 minutes)
 ```
 
@@ -35,6 +39,9 @@ npm run sim -- --agents 50000 --days 1 --live 200 --brain replay --replay out/ll
 | `engine.mjs` | population synthesis, calibration, schedules, contacts, ties, metrics |
 | `autonomy.mjs` | needs and autonomy tier, Brain interface (`UtilityBrain`, `LLMBrain`, `ReplayBrain`) |
 | `society/` | AI society tier: interview personas, memory and reflection, planning, dialogue, opinion and news spread, survey emulation, EASE config (`--society K`, `--ablate`), see [AI-SOCIETY.md](../../docs/research/AI-SOCIETY.md) |
+| `demography.mjs` | yearly life course model (vital events, households, moves, migration, school and work), `toEnginePopulation()` for future year daily runs |
+| `demography-run.mjs` | projection runner with seeds, scenarios, validation, report and game data |
+| `data/demography-targets.json` | vital statistics, migration and life table targets with sources (measured or assumed) |
 | `run.mjs` | command line runner, exports, multi seed summary, report |
 | `experiments.mjs` | reference experiments behind `docs/research/RESULTS.md` |
 | `data/living-pop-gu-2025.json` | Seoul living population 2025 by district, hour and day type (OA-15439 aggregate) |
@@ -45,3 +52,11 @@ Documentation: [model description (ODD)](../../docs/research/SEOULSIM-ODD.md),
 
 Data licences: Seoul Open Data Plaza (OA-15439) and KOSIS tables are public statistics (Korea Open Government
 Licence type 1, attribution). Building derived capacities follow the licences listed in the main README.
+
+## Governance layer
+
+`npm run sim:policy` (research/seoulsim/governance.mjs) adds districts and dongs, public service capacity from open
+facility data, demand from the simulated population, the city budget, policy levers (remote work, transit fare, local
+tax, housing supply, budget shares, equity weighting) and a citizen satisfaction model. It bakes
+`public/data/gov/seoul-gov.json` for the in-game 시정 dashboard (Shift+I) and writes
+[docs/research/GOVERNANCE.md](../../docs/research/GOVERNANCE.md). Formulas shared with the game: `public/gov/gov-model.js`.
