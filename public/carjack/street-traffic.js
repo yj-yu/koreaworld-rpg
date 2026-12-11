@@ -126,7 +126,9 @@ export function createStreetTraffic() {
         const p = u.p, sx = p.pts[0], sz = p.pts[1];
         const busy = tr.agents.some(o => o !== ag && o.active && (() => { const q = o.motion, dx = q[4] - sx, dz = q[6] - sz, al = dx * p.dx0 + dz * p.dz0; return al > -40 && al < 10 && Math.abs(dx * p.dz0 - dz * p.dx0) < 9 && q[7] * p.dx0 + q[8] * p.dz0 > 0.3; })());
         m[2] = max(m[2], 0.25); m[1] = 0; ag.sig = 1;
-        if (busy || (u.w = (u.w || 0) + dt) < 0.8) { if (u.w > 25) { uturns.delete(ag); m[2] = 0; ag.nf = null; } continue; }
+        // 유턴은 신호에 맞춰 한다: 좌회전 화살표가 있으면 화살표일 때, 없으면 초록일 때(적신호,황색엔 기다림)
+        const ph = tr.vehOf?.(u.e) ?? -1, sigOk = ph < 0 || (ph >= 2 ? ph === 2.25 : ph === 0);
+        if (busy || !sigOk || (u.w = (u.w || 0) + dt) < 0.8) { if (u.w > 25) { uturns.delete(ag); m[2] = 0; ag.nf = null; } continue; }
         const x0 = m[4], z0 = m[6], hx = u.e.dx1, hz = u.e.dz1, off = max(0, (p.sep || 0) * 0.5 - 1.7), x1 = sx + p.dz0 * off + p.dx0 * 4, z1 = sz - p.dx0 * off + p.dz0 * 4;
         const D = Math.hypot(x1 - x0, z1 - z0), k = D * 0.67 + 2;
         u.go = 1; u.t = 0; u.v = 1; u.y = m[5]; u.b = [x0, z0, x0 + hx * k, z0 + hz * k, x1 + hx * k, z1 + hz * k, x1, z1]; u.L = D * 1.6 + k;
