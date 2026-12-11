@@ -5,7 +5,7 @@ import { createAllStreetProps } from './street-props-bundle.js';
 import { createSubwaySystem, loadSubwayMeta } from './subway.js';
 import { createNpcManager } from './npc/index.js';
 import { createWeatherSystem } from './weather.js';
-import { createMobileTouch } from './mobile-touch.js';
+import './mobile-touch.css';
 import { createAvatarManager, setAvatarUi, loadAvatarMeta } from './avatar/index.js';
 import { createSearchManager } from './search/index.js';
 import { createTrafficManager, loadTrafficPack } from './traffic/index.js';
@@ -82,7 +82,7 @@ export function createLazy(A) {
       await loadQuestMeta(); setPhotoSpots(worldStatic.photoSpots, worldStatic.questStatic);
       return (R.quests = createQuestManager({ scene, manifest, st, fleet, traffic, zones, online: getOnline(), env, heightAt, assetUrl, teleport, onToast: toast, getRoofProgress, renderNow: () => renderer.render(scene, camera), renderer }));
     },
-    mobile: () => (R.mobile = createMobileTouch({
+    mobile: async () => (R.mobile = (await extMod('mobile')).createMobileTouch({
       renderer, sun, env, st, keys, vehicles: fleet, subway, map,
       quests: { togglePanel: () => quests.toggle(), toggle: () => quests.toggle() },
       avatar: { toggleModal: () => avatar.toggleWardrobe(true), openModal: () => avatar.toggleWardrobe(true), setShadowCast: v => avatar.setShadowCast(v) },
