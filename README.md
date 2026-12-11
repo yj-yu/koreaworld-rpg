@@ -4,20 +4,152 @@
 [![Open Data](https://img.shields.io/badge/Data_%26_Assets-ODbL%2C_CC0%2C_CC_BY%2C_KOGL-10b981.svg)](docs/ASSETS.md)
 [![PRs Welcome](https://img.shields.io/badge/PRs_%26_Local_Spots-Welcome-f59e0b.svg)](CONTRIBUTING.md)
 
+[English](#korea-world-rpg) | [한국어](#한국어)
+
+A project to build a virtual South Korea you can walk around in your web browser.
+
+You start in Seoul by default, or at your own location if your browser can share GPS. The goal is an open source, open world RPG where the terrain and roads of the whole country connect, and you can take a trip, drive a car, ride buses and the subway, and talk with citizens on the street. We hope anyone can take part, and over time we want to grow it with the latest AI models.
+
+The game has an English UI. Press **🌐 English** at the top right of the loading screen, or pick it under Menu, Settings, Language. You can also open the game with `?lang=en`. Shop signs, place names and citizen dialogue stay in Korean.
+
+## Goal
+
+Keep building until the Seoul in the game matches the real Korea: the color of the buildings in each alley, the shop signs, the bus stops and street trees, down to every crosswalk.
+
+We started this planning to keep going for at least five years, until it gets hard to tell from the real thing. Cities keep changing, so we will keep maintaining it together with AI, and we plan to make heavy use of open source AI models and world models.
+
+That is why we don't want to build it alone. The people who know a neighborhood best are the people who live there, and every neighborhood holds its own stories. Just telling us the color of a building you pass every day, or which shop is on its first floor, moves the map one step closer to reality. You don't need to know how to code to help.
+
+Everything we make is public by default. Code is MIT, and data follows the license of its source. As long as you cite us or credit the source, you are welcome to build your own city or project on top of this repository, or use it in research and teaching. What we keep as a principle is that what we build together goes back to everyone.
+
+Project page, regenerated automatically with each major update:
+https://yj-yu.github.io/koreaworld-rpg/project/
+(screenshots, social simulation results, data sources, BibTeX)
+
+## Run it
+
+No API keys needed.
+
+```bash
+git clone https://github.com/yj-yu/koreaworld-rpg.git
+cd koreaworld-rpg
+npm install
+npm run dev            # http://localhost:5199
+```
+
+## How to contribute
+
+Press the `Contribute (O)` button at the top of the game screen to report something right where you are standing. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [nationwide roadmap](docs/OPEN-SOURCE-ROADMAP.md) for details.
+
+| Way | Good for | What you do |
+|---|---|---|
+| Report in game | Anyone | Enter a facade color and sign under `O` and send it as a GitHub issue |
+| One JSON file | Locals, first time contributors | Add one file to [`contributions/`](contributions/README.md) from a map link |
+| Campuses and 3D models | Students, Blender users | Register `public/zones/<id>.json` or a CC0 `.glb` (1.5 MB or less) |
+| Engine and citizens | WebGL, frontend, AI researchers | Landmarks, streaming performance, Korean speaking citizen simulation |
+
+Adding a local spot from a KakaoMap or Naver Map link:
+
+```bash
+npm run contrib:new -- --type place --id daejeon-sungsimdang --name "대전 성심당 본점" \
+  --url "https://map.kakao.com/link/map/성심당,36.32766,127.42728" \
+  --wall "#b86b43" --style brick --sign "성심당 본점" --contributor your-github-id
+
+npm run contrib:build   # build public/data/community.json
+npm run contrib:check   # check coordinates, format, personal info, license
+```
+
+## Controls
+
+- Moving and driving: `WASD` move, `Shift` run, `Space` jump, `C` descend, `F` get in a car, `B` ride a bus, `V` garage, `G` fly and enter the subway, `P` parachute, `K` avatar
+- Map and search: `/` or `Ctrl+K` to search places, Korean initials or map URLs, `M` big map
+- Other: `E` talk to citizens, `N` citizen dashboard, `O` contribute, `J` quests, `Y` racing, `T` time of day, `X` building X-ray, `Q` quality, `F3` performance info
+
+## Structure
+
+| Part | Files | What it does |
+|---|---|---|
+| Chunk format | `src/chunk-format.js` | 500 m city chunks, 1 km detailed terrain, 2 km nationwide terrain, far skyline |
+| Geometry worker | `src/chunk-worker.js` | Builds buildings, roads, sidewalks and trees off the main thread |
+| Streaming | `src/streamer.js`, `src/korea-stream.js` | Joins Seoul chunks and nationwide terrain without seams |
+| Signs | `src/signs.js` | Draws Korean shop signs in one draw call per chunk |
+| Campuses | `src/zones.js` | Loads university campuses and community `.glb` files as you get close |
+| Landmarks and the Han | `src/landmarks/`, `src/hanriver.js` | About 230 landmarks, 27 Han River bridges, river water |
+| Citizens | `src/npc/` | Citizens shaped by each district's population traits, with Korean dialogue |
+| Social simulation | `research/seoulsim/` | Headless simulation that scales to Seoul's population (published results use a 200k sample): households, work and school, daily routines, meetings and social networks, needs driven behavior, GPU LLM hookup. Compared with 2025 living population data ([method](docs/research/SEOULSIM-ODD.md), [results](docs/research/RESULTS.md)) |
+| English UI | `public/i18n/` | Optional English UI text, loaded only when picked (`en.json` holds the strings) |
+| Community | `src/community.js`, `scripts/contrib.mjs` | Collects reports from `contributions/` into the game |
+
+## Checks
+
+```bash
+npm run contrib:check          # check contribution files
+npm run test:oss               # contribution pipeline and data contract tests
+npm run perf:quick             # production build and transfer budget
+npm run perf                   # frame and memory budget in a browser
+node tests/korea-stream.mjs    # seams between nationwide terrain and Seoul
+node tests/npc-sim.mjs         # citizen dialogue and placement
+npm run sim -- --agents 200000 --days 7 --seeds 1,2,3   # run and export the social simulation
+```
+
+## Citing
+
+If you use or mention KO-OP (Korea World RPG) in a paper, report or another project, please cite it with the BibTeX below. The "Cite this repository" button on the right of the GitHub page shows the same information ([CITATION.cff](CITATION.cff)).
+
+```bibtex
+@software{koop2026,
+  author       = {{KO-OP Contributors}},
+  title        = {KO-OP: A Playable Open-Data Digital Twin of Korea},
+  year         = {2026},
+  version      = {0.1.0},
+  url          = {https://github.com/yj-yu/koreaworld-rpg},
+  note         = {Live demo: https://yj-yu.github.io/koreaworld-rpg/},
+  license      = {MIT}
+}
+```
+
+If you also use the map and terrain data, please credit the original providers listed below (OpenStreetMap, Overture Maps, ESA WorldCover and others).
+
+## License and data sources
+
+- Source code: [MIT License](LICENSE) (`src/`, `scripts/`, `tests/`)
+- Maps, terrain, 3D assets: see [docs/ASSETS.md](docs/ASSETS.md)
+  - Maps, buildings, roads: © OpenStreetMap contributors (ODbL-1.0), Overture Maps Foundation (ODbL-1.0), OpenFreeMap
+  - Elevation: AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1)
+  - Land cover: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project), baked by `scripts/build-korea-landcover.py` into 40 m, 16 km tiles (`public/korea/lc_*.bin`) and used for shore sand, farmland, bare ground and wetland colors. Seoul terrain tiles get park grass, urban forest and farmland painted from the 10 m source by `scripts/paint-worldcover-seoul.py` (roads, buildings and park props excluded)
+  - Materials and characters: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
+  - Citizen population traits: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0)
+  - Places and facilities: Overture Maps places and base themes (CDLA-Permissive-2.0, ODbL-1.0 for parts derived from OSM)
+  - Subway stations and lines: Wikidata (CC0-1.0), OpenStreetMap (ODbL-1.0)
+  - Road names: Ministry of the Interior and Safety road name address map (KOGL Type 1)
+  - Seoul Open Data Plaza (KOGL Type 1): intersection locations, street trees (OA-22904), bus lanes (OA-22396), living population (OA-15439, for simulation comparison) and more
+  - Small Enterprise and Market Service commercial district data (KOGL Type 1): shop names on signs
+  - Other public data downloaded with your own keys: MOLIT V-World, Building HUB (KOGL Type 1)
+  - Browser AI citizens (optional): Qwen3 0.6B ONNX (Apache-2.0), downloaded from Hugging Face the first time you turn it on, not stored in this repository
+  - Real business and institution names are shown as written in public data, and trademarks and logos belong to their owners. Vehicles and the suit use generic names and are not modeled on specific products.
+
+---
+
+# 한국어
+
 웹 브라우저에서 걸어 다닐 수 있는 가상 대한민국을 만드는 프로젝트입니다.
 
-일단 기본은 서울에서 시작하지만, 본인 GPS가 가능하다면, 본인 위치에서 시작할 수 있습니다. 서울 경계를 넘으면 경기, 인천을 거쳐 강원, 충청, 호남, 영남, 제주, 울릉도, 독도까지 지형과 도로가 이어집니다. 차를 몰고, 버스와 지하철을 타고, 길에서 시민과 이야기할 수 있는 오픈월드 RPG를 지향합니다. 장기적으로는 최신 AI 모델들을 적용해 발전시키려 합니다.
+일단 기본은 서울에서 시작하지만, 본인 GPS가 가능하다면, 본인 위치에서 시작할 수 있습니다. 전국 지형과 도로가 이어지고, 여행을 떠나며 차를 몰고, 버스와 지하철을 타고, 길에서 시민과 이야기할 수 있는 오픈소스 오픈월드 RPG를 지향합니다. 모두가 참여할 수 있다면 좋겠고, 장기적으로는 최신 AI 모델들을 적용해 발전시키려 합니다.
 
-## 프로젝트 목표
+게임 화면은 영어로도 볼 수 있습니다. 로딩 화면 오른쪽 위 **🌐 English** 버튼이나 메뉴, 설정, Language에서 고르고, 주소 끝에 `?lang=en`을 붙여도 됩니다. 간판, 지명, 시민 대사는 한국어 그대로입니다.
+
+## 프로젝트 목표는..
 
 게임 속 서울이 실제 한국과 똑같아질 때까지 계속 만드는 것입니다. 골목의 건물 색, 상가 간판, 정류장과 가로수, 횡단보도 하나까지요.
 
-이건 몇 달 안에 끝나는 일이 아닙니다. 적어도 5년 이상, 현실과 구분하기 어려워질 때까지 이어갈 생각으로 시작했습니다. 도시는 계속 바뀌니 어쩌면 끝이 없는 일일지도 모릅니다.
-그래서 혼자 만들지 않으려고 합니다. 자기 동네를 가장 잘 아는 사람은 그 동네에 사는 사람입니다. 매일 지나다니는 건물 외벽이 무슨 색인지, 1층에 어떤 가게가 있는지 알려 주는 것만으로도 지도는 한 칸씩 현실에 가까워집니다. 코드를 몰라도 참여할 수 있게 만든 이유가 여기에 있습니다.
+적어도 5년 이상, 현실과 구분하기 어려워질 때까지 이어갈 생각으로 시작했습니다. 도시는 계속 바뀌니 AI와 함께 계속 유지보수 하고요. 오픈소스 AI 모델과 월드모델을 적극 활용하려고 합니다.
+그래서 혼자 만들지 않으려고 합니다. 자기 동네를 가장 잘 아는 사람은 그 동네에 사는 사람이고, 여러 이야기가 담겨 있다고 생각합니다. 매일 지나다니는 건물 외벽이 무슨 색인지, 1층에 어떤 가게가 있는지 알려 주는 것만으로도 지도는 한 칸씩 현실에 가까워집니다. 코드를 몰라도 참여해 주세요.
 
-만든 것은 모두 공개합니다. 코드는 MIT, 데이터는 출처의 라이선스를 그대로 따릅니다. 인용하거나 출처만 밝힌다면, 누군가 이 저장소를 기반으로 자기 도시나 프로젝트를 만들어도 좋고, 연구나 수업에 써도 좋습니다. 함께 만든 결과가 다시 모두의 것이 되는 것이 이 프로젝트가 지키고 싶은 원칙입니다.
+만든 것은 모두 공개를 원칙으로 합니다. 코드는 MIT, 데이터는 출처의 라이선스를 그대로 따릅니다. 인용하거나 출처만 밝힌다면, 누군가 이 저장소를 기반으로 자기 도시나 프로젝트를 만들어도 좋고, 연구나 수업에 써도 좋습니다. 함께 만든 결과가 다시 모두의 것이 되는 것이 지키고 싶은 원칙입니다.
 
-프로젝트 소개 페이지: https://yj-yu.github.io/koreaworld-rpg/project/ (스크린샷, 사회 시뮬레이션 결과, 데이터 출처, BibTeX)
+AI 프로젝트 소개 페이지, 주요 업데이트 마다 자동으로 생성됩니다.
+https://yj-yu.github.io/koreaworld-rpg/project/ 
+(스크린샷, 사회 시뮬레이션 결과, 데이터 출처, BibTeX)
 
 ## 바로 실행하기
 
@@ -70,6 +202,7 @@ npm run contrib:check   # 좌표, 형식, 개인정보, 라이선스 확인
 | 랜드마크와 한강 | `src/landmarks/`, `src/hanriver.js` | 랜드마크 230여 곳과 한강 다리 27개, 한강 물결 |
 | 시민 | `src/npc/` | 자치구별 인구 특성을 반영한 시민과 한국어 대화 |
 | 사회 시뮬레이션 | `research/seoulsim/` | 서울 인구 규모까지 늘릴 수 있는 헤드리스 시뮬레이션(공개 결과는 20만 명 표본): 가구, 직장과 학교, 하루 일과, 만남과 관계망, 욕구 기반 자율 행동, GPU LLM 연동. 2025 생활인구와 비교 ([방법](docs/research/SEOULSIM-ODD.md), [결과](docs/research/RESULTS.md)) |
+| 영어 화면 | `public/i18n/` | 고를 때만 받는 영어 화면 문구 (`en.json`에 문구 모음) |
 | 커뮤니티 | `src/community.js`, `scripts/contrib.mjs` | `contributions/`의 제보를 모아 게임에 반영 |
 
 ## 검사
