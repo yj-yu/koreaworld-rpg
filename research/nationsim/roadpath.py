@@ -38,7 +38,14 @@ snapshot (the first waypoint of its record), so a transit agent is listed in the
 Both A* searches (coarse and street) run in a small optional compiled helper (_astar.c, built with the system C
 compiler at first use, nothing installed) or, without a compiler, in the pure Python loop with the same result.
 
-Limits: one way streets and turns are ignored; cost is length; a leg whose ends have no connected road vertices
+One way streets (OSM flags of the Seoul chunks; the national tiles and the tunnel file have none): vehicle trips
+(road trips longer than a walk, plans.WALK_MAX_M) use the directed coarse graph (version 2 file, edge records with
+directions) and the directed cell graphs; a vehicle leg end next to a one way piece enters at its head or leaves
+from its tail; a leg without a legal route in its cell graph takes the route with the least wrong way driving
+(WRONG_WAY_X). Walks, the walks to and from subway stations and RoadPaths(oneway=False) use the undirected graphs
+(the routes before one way, byte for byte).
+
+Limits: turns cost nothing (no turn restrictions); cost is length; a leg whose ends have no connected road vertices
 within CAND_M stays straight; underground legs are straight between stations (no track geometry).
 """
 from __future__ import annotations
@@ -63,7 +70,8 @@ import numpy as np
 DATA = Path(__file__).resolve().parent / "data"
 DEFAULT_PATH = DATA / "roadpath_korea.npz"
 REPO = Path(__file__).resolve().parents[2]
-VERSION = 1
+VERSION = 1             # undirected node graph
+VERSIONS = (1, 2)       # 2: edge records with directions (roadgraph.build_paths with one way)
 
 GX0, GZ0, NX, NZ = -230, -130, 680, 640
 CELL = 1000.0
@@ -79,10 +87,16 @@ CAND, CAND_M = 24, 400.0  # leg ends: nearest vertices considered (and their max
 SPEED = tuple(v / 3.6 for v in (50.0, 24.0, 22.0, 20.0, 15.0, 10.0, 80.0))
 H_SPEED = 24.0 / 3.6    # A* heuristic speed in a cell (weighted: faster roads than daero are rare in a cell)
 H_COARSE = 25.0         # coarse A* heuristic speed (m/s): about the expressway speed, admissible for almost all
-LEG_STREET, LEG_UNDER, LEG_PLAIN = 0, 1, 2   # leg kinds: street route near tiles, underground (subway), straight
+# leg kinds: street route near tiles (walk, undirected), underground (subway), straight, street route of a vehicle
+# (one way streets in their direction)
+LEG_STREET, LEG_UNDER, LEG_PLAIN, LEG_DRIVE = 0, 1, 2, 3
 PIECE_M = 500.0         # underground and straight legs are cut into pieces of at most this length (cell = midpoint)
 SKRR_MAGIC = 0x52524B53
 SEOU_MAGIC = 0x554F4553
+RFLAG_ONEWAY = 2        # chunk road flag (src/chunk-decode.js): OSM one way in the order of the points
+SNAP_EDGE_M = 30.0      # a vehicle leg end within this distance of a one way piece enters / leaves along it
+WRONG_WAY_X = 50.0      # vehicle legs without a legal route in the cell graph: cost factor of a one way piece driven
+                        # against its direction (data gaps; the route uses as little wrong way as it can)
 
 
 class _LRU(OrderedDict):
@@ -106,7 +120,9 @@ class _LRU(OrderedDict):
 # ----------------------------------------------------------------------------------------- road chunks
 class RoadSource:
     """Road polylines per 500 m chunk from the repo files (read on demand, cached). Returns lists of
-    (class, points int64 decimeters [k, 2], source 0 national / 1 Seoul / 2 tunnel)."""
+    (class, points int64 decimeters [k, 2], source 0 national / 1 Seoul / 2 tunnel); box(..., oneway=True) adds
+    the one way flag per road (OSM flag of the Seoul chunks, travel in the order of the points; the national
+    tiles and the tunnel file have no one way data)."""
 
     def __init__(self, repo: Path = REPO):
         self.repo = Path(repo)
@@ -138,7 +154,7 @@ class RoadSource:
             o += 6
             p = np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org
             o += k * 4
-            out.append((6 if c == 0 else min(c, 4), p, 0))
+            out.append((6 if c == 0 else min(c, 4), p, 0, False))
         return out
 
     def _seoul(self, tx, tz):
@@ -156,10 +172,11 @@ class RoadSource:
         org = np.array([(tx * CHUNK + 250) * 10, (tz * CHUNK + 250) * 10], np.int64)
         out = []
         for _ in range(rc):
-            c, _f, _w, k = struct.unpack_from("<BBHH", raw, o)
+            c, f, _w, k = struct.unpack_from("<BBHH", raw, o)
             o += 6
             if c <= 5:
-                out.append((c, np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org, 1))
+                out.append((c, np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org, 1,
+                            bool(f & RFLAG_ONEWAY)))
             o += 4 * k
         return out
 
@@ -171,23 +188,27 @@ class RoadSource:
                               .astype(np.int64)) for r in rows]
         return self._tunnels
 
-    def chunk(self, tx, tz):
+    def _chunk(self, tx, tz):
         v = self.chunks.get_((tx, tz))
         if v is None:
             s = self._seoul(tx, tz)
             v = self.chunks.put((tx, tz), s if s is not None else self._national(tx, tz))
         return v
 
-    def box(self, x0, z0, x1, z1):
-        """Roads of every chunk touching the box (meters), plus tunnels crossing it."""
+    def chunk(self, tx, tz):
+        return [r[:3] for r in self._chunk(tx, tz)]
+
+    def box(self, x0, z0, x1, z1, oneway=False):
+        """Roads of every chunk touching the box (meters), plus tunnels crossing it; oneway: 4-tuples with the one
+        way flag."""
         out = []
         for cz in range(int(math.floor(z0 / CHUNK)), int(math.floor(z1 / CHUNK)) + 1):
             for cx in range(int(math.floor(x0 / CHUNK)), int(math.floor(x1 / CHUNK)) + 1):
-                out += self.chunk(cx, cz)
+                out += self._chunk(cx, cz) if oneway else self.chunk(cx, cz)
         for c, p in self.tunnels():
             if (p[:, 0].max() >= x0 * 10 and p[:, 0].min() <= x1 * 10 and p[:, 1].max() >= z0 * 10
                     and p[:, 1].min() <= z1 * 10):
-                out.append((c, p, 2))
+                out.append((c, p, 2, False) if oneway else (c, p, 2))
         return out
 
 
@@ -344,31 +365,35 @@ class _Search:
 
 class CellGraph:
     """Road vertex graph of one 1 km cell plus MARGIN_M (joined like roadgraph.build_graph: shared vertices,
-    dangling ends snapped within 5 m, Seoul / national border 80 m, tunnels 30 m, expressway access 30 m + 1 km)."""
+    dangling ends snapped within 5 m, Seoul / national border 80 m, tunnels 30 m, expressway access 30 m + 1 km).
+    With oneway and one way pieces in the cell also a directed graph for vehicles (dsearch; route(..., drive=True));
+    walking (and cells without one way pieces) use the undirected graph."""
 
-    def __init__(self, src: RoadSource, cx: int, cz: int):
+    def __init__(self, src: RoadSource, cx: int, cz: int, oneway: bool = True):
         from . import roadgraph as RG
         self.cx, self.cz = cx, cz
+        self.dsearch = None
         x0, z0 = cx * CELL - MARGIN_M, cz * CELL - MARGIN_M
         x1, z1 = (cx + 1) * CELL + MARGIN_M, (cz + 1) * CELL + MARGIN_M
-        roads = src.box(x0, z0, x1, z1)
+        roads = src.box(x0, z0, x1, z1, oneway=True)
         self.n = 0
         if not roads:
             self.xy = np.zeros((0, 2))
             return
         sources = []
         for s in (0, 1, 2):
-            rs = [(c, p) for c, p, k in roads if k == s and p.shape[0] >= 2]
+            rs = [(c, p, ow and oneway) for c, p, k, ow in roads if k == s and p.shape[0] >= 2]
             if not rs:
-                sources.append((np.zeros((0, 2), np.int64), np.zeros(0, np.int64), np.zeros(0, np.int8)))
+                sources.append((np.zeros((0, 2), np.int64), np.zeros(0, np.int64), np.zeros(0, np.int8),
+                                np.zeros(0, bool)))
                 continue
-            pts = np.concatenate([p for _, p in rs])
-            rid = np.repeat(np.arange(len(rs)), [p.shape[0] for _, p in rs])
-            sources.append((pts, rid, np.array([c for c, _ in rs], np.int8)))
-        P, u, v, cls, sseg = RG._segments(sources)
+            pts = np.concatenate([p for _, p, _o in rs])
+            rid = np.repeat(np.arange(len(rs)), [p.shape[0] for _, p, _o in rs])
+            sources.append((pts, rid, np.array([c for c, _, _o in rs], np.int8), np.array([o for *_, o in rs], bool)))
+        P, u, v, cls, sseg, em = RG._segments_dir(sources)
         ib = (P[:, 0] >= x0 * 10) & (P[:, 0] <= x1 * 10) & (P[:, 1] >= z0 * 10) & (P[:, 1] <= z1 * 10)
         keep = ib[u] | ib[v]
-        u, v, cls, sseg = u[keep], v[keep], cls[keep], sseg[keep]
+        u, v, cls, sseg, em = u[keep], v[keep], cls[keep], sseg[keep], em[keep]
         used = np.zeros(P.shape[0], bool)
         used[u] = used[v] = True
         remap = np.full(P.shape[0], -1, np.int64)
@@ -384,10 +409,10 @@ class CellGraph:
         deg = np.bincount(u, minlength=nV) + np.bincount(v, minlength=nV)
         dang = np.nonzero(deg == 1)[0]
         L = RG._seglen(P, u, v)
-        eu, ev, el, ec = [u], [v], [L], [cls]
+        eu, ev, el, ec, eo = [u], [v], [L], [cls], [em]
         if u.shape[0]:
-            cu, cv, cl, cc = RG._snap_to_segments(P, u, v, cls, vsrc, dang[vsrc[dang] < 2], SNAP_M)
-            eu += [cu]; ev += [cv]; el += [cl]; ec += [cc]  # noqa: E702
+            cu, cv, cl, cc, cm = RG._snap_to_segments(P, u, v, cls, vsrc, dang[vsrc[dang] < 2], SNAP_M, em)
+            eu += [cu]; ev += [cv]; el += [cl]; ec += [cc]; eo += [cm]  # noqa: E702
         links = []
         for a, b, tol in ((0, 1, RG.BORDER_M), (1, 0, RG.BORDER_M), (2, 1, RG.TUNNEL_SNAP_M)):
             links.append(_nearest(P, dang[vsrc[dang] == a], np.nonzero(vsrc == b)[0], tol * 10.0))
@@ -401,7 +426,8 @@ class CellGraph:
         links.append((ia, ib_, il + RG.IC_EXTRA_M * 10.0))
         for a, b, d in links:
             eu.append(a); ev.append(b); el.append(d * 0.1); ec.append(np.full(a.shape[0], 4, np.int8))  # noqa: E702
-        u, v, L, cls = (np.concatenate(x) for x in (eu, ev, el, ec))
+            eo.append(np.full(a.shape[0], 3, np.int8))
+        u, v, L, cls, em = (np.concatenate(x) for x in (eu, ev, el, ec, eo))
         xy = P.astype(np.float64) * 0.1
         # split road segments longer than SPLIT_M (bridges, simplified national lines) so that every point of a road
         # is near a vertex; link edges (penalised expressway access) stay whole
@@ -428,6 +454,7 @@ class CellGraph:
             v = np.concatenate([v[keep], b_])
             L = np.concatenate([L[keep], L[seg] / k[seg]])
             cls = np.concatenate([cls[keep], cls[seg]])
+            em = np.concatenate([em[keep], em[seg]])                            # pieces run u -> v
             xy = np.concatenate([xy, newxy])
             nV = xy.shape[0]
         sp = np.array(SPEED)[cls.astype(np.int64)]
@@ -443,6 +470,20 @@ class CellGraph:
         self.comp = _components(nV, u, v)
         self.search = _Search(start, b, a, ww, self.xy[:, 0], self.xy[:, 1])
         self.routes = _LRU(4096)
+        one = em != 3
+        if one.any():
+            f, r = (em & 1) != 0, (em & 2) != 0
+            a = np.concatenate([u[f], v[r]])
+            b = np.concatenate([v[f], u[r]])
+            ww = np.concatenate([w[f], w[r]])
+            o = np.lexsort((b, a))
+            a, b, ww = a[o], b[o], ww[o]
+            self.dsearch = _Search(np.searchsorted(a, np.arange(nV + 1)), b, a, ww, self.xy[:, 0], self.xy[:, 1])
+            # pieces for the leg ends of vehicles: start of a one way piece = tail, end = head
+            self.eu, self.ev, self.eone, self._ew, self._em = u, v, one, w, em
+            self._psearch = None
+            self.ehead = np.where(em == 2, u, v)
+            self.etail = np.where(em == 2, v, u)
 
     def ends(self, a, b):
         """Vertices for the leg a -> b: among the CAND nearest vertices of each end (within CAND_M), the pair in one
@@ -465,19 +506,62 @@ class CellGraph:
             return -1, -1
         return int(ia[i // ib.shape[0]]), int(ib[i % ib.shape[0]])
 
-    def route(self, s, t):
-        """Vertex list s .. t (weighted A*), or None if t is not reachable in the cell graph."""
+    def _piece(self, p):
+        """Nearest piece to p (index, distance m)."""
+        xy = self.xy
+        A, B = xy[self.eu], xy[self.ev]
+        ab = B - A
+        t = np.clip(((p[0] - A[:, 0]) * ab[:, 0] + (p[1] - A[:, 1]) * ab[:, 1])
+                    / np.maximum(ab[:, 0] * ab[:, 0] + ab[:, 1] * ab[:, 1], 1e-12), 0.0, 1.0)
+        d = np.hypot(A[:, 0] + t * ab[:, 0] - p[0], A[:, 1] + t * ab[:, 1] - p[1])
+        i = int(np.argmin(d))
+        return i, float(d[i])
+
+    def ends_drive(self, a, b):
+        """Vertices of a vehicle leg a -> b: as ends(), but a leg end near a one way piece (the nearest piece
+        within SNAP_EDGE_M is one way) enters at its head or leaves from its tail, so the vehicle joins the
+        carriageway in its direction (the crossing midpoints of the coarse route lie on such pieces)."""
+        s0, t0 = self.ends(a, b)
+        if s0 < 0 or self.dsearch is None:
+            return s0, t0, s0, t0
+        s, t = s0, t0
+        i, d = self._piece(a)
+        if d <= SNAP_EDGE_M and self.eone[i]:
+            s = int(self.ehead[i])
+        i, d = self._piece(b)
+        if d <= SNAP_EDGE_M and self.eone[i]:
+            t = int(self.etail[i])
+        return s, t, s0, t0
+
+    def wrong_way_search(self):
+        """Search for vehicle legs without a legal route: every piece both ways, one way pieces against their
+        direction at WRONG_WAY_X times their cost (built on first use)."""
+        if self._psearch is None:
+            u, v, w, em = self.eu, self.ev, self._ew, self._em
+            a = np.concatenate([u, v])
+            b = np.concatenate([v, u])
+            ww = np.concatenate([np.where(em & 1, w, w * WRONG_WAY_X), np.where(em & 2, w, w * WRONG_WAY_X)])
+            o = np.lexsort((b, a))
+            a, b, ww = a[o], b[o], ww[o]
+            self._psearch = _Search(np.searchsorted(a, np.arange(self.n + 1)), b, a, ww, self.xy[:, 0], self.xy[:, 1])
+        return self._psearch
+
+    def route(self, s, t, drive=False, wrong_way=False):
+        """Vertex list s .. t (weighted A*), or None if t is not reachable in the cell graph. drive: on the directed
+        graph (one way pieces only in their direction) when the cell has one; wrong_way: on wrong_way_search()."""
         if s == t:
             return [s]
-        key = (s, t)
+        mode = (2 if wrong_way else 1) if drive and self.dsearch is not None else 0
+        search = (self.search, self.dsearch, self.wrong_way_search() if mode == 2 else None)[mode]
+        key = (s, t, mode)
         r = self.routes.get_(key)
         if r is not None:
             return r or None
-        slots, _n = self.search.run(s, t, 1.0 / H_SPEED)
+        slots, _n = search.run(s, t, 1.0 / H_SPEED)
         if slots is None:
             self.routes.put(key, [])
             return None
-        nb = self.search.np[1]
+        nb = search.np[1]
         return self.routes.put(key, [s] + nb[slots].tolist())
 
 
@@ -531,15 +615,27 @@ def _dp(pts, tol):
 class RoadPaths:
     """Waypoints for transit records (tiles.encode_records(paths=...)). window: street routes for legs within this
     many cells of the encoded tile; max_wp: waypoints per record; tol_m: simplification; cost: coarse route "length"
-    (default) or "time". Use from one thread (the engine thread of server.py); caches are bounded LRU dicts."""
+    (default) or "time"; oneway: vehicle trips (not walks: straight line route under plans.WALK_MAX_M, and the
+    walks to and from subway stations) respect one way streets on both levels (needs a version 2 graph for the
+    coarse level; False: every trip undirected, the routes before one way). Use from one thread (the engine thread
+    of server.py); caches are bounded LRU dicts."""
 
     def __init__(self, path: Path | str = DEFAULT_PATH, repo: Path | str = REPO, window: int = WINDOW,
-                 max_wp: int = MAX_WP, tol_m: float = TOL_M, cost: str = "length"):
+                 max_wp: int = MAX_WP, tol_m: float = TOL_M, cost: str = "length", oneway: bool = True):
         d = np.load(Path(path))
         meta = json.loads(bytes(d["meta"]).decode("utf8"))
-        if meta.get("version") != VERSION:
-            raise ValueError(f"road path graph version {meta.get('version')} != {VERSION}")
+        if meta.get("version") not in VERSIONS:
+            raise ValueError(f"road path graph version {meta.get('version')} not in {VERSIONS}")
         self.meta = meta
+        self.oneway = bool(oneway)
+        ne = d["ei"].shape[0]
+        dirs = d["dir"].astype(np.int64) if "dir" in d.files else np.full(ne, 7, np.int64)
+        und = np.flatnonzero(dirs & 4)                      # the undirected graph (version 1 edges)
+        sub = und
+        pick = (lambda k: d[k][sub]) if not self.oneway else (lambda k: d[k])
+        if not self.oneway:                                 # only those: the arrays of the version 1 file
+            dirs = dirs[und]
+            und = np.arange(und.shape[0])
         self.window, self.max_wp, self.tol = int(window), int(max_wp), float(tol_m)
         cells = d["cells"].astype(np.int64)
         cn = d["cell_n"].astype(np.int64)
@@ -551,16 +647,12 @@ class RoadPaths:
         self.node_cx = (ncell % NX + GX0).astype(np.int64)
         self.node_cz = (ncell // NX + GZ0).astype(np.int64)
         self.node_len = np.exp2(d["node_len"].astype(np.float64) / meta["len_q"]) - 1.0
-        ei = d["ei"].astype(np.int64)
-        ej = ei + d["ejd"].astype(np.int64)
-        es = np.exp2(d["es"].astype(np.float64) / meta["sec_q"]) - 1.0
-        self.mid_x = (self.node_cx[ei] * CELL + d["mx"].astype(np.float64))
-        self.mid_z = (self.node_cz[ei] * CELL + d["mz"].astype(np.float64))
+        ei = pick("ei").astype(np.int64)
+        ej = ei + pick("ejd").astype(np.int64)
+        es = np.exp2(pick("es").astype(np.float64) / meta["sec_q"]) - 1.0
+        self.mid_x = (self.node_cx[ei] * CELL + pick("mx").astype(np.float64))
+        self.mid_z = (self.node_cz[ei] * CELL + pick("mz").astype(np.float64))
         n = self.node_x.shape[0]
-        a = np.concatenate([ei, ej])
-        b = np.concatenate([ej, ei])
-        e = np.concatenate([np.arange(ei.shape[0]), np.arange(ei.shape[0])])
-        o = np.lexsort((b, a))
         elen = (np.hypot(self.node_x[ei] - self.mid_x, self.node_z[ei] - self.mid_z)
                 + np.hypot(self.node_x[ej] - self.mid_x, self.node_z[ej] - self.mid_z))
         if cost not in ("length", "time"):
@@ -570,9 +662,19 @@ class RoadPaths:
             w, self._hinv = es, 1.0 / H_COARSE
         else:                                    # weighted A*: 5 times fewer expansions, routes 0.1 percent longer
             w, self._hinv = elen, 1.25
-        self._search = _Search(np.searchsorted(a[o], np.arange(n + 1)), b[o], a[o], np.concatenate([w, w])[o],
-                               self.node_x, self.node_z)
-        self._e = e[o]
+
+        def csr(fw, bw):
+            """Search on the records fw (ei -> ej) and bw (ej -> ei); adjacency slot -> record index."""
+            a = np.concatenate([ei[fw], ej[bw]])
+            b = np.concatenate([ej[fw], ei[bw]])
+            e = np.concatenate([fw, bw])
+            o = np.lexsort((b, a))
+            return (_Search(np.searchsorted(a[o], np.arange(n + 1)), b[o], a[o], w[e][o], self.node_x, self.node_z),
+                    e[o])
+        self._search, self._e = csr(und, und)                    # walks (and everything without one way)
+        self._dsearch, self._de = self._search, self._e          # vehicles
+        if self.oneway and ((dirs & 3) != 3).any():
+            self._dsearch, self._de = csr(np.flatnonzero(dirs & 1), np.flatnonzero(dirs & 2))
         self.src = RoadSource(Path(repo))
         # cache caps (measured sizes): cell graph about 0.5 MB in central Seoul, trip about 3 KB, coarse route
         # about 0.8 KB, shared leg about 1 KB
@@ -582,7 +684,8 @@ class RoadPaths:
         self.leg_cache = _LRU(50_000)
         self.chain_cache = _LRU(20_000)
         self._sw = None
-        self.stats = {"coarse": 0, "coarse_expanded": 0, "cells": 0, "trips": 0}
+        self.stats = {"coarse": 0, "coarse_expanded": 0, "cells": 0, "trips": 0, "drive_legs": 0,
+                      "drive_fallback": 0}
 
     @classmethod
     def load(cls, path: Path | str = DEFAULT_PATH, **kw) -> "RoadPaths | None":
@@ -618,38 +721,40 @@ class RoadPaths:
                 return best
         return -1
 
-    def coarse(self, o: int, d: int):
-        """Node list and edge list of the route o .. d (A*, cached), or None if not connected."""
-        key = (o, d)
+    def coarse(self, o: int, d: int, drive: bool = False):
+        """Node list and edge list of the route o .. d (A*, cached), or None if not connected. drive: on the
+        directed graph (one way)."""
+        search, eidx = (self._dsearch, self._de) if drive else (self._search, self._e)
+        key = (o, d, search is not self._search)
         r = self.coarse_cache.get_(key)
         if r is not None:
             return r or None
         self.stats["coarse"] += 1
         if o == d:
             return self.coarse_cache.put(key, (array('l', [o]), array('l')))
-        slots, nexp = self._search.run(o, d, self._hinv)
+        slots, nexp = search.run(o, d, self._hinv)
         self.stats["coarse_expanded"] += nexp
         if slots is None:
             self.coarse_cache.put(key, ())
             return None
-        return self.coarse_cache.put(key, (array('l', [o] + self._search.np[1][slots].tolist()),
-                                           array('l', self._e[slots].tolist())))
+        return self.coarse_cache.put(key, (array('l', [o] + search.np[1][slots].tolist()),
+                                           array('l', eidx[slots].tolist())))
 
     def cell(self, cx: int, cz: int) -> CellGraph:
         g = self.cell_cache.get_((cx, cz))
         if g is None:
             self.stats["cells"] += 1
-            g = self.cell_cache.put((cx, cz), CellGraph(self.src, cx, cz))
+            g = self.cell_cache.put((cx, cz), CellGraph(self.src, cx, cz, self.oneway))
         return g
 
     # ---------------------------------------------------------------- trips
-    def trip_polyline(self, fx, fz, tx, tz):
+    def trip_polyline(self, fx, fz, tx, tz, drive=False):
         """Coarse polyline of a trip: points [m, 2], fractions F [m] (straight length), cell of every leg [m - 1, 2],
         crossing edges [m - 2], or None."""
         o, d = self.node_of(fx, fz), self.node_of(tx, tz)
         if o < 0 or d < 0:
             return None
-        r = self.coarse(o, d)
+        r = self.coarse(o, d, drive)
         if r is None:
             return None
         nodes, edges = r
@@ -670,32 +775,48 @@ class RoadPaths:
         legs = np.stack([self.node_cx[nd], self.node_cz[nd]], 1)
         return Q, F, legs, e
 
-    def _leg(self, cx, cz, a, b):
-        """Street route of one leg a -> b inside cell (cx, cz): points [k, 2] from a to b (a and b included)."""
+    def _leg(self, cx, cz, a, b, drive=False):
+        """Street route of one leg a -> b inside cell (cx, cz): points [k, 2] from a to b (a and b included).
+        drive: one way pieces only in their direction; a vehicle leg without a legal route in the cell graph (one
+        way data gaps, a carriageway whose way back leaves the cell plus margin) takes the route with the least
+        wrong way driving (CellGraph.wrong_way_search, counted in stats["drive_fallback"])."""
         g = self.cell(cx, cz)
-        s, t = g.ends(a, b)
-        if s < 0 or t < 0:
-            return np.array([a, b], np.float64)
-        r = g.route(s, t)
+        if drive and g.dsearch is not None:
+            s, t, s0, t0 = g.ends_drive(a, b)
+            self.stats["drive_legs"] += 1
+            r = g.route(s, t, True) if s >= 0 and t >= 0 else None
+            if r is None and (s, t) != (s0, t0) and s0 >= 0:
+                s, t = s0, t0
+                r = g.route(s, t, True)
+            if r is None and s >= 0 and t >= 0:
+                self.stats["drive_fallback"] += 1
+                r = g.route(s, t, True, True)
+        else:
+            s, t = g.ends(a, b)
+            r = g.route(s, t) if s >= 0 and t >= 0 else None
         if r is None:
             return np.array([a, b], np.float64)
         return np.concatenate([np.asarray(a, np.float64)[None], g.xy[r], np.asarray(b, np.float64)[None]])
 
-    def _road_trip(self, fx, fz, tx, tz):
+    def _road_trip(self, fx, fz, tx, tz, drive=False):
         """Trip parts on the road graph: (Q, F, legs, keys, kind) or None. keys: shared leg cache key per leg (legs
-        between two crossing midpoints) or None; kind: per leg LEG_STREET."""
-        cp = self.trip_polyline(fx, fz, tx, tz)
+        between two crossing midpoints) or None; kind: per leg LEG_STREET (LEG_DRIVE for vehicle legs)."""
+        drive = drive and self.oneway
+        cp = self.trip_polyline(fx, fz, tx, tz, drive)
         if cp is None:
             return None
         Q, F, legs, e = cp
         nl = legs.shape[0]
-        keys = [None] + [(int(e[i - 1]), int(e[i])) for i in range(1, nl - 1)] + ([None] if nl > 1 else [])
-        return Q, F, legs, keys, np.full(nl, LEG_STREET, np.int8)
+        keys = [None] + [(int(e[i - 1]), int(e[i]), drive) for i in range(1, nl - 1)] + ([None] if nl > 1 else [])
+        return Q, F, legs, keys, np.full(nl, LEG_DRIVE if drive else LEG_STREET, np.int8)
 
     def _trip(self, aid, t0, fx, fz, tx, tz, sub=None, speed=1.0):
         """Cached trip: [(Q, F, legs, keys, kind), {leg index: route}, F as a list, {leg index: tile range
         (tx0, tz0, tx1, tz1) its route can touch}] or [] (no route). sub: (entry station,
-        exit station) of a subway trip (subway_pairs) or None."""
+        exit station) of a subway trip (subway_pairs) or None. Road trips longer than a walk (plans.WALK_MAX_M on
+        the straight line x DETOUR, as plans.trip_duration) are vehicle trips (one way); the walks to and from
+        subway stations are walks."""
+        from .plans import DETOUR, WALK_MAX_M
         s, e = (int(sub[0]), int(sub[1])) if sub is not None else (-1, -1)
         key = (aid, t0, s, e)
         tr = self.trip_cache.get_(key)
@@ -703,7 +824,7 @@ class RoadPaths:
             self.stats["trips"] += 1
             cp = self._subway_trip(fx, fz, tx, tz, s, e, float(speed)) if s >= 0 and e >= 0 else None
             if cp is None:
-                cp = self._road_trip(fx, fz, tx, tz)
+                cp = self._road_trip(fx, fz, tx, tz, math.hypot(tx - fx, tz - fz) * DETOUR >= WALK_MAX_M)
             tr = self.trip_cache.put(key, [cp, {}, cp[1].tolist(), {}] if cp is not None else [])
         return tr
 
@@ -714,13 +835,13 @@ class RoadPaths:
         v = tr[1].get(i)
         if v is None:
             Q, F, legs, keys, kind = tr[0]
-            if kind[i] != LEG_STREET:
+            if kind[i] != LEG_STREET and kind[i] != LEG_DRIVE:
                 v = tr[1][i] = (Q[i:i + 2].copy(), F[i:i + 2].copy())
                 return v
             key = keys[i]                        # between two crossing midpoints: shared by every trip using it
             r = self.leg_cache.get_(key) if key is not None else None
             if r is None:
-                R = self._leg(int(legs[i, 0]), int(legs[i, 1]), Q[i], Q[i + 1])
+                R = self._leg(int(legs[i, 0]), int(legs[i, 1]), Q[i], Q[i + 1], bool(kind[i] == LEG_DRIVE))
                 s = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(R[:, 0]), np.diff(R[:, 1])))])
                 rel = s / s[-1] if s[-1] > 0 else np.linspace(0.0, 1.0, R.shape[0])
                 k = _thin(R, 0.5 * self.tol)
@@ -1000,7 +1121,7 @@ def _leg_tiles(cp, i):
     Q, _F, legs, _keys, kind = cp
     (ax, az), (bx, bz) = Q[i:i + 2].tolist()
     x0, x1, z0, z1 = min(ax, bx), max(ax, bx), min(az, bz), max(az, bz)
-    if kind[i] == LEG_STREET:
+    if kind[i] == LEG_STREET or kind[i] == LEG_DRIVE:
         cx, cz = int(legs[i, 0]), int(legs[i, 1])
         x0, z0 = min(x0, cx * CELL - MARGIN_M), min(z0, cz * CELL - MARGIN_M)
         x1, z1 = max(x1, (cx + 1) * CELL + MARGIN_M), max(z1, (cz + 1) * CELL + MARGIN_M)

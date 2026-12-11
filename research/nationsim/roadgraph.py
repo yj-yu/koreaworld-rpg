@@ -43,6 +43,7 @@ CELL = 1000
 GX0, GZ0, NX, NZ = -230, -130, 680, 640           # 1 km cell grid (same as traffic.TrafficParams)
 SKRR_MAGIC = 0x52524B53
 SEOU_MAGIC = 0x554F4553
+RFLAG_ONEWAY = 2          # chunk road flag (src/chunk-decode.js): OSM one way in the order of the points
 
 # Door to door network speeds in km/h per road class, (urban, rural). ASSUMED: urban values follow the order of the
 # Seoul TOPIS daytime averages (urban expressways about 50, arterials about 20 to 25 km/h, city wide about 23);
@@ -101,8 +102,10 @@ def seoul_chunk_keys(repo: Path = REPO) -> set:
     return {tuple(int(v) for v in f.name[2:-4].split("_")) for f in (repo / "public/chunks").glob("c_*.bin")}
 
 
-def read_seoul(repo: Path = REPO):
-    pts, rid, cls = [], [], []
+def read_seoul(repo: Path = REPO, oneway: bool = False):
+    """Seoul chunk roads as read_national; with oneway also a bool per road: the OSM one way flag of the chunk
+    (RFLAG_ONEWAY = 2 in the road flags, src/chunk-decode.js; traffic follows the order of the points)."""
+    pts, rid, cls, ow = [], [], [], []
     r = 0
     for f in sorted((repo / "public/chunks").glob("c_*.bin")):
         raw = f.read_bytes()
@@ -115,16 +118,18 @@ def read_seoul(repo: Path = REPO):
             o += 6 + 4 * k
         org = np.array([(tx * CHUNK + 250) * 10, (tz * CHUNK + 250) * 10], np.int64)
         for _ in range(rc):
-            c, _f, _w, k = struct.unpack_from("<BBHH", raw, o)
+            c, f, _w, k = struct.unpack_from("<BBHH", raw, o)
             o += 6
             if c <= 5:
                 p = np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org
                 pts.append(p)
                 rid.append(np.full(k, r, np.int64))
                 cls.append(c)
+                ow.append(bool(f & RFLAG_ONEWAY))
                 r += 1
             o += 4 * k
-    return np.concatenate(pts), np.concatenate(rid), np.array(cls, np.int8)
+    out = np.concatenate(pts), np.concatenate(rid), np.array(cls, np.int8)
+    return (*out, np.array(ow, bool)) if oneway else out
 
 
 def read_tunnels(repo: Path = REPO):
@@ -146,11 +151,20 @@ def _seglen(P, u, v):
 
 def _segments(sources):
     """sources: list of (pts, rid, cls). Returns vertex coords P (int64 dm, unique), u, v, cls, src per segment."""
+    return _segments_dir(sources)[:5]
+
+
+def _segments_dir(sources):
+    """As _segments, plus the allowed directions per segment (u < v): bit 0 u -> v, bit 1 v -> u (3: both). A source
+    may carry a fourth array, one way per road (travel in the order of its points); duplicate segments (same
+    unordered pair) keep the fastest class and the union of their directions."""
     allp, segs = [], []
     base = 0
-    for s, (pts, rid, cls) in enumerate(sources):
+    for s, src_ in enumerate(sources):
+        pts, rid, cls = src_[:3]
         ok = np.nonzero(rid[1:] == rid[:-1])[0]
-        segs.append((ok + base, ok + 1 + base, cls[rid[ok]], np.full(ok.shape[0], s, np.int8)))
+        ow = src_[3][rid[ok]] if len(src_) > 3 else np.zeros(ok.shape[0], bool)
+        segs.append((ok + base, ok + 1 + base, cls[rid[ok]], np.full(ok.shape[0], s, np.int8), ow))
         allp.append(pts)
         base += pts.shape[0]
     allp = np.concatenate(allp)
@@ -161,21 +175,26 @@ def _segments(sources):
     v = inv[np.concatenate([s[1] for s in segs])]
     cls = np.concatenate([s[2] for s in segs])
     src = np.concatenate([s[3] for s in segs])
+    ow = np.concatenate([s[4] for s in segs])
     keep = u != v
-    u, v, cls, src = u[keep], v[keep], cls[keep], src[keep]
+    u, v, cls, src, ow = u[keep], v[keep], cls[keep], src[keep], ow[keep]
+    mask = np.where(ow, np.where(u < v, 1, 2), 3).astype(np.int8)
     # drop duplicate segments (same unordered pair), keep the fastest class
     a, b = np.minimum(u, v), np.maximum(u, v)
     order = np.lexsort((cls, b, a))
-    a, b, cls, src = a[order], b[order], cls[order], src[order]
+    a, b, cls, src, mask = a[order], b[order], cls[order], src[order], mask[order]
     first = np.ones(a.shape[0], bool)
     first[1:] = (a[1:] != a[:-1]) | (b[1:] != b[:-1])
-    return P, a[first], b[first], cls[first], src[first]
+    m = np.zeros(int(first.sum()), np.int8)
+    np.bitwise_or.at(m, np.cumsum(first) - 1, mask)
+    return P, a[first], b[first], cls[first], src[first], m
 
 
-def _snap_to_segments(P, u, v, cls, vsrc, dangling, tol_m):
+def _snap_to_segments(P, u, v, cls, vsrc, dangling, tol_m, mask=None):
     """Connector edges from dangling vertices to the nearest segment (not incident to them) within tol_m. A connector
     joins the dangling vertex d to both ends of the segment: length |d p| + |p end| (p = projection). Returns
-    (cu, cv, clen, ccls)."""
+    (cu, cv, clen, ccls), with mask (directions per segment, bit 0 u -> v, bit 1 v -> u) also the directions of
+    every connector (bit 0 cu -> cv): d -> u runs p -> u on the segment, so it needs v -> u, and so on."""
     tol = tol_m * 10.0
     G = 400.0                                   # hash cell, decimeters (40 m)
     # pieces of at most 20 m for hashing
@@ -230,7 +249,12 @@ def _snap_to_segments(P, u, v, cls, vsrc, dangling, tol_m):
     lb = (dist + np.hypot(qx - pb[cs, 0], qz - pb[cs, 1])) * 0.1
     cu = np.concatenate([dv, dv])
     cv = np.concatenate([u[cs], v[cs]])
-    return cu, cv, np.concatenate([la, lb]), np.concatenate([cls[cs], cls[cs]])
+    out = cu, cv, np.concatenate([la, lb]), np.concatenate([cls[cs], cls[cs]])
+    if mask is None:
+        return out
+    m = mask[cs]
+    swap = ((m & 1) << 1) | ((m & 2) >> 1)
+    return (*out, np.concatenate([swap, m]).astype(np.int8))
 
 
 def _nearest_vertex(P, dangling, targets, tol_m):
@@ -271,17 +295,21 @@ def speed_ms(cls, urban):
     return s[cls, 1] + (s[cls, 0] - s[cls, 1]) * urban
 
 
-def build_graph(repo: Path = REPO, verbose: bool = True):
+def build_graph(repo: Path = REPO, verbose: bool = True, oneway: bool = True):
     """Road node graph. Returns dict with node arrays (x, z meters, cell, length), edges (i, j, seconds) and
-    stats."""
+    stats. Edges ei < ej are undirected (the fastest crossing segment of the pair, as without one way). With oneway
+    (OSM one way flags of the Seoul chunks) also directed edges di -> dj (the fastest crossing segment that allows
+    that direction; ds seconds, dxa, dxb its ends in di's and dj's cell, dseg its id; sel the id of the undirected
+    edge's segment), used by build_tables and build_paths. Within a cell one way is ignored (the cell's road
+    pieces form the node), only segments crossing a cell border are directed."""
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     log = print if verbose else (lambda *a, **k: None)
     t0 = _now()
-    nat, seo, tun = read_national(repo), read_seoul(repo), read_tunnels(repo)
+    nat, seo, tun = read_national(repo), read_seoul(repo, oneway=oneway), read_tunnels(repo)
     log(f"[travel] read roads: national {nat[0].shape[0]} pts, Seoul {seo[0].shape[0]} pts, tunnels "
         f"{tun[0].shape[0]} pts ({_now() - t0:.1f} s)")
-    P, u, v, cls, src = _segments([nat, seo, tun])
+    P, u, v, cls, src, em = _segments_dir([nat, seo, tun])      # em: directions per segment (3 both)
     nV = P.shape[0]
     # vertex source (first seen): 0 national, 1 Seoul, 2 tunnel
     vsrc = np.full(nV, 3, np.int8)
@@ -292,7 +320,8 @@ def build_graph(repo: Path = REPO, verbose: bool = True):
     log(f"[travel] {nV} vertices, {u.shape[0]} segments, {dangling.shape[0]} dangling ends ({_now() - t0:.1f} s)")
     L = _seglen(P, u, v)
     # 1) snap dangling ends onto other segments of the same source
-    cu, cv, cl, cc = _snap_to_segments(P, u, v, cls, vsrc, dangling[vsrc[dangling] < 2], SNAP_M)
+    cu, cv, cl, cc, cm = _snap_to_segments(P, u, v, cls, vsrc, dangling[vsrc[dangling] < 2], SNAP_M, em)
+    n_oneway = int((em != 3).sum())
     log(f"[travel] snapped {cu.shape[0] // 2} dangling ends to segments within {SNAP_M} m ({_now() - t0:.1f} s)")
     # 2) Seoul / national border: dangling ends near the other source's chunks -> nearest vertex of the other source
     sk = seoul_chunk_keys(repo)
@@ -341,6 +370,7 @@ def build_graph(repo: Path = REPO, verbose: bool = True):
     v = np.concatenate([v, cv, bv])
     L = np.concatenate([L, cl, bl])
     cls = np.concatenate([cls, cc, np.full(bu.shape[0], 4, np.int8)])
+    em = np.concatenate([em, cm, np.full(bu.shape[0], 3, np.int8)])     # links: both ways
     # 4) split long segments so that a segment never skips a cell
     k = np.maximum(1, np.ceil(L / MAX_SEG_M)).astype(np.int64)
     long_ = np.nonzero(k > 1)[0]
@@ -373,6 +403,7 @@ def build_graph(repo: Path = REPO, verbose: bool = True):
         u = np.concatenate([u[keep], cu2])
         v = np.concatenate([v[keep], cv2])
         cls = np.concatenate([cls[keep], cls[segpar]])
+        em = np.concatenate([em[keep], em[segpar]])                    # the chain runs u -> v like its segment
         L = np.concatenate([L[keep], L[segpar] / k[segpar]])
         nV = P.shape[0]
     # 5) components of each cell's own pieces
@@ -412,10 +443,25 @@ def build_graph(repo: Path = REPO, verbose: bool = True):
     xa = np.where((ea <= eb)[:, None], P[a], P[b])     # crossing segment end in lo's cell (dm), for roadpath
     xb = np.where((ea <= eb)[:, None], P[b], P[a])
     order = np.lexsort((sec, hi, lo))
-    lo, hi, sec, xa, xb = lo[order], hi[order], sec[order], xa[order], xb[order]
     first = np.ones(lo.shape[0], bool)
-    first[1:] = (lo[1:] != lo[:-1]) | (hi[1:] != hi[:-1])
-    lo, hi, sec, xa, xb = lo[first], hi[first], sec[first], xa[first], xb[first]
+    first[1:] = (lo[order][1:] != lo[order][:-1]) | (hi[order][1:] != hi[order][:-1])
+    sel = order[first]                                   # crossing segment of every undirected edge
+    lo, hi, sec, xa, xb = lo[sel], hi[sel], sec[sel], xa[sel], xb[sel]
+    if oneway:
+        # directed: per ordered node pair the fastest crossing segment allowing that direction (ties: the lower
+        # segment id, as the undirected choice above, so the undirected edge's segment is the directed choice for
+        # every direction it allows)
+        m = em[cr]
+        f, r_ = np.nonzero(m & 1)[0], np.nonzero(m & 2)[0]
+        di, dj = np.concatenate([ea[f], eb[r_]]), np.concatenate([eb[f], ea[r_]])
+        dseg = np.concatenate([f, r_])
+        dxa, dxb = np.concatenate([P[a][f], P[b][r_]]), np.concatenate([P[b][f], P[a][r_]])
+        ds = ((ra + L[cr] + rb) / spd)[dseg]
+        o = np.lexsort((dseg, ds, dj, di))
+        first = np.ones(o.shape[0], bool)
+        first[1:] = (di[o][1:] != di[o][:-1]) | (dj[o][1:] != dj[o][:-1])
+        o = o[first]
+        di, dj, ds, dxa, dxb, dseg = di[o], dj[o], ds[o], dxa[o], dxb[o], dseg[o]
     # data gaps: a fragment whose nearest node of the largest network is within GAP_M gets one link (local street
     # speed, straight x 1.3). Islands without a bridge are farther away and stay separate (ferry estimate at run time)
     xs, zs = cx[used], cz[used]
@@ -441,7 +487,18 @@ def build_graph(repo: Path = REPO, verbose: bool = True):
         xb = np.concatenate([xb, ca[np.maximum(ga, gb)]])
         sec = np.concatenate([sec, gs])
         gap_links = int(o.shape[0])
+        if oneway:                                       # gap links: both ways, segment id -1 - k
+            gid = -1 - np.arange(o.shape[0])
+            sel = np.concatenate([sel, gid])
+            di, dj = np.concatenate([di, ga, gb]), np.concatenate([dj, gb, ga])
+            ds = np.concatenate([ds, gs, gs])
+            dxa, dxb = np.concatenate([dxa, ca[ga], ca[gb]]), np.concatenate([dxb, ca[gb], ca[ga]])
+            dseg = np.concatenate([dseg, gid, gid])
     log(f"[travel] fragment links {gap_links}")
+    repaired = 0
+    if oneway:
+        di, dj, ds, dxa, dxb, dseg, repaired = _repair_oneway(nn, di, dj, ds, dxa, dxb, dseg)
+        log(f"[travel] one way: {repaired} directed edges added both ways (nodes a one way trap)")
     # sub cell (500 m) access length per node, for the position -> node lookup
     sub_of = lambda X, Z: (np.floor_divide(Z, CHUNK * 10) - 2 * GZ0) * (2 * NX) + (np.floor_divide(X, CHUNK * 10) - 2 * GX0)  # noqa: E731
     mid = (P[u[intra]] + P[v[intra]]) // 2
@@ -452,10 +509,54 @@ def build_graph(repo: Path = REPO, verbose: bool = True):
              "snapped": int(cu.shape[0] // 2), "border_links": int(sum(e[0].shape[0] for e in ext[:2])),
              "tunnel_links": int(ext[2][0].shape[0]), "expressway_links": int(ext[3][0].shape[0]), "components": int(ncomp), "nodes": int(used.sum()),
              "edges": int(lo.shape[0]), "fragment_links": gap_links, "build_graph_s": round(_now() - t0, 1)}
+    out = {"x": cx[used], "z": cz[used], "cell": ccell[used], "len": clen[used], "ei": lo, "ej": hi, "es": sec,
+           "piece_sub": sub[okp], "piece_node": node_of_piece[okp], "piece_w": acc_w[okp], "stats": stats,
+           "ex_a": xa, "ex_b": xb}
+    if oneway:
+        o = np.lexsort((dj, di))
+        out.update(di=di[o], dj=dj[o], ds=ds[o], dxa=dxa[o], dxb=dxb[o], dseg=dseg[o], sel=sel)
+        key = np.minimum(di, dj) * np.int64(nn) + np.maximum(di, dj)
+        uk, cnt = np.unique(key, return_counts=True)
+        stats.update(oneway_segments=n_oneway, directed_edges=int(di.shape[0]),
+                     one_way_edges=int((cnt == 1).sum()), oneway_repaired=repaired)
     log(f"[travel] graph: {stats}")
-    return {"x": cx[used], "z": cz[used], "cell": ccell[used], "len": clen[used], "ei": lo, "ej": hi, "es": sec,
-            "piece_sub": sub[okp], "piece_node": node_of_piece[okp], "piece_w": acc_w[okp], "stats": stats,
-            "ex_a": xa, "ex_b": xb}
+    return out
+
+
+def _repair_oneway(n, di, dj, ds, dxa, dxb, dseg, rounds=8):
+    """One way flags with gaps (a carriageway whose continuation is missing, a cell piece reached only one way)
+    leave nodes that can be entered but not left or the reverse. Every node outside the largest strongly connected
+    component of its weakly connected component gets the reverse of each of its one way edges (same segment and
+    time), until none is left (or rounds). Returns the edges (sorted by di, dj) and the number added."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    added = 0
+    for _ in range(rounds):
+        A = coo_matrix((np.ones(di.shape[0]), (di, dj)), shape=(n, n)).tocsr()
+        _, wl = connected_components(A, directed=False)
+        _, sl = connected_components(A, directed=True, connection="strong")
+        # largest strong component per weak component (ties: lower label)
+        ss = np.bincount(sl)
+        o = np.lexsort((sl, -ss[sl], wl))
+        first = np.ones(n, bool)
+        first[1:] = wl[o][1:] != wl[o][:-1]
+        main_s = np.full(wl.max() + 1, -1, np.int64)
+        main_s[wl[o][first]] = sl[o][first]
+        trap = sl != main_s[wl]
+        if not trap.any():
+            break
+        key = di * np.int64(n) + dj
+        rkey = dj * np.int64(n) + di
+        have = np.isin(rkey, key)
+        m = (trap[di] | trap[dj]) & ~have
+        if not m.any():
+            break
+        di, dj = np.concatenate([di, dj[m]]), np.concatenate([dj, di[m]])
+        ds, dseg = np.concatenate([ds, ds[m]]), np.concatenate([dseg, dseg[m]])
+        dxa, dxb = np.concatenate([dxa, dxb[m]]), np.concatenate([dxb, dxa[m]])
+        added += int(m.sum())
+    o = np.lexsort((dj, di))
+    return di[o], dj[o], ds[o], dxa[o], dxb[o], dseg[o], added
 
 
 # --------------------------------------------------------------------------------------------- tables
@@ -602,8 +703,11 @@ def build_tables(g: dict, workers: int = 8, verbose: bool = True) -> dict:
     log = print if verbose else (lambda *a, **k: None)
     t0 = _now()
     n = g["x"].shape[0]
-    A = coo_matrix((g["es"], (g["ei"], g["ej"])), shape=(n, n)).tocsr()
-    A = (A + A.T).tocsr()      # no duplicate (i, j) pairs: edges are unique unordered pairs
+    if "di" in g:              # one way: directed edges, unique ordered pairs
+        A = coo_matrix((g["ds"], (g["di"], g["dj"])), shape=(n, n)).tocsr()
+    else:
+        A = coo_matrix((g["es"], (g["ei"], g["ej"])), shape=(n, n)).tocsr()
+        A = (A + A.T).tocsr()      # no duplicate (i, j) pairs: edges are unique unordered pairs
     _, comp = connected_components(A, directed=False)
     # candidate access node per 500 m sub cell and main node per 1 km cell (most access weighted road length)
     sub, nd, w = g["piece_sub"], g["piece_node"], g["piece_w"]
@@ -722,7 +826,8 @@ def build_tables(g: dict, workers: int = 8, verbose: bool = True) -> dict:
 
 
 # --------------------------------------------------------------------------------------------- road paths
-PATH_VERSION = 1
+PATH_VERSION = 1           # undirected edges (build_graph(oneway=False))
+PATH_VERSION_DIR = 2       # with one way: edge records with directions ("dir"), see build_paths
 PATH_LEN_Q = 8.0          # node length: q = round(8 log2(1 + m))
 PATH_SEC_Q = 22.0         # edge seconds: q = round(22 log2(1 + s)), about 3 percent steps up to 3000 s
 
@@ -733,7 +838,14 @@ def build_paths(g: dict) -> tuple[dict, dict]:
     road length (uint8, PATH_LEN_Q log2 steps). Undirected edges sorted by (ei, ej), ei < ej, stored as ei and
     ej - ei (int32); seconds as uint8 log steps (PATH_SEC_Q); the midpoint of the crossing road segment of each edge
     in meters relative to the origin of ei's cell (int16; data gap links use the middle of the two centroids). The
-    midpoint lies on the road (crossing segments are straight and at most MAX_SEG_M long)."""
+    midpoint lies on the road (crossing segments are straight and at most MAX_SEG_M long).
+
+    With one way (g from build_graph(oneway=True), version PATH_VERSION_DIR) the edges are records sorted by (ei, ej,
+    dir), one per node pair and crossing segment that is the fastest for some direction, with dir (uint8): bit 0
+    ei -> ej allowed, bit 1 ej -> ei, bit 2 the record of the undirected graph (exactly one per pair: the records
+    with bit 2 are the version 1 edges, byte for byte). A pair whose fastest segment is the same both ways has one
+    record (dir 7); a divided road whose carriageways cross the border at two points has one record per direction,
+    each with its own midpoint."""
     n = g["x"].shape[0]
     cell = g["cell"].astype(np.int64)
     o = np.lexsort((np.arange(n), cell))
@@ -746,6 +858,30 @@ def build_paths(g: dict) -> tuple[dict, dict]:
     ei, ej = np.where(sw, ej, ei), np.where(sw, ei, ej)
     k = np.lexsort((ej, ei))
     ei, ej, es, mid = ei[k], ej[k], g["es"][k], mid[k]
+    extra = {}
+    if "di" in g:
+        sel = g["sel"][k]
+        a, b = inv[g["di"]], inv[g["dj"]]
+        lo, hi = np.minimum(a, b), np.maximum(a, b)
+        bit = np.where(a < b, 1, 2).astype(np.uint8)
+        dmid = (g["dxa"] + g["dxb"]) * 0.05
+        q = np.lexsort((g["dseg"], hi, lo))
+        lo, hi, bit, seg, ds, dmid = lo[q], hi[q], bit[q], g["dseg"][q], g["ds"][q], dmid[q]
+        first = np.ones(lo.shape[0], bool)
+        first[1:] = (lo[1:] != lo[:-1]) | (hi[1:] != hi[:-1]) | (seg[1:] != seg[:-1])
+        d = np.zeros(int(first.sum()), np.uint8)
+        np.bitwise_or.at(d, np.cumsum(first) - 1, bit)
+        lo, hi, seg, ds, dmid = lo[first], hi[first], seg[first], ds[first], dmid[first]
+        pk = ei * np.int64(n) + ej                       # sorted (undirected pairs, ei < ej)
+        j = np.searchsorted(pk, lo * np.int64(n) + hi)
+        if not (j < pk.shape[0]).all() or not (pk[j] == lo * np.int64(n) + hi).all():
+            raise AssertionError("directed edge without an undirected pair")
+        d = d | np.where(seg == sel[j], 4, 0).astype(np.uint8)
+        if np.bincount(j[d >= 4], minlength=pk.shape[0]).max(initial=0) != 1 or (d >= 4).sum() != pk.shape[0]:
+            raise AssertionError("every pair needs exactly one undirected record")
+        q = np.lexsort((d, hi, lo))
+        ei, ej, es, mid = lo[q], hi[q], ds[q], dmid[q]
+        extra = {"dir": d[q]}
     ncell = cell[o]
     tx, tz = ncell % NX + GX0, ncell // NX + GZ0
     ca = ncell[ei]
@@ -758,10 +894,15 @@ def build_paths(g: dict) -> tuple[dict, dict]:
         "es": np.clip(np.round(PATH_SEC_Q * np.log2(1.0 + es)), 1, 255).astype(np.uint8),
         "mx": np.round(mid[:, 0] - (ca % NX + GX0) * float(CELL)).astype(np.int16),
         "mz": np.round(mid[:, 1] - (ca // NX + GZ0) * float(CELL)).astype(np.int16),
+        **extra,
     }
     meta = {"version": PATH_VERSION, "estimated": True, "nodes": int(n), "edges": int(ei.shape[0]),
             "grid": [GX0, GZ0, NX, NZ], "cell_m": CELL, "len_q": PATH_LEN_Q, "sec_q": PATH_SEC_Q,
             "max_seg_m": MAX_SEG_M}
+    if extra:
+        d = extra["dir"]
+        meta.update(version=PATH_VERSION_DIR, oneway=True, pairs=int((d >= 4).sum()),
+                    one_way_records=int(((d & 3) != 3).sum()))
     return arrays, meta
 
 
