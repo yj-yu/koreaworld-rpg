@@ -409,11 +409,13 @@ def build_graph(repo: Path = REPO, verbose: bool = True):
     nid[used] = np.arange(int(used.sum()))
     ea, eb = nid[ea], nid[eb]
     lo, hi = np.minimum(ea, eb), np.maximum(ea, eb)
+    xa = np.where((ea <= eb)[:, None], P[a], P[b])     # crossing segment end in lo's cell (dm), for roadpath
+    xb = np.where((ea <= eb)[:, None], P[b], P[a])
     order = np.lexsort((sec, hi, lo))
-    lo, hi, sec = lo[order], hi[order], sec[order]
+    lo, hi, sec, xa, xb = lo[order], hi[order], sec[order], xa[order], xb[order]
     first = np.ones(lo.shape[0], bool)
     first[1:] = (lo[1:] != lo[:-1]) | (hi[1:] != hi[:-1])
-    lo, hi, sec = lo[first], hi[first], sec[first]
+    lo, hi, sec, xa, xb = lo[first], hi[first], sec[first], xa[first], xb[first]
     # data gaps: a fragment whose nearest node of the largest network is within GAP_M gets one link (local street
     # speed, straight x 1.3). Islands without a bridge are farther away and stay separate (ferry estimate at run time)
     xs, zs = cx[used], cz[used]
@@ -434,6 +436,9 @@ def build_graph(repo: Path = REPO, verbose: bool = True):
         ga, gb = other[o], mainn[ii[o]]
         gs = dd[o] * 1.3 / speed_ms(np.full(o.shape[0], 4), 0.5 * (urban[ccell[used][ga]] + urban[ccell[used][gb]]))
         lo, hi = np.concatenate([lo, np.minimum(ga, gb)]), np.concatenate([hi, np.maximum(ga, gb)])
+        ca = np.round(np.stack([xs, zs], 1) * 10.0).astype(np.int64)     # gap link: straight between the centroids
+        xa = np.concatenate([xa, ca[np.minimum(ga, gb)]])
+        xb = np.concatenate([xb, ca[np.maximum(ga, gb)]])
         sec = np.concatenate([sec, gs])
         gap_links = int(o.shape[0])
     log(f"[travel] fragment links {gap_links}")
@@ -449,7 +454,8 @@ def build_graph(repo: Path = REPO, verbose: bool = True):
              "edges": int(lo.shape[0]), "fragment_links": gap_links, "build_graph_s": round(_now() - t0, 1)}
     log(f"[travel] graph: {stats}")
     return {"x": cx[used], "z": cz[used], "cell": ccell[used], "len": clen[used], "ei": lo, "ej": hi, "es": sec,
-            "piece_sub": sub[okp], "piece_node": node_of_piece[okp], "piece_w": acc_w[okp], "stats": stats}
+            "piece_sub": sub[okp], "piece_node": node_of_piece[okp], "piece_w": acc_w[okp], "stats": stats,
+            "ex_a": xa, "ex_b": xb}
 
 
 # --------------------------------------------------------------------------------------------- tables
@@ -713,6 +719,50 @@ def build_tables(g: dict, workers: int = 8, verbose: bool = True) -> dict:
                   "far_sources": int(far_src.shape[0]), "local_sources": int(cand.shape[0]),
                   "build_tables_s": round(_now() - t0, 1)},
     }
+
+
+# --------------------------------------------------------------------------------------------- road paths
+PATH_VERSION = 1
+PATH_LEN_Q = 8.0          # node length: q = round(8 log2(1 + m))
+PATH_SEC_Q = 22.0         # edge seconds: q = round(22 log2(1 + s)), about 3 percent steps up to 3000 s
+
+
+def build_paths(g: dict) -> tuple[dict, dict]:
+    """Node graph for roadpath.py (positions along roads at tile encode time). Nodes sorted by 1 km cell: the cells
+    with nodes and the node count of each, the node centroid inside its cell (uint8, 4 m units), the access weighted
+    road length (uint8, PATH_LEN_Q log2 steps). Undirected edges sorted by (ei, ej), ei < ej, stored as ei and
+    ej - ei (int32); seconds as uint8 log steps (PATH_SEC_Q); the midpoint of the crossing road segment of each edge
+    in meters relative to the origin of ei's cell (int16; data gap links use the middle of the two centroids). The
+    midpoint lies on the road (crossing segments are straight and at most MAX_SEG_M long)."""
+    n = g["x"].shape[0]
+    cell = g["cell"].astype(np.int64)
+    o = np.lexsort((np.arange(n), cell))
+    inv = np.empty(n, np.int64)
+    inv[o] = np.arange(n)
+    cells, counts = np.unique(cell[o], return_counts=True)
+    ei, ej = inv[g["ei"]], inv[g["ej"]]
+    mid = (g["ex_a"] + g["ex_b"]) * 0.05                 # decimeters -> meters, midpoint
+    sw = ei > ej
+    ei, ej = np.where(sw, ej, ei), np.where(sw, ei, ej)
+    k = np.lexsort((ej, ei))
+    ei, ej, es, mid = ei[k], ej[k], g["es"][k], mid[k]
+    ncell = cell[o]
+    tx, tz = ncell % NX + GX0, ncell // NX + GZ0
+    ca = ncell[ei]
+    arrays = {
+        "cells": cells.astype(np.int32), "cell_n": counts.astype(np.uint16),
+        "node_ox": np.clip(np.round((g["x"][o] - tx * float(CELL)) / 4.0), 0, 249).astype(np.uint8),
+        "node_oz": np.clip(np.round((g["z"][o] - tz * float(CELL)) / 4.0), 0, 249).astype(np.uint8),
+        "node_len": np.clip(np.round(PATH_LEN_Q * np.log2(1.0 + g["len"][o])), 0, 255).astype(np.uint8),
+        "ei": ei.astype(np.int32), "ejd": (ej - ei).astype(np.int32),
+        "es": np.clip(np.round(PATH_SEC_Q * np.log2(1.0 + es)), 1, 255).astype(np.uint8),
+        "mx": np.round(mid[:, 0] - (ca % NX + GX0) * float(CELL)).astype(np.int16),
+        "mz": np.round(mid[:, 1] - (ca // NX + GZ0) * float(CELL)).astype(np.int16),
+    }
+    meta = {"version": PATH_VERSION, "estimated": True, "nodes": int(n), "edges": int(ei.shape[0]),
+            "grid": [GX0, GZ0, NX, NZ], "cell_m": CELL, "len_q": PATH_LEN_Q, "sec_q": PATH_SEC_Q,
+            "max_seg_m": MAX_SEG_M}
+    return arrays, meta
 
 
 # --------------------------------------------------------------------------------------------- subway

@@ -6,7 +6,9 @@ push_every real seconds per tile. {"hot": n} returns the n most occupied tiles (
 10 s; for tests and load tests). A text heartbeat {"hb": game_ms, "n": clients} is sent every heartbeat_s so a
 client can tell "no change" from "dead link" (the JS client ignores text frames). {"stats": 1} returns counters.
 Tiles carry the identity block (tiles.py header flag bit3: home, primary place, age band) unless ident=False
-(run_server --no-ident), so every client names an agent the same way (integration step 3).
+(run_server --no-ident), so every client names an agent the same way (integration step 3). With paths (a
+roadpath.RoadPaths, run_server --paths, off by default) they also carry the path block (flag bit4): waypoints along
+roads for transit records, computed on demand for the encoded tiles only and cached (roadpath.py).
 {"agent": id, "rid": r} returns {"agent": talk.agent_info(...), "rid": r} to the asking socket only: archetype, age
 band, home, work, region names, the day context and its archetype parameters, today's closed form plan and the
 current segment (integration step 4, talking to an NPC). It is computed on request in the engine thread (no per
@@ -46,8 +48,9 @@ class TileHub:
     """Keeps the engine on the world clock and encodes tiles (transport agnostic, single threaded use)."""
 
     def __init__(self, engine: Engine, clock: WorldClock, push_every: float = 2.0, max_catchup_s: float = 6 * 3600,
-                 agent_scale: float = 1.0, max_records: int = 4096, ident: bool = True, regions=None):
+                 agent_scale: float = 1.0, max_records: int = 4096, ident: bool = True, regions=None, paths=None):
         self.engine, self.clock = engine, clock
+        self.paths = paths   # roadpath.RoadPaths or None: path block per tile (tiles.py header flag bit4)
         self.regions = regions   # regions.Regions of the population (names in {"agent": id} answers), optional
         self.ident = ident   # identity block per record (tiles.py header flag bit3): every client names agents alike
         self.push_every, self.max_catchup_s = push_every, max_catchup_s
@@ -83,7 +86,7 @@ class TileHub:
         index = tiles.TileIndex(self.engine)
         want = sorted({k for c in due for k in self.clients[c]["tiles"]})
         enc = tiles.encode_tiles(index, want, agent_scale=self.agent_scale, max_records=self.max_records,
-                                 ident=self.ident)
+                                 ident=self.ident, paths=self.paths)
         out = []
         for c in due:
             st = self.clients[c]
@@ -105,7 +108,7 @@ class TileHub:
             return {}
         index = tiles.TileIndex(self.engine)
         enc = tiles.encode_tiles(index, [tiles.parse_key(k) for k in due], agent_scale=self.agent_scale,
-                                 max_records=self.max_records, ident=self.ident)
+                                 max_records=self.max_records, ident=self.ident, paths=self.paths)
         out = {}
         for k in due:
             dg = tiles.digest(enc[k])
