@@ -3,6 +3,7 @@
 PR 하나당 JSON 파일 하나만 추가하면 충돌(Merge Conflict) 없이 서울,수도권,전국 3D 월드에 **실제 건물 외벽색,마감재,3D 한글 간판,명소,특화 구역(GLB/캠퍼스)**이 반영됩니다.
 
 ## 폴더 구조
+- `contributions/assets/<id>.json`, 3D 모델(GLB), 텍스처 매니페스트. 안내: [docs/CONTRIBUTING-ASSETS.md](../docs/CONTRIBUTING-ASSETS.md) (English first)
 - `contributions/places/<id>.json`, 동네 명소,맛집,거리,역세권 거점 (검색 `/`, 큰 지도 `M`, 3D 간판, 건물 색상 동시 반영)
 - `contributions/buildings/<id>.json`, 실제 건물 외벽/지붕/포인트 색상 및 마감재(`panel`,`stone`,`brick`,`glass`), 디테일(`crown`,`band`,`fins`,`sign`)
 - `contributions/zones/<id>.json`, 대학교 캠퍼스(`zones/<id>.json`) 또는 커스텀 3D 모델(`public/zones/<id>/*.glb`, `1.5 MB` 이하 CC0/CC-BY)

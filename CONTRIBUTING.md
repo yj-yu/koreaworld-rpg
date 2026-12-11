@@ -11,12 +11,15 @@
 
 ```bash
 git clone https://github.com/yj-yu/koreaworld-rpg.git
-cd seoulworld-rpg
+cd koreaworld-rpg
 npm install
 npm run dev          # http://localhost:5199 에서 즉시 실행
 ```
 
 ---
+
+> **3D models, textures and sign data**: read the [asset contribution guide](docs/CONTRIBUTING-ASSETS.md) (English first, Korean below). It covers specs, budgets, licenses, `npm run assets:check` and the local preview page.
+> **3D 모델, 텍스처, 간판 데이터 기여**는 [에셋 기여 안내](docs/CONTRIBUTING-ASSETS.md#한국어)를 먼저 읽어 주세요.
 
 ## 🤝 참여하는 4가지 방법 (4 Contribution Tracks)
 
@@ -54,7 +57,7 @@ npm run contrib:check
 1. **절차적 캠퍼스 JSON 방식**: `public/zones/<id>.json` + `contributions/zones/<id>.json` 등록
 2. **커스텀 3D 모델(`.glb`) 방식**:
    - `public/zones/<id>/<model>.glb` 배치 후 `contributions/zones/<id>.json`에 `origin: [경도, 위도]`, `files: ["<model>.glb"]`, `license: "CC0-1.0"` 또는 `"CC-BY-4.0"` 명시
-   - **GLB 예산 규칙**: 파일당 **`1.5 MB` 이하**, 텍스처 해상도 `1024×1024` 이하, 직접 제작했거나 `CC0-1.0` / `CC-BY-4.0` 호환 라이선스인 에셋만 허용 (상용 스토어,저작권 불명 모델 금지)
+   - **GLB 규격, 예산, 라이선스**: [docs/CONTRIBUTING-ASSETS.md](docs/CONTRIBUTING-ASSETS.md) (파일당 1536 KB, 텍스처 1024 px 이하, 직접 제작 또는 CC0-1.0, CC-BY-4.0, MIT, 상표 금지). `npm run assets:check`로 검사합니다.
 
 ### Track 4. 코어 WebGL 엔진, 지역 히어로 랜드마크, AI 시민 시뮬레이션 코드 기여
 - **지역 히어로 랜드마크 (`src/landmarks/heroes/<id>.js`)**:
@@ -73,6 +76,7 @@ npm run contrib:check
 
 ```bash
 npm run contrib:check            # 기여 JSON 스키마,대한민국 좌표,개인정보/안전성,동기화 검증
+npm run assets:check             # 3D 모델, 텍스처 규격,예산,라이선스 검증 (docs/CONTRIBUTING-ASSETS.md)
 node tests/community-oss.mjs     # 오픈소스 기여 파이프라인 & 거버넌스 단위 테스트
 node tests/data-contracts.mjs    # public/data/*.json 런타임 계약 & 바이너리 청크 무결성 검증
 node tests/korea-stream.mjs      # 서울↔경기 DEM 무봉합(0.0m) 및 전국 실시간 청크 합성 검증
@@ -99,4 +103,5 @@ npm run perf:quick               # 프로덕션 빌드 & 번들 예산 검증
 ## English Quick Summary
 - **Zero-Key Setup**: `npm install && npm run dev` works out of the box (Seoul 25-gu pre-baked binary chunks + nationwide Korea live AWS Terrarium DEM & OpenFreeMap MVT streaming).
 - **Conflict-Free Contributions**: Add one JSON file per place/building/zone under `contributions/{places,buildings,zones}/<id>.json`, run `npm run contrib:build && npm run contrib:check`, and open a PR, or click **`🤝 오픈소스 (O)`** in-game to submit an issue without writing code.
+- **3D assets**: specs, budgets, license rules, validator and preview in [docs/CONTRIBUTING-ASSETS.md](docs/CONTRIBUTING-ASSETS.md).
 - **License**: Code is **MIT** (`LICENSE`); geodata & 3D assets follow **ODbL-1.0 / CC0-1.0 / KOGL Type 1** (`docs/ASSETS.md`).
