@@ -17,7 +17,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { decodeTerrainTile, decodeTerrainOverview, terrainTileCoords } from '../src/chunk-format.js';
+import { decodeTerrainTile, decodeTerrainOverview, terrainTileCoords, decodeChunk, RFLAG_BRIDGE } from '../src/chunk-format.js';
 import './lib/node-shim.mjs'; // bake 스크립트가 동적 import하는 src/ 모듈의 CSS,상대 fetch 대역(모든 bake 스크립트가 이 파일을 import)
 
 const ROOT = path.resolve(import.meta.dirname, '..');
@@ -93,8 +93,37 @@ const communityClear = man => {
   }
   return (x, z) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [px, pz, r] of CP.get((Math.floor(x / 10) + i) + ',' + (Math.floor(z / 10) + j)) || []) if (Math.hypot(x - px, z - pz) < r) return false; return true; };
 };
+// 차도 위 소품 빼기: 따로 서는 길가 소품(소화전, 우체통, 신호 제어함, 화분 등)이 차도(등급 0 ~ 3, 고가 아님) 안쪽 1 m 넘게 들어가면 버린다.
+//   굽고 나서 도로가 바뀌면(서울 경계 도로 보강, 광장 재구성) 예전 행이 차로 한가운데 남았다 (예: 광화문 앞 세종대로 신호 제어함). 모든 슬롯의 행에 적용.
+const ROADLESS = new Set(['seoul-hydrant', 'seoul-tree-grate', 'seoul-bollard-fence', 'sedge-planter', 'parcel-locker', 'bike-rack', 'seoul-postbox', 'seoul-signal-box', 'seoul-crosswalk-shade', 'ddareungi-station', 'seoul-subway-totem', 'seoul-vent-illustrative-side-louvers-drip-groove']);
+let RG = null;
+const offRoad = dir => {
+  if (!RG) {
+    RG = new Map();
+    for (const f of fs.readdirSync(dir)) {
+      if (!/^c_-?\d+_-?\d+\.bin$/.test(f)) continue;
+      const b = fs.readFileSync(path.join(dir, f));
+      for (const r of decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)).roads) {
+        if (r.c > 3 || (r.flags & RFLAG_BRIDGE) || r.w < 3) continue;
+        const P = r.pts, h = r.w / 2 - 1;
+        for (let i = 0; i + 3 < P.length; i += 2) {
+          const s = [P[i], P[i + 1], P[i + 2], P[i + 3], h];
+          for (let gx = Math.floor((Math.min(s[0], s[2]) - h) / 20); gx <= Math.floor((Math.max(s[0], s[2]) + h) / 20); gx++)
+            for (let gz = Math.floor((Math.min(s[1], s[3]) - h) / 20); gz <= Math.floor((Math.max(s[1], s[3]) + h) / 20); gz++) { const k = gx * 65536 + gz; (RG.get(k) || RG.set(k, []).get(k)).push(s); }
+        }
+      }
+    }
+  }
+  return (x, z) => {
+    for (const [ax, az, bx, bz, h] of RG.get(Math.floor(x / 20) * 65536 + Math.floor(z / 20)) || []) {
+      const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(ax + dx * t - x, az + dz * t - z) < h) return false;
+    }
+    return true;
+  };
+};
 function bakeSlotLocked(name, rows, slot, MAN, check, part) {
-  const man = JSON.parse(fs.readFileSync(MAN, 'utf8')), size = man.chunkSize || 500, clear = communityClear(man);
+  const man = JSON.parse(fs.readFileSync(MAN, 'utf8')), size = man.chunkSize || 500, clear = communityClear(man), onWalk = offRoad(path.dirname(MAN)), keep = r => !ROADLESS.has(FILES[r[0]]) || onWalk(r[1], r[3]);
   const DATA = path.join(path.dirname(MAN), 'bake.json'), META = path.join(path.dirname(MAN), 'bake-meta.json'), rd = f => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : null;
   // 옮기기: 예전 manifest.bake(청크 키 → 행),bakeMeta가 있으면 그것이 기존 행, 쓰기 때 manifest에서 지움
   const legacy = !!man.bake, old = legacy ? Object.values(man.bake).flat() : rd(DATA) || [], names = (legacy ? man.bakeMeta : rd(META))?.names || FILES;
@@ -102,7 +131,7 @@ function bakeSlotLocked(name, rows, slot, MAN, check, part) {
   const key = r => [Math.floor(r[1] / size), Math.floor(r[3] / size)], cmp = (a, b) => { const [ax, az] = key(a), [bx, bz] = key(b); return ax - bx || az - bz || a[0] - b[0] || a[1] - b[1] || a[3] - b[3] || a[2] - b[2] || a[4] - b[4]; };
   // 다른 슬롯의 예전 행도 지금 정밀도로 다시 반올림(같은 bakeRow, 이미 반올림된 행이면 그대로)
   const tag = (r, t) => t === undefined ? r : [...r, t];
-  const bake = [...old.filter(r => r[0] !== slot || partOf(r) !== part).map(r => tag(bakeRow(r[0], bare(r).slice(1)), partOf(r))), ...rows.map(row => tag(bakeRow(slot, row), part)).filter(r => clear(r[1], r[3]))].sort(cmp);
+  const bake = [...old.filter(r => r[0] !== slot || partOf(r) !== part).map(r => tag(bakeRow(r[0], bare(r).slice(1)), partOf(r))), ...rows.map(row => tag(bakeRow(slot, row), part)).filter(r => clear(r[1], r[3]))].filter(keep).sort(cmp);
   const used = bake.reduce((m, r) => r[0] > m ? r[0] : m, -1) /* [BLDG-C107] 펼침 인자는 행 6.5만 개 넘으면 호출 스택 초과, 같은 최댓값 */, meta = { names: FILES.slice(0, used + 1) }, n = bake.filter(r => r[0] === slot && partOf(r) === part).length;
   // 런타임은 1km 타일(DEM 지형 타일과 같은 격자 ⌊x/1000⌋_⌊z/1000⌋)마다 bake_{tx}_{tz}.json만 받음(플레이어 400m 안에 걸치는 타일), 행 있는 타일 키 목록 bake-tiles.json을 먼저 받아
   //   빈 타일은 요청하지 않음(404 0). bake.json은 빌드 원본(다음 굽기,trim-school-cover 등 도구가 읽음, 런타임은 안 받음). 타일 행 = bake.json 순서 그대로 나눔
