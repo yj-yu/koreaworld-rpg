@@ -1,0 +1,13 @@
+{
+  "id": "sacheon-heungsari-maehyangbi",
+  "kind": "landmark",
+  "name": "Maehyangbi Stele of Heungsa-ri, Sacheon (사천 흥사리 매향비)",
+  "files": ["models/heroes/sacheon-heungsari-maehyangbi.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.014946904611, 35.0865854697662],
+  "notes": "Original Blender geometry of the exposed 1387 monolith at Heungsa-ri san 48-2, Gonyang-myeon, Sacheon. Korea Heritage Service provides the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123806140000). NRICH lists 1.60 m height, 1.30 m width and 1.20 m thickness (https://portal.nrich.go.kr/kor/ksmUsrView.do?ksm_idx=3495&menuIdx=584). The modeled 1.40 m wide by 1.39 m tall by 1.47 m deep exposed envelope is a rounded estimate from KHS survey views A-04 and A-06 referenced to the drawn ground line, with the difference from the catalog datum unresolved (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748264700900278&ctptNo=1123806140000&ctptUid=13898859670894200432). Academy photos from 2017 guided the rising crown, receding flank and fracture above mid-height (https://encykorea.aks.ac.kr/Article/E0026006). Fracture depth, fine spalls and surface weathering are estimates. The carving strokes and shelter are omitted. The GLB uses meters, +Y up and the inscription face toward local +Z. Blender reimport verified the centered ground origin, exposed envelope, shoulder rise and four sections across the fracture. Front and oblique renders record the silhouette and groove. Focused validation passed with 782140 bytes, 32536 triangles, one draw call and zero textures. The asset is unplaced pending independent confirmation of footing center, grade and true bearing. See audit/regional-landmarks/sacheon-heungsari-maehyangbi.md."
+}
