@@ -234,18 +234,19 @@ def main():
     # survey elevations, measured left of center as viewed from outside.
     # The first-story bearing pad widens toward its foot in the west
     # elevation and section (pp. 115, 118). The 14 mm flare is estimated.
-    # The section on p. 118 shows a shallow outer drainage face turning
-    # upward near the bearing pad. Keep the measured run and rise.
+    # The section on p. 118 shows a shallow outer margin and a drainage
+    # face rising directly into the bearing pad. Allocate the spare 35 mm
+    # to the outer margin so the representative run reaches the pad foot.
     drainage_profile = [
-        (1.360 + 0.022 * fraction ** 2.6, 0.819 - 0.344 * fraction, 0)
+        (1.360 + 0.022 * fraction ** 2.6, 0.784 - 0.344 * fraction, 0)
         for fraction in (0, 0.25, 0.50, 0.75, 0.875, 1)
     ]
     # Approximate the rounded underside shoulder in the section on p. 118.
     # The underside rises toward the lower edge of the projecting eave.
     square_stone("upper-cap", [(1.185, 0.754, 0), (1.247, 0.761, 0),
                               (1.254, 0.764, 0), (1.258, 0.771, 0),
-                              (1.266, 0.819, 0), *drainage_profile,
-                              (1.382, 0.440, 0), (1.430, 0.426, 0)],
+                              (1.266, 0.819, 0), (1.360, 0.819, 0),
+                              *drainage_profile, (1.430, 0.426, 0)],
                  joints=((-0.009,), (), (-0.042,), ()))
 
     # Body sizes and roof profiles from NRICH 2018, pp. 97-99.
