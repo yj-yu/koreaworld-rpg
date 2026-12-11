@@ -6,7 +6,7 @@ import { loadGlbGeometries } from '../glb-lite.js';
 import {
   MemoryStream, NemotronBridge, selectHonorificRegister, hashString, HONORIFIC_REGISTERS,
   setNpcTemplates, fmtTpl, fmtClk, fmtA, computeSpawnWeight, evalHab, sidewalkFlowMultiplier,
-  expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, spkTp,
+  expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, fitLook, spkTp,
   getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt, getDistrictCrowdWeights, stepTrack,
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
@@ -327,7 +327,7 @@ export function createNpcManager(
       return;
     }
 
-    const next = [], placed = [], byId = new Map(), candMap = new Map();
+    const next = [], placed = [], byId = new Map(), candMap = new Map(), hasA = a => slots.has(a);
     const mkA = (arch, hs0, sp, ex, sm = 1) => {
       const slot = slots.get(arch), hs = .96 + (hs0 % 8) * .01, pal = ui.pl[hs0 % ui.pl.length], [lat, lon] = toLL(sp.x, sp.z, 5);
       placed.push([sp.x, sp.z]);
@@ -426,14 +426,17 @@ export function createNpcManager(
       const sp = sampleChain(it.c, it.f, it.h, placed, 2.2, dens && it.n && dens.flowAt(it.n.tx, it.n.tz, h, wkEnd)), dp = sp && dpOf(sp);
       if (!sp || dp < minD || dp > 185) continue;
       const Q = sim?.who(it.n.tx, it.n.tz, it.s, h, wkEnd, it.p);
-      const act = wKey !== NK[26] && (pl?.act(sp.x, sp.z, h, it.h) || Q?.act || planAt(it.r, h)?.[2]), ag = mkA(pl?.ar(sp.x, sp.z, h, wkEnd, it.h, sp.zone) || (slots.has(Q?.ar) ? Q.ar : crowdArch(it, sp.zone)), it.h, sp, { _cid: it.i, gu: it.g, npc: Q?.npc || it.r, spawnTag: Q ? ui.ak[act] || it.g : it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
+      // 외형과 프로필을 맞춘다: 장소 규칙(학교 앞 아이, 공원 어르신)이 외형을 정하면 그에 맞는 시민을, 아니면 시민 프로필대로 외형을
+      const [fa, fn] = fitLook(pl?.ar(sp.x, sp.z, h, wkEnd, it.h, sp.zone) || (slots.has(Q?.ar) ? Q.ar : crowdArch(it, sp.zone)), Q?.npc || it.r, it.p, it.h, hasA);
+      const act = wKey !== NK[26] && (pl?.act(sp.x, sp.z, h, it.h) || Q?.act || planAt(fn, h)?.[2]), ag = mkA(fa, it.h, sp, { _cid: it.i, gu: it.g, npc: fn, spawnTag: Q ? ui.ak[act] || it.g : it.g, isCrowd: true, activity: act }, T.ib[act]?.[0] || 1);
       liveCr.set(it.i, ag); keptCr.add(it.i); cr.push(ag);
     }
     // 장소별 서 있는 사람 (public/npc/npc-places.js): 노점 상인, 벤치 앞 어르신 모임
     for (const e of pl?.ex(px, pz, h, wKey === NK[26], wkEnd) || []) {
       // 도시 뉴스 사건(nw:) 사람은 자리를 더 준다: 축제 관객, 마라톤 주자, 사고 구경꾼
       if (cr.length >= CROWD_MAX + (e.i[0] === 'n' && e.i[1] === 'w' ? 44 : 12)) break; if (!slots.has(e.a)) continue;
-      const ag = liveCr.get(e.i) || mkA(e.a, hashString(e.i), { pts: e.pts || [e.x, e.z], vi: 0, d: 1, x: e.x, z: e.z, yaw: e.y, _tv: -1 }, { _cid: e.i, npc: citizens[hashString(e.i) % citizens.length], isCrowd: true, activity: e.ac, wt: e.pts ? 0 : 1e9, ph: e.ph, wv: e.wv });
+      const eh = hashString(e.i), [ea, en] = liveCr.has(e.i) ? [] : fitLook(e.a, citizens[eh % citizens.length], citizens, eh >>> 3, hasA);
+      const ag = liveCr.get(e.i) || mkA(ea, eh, { pts: e.pts || [e.x, e.z], vi: 0, d: 1, x: e.x, z: e.z, yaw: e.y, _tv: -1 }, { _cid: e.i, npc: en, isCrowd: true, activity: e.ac, wt: e.pts ? 0 : 1e9, ph: e.ph, wv: e.wv });
       liveCr.set(e.i, ag); keptCr.add(e.i); cr.push(ag);
     }
     for (const id of [...liveCr.keys()]) if (!keptCr.has(id)) liveCr.delete(id);

@@ -278,9 +278,24 @@ export function computeSpawnWeight(n, c = {}) {
   return mkO(4, [rd(w), isR ? 'rain' : br, br, ak, zone, /sub|com/.test(zone), S.tg[ti], isR ? null : cg, an[ak] || an.home || { ...SEOUL_ORIGIN, label: d }, pb ? pb[2] : null]);
 }
 
+// 외형은 프로필(성별, 나이, 직업)에서 정한다. 현장 작업복(kr-worker)은 남자 모델이라 여자는 사무복이나 청년복으로
 export const pickCitizenArchetype = n => {
   const f = +(n?.sex === T.ch.sx[1]), a = num(n?.age, 35), o = n?.occupation || '';
-  return T.ar[isKid(n) || a < 14 ? 5 + f : a >= 65 ? 7 + f : npcRe('wk', o) ? 4 : a <= 29 || npcRe('p1', o) ? 2 + f : f];
+  return T.ar[isKid(n) || a < 14 ? 5 + f : a >= 65 ? 7 + f : !f && npcRe('wk', o) ? 4 : a <= 29 || npcRe('p1', o) ? 2 + f : f];
+};
+// 외형 a가 시민 n의 성별, 나이와 맞는지 (T.ar 순서: 사무 남녀, 청년 남녀, 작업복 남, 아이 남녀, 어르신 남녀)
+export const arFits = (a, n) => {
+  const i = T.ar.indexOf(a), g = +(n?.sex === T.ch.sx[1]), y = num(n?.age, 35), k = isKid(n) || y < 14;
+  return !n || i < 0 || g === +'010100101'[i] && (i === 5 || i === 6 ? k : !k && (i > 6 ? y >= 60 : i > 1 && i < 4 ? y <= 39 : y >= (i > 3 ? 18 : 22) && y <= 69));
+};
+// 보호자 n과 함께 다니는 초등학생 프로필 (f: 여자아이)
+const mkKid = (gn, f, hs) => ({ ...gn, ...mkO(19, [`child:${gn.uuid}`, (gn.displayName || '김')[0] + (f ? T.ch.namesF : T.ch.namesM)[hs % 6], T.ch.sx[f], 7 + (hs % 5), T.ch.roleKo, T.ch.roleKo, T.ch.ed, T.ui.f[22], fmtTpl(T.ch.persona, [gn.displayName, distOf(gn)]), T.ch.hobby, true, gn.uuid]) });
+// 정해진 외형 a에 맞는 시민을 고른다: n이 맞으면 n, 아이 외형이면 n을 보호자로 둔 아이, 아니면 풀에서 같은 성별, 나이대,
+// 그래도 없으면 외형을 n의 프로필에 맞춘다(ok: 그 외형 모델이 있는지). 반환 [외형, 시민]
+export const fitLook = (a, n, pool, hs, ok) => {
+  if (arFits(a, n)) return [a, n];
+  const i = T.ar.indexOf(a), m = i === 5 || i === 6 ? null : (pool || []).filter(p => arFits(a, p)), b = n && pickCitizenArchetype(n);
+  return !m && n && !isKid(n) ? [a, mkKid(n, i - 5, hs >>> 0)] : m?.length ? [a, m[(hs >>> 0) % m.length]] : n && ok(b) ? [b, n] : [a, n];
 };
 
 export const getArchetypeCadence = a => ARCHETYPE_CADENCE[!import.meta.env?.PROD && a === 'kr-kid-m' ? T.ar[5] : !import.meta.env?.PROD && a === 'kr-kid-f' ? T.ar[6] : a] || ARCHETYPE_CADENCE[T.ar[2]];
@@ -341,8 +356,7 @@ export function expandMultiGenRoster(scored, c = {}) {
     if (k >= kidsN) break;
     const gn = g.npc; if (seenG.has(gn.uuid)) continue;
     seenG.add(gn.uuid);
-    const hs = hashString(gn.uuid), isF = k & 1, nm = (gn.displayName || '김')[0] + (isF ? ch.namesF : ch.namesM)[hs % 6];
-    const kid = { ...gn, ...mkO(19, [`child:${gn.uuid}`, nm, ch.sx[isF], 7 + (hs % 5), ch.roleKo, ch.roleKo, ch.ed, T.ui.f[22], fmtTpl(ch.persona, [gn.displayName, distOf(gn)]), ch.hobby, true, gn.uuid]) };
+    const kid = mkKid(gn, k & 1, hashString(gn.uuid));
     out.push({ ...g, npc: kid, spawnTag: ch.tag, clusterId: g.clusterId || `fam:${gn.uuid}`, clusterLead: gn.uuid });
     k++;
   }
