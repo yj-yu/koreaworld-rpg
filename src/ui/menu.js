@@ -4,7 +4,7 @@ const LS = 'seoulworld.ui.v1', LP = 'seoulworld.lastpos.v1', D = document, $ = i
 const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} };
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-const DEF = { q: '', bat: 0, sens: 1, inv: 0, zoom: 100, mini: 1, mup: 0, dock: 1, jump: 1, guide: 0, places: [] };
+const DEF = { q: '', bat: 0, sens: 1, inv: 0, zoom: 100, mini: 1, mup: 0, dock: 1, tips: 1, guide: 0, places: [] };
 const MAXP = 12;
 
 export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad, toLL, toXZ, anyOpen, P, snap, getPerson }) {
@@ -19,7 +19,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     st.sens = s.sens; st.invY = !!s.inv; st.fpsCap = s.bat ? 30 : 0;
     D.body.classList.toggle('ui-z', s.zoom !== 100); D.body.style.setProperty('--uiz', s.zoom / 100);
     st.miniUp = s.mup;
-    for (const k of ['mini', 'keys', 'jump']) { const e = $(k); if (e) e.style.display = s[k === 'keys' ? 'dock' : k] ? '' : 'none'; }
+    for (const k of ['mini', 'keys']) { const e = $(k); if (e) e.style.display = s[k === 'keys' ? 'dock' : k] ? '' : 'none'; }
   }
   if (s.q) env.setQuality(s.q);
   // 화질 자동: 4초 넘게 초당 26프레임 밑이면 한 단계 낮춘다 (올리지는 않는다)
@@ -130,6 +130,26 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   pb.addEventListener('click', e => {
     const a = e.target.closest('button')?.dataset.p; if (!a) return;
     if (a === 'shot') shoot(); else if (a === 'x') photo(0); else { const me = getPerson?.(); if (me) me.visible = !me.visible; }
+  });
+
+  // 메뉴 막대 아래 추천 단축키: 지금 상황(걷기, 운전, 비행, 역 근처)에 맞는 키 3개. 누르면 실행, ✕로 끄고 설정에서 다시 켬
+  const tipEl = $('ui-tips'), TIPS = {
+    walk: [['G', '슈트 변신 후 비행', 'KeyG'], ['F', '차 타기', 'KeyF'], ['/', '장소 검색', 'Slash']],
+    st: [['클릭', '역 안내로 승강장 보기'], ['U', '지하철 노선도', 'KeyU'], ['G', '슈트 변신 후 비행', 'KeyG']],
+    drive: [['Z', '자동 주행', 'KeyZ'], ['Shift', '부스트'], ['F', '내리기', 'KeyF']],
+    fly: [['Z', '자동 비행', 'KeyZ'], ['Shift', '최고 1000km/h'], ['G', '착지', 'KeyG']],
+  };
+  let tipK = '';
+  setInterval(() => {
+    const k = !s.tips || isOpen || pm() || coach.classList.contains('open') || D.body.classList.contains('mb-touch') || map.bigOpen || anyOpen() ? ''
+      : st.mode === 'walk' && $('seoul-metro-prompt')?.style.display === 'block' ? 'st' : TIPS[st.mode] ? st.mode : 'walk';
+    if (k === tipK) return; tipK = k; tipEl.hidden = !k; if (!k) return;
+    tipEl.innerHTML = '<span>추천</span>' + TIPS[k].map(([kb, t, c]) => `<button type="button"${c ? ` data-k="${c}"` : ' disabled'}><kbd>${kb}</kbd>${t}</button>`).join('') + '<button type="button" class="x" aria-label="추천 단축키 끄기">✕</button>';
+  }, 400);
+  tipEl.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return; b.blur();
+    if (b.classList.contains('x')) { s.tips = 0; tipK = ''; tipEl.hidden = true; save(); render(); return toast('추천 단축키를 껐습니다. 메뉴, 설정에서 다시 켤 수 있어요'); }
+    if (b.dataset.k) press(b.dataset.k);
   });
 
   // 시작 화면의 이어하기용 지난 위치

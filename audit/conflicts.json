@@ -1,13 +1,14 @@
 {
- "generated": "2026-12-10T23:52:27.033Z",
+ "generated": "2026-12-10T23:58:58.048Z",
  "source": "public/chunks",
  "chunks": 2624,
  "buildings": 657254,
  "roads": 190157,
- "signs": 386674,
+ "signs": 386484,
  "buildingOverlap": 0,
- "buildingOnRoad": 138,
+ "buildingOnRoad": 135,
  "buildingOnRoadNonBridge": 0,
+ "buildingOnCarriageway": 0,
  "campusBuildings": 0,
  "campusRoads": 0,
  "landmarkBuildings": 0,
@@ -323,18 +324,6 @@
     "at": [
      -2206,
      654
-    ]
-   },
-   {
-    "building": 344908,
-    "chunk": "-5,1",
-    "roadChunk": "-5,1",
-    "roadIdx": 93,
-    "cls": 4,
-    "bridge": true,
-    "at": [
-     -2205,
-     661
     ]
    },
    {
@@ -1574,30 +1563,6 @@
     ]
    },
    {
-    "building": 616701,
-    "chunk": "25,19",
-    "roadChunk": "25,19",
-    "roadIdx": 32,
-    "cls": 0,
-    "bridge": true,
-    "at": [
-     12624,
-     9971
-    ]
-   },
-   {
-    "building": 616705,
-    "chunk": "25,19",
-    "roadChunk": "25,19",
-    "roadIdx": 32,
-    "cls": 0,
-    "bridge": true,
-    "at": [
-     12613,
-     9969
-    ]
-   },
-   {
     "building": 616878,
     "chunk": "26,20",
     "roadChunk": "26,20",
@@ -1686,6 +1651,7 @@
   "bc": [],
   "rc": [],
   "lmc": [],
+  "cw": [],
   "slivers": [],
   "sliversTruncated": 0
  }

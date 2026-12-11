@@ -140,9 +140,9 @@ export function create(X) {
   const lmGet = () => lmMod().then(m => m.get(cfg.model, t => H('tier', t)), () => 0);
   const lmPick = on => { try { on ? (localStorage[lmKey] = cfg.model) : localStorage.removeItem(lmKey); } catch {} on && lmGet(); };
 
-  // 대본 대화 다양화: 플레이어 말의 의도(인사, 밥, 날씨, 약속 등)를 골라 public/data/npc/chat-intents.json 문장으로 답하고,
+  // 대본 대화 다양화: 플레이어 말의 의도(인사, 밥, 날씨, 약속 등)를 골라 templates.json ci 문장으로 답하고,
   // 같은 시민에게 최근 한 말은 되풀이하지 않는다. 브라우저 AI를 켠 경우에는 그 답을 그대로 쓴다.
-  let CI; fetch(new URL('data/npc/chat-intents.json', D.baseURI)).then(r => r.json()).then(j => { j.rx = j.order.map(k => [k, RegExp(j.re[k], 'i')]); CI = j; }, () => {});
+  const CI = T.ci; CI && (CI.rx ||= CI.order.map(k => [k, RegExp(CI.re[k], 'i')])); // templates.json ci, 템플릿과 함께 받는다
   const said = new Map(), JS = { '이에요': '예요', '이야': '야', '이라': '라', '이네': '네', '이었': '였', '이 ': '가 ' };
   const fillC = (s, v) => s.replace(/\{(\w+)\}(이에요|이야|이라|이네|이었|이 )?/g, (_, k, j) => {
     const x = String(v[k] ?? ''), q = x.charCodeAt(x.length - 1) - 0xAC00;
