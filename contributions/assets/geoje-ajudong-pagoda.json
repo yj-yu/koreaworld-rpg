@@ -1,0 +1,13 @@
+{
+  "id": "geoje-ajudong-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Aju-dong, Geoje (거제 아주동 삼층석탑)",
+  "files": ["models/heroes/geoje-ajudong-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.704940146244, 34.8675821361371],
+  "notes": "Original Blender geometry of the reassembled pagoda at Geoje-daero 3370, Aju-dong. The Korea Heritage Service map control supplies the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=3413800330000). Geoje City publishes the present height of 3.03 m (https://tour.geoje.go.kr/user/smarttour/view.geoje?basicSid=198&culturalStyle=A07&menuCd=DOM_000008505002003000&pageIndex=1&searchType=BASIC_TITLE). KHS records four soffit courses per roof and carved corner pilasters (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=3413800330000&ctptUid=13898859693717402386). KHS front and rear photographs and the oblique published by Geoje News in May 2021 show the raised eave corners and rounded replacement crown (https://www.geojenews.co.kr/news/articleView.html?idxno=64305). The 1.30 m square eave envelope, internal heights, low setting stone and relief depths are visual estimates. Stone repairs, fine weathering and extent of the buried footing are unresolved. The export is in meters, +Y up, with the setting stone centered at Y=0 and the KHS front toward local +Z. Blender reimport checked the silhouette dimensions, all four soffit courses under each roof on every face, body recesses and rear fascia notch. Focused validation passed at 521484 bytes, 10144 triangles, one draw call and zero textures. The asset is unplaced pending a survey or georeferenced view confirming the footing center, grade and true bearing. See audit/regional-landmarks/geoje-ajudong-pagoda.md."
+}
