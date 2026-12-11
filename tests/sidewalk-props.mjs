@@ -252,7 +252,7 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
     ['Sejong-daero',         37.5716, 126.9768, 10, false],
     ['Teheran-ro',           37.5015, 127.0396, 20, true],
     ['Gangnam-daero',        37.5032, 127.0246, 12, false],
-    // 가로수길은 거리 GLB(models/heroes/garosugil-street.glb)가 은행나무를 직접 심고 landmark-tree-clear로 절차 가로수를 비운다 (968f2fb4)
+    // 가로수길은 거리 GLB 메타의 treePts 자리에 엔진 은행나무를 세우고(scripts/gwanghwamun/street-trees-to-engine.mjs) landmark-tree-clear로 절차 가로수를 비운다 (968f2fb4)
     ['Garosu-gil',           37.5208, 127.0229,  0, false],
     ['Mapo-daero',           37.5425, 126.9495, 16, true],
     ['Yeouido-daero',        37.5235, 126.9260,  8, false],
