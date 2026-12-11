@@ -91,12 +91,26 @@ if (arg('--detect')) {
   fs.writeFileSync(BOX, JSON.stringify(rec, null, 1) + '\n');
 }
 // 2. 상자 숨기기(제자리 바이트 수정)
-let hidden = 0, dirty = 0;
+let hidden = 0, dirty = 0, lost = 0;
 const archTxt = fs.existsSync(ARCH) ? fs.readFileSync(ARCH, 'utf8') : '', archMap = archTxt ? JSON.parse(archTxt) : null, byF = new Map();
 for (const a of Object.values(rec.stations)) for (const b of a) (byF.get(b.f) || byF.set(b.f, []).get(b.f)).push(b);
 for (const [f, list] of byF) {
   const p = raw(f), buf = fs.readFileSync(p), dv = new DataView(buf.buffer, buf.byteOffset, buf.length), tx = dv.getInt16(6, true), tz = dv.getInt16(8, true), [ox, oz] = chunkOrigin(tx, tz);
-  const want = new Map(list.map(b => [b.i, b])); let q = 20, ch = false;
+  // 청크가 다시 만들어지면 건물 순번이 바뀐다. 순번만 믿으면 엉뚱한 건물(서울대입구 70 m 빌딩)을 숨기므로,
+  // 기록된 중심 1.5 m 안에 중심이 있는 꼭짓점 4~6개 건물을 찾아 쓴다(이미 숨긴 상자는 중심 한 점).
+  const cen = [];
+  for (let i = 0, q = 20, bC = dv.getUint16(10, true); i < bC; i++) {
+    const n = dv.getUint16(q + 4, true); let sx = 0, sz = 0;
+    for (let j = 0; j < n; j++) { sx += dv.getInt16(q + 6 + j * 4, true); sz += dv.getInt16(q + 8 + j * 4, true); }
+    cen.push([ox + sx / n / QUANT, oz + sz / n / QUANT, n]); q += 6 + n * 4;
+  }
+  const want = new Map();
+  for (const b of list) {
+    let bi = -1, bd = 1.5;
+    cen.forEach(([x, z, n], i) => { const d = Math.hypot(x - b.cx, z - b.cz); if (n >= 4 && n <= 6 && d < bd) { bd = d; bi = i; } });
+    if (bi >= 0) want.set(bi, b); else lost++;
+  }
+  let q = 20, ch = false;
   for (let i = 0, bC = dv.getUint16(10, true); i < bC; i++) {
     const n = dv.getUint16(q + 4, true), b = want.get(i);
     if (b) {
@@ -150,18 +164,55 @@ function estExits(x, z) {
   for (const q of cands) { if (out.length >= 4) break; if (ok(q)) out.push(q); }
   return out.sort((a, b) => a.d - b.d).map(q => ({ cx: +q.cx.toFixed(1), cz: +q.cz.toFixed(1), yaw: +(((q.y * 180 / Math.PI) + 720) % 360).toFixed(1), est: 1 }));
 }
+// 3b. OSM 출입구(data/transit/subway-entrances-osm.json, railway=subway_entrance, ref = 출구 번호, ODbL): 가장 가까운 역(400 m 안)에 붙인다.
+//   OSM 점이 있는 역은 상자,추정 대신 이 자리와 번호를 쓴다. 점이 차도 위면 가까운 보도 쪽(차도 가장자리 + 2.6 m)으로 옮기고,
+//   캐노피 길이 방향은 가까운 차도(등급 4 이하, 30 m 안)를 따른다. 방향 앞뒤는 아래 face 규칙(역 중심 반대쪽이 입구).
+const OSMF = path.join(ROOT, 'data/transit/subway-entrances-osm.json'), osmBy = new Map();
+if (fs.existsSync(OSMF)) for (const [lon, lat, ref] of JSON.parse(fs.readFileSync(OSMF, 'utf8')).e) {
+  const x = (lon - O.lon) * O.kx, z = -(lat - O.lat) * O.kz; let b = null, bd = 400;
+  for (const st of stations) { const [sx, sz] = xz(st), d = Math.hypot(sx - x, sz - z); if (d < bd) { bd = d; b = st; } }
+  if (b) (osmBy.get(b.id) || osmBy.set(b.id, []).get(b.id)).push({ x, z, ref, d: bd });
+}
+function osmExits(s) {
+  const L = osmBy.get(s.id); if (!L) return null;
+  const out = [];
+  for (const q of L) {
+    let cx = q.x, cz = q.z, best = null, bd = 30;
+    for (let tx = Math.floor((cx - 40) / 500); tx <= Math.floor((cx + 40) / 500); tx++) for (let tz = Math.floor((cz - 40) / 500); tz <= Math.floor((cz + 40) / 500); tz++)
+      for (const r of chunk(tx, tz)?.roads || []) if (r.c <= 4 && r.w >= 2.5) for (let j = 2; j < r.pts.length; j += 2) {
+        const p = r.pts, [d, t] = segD(cx, cz, p[j - 2], p[j - 1], p[j], p[j + 1]);
+        if (d < bd) { bd = d; best = { ax: p[j - 2], az: p[j - 1], bx: p[j], bz: p[j + 1], t, w: r.w }; }
+      }
+    let y = 0;
+    if (best) {
+      const dx = best.bx - best.ax, dz = best.bz - best.az, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l;
+      y = Math.atan2(ux, uz);
+      const px = best.ax + dx * best.t, pz = best.az + dz * best.t, need = best.w / 2 + 2.6;
+      if (bd < need) { let nx = cx - px, nz = cz - pz, nl = Math.hypot(nx, nz); if (nl < .2) { nx = -uz; nz = ux; nl = 1; } cx = px + nx / nl * need; cz = pz + nz / nl * need; }
+    }
+    // 같은 번호, 2 m 안 겹침은 하나만
+    if (out.some(o => Math.hypot(o.cx - cx, o.cz - cz) < 2)) continue;
+    out.push({ cx: +cx.toFixed(1), cz: +cz.toFixed(1), yaw: +(((y * 180 / Math.PI) + 720) % 360).toFixed(1), ref: q.ref, d: q.d });
+  }
+  // 첫째(상호작용 주 출구)는 역 중심에 가장 가까운 것, 나머지는 번호 순
+  out.sort((a, b) => a.d - b.d);
+  const [m, ...rest] = out, num = r => { const [a, b] = String(r || '999').split('-'); return +a * 100 + (+b || 0); };
+  rest.sort((a, b) => num(a.ref) - num(b.ref));
+  return [m, ...rest];
+}
 // 4. 역 출구 목록
-let withEx = 0, nEst = 0, stDirty = false;
+let withEx = 0, nEst = 0, nOsm = 0, stDirty = false;
 for (const s of stations) {
-  if (!rec.stations[s.id]) { const e = estExits(...xz(s)); if (e.length) { rec.stations[s.id] = e; nEst += e.length; } }
+  const osm = osmExits(s); if (osm) nOsm += osm.length;
+  if (!osm && !rec.stations[s.id]) { const e = estExits(...xz(s)); if (e.length) { rec.stations[s.id] = e; nEst += e.length; } }
   // 캐노피 입구는 모델의 -z 쪽(역명판 아래). 차도 방향 yaw는 부호가 임의라 입구가 역 중심 반대쪽을 보도록 뒤집는다
   // (계단이 역 쪽으로 내려감, 같은 보도의 두 출구는 서로 등짐: 사용자 확인 2026-12-11, 서울대입구). 출구별 실제 방향은 추정치.
   const [sx, sz] = xz(s), face = b => { const r = b.yaw * Math.PI / 180; return Math.sin(r) * (b.cx - sx) + Math.cos(r) * (b.cz - sz) > 0 ? (b.yaw + 180) % 360 : b.yaw; };
-  const a = rec.stations[s.id], ex = a ? a.map(b => [+(O.lat - b.cz / O.kz).toFixed(7), +(O.lon + b.cx / O.kx).toFixed(7), +face(b).toFixed(1)]) : undefined;
+  const a = osm || rec.stations[s.id], ex = a ? a.map(b => { const e = [+(O.lat - b.cz / O.kz).toFixed(7), +(O.lon + b.cx / O.kx).toFixed(7), +face(b).toFixed(1)]; if (b.ref) e.push(b.ref); return e; }) : undefined;
   if (ex) withEx++;
   if (JSON.stringify(s.exits) !== JSON.stringify(ex)) { stDirty = true; if (ex) s.exits = ex; else delete s.exits; }
-  const est = a?.[0]?.est ? 1 : undefined; if (s.exitsEst !== est) { stDirty = true; if (est) s.exitsEst = 1; else delete s.exitsEst; }
+  const est = !osm && a?.[0]?.est ? 1 : undefined; if (s.exitsEst !== est) { stDirty = true; if (est) s.exitsEst = 1; else delete s.exitsEst; }
 }
 if (stDirty && !arg('--check')) fs.writeFileSync(ST, JSON.stringify(stDoc));
-console.log(`[station-exits] 출구 상자 ${hidden}개를 역 출입구로 대체, 추정 출구 ${nEst}개, 출구 있는 역 ${withEx}곳, 바뀐 청크 ${dirty}개${stDirty ? ', 역 목록 갱신' : ''}`);
+console.log(`[station-exits] 출구 상자 ${hidden}개(못 찾음 ${lost})를 역 출입구로 대체, OSM 출구 ${nOsm}개, 추정 출구 ${nEst}개, 출구 있는 역 ${withEx}곳, 바뀐 청크 ${dirty}개${stDirty ? ', 역 목록 갱신' : ''}`);
 if (arg('--check') && (dirty || stDirty)) { console.error('[station-exits] 청크나 역 목록이 기록과 다릅니다. node scripts/build-station-exits.mjs 를 실행하세요.'); process.exit(1); }
