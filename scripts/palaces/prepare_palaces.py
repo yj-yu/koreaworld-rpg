@@ -18,6 +18,9 @@ from shapely.ops import unary_union, nearest_points
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 SRC = json.load(open(os.path.join(ROOT, 'data/palaces/overture-palaces.json')))
+# 서울 밖 문화유산 (kr- 접두, fetch_overture_korea.py): 같은 형식이라 건물, 담장 목록을 이어 붙인다
+_KR = json.load(open(os.path.join(ROOT, 'data/palaces/overture-korea.json')))
+SRC = {**SRC, 'buildings': SRC['buildings'] + _KR['buildings'], 'walls': SRC['walls'] + _KR['walls']}
 REG = json.load(open(os.path.join(ROOT, 'data/palaces/regions.json')))
 WS_PATH = os.path.join(ROOT, 'public/data/world-static.json')
 LM_PATH = os.path.join(ROOT, 'public/data/landmarks-meta.json')
@@ -89,6 +92,12 @@ PALACES = {
     'temple-hangnimsa': ('학림사', '노원구'),
     'temple-songamsa': ('송암사', '노원구'),
     'temple-doseonsa-nowon': ('도선사', '노원구'),
+    # 서울 밖 (gu 자리에 시군구, 런타임 전국 청크는 korea-stream이 히어로 배제 구역 건물을 뺀다)
+    'kr-bulguksa': ('경주 불국사', '경북 경주시'),
+    'kr-hwaseong-haenggung': ('수원 화성행궁', '경기 수원시'),
+    'kr-gyeonggijeon': ('전주 경기전', '전북 전주시'),
+    'kr-beomeosa': ('부산 범어사', '부산 금정구'),
+    'kr-dosanseowon': ('안동 도산서원', '경북 안동시'),
 }
 SITES = json.load(open(os.path.join(ROOT, 'data/palaces/sites.json')))
 MODERN_CLS = ('school', 'university', 'apartments', 'commercial', 'office', 'hotel', 'retail', 'kindergarten', 'hospital', 'parking')
@@ -228,6 +237,13 @@ def chunk_buildings(pid, reg):
     처음 읽은 목록을 data/palaces/chunk-cache.json에 고정한다 (없으면 그 GLB가 처음 들어오기 전 커밋 청크에서 읽음)."""
     if pid in CACHE: return CACHE[pid]
     x0, z0, x1, z1 = reg.bounds
+    if pid.startswith('kr-'):  # 서울 밖: 전국 매크로 건물 (public/korea/m_*.bin)
+        cb = json.loads(subprocess.run(['node', os.path.join(ROOT, 'scripts/palaces/dump-korea-buildings.mjs'), str(x0 - 200), str(z0 - 200), str(x1 + 200), str(z1 + 200)],
+                                       capture_output=True, text=True, check=True).stdout)
+        near = reg.buffer(1)
+        CACHE[pid] = [c for c in cb if Polygon([(c['pts'][i], c['pts'][i + 1]) for i in range(0, len(c['pts']), 2)]).buffer(0).intersects(near)]
+        json.dump(dict(sorted(CACHE.items())), open(CACHE_PATH, 'w'), ensure_ascii=False, separators=(',', ':'))
+        return CACHE[pid]
     ref = subprocess.run(['git', 'log', '--format=%h', '--diff-filter=A', '--', f'public/models/heroes/palace-{pid}.glb'], cwd=ROOT, capture_output=True, text=True).stdout.split()
     env = dict(os.environ, CHUNK_REF=ref[-1] + '^') if ref and not os.environ.get('CHUNK_CACHE_NOREF') else os.environ
     cb = json.loads(subprocess.run(['node', os.path.join(ROOT, 'scripts/palaces/dump-chunk-buildings.mjs'), str(x0 - 200), str(z0 - 200), str(x1 + 200), str(z1 + 200)],
@@ -334,6 +350,8 @@ def build(pid, heroes, report):
                 samples.append((len(out), px, pz))
         out.append(rec)
         extra += 1
+    if pid.startswith('kr-'):  # 서울 밖은 런타임 OSM(MVT) 건물도 배제되므로 현대 건물(박물관 등)을 배제 구역에서 뺀다
+        keep_out += [p.buffer(1.0) for p in modern_polys]
     excl = reg.difference(unary_union(keep_out)) if keep_out else reg
     if excl.geom_type != 'Polygon': excl = max(excl.geoms, key=lambda g: g.area)
     excl = excl.simplify(0.8)

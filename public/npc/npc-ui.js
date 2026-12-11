@@ -35,6 +35,8 @@ export function create(X) {
       const om = occOf(n), hb = npkTrait(n).join(', '), ll = n.anchors.leisure?.label || c.placeLabel;
       const D2 = { ...n, ...c, ...r, om, hb, ll, rb: kd ? T.ch.tag : RD.rel[pf >= .5 ? 2 : pf > .08 ? 1 : 0], hl: n.anchors.home.label, rn: c.weather === NK[26] ? '☔ ' : '', ak: ui.ak[c.activity] || c.activity, rl: n.rel?.map(([u, k]) => ui.rn[k] + ' ' + findNpc(u)?.displayName).join(', ') || '-', hv: hvr[1] ? `⚠ ${rd(hvr[1] / hvr[0] * 100, 1)}%` : ui.f[20], tr: ui.tr[cfg.tier], st: statTxt() };
       // 하루 일과: 생활 시뮬레이션 시민은 집, 직장 이야기(persona)와 일정표를, 이름 있는 시민은 구운 일정표(plan)를 보여준다
+      // 생활 시뮬 시민: 근처에 보이는 아는 사람(가족, 동료, 학교 친구, 이웃)과 오늘 만난 횟수 (npc-sim.js tick)
+      D2.ties = [...new Set([...(n.ties || []).map(([m, k]) => m + '(' + (ui.tie?.[k] || k) + ')'), ...Object.entries(n.met || {}).map(([m, v]) => m + ' ' + v + '회 만남')])].slice(0, 4).join(', ') || '-';
       D2.routine = (n.plan || []).filter(p => p[2] !== 'home_rest').slice(0, 6).map(p => fmtClk(p[0]) + ' ' + (ui.ak[p[2]] || p[2])).join(', ') || '-';
       D2.bio = n.sim ? n.persona : fmtTpl(ui.bio[kd ? 0 : noOcc(n) ? 2 : 1], D2);
       for (const [k, t] of ui.tx) el(k).textContent = fmtTpl(t, D2);

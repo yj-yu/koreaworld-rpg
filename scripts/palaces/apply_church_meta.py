@@ -48,10 +48,12 @@ def main():
                 xs, zs = [p[0] for p in c['pts']], [p[1] for p in c['pts']]
                 shapes.append(['b', round((min(xs) + max(xs)) / 2, 1), 0, round((min(zs) + max(zs)) / 2, 1), round(max(xs) - min(xs), 1), round(max(2.0, c['h']), 2), round(max(zs) - min(zs), 1), 0, body])
         far[i] = shapes
-    ws['heroLandmarks'] = heroes
-    ws['landmarkDemY'] = dem
-    lm['meta'] = metas
-    lm['farShapes'] = far
+    # 기존 순서 유지 (뒤에 붙은 다른 히어로와 순서가 바뀌면 world-static diff가 수천 줄이 된다)
+    from apply_palace_meta import merge_keep_order as mk
+    ws['heroLandmarks'] = mk(ws['heroLandmarks'], [h for h in heroes if h['id'].startswith(PREFIX)], lambda h: h['id'], PREFIX)
+    ws['landmarkDemY'] = {k: dem[k] for k in mk(list(ws['landmarkDemY']), [k for k in dem if k.startswith(PREFIX)], lambda k: k, PREFIX)}
+    lm['meta'] = mk(lm['meta'], [m for m in metas if m['id'].startswith(PREFIX)], lambda m: m['id'], PREFIX)
+    lm['farShapes'] = {k: far[k] for k in mk(list(lm['farShapes']), [k for k in far if k.startswith(PREFIX)], lambda k: k, PREFIX)}
     open(WS_PATH, 'w').write(json.dumps(ws, ensure_ascii=False, indent=2) + '\n')
     json.dump(lm, open(LM_PATH, 'w'), ensure_ascii=False, separators=(',', ':'))
     print('church heroes', len(ids))

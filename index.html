@@ -6,6 +6,33 @@
   <title>KO-OP 한국: Korean Openworld Opensource Project</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='13' fill='white' font-family='sans-serif' font-weight='900'%3EKO%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" />
+  <script>
+    // 언어 전환 (한국어 기본, English는 public/i18n/i18n.js를 그때 받아 화면 문구만 바꾼다. 간판, 지명, 시민 대사는 한국어 유지)
+    (() => {
+      const K = 'seoulworld.lang.v1', D = document;
+      let p = null, en = false;
+      try { en = localStorage.getItem(K) === 'en'; } catch {}
+      const q = new URLSearchParams(location.search).get('lang');
+      if (q === 'en' || q === 'ko') en = q === 'en';
+      const load = () => (p ||= new Promise((ok, no) => { const e = D.createElement('script'); e.src = new URL('i18n/i18n.js', D.baseURI).href; e.onload = ok; e.onerror = no; D.head.appendChild(e); }));
+      const paint = () => {
+        for (const b of D.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String((b.dataset.lang === 'en') === en));
+        const t = D.getElementById('ld-lang'); if (t) t.textContent = en ? '🌐 한국어' : '🌐 English';
+      };
+      const set = async v => {
+        en = v === 'en'; paint();
+        try { localStorage.setItem(K, en ? 'en' : 'ko'); } catch {}
+        if (en) { await load(); if (en) window.__i18n.enable(); } else if (window.__i18n) window.__i18n.disable();
+      };
+      window.__koopLang = set;
+      if (en) { D.documentElement.lang = 'en'; load().then(() => en && window.__i18n.enable(), () => {}); }
+      D.addEventListener('click', e => {
+        const b = e.target.closest && e.target.closest('[data-lang], #ld-lang');
+        if (b) set(b.id === 'ld-lang' ? (en ? 'ko' : 'en') : b.dataset.lang);
+      });
+      D.addEventListener('DOMContentLoaded', paint);
+    })();
+  </script>
   <style>
     :root {
       --bg-glass: linear-gradient(168deg, rgba(14, 18, 26, .78), rgba(8, 11, 17, .68));
@@ -169,6 +196,9 @@
     #garage .g-list .nm b { font-size: 13.5px; color: #fff; }
     #garage .g-list .nm small { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #cross { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255, 255, 255, .75); box-shadow: 0 0 6px rgba(0, 0, 0, .8); display: none; }
+    #ld-lang { all: unset; position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 2; cursor: pointer; padding: 6px 12px; border-radius: 8px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); color: #e2e8f0; font-size: 12.5px; font-weight: 700; }
+    #ld-lang:hover { background: rgba(255, 255, 255, .18); color: #fff; }
+    .ui-lang button[aria-pressed="true"] { background: #f8fafc; color: #090d14; }
   </style>
 </head>
 <body>
@@ -335,6 +365,7 @@
         <button type="button" class="ui-tile" data-k="KeyK" data-sh="1"><span>👕</span><b>아바타 복장</b><kbd>Shift+K</kbd></button>
         <button type="button" class="ui-tile" data-c="race-btn"><span>🏁</span><b>레이싱</b><kbd>Y</kbd></button>
         <button type="button" class="ui-tile" data-c="npc-btn"><span>👥</span><b>AI 시민</b></button>
+        <button type="button" class="ui-tile" data-c="sim-btn"><span>📊</span><b>시민 상황판</b></button>
         <button type="button" class="ui-tile" data-c="net-btn"><span>🌐</span><b>온라인 함께하기</b></button>
       </div>
       <div class="ui-acts"><button type="button" class="ui-b" data-a="unstuck">🧭 끼었을 때 가까운 길로 탈출</button><button type="button" class="ui-b" data-a="guide">🎓 처음 가이드 다시 보기</button></div>
@@ -354,6 +385,7 @@
       <div class="ui-row"><div><b>추천 단축키</b><small>메뉴 막대 아래, 지금 상황에 맞는 키 안내</small></div><button type="button" class="ui-tog" data-g="tips"><i></i></button></div>
       <div class="ui-row"><div><b>미니맵 북쪽 고정</b><small>끄면 보는 방향이 위로 오게 돌아갑니다</small></div><button type="button" class="ui-tog" data-g="mup"><i></i></button></div>
       <div class="ui-row"><div><b>단축키 안내 막대</b><small>왼쪽 아래, H 키로도 켜고 끔</small></div><button type="button" class="ui-tog" data-g="dock"><i></i></button></div>
+      <div class="ui-row"><div><b>Language, 언어</b><small>화면 문구만 바꾸고 간판과 지명은 한국어로 둡니다</small></div><div class="ui-seg ui-lang" translate="no"><button type="button" data-lang="ko">한국어</button><button type="button" data-lang="en">English</button></div></div>
       <div class="ui-acts"><button type="button" class="ui-b" data-a="reset">기본값으로 되돌리기</button></div>
     </div>
     <div class="ui-body" data-p="help">
@@ -378,6 +410,7 @@
   </div>
   <div id="toast" class="glass"></div>
   <div id="loading">
+    <button type="button" id="ld-lang" translate="no" aria-label="Language">🌐 English</button>
     <div class="ld-wrap">
       <div class="ld-info">
         <div class="eyebrow">KOREAN OPENWORLD OPENSOURCE PROJECT</div>
@@ -530,13 +563,13 @@
           ['변신하고 날기 / 내려서 해제', 'G', 'KeyG'], ['자동 비행 (목적지 고르기)', 'Z', 'KeyZ', 1],
           ['명소 투어 (가까운 6곳)', 'Shift+Z', 'KeyZ', 1, 1],
           ['방향 (카메라 기준)', 'WASD'], ['상승', 'Space'], ['하강', 'C'],
-          ['가속 (최고 1000km/h)', 'Shift 누르기'], ['낙하산 (걷다 공중에서)', 'P', 'KeyP'],
+          ['가속 (1000km/h, 1200m 위 마하 3)', 'Shift 누르기'], ['낙하산 (걷다 공중에서)', 'P', 'KeyP'],
         ]],
         world: ['탐험 / 시민', 'EXPLORATION', [
           ['전국 지도', 'M', 'KeyM', 1], ['장소 / URL 검색', '/', 'Slash', 1],
           ['퀘스트 / 도감', 'J', 'KeyJ', 1], ['아바타 복장', 'Shift+K', 'KeyK', 1, 1],
           ['슈트 변신 (비행)', 'K', 'KeyK'], ['AI 시민 대화', 'E', 'KeyE', 1],
-          ['지하철 노선도', 'U', 'KeyU', 1], ['스마트폰', 'I', 'KeyI', 1], ['오픈소스 참여', 'O', 'KeyO', 1],
+          ['지하철 노선도', 'U', 'KeyU', 1], ['스마트폰', 'I', 'KeyI', 1], ['시정 대시보드', 'Shift+I', 'KeyI', 1, 1], ['오픈소스 참여', 'O', 'KeyO', 1],
         ]],
         env: ['환경 / 그래픽', 'ATMOSPHERE', [
           ['시간대 / 야경', 'T', 'KeyT'], ['날씨 전환', 'N', 'KeyN'],
@@ -573,6 +606,10 @@
       document.addEventListener('click', e => { if (cur && !box.contains(e.target)) close(); });
       window.addEventListener('keydown', e => { if (cur && e.code === 'Escape') close(); });
     })();
+  </script>
+  <script>
+    // 시정 대시보드(public/gov, 번들 밖 지연 모듈): 게임 객체가 생긴 뒤 조금 늦게 불러온다
+    (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('gov/gov.js', document.baseURI).href).catch(e => console.warn('[gov]', e)), 4000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
   </script>
   <script type="module" src="/src/main.js"></script>
 </body>

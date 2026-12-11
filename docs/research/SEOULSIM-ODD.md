@@ -151,6 +151,41 @@ decisions, meaning social options or a motive below 0.15, are sent in a batch pe
 server such as vLLM or SGLang on a GPU machine; every prompt and answer is written to a JSONL record) and
 `ReplayBrain` (re-runs a recorded LLM run exactly, without the server).
 
+### 7.7 Population dynamics (yearly life course)
+
+`research/seoulsim/demography.mjs` runs a yearly microsimulation on the resident agents of section 5 (inbound
+commuters excluded). Inputs and sources: `research/seoulsim/data/demography-targets.json` (every value tagged
+measured or assumed). Results: `docs/research/DEMOGRAPHY.md` (`npm run sim:demography`).
+
+State per person: age, sex, marital status (never, married, divorced, widowed), spouse, mother, father, household,
+home cell, parity, year of marriage, role, university flag, employment flag. Initial marital status and parent
+links are inferred from the census based households of section 5 (opposite sex adults of the same household closest
+in age become couples; a second same sex adult may be swapped with an opposite sex adult of similar age who lives
+alone in the same district, the two swapping homes, which keeps every district marginal). Ages in the 70+ band of the living population are redrawn from
+the fitted survivorship times exp(-g (x - 70)), with g fitted so the first year crude death rate is the measured
+Seoul 5.7 per 1,000.
+
+Yearly order: deaths (Gompertz Makeham force per sex fitted to the 2024 life table e0, e60 and survival to 80,
+times an assumed Seoul multiplier 0.9), births (married women by age band and parity, unmarried women by age band),
+marriages (women's hazard by age band, partner drawn from unmarried men of the same district or, with probability
+0.35, another district, by an age gap draw; the couple and the minor children of either partner form a new household
+and move), divorces (hazard by marriage duration; the man moves out), leaving the parental home (never married adults
+living with a parent), co-residence (people 75+ living alone join an adult child), household moves (head age rate;
+inside the district, to another district by gravity on residential capacity and distance, or out of Seoul), in
+migrant households (head age profile, mostly single young adults), then aging and role transitions (school by age,
+university at 20 for four years, employment entry and exit flows toward the employment shape of section 5,
+retirement).
+
+Calibration happens only in the first simulated year: fertility rates are set so the age specific rates reproduce
+Seoul TFR 0.58 with the national 2024 age shape and 5.8% births outside marriage; women's marriage hazards reproduce
+the Seoul 2024 count and the bride age shares; the divorce level reproduces the crude rate; the move level reproduces
+the 12.3% mobility rate (counting moves caused by marriage, divorce, leaving home and co-residence); the in migrant
+count makes the first year net migration -45 thousand. All rates are then frozen, so TFR, aging, household counts,
+district shares and the long run decline are outputs. Validation targets that are never fitted: mean age at first
+marriage, the official 2022 based projection (Seoul -15.8% from 2022 to 2052), the household projection (Seoul
+households peak in 2038) and one person household shares. `toEnginePopulation()` converts a projected year back into
+an engine population, so the hourly model can run Seoul in, for example, 2045.
+
 ## 8. Observation and outputs
 
 `node research/seoulsim/run.mjs --agents N --days D --seeds s1,s2,... --out DIR` writes `manifest.json`
@@ -169,6 +204,9 @@ clustering (sampled), components, age assortativity (Newman 2003), same district
 
 ## 9. Known limitations
 
+- Population dynamics: no international migration, no housing supply constraint, no health state or cause of death,
+  marriages only between Seoul residents (in migrant couples arrive married), and older singles join children only
+  through one co-residence rule; one person households therefore grow faster than in the official projection.
 - Cell capacities are estimated from buildings, not from the business census; calibration factors absorb district
   level errors but not errors inside a district.
 - Living population counts mobile phone users (Korean nationals) and includes visitors from outside Seoul at all
