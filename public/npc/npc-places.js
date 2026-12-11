@@ -28,8 +28,13 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
     return best;
   };
   const rush = (h, we) => !we && inW(h, K.rush), sch = (h, we) => p => !we && p[2] >= 0 && inW(h, K.school[p[2]]);
+  // [BLDG-B] the named meshes (benches, vending machines, bus stops) are looked up once and kept while they are still in the scene: a
+  // whole-scene name search per call, several calls per frame, was about 2 % of the world step (perf check 1212). A missing or
+  // removed mesh is searched again on the next call.
+  const named = new Map(), inScene = o => { while (o && o !== scene) o = o.parent; return !!o; };
+  const byName = name => { let m = named.get(name); if (!m || !inScene(m)) { m = scene.getObjectByName(name); if (m) named.set(name, m); else named.delete(name); } return m; };
   const inst = (name, px, pz, r, cb) => {
-    const m = scene.getObjectByName(name), e = m?.visible && m.instanceMatrix.array;
+    const m = byName(name), e = m?.visible && m.instanceMatrix.array;
     for (let i = 0; e && i < m.count; i++) { const o = i * 16; if (hypot(e[o + 12] - px, e[o + 14] - pz) < r) cb(e, o, i); }
   };
   // 학교 앞 보도 한 점: 학교 점에서 바깥으로 나선형으로 찾은 가장 가까운 보도 (없으면 null). 한 번 찾으면 기억
