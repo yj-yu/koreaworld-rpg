@@ -2,12 +2,14 @@
   "id": "sokcho-hyangseongsa-pagoda",
   "kind": "landmark",
   "name": "Three-story Stone Pagoda at Hyangseongsa Temple Site, Sokcho (속초 향성사지 삼층석탑)",
-  "files": ["models/heroes/sokcho-hyangseongsa-pagoda.glb"],
+  "files": [
+    "models/heroes/sokcho-hyangseongsa-pagoda.glb"
+  ],
   "license": "CC0-1.0",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
   "origin": [128.499526, 38.172003],
-  "notes": "Original Blender geometry in meters, +Y up, centered at the footing on Y=0. The Korea Heritage Service publishes a 4.33 m height and a 3.60 m footing dimension (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123204430000&ctptUid=13898859669935200355). The square footing, individual widths and course heights are visual estimates except for the published span. Reimported Blender approach and eave renders check the two-tier pedestal, three progressively narrower stone roofs and their five underside steps and straight corners against the Academy of Korean Studies front and rear photos and description (https://encykorea.aks.ac.kr/Article/E0062934) and a 2023 post-conservation oblique (https://www.jeonmae.co.kr/news/articleView.html?idxno=952308). Joint layout, edge wear and patina are simplified, and small corner bell holes are omitted. The provisional WGS84 pin is from the KHS designation map for Seorak-dong san 24-2 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123204430000). Local +Z is the nominal front. The Academy reports about 10 degrees west of south. Confirm the footing center, face bearing and terrace grade before placement. See audit/regional-landmarks/sokcho-hyangseongsa-pagoda.md."
+  "notes": "Original Blender geometry in meters, +Y up, centered at the footing on Y=0. The Korea Heritage Service designation lists 4.33 m height and a 3.60 m footing dimension (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123204430000&ctptUid=13898859669935200355). The November 2018 survey sheets A-14 through A-16 inform the nominal square eave spans of 1.84, 1.63 and 1.40 m from bottom to top (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748267362900518&ctptNo=1123204430000&ctptUid=13898859669935200355). Roof asymmetry, course heights and the second footing axis are simplified estimates. The survey's vertical and footing dimensions differ from the designation figures, so the export retains the 4.33 m height and 3.60 m footing span pending reconciliation. Matched Blender renders and geometry checks of the reimported GLB confirm the three narrower straight eaves and five soffit steps per roof. The Academy confirms the step count and records corner bell holes (https://encykorea.aks.ac.kr/Article/E0062934). Hole locations by roof, bore directions and diameters remain uncertain, so the holes are omitted. The provisional WGS84 center [128.499526, 38.172003] comes from the KHS map for Seorak-dong san 24-2 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123204430000). Local +Z is the nominal front. The Academy reports about 10 degrees west of south. The asset remains unplaced pending independent footing center, face bearing and grade checks. See audit/regional-landmarks/sokcho-hyangseongsa-pagoda.md."
 }

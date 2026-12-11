@@ -9,11 +9,13 @@ ASSET = (Path(__file__).resolve().parents[2] /
          "public/models/heroes/sokcho-hyangseongsa-pagoda.glb")
 CORNERS = ((-1, -1), (1, -1), (1, 1), (-1, 1))
 # Body bottom, roof seat, roof top, body width and eave span in meters.
-# Course dimensions are visual estimates. The KHS overall height is 4.33 m.
+# Eave spans round the two axes in the 2018 survey sheets A-14 through A-16
+# to a nominal square. Course heights and body widths are visual estimates.
+# The KHS designation record gives the retained overall height of 4.33 m.
 STORIES = (
-    (1.95, 2.79, 3.24, 1.10, 2.04),
-    (3.24, 3.52, 3.86, 0.91, 1.77),
-    (3.86, 4.09, 4.33, 0.76, 1.52),
+    (1.95, 2.79, 3.24, 1.10, 1.84),
+    (3.24, 3.52, 3.86, 0.91, 1.63),
+    (3.86, 4.09, 4.33, 0.76, 1.40),
 )
 
 
