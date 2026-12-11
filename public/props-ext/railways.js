@@ -4,7 +4,7 @@
 // 승강장: OSM 다각형, 윗면은 선로 + 1.6 m(고상홈), 선로 쪽 노란 안전선, OSM covered/shelter=yes일 때만 지붕과 기둥.
 // 전차선: 전주(실제 OSM 점 또는 50 m마다 추정) InstancedMesh, 전차선,조가선 2가닥 LineSegments.
 // 서울 밖 전국은 16 km 타일(public/korea/rw_*.json)을 필요할 때 받고, 높이는 지형에서 그때 구한다.
-// 메시 3개(그리기 3번). 플레이어 1.5 km 안만, 250 m 움직이면 다시 만든다(생성기로 프레임마다 3 ms씩 나눠 만들고 다 되면 바꿈).
+// 선로 위 역 건물(선상역사)은 기둥 위 상자로 같은 메시에. 메시 3개(그리기 3번). 플레이어 1.5 km 안만, 250 m 움직이면 다시 만든다(생성기로 프레임마다 3 ms씩 나눠 만들고 다 되면 바꿈).
 // 서울 데이터도 4 km 타일(public/rail/s_*.json)로 근처만 받는다. 땅 높이가 늦게 오면(지형 타일) 2초마다 확인해 다시 만든다.
 import { RAIL_STATIONS } from './rail-corridors.js';
 // [BLDG-A] 역 구간 선로 잇기(추정): rw 타일의 지방 일반 선로가 역 안에서 끊긴 곳(동대구: 역 양쪽 160~300 m에서 모든 조각이 끝나 약 380 m 빔, 덮인 역 구간이 OSM
@@ -57,7 +57,7 @@ export function bridgeStationGaps(pieces, stations = RAIL_STATIONS) {
   return out;
 }
 const R = 1500, STEP = 5, GAUGE = .7175, CL = 1.3;
-const C_PLAT = [.66, .65, .62], C_YEL = [.86, .70, .12], C_ROOF = [.42, .45, .48], C_COL = [.30, .33, .36], C_BAL = [.18, .17, .155], C_RAIL = [.30, .22, .17], C_RAILT = [.72, .71, .70], C_CON = [.60, .60, .58], C_CON2 = [.50, .50, .49];
+const C_PLAT = [.66, .65, .62], C_YEL = [.86, .70, .12], C_ROOF = [.42, .45, .48], C_COL = [.30, .33, .36], C_BAL = [.18, .17, .155], C_RAIL = [.30, .22, .17], C_RAILT = [.72, .71, .70], C_CON = [.60, .60, .58], C_CON2 = [.50, .50, .49], C_GLS = [.16, .21, .25];
 
 function mastGeo(THREE) {
   const P = [], I = [];
@@ -98,7 +98,7 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
   fetch(new URL('data/railways.json', document.baseURI)).then(r => r.json()).then(j => { D = j; key = ''; kick(); }, () => {});
   // 서울 밖 전국: public/korea/rw_{gx}_{gz}.json (16 km 타일, scripts/build-korea-railways.mjs), 목록은 D.k. 높이 없이 상태와 고가 여유 높이 c만 있다
   // 서울: public/rail/s_{gx}_{gz}.json (4 km 타일, 안은 1 km 칸 t,m,p), 목록은 D.s. 받은 칸은 SD에 모은다
-  const KT = new Map(), ST = new Set(), SD = { t: {}, m: {}, p: {} };
+  const KT = new Map(), ST = new Set(), SD = { t: {}, m: {}, p: {}, h: {} };
   const near = (L, S, px, pz) => {
     const o = []; if (!L) return o;
     for (let i = 0; i < L.length; i += 2) { const gx = L[i], gz = L[i + 1], cx = Math.max(gx * S, Math.min(px, gx * S + S)), cz = Math.max(gz * S, Math.min(pz, gz * S + S)); if ((cx - px) ** 2 + (cz - pz) ** 2 < R * R) o.push(gx + '_' + gz); }
@@ -256,6 +256,25 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
         }
       }
     }
+    // 선로 위 역 건물(선상역사, scripts/build-rail-station-houses.mjs): 청크에서 숨긴 건물을 선로 위 바닥판(밑 = 선로 + 7.8 m, 추정)부터 지붕까지 띄우고 기둥으로 받친다.
+    // 밑면(아래를 보는 면, 되비춤 셰이더), 옆벽은 아래 띠 콘크리트 + 유리 띠 + 위 난간, 지붕. 같은 메시라 그리기 호출은 늘지 않는다
+    for (let gx = gx0p; gx <= gx1p; gx++) for (let gz = gz0p; gz <= gz1p; gz++) for (const a of SD.h[gx + ',' + gz] || []) house(...a);
+    function house(pp, tri, d10, t10, cols, g10) {
+      const n = pp.length / 2, X = i => pp[i * 2] / 10, Z = i => pp[i * 2 + 1] / 10, Yd = d10 / 10, Yt = t10 / 10;
+      if ((X(0) - px) ** 2 + (Z(0) - pz) ** 2 > R * R) return;
+      const tri3 = (ia, ib, ic, y, ny, col) => { const o = P.length / 3; for (const i of [ia, ib, ic]) { P.push(X(i), y, Z(i)); N.push(0, ny, 0); C.push(col[0] * 255, col[1] * 255, col[2] * 255); A.push(0, 9); } I.push(o, o + 1, o + 2); };
+      for (let t = 0; t < tri.length; t += 3) { tri3(tri[t], tri[t + 2], tri[t + 1], Yd, -1, C_CON2); tri3(tri[t], tri[t + 1], tri[t + 2], Yt, 1, C_ROOF); }
+      const b1 = Math.min(Yd + 1.2, Yt), b2 = Math.max(b1, Yt - .9);
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, a = [X(i), 0, Z(i)], b = [X(j), 0, Z(j)], w = (y0, y1, c) => quad([a[0], y0, a[2]], [b[0], y0, b[2]], [b[0], y1, b[2]], [a[0], y1, a[2]], c);
+        w(Yd, b1, C_CON); w(b1, b2, C_GLS); w(b2, Yt, C_CON);
+      }
+      const g0 = g10 / 10;
+      for (let k = 0; k < cols.length; k += 2) {
+        const x = cols[k] / 10, z = cols[k + 1] / 10, y0 = gnd(x, z, g0) - .3, c = [[x - .45, z - .45], [x + .45, z - .45], [x + .45, z + .45], [x - .45, z + .45]];
+        for (let e = 0; e < 4; e++) { const u = c[e], v = c[(e + 1) % 4]; quad([u[0], y0, u[1]], [v[0], y0, v[1]], [v[0], Yd, v[1]], [u[0], Yd, u[1]], C_CON2); }
+      }
+    }
     // 서울 밖 승강장: 높이 = 가까운 선로 + 1.6 m
     for (const k of ktiles(px, pz)) for (const [pp, tri, em, cov] of KT.get(k)?.p || []) {
       if ((pp[0] / 10 - px) ** 2 + (pp[1] / 10 - pz) ** 2 > R * R) continue;
@@ -319,7 +338,7 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
       if (KT.size > kt.length + 2) for (const t of KT.keys()) if (!kt.includes(t)) KT.delete(t);
       for (const t of near(D.s, 4000, px, pz)) if (!ST.has(t)) {
         ST.add(t);
-        fetch(new URL(`rail/s_${t}.json`, document.baseURI)).then(r => r.ok ? r.json() : null).then(j => { if (j) { for (const f of ['t', 'm', 'p']) Object.assign(SD[f], j[f]); dirty = 1; kick(); } }, () => ST.delete(t));
+        fetch(new URL(`rail/s_${t}.json`, document.baseURI)).then(r => r.ok ? r.json() : null).then(j => { if (j) { for (const f of ['t', 'm', 'p', 'h']) Object.assign(SD[f], j[f]); dirty = 1; kick(); } }, () => ST.delete(t));
       }
       const k = Math.round(px / 250) + ',' + Math.round(pz / 250), now = performance.now();
       if (k != key) { key = k; gen = buildGen(px, pz); lastProbe = now; kick(); return; }
