@@ -1,0 +1,89 @@
+// 지방 간선 가로수 수종을 지역마다 다르게(추정, estimated: 전국 가로수 수종 자료가 저장소에 없음). 기존 가로수 체계(streamer 가로수 풀 gink/zelk/pine, 같은 재질,DC +0) 그대로
+// 지금: 서울 청크는 서울시 가로수 격자(은행 0, 활엽 1, 침엽 2), 지방 시가지 청크(건물 25동 넘음)는 추정(-1) → 길 첫 점 해시로 은행 42% / 느티 58%, 전국 같음, 바닷가 소나무 없음
+// 바꿈: streamer 가로수 배치 함수(sidewalk-props-placement placeBoulevardTrees, bus-stops가 setTreePlacer로 넣음)를 감싸 결과 중 지방 청크(manifest에 없는 청크) 나무의
+//   수종(k: 0 은행, 1 활엽(느티,벚,이팝,양버즘 자리), 2 침엽(해송,메타세쿼이아 자리))과 높이만 바꿈. 자리,수,간격,피하기 규칙은 그대로
+// 수종: 길(가장 가까운 간선 c ≤ 3 길, 첫 점) 하나는 한 수종(가로수 줄은 길마다 같음), 길 가운데 점의 시도(가장 가까운 시군구 중심 korea.regions) 비율 표 + 시군구 덮어쓰기
+//   바닷가: 길 가운데 점에서 개관 바다 칸(korea.macroCoverAt 3, 2 km 칸, 0 / 1.25 / 2.5 km 8방향)이 있고 지형 타일 물 칸(배치 인자 coverAt 3, 0.3 / 0.6 km 8방향)도 있으면
+//     침엽 비율을 0.55 이상으로(해송 줄), 나머지는 비율대로 줄임(개관만으론 해변 띠가 육지 칸, 지형 물만으론 강변도 들어감)
+//   높이: 침엽 7.5 + r × 2.2, 그 밖 8.8 + r × 2.2(r = 원래 높이에서 되찾은 같은 해시, 서울 격자 침엽 높이와 같은 식)
+// 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o). 메시 없음(항목 = 바꾼 나무 수 기록용 빈 목록)
+export function make(L) {
+  const { hash } = L;
+  const { hypot: Mhypot, floor: Mfloor, max: Mmax } = Math;
+  // 시도 비율 [은행, 활엽, 침엽], 추정(일반 지식: 대구 이팝,느티, 광주,전주 은행, 대전,청주 양버즘, 진해,경주 벚, 제주 상록 활엽, 강원 해안 해송)
+  const SIDO = {
+    경기: [0.45, 0.55, 0], 인천: [0.4, 0.55, 0.05], 강원: [0.3, 0.5, 0.2], 대전: [0.35, 0.65, 0], 세종: [0.3, 0.7, 0], 충남: [0.4, 0.6, 0], 충북: [0.4, 0.6, 0],
+    광주: [0.55, 0.45, 0], 전북: [0.45, 0.55, 0], 전남: [0.35, 0.55, 0.1], 대구: [0.45, 0.55, 0], 경북: [0.4, 0.6, 0], 울산: [0.45, 0.5, 0.05], 부산: [0.3, 0.6, 0.1],
+    경남: [0.3, 0.65, 0.05], 제주: [0.05, 0.75, 0.2],
+  };
+  // 시군구 덮어쓰기(추정): 담양 메타세쿼이아 길, 전주 은행, 경주 벚, 창원(진해) 벚
+  const SGG = { 담양군: [0.1, 0.3, 0.6], 전주시: [0.65, 0.35, 0], 경주시: [0.2, 0.8, 0], 창원시: [0.2, 0.75, 0.05] };
+  const DEF = [0.42, 0.58, 0];
+  const COAST_P = 0.55;
+  const ring8 = (R, out = []) => { for (const r of R) for (let i = 0; i < 8; i++) out.push([Math.cos(i * Math.PI / 4) * r, Math.sin(i * Math.PI / 4) * r]); return out; };
+  const MAC = ring8([1250, 2500], [[0, 0]]), FINE = ring8([300, 600], [[0, 0]]);
+  const isKr = (manifest, x, z) => !!manifest?.chunks && !manifest.chunks[Mfloor(x / 500) + ',' + Mfloor(z / 500)];
+  const regionOf = (regions, x, z) => { let best = null, bd = Infinity; for (const r of regions || []) { const d = Mhypot(x - r.x, z - r.z); if (d < bd) { bd = d; best = r; } } return best; };
+  const coastal = (macroCoverAt, coverAt, x, z) => !!macroCoverAt && !!coverAt && MAC.some(([a, b]) => macroCoverAt(x + a, z + b) === 3) && FINE.some(([a, b]) => coverAt(x + a, z + b) === 3);
+  // 비율 [g, b, p] → 바닷가 덮어쓰기
+  const ratios = (reg, coast) => {
+    let r = (reg && (SGG[reg.sigungu] || SIDO[reg.sido])) || DEF;
+    if (coast && r[2] < COAST_P) { const k = (1 - COAST_P) / Mmax(1e-9, r[0] + r[1]); r = [r[0] * k, r[1] * k, COAST_P]; }
+    return r;
+  };
+  const pick = (r, u) => (u < r[0] ? 0 : u < r[0] + r[1] ? 1 : 2);
+  // 길 하나의 수종: 가운데 점의 지역,바닷가, 첫 점 해시(같은 길 = 같은 수종)
+  const speciesOf = (road, ctx) => {
+    const P = road.pts, m = P[P.length >> 1], reg = regionOf(ctx.regions, m[0], m[1]), coast = coastal(ctx.macroCoverAt, ctx.coverAt, m[0], m[1]);
+    return { k: pick(ratios(reg, coast), hash(P[0][0] * 1.37 + 11, P[0][1] * 0.73 - 5)), reg, coast };
+  };
+  const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz, t = l2 ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)) : 0; return Mhypot(x - ax - dx * t, z - az - dz * t); };
+  // list: 가로수 배치 결과 [{ x, y, z, c, k, h, rot }], args.roads: 배치에 쓴 길. 반환: 새 목록(지방 나무만 새 항목), remap.last = { kr, changed, roads, coast }
+  function remap(list, args, ctx) {
+    const st = { kr: 0, changed: 0, roads: 0, coast: 0 }, art = (args.roads || []).filter(r => !r.bridge && r.c >= 1 && r.c <= 3 && r.pts?.length > 1), memo = new Map();
+    remap.last = st;
+    const out = list.map(t => {
+      if (!isKr(ctx.manifest, t.x, t.z)) return t;
+      st.kr++;
+      let best = null, bd = Infinity;
+      for (const r of art) {
+        if (r.c !== t.c) continue;
+        for (let i = 1; i < r.pts.length; i++) { const d = segD(t.x, t.z, r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1]) - r.w / 2; if (d < bd) { bd = d; best = r; } }
+      }
+      if (!best || bd > 8) return t;
+      let sp = memo.get(best);
+      if (!sp) { memo.set(best, sp = speciesOf(best, { ...ctx, coverAt: args.coverAt })); st.roads++; if (sp.coast) st.coast++; }
+      const r0 = t.h - (t.k === 2 ? 7.5 : 8.8), h = (sp.k === 2 ? 7.5 : 8.8) + r0;
+      if (sp.k === t.k && h === t.h) return t;
+      st.changed++;
+      return { ...t, k: sp.k, h };
+    });
+    return out;
+  }
+  // 배치 함수 감싸기(생성기 판 steps도). wrapped = 원래 함수
+  const wrap = (orig, ctx) => {
+    const w = args => remap(orig(args), args, ctx);
+    w.steps = function* (args) { const list = orig.steps ? yield* orig.steps(args) : orig(args); return remap(list, args, ctx); };
+    w.wrapped = orig;
+    return w;
+  };
+  const create = o => {
+    const st = o.streamer;
+    let w = null, dead = false;
+    const ctx = { manifest: o.manifest, get regions() { return st?.korea?.regions || []; }, macroCoverAt: (x, z) => st?.korea?.macroCoverAt?.(x, z) };
+    // bus-stops가 나중에 다시 넣어도 다음 update에서 다시 감쌈
+    const install = () => {
+      const cur = st?.treePlacer;
+      if (dead || !cur || cur === w || !st.setTreePlacer) return;
+      w = wrap(cur.wrapped || cur, ctx);
+      st.setTreePlacer(w);
+    };
+    install();
+    return {
+      items: [], busy: false, get wrapper() { return w; },
+      update() { install(); },
+      dispose() { dead = true; if (w && st?.treePlacer === w) st.setTreePlacer(w.wrapped); },
+    };
+  };
+  return { SIDO, SGG, ratios, regionOf, coastal, speciesOf, remap, wrap, create };
+}
