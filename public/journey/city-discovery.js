@@ -14,6 +14,8 @@ import { MARKET_DATA } from './market-data.js';
 import { createSouvenirs } from './souvenir.js';
 import { createTransitPass, GOAL as PASS_GOAL } from './transit-pass.js';
 import { QUIZ_DATA } from './quiz-data.js';
+import { VIEW_DATA } from './view-data.js';
+import { createViewCore } from './view-core.js';
 import { createQuizCore, createQuizLog } from './quiz-core.js';
 import { FEST_DATA } from './festival-data.js';
 import { createFestivalCore, kstNow, DECO_R as F_DECO_R, DROP_R as F_DROP_R } from './festival-core.js';
@@ -26,7 +28,7 @@ const SEP = '<span>, </span>';
 const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
 
 // 보상(퀘스트 XP, 원): 새 도장마다 한 번. 25구 첫 방문(150 XP, 1,000원)과 비슷한 크기
-export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000], pass: [40, 400], passAll: [300, 3000], quiz: [30, 300] };
+export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000], pass: [40, 400], passAll: [300, 3000], quiz: [30, 300], view: [50, 500], viewAll: [300, 3000] };
 const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
 
 export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
@@ -279,7 +281,7 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
       go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
     };
   }
-  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); checkTrip(p.x, p.z); checkMarket(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); checkTrip(p.x, p.z); checkMarket(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -505,7 +507,52 @@ body.mb-touch #city-quiz .qz-h{display:none}`;
       btns: off ? [['🧠 퀴즈 다시 켜기', () => { delete core.saved.quizOff; save(); toast?.('🧠 도시 퀴즈를 다시 켰어요'); }]] : [],
     };
   }
-  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  // 정상 전망(view-core.js): 산 정상(아틀라스)과 언덕 위 사진 명소 가까이 걸어 올라 지형으로 확인한 높은 곳에 서면 화면 가운데 아래에 작은 안내
+  // (돌아가는 화살표, 둘러본 정도, 도심 방향 ◀ ▶). 플레이어가 직접 3/4 바퀴 둘러보면 도장. 카메라는 움직이지 않음(st.camYaw 를 읽기만)
+  const view = createViewCore(VIEW_DATA, toXZ, core.saved);
+  const vcss = D.createElement('style');
+  vcss.textContent = `#view-hint{position:fixed;left:50%;top:62%;transform:translate(-50%,6px);z-index:39;pointer-events:none;padding:8px 14px;border-radius:12px;background:rgba(10,16,28,.72);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:13px;line-height:1.5;text-align:center;opacity:0;transition:opacity .4s,transform .4s}
+#view-hint.on{opacity:1;transform:translate(-50%,0)}
+#view-hint .vh-a{display:inline-block;font-size:20px;animation:vh-spin 4s linear infinite}
+@keyframes vh-spin{to{transform:rotate(-360deg)}}
+#view-hint .vh-d{font-size:12px;opacity:.85}
+body.photo-mode #view-hint{display:none}`;
+  D.head.appendChild(vcss);
+  const vel = Object.assign(D.createElement('div'), { id: 'view-hint' });
+  D.body.appendChild(vel);
+  const CITY_XZ = CITY_DATA.cities.map(c => { const [x, z] = toXZ(c.lat, c.lon); return { name: c.name, x, z }; });
+  const nearCity = (x, z) => CITY_XZ.reduce((b, c) => (Math.hypot(c.x - x, c.z - z) < Math.hypot(b.x - x, b.z - z) ? c : b));
+  let vAt = null;
+  function checkView(x, z, now = Date.now()) {
+    const st = G?.st, walk = !!st && st.mode === 'walk' && st.onGround !== false && !G?.traffic?.()?.riding;
+    let ev;
+    try { ev = view.step({ x, z, walk, camYaw: st?.camYaw }, G?.heightAt, now); } catch { ev = { at: null }; }
+    const R = REWARD;
+    if (ev.at) {
+      if (vAt !== ev.at) { vAt = ev.at; toast?.(`🏔️ ${ev.at.name}: 높은 곳이에요. 마우스로 천천히 한 바퀴 둘러보면 전망 도장`); }
+      const c = nearCity(x, z), r = view.rel(x, z, c.x, c.z, st?.camYaw ?? 0), dir = Math.abs(r) < 0.35 ? '▲' : r > 0 ? '◀' : '▶';
+      vel.innerHTML = `<span class="vh-a">⟲</span> 둘러보기 ${Math.round(ev.turned * 100)}%<div class="vh-d">${dir} <span>${c.name}</span> 도심 방향</div>`;
+      vel.classList.add('on');
+    } else { vAt = null; vel.classList.remove('on'); }
+    if (ev.stamped) {
+      const { got, n } = view.progress();
+      toast?.(`🏔️ 전망 도장: ${ev.stamped.name} (${got}/${n}) +${R.view[0]} XP`);
+      if (ev.complete) setTimeout(() => toast?.(`🏆 정상 전망 ${n}곳 모두! +${R.viewAll[0]} XP, ${R.viewAll[1].toLocaleString()}원`), 2400);
+      try { reward?.(R.view[0] + (ev.complete ? R.viewAll[0] : 0), R.view[1] + (ev.complete ? R.viewAll[1] : 0)); } catch {}
+      save();
+    }
+    return ev;
+  }
+  // 퀘스트 창 '전국 도시' 탭: 정상 전망 카드, '다음 전망 지점으로'(위치는 추정이라 도착 뒤 걸어서 꼭대기로)
+  function viewCard(x, z) {
+    const { got, n } = view.progress(), nx = view.next(x, z);
+    return {
+      got: got === n, title: `${got === n ? '🏆' : '🏔️'} 정상 전망 (${got}/${n})`,
+      desc: view.views.map(v => `${view.saved[v.id] ? '✅' : '⬜'} <span>${v.name}</span>`).join(SEP) + '<br>높은 곳에 걸어 올라 마우스로 한 바퀴 둘러보면 도장',
+      go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
+    };
+  }
+  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
