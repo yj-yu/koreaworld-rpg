@@ -1080,6 +1080,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
 
   function chooseNextEdge(ag, cur, ok) {
+    // [BLDG-B] regional bus: next edge of its estimated route (planRegionalBuses e.nbs), so it calls at the route's stops in order
+    if (ag.isBus && cur.nbs) { if (!(ag.krt in cur.nbs)) ag.krt = cur.rt; const nx = cur.nbs[ag.krt]; if (nx && !nx.dead && (!ok || ok(nx))) return nx; }
     const m = ag.motion, n = cur.pts.length, ex = cur.pts[n - 2], ez = cur.pts[n - 1], ey = cur.ys ? cur.ys[cur.ys.length - 1] : m[5];
     let best = null, bs = -Infinity;
     const tryC = (c, maxD, minDot, cy, maxDy) => {
@@ -1399,7 +1401,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     let sp = ag.pursuit ? 23 : ag.sr ? 17 : ag.maxSpeed;
     if (ag.isBus && e.stopS > 0 && m[3] <= 0) {
       const s = e.stopS - m[0];
-      if (s >= 0 && s < 18) { if (s < 1.8) { m[2] = 3; m[3] = 28; m[1] = sp = 0; if (ag === ridingAgent) onToast?.(fmt(T.stop, { stop: e.sn, no: ag.lineNo })); } else sp = Mmin(sp, Mmax(2.5, s * 0.6)); }
+      if (s >= 0 && s < 18) { if (s < 1.8) { m[2] = e.kr && RX ? RX.busDwell(ag, e) : 3; m[3] = e.kr ? m[2] + 4 : 28; m[1] = sp = 0; if (ag === ridingAgent) onToast?.(fmt(T.stop, { stop: e.sn, no: ag.lineNo })); } else sp = Mmin(sp, Mmax(2.5, s * 0.6)); }
     }
     // 교차로 회전: 다음 간선을 미리 골라 꺾이는 각도만큼 진입 전에 줄인다(직진 18, 직각 5m/s).
     const rem = e.L - m[0], hl = ag.len * 0.5, v = m[1];
@@ -1732,6 +1734,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (ag === ridingAgent && st) { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; st.vy = 0; st.onGround = true; }
     }
     for (const im of meshList) if (im.sigU) im.sigU = 0, im.geometry.attributes.aSig.needsUpdate = true;
+    // [BLDG-B] regional buses at a stop: kerb-side doorways (traffic-ext/regional.js busDoors)
+    RX?.busDoors(THREE, scene, krN ? agents : null);
     // 수배: 추격 순찰차가 가까우면 냉각이 멈추고, 플레이어가 거의 멈춘 채 붙잡히면 체포
     wanted.tick(dt, chaseD < 120);
     breakables.update(dt, px, pz);
