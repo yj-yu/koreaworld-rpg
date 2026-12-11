@@ -2,12 +2,17 @@
   "id": "buan-naesosa-pagoda",
   "kind": "landmark",
   "name": "Three-story Stone Pagoda of Naesosa Temple (부안 내소사 삼층석탑)",
-  "files": ["models/heroes/buan-naesosa-pagoda.glb"],
+  "files": [
+    "models/heroes/buan-naesosa-pagoda.glb"
+  ],
   "license": "CC0-1.0",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [126.587016659127, 35.6174731758099],
-  "notes": "Original Blender geometry for the pagoda in Daeungbojeon courtyard, 243 Naesosa-ro, Jinseo-myeon, Buan. The provisional WGS84 lon/lat origin is the pagoda's KHS lookup pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113501240000). The mirrored Korea National Park Service inventory reports 3.46 m total height and 1.43 m lower-pedestal width (https://gmt.purpleo.kr/article/116). Transverse width, individual courses, groove proportions and weathering are estimates. Buan County identifies the courtyard setting and paired rounded finial stones (https://www.buan.go.kr/tour/board/view.buan?boardId=BBS_0000242&dataSid=246532&menuCd=DOM_000000210002008000). The Academy of Korean Studies describes three roof corbel courses and a drip groove (https://encykorea.aks.ac.kr/Article/E0012490). The county counts four supports, so the counting convention and exact underside section remain unresolved. The 31 January 2024 photographs support the tall first body, sharp reduction above it, worn eaves and paired crown (https://dapsa.kr/blog/?p=127000). The two Blender renders of the reimported GLB check the silhouette and soffits. Eighteen ray samples verify the stepped supports and recessed underside grooves. Meters, +Y up, ground at Y=0, local +Z toward the public courtyard approach. Exact base center, face bearing and contact grade remain pending. Unplaced. See audit/regional-landmarks/buan-naesosa-pagoda.md."
+  "origin": [
+    126.587016659127,
+    35.6174731758099
+  ],
+  "notes": "Original Blender geometry for the pagoda in Daeungbojeon courtyard, 243 Naesosa-ro, Jinseo-myeon, Buan. The provisional WGS84 lon/lat origin is the pagoda's KHS lookup pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113501240000). The mirrored Korea National Park Service inventory reports 3.46 m total height and 1.43 m lower-pedestal width (https://gmt.purpleo.kr/article/116). Transverse width, individual courses, groove proportions and weathering are estimates. Buan County identifies the courtyard setting and paired rounded finial stones (https://www.buan.go.kr/tour/board/view.buan?boardId=BBS_0000242&dataSid=246532&menuCd=DOM_000000210002008000). The Academy of Korean Studies describes three roof corbel courses and a drip groove (https://encykorea.aks.ac.kr/Article/E0012490). The county counts four supports, so the counting convention and exact underside section remain unresolved. The 31 January 2024 photographs support the tall first body, sharp reduction above it, worn eaves and paired crown (https://dapsa.kr/blog/?p=127000). The rim revision models the worn center of the uppermost fascia from the low, side and reverse photographs. The 28 mm maximum center loss is a visual estimate. Blender before and after views check the silhouette and soffits. Eight sampled rim vertices verify the export, and 18 rays check the stepped supports and recessed underside grooves. Groove continuity at the corners remains unresolved. Meters, +Y up, ground at Y=0, local +Z toward the public courtyard approach. Exact base center, face bearing and contact grade remain pending. Unplaced. See audit/regional-landmarks/buan-naesosa-pagoda.md."
 }
