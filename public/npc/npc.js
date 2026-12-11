@@ -8,6 +8,7 @@ import {
   getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt, getDistrictCrowdWeights, stepTrack,
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
+import { weekday } from '../traffic-ext/nightlife.js';
 
 const { hypot: hy, min, max, sin, cos, atan2, abs, round, floor, sqrt } = Math;
 // 병합 NPC 메시: 다른 아키타입 정점은 셰이더 첫머리에서 클립 밖 한 점으로 보내고 반환(면적 0 → 래스터 없음, 본 텍스처 조회 생략)
@@ -294,13 +295,14 @@ export function createNpcManager(
 
   function refreshActive(px, pz, tod, wMode) {
     if (!ready || disposed) return;
-    const h = effH(), wKey = effW(wMode), key = `${wKey}:${~~(h * 2)}:${sim?.gen | 0}`, tx0 = floor(px / CS), tz0 = floor(pz / CS), dpOf = a => d2(a.x, a.z, px, pz);
+    // [BLDG-B] the weekday is in the key: Friday and Saturday nights lift the regional downtown crowd (traffic-ext/nightlife.js)
+    const h = effH(), wKey = effW(wMode), key = `${wKey}:${~~(h * 2)}:${sim?.gen | 0}:${weekday()}`, tx0 = floor(px / CS), tz0 = floor(pz / CS), dpOf = a => d2(a.x, a.z, px, pz);
     if (d2(px, pz, lastPX, lastPZ) > 220 || key !== lastKey) { warmed = false; if (key !== lastKey) { liveAct.clear(); liveCr.clear(); } }
     const [cLat, cLon] = toLL(px, pz, 6), dGu = detectDistrict?.(cLat, cLon)?.name, krR = !dGu && streamer.korea?.detectRegion?.(cLat, cLon);
     // [BLDG-B] regional citizens by hour and five-day market crowds (npc/regional-crowd.js): rc.f scales the walking crowd, rc.cap the
     // people in view; the sidewalk zone weights and the chunk capacity are read at the curve's peak hour (12.5, as Seoul at lunch) and
     // rc.f (<= 1, 1 at the peak) scales them down at other hours, so the hour shape comes from rc alone
-    const rc = krR ? regCrowd()?.at(px, pz, h, new Date(Date.now() + 9 * 36e5).getUTCDate()) : null, fh = rc ? 12.5 : h;
+    const rc = krR ? regCrowd()?.at(px, pz, h, new Date(Date.now() + 9 * 36e5).getUTCDate(), weekday()) : null, fh = rc ? 12.5 : h;
     // regional crowd size from the building capacity of the chunk (public/korea/cp_*.bin), read at the same peak hour
     if (rc) n3((dx, dz) => regCap?.need(tx0 + dx, tz0 + dz));
     curGu = krR ? krR.sigungu : poolFor(px, pz, dGu)[0];
@@ -425,7 +427,7 @@ export function createNpcManager(
     cands.sort((a, b) => (!!b.l - !!a.l) || (a.d - b.d)); lastCands = cands.length;
     const keptCr = new Set();
     const crMax0 = CROWD_MAX + (pl?.mul(px, pz, h, wkEnd) > 1.5 ? 18 : 0), crMax = rc ? rc.cap(crMax0) : crMax0;
-    lastRc = rc && { h, f: rc.f, cap: crMax, market: rc.market };
+    lastRc = rc && { h, f: rc.f, cap: crMax, market: rc.market, night: rc.night, nightW: rc.nightW };
     for (let i = 0; i < cands.length && cr.length < crMax; i++) {
       const it = cands[i];
       if (it.l) { placed.push([it.l.x, it.l.z]); cr.push(it.l); keptCr.add(it.l._cid); continue; }

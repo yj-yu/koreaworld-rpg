@@ -1,3 +1,4 @@
+import { createNightlife, NIGHT_TAXI, NIGHT_RANK } from './nightlife.js';
 // Regional (non-Seoul) street graph helpers for src/traffic/index.js, outside the main bundle (totalJS budget): the traffic manager loads this
 // module next to seoul-signals.bin (readySignals waits for both) and regional graphs wait for it. Self-contained (no imports from src).
 // [BLDG-B] 2026-12-11: noderizeWays (regional ways joined at crossings and T junctions), planRegionalBuses (estimated routes through stops).
@@ -303,7 +304,7 @@ export function createTaxiRanks() {
     // stations and clock: ctx.ktx / ctx.pnow in tests, else the scene's (ktx-stations.js stamps arrivals with performance.now() s)
     const kxS = ctx.ktx ? ctx.ktx() : globalThis.__game?.scene?.userData?.kxS, pn = ctx.pnow ? ctx.pnow() : performance.now() / 1e3;
     for (const r of ranks) {
-      const S = state.get(r.key), H = slots[r.mem[0]], T0 = slots[r.mem.at(-1)], B = kxS?.length ? rankBoost(H.x, H.z, kxS, pn) : 0;
+      const S = state.get(r.key), H = slots[r.mem[0]], T0 = slots[r.mem.at(-1)], B = Math.max(kxS?.length ? rankBoost(H.x, H.z, kxS, pn) : 0, NIGHT_RANK * nightAt(H.x, H.z).w);
       if (!S.next) S.next = now + 20 + rh(H.x, H.z) * 50;
       // a train just came in: a long wait for the next fare is cut short
       if (B > 0 && S.ph === 0 && S.next > now + rankGap(B, 1)) S.next = now + rankGap(B, rh(H.x + now, H.z));
@@ -360,6 +361,16 @@ export const RUSH_SHARE = [1.8, 1.2, 0.9, 0.8, 1.0, 1.8, 3.6, 6.0, 7.0, 5.9, 5.3
 // the hour each lighting preset stands for (as public/data/npc/life.json th: citizens use the same hours)
 export const TOD_HOUR = { morning: 8.3, noon: 12.5, sunset: 18.4, night: 20.2 };
 const RUSH_MAX = Math.max(...RUSH_SHARE);
+// [BLDG-B] Friday and Saturday nights in the regional downtowns (nightlife.js): every taxi agent runs there (the traffic's taxi
+// share is max(rushDensity, NIGHT_TAXI x night weight) at the player), and taxi ranks there take fares faster (as after a KTX train,
+// boost NIGHT_RANK x weight). nightTaxi(x, z, h, origin) is called each frame by src/traffic/index.js and keeps the hour for the ranks.
+let NL = null, NO = null, nightH = NaN;
+export const nightAt = (x, z) => (NL ? NL.at(x, z, nightH) : { w: 0, name: null });
+export function nightTaxi(x, z, h, O) {
+  if (NO !== O) { NO = O; NL = createNightlife((la, lo) => [(lo - O.lon) * O.kx, (O.lat - la) * O.kz]); }
+  nightH = h;
+  return NIGHT_TAXI * NL.at(x, z, h).w;
+}
 export function rushDensity(h) {
   if (!Number.isFinite(h)) return 1;
   const t = (((h - 0.5) % 24) + 24) % 24, i = Mfloor(t), f = t - i;
