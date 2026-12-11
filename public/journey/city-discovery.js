@@ -42,6 +42,8 @@ import { buildTours, createTourCore, REACH_M as TOUR_REACH_M } from './tour-core
 import { createTasting, TASTE_R, TASTE_REWARD } from './taste-core.js';
 import { scenicSpots, frame as sceneFrame, clearShot, createAlbum, SCENE_R, SCENE_REWARD } from './scenic-core.js';
 import { createQuizCore, createQuizLog, N_OPT as QUIZ_N } from './quiz-core.js';
+import { MAP_DATA } from './map-data.js';
+import { CATS as MAP_CATS, LEVEL_FILL, collect as mapCollect, mapPaths, mapSvg, level as mapLevel } from './progress-map-core.js';
 import { KEYS as GUIDE_KEYS, keyIs, quizPick, buildGuide, sectionHtml } from './guide-core.js';
 import { FEST_DATA } from './festival-data.js';
 import { createFestivalCore, kstNow, DECO_R as F_DECO_R, DROP_R as F_DROP_R } from './festival-core.js';
@@ -914,6 +916,31 @@ body.photo-mode #view-hint{display:none}`;
       btns: nx ? [['😋 다음 맛보기로', () => { teleport?.(nx.x, nx.z, nx.name); }]] : [],
     };
   }
+  // 수집 지도(J 창 🗺️ 수집 지도 탭): 시도마다 도시 도장, 명소, 사진 명소, 맛보기를 세어 도식 지도에 칠함. sel 은 고른 시도 차례(MAP_DATA.provs), -1 이면 없음
+  let mapPathsC = null;
+  function mapView(sel = -1) {
+    const provs = MAP_DATA.provs;
+    const st = mapCollect(provs, { cities: core.cities, saved: core.saved, scenic, albumHas: id => album.has(id), taste: tasting.spots, tasteSaved: tasting.saved });
+    mapPathsC ||= mapPaths(MAP_DATA);
+    let got = 0, n = 0; for (const p of provs) { got += st[p].got; n += st[p].n; }
+    const started = provs.filter(p => st[p].got).length, k = sel >= 0 && sel < provs.length ? sel : -1;
+    const sw = L => `<i style="display:inline-block;width:10px;height:10px;border-radius:2px;margin:0 3px 0 6px;vertical-align:-1px;background:${LEVEL_FILL[L]}" aria-hidden="true"></i>`;
+    const legend = `${sw(0)}<span>아직 없음</span>${sw(2)}<span>조금 모음</span>${sw(4)}<span>모두 모음</span>`;
+    const list = provs.map((p, i) => ({ k: i, name: p, got: st[p].got, n: st[p].n, level: mapLevel(st[p].got, st[p].n), label: `🗺️ ${p} ${st[p].got}/${st[p].n}` }));
+    let detail = null;
+    if (k >= 0) {
+      const p = provs[k], s = st[p];
+      const body = s.n ? MAP_CATS.filter(c => s[c.key].length).map(c => `${c.icon} <span>${c.name}</span> ${s[c.key].filter(e => e.got).length}/${s[c.key].length}<br>`
+        + s[c.key].map(e => `${e.got ? '✅' : '⬜'} <span>${e.name}</span>`).join(SEP)).join('<br>')
+        : '<span>이 지도에 모을 것이 없는 곳이에요 (서울 25구는 퀘스트 도감에서 모아요)</span>';
+      detail = { got: s.n > 0 && s.got === s.n, title: `${s.n && s.got === s.n ? '🏆' : '🗺️'} ${p} 수집 (${s.got}/${s.n})`, desc: body };
+    }
+    return {
+      got: n > 0 && got === n, title: `🗺️ 수집 지도 (${got}/${n})`,
+      desc: mapSvg(MAP_DATA, st, k, mapPathsC, `수집 지도: ${started}개 시도에서 모음 (${got}/${n})`) + legend + '<br><span>지도나 아래 단추에서 시도를 고르면 그곳 목록이 보여요</span>',
+      provs: list, detail, stats: st,
+    };
+  }
   function viewCard(x, z) {
     const { got, n } = view.progress(), nx = view.next(x, z);
     return {
@@ -1332,7 +1359,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

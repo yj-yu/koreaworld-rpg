@@ -70,7 +70,7 @@ function* pairs(L) { if (L) for (let i = 0; i < L.length; i += 2) yield [L[i], L
 // 10 stops, at least 2). Each route runs as a loop: the shortest directed path from stop to stop, then back to the first, so buses never
 // dead-end. Path cost prefers collectors and arterials (class 4 costs 1.6x). At most 12 routes (the bus pool), the most-stopped numbered
 // routes first. Everything here is estimated (no real route order or operator).
-// Returns { routes: [{ no, name, est, n }], stops, edges } and sets e.b, e.stopS, e.sn, e.rt, e.nbs on the regional edges (ids >= e0).
+// Returns { routes: [{ no, name, est, n, seq, loop }], stops, edges } and sets e.b, e.stopS, e.sn, e.rt, e.nbs on the regional edges (ids >= e0).
 export function planRegionalBuses(graph, e0, xs) {
   const { edges, nodes, edgeBuckets } = graph, routes = [], snap = new Map(), out = { routes, stops: 0, edges: 0 };
   for (let i = e0; i < edges.length; i++) { const e = edges[i]; e.b = false; e.stopS = -1; e.sn = ''; e.rt = -1; e.nbs = null; }
@@ -80,7 +80,8 @@ export function planRegionalBuses(graph, e0, xs) {
     let be = null, bd = 400, bs = 0;
     eachNear(edgeBuckets, Mfloor(st.x / 250), Mfloor(st.z / 250), eid => {
       const e = edges[eid], P = e.pts;
-      if (eid < e0 || e.dead || e.L < 30) return;
+      // edges from 25 m (was 30 m): the stop point needs 18 m before it and 7 m after it
+      if (eid < e0 || e.dead || e.L < 25) return;
       for (let j = 0; j + 3 < P.length; j += 2) {
         const p = segProj(st.x, st.z, P[j], P[j + 1], P[j + 2], P[j + 3]), dx = P[j + 2] - P[j], dz = P[j + 3] - P[j + 1];
         if (p[3] < bd && p[3] < (e.w / 2 + 9) ** 2 && (st.x - P[j]) * -dz + (st.z - P[j + 1]) * dx > 0) { bd = p[3]; be = e; bs = e.cumLen[j >> 1] + p[0] * Msqrt(p[4]); }
@@ -88,7 +89,10 @@ export function planRegionalBuses(graph, e0, xs) {
     });
     if (!be || snap.has(be.id)) continue;
     snap.set(be.id, 1);
-    be.stopS = Mmax(18, Mmin(be.L - 30, Mmax(30, bs))); be.sn = st.name || '정류소';
+    // stop point: the stop's own place along the edge, kept 18 m from the edge start (the bus fits behind it, slowing in) and 7 m from its
+    // end (its front short of the junction ahead). It was clamped to 30 m from either end, so on 50 to 110 m edges the bus stood 19 to 42 m
+    // off the shelter (tests/korea-bus-shelters.mjs).
+    be.stopS = Mmax(18, Mmin(be.L - 7, bs)); be.sn = st.name || '정류소';
     S.push({ e: be, x: st.x, z: st.z, name: be.sn, r: st.routes ? String(st.routes).split(';').filter(Boolean) : [] });
   }
   out.stops = S.length;
@@ -120,14 +124,18 @@ export function planRegionalBuses(graph, e0, xs) {
     // close the loop on the first kept stop the last one reaches (a lasso when the first stops lie on a one-way lead-in: Jeonju lost 6
     // stops when the loop had to close on stop 1)
     let back = null;
-    for (let j = 0; j < keep.length - 1 && !(back = path(keep.at(-1).e, keep[j].e)); j++);
+    let j = 0;
+    for (; j < keep.length - 1 && !(back = path(keep.at(-1).e, keep[j].e)); j++);
     if (!back) return false;
-    const seq = [];
-    for (let i = 0; i < keep.length; i++) seq.push(keep[i].e, ...(i < legs.length ? legs[i] : back));
+    const seq = [], at = [];
+    for (let i = 0; i < keep.length; i++) { at.push(seq.length); seq.push(keep[i].e, ...(i < legs.length ? legs[i] : back)); }
     list = keep;
     // e.nbs[k]: the next edge of route k after e, so a bus keeps to its route's order (chooseNextEdge) instead of wandering on bus edges
     seq.forEach((e, i) => { if (!e.b) out.edges++; e.b = true; if (e.rt < 0) e.rt = k; (e.nbs ||= {})[k] ??= seq[(i + 1) % seq.length]; });
-    routes.push({ no, name: `${list[0].name} ~ ${list.at(-1).name} (추정)`, est, n: list.length, headwayMin: 15 });
+    // seq / loop: the whole route in order and where it goes on after its last edge (0, or the stop the lasso closes on). e.nbs keeps one
+    // next edge per route, so an edge the route runs twice toward different places kept only the first, and a bus went round a sub-loop
+    // for good, past none of the stops beyond it (Ulsan route 9, 22 edges, never back at 시청앞). The traffic manager follows seq.
+    routes.push({ no, name: `${list[0].name} ~ ${list.at(-1).name} (추정)`, est, n: list.length, headwayMin: 15, seq, loop: at[j] });
     for (const st of list) st.on = 1;
     return true;
   };

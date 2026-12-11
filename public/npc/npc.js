@@ -621,6 +621,13 @@ export function createNpcManager(
     if (regKtx && (lastRc || regKtx.pool || regKtx.walking)) regKtx.frame(dt, simT, lastRc ? scene.userData.kx : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, now: performance.now() / 1e3 });
     // [BLDG-B] regional intercity terminals: boarding queues at the bays, people off arriving coaches (createTerminalFlow)
     if (regTerm && (lastRc || regTerm.pool || regTerm.walking)) regTerm.frame(dt, simT, lastRc ? scene.userData.tb : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, ok: swOk });
+    // [BLDG-B] regional bus shelters: people wait under them and board the buses calling there (createShelterWait); the city shelters
+    // (scene.userData.xsP) and the compact ones and sign poles (xsK) from src/props/bus-stops.js
+    if (regShel && (lastRc || regShel.pool || regShel.walking)) {
+      const ud = scene.userData, v = (ud.xsPV | 0) + ',' + (ud.xsKV | 0);
+      if (v !== shelV) { shelV = v; shelL = [...(ud.xsP || []), ...(ud.xsK || [])]; }
+      regShel.frame(dt, simT, h, lastRc ? shelL : [], lastRc ? globalThis.__game?.traffic?.agents || [] : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, ok: swOk });
+    }
     const all = active.concat(crowd); stepNeighborGreeting(all, simT, dt);
     carFrame(); hitCd -= dt;
     for (const s of slots.values()) { s.n = s.c.k = 0; s.b.center.set(px, py + 2, pz); }
@@ -736,7 +743,7 @@ export function createNpcManager(
   const unz = ab => { const u = new Uint8Array(ab), n = u.length >> 1, a = new Int16Array(n); for (let i = 0; i < n; i++) { const z = u[i] | u[n + i] << 8; a[i] = (z & 1 ? -(z + 1) / 2 : z / 2) + (i >= 240 ? a[i - 240] : 0); } return a; };
   const getJ = (p, m = 'json') => fetch(p).then(r => { if (!r.ok) throw Error(p); return r[m](); });
   // [BLDG-B] loaded on the first regional refresh (about 4 KB); the refresh after it arrives uses it
-  let regC = null, regP = null, lastRc = null, regCap = null, lastDem = [], lastRej = [0, 0, 0], lastCands = 0, regRide = null, regMet = null, regKtx = null, regTerm = null;
+  let regC = null, regP = null, lastRc = null, regCap = null, lastDem = [], lastRej = [0, 0, 0], lastCands = 0, regRide = null, regMet = null, regKtx = null, regTerm = null, regShel = null, shelL = [], shelV = '';
   // a rider may appear or vanish only where the player does not see it: outside the view or 70 m away
   const rF = new THREE.Frustum(), rM = new THREE.Matrix4(), rV = new THREE.Vector3();
   let rFt = -1;
@@ -749,7 +756,7 @@ export function createNpcManager(
     .then(([m, d]) => {
       if (disposed) return;
       regC = m.createRegionalCrowd(d.MARKET_DATA, (la, lo) => [toX(lo), toZ(la)]); lastKey = '';
-      regRide = m.createBusRiders(); regMet = m.createMetroFlow(); regKtx = m.createStationFlow(); regTerm = m.createTerminalFlow?.() || null;
+      regRide = m.createBusRiders(); regMet = m.createMetroFlow(); regKtx = m.createStationFlow(); regTerm = m.createTerminalFlow?.() || null; regShel = m.createShelterWait?.() || null;
       regCap = m.createRegionalCap(p => fetch(assetUrl(p)).then(r => (r.ok ? r.arrayBuffer().then(inflate) : null)), cells => { if (dens?.addCells?.(cells)) lastKey = ''; });
     })
     .catch(e => console.warn('[npc] regional crowd off', e.message)), null);
@@ -819,7 +826,7 @@ export function createNpcManager(
   });
 
   return {
-    readyPromise, social, get refreshCount() { return refreshN; }, get terminalFlow() { return regTerm; },
+    readyPromise, social, get refreshCount() { return refreshN; }, get terminalFlow() { return regTerm; }, get shelterWait() { return regShel; },
     get open() { return open; }, get citizens() { return citizens; }, get active() { return active; }, get crowd() { return crowd; },
     get activeGu() { return curGu; }, get quietMode() { return quietMode; }, get nearest() { return nearest; }, get ride() { return ride; },
     openDrawer, closeDrawer, interactNearest,
@@ -835,7 +842,7 @@ export function createNpcManager(
       const all = [...active, ...crowd], cp = camera.position, vis = a => F.containsPoint(V.set(a.x, (a.y ?? 0) + 1, a.z)) && hy(a.x - cp.x, a.z - cp.z) < 120;
       const hidden = !ready ? 'not ready (models loading)' : !slots.size ? 'no citizen models' : isLowSpec?.() ? 'low spec: citizens off' : !ride && st?.mode === 'fly' ? 'fly mode: citizens hidden' : !ride && abs(st?.car?.speed || 0) > 24 ? 'driving fast: citizens hidden' : '';
       const nets = [...chunkNets.values()].map(n => n.chs.length);
-      return { terminals: regTerm && { ...regTerm.stats, queues: regTerm.queues, pool: regTerm.pool, bays: scene.userData.tb?.length | 0 }, ktx: regKtx && { ...regKtx.stats, pool: regKtx.pool, walking: regKtx.walking, doors: scene.userData.kx?.length | 0, arrivals: (scene.userData.kxS || []).map(S => [S.name, S.arr.length]) }, metro: regMet && { ...regMet.stats, pool: regMet.pool, walking: regMet.walking, entrancesPlaced: scene.userData.mx?.length | 0 }, busRiders: regRide && { ...regRide.stats, perCall: regRide.stats.perCall.slice(-12), pool: regRide.pool, walking: regRide.walking }, inView: all.filter(vis).length, active: active.length, crowd: crowd.length, hour: +effH().toFixed(2), place: curGu, regional: lastRc, walkNets: nets.length, walkChains: nets.reduce((a, b) => a + b, 0), crowdWanted: Math.round(lastDem.reduce((a, d) => a + d, 0)), cands: lastCands, rejected: { noSpot: lastRej[0], tooNear: lastRej[1], tooFar: lastRej[2] }, minD: warmed ? 38 : 7, hidden: hidden || (!nets.some(Boolean) ? 'no walking paths here (sidewalks not built yet?)' : null) };
+      return { shelters: regShel && { ...regShel.stats, waiting: regShel.waiting, pool: regShel.pool, perCall: regShel.stats.perCall.slice(-20) }, terminals: regTerm && { ...regTerm.stats, queues: regTerm.queues, pool: regTerm.pool, bays: scene.userData.tb?.length | 0 }, ktx: regKtx && { ...regKtx.stats, pool: regKtx.pool, walking: regKtx.walking, doors: scene.userData.kx?.length | 0, arrivals: (scene.userData.kxS || []).map(S => [S.name, S.arr.length]) }, metro: regMet && { ...regMet.stats, pool: regMet.pool, walking: regMet.walking, entrancesPlaced: scene.userData.mx?.length | 0 }, busRiders: regRide && { ...regRide.stats, perCall: regRide.stats.perCall.slice(-12), pool: regRide.pool, walking: regRide.walking }, inView: all.filter(vis).length, active: active.length, crowd: crowd.length, hour: +effH().toFixed(2), place: curGu, regional: lastRc, walkNets: nets.length, walkChains: nets.reduce((a, b) => a + b, 0), crowdWanted: Math.round(lastDem.reduce((a, d) => a + d, 0)), cands: lastCands, rejected: { noSpot: lastRej[0], tooNear: lastRej[1], tooFar: lastRej[2] }, minD: warmed ? 38 : 7, hidden: hidden || (!nets.some(Boolean) ? 'no walking paths here (sidewalks not built yet?)' : null) };
     }, get simH() { return ux?.life ? simClockH : null; },
     startRide: x => setNav(x, 0), startSpot: x => setNav(x, 1), sendUtterance, injectTopic, stepSocialNow, update, dispose,
   };

@@ -326,3 +326,107 @@ export function createTerminalFlow() {
   }
   return { frame, stats, get queues() { return [...Q.values()].map(q => q.line.length); }, get places() { return [...Q.values()].map(q => q.slots.length); }, get pool() { return pool.length; }, get walking() { return walkers.filter(w => w.a).length + [...Q.values()].reduce((s, q) => s + q.line.length, 0); } };
 }
+
+// [BLDG-B] Waiting at regional bus shelters. The city shelters (src/props/bus-stops.js fitFixedStops: scene.userData.xsP, the fitted
+// centre and road direction) and the compact shelters and sign poles where the city shelter did not fit (scene.userData.xsK) had no one
+// waiting: a bus took on only passers-by within 14 m of its door (createBusRiders), so most calls took nobody on. For the WAIT_SH
+// shelters nearest the player within WAIT_NEAR:
+//  wait: waitTarget(h) people stand under the shelter (1.6 m apart along it, facing the road; by the pole for a pole-only stop):
+//        WAIT_PEAK x the walking-crowd curve (pedDensity) x 0.6 to 1.4 by shelter, at most WAIT_MAX. One joins every 5 to 9 s: an idle
+//        passer-by within 35 m walks over, else a citizen borrowed out of view appears 18 m along the pavement and walks in;
+//  board: a regional bus standing with its front door within WAIT_DOOR of the shelter takes its riders: each waiter rides one of the
+//        stop's routes (2 in 3 take this bus, by person and bus), and walks to the door one every 1.1 s while 2 s of the stop remain;
+//        the bus holds its doors up to WAIT_HOLDBUS s for anyone still walking up; whoever is still out then goes back under the shelter;
+//  give up: a waiter left WAIT_LONG s walks off 25 m along the pavement.
+// Same borrowing as the bus riders (saveRb / restoreRb). Estimated behaviour (no ridership or stop-level demand data).
+export const WAIT_NEAR = 140, WAIT_SH = 5, WAIT_MAX = 4, WAIT_PEAK = 4, WAIT_DOOR = 16, WAIT_LONG = 240, WAIT_HOLD = 60, WAIT_HOLDBUS = 8;
+export const waitTarget = (h, hk) => Math.min(WAIT_MAX, Math.floor(WAIT_PEAK * pedDensity(h) * (0.6 + (hk % 5) * 0.2) + ((hk >>> 5) % 10) / 10));
+export function createShelterWait() {
+  const S = new Map(), pool = [], walkers = [], calls = new Map();
+  const stats = { shelters: 0, joined: 0, boarded: 0, gaveUp: 0, maxWait: 0, calls: 0, perCall: [] };
+  const idle = q => !q.ab && !q.st && !q._rd && !(q.wt > 0);
+  const hash = (x, z) => (Math.imul(Math.round(x * 2), 0x9e3779b1) ^ Math.imul(Math.round(z * 2), 0x85ebca6b)) >>> 0;
+  let tick = 0;
+  function release(q, ctx) { for (const a of q.line) restoreRb(a); q.line.length = 0; void ctx; }
+  function frame(dt, now, h, shelters, agents, crowd, ctx) {
+    const live = new Set(crowd || []);
+    for (const L of [pool, walkers]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
+    for (const q of S.values()) for (let i = q.line.length - 1; i >= 0; i--) if (!live.has(q.line[i])) { restoreRb(q.line[i]); q.line.splice(i, 1); }
+    // the shelters in reach, once a second; one out of reach gives its people back once nobody sees it (or it is far)
+    if ((tick -= dt) <= 0) {
+      tick = 1;
+      const keep = new Set();
+      for (const [, s] of (shelters || []).map(s => [Math.hypot(s.x - ctx.px, s.z - ctx.pz), s]).filter(v => v[0] < WAIT_NEAR).sort((a, b) => a[0] - b[0]).slice(0, WAIT_SH)) {
+        const k = Math.round(s.x) + ',' + Math.round(s.z); keep.add(k);
+        if (S.has(k)) continue;
+        const tl = Math.hypot(s.tx, s.tz) || 1, ux = s.tx / tl, uz = s.tz / tl, nx = -uz, nz = ux, hk = hash(s.x, s.z);
+        // stand spots: along the shelter (or around the pole, 2.3 m back along the road, 0.9 m toward it), on the pavement if one is
+        const base = s.k === 2 ? [[-2.3, -0.2], [-3.4, -0.2], [-1.2, -0.2], [-4.5, -0.2]] : s.k === 1 ? [[-1, -0.2], [1, -0.2], [0, 0.3], [-2.2, -0.4]] : [[-2.4, -0.3], [-0.8, -0.3], [0.8, -0.3], [2.4, -0.3]];
+        const slots = base.map(([u, v]) => { for (const dv of [0, 0.5, -0.5]) { const x = s.x + ux * u + nx * (v + dv), z = s.z + uz * u + nz * (v + dv); if (!ctx.ok || ctx.ok(x, z)) return [x, z]; } return [s.x + ux * u + nx * v, s.z + uz * u + nz * v]; });
+        S.set(k, { x: s.x, z: s.z, ux, uz, nx, nz, hk, slots, line: [], t: 2 + hk % 4, yaw: Math.atan2(-nx, -nz) });
+      }
+      for (const [k, q] of S) if (!keep.has(k) && (ctx.unseen(q.x, q.z) || Math.hypot(q.x - ctx.px, q.z - ctx.pz) > 260)) { release(q, ctx); S.delete(k); }
+      stats.shelters = keep.size;
+    }
+    for (const q of S.values()) {
+      const want = waitTarget(h, q.hk);
+      if ((q.t -= dt) <= 0 && q.line.length < want) {
+        q.t = 5 + (q.hk + stats.joined) % 5;
+        let a = (crowd || []).filter(v => idle(v) && Math.hypot(v.x - q.x, v.z - q.z) < 35).sort((u, v) => Math.hypot(u.x - q.x, u.z - q.z) - Math.hypot(v.x - q.x, v.z - q.z))[0];
+        const sd = (q.hk + stats.joined) & 1 ? 1 : -1, sx = q.x + q.ux * 18 * sd + q.nx * 0.2, sz = q.z + q.uz * 18 * sd + q.nz * 0.2;
+        if (!a && ctx.unseen(sx, sz)) {
+          a = pool.shift()?.a || (crowd || []).find(v => idle(v) && ctx.unseen(v.x, v.z));
+          if (a) { saveRb(a); Object.assign(a, { x: sx, z: sz, y: null, ab: 0, wt: 0, _tv: -1, yaw: Math.atan2(-q.ux * sd, -q.uz * sd) }); }
+        }
+        if (a) { saveRb(a); a._rd = 10; a._wt0 = now; a._wh = (Math.imul(a.hs0 | 0, 0x27d4eb2d) ^ stats.joined) >>> 0; q.line.push(a); stats.joined++; }
+      }
+      stats.maxWait = Math.max(stats.maxWait, q.line.length);
+    }
+    // a regional bus standing at a shelter takes on its riders through the front door
+    for (const ag of agents || []) {
+      const m = ag.motion, dw = ag.isBus && ag.active && ag.edge?.kr && m[2] > 0 && ag._dw > 0;
+      let c = calls.get(ag);
+      if (dw && !c) {
+        const fx = m[7], fz = m[8], rx = -fz, rz = fx, door = [m[4] + fx * ag.len * 0.36 + rx * 1.95, m[6] + fz * ag.len * 0.36 + rz * 1.95];
+        let q = null, qd = WAIT_DOOR;
+        for (const s of S.values()) { const d = Math.hypot(s.x - door[0], s.z - door[1]); if (d < qd) { qd = d; q = s; } }
+        c = { q, door, yaw: Math.atan2(-rx, -rz), t: 0.6, n: 0, s: 0, h: 0, w: q ? q.line.length : 0, d: Math.round(qd), dw: Math.round(m[2]) };
+        calls.set(ag, c); if (q) stats.calls++;
+      }
+      if (!c) continue;
+      const q = c.q;
+      if (dw && q) {
+        if ((c.t -= dt) <= 0 && m[2] > 2) {
+          const a = q.line.find(v => v._rd === 10 && ((v._wh + (ag.slot | 0) * 7) >>> 0) % 3 !== 0);
+          if (a) { c.t = 1.1; c.s++; a._rd = 11; a._bus = ag; a.st = { x: c.door[0], z: c.door[1], y: a.y, yaw: c.yaw, s: 1, h: 1 }; a.wt = 20; }
+        }
+        let walking = 0;
+        for (let i = q.line.length - 1; i >= 0; i--) { const a = q.line[i]; if (a._rd === 11 && a._bus === ag) { if (a.ab) { q.line.splice(i, 1); a._rd = 12; a._bus = null; c.n++; stats.boarded++; pool.push({ a, t: now }); } else walking++; } }
+        // the driver waits for someone walking up to the door, up to WAIT_HOLDBUS s (motion m[2] = stop time left, m[3] = no new stop
+        // until it runs out, kept past m[2] so the bus does not call again where it stands)
+        if (walking && m[2] < 1.5 && c.h < WAIT_HOLDBUS) { c.h += 1.5 - m[2]; m[2] = 1.5; m[3] = Math.max(m[3], m[2] + 4); }
+      }
+      if (!dw) {
+        if (q) { for (const a of q.line) if (a._rd === 11 && a._bus === ag) { a._rd = 10; a._bus = null; } stats.perCall.push([c.n, c.w, c.d, c.s, c.dw]); if (stats.perCall.length > 200) stats.perCall.shift(); }
+        calls.delete(ag);
+      }
+    }
+    // everyone waiting stands in a spot under the shelter; a long wait ends in a walk off along the pavement
+    for (const q of S.values()) {
+      let k = 0;
+      for (let i = q.line.length - 1; i >= 0; i--) {
+        const a = q.line[i];
+        if (a._rd === 10 && now - a._wt0 > WAIT_LONG) {
+          q.line.splice(i, 1); stats.gaveUp++;
+          const sd = a._wh & 1 ? 1 : -1, x2 = a.x + q.ux * 25 * sd, z2 = a.z + q.uz * 25 * sd;
+          Object.assign(a, { pts: [a.x, a.z, x2, z2], vi: 0, d: 1, _tv: -1, st: 0, wt: 0, _rd: 13 });
+          walkers.push({ a, t: now, end: [x2, z2] });
+        }
+      }
+      for (const a of q.line) { if (a._rd !== 10) continue; const [x, z] = q.slots[k++ % q.slots.length]; a.st = { x, z, y: a.y, yaw: q.yaw, s: 1 }; a.wt = 60; }
+    }
+    for (let i = walkers.length - 1; i >= 0; i--) { const w = walkers[i], a = w.a; if (Math.hypot(a.x - w.end[0], a.z - w.end[1]) < 0.8 || now - w.t > 30) { a.ab = 1; walkers.splice(i, 1); pool.push({ a, t: now }); } }
+    for (let i = pool.length - 1; i >= 0; i--) { const p = pool[i], r = p.a._rb; if (now - p.t > WAIT_HOLD && (!r || ctx.unseen(r.x, r.z))) { restoreRb(p.a); pool.splice(i, 1); } }
+  }
+  return { frame, stats, get waiting() { return [...S.values()].map(q => q.line.length); }, get pool() { return pool.length; }, get walking() { return walkers.length + [...S.values()].reduce((n, q) => n + q.line.length, 0); }, get spots() { return [...S.values()]; } };
+}

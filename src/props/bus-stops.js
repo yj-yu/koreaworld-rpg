@@ -56,7 +56,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
 
   const matrix = new THREE.Matrix4();
   const isBlocked = createPropBlocker({ manifest, streamer, coll }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
-  let bx, bz, lastCommit, lastLampVersion, compactKey = '', placed = [], sinceRebuild = Infinity, disposed = false, radius = 0;
+  let bx, bz, lastCommit, lastLampVersion, compactKey = '', placedKey = '', placed = [], sinceRebuild = Infinity, disposed = false, radius = 0;
 
   function rebuild(x, z, lowSpec) {
     const roads = Array.from(streamer.roadWaysAround(x, z, radius + 60));
@@ -70,6 +70,9 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     }
     const ck = fit.compact.map(c => `${c.x.toFixed(1)},${c.z.toFixed(1)},${c.k}`).join(';');
     if (ck !== compactKey) { compactKey = ck; scene.userData.xsK = fit.compact; scene.userData.xsKV = (scene.userData.xsKV | 0) + 1; }
+    // [BLDG-B] the fitted city shelters (centre, road direction) for the people waiting there (public/npc/regional-crowd.js createShelterWait)
+    const pk = fit.placed.map(p => `${p.x.toFixed(1)},${p.z.toFixed(1)}`).join(';');
+    if (pk !== placedKey) { placedKey = pk; scene.userData.xsP = fit.placed.map(p => ({ x: p.x, z: p.z, tx: p.f.tx, tz: p.f.tz })); scene.userData.xsPV = (scene.userData.xsPV | 0) + 1; }
     if (placed.length > maxCount) placed.length = maxCount;
     let poolCount = 0;
     placed.forEach((p, i) => {
@@ -114,6 +117,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
       shelters.count = pools.count = 0; shelters.visible = pools.visible = false;
       placed = []; streamer.setTreeAvoid?.([]);
       if (scene.userData.xsK?.length) { scene.userData.xsK = []; scene.userData.xsKV = (scene.userData.xsKV | 0) + 1; }
+      if (scene.userData.xsP?.length) { scene.userData.xsP = []; scene.userData.xsPV = (scene.userData.xsPV | 0) + 1; }
     },
   };
 }
