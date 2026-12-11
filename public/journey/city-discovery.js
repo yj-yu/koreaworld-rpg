@@ -44,6 +44,7 @@ import { scenicSpots, frame as sceneFrame, clearShot, createAlbum, SCENE_R, SCEN
 import { createQuizCore, createQuizLog, N_OPT as QUIZ_N } from './quiz-core.js';
 import { MAP_DATA } from './map-data.js';
 import { createCinema, isMetro as cineMetro } from './cine-core.js';
+import { createNightSky } from './night-sky.js';
 import { CATS as MAP_CATS, LEVEL_FILL, collect as mapCollect, mapPaths, mapSvg, level as mapLevel } from './progress-map-core.js';
 import { KEYS as GUIDE_KEYS, keyIs, quizPick, buildGuide, sectionHtml } from './guide-core.js';
 import { FEST_DATA } from './festival-data.js';
@@ -501,6 +502,16 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
     },
     onEnd: () => save(),
   });
+  // 지방 밤하늘(night-sky.js): 맑은 밤 시골에서 별과 은하수. 게임 장면이 있을 때만(시험,옛 판은 없음), 프레임마다 밝기와 카메라 따라가기
+  let nightSky = null;
+  if (G?.scene?.add && G?.THREE?.ShaderMaterial && G?.camera) {
+    try {
+      nightSky = createNightSky({ THREE: G.THREE, scene: G.scene, G, cities: CITY_DATA.cities, toXZ });
+      const loop = () => { try { nightSky.update(G.camera); } catch {} raf(loop); };
+      raf(loop);
+      G.nightSky = nightSky;
+    } catch { nightSky = null; }
+  }
   // 도심: CITY_DATA 도시 중심(위도, 경도)
   const cineArrive = c => {
     if (!cineMetro(c)) return null;
@@ -1398,7 +1409,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
