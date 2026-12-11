@@ -20,7 +20,7 @@ STORIES = (
 )
 
 
-def square(z, width, lift=0, recess=0, middle_pier=False):
+def square(z, width, lift=0, recess=0, middle_pier=False, corner_loss=None):
     points = []
     for side, (ax, ay) in enumerate(CORNERS):
         bx, by = CORNERS[(side + 1) % 4]
@@ -29,13 +29,16 @@ def square(z, width, lift=0, recess=0, middle_pier=False):
             field = min(1, max(0, (min(t, 1 - t) - .14) * 30))
             if middle_pier:
                 field *= min(1, max(0, (abs(t - .5) - .047) * 35))
-            # Worn first-body corner facing the south approach on its left.
-            cut = 0
-            if width == .88 and recess:
-                cut = .028 * (z - 1.71) / .61
             x = (ax + (bx - ax) * t) * width / 2 + (ay - by) * field * recess / 2
             y = (ay + (by - ay) * t) * width / 2 - (ax - bx) * field * recess / 2
-            x += cut * max(0, 1 - abs(x + width / 2) * 24 - abs(y + width / 2) * 24)
+            if corner_loss and side in (2, 3):
+                rear_span, side_span, depth = corner_loss
+                distance = (1 - t if side == 2 else t) * width
+                span = rear_span if side == 2 else side_span
+                falloff = max(0, 1 - distance / span)
+                inset = depth * falloff * falloff * (3 - 2 * falloff)
+                x += inset * .83
+                y -= inset
             points.append((x, y, z + lift * abs(2 * t - 1) ** 5))
     return points
 
@@ -89,7 +92,22 @@ def build():
             (1.68, 1.08), (1.69, .96), (1.71, .96)], .35)
 
     for index, (bottom, seat, span, eave, rim, shoulder) in enumerate(STORIES):
-        body(bottom, seat, span, .014)
+        if index == 0:
+            # Survey B-003 and B-004 show the loss wrapping from the rear door
+            # into the adjoining side. Ring spans and depths are visual estimates.
+            profiles = (
+                (bottom, .10, .09, .030),
+                (1.77, .19, .13, .074),
+                (1.85, .26, .16, .091),
+                (2.01, .30, .19, .094),
+                (2.13, .29, .16, .080),
+                (2.22, .23, .11, .049),
+                (seat, .12, .06, 0),
+            )
+            stone([square(z, span, recess=.014, corner_loss=(rear, side, depth))
+                   for z, rear, side, depth in profiles], .34)
+        else:
+            body(bottom, seat, span, .014)
         soffit_top = rim - .062
         lift = .072 - index * .010
         profile = []
@@ -129,8 +147,12 @@ def build():
 
         for width, height in ((.385, .428), (.337, .377)):
             for sign in (-1, 1):
-                relief(sign * width / 2, 2.02, .019, height, .002, edges=4)
-                relief(0, 2.02 + sign * height / 2, width + .018, .018, .002, edges=4)
+                if front == -1 or sign == 1:
+                    relief(sign * width / 2, 2.02, .019, height, .002, edges=4)
+                left = -width / 2 - .009 if front == -1 else -.14
+                right = width / 2 + .009
+                relief((left + right) / 2, 2.02 + sign * height / 2,
+                       right - left, .018, .002, edges=4)
         for row in range(5):
             for column in range(6):
                 if row in (1, 2, 3) and column in (2, 3):
@@ -170,9 +192,9 @@ def build():
     bpy.context.collection.objects.link(bpy.data.objects.new(ID, mesh))
 
 
-def render_review():
+def render_review(asset=ASSET, label_prefix="revision"):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(ASSET))
+    bpy.ops.import_scene.gltf(filepath=str(asset))
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 16
@@ -200,12 +222,12 @@ def render_review():
     scene.render.image_settings.quality = 91
     views = (
         ("south-approach", (-2.8, -6.9, 3.25), (0, 0, 1.86)),
-        ("false-door", (-.20, -1.76, 2.04), (0, -.44, 2.02)),
+        ("rear-corner", (-1.46, 1.90, 2.23), (-.24, .34, 2.02)),
     )
     for label, location, target in views:
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
-        scene.render.filepath = str(AUDIT / f"{ID}-{label}.jpg")
+        scene.render.filepath = str(AUDIT / f"{ID}-{label_prefix}-{label}.jpg")
         bpy.ops.render.render(write_still=True)
 
 
