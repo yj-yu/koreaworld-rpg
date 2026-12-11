@@ -418,8 +418,10 @@ export function createNpcManager(
     for (const net of nets) {
       if (!net.chs.length || !arKeys.length) continue;
       // regional: twice the per-chunk ceiling, standing in for the Seoul-only place extras (stalls, bench groups, station crowds from
-      // npc-places data) that fill Seoul streets; the people-in-view cap rc.cap still bounds the total
-      const [ws, tot] = netFlow(net.chs, fh, wKey), nCr = min((rc ? 64 : 32) * min(2, pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1), floor(tot * .72 * mixAt(net)));
+      // npc-places data) that fill Seoul streets; the people-in-view cap rc.cap still bounds the total. [BLDG-B] x the crowd scale above 1
+      // (up to 2): at 64 every busy hour hit the ceiling (Seomyeon wanted 551 at Wednesday 08, 576 = 9 x 64 at Saturday 14), so the
+      // busiest hours and places (downtown weekend afternoons, markets, terminals) came out no busier than a weekday morning
+      const [ws, tot] = netFlow(net.chs, fh, wKey), nCr = min((rc ? 64 : 32) * min(2, pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? min(2, max(1, rc.f)) : 1), floor(tot * .72 * mixAt(net)));
       lastDem.push(nCr);
       if (nCr <= 0) continue;
       const [cGu, gPool] = poolFor(mid(net.tx), mid(net.tz), curGu);
@@ -433,7 +435,7 @@ export function createNpcManager(
     cands.sort((a, b) => (!!b.l - !!a.l) || (a.d - b.d)); lastCands = cands.length;
     const keptCr = new Set();
     const crMax0 = CROWD_MAX + (pl?.mul(px, pz, h, wkEnd) > 1.5 ? 18 : 0), crMax = rc ? rc.cap(crMax0) : crMax0;
-    lastRc = rc && { h, f: rc.f, cap: crMax, market: rc.market, night: rc.night, nightW: rc.nightW };
+    lastRc = rc && { h, f: rc.f, cap: crMax, market: rc.market, night: rc.night, nightW: rc.nightW, down: rc.down, uni: rc.uni, terminal: rc.terminal, mul: rc.mul, we: rc.we };
     for (let i = 0; i < cands.length && cr.length < crMax; i++) {
       const it = cands[i];
       if (it.l) { placed.push([it.l.x, it.l.z]); cr.push(it.l); keptCr.add(it.l._cid); continue; }
@@ -626,7 +628,7 @@ export function createNpcManager(
     if (regShel && (lastRc || regShel.pool || regShel.walking)) {
       const ud = scene.userData, v = (ud.xsPV | 0) + ',' + (ud.xsKV | 0);
       if (v !== shelV) { shelV = v; shelL = [...(ud.xsP || []), ...(ud.xsK || [])]; }
-      regShel.frame(dt, simT, h, lastRc ? shelL : [], lastRc ? globalThis.__game?.traffic?.agents || [] : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, ok: swOk });
+      regShel.frame(dt, simT, h, lastRc ? shelL : [], lastRc ? globalThis.__game?.traffic?.agents || [] : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, ok: swOk, we: !!lastRc?.we });
     }
     const all = active.concat(crowd); stepNeighborGreeting(all, simT, dt);
     carFrame(); hitCd -= dt;

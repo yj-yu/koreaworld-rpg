@@ -43,6 +43,7 @@ import { createTasting, TASTE_R, TASTE_REWARD } from './taste-core.js';
 import { scenicSpots, frame as sceneFrame, clearShot, createAlbum, SCENE_R, SCENE_REWARD } from './scenic-core.js';
 import { createQuizCore, createQuizLog, N_OPT as QUIZ_N } from './quiz-core.js';
 import { MAP_DATA } from './map-data.js';
+import { createCinema, isMetro as cineMetro } from './cine-core.js';
 import { CATS as MAP_CATS, LEVEL_FILL, collect as mapCollect, mapPaths, mapSvg, level as mapLevel } from './progress-map-core.js';
 import { KEYS as GUIDE_KEYS, keyIs, quizPick, buildGuide, sectionHtml } from './guide-core.js';
 import { FEST_DATA } from './festival-data.js';
@@ -106,7 +107,19 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
 @media (max-width:600px),(max-height:500px){#city-banner{top:9%;width:86vw}#city-banner .cb-name{font-size:30px}#city-banner .cb-list{font-size:12px;line-height:1.45}}
 body.ui-z #city-banner{scale:var(--uiz);transform-origin:50% 0}body.ui-z #rail-card{scale:var(--uiz);transform-origin:0 50%}
 body.ui-z #photo-frame .pf-t,body.ui-z #photo-frame .pf-h{scale:var(--uiz);transform-origin:50% 0}
-@media (prefers-reduced-motion:reduce){#city-banner,#rail-card{transition:opacity .2s}}`;
+#city-cine{position:fixed;inset:0;z-index:30;pointer-events:none;opacity:0;transition:opacity .5s;color:#fff;font-family:inherit}
+#city-cine.on{opacity:1}
+#city-cine::before,#city-cine::after{content:'';position:absolute;left:0;right:0;height:9vh;background:#000;transition:transform .6s}
+#city-cine::before{top:0;transform:translateY(-100%)}#city-cine::after{bottom:0;transform:translateY(100%)}
+#city-cine.on.move::before,#city-cine.on.move::after{transform:none}
+#city-cine .cc-box{position:absolute;left:50%;bottom:14vh;transform:translateX(-50%);text-align:center;text-shadow:0 2px 10px #000d;white-space:nowrap}
+#city-cine .cc-sub{font-size:14px;letter-spacing:.3em;opacity:.9}
+#city-cine .cc-name{font-size:52px;font-weight:900;letter-spacing:.12em;line-height:1.15}
+#city-cine .cc-line{width:120px;height:2px;margin:6px auto;background:#ffd36b}
+#city-cine .cc-skip{font-size:12px;opacity:.75;margin-top:4px}
+@media (max-width:600px),(max-height:500px){#city-cine .cc-name{font-size:34px}#city-cine .cc-box{bottom:12vh}}
+body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
+@media (prefers-reduced-motion:reduce){#city-banner,#rail-card{transition:opacity .2s}#city-cine,#city-cine::before,#city-cine::after{transition:none}}`;
   D.head.appendChild(css);
   const el = Object.assign(D.createElement('div'), { id: 'city-banner' });
   el.setAttribute('aria-live', 'polite'); el.setAttribute?.('role', 'status'); el.setAttribute?.('aria-atomic', 'true');
@@ -470,6 +483,32 @@ body.ui-z #photo-frame .pf-t,body.ui-z #photo-frame .pf-h{scale:var(--uiz);trans
   }
 
 
+  // 광역시 첫 방문 장면(cine-core.js): 4초 카메라 훑기와 이름 카드, 아무 키,마우스로 건너뜀. 알림 '모두'일 때만, 움직임 줄이기면 카드만
+  const cineEl = Object.assign(D.createElement('div'), { id: 'city-cine' });
+  cineEl.setAttribute?.('role', 'status'); cineEl.setAttribute?.('aria-live', 'polite');
+  D.body.appendChild(cineEl);
+  const raf = globalThis.requestAnimationFrame ? f => globalThis.requestAnimationFrame(f) : f => globalThis.setTimeout(f, 16);
+  const caf = id => (globalThis.cancelAnimationFrame ? globalThis.cancelAnimationFrame(id) : globalThis.clearTimeout(id));
+  const reducedMotion = () => { try { return !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches; } catch { return false; } };
+  const cineSkip = () => { if (cine.active) cine.skip(); };
+  const cineEvents = on => { const f = on ? 'addEventListener' : 'removeEventListener'; for (const t of ['keydown', 'mousedown', 'wheel', 'touchstart']) globalThis[f]?.(t, cineSkip, true); };
+  const cine = createCinema({
+    G, saved: core.saved, raf, caf, now: () => Date.now(), level: () => toastLevel, reduced: reducedMotion,
+    canStart: () => !D.body?.classList?.contains?.('photo-mode') && !G?.quests?.open,
+    card: (c, on) => {
+      if (on) cineEl.innerHTML = `<div class="cc-box"><div class="cc-sub">${c.full}</div><div class="cc-name">${c.name}</div><div class="cc-line"></div><div class="cc-sub">첫 방문</div><div class="cc-skip">아무 키나 누르면 건너뛰어요</div></div>`;
+      cineEl.classList.toggle('on', on); cineEl.classList.toggle('move', on && !reducedMotion()); cineEvents(on);
+    },
+    onEnd: () => save(),
+  });
+  // 도심: CITY_DATA 도시 중심(위도, 경도)
+  const cineArrive = c => {
+    if (!cineMetro(c)) return null;
+    const cd0 = CITY_DATA.cities.find(q => q.id === c.id), [dx, dz] = cd0 ? toXZ(cd0.lat, cd0.lon) : [lastX, lastZ];
+    const r = cine.arrive(c, dx, dz); if (r === 'play' || r === 'card') save();
+    return r;
+  };
+
   function tick(x, z) {
     lastX = x; lastZ = z;
     checkRail(x, z); checkPhoto(x, z);
@@ -485,7 +524,7 @@ body.ui-z #photo-frame .pf-t,body.ui-z #photo-frame .pf-h{scale:var(--uiz);trans
     const gift = ev.first && ev.arrive ? souv.grant(ev.arrive.id) : null;
     const fe = ev.arrive ? festFor(ev.arrive.id) : null;
     if (ev.arrive) banner(ev.arrive, ev.first, [...ev.found, ...ev.foodFound], xp - nC * R.complete[0] - nFC * R.foodComplete[0], gift, fe);
-    if (ev.arrive) queueQuiz(ev.arrive);
+    if (ev.arrive) { cineArrive(ev.arrive); queueQuiz(ev.arrive); }
     else {
       for (const s of ev.found) { const { got, n } = core.progress(c); toast?.(`${KIND_ICON[s.kind] || '📍'} ${c.name} 발견: ${s.name} (${got}/${n}) +${R.spot[0]} XP`); }
       for (const s of ev.foodFound) { const { got, n } = core.foodProgress(c); toast?.(`${KIND_ICON[s.kind]} ${c.name} 맛 지도: ${s.name} (${got}/${n}) +${R.food[0]} XP`); }
@@ -1359,7 +1398,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

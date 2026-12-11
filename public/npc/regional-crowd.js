@@ -1,4 +1,4 @@
-import { createNightlife, NIGHT_PED } from '../traffic-ext/nightlife.js';
+import { createNightlife, NIGHT_PED, NIGHT_SPOTS, NIGHT_FADE } from '../traffic-ext/nightlife.js';
 import { TERMINALS, inService as termOpen } from '../traffic-ext/terminals.js';
 // [BLDG-B] Regional citizens by hour, and five-day market crowds (outside Seoul only; npc.js uses it when korea.detectRegion hits).
 // The Seoul crowd shape comes from the citizen capacity grid (public/data/citizens/capacity.bin, Seoul cells only); regional cells
@@ -9,17 +9,58 @@ import { TERMINALS, inService as termOpen } from '../traffic-ext/terminals.js';
 // (public/traffic-ext/regional.js RUSH_SHARE) peaks at the same 08 and 18. tests/korea-regional-crowd.mjs re-derives it from pulse.json.
 export const PED_SHARE = [0.04, 0.04, 0.04, 0.04, 0.04, 0.05, 0.41, 0.94, 0.91, 0.53, 0.45, 0.78, 0.93, 0.59, 0.37, 0.34, 0.38, 0.71, 1, 0.86, 0.54, 0.34, 0.15, 0.04];
 // a five-day market (public/journey/market-data.js, real places and market days, approximate position) on its day, while open
-// (in-game hour within its hours): walking crowd x MKT_MUL within MKT_R of it, and MKT_CAP more people allowed in view
+// (in-game hour within its hours): walking crowd x MKT_HOUR by hour (MKT_MUL was a flat 1.8; kept for callers) within MKT_R of it, and MKT_CAP more
+// people allowed in view
 export const MKT_R = 260, MKT_MUL = 1.8, MKT_CAP = 18, CROWD_FLOOR = 4;
 // an intercity bus terminal (traffic-ext/terminals.js, approximate place) in service hours: travellers about, like a market day:
 // walking crowd x TERM_MUL within TERM_CR of it and TERM_CAP more people in view (the boarding queues borrow from this crowd)
 export const TERM_CR = 250, TERM_MUL = 1.8, TERM_CAP = 14;
-
-export function pedDensity(h) {
+// PED_SHARE_WE: the weekend street curve (Saturday and Sunday; PED_SHARE is a weekday). ESTIMATED, from pulse.json gus: the seoulsim
+// weekend living population by district and hour (fitted to Seoul Open Data OA-15439, weekend shape median 0.96). People away from
+// their 03:00 district, summed over the 25 districts and halved (each move counted once), is the share of people out and about; smoothed
+// (1/4, 1/2, 1/4), scaled to its peak x WE_PEAK. Trips within a district do not show in it, so it is kept at WE_LOCAL of the weekday
+// curve at least (an estimated share of local errands and walks near home), floor 0.04. On weekdays that sum is office time (indoors), so
+// weekdays keep the trip curve. It is quiet before 10 (a quarter of a weekday morning), rises through the late morning, peaks at 14 and thins into the evening (Friday and Saturday nights
+// are the night lift, traffic-ext/nightlife.js). WE_PEAK: the weekend peak against the weekday 18:00 peak, estimated.
+// tests/korea-crowd-time.mjs re-derives it from pulse.json.
+export const WE_PEAK = 0.9, WE_LOCAL = 0.25;
+export const PED_SHARE_WE = [0.04, 0.04, 0.04, 0.04, 0.04, 0.04, 0.1, 0.24, 0.23, 0.23, 0.45, 0.64, 0.77, 0.87, 0.9, 0.86, 0.76, 0.64, 0.53, 0.45, 0.34, 0.21, 0.1, 0.04];
+export const isWeekendDay = wd => wd === 0 || wd === 6;
+// on the hour = halfway between the hour buckets either side (as PED_SHARE); a 24-entry table T by hour
+const byHour = (T, h) => { const t = (((h - 0.5) % 24) + 24) % 24, i = Math.floor(t), f = t - i; return T[i] * (1 - f) + T[(i + 1) % 24] * f; };
+// we: a weekend day (isWeekendDay(wd)); without it the weekday curve, as before
+export function pedDensity(h, we = false) {
   if (!Number.isFinite(h)) return 1;
-  const t = (((h - 0.5) % 24) + 24) % 24, i = Math.floor(t), f = t - i;
-  return PED_SHARE[i] * (1 - f) + PED_SHARE[(i + 1) % 24] * f;
+  return byHour(we ? PED_SHARE_WE : PED_SHARE, h);
 }
+// Places with their own day (multipliers on the street curve, by hour, weekday / weekend; ESTIMATED shapes, the reasons below):
+// DOWN: the regional downtowns (traffic-ext/nightlife.js NIGHT_SPOTS, full within their radius, fading over NIGHT_FADE). Shops open
+//   from 10 to 11: below the street curve early, above it from late morning into the evening; on weekends the shoppers come in the
+//   afternoon (pulse.json: the commercial districts Jung-gu, Jongno-gu, Gangnam-gu fill on weekends from 10, most at 13 to 15, about
+//   0.6 of their weekday daytime, and those are visitors out on the street, not office staff inside). 1 at 22 and 23 (the night lift
+//   takes over).
+// UNI: regional university quarters (UNI_SPOTS, named by their dong, approximate middle of the student streets outside the main gate,
+//   estimated). Weekday classes 09 to 18 and student evenings to 23 well above the street; quiet weekends (pulse.json Seodaemun-gu, the
+//   most university-heavy district: weekend daytime presence about a fifth of the weekday one). No term calendar in the game (no
+//   vacation dip).
+export const DOWN_WD = [1, 1, 1, 1, 1, 1, 1, 0.9, 0.9, 1, 1.1, 1.3, 1.4, 1.35, 1.3, 1.3, 1.35, 1.4, 1.4, 1.4, 1.3, 1.1, 1, 1];
+export const DOWN_WE = [1, 1, 1, 1, 1, 1, 1, 0.9, 0.9, 1, 1.3, 1.6, 1.8, 1.9, 1.9, 1.9, 1.8, 1.7, 1.6, 1.5, 1.3, 1.1, 1, 1];
+export const UNI_WD = [1, 1, 1, 1, 1, 1, 1, 1, 1.2, 1.7, 1.7, 1.7, 1.8, 1.7, 1.7, 1.7, 1.7, 1.6, 1.5, 1.5, 1.5, 1.4, 1.3, 1.1];
+export const UNI_WE = [1, 1, 1, 1, 1, 1, 1, 1, 0.8, 0.7, 0.7, 0.7, 0.75, 0.75, 0.75, 0.75, 0.75, 0.75, 0.8, 0.85, 0.9, 0.9, 1, 1];
+export const UNI_SPOTS = [
+  // [dong (area label, no institution name), lat, lon, full radius m]
+  ['Jangjeon-dong', 35.2318, 129.0868, 400],
+  ['Sangyeok-dong', 35.8920, 128.6095, 400],
+  ['Yongbong-dong', 35.1765, 126.9115, 400],
+  ['Gung-dong', 36.3620, 127.3495, 400],
+  ['Mugeo-dong', 35.5445, 129.2565, 350],
+  ['Deokjin-dong', 35.8465, 127.1295, 400],
+];
+// markets by the hour: from opening (08) busy by 10, busiest 10 to 13, thinning to the close (16); x MKT_WE on a weekend market day.
+// Terminals: Friday 15 to 21 (going home for the weekend) and Sunday 13 to 20 (coming back) x TERM_PEAK, Saturday morning x 1.2 (out).
+export const MKT_HOUR = [1, 1, 1, 1, 1, 1, 1, 1, 1.4, 1.7, 2, 2, 2, 2, 1.8, 1.5, 1.3, 1, 1, 1, 1, 1, 1, 1], MKT_WE = 1.15, TERM_PEAK = 1.35;
+export const PLACE_CAP = 0.3;
+const spotW = (s, x, z) => { const d = Math.hypot(s.x - x, s.z - z); return d <= s.r ? 1 : Math.max(0, 1 - (d - s.r) / NIGHT_FADE); };
 
 // markets: [name, sido, lat, lon, [day digits]] as MARKET_DATA.markets; toXZ(lat, lon) -> [x, z]; day = KST day of month
 // Friday and Saturday nights in the regional downtowns (traffic-ext/nightlife.js): the walking crowd is lifted toward NIGHT_PED of
@@ -27,16 +68,27 @@ export function pedDensity(h) {
 export function createRegionalCrowd(data, toXZ) {
   const mk = (data?.markets || []).map(([name, , la, lo, ds]) => { const [x, z] = toXZ(la, lo); return { name, x, z, ds }; }), NL = createNightlife(toXZ);
   const tm = TERMINALS.map(t => { const [x, z] = toXZ(t.lat, t.lon); return { name: t.n, x, z }; });
+  const dn = NIGHT_SPOTS.map(([name, la, lo, r]) => { const [x, z] = toXZ(la, lo); return { name, x, z, r }; });
+  const un = UNI_SPOTS.map(([name, la, lo, r]) => { const [x, z] = toXZ(la, lo); return { name, x, z, r }; });
+  const near = (L, x, z) => { let w = 0, s = null; for (const q of L) { const v = spotW(q, x, z); if (v > w) { w = v; s = q; } } return { w, name: s?.name || null }; };
   const hours = data?.hours || [8, 16];
   // f: multiplier on the regional walking crowd; cap(base): people allowed in view; market: the open market in reach, if any
-  // wd: weekday (0 Sunday .. 6 Saturday) for the night lift; npc.js passes the real one (nightlife.js weekday()), callers without it get none
+  // wd: weekday (0 Sunday .. 6 Saturday) for the weekend curve, the night lift and the terminal peaks; npc.js passes the real one
+  // (nightlife.js weekday()), callers without it get a weekday with no night lift
+  // place: the downtown and university weights (0..1) at x, z; mul: the place multiplier on the street curve (1 elsewhere)
   function at(x, z, h, day, wd) {
-    const n = wd == null ? { w: 0, name: null } : NL.at(x, z, h, wd), p = pedDensity(h) + Math.max(0, NIGHT_PED - pedDensity(h)) * n.w;
+    const we = isWeekendDay(wd), dw = near(dn, x, z), uw = near(un, x, z);
+    const mul = 1 + (byHour(we ? DOWN_WE : DOWN_WD, h) - 1) * dw.w + (byHour(we ? UNI_WE : UNI_WD, h) - 1) * uw.w;
+    const b = pedDensity(h, we) * mul, n = wd == null ? { w: 0, name: null } : NL.at(x, z, h, wd), p = b + Math.max(0, NIGHT_PED - b) * n.w;
     let m = null;
     if (h >= hours[0] && h < hours[1]) for (const q of mk) if (q.ds.includes(day % 10) && Math.hypot(q.x - x, q.z - z) < MKT_R) { m = q; break; }
     const t = termOpen(h) ? tm.find(q => Math.hypot(q.x - x, q.z - z) < TERM_CR) : null;
-    const f = p * (m ? MKT_MUL : 1) * (t ? TERM_MUL : 1);
-    return { f, market: m?.name || null, terminal: t?.name || null, night: n.name, nightW: n.w, cap: base => Math.max(CROWD_FLOOR, Math.round(base * Math.min(1, p)) + (m ? MKT_CAP : 0) + (t ? TERM_CAP : 0)) };
+    const hh = ((h % 24) + 24) % 24, tp = !t ? 1 : (wd === 5 && hh >= 15 && hh < 21) || (wd === 0 && hh >= 13 && hh < 20) ? TERM_PEAK : wd === 6 && hh >= 8 && hh < 12 ? 1.2 : 1;
+    const f = p * (m ? byHour(MKT_HOUR, h) * (we ? MKT_WE : 1) : 1) * (t ? TERM_MUL * tp : 1);
+    // more people in view where the place lifts the street above its peak (busy downtown weekends, student streets), up to PLACE_CAP more
+    const extra = base => Math.round(base * PLACE_CAP * Math.min(1, Math.max(0, b - 1)));
+    return { f, market: m?.name || null, terminal: t?.name || null, night: n.name, nightW: n.w, down: dw.w > 0 ? dw.name : null, uni: uw.w > 0 ? uw.name : null, mul, we,
+      cap: base => Math.max(CROWD_FLOOR, Math.round(base * Math.min(1, p)) + extra(base) + (m ? MKT_CAP : 0) + (t ? TERM_CAP : 0)) };
   }
   return { at, markets: mk };
 }
@@ -340,7 +392,7 @@ export function createTerminalFlow() {
 //  give up: a waiter left WAIT_LONG s walks off 25 m along the pavement.
 // Same borrowing as the bus riders (saveRb / restoreRb). Estimated behaviour (no ridership or stop-level demand data).
 export const WAIT_NEAR = 140, WAIT_SH = 5, WAIT_MAX = 4, WAIT_PEAK = 4, WAIT_DOOR = 16, WAIT_LONG = 240, WAIT_HOLD = 60, WAIT_HOLDBUS = 8;
-export const waitTarget = (h, hk) => Math.min(WAIT_MAX, Math.floor(WAIT_PEAK * pedDensity(h) * (0.6 + (hk % 5) * 0.2) + ((hk >>> 5) % 10) / 10));
+export const waitTarget = (h, hk, we = false) => Math.min(WAIT_MAX, Math.floor(WAIT_PEAK * pedDensity(h, we) * (0.6 + (hk % 5) * 0.2) + ((hk >>> 5) % 10) / 10));
 export function createShelterWait() {
   const S = new Map(), pool = [], walkers = [], calls = new Map();
   const stats = { shelters: 0, joined: 0, boarded: 0, gaveUp: 0, maxWait: 0, calls: 0, perCall: [] };
@@ -369,7 +421,7 @@ export function createShelterWait() {
       stats.shelters = keep.size;
     }
     for (const q of S.values()) {
-      const want = waitTarget(h, q.hk);
+      const want = waitTarget(h, q.hk, !!ctx.we);
       if ((q.t -= dt) <= 0 && q.line.length < want) {
         q.t = 5 + (q.hk + stats.joined) % 5;
         let a = (crowd || []).filter(v => idle(v) && Math.hypot(v.x - q.x, v.z - q.z) < 35).sort((u, v) => Math.hypot(u.x - q.x, u.z - q.z) - Math.hypot(v.x - q.x, v.z - q.z))[0];
