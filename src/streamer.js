@@ -656,7 +656,8 @@ export class ChunkCollider {
   }
 }
 
-function buildHLODMesh(scene, blocks) {
+function buildHLODMesh(scene, buf) {
+  const blocks = decodeHLOD(buf);
   if (!blocks.length) return null;
   const geo = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), mat = new THREE.MeshStandardMaterial({ roughness: .94, metalness: .04, envMapIntensity: .22 });
   if (SH?.hlod) hookM(mat, 'hlod-facade-v1', sh => { // 원거리 상자: 층,창 띠(해상 안 되면 평균 톤)로 파스텔 상자 대신 건물처럼, 밤엔 약 25% 창 불빛 카펫
@@ -666,16 +667,15 @@ function buildHLODMesh(scene, blocks) {
   });
   const im = Object.assign(new THREE.InstancedMesh(geo, mat, blocks.length), { frustumCulled: false });
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), c = new THREE.Color();
-  const byC = new Map(), blockChunks = new Array(blocks.length), refs = new Uint8Array(blocks.length), msk = new Uint8Array(blocks.length), cMsk = new Set();
+  const byC = new Map(), refs = new Uint8Array(blocks.length), msk = new Uint8Array(blocks.length), cMsk = new Set();
   const ckOf = (tx, tz) => (tx + 32768) * 65536 + tz + 32768;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i], yaw = b.yaw || 0;
     m4.compose(p.set(b.cx, heightAt(b.cx, b.cz) - 1.5, b.cz), q.setFromAxisAngle(Y, -yaw), s.set(b.w, b.h + 1.5, b.d));
     im.setMatrixAt(i, m4); im.setColorAt(i, c.setRGB(b.r / 255, b.g / 255, b.b / 255, THREE.SRGBColorSpace));
-    const cs = Ma(Mco(yaw)), sn = Ma(Ms(yaw)), ex = Mx(0, cs * b.w * .5 + sn * b.d * .5 - .5), ez = Mx(0, sn * b.w * .5 + cs * b.d * .5 - .5), list = [];
+    const cs = Ma(Mco(yaw)), sn = Ma(Ms(yaw)), ex = Mx(0, cs * b.w * .5 + sn * b.d * .5 - .5), ez = Mx(0, sn * b.w * .5 + cs * b.d * .5 - .5);
     for (let tx = Mf((b.cx - ex) / CHUNK_SIZE); tx <= Mf((b.cx + ex) / CHUNK_SIZE); tx++)
-      for (let tz = Mf((b.cz - ez) / CHUNK_SIZE); tz <= Mf((b.cz + ez) / CHUNK_SIZE); tz++) { const ck = ckOf(tx, tz); list.push(ck); (byC.get(ck) || byC.set(ck, []).get(ck)).push(i); }
-    blockChunks[i] = list;
+      for (let tz = Mf((b.cz - ez) / CHUNK_SIZE); tz <= Mf((b.cz + ez) / CHUNK_SIZE); tz++) { const ck = ckOf(tx, tz); (byC.get(ck) || byC.set(ck, []).get(ck)).push(i); }
   }
   im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
   const baseM = im.instanceMatrix.array.slice(); let fullP = false;
@@ -694,7 +694,13 @@ function buildHLODMesh(scene, blocks) {
     if (ch) { const a = im.instanceMatrix; if (!fullP && a.updateRanges.length > 64) { a.clearUpdateRanges(); fullP = true; } a.needsUpdate = true; }
     return ch;
   }
-  return { mesh: im, blocks, blockChunks, mat, setChunkMasked };
+  // 블록 객체 2만 4천 개와 블록별 청크 목록(힙 약 4.5 MB)은 그린 뒤 들고 있지 않는다. 검사 도구가 읽을 때만 잠깐 다시 만든다.
+  let cB = null, cC = null; const tmp = () => setTimeout(() => { cB = cC = null; }, 3e3);
+  return {
+    mesh: im, mat, setChunkMasked,
+    get blocks() { if (!cB) { cB = decodeHLOD(buf); tmp(); } return cB; },
+    get blockChunks() { if (!cC) { cC = Array.from({ length: refs.length }, () => []); for (const [ck, l] of byC) for (const i of l) cC[i].push(ck); tmp(); } return cC; },
+  };
 }
 
 export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null) {
@@ -750,7 +756,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const live = new Set(Object.values(tGeos)); for (const g of old) if (!live.has(g)) g.dispose();
   }).catch(() => { tGlbDone = true; tSwap.length = 0; });
 
-  const hlod = hlodBuf ? buildHLODMesh(scene, decodeHLOD(hlodBuf)) : null;
+  const hlod = hlodBuf ? buildHLODMesh(scene, hlodBuf) : null;
   const poolSize = Mx(2, Mn(4, navigator.hardwareConcurrency || 2)), workers = [], pendingJobs = new Map(); let nextJobId = 1;
 
   const initDataP = loadWorkerData(assetUrl);
@@ -1430,7 +1436,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     stats() {
       let near = 0, mid = 0, sf = 0; for (const e of loaded.values()) { e.lod === 'near' ? near++ : mid++; if (e.sf) sf++; }
       const zh = mkO(UI.zhK, [cmtQ.length, signQ.size, P[0], P[1], P[2], lCmt, totCmt, P[3], P[4], P[5], P[6], P[8], P[7], pDisp.length, sf, p95()]);
-      return mkO(UI.stK, [near, mid, loaded.size, nChunks ??= Object.keys(manifest.chunks).length, cQ.length + tQ.length, inFl.size + tInFl.size, MAX_J, cmtQ.length, abF, poolSize, totBF, hlod ? hlod.blocks.length : 0, tLoaded.size, tDataC.size, tSet.size, zh]);
+      return mkO(UI.stK, [near, mid, loaded.size, nChunks ??= Object.keys(manifest.chunks).length, cQ.length + tQ.length, inFl.size + tInFl.size, MAX_J, cmtQ.length, abF, poolSize, totBF, hlod ? hlod.mesh.count : 0, tLoaded.size, tDataC.size, tSet.size, zh]);
     },
   };
 }

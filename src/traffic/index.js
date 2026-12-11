@@ -191,8 +191,15 @@ function buildRoadSignAtlas(signs) {
   return t;
 }
 
+// 짧은 Float32Array 수만 개(간선 점, 역방향 점, 누적 길이)는 배열마다 버퍼를 따로 잡으면 개당 약 200 B가 붙는다.
+// 큰 풀의 subarray 보기로 나눠 주면 그래프 힙이 약 4 MB 준다 (값과 길이는 같다).
+let fPool = null, fAt = 0;
+const fArr = n => {
+  if (!fPool || fAt + n > fPool.length) { fPool = new Float32Array(Math.max(65536, n)); fAt = 0; }
+  return fPool.subarray(fAt, fAt += n);
+};
 function mkEdge(id, u, v, c, w, pts, ys) {
-  const n = pts.length >> 1, cumLen = new Float32Array(n);
+  const n = pts.length >> 1, cumLen = fArr(n);
   let L = 0;
   for (let i = 1; i < n; i++) cumLen[i] = (L += Mhypot(pts[i * 2] - pts[i * 2 - 2], pts[i * 2 + 1] - pts[i * 2 - 1]));
   if (L < (ys ? 12 : 6)) return null;
@@ -201,6 +208,7 @@ function mkEdge(id, u, v, c, w, pts, ys) {
     id, u, v, c, w, pts, ys, cumLen, L, mx: (pts[0] + pts[k - 2]) * 0.5, mz: (pts[1] + pts[k - 1]) * 0.5,
     dx0: (pts[2] - pts[0]) / l0, dz0: (pts[3] - pts[1]) / l0, dx1: (pts[k - 2] - pts[k - 4]) / l1, dz1: (pts[k - 1] - pts[k - 3]) / l1,
     b: c <= 2 && (!ys || w >= 6.5), bridge: false, el: -1, ea: 0, stopS: -1, sn: '',
+    ri: -1, sep: 0, ow: 0, crA: null, clA: null, cr: 0, cl: 0, // 나중에 붙는 필드를 미리 두어 모든 간선이 한 모양(객체 안 슬롯)을 쓴다
   };
 }
 
@@ -278,9 +286,9 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW) {
       const ax = arr[i] - arr[i - 2], az = arr[i + 1] - arr[i - 1], bx = arr[i + 2] - arr[i], bz = arr[i + 3] - arr[i + 1], la = Mhypot(ax, az), lb = Mhypot(bx, bz);
       if (ax * bx + az * bz < -0.64 * la * lb && Mmin(la, lb) < 30) return;
     }
-    const pts = new Float32Array(arr), h = classifyHanEdge(pts);
+    const pts = fArr(arr.length), h = classifyHanEdge(pts.set(arr) || pts);
     if (h === 2) { maskedHanEdges += 2; return; }
-    const n = arr.length, rev = new Float32Array(n);
+    const n = arr.length, rev = fArr(n);
     for (let i = 0; i < n; i += 2) { rev[n - 2 - i] = arr[i]; rev[n - 1 - i] = arr[i + 1]; }
     for (const [a, b, P, s] of [[u, v, pts, 1], [v, u, rev, -1]]) {
       if (ow && ow[0] !== s) continue;
