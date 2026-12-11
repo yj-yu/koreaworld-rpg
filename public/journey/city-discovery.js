@@ -19,7 +19,7 @@ import { createViewCore } from './view-core.js';
 import { createQuizCore, createQuizLog } from './quiz-core.js';
 import { FEST_DATA } from './festival-data.js';
 import { createFestivalCore, kstNow, DECO_R as F_DECO_R, DROP_R as F_DROP_R } from './festival-core.js';
-import { createMarketCore, kstDay, PROP_R, DROP_R } from './market-core.js';
+import { createMarketCore, kstDay, PROP_R, DROP_R, PICK_R as MK_PICK_R, MIN_SEGS as MK_MIN_SEGS } from './market-core.js';
 
 export const STORE_KEY = 'koreaCityStamps';
 const KIND_ICON = { r: '🚉', s: '🚉', l: '📍', p: '🌳', a: '🏘️', m: '🧺', f: '🍜' };
@@ -188,7 +188,7 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
     stalls = null;
   }
   function buildStalls(m, road) {
-    const T = G.THREE, spots = market.layout(road), n = spots.length, grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
+    const T = G.THREE, spots = market.layoutFit(road), n = spots.length, grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
     grp.name = 'journey-market-stalls';
     const mk = (geo, color, count) => { const im = new T.InstancedMesh(geo, new T.MeshStandardMaterial({ color, roughness: .85 }), count); im.frustumCulled = false; grp.add(im); return im; };
     const roof = mk(new T.BoxGeometry(2.8, .12, 2.2), 0xffffff, n), table = mk(new T.BoxGeometry(2.4, .8, 1.2), 0x8a6a48, n), pole = mk(new T.BoxGeometry(.08, 2.3, .08), 0x6b7280, n * 2);
@@ -203,7 +203,8 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
     for (const im of [roof, table, pole]) im.instanceMatrix.needsUpdate = true;
     if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
     G.scene.add(grp);
-    stalls = { m, group: grp, n };
+    // 콘솔 확인용 노점 위치(위도, 경도): (await __game.loadCities()).stalls.at
+    stalls = { m, group: grp, n, road: { x: road.x, z: road.z, w: road.w }, at: spots.map(([x, z]) => [x, z]) };
   }
   function checkMarket(x, z, now = Date.now()) {
     const m = market.nearToday(x, z, now), K = kstDay(now), H = market.hours;
@@ -213,7 +214,11 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
     }
     if (stalls && (!market.isDay(stalls.m, now) || !market.open(now) || Math.hypot(stalls.m.x - x, stalls.m.z - z) > DROP_R)) dropStalls();
     if (!stalls && m && market.open(now) && Math.hypot(m.x - x, m.z - z) < PROP_R && G?.THREE && G?.scene) {
-      const road = G.streamer?.nearestRoad?.(m.x, m.z, 250);
+      // 넓은 장 길 먼저(market-core pickRoad), 없으면 근처 길이 충분히 불러와진 뒤(MIN_SEGS)에만 가장 가까운 길: 순간이동 직후
+      // 청크가 덜 들어온 때 골목을 잡아 굳히지 않게. roadSegsAround 가 없는 streamer 는 예전처럼 가장 가까운 길
+      let segs = null; try { segs = G.streamer?.roadSegsAround?.(m.x, m.z, MK_PICK_R, 5) || null; } catch {}
+      let road = segs ? market.pickRoad(segs, m.x, m.z) : null;
+      if (!road && (!segs || segs.length >= MK_MIN_SEGS)) road = G.streamer?.nearestRoad?.(m.x, m.z, 250);
       if (road) buildStalls(m, road);
     }
     return m;
