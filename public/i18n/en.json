@@ -5879,5 +5879,12 @@
 "🏔️ {0}: 높은 곳이에요. 마우스로 천천히 한 바퀴 둘러보면 전망 도장": "🏔️ {0}: you are up high. Look slowly all around with the mouse for a view stamp",
 "🏔️ 다음 전망 지점으로": "🏔️ Next viewpoint",
 "🏔️ 전망 도장: {0} ({1}/{2}) +{3} XP": "🏔️ View stamp: {0} ({1}/{2}) +{3} XP",
-"둘러보기 {0}%": "Looking around {0}%"
+"둘러보기 {0}%": "Looking around {0}%",
+"{0}요일": "{0}",
+"매일": "daily",
+"🏮 {0} 열렸어요 ({1}, 추정)": "🏮 {0} is open ({1}, estimated)",
+"부평깡통시장 야시장": "Bupyeong Kkangtong night market",
+"남부시장 야시장": "Nambu market night market",
+"매일 19:30~23:30": "daily 19:30 to 23:30",
+"금,토요일 17:00~23:00": "Fri and Sat 17:00 to 23:00"
 }
