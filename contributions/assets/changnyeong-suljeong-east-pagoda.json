@@ -1,0 +1,13 @@
+{
+  "id": "changnyeong-suljeong-east-pagoda",
+  "kind": "landmark",
+  "name": "East Three-story Stone Pagoda in Suljeong-ri, Changnyeong (창녕 술정리 동 삼층석탑)",
+  "files": ["models/heroes/changnyeong-suljeong-east-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.496104, 35.539596],
+  "notes": "Original Blender geometry with procedural granite vertex colors. The Korea Heritage Service map supplies the provisional WGS84 locator at 37 Sijang 2-gil, Changnyeong-eup (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113800340000). The digital register supplies the 5.75 m model height (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1113800340000&ctptUid=13898859666020200030). A published paper reports 5.62 m, and the difference in measurement datum is unresolved (https://www.kjah.org/upload/pdf/3451348.pdf). The 4.22 m square base, 2.37/1.98/1.59 m eave spans, and sectional profiles are visual estimates. The 2004 conservation front and 2018 southeast photos informed the overall silhouette, two-level plinth and lifted roof corners (https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=347 and https://www.heritage.go.kr/unisearch/images/national_treasure/thumb/2021070615183200.jpg). The Academy of Korean Studies documents the five-step roof undersides and the missing finial with a surviving mast hole (https://encykorea.aks.ac.kr/Article/E0055362). Blender renders of the reimported GLB verified the overall silhouette and stepped undersides, and 18 upward ray casts verified five ledges and the outer eave on each story. Focused validation passed at 561,944 bytes, 11,092 triangles, one draw call and zero warnings. Local origin is centered at grade, with meters, +Y up and a review face on +Z. Masonry joints, corner bell holes, surrounding stones and weather damage are omitted. Exact footing center, ground grade and true face bearing remain unverified. Asset is unplaced. See audit/regional-landmarks/changnyeong-suljeong-east-pagoda.md."
+}
