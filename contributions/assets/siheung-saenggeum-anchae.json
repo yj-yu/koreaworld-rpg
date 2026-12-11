@@ -1,0 +1,15 @@
+{
+  "id": "siheung-saenggeum-anchae",
+  "kind": "landmark",
+  "name": "Saenggeum House Main Residence, Siheung (시흥 생금집 안채)",
+  "files": [
+    "models/heroes/siheung-saenggeum-anchae.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.7582747, 37.3505939],
+  "notes": "Original Blender exterior of the main residence at Siheung Local Heritage No. 7, 45-32 Jugyul-ro. The Gyeonggi architectural survey plan supports 12.31 m along the north side, 10.145 m along the west side and 5.15 m across the kitchen return, obtained from its dimension chains (https://memory.library.kr/files/original/434d2cf66bd8ef5a667e29c67d48c0ed.pdf#page=29). The 13.95 x 5.06 x 11.82 m GLB envelope, roof heights and curves, veranda height and joinery are model estimates. The municipal heritage guide shows the tiled roof valley over the L-shaped courtyard and the raised veranda in front of recessed screens (https://memory.library.kr/files/original/faeaac636bfa55055058b51e4188b400.pdf#page=24). Blender 5.3 reimport, ray checks and courtyard and veranda renders verify these modeled relationships. WGS84 [126.7582747, 37.3505939] is the provisional compound locator from the Siheung heritage dataset (https://jpn.clubrichtour.co.kr/bbs/board.php?bo_table=public_nvpc_cltur&wr_id=2332). The survey north arrow and Federation of Korean Cultural Centers description indicate a roughly south-facing courtyard (https://ncms.nculture.org/house/story/5720). Independent georeferencing of the main residence center, grade and true bearing remains pending. The asset is unplaced, in meters with +Y up, base at Y=0 and +Z toward the courtyard. Back and side details, tile courses and interiors are simplified. See audit/regional-landmarks/siheung-saenggeum-anchae.md."
+}
