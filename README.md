@@ -82,12 +82,12 @@ node tests/npc-sim.mjs         # 시민 대화와 배치
 
 ## 인용하기
 
-논문, 보고서, 다른 프로젝트에서 Korea World RPG를 쓰거나 언급하셨다면 아래 BibTeX로 인용해 주세요. GitHub 저장소 오른쪽의 "Cite this repository" 버튼도 같은 정보([CITATION.cff](CITATION.cff))를 보여 줍니다.
+논문, 보고서, 다른 프로젝트에서 KO-OP(Korea World RPG)를 쓰거나 언급하셨다면 아래 BibTeX로 인용해 주세요. GitHub 저장소 오른쪽의 "Cite this repository" 버튼도 같은 정보([CITATION.cff](CITATION.cff))를 보여 줍니다.
 
 ```bibtex
-@software{yu2026koreaworldrpg,
-  author       = {Yu, Youngjae and {Korea World RPG Contributors}},
-  title        = {Korea World RPG: A Browser-Based Open-World Reconstruction of Seoul and Korea from Open Data},
+@software{koop2026,
+  author       = {{KO-OP Contributors}},
+  title        = {KO-OP: A Playable Open-Data Digital Twin of Korea},
   year         = {2026},
   version      = {0.1.0},
   url          = {https://github.com/yj-yu/koreaworld-rpg},

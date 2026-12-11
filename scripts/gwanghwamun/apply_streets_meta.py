@@ -16,7 +16,8 @@ NAMES = {'myeongdong-street': ('명동 노점 거리', '중구'), 'gangnam-stree
          'saenae-street': ('잠실새내 먹자골목', '송파구'), 'sinchon-street': ('신촌 연세로', '서대문구'), 'konkuk-street': ('건대 맛의거리', '광진구'), 'yeonnamdong-street': ('연남동 카페 골목', '마포구'), 'ikseon-street': ('익선동 한옥 골목', '종로구'),
          'bukchon-street': ('북촌 계동길', '종로구'), 'daehakro-street': ('대학로 동숭길', '종로구'), 'mullae-street': ('문래창작촌', '영등포구'),
          'jonggak-street': ('종각 젊음의거리', '종로구'), 'sindang-street': ('신당동 떡볶이골목', '중구'), 'gangnam-alley-street': ('강남역 먹자골목', '강남구'),
-         'seoul-station-street': ('서울역 광장', '중구')}
+         'seoul-station-street': ('서울역 광장', '중구'),
+         'coex-street': ('코엑스 센트럴플라자', '강남구')}
 ws = json.load(open(WS_PATH)); lm = json.load(open(LM_PATH))
 heroes = [h for h in ws['heroLandmarks'] if h['id'] not in NAMES]
 metas = [e for e in lm['meta'] if e['id'] not in NAMES]

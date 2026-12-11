@@ -2,6 +2,7 @@
 
 Run in background with --python-exit-code 1 --python <this script>.
 Pass -- --output /tmp/barricade.glb --blockout for the comparison model.
+Pass -- --open-foot-sockets to export the variant with bored steel sockets.
 """
 import argparse
 import sys
@@ -19,6 +20,7 @@ from gen_seoul_parks_and_entries import (
 )
 
 FILENAME = "seoul-pedestrian-barricade-illustrative.glb"
+OPEN_SOCKET_FILENAME = "seoul-pedestrian-barricade-illustrative-open-foot-sockets.glb"
 STEEL = (0.66, 0.68, 0.69)
 FOOT = (0.46, 0.48, 0.49)
 HARDWARE = (0.56, 0.58, 0.59)
@@ -134,7 +136,32 @@ def add_foot_plate(mesh, colors, x):
     colors.update(dict.fromkeys(plate_verts, FOOT))
 
 
-def build(output, blockout):
+def make_open_foot_socket(x):
+    """Make a chamfered steel collar with a through bore and eased mouth."""
+    mesh = bmesh.new()
+    # Side midpoints keep the bore's flats outside the 17 mm tube radius.
+    outline = ((23, 0), (23, 20), (20, 23), (0, 23), (-20, 23), (-23, 20),
+               (-23, 0), (-23, -20), (-20, -23), (0, -23), (20, -23), (23, -20))
+    directions = [Vector(point).normalized() for point in outline]
+    profiles = (
+        (0.010, outline),
+        (0.059, outline),
+        (0.062, [(px * 20 / 23, py * 20 / 23) for px, py in outline]),
+        (0.062, [direction * 19.5 for direction in directions]),
+        (0.060, [direction * 18.5 for direction in directions]),
+        (0.010, [direction * 18.5 for direction in directions]),
+    )
+    rings = [[mesh.verts.new((x + px / 1000, py / 1000, z)) for px, py in profile]
+             for z, profile in profiles]
+    for lower, upper in zip(rings, rings[1:] + rings[:1]):
+        for i in range(len(outline)):
+            j = (i + 1) % len(outline)
+            mesh.faces.new((lower[i], lower[j], upper[j], upper[i]))
+    bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
+    return mesh
+
+
+def build(output, blockout, open_foot_sockets=False):
     clear_scene()
     mesh, colors = bmesh.new(), {}
     if blockout:
@@ -154,9 +181,12 @@ def build(output, blockout):
             add_part(mesh, colors, post, STEEL)
         else:
             add_foot_plate(mesh, colors, x)
-            socket = make_box(0.046, 0.046, 0.052, (x, 0, 0.036))
-            bmesh.ops.bevel(socket, geom=list(socket.edges), offset=0.003,
-                            segments=1, affect='EDGES')
+            if open_foot_sockets:
+                socket = make_open_foot_socket(x)
+            else:
+                socket = make_box(0.046, 0.046, 0.052, (x, 0, 0.036))
+                bmesh.ops.bevel(socket, geom=list(socket.edges), offset=0.003,
+                                segments=1, affect='EDGES')
             add_part(mesh, colors, socket, FOOT)
             pin = make_strut((x - 0.028, 0, 0.032), (x + 0.027, 0, 0.032), 0.007, 8, cap=True)
             add_part(mesh, colors, pin, HARDWARE)
@@ -183,8 +213,11 @@ def build(output, blockout):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path)
-    parser.add_argument("--blockout", action="store_true")
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--blockout", action="store_true")
+    variant.add_argument("--open-foot-sockets", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and args.output is None:
         parser.error("--blockout requires an explicit --output")
-    build(args.output.resolve() if args.output else FILENAME, args.blockout)
+    filename = OPEN_SOCKET_FILENAME if args.open_foot_sockets else FILENAME
+    build(args.output.resolve() if args.output else filename, args.blockout, args.open_foot_sockets)
