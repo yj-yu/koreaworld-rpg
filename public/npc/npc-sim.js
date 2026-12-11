@@ -278,7 +278,7 @@ export function create(capBuf, o = {}) {
     const same = (pool || []).filter(p => p.sex === sex), v = (same.length ? same : pool || [])[(r >>> 4) % Math.max(1, (same.length ? same : pool || []).length)] || {};
     return { r, age, sx, sex, name, hsz, v };
   }
-  const arOf = (age, f, grp) => age < 13 ? (f ? 'kr-child-girl' : 'kr-child-boy') : age < 30 ? (f ? 'kr-youth-f' : 'kr-youth-m') : age >= 65 ? (f ? 'kr-senior-f' : 'kr-senior-m') : !f && grp === 2 ? 'kr-worker' : f ? 'kr-office-f' : 'kr-office-m';
+  const arOf = (age, f, grp) => age < 14 ? (f ? 'kr-child-girl' : 'kr-child-boy') : age < 30 ? (f ? 'kr-youth-f' : 'kr-youth-m') : age >= 65 ? (f ? 'kr-senior-f' : 'kr-senior-m') : !f && grp === 2 ? 'kr-worker' : f ? 'kr-office-f' : 'kr-office-m';
   // ===== 거리의 사회생활: 아는 사람끼리 마주치면 멈춰 인사하고 잠깐 이야기한다 =====
   // 관계는 인구 구조에서 정한다: 같은 모형 시민의 짝 대표(같은 집, 같은 일과)는 가족, 같은 일터 청크는 동료,
   // 같은 학교 청크는 학교 친구, 같은 집 청크는 4쌍 중 1쌍만 아는 이웃. 만남은 so.log에 남는다(상황판 CSV).
