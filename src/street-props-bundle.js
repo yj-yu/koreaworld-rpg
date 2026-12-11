@@ -34,6 +34,7 @@ const fronts = o => both(createSidewalkBoards(o), both(ext(o, 'shop-fronts.js'),
 // 교회 첨탑 층 = civic-props + 지방 교회 밤 네온 십자가,이름 교회 옥상 십자가 탑(public/props/church-lights.js): .life,
 //   지방 학교 운동장,학교 동 외벽,창 띠,시계(public/props/school-yards.js): .life.life,
 //   지방 관공서,병원 앞 게양대,표지판,주차장 칸(public/props/civic-sites.js): .life.life.life
+//   지방 전통시장 골목 반투명 아케이드(public/props/market-arcades.js): .life.life.life.life
 // 동 번호 층 = apt-numbers + 지방 판상 아파트 계단실 띠,옥상 물탱크실(public/props/apt-blocks.js): .life
 import { createCivicProps } from './civic-props.js'; // 교회 첨탑,현관 캐노피,국기 게양대
 import { createAlleyPots } from './alley-pots.js'; //
@@ -41,7 +42,7 @@ import { createSidewalkBoards } from './sidewalk-boards.js'; //
 import { createAptNumbers } from './apt-numbers.js'; //
 
 const ALL = [['streetPoles', o => both(createStreetPoles(o), ext(o, 'rural-stops.js'))], ['projSigns', createProjectingSigns], ['wallUnits', walls], ['rooftopProps', roofs],
-  ['civicProps', o => both(createCivicProps(o), both(ext(o, 'church-lights.js'), both(ext(o, 'school-yards.js'), ext(o, 'civic-sites.js'))))], ['alleyPots', createAlleyPots], ['boards', fronts], ['aptNumbers', o => both(createAptNumbers(o), both(ext(o, 'apt-blocks.js'), ext(o, 'apt-grounds.js')))]];
+  ['civicProps', o => both(createCivicProps(o), both(ext(o, 'church-lights.js'), both(ext(o, 'school-yards.js'), both(ext(o, 'civic-sites.js'), ext(o, 'market-arcades.js')))))], ['alleyPots', createAlleyPots], ['boards', fronts], ['aptNumbers', o => both(createAptNumbers(o), both(ext(o, 'apt-blocks.js'), ext(o, 'apt-grounds.js')))]];
 // streetPoles.life = 지방 마을 버스정류장 작은 쉘터,표지 기둥(public/props/rural-stops.js, scene.userData.xs의 v = 1 정류장). items는 가로등 기둥 층 그대로(가로등 getPoles)
 // aptNumbers.life = 지방 판상 아파트 계단실,물탱크실(apt-blocks.js), .life.life = 단지 주차 칸,놀이터,경비실(public/props/apt-grounds.js)
 // o = { scene, manifest, heightAt, streamer, coll, isLowSpec } (모듈마다 필요한 것만 씀), game = window.__game(이름별 속성으로 붙임)
