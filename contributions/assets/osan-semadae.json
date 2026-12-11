@@ -1,0 +1,13 @@
+{
+  "id": "osan-semadae",
+  "kind": "landmark",
+  "name": "Semadae Pavilion, Osan (오산 세마대)",
+  "files": ["models/heroes/osan-semadae.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.01944465, 37.18332583],
+  "notes": "Original Blender exterior of the restored summit pavilion at Doksanseong Fortress in Osan, Gyeonggi-do. The Korea Heritage Service documents pavilion repairs through 2015 (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1333101400000&ctptUid=13898859674762300761). Korea Tourism Organization documents the Bojeoksa approach and three front by two side bays (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=85f34942-0f71-4a42-b677-5515c7f71970). A 2023 Osan city contributor front photo and Gyeonggi Cultural Foundation oblique show the open red-column frame, shallow stone platform, projecting painted brackets and swept hip-and-gable roof (https://www.welfarehello.com/community/hometownNews/809c4384-6d51-4932-b38c-fd21d7a5460a and https://ggc.ggcf.kr/p/654ad78777e5f81f54e4a703). Provisional WGS84 [lon, lat] is the center of OpenStreetMap way 1189067065, whose mapped outline spans about 8.73 x 4.88 m with an approximately 178.4-degree true south-facing normal (https://www.openstreetmap.org/way/1189067065). These are map-derived values. The model's 10.23 x 5.66 x 6.53 m X/Y/Z envelope, 7.24 x 3.88 m outer post grid and 0.23 m platform height are estimates. Meters, +Y up, base center at Y=0, +Z toward the chosen plaque approach. Reimported Blender views and rays checked the roof sweep, open bays, stone feet and bracket projections. Exact pad center, grade, face-to-bearing alignment, carpentry and paint patterns remain uncertain. Plaque lettering is omitted. Unplaced. See audit/regional-landmarks/osan-semadae.md."
+}
