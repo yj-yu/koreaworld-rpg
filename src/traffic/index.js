@@ -932,6 +932,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const laneRight = (e, s) => Mmin(e.ow ? e.w * 0.5 + 1 : 1e9, s >= 0 && e.crA ? curbAt(e.crA, e, s) : e.cr || e.w * 0.5);
   const laneLeft = (e, s) => (s >= 0 && e.clA ? curbAt(e.clA, e, s) : e.cl || e.w * 0.5);
   const laneSpan = (e, s, L = laneLeft(e, s)) => (e.ys ? -e.w * 0.5 : e.sep || e.ow ? Mmax(-L, -(e.sep || e.w) * 0.5) : L < 0 ? -L : (laneRight(e, s) - L) * 0.5);
+  const tlS = [0, 0];
   const laneCount = e => (e.ys ? 1 : Mmax(1, Mmin(4, Mround((laneRight(e) - laneSpan(e)) / 3.4))));
   const laneMin = (e, wid, s) => (e.sep || e.ys || e.ow ? laneSpan(e, s) : -laneLeft(e, s)) + wid * 0.5 + 0.3;
   const laneOffset = (e, lane, wid = 1.9, s = -1) => {
@@ -949,9 +950,10 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   function pickLane(ag, e, keep) {
     const n = laneCount(e);
     if (n === 1) return 0;
-    if (ag.isBus || ag.kind === 'truck' || ag.kind === 'delivery') return n - 1;
     if (ag.pursuit || ag.sr) return 0;
-    if (keep) return ag.turn === 2 ? n - 1 : ag.turn === 1 ? 0 : Mmin(n - 1, ag.lane);
+    if (keep && ag.turn) return ag.turn === 2 ? n - 1 : 0;
+    if (ag.isBus || ag.kind === 'truck' || ag.kind === 'delivery') return n - 1;
+    if (keep) return Mmin(n - 1, ag.lane);
     return Mmin(n - 1, Mfloor(hashSeed(ag.slot * 31 + ag.kind.length, e.id) * n));
   }
 
@@ -971,7 +973,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
   }
 
-  function chooseNextEdge(ag, cur) {
+  function chooseNextEdge(ag, cur, ok) {
     const m = ag.motion, n = cur.pts.length, ex = cur.pts[n - 2], ez = cur.pts[n - 1], ey = cur.ys ? cur.ys[cur.ys.length - 1] : m[5];
     let best = null, bs = -Infinity;
     const tryC = (c, maxD, minDot, cy, maxDy) => {
@@ -990,7 +992,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (!nd?.[3].length) return null;
     for (const eid of nd[3]) {
       const c = edges[eid];
-      if (c.v === cur.u && nd[3].length > 1 && !ag.pursuit) continue;
+      if (c.v === cur.u && nd[3].length > 1 && !ag.pursuit || ok && !ok(c)) continue;
       let sc = cur.dx1 * c.dx0 + cur.dz1 * c.dz0 + (ag.isBus ? (c.b ? 1.8 : -1.5) : c.c <= 3 ? 0.35 : 0) + (hashSeed(c.id, ag.slot + Mfloor(simTime)) - 0.5) * 0.55;
       if (ag.pursuit) {
         // 추격 순찰차: 플레이어 쪽으로 향하는 길을 고른다(유턴 허용).
@@ -1265,6 +1267,16 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     return 0;
   }
   // 옆 차로가 비었을 때만 차로를 바꾼다(옆이나 바로 앞뒤에 같은 방향 차가 있으면 깜빡이만 켜고 기다린다).
+  function turnOf(e, n) { const r = n ? n.dx0 * -e.dz1 + n.dz0 * e.dx1 : 0; return r > 0.4 ? 2 : r < -0.4 || n?.v === e.u ? 1 : 0; }
+  // 좌회전은 1차로, 우회전은 끝 차로에서. 직진할 길이 없는 T자 교차로는 왼쪽 절반이 좌회전, 오른쪽 절반이 우회전 차로.
+  function laneFits(e, t, lane, n) {
+    if (!t || n < 2) return true;
+    let st = 0, ot = 0;
+    for (const id of nodes[e.v]?.[3] || []) { const c = edges[id], k = c.v !== e.u && turnOf(e, c); if (k === 0) st = 1; else if (k && k !== t) ot = 1; }
+    // 꺾이는 길밖에 없으면(도로가 굽은 곳) 모든 차로가 그쪽으로 간다.
+    if (!st && !ot) return true;
+    return t === 1 ? lane < (st ? 0.5 : n / 2) : lane > (st ? n - 1.5 : n / 2 - 1);
+  }
   function laneFree(ag, e, lane) {
     const m = ag.motion, x = m[4], z = m[6], tx = m[7], tz = m[8], t = laneOffset(e, lane, ag.wid, m[0]) - ag.lo;
     for (let i = 0; i < 9; i++) for (const o of obGrid.get(obKey(Mfloor(x / OB) + i % 3 - 1, Mfloor(z / OB) + ((i / 3) | 0) - 1)) || []) {
@@ -1283,8 +1295,15 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
     // 교차로 회전: 다음 간선을 미리 골라 꺾이는 각도만큼 진입 전에 줄인다(직진 18, 직각 5m/s).
     const rem = e.L - m[0], hl = ag.len * 0.5, v = m[1];
+    // 다음 길은 150m 앞에서 미리 골라(회전 차로로 옮길 거리 확보) 깜빡이와 차로 변경을 일찍 시작한다.
+    if (!ag.pursuit && ag.nf !== e && rem < 150) { ag.nf = e; ag.nx = ag.n2e === e && ag.n2 ? ag.n2 : chooseNextEdge(ag, e); ag.n2 = ag.nx?.L < 30 ? chooseNextEdge(ag, ag.nx) : null; ag.n2e = ag.nx; ag.turn = turnOf(e, ag.nx); }
+    // 정지선 12m 앞까지 회전 차로(좌회전 1차로, 우회전 끝 차로)에 못 들어갔으면 지금 차로에서 갈 수 있는 길로 바꾼다.
+    if (ag.turn && rem < 12 && ag.rc !== e && ag.nf === e && ag.nx?.v !== e.u && !ag.pursuit && !ag.sr) {
+      ag.rc = e;
+      const n = laneCount(e);
+      if (!laneFits(e, ag.turn, ag.lane, n)) { const alt = chooseNextEdge(ag, e, c => laneFits(e, turnOf(e, c), ag.lane, n)); if (alt) ag.nx = alt, ag.n2 = alt.L < 30 ? chooseNextEdge(ag, alt) : null, ag.n2e = alt, ag.turn = turnOf(e, alt); }
+    }
     if (rem < 60 && !ag.pursuit) {
-      if (ag.nf !== e) { ag.nf = e; ag.nx = ag.n2e === e && ag.n2 ? ag.n2 : chooseNextEdge(ag, e); ag.n2 = ag.nx?.L < 30 ? chooseNextEdge(ag, ag.nx) : null; ag.n2e = ag.nx; const n = ag.nx, r = n ? n.dx0 * -e.dz1 + n.dz0 * e.dx1 : 0; ag.turn = r > 0.4 ? 2 : r < -0.4 || n?.v === e.u ? 1 : 0; }
       if (ag.nx) { const vc = 5 + 13 * Mmax(0, e.dx1 * ag.nx.dx0 + e.dz1 * ag.nx.dz0) ** 3; sp = Mmin(sp, Msqrt(vc * vc + 5 * Mmax(0, rem - 3))); }
       // 다음 길 입구에 다른 차 꽁무니가 걸려 있으면(합류 지점) 들어가지 않고 이 길 끝에서 기다린다(차가 겹쳐 쌓이지 않음).
       if (ag.nx && entS.get(ag.nx.id) < hl + 1) sp = Mmin(sp, Msqrt(3 * Mmax(0, rem - hl - 0.5)));
@@ -1292,11 +1311,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // 교차로를 빠져나가면(신호 중심에서 멀어지면) 진입 순번을 지운다.
     // 회전할 쪽 차로로 미리 옮긴다: 깜빡이를 1.2초 켠 뒤 한 차로씩. 회전 35m 앞부터 회전 쪽 깜빡이.
     ag.sig = 0;
-    if (!ag.pursuit && !ag.isBus) {
+    if (!ag.pursuit) {
       // 사이렌 켠 긴급차가 뒤에서 오면 맨 오른쪽 차로로 비키고, 이미 거기면 천천히 간다.
-      const n = laneCount(e), y = !ag.sr && sirs.some(o => { const q = o.motion, dx = m[4] - q[4], dz = m[6] - q[6], al = dx * q[7] + dz * q[8]; return o !== ag && al > 2 && al < 50 && Mabs(dx * q[8] - dz * q[7]) < 7 && m[7] * q[7] + m[8] * q[8] > 0.6; }), want = y ? n - 1 : ag.turn === 2 ? n - 1 : ag.turn === 1 ? 0 : ag.lane;
+      const n = laneCount(e), y = !ag.sr && sirs.some(o => { const q = o.motion, dx = m[4] - q[4], dz = m[6] - q[6], al = dx * q[7] + dz * q[8]; return o !== ag && al > 2 && al < 50 && Mabs(dx * q[8] - dz * q[7]) < 7 && m[7] * q[7] + m[8] * q[8] > 0.6; }), want = y ? n - 1 : ag.turn === 2 ? n - 1 : ag.turn === 1 ? 0 : ag.isBus || ag.kind === 'truck' ? n - 1 : ag.lane;
       if (y && ag.lane === n - 1 && n > 1) sp = Mmin(sp, 5);
-      if (want !== ag.lane && rem > 12) { ag.sig = want > ag.lane ? 2 : 1; if ((ag.sigT += dt) > 1.2 && laneFree(ag, e, ag.lane + (want > ag.lane ? 1 : -1))) ag.lane += want > ag.lane ? 1 : -1, ag.sigT = 0; }
+      if (want !== ag.lane && rem > 12 && ag.lane % 1 === 0) { ag.sig = want > ag.lane ? 2 : 1; if ((ag.sigT += dt) > 1.2 && laneFree(ag, e, ag.lane + (want > ag.lane ? 1 : -1))) ag.lane += want > ag.lane ? 1 : -1, ag.sigT = 0; }
       else { ag.sigT = 0; if (rem < 35 && ag.turn) ag.sig = ag.turn; }
     }
     if (m[0] < 8 && ag.pt) ag.sig = ag.pt;
@@ -1555,6 +1574,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
           const next = ag.nf === e && ag.nx ? ag.nx : chooseNextEdge(ag, e);
           ag.nf = null;
           if (!next) { if (unseen(m[4], m[6], px, pz)) spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); else m[0] = e.L, m[1] = 0, ag.respawn = 1; continue; }
+          if (ag.turn && !ag.pursuit && !ag.sr && next.v !== e.u && laneCount(e) > 1) tlS[0]++, tlS[1] += !laneFits(e, ag.turn, ag.lane, laneCount(e));
           m[0] = Mmax(0, m[0] - e.L); ag.edge = next; ag.lane = pickLane(ag, next, 1); ag.pt = ag.turn; ag.turn = 0; if (ag.cv) ag.cv[7] = 1;
         }
         ag._fd = d2 > 62500; updateAgentPose(ag, d2 < 810000, dt);
@@ -1697,6 +1717,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     root, graph, agents, parked, wanted, update, autopilot, get autopiloting() { return AP.on; }, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; initSpawn(pos.x, pos.z); },
     // 간선 끝 신호의 차량 신호값(SIGNAL_VEH), 신호 없으면 -1, 화살표가 있으면 음수 아닌 값에 +2
+    tlS,
     vehOf(e) { const L = lights[e?.el]; return L ? signalPhaseState(L, simTime, e.ea, _sigOut).veh + ((L[6] ?? 1) & 1) * 2 : -1; },
     setSimTime(t) { simTime = Number(t) || 0; uNight.value = todN(); updateLightColors(); return simTime; },
     getSignalState() {
