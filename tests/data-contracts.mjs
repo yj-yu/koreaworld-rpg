@@ -96,6 +96,7 @@ const consumers = {
   'phone.json': ['public/phone/phone.js'],
   'demography.json': ['public/population/population.js'],
   'life.json': ['public/life/life.js'],
+  'life-ui.json': ['public/life/life-ui.js'],
   'korea-demography.json': ['public/population/population.js'],
   'news/events.json': ['public/news/news.js'],
   'news/pulse.json': ['public/news/news.js'],
@@ -128,7 +129,7 @@ const consumers = {
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
 };
-const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/props-ext/sign-extras.js', 'public/props-ext/power-lines.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js'].map(path => [
+const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/life/life-ui.js', 'public/props-ext/sign-extras.js', 'public/props-ext/power-lines.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
 const urls = new Map();

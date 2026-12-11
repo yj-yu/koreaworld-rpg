@@ -1,9 +1,4 @@
 /* 나의 생활 (public/life/life.js) */
-#life-pill { position: fixed; left: 12px; bottom: 132px; z-index: 31; display: flex; align-items: flex-end; gap: 3px; padding: 5px 9px 6px 6px; border: 0; border-radius: 99px; background: #111827cc; box-shadow: 0 4px 14px #0004; cursor: pointer; backdrop-filter: blur(6px); }
-#life-pill:hover { background: #1f2937ee; }
-#life-pill .lp-m { font-size: 20px; line-height: 22px; margin-right: 3px; }
-#life-pill i { width: 5px; height: 20px; border-radius: 3px; background: linear-gradient(to top, var(--c) var(--v), #ffffff26 var(--v)); }
-body.photo-mode #life-pill { display: none; }
 
 #life-win { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(.96); width: min(560px, 94vw); max-height: 86vh; z-index: 60; display: flex; flex-direction: column; border-radius: 20px; background: #fffdf8; color: #1f2937; box-shadow: 0 18px 50px #0006; font: 500 13px/1.45 system-ui, -apple-system, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; opacity: 0; pointer-events: none; transition: opacity .18s, transform .18s; }
 #life-win.on { opacity: 1; pointer-events: auto; transform: translate(-50%, -50%) scale(1); }
@@ -81,7 +76,6 @@ body.photo-mode #life-pill { display: none; }
 #life-win .lf-sw button small { font-size: 10px; line-height: 1.15; padding: 1px 4px; border-radius: 6px; background: #fffc; color: #374151; }
 #life-win .lf-sw button.on { border-color: #db2777; box-shadow: 0 0 0 2px #db277755; }
 
-body.mb-touch #life-pill { left: 8px; bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 104px); padding: 4px 7px 5px 5px; }
 body.mb-touch #life-win { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 78vh; transform: translateY(12px); border-radius: 20px 20px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
 body.mb-touch #life-win.on { transform: none; }
 body.mb-touch #life-win .lf-perks, body.mb-touch #life-win .lf-asps { grid-template-columns: 1fr; }
