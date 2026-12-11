@@ -19,13 +19,13 @@ export const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(
 export const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) c = !c; return c; };
 export const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
 export const seoulChunk = (tx, tz) => fs.existsSync(path.join(CHK, `c_${tx}_${tz}.bin`));
-// 칸 = { b: 건물 윤곽 [x,z,...] 목록, r: [반폭, 선 [x,z,...], c, 다리] 목록, s: 가게 점 [x, z] 목록(서울 s_*.json, 밖은 m_ 타일 간판), seoul }
+// 칸 = { b: 건물 윤곽 [x,z,...] 목록, bm: 서울 밖 건물마다 [종류, 높이] (서울 청크는 빈 목록), r: [반폭, 선 [x,z,...], c, 다리] 목록, s: 가게 점 [x, z] 목록(서울 s_*.json, 밖은 m_ 타일 간판), seoul }
 const cell = new Map(), mac = new Map();
 const macro = (p, gx, gz) => { const k = p + gx + '_' + gz; if (!mac.has(k)) { const f = path.join(KR, `${p}_${gx}_${gz}.bin`); mac.set(k, fs.existsSync(f) ? zlib.inflateRawSync(fs.readFileSync(f)) : null); } return mac.get(k); };
 const slot = (b, tx, tz) => { if (!b) return null; const sl = ((tz & 31) << 5) | (tx & 31), o0 = b.readUInt32LE(4 + sl * 4), o1 = b.readUInt32LE(8 + sl * 4); return o1 > o0 + 2 ? [o0, o1] : null; };
 export const cellOf = (tx, tz) => {
   const k = tx + ',' + tz; if (cell.has(k)) return cell.get(k);
-  const c = { b: [], r: [], s: [], seoul: false }; cell.set(k, c);
+  const c = { b: [], bm: [], r: [], s: [], seoul: false }; cell.set(k, c);
   if (cell.size > 6000) cell.delete(cell.keys().next().value);
   const f = path.join(CHK, `c_${tx}_${tz}.bin`);
   if (fs.existsSync(f)) {
@@ -41,7 +41,9 @@ export const cellOf = (tx, tz) => {
   if (ms) {
     let o = ms[0]; const nb = m.readUInt16LE(o); o += 2;
     for (let k = 0; k < nb; k++) {
-      const hd = m.readUInt16LE(o), ay = m[o + 3], nv = hd & 15; o += 4;
+      const hd = m.readUInt16LE(o), ay = m[o + 3], nv = hd & 15, h8 = m[o + 2]; o += 4;
+      // bm: 건물 종류(src/korea-stream.js readSlot과 같은 kd, 2 주택), 높이(m)
+      c.bm.push([hd >>> 4 & 7, h8 <= 180 ? Math.max(3.5, h8 * .5) : 90 + (h8 - 180) * 5]);
       if (!nv) {
         const cx = dc(m.readUInt16LE(o), cx0), cz = dc(m.readUInt16LE(o + 2), cz0), hw = m[o + 4] * .25, hh = m[o + 5] * .25, a = ay * Math.PI / 256; o += 6;
         const ux = Math.cos(a) * hw, uz = Math.sin(a) * hw, nx = -Math.sin(a) * hh, nz = Math.cos(a) * hh;

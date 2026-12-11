@@ -4,14 +4,17 @@
 //   부잔교 크기, 연결 다리, 배 모양은 한강 선착장과 쌍동선의 일반형 추정이며 선착장별 실측이 아니다. 위치와 방향만 실제 데이터.
 // 배: 한강버스는 선착장을 서쪽에서 동쪽 순서로 오가며(정박 40초), 유람선은 유람선 선착장에서 동쪽으로 갔다가 돌아온다.
 // 한강공원 야외수영장: public/data/hangang-pools.json (scripts/build-hangang-pools.mjs, OSM 수영장 면, 데크 높이는 둘레 지형), 물면과 테두리. 물 색,테두리 폭은 추정.
-// Draw call: 선착장 1, 배 선체 1, 배 창 1 (인스턴스), 수영장 물 1, 수영장 테두리 1, 지역 항구 어선 1, 여객선 1(port-boats.js, 보일 때만)
+// Draw call: 선착장 1, 배 선체 1, 배 창 1 (인스턴스), 수영장 물 1, 수영장 테두리 1, 지역 항구 어선 1, 여객선 1(port-boats.js, 보일 때만), 농기계 1(traffic-ext/farm-vehicles.js, 농촌에서만)
 const { hypot, sin, cos, atan2, min, max, floor, PI } = Math;
 
 export function createHanWater({ THREE, scene, assetUrl }) {
-  const api = { piers: [], boats: [], update(dt, P, tod) { hanUpdate(dt, P, tod); ports?.update(dt, P, tod); }, dispose() { hanDispose(); disposed = true; ports?.dispose(); } };
-  let disposed = false, hanUpdate = () => {}, hanDispose = () => {}, ports = null;
+  const api = { piers: [], boats: [], update(dt, P, tod) { hanUpdate(dt, P, tod); for (const x of extra) x.update(dt, P, tod); }, dispose() { hanDispose(); disposed = true; for (const x of extra) x.dispose(); } };
+  let disposed = false, hanUpdate = () => {}, hanDispose = () => {};
+  const extra = [];
   // 지역 항구 어선,여객선(public/hanriver/port-boats.js): 같은 갱신 고리를 쓴다(번들 밖, src/main.js가 R.hw.update를 부른다)
-  import('./port-boats.js').then(m => { if (!disposed) ports = m.createPortBoats({ THREE, scene, assetUrl }); }).catch(e => console.warn('[port-boats]', e));
+  // 농촌 농기계(public/traffic-ext/farm-vehicles.js)도 같은 고리
+  for (const [u, f] of [['./port-boats.js', 'createPortBoats'], ['../traffic-ext/farm-vehicles.js', 'createFarmVehicles']])
+    import(u).then(m => { if (!disposed) extra.push(m[f]({ THREE, scene, assetUrl })); }).catch(e => console.warn('[han-water]', u, e));
   if (globalThis.__game) globalThis.__game.hanWater = api;
   fetch(assetUrl('data/hangang-water.json')).then(r => r.json()).then(d => { if (!disposed) build(d); }).catch(e => console.warn('[han-water]', e));
   fetch(assetUrl('data/hangang-pools.json')).then(r => r.json()).then(d => { if (!disposed) buildPools(d.pools); }).catch(e => console.warn('[han-water] pools', e));
