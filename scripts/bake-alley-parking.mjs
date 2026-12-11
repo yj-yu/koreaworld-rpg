@@ -72,6 +72,13 @@ for (const [key, d] of chunks) {
 fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true });
 // 청크가 있는 모든 타일을 쓴다(빈 타일도 8바이트, 런타임 404 없음).
 for (const key of chunks.keys()) { const [tx, tz] = key.split(',').map(Number), tk = Math.floor(tx / 4) + ',' + Math.floor(tz / 4); if (!tiles.has(tk)) tiles.set(tk, []); }
+// 고속도로 휴게소 주차 칸(scripts/bake-highway-stops.mjs, 추정)도 같은 타일에 넣는다
+const RS = path.join(ROOT, 'data/roads/rest-area-spots.json');
+if (fs.existsSync(RS)) for (const [x, z, y, m] of JSON.parse(fs.readFileSync(RS, 'utf8'))) {
+  const X = Math.floor(x / TILE), Z = Math.floor(z / TILE), tk = X + ',' + Z;
+  let t = tiles.get(tk); if (!t) tiles.set(tk, t = []);
+  t.push([Math.round((x - X * TILE) / 0.05), Math.round((z - Z * TILE) / 0.05), y, m]);
+}
 let bytes = 0;
 for (const [tk, t] of tiles) {
   const b = Buffer.alloc(8 + t.length * 6); b.writeUInt32LE(0x4b504c41, 0); b.writeUInt32LE(t.length, 4);

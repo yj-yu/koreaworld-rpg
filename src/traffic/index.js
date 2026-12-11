@@ -1314,7 +1314,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const best = PK_K.map(() => []);
     for (let X = Mfloor((px - 200) / 2000); X <= Mfloor((px + 200) / 2000); X++) for (let Z = Mfloor((pz - 200) / 2000); Z <= Mfloor((pz + 200) / 2000); Z++) {
       const k = X + ',' + Z, t = pkT.get(k);
-      if (t === undefined) { pkT.set(k, null); fetch(assetUrl(`data/parking/p_${X}_${Z}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { pkT.set(k, b && new Uint8Array(b)[0] == 80 && new DataView(b)); pkX = NaN; }).catch(() => {}); }
+      if (t === undefined) { pkT.set(k, null); fetch(assetUrl(`data/parking/p_${X}_${Z}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { pkT.set(k, b && new Uint8Array(b)[0] == 65 && new DataView(b)); pkX = NaN; }).catch(() => {}); }
       if (!t) continue;
       for (let i = 0, n = t.getUint32(4, true); i < n; i++) {
         const o = 8 + i * 6, x = X * 2000 + t.getUint16(o, true) * 0.05, z = Z * 2000 + t.getUint16(o + 2, true) * 0.05, d = (x - px) ** 2 + (z - pz) ** 2;
@@ -1382,7 +1382,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     respawnBudget = 6;
     chaseD = Infinity;
     // 시간대별 교통량: 밤에는 승용차 절반, 낮에는 8할, 출퇴근(아침,노을)에는 전부. 끄는 차는 멀리 있을 때만 사라진다.
-    const dn = TM.todDens?.[globalThis.__game?.env?.tod] ?? 1;
+    const dn = globalThis.__trDn ?? TM.todDens?.[globalThis.__game?.env?.tod] ?? 1;
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i], m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;
       const edge = ag.active ? ag.edge : null;

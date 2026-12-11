@@ -120,6 +120,7 @@ const consumers = {
   'power-lines.json': ['public/props-ext/power-lines.js'],
   'bus-boards.json': ['public/props-ext/bus-boards.js'],
   'railways.json': ['public/props-ext/railways.js'],
+  'korea-highway.json': ['public/carjack/korea-traffic.js'],
   'korea-bus-stops.json': ['public/props-ext/korea-stops.js'],
   'traffic-meta.json': ['src/traffic/index.js'],
   'worker-tables.json': ['src/worker-init-data.js'],

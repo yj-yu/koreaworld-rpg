@@ -4,7 +4,11 @@
 // 일방통행: 청크 도로에 oneway 표시(o)가 오면 선 방향만 쓴다(지금 전국 도로 타일에는 없음). 없으면 고속도로(등급 0)와 나란한 짝 선(4~30m)이 있는 간선만 선 방향으로 둔다(추정).
 // 교차로는 같은 묶음 안에서 꼭짓점을 공유하는 곳과 선 끝(3m 안)에서만 잇는다. 등급 0~2 길이 셋 이상 만나는 교차로에는 신호를 둔다(추정, 서울 추정 신호와 같은 규칙).
 // 버스는 등급 0~2 길을 다니고, 정류장은 실제 자료가 없어 80m 넘는 간선 셋 중 하나 가운데에 둔다(추정).
-export function createKoreaTraffic() {
+// 교통량: 서울 밖에서는 가까운 광역시(35 km 안) 전국 시뮬 통근 요약 곡선(public/data/korea-highway.json cities, 시간별 0.3~1),
+// 도시 밖 고속도로는 여덟 도시 평균 곡선(hw)을 게임 시각에 맞춰 교통 매니저 밀도(globalThis.__trDn)로 넘긴다(추정).
+// 요금소: 같은 파일 tolls(OSM 요금소 부스를 묶은 곳)에 지붕,기둥을 세우고(서울 밖), 가까워지는 차를 하이패스 속도(약 30 km/h)로 늦춘다(추정).
+// 휴게소 주차 차량은 scripts/bake-highway-stops.mjs가 골목 주차 타일(public/data/parking)에 넣어 교통 매니저가 세운다.
+export function createKoreaTraffic(env = {}) {
   const G = () => window.__game || {}, { hypot, floor, min, max, abs } = Math;
   const key = (i, j) => i * 100003 + j, BUCKET = 250, MAX_ADD = 40000;
   const seen = new WeakSet(), nodeGrid = new Map();
@@ -151,13 +155,77 @@ export function createKoreaTraffic() {
     addLights(g, origNodes);
     bindLights(g, origN);
   }
+  // 고속도로 자료(요금소, 휴게소, 시간대 교통량 곡선)
+  let HW = null, dens = null, city = '', near = [];
+  fetch(new URL('data/korea-highway.json', document.baseURI)).then(r => (r.ok ? r.json() : null)).then(j => { HW = j; }).catch(() => {});
+  const TOD_H = { morning: 8, noon: 12.5, sunset: 18.5, night: 22.5 };
+  const hourNow = () => { const h = G().npc?.simClockH; return Number.isFinite(h) ? h : TOD_H[G().env?.tod] ?? 12.5; };
+  const at24 = (c, h) => { const i = floor(h) % 24, f = h - floor(h); return c[i] + (c[(i + 1) % 24] - c[i]) * f; };
+  function density(g, P) {
+    if (!HW || origN < 0 || nearSeoul(g, P.x, P.z)) { city = ''; return null; }
+    let best = null, bd = 35000;
+    for (const c of HW.cities) { const d = hypot(c[1] - P.x, c[2] - P.z); if (d < bd) { bd = d; best = c; } }
+    city = best ? best[0] : 'hw';
+    return Math.round(at24(best ? best[3] : HW.hw, hourNow()) * 100) / 100;
+  }
+  // 요금소 지붕(지붕 판, 기둥, 양 끝 부스, 이름판). 모양,크기는 국내 요금소를 본뜬 추정.
+  const plazas = new Map(), mats = {};
+  const mat = (c, e) => (mats[c] ||= new env.THREE.MeshStandardMaterial({ color: c, roughness: 0.7, emissive: e || 0 }));
+  function plaza(T) {
+    const THREE = env.THREE, grp = new THREE.Group(), [nm, x, z, ang, lo, hi, , pil] = T, W = hi - lo + 2.4, mid = (lo + hi) / 2;
+    const box = (w, h, d, c, px, py, pz, e) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c, e)); m.position.set(px, py, pz); m.castShadow = true; grp.add(m); return m; };
+    box(W, 1.1, 16, 0xe9ecef, mid, 6.6, 0);
+    box(W, 0.6, 0.3, 0x1f6fb2, mid, 6.3, 8.1, 0x0a2a48); box(W, 0.6, 0.3, 0x1f6fb2, mid, 6.3, -8.1, 0x0a2a48);
+    for (const o of pil) { box(0.7, 6.1, 0.7, 0xc9cdd2, o, 3.05, -5); box(0.7, 6.1, 0.7, 0xc9cdd2, o, 3.05, 5); box(1.4, 0.35, 14, 0xd8c34a, o, 0.18, 0); box(1.1, 2.4, 2.2, 0xf1f3f5, o, 1.55, 0); }
+    if (nm && typeof document !== 'undefined') {
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64;
+      const c2 = cv.getContext('2d'); c2.fillStyle = '#1f6fb2'; c2.fillRect(0, 0, 512, 64); c2.fillStyle = '#fff'; c2.font = 'bold 40px sans-serif'; c2.textAlign = 'center'; c2.textBaseline = 'middle'; c2.fillText(nm, 256, 34);
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+      for (const sd of [1, -1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(W - 2, 14), 1.75), new THREE.MeshBasicMaterial({ map: tex })); m.position.set(mid, 6.6, 8.16 * sd); if (sd < 0) m.rotation.y = Math.PI; grp.add(m); }
+    }
+    // 그룹 앞(+z)이 도로 진행 방향, x가 lo..hi 가로 방향
+    grp.userData.T = T;
+    const s = Math.sin(ang), c = Math.cos(ang);
+    grp.position.set(x, 0, z);
+    // 로컬 x축 = 도로 법선(-uz, ux), 로컬 z축 = 진행 반대 방향(오른손 좌표계)
+    grp.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-c, 0, s), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-s, 0, -c)));
+    G().scene?.add(grp);
+    return grp;
+  }
+  function tolls(g, P) {
+    near = [];
+    if (!HW) return;
+    const seoul = origN >= 0 && nearSeoul(g, P.x, P.z);
+    for (const T of HW.tolls) {
+      const d = hypot(T[1] - P.x, T[2] - P.z);
+      if (d < 1500) near.push(T);
+      let grp = plazas.get(T);
+      if (d < 1800 && !grp && !seoul && env.THREE) plazas.set(T, grp = plaza(T));
+      else if (grp && d > 2400) { grp.removeFromParent(); grp.traverse(o => { o.geometry?.dispose(); if (o.material?.map) { o.material.map.dispose(); o.material.dispose(); } }); plazas.delete(T); continue; }
+      if (grp && env.surfaceAt) { const y = env.surfaceAt(T[1], T[2], 5000); if (Number.isFinite(y)) grp.position.y = y; }
+    }
+  }
+  // 요금소 앞뒤 150 m: 지붕 아래 30 km/h, 멀어질수록 1.6 m/s2 가감속(추정). 해당 없으면 0
+  function tollV(x, z) {
+    for (const T of near) {
+      const s = Math.sin(T[3]), c = Math.cos(T[3]), dx = x - T[1], dz = z - T[2], a = dx * s + dz * c, o = -dx * c + dz * s;
+      if (Math.abs(a) < 150 && o > T[4] - 4 && o < T[5] + 4) return Math.sqrt(69 + 3.2 * max(0, Math.abs(a) - 12));
+    }
+    return 0;
+  }
   return {
-    get stats() { return { added, nodes: nodeGrid.size, origN, lights: lightsAdded }; },
+    get stats() { return { added, nodes: nodeGrid.size, origN, lights: lightsAdded, dens, city, tolls: near.length, plazas: plazas.size }; },
+    tollV,
+    get hw() { return HW; },
     update(dt) {
       if ((t -= dt) > 0) return;
       t = 2;
       const tr = G().traffic, P = G().st?.pos;
-      if (tr?.graph && P) ingest(tr, P);
+      if (!tr?.graph || !P) return;
+      ingest(tr, P);
+      dens = density(tr.graph, P);
+      if (dens == null) delete globalThis.__trDn; else globalThis.__trDn = dens;
+      tolls(tr.graph, P);
     },
   };
 }

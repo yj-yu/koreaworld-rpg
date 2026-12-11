@@ -17,7 +17,7 @@ export function createStreetTraffic() {
   function flow(tr, dt) {
     const tod = G().env?.tod, rush = rushOf(tod), night = tod === 'night';
     // 비 오면 15%, 눈 오면 35% 천천히 간다(추정).
-    const wm = G().weather?.mode, wf = wm === 'rain' ? 0.85 : wm === 'snow' ? 0.65 : 1;
+    const wm = G().weather?.mode, wf = wm === 'rain' ? 0.85 : wm === 'snow' ? 0.65 : 1, kt = G().cj?.korea;
     for (const ag of tr.agents) {
       if (!ag.active || !ag.edge || ag.emg || ag.police && !ag._ps) continue;
       const m = ag.motion, e = ag.edge, c = Math.min(4, Math.max(0, e.c | 0));
@@ -32,6 +32,7 @@ export function createStreetTraffic() {
         v = c <= 1 ? 2.5 + (v * 0.6 - 2.5) * w * w : v * (0.55 + 0.25 * w);
       } else if (tod === 'noon' && c <= 1) v *= 0.85;
       ag.maxSpeed = max(2.5, v * wf);
+      const tc = kt?.tollV(m[4], m[6]); if (tc) ag.maxSpeed = min(ag.maxSpeed, tc);
     }
   }
   // 경찰 단속: 순찰 중인 경찰차가 가끔 같은 길 앞차를 길가에 세우고 뒤에 붙어 서서 경광등과 비상등을 켠다(30~40초). 빈도는 추정.
