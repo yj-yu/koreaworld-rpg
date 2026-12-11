@@ -86,6 +86,7 @@ If you also use the map and terrain data, please credit the original providers l
 - Source code: [MIT License](LICENSE) (`src/`, `scripts/`, `tests/`)
 - Maps, terrain, 3D assets: see [docs/ASSETS.md](docs/ASSETS.md)
   - Maps, buildings, roads: © OpenStreetMap contributors (ODbL-1.0), Overture Maps Foundation (ODbL-1.0), OpenFreeMap
+  - Regional building footprints outside Seoul (`public/korea/m_*.bin`, Overture patch): Overture Maps Foundation buildings release 2026-11-18.0 (ODbL-1.0), with sources OpenStreetMap contributors (ODbL-1.0) and the East Asia building footprint dataset by Shi et al., doi:10.5281/zenodo.8174931 (CC BY 4.0)
   - Elevation: AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1)
   - Land cover: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project)
   - Materials, the outdoor AC unit model and characters: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
@@ -184,6 +185,7 @@ npm run dev            # http://localhost:5199
 - 소스 코드: [MIT License](LICENSE) (`src/`, `scripts/`, `tests/`)
 - 지도, 지형, 3D 에셋: 자세한 내용은 [docs/ASSETS.md](docs/ASSETS.md)
   - 지도, 건물, 도로: © OpenStreetMap contributors (ODbL-1.0), Overture Maps Foundation (ODbL-1.0), OpenFreeMap
+  - 서울 밖 건물 외곽선(`public/korea/m_*.bin`, Overture 보강): Overture Maps Foundation buildings 2026-11-18.0 (ODbL-1.0), 원 출처 OpenStreetMap contributors (ODbL-1.0)와 동아시아 건물 외곽선 자료(Shi et al., doi:10.5281/zenodo.8174931, CC BY 4.0)
   - 지형 고도: AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1)
   - 토지 피복: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project)
   - 재질, 실외기 모델, 캐릭터: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)

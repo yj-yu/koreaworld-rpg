@@ -19,6 +19,7 @@ const rArea = r => { let s = 0; for (let i = 0, j = r.length - 2; i < r.length; 
 const lruS = (m, k, v, c) => (m.delete(k), m.set(k, v), lruCap(m, c), v);
 const ovl = (a, x0, z0, x1, z1, p = 0) => a.x1 >= x0 - p && a.x0 <= x1 + p && a.z1 >= z0 - p && a.z0 <= z1 + p;
 const LAKE_CLS = new Set(['lake', 'pond', 'reservoir', 'basin']);
+export const REGIONAL_BLDG_CAP = 1000;
 
 export function computeLakeLevel(samples) {
   const v = [];
@@ -838,7 +839,8 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     }
     // OSM 기독교 예배소(교회,성당) 점이 든 주거,공공 건물(전국 자료엔 종교시설이 k 4)은 종교 k 5로: 옥상 첨탑,십자가(civic-props)와 종교 외벽색. 상가(k 3) 안 교회는 상가 그대로
     for (const m of mvts) for (const p of m.p) if (p[4]) { const b = bCands.find(o => (o.k === 4 || o.k === 2 || o.k === 7 || !o.k) && o.h >= 6 && o.h <= 30 && pip(p[0], p[1], o.pts)); if (b) b.k = 5; }
-    if (bCands.length > 620) bCands.sort((a, b) => b.score - a.score).length = 620;
+    // 청크당 건물 상한: m_ 타일 900동(scripts/patch-korea-buildings-overture.mjs M_CAP) + OSM 빈틈. 서울 청크는 같은 워커로 1,449동까지 짓는다
+    if (bCands.length > REGIONAL_BLDG_CAP) bCands.sort((a, b) => b.score - a.score).length = REGIONAL_BLDG_CAP;
     const signs = [], seenP = new Set(), addSign = (px, pz, cat, nm) => {
       if (signs.length >= 96 || px < cx0 - 8 || px > cx1 + 8 || pz < cz0 - 8 || pz > cz1 + 8) return;
       const pk = `${Mr(px / 4)},${Mr(pz / 4)}:${nm}`; if (!seenP.has(pk)) { seenP.add(pk); signs.push([px, pz, 0, cat, nm]); }
