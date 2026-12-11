@@ -2,12 +2,17 @@
   "id": "yangju-hoeamsa-sarira-pagoda",
   "kind": "landmark",
   "name": "Sarira Pagoda at Hoeamsa Temple Site, Yangju",
-  "files": ["models/heroes/yangju-hoeamsa-sarira-pagoda.glb"],
+  "files": [
+    "models/heroes/yangju-hoeamsa-sarira-pagoda.glb"
+  ],
   "license": "CC0-1.0",
   "author": "yj-yu",
   "ownWork": true,
   "noBrands": true,
   "aiAssisted": true,
-  "origin": [127.106684, 37.846186],
-  "notes": "Original Blender geometry in meters, +Y up at the ground-centered origin. Provisional WGS84 pin from the Korea Heritage Service for the archaeological site pagoda at Hoeam-dong san 14-3 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123121300000). The Korea Culture Information Service reports an approximate 6 m height (https://www.kogl.or.kr/recommend/recommendDivView.do?division=img&recommendIdx=139721). The modeled 2.79 x 2.79 m footprint and individual stone dimensions are visual estimates. The Academy describes two octagonal pedestal stages, a rounded body and a ribbed eight-sided roof without tile grooves (https://encykorea.aks.ac.kr/Article/E0065531). Reimported GLB ray checks and Blender views verified the silhouette, projecting pedestal caps and eight raised hips against KHS photographs. The upper drum carries eight shallow framed reliefs informed by the Korea Heritage Service low photograph (https://www.heritage.go.kr/unisearch/images/treasure/2021062409430400.jpg) and the Culture Portal account (https://culture.go.kr/portal/cltKnw/trdPttSpc/userView.do?did=102278&menuNo=200061&reffer=shape). Blender rays confirmed relief projection on all eight faces. Relief depth and figure poses are estimates, and face-specific iconography and lower figurative carvings remain unresolved. Exact component sizes, ground contact and cardinal bearing remain uncertain. Keep unplaced pending independent validation of the footing center, grade and bearing. See audit/regional-landmarks/yangju-hoeamsa-sarira-pagoda.md."
+  "origin": [
+    127.106684,
+    37.846186
+  ],
+  "notes": "Original Blender geometry in meters, +Y up at the ground-centered origin. Provisional WGS84 pin from the Korea Heritage Service for the archaeological site pagoda at Hoeam-dong san 14-3 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123121300000). The Korea Culture Information Service reports an approximate 6 m height (https://www.kogl.or.kr/recommend/recommendDivView.do?division=img&recommendIdx=139721). The modeled 2.79 x 2.79 m footprint and individual stone dimensions are visual estimates. The Academy describes two octagonal pedestal stages, a rounded body and a ribbed eight-sided roof without tile grooves (https://encykorea.aks.ac.kr/Article/E0065531). Reimported GLB ray checks and Blender views verified the silhouette, projecting pedestal caps and eight raised hips against KHS photographs. The upper drum carries eight shallow framed reliefs informed by the Korea Heritage Service low photograph (https://www.heritage.go.kr/unisearch/images/treasure/2021062409430400.jpg) and the Culture Portal account (https://culture.go.kr/portal/cltKnw/trdPttSpc/userView.do?did=102278&menuNo=200061&reffer=shape). Blender rays confirmed relief projection on all eight faces. The lowest decorated course carries alternating shallow dragon and hoofed-animal reliefs in framed fields, below the floral drum. Published close-ups show the two motifs (https://www.hanion.co.kr/news/articleView.html?idxno=29441). The Academy calls the hoofed animal a winged horse, while the close-up captions identify a qilin. Relief depths, poses and local face assignment are estimates. Blender rays on the reimported GLB confirmed two alternating profiles and more than 30 mm of modeled projection above the sampled field on all eight faces. Fine carving, stone joints and the floral drum decoration remain simplified or omitted. Exact component sizes, ground contact and cardinal bearing remain uncertain. Keep unplaced pending independent validation of the footing center, grade and bearing. See audit/regional-landmarks/yangju-hoeamsa-sarira-pagoda.md."
 }

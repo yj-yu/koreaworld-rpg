@@ -29,8 +29,9 @@ class Stonework:
         self.faces = []
         self.tones = []
         self.smooth_faces = []
+        self.sharp_edges = set()
 
-    def rings(self, profile, *, octagonal=False, smooth=False, tone=0, shape=None, segments=SEGMENTS, relief_tone=0):
+    def rings(self, profile, *, octagonal=False, smooth=False, tone=0, shape=None, segments=SEGMENTS, relief_tone=0, sharp_corners=False):
         start = len(self.vertices)
         for level, (height, radius) in enumerate(profile):
             for index in range(segments):
@@ -45,6 +46,8 @@ class Stonework:
             lower = start + level * segments
             for index in range(segments):
                 following = (index + 1) % segments
+                if sharp_corners and index % (segments // SIDES) == segments // (2 * SIDES):
+                    self.sharp_edges.add((lower + index, lower + segments + index))
                 if smooth:
                     self.smooth_faces.append(len(self.faces))
                 self.faces.append((lower + index, lower + following,
@@ -52,10 +55,10 @@ class Stonework:
         top = start + (len(profile) - 1) * segments
         self.faces.append(tuple(top + i for i in range(segments)))
 
-    def course(self, bottom, top, radius, bevel, tone=0):
+    def course(self, bottom, top, radius, bevel, tone=0, segments=SEGMENTS):
         self.rings(((bottom, radius - bevel), (bottom + bevel, radius),
                     (top - bevel, radius), (top, radius - bevel)),
-                   octagonal=True, tone=tone)
+                   octagonal=True, tone=tone, segments=segments)
 
     def carved_cap(self, bottom, top, radius):
         # Shallow rhythmic relief suggests the foliate band seen on both caps.
@@ -71,6 +74,62 @@ class Stonework:
             return 0, 0.018 * weight * wave
 
         self.rings(profile, octagonal=True, shape=band)
+
+    def animal_course(self, bottom, top, radius):
+        # Original profiles in panel coordinates. The dragon
+        # winds across the panel, while the running hoofed animal has a compact
+        # torso with separated legs and a long swept tail.
+        dragon = (
+            ((-0.74, 0.60), (-0.51, 0.48), (-0.27, 0.27), (0.01, 0.36),
+             (0.30, 0.67), (0.55, 0.62), (0.73, 0.40)),
+            ((-0.53, 0.52), (-0.59, 0.73), (-0.40, 0.83)),
+            ((-0.21, 0.31), (-0.40, 0.19), (-0.59, 0.20)),
+            ((0.22, 0.56), (0.30, 0.37), (0.46, 0.29)),
+        )
+        hoofed_animal = (
+            ((-0.67, 0.58), (-0.50, 0.67), (-0.28, 0.45), (0.18, 0.46), (0.36, 0.53)),
+            ((-0.49, 0.63), (-0.47, 0.83), (-0.33, 0.76)),
+            ((-0.26, 0.44), (-0.44, 0.23), (-0.68, 0.23)),
+            ((0.23, 0.46), (0.09, 0.26), (0.40, 0.16)),
+            ((0.31, 0.51), (0.52, 0.62), (0.73, 0.77)),
+        )
+        clouds = (
+            ((-0.79, 0.38), (-0.65, 0.35), (-0.74, 0.26)),
+            ((0.05, 0.75), (0.20, 0.82), (0.35, 0.75)),
+            ((0.52, 0.19), (0.70, 0.26), (0.77, 0.16)),
+        )
+        levels = (0, 0.12, 0.22, 0.33, 0.44, 0.55, 0.66, 0.77, 0.88, 1)
+        profile = [(bottom + (top - bottom) * height,
+                    radius - (0.072 if height in (0, 1) else 0))
+                   for height in levels]
+
+        def stroke(point, paths, width):
+            distance = width
+            for path in paths:
+                for start, end in zip(path, path[1:]):
+                    start = Vector(start)
+                    direction = Vector(end) - start
+                    offset = point - start
+                    fraction = max(0, min(1, offset.dot(direction) / direction.length_squared))
+                    distance = min(distance, (offset - fraction * direction).length)
+            return 1 - (distance / width) ** 2
+
+        def relief(level, angle):
+            if level in (0, len(levels) - 1):
+                return 0, 0
+            face = round(angle / (pi / 4))
+            local = angle - face * pi / 4
+            x = sin(local) / cos(local) / (sin(pi / 8) / cos(pi / 8))
+            if abs(x) > 0.82 or level in (1, len(levels) - 2):
+                return 0, 0
+            point = Vector((x, levels[level]))
+            animal = dragon if face % 2 else hoofed_animal
+            depth = -0.025 + 0.031 * stroke(point, animal, 0.20)
+            depth += 0.010 * stroke(point, clouds, 0.13)
+            return 0, 1.5 * min(depth, 0) / cos(local)
+
+        self.rings(profile, octagonal=True, smooth=True, shape=relief,
+                   segments=80, relief_tone=4.0, sharp_corners=True)
 
     def pedestal_drum(self, bottom, top, radius):
         def pilasters(level, angle):
@@ -141,6 +200,9 @@ class Stonework:
         mesh.update()
         for index in self.smooth_faces:
             mesh.polygons[index].use_smooth = True
+        for edge in mesh.edges:
+            if tuple(sorted(edge.vertices)) in self.sharp_edges:
+                edge.use_edge_sharp = True
         obj = bpy.data.objects.new("Hoeamsa sarira pagoda", mesh)
         bpy.context.collection.objects.link(obj)
 
@@ -163,14 +225,14 @@ class Stonework:
 
 def build():
     stone = Stonework()
-    stone.course(0, 0.24, 1.51, 0.042, -0.035)
-    stone.course(0.23, 0.76, 1.29, 0.072)
+    stone.course(0, 0.24, 1.51, 0.042, -0.035, segments=16)
+    stone.animal_course(0.23, 0.76, 1.29)
     stone.pedestal_drum(0.75, 1.44, 0.98)
     stone.carved_cap(1.43, 1.84, 1.17)
     stone.guardian_drum(1.83, 2.49, 0.82)
     stone.carved_cap(2.48, 2.87, 0.98)
-    stone.course(2.86, 3.11, 0.74, 0.050)
-    stone.course(3.10, 3.24, 0.59, 0.035)
+    stone.course(2.86, 3.11, 0.74, 0.050, segments=16)
+    stone.course(3.10, 3.24, 0.59, 0.035, segments=16)
     stone.lotus(3.23, 3.52, 0.53, 16)
     stone.rings(((3.48, 0.39), (3.54, 0.46), (3.64, 0.53), (3.77, 0.57),
                  (3.91, 0.59), (4.04, 0.58), (4.17, 0.54), (4.26, 0.47),
@@ -221,6 +283,17 @@ def review():
         shoulder = radius_at(2.21, shoulder_angle) * cos(pi / 24)
         field = radius_at(2.21, field_angle) * cos(pi / 12)
         assert shoulder > field + 0.012, (index, shoulder, field)
+        # Two panel patterns alternate. Compare projection perpendicular to
+        # the face so the octagonal plan cannot masquerade as carving depth.
+        frame = radius_at(0.5, angle + pi / 8) * cos(pi / 8)
+        crest = radius_at(0.23 + 0.53 * 0.44, angle)
+        field = radius_at(0.23 + 0.53 * 0.66, angle)
+        assert crest - field > 0.030
+        shoulder = radius_at(0.23 + 0.53 * 0.55, angle)
+        expected_depth = 0.013 if index % 2 else 0.001
+        assert abs(frame - shoulder - expected_depth) < 0.002
+        assert abs(radius_at(0.23 + 0.53 * 0.88, angle) - frame) < 0.001
+    print("Verified alternating relief profiles and upper borders on all eight lower panels.")
     print("Verified eight framed upper pedestal reliefs.")
     print("Verified ground, rounded body, two projecting octagonal caps and eight raised roof hips.")
 
@@ -231,7 +304,8 @@ def review():
     scene.world.use_nodes = True
     scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.58, 0.65, 0.76, 1)
     bpy.ops.object.light_add(type="SUN", rotation=(1.22, -0.64, -0.28))
-    bpy.context.object.data.energy = 2.3
+    sun = bpy.context.object
+    sun.data.energy = 2.3
     scene.render.image_settings.file_format = "JPEG"
     scene.render.image_settings.quality = 90
     scene.render.resolution_x, scene.render.resolution_y = 640, 800
@@ -239,10 +313,14 @@ def review():
     camera = bpy.context.object
     scene.camera = camera
     views = (
-        ("guardian-revision-approach", (1.7, -12.2, 2.1), (0, 0, 2.98), 55),
-        ("guardian-revision-detail", (1.1, -4.6, 2.06), (0, 0, 2.14), 80),
+        ("animal-revision-approach", (1.7, -12.2, 2.1), (0, 0, 2.98), 55),
+        ("animal-revision-detail", (2.5, -5.2, 1.54), (0, 0, 0.72), 77),
     )
     for name, eye, target, lens in views:
+        if name == "animal-revision-detail":
+            sun.rotation_euler = (1.30, 0.86, -0.50)
+            sun.data.energy = 3
+            scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.24, 0.27, 0.31, 1)
         camera.location = eye
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
         camera.data.lens = lens
