@@ -75,3 +75,38 @@ rule baseline on fixed tracks (`npm run kit`). Only code and synthetic data are 
 - Sarangi et al. 2026, EASE configuration for reproducible LLM social simulations, https://arxiv.org/abs/2605.30258
 - Li and Tao 2026, Position: AI Agents Are Not (Yet) a Panacea for Social Simulation, https://arxiv.org/abs/2603.00113
 - Deffuant et al. 2000, Mixing beliefs among interacting agents; Kempe et al. 2003, Maximizing the spread of influence.
+
+## Mind layer service (L1 promotion, L3 dialogue memory)
+
+`research/seoulsim/society/mind-service.mjs` keeps memories, reflections, thoughts and dialogue memory only for the
+people players are near, on top of a population of millions whose movement runs elsewhere (the GPU engine in
+`research/nationsim`, or SeoulSim and the game's `npc-sim.js`). Following OASIS and AgentSociety, model cost scales
+with the active set, not the population:
+
+- Every person has a stable id. Nothing is stored for people who are never promoted; a profile comes from the caller
+  or is derived from the id.
+- Promotion happens when a client reports a person on screen or a player talks to them. A promoted mind holds a
+  MemoryStream (recency, importance, relevance, reflection). At most `hot` minds stay in memory (LRU); demoted minds
+  fold into a short summary (top 12 memories) in a bounded cold store and come back with it.
+- Each tick an active mind reflects when enough has happened and forms one short thought. Dialogue (`chat`) retrieves
+  memories and stores both lines, so a person remembers a player who comes back.
+- All model calls go through `PooledBrain`: bounded concurrency (so an OpenAI compatible GPU server such as vLLM or
+  SGLang batches them), a response cache, and the rule fallback on any failure. Replies are cleaned of dashes and
+  middle dots. With the rule brain everything is deterministic and offline.
+- HTTP API without dependencies (`npm run sim:mind -- --port 8787 [--brain llm --endpoint http://gpu:8000/v1 --model M]`):
+  `POST /observe`, `POST /tick`, `POST /chat`, `GET /snapshot?ids=`, `GET /stats`. The game opts in with
+  `?minds=<url>` (or localStorage `minds`): every 10 s `npc-sim.js` sends the simulated people on screen (id, name, age,
+  job, activity, home) and the citizen board shows the thought the service returns.
+
+Benchmark (`npm run sim:mind:bench`, 5,000,000 ids, 300 players each seeing 30 people per game hour, meetings and one
+chat per 10 players, hot set 20,000), measured in the cloud container:
+
+| Brain | Active people per game hour | Wall time per game hour | Thoughts per second | Heap |
+|---|---:|---:|---:|---:|
+| rule brain | 8,371 | 274 ms | 30,557 | 193 MB |
+| simulated GPU server, 150 ms per call, 64 in flight | 8,371 | 24.3 s | 345 | 34 MB |
+| simulated GPU server, 150 ms per call, 512 in flight | 8,369 | 2.6 s | 3,241 | 71 MB |
+
+At 90 real seconds per game hour, a GPU server that answers 512 requests in parallel at about 150 ms keeps every
+on-screen person of 300 players thinking once per game hour with time to spare; the population size itself costs
+nothing until people are promoted. The latency figures are a stand-in for a real server (not measured on a GPU).
