@@ -75,7 +75,9 @@ export function createCarjack(g) {
     roofCar = null;
     for (const ag of agents()) {
       if (!ag.active || !ag.edge) continue;
-      const m = ag.motion, [hl, hw, h] = agDims(ag);
+      const m = ag.motion;
+      if (abs(P.x - m[4]) > 20 || abs(P.z - m[6]) > 20) continue; // 먼 차는 크기 배열을 만들기 전에 거른다(solidBox도 hl + hw + 1 밖은 무시)
+      const [hl, hw, h] = agDims(ag);
       solidBox(m[4], m[5], m[6], m[9], hl, hw, h, m[2] > 0 ? 0 : m[1], ag);
     }
     // 골목에 세워 둔 차(traffic.parked)도 통과할 수 없고 지붕에 올라설 수 있다.

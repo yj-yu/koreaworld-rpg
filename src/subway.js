@@ -98,11 +98,13 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   const setFar = (f, pos) => { if (f === farS) return; farS = f; canI.geometry = f ? canFar : canG; totI.visible = bdgI.visible = !f; syncS(pos); };
   const insts = [canI, glI, totI, bdgI]; root.add(...insts);
 
-  const setEx = (st, bx, bz, by) => { const dx = Ms(by), dz = Mc(by); st.exitX = bx; st.exitZ = bz; st.exitYaw = by; st.totemX = bx - dx * 3.8; st.totemZ = bz - dz * 3.8; st.spawnX = bx - dx * 3.2; st.spawnZ = bz - dz * 3.2; };
+  let sxV = 1;
+  const setEx = (st, bx, bz, by) => { sxV++; const dx = Ms(by), dz = Mc(by); st.exitX = bx; st.exitZ = bz; st.exitYaw = by; st.totemX = bx - dx * 3.8; st.totemZ = bz - dz * 3.8; st.spawnX = bx - dx * 3.2; st.spawnZ = bz - dz * 3.2; };
   const exXZ = e => [(e[1] - O.lon) * O.kx, -(e[0] - O.lat) * O.kz, e[2] * PI / 180];
   // 캐노피 입구(모델 -z, 역명판 쪽)가 역 중심 반대쪽을 보게 (scripts/build-station-exits.mjs 와 같은 규칙)
   const fcC = (st, x, z, y) => [x, z, Ms(y) * (x - st.x) + Mc(y) * (z - st.z) > 0 ? y + PI : y];
   function snapSt(st, useC) {
+    sxV++;
     if (st.exits?.length) return setEx(st, ...exXZ(st.exits[0]));
     const segs = st._ns.slice(); if (useC && streamer?.roadSegsAround) segs.push(...streamer.roadSegsAround(st.x, st.z, 85, 5));
     if (!segs.length) { st.exitX = st.x + 5; st.exitZ = st.z + 3; st.exitYaw = 0; st.totemX = st.x + 2.4; st.totemZ = st.z - .4; st.spawnX = st.exitX; st.spawnZ = st.exitZ - 3.2; return; }
@@ -169,7 +171,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   };
 
   function projectAll(no = O) {
-    O = no || SEOUL_ORIGIN;
+    O = no || SEOUL_ORIGIN; sxV++;
     for (const s of stations) { s.x = (s.lon - O.lon) * O.kx; s.z = -(s.lat - O.lat) * O.kz; s._cs = 0; s._ns.length = 0; }
     for (const r of mapRoads || []) {
       const c = r[0], w = r[1]; if (c > 4 || c === 8 || r.length < 6) continue;
@@ -229,7 +231,17 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     } else if (!cutOn) onToast?.(M.toastOff);
     return cutOn;
   }
-  const getNearestStation = (x, z, md = Infinity) => { let b = null, bd = md; for (const s of stations) { const d = Mn(Mh(s.x - x, s.z - z), Mh(s.exitX - x, s.exitZ - z)); if (d < bd) { bd = d; b = s; } } return b ? { station: b, dist: bd } : null; };
+  // 매 프레임 불리므로 제곱 거리로 비교하고 sqrt는 마지막에 한 번(Math.hypot 대신)
+  // 역 좌표는 Float64Array에 모아 둔다: 역 객체마다 모양이 달라 필드를 읽을 때마다 숫자 상자가 새로 생겼다
+  let nsD = Infinity, sxK = 0, SX = new Float64Array(0);
+  const nearestSt = (x, z, md) => {
+    const n = stations.length;
+    if (sxK !== sxV || SX.length !== n * 4) { sxK = sxV; if (SX.length !== n * 4) SX = new Float64Array(n * 4); for (let i = 0; i < n; i++) { const s = stations[i]; SX[i * 4] = s.x; SX[i * 4 + 1] = s.z; SX[i * 4 + 2] = s.exitX ?? NaN; SX[i * 4 + 3] = s.exitZ ?? NaN; } }
+    let b = -1, bd = md * md;
+    for (let i = 0, o = 0; i < n; i++, o += 4) { const ax = SX[o] - x, az = SX[o + 1] - z, ex = SX[o + 2] - x, ez = SX[o + 3] - z, d = Mn(ax * ax + az * az, ex * ex + ez * ez); if (d < bd) { bd = d; b = i; } }
+    nsD = Msq(bd); return b < 0 ? null : stations[b];
+  };
+  const getNearestStation = (x, z, md = Infinity) => { const b = nearestSt(x, z, md); return b ? { station: b, dist: nsD } : null; };
 
   const prEl = mkEl('div', { id: SI[0], onclick: () => (cutOn ? toggleCutawayPlatform(false) : nearSt && toggleCutawayPlatform(nearSt)) }, D.body); prEl.style.display = 'none';
   const mEl = mkEl('div', { id: SI[1], innerHTML: M.modalHtml }, D.body);
@@ -280,7 +292,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     if ((hT += dt) >= .45 && !streamer?.isFastFlight?.()) { hT = 0; refreshHeights(pos); }
     if (todId) uN.value = SUB.tod[todId] || 0;
     if (pos) {
-      const q = getNearestStation(pos.x, pos.z); nearSt = q?.station || null; nearD = q?.dist ?? Infinity;
+      nearSt = nearestSt(pos.x, pos.z, Infinity); nearD = nearSt ? nsD : Infinity;
       if (nearSt && nearD < 45 && !mOpen) {
         if (pSt !== nearSt) { pSt = nearSt; prEl.textContent = fmt(META[document.body.classList.contains('mb-touch') ? 'promptT' : 'prompt'], { n: nearSt.name, ls: nearSt.lines.map(lineLbl).join(',') }); }
         if (!pShw) { pShw = true; prEl.style.display = 'block'; }
