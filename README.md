@@ -88,7 +88,7 @@ If you also use the map and terrain data, please credit the original providers l
   - Maps, buildings, roads: © OpenStreetMap contributors (ODbL-1.0), Overture Maps Foundation (ODbL-1.0), OpenFreeMap
   - Elevation: AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1)
   - Land cover: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project)
-  - Materials and characters: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
+  - Materials, the outdoor AC unit model and characters: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
   - Citizen population traits: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0)
   - Places and facilities: Overture Maps places and base themes (CDLA-Permissive-2.0, ODbL-1.0 for parts derived from OSM)
   - Subway stations and lines: Wikidata (CC0-1.0), OpenStreetMap (ODbL-1.0)
@@ -186,7 +186,7 @@ npm run dev            # http://localhost:5199
   - 지도, 건물, 도로: © OpenStreetMap contributors (ODbL-1.0), Overture Maps Foundation (ODbL-1.0), OpenFreeMap
   - 지형 고도: AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1)
   - 토지 피복: ESA WorldCover 2021 v200 10m (CC BY 4.0, © ESA WorldCover project)
-  - 재질과 캐릭터: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
+  - 재질, 실외기 모델, 캐릭터: Poly Haven (CC0-1.0), Quaternius (CC0-1.0)
   - 시민 인구 특성: NVIDIA Nemotron-Personas-Korea (CC-BY-4.0)
   - 장소, 시설: Overture Maps places와 base 테마 (CDLA-Permissive-2.0, OSM 유래 부분은 ODbL-1.0)
   - 지하철역과 노선: Wikidata (CC0-1.0), OpenStreetMap (ODbL-1.0)

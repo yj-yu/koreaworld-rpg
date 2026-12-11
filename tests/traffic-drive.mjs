@@ -193,6 +193,50 @@ try {
     if (r.cars >= 30) assert.ok(r.signalling > 0 && r.braking > 0, `${r.name}: no turn signals / brake lights seen`);
     assert.ok(r.avgSpeed >= 3, `${r.name}: traffic crawling at ${r.avgSpeed} m/s`);
   }
+  // 4) 횡단보도: 보행 신호에 건너는 사람을 차가 치거나 가까이 빠르게 스치지 않는다. 교차로 상자 안(신호 중심 가까이)과 30m 미만 짧은 간선의 횡단보도는 그래프상 위치가 실제와 달라 뺀다.
+  let xwalkers = 0, xhits = 0, xclose = 0;
+  for (const name of ['강남역', '서울대입구', '종로3가', '광화문', '잠실', '신림']) {
+    const [x, z] = name === '강남역' ? [4377, 7606] : place(name);
+    st.pos.set(x, 0, z); loadSpot(x, z); traffic.onTeleport?.(st.pos);
+    const walkers = [], seen = new Set();
+    for (const e of G.edges) {
+      if (e.el < 0 || e.el == null || walkers.length >= 60) continue;
+      const nd = G.nodes[e.v];
+      if (!nd || (nd[0] - x) ** 2 + (nd[1] - z) ** 2 > 220 * 220 || seen.has(e.v)) continue;
+      seen.add(e.v);
+      const sc = nd[3].reduce((r, id) => Math.max(r, G.edges[id].w * 0.5), 0) + 3.5;
+      for (const id of nd[3]) {
+        const n = G.edges[id], hw = n.w * 0.5 + 1.5, cx = nd[0] + n.dx0 * sc, cz = nd[1] + n.dz0 * sc;
+        const L = G.lights[e.el];
+        if (n.L < 30 || n.v === e.u || Math.hypot(cx - L[0], cz - L[1]) < Math.max(10, L[7] * 0.8)) continue;
+        walkers.push({ cx, cz, px: -n.dz0, pz: n.dx0, hw, t: -hw, d: 1, x: cx + n.dz0 * hw, y: 0, z: cz - n.dx0 * hw, wait: 1 });
+      }
+    }
+    xwalkers += walkers.length;
+    const npc = { active: walkers, crowd: [] }, hit = new Set(), close = new Set();
+    for (let k = 0; k < 900; k++) {
+      traffic.update(1 / 30, st.pos, null, npc);
+      for (const w of walkers) {
+        if (w.wait) { if (npc.pedGo?.(w.cx, w.cz, w.px * w.d, w.pz * w.d)) w.wait = 0; else continue; }
+        w.t += w.d * 1.3 / 30;
+        if (Math.abs(w.t) >= w.hw) { w.t = Math.sign(w.t) * w.hw; w.d = -w.d; w.wait = 1; }
+        w.x = w.cx + w.px * w.t; w.z = w.cz + w.pz * w.t;
+      }
+      if (k < 60) continue;
+      for (const a of traffic.agents) {
+        if (!a.active || a.motion[1] < 1) continue;
+        const m = a.motion;
+        for (let i = 0; i < walkers.length; i++) {
+          const w = walkers[i], dx = w.x - m[4], dz = w.z - m[6];
+          if (Math.abs(w.t) < w.hw - 1.4 && Math.abs(dx * m[7] + dz * m[8]) < a.len * 0.5 + 0.2 && Math.abs(dx * m[8] - dz * m[7]) < a.wid * 0.5 + 0.2) hit.add(a.slot * 1000 + i);
+          else if (m[1] > 2.5 && Math.abs(w.t) < w.hw - 0.5 && Math.abs(dx * m[7] + dz * m[8]) < a.len * 0.5 + 1.5 && Math.abs(dx * m[8] - dz * m[7]) < a.wid * 0.5 + 1.5) close.add(a.slot * 1000 + i);
+        }
+      }
+    }
+    xhits += hit.size; xclose += close.size;
+  }
+  console.log(`[traffic-drive] crosswalk walkers ${xwalkers}, cars driving into a walker on the crosswalk ${xhits}, passing within 1.5 m above 9 km/h ${xclose}`);
+  assert.ok(xwalkers >= 15 && xhits === 0 && xclose <= 1, `cars ran into crosswalk walkers: ${xhits} touching, ${xclose} close passes of ${xwalkers} walkers`);
   traffic.dispose();
   console.log(`[PASS] traffic-drive: mapRoads ${off2}% > 2 m off; ${sepEdges.length} one-way dual-carriageway edges, ${wrongWay} two-way conflicts; ${rows.map(r => `${r.name} ${r.offRoadPct}% off-road, ${r.overlapPerSample} overlaps, ${r.avgSpeed} m/s`).join('; ')}`);
 } finally {

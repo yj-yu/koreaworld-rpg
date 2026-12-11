@@ -30,7 +30,11 @@ Subway trips (Engine(travel="table") chose the subway: subway_pairs repeats the 
 walk on streets to the entry station, ride underground along the station chain (station graph of
 roadgraph.build_subway, straight between stations, pieces of at most PIECE_M) and walk from the exit station; time
 is split as the table does (walk, wait and vertical access held at the stations, ride by length) and the
-underground waypoints are flagged (tiles.py header flag bit5).
+underground waypoints are flagged (tiles.py header flag bit5). With a travel table that has the regional rail set
+(rg_* arrays, regional.py: Seoul subway plus regional metro, light rail, Donghae line, KTX and SRT), a trip whose
+fastest rail option is on that network is drawn the same way along its station chain (station indices from
+subway_pairs offset by the number of Seoul stations); every rail leg (also elevated lines and KTX) carries the
+underground flag, meaning "in a train, not on the street".
 
 Tile membership (tiles.encode_tiles(path_tiles=True)): positions() gives the route position of a trip at the
 snapshot (the first waypoint of its record), so a transit agent is listed in the tile it is drawn in.
@@ -705,6 +709,7 @@ class RoadPaths:
         self.leg_cache = _LRU(50_000)
         self.chain_cache = _LRU(20_000)
         self._sw = None
+        self._rg = None
         self.stats = {"coarse": 0, "coarse_expanded": 0, "cells": 0, "trips": 0, "drive_legs": 0,
                       "drive_fallback": 0}
 
@@ -1038,9 +1043,86 @@ class RoadPaths:
                 better = v < best
                 best = np.where(better, v, best)
                 bs, be = np.where(better, s, bs), np.where(better, e, be)
+        if getattr(travel, "has_regional", False) and self._regional() is not None:
+            S0 = self._subway()["S"]
+            ro, rd = travel.regional_near(B, t, a, b), travel.regional_near(B, t, c, d)
+            rbest = np.full(sel.shape[0], np.inf)
+            rs, re_ = np.full(sel.shape[0], -1), np.full(sel.shape[0], -1)
+            wo = []
+            for s in ro:
+                s0 = np.maximum(s, 0)
+                ex, ez = a - t["rg_x"][s0], b - t["rg_z"][s0]
+                wo.append(np.where(s >= 0, np.sqrt(ex * ex + ez * ez) * DETOUR / ws, np.inf))
+            wd = []
+            for e in rd:
+                e0 = np.maximum(e, 0)
+                ex, ez = c - t["rg_x"][e0], d - t["rg_z"][e0]
+                wd.append(np.where(e >= 0, np.sqrt(ex * ex + ez * ez) * DETOUR / ws, np.inf))
+            for i, s in enumerate(ro):
+                for j, e in enumerate(rd):
+                    r = t["rg_r"][np.maximum(s, 0), np.maximum(e, 0)]
+                    ride = np.where((s >= 0) & (e >= 0) & (r < 65535), r.astype(np.float64), np.inf)
+                    v = wo[i] + ride + wd[j]
+                    better = v < rbest
+                    rbest = np.where(better, v, rbest)
+                    rs, re_ = np.where(better, s, rs), np.where(better, e, re_)
+            use = rbest < best                       # ties keep the Seoul subway (its drawing before the set)
+            best = np.where(use, rbest, best)
+            bs, be = np.where(use, rs + S0, bs), np.where(use, re_ + S0, be)
         ok = np.isfinite(best)
         out[sel[ok], 0], out[sel[ok], 1] = bs[ok], be[ok]
         return out
+
+    def _regional(self):
+        """CSR node graph of the combined rail network (regional.py, built on first use), or None without
+        data/regional_rail.json."""
+        if self._rg is None:
+            self._rg = False
+            from . import regional
+            net = regional.network(self.src.repo)
+            if net is not None:
+                self._rg = regional.csr(net)
+        return self._rg or None
+
+    def regional_chain(self, s: int, e: int):
+        """(station indices of the combined network from s to e along its fastest route, ride seconds, seconds
+        held at the entry (wait and access of the first line), seconds held at the exit), or None."""
+        key = ("rg", s, e)
+        r = self.chain_cache.get_(key)
+        if r is not None:
+            return r or None
+        g = self._regional()
+        S, st, nb, w, owner = g["S"], g["start"], g["nbr"], g["w"], g["owner"]
+        src, dst = s, S + e
+        dist, par, pw = {src: 0.0}, {src: -1}, {src: 0.0}
+        heap = [(0.0, src)]
+        done = set()
+        while heap:
+            dd, a = heapq.heappop(heap)
+            if a in done:
+                continue
+            done.add(a)
+            if a == dst:
+                break
+            for k in range(st[a], st[a + 1]):
+                b = nb[k]
+                nd = dd + w[k]
+                if nd < dist.get(b, 1e30):
+                    dist[b], par[b], pw[b] = nd, a, w[k]
+                    heapq.heappush(heap, (nd, b))
+        if dst not in done:
+            self.chain_cache.put(key, ())
+            return None
+        nodes = [dst]
+        while nodes[-1] != src:
+            nodes.append(par[nodes[-1]])
+        nodes.reverse()
+        chain = []
+        for v in nodes:
+            o = owner[v]
+            if not chain or chain[-1] != o:
+                chain.append(o)
+        return self.chain_cache.put(key, (tuple(chain), dist[dst], pw[nodes[1]], pw[dst]))
 
     def _subway(self):
         """Station graph for underground legs (built on first use, numpy and heapq): station positions, adjacency
@@ -1100,14 +1182,29 @@ class RoadPaths:
         ride = the station table time (wait and vertical access held at the entry station, vertical access at the
         exit, the rest by underground length). None if the stations are not connected."""
         from . import roadgraph as RG
-        from .plans import DETOUR, WALK_MS
         sw = self._subway()
+        if sw is not None and s >= sw["S"] and e >= sw["S"]:
+            g = self._regional()
+            s, e = s - sw["S"], e - sw["S"]
+            if g is None or not (0 <= s < g["S"] and 0 <= e < g["S"]) or s == e:
+                return None
+            r = self.regional_chain(s, e)
+            if r is None:
+                return None
+            chain, ride, hold0, hold1 = r
+            return self._rail_parts(fx, fz, tx, tz, s, e, g, chain, ride, hold0, hold1, speed)
         if sw is None or not (0 <= s < sw["S"] and 0 <= e < sw["S"]) or s == e:
             return None
         r = self.station_chain(s, e)
         if r is None:
             return None
         chain, ride = r
+        return self._rail_parts(fx, fz, tx, tz, s, e, sw, chain, ride, RG.SUB_WAIT_S + RG.SUB_VERTICAL_S,
+                                RG.SUB_VERTICAL_S, speed)
+
+    def _rail_parts(self, fx, fz, tx, tz, s, e, sw, chain, ride, hold0, hold1, speed):
+        """Trip parts of a rail trip from station s to e of station graph sw along chain (see _subway_trip)."""
+        from .plans import DETOUR, WALK_MS
         sx, sz = sw["x"], sw["z"]
         S, E = (float(sx[s]), float(sz[s])), (float(sx[e]), float(sz[e]))
         U = np.array([[sx[c], sz[c]] for c in chain], np.float64)
@@ -1118,7 +1215,7 @@ class RoadPaths:
         if not (T > 0.0):
             return None
         a, b = wo / T, (wo + ride) / T
-        h0, h1 = (RG.SUB_WAIT_S + RG.SUB_VERTICAL_S) / T, RG.SUB_VERTICAL_S / T
+        h0, h1 = hold0 / T, hold1 / T
         if h0 + h1 > 0.5 * (b - a):
             h0, h1 = h0 * 0.5 * (b - a) / (h0 + h1), h1 * 0.5 * (b - a) / (h0 + h1)
         w1 = self._road_trip(fx, fz, S[0], S[1]) or _straight(np.array([fx, fz]), np.array(S), LEG_PLAIN)
