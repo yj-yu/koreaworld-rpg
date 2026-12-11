@@ -1,0 +1,729 @@
+{
+ "kit": "0.1.0",
+ "protocol": 1,
+ "agent": "rule",
+ "quick": false,
+ "gitCommit": "64af8922714c309b236be17307cdeca1f34a14e8",
+ "node": "v22.23.5",
+ "inputs": {
+  "public/data/citizens/capacity.bin": "fb34d72c2289d2b634efdc61a63cec847b9ea1b466ada7fffde343670b4b2dd8",
+  "research/seoulsim/data/living-pop-gu-2025.json": "8833c8c9fd377354ba3c632b4649c484b931ae9c242b4fd7cc6d28a68f225066",
+  "research/seoulsim/data/targets.json": "07a8164ea0dc1f29ca34c1f5d30e3ebda2dea976958880739b2d3f2c5cb704e9",
+  "public/data/seoul-district-boundaries.json": "8793f2feecaf527eab8cab3832aef2fc0a542783acf66f591aac4e570895ffab"
+ },
+ "tracks": {
+  "society": {
+   "trackHash": "3a8d310106ab",
+   "seeds": [
+    1,
+    2,
+    3
+   ],
+   "definition": {
+    "tier": "society",
+    "world": {
+     "agents": 20000,
+     "days": 1
+    },
+    "config": {
+     "agents": {
+      "n": 60
+     },
+     "engine": {
+      "days": 3
+     }
+    }
+   },
+   "summary": {
+    "agents": {
+     "mean": 60,
+     "sd": 0,
+     "ci95": [
+      60,
+      60
+     ],
+     "n": 3
+    },
+    "news.reachFinal": {
+     "mean": 0.537,
+     "sd": 0.0841,
+     "ci95": [
+      0.3281,
+      0.746
+     ],
+     "n": 3
+    },
+    "news.daysToHalf": {
+     "mean": 3.1111,
+     "sd": 0.6939,
+     "ci95": [
+      1.3872,
+      4.835
+     ],
+     "n": 3
+    },
+    "news.dialogues": {
+     "mean": 281.3333,
+     "sd": 29.5691,
+     "ci95": [
+      207.8736,
+      354.793
+     ],
+     "n": 3
+    },
+    "news.meanTurns": {
+     "mean": 3.2813,
+     "sd": 0.0548,
+     "ci95": [
+      3.1452,
+      3.4174
+     ],
+     "n": 3
+    },
+    "survey.testRetestStart": {
+     "mean": 0.6817,
+     "sd": 0.0145,
+     "ci95": [
+      0.6456,
+      0.7178
+     ],
+     "n": 3
+    },
+    "survey.testRetestEnd": {
+     "mean": 0.6789,
+     "sd": 0.0035,
+     "ci95": [
+      0.6702,
+      0.6876
+     ],
+     "n": 3
+    },
+    "survey.traitFidelity": {
+     "mean": 0.9028,
+     "sd": 0.0166,
+     "ci95": [
+      0.8616,
+      0.9441
+     ],
+     "n": 3
+    },
+    "survey.answerEntropyBits": {
+     "mean": 1.847,
+     "sd": 0.0355,
+     "ci95": [
+      1.759,
+      1.9351
+     ],
+     "n": 3
+    },
+    "opinions.sdChange": {
+     "mean": -0.0135,
+     "sd": 0.0038,
+     "ci95": [
+      -0.0228,
+      -0.0041
+     ],
+     "n": 3
+    },
+    "opinions.meanShift": {
+     "mean": 0.0058,
+     "sd": 0.0016,
+     "ci95": [
+      0.0018,
+      0.0098
+     ],
+     "n": 3
+    },
+    "opinions.assortativityEnd": {
+     "mean": 0.1368,
+     "sd": 0.1242,
+     "ci95": [
+      -0.1718,
+      0.4454
+     ],
+     "n": 3
+    },
+    "opinions.extremeShareEnd": {
+     "mean": 0.0926,
+     "sd": 0.0357,
+     "ci95": [
+      0.004,
+      0.1812
+     ],
+     "n": 3
+    },
+    "memory.reflections": {
+     "mean": 51.6667,
+     "sd": 2.5166,
+     "ci95": [
+      45.4146,
+      57.9188
+     ],
+     "n": 3
+    },
+    "memory.replans": {
+     "mean": 16.6667,
+     "sd": 4.1633,
+     "ci95": [
+      6.3235,
+      27.0098
+     ],
+     "n": 3
+    },
+    "memory.memoriesPerAgent": {
+     "mean": 24.19,
+     "sd": 1.4549,
+     "ci95": [
+      20.5755,
+      27.8045
+     ],
+     "n": 3
+    },
+    "compliance.calls": {
+     "mean": 3513,
+     "sd": 32.0468,
+     "ci95": [
+      3433.3848,
+      3592.6152
+     ],
+     "n": 3
+    },
+    "compliance.used": {
+     "mean": 0,
+     "sd": 0,
+     "ci95": [
+      0,
+      0
+     ],
+     "n": 3
+    },
+    "compliance.invalid": {
+     "mean": 0,
+     "sd": 0,
+     "ci95": [
+      0,
+      0
+     ],
+     "n": 3
+    },
+    "compliance.errors": {
+     "mean": 0,
+     "sd": 0,
+     "ci95": [
+      0,
+      0
+     ],
+     "n": 3
+    }
+   },
+   "perSeed": [
+    {
+     "seed": 1,
+     "agents": 60,
+     "configHash": "2465dba8c82cb0a9",
+     "news": {
+      "reachFinal": 0.4778,
+      "daysToHalf": 3.6667,
+      "dialogues": 279,
+      "meanTurns": 3.222
+     },
+     "survey": {
+      "testRetestStart": 0.665,
+      "testRetestEnd": 0.675,
+      "traitFidelity": 0.9216,
+      "answerEntropyBits": 1.8873
+     },
+     "opinions": {
+      "sdChange": -0.0095,
+      "meanShift": 0.007,
+      "assortativityEnd": 0.1062,
+      "extremeShareEnd": 0.0667
+     },
+     "memory": {
+      "reflections": 52,
+      "replans": 12,
+      "memoriesPerAgent": 23.95
+     },
+     "compliance": {
+      "validShare": null,
+      "calls": 3511,
+      "used": 0,
+      "invalid": 0,
+      "errors": 0
+     }
+    },
+    {
+     "seed": 2,
+     "agents": 60,
+     "configHash": "2465dba8c82cb0a9",
+     "news": {
+      "reachFinal": 0.6333,
+      "daysToHalf": 2.3333,
+      "dialogues": 312,
+      "meanTurns": 3.33
+     },
+     "survey": {
+      "testRetestStart": 0.6917,
+      "testRetestEnd": 0.68,
+      "traitFidelity": 0.8901,
+      "answerEntropyBits": 1.8333
+     },
+     "opinions": {
+      "sdChange": -0.017,
+      "meanShift": 0.0065,
+      "assortativityEnd": 0.0308,
+      "extremeShareEnd": 0.0778
+     },
+     "memory": {
+      "reflections": 54,
+      "replans": 20,
+      "memoriesPerAgent": 25.75
+     },
+     "compliance": {
+      "validShare": null,
+      "calls": 3546,
+      "used": 0,
+      "invalid": 0,
+      "errors": 0
+     }
+    },
+    {
+     "seed": 3,
+     "agents": 60,
+     "configHash": "2465dba8c82cb0a9",
+     "news": {
+      "reachFinal": 0.5,
+      "daysToHalf": 3.3333,
+      "dialogues": 253,
+      "meanTurns": 3.292
+     },
+     "survey": {
+      "testRetestStart": 0.6883,
+      "testRetestEnd": 0.6817,
+      "traitFidelity": 0.8968,
+      "answerEntropyBits": 1.8205
+     },
+     "opinions": {
+      "sdChange": -0.0139,
+      "meanShift": 0.004,
+      "assortativityEnd": 0.2735,
+      "extremeShareEnd": 0.1333
+     },
+     "memory": {
+      "reflections": 49,
+      "replans": 18,
+      "memoriesPerAgent": 22.87
+     },
+     "compliance": {
+      "validShare": null,
+      "calls": 3482,
+      "used": 0,
+      "invalid": 0,
+      "errors": 0
+     }
+    }
+   ],
+   "agentCalls": [
+    {
+     "interview": {
+      "calls": 540,
+      "used": 0,
+      "invalid": 0,
+      "declined": 540,
+      "errors": 0
+     },
+     "reflect_expert": {
+      "calls": 60,
+      "used": 0,
+      "invalid": 0,
+      "declined": 60,
+      "errors": 0
+     },
+     "survey": {
+      "calls": 2400,
+      "used": 0,
+      "invalid": 0,
+      "declined": 2400,
+      "errors": 0
+     },
+     "plan": {
+      "calls": 180,
+      "used": 0,
+      "invalid": 0,
+      "declined": 180,
+      "errors": 0
+     },
+     "dialogue": {
+      "calls": 279,
+      "used": 0,
+      "invalid": 0,
+      "declined": 279,
+      "errors": 0
+     },
+     "reflect": {
+      "calls": 52,
+      "used": 0,
+      "invalid": 0,
+      "declined": 52,
+      "errors": 0
+     }
+    },
+    {
+     "interview": {
+      "calls": 540,
+      "used": 0,
+      "invalid": 0,
+      "declined": 540,
+      "errors": 0
+     },
+     "reflect_expert": {
+      "calls": 60,
+      "used": 0,
+      "invalid": 0,
+      "declined": 60,
+      "errors": 0
+     },
+     "survey": {
+      "calls": 2400,
+      "used": 0,
+      "invalid": 0,
+      "declined": 2400,
+      "errors": 0
+     },
+     "plan": {
+      "calls": 180,
+      "used": 0,
+      "invalid": 0,
+      "declined": 180,
+      "errors": 0
+     },
+     "dialogue": {
+      "calls": 312,
+      "used": 0,
+      "invalid": 0,
+      "declined": 312,
+      "errors": 0
+     },
+     "reflect": {
+      "calls": 54,
+      "used": 0,
+      "invalid": 0,
+      "declined": 54,
+      "errors": 0
+     }
+    },
+    {
+     "interview": {
+      "calls": 540,
+      "used": 0,
+      "invalid": 0,
+      "declined": 540,
+      "errors": 0
+     },
+     "reflect_expert": {
+      "calls": 60,
+      "used": 0,
+      "invalid": 0,
+      "declined": 60,
+      "errors": 0
+     },
+     "survey": {
+      "calls": 2400,
+      "used": 0,
+      "invalid": 0,
+      "declined": 2400,
+      "errors": 0
+     },
+     "plan": {
+      "calls": 180,
+      "used": 0,
+      "invalid": 0,
+      "declined": 180,
+      "errors": 0
+     },
+     "dialogue": {
+      "calls": 253,
+      "used": 0,
+      "invalid": 0,
+      "declined": 253,
+      "errors": 0
+     },
+     "reflect": {
+      "calls": 49,
+      "used": 0,
+      "invalid": 0,
+      "declined": 49,
+      "errors": 0
+     }
+    }
+   ]
+  },
+  "daily": {
+   "trackHash": "e33f87564bd7",
+   "seeds": [
+    1,
+    2,
+    3
+   ],
+   "definition": {
+    "tier": "daily",
+    "world": {
+     "agents": 20000,
+     "days": 1
+    },
+    "focus": 100,
+    "day": 0,
+    "weekend": false
+   },
+   "summary": {
+    "agents": {
+     "mean": 100,
+     "sd": 0,
+     "ci95": [
+      100,
+      100
+     ],
+     "n": 3
+    },
+    "timeUse.sleepHours10plus": {
+     "mean": 8.286,
+     "sd": 0.0974,
+     "ci95": [
+      8.0439,
+      8.528
+     ],
+     "n": 3
+    },
+    "timeUse.sleepTarget": {
+     "mean": 8.02,
+     "sd": 0,
+     "ci95": [
+      8.02,
+      8.02
+     ],
+     "n": 3
+    },
+    "timeUse.sleepAbsError": {
+     "mean": 0.266,
+     "sd": 0.0974,
+     "ci95": [
+      0.0239,
+      0.508
+     ],
+     "n": 3
+    },
+    "timeUse.distinctActions": {
+     "mean": 16,
+     "sd": 0,
+     "ci95": [
+      16,
+      16
+     ],
+     "n": 3
+    },
+    "timeUse.outOfHomeLeisureHours": {
+     "mean": 0.7983,
+     "sd": 0.121,
+     "ci95": [
+      0.4977,
+      1.099
+     ],
+     "n": 3
+    },
+    "needs.meanMotive": {
+     "mean": 0.6139,
+     "sd": 0.0109,
+     "ci95": [
+      0.5867,
+      0.6411
+     ],
+     "n": 3
+    },
+    "needs.crisisShare": {
+     "mean": 0.0438,
+     "sd": 0.0021,
+     "ci95": [
+      0.0387,
+      0.049
+     ],
+     "n": 3
+    },
+    "social.interactionsPerAgent": {
+     "mean": 2.9467,
+     "sd": 0.2499,
+     "ci95": [
+      2.3259,
+      3.5674
+     ],
+     "n": 3
+    },
+    "social.positiveShare": {
+     "mean": 0.6565,
+     "sd": 0.03,
+     "ci95": [
+      0.5821,
+      0.731
+     ],
+     "n": 3
+    },
+    "compliance.calls": {
+     "mean": 1723,
+     "sd": 80.0687,
+     "ci95": [
+      1524.0822,
+      1921.9178
+     ],
+     "n": 3
+    },
+    "compliance.used": {
+     "mean": 0,
+     "sd": 0,
+     "ci95": [
+      0,
+      0
+     ],
+     "n": 3
+    },
+    "compliance.invalid": {
+     "mean": 0,
+     "sd": 0,
+     "ci95": [
+      0,
+      0
+     ],
+     "n": 3
+    },
+    "compliance.errors": {
+     "mean": 0,
+     "sd": 0,
+     "ci95": [
+      0,
+      0
+     ],
+     "n": 3
+    }
+   },
+   "perSeed": [
+    {
+     "seed": 1,
+     "agents": 100,
+     "timeUse": {
+      "sleepHours10plus": 8.3071,
+      "sleepTarget": 8.02,
+      "sleepAbsError": 0.2871,
+      "distinctActions": 16,
+      "outOfHomeLeisureHours": 0.732
+     },
+     "needs": {
+      "meanMotive": 0.6119,
+      "crisisShare": 0.0455
+     },
+     "social": {
+      "interactionsPerAgent": 2.89,
+      "positiveShare": 0.6228
+     },
+     "compliance": {
+      "validShare": null,
+      "calls": 1734,
+      "used": 0,
+      "invalid": 0,
+      "errors": 0
+     }
+    },
+    {
+     "seed": 2,
+     "agents": 100,
+     "timeUse": {
+      "sleepHours10plus": 8.3711,
+      "sleepTarget": 8.02,
+      "sleepAbsError": 0.3511,
+      "distinctActions": 16,
+      "outOfHomeLeisureHours": 0.938
+     },
+     "needs": {
+      "meanMotive": 0.6257,
+      "crisisShare": 0.0415
+     },
+     "social": {
+      "interactionsPerAgent": 3.22,
+      "positiveShare": 0.6801
+     },
+     "compliance": {
+      "validShare": null,
+      "calls": 1797,
+      "used": 0,
+      "invalid": 0,
+      "errors": 0
+     }
+    },
+    {
+     "seed": 3,
+     "agents": 100,
+     "timeUse": {
+      "sleepHours10plus": 8.1797,
+      "sleepTarget": 8.02,
+      "sleepAbsError": 0.1597,
+      "distinctActions": 16,
+      "outOfHomeLeisureHours": 0.725
+     },
+     "needs": {
+      "meanMotive": 0.6041,
+      "crisisShare": 0.0445
+     },
+     "social": {
+      "interactionsPerAgent": 2.73,
+      "positiveShare": 0.6667
+     },
+     "compliance": {
+      "validShare": null,
+      "calls": 1638,
+      "used": 0,
+      "invalid": 0,
+      "errors": 0
+     }
+    }
+   ],
+   "agentCalls": [
+    {
+     "decide": {
+      "calls": 1734,
+      "used": 0,
+      "invalid": 0,
+      "declined": 1734,
+      "errors": 0
+     }
+    },
+    {
+     "decide": {
+      "calls": 1797,
+      "used": 0,
+      "invalid": 0,
+      "declined": 1797,
+      "errors": 0
+     }
+    },
+    {
+     "decide": {
+      "calls": 1638,
+      "used": 0,
+      "invalid": 0,
+      "declined": 1638,
+      "errors": 0
+     }
+    }
+   ]
+  }
+ },
+ "agentSeconds": {
+  "society": [
+   0.01,
+   0.01,
+   0.01
+  ],
+  "daily": [
+   0.01,
+   0,
+   0.01
+  ]
+ }
+}

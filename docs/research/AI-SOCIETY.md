@@ -51,6 +51,12 @@ npm run sim -- ... --society 500 --society-brain replay --society-replay out/soc
 Only the listed kinds go to the server; the rest use the rule defaults. Records are written per seed (`soc-<seed>.jsonl`).
 Answers are validated (shape, ranges, item counts); invalid or failed calls fall back to the rule answer and are counted as failures.
 
+## Bring your own agent
+
+The [open research kit](../../research/kit/README.md) wraps this tier so researchers can plug in their own agent
+(JavaScript module, any program over JSON lines, OpenAI compatible server, or a recording) and compare it with the
+rule baseline on fixed tracks (`npm run kit`). Only code and synthetic data are published.
+
 ## Limits
 
 - All people are synthetic. No real interview or survey answers are in this repository, so the normalised accuracy hook has no ground truth yet; it will once a study collects answers (Simile style interviews plus a later survey wave).

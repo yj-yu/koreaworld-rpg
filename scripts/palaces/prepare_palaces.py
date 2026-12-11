@@ -106,7 +106,10 @@ PALACES = {
     'kr-jangdae-dong': ('수원 화성 동장대', '경기 수원시'),
 }
 # 한옥마을 구역 (kr_regions.py HANOK, kr-hanok-<마을>-<n>): 매크로 건물만 백골집 한옥 부속채로 (Overture 전각, 담장 안 씀)
-HANOK_VILLAGE = {'kr-hanok-jeonju': ('전주 한옥마을', '전북 전주시')}
+HANOK_VILLAGE = {'kr-hanok-jeonju': ('전주 한옥마을', '전북 전주시'), 'kr-hanok-gyochon': ('경주 교촌마을', '경북 경주시'),
+                 'kr-hanok-hwangnam': ('경주 황남동 한옥지구', '경북 경주시'), 'kr-hanok-hahoe': ('안동 하회마을', '경북 안동시')}
+# 마을별 한옥 전환 높이 상한: 하회마을은 다층 현대 건물이 없는 보존 마을이라 매크로 기본 높이(10.5 m 등 추정치)도 모두 한옥으로
+VILLAGE_MAXH = {'kr-hanok-hahoe': 99.0}
 for _k in REG:
     _v = next((v for p, v in HANOK_VILLAGE.items() if _k.startswith(p + '-')), None)
     if _v: PALACES[_k] = (f'{_v[0]} {_k.rsplit("-", 1)[1]}구역', _v[1])
@@ -349,7 +352,7 @@ def build(pid, heroes, report):
         if 'chunk:' + c['c'] + ':' + str(c['i']) in SITES.get(pid, {}).get('skipChunk', []): continue  # 제단처럼 시설로 따로 만드는 것
         inside = P.intersection(reg).area / P.area
         # 담장 걸침, 현대 건물(박물관, 관리소 등 OSM 이름 또는 9.5 m 넘는 높이)은 청크 건물 그대로
-        if inside < 0.5 or c['h'] > 9.5 or SITES.get(pid, {}).get('namedOnly') or P.intersection(modern_u).area > 0.3 * P.area:
+        if inside < 0.5 or c['h'] > next((h for p, h in VILLAGE_MAXH.items() if pid.startswith(p + '-')), 9.5) or SITES.get(pid, {}).get('namedOnly') or P.intersection(modern_u).area > 0.3 * P.area:
             keep_out.append(P.buffer(1.0)); continue
         rects, ang, cc, ratio = decompose(P)
         if not rects: continue
@@ -400,6 +403,8 @@ def build(pid, heroes, report):
     for i, rec in enumerate(out):
         rec['g0'] = round(gmin.get(i, y0) - y0, 2)
         rec['g1'] = round(gmax.get(i, y0) - y0, 2)
+        if village and rec['g1'] - rec['g0'] > 2.5:  # 마을 집: 강가, 절벽 DEM 표본 하나로 생기는 높은 기단을 2.5 m로 자른다
+            rec['g0'] = round(rec['g1'] - 2.5, 2)
     k = len(samples) + 1
     for w in walls:
         for p in w['pts']:
