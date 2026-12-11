@@ -22,6 +22,7 @@ import { drawPostcard, layout as postLayout, kstStamp, safeName } from './postca
 import { summarize, suggest, barHtml, tier, TIERS } from './achieve-core.js';
 import { METRO_DATA } from './metro-data.js';
 import { createSunSpots } from './sun-core.js';
+import { compose as radioCompose, createRadioGate, TRAFFIC_R as RADIO_R, DELAY as RADIO_DELAY } from './radio-core.js';
 import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
 import { buildTours, createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
 import { createQuizCore, createQuizLog } from './quiz-core.js';
@@ -395,10 +396,10 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   // 0.5 s 폴: 검사마다 따로 감쌈. 하나가 던지면(예: window.__game 게터를 함수로 부르던 일) 그 뒤 검사가 다 멈추고 아무 말이 없었음.
   // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
-  const pollChecks = { checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass };
+  const pollChecks = { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, f)]));
   // 아래 이름들은 감싼 것(safe)으로 가림
-  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos, { checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass } = safe; checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -903,7 +904,45 @@ body.photo-mode #view-hint{display:none}`;
       next: nx,
     };
   }
-  const api = { tick, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  // 지역 라디오(radio-core.js): 광역시에 들어서고 RADIO_DELAY(배너,계절 연출 뒤) 지나서 작은 라디오 칸 하나(8 s, 알림 1.8 s 로는 못 읽음).
+  // 게임 상태만 읽음: 둘레 움직이는 차 수, 시간대, 날씨, 달, 그 도시 안 오늘 장날,축제,야시장. 같은 도시는 30분 안에 다시 안 함
+  const radioGate = createRadioGate(), radio = D.createElement('div');
+  radio.id = 'journey-radio';
+  const rcss = D.createElement('style');
+  rcss.textContent = '#journey-radio{position:fixed;left:16px;bottom:120px;z-index:39;max-width:min(360px,80vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.82);color:#fff;font-size:13px;line-height:1.45;pointer-events:none;opacity:0;transition:opacity .4s}#journey-radio.on{opacity:1}#journey-radio b{display:block;margin-bottom:2px;color:#fde68a}body.mb-touch #journey-radio{bottom:auto;top:70px}';
+  D.head?.appendChild?.(rcss); D.body?.appendChild?.(radio);
+  let radioT = 0, radioLast = null;
+  const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+  function radioState(city, x, z, now = Date.now()) {
+    let cars = null;
+    try {
+      const ag = trafficNow()?.agents;
+      if (Array.isArray(ag)) cars = ag.filter(a => a?.active && !a.parked && a.motion && Math.hypot(a.motion[4] - x, a.motion[6] - z) < RADIO_R).length;
+    } catch {}
+    const inCity = (px, pz) => core.cityAt(px, pz)?.id === city.id;
+    const mk = market.markets.find(m => market.isDay(m, now) && inCity(m.x, m.z));
+    const fs = festFor(city.id, now);
+    const dow = new Date(now + 9 * 36e5).getUTCDay(), nm = night.markets.find(m => m.city === city.id && (!m.dows || m.dows.includes(dow)));
+    let weather = null; try { weather = G?.weather?.mode ?? null; } catch {}
+    return { city: city.name, cars, tod: G?.env?.tod, weather, month: kstMonth(now), market: mk?.name || null, fest: fs?.name || null, night: nm?.name || null };
+  }
+  function showRadio(r) {
+    radioLast = r;
+    radio.innerHTML = `<b>${esc(r.title)}</b>` + r.lines.map(l => `<div>${l.icon} <span>${esc(l.text)}</span></div>`).join('');
+    radio.classList.add('on'); clearTimeout(radioT); radioT = setTimeout(() => radio.classList.remove('on'), 8000);
+  }
+  function checkRadio(x, z, now = Date.now()) {
+    const c = core.cityAt(x, z);
+    if (!radioGate(c?.name || null, now)) return false;
+    // 늦게: 배너와 계절 연출(2.6 s)이 날씨를 바꾼 뒤의 상태로. 그사이 도시를 떠났으면 안 함
+    setTimeout(() => {
+      const p = G?.st?.pos, px = p?.x ?? x, pz = p?.z ?? z;
+      if (core.cityAt(px, pz)?.id !== c.id) return;
+      showRadio(radioCompose(radioState(c, px, pz)));
+    }, RADIO_DELAY);
+    return true;
+  }
+  const api = { tick, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

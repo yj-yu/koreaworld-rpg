@@ -81,7 +81,7 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
   const pump = () => { raf = 0; if (!lp || !D) return; api.update(lp[0], lp[1]); if (gen || dirty) raf = requestAnimationFrame(pump); };
   const kick = () => { if (!raf) raf = requestAnimationFrame(pump); };
   function* buildGen(px, pz) {
-    const newProbes = [], newTrk = []; kG.clear();
+    const newProbes = [], newTrk = [], newPlat = []; kG.clear();
     const P = [], N = [], C = [], A = [], I = [], W = [];
     // 면 법선은 그 자리에서(computeVertexNormals 없이), 색은 0~255 정수(Uint8 정규화)
     const quad = (a, b, c, d, col, r0 = [0, 9], r1 = r0, r2 = r1, r3 = r0) => {
@@ -205,6 +205,14 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
       if ((pp[0] / 10 - px) ** 2 + (pp[1] / 10 - pz) ** 2 > R * R) continue;
       let s = null; for (let i = 0; i < pp.length && !s; i += 2) s = kNear(pp[i] / 10, pp[i + 1] / 10, 6);
       if (s) platform(pp, tri, Math.round((s[2] + 1.6) * 10), em, cov, 0);
+      // [BLDG-A] 열차가 서는 자리: 승강장 가운데, 긴 축(단위 벡터), 길이 [cx, cz, ux, uz, len]
+      if (s) {
+        const n = pp.length >> 1; let cx = 0, cz = 0; for (let i = 0; i < n; i++) { cx += pp[2 * i] / 10; cz += pp[2 * i + 1] / 10; } cx /= n; cz /= n;
+        let sxx = 0, sxz = 0, szz = 0; for (let i = 0; i < n; i++) { const dx = pp[2 * i] / 10 - cx, dz = pp[2 * i + 1] / 10 - cz; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; }
+        const th = .5 * Math.atan2(2 * sxz, sxx - szz), ux = Math.cos(th), uz = Math.sin(th);
+        let t0 = Infinity, t1 = -Infinity; for (let i = 0; i < n; i++) { const t = (pp[2 * i] / 10 - cx) * ux + (pp[2 * i + 1] / 10 - cz) * uz; t0 = Math.min(t0, t); t1 = Math.max(t1, t); }
+        newPlat.push([cx + ux * (t0 + t1) / 2, cz + uz * (t0 + t1) / 2, ux, uz, t1 - t0]);
+      }
     }
     // 큰 배열을 형식 배열로 바꾸는 것도 프레임을 나눠서
     yield; const fP = new Float32Array(P);
@@ -213,7 +221,7 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
     yield;
     clear(); probes = newProbes;
     if (newTrk.length && !trP) trP = import('./trains.js').then(m => { if (D) TR = m.createTrains({ THREE, scene }); }, () => {});
-    trP?.then(() => { TR?.setPlayer(px, pz); TR?.setTracks(newTrk); });
+    trP?.then(() => { TR?.setPlayer(px, pz); TR?.setTracks(newTrk, newPlat); });
     if (I.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(fP, 3)); g.setAttribute('normal', new THREE.BufferAttribute(fN, 3));
