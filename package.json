@@ -39,6 +39,7 @@
     "contrib:check": "node scripts/contrib.mjs check --sync",
     "test:oss": "node scripts/contrib.mjs check --sync && node tests/community-oss.mjs && node tests/data-contracts.mjs",
     "sim": "node --max-old-space-size=12000 research/seoulsim/run.mjs",
+    "sim:demography": "node --max-old-space-size=12000 research/seoulsim/demography-run.mjs --publish",
     "sim:experiments": "node --max-old-space-size=12000 research/seoulsim/experiments.mjs"
   },
   "keywords": [
