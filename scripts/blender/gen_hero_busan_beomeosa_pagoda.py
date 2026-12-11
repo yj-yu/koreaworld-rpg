@@ -155,19 +155,22 @@ def roof(base, span, courses, eave, slope, pads, corner_rise):
     eave_run, eave_height, lower_edge_inset = eave
     slope_run, slope_height = slope
     first_pad_height, pad_step, second_pad_height = pads
-    width = span / 2 - eave_run - sum(run for _, run in courses)
-    z = base
-    profile = [(z, width, 0)]
     # The survey section (p. 118) shows the underside course faces
     # widening toward their tops. Regularize the visible taper to 10 mm.
     course_flare = 0.010
+    # Measure the underside projection from the lower eave edge to the
+    # top of the fourth course, as described in the survey (p. 97).
+    lower_edge = span / 2 - lower_edge_inset
+    width = lower_edge - eave_run - sum(run for _, run in courses) - course_flare
+    z = base
+    profile = [(z, width, 0)]
     for height, run in courses:
         z += height
         profile.append((z, width + course_flare, 0))
         width += run
         profile.append((z, width, 0))
     # The measured elevations show the eave face widening toward its top.
-    profile[-1] = (z, span / 2 - lower_edge_inset, 0)
+    profile[-1] = (z, lower_edge, 0)
     z += eave_height
     # A curved interpolation joins the measured eave and upper pad. The
     # photograph shows a shallow pitch at the eave and a steeper upper slope.
