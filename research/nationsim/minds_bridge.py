@@ -8,8 +8,9 @@ This module is only the adapter between that service and the NationSim engine:
   game's own ?minds poll and this bridge address the same mind. Replicas k > 0 (the extra people one agent stands
   for on screen) are client side only and have no server mind.
 - profiles: talk.agent_info(i) (identity, today's plan, day context, current activity, region) -> the mind service
-  profile {age, job, activity, place, home, work, plan, day, archetype, region, estimated}. No name: names are made
-  by the client (npc-sim), which sends the shown name itself with its ?minds poll; the service merges profiles.
+  profile {name, age, job, activity, place, home, work, plan, day, archetype, region, estimated}. The name is the one
+  npc-sim shows for replica 0 (names.py, the same deterministic rule and tables), so a mind the bridge touches first
+  has the shown name, not one the service invents; npc-sim's own ?minds poll sends the same name.
 - time: the mind service counts hours; t = engine game seconds / 3600 (game hours since the world clock origin), the
   same value the game sends when both flags are on.
 - L3: on {"agent": id} the bridge records the talk as a memory (POST /observe), asks for a thought (POST /tick) and
@@ -21,7 +22,11 @@ This module is only the adapter between that service and the NationSim engine:
   is) or going home now, then it rejoins its closed form plan at the first stay it can still reach. The engine is
   never changed: overrides live in OverlayEngine, a read view in front of the engine used for tile encoding and
   answers. Everyone else is the engine's closed form bit for bit, and dropping an override (demotion: the agent is
-  in no subscribed tile any more, or the override ended) gives the closed form back at once.
+  in no subscribed tile any more, or the override ended) gives the closed form back at once. With the engine's
+  traffic on, override trips are scaled by the current congestion multiplier, like the engine's own new trips.
+- persistence (optional): with a state file (MindsBridge(state_path=...) or the environment variable
+  NSIM_MINDS_STATE) the active overrides and the once per day bookkeeping are written there when they change and read
+  back at start if the game day, seed and agent count match (stale entries are dropped).
 All behaviour rules here are ESTIMATED assumptions, deterministic per (seed, agent, day). No model is called here.
 """
 from __future__ import annotations
@@ -29,6 +34,7 @@ from __future__ import annotations
 import concurrent.futures
 import json
 import math
+import os
 import re
 import time
 import urllib.request
@@ -36,7 +42,7 @@ import zlib
 
 import numpy as np
 
-from . import talk, tiles
+from . import names, talk, tiles
 from .backend import Backend, hmix
 from .plans import ACT_NAMES, DAY, HOME, LEISURE, MIN_STAY, SHOP, TRANSIT, lerp_position, trip_duration
 from .server import LiveServer, TileHub
@@ -119,6 +125,14 @@ def to_profile(info: dict, regions=None) -> dict:
             "region": (info.get("region") or {}).get("key", ""), "nsim": int(info["id"]), "estimated": True}
 
 
+def mind_profile(info: dict, regions=None) -> dict:
+    """to_profile plus the name npc-sim shows for replica 0 of the agent (names.py; no name if npc-sim.js is not
+    readable). This is what the bridge sends."""
+    p = to_profile(info, regions)
+    nm = names.display_name(int(info["id"]))
+    return {"name": nm, **p} if nm else p
+
+
 def _h(seed: int, i: int, d: int, salt: str = "") -> int:
     return zlib.crc32(f"{seed}:{i}:{d}:{salt}".encode())
 
@@ -151,9 +165,17 @@ def _f32(x: float) -> float:
 
 
 def _dur(engine, fx, fz, tx, tz, speed) -> float:
+    """Trip duration like the engine's: base duration, times the current congestion multiplier of the engine's
+    traffic (mean of origin and destination cells, last update) for motorised trips when traffic is on."""
     a = lambda v: np.array([float(v)], np.float64)  # noqa: E731
-    d, _ = trip_duration(_H, a(fx), a(fz), a(tx), a(tz), a(speed), engine.travel)
-    return float(d[0])
+    d, walk = trip_duration(_H, a(fx), a(fz), a(tx), a(tz), a(speed), engine.travel)
+    d = float(d[0])
+    tr = getattr(engine, "traffic", None)
+    if tr is not None and not bool(np.asarray(walk)[0]):
+        B = tr.B
+        m = tr.multiplier(*(B.asarray(a(v)) for v in (fx, fz, tx, tz)))
+        d *= float(np.asarray(B.to_numpy(m))[0])
+    return d
 
 
 def build_override(engine, info: dict, kind: str, seed: int) -> dict | None:
@@ -354,7 +376,10 @@ class MindsBridge:
     thread (they read the view); the others only talk to the mind service."""
 
     def __init__(self, hub: "MindsTileHub", client, every_s: float = 10.0, l1_max: int = 64, l1_per_tile: int = 32,
-                 nudge: float = 0.35):
+                 nudge: float = 0.35, state_path: str | None = None, restore_grace_s: float = 60.0):
+        """state_path: JSON file for the active overrides and the once per day bookkeeping (None: the environment
+        variable NSIM_MINDS_STATE, unset or "" = no file). restore_grace_s: real seconds after the first tick in which
+        restored overrides are not demoted for being unseen (players reconnecting after a restart)."""
         self.hub, self.client = hub, client
         self.every_s, self.l1_max, self.l1_per_tile, self.nudge = every_s, l1_max, l1_per_tile, nudge
         self.net = concurrent.futures.ThreadPoolExecutor(2, thread_name_prefix="nsim-minds")
@@ -362,7 +387,14 @@ class MindsBridge:
         self._l1_t = -1e18
         self._used: set[tuple[int, int]] = set()   # (agent, day): at most one override per agent per game day
         self.stats = {"l1_ticks": 0, "l1_promoted": 0, "l3_asks": 0, "overrides": 0, "demoted": 0, "expired": 0,
-                      "mind_errors": 0}
+                      "mind_errors": 0, "restored": 0, "saves": 0}
+        self.state_path = os.environ.get("NSIM_MINDS_STATE", "") if state_path is None else state_path
+        self.restore_grace_s = restore_grace_s
+        self._restored: set[int] = set()   # restored overrides under the grace period
+        self._grace_until: float | None = None
+        self._saved: str | None = None     # last written content (write only on change)
+        if self.state_path:
+            self.restore()
 
     @property
     def view(self) -> OverlayEngine:
@@ -419,7 +451,7 @@ class MindsBridge:
             made.append(ov)
         return made
 
-    def demote(self, keys: list[str]):
+    def demote(self, keys: list[str], now_real: float | None = None):
         """Drop overrides that ended, and those of agents no player can see (in no subscribed tile): the agent is
         back on its closed form at once, unseen."""
         v = self.view
@@ -435,9 +467,15 @@ class MindsBridge:
         ids = sorted(v.overrides)
         x, z = v.positions(ids=v.B.asarray(np.array(ids, np.int64)))
         x, z = np.asarray(v.B.to_numpy(x)), np.asarray(v.B.to_numpy(z))
+        grace = self._grace_until is not None and now_real is not None and now_real < self._grace_until
+        if not grace:
+            self._restored.clear()
         for i, xx, zz in zip(ids, x, z):
             if tiles.tile_key(int(math.floor(xx / tiles.TILE_M)), int(math.floor(zz / tiles.TILE_M))) not in kset:
+                if grace and i in self._restored:
+                    continue
                 v.drop(i)
+                self._restored.discard(i)
                 self.stats["demoted"] += 1
 
     def l1_step(self, keys: list[str], now_real: float):
@@ -449,17 +487,20 @@ class MindsBridge:
                 self.stats["mind_errors"] += 1
             else:
                 self.apply(infos, res)
-        self.demote(keys)
+        if self._grace_until is None:
+            self._grace_until = now_real + self.restore_grace_s
+        self.demote(keys, now_real)
         if self._l1 is None and now_real - self._l1_t >= self.every_s:
             self._l1_t = now_real
             ids = self.candidates(keys)
             if ids:
                 infos = {i: self.info(i) for i in ids}
-                profiles = {mind_id(i): to_profile(a, self.hub.regions) for i, a in infos.items()}
+                profiles = {mind_id(i): mind_profile(a, self.hub.regions) for i, a in infos.items()}
                 t = float(self.view.now) / 3600.0
                 self.stats["l1_ticks"] += 1
                 self.stats["l1_promoted"] += len(ids)
                 self._l1 = self.net.submit(lambda: (infos, self.client.tick(t, list(profiles), profiles)))
+        self.save()
 
     def l3_finish(self, info: dict, snap: dict | None) -> dict:
         """Engine thread: the answer with the mind ({"mind": {...}}, None when the service did not answer)."""
@@ -467,6 +508,7 @@ class MindsBridge:
         if snap is not None:
             self.apply({i: info}, {mind_id(i): snap})
         info = self.info(i) or info
+        self.save()
         ov = self.view.overrides.get(i)
         info["mind"] = None if snap is None else {
             "id": mind_id(i), "thought": snap.get("thought", ""), "mood": snap.get("mood", 0),
@@ -474,6 +516,64 @@ class MindsBridge:
             "override": None if ov is None else {k: ov[k] for k in ("kind", "t0", "t1", "stop", "thought")},
             "estimated": True}
         return info
+
+    # persistence (engine thread) -------------------------------------------------------------------
+    def _state(self) -> dict:
+        v = self.view
+        d = int(math.floor(float(v.now) / DAY))
+        return {"version": 1, "seed": self.seed, "n": int(v.n), "day": d,
+                "overrides": [v.overrides[i] for i in sorted(v.overrides)],
+                "used": sorted([i, dd] for i, dd in self._used if dd >= d), "estimated": True}
+
+    def save(self) -> bool:
+        """Write the state file if its content changed (atomic replace). No file configured: nothing."""
+        if not self.state_path:
+            return False
+        txt = json.dumps(self._state(), ensure_ascii=False, sort_keys=True)
+        if txt == self._saved:
+            return False
+        try:
+            tmp = f"{self.state_path}.{os.getpid()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                f.write(txt)
+            os.replace(tmp, self.state_path)
+        except OSError:
+            self.stats["mind_errors"] += 1
+            return False
+        self._saved = txt
+        self.stats["saves"] += 1
+        return True
+
+    def restore(self) -> int:
+        """Read the state file: only for the same seed, agent count and game day as the engine now; overrides that
+        already ended, belong to another day or to an agent out of range are dropped; returns how many overrides
+        came back. They are kept for restore_grace_s real seconds even when unseen (players reconnect)."""
+        try:
+            with open(self.state_path, encoding="utf-8") as f:
+                st = json.load(f)
+        except (OSError, ValueError):
+            return 0
+        v = self.view
+        t, d = float(v.now), int(math.floor(float(v.now) / DAY))
+        if not isinstance(st, dict) or (st.get("seed"), st.get("n"), st.get("day")) != (self.seed, int(v.n), d):
+            return 0
+        self._used |= {(int(i), int(dd)) for i, dd in st.get("used") or [] if int(dd) == d and 0 <= int(i) < v.n}
+        k = 0
+        for ov in st.get("overrides") or []:
+            try:
+                i = int(ov["agent"])
+                if int(ov["day"]) != d or not 0 <= i < v.n or float(ov["t1"]) <= t or i in v.overrides:
+                    continue
+                ov["segments"] = [{f: (int(g[f]) if f in ("act", "dest") else float(g[f])) for f in FIELDS}
+                                  for g in ov["segments"]]
+            except (KeyError, TypeError, ValueError):
+                continue
+            v.set_override(ov)
+            self._used.add((i, d))
+            self._restored.add(i)
+            k += 1
+        self.stats["restored"] += k
+        return k
 
     # network thread -------------------------------------------------------------------------------
     def l3_call(self, i: int, game_s: float, profile: dict) -> dict | None:
@@ -516,16 +616,20 @@ class MindsLiveServer(LiveServer):
         return out, ms + (time.perf_counter() - t0) * 1000.0
 
     async def _ask(self, req: dict) -> dict:
+        """Like LiveServer._ask, but the facts are computed once (decorated with the agent's override) instead of
+        once by the base answer and again for the profile."""
         import asyncio
-        out = await super()._ask(req)
-        info = out.get("agent")
-        if not info:
-            return out
+        try:
+            i = int(req["agent"])
+        except (KeyError, TypeError, ValueError):
+            return {"agent": None, "error": "bad id"}
         loop = asyncio.get_running_loop()
         b = self.bridge
+        info = await loop.run_in_executor(self.pool, b.info, i)
+        if info is None:
+            return {"agent": None, "error": "unknown id"}
         b.stats["l3_asks"] += 1
-        info = await loop.run_in_executor(self.pool, b.info, int(info["id"]))
-        profile = to_profile(info, self.hub.regions)
+        profile = mind_profile(info, self.hub.regions)
         snap = await loop.run_in_executor(b.net, b.l3_call, int(info["id"]), float(info["game_s"]), profile)
         if snap is None:
             b.stats["mind_errors"] += 1

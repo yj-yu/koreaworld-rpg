@@ -831,7 +831,7 @@ Mapping between the two:
 | | NationSim | mind service |
 |---|---|---|
 | id | agent id `i` (u32, tile record) | `"nsim:<i>:0"`, the uuid npc-sim.js already gives replica 0 of agent `i`, so the game's own `?minds` poll and the bridge reach the same mind; replicas `k > 0` are client side people without a server mind |
-| profile | `talk.agent_info(i)`: role, archetype, age band, home and work region, today's plan, day context, current segment | `{age (band middle), job (the npc-sim word for the role), activity (home, work, school, transit, out), place (region of the current place), home, work, plan ("07:40-08:10 transit>work, ..."), day ("목요일, 비"), archetype, region, nsim: i, estimated}`; no name: npc-sim makes names and sends the shown name with its own poll, the service merges profiles |
+| profile | `talk.agent_info(i)`: role, archetype, age band, home and work region, today's plan, day context, current segment | `{name, age (band middle), job (the npc-sim word for the role), activity (home, work, school, transit, out), place (region of the current place), home, work, plan ("07:40-08:10 transit>work, ..."), day ("목요일, 비"), archetype, region, nsim: i, estimated}`; name: the one npc-sim shows for replica 0 (`names.py`, below), so a mind the bridge reaches first is not given a name the service invents; npc-sim's own poll sends the same name and the service merges profiles |
 | time | engine game seconds since the world clock origin | `t` in hours: `game_s / 3600` (= `day * 24 + hour`); npc-sim sends the same value when the feed is on |
 | L3 | `{"agent": id}` | `POST /observe` (the talk as a memory, `who: ["player"]`), `POST /tick` for that id; the answer gets `agent.mind = {id, thought, mood, memories, reflections, level: "L3", override}` (the relay and the feed pass it through unchanged) |
 | L1 | visible agents (transit, shop, leisure) in the tiles players stand on: a subscribed tile whose 8 neighbours are subscribed too (the centre of a client's 3 x 3); all subscribed tiles if none | one `POST /tick` per round (`--minds-every` real seconds, default 10, at most `--minds-l1` agents, default 64), sent from a bridge thread, applied in the engine thread at the next tick |
@@ -863,7 +863,40 @@ being down costs nothing but the mind: answers then carry `mind: null` and no ov
 ignores congestion (trip times are uncongested; under congestion the rejoined stay can end a little earlier or later
 than the engine's, and the agent then snaps to the engine's segment); an L3 ask waits for the service (2 s timeout);
 overrides are not persisted and are not shared between server processes; the nudge words match the service's rule
-thoughts and plain Korean model thoughts, nothing more.
+thoughts and plain Korean model thoughts, nothing more. The follow ups below remove the first two limits.
+
+### Step 5 follow ups: names, persistence, congestion
+
+- Names: `names.py` ports npc-sim's name rule (`ident(i * 64 + k)`: `mix(id, 2026)`, sex bit, weighted surname,
+  two given name syllables). The surname table and the syllable lists are not copied: they are read from
+  `public/npc/npc-sim.js` itself (the one source). The bridge sends `name` in every profile (`mind_profile()`, L1 and
+  L3); `to_profile()` itself still has no name. `tests/test_names.py` runs npc-sim in node for 315 ids (replica 0,
+  and some replicas k > 0, ids up to 2^25) and requires the Python names to be identical. If npc-sim.js cannot be
+  read the profile simply has no name (step 5 behaviour).
+- Persistence (optional, off by default): `MindsBridge(state_path=...)`, or the environment variable
+  `NSIM_MINDS_STATE=<file>` for `run_server.py --minds` (no new flag needed). The file is one JSON object
+  `{version, seed, n, day, overrides, used, estimated}`: the active overrides (with their segments and thought) and
+  the once per agent and day bookkeeping. It is written (temporary file, then an atomic rename) only when that state
+  changed, checked once per tick and after an L3 answer. At start it is read back only if seed, agent count and the
+  engine's game day all match; overrides that already ended, other days and ids out of range are dropped, so a
+  restart on another day does nothing. Restored overrides are not demoted for being unseen during the first
+  `restore_grace_s` real seconds (default 60) after the first tick, so reconnecting players see the same detour;
+  after that the usual demotion applies. Stats add `minds_restored` and `minds_saves`. One writer per file: two live
+  engine processes would overwrite each other's file; a second process started later begins from the first one's
+  state, but live sharing between running engine processes is not done (one engine process is the design; relays
+  share it).
+- Congestion: with the engine's traffic on, every override trip is the base duration times the engine's current
+  multiplier (mean of origin and destination cells at the last update, walking trips unscaled), exactly what the
+  engine applies to a trip starting now. Tests check with `Traffic` on that override segments and the decorated plan
+  stay contiguous and that trip times are base x multiplier (some > 1). The rejoined stay still ends at its closed
+  form plan time (uncongested plan, as `talk.day_plan`); when congestion delays the engine's own arrival past a
+  planned departure, the engine's segment differs a little at the rejoin, and the agent snaps to it when the
+  override ends.
+- An ask computes the agent facts once before the mind call (for the profile) and once after it (the answer
+  reflects the new override and the time after the wait); step 5 computed them a third time.
+
+Still open: the nudge words; an L3 ask waits for the service (2 s timeout); live sharing of overrides between
+concurrently running engine processes; the rejoin under congestion uses plan times, not the engine's congested times.
 
 ## Known limitations
 
