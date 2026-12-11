@@ -59,9 +59,9 @@ def build():
     stone(((.141, .311, 0), (.154, .320, 0), (.181, .308, 0)), .29, .034)
     stone(((.181, .239, 0), (.208, .252, 0), (.312, .247, 0), (.698, .225, 0),
            (.746, .209, 0)), .30, .035)
-    # Broad lowest cap with an unstepped, flared underside and worn corners.
-    stone(((.746, .214, 0), (.763, .244, .002), (.799, .323, .009),
-           (.835, .355, .020), (.860, .349, .024), (.910, .277, .012),
+    # The relocated-site obliques show a pitched top above a narrow outer edge.
+    stone(((.746, .214, 0), (.753, .252, .002), (.770, .344, .012),
+           (.787, .355, .020), (.812, .349, .024), (.902, .277, .012),
            (.934, .215, 0)), .34, .064)
     # The separate block above the lowest cap retains faint corner pilasters.
     stone(((.934, .158, 0), (.951, .169, 0), (1.013, .163, 0), (1.036, .153, 0)),
@@ -141,8 +141,8 @@ def review():
     scene.collection.objects.link(camera)
     scene.camera = camera
     for name, position, target, scale in (
-        ("approach", (2.4, -3.7, 1.58), (0, 0, 1.00), 2.26),
-        ("inverted-roof-stones", (2.5, -3.0, .63), (0, 0, 1.51), 1.06),
+        ("lowest-roof-approach", (2.4, -3.7, 1.58), (0, 0, 1.00), 2.26),
+        ("lowest-roof-revised", (2.4, -3.7, .71), (0, 0, .89), 1.12),
     ):
         camera.location = position
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
