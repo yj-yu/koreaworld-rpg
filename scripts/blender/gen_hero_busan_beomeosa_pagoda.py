@@ -13,6 +13,8 @@ from mathutils import Vector, noise
 
 
 OUTPUT = Path(__file__).resolve().parents[2] / "public/models/heroes/busan-beomeosa-pagoda.glb"
+JOINT_HALF_WIDTH = 0.003
+JOINT_DEPTH = 0.005
 
 
 def color_stone(mesh):
@@ -78,11 +80,11 @@ def square_stone(name, profile, joints=(None, None, None, None)):
             else:
                 # Insert a shallow V groove at a fixed offset from face center.
                 # Keep the same ring topology through each course and slope.
-                left = joint - 0.003
-                right = joint + 0.003
+                left = joint - JOINT_HALF_WIDTH
+                right = joint + JOINT_HALF_WIDTH
                 samples = [
                     *[(-half + (left + half) * step / 6, 0) for step in range(6)],
-                    (left, 0), (joint, 0.005),
+                    (left, 0), (joint, JOINT_DEPTH),
                     *[(right + (half - right) * step / 6, 0) for step in range(6)],
                 ]
             for u, depth in samples:
@@ -94,17 +96,24 @@ def square_stone(name, profile, joints=(None, None, None, None)):
     return stacked_rings(name, rings)
 
 
-def pilastered_stone(name, bottom, height, width, panel_width, inset):
+def pilastered_stone(name, bottom, height, width, panel_width, inset, south_joint=None):
     half = width / 2
     panel = panel_width / 2
-    south_edge = [
-        (-half, -half), (-panel, -half), (-panel, -half + inset),
-        (panel, -half + inset), (panel, -half),
-    ]
+    field = -half + inset
+    edge = [(-half, -half), (-panel, -half), (-panel, field), (panel, field), (panel, -half)]
     outline = []
-    for _ in range(4):
-        outline.extend(south_edge)
-        south_edge = [(-y, x) for x, y in south_edge]
+    for side in range(4):
+        if side == 0 and south_joint is not None:
+            outline.extend([
+                *edge[:3],
+                (south_joint - JOINT_HALF_WIDTH, field),
+                (south_joint, field + JOINT_DEPTH),
+                (south_joint + JOINT_HALF_WIDTH, field),
+                *edge[3:],
+            ])
+        else:
+            outline.extend(edge)
+        edge = [(-y, x) for x, y in edge]
     return stacked_rings(name, [
         [(x, y, z) for x, y in outline] for z in (bottom, bottom + height)
     ])
@@ -180,13 +189,16 @@ def main():
     bpy.context.scene.unit_settings.system = "METRIC"
     # Representative sections from NRICH 2018, pp. 95-99. Regularize
     # the four face measurements to square sections and level bed joints.
-    square_stone("ground-course", [(0, 1.148, 0), (0.050, 1.148, 0)])
+    # The south elevation shows the lower face and footing sharing a joint.
+    south_base_joint = -0.36
+    square_stone("ground-course", [(0, 1.148, 0), (0.050, 1.148, 0)],
+                 joints=(south_base_joint, None, None, None))
     # The survey describes corner pilasters around the three lower ansang
     # on each face. Regularize the shoulders visible in the south elevation.
     lower_base_half = 1.130
     lower_base_inset = 0.006
     lower = pilastered_stone("lower-base", 0.050, 0.183, 2 * lower_base_half,
-                             2.080, lower_base_inset)
+                             2.080, lower_base_inset, south_joint=south_base_joint)
     for side in range(4):
         for center in (-0.64, 0, 0.64):
             carve_panel(lower, lower_base_half - lower_base_inset, center, 0.42,
