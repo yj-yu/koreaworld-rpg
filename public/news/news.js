@@ -246,24 +246,29 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   tk.onclick = () => openApp();
   // 띠와 속보에 낼 만한가: 전국 공통, 지금 시도, 40km 안, 명절 귀성 같은 큰 소식
   const local = e => !e.sd || e.sd === mySido() || (e.x != null && hypot(e.x - P.x, e.z - P.z) < 4e4) || (e.p >= 3 && (e.k === 'hol' || e.wk === 'typhoon' || e.hw));
-  let tkI = 0, tkT = 0, tkHold = 0, brk = null, cur = null;
+  let tkI = 0, tkT = 0, tkHold = 0, brk = null, cur = null, tkH = '';
   const pri = e => (e.p || 1) * 10 + (e.x != null ? 6 / (1 + hypot(e.x - P.x, e.z - P.z) / 1500) : 2) + (e.live ? 5 : 0) - (e.minor ? 8 : 0);
   function ticker(dt) {
     const list = act.filter(e => local(e) && (!e.minor || hypot(e.x - P.x, e.z - P.z) < 2500)).sort((a, b) => pri(b) - pri(a));
     // 새로 시작된 사건: 속보로 띄우고 기록에 남긴다
+    // 새 사건이 한꺼번에 여럿 들어와도 저장(JSON + localStorage)은 한 번만 (사건마다 저장하면 한 번에 16 ms까지 걸렸다)
+    let dirty = 0;
     for (const e of act) if (!sv.seen[e.id]) {
       sv.seen[e.id] = now(); if (!e.minor && local(e)) { brk = e; tkHold = 9; }
       if (e.live || e.k === 'post') { sv.log.unshift({ id: e.id, e: e.e, n: e.n, b: e.b, s: e.s }); sv.log.length = min(sv.log.length, 30); }
-      save(); bump++;
+      dirty = 1; bump++;
     }
-    if (Object.keys(sv.seen).length > 400) { const c = now() - 2 * DAY; for (const k in sv.seen) if (sv.seen[k] < c) delete sv.seen[k]; }
+    if (dirty && Object.keys(sv.seen).length > 400) { const c = now() - 2 * DAY; for (const k in sv.seen) if (sv.seen[k] < c) delete sv.seen[k]; }
+    if (dirty) save();
     tkT -= dt; tkHold = max(0, tkHold - dt);
     if (tkT <= 0 && !tkHold) { tkI = (tkI + 1) % max(1, list.length); tkT = 7; brk = null; }
     if (!list.length && !brk) { tk.classList.remove('on'); return; }
     const e = brk || list[tkI % list.length], d = e.x != null ? hypot(e.x - P.x, e.z - P.z) : null;
     {
       cur = e;
-      tk.innerHTML = `<b class="${brk ? 'br' : ''}">${brk ? T.brk : T.live}</b><i>${e.e}</i><span>${esc(e.n)}</span>${d != null ? `<em>${dist(d)}</em>` : ''}${list.length > 1 ? `<small>+${list.length - 1}</small>` : ''}`;
+      // 글이 그대로면 DOM을 건드리지 않는다 (바꿀 때마다 번역 관찰자가 띠 전체를 다시 훑는다)
+      const h = `<b class="${brk ? 'br' : ''}">${brk ? T.brk : T.live}</b><i>${e.e}</i><span>${esc(e.n)}</span>${d != null ? `<em>${dist(d)}</em>` : ''}${list.length > 1 ? `<small>+${list.length - 1}</small>` : ''}`;
+      if (h !== tkH) tk.innerHTML = tkH = h;
     }
     tk.classList.toggle('brk', !!brk); tk.classList.add('on');
   }
