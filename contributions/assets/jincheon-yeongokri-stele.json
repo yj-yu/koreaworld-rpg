@@ -1,0 +1,13 @@
+{
+  "id": "jincheon-yeongokri-stele",
+  "kind": "landmark",
+  "name": "Stele of Yeongok-ri, Jincheon (진천 연곡리 석비)",
+  "files": ["models/heroes/jincheon-yeongokri-stele.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.340220210484, 36.8398527598449],
+  "notes": "Original Blender geometry of the granite stele at Botapsa, without its shelter. Korea Heritage Service provides the provisional WGS84 site locator and documents the uninscribed shaft (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123304040000). Jincheon County reports 3.60 m overall and lists slab dimensions of 2.20 x 0.80 x 0.60 m (https://www.jincheon.go.kr/site/tour/sub.do?menukey=2171). The Academy reports a 2.13 m shaft and describes the horse-like tortoise head and nine-dragon crown (https://encykorea.aks.ac.kr/Article/E0054951). The model uses a 2.13 m modeled slab including seated portions and a 1.72 x 3.60 x 1.92 m overall envelope. Footing, head, shell and relief dimensions are visual estimates. The crown carving and surface wear are simplified. KHS archival photographs guided the silhouette and relief (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502689760522444&ctptNo=1123304040000&ctptUid=13898859669726200338). The GLB is in meters with +Y up and the head facing local +Z. Blender reimport and front and oblique renders verified overall height, blank shaft, projecting muzzle, shell shoulders and crown overhang. Focused validation passed with 17,464 triangles, one draw call and no textures. Surveyed footing center, grade, true bearing and measurement endpoints remain uncertain. The asset is unplaced. See audit/regional-landmarks/jincheon-yeongokri-stele.md."
+}

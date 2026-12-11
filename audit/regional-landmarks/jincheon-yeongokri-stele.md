@@ -1,0 +1,28 @@
+# Stele of Yeongok-ri, Jincheon
+
+The worktree was clean at `24c93513` after Seocheon Seongbuk-ri. Both tier-two entries, Jecheon Hanbyeongnu and Namwon Gwanghallu, already had committed GLBs, manifests and generators. The local heroes, manifests, generators and placement inventory and live main and regional art trees showed no matching Jincheon asset. Wishlist #63 had no assignees or comments. English and Korean title searches showed no matching issue, and the open regional PR covers Busan Beomeosa. Gyeongju Cheomseongdae has its own branch. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open Beomeosa PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and bearing
+
+The Korea Heritage Service lists the stele at 639 Gimyusin-gil. Jincheon County lists the adjacent temple address at 641 and shows the stele inside its protective pavilion. The Chungbuk archive locates it beside Botapsa. The KHS heritage map gives the provisional WGS84 locator `[127.340220210484, 36.8398527598449]` in longitude-latitude order. Local +Z faces the tortoise's muzzle, toward the pavilion opening shown in the frontal photograph. The asset is unplaced pending a verified center, grade and true bearing. Scope covers the stone monument. The shelter, paving and fence are excluded, so the audit views isolate the geometry that the doorway partially masks at the site. [KHS locator and front view](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123304040000) [County site photos](https://www.jincheon.go.kr/site/tour/sub.do?menukey=2171) [Chungbuk archive](https://archive.chungbuk.re.kr/prog/assetsDetail/0208/AS000000007878Dg7tC0/view.do?mno=0208_0_7950&searchFirst=7950)
+
+## Dimensions and construction
+
+| Published evidence | Model dimensions and estimates |
+| --- | --- |
+| Jincheon County reports 3.60 m overall and lists 2.20 m height, 0.80 m width and 0.60 m depth for the slab. The Academy reports 2.13 m for the shaft. | The export uses 3.60 m overall and a 2.13 m slab including its seats, with 0.80 m maximum slab width and 0.60 m maximum thickness. The endpoints behind the two published shaft heights are unresolved. Estimated overall X/Y/Z bounds are 1.72 x 3.60 x 1.92 m. |
+| The upright is uninscribed. The base has a compact tortoise shell with large hexagonal markings, a raised slab seat, and an upright, horse-like head. | The head, mouth and rounded shoulders are original geometry. Neck width, muzzle and jaw proportions, seat bevels and shell markings are approximated from frontal and side images. |
+| The crown projects past the shaft on a stepped underside. The Academy describes nine dragons, and the front detail shows paired coils around a blank central panel. | Original rounded relief represents the main arrangement. The precise dragon count and poses, rear carving, weathering and tooling marks are simplified. |
+
+[Jincheon County dimensions](https://www.jincheon.go.kr/site/tour/sub.do?menukey=2171) [Academy description](https://encykorea.aks.ac.kr/Article/E0054951) [KHS photo archive](https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502689760522444&ctptNo=1123304040000&ctptUid=13898859669726200338)
+
+## Blender verification
+
+- The [front render](jincheon-yeongokri-stele-front.jpg) was compared with the KHS pavilion-door photograph and crown close-up. It preserves the tall uninterrupted shaft between a low broad base and a projecting crown. The model's crown and stone edges are more regular than the photographed stone. [KHS frontal photograph](https://www.heritage.go.kr/unisearch/images/treasure/1617017.jpg) [KHS crown close-up](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984459545913172246&type=T)
+- The [tortoise oblique](jincheon-yeongokri-stele-tortoise-oblique.jpg) was compared with the KHS frontal and side base close-ups and the county's oblique photo. The render shows the rising neck, forward muzzle above the lower jaw, curved shell shoulders and raised slab seat. The real head is more weathered and the stone's shell lines are less regular. The county images are filed under 2016. Individual capture dates and the exact camera poses for the source photographs are unconfirmed. [KHS base front](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984459535158171094&type=T) [KHS base side](https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984459542404171385&type=T)
+
+Both views render the reimported GLB. Blender checked ground and overall height, both shell shoulders, the muzzle projection, 15 samples across the flat front shaft, and crown overhang on both sides. The focused validator passed with 572,304 bytes, 17,464 triangles, one draw call, no textures, and zero errors or warnings. Reproduce with `blender -b --python-exit-code 1 -P scripts/blender/gen_hero_jincheon_yeongokri_stele.py -- --review`. Public photos were used for visual comparison only.
+
+## Next regional revision
+
+Carry forward Uljin's Jukbyeon Lighthouse gallery railing. The elevated IALA view shows an intermediate horizontal member where the current generator builds uprights and a top rail alone. Confirm the extent of the intermediate member and its joins against the ground approach, then compare a focused before-and-after gallery render and the tower silhouette. Keep it unplaced with the 15.60 m height and existing ceiling of 105,248 bytes, 1,504 triangles, four draw calls and zero textures. [Uljin baseline](uljin-jukbyeon-lighthouse.md) [IALA elevated photograph](https://heritage.iala.int/content/uploads/2023/09/Photo-7.jpg) [August 2022 ground approach](https://www.ibiblio.org/lighthouse/krulji.htm)
