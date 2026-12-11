@@ -11,6 +11,7 @@ import { createPhotoCore } from './photo-core.js';
 import { createSeasonFx, kstMonth } from './season-core.js';
 import { createTripLog } from './trip-core.js';
 import { MARKET_DATA } from './market-data.js';
+import { createSouvenirs } from './souvenir.js';
 import { createMarketCore, kstDay, PROP_R, DROP_R } from './market-core.js';
 
 export const STORE_KEY = 'koreaCityStamps';
@@ -30,6 +31,9 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
   try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch {}
   const core = createCityCore(CITY_DATA, toXZ, saved, FOOD_DATA);
   const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(core.saved)); } catch {} };
+  // 기념품 상자: 이미 도장 찍은 도시(이 기능 전에 찍은 것 포함)는 조용히 채움
+  const souv = createSouvenirs(core.saved);
+  if (Object.keys(core.saved.cities).map(id => souv.grant(id)).some(Boolean)) save();
 
   const css = D.createElement('style');
   css.textContent = `#city-banner{position:fixed;left:50%;top:14%;transform:translate(-50%,-8px);z-index:40;pointer-events:none;text-align:center;color:#fff;opacity:0;transition:opacity .6s,transform .6s;text-shadow:0 2px 8px #000a;font-family:inherit}
@@ -223,10 +227,11 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   }
   // 광역시 시장,먹거리 줄: 맛 지도 진행과 소개 글(한국어, 영어 화면이면 i18n 이 en.json 으로 바꿈)
   const foodHtml = c => (c.food.length ? `<div class="cb-meta">🍜 맛 지도 ${core.foodProgress(c).got}/${c.food.length}<br>${strike(c.food, core.saved.food).join(SEP)}</div><div class="cb-blurb">${c.blurb[0]}</div>` : '');
-  function banner(c, first, fresh = [], xp = 0) {
+  function banner(c, first, fresh = [], xp = 0, gift = null) {
     const { got, n } = core.progress(c), stamped = core.stampCount();
     show(`<div class="cb-sub">${c.full}</div><div class="cb-name">${c.name}</div><div class="cb-line"></div>`
       + `<div class="cb-meta">${first ? `🎫 첫 도착 도장 (도시 ${stamped}곳째) +${xp} XP` : '다시 왔어요'}, 발견 ${got}/${n}</div>`
+      + (gift ? `<div class="cb-meta">🎁 기념품: ${gift.icon} <span>${gift.name}</span> (기념품 상자 ${souv.progress().got}/${souv.progress().n})</div>` : '')
       + (fresh.length ? `<div class="cb-meta">✨ 방금 발견: ${fresh.map(s => s.name).join(SEP)}</div>` : '') + `<div class="cb-list">${strike(c.spots, core.saved.spots).join('<br>')}</div>` + foodHtml(c));
   }
 
@@ -242,7 +247,9 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
     const hitMark = s => s.x === markD.x && s.z === markD.z;
     if (markD && (ev.found.some(hitMark) || ev.foodFound.some(hitMark) || !c || ev.arrive)) { if (c && !ev.arrive && map()?.dest === markD) mark(x, z, true); else unmark(); }
     // 도착과 같은 순간 찾은 것은 배너에만: 검색 순간이동은 끝에 자기 알림을 띄워 같은 순간의 알림을 덮음
-    if (ev.arrive) banner(ev.arrive, ev.first, [...ev.found, ...ev.foodFound], xp - nC * R.complete[0] - nFC * R.foodComplete[0]);
+    // 첫 도착 도장이면 그 도시 기념품(souvenir.js)을 상자에 넣고 배너에 한 줄로
+    const gift = ev.first && ev.arrive ? souv.grant(ev.arrive.id) : null;
+    if (ev.arrive) banner(ev.arrive, ev.first, [...ev.found, ...ev.foodFound], xp - nC * R.complete[0] - nFC * R.foodComplete[0], gift);
     else {
       for (const s of ev.found) { const { got, n } = core.progress(c); toast?.(`${KIND_ICON[s.kind] || '📍'} ${c.name} 발견: ${s.name} (${got}/${n}) +${R.spot[0]} XP`); }
       for (const s of ev.foodFound) { const { got, n } = core.foodProgress(c); toast?.(`${KIND_ICON[s.kind]} ${c.name} 맛 지도: ${s.name} (${got}/${n}) +${R.food[0]} XP`); }
@@ -329,7 +336,15 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   }
 
   // HUD 장소 줄(main.js updateHud)용: 지금 도시의 가장 가까운 미발견, 서울 밖 tick 뒤 값
-  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  // 퀘스트 창 '전국 도시' 탭: 기념품 상자 카드 하나(받은 것 아이콘, 못 받은 곳 ⬜)
+  function souvenirCard() {
+    const { got, n } = souv.progress(), name = new Map(core.cities.map(c => [c.id, c.name]));
+    return {
+      got: got > 0, title: `🎁 기념품 상자 (${got}/${n})`,
+      desc: souv.items().map(s => `${s.got ? s.icon : '⬜'} <span>${name.get(s.id) || s.id}</span> <span>${s.name}</span>`).join(SEP) + '<br>도시에 처음 도착하면 그 고장 기념품 하나 (상표 없는 놀이용)',
+    };
+  }
+  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, souv, souvenirCard, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
