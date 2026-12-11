@@ -35,6 +35,7 @@
  "estimated": true,
  "agent_scale": 51.217221,
  "ident": true,
+ "paths": true,
  "area": "demo",
  "bbox": [
   -2000,
@@ -46,6 +47,7 @@
  "seed": 2026,
  "weekday": "mon",
  "files": 24,
- "bytes": 2178108,
- "calib": "kosis"
+ "bytes": 5451426,
+ "calib": "kosis",
+ "travel": "table"
 }

@@ -687,6 +687,19 @@ class RoadPaths:
         self.stats = {"coarse": 0, "coarse_expanded": 0, "cells": 0, "trips": 0, "drive_legs": 0,
                       "drive_fallback": 0}
 
+    def reserve(self, n_tiles: int, agents: int = 1_000_000):
+        """Size the caches for n_tiles encoded together (server: the subscribed tiles; bake: one batch). With the
+        fixed caps a server watching about 200 busy tiles at 8:00 (1M agents) touched about 420 cell graphs and
+        38k trips per push round, so the 128 cell and 30k trip LRUs evicted everything every round and rebuilt it
+        (4.3 s per round against 1.2 s with room; measured 2026-12-11). Caps never drop below the defaults and
+        stay bounded: at most 4096 cell graphs (about 0.3 MB each) and 1M trips and coarse routes (about 4 KB and
+        0.5 KB). Only caches change, so the tile bytes are the same."""
+        n = max(0, int(n_tiles))
+        per = int(256 * n * max(1.0, agents / 1e6))
+        self.cell_cache.cap = min(4096, max(128, 3 * n + 64))
+        self.trip_cache.cap = min(1_000_000, max(30_000, per))
+        self.coarse_cache.cap = min(1_000_000, max(50_000, per))
+
     @classmethod
     def load(cls, path: Path | str = DEFAULT_PATH, **kw) -> "RoadPaths | None":
         return cls(path, **kw) if Path(path).exists() else None
@@ -807,7 +820,8 @@ class RoadPaths:
             return None
         Q, F, legs, e = cp
         nl = legs.shape[0]
-        keys = [None] + [(int(e[i - 1]), int(e[i]), drive) for i in range(1, nl - 1)] + ([None] if nl > 1 else [])
+        ev = e.tolist()                          # leg i (0 < i < nl - 1) runs between crossings e[i - 1] and e[i]
+        keys = [None] + [(p, q, drive) for p, q in zip(ev[:-1], ev[1:])] + ([None] if nl > 1 else [])
         return Q, F, legs, keys, np.full(nl, LEG_DRIVE if drive else LEG_STREET, np.int8)
 
     def _trip(self, aid, t0, fx, fz, tx, tz, sub=None, speed=1.0):

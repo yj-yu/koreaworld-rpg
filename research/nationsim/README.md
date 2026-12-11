@@ -158,6 +158,7 @@ python3 research/nationsim/build_travel.py --paths-only   # rebuild data/roadpat
 python research/nationsim/run_server.py --agents 1000000 --seed 2026 --rate 0.5 --host 127.0.0.1 --port 8765
 python research/nationsim/relay.py --upstream ws://127.0.0.1:8765 --port 8766
 python research/nationsim/loadtest.py --mode relay --clients 2000 --procs 4 --seconds 30 --agents 1000000
+python research/nationsim/loadtest.py --clients 1000 --procs 4 --calib kosis --paths --travel table --origin-utc-ms <ms>   # full stack
 python research/nationsim/bake_static.py --agents 1000000 --out out/nationsim-static --bbox -20000,-20000,20000,20000
 python research/nationsim/tests/fixture.py   # regenerate the JS decoder fixture after a format change
 
@@ -165,6 +166,7 @@ python research/nationsim/tests/fixture.py   # regenerate the JS decoder fixture
 python research/nationsim/bake_seoul_tiles.py                 # demo City Hall to Gangnam -> public/nationsim/tiles (24 hour packs)
 python research/nationsim/bake_seoul_tiles.py --area seoul    # all of Seoul -> out/nationsim-seoul-tiles (gitignored)
 python research/nationsim/bake_seoul_tiles.py --calib kosis --out out/nationsim-kosis   # measured calibration
+python research/nationsim/bake_seoul_tiles.py --calib kosis --ident --paths --travel table   # the committed demo (every feature, 5.45 MB)
 python research/nationsim/build_kosis.py                      # rebuild data/kosis_calib.json (--check: compare)
 python -m nationsim.calib --agents 1000000                    # (from research/) before / after validation tables
 node research/nationsim/client/test-npc-feed.mjs              # npc-sim crowd from the feed; flag off untouched
@@ -394,6 +396,109 @@ one relay per zone (the Durable Object shape of the design) or several relay pro
 The 300 ms floor at 500 clients is the numpy engine encoding the due tiles at 1M agents (tick max 210 to 430
 ms), not the relay. Before the synchronous write path was added (per client writer task only), the same relay
 saturated at about 6900 msgs/s with p50 2.7 s at 2000 clients.
+
+## Full stack measurements (2026-12-11)
+
+Everything on at once: measured calibration (`--calib kosis`), identity block, path block (`--paths`) and the road
+and subway travel table (`--travel table`), one relay, `loadtest.py` clients through the relay. Same machine as
+above (32 cores, GPU shared with another tenant, load average 6 to 10 from other jobs). The live numbers below
+were taken before the one-way streets commit (c4cd76bb6); the demo bake and the cache numbers marked "one-way"
+after it.
+
+Static demo tiles (`public/nationsim/tiles`, `bake_seoul_tiles.py --calib kosis --ident --paths --travel table`,
+with one-way streets): 24 hour packs, 5.45 MB (gzip 4.07 MB), against 2.21 MB without `--paths`. Largest packs
+8:00 0.82 MB, 19:00 0.74 MB, 20:00 0.61 MB, 9:00 0.59 MB; 0:00 to 5:00 under 9 KB each. 68,209 records, 38,567
+with waypoints (13.5 per path, 6 bytes each: the waypoints are 3.1 MB of the 3.2 MB the path block adds), 468 with
+an underground stretch. Bake 32 s on one core. Under the 6 MB budget, so no cheaper variant was added; if it ever
+has to shrink, delta coded waypoints (i8 or varint steps instead of i16 absolute per point) would save an
+estimated 1 to 1.5 MB, and leaving paths out of hours 0 to 5 saves almost nothing (those packs are tiny). The
+static client is unchanged (`client/test-npc-feed.mjs` and the other client tests pass on the new packs).
+
+`loadtest.py` gained `--calib`, `--paths`, `--travel`, `--no-ident`, `--max-records` (passed to `run_server.py`)
+and `--origin-utc-ms` (pins the game clock; the runs below set it so the clients start at about 7:50 and 11:50 of
+a Wednesday), and reports MB per second and the tick p99; `run_server.py` gained `--calib none|kosis`. Each run:
+5 s ramp, 30 s steady (60 s at 10M), clients on the 3x3 tiles around one of the 32 busiest tiles, `--rate 0.5`.
+Latency = receive time minus the UTC time of the snapshot, after the first frame per tile.
+
+1M agents, numpy backend, one engine process, one relay:
+
+| run | clients | client msgs/s | client MB/s | latency p50 / p99 ms | engine MB/s | engine tick p99 / max ms | engine loop lag max ms | engine CPU % | engine RSS MB | relay CPU % | relay RSS MB |
+|---|---:|---:|---:|---|---:|---|---:|---:|---:|---:|---:|
+| 8:00 full, before the cache fix | 200 | 335 | 2.2 | 5035 / 5766 | 0.12 | 5491 / 5523 | 164 | 100 | 2536 | 6 | 56 |
+| 8:00 full | 200 | 737 | 5.0 | 1309 / 3291 | 0.75 | 3086 / 3147 | 330 | 58 | 2536 | 12 | 56 |
+| 8:00 full | 1000 | 3520 | 24.1 | 1824 / 3114 | 0.74 | 2189 / 5066 | 337 | 60 | 2536 | 50 | 110 |
+| 8:00 full | 2000 | 6626 | 45.3 | 2773 / 3963 | 0.71 | 2008 / 5532 | 309 | 64 | 2536 | 95 | 179 |
+| 12:00 full | 200 | 764 | 4.2 | 662 / 1757 | 0.49 | 1689 / 1737 | 193 | 54 | 2535 | 11 | 55 |
+| 12:00 full | 1000 | 3776 | 21.6 | 1451 / 2419 | 0.50 | 1211 / 2795 | 190 | 47 | 2536 | 48 | 111 |
+| 12:00 full | 1500 | 4829 | 39.3 | 3130 / 6814 | 0.69 | 1426 / 3249 | 185 | 47 | 2536 | 100 | 145 |
+| 12:00 full (a) | 2000 | 3506 | 33.3 | 12563 / 19371 | 0.49 | 2103 / 3720 | 441 | 55 | 2535 | 100 | 179 |
+| 8:00 no paths | 2000 | 8397 | 16.1 | 439 / 1071 | 0.24 | 305 / 970 | 21 | 15 | 2593 | 40 | 181 |
+
+(a) relay saturated: latency grows without bound (reproduced twice). Zero connect errors, drops or slow client
+closes in every run. The engine sends each changed tile once (0.5 to 0.75 MB/s for 160 to 220 tiles), flat in
+the number of clients.
+
+10M agents, torch CUDA engine (through `tools/gpu-run.sh`), same features:
+
+| run | clients | client msgs/s | client MB/s | latency p50 / p99 ms | engine tick max ms | loop lag max ms | engine CPU % | engine RSS MB | relay CPU % | relay RSS MB |
+|---|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| 8:00 full | 200 | 38 | 2.5 | 35322 / 36619 | 34126 | 2149 | 100 | 5377 | 6 | 543 |
+| 8:00 full | 1000 | 125 | 7.3 | no second frame in 65 s | 35686 | 2085 | 100 | 5242 | 18 | 594 |
+| 12:00 full | 1000 | 554 | 16.6 | 17531 / 33359 | 25050 | 2991 | 100 | 3948 | 44 | 592 |
+| 8:00 no paths | 1000 | 2005 | 35.2 | 10170 / 12543 | 298 | 70 | 15 | 1982 | 100 | 592 |
+
+Where the time goes (in process profile of `TileHub.encode_changed`, 189 to 202 tiles around the 32 busiest tiles,
+8:00, a push round every 4 ticks of 20 game s):
+
+| | 1M numpy | 10M CUDA |
+|---|---:|---:|
+| first round (cold caches) | 5.4 to 6.5 s | 35 to 39 s (47 s profiled) |
+| later rounds, before the fixes | 4.3 to 4.4 s | not measured unprofiled (21 s profiled) |
+| later rounds, after the fixes | 1.15 s (with one-way streets: 1.2 to 1.35 s, tests running alongside) | 9.3 to 9.5 s |
+| new trips per round / cached trips | 2.5k / 40k | 24k / 384k |
+| cell graphs touched per round | 418 | 389 |
+| bytes per tile push | 7 KB | 67 KB |
+| path cache memory | 0.3 GB | 1.8 GB (trips 1.4 GB) |
+
+Fixes (tile bytes unchanged, checked byte for byte on the bake and the profile runs; `tests/test_path_cache.py`):
+1. Cache thrash. The cell graph LRU (128) and the trip LRU (30k) were smaller than one push round's working set
+   (418 cell graphs, 38k trips at 1M), so every round rebuilt every cell graph and trip. `RoadPaths.reserve(n_tiles,
+   agents)` sizes them to the watched tiles (cells 3 per tile + 64, at most 4096; trips and coarse routes 256 per tile
+   per million agents, at most 1M); `TileHub.encode_changed` and `bake_static.bake` call it. Warm round at 1M: 4.4 s
+   to 1.15 s; the server went from 100 percent of a core and 5 s latency to about 60 percent and 1.3 to 1.8 s; the
+   demo bake from 34 s to 29 s.
+2. `RoadPaths._road_trip` built its leg keys with numpy scalar indexing (4.3 s self time per profiled round at 10M,
+   the largest single item); now one `tolist()`.
+
+What remains at 10M with paths is spread over pure Python route work in the engine thread: building new trips
+(two `node_of` lookups, the compiled coarse A*, the polyline; about 50 us per trip, 17 s of the cold round), street
+legs (`CellGraph.ends`, street A*, Douglas Peucker `_dp` with numpy per sub segment, 24 s of the cold round),
+route positions of every transit candidate within `PATH_RING` of a watched tile (9 s of a warm round) and the
+waypoints of the listed records (9 s). A round needs about 9.4 s for 80 game s of new trips, so at 40 game s per
+real second the engine falls behind (4.7 times too slow), each later round then sees mostly new trips, and rounds
+stay at 25 to 35 s. None of it is small: the next steps would be moving `_dp`, `ends` and the trip polyline into the
+compiled helper (bit identical arithmetic needed, as for the A*), routing new trips in worker processes, or
+sharding the engine by region. `--max-records 1024` does not help (tiles hold about 500 records at 10M; 36.6 against
+37.9 MB per three rounds).
+
+What one server serves:
+
+- Engine, 1M agents on numpy with every feature: about 200 busy tiles (32 player clusters) at 0.5 pushes per s, one
+  round 1.2 s warm, 50 to 65 percent of one core, 2.5 GB RSS; push latency p50 0.7 s (noon) to 1.3 s (8:00) with few
+  clients. The limit is the single engine thread (GIL bound route work; loop lag 0.2 to 0.35 s from the same
+  thread): expect trouble from about 300 to 350 busy tiles, or earlier when players spread over more tiles. Without
+  paths the same engine idles at 15 percent with 0.3 s ticks.
+- Engine, 10M on CUDA: fine without paths (ticks under 0.3 s, 15 percent CPU, 2 GB RSS) but not with paths (above).
+  Use 10M without `--paths`, or 1M with paths, until the route work is compiled or sharded.
+- Relay: bound by bytes, about 45 MB/s per relay process (one core) whatever the message count (16 MB/s at 40
+  percent without paths, 45 MB/s at 95 percent with). One full feature client at a busy hour takes 22 to 33 KB/s (5
+  to 8 KB without paths at 1M, 35 KB at 10M without paths), so one relay serves about 1000 to 1500 players with
+  paths at 1M, about 2000 to 2500 without paths, and under 1000 at 10M. Past that its latency grows without bound,
+  so add relays before 80 percent CPU: one relay per about 1000 players with paths.
+- Shards: add an engine shard (regions split between processes, each with its own relay set) when the watched busy
+  tiles of one engine pass about 300 at 1M with paths, or as soon as paths are wanted at 10M.
+- RAM: engine 2.5 GB (1M numpy) or 4 to 5.4 GB (10M CUDA, path caches 1.8 GB included), relay 55 to 180 MB at 1M and
+  about 600 MB at 10M (outboxes of 67 KB tiles).
 
 ## Local LLM archetypes (measured 2026-12-11, GPU shared)
 
@@ -796,8 +901,9 @@ Design (`roadpath.py`, numpy only at run time; the reasons are measured below):
 Alternatives rejected: a precomputed next hop table (every node towards every 4 km and 16 km zone) would be tens of
 MB to hundreds of MB and still only reach cell centroids; one full road vertex path per trip would need the
 country's 10.9M road points in memory and long searches. The coarse graph plus street routes near watched tiles
-costs 40 MB for the graph and bounded caches (cell graphs 128 x about 0.5 MB, 30k trips x about 3 KB, 50k coarse
-routes x about 0.8 KB). The coarse cost is length, not time: fastest routes detour over urban expressways, their
+costs 40 MB for the graph and bounded caches (at least 128 cell graphs x about 0.3 MB, 30k trips x about 4 KB, 50k
+coarse routes x about 0.5 KB; `RoadPaths.reserve(n_tiles, agents)` grows them with the watched tiles, see "Full
+stack measurements"). The coarse cost is length, not time: fastest routes detour over urban expressways, their
 road position at 8:00 was 3.5 km (median) off the straight line in central Seoul against 0.5 km for shortest routes
 (when the tile came from the straight line, 8 percent of records then fell outside the window and kept the straight
 line, against 58 percent; with membership by route position the ring of candidate tiles would have to grow).
@@ -1036,6 +1142,7 @@ concurrently running engine processes; the rejoin under congestion uses plan tim
 | `client/test-ident.mjs`, `tests/fixture_ident.py`, `tests/test_ident.py` | identity block, `agent(id)`, npc-sim naming |
 | `client/test-path.mjs`, `tests/fixture_path.py`, `tests/test_paths.py` | path block, roads, bridges, determinism |
 | `client/test-under.mjs`, `tests/fixture_under.py`, `tests/test_path_tiles.py` | underground block, membership by route position, subway trips, compiled A* = Python, default bytes |
+| `tests/test_path_cache.py` | `RoadPaths.reserve` cache caps, cache size never changes tile bytes |
 | `tests/test_oneway.py` | one way streets: a known one way pair, vehicle routes never against the chunk direction, walks undirected, directed A* C = Python, determinism, rebuilds |
 | `client/test-two-players.mjs` | step 3: engine + relay subprocesses, two feed clients see the same NPCs |
 | `client/test-talk.mjs`, `tests/test_talk.py` | step 4: `{"agent": id}` through the relay, `ask(id)`, `nsTalk(id)` |

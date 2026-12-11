@@ -112,6 +112,8 @@ class TileHub:
         due = [k for k in keys if now_real - self.tile_state.get(k, (-1e18, ""))[0] >= self.push_every]
         if not due:
             return {}
+        if self.paths is not None and hasattr(self.paths, "reserve"):   # room for every watched tile's routes
+            self.paths.reserve(len(keys), int(getattr(self.engine, "n", 1_000_000)))
         index = tiles.TileIndex(self.engine)
         enc = tiles.encode_tiles(index, [tiles.parse_key(k) for k in due], agent_scale=self.agent_scale,
                                  max_records=self.max_records, ident=self.ident, paths=self.paths,
@@ -152,6 +154,7 @@ class LiveServer:
         t = sorted(self.tick_ms[-600:])
         return {"sim_ticks": self.sim["ticks"], "sim_errors": self.sim["errors"], "last_error": self.sim["last_error"],
                 "tick_ms_p50": round(t[len(t) // 2], 2) if t else 0.0, "tick_ms_max": round(t[-1], 2) if t else 0.0,
+                "tick_ms_p99": round(t[min(len(t) - 1, int(len(t) * 0.99))], 2) if t else 0.0,
                 "loop_lag_ms_max": round(self.lag_ms_max, 2), "game_s": round(self.sim["game_s"], 1),
                 "tiles_changed": self.sim["encoded_changed"], "engine_reinits": self.hub.reinits,
                 "relay_clients": sum(1 for c in self.fan.clients.values() if c.relay)}
