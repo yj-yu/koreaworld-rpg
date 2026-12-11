@@ -171,20 +171,27 @@ def roof(base, span, courses, eave, slope, pads, corner_rise):
     z += eave_height
     # A curved interpolation joins the measured eave and upper pad. The
     # photograph shows a shallow pitch at the eave and a steeper upper slope.
-    for t in (0, 0.25, 0.50, 0.75, 1):
+    for t in (0, 0.25, 0.50, 0.75):
         rise_fraction = t ** 1.65
         profile.append((z + slope_height * rise_fraction,
                         span / 2 - slope_run * t,
                         corner_rise * (1 - rise_fraction)))
     pad_half = span / 2 - slope_run
-    z += slope_height + first_pad_height
-    profile.extend([
-        (z, pad_half, 0),
-        (z, pad_half - pad_step, 0),
-        (z + second_pad_height, pad_half - pad_step, 0),
-    ])
+    z += slope_height
+    # The measured section (p. 118) shows softened upper edges on both
+    # pads. Regularize each shoulder to a 5 mm radius in two segments.
+    radius = 0.005
+    diagonal_offset = radius * (1 - cos(pi / 4))
+    for height, half in ((first_pad_height, pad_half), (second_pad_height, pad_half - pad_step)):
+        profile.extend([
+            (z, half, 0),
+            (z + height - radius, half, 0),
+            (z + height - diagonal_offset, half - diagonal_offset, 0),
+            (z + height, half - radius, 0),
+        ])
+        z += height
     square_stone("roof-stone", profile)
-    return z + second_pad_height
+    return z
 
 
 def main():
