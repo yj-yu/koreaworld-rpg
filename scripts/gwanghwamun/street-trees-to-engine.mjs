@@ -11,12 +11,12 @@ import path from 'node:path';
 await MeshoptDecoder.ready; await MeshoptEncoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder });
 const DIR = 'public/models/heroes', META = 'public/data/landmarks-meta.json';
-const only = process.argv.slice(2);
+const DRY = process.argv.includes('--dry'), ALL = process.argv.includes('--all'), only = process.argv.slice(2).filter(a => !a.startsWith('--'));
 const isBark = e => e[0] > .092 && e[0] < .112 && e[1] > .054 && e[1] < .074 && e[2] > .03 && e[2] < .052;
-const isLeaf = e => e[1] > e[0] * 1.15 && e[1] > e[2] * 2.5;
+const isLeaf = e => e[1] > e[0] * 1.15 && e[1] > e[2] * 2.5 && (e[1] > .11 || e[2] < e[1] * .3); // 소나무 잎(푸른 기가 도는 어두운 초록)은 남긴다
 const meta = JSON.parse(fs.readFileSync(META, 'utf8'));
 let changed = 0;
-for (const f of fs.readdirSync(DIR).filter(f => f.endsWith('-street.glb'))) {
+for (const f of fs.readdirSync(DIR).filter(f => f.endsWith(ALL ? '.glb' : '-street.glb'))) {
   const id = f.replace(/\.glb$/, ''); if (only.length && !only.includes(id)) continue;
   const doc = await io.read(path.join(DIR, f)), trees = [];
   for (const node of doc.getRoot().listNodes()) {
@@ -47,7 +47,7 @@ for (const f of fs.readdirSync(DIR).filter(f => f.endsWith('-street.glb'))) {
       for (let k = 0; k < ia.length; k += 3) {
         const a = ia[k], b = ia[k + 1], c = ia[k + 2], cx = (pos[a * 3] + pos[b * 3] + pos[c * 3]) / 3, cy = (pos[a * 3 + 1] + pos[b * 3 + 1] + pos[c * 3 + 1]) / 3, cz = (pos[a * 3 + 2] + pos[b * 3 + 2] + pos[c * 3 + 2]) / 3;
         let t = null;
-        if (leaf[a] && leaf[b] && leaf[c]) { t = near(cx, cz, 4); if (t && cy > t.y0 + 1.5) { t.top = Math.max(t.top, cy); rm++; continue; } }
+        if (leaf[a] && leaf[b] && leaf[c]) { t = near(cx, cz, 5.5); if (t && cy > t.y0 + 1.5) { t.top = Math.max(t.top, cy); rm++; continue; } }
         if (bark[a] && bark[b] && bark[c]) { t = near(cx, cz, 2.6); if (t && cy > t.y0 - .2) { rm++; continue; } }
         keep.push(a, b, c);
       }
@@ -56,7 +56,7 @@ for (const f of fs.readdirSync(DIR).filter(f => f.endsWith('-street.glb'))) {
       console.log(id, 'trees', tr.length, 'tris removed', rm, 'of', ia.length / 3);
     }
   }
-  if (!trees.length) continue;
+  if (!trees.length || DRY) continue;
   const tmp = path.join(os.tmpdir(), id + '.raw.glb'), out = path.join(DIR, f);
   await io.write(tmp, doc);
   execFileSync('npx', ['gltfpack', '-i', tmp, '-o', out, '-c', '-kn', '-km', '-vp', '14', '-vt', '12', '-vn', '8'], { stdio: 'ignore' });
