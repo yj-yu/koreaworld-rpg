@@ -6,12 +6,18 @@
 
 KO-OP is an open, playable digital twin of Korea that runs in a web browser. Every model you add is streamed to phones and laptops, so assets have to be small, honest about where they came from, and free of brands. This guide explains what to make, how to check it, and how it reaches the game.
 
-## In five steps
+## Easiest way: the upload page (no git)
+
+Open **https://yj-yu.github.io/koreaworld-rpg/contribute/**, drop your model (GLB, glTF, OBJ with MTL and textures, or FBX), and follow the four steps on the page. It converts to GLB, fixes units, axes and origin, merges parts that share a material, shows the model next to a person in day and night light, runs the same checks as CI, and fills in the license form. Then it downloads a small zip and opens a prefilled GitHub issue; drag the zip into the issue and submit. A bot checks the zip, comments within a few minutes, and puts the files on a review branch for a maintainer. You only need a GitHub account.
+
+The rest of this guide is the detail behind those checks, and the git route for people who prefer pull requests.
+
+## In five steps (git route)
 
 1. Pick something on the [open asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues?q=is%3Aissue+is%3Aopen+label%3Aasset) or open an **Asset proposal** issue first, so two people do not build the same thing.
 2. Model it in meters, base on the ground, origin at the base center ([spec](#spec)). Stay within the [budget](#budgets).
 3. Put the file where the game reads it and add one manifest, `contributions/assets/<id>.json` ([format](#manifest)).
-4. Run `npm run assets:check` and look at it in the [preview page](#preview).
+4. Run `npm run assets:check` and look at it on the [upload page](#preview).
 5. Open a pull request against `main` with a screenshot. CI runs the same checks.
 
 You do not need to write any code. Placing a prop across the city, adding collision, and wiring a landmark into the streaming system are done by maintainers after review.
@@ -152,9 +158,9 @@ npm install
 npm run dev
 ```
 
-- **Model viewer**: open http://localhost:5199/tools/asset-preview.html and drop your `.glb` on the page (or add `?file=/models/<id>.glb`). It shows the model on a 1 m grid next to a 1.75 m person, with day and night lighting, and live numbers against the budget for the kind you pick. The page is for development only and is not part of the game build.
+- **Model viewer**: open http://localhost:5199/contribute/index.html (or the [hosted page](https://yj-yu.github.io/koreaworld-rpg/contribute/)) and drop your file. It shows the model on a 1 m grid next to a 1.75 m person, with day and night lighting, and live numbers against the budget for the kind you pick. It is a separate page; the game never loads it.
 - **In the game**: zones appear as soon as their `contributions/zones/<id>.json` exists and you run `npm run contrib:build`; walk there or search with `/`. For landmarks and props, the viewer is enough for review; maintainers place them.
-- Screenshot the viewer in day and night mode and attach both to the pull request.
+- Screenshot the page in day and night mode and attach both to the pull request.
 
 ## Where assets land and what happens after you open a PR
 
@@ -185,7 +191,11 @@ Questions are welcome in an **Asset proposal** issue.
 
 KO-OP은 웹 브라우저에서 돌아가는 대한민국 오픈 디지털 트윈입니다. 추가한 모델은 휴대폰과 노트북으로 스트리밍되므로 작아야 하고, 출처가 분명해야 하며, 상표가 없어야 합니다. 위 영어 본문이 기준이고, 아래는 같은 내용을 줄여 옮긴 것입니다.
 
-## 다섯 단계
+## 가장 쉬운 방법: 업로드 페이지
+
+https://yj-yu.github.io/koreaworld-rpg/contribute/ 에 모델(GLB, glTF, OBJ와 MTL, FBX)을 끌어다 놓고 페이지의 네 단계를 따르면 됩니다. GitHub 계정만 있으면 되고 git은 필요 없습니다.
+
+## 다섯 단계 (git 사용)
 
 1. [에셋 위시리스트](https://github.com/yj-yu/koreaworld-rpg/issues?q=is%3Aissue+is%3Aopen+label%3Aasset)에서 고르거나 **Asset proposal** 이슈를 먼저 엽니다.
 2. 미터 단위, 바닥이 y = 0, 원점은 바닥 가운데로 모델링하고 [예산](#budgets) 안에 맞춥니다.
@@ -235,7 +245,7 @@ KO-OP은 웹 브라우저에서 돌아가는 대한민국 오픈 디지털 트�
 
 - 매니페스트 예시와 필드 설명은 위 영어 [Manifest](#manifest) 절을 따릅니다. `noBrands: true`는 필수입니다.
 - 검사: `npm run assets:check`, 초안 하나는 `npm run assets:check -- --file 경로.glb --kind prop`.
-- 미리보기: `npm run dev` 후 http://localhost:5199/tools/asset-preview.html 에 `.glb`를 끌어다 놓습니다. 1 m 격자, 1.75 m 사람 실루엣, 낮과 밤 조명, 예산 대비 수치가 나옵니다. 게임 빌드에는 들어가지 않는 개발용 페이지입니다. 구역은 `npm run contrib:build` 후 게임 안에서 바로 볼 수 있습니다.
+- 미리보기와 업로드: https://yj-yu.github.io/koreaworld-rpg/contribute/ (로컬은 `npm run dev` 후 `/contribute/index.html`)에 파일을 끌어다 놓습니다. GLB, OBJ, FBX를 GLB로 바꾸고 단위, 축, 원점을 맞추며, 1 m 격자와 사람 실루엣, 낮과 밤 조명, 예산 대비 수치를 보여 줍니다. 마지막에 zip을 받고 미리 채워진 GitHub 이슈에 끌어다 놓으면 봇이 검사해 리뷰 브랜치를 만듭니다. git을 몰라도 됩니다.
 
 ## PR 이후
 

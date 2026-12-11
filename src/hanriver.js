@@ -2,6 +2,7 @@
 // [R09] 교량 야간 경관 라인 조명(1 call, 주간 숨김) + 수면 교량 조명 반사 띠,노을 윤슬 강화(셰이더, 0 call)
 // [SENTINEL-10] public/data/han-river.json 지형 접합 프로파일 스윕, [Push8] 27개 교량 고유 공학 구조(주탑,아치,트러스,복층,분수,차선)
 import * as THREE from './three-ns.js';
+import { dropCpu } from './zero-hitch.js';
 import { HAN_BRIDGE_PROFILES, deckYAt, setHanBridgePacked, HAN_RIVER_URL } from './han-geo.js';
 
 // [JS-DIET-2] 스파인,교량 27개 원천 좌표,지형 접합 packed 프로파일은 public/data/han-river.json (scripts/build-han-bridges.mjs 생성,
@@ -31,7 +32,7 @@ const NV = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l,
 const mkGeo = (p, ix, n, c, u) => {
   const g = new THREE.BufferGeometry();
   [['position', p, 3], ['normal', n, 3], ['color', c, 3], ['uv', u, 2]].forEach(([k, v, s]) => v && g.setAttribute(k, new THREE.Float32BufferAttribute(v, s)));
-  g.setIndex(ix); if (!n && !c && !u) g.computeVertexNormals(); g.computeBoundingSphere(); return g;
+  g.setIndex(ix); if (!n && !c && !u) g.computeVertexNormals(); g.computeBoundingSphere(); return dropCpu(g); // 정적 한강 메시, 업로드 뒤 CPU 사본 해제
 };
 
 // 경량 직접 버퍼 빌더, [quad, prism(균일/테이퍼 공용), toGeo]

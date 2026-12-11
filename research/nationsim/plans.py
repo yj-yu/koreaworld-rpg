@@ -38,8 +38,13 @@ def q(B: Backend, x):
     return B.cast(B.cast(x, "f32"), "f64")
 
 
-def trip_duration(B: Backend, fx, fz, tx, tz, speed_scale):
-    """Base (uncongested) duration in seconds and walk flag, float64 inputs."""
+def trip_duration(B: Backend, fx, fz, tx, tz, speed_scale, travel=None):
+    """Base (uncongested) duration in seconds and walk flag, float64 inputs.
+
+    travel: None (straight line x DETOUR, the default) or a travel.TravelTable (road network and subway times);
+    with a table the flag also marks subway trips (not slowed by road congestion)."""
+    if travel is not None:
+        return travel.trip_duration(B, fx, fz, tx, tz, speed_scale)
     dx, dz = tx - fx, tz - fz
     route = B.sqrt(dx * dx + dz * dz) * DETOUR
     walk = route < WALK_MAX_M
@@ -142,7 +147,7 @@ def stop(plan, rows, j):
     return plan["x"][rows, j], plan["z"][rows, j], plan["act"][rows, j], plan["dep"][rows, j]
 
 
-def chain(B: Backend, plan, start):
+def chain(B: Backend, plan, start, travel=None):
     """Uncongested segment table of a plan. start: stay 0 t0 (f64). Returns T0, T1 [n, N_SEG] (inf where
     invalid), nseg [n], a_last [n] (arrival at the final home stop, or 86400 if no trips)."""
     m = plan["m"]
@@ -155,7 +160,7 @@ def chain(B: Backend, plan, start):
         else:
             st1 = q(B, B.maximum(dep_j, a + MIN_STAY))
         dur, _ = trip_duration(B, plan["x"][:, j], plan["z"][:, j], plan["x"][:, j + 1], plan["z"][:, j + 1],
-                               plan["speed"])
+                               plan["speed"], travel)
         tt1 = q(B, st1 + dur)
         valid = j < m - 1
         T0 += [B.where(valid | ((m == 1) & (j == 0)), a, float("inf")), B.where(valid, st1, float("inf"))]
@@ -166,12 +171,12 @@ def chain(B: Backend, plan, start):
     return B.stack1(T0), B.stack1(T1), nseg, a_last
 
 
-def state_at(B: Backend, pop, ids, t_abs: float, table_for_day):
+def state_at(B: Backend, pop, ids, t_abs: float, table_for_day, travel=None):
     """Brute force closed form segment of agents ids at absolute game time t_abs.
 
     table_for_day(day) -> [K, P] national table, or [G, K, P] regional tables (pop.rgroup selects the group).
     Returns dict: day (i64), seg (i64), fx, fz, tx, tz (f64), t0, t1 (f64, relative to day), act, dest (i64).
-    Segment convention: t0 <= t < t1."""
+    Segment convention: t0 <= t < t1. travel: None or a travel.TravelTable (as for Engine)."""
     d = int(np.floor(t_abs / DAY))
     n = ids.shape[0]
     rows = B.arange(n)
@@ -180,13 +185,13 @@ def state_at(B: Backend, pop, ids, t_abs: float, table_for_day):
     for dd in (d - 1, d, d + 1):
         tb = table_for_day(dd)  # [K, P], or [G, K, P] per region group (row of agent = pop.rgroup, archetype)
         plans[dd] = make_plan(B, pop, ids, dd, tb, B.cast(pop.rgroup[ids], "i64") if tb.ndim == 3 else None)
-    chains[d - 1] = chain(B, plans[d - 1], zero)
+    chains[d - 1] = chain(B, plans[d - 1], zero, travel)
     a_prev = chains[d - 1][3]
     start_d = B.where(plans[d - 1]["m"] > 1, q(B, a_prev - DAY), zero)
-    chains[d] = chain(B, plans[d], start_d)
+    chains[d] = chain(B, plans[d], start_d, travel)
     a_d = chains[d][3]
     start_n = B.where(plans[d]["m"] > 1, q(B, a_d - DAY), zero)
-    chains[d + 1] = chain(B, plans[d + 1], start_n)
+    chains[d + 1] = chain(B, plans[d + 1], start_n, travel)
 
     # which plan day is active: d-1 if its last trip is still running, d+1 if day d's segments are all done
     in_prev = (t_abs - (d - 1) * DAY) < a_prev

@@ -11,7 +11,8 @@ group gets the national context, so the tables (and therefore the plans) are ide
     sched.set_region(5, "강원", weather="rain")       # rain only in Gangwon on day 5
     Engine(pop, B, schedule=sched)
 
-Days are game day indices (WorldClock: day 0 = clock origin); there is no calendar date mapping yet. A field left
+Days are game day indices (WorldClock: day 0 = clock origin); a calendar date mapping is optional
+(WorldClock.origin_date, DaySchedule.origin_date, calendar_kr.Calendar fills a schedule from real dates). A field left
 as None keeps the default (weekday from the clock, placeholder weather_for_day, no event). A regional event sets
 Context.region to the group name, so an LLM brain gets a separate cache entry and a prompt that names the region;
 a weather only override keeps region "" and shares the cache entry of the national context with that weather.
@@ -36,11 +37,23 @@ class DayOverride:
     weather: str | None = None
     event: str | None = None
     event_name: str | None = None
+    more: tuple = ()        # further events of the day, pairs (event, event_name)
+    merge: bool = False     # add the events to the context's events instead of replacing them
 
     def apply(self, ctx: Context, region: str = "") -> Context:
+        if self.merge or self.more:
+            ctx = replace(ctx, weather=self.weather) if self.weather is not None else ctx
+            events = ([(self.event or "", self.event_name or "")] if (self.event or self.event_name) else [])
+            events += [tuple(m) for m in self.more]
+            if not self.merge and events:  # replace: the day's events are exactly these
+                ctx = replace(ctx, event="", event_name="", region="", extra=())
+            return ctx.with_events(events, region)
+        # single event, replace (behaviour and keys as before multi event days)
         kw = {f: getattr(self, f) for f in _FIELDS if getattr(self, f) is not None}
         if region and (kw.get("event") or kw.get("event_name")):
             kw["region"] = region
+        if "event" in kw and ctx.extra:
+            kw["extra"] = ()
         return replace(ctx, **kw) if kw else ctx
 
 
@@ -56,6 +69,7 @@ class DaySchedule:
         self.index = {g: i for i, g in enumerate(self.groups)}
         # group index per region index (population.region); default: every region in group 0
         self.region_group = None if region_group is None else np.asarray(region_group, np.uint8)
+        self.origin_date = ""  # ISO date of game day 0 when filled from a calendar (calendar_kr), "" otherwise
         self.national: dict[int, DayOverride] = {}
         self.regional: dict[int, dict[int, DayOverride]] = {}
         self.version = 0
@@ -78,15 +92,20 @@ class DaySchedule:
             return np.zeros(len(region), np.uint8)
         return self.region_group[np.asarray(region, np.int64)]
 
-    def set_day(self, day: int, weather=None, event=None, event_name=None):
-        self.national[int(day)] = DayOverride(weather, event, event_name)
+    def set_day(self, day: int, weather=None, event=None, event_name=None, more=()):
+        """National override of a day. more: further national events, pairs (event, event_name)."""
+        self.national[int(day)] = DayOverride(weather, event, event_name, tuple(more))
         self.version += 1
         return self
 
-    def set_region(self, day: int, group: str, weather=None, event=None, event_name=None):
+    def set_region(self, day: int, group: str, weather=None, event=None, event_name=None, more=(), merge=False):
+        """Override of a day for one region group. merge=False (default): the regional event replaces the national
+        one (as before). merge=True: it is added to the national events (a national holiday plus a regional
+        festival); see Context.with_events."""
         if group not in self.index:
             raise KeyError(f"unknown region group {group!r}")
-        self.regional.setdefault(int(day), {})[self.index[group]] = DayOverride(weather, event, event_name)
+        self.regional.setdefault(int(day), {})[self.index[group]] = DayOverride(weather, event, event_name,
+                                                                               tuple(more), bool(merge))
         self.version += 1
         return self
 

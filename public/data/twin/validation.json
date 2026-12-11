@@ -442,9 +442,9 @@
     {
      "name": "수면 시간 (10세 이상)",
      "en": "Sleep hours (age 10+)",
-     "sim": 8.286,
-     "lo": 8.0439,
-     "hi": 8.528,
+     "sim": 8.2887,
+     "lo": 8.0397,
+     "hi": 8.5377,
      "target": 8.02,
      "unit": "hours",
      "type": "emergent",
