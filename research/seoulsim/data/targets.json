@@ -1,0 +1,55 @@
+{
+  "schema": "seoulsim.targets.v1",
+  "note": "Every number here is either a published statistic (measured: true, with source) or a modelling assumption (measured: false). Assumptions are tagged so results can be stress-tested in sensitivity runs.",
+  "households": {
+    "measured": true,
+    "source": "Statistics Korea (국가데이터처), 2025 Population and Housing Census, register-based, KOSIS table DT_1JC1502 (가구원수별 가구), Seoul, general households. Read 2026-12-11.",
+    "sizes": [1, 2, 3, 4, 5, 6],
+    "counts": [1699910, 1110342, 774590, 494112, 94632, 20629],
+    "total": 4194215,
+    "generalHouseholdMembers": 8822298,
+    "membersSource": "KOSIS DT_1JC1501 (가구형태별 가구 및 가구원), Seoul 2025"
+  },
+  "employment": {
+    "measured": true,
+    "source": "Statistics Korea, Economically Active Population Survey, KOSIS DT_1DA7004S (행정구역(시도)별 경제활동인구), Seoul, October 2025. Read 2026-12-11.",
+    "rate15to64": 0.701,
+    "rate15plus": 0.619
+  },
+  "employmentShape": {
+    "measured": false,
+    "note": "Relative age and sex profile of employment (shape only). The level is rescaled at run time so the 15 to 64 rate equals employment.rate15to64. Shape follows the usual Korean M-curve for women; values are assumptions.",
+    "bands": ["15-19", "20-24", "25-29", "30-34", "35-39", "40-44", "45-49", "50-54", "55-59", "60-64", "65-69", "70+"],
+    "male":   [0.05, 0.45, 0.72, 0.88, 0.91, 0.91, 0.91, 0.90, 0.86, 0.72, 0.50, 0.28],
+    "female": [0.06, 0.50, 0.78, 0.74, 0.63, 0.64, 0.67, 0.67, 0.62, 0.52, 0.36, 0.18]
+  },
+  "roles": {
+    "measured": false,
+    "universityShare20to24": 0.45,
+    "selfEmployedShareOfWorkers": 0.15,
+    "nightShiftShareOfWorkers": 0.04,
+    "note": "Assumptions. Ages 0 to 9 attend childcare or primary school (CHILD role), ages 10 to 19 attend school (STUDENT role)."
+  },
+  "contacts": {
+    "measured": false,
+    "teamSize": [2, 10],
+    "classSize": 22,
+    "classDailyContactProb": 0.5,
+    "communityRatePerHour": 1.2,
+    "transitRatePerHour": 0.4,
+    "crowdSaturation": 20,
+    "note": "Layered contact model in the style of Covasim (Kerr et al. 2021) and Ferguson et al. (2006). Rates are assumptions; the resulting contact matrix is reported, not fitted."
+  },
+  "timeUse": {
+    "measured": true,
+    "source": "Statistics Korea, 2024 Time Use Survey press release (2025-07-28): mean sleep 8 h 1 min per day, persons aged 10+, nationwide.",
+    "sleepHoursMean": 8.02
+  },
+  "livingPopulation": {
+    "measured": true,
+    "file": "living-pop-gu-2025.json",
+    "source": "Seoul Open Data Plaza OA-15439, LOCAL_PEOPLE_GU_2025 (자치구 단위 서울 생활인구, 내국인), 365 days x 24 hours x 25 districts, aggregated to mean weekday (242 days) and mean weekend or holiday (121 days) per hour. Aggregated in the browser on 2026-12-11; aggregate SHA-256 8833c8c9fd377354ba3c632b4649c484b931ae9c242b4fd7cc6d28a68f225066.",
+    "useForCalibration": "weekday 14:00 per district only",
+    "useForValidation": "all other weekday hours and all weekend hours (held out)"
+  }
+}
