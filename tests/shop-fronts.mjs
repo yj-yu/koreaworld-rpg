@@ -1,0 +1,118 @@
+// 상가 1층 앞(public/props/shop-fronts.js) 회귀 검사, 실제 서울 청크 4개(c_0_0 명동, c_1_0 명동, c_7_12 강남, c_2_-6 다세대 골목)
+//  1. 종류 6개(셔터 함, 유리문, 셔터, 진열대, 탁자 세트, 오토바이)가 모두 놓임, 값 유한, 두 번 같음
+//  2. 바닥 소품(진열대,탁자,오토바이) 가운데가 길(c ≤ 9) 밖,건물 밖, 같은 때(낮/밤) 바닥 소품끼리 겹침 0, 입간판과 겹침 0
+//  3. 셔터 함 윗면 ≤ projecting-signs 차양 밑면(같은 칸에서 세로로 안 겹침)
+//  4. 런타임: 밤(상가 재질 발광 1.15)엔 셔터,탁자, 낮(0.04)엔 진열대만, 바뀌면 같은 배치로 다시 그림, dispose 뒤 장면 비움
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import * as THREE from 'three';
+import { WORKER_TABLES } from '../src/worker-tables.js';
+import { ChunkCollider } from '../src/streamer.js';
+
+let last, rr;
+const ready = new Promise(r => { rr = r; });
+const origFetch = globalThis.fetch;
+globalThis.self = { location: { href: 'https://example.test/src/chunk-worker.js' }, postMessage(v) { last = v; if (v.type === 'ready') rr(); } };
+globalThis.postMessage = (...a) => globalThis.self.postMessage(...a);
+globalThis.fetch = async () => ({ json: async () => ({ circles: [] }) });
+const built = [];
+try {
+  await import('../src/chunk-worker.js');
+  self.onmessage({ data: { type: 'init', grid: { x0: -25000, z0: -25000, nx: 2, nz: 2, cell: 50000 }, tables: WORKER_TABLES } });
+  await ready;
+  for (const [tx, tz] of [[0, 0], [1, 0], [7, 12], [2, -6]]) {
+    const bin = fs.readFileSync(`public/chunks/c_${tx}_${tz}.bin`);
+    last = null;
+    self.onmessage({ data: { type: 'build', lod: 'near', buffer: bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) } });
+    assert.equal(last?.type, 'built');
+    built.push({ tx, tz, ...last });
+  }
+} finally {
+  delete globalThis.self;
+  globalThis.fetch = origFetch;
+}
+const sp = await import('../src/street-props.js');
+const sf = await import('../src/shop-fronts.js');
+const ps = await import('../src/projecting-signs.js');
+const sb = await import('../src/sidewalk-boards.js');
+const makeGeo = p => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(p.norm, 3)); g.setAttribute('color', new THREE.BufferAttribute(p.col, 3)); if (p.idx) g.setIndex(new THREE.BufferAttribute(p.idx, 1)); return g; };
+const kindOf = it => it.t === 0 ? (it.s[2] < 0 ? 'door' : 'housing') : it.t === 1 ? (it.ph === 1 ? 'shutter' : 'stand') : it.t === 2 ? 'tables' : 'bike';
+const R = { stand: 0.85, tables: 0.95, bike: 0.95 };
+const total = {}, stats = {};
+let bad = 0, onRoad = 0, inBld = 0, selfOv = 0, boardOv = 0, awnOv = 0, ms = 0;
+const ctxs = [];
+for (const c of built) {
+  const coll = new ChunkCollider();
+  coll.setChunk(`${c.tx},${c.tz}`, c.coll);
+  const blds = c.coll.filter(b => !b.bx && !b.tank && !b.ledge).flatMap(b => coll.quads(b));
+  const ctx = { tx: c.tx, tz: c.tz, coll: c.coll, bAt: sp.gridIndex(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]), rd: sp.run(sp.roadIndex(c.roadSegs, 9, undefined, 0.3)), H: () => 0, ter: () => true, shop: makeGeo(c.shop), rm: c.road ? [makeGeo(c.road)] : [] };
+  ctxs.push({ c, coll, ctx });
+  const t0 = performance.now();
+  const out = sf.placeShopFronts(ctx);
+  ms += performance.now() - t0;
+  assert.deepEqual(sf.placeShopFronts(ctx), out, 'deterministic');
+  const n = {};
+  const floor = out.filter(it => R[kindOf(it)]);
+  for (const it of out) {
+    const k = kindOf(it);
+    n[k] = (n[k] || 0) + 1;
+    if (![it.x, it.y, it.z, it.yaw, ...(it.s || [])].every(Number.isFinite)) bad++;
+  }
+  // 진열대 원점은 벽 위(뒷면), 판정은 0.5m 앞 가운데
+  const ctr = it => it.t === 1 ? [it.x + Math.sin(it.yaw) * 0.5, it.z + Math.cos(it.yaw) * 0.5] : [it.x, it.z];
+  for (const it of floor) {
+    const [x, z] = ctr(it);
+    if (ctx.rd(x, z, 0, 9, 0, 1)) onRoad++;
+    if (ctx.bAt(x, z).some(b => sp.isBldg(b) && sp.pip(x, z, b.pts))) inBld++;
+  }
+  for (let i = 0; i < floor.length; i++) for (let j = i + 1; j < floor.length; j++) {
+    const a = floor[i], b = floor[j];
+    if (a.ph && b.ph && a.ph !== b.ph) continue;
+    // 탁자 세트,오토바이는 반경 원, 진열대는 벽 앞 상자(가운데 0.5m 앞)
+    const pa = a.t === 1 ? [a.x + Math.sin(a.yaw) * 0.5, a.z + Math.cos(a.yaw) * 0.5] : [a.x, a.z], pb = b.t === 1 ? [b.x + Math.sin(b.yaw) * 0.5, b.z + Math.cos(b.yaw) * 0.5] : [b.x, b.z];
+    if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < (a.t === 3 && b.t === 3 ? 0.8 : R[kindOf(a)] + R[kindOf(b)] - 0.5)) selfOv++;
+  }
+  const boards = sb.placeBoards(ctx);
+  for (const it of floor) for (const b of boards) if (Math.hypot(b.x - it.x, b.z - it.z) < 0.9) boardOv++;
+  // 차양(projecting-signs, s[0] = 1.7: 밑면 y, 윗면 y + 0.4)과 셔터 함(y ~ y + 0.3): 같은 자리면 함 윗면 ≤ 차양 밑면
+  const awn = ps.placeSigns(ctx).filter(g => g.s[0] === 1.7);
+  for (const it of out) if (kindOf(it) === 'housing') for (const g of awn) if (Math.hypot(g.x - it.x, g.z - it.z) < 1.6 && it.y + 0.3 > g.y + 1e-6 && it.y < g.y + 0.4) awnOv++;
+  for (const [k, v] of Object.entries(n)) total[k] = (total[k] || 0) + v;
+  stats[`c_${c.tx}_${c.tz}`] = n;
+}
+assert.equal(bad, 0, 'finite');
+for (const k of ['housing', 'door', 'shutter', 'stand', 'tables', 'bike']) assert.ok(total[k] > 0, `${k} placed: ${JSON.stringify(total)}`);
+assert.equal(onRoad, 0, 'floor props off roads');
+assert.equal(inBld, 0, 'floor props outside buildings');
+assert.equal(selfOv, 0, 'floor props do not overlap each other');
+assert.equal(boardOv, 0, 'floor props clear of A-boards');
+assert.equal(awnOv, 0, 'shutter housing below awnings');
+
+const G = sf.buildShopFrontGeometries();
+const tris = G.map(g => (g.index ? g.index.count : g.attributes.position.count) / 3);
+assert.ok(tris.every(t => t > 0 && t <= 300), `triangles ${tris.join('/')}`);
+
+// 런타임: c_0_0, 밤 → 낮 전환
+const { c, coll } = ctxs[0], cx = c.tx * 500, cz = c.tz * 500;
+const shopMat = new THREE.MeshBasicMaterial(), roadMat = new THREE.MeshBasicMaterial(), grp = new THREE.Group();
+grp.add(new THREE.Mesh(ctxs[0].ctx.shop, shopMat));
+if (c.road) grp.add(new THREE.Mesh(ctxs[0].ctx.rm[0], roadMat));
+for (const m of grp.children) m.geometry.computeBoundingSphere();
+shopMat.emissiveIntensity = 1.15;
+const streamer = { root: { children: [grp] }, mats: { shop: shopMat, road: roadMat }, committedCount: 1, hasTerrainAt: () => true, *roadWaysAround(x, z, r) { if (x - r < cx + 500 && x + r > cx && z - r < cz + 500 && z + r > cz) yield* c.roadSegs; } };
+const scene = new THREE.Scene(), layer = sf.createShopFronts({ scene, streamer, coll, isLowSpec: () => false, heightAt: () => 0 });
+const p = { x: cx + 250, y: 0, z: cz + 250 };
+for (let f = 0; f < 3000 && !layer.items.length; f++) { layer.update(1 / 60, p); await new Promise(r => setImmediate(r)); }
+assert.equal(scene.children.length, 4, 'four InstancedMeshes');
+const nightC = layer.meshes.map(m => m.count);
+shopMat.emissiveIntensity = 0.04;
+layer.update(1 / 60, p);
+const dayC = layer.meshes.map(m => m.count);
+const ph = layer.items.reduce((a, it) => (a[it.ph]++, a), [0, 0, 0]);
+assert.ok(nightC[1] > 0 && nightC[2] > 0 && dayC[2] === 0, `night shutters and tables, none of the tables by day: night ${nightC} day ${dayC}`);
+assert.equal(dayC[0], nightC[0], 'housing and doors unchanged by day');
+assert.equal(dayC[3], nightC[3], 'bikes unchanged by day');
+assert.ok(dayC[1] <= ph[2] && nightC[1] + nightC[2] <= ph[1], 'phase items only in their phase');
+layer.dispose();
+assert.equal(scene.children.length, 0, 'dispose');
+console.log(`[PASS] shop-fronts ${JSON.stringify(stats)} place ${ms.toFixed(0)}ms | tris ${tris.join('/')} | runtime c_0_0 r180 night ${nightC.join('/')} day ${dayC.join('/')}`);
