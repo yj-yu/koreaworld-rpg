@@ -7,14 +7,16 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f172a'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-size='13' fill='white' font-family='sans-serif' font-weight='900'%3EKO%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard-dynamic-subset.min.css" />
   <script>
-    // 언어 전환 (한국어 기본, English는 public/i18n/i18n.js를 그때 받아 화면 문구만 바꾼다. 간판, 지명, 시민 대사는 한국어 유지)
+    // 언어: English가 기본, 한국어는 한 번 눌러 전환 (저장된 선택 우선, ?lang=ko|en 주소로도 고름)
+    // English일 때 public/i18n/i18n.js와 en.json을 바로 받아 화면 문구만 바꾼다. 간판, 지명, 시민 대사는 한국어 유지
     (() => {
-      const K = 'seoulworld.lang.v1', D = document;
-      let p = null, en = false;
-      try { en = localStorage.getItem(K) === 'en'; } catch {}
+      const K = 'seoulworld.lang.v1', D = document, H = D.documentElement;
+      let p = null, en = true;
+      try { en = localStorage.getItem(K) !== 'ko'; } catch {}
       const q = new URLSearchParams(location.search).get('lang');
       if (q === 'en' || q === 'ko') en = q === 'en';
       const load = () => (p ||= new Promise((ok, no) => { const e = D.createElement('script'); e.src = new URL('i18n/i18n.js', D.baseURI).href; e.onload = ok; e.onerror = no; D.head.appendChild(e); }));
+      const ready = () => H.classList.remove('i18n-wait');
       const paint = () => {
         for (const b of D.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String((b.dataset.lang === 'en') === en));
         const t = D.getElementById('ld-lang'); if (t) t.textContent = en ? '🌐 한국어' : '🌐 English';
@@ -25,7 +27,11 @@
         if (en) { await load(); if (en) window.__i18n.enable(); } else if (window.__i18n) window.__i18n.disable();
       };
       window.__koopLang = set;
-      if (en) { D.documentElement.lang = 'en'; load().then(() => en && window.__i18n.enable(), () => {}); }
+      if (en) {
+        H.lang = 'en'; H.classList.add('i18n-wait'); setTimeout(ready, 2500);
+        window.__i18nDict = fetch(new URL('i18n/en.json', D.baseURI));
+        load().then(() => en && window.__i18n.enable()).then(ready, ready);
+      }
       D.addEventListener('click', e => {
         const b = e.target.closest && e.target.closest('[data-lang], #ld-lang');
         if (b) set(b.id === 'ld-lang' ? (en ? 'ko' : 'en') : b.dataset.lang);
@@ -202,6 +208,7 @@
     #garage .g-list .nm small { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #cross { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255, 255, 255, .75); box-shadow: 0 0 6px rgba(0, 0, 0, .8); display: none; }
     #ld-lang { all: unset; position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 2; cursor: pointer; padding: 6px 12px; border-radius: 8px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); color: #e2e8f0; font-size: 12.5px; font-weight: 700; }
+    html.i18n-wait #loading .ld-wrap, html.i18n-wait #loading #ld-src { visibility: hidden; }
     #ld-lang:hover { background: rgba(255, 255, 255, .18); color: #fff; }
     .ui-lang button[aria-pressed="true"] { background: #f8fafc; color: #090d14; }
   </style>
@@ -429,7 +436,7 @@
   <div id="toast" class="glass"></div>
   <div id="loading">
     <div id="ld-tg" aria-hidden="true"><svg viewBox="-52 -52 104 104"><g transform="rotate(-56.31)"><circle r="50" fill="#CD2E3A"/><path d="M0-50A25 25 0 0 0 0 0A25 25 0 0 1 0 50A50 50 0 0 1 0-50Z" fill="#0047A0"/></g><circle r="50.6" fill="none" stroke="rgba(255,255,255,.35)" stroke-width=".5"/></svg></div>
-    <button type="button" id="ld-lang" translate="no" aria-label="Language">🌐 English</button>
+    <button type="button" id="ld-lang" translate="no" aria-label="Language">🌐 한국어</button>
     <div class="ld-wrap">
       <div class="ld-info">
         <div class="eyebrow">KOREAN OPENWORLD OPENSOURCE PROJECT</div>
