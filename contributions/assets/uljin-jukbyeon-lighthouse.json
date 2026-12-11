@@ -1,0 +1,13 @@
+{
+  "id": "uljin-jukbyeon-lighthouse",
+  "kind": "landmark",
+  "name": "Jukbyeon Lighthouse, Uljin (울진 죽변등대)",
+  "files": ["models/heroes/uljin-jukbyeon-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.4295, 37.058167],
+  "notes": "Unplaced original Blender exterior of the Jukbyeon cape tower. The provisional WGS84 locator is UK Hydrographic Office light M4432 at 37 degrees 03.49 minutes N, 129 degrees 25.77 minutes E (https://msi.admiralty.co.uk/NoticesToMariners/DownloadFile?batchId=759b9269-d2c8-4a7b-b723-019a183de4e8&fileName=18wknm26.pdf&frequency=Weekly&mimeType=application%2Fpdf#page=106). North Gyeongsang Province records a 15.6 m white octagonal concrete tower (https://www.gb.go.kr/Main/support/page.do?cmd=2&id=001897&mnu_uid=15676). The GLB has +Y up, a ground-level shaft-center origin and a +Z entrance face. Its 3.66 x 15.60 x 3.79 m bounds use the reported height and estimated horizontal dimensions. Taper, opening sizes, projecting gallery, lantern, railing and ladder dimensions are photo-based estimates. Front and elevated oblique Blender renders of the reimported GLB were compared with the August 2022 entry photo (https://www.ibiblio.org/lighthouse/krulji.htm) and IALA's published oblique (https://heritage.iala.int/lighthouses/jukbyeon-lighthouse/). They check the shaft and lantern silhouette, open gallery, access ladder and recessed stacked openings with a chevron over the entrance. Rear-face details, exact footprint, entrance compass bearing and plaza grade require further evidence. See audit/regional-landmarks/uljin-jukbyeon-lighthouse.md."
+}
