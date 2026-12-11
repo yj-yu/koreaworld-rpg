@@ -1,0 +1,13 @@
+{
+  "id": "sokcho-hyangseongsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda at Hyangseongsa Temple Site, Sokcho (속초 향성사지 삼층석탑)",
+  "files": ["models/heroes/sokcho-hyangseongsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.499526, 38.172003],
+  "notes": "Original Blender geometry in meters, +Y up, centered at the footing on Y=0. The Korea Heritage Service publishes a 4.33 m height and a 3.60 m footing dimension (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123204430000&ctptUid=13898859669935200355). The square footing, individual widths and course heights are visual estimates except for the published span. Reimported Blender approach and eave renders check the two-tier pedestal, three progressively narrower stone roofs and their five underside steps and straight corners against the Academy of Korean Studies front and rear photos and description (https://encykorea.aks.ac.kr/Article/E0062934) and a 2023 post-conservation oblique (https://www.jeonmae.co.kr/news/articleView.html?idxno=952308). Joint layout, edge wear and patina are simplified, and small corner bell holes are omitted. The provisional WGS84 pin is from the KHS designation map for Seorak-dong san 24-2 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123204430000). Local +Z is the nominal front. The Academy reports about 10 degrees west of south. Confirm the footing center, face bearing and terrace grade before placement. See audit/regional-landmarks/sokcho-hyangseongsa-pagoda.md."
+}
