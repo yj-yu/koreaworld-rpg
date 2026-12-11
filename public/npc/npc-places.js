@@ -236,6 +236,17 @@ export async function create({ getJ, toX, toZ, scene, ar, THREE, ok: ok0, now = 
           const ex = dx + (g[0] - dx) / L * .45, ez = dz + (g[1] - dz) / L * .45; nd++;
           out.push({ i: id + ':r', a: ar[[4, 2, 4, 0][q % 4]], x: g[0], z: g[1], y: atan2(ex - g[0], ez - g[1]), ac: 'exercise_run', pts: [g[0], g[1], ex, ez] });
         } }
+      // 평일 오전, 오후 커피 타임(K.cof): 바닥 면적 K.cfA㎡ 이상 큰 상업 건물(오피스로 추정) 앞 보도에 직장인 2~4명이 둥글게 서서
+      // 잠깐 이야기한다 (일부 휴대폰). 15분마다 바뀌고 최대 K.cfMax무리. 아파트 단지(종류 1, 큰 바닥) 앞에는 작업복 차림 경비원 한 명(K.grd 시간)
+      if (!rain && (!we && inW(h, K.cof) || inW(h, [K.grd]))) { let nc = 0, ng = 0; const sl = floor(h * 4);
+        for (const b of bl(px, pz) || []) {
+          if (b.bx !== undefined || b.k !== 1 && b.k !== 3) continue;
+          const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, A = (b.x1 - b.x0) * (b.z1 - b.z0); if (hypot(cx - px, cz - pz) > K.cfR) continue;
+          const id = (b.k === 3 ? 'cf:' : 'gd:') + (b.x0 | 0) + ',' + (b.z0 | 0), q = hs(id + (b.k === 3 ? sl : ''));
+          if (b.k === 3 && !we && inW(h, K.cof) && A >= K.cfA && nc < K.cfMax && !(q % K.cfN)) {
+            nc++; const n = 2 + q % 3; grp(out, id, [cx, cz], n, (k, u) => { const a = k * 2 * PI / n; return [u % 3 ? (u & 1) : 2 + (u & 1), sin(a) * .7, -1.6 + cos(a) * .7, PI + a, { ac: 'cafe_break', ph: u % 4 === 0 }]; });
+          } else if (b.k === 1 && inW(h, [K.grd]) && A >= K.gdA && ng < K.gdMax && !(q % K.gdN)) { ng++; grp(out, id, [cx, cz], 1, () => [4, 1.4, -.6, PI, { ac: 'work_focus' }]); }
+        } }
       // 12월 1~24일 자선냄비(K.sa 시간): 큰 역 앞 보도에 종을 흔드는 봉사자 1명(손짓)과 빨간 냄비(소품), 3분마다 바뀌는 0~2명이 멈춰 서서 넣는다
       const dn = now();
       if (dn.getMonth() === 11 && dn.getDate() <= 24 && inW(h, [K.sa])) for (const [la, lo] of P.sa || []) {

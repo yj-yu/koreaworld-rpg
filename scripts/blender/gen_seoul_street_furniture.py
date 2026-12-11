@@ -27,6 +27,7 @@ Usage:
   Append `-- --illustrative-fence-powder-coat` to export the unplaced coated-frame study.
   Append `-- --illustrative-fence-satin-handrail` to export the coated frame with separate stainless trim.
   Append `-- --illustrative-fence-rounded-bollard-caps` to export the unplaced rounded-cap variant.
+  Append `-- --illustrative-fence-rounded-base-collars` to export the unplaced base-collar variant.
   Append `-- --illustrative-fence-flush-bands` to export the unplaced fitted-band variant.
   Append `-- --illustrative-fence-twin-bands` to export the unplaced contrast study.
   Append `-- --illustrative-fence-satin-strip` to export the unplaced satin strip variant.
@@ -275,7 +276,7 @@ def make_saddle(pos, rbm):
 
 
 def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
-                        illustrative=False, surface_finishes=()):
+                        illustrative=False, surface_finishes=(), face_colors=None):
     mesh = bpy.data.meshes.new("Asset")
     bm.to_mesh(mesh)
     col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='POINT')
@@ -285,6 +286,19 @@ def finalize_and_export(filename, bm, cmap, roughness=0.45, metallic=0.35, *,
 
     for vi, (r, g, b) in enumerate(idx_cols):
         col_attr.data[vi].color = (srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b), 1.0)
+
+    if face_colors is not None:
+        # A painted edge can share mesh vertices while carrying distinct corner colors.
+        mesh.color_attributes.remove(col_attr)
+        col_attr = mesh.color_attributes.new(name="Color", type='BYTE_COLOR', domain='CORNER')
+        for face in mesh.polygons:
+            tint = face_colors(face)
+            for loop_index in face.loop_indices:
+                vertex_index = mesh.loops[loop_index].vertex_index
+                r, g, b = idx_cols[vertex_index] if tint is None else tint
+                col_attr.data[loop_index].color = (
+                    srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b), 1.0,
+                )
 
     mat = make_pbr_material("AssetPBR", roughness=roughness, metallic=metallic)
     mesh.materials.append(mat)
@@ -356,13 +370,14 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
                              rounded_bollard_caps=False, flush_bands=False,
                              satin_top_strip=False, chamfered_plates=False,
                              eased_upper_rail=False, powder_coat=False, satin_handrail=False,
-                             twin_bands=False, mid_rail_welds=False):
+                             twin_bands=False, mid_rail_welds=False, rounded_base_collars=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
     satin_handrail = satin_handrail or mid_rail_welds
     powder_coat = powder_coat or satin_handrail
     eased_upper_rail = eased_upper_rail or powder_coat
     chamfered_plates = chamfered_plates or eased_upper_rail
+    twin_bands = twin_bands or rounded_base_collars
     flush_bands = flush_bands or twin_bands
     rounded_bollard_caps = rounded_bollard_caps or flush_bands
     fence_base_fasteners = fence_base_fasteners or rounded_bollard_caps or chamfered_plates
@@ -431,7 +446,14 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
     for bx in (-1.42, 1.42):
         # Buried stem (-0.30..+0.02) + cast-iron base collar
         add_part(bm, cmap, make_cyl(0.072, 0.072, 0.32, 6, (bx, 0.0, -0.14), cap=False), RUBBER_CAP, smooth=True)
-        add_part(bm, cmap, make_cyl(0.095, 0.088, 0.048, 8, (bx, 0.0, 0.024)), RUBBER_CAP, smooth=True)
+        collar = make_cyl(0.095, 0.088, 0.048, 16 if rounded_base_collars else 8,
+                          (bx, 0.0, 0.024))
+        if rounded_base_collars:
+            # Round the molded shoulder while keeping the pavement contact ring flat.
+            top = next(face for face in collar.faces if face.normal.z > 0.99)
+            bmesh.ops.bevel(collar, geom=list(top.edges), offset=0.005,
+                           segments=2, affect='EDGES')
+        add_part(bm, cmap, collar, RUBBER_CAP, smooth=True)
         if flush_bands:
             # Split the original taper at the sheeting edges. Adjacent spans
             # meet on the same ring, with no concealed shaft or raised rim.
@@ -466,7 +488,9 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         add_part(bm, cmap, cap, RUBBER_CAP, smooth=True)
 
     if differentiated_finishes or eased_top_strip:
-        if mid_rail_welds:
+        if rounded_base_collars:
+            filename = "seoul-bollard-fence-illustrative-rounded-base-collars.glb"
+        elif mid_rail_welds:
             filename = "seoul-bollard-fence-illustrative-mid-rail-welds.glb"
         elif satin_handrail:
             filename = "seoul-bollard-fence-illustrative-satin-handrail.glb"
@@ -830,6 +854,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-rounded-base-collars" in sys.argv:
+        build_seoul_bollard_fence(rounded_base_collars=True)
+        return
     if "--illustrative-fence-mid-rail-welds" in sys.argv:
         build_seoul_bollard_fence(mid_rail_welds=True)
         return

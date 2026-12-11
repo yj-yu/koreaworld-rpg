@@ -67,6 +67,7 @@ npm run contrib:check   # 좌표, 형식, 개인정보, 라이선스 확인
 | 캠퍼스 | `src/zones.js` | 대학 캠퍼스와 커뮤니티 `.glb`를 가까이 갈 때 불러오기 |
 | 랜드마크와 한강 | `src/landmarks/`, `src/hanriver.js` | 랜드마크 38곳과 다리 27개, 한강 물결 |
 | 시민 | `src/npc/` | 자치구별 인구 특성을 반영한 시민과 한국어 대화 |
+| 사회 시뮬레이션 | `research/seoulsim/` | 서울 전체 인구 규모의 헤드리스 시뮬레이션: 가구, 직장과 학교, 하루 일과, 만남과 관계망, 욕구 기반 자율 행동, GPU LLM 연동. 2025 생활인구로 검증 ([방법](docs/research/SEOULSIM-ODD.md), [결과](docs/research/RESULTS.md)) |
 | 커뮤니티 | `src/community.js`, `scripts/contrib.mjs` | `contributions/`의 제보를 모아 게임에 반영 |
 
 ## 검사
@@ -78,16 +79,17 @@ npm run perf:quick             # 프로덕션 빌드와 전송량 예산 확인
 npm run perf                   # 브라우저에서 프레임과 메모리 예산 확인
 node tests/korea-stream.mjs    # 전국 지형과 서울 경계 이음새
 node tests/npc-sim.mjs         # 시민 대화와 배치
+npm run sim -- --agents 200000 --days 7 --seeds 1,2,3   # 사회 시뮬레이션 실행과 내보내기
 ```
 
 ## 인용하기
 
-논문, 보고서, 다른 프로젝트에서 Korea World RPG를 쓰거나 언급하셨다면 아래 BibTeX로 인용해 주세요. GitHub 저장소 오른쪽의 "Cite this repository" 버튼도 같은 정보([CITATION.cff](CITATION.cff))를 보여 줍니다.
+논문, 보고서, 다른 프로젝트에서 KO-OP(Korea World RPG)를 쓰거나 언급하셨다면 아래 BibTeX로 인용해 주세요. GitHub 저장소 오른쪽의 "Cite this repository" 버튼도 같은 정보([CITATION.cff](CITATION.cff))를 보여 줍니다.
 
 ```bibtex
-@software{yu2026koreaworldrpg,
-  author       = {Yu, Youngjae and {Korea World RPG Contributors}},
-  title        = {Korea World RPG: A Browser-Based Open-World Reconstruction of Seoul and Korea from Open Data},
+@software{koop2026,
+  author       = {{KO-OP Contributors}},
+  title        = {KO-OP: A Playable Open-Data Digital Twin of Korea},
   year         = {2026},
   version      = {0.1.0},
   url          = {https://github.com/yj-yu/koreaworld-rpg},
