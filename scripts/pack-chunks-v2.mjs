@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 빌드 뒤 dist/chunks/c_*.bin을 'SEO2' 형식으로 바꾼다 (원본 public/chunks는 'SEOU' 그대로).
+ * 빌드 뒤 dist/chunks/c_*.bin을 'SEO2' 형식으로, 지형 높이 타일과 개요를 차이 부호화로 바꾼다 (원본 public/chunks는 'SEOU' 그대로).
  *   건물,도로 꼭짓점을 Int16 절대값 대신 앞 꼭짓점과의 차이를 지그재그 가변 길이 정수(LEB128)로 담는다.
  *   손실 없음: 파일마다 두 형식을 decodeChunk로 풀어 모든 값이 같은지 비교한다. gzip 기준 전체 약 25% 작아진다.
  *   읽는 쪽: src/chunk-decode.js decodeChunk, public/twin/twin-core.js decodeChunk (둘 다 두 형식을 읽는다)
@@ -9,7 +9,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { decodeChunk } from '../src/chunk-decode.js';
+import { decodeChunk, decodeTerrainTile } from '../src/chunk-decode.js';
+import { decodeTerrainOverview } from '../src/chunk-format.js';
 
 const DIST = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..', 'dist')), dir = path.join(DIST, 'chunks');
 
@@ -48,4 +49,29 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
   fs.writeFileSync(p, out); n++;
   if (n % 8 === 0) { ga += zlib.gzipSync(raw).length; gb += zlib.gzipSync(out).length; }
 }
+// 지형 높이 타일(height_*.bin, 'HDEM')과 개요(terrain_overview.bin, 'HDEO'): 높이를 왼쪽(행 첫 칸은 위) 값과의 차이로 바꾸고
+// 아래 바이트, 위 바이트를 따로 모은다. 마지막 매직 바이트를 '2'로. src/chunk-decode.js demBody가 읽는다
+function dem2(buf, H, len, r) {
+  const out = Buffer.from(buf), dv = new DataView(buf.buffer, buf.byteOffset, buf.length);
+  out[3] = 0x32;
+  for (let i = 0; i < len; i++) {
+    const d = (dv.getInt16(H + i * 2, true) - (i ? dv.getInt16(H + (i % r ? i - 1 : i - r) * 2, true) : 0)) & 0xffff;
+    out[H + i] = d & 255; out[H + len + i] = d >> 8;
+  }
+  return out;
+}
+const eqF = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+let nt = 0, ta = 0, tb = 0;
+if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
+  const tile = /^height_-?\d+_-?\d+\.bin$/.test(f), ov = f === 'terrain_overview.bin';
+  if (!tile && !ov) continue;
+  const p = path.join(dir, f), raw = fs.readFileSync(p);
+  if (raw[3] === 0x32) continue;
+  const H = tile ? 16 : 20, r = raw.readUInt16LE(tile ? 12 : 16), len = tile ? r * r : r * raw.readUInt16LE(18);
+  const out = dem2(raw, H, len, r), dec = tile ? decodeTerrainTile : decodeTerrainOverview, A = dec(ab(raw)), B = dec(ab(out));
+  if (!eqF(A.heights, B.heights) || !eqF(A.cover, B.cover)) throw new Error('dem v2 round trip mismatch: ' + f);
+  fs.writeFileSync(p, out); nt++;
+  if (ov || nt % 8 === 0) { ta += zlib.gzipSync(raw).length; tb += zlib.gzipSync(out).length; }
+}
+console.log(`[pack-chunks-v2] 지형 ${nt}개, gzip 표본 ${(ta / 1e6).toFixed(2)} MB -> ${(tb / 1e6).toFixed(2)} MB`);
 console.log(`[pack-chunks-v2] ${n}개 청크, gzip 표본 ${(ga / 1e6).toFixed(2)} MB -> ${(gb / 1e6).toFixed(2)} MB`);
