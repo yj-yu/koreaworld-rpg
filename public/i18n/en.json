@@ -5829,5 +5829,9 @@
 "11월 둘째 토요일": "second Saturday of November",
 "(11월 둘째 토요일)": "(second Saturday of November)",
 "(11월 둘째 토요일, 추정)": "(second Saturday of November, estimated)",
-"{0}월 {1} {2}요일": "the {1} {2} of month {0}"
+"{0}월 {1} {2}요일": "the {1} {2} of month {0}",
+"{0} 지역 교통 패스 ({1}/{2})": "{0} Regional transit pass ({1}/{2})",
+"🏆 교통 패스 완성! +{0} XP, {1}원": "🏆 Transit pass complete! +{0} XP, {1} won",
+"🚌 교통 패스 도장: {0} ({1}/{2}) +{3} XP": "🚌 Transit pass stamp: {0} ({1}/{2}) +{3} XP",
+"광역시에서 정류장에 선 버스 옆에서 B 키로 타고 300 m쯤 가면 도장, {0}곳이면 완성": "In a metro city, board a bus at a stop with B and ride about 300 m for a stamp; {0} cities complete the pass"
 }

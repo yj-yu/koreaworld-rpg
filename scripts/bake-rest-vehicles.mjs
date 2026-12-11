@@ -2,7 +2,8 @@
 // 서 있는 차(주차 외): 택시 승강장과 밤 배달 오토바이 무리. 실제 대기 위치 자료는 없어 추정 배치(estimated).
 //   택시 승강장: KTX,SRT 역(research/nationsim/data/regional_rail.json, kind ktx 노선의 역, 위치는 근사)과 버스 터미널
 //     (public/korea/bs_*.json 정류장 이름에 시외,고속,종합,공용 버스터미널이 든 것을 300 m 안끼리 묶은 중심, OSM via Overture, ODbL).
-//     중심 250 m 안 길에(역 위치가 선로 위 근사라 넓게) 한 줄로 역 8대, 터미널 6대(5.6 m 간격, 모두 같은 방향): 서울은 service 길(c 5) 차로 안을 먼저, 없으면 c 3,4 길가 차로
+//     중심 250 m 안 길에(역 위치가 선로 위 근사라 넓게) 한 줄로 역 8대, 터미널 6대(5.6 m 간격, 우측 통행: 길 가운데에서 차 쪽 법선 n이
+//     진행 방향의 오른쪽(-fz, fx)이 되게 앞 방향 f = (nz, -nx), src/traffic/index.js 정류장 규칙과 같음): 서울은 service 길(c 5) 차로 안을 먼저, 없으면 c 3,4 길가 차로
 //     (서울 교통 AI는 c 0~2만 달림), 서울 밖은 c 2~4 차로 밖 갓길(반폭 + 0.45 m부터, 서울 밖 AI는 c 4까지 달리고 세운 차를 피하지 않음).
 //   배달 오토바이(밤에만, 런타임이 uNight로 거름): 도시 맛 지도 장소(public/journey/food-data.js, bldg-c) 100 m 안 길 가장자리에
 //     2~3곳, 곳마다 3~4대를 연석에 직각으로(1.1 m 간격, 차도 바깥 반폭 + 0.4 m부터, 보도 가장자리).
@@ -57,7 +58,7 @@ function rank(name, cx, cz, want) {
       const got = [];
       for (const [px, pz, ux, uz] of walk(P, i, t, dir, 5.6, 0)) {
         if (got.length >= want || Math.hypot(px - cx, pz - cz) > 270) break;
-        const nx = -uz * side * dir, nz = ux * side * dir, x = q15(px + nx * off), z = q15(pz + nz * off), y = qy(Math.atan2(ux, uz)), fx = Math.sin(y * Math.PI / 128), fz = Math.cos(y * Math.PI / 128);
+        const nx = -uz * side * dir, nz = ux * side * dir, x = q15(px + nx * off), z = q15(pz + nz * off), y = qy(Math.atan2(nz, -nx)), fx = Math.sin(y * Math.PI / 128), fz = Math.cos(y * Math.PI / 128);
         // 막힌 자리를 만나면 3대 넘게 모였으면 끝, 아니면 그 뒤에서 다시 줄을 시작
         if (bad(body(x, z, fx, fz, 2.55, 1.1), P, shoulder) || nearParked(x, z, 5)) { if (got.length >= 3) break; got.length = 0; continue; }
         got.push([x, z, y, 9]);
