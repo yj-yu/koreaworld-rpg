@@ -4,7 +4,8 @@
 // 승강장: OSM 다각형, 윗면은 선로 + 1.6 m(고상홈), 선로 쪽 노란 안전선, OSM covered/shelter=yes일 때만 지붕과 기둥.
 // 전차선: 전주(실제 OSM 점 또는 50 m마다 추정) InstancedMesh, 전차선,조가선 2가닥 LineSegments.
 // 서울 밖 전국은 16 km 타일(public/korea/rw_*.json)을 필요할 때 받고, 높이는 지형에서 그때 구한다.
-// 메시 3개(그리기 3번). 플레이어 1.5 km 안만, 250 m 움직이면 다시 만든다. 땅 높이가 늦게 오면(지형 타일) 2초마다 확인해 다시 만든다.
+// 메시 3개(그리기 3번). 플레이어 1.5 km 안만, 250 m 움직이면 다시 만든다(생성기로 프레임마다 3 ms씩 나눠 만들고 다 되면 바꿈).
+// 서울 데이터도 4 km 타일(public/rail/s_*.json)로 근처만 받는다. 땅 높이가 늦게 오면(지형 타일) 2초마다 확인해 다시 만든다.
 const R = 1500, STEP = 5, GAUGE = .7175, CL = 1.3;
 const C_PLAT = [.66, .65, .62], C_YEL = [.86, .70, .12], C_ROOF = [.42, .45, .48], C_COL = [.30, .33, .36], C_BAL = [.37, .345, .315], C_RAIL = [.46, .44, .42], C_RAILT = [.72, .71, .70], C_CON = [.60, .60, .58], C_CON2 = [.50, .50, .49];
 
@@ -39,16 +40,19 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
   mat.customProgramCacheKey = () => 'railways-v1';
   const mgeo = mastGeo(THREE), mmat = new THREE.MeshStandardMaterial({ color: 0x8a8e90, metalness: .3, roughness: .6, side: THREE.DoubleSide });
   const lmat = new THREE.LineBasicMaterial({ color: 0x2c2f33 });
-  fetch(new URL('data/railways.json', document.baseURI)).then(r => r.json()).then(j => { D = j; key = ''; }, () => {});
+  fetch(new URL('data/railways.json', document.baseURI)).then(r => r.json()).then(j => { D = j; key = ''; kick(); }, () => {});
   // 서울 밖 전국: public/korea/rw_{gx}_{gz}.json (16 km 타일, scripts/build-korea-railways.mjs), 목록은 D.k. 높이 없이 상태와 고가 여유 높이 c만 있다
-  const KT = new Map(), ktiles = (px, pz) => {
-    const o = []; if (!D.k) return o;
-    for (let i = 0; i < D.k.length; i += 2) { const gx = D.k[i], gz = D.k[i + 1], cx = Math.max(gx * 16000, Math.min(px, gx * 16000 + 16000)), cz = Math.max(gz * 16000, Math.min(pz, gz * 16000 + 16000)); if ((cx - px) ** 2 + (cz - pz) ** 2 < R * R) o.push(gx + '_' + gz); }
+  // 서울: public/rail/s_{gx}_{gz}.json (4 km 타일, 안은 1 km 칸 t,m,p), 목록은 D.s. 받은 칸은 SD에 모은다
+  const KT = new Map(), ST = new Set(), SD = { t: {}, m: {}, p: {} };
+  const near = (L, S, px, pz) => {
+    const o = []; if (!L) return o;
+    for (let i = 0; i < L.length; i += 2) { const gx = L[i], gz = L[i + 1], cx = Math.max(gx * S, Math.min(px, gx * S + S)), cz = Math.max(gz * S, Math.min(pz, gz * S + S)); if ((cx - px) ** 2 + (cz - pz) ** 2 < R * R) o.push(gx + '_' + gz); }
     return o;
   };
+  const ktiles = (px, pz) => near(D.k, 16000, px, pz);
   const tracksOf = (px, pz) => {
     const out = [], gx0 = Math.floor((px - R - 200) / 1000), gx1 = Math.floor((px + R) / 1000), gz0 = Math.floor((pz - R - 200) / 1000), gz1 = Math.floor((pz + R) / 1000);
-    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) for (const [cls, a] of D.t[gx + ',' + gz] || []) {
+    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) for (const [cls, a] of SD.t[gx + ',' + gz] || []) {
       const p = []; let x = 0, z = 0, s = 0;
       for (let i = 0; i < a.length; i += 3) { x += a[i]; z += a[i + 1]; s += a[i + 2]; p.push([x / 10, z / 10, (s >> 2) / 10, s & 3]); }
       if ((p[0][0] - px) ** 2 + (p[0][1] - pz) ** 2 < (R + 200) ** 2) out.push([cls, p]);
@@ -66,13 +70,23 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
     for (const o of [mesh, wires]) { o?.removeFromParent(); o?.geometry.dispose(); }
     masts?.removeFromParent(); masts?.dispose(); mesh = masts = wires = null;
   };
-  const build = (px, pz) => {
-    clear(); probes = []; kG.clear();
-    const P = [], C = [], A = [], I = [], W = [];
+  // 한 번에 다 만들면 프레임이 끊기므로 생성기로 만들고 update가 프레임마다 3 ms씩 돌린다. 다 만들면 옛 메시와 바꾼다
+  let gen = null, sliceT = 0, dirty = 0, lp = null, raf = 0, api = null;
+  // update는 소품을 다시 놓을 때만 불리므로, 만드는 중이거나 타일이 새로 오면 자체 프레임 루프로 이어 간다
+  const pump = () => { raf = 0; if (!lp || !D) return; api.update(lp[0], lp[1]); if (gen || dirty) raf = requestAnimationFrame(pump); };
+  const kick = () => { if (!raf) raf = requestAnimationFrame(pump); };
+  function* buildGen(px, pz) {
+    const newProbes = []; kG.clear();
+    const P = [], N = [], C = [], A = [], I = [], W = [];
+    // 면 법선은 그 자리에서(computeVertexNormals 없이), 색은 0~255 정수(Uint8 정규화)
     const quad = (a, b, c, d, col, r0 = [0, 9], r1 = r0, r2 = r1, r3 = r0) => {
-      const o = P.length / 3; P.push(...a, ...b, ...c, ...d); for (let k = 0; k < 4; k++) C.push(...col); A.push(...r0, ...r1, ...r2, ...r3); I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      const o = P.length / 3; P.push(...a, ...b, ...c, ...d);
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+      for (let k = 0; k < 4; k++) { N.push(nx, ny, nz); C.push(col[0] * 255, col[1] * 255, col[2] * 255); } A.push(...r0, ...r1, ...r2, ...r3); I.push(o, o + 1, o + 2, o, o + 2, o + 3);
     };
     for (const [, p] of tracksOf(px, pz)) {
+      if (performance.now() - sliceT > 3) yield;
       // 가까운 조각(500 m 안)만 5 m 간격,레일 입체,노반 비탈. 먼 조각은 10 m 간격, 레일은 노반 셰이더 줄로
       const d0 = Math.hypot(p[0][0] - px, p[0][1] - pz), near = d0 < 500, step = near ? STEP : 10, slope = d0 < 1000;
       // 다시 나눈 점: [x, z, y, 상태, 거리]
@@ -99,7 +113,7 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
         }
         for (const s of S) { const kk = Math.floor(s[0] / 20) + ',' + Math.floor(s[1] / 20); (kG.get(kk) || kG.set(kk, []).get(kk)).push(s); }
       }
-      if (p[0][3] != 1) probes.push([p[0][0], p[0][1], gnd(p[0][0], p[0][1], 0)]);
+      if (p[0][3] != 1) newProbes.push([p[0][0], p[0][1], gnd(p[0][0], p[0][1], 0)]);
       let lastPier = -99;
       for (let i = 0; i + 1 < S.length; i++) {
         const a = S[i], b = S[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = dz / L, nz = -dx / L;
@@ -149,11 +163,11 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
     }
     // 승강장: 윗면(콘크리트), 선로 쪽 변 안쪽 0.6 m 노란 안전선, 옆벽(땅 0.3 m 아래까지, 고가는 3.4 m 아래까지), OSM 지붕 있으면 지붕과 기둥
     const gx0p = Math.floor((px - R) / 1000), gx1p = Math.floor((px + R) / 1000), gz0p = Math.floor((pz - R) / 1000), gz1p = Math.floor((pz + R) / 1000);
-    for (let gx = gx0p; gx <= gx1p; gx++) for (let gz = gz0p; gz <= gz1p; gz++) for (const a of D.p?.[gx + ',' + gz] || []) platform(...a);
+    for (let gx = gx0p; gx <= gx1p; gx++) for (let gz = gz0p; gz <= gz1p; gz++) for (const a of SD.p[gx + ',' + gz] || []) platform(...a);
     function platform(pp, tri, y10, em, cov, elev) {
       const n = pp.length / 2, X = i => pp[i * 2] / 10, Z = i => pp[i * 2 + 1] / 10, Y = y10 / 10;
       if ((X(0) - px) ** 2 + (Z(0) - pz) ** 2 > R * R) return;
-      const tri3 = (ia, ib, ic, y, col) => { const o = P.length / 3; for (const i of [ia, ib, ic]) { P.push(X(i), y, Z(i)); C.push(...col); A.push(0, 9); } I.push(o, o + 1, o + 2); };
+      const tri3 = (ia, ib, ic, y, col) => { const o = P.length / 3; for (const i of [ia, ib, ic]) { P.push(X(i), y, Z(i)); N.push(0, 1, 0); C.push(col[0] * 255, col[1] * 255, col[2] * 255); A.push(0, 9); } I.push(o, o + 1, o + 2); };
       for (let t = 0; t < tri.length; t += 3) tri3(tri[t], tri[t + 1], tri[t + 2], Y, C_PLAT);
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, ax = X(i), az = Z(i), bx = X(j), bz = Z(j), L = Math.hypot(bx - ax, bz - az) || 1, ix = -(bz - az) / L, iz = (bx - ax) / L;
@@ -184,10 +198,13 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
       let s = null; for (let i = 0; i < pp.length && !s; i += 2) s = kNear(pp[i] / 10, pp[i + 1] / 10, 6);
       if (s) platform(pp, tri, Math.round((s[2] + 1.6) * 10), em, cov, 0);
     }
+    yield;
+    clear(); probes = newProbes;
     if (I.length) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(A, 2));
-      g.setIndex(new THREE.BufferAttribute(P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1)); g.computeVertexNormals();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(C), 3, true)); g.setAttribute('aR', new THREE.Float32BufferAttribute(A, 2));
+      g.setIndex(new THREE.BufferAttribute(P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1));
       mesh = new THREE.Mesh(g, mat); mesh.name = 'railways'; mesh.frustumCulled = false; mesh.receiveShadow = true; scene.add(mesh);
     }
     if (W.length) {
@@ -196,7 +213,7 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
     }
     const ms = [];
     const gx0 = Math.floor((px - R) / 1000), gx1 = Math.floor((px + R) / 1000), gz0 = Math.floor((pz - R) / 1000), gz1 = Math.floor((pz + R) / 1000);
-    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) for (const m of D.m[gx + ',' + gz] || []) if ((m[0] - px) ** 2 + (m[1] - pz) ** 2 < R * R) ms.push(m);
+    for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) for (const m of SD.m[gx + ',' + gz] || []) if ((m[0] - px) ** 2 + (m[1] - pz) ** 2 < R * R) ms.push(m);
     // 서울 밖 전주 [x, z, yaw, est, 고가]
     for (const k of ktiles(px, pz)) for (const m of KT.get(k)?.m || []) if ((m[0] - px) ** 2 + (m[1] - pz) ** 2 < R * R) { const c = m.slice(); c.kr = 1; c.br = m[4]; ms.push(c); }
     if (ms.length) {
@@ -206,22 +223,32 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
       ms.forEach((m, i) => { const g = gnd(m[0], m[1], m[2]), y = m.kr ? (m.br ? kNear(m[0], m[1], 5)?.[2] ?? g : g) : m[2] - g > 3 ? m[2] : g; masts.setMatrixAt(i, m4.compose(v.set(m[0], y, m[1]), q.setFromAxisAngle(up, m.kr ? m[2] : m[3]), one)); });
       scene.add(masts);
     }
-  };
-  return {
+  }
+  return api = {
     update(px, pz) {
+      lp = [px, pz];
       if (!D) return;
-      for (const t of ktiles(px, pz)) if (!KT.has(t)) {
+      if (gen) { sliceT = performance.now(); if (gen.next().done) gen = null; }
+      const kt = ktiles(px, pz);
+      for (const t of kt) if (!KT.has(t)) {
         KT.set(t, null);
-        fetch(new URL(`korea/rw_${t}.json`, document.baseURI)).then(r => r.ok ? r.json() : null).then(j => { if (j) { KT.set(t, j); key = ''; } }, () => {});
+        fetch(new URL(`korea/rw_${t}.json`, document.baseURI)).then(r => r.ok ? r.json() : null).then(j => { if (j && KT.has(t)) { KT.set(t, j); dirty = 1; kick(); } }, () => {});
       }
-      const k = Math.round(px / 250) + ',' + Math.round(pz / 250);
-      if (k != key) { key = k; build(px, pz); lastProbe = performance.now(); return; }
-      const now = performance.now();
-      if (now - lastProbe > 2000) {
+      // 멀어진 전국 타일은 버린다(메모리)
+      if (KT.size > kt.length + 2) for (const t of KT.keys()) if (!kt.includes(t)) KT.delete(t);
+      for (const t of near(D.s, 4000, px, pz)) if (!ST.has(t)) {
+        ST.add(t);
+        fetch(new URL(`rail/s_${t}.json`, document.baseURI)).then(r => r.ok ? r.json() : null).then(j => { if (j) { for (const f of ['t', 'm', 'p']) Object.assign(SD[f], j[f]); dirty = 1; kick(); } }, () => ST.delete(t));
+      }
+      const k = Math.round(px / 250) + ',' + Math.round(pz / 250), now = performance.now();
+      if (k != key) { key = k; gen = buildGen(px, pz); lastProbe = now; kick(); return; }
+      // 타일이 도착하면 만들던 것을 끝낸 뒤 다시 만든다(도착할 때마다 처음부터 다시 하면 끝나지 않는다)
+      if (!gen && dirty) { dirty = 0; gen = buildGen(px, pz); lastProbe = now; kick(); return; }
+      if (!gen && now - lastProbe > 4000) {
         lastProbe = now;
-        if (probes.some(([x, z, y]) => Math.abs(gnd(x, z, y) - y) > .5 && Math.abs(gnd(x, z, y) - y) < 200)) build(px, pz);
+        if (probes.some(([x, z, y]) => Math.abs(gnd(x, z, y) - y) > .5 && Math.abs(gnd(x, z, y) - y) < 200)) { gen = buildGen(px, pz); kick(); }
       }
     },
-    dispose() { clear(); mgeo.dispose(); mmat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
+    dispose() { gen = null; lp = null; cancelAnimationFrame(raf); clear(); mgeo.dispose(); mmat.dispose(); mat.dispose(); lmat.dispose(); D = null; },
   };
 }
