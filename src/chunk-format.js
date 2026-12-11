@@ -316,3 +316,17 @@ export function encodeTerrainOverview({ cell, x0, z0, nx, nz, heights, cover }) 
   for (let i = 0; i < len; i++) u8[i] = cover[i] & 255;
   return buf;
 }
+
+// 지도 도로선(manifest.mapRoads)의 이진 형식 'map-roads.bin' (빌드가 dist에서만 만든다, scripts/pack-chunks-v2.mjs).
+// 지그재그 LEB128: 도로 수, 그리고 도로마다 등급, 폭x10, 꼭짓점 수, 첫 점부터 앞 점과의 x,z 차이. JSON보다 gzip 약 28% 작다.
+export function decodeMapRoads(u8) {
+  let o = 0;
+  const v = () => { let z = 0, s = 1, c; do z += ((c = u8[o++]) & 127) * s, s *= 128; while (c & 128); return z % 2 ? -(z + 1) / 2 : z / 2; };
+  const out = new Array(v());
+  for (let k = 0; k < out.length; k++) {
+    const r = [v(), v() / 10], n = v(); let x = 0, z = 0;
+    for (let i = 0; i < n; i++) r.push(x += v(), z += v());
+    out[k] = r;
+  }
+  return out;
+}
