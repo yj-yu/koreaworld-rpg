@@ -1,5 +1,5 @@
-import './community.css';
-import { parseExternalMapInput } from './search/index.js';
+// 커뮤니티 기여 창 (번들 밖 모듈, lazy-entry의 extMod('community')로 읽는다). CSS는 번들(lazy-entry)에 남는다.
+const parseExternalMapInput = (...a) => globalThis.__koopLib.pem(...a);
 
 const REPO = 'https://github.com/yj-yu/koreaworld-rpg';
 const slug = s => String(s || '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 44) || 'my-korea-spot';

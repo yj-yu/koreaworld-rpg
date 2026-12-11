@@ -7,20 +7,20 @@ import { createNpcManager } from './npc/index.js';
 import { createWeatherSystem } from './weather.js';
 import './mobile-touch.css';
 import { createAvatarManager, setAvatarUi, loadAvatarMeta } from './avatar/index.js';
-import { createSearchManager } from './search/index.js';
+import { createSearchManager, parseExternalMapInput } from './search/index.js';
 import { createTrafficManager, loadTrafficPack } from './traffic/index.js';
 import { createStreetlights } from './props/streetlights.js';
 import { createBusStops } from './props/bus-stops.js';
 import { createMountainDecks } from './props/mountain-decks.js';
 import * as THREE from './three-ns.js';
-import { createCommunityManager } from './community.js';
+import './community.css';
 import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo } from './streamer.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as Dist from './districts.js';
 
 // 레이싱, 퀘스트는 번들 밖 모듈(public/racing, public/quests). 쓰는 번들 함수는 여기서 한 번 넘겨 준다.
-const extMod = n => (globalThis.__koopLib ||= { THREE, fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, loadGlbGeometries, mergeGeometries, Dist }, import(/* @vite-ignore */ new URL(`${n}/${n}.js`, document.baseURI).href));
+const extMod = n => (globalThis.__koopLib ||= { THREE, fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, loadGlbGeometries, mergeGeometries, Dist, pem: parseExternalMapInput }, import(/* @vite-ignore */ new URL(`${n}/${n}.js`, document.baseURI).href));
 export { createKoreaStreamer } from './korea-stream.js';
 
 const { min: Mn, max: Mx, abs: Ma, round: Mr, hypot: Mh, sin: Ms, cos: Mc, tan: Mtan, atan: Matan, PI } = Math;
@@ -103,7 +103,7 @@ export function createLazy(A) {
       await R.npc.readyPromise; return R.npc;
     },
     search: () => (R.search = createSearchManager({ manifest, st, teleport: safeTeleport, onToast: toast, bridges, map, streamer })),
-    community: () => (R.community = createCommunityManager({ manifest, st, streamer, map, teleport: safeTeleport, onToast: toast })),
+    community: async () => (R.community = (await extMod('community')).createCommunityManager({ manifest, st, streamer, map, teleport: safeTeleport, onToast: toast })),
     async shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap = 20) {
       let [x, z] = toXZ(lat, lon);
       if (st.mode === 'drive') setMode('walk');
