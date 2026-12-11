@@ -117,6 +117,8 @@ node research/nationsim/client/test-decode.mjs
 # benchmark (GPU shared machine: always through the guard, one job at a time)
 tools/gpu-run.sh <python with torch> research/nationsim/bench.py --sizes 100000,1000000,5000000 --out out/nsim-bench.json
 python research/nationsim/bench.py --backend numpy --sizes 100000        # CPU fallback
+python research/nationsim/bench.py --backend numpy --sizes 1000000 --travel table   # road / subway travel table
+python3 research/nationsim/build_travel.py   # rebuild data/travel_korea.npz (scipy, about 5 min)
 
 # live server, relay, load test, static bake
 python research/nationsim/run_server.py --agents 1000000 --seed 2026 --rate 0.5 --host 127.0.0.1 --port 8765
@@ -402,9 +404,114 @@ Calibration hooks for real data:
 - `regions.cell_people(R)`: estimated residents and jobs per cell, for validation against SGIS 1 km grid
   population (격자 인구) or the Seoul living population by hour.
 
+## Travel times (optional road and subway table, ESTIMATED speeds)
+
+Default trips stay straight line x 1.3 at one door to door speed (`travel=None` or `"line"`, byte identical to
+before: `tests/test_travel.py` checks the engine state digest recorded on the previous code). `Engine(pop, B,
+travel="table")` (or a `travel.TravelTable`; `state_at(..., travel=...)`, `bench.py --travel table`) uses
+`data/travel_korea.npz` instead. Built offline, no path finding at run time:
+
+```bash
+python3 research/nationsim/build_travel.py      # needs numpy + scipy (build only), about 5 min with 8 processes, 6 GB RAM
+```
+
+Data (all already in the repo, read only, no downloads):
+
+| Input | Content | Licence |
+|---|---|---|
+| `public/korea/r_*.bin` (529 SKRR tiles) | national roads outside Seoul, 1.55M lines, 10.9M points, road class from the road name address map (expressway, daero, ro, gil) and width | MOIS road name address map TL_SPRD_MANAGE, KOGL Type 1 |
+| `public/chunks/c_*.bin` (2624 Seoul chunks) | Seoul roads classes 0 to 5 (motorway / trunk to service; footways, paths and streams skipped) | OpenStreetMap via Overture, ODbL-1.0 |
+| `public/data/tunnel-roads.json` | Seoul tunnels and underpasses (not in the chunks) | OpenStreetMap via Overture, ODbL-1.0 |
+| `public/data/subway-stations.json` | 307 Seoul subway stations, lines, station links | OpenStreetMap via Overture (ODbL-1.0), Wikidata (CC0) |
+| `data/capacity_1km.npz` | built density per cell (urban / rural speed blend) | estimated (see above) |
+
+Also present but not used: `public/korea/rw_*.json` (surface rail tracks outside Seoul, no tunnels, so no network),
+`public/korea/bs_*.json` and `public/data/bus-boards.json` (bus stops with route numbers but no route geometry or
+order), `public/data/road-structures.bin` (bridges, tunnels for rendering), `public/data/road-names/` (names only).
+The table therefore contains ODbL derived data (treat the file as ODbL-1.0, plus KOGL Type 1 attribution).
+
+Method (`roadgraph.py`):
+
+1. Road graph: segments joined at shared vertices (0.1 m). 860k of 1.41M dangling ends are snapped to another
+   road's segment within 5 m (the simplified national lines drop the junction vertex where a straight road passes
+   a T junction); never onto expressways. Seoul and national data are joined at the chunk border (1689 links,
+   80 m), tunnels to Seoul roads (61 links, 30 m). National expressways share almost no vertex with other roads
+   (ramps are not in the address map), so each expressway vertex within 30 m of another road gets an access link
+   costing 1 km extra (4004 links; ASSUMED stand in for ramps and the detour to the real interchange). Fragments
+   within 500 m of the main network get one link (2420, data gaps); islands without a bridge stay separate.
+2. Node graph: every 1 km cell splits into the connected components of its own road pieces (a cell cut by a river
+   without a bridge gives two nodes); the node sits at the length weighted centroid; segments crossing a cell
+   border link two nodes with time (|rep_a - a| + |a b| + |b - rep_b|) / speed. 279k nodes, 317k edges.
+3. Speeds, km/h, urban / rural, blended by log density between 500 and 5000 people units per km2 (ASSUMED, order
+   of the Seoul TOPIS daytime averages in the city): national expressway 80 / 95, urban expressway 50 / 90,
+   daero or primary 24 / 60, wide ro or secondary 22 / 50, ro or tertiary 20 / 40, gil or residential 15 / 30,
+   service 10 / 20. Peak congestion stays with `traffic.py` (BPR multiplier on road trips).
+4. Access: a 500 m sub cell maps to the node with the most road length in it; a sub cell keeps its own node only
+   when that node is badly connected to the cell's main node (17k sub cells, rivers and ridges), otherwise the main
+   node: 99k access nodes. Sub cells without roads take the nearest node within 3 km.
+5. Exact shortest times (scipy Dijkstra) are compressed into: a local table (each access node to the main node of
+   the 5 x 5 surrounding cells, u8 in 16 s units), and mean seconds per straight meter per zone pair for longer
+   trips: 2 km zones (window +-3 zones, from a 1 hour limited Dijkstra of all 134k candidate nodes), 4 km zones
+   (window +-6) and 16 km zones (all pairs), both from full Dijkstra of one source per 4 km zone (6837), u8 log
+   scale. Islands (no road link): ferry estimate 30 min + line route at 30 km/h (ASSUMED).
+6. Subway: station graph per line (OSM links plus the Euclidean minimum spanning tree of each line's stations,
+   because the OSM links have gaps), 32 km/h commercial speed, track 1.15 x straight, 30 s dwell, 3 min wait,
+   4 min transfer, 1 min vertical access per end (all ASSUMED); all 307 x 306 station times (u16 s) and the 3
+   nearest stations within 2 km of every 250 m cell. Trip = min over the 3 x 3 station pairs of walk + ride + walk.
+
+Run time (`travel.py`): access node of both ends (one gather each), access time (straight x 1.25 at the local
+street speed), local table when the cells are within 2, else node distance x zone ratio (2 km, 4 km, 16 km,
+first with data), plus the 480 s overhead; the trip takes the faster of road and subway, walks (line route under
+1.5 km) are unchanged, and subway trips are not slowed by road congestion. Only gathers, + - * /, sqrt, floor,
+min, max, so the event driven engine equals the closed form on numpy, torch CPU and CUDA (tested); the lookup runs
+outside the compiled `make_plan` (trip durations were already computed outside it). torch's float64 sqrt on the
+CPU is not correctly rounded, so durations can differ from numpy in the last bit (as with the line model); modes
+and table entries agree exactly.
+
+Measured 2026-12-11 (same machine as above, GPU shared):
+
+| | value |
+|---|---|
+| build (8 processes, `build_travel.py`) | 5.0 to 5.5 min wall, 35 CPU min, 5.7 GB peak RSS; byte identical on rebuild (also with 7 processes) |
+| file `data/travel_korea.npz` | 5.15 MB (local table 1.9, zone ratios 1.9, nodes 0.7, sub cell grid 0.4, subway 0.2) |
+| numpy, 1M agents, one game day (60 s ticks) | line 4.3 s, table 6.8 s; init 2.3 s / 9.6 s; peak RSS 756 / 839 MB |
+| CUDA, 10M agents, one game day | synced 2.77 s / 3.12 s, no sync 1.07 s / 1.44 s; init 0.8 s / 2.4 s; peak VRAM 2823 / 2850 MB |
+
+Accuracy of the compression (1500 synthetic commutes, table road time vs exact Dijkstra on the node graph between
+the same access nodes, absolute log error): p50 0.06, p90 0.20 (line model against the same exact times: p50
+0.28, p90 0.67); by distance 0 to 3 km p50 0.01 / p90 0.14, 3 to 8 km 0.06 / 0.21, 8 to 20 km 0.07 / 0.21, 20 to
+70 km 0.06 / 0.19; bias under 2 percent. This measures the table, not reality: the node graph itself is ESTIMATED.
+
+Spot checks (minutes door to door: line model, road, subway, chosen trip; no congestion):
+
+| from | to | km | line | road | subway | trip |
+|---|---|---:|---:|---:|---:|---:|
+| Seoul City Hall | Gangnam station | 8.8 | 35 | 38 | 43 | 38 |
+| Jamsil | Konkuk Univ. (across the Han) | 4.1 | 21 | 23 | 18 | 18 |
+| Seoul City Hall | Yeouido (across the Han) | 6.5 | 28 | 29 | 36 | 29 |
+| Nowon | Guro | 23.1 | 80 | 61 | 103 | 61 |
+| Gimpo Wolgot | Paju Gyoha (estuary, no bridge) | 4.0 | 20 | 77 | - | 77 |
+| Gangnam | Bundang | 15.1 | 55 | 41 | - | 41 |
+| Seoul City Hall | Suwon | 33.4 | 111 | 71 | - | 71 |
+| Seoul City Hall | Daejeon | 139.6 | 440 | 169 | - | 169 |
+| Seoul City Hall | Busan | 327.3 | 1021 | 351 | - | 351 |
+| Seoul City Hall | Jeju (no road) | 452.9 | 1410 | ferry | - | 1212 |
+
+Limits: positions still move on the straight line; one mode choice rule (faster of road and subway) for everyone,
+no car ownership, no buses, no rail outside Seoul (subway data covers the 307 Seoul stations; lines leaving Seoul
+end at the city limit), no KTX; long trips are 10 to 20 percent slower than typical off peak driving (Daejeon 2 h
+50 min door to door against about 2 h) because access is at cell centroids and expressway speeds blend with
+density; the node graph ignores one way streets and turn costs; within a 1 km cell travel is straight to the node
+centroid; the local table uses the destination cell's main node (a destination sub cell with its own node
+across a river takes the larger of both directions); the subway graph fills link gaps with a spanning tree
+(wrong where a line has a loop or branches); every speed, wait and penalty above is an assumption to calibrate
+against TOPIS speeds and the household travel survey.
+
 ## Known limitations
 
-- Straight line trips (detour factor 1.3), no road or transit network; positions on a trip are not on roads.
+- By default trips are straight line (detour factor 1.3). With `travel="table"` durations come from the road
+  network and the Seoul subway (see "Travel times"), but positions on a trip are still interpolated on the straight
+  line (not on roads), and mode choice is the faster of road and subway for everyone (no car ownership, no bus).
 - Congestion is a cell level BPR proxy with assumed capacity; no links, no transit crowding.
 - Schedules are rule based assumptions (no fit to the Time Use Survey yet); no night shift agents (everyone is
   home at some point every night), no multi day travel, no household coupling.
@@ -428,7 +535,8 @@ Calibration hooks for real data:
   matrix for `population.build(..., od=...)` instead of the gravity model.
 - Seoul living population (OA-15439, already used for the Seoul weights): validation of presence by gu and hour.
 - Time Use Survey and household travel survey: departure and duration distributions of the archetype table.
-- Road speeds (for example TOPIS) for the congestion capacity and the BPR parameters.
+- Road speeds (for example TOPIS) for the congestion capacity and the BPR parameters, and for
+  `roadgraph.SPEED_KMH` of the travel table.
 
 ## Files
 
@@ -445,6 +553,9 @@ Calibration hooks for real data:
 | `plans.py` | closed form plans, brute force `state_at` (national or per region group tables) |
 | `engine.py` | event driven engine |
 | `traffic.py` | meso traffic coupling |
+| `travel.py` | optional travel time table lookup (road network and Seoul subway), `Engine(travel="table")` |
+| `roadgraph.py`, `build_travel.py` | offline build of the travel time table (scipy) |
+| `data/travel_korea.npz` | baked travel time table (estimated speeds; ODbL-1.0 derived data, KOGL Type 1) |
 | `tiles.py` | wire format, tile index, encode and decode |
 | `server.py`, `run_server.py` | live tile server (engine thread + fan-out), CLI |
 | `fanout.py` | client sockets, subscriptions, per client coalescing outbox (server and relay) |

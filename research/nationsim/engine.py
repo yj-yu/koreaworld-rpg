@@ -38,6 +38,7 @@ from .schedule import DaySchedule
 from .plans import (DAY, HOME, MIN_STAY, TRANSIT, WALK_MAX_M, DETOUR, compiled_make_plan, lerp_position, make_plan,
                     q, state_at, trip_duration)
 from .traffic import Traffic
+from .travel import resolve as resolve_travel
 
 STATE_FIELDS = {"fx": "f32", "fz": "f32", "tx": "f32", "tz": "f32", "t0": "f32", "t1": "f32",
                 "act": "u8", "dest": "u8", "seg": "u8", "day": "i32"}
@@ -62,8 +63,9 @@ class Engine:
                  clock: WorldClock | None = None, t_start: float = 0.0, traffic: Traffic | None = None,
                  window_s: float = 3600.0, traffic_every_s: float = 300.0, init_chunk: int = 1_000_000,
                  weather_seed: int | None = None, batch: int | None = None, compile: bool | None = None,
-                 schedule: DaySchedule | None = None):
+                 schedule: DaySchedule | None = None, travel=None):
         self.B = B or Backend("auto")
+        self.travel = resolve_travel(travel)   # None: straight line trips (default); TravelTable: travel.py
         self.pop_host = pop
         self.pop = pop.to(self.B)
         self.n = pop.n
@@ -192,7 +194,7 @@ class Engine:
         self.s = {k: B.zeros(self.n, dt) for k, dt in STATE_FIELDS.items()}
         for a in range(0, self.n, chunk):
             ids = B.arange(min(chunk, self.n - a)) + a
-            st = state_at(B, self.pop, ids, self.now, self.table)
+            st = state_at(B, self.pop, ids, self.now, self.table, self.travel)
             self._write(ids, st)
 
     def _write(self, ids, st):
@@ -255,7 +257,7 @@ class Engine:
         # stay j ended -> trip j
         fx, fz = p["x"][rows, j], p["z"][rows, j]
         nx, nz = p["x"][rows, jn], p["z"][rows, jn]
-        dur, walk = trip_duration(B, fx, fz, nx, nz, p["speed"])
+        dur, walk = trip_duration(B, fx, fz, nx, nz, p["speed"], self.travel)
         if self.traffic is not None:
             dur = dur * B.where(walk, 1.0, self.traffic.multiplier(fx, fz, nx, nz))
         trip_t1 = q(B, tend + dur)

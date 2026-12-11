@@ -60,8 +60,9 @@ def regional_schedule(R):
     return s
 
 
-def run(n, B, tick, congestion, seed=2026, init_chunk=250_000, regional=False):
-    res = {"agents": n, "backend": repr(B), "tick_s": tick, "congestion": congestion, "regional": regional}
+def run(n, B, tick, congestion, seed=2026, init_chunk=250_000, regional=False, travel=None):
+    res = {"agents": n, "backend": repr(B), "tick_s": tick, "congestion": congestion, "regional": regional,
+           "travel": travel or "line"}
     if B.is_cuda:
         torch.cuda.empty_cache()
         torch.cuda.reset_peak_memory_stats()
@@ -72,7 +73,8 @@ def run(n, B, tick, congestion, seed=2026, init_chunk=250_000, regional=False):
     t0 = time.perf_counter()
     tr = Traffic(B, agent_scale=pop.meta["agent_scale"]) if congestion else None
     sched = regional_schedule(R) if regional else None
-    eng = Engine(pop, B, t_start=0.0, traffic=tr, init_chunk=init_chunk, schedule=sched)
+    eng = Engine(pop, B, t_start=0.0, traffic=tr, init_chunk=init_chunk, schedule=sched,
+                 travel=travel)
     res["region_groups"] = eng.G
     B.synchronize()
     res["compile_s"] = eng.compile_s   # torch.compile of make_plan (CUDA), not in init_s
@@ -136,6 +138,7 @@ def main():
     ap.add_argument("--tick", type=float, default=60.0)
     ap.add_argument("--congestion", action="store_true")
     ap.add_argument("--regional", action="store_true", help="per sido day tables (Busan festival, Gangwon rain)")
+    ap.add_argument("--travel", default="line", choices=["line", "table"], help="trip time model (travel.py)")
     ap.add_argument("--vram-cap-gb", type=float, default=8.0)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
@@ -149,7 +152,7 @@ def main():
     meta["sync_roundtrip_us_p50"] = sync_probe(B)
     out = {"meta": meta, "runs": []}
     for n in (int(s) for s in a.sizes.split(",")):
-        r = run(n, B, a.tick, a.congestion, regional=a.regional)
+        r = run(n, B, a.tick, a.congestion, regional=a.regional, travel=a.travel)
         out["runs"].append(r)
         print(json.dumps(r), flush=True)
     if a.out:
