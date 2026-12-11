@@ -195,6 +195,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         addCard(sm.cities > 0, `🧭 도착 도장 ${sm.cities}/${sm.total}, 완성 ${sm.complete}`, '서울 밖 도시에 들어서면 이름 배너와 첫 도착 도장, 도시 안 명소,역 근처(200~350m)에 가면 발견 도장. / 검색으로 해운대, 경주 첨성대 등', []);
         // 광역시 맛 지도(시장,먹거리 골목) 카드: 도시 카드보다 먼저, 모듈이 옛 판이면 없음
         // 오일장: 오늘 장 서는 곳과 가장 가까운 장으로
+        // 지역 축제 달력: 지금 기간인 곳과 '지금 축제로'
+        if (cd.festCard) { const f = cd.festCard(P.x, P.z); addCard(f.got, f.title, f.desc, f.go ? [['🎉 지금 축제로', () => { toggle(false); f.go(); }]] : []); }
         if (cd.marketCard) { const m = cd.marketCard(P.x, P.z); addCard(m.got, m.title, m.desc, m.go ? [['🧺 가장 가까운 장으로', () => { toggle(false); m.go(); }]] : []); }
         // 철도 여행자(KTX,SRT 역 도장): 노선마다, '다음 역으로'는 그 노선의 가장 가까운 미도장 역으로
         for (const c of cd.railCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.go ? [['🚄 다음 역으로', () => { toggle(false); c.go(); }]] : []);

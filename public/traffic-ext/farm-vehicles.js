@@ -3,6 +3,8 @@
 // 데이터: public/data/farm/index.bin, f_{gx}_{gz}.bin (scripts/bake-farm-vehicles.mjs, 16km 칸). 농가와 위치, 길은 추정(estimated), 모양은 일반형.
 // Draw call 1: 트랙터와 트럭을 한 기하에 넣고(꼭짓점 aPart 0 트랙터, 1 트럭) 인스턴스 종류(iKind)와 다른 쪽은 꼭짓점 셰이더가 한 점으로 접는다.
 // 지형 타일이 받아진 곳(streamer.hasTerrainAt)만, 세운 차는 350 m 안 가까운 64대, 움직이는 트랙터는 낮에만 900 m 안 8대(3.3 m/s, 끝에서 15초 쉼).
+// THREE here is src/three-ns.js (picked exports, no InstancedBufferAttribute): a BufferAttribute flagged as instanced is the same thing to the renderer
+const iba = (T, a, n) => { if (T.InstancedBufferAttribute) return new T.InstancedBufferAttribute(a, n); const b = new T.BufferAttribute(a, n); b.isInstancedBufferAttribute = true; b.meshPerAttribute = 1; return b; };
 const { hypot, sin, cos, atan2, floor, min, max, PI } = Math;
 
 // 상자(가운데 x, 바닥 y, 가운데 z, 크기, 색, 부분)
@@ -68,7 +70,7 @@ export function createFarmVehicles({ THREE, scene, assetUrl }) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(G.p, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(G.c, 3)); geo.setAttribute('aPart', new THREE.Float32BufferAttribute(G.k, 1));
   geo.computeVertexNormals();
-  const CAP = 72, kindA = new THREE.InstancedBufferAttribute(new Float32Array(CAP), 1);
+  const CAP = 72, kindA = iba(THREE, new Float32Array(CAP), 1);
   geo.setAttribute('iKind', kindA);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.05 });
   mat.onBeforeCompile = s => {
@@ -78,7 +80,7 @@ export function createFarmVehicles({ THREE, scene, assetUrl }) {
   mat.customProgramCacheKey = () => 'farm-veh-part';
   const mesh = new THREE.InstancedMesh(geo, mat, CAP);
   mesh.name = 'farm-vehicles'; mesh.count = 0; mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(CAP * 3).fill(1), 3);
+  mesh.instanceColor = iba(THREE, new Float32Array(CAP * 3).fill(1), 3);
   scene.add(mesh);
   // 트랙터 빨강, 주황, 파랑, 초록 / 트럭 흰색 둘, 옅은 회색, 파랑 (선형 색)
   const COL = [[[0.6, 0.06, 0.04], [0.85, 0.3, 0.03], [0.08, 0.2, 0.55], [0.1, 0.38, 0.12]], [[0.9, 0.9, 0.9], [0.9, 0.9, 0.9], [0.62, 0.64, 0.66], [0.12, 0.25, 0.6]]];
