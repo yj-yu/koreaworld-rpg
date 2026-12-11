@@ -1,0 +1,18 @@
+{
+  "id": "gyeongsan-bulgulsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Bulgulsa Temple, Gyeongsan (경산 불굴사 삼층석탑)",
+  "files": [
+    "models/heroes/gyeongsan-bulgulsa-pagoda.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.778819,
+    35.945194
+  ],
+  "notes": "Unplaced original Blender exterior of Treasure 429 at Bulgulsa in Wachon-myeon. The Korea Heritage Service map supplies the provisional WGS84 locator [128.778819, 35.945194] in longitude-latitude order (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123704290000). The export follows the dimensioned 4.150 m footing-to-crown section of Stone Pagodas of Gyeongsangbuk-do V (NRICH, 2011, p. 106, https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=394&menuIdx=1046). The survey overview gives 4.25 m and the Academy lists 7.43 m (https://encykorea.aks.ac.kr/Article/E0024952). The difference between these published heights remains unresolved. The modeled 2.47 x 4.15 x 2.47 m envelope regularizes the survey's 2.47 m base width to a centered square. Representative measured spans for the three roofs are 1.233, 1.031 and 0.878 m. The corner curvature, tread spacing, finish, seat profiles and individual stone irregularities are simplified. The GLB uses meters, ground-centered Y-up and nominal east toward local +Z. The 2011 courtyard photo and survey elevations informed the full silhouette. The roof detail render and 24 ray samples checked four underside courses per roof on the reimported export. Three eave spans and upper pedestal relief were also sampled. Focused check passed with 219292 bytes, 3880 triangles, one draw call, zero textures and zero warnings. Exact footing center, site bearing, grade and approach clearance remain to be verified. See audit/regional-landmarks/gyeongsan-bulgulsa-pagoda.md."
+}
