@@ -204,12 +204,12 @@ export async function createCityInteract(g) {
       const b = Math.floor(now / BEAT); if (b !== beatN && now > 0.5) { beatN = b; tone(b % 4 ? 110 : 82.4, 0.12, b % 4 ? 0.05 : 0.09, 'sine'); } // 반주 박자
       const gr = x.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#1e1b4b'); gr.addColorStop(1, '#831843'); x.fillStyle = gr; x.fillRect(0, 0, W, H);
       x.fillStyle = 'rgba(253,224,71,.9)'; x.fillRect(HX - 2, H * 0.15, 4, H * 0.6);
-      x.font = `bold ${Math.round(H * 0.045)}px Pretendard, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = `bold ${Math.round(H * 0.045)}px Pretendard Variable, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
       for (let i = 0; i < notes.length; i++) { const n = notes[i], nx = HX + (n.t - now) * PX, w = Math.max(18, ((notes[i + 1]?.t ?? n.t + BEAT) - n.t) * PX - 6); if (nx + w < 0 || nx > W) continue;
         x.fillStyle = n.hit === 2 ? '#fde047' : n.hit ? '#a7f3d0' : n.t < now - 0.32 ? 'rgba(255,255,255,.25)' : '#f0abfc'; x.fillRect(nx, Y(n.m) - 9, w, 18); x.fillStyle = '#fff'; x.fillText(n.s, nx + 14, Y(n.m) - 26); }
-      x.font = `bold ${Math.round(H * 0.06)}px Pretendard, sans-serif`; let lx = W * 0.5 - notes.length * H * 0.03;
+      x.font = `bold ${Math.round(H * 0.06)}px Pretendard Variable, sans-serif`; let lx = W * 0.5 - notes.length * H * 0.03;
       notes.forEach((n, i) => { x.fillStyle = n.t <= now ? '#38bdf8' : '#fff'; x.fillText(n.s, lx + i * H * 0.06 + H * 0.03, H * 0.88); });
-      if (now - jt < 0.5) { x.fillStyle = '#fde047'; x.font = `bold ${Math.round(H * 0.07)}px Pretendard, sans-serif`; x.fillText(judge, HX, H * 0.12 + 20); }
+      if (now - jt < 0.5) { x.fillStyle = '#fde047'; x.font = `bold ${Math.round(H * 0.07)}px Pretendard Variable, sans-serif`; x.fillText(judge, HX, H * 0.12 + 20); }
       hud.textContent = fmt(T.karaHud, { t: S.title });
       raf = requestAnimationFrame(loop);
     };

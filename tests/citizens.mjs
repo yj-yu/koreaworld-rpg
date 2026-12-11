@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { decodeCapacity, createPopulation, daySchedule, stateAt, queryLocal, cityStats, ACT, ROLE, NO_CHUNK } from '../scripts/lib/citizen-sim.mjs';
-import { createCitizenDensity, crowdMix } from '../src/npc/citizen-density.js';
+import { createCitizenDensity, crowdMix } from '../public/npc/citizen-density.js';
 
 const raw = fs.readFileSync('public/data/citizens/capacity.bin');
 const cap = decodeCapacity(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));

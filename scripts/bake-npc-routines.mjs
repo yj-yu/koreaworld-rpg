@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 시민 125명의 하루 일과를 오프라인에서 구워 public/data/npc/routines.json에 쓴다 (uuid -> 계획 행).
-// 런타임(src/npc/index.js)은 이 파일을 시민 데이터와 함께 받아 각 시민의 plan으로 붙인다.
+// 런타임(public/npc/npc.js)은 이 파일을 시민 데이터와 함께 받아 각 시민의 plan으로 붙인다.
 //
 // 참고한 방법
 // - Generative Agents (Park et al., UIST 2023): 페르소나에서 하루 계획을 먼저 세우고, 그 계획을 시간 블록으로 쪼개 행동한다.

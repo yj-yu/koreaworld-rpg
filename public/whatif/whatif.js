@@ -122,8 +122,8 @@ export function createWhatIf(G = window.__game) {
   function label(T, text, sub) {
     const cv = D.createElement('canvas'); cv.width = 512; cv.height = 160; const c = cv.getContext('2d');
     c.fillStyle = 'rgba(15,23,42,.82)'; c.beginPath(); c.roundRect(6, 6, 500, 148, 26); c.fill(); c.strokeStyle = '#a78bfa'; c.lineWidth = 5; c.stroke();
-    c.fillStyle = '#fff'; c.font = 'bold 54px Pretendard, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(text, 256, 74);
-    c.fillStyle = '#c4b5fd'; c.font = '34px Pretendard, system-ui, sans-serif'; c.fillText(sub, 256, 126);
+    c.fillStyle = '#fff'; c.font = 'bold 54px Pretendard Variable, system-ui, sans-serif'; c.textAlign = 'center'; c.fillText(text, 256, 74);
+    c.fillStyle = '#c4b5fd'; c.font = '34px Pretendard Variable, system-ui, sans-serif'; c.fillText(sub, 256, 126);
     const tx = new T.CanvasTexture(cv); tx.colorSpace = T.SRGBColorSpace;
     const sp = new T.Sprite(new T.SpriteMaterial({ map: tx, transparent: true, depthWrite: false, fog: false })); sp.scale.set(11, 3.4, 1); return sp;
   }

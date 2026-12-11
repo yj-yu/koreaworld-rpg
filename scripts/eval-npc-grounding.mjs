@@ -35,7 +35,7 @@ import {
   evaluateHonorificCompliance,
   getNpcTemplates,
   fmtTpl,
-} from '../src/npc/core.js';
+} from '../public/npc/core.js';
 
 import { auditCohortJoints, auditRecordJoints } from './import-nemotron-personas.mjs';
 import { runSimulation } from './run-npc-sim.mjs';

@@ -33,7 +33,7 @@ import {
   distanceMeters,
   isInsideSeoulBounds,
   SEOUL_ORIGIN,
-} from '../src/npc/core.js';
+} from '../public/npc/core.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 

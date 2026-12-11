@@ -4,13 +4,16 @@
 import { CITY_DATA } from './city-data.js';
 import { createCityCore } from './city-core.js';
 import { FOOD_DATA } from './food-data.js';
+import { RAIL_DATA } from './rail-data.js';
+import { createRailCore } from './rail-core.js';
 
 export const STORE_KEY = 'koreaCityStamps';
 const KIND_ICON = { r: '🚉', s: '🚉', l: '📍', p: '🌳', a: '🏘️', m: '🧺', f: '🍜' };
 const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
 
 // 보상(퀘스트 XP, 원): 새 도장마다 한 번. 25구 첫 방문(150 XP, 1,000원)과 비슷한 크기
-export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000] };
+export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000] };
+const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
 
 export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
   if (G?.cities) return G.cities; // main.js(서울 밖 첫 진입)와 퀘스트 탭이 같은 하나를 씀
@@ -30,11 +33,44 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
 #city-banner .cb-list{margin-top:8px;font-size:12px;line-height:1.6;opacity:.9}
 #city-banner .cb-list s{opacity:.55}
 #city-banner .cb-blurb{max-width:420px;margin:6px auto 0;font-size:12px;line-height:1.5;opacity:.9}
+#rail-card{position:fixed;left:16px;top:36%;z-index:40;pointer-events:none;padding:10px 14px;border-radius:12px;background:rgba(10,16,28,.78);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:13px;line-height:1.55;opacity:0;transform:translateX(-10px);transition:opacity .5s,transform .5s;max-width:280px}
+#rail-card.on{opacity:1;transform:none}
+#rail-card b{font-size:15px}
+#rail-card .rc-est{font-size:11px;opacity:.75}
 @media (max-width:600px),(max-height:500px){#city-banner{top:9%;width:86vw}#city-banner .cb-name{font-size:30px}#city-banner .cb-list{font-size:11px;line-height:1.45}}`;
   D.head.appendChild(css);
   const el = Object.assign(D.createElement('div'), { id: 'city-banner' });
   el.setAttribute('aria-live', 'polite');
   D.body.appendChild(el);
+  // 철도 여행 카드(순간이동이 KTX,SRT 역에 내릴 때)와 철도 여행자 도장. 도장은 같은 저장 객체의 .rail
+  const rail = createRailCore(RAIL_DATA, toXZ, core.saved);
+  const card = Object.assign(D.createElement('div'), { id: 'rail-card' });
+  card.setAttribute('aria-live', 'polite');
+  D.body.appendChild(card);
+  let cardT = 0, seenTp = null;
+  function railCard(t, ev) {
+    // 이름,시간은 따로 감싸 영어 화면 번역이 조각마다 맞게
+    card.innerHTML = `<b>🚄 ${t.line}</b><br><span>${t.from}</span> → <span>${t.to}</span><br><span>${t.min ? `약 ${fmtMin(t.min)}` : '시간 정보 없음'}</span> <span class="rc-est">(추정, 기다림 포함)</span>`
+      + (ev.stamped.length ? `<br>🎫 철도 여행자 도장 ${rail.progress().got}/${rail.progress().n}` : '');
+    card.classList.add('on'); clearTimeout(cardT); cardT = setTimeout(() => card.classList.remove('on'), 6500);
+  }
+  // 순간이동 직후(5초 안) 출발점이 st.tpFrom 에 있음(main.js teleport). 도장은 걸어서 와도 찍힘
+  function checkRail(x, z) {
+    const tp = G?.st?.tpFrom, R = REWARD;
+    let t = null;
+    if (tp && tp !== seenTp) { seenTp = tp; if (!(tp[2] < performance.now() - 5e3)) t = rail.trip(tp[0], tp[1], x, z); }
+    const ev = rail.stamp(x, z);
+    if (t) railCard(t, ev);
+    else for (const s of ev.stamped) toast?.(`🚄 철도 여행자 도장: ${s.name} (${rail.progress().got}/${rail.progress().n}) +${R.rail[0]} XP`);
+    for (const l of ev.lines) setTimeout(() => toast?.(`🚆 ${l.name} 모든 역 도장! +${R.railLine[0]} XP`), 2200);
+    if (ev.complete) setTimeout(() => show(`<div class="cb-name">🏆 철도 여행자</div><div class="cb-line"></div><div class="cb-meta">KTX,SRT 주요 역 ${rail.stations.length}곳 도장 완성 +${R.railAll[0]} XP, ${R.railAll[1].toLocaleString()}원</div>`), 4400);
+    const n = ev.stamped.length, nl = ev.lines.length, na = +ev.complete;
+    const xp = n * R.rail[0] + nl * R.railLine[0] + na * R.railAll[0], won = n * R.rail[1] + nl * R.railLine[1] + na * R.railAll[1];
+    if (xp) { try { reward?.(xp, won); } catch {} save(); }
+    return t;
+  }
+  // 서울 안(updateHud 가 tick 을 안 부름)에서도 역 도장과 순간이동을 보려고 0.5초마다 위치를 봄(모듈을 받은 뒤부터). tick 과 겹쳐도 도장,카드는 한 번만
+  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -62,6 +98,7 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
 
   function tick(x, z) {
     lastX = x; lastZ = z;
+    checkRail(x, z);
     const ev = core.step(x, z), c = core.current, R = REWARD;
     const nA = +ev.first, nS = ev.found.length, nC = +!!ev.complete, nF = ev.foodFound.length, nFC = +!!ev.foodComplete;
     const xp = nA * R.arrive[0] + nS * R.spot[0] + nC * R.complete[0] + nF * R.food[0] + nFC * R.foodComplete[0];
@@ -115,8 +152,20 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
   }
   const foodSummary = () => ({ found: Object.keys(core.saved.food).length, complete: core.foodCompleteCount(), total: core.cities.filter(c => c.food.length).length });
 
+  // 퀘스트 창 '전국 도시' 탭의 철도 여행자 카드: 노선마다 역 도장, '다음 역으로'는 이 노선의 가장 가까운 미도장 역으로 순간이동(여행 카드가 뜸)
+  function railCards(x, z) {
+    return rail.lines.map(l => {
+      const { got, n } = rail.lineProgress(l), nx = rail.nextOnLine(l, x, z);
+      return {
+        got: got === n, title: `${got === n ? '🚆' : '🚄'} <span>${l.name}</span> (${got}/${n})`, desc: l.st.map(s => `${rail.saved[s.name] ? '✅' : '⬜'} ${s.name}`).join(', '),
+        go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
+      };
+    });
+  }
+  const railSummary = () => rail.progress();
+
   // HUD 장소 줄(main.js updateHud)용: 지금 도시의 가장 가까운 미발견, 서울 밖 tick 뒤 값
-  const api = { tick, cards, foodCards, foodSummary, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

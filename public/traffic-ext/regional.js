@@ -1,0 +1,118 @@
+// Regional (non-Seoul) street graph helpers for src/traffic/index.js, outside the main bundle (totalJS budget): the traffic manager loads this
+// module next to seoul-signals.bin (readySignals waits for both) and regional graphs wait for it. Self-contained (no imports from src).
+// [BLDG-B] 2026-12-11: noderizeWays (regional ways joined at crossings and T junctions), planRegionalBuses (estimated routes through stops).
+const { abs: Mabs, floor: Mfloor, round: Mround, min: Mmin, max: Mmax, hypot: Mhypot, sqrt: Msqrt } = Math;
+// same cell key and segment projection as src/props/streetlight-placement.js key and src/streamer.js segProj
+const cellKey = (i, j) => i * 100003 + j;
+const eachNear = (m, gx, gz, fn, r = 1) => { for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) for (const v of m.get(cellKey(gx + dx, gz + dz)) || []) fn(v); };
+// [t, x, z, d2, L2] of (x, z) projected on segment a-b
+const segProj = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz, t = L ? Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0, px = ax + dx * t, pz = az + dz * t; return [t, px, pz, (x - px) ** 2 + (z - pz) ** 2, L]; };
+
+// [BLDG-B] Regional near-chunk ways ([c, w, x0, z0, x1, z1, ...] + OSM one-way flag) arrive once per chunk they touch, and Juso/OSM lines
+// cross without a shared vertex, while buildRoadGraph joins roads only at shared vertices: the Seomyeon graph fell into 785 strongly
+// connected pieces (largest 63 nodes), so cars and buses circled tiny pockets. Drop duplicate ways, put a shared vertex where two ways cross
+// at grade (not with class 0 expressways), and snap a way end that stops within 4 m of another way onto it (T junction).
+export function noderizeWays(R, OW) {
+  const seen = new Set(), A = [], O = [];
+  R.forEach((r, i) => { const n = r.length, k = Mround(r[2]) + ',' + Mround(r[3]) + ',' + Mround(r[n - 2]) + ',' + Mround(r[n - 1]) + ',' + n; if (!seen.has(k)) { seen.add(k); A.push(r.slice()); O.push(OW[i]); } });
+  const G = new Map(), ins = A.map(() => []);
+  A.forEach((r, a) => { for (let j = 2; j + 3 < r.length; j += 2) for (let gx = Mfloor(Mmin(r[j], r[j + 2]) / 50); gx <= Mfloor(Mmax(r[j], r[j + 2]) / 50); gx++) for (let gz = Mfloor(Mmin(r[j + 1], r[j + 3]) / 50); gz <= Mfloor(Mmax(r[j + 1], r[j + 3]) / 50); gz++) { const k = cellKey(gx, gz); (G.get(k) || G.set(k, []).get(k)).push(a, j); } });
+  // T junctions first (moves an end), then crossings
+  A.forEach((r, a) => { for (const e of [2, r.length - 2]) {
+    const x = r[e], z = r[e + 1]; let best = null, bd = 16;
+    for (const [b, j] of pairs(G.get(cellKey(Mfloor(x / 50), Mfloor(z / 50))))) {
+      if (b === a) continue;
+      const q = A[b], p = segProj(x, z, q[j], q[j + 1], q[j + 2], q[j + 3]), L = Msqrt(p[4]);
+      if (p[3] < bd && p[0] * L > 3 && (1 - p[0]) * L > 3) { bd = p[3]; best = [b, j, p[0], p[1], p[2]]; }
+    }
+    if (best) { r[e] = best[3]; r[e + 1] = best[4]; ins[best[0]].push([best[1], best[2], best[3], best[4]]); }
+  } });
+  // a segment pair shares every cell both cover: count the crossing only in the cell holding the crossing point
+  for (const [ck, L] of G) for (let i = 0; i < L.length; i += 2) {
+    const a = L[i], j = L[i + 1], P = A[a], px = P[j], pz = P[j + 1], rx = P[j + 2] - px, rz = P[j + 3] - pz;
+    if (!P[0]) continue;
+    for (let k = i + 2; k < L.length; k += 2) {
+      const b = L[k], m = L[k + 1], Q = A[b];
+      if (a === b || !Q[0]) continue;
+      const sx = Q[m + 2] - Q[m], sz = Q[m + 3] - Q[m + 1], d = rx * sz - rz * sx;
+      if (d * d < 1e-9) continue;
+      const qx = Q[m] - px, qz = Q[m + 1] - pz, t = (qx * sz - qz * sx) / d, u = (qx * rz - qz * rx) / d;
+      if (t <= 0 || t >= 1 || u <= 0 || u >= 1) continue;
+      const x = px + rx * t, z = pz + rz * t;
+      if (cellKey(Mfloor(x / 50), Mfloor(z / 50)) !== ck) continue;
+      ins[a].push([j, t, x, z]); ins[b].push([m, u, x, z]);
+    }
+  }
+  return [A.map((r, a) => { if (!ins[a].length) return r; ins[a].sort((p, q) => p[0] - q[0] || p[1] - q[1]); const o = [r[0], r[1], r[2], r[3]]; let n = 0; for (let j = 2; j + 3 < r.length; j += 2) { for (; n < ins[a].length && ins[a][n][0] === j; n++) o.push(ins[a][n][2], ins[a][n][3]); o.push(r[j + 2], r[j + 3]); } return o; }), O];
+}
+function* pairs(L) { if (L) for (let i = 0; i < L.length; i += 2) yield [L[i], L[i + 1]]; }
+
+// [BLDG-B] Estimated regional bus routes. Regional stops (public/korea/bs_*.json via props-ext/korea-stops.js scene.userData.xs: name, x, z,
+// routes "r1;r2", no stop order) are snapped to the regional edge they stand right of (right-hand traffic, as fuseRealBusStops). Stops that
+// share a route number make one numbered route; the rest (about 96 % carry no number) are chained to their nearest stop (< 700 m, up to
+// 10 stops, at least 3). Each route runs as a loop: the shortest directed path from stop to stop, then back to the first, so buses never
+// dead-end. Path cost prefers collectors and arterials (class 4 costs 1.6x). At most 12 routes (the bus pool), the most-stopped numbered
+// routes first. Everything here is estimated (no real route order or operator).
+// Returns { routes: [{ no, name, est, n }], stops, edges } and sets e.b, e.stopS, e.sn, e.rt on the regional edges (ids >= e0).
+export function planRegionalBuses(graph, e0, xs) {
+  const { edges, nodes, edgeBuckets } = graph, routes = [], snap = new Map(), out = { routes, stops: 0, edges: 0 };
+  for (let i = e0; i < edges.length; i++) { const e = edges[i]; e.b = false; e.stopS = -1; e.sn = ''; e.rt = -1; }
+  if (!xs?.length) return out;
+  const S = [];
+  for (const st of xs) {
+    let be = null, bd = 400, bs = 0;
+    eachNear(edgeBuckets, Mfloor(st.x / 250), Mfloor(st.z / 250), eid => {
+      const e = edges[eid], P = e.pts;
+      if (eid < e0 || e.dead || e.L < 30) return;
+      for (let j = 0; j + 3 < P.length; j += 2) {
+        const p = segProj(st.x, st.z, P[j], P[j + 1], P[j + 2], P[j + 3]), dx = P[j + 2] - P[j], dz = P[j + 3] - P[j + 1];
+        if (p[3] < bd && p[3] < (e.w / 2 + 9) ** 2 && (st.x - P[j]) * -dz + (st.z - P[j + 1]) * dx > 0) { bd = p[3]; be = e; bs = e.cumLen[j >> 1] + p[0] * Msqrt(p[4]); }
+      }
+    });
+    if (!be || snap.has(be.id)) continue;
+    snap.set(be.id, 1);
+    be.stopS = Mmax(18, Mmin(be.L - 30, Mmax(30, bs))); be.sn = st.name || '정류소';
+    S.push({ e: be, x: st.x, z: st.z, name: be.sn, r: st.routes ? String(st.routes).split(';').filter(Boolean) : [] });
+  }
+  out.stops = S.length;
+  // shortest directed path a.v -> b.u (binary heap Dijkstra, capped at 2 km)
+  const dist = new Map(), prev = new Map();
+  const path = (a, b) => {
+    if (a === b) return [];
+    dist.clear(); prev.clear(); dist.set(a.v, 0);
+    const H = [[0, a.v]];
+    while (H.length) {
+      let [d, u] = H[0]; const last = H.pop();
+      if (H.length) { H[0] = last; for (let i = 0; ;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < H.length && H[l][0] < H[m][0]) m = l; if (r < H.length && H[r][0] < H[m][0]) m = r; if (m === i) break; [H[i], H[m]] = [H[m], H[i]]; i = m; } }
+      if (d > dist.get(u) || d > 2000) continue;
+      if (u === b.u) { const o = []; for (let n = u; n !== a.v; ) { const e = prev.get(n); o.push(e); n = e.u; } return o.reverse(); }
+      for (const id of nodes[u]?.[3] || []) {
+        const e = edges[id]; if (!e || e.dead || id < e0) continue;
+        const nd = d + e.L * (e.c >= 4 ? 1.6 : 1);
+        if (nd < (dist.get(e.v) ?? Infinity)) { dist.set(e.v, nd); prev.set(e.v, e); H.push([nd, e.v]); for (let i = H.length - 1; i > 0; ) { const q = (i - 1) >> 1; if (H[q][0] <= H[i][0]) break; [H[i], H[q]] = [H[q], H[i]]; i = q; } }
+      }
+    }
+    return null;
+  };
+  const addRoute = (no, list, est) => {
+    const k = routes.length, seq = [];
+    for (let i = 0; i < list.length; i++) { const a = list[i].e, b = list[(i + 1) % list.length].e, p = path(a, b); if (!p) return; seq.push(a, ...p); }
+    for (const e of seq) { if (!e.b) out.edges++; e.b = true; if (e.rt < 0) e.rt = k; }
+    routes.push({ no, name: `${list[0].name} ~ ${list.at(-1).name} (추정)`, est, n: list.length, headwayMin: 15 });
+  };
+  // nearest-neighbour order from the stop farthest from the group centre (no route order in the data)
+  const chain = L => { let cx = 0, cz = 0; for (const s of L) { cx += s.x; cz += s.z; } cx /= L.length; cz /= L.length; let cur = L.reduce((m, s) => Mhypot(s.x - cx, s.z - cz) > Mhypot(m.x - cx, m.z - cz) ? s : m); const o = [cur], left = new Set(L); left.delete(cur); while (left.size) { let nb = null, nd = Infinity; for (const s of left) { const d = Mhypot(s.x - cur.x, s.z - cur.z); if (d < nd) { nd = d; nb = s; } } o.push(cur = nb); left.delete(nb); } return o; };
+  const byNo = new Map();
+  for (const s of S) for (const r of s.r) (byNo.get(r) || byNo.set(r, []).get(r)).push(s);
+  const used = new Set();
+  for (const [no, L] of [...byNo].sort((a, b) => b[1].length - a[1].length)) if (L.length >= 2 && routes.length < 12) { addRoute(no, chain(L).slice(0, 10), 1); L.forEach(s => used.add(s)); }
+  const free = S.filter(s => !used.has(s)).sort((a, b) => a.x + a.z - b.x - b.z), left = new Set(free);
+  for (const s0 of free) {
+    if (!left.has(s0) || routes.length >= 12) continue;
+    const L = [s0]; left.delete(s0);
+    for (let cur = s0; L.length < 10; ) { let nb = null, nd = 700; for (const s of left) { const d = Mhypot(s.x - cur.x, s.z - cur.z); if (d < nd) { nd = d; nb = s; } } if (!nb) break; L.push(cur = nb); left.delete(nb); }
+    if (L.length >= 3) addRoute(`추정 ${routes.length + 1}`, L, 2);
+  }
+  return out;
+}
+

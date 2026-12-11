@@ -984,7 +984,10 @@ Design (`roadpath.py`, numpy only at run time; the reasons are measured below):
    station chain (fastest route on the station graph of `roadgraph.build_subway`: OSM links plus the spanning tree
    fill, same ASSUMED times, rebuilt at first use with numpy and heapq; straight between stations, pieces of at
    most 500 m), walk on streets from the exit station. Time is split as the table does: walk at the walking speed,
-   wait and vertical access held at the entry station, vertical access at the exit, the ride by underground length.
+   leg by leg on the station graph route: wait and vertical access (and any change made there) held at the entry
+   station, every change of line held at its station for the change time, vertical access at the exit, and each
+   ride between two stations at its own graph time (constant speed). A Seoul Station to Busan Station trip holds
+   1,440 s at Seoul Station before the first train movement.
 6. One way streets (`RoadPaths(oneway=True)`, the default, needs the version 2 graph built with one way): a road
    trip longer than a walk (straight line x 1.3 at least `plans.WALK_MAX_M`, as `plans.trip_duration`) is a
    vehicle trip. Its coarse route uses the directed edge records (version 2 file: records sorted by ei, ej, dir;
@@ -1255,7 +1258,7 @@ python research/nationsim/bake_seoul_tiles.py --area busan --calib kosis --detai
 ```
 
 28 s, 2.6 GB RSS; 2.14 MB in 24 packs (gzip 1.62 MB; 86 to 110 tiles per hour, largest 19:00 with 0.25 MB),
-20,738 paths, 190 with regional rail legs; 8:00 has 3,627 records. `tests/test_regional_metro.py` re-bakes hours 8
+20,737 paths, 189 with regional rail legs; 8:00 has 3,627 records. `tests/test_regional_metro.py` re-bakes hours 8
 and 12 byte for byte; `client/test-busan.mjs` decodes every pack in JS like Python and runs the feed on it. The
 game always reads `nationsim/tiles`, so to look at Busan without touching `src/`: serve a copy of the site where
 `nationsim/tiles` is the Busan directory (or bake with `--out public/nationsim/tiles` locally, do not commit),

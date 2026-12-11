@@ -1,11 +1,11 @@
 /* E 키 도시 상호작용 프롬프트와 패널 (public/interact/city-interact.js) */
 .ci-prompt { position: fixed; left: 50%; bottom: 124px; transform: translateX(-50%); display: none; z-index: 7; padding: 8px 16px; border-radius: 99px;
-  font: 700 13px Pretendard, system-ui, sans-serif; color: #f8fafc; background: rgba(12, 18, 28, .82); backdrop-filter: blur(12px);
+  font: 700 13px Pretendard Variable, system-ui, sans-serif; color: #f8fafc; background: rgba(12, 18, 28, .82); backdrop-filter: blur(12px);
   border: 1px solid rgba(250, 204, 21, .6); box-shadow: 0 6px 24px rgba(0, 0, 0, .4); cursor: pointer; white-space: nowrap; }
 .ci-prompt kbd { display: inline-block; margin-right: 6px; padding: 1px 6px; border-radius: 5px; background: #ca8a04; color: #fff; font: 800 12px inherit; }
 .ci-panel:empty { display: none; }
 .ci-panel { position: fixed; inset: 0; z-index: 12; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(6, 10, 18, .55); }
-.ci-card { width: min(380px, 94vw); max-height: 82vh; overflow: auto; border-radius: 16px; color: #f1f5f9; font: 14px Pretendard, system-ui, sans-serif;
+.ci-card { width: min(380px, 94vw); max-height: 82vh; overflow: auto; border-radius: 16px; color: #f1f5f9; font: 14px Pretendard Variable, system-ui, sans-serif;
   background: rgba(13, 19, 30, .94); border: 1px solid rgba(148, 163, 184, .25); box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
 .ci-hd { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 16px 8px; font-size: 16px; }
 .ci-bal { font-size: 12px; color: #fde68a; white-space: nowrap; }
@@ -27,14 +27,14 @@
 .ci-win { position: fixed; right: 16px; top: 64px; z-index: 13; display: none; flex-direction: column; width: min(390px, 92vw); height: min(640px, 78vh);
   border-radius: 14px; overflow: hidden; background: #fff; border: 1px solid rgba(148, 163, 184, .4); box-shadow: 0 20px 60px rgba(0, 0, 0, .55); }
 .ci-win.on { display: flex; }
-.ci-win-hd { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #0f172a; color: #f1f5f9; font: 600 13px Pretendard, system-ui, sans-serif; }
+.ci-win-hd { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #0f172a; color: #f1f5f9; font: 600 13px Pretendard Variable, system-ui, sans-serif; }
 .ci-win-hd b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ci-win-hd a { color: #4ade80; font-size: 12px; }
 .ci-win-hd button { border: 0; background: #334155; color: #fff; width: 26px; height: 26px; border-radius: 6px; cursor: pointer; }
 .ci-win iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 @media (max-width: 700px) { .ci-win { right: 4vw; left: 4vw; width: auto; top: 8vh; height: 70vh; } }
 @media (min-width: 701px) { .ci-panel.ci-left { justify-content: flex-start; padding-left: max(14px, calc(50vw - 600px)); } }
-.ci-win-tabs { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #1e293b; font: 12px Pretendard, system-ui, sans-serif; color: #94a3b8; }
+.ci-win-tabs { display: flex; align-items: center; gap: 6px; padding: 6px 10px; background: #1e293b; font: 12px Pretendard Variable, system-ui, sans-serif; color: #94a3b8; }
 .ci-win-tabs button { padding: 4px 10px; border-radius: 99px; border: 1px solid #475569; background: transparent; color: #e2e8f0; font: inherit; cursor: pointer; }
 .ci-win-tabs button.on { background: #03c75a; border-color: #03c75a; color: #fff; font-weight: 700; }
 .ci-win-tabs span { margin-left: auto; }
@@ -44,5 +44,5 @@
 /* PC방 미니게임: 모니터처럼 가운데 큰 화면 */
 .ci-game { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(860px, 92vw); height: min(520px, 70vh); z-index: 30; border: 10px solid #111; border-radius: 10px; box-shadow: 0 20px 60px rgba(0,0,0,.6); overflow: hidden; cursor: crosshair; background: #0b1020; }
 .ci-game canvas { width: 100%; height: 100%; display: block; touch-action: none; }
-.ci-game-hud { position: absolute; left: 0; right: 0; top: 8px; text-align: center; color: #e6f7ff; font: 700 18px Pretendard, sans-serif; pointer-events: none; text-shadow: 0 1px 4px #000; }
+.ci-game-hud { position: absolute; left: 0; right: 0; top: 8px; text-align: center; color: #e6f7ff; font: 700 18px Pretendard Variable, sans-serif; pointer-events: none; text-shadow: 0 1px 4px #000; }
 .ci-kara { cursor: pointer; border-color: #2a1f3a; }

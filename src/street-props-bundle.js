@@ -7,11 +7,13 @@ import { createProjectingSigns } from './projecting-signs.js'; //
 import { createWallUnits } from './wall-units.js'; //
 import { createRooftopProps } from './rooftop-props.js'; // 옥상 화분,대야,평상
 import { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage } from './three-ns.js';
-import { createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg } from './street-props.js';
+import { createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex } from './street-props.js';
+import { facesFromShop } from './projecting-signs.js';
+import { placeBoardsSteps } from './sidewalk-boards.js';
 import { rnd, insideWithMargin, lin } from './rooftop-props.js';
 // 번들 밖 소품 층(public/props/*.js, totalJS 밖): make(L).create(o). 처음 만들 때 URL로 한 번 받고, 받기 전,실패(노드 검사: document.baseURI 없음) 땐 빈 층.
 //   L = 공용부(노드 검사 묶음 src/roof-life.js와 같은 목록). busy는 받는 동안 참(촬영 대기)
-const L = { THREE: { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage }, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, rnd, insideWithMargin, lin };
+const L = { THREE: { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage }, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex, facesFromShop, placeBoardsSteps, rnd, insideWithMargin, lin };
 const ext = (o, f) => {
   const u = globalThis.document?.baseURI;
   let b, dead, ld = !!u;
@@ -24,12 +26,14 @@ const both = (a, b) => ({ mesh: a.mesh, life: b, get items() { return a.items; }
 const roofs = o => both(createRooftopProps(o), ext(o, 'roof-life.js'));
 // 실외기 층 = 실외기,2층 방범창 + 다세대 위층 창 살림(public/props/villa-windows.js: 창호 난간,방범창,화분대,얕은 발코니)
 const walls = o => both(createWallUnits(o), ext(o, 'villa-windows.js'));
+// 입간판 층 = 입간판 + 상가 1층 앞(public/props/shop-fronts.js: 셔터,유리문,진열대,탁자,배달 오토바이)
+const fronts = o => both(createSidewalkBoards(o), ext(o, 'shop-fronts.js'));
 import { createCivicProps } from './civic-props.js'; // 교회 첨탑,현관 캐노피,국기 게양대
 import { createAlleyPots } from './alley-pots.js'; //
 import { createSidewalkBoards } from './sidewalk-boards.js'; //
 import { createAptNumbers } from './apt-numbers.js'; //
 
 const ALL = [['streetPoles', createStreetPoles], ['projSigns', createProjectingSigns], ['wallUnits', walls], ['rooftopProps', roofs],
-  ['civicProps', createCivicProps], ['alleyPots', createAlleyPots], ['boards', createSidewalkBoards], ['aptNumbers', createAptNumbers]];
+  ['civicProps', createCivicProps], ['alleyPots', createAlleyPots], ['boards', fronts], ['aptNumbers', createAptNumbers]];
 // o = { scene, manifest, heightAt, streamer, coll, isLowSpec } (모듈마다 필요한 것만 씀), game = window.__game(이름별 속성으로 붙임)
 export const createAllStreetProps = (o, game) => ALL.map(([k, f]) => game[k] = f(o));

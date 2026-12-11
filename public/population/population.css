@@ -1,5 +1,5 @@
 /* 인구 시뮬레이션 대시보드 (public/population/population.js) */
-#pp-win { position: fixed; right: 16px; top: 64px; z-index: 41; display: none; flex-direction: column; width: min(430px, 94vw); height: min(700px, calc(100vh - 88px)); border-radius: 18px; overflow: hidden; background: rgba(11, 16, 28, .94); backdrop-filter: blur(12px); box-shadow: 0 18px 50px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .08); color: #e2e8f0; font: 13px/1.45 Pretendard, system-ui, sans-serif; }
+#pp-win { position: fixed; right: 16px; top: 64px; z-index: 41; display: none; flex-direction: column; width: min(430px, 94vw); height: min(700px, calc(100vh - 88px)); border-radius: 18px; overflow: hidden; background: rgba(11, 16, 28, .94); backdrop-filter: blur(12px); box-shadow: 0 18px 50px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .08); color: #e2e8f0; font: 13px/1.45 Pretendard Variable, system-ui, sans-serif; }
 #pp-win.on { display: flex; }
 #pp-win .pp-hd { display: flex; align-items: center; gap: 8px; padding: 11px 14px 6px; }
 #pp-win .pp-hd b { font-size: 16px; letter-spacing: -.02em; flex: 1; }
@@ -38,7 +38,7 @@
 #pp-win .pp-val { width: 100%; border-collapse: collapse; font-size: 11px; }
 #pp-win .pp-val td, #pp-win .pp-val th { padding: 3px 4px; border-bottom: 1px solid rgba(255, 255, 255, .05); text-align: right; }
 #pp-win .pp-val td:first-child, #pp-win .pp-val th:first-child { text-align: left; }
-.pp-pyr text, .pp-ln text { fill: #94a3b8; font-size: 8.5px; font-family: Pretendard, system-ui, sans-serif; }
+.pp-pyr text, .pp-ln text { fill: #94a3b8; font-size: 8.5px; font-family: Pretendard Variable, system-ui, sans-serif; }
 .pp-pyr text.lg { font-size: 10px; fill: #cbd5e1; }
 .pp-ln .mk { stroke: #fbbf24; stroke-width: 1; stroke-dasharray: 3, 3; }
 .pp-mini { font-variant-numeric: tabular-nums; font-size: 13px; letter-spacing: -.01em; white-space: pre; }
