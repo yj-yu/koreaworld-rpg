@@ -9,6 +9,8 @@ import { createRailCore } from './rail-core.js';
 
 export const STORE_KEY = 'koreaCityStamps';
 const KIND_ICON = { r: '🚉', s: '🚉', l: '📍', p: '🌳', a: '🏘️', m: '🧺', f: '🍜' };
+// 이름 목록은 이름마다 따로 된 글 조각(구분 쉼표를 따로 감쌈): 영어 화면 번역(public/i18n)이 이름 하나씩 맞추거나 로마자로 바꿈. 한 덩어리면 못 바꿈
+const SEP = '<span>, </span>';
 const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
 
 // 보상(퀘스트 XP, 원): 새 도장마다 한 번. 25구 첫 방문(150 XP, 1,000원)과 비슷한 크기
@@ -32,6 +34,8 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
 #city-banner .cb-meta{font-size:13px;opacity:.95}
 #city-banner .cb-list{margin-top:8px;font-size:12px;line-height:1.6;opacity:.9}
 #city-banner .cb-list s{opacity:.55}
+body.cb-on #ui-coach.open{opacity:0;pointer-events:none;transition:opacity .25s}
+body.cb-on #toast{top:var(--cb-toast,calc(14% + 240px))!important}
 #city-banner .cb-blurb{max-width:420px;margin:6px auto 0;font-size:12px;line-height:1.5;opacity:.9}
 #rail-card{position:fixed;left:16px;top:36%;z-index:40;pointer-events:none;padding:10px 14px;border-radius:12px;background:rgba(10,16,28,.78);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:13px;line-height:1.55;opacity:0;transform:translateX(-10px);transition:opacity .5s,transform .5s;max-width:280px}
 #rail-card.on{opacity:1;transform:none}
@@ -85,14 +89,24 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
   }
 
   const strike = (list, got) => list.map(s => (got[s.id] ? `<s>${KIND_ICON[s.kind] || '📍'} ${s.name}</s>` : `${KIND_ICON[s.kind] || '📍'} ${s.name}`));
-  function show(html) { el.innerHTML = html; el.classList.add('on'); clearTimeout(hideT); hideT = setTimeout(() => el.classList.remove('on'), 5200); }
+  // 배너가 떠 있는 동안 위쪽을 한 줄로 쌓음: 처음 가이드 카드(#ui-coach)는 잠시 숨기고(메뉴의 dim 과 같은 방식), 알림(#toast)은 배너 바로 아래로.
+  // body.cb-on 과 --cb-toast(배너 아래 끝 + 10px)는 이 모듈 CSS 만 씀, 번들 CSS 는 그대로
+  const stack = on => {
+    const b = D.body, r = D.documentElement;
+    b?.classList?.toggle('cb-on', on);
+    if (on && el.offsetHeight) r?.style?.setProperty('--cb-toast', `${Math.round(el.offsetTop + el.offsetHeight + 10)}px`);
+  };
+  function show(html) {
+    el.innerHTML = html; el.classList.add('on'); stack(true); clearTimeout(hideT);
+    hideT = setTimeout(() => { el.classList.remove('on'); stack(false); }, 5200);
+  }
   // 광역시 시장,먹거리 줄: 맛 지도 진행과 소개 글(한국어, 영어 화면이면 i18n 이 en.json 으로 바꿈)
-  const foodHtml = c => (c.food.length ? `<div class="cb-meta">🍜 맛 지도 ${core.foodProgress(c).got}/${c.food.length}: ${strike(c.food, core.saved.food).join(', ')}</div><div class="cb-blurb">${c.blurb[0]}</div>` : '');
+  const foodHtml = c => (c.food.length ? `<div class="cb-meta">🍜 맛 지도 ${core.foodProgress(c).got}/${c.food.length}<br>${strike(c.food, core.saved.food).join(SEP)}</div><div class="cb-blurb">${c.blurb[0]}</div>` : '');
   function banner(c, first, fresh = [], xp = 0) {
     const { got, n } = core.progress(c), stamped = core.stampCount();
     show(`<div class="cb-sub">${c.full}</div><div class="cb-name">${c.name}</div><div class="cb-line"></div>`
       + `<div class="cb-meta">${first ? `🎫 첫 도착 도장 (도시 ${stamped}곳째) +${xp} XP` : '다시 왔어요'}, 발견 ${got}/${n}</div>`
-      + (fresh.length ? `<div class="cb-meta">✨ 방금 발견: ${fresh.map(s => s.name).join(', ')}</div>` : '') + `<div class="cb-list">${strike(c.spots, core.saved.spots).join('<br>')}</div>` + foodHtml(c));
+      + (fresh.length ? `<div class="cb-meta">✨ 방금 발견: ${fresh.map(s => s.name).join(SEP)}</div>` : '') + `<div class="cb-list">${strike(c.spots, core.saved.spots).join('<br>')}</div>` + foodHtml(c));
   }
 
 
@@ -127,11 +141,11 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
     const S = core.saved, cur = core.current;
     return core.cities.slice().sort((a, b) => (!!S.cities[b.id] - !!S.cities[a.id]) || (a.name < b.name ? -1 : 1)).map(c => {
       const { got, n } = core.progress(c), been = !!S.cities[c.id], done = got === n;
-      const items = c.spots.map(s => `${S.spots[s.id] ? '✅' : '⬜'} ${s.name}`).join(', ');
+      const items = c.spots.map(s => `${S.spots[s.id] ? '✅' : '⬜'} ${s.name}`).join(SEP);
       const near = c === cur && core.nextSpot(x, z);
       return {
         here: c === cur && !!near, got: been, title: `${done ? '🏅' : been ? '🎫' : '⬜'} ${c.name} (${got}/${n})`,
-        desc: items + (near ? `, 가장 가까운 미발견: ${near.spot.name} ${fmtD(near.d)}` : ''),
+        desc: items + (near ? `<br>가장 가까운 미발견: ${near.spot.name} ${fmtD(near.d)}` : ''),
         // 도시 중심(첫 지역 중심)으로: 발견은 걸어가서 찾게 발견 지점 위로는 보내지 않음
         go: () => teleport?.(c.regions[0].x, c.regions[0].z, `${c.name} 도착`),
       };
@@ -145,7 +159,7 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
       const { got, n } = core.foodProgress(c), near = c === cur && core.nextSpot(x, z);
       return {
         here: !!near, got: got === n, title: `${got === n ? '🍲' : '🍜'} ${c.name} 맛 지도 (${got}/${n})`,
-        desc: c.food.map(s => `${S.food[s.id] ? '✅' : '⬜'} ${s.name}`).join(', '), blurb: c.blurb[0],
+        desc: c.food.map(s => `${S.food[s.id] ? '✅' : '⬜'} ${s.name}`).join(SEP), blurb: c.blurb[0],
         go: () => teleport?.(c.regions[0].x, c.regions[0].z, `${c.name} 도착`),
       };
     });
@@ -157,7 +171,7 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
     return rail.lines.map(l => {
       const { got, n } = rail.lineProgress(l), nx = rail.nextOnLine(l, x, z);
       return {
-        got: got === n, title: `${got === n ? '🚆' : '🚄'} <span>${l.name}</span> (${got}/${n})`, desc: l.st.map(s => `${rail.saved[s.name] ? '✅' : '⬜'} ${s.name}`).join(', '),
+        got: got === n, title: `${got === n ? '🚆' : '🚄'} <span>${l.name}</span> (${got}/${n})`, desc: l.st.map(s => `${rail.saved[s.name] ? '✅' : '⬜'} ${s.name}`).join(SEP),
         go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
       };
     });
