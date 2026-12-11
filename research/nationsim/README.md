@@ -165,6 +165,9 @@ NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-two-player
 node research/nationsim/client/test-ident.mjs                 # identity block, agent(id), npc-sim naming
 python research/nationsim/tests/fixture_ident.py              # regenerate the identity block fixture
 
+# step 4: talking to an NPC ({"agent": id} through the relay, feed ask(id), npc-sim nsTalk(id))
+NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-talk.mjs
+
 # archetype LLM cache with a local model (GPU guard; writes the generated example cache)
 tools/gpu-run.sh <gpu python> research/nationsim/llm_local.py --out research/nationsim/data/llm_archetypes_example.json
 python research/nationsim/run_server.py --llm-cache research/nationsim/data/llm_archetypes_example.json
@@ -193,6 +196,35 @@ with the flag off. `client/test-two-players.mjs` (measured 2026-12-11, synthetic
 tile, the same 52 ids, positions equal to the bit, the same identity strings for every agent, and home and work
 within 4.9 m (10 m quantisation) of the server population; about 4 s wall time. The voice persona borrowed from
 the caller's district pool can still differ between players at different places (it is not part of identity).
+
+Step 4 (talking to a nationwide NPC): a text request `{"agent": id, "rid": r}` on the WebSocket returns
+`{"agent": {...}, "rid": r}` to the asking socket only (`talk.agent_info`): archetype (id, name, role, variant),
+age band, home and work (meters), region and work region (`{key, sido, sigungu}` from `regions`; work region =
+nearest region centre), the day context of the agent's region group (weekday, weather, event), the archetype
+parameter row of that context and its factors relative to the weekday clear baseline (the `FACTORS` terms of
+`archetypes.py`), today's closed form plan (stays and trips with times in seconds of the calendar day, the
+`state_at` rules, uncongested) and the engine's current segment; `{"agent": null, "error": ...}` for an unknown id.
+It is computed only on request, in the engine thread (serialised with ticks, no per tick cost): 0.8 ms per ask
+and about 2.2 KB of JSON at 1M agents on numpy. `fanout.py` limits asks per client like subscriptions (token
+bucket 2 per s, burst 5, at most 4 pending; refused asks get `"error": "rate"` or `"busy"` at once); a trusted relay
+peer (loopback, `"relay": true`) gets 200 per s and 256 pending because it forwards the asks of all its players
+and limits each of them itself. `relay.py` forwards an ask upstream with its own request id and routes the reply,
+with the client's rid restored, back to the asking client only (`--ask-timeout`, default 5 s; upstream loss fails
+pending asks at once). The feed client's `ask(id, ms = 4000)` returns a Promise of that object, or null in static
+mode, without a link, on timeout or refusal; nothing is sent until it is called. npc-sim's `nsTalk(id, k)` (a
+Promise) builds the crowd person with the answer: the home and work region named by the server (outside Seoul the
+sido and sigungu, in Seoul the dong when it lies in the server's gu), today's plan as game plan rows and a story
+with the day, the departure, work or school hours, lunch and outings and what the person is doing now; without an
+answer it equals `nsAgent(id, k)`. Positions outside Seoul are also named without a server: npc-sim looks up the
+nearest of the 228 sigungu centres of `public/data/gov/korea-gov.json` (fetched once, only with the flag on and
+only when a feed agent is named) instead of the nearest Seoul dong. With the flag off npc-sim is unchanged: who()
+and person() over 141,948 calls (tiles, hours, weekdays and weekends) equal origin/main. `client/test-talk.mjs`
+(synthetic 40k agents, clock pinned to Thursday 12:00): two concurrent asks and an unknown id through the relay;
+identity equals the server population exactly, the current segment equals `plans.state_at` at the answer's game
+time bit for bit, every plan segment of the day equals `state_at` in its middle, the parameter row equals the rule
+table of the day; about 1 s after the server is up. Limits: the plan is uncongested (with `traffic` on, trip
+arrival times differ from the engine's); non Seoul region names are the atlas entries the population uses (134,
+some carry a landmark, for example "동구 대전역"), coarser than the 228 sigungu npc-sim uses without a server.
 
 
 Python API:
@@ -586,6 +618,7 @@ against TOPIS speeds and the household travel survey.
 | `data/travel_korea.npz` | baked travel time table (estimated speeds; ODbL-1.0 derived data, KOGL Type 1) |
 | `tiles.py` | wire format, tile index, encode and decode |
 | `server.py`, `run_server.py` | live tile server (engine thread + fan-out), CLI |
+| `talk.py` | facts about one agent on request (`{"agent": id}`): region, plan of the day, day context |
 | `fanout.py` | client sockets, subscriptions, per client coalescing outbox (server and relay) |
 | `relay.py` | fan-out relay, one upstream subscription per tile, tile cache |
 | `loadtest.py` | multi process load test (engine, relay, simulated clients) |
@@ -597,4 +630,5 @@ against TOPIS speeds and the household travel survey.
 | `client/test-decode.mjs`, `client/fixture-*` | cross language test and fixture |
 | `client/test-ident.mjs`, `tests/fixture_ident.py`, `tests/test_ident.py` | identity block, `agent(id)`, npc-sim naming |
 | `client/test-two-players.mjs` | step 3: engine + relay subprocesses, two feed clients see the same NPCs |
+| `client/test-talk.mjs`, `tests/test_talk.py` | step 4: `{"agent": id}` through the relay, `ask(id)`, `nsTalk(id)` |
 | `tests/` | pytest suite |

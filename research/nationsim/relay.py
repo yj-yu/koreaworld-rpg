@@ -9,6 +9,10 @@ the engine encodes and sends each tile once however many players watch it. The l
 a client joining a busy zone gets every tile at once without an engine round trip. Tiles nobody watches are
 dropped from the upstream set after --linger seconds (avoids churn when players walk across a tile border).
 Upstream loss: clients stay connected, the relay reconnects with backoff and resubscribes.
+Talking to an NPC ({"agent": id, "rid": r}, integration step 4): the relay limits each client (fanout.py), forwards
+the ask upstream with its own request id ({"agent": id, "rid": n, "relay": true}) and sends the reply, with the
+client's rid restored, to the asking client only. No answer within --ask-timeout seconds, or upstream down: the
+client gets {"agent": null, "rid": r, "error": ...}.
 
 This is the "fan-out per zone" box of docs/research/NATION-SIM-GPU.md section 6 as a plain process; a
 Cloudflare Durable Object per zone would implement the same three things (union subscription, cache, fan-out).
@@ -31,17 +35,21 @@ from nationsim.fanout import MAX_SUB, Fanout, raise_nofile, tile_key_of_blob, ws
 
 class Relay:
     def __init__(self, upstream: str, max_sub: int = MAX_SUB, upstream_max_sub: int = 4096, linger_s: float = 10.0,
-                 heartbeat_s: float = 5.0, send_timeout: float = 10.0, max_clients: int = 20000, log=print):
+                 heartbeat_s: float = 5.0, send_timeout: float = 10.0, max_clients: int = 20000, log=print,
+                 ask_timeout: float = 5.0):
         self.upstream, self.upstream_max_sub, self.linger_s = upstream, upstream_max_sub, linger_s
         self.heartbeat_s, self.log = heartbeat_s, log
         self.fan = Fanout(max_sub=max_sub, send_timeout=send_timeout, max_clients=max_clients,
-                          on_tiles_changed=self._tiles_changed, extra_stats=self._extra)
+                          on_tiles_changed=self._tiles_changed, extra_stats=self._extra, on_ask=self._ask)
+        self.ask_timeout = ask_timeout
+        self.asks: dict[int, asyncio.Future] = {}   # upstream request id -> future of the reply
+        self._rid = 0
         self.up_ws = None
         self.up_tiles: dict[str, float] = {}     # tile -> time it lost its last client (0 while watched)
         self.sent_set: list[str] | None = None
         self._dirty = asyncio.Event()
         self.up = {"upstream_msgs": 0, "upstream_bytes": 0, "upstream_sub_msgs": 0, "upstream_connects": 0,
-                   "upstream_dupes": 0, "game_ms": 0}
+                   "upstream_dupes": 0, "game_ms": 0, "asks_forwarded": 0, "asks_failed": 0}
         self._stop: asyncio.Event | None = None
 
     def _extra(self) -> dict:
@@ -49,6 +57,46 @@ class Relay:
         d["upstream_tiles"] = len(self.sent_set or [])
         d["upstream_connected"] = self.up_ws is not None
         return d
+
+    async def _ask(self, req: dict) -> dict:
+        """Forward one {"agent": id} upstream and wait for the reply with the same (relay side) request id."""
+        try:
+            aid = int(req["agent"])
+        except (KeyError, TypeError, ValueError):
+            return {"agent": None, "error": "bad id"}
+        ws = self.up_ws
+        if ws is None:
+            self.up["asks_failed"] += 1
+            return {"agent": None, "error": "upstream down"}
+        self._rid += 1
+        rid = self._rid
+        fut = asyncio.get_running_loop().create_future()
+        self.asks[rid] = fut
+        try:
+            await ws.send(json.dumps({"agent": aid, "rid": rid, "relay": True}))
+            self.up["asks_forwarded"] += 1
+            rep = dict(await asyncio.wait_for(fut, self.ask_timeout))
+        except Exception as e:
+            self.up["asks_failed"] += 1
+            return {"agent": None, "error": "timeout" if isinstance(e, asyncio.TimeoutError) else "upstream lost"}
+        finally:
+            self.asks.pop(rid, None)
+        rep.pop("rid", None)
+        return rep
+
+    def _on_answer(self, msg: str):
+        try:
+            rep = json.loads(msg)
+            fut = self.asks.get(rep.get("rid"))
+        except Exception:
+            return
+        if fut is not None and not fut.done():
+            fut.set_result(rep)
+
+    def _fail_asks(self):
+        for fut in self.asks.values():
+            if not fut.done():
+                fut.set_exception(ConnectionError("upstream lost"))
 
     def _tiles_changed(self):
         self._dirty.set()
@@ -101,7 +149,9 @@ class Relay:
                     self._dirty.set()
                     async for msg in ws:
                         if isinstance(msg, str):
-                            if msg.startswith('{"hb"'):
+                            if msg.startswith('{"agent"'):
+                                self._on_answer(msg)
+                            elif msg.startswith('{"hb"'):
                                 try:
                                     self.up["game_ms"] = json.loads(msg)["hb"]
                                 except Exception:
@@ -123,6 +173,7 @@ class Relay:
             except Exception as e:
                 self.log(f"upstream {self.upstream}: {type(e).__name__}: {e}; retry in {backoff:.1f}s")
             self.up_ws = None
+            self._fail_asks()
             try:
                 await asyncio.wait_for(self._stop.wait(), backoff)
             except asyncio.TimeoutError:
@@ -175,10 +226,11 @@ def main(argv=None):
     ap.add_argument("--linger", type=float, default=10.0)
     ap.add_argument("--max-clients", type=int, default=20000)
     ap.add_argument("--send-timeout", type=float, default=10.0)
+    ap.add_argument("--ask-timeout", type=float, default=5.0, help="seconds to wait for an upstream agent answer")
     a = ap.parse_args(argv)
     raise_nofile()
     r = Relay(a.upstream, a.max_sub, a.upstream_max_sub, a.linger, send_timeout=a.send_timeout,
-              max_clients=a.max_clients, log=lambda m: print(m, flush=True))
+              max_clients=a.max_clients, log=lambda m: print(m, flush=True), ask_timeout=a.ask_timeout)
     asyncio.run(r.run(a.host, a.port, ready=lambda p: print(f"nationsim relay listening ws://{a.host}:{p} "
                                                              f"upstream={a.upstream}", flush=True)))
     print(f"nationsim relay stopped delivered={r.fan.stats['delivered']}", flush=True)

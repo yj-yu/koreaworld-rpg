@@ -71,13 +71,16 @@ export function positionAt(rec, nowMs) {
  * nowMs() -> UTC ms (default Date.now), clock: { originUtcMs, realMsPerGameSecond, originWeekday }.
  * Returns { segmentsNear(x, z, radiusM) -> [{ id, activity, archetype, x, z, hx, hz, wx, wz, age }],
  * agent(id) -> latest segment of one agent or null (for click or talk; scans the cached tiles, call it on demand only),
+ * ask(id, ms = 4000) -> Promise of the server's facts about one agent (talk.py: archetype, region, today's plan, day
+ * context) or null (static mode, no link, timeout, refused); one {"agent": id, "rid": n} text request per call,
  * clock() -> gameClock(now), busy() -> true while the first tiles of the current area are still on their way,
  * agentScale(), stop() }. hx, hz, wx, wz, age are undefined when the tile has no identity block.
  * Static hourly tiles hold one baked day; their times are shifted to the current game day.
  */
 export function start({ wsUrl, staticBase, pack = false, getPlayerXZ, nowMs = Date.now, clock = {} } = {}) {
   const tiles = new Map();
-  let ws = null, center = '', hour = -1, timer = 0, logged = false, stopped = false, useStatic = !wsUrl, inflight = 0, subT = 0, packH = -1, packP = null;
+  let ws = null, center = '', hour = -1, timer = 0, logged = false, stopped = false, useStatic = !wsUrl, inflight = 0, subT = 0, packH = -1, packP = null, rid = 0;
+  const asks = new Map(), done = (r, v) => { asks.get(r)?.(v); asks.delete(r); }, fail = () => { for (const r of [...asks.keys()]) done(r, null); };
   const log = (e) => { if (!logged) { logged = true; console.warn('[nationsim] feed disabled or degraded:', e?.message || e); } };
   const gameNow = () => gameMsFromUtc(nowMs(), clock);
   const around = () => {
@@ -103,13 +106,13 @@ export function start({ wsUrl, staticBase, pack = false, getPlayerXZ, nowMs = Da
         .then(b => { if (b && !stopped) put(b); }).catch(log).finally(() => inflight--);
     }
   };
-  const toStatic = (e) => { if (e) log(e); useStatic = true; ws = null; center = ''; };
+  const toStatic = (e) => { if (e) log(e); useStatic = true; ws = null; center = ''; fail(); };
   const connect = () => {
     try {
       ws = new WebSocket(wsUrl);
       ws.binaryType = 'arraybuffer';
       ws.onopen = () => { center = ''; poll(); };
-      ws.onmessage = (ev) => { try { if (typeof ev.data !== 'string') put(ev.data); } catch (e) { log(e); } };
+      ws.onmessage = (ev) => { try { if (typeof ev.data !== 'string') put(ev.data); else if (ev.data.startsWith('{"agent"')) { const m = JSON.parse(ev.data); done(m.rid, m.agent || null); } } catch (e) { log(e); } };
       ws.onerror = () => { if (!stopped) toStatic(new Error('websocket error')); };
       ws.onclose = () => { if (!stopped) toStatic(null); };
     } catch (e) { toStatic(e); }
@@ -154,9 +157,14 @@ export function start({ wsUrl, staticBase, pack = false, getPlayerXZ, nowMs = Da
         return Object.assign(seg(best, x, z), { dest: ACT[best.dest] || 'home', from: [best.fx, best.fz], to: [best.tx, best.tz], t0: best.t0 + bt.shift, t1: best.t1 + bt.shift, tile: `${bt.tx}_${bt.tz}`, snapMs: bt.snapMs, estimated: !!(bt.flags & 1) });
       } catch (e) { log(e); return null; }
     },
+    ask(id, ms = 4000) {
+      if (useStatic || stopped || ws?.readyState !== 1) return Promise.resolve(null);
+      const r = ++rid;
+      return new Promise((ok) => { asks.set(r, ok); setTimeout(() => done(r, null), ms); try { ws.send(JSON.stringify({ agent: id, rid: r })); } catch { done(r, null); } });
+    },
     clock: () => gameClock(nowMs(), clock),
     busy: () => inflight > 0 || (!useStatic && (!ws || ws.readyState === 0 || (subT > 0 && Date.now() - subT < 3000))),
     agentScale: () => { for (const t of tiles.values()) return t.agentScale; return 1; },
-    stop() { stopped = true; clearInterval(timer); try { ws?.close(); } catch { /* ignore */ } tiles.clear(); },
+    stop() { stopped = true; clearInterval(timer); try { ws?.close(); } catch { /* ignore */ } tiles.clear(); fail(); },
   };
 }
