@@ -1,0 +1,13 @@
+{
+  "id": "mungyeong-gaeun-station",
+  "kind": "landmark",
+  "name": "Former Gaeun Station, Mungyeong (문경 구 가은역)",
+  "files": ["models/heroes/mungyeong-gaeun-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.060435, 36.649967],
+  "notes": "Original Blender station exterior in meters with a ground-level Y-up origin and the forecourt at local +Z. The provisional WGS84 origin is the center of OpenStreetMap way 488799838 (https://www.openstreetmap.org/way/488799838), whose mapped envelope implies approximately 22.61 x 6.59 m and a forecourt normal near 248 degrees true. The KHS designation map separately identifies the station at [128.060387, 36.649985] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413703040000). No survey dimensions were confirmed. The model's 22.60 x 6.60 m wall footprint follows the mapped estimate. The 5.50 m height, roof and canopy projections, window dimensions and finishes are visual estimates. Forecourt, entry and trackside renders of the reimported GLB were compared with KHS archival photography (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748261818900016&ctptNo=4413703040000&ctptUid=13898859682414301422), Mungyeong's republished 2025 forecourt post (https://www.welfarehello.com/community/hometownNews/e09baf9b-0e4c-42aa-8fba-9eac60af71b7) and the 2024 published trackside photograph (https://www.hankyung.com/article/202403124702K). Blender ray casts verified the paired inset lights, adjoining wall planes and the height order of the cross-gable, wing ridges and canopy. Asset remains unplaced pending confirmation of the surveyed center, bearing, grade and forecourt and trackside clearance. Rear canopy joinery, far end fenestration and roof finishes are approximated. See audit/regional-landmarks/mungyeong-gaeun-station.md."
+}
