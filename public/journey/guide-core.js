@@ -53,6 +53,7 @@ export function buildGuide(f) {
   add('metro', '🚇 역 수집가', [`지방 도시철도 ${f.metroLines}개 노선 역 ${f.metroStations}곳 출입구 ${f.metroR}m 안을 걸어서 지나면 역 수집`]);
   add('photo', '📸 사진 명소와 엽서', [
     `사진 명소 ${f.photo}곳에서 사진 모드로 둘러보면 사진 도장 (+${xp(f.reward.photo)} XP)`,
+    f.scenic ? `지방 도시 명소 ${f.scenic}곳 ${f.sceneR}m 안에서 사진 모드를 켜면 명소 쪽으로 구도를 잡고 엽서 앨범에 담아요 (처음 +${xp(f.sceneReward)} XP)` : '',
     '사진 명소나 정상에서 엽서 한 장을 그림 파일로 내려받아요',
   ], [[K.photo.label, '사진 모드'], [K.postcard.label, '엽서 저장 (운전 중 제외)']]);
   add('views', '🏔️ 정상 전망', [`높은 곳 ${f.views}곳 꼭대기에서 한 바퀴 둘러보면 전망 도장 (+${xp(f.reward.view)} XP)`]);

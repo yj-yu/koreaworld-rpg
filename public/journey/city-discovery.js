@@ -39,6 +39,7 @@ import { compose as radioCompose, createRadioGate, TRAFFIC_R as RADIO_R, DELAY a
 import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
 import { buildTours, createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
 import { createTasting, TASTE_R, TASTE_REWARD } from './taste-core.js';
+import { scenicSpots, frame as sceneFrame, createAlbum, SCENE_R, SCENE_REWARD } from './scenic-core.js';
 import { createQuizCore, createQuizLog, N_OPT as QUIZ_N } from './quiz-core.js';
 import { KEYS as GUIDE_KEYS, keyIs, quizPick, buildGuide, sectionHtml } from './guide-core.js';
 import { FEST_DATA } from './festival-data.js';
@@ -423,10 +424,10 @@ body.ui-z #photo-frame .pf-t,body.ui-z #photo-frame .pf-h{scale:var(--uiz);trans
   // 0.5 s 폴: 검사마다 따로 감쌈. 하나가 던지면(예: window.__game 게터를 함수로 부르던 일) 그 뒤 검사가 다 멈추고 아무 말이 없었음.
   // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
-  const pollChecks = { checkTaste, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass };
+  const pollChecks = { checkScene, checkTaste, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, amb(f))]));
   // 아래 이름들은 감싼 것(safe)으로 가림
-  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -784,10 +785,48 @@ body.photo-mode #view-hint{display:none}`;
   // 서 있는 동안만 붙임(다른 곳의 키 동작과 퀴즈 카드 키 듣기에 손대지 않음). 처음 그 자리에 오면 알림 한 번
   let postKey = null, postOn = false;
   const postSeen = new Set();
+  // 지방 사진 명소(scenic-core.js): 광역시 밖 도시 명소(l, p) SCENE_R 안에서 사진 모드(F2)를 켜면 명소 쪽으로 구도를 잡고 엽서 앨범에 담음.
+  // F2 는 메뉴(public/ui/menu.js)가 먼저 잡아 멈추므로 키 대신 body.photo-mode 가 켜지는 순간을 0.5 s 확인에서 봄. 엽서(Shift+P)도 여기서 되고 앨범에 담김
+  const scenic = scenicSpots(CITY_DATA.cities, toXZ, { skipCities: PHOTO_DATA.cities.map(c => c.id), avoid: [...photo.spots, ...view.views] });
+  const album = createAlbum(core.saved), sceneSeen = new Set();
+  let scenePm = false;
+  const sceneNear = (x, z) => { let b = null, bd = SCENE_R; for (const s of scenic) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { b = s; bd = d; } } return b; };
+  const sceneId = s => 's:' + s.id;
+  const sceneGot = () => scenic.filter(s => album.has(sceneId(s))).length;
+  function checkScene(x, z) {
+    const s = G?.st?.mode === 'drive' ? null : sceneNear(x, z), pm = !!D.body?.classList?.contains?.('photo-mode');
+    if (s && !pm && !album.has(sceneId(s)) && !sceneSeen.has(s.id)) { sceneSeen.add(s.id); toast?.(`🖼️ ${s.name}: F2 사진 모드로 구도 잡기`); }
+    const turnedOn = pm && !scenePm; scenePm = pm;
+    return turnedOn && s ? frameScene(s) : null;
+  }
+  function frameScene(s, now = Date.now()) {
+    const st = G?.st; if (!st?.pos) return null;
+    const f = sceneFrame(st.pos, s, G?.heightAt);
+    st.camYaw = f.yaw; st.camPitch = f.pitch;
+    const ev = album.add(sceneId(s), s.name, '🖼️', now), R = SCENE_REWARD;
+    if (ev.first) {
+      toast?.(`🖼️ 엽서 앨범에 담았어요: ${s.name} (${sceneGot()}/${scenic.length}) +${R[0]} XP`);
+      try { reward?.(R[0], R[1]); } catch {}
+    } else toast?.(`🖼️ ${s.name} 구도를 잡았어요 (앨범에 있어요)`);
+    save();
+    return { spot: s, ...f, first: ev.first };
+  }
+  function albumCard(x, z) {
+    const ls = album.list(), got = sceneGot(), n = scenic.length;
+    const nx = scenic.filter(s => !album.has(sceneId(s))).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+    const day = t => { const d = new Date(t + 9 * 36e5); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+    return {
+      got: got === n, title: `🖼️ 엽서 앨범 (${ls.length})`,
+      desc: (ls.length ? ls.slice(0, 12).map(e => `${e.k} <span>${e.p}</span> ${day(e.l)}${e.n > 1 ? ` x${e.n}` : ''}`).join('<br>') : '<span>지방 도시 명소에서 사진 모드(F2)를 켜거나 엽서(Shift+P)를 저장하면 여기에 모여요</span>')
+        + (ls.length > 12 ? `<br><span>그 밖에 ${ls.length - 12}장</span>` : '') + `<br><span>지방 사진 명소 ${got}/${n}</span>`,
+      btns: nx ? [['🖼️ 다음 사진 명소로', () => { teleport?.(nx.x, nx.z, nx.name); }]] : [],
+    };
+  }
   function postPlace(x, z) {
     const s = photo.near(x, z); if (s) return { id: 'p:' + s.id, place: s.name, kind: '📸' };
     const v = view.near(x, z);
     try { if (v && view.isTop(x, z, G?.heightAt)) return { id: 'v:' + v.id, place: v.name, kind: '🏔️' }; } catch {}
+    const sc = sceneNear(x, z); if (sc) return { id: sceneId(sc), place: sc.name, kind: '🖼️' };
     return null;
   }
   function checkPost(x, z) {
@@ -811,7 +850,7 @@ body.photo-mode #view-hint{display:none}`;
     const name = `postcard-${safeName(pl.place)}-${kstStamp(now).file}.jpg`, a = D.createElement('a');
     a.href = url; a.download = name; D.body?.appendChild?.(a); a.click?.(); a.remove?.();
     if (!core.saved.post || typeof core.saved.post !== 'object') core.saved.post = {};
-    core.saved.post[pl.id] = (core.saved.post[pl.id] || 0) + 1; save();
+    core.saved.post[pl.id] = (core.saved.post[pl.id] || 0) + 1; album.add(pl.id, pl.place, '📮', now); save();
     toast?.(`📮 엽서 저장: ${pl.place}`);
     return { name, url, place: pl.place, w: L.W, h: L.H };
   }
@@ -1248,12 +1287,12 @@ body.photo-mode #view-hint{display:none}`;
       tours: tour.tours.length, tourStops: [TOUR_MIN, TOUR_MAX], tourR: TOUR_REACH_M, passCities: PASS_CITIES.length, passGoal: PASS_GOAL,
       metroLines: metro.lines.length, metroStations: metro.stations.length, metroR: METRO_R, photo: photo.spots.length, views: view.views.length,
       sun: sun.spots.length, sunHold: SUN_HOLD, legends: legends.pins.length, legendReward: LEGEND_REWARD,
-      tasteR: TASTE_R, dishes: tasting.spots.length, tasteReward: TASTE_REWARD,
+      scenic: scenic.length, sceneR: SCENE_R, sceneReward: SCENE_REWARD, tasteR: TASTE_R, dishes: tasting.spots.length, tasteReward: TASTE_REWARD,
       weekPool: WEEK_POOL.length, weekPick: pickWeek(isoWeek().key).ids.length, weekReward: WEEK_REWARD,
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

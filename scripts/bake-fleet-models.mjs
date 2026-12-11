@@ -219,6 +219,8 @@ const trafficSpecs = [
   ['truck_1t', 'mixer'],
   // 2026-12-12 'moto' 종류(+1 DC, 보일 때만): 지방 읍,면 낮 시간 오래된 125cc 출퇴근,농사용 오토바이(뒤 짐받이 상자, 앞 바구니), public/traffic-ext/freight.js 'rural' 구역
   ['scooter_125', 'cub'],
+  // 2026-12-12 'firetruck' 종류: 셔틀버스 몸통 대신 전용 소방차(finish "tr": 교통 셰이더 경광등 색), 밤 전조등,미등,경광등 감사(V29)
+  ['firetruck', 'tr'],
 ];
 for (const [id, finish] of trafficSpecs) {
   const key = id + ':' + (finish ?? 'default');

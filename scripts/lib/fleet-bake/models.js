@@ -394,7 +394,8 @@ function shell(id,g,finish,spec){
       box(s,0x7d8284,side*W*.77,.46,-.38,.22,.29,.54);
     }
   }
-  if(amb){box(s,0xcb1919,-.3,H+.07,.1,.5,.12,.26);box(s,0x2759c4,.3,H+.07,.1,.5,.12,.26);for(const side of [-1,1])box(s,0xd52b2b,side*(W+.004),B-.05,-.3,.012,.14,3);}
+  // 경광등은 칠하지 않는 부품("beacon"): "body"면 paintNormals 반사 배율(옆 0.8, 위 1.09)로 색이 교통 셰이더 경광등 판별 범위(±0.03) 밖으로 나가 밤에도 켜지지 않았음
+  if(amb){const bc=shape();box(bc,0xcb1919,-.3,H+.07,.1,.5,.12,.26);box(bc,0x2759c4,.3,H+.07,.1,.5,.12,.26);part(g,"beacon",bc);for(const side of [-1,1])box(s,0xd52b2b,side*(W+.004),B-.05,-.3,.012,.14,3);}
   if(id==="sedan_mid"){box(s,0xf6df92,0,H+.072,-.04,.42,.135,.18);box(s,trim,0,H+.02,-.04,.46,.04,.21);}
   part(g,"body",s);return slots;
 }
@@ -709,7 +710,8 @@ function scooter(g,spec,finish){
   // finish "dlv": 배달 스쿠터(교통 전용 변형): 뒤 짐받이 위 배달통, 흰 차체라 인스턴스 색이 통,차체 색이 된다
   // finish "cub" (2026-12-12): 지방 읍,면의 오래된 125cc 출퇴근,농사용 오토바이(교통 전용 일반 모델): 짙은 빨강 차체, 굵은 철제 뒤 짐받이와 플라스틱 상자,
   // 앞 철망 바구니, 앉은 사람. 인스턴스 색은 사람까지 물들이므로 색을 구워 넣고 흰색(무색)으로 그린다. 상표,글자 없음
-  const dl=finish==="dlv",cub=finish==="cub",s=shape(),col=dl?0xf2f4f7:cub?0x8e2a26:finish??0xe6e8e6;
+  // cub 차체 0x8e2a14: 파랑 성분이 초록의 0.6배 아래라 교통 셰이더 미등 색 판별(r > 3g, b > 0.6g)에 걸리지 않는다
+  const dl=finish==="dlv",cub=finish==="cub",s=shape(),col=dl?0xf2f4f7:cub?0x8e2a14:finish??0xe6e8e6;
   const pod=(paint,rows)=>{
     const sections=rows.map(([z,w,y,h])=>[[-w*.64,y,z],[-w,y+h*.44,z],[-w*.8,y+h*.85,z],[0,y+h,z],[w*.8,y+h*.85,z],[w,y+h*.44,z],[w*.64,y,z]]);
     loft(s,paint,sections);
@@ -890,8 +892,10 @@ function ambulance(g,spec){
   part(g,"ambulance-kit",s);part(g,"em-red",r);part(g,"em-blue",b);
   return slots;
 }
-function firetruck(g,spec){
-  const L=spec.length/2,W=spec.width/2,s=shape(),win=shape(),r=shape(),b=shape(),R=.52,red2=0xc4141c,dark=0x23272c;
+// finish "tr"(교통 전용): 경광등을 교통 셰이더 경광등 판별 색(0xcb1919, 칠하지 않는 부품)으로, 차체 빨강은 파랑 성분을 낮춰(0xc42008) 뒤쪽 차체가 미등으로 판별되지 않게
+function firetruck(g,spec,finish){
+  const tr=finish==="tr",em=tr?0xcb1919:emRed;
+  const L=spec.length/2,W=spec.width/2,s=shape(),win=shape(),r=shape(),b=shape(),R=.52,red2=tr?0xc42008:0xc4141c,dark=0x23272c;
   g.userData.wheelContact={front:.66*L,rear:-.62*L,track:2*(W-.12)};
   const cabF=L,cabR=.46*L,bodyR=-L;
   // 운전실: 앞이 약간 기운 상자, 큰 앞유리와 옆창
@@ -918,8 +922,8 @@ function firetruck(g,spec){
   box(s,0x9aa3aa,0,2.8,cabF-.25,.5,.3,.12);
   // 경광등: 운전실 지붕, 차체 뒤
   box(s,dark,0,2.47,cabF-.5,W*1.7,.07,.3);
-  box(r,emRed,-.45,2.56,cabF-.5,.7,.12,.26);box(b,emRed,.45,2.56,cabF-.5,.7,.12,.26);
-  for(const side of [-1,1])box(side<0?r:b,emRed,side*W*.8,2.68,bodyR+.08,.18,.12,.1);
+  box(r,em,-.45,2.56,cabF-.5,.7,.12,.26);box(b,em,.45,2.56,cabF-.5,.7,.12,.26);
+  for(const side of [-1,1])box(side<0?r:b,em,side*W*.8,2.68,bodyR+.08,.18,.12,.1);
   // 바퀴 3축
   for(const side of [-1,1])for(const a of [.66,-.42,-.62])wheel(s,side*(W-.12),R,a*L,R,.3,side,"truck");
   part(g,"body",s);part(g,"glass",win);part(g,"em-red",r);part(g,"em-blue",b);
@@ -941,7 +945,7 @@ function template(id,finish){
   else if(finish==="container")slots=containerTruck(root);
   else if(finish==="mixer")slots=mixerTruck(root);
   else if(id==="ambulance")slots=ambulance(root,spec);
-  else if(id==="firetruck")slots=firetruck(root,spec);
+  else if(id==="firetruck")slots=firetruck(root,spec,finish);
   else if(id===policeID)slots=FleetPoliceModel.build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList});
   else if(koreanCars.has(id))slots=shell(id,root,finish,spec);
   else slots=FleetDetails.build(id,root,spec,finish,{shape,tri,quad,beam,box,part,wheel,cushion,seatList});

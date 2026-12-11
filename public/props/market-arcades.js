@@ -1,6 +1,6 @@
 // 지방 전통시장 아케이드: 시장 골목 위 긴 반투명 아치 지붕(폴리카보네이트 판 + 철골 아치 갈비 + 양옆 보). 절차적 추정(실측 아님: 아케이드 범위,높이 데이터 없음)
-// 시장 자리(MARKETS, 가운데,반경 추정): 저장소 표지 이름(Overture 상가 점, 공백 없앤 이름에 시장 이름이 든 점 2개+, 예: '…서문 시장점')의 평균 둘레로 고르고,
-//   전주 남부시장은 표지 1개 + public/journey/night-market.js 좌표(35.8124,127.1468)가 맞아서 넣음. 칠성,국제,양동,대전 중앙,울산,강릉 중앙시장은 표지 근거가 없어 뺌
+// 시장 자리(MARKETS + MARKETS_BIG, 가운데,반경 추정): 저장소 표지 이름(Overture 상가 점, 공백 없앤 이름에 시장 이름이 든 점 2개+, 예: '…서문 시장점')의 평균 둘레로 고르고,
+//   전주 남부시장은 표지 1개 + public/journey/night-market.js 좌표(35.8124,127.1468)가 맞아서 넣음. 칠성,국제,양동,대전 중앙은 정류장 이름,food-data 근거로 MARKETS_BIG에 따로 둠, 울산,강릉 중앙시장은 근거가 없어 뺌
 // 골목: 이웃 3×3 길(ctx.roads) 중 등급 3~5, 폭 ≤ 8m, 다리 아님, 선분 가운데가 이 청크이고 시장 원 안. 3m마다 양옆으로 반폭 + 0.5 ~ + 6m 안(0.5m 간격)에 건물이 둘 다 있으면 한 칸
 //   칸 = 양옆 건물 면 사이(가운데 = 두 면 가운데, 폭 = 두 면 사이 − 0.2m). 이어진 칸 3개+(9m+) = 한 줄, 줄 높이(처마) = min(양옆 건물 옥상 최저 − 0.6, 지반 최고 + 7.5), 지반 최고 + 4.2 미만이면 생략
 //   (낮은 단층 가게 위에 뜨지 않게, 옛 시장 2층 앞 높이)
@@ -16,31 +16,46 @@ export const MARKETS = [
   ['pohang-jukdo', 36.03523, 129.36826, 200],
   ['suwon-paldalmun', 37.27658, 127.01885, 180],
 ];
+// 큰 지방 시장 더(추정): [id, 위도, 경도, 반경 m, 근거 이름 줄기]. 근거 = 저장소 OSM via Overture 가게 표지(public/korea m_)나 버스 정류장 이름(bs_)에 시장 이름,
+//   그리고 public/journey/food-data.js 시장 좌표(칠성, 대전 중앙). 골목은 위와 같이 OSM 길(등급 3~5, 폭 ≤ 8m) 중 양옆 건물이 붙은 곳만
+//   국제시장: '…국제시장점' 표지 1개(가운데에서 약 150m)뿐이라 근거 약함, 부평 원(180m)과 겹치지 않게 동쪽으로(가운데 사이 약 470m)
+//   양동시장: 양동시장역 정류장 묶음(지하철역 이름) 서쪽 둘레, 대전 중앙시장: 표지 1 + 중앙시장 정류장 3 + food-data, 칠성시장: 칠성시장앞 정류장 + food-data
+export const MARKETS_BIG = [
+  ['busan-gukje', 35.1022, 129.0298, 230, '국제시장'],
+  ['gwangju-yangdong', 35.1545, 126.901, 180, '양동시장'],
+  ['daejeon-jungang', 36.329, 127.433, 200, '중앙시장'],
+  ['daegu-chilseong', 35.8748, 128.6054, 170, '칠성시장'],
+];
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, warm } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math;
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
-  const circlesOf = o => { const O = o.manifest?.origin; return O ? MARKETS.map(([id, la, lo, r]) => ({ id, x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz, r })) : []; };
+  const circlesOf = o => { const O = o.manifest?.origin; return O ? [...MARKETS, ...MARKETS_BIG].map(([id, la, lo, r]) => ({ id, x: (lo - O.lon) * O.kx, z: -(la - O.lat) * O.kz, r })) : []; };
   const STEP = 3, RISE = 0.18, ROWS = 3;
   const rise = span => Mmin(span, 6) * RISE;
   // 반환 [{ t: 0 지붕 / 1 철골, x, y, z, yaw, s, pt(철골 기울기) }]. 항목 키 r은 공용 street-props의 항목별 설치 반경이라 쓰지 않음, 기록 placeSteps.last = { lanes: [{ id, n, span, y }] }
   function* placeSteps({ tx, tz, roads = [], bAt, H, mk }) {
     const out = [], lanes = [], C0 = 500;
     const inB = (x, z) => bAt(x, z).filter(o => isBldg(o) && pip(x, z, o.pts));
-    for (const m of mk) {
+    for (const [mi, m] of mk.entries()) {
       if (m.x + m.r < tx * C0 - 60 || m.x - m.r > (tx + 1) * C0 + 60 || m.z + m.r < tz * C0 - 60 || m.z - m.r > (tz + 1) * C0 + 60) continue;
       for (const rw of roads) {
         if (rw.c < 3 || rw.c > 5 || !(rw.w <= 8) || rw.bridge || !(rw.pts?.length > 1)) continue;
         for (let i = 1; i < rw.pts.length; i++) {
           const [ax, az] = rw.pts[i - 1], [bx, bz] = rw.pts[i], l = Mhypot(bx - ax, bz - az), mx = (ax + bx) / 2, mz = (az + bz) / 2;
           if (l < STEP * ROWS || Mfloor(mx / C0) !== tx || Mfloor(mz / C0) !== tz || Mhypot(mx - m.x, mz - m.z) > m.r) continue;
+          // 원 두 개가 겹치는 곳 골목은 앞 시장 하나만(두 번 안 놓음)
+          if (mk.some((q, j) => j < mi && Mhypot(mx - q.x, mz - q.z) <= q.r)) continue;
           yield;
           const ex = (bx - ax) / l, ez = (bz - az) / l, nx = -ez, nz = ex, hw = rw.w / 2, yaw = Matan2(-ez, ex), n = Mfloor(l / STEP);
           // 칸: 양옆 건물 면 거리 dl(+n 쪽),dr(−n 쪽)과 그 건물 옥상
           const cell = [];
           for (let k = 0; k < n; k++) {
             const t = (k + 0.5) * STEP + (l - n * STEP) / 2, px = ax + ex * t, pz = az + ez * t;
-            const side = s => { for (let d = hw + 0.5; d <= hw + 6 + 1e-9; d += 0.5) { const hit = inB(px + nx * d * s, pz + nz * d * s); if (hit.length) return [d, Mmin(...hit.map(o => o.top))]; } return null; };
+            // 면 = 0.5m마다 처음 건물 안인 점 d, 그 0.6m 바깥(처마 끝 + 0.5)도 건물 안이어야 함(얇은 건물 조각 위로 처마가 넘어가지 않게)
+            const side = s => { for (let d = hw + 0.5; d <= hw + 6 + 1e-9; d += 0.5) { const hit = inB(px + nx * d * s, pz + nz * d * s); if (hit.length) { const h2 = inB(px + nx * (d + 0.6) * s, pz + nz * (d + 0.6) * s); return h2.length ? [d, Mmin(...hit.map(o => o.top), ...h2.map(o => o.top))] : null; } } return null; };
+            // 긴 선분은 가운데만 원 안일 수 있음: 원 밖(+4m) 칸은 비움
+            if (Mhypot(px - m.x, pz - m.z) > m.r + 4) { cell.push(null); continue; }
             const a = side(1), b = a && side(-1);
             cell.push(a && b ? { t, px, pz, dl: a[0], dr: b[0], top: Mmin(a[1], b[1]), g: H(px, pz) } : null);
           }
