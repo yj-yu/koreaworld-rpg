@@ -126,10 +126,13 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = "METRIC"
 
-    east = stone_profile(-0.83, 5.4, EAST_PROFILE, 13)
-    west = stone_profile(0.83, 5.18, WEST_PROFILE, 29)
+    # Target a nominal 1 m face-to-face gap on the estimated 1.02 m sections.
+    # The south elevation supports this proportion. Survey dimensions are pending.
+    half_spacing = (1.02 + 1.0) / 2
+    east = stone_profile(-half_spacing, 5.4, EAST_PROFILE, 13)
+    west = stone_profile(half_spacing, 5.18, WEST_PROFILE, 29)
     # The heritage photographs show upper and lower openings on both faces.
-    for stone, center, upper_height in ((east, -0.83, 4.76), (west, 0.83, 4.55)):
+    for stone, center, upper_height in ((east, -half_spacing, 4.76), (west, half_spacing, 4.55)):
         bore(stone, center, 1.22, 0.105)
         bore(stone, center, upper_height, 0.085)
 
