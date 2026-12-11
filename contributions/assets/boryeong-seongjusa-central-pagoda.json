@@ -1,0 +1,13 @@
+{
+  "id": "boryeong-seongjusa-central-pagoda",
+  "kind": "landmark",
+  "name": "Central Three-story Stone Pagoda at Seongjusa Temple Site, Boryeong (보령 성주사지 중앙 삼층석탑)",
+  "files": ["models/heroes/boryeong-seongjusa-central-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.656036092539, 36.3446360587898],
+  "notes": "Original Blender model in meters, Y-up with the footing centered at Y=0 and the south false-door face at local +Z. The Korea Heritage Service designation map supplies the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123400200000). The digital register and Academy of Korean Studies both publish a 3.70 m height, used for the export (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123400200000&ctptUid=13898859666949200105 and https://encykorea.aks.ac.kr/Article/E0029596). The 2.50 m square footing, eave widths of 1.44, 1.29 and 1.14 m, remaining proportions and relief depths are visual estimates. The south oblique and false-door close-up rendered from the reimported GLB were checked against the Academy photograph and KHS detail (https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13898236889582868087&type=T). The two-level pedestal, three tapering roofs with upturned corners, separate first-story support, and framed studded relief with central lock and paired pulls are visible. Soffit descriptions differ between sources, and the model uses the register's four steps beneath the outer rim. Stone joints, damage and carving are simplified. The model remains unplaced pending confirmation of the exact footing center, bearing and grade. See audit/regional-landmarks/boryeong-seongjusa-central-pagoda.md for source comparisons and the next revision."
+}
