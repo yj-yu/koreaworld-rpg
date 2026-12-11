@@ -41,7 +41,7 @@ function buildShelterMaterial(uGlow, uTime) {
 export function createBusStops({ scene, manifest, graph, heightAt, coverAt, streamer, coll, isLowSpec, streetlights = null }) {
   streamer.setTreePlacer?.(placeBoulevardTrees);
   loadStreetTrees(manifest?.streetTreesUrl || 'data/seoul-street-trees.bin').then(g => g && streamer.setTreeGrid?.(g));
-  let anchors = stopAnchors(graph), anchorVersion = graph?.busStopsVersion || 0;
+  let anchors = stopAnchors(graph), anchorVersion = graph?.busStopsVersion || 0, xsV = 0, fixed = [];
   const maxCount = MAX_SHELTERS;
   const uGlow = { value: 0 }, uTime = { value: 0 };
   const geo = buildShelterGeometry(), mat = buildShelterMaterial(uGlow, uTime);
@@ -59,6 +59,11 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
 
   function rebuild(x, z, lowSpec) {
     placed = placeBusStops({ anchors, roads: streamer.roadWaysAround(x, z, radius + 60), cx: x, cz: z, R: radius, heightAt, coverAt, isBlocked, avoid: streetlights?.lamps || [] });
+    // 서울 밖: 빌드 때 자리를 정한 쉘터(가운데 x,z, 길 방향 tx,tz, 정류장 쪽 = (-tz, tx))
+    for (const f of fixed) if ((f.x - x) ** 2 + (f.z - z) ** 2 < radius * radius) {
+      const nx = -f.tz, nz = f.tx;
+      placed.push({ name: f.name, c: 1, x: f.x, z: f.z, sx: f.x + f.tx * SIGN_DX + nx * (SIGN_DV - SHELTER_DEPTH / 2), sz: f.z + f.tz * SIGN_DX + nz * (SIGN_DV - SHELTER_DEPTH / 2), y: heightAt(f.x, f.z) + SIDEWALK_LIFT[1], yaw: Math.atan2(-f.tz, f.tx), flipped: false });
+    }
     if (placed.length > maxCount) placed.length = maxCount;
     let poolCount = 0;
     placed.forEach((p, i) => {
@@ -78,7 +83,9 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     const lowSpec = isLowSpec(), nextRadius = lowSpec ? 280 : 420;
     const commit = streamer.committedCount, lampVersion = streetlights?.version;
     sinceRebuild += dt;
-    if ((graph?.busStopsVersion || 0) !== anchorVersion) { anchorVersion = graph.busStopsVersion; anchors = stopAnchors(graph); bx = Infinity; }
+    // 서울 밖 정류장 자리(public/props-ext/korea-stops.js가 scene.userData.xs, xsV로 넘김)
+    const ud = scene.userData, xv = ud.xsV | 0;
+    if ((graph?.busStopsVersion || 0) !== anchorVersion || xv !== xsV) { anchorVersion = graph?.busStopsVersion || 0; xsV = xv; anchors = stopAnchors(graph); fixed = ud.xs || []; bx = Infinity; }
     if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 110) || lampVersion !== lastLampVersion || (commit !== lastCommit && sinceRebuild >= 0.5))) {
       lastCommit = commit; lastLampVersion = lampVersion; sinceRebuild = 0; radius = nextRadius;
       rebuild(p.x, p.z, lowSpec);

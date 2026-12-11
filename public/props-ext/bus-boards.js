@@ -1,7 +1,7 @@
 // 버스정류장 쉘터 글자: 지붕 앞 이름판에 정류장 이름과 번호, 지붕 밑 BIS 화면 앞뒤에 이름과 노선 번호.
 // 쉘터 셰이더가 그리던 가짜 글자 무늬는 scripts/patches/bus-shelter-real-text.mjs로 지웠다.
 // 데이터: public/data/bus-boards.json (OSM via Overture, ODbL: name, ref, route_ref). 번들 밖 모듈, sign-extras.js createTowerNames가 불러온다.
-// 쉘터 자리는 src/props/bus-stops.js의 InstancedMesh('bus-stops')에서 읽고, 30 m 안 가장 가까운 OSM 정류장 글자를 붙인다.
+// 쉘터 자리는 src/props/bus-stops.js의 InstancedMesh('bus-stops')에서 읽고, 30 m 안 가장 가까운 OSM 정류장 글자를 붙인다(서울 밖은 scene.userData.xs).
 // 데이터에 노선이 없으면 이름,번호만 쓴다(도착 시각 등 실시간 정보는 그리지 않음).
 // 글리프 메시 1개(정점 색으로 글자색), 플레이어 220 m 안 쉘터만.
 const DARK = [.09, .11, .15], WHITE = [.97, .97, .95];
@@ -17,6 +17,8 @@ export function createBusBoards({ atlas, line, legendMesh }, scene) {
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const s of J.t[(Math.floor(x / 1000) + i) + ',' + (Math.floor(z / 1000) + j)] || []) {
       const d = (s[0] - x) ** 2 + (s[1] - z) ** 2; if (d < bd) { bd = d; best = s; }
     }
+    // 서울 밖: korea-stops.js가 넘긴 정류장 자리(scene.userData.xs)
+    for (const s of best ? [] : scene.userData.xs || []) { const d = (s.x - x) ** 2 + (s.z - z) ** 2; if (d < bd) { bd = d; best = [s.x, s.z, s.name, s.ref, s.routes]; } }
     return best;
   };
   return {
