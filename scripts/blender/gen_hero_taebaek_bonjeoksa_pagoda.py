@@ -1,4 +1,5 @@
 """Build the restored Bonjeoksa pagoda. Pass --review to check the GLB."""
+from math import atan2, hypot, sin
 from pathlib import Path
 import sys
 
@@ -14,6 +15,9 @@ GLB = ROOT / "public/models/heroes" / f"{ASSET}.glb"
 HEIGHT = 2.97  # KHS reconstruction estimate through the third roof stone.
 BASE = 1.86
 STEP = .023
+# Visual estimates from the installed roof close-up.
+SOCKET_RADIUS = .055
+SOCKET_DEPTH = .075
 # Body base, soffit base, body span, eave span, roof top, roof seat.
 STORIES = (
     (1.22, 1.87, .68, .96, 2.20, .53),
@@ -85,6 +89,19 @@ def build(material):
                      z + .006 * ((i * 11 + index) % 7 - 3) / 3)
                     for i, (x, y, z) in enumerate(rings[ring_index])
                 ]
+        if index == 2:
+            # Thin the perimeter sampling to pay for the socket without raising
+            # the asset budget. Retain the corners, shoulders and face centers.
+            rings = [[point for i, point in enumerate(ring)
+                      if i % 14 not in (5, 6, 8, 9)] for ring in rings]
+            mouth = []
+            floor = []
+            for x, y, z in rings[-1]:
+                radius = SOCKET_RADIUS * (1 + .08 * sin(3 * atan2(y, x)))
+                scale = radius / hypot(x, y)
+                mouth.append((x * scale, y * scale, z))
+                floor.append((x * scale * .87, y * scale * .87, z - SOCKET_DEPTH))
+            rings.extend((mouth, floor))
         stone(f"Roof stone {index + 1}", rings, material, (.87, 1.40, .43)[index])
 
 
@@ -111,7 +128,17 @@ def review():
             z = soffit + (course + .5) * STEP
             assert abs(front(0, z) - corbel_span(body, eave, course) / 2) < .001
     assert abs(front(0, .74) - front(.23, .74) - .024) < .001
-    print("GLB reimport passed: centered ground, height, 12 corbel steps and pedestal relief.")
+    for offset in ((0, 0), (.02, 0), (-.02, 0), (0, .02), (0, -.02)):
+        hit, point, *_ = scene.ray_cast(depsgraph, (*offset, 4), (0, 0, -1))
+        assert hit and abs(point.z - (HEIGHT - SOCKET_DEPTH)) < .001
+    for offset in ((.09, 0), (-.09, 0), (0, .09), (0, -.09)):
+        hit, point, *_ = scene.ray_cast(depsgraph, (*offset, 4), (0, 0, -1))
+        assert hit and abs(point.z - HEIGHT) < .001
+    for direction in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0)):
+        hit, point, *_ = scene.ray_cast(
+            depsgraph, (0, 0, HEIGHT - SOCKET_DEPTH / 2), direction)
+        assert hit and .045 < hypot(point.x, point.y) < .060
+    print("GLB reimport passed: bounds, 12 corbel steps, pedestal relief and recessed socket.")
 
     scene.view_settings.view_transform = "AgX"
     scene.render.engine = "CYCLES"
@@ -135,8 +162,8 @@ def review():
     camera.data.lens = 48
     scene.camera = camera
     for label, location, target in (
-        ("approach", (-.38, -5.7, 1.54), (0, 0, 1.47)),
-        ("soffits", (1.56, -2.70, 1.18), (0, 0, 2.20)),
+        ("socket-revision-approach", (-.38, -5.7, 1.54), (0, 0, 1.47)),
+        ("socket-revision-detail", (.53, -.74, 3.79), (0, 0, 2.87)),
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
