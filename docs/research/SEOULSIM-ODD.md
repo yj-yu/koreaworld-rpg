@@ -189,16 +189,14 @@ an engine population, so the hourly model can run Seoul in, for example, 2045.
 ### 7.8 National population dynamics (17 provinces)
 
 `korea.mjs` runs the same yearly life course for all of Korea at province level (about 400 thousand agents, one per
-about 128 residents). The start population per province is 2024 deaths over the crude death rate; ages come from the
-2024 national decade shares (70+ split into 70 to 79 and 80+ so that the measured band death rates give the measured
-crude rate), rescaled to each province's 0 to 14, 15 to 64 and 65+ shares and tilted inside the working and old age
-groups to the province's measured mean age. Death hazards are the fitted life table times band multipliers (national
+about 128 residents). Age and sex per province come from the December 2024 resident registration by 5 year band
+(KOSIS DT_1B04005N). Death hazards are the fitted life table times band multipliers (national
 2024 rates by ten year band) times the province's age standardized death ratio. Fertility is calibrated per province
 to its 2024 TFR; marriages and divorces to the national 2024 counts (15% of brides marry a man from another province,
-picked with the migration flows). Moves between provinces are household moves: out rates per province from the
-2024 movers, destinations from a doubly constrained gravity model whose distance decay is fitted to the measured
-Seoul to Gyeonggi share (61.3%), with estimated multipliers by head age (young adults toward Seoul, thirties from
-Seoul to Gyeonggi, forties and older toward non metropolitan provinces). Scenarios: 2024 rates held; official
+picked with the migration flows). Moves between provinces are household moves: the move rate follows the measured
+2024 out movers of the province and the head's 5 year age band (KOSIS DT_1B26001_A04), the destination follows the
+measured 2024 province to province matrix (DT_1B26003_A01) fitted by iterative proportional fitting to that band's
+measured in and out movers, and destination weights are fitted in the first year so each province's inflow matches. Scenarios: 2024 rates held; official
 assumptions (each province's TFR ramps to the projection's 2052 value, death hazards fall 1% a year, 96 thousand
 net foreign arrivals a year); the same without arrivals; and no moves between provinces. Validation in
 `docs/research/KOREA-DEMOGRAPHY.md`: first year province births and deaths (not fitted) and the 2022 based provincial
@@ -225,10 +223,9 @@ clustering (sampled), components, age assortativity (Newman 2003), same district
 - Population dynamics: no international migration, no housing supply constraint, no health state or cause of death,
   marriages only between Seoul residents (in migrant couples arrive married), and older singles join children only
   through one co-residence rule; one person households therefore grow faster than in the official projection.
-- National model: province age shapes are tilted broad groups, not single year counts, and moving rates by age do not
-  differ by province, so provinces converge in age: in 2052 the model's 65+ shares span 38 to 43% against 29 to 50%
-  in the projection. The age by province migration matrix (KOSIS) would fix this and is not reachable from the
-  cloud environment used to build it.
+- National model: 2024 migration is held constant (Sejong grows less than projected), households move as a unit with
+  the head's age, and the age by origin by destination table is approximated by fitting the all age matrix to each
+  band's measured totals.
 - Cell capacities are estimated from buildings, not from the business census; calibration factors absorb district
   level errors but not errors inside a district.
 - Living population counts mobile phone users (Korean nationals) and includes visitors from outside Seoul at all

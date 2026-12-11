@@ -3,7 +3,7 @@
 // scenarios, and the game data file (public/data/korea-demography.json).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { runKorea, loadKoreaTargets, nationalAgeShape, gravityOD } from '../research/seoulsim/korea.mjs';
+import { runKorea, loadKoreaTargets, provinceAgeSex, ipf } from '../research/seoulsim/korea.mjs';
 import { loadDemographyTargets, fitLifeTable } from '../research/seoulsim/demography.mjs';
 import { hasAiPunct } from '../scripts/lib/ai-punct.mjs';
 
@@ -13,15 +13,16 @@ for (const k of ['births', 'tfr', 'motherMeanAge']) assert.equal(kt.births2024[k
 for (const k of ['deaths', 'crudePer100k', 'ageStdPer100k']) assert.equal(kt.deaths2024[k].length, PN, k);
 assert.equal(kt.projection2022.pop.length, PN);
 
-// 1. National age shape keeps the measured decade shares and the measured crude death rate
-const life = [fitLifeTable(tg.mortality, 0), fitLifeTable(tg.mortality, 1)], nat = nationalAgeShape(kt, life);
-assert.ok(Math.abs(nat.reduce((a, b) => a + b, 0) - 1) < 1e-6, 'shape sums to 1');
-for (let d = 0; d < 7; d++) { let s = 0; for (let a = d * 10; a < d * 10 + 10; a++) s += nat[a]; assert.ok(Math.abs(s * 100 - kt.ageStructure.national10y[d]) < 1e-6, 'decade ' + d); }
+// 1. Registration age shapes keep the measured totals
+const AS = provinceAgeSex(kt), R = kt.ageStructure.registration2024;
+const tot = AS.reduce((a, [m, f]) => a + m.reduce((x, y) => x + y, 0) + f.reduce((x, y) => x + y, 0), 0);
+assert.ok(Math.abs(tot - (R.nationalMale + R.nationalFemale)) < 1, 'registration total ' + tot);
 
-// 2. Gravity flows are row stochastic, with no self flows
-const dist = kt.centroids.latlon.map(() => kt.centroids.latlon.map(() => 100));
-const od = gravityOD(Array(PN).fill(1), Array(PN).fill(1), dist, 50);
-od.forEach((r, i) => { assert.equal(r[i], 0); assert.ok(Math.abs(r.reduce((a, b) => a + b, 0) - 1) < 1e-9); });
+// 2. IPF meets row and column totals, with no self flows
+const M = kt.migration2024.od.matrix, rows = kt.migration2024.byAge.out.map(r => r[5]), cols = kt.migration2024.byAge.in.map(r => r[5]);
+const F = ipf(M, rows, cols);
+F.forEach((r, i) => { assert.equal(r[i], 0); assert.ok(Math.abs(r.reduce((a, b) => a + b, 0) / rows[i] - 1) < 1e-3, 'row ' + i); });
+for (let j = 0; j < PN; j++) assert.ok(Math.abs(F.reduce((a, r) => a + r[j], 0) / cols[j] - 1) < 1e-3, 'col ' + j);
 
 // 3. Deterministic reruns
 const opt = { seed: 5, agents: 40000, years: 6, scenario: { official: true, international: 96000 } };
@@ -33,7 +34,9 @@ const y0 = a.years[0], sum = v => v.reduce((x, y) => x + y, 0);
 assert.ok(Math.abs(y0.deaths / sum(kt.deaths2024.deaths) - 1) < 0.12, 'deaths ' + y0.deaths);
 assert.ok(Math.abs(y0.births / sum(kt.births2024.births) - 1) < 0.2, 'births ' + y0.births);
 assert.ok(Math.abs(y0.marriages / kt.marriage.marriages - 1) < 0.2, 'marriages ' + y0.marriages);
-assert.ok(Math.abs(a.od[0][8] - kt.migration2024.seoulToGyeonggiShare) < 0.02, 'Seoul to Gyeonggi ' + a.od[0][8]);
+assert.ok(Math.abs(a.od[0][8] - kt.migration2024.seoulToGyeonggiShare) < 0.002, 'Seoul to Gyeonggi ' + a.od[0][8]);
+const sOut = kt.migration2024.byAge.out[0].reduce((x, y) => x + y, 0), sIn = kt.migration2024.byAge.in[0].reduce((x, y) => x + y, 0);
+// (Seoul's net migration is checked on the published 400k agent run below; at 40k agents it is mostly noise)
 const movers = kt.migration2024.annualMovers * kt.migration2024.betweenProvinceShare;
 assert.ok(Math.abs(y0.betweenProvinceMovers / movers - 1) < 0.15, 'movers ' + y0.betweenProvinceMovers);
 assert.ok(y0.share65 > 0.18 && y0.share65 < 0.24, '65+ share ' + y0.share65);
@@ -50,6 +53,9 @@ for (const [k, s] of Object.entries(J.scenarios)) {
 }
 assert.ok(J.scenarios.baseline && J.scenarios.official, 'baseline and official scenarios');
 assert.ok(Array.isArray(J.validation) && J.validation.length >= 10);
+const vr = n => J.validation.find(r => r.name === n);
+assert.ok(Math.abs(vr('서울 시도간 순이동 (첫 해)').sim - (sIn - sOut)) < 15000, 'published Seoul net');
+assert.ok(vr('시도별 사망자 평균 오차 (첫 해)').sim < 0.1 && vr(`시도 65세 이상 비율 평균 오차 2052`).sim < 0.04, 'published province errors');
 assert.ok(!hasAiPunct(JSON.stringify(J)), 'no AI punctuation in game data');
 assert.ok(!hasAiPunct(fs.readFileSync(new URL('../docs/research/KOREA-DEMOGRAPHY.md', import.meta.url), 'utf8')), 'no AI punctuation in the report');
 console.log(`seoulsim-korea ok (${((Date.now() - t0) / 1e3).toFixed(1)} s)`);
