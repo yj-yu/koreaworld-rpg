@@ -628,8 +628,8 @@
   <script>
     // 시정 대시보드(public/gov, 번들 밖 지연 모듈): 게임 객체가 생긴 뒤 조금 늦게 불러온다
     (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('gov/gov.js', document.baseURI).href).catch(e => console.warn('[gov]', e)), 4000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
-    // 사회문제 실험실(public/social, 번들 밖 지연 모듈): 심정지, 폭염, 고립, 소아과 해결책 시뮬레이션
-    (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('social/social.js', document.baseURI).href).catch(e => console.warn('[social]', e)), 5000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    // 사회문제 실험실(public/social, 번들 밖 지연 모듈): 시작 때는 3 KB 시동 모듈만, 본체와 자료는 처음 열 때 받는다
+    (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('social/social-boot.js', document.baseURI).href).catch(e => console.warn('[social]', e)), 5000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
     // 만약에 타임머신(public/whatif, 번들 밖 지연 모듈): 동네에 시설 하나를 더하고 몇 년 뒤 가상 미래 보기
     (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('whatif/whatif.js', document.baseURI).href).catch(e => console.warn('[whatif]', e)), 5500); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
   </script>
