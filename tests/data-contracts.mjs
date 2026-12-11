@@ -76,6 +76,7 @@ const consumers = {
   'phone.json': ['public/phone/phone.js'],
   'news/events.json': ['public/news/news.js'],
   'news/pulse.json': ['public/news/news.js'],
+  'news/korea.json': ['public/news/news.js'],
   'quests-catalog.json': ['public/quests/quests.js'],
   'racing-circuits.json': ['public/racing/racing.js'],
   'racing-meta.json': ['public/racing/racing.js'],

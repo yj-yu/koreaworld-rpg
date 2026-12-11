@@ -55,3 +55,31 @@ const txt = fs.readFileSync('public/data/news/events.json', 'utf8') + fs.readFil
 for (const c of [0x2014, 0x2013, 0xb7]) assert.ok(!txt.includes(String.fromCharCode(c)), 'forbidden punctuation ' + c.toString(16));
 assert.ok(!/대통령|시장 [가-힣]{2,3}|국회의원/.test(fs.readFileSync('public/data/news/events.json', 'utf8')), 'no politicians');
 console.log('news ok:', mon.length, 'events on a weekday,', jams.length, 'sim jams,', acc, 'incidents in 28 days');
+
+// 전국 (public/data/news/korea.json)
+const KR = JSON.parse(fs.readFileSync('public/data/news/korea.json', 'utf8'));
+const kv = s => dayEvents(at(s), J, PU, MK, undefined, KR);
+const atlas = JSON.parse(fs.readFileSync('public/data/korea-atlas.json', 'utf8'));
+assert.equal(KR.reg.length, atlas.regions.length, 'korea.json reg mirrors korea-atlas regions (rerun the copy if atlas changed)');
+assert.equal(Object.keys(KR.sido).length, 17, '17 sido');
+for (const f of KR.fest) assert.ok(KR.sido[f.sd], 'fest sido ' + f.id);
+for (const o of KR.o5) assert.ok(KR.sido[o[1]] && o[4].length === 2 && (o[4][1] - o[4][0] + 10) % 10 === 5, 'five-day market ' + o[0]);
+const jinhae = kv('2027-03-28T12:00');
+assert.ok(jinhae.some(e => e.id.startsWith('fest:jinhae') && e.sd === '경남'), 'jinhae festival');
+assert.ok(kv('2027-01-15T10:00').some(e => e.id.startsWith('fest:hwacheon')), 'hwacheon ice festival');
+assert.ok(kv('2026-11-14T19:00').some(e => e.id.startsWith('fest:busan-fireworks')), 'busan fireworks 2nd Saturday of November');
+const d4 = kv('2026-12-14T10:00'), d9 = kv('2026-12-19T10:00');
+assert.ok(d4.some(e => /모란/.test(e.n)) && d9.some(e => /모란/.test(e.n)) && !kv('2026-12-15T10:00').some(e => /모란/.test(e.n)), 'moran market on 4 and 9');
+assert.ok(kv('2027-02-06T10:00').filter(e => e.hw && /하행/.test(e.n)).length === KR.hw.out.length, 'seollal eve expressway outbound');
+assert.ok(kv('2027-02-08T15:00').some(e => e.hw && /상행/.test(e.n)), 'seollal return expressway');
+assert.ok(kv('2027-07-17T09:00').some(e => /나들이/.test(e.n)), 'summer Saturday leisure jam');
+assert.ok(d4.some(e => /부산 서면/.test(e.n)) && !kv('2026-12-13T10:00').some(e => /부산 서면/.test(e.n)), 'big city weekday jams only');
+let wxN = 0, ty = 0; for (let d = 1; d <= 31; d++) { const L = kv(`2027-07-${String(d).padStart(2, '0')}T12:00`); wxN += L.filter(e => e.reg).length; }
+for (let d = 1; d <= 30; d++) ty += kv(`2027-09-${String(d).padStart(2, '0')}T12:00`).some(e => e.wk === 'typhoon') ? 1 : 0;
+assert.ok(wxN > 20 && wxN < 200, 'july regional alerts ' + wxN);
+assert.ok(ty <= 6, 'typhoon days in September ' + ty);
+assert.ok(!kv('2027-07-10T12:00').some(e => e.reg && e.sd === '서울'), 'Seoul alerts come from live weather only');
+assert.ok(kv('2026-12-14T09:00').filter(e => !e.sd).every(e => e.k === 'hol'), 'only national holidays lack a sido');
+const tk = fs.readFileSync('public/data/news/korea.json', 'utf8');
+for (const c of [0x2014, 0x2013, 0xb7]) assert.ok(!tk.includes(String.fromCharCode(c)), 'korea.json punctuation');
+console.log('korea news ok:', jinhae.length, 'events on 2027-03-28,', wxN, 'regional alerts in July,', ty, 'typhoon days in Sept 2027');

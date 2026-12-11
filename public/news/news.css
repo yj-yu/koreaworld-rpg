@@ -42,3 +42,5 @@ body.mb-touch .nw-here span { display: none; }
 .nw-bars b i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, #f59e0b, #ef4444); }
 .nw-bars b u { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #94a3b8; }
 .nw-bars em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; opacity: .8; }
+.nw-tabs button { font-size: 11px; padding: 6px 0; }
+.nw-n { display: inline-block; min-width: 18px; padding: 1px 6px; border-radius: 9px; background: #dc2626; color: #fff; font-size: 11px; text-align: center; }
