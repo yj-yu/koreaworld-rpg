@@ -1,0 +1,13 @@
+{
+  "id": "goseong-geonbongsa-neungpagyo",
+  "kind": "landmark",
+  "name": "Neungpagyo Bridge at Geonbongsa, Goseong (고성 건봉사 능파교)",
+  "files": ["models/heroes/goseong-geonbongsa-neungpagyo.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.379123, 38.402489],
+  "notes": "Original Blender geometry for the single-span bridge. The Korea Heritage Service reports 14.3 m length, 3 m width and 5.4 m central height (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123213360000). The Academy of Korean Studies describes a 7.8 m opening, 4.5 m height from the footing datum, two footing courses and 29 arch stones (https://encykorea.aks.ac.kr/Article/E0067046). The repair record numbers stones using a different convention (https://portal.nrich.go.kr/kor/inventoryUsrView.do?m_number=723&menuIdx=597). The arch profile, springline, stone joints, 0.64 m deck rise and low curb dimensions are estimates. The 2011 side and 2025 approach photographs support the open barrel, radial wedges, shallow crown and low edge curbs (https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0001555611; https://www.incheontoday.com/news/articleView.html?idxno=301983). The reimported GLB was checked in Blender with two renders and ray probes for the crown, open barrel and 29 wedges. Focused validation passed with 249,872 bytes, 3,508 triangles, one draw call and zero textures. Meters, +Y up, centered on the span with Y=0 at the modeled footing bottom. Local X follows the deck and +Z faces the rendered creek-side elevation. WGS84 uses the provisional KHS designation pin. The exact span center, true deck bearing, bank grades and landing transitions remain unverified. The asset is unplaced. See audit/regional-landmarks/goseong-geonbongsa-neungpagyo.md."
+}
