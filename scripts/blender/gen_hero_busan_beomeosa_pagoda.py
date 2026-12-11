@@ -152,7 +152,7 @@ def carve_panel(stone, half, center, width, bottom, top, depth, side, petals):
 
 def roof(base, span, courses, eave, slope, pads, corner_rise):
     # Figured dimensions are in meters and regularized across the four faces.
-    eave_run, eave_height = eave
+    eave_run, eave_height, lower_edge_inset = eave
     slope_run, slope_height = slope
     first_pad_height, pad_step, second_pad_height = pads
     width = span / 2 - eave_run - sum(run for _, run in courses)
@@ -163,7 +163,8 @@ def roof(base, span, courses, eave, slope, pads, corner_rise):
         profile.append((z, width, 0))
         width += run
         profile.append((z, width, 0))
-    profile[-1] = (z, span / 2, 0)
+    # The measured elevations show the eave face widening toward its top.
+    profile[-1] = (z, span / 2 - lower_edge_inset, 0)
     z += eave_height
     # A curved interpolation joins the measured eave and upper pad. The
     # photograph shows a shallow pitch at the eave and a steeper upper slope.
@@ -233,13 +234,13 @@ def main():
     for width, height, panel, inset, span, courses, eave, slope, pads, corner_rise in [
         (0.804, 0.721, 0.472, 0.015, 1.402,
          ((0.036, 0.049), (0.035, 0.048), (0.034, 0.045), (0.035, 0)),
-         (0.086, 0.060), (0.306, 0.151), (0.025, 0.029, 0.024), 0.055),
+         (0.086, 0.060, 0.018), (0.306, 0.151), (0.025, 0.029, 0.024), 0.055),
         (0.628, 0.239, 0.352, 0.010, 1.187,
          ((0.034, 0.047), (0.030, 0.047), (0.030, 0.044), (0.035, 0)),
-         (0.073, 0.054), (0.246, 0.132), (0.025, 0.018, 0.019), 0.041),
+         (0.073, 0.054, 0.016), (0.246, 0.132), (0.025, 0.018, 0.019), 0.041),
         (0.524, 0.209, 0.282, 0.010, 0.929,
          ((0.025, 0.033), (0.028, 0.033), (0.031, 0.034), (0.034, 0)),
-         (0.053, 0.052), (0.265, 0.139), (0.020, 0.030, 0.017), 0.033),
+         (0.053, 0.052, 0.014), (0.265, 0.139), (0.020, 0.030, 0.017), 0.033),
     ]:
         top = bottom + height
         pilastered_stone("body-stone", bottom, height, width, panel, inset)
