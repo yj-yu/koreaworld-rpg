@@ -1,11 +1,18 @@
 // 사회문제 실험실(public/social, research/seoulsim/social.mjs) 계약, 모형 방향성, 데이터 출처 검사
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { emsSurvival, greedySites, ASSUME, FACTS } from '../public/social/social-model.js';
+import { emsSurvival, greedySites, ASSUME, FACTS, unpackPts } from '../public/social/social-model.js';
 
 const root = new URL('../', import.meta.url);
 const J = p => JSON.parse(readFileSync(new URL(p, root)));
 const D = J('public/data/social/seoul-social.json');
+// 게임용 압축 풀기 (social.js 와 같은 방식)
+D.heat.shelters = unpackPts(D.heat.shelters); D.kids.clinics = unpackPts(D.kids.clinics); D.flood.shelters = unpackPts(D.flood.shelters);
+D.lonely.centres = D.lonely.centres.ref ? D.lonely.centres.i.map(i => D.heat.shelters[i]) : unpackPts(D.lonely.centres);
+assert.ok(D.lonely.centres.every(Boolean), 'senior centre refs resolve');
+// 칸별 요약 (시동 모듈의 near, at 용): 본 자료와 같은 칸, 같은 값
+const CS = J('public/data/social/seoul-social-cells.json');
+assert.equal(CS.cells.length, D.cells.length); assert.deepEqual(CS.f.emsMin, D.ems.cell.arr); assert.deepEqual(CS.f.commuteMin, D.commute.cell.min);
 assert.equal(D.gus.length, 25);
 assert.ok(D.note.includes('모형 추정'), 'note must say these are model estimates');
 const n = D.cells.length; assert.ok(n > 2000, 'Seoul 500 m cells ' + n);
@@ -29,7 +36,7 @@ assert.equal(emsSurvival({ ...base, app: 0.02, awakeDensity: 0 }), emsSurvival(b
 assert.ok(emsSurvival({ ...base, app: 1, awakeDensity: 1 }) <= emsSurvival({ ...base, cpr: 1 }) + 1e-9 || ASSUME.appMaxReach < 1, 'app reach is capped');
 // heat, isolation, kids: coverage counts consistent
 assert.ok(D.heat.base.uncovered <= D.heat.base.vulnerable && D.heat.base.uncoveredNightOpen <= D.heat.base.uncoveredNight);
-assert.ok(D.heat.shelters.filter(s => s[3] === 'hall').length > 2500, 'geocoded senior halls are used');
+assert.ok(D.heat.shelters.filter(s => s[2] === 'hall').length > 2500, 'geocoded senior halls are used');
 for (let i = 1; i < D.heat.banks.length; i++) assert.ok(D.heat.banks[i].cum >= D.heat.banks[i - 1].cum);
 assert.ok(D.heat.banks.at(-1).cum <= D.heat.base.uncovered + 1);
 assert.ok(D.lonely.base.isolated <= D.lonely.base.weak && D.lonely.base.weak <= D.lonely.base.alone);

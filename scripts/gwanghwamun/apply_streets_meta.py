@@ -27,7 +27,7 @@ for k, (name, gu) in NAMES.items():
     m = json.load(open(os.path.join(ROOT, 'build/gwanghwamun', k + '.meta.json')))
     heroes.append({'id': k, 'name': name, 'gu': gu, 'lat': m['anchor']['lat'], 'lon': m['anchor']['lon'], 'h': 9, 'exclusionRadius': 1, 'exclusionPoly': m['excl']})
     ws['landmarkDemY'][k] = m['demY']
-    metas.append({'id': k, 'r': m['r'], 'far': False, 'near': 600, 'glb': f'models/heroes/{k}.glb', 'ry': 0, 'emissiveNight': 1.6, 'coll': m['coll'], **({'streetTrees': m['streetTrees']} if m.get('streetTrees') else {})})
+    metas.append({'id': k, 'r': m['r'], 'far': False, 'near': max(350, min(900, m['r'] + 250)), 'pre': 250, 'ev': 500, 'glb': f'models/heroes/{k}.glb', 'ry': 0, 'emissiveNight': 1.6, 'coll': m['coll'], **({'streetTrees': m['streetTrees']} if m.get('streetTrees') else {})})
 ws['heroLandmarks'] = heroes; lm['meta'] = metas
 open(WS_PATH, 'w').write(json.dumps(ws, ensure_ascii=False, indent=2) + '\n')
 json.dump(lm, open(LM_PATH, 'w'), ensure_ascii=False, separators=(',', ':'))

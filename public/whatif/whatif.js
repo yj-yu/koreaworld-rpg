@@ -2,7 +2,7 @@
 // 지금 서 있는 동네에 생활 시설 하나(마을버스, 국공립 어린이집, 공원, 사랑방, 소아과)를 더하고 몇 년을 빨리 돌려,
 // 시설이 없는 미래와 있는 미래의 거리와 시민 생활을 나란히 보여 준다. 모든 결과는 가상 시뮬레이션이다.
 // 자료: 사회문제 실험실, 인구 동태, 경제, 시민 수용량의 구워진 결과 (모형 public/whatif/whatif-model.js)
-// 열기: Shift+Y, 메뉴 홈의 세계 시뮬레이션, 휴대폰 앱 '만약에'
+// 열기: Shift+Y, 메뉴 홈의 세계 시뮬레이션, 휴대폰 앱 '만약에'. index.html 의 대리 스크립트가 처음 열 때만 이 모듈을 불러온다.
 // API: __game.whatif = { open(kind), close(), run(kind, years, x?, z?), result(), clear() }
 import { buildWorld, simulate, timeline, stories, KINDS, ASSUME, METRIC_INFO, FICTION } from './whatif-model.js';
 import { decodeCapacity } from '../npc/citizen-sim.js';
@@ -206,7 +206,8 @@ export function createWhatIf(G = window.__game) {
     return ui.card('⏳ 만약에 타임머신', ui.m('우리 동네에 시설 하나가 생기면 몇 년 뒤 거리와 이웃은 어떻게 달라질까요?'))
       + KINDS.map((k, i) => ui.btn(`${k.e} ${k.l}`, op(k.id), i ? 'k' : 'g')).join('') + ui.note(FICTION + ' 컴퓨터에서는 Shift+Y 로도 엽니다.');
   } };
-  if (G) { (G.phoneApps ||= []).push(app); if (D.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); }
+  // index.html 의 가벼운 대리 앱이 이미 있으면 그대로 둔다 (모듈은 처음 열 때만 불러온다)
+  if (G && !(G.phoneApps || []).some(a => a.id === 'whatif')) { (G.phoneApps ||= []).push(app); if (D.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); }
 
   const api = {
     open: show, close: hide, get isOpen() { return open; }, load,

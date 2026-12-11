@@ -213,6 +213,9 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   }
 
   const onVis = () => D.hidden && clearVirtualInputs(), onCq = () => qT == null && setEnabled(cq.matches, true), onTop = () => { toggle(); topBtn?.blur(); };
+  // 안전장치: 손가락이 하나도 안 남았는데 조이스틱이나 버튼이 눌린 채면 놓는다 (pointerup을 놓친 기기에서 혼자 걷던 문제)
+  const onTE = e => { if (!e.touches.length && (L.id !== null || vKeys.size)) clearVirtualInputs(); };
+  addEventListener('touchend', onTE, true); addEventListener('touchcancel', onTE, true);
   addEventListener('resize', syncClasses); addEventListener('blur', clearVirtualInputs); D.addEventListener('visibilitychange', onVis);
   cq.addEventListener?.('change', onCq); topBtn?.addEventListener('click', onTop);
   if (forceLow) applyLowSpecSafeguard('query-lowspec', true);
@@ -222,6 +225,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
     update, setEnabled, toggle, setLeftStick, dragLook: applyLookDelta, clearVirtualInputs, applyLowSpecSafeguard, evaluateFpsSample, refreshContextLabels,
     dispose() {
       if (disposed) return; disposed = true; clearVirtualInputs();
+      removeEventListener('touchend', onTE, true); removeEventListener('touchcancel', onTE, true);
       removeEventListener('resize', syncClasses); removeEventListener('blur', clearVirtualInputs); D.removeEventListener('visibilitychange', onVis);
       cq.removeEventListener?.('change', onCq); topBtn?.removeEventListener('click', onTop);
       D.body.classList.remove('mb-touch', 'mb-land', 'mb-port'); rootEl.remove();

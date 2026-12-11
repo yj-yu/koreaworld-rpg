@@ -1,9 +1,12 @@
 import json
+from pathlib import Path
 
 import numpy as np
+import pytest
 
-from nationsim.archetypes import (C, K, ArchetypeBrain, Context, LLMArchetypeBrain, WORKER, N_VARIANTS, BOUNDS,
-                                  weather_for_day)
+from nationsim.archetypes import (C, K, USED, ArchetypeBrain, Context, LLMArchetypeBrain, WORKER, N_VARIANTS, BOUNDS,
+                                  FACTORS, factors_to_row, parse_reply, validate_factors,
+                                  validate_row, weather_for_day)
 
 
 def test_rule_table_shape_bounds_and_context():
@@ -28,19 +31,41 @@ def test_llm_brain_disabled_without_env(monkeypatch, tmp_path):
     assert np.array_equal(b.table(Context(0)), ArchetypeBrain().table(Context(0)))
 
 
+def _factors(**over):
+    d = {"reason": "test", **{k: (1.0 if k.endswith("factor") else 0.0) for k in FACTORS}}
+    d.update(over)
+    return json.dumps(d)
+
+
 def test_llm_brain_cache_and_clamp(tmp_path):
     calls = []
 
     def fake(url, payload, headers):
         calls.append(url)
-        return {"choices": [{"message": {"content": json.dumps({"evening_p": 5.0, "dep_mean_h": 7.0})}}]}
+        assert payload["messages"][0]["role"] == "system"
+        return {"choices": [{"message": {"content": "```json\n" + _factors(evening_factor=50.0, commute_factor=0.0,
+                                                                            outing_factor="x") + "\n```"}}]}
 
+    ctx = Context(2, "rain")
+    rule = ArchetypeBrain().table(ctx)
     b = LLMArchetypeBrain(cache_dir=tmp_path, base_url="http://fake/v1", model="m", transport=fake)
-    t = b.table(Context(2, "rain"))
-    assert len(calls) == K and calls[0] == "http://fake/v1/chat/completions"
-    assert (t[:, C["evening_p"]] == 1.0).all() and (t[:, C["dep_mean_h"]] == 7.0).all()
+    t = b.table(ctx)
+    assert len(calls) == USED and calls[0] == "http://fake/v1/chat/completions"
+    lo, hi = BOUNDS["evening_p"]
+    assert (t[:USED, C["evening_p"]] <= np.minimum(hi, rule[:USED, C["evening_p"]] + 0.35 * (hi - lo)) + 1e-6).all()
+    assert (t[:USED, C["evening_p"]] > rule[:USED, C["evening_p"]]).any()          # moved, inside trust region
+    w = WORKER * N_VARIANTS
+    assert t[w, C["commute_p"]] < rule[w, C["commute_p"]]                          # commute factor 0, trust bound
+    rep = b.report[f"{ctx.key}/worker/standard"]
+    assert rep["clamped"] == ["evening_factor"] and rep["invalid"] == ["outing_factor"]
+    assert np.array_equal(t[USED:], rule[USED:])                                    # spare rows: rule
+    for name, (lo, hi) in BOUNDS.items():
+        assert (t[:, C[name]] >= lo - 1e-6).all() and (t[:, C[name]] <= hi + 1e-6).all()
     b2 = LLMArchetypeBrain(cache_dir=tmp_path, base_url="http://fake/v1", model="m", transport=fake)
-    assert np.array_equal(b2.table(Context(2, "rain")), t) and len(calls) == K  # served from disk cache
+    assert np.array_equal(b2.table(ctx), t) and len(calls) == USED  # served from disk cache
+    ro = LLMArchetypeBrain(cache_path=tmp_path / "llm_cache.json", read_only=True)
+    assert ro.enabled and np.array_equal(ro.table(ctx), t)
+    assert json.loads((tmp_path / "llm_cache.json").read_text())["generated"] is True
 
 
 def test_llm_brain_failure_falls_back(tmp_path):
@@ -50,3 +75,52 @@ def test_llm_brain_failure_falls_back(tmp_path):
     b = LLMArchetypeBrain(cache_dir=tmp_path, base_url="http://fake/v1", transport=broken)
     assert np.array_equal(b.table(Context(1)), ArchetypeBrain().table(Context(1)))
     assert not list(tmp_path.iterdir())
+
+    class Garbage:
+        name = "stub"
+
+        def complete_many(self, batch):
+            return ["no json here", None, '{"dep_mean_h": "early"}'] + ["{}"] * (len(batch) - 3)
+
+    g = LLMArchetypeBrain(cache_dir=tmp_path, backend=Garbage())
+    assert np.array_equal(g.table(Context(6, "snow")), ArchetypeBrain().table(Context(6, "snow")))
+    assert not list(tmp_path.iterdir())
+
+
+def test_parse_and_validate():
+    assert parse_reply('Here: {"a": {"b": 1}, "c": 2} trailing') == {"a": {"b": 1}, "c": 2}
+    assert parse_reply("{broken") is None and parse_reply(None) is None
+    f, rep = validate_factors({"commute_factor": -1, "speed_factor": True, "evening_factor": 2.0})
+    assert f is None and rep["valid"] == 2
+    f, _ = validate_factors(json.loads(_factors(commute_factor=-1)))
+    assert f["commute_factor"] == 0.0
+    assert np.array_equal(factors_to_row(json.loads(_factors()), ArchetypeBrain()._base[3]),
+                          ArchetypeBrain()._base[3].astype(np.float64))
+    rule = ArchetypeBrain().table(Context(0))[0]
+    row, rep = validate_row({**{c: float(rule[C[c]]) for c in C}, "commute_p": float("nan"), "speed_scale": 99.0},
+                            rule)
+    assert row is not None and "speed_scale" in rep["clamped"] and rep["valid"] == len(C) - 1
+    assert row[C["commute_p"]] == rule[C["commute_p"]]
+
+
+def test_example_cache_serves_three_contexts_without_model():
+    path = Path(__file__).resolve().parents[1] / "data" / "llm_archetypes_example.json"
+    if not path.exists():
+        pytest.skip("example cache not generated")
+    data = json.loads(path.read_text())
+    assert data["generated"] is True
+    b = LLMArchetypeBrain(cache_path=path, read_only=True)
+    ctxs = {e["context"] for e in data["entries"].values()}
+    assert len(ctxs) >= 3
+    by_key = {}
+    for e in data["entries"].values():
+        by_key.setdefault(e["context"], 0)
+        by_key[e["context"]] += 1
+    for key in ctxs:
+        parts = key.split("|")
+        ctx = Context(int(parts[0]), parts[1], parts[2], *(parts[3:5] if len(parts) > 3 else ()))
+        t = b.table(ctx)
+        for name, (lo, hi) in BOUNDS.items():
+            assert (t[:, C[name]] >= lo - 1e-6).all() and (t[:, C[name]] <= hi + 1e-6).all()
+        assert by_key[key] >= USED * 0.8
+    assert b.calls == 0
