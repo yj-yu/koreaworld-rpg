@@ -347,3 +347,13 @@ export function rushDensity(h) {
   const t = (((h - 0.5) % 24) + 24) % 24, i = Mfloor(t), f = t - i;
   return (RUSH_SHARE[i] * (1 - f) + RUSH_SHARE[(i + 1) % 24] * f) / RUSH_MAX;
 }
+
+// [BLDG-B] Regional riverside cyclists (public/traffic-ext/cyclists.js + public/traffic-ext/bike-paths.json), both loaded on first use.
+// ctx: { THREE, scene, heightAt, unseen, lowSpec }. update(dt, px, pz, hour, now) until loaded does nothing.
+export function cyclists(ctx) {
+  let C = null;
+  const dataUrl = new URL('./bike-paths.json', import.meta.url).href;
+  const ready = Promise.all([import('./cyclists.js'), fetch(dataUrl).then(r => (r.ok ? r.json() : null))])
+    .then(([m, d]) => { if (d) C = m.createCyclists(d, ctx); return C; }).catch(() => null);
+  return { ready, update: (dt, px, pz, h, now) => C?.update(dt, px, pz, h, now), get stats() { return C?.stats || null; }, get inner() { return C; }, dispose: () => C?.dispose() };
+}
