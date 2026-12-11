@@ -158,9 +158,12 @@ def roof(base, span, courses, eave, slope, pads, corner_rise):
     width = span / 2 - eave_run - sum(run for _, run in courses)
     z = base
     profile = [(z, width, 0)]
+    # The survey section (p. 118) shows the underside course faces
+    # widening toward their tops. Regularize the visible taper to 10 mm.
+    course_flare = 0.010
     for height, run in courses:
         z += height
-        profile.append((z, width, 0))
+        profile.append((z, width + course_flare, 0))
         width += run
         profile.append((z, width, 0))
     # The measured elevations show the eave face widening toward its top.
