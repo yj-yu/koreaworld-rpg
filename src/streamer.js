@@ -658,6 +658,31 @@ export class ChunkCollider {
     }
     lists.length = 0; this._h.b = hit ? hit.b : null; return hit;
   }
+  // 땅 높이 막힘 검사(소품 자리 고르기): push(p, r)가 무언가를 밀었을지만 답한다. 첫 겹침에서 바로 끝내고 p를 옮기지 않는다
+  // (push는 첫 바퀴에서 겹침이 없으면 끝나고, 있으면 그 자리에서 hit이 정해지므로 답이 같다. 버스 정류장,가로등 배치 시간의 대부분이었다)
+  hits(p, r) {
+    const tx = Mf(p.x / CHUNK_SIZE), tz = Mf(p.z / CHUNK_SIZE), lists = this._l;
+    lists.push(this.extra); if (this.propObstacles) lists.push(this.propObstacles);
+    const k0 = lists.length;
+    n3((dx, dz) => {
+      const nk = cKey(tx + dx, tz + dz);
+      let l = this._gn.get(nk);
+      if (!l) { const raw = this._n.get(nk); if (raw) this._gn.set(nk, l = raw.filter(b => b.bx === undefined)); }
+      if (l) lists.push(l);
+    });
+    let hit = false;
+    out: for (let li = 0; li < lists.length; li++) for (const b0 of li && li < k0 ? lists[li] : this._bc(lists[li], p, r)) {
+      if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || b0.ledge || b0.bx !== undefined && (b0.rt ?? b0.top - 3) > -Infinity) continue;
+      for (const b of quadsOf(b0)) {
+        const P = b.pts, n = P.length / 2;
+        if (pointInPoly(p.x, p.z, P)) { hit = true; break out; }
+        let best = Infinity;
+        for (let i = 0, j = n - 1; i < n; j = i++) { segProj(p.x, p.z, P[i * 2], P[i * 2 + 1], P[j * 2], P[j * 2 + 1]); if (_sp[3] < best) best = _sp[3]; }
+        if (Msq(best) < r) { hit = true; break out; }
+      }
+    }
+    lists.length = 0; return hit;
+  }
   roofAt(x, z, y, step = .6) {
     const tx = Mf(x / CHUNK_SIZE), tz = Mf(z / CHUNK_SIZE), q0 = { x, z }; let best = -Infinity; this.lastRoof = null;
     n3((dx, dz) => {

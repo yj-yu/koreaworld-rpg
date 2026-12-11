@@ -32,8 +32,11 @@ export function createStreetlightPlacementScratch() {
   return { grid: new Map(), buckets: [], segments: [], fixtures: [], lamps: [] };
 }
 
-export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverAt, isBlocked, requireSidewalk = false },
+// 생성기 판: 후보 자리 16개마다 멈춘다(yield). 가로등 모듈이 여러 프레임에 나눠 돌린다. 결과는 한 번에 돌린 것과 같다
+export function placeStreetlights(o, scratch) { const g = placeStreetlightsSteps(o, scratch); let r; while (!(r = g.next()).done); return r.value; }
+export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, coverAt, isBlocked, requireSidewalk = false },
   { grid, buckets, segments, fixtures, lamps } = createStreetlightPlacementScratch()) {
+  let work = 0;
   grid.clear();
   let bucketCount = 0, segmentCount = 0, lampCount = 0;
   const reach = R + 60;
@@ -86,6 +89,7 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
         left--;
         const px = ax + tx * (next - s), pz = az + tz * (next - s);
         if ((px - cx) ** 2 + (pz - cz) ** 2 > R * R) continue;
+        if (!(++work & 15)) yield;
         if (!lit && needSw(c, w, sidewalkRuns) && !hasSidewalkAt(px, pz, sidewalkRuns ?? [])) continue;
         const firstSide = lit?.side || (c === 1 || (Mround(next / sp) & 1) ? 1 : -1);
         for (let si = 0; si < (c === 1 && !lit?.side ? 2 : 1); si++) {
@@ -119,6 +123,7 @@ export function placeStreetlights({ roads, cx, cz, R, maxCount, heightAt, coverA
       for (let t = 2; t < L && lampCount < maxCount; t += 4) {
         const px = ax + tx * t, pz = az + tz * t;
         if ((px - cx) ** 2 + (pz - cz) ** 2 > R * R) continue;
+        if (!(++work & 15)) yield;
         if (c && needSw(c, w, sidewalkRuns) && !hasSidewalkAt(px, pz, sidewalkRuns ?? [])) continue;
         for (const side of c === 3 ? [1] : [1, -1]) {
           const rx = tz * side, rz = -tx * side, x = px - rx * off, z = pz - rz * off;

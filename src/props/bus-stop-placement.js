@@ -31,7 +31,9 @@ export function stopAnchors(graph) {
   return out;
 }
 
-export function placeBusStops({ anchors, roads, cx, cz, R, heightAt, coverAt, isBlocked, avoid = [], stats = null }) {
+// 생성기 판: 정류장 닻 하나, 밀어 보는 자리 하나마다 멈춘다(yield). 버스 정류장 모듈이 여러 프레임에 나눠 돌린다. 결과는 한 번에 돌린 것과 같다
+export function placeBusStops(o) { const g = placeBusStopsSteps(o); let r; while (!(r = g.next()).done); return r.value; }
+export function* placeBusStopsSteps({ anchors, roads, cx, cz, R, heightAt, coverAt, isBlocked, avoid = [], stats = null }) {
   const localAnchors = anchors.filter(a => (a.x - cx) ** 2 + (a.z - cz) ** 2 <= R * R);
   if (!localAnchors.length) return [];
   const grid = new Map(), reach = R + 60, near = Array.from(roads).filter(r => r.c <= 7);
@@ -68,6 +70,7 @@ export function placeBusStops({ anchors, roads, cx, cz, R, heightAt, coverAt, is
   const AG = new Map(), AC = 64;
   arterials.forEach((r, ri) => { for (let i = 1; i < r.pts.length; i++) { const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i]; for (let gi = Mfloor(Mmin(ax, bx) / AC); gi <= Mfloor(Mmax(ax, bx) / AC); gi++) for (let gj = Mfloor(Mmin(az, bz) / AC); gj <= Mfloor(Mmax(az, bz) / AC); gj++) { const k = key(gi, gj), b = AG.get(k), v = ri * 65536 + i; if (b) b.push(v); else AG.set(k, [v]); } } });
   for (const a of localAnchors) {
+    yield;
     let road = null, best = Infinity, fx = 0, fz = 0, ux = 0, uz = 0;
     const segs = new Set();
     for (let gi = Mfloor((a.x - 48) / AC); gi <= Mfloor((a.x + 48) / AC); gi++) for (let gj = Mfloor((a.z - 48) / AC); gj <= Mfloor((a.z + 48) / AC); gj++) for (const v of AG.get(key(gi, gj)) || []) segs.add(v);
@@ -90,6 +93,7 @@ export function placeBusStops({ anchors, roads, cx, cz, R, heightAt, coverAt, is
     let done = false;
     for (const side of [1, -1]) for (const ds of SLIDE) {
       if (done) break;
+      yield;
       ux = tx0 * side; uz = tz0 * side;
       const nx = -uz, nz = ux, x = fx + ux * ds + nx * off, z = fz + uz * ds + nz * off;
       let why;

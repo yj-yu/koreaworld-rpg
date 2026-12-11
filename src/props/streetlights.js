@@ -3,7 +3,7 @@ import * as THREE from '../three-ns.js';
 import { pointInPoly } from '../streamer.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { createStreetlightPlacementScratch, placeStreetlights } from './streetlight-placement.js';
+import { createStreetlightPlacementScratch, placeStreetlights, placeStreetlightsSteps } from './streetlight-placement.js';
 import { warmHidden } from '../zero-hitch.js';
 
 export { placeStreetlights };
@@ -62,7 +62,7 @@ export function createPropBlocker({ manifest, streamer, coll }) {
     if (!streamer.hasTerrainAt(x, z) || lms.some(l => inHeroLandmarkExclusion(l, x, z, c)) ||
         (!lit && camps.some(([p, a, b, c, d]) => x >= a && x <= b && z >= c && z <= d && pointInPoly(x, z, p))) || gates.some(g => Mabs(x - g.x) < 14 && Mabs(z - g.z) < 6)) return true;
     probe.x = x; probe.z = z;
-    return !!coll.push(probe, Mmax(0.45, c));
+    return coll.hits ? coll.hits(probe, Mmax(0.45, c)) : !!coll.push(probe, Mmax(0.45, c));
   };
 }
 
@@ -137,12 +137,25 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   };
   scene.add(poles, pools);
 
-  const matrix = new THREE.Matrix4(), placementScratch = createStreetlightPlacementScratch();
+  // 작업 공간 둘을 번갈아 쓴다: 계산이 여러 프레임에 걸치는 동안 지금 세운 등(placedLamps, 같은 등 객체)을 건드리지 않게
+  const matrix = new THREE.Matrix4(), scratches = [createStreetlightPlacementScratch(), createStreetlightPlacementScratch()];
+  let scrI = 0, job = null;
   const isBlocked = createPropBlocker({ manifest, streamer, coll }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
   let bx, bz, lastCommit, lastLit, sinceRebuild = Infinity, disposed = false, radius = 0, placedLamps = [], version = 0;
 
-  function rebuild(x, z) {
-    const lamps = placeStreetlights({ roads: [...streamer.roadWaysAround(x, z, radius + 60), ...(zones?.litRoads?.() ?? [])], cx: x, cz: z, R: radius, maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true }, placementScratch);
+  // 다시 놓기는 여러 프레임(프레임당 3 ms)에 나눠 계산하고 다 되면 한 프레임에 바꿔 단다(차 속도로 달리면 0.5 초마다 40 ms쯤 멈췄다).
+  // requestAnimationFrame이 없거나(node 시험) 처음이면 바로 끝낸다
+  function rebuild(x, z, sync) {
+    scrI ^= 1;
+    job = { x, z, g: placeStreetlightsSteps({ roads: [...streamer.roadWaysAround(x, z, radius + 60), ...(zones?.litRoads?.() ?? [])], cx: x, cz: z, R: radius, maxCount, heightAt, coverAt, isBlocked, requireSidewalk: true }, scratches[scrI]) };
+    stepJob(sync ? Infinity : 3);
+  }
+  function stepJob(ms) {
+    const t0 = performance.now(); let r;
+    while (!(r = job.g.next()).done) if (performance.now() - t0 > ms) return;
+    const { x, z } = job; job = null; apply(r.value, x, z);
+  }
+  function apply(lamps, x, z) {
     let poolCount = 0, poleCount = 0, teeCount = 0;
     lamps.forEach(p => {
       matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z);
@@ -167,8 +180,9 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     if (disposed || !p) return;
     const nextRadius = isLowSpec() ? 280 : 420, commit = streamer.committedCount;
     sinceRebuild += dt;
-    if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Mhypot(p.x - bx, p.z - bz) < 110) || (commit !== lastCommit && sinceRebuild >= 0.5) || zones?.litVersion !== lastLit)) {
-      lastCommit = commit; lastLit = zones?.litVersion; sinceRebuild = 0; radius = nextRadius; rebuild(p.x, p.z);
+    if (job) stepJob(3);
+    else if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Mhypot(p.x - bx, p.z - bz) < 110) || (commit !== lastCommit && sinceRebuild >= 0.5) || zones?.litVersion !== lastLit)) {
+      lastCommit = commit; lastLit = zones?.litVersion; sinceRebuild = 0; radius = nextRadius; rebuild(p.x, p.z, typeof requestAnimationFrame === 'undefined' || bx === undefined);
     }
     stepTodGlow(uGlow, tod, dt);
     poles.visible = poles.count > 0;
@@ -185,7 +199,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     get version() { return version; },
     dispose() {
       if (disposed) return;
-      disposed = true; scene.remove(poles, pools, alPools); alPools.dispose(); alGeo.dispose();
+      disposed = true; job = null; scene.remove(poles, pools, alPools); alPools.dispose(); alGeo.dispose();
       if (tees) { scene.remove(tees); tees.dispose(); teeGeo.dispose(); }
       for (const o of [poles, pools, geo, poolGeo, mat, poolMat]) o.dispose();
       poles.count = pools.count = 0; poles.visible = pools.visible = false;
