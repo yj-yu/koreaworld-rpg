@@ -5688,5 +5688,16 @@
 "🚄 철도 여행자 도장: {0} ({1}/{2}) +{3} XP": "🚄 Rail traveller stamp: {0} ({1}/{2}) +{3} XP",
 "🚆 {0} 모든 역 도장! +{1} XP": "🚆 Every stop on the {0} stamped! +{1} XP",
 "가장 가까운 미발견: {0} {1}": "Nearest unfound: {0} {1}",
-"🍜 맛 지도 {0}/{1}": "🍜 Food map {0}/{1}"
+"🍜 맛 지도 {0}/{1}": "🍜 Food map {0}/{1}",
+"{0} 사진 명소 ({1}/{2})": "{0} Photo spots ({1}/{2})",
+"✅ 사진 도장 {0}/{1}": "✅ Photo stamp {0}/{1}",
+"명소에서 F2 사진 모드로 둘러보면 도장": "Look around a spot in photo mode (F2) to get its stamp",
+"사진 명소": "Photo spot",
+"영도 전망대": "Yeongdo Observatory",
+"이기대": "Igidae",
+"태화강전망대": "Taehwagang Observatory",
+"🏆 사진 명소 {0}곳 모두 찍음! +{1} XP, {2}원": "🏆 All {0} photo spots shot! +{1} XP, {2} won",
+"📸 다음 명소로": "📸 Next spot",
+"📸 사진 도장: {0} ({1}/{2}) +{3} XP": "📸 Photo stamp: {0} ({1}/{2}) +{3} XP",
+"📸 사진 명소 {0}: F2 사진 모드로 둘러보면 사진 도장": "📸 Photo spot {0}: look around in photo mode (F2) for a photo stamp"
 }
