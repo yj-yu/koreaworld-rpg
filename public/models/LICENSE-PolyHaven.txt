@@ -1,0 +1,10 @@
+wall-ac-unit-polyhaven.glb is derived from "exterior_aircon_unit" by Monsta3D,
+published by Poly Haven: https://polyhaven.com/a/exterior_aircon_unit
+
+License: CC0 1.0 Universal (public domain dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+Poly Haven license page: https://polyhaven.com/license
+("Our assets are all licensed as CC0". Attribution is not required.)
+
+Changes: grille removed, decimated to 299 triangles, albedo baked to vertex colours,
+recoloured toward off-white. Conversion record: contributions/assets/wall-ac-unit-polyhaven.json
