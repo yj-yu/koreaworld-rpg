@@ -171,20 +171,27 @@ def roof(base, span, courses, eave, slope, pads, corner_rise):
     z += eave_height
     # A curved interpolation joins the measured eave and upper pad. The
     # photograph shows a shallow pitch at the eave and a steeper upper slope.
-    for t in (0, 0.25, 0.50, 0.75, 1):
+    for t in (0, 0.25, 0.50, 0.75):
         rise_fraction = t ** 1.65
         profile.append((z + slope_height * rise_fraction,
                         span / 2 - slope_run * t,
                         corner_rise * (1 - rise_fraction)))
     pad_half = span / 2 - slope_run
-    z += slope_height + first_pad_height
-    profile.extend([
-        (z, pad_half, 0),
-        (z, pad_half - pad_step, 0),
-        (z + second_pad_height, pad_half - pad_step, 0),
-    ])
+    z += slope_height
+    # The measured section (p. 118) shows softened upper edges on both
+    # pads. Regularize each shoulder to a 5 mm radius in two segments.
+    radius = 0.005
+    diagonal_offset = radius * (1 - cos(pi / 4))
+    for height, half in ((first_pad_height, pad_half), (second_pad_height, pad_half - pad_step)):
+        profile.extend([
+            (z, half, 0),
+            (z + height - radius, half, 0),
+            (z + height - diagonal_offset, half - diagonal_offset, 0),
+            (z + height, half - radius, 0),
+        ])
+        z += height
     square_stone("roof-stone", profile)
-    return z + second_pad_height
+    return z
 
 
 def main():
@@ -210,8 +217,13 @@ def main():
     # Use representative drainage runs from survey table 3. The short
     # shoulders between the slope and the bearing pad are regularized.
     # The lower pad flares into the shoulder in the section on p. 118.
+    # Leave a shallow outer rim before the drainage pitch starts (p. 118).
+    lower_drainage = [
+        (0.369 + 0.019 * fraction ** 2, 1.108 - 0.329 * fraction, 0)
+        for fraction in (0, 0.25, 0.50, 0.75, 1)
+    ]
     square_stone("lower-cap", [(0.233, 1.144, 0), (0.250, 1.158, 0),
-                              (0.369, 1.158, 0), (0.388, 0.829, 0),
+                              (0.369, 1.158, 0), *lower_drainage,
                               (0.388, 0.770, 0), (0.393, 0.761, 0),
                               (0.402, 0.755, 0), (0.414, 0.752, 0),
                               (0.429, 0.752, 0)],
@@ -229,15 +241,19 @@ def main():
     # survey elevations, measured left of center as viewed from outside.
     # The first-story bearing pad widens toward its foot in the west
     # elevation and section (pp. 115, 118). The 14 mm flare is estimated.
-    # The section on p. 118 shows a shallow outer drainage face turning
-    # upward near the bearing pad. Keep the measured run and rise.
+    # The section on p. 118 shows a shallow outer margin and a drainage
+    # face rising directly into the bearing pad. Allocate the spare 35 mm
+    # to the outer margin so the representative run reaches the pad foot.
     drainage_profile = [
-        (1.360 + 0.022 * fraction ** 2.6, 0.819 - 0.344 * fraction, 0)
+        (1.360 + 0.022 * fraction ** 2.6, 0.784 - 0.344 * fraction, 0)
         for fraction in (0, 0.25, 0.50, 0.75, 0.875, 1)
     ]
-    square_stone("upper-cap", [(1.185, 0.754, 0), (1.266, 0.765, 0),
-                              (1.266, 0.819, 0), *drainage_profile,
-                              (1.382, 0.440, 0), (1.430, 0.426, 0)],
+    # Approximate the rounded underside shoulder in the section on p. 118.
+    # The underside rises toward the lower edge of the projecting eave.
+    square_stone("upper-cap", [(1.185, 0.754, 0), (1.247, 0.761, 0),
+                              (1.254, 0.764, 0), (1.258, 0.771, 0),
+                              (1.266, 0.819, 0), (1.360, 0.819, 0),
+                              *drainage_profile, (1.430, 0.426, 0)],
                  joints=((-0.009,), (), (-0.042,), ()))
 
     # Body sizes and roof profiles from NRICH 2018, pp. 97-99.
