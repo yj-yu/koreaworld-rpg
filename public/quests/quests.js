@@ -189,6 +189,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (tok !== cityTok || tab !== CTAB || !open) return;
         const sm = cd.summary();
         addCard(sm.cities > 0, `🧭 도착 도장 ${sm.cities}/${sm.total}, 완성 ${sm.complete}`, '서울 밖 도시에 들어서면 이름 배너와 첫 도착 도장, 도시 안 명소,역 근처(200~350m)에 가면 발견 도장. / 검색으로 해운대, 경주 첨성대 등', []);
+        // 광역시 맛 지도(시장,먹거리 골목) 카드: 도시 카드보다 먼저, 모듈이 옛 판이면 없음
+        for (const c of cd.foodCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.here ? [['🧭 다음 발견 표시', () => { toggle(false); cd.mark(P.x, P.z); }]] : [[QB.go, () => { toggle(false); c.go(); }]], `<small>${c.blurb}</small>`);
         for (const c of cd.cards(P.x, P.z)) addCard(c.got, c.title, c.desc, c.here ? [['🧭 다음 발견 표시', () => { toggle(false); cd.mark(P.x, P.z); }]] : [[QB.go, () => { toggle(false); c.go(); }]]);
       }).catch(() => {});
     } else if (tab === QI[13]) {
