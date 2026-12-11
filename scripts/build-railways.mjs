@@ -220,7 +220,9 @@ for (const pl of J.platforms || []) {
   inc('platform');
 }
 const sortObj = o => Object.fromEntries(Object.keys(o).sort().map(k => [k, o[k]]));
-const out = JSON.stringify({ src: 'OSM via Overture ' + J.release + ' (ODbL); viaduct heights, mast est=1 estimated', t: sortObj(T), m: sortObj(M), p: sortObj(PL) });
+// k: 서울 밖 전국 타일 목록(build-korea-railways.mjs가 채움), 그대로 둔다
+const prevK = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')).k : undefined;
+const out = JSON.stringify({ src: 'OSM via Overture ' + J.release + ' (ODbL); viaduct heights, mast est=1 estimated', t: sortObj(T), m: sortObj(M), p: sortObj(PL), ...(prevK ? { k: prevK } : {}) });
 let len = 0; for (const p of tracks) len += p[p.length - 1].d - p[0].d;
 if (process.argv.includes('--stats') || true) console.log('[railways]', JSON.stringify(st), `조각 ${tracks.length}, 길이 ${(len / 1000).toFixed(1)} km, 고가 점 ${tracks.flat().filter(s => s.st === 1).length}`);
 if (process.argv.includes('--check')) {
