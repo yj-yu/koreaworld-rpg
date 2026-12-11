@@ -2,6 +2,7 @@
 // 메인은 만들어진 인구(타입 배열과 색인)를 받아 쓰기만 하므로 화면이 멈추지 않는다.
 //   { t: 'seoul', buf, count }                 -> { t: 'seoul', P }
 //   { t: 'region', k, cx, cz, RW, O }          -> { t: 'region', k, P | null, nat }
+//   { t: 'ps', i }                             -> { t: 'ps', i, rows | null } (전국 페르소나 조각 하나)
 import { createPopulation, decodeCapacity } from './citizen-sim.js';
 import { buildKR, decodeKCap, tilesFor, regionPopulation } from './region-pop.js';
 
@@ -20,11 +21,12 @@ const tile = async k => {
 
 self.onmessage = async ({ data: m }) => {
   try {
+    if (m.t === 'ps') { const r = await fetch(new URL(`../korea/ps/${m.i}.json`, import.meta.url)); self.postMessage({ t: 'ps', i: m.i, rows: r.ok ? await r.json() : null }); return; } // 전국 페르소나 조각 (npc-sim personaFor)
     if (m.t === 'seoul') { PS = createPopulation(decodeCapacity(m.buf), { count: m.count, seed: 2026 }); self.postMessage({ t: 'seoul', P: PS }); return; }
     if (m.t === 'region') {
       await loadKR(); const keys = tilesFor(KR, m.cx, m.cz, m.RW); await Promise.all(keys.map(tile));
       const O = m.O, P = regionPopulation(KR, m.cx, m.cz, { RW: m.RW, toLL: (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx], skip: (x, z) => !!PS?.idx.has(x + ',' + z), tile: k => kc.get(k) });
       self.postMessage({ t: 'region', k: m.k, P, nat: natSent ? null : KR.nat }); natSent = true;
     }
-  } catch { self.postMessage({ t: m.t, k: m.k, P: null }); }
+  } catch { self.postMessage({ t: m.t, k: m.k, i: m.i, P: null, rows: null }); }
 };
