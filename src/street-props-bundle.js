@@ -41,7 +41,8 @@ import { createSidewalkBoards } from './sidewalk-boards.js'; //
 import { createAptNumbers } from './apt-numbers.js'; //
 
 const ALL = [['streetPoles', o => both(createStreetPoles(o), ext(o, 'rural-stops.js'))], ['projSigns', createProjectingSigns], ['wallUnits', walls], ['rooftopProps', roofs],
-  ['civicProps', o => both(createCivicProps(o), both(ext(o, 'church-lights.js'), both(ext(o, 'school-yards.js'), ext(o, 'civic-sites.js'))))], ['alleyPots', createAlleyPots], ['boards', fronts], ['aptNumbers', o => both(createAptNumbers(o), ext(o, 'apt-blocks.js'))]];
+  ['civicProps', o => both(createCivicProps(o), both(ext(o, 'church-lights.js'), both(ext(o, 'school-yards.js'), ext(o, 'civic-sites.js'))))], ['alleyPots', createAlleyPots], ['boards', fronts], ['aptNumbers', o => both(createAptNumbers(o), both(ext(o, 'apt-blocks.js'), ext(o, 'apt-grounds.js')))]];
 // streetPoles.life = 지방 마을 버스정류장 작은 쉘터,표지 기둥(public/props/rural-stops.js, scene.userData.xs의 v = 1 정류장). items는 가로등 기둥 층 그대로(가로등 getPoles)
+// aptNumbers.life = 지방 판상 아파트 계단실,물탱크실(apt-blocks.js), .life.life = 단지 주차 칸,놀이터,경비실(public/props/apt-grounds.js)
 // o = { scene, manifest, heightAt, streamer, coll, isLowSpec } (모듈마다 필요한 것만 씀), game = window.__game(이름별 속성으로 붙임)
 export const createAllStreetProps = (o, game) => ALL.map(([k, f]) => game[k] = f(o));
