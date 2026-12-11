@@ -20,7 +20,7 @@ import hashlib
 import json
 import os
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import numpy as np
@@ -71,6 +71,9 @@ _BASE = {
 VARIANT_MIX = np.array([0.40, 0.12, 0.10, 0.10, 0.10, 0.08, 0.05, 0.05])
 # Weekend commute probability factor per role.
 _WEEKEND_COMMUTE = {WORKER: 0.12, STUDENT: 0.05, CHILD: 0.0, RETIREE: 0.0, HOMEMAKER: 0.0, SELF_EMPLOYED: 0.7}
+# School vacation commute factor (children and students). ASSUMED: after school care, hagwon and university
+# vacations keep part of the trips.
+_VACATION_COMMUTE = {STUDENT: 0.4, CHILD: 0.15}
 
 
 def _variant(row: dict, v: int) -> dict:
@@ -99,11 +102,36 @@ class Context:
     event: str = ""           # "" | holiday | festival | ...
     event_name: str = ""      # optional, for the LLM prompt (for example "Busan International Fireworks Festival")
     region: str = ""          # optional region the event happens in (the table then applies to that region)
+    # further events of the same day, sorted ((event, event_name, region), ...); empty for a day with one event
+    # (for example a national holiday plus a regional festival: event="holiday", extra=(("festival", name, "부산"),))
+    extra: tuple = ()
 
     @property
     def key(self) -> str:
         k = f"{self.weekday}|{self.weather}|{self.event}"
-        return k + f"|{self.event_name}|{self.region}" if (self.event_name or self.region) else k
+        k = k + f"|{self.event_name}|{self.region}" if (self.event_name or self.region) else k
+        # contexts with a single event keep their old keys (LLM cache entries stay valid)
+        return k + "|+" + "+".join("/".join(e) for e in self.extra) if self.extra else k
+
+    @property
+    def kinds(self) -> frozenset:
+        """Every event kind of the day (primary event and extras), for deterministic merging into the table."""
+        return frozenset([self.event] + [e[0] for e in self.extra]) - {""}
+
+    def with_events(self, events, region: str = "") -> "Context":
+        """Context with events (pairs (event, event_name)) added: the first becomes the primary event when there is
+        none yet, the others go to extra (sorted, duplicates dropped). Deterministic and order independent for the
+        extras."""
+        items = [(str(e), str(n or ""), region) for e, n in events if e or n]
+        if not items:
+            return self
+        ctx = self
+        if not ctx.event:
+            e, n, r = items.pop(0)
+            ctx = replace(ctx, event=e, event_name=n, region=r or ctx.region)
+        prim = (ctx.event, ctx.event_name, ctx.region)
+        extra = tuple(sorted({x for x in list(ctx.extra) + items if x != prim}))
+        return replace(ctx, extra=extra)
 
 
 def clamp_row(row: np.ndarray) -> np.ndarray:
@@ -138,7 +166,8 @@ class ArchetypeBrain:
     def rule_row(self, a: int, ctx: Context) -> np.ndarray:
         r = self._base[a].astype(np.float64).copy()
         role = role_of_archetype(a)
-        weekend = ctx.weekday >= 5 or ctx.event == "holiday"
+        kinds = ctx.kinds  # merged events: each kind applies once, in this fixed order
+        weekend = ctx.weekday >= 5 or "holiday" in kinds
         if weekend:
             r[C["commute_p"]] *= _WEEKEND_COMMUTE.get(role, 0.0)
             r[C["outing_p"]] = min(1.0, r[C["outing_p"]] + 0.25)
@@ -154,10 +183,14 @@ class ArchetypeBrain:
         r[C["lunch_out_p"]] *= 1.0 - 0.5 * damp
         if ctx.weather in ("rain", "snow"):
             r[C["speed_scale"]] *= 0.9
-        if ctx.event == "festival":
+        if "festival" in kinds:
             r[C["evening_p"]] = min(1.0, r[C["evening_p"]] + 0.2)
             r[C["evening_dur_h"]] *= 1.3
             r[C["leisure_radius_m"]] *= 2.0
+        if "vacation" in kinds and role in _VACATION_COMMUTE:  # school vacation (ASSUMED: care, hagwon remain)
+            r[C["commute_p"]] *= _VACATION_COMMUTE[role]
+            r[C["outing_p"]] = min(1.0, r[C["outing_p"]] + 0.15)
+            r[C["outing_dur_h"]] *= 1.3
         return clamp_row(r)
 
     def table(self, ctx: Context) -> np.ndarray:
@@ -208,6 +241,8 @@ def describe_context(ctx: Context) -> dict:
     if ctx.event:
         ev = ctx.event_name or ctx.event
         d["event"] = ev + (f", in {ctx.region}; the parameters apply to residents of {ctx.region}" if ctx.region else "")
+    if ctx.extra:
+        d["also"] = [(n or e) + (f", in {r}" if r else "") for e, n, r in ctx.extra]
     return d
 
 
@@ -235,7 +270,7 @@ def build_messages(a: int, ctx: Context, ref: np.ndarray) -> list[dict]:
     base = {c: round(float(ref[C[c]]), 2) for c in ("dep_mean_h", "end_mean_h", "commute_p", "lunch_out_p",
                                                      "outing_p", "outing_start_h", "evening_p", "evening_start_h")}
     ctxd = describe_context(ctx)
-    ctxd["note"] = DAY_NOTE[ctx.weekday >= 5 or ctx.event == "holiday"]
+    ctxd["note"] = DAY_NOTE[ctx.weekday >= 5 or "holiday" in ctx.kinds]
     user = {
         "person": f"{ROLE_TEXT[role]}; {VARIANT_TEXT[variant]}",
         "context": ctxd,

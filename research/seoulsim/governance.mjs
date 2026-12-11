@@ -240,9 +240,9 @@ adding money, so it trades the best served districts against the worst served on
 ## Limits
 
 No mode choice inside the engine (fares act through an elasticity), no land prices or rents, facility capacity is
-counted rather than staffed, and the tax lever does not change behaviour. Other threads add the economy, population
+counted rather than staffed, and the tax lever does not change behaviour. Separate layers add the economy, population
 change and news; this layer reads only the simulated population and the open facility data.
 `;
-fs.writeFileSync(OUT_MD, md);
+fs.writeFileSync(OUT_MD, md + '\n## References\n\nLiterature and official sources for this layer: [REFERENCES.md](REFERENCES.md). Audit of 2026-12-11: [AUDIT-2026-12.md](AUDIT-2026-12.md).\n');
 console.log(`wrote ${path.relative(ROOT, OUT_JSON)} (${(fs.statSync(OUT_JSON).size / 1024).toFixed(1)} KB) and ${path.relative(ROOT, OUT_MD)} in ${((Date.now() - t0) / 1e3).toFixed(0)} s`);
 console.log('baseline city', base0.city);

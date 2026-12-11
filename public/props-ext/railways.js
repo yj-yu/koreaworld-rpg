@@ -116,6 +116,8 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
       if (p[0][3] != 1) newProbes.push([p[0][0], p[0][1], gnd(p[0][0], p[0][1], 0)]);
       let lastPier = -99;
       for (let i = 0; i + 1 < S.length; i++) {
+        // 긴 조각(서울 밖은 최대 3 km)도 32 칸마다 시간을 보고 넘치면 다음 프레임으로
+        if (!(i & 31) && performance.now() - sliceT > 3) yield;
         const a = S[i], b = S[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, nx = dz / L, nz = -dx / L;
         const O = (s, o, dy) => [s[0] + nx * o, s[2] + dy, s[1] + nz * o];
         const road = a[3] == 2 && b[3] == 2, br = a[3] == 1 || b[3] == 1, top = road ? .05 : .3;
@@ -198,13 +200,17 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
       let s = null; for (let i = 0; i < pp.length && !s; i += 2) s = kNear(pp[i] / 10, pp[i + 1] / 10, 6);
       if (s) platform(pp, tri, Math.round((s[2] + 1.6) * 10), em, cov, 0);
     }
+    // 큰 배열을 형식 배열로 바꾸는 것도 프레임을 나눠서
+    yield; const fP = new Float32Array(P);
+    yield; const fN = new Float32Array(N), fC = new Uint8Array(C);
+    yield; const fA = new Float32Array(A), fI = P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I);
     yield;
     clear(); probes = newProbes;
     if (I.length) {
       const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-      g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(C), 3, true)); g.setAttribute('aR', new THREE.Float32BufferAttribute(A, 2));
-      g.setIndex(new THREE.BufferAttribute(P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1));
+      g.setAttribute('position', new THREE.BufferAttribute(fP, 3)); g.setAttribute('normal', new THREE.BufferAttribute(fN, 3));
+      g.setAttribute('color', new THREE.BufferAttribute(fC, 3, true)); g.setAttribute('aR', new THREE.BufferAttribute(fA, 2));
+      g.setIndex(new THREE.BufferAttribute(fI, 1));
       mesh = new THREE.Mesh(g, mat); mesh.name = 'railways'; mesh.frustumCulled = false; mesh.receiveShadow = true; scene.add(mesh);
     }
     if (W.length) {

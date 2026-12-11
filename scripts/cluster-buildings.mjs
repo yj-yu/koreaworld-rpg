@@ -856,7 +856,7 @@ const proposalRows = proposals.map(a => {
 const districtRows = Object.entries(districtCoverage).map(([name, row]) =>
   `| ${name} | ${row.total} | ${row.active} (${row.activePercent.toFixed(2)}%) | ${row.residual} | ${row.estimatedAdditional} (+${row.additionalPercentagePoints.toFixed(2)}%p) | ${row.projectedPercent.toFixed(2)}% |`);
 // Preserve the model team's hand-authored sections when regenerating derived results.
-const reportPath = path.join(root, 'docs/ralph/ARCHETYPES.md');
+const reportPath = path.join(root, 'out/archetypes.md'); fs.mkdirSync(path.dirname(reportPath), { recursive: true });
 const previousReport = fs.existsSync(reportPath) ? fs.readFileSync(reportPath, 'utf8').replaceAll('\r\n', '\n') : '';
 const modelSection = previousReport.match(/^## ARCH-2 .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();
 const atlasSection = previousReport.match(/^## ARCH-2b .*\n[\s\S]*?(?=^## |$(?![\s\S]))/m)?.[0].trimEnd();

@@ -105,6 +105,11 @@ export function create(X) {
     g?.avatar?.apply({ body: f ? 'f' : 'm', preset: off && !y ? (f ? 'office-f' : 'office') : f ? 'casual-f' : y ? 'hoodie' : 'casual', face: hashString(n.uuid) % 3, mouth: 1, colors: { hair: n.age >= 62 ? '#b9b6b0' : n.age >= 50 ? '#4a4038' : '#221a14' } }, false);
     life = { n, done: new Set(), k: '' }; lx || import(/* @vite-ignore */ new URL('npc/npc-life.js', D.baseURI).href).then(m => m.create({ g, ui, toast: onToast, find: findNpc })).then(x => life ? (lx = x) : x.end(), () => {}); S.simClockH = hr ?? (quiet ? S.simClockH ?? effH() : n.plan.find(r => r[2] !== 'home_rest')?.[0] ?? effH());
     try { localStorage[lifeKey] = n.uuid; } catch {}
+    // 빙의: 그 시민의 마음 상태가 나의 생활 욕구의 시작값이 된다 (외로우면 친구, 스트레스면 에너지와 재미가 낮게)
+    !quiet && syP().then(() => { if (!PY || life?.n !== n) return; const s = PY.state(n), p = s.p, U = SJ.ui || {};
+      const need = { soc: p.lonely && !s.r.friend ? 25 : p.iso ? 45 : 70, ene: p.stress ? 40 : p.timePoor ? 50 : 75, fun: p.ls <= 5 ? 35 : p.ls >= 8 ? 80 : 60, hun: 70, hyg: 80 };
+      const tx = fmtTpl(U.live, [n.displayName, SJ.sitT?.[s.r.friend ? 'relief' : s.t.sit] || '', p.ls]);
+      dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'possess', need, t: tx } })); setTimeout(() => onToast?.(tx), 2600); });
     const hm = n.anchors.home; if (!quiet) { void g?.teleport?.(toX(hm.lon), toZ(hm.lat)); onToast?.(fmtTpl(L.go, [n.displayName, hm.label])); closeDrawer(); }
     render();
   }
@@ -171,9 +176,19 @@ export function create(X) {
   // 시민 자기 이야기(public/npc/npc-story.js): 하루, 일, 동네, 가족, 요즘 일을 물으면 그 시민의 시뮬레이션 상태로 답한다.
   // 정치, 선거, 정책 질문은 브라우저 AI에도 넘기지 않고 일상 이야기로 돌린다. AI 답에 정치 이야기가 섞이면 자기 이야기로 바꾼다.
   // 처음 말을 걸 때만 불러온다 (게임 시작과 매 프레임 비용 0)
-  let SY = null, syQ = null;
-  const syP = () => syQ ||= Promise.all([import(/* @vite-ignore */ new URL('npc/npc-story.js', D.baseURI).href), fetch(new URL('data/npc/stories.json', D.baseURI)).then(r => r.json())])
-    .then(([m, j]) => (SY = m.create(j, { now: effH, findAg, hobby: n => npkTrait(n)[0], ak: k => ui.ak[k] || k, tie: k => ui.tie?.[k] || k })), () => null);
+  // 마음 모형(public/npc/psyche.js, docs/research/PSYCHE.md)도 함께 받는다: 기분, 외로움, 스트레스가 대화와 말벗 보상, 빙의 시작 상태에 들어간다
+  let SY = null, syQ = null, PY = null, SJ = null;
+  const syP = () => syQ ||= Promise.all([import(/* @vite-ignore */ new URL('npc/npc-story.js', D.baseURI).href), fetch(new URL('data/npc/stories.json', D.baseURI)).then(r => r.json()),
+    import(/* @vite-ignore */ new URL('npc/psyche.js', D.baseURI).href).then(m => m.load(D.baseURI, { rain: () => effW() === NK[26] })).catch(() => null)])
+    .then(([m, j, py]) => (PY = py, SJ = j, SY = m.create(j, { now: effH, findAg, hobby: n => npkTrait(n)[0], ak: k => ui.ak[k] || k, tie: k => ui.tie?.[k] || k, psy: py ? n => py.state(n) : void 0 })), () => null);
+  // 말벗: 외롭거나 고립된 시민과 진짜로 이야기를 나누면(인사 말고) 하루 한 번 그 시민의 외로움이 풀리고, 3일째에는 단골 이웃이 된다
+  function comfort(n, lv) {
+    const k = PY && !isKid(n) ? PY.comfort(n) : 0; if (!k) return '';
+    const s = PY.state(n), U = SJ.ui || {};
+    onToast?.(fmtTpl(k === 2 ? U.friend : s.p.lonely ? U.comfort : U.visit, [n.displayName, s.r.visits]));
+    dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'jeong', u: n.uuid, n: n.displayName } })); // 나의 생활: 정을 나눴어요
+    return s.p.lonely && k === 1 ? SY.say(n, 'thanks', lv) : '';
+  }
 
   async function sendUtterance(text, met) {
     if (!S.sel || S.disposed) return;
@@ -187,6 +202,7 @@ export function create(X) {
     const { honorific: h, compliance: cp } = res;
     if (res.tierUsed === 'tier0' && !res.injectionDetected) res.reply = si ? sy.tell(n, sc, si, h.level) : vary(n, c, text, h.level, res.reply);
     else if (sy?.pol(res.reply)) res.reply = sy.tell(n, sc, 'day', h.level);
+    if (text !== ui.gr && sy) { const th = comfort(n, h.level); if (th) res.reply += ' ' + th; }
     hvr[0]++; hvr[1] += !cp.compliant; pAff.set(n.uuid, cl((pAff.get(n.uuid) || 0) + .04, 0, 1));
     addMem(ms, f(17, [text, res.reply.split(/(?<=[.!?])/)[0]]), Date.now(), .86, c.lat, c.lon, [c.placeLabel, h.level, 'p']);
     msgs.push({ t: res.reply, g: f(16, [h.level, h.nameKo]) }); render(text, c); saveMem(n);

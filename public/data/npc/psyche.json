@@ -1,0 +1,247 @@
+{
+ "schema": "koop-psyche/1",
+ "version": 1,
+ "estimated": true,
+ "note": "개인 값은 합성 추정입니다. 연령대 절편만 공표 수치에 맞췄고 기울기는 메타분석 문헌값입니다. 정, 눈치는 해석 지표이며 측정 척도가 아닙니다.",
+ "b5": {
+  "O": {
+   "age": -0.03,
+   "old": -0.08,
+   "sex": 0
+  },
+  "C": {
+   "age": 0.08,
+   "sex": 0.05
+  },
+  "E": {
+   "age": -0.03,
+   "sex": 0.04
+  },
+  "A": {
+   "age": 0.09,
+   "sex": 0.2
+  },
+  "N": {
+   "age": -0.07,
+   "sex": 0.25
+  }
+ },
+ "beta": {
+  "ls": {
+   "N": -0.6,
+   "E": 0.45,
+   "C": 0.3,
+   "A": 0.15,
+   "O": 0,
+   "inc": 0.24,
+   "iso": -0.5,
+   "alone": -0.2,
+   "e": 1.45
+  },
+  "iso": {
+   "N": 0.25,
+   "E": -0.35,
+   "A": -0.2,
+   "alone": 0.6,
+   "ties": -0.12,
+   "inc": -0.3
+  },
+  "lonely": {
+   "N": 0.6,
+   "E": -0.6,
+   "alone": 0.9,
+   "iso": 1.1,
+   "ties": -0.1
+  },
+  "stress": {
+   "N": 0.6,
+   "long": 0.5,
+   "comm": 0.25,
+   "inc": -0.25,
+   "care": 0.35
+  },
+  "trust": {
+   "A": 0.35,
+   "E": 0.15,
+   "N": -0.2,
+   "iso": -0.5
+  },
+  "aff": {
+   "paE": 0.5,
+   "paN": -0.35,
+   "paLs": 0.25,
+   "rain": -0.25,
+   "weekend": 0.2,
+   "relief": 0.8,
+   "dayPa": 1,
+   "naN": 0.9,
+   "naStress": 1,
+   "naLonely": 0.8,
+   "dayNa": 1
+  }
+ },
+ "incMed": [
+  300,
+  520,
+  620,
+  600,
+  330
+ ],
+ "timePoorH": 1,
+ "emoji": [
+  "😞",
+  "😐",
+  "🙂",
+  "😄"
+ ],
+ "fit": {
+  "iso": [
+   -1.2422,
+   -0.7074,
+   -0.4551,
+   -0.2389,
+   -0.3112
+  ],
+  "lonely": -1.931,
+  "stress": [
+   -1.3163,
+   -1.0008,
+   -0.8422,
+   -1.6721
+  ],
+  "stressF": 0.0871,
+  "ls": [
+   6.9412,
+   6.673,
+   6.6667,
+   6.4485,
+   6.3996
+  ],
+  "trust": 0.3434,
+  "pa": 6.8271,
+  "na": 3.3214
+ },
+ "validation": {
+  "n": 120000,
+  "seed": 2026,
+  "fittedMAE": 0.01,
+  "heldOutMAE": 0.88,
+  "heldOut": [
+   [
+    "삶의 만족, 소득 100만 미만",
+    5.7,
+    5.7,
+    "S1"
+   ],
+   [
+    "삶의 만족, 소득 100~200만",
+    6.1,
+    6,
+    "S1"
+   ],
+   [
+    "삶의 만족, 소득 500만 이상",
+    6.6,
+    6.7,
+    "S1"
+   ],
+   [
+    "긍정 정서, 소득 100만 미만",
+    6.1,
+    6.6,
+    "S1"
+   ],
+   [
+    "긍정 정서, 소득 100~200만",
+    6.3,
+    6.7,
+    "S1"
+   ],
+   [
+    "긍정 정서, 소득 500만 이상",
+    6.85,
+    6.9,
+    "S1"
+   ],
+   [
+    "부정 정서, 소득 100만 미만",
+    3.5,
+    4,
+    "S1"
+   ],
+   [
+    "부정 정서, 소득 100~200만",
+    3.4,
+    3.9,
+    "S1"
+   ],
+   [
+    "부정 정서, 소득 500만 이상",
+    2.95,
+    3.8,
+    "S1"
+   ],
+   [
+    "긍정 정서 소득 격차(500만 이상 빼기 100만 미만)",
+    0.75,
+    0.2,
+    "S1"
+   ],
+   [
+    "부정 정서 소득 격차(500만 이상 빼기 100만 미만)",
+    -0.55,
+    -0.2,
+    "S1"
+   ],
+   [
+    "스트레스(%) 40대 남성",
+    36.3,
+    30.4,
+    "S3"
+   ],
+   [
+    "스트레스(%) 30대 여성",
+    41.5,
+    39.9,
+    "S3"
+   ]
+  ],
+  "lonelyByAge": [
+   20.9,
+   19.9,
+   19.2,
+   20.7,
+   23
+  ],
+  "lonelyOldHighest": true
+ },
+ "ref": {
+  "ls": 6.4,
+  "lonely": 21.1,
+  "iso": 33.5,
+  "stress": 25.9,
+  "note": "고립은 연령대별 공표값을 합성 표본 인구로 가중한 값"
+ },
+ "link": {
+  "isoLonely65": 0.2494,
+  "note": "65세 이상에서 고립인 사람과 아닌 사람의 외로움 비율 차이 (모형 안의 연관, 인과 아님)"
+ },
+ "sources": {
+  "S1": "통계청 통계개발원, 국민 삶의 질 2024 보고서 (2025.2 공표). 보도: https://www.newsis.com/view/NISX20250225_0003076983",
+  "S2": "통계청, 2024 한국의 사회지표 (2025.3 공표). 보도: https://biz.newdaily.co.kr/site/data/html/2025/03/25/2025032500221.html",
+  "S3": "질병관리청, 2024 국민건강통계 스트레스 인지율. 보도: https://www.nocutnews.co.kr/news/6484945",
+  "S4": "통계청, 국민 삶의 질 2025 보고서 (2026.3 공표). 보도: https://www.mt.co.kr/economy/2026/03/05/2026030515262157183",
+  "L1": "Steel, Schmidt and Shultz (2008). Refining the relationship between personality and subjective well-being. Psychological Bulletin 134(1), 138-161.",
+  "L2": "Buecker, Maes, Denissen and Luhmann (2020). Loneliness and the Big Five personality traits: A meta-analysis. European Journal of Personality 34(1), 8-28.",
+  "L3": "Soto, John, Gosling and Potter (2011). Age differences in personality traits from 10 to 65. Journal of Personality and Social Psychology 100(2), 330-348.",
+  "L4": "Schmitt, Realo, Voracek and Allik (2008). Why can't a man be more like a woman? Sex differences in Big Five personality traits across 55 cultures. JPSP 94(1), 168-182.",
+  "L5": "Choi, Kim, Zhang, Park, Cho, Sohn, Soto and John (2025). The Big Five Inventory-2 in Korea. Assessment 33(5), 866-889. doi:10.1177/10731911251357466",
+  "L6": "Stevenson and Wolfers (2013). Subjective well-being and income: Is there any evidence of satiation? American Economic Review 103(3), 598-604.",
+  "L7": "Hawkley and Cacioppo (2010). Loneliness matters: A theoretical and empirical review of consequences and mechanisms. Annals of Behavioral Medicine 40(2), 218-227.",
+  "L8": "Masi, Chen, Hawkley and Cacioppo (2011). A meta-analysis of interventions to reduce loneliness. Personality and Social Psychology Review 15(3), 219-266.",
+  "L9": "Kim and Choi (1994), Choi, Kim and Kim (2000): 한국 토착 심리학의 정(情)과 눈치 개념. 측정 척도로 쓰지 않고 해석 틀로만 쓴다.",
+  "L10": "Vickery (1977). The time-poor: A new look at poverty. Journal of Human Resources 12(1), 27-48.",
+  "L11": "Russell (1996). UCLA Loneliness Scale (Version 3). Journal of Personality Assessment 66(1), 20-40. (공표 수치가 단일 문항이라 척도 점수는 쓰지 않는다)",
+  "L12": "Bardasi and Wodon (2010). Working long hours and having no choice: Time poverty in Guinea. Feminist Economics 16(3), 45-78. (중앙값의 60% 상대 기준)"
+ }
+}

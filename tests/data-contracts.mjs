@@ -43,6 +43,9 @@ const buildConsumers = {
   'seoul-parks.json': ['scripts/bake-bike-parks.mjs', 'scripts/import-nemotron-personas.mjs'],
   // 번들 밖 런타임 모듈(E 키 도시 상호작용, JS 가드 밖 지연 로드)
   'city-interact.json': ['public/interact/city-interact.js'],
+  // 디지털 트윈 패널(번들 밖, public/twin): 출처 목록은 손으로, 검증표는 scripts/build-twin-validation.mjs 가 굽는다
+  'twin/sources.json': ['public/twin/twin.js'],
+  'twin/validation.json': ['public/twin/twin.js', 'scripts/build-twin-validation.mjs'],
   'seoul-emergency.json': ['public/carjack/carjack.js'],
   // 첫 시작 랜덤 시민 빙의 스폰 표 (index.html 부팅 스크립트가 받음, scripts/build-spawn-pool.mjs)
   'npc/spawn-pool.json': ['index.html'],
@@ -58,6 +61,7 @@ const buildConsumers = {
   'social/korea-social.json': ['public/social/social.js'],
   'social/seoul-social-cells.json': ['public/social/social-boot.js'],
   'npc/social.json': ['public/npc/npc-sim.js'],
+  'npc/psyche.json': ['public/npc/psyche.js', 'public/whatif/whatif.js'],
   'npc/korea-capacity.json': ['public/npc/npc-sim.js'],
   // 서울 밖 대도시 맥박: news.js가 korea.json pulses 목록으로 'data/news/pulse-' + id 를 읽는다
   'news/pulse-busan.json': ['scripts/bake-korea-pulses.mjs'],

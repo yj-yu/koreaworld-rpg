@@ -93,9 +93,9 @@ eng = Engine(pop, B, schedule=sched)
   matches). A weather only override keeps `region=""` and shares the cache entry of that weather nationally. The
   brain is asked once per distinct context, not once per group.
 - Edits are meant to be made ahead of time: the engine rebuilds its tables after an edit, but segments already
-  planned in the current window keep the old context. Days are game day indices (no calendar date mapping yet).
-  One event per context: a regional event replaces a national one for that group (a holiday plus a festival
-  in the same sido is not expressible yet).
+  planned in the current window keep the old context. Days are game day indices; real dates come from the
+  optional calendar (see "Calendar"). `set_region(...)` replaces the national event for that group (as before);
+  `set_region(..., merge=True)` adds it, so a sido can carry a national holiday plus a festival.
 - Region groups follow the estimated regions: a non Seoul home cell belongs to the nearest region centre, which can
   lie across a sido border, so group membership near borders is **estimated**. The festival and rain effects are
   the rule brain's ASSUMED factors.
@@ -104,6 +104,33 @@ eng = Engine(pop, B, schedule=sched)
   load noise, load average about 20); `make_plan` 2048 rows 0.59 vs 0.58 ms. CUDA (shared RTX 5090, compiled):
   1M agents 0.61 vs 0.54 to 0.60 s per game day, 10M agents 1.01 vs 1.10 to 1.13 s (up to about 10 percent, one run
   each); building 17 group tables for a day 1.8 to 2.0 ms (once per day, contexts shared through the brain cache).
+
+## Calendar
+
+Optional, off by default (no calendar: weekdays, tables and tile bytes are byte identical to before; checked
+against the previous commit with a state and tile hash, and in `tests/test_calendar.py`).
+
+- **Dates**: `WorldClock(origin_date="2026-09-21")` maps game day d to the date origin + d days (one game day =
+  one calendar day); the weekday is the date's weekday (`origin_weekday` is then ignored), `GameTime.date`,
+  `clock.date_of_day(d)`, `clock.day_of_date(date)`. A schedule filled from a calendar carries `origin_date`, and
+  `Engine` uses it for its default clock (an explicit clock with another date is an error).
+- **`calendar_kr.Calendar(origin_date)`** fills a `DaySchedule` per sido: `cal.schedule(regions, days)`.
+  Nationwide event `holiday` (public holidays 2026 to 2028: fixed solar days, Seollal, Buddha's Birthday,
+  Chuseok, election days, plus substitute holidays computed from the 대체공휴일 rules) and `vacation` (school
+  vacations, **estimated**); per sido event `festival` from a small curated table (부산불꽃축제, 서울세계불꽃축제,
+  진해군항제, 진주남강유등축제, 보령머드축제, 안동탈춤, 화천산천어, 대구치맥, 전주영화제, 함평나비, 인천펜타포트,
+  탐라문화제; dates **approximate**). Weather stays a hook (`weather=fn(date, sido or None)`, no network).
+  `cal.day_info(d, sido)` adds month, season and sunrise / sunset (computed, NOAA approximation; not used by the
+  rule brain yet).
+- **Several events per day**: `Context.extra` holds further events `(event, event_name, region)` (sorted, so the
+  merge is deterministic and order independent); `Context.kinds` is the set of event kinds, and
+  `ArchetypeBrain.rule_row` applies each kind once in a fixed order (holiday as weekend, weather, festival,
+  vacation). Contexts with one event keep their old keys, so `LLMArchetypeBrain` cache entries (and the committed
+  example cache) stay valid; a merged context gets its own key and the prompt lists the extra events ("also").
+- Sources: 공휴일에 관한 법률 and 관공서의 공휴일에 관한 규정 (rules), KASI lunisolar calendar for the lunar dates
+  (transcribed; tests check them against a computed new moon in KST, Meeus ch. 49). Not covered: years outside
+  2026 to 2028 for lunar holidays (a warning), ad hoc temporary holidays, Workers' Day (5/1), Constitution Day
+  (7/17). The vacation effect (students 0.4, children 0.15 times the commute probability) is ASSUMED.
 
 ## Usage
 
@@ -117,6 +144,8 @@ node research/nationsim/client/test-decode.mjs
 # benchmark (GPU shared machine: always through the guard, one job at a time)
 tools/gpu-run.sh <python with torch> research/nationsim/bench.py --sizes 100000,1000000,5000000 --out out/nsim-bench.json
 python research/nationsim/bench.py --backend numpy --sizes 100000        # CPU fallback
+python research/nationsim/bench.py --backend numpy --sizes 1000000 --travel table   # road / subway travel table
+python3 research/nationsim/build_travel.py   # rebuild data/travel_korea.npz (scipy, about 5 min)
 
 # live server, relay, load test, static bake
 python research/nationsim/run_server.py --agents 1000000 --seed 2026 --rate 0.5 --host 127.0.0.1 --port 8765
@@ -135,6 +164,9 @@ node research/nationsim/client/bench-npc-feed.mjs             # npc-sim CPU: loc
 NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-two-players.mjs
 node research/nationsim/client/test-ident.mjs                 # identity block, agent(id), npc-sim naming
 python research/nationsim/tests/fixture_ident.py              # regenerate the identity block fixture
+
+# step 4: talking to an NPC ({"agent": id} through the relay, feed ask(id), npc-sim nsTalk(id))
+NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-talk.mjs
 
 # archetype LLM cache with a local model (GPU guard; writes the generated example cache)
 tools/gpu-run.sh <gpu python> research/nationsim/llm_local.py --out research/nationsim/data/llm_archetypes_example.json
@@ -164,6 +196,35 @@ with the flag off. `client/test-two-players.mjs` (measured 2026-12-11, synthetic
 tile, the same 52 ids, positions equal to the bit, the same identity strings for every agent, and home and work
 within 4.9 m (10 m quantisation) of the server population; about 4 s wall time. The voice persona borrowed from
 the caller's district pool can still differ between players at different places (it is not part of identity).
+
+Step 4 (talking to a nationwide NPC): a text request `{"agent": id, "rid": r}` on the WebSocket returns
+`{"agent": {...}, "rid": r}` to the asking socket only (`talk.agent_info`): archetype (id, name, role, variant),
+age band, home and work (meters), region and work region (`{key, sido, sigungu}` from `regions`; work region =
+nearest region centre), the day context of the agent's region group (weekday, weather, event), the archetype
+parameter row of that context and its factors relative to the weekday clear baseline (the `FACTORS` terms of
+`archetypes.py`), today's closed form plan (stays and trips with times in seconds of the calendar day, the
+`state_at` rules, uncongested) and the engine's current segment; `{"agent": null, "error": ...}` for an unknown id.
+It is computed only on request, in the engine thread (serialised with ticks, no per tick cost): 0.8 ms per ask
+and about 2.2 KB of JSON at 1M agents on numpy. `fanout.py` limits asks per client like subscriptions (token
+bucket 2 per s, burst 5, at most 4 pending; refused asks get `"error": "rate"` or `"busy"` at once); a trusted relay
+peer (loopback, `"relay": true`) gets 200 per s and 256 pending because it forwards the asks of all its players
+and limits each of them itself. `relay.py` forwards an ask upstream with its own request id and routes the reply,
+with the client's rid restored, back to the asking client only (`--ask-timeout`, default 5 s; upstream loss fails
+pending asks at once). The feed client's `ask(id, ms = 4000)` returns a Promise of that object, or null in static
+mode, without a link, on timeout or refusal; nothing is sent until it is called. npc-sim's `nsTalk(id, k)` (a
+Promise) builds the crowd person with the answer: the home and work region named by the server (outside Seoul the
+sido and sigungu, in Seoul the dong when it lies in the server's gu), today's plan as game plan rows and a story
+with the day, the departure, work or school hours, lunch and outings and what the person is doing now; without an
+answer it equals `nsAgent(id, k)`. Positions outside Seoul are also named without a server: npc-sim looks up the
+nearest of the 228 sigungu centres of `public/data/gov/korea-gov.json` (fetched once, only with the flag on and
+only when a feed agent is named) instead of the nearest Seoul dong. With the flag off npc-sim is unchanged: who()
+and person() over 141,948 calls (tiles, hours, weekdays and weekends) equal origin/main. `client/test-talk.mjs`
+(synthetic 40k agents, clock pinned to Thursday 12:00): two concurrent asks and an unknown id through the relay;
+identity equals the server population exactly, the current segment equals `plans.state_at` at the answer's game
+time bit for bit, every plan segment of the day equals `state_at` in its middle, the parameter row equals the rule
+table of the day; about 1 s after the server is up. Limits: the plan is uncongested (with `traffic` on, trip
+arrival times differ from the engine's); non Seoul region names are the atlas entries the population uses (134,
+some carry a landmark, for example "동구 대전역"), coarser than the 228 sigungu npc-sim uses without a server.
 
 
 Python API:
@@ -402,9 +463,114 @@ Calibration hooks for real data:
 - `regions.cell_people(R)`: estimated residents and jobs per cell, for validation against SGIS 1 km grid
   population (격자 인구) or the Seoul living population by hour.
 
+## Travel times (optional road and subway table, ESTIMATED speeds)
+
+Default trips stay straight line x 1.3 at one door to door speed (`travel=None` or `"line"`, byte identical to
+before: `tests/test_travel.py` checks the engine state digest recorded on the previous code). `Engine(pop, B,
+travel="table")` (or a `travel.TravelTable`; `state_at(..., travel=...)`, `bench.py --travel table`) uses
+`data/travel_korea.npz` instead. Built offline, no path finding at run time:
+
+```bash
+python3 research/nationsim/build_travel.py      # needs numpy + scipy (build only), about 5 min with 8 processes, 6 GB RAM
+```
+
+Data (all already in the repo, read only, no downloads):
+
+| Input | Content | Licence |
+|---|---|---|
+| `public/korea/r_*.bin` (529 SKRR tiles) | national roads outside Seoul, 1.55M lines, 10.9M points, road class from the road name address map (expressway, daero, ro, gil) and width | MOIS road name address map TL_SPRD_MANAGE, KOGL Type 1 |
+| `public/chunks/c_*.bin` (2624 Seoul chunks) | Seoul roads classes 0 to 5 (motorway / trunk to service; footways, paths and streams skipped) | OpenStreetMap via Overture, ODbL-1.0 |
+| `public/data/tunnel-roads.json` | Seoul tunnels and underpasses (not in the chunks) | OpenStreetMap via Overture, ODbL-1.0 |
+| `public/data/subway-stations.json` | 307 Seoul subway stations, lines, station links | OpenStreetMap via Overture (ODbL-1.0), Wikidata (CC0) |
+| `data/capacity_1km.npz` | built density per cell (urban / rural speed blend) | estimated (see above) |
+
+Also present but not used: `public/korea/rw_*.json` (surface rail tracks outside Seoul, no tunnels, so no network),
+`public/korea/bs_*.json` and `public/data/bus-boards.json` (bus stops with route numbers but no route geometry or
+order), `public/data/road-structures.bin` (bridges, tunnels for rendering), `public/data/road-names/` (names only).
+The table therefore contains ODbL derived data (treat the file as ODbL-1.0, plus KOGL Type 1 attribution).
+
+Method (`roadgraph.py`):
+
+1. Road graph: segments joined at shared vertices (0.1 m). 860k of 1.41M dangling ends are snapped to another
+   road's segment within 5 m (the simplified national lines drop the junction vertex where a straight road passes
+   a T junction); never onto expressways. Seoul and national data are joined at the chunk border (1689 links,
+   80 m), tunnels to Seoul roads (61 links, 30 m). National expressways share almost no vertex with other roads
+   (ramps are not in the address map), so each expressway vertex within 30 m of another road gets an access link
+   costing 1 km extra (4004 links; ASSUMED stand in for ramps and the detour to the real interchange). Fragments
+   within 500 m of the main network get one link (2420, data gaps); islands without a bridge stay separate.
+2. Node graph: every 1 km cell splits into the connected components of its own road pieces (a cell cut by a river
+   without a bridge gives two nodes); the node sits at the length weighted centroid; segments crossing a cell
+   border link two nodes with time (|rep_a - a| + |a b| + |b - rep_b|) / speed. 279k nodes, 317k edges.
+3. Speeds, km/h, urban / rural, blended by log density between 500 and 5000 people units per km2 (ASSUMED, order
+   of the Seoul TOPIS daytime averages in the city): national expressway 80 / 95, urban expressway 50 / 90,
+   daero or primary 24 / 60, wide ro or secondary 22 / 50, ro or tertiary 20 / 40, gil or residential 15 / 30,
+   service 10 / 20. Peak congestion stays with `traffic.py` (BPR multiplier on road trips).
+4. Access: a 500 m sub cell maps to the node with the most road length in it; a sub cell keeps its own node only
+   when that node is badly connected to the cell's main node (17k sub cells, rivers and ridges), otherwise the main
+   node: 99k access nodes. Sub cells without roads take the nearest node within 3 km.
+5. Exact shortest times (scipy Dijkstra) are compressed into: a local table (each access node to the main node of
+   the 5 x 5 surrounding cells, u8 in 16 s units), and mean seconds per straight meter per zone pair for longer
+   trips: 2 km zones (window +-3 zones, from a 1 hour limited Dijkstra of all 134k candidate nodes), 4 km zones
+   (window +-6) and 16 km zones (all pairs), both from full Dijkstra of one source per 4 km zone (6837), u8 log
+   scale. Islands (no road link): ferry estimate 30 min + line route at 30 km/h (ASSUMED).
+6. Subway: station graph per line (OSM links plus the Euclidean minimum spanning tree of each line's stations,
+   because the OSM links have gaps), 32 km/h commercial speed, track 1.15 x straight, 30 s dwell, 3 min wait,
+   4 min transfer, 1 min vertical access per end (all ASSUMED); all 307 x 306 station times (u16 s) and the 3
+   nearest stations within 2 km of every 250 m cell. Trip = min over the 3 x 3 station pairs of walk + ride + walk.
+
+Run time (`travel.py`): access node of both ends (one gather each), access time (straight x 1.25 at the local
+street speed), local table when the cells are within 2, else node distance x zone ratio (2 km, 4 km, 16 km,
+first with data), plus the 480 s overhead; the trip takes the faster of road and subway, walks (line route under
+1.5 km) are unchanged, and subway trips are not slowed by road congestion. Only gathers, + - * /, sqrt, floor,
+min, max, so the event driven engine equals the closed form on numpy, torch CPU and CUDA (tested); the lookup runs
+outside the compiled `make_plan` (trip durations were already computed outside it). torch's float64 sqrt on the
+CPU is not correctly rounded, so durations can differ from numpy in the last bit (as with the line model); modes
+and table entries agree exactly.
+
+Measured 2026-12-11 (same machine as above, GPU shared):
+
+| | value |
+|---|---|
+| build (8 processes, `build_travel.py`) | 5.0 to 5.5 min wall, 35 CPU min, 5.7 GB peak RSS; byte identical on rebuild (also with 7 processes) |
+| file `data/travel_korea.npz` | 5.15 MB (local table 1.9, zone ratios 1.9, nodes 0.7, sub cell grid 0.4, subway 0.2) |
+| numpy, 1M agents, one game day (60 s ticks) | line 4.3 s, table 6.8 s; init 2.3 s / 9.6 s; peak RSS 756 / 839 MB |
+| CUDA, 10M agents, one game day | synced 2.77 s / 3.12 s, no sync 1.07 s / 1.44 s; init 0.8 s / 2.4 s; peak VRAM 2823 / 2850 MB |
+
+Accuracy of the compression (1500 synthetic commutes, table road time vs exact Dijkstra on the node graph between
+the same access nodes, absolute log error): p50 0.06, p90 0.20 (line model against the same exact times: p50
+0.28, p90 0.67); by distance 0 to 3 km p50 0.01 / p90 0.14, 3 to 8 km 0.06 / 0.21, 8 to 20 km 0.07 / 0.21, 20 to
+70 km 0.06 / 0.19; bias under 2 percent. This measures the table, not reality: the node graph itself is ESTIMATED.
+
+Spot checks (minutes door to door: line model, road, subway, chosen trip; no congestion):
+
+| from | to | km | line | road | subway | trip |
+|---|---|---:|---:|---:|---:|---:|
+| Seoul City Hall | Gangnam station | 8.8 | 35 | 38 | 43 | 38 |
+| Jamsil | Konkuk Univ. (across the Han) | 4.1 | 21 | 23 | 18 | 18 |
+| Seoul City Hall | Yeouido (across the Han) | 6.5 | 28 | 29 | 36 | 29 |
+| Nowon | Guro | 23.1 | 80 | 61 | 103 | 61 |
+| Gimpo Wolgot | Paju Gyoha (estuary, no bridge) | 4.0 | 20 | 77 | - | 77 |
+| Gangnam | Bundang | 15.1 | 55 | 41 | - | 41 |
+| Seoul City Hall | Suwon | 33.4 | 111 | 71 | - | 71 |
+| Seoul City Hall | Daejeon | 139.6 | 440 | 169 | - | 169 |
+| Seoul City Hall | Busan | 327.3 | 1021 | 351 | - | 351 |
+| Seoul City Hall | Jeju (no road) | 452.9 | 1410 | ferry | - | 1212 |
+
+Limits: positions still move on the straight line; one mode choice rule (faster of road and subway) for everyone,
+no car ownership, no buses, no rail outside Seoul (subway data covers the 307 Seoul stations; lines leaving Seoul
+end at the city limit), no KTX; long trips are 10 to 20 percent slower than typical off peak driving (Daejeon 2 h
+50 min door to door against about 2 h) because access is at cell centroids and expressway speeds blend with
+density; the node graph ignores one way streets and turn costs; within a 1 km cell travel is straight to the node
+centroid; the local table uses the destination cell's main node (a destination sub cell with its own node
+across a river takes the larger of both directions); the subway graph fills link gaps with a spanning tree
+(wrong where a line has a loop or branches); every speed, wait and penalty above is an assumption to calibrate
+against TOPIS speeds and the household travel survey.
+
 ## Known limitations
 
-- Straight line trips (detour factor 1.3), no road or transit network; positions on a trip are not on roads.
+- By default trips are straight line (detour factor 1.3). With `travel="table"` durations come from the road
+  network and the Seoul subway (see "Travel times"), but positions on a trip are still interpolated on the straight
+  line (not on roads), and mode choice is the faster of road and subway for everyone (no car ownership, no bus).
 - Congestion is a cell level BPR proxy with assumed capacity; no links, no transit crowding.
 - Schedules are rule based assumptions (no fit to the Time Use Survey yet); no night shift agents (everyone is
   home at some point every night), no multi day travel, no household coupling.
@@ -428,25 +594,31 @@ Calibration hooks for real data:
   matrix for `population.build(..., od=...)` instead of the gravity model.
 - Seoul living population (OA-15439, already used for the Seoul weights): validation of presence by gu and hour.
 - Time Use Survey and household travel survey: departure and duration distributions of the archetype table.
-- Road speeds (for example TOPIS) for the congestion capacity and the BPR parameters.
+- Road speeds (for example TOPIS) for the congestion capacity and the BPR parameters, and for
+  `roadgraph.SPEED_KMH` of the travel table.
 
 ## Files
 
 | File | What |
 |---|---|
 | `backend.py` | numpy / torch shim, portable 32 bit hashing |
-| `clock.py` | world clock (UTC ms to game day, hour, weekday) |
+| `clock.py` | world clock (UTC ms to game day, hour, weekday; optional calendar date) |
 | `regions.py` | regions, coordinate frame, capacity split of region totals, CSV calibration hooks |
 | `capacity.py`, `build_capacity.py` | 1 km residential and non residential capacity from repo buildings and land cover |
 | `data/capacity_1km.npz` | baked cell table (estimated) |
 | `population.py` | synthetic population (homes, workplaces, schools in capacity cells) |
 | `archetypes.py` | archetype table, rule brain, optional LLM brain |
-| `schedule.py` | day calendar with regional (sido) overrides of weather and events |
+| `schedule.py` | day calendar with regional (sido) overrides of weather and events (replace or merge) |
+| `calendar_kr.py` | real calendar: Korean public holidays 2026 to 2028, school vacations (estimated), festivals by sido (approximate), daylight; fills a `DaySchedule` |
 | `plans.py` | closed form plans, brute force `state_at` (national or per region group tables) |
 | `engine.py` | event driven engine |
 | `traffic.py` | meso traffic coupling |
+| `travel.py` | optional travel time table lookup (road network and Seoul subway), `Engine(travel="table")` |
+| `roadgraph.py`, `build_travel.py` | offline build of the travel time table (scipy) |
+| `data/travel_korea.npz` | baked travel time table (estimated speeds; ODbL-1.0 derived data, KOGL Type 1) |
 | `tiles.py` | wire format, tile index, encode and decode |
 | `server.py`, `run_server.py` | live tile server (engine thread + fan-out), CLI |
+| `talk.py` | facts about one agent on request (`{"agent": id}`): region, plan of the day, day context |
 | `fanout.py` | client sockets, subscriptions, per client coalescing outbox (server and relay) |
 | `relay.py` | fan-out relay, one upstream subscription per tile, tile cache |
 | `loadtest.py` | multi process load test (engine, relay, simulated clients) |
@@ -458,4 +630,5 @@ Calibration hooks for real data:
 | `client/test-decode.mjs`, `client/fixture-*` | cross language test and fixture |
 | `client/test-ident.mjs`, `tests/fixture_ident.py`, `tests/test_ident.py` | identity block, `agent(id)`, npc-sim naming |
 | `client/test-two-players.mjs` | step 3: engine + relay subprocesses, two feed clients see the same NPCs |
+| `client/test-talk.mjs`, `tests/test_talk.py` | step 4: `{"agent": id}` through the relay, `ask(id)`, `nsTalk(id)` |
 | `tests/` | pytest suite |

@@ -94,9 +94,9 @@ district attraction factors of the calibrated baseline are kept fixed so only th
 
 | Policy | Satisfaction | Approval | Commute (min) | Transit trips | Revenue (trillion won) | Largest change | Smallest change |
 |---|---|---|---|---|---|---|---|
-| 재택근무 15% | +0.90 | +1.9% | -4.80 | -6.0% | 0.00 | 중구 +1.50 | 성북구 +0.70 |
-| 재택근무 30% | +1.90 | +3.7% | -9.60 | -12.0% | 0.00 | 중구 +3.00 | 성북구 +1.50 |
-| 재택근무 45% | +3.00 | +5.3% | -14.40 | -18.0% | 0.00 | 중구 +4.60 | 성북구 +2.30 |
+| 재택근무 15% | +0.80 | +1.6% | -4.80 | -3.6% | 0.00 | 중구 +1.20 | 성북구 +0.60 |
+| 재택근무 30% | +1.60 | +3.2% | -9.60 | -7.3% | 0.00 | 중구 +2.40 | 성북구 +1.30 |
+| 재택근무 45% | +2.50 | +4.6% | -14.40 | -10.9% | 0.00 | 중구 +3.70 | 성북구 +1.90 |
 | 대중교통 요금 20% 인하 | +1.70 | +3.2% | +0.00 | +6.0% | 0.00 | 송파구 +1.80 | 동대문구 +1.70 |
 | 대중교통 요금 20% 인상 | -1.80 | -3.6% | +0.00 | -6.0% | 0.00 | 강동구 -1.70 | 용산구 -1.80 |
 | 지방세 5% 인상, 늘어난 돈은 기존 비율로 | +0.20 | +0.4% | +0.00 | +0.0% | 2.40 | 강동구 +0.30 | 중구 +0.00 |
@@ -114,5 +114,9 @@ adding money, so it trades the best served districts against the worst served on
 ## Limits
 
 No mode choice inside the engine (fares act through an elasticity), no land prices or rents, facility capacity is
-counted rather than staffed, and the tax lever does not change behaviour. Other threads add the economy, population
+counted rather than staffed, and the tax lever does not change behaviour. Separate layers add the economy, population
 change and news; this layer reads only the simulated population and the open facility data.
+
+## References
+
+Literature and official sources for this layer: [REFERENCES.md](REFERENCES.md). Audit of 2026-12-11: [AUDIT-2026-12.md](AUDIT-2026-12.md).

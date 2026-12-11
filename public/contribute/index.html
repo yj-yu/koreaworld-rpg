@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contribute a 3D model to KO-OP</title>
+<meta name="description" content="Upload a 3D model or texture for KO-OP, the open digital twin of Korea. Converts OBJ and FBX to GLB, checks size and license, and sends it for review without git.">
+<!-- Standalone page, not loaded by the game. Everything runs in the browser; nothing is uploaded until you attach the zip to a GitHub issue yourself. -->
+<style>
+:root{--ink:#14161a;--ink2:#3d434d;--mute:#6b7280;--line:#e6e3dc;--paper:#fbfaf7;--card:#fff;--accent:#c8102e;--accent2:#0047a0;--soft:#f3f1ec;
+  --sans:system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.6 var(--sans)}
+a{color:var(--accent2)}
+header{max-width:1180px;margin:0 auto;padding:28px 20px 8px}
+h1{font-size:26px;margin:0 0 4px;font-weight:650}
+.sub{color:var(--ink2);margin:0}
+main{max-width:1180px;margin:0 auto;padding:12px 20px 60px;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px}
+h2{font-size:16px;margin:0 0 10px;font-weight:650}
+h2 small{font-weight:400;color:var(--mute);font-size:13px}
+#drop{border:2px dashed #b9c3cf;border-radius:10px;padding:22px;text-align:center;color:var(--ink2);cursor:pointer;background:var(--soft)}
+#drop.over{border-color:var(--accent2);background:#e8f0fb}
+#view{position:relative;height:420px;border-radius:10px;overflow:hidden;background:#aec8e0}
+#view canvas{display:block;width:100%;height:100%}
+#viewbar{position:absolute;right:8px;top:8px;display:flex;gap:6px}
+label{display:block;margin:8px 0 2px;font-weight:600;font-size:13px}
+label.inline{display:inline-flex;gap:6px;align-items:center;font-weight:400;margin:4px 14px 4px 0}
+input[type=text],input[type=url],select,textarea{width:100%;font:inherit;padding:6px 8px;border:1px solid #cfd5dc;border-radius:6px;background:#fff}
+textarea{min-height:64px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:inherit;padding:7px 12px;border-radius:7px;border:1px solid #c4ccd6;background:#fff;cursor:pointer}
+button.primary{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:600}
+button:disabled{opacity:.45;cursor:not-allowed}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td{padding:3px 0;border-bottom:1px solid #f0eee9}td:last-child{text-align:right;font-family:var(--mono);font-size:13px}
+.ok{color:#1a7f37}.bad{color:#c8102e}.warn{color:#9a6700}
+ul.msgs{margin:8px 0 0;padding-left:18px;font-size:14px}ul.msgs li{margin:3px 0}
+.hint{color:var(--mute);font-size:13px}
+code{font-family:var(--mono);font-size:13px;background:var(--soft);padding:1px 4px;border-radius:4px}
+ol.steps{margin:6px 0 0;padding-left:20px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Contribute a 3D model</h1>
+  <p class="sub">Drop a model, fix its size and origin, check it against the game's budget, and send it for review. No git needed, only a GitHub account. Everything runs in your browser.<br>
+  3D 모델을 끌어다 놓고, 크기와 원점을 맞추고, 예산 검사를 통과하면 GitHub 이슈로 보냅니다. git을 몰라도 됩니다.
+  Rules and specs: <a href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/CONTRIBUTING-ASSETS.md">asset guide</a> (<a href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/CONTRIBUTING-ASSETS.md#한국어">한국어</a>).</p>
+</header>
+<main>
+  <div>
+    <section>
+      <h2>1. Model <small>GLB, glTF (embedded), OBJ (+ MTL and textures), FBX, or a PNG/JPEG/WebP texture</small></h2>
+      <div id="drop">Drop files here or click to choose<br><span class="hint">For OBJ, drop the .obj together with its .mtl and texture images.</span></div>
+      <input id="pick" type="file" multiple class="hidden" accept=".glb,.gltf,.obj,.mtl,.fbx,.png,.jpg,.jpeg,.webp">
+      <div class="row" style="margin-top:10px">
+        <div><label for="units">Source units</label>
+          <select id="units"><option value="auto">Auto detect</option><option value="1">meters</option><option value="0.01">centimeters</option><option value="0.001">millimeters</option><option value="0.0254">inches</option><option value="0.3048">feet</option></select><div class="hint" id="unitsout"></div></div>
+        <div><label for="kind">Kind</label>
+          <select id="kind"><option value="prop">prop (street furniture, small object)</option><option value="landmark">landmark (one building or structure)</option><option value="zone">zone (campus, park, plaza)</option><option value="texture">texture (material image)</option></select></div>
+      </div>
+      <label class="inline"><input id="zup" type="checkbox"> Source is Z-up (3ds Max, some CAD)</label>
+      <label class="inline"><input id="center" type="checkbox" checked> Origin at base center</label>
+      <label class="inline"><input id="merge" type="checkbox" checked> Merge parts that share a material</label>
+      <label class="inline"><input id="turn" type="checkbox"> Turn 180 degrees</label>
+    </section>
+    <section style="padding:10px">
+      <div id="view"><div id="viewbar"><button id="night">Night</button><button id="wire">Wire</button></div></div>
+      <p class="hint" style="margin:6px 4px 0">1 m grid, 10 m lines. Grey figure: a 1.75 m person. The front of a prop should face you at the start (+Z).</p>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2>2. Budget check</h2>
+      <table id="stats"><tr><td>No model yet</td><td></td></tr></table>
+      <ul class="msgs" id="msgs"></ul>
+    </section>
+    <section>
+      <h2>3. Details <small>shown in credits</small></h2>
+      <div class="row">
+        <div><label for="name">Name</label><input id="name" type="text" placeholder="Bus stop bench, metal slats"></div>
+        <div><label for="id">File id</label><input id="id" type="text" placeholder="seoul-bus-stop-bench"></div>
+      </div>
+      <div id="locbox">
+        <label for="loc">Location (landmark, zone) <span class="hint">lat, lon or a Google/Kakao map link</span></label>
+        <input id="loc" type="text" placeholder="37.5665, 126.9780">
+        <div class="hint" id="locout"></div>
+      </div>
+      <label for="author">Your GitHub id or name</label><input id="author" type="text" placeholder="your-github-id">
+      <label>License</label>
+      <label class="inline"><input type="radio" name="own" value="own" checked> I made it myself</label>
+      <label class="inline"><input type="radio" name="own" value="third"> Someone else's CC0 / CC BY asset</label>
+      <div class="row">
+        <div><select id="license"><option>CC0-1.0</option><option>CC-BY-4.0</option><option>MIT</option></select></div>
+        <div><input id="source" type="url" placeholder="https:// exact item page (if not yours)"></div>
+      </div>
+      <input id="attribution" type="text" placeholder="Credit line (CC BY only), e.g. Model by Jane Doe, CC BY 4.0" style="margin-top:8px">
+      <label for="notes">Notes <span class="hint">references, what is measured and what is estimated</span></label>
+      <textarea id="notes" placeholder="Modeled from my own photos. Height from the building registry, roof shape estimated."></textarea>
+      <label class="inline"><input id="ai" type="checkbox"> AI tools were used for the mesh or textures</label><br>
+      <label class="inline"><input id="nobrand" type="checkbox"> No logos, brand names, trade dress, copied models or traced map imagery</label><br>
+      <label class="inline"><input id="rights" type="checkbox"> I can release it under the license above</label>
+    </section>
+    <section>
+      <h2>4. Send for review</h2>
+      <ol class="steps">
+        <li><button id="dl" class="primary" disabled>Download package (.zip)</button></li>
+        <li style="margin-top:8px"><button id="issue" disabled>Open the GitHub issue</button> <span class="hint">prefilled; sign in to GitHub if asked</span></li>
+        <li style="margin-top:8px">Drag the zip into the issue's <b>Package</b> box and submit.</li>
+      </ol>
+      <p class="hint">A bot checks the zip within a few minutes, comments with the result, and prepares the files on a review branch. A maintainer then places the model in the world. 봇이 몇 분 안에 검사 결과를 댓글로 남기고, 관리자가 리뷰 후 게임에 배치합니다.</p>
+    </section>
+  </div>
+</main>
+<script type="module">
+import { THREE, GLTFLoader, GLTFExporter, OBJLoader, MTLLoader, FBXLoader, OrbitControls, mergeGeometries } from './vendor/three-tools.js';
+import { KINDS, ALLOWED_EXT, BROKEN_EXT, NAME_RE, checkPackage, makeZip } from './asset-checks.mjs';
+
+const REPO = 'https://github.com/yj-yu/koreaworld-rpg';
+const $ = id => document.getElementById(id);
+const view = $('view');
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.shadowMap.enabled = true;
+renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
+view.prepend(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(50, 1, 0.05, 5000);
+camera.position.set(4, 3, 6);
+const controls = new OrbitControls(camera, renderer.domElement); controls.target.set(0, 0.8, 0);
+const hemi = new THREE.HemisphereLight(0xdde8ff, 0x5a5448, 1.2), sun = new THREE.DirectionalLight(0xfff2dd, 2.4);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); scene.add(hemi, sun, sun.target);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshStandardMaterial({ color: 0x8a8d90, roughness: 1 }));
+ground.rotation.x = -Math.PI / 2; ground.position.y = -0.003; ground.receiveShadow = true; scene.add(ground);
+scene.add(new THREE.GridHelper(200, 200, 0x6b6f73, 0x6b6f73), new THREE.GridHelper(2000, 200, 0x474c52, 0x474c52));
+const person = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 1.31, 4, 12), new THREE.MeshStandardMaterial({ color: 0x9aa0a6 }));
+person.position.set(-1.2, 0.875, 0); person.castShadow = true; scene.add(person);
+let src = null, srcName = '', texFile = null, shown = null, night = false, wire = false, pkg = null, pkgBytes = null, busy = 0;
+
+function resize() { const r = view.getBoundingClientRect(); renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(view); resize();
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+function lights() {
+  $('night').textContent = night ? 'Day' : 'Night';
+  scene.background = new THREE.Color(night ? 0x0b1020 : 0xaec8e0);
+  hemi.intensity = night ? 0.12 : 1.2; sun.intensity = night ? 0.05 : 2.4;
+  shown?.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) if (m.emissive) m.emissiveIntensity = m.userData.glow ? (night ? 1.6 : 0) : m.emissiveIntensity; });
+}
+$('night').onclick = () => { night = !night; lights(); };
+$('wire').onclick = () => { wire = !wire; shown?.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) m.wireframe = wire; }); };
+
+// ---------- load ----------
+const byExt = (files, re) => files.find(f => re.test(f.name));
+async function loadFiles(list) {
+  const files = [...list]; if (!files.length) return;
+  const urls = new Map(files.map(f => [f.name.toLowerCase(), URL.createObjectURL(f)]));
+  const manager = new THREE.LoadingManager(); manager.setURLModifier(u => urls.get(decodeURIComponent(u.split(/[\\/]/).pop()).toLowerCase()) || u);
+  const main = byExt(files, /\.(glb|gltf|fbx|obj)$/i), img = byExt(files, /\.(png|jpe?g|webp)$/i);
+  try {
+    texFile = null;
+    if (!main && img) { texFile = img; srcName = img.name; $('kind').value = 'texture'; src = await texturePlane(img); }
+    else if (!main) throw new Error('No .glb, .gltf, .obj, .fbx or image in the dropped files');
+    else {
+      srcName = main.name;
+      const buf = await main.arrayBuffer(), ext = main.name.split('.').pop().toLowerCase();
+      if (ext === 'glb' || ext === 'gltf') src = (await new GLTFLoader(manager).parseAsync(buf, '')).scene;
+      else if (ext === 'fbx') src = new FBXLoader(manager).parse(buf, '');
+      else {
+        const loader = new OBJLoader(manager), mtl = byExt(files, /\.mtl$/i);
+        if (mtl) { const m = new MTLLoader(manager).parse(await mtl.text(), ''); m.preload(); loader.setMaterials(m); }
+        src = loader.parse(new TextDecoder().decode(buf));
+      }
+      if ($('kind').value === 'texture') $('kind').value = 'prop';
+    }
+    if (!$('id').value) $('id').value = slug(srcName.replace(/\.[^.]+$/, ''));
+    if (!$('name').value) $('name').value = srcName.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+    await rebuild(true);
+  } catch (e) { msg([['bad', 'Could not read the file: ' + e.message]]); }
+}
+function slug(s) { return s.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'my-asset'; }
+async function texturePlane(file) {
+  const bmp = await createImageBitmap(file), t = new THREE.Texture(bmp); t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true;
+  const g = new THREE.Group(), m = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshStandardMaterial({ map: t }));
+  m.rotation.x = -Math.PI / 2; m.position.y = 0.01; g.add(m); g.userData.isTexture = { w: bmp.width, h: bmp.height }; return g;
+}
+const pick = $('pick'), drop = $('drop');
+drop.onclick = () => pick.click(); pick.onchange = () => loadFiles(pick.files);
+for (const t of [drop, view]) {
+  t.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+  t.addEventListener('dragleave', () => drop.classList.remove('over'));
+  t.addEventListener('drop', e => { e.preventDefault(); drop.classList.remove('over'); loadFiles(e.dataTransfer.files); });
+}
+
+// ---------- fix up: units, axes, origin, merge, PBR materials ----------
+function toStandard(m) {
+  if (m.isMeshStandardMaterial || m.isMeshBasicMaterial) return m;
+  const s = new THREE.MeshStandardMaterial({ name: m.name, color: m.color || 0xffffff, map: m.map || null, normalMap: m.normalMap || null,
+    emissive: m.emissive || 0x000000, emissiveMap: m.emissiveMap || null, transparent: m.transparent, opacity: m.opacity ?? 1,
+    vertexColors: m.vertexColors, side: m.side, roughness: 0.85, metalness: 0 });
+  return s;
+}
+function fixed() {
+  const root = new THREE.Group(), copy = src.clone(true);
+  copy.traverse(o => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(toStandard) : toStandard(o.material); });
+  copy.traverse(o => { if (o.isLight || o.isCamera) o.visible = false; });
+  root.add(copy);
+  if ($('zup').checked) copy.rotation.x = -Math.PI / 2;
+  copy.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(copy), big = Math.max(...box.getSize(new THREE.Vector3()).toArray());
+  let k = Number($('units').value);
+  if (!(k > 0)) { const want = KINDS[$('kind').value].maxExtent || 30; k = [1, 0.01, 0.001].find(f => big * f <= want && big * f >= 0.05) || 1; }
+  $('unitsout').textContent = Number($('units').value) > 0 ? '' : `Detected: ${{ 1: 'meters', 0.01: 'centimeters', 0.001: 'millimeters' }[k]}`;
+  copy.scale.multiplyScalar(k); if ($('turn').checked) copy.rotation.y += Math.PI;
+  copy.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(copy);
+  if ($('center').checked) { const c = box.getCenter(new THREE.Vector3()); copy.position.x -= c.x; copy.position.z -= c.z; const K = KINDS[$('kind').value]; if ($('kind').value === 'prop' || box.min.y > 0.05 || box.min.y < -(K.skirt || 0)) copy.position.y -= box.min.y; }
+  root.updateMatrixWorld(true);
+  if ($('merge').checked) return { root: mergeByMaterial(root), k };
+  return { root, k };
+}
+// Quantized or normalized attributes (KHR_mesh_quantization) must become float before baking transforms into vertices.
+function toFloat(src) {
+  const g = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(src.attributes)) {
+    if (a.array instanceof Float32Array && !a.isInterleavedBufferAttribute) { g.setAttribute(name, a.clone()); continue; }
+    const out = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+    g.setAttribute(name, new THREE.BufferAttribute(out, a.itemSize));
+  }
+  if (src.index) g.setIndex(src.index.clone());
+  return g;
+}
+function mergeByMaterial(root) {
+  const groups = new Map(), out = new THREE.Group(), keep = [];
+  root.traverse(o => {
+    if (!o.isMesh || !o.visible) return;
+    if (Array.isArray(o.material) || o.isSkinnedMesh || o.isInstancedMesh) { keep.push(o); return; }
+    const g = toFloat(o.geometry).applyMatrix4(o.matrixWorld); if (g.index === null) g.setIndex([...Array(g.attributes.position.count).keys()]);
+    const key = o.material.uuid; if (!groups.has(key)) groups.set(key, { mat: o.material, list: [], names: [] });
+    const e = groups.get(key); e.list.push(g); e.names.push(o.name);
+  });
+  for (const { mat, list, names } of groups.values()) {
+    const attrs = ['position', 'normal', 'uv', 'color'].filter(a => list.every(g => g.attributes[a]));
+    for (const g of list) for (const a of Object.keys(g.attributes)) if (!attrs.includes(a)) g.deleteAttribute(a);
+    for (const g of list) { g.morphAttributes = {}; g.clearGroups(); }
+    const merged = mergeGeometries(list, false);
+    if (!merged) { list.forEach((g, i) => out.add(new THREE.Mesh(g, mat))); continue; }
+    if (!merged.attributes.normal) merged.computeVertexNormals();
+    const m = new THREE.Mesh(merged, mat); m.name = /glow|emissive/i.test(mat.name + names.join(' ')) ? (mat.name || 'part') + '_glow' : (mat.name || 'part');
+    out.add(m);
+  }
+  for (const o of keep) { const c = o.clone(); o.matrixWorld.decompose(c.position, c.quaternion, c.scale); out.add(c); }
+  return out;
+}
+
+// ---------- export, check, package ----------
+function manifest() {
+  const kind = $('kind').value, id = $('id').value.trim(), own = document.querySelector('input[name=own]:checked').value === 'own';
+  const file = kind === 'texture' ? `textures/${id}.${(texFile?.name.split('.').pop() || 'webp').toLowerCase().replace('jpeg', 'jpg')}` : kind === 'zone' ? `zones/${id}/${id}.glb` : `${KINDS[kind].dir}/${id}.glb`;
+  const d = { id, kind, name: $('name').value.trim(), files: [file], license: $('license').value, author: $('author').value.trim(), ownWork: own };
+  if (!own) d.sourceUrl = $('source').value.trim();
+  if ($('attribution').value.trim()) d.attribution = $('attribution').value.trim();
+  const ll = parseLoc($('loc').value); if (ll) d.origin = [ll[1], ll[0]];
+  d.noBrands = $('nobrand').checked; d.aiAssisted = $('ai').checked;
+  if ($('notes').value.trim()) d.notes = $('notes').value.trim();
+  d.submittedWith = 'contribute page';
+  return d;
+}
+function parseLoc(s) {
+  s = String(s || '');
+  let m = s.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || s.match(/[?&](?:lat|y)=(-?\d+\.\d+).*?[?&](?:lng|lon|x)=(-?\d+\.\d+)/) || s.match(/(-?\d{2}\.\d{3,})\s*[, ]\s*(-?\d{3}\.\d{3,})/);
+  if (!m) return null; const lat = +m[1], lon = +m[2];
+  return lat > 33 && lat < 39 && lon > 124 && lon < 132 ? [lat, lon] : null;
+}
+let timer = 0;
+async function rebuild(frame = false) {
+  if (!src) return;
+  const my = ++busy;
+  const kind = $('kind').value;
+  $('locbox').style.display = kind === 'landmark' || kind === 'zone' ? '' : 'none';
+  if (shown) scene.remove(shown);
+  let data, root = src;
+  if (kind === 'texture' && texFile) { data = new Uint8Array(await texFile.arrayBuffer()); shown = src; }
+  else if (kind === 'texture') { msg([['bad', 'Texture kind needs an image file']]); return; }
+  else {
+    const f = fixed(); root = f.root;
+    data = new Uint8Array(await new GLTFExporter().parseAsync(root, { binary: true, onlyVisible: true, maxTextureSize: KINDS[kind].maxTexPx }));
+    if (my !== busy) return;
+    shown = (await new GLTFLoader().parseAsync(data.buffer.slice(0), '')).scene; // preview exactly what will be shipped
+    shown.traverse(o => { if (!o.isMesh) return; o.castShadow = o.receiveShadow = true;
+      for (const m of [].concat(o.material)) if (/glow|emissive/i.test(o.name + (m.name || '')) || (m.emissive && m.emissive.getHex() > 0)) { m.userData.glow = true; if (!m.emissive.getHex()) m.emissive.setHex(0xffd28a); } });
+  }
+  if (my !== busy) return;
+  scene.add(shown); lights();
+  if (frame) {
+    const box = new THREE.Box3().setFromObject(shown), c = box.getCenter(new THREE.Vector3()), r = Math.max(...box.getSize(new THREE.Vector3()).toArray(), 2);
+    controls.target.set(c.x, Math.max(c.y, 0.5), c.z); camera.position.set(c.x + r * 0.9, c.y + r * 0.6, c.z + r * 1.3);
+    camera.far = r * 40; camera.updateProjectionMatrix();
+    Object.assign(sun.shadow.camera, { left: -r, bottom: -r, right: r, top: r, far: r * 6 + 100 }); sun.shadow.camera.updateProjectionMatrix();
+    sun.position.set(c.x + r, r * 2 + 20, c.z + r * 0.6); sun.target.position.copy(c);
+    person.position.x = box.min.x - 0.8;
+  }
+  pkgBytes = data; check();
+}
+function check() {
+  if (!pkgBytes) return;
+  const d = manifest(), entries = [{ name: `contributions/assets/${d.id}.json`, data: new TextEncoder().encode(JSON.stringify(d)) }, { name: 'public/' + d.files[0], data: pkgBytes }];
+  const r = checkPackage(entries).report, kind = d.kind, K = KINDS[kind], res = r.results[0] || {};
+  const row = (k, v, max, bad) => `<tr><td>${k}</td><td class="${bad ? 'bad' : 'ok'}">${v}${max != null ? ' / ' + max : ''}</td></tr>`;
+  let h = row('File size', (pkgBytes.length / 1024).toFixed(0) + ' KB', K.maxBytes / 1024 + ' KB', pkgBytes.length > K.maxBytes);
+  if (kind !== 'texture') {
+    h += row('Triangles', (res.tris ?? 0).toLocaleString('en-US'), K.maxTris.toLocaleString('en-US'), res.tris > K.maxTris);
+    h += row('Draw calls', res.drawCalls ?? 0, K.maxMeshes, res.drawCalls > K.maxMeshes);
+    if (res.size_m) h += row('Size x, y, z', res.size_m.join(', ') + ' m', null, Math.max(...res.size_m) > K.maxExtent);
+    if (res.textures?.length) h += row('Textures', res.textures.join(', '), null, false);
+  } else h += row('Image', `${res.w}x${res.h} ${res.fmt}`, K.maxTexPx + ' px', Math.max(res.w, res.h) > K.maxTexPx);
+  $('stats').innerHTML = h;
+  const ll = parseLoc($('loc').value); $('locout').innerHTML = ll ? `Using ${ll[0].toFixed(6)}, ${ll[1].toFixed(6)} (<a target="_blank" rel="noopener" href="https://www.openstreetmap.org/?mlat=${ll[0]}&mlon=${ll[1]}#map=18/${ll[0]}/${ll[1]}">check on OpenStreetMap</a>)` : '';
+  const out = [];
+  for (const e of r.errors) out.push(['bad', e.replace(/^[^:]*: /, '')]);
+  for (const w of r.warnings) out.push(['warn', w.replace(/^[^:]*: /, '')]);
+  if (!$('rights').checked) out.push(['bad', 'Tick "I can release it under the license above"']);
+  if (!r.errors.length && $('rights').checked) out.unshift(['ok', 'Ready to send. Download the package, then open the issue.']);
+  msg(out);
+  const ready = !r.errors.length && $('rights').checked;
+  pkg = ready ? { d, zip: makeZip(entries.map(e => ({ name: e.name, data: e.data instanceof Uint8Array && e.name.endsWith('.json') ? JSON.stringify(d, null, 2) + '\n' : e.data }))) } : null;
+  $('dl').disabled = $('issue').disabled = !ready;
+}
+function msg(list) { $('msgs').innerHTML = list.map(([c, t]) => `<li class="${c}">${t.replace(/[<>&]/g, x => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[x]))}</li>`).join(''); }
+for (const id of ['units', 'kind', 'zup', 'center', 'merge', 'turn']) $(id).addEventListener('change', () => rebuild(true));
+for (const id of ['name', 'id', 'loc', 'author', 'license', 'source', 'attribution', 'notes', 'ai', 'nobrand', 'rights']) $(id).addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(id === 'id' ? () => rebuild(false) : check, 250); });
+for (const r of document.querySelectorAll('input[name=own]')) r.addEventListener('change', check);
+$('id').addEventListener('change', () => { $('id').value = slug($('id').value); rebuild(false); });
+
+$('dl').onclick = () => {
+  if (!pkg) return;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([pkg.zip], { type: 'application/zip' }));
+  a.download = `koop-asset-${pkg.d.id}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+};
+$('issue').onclick = () => {
+  if (!pkg) return;
+  const d = pkg.d, kindOpt = { prop: 'prop (bench, bollard, kiosk, street furniture; 256 KB, 5,000 triangles)', landmark: 'landmark (one building or structure; 1536 KB, 60,000 triangles)', zone: 'zone (campus, park, market street; 1536 KB per file)', texture: 'texture (power of two, 1024 px max)' }[d.kind];
+  const lic = d.ownWork ? `Own work, ${d.license}` : d.license === 'CC-BY-4.0' ? 'Third party CC-BY-4.0 (source URL and credit below)' : 'Third party CC0-1.0 (source URL below)';
+  const p = new URLSearchParams({ template: 'asset_submission.yml', title: `[Asset] ${d.name || d.id}`, kind: kindOpt, what: `${d.name || d.id}${d.origin ? ' / ' + d.origin[1] + ', ' + d.origin[0] : ''}`, license: lic,
+    source: [d.sourceUrl, d.attribution].filter(Boolean).join(' , '), refs: d.notes || '', package: 'Drag koop-asset-' + d.id + '.zip here (replace this line).' });
+  open(`${REPO}/issues/new?${p}`, '_blank', 'noopener');
+};
+const q = new URLSearchParams(location.search);
+if (q.get('kind') && KINDS[q.get('kind')]) $('kind').value = q.get('kind');
+if (q.get('file')) fetch(q.get('file')).then(r => r.ok ? r.blob() : Promise.reject(new Error(r.status))).then(b => loadFiles([new File([b], q.get('file').split('/').pop())])).catch(e => msg([['bad', 'Could not fetch ' + q.get('file') + ': ' + e.message]]));
+window.__contribute = { loadFiles, state: () => ({ pkg, pkgBytes, manifest: manifest() }) };
+</script>
+</body>
+</html>

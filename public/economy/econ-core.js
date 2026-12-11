@@ -29,12 +29,19 @@ export const DEFAULT_POLICY = Object.freeze({
   wfh: 0,                // share of workers working from home (from the government module), moves lunch and shopping to residential districts
 });
 
-// Shared behavioural parameters (assumptions, tagged in research/seoulsim/data/economy-kr.json)
+// Shared behavioural parameters (assumptions, tagged in research/seoulsim/data/economy-kr.json; audit and sources in
+// docs/research/AUDIT-2026-12.md). phillips 0.4: wage growth per point of labour market tightness, inside the US range
+// of Gali and Gambetti (2019), 0.11 to 0.58 per point of unemployment; no Korean wage slope is published as a number in
+// the Bank of Korea notes reviewed (issue notes 2022-44, 2022-47).
 export const PARAM = Object.freeze({
   targetInfl: 2.0, demandElasticity: 0.85, priceElasticity: 0.3, laborElasticity: 0.75, wageElasticity: 0.3,
   shockRho: 0.92, shockSigma: 0.012, aggSigma: 0.004, sepMonth: 0.018, match: 0.55, layoff: 0.03,
-  phillips: 0.6, priceAdj: 0.9, expectAdj: 0.08, rateDemand: 0.015, rentRate: 1.2, rentIncome: 0.6,
-  closureYear: 0.12, entryYear: 0.12, closureK: 1.5,
+  phillips: 0.4, priceAdj: 0.9, expectAdj: 0.08, rateDemand: 0.005, rentRate: 1.2, rentIncome: 0.6, rentRepriceRes: 0.5, rentRepriceCom: 0.2,
+  closureYear: 0.105, entryYear: 0.105, closureK: 1.5,
+  // Yearly closure (= entry, steady state) by storefront sector: Statistics Korea 2024 Business Demography (preliminary,
+  // 2025-10-23) enterprise death rates, accommodation and food 14.7%, wholesale and retail 13.0%, arts and leisure 13.5%,
+  // all industries 10.5% (used for the other shop sectors)
+  closureBySector: { FOOD: 0.147, TRADE: 0.13, ARTS: 0.135 },
 });
 
 // Minimum wage pass through: share of each sector's wage bill tied to the minimum wage
@@ -124,13 +131,21 @@ export function step(B, st, pol, seed = 'seoul') {
     const gp = st.pie + P.priceAdj * util * 100 + B.ratio[s].labor * (gw - st.pie);
     st.p[s] *= 1 + gp / 100 * dt;
   }
-  // Rents: residential follows real income and rates, commercial follows district shop revenue
+  // Rents: error correction toward a target level (audit 2026-12-11). Income and rates move the rent LEVEL that the
+  // market clears at, and contracts reprice toward it at the lease renewal speed. The earlier form put the income and
+  // rate gaps into the growth rate, so a permanent rate cut raised rent growth forever (rents x2.2 in ten years).
+  //   residential target: cpi x real income^rentIncome x exp(-rentRate% x dr); income elasticity of housing demand
+  //   about 0.5 to 0.8 (Mayo 1981, Hanushek and Quigley 1980); repricing 0.5 per year (two year leases, Korean
+  //   Housing Lease Protection Act). Commercial: district shop revenue^0.8, repricing 0.2 per year (renewal right up
+  //   to 10 years with a 5% cap, Commercial Building Lease Protection Act).
   for (let g = 0; g < G; g++) {
     let rev = 0, rev0 = 0; for (let s = 0; s < S; s++) if (B.shopSector[s]) { rev += real[g * S + s] * B.D0[g * S + s]; rev0 += B.D0[g * S + s]; }
-    let gr = st.pie + P.rentIncome * (yReal - 1) * 100 - P.rentRate * dr;
+    const tRes = st.cpi * Math.pow(Math.max(0.05, yReal), P.rentIncome) * Math.exp(-P.rentRate / 100 * dr);
+    let gr = st.pie + P.rentRepriceRes * Math.log(tRes / st.Rres[g]) * 100;
     if (pol.rentCapPct != null) gr = Math.min(gr, pol.rentCapPct);
     st.Rres[g] *= 1 + gr / 100 * dt;
-    let gc = st.pie + 0.8 * (rev / Math.max(1, rev0) - 1) * 100 - 0.6 * dr;
+    const tCom = st.cpi * Math.pow(Math.max(0.05, rev / Math.max(1, rev0)), 0.8) * Math.exp(-0.006 * dr);
+    let gc = st.pie + P.rentRepriceCom * Math.log(tCom / st.Rcom[g]) * 100;
     if (pol.commRentCapPct != null) gc = Math.min(gc, pol.commRentCapPct);
     st.Rcom[g] *= 1 + gc / 100 * dt;
   }
@@ -143,7 +158,8 @@ export function step(B, st, pol, seed = 'seoul') {
     const margin = (perShop * (1 - R.varRatio) - fixed) / Math.max(1, perShop);
     const x = clamp(P.closureK * (margin - R.margin) / (Math.abs(R.margin) + 0.05), -3, 3);
     const gapF = clamp((O0 * 1.05 - O) / (O0 * 0.05), 0, 2);
-    const c = O * P.closureYear * dt * Math.exp(-x), o = O0 * P.entryYear * dt * Math.exp(x) * gapF;
+    const cr = P.closureBySector[B.sectors[s]] ?? P.closureYear, er = P.closureBySector[B.sectors[s]] ?? P.entryYear;
+    const c = O * cr * dt * Math.exp(-x), o = O0 * er * dt * Math.exp(x) * gapF;
     st.O[i] = Math.max(0, O - c + o); st.closed[i] += c; st.opened[i] += o;
   }
   // CPI and inflation expectations

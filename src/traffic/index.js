@@ -568,12 +568,12 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const sCell = [], sCv = signTex.userData.ctx && Object.assign(document.createElement('canvas'), { width: 512, height: 128 });
   signMesh.onBeforeRender = r => {
     const w = sCv && r.properties.get(signTex).__webglTexture, gl = r.getContext();
+    // 한 프레임에 칸 3개까지만(새 이름이 몰려도 업로드,밉맵을 여러 프레임에 나눈다)
     if (w && sCell.length) {
       r.state.bindTexture(3553, w); r.state.pixelStorei(37440, true); r.state.pixelStorei(37441, false);
-      for (const c of sCell) { const x = (c & 3) * 512, y = (c >> 2) * 128; sCv.getContext('2d').drawImage(signTex.image, x, y, 512, 128, 0, 0, 512, 128); gl.texSubImage2D(3553, 0, x, 1920 - y, 6408, 5121, sCv); }
+      for (const c of new Set(sCell.splice(0, 3))) { const x = (c & 3) * 512, y = (c >> 2) * 128; sCv.getContext('2d').drawImage(signTex.image, x, y, 512, 128, 0, 0, 512, 128); gl.texSubImage2D(3553, 0, x, 1920 - y, 6408, 5121, sCv); }
       gl.generateMipmap(3553);
-    }
-    sCell.length = 0;
+    } else sCell.length = 0;
   };
   // 교차로명판(서울시 교차로 관리번호별 이름, public/data/intersections.json): 교차로마다 첫 신호등 도로명판 아래에 같은 메시 인스턴스로(DC 0 추가)
   let ixGrid = null, plateN = 0;
