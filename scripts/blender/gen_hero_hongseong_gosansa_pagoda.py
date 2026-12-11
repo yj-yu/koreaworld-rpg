@@ -12,6 +12,7 @@ ASSET = "hongseong-gosansa-pagoda"
 GLB = ROOT / "public/models/heroes" / f"{ASSET}.glb"
 HEIGHT, PAD = 2.19, 1.28
 COURSE = .011
+FOOTING_SEAM_WIDTH, FOOTING_SEAM_DEPTH = .018, .022
 # Body base, roof base, roof top, body span, eave span, corner rise.
 STORIES = (
     (.91, 1.20, 1.36, .56, .87, .012),
@@ -59,7 +60,11 @@ def build():
     block = square([(-.92, -1), (-.48, -1), (0, -1), (.48, -1), (.92, -1)])
     pilasters = square([(-.92, -1), (-.72, -1), (-.65, -.96), (0, -.96),
                         (.65, -.96), (.72, -1), (.92, -1)])
-    footing = square([(-1, -1), (0, -1)])
+    # The courtyard face shows a narrow split in the pale footing.
+    seam_half = FOOTING_SEAM_WIDTH / PAD
+    seam_back = -1 + 2 * FOOTING_SEAM_DEPTH / PAD
+    footing = [(-1, -1), (-seam_half, -1), (-.25 * seam_half, seam_back),
+               (.25 * seam_half, seam_back), (seam_half, -1), (1, -1), (1, 1), (-1, 1)]
     stone(footing, [(0, PAD, 0), (.14, PAD, 0), (.153, PAD - .026, 0)], 1.13)
     stone(block, [(.153, 1.06, 0), (.175, 1.09, 0), (.322, 1.06, 0),
                   (.36, 1.00, 0)], .78, wear=.009)
@@ -130,7 +135,11 @@ def review():
                 eye = 3 * outward + Vector((0, 0, height))
                 hit, point, *_ = scene.ray_cast(graph, eye, -outward)
                 assert hit and abs(2 * point.dot(outward) - expected) < .02, (height, point)
-    print("Reimport QA passed: centered grade bounds, 12 eave spans and 36 soffit widths.")
+    for x, expected in ((0, -PAD / 2 + FOOTING_SEAM_DEPTH),
+                        (-.04, -PAD / 2), (.04, -PAD / 2)):
+        hit, point, *_ = scene.ray_cast(graph, Vector((x, -2, .08)), Vector((0, 1, 0)))
+        assert hit and math.isclose(point.y, expected, abs_tol=1e-5), point
+    print("Reimport QA passed: footing split, grade bounds, 12 eave spans and 36 soffit widths.")
     render_review(scene)
 
 
@@ -154,8 +163,8 @@ def render_review(scene):
     scene.render.resolution_x, scene.render.resolution_y = 660, 880
     scene.render.image_settings.file_format = "JPEG"
     for view, eye, target, lens in (
-        ("courtyard", (1.44, -4.10, 1.40), (0, 0, 1.08), 48),
-        ("soffits", (1.16, -2.35, .86), (0, 0, 1.50), 60),
+        ("footing-revision-courtyard", (1.44, -4.10, 1.40), (0, 0, 1.08), 48),
+        ("footing-revision-detail", (.72, -2.10, .80), (0, 0, .27), 58),
     ):
         camera.location = eye
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
