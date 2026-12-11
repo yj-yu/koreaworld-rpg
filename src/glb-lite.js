@@ -18,14 +18,28 @@ function readAccessor(json, bin, idx) {
   throw new Error(`Unsupported glTF componentType ${ct}`);
 }
 
-export function parseGlbGeometries(buf) {
+function split(buf) {
   const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('Invalid GLB magic');
   const jLen = dv.getUint32(12, true);
-  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jLen)));
-  const binStart = 20 + jLen + 8;
-  const binLen = dv.getUint32(20 + jLen, true);
-  const bin = new Uint8Array(buf, binStart, binLen);
+  return [JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jLen))), new Uint8Array(buf, 20 + jLen + 8, dv.getUint32(20 + jLen, true))];
+}
+
+// EXT_meshopt_compression(scripts/meshopt-lite-glbs.mjs): 번들 밖 디코더(public/lib)로 버퍼 뷰를 풀어 평범한 bin 하나로 만든다
+async function unpack(json, bin) {
+  const { MeshoptDecoder: M } = await import(/* @vite-ignore */ new URL('lib/meshopt_decoder.js', document.baseURI).href);
+  await M.ready;
+  const out = new Uint8Array(json.buffers[1].byteLength + bin.length); let o = json.buffers[1].byteLength;
+  for (const bv of json.bufferViews) {
+    const e = bv.extensions?.EXT_meshopt_compression;
+    if (e) M.decodeGltfBuffer(out.subarray(bv.byteOffset, bv.byteOffset + e.count * e.byteStride), e.count, e.byteStride, bin.subarray(e.byteOffset, e.byteOffset + e.byteLength), e.mode, e.filter);
+    else { out.set(bin.subarray(bv.byteOffset || 0, (bv.byteOffset || 0) + bv.byteLength), o); bv.byteOffset = o; o += bv.byteLength + 3 & ~3; }
+  }
+  return [json, out];
+}
+
+export function parseGlbGeometries(buf, pre) {
+  const [json, bin] = pre || split(buf);
   const out = {};
   for (const m of json.meshes || []) {
     const p = m.primitives?.[0];
@@ -72,5 +86,6 @@ export async function loadGlbGeometries(url) {
   let buf = await res.arrayBuffer();
   // 빌드가 gzip으로 바꿔 둔 GLB(scripts/gzip-lite-glbs.mjs): 1f 8b로 시작하면 풀어서 읽는다
   if (new Uint8Array(buf, 0, 2).join() == '31,139') buf = await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  return parseGlbGeometries(buf);
+  const pre = split(buf);
+  return parseGlbGeometries(0, pre[0].extensionsUsed?.includes('EXT_meshopt_compression') ? await unpack(...pre) : pre);
 }
