@@ -33,9 +33,18 @@ export function createRoofBillboards({ atlas, line, legendMesh }, host) {
 export function createAptNumbers({ atlas, line, legendMesh }, scene, heightAt) {
   let D = [], mesh = null, key = '';
   const uv = [0, 0, 0, 0];
-  fetch(new URL('data/apt-dong-numbers.json', document.baseURI)).then(r => r.json()).then(a => { D = a; }, () => {});
-  return {
+  // 배포본은 2km 타일(data/apt/a_*.json, scripts/pack-chunks-v2.mjs)로 나뉘어 근처 타일만 받는다. 타일이 오면 마지막 자리로 다시 만든다
+  let idx = null, got = new Set(), lx = NaN, lz = NaN, api;
+  const url = f => new URL('data/' + f, document.baseURI);
+  fetch(new URL('data/apt-dong-numbers.json', document.baseURI)).then(r => r.json()).then(a => { if (Array.isArray(a)) D = a; else idx = a; if (lx === lx) api.update(lx, lz); }, () => {});
+  return api = {
     update(px, pz) {
+      lx = px; lz = pz;
+      if (idx) for (let tx = Math.floor((px - 460) / idx.tile); tx <= Math.floor((px + 460) / idx.tile); tx++) for (let tz = Math.floor((pz - 460) / idx.tile); tz <= Math.floor((pz + 460) / idx.tile); tz++) {
+        const k = tx + '_' + tz;
+        if (got.has(k) || !idx.k.includes(k)) continue;
+        got.add(k); fetch(url('apt/a_' + k + '.json')).then(r => r.json()).then(a => { D = D.concat(a); api.update(lx, lz); }, () => got.delete(k));
+      }
       const near = D.filter(d => (d[0] - px) ** 2 + (d[1] - pz) ** 2 < 2e5), k = near.length + ',' + (near[0]?.[0] | 0);
       if (k == key) return;
       key = k; mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
