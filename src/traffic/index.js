@@ -1100,7 +1100,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         // 추격 순찰차: 플레이어 쪽으로 향하는 길을 고른다(유턴 허용).
         const k = c.pts.length, ox = pursueX - c.pts[0], oz = pursueZ - c.pts[1], od = Mhypot(ox, oz) || 1;
         sc += 2.6 * ((c.pts[k - 2] - c.pts[0]) * ox + (c.pts[k - 1] - c.pts[1]) * oz) / ((c.L || 1) * od) - (c.v === cur.u ? 0.6 : 0);
-      }
+      } else if (graph.tb?.has(cur.id * 1048576 + c.id)) sc -= 6; // OSM 회전 금지(public/carjack/street-traffic.js가 채움)
       if (!ag._u && streamer?.deckHeightAt && Mabs(surfY(c, c.pts[0] + c.dx0 * 6, c.pts[1] + c.dz0 * 6, Infinity, c.dx0, c.dz0) - m[5]) > 2.8) sc -= 10;
       if (sc > bs) { bs = sc; best = c; }
     }

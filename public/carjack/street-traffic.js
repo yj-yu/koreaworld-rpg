@@ -212,6 +212,39 @@ export function createStreetTraffic() {
       if (ag._rtX !== x && [...RTT.values()].every(Boolean)) { ag._rtX = x; ag._rtZ = z; }
     }
   }
+  // 회전 금지(data/turn-bans.json, OSM 회전 제한 via Overture, scripts/fetch-overture-turn-bans.py + build-turn-bans.mjs):
+  // 규칙 [x, z, 들어오는 각, 나가는 각]마다 15 m 안 교통 그래프 노드에서 방향이 맞는(cos > 0.8) 들어오는 간선, 나가는 간선 짝을 금지로 묶는다.
+  // 교통 매니저가 고른 다음 간선(ag.nx)이 금지 짝이면, 같은 노드의 다른 나가는 간선 중 가장 곧은 것으로 바꾼다(되돌아가는 길 제외). 추격 중인 경찰차는 그대로.
+  let tbSt = 0;
+  function loadTurnBans(tr) {
+    const g = tr.graph; if (!g?.nodes || !g.edges) return;
+    tbSt = 1;
+    fetch(new URL('data/turn-bans.json', document.baseURI)).then(r => r.json()).then(j => {
+      const { nodes, edges } = g, ins = new Map(), ng = new Map(), ban = new Set();
+      for (const e of edges) { let a = ins.get(e.v); if (!a) ins.set(e.v, a = []); a.push(e); }
+      nodes.forEach((n, i) => { const k = floor(n[0] / 20) * 65536 + floor(n[1] / 20); let a = ng.get(k); if (!a) ng.set(k, a = []); a.push(i); });
+      const s = j.s, R = Math.PI / 180;
+      for (let q = 0; q < s.length; q += 4) {
+        const x = s[q], z = s[q + 1], ix = cos(s[q + 2] * R), iz = sin(s[q + 2] * R), ox = cos(s[q + 3] * R), oz = sin(s[q + 3] * R);
+        // 규칙 지점 25 m 안의 노드로 들어오는 간선 e와, 거기서 두 칸 안(짧은 교차로 안 조각 포함)에 나가는 방향과 맞는 간선이 있으면 e에서 그 첫 칸으로 가는 회전을 막는다.
+        const walk = (e, node, f, h) => {
+          for (const oid of nodes[node][3]) {
+            const o = edges[oid]; if (o.v === e.u) continue;
+            const t = nodes[o.u], ff = f || o;
+            if (o.dx0 * ox + o.dz0 * oz > 0.75) { if ((t[0] - x) ** 2 + (t[1] - z) ** 2 < 1250) ban.add(e.id * 1048576 + ff.id); }
+            else if (h > 1) { const v = nodes[o.v]; if ((v[0] - x) ** 2 + (v[1] - z) ** 2 < 625) walk(e, o.v, ff, h - 1); }
+          }
+        };
+        for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const ni of ng.get((floor(x / 20) + a) * 65536 + floor(z / 20) + b) || []) {
+          const n = nodes[ni]; if ((n[0] - x) ** 2 + (n[1] - z) ** 2 > 625) continue;
+          for (const e of ins.get(ni) || []) if (e.dx1 * ix + e.dz1 * iz > 0.75) walk(e, ni, null, 2);
+        }
+      }
+      // 다른 길이 없는 곳(지도 도로 조각이 끊긴 자리, 규칙과 어긋난 맞춤)은 막지 않는다.
+      for (const k of ban) { const e = edges[floor(k / 1048576)], o = k % 1048576; if (!nodes[e.v][3].some(id => id !== o && edges[id].v !== e.u && !ban.has(e.id * 1048576 + id))) ban.delete(k); }
+      g.tb = ban; tbSt = 2;
+    }, () => {});
+  }
   // 운전 중 제한속도 표지(속도계 위): 차 위치에서 가장 가까운 간선(30 m 안)의 제한속도. OSM 값이 아니면 '추정'을 붙인다.
   let bEl = null, bT = 0, bG = null, bK = '';
   function limBadge(tr, P, dt) {
@@ -249,6 +282,7 @@ export function createStreetTraffic() {
   }
   return {
     get limit() { return { loaded: limSt === 2, shown: bK }; },
+    get turnBans() { const b = G().traffic?.graph?.tb; return { loaded: tbSt === 2, pairs: b?.size || 0 }; },
     get routes() { return { idx: !!rtIdx, tiles: [...RTT].map(([k, o]) => k + (o ? '' : '?')).join(' ') }; },
     get uturnList() { return [...uturns]; },
     get stats() { return { pulls: pulls.size, boarding: boarding.size, shifted: shifted.size, uturning: uturns.size, uturns: uDone, uTry, uSeen }; },
@@ -257,6 +291,7 @@ export function createStreetTraffic() {
       const tr = G().traffic, P = G().st?.pos;
       if (!tr?.agents || !P) return;
       if (!limSt) loadLimits(tr);
+      if (!tbSt) loadTurnBans(tr);
       if (limSt === 2) limBadge(tr, P, dt);
       // 긴급차 사이렌은 출동 한 번에 40~90초만 켠다(계속 울리지 않음).
       for (const ag of tr.agents) if (ag.emg && ag.sr) { if (ag._srN !== ag.spawnN) ag._srN = ag.spawnN, ag._srT = 40 + hash(ag.slot, ag.spawnN) * 50; if ((ag._srT -= dt) <= 0) ag.sr = false; }
