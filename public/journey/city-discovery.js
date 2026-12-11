@@ -10,6 +10,12 @@ import { PHOTO_DATA } from './photo-data.js';
 import { createPhotoCore } from './photo-core.js';
 import { createSeasonFx, kstMonth } from './season-core.js';
 import { createTripLog } from './trip-core.js';
+import { MARKET_DATA } from './market-data.js';
+import { createSouvenirs } from './souvenir.js';
+import { createTransitPass, GOAL as PASS_GOAL } from './transit-pass.js';
+import { FEST_DATA } from './festival-data.js';
+import { createFestivalCore, kstNow, DECO_R as F_DECO_R, DROP_R as F_DROP_R } from './festival-core.js';
+import { createMarketCore, kstDay, PROP_R, DROP_R } from './market-core.js';
 
 export const STORE_KEY = 'koreaCityStamps';
 const KIND_ICON = { r: '🚉', s: '🚉', l: '📍', p: '🌳', a: '🏘️', m: '🧺', f: '🍜' };
@@ -18,7 +24,7 @@ const SEP = '<span>, </span>';
 const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
 
 // 보상(퀘스트 XP, 원): 새 도장마다 한 번. 25구 첫 방문(150 XP, 1,000원)과 비슷한 크기
-export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000] };
+export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000], pass: [40, 400], passAll: [300, 3000] };
 const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
 
 export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
@@ -28,6 +34,9 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
   try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch {}
   const core = createCityCore(CITY_DATA, toXZ, saved, FOOD_DATA);
   const save = () => { try { localStorage.setItem(STORE_KEY, JSON.stringify(core.saved)); } catch {} };
+  // 기념품 상자: 이미 도장 찍은 도시(이 기능 전에 찍은 것 포함)는 조용히 채움
+  const souv = createSouvenirs(core.saved);
+  if (Object.keys(core.saved.cities).map(id => souv.grant(id)).some(Boolean)) save();
 
   const css = D.createElement('style');
   css.textContent = `#city-banner{position:fixed;left:50%;top:14%;transform:translate(-50%,-8px);z-index:40;pointer-events:none;text-align:center;color:#fff;opacity:0;transition:opacity .6s,transform .6s;text-shadow:0 2px 8px #000a;font-family:inherit}
@@ -140,7 +149,135 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   const trips = createTripLog(core.saved);
   { const tp = G?.st?.tpFrom; if (tp && !(tp[2] < performance.now() - 5e3)) trips.seed(tp[0], tp[1], ctxAt(tp[0], tp[1])); }
   function checkTrip(x, z) { const leg = trips.step(x, z, ctxAt(x, z)); if (leg) save(); return leg; }
-  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); checkTrip(p.x, p.z); }, 500); iv.unref?.(); }
+  // 지역 교통 패스(transit-pass.js): 광역시에서 버스를 타고(B 키 승차, traffic.riding) 300 m 넘게 가면 그 도시 칸 도장, 6곳 중 5곳이면 완성
+  const pass = createTransitPass(core.saved);
+  function checkPass(x, z, now = Date.now()) {
+    let rd = null; try { rd = G?.traffic?.()?.riding || null; } catch {}
+    const ev = pass.step(x, z, rd, core.cityAt(x, z)?.id || null, now), R = REWARD;
+    if (!ev) return null;
+    toast?.(`🚌 교통 패스 도장: ${CITY_NAME[ev.city] || ev.city} (${ev.got}/${PASS_GOAL}) +${R.pass[0]} XP`);
+    if (ev.complete) setTimeout(() => toast?.(`🏆 교통 패스 완성! +${R.passAll[0]} XP, ${R.passAll[1].toLocaleString()}원`), 2400);
+    try { reward?.(R.pass[0] + (ev.complete ? R.passAll[0] : 0), R.pass[1] + (ev.complete ? R.passAll[1] : 0)); } catch {}
+    save();
+    return ev;
+  }
+  // 퀘스트 창 '전국 도시' 탭: 교통 패스 카드(6칸, 받은 칸에 노선 번호)
+  function passCard() {
+    const p = pass.progress();
+    return {
+      got: p.done, title: `${p.done ? '🏆' : '🚌'} 지역 교통 패스 (${Math.min(p.got, PASS_GOAL)}/${PASS_GOAL})`,
+      desc: pass.items().map(i => `${i.got ? '✅' : '⬜'} <span>${CITY_NAME[i.city] || i.city}</span>${i.no ? ` <span>🚌 ${i.no}</span>` : ''}`).join(SEP)
+        + `<br>광역시에서 정류장에 선 버스 옆에서 B 키로 타고 300 m쯤 가면 도장, ${PASS_GOAL}곳이면 완성`,
+    };
+  }
+  // 오일장(market-core.js, 데이터는 뉴스 앱과 같은 korea.json o5): 장날이면 가까이 왔을 때 알림 한 번(하루에 장마다),
+  // 장 서는 시각(mkt.h)에 장 자리 700 m 안이면 가장 가까운 도로 양쪽 가장자리에 노점 10칸(천막, 좌판, 기둥: InstancedMesh 3개, 그리기 3번). 멀어지거나 장이 끝나면 dispose
+  const market = createMarketCore(MARKET_DATA, toXZ), mkSeen = new Set();
+  let stalls = null;
+  const dsTxt = m => m.ds.map(d => d || 10).join(',');
+  function dropStalls() {
+    if (!stalls) return;
+    G?.scene?.remove?.(stalls.group);
+    for (const o of stalls.group.children) { o.geometry?.dispose?.(); o.material?.dispose?.(); o.dispose?.(); }
+    stalls = null;
+  }
+  function buildStalls(m, road) {
+    const T = G.THREE, spots = market.layout(road), n = spots.length, grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
+    grp.name = 'journey-market-stalls';
+    const mk = (geo, color, count) => { const im = new T.InstancedMesh(geo, new T.MeshStandardMaterial({ color, roughness: .85 }), count); im.frustumCulled = false; grp.add(im); return im; };
+    const roof = mk(new T.BoxGeometry(2.8, .12, 2.2), 0xffffff, n), table = mk(new T.BoxGeometry(2.4, .8, 1.2), 0x8a6a48, n), pole = mk(new T.BoxGeometry(.08, 2.3, .08), 0x6b7280, n * 2);
+    const ROOF = [0xd94b3d, 0x2f6fb5, 0x3c9a5f, 0xe39b2d, 0xf2f2ee];
+    spots.forEach(([x, z, yaw], i) => {
+      const y = G.heightAt?.(x, z) ?? 0, c = Math.cos(yaw), sn = Math.sin(yaw);
+      const put = (im, j, ox, oy, oz) => { dm.position.set(x + ox * c + oz * sn, y + oy, z - ox * sn + oz * c); dm.rotation.set(0, yaw, 0); dm.updateMatrix(); im.setMatrixAt(j, dm.matrix); };
+      put(roof, i, 0, 2.35, 0); put(table, i, 0, .4, -.2);
+      put(pole, i * 2, 1.3, 1.15, -1.0); put(pole, i * 2 + 1, -1.3, 1.15, -1.0);
+      roof.setColorAt(i, col.setHex(ROOF[i % ROOF.length]));
+    });
+    for (const im of [roof, table, pole]) im.instanceMatrix.needsUpdate = true;
+    if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
+    G.scene.add(grp);
+    stalls = { m, group: grp, n };
+  }
+  function checkMarket(x, z, now = Date.now()) {
+    const m = market.nearToday(x, z, now), K = kstDay(now), H = market.hours;
+    if (m && !mkSeen.has(m.name + K.key)) {
+      mkSeen.add(m.name + K.key);
+      toast?.(`🧺 오늘은 ${m.name} 장날 (${dsTxt(m)}일장, ${H[0]}~${H[1]}시, 추정)`);
+    }
+    if (stalls && (!market.isDay(stalls.m, now) || !market.open(now) || Math.hypot(stalls.m.x - x, stalls.m.z - z) > DROP_R)) dropStalls();
+    if (!stalls && m && market.open(now) && Math.hypot(m.x - x, m.z - z) < PROP_R && G?.THREE && G?.scene) {
+      const road = G.streamer?.nearestRoad?.(m.x, m.z, 250);
+      if (road) buildStalls(m, road);
+    }
+    return m;
+  }
+  // 퀘스트 창 '전국 도시' 탭: 오늘 장 서는 곳 카드 하나, '가장 가까운 장으로'
+  function marketCard(x, z, now = Date.now()) {
+    const L = market.today(now), K = kstDay(now);
+    let nx = null, bd = Infinity;
+    for (const m of L) { const d = Math.hypot(m.x - x, m.z - z); if (d < bd) { bd = d; nx = m; } }
+    return {
+      got: false, title: `🧺 오늘 장 서는 곳 (${K.d}일)`,
+      desc: L.map(m => `<span>${m.name}</span>`).join(SEP) + `<br>닷새마다 서는 장, ${market.hours[0]}~${market.hours[1]}시 (추정)`,
+      go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
+    };
+  }
+  // 지역 축제 달력(festival-core.js, 데이터는 뉴스 앱과 같은 korea.json fest, 기간 추정, 이름은 장소 + 주제):
+  // 기간 안이면 그 도시 도착 배너에 한 줄, 도시 목록 밖 축제(화천, 태백, 함평)는 4 km 안에서 알림 한 번(하루에 축제마다).
+  // 축제 자리 900 m 안이면 가장 가까운 도로를 가로질러 등불 줄(기둥, 등, 줄: InstancedMesh 3개, 그리기 3번), 1.3 km 밖이나 기간이 끝나면 dispose
+  const fest = createFestivalCore(FEST_DATA, toXZ), fSeen = new Set();
+  const festCity = new Map(fest.fests.map(f => [f.id, core.cityAt(f.x, f.z)?.id || null]));
+  let deco = null;
+  const festLine = f => `${f.icon} 지금 축제 기간: <span>${f.name}</span> <span>(${f.season}, 추정)</span>`;
+  function dropDeco() {
+    if (!deco) return;
+    G?.scene?.remove?.(deco.group);
+    for (const o of deco.group.children) { o.geometry?.dispose?.(); o.material?.dispose?.(); o.dispose?.(); }
+    deco = null;
+  }
+  function buildDeco(f, road) {
+    const T = G.THREE, L = fest.layout(road), grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
+    grp.name = 'journey-festival-lanterns';
+    const mk = (geo, mat, count) => { const im = new T.InstancedMesh(geo, mat, count); im.frustumCulled = false; grp.add(im); return im; };
+    const pole = mk(new T.BoxGeometry(.12, 6.3, .12), new T.MeshStandardMaterial({ color: 0x5b6470, roughness: .8 }), L.poles.length);
+    const lamp = mk(new T.BoxGeometry(.42, .55, .42), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .6, emissive: 0x3a2208, emissiveIntensity: 1 }), L.lanterns.length);
+    const rope = mk(new T.BoxGeometry(1, .03, .03), new T.MeshStandardMaterial({ color: 0x2b2b2b, roughness: .9 }), L.ropes.length);
+    const put = (im, j, x, y, z, yaw = 0, sx = 1) => { dm.position.set(x, y, z); dm.rotation.set(0, yaw, 0); dm.scale.set(sx, 1, 1); dm.updateMatrix(); im.setMatrixAt(j, dm.matrix); };
+    const h = (x, z) => G.heightAt?.(x, z) ?? 0;
+    L.poles.forEach(([x, z], i) => put(pole, i, x, h(x, z) + 3.15, z));
+    const LC = [0xe0443a, 0xf2b630, 0x3f7fd1, 0x46a85b, 0xf5efe6];
+    L.lanterns.forEach(([x, z, y], i) => { put(lamp, i, x, h(x, z) + y, z); lamp.setColorAt(i, col.setHex(LC[i % LC.length])); });
+    L.ropes.forEach(([x, z, y, len, yaw], i) => put(rope, i, x, h(x, z) + y, z, yaw, len));
+    for (const im of [pole, lamp, rope]) im.instanceMatrix.needsUpdate = true;
+    if (lamp.instanceColor) lamp.instanceColor.needsUpdate = true;
+    G.scene.add(grp);
+    deco = { f, group: grp };
+  }
+  function checkFest(x, z, now = Date.now()) {
+    const f = fest.nearActive(x, z, now), K = kstNow(now);
+    if (f && !festCity.get(f.id) && !fSeen.has(f.id + K.key)) { fSeen.add(f.id + K.key); toast?.(`${f.icon} 지금 축제 기간: ${f.name} (${f.season}, 추정)`); }
+    if (deco && (!fest.active(deco.f, now) || Math.hypot(deco.f.x - x, deco.f.z - z) > F_DROP_R)) dropDeco();
+    if (!deco && f && Math.hypot(f.x - x, f.z - z) < F_DECO_R && G?.THREE && G?.scene) {
+      const road = G.streamer?.nearestRoad?.(f.x, f.z, 250);
+      if (road) buildDeco(f, road);
+    }
+    return f;
+  }
+  // 도시 도착 배너용: 이 도시에서 지금 기간인 축제
+  const festFor = (cityId, now = Date.now()) => fest.fests.find(f => festCity.get(f.id) === cityId && fest.active(f, now)) || null;
+  // 퀘스트 창 '전국 도시' 탭: 축제 달력 카드(지금 기간이면 🎉), '지금 축제로'
+  function festCard(x, z, now = Date.now()) {
+    const on = fest.activeList(now);
+    let nx = null, bd = Infinity;
+    for (const f of on) { const d = Math.hypot(f.x - x, f.z - z); if (d < bd) { bd = d; nx = f; } }
+    return {
+      got: on.length > 0, title: `🎉 지역 축제 달력 (지금 ${on.length}곳)`,
+      desc: fest.fests.map(f => `${fest.active(f, now) ? '🎉' : f.icon} <span>${f.name}</span> <span>(${f.season})</span>`).join('<br>') + '<br>기간은 해마다 열리는 대략의 시기 (추정)',
+      go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
+    };
+  }
+  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); checkTrip(p.x, p.z); checkMarket(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -168,10 +305,12 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   }
   // 광역시 시장,먹거리 줄: 맛 지도 진행과 소개 글(한국어, 영어 화면이면 i18n 이 en.json 으로 바꿈)
   const foodHtml = c => (c.food.length ? `<div class="cb-meta">🍜 맛 지도 ${core.foodProgress(c).got}/${c.food.length}<br>${strike(c.food, core.saved.food).join(SEP)}</div><div class="cb-blurb">${c.blurb[0]}</div>` : '');
-  function banner(c, first, fresh = [], xp = 0) {
+  function banner(c, first, fresh = [], xp = 0, gift = null, fe = null) {
     const { got, n } = core.progress(c), stamped = core.stampCount();
     show(`<div class="cb-sub">${c.full}</div><div class="cb-name">${c.name}</div><div class="cb-line"></div>`
       + `<div class="cb-meta">${first ? `🎫 첫 도착 도장 (도시 ${stamped}곳째) +${xp} XP` : '다시 왔어요'}, 발견 ${got}/${n}</div>`
+      + (fe ? `<div class="cb-meta">${festLine(fe)}</div>` : '')
+      + (gift ? `<div class="cb-meta">🎁 기념품: ${gift.icon} <span>${gift.name}</span> (기념품 상자 ${souv.progress().got}/${souv.progress().n})</div>` : '')
       + (fresh.length ? `<div class="cb-meta">✨ 방금 발견: ${fresh.map(s => s.name).join(SEP)}</div>` : '') + `<div class="cb-list">${strike(c.spots, core.saved.spots).join('<br>')}</div>` + foodHtml(c));
   }
 
@@ -187,7 +326,10 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
     const hitMark = s => s.x === markD.x && s.z === markD.z;
     if (markD && (ev.found.some(hitMark) || ev.foodFound.some(hitMark) || !c || ev.arrive)) { if (c && !ev.arrive && map()?.dest === markD) mark(x, z, true); else unmark(); }
     // 도착과 같은 순간 찾은 것은 배너에만: 검색 순간이동은 끝에 자기 알림을 띄워 같은 순간의 알림을 덮음
-    if (ev.arrive) banner(ev.arrive, ev.first, [...ev.found, ...ev.foodFound], xp - nC * R.complete[0] - nFC * R.foodComplete[0]);
+    // 첫 도착 도장이면 그 도시 기념품(souvenir.js)을 상자에 넣고 배너에 한 줄로
+    const gift = ev.first && ev.arrive ? souv.grant(ev.arrive.id) : null;
+    const fe = ev.arrive ? festFor(ev.arrive.id) : null;
+    if (ev.arrive) banner(ev.arrive, ev.first, [...ev.found, ...ev.foodFound], xp - nC * R.complete[0] - nFC * R.foodComplete[0], gift, fe);
     else {
       for (const s of ev.found) { const { got, n } = core.progress(c); toast?.(`${KIND_ICON[s.kind] || '📍'} ${c.name} 발견: ${s.name} (${got}/${n}) +${R.spot[0]} XP`); }
       for (const s of ev.foodFound) { const { got, n } = core.foodProgress(c); toast?.(`${KIND_ICON[s.kind]} ${c.name} 맛 지도: ${s.name} (${got}/${n}) +${R.food[0]} XP`); }
@@ -274,7 +416,15 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   }
 
   // HUD 장소 줄(main.js updateHud)용: 지금 도시의 가장 가까운 미발견, 서울 밖 tick 뒤 값
-  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  // 퀘스트 창 '전국 도시' 탭: 기념품 상자 카드 하나(받은 것 아이콘, 못 받은 곳 ⬜)
+  function souvenirCard() {
+    const { got, n } = souv.progress(), name = new Map(core.cities.map(c => [c.id, c.name]));
+    return {
+      got: got > 0, title: `🎁 기념품 상자 (${got}/${n})`,
+      desc: souv.items().map(s => `${s.got ? s.icon : '⬜'} <span>${name.get(s.id) || s.id}</span> <span>${s.name}</span>`).join(SEP) + '<br>도시에 처음 도착하면 그 고장 기념품 하나 (상표 없는 놀이용)',
+    };
+  }
+  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

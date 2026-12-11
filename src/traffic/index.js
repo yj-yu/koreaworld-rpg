@@ -883,6 +883,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     krV = ud?.xsV | 0;
     const o = RX ? RX.planRegionalBuses(graph, E0, xs) : { routes: [], stops: 0, edges: 0 };
     krR = o.routes; krB = { ...o, ms: performance.now() - t0 };
+    const oc = RX?.planRegionalCoaches?.(graph, E0, xs, krX, krZ); krCS = oc?.spawn || []; krCo = oc;
     let key = '';
     if (krR.length) { const O = manifest.origin, R = streamer?.korea?.detectRegion?.(O.lat - krX / O.kz, O.lon + krX / O.kx); key = R ? R.sido + R.sigungu.split(' ')[0] : 'kr'; }
     if (key === krLiv) return;
@@ -894,7 +895,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       a.im.setColorAt(a.slot, _col.setHex(key ? L[a.slot % 3 ? 0 : 1] : busCol.get(a))); a.im.instanceColor.needsUpdate = true;
     }
   };
-  let krB = null;
+  let krB = null, krCS = [], krCo = null;
   readySignals.then(() => { L0 = lights.length; lastLightCommit = -2; });
   const refreshRegional = (px, pz) => {
     const cc = streamer?.committedCount;
@@ -969,6 +970,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (d2 < lo2 || d2 > hi2) return false;
       return anyView || d2 > 48400 || (dx * fx + dz * fz) < 0.35 * Msqrt(d2);
     };
+    // [BLDG-B] regional coaches start on their terminal loops (planRegionalCoaches spawn edges) when one is out of view
+    if (hw && krCS.length) { for (const e of krCS) if (!e.dead && ok(e)) _candEdges.push(e); if (_candEdges.length) return _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length)]; }
     if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && !(hw && e.c) && ok(e)) _candEdges.push(e);
     if (!_candEdges.length && edges.length) {
       const r = Mceil(ring[1] / 250);
@@ -1061,25 +1064,109 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // [BLDG-B] a taxi dropping its hail (gave up, drove past, respawned or retired) releases the citizen it called to its door: the door point is on
   // the carriageway next to the taxi, and a citizen left with that target walked out and stood at the outer lane edge for 10 s (gpu-a 1211)
   const dropHail = ag => { const a = ag.hl?.a; if (a?.st?.tx && !a.ab) { a.st = 0; a.wt = 0; } ag.hl = null; };
-  function spawnAgent(ag, px, pz, salt, ring, tries = 4) {
+  // at = [edge, s]: start there, standing, at the kerb for 3 s (a rank taxi pulling out, regional taxiRanks launch)
+  function spawnAgent(ag, px, pz, salt, ring, tries = 4, at = null) {
     dropHail(ag);
-    const e = ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw);
+    const e = at ? at[0] : ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
     if (ag.isBus) { const r = e.kr ? krR[e.rt] : ag.l0; ag.lineNo = r?.no || ''; ag.lineName = r?.name || ''; ag.headwayMin = r?.headwayMin || 0; }
     ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.turn = ag.pt = ag.sig = 0; ag.cv = ag.hl = null; ag.sr = ag.emg && !anyView && hashSeed(salt, 7) < 0.3; ag.lo = NaN; ag.sa = ag.bp = ag.br = 0; ag.pv = ag.py = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
     m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
+    // [BLDG-B] a coach starting on its terminal's stop edge starts short of the stop, so it pulls in and calls
+    if (ag.hw && e.ts > 0) { m[0] = Mmax(0, Mmin(m[0], e.ts - 25 - (ag.slot % 3) * 15)); m[1] = 6; m[3] = 0; }
+    if (at) { m[0] = at[1]; m[1] = 0; ag.kb = simTime + 3; }
     // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
-    if (e.el >= 0 && !inBox(e)) { m[0] = Mmin(m[0], Mmax(0, e.L - stopRem(e) - ag.len * 0.5 - 3)); m[1] = Mmin(m[1], Msqrt(6 * Mmax(0, e.L - stopRem(e) - m[0] - 3))); }
+    if (!at && e.el >= 0 && !inBox(e)) { m[0] = Mmin(m[0], Mmax(0, e.L - stopRem(e) - ag.len * 0.5 - 3)); m[1] = Mmin(m[1], Msqrt(6 * Mmax(0, e.L - stopRem(e) - m[0] - 3))); }
     updateAgentPose(ag, 1);
     // 다른 차와 겹치는 자리에는 나타나지 않는다.
     for (const o of agents) if (o !== ag && o.active && o.edge && Mabs(o.motion[4] - m[4]) < 10 && Mabs(o.motion[6] - m[6]) < 10 && (!o.edge.ys && !e.ys || Mabs(o.motion[5] - m[5]) < 3.5)) {
-      if (tries) return spawnAgent(ag, px, pz, salt + 17, ring, tries - 1);
-      ag.active = false; ag.edge = null; return writeInstanceMatrix(ag);
+      if (tries && !at) return spawnAgent(ag, px, pz, salt + 17, ring, tries - 1);
+      ag.active = false; ag.edge = null; writeInstanceMatrix(ag); return false;
     }
+    return true;
   }
+  // [BLDG-B] a regional rank taxi pulls out: a taxi agent that is idle or out of sight 200 m away starts on the nearest edge running the
+  // rank's way (within its half width + 6 m), at the rank head
+  let rkPX = 0, rkPZ = 0;
+  const rankEdge = (x, z, yaw) => {
+    const fx = Msin(yaw), fz = Mcos(yaw);
+    let be = null, bs = 0, bd = Infinity;
+    eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => {
+      const e = edges[id], P = e.pts; if (e.dead || e.ys || e.c > 4 || e.L < 25) return;
+      for (let j = 0; j + 3 < P.length; j += 2) { const p = segProj(x, z, P[j], P[j + 1], P[j + 2], P[j + 3]), L = Msqrt(p[4]) || 1; if ((fx * (P[j + 2] - P[j]) + fz * (P[j + 3] - P[j + 1])) / L > 0.7 && p[3] < bd && p[3] < (e.w / 2 + 6) ** 2) { bd = p[3]; be = e; bs = e.cumLen[j >> 1] + p[0] * L; } }
+    });
+    return be && [be, bs];
+  };
+  const launchTaxi = (x, z, yaw) => {
+    const [be, bs] = rankEdge(x, z, yaw) || [];
+    if (!be || bs > be.L - 8) return false;
+    const ag = agents.find(a => a.kind === 'taxi' && !a.off && a !== ridingAgent && (!a.active || (a.motion[4] - rkPX) ** 2 + (a.motion[6] - rkPZ) ** 2 > 40000 && unseen(a.motion[4], a.motion[6], rkPX, rkPZ)));
+    return !!ag && spawnAgent(ag, rkPX, rkPZ, 1, null, 0, [be, bs]) !== false;
+  };
+  const rkCtx = {
+    launch: launchTaxi,
+    // a taxi coming along the rank's road 25 to 200 m before the tail spot is called to stop there (hail stop, kerb side)
+    capture: (x, z, yaw) => {
+      const [be, bs] = rankEdge(x, z, yaw) || []; if (!be) return null;
+      let ag = agents.find(a => a.kind === 'taxi' && a.active && a.edge === be && !a.hl && a !== ridingAgent && a.motion[0] < bs - 25 && a.motion[0] > bs - 200);
+      // none on the way: an idle or out-of-sight taxi starts 120 to 380 m before the spot, on this road or one of the two leading into it
+      // (straightest, not the U-turn), at the first such point the player cannot see, and is sent on to this road
+      if (!ag) {
+        const pre = e => { let pb = null, pd = 0.5; eachNear(edgeBuckets, Mfloor(e.pts[0] / 250), Mfloor(e.pts[1] / 250), id => { const c = edges[id]; if (c.v === e.u && c.u !== e.v && !c.dead && !c.ys && c.L > 15) { const d = c.dx1 * e.dx0 + c.dz1 * e.dz0; if (d > pd) { pd = d; pb = c; } } }); return pb; };
+        const ch = [be], p1 = pre(be), p2 = p1 && pre(p1); if (p1) ch.unshift(p1); if (p2) ch.unshift(p2);
+        let at = null;
+        for (const back of [120, 200, 300, 380]) {
+          let k = ch.length - 1, sv = bs - back;
+          while (sv < 0 && k > 0) { k--; sv += ch[k].L; }
+          if (sv < 0) break;
+          _cp[0] = sv; sampleEdgeAt(ch[k], _cp, _cp);
+          if (unseen(_cp[0], _cp[1], rkPX, rkPZ)) { at = [k, sv]; break; }
+        }
+        const fr = at && agents.find(a => a.kind === 'taxi' && !a.off && a !== ridingAgent && (!a.active || (a.motion[4] - rkPX) ** 2 + (a.motion[6] - rkPZ) ** 2 > 40000 && unseen(a.motion[4], a.motion[6], rkPX, rkPZ)));
+        if (fr && spawnAgent(fr, rkPX, rkPZ, 1, null, 0, [ch[at[0]], at[1]]) !== false) {
+          ag = fr; ag.kb = 0; ag.motion[1] = 8;
+          const e0 = ch[at[0]], e1 = ch[at[0] + 1], e2 = ch[at[0] + 2];
+          if (e1) { ag.nf = e0; ag.nx = e1; ag.turn = turnOf(e0, e1); ag.n2 = e2 || null; ag.n2e = e1; }
+        }
+      }
+      if (ag) ag.rkE = be, ag.rkS = bs;
+      return ag || null;
+    },
+    // the called taxi stands at the tail spot: it becomes the rank's parked taxi
+    // the hail stop is set once the called taxi is on the rank's road (a stop point behind it would halt it at once)
+    stopIfOn: ag => { if (ag.edge === ag.rkE && !ag.hl && ag.motion[0] < ag.rkS - 2) ag.hl = { a: null, s: ag.rkS, t: 0 }; },
+    park: ag => { dropHail(ag); ag.active = false; ag.edge = null; ag.motion[2] = 0; writeInstanceMatrix(ag); },
+    side: (x, z, yaw) => {
+      const fx = Msin(yaw), fz = Mcos(yaw); let bd = 900, sd = 0;
+      eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => {
+        const e = edges[id], P = e.pts; if (e.dead || e.ys || e.c > 4) return;
+        for (let j = 0; j + 3 < P.length; j += 2) { const p = segProj(x, z, P[j], P[j + 1], P[j + 2], P[j + 3]), L = Msqrt(p[4]) || 1; if (Mabs(fx * (P[j + 2] - P[j]) + fz * (P[j + 3] - P[j + 1])) / L > 0.8 && p[3] < bd) { bd = p[3]; sd = (x - p[1]) * -fz + (z - p[2]) * fx; } }
+      });
+      return Math.sign(sd);
+    },
+    unseen: (x, z) => unseen(x, z, rkPX, rkPZ),
+    nearCitizen: (x, z, r) => {
+      let b = null, bd = r * r; const g = Mceil(r / OB);
+      for (let i = -g; i <= g; i++) for (let j = -g; j <= g; j++) for (const o of obGrid.get(obKey(Mfloor(x / OB) + i, Mfloor(z / OB) + j)) || []) {
+        const a = o.ref, d = (o.x - x) ** 2 + (o.z - z) ** 2;
+        if (o.kind === 4 && a?.isCrowd && !a.ab && !a.st && !(a.wt > 0) && !a.hl && d < bd) { bd = d; b = a; }
+      }
+      return b;
+    },
+    setSlot: (i, x, z, yaw, show) => {
+      const im = pkIM[9]; if (!im) return;
+      if (!show) setM(im, im.pk0 + i, 0, -9999, 0, 0, 0, _zeroScale);
+      else { const r = coll?.roadAt?.(x, z, heightAt(x, z) + 1.5); setM(im, im.pk0 + i, x, r > -1e8 ? r : heightAt(x, z), z, 0, yaw); }
+      im.instanceMatrix.needsUpdate = true;
+    },
+  };
+  let taxiRk = null;
 
   function chooseNextEdge(ag, cur, ok) {
+    // [BLDG-B] regional bus: next edge of its estimated route (planRegionalBuses e.nbs), so it calls at the route's stops in order
+    if (ag.hw && cur.hn && !cur.hn.dead && (!ok || ok(cur.hn))) return cur.hn;
+    if (ag.isBus && cur.nbs) { if (!(ag.krt in cur.nbs)) ag.krt = cur.rt; const nx = cur.nbs[ag.krt]; if (nx && !nx.dead && (!ok || ok(nx))) return nx; }
     const m = ag.motion, n = cur.pts.length, ex = cur.pts[n - 2], ez = cur.pts[n - 1], ey = cur.ys ? cur.ys[cur.ys.length - 1] : m[5];
     let best = null, bs = -Infinity;
     const tryC = (c, maxD, minDot, cy, maxDy) => {
@@ -1397,9 +1484,12 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   function advanceAgentSpeed(ag, e, dt) {
     const m = ag.motion;
     let sp = ag.pursuit ? 23 : ag.sr ? 17 : ag.maxSpeed;
-    if (ag.isBus && e.stopS > 0 && m[3] <= 0) {
-      const s = e.stopS - m[0];
-      if (s >= 0 && s < 18) { if (s < 1.8) { m[2] = 3; m[3] = 28; m[1] = sp = 0; if (ag === ridingAgent) onToast?.(fmt(T.stop, { stop: e.sn, no: ag.lineNo })); } else sp = Mmin(sp, Mmax(2.5, s * 0.6)); }
+    // [BLDG-B] coaches keep their 22 m/s for expressways (c 0); on city roads (terminal loops) 14 m/s
+    if (ag.hw && e.c) sp = Mmin(sp, 14);
+    const sS = ag.isBus ? e.stopS : ag.hw ? e.ts : 0;
+    if (sS > 0 && m[3] <= 0) {
+      const s = sS - m[0];
+      if (s >= 0 && s < 18) { if (s < 1.8) { m[2] = e.kr && RX ? RX.busDwell(ag, e) : 3; m[3] = e.kr ? m[2] + 4 : 28; m[1] = sp = 0; if (ag === ridingAgent) onToast?.(fmt(T.stop, { stop: e.sn, no: ag.lineNo })); } else sp = Mmin(sp, Mmax(2.5, s * 0.6)); }
     }
     // 교차로 회전: 다음 간선을 미리 골라 꺾이는 각도만큼 진입 전에 줄인다(직진 18, 직각 5m/s).
     const rem = e.L - m[0], hl = ag.len * 0.5, v = m[1];
@@ -1487,7 +1577,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     sampleEdgeAt(e, m, _sampleOut);
     if (near && !e.cr) curbOf(e);
     // 버스는 정류장 40m 앞부터 연석 쪽으로 붙어 선다.
-    const l0 = ag.isBus && e.stopS > 0 && m[0] > e.stopS - 40 && m[0] < e.stopS + 8 || ag.hl && ag.hl.s - m[0] < 40 ? Mmin(laneRight(e, m[0] - ag.len * 0.5), laneRight(e, m[0]), laneRight(e, m[0] + ag.len * 0.5)) - ag.wid * 0.5 - 0.3 : laneOffset(e, ag.lane, ag.wid, m[0]), lt = ag.swT > 0 ? Mmin(l0, Mmax(laneMin(e, ag.wid, m[0]), l0 - 2.8)) : l0;
+    const sK = ag.isBus ? e.stopS : ag.hw ? e.ts : 0, l0 = sK > 0 && m[0] > sK - 40 && m[0] < sK + 8 || ag.kb > simTime || ag.hl && ag.hl.s - m[0] < 40 ? Mmin(laneRight(e, m[0] - ag.len * 0.5), laneRight(e, m[0]), laneRight(e, m[0] + ag.len * 0.5)) - ag.wid * 0.5 - 0.3 : laneOffset(e, ag.lane, ag.wid, m[0]), lt = ag.swT > 0 ? Mmin(l0, Mmax(laneMin(e, ag.wid, m[0]), l0 - 2.8)) : l0;
     const lo0 = ag.lo;
     ag.lo = Number.isFinite(ag.lo) && dt && !e.ys ? Mmax(lt - 1.2, Mmin(lt + 1.2, ag.lo)) : lt;
     if (dt) { const r = dt * (ag.swT > 0 ? 1.2 : Mmin(1.8, 0.3 + m[1] * 0.35)); ag.lo += Mmax(-r, Mmin(r, lt - ag.lo)); }
@@ -1638,9 +1728,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       }
       im.instanceMatrix.needsUpdate = true;
     });
+    if (krN && RX?.createTaxiRanks) (taxiRk ||= RX.createTaxiRanks()).set(best[9].slice(0, PK_N), rkCtx);
+    else if (taxiRk) taxiRk.set([]);
   }
 
-  let respawnBudget = 0;
+  let respawnBudget = 0, rushH = NaN;
   const sirs = [], entS = new Map();
   function update(dt, playerPos, playerCarPos, npc) {
     curbBudget = 40;
@@ -1678,6 +1770,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (!a || a.ab || !(Mabs(a.x - px) < 450 && Mabs(a.z - pz) < 450)) continue;
       addOb(a.x, a.y ?? py, a.z, 0.45, coll?.sidewalkAt?.(a.x, a.z) > -1e8 ? 4 : 1, a);
     }
+    // [BLDG-B] regional taxi ranks (traffic-ext/regional.js createTaxiRanks), after the citizens are in the grid
+    if (taxiRk && krN) { rkPX = px; rkPZ = pz; taxiRk.frame(dt, simTime, rkCtx); }
     if (!ridingAgent) {
       if (car) addOb(playerCarPos.x, playerCarPos.y, playerCarPos.z, 2.2, 3, null);
       else if (st?.mode !== 'fly') addOb(px, py, pz, 0.5, 2, null);
@@ -1686,14 +1780,17 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     respawnBudget = 6;
     chaseD = Infinity;
     // 시간대별 교통량: 밤에는 승용차 절반, 낮에는 8할, 출퇴근(아침,노을)에는 전부. 끄는 차는 멀리 있을 때만 사라진다.
-    const dn = TM.todDens?.[globalThis.__game?.env?.tod] ?? 1;
+    let dn = TM.todDens?.[globalThis.__game?.env?.tod] ?? 1;
+    // [BLDG-B] regional cities: density by in-game hour (traffic-ext/regional.js rushDensity): __game.hour (debug override), else the
+    // citizens' life clock, else the hour of the lighting preset
+    if (krN && RX?.rushDensity) { const g = globalThis.__game; rushH = g?.hour ?? npc?.simH ?? RX.TOD_HOUR[g?.env?.tod] ?? 12.5; dn = RX.rushDensity(rushH); }
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i], m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;
       const edge = ag.active ? ag.edge : null;
       ag.honkCd -= dt;
       const wasPursuit = ag.pursuit;
       ag.pursuit = ag.police && lvl > 0 && (lvl >= 2 || (ag.slot & 1) === 0);
-      const far = ag.isBus ? 490000 : ag.pursuit ? 810000 : 302500;
+      const far = ag.isBus || ag.hw ? 490000 : ag.pursuit ? 810000 : 302500;
       ag.off = ag.c0 || ag.isBus && krN > 0 && !krR.length || !ag.isBus && !ag.police && !ag.emg && (ag.slot * 0.618 + ag.kind.length * 0.37) % 1 > dn;
       if (ag.off && !ag.active) continue;
       if (!ag.active || !ag.edge || d2 > far || (ag.off && d2 > 40000 || ag.respawn === 1) && unseen(m[4], m[6], px, pz) || ag.respawn > 1 || (ag.pursuit && !wasPursuit && d2 > 360000)) {
@@ -1732,6 +1829,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (ag === ridingAgent && st) { st.pos.set(m[4], m[5] + 1.1, m[6]); st.yaw = m[9]; st.vy = 0; st.onGround = true; }
     }
     for (const im of meshList) if (im.sigU) im.sigU = 0, im.geometry.attributes.aSig.needsUpdate = true;
+    // [BLDG-B] regional buses at a stop: kerb-side doorways (traffic-ext/regional.js busDoors)
+    RX?.busDoors(THREE, scene, krN ? agents : null);
     // 수배: 추격 순찰차가 가까우면 냉각이 멈추고, 플레이어가 거의 멈춘 채 붙잡히면 체포
     wanted.tick(dt, chaseD < 120);
     breakables.update(dt, px, pz);
@@ -1879,7 +1978,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       return {
         nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
         hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
-        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) },
+        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) }, rush: krN && RX?.rushDensity ? { hour: rushH, density: RX.rushDensity(rushH) } : null, taxiRanks: taxiRk && { ranks: taxiRk.ranks.length, ...taxiRk.stats }, regionalCoach: krCo && { terminals: krCo.terminals, routes: krCo.routes, viaX: krCo.viaX, names: krCo.names },
         activeBuses, activeCars, riding: !!ridingAgent,
       };
     },
