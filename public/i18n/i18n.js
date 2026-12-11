@@ -36,7 +36,7 @@
       const bits = key.split(/(\{\w+\})/);
       const re = bits.map((p, i) => {
         const m = /^\{(\w+)\}$/.exec(p);
-        if (m) { names.push(m[1]); const nx = (bits[i + 1] || '')[0]; const u = BIG[nx] || (NUMU.includes(nx) && -1); if (u) mult[m[1]] = u; return '([\\s\\S]*?)'; }
+        if (m) { names.push(m[1]); const nx = (bits[i + 1] || '')[0]; const u = BIG[nx] || (NUMU.includes(nx) && -1); if (u) { mult[m[1]] = u; return '(\\s*[\\d,.%+\\-\\u2212]*\\s*)'; } return '([\\s\\S]*?)'; }
         if (p) lits.push(p);
         return esc(p);
       }).join('');
@@ -77,7 +77,9 @@
     .replace(/(\d[\d,.]*)\s?분(?![가-힣])/g, '$1 min')
     .replace(/(\d[\d,.]*)\s?초(?![가-힣])/g, '$1s')
     .replace(/(\d[\d,.]*)\s?층(?![가-힣])/g, 'floor $1')
-    .replace(/(\d+)\s?호선/g, 'Line $1');
+    .replace(/(\d+)\s?호선/g, 'Line $1')
+    // Administrative unit counts: "2구 4읍 10면 15동" -> "2 gu, 4 eup, 10 myeon, 15 dong"
+    .replace(/^(?:\d+(?:구|읍|면|동)\s?)+$/, m => (/[구읍면]/.test(m) ? m.trim().split(/\s+/).map(x => x.replace(/(\d+)(구|읍|면|동)/, (_, n, u) => n + ' ' + { 구: 'gu', 읍: 'eup', 면: 'myeon', 동: 'dong' }[u])).join(', ') : m));
   // Try the whole text, then with number units, then without a leading emoji or symbol prefix.
   // Look up a piece, also after dropping a leading number ("15° ") or emoji/symbol prefix ("🚦 ").
   const PRE = [/^([\d.,°%-]+\s+)([\s\S]+)$/u, /^([\d.,°%-]*\s*[^\p{L}\p{N}"'(\[{<]+)([\s\S]+)$/u];
@@ -89,7 +91,42 @@
   }
   // Try the whole text, then with number units, then each comma separated part on its own
   // (place names in between stay Korean).
+  const SENT = /(?<=[.!?。…~]|[요다죠네까])\s+(?=\S)/;
+  const fmemo = new Map();
   function find(t) {
+    if (fmemo.has(t)) return fmemo.get(t);
+    if (fmemo.size > 8000) fmemo.clear();
+    const r = find0(t);
+    fmemo.set(t, r);
+    return r;
+  }
+  function find0(t) {
+    // Several sentences in one text node (citizen talk, news): when every sentence has its own entry, use those.
+    if (!exact.has(t)) {
+      const ss = t.split(SENT);
+      if (ss.length > 1 && ss.length < 12) {
+        // Greedy: the longest run of sentences that translates fully, from the left.
+        const out = [];
+        for (let i = 0; i < ss.length;) {
+          let j = ss.length, r = null;
+          for (; j > i; j--) { if (j - i === ss.length) continue; const x = find(ss.slice(i, j).join(' ')); if (x != null && !HAN.test(x)) { r = x; break; } }
+          if (r == null) { out.length = 0; break; }
+          out.push(r); i = j;
+        }
+        if (out.length) return out.join(' ');
+      }
+      // "Name, description" titles: when every comma part has its own entry, use those.
+      if (t.includes(', ')) {
+        const ps = t.split(', '), out = [];
+        for (let i = 0; i < ps.length && ps.length < 12;) {
+          let j = ps.length, r = null;
+          for (; j > i; j--) { if (j - i === ps.length) continue; const x = ps.slice(i, j).join(', '); r = piece(x) ?? piece(units(x)); if (r != null && !HAN.test(r)) break; r = null; }
+          if (r == null) { out.length = 0; break; }
+          out.push(r); i = j;
+        }
+        if (out.length) return out.join(', ');
+      }
+    }
     let r = piece(t);
     if (r != null) return r;
     const u = units(t);
@@ -98,15 +135,68 @@
       const ps = u.split(', ').map(sq), out = ps.map(x => piece(x) ?? x);
       if (out.some((x, i) => x !== ps[i])) return out.join(', ');
     }
+    // Otherwise translate the sentences that have entries and keep the rest.
+    const ss = u.split(SENT);
+    if (ss.length > 1) {
+      const out = ss.map(x => find(x) ?? x);
+      if (out.some((x, i) => x !== ss[i])) return out.join(' ');
+    }
     return u !== t ? u : null;
+  }
+  // Revised Romanization for proper names left over (people, places, shops) so English players can read them.
+  const I0 = ['g', 'kk', 'n', 'd', 'tt', 'r', 'm', 'b', 'pp', 's', 'ss', '', 'j', 'jj', 'ch', 'k', 't', 'p', 'h'];
+  const V0 = ['a', 'ae', 'ya', 'yae', 'eo', 'e', 'yeo', 'ye', 'o', 'wa', 'wae', 'oe', 'yo', 'u', 'wo', 'we', 'wi', 'yu', 'eu', 'ui', 'i'];
+  const F0 = ['', 'k', 'k', 'k', 'n', 'n', 'n', 't', 'l', 'k', 'm', 'l', 'l', 'l', 'p', 'l', 'm', 'p', 'p', 't', 't', 'ng', 't', 't', 'k', 't', 'p', 't'];
+  const FL = { 1: 'g', 2: 'kk', 4: 'n', 7: 'd', 8: 'r', 16: 'm', 17: 'b', 19: 's', 20: 'ss', 22: 'j', 23: 'ch', 25: 't', 26: 'p', 27: '' };
+  function roman(w) {
+    const cs = [...w].map(c => { const q = c.charCodeAt(0) - 0xAC00; return q >= 0 && q < 11172 ? [Math.floor(q / 588), Math.floor(q % 588 / 28), q % 28] : null; });
+    let o = '';
+    cs.forEach((c, i) => {
+      if (!c) { o += w[i]; return; }
+      const n = cs[i + 1];
+      let f = F0[c[2]];
+      if (n && c[2]) {
+        if (n[0] === 11 && FL[c[2]] != null) f = '';
+        else if (n[0] === 2 || n[0] === 6) f = f === 'k' ? 'ng' : f === 't' ? 'n' : f === 'p' ? 'm' : f;
+        else if (n[0] === 5 && (f === 'l' || f === 'n')) f = 'l';
+        else if (n[0] === 5) f = f === 'k' ? 'ng' : f === 't' ? 'n' : f === 'p' ? 'm' : f;
+      }
+      let ini = I0[c[0]];
+      const p = cs[i - 1];
+      if (p && p[2]) {
+        if (c[0] === 11 && FL[p[2]] != null) ini = FL[p[2]];
+        else if (c[0] === 5) ini = (F0[p[2]] === 'l' || F0[p[2]] === 'n') ? 'l' : 'n';
+      } else if (!p && c[0] === 5) ini = 'r';
+      o += ini + V0[c[1]] + f;
+    });
+    return o;
+  }
+  const SUF = [[/특별자치도$/, ' Special Self-Governing Province'], [/특별자치시$/, ' Special Self-Governing City'], [/광역시$/, ' Metropolitan City'], [/특별시$/, ' Special City'], [/(?<=[가-힣]{2})도$/, '-do'], [/역$/, ' Station'], [/대교$/, ' Bridge'], [/시장$/, ' Market'], [/광장$/, ' Plaza'], [/공원$/, ' Park'], [/대학교$/, ' University'], [/터널$/, ' Tunnel'], [/궁$/, 'gung Palace'], [/병원$/, ' Hospital'], [/학교$/, ' School'], [/구$/, '-gu'], [/동$/, '-dong'], [/시$/, '-si'], [/군$/, '-gun'], [/읍$/, '-eup'], [/면$/, '-myeon'], [/(?<=[가-힣]{2})로$/, '-ro'], [/(?<=[가-힣]{2})길$/, '-gil']];
+  const SUR = { 김: 'Kim', 이: 'Lee', 박: 'Park', 최: 'Choi', 정: 'Jung', 강: 'Kang', 조: 'Cho', 윤: 'Yoon', 장: 'Jang', 임: 'Lim', 한: 'Han', 오: 'Oh', 서: 'Seo', 신: 'Shin', 권: 'Kwon', 황: 'Hwang', 안: 'Ahn', 송: 'Song', 류: 'Ryu', 유: 'Yoo', 전: 'Jeon', 홍: 'Hong', 고: 'Ko', 문: 'Moon', 양: 'Yang', 손: 'Son', 배: 'Bae', 백: 'Baek', 허: 'Heo', 노: 'Noh', 심: 'Shim', 하: 'Ha', 곽: 'Kwak', 성: 'Sung', 차: 'Cha', 주: 'Joo', 우: 'Woo', 구: 'Koo', 민: 'Min', 진: 'Jin', 나: 'Na', 지: 'Ji', 엄: 'Eom', 변: 'Byun', 채: 'Chae', 원: 'Won', 천: 'Cheon', 방: 'Bang', 공: 'Kong', 현: 'Hyun', 함: 'Ham', 염: 'Yeom', 여: 'Yeo', 석: 'Seok', 추: 'Choo', 도: 'Do', 소: 'So', 설: 'Seol', 선: 'Sun', 마: 'Ma', 길: 'Gil', 표: 'Pyo', 명: 'Myung', 기: 'Ki', 반: 'Ban', 왕: 'Wang', 금: 'Geum', 옥: 'Ok', 육: 'Yuk', 인: 'In', 맹: 'Maeng', 제: 'Je', 모: 'Mo', 남: 'Nam', 탁: 'Tak', 국: 'Kook', 어: 'Eo', 은: 'Eun', 편: 'Pyeon', 용: 'Yong', 예: 'Ye', 경: 'Kyung', 봉: 'Bong', 사: 'Sa', 부: 'Boo', 가: 'Ka', 복: 'Bok', 태: 'Tae', 목: 'Mok', 형: 'Hyung', 피: 'Pi', 두: 'Doo', 감: 'Kam', 음: 'Eum', 빈: 'Bin', 동: 'Dong', 온: 'On', 호: 'Ho', 범: 'Beom', 좌: 'Jwa', 팽: 'Paeng', 승: 'Seung', 간: 'Kan', 상: 'Sang', 시: 'Si', 갈: 'Gal', 위: 'Wi', 연: 'Yeon', 단: 'Dan', 견: 'Gyeon', 당: 'Dang' };
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
+  function romanWord(w, i, all) {
+    const m = /^([가-힣]+)(.*)$/.exec(w);
+    if (!m) return w;
+    let k = m[1], tail = '';
+    // A lone 2 to 4 syllable word that starts with a common surname reads as a person: Surname Given-name.
+    if (all.length <= 2 && k.length >= 3 && k.length <= 4 && SUR[k[0]] && !SUF.some(([re]) => re.test(k)) && !/[리로길문산천강섬봉]$/.test(k)) return SUR[k[0]] + ' ' + cap(roman(k.slice(1))) + m[2];
+    for (const [re, en] of SUF) if (k.length >= 2 && re.test(k)) { tail = en; k = k.replace(re, ''); break; }
+    return cap(roman(k)) + tail + m[2];
+  }
+  // Only short leftovers (names) are romanized; a long untranslated sentence stays Korean so it is easy to spot.
+  function romanize(t) {
+    const words = t.match(/[가-힣]+/g) || [];
+    if (!words.length || words.length > 4 || words.join('').length > 14) return t;
+    return t.replace(/([가-힣]+)(\d+)가(?![가-힣])/g, (_, w, n) => cap(roman(w)) + ' ' + n + '-ga').replace(/[가-힣][가-힣\d]*/g, (w, i) => romanWord(w, i, words));
   }
   function tr(s) {
     if (!HAN.test(s)) return s;
     const c = cache.get(s);
     if (c !== undefined) return c;
     const t = sq(s);
-    let r = find(t);
-    r = r == null ? s : (/^\s*/.exec(s)[0] + r + /\s*$/.exec(s)[0]);
+    let r = find(t) ?? t;
+    if (HAN.test(r) && !window.__i18nStrict) r = romanize(r);
+    r = r === t ? s : (/^\s*/.exec(s)[0] + r + /\s*$/.exec(s)[0]);
     if (cache.size > 6000) cache.clear();
     cache.set(s, r);
     return r;

@@ -14,7 +14,12 @@
 - API 키, 토큰, 개인 경로, 개인 연락처를 커밋, 로그, 번들에 넣지 않습니다.
 - 문장부호 U+2014, U+2013, U+00B7은 어떤 텍스트 파일에도 쓰지 않습니다 (`node scripts/strip-middle-dot.mjs`).
 
-## 3. 성능 예산
+## 3. 한국어와 영어
+- 게임은 영어가 기본이고 한국어는 한 번에 바꿀 수 있습니다. 화면에 보이는 한국어 문구(UI, 앱, 대사, 소식, 시뮬레이션 설명)를 새로 만들거나 고치면 같은 변경에서 `public/i18n/en.json`에 영어를 함께 넣습니다. 키는 한국어 원문, 값은 영어이고, 실행 중 채워지는 자리는 `{0}`이나 `{이름}`으로 둡니다.
+- 사람, 지명, 시설 이름은 키 없이 실행 중 로마자로 바뀝니다. 일부러 한국어로 두는 고유명사는 `public/i18n/keep-ko.json`에 넣습니다. 3D 간판, 표지판 글자는 실제 한국처럼 한국어로 둡니다.
+- 확인: `node scripts/i18n-extract.mjs --missing`이 빠진 문구를 보여 주고, `node tests/i18n-coverage.mjs`(test:oss, CI)가 하나라도 빠지면 실패합니다.
+
+## 4. 성능 예산
 | 항목 | 데스크톱 | 모바일 |
 |---|---:|---:|
 | 초기 코어 + 첫 3x3 청크 전송량 | < 8 MB | < 6 MB |
@@ -26,9 +31,9 @@
 - 데이터는 500m 바이너리 청크(`public/chunks/c_{tx}_{tz}.bin`)와 원거리 HLOD로 스트리밍하고, 지오메트리는 Web Worker(`src/chunk-worker.js`)에서 만듭니다.
 - 시야 밖 청크는 `geometry.dispose()`로 회수합니다. LOD는 Near 0 ~ 900m, Mid 900 ~ 2400m, Far 2400m 이상입니다.
 
-## 4. 검증
+## 5. 검증
 - 작업 중에는 바꾼 기능의 시험만 돌립니다. 푸시 직전에 `npm run perf:quick`, 충돌에 영향이 있으면 `node scripts/audit-conflicts.mjs`도 돌립니다. 전체 브라우저 검사(`npm run perf`)는 CI에서 돕니다.
 - 실제 장소와 비교할 때는 콘솔에서 `__game.shot(lat, lon, heading, eye, pitch, fov)`로 같은 시점을 찍고 `__game.endShot()`으로 돌아옵니다. 결과는 PR 설명에 적습니다.
 
-## 5. 배포
+## 6. 배포
 앱(`dist/`)은 GitHub Pages와 Cloudflare Pages, 큰 청크와 GLB는 Cloudflare R2(`VITE_ASSET_BASE_URL`)로 나눌 수 있습니다. 캐시 헤더는 `public/_headers`에 있습니다.

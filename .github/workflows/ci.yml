@@ -39,6 +39,8 @@ jobs:
         run: node scripts/contrib.mjs check --sync
       - name: Validate contributed assets (GLB, textures; docs/CONTRIBUTING-ASSETS.md)
         run: node tests/validate-assets.mjs && node scripts/validate-assets.mjs --changed HEAD^1
+      - name: English for every Korean UI string (public/i18n/en.json)
+        run: node tests/i18n-coverage.mjs
       - name: Audit zero conflicts across 25-gu chunks
         run: node scripts/audit-conflicts.mjs
       - name: Build production bundle & verify gzip budgets
