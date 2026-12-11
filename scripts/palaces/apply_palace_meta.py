@@ -86,7 +86,7 @@ NAMES = {
     'kr-jangdae-dong': ('수원 화성 동장대', '경기 수원시'),
 }
 import prepare_palaces as _PP  # noqa: E402  한옥마을 구역 이름 (regions.json kr-hanok-*)
-NAMES.update({k: v for k, v in _PP.PALACES.items() if k.startswith('kr-hanok-')})
+NAMES.update({k: v for k, v in _PP.PALACES.items() if k.startswith(('kr-hanok-', 'hanok-'))})
 LABEL = {'bugak-palgakjeong': '북악 팔각정', 'sayuksinmyo': '사육신묘 의절사', 'yeonsangunmyo': '연산군묘 봉분', 'hwanghakjeong': '황학정 정자, 부속채', 'house-honggeonik': '홍건익 가옥 안채, 사랑채', 'house-leejungu': '가회동 이준구 가옥', 'dongmyo': '동묘(동관왕묘) 정전, 전각', 'sajikdan': '사직단 제단, 홍살문', 'jogyesa-gate': '조계사 일주문', 'ujeongchongguk': '우정총국', 'seonjeongneung': '선릉, 정릉 정자각, 비각, 봉분', 'munmyo': '성균관 문묘 대성전, 명륜당', 'hwangudan': '환구단 황궁우', 'tapgol': '탑골공원 팔각정, 삼일문', 'chilgung': '칠궁 사당', 'gate-hyehwamun': '혜화문 문루, 석축', 'gate-gwanghuimun': '광희문 문루, 석축', 'gate-changuimun': '창의문 문루, 석축', 'gate-sukjeongmun': '숙정문 문루, 석축', 'jeongneung': '정릉 정자각, 홍살문, 봉분', 'uireung': '의릉 정자각, 비각, 봉분', 'taereung': '태릉 정자각, 홍살문, 봉분', 'gangneung': '강릉 정자각, 홍살문, 봉분', 'heoninneung': '헌릉, 인릉 정자각, 신도비각, 봉분', 'hongneung': '영휘원, 숭인원 정자각, 비각, 봉분', 'temple-hwagyesa': '화계사 전각', 'temple-doseonsa': '도선사 전각', 'temple-bongwonsa': '봉원사 전각', 'temple-jingwansa': '진관사 전각', 'temple-mitasa': '미타사 전각', 'temple-cheongnyangsa': '청량사 전각', 'temple-samcheonsa': '삼천사 전각', 'temple-jeonggaksa': '정각사 전각', 'temple-cheongaesa': '천개사 전각', 'temple-gwaneumsa-gwanak': '관음사 전각', 'temple-mitasa-gangseo': '미타사 전각', 'temple-yaksasa': '약사사 전각', 'temple-bodeoksa': '보덕사 전각', 'temple-yeoraesa': '여래사 전각', 'temple-seollimsa': '선림사 전각', 'temple-yeonhwasa': '연화사 전각', 'temple-yaksusa': '약수사 전각', 'temple-gwaneumsa-eunpyeong': '관음사 전각', 'temple-bongeunsa-eunpyeong': '봉은사 전각', 'temple-naewonsa': '내원사 전각', 'temple-yeongchwisa': '영취사 전각', 'temple-baekhwasa': '백화사 전각', 'temple-wontongsa': '원통사 전각', 'temple-seungnaksa': '승락사 전각', 'temple-hangnimsa': '학림사 전각', 'temple-songamsa': '송암사 전각', 'temple-doseonsa-nowon': '도선사 전각'}
 O = json.load(open(os.path.join(ROOT, 'public/chunks/manifest.json')))['origin']
 BODY, ROOF = 0x9a3a2a, 0x4b5159
@@ -138,7 +138,7 @@ def main():
         # 궁역 경계 (로컬 m → 위경도)
         poly = [[round(lat - z / O['kz'], 7), round(lon + x / O['kx'], 7)] for x, z in d.get('excl', d['region'])]
         r = max(math.hypot(x, z) for x, z in d['region'])
-        heroes.append({'id': hid, 'name': LABEL.get(pid, name + (' 한옥' if pid.startswith('kr-hanok-') else ' 전각')), 'gu': gu, 'lat': lat, 'lon': lon, 'h': round(max(8, m['top']), 1),
+        heroes.append({'id': hid, 'name': LABEL.get(pid, name + (' 한옥' if pid.startswith(('kr-hanok-', 'hanok-')) else ' 전각')), 'gu': gu, 'lat': lat, 'lon': lon, 'h': round(max(8, m['top']), 1),
                        'exclusionRadius': round(r + 5), 'exclusionPoly': poly, **({'kr': 1} if pid.startswith('kr-') else {})})
         dem[hid] = d['demY']
         if pid.startswith('kr-') and not pid.startswith('kr-hanok-'): circles += tree_circles(pid, d, name)  # 한옥마을은 원이 너무 많아 뺌

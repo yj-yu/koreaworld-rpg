@@ -107,9 +107,10 @@ PALACES = {
 }
 # 한옥마을 구역 (kr_regions.py HANOK, kr-hanok-<마을>-<n>): 매크로 건물만 백골집 한옥 부속채로 (Overture 전각, 담장 안 씀)
 HANOK_VILLAGE = {'kr-hanok-jeonju': ('전주 한옥마을', '전북 전주시'), 'kr-hanok-gyochon': ('경주 교촌마을', '경북 경주시'),
-                 'kr-hanok-hwangnam': ('경주 황남동 한옥지구', '경북 경주시'), 'kr-hanok-hahoe': ('안동 하회마을', '경북 안동시')}
+                 'kr-hanok-hwangnam': ('경주 황남동 한옥지구', '경북 경주시'), 'kr-hanok-hahoe': ('안동 하회마을', '경북 안동시'),
+                 'hanok-bukchon': ('북촌 한옥마을', '서울 종로구')}
 # 마을별 한옥 전환 높이 상한: 하회마을은 다층 현대 건물이 없는 보존 마을이라 매크로 기본 높이(10.5 m 등 추정치)도 모두 한옥으로
-VILLAGE_MAXH = {'kr-hanok-hahoe': 99.0}
+VILLAGE_MAXH = {'kr-hanok-hahoe': 99.0, 'hanok-bukchon': 5.5}  # 북촌: 서울 건물 자료 높이로 단층만
 for _k in REG:
     _v = next((v for p, v in HANOK_VILLAGE.items() if _k.startswith(p + '-')), None)
     if _v: PALACES[_k] = (f'{_v[0]} {_k.rsplit("-", 1)[1]}구역', _v[1])
@@ -277,7 +278,7 @@ def build(pid, heroes, report):
     blds = []
     skipped = {'hero': [], 'modern': []}
     modern_polys = []
-    village = pid.startswith('kr-hanok-')
+    village = pid.startswith(('kr-hanok-', 'hanok-'))
     for b in ([] if village else SRC['buildings']):
         poly = Polygon([(toX(lo), toZ(la)) for la, lo in b['ring']], [[(toX(lo), toZ(la)) for la, lo in h] for h in b.get('holes', [])]).buffer(0)
         if poly.is_empty or poly.area < 6: continue
@@ -418,6 +419,9 @@ def build(pid, heroes, report):
     if feats:
         fh = dem([[f['x'] + cx, f['z'] + cz] for f in feats])
         for f, h in zip(feats, fh): f['g'] = round((h if h is not None else y0) - y0, 2)
+    if village:  # 배제 다각형이 쪼개져 큰 조각만 남으면 그 밖 집은 원래 건물이 남으므로 한옥을 만들지 않는다 (겹침 방지)
+        EX = excl.buffer(0)
+        out = [r for r in out if EX.contains(Polygon([(x + cx, z + cz) for x, z in r['poly']]).buffer(0).centroid)]
     if site.get('plain') or village:
         for r in out: r['plain'] = True
     lat = O['lat'] - cz / O['kz']
