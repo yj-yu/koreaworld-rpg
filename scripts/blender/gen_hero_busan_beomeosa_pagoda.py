@@ -210,12 +210,13 @@ def main():
     # Use representative drainage runs from survey table 3. The short
     # shoulders between the slope and the bearing pad are regularized.
     # The lower pad flares into the shoulder in the section on p. 118.
+    # Leave a shallow outer rim before the drainage pitch starts (p. 118).
     lower_drainage = [
-        (0.369 + 0.019 * fraction ** 2, 1.158 - 0.329 * fraction, 0)
+        (0.369 + 0.019 * fraction ** 2, 1.108 - 0.329 * fraction, 0)
         for fraction in (0, 0.25, 0.50, 0.75, 1)
     ]
     square_stone("lower-cap", [(0.233, 1.144, 0), (0.250, 1.158, 0),
-                              *lower_drainage,
+                              (0.369, 1.158, 0), *lower_drainage,
                               (0.388, 0.770, 0), (0.393, 0.761, 0),
                               (0.402, 0.755, 0), (0.414, 0.752, 0),
                               (0.429, 0.752, 0)],
