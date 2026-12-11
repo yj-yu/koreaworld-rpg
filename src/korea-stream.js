@@ -6,6 +6,7 @@ import {
   RFLAG_BRIDGE, RFLAG_ONEWAY, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex,
 } from './chunk-format.js';
 import { pointInPoly as pip, segProj, sampleTri, lruG, lruCap, buildOvMesh, mkCv, KOREA_WORLD_BOUNDS } from './streamer.js';
+import { detectSeoulDistrictStrict } from './districts.js';
 export { KOREA_WORLD_BOUNDS };
 export const KOREA_ATLAS_URL = 'data/korea-atlas.json';
 export const KOREA_OVERVIEW_URL = 'data/korea-overview.bin';
@@ -768,10 +769,12 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
   });
 
   const patchChunk = async (tx, tz, raw) => {
-    const sk = await readSlot(tx, tz);
-    if (!sk?.blds.length) return raw.slice(0);
+    // 서울 청크에는 서울 밖(경계 청크의 경기도 쪽) 건물만 덧붙인다. 서울 안 전국 건물은 서울 데이터와 겹치고
+    // 궁궐, 광화문 같은 히어로 배제 구역을 모른다 (광화문 자리 33 m 상자, 경복궁 안 건물 더미)
+    const blds = (await readSlot(tx, tz))?.blds.filter(b => !detectSeoulDistrictStrict(...toLL(b.cx, b.cz)));
+    if (!blds?.length) return raw.slice(0);
     const ch = decodeChunk(raw);
-    return encodeChunk(tx, tz, [...ch.buildings, ...sk.blds], ch.roads);
+    return encodeChunk(tx, tz, [...ch.buildings, ...blds], ch.roads);
   };
 
   function detectRegion(lat, lon) {
