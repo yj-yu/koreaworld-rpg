@@ -879,7 +879,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
 
   // [BLDG-B] regional graph helpers live outside the bundle (public/traffic-ext/regional.js, totalJS budget); loaded with the signals
-  let RX = null, FX = null, fxP = null;
+  let RX = null, FX = null, fxP = null, EM = null, emP = null;
   const rxUrl = typeof document < 'u' ? new URL('traffic-ext/regional.js', document.baseURI).href : new URL(['..', '..', 'public', 'traffic-ext', 'regional.js'].join('/'), import.meta.url).href;
   const readySignals = Promise.all([fetch(assetUrl('data/seoul-signals.bin'))
     .then(r => (r.ok ? r.arrayBuffer() : null))
@@ -1083,7 +1083,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const dropHail = ag => { const a = ag.hl?.a; if (a?.st?.tx && !a.ab) { a.st = 0; a.wt = 0; } ag.hl = null; };
   // at = [edge, s]: start there, standing, at the kerb for 3 s (a rank taxi pulling out, regional taxiRanks launch)
   function spawnAgent(ag, px, pz, salt, ring, tries = 4, at = null) {
-    dropHail(ag);
+    dropHail(ag); ag.run = null;
     const e = at ? at[0] : ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
@@ -1120,6 +1120,22 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (!be || bs > be.L - 8) return false;
     const ag = agents.find(a => a.kind === 'taxi' && !a.off && a !== ridingAgent && (!a.active || (a.motion[4] - rkPX) ** 2 + (a.motion[6] - rkPZ) ** 2 > 40000 && unseen(a.motion[4], a.motion[6], rkPX, rkPZ)));
     return !!ag && spawnAgent(ag, rkPX, rkPZ, 1, null, 0, [be, bs]) !== false;
+  };
+  // [BLDG-A] an emergency run starts at the kerb of the nearest regional road within 120 m of the base, on an agent of that kind that is idle
+  // or out of sight 200 m away, with its lights on (sr) until it next respawns
+  const launchEmg = (r, px, pz) => {
+    let be = null, bs = 0, bd = 14400;
+    eachNear(edgeBuckets, Mfloor(r.x / 250), Mfloor(r.z / 250), id => {
+      const e = edges[id], P = e.pts; if (e.dead || e.ys || !e.kr || e.c > 4 || e.L < 25) return;
+      for (let j = 0; j + 3 < P.length; j += 2) { const p = segProj(r.x, r.z, P[j], P[j + 1], P[j + 2], P[j + 3]), L = Msqrt(p[4]) || 1; if (p[3] < bd) { bd = p[3]; be = e; bs = e.cumLen[j >> 1] + p[0] * L; } }
+    });
+    if (!be) return 0;
+    const ag = agents.find(a => a.kind === r.kind && a !== ridingAgent && !a.sr && (!a.active || (a.motion[4] - px) ** 2 + (a.motion[6] - pz) ** 2 > 40000 && unseen(a.motion[4], a.motion[6], px, pz)));
+    if (!ag) return false;
+    // the kerb spot may hold a queue: try 0, +-15, +-30 m along the edge
+    if (![0, 15, -15, 30, -30].some(o => spawnAgent(ag, px, pz, 1, null, 0, [be, Mmax(5, Mmin(bs + o, be.L - 10))]) !== false)) return false;
+    ag.sr = true; ag.run = r;
+    return true;
   };
   const rkCtx = {
     launch: launchTaxi,
@@ -1809,13 +1825,18 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // [BLDG-A] regional freight zones (traffic-ext/freight.js: container trucks Busan ports to the Gyeongbu, mixers and dumps near sites)
     if (krN && !fxP) fxP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'freight.js')).then(m => { FX = m.createFreight({ assetUrl, origin: manifest.origin }); }, () => {});
     FX?.update(px, pz);
+    // [BLDG-A] regional emergency runs (traffic-ext/emergency.js): a fire station or emergency hospital near the player sends one of the
+    // ambulance or fire engine agents out with lights now and then
+    if (krN && !emP) emP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'emergency.js')).then(m => { EM = m.createEmergency({ assetUrl }); }, () => {});
+    const emR = krN ? EM?.due(simTime, px, pz) : null;
+    if (emR) EM.done(emR, launchEmg(emR, px, pz));
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i], m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;
       const edge = ag.active ? ag.edge : null;
       ag.honkCd -= dt;
       const wasPursuit = ag.pursuit;
       ag.pursuit = ag.police && lvl > 0 && (lvl >= 2 || (ag.slot & 1) === 0);
-      const far = ag.isBus || ag.hw ? 490000 : ag.pursuit ? 810000 : 302500;
+      const far = ag.isBus || ag.hw ? 490000 : ag.pursuit || ag.run ? 810000 : 302500;
       ag.off = ag.c0 || ag.fz && !FX?.on(ag.fz, px, pz, rushH) || ag.isBus && krN > 0 && !krR.length || !ag.isBus && !ag.police && !ag.emg && (ag.slot * 0.618 + ag.kind.length * 0.37) % 1 > dn;
       if (ag.off && !ag.active) continue;
       if (!ag.active || !ag.edge || d2 > far || (ag.off && d2 > 40000 || ag.respawn === 1) && unseen(m[4], m[6], px, pz) || ag.respawn > 1 || (ag.pursuit && !wasPursuit && d2 > 360000)) {
@@ -2004,7 +2025,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
         hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
         lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) }, cyclists: cyc?.stats || null, rush: krN && RX?.rushDensity ? { hour: rushH, density: RX.rushDensity(rushH) } : null, taxiRanks: taxiRk && { ranks: taxiRk.ranks.length, ...taxiRk.stats }, regionalCoach: krCo && { terminals: krCo.terminals, routes: krCo.routes, viaX: krCo.viaX, names: krCo.names },
-        activeBuses, activeCars, riding: !!ridingAgent,
+        activeBuses, activeCars, riding: !!ridingAgent, emergency: EM?.stats || null,
       };
     },
     dispose() {
