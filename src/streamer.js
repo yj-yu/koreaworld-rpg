@@ -867,7 +867,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     bvList = roads.length ? bvFn({
       roads, blds, cx: px, cz: pz, R, heightAt, coverAt,
       treeClear: treeClearC, landmarks: lmEx, inLandmark: inHeroLandmarkExclusion,
-      zones: zPolys, pointInPoly, avoid: bvAv, realTrees: bvReal,
+      zones: zPolys, pointInPoly, avoid: bvAv,
+      // 서울시 가로수 격자는 서울 청크에서만. 전국 청크는 자료가 없어 건물 25동 넘는(시가지) 청크의 간선 양쪽에 추정 배치(-1), 들판 국도는 비움
+      realTrees: bvReal && { at: (x, z) => { const c = chunkCoords(x, z); return cKeys.has(cKey(...c)) ? bvReal.at(x, z) : collider.byChunk?.get(chunkKey(...c))?.length > 25 ? -1 : 0; } },
     }) : [];
     const gArr = [], zArr = [], pArr = [];
     for (const t of bvList) {

@@ -843,8 +843,8 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
   }
 
   const road = pk(roadB);
-  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, ys, s: sidewalkRuns, so }) => ({
-    c, w, bridge, pts, ys, sidewalkRuns, sidewalkSide: 1,
+  const roadSegs = isNear ? ways.filter(w => w.c <= 7).map(({ c, w, b: bridge, pts, ys, s: sidewalkRuns, so, o }) => ({
+    c, w, o, bridge, pts, ys, sidewalkRuns, sidewalkSide: 1,
     sidewalkSurfaces: so?.map((start, i) => road.pos.subarray(start, start + sidewalkRuns[i].length * 6)),
   })) : null;
 
