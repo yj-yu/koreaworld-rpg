@@ -1,0 +1,13 @@
+{
+  "id": "yeongcheon-sinwol-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Sinwol-ri, Yeongcheon (영천 신월리 삼층석탑)",
+  "files": ["models/heroes/yeongcheon-sinwol-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.898757611442, 35.9375009927072],
+  "notes": "Original Blender geometry for the Sinwol-ri pagoda in the Sinheungsa courtyard, Yeongcheon. The Korea Heritage Service designation map supplies the provisional WGS84 longitude and latitude and a dated 2015 front image (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123704650000). The KHS digital record and Yeongcheon City report a height of 4.75 m, used here (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123704650000&ctptUid=13898859670085200367 and https://www.yc.go.kr/tour/tourInfo/view.do?idx=290&mId=0401000000). The Academy reports 3.69 m without a reconciled measurement datum. Its construction text and 2009 oblique and door close-up support the two pedestal levels, four soffit courses per roof, first-story door relief and absent finial (https://encykorea.aks.ac.kr/Article/E0037753). The 3.05 m square base, 1.88/1.61/1.40 m eave widths and individual profiles are visual estimates. The guardian figures, door hardware and stone finish are simplified. Blender renders of the reimported GLB checked the complete tapering silhouette and close-up relief. Ray casts verified four courses per roof on each face and the raised first-story fittings and paired pedestal reliefs. Export uses meters, +Y up, Y=0 at the base center, and local +Z toward the modeled approach. Public pins differ by about 27 m. Exact footing center, ground height and azimuth remain unresolved. Asset is unplaced. See audit/regional-landmarks/yeongcheon-sinwol-pagoda.md."
+}
