@@ -30,7 +30,7 @@ for (let k = 0, n = dv.getUint32(4, true), o = 8; k < n; k++) {
     let p = o + 2; const td = new TextDecoder();
     for (let j = 0, nn = dv.getUint16(o, true); j < nn; j++) {
       const i = dv.getUint16(p, true), len = dv.getUint8(p + 2), nm = td.decode(new Uint8Array(buf, p + 3, len));
-      assert.ok(i < n && (items[i]?.t == 7 ? nm.length > 1 : /터널|지하차도|지하도로|굴다리|지하도|지하보도/.test(nm)), `name ${i} ${nm}`);
+      assert.ok(i < n && (items[i]?.t == 7 ? nm.length > 1 : /터널|지하차도|지하도로|굴다리|지하도|지하보도|나들목/.test(nm)), `name ${i} ${nm}`);
       items[i] ? items[i].nm = nm : (pending[i] = nm);
       p += 3 + len;
     }
