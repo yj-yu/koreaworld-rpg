@@ -19,6 +19,7 @@ import { VIEW_DATA } from './view-data.js';
 import { createViewCore } from './view-core.js';
 import { VIEW_TOP } from './view-top.js';
 import { drawPostcard, layout as postLayout, kstStamp, safeName } from './postcard-core.js';
+import { summarize, suggest, barHtml } from './achieve-core.js';
 import { buildTours, createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
 import { createQuizCore, createQuizLog } from './quiz-core.js';
 import { FEST_DATA } from './festival-data.js';
@@ -182,6 +183,8 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   }
   // 오일장(market-core.js, 데이터는 뉴스 앱과 같은 korea.json o5): 장날이면 가까이 왔을 때 알림 한 번(하루에 장마다),
   // 장 서는 시각(mkt.h)에 장 자리 700 m 안이면 가장 가까운 도로 양쪽 가장자리에 노점 10칸(천막, 좌판, 기둥: InstancedMesh 3개, 그리기 3번). 멀어지거나 장이 끝나면 dispose
+  // 업적(장 구경, 축제 구경) 기록 칸: 저장된 값이 물건이 아니면 새로
+  const VISIT_M = 400, savedObj = k => (core.saved[k] && typeof core.saved[k] === 'object' && !Array.isArray(core.saved[k]) ? core.saved[k] : (core.saved[k] = {}));
   const market = createMarketCore(MARKET_DATA, toXZ), mkSeen = new Set();
   let stalls = null;
   const dsTxt = m => m.ds.map(d => d || 10).join(',');
@@ -216,6 +219,8 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
       mkSeen.add(m.name + K.key);
       toast?.(`🧺 오늘은 ${m.name} 장날 (${dsTxt(m)}일장, ${H[0]}~${H[1]}시, 추정)`);
     }
+    // 업적용 장 구경 기록(알림 없이): 장 서는 시간에 장터 VISIT_M 안
+    if (m && market.open(now) && Math.hypot(m.x - x, m.z - z) < VISIT_M) { const v = savedObj('mktv'); if (!v[m.name]) { v[m.name] = K.key; save(); } }
     if (stalls && (!market.isDay(stalls.m, now) || !market.open(now) || Math.hypot(stalls.m.x - x, stalls.m.z - z) > DROP_R)) dropStalls();
     if (!stalls && m && market.open(now) && Math.hypot(m.x - x, m.z - z) < PROP_R && G?.THREE && G?.scene) {
       // 넓은 장 길 먼저(market-core pickRoad), 없으면 근처 길이 충분히 불러와진 뒤(MIN_SEGS)에만 가장 가까운 길: 순간이동 직후
@@ -272,6 +277,8 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   function checkFest(x, z, now = Date.now()) {
     const f = fest.nearActive(x, z, now), K = kstNow(now);
     if (f && !festCity.get(f.id) && !fSeen.has(f.id + K.key)) { fSeen.add(f.id + K.key); toast?.(`${f.icon} 지금 축제 기간: ${f.name} (${f.season}, 추정)`); }
+    // 업적용 축제 구경 기록(알림 없이): 기간 중 축제 자리 VISIT_M 안
+    if (f && Math.hypot(f.x - x, f.z - z) < VISIT_M) { const v = savedObj('festv'); if (!v[f.id]) { v[f.id] = K.key; save(); } }
     if (deco && (!fest.active(deco.f, now) || Math.hypot(deco.f.x - x, deco.f.z - z) > F_DROP_R)) dropDeco();
     if (!deco && f && Math.hypot(f.x - x, f.z - z) < F_DECO_R && G?.THREE && G?.scene) {
       const road = G.streamer?.nearestRoad?.(f.x, f.z, 250);
@@ -782,7 +789,57 @@ body.photo-mode #view-hint{display:none}`;
       go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
     };
   }
-  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  // 여행 업적(achieve-core.js): J 창 '전국 도시' 탭 맨 위 배지 카드 하나, 놀이마다 배지와 막대, 가장 가까운 못 한 것 하나를 '다음 추천'으로
+  function achieveCats() {
+    const sm = api.summary(), fT = core.cities.reduce((n, c) => n + c.food.length, 0), pp = pass.progress();
+    return [
+      { key: 'city', icon: '🎫', name: '도시 도장', got: sm.cities, n: sm.total },
+      { key: 'food', icon: '🍜', name: '맛 지도', got: Object.keys(core.saved.food || {}).length, n: fT },
+      { key: 'photo', icon: '📸', name: '사진 명소', ...photo.progress() },
+      { key: 'view', icon: '🏔️', name: '정상 전망', ...view.progress() },
+      { key: 'rail', icon: '🚄', name: '철도 역', ...rail.progress() },
+      { key: 'pass', icon: '🚌', name: '교통 패스', got: pp.got, n: pp.n, goal: pp.goal },
+      { key: 'souv', icon: '🎁', name: '기념품', ...souv.progress() },
+      { key: 'market', icon: '🧺', name: '오일장 구경', got: market.markets.filter(m => savedObj('mktv')[m.name]).length, n: market.markets.length },
+      { key: 'fest', icon: '🎉', name: '축제 구경', got: fest.fests.filter(f => savedObj('festv')[f.id]).length, n: fest.fests.length },
+      { key: 'tour', icon: '🗺️', name: '시티 투어', got: tour.tours.filter(t => tour.saved.done[t.id]).length, n: tour.tours.length },
+    ].map(c => ({ key: c.key, icon: c.icon, name: c.name, got: c.got, n: c.n, goal: c.goal }));
+  }
+  const centre = c => c?.regions?.[0] || null;
+  function achieveCands(x, z, now = Date.now()) {
+    const out = [], near = (list, f) => { let b = null, bd = Infinity; for (const it of list) { const p = f(it); if (!p) continue; const d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; b = { it, p }; } } return b; };
+    const S = core.saved;
+    let b = near(core.cities.filter(c => !S.cities?.[c.id]), centre); if (b) out.push({ key: 'city', icon: '🎫', label: `${b.it.name} 도착 도장`, ...b.p });
+    b = near(core.cities.flatMap(c => c.food).filter(s => !S.food?.[s.id]), s => s); if (b) out.push({ key: 'food', icon: '🍜', label: b.it.name, ...b.p });
+    const ph = photo.next(x, z); if (ph) out.push({ key: 'photo', icon: '📸', label: ph.name, x: ph.x, z: ph.z });
+    const vw = view.next(x, z); if (vw) out.push({ key: 'view', icon: '🏔️', label: `${vw.name} 꼭대기`, x: vw.tx ?? vw.x, z: vw.tz ?? vw.z });
+    b = near(rail.stations.filter(st => !rail.saved[st.name]), st => st); if (b) out.push({ key: 'rail', icon: '🚄', label: b.it.name, ...b.p });
+    if (!pass.progress().done) { b = near(pass.items().filter(i => !i.got), i => centre(core.cities.find(c => c.id === i.city))); if (b) out.push({ key: 'pass', icon: '🚌', label: `${CITY_NAME[b.it.city] || b.it.city} 버스 타기`, ...b.p }); }
+    // 장: 오늘이나 앞으로 9일 안 장날이 오는 못 가 본 장, 이름 옆에 언제인지
+    b = near(market.markets.filter(m => !savedObj('mktv')[m.name]), m => m);
+    if (b) { let k = 0; while (k < 10 && !market.isDay(b.it, now + k * 864e5)) k++; if (k < 10) out.push({ key: 'market', icon: '🧺', label: k ? `${b.it.name} (${k}일 뒤 장날)` : `${b.it.name} (오늘 장날)`, ...b.p }); }
+    // 축제: 지금 기간인 것만
+    b = near(fest.activeList(now).filter(f => !savedObj('festv')[f.id]), f => f); if (b) out.push({ key: 'fest', icon: b.it.icon, label: b.it.name, ...b.p });
+    // 시티 투어: 하고 있으면 다음 정류장을 먼저, 아니면 가장 가까운 안 돈 투어의 출발점
+    const nx = tour.next();
+    if (nx) out.push({ key: 'tour', icon: '🗺️', label: `시티 투어 다음 정류장 ${nx.stop.name}`, x: nx.stop.x, z: nx.stop.z, prefer: true });
+    else { b = near(tour.tours.filter(t => !tour.saved.done[t.id]), t => t.stops[0]); if (b) out.push({ key: 'tour', icon: '🗺️', label: `${b.it.city} 시티 투어`, ...b.p }); }
+    return out;
+  }
+  function achieveCard(x, z, now = Date.now()) {
+    const sm = summarize(achieveCats()), nx = suggest(achieveCands(x, z, now), x, z);
+    return {
+      got: sm.gold === sm.total, title: `🏅 여행 업적 (금 배지 ${sm.gold}/${sm.total}, ${sm.pct}%)`,
+      desc: sm.rows.map(barHtml).join('') + (nx ? `<div class="ach-next">💡 다음 추천: ${nx.icon} <span>${nx.label}</span> ${fmtD(nx.d)}</div>` : '<div class="ach-next">🎉 지금 할 수 있는 것은 모두 했어요</div>'),
+      next: nx,
+      btns: nx ? [['🧭 추천 지도에 표시', () => { const m = map(); if (m) m.dest = { x: nx.x, z: nx.z, label: nx.label }; toast?.(`🧭 ${nx.label} ${fmtD(nx.d)}, 지도에 표시`); }], ['🚀 추천으로 가기', () => teleport?.(nx.x, nx.z, nx.label)]] : [],
+      rows: sm.rows,
+    };
+  }
+  const acss = D.createElement('style');
+  acss.textContent = '.ach-row{margin:3px 0;font-size:13px}.ach-row em{float:right;font-style:normal;opacity:.8}.ach-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden;margin-top:2px}.ach-bar i{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#fde68a)}.ach-next{margin-top:6px;font-size:13px;opacity:.95}';
+  D.head?.appendChild?.(acss);
+  const api = { tick, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
