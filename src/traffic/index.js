@@ -1106,7 +1106,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const dropHail = ag => { const a = ag.hl?.a; if (a?.st?.tx && !a.ab) { a.st = 0; a.wt = 0; } ag.hl = null; };
   // at = [edge, s]: start there, standing, at the kerb for 3 s (a rank taxi pulling out, regional taxiRanks launch)
   function spawnAgent(ag, px, pz, salt, ring, tries = 4, at = null) {
-    dropHail(ag); ag.run = null; ag.sch = null;
+    dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null;
     const e = at ? at[0] : ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
@@ -1134,6 +1134,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   let RW = null, rwP = null, rwX = 0, rwZ = 0;
   // [BLDG-B] regional school runs (traffic-ext/school-runs.js): school vans and parents' cars stop at the school gates on weekday mornings
   // and afternoons. launch: a school van (or a car in use) out of sight 200 m away starts at path[0], s and drives the path to the gate
+  // [BLDG-B] a start point on an edge is free when no active car on it is within the two half lengths plus 4 m (a run launched on top of a car
+  // standing there, e.g. a site mixer queued at the edge start, stayed overlapped until one drove off)
+  const freeAt = (e, s, len) => !agents.some(b => b.active && b.edge === e && Mabs(b.motion[0] - s) < (b.len + len) * 0.5 + 4);
   let SR = null, srP = null, srX = 0, srZ = 0;
   const SR_CARS = new Set(['sedan', 'sedan_l', 'suv', 'suv_mid', 'hatch', 'kcar_box']);
   const srCtx = {
@@ -1144,10 +1147,19 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     unseen: (x, z) => unseen(x, z, srX, srZ),
     launch: (kind, path, s, run) => {
       const C = agents.filter(a => (kind === 'van' ? a.kind === 'schoolvan' : SR_CARS.has(a.kind) && !a.off) && !a.c0 && a !== ridingAgent && !a.sch && !a.pursuit && (!a.active || (a.motion[4] - srX) ** 2 + (a.motion[6] - srZ) ** 2 > 40000 && unseen(a.motion[4], a.motion[6], srX, srZ))), ag = C[Mfloor(hashSeed(run.t0 * 7 | 0, C.length) * C.length)];
+      if (ag && !freeAt(path[0], s, ag.len)) return null;
       if (!ag || spawnAgent(ag, srX, srZ, 1, null, 0, [path[0], s]) === false) return null;
       ag.motion[1] = 7; ag.kb = 0; ag.sch = run; ag.nf = null;
       return ag;
     },
+  };
+  // [BLDG-B] regional night services (traffic-ext/night-services.js): garbage trucks on local streets 02:00 to 05:00, sweepers on the
+  // arterials 04:30 to 07:00. place: start an agent standing at e, s (out of sight)
+  let NS = null, nsP = null, nsX = 0, nsZ = 0;
+  const nsCtx = {
+    edgesNear: (x, z, r) => { const out = []; eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => { const e = edges[id]; if (e?.kr) out.push(e); }, Mceil(r / 250)); return out; },
+    unseen: (x, z) => unseen(x, z, nsX, nsZ), get agents() { return agents; },
+    place: (ag, e, s) => { if (!freeAt(e, s, ag.len) || spawnAgent(ag, nsX, nsZ, 1, null, 0, [e, s]) === false) return false; ag.motion[1] = 2; ag.kb = 0; return true; },
   };
   const rwCtx = {
     edgesNear: (x, z, r) => { const out = []; eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => { const e = edges[id]; if (e?.kr) out.push(e); }, Mceil(r / 250)); return out; },
@@ -1245,8 +1257,10 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   };
   let taxiRk = null;
 
+  // [BLDG-A] rural motorbikes (fz 'rural', public/traffic-ext/freight.js) keep to village roads (c4) like coaches keep to c0: other roads only when no c4 road goes on
   function chooseNextEdge(ag, cur, ok) {
     if (ag.sch) { const nx = SR.next(ag, cur); if (nx && (!ok || ok(nx))) return nx; }
+    if (ag.ns && NS) { const nx = NS.next(ag, cur, (nodes[cur.v]?.[3] || []).map(id => edges[id])); if (nx && (!ok || ok(nx))) return nx; }
     // [BLDG-B] regional bus: next edge of its estimated route (planRegionalBuses e.nbs), so it calls at the route's stops in order
     if (ag.hw && cur.hn && !cur.hn.dead && (!ok || ok(cur.hn))) return cur.hn;
     if (ag.isBus && cur.nbs) { if (!(ag.krt in cur.nbs)) ag.krt = cur.rt; const nx = cur.nbs[ag.krt]; if (nx && !nx.dead && (!ok || ok(nx))) return nx; }
@@ -1270,7 +1284,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (const eid of nd[3]) {
       const c = edges[eid];
       if (c.v === cur.u && nd[3].length > 1 && !ag.pursuit || ok && !ok(c)) continue;
-      let sc = cur.dx1 * c.dx0 + cur.dz1 * c.dz0 + (ag.isBus ? (c.b ? 1.8 : -1.5) : ag.hw ? (c.c ? -2 : 2) : c.c <= 3 ? 0.35 : 0) + (hashSeed(c.id, ag.slot + Mfloor(simTime)) - 0.5) * 0.55;
+      let sc = cur.dx1 * c.dx0 + cur.dz1 * c.dz0 + (ag.isBus ? (c.b ? 1.8 : -1.5) : ag.hw ? (c.c ? -2 : 2) : ag.fz === 'rural' ? (c.c >= 4 ? 2 : -2) : c.c <= 3 ? 0.35 : 0) + (hashSeed(c.id, ag.slot + Mfloor(simTime)) - 0.5) * 0.55;
       if (ag.pursuit) {
         // 추격 순찰차: 플레이어 쪽으로 향하는 길을 고른다(유턴 허용).
         const k = c.pts.length, ox = pursueX - c.pts[0], oz = pursueZ - c.pts[1], od = Mhypot(ox, oz) || 1;
@@ -1623,6 +1637,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if ((ag.kind === 'taxi' || ag.kind === 'truck' || ag.kind === 'delivery') && ag !== ridingAgent) sp = hail(ag, e, sp, dt);
     if (e.rw) sp = RW.speed(ag, e, m[0], sp, dt);
     if (ag.sch) sp = SR.speed(ag, e, m[0], sp, simTime);
+    if (ag.ns && NS) sp = NS.speed(ag, e, m[0], sp, dt, simTime);
     if (ag !== ridingAgent) sp = aheadLimit(ag, sp);
     // 서 있던 차는 출발할 수 있게 돼도 0.5~1.1초 뒤에 움직인다(신호가 바뀌면 앞차부터 차례로 출발).
     if (m[1] < 0.3 && sp > 1 && !ag.sr && !ag.pursuit && (ag.rw = (ag.rw || 0) + dt) < 0.5 + (ag.slot % 4) * 0.2) sp = 0; else if (m[1] >= 0.3) ag.rw = 0;
@@ -1878,12 +1893,14 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // [BLDG-B] riverside cyclists in regional cities (traffic-ext/cyclists.js, loaded on first use)
     if (krN && RX?.cyclists) (cyc ||= RX.cyclists({ THREE, scene, heightAt, unseen, lowSpec })).update(dt, px, pz, rushH, simTime);
     // [BLDG-A] regional freight zones (traffic-ext/freight.js: container trucks Busan ports to the Gyeongbu, mixers and dumps near sites)
-    if (krN && !fxP) fxP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'freight.js')).then(m => { FX = m.createFreight({ assetUrl, origin: manifest.origin }); }, () => {});
+    if (krN && !fxP) fxP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'freight.js')).then(m => { FX = m.createFreight({ assetUrl, origin: manifest.origin, region: (la, lo) => streamer?.korea?.detectRegion?.(la, lo) }); }, () => {});
     FX?.update(px, pz);
     if (krN && FX && !rwP) rwP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'roadworks.js')).then(m => { RW = m.createRoadworks({ THREE, scene }); }, () => {});
     if (RW) { rwX = px; rwZ = pz; RW.update(dt, px, pz, rushH, FX.sites, rwCtx); }
     if (krN && !srP) srP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'school-runs.js')).then(m => { SR = m.createSchoolRuns(); }, () => {});
     if (SR && krN) { srX = px; srZ = pz; SR.update(dt, simTime, px, pz, rushH, srCtx); }
+    if (krN && !nsP) nsP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'night-services.js')).then(m => { NS = m.createNightServices({ THREE, scene }); }, () => {});
+    if (NS && krN) { nsX = px; nsZ = pz; NS.update(dt, simTime, px, pz, rushH, nsCtx); }
     // [BLDG-A] regional emergency runs (traffic-ext/emergency.js): a fire station or emergency hospital near the player sends one of the
     // ambulance or fire engine agents out with lights now and then
     if (krN && !emP) emP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'emergency.js')).then(m => { EM = m.createEmergency({ assetUrl }); }, () => {});
@@ -1896,7 +1913,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const wasPursuit = ag.pursuit;
       ag.pursuit = ag.police && lvl > 0 && (lvl >= 2 || (ag.slot & 1) === 0);
       const far = ag.isBus || ag.hw ? 490000 : ag.pursuit || ag.run ? 810000 : 302500;
-      ag.off = ag.c0 || ag.fz && !FX?.on(ag.fz, px, pz, rushH) || ag.fz === 'school' && !SR?.on() || ag.isBus && krN > 0 && !krR.length || !ag.isBus && !ag.police && !ag.emg && (ag.slot * 0.618 + ag.kind.length * 0.37) % 1 > (ag.kind === 'taxi' ? dnT : dn);
+      ag.off = ag.c0 || ag.fz && !FX?.on(ag.fz, px, pz, rushH) || ag.fz === 'school' && !SR?.on() || ag.kind === 'garbage' && krN > 0 && !NS?.on('garbage') || ag.fz === 'sweep' && !NS?.on('sweep') || ag.isBus && krN > 0 && !krR.length || !ag.isBus && !ag.police && !ag.emg && !(krN > 0 && (ag.kind === 'garbage' || ag.fz === 'sweep')) && (ag.slot * 0.618 + ag.kind.length * 0.37) % 1 > (ag.kind === 'taxi' ? dnT : dn);
       if (ag.off && !ag.active) continue;
       if (!ag.active || !ag.edge || d2 > far || (ag.off && d2 > 40000 || ag.respawn === 1) && unseen(m[4], m[6], px, pz) || ag.respawn > 1 || (ag.pursuit && !wasPursuit && d2 > 360000)) {
         if (ag !== ridingAgent) {
@@ -1919,6 +1936,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
           const next = ag.nf === e && ag.nx ? ag.nx : chooseNextEdge(ag, e);
           ag.nf = null;
           if (!next) { if (unseen(m[4], m[6], px, pz)) spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); else m[0] = e.L, m[1] = 0, ag.respawn = 1; continue; }
+          // [BLDG-A] a rural motorbike about to leave the village roads (no c4 road goes on) is placed again on one when out of view
+          if (ag.fz === 'rural' && next.c < 4 && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           if (ag.turn && !ag.pursuit && !ag.sr && next.v !== e.u && laneCount(e) > 1) tlS[0]++, tlS[1] += !laneFits(e, ag.turn, ag.lane, laneCount(e));
           m[0] = Mmax(0, m[0] - e.L); ag.edge = next; const pl = ag.lane; ag.lane = pickLane(ag, next, 1); if (next.rw) RW.spawn(ag, next, m[0], pl); ag.pt = ag.turn; ag.turn = 0; if (ag.cv) ag.cv[7] = 1;
         }
@@ -2077,7 +2096,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       return { simTime, totalSignals: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, glbSignalReady, heads };
     },
     get riding() { return ridingAgent ? { lineNo: ridingAgent.lineNo, lineName: ridingAgent.lineName } : null; },
-    get roadworks() { return RW; }, get schoolRuns() { return SR; },
+    get roadworks() { return RW; }, get schoolRuns() { return SR; }, get nightServices() { return NS; }, get regional() { return krN > 0; },
     stats() {
       let activeBuses = 0, activeCars = 0, onViaduct = 0;
       for (const a of agents) if (a.active) { a.isBus ? activeBuses++ : activeCars++; if (a.edge?.ys) onViaduct++; }
@@ -2085,11 +2104,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
         hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
         lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) }, cyclists: cyc?.stats || null, rush: krN && RX?.rushDensity ? { hour: rushH, density: RX.rushDensity(rushH) } : null, taxiRanks: taxiRk && { ranks: taxiRk.ranks.length, ...taxiRk.stats }, regionalCoach: krCo && { terminals: krCo.terminals, routes: krCo.routes, viaX: krCo.viaX, names: krCo.names },
-        activeBuses, activeCars, riding: !!ridingAgent, emergency: EM?.stats || null, roadworks: RW?.stats || null, schoolRuns: SR?.stats || null,
+        activeBuses, activeCars, riding: !!ridingAgent, emergency: EM?.stats || null, roadworks: RW?.stats || null, schoolRuns: SR?.stats || null, nightServices: NS?.stats || null,
       };
     },
     dispose() {
-      disposed = true; ridingAgent = null; scene.remove(root); scene.onBeforeRender = sceneBR; siren(); breakables.dispose(); cyc?.dispose(); RW?.dispose(); SR?.dispose();
+      disposed = true; ridingAgent = null; scene.remove(root); scene.onBeforeRender = sceneBR; siren(); breakables.dispose(); cyc?.dispose(); RW?.dispose(); SR?.dispose(); NS?.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
       for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hi?.[1], m.hiIM, m.rIM, m.rIM?.geometry, m.rIM?.material]).filter(Boolean)]), poleR, busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
       glbVehMat?.dispose();

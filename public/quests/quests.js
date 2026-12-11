@@ -40,6 +40,15 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const modalEl = mkEl('div', { id: QI[1], innerHTML: Q.modalHtml }, D.body);
   const [hTitle, hDist] = hudEl.querySelector(QI[2]).children, hBody = hudEl.querySelector(QI[3]), hActs = hudEl.querySelector(QI[4]);
   const statsEl = modalEl.querySelector(QI[5]), bodyEl = modalEl.querySelector(QI[6]), tabBtns = [...modalEl.querySelectorAll(QI[7])];
+  // 화면 읽기: J 창은 이름 있는 대화 상자(제목 h2), 열면 지금 탭에 초점, Tab 은 창 안에서 돌고, 닫으면 앞 초점으로(journey 접근성)
+  { const h2 = modalEl.querySelector?.('h2'); if (h2) { h2.id ||= 'quest-title'; modalEl.setAttribute?.('aria-labelledby', h2.id); } modalEl.setAttribute?.('role', 'dialog'); modalEl.setAttribute?.('aria-modal', 'true'); }
+  let qReturn = null, qcN = 0;
+  modalEl.addEventListener?.('keydown', e => {
+    if (e.key !== 'Tab' || !open) return;
+    const f = [...(modalEl.querySelectorAll?.('button,[href],textarea,input') || [])].filter(x => x.offsetParent !== null); if (!f.length) return;
+    const i = f.indexOf(D.activeElement), n = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i < 0 || i === f.length - 1 ? 0 : i + 1);
+    e.preventDefault?.(); f[n].focus?.();
+  });
   // 전국 도시 도장 탭(public/journey): 지방 도시 도착,발견 도장 목록. 처음 열 때 journey 모듈을 받음(서울 밖에서 이미 받았으면 같은 것)
   const CTAB = 'cities', cityTab = tabBtns[0] && mkEl('button', { type: 'button', textContent: '🧭 전국 도시 도장' }, tabBtns[0].parentNode);
   if (cityTab) { cityTab.dataset.qtab = CTAB; tabBtns.push(cityTab); }
@@ -170,6 +179,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   function addCard(done, t, s, btns, e = '') {
     const c = mkEl('div', { className: QI[23] + (done ? ' done' : ''), innerHTML: fmt(Q.cardTpl, { t, s, e, b: btns.map(([l], i) => `<button type=button data-i=${i}>${l}</button>`).join('') }) }, bodyEl);
     c.querySelectorAll('button').forEach((el, i) => { el.onclick = btns[i][1]; });
+    // 같은 이름 단추(지도에 표시 등)가 여러 카드에 있으므로 단추마다 카드 제목을 설명으로 이어 줌
+    const tb = c.querySelector?.('b'); if (tb) { tb.id = `qcard-t${++qcN}`; c.querySelectorAll('button').forEach(el => el.setAttribute?.('aria-describedby', tb.id)); }
   }
   function renderModal() {
     const { roofs, titles, hopBest, tankN } = getRoofProgress();
@@ -231,7 +242,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       for (const g of gates) addCard(!!state.gates[g.id], `${state.gates[g.id] ? '🏯' : '⬜'} ${g.name}`, `${g.gu}, ${g.desc}`, [[QB.warp, async () => { startTimeMachine(g.id); await teleport(g.x + 18, g.z + 24); }]]);
     }
   }
-  const toggle = force => { open = force != null ? !!force : !open; modalEl.style.display = open ? 'flex' : 'none'; if (open) { D.pointerLockElement && D.exitPointerLock(); renderModal(); } return open; };
+  const toggle = force => {
+    const was = open; open = force != null ? !!force : !open; modalEl.style.display = open ? 'flex' : 'none';
+    if (open) { D.pointerLockElement && D.exitPointerLock(); renderModal(); if (!was) { qReturn = D.activeElement; (tabBtns.find(b => b.dataset.qtab === tab) || tabBtns[0])?.focus?.(); } }
+    else if (was) { try { qReturn?.focus?.(); if (D.activeElement && D.activeElement !== D.body && modalEl.contains?.(D.activeElement)) D.activeElement.blur?.(); } catch {} qReturn = null; }
+    return open;
+  };
 
   tabBtns.forEach(b => { b.onclick = () => { tab = b.dataset.qtab; renderModal(); }; });
   modalEl.querySelector(QI[8]).onclick = () => toggle(false); modalEl.onclick = e => { if (e.target === modalEl) toggle(false); };

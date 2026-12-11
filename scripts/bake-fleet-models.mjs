@@ -217,6 +217,8 @@ const trafficSpecs = [
   // 2026-12-12 'container','mixer' 종류(+2 DC): 부산항~경부고속도로 컨테이너 트럭, 지방 공사장 근처 레미콘(public/traffic-ext/freight.js 구역)
   ['truck_1t', 'container'],
   ['truck_1t', 'mixer'],
+  // 2026-12-12 'moto' 종류(+1 DC, 보일 때만): 지방 읍,면 낮 시간 오래된 125cc 출퇴근,농사용 오토바이(뒤 짐받이 상자, 앞 바구니), public/traffic-ext/freight.js 'rural' 구역
+  ['scooter_125', 'cub'],
 ];
 for (const [id, finish] of trafficSpecs) {
   const key = id + ':' + (finish ?? 'default');

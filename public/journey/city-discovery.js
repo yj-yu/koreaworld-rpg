@@ -65,38 +65,43 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
   if (Object.keys(core.saved.cities).map(id => souv.grant(id)).some(Boolean)) save();
 
   const css = D.createElement('style');
-  css.textContent = `#city-banner{position:fixed;left:50%;top:14%;transform:translate(-50%,-8px);z-index:40;pointer-events:none;text-align:center;color:#fff;opacity:0;transition:opacity .6s,transform .6s;text-shadow:0 2px 8px #000a;font-family:inherit}
+  css.textContent = `#city-banner{position:fixed;left:50%;top:14%;transform:translate(-50%,-8px);z-index:40;pointer-events:none;text-align:center;color:#fff;opacity:0;transition:opacity .6s,transform .6s;text-shadow:0 2px 8px #000a;font-family:inherit;padding:10px 20px 12px;border-radius:16px;background:rgba(10,16,28,.7)}
 #city-banner.on{opacity:1;transform:translate(-50%,0)}
 #city-banner .cb-sub{font-size:13px;letter-spacing:.3em;opacity:.85}
 #city-banner .cb-name{font-size:44px;font-weight:800;margin:2px 0 4px;letter-spacing:.08em}
 #city-banner .cb-line{width:220px;height:2px;margin:0 auto 8px;background:linear-gradient(90deg,#fff0,#ffd36b,#fff0)}
 #city-banner .cb-meta{font-size:13px;opacity:.95}
 #city-banner .cb-list{margin-top:8px;font-size:12px;line-height:1.6;opacity:.9}
-#city-banner .cb-list s{opacity:.55}
+#city-banner .cb-list s{opacity:.82}
 body.cb-on #ui-coach.open{opacity:0;pointer-events:none;transition:opacity .25s}
 body.cb-on #toast{top:var(--cb-toast,calc(14% + 240px))!important}
 #city-banner .cb-blurb{max-width:420px;margin:6px auto 0;font-size:12px;line-height:1.5;opacity:.9}
 #rail-card{position:fixed;left:16px;top:36%;z-index:40;pointer-events:none;padding:10px 14px;border-radius:12px;background:rgba(10,16,28,.78);border:1px solid rgba(255,255,255,.18);color:#fff;font-size:13px;line-height:1.55;opacity:0;transform:translateX(-10px);transition:opacity .5s,transform .5s;max-width:280px}
 #rail-card.on{opacity:1;transform:none}
 #rail-card b{font-size:15px}
-#rail-card .rc-est{font-size:11px;opacity:.75}
+#rail-card .rc-est{font-size:12px;opacity:.8}
 #photo-frame{position:fixed;inset:7% 6%;z-index:31;pointer-events:none;display:none;color:#fff;text-shadow:0 1px 6px #000c;font-family:inherit}
 body.photo-mode #photo-frame.on{display:block}
 body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast){visibility:visible!important}
 #photo-frame i{position:absolute;width:38px;height:38px;border:0 solid #fffd}
 #photo-frame i:nth-child(1){left:0;top:0;border-width:3px 0 0 3px}#photo-frame i:nth-child(2){right:0;top:0;border-width:3px 3px 0 0}
 #photo-frame i:nth-child(3){left:0;bottom:0;border-width:0 0 3px 3px}#photo-frame i:nth-child(4){right:0;bottom:0;border-width:0 3px 3px 0}
-#photo-frame .pf-t{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:15px;font-weight:800;letter-spacing:.04em;white-space:nowrap}
-#photo-frame .pf-h{position:absolute;left:50%;top:34px;transform:translateX(-50%);font-size:12px;opacity:.9;white-space:nowrap}
-@media (max-width:600px),(max-height:500px){#city-banner{top:9%;width:86vw}#city-banner .cb-name{font-size:30px}#city-banner .cb-list{font-size:11px;line-height:1.45}}`;
+#photo-frame .pf-t{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:15px;font-weight:800;letter-spacing:.04em;white-space:nowrap;padding:2px 10px;border-radius:8px;background:rgba(10,16,28,.66)}
+#photo-frame .pf-h{position:absolute;left:50%;top:38px;transform:translateX(-50%);font-size:12px;white-space:nowrap;padding:1px 9px;border-radius:8px;background:rgba(10,16,28,.66)}
+@media (max-width:600px),(max-height:500px){#city-banner{top:9%;width:86vw}#city-banner .cb-name{font-size:30px}#city-banner .cb-list{font-size:12px;line-height:1.45}}
+body.ui-z #city-banner{scale:var(--uiz);transform-origin:50% 0}body.ui-z #rail-card{scale:var(--uiz);transform-origin:0 50%}
+body.ui-z #photo-frame .pf-t,body.ui-z #photo-frame .pf-h{scale:var(--uiz);transform-origin:50% 0}
+@media (prefers-reduced-motion:reduce){#city-banner,#rail-card{transition:opacity .2s}}`;
   D.head.appendChild(css);
   const el = Object.assign(D.createElement('div'), { id: 'city-banner' });
-  el.setAttribute('aria-live', 'polite');
+  el.setAttribute('aria-live', 'polite'); el.setAttribute?.('role', 'status'); el.setAttribute?.('aria-atomic', 'true');
   D.body.appendChild(el);
+  // 여정 알림이 거의 다 지나가는 번들 알림 칸(#toast)에 화면 읽기 알림 표시가 없으면 붙임(정중히 읽기만, 모양 그대로)
+  try { const tEl = D.getElementById?.('toast'); if (tEl && !tEl.getAttribute?.('aria-live')) { tEl.setAttribute('role', 'status'); tEl.setAttribute('aria-live', 'polite'); } } catch {}
   // 철도 여행 카드(순간이동이 KTX,SRT 역에 내릴 때)와 철도 여행자 도장. 도장은 같은 저장 객체의 .rail
   const rail = createRailCore(RAIL_DATA, toXZ, core.saved);
   const card = Object.assign(D.createElement('div'), { id: 'rail-card' });
-  card.setAttribute('aria-live', 'polite');
+  card.setAttribute('aria-live', 'polite'); card.setAttribute?.('role', 'status');
   D.body.appendChild(card);
   let cardT = 0, seenTp = null;
   function railCard(t, ev) {
@@ -567,23 +572,27 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   const qcss = D.createElement('style');
   qcss.textContent = `#city-quiz{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 118px);transform:translate(-50%,8px);z-index:44;width:min(420px,92vw);padding:13px 15px 11px;border-radius:16px;background:rgba(10,16,28,.9);border:1px solid rgba(255,211,107,.35);color:#f1f5f9;font-size:13px;line-height:1.5;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
 #city-quiz.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
-#city-quiz .qz-k{font-size:11px;font-weight:800;letter-spacing:.06em;color:#ffd36b}
+#city-quiz .qz-k{font-size:12px;font-weight:800;letter-spacing:.06em;color:#ffd36b}
 #city-quiz .qz-q{margin:4px 0 8px;font-size:14px;font-weight:700}
 #city-quiz .qz-o{display:grid;gap:5px}
 #city-quiz button{all:unset;cursor:pointer;padding:6px 10px;border-radius:9px;background:#ffffff14;display:flex;gap:8px;align-items:center}
 #city-quiz button:hover{background:#ffffff26}
-#city-quiz button kbd{font:800 11px system-ui;color:#0b0f16;background:#ffd36b;border-radius:5px;padding:1px 6px}
-#city-quiz .qz-x{position:absolute;right:8px;top:6px;background:none;padding:2px 6px;color:#94a3b8}
-#city-quiz .qz-f{display:flex;justify-content:space-between;margin-top:7px;font-size:11px;color:#94a3b8}
-#city-quiz .qz-f button{background:none;padding:0;color:#94a3b8;text-decoration:underline}
+#city-quiz button kbd{font:800 12px system-ui;color:#0b0f16;background:#ffd36b;border-radius:5px;padding:1px 6px}
+#city-quiz .qz-x{position:absolute;right:8px;top:6px;background:none;padding:2px 6px;color:#a8b5c7}
+#city-quiz .qz-f{display:flex;justify-content:space-between;margin-top:7px;font-size:12px;color:#a8b5c7}
+#city-quiz .qz-f button{background:none;padding:0;color:#a8b5c7;text-decoration:underline}
 #city-quiz .qz-r{margin-top:2px;font-weight:700}
-#city-quiz .qz-s{font-size:11px;color:#94a3b8;margin-top:3px}
+#city-quiz .qz-s{font-size:12px;color:#a8b5c7;margin-top:3px}
+#city-quiz button:focus-visible{outline:2px solid #ffd36b;outline-offset:2px}
+body.ui-z #city-quiz{scale:var(--uiz);transform-origin:50% 100%}
+@media (prefers-reduced-motion:reduce){#city-quiz{transition:none}}
 body.photo-mode #city-quiz{display:none}
 body.mb-touch #city-quiz{bottom:auto;top:calc(92px + var(--mb-t,0px))}
 body.mb-touch #city-quiz .qz-h{display:none}`;
   D.head.appendChild(qcss);
   const qel = Object.assign(D.createElement('div'), { id: 'city-quiz' });
-  qel.setAttribute('role', 'dialog');
+  // 화면 읽기: 저절로 뜨는 문제라 초점을 뺏지 않는 이름 있는 영역 + 정중한 알림(문제와 결과를 읽어 줌). 보기 단추는 Tab 으로 닿고 1~3 키도 그대로
+  qel.setAttribute('role', 'region'); qel.setAttribute?.('aria-label', '도시 퀴즈'); qel.setAttribute?.('aria-live', 'polite');
   D.body.appendChild(qel);
   let quiz = null, qT = 0;
   const qkd = e => {
@@ -612,7 +621,7 @@ body.mb-touch #city-quiz .qz-h{display:none}`;
     const q = qz.make(c, rnd);
     if (!q) return null;
     quiz = q;
-    qel.innerHTML = `<button type="button" class="qz-x" data-i="-1">✕</button><div class="qz-k">🧠 <span>${c.name}</span> 퀴즈</div><div class="qz-q">${q.q}</div>`
+    qel.innerHTML = `<button type="button" class="qz-x" data-i="-1" aria-label="퀴즈 넘기기 (Esc)">✕</button><div class="qz-k">🧠 <span>${c.name}</span> 퀴즈</div><div class="qz-q">${q.q}</div>`
       + `<div class="qz-o">${q.opts.map((o, i) => `<button type="button" data-i="${i}"><kbd>${i + 1}</kbd><span>${o}</span></button>`).join('')}</div>`
       + `<div class="qz-f"><span class="qz-h">1, 2, 3 키로 답, Esc 넘기기</span><button type="button" data-off="1">퀴즈 그만 보기</button></div>`;
     qel.onclick = e => {
@@ -649,8 +658,11 @@ body.mb-touch #city-quiz .qz-h{display:none}`;
 #view-hint .vh-a{display:inline-block;font-size:20px;animation:vh-spin 4s linear infinite}
 @keyframes vh-spin{to{transform:rotate(-360deg)}}
 #view-hint .vh-d{font-size:12px;opacity:.85}
+body.ui-z #view-hint{scale:var(--uiz);transform-origin:50% 50%}
+@media (prefers-reduced-motion:reduce){#view-hint .vh-a{animation:none}#view-hint{transition:opacity .2s}}
 body.photo-mode #view-hint{display:none}`;
   D.head.appendChild(vcss);
+  // 전망 안내(#view-hint)는 둘러보기 %가 0.5 s 마다 바뀌어 읽기 알림을 일부러 안 붙임(처음 알림이 같은 말을 알려 줌)
   const vel = Object.assign(D.createElement('div'), { id: 'view-hint' });
   D.body.appendChild(vel);
   const CITY_XZ = CITY_DATA.cities.map(c => { const [x, z] = toXZ(c.lat, c.lon); return { name: c.name, x, z }; });
@@ -923,8 +935,9 @@ body.photo-mode #view-hint{display:none}`;
   // 게임 상태만 읽음: 둘레 움직이는 차 수, 시간대, 날씨, 달, 그 도시 안 오늘 장날,축제,야시장. 같은 도시는 30분 안에 다시 안 함
   const radioGate = createRadioGate(), radio = D.createElement('div');
   radio.id = 'journey-radio';
+  radio.setAttribute?.('role', 'status'); radio.setAttribute?.('aria-live', 'polite'); radio.setAttribute?.('aria-atomic', 'true');
   const rcss = D.createElement('style');
-  rcss.textContent = '#journey-radio{position:fixed;left:16px;bottom:120px;z-index:39;max-width:min(360px,80vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.82);color:#fff;font-size:13px;line-height:1.45;pointer-events:none;opacity:0;transition:opacity .4s}#journey-radio.on{opacity:1}#journey-radio b{display:block;margin-bottom:2px;color:#fde68a}body.mb-touch #journey-radio{bottom:auto;top:70px}';
+  rcss.textContent = '#journey-radio{position:fixed;left:16px;bottom:120px;z-index:39;max-width:min(360px,80vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.82);color:#fff;font-size:13px;line-height:1.45;pointer-events:none;opacity:0;transition:opacity .4s}#journey-radio.on{opacity:1}#journey-radio b{display:block;margin-bottom:2px;color:#fde68a}body.mb-touch #journey-radio{bottom:auto;top:70px}body.ui-z #journey-radio{scale:var(--uiz);transform-origin:0 100%}';
   D.head?.appendChild?.(rcss); D.body?.appendChild?.(radio);
   let radioT = 0, radioLast = null;
   const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
@@ -1109,22 +1122,33 @@ body.photo-mode #view-hint{display:none}`;
     return { ok: true, msg, sum, dropped: d.dropped };
   }
   let codeBox = null;
-  function closeImport() { codeBox?.remove?.(); codeBox = null; }
+  let codeReturn = null;
+  function closeImport() { if (!codeBox) return; codeBox.remove?.(); codeBox = null; try { codeReturn?.focus?.(); } catch {} codeReturn = null; }
   function openImport(prefill = '', exported = false) {
     closeImport();
     const b = codeBox = D.createElement('div');
     b.id = 'journey-code';
-    b.innerHTML = `<b>${exported ? '📤 여정 코드 (직접 골라 복사하세요)' : '📥 여정 코드 붙여 넣기'}</b><textarea rows="5" spellcheck="false" aria-label="여정 코드"></textarea>`
-      + '<div class="jc-msg"></div><div class="jc-btns"><button type="button" data-m="merge">합치기</button><button type="button" data-m="replace">덮어쓰기</button><button type="button" data-m="close">닫기</button></div>';
+    // 화면 읽기: 이름 있는 대화 상자(aria-modal), 알림 줄은 바로 읽음(role alert). 열면 글 칸에 초점, Tab 은 상자 안에서 돌고, 닫으면 앞 초점으로
+    b.setAttribute?.('role', 'dialog'); b.setAttribute?.('aria-modal', 'true'); b.setAttribute?.('aria-labelledby', 'jc-title');
+    codeReturn = D.activeElement || null;
+    b.innerHTML = `<b id="jc-title">${exported ? '📤 여정 코드 (직접 골라 복사하세요)' : '📥 여정 코드 붙여 넣기'}</b><textarea rows="5" spellcheck="false" aria-label="여정 코드"></textarea>`
+      + '<div class="jc-msg" role="alert"></div><div class="jc-btns"><button type="button" data-m="merge">합치기</button><button type="button" data-m="replace">덮어쓰기</button><button type="button" data-m="close">닫기</button></div>';
+    if (!D.getElementById?.('journey-code-css')) { const cs = D.createElement('style'); cs.id = 'journey-code-css'; cs.textContent = '#journey-code button{font:inherit;margin:4px 6px 0 0;padding:5px 12px;border-radius:8px;border:1px solid #60a5fa66;background:#1d4ed8cc;color:#fff;cursor:pointer}#journey-code button:focus-visible,#journey-code textarea:focus-visible{outline:2px solid #ffd36b;outline-offset:2px}#journey-code .jc-msg{min-height:1.4em;color:#fde68a}body.ui-z #journey-code{scale:var(--uiz);transform-origin:50% 0}'; D.head?.appendChild?.(cs); }
     Object.assign(b.style, { position: 'fixed', left: '50%', top: '30%', transform: 'translateX(-50%)', zIndex: 60, width: 'min(440px,90vw)', padding: '12px', borderRadius: '12px', background: 'rgba(20,24,32,.95)', color: '#fff', font: '13px/1.45 sans-serif' });
     D.body.appendChild(b);
     const ta = b.querySelector?.('textarea'), msg = b.querySelector?.('.jc-msg');
     if (ta) { Object.assign(ta.style, { width: '100%', boxSizing: 'border-box', margin: '6px 0', font: '12px monospace', wordBreak: 'break-all' }); ta.value = prefill; }
     // 붙여 넣기 창이면 클립보드에서 읽어 보기(권한이 없으면 그냥 빈 칸)
     if (!exported && !prefill) globalThis.navigator?.clipboard?.readText?.().then(t => { if (ta && !ta.value && /^\s*SWJ\d/.test(t || '')) ta.value = t.trim(); }).catch(() => {});
-    if (exported) { ta?.focus?.(); ta?.select?.(); }
+    ta?.focus?.(); if (exported) ta?.select?.();
     let armed = false;
-    b.addEventListener?.('keydown', e => { if (e.key === 'Escape') { e.stopPropagation?.(); closeImport(); } });
+    b.addEventListener?.('keydown', e => {
+      if (e.key === 'Escape') { e.stopPropagation?.(); closeImport(); return; }
+      if (e.key !== 'Tab') return;
+      const f = [...(b.querySelectorAll?.('textarea,button') || [])]; if (!f.length) return;
+      const i = f.indexOf(D.activeElement), n = e.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i < 0 || i === f.length - 1 ? 0 : i + 1);
+      e.preventDefault?.(); f[n].focus?.();
+    });
     b.addEventListener?.('click', async e => {
       const m = e.target?.dataset?.m; if (!m) return;
       if (m === 'close') return closeImport();
