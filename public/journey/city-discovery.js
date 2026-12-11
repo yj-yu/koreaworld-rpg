@@ -13,6 +13,8 @@ import { createTripLog } from './trip-core.js';
 import { MARKET_DATA } from './market-data.js';
 import { createSouvenirs } from './souvenir.js';
 import { createTransitPass, GOAL as PASS_GOAL } from './transit-pass.js';
+import { QUIZ_DATA } from './quiz-data.js';
+import { createQuizCore, createQuizLog } from './quiz-core.js';
 import { FEST_DATA } from './festival-data.js';
 import { createFestivalCore, kstNow, DECO_R as F_DECO_R, DROP_R as F_DROP_R } from './festival-core.js';
 import { createMarketCore, kstDay, PROP_R, DROP_R } from './market-core.js';
@@ -24,7 +26,7 @@ const SEP = '<span>, </span>';
 const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
 
 // 보상(퀘스트 XP, 원): 새 도장마다 한 번. 25구 첫 방문(150 XP, 1,000원)과 비슷한 크기
-export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000], pass: [40, 400], passAll: [300, 3000] };
+export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000], pass: [40, 400], passAll: [300, 3000], quiz: [30, 300] };
 const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
 
 export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
@@ -330,6 +332,7 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
     const gift = ev.first && ev.arrive ? souv.grant(ev.arrive.id) : null;
     const fe = ev.arrive ? festFor(ev.arrive.id) : null;
     if (ev.arrive) banner(ev.arrive, ev.first, [...ev.found, ...ev.foodFound], xp - nC * R.complete[0] - nFC * R.foodComplete[0], gift, fe);
+    if (ev.arrive) queueQuiz(ev.arrive);
     else {
       for (const s of ev.found) { const { got, n } = core.progress(c); toast?.(`${KIND_ICON[s.kind] || '📍'} ${c.name} 발견: ${s.name} (${got}/${n}) +${R.spot[0]} XP`); }
       for (const s of ev.foodFound) { const { got, n } = core.foodProgress(c); toast?.(`${KIND_ICON[s.kind]} ${c.name} 맛 지도: ${s.name} (${got}/${n}) +${R.food[0]} XP`); }
@@ -424,7 +427,85 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
       desc: souv.items().map(s => `${s.got ? s.icon : '⬜'} <span>${name.get(s.id) || s.id}</span> <span>${s.name}</span>`).join(SEP) + '<br>도시에 처음 도착하면 그 고장 기념품 하나 (상표 없는 놀이용)',
     };
   }
-  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  // 도시 퀴즈(quiz-core.js, 저장소 데이터의 사실만): 도시에 처음 닿고 배너가 걷힌 뒤(5.6 s) 아래쪽에 보기 3개 문제 하나. 고르지 않아도 되는 놀이:
+  // 1, 2, 3 키나 누르기로 답, Esc 나 ✕ 로 넘김, 20 s 지나면 조용히 닫힘(넘김). 포인터 잠금은 건드리지 않음(마우스로 누르려면 잠금이 풀려 있을 때).
+  // 도시마다 한 번(맞힘, 틀림, 넘김 모두 기록), '퀴즈 그만 보기'면 다시 묻지 않음(J 창 카드에서 다시 켜기)
+  const qz = createQuizCore({ cities: CITY_DATA.cities, rail: RAIL_DATA, food: FOOD_DATA, quiz: QUIZ_DATA, toXZ }), qlog = createQuizLog(core.saved);
+  const qcss = D.createElement('style');
+  qcss.textContent = `#city-quiz{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 118px);transform:translate(-50%,8px);z-index:44;width:min(420px,92vw);padding:13px 15px 11px;border-radius:16px;background:rgba(10,16,28,.9);border:1px solid rgba(255,211,107,.35);color:#f1f5f9;font-size:13px;line-height:1.5;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+#city-quiz.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+#city-quiz .qz-k{font-size:11px;font-weight:800;letter-spacing:.06em;color:#ffd36b}
+#city-quiz .qz-q{margin:4px 0 8px;font-size:14px;font-weight:700}
+#city-quiz .qz-o{display:grid;gap:5px}
+#city-quiz button{all:unset;cursor:pointer;padding:6px 10px;border-radius:9px;background:#ffffff14;display:flex;gap:8px;align-items:center}
+#city-quiz button:hover{background:#ffffff26}
+#city-quiz button kbd{font:800 11px system-ui;color:#0b0f16;background:#ffd36b;border-radius:5px;padding:1px 6px}
+#city-quiz .qz-x{position:absolute;right:8px;top:6px;background:none;padding:2px 6px;color:#94a3b8}
+#city-quiz .qz-f{display:flex;justify-content:space-between;margin-top:7px;font-size:11px;color:#94a3b8}
+#city-quiz .qz-f button{background:none;padding:0;color:#94a3b8;text-decoration:underline}
+#city-quiz .qz-r{margin-top:2px;font-weight:700}
+#city-quiz .qz-s{font-size:11px;color:#94a3b8;margin-top:3px}
+body.photo-mode #city-quiz{display:none}
+body.mb-touch #city-quiz{bottom:auto;top:calc(92px + var(--mb-t,0px))}
+body.mb-touch #city-quiz .qz-h{display:none}`;
+  D.head.appendChild(qcss);
+  const qel = Object.assign(D.createElement('div'), { id: 'city-quiz' });
+  qel.setAttribute('role', 'dialog');
+  D.body.appendChild(qel);
+  let quiz = null, qT = 0;
+  const qkd = e => {
+    if (!quiz || quiz.done) return;
+    const i = e.code === 'Escape' ? -1 : /^Digit[1-3]$/.test(e.code) ? +e.code[5] - 1 : null;
+    if (i == null || i >= quiz.opts.length) return;
+    e.preventDefault?.(); e.stopImmediatePropagation?.(); answer(i);
+  };
+  function closeQuiz() {
+    clearTimeout(qT); qel.classList.remove('on'); quiz = null;
+    globalThis.removeEventListener?.('keydown', qkd, true);
+  }
+  function answer(i) {
+    if (!quiz || quiz.done) return;
+    const q = quiz, ok = i === q.ans, R = REWARD;
+    q.done = true; clearTimeout(qT);
+    qlog.mark(q.city, i < 0 ? -1 : ok ? 1 : 0); save();
+    if (i < 0) return closeQuiz();
+    if (ok) { try { reward?.(R.quiz[0], R.quiz[1]); } catch {} }
+    qel.innerHTML = `<div class="qz-k">🧠 <span>${q.name}</span> 퀴즈</div><div class="qz-q">${q.q}</div>`
+      + `<div class="qz-r">${ok ? `✅ 정답! +${R.quiz[0]} XP` : '❌ 아쉬워요. 정답:'} <span>${q.opts[q.ans]}</span></div><div class="qz-s">근거: ${q.src}</div>`;
+    qT = setTimeout(closeQuiz, 3200);
+    return ok;
+  }
+  function openQuiz(c, rnd) {
+    const q = qz.make(c, rnd);
+    if (!q) return null;
+    quiz = q;
+    qel.innerHTML = `<button type="button" class="qz-x" data-i="-1">✕</button><div class="qz-k">🧠 <span>${c.name}</span> 퀴즈</div><div class="qz-q">${q.q}</div>`
+      + `<div class="qz-o">${q.opts.map((o, i) => `<button type="button" data-i="${i}"><kbd>${i + 1}</kbd><span>${o}</span></button>`).join('')}</div>`
+      + `<div class="qz-f"><span class="qz-h">1, 2, 3 키로 답, Esc 넘기기</span><button type="button" data-off="1">퀴즈 그만 보기</button></div>`;
+    qel.onclick = e => {
+      const b = e.target?.closest?.('button'); if (!b) return;
+      if (b.dataset.off) { qlog.off(); save(); if (!quiz.done) { quiz.done = true; qlog.mark(quiz.city, -1); save(); } closeQuiz(); toast?.('🧠 도시 퀴즈를 껐어요. J 창 전국 도시 탭에서 다시 켤 수 있어요'); return; }
+      answer(+b.dataset.i);
+    };
+    qel.classList.add('on');
+    globalThis.addEventListener?.('keydown', qkd, true);
+    qT = setTimeout(() => answer(-1), 20000);
+    return q;
+  }
+  function queueQuiz(c) {
+    if (quiz || !qlog.due(c.id) || !qz.kinds(c).length) return;
+    setTimeout(() => { if (!quiz && qlog.due(c.id) && core.current?.id === c.id) openQuiz(c); }, 5600);
+  }
+  // 퀘스트 창 '전국 도시' 탭: 퀴즈 기록 카드, 꺼 두었으면 '다시 켜기'
+  function quizCard() {
+    const { asked, right } = qlog.stats(), off = !!core.saved.quizOff;
+    return {
+      got: right > 0, title: `🧠 도시 퀴즈 (맞힘 ${right}/${asked})`,
+      desc: (off ? '꺼 둠. ' : '') + '도시에 처음 닿으면 그 도시 문제 하나 (도, 인구 순위, 시장, 열차 노선: 게임 속 데이터의 사실만)',
+      btns: off ? [['🧠 퀴즈 다시 켜기', () => { delete core.saved.quizOff; save(); toast?.('🧠 도시 퀴즈를 다시 켰어요'); }]] : [],
+    };
+  }
+  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

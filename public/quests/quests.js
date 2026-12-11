@@ -197,6 +197,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         // 오일장: 오늘 장 서는 곳과 가장 가까운 장으로
         // 지역 축제 달력: 지금 기간인 곳과 '지금 축제로'
         // 지역 교통 패스: 광역시 버스 승차 도장
+        // 도시 퀴즈 기록(꺼 두었으면 다시 켜기)
+        if (cd.quizCard) { const v = cd.quizCard(); addCard(v.got, v.title, v.desc, v.btns); }
         if (cd.passCard) { const v = cd.passCard(); addCard(v.got, v.title, v.desc, []); }
         if (cd.festCard) { const f = cd.festCard(P.x, P.z); addCard(f.got, f.title, f.desc, f.go ? [['🎉 지금 축제로', () => { toggle(false); f.go(); }]] : []); }
         if (cd.marketCard) { const m = cd.marketCard(P.x, P.z); addCard(m.got, m.title, m.desc, m.go ? [['🧺 가장 가까운 장으로', () => { toggle(false); m.go(); }]] : []); }

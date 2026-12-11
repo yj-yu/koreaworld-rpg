@@ -1414,6 +1414,7 @@ export function createLandmarkManager({
     }
   }
   function clearNear(e) {
+    e.treeFree?.(); e.treeFree = null;
     if (e.glb) { disposeGlb(e.nearGroup); e.glbMats = null; }
     else for (const child of e.nearGroup.children) child.geometry.dispose();
     e.nearGroup.clear();
@@ -1452,6 +1453,13 @@ export function createLandmarkManager({
           }
           e.glbMats = gMats;
           syncGlb(e);
+          // 거리 히어로의 나무(meta.treePts = [x, z, 높이] 지역 좌표, meta.trees = 수종, scripts/gwanghwamun/street-trees-to-engine.mjs)는 엔진 가로수 풀에 세운다 (Draw Call 증가 없음)
+          if (e.treePts?.length && pbrSource?.addTrees) {
+            const n = e.treePts.length, m = new Float32Array(n * 16), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+            e.treePts.forEach(([lx, lz, th], i) => { const x = e.x + lx, z = e.z + lz, y = heightAt(x, z), h = (th + 1.5) * (.94 + (i * 7 % 5) * .03), r = i * 2.4, cs = Math.cos(r) * h, sn = Math.sin(r) * h;
+              m.set([cs, 0, -sn, 0, 0, h, 0, 0, sn, 0, cs, 0, x, y, z, 1], i * 16); [x, y, z].forEach((v, k) => { lo[k] = Math.min(lo[k], v - h); hi[k] = Math.max(hi[k], v + h); }); });
+            e.treeFree = pbrSource.addTrees(e.trees || 'zelk', m, [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2]);
+          }
           e.nearLoaded = e.nearFetched = true;
           e.fails = 0;
           return e;
