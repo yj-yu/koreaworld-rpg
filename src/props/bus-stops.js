@@ -1,7 +1,7 @@
 // 서울 버스정류장 쉘터 + BIS 안내판, traffic busStops(실제 서울 정류장, Overture ODbL; 로드 전 역,구청 임시 53곳) 연동 보도 정렬, 추가 Draw Call ≤ 2
 import * as THREE from '../three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops, fitFixedStops } from './bus-stop-placement.js';
+import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops, placeBusStopsSteps, fitFixedStops } from './bus-stop-placement.js';
 import { placeBoulevardTrees } from './sidewalk-props-placement.js';
 import { loadStreetTrees } from '../street-trees.js';
 import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolMat, colorPart, getTrafficMeta, patchShader } from './streetlights.js';
@@ -58,9 +58,23 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
   const isBlocked = createPropBlocker({ manifest, streamer, coll }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
   let bx, bz, lastCommit, lastLampVersion, compactKey = '', placedKey = '', placed = [], sinceRebuild = Infinity, disposed = false, radius = 0;
 
-  function rebuild(x, z, lowSpec) {
+  // 다시 놓기는 정류장 닻 하나씩 여러 프레임(프레임당 3 ms)에 나눠 계산하고, 다 되면 한 프레임에 바꿔 단다.
+  // 차 속도로 달리면 0.5 초마다 다시 놓아 한 번에 50 ~ 90 ms씩 멈췄다. requestAnimationFrame이 없거나(node 시험) 처음이면 바로 끝낸다
+  let job = null;
+  function rebuild(x, z, lowSpec, sync) {
     const roads = Array.from(streamer.roadWaysAround(x, z, radius + 60));
-    placed = placeBusStops({ anchors, roads, cx: x, cz: z, R: radius, heightAt, coverAt, isBlocked, avoid: streetlights?.lamps || [] });
+    const g = placeBusStopsSteps({ anchors, roads, cx: x, cz: z, R: radius, heightAt, coverAt, isBlocked, avoid: streetlights?.lamps || [] });
+    job = { g, x, z, lowSpec, roads };
+    stepJob(sync ? Infinity : 3);
+  }
+  function stepJob(ms) {
+    const t0 = performance.now(); let r;
+    while (!(r = job.g.next()).done) if (performance.now() - t0 > ms) return;
+    const { x, z, lowSpec, roads } = job; job = null;
+    apply(r.value, x, z, lowSpec, roads);
+  }
+  function apply(pl, x, z, lowSpec, roads) {
+    placed = pl;
     // 서울 밖: 빌드 때 자리를 정한 쉘터(가운데 x,z, 길 방향 tx,tz, 정류장 쪽 = (-tz, tx)). 마을 정류장(v, korea-stops.js)은 public/props/rural-stops.js 몫
     //   발자국이 건물,차도,물에 걸리면 길 따라 6 m까지 밀고, 겹치는 같은 정류장은 하나만(fitFixedStops). 안 맞는 정류장은 scene.userData.xsK(xsKV)로 넘겨 rural-stops가 작은 쉘터(또는 표지 기둥)를 세움
     const fit = fitFixedStops(fixed, { cx: x, cz: z, R: radius, roads, isBlocked, coverAt, taken: placed, ready: (px, pz) => streamer.hasTerrainAt(px, pz) });
@@ -94,10 +108,11 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     sinceRebuild += dt;
     // 서울 밖 정류장 자리(public/props-ext/korea-stops.js가 scene.userData.xs, xsV로 넘김)
     const ud = scene.userData, xv = ud.xsV | 0;
-    if ((graph?.busStopsVersion || 0) !== anchorVersion || xv !== xsV) { anchorVersion = graph?.busStopsVersion || 0; xsV = xv; anchors = stopAnchors(graph); fixed = ud.xs || []; bx = Infinity; }
-    if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 110) || lampVersion !== lastLampVersion || (commit !== lastCommit && sinceRebuild >= 0.5))) {
+    if ((graph?.busStopsVersion || 0) !== anchorVersion || xv !== xsV) { anchorVersion = graph?.busStopsVersion || 0; xsV = xv; anchors = stopAnchors(graph); fixed = ud.xs || []; bx = Infinity; job = null; }
+    if (job) stepJob(3);
+    else if (!streamer?.isFastFlight?.() && (nextRadius !== radius || !(Math.hypot(p.x - bx, p.z - bz) < 110) || lampVersion !== lastLampVersion || (commit !== lastCommit && sinceRebuild >= 0.5))) {
       lastCommit = commit; lastLampVersion = lampVersion; sinceRebuild = 0; radius = nextRadius;
-      rebuild(p.x, p.z, lowSpec);
+      rebuild(p.x, p.z, lowSpec, typeof requestAnimationFrame === 'undefined' || bx === undefined);
     }
     uTime.value += dt;
     stepTodGlow(uGlow, tod, dt);
@@ -112,7 +127,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     get glow() { return uGlow.value; },
     dispose() {
       if (disposed) return;
-      disposed = true; scene.remove(shelters, pools);
+      disposed = true; job = null; scene.remove(shelters, pools);
       for (const o of [shelters, pools, geo, poolGeo, mat, poolMat]) o.dispose();
       shelters.count = pools.count = 0; shelters.visible = pools.visible = false;
       placed = []; streamer.setTreeAvoid?.([]);
