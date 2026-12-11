@@ -20,20 +20,23 @@ STATIONS = (-1.0, -0.94, -0.78, -0.72, -0.12, -0.07, 0.07, 0.12, 0.72, 0.78, 0.9
 def square_ring(height, span, rise=0, relief=None):
     ring = []
     stations = STATIONS
-    if isinstance(relief, tuple):
+    if relief is not None:
         corner_width, center_width, setback = relief
         corner = 1 - 2 * corner_width / span
         center = center_width / span
         bevel = 0.010 / span
-        stations = (-1, -corner, -corner + bevel, -center - bevel, -center,
-                    center, center + bevel, corner - bevel, corner)
+        if center_width:
+            stations = (-1, -corner, -corner + bevel, -center - bevel, -center,
+                        center, center + bevel, corner - bevel, corner)
+        else:
+            stations = (-1, -corner, -corner + bevel, 0, corner - bevel, corner)
     for side in range(4):
         for station in stations:
             recess = 0
-            if isinstance(relief, tuple) and center < abs(station) < corner:
+            if relief is not None and abs(station) < corner and (
+                not center_width or abs(station) > center
+            ):
                 recess = setback
-            if relief == "corner" and abs(station) <= 0.72:
-                recess = 0.015
             x = station * span / 2
             y = -span / 2 + recess
             for _ in range(side):
@@ -131,12 +134,12 @@ def main():
         (1.468, 0.74), (1.476, 0.71),
     ], 0.31)
 
-    for bottom, body_top, roof_top, body_width, roof_width, seat, rise, step_height in (
-        (1.475, 2.026, 2.399, 0.636, 1.10, 0.61, 0.036, 0.035),
-        (2.398, 2.631, 2.946, 0.549, 0.942, 0.486, 0.032, 0.028),
-        (2.945, 3.117, 3.399, 0.442, 0.809, 0.383, 0.028, 0.026),
+    for bottom, body_top, roof_top, body_width, pilaster, roof_width, seat, rise, step_height in (
+        (1.475, 2.026, 2.399, 0.636, (0.103, 0, 0.013), 1.10, 0.61, 0.036, 0.035),
+        (2.398, 2.631, 2.946, 0.549, (0.080, 0, 0.008), 0.942, 0.486, 0.032, 0.028),
+        (2.945, 3.116, 3.399, 0.442, (0.072, 0, 0.008), 0.809, 0.383, 0.028, 0.026),
     ):
-        stone.panel(bottom, body_top, body_width, "corner", 0.36)
+        stone.panel(bottom, body_top, body_width, pilaster, 0.36)
         stone.roof(body_top - 0.001, roof_top, roof_width, seat, rise, step_height, 0.30)
 
     stone.square([
