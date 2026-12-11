@@ -5,6 +5,7 @@
 --rate is the maximum number of pushes per tile per real second (0.5 = one push per tile every 2 s; a tile is
 only pushed when its content changed). --port 0 picks a free port. When listening, one line is printed and
 flushed: "nationsim listening ws://HOST:PORT agents=N backend=..." (tests and scripts parse the port from it).
+--calib kosis builds the population from the measured calibration (calib.py; default none: unchanged).
 --minds <url> connects the mind service (research/seoulsim/society/mind-service.mjs) through minds_bridge.py:
 L1 promotion near players, L3 memory in {"agent": id} answers, per agent overrides (integration step 5; off by default).
 SIGTERM or SIGINT shut down cleanly (exit code 0). GPU use goes through tools/gpu-run.sh on the shared machine.
@@ -44,6 +45,8 @@ def build_args(argv=None):
     ap.add_argument("--relay-max-sub", type=int, default=4096,
                     help="tiles a relay peer (loopback only) may subscribe to; 0 disables relay peers")
     ap.add_argument("--send-timeout", type=float, default=10.0)
+    ap.add_argument("--calib", choices=("none", "kosis"), default="none",
+                    help="kosis: regions calibrated to the measured statistics (calib.py, regions.load_korea(calib=))")
     ap.add_argument("--synthetic", default="", help="WxH synthetic regions instead of Korea (tests)")
     ap.add_argument("--origin-utc-ms", type=int, default=0,
                     help="world clock origin (UTC ms of game day 0 00:00); default 0 = the shared world clock")
@@ -71,7 +74,7 @@ def make_hub(a) -> TileHub:
         w, h = (int(v) for v in a.synthetic.lower().split("x"))
         R = regions.synthetic(w, h)
     else:
-        R = regions.load_korea()
+        R = regions.load_korea(calib=None if getattr(a, "calib", "none") == "none" else a.calib)
     pop = population.build(R, a.agents, a.seed)
     brain = None
     if a.llm_cache:

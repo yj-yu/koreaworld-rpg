@@ -144,7 +144,9 @@ def drive(a) -> dict:
     srv = rel = None
     clients = []
     origin = 0
-    if a.game_hour >= 0:  # start at that hour of a Wednesday (game day 2), so runs are comparable
+    if a.origin_utc_ms:   # explicit clock origin (game day 0 00:00 in UTC ms) wins over --game-hour
+        origin = a.origin_utc_ms
+    elif a.game_hour >= 0:  # start at that hour of a Wednesday (game day 2), so runs are comparable
         from nationsim.clock import WorldClock
         target_s = 2 * 86400 + a.game_hour * 3600 + 60.0   # the engine build takes a little real time
         origin = int(time.time() * 1000 - target_s * WorldClock().real_ms_per_game_second)
@@ -154,6 +156,16 @@ def drive(a) -> dict:
                     "--origin-utc-ms", str(origin)]
         if a.device:
             srv_args += ["--device", a.device]
+        if a.calib != "none":
+            srv_args += ["--calib", a.calib]
+        if a.paths:
+            srv_args += ["--paths"]
+        if a.travel != "line":
+            srv_args += ["--travel", a.travel]
+        if a.no_ident:
+            srv_args += ["--no-ident"]
+        if a.max_records:
+            srv_args += ["--max-records", str(a.max_records)]
         srv, sport = start(srv_args, "nationsim listening")
         port = sport
         if a.mode == "relay":
@@ -214,14 +226,20 @@ def drive(a) -> dict:
         tot = lambda key: sum(o.get(key, 0) for o in outs)  # noqa: E731
         summary = {
             "mode": a.mode, "agents": a.agents, "backend": a.backend, "clients": a.clients, "procs": a.procs,
-            "seconds": a.seconds, "rate": a.rate, "game_hour_start": a.game_hour, "hot_centers": len(hot),
+            "seconds": a.seconds, "rate": a.rate, "game_hour_start": None if a.origin_utc_ms else a.game_hour,
+            "game_clock_start": "%02d:%02d" % divmod(int(e0.get("game_s", 0) % 86400) // 60, 60), "hot_centers": len(hot),
             "connected": tot("connected"), "connect_errors": tot("connect_errors"), "drops": tot("drops"),
             "client_msgs": tot("decoded"), "client_mbytes": round(tot("bytes") / 1e6, 2),
             "client_msgs_per_s": round(tot("decoded") / (a.ramp + a.seconds), 1),
+            "client_mb_per_s": round(tot("bytes") / 1e6 / (a.ramp + a.seconds), 2),
+            "calib": a.calib, "paths": a.paths, "travel": a.travel, "ident": not a.no_ident, "origin_utc_ms": origin,
+            "max_records": a.max_records or None,
             "lat_note": "after the first frame per tile", "lat_ms_p50": pct(lat, 0.5), "lat_ms_p90": pct(lat, 0.9), "lat_ms_p99": pct(lat, 0.99),
             "lat_ms_max": round(lat[-1], 1) if lat else None,
             "engine_msgs": e1["delivered"] - e0["delivered"],
             "engine_mbytes": round((e1["delivered_bytes"] - e0["delivered_bytes"]) / 1e6, 2),
+            "engine_mb_per_s": round((e1["delivered_bytes"] - e0["delivered_bytes"]) / 1e6 / (a.ramp + a.seconds), 2),
+            "engine_tick_ms_p99": e1.get("tick_ms_p99"),
             "engine_tiles_subscribed_mid": mid_stats["tiles"] if mid_stats else None,
             "engine_clients_mid": mid_stats["clients"] if mid_stats else None,
             "first_frames": tot("first"), "engine_tick_ms_p50": e1["tick_ms_p50"],
@@ -271,6 +289,13 @@ def main(argv=None):
     ap.add_argument("--mode", choices=("relay", "direct"), default="relay")
     ap.add_argument("--game-hour", type=float, default=12.0,
                     help="game hour at the start (Wednesday; clock origin shifted); -1 = shared world clock")
+    ap.add_argument("--origin-utc-ms", type=int, default=0,
+                    help="world clock origin passed to the server and clients (overrides --game-hour); 0 = use --game-hour")
+    ap.add_argument("--calib", choices=("none", "kosis"), default="none", help="server population calibration")
+    ap.add_argument("--paths", action="store_true", help="server path block (waypoints along roads)")
+    ap.add_argument("--travel", choices=("line", "table"), default="line", help="server trip durations")
+    ap.add_argument("--no-ident", action="store_true", help="server without the identity block")
+    ap.add_argument("--max-records", type=int, default=0, help="server records per tile cap (0: server default)")
     ap.add_argument("--out", default="")
     a = ap.parse_args(argv)
     s = drive(a)

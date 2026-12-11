@@ -16,6 +16,13 @@ point the client at it with a different staticBase.
 --calib kosis builds the population from regions.load_korea(calib="kosis") (measured sido and sigungu residents, age
 by region, commuting fitted gravity; see calib.py); the manifest then records "calib". Without the flag the output is
 unchanged.
+--paths adds the path block (waypoints along roads, roadpath.py; transit agents listed in the tile of their route
+position) and --travel table the road and subway trip durations (subway trips underground); both off by default.
+The committed demo is baked with every feature (measured 2026-12-11 with one-way streets, 32 s):
+    python research/nationsim/bake_seoul_tiles.py --calib kosis --ident --paths --travel table
+5.45 MB in 24 packs (gzip 4.07 MB; 8:00 0.82 MB, 19:00 0.74 MB, 0:00 to 5:00 under 9 KB each) against 2.21 MB with
+--calib kosis --ident --travel table alone; 68,209 records, 38,567 of them with waypoints (13.5 per path), 468 with
+an underground stretch.
 """
 from __future__ import annotations
 
@@ -51,6 +58,9 @@ def main():
     ap.add_argument("--ident", action="store_true", help="identity block (home, work, age band) per record, +50%% bytes")
     ap.add_argument("--calib", choices=("none", "kosis"), default="none",
                     help="kosis: calibrate regions to the measured statistics (research/nationsim/calib.py)")
+    ap.add_argument("--paths", action="store_true", help="add the path block (waypoints along roads, roadpath.py)")
+    ap.add_argument("--travel", choices=("line", "table"), default="line",
+                    help="trip durations: straight line (default) or road and subway table (subway underground)")
     a = ap.parse_args()
     bbox, out = AREAS[a.area]
     out = Path(a.out) if a.out else out
@@ -59,14 +69,22 @@ def main():
             f.unlink()
     calib = None if a.calib == "none" else a.calib
     pop = population.build(regions.load_korea(calib=calib), a.agents, a.seed)
-    eng = Engine(pop, Backend("numpy"), t_start=0 * DAY)
+    eng = Engine(pop, Backend("numpy"), t_start=0 * DAY, travel=a.travel)
+    paths = None
+    if a.paths:
+        from nationsim import roadpath
+        paths = roadpath.RoadPaths.load()
+        if paths is None:
+            raise SystemExit(f"--paths: {roadpath.DEFAULT_PATH} missing (build_travel.py --paths-only)")
     m = bake(eng, out, 0, bbox=bbox, agent_scale=pop.meta["agent_scale"], layout="tile" if a.per_tile else "pack",
-             ident=a.ident)
+             ident=a.ident, paths=paths)
     files = list(out.glob("nsim_*.bin"))
     total = sum(f.stat().st_size for f in files)
     m.update(area=a.area, bbox=bbox, agents=a.agents, seed=a.seed, weekday="mon", files=len(files), bytes=total)
     if calib:
         m["calib"] = calib
+    if a.travel != "line":
+        m["travel"] = a.travel
     (out / "manifest.json").write_text(json.dumps(m, indent=1), "utf8")
     print(json.dumps({"out": str(out), "files": len(files), "bytes": total}))
 

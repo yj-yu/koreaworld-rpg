@@ -83,6 +83,8 @@ def bake(engine: Engine, out: Path, day: int = 0, hours=range(24), bbox=None, mi
         if path_tiles:     # a route position can lie next to the tiles occupied by straight line positions
             occ = sorted({(tx + dx, tz + dz) for tx, tz in occ for dx in (-1, 0, 1) for dz in (-1, 0, 1)
                           if _inside(tx + dx, tz + dz, bbox)})
+        if paths is not None and hasattr(paths, "reserve"):   # cache room for one batch (same bytes, fewer rebuilds)
+            paths.reserve(min(len(occ), 256), int(getattr(engine, "n", 1_000_000)))
         written, blobs = 0, {}
         for a in range(0, len(occ), 256):
             for key, buf in tiles.encode_tiles(index, occ[a:a + 256], include, agent_scale=agent_scale,
