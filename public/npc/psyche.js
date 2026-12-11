@@ -35,7 +35,7 @@ export function profile(P, d) {
   const pl = sig(F.lonely + K.lonely.N * N + K.lonely.E * E + K.lonely.alone * alone + K.lonely.iso * iso + K.lonely.ties * ties);
   const lonely = U(id, 102) < pl;
   const care = sx && age >= 30 && age < 50 && d.fz >= 3 ? 1 : 0;
-  const ps = sig(F.stress[band4(age)] + (sx ? F.stressF : 0) + K.stress.N * N + K.stress.long * (workH > 52) + K.stress.comm * (commH > 1.5) + K.stress.inc * li + K.stress.care * care);
+  const ps = sig(F.stress[band4(age)] + (sx ? (Array.isArray(F.stressF) ? F.stressF[band4(age)] : F.stressF) : 0) + K.stress.N * N + K.stress.long * (workH > 52) + K.stress.comm * (commH > 1.5) + K.stress.inc * li + K.stress.care * care);
   const stress = U(id, 103) < ps;
   const lsRaw = F.ls[band5(age)] + K.ls.N * N + K.ls.E * E + K.ls.C * C + K.ls.A * A + K.ls.O * O + K.ls.inc * li + K.ls.iso * iso + K.ls.alone * alone + K.ls.e * Z(id, 104);
   const ls = Math.round(cl(lsRaw, 0, 10) * 10) / 10;
@@ -59,8 +59,9 @@ export function profile(P, d) {
 export function today(P, p, id, c = {}) {
   const [, , E, , N] = p.b5, K = P.beta.aff, F = P.fit, day = c.day | 0, e1 = Z(h32(id, day), 201), e2 = Z(h32(id, day), 202);
   const lonelyNow = p.lonely && !c.relief && !c.friend;
-  const pa = cl(F.pa + K.paE * E + K.paN * N + K.paLs * (p.ls - 6.4) + (c.rain ? K.rain : 0) + (c.weekend ? K.weekend : 0) + (c.relief ? K.relief : 0) + K.dayPa * e1, 0, 10);
-  const na = cl(F.na + K.naN * N + K.naStress * p.stress + K.naLonely * lonelyNow + (c.relief ? -K.relief : 0) + K.dayNa * e2, 0, 10);
+  const li = Math.log2(Math.max(1, p.inc || 400) / 400); // 가구 소득 효과 (Kahneman and Deaton 2010, Killingsworth et al. 2023), 기울기는 공표 소득별 정서에 맞춤
+  const pa = cl(F.pa + K.paE * E + K.paN * N + K.paLs * (p.ls - 6.4) + (K.paInc || 0) * li + (c.rain ? K.rain : 0) + (c.weekend ? K.weekend : 0) + (c.relief ? K.relief : 0) + K.dayPa * e1, 0, 10);
+  const na = cl(F.na + K.naN * N + (K.naInc || 0) * li + K.naStress * p.stress + K.naLonely * lonelyNow + (c.relief ? -K.relief : 0) + K.dayNa * e2, 0, 10);
   const v = pa - na, mood = v >= 4.5 ? 3 : v >= 2.5 ? 2 : v >= 0.5 ? 1 : 0;
   const sit = lonelyNow && na >= F.na - 0.3 ? 'lonely' : c.relief && p.lonely ? 'relief' : p.stress && na >= F.na ? 'st_' + p.src : p.timePoor && na >= F.na - 0.5 ? 'busy' : p.ls >= 8 ? 'good' : p.ls <= 4.5 ? 'low' : mood >= 2 ? 'fine' : 'ok';
   return { pa: Math.round(pa * 10) / 10, na: Math.round(na * 10) / 10, mood, emoji: P.emoji[mood], sit };

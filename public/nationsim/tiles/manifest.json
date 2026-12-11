@@ -33,7 +33,8 @@
  "name": "nsim_h{hour}.bin",
  "layout": "pack",
  "estimated": true,
- "agent_scale": 51.788087000000004,
+ "agent_scale": 51.217221,
+ "ident": true,
  "area": "demo",
  "bbox": [
   -2000,
@@ -45,5 +46,6 @@
  "seed": 2026,
  "weekday": "mon",
  "files": 24,
- "bytes": 2304308
+ "bytes": 2178108,
+ "calib": "kosis"
 }
