@@ -629,6 +629,40 @@ function packer(s,W,L){
   }
   box(s,mt,0,.6,e+.12,W*1.7,.05,.32);
 }
+// 고속,시외버스(교통 전용 변형, shuttle 키에 finish "coach"): 일반 하이데크 관광형 모양, 상표,회사 표시 없음, 치수 추정(길이 11.9 m, 폭 2.38 m, 높이 3.45 m).
+// 흰 차체(인스턴스 색이 차체색), 짙은 틴트 유리(교통 셰이더의 버스 창 판정 c.b > .1을 피함), 앞 위 행선 표시판(셰이더 LED 띠 y 2.66),
+// 오른쪽(-x) 앞문 하나, 축 사이 짐칸 문 줄눈, 앞 거울 2개. 폭 반 1.19 m라 옆면은 셰이더 버스 판정(|x| > 1.2) 밖.
+function coach(g){
+  const s=shape(),W=1.19,F=5.95,R=-5.95,H=3.45,wh=0xeef0f2,tg=0x1e262c,dk=0x23272b,gr=0x8c949c;
+  for(const side of [-1,1]){
+    const x=side*W;
+    quad(s,wh,[x,.4,R],[x,.4,F],[x,1.78,F],[x,1.78,R]);
+    quad(s,tg,[x,1.78,R+.25],[x,1.78,F-.35],[x,3.02,F-.55],[x,3.02,R+.25]);
+    quad(s,wh,[x,3.02,R],[x,3.02,F-.55],[x,3.2,F-.6],[x,3.2,R]);
+    box(s,gr,x+side*.006,1.28,(R+F)/2,.012,.16,F-R-.4);
+    for(let z=R+.9;z<F-.8;z+=1.42)box(s,dk,x+side*.005,2.4,z,.012,1.24,.07);
+    for(const z of [-1.6,.1,1.8])box(s,dk,x+side*.006,.98,z,.012,.95,.03);
+    box(s,dk,x+side*.006,1.48,(-1.6+1.8)/2,.012,.03,3.4);
+    for(const z of [4.3,-3.0])wheel(s,side*1.06,.52,z,.52,.3,side,"bus");
+    beam(s,dk,[x,2.7,F-.2],[side*1.38,2.55,F+.25],.05);box(s,dk,side*1.4,2.25,F+.27,.08,.42,.16);
+  }
+  box(s,dk,-W-.006,1.62,5.0,.012,2.45,1.05);box(s,tg,-W-.01,2.15,5.0,.012,1.2,.9);
+  quad(s,wh,[-W,3.2,R],[W,3.2,R],[W*.92,H,R+.2],[-W*.92,H,R+.2]);
+  quad(s,wh,[W,3.2,F-.6],[-W,3.2,F-.6],[-W*.92,H,F-.8],[W*.92,H,F-.8]);
+  for(const side of [-1,1])quad(s,wh,[side*W,3.2,R],[side*W,3.2,F-.6],[side*W*.92,H,F-.8],[side*W*.92,H,R+.2]);
+  quad(s,wh,[-W*.92,H,R+.2],[W*.92,H,R+.2],[W*.92,H,F-.8],[-W*.92,H,F-.8]);
+  quad(s,wh,[-W,.4,F],[W,.4,F],[W,1.3,F],[-W,1.3,F]);
+  quad(s,tg,[-W,1.3,F],[W,1.3,F],[W,2.52,F-.22],[-W,2.52,F-.22]);
+  quad(s,dk,[-W,2.52,F-.22],[W,2.52,F-.22],[W,2.82,F-.3],[-W,2.82,F-.3]);
+  quad(s,wh,[-W,2.82,F-.3],[W,2.82,F-.3],[W,3.2,F-.6],[-W,3.2,F-.6]);
+  for(const side of [-1,1])tri(s,wh,[side*W,1.78,F],[side*W,1.3,F],[side*W,2.52,F-.22]),quad(s,wh,[side*W,1.78,F],[side*W,2.52,F-.22],[side*W,3.2,F-.6],[side*W,3.02,F-.55]);
+  box(s,dk,0,.62,F+.03,W*1.9,.4,.06);box(s,0x2c3136,0,.95,F+.02,1.2,.22,.04);
+  for(const side of [-1,1]){box(s,lamp,side*.86,.95,F+.03,.36,.14,.04);box(s,red,side*1.0,1.05,R-.03,.16,.36,.04);box(s,0xf0a020,side*1.0,.8,R-.03,.16,.12,.04);}
+  quad(s,wh,[W,.4,R],[-W,.4,R],[-W,3.2,R],[W,3.2,R]);
+  box(s,tg,0,2.45,R-.02,1.7,.75,.03);box(s,dk,0,2.95,R-.02,1.2,.28,.03);box(s,dk,0,.95,R-.02,1.5,.55,.03);box(s,dk,0,.55,R-.03,W*1.9,.3,.06);
+  box(s,0x2a2d31,0,.42,0,W*1.9,.08,F-R-.3);
+  part(g,"body",s);return [];
+}
 function shuttle(g,spec){
   const W=1.25,L=5,H=3.10,slots=seatList("shuttle",spec,H,W,L);
   g.userData.wheelContact={front:2.9,rear:-2.8,track:2.16};
@@ -849,7 +883,8 @@ function template(id,finish){
   const key=id+":"+(id===policeID?"default":finish??"default");let root=cache.get(key);if(root)return root;
   root=new T.Group();root.name=id;root.userData.fleetId=id;
   let slots;
-  if(id==="shuttle")slots=shuttle(root,spec,finish);
+  if(id==="shuttle"&&finish==="coach")slots=coach(root);
+  else if(id==="shuttle")slots=shuttle(root,spec,finish);
   else if(id==="scooter_125")slots=scooter(root,spec,finish);
   else if(finish==="dump")slots=siteDump(root);
   else if(finish==="excav")slots=siteExcav(root);

@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { cellOf, inPoly, segD } from '../scripts/lib/korea-cells.mjs';
+import { parkedTilesIndex } from '../scripts/lib/parked-tiles.mjs';
 
 const D = 'public/data/parking-kr', files = fs.readdirSync(D).filter(f => /^p_-?\d+_-?\d+\.bin$/.test(f));
 assert.ok(files.length >= 500 && files.length < 4000, `regional parking tiles: ${files.length}`);
@@ -31,4 +32,6 @@ for (const [x, z, yaw] of cars) {
 assert.equal(seoul, 0, `${seoul} regional cars inside Seoul chunks`);
 assert.ok(inBld === 0, `${inBld} of ${cars.length} sampled cars touch a building`);
 assert.ok(onRoad === 0, `${onRoad} of ${cars.length} sampled cars sit on a carriageway`);
+// 런타임은 타일 목록에 있는 타일만 받는다(없는 타일 404). 굽기 뒤 목록이 맞아야 한다.
+assert.equal(fs.readFileSync('public/data/parked-tiles.json', 'utf8'), parkedTilesIndex(), 'public/data/parked-tiles.json is stale (node scripts/lib/parked-tiles.mjs)');
 console.log(`[PASS] regional parking: ${files.length} tiles, ${total} cars, ${cars.length} samples: 0 in Seoul, 0 in buildings, 0 on carriageways`);

@@ -184,7 +184,7 @@ const fleetBin = fleetPacker.serialize(fleetModels);
 const fleetOut = 'public/models/fleet-pack.fmb';
 fs.writeFileSync(fleetOut, fleetBin);
 
-// 2) Bake traffic-pack.fmb (16 AI traffic parked geometries)
+// 2) Bake traffic-pack.fmb (17 AI traffic parked geometries)
 const trafficPacker = createPacker();
 const trafficModels = {};
 const trafficSpecs = [
@@ -212,6 +212,8 @@ const trafficSpecs = [
   // 'dump','excav' 종류(+2 DC, 움직이지 않음): 공사장 덤프트럭,소형 굴착기(scripts/bake-site-vehicles.mjs 자리)
   ['truck_1t', 'dump'],
   ['truck_1t', 'excav'],
+  // 'coach' 종류(+1 DC): 고속도로(c 0)만 달리는 하이데크 고속,시외버스
+  ['shuttle', 'coach'],
 ];
 for (const [id, finish] of trafficSpecs) {
   const key = id + ':' + (finish ?? 'default');

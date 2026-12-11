@@ -1,4 +1,5 @@
 import { assetUrl, setStreamerShaders } from './streamer.js';
+import { decodeMapRoads } from './chunk-format.js';
 import {
   SEOUL_DONGS_URL, WORLD_STATIC_URL, SEOUL_DISTRICT_BOUNDARIES_URL,
   setSeoulDongs, setSeoulDistricts, setLandmarkDemY, setSeoulHeroLandmarks, setSeoulDistrictBoundaries,
@@ -11,7 +12,7 @@ export const getJ = (u, m = 'json') => fetch(u).then(r => { if (!r.ok) throw Err
 
 export function loadSeoulBootData(boot) {
   return Promise.all([
-    getJ(assetUrl('chunks/manifest.json')),
+    getJ(assetUrl('chunks/manifest.json')).then(m => m.mapRoadsBin ? getJ(assetUrl('chunks/' + m.mapRoadsBin), 'arrayBuffer').then(b => (m.mapRoads = decodeMapRoads(new Uint8Array(b)), delete m.mapRoadsBin, m)) : m),
     getJ(assetUrl('data/streamer-shaders.json')).then(s => { boot.ui = s.ui; setStreamerShaders(s); setHanWaterShader(s.hanWater); setSkyFrag(s.skyFrag); }),
     getJ(SEOUL_DONGS_URL).then(setSeoulDongs),
     getJ(WORLD_STATIC_URL).then(j => {
