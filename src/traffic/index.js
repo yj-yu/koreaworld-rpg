@@ -775,7 +775,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const W = e.w * 0.5 + 10;
       let best = null, bd = 1e9, a0 = NaN, near2 = -1, bR = null, bL = 0, onC = 0;
       for (let o = -W; o <= W + 1e-6; o += 0.5) {
-        const px = x - tz * o, pz = z + tx * o, sw = coll.sidewalkAt(px, pz) > -1e8, cw = !sw && coll.roadAt(px, pz) > -1e8;
+        const px = x - tz * o, pz = z + tx * o, kd = coll.kindAt(px, pz, e.bridge), sw = kd > 1, cw = kd === 1;
         if ((sw || cw) && o > -2 && o < 2) near2 = 1;
         if (cw && o > -0.6 && o < 0.6) onC = 1;
         if (cw && a0 !== a0) a0 = o;

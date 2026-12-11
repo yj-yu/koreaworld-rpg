@@ -40,13 +40,15 @@ export function createKoreaTraffic() {
     return false;
   }
   // 나란한 같은 등급 짝 선까지 거리(4~30m), 없으면 0
-  function partner(r, list) {
-    const P = r.pts, m = P.length >> 1, i = max(0, (m >> 1) - 1), ax = P[i][0], az = P[i][1], bx = P[i + 1][0], bz = P[i + 1][1], L = hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / L, uz = (bz - az) / L, cx = (ax + bx) / 2, cz = (az + bz) / 2;
+  // 선분 격자(SG, 60m 칸)에서 가운데 선분 둘레 3x3 칸만 본다(선 전체를 서로 비교하면 새 지역에 들어설 때 끊긴다)
+  function partner(ri, list, L, SG, CG) {
+    const r = list[ri], P = r.pts, m = P.length >> 1, i = max(0, (m >> 1) - 1), ax = P[i][0], az = P[i][1], bx = P[i + 1][0], bz = P[i + 1][1], Ln = hypot(bx - ax, bz - az) || 1, ux = (bx - ax) / Ln, uz = (bz - az) / Ln, cx = (ax + bx) / 2, cz = (az + bz) / 2;
     let best = 0;
-    for (const o of list) {
-      if (o === r || o.c !== r.c) continue;
-      const Q = o.pts;
-      for (let j = 0; j + 1 < Q.length; j++) {
+    const gx = floor(cx / CG), gz = floor(cz / CG);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [rk, j] of SG.get(key(gx + a, gz + b)) || []) {
+      if (rk === ri || list[rk].c !== r.c) continue;
+      const Q = L[rk];
+      {
         const [px, pz] = Q[j], [qx, qz] = Q[j + 1], l = hypot(qx - px, qz - pz) || 1, vx = (qx - px) / l, vz = (qz - pz) / l;
         if (abs(ux * vx + uz * vz) < 0.9) continue;
         const s = max(0, min(l, (cx - px) * vx + (cz - pz) * vz)), d = hypot(px + vx * s - cx, pz + vz * s - cz);
@@ -125,8 +127,8 @@ export function createKoreaTraffic() {
     // 같은 묶음 안에서 두 선 이상이 지나는 꼭짓점(2m 칸)은 교차로로 나눈다
     const touch = new Map(), k2 = (x, z) => key(Math.round(x / 2), Math.round(z / 2));
     for (const r of fresh) { const s = new Set(); for (const [x, z] of r._kp) s.add(k2(x, z)); for (const k of s) touch.set(k, (touch.get(k) || 0) + 1); }
-    for (const r of fresh) {
-      const pd = r.c <= 2 ? partner(r, fresh) : 0, ow = !!r.o || r.c === 0 || pd > 0, sep = pd;
+    for (const [ri, r] of fresh.entries()) {
+      const pd = r.c <= 2 ? partner(ri, fresh, L, SG, CG) : 0, ow = !!r.o || r.c === 0 || pd > 0, sep = pd;
       let run = [r._kp[0][0], r._kp[0][1]];
       const cut = () => {
         if (run.length < 4) return;

@@ -179,7 +179,7 @@ function segDist(px, pz, ax, az, bx, bz) {
     scene,
     manifest,
     heightAt,
-    streamer: { committedCount: 1, stats: () => ({ terrainLoaded: 4 }) },
+    streamer: { committedCount: 1, terrainLoaded: 4, stats: () => ({ terrainLoaded: 4 }) },
     isLowSpec: () => low,
     loadGlb: parseDeckGlb,
   });

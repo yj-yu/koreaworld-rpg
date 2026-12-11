@@ -73,7 +73,7 @@ export function createMountainDecks({ scene, manifest, heightAt, streamer, isLow
     update(_dt, p, tod) {
       if (disposed || !mesh || !p) return;
       if (isLowSpec?.()) { mesh.visible = false; return; }
-      const c = (streamer?.committedCount || 0) + (streamer?.stats?.().terrainLoaded || 0) * 1024;
+      const c = (streamer?.committedCount || 0) + (streamer?.terrainLoaded || 0) * 1024;
       if (c !== lastC || Math.hypot(p.x - lastX, p.z - lastZ) > 350) {
         lastC = c; lastX = p.x; lastZ = p.z;
         let n = 0;
