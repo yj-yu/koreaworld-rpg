@@ -6,7 +6,11 @@
 //     KTX: 동력차 2 + 객차 6(약 156 m, 42 m/s), 무궁화: 디젤 기관차 + 객차 5(약 137 m, 28 m/s), 화물: 디젤 기관차 + 컨테이너 화차,시멘트 탱크 화차 10(약 160 m, 19 m/s).
 //   간격: 한 번에 최대 3편, 한 편이 지나가면 15~45초 뒤 다음 편(게임 속 간격, 실제 시간표 아님, 추정). 일반 모양, 상표,글자 없음.
 //   그리기 1번: 차종 6가지를 한 기하에 넣고 인스턴스 종류(iKind)와 다른 차종 꼭짓점은 꼭짓점 셰이더가 한 점으로 접는다. 밤에는 객차 창,전조등이 빛난다.
-import { KTX_CORRIDORS } from './rail-corridors.js';
+//   정차(V23): run 옆(12 m 안, 나란) OSM 승강장 중 1.5 km 안에 regional_rail 역이 있는 것이 정거장(큰 역 동대구, 부산, 대전, 광주송정은 승강장이 어느
+//     run에도 없으면 역 점을 250 m 안 run에 내린 자리, 추정. 동대구는 타일 선로가 역에서 끊겨 run 끝이라 서지 못함). KTX는 KTX역(종류 1, 2), 무궁화는 모든 역, 화물은 서지 않는다. 열차 가운데가 승강장 가운데에 오도록
+//     0.8 m/s²로 줄여 서고(멈춤 자리 오차 0), 큰 역 2분, 다른 역 1분 선 뒤 0.5 m/s²로 떠난다(값은 추정). 정거장 가까이에서 들어오는 열차는 이미 줄이는 속도로 들어온다.
+//     도착은 arrivals(최근 32개)와 onArrive(e)로 알린다: e = { t 열차 시계 s, x, z 승강장 가운데, k 역 종류, kind, dwell s }.
+import { KTX_CORRIDORS, RAIL_STATIONS } from './rail-corridors.js';
 
 const iba = (T, a, n) => { if (T.InstancedBufferAttribute) return new T.InstancedBufferAttribute(a, n); const b = new T.BufferAttribute(a, n); b.isInstancedBufferAttribute = true; b.meshPerAttribute = 1; return b; };
 const { hypot, sin, cos, atan2, floor, min, max, round, PI } = Math;
@@ -78,6 +82,32 @@ const BOX = [[.12, .25, .5], [.45, .12, .08], [.4, .42, .44], [.12, .32, .17], [
 const H = (a, b) => { let h = (Math.imul(a | 0, 0x9e3779b1) ^ Math.imul(b | 0, 0x85ebca77) ^ 0x2545f491) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x85ebca6b); h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); return ((h ^ (h >>> 16)) >>> 8) / 16777216; };
 
 // 조각들(각 [[x, z, y], ...])을 이어 달리기로: 끝점(0.1 m)이 같고 꺾임 20도 안인 다음 조각 중 가장 곧은 것
+export const DECEL = .8, ACCEL = .5, DWELL = [60, 60, 120];
+// v, v - a dt, v - 2a dt, ... 로 줄이며 tick마다 v dt씩 가서 거리 d에 딱 서는 가장 큰 v: v² + a dt v = 2 a d
+const brakeV = (d, dt) => { const h = DECEL * dt / 2; return Math.sqrt(2 * DECEL * max(0, d) + h * h) - h; };
+// run마다 정거장 [{ s run 위 거리, k 역 종류, x, z, len 승강장 길이 }], s 순
+export function findStops(runs, plats = [], stations = RAIL_STATIONS) {
+  const near = (x, z, R) => { let best = null, bd = R; for (const st of stations) { const d = hypot(st[0] - x, st[1] - z); if (d < bd) { bd = d; best = st; } } return best; };
+  const proj = (r, x, z) => { let bd = Infinity, bs = 0, bi = 0; for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = max(0, min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)), d = hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (d < bd) { bd = d; bs = r.D[i] + t * (r.D[i + 1] - r.D[i]); bi = i; } } return [bd, bs, bi]; };
+  const C = runs.map(() => []), hasPlat = new Set();
+  runs.forEach((r, ri) => {
+    const c = C[ri];
+    for (const [x, z, ux, uz, len] of plats) {
+      if (len < 40) continue; const [d, sP, i] = proj(r, x, z); if (d > 12) continue;
+      const a = r.pts[i], b = r.pts[i + 1], l = hypot(b[0] - a[0], b[1] - a[1]) || 1; if (Math.abs(((b[0] - a[0]) * ux + (b[1] - a[1]) * uz) / l) < .9) continue;
+      const st = near(x, z, 1500); if (st) { c.push({ s: sP, k: st[2], x, z, len, st }); hasPlat.add(st); }
+    }
+  });
+  // 승강장이 어느 run에도 없는 큰 역만 역 점으로(추정)
+  runs.forEach((r, ri) => {
+    const c = C[ri];
+    for (const st of stations) if (st[2] === 2 && !hasPlat.has(st)) { const [d, sP] = proj(r, st[0], st[1]); if (d < 250) { c.push({ s: sP, k: 2, x: st[0], z: st[1], len: 0, st, est: 1 }); } }
+    // 한 역에는 run마다 한 자리(가장 긴 승강장)
+    const by = new Map(); for (const q of c) { const o = by.get(q.st); if (!o || q.len > o.len) by.set(q.st, q); }
+    r.stops = [...by.values()].map(q => ({ s: q.s, k: q.k, x: q.x, z: q.z, len: q.len, est: q.est || 0 })).sort((a, b) => a.s - b.s);
+  });
+  return runs;
+}
 export function buildRuns(segs, minLen = 600) {
   const key = p => round(p[0] * 10) + ',' + round(p[1] * 10), E = new Map(), used = new Uint8Array(segs.length), runs = [];
   segs.forEach((s, i) => { if (s.length < 2) { used[i] = 1; return; } for (const end of [0, 1]) { const k = key(end ? s[s.length - 1] : s[0]); (E.get(k) || E.set(k, []).get(k)).push([i, end]); } });
@@ -130,8 +160,8 @@ export function createTrains({ THREE, scene }) {
   mesh.instanceColor = iba(THREE, new Float32Array(CAP * 3).fill(1), 3);
   scene.add(mesh);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), EU = new THREE.Euler(0, 0, 0, 'YXZ'), ONE = new THREE.Vector3(1, 1, 1);
-  let runs = [], trains = [], px = NaN, pz = NaN, nextT = 0, now = 0, nSp = 0, raf = 0, last = 0, dead = false;
-  const stats = { runs: 0, ktxRuns: 0, spawned: { ktx: 0, mugunghwa: 0, freight: 0 }, active: 0, cars: 0 };
+  let arrivals = [], runs = [], trains = [], px = NaN, pz = NaN, nextT = 0, now = 0, nSp = 0, raf = 0, last = 0, dead = false;
+  const stats = { arrivals: 0, stops: 0, runs: 0, ktxRuns: 0, spawned: { ktx: 0, mugunghwa: 0, freight: 0 }, active: 0, cars: 0 };
   // run 위 거리 s의 점 [x, y(레일 윗면), z]
   const at = (r, s) => {
     const D = r.D, n = D.length; s = max(0, min(r.L, s)); let lo = 0, hi = n - 1;
@@ -140,13 +170,17 @@ export function createTrains({ THREE, scene }) {
     return [a[0] + (b[0] - a[0]) * f, a[2] + (b[2] - a[2]) * f + .47, a[1] + (b[1] - a[1]) * f];
   };
   const spawn = () => {
-    const C = runs.filter(r => r.L >= 600); if (!C.length) return false;
+    const C = runs.filter(r => r.L >= 600 && !trains.some(t => t.r === r)); if (!C.length) return false;
     let w = H(++nSp, round(now * 10)) * C.reduce((t, r) => t + r.L, 0), r = C[0];
     for (const c of C) { w -= c.L; if (w <= 0) { r = c; break; } }
     const a = r.pts[0], b = r.pts[r.pts.length - 1], dir = hypot(a[0] - px, a[1] - pz) >= hypot(b[0] - px, b[1] - pz) ? 1 : -1;
     const u = H(nSp, 7), kind = r.ktx ? (u < .55 ? 'ktx' : u < .8 ? 'mugunghwa' : 'freight') : u < .55 ? 'mugunghwa' : 'freight', sp = SPEC[kind];
     let off = 0; const cars = sp.cars.map((c, i) => { const part = c < 0 ? 0 : c, L = LEN[part], o = off + L / 2; off += L + GAP; return { part, flip: c < 0, L, o, col: part === 4 ? BOX[floor(H(nSp, i + 11) * BOX.length)] : null }; });
-    trains.push({ r, dir, u: 0, v: sp.v, kind, cars, len: off });
+    // 설 곳: 열차 가운데(앞에서 lt/2)가 승강장 가운데, 꼬리,머리가 run 안. 머리 거리 U 순
+    const lt = off - GAP, plan = kind === 'freight' ? [] : (r.stops || []).filter(q => kind === 'mugunghwa' || q.k >= 1)
+      .map(q => ({ q, U: (dir > 0 ? q.s : r.L - q.s) + lt / 2 })).filter(o => o.U - lt > 10 && o.U < r.L - 10).sort((a, b) => a.U - b.U);
+    const v0 = plan.length ? min(sp.v, brakeV(plan[0].U, .1)) : sp.v;
+    trains.push({ r, dir, u: 0, v: v0, vmax: sp.v, kind, cars, len: off, plan, pi: 0, dwell: 0 });
     stats.spawned[kind]++; return true;
   };
   const tick = dt => {
@@ -158,7 +192,18 @@ export function createTrains({ THREE, scene }) {
     uNight.value = { night: 1, sunset: .5 }[globalThis.__game?.env?.tod] || 0;
     let n = 0;
     for (const t of trains) {
-      t.u += t.v * dt;
+      if (t.dwell > 0) { t.v = max(0, t.v - DECEL * dt); t.dwell -= dt; if (t.dwell <= 0) { t.dwell = 0; t.pi++; } }
+      else {
+        const o = t.plan[t.pi];
+        // 제동 곡선 아래로(tick마다 a dt씩 줄여 남은 거리 d에 딱 서는 속도), 한 번에 a dt보다 세게 줄이지 않음
+        let v = min(t.vmax, t.v + ACCEL * dt); if (o) v = max(min(v, brakeV(o.U - t.u, dt)), t.v - DECEL * dt);
+        t.v = max(0, v); t.u += t.v * dt;
+        if (o && (t.u >= o.U - 1e-4 || (t.v < .02 && o.U - t.u < .002))) {
+          // 자리에 맞춤(마지막 걸음 몫만큼 덜 감, 1 mm 안); 속도는 다음 tick에 0(한 tick에 a dt보다 세게 줄이지 않게)
+          t.u = o.U; t.dwell = DWELL[o.q.k];
+          const e = { t: round(now * 10) / 10, x: o.q.x, z: o.q.z, k: o.q.k, kind: t.kind, dwell: t.dwell }; arrivals.push(e); if (arrivals.length > 32) arrivals.shift(); stats.arrivals++; api.onArrive?.(e);
+        }
+      }
       for (const c of t.cars) {
         const uc = t.u - c.o; if (uc < c.L * .35 || uc > t.r.L - c.L * .35 || n >= CAP) continue;
         const sf = t.dir > 0 ? uc + c.L * .35 : t.r.L - uc - c.L * .35, sb = t.dir > 0 ? uc - c.L * .35 : t.r.L - uc + c.L * .35;
@@ -174,13 +219,16 @@ export function createTrains({ THREE, scene }) {
   };
   const loop = ts => { raf = 0; if (dead) return; const dt = last ? min(.1, (ts - last) / 1000) : 0; last = ts; tick(dt); if (runs.length || trains.length) raf = requestAnimationFrame(loop); else last = 0; };
   const kick = () => { if (!raf && !dead && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(loop); };
-  return {
-    stats, mesh, tick, get trains() { return trains; }, get runs() { return runs; },
+  const api = {
+    stats, mesh, tick, get trains() { return trains; }, get runs() { return runs; }, get arrivals() { return arrivals; }, onArrive: null,
+    // 서 있는 열차: [{ kind, x, z, k, left 남은 초 }]
+    get dwelling() { return trains.filter(t => t.dwell > 0).map(t => { const q = t.plan[t.pi].q; return { kind: t.kind, x: q.x, z: q.z, k: q.k, left: t.dwell }; }); },
     // railways.js가 지방 선로를 다시 만들 때: 각 조각 [[x, z, 노반 높이], ...]
-    setTracks(segs) { runs = buildRuns(segs); stats.runs = runs.length; stats.ktxRuns = runs.filter(r => r.ktx).length; kick(); },
+    setTracks(segs, plats) { runs = findStops(buildRuns(segs), plats); stats.stops = runs.reduce((n, r) => n + r.stops.length, 0); stats.runs = runs.length; stats.ktxRuns = runs.filter(r => r.ktx).length; kick(); },
     setPlayer(x, z) { px = x; pz = z; kick(); },
     // 열차와 시계를 처음으로(시험: 실제 시간으로 돈 rAF 몫을 지움)
-    reset() { trains = []; now = 0; nSp = 0; nextT = 0; last = 0; mesh.count = 0; },
+    reset() { trains = []; arrivals = []; stats.arrivals = 0; now = 0; nSp = 0; nextT = 0; last = 0; mesh.count = 0; },
     dispose() { dead = true; if (raf) cancelAnimationFrame(raf); mesh.removeFromParent(); geo.dispose(); mat.dispose(); },
   };
+  return api;
 }

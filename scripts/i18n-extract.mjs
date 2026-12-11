@@ -102,7 +102,8 @@ function fromJs(code, file, add) {
 
 function fromHtml(code, file, add) {
   const scripts = [];
-  const html = code.replace(/<script\b[^>]*>([\s\S]*?)<\/script>/gi, (_, js) => { scripts.push(js); return ' '; }).replace(/<style\b[\s\S]*?<\/style>/gi, ' ');
+  // 이미 한국어와 영어를 같이 적은 정적 페이지(개인정보 처리방침 등)는 <!-- i18n:skip --> ... <!-- /i18n:skip --> 로 감싸 뺀다
+  const html = code.replace(/<!-- i18n:skip -->[\s\S]*?<!-- \/i18n:skip -->/g, ' ').replace(/<script\b[^>]*>([\s\S]*?)<\/script>/gi, (_, js) => { scripts.push(js); return ' '; }).replace(/<style\b[\s\S]*?<\/style>/gi, ' ');
   for (const p of pieces(html)) add(p, file);
   for (const js of scripts) fromJs(js, file, add);
 }

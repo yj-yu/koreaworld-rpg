@@ -1,0 +1,102 @@
+name: Store apps (Android, Mac, Windows)
+# 앱 껍데기 빌드. 게임 본체는 웹에서 불러오므로 게임을 고칠 때는 이 빌드가 필요 없다.
+# apps/ 가 바뀌면 빌드해 결과를 Actions 산출물로 올리고, app-v* 태그를 달면 GitHub Release에도 올린다.
+# 서명 비밀값이 없으면 서명 없이 빌드한다 (설치 시험용).
+on:
+  push:
+    branches: ['**']
+    paths: ['apps/**', '.github/workflows/apps.yml']
+    tags: ['app-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+        with: { packages: 'platforms;android-36 build-tools;36.0.0' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      - name: Upload key from secrets (optional)
+        env: { KS_B64: '${{ secrets.ANDROID_KEYSTORE_B64 }}' }
+        run: |
+          if [ -n "$KS_B64" ]; then echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"; echo "KOOP_KEYSTORE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"; else echo "No ANDROID_KEYSTORE_B64 secret: building unsigned release and a debug APK"; fi
+      - name: Build
+        working-directory: apps/android
+        env:
+          KOOP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KOOP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KOOP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          V=$(node -p "require('../desktop/package.json').version")
+          gradle --no-daemon -PversionCode=${{ github.run_number }} -PversionName=$V bundleRelease assembleDebug
+          if [ -n "$KOOP_KEYSTORE" ]; then keytool -list -v -keystore "$KOOP_KEYSTORE" -storepass "$KOOP_KEYSTORE_PASSWORD" | grep -E 'SHA256:' | head -1 | sed 's/^/Upload key /'; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: koop-android
+          path: |
+            apps/android/app/build/outputs/bundle/release/*.aab
+            apps/android/app/build/outputs/apk/debug/*.apk
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, cmd: 'dist:mac' }
+          - { os: windows-latest, cmd: 'dist:win' }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/desktop/package-lock.json }
+      - run: npm ci --no-audit --no-fund
+        working-directory: apps/desktop
+      - name: Build
+        working-directory: apps/desktop
+        shell: bash
+        env:
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_B64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -z "$CSC_LINK" ]; then export CSC_IDENTITY_AUTO_DISCOVERY=false; unset CSC_LINK CSC_KEY_PASSWORD; fi
+          if [ -n "$APPLE_ID" ] && [ "${{ runner.os }}" = macOS ]; then npm run ${{ matrix.cmd }} -- -c.mac.notarize=true; else npm run ${{ matrix.cmd }}; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: koop-${{ runner.os }}
+          path: |
+            apps/desktop/release/*.dmg
+            apps/desktop/release/*.zip
+            apps/desktop/release/*.exe
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/app-v')
+    needs: [android, desktop]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            out/**/*.dmg
+            out/**/*.zip
+            out/**/*.exe
+            out/**/*.apk

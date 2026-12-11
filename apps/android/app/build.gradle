@@ -1,0 +1,43 @@
+// KO-OP 안드로이드 앱 (Trusted Web Activity). 게임은 웹 주소에서 불러오므로 main에 푸시하면 앱도 같은 버전이 된다.
+// 버전 번호는 CI가 -PversionCode=, -PversionName= 으로 넘긴다. 서명 키는 환경 변수가 있을 때만 쓴다.
+plugins { id 'com.android.application' }
+
+def env = System.getenv()
+def ks = env['KOOP_KEYSTORE']
+
+android {
+    namespace 'io.github.yjyu.koop'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'io.github.yjyu.koop'
+        minSdk 24
+        targetSdk 36
+        versionCode((project.findProperty('versionCode') ?: '1') as int)
+        versionName(project.findProperty('versionName') ?: '1.0.0')
+        manifestPlaceholders = [host: 'yj-yu.github.io', path: '/koreaworld-rpg/']
+    }
+    signingConfigs {
+        if (ks) {
+            upload {
+                storeFile file(ks)
+                storePassword env['KOOP_KEYSTORE_PASSWORD']
+                keyAlias env['KOOP_KEY_ALIAS'] ?: 'upload'
+                keyPassword env['KOOP_KEY_PASSWORD'] ?: env['KOOP_KEYSTORE_PASSWORD']
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ks) signingConfig signingConfigs.upload
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.5.0'
+}
