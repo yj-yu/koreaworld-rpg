@@ -386,20 +386,33 @@ export function create(capBuf, o = {}) {
     const ppl = (so.all || []).filter(a => a.npc?.sim).slice(0, 120); if (!ppl.length) return;
     const ids = ppl.map(a => a.npc.uuid), profiles = Object.fromEntries(ppl.map(a => [a.npc.uuid, { name: a.npc.displayName, age: a.npc.age, job: a.npc.occupation, activity: a.npc.age < 20 && a.activity === 'work_focus' ? 'school' : ACTM[a.activity] || 'out', place: a.npc.sim.home }]));
     mindBusy = true;
-    fetch(mindsUrl + '/tick', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: (o.hr?.() ?? 12) + day * 24, ids, profiles }) })
+    const c = feed()?.clock?.(); // [NSIM] 서버 피드가 있으면 세계 시계의 게임 시간(서버 다리와 같은 시각)
+    fetch(mindsUrl + '/tick', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: c ? c.day * 24 + c.hour : (o.hr?.() ?? 12) + day * 24, ids, profiles }) })
       .then(r => r.json()).then(j => { for (const [k, v] of Object.entries(j)) minds.set(k, v); if (minds.size > 2000) minds.delete(minds.keys().next().value); }, () => {}).finally(() => { mindBusy = false; });
+  }
+  // [NSIM] ?nationsim과 ?minds가 둘 다 켜졌을 때만(5단계, research/nationsim/minds_bridge.py): 말 거는 서버 시민(복제 0, id nsim:<id>:0)의 마음.
+  // 서버가 마음 서버와 이어져 있으면 답(ans.mind)의 생각, 기억 수, 바뀐 일정을 쓰고, 아니면 마음 서버에 같은 id와 서버 사실로 직접 묻는다.
+  // 생각은 persona 끝에 붙고 상황판(minds)에도 들어간다. 답이 없으면 사람은 그대로다
+  const NS_MIND = { home: 'home', work: 'work', school: 'school', transit: 'transit' };
+  function nsMind(q, ans, act, F) {
+    const n = q.npc, c = F.clock?.(), t = c ? c.day * 24 + c.hour : (o.hr?.() ?? 12) + day * 24;
+    const got = ans?.mind ? Promise.resolve(ans.mind) : fetch(mindsUrl + '/tick', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: globalThis.AbortSignal?.timeout?.(3000),
+      body: JSON.stringify({ t, ids: [n.uuid], profiles: { [n.uuid]: { name: n.displayName, age: n.age, job: n.occupation, activity: NS_MIND[act] || 'out', place: n.sim.home, nsim: n.sim.agent } } }) })
+      .then(r => r.json()).then(j => j[n.uuid] || null);
+    return got.then(m => { if (!m?.thought) return; n.sim.mind = m; n.persona += ` 지금 속으로 '${m.thought}' 하고 생각합니다.`; minds.set(n.uuid, m); }, () => {}).then(() => q);
   }
   const api = { gen: 0, minds, prep, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul())?.cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
     get nsim() { return nsList ? { on: true, hour: nsH, weekend: nsWe, chunks: nsList.size, pop: !!P } : null; }, // [NSIM] 콘솔용
     // [NSIM] 클릭, 대화용: 서버 시민 id의 k번째 대표 사람(피드의 최신 구간에서, 부를 때만 계산). 피드가 없거나 모르는 id면 null
     nsAgent(id, k = 0) { const g = feed()?.agent?.(id); return g ? nsPerson(g, k, feed().clock?.().hour ?? nsH, lastPool) : null; },
     // [NSIM] 대화용: 서버에 그 시민을 물어(feed.ask, 부를 때만 한 번) 시군구 이름, 오늘 일정, 날의 상황으로 더 자세한 사람을 만든다.
-    // 답이 없으면(정적 타일, 끊김, 시간 초과) nsAgent와 같은 사람. 피드가 없으면 null. 반환은 Promise
+    // 답이 없으면(정적 타일, 끊김, 시간 초과) nsAgent와 같은 사람. 피드가 없으면 null. 반환은 Promise. ?minds도 켜져 있으면 마음(sim.mind, nsMind)을 붙인다
     nsTalk(id, k = 0) {
       const F = feed(); if (!F) return Promise.resolve(null);
       return Promise.resolve(F.ask ? F.ask(id) : null).catch(() => null).then(a => {
         const g = F.agent?.(id) || (a && { id: a.id, archetype: a.archetype.id, activity: a.now.act, x: a.now.x, z: a.now.z, hx: a.home[0], hz: a.home[1], wx: a.work[0], wz: a.work[1], age: a.age_band.band });
-        return g ? nsPerson(g, k, F.clock?.().hour ?? nsH, lastPool, a || null) : null;
+        const q = g ? nsPerson(g, k, F.clock?.().hour ?? nsH, lastPool, a || null) : null;
+        return q && mindsUrl && !k ? nsMind(q, a, a?.now?.act ?? g.activity, F) : q;
       });
     } };
   if (typeof window !== 'undefined') window.__seoulsim = api;
