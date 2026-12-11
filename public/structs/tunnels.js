@@ -258,14 +258,14 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
     portals: L, ramps, tunnels, tolls, gantries: gants, get junctions() { return GJ; }, rampY, hook, hideProps, get inside() { return inT; },
     update(dt, P) {
       // 가까운 진입로 지형 구멍과 이름판 (0.4 초마다)
+      let full = 0;
       if ((tHole -= dt) <= 0) {
-        tHole = .4;
+        tHole = .4; full = 1;
         if (holes && pieces.length) {
           const near = pieces.map(p => [hypot(p.x - P.x, p.z - P.z), p]).filter(a => a[0] < 900).sort((a, b) => a[0] - b[0]).slice(0, NH);
           holes.fill(0);
           near.forEach(([, p], i) => holes.set([p.x, p.z, p.ux, p.uz, p.hl, p.hw, 0, 0], i * 8));
         }
-        hideProps(1);
         if (THREE && scene) {
           const want = [...L, ...tolls].filter(a => a.nm && a.t != 8 && hypot(a.x - P.x, a.z - P.z) < 450).sort((a, b) => hypot(a.x - P.x, a.z - P.z) - hypot(b.x - P.x, b.z - P.z)).slice(0, 6);
           for (let i = plates.length; i--;) if (!want.includes(plates[i].a)) {
@@ -282,7 +282,8 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         }
       }
       if (pend.length) pend.shift()();
-      hideProps();
+      // 한 프레임에 한 번만(0.4 초마다는 목록을 새로 모으는 full), 4 ms 예산을 두 번 쓰지 않게
+      hideProps(full);
       if (st.mode === 'fly' || traffic?.riding) return void (inT = null);
       const Q = st.mode === 'drive' ? st.car.pos : P;
       if (inT) {

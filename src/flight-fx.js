@@ -37,13 +37,14 @@ export function createFlightFx(THREE, scene) {
     for (let i = 0; i < M; i++) { ra[i * 2] = (i + Rn() * .6) / M * 6.2832; ra[i * 2 + 1] = .82 + Rn() * .36; }
   }
 
+  // 문맥과 붐 소리 버퍼는 날기 시작하는 순간(슈트를 입는 장면) 미리 만든다(붐 순간에 만들면 70 ms 멈췄다)
+  let bBuf = null, pp = 0;
+  // 문맥은 슈트 변신 소리, 경적과 함께 쓰는 하나(globalThis.__koopAC). 만들기가 수십~수백 ms라 세션에 한 번만
+  const prep = mk => { const AC = window.AudioContext; if (!AC) return null; const c = ac ||= globalThis.__koopAC || (mk ? globalThis.__koopAC = new AC() : null); if (!c) return null; if (!bBuf) { const n = c.sampleRate * 1.6 | 0, d = (bBuf = c.createBuffer(1, n, c.sampleRate)).getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Rn() * 2 - 1) * Math.exp(-i / (c.sampleRate * .35)) * (i < 300 ? i / 300 : 1); } return c; };
   function boom() {
-    const AC = window.AudioContext; if (!AC) return;
     try {
-      const c = ac ||= new AC(); if (c.state !== 'running') c.resume?.();
-      const n = c.sampleRate * 1.6 | 0, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0);
-      for (let i = 0; i < n; i++) d[i] = (Rn() * 2 - 1) * Math.exp(-i / (c.sampleRate * .35)) * (i < 300 ? i / 300 : 1);
-      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      const c = prep(1); if (!c) return; if (c.state !== 'running') c.resume?.();
+      const b = bBuf, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
       f.type = 'lowpass'; f.frequency.value = 260; g.gain.value = .55; s.buffer = b; s.connect(f).connect(g).connect(c.destination); s.start();
     } catch {}
   }
@@ -53,6 +54,7 @@ export function createFlightFx(THREE, scene) {
     update(dt, on, P, v, skimY, max, night) {
       const sp = v.length(); let boomed = false;
       boomCd -= dt;
+      if (on && !bBuf && !pp) pp = setTimeout(() => { try { prep(1); } catch {} }, 0);
       // 물보라
       if (on && skimY != null && sp > 12) {
         dir.copy(v).setY(0).normalize();

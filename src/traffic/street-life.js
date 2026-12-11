@@ -47,7 +47,7 @@ export function honk(dist = 20) {
   const vol = 0.12 * (1 - dist / 110), AC = typeof window !== 'undefined' && window.AudioContext;
   if (vol < 0.01 || !AC) return;
   try {
-    const c = ctx ||= new AC(), t = c.currentTime, g = c.createGain(), o = c.createOscillator();
+    const c = ctx ||= globalThis.__koopAC ||= new AC(), t = c.currentTime, g = c.createGain(), o = c.createOscillator();
     if (c.state !== 'running') return void c.resume?.();
     o.type = 'square'; o.frequency.value = 420; g.gain.value = vol; g.gain.setTargetAtTime(0, t + 0.3, 0.03);
     o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.45);
