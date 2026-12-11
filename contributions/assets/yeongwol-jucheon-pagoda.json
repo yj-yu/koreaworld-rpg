@@ -1,0 +1,13 @@
+{
+  "id": "yeongwol-jucheon-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Jucheon-ri, Yeongwol (영월 주천 삼층석탑)",
+  "files": ["models/heroes/yeongwol-jucheon-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.267607, 37.268714],
+  "notes": "Original Blender geometry in meters, +Y up with the footing centered at Y=0. The origin is a provisional WGS84 pin from Yeongwol County's tourism map for the relocated site at Jucheon-ri 1125-4 (https://www.yw.go.kr/tour/selectTourCntntsWebView.do?ctgry=2&key=571&pageUnit=9&searchCnd=all&tourNo=185). The Academy of Korean Studies reports a 3.4 m height (https://www.grandculture.net/yeongwol/toc/GC08300641). The 1.72 m square footing, 0.94/0.70/0.81 m eave widths, other course dimensions, relief depths and damage profiles are visual estimates. Blender renders of the reimported GLB were checked against county views 06 and 08 and the Korea Heritage Service description (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=3413200280000&ctptUid=13898859688134401907). Export checks confirmed the wider third roof above the damaged second roof and 25 mm of modeled corner pilaster relief on the first body. The upper bodies follow the county photographs and KHS description, which differs from the Academy account. The lower cap's lotus carving and cup marks are omitted pending a legible detail. Exact corner losses and stone joints are approximated. Focused validation passed at 307,332 bytes, 5,232 triangles, one draw call and zero textures. Local +Z is the road-facing reference elevation. The asset is unplaced pending confirmation of bearing, footing center and grade. See audit/regional-landmarks/yeongwol-jucheon-pagoda.md."
+}
