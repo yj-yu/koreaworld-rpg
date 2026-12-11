@@ -8,7 +8,9 @@ client can tell "no change" from "dead link" (the JS client ignores text frames)
 Tiles carry the identity block (tiles.py header flag bit3: home, primary place, age band) unless ident=False
 (run_server --no-ident), so every client names an agent the same way (integration step 3). With paths (a
 roadpath.RoadPaths, run_server --paths, off by default) they also carry the path block (flag bit4): waypoints along
-roads for transit records, computed on demand for the encoded tiles only and cached (roadpath.py).
+roads for transit records, computed on demand for the encoded tiles only and cached (roadpath.py); a transit agent
+is then listed in the tile of its route position (path_tiles), and with Engine(travel="table") subway trips go
+underground between stations (flag bit5).
 {"agent": id, "rid": r} returns {"agent": talk.agent_info(...), "rid": r} to the asking socket only: archetype, age
 band, home, work, region names, the day context and its archetype parameters, today's closed form plan and the
 current segment (integration step 4, talking to an NPC). It is computed on request in the engine thread (no per
@@ -48,9 +50,12 @@ class TileHub:
     """Keeps the engine on the world clock and encodes tiles (transport agnostic, single threaded use)."""
 
     def __init__(self, engine: Engine, clock: WorldClock, push_every: float = 2.0, max_catchup_s: float = 6 * 3600,
-                 agent_scale: float = 1.0, max_records: int = 4096, ident: bool = True, regions=None, paths=None):
+                 agent_scale: float = 1.0, max_records: int = 4096, ident: bool = True, regions=None, paths=None,
+                 path_tiles: bool | None = None):
         self.engine, self.clock = engine, clock
         self.paths = paths   # roadpath.RoadPaths or None: path block per tile (tiles.py header flag bit4)
+        # with paths, transit agents belong to the tile of their route position (default on with paths)
+        self.path_tiles = paths is not None if path_tiles is None else bool(path_tiles)
         self.regions = regions   # regions.Regions of the population (names in {"agent": id} answers), optional
         self.ident = ident   # identity block per record (tiles.py header flag bit3): every client names agents alike
         self.push_every, self.max_catchup_s = push_every, max_catchup_s
@@ -73,7 +78,8 @@ class TileHub:
         gap = game_s - self.engine.now
         if gap > self.max_catchup_s:  # far behind (server was paused): restart from the closed form state
             e = self.engine
-            self.engine = Engine(e.pop_host, e.B, e.brain, self.clock, t_start=game_s, traffic=e.traffic)
+            self.engine = Engine(e.pop_host, e.B, e.brain, self.clock, t_start=game_s, traffic=e.traffic,
+                                 travel=e.travel)
             self.reinits += 1
         elif gap > 0:
             self.engine.step(gap)
@@ -86,7 +92,7 @@ class TileHub:
         index = tiles.TileIndex(self.engine)
         want = sorted({k for c in due for k in self.clients[c]["tiles"]})
         enc = tiles.encode_tiles(index, want, agent_scale=self.agent_scale, max_records=self.max_records,
-                                 ident=self.ident, paths=self.paths)
+                                 ident=self.ident, paths=self.paths, path_tiles=self.path_tiles)
         out = []
         for c in due:
             st = self.clients[c]
@@ -106,9 +112,12 @@ class TileHub:
         due = [k for k in keys if now_real - self.tile_state.get(k, (-1e18, ""))[0] >= self.push_every]
         if not due:
             return {}
+        if self.paths is not None and hasattr(self.paths, "reserve"):   # room for every watched tile's routes
+            self.paths.reserve(len(keys), int(getattr(self.engine, "n", 1_000_000)))
         index = tiles.TileIndex(self.engine)
         enc = tiles.encode_tiles(index, [tiles.parse_key(k) for k in due], agent_scale=self.agent_scale,
-                                 max_records=self.max_records, ident=self.ident, paths=self.paths)
+                                 max_records=self.max_records, ident=self.ident, paths=self.paths,
+                                 path_tiles=self.path_tiles)
         out = {}
         for k in due:
             dg = tiles.digest(enc[k])
@@ -145,6 +154,7 @@ class LiveServer:
         t = sorted(self.tick_ms[-600:])
         return {"sim_ticks": self.sim["ticks"], "sim_errors": self.sim["errors"], "last_error": self.sim["last_error"],
                 "tick_ms_p50": round(t[len(t) // 2], 2) if t else 0.0, "tick_ms_max": round(t[-1], 2) if t else 0.0,
+                "tick_ms_p99": round(t[min(len(t) - 1, int(len(t) * 0.99))], 2) if t else 0.0,
                 "loop_lag_ms_max": round(self.lag_ms_max, 2), "game_s": round(self.sim["game_s"], 1),
                 "tiles_changed": self.sim["encoded_changed"], "engine_reinits": self.hub.reinits,
                 "relay_clients": sum(1 for c in self.fan.clients.values() if c.relay)}

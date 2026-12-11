@@ -5,6 +5,7 @@
 --rate is the maximum number of pushes per tile per real second (0.5 = one push per tile every 2 s; a tile is
 only pushed when its content changed). --port 0 picks a free port. When listening, one line is printed and
 flushed: "nationsim listening ws://HOST:PORT agents=N backend=..." (tests and scripts parse the port from it).
+--calib kosis builds the population from the measured calibration (calib.py; default none: unchanged).
 --minds <url> connects the mind service (research/seoulsim/society/mind-service.mjs) through minds_bridge.py:
 L1 promotion near players, L3 memory in {"agent": id} answers, per agent overrides (integration step 5; off by default).
 SIGTERM or SIGINT shut down cleanly (exit code 0). GPU use goes through tools/gpu-run.sh on the shared machine.
@@ -44,6 +45,8 @@ def build_args(argv=None):
     ap.add_argument("--relay-max-sub", type=int, default=4096,
                     help="tiles a relay peer (loopback only) may subscribe to; 0 disables relay peers")
     ap.add_argument("--send-timeout", type=float, default=10.0)
+    ap.add_argument("--calib", choices=("none", "kosis"), default="none",
+                    help="kosis: regions calibrated to the measured statistics (calib.py, regions.load_korea(calib=))")
     ap.add_argument("--synthetic", default="", help="WxH synthetic regions instead of Korea (tests)")
     ap.add_argument("--origin-utc-ms", type=int, default=0,
                     help="world clock origin (UTC ms of game day 0 00:00); default 0 = the shared world clock")
@@ -53,6 +56,9 @@ def build_args(argv=None):
     ap.add_argument("--paths", action="store_true",
                     help="add the path block (waypoints along roads for transit records; tiles.py flag bit4, "
                          "roadpath.py, needs data/roadpath_korea.npz); off by default")
+    ap.add_argument("--path-codec", choices=("raw", "delta"), default="raw",
+                    help="with --paths: raw (bit4 block, default) or delta (compact block, header flag bit6, about "
+                         "half the path bytes; clients need the bit6 decoder, nationsim-feed.js)")
     ap.add_argument("--minds", default="",
                     help="mind service URL (research/seoulsim/society/mind-service.mjs): L1 promotion near players and "
                          "L3 memory in {\"agent\": id} answers (minds_bridge.py, integration step 5); off by default")
@@ -60,6 +66,9 @@ def build_args(argv=None):
     ap.add_argument("--minds-l1", type=int, default=64, help="agents promoted per L1 round at most")
     ap.add_argument("--minds-nudge", type=float, default=0.35,
                     help="share of promoted agents whose thought may change their day (ESTIMATED)")
+    ap.add_argument("--travel", choices=("line", "table"), default="line",
+                    help="trip durations: straight line (default) or the road and subway table (travel.py); with "
+                         "--paths and table, subway trips go underground between stations")
     return ap.parse_args(argv)
 
 
@@ -68,20 +77,22 @@ def make_hub(a) -> TileHub:
         w, h = (int(v) for v in a.synthetic.lower().split("x"))
         R = regions.synthetic(w, h)
     else:
-        R = regions.load_korea()
+        R = regions.load_korea(calib=None if getattr(a, "calib", "none") == "none" else a.calib)
     pop = population.build(R, a.agents, a.seed)
     brain = None
     if a.llm_cache:
         from nationsim.archetypes import LLMArchetypeBrain
         brain = LLMArchetypeBrain(cache_path=a.llm_cache, read_only=True)
     clock = WorldClock(origin_utc_ms=a.origin_utc_ms)
-    eng = Engine(pop, Backend(a.backend, a.device), brain=brain, clock=clock, t_start=clock.now().game_s)
+    eng = Engine(pop, Backend(a.backend, a.device), brain=brain, clock=clock, t_start=clock.now().game_s,
+                 travel=getattr(a, "travel", "line"))
     paths = None
     if a.paths:
         from nationsim import roadpath
         paths = roadpath.RoadPaths.load()
         if paths is None:
             raise SystemExit(f"--paths: {roadpath.DEFAULT_PATH} missing (build_travel.py --paths-only)")
+        paths.path_codec = getattr(a, "path_codec", "raw")   # read by tiles.encode_tiles (server.py unchanged)
     Hub = TileHub
     if a.minds:
         from nationsim.minds_bridge import MindsTileHub as Hub

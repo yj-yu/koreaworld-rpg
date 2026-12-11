@@ -229,6 +229,19 @@ The game hook is one line in `src/main.js` (`[NSIM]`), off by default: only `?na
 localStorage `nationsim` loads `public/nationsim/nationsim-feed.js` (outside the bundle). It does not yet replace
 the local crowd; that is integration step 2.
 
+Status, full stack (2026-12-11; numbers in the nationsim README, "Full stack measurements"): with measured
+calibration, identity block, road paths and the road and subway travel table all on, one engine process at 1M
+agents (numpy) serves about 200 busy tiles at 0.5 pushes per second (push latency p50 0.7 to 1.8 s, 50 to 65
+percent of one core, 2.5 GB RAM) after a cache sizing fix (the path caches were smaller than one push round and
+were rebuilt every round: 4.4 s to 1.15 s per round). The bottleneck there is the single engine thread doing the
+route work in Python. Clients cost bytes, not engine time: one relay process carries about 45 MB/s, which is about
+1000 to 1500 players with paths at a busy hour (2000 to 2500 without), so add a relay per about 1000 players with
+paths and keep each under 80 percent CPU. At 10M on the GPU the engine is fine without paths (ticks under 0.3 s),
+but with paths a push round takes about 9.4 s warm and 35 s cold for 80 game seconds of new trips, so it falls
+behind; use 10M without paths, or 1M with paths, and add engine shards by region when one engine watches more than
+about 300 busy tiles, until the route work (trip polylines, street legs, simplification) is compiled or moved to
+worker processes. The static demo tiles now carry every feature (5.45 MB for 24 hour packs).
+
 ## References
 
 - Chopra et al., On the limits of agency in agent-based models (LLM archetypes, AgentTorch), arXiv 2409.10568

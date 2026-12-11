@@ -1,6 +1,7 @@
 // Binary geometry and terrain decoders shared by the main thread and chunk worker.
 export const CHUNK_SIZE = 500;
 export const CHUNK_MAGIC = 0x554f4553; // 'SEOU'
+export const CHUNK_MAGIC2 = 0x324f4553; // 'SEO2'
 export const CHUNK_VERSION = 1;
 export const QUANT = 10; // 0.1 m 양자화 (Int16 범위: ±3276.7 m)
 
@@ -49,13 +50,16 @@ export function decodeChunk(buf) {
   const dv = new DataView(buf);
   let o = 4;
   const u16 = () => dv.getUint16((o += 2) - 2, true), i16 = () => dv.getInt16((o += 2) - 2, true), u8 = () => dv.getUint8(o++);
-  if (dv.getUint32(0, true) !== CHUNK_MAGIC) throw new Error('chunk');
+  // 'SEO2'(빌드가 dist에서 바꿔 둠, scripts/pack-chunks-v2.mjs): 꼭짓점이 Int16 대신 앞 점과의 차이를 지그재그 가변 길이 정수로 담는다
+  const m = dv.getUint32(0, true), v2 = m >>> 24 == 50;
+  if ((m ^ CHUNK_MAGIC) & (v2 ? 0xffffff : -1)) throw new Error('chunk');
   const version = u16(), tx = i16(), tz = i16(), bCount = u16(), rCount = u16();
   o += 6;
   const [ox, oz] = chunkOrigin(tx, tz), invQ = 1 / QUANT;
+  const vd = () => { let z = 0, s = 1, c; do z += ((c = u8()) & 127) * s, s *= 128; while (c & 128); return z >> 1 ^ -(z & 1); };
   const rdPts = () => {
-    const n = u16() * 2, pts = new Float32Array(n);
-    for (let j = 0; j < n; j += 2) { pts[j] = ox + i16() * invQ; pts[j + 1] = oz + i16() * invQ; }
+    const n = u16() * 2, pts = new Float32Array(n), a = [0, 0];
+    for (let j = 0; j < n; j++) pts[j] = (j & 1 ? oz : ox) + (v2 ? a[j & 1] += vd() : i16()) * invQ;
     return pts;
   };
   return {
@@ -77,13 +81,15 @@ function asDataView(buf) {
 }
 
 // DEM 타일,개요 공용: 같은 검사,같은 오류 문구(k: 'tile'/'overview', m: ''/' overview'), 헤더 H바이트 뒤 높이(Int16/QUANT),피복(복사본), 워커 번들 절감, 값 동일
-export function demBody(buf, H, magic, lenOf) {
-  const dv = asDataView(buf), u16 = o => dv.getUint16(o, true), i16 = o => dv.getInt16(o, true);
+// 마지막 바이트가 '2'인 형식(빌드가 dist에서 바꿈, scripts/pack-chunks-v2.mjs): 높이가 왼쪽(행 첫 칸은 위) 값과의 차이이고 아래, 위 바이트를 따로 모았다
+export function demBody(buf, H, magic, lenOf, r) {
+  const dv = asDataView(buf), u16 = o => dv.getUint16(o, true), i16 = o => dv.getInt16(o, true), m = dv.getUint32(0, true), v2 = m >>> 24 == 50;
   const len = dv.byteLength >= H ? lenOf(u16) : -1;
-  if (len < 0 || dv.getUint32(0, true) !== magic || u16(4) !== CHUNK_VERSION || dv.byteLength < H + len * 3) throw new Error('DEM');
-  const heights = new Float32Array(len);
-  for (let i = 0; i < len; i++) heights[i] = i16(H + i * 2) / QUANT;
-  return [dv, heights, new Uint8Array(dv.buffer, dv.byteOffset + H + len * 2, len).slice(), u16, i16];
+  if (len < 0 || (m ^ magic) & (v2 ? 0xffffff : -1) || u16(4) !== CHUNK_VERSION || dv.byteLength < H + len * 3) throw new Error('DEM');
+  const heights = new Float32Array(len), q = new Int16Array(len), B = new Uint8Array(dv.buffer, dv.byteOffset);
+  r = r(u16);
+  for (let i = 0; i < len; i++) q[i] = v2 ? (B[H + i] | B[H + len + i] << 8) + (i && q[i % r ? i - 1 : i - r]) : i16(H + i * 2), heights[i] = q[i] / QUANT;
+  return [dv, heights, B.slice(H + len * 2, H + len * 3), u16, i16];
 }
 // 물가 격자 대각선 맞춤: 10m 격자 사각형을 늘 같은 대각선으로 자르면, 비스듬히 흐르는 하천(신림천,도림천 등)의
 // 둑이 삼각형 톱니로 보입니다. 물,뭍 꼭짓점이 섞인 칸만 높이 차가 작은 대각선(같은 쪽끼리 잇는 선)으로 잘라
@@ -101,7 +107,7 @@ export const quadH = (ha, hb, hc, hd, u, v, flip) => flip
   ? (u >= v ? ha + (hb - ha) * u + (hd - hb) * v : ha + (hc - ha) * v + (hd - hc) * u)
   : (u + v <= 1 ? ha + (hb - ha) * u + (hc - ha) * v : hd + (hc - hd) * (1 - u) + (hb - hd) * (1 - v));
 export function decodeTerrainTile(buf, fixWater) {
-  const [, heights, cover, u16, i16] = demBody(buf, 16, DEM_MAGIC, u => u(12) ** 2);
+  const [, heights, cover, u16, i16] = demBody(buf, 16, DEM_MAGIC, u => u(12) ** 2, u => u(12));
   const tx = i16(6), tz = i16(8), cell = u16(10), n = u16(12), halo = u16(14);
   if (fixWater) for (let q = n, e = heights.length - n; q < e; q++) if (cover[q] == 3 && q % n && q % n < n - 1)
     for (const d of [1, n]) if (cover[q - d] != 3 && cover[q + d] != 3 && heights[q] > Math.max(heights[q - d], heights[q + d]) + .5) heights[q] = (heights[q - d] + heights[q + d]) * .5 - .7;

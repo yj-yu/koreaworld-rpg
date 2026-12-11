@@ -2,6 +2,10 @@
 
     python3 research/nationsim/build_travel.py [--out research/nationsim/data/travel_korea.npz] [--workers 8]
     python3 research/nationsim/build_travel.py --paths-only     # only data/roadpath_korea.npz (road paths, about 2 min)
+    python3 research/nationsim/build_travel.py --no-oneway      # ignore one way streets: the files before one way
+
+One way streets (OSM flags of the Seoul chunks) are on by default: directed edges for the road table and the road
+path graph (version 2 with edge directions); --no-oneway reproduces the previous files byte for byte.
 
 Needs numpy and scipy (build only; the run time lookup in travel.py needs numpy or torch). Reads public/korea/r_*.bin,
 public/chunks/c_*.bin, public/data/tunnel-roads.json, public/data/subway-stations.json and
@@ -34,9 +38,10 @@ def main(argv=None):
     ap.add_argument("--paths", action="store_true", help="also write the road path graph (roadpath.py)")
     ap.add_argument("--paths-only", action="store_true", help="only write the road path graph")
     ap.add_argument("--paths-out", default=str(roadpath.DEFAULT_PATH))
+    ap.add_argument("--no-oneway", action="store_true", help="undirected road graph (ignore one way streets)")
     a = ap.parse_args(argv)
     t0 = time.time()
-    g = roadgraph.build_graph()
+    g = roadgraph.build_graph(oneway=not a.no_oneway)
     if a.paths or a.paths_only:
         p_arrays, p_meta = roadgraph.build_paths(g)
         p_meta["sources"] = SOURCES
@@ -58,7 +63,8 @@ def main(argv=None):
                    "speed_kmh_urban_rural": roadgraph.SPEED_KMH, "urban_density": roadgraph.URBAN_DENS,
                    "snap_m": roadgraph.SNAP_M, "border_m": roadgraph.BORDER_M, "r_local": roadgraph.R_LOCAL,
                    "local_unit_s": roadgraph.LOCAL_UNIT_S, "zones_km": [roadgraph.Z2, roadgraph.Z4, roadgraph.Z16],
-                   "windows": [roadgraph.W2, roadgraph.W4], "acc_detour": roadgraph.ACC_DETOUR},
+                   "windows": [roadgraph.W2, roadgraph.W4], "acc_detour": roadgraph.ACC_DETOUR,
+                   **({} if a.no_oneway else {"oneway": True})},
         "sources": SOURCES,
         "license": LICENSE,
     }

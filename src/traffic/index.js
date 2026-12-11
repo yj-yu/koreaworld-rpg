@@ -221,12 +221,13 @@ function placeIntersectionHeads(cx, cz, ang0, spanM, major4Way, clearFn, out = [
   return out;
 }
 
-export function buildRoadGraph(mapRoads, places, zones, mapOW) {
+export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW) {
   const roads = [], rOW = [], rI = [], cellTouch = new Map(), nodes = [], nodeGrid = new Map(), edges = [];
   const pushMap = (m, k, ...v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(...v); };
   const kF = (x, z, s) => cellKey(Mfloor(x / s), Mfloor(z / s)), k4 = (x, z) => cellKey(Mround(x / 4), Mround(z / 4));
   (mapRoads || []).forEach((r, i) => { if (r[0] <= 4 && r.length >= 6) {
-    roads.push(r); rOW.push(mapOW?.[i]); rI.push(i);
+    // 일방 선의 지도 폭이 등급 기본값(18,22m)이라 실제 청크 차도보다 넓은 곳은 청크 폭(manifest.mapW)을 쓴다(고가 램프 등).
+    roads.push(mapW?.[i] ? [r[0], mapW[i], ...r.slice(2)] : r); rOW.push(mapOW?.[i]); rI.push(i);
     const seen = new Set();
     for (let i = 2; i + 1 < r.length; i += 2) { const k = k4(r[i], r[i + 1]); if (!seen.has(k)) { seen.add(k); cellTouch.set(k, (cellTouch.get(k) || 0) + 1); } }
   } });
@@ -271,6 +272,11 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW) {
   });
   const pushPair = (u, v, cls, w, arr, ow, ri) => {
     if (u === v || arr.length < 4) return;
+    // 30m 안에서 되돌아가는(130도 넘게 꺾이는) 꼭짓점이 있는 구간은 지도 선 오류(교차로 고리 등)라 차가 서로 겹쳐 달리므로 뺀다.
+    for (let i = 2; i + 3 < arr.length; i += 2) {
+      const ax = arr[i] - arr[i - 2], az = arr[i + 1] - arr[i - 1], bx = arr[i + 2] - arr[i], bz = arr[i + 3] - arr[i + 1], la = Mhypot(ax, az), lb = Mhypot(bx, bz);
+      if (ax * bx + az * bz < -0.64 * la * lb && Mmin(la, lb) < 30) return;
+    }
     const pts = new Float32Array(arr), h = classifyHanEdge(pts);
     if (h === 2) { maskedHanEdges += 2; return; }
     const n = arr.length, rev = new Float32Array(n);
@@ -463,7 +469,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   if (onToast) wanted.setToast(onToast);
   const breakables = createBreakables({ scene, st, onHit: spd => st?.car?.onHit?.(Math.min(6, spd * 0.3)) });
   const lowSpec = !!isLowSpec?.();
-  const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones, manifest?.mapOW);
+  const TM = getTrafficMeta(), graph = buildRoadGraph(manifest?.mapRoads, manifest?.places, manifest?.zones, manifest?.mapOW, manifest?.mapW);
   if (TM.help) globalThis.__game?.ui?.addHelp?.(...TM.help);
   const { nodes, edges, lights, busStops, edgeBuckets } = graph, ROAD_SURF_Y = TM.roadY || [];
   const motionFields = Object.fromEntries((TM.motion || []).map((name, i) => [name, { enumerable: true, get() { return this.motion[i]; }, set(v) { this.motion[i] = v; } }]));
@@ -560,7 +566,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
   }
 
+  // 신호등 기둥(약 1,300 삼각형)도 차처럼 poleMesh는 자료(충돌용 행렬), 그리는 것은 시야 안 기둥만 채우는 poleR('-lo', 같은 정점 버퍼).
   const MAX_HEADS = 120, poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
+  const poleR = makeIM(poleMesh.geometry, signalPoleMat, MAX_HEADS, 'traffic-light-poles-lo'); poleR.count = 0; poleMesh.visible = false;
   const roadSigns = TM.roadSigns || [], signTex = buildRoadSignAtlas(roadSigns);
   const signGeo = new THREE.BoxGeometry(1.96, 0.57, 0.096).translate(1.62, 5.26, 0);
   const MAX_SIGN = MAX_HEADS + 48, signCells = new Float32Array(MAX_SIGN * 2), signCellAttr = new InstancedBufferAttribute(signCells, 2);
@@ -663,7 +671,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const readySignalGlb = loadGlbGeometries(assetUrl('models/seoul-signal.glb')).then(glb => {
     if (disposed || !glb?.Structure || !glb?.Lenses) return glb && Object.values(glb).forEach(g => g.dispose()), false;
     poleMesh.geometry.dispose(); lampMesh.geometry.dispose();
-    poleMesh.geometry = glb.Structure; lampMesh.geometry = glb.Lenses;
+    poleR.geometry = poleMesh.geometry = glb.Structure; lampMesh.geometry = glb.Lenses;
     lampMesh.material = glbLensMat; glbSignalReady = true;
     if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
     return true;
@@ -712,6 +720,15 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       r.count = n; r.instanceMatrix.needsUpdate = true; r.geometry.attributes.aSig.needsUpdate = true; if (C) r.instanceColor.needsUpdate = true;
       if (h && (j || h.count)) { h.count = j; h.instanceMatrix.needsUpdate = true; h.geometry.attributes.aSig.needsUpdate = true; if (HC) h.instanceColor.needsUpdate = true; }
     }
+    const PM = poleMesh.instanceMatrix.array, QM = poleR.instanceMatrix.array;
+    let n = 0;
+    for (let i = 0; i < poleMesh.count; i++) {
+      const o = i * 16;
+      if (cam && !_fr.intersectsSphere(_sp.set(_pos.set(PM[o + 12], PM[o + 13] + 3, PM[o + 14]), 9 + 0.15 * Mhypot(PM[o + 12] - vx, PM[o + 14] - vz)))) continue;
+      for (let k = 0; k < 16; k++) QM[n * 16 + k] = PM[o + k];
+      n++;
+    }
+    poleR.count = n; poleR.instanceMatrix.needsUpdate = true;
   }
 
   function fuseRealSignals(parsed) {
@@ -889,6 +906,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const m = ag.motion;
     ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.turn = ag.pt = ag.sig = 0; ag.cv = ag.hl = null; ag.sr = ag.emg && !anyView && hashSeed(salt, 7) < 0.3; ag.lo = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
     m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
+    // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
+    if (e.el >= 0 && !inBox(e)) { m[0] = Mmin(m[0], Mmax(0, e.L - stopRem(e) - ag.len * 0.5 - 3)); m[1] = Mmin(m[1], Msqrt(6 * Mmax(0, e.L - stopRem(e) - m[0] - 3))); }
     updateAgentPose(ag, 1);
     // 다른 차와 겹치는 자리에는 나타나지 않는다.
     for (const o of agents) if (o !== ag && o.active && o.edge && Mabs(o.motion[4] - m[4]) < 10 && Mabs(o.motion[6] - m[6]) < 10 && (!o.edge.ys && !e.ys || Mabs(o.motion[5] - m[5]) < 3.5)) {
@@ -1135,7 +1154,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const stopRem = e => e.sr ??= nodes[e.v][3].reduce((r, id) => Mmax(r, edges[id].w * 0.5), e.w * 0.5) + 7;
   const inBox = e => { const L = lights[e.el]; return !L || Mhypot(e.pts[0] - L[0], e.pts[1] - L[1]) < Mmax(10, L[7] * 0.6); };
   // d: 정지선까지 남은 거리(앞 범퍼). 빨강,노랑이면 서되, 6m/s² 넘게 밟아야 하면(딜레마 구간) 그대로 지나간다.
-  const redCap = (sp, d, L, ea, v) => d > -1 && d < 60 && signalPhaseState(L, simTime, ea, _sigOut).veh >= 0.45 && d > v * v / 12 - 1 ? Mmin(sp, d < 0.5 ? 0 : Msqrt(5 * d)) : sp;
+  // 정지 신호: 황색은 6m/s² 안에 설 수 있을 때만 서고(딜레마 구간은 지나감), 적색은 12m/s² 급제동까지 써서 선다.
+  // 좌회전 화살표가 있는 교차로는 직진 신호에 좌회전 차가, 좌회전 화살표에 직진 차가 기다린다(비보호 좌회전 없음). turn -1은 회전 모름.
+  const redCap = (sp, d, L, ea, v, turn = -1) => {
+    if (!(d > -1 && d < 60)) return sp;
+    const s = signalPhaseState(L, simTime, ea, _sigOut).veh, arrow = turn >= 0 && turn !== 2 && (L[6] ?? 1) & 1;
+    return (s >= 0.45 || arrow && (turn === 1 ? s === 0 : s === 0.25)) && d > v * v / (s > 0.9 ? 24 : 12) - 1 ? Mmin(sp, d < 0.5 ? 0 : Msqrt(5 * d)) : sp;
+  };
   // 꼬리 물기 금지: 정지선 너머 교차로 출구 쪽에 서 있는 차가 차 한 대 길이 안에 있으면 초록이어도 정지선에서 기다린다.
   const boxFull = (ag, from, to) => {
     const m = ag.motion, tx = m[7], tz = m[8];
@@ -1204,7 +1229,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // 교차로 회전: 다음 간선을 미리 골라 꺾이는 각도만큼 진입 전에 줄인다(직진 18, 직각 5m/s).
     const rem = e.L - m[0], hl = ag.len * 0.5, v = m[1];
     if (rem < 60 && !ag.pursuit) {
-      if (ag.nf !== e) { ag.nf = e; ag.nx = chooseNextEdge(ag, e); const n = ag.nx, r = n ? n.dx0 * -e.dz1 + n.dz0 * e.dx1 : 0; ag.turn = r > 0.4 ? 2 : r < -0.4 ? 1 : 0; }
+      if (ag.nf !== e) { ag.nf = e; ag.nx = ag.n2e === e && ag.n2 ? ag.n2 : chooseNextEdge(ag, e); ag.n2 = ag.nx?.L < 30 ? chooseNextEdge(ag, ag.nx) : null; ag.n2e = ag.nx; const n = ag.nx, r = n ? n.dx0 * -e.dz1 + n.dz0 * e.dx1 : 0; ag.turn = r > 0.4 ? 2 : r < -0.4 || n?.v === e.u ? 1 : 0; }
       if (ag.nx) { const vc = 5 + 13 * Mmax(0, e.dx1 * ag.nx.dx0 + e.dz1 * ag.nx.dz0) ** 3; sp = Mmin(sp, Msqrt(vc * vc + 5 * Mmax(0, rem - 3))); }
       // 다음 길 입구에 다른 차 꽁무니가 걸려 있으면(합류 지점) 들어가지 않고 이 길 끝에서 기다린다(차가 겹쳐 쌓이지 않음).
       if (ag.nx && entS.get(ag.nx.id) < hl + 1) sp = Mmin(sp, Msqrt(3 * Mmax(0, rem - hl - 0.5)));
@@ -1222,13 +1247,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (m[0] < 8 && ag.pt) ag.sig = ag.pt;
     if (ag.bx >= 0) { const L = lights[ag.bx]; if (!L || Mhypot(m[4] - L[0], m[6] - L[1]) > Mmax(26, L[7] + 10)) ag.bx = -1, ag.bt = 1e9; }
     if (!ag.pursuit) {
-      // 이 간선 끝의 신호, 또는 짧은 간선이라 정지선이 다음 간선에 걸린 신호
-      for (let pass = 0; pass < 2; pass++) { const x = pass ? (rem < 60 ? ag.nx : null) : e, base = pass ? e.L : 0; if (x && x.el >= 0 && !inBox(x)) {
+      // 이 간선 끝의 신호, 또는 짧은 간선이라 정지선이 다음 간선(30m 안 짧은 간선 뒤면 그다음 간선)에 걸린 신호
+      for (let pass = 0; pass < 3; pass++) { const x = pass ? (rem < 60 ? pass > 1 ? ag.nx && ag.n2 : ag.nx : null) : e, base = pass ? e.L + (pass > 1 && x ? ag.nx.L : 0) : 0; if (x && x.el >= 0 && !inBox(x)) {
         const d = base + x.L - stopRem(x) - m[0] - hl, sp0 = sp;
         if (!base && d < 0 && ag.bx !== x.el) { ag.bx = x.el; ag.bt = simTime + ag.slot * 1e-4; }
         // 적신호 우회전: 정지선에서 완전히 선 뒤 1.5초, 우회전할 길의 횡단보도가 보행 신호가 아니면 간다.
         const nd = nodes[e.v], n = ag.nx, rt = !base && ag.turn === 2 && n && d < 3 && (v > 0.3 ? (ag.rtW = 0) : (ag.rtW += dt) > 1.5) && !pedGo(nd[0], nd[1], -n.dz0, n.dx0);
-        if (!rt) { const c = redCap(sp, d, lights[x.el], x.ea, v); sp = ag.sr && c < sp ? Mmin(sp, 7) : c; }
+        if (!rt) { const c = redCap(sp, d, lights[x.el], x.ea, v, base || ag.nx?.v === e.u ? -1 : ag.turn); sp = ag.sr && c < sp ? Mmin(sp, 7) : c; }
         if (sp === sp0 && !ag.sr && d > -1 && d < 25 && boxFull(ag, d + hl + 2, d + hl + stopRem(x) * 2 + ag.len + 4)) sp = Mmin(sp, d < 0.5 ? 0 : Msqrt(5 * d));
       } }
       if (e.ms && !ag.sr) for (const [s, lid, ea] of e.ms) sp = redCap(sp, s - 6.2 - m[0] - hl + 2.5, lights[lid], ea, v);
@@ -1405,7 +1430,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     curbBudget = 40;
     uNight.value = todN();
     if (playerPos) setFarLod(st?.mode === 'fly' && playerPos.y - heightAt(playerPos.x, playerPos.z) > 60, playerPos.x, playerPos.z);
-    if (!edges.length || !playerPos || (st?.mode === 'fly' && st.flyVel?.lengthSq?.() > 784)) return;
+    if (!edges.length || !playerPos || (st?.mode === 'fly' && st.flyVel?.lengthSq?.() > 784)) return playerPos && syncHi(playerPos.x, playerPos.z);
     simTime += dt; ramCd -= dt; if (npc) npc.pedGo = pedGo;
     const px = playerPos.x, py = playerPos.y, pz = playerPos.z;
     pursueX = px; pursueZ = pz;
@@ -1612,6 +1637,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   return {
     root, graph, agents, parked, wanted, update, autopilot, get autopiloting() { return AP.on; }, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; initSpawn(pos.x, pos.z); },
+    // 간선 끝 신호의 차량 신호값(SIGNAL_VEH), 신호 없으면 -1, 화살표가 있으면 음수 아닌 값에 +2
+    vehOf(e) { const L = lights[e?.el]; return L ? signalPhaseState(L, simTime, e.ea, _sigOut).veh + ((L[6] ?? 1) & 1) * 2 : -1; },
     setSimTime(t) { simTime = Number(t) || 0; uNight.value = todN(); updateLightColors(); return simTime; },
     getSignalState() {
       const heads = [];
@@ -1635,7 +1662,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     dispose() {
       disposed = true; ridingAgent = null; scene.remove(root); siren(); breakables.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
-      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hiIM, m.rIM, m.rIM?.geometry]).filter(Boolean)]), busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
+      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hiIM, m.rIM, m.rIM?.geometry]).filter(Boolean)]), poleR, busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
       glbVehMat?.dispose();
     },
   };

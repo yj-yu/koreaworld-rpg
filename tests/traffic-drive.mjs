@@ -4,6 +4,7 @@
 // 여러 지점(서울대입구, 광화문, 여의도, 잠실, 강남)에서 30초씩 돌리며 차체 네 모서리, 겹친 쌍, 오래 막힌 차를 센다.
 
 import assert from 'node:assert/strict';
+import { signalPhaseState } from '../src/traffic/index.js';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import * as THREE from 'three';
@@ -34,8 +35,8 @@ function loadSpot(x, z) {
   const tx0 = Math.floor(x / CHUNK_SIZE), tz0 = Math.floor(z / CHUNK_SIZE);
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
     const c = chunkOf(tx0 + dx, tz0 + dz);
-    if (c) for (const r of c.roads) if (r.c <= 5 && !r.bridge) for (let i = 1; i < r.pts.length; i++) {
-      const sg = [r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], r.w * 0.5, r.sidewalkRuns?.length ? 4 : 0], pad = sg[4] + sg[5];
+    if (c) for (const r of c.roads) if (r.c <= 5) for (let i = 1; i < r.pts.length; i++) {
+      const sg = [r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], r.w * 0.5, r.bridge ? 0 : r.sidewalkRuns?.length ? 4 : 0, !!r.bridge], pad = sg[4] + sg[5];
       const k0 = segs.push(sg) - 1;
       for (let gx = Math.floor((Math.min(sg[0], sg[2]) - pad) / CELL); gx <= Math.floor((Math.max(sg[0], sg[2]) + pad) / CELL); gx++)
         for (let gz = Math.floor((Math.min(sg[1], sg[3]) - pad) / CELL); gz <= Math.floor((Math.max(sg[1], sg[3]) + pad) / CELL); gz++) {
@@ -44,11 +45,23 @@ function loadSpot(x, z) {
     }
   }
 }
-function classify(x, z) {
+// br: 고가 램프,육교 차도(청크 bridge 도로) 위를 달리는 차는 그 상판도 차도로 본다. br 2는 상판만 본다.
+// 간선 10m 표본의 60% 이상이 청크 고가 도로 상판 위면 고가 간선
+const brE = new Map();
+const onBr = e => {
+  if (!brE.has(e)) {
+    let n = 0, h = 0;
+    for (let i = 0; i + 3 < e.pts.length; i += 2) for (let t = 0; t < 1; t += 0.25) { n++; const x = e.pts[i] + (e.pts[i + 2] - e.pts[i]) * t, z = e.pts[i + 1] + (e.pts[i + 3] - e.pts[i + 1]) * t; if (classify(x, z, 2) === 1) h++; }
+    brE.set(e, h >= n * 0.6);
+  }
+  return brE.get(e);
+};
+function classify(x, z, br) {
   const a = grid.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL));
   let walk = false;
   if (a) for (const k of a) {
-    const [ax, az, bx, bz, hw, sw] = segs[k], dx = bx - ax, dz = bz - az;
+    const [ax, az, bx, bz, hw, sw, b] = segs[k], dx = bx - ax, dz = bz - az;
+    if (b ? !br : br === 2) continue;
     const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
     const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
     if (d <= hw) return 1;
@@ -82,11 +95,10 @@ try {
   // 지점별 차도 이탈 상한(%): 실제 청크 차도에 맞춘 차로 배치 전(2026-12-10)은 6.5, 19, 22, 11.7, 1.1%였다.
   // 지도 도로선을 청크 도로선에 맞춘 뒤(scripts/snap-map-roads.mjs)는 0.3, 0.3, 3.9, 0.2, 0%다. 여의도는 지도 선 지그재그(옆 골목 선에 붙은 턱)를 snap-map-roads에서 빼서 4.9%에서 1.5% 아래로 내려왔다(2026-12-11).
   const spots = [['서울대입구', place('서울대입구'), 1.5], ['광화문', place('광화문'), 1.5], ['여의도', place('여의도'), 1.5], ['잠실', place('잠실'), 1], ['강남역', [4377, 7606], 1],
-    // 청크의 OSM 일방 표시로 방향을 정한 뒤(manifest.mapOW) 왕십리(중앙 버스정류장 섬 옆에 선 버스)는 2.2~2.4%,
-    // 노량진은 고가 램프(청크 폭 7.5m, 지도 선 폭 22m, 한강 다리가 아니라 bridge 표시가 없음)를 달리는 차 때문에 1.4~3.6%를 오간다. 램프 폭은 따로 고친다.
+    // 일방 선의 지도 폭이 청크 차도보다 넓은 곳(고가 램프 등)은 manifest.mapW 폭을 쓰고, 고가 간선 위 차는 상판을 차도로 잰다(노량진 3.6% -> 1.5% 아래).
     // 2026-12-11 15곳 추가. 긴 차는 앞뒤 5m 연석 중 좁은 쪽에 맞춰 차로를 잡아 교통섬,굽은 길 모서리 이탈이 줄었다(고속터미널 7.8% → 1.3%).
     // 고속터미널은 간선 20088(반포대로 교통섬 옆) 연석 측정 구간이 남아 있어 차종 수에 따라 1.0~1.7%를 오간다. 2%로 두고 원인은 따로 고친다.
-    ...(process.env.TD_MORE || '홍대입구,서울,신촌,용산,성수,건대입구,고속터미널,노량진,청량리,왕십리,노원,종로3가,신림,사당,마곡나루').split(',').filter(Boolean).map(n => [n, place(n), n === '노량진' ? 4 : n === '왕십리' ? 2.5 : 1.5])];
+    ...(process.env.TD_MORE || '홍대입구,서울,신촌,용산,성수,건대입구,고속터미널,노량진,청량리,왕십리,노원,종로3가,신림,사당,마곡나루').split(',').filter(Boolean).map(n => [n, place(n), 1.5])];
   const st = { pos: new THREE.Vector3(), mode: 'walk', yaw: 0, vy: 0, onGround: true };
   const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, busLines: worldStatic.busLines });
   await traffic.readySignals;
@@ -109,7 +121,7 @@ try {
 
   // 3) 여러 지점에서 돌려 본다.
   const rows = [], dbg = {};
-  let boarded = 0, sirens = 0, parked = 0;
+  let boarded = 0, sirens = 0, parked = 0, crossN = 0, redRun = 0;
   for (const [name, [x, z], offMax] of spots.filter(s => !process.env.TD_ONLY || s[0] === process.env.TD_ONLY)) {
     st.pos.set(x, 0, z);
     loadSpot(x, z);
@@ -122,8 +134,16 @@ try {
       if (classify(cx, cz) === 2) crowd.push({ x: cx, y: 0, z: cz, isCrowd: true });
     }
     const npc = { active: [], crowd };
+    let T = traffic.getSignalState().simTime;
     for (let k = 0; k < 900; k++) {
-      traffic.update(1 / 30, st.pos, null, npc);
+      traffic.update(1 / 30, st.pos, null, npc); T += 1 / 30;
+      // 신호 위반: 신호 간선을 떠날 때(새로 나타난 차, 교차로 안에서 시작한 간선, 추격,긴급 차 제외) 지금과 2초 전 모두 적색이면 센다.
+      for (const a of traffic.agents) {
+        const pe = a._pe, sn = a._sn; a._pe = a.active ? a.edge : null; a._sn = a.spawnN;
+        const L = pe && G.lights[pe.el];
+        if (!a.active || !L || sn !== a.spawnN || pe === a.edge || a.pursuit || a.sr || Math.hypot(pe.pts[0] - L[0], pe.pts[1] - L[1]) < Math.max(10, L[7] * 0.6)) continue;
+        crossN++; if (signalPhaseState(L, T, pe.ea, {}).veh === 1 && signalPhaseState(L, T - 2, pe.ea, {}).veh === 1) redRun++;
+      }
       for (const c of crowd) if (c.st && c.wt > 0) { const d = Math.hypot(c.st.x - c.x, c.st.z - c.z), s = Math.min(d, 1.4 / 30); if (d > 0.01) { c.x += (c.st.x - c.x) / d * s; c.z += (c.st.z - c.z) / d * s; } c.wt -= 1 / 30; }
       if (traffic.agents.some(a => a.active && a.sr)) sirens++;
       for (const a of traffic.agents) if (a.active && a.sig === 3 && a.motion[2] > 0 && !a.dpN) a.dpN = 1, parked++;
@@ -137,7 +157,7 @@ try {
         let bad = 0;
         for (const [u, v] of [[0.45, 0.5], [0.45, -0.5], [-0.45, 0.5], [-0.45, -0.5]]) {
           const cx = m[4] + fx * a.len * u + fz * a.wid * v, cz = m[6] + fz * a.len * u - fx * a.wid * v;
-          if (classify(cx, cz) !== 1) bad++;
+          if (classify(cx, cz, a.edge.bridge || onBr(a.edge)) !== 1) bad++;
         }
         // 교차로 안(노드 20m 이내)은 모서리가 도로선 사이 빈칸에 걸릴 수 있어 세지 않는다.
         const nearNode = m[0] < 20 || a.edge.L - m[0] < 20;
@@ -158,10 +178,12 @@ try {
   assert.ok(parked >= 1, 'no delivery vehicle double-parked with hazards');
   assert.ok(boarded >= 1, 'no taxi stopped to pick up a waving pedestrian');
   assert.ok(sirens > 0, 'no emergency vehicle ran with its siren on');
+  // 적신호 통과: 정지선 너머 스폰, 30m 안 짧은 간선 뒤 신호, 적색 딜레마 통과, 신호 무시 유턴을 고쳐 6.1%에서 0.3%로 내려왔다(2026-12-11).
+  console.log(`[traffic-drive] signalled junction exits ${crossN}, on a red held for 2 s ${redRun}`);
+  assert.ok(crossN > 300 && redRun <= crossN * 0.01, `cars running red lights: ${redRun} of ${crossN}`);
   assert.ok(rows.reduce((a, r) => a + r.cornering, 0) > 100, 'no corner curves seen');
   for (const r of rows) {
-    // 여의도 기준점은 공원 옆이라 일방 짝 도로만 남으면 스폰 고리 안 간선이 18개뿐이다.
-    assert.ok(r.cars >= (r.name === '여의도' ? 4 : 5), `${r.name}: too few active cars (${r.cars})`);
+    assert.ok(r.cars >= 5, `${r.name}: too few active cars (${r.cars})`);
     assert.ok(r.offRoadPct <= r.offMax, `${r.name}: ${r.offRoadPct}% of cars have a corner outside the carriageway`);
     assert.ok(r.overlapPerSample <= 1, `${r.name}: ${r.overlapPerSample} overlapping car pairs per sample`);
     assert.ok(r.stuckPct <= 3, `${r.name}: ${r.stuckPct}% of cars blocked > 40 s`);

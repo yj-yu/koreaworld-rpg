@@ -1156,7 +1156,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return new Promise((resolve, reject) => { pendingJobs.set(id, { resolve, reject }); b.w.postMessage({ ...msg, id }, xf); });
   };
   const runJob = async (k, tk, i, clr, fn) => {
-    try { await fn(); } catch (e) { clr(k, tk); if (e?.name !== NM[7]) console.warn(k, e); }
+    try { await fn(); } catch (e) { clr(k, tk); if (e?.name !== NM[7]) console.warn(k, e); if (/^(chunk|DEM)$/.test(e?.message)) dispatchEvent(new Event('koop:skew')); }
     finally { if (!i) { actJ = Mx(0, actJ - 1); pumpQ(); } }
   };
   const runTJ = (it, i = false, tk = it.tk) => runJob(it.k, tk, i, tClr, async () => {

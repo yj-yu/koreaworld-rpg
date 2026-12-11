@@ -21,7 +21,11 @@ background:linear-gradient(165deg,#221a35f5,#0e131cf7);color:#e5e7eb;box-shadow:
 #god-vg .r{margin:9px 0 0;color:#e9d5ff}#god-vg .w{font-size:11.5px;color:#fbbf24;margin-top:4px}
 #god-vg .c{display:grid;gap:6px;margin-top:11px}#god-vg button{all:unset;cursor:pointer;padding:8px 11px;border-radius:10px;background:#ffffff12;color:#f8fafc;font-weight:700;font-size:13px;display:flex;gap:9px;align-items:center}
 #god-vg button:hover{background:#ffffff24}#god-vg button kbd{font:800 11px system-ui;color:#0b0f16;background:#e9d5ff;border-radius:5px;padding:1px 6px}#god-vg button.s{background:none;color:#94a3b8;font-weight:600;font-size:12px;padding:4px 11px}
-#god-vg .h{font-size:11px;color:#64748b;margin-top:6px}body.mb-touch #god-vg .h{display:none}body.photo-mode #god-vg{display:none}`;
+#god-vg .h{font-size:11px;color:#64748b;margin-top:6px}body.mb-touch #god-vg .h{display:none}body.photo-mode #god-vg{display:none}
+/* 폰: 아래쪽 이동 스틱, 버튼 묶음, 기분 표시줄과 캐릭터를 덮지 않게 위치판 바로 아래, 오른쪽 버튼 줄 왼쪽에 */
+body.mb-touch #god-vg{left:calc(10px + var(--mb-l,0px));right:calc(64px + var(--mb-r,0px));width:auto;bottom:auto;top:calc(92px + var(--mb-t,0px));transform:translateY(-8px);padding:11px 13px 10px;max-height:calc(100vh - 400px);max-height:calc(100dvh - 400px);min-height:0;overflow:auto;font-size:12.5px}
+body.mb-touch #god-vg.on{transform:none}body.mb-touch #god-vg .t{font-size:13px;margin-top:6px}body.mb-touch #god-vg .r{margin-top:6px}body.mb-touch #god-vg .c{gap:5px;margin-top:8px}
+body.mb-land #god-vg{top:calc(10px + var(--mb-t,0px));left:calc(230px + var(--mb-l,0px));right:calc(224px + var(--mb-r,0px));width:auto;max-height:calc(100vh - 185px);max-height:calc(100dvh - 185px)}`;
 
 let J = null, PY = null, run = null;
 const god = () => window.__god || { s: {}, sv() {} };

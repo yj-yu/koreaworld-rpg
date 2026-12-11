@@ -218,8 +218,8 @@ assert.ok(
   `Core entry JS gzip ${(entryGzip / 1024).toFixed(1)} KB exceeded 60 KB target`
 );
 assert.ok(
-  workerGzip < 15.6 * 1024, // Includes shared imports on a cold worker load. 15.5 -> 15.6 KB (2026-12-10): real mid-block crosswalks (xw pads).
-  `chunk-worker with shared geometry JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15.6 KB budget`
+  workerGzip < 15.7 * 1024, // Includes shared imports on a cold worker load. 15.5 -> 15.6 KB (2026-12-10): real mid-block crosswalks (xw pads). 15.6 -> 15.7 KB (2026-12-11): 'SEO2' varint chunk decoder (+80 B) cuts chunk downloads about 25%.
+  `chunk-worker with shared geometry JS gzip ${(workerGzip / 1024).toFixed(1)} KB exceeded 15.7 KB budget`
 );
 assert.ok(
   bootCoreGzip < BUDGET.maxCoreGzipBytes,
@@ -261,7 +261,7 @@ console.log(
 );
 console.log(
   `[PASS] Dist hygiene & gzip budget: ${entryJs} gzip=${(entryGzip / 1024).toFixed(1)} KB (< 60 KB), ` +
-  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 15.6 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
+  `worker=${(workerGzip / 1024).toFixed(1)} KB (< 15.7 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
   `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
 

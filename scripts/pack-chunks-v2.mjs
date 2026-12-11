@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+/**
+ * 빌드 뒤 dist/chunks/c_*.bin을 'SEO2' 형식으로, 지형 높이 타일과 개요를 차이 부호화로 바꾼다 (원본 public/chunks는 'SEOU' 그대로).
+ *   건물,도로 꼭짓점을 Int16 절대값 대신 앞 꼭짓점과의 차이를 지그재그 가변 길이 정수(LEB128)로 담는다.
+ *   손실 없음: 파일마다 두 형식을 decodeChunk로 풀어 모든 값이 같은지 비교한다. gzip 기준 전체 약 25% 작아진다.
+ *   읽는 쪽: src/chunk-decode.js decodeChunk, public/twin/twin-core.js decodeChunk (둘 다 두 형식을 읽는다)
+ *   사용: vite build 뒤 node scripts/pack-chunks-v2.mjs [distDir]
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { decodeChunk, decodeTerrainTile } from '../src/chunk-decode.js';
+import { decodeTerrainOverview, decodeHLOD } from '../src/chunk-format.js';
+
+const DIST = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..', 'dist')), dir = path.join(DIST, 'chunks');
+
+function enc2(buf) {
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.length), out = [...buf.subarray(0, 20)];
+  out[3] = 0x32;
+  let o = 20;
+  const n = dv.getUint16(10, true) + dv.getUint16(12, true);
+  for (let k = 0; k < n; k++) {
+    for (let q = 0; q < 6; q++) out.push(buf[o + q]);
+    const m = dv.getUint16(o + 4, true); o += 6;
+    let px = 0, pz = 0;
+    for (let j = 0; j < m * 2; j++) {
+      const v = dv.getInt16(o, true), d = v - (j & 1 ? pz : px); o += 2;
+      if (j & 1) pz = v; else px = v;
+      let z = d < 0 ? -2 * d - 1 : 2 * d;
+      while (z >= 128) { out.push(z & 127 | 128); z = Math.floor(z / 128); }
+      out.push(z);
+    }
+  }
+  if (o !== buf.length) throw new Error('unexpected tail');
+  return Buffer.from(out);
+}
+
+const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+const same = (a, b) => a.buildings.length === b.buildings.length && a.roads.length === b.roads.length &&
+  [...a.buildings, ...a.roads].every((x, i) => { const y = i < a.buildings.length ? b.buildings[i] : b.roads[i - a.buildings.length]; return Object.keys(x).every(k => k === 'pts' ? x.pts.length === y.pts.length && x.pts.every((v, j) => v === y.pts[j]) : x[k] === y[k]); });
+
+let n = 0, ga = 0, gb = 0;
+if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
+  if (!/^c_-?\d+_-?\d+\.bin$/.test(f)) continue;
+  const p = path.join(dir, f), raw = fs.readFileSync(p);
+  if (raw.readUInt32LE(0) !== 0x554f4553) continue;
+  const out = enc2(raw);
+  if (!same(decodeChunk(ab(raw)), decodeChunk(ab(out)))) throw new Error('chunk v2 round trip mismatch: ' + f);
+  fs.writeFileSync(p, out); n++;
+  if (n % 8 === 0) { ga += zlib.gzipSync(raw).length; gb += zlib.gzipSync(out).length; }
+}
+// 지형 높이 타일(height_*.bin, 'HDEM')과 개요(terrain_overview.bin, 'HDEO'): 높이를 왼쪽(행 첫 칸은 위) 값과의 차이로 바꾸고
+// 아래 바이트, 위 바이트를 따로 모은다. 마지막 매직 바이트를 '2'로. src/chunk-decode.js demBody가 읽는다
+function dem2(buf, H, len, r) {
+  const out = Buffer.from(buf), dv = new DataView(buf.buffer, buf.byteOffset, buf.length);
+  out[3] = 0x32;
+  for (let i = 0; i < len; i++) {
+    const d = (dv.getInt16(H + i * 2, true) - (i ? dv.getInt16(H + (i % r ? i - 1 : i - r) * 2, true) : 0)) & 0xffff;
+    out[H + i] = d & 255; out[H + len + i] = d >> 8;
+  }
+  return out;
+}
+const eqF = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+let nt = 0, ta = 0, tb = 0;
+if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
+  const tile = /^height_-?\d+_-?\d+\.bin$/.test(f), ov = f === 'terrain_overview.bin';
+  if (!tile && !ov) continue;
+  const p = path.join(dir, f), raw = fs.readFileSync(p);
+  if (raw[3] === 0x32) continue;
+  const H = tile ? 16 : 20, r = raw.readUInt16LE(tile ? 12 : 16), len = tile ? r * r : r * raw.readUInt16LE(18);
+  const out = dem2(raw, H, len, r), dec = tile ? decodeTerrainTile : decodeTerrainOverview, A = dec(ab(raw)), B = dec(ab(out));
+  if (!eqF(A.heights, B.heights) || !eqF(A.cover, B.cover)) throw new Error('dem v2 round trip mismatch: ' + f);
+  fs.writeFileSync(p, out); nt++;
+  if (ov || nt % 8 === 0) { ta += zlib.gzipSync(raw).length; tb += zlib.gzipSync(out).length; }
+}
+// 원거리 HLOD(hlod.bin): 블록마다 24바이트(Float32 5개 + 색, 종류)의 같은 바이트 자리끼리 모은다. src/chunk-format.js decodeHLOD가 되돌린다
+{
+  const p = path.join(dir, 'hlod.bin');
+  if (fs.existsSync(p)) {
+    const raw = fs.readFileSync(p);
+    if (raw[3] !== 0x32) {
+      const nb = raw.readUInt32LE(8), out = Buffer.from(raw);
+      out[3] = 0x32;
+      for (let k = 0; k < 24; k++) for (let i = 0; i < nb; i++) out[12 + k * nb + i] = raw[12 + i * 24 + k];
+      if (JSON.stringify(decodeHLOD(ab(raw))) !== JSON.stringify(decodeHLOD(ab(out)))) throw new Error('hlod v2 round trip mismatch');
+      fs.writeFileSync(p, out);
+      console.log(`[pack-chunks-v2] hlod gzip ${(zlib.gzipSync(raw).length / 1e6).toFixed(2)} MB -> ${(zlib.gzipSync(out).length / 1e6).toFixed(2)} MB`);
+    }
+  }
+}
+console.log(`[pack-chunks-v2] 지형 ${nt}개, gzip 표본 ${(ta / 1e6).toFixed(2)} MB -> ${(tb / 1e6).toFixed(2)} MB`);
+console.log(`[pack-chunks-v2] ${n}개 청크, gzip 표본 ${(ga / 1e6).toFixed(2)} MB -> ${(gb / 1e6).toFixed(2)} MB`);

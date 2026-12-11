@@ -144,13 +144,14 @@ export function create(capBuf, o = {}) {
 
   // [NSIM] 서버 피드의 지금 위치를 청크(500 m) 목록으로 묶는다. 시각은 피드의 세계 시계(UTC, 게임 1시간 = 90초).
   // 피드가 첫 타일을 받는 중이면 모형을 만들지 않고 기다린다(군중은 기존 휴리스틱). 피드가 비면 false(기존 모형으로)
+  // 지하 블록이 있으면(--paths --travel table) 지하철 안(g.under)인 사람은 군중에 세우지 않는다.
   function nsPrep(F, tiles) {
     const c = F.clock(), want = new Set(); nsH = c.hour; nsWe = c.weekend;
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
     for (const [x, z] of tiles) { want.add(x + ',' + z); x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
     const m = new Map();
     if (want.size) for (const g of F.segmentsNear((x0 + x1 + 1) * 250, (z0 + z1 + 1) * 250, Math.hypot(x1 - x0 + 1, z1 - z0 + 1) * 250)) {
-      const k = Math.floor(g.x / 500) + ',' + Math.floor(g.z / 500); if (want.has(k)) (m.get(k) || m.set(k, []).get(k)).push(g);
+      const k = Math.floor(g.x / 500) + ',' + Math.floor(g.z / 500); if (want.has(k) && !g.under) (m.get(k) || m.set(k, []).get(k)).push(g);
     }
     if (!m.size && (P || !F.busy?.())) return false;
     for (const l of m.values()) l.sort((a, b) => a.id - b.id);
