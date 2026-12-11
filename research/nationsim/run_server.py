@@ -60,6 +60,9 @@ def build_args(argv=None):
     ap.add_argument("--minds-l1", type=int, default=64, help="agents promoted per L1 round at most")
     ap.add_argument("--minds-nudge", type=float, default=0.35,
                     help="share of promoted agents whose thought may change their day (ESTIMATED)")
+    ap.add_argument("--travel", choices=("line", "table"), default="line",
+                    help="trip durations: straight line (default) or the road and subway table (travel.py); with "
+                         "--paths and table, subway trips go underground between stations")
     return ap.parse_args(argv)
 
 
@@ -75,7 +78,8 @@ def make_hub(a) -> TileHub:
         from nationsim.archetypes import LLMArchetypeBrain
         brain = LLMArchetypeBrain(cache_path=a.llm_cache, read_only=True)
     clock = WorldClock(origin_utc_ms=a.origin_utc_ms)
-    eng = Engine(pop, Backend(a.backend, a.device), brain=brain, clock=clock, t_start=clock.now().game_s)
+    eng = Engine(pop, Backend(a.backend, a.device), brain=brain, clock=clock, t_start=clock.now().game_s,
+                 travel=getattr(a, "travel", "line"))
     paths = None
     if a.paths:
         from nationsim import roadpath
