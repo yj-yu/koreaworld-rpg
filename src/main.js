@@ -176,7 +176,7 @@ const openNpc = id => ensureNpc().then(n => n.openDrawer(id)), disposeNpc = () =
 const openSearch = q => ensureSearch().then(s => s.openModal(q)), searchTeleport = q => ensureSearch().then(s => s.teleportByInput(q));
 const openCommunity = tab => ensureCommunity().then(c => c.openModal(tab));
 const anyOpen = () => !!(R.community?.open || R.search?.open || subway.modalOpen || map.bigOpen || quests?.open || R.npc?.open || R.racing?.modalOpen || fleet.garageOpen || avatar.wardrobeOpen);
-const ensureUi = once(() => import('./ui/menu.js').then(m => (R.ui = m.createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r), toLL, toXZ, anyOpen, openSearch, P, snap: () => (renderer.render(scene, camera), renderer.domElement), getPerson: () => person }))));
+const ensureUi = once(() => import(/* @vite-ignore */ new URL('ui/menu.js', D.baseURI).href).then(m => (R.ui = m.createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r), toLL, toXZ, anyOpen, openSearch, P, snap: () => (renderer.render(scene, camera), renderer.domElement), getPerson: () => person }))));
 // E 키 도시 상호작용: 번들 밖 모듈(public/interact), 시작 버튼 뒤 한 번 받음
 const ensureInteract = once(() => import(/* @vite-ignore */ new URL('interact/city-interact.js', D.baseURI).href).then(m => m.createCityInteract({
   st, keys, scene, streamer, env, getPerson, coll, heightAt, avatar: () => avatar, THREE, camera, velVec, toLL, toast, teleport, toXZ, quests: ensureQuests, subway: () => R.subway, traffic: () => R.traffic, npc: () => R.npc, weather: () => R.weather,
