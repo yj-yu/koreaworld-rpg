@@ -4049,6 +4049,10 @@
 "제주 성산": "Jeju Seongsan",
 "제주시 애월": "Aewol, Jeju-si",
 "제주시 조천,함덕": "Jocheon and Hamdeok, Jeju-si",
+"제한속도": "Speed limit",
+"제한속도 {0}km/h, OpenStreetMap 자료": "Speed limit {0} km/h, OpenStreetMap data",
+"제한속도 {0}km/h, 자료가 없어 이어진 도로나 서울 안전속도 5030으로 추정": "Speed limit {0} km/h, estimated from connected roads or Seoul's 50/30 safe speed rule (no data)",
+"제한속도 추정": "Est. speed limit",
 "젤리": "Gummies",
 "졌어요. 컴퓨터가 다섯 줄을 만들었어요": "You lost. The computer made five in a row",
 "조각 케이크": "Slice of cake",
@@ -5493,9 +5497,5 @@
 "🪑 앉았어요. 움직이면 일어나요": "🪑 Sitting down. Move to stand up",
 "🫀 시민 심폐소생술 시행률": "🫀 Bystander CPR rate",
 "🫂 고립": "🫂 Isolation",
-"🫂 홀몸 어르신 고립": "🫂 Seniors living alone, isolation",
-"제한속도": "Speed limit",
-"제한속도 추정": "Est. speed limit",
-"제한속도 {0}km/h, OpenStreetMap 자료": "Speed limit {0} km/h, OpenStreetMap data",
-"제한속도 {0}km/h, 자료가 없어 이어진 도로나 서울 안전속도 5030으로 추정": "Speed limit {0} km/h, estimated from connected roads or Seoul's 50/30 safe speed rule (no data)"
+"🫂 홀몸 어르신 고립": "🫂 Seniors living alone, isolation"
 }
