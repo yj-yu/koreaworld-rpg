@@ -192,6 +192,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         // 광역시 맛 지도(시장,먹거리 골목) 카드: 도시 카드보다 먼저, 모듈이 옛 판이면 없음
         // 철도 여행자(KTX,SRT 역 도장): 노선마다, '다음 역으로'는 그 노선의 가장 가까운 미도장 역으로
         for (const c of cd.railCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.go ? [['🚄 다음 역으로', () => { toggle(false); c.go(); }]] : []);
+        for (const c of cd.photoCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.go ? [['📸 다음 명소로', () => { toggle(false); c.go(); }]] : []);
         for (const c of cd.foodCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.here ? [['🧭 다음 발견 표시', () => { toggle(false); cd.mark(P.x, P.z); }]] : [[QB.go, () => { toggle(false); c.go(); }]], `<small>${c.blurb}</small>`);
         for (const c of cd.cards(P.x, P.z)) addCard(c.got, c.title, c.desc, c.here ? [['🧭 다음 발견 표시', () => { toggle(false); cd.mark(P.x, P.z); }]] : [[QB.go, () => { toggle(false); c.go(); }]]);
       }).catch(() => {});

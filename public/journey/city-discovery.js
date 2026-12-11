@@ -6,6 +6,8 @@ import { createCityCore } from './city-core.js';
 import { FOOD_DATA } from './food-data.js';
 import { RAIL_DATA } from './rail-data.js';
 import { createRailCore } from './rail-core.js';
+import { PHOTO_DATA } from './photo-data.js';
+import { createPhotoCore } from './photo-core.js';
 
 export const STORE_KEY = 'koreaCityStamps';
 const KIND_ICON = { r: '🚉', s: '🚉', l: '📍', p: '🌳', a: '🏘️', m: '🧺', f: '🍜' };
@@ -14,7 +16,7 @@ const SEP = '<span>, </span>';
 const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
 
 // 보상(퀘스트 XP, 원): 새 도장마다 한 번. 25구 첫 방문(150 XP, 1,000원)과 비슷한 크기
-export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000] };
+export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000] };
 const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
 
 export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
@@ -41,6 +43,14 @@ body.cb-on #toast{top:var(--cb-toast,calc(14% + 240px))!important}
 #rail-card.on{opacity:1;transform:none}
 #rail-card b{font-size:15px}
 #rail-card .rc-est{font-size:11px;opacity:.75}
+#photo-frame{position:fixed;inset:7% 6%;z-index:31;pointer-events:none;display:none;color:#fff;text-shadow:0 1px 6px #000c;font-family:inherit}
+body.photo-mode #photo-frame.on{display:block}
+body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast){visibility:visible!important}
+#photo-frame i{position:absolute;width:38px;height:38px;border:0 solid #fffd}
+#photo-frame i:nth-child(1){left:0;top:0;border-width:3px 0 0 3px}#photo-frame i:nth-child(2){right:0;top:0;border-width:3px 3px 0 0}
+#photo-frame i:nth-child(3){left:0;bottom:0;border-width:0 0 3px 3px}#photo-frame i:nth-child(4){right:0;bottom:0;border-width:0 3px 3px 0}
+#photo-frame .pf-t{position:absolute;left:50%;top:10px;transform:translateX(-50%);font-size:15px;font-weight:800;letter-spacing:.04em;white-space:nowrap}
+#photo-frame .pf-h{position:absolute;left:50%;top:34px;transform:translateX(-50%);font-size:12px;opacity:.9;white-space:nowrap}
 @media (max-width:600px),(max-height:500px){#city-banner{top:9%;width:86vw}#city-banner .cb-name{font-size:30px}#city-banner .cb-list{font-size:11px;line-height:1.45}}`;
   D.head.appendChild(css);
   const el = Object.assign(D.createElement('div'), { id: 'city-banner' });
@@ -74,7 +84,44 @@ body.cb-on #toast{top:var(--cb-toast,calc(14% + 240px))!important}
     return t;
   }
   // 서울 안(updateHud 가 tick 을 안 부름)에서도 역 도장과 순간이동을 보려고 0.5초마다 위치를 봄(모듈을 받은 뒤부터). tick 과 겹쳐도 도장,카드는 한 번만
-  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); }, 500); iv.unref?.(); }
+  // 사진 명소(광역시 전망대, 언덕 위 공원): 가까이 오면 한 번 알려 주고, 사진 모드(F2, public/ui/menu.js 의 body.photo-mode)로 그 자리에서 보면 사진 도장 + 구도 틀.
+  // 틀은 화면 위에만 그려져 저장되는 PNG(캔버스만 찍음)에는 안 들어감. 도장은 같은 저장 객체의 .photo
+  const photo = createPhotoCore(PHOTO_DATA, toXZ, core.saved);
+  const frame = Object.assign(D.createElement('div'), { id: 'photo-frame' });
+  D.body.appendChild(frame);
+  let nearId = null, frameKey = '';
+  function checkPhoto(x, z) {
+    const pm = !!D.body?.classList?.contains?.('photo-mode'), s = photo.near(x, z), R = REWARD;
+    if (s && s.id !== nearId && !photo.saved[s.id] && !pm) toast?.(`📸 사진 명소 ${s.name}: F2 사진 모드로 둘러보면 사진 도장`);
+    nearId = s ? s.id : null;
+    const ev = photo.shoot(x, z, pm);
+    if (ev.stamped) {
+      const { got, n } = photo.progress();
+      toast?.(`📸 사진 도장: ${ev.stamped.name} (${got}/${n}) +${R.photo[0]} XP`);
+      if (ev.complete) setTimeout(() => toast?.(`🏆 사진 명소 ${n}곳 모두 찍음! +${R.photoAll[0]} XP, ${R.photoAll[1].toLocaleString()}원`), 2400);
+      try { reward?.(R.photo[0] + (ev.complete ? R.photoAll[0] : 0), R.photo[1] + (ev.complete ? R.photoAll[1] : 0)); } catch {}
+      save();
+    }
+    // 이름은 따로 감싸 영어 화면 번역이 맞게
+    const key = s ? s.id + (photo.saved[s.id] ? '1' : '0') : '';
+    if (key !== frameKey) {
+      frameKey = key;
+      if (s) frame.innerHTML = `<i></i><i></i><i></i><i></i><div class="pf-t">📸 <span>${CITY_NAME[s.city] || s.city}</span> <span>${s.name}</span></div><div class="pf-h">${photo.saved[s.id] ? `✅ 사진 도장 ${photo.progress().got}/${photo.progress().n}` : '사진 명소'}</div>`;
+    }
+    frame.classList[s && pm ? 'add' : 'remove']('on');
+    return ev;
+  }
+  const CITY_NAME = Object.fromEntries(core.cities.map(c => [c.id, c.name]));
+  // 퀘스트 창 '전국 도시' 탭의 사진 명소 카드 하나: 명소 목록, '다음 명소로'는 가장 가까운 미도장 명소로 순간이동
+  function photoCards(x, z) {
+    const { got, n } = photo.progress(), nx = photo.next(x, z);
+    return [{
+      got: got === n, title: `${got === n ? '🏆' : '📸'} 사진 명소 (${got}/${n})`,
+      desc: photo.spots.map(s => `${photo.saved[s.id] ? '✅' : '⬜'} <span>${CITY_NAME[s.city] || s.city}</span> <span>${s.name}</span>`).join(SEP) + '<br>명소에서 F2 사진 모드로 둘러보면 도장',
+      go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
+    }];
+  }
+  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -112,7 +159,7 @@ body.cb-on #toast{top:var(--cb-toast,calc(14% + 240px))!important}
 
   function tick(x, z) {
     lastX = x; lastZ = z;
-    checkRail(x, z);
+    checkRail(x, z); checkPhoto(x, z);
     const ev = core.step(x, z), c = core.current, R = REWARD;
     const nA = +ev.first, nS = ev.found.length, nC = +!!ev.complete, nF = ev.foodFound.length, nFC = +!!ev.foodComplete;
     const xp = nA * R.arrive[0] + nS * R.spot[0] + nC * R.complete[0] + nF * R.food[0] + nFC * R.foodComplete[0];
@@ -179,7 +226,7 @@ body.cb-on #toast{top:var(--cb-toast,calc(14% + 240px))!important}
   const railSummary = () => rail.progress();
 
   // HUD 장소 줄(main.js updateHud)용: 지금 도시의 가장 가까운 미발견, 서울 밖 tick 뒤 값
-  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
