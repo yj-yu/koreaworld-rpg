@@ -1,0 +1,13 @@
+{
+  "id": "gimhae-old-jinyeong-station",
+  "kind": "landmark",
+  "name": "Former Jinyeong Station, Gimhae (김해 구 진영역)",
+  "files": ["models/heroes/gimhae-old-jinyeong-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.72998, 35.303565],
+  "notes": "Original Blender exterior of the former station house at 145-1 Jinyeong-ro, now the Jinyeong Station Railway Museum (https://access.visitkorea.or.kr/ms/detail.do?cotId=a054d0ba-f053-44f3-8846-d1855e8592ae). The provisional WGS84 longitude/latitude locator and approximate 31.1 x 13.4 m mapped envelope come from OpenStreetMap contributors, ODbL (https://www.openstreetmap.org/way/891383896). The track-facing normal is provisionally about 004 degrees true from the mapped south edge and the former railway alignment. Model dimensions of 31.64 x 6.05 x 13.25 m in glTF axes, eave heights, canopy dimensions and joinery are estimates. The public Film Korea gallery shows the paired trackside gables, long canopy on Y-braced posts, and short plaza hood (https://www.filmkorea.or.kr/location/location_view.jsp?id=381687). Compared reimported Blender renders with both approaches and ray-checked ridge heights, canopy projections and the five open post assemblies. Meters, +Y up, Y=0 at grade, +Z toward the old tracks. Roof junctions, glass, and obscured end-wall details are simplified. Unplaced pending independent confirmation of the building origin, grade and bearing. See audit/regional-landmarks/gimhae-old-jinyeong-station.md."
+}
