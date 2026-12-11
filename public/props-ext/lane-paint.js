@@ -15,16 +15,24 @@ export function createLanePaint({ THREE }) {
     let h = 2166136261; for (const r of rs) for (let i = 0; i < r.length; i += 7) h = Math.imul(h ^ Math.round(r[i] * 10), 16777619);
     if (j.sig !== (h >>> 0).toString(36) + ':' + rs.length) { console.warn('[lane-paint] road-lanes.json is for other map roads, skipped'); return; }
     // 차로 값이 있는 지도 도로 선분만 100 m 칸에
-    grid = new Map();
+    // 선분은 한 Float32Array(5칸씩, 지도 도로 점은 정수 m라 값이 그대로)에, 칸에는 선분 시작 위치만 Int32Array로 (작은 배열 수십만 개 대신, 힙 약 2.5 MB 절약)
+    let ns = 0;
+    rs.forEach((r, k) => { if (Math.max(+j.v[k * 2], +j.v[k * 2 + 1])) ns += Math.max(0, (r.length - 4) >> 1); });
+    const SG = SEG = new Float32Array(ns * 5), g = new Map();
+    let o = 0;
     rs.forEach((r, k) => {
       const v = Math.max(+j.v[k * 2], +j.v[k * 2 + 1]); if (!v) return;
       for (let i = 2; i + 3 < r.length; i += 2) {
-        const s = [r[i], r[i + 1], r[i + 2], r[i + 3], v];
-        const x0 = Math.floor(Math.min(s[0], s[2]) / GC), x1 = Math.floor(Math.max(s[0], s[2]) / GC), z0 = Math.floor(Math.min(s[1], s[3]) / GC), z1 = Math.floor(Math.max(s[1], s[3]) / GC);
-        for (let gz = z0; gz <= z1; gz++) for (let gx = x0; gx <= x1; gx++) { const key = gx * 65536 + gz; let a = grid.get(key); if (!a) grid.set(key, a = []); a.push(s); }
+        SG[o] = r[i]; SG[o + 1] = r[i + 1]; SG[o + 2] = r[i + 2]; SG[o + 3] = r[i + 3]; SG[o + 4] = v;
+        const x0 = Math.floor(Math.min(r[i], r[i + 2]) / GC), x1 = Math.floor(Math.max(r[i], r[i + 2]) / GC), z0 = Math.floor(Math.min(r[i + 1], r[i + 3]) / GC), z1 = Math.floor(Math.max(r[i + 1], r[i + 3]) / GC);
+        for (let gz = z0; gz <= z1; gz++) for (let gx = x0; gx <= x1; gx++) { const key = gx * 65536 + gz; let a = g.get(key); if (!a) g.set(key, a = []); a.push(o); }
+        o += 5;
       }
     });
+    grid = new Map(); for (const [key, a] of g) grid.set(key, Int32Array.from(a));
   };
+  let SEG = null;
+  const NO = new Int32Array(0);
   const tick = setInterval(() => {
     if (J) prep();
     const G = globalThis.__game, st = G?.st, P = st?.mode === 'drive' && st.car?.pos || st?.pos, S = G?.streamer;
@@ -47,11 +55,11 @@ export function createLanePaint({ THREE }) {
     const mx = (ax + bx) / 2, mz = (az + bz) / 2, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz) || 1;
     let best = 0, bd = w / 2 + 8;
     const gx = Math.floor(mx / GC), gz = Math.floor(mz / GC);
-    for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) for (const s of grid.get((gx + ox) * 65536 + gz + oz) || []) {
-      const ex = s[2] - s[0], ez = s[3] - s[1], el = Math.hypot(ex, ez) || 1;
+    for (let oz = -1; oz <= 1; oz++) for (let ox = -1; ox <= 1; ox++) for (const q of grid.get((gx + ox) * 65536 + gz + oz) || NO) {
+      const S = SEG, s0 = S[q], s1 = S[q + 1], ex = S[q + 2] - s0, ez = S[q + 3] - s1, el = Math.hypot(ex, ez) || 1;
       if (Math.abs((dx * ex + dz * ez) / (l * el)) < 0.9) continue;
-      const t = Math.max(0, Math.min(1, ((mx - s[0]) * ex + (mz - s[1]) * ez) / (el * el))), d = Math.hypot(s[0] + ex * t - mx, s[1] + ez * t - mz);
-      if (d < bd) { bd = d; best = s[4]; }
+      const t = Math.max(0, Math.min(1, ((mx - s0) * ex + (mz - s1) * ez) / (el * el))), d = Math.hypot(s0 + ex * t - mx, s1 + ez * t - mz);
+      if (d < bd) { bd = d; best = S[q + 4]; }
     }
     return best;
   };
