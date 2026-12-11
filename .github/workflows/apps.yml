@@ -4,6 +4,7 @@ name: Store apps (Android, Mac, Windows)
 # 서명 비밀값이 없으면 서명 없이 빌드한다 (설치 시험용).
 on:
   push:
+    branches: ['**']
     paths: ['apps/**', '.github/workflows/apps.yml']
     tags: ['app-v*']
   workflow_dispatch:
