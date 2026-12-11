@@ -1,0 +1,13 @@
+{
+  "id": "gimpo-jangneung-jeongjagak",
+  "kind": "landmark",
+  "name": "Jangneung Ceremonial Hall, Gimpo (김포 장릉 정자각)",
+  "files": ["models/heroes/gimpo-jangneung-jeongjagak.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.711230, 37.612166],
+  "notes": "Original Blender geometry in meters with +Y up and the base at Y=0. The open approach faces local +Z. The provisional WGS84 center and approximately 176.5 degree true approach-facing bearing come from OpenStreetMap way 480156332 (https://www.openstreetmap.org/way/480156332). Its mapped main span is approximately 13.0 m. The Korea Heritage Service confirms the site (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1333102020000&ctptUid=13898859675438300820). The Academy of Korean Studies records the three-bay hall and two-bay ritual porch (https://encykorea.aks.ac.kr/Article/E0048428). Export bounds of 16.98 x 6.82 x 14.38 m include side stairs and are modeled dimensions. Heights, terrace extent, column sections and roof profiles are estimates. Two Blender views of the exported GLB verify the T-shaped roof silhouette and the hanging red porch gable with clear space below. Exact roof ornament, finish and stair carving are simplified. The asset is unplaced pending confirmation of the foundation center, grade and surveyed bearing. See audit/regional-landmarks/gimpo-jangneung-jeongjagak.md for photo references and verification."
+}
