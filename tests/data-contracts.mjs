@@ -62,6 +62,8 @@ const buildConsumers = {
   'social/seoul-social-cells.json': ['public/social/social-boot.js'],
   'npc/social.json': ['public/npc/npc-sim.js'],
   'npc/psyche.json': ['public/npc/psyche.js', 'public/whatif/whatif.js'],
+  // 깃든 하루 장면과 선택 (번들 밖 public/god/vignette.js, docs/STORY.md)
+  'god/vignettes.json': ['public/god/vignette.js'],
   'npc/korea-capacity.json': ['public/npc/npc-sim.js'],
   // 서울 밖 대도시 맥박: news.js가 korea.json pulses 목록으로 'data/news/pulse-' + id 를 읽는다
   'news/pulse-busan.json': ['scripts/bake-korea-pulses.mjs'],

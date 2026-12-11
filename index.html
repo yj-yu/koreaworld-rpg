@@ -605,6 +605,7 @@
           ['명소 투어 (가까운 6곳)', 'Shift+Z', 'KeyZ', 1, 1],
           ['방향 (카메라 기준)', 'WASD'], ['상승', 'Space'], ['하강', 'C'],
           ['가속 (1000km/h, 1200m 위 마하 3)', 'Shift 누르기'], ['낙하산 (걷다 공중에서)', 'P', 'KeyP'],
+          ['나로호 타고 우주로', 'Shift+L', 'KeyL', 1, 1],
         ]],
         world: ['탐험 / 시민', 'EXPLORATION', [
           ['전국 지도', 'M', 'KeyM', 1], ['장소 / URL 검색', '/', 'Slash', 1],
@@ -657,7 +658,11 @@
       let m = null; const load = () => (m ||= import(new URL('god/god.js', document.baseURI).href));
       const hit = id => { if (s.a[id] || !(window.__game && window.__game.st)) return; s.a[id] = Date.now(); sv(); load().then(g => g.wake(id)).catch(() => {}); };
       window.__god = { s, sv, hit };
-      const KM = { Slash: 'door', KeyM: 'door', KeyG: 'sky', KeyT: 'tod', KeyN: 'tod', KeyO: 'fix' }, SH = { KeyT: 'twin', KeyY: 'whatif', KeyI: 'gov', KeyU: 'social' };
+      // 깃든 하루(public/god/vignette.js): 시민으로 살아보기로 새로 깃들 때만 불러와 그 사람의 첫 장면을 띄운다
+      // 강림 연출(public/god/descend.js)을 먼저, 그다음 첫 장면
+      const gm = f => import(new URL('god/' + f, document.baseURI).href);
+      addEventListener('koop:act', e => { if (e.detail?.fx === 'possess') setTimeout(() => window.__game?.ensureNpc?.().then(n => { const c = n.life?.n; return c && gm('descend.js').then(m => m.play(window.__game, c.displayName)).catch(() => {}).then(() => n.life?.n === c && gm('vignette.js').then(m => m.start(c))); }).catch(() => {}), 1200); });
+      const KM = { Slash: 'door', KeyM: 'door', KeyG: 'sky', KeyT: 'tod', KeyN: 'tod', KeyO: 'fix' }, SH = { KeyT: 'twin', KeyY: 'whatif', KeyI: 'gov', KeyU: 'social', KeyL: 'space' };
       addEventListener('keydown', e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return; const id = (e.shiftKey ? SH : KM)[e.code]; if (id) hit(id); }, true);
       const CK = [['[data-sim="twin"]', 'twin'], ['[data-sim="whatif"]', 'whatif'], ['[data-sim="gov"],#mb-gov', 'gov'], ['[data-sim="social"],#mb-social', 'social'], ['#oss-btn', 'fix'], ['#mb-btn-fly', 'sky'], ['[data-a="door"]', 'door']];
       const ck = e => { const t = e.target; if (t && t.closest) for (const [q, id] of CK) if (t.closest(q)) return hit(id); };
@@ -679,6 +684,17 @@
       const K = [['bus', '🚌 마을버스 노선'], ['daycare', '👶 국공립 어린이집'], ['park', '🌳 동네 공원'], ['hall', '🏠 동네 사랑방'], ['clinic', '🩺 소아과 의원']];
       const app = { id: 'whatif', e: '⏳', l: '만약에', c: '#8b5cf6', render: ui => ui.card('⏳ 만약에 타임머신', ui.m('우리 동네에 시설 하나가 생기면 몇 년 뒤 거리와 이웃은 어떻게 달라질까요?')) + K.map(([k, l], i) => ui.btn(l, () => { ui.close?.(); go(k); }, i ? 'k' : 'g')).join('') + ui.note('가상 시뮬레이션입니다. 컴퓨터에서는 Shift+Y 로도 엽니다.') };
       (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    })();
+  </script>
+  <script>
+    // 우주(public/space, 번들 밖): 나로우주센터 3 km 안에 오거나 Shift+L, 폰 앱, 권능 칸을 누를 때까지 아무것도 받지 않는다.
+    (function () {
+      const NA = [34.4319, 127.5347]; let m = null;
+      const load = () => (m ||= import(new URL('space/space.js', document.baseURI).href).then(x => (x.init(window.__game), x)));
+      const go = window.__spaceGo = () => load().then(x => x.go()).catch(e => console.warn('[space]', e));
+      addEventListener('keydown', e => { if (e.code === 'KeyL' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat && !window.__loopHook) go(); } }, true);
+      const app = { id: 'space', e: '🚀', l: '우주', c: '#1e3a8a', render: ui => ui.card('🚀 나로호 타고 우주로', ui.m('전남 고흥 나로우주센터 발사대에서 나로호를 타고 올라가 태양계를 날아다닙니다. 행성 위치는 오늘 날짜에 맞췄습니다.')) + ui.btn('🚀 발사대로 가기', () => { ui.close?.(); go(); }, 'g') + ui.note('컴퓨터에서는 Shift+L 로도 갑니다.') };
+      (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); setInterval(() => { if (m) return; const O = G.manifest.origin, p = G.st.pos; if (Math.hypot(p.x - (NA[1] - O.lon) * O.kx, p.z + (NA[0] - O.lat) * O.kz) < 3000) load().catch(() => {}); }, 3000); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
     })();
   </script>
   <script>

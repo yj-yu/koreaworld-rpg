@@ -18,11 +18,15 @@ export function createFlightFx(THREE, scene) {
   const ring = add(new THREE.Points(rg, new THREE.PointsMaterial({ color: 0xe9edf1, size: 4, map: puffTex(THREE), transparent: true, opacity: 0, depthWrite: false })));
   const rU = new THREE.Vector3(), rV = new THREE.Vector3(), rC = new THREE.Vector3();
   const Y = new THREE.Vector3(0, 1, 0), dir = new THREE.Vector3();
-  // 야간 빛 궤적: 두 발 추진기 뒤로 이어지는 띠 2개(한 메시, 가산 합성). 기록 H점, 오래될수록 가늘고 어두워진다.
-  const H = 48, tp = new Float32Array(2 * H * 2 * 3), tc = new Float32Array(tp.length), hist = new Float32Array(2 * H * 3), idx = [];
+  // 야간 빛 궤적: 두 발 추진기 뒤로 이어지는 띠 2개(한 메시, 가산 합성). 띠는 늘 카메라를 향하고(옆에서 봐도 납작한 판이 아님),
+  // 가로로 가운데만 밝고 가장자리는 0으로 번지는 빛 무늬(map)라 테두리가 없다. 기록 H점, 끝으로 갈수록 가늘고 어둡게 사라진다.
+  const H = 48, tp = new Float32Array(2 * H * 2 * 3), tc = new Float32Array(tp.length), tu = new Float32Array(2 * H * 2 * 2), hist = new Float32Array(2 * H * 3), idx = [];
   for (let r = 0; r < 2; r++) for (let i = 0; i < H - 1; i++) { const a = (r * H + i) * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('color', new THREE.BufferAttribute(tc, 3)); tg.setIndex(idx);
-  const trail = add(new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
+  for (let i = 0; i < 2 * H; i++) tu[i * 4 + 2] = 1;
+  const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(tp, 3)); tg.setAttribute('color', new THREE.BufferAttribute(tc, 3)); tg.setAttribute('uv', new THREE.BufferAttribute(tu, 2)); tg.setIndex(idx);
+  const trail = add(new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ vertexColors: true, map: glowTex(THREE), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })));
+  const eye = new THREE.Vector3(); let sx0 = 1, sy0 = 0, sz0 = 0;
+  trail.onBeforeRender = (r, s, c) => eye.setFromMatrixPosition(c.matrixWorld);
   let tOn = 0, tFill = 0, ringUp = false;
   let next = 0, alive = 0, vap = 0, ringT = 9, shake = 0, boomCd = 0, ac = null;
 
@@ -96,10 +100,19 @@ export function createFlightFx(THREE, scene) {
         hist.copyWithin(3, 0, H * 3 - 3); hist.copyWithin(H * 3 + 3, H * 3, 2 * H * 3 - 3);
         for (let r = 0; r < 2; r++) { const o = r * H * 3, k = (r ? .32 : -.32) / sl; hist[o] = P.x - dir.x * 1.1 + sx * k; hist[o + 1] = P.y + .9 - dir.y * 1.1; hist[o + 2] = P.z - dir.z * 1.1 + sz * k; }
         tFill = Mn(H, tFill + 1);
+        const n = Mx(2, tFill);
         for (let r = 0; r < 2; r++) for (let i = 0; i < H; i++) {
-          const j = Mn(i, tFill - 1), h = (r * H + j) * 3, q = (r * H + i) * 6, f = (1 - i / H) * tOn, w = .3 * (1 - i / H) + .04;
-          tp[q] = tp[q + 3] = hist[h]; tp[q + 1] = hist[h + 1] + w; tp[q + 4] = hist[h + 1] - w; tp[q + 2] = tp[q + 5] = hist[h + 2];
-          tc[q] = tc[q + 3] = .55 * f; tc[q + 1] = tc[q + 4] = .8 * f; tc[q + 2] = tc[q + 5] = f;
+          // 접선(앞뒤 점)과 카메라 방향의 외적이 띠의 가로 방향. 거의 나란하면 직전 값을 쓴다.
+          const j = Mn(i, n - 1), o = r * H * 3, h = o + j * 3, a = o + Mx(0, j - 1) * 3, b = o + Mn(n - 1, j + 1) * 3;
+          const tx = hist[b] - hist[a], ty = hist[b + 1] - hist[a + 1], tz = hist[b + 2] - hist[a + 2];
+          const ex = eye.x - hist[h], ey = eye.y - hist[h + 1], ez = eye.z - hist[h + 2];
+          let qx = ty * ez - tz * ey, qy = tz * ex - tx * ez, qz = tx * ey - ty * ex; const ql = Mh(qx, qy, qz);
+          if (ql > 1e-4) { sx0 = qx / ql; sy0 = qy / ql; sz0 = qz / ql; }
+          const t = j / (n - 1), q = (r * H + i) * 6, f = .85 * tOn * Mn(1, i * .5) * (1 - t) ** 1.5, w = .42 * (1 - t) ** .6 + .05;
+          tp[q] = hist[h] + sx0 * w; tp[q + 1] = hist[h + 1] + sy0 * w; tp[q + 2] = hist[h + 2] + sz0 * w;
+          tp[q + 3] = hist[h] - sx0 * w; tp[q + 4] = hist[h + 1] - sy0 * w; tp[q + 5] = hist[h + 2] - sz0 * w;
+          // 머리는 흰빛에 가깝고 꼬리로 갈수록 푸른빛
+          tc[q] = tc[q + 3] = (.4 + .45 * (1 - t)) * f; tc[q + 1] = tc[q + 4] = (.65 + .25 * (1 - t)) * f; tc[q + 2] = tc[q + 5] = f;
         }
         tg.attributes.position.needsUpdate = tg.attributes.color.needsUpdate = true;
       }
@@ -111,6 +124,13 @@ export function createFlightFx(THREE, scene) {
     // 카메라 위치를 정한 뒤 호출: 소닉붐 직후 흔들림
     shakeCam(cam) { if (shake > 0) { const a = shake * shake * .9; cam.position.x += (Rn() - .5) * a; cam.position.y += (Rn() - .5) * a; cam.position.z += (Rn() - .5) * a; } },
   };
+}
+
+// 빛 띠 가로 무늬: 가운데 밝은 심지와 넓게 번지는 빛, 양 끝은 0(가산 합성이라 검정은 보이지 않음)
+function glowTex(THREE) {
+  const c = document.createElement('canvas'); c.width = 64; c.height = 1; const g = c.getContext('2d'), d = g.createImageData(64, 1);
+  for (let x = 0; x < 64; x++) { const u = (x + .5) / 32 - 1, v = Mn(1, Math.exp(-u * u * 60) * .8 + Math.exp(-u * u * 7) * .45) * (1 - u * u) * 255; d.data[x * 4] = d.data[x * 4 + 1] = d.data[x * 4 + 2] = v; d.data[x * 4 + 3] = 255; }
+  g.putImageData(d, 0, 0); return new THREE.CanvasTexture(c);
 }
 
 // 물방울 점: 부드러운 원형 점 텍스처(사각 점 방지)

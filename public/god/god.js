@@ -13,8 +13,9 @@ export const POWERS = [
   ['gov', '🏛️', '다스림', '구와 나라의 살림을 정책으로 움직인다', 'Shift+I 시정 국정', 'c:[data-sim="gov"]'],
   ['social', '🧭', '살핌', '도움이 늦게 닿는 사람을 찾아 살핀다', 'Shift+U 사회문제 실험실', 'c:[data-sim="social"]'],
   ['fix', '✏️', '세상 고치기', '잘못 지어진 곳을 고쳐 실제 지도에 보탠다', 'O 키로 오픈소스 참여', 'c:#oss-btn'],
+  ['space', '🚀', '하늘 너머', '나로호를 타고 땅을 떠나 태양계를 굽어본다', 'Shift+L, 나로우주센터 발사대', 'f:__spaceGo'],
 ];
-const RANK = ['깃든 자', '깃든 자', '깃든 자', '떠도는 신', '떠도는 신', '하늘의 신', '하늘의 신', '세상을 읽는 신', '세상을 읽는 신', '다 깨어난 신'];
+const RANK = ['깃든 자', '깃든 자', '깃든 자', '떠도는 신', '떠도는 신', '하늘의 신', '하늘의 신', '세상을 읽는 신', '세상을 읽는 신', '별을 건너는 신', '다 깨어난 신'];
 const CSS = `#god-wake{position:fixed;left:50%;top:max(190px,calc(env(safe-area-inset-top,0px) + 180px));transform:translate(-50%,-6px);z-index:46;pointer-events:none;
 min-width:240px;max-width:min(380px,90vw);padding:12px 16px;border-radius:16px;background:linear-gradient(160deg,#241c3af2,#0e131cf5);border:1px solid #fbbf2455;
 box-shadow:0 14px 40px #0008,0 0 28px #fbbf2422;color:#e5e7eb;font:500 12.5px/1.45 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
@@ -23,7 +24,7 @@ display:grid;grid-template-columns:auto 1fr;gap:1px 12px;align-items:center;opac
 #god-wake b{color:#fff;font-size:16px}#god-wake p{margin:0;color:#cbd5e1}body.photo-mode #god-wake{display:none}
 #ui-god{display:grid;gap:8px;padding:11px 12px;border-radius:12px;background:linear-gradient(150deg,#fbbf2412,#8b5cf612);border:1px solid #ffffff14}
 #ui-god .gd-hd{display:flex;justify-content:space-between;align-items:baseline}#ui-god .gd-hd b{color:#fde68a;font-size:13.5px}#ui-god .gd-hd small{color:#94a3b8;font-size:11px}
-#ui-god .gd-row{display:grid;grid-template-columns:repeat(9,1fr);gap:5px}
+#ui-god .gd-row{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
 #ui-god .gd-row button{all:unset;cursor:pointer;display:grid;place-items:center;aspect-ratio:1;border-radius:10px;font-size:19px;background:#ffffff0d;border:1px solid #ffffff12;transition:transform .12s,background .14s}
 #ui-god .gd-row button:hover{transform:translateY(-1px);background:#ffffff1f}#ui-god .gd-row button.off{filter:grayscale(1);opacity:.38}
 #ui-god .gd-row button.off:hover{opacity:.7}#ui-god .gd-next{font-size:11.5px;color:#cbd5e1;word-break:keep-all}#ui-god .gd-next b{color:#fff}
@@ -48,12 +49,12 @@ export function wake(id) {
   if (D.getElementById('ui-menu')?.classList.contains('open')) menu();
 }
 
-// 메뉴 홈의 권능 칸: 이름(깨운 수에 따라), 아홉 권능, 다음에 깨울 만한 권능 한 줄
+// 메뉴 홈의 권능 칸: 이름(깨운 수에 따라), 열 권능, 다음에 깨울 만한 권능 한 줄
 export function menu() {
   const box = D.getElementById('ui-god'); if (!box) return;
   style();
-  const a = g().s.a, n = count(), nx = POWERS.find(p => !a[p[0]]);
-  box.innerHTML = `<div class="gd-hd"><b>${RANK[n]}</b><small><span>깨어난 권능</span> ${n}/${POWERS.length}</small></div>`
+  const a = g().s.a, pc = Object.keys(g().s.t || {}).length, n = count(), nx = POWERS.find(p => !a[p[0]]);
+  box.innerHTML = `<div class="gd-hd"><b>${RANK[n]}</b><small><span>깨어난 권능</span> ${n}/${POWERS.length}${pc ? `, <span>깃들었던 사람</span> ${pc}` : ''}</small></div>`
     + `<div class="gd-row">${POWERS.map(p => `<button type="button" data-gp="${p[0]}" class="${a[p[0]] ? '' : 'off'}" title="${esc(p[2] + ', ' + (a[p[0]] ? p[3] : p[4]))}" aria-label="${esc(p[2])}">${p[1]}</button>`).join('')}</div>`
     + `<div class="gd-next">${nx ? `<span>다음 권능</span> <b>${nx[1]} ${esc(nx[2])}</b>, <span>${esc(nx[4])}</span>` : '<span>모든 권능이 깨어났습니다. 이제 이 세상을 조금 낫게 만들 차례입니다.</span>'}</div>`;
   if (box.dataset.on) return;
@@ -62,6 +63,7 @@ export function menu() {
     const b = e.target.closest('[data-gp]'); if (!b) return;
     const act = POWERS.find(p => p[0] === b.dataset.gp)[5], v = act.slice(2);
     if (act[0] === 'c') { D.querySelector(v)?.click(); return; }
+    if (act[0] === 'f') { dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape', key: 'Escape', bubbles: true })); dispatchEvent(new KeyboardEvent('keyup', { code: 'Escape', key: 'Escape', bubbles: true })); window[v]?.(); return; }
     // 키 권능: 메뉴를 닫고 그 키를 한 번 누른다
     for (const c of ['Escape', v]) for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code: c, key: c === 'Escape' ? 'Escape' : c.slice(3).toLowerCase(), bubbles: true }));
   });

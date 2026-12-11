@@ -175,6 +175,10 @@ previous output when off (tests prove it):
   address roads, Seoul OSM roads and tunnels and the Seoul subway, compressed into a 5 MB table. Median error
   against exact times 6 percent (the straight line model: 28 percent). Cost at 10M: 2.77 s to 3.12 s per game day.
 - Identity block in tiles: home, work and age band per agent, so every client tells the same story for one id.
+- Positions along roads (optional path block, `--paths`, off by default): transit records carry up to 24 waypoints
+  along roads, so people no longer cut through blocks and rivers. Routes are computed only for encoded tiles (coarse
+  route on a 2.7 MB node graph, street routes near the tile from the road chunks, cached); the client still does one
+  lerp. At 1M agents a 3 x 3 push costs 60 to 90 ms more and 18 to 90 bytes more per record.
 
 Server robustness: delivery goes through per client outboxes with a send timeout, so one slow client can no
 longer stall the simulation or the others (the cause of the disconnects seen earlier). One relay process serves

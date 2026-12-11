@@ -159,6 +159,8 @@ export function create(capBuf, o = {}) {
   // [NSIM] 서버 시민 g(id, 아키타입 = 역할 x 8 + 변형)의 k번째 대표 사람. 이름, 나이, 가구는 기존 person()과 같은 규칙으로 id에서 결정적.
   // 타일에 신원 블록이 있으면(서버가 아는 집, 일터 위치와 나이대) 집 동, 일터 동, 나이를 그것으로 정한다: 어느 클라이언트에서나 같은 사람이다.
   // 없으면(옛 정적 타일) 집 동은 지금 위치의 동으로 어림한다.
+  // 경로 블록이 있으면(서버 --paths) 위치 g.x, g.z는 도로 위 경유점을 따른 자리이고(청크 배정도 그 자리로), 이동 중인 사람의 sim에
+  // at(지금 자리)과 route(경유점 [x, z, 구간 비율, ...], 끝은 목적지)를 붙인다. 없으면 예전과 같다.
   // 서울 밖 위치는 가장 가까운 서울 동 대신 전국 시군구(public/data/gov/korea-gov.json 중심점, 플래그가 켜진 뒤 처음 필요할 때 한 번 받는다)로 부른다.
   // 받기 전에는 예전처럼 서울 동으로 어림한다(시험에서는 o.units). 시군구 장소는 { sido, gu: 시군구, name: '' }
   let nsU = o.units || null, nsUL = false; const nsMemo = new Map();
@@ -201,7 +203,7 @@ export function create(capBuf, o = {}) {
       persona: (known
         ? `${kid ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${hl || '이 동네'}에 사는 ${age}살입니다.` : `${name} 씨는 ${hl || '이 동네'}에 사는 ${age}세 ${job}입니다.`}${away && !talk ? ` ${nm(wd)}${kid ? ' 학교에 다닙니다.' : '에서 일합니다.'}` : ''}`
         : `${kid ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${age}살입니다.` : `${name} 씨는 ${age}세 ${job}입니다.`}${talk ? '' : ` 지금 ${hl || '이 동네'} 근처에 나와 있습니다.`}`) + talk,
-      plan, rel: [], sim: { agent: g.id, replica: k, role: ro, home: hl, work: known ? wl : '', nsim: true, estimated: true, ...(ans ? { server: ans } : {}) },
+      plan, rel: [], sim: { agent: g.id, replica: k, role: ro, home: hl, work: known ? wl : '', nsim: true, estimated: true, ...(ans ? { server: ans } : {}), ...(g.path ? { at: [g.x, g.z], route: g.path } : {}) },
       anchors: { ...(v.anchors || {}), home: { lat: la, lon: lo, label: `${hl} ${known ? '집' : '동네'}` }, work: { lat: wla, lon: wlo, label: away ? `${nm(wd)} ${kid ? '학교' : '일터'}` : `${hl} 동네` } },
     });
     const u = ((r >>> 8) % 1e4) / 1e4; let grp = 4; for (let j = 0, acc = 0; j < 5; j++) if ((acc += ROLE_GROUP[ro][j]) > u) { grp = j; break; }

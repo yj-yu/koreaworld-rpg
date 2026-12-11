@@ -35,6 +35,8 @@ export async function run(G, bs, toast) {
   st.camYaw = Math.atan2(ax - st.pos.x, az - st.pos.z) - Math.PI; // 갈 곳 쪽을 보게
   const hh = `${Math.floor(bs.h)}:${String(Math.floor((bs.h % 1) * 60)).padStart(2, '0')}`;
 
+  // 강림 연출 (public/god/descend.js): 하늘에서 빛이 내려와 이 사람에게 깃든 뒤에 소개 카드를 띄운다
+  await import(new URL('god/descend.js', D.baseURI).href).then(m => m.play(G, n.displayName)).catch(() => {});
   const s = D.createElement('style'); s.textContent = CSS; D.head.appendChild(s);
   const el = D.createElement('div'); el.id = 'koop-me'; el.setAttribute('role', 'dialog');
   // 처음 한 번만 프롤로그 (docs/STORY.md): 당신은 바깥에서 온 신이고, 시민에게 깃들어야 세상을 만질 수 있다
@@ -54,7 +56,7 @@ export async function run(G, bs, toast) {
   const close = keep => {
     if (!open) return; open = false; el.classList.remove('on'); setTimeout(() => { el.remove(); s.remove(); }, 300);
     removeEventListener('keydown', kd, true);
-    if (!keep) void npc.liveAs(void 0); else toast?.('💡 일과 안내는 화면 아래에, 자동 생활 버튼은 이 사람의 하루를 따라 움직입니다');
+    if (!keep) void npc.liveAs(void 0); else { toast?.('💡 일과 안내는 화면 아래에, 자동 생활 버튼은 이 사람의 하루를 따라 움직입니다'); setTimeout(() => import(new URL('god/vignette.js', D.baseURI).href).then(m => m.start(n, bs.h)).catch(() => {}), 2500); } // 깃든 하루 첫 장면
     if (!matchMedia('(pointer: coarse)').matches) G.renderer?.domElement?.requestPointerLock?.()?.catch?.(() => {});
   };
   const kd = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(e.key === 'Enter'); } };
