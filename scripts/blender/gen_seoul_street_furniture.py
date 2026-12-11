@@ -26,6 +26,7 @@ Usage:
   Append `-- --illustrative-fence-eased-upper-rail` to export the unplaced upper-rail study.
   Append `-- --illustrative-fence-powder-coat` to export the unplaced coated-frame study.
   Append `-- --illustrative-fence-satin-handrail` to export the coated frame with separate stainless trim.
+  Append `-- --illustrative-fence-low-profile-trim` to export the inset stainless trim study.
   Append `-- --illustrative-fence-rounded-bollard-caps` to export the unplaced rounded-cap variant.
   Append `-- --illustrative-fence-rounded-base-collars` to export the unplaced base-collar variant.
   Append `-- --illustrative-fence-flush-bands` to export the unplaced fitted-band variant.
@@ -370,10 +371,11 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
                              rounded_bollard_caps=False, flush_bands=False,
                              satin_top_strip=False, chamfered_plates=False,
                              eased_upper_rail=False, powder_coat=False, satin_handrail=False,
-                             twin_bands=False, mid_rail_welds=False, rounded_base_collars=False):
+                             twin_bands=False, mid_rail_welds=False, rounded_base_collars=False,
+                             low_profile_trim=False):
     clear_scene()
     bm, cmap = bmesh.new(), {}
-    satin_handrail = satin_handrail or mid_rail_welds
+    satin_handrail = satin_handrail or mid_rail_welds or low_profile_trim
     powder_coat = powder_coat or satin_handrail
     eased_upper_rail = eased_upper_rail or powder_coat
     chamfered_plates = chamfered_plates or eased_upper_rail
@@ -420,7 +422,11 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
         bmesh.ops.bevel(upper_rail, geom=list(upper_rail.edges), offset=0.0025,
                        segments=1, affect='EDGES')
     add_part(bm, cmap, upper_rail, ANTHRACITE)
-    top_strip = make_box(2.06, 0.056, 0.016, (0.0, 0.0, 0.922), drop_bottom=not eased_top_strip)
+    if low_profile_trim:
+        # Pull the cap inside the tube outline and keep its underside seated.
+        top_strip = make_box(2.02, 0.038, 0.010, (0.0, 0.0, 0.919))
+    else:
+        top_strip = make_box(2.06, 0.056, 0.016, (0.0, 0.0, 0.922), drop_bottom=not eased_top_strip)
     if eased_top_strip:
         bmesh.ops.bevel(
             top_strip, geom=list(top_strip.edges), offset=0.003,
@@ -492,6 +498,8 @@ def build_seoul_bollard_fence(*, differentiated_finishes=False, eased_top_strip=
             filename = "seoul-bollard-fence-illustrative-rounded-base-collars.glb"
         elif mid_rail_welds:
             filename = "seoul-bollard-fence-illustrative-mid-rail-welds.glb"
+        elif low_profile_trim:
+            filename = "seoul-bollard-fence-illustrative-low-profile-trim.glb"
         elif satin_handrail:
             filename = "seoul-bollard-fence-illustrative-satin-handrail.glb"
         elif powder_coat:
@@ -854,6 +862,9 @@ def build_ddareungi_station():
 
 
 def main():
+    if "--illustrative-fence-low-profile-trim" in sys.argv:
+        build_seoul_bollard_fence(low_profile_trim=True)
+        return
     if "--illustrative-fence-rounded-base-collars" in sys.argv:
         build_seoul_bollard_fence(rounded_base_collars=True)
         return
