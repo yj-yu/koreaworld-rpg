@@ -55,3 +55,77 @@ export function createRegionalCap(fetchBuf, onCells) {
   };
 }
 
+// [BLDG-B] Regional bus riders: citizens board a dwelling regional bus by the front door and others step off by the rear door.
+// There is no Seoul boarding code to reuse: Seoul stops only have a standing queue (npc-places.js 'bq:', which also stands at the
+// regional shelters, so boarders come from it first). This reuses the npc.js target walk
+// (a.st with h: the citizen hides on arrival, a.ab) that taxis and doorways use. Per stop call (one bus dwelling at a stop within
+// 160 m of the player, where the citizens are):
+//  board: waiting citizens within 14 m of the front door (the stop queue first), about 7 in 10 of them (the rest wait for another
+//         line), up to 6; one that has not reached the door when it closes stays at the stop.
+//  alight: 0 to 3 riders (hashed per call), one every 1.4 s from 1 s after the doors open, out of the rear door onto the pavement and
+//         2.2 m in, then 25 m along it; at the end of that walk (or after 40 s) they are hidden again.
+// Riders are citizens borrowed from the npc crowd: ones that boarded earlier, else crowd walkers out of view. Every borrowed citizen
+// gets its own place and walk back (queue refills, crowds do not drain) once it is out of view and 30 s have passed, or at once when the
+// npc manager drops it. Estimated behaviour (no ridership data).
+const RIDE_R = 14, RIDE_MAX = 6, RIDE_OUT = 0.7, RIDE_NEAR = 160;
+export function createBusRiders() {
+  const calls = new Map(), pool = [], walkers = [];
+  const stats = { calls: 0, board: 0, alight: 0, perCall: [] };
+  const save = a => { a._rb ||= { x: a.x, z: a.z, y: a.y, pts: a.pts, vi: a.vi, d: a.d, wt: a.wt, yaw: a.yaw, ab: a.ab | 0 }; };
+  const restore = a => { const r = a._rb; if (!r) return; Object.assign(a, { x: r.x, z: r.z, y: r.y, pts: r.pts, vi: r.vi, d: r.d, wt: r.wt, yaw: r.yaw, ab: r.ab, st: 0, _tv: -1 }); a._rb = null; a._rd = 0; };
+  function frame(dt, now, agents, crowd, ctx) {
+    const live = new Set(crowd || []);
+    // a borrowed citizen the npc manager dropped gets its own state back now (it is not drawn; if it comes back it is as it was)
+    for (const L of [pool, walkers]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restore(L[i].a); L.splice(i, 1); }
+    for (const ag of agents) {
+      const m = ag.motion, dw = ag.isBus && ag.active && ag.edge?.kr && m[2] > 0 && ag._dw > 0 && (calls.has(ag) || Math.hypot(m[4] - ctx.px, m[6] - ctx.pz) < RIDE_NEAR);
+      let c = calls.get(ag);
+      if (dw && !c) {
+        const fx = m[7], fz = m[8], rx = -fz, rz = fx, fo = ag.len * 0.36, ro = -ag.len * 0.04, out = 1.25 + RIDE_OUT, h = (Math.imul((ag.slot | 0) + 1, 0x9e3779b1) ^ Math.imul((ag.edge.id | 0) + stats.calls * 131 + 7, 0x85ebca6b)) >>> 0;
+        const door = [m[4] + fx * fo + rx * out, m[6] + fz * fo + rz * out], rear = [m[4] + fx * ro + rx * (1.25 + 0.3), m[6] + fz * ro + rz * (1.25 + 0.3)];
+        c = { t0: now, board: [], alight: [], nb: 0, na: 0, near: 0, q: 0, qd: -1 };
+        // boarders: idle citizens near the front door, queue first, then nearest
+        const near = (crowd || []).filter(a => !a.ab && !a.st && !(a.wt > 99 && a.activity !== 'commute_transit') && !a._rd && Math.hypot(a.x - door[0], a.z - door[1]) < RIDE_R)
+          .sort((a, b) => (b.activity === 'commute_transit') - (a.activity === 'commute_transit') || Math.hypot(a.x - door[0], a.z - door[1]) - Math.hypot(b.x - door[0], b.z - door[1]));
+        c.near = near.length; c.q = near.filter(a => a.activity === 'commute_transit').length;
+        for (const q of crowd || []) if (q.activity === 'commute_transit' && !q._rd) { const d = Math.hypot(q.x - door[0], q.z - door[1]); if (c.qd < 0 || d < c.qd) c.qd = Math.round(d); }
+        for (const a of near) {
+          if (c.board.length >= RIDE_MAX) break;
+          if (((h >>> 3) + Math.imul(a.hs0 | 0, 7)) % 10 >= 7) continue;
+          save(a); a._rd = 1; a.st = { x: door[0], z: door[1], y: a.y, yaw: Math.atan2(-rx, -rz), s: 1, h: 1 }; a.wt = 20; c.board.push(a);
+        }
+        // alighters: 0 to 3, staggered; from earlier boarders, else crowd walkers out of view
+        const na = (h >>> 11) % 4;
+        for (let k = 0; k < na; k++) {
+          let a = pool.shift()?.a;
+          if (!a) a = (crowd || []).find(q => !q.ab && !q.st && !q._rd && !(q.wt > 0) && q.activity !== 'commute_transit' && ctx.unseen(q.x, q.z));
+          if (!a) break;
+          save(a); a._rd = 2; a.ab = 1; a.st = 0;
+          const sd = (h >>> 19) & 1 ? 1 : -1, p1 = [rear[0] + rx * 2.2, rear[1] + rz * 2.2], p2 = [p1[0] + fx * 25 * sd, p1[1] + fz * 25 * sd];
+          c.alight.push({ a, at: now + 1 + 1.4 * k, pts: [rear[0], rear[1], p1[0], p1[1], p2[0], p2[1]] });
+        }
+        calls.set(ag, c); stats.calls++;
+      }
+      if (!c) continue;
+      // the rear door: riders appear one by one and walk off
+      for (const r of c.alight) if (!r.on && now >= r.at && live.has(r.a)) {
+        const a = r.a; r.on = true; c.na++; stats.alight++;
+        Object.assign(a, { x: r.pts[0], z: r.pts[1], y: null, pts: r.pts, vi: 0, d: 1, _tv: -1, ab: 0, st: 0, wt: 0, yaw: Math.atan2(r.pts[2] - r.pts[0], r.pts[3] - r.pts[1]) });
+        walkers.push({ a, t: now, end: [r.pts[4], r.pts[5]] });
+      }
+      for (const a of c.board) if (a._rd === 1 && a.ab) { a._rd = 3; c.nb++; stats.board++; pool.push({ a, t: now }); }
+      if (!dw) {
+        // doors closed: anyone still walking to the door stays at the stop; riders not yet out stay aboard (hidden, back to the pool)
+        for (const a of c.board) if (a._rd === 1) { a.st = 0; a.wt = a._rb ? a._rb.wt : 0; a._rb = null; a._rd = 0; }
+        for (const r of c.alight) if (!r.on) pool.push({ a: r.a, t: now });
+        stats.perCall.push([c.nb, c.na, c.near, c.q, c.qd]); if (stats.perCall.length > 200) stats.perCall.shift();
+        calls.delete(ag);
+      }
+    }
+    // walkers: hidden again at the end of their walk or after 40 s, then wait in the pool
+    for (let i = walkers.length - 1; i >= 0; i--) { const w = walkers[i], a = w.a; if (Math.hypot(a.x - w.end[0], a.z - w.end[1]) < 0.8 || now - w.t > 40) { a.ab = 1; a._rd = 3; walkers.splice(i, 1); pool.push({ a, t: now }); } }
+    // the pool gives citizens back to their own place once that is out of view and 30 s have passed
+    for (let i = pool.length - 1; i >= 0; i--) { const p = pool[i], r = p.a._rb; if (now - p.t > 30 && (!r || ctx.unseen(r.x, r.z))) { restore(p.a); pool.splice(i, 1); } }
+  }
+  return { frame, stats, get pool() { return pool.length; }, get walking() { return walkers.length; } };
+}

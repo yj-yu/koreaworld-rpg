@@ -296,19 +296,63 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   let nStalls = null;
   function dropNight() {
     if (!nStalls) return;
-    G?.scene?.remove?.(nStalls.group);
-    for (const o of nStalls.group.children) { o.geometry?.dispose?.(); o.material?.dispose?.(); o.dispose?.(); }
+    for (const g of [nStalls.group, nStalls.glow]) {
+      if (!g) continue;
+      G?.scene?.remove?.(g);
+      for (const o of g.children) { o.geometry?.dispose?.(); o.material?.map?.dispose?.(); o.material?.dispose?.(); o.dispose?.(); }
+    }
     nStalls = null;
+  }
+  // 불빛 묶음(따로 그룹 'journey-night-market-glow', 그리기 4번): 차양 아랫면(따뜻한 빛 판), 바닥 빛 웅덩이(가산 혼합 둥근 판),
+  // 차양 앞 처진 전구 줄(점: 화면 픽셀 크기라 멀리서도 보임)과 전선(선). 실제 광원은 안 늘림. 텍스처는 캔버스 없이 DataTexture 로 만듦
+  const NIGHT_BULB = 7;
+  function buildNightGlow(T, spots) {
+    const n = spots.length, glow = new T.Group(), dm = new T.Object3D();
+    glow.name = 'journey-night-market-glow';
+    const R = 32, px = new Uint8Array(R * R * 4);
+    for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) {
+      const d = Math.min(1, Math.hypot(i + .5 - R / 2, j + .5 - R / 2) / (R / 2)), a = Math.round(255 * (1 - d) ** 2), q = (j * R + i) * 4;
+      px[q] = px[q + 1] = px[q + 2] = 255; px[q + 3] = a;
+    }
+    const tex = new T.DataTexture(px, R, R, T.RGBAFormat); tex.needsUpdate = true;
+    const under = new T.InstancedMesh(new T.PlaneGeometry(2.7, 2.1), new T.MeshBasicMaterial({ color: 0xffc77a, side: T.DoubleSide, toneMapped: false }), n);
+    const pool = new T.InstancedMesh(new T.PlaneGeometry(5, 4), new T.MeshBasicMaterial({ map: tex, color: 0xffa648, transparent: true, opacity: .7, blending: T.AdditiveBlending, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), n);
+    under.name = 'canopy-underside'; pool.name = 'light-pool';
+    const bulbPos = [], bulbCol = [], wire = [], cw = new T.Color(0xfff1c8), ca = new T.Color(0xffb04a);
+    spots.forEach(([x, z, yaw], i) => {
+      const y = G.heightAt?.(x, z) ?? 0, c = Math.cos(yaw), sn = Math.sin(yaw), w = (ox, oy, oz) => [x + ox * c + oz * sn, y + oy, z - ox * sn + oz * c];
+      // 판을 눕히고(X -90°) 노점 방향으로 돌림(Y yaw)
+      dm.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ');
+      dm.position.set(...w(0, 2.28, 0)); dm.updateMatrix(); under.setMatrixAt(i, dm.matrix);
+      dm.position.set(...w(0, .06, .3)); dm.updateMatrix(); pool.setMatrixAt(i, dm.matrix);
+      // 차양 앞 끝(z +1.15) 아래로 처진 전구 줄
+      let prev = null;
+      for (let k = 0; k < NIGHT_BULB; k++) {
+        const t = k / (NIGHT_BULB - 1), p = w(-1.4 + 2.8 * t, 2.22 - .28 * 4 * t * (1 - t), 1.15);
+        bulbPos.push(...p); const cc = k % 2 ? ca : cw; bulbCol.push(cc.r, cc.g, cc.b);
+        if (prev) wire.push(...prev, ...p);
+        prev = p;
+      }
+    });
+    for (const im of [under, pool]) { im.frustumCulled = false; im.instanceMatrix.needsUpdate = true; glow.add(im); }
+    const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute(bulbPos, 3)); bg.setAttribute('color', new T.Float32BufferAttribute(bulbCol, 3));
+    const bulbs = new T.Points(bg, new T.PointsMaterial({ size: 5, sizeAttenuation: false, vertexColors: true, toneMapped: false }));
+    const wg = new T.BufferGeometry(); wg.setAttribute('position', new T.Float32BufferAttribute(wire, 3));
+    const line = new T.LineSegments(wg, new T.LineBasicMaterial({ color: 0x2b2118 }));
+    bulbs.name = 'string-bulbs'; line.name = 'string-wire'; bulbs.frustumCulled = line.frustumCulled = false;
+    glow.add(bulbs, line);
+    return glow;
   }
   function buildNight(m, road) {
     const T = G.THREE, spots = market.layoutFit(road), n = spots.length, grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
     grp.name = 'journey-night-market';
     const mk = (geo, mat, count) => { const im = new T.InstancedMesh(geo, mat, count); im.frustumCulled = false; grp.add(im); return im; };
-    const roof = mk(new T.BoxGeometry(2.8, .12, 2.2), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .8, emissive: 0x2a1406, emissiveIntensity: 1 }), n);
+    // 밤에 읽히게(화면 노출 .56, ACES): 차양은 빛을 받지 않는 재질(속에서 등이 비춘 천처럼 제 색), 빛 나는 것은 toneMapped false
+    const roof = mk(new T.BoxGeometry(2.8, .12, 2.2), new T.MeshBasicMaterial({ color: 0xd9d9d9, toneMapped: false }), n);
     const table = mk(new T.BoxGeometry(2.4, .8, 1.2), new T.MeshStandardMaterial({ color: 0x6b4f36, roughness: .85 }), n);
     const pole = mk(new T.BoxGeometry(.08, 2.3, .08), new T.MeshStandardMaterial({ color: 0x4b5563, roughness: .8 }), n * 2);
     // 천막 아래 노란 등 하나씩(스스로 빛나는 재질, 실제 광원은 안 늘림)
-    const lamp = mk(new T.BoxGeometry(.32, .32, .32), new T.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffb347, emissiveIntensity: 2.2, roughness: .4 }), n);
+    const lamp = mk(new T.BoxGeometry(.32, .32, .32), new T.MeshStandardMaterial({ color: 0xffd27a, emissive: 0xffc46b, emissiveIntensity: 3, roughness: .4, toneMapped: false }), n);
     const ROOF = [0xc0392b, 0xe67e22, 0xf1c40f, 0x8e44ad, 0x16a085];
     spots.forEach(([x, z, yaw], i) => {
       const y = G.heightAt?.(x, z) ?? 0, c = Math.cos(yaw), sn = Math.sin(yaw);
@@ -320,7 +364,9 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
     for (const im of [roof, table, pole, lamp]) im.instanceMatrix.needsUpdate = true;
     if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
     G.scene.add(grp);
-    nStalls = { m, group: grp, n, road: { x: road.x, z: road.z, w: road.w }, at: spots.map(([x, z]) => [x, z]) };
+    const glow = buildNightGlow(T, spots);
+    G.scene.add(glow);
+    nStalls = { m, group: grp, glow, n, road: { x: road.x, z: road.z, w: road.w }, at: spots.map(([x, z]) => [x, z]) };
   }
   function checkNight(x, z, now = Date.now()) {
     const m = night.nearOpen(x, z, now, NM_TOAST_R), K = kstDay(now);

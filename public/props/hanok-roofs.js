@@ -10,13 +10,13 @@
 // 지붕(날개마다): 긴 축 반길이 A = A′ + 처마, 반폭 B = B′ + 처마(처마 0.6m, 처마 모서리가 다른 건물에 들면 0.15m), 높이 Hr = clamp(0.62 B′, 1.2, 3.2), 밑면 y = 옥상 + 0.02
 //   단위 지오메트리(x ±1 긴 축, z ±1, y 0~1): 앞뒤 사다리꼴 면 + 양 끝 삼각 면, 경사 오목 y = v^1.45, 처마 모서리 들림 0.14, e³, (1 − v)²(e = 모서리 쪽 0~1),
 //   용마루 반길이 ρ = 1 − B/A: 기본 꼴 ρ = 1에 morph 0(ρ = 0 사각뿔, 상대값) 영향 = B/A. 색 = 먹기와(팔레트 8, 처마 쪽 어둡게) × 집마다 ±6%
-//   용마루: 길이 2(A − B) + 0.5, 0.22 × 0.3m 회백 상자(지붕 꼭대기)
-// 메시 2개(DC +2): 0 지붕(양면 Lambert, morph), 1 용마루 상자. 충돌체 없음(옥상 착지는 평지붕 그대로)
+//   용마루: 길이 2(A − B) + 0.5, 0.3 × 0.34m 먹색 기와 단(가운데 = 지붕 꼭대기 + 0.05). 전엔 회백 0.22 × 0.3m라 멀리서 흰 줄로 보였음(shots-1211-m 2)
+// 메시 2개(DC +2): 0 지붕(양면 Lambert, morph), 1 용마루 상자. 이 모듈 지붕 대상 중 워커 물탱크가 있는 집은 평지붕 그대로. 충돌체 없음(옥상 착지는 평지붕 그대로)
 export function make(L) {
   const { THREE, createStreetProps, pip, ring, run, isBldg, warm } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, abs: Mabs, round: Mround, PI } = Math;
   const lin = c => c.map(v => v ** 2.2);
-  const GIWA = [0.196, 0.212, 0.235], MORTAR = lin([0.78, 0.77, 0.74]);
+  const GIWA = [0.196, 0.212, 0.235], RIDGE = lin(GIWA.map(v => v * 0.78));
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   // cfg.hanok [[lat, lon, r]] → [[x, z, r²]]
   const circlesOf = o => {
@@ -71,10 +71,12 @@ export function make(L) {
   function* placeSteps({ coll: list, H, hk }) {
     const out = [], B = list.filter(b => isBldg(b) && b.pts?.length >= 6);
     const inOther = (x, z, me) => B.some(o => o !== me && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && pip(x, z, o.pts));
+    // 워커가 평지붕에 그린 물탱크(충돌체 tank, bx,bz = 건물 x0,z0; 높이 0.8~1.2m)는 지울 수 없어 곡선 지붕을 뚫고 흰 상자로 보임(shots-1211-m 2): 그 집은 평지붕 그대로
+    const tanks = new Set(list.filter(o => o.tank).map(o => o.bx + ',' + o.bz));
     let k = 0;
     for (const b of list) {
       const hh = isHanokHouse(b, hk, H);
-      if (!hh) continue;
+      if (!hh || tanks.has(b.x0 + ',' + b.z0)) continue;
       if (++k % 8 === 0) yield;
       const P = b.pts, n = P.length >> 1;
       let bl = 0, ux = 1, uz = 0;
@@ -88,7 +90,7 @@ export function make(L) {
         for (const [sa, sb] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) if (inOther(cx + ex * (Ap + 0.6) * sa + fx * (Bp + 0.6) * sb, cz + ez * (Ap + 0.6) * sa + fz * (Bp + 0.6) * sb, b)) { ov = 0.15; break; }
         const A = Ap + ov, Bw = Bp + ov, Hr = Mmin(3.2, Mmax(1.2, 0.62 * Bp)), y = b.top + 0.02, yaw = Matan2(-ez, ex);
         out.push({ t: 0, x: cx, y, z: cz, yaw, s: [A, Hr, Bw], m: Bw / A, col });
-        out.push({ t: 1, x: cx, y: y + Hr + 0.05, z: cz, yaw, s: [2 * (A - Bw) + 0.5, 0.22, 0.3], col: MORTAR });
+        out.push({ t: 1, x: cx, y: y + Hr + 0.05, z: cz, yaw, s: [2 * (A - Bw) + 0.5, 0.3, 0.34], col: RIDGE });
       }
     }
     return out;
