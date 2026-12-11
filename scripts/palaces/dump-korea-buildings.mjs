@@ -41,7 +41,7 @@ for (let tx = Math.floor(x0 / CS); tx <= Math.floor(x1 / CS); tx++) for (let tz 
     let cx = 0, cz = 0;
     for (let k = 0; k < P.length; k += 2) { cx += P[k]; cz += P[k + 1]; }
     cx /= P.length / 2; cz /= P.length / 2;
-    if (cx >= x0 && cx <= x1 && cz >= z0 && cz <= z1) out.push({ c: `kr:${tx},${tz}`, i, h: Math.round(h * 10) / 10, k: kd, pts: P });
+    if (cx >= x0 && cx <= x1 && cz >= z0 && cz <= z1) out.push({ c: `kr:${tx},${tz}`, i, h: Math.round(h * 10) / 10, k: kd, ri: hd >>> 8 & 15, pts: P });
   }
 }
 process.stdout.write(JSON.stringify(out));
