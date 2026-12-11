@@ -6,6 +6,56 @@
 // 서울 밖 전국은 16 km 타일(public/korea/rw_*.json)을 필요할 때 받고, 높이는 지형에서 그때 구한다.
 // 메시 3개(그리기 3번). 플레이어 1.5 km 안만, 250 m 움직이면 다시 만든다(생성기로 프레임마다 3 ms씩 나눠 만들고 다 되면 바꿈).
 // 서울 데이터도 4 km 타일(public/rail/s_*.json)로 근처만 받는다. 땅 높이가 늦게 오면(지형 타일) 2초마다 확인해 다시 만든다.
+import { RAIL_STATIONS } from './rail-corridors.js';
+// [BLDG-A] 역 구간 선로 잇기(추정): rw 타일의 지방 일반 선로가 역 안에서 끊긴 곳(동대구: 역 양쪽 160~300 m에서 모든 조각이 끝나 약 380 m 빔, 덮인 역 구간이 OSM
+// 가공에서 빠진 것으로 보임)을 잇는다. 다른 조각과 끝점을 나누지 않는 끝(자유 끝) 두 개가 100~450 m 떨어져 있고, 두 끝의 바깥 방향이 서로 마주 보며(각 끝 방향과
+// 두 끝을 잇는 방향 사이 14도 안, 두 방향 차이 10도 안) 그 가운데가 regional_rail 역 600 m 안이면, 두 끝 방향을 접선으로 한 부드러운 곡선(3차 에르미트, 10 m 간격)을
+// 지상 선로 조각으로 더한다. 곡선 안쪽이 기존 선로에서 3.5 m 넘게 떨어진 빈 곳일 때만, 가까운 짝부터, 끝마다 한 번, 이미 놓은 잇기와 엇갈리지 않게. 놓은 조각은 est 표시(실측 아님), 그려지고 열차 run도 이 조각으로 이어진다.
+export function bridgeStationGaps(pieces, stations = RAIL_STATIONS) {
+  const key = q => Math.round(q[0] * 10) + ',' + Math.round(q[1] * 10), cnt = new Map(), ends = [];
+  for (const [cls, p] of pieces) if (cls === 0 && p.kr && p.length > 1) for (const e of [0, 1]) { const k = key(e ? p[p.length - 1] : p[0]); cnt.set(k, (cnt.get(k) || 0) + 1); }
+  for (const [cls, p] of pieces) if (cls === 0 && p.kr && p.length > 1) for (const e of [0, 1]) {
+    const a = e ? p[p.length - 1] : p[0], b = e ? p[p.length - 2] : p[1], l = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1;
+    if (cnt.get(key(a)) === 1 && a[3] == 0) ends.push({ p, a, tx: (a[0] - b[0]) / l, tz: (a[1] - b[1]) / l });
+  }
+  const C14 = Math.cos(14 * Math.PI / 180), C10 = Math.cos(10 * Math.PI / 180), cand = [];
+  for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
+    const A = ends[i], B = ends[j]; if (A.p === B.p) continue;
+    const dx = B.a[0] - A.a[0], dz = B.a[1] - A.a[1], g = Math.hypot(dx, dz); if (g < 100 || g > 450) continue;
+    const ca = (A.tx * dx + A.tz * dz) / g, cb = -(B.tx * dx + B.tz * dz) / g, cab = -(A.tx * B.tx + A.tz * B.tz);
+    if (ca < C14 || cb < C14 || cab < C10) continue;
+    const mx = (A.a[0] + B.a[0]) / 2, mz = (A.a[1] + B.a[1]) / 2;
+    if (!stations.some(st => Math.hypot(st[0] - mx, st[1] - mz) < 600)) continue;
+    cand.push({ A, B, g, cost: g * (1 + 4 * (2 - ca - cb)) });
+  }
+  cand.sort((u, v) => u.cost - v.cost);
+  // 빈 곳만: 곡선 안쪽 점(양 끝 15 m 밖)이 기존 선로(5 m 간격 점)에서 3.5 m 넘게 떨어져야 한다(나란한 선로,분기 사이를 잇지 않게)
+  const G = new Map(), gk = (x, z) => Math.floor(x / 10) + ',' + Math.floor(z / 10);
+  for (const [cls, p] of pieces) if (cls === 0 && p.kr) for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i], n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5));
+    for (let k = 0; k <= n; k++) { const x = a[0] + (b[0] - a[0]) * k / n, z = a[1] + (b[1] - a[1]) * k / n, kk = gk(x, z); (G.get(kk) || G.set(kk, []).get(kk)).push(x, z); }
+  }
+  const clear = (x, z) => { const cx = Math.floor(x / 10), cz = Math.floor(z / 10); for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const a = G.get((cx + i) + ',' + (cz + j)); if (a) for (let k = 0; k < a.length; k += 2) if ((a[k] - x) ** 2 + (a[k + 1] - z) ** 2 < 12.25) return false; } return true; };
+  const curve = (A, B, g) => {
+    const n = Math.max(2, Math.ceil(g / 10)), q = [];
+    for (let k = 0; k <= n; k++) {
+      const t = k / n, h1 = 2 * t ** 3 - 3 * t * t + 1, h2 = t ** 3 - 2 * t * t + t, h3 = -2 * t ** 3 + 3 * t * t, h4 = t ** 3 - t * t;
+      q.push([h1 * A.a[0] + h2 * g * A.tx + h3 * B.a[0] - h4 * g * B.tx, h1 * A.a[1] + h2 * g * A.tz + h3 * B.a[1] - h4 * g * B.tz, A.a[2] + (B.a[2] - A.a[2]) * t, 0]);
+    }
+    q[0] = A.a.slice(); q[n] = B.a.slice(); q[0][3] = q[n][3] = 0;
+    return q;
+  };
+  const used = new Set(), out = [], segs = [];
+  const cross = (p1, p2, p3, p4) => { const d = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]); return d(p1, p2, p3) * d(p1, p2, p4) < 0 && d(p3, p4, p1) * d(p3, p4, p2) < 0; };
+  for (const { A, B, g } of cand) {
+    if (used.has(A) || used.has(B) || segs.some(([u, v]) => cross(A.a, B.a, u, v))) continue;
+    const q = curve(A, B, g), m = Math.ceil(15 / (g / (q.length - 1)));
+    if (!q.slice(m, q.length - m).every(c => clear(c[0], c[1]))) continue;
+    used.add(A); used.add(B); segs.push([A.a, B.a]);
+    q.kr = 1; q.est = 1; out.push([0, q]);
+  }
+  return out;
+}
 const R = 1500, STEP = 5, GAUGE = .7175, CL = 1.3;
 const C_PLAT = [.66, .65, .62], C_YEL = [.86, .70, .12], C_ROOF = [.42, .45, .48], C_COL = [.30, .33, .36], C_BAL = [.37, .345, .315], C_RAIL = [.46, .44, .42], C_RAILT = [.72, .71, .70], C_CON = [.60, .60, .58], C_CON2 = [.50, .50, .49];
 
@@ -76,7 +126,7 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
   // 한 번에 다 만들면 프레임이 끊기므로 생성기로 만들고 update가 프레임마다 3 ms씩 돌린다. 다 만들면 옛 메시와 바꾼다
   let gen = null, sliceT = 0, dirty = 0, lp = null, raf = 0, api = null;
   // [BLDG-A] 서울 밖 열차(trains.js, 번들 밖): 지방 일반 선로가 처음 생길 때 불러 오고, 다시 만들 때마다 그린 높이 그대로의 선로를 넘긴다
-  let TR = null, trP = null;
+  let TR = null, trP = null, nBridged = 0, bridgedPts = [];
   // update는 소품을 다시 놓을 때만 불리므로, 만드는 중이거나 타일이 새로 오면 자체 프레임 루프로 이어 간다
   const pump = () => { raf = 0; if (!lp || !D) return; api.update(lp[0], lp[1]); if (gen || dirty) raf = requestAnimationFrame(pump); };
   const kick = () => { if (!raf) raf = requestAnimationFrame(pump); };
@@ -92,7 +142,8 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
       const cr = col[0] * 255, cg = col[1] * 255, cb = col[2] * 255;
       for (let k = 0; k < 4; k++) { N.push(nx, ny, nz); C.push(cr, cg, cb); } A.push(r0[0], r0[1], r1[0], r1[1], r2[0], r2[1], r3[0], r3[1]); I.push(o, o + 1, o + 2, o, o + 2, o + 3);
     };
-    for (const [cls, p] of tracksOf(px, pz)) {
+    const TK = tracksOf(px, pz), BR = bridgeStationGaps(TK); nBridged = BR.length; bridgedPts = BR.map(b => b[1]);
+    for (const [cls, p] of TK.concat(BR)) {
       if (performance.now() - sliceT > 3) yield;
       // 가까운 조각(500 m 안)만 5 m 간격,레일 입체,노반 비탈. 먼 조각은 10 m 간격, 레일은 노반 셰이더 줄로
       const d0 = Math.hypot(p[0][0] - px, p[0][1] - pz), near = d0 < 500, step = near ? STEP : 10, slope = d0 < 1000;
@@ -250,6 +301,8 @@ float rw=max(fwidth(vR.y),.035),rl=clamp((.07-abs(abs(vR.y)-${GAUGE})+rw)/(2.*rw
   }
   return api = {
     get trains() { return TR; },
+    // [BLDG-A] 역 구간에 이은 추정 선로 조각 수와 점들([[x, z, c, 0], ...])
+    get bridged() { return { n: nBridged, pieces: bridgedPts }; },
     update(px, pz) {
       lp = [px, pz]; TR?.setPlayer(px, pz);
       if (!D) return;

@@ -22,6 +22,9 @@ import { drawPostcard, layout as postLayout, kstStamp, safeName } from './postca
 import { summarize, suggest, barHtml, tier, TIERS } from './achieve-core.js';
 import { METRO_DATA } from './metro-data.js';
 import { createSunSpots } from './sun-core.js';
+import { createLegends, miniPoints, LEGEND_REWARD } from './legend-core.js';
+import { createWeekly, isoWeek, WEEK_REWARD } from './challenge-core.js';
+import { encode as saveEncode, decode as saveDecode, merge as saveMerge, applyInPlace, summary as saveSummary } from './save-code.js';
 import { compose as radioCompose, createRadioGate, TRAFFIC_R as RADIO_R, DELAY as RADIO_DELAY } from './radio-core.js';
 import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
 import { buildTours, createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
@@ -396,10 +399,10 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   // 0.5 s 폴: 검사마다 따로 감쌈. 하나가 던지면(예: window.__game 게터를 함수로 부르던 일) 그 뒤 검사가 다 멈추고 아무 말이 없었음.
   // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
-  const pollChecks = { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass };
+  const pollChecks = { checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, f)]));
   // 아래 이름들은 감싼 것(safe)으로 가림
-  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -942,7 +945,193 @@ body.photo-mode #view-hint{display:none}`;
     }, RADIO_DELAY);
     return true;
   }
-  const api = { tick, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  // 숨은 명소 핀(legend-core.js, 자리는 legend-data.js): 광역시마다 3~5곳(항만 크레인, 포구 어선, 강변길, 환승역,종점역, 시장 아케이드, 야시장).
+  // 그 도시 안이면 미니맵에 핀: 번들 미니맵 캔버스(#minic)는 건드리지 않고 #mini 안에 겹친 내 캔버스(#legend-mini, 클릭 통과)에 그림.
+  // map.drawMini 를 감싸 미니맵이 그려질 때마다 같은 투영으로 다시 그림(시티 투어 고리와 따로). 날지 않고 닿으면 발견 +XP. J 창 카드
+  const legends = createLegends(core.saved);
+  let legendCity = null, legendCv = null, legendDrawn = false;
+  const legendCanvas = () => {
+    if (legendCv) return legendCv;
+    const box = D.getElementById?.('mini'), base = D.getElementById?.('minic'); if (!box || !base || typeof box.appendChild !== 'function') return null;
+    const c = D.createElement('canvas'); c.id = 'legend-mini'; c.width = base.width; c.height = base.height;
+    c.setAttribute?.('aria-hidden', 'true');
+    Object.assign(c.style, { position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', pointerEvents: 'none' });
+    box.appendChild(c);
+    return (legendCv = c);
+  };
+  function drawLegendPins(st) {
+    const cv = legendCanvas(), g = cv?.getContext?.('2d'); if (!g) return;
+    const show = !!(legendCity && st?.pos && !D.body?.classList?.contains?.('photo-mode'));
+    if (!show && !legendDrawn) return;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); legendDrawn = show;
+    if (!show) return;
+    const pts = miniPoints(legends.ofCity(legendCity), st, cv.width), hR = cv.width * 0.5, S = legends.saved;
+    g.save();
+    g.beginPath(); g.arc(hR, hR, hR - 2, 0, Math.PI * 2); g.clip();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const { pin, x, y, edge } of pts) {
+      const got = !!S[pin.id];
+      g.beginPath(); g.arc(x, y, edge ? 5 : 12, 0, Math.PI * 2);
+      g.fillStyle = got ? 'rgba(107,114,128,.85)' : 'rgba(13,148,136,.92)'; g.fill();
+      g.lineWidth = 2; g.strokeStyle = '#ffffff'; g.stroke();
+      if (!edge) { g.font = '13px sans-serif'; g.globalAlpha = got ? 0.55 : 1; g.fillText(pin.icon, x, y + 1); g.globalAlpha = 1; }
+    }
+    g.restore();
+  }
+  function hookLegendMini() {
+    const m = map(); if (!m || m.__legendPins || typeof m.drawMini !== 'function') return;
+    const orig = m.drawMini;
+    m.__legendPins = true;
+    m.drawMini = function (st, cam, force) { const r = orig.call(this, st, cam, force); try { drawLegendPins(st); } catch {} return r; };
+  }
+  function checkLegend(x, z, now = Date.now()) {
+    const c = core.cityAt(x, z), city = c && legends.cities.includes(c.id) ? c.id : null;
+    if (city !== legendCity) { legendCity = city; if (city) hookLegendMini(); }
+    if (!city) return null;
+    const ev = legends.step({ x, z, ok: G?.st?.mode !== 'fly' }, now), R = LEGEND_REWARD;
+    if (!ev) return null;
+    const f = ev.found;
+    toast?.(`📍 숨은 명소 발견: ${f.name} (${ev.got}/${ev.n}) +${R.pin[0]} XP`);
+    if (ev.cityDone) setTimeout(() => toast?.(`🏆 ${f.city} 숨은 명소 ${ev.n}곳 모두 찾음! +${R.city[0]} XP, ${R.city[1].toLocaleString()}원`), 2400);
+    try { reward?.(R.pin[0] + (ev.cityDone ? R.city[0] : 0), R.pin[1] + (ev.cityDone ? R.city[1] : 0)); } catch {}
+    save();
+    return ev;
+  }
+  function legendCard(x, z) {
+    const { got, n } = legends.progress(), here = core.cityAt(x, z)?.id, nx = legends.next(x, z, legends.cities.includes(here) ? here : null) || legends.next(x, z);
+    const rows = legends.cities.map(c => { const p = legends.progress(c); return `${p.got === p.n ? '✅' : '⬜'} <span>${c}</span> ${p.got}/${p.n}: ` + legends.ofCity(c).map(q => (legends.saved[q.id] ? q.icon : '❔')).join(' '); });
+    return {
+      got: got === n, title: `${got === n ? '🏆' : '📍'} 숨은 명소 (${got}/${n})`,
+      desc: rows.join(SEP) + '<br>광역시 안에서는 미니맵에 청록 핀으로 보여요. 가까이 가면 발견. 자리는 저장소 자료(추정)',
+      btns: nx ? [['🧭 가까운 숨은 명소 지도에 표시', () => { const m = map(); if (m) m.dest = { x: nx.pin.x, z: nx.pin.z, label: nx.pin.name }; toast?.(`🧭 ${nx.pin.name} ${fmtD(nx.d)}: ${nx.pin.hint}`); }]] : [],
+      next: nx,
+    };
+  }
+  // 주간 지역 도전(challenge-core.js): ISO 주마다 과제 3개(주 이름으로 정해짐). 그 주에 새로 한 것만 셈: 기존 기능과 같은 판정을
+  // 주마다 비우는 따로 둔 상태로 돌림(해돋이 도장, 역 수집, 교통 패스 칸은 원래 기록과 따로), 누적값(이동 거리, 퀴즈 정답, 엽서)은 그 주 처음 값과의 차이
+  const weekly = createWeekly(core.saved), WEEK_NIGHT_R = 200;
+  if (weekly.sync()) save();
+  let wkInst = null, wkSig = '';
+  const wkTools = () => {
+    const W = weekly.state;
+    if (wkInst?.key === W.key && wkInst.sub === W.sub) return wkInst;
+    weekly.sub('bus');
+    return (wkInst = {
+      key: W.key, sub: W.sub,
+      bus: createTransitPass(weekly.sub('bus'), [W.city]),
+      sun: createSunSpots({ cities: CITY_DATA.cities, photo: PHOTO_DATA.cities, views: VIEW_DATA.views, tops: VIEW_TOP }, toXZ, weekly.sub('sun')),
+      metro: createMetroCollector(METRO_DATA, weekly.sub('metro')),
+    });
+  };
+  const weekText = t => ({
+    bus: `🚌 ${weekly.state.city}에서 버스 300 m 넘게 타기`, market: '🧺 장날에 오일장 2곳 구경', sun: '🌅 바닷가에서 해돋이나 해넘이 보기', night: '🏮 열린 시간에 야시장 들르기',
+    trips: '🧳 도시 사이 50 km 이동', post: '📮 엽서 2장 저장', tour: '🗺️ 시티 투어 한 바퀴', metro: '🚇 지하철역 5곳 출입구 지나기',
+  })[t.id];
+  function checkWeek(x, z, now = Date.now()) {
+    if (weekly.sync(now)) save();
+    const T = wkTools(), st = G?.st, on = id => weekly.active(id), out = [];
+    let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
+    const cityId = core.cityAt(x, z)?.id || null, K = kstDay(now);
+    if (on('bus')) { const e = T.bus.step(x, z, rd, cityId, now); if (e) out.push(weekly.mark('bus', e.city, now)); }
+    if (on('market')) { const m = market.nearToday(x, z, now); if (m && market.open(now) && Math.hypot(m.x - x, m.z - z) < VISIT_M) out.push(weekly.mark('market', m.name, now)); }
+    if (on('sun')) { const e = T.sun.step({ x, z, ok: !st || st.mode !== 'fly', camYaw: st?.camYaw, tod: G?.env?.tod }, now); if (e.stamped) out.push(weekly.mark('sun', e.stamped.id, now)); }
+    if (on('night')) { const m = night.nearOpen(x, z, now, WEEK_NIGHT_R); if (m) out.push(weekly.mark('night', `${m.id}@${K.key}`, now)); }
+    if (on('metro') && !(st && (st.mode !== 'walk' || rd))) { const e = T.metro.step(x, z, now); if (e) out.push(weekly.mark('metro', e.station.id, now)); }
+    if (on('trips')) out.push(weekly.report('trips', core.saved.trips?.km ?? 0, now));
+    if (on('post')) out.push(weekly.report('post', Object.values(core.saved.post || {}).reduce((a, b) => a + (Number(b) || 0), 0), now));
+    if (on('tour')) { const wk = isoWeek(now); out.push(weekly.report('tour', Object.values(core.saved.tour?.done || {}).filter(t => t >= wk.start && t < wk.end).length, now)); }
+    const fin = out.filter(Boolean), R = WEEK_REWARD;
+    for (const f of fin) {
+      // 버스 문장은 도시 이름이 든 틀이라 따로(겹친 틀은 영어 화면에서 로마자로 바뀜)
+      toast?.(f.task.id === 'bus' ? `🏅 주간 도전 완료: ${weekly.state.city}에서 버스 300 m 넘게 탔어요 +${R.task[0]} XP` : `🏅 주간 도전 완료: ${weekText(f.task)} +${R.task[0]} XP`);
+      if (f.all) setTimeout(() => toast?.(`🏆 이번 주 도전 3개 모두! +${R.all[0]} XP, ${R.all[1].toLocaleString()}원`), 2400);
+      try { reward?.(R.task[0] + (f.all ? R.all[0] : 0), R.task[1] + (f.all ? R.all[1] : 0)); } catch {}
+    }
+    // 이번 주 진행이 바뀌었을 때만 저장
+    const W = weekly.state, sig = JSON.stringify([W.keys, W.val, W.base]);
+    if (fin.length || sig !== wkSig) { wkSig = sig; save(); }
+    return fin;
+  }
+  function weekCard(now = Date.now()) {
+    weekly.sync(now);
+    const ts = weekly.tasks(), got = ts.filter(t => t.done).length, [, m, d] = isoWeek(now).endDate;
+    const num = t => (t.id === 'trips' ? `${Math.floor(t.got)}/${t.goal} km` : `${t.got}/${t.goal}`);
+    return {
+      got: got === ts.length, title: `${got === ts.length ? '🏆' : '📅'} 이번 주 지역 도전 (${got}/${ts.length})`,
+      desc: ts.map(t => `${t.done ? '✅' : '⬜'} <span>${weekText(t)}</span> ${num(t)}`).join('<br>') + `<br>🔄 새 과제: ${m}월 ${d}일 월요일 0시 (한국 시간)`,
+      btns: [], tasks: ts,
+    };
+  }
+  // 여정 저장 코드(save-code.js): 지금 도장 기록을 짧은 코드로 클립보드에 복사, 다른 브라우저에서 붙여 넣어 합치거나 덮어씀. 네트워크 없음.
+  // 붙여 넣기 창(#journey-code)은 열 때만 만들고 닫으면 지움. 글 칸에 있는 동안 게임 키는 main.js 가 무시함(입력 칸 검사)
+  const CODE_ERR = { format: '❌ 저장 코드 모양이 아니에요', version: '❌ 더 새 게임판에서 만든 코드예요. 게임을 새로 고친 뒤 다시', damaged: '❌ 코드가 잘렸거나 바뀌었어요 (검사값이 안 맞음)',
+    json: '❌ 코드 안 기록이 올바르지 않아요', schema: '❌ 코드 안 기록이 올바르지 않아요', size: '❌ 코드가 너무 커요', nozip: '❌ 이 브라우저는 압축된 코드를 못 풀어요' };
+  const codeErr = e => CODE_ERR[e?.code] || CODE_ERR.format;
+  async function copyText(t) {
+    let ok = false;
+    try { await globalThis.navigator?.clipboard?.writeText(t); ok = !!globalThis.navigator?.clipboard; } catch {}
+    if (!ok) try { const a = D.createElement('textarea'); a.value = t; D.body.appendChild(a); a.select?.(); ok = !!D.execCommand?.('copy'); a.remove?.(); } catch {}
+    return ok;
+  }
+  async function exportCode() {
+    const code = await saveEncode(core.saved), ok = await copyText(code);
+    toast?.(ok ? `📤 여정 코드를 복사했어요 (${code.length}자). 다른 브라우저의 J 창에서 붙여 넣으세요` : '📤 복사하지 못했어요. 붙여 넣기 창에 코드를 띄웠어요');
+    if (!ok) openImport(code, true);
+    return code;
+  }
+  // mode: 'merge' 합치기(잃는 것 없음) | 'replace' 덮어쓰기. 돌려줌 { ok, msg, sum, dropped }
+  async function importCode(code, mode = 'merge') {
+    let d;
+    try { d = await saveDecode(code); } catch (e) { return { ok: false, msg: codeErr(e) }; }
+    const next = mode === 'replace' ? d.data : saveMerge(core.saved, d.data);
+    for (const k of ['cities', 'spots', 'food']) if (!next[k]) next[k] = {};
+    applyInPlace(core.saved, next);
+    Object.keys(core.saved.cities).forEach(id => souv.grant(id));
+    weekly.sync();
+    save();
+    const sum = saveSummary(core.saved);
+    // 두 틀을 따로(겹친 틀은 영어 화면에서 로마자로 바뀜)
+    const msg = mode === 'replace' ? `📥 여정을 덮어썼어요: 도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳` : `📥 여정을 합쳤어요: 도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳`;
+    toast?.(msg);
+    return { ok: true, msg, sum, dropped: d.dropped };
+  }
+  let codeBox = null;
+  function closeImport() { codeBox?.remove?.(); codeBox = null; }
+  function openImport(prefill = '', exported = false) {
+    closeImport();
+    const b = codeBox = D.createElement('div');
+    b.id = 'journey-code';
+    b.innerHTML = `<b>${exported ? '📤 여정 코드 (직접 골라 복사하세요)' : '📥 여정 코드 붙여 넣기'}</b><textarea rows="5" spellcheck="false" aria-label="여정 코드"></textarea>`
+      + '<div class="jc-msg"></div><div class="jc-btns"><button type="button" data-m="merge">합치기</button><button type="button" data-m="replace">덮어쓰기</button><button type="button" data-m="close">닫기</button></div>';
+    Object.assign(b.style, { position: 'fixed', left: '50%', top: '30%', transform: 'translateX(-50%)', zIndex: 60, width: 'min(440px,90vw)', padding: '12px', borderRadius: '12px', background: 'rgba(20,24,32,.95)', color: '#fff', font: '13px/1.45 sans-serif' });
+    D.body.appendChild(b);
+    const ta = b.querySelector?.('textarea'), msg = b.querySelector?.('.jc-msg');
+    if (ta) { Object.assign(ta.style, { width: '100%', boxSizing: 'border-box', margin: '6px 0', font: '12px monospace', wordBreak: 'break-all' }); ta.value = prefill; }
+    // 붙여 넣기 창이면 클립보드에서 읽어 보기(권한이 없으면 그냥 빈 칸)
+    if (!exported && !prefill) globalThis.navigator?.clipboard?.readText?.().then(t => { if (ta && !ta.value && /^\s*SWJ\d/.test(t || '')) ta.value = t.trim(); }).catch(() => {});
+    if (exported) { ta?.focus?.(); ta?.select?.(); }
+    let armed = false;
+    b.addEventListener?.('keydown', e => { if (e.key === 'Escape') { e.stopPropagation?.(); closeImport(); } });
+    b.addEventListener?.('click', async e => {
+      const m = e.target?.dataset?.m; if (!m) return;
+      if (m === 'close') return closeImport();
+      // 덮어쓰기는 한 번 더 눌러야 함
+      if (m === 'replace' && !armed) { armed = true; if (msg) msg.textContent = '⚠️ 덮어쓰면 이 브라우저의 여정이 코드 내용으로 바뀌어요. 한 번 더 누르면 덮어써요'; return; }
+      const r = await importCode(ta?.value || '', m);
+      if (!r.ok) { if (msg) msg.textContent = r.msg; return; }
+      closeImport();
+    });
+    return b;
+  }
+  function saveCard() {
+    const sum = saveSummary(core.saved);
+    return {
+      got: false, title: '💾 여정 저장 코드',
+      desc: `<span>도시 ${sum.cities}곳, 발견 ${sum.spots}곳, 맛 지도 ${sum.food}곳, 철도 역 ${sum.rail}곳</span><br>다른 브라우저로 옮기기: 코드를 복사해 그쪽 J 창에서 붙여 넣으면 합치거나 덮어써요. 서버로 보내지 않아요`,
+      btns: [['📤 코드 복사', () => { exportCode(); }], ['📥 코드 붙여 넣기', () => { openImport(); }]],
+    };
+  }
+  const api = { tick, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

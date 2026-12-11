@@ -7,7 +7,7 @@
 //   간격: 한 번에 최대 3편, 한 편이 지나가면 15~45초 뒤 다음 편(게임 속 간격, 실제 시간표 아님, 추정). 일반 모양, 상표,글자 없음.
 //   그리기 1번: 차종 6가지를 한 기하에 넣고 인스턴스 종류(iKind)와 다른 차종 꼭짓점은 꼭짓점 셰이더가 한 점으로 접는다. 밤에는 객차 창,전조등이 빛난다.
 //   정차(V23): run 옆(12 m 안, 나란) OSM 승강장 중 1.5 km 안에 regional_rail 역이 있는 것이 정거장(큰 역 동대구, 부산, 대전, 광주송정은 승강장이 어느
-//     run에도 없으면 역 점을 250 m 안 run에 내린 자리, 추정. 동대구는 타일 선로가 역에서 끊겨 run 끝이라 서지 못함). KTX는 KTX역(종류 1, 2), 무궁화는 모든 역, 화물은 서지 않는다. 열차 가운데가 승강장 가운데에 오도록
+//     run에도 없으면 역 점을 250 m 안 run에 내린 선로 위 자리, 추정. 동대구는 타일 선로가 역 안에서 빠져 있어 railways.js bridgeStationGaps가 이은 추정 선로 위). KTX는 KTX역(종류 1, 2), 무궁화는 모든 역, 화물은 서지 않는다. 열차 가운데가 승강장 가운데에 오도록
 //     0.8 m/s²로 줄여 서고(멈춤 자리 오차 0), 큰 역 2분, 다른 역 1분 선 뒤 0.5 m/s²로 떠난다(값은 추정). 정거장 가까이에서 들어오는 열차는 이미 줄이는 속도로 들어온다.
 //     도착은 arrivals(최근 32개)와 onArrive(e)로 알린다: e = { t 열차 시계 s, x, z 승강장 가운데, k 역 종류, kind, dwell s }.
 import { KTX_CORRIDORS, RAIL_STATIONS } from './rail-corridors.js';
@@ -88,7 +88,7 @@ const brakeV = (d, dt) => { const h = DECEL * dt / 2; return Math.sqrt(2 * DECEL
 // run마다 정거장 [{ s run 위 거리, k 역 종류, x, z, len 승강장 길이 }], s 순
 export function findStops(runs, plats = [], stations = RAIL_STATIONS) {
   const near = (x, z, R) => { let best = null, bd = R; for (const st of stations) { const d = hypot(st[0] - x, st[1] - z); if (d < bd) { bd = d; best = st; } } return best; };
-  const proj = (r, x, z) => { let bd = Infinity, bs = 0, bi = 0; for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = max(0, min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)), d = hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (d < bd) { bd = d; bs = r.D[i] + t * (r.D[i + 1] - r.D[i]); bi = i; } } return [bd, bs, bi]; };
+  const proj = (r, x, z) => { let bd = Infinity, bs = 0, bi = 0, bx = 0, bz = 0; for (let i = 0; i + 1 < r.pts.length; i++) { const a = r.pts[i], b = r.pts[i + 1], dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz || 1, t = max(0, min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)), d = hypot(x - a[0] - dx * t, z - a[1] - dz * t); if (d < bd) { bd = d; bs = r.D[i] + t * (r.D[i + 1] - r.D[i]); bi = i; bx = a[0] + dx * t; bz = a[1] + dz * t; } } return [bd, bs, bi, bx, bz]; };
   const C = runs.map(() => []), hasPlat = new Set();
   runs.forEach((r, ri) => {
     const c = C[ri];
@@ -101,7 +101,7 @@ export function findStops(runs, plats = [], stations = RAIL_STATIONS) {
   // 승강장이 어느 run에도 없는 큰 역만 역 점으로(추정)
   runs.forEach((r, ri) => {
     const c = C[ri];
-    for (const st of stations) if (st[2] === 2 && !hasPlat.has(st)) { const [d, sP] = proj(r, st[0], st[1]); if (d < 250) { c.push({ s: sP, k: 2, x: st[0], z: st[1], len: 0, st, est: 1 }); } }
+    for (const st of stations) if (st[2] === 2 && !hasPlat.has(st)) { const [d, sP, , qx, qz] = proj(r, st[0], st[1]); if (d < 250) { c.push({ s: sP, k: 2, x: qx, z: qz, len: 0, st, est: 1 }); } }
     // 한 역에는 run마다 한 자리(가장 긴 승강장)
     const by = new Map(); for (const q of c) { const o = by.get(q.st); if (!o || q.len > o.len) by.set(q.st, q); }
     r.stops = [...by.values()].map(q => ({ s: q.s, k: q.k, x: q.x, z: q.z, len: q.len, est: q.est || 0 })).sort((a, b) => a.s - b.s);

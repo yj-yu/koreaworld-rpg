@@ -1,3 +1,4 @@
+import { createNightlife, NIGHT_PED } from '../traffic-ext/nightlife.js';
 // [BLDG-B] Regional citizens by hour, and five-day market crowds (outside Seoul only; npc.js uses it when korea.detectRegion hits).
 // The Seoul crowd shape comes from the citizen capacity grid (public/data/citizens/capacity.bin, Seoul cells only); regional cells
 // had none, so their crowd was flat (crowdMix 0.35) apart from 4 coarse sidewalk periods, and the 40-person cap flattened the day.
@@ -17,16 +18,19 @@ export function pedDensity(h) {
 }
 
 // markets: [name, sido, lat, lon, [day digits]] as MARKET_DATA.markets; toXZ(lat, lon) -> [x, z]; day = KST day of month
+// Friday and Saturday nights in the regional downtowns (traffic-ext/nightlife.js): the walking crowd is lifted toward NIGHT_PED of
+// the 18:00 peak, by the night weight (time x place), until 01:00
 export function createRegionalCrowd(data, toXZ) {
-  const mk = (data?.markets || []).map(([name, , la, lo, ds]) => { const [x, z] = toXZ(la, lo); return { name, x, z, ds }; });
+  const mk = (data?.markets || []).map(([name, , la, lo, ds]) => { const [x, z] = toXZ(la, lo); return { name, x, z, ds }; }), NL = createNightlife(toXZ);
   const hours = data?.hours || [8, 16];
   // f: multiplier on the regional walking crowd; cap(base): people allowed in view; market: the open market in reach, if any
-  function at(x, z, h, day) {
-    const p = pedDensity(h);
+  // wd: weekday (0 Sunday .. 6 Saturday) for the night lift; npc.js passes the real one (nightlife.js weekday()), callers without it get none
+  function at(x, z, h, day, wd) {
+    const n = wd == null ? { w: 0, name: null } : NL.at(x, z, h, wd), p = pedDensity(h) + Math.max(0, NIGHT_PED - pedDensity(h)) * n.w;
     let m = null;
     if (h >= hours[0] && h < hours[1]) for (const q of mk) if (q.ds.includes(day % 10) && Math.hypot(q.x - x, q.z - z) < MKT_R) { m = q; break; }
     const f = p * (m ? MKT_MUL : 1);
-    return { f, market: m?.name || null, cap: base => Math.max(CROWD_FLOOR, Math.round(base * Math.min(1, p)) + (m ? MKT_CAP : 0)) };
+    return { f, market: m?.name || null, night: n.name, nightW: n.w, cap: base => Math.max(CROWD_FLOOR, Math.round(base * Math.min(1, p)) + (m ? MKT_CAP : 0)) };
   }
   return { at, markets: mk };
 }
