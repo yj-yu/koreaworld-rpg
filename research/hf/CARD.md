@@ -42,7 +42,8 @@ configs:
 
 Synthetic citizens, simulation outputs and an agent benchmark from **KO-OP**, an ongoing open project that builds a
 playable open-data digital twin of Korea ([code](https://github.com/yj-yu/koreaworld-rpg),
-[project page](https://yj-yu.github.io/koreaworld-rpg/project/), [live demo](https://yj-yu.github.io/koreaworld-rpg/)).
+[project page](https://yj-yu.github.io/koreaworld-rpg/project/), [play on Hugging Face](https://huggingface.co/spaces/yj2218/ko-op),
+[play on GitHub Pages](https://yj-yu.github.io/koreaworld-rpg/)).
 Seoul is the most detailed region so far, so the person level files below cover Seoul; the national files cover all
 17 provinces at an aggregate level.
 
