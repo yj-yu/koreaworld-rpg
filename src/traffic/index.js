@@ -1022,9 +1022,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     .catch(() => 0);
 
   // 오픈월드식 스폰 고리: 승용차는 플레이어 60~420m(버스 700m) 안의 도로에만 둔다. 카메라 앞 220m 안에는 새로 나타나지 않게 한다.
-  const SPAWN_R = [60, 420], BUS_R = [75, 700], PURSUIT_R = [150, 360];
+  // [BLDG-B] BUS_RK: regional city buses start within 450 m (not 700 m; they still go back to the pool beyond 700 m). The 12 buses spread
+  // over 12 estimated routes and a 700 m ring passed a given downtown shelter once in 6 min or less (Daejeon Dunsan 1, Gwangju 0;
+  // tests/korea-bus-shelters.mjs); started nearer, 5 to 7 pass. (Sending them back beyond 450 m too gave more, but every return is an
+  // edge change off the route order that tests/korea-regional-bus-stops.mjs counts.)
+  const SPAWN_R = [60, 420], BUS_R = [75, 700], BUS_RK = [75, 450], PURSUIT_R = [150, 360];
   let anyView = true;
-  function pickSpawnEdge(px, pz, wantBus, salt, ring = wantBus ? BUS_R : SPAWN_R, hw, zn) {
+  function pickSpawnEdge(px, pz, wantBus, salt, ring = wantBus ? (krN && krR.length ? BUS_RK : BUS_R) : SPAWN_R, hw, zn) {
     _candEdges.length = 0;
     const lo2 = ring[0] ** 2, hi2 = ring[1] ** 2, ca = (st?.camYaw ?? (st?.yaw ?? 0) - PI) + PI, fx = Msin(ca), fz = Mcos(ca);
     const ok = e => {
@@ -1040,6 +1044,14 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const scan = fn => eachNear(edgeBuckets, Mfloor(px / 250), Mfloor(pz / 250), id => { const e = edges[id]; if (fn(e)) { _candEdges.push(e); if (e.c <= 2 && !wantBus) _candEdges.push(e); } }, r);
       scan(e => (!wantBus || e.b) && !(hw && e.c) && (!zn || FX?.edgeOk(zn, e)) && e.L >= 22 && ok(e) && (e.bridge || coverAt?.(e.mx, e.mz) !== 3));
       if (!_candEdges.length && wantBus) scan(e => e.c <= 3 && !e.kr && e.L >= 20 && ok(e));
+    }
+    // [BLDG-B] a regional city bus starts on the route with fewest buses among those in reach (krPick then takes it), so every estimated
+    // route runs (the 12 buses had gone to the routes with the most edges in reach)
+    if (wantBus && krN && _candEdges.length > 1) {
+      const cnt = new Map(); let rb = -1, rn = Infinity;
+      for (const a of agents) if (a.isBus && a.active && a.edge?.kr) cnt.set(a.krt, (cnt.get(a.krt) || 0) + 1);
+      for (const e of _candEdges) if (e.nbs) for (const k in e.nbs) { const n = cnt.get(+k) || 0; if (n < rn) { rn = n; rb = +k; } }
+      if (rb >= 0) { let w = 0; for (const e of _candEdges) if (e.nbs && rb in e.nbs) _candEdges[w++] = e; _candEdges.length = w; }
     }
     return _candEdges.length ? _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length)] : null;
   }
@@ -1132,7 +1144,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const e = at ? at[0] : ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
-    if (ag.isBus) { const r = e.kr ? krR[e.rt] : ag.l0; ag.lineNo = r?.no || ''; ag.lineName = r?.name || ''; ag.headwayMin = r?.headwayMin || 0; }
+    if (ag.isBus) { if (e.kr) { ag.krt = krPick(e, ag); ag.kri = krR[ag.krt]?.seq?.indexOf(e) ?? -1; } const r = e.kr ? krR[ag.krt] : ag.l0; ag.lineNo = r?.no || ''; ag.lineName = r?.name || ''; ag.headwayMin = r?.headwayMin || 0; }
     ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.turn = ag.pt = ag.sig = 0; ag.cv = ag.hl = null; ag.sr = ag.emg && !anyView && hashSeed(salt, 7) < 0.3; ag.lo = NaN; ag.sa = ag.bp = ag.br = 0; ag.pv = ag.py = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
     m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
     // [BLDG-B] a coach starting on its terminal's stop edge starts short of the stop, so it pulls in and calls
@@ -1282,12 +1294,41 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   let taxiRk = null;
 
   // [BLDG-A] rural motorbikes (fz 'rural', public/traffic-ext/freight.js) keep to village roads (c4) like coaches keep to c0: other roads only when no c4 road goes on
+  // [BLDG-B] the estimated route a regional bus runs: of the routes through edge e (e.nbs), the one with fewest buses (ties by bus slot).
+  // A bus took e.rt, the first route planned through the edge, at spawn and whenever it was off its route, so the first routes drew
+  // every bus and a later route sharing their streets ran none (Ulsan 시청앞, route 9: no bus in 6 min; tests/korea-bus-shelters.mjs).
+  function krPick(e, ag) {
+    const ks = e.nbs ? Object.keys(e.nbs) : [];
+    if (ks.length < 2) return ks.length ? +ks[0] : e.rt;
+    let best = e.rt, bn = Infinity;
+    for (let i = 0; i < ks.length; i++) {
+      const k = +ks[(i + ag.slot) % ks.length];
+      let n = 0; for (const a of agents) if (a !== ag && a.isBus && a.active && a.edge?.kr && a.krt === k) n++;
+      if (n < bn) { bn = n; best = k; }
+    }
+    return best;
+  }
   function chooseNextEdge(ag, cur, ok) {
     if (ag.sch) { const nx = SR.next(ag, cur); if (nx && (!ok || ok(nx))) return nx; }
     if (ag.ns && NS) { const nx = NS.next(ag, cur, (nodes[cur.v]?.[3] || []).map(id => edges[id])); if (nx && (!ok || ok(nx))) return nx; }
     // [BLDG-B] regional bus: next edge of its estimated route (planRegionalBuses e.nbs), so it calls at the route's stops in order
     if (ag.hw && cur.hn && !cur.hn.dead && (!ok || ok(cur.hn))) return cur.hn;
-    if (ag.isBus && cur.nbs) { if (!(ag.krt in cur.nbs)) ag.krt = cur.rt; const nx = cur.nbs[ag.krt]; if (nx && !nx.dead && (!ok || ok(nx))) return nx; }
+    if (ag.isBus && cur.nbs) {
+      if (!(ag.krt in cur.nbs)) { ag.krt = krPick(cur, ag); ag.kri = -1; }
+      // the route's own order (planRegionalBuses seq): the next place of cur in it from where the bus is (ag.kri, its current edge),
+      // then the edge after it; after the last edge the route goes on at its loop start
+      const R = krR[ag.krt]?.seq;
+      if (R) {
+        let i = R[ag.kri] === cur ? ag.kri : R.indexOf(cur, Mmax(0, ag.kri ?? 0));
+        if (i < 0) i = R.indexOf(cur);
+        if (i >= 0) {
+          if (cur === ag.edge) ag.kri = i;
+          const nx = i + 1 < R.length ? R[i + 1] : R[krR[ag.krt].loop | 0];
+          if (nx && !nx.dead && (!ok || ok(nx))) return nx;
+        }
+      }
+      const nx = cur.nbs[ag.krt]; if (nx && !nx.dead && (!ok || ok(nx))) return nx;
+    }
     const m = ag.motion, n = cur.pts.length, ex = cur.pts[n - 2], ez = cur.pts[n - 1], ey = cur.ys ? cur.ys[cur.ys.length - 1] : m[5];
     let best = null, bs = -Infinity;
     const tryC = (c, maxD, minDot, cy, maxDy) => {
