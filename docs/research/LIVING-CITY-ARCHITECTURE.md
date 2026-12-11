@@ -70,6 +70,9 @@ closures, events, weather, policy scenarios next) are command line switches.
 
 ## 5. Roadmap
 
+The AI society tier (interview personas, memory and reflection, planning, dialogue, opinion and news spread, survey emulation) is in `research/seoulsim/society/`; see [AI-SOCIETY.md](AI-SOCIETY.md) for the component list and the papers each one follows.
+
+
 1. **Done**: L0 population with calibration and validation, contacts, ties, autonomy tier, Brain interface with
    LLM record and replay, research exports.
 2. **Next**: bake per cell resident digests (household, routine, traits) so the game's visible citizens are these

@@ -1,0 +1,44 @@
+/* 도시 뉴스 띠, 지금 여기 카드, 폰 뉴스 앱 (public/news/news.js) */
+.nw-tk { position: fixed; top: 60px; left: 50%; transform: translate(-50%, -12px); opacity: 0; pointer-events: none; max-width: min(520px, calc(100vw - 560px)); min-width: 220px; display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border-radius: 999px; background: rgba(10, 13, 20, .78); border: 1px solid rgba(255, 255, 255, .14); box-shadow: 0 8px 24px rgba(0, 0, 0, .35); color: #f8fafc; font: 600 13px Pretendard, system-ui, sans-serif; z-index: 9; cursor: pointer; transition: transform .35s cubic-bezier(.2, .9, .25, 1.1), opacity .3s, background .3s; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); white-space: nowrap; }
+.nw-tk.on { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+body:has(.nw-tk.on) #ph-nav { top: 102px; }
+.nw-tk.brk { background: rgba(127, 29, 29, .86); border-color: rgba(252, 165, 165, .4); }
+.nw-tk b { flex: none; padding: 2px 8px; border-radius: 999px; background: #dc2626; font-size: 10.5px; letter-spacing: .06em; }
+.nw-tk b:not(.br)::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #fff; margin-right: 5px; vertical-align: 1px; animation: nw-bl 1.6s infinite; }
+.nw-tk b.br { background: #fff; color: #b91c1c; }
+.nw-tk i { flex: none; font-style: normal; font-size: 16px; }
+.nw-tk span { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.nw-tk em { flex: none; font-style: normal; color: #cbd5e1; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.nw-tk small { flex: none; padding: 1px 6px; border-radius: 8px; background: rgba(255, 255, 255, .14); color: #e2e8f0; font-size: 11px; }
+@keyframes nw-bl { 50% { opacity: .25; } }
+.nw-here { position: fixed; bottom: 66px; left: 50%; transform: translate(-50%, 8px); width: min(340px, calc(100vw - 24px)); padding: 9px 13px 10px; border-radius: 12px; background: rgba(10, 13, 20, .8); border: 1px solid rgba(255, 255, 255, .14); color: #f8fafc; font: 500 12px/1.45 Pretendard, system-ui, sans-serif; z-index: 8; opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.nw-here.on { opacity: 1; transform: translate(-50%, 0); }
+.nw-here small { display: block; color: #fcd34d; font-weight: 700; font-size: 10.5px; letter-spacing: .04em; }
+.nw-here b { display: block; font-size: 14.5px; margin: 1px 0 2px; }
+.nw-here span { color: #cbd5e1; }
+.nw-here div { margin-top: 5px; display: flex; gap: 5px; flex-wrap: wrap; }
+.nw-here em { font-style: normal; font-weight: 700; font-size: 11px; padding: 1px 7px; border-radius: 6px; background: rgba(250, 204, 21, .16); color: #fde68a; }
+@media (max-width: 1120px), (max-height: 600px) {
+  .nw-tk { top: 44px; max-width: min(460px, calc(100vw - 420px)); font-size: 12px; padding: 4px 10px 4px 4px; }
+  body:has(.nw-tk.on) #ph-nav { top: 82px; }
+}
+body.mb-touch .nw-tk { top: calc(64px + var(--mb-t, 0px)); left: 50%; max-width: calc(100vw - 150px); min-width: 0; font-size: 11.5px; padding: 4px 9px 4px 4px; gap: 5px; }
+body.mb-touch .nw-tk em, body.mb-touch .nw-tk small { display: none; }
+body.mb-touch .nw-here { bottom: auto; top: calc(100px + var(--mb-t, 0px)); width: min(300px, calc(100vw - 150px)); font-size: 11px; padding: 7px 10px; }
+body.mb-touch .nw-here span { display: none; }
+/* 폰 뉴스 앱 */
+.nw-tabs { display: flex; gap: 4px; margin: 0 0 8px; }
+.nw-tabs button { flex: 1; padding: 6px 0; border-radius: 9px; border: 0; background: rgba(148, 163, 184, .16); color: inherit; font: 700 11.5px Pretendard, system-ui, sans-serif; cursor: pointer; }
+.nw-tabs button.on { background: #dc2626; color: #fff; }
+.nw-c h4 { margin-bottom: 3px; }
+.nw-c.k-acc, .nw-c.k-wx { border-left: 3px solid #ef4444; }
+.nw-c.k-jam { border-left: 3px solid #f59e0b; }
+.nw-c.k-fest, .nw-c.k-hol { border-left: 3px solid #a855f7; }
+.nw-meta { margin: 5px 0 2px; font-size: 10.5px; opacity: .65; font-variant-numeric: tabular-nums; }
+.nw-sp { width: 100%; height: 48px; display: block; margin-top: 4px; }
+.nw-lg { font-size: 10.5px; display: flex; gap: 10px; }
+.nw-bars > div { display: grid; grid-template-columns: 58px 1fr 74px; align-items: center; gap: 6px; font-size: 11px; margin: 3px 2px; }
+.nw-bars b { position: relative; height: 8px; border-radius: 4px; background: rgba(148, 163, 184, .2); overflow: visible; }
+.nw-bars b i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: linear-gradient(90deg, #f59e0b, #ef4444); }
+.nw-bars b u { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #94a3b8; }
+.nw-bars em { font-style: normal; text-align: right; font-variant-numeric: tabular-nums; opacity: .8; }
