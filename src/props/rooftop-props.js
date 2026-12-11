@@ -1,4 +1,4 @@
-// Push 7..12 (R04/R05/R06): 서울 옥상,입면,도로,보도,따릉이,공원,문주,빌라현관 통합 인스턴서
+// Push 7..12: 서울 옥상,입면,도로,보도,따릉이,공원,문주,빌라현관 통합 인스턴서
 import * as THREE from '../three-ns.js';
 import { assetUrl, pointInPoly } from '../streamer.js';
 import { loadGlbGeometries } from '../glb-lite.js';
@@ -30,7 +30,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   const zones = (manifest.zones || []).map(z => z.poly).filter(p => p?.length > 5);
   const streams = [], guide = createGuideSigns(() => meshes[7], toX, toZ), gInfo = [], roofBb = createRoofBillboards(() => meshes[19]), aptN = createAptNumbers(scene, heightAt), brN = createBridgeNames(scene), twN = createTowerNames(scene, heightAt), bInfo = [], sNames = [];
 
-  let meta = { files: [], obstacles: {}, frag: '' }; // [BLDG-C107] fac,swY,gr,shade,kit,offs는 빌드 모듈(scripts/lib/street-props-place.mjs)만 씀
+  let meta = { files: [], obstacles: {}, frag: '' }; // fac,swY,gr,shade,kit,offs는 빌드 모듈(scripts/lib/street-props-place.mjs)만 씀
   const uN = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, envMapIntensity: .85 });
   mat.onBeforeCompile = sh => {
@@ -44,7 +44,7 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
   };
 
   const meshes = [];
-  const obstacles = [], bk = [], ix = new Set(); // [BLDG-A50] bk: 빌드 단계 배치 행, [BLDG-A51] ix: 아직 안 받은 행 있는 1km 타일 키(chunks/bake-tiles.json)
+  const obstacles = [], bk = [], ix = new Set(); // bk: 빌드 단계 배치 행, ix: 아직 안 받은 행 있는 1km 타일 키(chunks/bake-tiles.json)
   let ready = 0, disposed = 0, nf = 0, lastC = -1, lastA = -1, lastX = 1e9, lastZ = 1e9, dtSum = 9;
   const m4 = new THREE.Matrix4(), scl = new THREE.Vector3();
 
@@ -78,15 +78,15 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
         unused.forEach(geometry => geometry.dispose());
         if (!g) return;
         if (disposed) return g.dispose();
-        // [BLDG-C81c] 빌라 현관 캐노피 사선 지지대 2개(모델 정점 32개: |x| ≈ 1.28, 높이 2.48~3.08, 벽에서 0.42~1.18m, 이 조건에 드는 정점은 막대뿐, 검사로 확인)의 높이를 2.5m 기준 절반으로:
+        // 빌라 현관 캐노피 사선 지지대 2개(모델 정점 32개: |x| ≈ 1.28, 높이 2.48~3.08, 벽에서 0.42~1.18m, 이 조건에 드는 정점은 막대뿐, 검사로 확인)의 높이를 2.5m 기준 절반으로:
         //   위 끝(벽돌 기둥 앞면 z 0.44, 높이 3.06) → 2.78, 아래 끝(캐노피 윗면 안 2.5)은 그대로. 깊이 축소(C81b, 최소 0.5배)에서도 기둥 앞면,캐노피와 함께 줄어 붙어 있고 기울기 21°(1배)~38°(0.5배), 축소 시 거의 수직으로 솟던 막대 수정. 위 끝은 띠돌림(2.45~2.67m) 위
         if (i == 17) for (let a = g.attributes.position.array, v = 0; v < a.length; v += 3) if (Mabs(Mabs(a[v]) - 1.28) < .03 && a[v + 1] > 2.47 && a[v + 2] > .4) a[v + 1] = 1.25 + a[v + 1] / 2;
-        const im = new THREE.InstancedMesh(g, mat, i == 17 ? 400 : 200); // [BLDG-C83] 빌라 현관(17)만 상한 400, C82*C83로 편의점,차양 자리가 현관으로 바뀌어 밀집 다세대 지역(망원,성북)에서 200을 넘음. 아래 상한 검사는 버퍼 크기(instanceMatrix.count)로
+        const im = new THREE.InstancedMesh(g, mat, i == 17 ? 400 : 200); // 빌라 현관(17)만 상한 400, C82*C83로 편의점,차양 자리가 현관으로 바뀌어 밀집 다세대 지역(망원,성북)에서 200을 넘음. 아래 상한 검사는 버퍼 크기(instanceMatrix.count)로
         im.name = f; im.count = 0; im.frustumCulled = true; im.visible = false;
         scene.add(meshes[i] = im);
       }, () => {})),
-      // [BLDG-A50] 빌드 단계 배치 행 [slot, x, y, z, yaw, sx?, sy?, sz?], 부팅 manifest 밖 별도 파일 chunks/bake.json(청크 데이터와 같은 자산 경로 assetUrl, rooftop-props는 로딩 화면 뒤에 생성), 실패하면 getJ가 조용히 무시
-      // [BLDG-A51] 행은 1km 타일 파일 chunks/bake_{tx}_{tz}.json(rebuild에서 받음), 여기선 행 있는 타일 키 목록만(빈 타일 요청 0 → 404 없음)
+      // 빌드 단계 배치 행 [slot, x, y, z, yaw, sx?, sy?, sz?], 부팅 manifest 밖 별도 파일 chunks/bake.json(청크 데이터와 같은 자산 경로 assetUrl, rooftop-props는 로딩 화면 뒤에 생성), 실패하면 getJ가 조용히 무시
+      // 행은 1km 타일 파일 chunks/bake_{tx}_{tz}.json(rebuild에서 받음), 여기선 행 있는 타일 키 목록만(빈 타일 요청 0 → 404 없음)
       getJ(assetUrl('chunks/bake-tiles.json'), k => ix.add(k)),
       getJ('data/seoul-streams.json', k => [k.s, k.l].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([38 + gi, toX(lo), toZ(la), y])))),
       getJ('data/seoul-markets.json', k => [k.a, k.m, k.s].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([40 + gi, toX(lo), toZ(la), y])))),
@@ -127,11 +127,11 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
     gInfo.length = 0;
     let n19 = 0;
     const seen = new Set();
-    sNames.length = 0; // [BLDG-C107] 거리 소품은 빌드 단계로, 옥상 광고판용 상호 목록만 모음
+    sNames.length = 0; // 거리 소품은 빌드 단계로, 옥상 광고판용 상호 목록만 모음
     for (const g of streamer.root?.children || []) for (const c of g.children) c.userData.signInfo && sNames.push(...c.userData.signInfo);
     const blk = (x, z, r = 8) => lms.some(l => inHeroLandmarkExclusion(l, x, z, r)) || zones.some(p => pointInPoly(x, z, p));
     const allSegs = streamer.roadSegsAround?.(px, pz, 460, 5) || [];
-    // [BLDG-C74] 병합: 통합본 충돌체 목록엔 파라펫 띠(in),옥상 부속(옥탑방,물탱크 등, 둘 다 소속 건물 표식 bx 보유, streamer _gNum과 같은 기준)이 건물과 따로 들어 있음 → 동 루프에서 빼야 입면 소품(villa-stair-entry 등)이 띠마다 중복,200개 상한 선점하지 않음
+    // 병합: 통합본 충돌체 목록엔 파라펫 띠(in),옥상 부속(옥탑방,물탱크 등, 둘 다 소속 건물 표식 bx 보유, streamer _gNum과 같은 기준)이 건물과 따로 들어 있음 → 동 루프에서 빼야 입면 소품(villa-stair-entry 등)이 띠마다 중복,200개 상한 선점하지 않음
     let it = 0;
     for (const list of [...coll.byChunk.values()]) for (const b of list) {
       if (!(++it & 63) && over()) yield;
@@ -187,13 +187,13 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
           cx, b.top, cz, yaw + (hv * 4 | 0) * 1.57, s, clamp(.85 + s * .2, .95, 1.22), s);
     }
 
-    // [BLDG-A48*A50] 빌드 단계 배치(chunks/bake.json 행, scripts/bake-props.mjs가 구움, 형식 .agent-shots/a48-format.md, A50 별도 파일):
+    // [BLDG-A48*A50] 빌드 단계 배치(chunks/bake.json 행, scripts/bake-props.mjs가 구움, 형식 .agent-shots/a48-format.md, 별도 파일):
     //   기존 배치를 다 끝낸 뒤 반경 400m 안 행만 put(기존 슬롯,장애물,결과 불변). 판정 코드는 빌드 스크립트에만, 런타임은 넣기만
-    // [BLDG-A51] 1km 타일 행(bk)은 update에서 받음([BLDG-A56], 아래 update 첫머리)
-    // [BLDG-C107] 가까운 순: 입면,도로변 소품도 bake 행이 되어 400m 안 행이 슬롯 상한(200, 현관 400)을 넘을 수 있음, 먼 행부터 빠지게
+    // 1km 타일 행(bk)은 update에서 받음([BLDG-A56], 아래 update 첫머리)
+    // 가까운 순: 입면,도로변 소품도 bake 행이 되어 400m 안 행이 슬롯 상한(200, 현관 400)을 넘을 수 있음, 먼 행부터 빠지게
     if (over()) yield;
     bk.filter(r => d2(r[1], r[3], px, pz) < 16e4).sort((a, b) => d2(a[1], a[3], px, pz) - d2(b[1], b[3], px, pz)).map(r => S.push(r));
-    // [BLDG-C107] 문형 안내표지판(guide-signs) 행선지: 갠트리(7)도 bake 행이라 행에서 위치,방향,폭 배율을 받음(옛 런타임 gInfo와 같은 값)
+    // 문형 안내표지판(guide-signs) 행선지: 갠트리(7)도 bake 행이라 행에서 위치,방향,폭 배율을 받음(옛 런타임 gInfo와 같은 값)
     for (const r of bk) r[0] == 7 && d2(r[1], r[3], px, pz) < 16e4 && gInfo.push({ x: r[1], y: r[2], z: r[3], yaw: r[4], sx: r[5] ?? 1 });
     for (const [sl, x, z, yaw, o = 0] of streams) {
       if (d2(x, z, px, pz) > 302500 || !meshes[sl]) continue;
@@ -221,15 +221,15 @@ export function createRooftopProps({ scene, manifest, heightAt, streamer, coll, 
 
   return {
     readyPromise,
-    get busy() { return nf + (ready && lastC < 0 && !isLowSpec?.()) + !!gen; }, // [BLDG-A56] 촬영 대기(main shot): 받는 중인 타일 수 + 도착 뒤 아직 안 한 rebuild
+    get busy() { return nf + (ready && lastC < 0 && !isLowSpec?.()) + !!gen; }, // 촬영 대기(main shot): 받는 중인 타일 수 + 도착 뒤 아직 안 한 rebuild
     update(dt, p, tod) {
       if (!p) return;
-      // [BLDG-A51] 플레이어 ±500m 상자가 걸치는 1km 타일(항상 2×2)을 처음 한 번만 받음(ix에서 지움, 색인에 없는 빈 타일은 요청 0).
-      //   500m: put 반경 400m를 덮음(옛 런타임 소품 간격 판정 far(bikes) 440m는 [BLDG-C107] 빌드 단계 scripts/bake-street-props.mjs로)
-      // [BLDG-A56] gpu-a b76: 요청이 rebuild(0.75초 간격 제한) 안에 있어 순간이동,로딩 뒤 요청이 늦고, 도착 뒤에도 다시 0.75초를 기다려 운동장 판,시계탑,소화전,봉투가
+      // 플레이어 ±500m 상자가 걸치는 1km 타일(항상 2×2)을 처음 한 번만 받음(ix에서 지움, 색인에 없는 빈 타일은 요청 0).
+      // 500m: put 반경 400m를 덮음(옛 런타임 소품 간격 판정 far(bikes) 440m는 빌드 단계 scripts/bake-street-props.mjs로)
+      // gpu-a b76: 요청이 rebuild(0.75초 간격 제한) 안에 있어 순간이동,로딩 뒤 요청이 늦고, 도착 뒤에도 다시 0.75초를 기다려 운동장 판,시계탑,소화전,봉투가
       //   0.8~2.3초 비었다 튀어나옴 → 매 프레임(색인 도착,GLB 준비 전에도) 요청하고, 도착하면 간격 제한 없이 다음 update에 rebuild(dtSum = 9)
       for (const a of [-500, 0, 500]) for (const c of [-500, 0, 500]) { const k = Math.floor((p.x + a) / 1e3) + '_' + Math.floor((p.z + c) / 1e3); ix.delete(k) && (nf++, getJ(assetUrl(`chunks/bake_${k}.json`), r => bk.push(r)).then(() => --nf || (dtSum = 9, lastC = -1))); }
-      // [BLDG-A5cs] 받는 중 타일이 0이 될 때 한 번만 rebuild, 타일 경계에서 2~3개가 거의 함께 오면 rebuild가 연달아 2~3번 돌던 것(A5cq nit 3)
+      // 받는 중 타일이 0이 될 때 한 번만 rebuild, 타일 경계에서 2~3개가 거의 함께 오면 rebuild가 연달아 2~3번 돌던 것(A5cq nit 3)
       if (!ready) return;
       const low = isLowSpec?.();
       if (!low) {

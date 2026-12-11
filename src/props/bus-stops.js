@@ -1,10 +1,11 @@
-// R03 서울 버스정류장 쉘터 + BIS 안내판, traffic busStops(실제 서울 정류장, Overture ODbL; 로드 전 역,구청 임시 53곳) 연동 보도 정렬, 추가 Draw Call ≤ 2
+// 서울 버스정류장 쉘터 + BIS 안내판, traffic busStops(실제 서울 정류장, Overture ODbL; 로드 전 역,구청 임시 53곳) 연동 보도 정렬, 추가 Draw Call ≤ 2
 import * as THREE from '../three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops } from './bus-stop-placement.js';
 import { placeBoulevardTrees } from './sidewalk-props-placement.js';
 import { loadStreetTrees } from '../street-trees.js';
 import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolMat, colorPart, getTrafficMeta, patchShader } from './streetlights.js';
+import { warmHidden } from '../zero-hitch.js';
 
 export { stopAnchors, placeBusStops };
 
@@ -51,7 +52,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
   const TM = getTrafficMeta();
   const poolMat = makePoolMat(uGlow, TM.canopyLed || [1, 0.9, 0.78], TM.busPoolFrag);
   const { poolGeo, pools } = makePoolMesh(maxCount, poolMat, 'bus-stop-pools');
-  scene.add(shelters, pools);
+  scene.add(shelters, pools); warmHidden(pools);
 
   const matrix = new THREE.Matrix4();
   const isBlocked = createPropBlocker({ manifest, streamer, coll }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });

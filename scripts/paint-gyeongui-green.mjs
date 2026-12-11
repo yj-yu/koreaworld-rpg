@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * paint-gyeongui-green.mjs, [SV-MAPO] Paint 경의선숲길 (Gyeongui Line Forest Park, Mapo) as terrain cover 2 (park, lawn).
- *   SV-MAPO audit: the Yeonnam section (연트럴파크, OSM way 477482749) and the other 경의선 숲길 sections were cover 0 (urban),
+ * audit: the Yeonnam section (연트럴파크, OSM way 477482749) and the other 경의선 숲길 sections were cover 0 (urban),
  *   so the park rendered as bare grey yard ground. The build's park rule only keeps hand-listed PARK_BOXES, and a long
  *   diagonal park cannot be a box.
  *

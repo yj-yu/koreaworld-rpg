@@ -1,6 +1,6 @@
 // [HEAP-AUDIT] 청크 LRU 해제 누수 회귀: 노드에서 실제 streamer(createChunkStreamer)와 실제 청크 워커(chunk-worker.js, 같은 스레드 모의 Worker)를 돌려
 // 두 지점(신림, 창동)을 오가며 청크를 반복 로드, 언로드한 뒤, 사이클 동안 만들어진 BufferGeometry, Texture, InstancedMesh 가운데 dispose되지 않고 남은 것이 0인지 확인한다.
-// 공유 자원(재질 텍스처, 가로수 GLB 지오메트리, 셸 풀 페이지, 가로수 전역 풀)은 워밍업 뒤 전부 언로드한 시점의 기준선(L0)에 들어가고, 사이클 뒤 다시 전부 언로드했을 때 L0에 없는 자원 = 누수.
+// 공유 자원(재질 텍스처, 가로수 GLB 지오메트리, 셸 풀 페이지, 가로수 전역 풀)은 워밍업 뒤 전부 언로드한 시점의 기준선에 들어가고, 사이클 뒤 다시 전부 언로드했을 때 L0에 없는 자원 = 누수.
 // 기본은 ?pool=0(청크별 메시) 경로와 셸 풀(기본) 경로를 모두 돈다. HEAP_AUDIT_LOADS로 목표 로드 수 조절(기본 2000).
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';

@@ -1,11 +1,12 @@
 // 한강 본류 실시간 물결 셰이더 + 서울 한강 교량 27개 실형상 3D (주간 3, 노을/야간 5 Draw Calls)
-// [R09] 교량 야간 경관 라인 조명(1 call, 주간 숨김) + 수면 교량 조명 반사 띠,노을 윤슬 강화(셰이더, 0 call)
+// 교량 야간 경관 라인 조명(1 call, 주간 숨김) + 수면 교량 조명 반사 띠,노을 윤슬 강화(셰이더, 0 call)
 // [SENTINEL-10] public/data/han-river.json 지형 접합 프로파일 스윕, [Push8] 27개 교량 고유 공학 구조(주탑,아치,트러스,복층,분수,차선)
 import * as THREE from './three-ns.js';
 import { dropCpu } from './zero-hitch.js';
 import { HAN_BRIDGE_PROFILES, deckYAt, setHanBridgePacked, HAN_RIVER_URL } from './han-geo.js';
+import { warmHidden } from './zero-hitch.js';
 
-// [JS-DIET-2] 스파인,교량 27개 원천 좌표,지형 접합 packed 프로파일은 public/data/han-river.json (scripts/build-han-bridges.mjs 생성,
+// 스파인,교량 27개 원천 좌표,지형 접합 packed 프로파일은 public/data/han-river.json (scripts/build-han-bridges.mjs 생성,
 // 원천은 노드 전용 src/han-bridges-src.js), main.js가 매니페스트와 병렬로 받아 setHanRiverData()로 주입
 export { HAN_RIVER_URL };
 export let HAN_RIVER_SPINE = [];
@@ -18,7 +19,7 @@ export function setHanRiverData(d) {
   setHanBridgePacked(d.packed);
 }
 
-// [R09] 교량 인덱스별 야간 경관 조명 색 (상,하위 12-bit RGB 쌍, 철교 1,6,10,20 제외, 13 반포=무지개)
+// 교량 인덱스별 야간 경관 조명 색 (상,하위 12-bit RGB 쌍, 철교 1,6,10,20 제외, 13 반포=무지개)
 const BL = { 0: 0xf846df, 2: 0x39f7cf, 3: 0xfff8cf, 4: 0xfc78ed, 7: 0xf55fba, 8: 0xeff9cf, 11: 0xfc6fea, 12: 0xfb5fd9, 13: 1, 15: 0xfa4feb, 16: 0xb6f3df, 17: 0xf6afcd, 18: 0x5eacfe, 19: 0xf85fda, 21: 0xfd7ffd, 24: 0xdeffff };
 const c12 = h => ((h & 0xf00) * 0x1100) | ((h & 0xf0) * 0x110) | ((h & 0xf) * 0x11);
 const S = [1, -1], _lc = new THREE.Color(), _lc2 = new THREE.Color();
@@ -318,7 +319,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   addM(Ag(), accentMat);
   const lightMesh = addM(Gg(), lightMat, { name: 'han-bridge-lights', visible: false });
   const fountainMesh = addM(fountainGeo, fountainMat, { name: 'banpo-rainbow-fountain', visible: false, renderOrder: 2 });
-  scene.add(group);
+  scene.add(group); warmHidden(lightMesh); warmHidden(fountainMesh);
 
   let disposed = false;
   return {

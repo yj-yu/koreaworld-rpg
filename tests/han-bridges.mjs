@@ -10,7 +10,7 @@ const imp = p => import(pathToFileURL(path.join(ROOT, p)).href);
 const F = await imp('src/chunk-format.js');
 const HG = await imp('src/han-geo.js');
 const SRC = await imp('src/han-bridges-src.js');
-// [JS-DIET-2] 런타임 데이터 public/data/han-river.json, 노드 원천(han-bridges-src.js)과 스파인,교량 표 일치 검증 후 주입
+// 런타임 데이터 public/data/han-river.json, 노드 원천(han-bridges-src.js)과 스파인,교량 표 일치 검증 후 주입
 const HAN_RIVER = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8'));
 assert.deepEqual(HAN_RIVER.spine, SRC.HAN_RIVER_SPINE, 'han-river.json spine must match src/han-bridges-src.js');
 assert.deepEqual(HAN_RIVER.bridges, SRC.HAN_BRIDGES, 'han-river.json bridges must match src/han-bridges-src.js');

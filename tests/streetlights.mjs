@@ -1,4 +1,4 @@
-// R02 가로등 보도 스냅 회귀 테스트, 차도 침범 0건, 교차로 진입부 회피, 교량 제외, 간격/상한
+// 가로등 보도 스냅 회귀 테스트, 차도 침범 0건, 교차로 진입부 회피, 교량 제외, 간격/상한
 // 사용: node tests/streetlights.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -6,7 +6,7 @@ import { Scene } from 'three';
 import { placeStreetlights, segD, PAD, ARM, GAP, SPACING, FOOT_CLEAR } from '../src/props/streetlight-placement.js';
 import { createStreetlights } from '../src/props/streetlights.js';
 import { CHUNK_SIZE } from '../src/chunk-format.js';
-import { WORKER_TABLES } from '../src/worker-tables.js'; // [JS-DIET-5] 워커 상수 표는 init 메시지로
+import { WORKER_TABLES } from '../src/worker-tables.js'; // 워커 상수 표는 init 메시지로
 import '../scripts/lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
 
 // 600m 격자: c=1 간선(30m) 2개 교차 + c=2 보조간선(20m) + c=4 이면도로(8m) + c=1 교량

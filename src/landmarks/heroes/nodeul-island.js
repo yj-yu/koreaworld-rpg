@@ -1,4 +1,4 @@
-// [A22] 노들섬 복합문화공간 ([JS-DIET-8] 스펙 박스/지반 테이블 이관)
+// 노들섬 복합문화공간 ([JS-DIET-8] 스펙 박스/지반 테이블 이관)
 import { NODEUL_SPEC, localFrame, gridGround } from '../index.js';
 
 export function buildNodeulIsland(A) {

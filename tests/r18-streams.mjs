@@ -1,4 +1,4 @@
-// R18 Seoul 5 Tributary Streams Waterfront Props audit & runtime test
+// Seoul 5 Tributary Streams Waterfront Props audit & runtime test
 // Verifies: 5-stream coverage, 0 building/road/bridge/landmark intrusions, GLB integrity & shader emissive rules,
 // desktop <= +2 DC placement, low-spec 0 DC hiding, and dispose() 0 GPU leaks.
 import assert from 'node:assert/strict';

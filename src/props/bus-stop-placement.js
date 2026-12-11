@@ -1,4 +1,4 @@
-// R03 버스정류장 쉘터 배치, three.js 비의존 순수 함수.
+// 버스정류장 쉘터 배치, three.js 비의존 순수 함수.
 import { segD, key, CELL } from './streetlight-placement.js';
 
 const { min: Mmin, max: Mmax, abs: Mabs, hypot: Mhypot, floor: Mfloor, sqrt: Msqrt, atan2: Matan2, sign: Msign } = Math;

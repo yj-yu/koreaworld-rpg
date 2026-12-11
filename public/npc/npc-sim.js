@@ -39,6 +39,7 @@ export function create(capBuf, o = {}) {
   if (W) {
     W.onmessage = ({ data: m }) => {
       if (m.t === 'seoul' && m.P) { PS = m.P; bump(); }
+      if (m.t === 'ps') psGot(m.i, m.rows);
       if (m.t === 'region') { if (m.nat) KR = { nat: m.nat }; if (wReg === m.k) wReg = null; if (m.P) { regC = { k: m.k, P: m.P }; bump(); } else regC = { k: m.k, P: null }; }
     };
     W.onerror = e => console.warn('pop-worker', e.message);
@@ -57,6 +58,36 @@ export function create(capBuf, o = {}) {
   let KR = null, krLoad = null, regC = null, RM = null, annP = null, loaded = false;
   const bump = () => { loaded = true; api.gen++; }; // 지역 자료가 늦게 오면 군중을 한 번 새로 세우게 한다
   const getJ = u => fetch(new URL(u, import.meta.url)).then(r => r.json());
+  // ===== 전국 페르소나 (scripts/bake-korea-personas.mjs, Nemotron-Personas-Korea CC BY 4.0) =====
+  // 시군구마다 미리 구운 작은 조각(public/korea/ps/<번호>.json)을 그 동네 시민이 처음 필요할 때 워커가 한 번 받는다.
+  // 받은 뒤에 새로 서는 시민부터 그 지역 페르소나의 이름, 말투, 사연을 쓴다(이미 선 사람은 그대로, 다시 세우지 않음).
+  // 정적 자료만 쓰고 매 프레임 일은 없다. 조각은 최근 PS_MAX(32)개만 들고 있는다 (서울 25개 구가 한 거리에 섞여 다니므로 그보다 크게). 색인이 없으면(굽기 전) 기능은 꺼져 있다.
+  const PS_MAX = 32, psRows = new Map(), psAsk = new Set();
+  let psIdx = o.kp !== undefined ? o.kp : undefined;
+  const psIndex = () => {
+    // 지금은 NPC 진화와 전국 확장을 미뤄 두었으므로 기본 꺼짐: ?personas=1일 때만 색인을 받는다 (부하 0)
+    if (psIdx !== undefined) return psIdx; psIdx = null;
+    let on = false; try { on = new URLSearchParams(location.search).get('personas') === '1'; } catch {}
+    if (on && typeof fetch === 'function' && !o.sync) getJ('../data/npc/korea-personas.json').then(j => { psIdx = j?.d ? j : null; }, () => {});
+    return null;
+  };
+  function psGot(i, rows) { psAsk.delete(i); if (!rows) return; psRows.delete(i); psRows.set(i, rows); if (psRows.size > PS_MAX) psRows.delete(psRows.keys().next().value); }
+  function psShard(i) {
+    const r = psRows.get(i); if (r) return r;
+    if (o.kpShard) { psGot(i, o.kpShard(i)); return psRows.get(i) || null; }
+    if (!psAsk.has(i)) { psAsk.add(i); if (W) W.postMessage({ t: 'ps', i }); else getJ(`../korea/ps/${i}.json`).then(x => psGot(i, x), () => psGot(i, null)); }
+    return null;
+  }
+  // 그 동네(key '부산-해운대구', '서울-종로구') 페르소나 가운데 같은 성별, 가까운 나이(6살 안) 한 사람 (id로 결정적)
+  function personaFor(key, sx, age, id) {
+    const I = psIndex(), e = I?.d?.[key]; if (!e) return null;
+    const rows = psShard(e[0]); if (!rows?.length) return null;
+    let lo = 0, hi = rows.length; while (lo < hi) { const m = (lo + hi) >> 1; if (rows[m][2] < age - 6) lo = m + 1; else hi = m; }
+    const c = []; for (let j = lo; j < rows.length && rows[j][2] <= age + 6; j++) if (rows[j][1] === sx) c.push(rows[j]);
+    if (!c.length) return null;
+    const r = c[(id >>> 3) % c.length];
+    return { name: r[0], v: { sex: sx ? '여자' : '남자', marital_status: r[3], education_level: r[4], housing_type: r[6], persona: r[8], professional_persona: r[9], family_persona: r[10], hobbies_and_interests: r[11], cultural_background: r[12], career_goals_and_ambitions: r[13], npk: r[14], npkOcc: r[7] } };
+  }
   function loadKR() {
     if (o.korea && !KR) { RM ||= o.regionMod; if (RM) KR = RM.buildKR(...o.korea); return; } // 시험용: [korea-gov, national, korea-demography, korea-capacity]
     if (krLoad || typeof fetch === 'undefined') return;
@@ -219,8 +250,8 @@ export function create(capBuf, o = {}) {
 
   // 모형 시민 i의 k번째 대표 사람(이름, 나이, 가구, 일과는 id에서 결정적)
   function person(i, k, hour, weekend, pool, moving) {
-    const id = i * 64 + k, ro = P.role[i], { age, sx, sex, name, hsz, v } = ident(id, ro, pool), home = P.home[i], work = P.work[i];
-    const hd = dongOf(home), wd = work !== NO_CHUNK && dongOf(work), [hla, hlo] = chunkLL(home), [wla, wlo] = work !== NO_CHUNK ? chunkLL(work) : [hla, hlo];
+    const id = i * 64 + k, ro = P.role[i], I0 = ident(id, ro, pool), { age, sx, sex, hsz } = I0, home = P.home[i], work = P.work[i];
+    const hd = dongOf(home), pk = age >= 19 && hd && personaFor(P.region ? `${hd.gu}-${hd.name}` : `서울-${hd.gu}`, sx, age, I0.r), name = pk ? pk.name : I0.name, v = pk ? { ...I0.v, ...pk.v } : I0.v, wd = work !== NO_CHUNK && dongOf(work), [hla, hlo] = chunkLL(home), [wla, wlo] = work !== NO_CHUNK ? chunkLL(work) : [hla, hlo];
     const plan = planOf(i, weekend), ind = industry(ro, wd, mix(id, 2026)), job = ind ? ind.job : JOB[ro], hl = `${hd?.gu || ''} ${hd?.name || ''}`.trim();
     const kid = ro === ROLE.CHILD || ro === ROLE.STUDENT, wks = plan.filter(p => p[2] === 'work_focus' && p[0] < (kid ? 17 : 20)), w0 = wks[0]?.[0], w1 = wks[wks.length - 1]?.[1], out = plan.find(p => p[0] > 4 && p[2] === 'commute_transit' && p[1] <= (w0 ?? 24));
     const story = kid
@@ -332,6 +363,7 @@ export function create(capBuf, o = {}) {
       a.npc.ties.push([b.npc.displayName, k]); b.npc.ties.push([a.npc.displayName, k]);
       if (room <= 0 || (a.x - b.x) ** 2 + (a.z - b.z) ** 2 > R2 || !free(a, so.t) || !free(b, so.t)) continue;
       const key = a.npc.uuid + b.npc.uuid; if (so.cd.get(key) > so.t) continue;
+      if (so.cd.size > 4000) for (const [k2, t2] of so.cd) if (t2 < so.t) so.cd.delete(k2);
       so.cd.set(key, so.t + (J.cool || 150));
       if ((mix(a.hs0 | 0, Math.floor(so.t)) % 1000) / 1000 < (J.p[k] ?? 0.5) && meet(a, b, k, J)) room--;
     }

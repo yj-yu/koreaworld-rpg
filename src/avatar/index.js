@@ -1,4 +1,4 @@
-// Quaternius 모듈러 아바타 매니저 & 커스터마이징 UI (T21)
+// Quaternius 모듈러 아바타 매니저 & 커스터마이징 UI
 import * as THREE from '../three-ns.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { lruG, mkEl, ldJ, svJ, makeGeo, getSh } from '../streamer.js';

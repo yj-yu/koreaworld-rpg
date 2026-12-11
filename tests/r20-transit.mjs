@@ -1,4 +1,4 @@
-// R20 Seoul Public Transit & Traffic Night Realism unit verification
+// Seoul Public Transit & Traffic Night Realism unit verification
 // Usage: node tests/r20-transit.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

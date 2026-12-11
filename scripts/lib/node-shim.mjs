@@ -1,4 +1,4 @@
-// node-shim.mjs, [BLDG-A5cp] Node에서 src/ 런타임 모듈(Vite 번들용)을 import하는 빌드,bake 스크립트 공용 대역.
+// node-shim.mjs, Node에서 src/ 런타임 모듈(Vite 번들용)을 import하는 빌드,bake 스크립트 공용 대역.
 //   ① CSS import(`import './x.css'`, JS-DIET-6부터 subway,npc,avatar 등) → 빈 모듈  ② 상대 경로 fetch('data/…')(모듈 첫 줄 await fetch 등) → public/ 파일
 //   절대 URL(http:,file:,data: 등)은 원래 fetch 그대로, 없는 파일은 404 Response(런타임 브라우저와 같은 실패 꼴).
 // 쓰는 법:

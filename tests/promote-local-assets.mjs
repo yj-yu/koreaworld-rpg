@@ -1,5 +1,5 @@
-// Wave 16 + Wave 20..32 Local-Assets Live Promotion audit & runtime test
-// Verifies all 106 promoted Korean Blender GLBs (slots 43..148: 6 Wave 16 + 10 Batch 2 + 12 Batch 3 + 12 Batch 4 + 12 Batch 5 + 8 Batch 6 + 8 Batch 7 + 8 Batch 8 + 5 Batch 9 + 6 Batch 10 + 4 Batch 11 + 4 Batch 12 + 5 Batch 13 + 6 Batch 14),
+// .32 Local-Assets Live Promotion audit & runtime test
+// Verifies all 106 promoted Korean Blender GLBs (slots 43..148: 6 + 10 Batch 2 + 12 Batch 3 + 12 Batch 4 + 12 Batch 5 + 8 Batch 6 + 8 Batch 7 + 8 Batch 8 + 5 Batch 9 + 6 Batch 10 + 4 Batch 11 + 4 Batch 12 + 5 Batch 13 + 6 Batch 14),
 // valid GLB headers, shader day/night emissive hygiene, real-chunk/HDEM/building/wall-contact/
 // road/bridge/landmark/water/slope/existing-prop 0-conflict audit, runtime instancing &
 // collision obstacles, low-spec 0 DC hiding, and dispose() 0 GPU leaks.
@@ -704,7 +704,7 @@ try {
   const meshes = PROMOTED.map(p => scene.getObjectByName(p.file));
   for (let i = 0; i < PROMOTED.length; i++) assert.ok(meshes[i], `InstancedMesh ${PROMOTED[i].file} must exist`);
 
-  // Check Wave 16 + Batch 2..13 sites live
+  // Check + Batch 2..13 sites live
   const checkSite = (id, keys) => {
     const site = community.find(s => s.id === id);
     assert.ok(site, `site ${id} missing`);

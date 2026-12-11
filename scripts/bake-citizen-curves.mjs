@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// [CIT-1] 오프라인 시민 시뮬레이션(scripts/lib/citizen-sim.mjs, 20만 명)으로 '시간대별 야외 인구 곡선'을 굽는다.
+// 오프라인 시민 시뮬레이션(scripts/lib/citizen-sim.mjs, 20만 명)으로 '시간대별 야외 인구 곡선'을 굽는다.
 // 출력 public/data/citizens/curves.json, 런타임은 청크마다  야외 추정 인원 = Σ_k w_k(시각) × 수용력_k(청크)  만 계산한다.
 // 곡선은 행동 모형(일과 가정) + 건물 기반 수용력 추정에서 나온 **추정치**이며 실측 생활인구가 아니다.
 import fs from 'node:fs';
@@ -18,8 +18,8 @@ const P = createPopulation(cap, { count: N, seed: SEED });
 
 function countOutdoor(day, weekend) {
   const Y = Array.from({ length: BUCKETS }, () => new Float64Array(cap.n));
-  const G = GROUPS.map(() => Array.from({ length: BUCKETS }, () => new Float64Array(cap.n))); // [CIT-2] 묶음별
-  const F = { out: new Float64Array(BUCKETS), transit: new Float64Array(BUCKETS), toWork: new Float64Array(BUCKETS), toHome: new Float64Array(BUCKETS) }; // [CIT-3] 지상 이동 방향
+  const G = GROUPS.map(() => Array.from({ length: BUCKETS }, () => new Float64Array(cap.n))); // 묶음별
+  const F = { out: new Float64Array(BUCKETS), transit: new Float64Array(BUCKETS), toWork: new Float64Array(BUCKETS), toHome: new Float64Array(BUCKETS) }; // 지상 이동 방향
   const seg = new Float32Array(5 * 14), st = [0, 0, 0, 0];
   for (let i = 0; i < N; i++) {
     const n = daySchedule(P, i, day, weekend, seg), Gi = G[groupOf(P, i)];
@@ -80,7 +80,7 @@ function flowOf(F) {
 }
 const cWd = countOutdoor(100, false), cWe = countOutdoor(101, true);
 const wd = fit(smooth(cWd.Y)), we = fit(smooth(cWe.Y));
-// [CIT-2] 묶음별 곡선(같은 평활, 같은 비음수 최소제곱), 런타임은 청크 묶음 비율로 군중 아키타입 묶음을 고름
+// 묶음별 곡선(같은 평활, 같은 비음수 최소제곱), 런타임은 청크 묶음 비율로 군중 아키타입 묶음을 고름
 const gWd = cWd.G.map(Y => fit(smooth(Y))), gWe = cWe.G.map(Y => fit(smooth(Y)));
 const out = {
   version: 1, estimated: true,
@@ -88,7 +88,7 @@ const out = {
   features: FEATURES, bucketHours: 0.5,
   weekday: wd.W, weekend: we.W, fitR2: { weekday: wd.R2, weekend: we.R2 },
   groups: { names: GROUPS, weekday: gWd.map(g => g.W), weekend: gWe.map(g => g.W) },
-  // [CIT-3] 시간대별 지상 이동 비율(transit/야외)과 통근 방향(직장행 - 귀가행)/이동, 인접 시간대 원형 평활
+  // 시간대별 지상 이동 비율(transit/야외)과 통근 방향(직장행 - 귀가행)/이동, 인접 시간대 원형 평활
   flow: { weekday: flowOf(cWd.F), weekend: flowOf(cWe.F) },
 };
 const file = path.join(ROOT, 'public/data/citizens/curves.json');

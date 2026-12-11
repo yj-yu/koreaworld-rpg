@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// [CIT-1] 오프라인 시민 시뮬레이션(곡선 굽기 도구): 결정성, 메모리(시민당 바이트), 생성/질의 비용, 일과 불변식, 시간대별 타당성
+// 오프라인 시민 시뮬레이션(곡선 굽기 도구): 결정성, 메모리(시민당 바이트), 생성/질의 비용, 일과 불변식, 시간대별 타당성
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { decodeCapacity, createPopulation, daySchedule, stateAt, queryLocal, cityStats, ACT, ROLE, NO_CHUNK } from '../scripts/lib/citizen-sim.mjs';
@@ -98,7 +98,7 @@ for (let k = 0; k < 100000; k++) acc += dens.outdoorAt(cap.tx[k % cap.n], cap.tz
 const dMs = performance.now() - t0;
 assert.ok(dMs < 150 && acc > 0, `100k density lookups ${dMs.toFixed(1)} ms`);
 
-// [CIT-2] 묶음 비율(사무, 청년, 현장, 아동, 노년)
+// 묶음 비율(사무, 청년, 현장, 아동, 노년)
 assert.deepEqual(curves.groups.names, ['office', 'youth', 'worker', 'child', 'senior'], 'group order matches arGrp');
 const gm8 = dens.groupMixAt(bx, bz, 8, false), gm65 = dens.groupMixAt(bx, bz, 6.5, false);
 assert.ok(gm8 && Math.abs(gm8.reduce((a, b) => a + b, 0) - 1) < 1e-9, 'group shares sum to 1');
@@ -106,7 +106,7 @@ assert.equal(gm8.indexOf(Math.max(...gm8)), 0, `08:00 job hub led by office work
 assert.ok(gm65[4] > gm65[0], `06:30 early walkers skew senior: ${gm65.map(v => v.toFixed(2))}`);
 assert.equal(dens.groupMixAt(9999, 9999, 8, false), null, 'unknown chunk → null');
 
-// [CIT-3] 보행 흐름: 업무 비중 경사가 뚜렷한 주거 청크에서 아침은 업무지구 쪽(+), 저녁은 주거지 쪽(-)
+// 보행 흐름: 업무 비중 경사가 뚜렷한 주거 청크에서 아침은 업무지구 쪽(+), 저녁은 주거지 쪽(-)
 assert.equal(dens.flowAt(9999, 9999, 8.5, false), null, 'unknown chunk → null flow');
 let fc = -1, fg = 0;
 for (let i = 0; i < cap.n; i++) { const f = dens.flowAt(cap.tx[i], cap.tz[i], 8.5, false); if (f && cap.res[i] > cap.jobs[i] && Math.abs(f[2]) > fg) { fg = Math.abs(f[2]); fc = i; } }

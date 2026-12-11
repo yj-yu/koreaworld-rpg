@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// [A14] 전체 신규 3D 에셋,히어로 랜드마크 주간/노을/야간 __game.shot() 시각 회귀 + dispose() 메모리 누수 최종 감사
+// 전체 신규 3D 에셋,히어로 랜드마크 주간/노을/야간 __game.shot() 시각 회귀 + dispose() 메모리 누수 최종 감사
 //
 // 사용: npm run build && node tests/asset-audit.mjs [--out=<dir>] [--only=lotte-tower,ddp] [--shots]
 //

@@ -1,4 +1,4 @@
-// R03 버스정류장 쉘터 배치 회귀 테스트, 보도 안착, 차도/건물 침범 0건, 우측 보도, 가로등 이격, dispose
+// 버스정류장 쉘터 배치 회귀 테스트, 보도 안착, 차도/건물 침범 0건, 우측 보도, 가로등 이격, dispose
 // 사용: node tests/bus-stops.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,7 +12,7 @@ import { CHUNK_SIZE } from '../src/chunk-format.js';
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
 import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
 import '../scripts/lib/world-static.mjs'; // [JS-DIET] SEOUL_HERO_LANDMARKS ← public/data/world-static.json
-import '../scripts/lib/han-river.mjs'; // [JS-DIET-2] 한강 교량 프로파일 ← public/data/han-river.json
+import '../scripts/lib/han-river.mjs'; // 한강 교량 프로파일 ← public/data/han-river.json
 
 const footprint = p => {
   const ux = Math.cos(p.yaw), uz = -Math.sin(p.yaw), nx = Math.sin(p.yaw), nz = Math.cos(p.yaw), out = [];

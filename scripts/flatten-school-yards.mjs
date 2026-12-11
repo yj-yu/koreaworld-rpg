@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * flatten-school-yards.mjs, [BLDG-B86] Flatten terrain inside school playground rectangles (data step, runtime JS 0 B).
+ * flatten-school-yards.mjs, Flatten terrain inside school playground rectangles (data step, runtime JS 0 B).
  *
  * Input: manifest.playgrounds rows [x, z, t, L, g(, n)] from build-playgrounds.mjs (with B85 these are the OSM field rectangle).
  * Rule, per terrain vertex (DEM tile, 10 m, halo vertices included):
@@ -19,14 +19,14 @@
  * Afterwards: node scripts/build-playgrounds.mjs (skip bits depend on ground range), then regress-playgrounds.
  * estimated: flat yards are a procedural assumption (real school yards are graded flat). No survey data.
  *
- * [B90] --terraced: a second, one-off pass for terraced yards (run after bake-school-yard). Rows whose 9×5 range is above 4 m and at most
+ * --terraced: a second, one-off pass for terraced yards (run after bake-school-yard). Rows whose 9×5 range is above 4 m and at most
  *   TMAX = 6 m, and that have no school-yard plate within 30 m (public/chunks/bake.json, slot 31), are flattened with the same rule, except that
  *   a vertex may move up to TMAX (an embankment on the 10~30 m eased edge). Vertices inside any existing plate rectangle + 30 m are never
  *   touched, so plated yards keep their ground. Road and building vertices are kept as before. Then run build-playgrounds, bake-school-yard and
  *   trim-school-cover (which loops to its fixed point). Like the first pass it is run once; a second --terraced run would pick up the next rows.
  *
  * Usage: node scripts/flatten-school-yards.mjs [--check] [--terraced]   (--check: exit 1 if any tile would change)
- * [BLDG-A5cw] Run node scripts/fix-dem-seams.mjs first: the 9×5 median target would otherwise pick up a one-cell DEM spike (x = 1940 trench, pits).
+ * Run node scripts/fix-dem-seams.mjs first: the 9×5 median target would otherwise pick up a one-cell DEM spike (x = 1940 trench, pits).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -36,9 +36,9 @@ const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'pub
 const CHECK = process.argv.includes('--check');
 // rows whose ground range inside the rectangle exceeds MAXR (terraced or hillside yards) are left as they are; outside the rectangle a vertex whose change would exceed MAXR is an embankment and is kept too
 const MAXR = 4;
-// [B90] terraced pass: range (MAXR, TMAX], no plate within 30 m, plate rectangles + 30 m untouched
+// terraced pass: range (MAXR, TMAX], no plate within 30 m, plate rectangles + 30 m untouched
 const TERR = process.argv.includes('--terraced'), TMAX = 6;
-// [B90] keep margin of the terraced pass: vertices within 10 m (one cell) of a road edge or building footprint stay, so no road or building triangle tilts
+// keep margin of the terraced pass: vertices within 10 m (one cell) of a road edge or building footprint stay, so no road or building triangle tilts
 const KM = TERR ? +(process.env.KM || 10) : 0;
 const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8'));
 const PL = TERR ? JSON.parse(fs.readFileSync(path.join(DIR, 'bake.json'), 'utf8')).filter(r => r[0] === 31) : [];

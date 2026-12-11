@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * audit-building-defects.mjs, [BLDG-A5ct] Run src/chunk-worker.js under Node (fake self, the same boot path as
+ * audit-building-defects.mjs, Run src/chunk-worker.js under Node (fake self, the same boot path as
  *   tests/worker-geometry-check.mjs) to generate Near output for every chunk, then mechanically scan the base buildings for defects.
  *   Not part of the bundle; reads only, never modifies sources or data. Results go to .agent-shots/a5ct/ (reports are estimates: they have to be confirmed by eye in shots).
  *
@@ -137,12 +137,12 @@ async function createChecker() {
     if (!tc) {
       const tFile = path.join(ROOT, 'public', tileTpl.replace('{tx}', ttx).replace('{tz}', ttz));
       const raw = fs.existsSync(tFile) ? ab(tFile) : null;
-      tc = { raw, t: raw ? decodeTerrainTile(raw.slice(0), 1) : null }; tc.heightAt = makeHeightAt(tc.t); // [BLDG-A5cz] fixWater = 1 like the worker and streamer
+      tc = { raw, t: raw ? decodeTerrainTile(raw.slice(0), 1) : null }; tc.heightAt = makeHeightAt(tc.t); // fixWater = 1 like the worker and streamer
       tileCache.set(tKey, tc); if (tileCache.size > 16) tileCache.delete(tileCache.keys().next().value);
     }
-    // truth = terrain as rendered: the 1 km tile that holds each point (falls back to the overview past the edge); [BLDG-A5cz] defined before the neighbour list below, fixWater = 1 like streamer
+    // truth = terrain as rendered: the 1 km tile that holds each point (falls back to the overview past the edge); defined before the neighbour list below, fixWater = 1 like streamer
     const tileAt = (x, z) => { const k = Math.floor(x / 1000) + ',' + Math.floor(z / 1000); let c = tileCache.get(k); if (!c) { const f = path.join(ROOT, 'public', tileTpl.replace('{tx}', Math.floor(x / 1000)).replace('{tz}', Math.floor(z / 1000))); const raw = fs.existsSync(f) ? ab(f) : null; c = { raw, t: raw ? decodeTerrainTile(raw.slice(0), 1) : null }; c.heightAt = makeHeightAt(c.t); tileCache.set(k, c); if (tileCache.size > 24) tileCache.delete(tileCache.keys().next().value); } return c; };
-    // [BLDG-A5cz] neighbour tiles like the runtime (src/streamer.js runCJ: x,z and diagonal neighbour on the chunk's side), the worker samples them before the 100 m overview
+    // neighbour tiles like the runtime (src/streamer.js runCJ: x,z and diagonal neighbour on the chunk's side), the worker samples them before the 100 m overview
     const nb = [[ch.tx & 1 ? 1 : -1, 0], [0, ch.tz & 1 ? 1 : -1], [ch.tx & 1 ? 1 : -1, ch.tz & 1 ? 1 : -1]].map(([a, b]) => tileAt(1000 * (ttx + a), 1000 * (ttz + b))).filter(c => c.raw);
     const res = send({ type: 'build', id: 1, key: name, lod: 'near', buffer: buf, demBuf: tc.raw ? tc.raw.slice(0) : null, extraDemBufs: nb.map(c => c.raw.slice(0)) });
     if (!res || res.type !== 'built') { out.err = res?.message || 'no response'; return out; }
@@ -263,7 +263,7 @@ async function createChecker() {
     for (const B of blds) {
       const P = B.pts, n = P.length >> 1;
       let gmin = Infinity, gsum = 0, cx = 0, cz = 0;
-      for (let i = 0; i < n; i++) { const g = H(P[i * 2], P[i * 2 + 1]), j = (i + 1) % n; gmin = Math.min(gmin, g, ...[...Array(9).keys()].map(q => H(P[i * 2] + (P[j * 2] - P[i * 2]) * q / 8, P[i * 2 + 1] + (P[j * 2 + 1] - P[i * 2 + 1]) * q / 8))); gsum += g; cx += P[i * 2]; cz += P[i * 2 + 1]; } // [BLDG-A5cz] gmin also over edge midpoints, like the worker since B104
+      for (let i = 0; i < n; i++) { const g = H(P[i * 2], P[i * 2 + 1]), j = (i + 1) % n; gmin = Math.min(gmin, g, ...[...Array(9).keys()].map(q => H(P[i * 2] + (P[j * 2] - P[i * 2]) * q / 8, P[i * 2 + 1] + (P[j * 2 + 1] - P[i * 2 + 1]) * q / 8))); gsum += g; cx += P[i * 2]; cz += P[i * 2 + 1]; } // gmin also over edge midpoints, like the worker since B104
       cx /= n; cz /= n;
       const base = gmin - 1.2, floor = Math.min(gsum / n, H(cx, cz));
       let gap = 0, gx = 0, gz = 0, bury = 0, bx = 0, bz = 0;

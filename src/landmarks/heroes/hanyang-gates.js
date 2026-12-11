@@ -78,7 +78,7 @@ export function buildHanyangGate(A, o) {
     col(lx, L2.y, -L2.d * 0.5 - 0.3, 0.34, L2.h);
   }
   if (o === HANYANG_GATE_SPECS.sungnyemun) {
-    // 국가유산청 S01 현판의 외곽과 먹판 비례를 문루 모델에 맞춰 축소했다.
+    // 국가유산청 현판의 외곽과 먹판 비례를 문루 모델에 맞춰 축소했다.
     box('heritage', 0, L2.y + 0.25, L2.d * 0.5 + 0.55, 1.63, 2.43, 0.2, 0x38634f);
     box('heritage', 0, L2.y + 0.39, L2.d * 0.5 + 0.66, 0.79, 2.15, 0.06, 0xaf894a);
     box('accent', 0, L2.y + 0.525, L2.d * 0.5 + 0.72, 0.69, 1.88, 0.08, 0x1f1b18);

@@ -21,14 +21,14 @@ const fragment = shader.fragmentShader.replace(/\s+/g, '');
 assert.match(vertex, /vTrW=/);
 assert.match(vertex, /vGdW=/);
 assert.match(fragment, /gdN\(vec2p\)/);
-assert.match(fragment, /diffuseColor\.rgb=/); // R07 지형 색 본문 존재 (압축된 변수명에 비의존)
+assert.match(fragment, /diffuseColor\.rgb=/); // 지형 색 본문 존재 (압축된 변수명에 비의존)
 assert.match(fragment, /normal=normalize\(mix\(normal/);
 const natural = fragment.indexOf('#include<roughnessmap_fragment>');
 const wet = fragment.search(/mix\(roughnessFactor,0?\.78/);
 assert.ok(natural >= 0 && wet > natural, 'wet patches must blend over R07 roughness');
 assert.ok(wet < fragment.indexOf('#include<normal_fragment_begin>'));
 
-// R15: uWet / uSnow shader uniform wiring, clamping & weather dispose restore
+// uWet / uSnow shader uniform wiring, clamping & weather dispose restore
 assert.ok(shader.uniforms && 'uWet' in shader.uniforms && 'uSnow' in shader.uniforms, 'uWet and uSnow uniforms must be attached');
 assert.match(fragment, /uniformfloatuNight,uWet,uSnow;/);
 assert.match(fragment, /trSn=uSnow/);

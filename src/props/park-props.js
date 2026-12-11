@@ -1,7 +1,7 @@
-// R05 서울 주요 공원 조경 소품 팩, 여의도,서울숲,올림픽,보라매,어린이대공원,북서울꿈의숲 내부 한정, 추가 Draw Call ≤ 3
+// 서울 주요 공원 조경 소품 팩, 여의도,서울숲,올림픽,보라매,어린이대공원,북서울꿈의숲 내부 한정, 추가 Draw Call ≤ 3
 //  1) pavilions : 사모정 정자(화강석 기단,계단 + 원기둥 4 + 마루 + 3면 평난간 + 창방,단청 띠 + 곡선 처마 사모지붕 + 절병통)
 //  2) lamps     : 공원등(콘크리트 기초 + 흑회색 테이퍼 폴 + 장식 칼라 + 유백 글로브 + 갓), 노을/야간 글로브 점등
-//  3) furniture : 2인 등받이 벤치(주철 프레임 + 목재 살) + 공원 안내판(쌍기둥 + 지도면), R04 와 같은 aType/aPart
+// 3) furniture : 2인 등받이 벤치(주철 프레임 + 목재 살) + 공원 안내판(쌍기둥 + 지도면), 와 같은 aType/aPart
 //                 퇴화 삼각형 분기로 한 InstancedMesh, 한 Draw Call
 // 외부 텍스처/GLB 0 B (기와 골,단청,목리,화강석,안내지도는 절차 셰이더). 공원 외곽선 = public/data/seoul-park-boundaries.json(OSM ODbL, 지연 fetch, JS 번들 0 B).
 // 배치는 ./park-props-placement.js (three.js 비의존). 그림자 투사는 끄고(추가 섀도 패스 Draw Call 0) 정자 마루,기둥 하부에
@@ -17,7 +17,7 @@ export { placeParkProps };
 
 // 노을 = 점등 직후(감광), 야간 = 정격
 const TOD_GLOW = { sunset: 0.55, night: 1 };
-// 부재 종류(aKind, R04 와 공유 번호): 0 도장 금속, 1 공원등 글로브(발광), 2 평난간 살대(절개), 5 목재(결), 6 기와(골), 7 단청 띠, 8 안내 지도면, 9 화강석
+// 부재 종류(aKind, 와 공유 번호): 0 도장 금속, 1 공원등 글로브(발광), 2 평난간 살대(절개), 5 목재(결), 6 기와(골), 7 단청 띠, 8 안내 지도면, 9 화강석
 const K = { paint: 0, globe: 1, lattice: 2, wood: 5, tile: 6, dancheong: 7, map: 8, granite: 9 };
 const MAX = { pavilions: 40, lamps: 700, furniture: 640 };
 const MAX_SIGNS = 120;
@@ -131,7 +131,7 @@ function buildFurnitureGeometry() {
   return merge();
 }
 
-// R04 buildMaterial 확장(kind 0 금속 도장, 1 재귀반사 → 글로브 발광, 2 살대 절개 공유) + R05 kind 5~9 분기:
+// buildMaterial 확장(kind 0 금속 도장, 1 재귀반사 → 글로브 발광, 2 살대 절개 공유) + kind 5~9 분기:
 // 목재 결, 기와 골/단 줄눈, 단청(뇌록+주홍,감청 머리초), 안내지도(녹색 머리띠,잔디/숲,연못,산책로,현위치 적점), 화강석 반점
 const EXT = {
   color: `vec3 r5c=diffuseColor.rgb,r5p=vPropPos;

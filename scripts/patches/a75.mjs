@@ -1,4 +1,4 @@
-// [BLDG-A75] public/data/streamer-shaders.json(한 줄 JSON) 밤 가게 유리 발광에 안쪽 명암 적용 스크립트. 사용: node scripts/patches/a75.mjs (main a21ae23a 기준, A71,A73,A74와 독립)
+// public/data/streamer-shaders.json(한 줄 JSON) 밤 가게 유리 발광에 안쪽 명암 적용 스크립트. 사용: node scripts/patches/a75.mjs (main a21ae23a 기준,,A74와 독립)
 // 결함: 밤에 불 켜진 가게 유리가 안쪽 무늬 없이 균일한 베이지 라이트박스(A73 밤 컷, 강서,금천), 발광 sGlC가 진열(A66 pm)을 모름.
 // 고침(`estimated`): 전역 shP(기본 1)를 두고 color_fragment에서 천장 쪽 밝고 바닥 쪽 어두운 세로 명암(0.6~1.15) × 진열품 실루엣(pm, 최대 −45%) × 시트지 띠(shFm −50%)를 담아
 //   emissivemap의 유리 발광 sGlC에 곱함. 간판 발광 sSigC,낮 모습은 그대로(낮엔 sG 0이라 sGlC 0).

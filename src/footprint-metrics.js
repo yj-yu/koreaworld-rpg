@@ -58,7 +58,7 @@ export function minAreaRect(P) {
   return best;
 }
 
-// 퇴화 슬리버 판정 기준 (TASKS SENTINEL-11): 최소 폭 < 2.5m, 극소 면적 < 12㎡, 유효 두께(2A/P) < 1.25m, 고세장비(h ≥ 10m & h/폭 > 12)
+// 퇴화 슬리버 판정 기준 (TASKS): 최소 폭 < 2.5m, 극소 면적 < 12㎡, 유효 두께(2A/P) < 1.25m, 고세장비(h ≥ 10m & h/폭 > 12)
 export const SLIVER_RULES = { minWidth: 2.5, minArea: 12, minThickness: 1.25, slenderH: 10, slenderRatio: 12 };
 
 export function sliverReason(P, h, R = SLIVER_RULES) {

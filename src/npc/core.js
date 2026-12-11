@@ -250,7 +250,7 @@ const addM = (m, k, v, ts, imp, la, lo, tg) => addMem(m, fmtTpl(T.soc.mm[k], v),
 
 // 오프라인에서 구운 시민별 하루 계획(scripts/bake-npc-routines.mjs): [시작, 끝, 활동, 앵커, 속도, 실내, 이유]
 export const planAt = (n, h) => n?.plan?.find(r => h >= r[0] && h < r[1]);
-// [CIT-4] 말을 건, 태운 지명 NPC 1명만 계획 행을 따른다. t = { n } (t.a 목적지 앵커, t.in 실내, t.ex 나올 앵커)
+// 말을 건, 태운 지명 NPC 1명만 계획 행을 따른다. t = { n } (t.a 목적지 앵커, t.in 실내, t.ex 나올 앵커)
 // 0 그대로, 1 새 목적지, 2 실내 행 앵커 45m 안 도착(사라짐), 3 실내에서 나옴(t.ex 근처 재등장)
 export function stepTrack(t, h, w, lat, lon) {
   const an = t.n.anchors, rn = isRainW(w), r = !rn && planAt(t.n, normH(h)), a = an[rn ? 'shelter' : r ? r[3] : 'home'] || an.home, ex = t.in && t.a;

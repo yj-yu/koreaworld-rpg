@@ -8,7 +8,7 @@ import path from 'node:path';
 //   새 에셋이 이 확장을 쓰면 해당 재질 효과만 빠지고 형상,색은 그대로 읽힌다.
 // - KHR_materials_clearcoat, sheen, transmission, volume, bump, KHR_lights_punctual, EXT_texture_avif, EXT_mesh_gpu_instancing:
 //   public 아래 GLB 760개 중 사용 0건(2026-12-10 다시 확인, 쓰는 확장은 mesh_quantization, emissive_strength, texture_transform, specular, ior, webp뿐).
-// - EXT_meshopt_compression, KHR_meshopt_compression: 번들 어디서도 setMeshoptDecoder를 부르지 않아 원래도 압축 파일을 못 읽는다(draco와 같음).
+// - KHR_meshopt_compression: 쓰는 파일 없음. EXT_meshopt_compression은 2026-12-11부터 랜드마크 GLB(meshopt 압축)에 쓰므로 남긴다.
 // - KHR_materials_specular, ior: 쓰는 파일은 가로수 3종(models/tree-*.glb)뿐인데 이들은 glb-lite(형상만)로 읽어 GLTFLoader를 거치지 않는다.
 const DROP = ['DiffuseRoughness', 'Dispersion', 'TextureBasisU', 'Iridescence', 'Anisotropy',
   'Clearcoat', 'Sheen', 'Transmission', 'Volume', 'Bump', 'Lights', 'TextureAVIF', 'Specular', 'Ior'];
@@ -22,11 +22,10 @@ const SWAP = [
   [/loadCamera\( cameraIndex \) \{[\s\S]*?return Promise\.resolve\( camera \);\s*\}/, 'loadCamera() { return Promise.resolve( new Object3D() ); }'],
 ];
 const DROP_RAW = [
-  /this\.register\( function \( parser \) \{\s*return new GLTFMeshoptCompression\( parser, EXTENSIONS\.EXT_MESHOPT_COMPRESSION \);\s*\} \);/,
   /this\.register\( function \( parser \) \{\s*return new GLTFMeshoptCompression\( parser, EXTENSIONS\.KHR_MESHOPT_COMPRESSION \);\s*\} \);/,
   /this\.register\( function \( parser \) \{\s*return new GLTFMeshGpuInstancing\( parser \);\s*\} \);/,
 ];
-const DROP_EXT = ['KHR_materials_diffuse_roughness', 'KHR_materials_dispersion', 'KHR_materials_iridescence', 'KHR_materials_anisotropy', 'KHR_materials_clearcoat', 'KHR_materials_sheen', 'KHR_materials_transmission', 'KHR_materials_volume', 'EXT_materials_bump', 'KHR_lights_punctual', 'EXT_texture_avif', 'KHR_materials_unlit', 'EXT_mesh_gpu_instancing', 'EXT_meshopt_compression', 'KHR_meshopt_compression'];
+const DROP_EXT = ['KHR_materials_diffuse_roughness', 'KHR_materials_dispersion', 'KHR_materials_iridescence', 'KHR_materials_anisotropy', 'KHR_materials_clearcoat', 'KHR_materials_sheen', 'KHR_materials_transmission', 'KHR_materials_volume', 'EXT_materials_bump', 'KHR_lights_punctual', 'EXT_texture_avif', 'KHR_materials_unlit', 'EXT_mesh_gpu_instancing', 'KHR_meshopt_compression'];
 // 빌드할 때 public GLB를 훑어 빠진 확장을 쓰는 파일이 생기면 경고한다(specular, ior은 glb-lite 가로수 전용이라 제외).
 function scanPublic(dir, hits = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

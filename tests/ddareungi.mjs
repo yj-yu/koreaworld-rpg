@@ -1,6 +1,6 @@
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
 import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
-// R06 따릉이 대여소 회귀 테스트, 보도 안착, 차도/건물 침범 0건, R04 소품/기존 시설 이격, Draw Call 2, TOD, dispose
+// 따릉이 대여소 회귀 테스트, 보도 안착, 차도/건물 침범 0건, 소품/기존 시설 이격, Draw Call 2, TOD, dispose
 // 사용: node tests/ddareungi.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -98,7 +98,7 @@ console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations, docks ${g
   for (let i = 0; i < dd.racks.count; i++) assert.equal(type[i], i < pl.docks.length ? 0 : 1, 'rack type split');
   // 지하철 출구 캐노피(반경 3.5m) 회피
   for (const k of KINDS) for (const p of pl[k]) for (const [x, z] of footprint(k, p)) assert.ok(Math.hypot(x - 60, z - 25) > 3.5, `${k} clears exit`);
-  // R04 소품 버전 변화 → 쿨다운 후 리빌드, 새 가로수 보호판 회피
+  // 소품 버전 변화 → 쿨다운 후 리빌드, 새 가로수 보호판 회피
   const blocker = pl.docks[0];
   sidewalkProps.placed = { bollards: [], hydrants: [], fences: [], trees: [{ x: blocker.x, z: blocker.z }] };
   sidewalkProps.version = 2;
@@ -147,7 +147,7 @@ console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations, docks ${g
       if (c) { ways.push(...c.roads); blds.push(...c.coll); }
     }
     const inBld = buildingQuery(blds);
-    // 실제 런타임처럼 R04 보도 소품을 먼저 배치하고 그 발자국을 회피
+    // 실제 런타임처럼 보도 소품을 먼저 배치하고 그 발자국을 회피
     const r04 = placeSidewalkProps({ roads: ways, cx: x, cz: z, R: 300, heightAt: () => 0, coverAt: () => 0, isBlocked: inBld, hubs: [{ x, z }] });
     const avoid = [
       ...r04.trees.map(t => ({ x: t.x, z: t.z, r: 0.9 })), ...r04.bollards.map(b => ({ x: b.x, z: b.z, r: 0.2 })),

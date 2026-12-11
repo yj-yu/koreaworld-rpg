@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// [JS-DIET-4] Bake procedural gwanak-rpg fleet vehicles (15 ground models + 4 traffic parked geometries)
+// Bake procedural gwanak-rpg fleet vehicles (15 ground models + 4 traffic parked geometries)
 // into compact indexed/quantized FMB1 binary packs:
 //   - public/models/fleet-pack.fmb   (lazy-loaded by ensureFleet)
 //   - public/models/traffic-pack.fmb (lazy-loaded by ensureTraffic)

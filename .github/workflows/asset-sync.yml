@@ -43,6 +43,10 @@ jobs:
         run: |
           node scripts/check-conflict-markers.mjs
           npm ci --no-audit --no-fund
+          # 새로 들어온 랜드마크 GLB는 meshopt로 압축 (이미 압축된 파일은 건너뜀, 전송량 약 55% 감소)
+          node scripts/compress-heroes.mjs
+          git add -A public/models/heroes
+          git diff --cached --quiet || git commit -m "perf: 새 랜드마크 GLB meshopt 압축 (자동)"
           node scripts/contrib.mjs check --sync
           node tests/community-oss.mjs
           npm run perf:quick

@@ -1,4 +1,4 @@
-// Wave 30 Korean Lakes & Reservoirs Water-Fill Regression Test
+// Korean Lakes & Reservoirs Water-Fill Regression Test
 // Verifies:
 // 1. Flat lake level computation (outlier rejection + reclaimed lagoon fallback)
 // 2. Polygon-with-holes triangulation, tile-rect clipping, +Y winding, 0 NaN & 0 GPU leaks

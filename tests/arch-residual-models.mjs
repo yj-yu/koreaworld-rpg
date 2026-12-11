@@ -28,7 +28,7 @@ for (const file of readdirSync(new URL('../public/data/arch-inst/', import.meta.
     assert.equal(bytes.readFloatLE(offset + 20) >= 21, id >= 31 && id <= 38, file);
     if (counts.has(id)) {
       counts.set(id, counts.get(id) + 1);
-      // T20a platform roofs are rendered before the worker consults the skip mask.
+      // platform roofs are rendered before the worker consults the skip mask.
       if (file === '12_-28.bin') assert.ok(![21, 24, 26].includes(index), `Dobongsan canopy ${index}`);
     }
   }

@@ -1,4 +1,4 @@
-// [A18] 보신각 (종로구 관철동 종로네거리, 1979 중건 정면 5칸,측면 4칸 중층 팔작지붕 종루 + 보신각종)
+// 보신각 (종로구 관철동 종로네거리, 1979 중건 정면 5칸,측면 4칸 중층 팔작지붕 종루 + 보신각종)
 import { BOSINGAK_SPEC, localFrame } from '../index.js';
 
 export function buildBosingak(A) {
