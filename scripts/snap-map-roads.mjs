@@ -29,7 +29,7 @@ for (const f of fs.readdirSync(CHK)) {
     for (let i = 0; i + 3 < P.length; i += 2) {
       const ax = P[i], az = P[i + 1], bx = P[i + 2], bz = P[i + 3], L = Math.hypot(bx - ax, bz - az);
       if (L < 0.05) continue;
-      const k = segs.push([ax, az, bx, bz, (bx - ax) / L, (bz - az) / L, r.c, r.flags & RFLAG_BRIDGE, r.flags & RFLAG_ONEWAY]) - 1;
+      const k = segs.push([ax, az, bx, bz, (bx - ax) / L, (bz - az) / L, r.c, r.flags & RFLAG_BRIDGE, r.flags & RFLAG_ONEWAY, r.w]) - 1;
       for (let gx = Math.floor(Math.min(ax, bx) / CELL); gx <= Math.floor(Math.max(ax, bx) / CELL); gx++)
         for (let gz = Math.floor(Math.min(az, bz) / CELL); gz <= Math.floor(Math.max(az, bz) / CELL); gz++) {
           let a = grid.get(key(gx, gz)); if (!a) grid.set(key(gx, gz), a = []); a.push(k);
@@ -164,9 +164,9 @@ const out = man.mapRoads.map(r => {
 for (const r of out) dev(r, after);
 // 일방 통행(OSM oneway): 5m 표본의 절반 넘게 3m 안에 나란한 청크 도로선이 있고, 그중 75% 넘게 같은 방향 일방이면 '1'(선 방향),
 // 반대 방향 일방이면 '2', 아니면 '0'(양방향). 교통 그래프가 manifest.mapOW로 받아 분리 차로,일방로 방향을 정한다.
-const owOf = r => {
+const owOf = (r, ri) => {
   if (r[0] > 4 || r.length < 6) return 0;
-  let n = 0; const c = [0, 0, 0];
+  let n = 0; const c = [0, 0, 0], ws = [];
   for (let i = 2; i + 3 < r.length; i += 2) {
     const ax = r[i], az = r[i + 1], L = Math.hypot(r[i + 2] - ax, r[i + 3] - az);
     if (L < 1) continue;
@@ -174,30 +174,35 @@ const owOf = r => {
     for (let s = 2.5; s < L; s += STEP) {
       n++;
       const x = ax + ux * s, z = az + uz * s;
-      let bd = 3, v = -1;
+      let bd = 3, v = -1, w = 0;
       for (let gx = Math.floor((x - 3) / CELL); gx <= Math.floor((x + 3) / CELL); gx++) for (let gz = Math.floor((z - 3) / CELL); gz <= Math.floor((z + 3) / CELL); gz++) {
         for (const k of grid.get(key(gx, gz)) || []) {
-          const [sx, sz, ex, ez, dx, dz, cl, , ow] = segs[k], cs = dx * ux + dz * uz;
+          const [sx, sz, ex, ez, dx, dz, cl, , ow, cw] = segs[k], cs = dx * ux + dz * uz;
           if (Math.abs(cl - r[0]) > 1 || Math.abs(cs) < 0.9) continue;
           const t = Math.max(0, Math.min(1, ((x - sx) * (ex - sx) + (z - sz) * (ez - sz)) / ((ex - sx) ** 2 + (ez - sz) ** 2))), d = Math.hypot(sx + (ex - sx) * t - x, sz + (ez - sz) * t - z);
-          if (d < bd) { bd = d; v = ow ? (cs > 0 ? 1 : 2) : 0; }
+          if (d < bd) { bd = d; v = ow ? (cs > 0 ? 1 : 2) : 0; w = cw; }
         }
       }
-      if (v >= 0) c[v]++;
+      if (v >= 0) c[v]++, ws.push(w);
     }
   }
-  const h = c[0] + c[1] + c[2];
-  return h < n * 0.5 ? 0 : c[1] >= h * 0.75 ? 1 : c[2] >= h * 0.75 ? 2 : 0;
+  const h = c[0] + c[1] + c[2], v = h < n * 0.5 ? 0 : c[1] >= h * 0.75 ? 1 : c[2] >= h * 0.75 ? 2 : 0;
+  // 일방 선의 지도 폭이 맞춘 청크 도로 폭(중간값)의 1.4배를 넘으면(고가 램프 등) 청크 폭을 따로 적는다(manifest.mapW, 선 번호: 폭).
+  ws.sort((p, q) => p - q);
+  const mw = ws[ws.length >> 1];
+  if (v && mw && r[1] > mw * 1.4) mapW[ri] = Math.round(mw * 10) / 10;
+  return v;
 };
-const mapOW = (OW_ONLY ? man.mapRoads : out).map(owOf).join('');
-console.log(`[snap-map-roads] oneway lines: ${mapOW.split('').filter(v => v !== '0').length} of ${out.length}`);
+const mapW = {};
+const mapOW = (OW_ONLY || CHECK ? man.mapRoads : out).map(owOf).join('');
+console.log(`[snap-map-roads] oneway lines: ${mapOW.split('').filter(v => v !== '0').length} of ${out.length}, ${Object.keys(mapW).length} narrower than the map width`);
 if (CHECK && man.mapOW !== mapOW) console.log('[snap-map-roads] mapOW differs from manifest');
 const pct = (h, k) => (100 * h[k] / h.s).toFixed(2);
 console.log(`[snap-map-roads] ${segs.length} chunk segments; mapRoads ${man.mapRoads.length} lines, ${changed} changed, points ${ptsBefore} -> ${ptsAfter}, ${despiked} zigzag vertices removed`);
 console.log(`[snap-map-roads] 5 m samples off the drawn centreline: before >2m ${pct(hist, 'd2')}%, >5m ${pct(hist, 'd5')}%, >10m ${pct(hist, 'd10')}% | after >2m ${pct(after, 'd2')}%, >5m ${pct(after, 'd5')}%, >10m ${pct(after, 'd10')}%`);
 if (!CHECK) {
   if (!OW_ONLY) man.mapRoads = out;
-  man.mapOW = mapOW;
+  man.mapOW = mapOW; man.mapW = mapW;
   fs.writeFileSync(MAN, JSON.stringify(man));
   console.log('[snap-map-roads] wrote', MAN);
 }
