@@ -1,0 +1,13 @@
+{
+  "id": "hadong-tapri-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Tap-ri, Hadong (하동 탑리 삼층석탑)",
+  "files": ["models/heroes/hadong-tapri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.625318, 35.187893],
+  "notes": "Original unplaced Blender reconstruction of the pagoda reassembled in 1968 at the former Hwagae post office grounds in Tap-ri. WGS84 origin is the provisional KHS locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113801300000). The Academy of Korean Studies publishes a height of 6.06 m and photographs of the overall form and eaves (https://encykorea.aks.ac.kr/Article/E0058841). The KHS record identifies a single pedestal, unusually tall first story, four support courses per roof, straight eaves and a surviving square crown base (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=2113801300000&ctptUid=13898859694962402496). Estimated footing width 3.48 m, eave spans 2.62, 2.21 and 1.86 m from bottom to top. Meters, +Y up, base centered at Y=0. Local +Z is the illustrative approach face. Confirm the footing center, grade and face azimuth before placement. Relief, edge wear, bell dimensions and exact surviving bell count are approximate. Two reimported Blender renders cover the silhouette and stepped eaves. Geometry checks passed for 12 eave spans, 48 soffit samples and the pedestal pilasters. Focused validator passed at 358532 bytes, 4836 triangles, one draw call and zero textures. See audit/regional-landmarks/hadong-tapri-pagoda.md."
+}
