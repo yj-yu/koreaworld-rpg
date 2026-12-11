@@ -180,6 +180,11 @@ python research/nationsim/run_server.py --agents 1000000 --paths   # live tiles 
 # step 4: talking to an NPC ({"agent": id} through the relay, feed ask(id), npc-sim nsTalk(id))
 NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-talk.mjs
 
+# step 5: L1 and L3 with the mind service (rule brain: no model, no network beyond loopback)
+node research/seoulsim/society/mind-service.mjs --port 8787 &
+python research/nationsim/run_server.py --agents 1000000 --minds http://127.0.0.1:8787
+NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-minds.mjs
+
 # archetype LLM cache with a local model (GPU guard; writes the generated example cache)
 tools/gpu-run.sh <gpu python> research/nationsim/llm_local.py --out research/nationsim/data/llm_archetypes_example.json
 python research/nationsim/run_server.py --llm-cache research/nationsim/data/llm_archetypes_example.json
@@ -745,6 +750,52 @@ after 24 waypoints or outside the window the agent goes straight to its destinat
 client does not hold); at 10M agents expect about 10 times the cold and live encode costs above until the 4096
 record cap per tile (the routing is pure Python in the engine thread).
 
+## Step 5: L1 and L3 with the mind service
+
+The mind layer is not duplicated here. `research/seoulsim/society/mind-service.mjs` (another team's service, used
+read only) keeps memories, reflections, thoughts and dialogue memory for the people near players and batches the model
+calls. `minds_bridge.py` is only the adapter, on only with `run_server.py --minds <url>` (off by default; without it
+the server is byte for byte the step 4 server).
+
+Mapping between the two:
+
+| | NationSim | mind service |
+|---|---|---|
+| id | agent id `i` (u32, tile record) | `"nsim:<i>:0"`, the uuid npc-sim.js already gives replica 0 of agent `i`, so the game's own `?minds` poll and the bridge reach the same mind; replicas `k > 0` are client side people without a server mind |
+| profile | `talk.agent_info(i)`: role, archetype, age band, home and work region, today's plan, day context, current segment | `{age (band middle), job (the npc-sim word for the role), activity (home, work, school, transit, out), place (region of the current place), home, work, plan ("07:40-08:10 transit>work, ..."), day ("목요일, 비"), archetype, region, nsim: i, estimated}`; no name: npc-sim makes names and sends the shown name with its own poll, the service merges profiles |
+| time | engine game seconds since the world clock origin | `t` in hours: `game_s / 3600` (= `day * 24 + hour`); npc-sim sends the same value when the feed is on |
+| L3 | `{"agent": id}` | `POST /observe` (the talk as a memory, `who: ["player"]`), `POST /tick` for that id; the answer gets `agent.mind = {id, thought, mood, memories, reflections, level: "L3", override}` (the relay and the feed pass it through unchanged) |
+| L1 | visible agents (transit, shop, leisure) in the tiles players stand on: a subscribed tile whose 8 neighbours are subscribed too (the centre of a client's 3 x 3); all subscribed tiles if none | one `POST /tick` per round (`--minds-every` real seconds, default 10, at most `--minds-l1` agents, default 64), sent from a bridge thread, applied in the engine thread at the next tick |
+
+Nudges (ESTIMATED rules, deterministic per seed, agent and game day): a low mood or a tired thought sends the agent
+home now; food or shop words add a shop stop, walk or weather words a leisure stop, 150 to 600 m from where it is, 15
+to 35 or 30 to 70 minutes (07:00 to 21:30 only, agents out of home only). Only the share `--minds-nudge` of agents
+(default 0.35) follows its thought, at most once per game day. After the stop the agent goes to the first later stay
+of its closed form plan it can still reach before that stay ends and holds it until its planned end, so it then
+continues with its own next trip. The engine is never written: overrides live in `OverlayEngine`, a read view in
+front of the engine that the tile encoder, the hot tiles and the answers use. Every other agent is the closed form
+bit for bit (tests compare all segments and all tile records), and dropping an override gives the closed form back at
+once. An override is dropped when it ends, or when its agent is in no subscribed tile (demotion: nobody sees the
+jump); a catch-up re-init of the engine drops all of them. The answer's `plan` and `now` show the override
+(`override: "shop"`), so npc-sim tells the changed day. With `?nationsim` and `?minds` both on, `nsTalk(id)` adds
+the thought to the persona and to `sim.mind` (and to the citizen board's `minds`); if the server has no bridge it
+asks the mind service itself with the same id. With both flags off, or only `?minds`, npc-sim output equals
+origin/main (`client/test-minds.mjs` compares `who()` and `person()` with origin/main's file).
+
+Cost (measured 2026-12-11, CPU numpy backend, 1M agents, rule brain stand in): one L1 round in the engine thread
+(candidate tiles, the facts of 32 agents, sending; then applying 32 thoughts, making up to 32 overrides with their
+plan lookups) 85 ms to start and 147 ms to apply plus start the next one, every 10 s; with 32 overrides active a 3 x 3
+encode takes 10.1 ms instead of 8.5 ms and the tile index is unchanged within noise (49 to 68 ms). Model latency is never in the
+engine thread (bridge thread; an L1 round's answer is applied at the first tick after it arrives).
+
+Server stats (`{"stats": 1}`) add `minds_l1_ticks`, `minds_l1_promoted`, `minds_l3_asks`, `minds_overrides`,
+`minds_active_overrides`, `minds_override_ids`, `minds_demoted`, `minds_expired`, `minds_errors`. The mind service
+being down costs nothing but the mind: answers then carry `mind: null` and no override is made. Limits: an override
+ignores congestion (trip times are uncongested; under congestion the rejoined stay can end a little earlier or later
+than the engine's, and the agent then snaps to the engine's segment); an L3 ask waits for the service (2 s timeout);
+overrides are not persisted and are not shared between server processes; the nudge words match the service's rule
+thoughts and plain Korean model thoughts, nothing more.
+
 ## Known limitations
 
 - By default trips are straight line (detour factor 1.3). With `travel="table"` durations come from the road
@@ -822,4 +873,6 @@ record cap per tile (the routing is pure Python in the engine thread).
 | `client/test-path.mjs`, `tests/fixture_path.py`, `tests/test_paths.py` | path block, roads, bridges, determinism |
 | `client/test-two-players.mjs` | step 3: engine + relay subprocesses, two feed clients see the same NPCs |
 | `client/test-talk.mjs`, `tests/test_talk.py` | step 4: `{"agent": id}` through the relay, `ask(id)`, `nsTalk(id)` |
+| `minds_bridge.py` | step 5: adapter to the mind service (profiles, L1 rounds, L3 answers, per agent overrides in `OverlayEngine`), `run_server.py --minds` |
+| `client/test-minds.mjs`, `tests/test_minds.py` | step 5: profile mapping, only the promoted agent changes, demotion, live server with the mind service, npc-sim equal to origin/main with the flags off |
 | `tests/` | pytest suite (`tests/test_kosis.py`: calibration) |

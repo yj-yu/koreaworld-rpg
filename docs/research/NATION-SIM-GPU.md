@@ -161,7 +161,20 @@ Status (2026-12-11), all behind the flag, which stays off by default:
 | 4. Talk to one agent | done | `{"agent": id}` request (`talk.py`), `ask(id)` in the feed, `nsTalk(id)` in `npc-sim.js`; 0.8 ms per ask at 1M |
 | 4. Archetype LLM | prototype | local Qwen2.5 7B, 144 of 144 answers valid after bounds and trust region; cached JSON |
 | 4. Whole country data | partial | 1 km building capacity grid (estimated); KOSIS, SGIS and commuting data still to load |
-| 5. L1 promotion, L3 memory | not started | |
+| 5. L1 promotion, L3 memory | prototype | `minds_bridge.py` with the existing mind service; `client/test-minds.mjs`, `tests/test_minds.py` |
+
+Step 5: L1 and L3 with the mind service. The mind layer already exists in `research/seoulsim/society/mind-service.mjs`
+(memory, reflection, thoughts, dialogue memory, pooled model calls for the people near players); NationSim does not
+build a second one. `research/nationsim/minds_bridge.py` maps agent `i` to the mind id `nsim:<i>:0` (npc-sim's uuid of
+replica 0), its facts from `talk.agent_info` (identity, today's plan, day context, current activity, region) to the
+service's profile format, and engine time to the service's hours (`game_s / 3600`). With `run_server.py --minds <url>`
+(off by default) an `{"agent": id}` ask is L3: the talk becomes a memory, the answer carries the thought (`agent.mind`).
+Every 10 s the visible agents in the tiles players stand on are L1: promoted in one `/tick` call. A thought or a low
+mood may change one agent's next hours (an extra shop or leisure stop, or home now, then back to its closed form plan
+at the first stay it can still reach). These overrides live in a read view in front of the engine (`OverlayEngine`),
+not in `engine.py`: the engine stays the closed form for everyone, tiles differ only in that agent's record, and
+demotion (the agent leaves every subscribed tile, or the override ends) restores the closed form at once. With
+`?nationsim` and `?minds` both on, `nsTalk(id)` shows the thought; with the flags off npc-sim is unchanged.
 
 Model features added since the first measurements, each off unless asked for and byte-identical to the
 previous output when off (tests prove it):
