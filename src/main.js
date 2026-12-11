@@ -185,6 +185,9 @@ const ensureCj = once(() => import(/* @vite-ignore */ new URL('carjack/carjack.j
 // 서울 경제 시뮬레이션(산업, 임금, 가계, 실제 상점 매출, 물가): 번들 밖 모듈(public/economy)
 const ensureEcon = once(() => import(/* @vite-ignore */ new URL('economy/economy.js', D.baseURI).href).then(m => m.createEconomy({ G: window.__game, toast, toLL, gu: (x, z) => detectSeoulDistrictStrict(...toLL(x, z)) })));
 
+// 도시 뉴스,이벤트(축제, 명절, 정체, 사고, 특보): 번들 밖 모듈(public/news), G.news를 스스로 단다
+const ensureNews = once(() => import(/* @vite-ignore */ new URL('news/news.js', D.baseURI).href).then(m => m.createNews({ G: window.__game, toast, toXZ, THREE })));
+
 const pEns = [ensureLandmarks, ...[0, 1, 2, 3, 4, 5, 6, 9].map(i => ensFns[i])];
 const [landmarks, fleet, _av, traffic, weather, subway, quests, mobile, _zn] = UI.prx.map((s, i) => mkP(s, pEns[i]));
 avatar = _av; zones = _zn;
@@ -501,7 +504,9 @@ const stBtn = $(HP[17]); stBtn.style.display = 'block';
 stBtn.onclick = () => {
   $(HP[16]).style.display = 'none'; canvas.requestPointerLock?.()?.catch?.(() => {});
   try { if (!isCL || localStorage.getItem(LSK[7])) avatar.ensureReady(); } catch {}
-  [9, 4, 2, 7, 0].forEach(i => void ensFns[i]()); void ensureLandmarks(); void ensureUi(); void ensureInteract(); void ensureCj(); setTimeout(ensureEcon, 4e3);
+  [9, 4, 2, 7, 0].forEach(i => void ensFns[i]()); void ensureLandmarks(); void ensureUi(); void ensureInteract(); void ensureCj(); void ensureNews(); setTimeout(ensureEcon, 4e3);
+  // 인구 시뮬레이션 대시보드와 폰 앱(번들 밖 public/population), 생활 사건은 뉴스가 구독
+  setTimeout(() => import(/* @vite-ignore */ new URL('population/population.js', D.baseURI).href).then(m => m.createPopulation({ toast })).catch(() => {}), 6e3);
   const pk = window.__spawnPick;
   if (pk && Number.isFinite(pk.lat) && Number.isFinite(pk.lon)) {
     const O = manifest.origin;

@@ -1,0 +1,216 @@
+// 서울 인구 시뮬레이션 대시보드: 폰 앱(👪 인구)과 큰 창. Vite 번들 밖 모듈이라 부팅 JS에 들어가지 않는다.
+// 데이터는 public/data/demography.json (npm run sim:demography 로 다시 만든다, research/seoulsim/demography.mjs).
+// 2024년 통계로 첫 해만 보정하고 이후는 모형의 추정치다. 화면에도 추정치라고 밝힌다.
+// API: createPopulation({ G, toast }) -> { open(tab), close, toggle, on(type, fn), at(year), yearNow(), guNow(), app }
+//      app 은 폰 앱 등록 정의(window.__game.phoneApps), 'event' 는 { id, t, text, guName, e } 로 뉴스 모듈이 구독한다.
+const D = document, $ = id => D.getElementById(id), U = p => new URL(p, D.baseURI).href;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const R = Math.round, F = Math.floor, X = Math.max, N = Math.min;
+const fmtN = n => R(n).toLocaleString('ko-KR');
+const man = n => { const a = Math.abs(n); return (n < 0 ? '-' : '') + (a >= 1e4 ? (a / 1e4).toFixed(a >= 1e6 ? 0 : 1).replace(/\.0$/, '') + '만' : fmtN(a)); };
+const pct = (v, d = 1) => (v * 100).toFixed(d) + '%';
+const sgn = (v, f = man) => (v > 0 ? '+' : '') + f(v);
+const KEY = 'seoulworld-rpg.population.v1';
+// 받침에 따라 로/으로 (ㄹ 받침은 로)
+const ro = w => { const c = w.charCodeAt(w.length - 1) - 44032, j = c >= 0 && c < 11172 ? c % 28 : 0; return w + (j && j !== 8 ? '으로' : '로'); };
+const ld = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+
+const T = {
+  title: '서울 인구 시뮬레이션', tabs: [['now', '지금'], ['future', '미래'], ['gu', '자치구'], ['lives', '시민의 삶'], ['about', '방법']],
+  est: '추정치', open: '대시보드 크게 보기', close: '닫기', play: '재생', pause: '멈춤', loading: '인구 자료를 불러오는 중',
+  todayH: '오늘 서울에서 (자정부터 지금까지 추정)', yearH: '올해 서울 (모형 추정)',
+  births: '출생', deaths: '사망', marriages: '혼인', divorces: '이혼', moves: '서울 안 이사', inM: '서울로 전입', outM: '서울 밖 전출',
+  pop: '인구', hh: '가구', one: '1인 가구', s65: '65세 이상', s014: '0~14세', age: '평균 나이', tfr: '합계출산율', emp: '고용률(15~64세)',
+  here: '지금 있는 곳', noGu: '서울 밖이거나 위치를 아직 모릅니다', rankOf: '서울 25개 구 중', scen: '시나리오', pyr: '인구 피라미드',
+  male: '남', female: '여', metric: '기준', guMetrics: [['chg', '인구 변화율 (2025년 대비)'], ['s65', '65세 이상 비율'], ['births', '한 해 출생'], ['net', '순이동 (구 사이 포함)']],
+  reroll: '다른 시민 보기', lifeNote: '실제 사람이 아닌, 시뮬레이션 속 가상의 서울 시민입니다.',
+  aboutBody: '연 단위 개인 기반 모형(미시 시뮬레이션)입니다. 시민마다 나이, 성별, 혼인 상태, 배우자, 부모, 가구, 사는 곳, 학업과 일자리가 있고, 해마다 사망, 출생, 혼인, 이혼, 부모 집에서 독립, 노부모 합가, 이사, 서울 전출입, 진학, 취업, 은퇴가 일어납니다. 첫 해만 2024년 통계(합계출산율 0.58, 조사망률 5.7, 혼인 4.2만 건, 이동률 12.3%, 순유출 4.5만 명)에 맞추고, 그 뒤의 고령화와 인구 감소, 가구 변화는 모형이 만든 결과입니다.',
+  valH: '검증', valCols: ['지표', '모형', '목표'], kinds: { calibrated: '보정', emergent: '결과', fitted: '적합' },
+  srcH: '자료', diff: '모형 결과와 공식 추계의 차이는 문서 docs/research/DEMOGRAPHY.md 에 있습니다.',
+  ev: {
+    died: a => `${a}세에 세상을 떠남`, widowed: () => '배우자와 사별', child: s => (s ? '딸' : '아들') + ' 출생', married: a => `${a}세 배우자와 결혼`, divorced: () => '이혼',
+    moved: g => g ? `${ro(g)} 이사` : '같은 구 안에서 이사', leftHome: g => `부모 집에서 독립, ${g}`, leftSeoul: () => '서울을 떠나 이사', joinedChild: g => `자녀 집으로 합가, ${g}`,
+    university: () => '대학 입학', graduated: () => '대학 졸업', job: () => '취업', leftJob: () => '일을 쉼', retired: () => '은퇴',
+  },
+  ms: ['미혼', '기혼', '이혼', '사별'],
+  news: {
+    births: (g, n) => [`${g} 오늘 아기 약 ${n}명 태어날 듯`, `인구 모형 추정으로 ${g}에서는 하루 평균 ${n}명이 태어납니다.`],
+    weds: (g, n) => [`${g} 오늘 약 ${n}쌍 결혼`, `인구 모형 추정으로 ${g}의 하루 평균 혼인은 ${n}쌍입니다.`],
+    moves: (g, n) => [`${g} 오늘 약 ${fmtN(n)}명 이사`, `서울 안에서 집을 옮기는 사람이 하루 평균 ${fmtN(n)}명입니다 (${g}).`],
+    aging: (g, s) => [`${g} 주민 ${s}`, `인구 모형 추정으로 ${g} 주민 ${s}입니다.`],
+    peak: y => [`서울 가구 수 ${y}년 무렵 정점 전망`, `인구 모형은 서울 가구 수가 ${y}년 무렵 가장 많고 이후 줄어든다고 봅니다.`],
+  },
+};
+
+export async function createPopulation({ G = window.__game, toast = () => {} } = {}) {
+  if (!$('pop-css')) D.head.appendChild(Object.assign(D.createElement('link'), { id: 'pop-css', rel: 'stylesheet', href: U('population/population.css') }));
+  const J = await fetch(new URL('data/demography.json', D.baseURI)).then(r => r.json());
+  const Y = J.years, NY = Y.length, S = J.seoul, GU = J.gu.names, sv = ld(), save = () => { try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch {} };
+  const subs = {}, on = (t, fn) => ((subs[t] ||= []).push(fn), () => { subs[t] = subs[t].filter(f => f !== fn); }), emit = (t, e) => (subs[t] || []).forEach(f => { try { f(e); } catch {} });
+
+  // 시간: 실제 한국 시각의 연도와 연중 진행률로 모형 연도 사이를 보간한다 (2025년 1월 = 첫 해 시작).
+  const kstNow = () => new Date(Date.now() + 9 * 36e5);
+  const yearNow = () => { const d = kstNow(), y = d.getUTCFullYear(), s = Date.UTC(y, 0, 1), e = Date.UTC(y + 1, 0, 1); return y + (d - s) / (e - s); };
+  const dayFrac = () => { const d = kstNow(); return (d.getUTCHours() * 3600 + d.getUTCMinutes() * 60 + d.getUTCSeconds()) / 86400; };
+  const yi = y => N(NY - 1, X(0, F(y) - J.base));
+  // 인구, 가구 같은 저량은 연말 값 사이를 보간, 출생 같은 유량은 그 해 값
+  const stock = (k, y) => { const t = y - J.base - 1, i = F(t); if (i < 0) { const a = S[k][0]; return a; } if (i >= NY - 1) return S[k][NY - 1]; return S[k][i] + (S[k][i + 1] - S[k][i]) * (t - i); };
+  const flow = (k, y) => S[k][yi(y)];
+  const guNow = () => {
+    try { const L = globalThis.__koopLib?.Dist, ll = G?.toLL?.(G.st.pos.x, G.st.pos.z); const d = L && ll && L.detectSeoulDistrictStrict(...ll); if (d?.name && GU.includes(d.name)) return d.name; } catch {}
+    const w = $('where')?.textContent || ''; return GU.find(g => w.includes(g)) || null;
+  };
+
+  // 공통 그림: 피라미드, 선 그래프, 작은 막대
+  const pyramid = (i, w = 280, h = 190) => {
+    const [m, f] = J.pyramid[i], mx = X(...m, ...f), bh = h / 21, cx = w / 2, sc = (cx - 22) / mx;
+    let s = `<svg class=pp-pyr viewBox="0 0 ${w} ${h + 14}" width=100%>`;
+    for (let b = 0; b < 21; b++) {
+      const y = h - (b + 1) * bh, lm = m[b] * sc, lf = f[b] * sc, old = b >= 13;
+      s += `<rect x=${(cx - 12 - lm).toFixed(1)} y=${y.toFixed(1)} width=${lm.toFixed(1)} height=${(bh - 1).toFixed(1)} rx=1.5 fill=${old ? '#60a5fa' : '#3b82f6'} opacity=${old ? .75 : 1} />`;
+      s += `<rect x=${cx + 12} y=${y.toFixed(1)} width=${lf.toFixed(1)} height=${(bh - 1).toFixed(1)} rx=1.5 fill=${old ? '#f9a8d4' : '#ec4899'} opacity=${old ? .75 : 1} />`;
+      if (b % 2 === 0) s += `<text x=${cx} y=${(y + bh - 2).toFixed(1)} text-anchor=middle>${b === 20 ? '100+' : b * 5}</text>`;
+    }
+    return s + `<text x=4 y=${h + 12} class=lg>${T.male} ${man(m.reduce((a, b) => a + b, 0))}</text><text x=${w - 4} y=${h + 12} text-anchor=end class=lg>${T.female} ${man(f.reduce((a, b) => a + b, 0))}</text></svg>`;
+  };
+  const lines = (series, mark, w = 300, h = 110, fmt = man) => {
+    const all = series.flatMap(s => s.v), lo = Math.min(...all), hi = Math.max(...all), px = i => 26 + (i / (NY - 1)) * (w - 34), py = v => 8 + (h - 24) * (1 - (v - lo) / (hi - lo || 1));
+    let s = `<svg class=pp-ln viewBox="0 0 ${w} ${h}" width=100%><text x=2 y=12>${fmt(hi)}</text><text x=2 y=${h - 14}>${fmt(lo)}</text>`;
+    for (const k of [0, F((NY - 1) / 2), NY - 1]) s += `<text x=${px(k)} y=${h - 2} text-anchor=middle>${Y[k]}</text>`;
+    if (mark != null) s += `<line x1=${px(mark)} x2=${px(mark)} y1=6 y2=${h - 16} class=mk />`;
+    for (const sr of series) s += `<polyline fill=none stroke=${sr.c} stroke-width=${sr.w || 2} points="${sr.v.map((v, i) => px(i).toFixed(1) + ',' + py(v).toFixed(1)).join(' ')}" ${sr.d ? 'stroke-dasharray=4,3' : ''}/>`;
+    return s + '</svg>';
+  };
+  const spark = (v, c = '#38bdf8', w = 90, h = 26) => { const lo = Math.min(...v), hi = Math.max(...v); return `<svg viewBox="0 0 ${w} ${h}" width=${w} height=${h}><polyline fill=none stroke=${c} stroke-width=1.6 points="${v.map((x, i) => (i / (v.length - 1) * w).toFixed(1) + ',' + (2 + (h - 4) * (1 - (x - lo) / (hi - lo || 1))).toFixed(1)).join(' ')}"/></svg>`; };
+  const tile = (l, v, d, cls = '') => `<div class="pp-t ${cls}"><small>${l}</small><b>${v}</b>${d ? `<em>${d}</em>` : ''}</div>`;
+
+  // 똑똑한 요약: 고른 해의 숫자에서 문장을 만든다
+  const insights = i => {
+    const o = [], s65 = S.share65[i], k = s65 > 0 ? R(1 / s65) : 0, bd = S.deaths[i] / X(1, S.births[i]);
+    if (k) o.push(`${Y[i]}년 서울은 약 ${k}명 중 1명이 65세 이상입니다 (${pct(s65)}).`);
+    o.push(bd > 1 ? `사망이 출생보다 ${bd.toFixed(1)}배 많아 자연감소가 ${man(S.deaths[i] - S.births[i])}명입니다.` : `출생이 사망보다 많습니다.`);
+    const g65 = J.gu.share65[i], old = g65.indexOf(X(...g65)), young = g65.indexOf(Math.min(...g65));
+    o.push(`가장 나이 든 구는 ${GU[old]} (${pct(g65[old])}), 가장 젊은 구는 ${GU[young]} (${pct(g65[young])}).`);
+    const pk = S.households.indexOf(X(...S.households));
+    o.push(i < pk ? `가구 수는 ${Y[pk]}년 무렵 정점이 될 전망입니다. 인구는 줄어도 1인 가구가 늘기 때문입니다.` : `가구 수는 ${Y[pk]}년 정점을 지나 줄고 있습니다. 1인 가구는 ${pct(S.onePersonShare[i])}입니다.`);
+    const ch = S.pop[i] / S.pop[0] - 1; if (i > 0) o.push(`${Y[0]}년보다 인구가 ${pct(Math.abs(ch))} ${ch < 0 ? '줄었습니다' : '늘었습니다'} (${sgn(S.pop[i] - S.pop[0])}명).`);
+    return o;
+  };
+
+  // 화면 상태
+  let tab = sv.tab || 'now', sel = yi(yearNow()), scen = 'baseline', metric = 'chg', story = sv.story ?? 0, playT = 0, liveT = 0, el = null, A = [];
+  const act = fn => (A.push(fn), A.length - 1);
+  const B = (l, fn, c = '') => `<button class="pp-b ${c}" data-k=${act(fn)}>${l}</button>`;
+
+  const vNow = () => {
+    const y = yearNow(), i = yi(y), df = dayFrac(), d = k => flow(k, y) / 365, g = guNow();
+    let h = `<div class=pp-h3>${T.todayH}</div><div class=pp-tiles>`
+      + tile('👶 ' + T.births, fmtN(d('births') * df), `하루 약 ${fmtN(d('births'))}명`) + tile('🕯️ ' + T.deaths, fmtN(d('deaths') * df), `하루 약 ${fmtN(d('deaths'))}명`)
+      + tile('💍 ' + T.marriages, fmtN(d('marriages') * df) + '쌍', `하루 약 ${fmtN(d('marriages'))}쌍`) + tile('📦 ' + T.moves, fmtN(d('movesWithinSeoul') * df), `하루 약 ${fmtN(d('movesWithinSeoul'))}명`)
+      + tile('🚚 ' + T.inM, fmtN(d('inMigrants') * df)) + tile('🏃 ' + T.outM, fmtN(d('outMigrants') * df)) + '</div>';
+    h += `<div class=pp-h3>${T.yearH} ${F(y)}</div><div class=pp-tiles>`
+      + tile(T.pop, man(stock('pop', y)) + '명', sgn(stock('pop', y) - stock('pop', J.base + 1)) + '명 (2025년 말 대비)') + tile(T.hh, man(stock('households', y)), T.one + ' ' + pct(stock('onePersonShare', y)))
+      + tile(T.s65, pct(stock('share65', y)), T.s014 + ' ' + pct(stock('share0to14', y))) + tile(T.tfr, flow('tfr', y).toFixed(2), T.age + ' ' + stock('meanAge', y).toFixed(1) + '세') + '</div>';
+    if (g) {
+      const k = GU.indexOf(g), p = J.gu.pop[i][k], r65 = [...J.gu.share65[i]].sort((a, b) => b - a).indexOf(J.gu.share65[i][k]) + 1;
+      h += `<div class=pp-card><div class=pp-h3>📍 ${T.here}: ${esc(g)}</div><div class=pp-row><span>${T.pop} ${man(p)}명</span>${spark(J.gu.pop.map(r => r[k]))}</div>`
+        + `<div class=pp-m>${T.s65} ${pct(J.gu.share65[i][k])} (${T.rankOf} ${r65}번째로 높음), 올해 출생 약 ${fmtN(J.gu.births[i][k])}명, 순이동 ${sgn(J.gu.netMove[i][k])}명</div>`
+        + `<div class=pp-m>${Y.at(-1)}년 ${esc(g)} 인구 ${man(J.gu.pop[NY - 1][k])}명 (${sgn(J.gu.pop[NY - 1][k] / J.gu.pop[0][k] - 1, v => pct(v))})</div></div>`;
+    } else h += `<div class=pp-m>${T.noGu}</div>`;
+    return h;
+  };
+  const vFuture = () => {
+    const i = sel, sc = J.scenarios[scen], P0 = S.pop[0];
+    let h = `<div class=pp-yr><b>${Y[i]}</b><input type=range min=0 max=${NY - 1} value=${i} id=pp-y>${B(playT ? '⏸ ' + T.pause : '▶ ' + T.play, () => (playT ? stop() : play()), 'k')}</div>`;
+    h += '<div class=pp-tiles>' + tile(T.pop, man(S.pop[i]) + '명', sgn(S.pop[i] / P0 - 1, v => pct(v)))
+      + tile(T.s65, pct(S.share65[i]), T.age + ' ' + S.meanAge[i].toFixed(1)) + tile(T.births + ' / ' + T.deaths, man(S.births[i]) + ' / ' + man(S.deaths[i]), T.tfr + ' ' + S.tfr[i].toFixed(2))
+      + tile(T.hh, man(S.households[i]), T.one + ' ' + pct(S.onePersonShare[i])) + '</div>';
+    h += `<div class=pp-card><div class=pp-h3>💡 ${Y[i]}년 요약</div>${insights(i).map(s => `<div class=pp-ins>${esc(s)}</div>`).join('')}</div>`;
+    h += `<div class=pp-card><div class=pp-h3>${T.pyr} ${Y[i]}</div>${pyramid(i)}</div>`;
+    h += `<div class=pp-card><div class=pp-h3>${T.scen}</div><div class=pp-chips>${Object.entries(J.scenarios).map(([k, s]) => `<button class="pp-chip${k === scen ? ' on' : ''}" data-k=${act(() => { scen = k; draw(); })}>${esc(s.label.split(':')[0])}</button>`).join('')}</div>`
+      + `<div class=pp-m>${esc(sc?.label || '')}</div>`
+      + (sc ? lines(Object.entries(J.scenarios).map(([k, s]) => ({ v: s.pop, c: k === scen ? '#38bdf8' : '#475569', w: k === scen ? 2.6 : 1.2 })), i) : '')
+      + (sc ? `<div class=pp-m>${Y.at(-1)}년: ${T.pop} ${man(sc.pop.at(-1))}명, ${T.births} ${man(sc.births.at(-1))}명, ${T.tfr} ${sc.tfr.at(-1).toFixed(2)}, ${T.s65} ${pct(sc.share65.at(-1))}</div>` : '') + '</div>';
+    return h;
+  };
+  const vGu = () => {
+    const i = sel, P = J.gu.pop, val = k => metric === 'chg' ? P[i][k] / P[0][k] - 1 : metric === 's65' ? J.gu.share65[i][k] : metric === 'births' ? J.gu.births[i][k] : J.gu.netMove[i][k];
+    const show = v => metric === 'chg' ? sgn(v, x => pct(x)) : metric === 's65' ? pct(v) : metric === 'births' ? fmtN(v) + '명' : sgn(v) + '명';
+    const ord = GU.map((_, k) => k).sort((a, b) => val(b) - val(a)), mx = X(...ord.map(k => Math.abs(val(k)))) || 1, here = guNow();
+    return `<div class=pp-yr><b>${Y[i]}</b><input type=range min=0 max=${NY - 1} value=${i} id=pp-y></div><div class=pp-chips>${T.guMetrics.map(([k, l]) => `<button class="pp-chip${k === metric ? ' on' : ''}" data-k=${act(() => { metric = k; draw(); })}>${l}</button>`).join('')}</div>`
+      + ord.map((k, r) => { const v = val(k), w = Math.abs(v) / mx * 100; return `<div class="pp-bar${GU[k] === here ? ' me' : ''}"><span class=n>${r + 1}. ${esc(GU[k])}</span><span class=t><i style="width:${w.toFixed(1)}%;background:${v < 0 ? '#f87171' : '#34d399'}"></i></span><span class=v>${show(v)}</span></div>`; }).join('')
+      + `<div class=pp-m>${T.est}. 구별 차이는 시작 인구 구성과 주거 용량에 따른 이사에서 나옵니다.</div>`;
+  };
+  const lifeText = s => {
+    const [sex, a0, g0, ms0, ev] = s, by = J.base - a0; let cur = g0;
+    const line = ([y, c, x]) => { let t; if (c === 'moved' || c === 'leftHome' || c === 'joinedChild') { const same = x === cur; cur = x; t = c === 'moved' ? T.ev.moved(same ? '' : GU[x]) : T.ev[c](GU[x]); } else t = (T.ev[c] || (() => c))(x); return `<li><b>${y}</b> ${y - by}세, ${esc(t)}</li>`; };
+    return `<div class=pp-card><div class=pp-h3>🧑 ${by}년생 ${sex ? '여성' : '남성'}, ${esc(GU[g0] || '')} (${J.base}년 ${a0}세, ${T.ms[ms0]})</div><ol class=pp-life>` + ev.map(line).join('') + '</ol></div>';
+  };
+  const vLives = () => { const st = J.stories, k = ((story % st.length) + st.length) % st.length; return lifeText(st[k]) + lifeText(st[(k + 1) % st.length]) + B('🔀 ' + T.reroll, () => { story = (story + 2) % st.length; sv.story = story; save(); draw(); }) + `<div class=pp-m>${T.lifeNote}</div>`; };
+  const vAbout = () => `<div class=pp-card><div class=pp-m>${esc(T.aboutBody)}</div></div><div class=pp-card><div class=pp-h3>${T.valH}</div><table class=pp-val><tr>${T.valCols.map(c => `<th>${c}</th>`).join('')}<th></th></tr>`
+    + J.validation.map(([n, s, t, k]) => `<tr><td>${esc(n)}</td><td>${typeof s === 'number' ? (Math.abs(s) >= 100 ? fmtN(s) : s.toFixed(3)) : s}</td><td>${typeof t === 'number' ? (Math.abs(t) >= 100 ? fmtN(t) : t) : t}</td><td><small>${T.kinds[k] || k}</small></td></tr>`).join('') + `</table><div class=pp-m>${T.diff}</div></div>`
+    + `<div class=pp-card><div class=pp-h3>${T.srcH}</div>${J.sources.map(s => `<div class=pp-m>${esc(s)}</div>`).join('')}<div class=pp-m>${esc(J.note)}</div></div>`;
+  const views = { now: vNow, future: vFuture, gu: vGu, lives: vLives, about: vAbout };
+
+  function draw() {
+    if (!el) return; A = [];
+    const body = el.querySelector('.pp-body'), y0 = body.scrollTop;
+    el.querySelector('.pp-tabs').innerHTML = T.tabs.map(([k, l]) => `<button class="${k === tab ? 'on' : ''}" data-k=${act(() => { tab = k; sv.tab = k; save(); stop(); draw(); el.querySelector('.pp-body').scrollTop = 0; })}>${l}</button>`).join('');
+    body.innerHTML = views[tab]();
+    body.scrollTop = y0;
+    const r = body.querySelector('#pp-y'); if (r) r.oninput = () => { sel = +r.value; stop(); draw(); };
+  }
+  function build() {
+    el = D.createElement('div'); el.id = 'pp-win';
+    el.innerHTML = `<div class=pp-hd><b>👪 ${T.title}</b><span class=pp-est>${T.est}</span><button class=pp-x>✕</button></div><div class=pp-tabs></div><div class=pp-body></div>`;
+    D.body.appendChild(el); G?.ui?.addBusy?.(() => isOpen());
+    el.onclick = e => { const b = e.target.closest('[data-k]'); if (b) A[+b.dataset.k]?.(); };
+    el.querySelector('.pp-x').onclick = () => close();
+    el.addEventListener('keydown', e => e.stopPropagation()); el.addEventListener('wheel', e => e.stopPropagation(), { passive: true });
+  }
+  const play = () => { stop(); if (sel >= NY - 1) sel = 0; playT = setInterval(() => { sel++; if (sel >= NY - 1) { sel = NY - 1; stop(); } draw(); }, 650); draw(); };
+  function stop() { if (playT) { clearInterval(playT); playT = 0; } }
+  function open(t) {
+    if (!el) build(); if (t) tab = t; el.classList.add('on'); D.exitPointerLock?.();
+    clearInterval(liveT); liveT = setInterval(() => tab === 'now' && draw(), 1000); draw();
+  }
+  function close() { stop(); clearInterval(liveT); el?.classList.remove('on'); }
+  const isOpen = () => !!el?.classList.contains('on');
+  const toggle = t => (isOpen() && (!t || t === tab) ? close() : open(t));
+  D.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) { close(); e.stopPropagation(); } }, true);
+
+  // 폰 앱: 작은 화면용 요약과 큰 창 열기
+  const app = {
+    id: 'pop', e: '👪', l: '인구', c: '#0f766e', live: 1,
+    render(ui) {
+      const y = yearNow(), i = yi(y), df = dayFrac(), d = k => flow(k, y) / 365, g = guNow(), k = g ? GU.indexOf(g) : -1;
+      return ui.card(`👪 ${T.yearH} ${F(y)}`, ui.m(`${T.pop} <b>${man(stock('pop', y))}</b>명, ${T.s65} <b>${pct(stock('share65', y))}</b>, ${T.tfr} <b>${flow('tfr', y).toFixed(2)}</b>`))
+        + ui.card(T.todayH, `<div class=pp-mini>👶 ${fmtN(d('births') * df)}  🕯️ ${fmtN(d('deaths') * df)}  💍 ${fmtN(d('marriages') * df)}  📦 ${fmtN(d('movesWithinSeoul') * df)}</div>`)
+        + (k >= 0 ? ui.card('📍 ' + esc(g), ui.m(`${T.pop} ${man(J.gu.pop[i][k])}명, ${T.s65} ${pct(J.gu.share65[i][k])}, ${Y.at(-1)}년 ${man(J.gu.pop[NY - 1][k])}명`)) : '')
+        + ui.card('💡', ui.m(esc(insights(N(NY - 1, i + 5))[0]))) + `<div style="padding:4px 2px">${pyramid(i, 260, 150)}</div>`
+        + ui.btn('📊 ' + T.open, () => open('future')) + ui.btn('🧑 ' + T.tabs[3][1], () => open('lives'), 'k') + ui.note(T.est + '. ' + T.aboutBody.slice(0, 64) + '...');
+    },
+  };
+
+  // 생활 사건 알림: 지금 있는 구의 하루 추정치로 몇 분마다 한 건. 뉴스 모듈이 있으면 티커에도 올린다.
+  let evN = 0;
+  const lifeEvent = () => {
+    const y = yearNow(), i = yi(y), g = guNow() || GU[F(Math.random() * GU.length)], k = GU.indexOf(g), kind = evN++ % 4;
+    let pair;
+    if (kind === 0) pair = T.news.births(g, X(1, R(J.gu.births[i][k] / 365)));
+    else if (kind === 1) pair = T.news.weds(g, X(1, R(S.marriages[i] / 365 * J.gu.pop[i][k] / S.pop[i])));
+    else if (kind === 2) pair = T.news.moves(g, R(S.movesWithinSeoul[i] / 365 * J.gu.pop[i][k] / S.pop[i]));
+    else { const s = J.gu.share65[i][k]; pair = T.news.aging(g, s > 0 ? `${R(1 / s)}명 중 1명은 65세 이상` : ''); }
+    const e = { id: 'pop-' + Date.now(), t: Date.now(), text: pair[0], body: pair[1], guName: g, e: ['👶', '💍', '📦', '🧓'][kind] };
+    emit('event', e);                                         // 뉴스 모듈(public/news)이 __game.population 을 구독해 띠와 폰 뉴스에 올린다
+  };
+  setTimeout(lifeEvent, 45e3); setInterval(lifeEvent, 4 * 60e3);
+
+  const api = { data: J, open, close, toggle, on, app, yearNow, guNow, get isOpen() { return isOpen(); }, at: y => ({ pop: stock('pop', y), share65: stock('share65', y), households: stock('households', y), births: flow('births', y), deaths: flow('deaths', y) }) };
+  if (G) {
+    (G.phoneApps ||= []); if (!G.phoneApps.some(a => a.id === app.id)) G.phoneApps.push(app); G.population = api;
+    // 폰이 이미 만들어졌으면(#ph 있음) 바로 붙이고, 아니면 폰이 만들어질 때 phoneApps 에서 읽는다
+    const hook = setInterval(() => { if ($('ph')) { clearInterval(hook); G.phone?.().then(p => p.addApp?.(app)); } }, 2000); setTimeout(() => clearInterval(hook), 6e5);
+  }
+  return api;
+}
