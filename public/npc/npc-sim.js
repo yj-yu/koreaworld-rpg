@@ -225,7 +225,7 @@ export function create(capBuf, o = {}) {
     document.body.appendChild(e); return bubs[i] = e;
   }
   function tick(all, dt) {
-    so.t += dt; so.all = all; const J = so.J; if (!J) return;
+    so.t += dt; so.all = all; mindPoll(dt); const J = so.J; if (!J) return;
     // 말풍선: J.bubble 초 동안만 머리 위에 띄운다
     so.say = so.say.filter(q => so.t < q.t0 + (J.bubble || 1.9));
     let bi = 0;
@@ -281,7 +281,21 @@ export function create(capBuf, o = {}) {
   const btn = typeof document === 'undefined' ? {} : document.getElementById('sim-btn') || document.body.appendChild(Object.assign(document.createElement('button'), { id: 'sim-btn', hidden: true, type: 'button' }));
   btn.onclick = () => import('./npc-board.js').then(m => (board ||= m.create(api)).toggle());
   // 콘솔 연구용: __seoulsim.so.log (만남 기록), __seoulsim.so.n (관계별 횟수)
-  const api = { gen: 0, prep, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul()).cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
+  // ===== 마음 층 서버 (선택, research/seoulsim/society/mind-service.mjs) =====
+  // ?minds=<http 주소> 또는 localStorage 'minds'일 때만 켠다. 10초마다 화면의 모형 시민(id, 이름, 나이, 직업, 활동, 장소)을 보내면
+  // 서버가 기억과 성찰을 가진 마음으로 올리고(LLM 또는 규칙) 생각을 돌려준다. 상황판은 그 생각을 먼저 보여 준다.
+  const mindsUrl = (() => { try { return new URLSearchParams(location.search).get('minds') || localStorage.getItem('minds') || ''; } catch { return ''; } })().replace(/\/+$/, '');
+  const minds = new Map(); let mindT = 0, mindBusy = false;
+  const ACTM = { home_rest: 'home', work_focus: 'work', commute_transit: 'transit' };
+  function mindPoll(dt) {
+    if (!mindsUrl || mindBusy || (mindT += dt) < 10) return; mindT = 0;
+    const ppl = (so.all || []).filter(a => a.npc?.sim).slice(0, 120); if (!ppl.length) return;
+    const ids = ppl.map(a => a.npc.uuid), profiles = Object.fromEntries(ppl.map(a => [a.npc.uuid, { name: a.npc.displayName, age: a.npc.age, job: a.npc.occupation, activity: a.npc.age < 20 && a.activity === 'work_focus' ? 'school' : ACTM[a.activity] || 'out', place: a.npc.sim.home }]));
+    mindBusy = true;
+    fetch(mindsUrl + '/tick', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: (o.hr?.() ?? 12) + day * 24, ids, profiles }) })
+      .then(r => r.json()).then(j => { for (const [k, v] of Object.entries(j)) minds.set(k, v); if (minds.size > 2000) minds.delete(minds.keys().next().value); }, () => {}).finally(() => { mindBusy = false; });
+  }
+  const api = { gen: 0, minds, prep, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul()).cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
     get nsim() { return nsList ? { on: true, hour: nsH, weekend: nsWe, chunks: nsList.size, pop: !!P } : null; } }; // [NSIM] 콘솔용
   if (typeof window !== 'undefined') window.__seoulsim = api;
   return api;
