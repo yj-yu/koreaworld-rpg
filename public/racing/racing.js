@@ -37,7 +37,7 @@ export function createRacingManager({ scene, st, env, streamer, heightAt, surfac
   const beep = (f, d = .12, type = RI[16], v = .08) => {
     try {
       const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-      (aCtx ||= new AC()).resume?.().catch?.(() => {});
+      (aCtx ||= globalThis.__koopAC ||= new AC()).resume?.().catch?.(() => {});
       const o = aCtx.createOscillator(), g = aCtx.createGain(), t = aCtx.currentTime;
       o.type = type; o.frequency.value = f; g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(.001, t + d);
       o.connect(g); g.connect(aCtx.destination); o.start(t); o.stop(t + d + .01);

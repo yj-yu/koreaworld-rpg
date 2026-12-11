@@ -12,7 +12,8 @@ body.photo-mode #god-dn{display:none}`;
 
 function sound() {
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null;
-  let a; try { a = new AC(); } catch { return null; }
+  // 오디오 문맥은 게임 전체가 하나를 함께 쓴다 (부를 때마다 새로 만들면 만들 때 멈추고 브라우저 문맥 수 한도에 걸린다)
+  let a; try { a = globalThis.__koopAC ||= new AC(); if (a.state !== 'running') a.resume?.().catch?.(() => {}); } catch { return null; }
   const t0 = a.currentTime, out = a.createGain(); out.gain.value = .55; out.connect(a.destination);
   // 1) 내려오는 동안 차오르는 맑은 화음
   for (const [i, f] of [523.25, 659.25, 783.99, 987.77, 1318.5].entries()) {
@@ -32,8 +33,9 @@ function sound() {
   n.buffer = buf; n.connect(lp).connect(ng).connect(out); n.start(ti);
   // 3) 남는 종소리 한 번
   for (const f of [1046.5, 1568]) { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.0001, ti + .25); g.gain.exponentialRampToValueAtTime(.06, ti + .27); g.gain.exponentialRampToValueAtTime(.0005, ti + 2.4); o.connect(g).connect(out); o.start(ti + .25); o.stop(ti + 2.5); }
-  setTimeout(() => a.close().catch(() => {}), 4500);
-  return a;
+  const stop = () => { try { out.disconnect(); } catch {} };
+  setTimeout(stop, 4500);
+  return { stop };
 }
 
 function glowTex(THREE) {
@@ -77,7 +79,7 @@ export function play(G, name) {
       scene.remove(pillar, orb, ring); pillarG.dispose(); pillarM.dispose(); orbM.dispose(); tex.dispose(); ringG.dispose(); ringM.dispose();
       st.camDist = cam0.d; st.camPitch = cam0.p;
       ov.classList.remove('on'); setTimeout(() => ov.remove(), 900);
-      if (t < T) snd?.close?.().catch(() => {});
+      if (t < T) snd?.stop();
       done();
     };
     const skip = () => { if (t > .3) finish(); };
