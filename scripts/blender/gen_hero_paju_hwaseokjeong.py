@@ -18,6 +18,7 @@ GLB = ROOT / "public/models/heroes" / f"{ASSET}.glb"
 BAY = 2.27
 XS = tuple(BAY * index for index in (-1.5, -0.5, 0.5, 1.5))
 YS = (-BAY, 0, BAY)
+FRET_POSITIONS = (0.24, 0.50, 0.76)
 EAVE_X, EAVE_Y, EAVE_Z = 4.81, 3.57, 3.19
 GABLE_X, GABLE_Y, SHOULDER, RIDGE = 2.98, 1.48, 3.98, 5.07
 
@@ -55,6 +56,24 @@ def apron(start, end, fixed, along_x):
         member("jade", center + index * 0.42, 1.005, 0.329, 0.163, 0.094)
 
 
+def front_eave_panel(start):
+    """Three tapered ornaments bridge the open gap above the lower rail."""
+    y = YS[0]
+    center = start + BAY / 2
+    for fraction in FRET_POSITIONS:
+        x = start + BAY * fraction
+        outline = ((-0.09, 2.485), (0.09, 2.485),
+                   (0.19, 2.69), (-0.19, 2.69))
+        vertices = [(x + offset, y + depth, z)
+                    for depth in (-0.13, 0.13) for offset, z in outline]
+        faces = [(0, 1, 2, 3), (7, 6, 5, 4), (1, 0, 4, 5),
+                 (2, 1, 5, 6), (3, 2, 6, 7), (0, 3, 7, 4)]
+        mesh("frame", "jade", vertices, faces)
+    box("frame", "trim", (center, y, 2.425), (BAY, 0.235, 0.15))
+    for z in (2.36, 2.49):
+        box("frame", "ochre", (center, y, z), (BAY - 0.25, 0.243, 0.015))
+
+
 def structure():
     def beam(color, start, end, width, height, level):
         a, b = Vector(start), Vector(end)
@@ -79,12 +98,15 @@ def structure():
         beam("trim", start, end, 0.26, 0.30, 3.045)
 
     # The broad longitudinal member lands directly on the square post heads.
-    # Small decorative blocks sit along the beam between the posts.
+    # The front eave panels are decorative members between the posts.
     for y in (YS[0], YS[-1]):
         for index, (start, end) in enumerate(zip(XS, XS[1:])):
             if y > 0 or index != 1:
                 apron(start, end, y, True)
-            for fraction in (0.24, 0.50, 0.76):
+            if y < 0 and index != 1:
+                front_eave_panel(start)
+                continue
+            for fraction in FRET_POSITIONS:
                 x = start + BAY * fraction
                 box("frame", "trim", (x, y, 2.67), (0.19, 0.335, 0.15))
                 box("frame", "ochre", (x, y, 2.70), (0.106, 0.35, 0.045))
@@ -181,9 +203,9 @@ def export():
                              export_animations=False)
 
 
-def review():
+def review(baseline=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(GLB))
+    bpy.ops.import_scene.gltf(filepath=str(baseline or GLB))
     scene = bpy.context.scene
     obj = next(obj for obj in scene.objects if obj.type == "MESH")
     bounds = [obj.matrix_world @ Vector(corner) for corner in obj.bound_box]
@@ -215,6 +237,18 @@ def review():
 
     assert roof_height(4.42) - roof_height(0) > 0.21
     print("Reimport passed: centered envelope, raised eave corners, front and side bays, apron and open entry.")
+    for start in (XS[0], XS[2]):
+        for fraction in FRET_POSITIONS:
+            x = start + BAY * fraction
+            assert hit(x, -4, 2.53) != bool(baseline)
+            assert hit(x + 0.135, -4, 2.66) != bool(baseline)
+            assert not hit(x + 0.135, -4, 2.53)
+        for fraction in (0.37, 0.63):
+            x = start + BAY * fraction
+            assert not hit(x, -4, 2.58)
+            assert hit(x, -4, 2.42) != bool(baseline)
+    assert not hit(0, -4, 2.32)
+    print("Reimport passed: taper, open gaps, lower rail and clear center entry.")
 
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 20
@@ -236,10 +270,11 @@ def review():
     camera = bpy.context.object
     camera.data.type = "ORTHO"
     scene.camera = camera
-    for label, position, target, scale in (
-        ("approach", (8, -24, 3.7), (0, 0, 2.64), 12.8),
-        ("eave-and-entry", (4.9, -12, 1.40), (0.53, -2.06, 2.41), 8.5),
-    ):
+    views = [("eave-frame-baseline" if baseline else "eave-frame-revision",
+              (5, -14, 1.9), (1.9, -2.27, 2.67), 4.4)]
+    if not baseline:
+        views.append(("eave-frame-approach", (8, -24, 3.7), (0, 0, 2.64), 12.8))
+    for label, position, target, scale in views:
         camera.location = position
         camera.rotation_euler = (Vector(target)-camera.location).to_track_quat("-Z", "Y").to_euler()
         camera.data.ortho_scale = scale
