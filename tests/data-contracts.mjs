@@ -47,6 +47,7 @@ const buildConsumers = {
   'junction-gantries.json': ['public/structs/tunnels.js'],
   'npc/places.json': ['public/npc/npc-places.js'],
   'npc/life.json': ['public/npc/npc-life.js'],
+  'npc/social.json': ['public/npc/npc-sim.js'],
   // 서울시 교차로 원자료 -> intersections.json(신호등 교차로명판)
   'seoul-intersections-raw.json': ['scripts/build-intersections.mjs'],
 };
