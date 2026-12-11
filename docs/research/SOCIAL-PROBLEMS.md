@@ -32,9 +32,9 @@ options*, not official statistics. Assumptions are listed at the end with their 
 | Bystander CPR rate 50.0% | +20.3 |
 | Bystander CPR rate 60.0% | +32.83 |
 | Citizen responder app, 0.0% of adults enrolled | +0 |
-| Citizen responder app, 1.0% of adults enrolled | +24.75 |
-| Citizen responder app, 2.0% of adults enrolled | +30.58 |
-| Citizen responder app, 5.0% of adults enrolled | +36.58 |
+| Citizen responder app, 1.0% of adults enrolled | +23.1 |
+| Citizen responder app, 2.0% of adults enrolled | +28.54 |
+| Citizen responder app, 5.0% of adults enrolled | +34.14 |
 
 Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, when 67.1% of cases happen; 75.3% of simulated cases are at home (reported 62.9%). The app works where awake adults are dense (business and shopping districts by day); home and night cases in residential areas depend on household members knowing CPR, so CPR training for families of older residents complements the app.
 
@@ -49,12 +49,12 @@ Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, w
 
 ## 3. Isolation: older people living alone without ties
 
-- 65+ living alone: 407,817; with **no tie outside the household** in the simulated week: **270,912** (66.4%); at most one tie: 299,472.
+- 65+ living alone: 407,817; with **no tie outside the household** in the simulated week: **287,235** (70.4%); at most one tie: 309,851.
 - Validation: registered older people living alone in 2025 (Seoul statistics DT_201004_F030013): 537,710; synthetic population 407,817 (75.8% of it, the census based household synthesis misses part of the registered single elderly). By district r = 0.57.
-- Of the isolated, beyond 400 m of any senior hall or senior or welfare centre: 18,231.
-- Most isolated by district: 송파구 19,445, 강동구 16,968, 강남구 15,729, 노원구 15,432, 강서구 14,639.
-- New community programme hubs (greedy, participation 25.0% assumed): first 10 hubs bring about 663 isolated people into a group.
-- Seoul's check-in service supports about 45,000 households (내 손안에 서울, AI 스마트 안부확인 고립위험 4만5천 가구); the simulated isolated group is 270,912 people.
+- Of the isolated, beyond 400 m of any senior hall or senior or welfare centre: 19,618.
+- Most isolated by district: 송파구 20,460, 강동구 18,206, 노원구 16,447, 강남구 16,324, 강서구 15,655.
+- New community programme hubs (greedy, participation 25.0% assumed): first 10 hubs bring about 743 isolated people into a group.
+- Seoul's check-in service supports about 45,000 households (내 손안에 서울, AI 스마트 안부확인 고립위험 4만5천 가구); the simulated isolated group is 287,235 people.
 
 ## 4. Children's doctors
 
@@ -103,7 +103,7 @@ Finding: 99.8% of the responder app's simulated gain comes between 7 and 23 h, w
 - `valDefib`: 0.139
 - `decayToEr`: 0.99
 - `appAccept`: 0.15 (share of alerted enrolled responders who accept, are free and actually set off, assumed)
-- `appMaxReach`: 0.45 (cap on the share of cases where a volunteer arrives before the ambulance, assumed near the upper range reported by Nordic responder programmes)
+- `appMaxReach`: 0.42 (cap on the share of cases where a volunteer arrives before the ambulance: 42% of cardiac arrests in Copenhagen (Andelius et al. 2020, J Am Coll Cardiol), 85% of calls on a rural Danish island (Sarkisian et al. 2020, Resuscitation); urban value used. Survival benefit is not established: the Stockholm trial (Ringh et al. 2015) raised bystander CPR but its survival difference was not significant)
 - `appRadiusM`: 500
 - `appAlertMin`: 1.5
 - `appWalkMps`: 1.4

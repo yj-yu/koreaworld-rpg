@@ -14,3 +14,9 @@ Live server (`?nationsim=wss://...`): tiles carry an identity block (home, work 
 names each agent the same way on every client; `handle.agent(id)` and `__seoulsim.nsAgent(id)` return one agent
 for inspecting or talking (only when called). The baked demo tiles have no identity block yet (rebake with
 `bake_seoul_tiles.py --ident`, about 50 percent more bytes); npc-sim then guesses the home dong from the position.
+
+Talking to an NPC (live server only): `handle.ask(id)` sends one `{"agent": id}` request and resolves to the
+server's facts about that agent (region names, today's plan, day context; `research/nationsim/talk.py`) or null;
+`__seoulsim.nsTalk(id)` turns the answer into a richer crowd person. Both cost nothing until called. Outside Seoul
+npc-sim names feed agents by the nearest sigungu centre of `public/data/gov/korea-gov.json` (fetched once, flag on
+only) instead of the nearest Seoul dong.

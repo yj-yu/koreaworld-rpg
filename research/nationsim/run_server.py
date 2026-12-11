@@ -65,7 +65,7 @@ def make_hub(a) -> TileHub:
     clock = WorldClock(origin_utc_ms=a.origin_utc_ms)
     eng = Engine(pop, Backend(a.backend, a.device), brain=brain, clock=clock, t_start=clock.now().game_s)
     return TileHub(eng, clock, push_every=1.0 / max(a.rate, 1e-3), agent_scale=pop.meta["agent_scale"],
-                   max_records=a.max_records, ident=not a.no_ident)
+                   max_records=a.max_records, ident=not a.no_ident, regions=R)
 
 
 def main(argv=None):

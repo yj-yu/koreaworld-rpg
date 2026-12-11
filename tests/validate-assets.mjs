@@ -4,7 +4,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import zlib from 'node:zlib';
 import { inspectGlb, checkGlbStats, checkTexture, checkManifest, KINDS } from '../scripts/validate-assets.mjs';
+import { makeZip, readZip, checkPackage } from '../public/contribute/asset-checks.mjs';
+import { intake } from '../scripts/asset-intake.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -101,5 +104,27 @@ t('guide states the same budgets as the validator', () => {
     if (K.maxTris) assert.ok(row.includes(K.maxTris.toLocaleString('en-US')), `${k} tris ${K.maxTris} in guide`);
     assert.ok(row.includes(`${K.maxTexPx}`), `${k} texture px in guide`);
   }
+});
+t('upload package: zip roundtrip, intake accepts a good package', () => {
+  const doc = { id: 'zz-test-bench', kind: 'prop', files: ['models/zz-test-bench.glb'], license: 'CC0-1.0', author: '', ownWork: true, noBrands: true };
+  const zip = makeZip([{ name: 'contributions/assets/zz-test-bench.json', data: JSON.stringify(doc) }, { name: 'public/models/zz-test-bench.glb', data: boxGlb() }]);
+  const inflate = (r, size) => zlib.inflateRawSync(r, { maxOutputLength: size + 16 });
+  assert.equal(readZip(zip, inflate).length, 2);
+  const r = intake(zip, { author: 'issue-author' });
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.files.map(f => f.path), ['contributions/assets/zz-test-bench.json', 'public/models/zz-test-bench.glb']);
+  assert.equal(JSON.parse(new TextDecoder().decode(r.files[0].data)).author, 'issue-author');
+});
+t('upload package: unsafe paths, extra files and taken ids are rejected', () => {
+  const doc = { id: 'zz-test-bench', kind: 'prop', files: ['models/zz-test-bench.glb'], license: 'CC0-1.0', author: 'a', ownWork: true, noBrands: true };
+  const r = checkPackage([{ name: 'a.json', data: new TextEncoder().encode(JSON.stringify(doc)) }, { name: 'zz-test-bench.glb', data: boxGlb() },
+    { name: '../../.github/workflows/x.yml', data: new Uint8Array(1) }, { name: 'run.sh', data: new Uint8Array(1) }]);
+  assert.match(r.report.errors.join(), /unsafe path/); assert.match(r.report.errors.join(), /not accepted/);
+  const taken = { ...doc, id: 'park-bench-illustrative-front-stretcher-gussets-vc', files: ['models/park-bench-illustrative-front-stretcher-gussets-vc.glb'] };
+  if (fs.existsSync(path.join(ROOT, 'public/models/park-bench-illustrative-front-stretcher-gussets-vc.glb'))) {
+    const z = makeZip([{ name: 'm.json', data: JSON.stringify(taken) }, { name: 'park-bench-illustrative-front-stretcher-gussets-vc.glb', data: boxGlb() }]);
+    assert.match(intake(z).errors.join(), /already exists/);
+  }
+  assert.match(checkPackage([{ name: 'x.glb', data: boxGlb() }]).report.errors.join(), /exactly one manifest/);
 });
 console.log(`[validate-assets tests] ${n} passed`);

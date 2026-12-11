@@ -32,13 +32,14 @@
   },
   "contacts": {
     "measured": false,
-    "teamSize": [2, 10],
+    "teamSize": [2, 6],
     "classSize": 22,
-    "classDailyContactProb": 0.5,
-    "communityRatePerHour": 1.2,
-    "transitRatePerHour": 0.4,
+    "classDailyContactProb": 0.25,
+    "communityRatePerHour": 0.7,
+    "transitRatePerHour": 0.18,
     "crowdSaturation": 20,
-    "note": "Layered contact model in the style of Covasim (Kerr et al. 2021) and Ferguson et al. (2006). Rates are assumptions; the resulting contact matrix is reported, not fitted."
+    "note": "Layered contact model in the style of Covasim (Kerr et al. 2021) and Ferguson et al. (2006). The five free rates are assumptions, set on 2026-12-11 so that the mean contacts per person day (7 day run, 100,000 agents, seed 1: 4.75) matches the Korean contact survey below; before that the rates gave 7.4. Team size 2 to 6 and a daily class contact probability of 0.25 (about 5 classmates a day) follow the survey's educational facility diagonal of 3.7 to 5.3 contacts a day for minors. Layer split is not fitted.",
+    "survey": { "measured": true, "meanPerDay": 4.81, "source": "Son W-S, Chae M-K, Hwang D-U, Nah K, Kim M, Kim J-H, Lee J et al. (2025) Social contact patterns in South Korea: an analysis of a survey conducted in 2023-2024. BMC Infectious Diseases 25, doi:10.1186/s12879-025-10706-y. 1,987 participants, 133,776 contacts, two one-week periods (December 2023, February 2024 including the Lunar New Year), POLYMOD contact definition." }
   },
   "timeUse": {
     "measured": true,

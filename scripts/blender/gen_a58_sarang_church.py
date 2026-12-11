@@ -3,7 +3,7 @@ scripts/blender/gen_a58_sarang_church.py -- Blender 4.0.2 Headless Hero Landmark
 
 A58 Seocho-gu Banpo-daero 121 Sarang Church Seocho Sanctuary (서초 사랑의교회)
 (37.491043, 127.007551, ry = +0.379 rad, demY = 32.37 m, h = 75.0 m)
-Directly closes audit/streetview.md (SV-SEOCHO) where 8 pre-2013 low-rise footprints
+Directly closes the SV-SEOCHO street view check where 8 pre-2013 low-rise footprints
 (c_5_16 #9..#15 & #262) occupied the 2013 Sarang Church site (OSM way/614152891, 75 m / 14F).
 Zero-JS GLB Hero Asset (`public/models/heroes/sarang-church.glb`, +0 B JS), paired with
 `farShapes["sarang-church"]` in `public/data/landmarks-meta.json`.

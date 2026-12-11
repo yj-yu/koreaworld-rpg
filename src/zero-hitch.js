@@ -16,6 +16,10 @@ export function disposeObject3D(root) {
   });
 }
 
+// 정적 메시의 CPU 사본 해제: GPU 업로드 직후 정점 배열을 빈 배열로 바꾼다(three 문서의 onUpload 예). 인덱스는 남긴다.
+// 다시 읽거나 needsUpdate 하지 않는 메시에만 쓴다(경계 구는 미리 계산되어 있어야 함).
+export const dropCpu = g => { for (const a of Object.values(g.attributes)) a.onUpload(function () { this.array = new this.array.constructor(0); }); return g; };
+
 export function createZeroHitch({ renderer, scene, camera }) {
   const _pm = new THREE.Matrix4(), _lpm = new THREE.Matrix4(), _fr = new THREE.Frustum(), _cp = new THREE.Vector3();
   const MAXL = 10, _tl = new Array(MAXL).fill(null), _td = new Float32Array(MAXL);

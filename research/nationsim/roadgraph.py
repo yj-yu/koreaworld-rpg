@@ -1,0 +1,813 @@
+"""Build time road and subway graph for the travel time table (ESTIMATED speeds; needs scipy, never imported at run
+time). The run time side is travel.py; the build entry point is build_travel.py.
+
+Inputs (all already in the repo, read only):
+- public/korea/r_{gx}_{gz}.bin: nationwide road macro tiles outside Seoul (SKRR, deflate-raw, 16 km = 32 x 32 chunks
+  of 500 m; writer scripts/build-korea-roads.mjs, reader src/korea-stream.js). Source: Ministry of the Interior and
+  Safety road name address map TL_SPRD_MANAGE (KOGL Type 1), lines simplified (Douglas Peucker 0.75 m) and split per
+  500 m chunk. Class: 0 expressway (ROA_CLS_SE 1), 1 daero (2), 2 ro at least 20 m wide, 3 other ro or gil at least
+  8 m, 4 narrow gil. Chunks that hold Seoul chunk data are left out (Seoul comes from public/chunks).
+- public/chunks/c_{tx}_{tz}.bin: Seoul 500 m chunks (SEOU, src/chunk-decode.js decodeChunk; built by
+  scripts/build-chunks.mjs from OpenStreetMap via Overture, ODbL). Road classes 0 motorway or trunk, 1 primary,
+  2 secondary, 3 tertiary, 4 residential, 5 service; 6 footway, 7 path, 8 waterway are not roads for cars and are
+  skipped. Tunnels are not in the chunks:
+- public/data/tunnel-roads.json: Seoul tunnel and underpass carriageways ([class, width, x0, z0, ...] in meters,
+  scripts/add-tunnel-map-roads.mjs, from OSM via Overture).
+- public/data/subway-stations.json: Seoul subway stations (307, OSM via Overture ODbL and Wikidata CC0) with the
+  station links of every line.
+- research/nationsim/data/capacity_1km.npz: built density per 1 km cell, used to blend urban and rural speeds.
+
+Method (see README "Travel times"): segments are joined at shared vertices (coordinates quantised to 0.1 m);
+dangling endpoints are snapped to a segment of another road within 5 m (the simplified national lines lose the
+junction vertex where a straight road passes a T junction), and across the Seoul / national data border to a vertex
+of the other source within 80 m. Each 1 km cell splits into the connected components of its own road pieces (so a
+cell cut by a river without a bridge gives two nodes); a node sits at the length weighted centroid of its
+component, and two nodes are linked by every road segment that crosses their cell border, with time =
+(|rep_a - a| + |a b| + |b - rep_b|) / class speed. Exact shortest times on this node graph (scipy Dijkstra) are then
+compressed into the tables of travel.py.
+"""
+from __future__ import annotations
+
+import json
+import math
+import struct
+import time
+import zlib
+from pathlib import Path
+
+import numpy as np
+
+REPO = Path(__file__).resolve().parents[2]
+CHUNK = 500
+CELL = 1000
+GX0, GZ0, NX, NZ = -230, -130, 680, 640           # 1 km cell grid (same as traffic.TrafficParams)
+SKRR_MAGIC = 0x52524B53
+SEOU_MAGIC = 0x554F4553
+
+# Door to door network speeds in km/h per road class, (urban, rural). ASSUMED: urban values follow the order of the
+# Seoul TOPIS daytime averages (urban expressways about 50, arterials about 20 to 25 km/h, city wide about 23);
+# rural values are typical free flow averages including junctions. Class 0 expressway or urban expressway, 1 daero /
+# primary, 2 wide ro / secondary, 3 ro / tertiary, 4 gil / residential, 5 service, 6 national expressway (the
+# national tiles; congestion near cities comes from traffic.py, not from these free flow values).
+SPEED_KMH = ((50.0, 90.0), (24.0, 60.0), (22.0, 50.0), (20.0, 40.0), (15.0, 30.0), (10.0, 20.0), (80.0, 95.0))
+URBAN_DENS = (500.0, 5000.0)    # raw residents + jobs per km2: rural below, urban above, log blend between
+SNAP_M = 5.0
+IC_M = 30.0
+GAP_M = 500.0
+IC_EXTRA_M = 1000.0
+BORDER_M = 80.0
+TUNNEL_SNAP_M = 30.0
+MAX_SEG_M = 250.0
+
+
+def _now():
+    return time.perf_counter()
+
+
+# --------------------------------------------------------------------------------------------- readers
+def read_national(repo: Path = REPO):
+    """Points (int64 decimeters, [P, 2]), road id per point, class per road."""
+    atlas = json.loads((repo / "public/data/korea-atlas.json").read_text("utf8"))
+    rt = atlas["rTiles"]
+    pts, rid, cls = [], [], []
+    r = 0
+    for i in range(0, len(rt), 2):
+        gx, gz = int(rt[i]), int(rt[i + 1])
+        raw = zlib.decompress((repo / f"public/korea/r_{gx}_{gz}.bin").read_bytes(), -15)
+        if struct.unpack_from("<I", raw, 0)[0] != SKRR_MAGIC:
+            raise ValueError(f"r_{gx}_{gz}.bin: not SKRR")
+        offs = np.frombuffer(raw, "<u4", 1025, 4)
+        for sl in range(1024):
+            o, e = int(offs[sl]), int(offs[sl + 1])
+            if o == e:
+                continue
+            tx, tz = gx * 32 + (sl & 31), gz * 32 + (sl >> 5)
+            org = np.array([(tx * CHUNK + 250) * 10, (tz * CHUNK + 250) * 10], np.int64)
+            n = struct.unpack_from("<H", raw, o)[0]
+            o += 2
+            for _ in range(n):
+                c, _f, _w, k = struct.unpack_from("<BBHH", raw, o)
+                o += 6
+                p = np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org
+                o += k * 4
+                pts.append(p)
+                rid.append(np.full(k, r, np.int64))
+                cls.append(6 if c == 0 else min(c, 4))   # 6: national expressway
+                r += 1
+    return np.concatenate(pts), np.concatenate(rid), np.array(cls, np.int8)
+
+
+def seoul_chunk_keys(repo: Path = REPO) -> set:
+    return {tuple(int(v) for v in f.name[2:-4].split("_")) for f in (repo / "public/chunks").glob("c_*.bin")}
+
+
+def read_seoul(repo: Path = REPO):
+    pts, rid, cls = [], [], []
+    r = 0
+    for f in sorted((repo / "public/chunks").glob("c_*.bin")):
+        raw = f.read_bytes()
+        magic, _ver, tx, tz, bc, rc = struct.unpack_from("<IHhhHH", raw, 0)
+        if magic != SEOU_MAGIC:
+            raise ValueError(f"{f.name}: not a SEOU chunk")
+        o = 20
+        for _ in range(bc):
+            k = struct.unpack_from("<H", raw, o + 4)[0]
+            o += 6 + 4 * k
+        org = np.array([(tx * CHUNK + 250) * 10, (tz * CHUNK + 250) * 10], np.int64)
+        for _ in range(rc):
+            c, _f, _w, k = struct.unpack_from("<BBHH", raw, o)
+            o += 6
+            if c <= 5:
+                p = np.frombuffer(raw, "<i2", k * 2, o).reshape(-1, 2).astype(np.int64) + org
+                pts.append(p)
+                rid.append(np.full(k, r, np.int64))
+                cls.append(c)
+                r += 1
+            o += 4 * k
+    return np.concatenate(pts), np.concatenate(rid), np.array(cls, np.int8)
+
+
+def read_tunnels(repo: Path = REPO):
+    rows = json.loads((repo / "public/data/tunnel-roads.json").read_text("utf8"))
+    pts, rid, cls = [], [], []
+    for r, row in enumerate(rows):
+        p = np.round(np.array(row[2:], np.float64).reshape(-1, 2) * 10).astype(np.int64)
+        pts.append(p)
+        rid.append(np.full(len(p), r, np.int64))
+        cls.append(min(int(row[0]), 5))
+    return np.concatenate(pts), np.concatenate(rid), np.array(cls, np.int8)
+
+
+# --------------------------------------------------------------------------------------------- graph
+def _seglen(P, u, v):
+    d = (P[u] - P[v]).astype(np.float64)
+    return np.hypot(d[:, 0], d[:, 1]) * 0.1
+
+
+def _segments(sources):
+    """sources: list of (pts, rid, cls). Returns vertex coords P (int64 dm, unique), u, v, cls, src per segment."""
+    allp, segs = [], []
+    base = 0
+    for s, (pts, rid, cls) in enumerate(sources):
+        ok = np.nonzero(rid[1:] == rid[:-1])[0]
+        segs.append((ok + base, ok + 1 + base, cls[rid[ok]], np.full(ok.shape[0], s, np.int8)))
+        allp.append(pts)
+        base += pts.shape[0]
+    allp = np.concatenate(allp)
+    key = (allp[:, 0] + (1 << 23)) * (1 << 24) + (allp[:, 1] + (1 << 23))
+    uk, inv = np.unique(key, return_inverse=True)
+    P = np.stack([uk // (1 << 24) - (1 << 23), uk % (1 << 24) - (1 << 23)], 1)
+    u = inv[np.concatenate([s[0] for s in segs])]
+    v = inv[np.concatenate([s[1] for s in segs])]
+    cls = np.concatenate([s[2] for s in segs])
+    src = np.concatenate([s[3] for s in segs])
+    keep = u != v
+    u, v, cls, src = u[keep], v[keep], cls[keep], src[keep]
+    # drop duplicate segments (same unordered pair), keep the fastest class
+    a, b = np.minimum(u, v), np.maximum(u, v)
+    order = np.lexsort((cls, b, a))
+    a, b, cls, src = a[order], b[order], cls[order], src[order]
+    first = np.ones(a.shape[0], bool)
+    first[1:] = (a[1:] != a[:-1]) | (b[1:] != b[:-1])
+    return P, a[first], b[first], cls[first], src[first]
+
+
+def _snap_to_segments(P, u, v, cls, vsrc, dangling, tol_m):
+    """Connector edges from dangling vertices to the nearest segment (not incident to them) within tol_m. A connector
+    joins the dangling vertex d to both ends of the segment: length |d p| + |p end| (p = projection). Returns
+    (cu, cv, clen, ccls)."""
+    tol = tol_m * 10.0
+    G = 400.0                                   # hash cell, decimeters (40 m)
+    # pieces of at most 20 m for hashing
+    L = _seglen(P, u, v) * 10.0
+    k = np.maximum(1, np.ceil(L / 200.0)).astype(np.int64)
+    seg = np.repeat(np.arange(u.shape[0]), k)
+    j = np.arange(seg.shape[0]) - np.repeat(np.cumsum(k) - k, k)
+    t = (j + 0.5) / k[seg]
+    pa, pb = P[u].astype(np.float64), P[v].astype(np.float64)
+    mx = pa[seg, 0] + (pb[seg, 0] - pa[seg, 0]) * t
+    mz = pa[seg, 1] + (pb[seg, 1] - pa[seg, 1]) * t
+    hk = np.floor(mx / G).astype(np.int64) * 1_000_003 + np.floor(mz / G).astype(np.int64)
+    tgt = (cls[seg] != 0) & (cls[seg] != 6)                         # never snap onto an expressway (access only at interchanges)
+    hk, seg = hk[tgt], seg[tgt]
+    order = np.argsort(hk, kind="stable")
+    hks, segs = hk[order], seg[order]
+    dx, dz = P[dangling, 0].astype(np.float64), P[dangling, 1].astype(np.float64)
+    gx, gz = np.floor(dx / G).astype(np.int64), np.floor(dz / G).astype(np.int64)
+    cand_d, cand_s = [], []
+    for ox in (-1, 0, 1):
+        for oz in (-1, 0, 1):
+            q = (gx + ox) * 1_000_003 + (gz + oz)
+            lo = np.searchsorted(hks, q, "left")
+            hi = np.searchsorted(hks, q, "right")
+            cnt = hi - lo
+            di = np.repeat(np.arange(dangling.shape[0]), cnt)
+            off = np.arange(di.shape[0]) - np.repeat(np.cumsum(cnt) - cnt, cnt)
+            cand_d.append(di)
+            cand_s.append(segs[np.repeat(lo, cnt) + off])
+    cd, cs = np.concatenate(cand_d), np.concatenate(cand_s)
+    key = np.unique(cd * np.int64(u.shape[0]) + cs)
+    cd, cs = key // u.shape[0], key % u.shape[0]
+    dv = dangling[cd]
+    ok = (u[cs] != dv) & (v[cs] != dv)
+    cd, cs, dv = cd[ok], cs[ok], dv[ok]
+    ax, az = pa[cs, 0], pa[cs, 1]
+    ex, ez = pb[cs, 0] - ax, pb[cs, 1] - az
+    px, pz = P[dv, 0] - ax, P[dv, 1] - az
+    l2 = np.maximum(ex * ex + ez * ez, 1e-9)
+    tt = np.clip((px * ex + pz * ez) / l2, 0.0, 1.0)
+    qx, qz = ax + ex * tt, az + ez * tt
+    dist = np.hypot(P[dv, 0] - qx, P[dv, 1] - qz)
+    ok = dist <= tol
+    cd, cs, dv, dist, qx, qz, tt = cd[ok], cs[ok], dv[ok], dist[ok], qx[ok], qz[ok], tt[ok]
+    # nearest segment per dangling vertex (ties: lower segment index)
+    order = np.lexsort((cs, dist, cd))
+    cd, cs, dv, dist, qx, qz = cd[order], cs[order], dv[order], dist[order], qx[order], qz[order]
+    first = np.ones(cd.shape[0], bool)
+    first[1:] = cd[1:] != cd[:-1]
+    cs, dv, dist, qx, qz = cs[first], dv[first], dist[first], qx[first], qz[first]
+    la = (dist + np.hypot(qx - pa[cs, 0], qz - pa[cs, 1])) * 0.1
+    lb = (dist + np.hypot(qx - pb[cs, 0], qz - pb[cs, 1])) * 0.1
+    cu = np.concatenate([dv, dv])
+    cv = np.concatenate([u[cs], v[cs]])
+    return cu, cv, np.concatenate([la, lb]), np.concatenate([cls[cs], cls[cs]])
+
+
+def _nearest_vertex(P, dangling, targets, tol_m):
+    from scipy.spatial import cKDTree
+    if dangling.shape[0] == 0 or targets.shape[0] == 0:
+        return np.zeros(0, np.int64), np.zeros(0, np.int64), np.zeros(0)
+    tree = cKDTree(P[targets].astype(np.float64))
+    d, i = tree.query(P[dangling].astype(np.float64), k=1, distance_upper_bound=tol_m * 10.0)
+    ok = np.isfinite(d)
+    return dangling[ok], targets[i[ok]], d[ok] * 0.1
+
+
+def urban_factor(repo: Path = REPO):
+    """Per 1 km grid cell (flat index tz * NX + tx), 0 rural .. 1 urban, from the capacity table (ESTIMATED)."""
+    from . import capacity
+    cells = capacity.load(repo / "research/nationsim/data/capacity_1km.npz")
+    f = np.zeros(NX * NZ, np.float64)
+    if cells is None:
+        return f
+    dens = np.maximum(cells.res + cells.jobs, 1.0)
+    lo, hi = math.log10(URBAN_DENS[0]), math.log10(URBAN_DENS[1])
+    u = np.clip((np.log10(dens) - lo) / (hi - lo), 0.0, 1.0)
+    ix = (cells.tz - GZ0) * NX + (cells.tx - GX0)
+    ok = (cells.tx >= GX0) & (cells.tx < GX0 + NX) & (cells.tz >= GZ0) & (cells.tz < GZ0 + NZ)
+    f[ix[ok]] = u[ok]
+    return f
+
+
+def cell_of(X, Z):
+    """Flat 1 km cell index of decimeter coordinates (clipped to the grid)."""
+    tx = np.clip(np.floor_divide(X, CELL * 10) - GX0, 0, NX - 1)
+    tz = np.clip(np.floor_divide(Z, CELL * 10) - GZ0, 0, NZ - 1)
+    return tz * NX + tx
+
+
+def speed_ms(cls, urban):
+    s = np.array(SPEED_KMH, np.float64) / 3.6
+    return s[cls, 1] + (s[cls, 0] - s[cls, 1]) * urban
+
+
+def build_graph(repo: Path = REPO, verbose: bool = True):
+    """Road node graph. Returns dict with node arrays (x, z meters, cell, length), edges (i, j, seconds) and
+    stats."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    log = print if verbose else (lambda *a, **k: None)
+    t0 = _now()
+    nat, seo, tun = read_national(repo), read_seoul(repo), read_tunnels(repo)
+    log(f"[travel] read roads: national {nat[0].shape[0]} pts, Seoul {seo[0].shape[0]} pts, tunnels "
+        f"{tun[0].shape[0]} pts ({_now() - t0:.1f} s)")
+    P, u, v, cls, src = _segments([nat, seo, tun])
+    nV = P.shape[0]
+    # vertex source (first seen): 0 national, 1 Seoul, 2 tunnel
+    vsrc = np.full(nV, 3, np.int8)
+    np.minimum.at(vsrc, u, src)
+    np.minimum.at(vsrc, v, src)
+    deg = np.bincount(u, minlength=nV) + np.bincount(v, minlength=nV)
+    dangling = np.nonzero(deg == 1)[0]
+    log(f"[travel] {nV} vertices, {u.shape[0]} segments, {dangling.shape[0]} dangling ends ({_now() - t0:.1f} s)")
+    L = _seglen(P, u, v)
+    # 1) snap dangling ends onto other segments of the same source
+    cu, cv, cl, cc = _snap_to_segments(P, u, v, cls, vsrc, dangling[vsrc[dangling] < 2], SNAP_M)
+    log(f"[travel] snapped {cu.shape[0] // 2} dangling ends to segments within {SNAP_M} m ({_now() - t0:.1f} s)")
+    # 2) Seoul / national border: dangling ends near the other source's chunks -> nearest vertex of the other source
+    sk = seoul_chunk_keys(repo)
+    ctx, ctz = np.floor_divide(P[:, 0], CHUNK * 10), np.floor_divide(P[:, 1], CHUNK * 10)
+    near_seoul = np.zeros(nV, bool)
+    near_out = np.zeros(nV, bool)
+    skarr = np.array(sorted(sk), np.int64)
+    skey = np.sort(skarr[:, 0] * 100_003 + skarr[:, 1])
+
+    def in_seoul(tx, tz):
+        k = tx * 100_003 + tz
+        i = np.clip(np.searchsorted(skey, k), 0, skey.shape[0] - 1)
+        return skey[i] == k
+    for ox in (-1, 0, 1):
+        for oz in (-1, 0, 1):
+            s = in_seoul(ctx + ox, ctz + oz)
+            near_seoul |= s
+            near_out |= ~s
+    band = near_seoul & near_out
+    ext = []
+    for a, b in ((0, 1), (1, 0)):
+        d = dangling[(vsrc[dangling] == a) & band[dangling]]
+        tg = np.nonzero((vsrc == b) & band)[0]
+        ext.append(_nearest_vertex(P, d, tg, BORDER_M))
+    # 3) tunnels -> Seoul roads
+    d = dangling[vsrc[dangling] == 2]
+    ext.append(_nearest_vertex(P, d, np.nonzero(vsrc == 1)[0], TUNNEL_SNAP_M))
+    # 4) interchanges: the national expressway lines share almost no vertex with other roads (ramps are not in the
+    # road name map), so every expressway vertex within IC_M of a vertex of another national road gets a link that
+    # costs IC_EXTRA_M more (ramp and the detour to the real interchange, ASSUMED). This allows access at more
+    # places than real interchanges (also under overpasses), the extra length stands for the average detour.
+    ex_v = np.zeros(nV, bool)
+    ot_v = np.zeros(nV, bool)
+    nat0 = (src == 0) & (cls == 6)
+    ex_v[u[nat0]] = ex_v[v[nat0]] = True
+    nat1 = (src == 0) & (cls != 6)
+    ot_v[u[nat1]] = ot_v[v[nat1]] = True
+    ia, ib, il = _nearest_vertex(P, np.nonzero(ex_v & ~ot_v)[0], np.nonzero(ot_v)[0], IC_M)
+    ext.append((ia, ib, il + IC_EXTRA_M))
+    log(f"[travel] expressway access links {ia.shape[0]}")
+    bu = np.concatenate([e[0] for e in ext])
+    bv = np.concatenate([e[1] for e in ext])
+    bl = np.concatenate([e[2] for e in ext])
+    log(f"[travel] border links {sum(e[0].shape[0] for e in ext[:2])}, tunnel links {ext[2][0].shape[0]}")
+    u = np.concatenate([u, cu, bu])
+    v = np.concatenate([v, cv, bv])
+    L = np.concatenate([L, cl, bl])
+    cls = np.concatenate([cls, cc, np.full(bu.shape[0], 4, np.int8)])
+    # 4) split long segments so that a segment never skips a cell
+    k = np.maximum(1, np.ceil(L / MAX_SEG_M)).astype(np.int64)
+    long_ = np.nonzero(k > 1)[0]
+    if long_.shape[0]:
+        kk = k[long_]
+        total_new = int((kk - 1).sum())
+        newid = nV + np.arange(total_new)
+        seg = np.repeat(long_, kk - 1)
+        j = np.arange(total_new) - np.repeat(np.cumsum(kk - 1) - (kk - 1), kk - 1) + 1
+        t = j / k[seg]
+        pa, pb = P[u[seg]].astype(np.float64), P[v[seg]].astype(np.float64)
+        newP = np.round(pa + (pb - pa) * t[:, None]).astype(np.int64)
+        P = np.concatenate([P, newP])
+        # chain per long segment: u, new points..., v
+        off = np.cumsum(kk + 1) - (kk + 1)
+        ids = np.empty(int((kk + 1).sum()), np.int64)
+        interior = np.ones(ids.shape[0], bool)
+        interior[off] = False
+        interior[off + kk] = False
+        ids[off] = u[long_]
+        ids[off + kk] = v[long_]
+        ids[interior] = newid
+        has_next = np.ones(ids.shape[0], bool)
+        has_next[off + kk] = False
+        pi = np.nonzero(has_next)[0]
+        cu2, cv2 = ids[pi], ids[pi + 1]
+        segpar = np.repeat(long_, kk)
+        keep = np.ones(u.shape[0], bool)
+        keep[long_] = False
+        u = np.concatenate([u[keep], cu2])
+        v = np.concatenate([v[keep], cv2])
+        cls = np.concatenate([cls[keep], cls[segpar]])
+        L = np.concatenate([L[keep], L[segpar] / k[segpar]])
+        nV = P.shape[0]
+    # 5) components of each cell's own pieces
+    cellv = cell_of(P[:, 0], P[:, 1])
+    intra = cellv[u] == cellv[v]
+    A = coo_matrix((np.ones(int(intra.sum()), np.int8), (u[intra], v[intra])), shape=(nV, nV)).tocsr()
+    ncomp, comp = connected_components(A, directed=False)
+    del A
+    # length weighted centroid (class 0 pieces weigh little for access, but count for the centroid)
+    w = np.zeros(nV)
+    np.add.at(w, u[intra], L[intra] * 0.5)
+    np.add.at(w, v[intra], L[intra] * 0.5)
+    w = np.maximum(w, 1e-3)
+    sw = np.bincount(comp, w, ncomp)
+    cx = np.bincount(comp, w * P[:, 0], ncomp) / sw * 0.1
+    cz = np.bincount(comp, w * P[:, 1], ncomp) / sw * 0.1
+    ccell = np.zeros(ncomp, np.int64)
+    ccell[comp] = cellv
+    acc_w = np.where((cls[intra] == 0) | (cls[intra] == 6), 0.05, 1.0) * L[intra]
+    clen = np.bincount(comp[u[intra]], acc_w, ncomp)
+    # crossing segments -> node edges
+    cr = ~intra
+    a, b = u[cr], v[cr]
+    urban = urban_factor(repo)
+    spd = speed_ms(cls[cr], 0.5 * (urban[cellv[a]] + urban[cellv[b]]))
+    ra = np.hypot(P[a, 0] * 0.1 - cx[comp[a]], P[a, 1] * 0.1 - cz[comp[a]])
+    rb = np.hypot(P[b, 0] * 0.1 - cx[comp[b]], P[b, 1] * 0.1 - cz[comp[b]])
+    sec = (ra + L[cr] + rb) / spd
+    ea, eb = comp[a], comp[b]
+    used = np.zeros(ncomp, bool)
+    used[ea] = True
+    used[eb] = True
+    nid = np.full(ncomp, -1, np.int64)
+    nid[used] = np.arange(int(used.sum()))
+    ea, eb = nid[ea], nid[eb]
+    lo, hi = np.minimum(ea, eb), np.maximum(ea, eb)
+    order = np.lexsort((sec, hi, lo))
+    lo, hi, sec = lo[order], hi[order], sec[order]
+    first = np.ones(lo.shape[0], bool)
+    first[1:] = (lo[1:] != lo[:-1]) | (hi[1:] != hi[:-1])
+    lo, hi, sec = lo[first], hi[first], sec[first]
+    # data gaps: a fragment whose nearest node of the largest network is within GAP_M gets one link (local street
+    # speed, straight x 1.3). Islands without a bridge are farther away and stay separate (ferry estimate at run time)
+    xs, zs = cx[used], cz[used]
+    nn = xs.shape[0]
+    _, lab = connected_components(coo_matrix((np.ones(lo.shape[0]), (lo, hi)), shape=(nn, nn)), directed=False)
+    big = np.argmax(np.bincount(lab))
+    from scipy.spatial import cKDTree
+    mainn = np.nonzero(lab == big)[0]
+    other = np.nonzero(lab != big)[0]
+    gap_links = 0
+    if other.shape[0]:
+        dd, ii = cKDTree(np.stack([xs[mainn], zs[mainn]], 1)).query(np.stack([xs[other], zs[other]], 1))
+        o = np.lexsort((other, dd, lab[other]))
+        first = np.ones(o.shape[0], bool)
+        first[1:] = lab[other][o][1:] != lab[other][o][:-1]
+        o = o[first]
+        o = o[dd[o] <= GAP_M]
+        ga, gb = other[o], mainn[ii[o]]
+        gs = dd[o] * 1.3 / speed_ms(np.full(o.shape[0], 4), 0.5 * (urban[ccell[used][ga]] + urban[ccell[used][gb]]))
+        lo, hi = np.concatenate([lo, np.minimum(ga, gb)]), np.concatenate([hi, np.maximum(ga, gb)])
+        sec = np.concatenate([sec, gs])
+        gap_links = int(o.shape[0])
+    log(f"[travel] fragment links {gap_links}")
+    # sub cell (500 m) access length per node, for the position -> node lookup
+    sub_of = lambda X, Z: (np.floor_divide(Z, CHUNK * 10) - 2 * GZ0) * (2 * NX) + (np.floor_divide(X, CHUNK * 10) - 2 * GX0)  # noqa: E731
+    mid = (P[u[intra]] + P[v[intra]]) // 2
+    sub = sub_of(mid[:, 0], mid[:, 1])
+    node_of_piece = nid[comp[u[intra]]]
+    okp = node_of_piece >= 0
+    stats = {"vertices": int(nV), "segments": int(u.shape[0]), "dangling": int(dangling.shape[0]),
+             "snapped": int(cu.shape[0] // 2), "border_links": int(sum(e[0].shape[0] for e in ext[:2])),
+             "tunnel_links": int(ext[2][0].shape[0]), "expressway_links": int(ext[3][0].shape[0]), "components": int(ncomp), "nodes": int(used.sum()),
+             "edges": int(lo.shape[0]), "fragment_links": gap_links, "build_graph_s": round(_now() - t0, 1)}
+    log(f"[travel] graph: {stats}")
+    return {"x": cx[used], "z": cz[used], "cell": ccell[used], "len": clen[used], "ei": lo, "ej": hi, "es": sec,
+            "piece_sub": sub[okp], "piece_node": node_of_piece[okp], "piece_w": acc_w[okp], "stats": stats}
+
+
+# --------------------------------------------------------------------------------------------- tables
+R_LOCAL = 2                  # local exact window: cells within Chebyshev distance 2 (5 x 5)
+LOCAL_UNIT_S = 16.0          # u8 units of the local table (255 = 68 min or more)
+LOCAL_LIMIT_S = 3600.0       # Dijkstra limit of the local pass
+Z2, W2 = 2, 3                # 2 km zones, window +-3 zones
+Z4, W4 = 4, 6                # 4 km zones, window +-6 zones
+Z16 = 16                     # 16 km zones, all pairs
+K_LOG_MIN, K_LOG_MAX = math.log(0.02), math.log(4.0)   # seconds per straight meter, u8 log scale (0 = no data)
+MIN_PAIR_M = 1500.0          # pairs used to fit the zone ratios
+ACC_DETOUR = 1.25            # access from a position to its node: straight distance x detour / local street speed
+SUB = 2 * NX, 2 * NZ         # 500 m sub cell grid
+
+_W = {}                      # worker globals (fork)
+
+
+def _zone_of(cell, z):
+    tx, tz = cell % NX + GX0, cell // NX + GZ0
+    return np.floor_divide(tx, z), np.floor_divide(tz, z)
+
+
+def _q_logk(k):
+    q = np.round((np.log(np.maximum(k, 1e-9)) - K_LOG_MIN) / (K_LOG_MAX - K_LOG_MIN) * 254.0) + 1.0
+    return np.where(np.isfinite(k) & (k > 0), np.clip(q, 1, 255), 0).astype(np.uint8)
+
+
+def _sparse_acc(keys, vals):
+    """Sum and count of vals per key (deterministic: sorted keys)."""
+    if keys.shape[0] == 0:
+        return np.zeros(0, np.int64), np.zeros(0), np.zeros(0)
+    uk, inv = np.unique(keys, return_inverse=True)
+    return uk, np.bincount(inv, vals, uk.shape[0]), np.bincount(inv, None, uk.shape[0])
+
+
+def _merge_sparse(parts):
+    k = np.concatenate([p[0] for p in parts])
+    s = np.concatenate([p[1] for p in parts])
+    c = np.concatenate([p[2] for p in parts])
+    uk, inv = np.unique(k, return_inverse=True)
+    return uk, np.bincount(inv, s, uk.shape[0]), np.bincount(inv, c, uk.shape[0])
+
+
+def _local_job(batch):
+    from scipy.sparse.csgraph import dijkstra
+    G = _W
+    D = dijkstra(G["A"], directed=True, indices=batch, limit=LOCAL_LIMIT_S)
+    win = G["main_of_cell_win"][batch]                   # [b, 25] main node of the window cells (-1 none)
+    rows = np.arange(batch.shape[0])[:, None]
+    loc = np.where(win >= 0, D[rows, np.maximum(win, 0)], np.inf)
+    to_main = D[np.arange(batch.shape[0]), G["main_of_node"][batch]]
+    # 2 km zone ratios
+    cand = G["cand"]
+    Dc = D[:, cand]
+    sx, sz = G["x"][batch], G["z"][batch]
+    zx, zz = _zone_of(G["cell"][batch], Z2)
+    keys, vals = [], []
+    for i in range(batch.shape[0]):
+        t = Dc[i]
+        ok = np.isfinite(t)
+        idx = np.nonzero(ok)[0]
+        d = np.hypot(G["cx"][idx] - sx[i], G["cz"][idx] - sz[i])
+        dx, dz = G["c2x"][idx] - zx[i], G["c2z"][idx] - zz[i]
+        m = (d >= MIN_PAIR_M) & (np.abs(dx) <= W2) & (np.abs(dz) <= W2)
+        z0 = (zx[i] - G["z2x0"]) * G["z2nz"] + (zz[i] - G["z2z0"])
+        keys.append(z0 * ((2 * W2 + 1) ** 2) + (dx[m] + W2) * (2 * W2 + 1) + (dz[m] + W2))
+        vals.append(np.log(t[idx[m]] / d[m]))
+    return loc.astype(np.float32), to_main.astype(np.float32), _sparse_acc(np.concatenate(keys), np.concatenate(vals))
+
+
+def _far_job(batch):
+    from scipy.sparse.csgraph import dijkstra
+    G = _W
+    D = dijkstra(G["A"], directed=True, indices=batch)
+    Dc = D[:, G["fin"]]
+    out4k, out4v, out16k, out16v = [], [], [], []
+    for i, s in enumerate(batch):
+        t = Dc[i]
+        ok = np.isfinite(t)
+        idx = np.nonzero(ok)[0]
+        d = np.hypot(G["fx"][idx] - G["x"][s], G["fz"][idx] - G["z"][s])
+        m = d >= MIN_PAIR_M
+        idx, d = idx[m], d[m]
+        r = np.log(t[idx] / d)
+        sx4, sz4 = _zone_of(G["cell"][s], Z4)
+        dx, dz = G["f4x"][idx] - sx4, G["f4z"][idx] - sz4
+        w = (np.abs(dx) <= W4) & (np.abs(dz) <= W4)
+        z0 = (sx4 - G["z4x0"]) * G["z4nz"] + (sz4 - G["z4z0"])
+        out4k.append(z0 * ((2 * W4 + 1) ** 2) + (dx[w] + W4) * (2 * W4 + 1) + (dz[w] + W4))
+        out4v.append(r[w])
+        sx16, sz16 = _zone_of(G["cell"][s], Z16)
+        a = (sx16 - G["z16x0"]) * G["z16nz"] + (sz16 - G["z16z0"])
+        b = (G["f16x"][idx] - G["z16x0"]) * G["z16nz"] + (G["f16z"][idx] - G["z16z0"])
+        out16k.append(a * G["z16n"] + b)
+        out16v.append(r)
+    return (_sparse_acc(np.concatenate(out4k), np.concatenate(out4v)),
+            _sparse_acc(np.concatenate(out16k), np.concatenate(out16v)))
+
+
+def _pool_map(fn, batches, workers):
+    import multiprocessing as mp
+    if workers <= 1:
+        return [fn(b) for b in batches]
+    with mp.get_context("fork").Pool(workers) as p:
+        return p.map(fn, batches, chunksize=1)
+
+
+def _sym_window(uk, s, c, nzx, nzz, x0, z0, W):
+    """Dense [zones, (2W+1)^2] mean of a window table, symmetrised: entry (z, d) also gets (z + d, -d)."""
+    S = 2 * W + 1
+    nzone = nzx * nzz
+    sm = np.zeros(nzone * S * S)
+    cn = np.zeros(nzone * S * S)
+    sm[uk] = s
+    cn[uk] = c
+    sm, cn = sm.reshape(nzone, S * S), cn.reshape(nzone, S * S)
+    zx, zz = np.divmod(np.arange(nzone), nzz)
+    sm2, cn2 = sm.copy(), cn.copy()
+    for dx in range(-W, W + 1):
+        for dz in range(-W, W + 1):
+            k, kr = (dx + W) * S + (dz + W), (-dx + W) * S + (-dz + W)
+            tx, tz = zx + dx, zz + dz
+            ok = (tx >= 0) & (tx < nzx) & (tz >= 0) & (tz < nzz)
+            j = tx[ok] * nzz + tz[ok]
+            sm2[ok, k] += sm[j, kr]
+            cn2[ok, k] += cn[j, kr]
+    return np.where(cn2 > 0, np.exp(sm2 / np.maximum(cn2, 1)), np.nan), cn2
+
+
+def _zone_grid(z):
+    x0, z0 = GX0 // z, GZ0 // z
+    return x0, z0, -(-(GX0 + NX) // z) - x0, -(-(GZ0 + NZ) // z) - z0
+
+
+def _cell_offset(x, t):
+    """Node position inside its 1 km cell as uint16 decimeters (run time: x = t * 1000 + off / 10)."""
+    return np.clip(np.round((x - t * float(CELL)) * 10.0), 0, 9999).astype(np.uint16)
+
+
+def build_tables(g: dict, workers: int = 8, verbose: bool = True) -> dict:
+    """Compress exact node graph times into the run time tables (see travel.py for the lookup)."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    log = print if verbose else (lambda *a, **k: None)
+    t0 = _now()
+    n = g["x"].shape[0]
+    A = coo_matrix((g["es"], (g["ei"], g["ej"])), shape=(n, n)).tocsr()
+    A = (A + A.T).tocsr()      # no duplicate (i, j) pairs: edges are unique unordered pairs
+    _, comp = connected_components(A, directed=False)
+    # candidate access node per 500 m sub cell and main node per 1 km cell (most access weighted road length)
+    sub, nd, w = g["piece_sub"], g["piece_node"], g["piece_w"]
+    key = sub * np.int64(n) + nd
+    uk, inv = np.unique(key, return_inverse=True)
+    ws = np.bincount(inv, w)
+    s_sub, s_node = uk // n, uk % n
+    o = np.lexsort((s_node, -ws, s_sub))
+    first = np.ones(o.shape[0], bool)
+    first[1:] = s_sub[o][1:] != s_sub[o][:-1]
+    sub_ids, sub_cand = s_sub[o][first], s_node[o][first]
+    wnode = np.bincount(nd, w, n)
+    cell = g["cell"]
+    o = np.lexsort((np.arange(n), -wnode, cell))
+    first = np.ones(n, bool)
+    first[1:] = cell[o][1:] != cell[o][:-1]
+    main_cells, main_nodes = cell[o][first], o[first]
+    main_of_cell = np.full(NX * NZ, -1, np.int64)
+    main_of_cell[main_cells] = main_nodes
+    main_of_node = main_of_cell[cell]
+    cand = np.unique(np.concatenate([sub_cand, main_nodes]))
+    # window of main nodes around every node's cell
+    tx, tz = cell % NX, cell // NX
+    offs = [(dx, dz) for dx in range(-R_LOCAL, R_LOCAL + 1) for dz in range(-R_LOCAL, R_LOCAL + 1)]
+    win = np.full((n, len(offs)), -1, np.int64)
+    for k, (dx, dz) in enumerate(offs):
+        ok = (tx + dx >= 0) & (tx + dx < NX) & (tz + dz >= 0) & (tz + dz < NZ)
+        win[ok, k] = main_of_cell[(tz[ok] + dz) * NX + tx[ok] + dx]
+    z2x0, z2z0, z2nx, z2nz = _zone_grid(Z2)
+    c2x, c2z = _zone_of(cell[cand], Z2)
+    _W.clear()
+    _W.update(A=A, main_of_cell_win=win, main_of_node=main_of_node, cand=cand, x=g["x"], z=g["z"], cell=cell,
+              cx=g["x"][cand], cz=g["z"][cand], c2x=c2x, c2z=c2z, z2x0=z2x0, z2z0=z2z0, z2nz=z2nz)
+    batches = np.array_split(cand, max(1, cand.shape[0] // 256))
+    res = _pool_map(_local_job, batches, workers)
+    loc = np.concatenate([r[0] for r in res])
+    to_main = np.concatenate([r[1] for r in res])
+    k2 = _merge_sparse([r[2] for r in res])
+    del res
+    log(f"[travel] local pass: {cand.shape[0]} sources ({_now() - t0:.1f} s)")
+    # final access nodes: mains, plus candidates poorly connected to their cell's main node (river, ridge)
+    cpos = np.searchsorted(cand, sub_cand)
+    d_main = np.hypot(g["x"][sub_cand] - g["x"][main_of_node[sub_cand]], g["z"][sub_cand] - g["z"][main_of_node[sub_cand]])
+    urban = urban_factor()
+    v4 = speed_ms(np.full(n, 4), urban[cell])
+    free = d_main * ACC_DETOUR / v4[sub_cand]
+    sep = (sub_cand != main_of_node[sub_cand]) & (to_main[cpos] > np.maximum(2.0 * free, free + 300.0))
+    sub_node = np.where(sep, sub_cand, main_of_node[sub_cand])
+    fin = np.unique(sub_node)
+    fpos = np.searchsorted(cand, fin)
+    log(f"[travel] access nodes: {fin.shape[0]} ({int(sep.sum())} sub cells keep a separate node)")
+    # 4 km and 16 km zone ratios from one source per 4 km zone (full Dijkstra)
+    f4x, f4z = _zone_of(cell[fin], Z4)
+    z4key = (f4x - f4x.min()) * 100_000 + (f4z - f4z.min())
+    o = np.lexsort((fin, -wnode[fin], z4key))
+    first = np.ones(o.shape[0], bool)
+    first[1:] = z4key[o][1:] != z4key[o][:-1]
+    far_src = fin[o][first]
+    z4x0, z4z0, z4nx, z4nz = _zone_grid(Z4)
+    z16x0, z16z0, z16nx, z16nz = _zone_grid(Z16)
+    f16x, f16z = _zone_of(cell[fin], Z16)
+    _W.update(fin=fin, fx=g["x"][fin], fz=g["z"][fin], f4x=f4x, f4z=f4z, f16x=f16x, f16z=f16z, z4x0=z4x0,
+              z4z0=z4z0, z4nz=z4nz, z16x0=z16x0, z16z0=z16z0, z16nz=z16nz, z16n=z16nx * z16nz)
+    batches = np.array_split(far_src, max(1, far_src.shape[0] // 32))
+    res = _pool_map(_far_job, batches, workers)
+    k4 = _merge_sparse([r[0] for r in res])
+    k16 = _merge_sparse([r[1] for r in res])
+    del res
+    _W.clear()
+    log(f"[travel] far pass: {far_src.shape[0]} sources ({_now() - t0:.1f} s)")
+    K2, _ = _sym_window(*k2, z2nx, z2nz, z2x0, z2z0, W2)
+    K4, _ = _sym_window(*k4, z4nx, z4nz, z4x0, z4z0, W4)
+    n16 = z16nx * z16nz
+    s16 = np.zeros(n16 * n16)
+    c16 = np.zeros(n16 * n16)
+    s16[k16[0]], c16[k16[0]] = k16[1], k16[2]
+    s16, c16 = s16.reshape(n16, n16), c16.reshape(n16, n16)
+    s16, c16 = s16 + s16.T, c16 + c16.T
+    K16 = np.where(c16 > 0, np.exp(s16 / np.maximum(c16, 1)), np.nan)
+
+    def compact(K):
+        rows = np.nonzero(np.isfinite(K).any(1))[0]
+        idx = np.full(K.shape[0], -1, np.int32)
+        idx[rows] = np.arange(rows.shape[0], dtype=np.int32)
+        return idx, _q_logk(K[rows])
+    k2_idx, k2_q = compact(K2)
+    k4_idx, k4_q = compact(K4)
+    k16_idx, k16_q = compact(K16)
+    k16_q = k16_q[:, k16_idx >= 0] if k16_q.size else k16_q
+    # node arrays in access order
+    lq = loc[fpos]
+    lq = np.where(np.isfinite(lq), np.minimum(np.round(lq / LOCAL_UNIT_S), 254), 255).astype(np.uint8)
+    lq = np.where(np.isfinite(loc[fpos]) & (loc[fpos] >= 254.5 * LOCAL_UNIT_S), 254, lq).astype(np.uint8)
+    # sub cell grid -> access index
+    grid = np.full(SUB[0] * SUB[1], -1, np.int32)
+    grid[sub_ids] = np.searchsorted(fin, sub_node).astype(np.int32)
+    # sub cells without roads: nearest access node within 3 km (coast, parks, fields)
+    from scipy.spatial import cKDTree
+    tree = cKDTree(np.stack([g["x"][fin], g["z"][fin]], 1))
+    empty = np.nonzero(grid < 0)[0]
+    ex = (empty % SUB[0] + 2 * GX0) * CHUNK + 250.0
+    ez = (empty // SUB[0] + 2 * GZ0) * CHUNK + 250.0
+    dd, ii = tree.query(np.stack([ex, ez], 1), k=1, distance_upper_bound=3000.0)
+    ok = np.isfinite(dd)
+    grid[empty[ok]] = ii[ok].astype(np.int32)
+    log(f"[travel] tables done ({_now() - t0:.1f} s)")
+    return {
+        "node_ox": _cell_offset(g["x"][fin], cell[fin] % NX + GX0), "node_oz": _cell_offset(g["z"][fin], cell[fin] // NX + GZ0),
+        "node_cell": cell[fin].astype(np.int32), "node_comp": comp[fin].astype(np.int32),
+        "node_acc_ms": v4[fin].astype(np.float32), "local": lq, "sub_grid": grid,
+        "k2_idx": k2_idx, "k2": k2_q, "k4_idx": k4_idx, "k4": k4_q, "k16_idx": k16_idx, "k16": k16_q,
+        "stats": {"access_nodes": int(fin.shape[0]), "separate_subcells": int(sep.sum()),
+                  "far_sources": int(far_src.shape[0]), "local_sources": int(cand.shape[0]),
+                  "build_tables_s": round(_now() - t0, 1)},
+    }
+
+
+# --------------------------------------------------------------------------------------------- subway
+# ASSUMED operating values (Seoul Metro order of magnitude): commercial speed about 32 km/h with dwell, track 15
+# percent longer than the straight line between stations, half headway wait, transfer walk and wait, vertical access
+# per station end.
+SUB_SPEED_MS = 32.0 / 3.6
+SUB_TRACK_DETOUR = 1.15
+SUB_DWELL_S = 30.0
+SUB_WAIT_S = 180.0
+SUB_TRANSFER_S = 240.0
+SUB_VERTICAL_S = 60.0
+SUB_NEAR_K = 3
+SUB_NEAR_M = 2000.0
+SUB_CELL_M = 250.0
+
+
+def build_subway(repo: Path = REPO, verbose: bool = True) -> tuple[dict, dict]:
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import dijkstra
+    from scipy.spatial import cKDTree
+    from .regions import to_xz
+    d = json.loads((repo / "public/data/subway-stations.json").read_text("utf8"))
+    st = d["stations"]
+    ids = [s["id"] for s in st]
+    pos = {k: i for i, k in enumerate(ids)}
+    x, z = to_xz(np.array([s["lat"] for s in st]), np.array([s["lon"] for s in st]))
+    S = len(st)
+    # nodes: 0..S-1 entry, S..2S-1 exit, then one node per (station, line) that has a link on that line
+    # the OSM station links have gaps (stations with no link on a line); add the Euclidean minimum spanning tree of
+    # every line's stations, which follows a line closely except where its loop closes or it branches
+    from scipy.sparse.csgraph import minimum_spanning_tree
+    links = {line: [tuple(ab) for ab in v] for line, v in d["links"].items()}
+    lines = sorted({ln for s_ in st for ln in s_["lines"]})
+    for line in lines:
+        mem = [i for i, s_ in enumerate(st) if line in s_["lines"]]
+        if len(mem) < 2:
+            continue
+        mx, mz = x[mem], z[mem]
+        dm = np.hypot(mx[:, None] - mx[None, :], mz[:, None] - mz[None, :])
+        T = minimum_spanning_tree(dm).tocoo()
+        have = {frozenset(ab) for ab in links.get(line, [])}
+        for i, j in sorted(zip(T.row.tolist(), T.col.tolist())):
+            ab = (ids[mem[i]], ids[mem[j]])
+            if frozenset(ab) not in have:
+                links.setdefault(line, []).append(ab)
+                have.add(frozenset(ab))
+    sl = {}
+    for line in sorted(links):
+        for a, b in links[line]:
+            for k in (a, b):
+                sl.setdefault((pos[k], line), 2 * S + len(sl))
+    ei, ej, ew = [], [], []
+
+    def add(i, j, w):
+        ei.append(i); ej.append(j); ew.append(w)
+    for (s, line), nid in sl.items():
+        add(s, nid, SUB_WAIT_S + SUB_VERTICAL_S)
+        add(nid, S + s, SUB_VERTICAL_S)
+    for line in sorted(links):
+        for a, b in links[line]:
+            i, j = pos[a], pos[b]
+            w = math.hypot(x[i] - x[j], z[i] - z[j]) * SUB_TRACK_DETOUR / SUB_SPEED_MS + SUB_DWELL_S
+            add(sl[(i, line)], sl[(j, line)], w)
+            add(sl[(j, line)], sl[(i, line)], w)
+    by_station = {}
+    for (s, line), nid in sl.items():
+        by_station.setdefault(s, []).append(nid)
+    for s, nodes in by_station.items():
+        for p in nodes:
+            for q in nodes:
+                if p != q:
+                    add(p, q, SUB_TRANSFER_S)
+    n = 2 * S + len(sl)
+    A = coo_matrix((np.array(ew), (np.array(ei), np.array(ej))), shape=(n, n)).tocsr()
+    D = dijkstra(A, directed=True, indices=np.arange(S))[:, S:2 * S]
+    np.fill_diagonal(D, np.inf)
+    R = np.where(np.isfinite(D), np.minimum(np.round(D), 65534), 65535).astype(np.uint16)
+    # sub grid of the 3 nearest stations within 2 km
+    x0 = math.floor((x.min() - SUB_NEAR_M) / SUB_CELL_M) * SUB_CELL_M
+    z0 = math.floor((z.min() - SUB_NEAR_M) / SUB_CELL_M) * SUB_CELL_M
+    nx = int(math.ceil((x.max() + SUB_NEAR_M - x0) / SUB_CELL_M))
+    nz = int(math.ceil((z.max() + SUB_NEAR_M - z0) / SUB_CELL_M))
+    gx, gz = np.meshgrid(np.arange(nx), np.arange(nz))
+    cx, cz = x0 + (gx.ravel() + 0.5) * SUB_CELL_M, z0 + (gz.ravel() + 0.5) * SUB_CELL_M
+    tree = cKDTree(np.stack([x, z], 1))
+    dd, ii = tree.query(np.stack([cx, cz], 1), k=SUB_NEAR_K, distance_upper_bound=SUB_NEAR_M)
+    near = np.where(np.isfinite(dd), ii, -1).astype(np.int16)
+    reach = np.isfinite(D).sum()
+    if verbose:
+        print(f"[travel] subway: {S} stations, {len(sl)} station lines, {reach} reachable ordered pairs "
+              f"of {S * (S - 1)}")
+    arrays = {"st_x": x.astype(np.float32), "st_z": z.astype(np.float32), "st_r": R, "st_near": near}
+    meta = {"x0": float(x0), "z0": float(z0), "nx": nx, "nz": nz, "cell": SUB_CELL_M, "k": SUB_NEAR_K,
+            "stations": S, "station_lines": len(sl), "reachable_pairs": int(reach),
+            "assumed": {"speed_kmh": 32.0, "track_detour": SUB_TRACK_DETOUR, "dwell_s": SUB_DWELL_S,
+                        "wait_s": SUB_WAIT_S, "transfer_s": SUB_TRANSFER_S, "vertical_s": SUB_VERTICAL_S}}
+    return arrays, meta

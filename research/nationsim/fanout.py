@@ -14,7 +14,13 @@ every subscriber without ever blocking the publisher:
 - subscription messages are rate limited per client (sub_per_s, token bucket) and capped (max_sub tiles; trusted
   relay peers from relay_hosts may send {"sub": [...], "relay": true} with up to relay_max_sub tiles);
 - {"stats": 1} answers with one JSON text message (the JS client ignores text frames); other JSON requests go to
-  on_command (the engine server answers {"hot": n} with the n most occupied tiles).
+  on_command (the engine server answers {"hot": n} with the n most occupied tiles);
+- {"agent": id, "rid": r} (talking to an NPC, integration step 4) goes to the async on_ask callback in its own task
+  (the reader keeps reading); the reply {"agent": {...} or null, "rid": r} goes back to the asking socket only. Asks
+  are token bucket limited per client (ask_per_s, ask_burst) with at most ask_inflight pending; a trusted relay peer
+  (relay_hosts, relay_max_sub > 0, "relay" in the message) gets relay_ask_per_s and relay_ask_inflight, because it
+  forwards the asks of all its players and limits each of them itself. A refused ask is answered at once with
+  {"agent": null, "rid": r, "error": "rate" | "busy" | "unsupported"}.
 
 Protocol (unchanged): text {"sub": ["tx_tz", ...]} replaces the set; binary NSIM tile frames are pushed (tiles.py).
 """
@@ -59,7 +65,7 @@ def tile_key_of_blob(blob: bytes) -> str:
 
 class Client:
     __slots__ = ("ws", "tiles", "sent", "pending", "wake", "writer", "relay", "tokens", "t_tokens", "peer",
-                 "msgs", "bytes", "closed")
+                 "msgs", "bytes", "closed", "atokens", "t_atokens", "asking")
 
     def __init__(self, ws, peer: str):
         self.ws, self.peer = ws, peer
@@ -72,18 +78,24 @@ class Client:
         self.tokens, self.t_tokens = 0.0, time.monotonic()
         self.msgs = self.bytes = 0
         self.closed = False
+        self.atokens, self.t_atokens, self.asking = None, time.monotonic(), 0
 
 
 class Fanout:
     def __init__(self, max_sub: int = MAX_SUB, relay_max_sub: int = 0, relay_hosts=("127.0.0.1", "::1"),
                  send_timeout: float = 10.0, sub_per_s: float = 2.0, sub_burst: float = 5.0, max_clients: int = 10000,
-                 on_tiles_changed=None, extra_stats=None, on_command=None):
+                 on_tiles_changed=None, extra_stats=None, on_command=None, on_ask=None, ask_per_s: float = 2.0,
+                 ask_burst: float = 5.0, ask_inflight: int = 4, relay_ask_per_s: float = 200.0,
+                 relay_ask_inflight: int = 256):
         self.max_sub, self.relay_max_sub, self.relay_hosts = max_sub, relay_max_sub, set(relay_hosts)
         self.send_timeout, self.sub_per_s, self.sub_burst = send_timeout, sub_per_s, sub_burst
         self.max_clients = max_clients
         self.on_tiles_changed = on_tiles_changed   # callable() when the union of subscribed tiles changes
         self.extra_stats = extra_stats             # callable() -> dict merged into stats
         self.on_command = on_command               # callable(dict) -> dict | None, other text requests
+        self.on_ask = on_ask                       # async callable(dict) -> dict, {"agent": id} requests
+        self.ask_per_s, self.ask_burst, self.ask_inflight = ask_per_s, ask_burst, ask_inflight
+        self.relay_ask_per_s, self.relay_ask_inflight = relay_ask_per_s, relay_ask_inflight
         self.clients: dict[object, Client] = {}
         self.subs: dict[str, set[Client]] = {}     # tile key -> subscribers
         self.cache: dict[str, tuple[int, bytes]] = {}  # tile key -> (version, latest blob)
@@ -91,7 +103,7 @@ class Fanout:
         self.t_start = time.monotonic()
         self.stats = {"published": 0, "delivered": 0, "delivered_bytes": 0, "coalesced": 0, "slow_closed": 0,
                       "sub_msgs": 0, "sub_rejected": 0, "rejected_full": 0, "connections": 0,
-                      "direct_writes": 0}
+                      "direct_writes": 0, "ask_msgs": 0, "ask_rejected": 0, "ask_answered": 0}
         self.direct_limit = 1 << 17
 
     # source side -----------------------------------------------------------------------------------
@@ -164,6 +176,49 @@ class Fanout:
             return False
         c.tokens -= 1.0
         return True
+
+    def _ask(self, c: Client, msg: str):
+        """Start answering an {"agent": id, "rid": r} request (rate limited); never blocks the reader."""
+        self.stats["ask_msgs"] += 1
+        try:
+            req = json.loads(msg)
+            rid = req.get("rid")
+        except Exception:
+            return
+        relay = '"relay"' in msg and self.relay_max_sub > 0 and c.peer in self.relay_hosts
+        rate, burst, cap = ((self.relay_ask_per_s, self.relay_ask_per_s, self.relay_ask_inflight) if relay
+                            else (self.ask_per_s, self.ask_burst, self.ask_inflight))
+        now = time.monotonic()
+        c.atokens = min(burst, (burst if c.atokens is None else c.atokens) + (now - c.t_atokens) * rate)
+        c.t_atokens = now
+        err = ("unsupported" if self.on_ask is None else "rate" if c.atokens < 1.0
+               else "busy" if c.asking >= cap else None)
+        if err:
+            self.stats["ask_rejected"] += 1
+            asyncio.ensure_future(self._reply(c, {"agent": None, "rid": rid, "error": err}))
+            return
+        c.atokens -= 1.0
+        c.asking += 1
+        asyncio.ensure_future(self._answer(c, req, rid))
+
+    async def _answer(self, c: Client, req: dict, rid):
+        try:
+            out = dict(await self.on_ask(req) or {"agent": None})
+        except Exception as e:
+            out = {"agent": None, "error": type(e).__name__}
+        finally:
+            c.asking -= 1
+        out["rid"] = rid
+        self.stats["ask_answered"] += 1
+        await self._reply(c, out)
+
+    async def _reply(self, c: Client, out: dict):
+        if c.closed:
+            return
+        try:
+            await asyncio.wait_for(c.ws.send(json.dumps(out)), self.send_timeout)
+        except Exception:
+            pass
 
     def subscribe(self, c: Client, keys: list[tuple[int, int]]):
         new = {tiles.tile_key(*k) for k in keys}
@@ -244,6 +299,9 @@ class Fanout:
                     continue
                 if msg.startswith('{"stats"'):
                     await ws.send(json.dumps({"stats": self.snapshot()}))
+                    continue
+                if msg.startswith('{"agent"'):
+                    self._ask(c, msg)
                     continue
                 if self.on_command is not None and not msg.startswith('{"sub"'):
                     try:
