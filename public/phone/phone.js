@@ -722,12 +722,17 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }],
   };
 
+  // 번들 밖 앱 등록: __game.phoneApps 배열이나 phone.addApp({ id, e, l, c, render(ui) })로 홈 화면에 앱을 더한다
+  const appUi = { btn, row, card, note, h4, A, esc, won, dist, setNav, toast, refresh: () => refresh(), close: () => close() };
+  const addApp = d => { if (!d?.id || APPS[d.id]) return false; APPS[d.id] = [() => d.render(appUi)]; J.apps.push([d.id, d.e, d.l, d.c]); if (open && !cur) render(); return true; };
+  (G.phoneApps || []).forEach(addApp);
   const camFx = () => { G.renderer.domElement.style.filter = open && cur === 'cam' && !call ? J.camF[sv.fx || 0][2].replace('none', '') : ''; };
   const icon = ([id, e, l, c]) => `<button class=ph-a data-k=${A(() => go(id))}><i style="--c:${c}">${e}${id === 'msg' && sv.unread ? `<b class=bd>${sv.unread}</b>` : id === 'music' && mus ? '<b class=bd>♪</b>' : id === 'food' && order ? '<b class=bd>🛵</b>' : ''}</i>${l}</button>`;
   function render() {
     acts = []; scr.classList.toggle('app', !!cur || !!call); camFx(); scr.style.background = cur || call ? '' : J.wall[sv.wall || 0];
     if (call) { view.innerHTML = callView(); return; }
     if (!cur) {
+      (G.phoneApps || []).forEach(addApp);
       const w = G.weather?.liveData, Q = data.q, sm = s => `<small>${s}</small>`;
       view.innerHTML = `<div class=ph-w><div class=big>${kst()}</div>${sm(esc($('where')?.textContent || '') + (w?.tempC != null ? `, ${R(w.tempC)}° ${esc(G.weather.label || '')}` : ''))}${Q ? sm('💳 ' + won(Q.state.won)) : ''}${nav ? sm(`🧭 ${esc(nav.name)} ${dist(dd(nav))}`) : ''}${mus ? sm(f('nowPlay', { n: esc(mus.name) })) : ''}</div><div class=ph-g>`
         + J.apps.filter(a => !J.dock.includes(a[0])).map(icon).join('') + '</div><div class=ph-dk>' + J.dock.map(id => icon(J.apps.find(a => a[0] === id))).join('') + '</div>';
@@ -832,5 +837,5 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   }, 100);
   tm.textContent = kst();
 
-  return { toggle, close, go, setNav, call: startCall, contact, get open() { return open; }, get nav() { return nav; } };
+  return { toggle, close, go, setNav, addApp, call: startCall, contact, get open() { return open; }, get nav() { return nav; } };
 }
