@@ -105,6 +105,11 @@ PALACES = {
     'kr-jangdae-seo': ('수원 화성 서장대', '경기 수원시'),
     'kr-jangdae-dong': ('수원 화성 동장대', '경기 수원시'),
 }
+# 한옥마을 구역 (kr_regions.py HANOK, kr-hanok-<마을>-<n>): 매크로 건물만 백골집 한옥 부속채로 (Overture 전각, 담장 안 씀)
+HANOK_VILLAGE = {'kr-hanok-jeonju': ('전주 한옥마을', '전북 전주시')}
+for _k in REG:
+    _v = next((v for p, v in HANOK_VILLAGE.items() if _k.startswith(p + '-')), None)
+    if _v: PALACES[_k] = (f'{_v[0]} {_k.rsplit("-", 1)[1]}구역', _v[1])
 SITES = json.load(open(os.path.join(ROOT, 'data/palaces/sites.json')))
 MODERN_CLS = ('school', 'university', 'apartments', 'commercial', 'office', 'hotel', 'retail', 'kindergarten', 'hospital', 'parking')
 MODERN = ('양관', '박물관', '미술관', '석조전', '돈덕전', '정관헌', '대온실', '화장실', '매표', '관리소', '안내', '경찰', '카페', '유림회관', '진사식당', '영빈관', '원각사비', '지킴터')
@@ -269,7 +274,8 @@ def build(pid, heroes, report):
     blds = []
     skipped = {'hero': [], 'modern': []}
     modern_polys = []
-    for b in SRC['buildings']:
+    village = pid.startswith('kr-hanok-')
+    for b in ([] if village else SRC['buildings']):
         poly = Polygon([(toX(lo), toZ(la)) for la, lo in b['ring']], [[(toX(lo), toZ(la)) for la, lo in h] for h in b.get('holes', [])]).buffer(0)
         if poly.is_empty or poly.area < 6: continue
         if not reg.contains(poly.centroid): continue
@@ -375,7 +381,7 @@ def build(pid, heroes, report):
     walls = []
     regb = reg.buffer(10)
     hero_union = unary_union([hp for _, hp in heroes])
-    for wl in ([] if SITES.get(pid, {}).get('noWalls') else SRC['walls']):
+    for wl in ([] if SITES.get(pid, {}).get('noWalls') or village else SRC['walls']):
         line = LineString([(toX(lo), toZ(la)) for la, lo in wl['line']])
         g = line.intersection(regb).difference(hero_union.buffer(1.5))
         for seg in (g.geoms if hasattr(g, 'geoms') else [g]):
@@ -407,7 +413,7 @@ def build(pid, heroes, report):
     if feats:
         fh = dem([[f['x'] + cx, f['z'] + cz] for f in feats])
         for f, h in zip(feats, fh): f['g'] = round((h if h is not None else y0) - y0, 2)
-    if site.get('plain'):
+    if site.get('plain') or village:
         for r in out: r['plain'] = True
     lat = O['lat'] - cz / O['kz']
     lon = O['lon'] + cx / O['kx']

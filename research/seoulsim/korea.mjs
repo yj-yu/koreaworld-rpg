@@ -1,18 +1,19 @@
 // SeoulSim national population dynamics: the same yearly life course rules as demography.mjs, for all of Korea at
 // province level (17 si-do). Node only, never bundled into the game.
 //
-//   population    every agent stands for `scale` residents; ages from the end 2024 registration (10 year shares) and
-//                 each province's broad age shares; couples, children and parents from assumed prevalence tables
+//   population    every agent stands for `scale` residents; age and sex from the December 2024 resident registration by
+//                 province and 5 year band (KOSIS); couples, children and parents from assumed prevalence tables
 //   deaths        2024 national life table fit (demography.mjs) times the province's age standardized death ratio
 //   births        married women by age band and parity; first year calibrated to each province's 2024 TFR
 //   marriages     women's hazard by age band calibrated to the 2024 national count; partner from the same province
 //                 or, with probability 0.15, another one
 //   divorces, leaving home, late life co-residence as in demography.mjs
-//   migration     household moves between provinces: out rates from Q4 2024 movers, destinations from a doubly
-//                 constrained gravity model whose distance decay is fitted to the measured Seoul to Gyeonggi share
+//   migration     household moves between provinces: out rates by province and head age band from the 2024 movers by
+//                 age (KOSIS), destinations from the measured 2024 province to province matrix fitted per age band to
+//                 the measured in and out movers of that band (iterative proportional fitting)
 //
 // Rates fitted in the first year are frozen. Validation: province deaths and births in the first year (not fitted),
-// Seoul to Gyeonggi share, and the official 2022 based provincial projection under matching assumptions.
+// net migration by age, and the official 2022 based provincial projection under matching assumptions.
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, rngFor } from './engine.mjs';
@@ -31,55 +32,19 @@ export const AGE10 = [[0, 0], [1, 9], [10, 19], [20, 29], [30, 39], [40, 49], [5
 const age10 = a => a === 0 ? 0 : a >= 80 ? 9 : Math.floor(a / 10) + 1;
 export function loadKoreaTargets() { return JSON.parse(fs.readFileSync(path.join(ROOT, 'research/seoulsim/data/korea-targets.json'), 'utf8')); }
 
-// Single year national age shape (0..100) from 10 year shares: piecewise linear density through decade midpoints,
-// 70+ from survivorship times exp(-g (x - 70)) with g fitted to the measured 65+ share; each decade rescaled exactly.
-export function nationalAgeShape(kt, life) {
-  const s = kt.ageStructure.national10y.map(v => v / 100), dens = new Float64Array(101);
-  const mid = s.slice(0, 7).map(v => v / 10);
-  for (let a = 0; a < 70; a++) { const t = (a - 4.5) / 10, i = Math.max(0, Math.min(5, Math.floor(t))), f = Math.max(0, Math.min(1, t - i)); dens[a] = a < 5 ? mid[0] : mid[i] + (mid[i + 1] - mid[i]) * f; }
-  for (let d = 0; d < 7; d++) { let t = 0; for (let a = d * 10; a < d * 10 + 10; a++) t += dens[a]; for (let a = d * 10; a < d * 10 + 10; a++) dens[a] *= s[d] / t; }
-  const l = life.map(f => lifeStats(f.q).l), lm = x => (l[0][x] + l[1][x]) / 2;
-  const old = g => { const w = []; for (let x = 70; x <= 100; x++) w.push(lm(x) * Math.exp(-g * (x - 70))); const t = w.reduce((a, b) => a + b, 0); return w.map(v => v / t * s[7]); };
-  // g: the 70+ mass splits into 70-79 and 80+ so that the measured band death rates give the measured crude rate
-  const R = kt.deaths2024.nationalAgeRatePer100k.rate, want = kt.deaths2024.national.crudePer100k;
-  let base = 0; AGE10.forEach(([a0, a1], k) => { if (a0 < 70) for (let a = a0; a <= a1; a++) base += dens[a] * R[k]; });
-  const crude = g => { const o = old(g); let c = base; o.forEach((v, k) => { c += v * (k < 10 ? R[8] : R[9]); }); return c; };
-  let lo = -0.3, hi = 0.5;
-  for (let it = 0; it < 50; it++) { const g = (lo + hi) / 2; if (crude(g) > want) lo = g; else hi = g; }
-  old((lo + hi) / 2).forEach((v, k) => { dens[70 + k] = v; });
-  return dens;
+// Single year counts by province and sex (0..104) from the 5 year registration bands, spread evenly inside a band.
+export function provinceAgeSex(kt) {
+  const R = kt.ageStructure.registration2024;
+  return R.male.map((m, p) => [m, R.female[p]].map(b => { const d = new Float64Array(105); b.forEach((v, k) => { for (let a = k * 5; a < k * 5 + 5; a++) d[a] = v / 5; }); return d; }));
 }
-// Province shape: national shape rescaled inside 0-14, 15-64, 65+ to the province's shares (2022 shares shifted by
-// the national change from 2022 to the 2024 shape).
-export function provinceAgeShape(nat, kt, p, beta = 0) {
-  const b = kt.ageStructure.broad2022, grp = a => a < 15 ? 0 : a < 65 ? 1 : 2, nNow = [0, 0, 0];
-  for (let a = 0; a <= 100; a++) nNow[grp(a)] += nat[a];
-  const pr = b.provinces[p].map((v, k) => v / 100 * nNow[k] / (b.national[k] / 100)), t = pr.reduce((a, c) => a + c, 0);
-  const want = pr.map(v => v / t);
-  return tiltShape(nat.map((v, a) => v * want[grp(a)] / nNow[grp(a)]), beta);
-}
-// Inside 15-64 and 65+ an exponential tilt exp(beta (a - 40) / 10) moves people older or younger while every broad share
-// stays fixed; beta is fitted to the province's measured mean age.
-export function tiltShape(d, beta) {
-  const out = Float64Array.from(d);
-  for (const [a0, a1] of [[15, 64], [65, 100]]) {
-    let s0 = 0, s1 = 0; for (let a = a0; a <= a1; a++) { s0 += d[a]; out[a] = d[a] * Math.exp(beta * (a - 40) / 10); s1 += out[a]; }
-    for (let a = a0; a <= a1; a++) out[a] *= s0 / s1;
+// Iterative proportional fitting of a seed matrix (zero diagonal) to row and column totals.
+export function ipf(seed, rows, cols, it = 80) {
+  const n = seed.length, F = seed.map((r, i) => r.map((v, j) => i === j ? 0 : v));
+  for (let k = 0; k < it; k++) {
+    for (let i = 0; i < n; i++) { const s = F[i].reduce((a, b) => a + b, 0); if (s > 0) for (let j = 0; j < n; j++) F[i][j] *= rows[i] / s; }
+    for (let j = 0; j < n; j++) { let s = 0; for (let i = 0; i < n; i++) s += F[i][j]; if (s > 0) for (let i = 0; i < n; i++) F[i][j] *= cols[j] / s; }
   }
-  return out;
-}
-const meanOf = d => { let s = 0, w = 0; d.forEach((v, a) => { s += v * (a + 0.5); w += v; }); return s / w; };
-// beta per province so the mean age equals the measured one (shifted to end 2024); joint groups share one beta
-export function fitAgeTilts(nat, kt, popP) {
-  const m = kt.ageStructure.meanAge, PN = kt.provinces.length, beta = new Float64Array(PN), shift = m.national2024 - m.national;
-  const groups = []; const inJoint = new Set(); for (const g of m.jointGroups || []) { groups.push(g); g.forEach(i => inJoint.add(i)); }
-  for (let p = 0; p < PN; p++) if (!inJoint.has(p)) groups.push([p]);
-  for (const g of groups) {
-    const want = m.byProvince[g[0]] + shift, mean = b => { let s = 0, w = 0; for (const p of g) { const d = provinceAgeShape(nat, kt, p, b); s += meanOf(d) * popP[p]; w += popP[p]; } return s / w; };
-    let lo = -1.5, hi = 1.5; for (let it = 0; it < 40; it++) { const b = (lo + hi) / 2; if (mean(b) < want) lo = b; else hi = b; }
-    for (const p of g) beta[p] = (lo + hi) / 2;
-  }
-  return beta;
+  return F;
 }
 
 function makeState(cap) {
@@ -100,39 +65,25 @@ function newPerson(S) {
 }
 function remove(S, i) { S.alive[i] = 0; S.free.push(i); const sp = S.spouse[i]; if (sp >= 0 && S.alive[sp]) S.spouse[sp] = -1; S.spouse[i] = -1; }
 
-// Gravity OD between provinces: flows_ij = a_i b_j O_i D_j exp(-d_ij / decay), balanced (Furness) to origin outflows O and
-// destination inflows D; returns row stochastic probabilities.
-export function gravityOD(O, D, dist, decay) {
-  const n = O.length, f = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => i === j ? 0 : Math.exp(-dist[i][j] / decay)));
-  const a = new Float64Array(n).fill(1), b = new Float64Array(n).fill(1);
-  for (let it = 0; it < 60; it++) {
-    for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < n; j++) s += b[j] * D[j] * f[i][j]; a[i] = 1 / s; }
-    for (let j = 0; j < n; j++) { let s = 0; for (let i = 0; i < n; i++) s += a[i] * O[i] * f[i][j]; b[j] = 1 / s; }
-  }
-  return f.map((row, i) => { const v = row.map((x, j) => a[i] * O[i] * b[j] * D[j] * x), t = v.reduce((p, q) => p + q, 0); return v.map(x => x / t); });
-}
-const km = (p, q) => { const R = 6371, la = (q[0] - p[0]) * Math.PI / 180, lo = (q[1] - p[1]) * Math.PI / 180, m = (p[0] + q[0]) / 2 * Math.PI / 180; return R * Math.hypot(la, lo * Math.cos(m)); };
-
 // Simulation -------------------------------------------------------------------------------------------------
 // opt: { seed, agents (default 400000), years, scenario: { official: true, international: net arrivals a year, fertility: (p, year) => multiplier } }
 export function runKorea(opt = {}, kt = loadKoreaTargets(), tg = loadDemographyTargets()) {
   const t0 = Date.now(), seed = opt.seed ?? 1, years = opt.years ?? 28, sc = opt.scenario || {}, PN = kt.provinces.length, base = 2025;
   const life = [fitLifeTable(tg.mortality, 0), fitLifeTable(tg.mortality, 1)];
   const dz = kt.deaths2024, mult = dz.ageStdPer100k.map(v => v / dz.national.ageStdPer100k);
-  const popP = dz.deaths.map((d, p) => d / dz.crudePer100k[p] * 1e5);            // mid 2024 population (derived)
+  const AS = provinceAgeSex(kt), popP = AS.map(([m, f]) => m.reduce((a, b) => a + b, 0) + f.reduce((a, b) => a + b, 0));
   const total = popP.reduce((a, b) => a + b, 0), N0 = opt.agents ?? 400000, scale = total / N0;
-  const nat = nationalAgeShape(kt, life);
+  const nat = new Float64Array(105); AS.forEach(([m, f]) => { for (let a = 0; a < 105; a++) nat[a] += (m[a] + f[a]) / total; });
   // band multipliers: the fitted life table reproduces e0, e60 and S80 but not the shape of young adult deaths, so each
   // 10 year band is scaled to the measured 2024 national death rate under the starting age shape (first year fit)
-  const bm = AGE10.map(([a0, a1], k) => { let s = 0, q = 0; for (let a = a0; a <= Math.min(100, a1); a++) { s += nat[a]; q += nat[a] * (life[0].q[a] + life[1].q[a]) / 2; } return kt.deaths2024.nationalAgeRatePer100k.rate[k] / 1e5 / (q / s); });
-  const beta = fitAgeTilts(nat, kt, popP), shapes = Array.from({ length: PN }, (_, p) => cdfOf(provinceAgeShape(nat, kt, p, beta[p])));
-  const lS = life.map(f => lifeStats(f.q).l), maleShare = a => 0.512 * lS[0][a] / (0.512 * lS[0][a] + 0.488 * lS[1][a]);
+  const bm = AGE10.map(([a0, a1], k) => { let s = 0, q = 0; for (let a = a0; a <= Math.min(104, a1); a++) { s += nat[a]; q += nat[a] * (life[0].q[a] + life[1].q[a]) / 2; } return kt.deaths2024.nationalAgeRatePer100k.rate[k] / 1e5 / (q / s); });
+  const shapes = AS.map(([m, f]) => cdfOf([...m, ...f]));
   const S = makeState(Math.ceil(N0 * 1.3)), hk = kt.households, r0 = rngFor(seed, 60);
   // persons
   const byProv = Array.from({ length: PN }, () => []);
   for (let p = 0; p < PN; p++) {
     const n = Math.round(popP[p] / scale);
-    for (let k = 0; k < n; k++) { const i = newPerson(S), a = pickC(shapes[p], r0()); S.age[i] = a; S.sex[i] = r0() < maleShare(a) ? 0 : 1; S.prov[i] = p; byProv[p].push(i); }
+    for (let k = 0; k < n; k++) { const i = newPerson(S), c = pickC(shapes[p], r0()); S.age[i] = c % 105; S.sex[i] = c < 105 ? 0 : 1; S.prov[i] = p; byProv[p].push(i); }
   }
   // couples: women married with the age prevalence, husbands drawn near age + 2 from unmarried men of the province
   for (let p = 0; p < PN; p++) {
@@ -172,18 +123,17 @@ export function runKorea(opt = {}, kt = loadKoreaTargets(), tg = loadDemographyT
   const asfrN = bz.nationalAsfr, asfrSum = asfrN.reduce((a, b) => a + b, 0) * 5 / 1000;
   const fBand = a => (a < 15 || a > 49) ? -1 : Math.floor((a - 15) / 5);
   const brideBand = a => { for (let k = 0; k < ma.brideBands.length; k++) if (a >= ma.brideBands[k][0] && a <= ma.brideBands[k][1]) return k; return -1; };
-  const dist = kt.centroids.latlon.map(p => kt.centroids.latlon.map(q => km(p, q)));
-  const annual = mz.annualMovers / (mz.q4In.reduce((a, b) => a + b, 0) * 4), sh = mz.betweenProvinceShare;
-  const O = mz.q4Out.map(v => v * 4 * annual * sh), Dn = mz.q4In.map(v => v * 4 * annual * sh);
-  // distance decay fitted to the measured Seoul to Gyeonggi share of Seoul's between province movers
-  let lo = 10, hi = 2000; for (let it = 0; it < 40; it++) { const d = Math.sqrt(lo * hi), s = gravityOD(O, Dn, dist, d)[0][8]; if (s > mz.seoulToGyeonggiShare) lo = d; else hi = d; }
-  const decay = Math.sqrt(lo * hi), OD = gravityOD(O, Dn, dist, decay), odC = OD.map(cdfOf);
-  // destination tilt by head age (estimated, see korea-targets migration2024.ageDestinationTilt)
-  const tl = mz.ageDestinationTilt, odA = tl.tilt.map(t => OD.map(row => cdfOf(row.map((v, j) => v * t[j]))));
-  const ageGrp = a => a < 30 ? 0 : a < 40 ? 1 : 2;
-  const ageMove = a => bandOf([[0, 9, 13.8], [10, 19, 9.1], [20, 29, 20.7], [30, 39, 20.4], [40, 49, 11.2], [50, 59, 8.9], [60, 120, 6.5]], a);
+  // measured 2024 flows: all age matrix (between provinces only) and, per 5 year band, the same matrix fitted to that
+  // band's measured in and out movers; out rates per province and band over the registration population
+  const M = mz.od.matrix.map((r, i) => r.map((v, j) => i === j ? 0 : v)), odC = M.map(cdfOf), NB = mz.byAge.bands.length;
+  const mBand = a => Math.min(NB - 1, Math.floor(a / 5));
+  const FB = Array.from({ length: NB }, (_, b) => ipf(M, mz.byAge.out.map(r => r[b]), mz.byAge.in.map(r => r[b]))), Itot = mz.byAge.in.map(r => r.reduce((a, b) => a + b, 0));
+  let odB = FB.map(F => F.map(cdfOf));
+  const rateOut = AS.map(([m, f], p) => mz.byAge.out[p].map((o, b) => { let s = 0; for (let a = b * 5; a < (b === NB - 1 ? 105 : b * 5 + 5); a++) s += m[a] + f[a]; return o / Math.max(1, s); }));
+  const Otot = mz.byAge.out.map(r => r.reduce((a, b) => a + b, 0));
+  const odShare = M.map(r => { const t = r.reduce((a, b) => a + b, 0); return r.map(v => r4(v / t)); });
   const R = { fertM: null, fertU: null, marry: null, divK: 0, outK: new Float64Array(PN) };
-  const out = { years: [], provinces: kt.provinces, scale: r4(scale), seed, agents: S.n, decayKm: r4(decay), od: OD.map(r => r.map(r4)) };
+  const out = { years: [], provinces: kt.provinces, scale: r4(scale), seed, agents: S.n, od: odShare };
   const living = () => { const l = []; for (let i = 0; i < S.n; i++) if (S.alive[i]) l.push(i); return l; };
   const tfr0 = bz.tfr, tfr52 = kt.projection2022.tfr2052;
   const fertMul = (p, y) => sc.official ? 1 + (tfr52[p] / tfr0[p] - 1) * Math.min(1, Math.max(0, (y - 2024) / 28)) : sc.fertility ? sc.fertility(p, y) : 1;
@@ -191,7 +141,7 @@ export function runKorea(opt = {}, kt = loadKoreaTargets(), tg = loadDemographyT
 
   for (let yi = 0; yi < years; yi++) {
     const year = base + yi, cal = yi === 0, rs = k => rngFor(seed, 61, k, year);
-    const ev = { births: new Float64Array(PN), deaths: new Float64Array(PN), marriages: 0, divorces: 0, inP: new Float64Array(PN), outP: new Float64Array(PN), wAge: Array.from({ length: PN }, () => new Float64Array(7)), bAge: Array.from({ length: PN }, () => new Float64Array(7)) };
+    const ev = { births: new Float64Array(PN), deaths: new Float64Array(PN), marriages: 0, divorces: 0, inP: new Float64Array(PN), outP: new Float64Array(PN), inA: Array.from({ length: PN }, () => new Float64Array(NB)), outA: Array.from({ length: PN }, () => new Float64Array(NB)), wAge: Array.from({ length: PN }, () => new Float64Array(7)), bAge: Array.from({ length: PN }, () => new Float64Array(7)) };
     // 1. deaths
     let r = rs(1); const mm = mortMul(year);
     for (const i of living()) {
@@ -204,7 +154,14 @@ export function runKorea(opt = {}, kt = loadKoreaTargets(), tg = loadDemographyT
       R.fertM = []; R.fertU = [];
       const wm = Array.from({ length: PN }, () => new Float64Array(7)), wu = wm.map(() => new Float64Array(7)), wa = wm.map(() => new Float64Array(7)), pw = wm.map(() => new Float64Array(7));
       for (const i of living()) { if (S.sex[i] !== 1) continue; const b = fBand(S.age[i]); if (b < 0) continue; const p = S.prov[i]; wa[p][b]++; if (S.ms[i] === MS.MARRIED) { wm[p][b]++; pw[p][b] += fe.parityWeights[Math.min(3, S.parity[i])]; } else wu[p][b]++; }
-      for (let p = 0; p < PN; p++) { const f = asfrN.map(v => v / 1000 * tfr0[p] / asfrSum); R.fertM.push(f.map((v, b) => pw[p][b] ? v * (1 - fe.nonMaritalShare) * wa[p][b] / pw[p][b] : 0)); R.fertU.push(f.map((v, b) => wu[p][b] ? v * fe.nonMaritalShare * wa[p][b] / wu[p][b] : 0)); }
+      // few married women under 25: the married rate is capped (probability at most 0.45 at the highest parity weight)
+      // and the remainder goes to unmarried women of the band, so the province TFR is still met
+      const cap = 0.45 / Math.max(...fe.parityWeights);
+      for (let p = 0; p < PN; p++) {
+        const f = asfrN.map(v => v / 1000 * tfr0[p] / asfrSum), rm = [], ru = [];
+        f.forEach((v, b) => { const Bm = v * (1 - fe.nonMaritalShare) * wa[p][b], m = pw[p][b] ? Math.min(cap, Bm / pw[p][b]) : 0, rest = Bm - m * pw[p][b]; rm.push(m); ru.push(wu[p][b] ? (v * fe.nonMaritalShare * wa[p][b] + rest) / wu[p][b] : 0); });
+        R.fertM.push(rm); R.fertU.push(ru);
+      }
     }
     for (const m of living()) {
       if (S.sex[m] !== 1) continue; const b = fBand(S.age[m]); if (b < 0) continue; const p = S.prov[m]; ev.wAge[p][b]++;
@@ -254,13 +211,23 @@ export function runKorea(opt = {}, kt = loadKoreaTargets(), tg = loadDemographyT
     const hhs = [...members.keys()].sort((a, b) => a - b), headAge = m => { let b = -1; for (const i of m) if (S.age[i] >= 19 && (b < 0 || S.age[i] > S.age[b])) b = i; return b < 0 ? S.age[m[0]] : S.age[b]; };
     if (cal) {
       const w = new Float64Array(PN), pop = new Float64Array(PN);
-      for (const h of hhs) { const m = members.get(h); const p = S.prov[m[0]], a = ageMove(headAge(m)); w[p] += a * m.length; pop[p] += m.length; }
-      for (let p = 0; p < PN; p++) R.outK[p] = Math.max(0, O[p] / scale - ev.outP[p]) / Math.max(1, w[p]);
+      for (const h of hhs) { const m = members.get(h); const p = S.prov[m[0]], a = rateOut[p][mBand(headAge(m))]; w[p] += a * m.length; pop[p] += m.length; }
+      for (let p = 0; p < PN; p++) R.outK[p] = Math.max(0, Otot[p] / scale - ev.outP[p]) / Math.max(1e-9, w[p]);
+      // households move with every member, so the head age matrices alone miss each province's measured inflow:
+      // destination weights c_q are fitted (first year, expected flows) so that inflows match the 2024 in movers
+      const U = new Map(); for (const h of hhs) { const m = members.get(h), p = S.prov[m[0]], b = mBand(headAge(m)), k = p * NB + b; U.set(k, (U.get(k) || 0) + Math.min(0.9, R.outK[p] * rateOut[p][b]) * m.length); }
+      const c = new Float64Array(PN).fill(1), want = Itot.map((v, q) => Math.max(1, v / scale - ev.inP[q]));
+      for (let it = 0; it < 30; it++) {
+        const E = new Float64Array(PN);
+        for (const [k, u] of U) { const p = Math.floor(k / NB), row = FB[k % NB][p]; let t = 0; for (let q = 0; q < PN; q++) t += row[q] * c[q]; if (t > 0) for (let q = 0; q < PN; q++) E[q] += u * row[q] * c[q] / t; }
+        for (let q = 0; q < PN; q++) if (E[q] > 0) c[q] *= Math.pow(want[q] / E[q], 0.7);
+      }
+      R.destW = Array.from(c); odB = FB.map(F => F.map(row => cdfOf(row.map((v, q) => v * c[q]))));
     }
     for (const h of hhs) {
-      const m = members.get(h), p = S.prov[m[0]]; if (sc.noMigration && !cal) continue; if (r() >= Math.min(0.9, R.outK[p] * ageMove(headAge(m)))) continue;
-      const q = pickC(odA[ageGrp(headAge(m))][p], r()); if (q === p) continue;
-      for (const i of m) S.prov[i] = q; ev.outP[p] += m.length; ev.inP[q] += m.length;
+      const m = members.get(h), p = S.prov[m[0]]; if (sc.noMigration && !cal) continue; const hb = mBand(headAge(m)); if (r() >= Math.min(0.9, R.outK[p] * rateOut[p][hb])) continue;
+      const q = pickC(odB[hb][p], r()); if (q === p) continue;
+      for (const i of m) { S.prov[i] = q; const b = mBand(S.age[i]); ev.outA[p][b]++; ev.inA[q][b]++; } ev.outP[p] += m.length; ev.inP[q] += m.length;
     }
     // 7. international arrivals (scenario only): single person households, ages and provinces as assumed
     if (!cal && sc.international) {
@@ -273,7 +240,7 @@ export function runKorea(opt = {}, kt = loadKoreaTargets(), tg = loadDemographyT
     for (const i of living()) S.age[i] = Math.min(110, S.age[i] + 1);
     out.years.push(snap(year, ev));
   }
-  out.rates = { decayKm: r4(decay), ageTilt: Array.from(beta, r4), mortalityBandMultipliers: bm.map(r4), divorceK: r4(R.divK), brideHazard: R.marry.map(r4) };
+  out.rates = { destW: R.destW.map(r4), outK: Array.from(R.outK, v => r4(v)), mortalityBandMultipliers: bm.map(r4), divorceK: r4(R.divK), brideHazard: R.marry.map(r4) };
   out.ms = Date.now() - t0;
   return out;
 
@@ -292,7 +259,7 @@ export function runKorea(opt = {}, kt = loadKoreaTargets(), tg = loadDemographyT
       tfr: r4(5 * Array.from(allB).reduce((s, v, b) => s + (allW[b] ? v / allW[b] : 0), 0)), share65: r4(sum(a65) / T), share0to14: r4(sum(a014) / T), medianAge: natMed, households: Math.round(nh * k), onePersonShare: r4(one / nh),
       betweenProvinceMovers: Math.round(sum(ev.outP) * k), international: Math.round((ev.intl || 0) * k),
       pyramid: { male: Array.from(pyr[0], v => Math.round(v * k)), female: Array.from(pyr[1], v => Math.round(v * k)) },
-      prov: Array.from({ length: PN }, (_, p) => ({ pop: Math.round(pop[p] * k), share65: r4(a65[p] / pop[p]), share0to14: r4(a014[p] / pop[p]), medianAge: med(p), births: Math.round(ev.births[p] * k), deaths: Math.round(ev.deaths[p] * k), net: Math.round((ev.inP[p] - ev.outP[p]) * k), tfr: r4(tf(p)), households: Math.round(hh[p].size * k) })),
+      prov: Array.from({ length: PN }, (_, p) => ({ pop: Math.round(pop[p] * k), share65: r4(a65[p] / pop[p]), share0to14: r4(a014[p] / pop[p]), medianAge: med(p), births: Math.round(ev.births[p] * k), deaths: Math.round(ev.deaths[p] * k), net: Math.round((ev.inP[p] - ev.outP[p]) * k), netByAge: Array.from(ev.inA[p], (v, b) => Math.round((v - ev.outA[p][b]) * k)), tfr: r4(tf(p)), households: Math.round(hh[p].size * k) })),
     };
   }
 }

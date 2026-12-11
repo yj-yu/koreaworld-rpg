@@ -46,7 +46,7 @@ npm run sim -- --agents 50000 --days 1 --live 200 --brain replay --replay out/ll
 | `demography.mjs` | yearly life course model (vital events, households, moves, migration, school and work), `toEnginePopulation()` for future year daily runs |
 | `demography-run.mjs` | projection runner with seeds, scenarios, validation, report and game data |
 | `data/demography-targets.json` | vital statistics, migration and life table targets with sources (measured or assumed) |
-| `korea.mjs` | national province model (17 si-do, gravity migration between provinces, official assumption scenarios) |
+| `korea.mjs` | national province model (17 si-do, measured 2024 migration by age between provinces, official assumption scenarios) |
 | `korea-run.mjs` | national runner, validation against the 2022 based provincial projection, report and game data |
 | `data/korea-targets.json` | 2024 province births, deaths, movers, ages and the provincial projection, with sources (measured or estimated) |
 | `run.mjs` | command line runner, exports, multi seed summary, report |

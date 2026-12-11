@@ -74,13 +74,19 @@ The AI society tier (interview personas, memory and reflection, planning, dialog
 The yearly coupled loop (population, daily life, economy, city government, news, society opinion, policy) is `research/seoulsim/loop.mjs`; results in [LOOP.md](LOOP.md). The national version over 17 provinces and 228 si-gun-gu is
 `research/seoulsim/loop-korea.mjs` ([LOOP-KOREA.md](LOOP-KOREA.md)).
 
-Outside Seoul the game's street citizens come from a regional synthetic population (`public/npc/npc-sim.js` region()):
-si-gun-gu population, area and centre (`public/data/gov/korea-gov.json`) are spread with a Gaussian kernel over a 14 km
-window of 500 m chunks around the player, jobs are concentrated more tightly with the province's jobs per resident
-(`public/data/economy/national.json`), and the role mix follows the province's 65+ and 0 to 14 shares
-(`public/data/korea-demography.json`). The same population model then gives each person a home, a workplace or school
-and a daily plan, and jobs and pay come from the national economy. The capacity is a smooth estimate, not real
-building stock (flagged estimated).
+Outside Seoul the game's street citizens come from a regional synthetic population (`public/npc/region-pop.js`, used
+by `public/npc/npc-sim.js`). Its chunk capacity is baked from real buildings: `scripts/bake-korea-capacity.mjs` turns the
+national building macro tiles (`public/korea/m_*.bin`, V-World and Overture footprints, heights and use, plus the real
+shop signs of each chunk) into residents, jobs, school places and shop visits per 500 m chunk with the same floor area
+rules as Seoul's `capacity.bin`, then scales residents to each si-gun-gu's registered population (chunk to nearest centre)
+and jobs to each province's employment in `public/data/economy/national.json`. Output: `public/korea/cp_*.bin` (546 tiles,
+1.5 MB) and `public/data/npc/korea-capacity.json`. The role mix follows the province's 65+ and 0 to 14 shares
+(`public/data/korea-demography.json`); jobs and pay come from the national economy. When the capacity files cannot be
+read, a Gaussian kernel around si-gun-gu centres is the fallback. All values are estimates.
+
+`scripts/bake-korea-pulses.mjs` runs the same regional population (30,000 agents, 24 km window) for eight large cities
+and writes Seoul-shaped pulse files (`public/data/news/pulse-<id>.json`: hourly presence per district, top commuting
+pairs, departure hour curve), which the news layer uses for those cities' rush hour congestion.
 
 
 1. **Done**: L0 population with calibration and validation, contacts, ties, autonomy tier, Brain interface with

@@ -76,6 +76,29 @@ assert.deepEqual(L3.timeline, L4.timeline, 'server failure falls back to the uti
     assert.ok(/^[가-힣]{3}$/.test(npc.displayName) && npc.sim.estimated === true);
     assert.ok(!hasAiPunct(npc.persona));
   }
+  // 5b. Outside Seoul: a regional population from real building capacity (public/korea/cp_*.bin), national economy jobs
+  {
+    const J = p => JSON.parse(fs.readFileSync('public/data/' + p, 'utf8')), korea = [J('gov/korea-gov.json'), J('economy/national.json'), J('korea-demography.json'), J('npc/korea-capacity.json')];
+    const RM = await import('../public/npc/region-pop.js'), zlib = await import('node:zlib');
+    const kcap = k => { const f = 'public/korea/cp_' + k + '.bin'; if (!fs.existsSync(f)) return new Map(); const b = zlib.inflateRawSync(fs.readFileSync(f)); return RM.decodeKCap(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); };
+    const at = (la, lo) => { const x = (lo - 126.978) * kx, z = -(la - 37.5665) * 110950, tx = Math.floor(x / 500), tz = Math.floor(z / 500), t = []; for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) t.push([tx + dx, tz + dz]); return [tx, tz, t]; };
+    const run = () => { const R = create(buf, { dongs, toLL, korea, regionMod: RM, kcap, econ: false }), [tx, tz, t] = at(35.1631, 129.1635); R.prep(t, 8.5, false); const out = []; for (let s = 0; s < 80 && out.length < 6; s++) { const q = R.who(tx, tz, s, 8.5, false, []); if (q) out.push(q); } return [R, out]; };
+    const [R, Q] = run(), [, Q2] = run();
+    assert.ok(R.P !== R.seoul && R.P.region.label.startsWith('부산') && R.P.region.real, 'Haeundae uses a Busan population from real building capacity');
+    assert.ok(Q.length >= 3, 'regional crowd slots get simulated people');
+    assert.deepEqual(Q.map(q => q.npc.uuid), Q2.map(q => q.npc.uuid), 'regional people are deterministic');
+    for (const { npc } of Q) {
+      assert.ok(npc.uuid.startsWith('sim:r') && npc.persona.includes('부산') && npc.anchors.home.label.endsWith('집') && npc.plan.at(-1)[1] === 24, 'home, plan and region in the story');
+      assert.ok(!hasAiPunct(npc.persona));
+    }
+    assert.ok(Q.some(q => /업종 부산 평균 월급/.test(q.npc.persona)), 'jobs and pay from the national economy');
+    // homes only where the capacity file has residents
+    const P = R.P; for (let i = 0; i < P.N; i += 97) assert.ok(P.cap.res[P.home[i]] > 0);
+    // without the capacity index the kernel fallback still gives a population
+    const K = create(buf, { dongs, toLL, korea: korea.slice(0, 3), regionMod: RM, econ: false }), [tx, tz, t] = at(35.1631, 129.1635); K.prep(t, 8.5, false);
+    assert.ok(K.P.region && !K.P.region.real, 'kernel fallback');
+    R.prep(tiles, 12.5, false); assert.equal(R.P, R.seoul, 'back in Seoul the Seoul population is used');
+  }
   // 6. Street social life: family (paired replicas of one model citizen) close together stop, greet and talk (4 short lines), logged
   const S = create(buf, { dongs, toLL }); S.so.J = JSON.parse(fs.readFileSync('public/data/npc/social.json', 'utf8'));
   const i0 = 123, mk = (k, x) => ({ isCrowd: true, x, z: 0, y: 0, hs0: 7 + k, npc: S.person(i0, k, 12.5, false, pool, false).npc });

@@ -92,11 +92,18 @@ class Backend:
     def where(self, c, a, b):
         if self.kind == "numpy":
             return np.where(c, a, b)
-        if not isinstance(a, torch.Tensor):
-            a = torch.as_tensor(a, device=self.device, dtype=b.dtype if isinstance(b, torch.Tensor) else None)
-        if not isinstance(b, torch.Tensor):
-            b = torch.as_tensor(b, device=self.device, dtype=a.dtype)
-        return torch.where(c, a, b)
+        # Python scalars are passed to torch.where as scalars: torch.as_tensor(scalar, device=cuda) would be a
+        # pageable host to device copy, i.e. a hidden stream sync per call. A scalar takes the dtype of the
+        # tensor operand (same as before).
+        at, bt = isinstance(a, torch.Tensor), isinstance(b, torch.Tensor)
+        if at and bt:
+            return torch.where(c, a, b)
+        if at or bt:
+            t = a if at else b
+            conv = float if t.is_floating_point() else (bool if t.dtype == torch.bool else int)
+            return torch.where(c, a, conv(b)) if at else torch.where(c, conv(a), b)
+        dt = torch.float64 if isinstance(a, float) or isinstance(b, float) else torch.int64
+        return torch.where(c, torch.full_like(c, a, dtype=dt), b)
 
     def maximum(self, a, b):
         if self.kind == "numpy":
@@ -146,6 +153,17 @@ class Backend:
             return np.take_along_axis(a, idx, axis=1)
         return torch.gather(a, 1, idx)
 
+    def cumsum1(self, a):
+        return np.cumsum(a, axis=1) if self.kind == "numpy" else torch.cumsum(a, dim=1)
+
+    def scatter_along1(self, pos, src):
+        """out[r, pos[r, j]] = src[r, j]; pos must be a permutation of each row."""
+        if self.kind == "numpy":
+            out = np.empty_like(src)
+            np.put_along_axis(out, pos, src, axis=1)
+            return out
+        return torch.empty_like(src).scatter_(1, pos, src)
+
     def searchsorted(self, sorted_a, v, side: str = "left"):
         if self.kind == "numpy":
             return np.searchsorted(sorted_a, v, side=side)
@@ -155,6 +173,13 @@ class Backend:
 
     def cat(self, parts):
         return np.concatenate(parts) if self.kind == "numpy" else torch.cat(parts)
+
+    def stack0(self, parts):
+        return np.stack(parts, axis=0) if self.kind == "numpy" else torch.stack(parts, dim=0)
+
+    def sum0(self, a):
+        """Sum over axis 0 (bool counts as int64)."""
+        return a.sum(0) if self.kind == "numpy" else a.sum(dim=0)
 
     def stack1(self, parts):
         return np.stack(parts, axis=1) if self.kind == "numpy" else torch.stack(parts, dim=1)

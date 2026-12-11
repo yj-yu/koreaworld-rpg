@@ -158,18 +158,25 @@ Each step must keep the existing budgets and pass the existing gates; the first 
 reference JS decoder (`client/nationsim-feed.js`, not imported by the game), a minimal WebSocket server, a static
 tile baker, tests and a benchmark. Its README has the measured numbers.
 
-First measurements (2026-12-11, RTX 5090 shared with another job, one game day at 60 s ticks):
+Measurements (2026-12-11, RTX 5090 shared with another job, one game day at 60 s ticks):
 
-| Agents | Day (s) | Tick p99 (ms) | Peak VRAM | 3 x 3 tiles at noon |
+| Agents | First engine, day (s) | Window engine, day (s) | Window engine, no per-tick sync (s) | Peak VRAM |
 |---|---|---|---|---|
-| 1M (GPU) | 32.5 | 45 | 592 MB | 20 KB |
-| 10M (GPU) | 35.2 | 46 | 4.0 GB | 202 KB |
-| 1M (CPU numpy) | 10.5 | 23 | 723 MB RSS | |
+| 1M (GPU) | 32.5 | 1.9 | 0.48 | |
+| 10M (GPU) | 35.2 | 2.7 | 0.99 | 2.7 GB |
+| 10M (GPU) with congestion | 36.8 | 7.0 | 5.3 | |
+| 1M (CPU numpy) | 10.5 | 5.8 | | 723 MB RSS |
 
-The GPU path is bound by kernel launches, not by agents: a day costs about the same from 100k to 10M agents, and
-CPU numpy is faster below about 1M. At 10M a game day runs 61 times faster than real time. The next speedup is
-fusing the plan kernel (CUDA graph or Triton). Engine state matches the brute-force closed form exactly, for any
-tick size.
+The first engine was bound by host synchronisation, not by agents (5 to 10 syncs per tick on a shared card). The
+window engine computes every segment of the agents due in a window (one game hour, or one congestion interval)
+in a few large batches and makes each tick a sync-free slice; the plan kernel is compiled with `torch.compile`
+and stays bit-identical to the brute-force closed form. At 10M a game day (2,160 real seconds) now runs about 800 times faster than
+real time with a sync every tick and about 2,000 times without. Remaining cost: the 24 hourly refills (70 to 125 ms each at 10M) and, with
+congestion, 288 refills per day.
+
+Population (`capacity.py`): homes, jobs and school places come from a 1 km capacity grid built from the 8.18M
+nationwide building footprints and heights already in the repo plus WorldCover built-up land; Seoul gu keep their
+measured totals, other provinces are split by residential capacity (estimated until KOSIS and SGIS data arrive).
 
 The game hook is one line in `src/main.js` (`[NSIM]`), off by default: only `?nationsim=<wss url or 1>` or
 localStorage `nationsim` loads `public/nationsim/nationsim-feed.js` (outside the bundle). It does not yet replace

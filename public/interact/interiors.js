@@ -1,12 +1,6 @@
 // 가게 실내 (편의점, 카페): 들어가면 카메라 레이어 5만 그려서 바깥 세상을 가리고, 상자,원기둥 인스턴스 3개 + 간판 판 1개(Draw Call 4)로 방을 만듭니다.
 // 치수,배치는 서울 일반 편의점(약 8 x 11m),동네 카페를 참고한 예시이며 특정 가게의 실제 내부가 아닙니다. 텍스처 파일 0, 글자는 캔버스로 그립니다.
 export const LAYER = 5;
-const BRAND = [
-  [/CU|씨유/i, '#6c2c91', '#a5cd39'], [/GS25|지에스/i, '#0f73b8', '#28c3e8'], [/세븐|7-ELEVEN/i, '#008061', '#f58220'],
-  [/이마트24/, '#2b2b2b', '#fdb913'], [/미니스톱/, '#0b4ea2', '#e60012'],
-  [/스타벅스/, '#00704a', '#d4e9e2'], [/이디야/, '#1b3069', '#9ec2e6'], [/메가/, '#3a2c1f', '#ffd400'], [/투썸/, '#3b3b3b', '#d71921'],
-  [/빽다방/, '#f5c400', '#2a2a2a'], [/컴포즈/, '#2b2b2b', '#ffcf00'], [/폴바셋/, '#1f1f1f', '#c8a165'], [/할리스/, '#a6192e', '#f2e6d0'],
-];
 
 export function buildInterior(THREE, kind, name, menu, sk) {
   // 종류별 [폭, 깊이, 바닥색, 천장색, 벽색, 기본 색1, 기본 색2]
@@ -22,7 +16,8 @@ export function buildInterior(THREE, kind, name, menu, sk) {
     laundry: [7, 8, '#e6e9ec', '#fbfcfd', '#ffffff', '#1e88e5', '#90caf9'], cloth: [9, 10, '#e8e2da', '#faf8f5', '#faf8f5', '#222222', '#c9a77c'],
   }[kind] || [9, 10, '#8a6a4b', '#3b2f2a', '#efe4d2', '#5b3a29', '#d9a066'];
   const cafe = kind !== 'conv', W = ST[0], Dp = ST[1], H = kind === 'kara' ? 2.8 : 3.2;
-  const [, c1, c2] = BRAND.find(b => b[0].test(name)) || [0, ST[5], ST[6]];
+  // 실제 체인 상호가 같아도 그 브랜드 색과 실내 디자인(트레이드 드레스)은 흉내 내지 않고 업종 기본 색만 씁니다.
+  const c1 = ST[5], c2 = ST[6];
   const boxes = [], glow = [], cyl = [], solid = [];
   const B = (arr, x, y, z, sx, sy, sz, col, block) => { arr.push([x, y, z, sx, sy, sz, col]); if (block) solid.push([x - sx / 2, z - sz / 2, x + sx / 2, z + sz / 2]); };
   const rnd = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(name.length * 977 + 13);
