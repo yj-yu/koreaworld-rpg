@@ -542,9 +542,31 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     };
     const hasL = new Uint8Array(n * n), lcW = new Uint8Array(n * n);
     const dMap = new Map(dEnt.filter(([, v]) => v)), heights = new Float32Array(n * n), cover = new Uint8Array(n * n);
+    // Without a DEM sample the height is the 2 km overview mean (about 50 to 90 m at Busan Jagalchi), which says nothing about a harbour:
+    // there a 2 km sea cell within 4 km lets WorldCover water stand in for the sea instead of the h < 4 test.
+    const noDem = new Uint8Array(n * n); let fbSea = false;
+    const seaN = new Map(), seaNear = (wx, wz) => { const k = Mr(wx / 2000) * 4096 + Mr(wz / 2000); let v = seaN.get(k); if (v === undefined) { v = false; for (let b = -2; b <= 2 && !v; b++) for (let a = -2; a <= 2; a++) if (macroCoverAt(wx + a * 2000, wz + b * 2000) === 3) { v = true; break; } seaN.set(k, v); } return v; };
     for (let j = 0; j < n; j++) for (let i = 0, wz = z0 + j * cell; i < n; i++) {
-      const wx = x0 + i * cell, q = j * n + i, [la, lo] = toLL(wx, wz), h = sampleH16(dMap, zm, la, lo) ?? macroHeightAt(wx, wz), mc = macroCoverAt(wx, wz);
-      if (h <= .12 && mc === 3) cover[q] = 3; else { heights[q] = Mx(0, h); /* no OSM map tiles (offline, blocked): WorldCover water near sea level stands in for the sea */ const l = lcAt(wx, wz); if (l === 13) { lcW[q] = 1; if (!mvts.length && land && h < 4) { cover[q] = 3; heights[q] = 0; continue; } } cover[q] = l < 13 ? (hasL[q] = 1, l) : mc === 3 ? 2 : mc; }
+      const wx = x0 + i * cell, q = j * n + i, [la, lo] = toLL(wx, wz), dh = sampleH16(dMap, zm, la, lo), h = dh ?? macroHeightAt(wx, wz), mc = macroCoverAt(wx, wz);
+      if (dh === null) noDem[q] = 1;
+      if (h <= .12 && mc === 3) cover[q] = 3; else { heights[q] = Mx(0, h); /* no OSM map tiles (offline, blocked): WorldCover water near sea level stands in for the sea */ const l = lcAt(wx, wz); if (l === 13) { lcW[q] = 1; if (!mvts.length && land && (h < 4 || dh === null && seaNear(wx, wz))) { cover[q] = 3; heights[q] = 0; if (dh === null) fbSea = true; continue; } } cover[q] = l < 13 ? (hasL[q] = 1, l) : mc === 3 ? 2 : mc; }
+    }
+    // Same offline case: overview heights left the land 50 m above that sea. Ease no-DEM land down to 2 m over 800 m from the fallback sea,
+    // with the distance taken on the global 40 m WorldCover grid (margin 880 m), so neighbouring tiles agree at their seams.
+    if (fbSea) {
+      const R = 800, g0 = Mf((x0 - R - 80) / 40), h0 = Mf((z0 - R - 80) / 40), gn = Mc((x1 + R + 80) / 40) - g0 + 1, hn = Mc((z1 + R + 80) / 40) - h0 + 1, ext = [];
+      for (let gz = Mf(h0 * 40 / LM); gz <= Mf((h0 + hn) * 40 / LM); gz++) for (let gx = Mf(g0 * 40 / LM); gx <= Mf((g0 + gn) * 40 / LM); gx++) ext.push(getLc(gx, gz));
+      const lcE = (await Promise.all(ext)).filter(Boolean), raw = (gi, gj) => { for (const t of lcE) { const i = gi - t.gx * t.n, j = gj - t.gz * t.n; if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.u8[8 + j * t.n + i]; } return 255; };
+      const D = new Float32Array(gn * hn).fill(1e9), dg = 56.57;
+      for (let b = 0; b < hn; b++) for (let a = 0; a < gn; a++) if (raw(g0 + a, h0 + b) === 13 && seaNear((g0 + a + .5) * 40, (h0 + b + .5) * 40)) D[b * gn + a] = 0;
+      for (let b = 0; b < hn; b++) for (let a = 0; a < gn; a++) { const q = b * gn + a; if (a) D[q] = Mn(D[q], D[q - 1] + 40); if (b) { D[q] = Mn(D[q], D[q - gn] + 40); if (a) D[q] = Mn(D[q], D[q - gn - 1] + dg); if (a < gn - 1) D[q] = Mn(D[q], D[q - gn + 1] + dg); } }
+      for (let b = hn - 1; b >= 0; b--) for (let a = gn - 1; a >= 0; a--) { const q = b * gn + a; if (a < gn - 1) D[q] = Mn(D[q], D[q + 1] + 40); if (b < hn - 1) { D[q] = Mn(D[q], D[q + gn] + 40); if (a < gn - 1) D[q] = Mn(D[q], D[q + gn + 1] + dg); if (a) D[q] = Mn(D[q], D[q + gn - 1] + dg); } }
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const q = j * n + i; if (!noDem[q] || cover[q] === 3 || heights[q] <= 2) continue;
+        const u = (x0 + i * cell) / 40 - .5 - g0, v = (z0 + j * cell) / 40 - .5 - h0, a = Mf(u), b = Mf(v), fu = u - a, fv = v - b, Q = b * gn + a;
+        const d = Mx(0, (D[Q] * (1 - fu) + D[Q + 1] * fu) * (1 - fv) + (D[Q + gn] * (1 - fu) + D[Q + gn + 1] * fu) * fv - 20);
+        if (d < R) { const t = d / R; heights[q] = 2 + (heights[q] - 2) * t * t * (3 - 2 * t); }
+      }
     }
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const q = j * n + i; if (cover[q] === 3 || hasL[q] && cover[q] !== 2) continue;

@@ -522,8 +522,10 @@ export class ChunkCollider {
   }
   // 도로 충돌 격자는 처음 물을 때 청크 하나를 통째로 만들어 수십 ms 걸렸다. 붙은 청크부터 프레임마다 조금씩(warm) 미리 만들고,
   // 다 안 된 청크를 물으면 이어서 끝까지 만든다(결과 같음)
-  warm(ms) {
-    const end = performance.now() + ms;
+  warm(ms, x, z) {
+    let end = performance.now() + ms; const q = this._wq;
+    // 플레이어와 가까운 청크부터(차가 나타나고 플레이어가 밟는 곳이 먼저 필요하다)
+    if (x === x && q.length) { let bi = 0, bd = Infinity; for (let i = 0; i < q.length; i++) { const tx = Math.round(q[i] / 65536), tz = q[i] - tx * 65536, d = (tx * CHUNK_SIZE + CHUNK_SIZE / 2 - x) ** 2 + (tz * CHUNK_SIZE + CHUNK_SIZE / 2 - z) ** 2; if (d < bd) bd = d, bi = i; } if (bi) q.unshift(q.splice(bi, 1)[0]); if (bd < (CHUNK_SIZE * .5 + 250) ** 2 * 2) end += 4; }
     while (this._wq.length && performance.now() < end) { const nk = this._wq[0]; if (this._g.has(nk) || !this._p.has(nk) || this._rb(nk, end)) this._wq.shift(); }
   }
   _rg(nk) { const g = this._g.get(nk); return g !== undefined ? g : this._p.has(nk) ? (this._rb(nk, Infinity), this._g.get(nk)) : null; }
@@ -552,6 +554,16 @@ export class ChunkCollider {
     this._pg.delete(nk); this._g.set(nk, g); return true;
   }
   hasRoad(tx, tz) { return this._p.get(cKey(tx, tz)) || null; }
+  // 반경 r 안의 도로 충돌 격자가 다 만들어졌는지. 아니면 그 청크를 warm 줄 맨 앞으로 당긴다(물으면 한 번에 만들어 수십 ms 걸리므로 급하지 않은 쪽은 기다린다)
+  roadReady(x, z, r = 40) {
+    let ok = true;
+    for (let tx = Mf((x - r) / CHUNK_SIZE), x1 = Mf((x + r) / CHUNK_SIZE); tx <= x1; tx++)
+      for (let tz = Mf((z - r) / CHUNK_SIZE), z1 = Mf((z + r) / CHUNK_SIZE); tz <= z1; tz++) {
+        const nk = cKey(tx, tz);
+        if (this._p.has(nk) && !this._g.has(nk)) { ok = false; const i = this._wq.indexOf(nk); if (i > 0) this._wq.splice(i, 1), this._wq.unshift(nk); else if (i < 0) this._wq.unshift(nk); }
+      }
+    return ok;
+  }
   _rc(x, z) {
     const out = this._c, tx = Mf(x / CHUNK_SIZE), tz = Mf(z / CHUNK_SIZE), lx = x - tx * CHUNK_SIZE, lz = z - tz * CHUNK_SIZE, ck = rcKey(Mf(x / RCELL), Mf(z / RCELL));
     out.length = 0;
@@ -1264,7 +1276,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (typeof force === 'object' && force !== null) { fwdCam = force; force = false; }
     if (archM) try { if (archD) { archD = false; archM.flush(archC); } archM.sync(); } catch (e) { archM = null; console.warn(e); }
     let fwd = fwdCam; if (fwdCam?.isCamera) lCam = fwdCam;
-    collider.warm(2);
+    collider.warm(2, pos.x, pos.z);
     syncBv(pos.x, pos.z);
     if (szA.length && Mh(pos.x - szX, pos.z - szZ) > 60) { szX = pos.x; szZ = pos.z; const u = _px.uSZ.value.fill(0); szA.map(z => [Mh(z[0] - szX, z[1] - szZ), z]).sort((a, b) => a[0] - b[0]).slice(0, 12).forEach(([, z], i) => u.set(z, i * 8)); }
     if (lCam) lCam.updateMatrixWorld(), treeFill(lCam);

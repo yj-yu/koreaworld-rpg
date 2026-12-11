@@ -332,3 +332,18 @@ export function createTaxiRanks() {
   }
   return { set, frame, stats, get ranks() { return ranks.map(r => ({ n: r.mem.length, ...state.get(r.key) })); } };
 }
+
+// [BLDG-B] Regional rush hours: car density by in-game hour. No measured hourly vehicle counts are in the repo (research/seoulsim has
+// trip departures by hour but no travel mode), so this is an ESTIMATED relative hourly road traffic volume, shaped like the
+// usual Korean urban road counts (two peaks around 08 and 18, a flat working day a little below them, a quiet small hours floor for
+// taxis, freight and night shifts). Its peak hours agree with the seoulsim weekday departure histogram (public/data/news/pulse.json dep:
+// 07 to 08 and 18), which tests/korea-rush-hours.mjs checks. density(h) = share / peak share, linear between hour centres.
+export const RUSH_SHARE = [1.8, 1.2, 0.9, 0.8, 1.0, 1.8, 3.6, 6.0, 7.0, 5.9, 5.3, 5.3, 5.2, 5.4, 5.5, 5.6, 5.9, 6.6, 7.1, 6.0, 4.6, 3.9, 3.3, 2.5];
+// the hour each lighting preset stands for (as public/data/npc/life.json th: citizens use the same hours)
+export const TOD_HOUR = { morning: 8.3, noon: 12.5, sunset: 18.4, night: 20.2 };
+const RUSH_MAX = Math.max(...RUSH_SHARE);
+export function rushDensity(h) {
+  if (!Number.isFinite(h)) return 1;
+  const t = (((h - 0.5) % 24) + 24) % 24, i = Mfloor(t), f = t - i;
+  return (RUSH_SHARE[i] * (1 - f) + RUSH_SHARE[(i + 1) % 24] * f) / RUSH_MAX;
+}
