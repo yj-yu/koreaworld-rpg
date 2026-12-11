@@ -362,6 +362,7 @@
       <div class="ui-sims">
         <button type="button" data-sim="gov"><span>🏛️</span><b>시정 국정</b><small>구별 만족도, 정책 실험</small></button>
         <button type="button" data-sim="social"><span>🧭</span><b>사회문제 실험실</b><small>심정지, 폭염, 고립</small></button>
+        <button type="button" data-sim="whatif"><span>⏳</span><b>만약에 타임머신</b><small>우리 동네 가상 미래</small></button>
         <button type="button" data-sim="pop"><span>👶</span><b>인구</b><small>출생, 이사, 서울의 미래</small></button>
         <button type="button" data-sim="econ"><span>📈</span><b>경제</b><small>임금, 물가, 가게 매출</small></button>
         <button type="button" data-sim="news"><span>📰</span><b>도시 뉴스</b><small>축제, 사고, 특보</small></button>
@@ -629,6 +630,8 @@
     (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('gov/gov.js', document.baseURI).href).catch(e => console.warn('[gov]', e)), 4000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
     // 사회문제 실험실(public/social, 번들 밖 지연 모듈): 심정지, 폭염, 고립, 소아과 해결책 시뮬레이션
     (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('social/social.js', document.baseURI).href).catch(e => console.warn('[social]', e)), 5000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    // 만약에 타임머신(public/whatif, 번들 밖 지연 모듈): 동네에 시설 하나를 더하고 몇 년 뒤 가상 미래 보기
+    (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('whatif/whatif.js', document.baseURI).href).catch(e => console.warn('[whatif]', e)), 5500); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
   </script>
   <script type="module" src="/src/main.js"></script>
 </body>
