@@ -2687,5 +2687,10 @@
 "T23 서울 AI 간선,지선버스(B키 탑승) 또는 셔틀로 정류장 순회": "T23 Seoul AI trunk and branch buses (B to ride) or the shuttle, visiting stops",
 "TV 보기": "Watch TV",
 "Web Worker 스트리머 초기화 중…": "Starting the Web Worker streamer…",
-"WebGL 셰이더,PBR 텍스처 사전 워밍업 중…": "Warming up WebGL shaders and PBR textures…"
+"WebGL 셰이더,PBR 텍스처 사전 워밍업 중…": "Warming up WebGL shaders and PBR textures…",
+"차": "Car",
+"변신": "Suit up",
+"가속": "Speed up",
+"브레이크": "Brake",
+"지역 도감": "Regions"
 }
