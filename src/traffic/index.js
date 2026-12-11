@@ -590,7 +590,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   let glbSignalReady = false, disposed = false;
   const CAR_PALETTE = TM.carPalette || [0xf4f6f8], meshList = [], agents = [];
   // 차종별 InstancedMesh 1개(종류당 +1 DC). 저사양은 승용차 대수를 절반만 움직이고 그리는 수도 줄인다.
-  const setM = (im, i, x, y, z, p = 0, yaw = 0, sc = _scale) => im.setMatrixAt(i, _m4.compose(_pos.set(x, y, z), _q.setFromEuler(_euler.set(p, yaw, 0)), sc));
+  const setM = (im, i, x, y, z, p = 0, yaw = 0, sc = _scale, r = 0) => im.setMatrixAt(i, _m4.compose(_pos.set(x, y, z), _q.setFromEuler(_euler.set(p, yaw, r)), sc));
   // 골목 주차 차량은 같은 차종 InstancedMesh 뒤쪽 칸을 쓴다(DC 추가 없음).
   const PK_K = ['sedan', 'grandeur', 'suv', 'sorento', 'ray', 'ev', 'truck'], PK_N = lowSpec ? 3 : 10, pkIM = [], pkT = new Map(), parked = [], PKE = { L: 1 };
   let pkX = NaN, pkZ = NaN;
@@ -619,7 +619,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const ag = {
         kind: k, model, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, edge: null,
         maxSpeed: (vmax || 13) + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, c0: i >= cap, police: k === 'police', emg: k === 'ambulance' || k === 'firetruck', len, wid,
-        lane: 0, lo: NaN, blockT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, turn: 0, pt: 0, cv: null, brk: false,
+        lane: 0, lo: NaN, bp: 0, br: 0, _br: 0, pv: NaN, py: NaN, blockT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, turn: 0, pt: 0, cv: null, brk: false,
       };
       Object.defineProperty(ag, 'motion', { value: motion });
       Object.defineProperties(ag, motionFields);
@@ -969,7 +969,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const e = ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
-    ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.turn = ag.pt = ag.sig = 0; ag.cv = ag.hl = null; ag.sr = ag.emg && !anyView && hashSeed(salt, 7) < 0.3; ag.lo = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
+    ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.turn = ag.pt = ag.sig = 0; ag.cv = ag.hl = null; ag.sr = ag.emg && !anyView && hashSeed(salt, 7) < 0.3; ag.lo = NaN; ag.bp = ag.br = 0; ag.pv = ag.py = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
     m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
     // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
     if (e.el >= 0 && !inBox(e)) { m[0] = Mmin(m[0], Mmax(0, e.L - stopRem(e) - ag.len * 0.5 - 3)); m[1] = Mmin(m[1], Msqrt(6 * Mmax(0, e.L - stopRem(e) - m[0] - 3))); }
@@ -1119,8 +1119,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   function writeInstanceMatrix(ag) {
     const im = ag.im, m = ag.motion;
     if (!ag.active) { m[12] = m[13] = NaN; return setM(im, ag.slot, 0, -9999, 0, 0, 0, _zeroScale); }
-    if (m[10] === m[12] && m[9] === m[13]) { const o = ag.slot * 16 + 12, a = im.instanceMatrix.array; a[o] = m[4]; a[o + 1] = m[5]; a[o + 2] = m[6]; return; }
-    m[12] = m[10]; m[13] = m[9]; setM(im, ag.slot, m[4], m[5], m[6], m[10], m[9]);
+    const p = m[10] + ag.bp;
+    if (p === m[12] && m[9] === m[13] && ag.br === ag._br) { const o = ag.slot * 16 + 12, a = im.instanceMatrix.array; a[o] = m[4]; a[o + 1] = m[5]; a[o + 2] = m[6]; return; }
+    m[12] = p; m[13] = m[9]; ag._br = ag.br; setM(im, ag.slot, m[4], m[5], m[6], p, m[9], _scale, ag.br);
   }
 
   function initSpawn(px, pz) {
@@ -1377,7 +1378,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   function updateAgentPose(ag, near = false, dt = 0) {
     const m = ag.motion, e = ag.edge;
     // 멈춘 차: 지난 프레임에 자리,차로,방향,높이가 다 맞춰졌고 바뀐 입력이 없으면 그대로 둔다(신호 대기 줄의 차가 많다)
-    if (dt && !m[1] && ag._pz === m[0] && ag._pE === e && ag._pL === ag.lane && ag._pH === ag.hl && ag._pN === ag.nx && ag._pC === e.crA && ag._pK === streamer?.committedCount && !ag.cv && !(ag.swT > 0)) return;
+    if (dt && !m[1] && ag._pz === m[0] && ag._pE === e && ag._pL === ag.lane && ag._pH === ag.hl && ag._pN === ag.nx && ag._pC === e.crA && ag._pK === streamer?.committedCount && !ag.cv && !(ag.swT > 0) && !ag.bp && !ag.br) return;
     ag._pz = NaN;
     sampleEdgeAt(e, m, _sampleOut);
     if (near && !e.cr) curbOf(e);
@@ -1446,6 +1447,14 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
     rise = Mmax(-0.6, Mmin(0.6, rise));
     if (m[11] !== rise) { m[11] = rise; m[10] = -Matan2(rise, 1.8); }
+    // 차체 기울기(가까운 차만): 제동하면 앞이 숙고 출발하면 뒤가 앉으며, 굽은 길에서는 바깥쪽으로 기운다.
+    if (dt) {
+      let w = m[9] - ag.py; w -= Mround(w / 6.2832) * 6.2832;
+      const nr = near && !ag._fd, ax = nr && ag.pv === ag.pv ? (m[1] - ag.pv) / dt : 0, k = Mmin(1, dt * 6);
+      w = nr && w === w ? m[1] * w / dt : 0; ag.pv = m[1]; ag.py = m[9];
+      ag.bp += (Mmax(-0.03, Mmin(0.03, -ax * 0.005)) - ag.bp) * k; ag.br += (Mmax(-0.035, Mmin(0.035, w * 0.008)) - ag.br) * k;
+      if (Mabs(ag.bp) < 1e-4) ag.bp = 0; if (Mabs(ag.br) < 1e-4) ag.br = 0;
+    }
     writeInstanceMatrix(ag);
     if (dt && !m[1] && !ag.cv && Mabs(lt - ag.lo) < 1e-4 && Mabs(dy) < 1e-4 && (e.ys || m[5] === terrainPair[0])) { ag._pz = m[0]; ag._pE = e; ag._pL = ag.lane; ag._pH = ag.hl; ag._pN = ag.nx; ag._pC = e.crA; ag._pK = streamer?.committedCount; }
   }
