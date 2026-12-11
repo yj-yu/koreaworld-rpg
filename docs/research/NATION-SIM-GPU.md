@@ -245,6 +245,16 @@ codecs): a warm push round at 10M went from about 9.4 s to 1.8 s of route work (
 GB RAM in all. At 1M four workers bring latency p50 to 0.3 to 0.4 s. For the 10M morning peak with paths, add an
 engine shard by region. The static demo tiles now carry every feature (3.66 MB for 24 hour packs with the compact path block).
 
+Regional cities (2026-12-11, nationsim README "Regional cities"): the travel table now also holds a combined rail
+network (`rg_*` arrays: Seoul subway plus Busan, Daegu, Daejeon, Gwangju and Incheon metro and light rail, the
+Donghae line and KTX / SRT trunk lines; 674 stations, order curated from line maps, 177 regional positions measured
+from OSM bus stops, speeds and waits assumed), so a trip takes the fastest of road, Seoul subway and that network
+and rail legs are drawn along the station chain (Seoul City Hall to Busan station 3 h 35 min instead of 6 h by road;
+trips inside Seoul unchanged). `load_korea(detail="metro")` splits the six regional metropolitan cities into 49 gu
+and gun (plus 5 gu of Changwon and Cheongju), measured residents with `calib="kosis"`, and talk labels such as
+"부산 해운대구 해운대역 근처" (no dong names outside Seoul in the repo). A Busan demo (Seomyeon to Haeundae, 2.14 MB
+in 24 packs) is in `public/nationsim/tiles-busan`. Defaults stay byte identical.
+
 ## References
 
 - Chopra et al., On the limits of agency in agent-based models (LLM archetypes, AgentTorch), arXiv 2409.10568

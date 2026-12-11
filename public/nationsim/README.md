@@ -14,6 +14,14 @@ research/nationsim/bake_seoul_tiles.py --calib kosis --ident --paths --travel ta
 2.2 MB; all of Seoul: `--area seoul`, written to the gitignored `out/`). With the flag on, `public/npc/npc-sim.js` takes crowd people
 from the feed; outside the baked area it falls back to its local population.
 
+`tiles-busan/`: the same kind of bake for Busan, Seomyeon to Haeundae (14 x 8 km; 24 hour packs, 2.14 MB, gzip 1.62
+MB), with gu level regions and the regional metro, light rail and KTX in the travel table (rail legs flagged
+underground): `python research/nationsim/bake_seoul_tiles.py --area busan --calib kosis --detail metro --ident
+--paths --travel table` (about 30 s). The game reads `nationsim/tiles` only (no change in `src/`); to view Busan,
+serve a copy where `nationsim/tiles` is this directory, or start a feed from the console with `staticBase` set to
+`new URL('nationsim/tiles-busan', document.baseURI).href` and `pack: true` (see the nationsim README, "Regional
+cities").
+
 Live server (`?nationsim=wss://...`): tiles carry an identity block (home, work or school, age band), so npc-sim
 names each agent the same way on every client; `handle.agent(id)` and `__seoulsim.nsAgent(id)` return one agent
 for inspecting or talking (only when called). The baked demo tiles carry the identity block too, so offline the
