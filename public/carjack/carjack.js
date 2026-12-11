@@ -633,7 +633,7 @@ export function createCarjack(g) {
   function radioOn(i) {
     if (i === -1 || (i === -2 && station >= 0)) { if (i === -1 && station >= 0) { station = -1; clearInterval(timer); timer = null; } return; }
     try {
-      ac ||= new (window.AudioContext || window.webkitAudioContext)();
+      ac ||= globalThis.__koopAC ||= new (window.AudioContext || window.webkitAudioContext)();
       if (!out) {
         out = ac.createGain(); out.gain.value = 0.16; const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; out.connect(lp).connect(ac.destination); out.lp = lp;
         noise = ac.createBuffer(1, ac.sampleRate * 0.3, ac.sampleRate); const d = noise.getChannelData(0); for (let k = 0; k < d.length; k++) d[k] = random() * 2 - 1;
@@ -929,7 +929,10 @@ export function createCarjack(g) {
       guardNaN();
       if (jack) { if (st.mode !== 'walk') { hideDoor(); jack = null; st.seat = null; } else stepJack(lastDt); }
       if (exitA) { if (st.mode !== 'walk') { exitA = null; hideDoor(); } else stepExit(lastDt); }
-      if ((obsT -= dt) <= 0 || hypot(P.x - obsX, P.z - obsZ) > 18) { obsT = 0.4; rebuildObs(); }
+      // 빠르게 날 때(30 m/s 넘게)는 18 m마다가 아니라 0.4 초마다만 다시 모은다: 매 프레임 장면 전체를 훑어 비행 중 끊겼다.
+      // 하늘에서는 몸을 밀어낼 일이 없고, 내려와 느려지면 바로 거리 조건으로 다시 모인다
+      const fast = st.mode === 'fly' && st.flyVel && st.flyVel.lengthSq() > 900;
+      if ((obsT -= dt) <= 0 || !fast && hypot(P.x - obsX, P.z - obsZ) > 18) { obsT = 0.4; rebuildObs(); }
       steerNpcs(lastDt);
       stepCoast(lastDt); stepNpc(lastDt);
       if (st.mode !== 'drive' && station >= 0) radioOn(-1);
