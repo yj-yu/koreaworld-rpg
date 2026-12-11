@@ -46,6 +46,60 @@ def profile(sections, sides=8, phase=math.pi / 8, relief=None):
     face(*range(start + (len(sections) - 1) * sides, start + len(sections) * sides))
 
 
+def carved_plinth():
+    """Build two recessed ansang panels on each face of the square base stone."""
+    lower, upper = 0.078, 0.205
+    bottom_half, top_half = 0.764 / math.sqrt(2), 0.749 / math.sqrt(2)
+    # Wide, low panels with flat crowns and rounded shoulders.
+    outline = ((-0.221, 0.130), (-0.210, 0.156), (-0.184, 0.167),
+               (0.184, 0.167),
+               (0.210, 0.156), (0.221, 0.130), (0.199, 0.105),
+               (0.155, 0.101), (-0.155, 0.101), (-0.199, 0.105))
+    levels = ((0.055, 0.742 / math.sqrt(2)), (lower, bottom_half),
+              (upper, top_half), (0.239, 0.700 / math.sqrt(2)))
+    bottom_cap, top_cap = [], []
+    for side in range(4):
+        angle = side * math.pi / 2
+        normal = Vector((math.cos(angle), math.sin(angle)))
+        tangent = Vector((-normal.y, normal.x))
+
+        def point(across, radius, height):
+            vertices.append((*(normal * radius + tangent * across), height))
+            return len(vertices) - 1
+
+        rows = [[point(fraction * radius, radius, height) for fraction in (-1, 0, 1)]
+                for height, radius in levels]
+        bottom_cap.extend(rows[0][:2])
+        top_cap.extend(rows[-1][:2])
+        for col, center in enumerate((-0.267, 0.267)):
+            for row in (0, 2):
+                face(rows[row][col], rows[row][col + 1],
+                     rows[row + 1][col + 1], rows[row + 1][col])
+            rims = []
+            for scale, inset in ((1, 0), (0.88, 0.013)):
+                rim = []
+                for offset, z in outline:
+                    height = 0.134 + (z - 0.134) * scale
+                    fraction = (height - lower) / (upper - lower)
+                    radius = bottom_half + fraction * (top_half - bottom_half)
+                    rim.append(point(center + offset * scale, radius - inset, height))
+                rims.append(rim)
+            lip, floor = rims
+            bl, br = rows[1][col:col + 2]
+            tl, tr = rows[2][col:col + 2]
+            face(bl, tl, lip[0])
+            right_shoulder = 5
+            face(tl, tr, *reversed(lip[:right_shoulder + 1]))
+            face(tr, br, lip[right_shoulder])
+            face(br, bl, lip[0], *reversed(lip[right_shoulder:]))
+            for index, vertex in enumerate(lip):
+                following = (index + 1) % len(lip)
+                face(vertex, lip[following], floor[following], floor[index])
+            face(*floor)
+    face(*reversed(bottom_cap))
+    face(*top_cap)
+
+
 def petal_relief(depths):
     return lambda ring, angle: depths[ring] * (0.5 + 0.5 * math.cos(8 * (angle - math.pi / 8))) ** 2
 
@@ -114,13 +168,12 @@ def chamber():
 
 # Ground footing, square plinth and octagonal seat.
 profile([(0, 0.825, 0), (0.043, 0.825, 0), (0.057, 0.79, 0)], 4, math.pi / 4)
-profile([(0.055, 0.742, 0), (0.078, 0.764, 0), (0.205, 0.749, 0),
-         (0.239, 0.700, 0)], 4, math.pi / 4)
+carved_plinth()
 profile([(0.237, 0.549, 0), (0.264, 0.549, 0), (0.284, 0.516, 0),
          (0.307, 0.513, 0)])
 profile([(0.305, 0.505, 0), (0.329, 0.520, 0), (0.373, 0.483, 0),
          (0.433, 0.408, 0), (0.468, 0.319, 0), (0.477, 0.283, 0)],
-        64, relief=petal_relief((0, 0.021, 0.038, 0.032, 0.015, 0)))
+        48, relief=petal_relief((0, 0.021, 0.038, 0.032, 0.015, 0)))
 profile([(0.477, 0.278, 0), (0.493, 0.278, 0), (0.496, 0.249, 0),
          (0.513, 0.249, 0), (0.516, 0.220, 0), (0.534, 0.220, 0)])
 profile([(0.534, 0.185, 0), (0.547, 0.190, 0), (1.505, 0.173, 0),
@@ -129,7 +182,7 @@ profile([(0.534, 0.185, 0), (0.547, 0.190, 0), (1.505, 0.173, 0),
 # Upturned lotus course below the chamber.
 profile([(1.527, 0.229, 0), (1.553, 0.272, 0), (1.586, 0.356, 0),
          (1.639, 0.421, 0), (1.704, 0.447, 0), (1.731, 0.439, 0)],
-        64, relief=petal_relief((0, 0.011, 0.023, 0.032, 0.021, 0)))
+        48, relief=petal_relief((0, 0.011, 0.023, 0.032, 0.021, 0)))
 profile([(1.728, 0.450, 0), (1.754, 0.451, 0), (1.78, 0.417, 0)])
 chamber()
 
