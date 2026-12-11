@@ -25,9 +25,19 @@ ROOFS = (
 )
 
 
+def mesh_stone(name, vertices, faces):
+    vertices = [(x * PLAN_SCALE, y * PLAN_SCALE, z * HEIGHT_SCALE)
+                for x, y, z in vertices]
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    return obj
+
+
 def stone(name, rings, outline=SQUARE):
-    vertices = [(x * span * PLAN_SCALE / 2, y * span * PLAN_SCALE / 2,
-                 z * HEIGHT_SCALE)
+    vertices = [(x * span / 2, y * span / 2, z)
                 for z, span in rings for x, y in outline]
     count = len(outline)
     faces = [tuple(reversed(range(count)))]
@@ -37,12 +47,7 @@ def stone(name, rings, outline=SQUARE):
             b = bottom + (index + 1) % count
             faces.append((a, b, b + count, a + count))
     faces.append(tuple(range(len(vertices) - count, len(vertices))))
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(vertices, [], faces)
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    return obj
+    return mesh_stone(name, vertices, faces)
 
 
 def pedestal_wall(name, bottom, top, width, panels):
@@ -50,23 +55,49 @@ def pedestal_wall(name, bottom, top, width, panels):
     edge = [(-1, -1)]
     for index in range(1, panels):
         joint = 2 * index / panels - 1
-        edge.extend([(joint - .009, -1), (joint - .004, -.989),
-                     (joint + .004, -.989), (joint + .009, -1)])
+        edge.extend([(joint - .009, -1), (joint, -.989), (joint + .009, -1)])
     outline = edge + [(-y, x) for x, y in edge]
     outline += [(-x, -y) for x, y in outline]
     stone(name, [(bottom, width), (top, width)], outline)
 
 
+def niche_surround(half_opening, floor, ceiling, face_y):
+    # Rectangular rings around the opening, ordered from the outer stone
+    # face through a square shoulder and a softened inner roll to the reveal.
+    profile = (
+        (.49, 2.57, 3.68, -1.381),
+        (.49, 2.57, 3.68, -1.436),
+        (.386, 2.626, 3.623, -1.436),
+        (.386, 2.626, 3.623, -1.463),
+        (.352, 2.651, 3.604, -1.463),
+        (half_opening, floor, ceiling, -1.448),
+        (half_opening, floor, ceiling, face_y),
+    )
+    vertices = [(x, y, z) for half_width, sill, head, y in profile
+                for x, z in ((-half_width, sill), (half_width, sill),
+                             (half_width, head), (-half_width, head))]
+    faces = []
+    for ring in range(len(profile) - 1):
+        for corner in range(4):
+            a = 4 * ring + corner
+            b = 4 * ring + (corner + 1) % 4
+            faces.append((a, b, b + 4, a + 4))
+    mesh_stone("south-niche-surround", vertices, faces)
+
+
 def first_body():
     width = ROOFS[0][2]
-    stone("niche-sill", [(2.43, 2.90), (2.57, 2.90), (2.60, width)])
+    half_opening, floor, ceiling = .324, 2.676, 3.584
+    stone("niche-sill", [(2.43, 2.90), (2.57, 2.90),
+                         (2.60, width), (floor, width)])
     # Negative Blender Y becomes local glTF +Z, the niche approach.
-    mouth = .39
-    recess = ((-1, -1), (-mouth, -1), (-.35, -.94), (-.35, -.57),
-              (.35, -.57), (.35, -.94), (mouth, -1), (1, -1),
+    mouth = half_opening / (width / 2)
+    recess = ((-1, -1), (-mouth, -1), (-mouth, -.57),
+              (mouth, -.57), (mouth, -1), (1, -1),
               (1, 1), (-1, 1))
-    stone("recessed-niche", [(2.60, width), (3.62, width)], recess)
-    stone("niche-lintel", [(3.62, width), (ROOFS[0][0], width)])
+    stone("recessed-niche", [(floor, width), (ceiling, width)], recess)
+    stone("niche-lintel", [(ceiling, width), (ROOFS[0][0], width)])
+    niche_surround(half_opening, floor, ceiling, -width / 2)
 
 
 def roof(index, bottom, top, body, eave, neck, soffit_steps, upper_steps):
