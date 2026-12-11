@@ -1,18 +1,22 @@
 #!/usr/bin/env node
 // 서울 밖 매크로타일(public/korea/m_*.bin) 건물 보강: Overture Maps buildings(ODbL)로
 //  (a) 440동 상한에 잘린 청크를 M_CAP까지 채우고 (b) 사각형으로 줄인 외곽선을 실제 다각형으로 바꾼다.
-// 원본 V-World 캐시 없이 기존 타일을 읽어 고친다. 기존 레코드의 용도(k), 높이, 지붕, 유리 비트는 그대로 두고,
-// 새로 더한 건물만 Overture 높이/층수(없으면 추정, hdr 비트 12 = 높이 추정)로 만든다.
-// 서울 청크(public/chunks/manifest.json에 있는 청크)는 건드리지 않는다. 입력이 같으면 출력 바이트도 같다.
+// 원본 V-World 캐시 없이 보강 전 타일(git BASE_REV)을 읽어 고친다. 기존 레코드의 용도(k), 높이, 지붕, 유리 비트는 그대로 두고,
+// 새로 더한 건물만 Overture 높이/층수(없으면 추정, hdr 비트 12 = 높이 추정, korea-stream readSlot이 hEst로 넘김)로 만든다.
+// 범위: data/overture-korea-cores.json region(남한 전역, 북한과 일본 제외). 서울 청크(public/chunks/manifest.json)는 건드리지 않는다.
+// 언제나 BASE_REV의 원래 타일에서 다시 만들고, 범위 밖이거나 바뀌지 않는 타일은 원래 바이트로 되돌린다.
+// 그래서 몇 번을 다시 돌려도 결과는 (원래 타일, parquet, 규칙)만으로 정해진다. 입력이 같으면 출력 바이트도 같다.
 //
-// 입력: scripts/fetch-overture-korea-buildings.py가 만든 GeoParquet(혹은 같은 열의 parquet)
-//   node scripts/patch-korea-buildings-overture.mjs --overture=<file.parquet> [--bbox-json=<cores.json>] [--dry]
+// 입력: scripts/fetch-overture-korea-buildings.py가 만든 parquet (타일별로 DuckDB에서 읽어 메모리를 작게 쓴다)
+//   node scripts/patch-korea-buildings-overture.mjs --overture=<file.parquet> [--bbox-json=<cores.json>] [--base=<rev>|worktree]
+//     [--min-bldgs=N (원래 N동 이상인 청크만)] [--stats=<out.json>] [--dry]
 // 출처: Overture Maps Foundation, release 2026-11-18.0, buildings theme (ODbL-1.0; OpenStreetMap contributors,
 //   Microsoft Global ML Building Footprints 등). 저작자 표시는 README.md, docs/ASSETS.md.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { minAreaRect, sliverReason, polygonArea } from '../src/footprint-metrics.js';
 
 export const SKRB_MAGIC = 0x42524b53;
@@ -22,7 +26,7 @@ export const OLD_CAP = 440;
 export const M_CAP = 900;
 export const IOU_MIN = 0.62; // 사각형 레코드와 Overture 다각형이 같은 건물이라고 볼 최소 IoU
 export const FILL_MAX = 0.93; // Overture 다각형이 외접 사각형을 이만큼 이상 채우면 사각형으로 충분 (바꾸지 않음)
-export const HEST_BIT = 1 << 12; // hdr 비트 12: 높이 추정 (readSlot는 지금 무시, 하위 12비트는 기존 의미 그대로)
+export const HEST_BIT = 1 << 12; // hdr 비트 12: 높이 추정 (readSlot이 hEst로 읽음, 하위 12비트는 기존 의미 그대로)
 const ORIGIN = { lat: 37.5665, lon: 126.9780 };
 ORIGIN.kx = 111320 * Math.cos(ORIGIN.lat * Math.PI / 180);
 ORIGIN.kz = 110950;
@@ -294,7 +298,7 @@ export function patchSlot(u8, o0, o1, tx, tz, cands, opts = {}) {
 }
 
 // ---------- tile patch ----------
-// isTarget(tx, tz): 이 청크를 고칠지 (Overture 표본 범위 안 + 서울 청크 아님). candsFor(tx, tz): 후보 배열
+// isTarget(tx, tz, n): 이 청크(원래 n동)를 고칠지 (Overture 범위 안 + 서울 청크 아님). candsFor(tx, tz): 후보 배열. opts.onSlot(tx, tz, st): 칸별 통계
 export function patchTile(compressed, gx, gz, isTarget, candsFor, opts = {}) {
   const u8 = zlib.inflateRawSync(compressed), dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
   if (dv.getUint32(0, true) !== SKRB_MAGIC) throw new Error(`bad magic m_${gx}_${gz}`);
@@ -304,8 +308,9 @@ export function patchTile(compressed, gx, gz, isTarget, candsFor, opts = {}) {
     const o0 = dv.getUint32(4 + sl * 4, true), o1 = dv.getUint32(8 + sl * 4, true);
     let seg = u8.subarray(o0, o1);
     const tx = gx * 32 + (sl & 31), tz = gz * 32 + (sl >> 5);
-    if (o1 > o0 + 2 && isTarget(tx, tz)) {
+    if (o1 > o0 + 2 && isTarget(tx, tz, dv.getUint16(o0, true))) {
       const { buf, st } = patchSlot(u8, o0, o1, tx, tz, candsFor(tx, tz), opts);
+      opts.onSlot?.(tx, tz, st);
       tot.slots++; tot.replaced += st.replaced; tot.added += st.added; if (st.capped) tot.cappedSlots++;
       tot.maxAfter = Math.max(tot.maxAfter, st.after);
       for (const k of ['before', 'after', 'rects', 'matched', 'rectish', 'invalid']) tot[k] += st[k];
@@ -323,63 +328,111 @@ export function patchTile(compressed, gx, gz, isTarget, candsFor, opts = {}) {
   return { out: zlib.deflateRawSync(raw, { level: 9 }), tot };
 }
 
+// ---------- range ----------
+// data/overture-korea-cores.json region 규칙 (fetch-overture-korea-buildings.py in_region과 같음): 남한이면 true
+export function makeInRegion(R) {
+  const inB = (lon, lat, [w, s, e, n]) => lon >= w && lon <= e && lat >= s && lat <= n;
+  return (lon, lat) => {
+    if (!inB(lon, lat, R.bbox)) return false;
+    if (R.keep.some(b => inB(lon, lat, b))) return true;
+    if (R.drop.some(b => inB(lon, lat, b))) return false;
+    const L = R.mdl;
+    for (let i = 0; i + 1 < L.length; i++) {
+      const [x0, y0] = L[i], [x1, y1] = L[i + 1];
+      if (lon >= x0 && lon <= x1) return lat < y0 + (y1 - y0) * (lon - x0) / (x1 - x0);
+    }
+    return true;
+  };
+}
+
 // ---------- CLI ----------
-async function readOverture(file, boxes) {
+// 원래(보강 전) 타일이 있는 커밋: 726f99a7e(첫 Overture 보강)의 부모. 출력은 언제나 이 타일에서 다시 만든다
+export const BASE_REV = '812b32007';
+const gitShow = (ROOT, rev, rel) => {
+  try { return execFileSync('git', ['show', `${rev}:${rel}`], { cwd: ROOT, maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return null; }
+};
+
+async function openOverture(file) {
   const { DuckDBInstance } = await import('@duckdb/node-api');
-  const db = await DuckDBInstance.create(':memory:', { threads: '8', memory_limit: '6GB' });
+  const db = await DuckDBInstance.create(':memory:', { threads: '8', memory_limit: '4GB' });
   const conn = await db.connect();
   const esc = file.replace(/'/g, "''");
-  const where = boxes.map(([w, s, e, n]) => `(bbox.xmax > ${w} AND bbox.xmin < ${e} AND bbox.ymax > ${s} AND bbox.ymin < ${n})`).join(' OR ');
-  const res = await conn.runAndReadAll(`SELECT id, height, num_floors, class, subtype, ring FROM '${esc}' WHERE ${where} ORDER BY id`);
-  const out = [];
-  for (const r of res.getRowObjectsJson()) {
-    const ring = String(r.ring || '').split(',').map(Number);
-    if (ring.length >= 8) out.push({ id: r.id, ring, height: r.height == null ? 0 : +r.height, floors: r.num_floors == null ? 0 : +r.num_floors, cls: r.class, sub: r.subtype });
-  }
-  conn.closeSync?.(); db.closeSync?.();
-  return out;
+  // 외접 상자 중심이 [lo0, lo1] x [la0, la1]에 든 건물, id 순 (앞 네 조건은 행 그룹 건너뛰기용)
+  const read = async (lo0, la0, lo1, la1) => {
+    const res = await conn.runAndReadAll(`SELECT id, height, num_floors, class, subtype, ring FROM '${esc}'
+      WHERE bbox.xmin <= ${lo1} AND bbox.xmax >= ${lo0} AND bbox.ymin <= ${la1} AND bbox.ymax >= ${la0}
+        AND (bbox.xmin + bbox.xmax) / 2 >= ${lo0} AND (bbox.xmin + bbox.xmax) / 2 < ${lo1}
+        AND (bbox.ymin + bbox.ymax) / 2 >= ${la0} AND (bbox.ymin + bbox.ymax) / 2 < ${la1} ORDER BY id`);
+    const out = [];
+    for (const r of res.getRowObjectsJson()) {
+      const ring = String(r.ring || '').split(',').map(Number);
+      if (ring.length >= 8) out.push({ id: r.id, ring, height: r.height == null ? 0 : +r.height, floors: r.num_floors == null ? 0 : +r.num_floors, cls: r.class, sub: r.subtype });
+    }
+    return out;
+  };
+  return { read, close: () => { conn.closeSync?.(); db.closeSync?.(); } };
 }
 
 async function main() {
   const arg = (k, d) => { const f = process.argv.find(a => a.startsWith(`--${k}=`)); return f ? f.slice(k.length + 3) : d; };
   const ROOT = path.resolve(arg('root', '.'));
   const file = arg('overture'); if (!file) throw new Error('--overture=<parquet> required');
-  const boxes = JSON.parse(fs.readFileSync(arg('bbox-json', path.join(ROOT, 'data/overture-korea-cores.json')), 'utf8')).boxes.map(b => b.bbox);
-  const dry = process.argv.includes('--dry');
-  const opts = { iouMin: +arg('iou', IOU_MIN), fillMax: +arg('fill', FILL_MAX), cap: +arg('cap', M_CAP) };
+  const cfg = JSON.parse(fs.readFileSync(arg('bbox-json', path.join(ROOT, 'data/overture-korea-cores.json')), 'utf8'));
+  const base = arg('base', BASE_REV); // 'worktree'면 지금 파일에서 시작 (이미 고친 타일이면 또 더하므로 시험용)
+  const dry = process.argv.includes('--dry'), minB = +arg('min-bldgs', 0), statsFile = arg('stats');
+  const stats = [];
+  const opts = { iouMin: +arg('iou', IOU_MIN), fillMax: +arg('fill', FILL_MAX), cap: +arg('cap', M_CAP), onSlot: statsFile ? (tx, tz, st) => { if (st.added || st.replaced) stats.push([tx, tz, st.before, st.after, st.added, st.replaced]); } : null };
   const t0 = Date.now();
-  const feats = await readOverture(file, boxes);
-  const byChunk = new Map(); let prepared = 0;
-  for (const f of feats) {
-    const c = prepareFeature(f); if (!c) continue;
-    const k = `${Math.floor(c.cx / CHUNK)},${Math.floor(c.cz / CHUNK)}`;
-    (byChunk.get(k) || byChunk.set(k, []).get(k)).push(c); prepared++;
-  }
-  console.log(`[overture] ${feats.length} footprints read, ${prepared} usable (${((Date.now() - t0) / 1000).toFixed(1)}s)`);
   const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8'));
-  // 청크 네 모서리가 모두 표본 상자(합집합) 안이어야 고친다 (상자 경계에서 반쯤 채운 청크 방지; 상자는 청크보다 크다)
-  const xzBoxes = boxes.map(([w, s, e, n]) => { const [x0, z1] = toXZ(s, w), [x1, z0] = toXZ(n, e); return { x0, z0, x1, z1 }; });
-  const covered = (x, z) => xzBoxes.some(b => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1);
-  const inBox = (tx, tz) => covered(tx * CHUNK, tz * CHUNK) && covered((tx + 1) * CHUNK, tz * CHUNK) && covered(tx * CHUNK, (tz + 1) * CHUNK) && covered((tx + 1) * CHUNK, (tz + 1) * CHUNK);
-  const isTarget = (tx, tz) => !manifest.chunks?.[`${tx},${tz}`] && inBox(tx, tz);
-  const candsFor = (tx, tz) => byChunk.get(`${tx},${tz}`) || [];
-  const gset = new Set();
-  for (const b of xzBoxes) for (let gx = Math.floor(b.x0 / CHUNK / 32); gx <= Math.floor(b.x1 / CHUNK / 32); gx++) for (let gz = Math.floor(b.z0 / CHUNK / 32); gz <= Math.floor(b.z1 / CHUNK / 32); gz++) gset.add(`${gx}_${gz}`);
-  const keys = [...gset].sort();
-  const T = { tiles: 0, slots: 0, replaced: 0, added: 0, cappedSlots: 0, maxAfter: 0, before: 0, after: 0, rects: 0, matched: 0, rectish: 0, invalid: 0, bytesBefore: 0, bytesAfter: 0 };
-  for (const k of keys) {
-    const fp = path.join(ROOT, 'public/korea', `m_${k}.bin`);
-    if (!fs.existsSync(fp)) continue;
-    const [gx, gz] = k.split('_').map(Number), comp = fs.readFileSync(fp);
-    const { out, tot } = patchTile(comp, gx, gz, isTarget, candsFor, opts);
-    for (const k of ['slots', 'replaced', 'added', 'cappedSlots', 'before', 'after', 'rects', 'matched', 'rectish', 'invalid']) T[k] += tot[k];
-    T.maxAfter = Math.max(T.maxAfter, tot.maxAfter);
-    if (!out) continue;
-    T.tiles++; T.bytesBefore += comp.length; T.bytesAfter += out.length;
-    console.log(`  m_${k}: slots ${tot.slots}, capped ${tot.cappedSlots}, +${tot.added} added, ${tot.replaced} polygons, ${comp.length} -> ${out.length} B`);
-    if (!dry) fs.writeFileSync(fp, out);
+  const seoul = (tx, tz) => !!manifest.chunks?.[`${tx},${tz}`];
+  let inRange, tileKeys, featIn = () => true;
+  const allTiles = (base === 'worktree' ? fs.readdirSync(path.join(ROOT, 'public/korea')) : execFileSync('git', ['ls-tree', '--name-only', `${base}:public/korea`], { cwd: ROOT, encoding: 'utf8' }).split('\n'))
+    .filter(f => /^m_-?\d+_-?\d+\.bin$/.test(f)).map(f => f.slice(2, -4));
+  if (cfg.region) {
+    // 남한 전역: 청크 중심이 region 안
+    const inR = makeInRegion(cfg.region);
+    inRange = (tx, tz) => inR(...toLL((tx + 0.5) * CHUNK, (tz + 0.5) * CHUNK).reverse());
+    featIn = c => inR(...toLL((c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2).reverse()); // 경계 청크에 북한, 일본 건물이 끼지 않게
+    const [w, s, e, n] = cfg.region.bbox, [x0, z1] = toXZ(s, w), [x1, z0] = toXZ(n, e);
+    tileKeys = allTiles.filter(k => { const [gx, gz] = k.split('_').map(Number), T = CHUNK * 32; return (gx + 1) * T > x0 && gx * T < x1 && (gz + 1) * T > z0 && gz * T < z1; });
+  } else {
+    // 예전 상자 방식: 청크 네 모서리가 모두 상자(합집합) 안
+    const xzBoxes = cfg.boxes.map(({ bbox: [w, s, e, n] }) => { const [x0, z1] = toXZ(s, w), [x1, z0] = toXZ(n, e); return { x0, z0, x1, z1 }; });
+    const covered = (x, z) => xzBoxes.some(b => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1);
+    inRange = (tx, tz) => covered(tx * CHUNK, tz * CHUNK) && covered((tx + 1) * CHUNK, tz * CHUNK) && covered(tx * CHUNK, (tz + 1) * CHUNK) && covered((tx + 1) * CHUNK, (tz + 1) * CHUNK);
+    const gset = new Set();
+    for (const b of xzBoxes) for (let gx = Math.floor(b.x0 / CHUNK / 32); gx <= Math.floor(b.x1 / CHUNK / 32); gx++) for (let gz = Math.floor(b.z0 / CHUNK / 32); gz <= Math.floor(b.z1 / CHUNK / 32); gz++) gset.add(`${gx}_${gz}`);
+    tileKeys = allTiles.filter(k => gset.has(k));
   }
-  console.log(JSON.stringify({ ...T, growth: T.bytesAfter - T.bytesBefore, sec: +((Date.now() - t0) / 1000).toFixed(1) }));
+  // --min-bldgs=N: 원래 N동 이상인 청크(도시, 읍)만
+  const isTarget = (tx, tz, n) => !seoul(tx, tz) && n >= minB && inRange(tx, tz);
+  const ov = await openOverture(file);
+  const T = { tiles: 0, slots: 0, replaced: 0, added: 0, cappedSlots: 0, maxAfter: 0, before: 0, after: 0, rects: 0, matched: 0, rectish: 0, invalid: 0, feats: 0, bytesBase: 0, bytesOut: 0, bytesWorktree: 0, written: 0 };
+  for (const k of tileKeys.sort()) {
+    const rel = `public/korea/m_${k}.bin`, fp = path.join(ROOT, rel);
+    const comp = base === 'worktree' ? fs.readFileSync(fp) : gitShow(ROOT, base, rel);
+    if (!comp) continue;
+    const [gx, gz] = k.split('_').map(Number), T0 = CHUNK * 32, M = 250;
+    const [la1, lo0] = toLL(gx * T0 - M, gz * T0 - M), [la0, lo1] = toLL((gx + 1) * T0 + M, (gz + 1) * T0 + M);
+    const byChunk = new Map();
+    for (const f of await ov.read(lo0, la0, lo1, la1)) {
+      const c = prepareFeature(f); if (!c || !featIn(c)) continue;
+      const tx = Math.floor(c.cx / CHUNK), tz = Math.floor(c.cz / CHUNK);
+      if (tx >> 5 !== gx || tz >> 5 !== gz) continue;
+      const ck = `${tx},${tz}`;
+      (byChunk.get(ck) || byChunk.set(ck, []).get(ck)).push(c); T.feats++;
+    }
+    const { out, tot } = patchTile(comp, gx, gz, isTarget, (tx, tz) => byChunk.get(`${tx},${tz}`) || [], opts);
+    for (const q of ['slots', 'replaced', 'added', 'cappedSlots', 'before', 'after', 'rects', 'matched', 'rectish', 'invalid']) T[q] += tot[q];
+    T.maxAfter = Math.max(T.maxAfter, tot.maxAfter);
+    const res = out || comp, cur = fs.existsSync(fp) ? fs.readFileSync(fp) : null;
+    T.bytesBase += comp.length; T.bytesOut += res.length; T.bytesWorktree += cur ? cur.length : 0;
+    if (out) { T.tiles++; console.log(`  m_${k}: slots ${tot.slots}, capped ${tot.cappedSlots}, +${tot.added} added, ${tot.replaced} polygons, ${comp.length} -> ${out.length} B`); }
+    if (!dry && (!cur || Buffer.compare(cur, res))) { fs.writeFileSync(fp, res); T.written++; }
+  }
+  ov.close();
+  if (statsFile) fs.writeFileSync(statsFile, JSON.stringify(stats));
+  console.log(JSON.stringify({ base, minB, ...T, growthVsBase: T.bytesOut - T.bytesBase, growthVsWorktree: T.bytesOut - T.bytesWorktree, sec: +((Date.now() - t0) / 1000).toFixed(1) }));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) main().catch(e => { console.error(e); process.exit(1); });
