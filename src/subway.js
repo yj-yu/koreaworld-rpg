@@ -45,15 +45,17 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   // 실제 출구 자리(data exits, scripts/build-station-exits.mjs): 첫째는 주 출구, 나머지는 캐노피만 추가 인스턴스로
   const XE = stations.flatMap(s => (s.exits || []).slice(1).map(e => ({ s, e, x: 0, y: 0, z: 0 }))), NS = stations.length, NI = NS + XE.length;
   for (const x of XE) (x.s._xe ||= []).push(x);
-  const aIx = n => Object.assign(new THREE.BufferAttribute(Float32Array.from({ length: n }, (_, i) => i < NS ? i : XE[i - NS].s._i), 1), { isInstancedBufferAttribute: true, meshPerAttribute: 1 });
+  const aIx = n => Object.assign(new THREE.BufferAttribute(new Float32Array(n).fill(63), 1), { isInstancedBufferAttribute: true, meshPerAttribute: 1 });
   const mkI = (g, m, rs, n = NS) => Object.assign(new THREE.InstancedMesh(g, m, n), { frustumCulled: false, receiveShadow: !!rs });
   const sm = o => new THREE.MeshStandardMaterial(o), bm = o => new THREE.MeshBasicMaterial({ depthTest: false, depthWrite: false, ...o });
-  // 역명판 아틀라스: 52역까지 512x80 칸 4열, 넘으면 반 크기 8열 (전 역 300곳 이상도 2048 폭, 높이 4096 이하)
-  const FC = stations.length > 52 ? 8 : 4, FS = 4 / FC, FR = Math.max(13, Math.ceil(stations.length / FC)), [fCv, fc] = mkCv(2048, FR * 80 * FS), ff = 'px ' + MB.f;
+  // 역명판 아틀라스: 256x40 칸 8x8 (2048x320). 가까운 역(syncS 2 km)만 칸을 빌려 그리고(오래 안 쓴 칸부터 돌려씀), 마지막 칸 63은 이름 없는 판.
+  // 전 역 300여 곳을 한 장에 그리면 2048x1560(밉맵 포함 약 17 MB 영상 메모리)이라 칸 캐시로 바꿨다. 하늘에서는 글자가 안 보이므로 칸 없는 역은 빈 판
+  const FC = 8, FS = .5, FR = 8, BL = 63, [fCv, fc] = mkCv(2048, FR * 80 * FS), ff = 'px ' + MB.f, cell = new Map(), lru = [];
   const fTx = (s, x, y, sz, cl, a = 'center', w) => (fc.fillStyle = cl, fc.font = '900 ' + sz + ff, fc.textAlign = a, fc.fillText(s, x, y, w));
   fc.textBaseline = 'middle'; fc.lineWidth = 2.4;
-  stations.forEach((s, i) => {
-    fc.setTransform(FS, 0, 0, FS, (i % FC) * 512 * FS, Math.floor(i / FC) * 80 * FS);
+  const plate = (s, i, c) => {
+    fc.setTransform(FS, 0, 0, FS, (c % FC) * 512 * FS, Math.floor(c / FC) * 80 * FS);
+    if (!s) { fc.fillStyle = '#112'; fc.fillRect(0, 0, 512, 80); return; }
     const x = 0, y = 0, ls = s.lines, n = ls.length, r = n > 1 ? 17 : 20, sp = n > 2 ? 36 : 39;
     fc.fillStyle = '#112'; fc.fillRect(x, y, 512, 80);
     ls.forEach((l, k) => {
@@ -67,8 +69,15 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     fTx(s.id.replace(/-/g, ' ').toUpperCase(), t0, y + 62, 13, '#cde', 'left', mw);
     fc.fillStyle = '#013'; fc.beginPath(); fc.roundRect(x + 412, y + 17, 88, 56, 7); fc.fill(); fc.strokeStyle = '#fd0'; fc.stroke();
     fTx((i % 8) + 1, x + 439, y + 47, 34, '#fd0'); fTx('출구', x + 478, y + 36, 15, '#fff'); fTx('EXIT', x + 478, y + 56, 10, '#fd0');
-  });
-  fc.setTransform(1, 0, 0, 1, 0, 0);
+    fc.setTransform(1, 0, 0, 1, 0, 0);
+  };
+  plate(null, 0, BL);
+  // 역 s의 칸 번호 (없으면 빌려 그림). keep: 지금 필요한 역들(돌려쓰기에서 뺌)
+  const cellFor = (s, keep) => {
+    let c = cell.get(s); if (c != null) return c;
+    if (cell.size < BL) c = cell.size; else { const k = lru.findIndex(o => !keep.has(o)); if (k < 0) return BL; const o = lru.splice(k, 1)[0]; c = cell.get(o); cell.delete(o); }
+    cell.set(s, c); lru.push(s); plate(s, s._i, c); fascT.needsUpdate = true; return c;
+  };
   const fascT = cTex(fCv, 1), L = 0xff00ff, E = 0x00ff00, K = 0x161b23;
   const sV = [['common', 'attribute float aIdx;varying float vIdx;'], ['begin_vertex', 'vIdx=aIdx;'], ...SH.subV];
   const sF = [
@@ -143,7 +152,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
   }
   // 추가 출구는 플레이어 900 m 안의 것만 인스턴스 앞쪽 칸에 모아 그린다(전 역 약 1천 개, 멀리 있는 것은 그리지 않음)
   let xN = [], xP = null, SL = stations, XB = NS;
-  const upX = (x, k) => { x.k = k; _q.setFromAxisAngle(_yA, x.yw); _m4.compose(_p.set(x.x, x.y, x.z), _q, _s); canI.setMatrixAt(XB + k, _m4); glI.setMatrixAt(XB + k, _m4); _c.setStyle(x.s.primaryColor, THREE.SRGBColorSpace); canI.setColorAt(XB + k, _c); aI.array[XB + k] = x.s._i; };
+  const upX = (x, k) => { x.k = k; _q.setFromAxisAngle(_yA, x.yw); _m4.compose(_p.set(x.x, x.y, x.z), _q, _s); canI.setMatrixAt(XB + k, _m4); glI.setMatrixAt(XB + k, _m4); _c.setStyle(x.s.primaryColor, THREE.SRGBColorSpace); canI.setColorAt(XB + k, _c); aI.array[XB + k] = x.s._c ?? BL; };
   const syncX = pos => {
     if (pos) xP = { x: pos.x, z: pos.z }; if (!xP) return false;
     const nn = []; for (const x of XE) if (Mh(x.x - xP.x, x.z - xP.z) < 900) nn.push(x);
@@ -158,13 +167,15 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     _c.setStyle(st.primaryColor, THREE.SRGBColorSpace); canI.setColorAt(j, _c);
     _m4.compose(_p.set(st.totemX, st.totemY, st.totemZ), _q, _s);
     totI.setMatrixAt(j, _m4); bdgI.setMatrixAt(j, _m4); totI.setColorAt(j, _c); bdgI.setColorAt(j, _c);
-    aI.array[j] = aT.array[j] = st._i;
+    aI.array[j] = aT.array[j] = st._c ?? BL;
   };
   // 지상에서는 2 km 안 역의 출입구만 인스턴스 앞 칸에 모아 그린다(전 역 300여 곳 캐노피가 약 40만 삼각형). 하늘(원거리 형상)에서는 전부
   const syncS = pos => {
     const R2 = farS || !pos ? Infinity : 4e6, L = R2 === Infinity ? stations : stations.filter(s => (s.exitX - pos.x) ** 2 + (s.exitZ - pos.z) ** 2 < R2);
     if (L.length === SL.length && L.every((s, k) => s === SL[k])) return false;
-    SL = L; XB = L.length; for (const s of stations) s._slot = -1; L.forEach((s, j) => { s._slot = j; upInst(s); });
+    SL = L; XB = L.length; for (const s of stations) s._slot = -1;
+    const keep = new Set(R2 === Infinity ? [] : L.slice().sort((a, b) => (a.exitX - pos.x) ** 2 + (a.exitZ - pos.z) ** 2 - (b.exitX - pos.x) ** 2 - (b.exitZ - pos.z) ** 2).slice(0, BL)); for (const s of stations) s._c = keep.has(s) ? cellFor(s, keep) : cell.get(s) ?? BL;
+    L.forEach((s, j) => { s._slot = j; upInst(s); });
     totI.count = bdgI.count = XB; xN = []; canI.count = glI.count = XB; syncX(pos);
     aI.needsUpdate = aT.needsUpdate = true; for (const m of insts) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     return true;
