@@ -60,6 +60,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import threading
 import zlib
 from array import array
 from collections import OrderedDict
@@ -282,10 +283,38 @@ def _native():
     return _NATIVE or None
 
 
+class _Buffers(threading.local):
+    """Work arrays of the compiled A* (g, parent, stamps, route), one set per thread shared by every search of
+    that thread (only one runs at a time), grown to the largest graph. A search uses a new stamp per call, so the
+    contents left by another graph never count: same routes as private buffers, without about 80 KB per cell
+    graph and search."""
+
+    def __init__(self):
+        self.n, self.stamp, self.buf, self.ptr = 0, 0, None, None
+
+    def get(self, n):
+        if n > self.n or self.buf is None:
+            m = max(n, 1, 2 * self.n if self.n else 0)
+            self.buf = [np.zeros(m), np.zeros(m, np.int64), np.zeros(m, np.int32), np.zeros(m, np.int32),
+                        np.zeros(m, np.int64), np.zeros(1, np.int64)]
+            self.ptr = ([a.ctypes.data for a in self.buf[:4]], self.buf[4].ctypes.data, self.buf[5].ctypes.data)
+            self.n, self.stamp = m, 0
+        self.stamp += 1
+        if self.stamp >= 2 ** 31 - 1:
+            self.stamp = 1
+            self.buf[2][:] = 0
+            self.buf[3][:] = 0
+        return self
+
+
+_BUF = _Buffers()
+
+
 class _Search:
     """Weighted A* on a CSR graph (adjacency sorted by source): compiled when _native() is available, else the
     pure Python loop; both give the same route. f = g + sqrt(dx * dx + dz * dz) * inv, heap order (f, node), a
-    popped node is closed, an edge relaxes when g + w < g[b] (also for closed b)."""
+    popped node is closed, an edge relaxes when g + w < g[b] (also for closed b). x, z already contiguous float64
+    arrays are shared, not copied (the searches of one cell graph use the same vertex coordinates)."""
 
     def __init__(self, start, nbr, src, w, x, z):
         self.np = [np.ascontiguousarray(start, np.int64), np.ascontiguousarray(nbr, np.int64),
@@ -294,26 +323,17 @@ class _Search:
         self.n = self.np[4].shape[0]
         self.f = _native()
         self.py = None
-        self.buf = None
-        self.stamp = 0
+        self.ptr = None
 
     def run(self, s, t, inv):
         """Adjacency slots of the route s -> t (list, from s) and the number of closed nodes, or (None, closed)."""
         if self.f is not None:
-            if self.buf is None:
-                n = self.n
-                self.buf = [np.zeros(n), np.zeros(n, np.int64), np.zeros(n, np.int32), np.zeros(n, np.int32),
-                            np.zeros(max(n, 1), np.int64), np.zeros(1, np.int64)]
-                self.ptr = ([a.ctypes.data for a in self.np], [a.ctypes.data for a in self.buf[:4]],
-                            self.buf[4].ctypes.data, self.buf[5].ctypes.data)
-            self.stamp += 1
-            if self.stamp >= 2 ** 31 - 1:
-                self.stamp = 1
-                self.buf[2][:] = 0
-                self.buf[3][:] = 0
-            out, ex = self.buf[4], self.buf[5]
-            pg, pb, po, pe = self.ptr
-            m = self.f(*pg, int(s), int(t), float(inv), *pb, self.stamp, po, out.shape[0], pe)
+            if self.ptr is None:
+                self.ptr = [a.ctypes.data for a in self.np]
+            b = _BUF.get(self.n)
+            out, ex = b.buf[4], b.buf[5]
+            pb, po, pe = b.ptr
+            m = self.f(*self.ptr, int(s), int(t), float(inv), *pb, b.stamp, po, out.shape[0], pe)
             if m >= 0:
                 return out[:m].tolist(), int(ex[0])
             if m == -1:
@@ -468,7 +488,8 @@ class CellGraph:
         self.xy = xy
         self.n = nV
         self.comp = _components(nV, u, v)
-        self.search = _Search(start, b, a, ww, self.xy[:, 0], self.xy[:, 1])
+        self._x, self._z = np.ascontiguousarray(xy[:, 0]), np.ascontiguousarray(xy[:, 1])
+        self.search = _Search(start, b, a, ww, self._x, self._z)
         self.routes = _LRU(4096)
         one = em != 3
         if one.any():
@@ -478,7 +499,7 @@ class CellGraph:
             ww = np.concatenate([w[f], w[r]])
             o = np.lexsort((b, a))
             a, b, ww = a[o], b[o], ww[o]
-            self.dsearch = _Search(np.searchsorted(a, np.arange(nV + 1)), b, a, ww, self.xy[:, 0], self.xy[:, 1])
+            self.dsearch = _Search(np.searchsorted(a, np.arange(nV + 1)), b, a, ww, self._x, self._z)
             # pieces for the leg ends of vehicles: start of a one way piece = tail, end = head
             self.eu, self.ev, self.eone, self._ew, self._em = u, v, one, w, em
             self._psearch = None
@@ -543,7 +564,7 @@ class CellGraph:
             ww = np.concatenate([np.where(em & 1, w, w * WRONG_WAY_X), np.where(em & 2, w, w * WRONG_WAY_X)])
             o = np.lexsort((b, a))
             a, b, ww = a[o], b[o], ww[o]
-            self._psearch = _Search(np.searchsorted(a, np.arange(self.n + 1)), b, a, ww, self.xy[:, 0], self.xy[:, 1])
+            self._psearch = _Search(np.searchsorted(a, np.arange(self.n + 1)), b, a, ww, self._x, self._z)
         return self._psearch
 
     def route(self, s, t, drive=False, wrong_way=False):

@@ -1224,6 +1224,8 @@ export function createLandmarkManager({
   heightAt,
   hasTerrainAt = null,
   coll = null,
+  // 저사양(모바일)에서는 상세 메시 반경을 줄여 draw call과 메모리를 아낀다. 밖은 원거리 실루엣(배치 1개)
+  nearScale = null,
   zeroHitch = null,
   pbrSource = null,
   onToast = null,
@@ -1489,7 +1491,7 @@ export function createLandmarkManager({
     if (disposed || !pos) return Promise.resolve([]);
     const jobs = [];
     for (const e of entries) {
-      if (Math.hypot(e.x - pos.x, e.z - pos.z) < e.nearRadius + e.pre) jobs.push(loadNear(e));
+      if (Math.hypot(e.x - pos.x, e.z - pos.z) < e.nearRadius * nk() + e.pre) jobs.push(loadNear(e));
     }
     return Promise.all(jobs);
   }
@@ -1524,6 +1526,7 @@ export function createLandmarkManager({
     return cutaway;
   }
 
+  function nk() { return nearScale?.() || 1; }
   function update(pos, camera = null, elapsed = 0) {
     if (disposed || !pos) return;
     let frustum = null;
@@ -1537,12 +1540,12 @@ export function createLandmarkManager({
       }
     }
 
-    const px = pos.x, pz = pos.z, now = performance.now();
+    const px = pos.x, pz = pos.z, now = performance.now(), k = nk();
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
       const dx = e.x - px, dz = e.z - pz;
       const distanceSquared = dx * dx + dz * dz;
-      const isNear = distanceSquared < e.nearRadius * e.nearRadius;
+      const nr = e.nearRadius * k, isNear = distanceSquared < nr * nr;
 
       if (isNear && !e.water && !e.demSynced && heightAt) {
         if (!hasTerrainAt || hasTerrainAt(e.x, e.z)) {
@@ -1559,7 +1562,7 @@ export function createLandmarkManager({
         e.nearGroup.position.y = e.demY + Math.sin(elapsed * 1.3) * 0.06;
       }
 
-      const pre = e.nearRadius + e.pre;
+      const pre = nr + e.pre;
       const evictR = pre + e.ev;
       if (e.nearPromise && distanceSquared > evictR * evictR) {
         if (e.nearLoaded) e.evictions++;

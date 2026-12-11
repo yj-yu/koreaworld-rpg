@@ -30,8 +30,23 @@ if __package__ in (None, ""):
 CLK_TCK = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
 
 
-def proc_sample(pid: int) -> tuple[float, int, int]:
-    """(cpu seconds user+system, rss kB, peak rss kB) of a pid from /proc."""
+def children(pid: int) -> tuple[int, ...]:
+    """Child pids of a process (the server's route workers, run_server --path-workers), from /proc."""
+    out = []
+    try:
+        for t in os.listdir(f"/proc/{pid}/task"):
+            with open(f"/proc/{pid}/task/{t}/children") as f:
+                out += [int(v) for v in f.read().split()]
+    except OSError:
+        pass
+    return tuple(sorted(set(out)))
+
+
+def proc_sample(pid) -> tuple[float, int, int]:
+    """(cpu seconds user+system, rss kB, peak rss kB) of a pid from /proc; a tuple of pids: the sums."""
+    if isinstance(pid, tuple):
+        v = [proc_sample(p) for p in pid]
+        return sum(x[0] for x in v), sum(x[1] for x in v), sum(x[2] for x in v)
     with open(f"/proc/{pid}/stat") as f:
         parts = f.read().rsplit(")", 1)[1].split()
     cpu = (int(parts[11]) + int(parts[12])) / CLK_TCK
@@ -160,6 +175,8 @@ def drive(a) -> dict:
             srv_args += ["--calib", a.calib]
         if a.paths:
             srv_args += ["--paths"]
+            if a.path_workers:
+                srv_args += ["--path-workers", str(a.path_workers)]
         if a.travel != "line":
             srv_args += ["--travel", a.travel]
         if a.no_ident:
@@ -181,6 +198,9 @@ def drive(a) -> dict:
         per = [a.clients // a.procs + (1 if i < a.clients % a.procs else 0) for i in range(a.procs)]
         e0 = asyncio.run(ask(sport, {"stats": 1}, "stats"))
         pids = {"server": srv.pid, **({"relay": rel.pid} if rel else {})}
+        kids = children(srv.pid)
+        if kids:
+            pids["workers"] = kids             # route worker processes of the server (summed)
         base = {k: proc_sample(p) for k, p in pids.items()}
         t0 = time.time()
         for i, n in enumerate(per):
@@ -293,6 +313,7 @@ def main(argv=None):
                     help="world clock origin passed to the server and clients (overrides --game-hour); 0 = use --game-hour")
     ap.add_argument("--calib", choices=("none", "kosis"), default="none", help="server population calibration")
     ap.add_argument("--paths", action="store_true", help="server path block (waypoints along roads)")
+    ap.add_argument("--path-workers", type=int, default=0, help="server route worker processes (with --paths)")
     ap.add_argument("--travel", choices=("line", "table"), default="line", help="server trip durations")
     ap.add_argument("--no-ident", action="store_true", help="server without the identity block")
     ap.add_argument("--max-records", type=int, default=0, help="server records per tile cap (0: server default)")
