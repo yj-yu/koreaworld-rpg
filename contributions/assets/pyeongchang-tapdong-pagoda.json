@@ -1,0 +1,13 @@
+{
+  "id": "pyeongchang-tapdong-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Tapdong-ri, Pyeongchang (평창 탑동리 삼층석탑)",
+  "files": ["models/heroes/pyeongchang-tapdong-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.551444946674, 37.709902087219],
+  "notes": "Original Blender geometry for the standing pagoda at 330 Tapdong-gil, Jinbu-myeon. The Korea Heritage Service designation map supplies the provisional WGS84 longitude and latitude (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113200290000). The Academy of Korean Studies gives the 3.70 m overall height and documents the double pedestal, lotus seat, abrupt reduction above the first body, three soffit steps per roof, upturned eaves and three crown elements (https://encykorea.aks.ac.kr/Article/E0058839). The 1.86 m square footing, 1.21/1.08/0.97 m roof spans, tier heights, lip curvature and simplified lotus and crown relief are estimates from the KHS designation image and 2018 Gangwon/KOGL photos (https://www.heritage.go.kr/unisearch/images/tangible_cult_prop/1637931.jpg and https://www.kogl.or.kr/recommend/recommendDivView.do?division=img&recommendIdx=8664). The rendered reimport was compared against the 2018 full obliques and lotus close-up, and passed 36 soffit, 24 eave and two lotus-seat ray samples. Focused validation passed at 657,068 bytes, 11,588 triangles, one draw call and zero textures. Meters, +Y up, centered base at Y=0. Local +Z faces the review approach. Remains unplaced pending surveyed footing center, grade and face azimuth. Actual widths, exact carving profiles and weathering are uncertain. See audit/regional-landmarks/pyeongchang-tapdong-pagoda.md."
+}
