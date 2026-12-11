@@ -73,12 +73,18 @@ def lotus_petal(offset, angle):
 
 
 def roof(bottom, top, span, neck):
+    # The survey elevation shows the roof flattening toward the eave
+    # and steepening near the narrow seat above it.
     return stone("three-step-roof", [
         (bottom, span * .61, 0), (bottom + .026, span * .61, 0),
         (bottom + .026, span * .71, 0), (bottom + .052, span * .71, 0),
         (bottom + .052, span * .82, 0), (bottom + .081, span * .82, 0),
         (bottom + .095, span * .98, .048), (bottom + .128, span, .060),
-        (bottom + .154, span * .97, .060), (top, neck, 0),
+        (bottom + .154, span * .97, .060),
+        (bottom + .173, neck + (span - neck) * .73, .033),
+        (bottom + (top - bottom) * .62, neck + (span - neck) * .38, .014),
+        (bottom + (top - bottom) * .80, neck + (span - neck) * .13, .004),
+        (top, neck, 0),
     ])
 
 
@@ -142,14 +148,14 @@ def main():
     block("finial-seat", 3.58, 3.75, .60)
 
     circle = [(cos(i * pi / 12), sin(i * pi / 12)) for i in range(24)]
-    stone("inverted-bowl", [(3.74, .42, 0), (3.83, .45, 0),
-                            (3.94, .40, 0), (3.97, .30, 0)], circle)
-    stone("lotus-finial", [(3.96, .28, 0), (4.02, .49, 0),
-                           (4.16, .57, 0), (4.23, .52, 0)], circle)
-    stone("finial-ring", [(4.22, .31, 0), (4.28, .40, 0),
-                          (4.35, .38, 0), (4.40, .28, 0)], circle)
-    stone("finial-jewel", [(4.39, .23, 0), (4.45, .28, 0), (4.50, .23, 0),
-                           (4.55, .08, 0)], circle)
+    stone("inverted-bowl", [(3.74, .42, 0), (3.80, .44, 0), (3.87, .43, 0),
+                            (3.93, .39, 0), (3.97, .30, 0)], circle)
+    stone("lotus-finial", [(3.96, .28, 0), (4.00, .42, 0), (4.06, .53, 0),
+                           (4.13, .57, 0), (4.19, .57, 0), (4.23, .53, 0)], circle)
+    stone("finial-ring", [(4.22, .32, 0), (4.26, .38, 0), (4.31, .40, 0),
+                          (4.36, .36, 0), (4.40, .27, 0)], circle)
+    stone("finial-jewel", [(4.39, .23, 0), (4.43, .28, 0), (4.47, .27, 0),
+                           (4.51, .23, 0), (4.54, .16, 0), (4.55, .08, 0)], circle)
 
     bpy.ops.object.select_all(action="SELECT")
     bpy.context.view_layer.objects.active = footing
