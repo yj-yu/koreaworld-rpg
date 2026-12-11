@@ -840,6 +840,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     return p;
   };
+  let nChunks;
   let bvX = 1e9, bvZ = 1e9, bvCmt = -1, bvAv = [], bvList = [], bvH = null, bvFn = null, bvReal = null;
   const syncBv = (px, pz) => {
     if (!shell || !bvFn || !treeClearC.length) return;
@@ -1347,22 +1348,30 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     return out;
   }
   const ysW = new WeakMap();
+  const lnum = new Map(); let lnumK = -1;
   function deckHeightAt(x, z, curY = Infinity, maxS = 2.8, tx = 0, tz = 0, pad = 0) {
     let best = -Infinity;
-    const lim = curY + maxS, [x0, z0] = chunkCoords(x - 250, z - 250), [x1, z1] = chunkCoords(x + 250, z + 250);
+    const lim = curY + maxS, x0 = Mf((x - 250) / CHUNK_SIZE), z0 = Mf((z - 250) / CHUNK_SIZE), x1 = Mf((x + 250) / CHUNK_SIZE), z1 = Mf((z + 250) / CHUNK_SIZE);
     // 고가(ys) 길만 청크별로 한 번 골라 두고, 길 전체 상자 밖이면 건너뛴다(차마다 매 프레임 부르므로)
-    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) { const e = loaded.get(chunkKey(tx, tz)); if (e?.lod !== 'near' || !e.rs) continue; let L = ysW.get(e.rs);
+    // 청크 찾기는 숫자 키 표로: 문자열 키를 차마다 매 프레임 만들던 할당을 없앰
+    const lk = totCmt + loaded.size * 100003;
+    if (lk !== lnumK) { lnumK = lk; lnum.clear(); for (const e of loaded.values()) lnum.set((e.tx + 2048) * 4096 + e.tz + 2048, e); }
+    for (let tz = z0; tz <= z1; tz++) for (let tx = x0; tx <= x1; tx++) { const e = lnum.get((tx + 2048) * 4096 + tz + 2048); if (e?.lod !== 'near' || !e.rs) continue; let L = ysW.get(e.rs);
     if (!L) ysW.set(e.rs, L = e.rs.filter(s => s.ys).map(s => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (const [px, pz] of s.pts) { a = Mn(a, px); b = Mx(b, px); c = Mn(c, pz); d = Mx(d, pz); } s.bb = [a - s.w, b + s.w, c - s.w, d + s.w]; return s; }));
     for (const s of L) {
       const B = s.bb; if (x < B[0] - pad || x > B[1] + pad || z < B[2] - pad || z > B[3] + pad) continue;
       let bd = Infinity, wy = -Infinity; const Y = s.ys, r = s.w * .5 + .6 + pad, r2 = r * r;
-      eachSeg(s.pts, x, z, r, (ax, az, bx, bz, i) => {
-        const [t, , , d2, L] = segProj(x, z, ax, az, bx, bz);
-        if (d2 <= r2 && (!(tx || tz) || (tx * (bx - ax) + tz * (bz - az)) ** 2 >= .49 * L)) {
+      // eachSeg + segProj를 풀어 씀(차마다 매 프레임: 콜백 클로저와 구조 분해 할당 없이). tx, tz는 바깥 반복 변수 그대로(기존 동작 유지)
+      const Pp = s.pts;
+      for (let i = 0; i + 1 < Pp.length; i++) {
+        const pa = Pp[i], pb = Pp[i + 1], ax = pa[0], az = pa[1], bx = pb[0], bz = pb[1];
+        if (!(Mn(ax, bx) <= x + r && Mx(ax, bx) >= x - r && Mn(az, bz) <= z + r && Mx(az, bz) >= z - r)) continue;
+        const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz, t = L ? Mx(0, Mn(1, ((x - ax) * dx + (z - az) * dz) / L)) : 0, ex = x - (ax + t * dx), ez = z - (az + t * dz), d2 = ex * ex + ez * ez;
+        if (d2 <= r2 && (!(tx || tz) || (tx * dx + tz * dz) ** 2 >= .49 * L)) {
           const y = Y[i] + (Y[i + 1] - Y[i]) * t;
           if (y <= lim && (y > wy + 2.5 || wy <= y + 2.5 && d2 < bd)) { bd = d2; wy = y; }
         }
-      });
+      }
       best = pickY(best, wy, curY);
     } }
     return best;
@@ -1411,9 +1420,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     setWeatherPbr, ensurePbrTextures: () => Promise.all([pbrP, tGlbP]).then(() => pbrTexs), getPbrTextures: () => pbrTexs,
     resetPerfCounters: () => P.fill(0),
     stats() {
-      let near = 0, mid = 0; for (const e of loaded.values()) e.lod === 'near' ? near++ : mid++;
-      const zh = mkO(UI.zhK, [cmtQ.length, signQ.size, P[0], P[1], P[2], lCmt, totCmt, P[3], P[4], P[5], P[6], P[8], P[7], pDisp.length, [...loaded.values()].filter(e => e.sf).length, p95()]);
-      return mkO(UI.stK, [near, mid, loaded.size, Object.keys(manifest.chunks).length, cQ.length + tQ.length, inFl.size + tInFl.size, MAX_J, cmtQ.length, abF, poolSize, totBF, hlod ? hlod.blocks.length : 0, tLoaded.size, tDataC.size, tSet.size, zh]);
+      let near = 0, mid = 0, sf = 0; for (const e of loaded.values()) { e.lod === 'near' ? near++ : mid++; if (e.sf) sf++; }
+      const zh = mkO(UI.zhK, [cmtQ.length, signQ.size, P[0], P[1], P[2], lCmt, totCmt, P[3], P[4], P[5], P[6], P[8], P[7], pDisp.length, sf, p95()]);
+      return mkO(UI.stK, [near, mid, loaded.size, nChunks ??= Object.keys(manifest.chunks).length, cQ.length + tQ.length, inFl.size + tInFl.size, MAX_J, cmtQ.length, abF, poolSize, totBF, hlod ? hlod.blocks.length : 0, tLoaded.size, tDataC.size, tSet.size, zh]);
     },
   };
 }

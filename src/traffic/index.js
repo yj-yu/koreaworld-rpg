@@ -539,10 +539,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     rg.setIndex(im.geometry.index); rg.setAttribute('aSig', new InstancedBufferAttribute(rs, 1));
     im.rIM = makeIM(rg, trafficMat, tot, im.name + '-lo', 1); im.rIM.sigA = rs; im.rIM.count = 0; im.visible = false;
     meshList.push(im);
-    if (isBus || pal) {
-      for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal[(i * 3 + k.length) % pal.length]));
-      im.instanceColor.needsUpdate = true; im.rIM.setColorAt(0, _col.setHex(0xffffff));
-    }
+    // 색 없는 차종도 흰색 instanceColor를 둔다: 같은 재질을 쓰는 메시끼리 셰이더 조건이 달라 매 그리기마다 프로그램을 다시 고르던 것(프레임당 할당)을 막음. 흰색이라 화면은 같다.
+    for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal ? pal[(i * 3 + k.length) % pal.length] : 0xffffff));
+    im.instanceColor.needsUpdate = true; im.rIM.setColorAt(0, _col.setHex(0xffffff));
     const routePool = busCat ? SEOUL_BUS_LINES[busCat] : null, fs = FleetSpecs[model], len = isBus ? 11 : fs?.length || 4.7, wid = isBus ? 2.5 : fs?.width || 1.85;
     for (let i = 0; i < cnt; i++) {
       const r = routePool?.[i % routePool.length], motion = new Float64Array(14);
@@ -679,7 +678,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const n = g[im.name.slice(8).replace(/.+Bus/, 'bus')]; if (!n || im.hiIM) continue;
       const q = n.clone(), sa = new Float32Array(HI_N), h = makeIM(q, glbVehMat, HI_N, im.name + '-hi', 1);
       q.setAttribute('aSig', new InstancedBufferAttribute(sa, 1)); h.count = 0; h.sigA = sa;
-      if (im.instanceColor) h.setColorAt(0, _col.setHex(0xffffff));
+      h.setColorAt(0, _col.setHex(0xffffff));
       im.lo = [im.geometry, im.material]; im.hi = [q, glbVehMat]; im.hiIM = h;
     }
   }).catch(() => {});
@@ -1075,12 +1074,14 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
 
 
   // 앞을 막는 것들(다른 차, 보행자, 플레이어, 플레이어 차)을 10m 격자에 넣고, 차마다 진행 방향 부채꼴 안만 본다.
-  const OB = 10, obGrid = new Map(), obPool = [];
+  // 장애물 격자 키는 Smi(작은 정수) 범위로 접는다: i * 100003 + j는 서울 밖에서 2^30을 넘어 조회마다 숫자 상자를 만들었다.
+  // 327 km마다 같은 칸이 되지만, 쓰는 곳마다 실제 거리로 다시 거르므로 결과는 같다.
+  const OB = 10, obGrid = new Map(), obPool = [], obKey = (i, j) => ((i & 0x7fff) << 15) | (j & 0x7fff);
   let obN = 0, pursueX = 0, pursueZ = 0;
   function addOb(x, y, z, r, kind, ref, vx = 0, vz = 0) {
     const o = obPool[obN] ||= { x: 0, y: 0, z: 0, r: 0, kind: 0, ref: null, vx: 0, vz: 0 };
     obN++; o.x = x; o.y = y; o.z = z; o.r = r; o.kind = kind; o.ref = ref; o.vx = vx; o.vz = vz;
-    const k = cellKey(Mfloor(x / OB), Mfloor(z / OB));
+    const k = obKey(Mfloor(x / OB), Mfloor(z / OB));
     let a = obGrid.get(k); if (!a) obGrid.set(k, a = []); a.push(o);
   }
   // kind: 0 AI 차, 1 차도 위 보행자, 2 걷는 플레이어, 3 플레이어 차, 4 인도 위 보행자(차를 막지 않는다)
@@ -1089,7 +1090,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const cx = Mfloor((x + tx * look * 0.5) / OB), cz = Mfloor((z + tz * look * 0.5) / OB), rr = look > 14 ? 2 : 1;
     let who = -1, whoV = 0;
     for (let gx = cx - rr; gx <= cx + rr; gx++) for (let gz = cz - rr; gz <= cz + rr; gz++) {
-      const arr = obGrid.get(cellKey(gx, gz));
+      const arr = obGrid.get(obKey(gx, gz));
       if (!arr) continue;
       for (let i = 0; i < arr.length; i++) {
         const o = arr[i];
@@ -1135,7 +1136,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const boxFull = (ag, from, to) => {
     const m = ag.motion, tx = m[7], tz = m[8];
     for (let d = from; d <= to; d += OB) {
-      const arr = obGrid.get(cellKey(Mfloor((m[4] + tx * d) / OB), Mfloor((m[6] + tz * d) / OB)));
+      const arr = obGrid.get(obKey(Mfloor((m[4] + tx * d) / OB), Mfloor((m[6] + tz * d) / OB)));
       if (arr) for (const o of arr) if (o.kind === 0 && o.ref !== ag && o.ref.motion[1] < 2 && o.ref.motion[7] * tx + o.ref.motion[8] * tz > 0.7) {
         const dx = o.x - m[4], dz = o.z - m[6], al = dx * tx + dz * tz;
         if (al > from && al < to && Mabs(dx * tz - dz * tx) < 2) return true;
@@ -1158,7 +1159,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       // 택배,배달 트럭과 오토바이: 가끔 길가에 비상등 켜고 20~40초 세워 둔다(뒤차는 옆으로 비켜 간다).
       if (ag.kind !== 'taxi') { if (e.L - m[0] > 75 && hashSeed(ag.slot * 13, Mfloor(simTime / 2)) < 0.06) ag.hl = { a: null, s: m[0] + 25, t: 0 }; return sp; }
       const c0 = laneRight(e, m[0] + 26) + 2, gx = Mfloor((x + tx * 26 - tz * c0) / OB), gz = Mfloor((z + tz * 26 + tx * c0) / OB);
-      for (let i = 0; i < 9; i++) for (const o of obGrid.get(cellKey(gx + i % 3 - 1, gz + ((i / 3) | 0) - 1)) || []) {
+      for (let i = 0; i < 9; i++) for (const o of obGrid.get(obKey(gx + i % 3 - 1, gz + ((i / 3) | 0) - 1)) || []) {
         const a = o.ref, dx = o.x - x, dz = o.z - z, al = dx * tx + dz * tz, lat = dz * tx - dx * tz, cr = laneRight(e, m[0] + al);
         if (o.kind === 4 && a?.isCrowd && !a.ab && !a.st && al > 16 && al < 36 && m[0] + al < e.L - 25 && lat > cr && lat < cr + 5 && hashSeed(ag.slot, Mfloor(simTime)) < 0.4) {
           ag.hl = { a, s: m[0] + al, t: 0 }; a.wv = 3; return sp;
@@ -1182,7 +1183,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // 옆 차로가 비었을 때만 차로를 바꾼다(옆이나 바로 앞뒤에 같은 방향 차가 있으면 깜빡이만 켜고 기다린다).
   function laneFree(ag, e, lane) {
     const m = ag.motion, x = m[4], z = m[6], tx = m[7], tz = m[8], t = laneOffset(e, lane, ag.wid, m[0]) - ag.lo;
-    for (let i = 0; i < 9; i++) for (const o of obGrid.get(cellKey(Mfloor(x / OB) + i % 3 - 1, Mfloor(z / OB) + ((i / 3) | 0) - 1)) || []) {
+    for (let i = 0; i < 9; i++) for (const o of obGrid.get(obKey(Mfloor(x / OB) + i % 3 - 1, Mfloor(z / OB) + ((i / 3) | 0) - 1)) || []) {
       if (o.kind || o.ref === ag || o.ref.motion[7] * tx + o.ref.motion[8] * tz < 0.7) continue;
       const dx = o.x - x, dz = o.z - z;
       if (Mabs(dx * tx + dz * tz) < (ag.len + o.ref.len) * 0.5 + 2.5 && Mabs(dz * tx - dx * tz - t) < (ag.wid + o.ref.wid) * 0.5 + 0.2) return false;
@@ -1218,14 +1219,14 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (ag.bx >= 0) { const L = lights[ag.bx]; if (!L || Mhypot(m[4] - L[0], m[6] - L[1]) > Mmax(26, L[7] + 10)) ag.bx = -1, ag.bt = 1e9; }
     if (!ag.pursuit) {
       // 이 간선 끝의 신호, 또는 짧은 간선이라 정지선이 다음 간선에 걸린 신호
-      for (const [x, base] of [[e, 0], [rem < 60 ? ag.nx : null, e.L]]) if (x && x.el >= 0 && !inBox(x)) {
+      for (let pass = 0; pass < 2; pass++) { const x = pass ? (rem < 60 ? ag.nx : null) : e, base = pass ? e.L : 0; if (x && x.el >= 0 && !inBox(x)) {
         const d = base + x.L - stopRem(x) - m[0] - hl, sp0 = sp;
         if (!base && d < 0 && ag.bx !== x.el) { ag.bx = x.el; ag.bt = simTime + ag.slot * 1e-4; }
         // 적신호 우회전: 정지선에서 완전히 선 뒤 1.5초, 우회전할 길의 횡단보도가 보행 신호가 아니면 간다.
         const nd = nodes[e.v], n = ag.nx, rt = !base && ag.turn === 2 && n && d < 3 && (v > 0.3 ? (ag.rtW = 0) : (ag.rtW += dt) > 1.5) && !pedGo(nd[0], nd[1], -n.dz0, n.dx0);
         if (!rt) { const c = redCap(sp, d, lights[x.el], x.ea, v); sp = ag.sr && c < sp ? Mmin(sp, 7) : c; }
         if (sp === sp0 && !ag.sr && d > -1 && d < 25 && boxFull(ag, d + hl + 2, d + hl + stopRem(x) * 2 + ag.len + 4)) sp = Mmin(sp, d < 0.5 ? 0 : Msqrt(5 * d));
-      }
+      } }
       if (e.ms && !ag.sr) for (const [s, lid, ea] of e.ms) sp = redCap(sp, s - 6.2 - m[0] - hl + 2.5, lights[lid], ea, v);
     }
     if ((ag.kind === 'taxi' || ag.kind === 'truck' || ag.kind === 'delivery') && ag !== ridingAgent) sp = hail(ag, e, sp, dt);

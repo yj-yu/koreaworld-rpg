@@ -1,5 +1,5 @@
 // 모바일 터치 듀얼 조이스틱 + 상황별 액션 버튼 + 저사양 WebGL 자동 폴백
-import './mobile-touch.css';
+// 번들 밖 모듈(public/mobile): src/lazy-entry.js가 extMod('mobile')로 불러온다. CSS는 번들(src/mobile-touch.css)에 있다.
 
 const MOBILE_GPU_RE = /adreno|mali|powervr|xclipse|maleoon|apple gpu|videocore|tegra/i;
 const DEAD = 0.16, D = document, { min: Mn, max: Mx, hypot: Mh } = Math;
