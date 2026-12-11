@@ -1,0 +1,17 @@
+node_modules/
+dist/
+raw/
+public/snu/
+.env
+.env.*
+.DS_Store
+*.log
+.agents/
+.cache/
+.r2-*
+
+
+.review-baseline/
+build/
+__pycache__/
+out/

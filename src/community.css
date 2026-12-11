@@ -1,0 +1,35 @@
+#oss-btn { color: #a7f3d0 !important; }
+#oss-btn:hover { background: rgba(16, 185, 129, .22) !important; color: #ecfdf5 !important; }
+#oss-modal { position: fixed; inset: 0; background: rgba(6,10,18,.82); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; z-index: 12; padding: 12px; }
+#oss-modal.open { display: flex; }
+#oss-modal .oc { width: min(760px, 95vw); max-height: 88vh; display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; background: linear-gradient(165deg, rgba(15,23,42,.96), rgba(10,15,28,.95)); border: 1px solid rgba(148,163,184,.25); border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.65); color: #f1f5f9; }
+#oss-modal .oh { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+#oss-modal .oh h2 { margin: 0; font-size: 17px; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+#oss-modal .obadge { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 99px; background: rgba(16,185,129,.2); border: 1px solid rgba(110,231,183,.4); color: #a7f3d0; }
+#oss-modal .otabs { display: flex; gap: 6px; border-bottom: 1px solid rgba(255,255,255,.1); padding-bottom: 8px; }
+#oss-modal .otabs button, #oss-modal .obtn { all: unset; cursor: pointer; padding: 6px 13px; border-radius: 9px; font-size: 12.5px; font-weight: 700; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.13); color: #e2e8f0; transition: background .14s, border-color .14s; text-align: center; }
+#oss-modal .otabs button.on { background: rgba(37,99,235,.55); border-color: #60a5fa; color: #fff; }
+#oss-modal .obtn:hover, #oss-modal .otabs button:hover { background: rgba(59,130,246,.35); border-color: rgba(147,197,253,.55); }
+#oss-modal .obtn.pri { background: rgba(16,185,129,.38); border-color: rgba(110,231,183,.65); color: #ecfdf5; }
+#oss-modal .obtn.pri:hover { background: rgba(16,185,129,.72); }
+#oss-modal .obtn.gh { background: rgba(37,99,235,.48); border-color: rgba(147,197,253,.65); color: #fff; }
+#oss-modal .obody { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+#oss-modal .ogrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+#oss-modal label { display: flex; flex-direction: column; gap: 4px; font-size: 11.5px; font-weight: 700; color: #94a3b8; }
+#oss-modal label.full { grid-column: 1 / -1; }
+#oss-modal input[type=text], #oss-modal select { padding: 7px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: rgba(15,23,42,.85); color: #fff; font: 600 12.5px Pretendard, sans-serif; outline: none; }
+#oss-modal .ocol { display: flex; gap: 7px; align-items: center; }
+#oss-modal input[type=color] { width: 38px; height: 32px; padding: 0; border: 1px solid rgba(255,255,255,.25); border-radius: 7px; background: none; cursor: pointer; }
+#oss-modal .odets { display: flex; gap: 8px; flex-wrap: wrap; padding-top: 3px; }
+#oss-modal .odets span { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: #cbd5e1; font-weight: 600; }
+#oss-modal pre { margin: 0; padding: 10px 12px; border-radius: 10px; background: rgba(2,6,23,.88); border: 1px solid rgba(148,163,184,.2); color: #a7f3d0; font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 155px; overflow: auto; white-space: pre-wrap; }
+#oss-modal .oacts { display: flex; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
+#oss-modal .olist { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+#oss-modal .ocard { padding: 10px 12px; border-radius: 11px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.11); display: flex; flex-direction: column; gap: 4px; }
+#oss-modal .ocard b { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+#oss-modal .ocard i { width: 11px; height: 11px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.5); flex: none; }
+#oss-modal .ocard small { font-size: 11px; color: #93c5fd; }
+#oss-modal .ocard p { margin: 2px 0 4px; font-size: 11.5px; color: #cbd5e1; line-height: 1.4; }
+#oss-modal .otracks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; font-size: 11.5px; color: #cbd5e1; }
+#oss-modal .otracks div { padding: 8px 10px; border-radius: 9px; background: rgba(37,99,235,.12); border: 1px solid rgba(96,165,250,.24); line-height: 1.45; }
+@media (max-width: 720px) { #oss-modal .ogrid, #oss-modal .otracks { grid-template-columns: 1fr; } }

@@ -1,0 +1,65 @@
+name: Deploy Seoul World RPG to GitHub Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Group renamed 2026-12-10: run 48584797069 (15:47) got stuck 'waiting' on the github-pages environment and could not be
+# cancelled through the API, so it held the old 'pages' group and every newer deploy waited behind it.
+# Still one deploy at a time; a newer push replaces the waiting one.
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Build production bundle
+        env:
+          VITE_UNIV_SERVER: ${{ vars.UNIV_SERVER }}
+          VITE_ASSET_BASE_URL: ${{ vars.ASSET_BASE_URL }}
+          SPLIT_R2_ASSETS: ${{ vars.SPLIT_R2_ASSETS || (vars.ASSET_BASE_URL != '' && '1' || '0') }}
+        run: npm run build
+      - name: Restore hashed JS from recent deploys
+        uses: actions/cache/restore@v4
+        with:
+          path: .pages-keep
+          key: pages-keep-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: pages-keep-
+      - name: Keep recent lazy chunks so open tabs still load landmarks after a deploy
+        run: node scripts/pages-keep-assets.mjs .pages-keep dist/assets
+      - name: Save hashed JS for the next deploys
+        uses: actions/cache/save@v4
+        with:
+          path: .pages-keep
+          key: pages-keep-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Add .nojekyll
+        run: touch dist/.nojekyll
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

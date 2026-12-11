@@ -1,0 +1,170 @@
+// 거리 교통 주행 점검: 차는 그려진 차도 안에서만 달리고(보도,연석 침범 0에 가깝게), 서로 겹치지 않고, 오래 막히지 않는다.
+// Usage: node tests/traffic-drive.mjs
+// 실제 Near 청크 도로로 차도와 보도를 판정하는 충돌 객체를 준다(브라우저의 sidewalkAt,roadAt 대신).
+// 여러 지점(서울대입구, 광화문, 여의도, 잠실, 강남)에서 30초씩 돌리며 차체 네 모서리, 겹친 쌍, 오래 막힌 차를 센다.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import * as THREE from 'three';
+import { setTrafficMeta } from '../src/props/streetlights.js';
+import { loadTrafficPack as loadFleetTrafficPack } from '../src/fleet/models.js';
+import { createTrafficManager } from '../src/traffic/index.js';
+import { CHUNK_SIZE } from '../src/chunk-format.js';
+import { createRealChunkReader } from './helpers/real-chunks.mjs';
+import '../scripts/lib/world-static.mjs';
+import '../scripts/lib/han-river.mjs';
+globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
+
+const trafficMeta = JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8'));
+const worldStatic = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
+const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
+const fmbBytes = fs.readFileSync('public/models/traffic-pack.fmb');
+const glbBytes = fs.readFileSync('public/models/seoul-signal.glb');
+const sigBytes = fs.readFileSync('public/data/seoul-signals.bin');
+const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
+
+// 실제 Near 청크(chunk-worker 출력) 도로: 차도 = c0~c5 선까지 거리 <= w/2, 보도 = 보도 리본이 있는 도로의 차도 밖 4m 띠.
+// 지도 도로선(manifest.mapRoads, 교통 그래프의 근거)과 실제 그려진 차도는 폭,위치가 다른 곳이 많아 이것으로 잰다.
+const CELL = 20;
+let grid = new Map(), segs = [];
+const chunkOf = await createRealChunkReader();
+function loadSpot(x, z) {
+  grid = new Map(); segs = [];
+  const tx0 = Math.floor(x / CHUNK_SIZE), tz0 = Math.floor(z / CHUNK_SIZE);
+  for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+    const c = chunkOf(tx0 + dx, tz0 + dz);
+    if (c) for (const r of c.roads) if (r.c <= 5 && !r.bridge) for (let i = 1; i < r.pts.length; i++) {
+      const sg = [r.pts[i - 1][0], r.pts[i - 1][1], r.pts[i][0], r.pts[i][1], r.w * 0.5, r.sidewalkRuns?.length ? 4 : 0], pad = sg[4] + sg[5];
+      const k0 = segs.push(sg) - 1;
+      for (let gx = Math.floor((Math.min(sg[0], sg[2]) - pad) / CELL); gx <= Math.floor((Math.max(sg[0], sg[2]) + pad) / CELL); gx++)
+        for (let gz = Math.floor((Math.min(sg[1], sg[3]) - pad) / CELL); gz <= Math.floor((Math.max(sg[1], sg[3]) + pad) / CELL); gz++) {
+          const k = gx * 100003 + gz; let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(k0);
+        }
+    }
+  }
+}
+function classify(x, z) {
+  const a = grid.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL));
+  let walk = false;
+  if (a) for (const k of a) {
+    const [ax, az, bx, bz, hw, sw] = segs[k], dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    const d = Math.hypot(ax + dx * t - x, az + dz * t - z);
+    if (d <= hw) return 1;
+    if (d <= hw + sw) walk = true;
+  }
+  return walk ? 2 : 0;
+}
+const coll = {
+  hasRoad: () => true,
+  roadAt: (x, z) => (classify(x, z) ? 0 : -Infinity),
+  sidewalkAt: (x, z) => (classify(x, z) === 2 ? 0.16 : -Infinity),
+  push: () => null,
+};
+
+const origFetch = globalThis.fetch;
+globalThis.fetch = async url => {
+  const s = String(url);
+  if (s.includes('traffic-pack.fmb')) return { ok: true, arrayBuffer: async () => ab(fmbBytes) };
+  if (s.includes('seoul-signal.glb')) return { ok: true, arrayBuffer: async () => ab(glbBytes) };
+  if (s.includes('seoul-signals.bin')) return { ok: true, arrayBuffer: async () => ab(sigBytes) };
+  if (s.includes('traffic-meta.json')) return { ok: true, json: async () => trafficMeta };
+  return { ok: false, status: 404 };
+};
+
+try {
+  setTrafficMeta(trafficMeta);
+  await loadFleetTrafficPack('models/traffic-pack.fmb');
+  globalThis.__game = { env: { tod: 'noon' } };
+  const place = n => { const p = manifest.places.find(q => q.name === n); assert.ok(p, `place ${n}`); return [p.x, p.z]; };
+  // 지점별 차도 이탈 상한(%): 실제 청크 차도에 맞춘 차로 배치 전(2026-12-10)은 6.5, 19, 22, 11.7, 1.1%였다.
+  // 지도 도로선을 청크 도로선에 맞춘 뒤(scripts/snap-map-roads.mjs)는 0.3, 0.3, 3.9, 0.2, 0%다. 여의도는 지도 선 지그재그(옆 골목 선에 붙은 턱)를 snap-map-roads에서 빼서 4.9%에서 1.5% 아래로 내려왔다(2026-12-11).
+  const spots = [['서울대입구', place('서울대입구'), 1.5], ['광화문', place('광화문'), 1.5], ['여의도', place('여의도'), 1.5], ['잠실', place('잠실'), 1], ['강남역', [4377, 7606], 1],
+    // 2026-12-11 15곳 추가. 긴 차는 앞뒤 5m 연석 중 좁은 쪽에 맞춰 차로를 잡아 교통섬,굽은 길 모서리 이탈이 줄었다(고속터미널 7.8% → 1.3%).
+    // 고속터미널은 간선 20088(반포대로 교통섬 옆) 연석 측정 구간이 남아 있어 차종 수에 따라 1.0~1.7%를 오간다. 2%로 두고 원인은 따로 고친다.
+    ...(process.env.TD_MORE || '홍대입구,서울,신촌,용산,성수,건대입구,고속터미널,노량진,청량리,왕십리,노원,종로3가,신림,사당,마곡나루').split(',').filter(Boolean).map(n => [n, place(n), 1.5])];
+  const st = { pos: new THREE.Vector3(), mode: 'walk', yaw: 0, vy: 0, onGround: true };
+  const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, busLines: worldStatic.busLines });
+  await traffic.readySignals;
+  const G = traffic.graph;
+
+  // 1) 분리 차로는 한 방향만 달린다(같은 두 노드 사이에 반대 방향 분리 간선이 없어야 역주행이 없다).
+  const sepEdges = G.edges.filter(e => e.sep);
+  assert.ok(sepEdges.length >= 3000, `expected >= 3000 one-way dual-carriageway edges, got ${sepEdges.length}`);
+  const dirSet = new Set(sepEdges.map(e => e.u + '>' + e.v));
+  const wrongWay = sepEdges.filter(e => dirSet.has(e.v + '>' + e.u) && e.L > 20).length;
+  assert.ok(wrongWay <= sepEdges.length * 0.01, `dual-carriageway edges running both ways: ${wrongWay}`);
+
+  // 2) 서울 전역: 지도 도로선(교통 그래프)이 실제 청크 도로선에서 2m 넘게 벗어난 5m 표본 비율
+  const audit = execFileSync(process.execPath, ['scripts/snap-map-roads.mjs', '--check'], { encoding: 'utf8' });
+  const off2 = +audit.match(/before >2m ([\d.]+)%/)[1];
+  assert.ok(off2 <= 1, `mapRoads drift: ${off2}% of 5 m samples are > 2 m off the drawn road (run node scripts/snap-map-roads.mjs)`);
+
+  // 3) 여러 지점에서 돌려 본다.
+  const rows = [], dbg = {};
+  let boarded = 0, sirens = 0, parked = 0;
+  for (const [name, [x, z], offMax] of spots.filter(s => !process.env.TD_ONLY || s[0] === process.env.TD_ONLY)) {
+    st.pos.set(x, 0, z);
+    loadSpot(x, z);
+    traffic.onTeleport?.(st.pos);
+    let n = 0, onWalk = 0, ovl = 0, stuck = 0, samples = 0, speed = 0, sig = 0, curve = 0, brake = 0;
+    // 인도에 서 있는 시민(군중) 120명: 빈 택시가 세워 태워 가는지 본다.
+    const crowd = [];
+    for (let i = 0; crowd.length < 120 && i < 40000; i++) {
+      const cx = x + (((i * 7919) % 500) - 250), cz = z + (((i * 104729) % 497) - 248);
+      if (classify(cx, cz) === 2) crowd.push({ x: cx, y: 0, z: cz, isCrowd: true });
+    }
+    const npc = { active: [], crowd };
+    for (let k = 0; k < 900; k++) {
+      traffic.update(1 / 30, st.pos, null, npc);
+      for (const c of crowd) if (c.st && c.wt > 0) { const d = Math.hypot(c.st.x - c.x, c.st.z - c.z), s = Math.min(d, 1.4 / 30); if (d > 0.01) { c.x += (c.st.x - c.x) / d * s; c.z += (c.st.z - c.z) / d * s; } c.wt -= 1 / 30; }
+      if (traffic.agents.some(a => a.active && a.sr)) sirens++;
+      for (const a of traffic.agents) if (a.active && a.sig === 3 && a.motion[2] > 0 && !a.dpN) a.dpN = 1, parked++;
+      if (k < 150 || k % 30) continue;
+      samples++;
+      const A = traffic.agents.filter(a => a.active && a.edge && !a.edge.ys && (a.motion[4] - x) ** 2 + (a.motion[6] - z) ** 2 < 300 * 300);
+      for (const a of A) {
+        const m = a.motion, fx = m[7], fz = m[8];
+        n++; speed += m[1]; if (a.sig) sig++; if (a.cv) curve++; if (a.brk) brake++;
+        if (a.blockT > 40) stuck++;
+        let bad = 0;
+        for (const [u, v] of [[0.45, 0.5], [0.45, -0.5], [-0.45, 0.5], [-0.45, -0.5]]) {
+          const cx = m[4] + fx * a.len * u + fz * a.wid * v, cz = m[6] + fz * a.len * u - fx * a.wid * v;
+          if (classify(cx, cz) !== 1) bad++;
+        }
+        // 교차로 안(노드 20m 이내)은 모서리가 도로선 사이 빈칸에 걸릴 수 있어 세지 않는다.
+        const nearNode = m[0] < 20 || a.edge.L - m[0] < 20;
+        if (bad && !nearNode) { onWalk++; if (process.env.TD_DEBUG && (dbg[name] = (dbg[name] || 0) + 1) < +(process.env.TD_N || 6)) { const e = a.edge, row = []; for (let o = -14; o <= 14; o += 1) row.push(classify(m[4] - fz * (o - a.lo), m[6] + fx * (o - a.lo))); console.log(name, e.crA && Array.from(e.crA).map(v => v.toFixed(1)).join(','), e.clA && Array.from(e.clA).map(v => v.toFixed(1)).join(','), a.kind, e.id, Math.round(m[4]), Math.round(m[6]), Math.round(m[0]), Math.round(e.L), e.w, e.sep | 0, e.cr, e.cl, +a.lo.toFixed(2), row.join('')); } }
+        for (const o of A) {
+          if (o === a || o.slot + o.kind.length * 97 <= a.slot + a.kind.length * 97) continue;
+          const dx = o.motion[4] - m[4], dz = o.motion[6] - m[6];
+          if (Math.abs(dx * fx + dz * fz) < (a.len + o.len) * 0.5 - 0.5 && Math.abs(dx * fz - dz * fx) < (a.wid + o.wid) * 0.5 - 0.5 && Math.abs(o.motion[5] - m[5]) < 3) { ovl++; if (process.env.TD_DEBUG && (dbg['o' + name] = (dbg['o' + name] || 0) + 1) < 10) console.log('OV', k, name, a.kind + a.slot, '<' + (a._wr ? a._wr.kind + a._wr.slot : '-'), o.kind + o.slot, '<' + (o._wr ? o._wr.kind + o._wr.slot : '-'), a.edge.L | 0, a.blockT | 0, Math.round(m[4]), Math.round(m[6]), a.edge.id, o.edge.id, +a.lo.toFixed(1), +o.lo.toFixed(1), +m[1].toFixed(1), +o.motion[1].toFixed(1), a._who, o._who, (fx * o.motion[7] + fz * o.motion[8]).toFixed(2), Math.round(m[0]), Math.round(o.motion[0])); }
+        }
+      }
+    }
+    boarded += crowd.filter(c => c.ab).length;
+    const r = { name, offMax, cars: +(n / samples).toFixed(1), offRoadPct: +(100 * onWalk / Math.max(1, n)).toFixed(2), overlapPerSample: +(ovl / samples).toFixed(2), stuckPct: +(100 * stuck / Math.max(1, n)).toFixed(2), avgSpeed: +(speed / Math.max(1, n)).toFixed(1), signalling: sig, cornering: curve, braking: brake };
+    rows.push(r);
+    console.log(`[traffic-drive] ${JSON.stringify(r)}`);
+  }
+  console.log(`[traffic-drive] taxi pickups ${boarded}, frames with a siren ${sirens}, double-parked stops ${parked}`);
+  assert.ok(parked >= 1, 'no delivery vehicle double-parked with hazards');
+  assert.ok(boarded >= 1, 'no taxi stopped to pick up a waving pedestrian');
+  assert.ok(sirens > 0, 'no emergency vehicle ran with its siren on');
+  assert.ok(rows.reduce((a, r) => a + r.cornering, 0) > 100, 'no corner curves seen');
+  for (const r of rows) {
+    assert.ok(r.cars >= 5, `${r.name}: too few active cars (${r.cars})`);
+    assert.ok(r.offRoadPct <= r.offMax, `${r.name}: ${r.offRoadPct}% of cars have a corner outside the carriageway`);
+    assert.ok(r.overlapPerSample <= 1, `${r.name}: ${r.overlapPerSample} overlapping car pairs per sample`);
+    assert.ok(r.stuckPct <= 3, `${r.name}: ${r.stuckPct}% of cars blocked > 40 s`);
+    // 방향지시등(차로 변경,회전), 교차로 곡선 주행, 제동등이 실제로 쓰인다.
+    if (r.cars >= 30) assert.ok(r.signalling > 0 && r.braking > 0, `${r.name}: no turn signals / brake lights seen`);
+    assert.ok(r.avgSpeed >= 3, `${r.name}: traffic crawling at ${r.avgSpeed} m/s`);
+  }
+  traffic.dispose();
+  console.log(`[PASS] traffic-drive: mapRoads ${off2}% > 2 m off; ${sepEdges.length} one-way dual-carriageway edges, ${wrongWay} two-way conflicts; ${rows.map(r => `${r.name} ${r.offRoadPct}% off-road, ${r.overlapPerSample} overlaps, ${r.avgSpeed} m/s`).join('; ')}`);
+} finally {
+  globalThis.fetch = origFetch;
+  delete globalThis.__game;
+}

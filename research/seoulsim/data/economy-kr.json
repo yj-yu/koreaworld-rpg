@@ -1,0 +1,1284 @@
+{
+ "schema": "seoulsim.economy.v1",
+ "note": "Measured Korean statistics used by economy.mjs (measured: true, with source) and tagged modelling assumptions (measured: false). Money in won unless a unit is given.",
+ "sectors": {
+  "measured": true,
+  "source": "Statistics Korea, Census on Establishments 2023 (전국사업체조사), KOSIS DT_1K52D01 시도, 산업, 사업체구분별 사업체수, 종사자수, Seoul, all establishment types. Read 2026-12-11 in the KOSIS web viewer.",
+  "ids": [
+   "UTIL",
+   "MFG",
+   "CON",
+   "TRADE",
+   "TRANS",
+   "FOOD",
+   "ICT",
+   "FIN",
+   "RE",
+   "PRO",
+   "BIZ",
+   "PUB",
+   "EDU",
+   "HEALTH",
+   "ARTS",
+   "PERS"
+  ],
+  "names": [
+   "농림광업과 전기가스수도",
+   "제조업",
+   "건설업",
+   "도매 및 소매업",
+   "운수 및 창고업",
+   "숙박 및 음식점업",
+   "정보통신업",
+   "금융 및 보험업",
+   "부동산업",
+   "전문 과학 기술 서비스업",
+   "사업시설 관리와 사업지원",
+   "공공행정",
+   "교육 서비스업",
+   "보건업과 사회복지",
+   "예술 스포츠 여가",
+   "협회 수리 개인 서비스"
+  ],
+  "short": [
+   "기반산업",
+   "제조",
+   "건설",
+   "도소매",
+   "운수",
+   "음식숙박",
+   "정보통신",
+   "금융",
+   "부동산",
+   "전문서비스",
+   "사업지원",
+   "공공행정",
+   "교육",
+   "보건복지",
+   "여가",
+   "개인서비스"
+  ],
+  "establishments": [
+   1629,
+   67269,
+   66079,
+   332064,
+   117785,
+   138619,
+   57551,
+   24874,
+   71119,
+   80707,
+   28626,
+   1267,
+   49232,
+   32286,
+   28777,
+   79403
+  ],
+  "workers": [
+   18630,
+   241919,
+   408445,
+   950356,
+   285491,
+   462916,
+   507543,
+   293487,
+   193591,
+   628504,
+   524790,
+   157992,
+   364171,
+   486955,
+   91995,
+   183832
+  ],
+  "total": {
+   "establishments": 1177287,
+   "workers": 5800617
+  },
+  "utilParts": "UTIL = 농림어업 (112, 522) + 광업 (21, 141) + 전기가스 (755, 7368) + 수도하수폐기물 (741, 10599)"
+ },
+ "serviceSurvey": {
+  "measured": true,
+  "source": "Statistics Korea, Service Industry Survey 2024 (서비스업조사, 등록기반), KOSIS DT_3KB9001 시도/산업별 총괄, Seoul. Units: establishments, workers, then million won per year. Read 2026-12-11.",
+  "columns": [
+   "establishments",
+   "workers",
+   "sales",
+   "opex",
+   "cogs",
+   "labor",
+   "payroll",
+   "rent",
+   "other",
+   "opProfit"
+  ],
+  "rows": {
+   "retail": [
+    210679,
+    440995,
+    164279540,
+    157241460,
+    101273231,
+    11918722,
+    9673891,
+    3089654,
+    40959853,
+    7038080
+   ],
+   "wholesale": [
+    115847,
+    469074,
+    464136797,
+    446111415,
+    347649139,
+    30019290,
+    24380474,
+    3539076,
+    64903910,
+    18025382
+   ],
+   "autoSales": [
+    5304,
+    26467,
+    52553288,
+    50294584,
+    40042915,
+    1743923,
+    1399028,
+    292095,
+    8215651,
+    2258704
+   ],
+   "lodging": [
+    7571,
+    31580,
+    6157230,
+    5278873,
+    0,
+    1120390,
+    927968,
+    387202,
+    3771280,
+    878357
+   ],
+   "restaurants": [
+    130960,
+    418925,
+    46909678,
+    43580147,
+    0,
+    7409870,
+    6475403,
+    2888957,
+    33281319,
+    3329531
+   ],
+   "ict": [
+    53716,
+    463913,
+    134385044,
+    129945481,
+    0,
+    29859763,
+    24182511,
+    2257309,
+    97828409,
+    4439563
+   ],
+   "realEstate": [
+    68325,
+    188936,
+    68714068,
+    61658866,
+    0,
+    8422359,
+    7074307,
+    1178107,
+    52058400,
+    7055202
+   ],
+   "professional": [
+    76900,
+    556864,
+    147797970,
+    141668967,
+    0,
+    36299156,
+    30076937,
+    2787494,
+    102582318,
+    6129003
+   ],
+   "businessSupport": [
+    27912,
+    520190,
+    49121719,
+    47171335,
+    0,
+    20823837,
+    17942783,
+    960089,
+    25387409,
+    1950384
+   ],
+   "education": [
+    48377,
+    164678,
+    14780260,
+    12782157,
+    0,
+    3134049,
+    2632915,
+    1030835,
+    8617273,
+    1998103
+   ],
+   "health": [
+    19933,
+    281236,
+    46680557,
+    41668689,
+    0,
+    17097389,
+    14407084,
+    1749215,
+    22822085,
+    5011868
+   ],
+   "socialWelfare": [
+    12882,
+    227662,
+    10033520,
+    9957622,
+    0,
+    4869728,
+    4450191,
+    215252,
+    4872642,
+    75898
+   ],
+   "arts": [
+    30188,
+    93249,
+    16649611,
+    14648121,
+    0,
+    2418102,
+    1991568,
+    736569,
+    11493450,
+    2001490
+   ],
+   "repair": [
+    15148,
+    33988,
+    6358267,
+    6092186,
+    0,
+    1333581,
+    1123330,
+    182831,
+    4575774,
+    266081
+   ],
+   "personal": [
+    48130,
+    89526,
+    6118450,
+    5486589,
+    0,
+    1051279,
+    893820,
+    536023,
+    3899287,
+    631861
+   ]
+  },
+  "cogsNote": "The survey reports cost of goods sold only for wholesale and retail; for other industries purchases sit inside 'other'."
+ },
+ "households": {
+  "measured": true,
+  "source": "Statistics Korea, Household Income and Expenditure Survey (가계동향조사), KOSIS DT_1L9U105 가구원수별 가구당 월평균 가계수지 (전국, 1인이상, 명목), 2026 Q3, all households. National, not Seoul. Read 2026-12-11.",
+  "period": "2026-Q3",
+  "monthly": {
+   "1": {
+    "share": 0.3643,
+    "income": 3230623,
+    "wage": 2061520,
+    "transfer": 610539,
+    "consumption": 1823225,
+    "nonConsumption": 674046
+   },
+   "2": {
+    "share": 0.2953,
+    "income": 5306122,
+    "wage": 2828908,
+    "business": 1132114,
+    "transfer": 1131143,
+    "consumption": 2772679,
+    "nonConsumption": 1120843
+   },
+   "3": {
+    "share": 0.1855,
+    "income": 7519648,
+    "wage": 5028581,
+    "business": 1280097,
+    "transfer": 1004404,
+    "consumption": 4004504,
+    "nonConsumption": 1602238
+   },
+   "4": {
+    "share": 0.1289,
+    "income": 8562858,
+    "wage": 6340969,
+    "business": 1441772,
+    "transfer": 572708,
+    "consumption": 5104896,
+    "nonConsumption": 1947704
+   },
+   "5": {
+    "share": 0.0261,
+    "income": 9122998,
+    "wage": 5784790,
+    "transfer": 1100638,
+    "consumption": 5618071,
+    "nonConsumption": 1893268
+   },
+   "all": {
+    "share": 1,
+    "members": 2.16,
+    "income": 5479992,
+    "wage": 3487118,
+    "business": 975132,
+    "property": 47436,
+    "transfer": 845241,
+    "consumption": 3030151,
+    "nonConsumption": 1174099
+   }
+  },
+  "coicop": [
+   "식료품",
+   "주류담배",
+   "의류신발",
+   "주거광열",
+   "가정용품",
+   "보건",
+   "교통",
+   "정보통신",
+   "오락문화",
+   "교육",
+   "음식숙박",
+   "기타"
+  ],
+  "spendAll": [
+   471929,
+   38775,
+   112852,
+   350923,
+   127725,
+   237937,
+   357430,
+   180571,
+   177584,
+   231305,
+   489977,
+   253144
+  ],
+  "spendBySize": {
+   "1": [
+    252753,
+    33829,
+    66177,
+    322943,
+    60752,
+    152640,
+    195977,
+    117964,
+    117539,
+    41693,
+    321509,
+    139448
+   ],
+   "2": [
+    513182,
+    36989,
+    101983,
+    299800,
+    124022,
+    271643,
+    360402,
+    158224,
+    161134,
+    61317,
+    427155,
+    256828
+   ],
+   "3": [
+    614755,
+    41680,
+    157846,
+    null,
+    196156,
+    297448,
+    446381,
+    240155,
+    227353,
+    332254,
+    654089,
+    365714
+   ],
+   "4": [
+    724085,
+    51550,
+    186521,
+    412621,
+    null,
+    291093,
+    null,
+    293870,
+    277308,
+    843572,
+    822689,
+    371382
+   ],
+   "5": [
+    804023,
+    null,
+    203704,
+    448394,
+    242949,
+    null,
+    null,
+    324260,
+    null,
+    1059725,
+    742920,
+    414437
+   ]
+  },
+  "spendNote": "null cells were not captured from the viewer; economy.mjs fills them with the all-household share times the size's total consumption."
+ },
+ "householdFinance": {
+  "measured": true,
+  "source": "Statistics Korea, Survey of Household Finances and Living Conditions 2026 (가계금융복지조사, income year 2025), as reported by Financial News 2026-12-03.",
+  "meanIncomeYear": 75870000,
+  "meanWageIncomeYear": 47790000,
+  "meanNonConsumptionYear": 14340000,
+  "meanDisposableYear": 61520000,
+  "seoulAboveNational": true
+ },
+ "wages": {
+  "measured": true,
+  "source": "Korea Enterprises Federation analysis of the 2025 Establishment Labor Force Survey (사업체노동력조사), regular workers, annual pay, reported by Segye Ilbo 2026-03-23.",
+  "annual": {
+   "FIN": 93870000,
+   "UTIL": 91030000,
+   "PRO": 68730000,
+   "ICT": 63840000,
+   "FOOD": 31750000,
+   "all": 50610000
+  }
+ },
+ "policy": {
+  "measured": true,
+  "minWage": {
+   "value": 10320,
+   "year": 2026,
+   "source": "Minimum Wage Commission decision 2025-07-10 (시간급 10,320원), 209 hours a month = 2,156,880 won."
+  },
+  "baseRate": {
+   "value": 3.25,
+   "since": "2026-11-26",
+   "source": "Bank of Korea Monetary Policy Board raised the base rate from 3.00 to 3.25 percent on 2026-11-26 (Hankyung)."
+  },
+  "cpiYoY": {
+   "value": 2.7,
+   "period": "2026-11",
+   "source": "Statistics Korea, Consumer Price Index November 2026: 2.7 percent year on year, core 2.9 percent."
+  },
+  "vat": {
+   "value": 0.1,
+   "source": "Value Added Tax Act, standard rate 10 percent."
+  }
+ },
+ "rent": {
+  "measured": true,
+  "oneRoomSeoul": {
+   "value": 640000,
+   "period": "2026-06",
+   "source": "Dabang monthly report (MOLIT transactions, rooms up to 33 m2, deposit normalised to 10 million won), reported by Money Today 2026-07-28. Gangnam 1,020,000 won; ratios to the Seoul mean: Seongdong 1.34, Yongsan 1.30, Dongdaemun 1.16, Seocho 1.16, Gwangjin 1.11, Mapo 1.06, Yangcheon 1.02, Jung 1.02, Seongbuk 1.01."
+  },
+  "guRatio": {
+   "11140": 1.02,
+   "11170": 1.3,
+   "11200": 1.34,
+   "11215": 1.11,
+   "11230": 1.16,
+   "11290": 1.01,
+   "11440": 1.06,
+   "11470": 1.02,
+   "11650": 1.16,
+   "11680": 1.59
+  },
+  "shopMonthlySeoul": {
+   "value": 1580000,
+   "deposit": 33130000,
+   "areaM2": 99.1,
+   "source": "Ministry of SMEs and Startups, 2025 Commercial Lease Survey (상가건물임대차 실태조사), small business tenants, Seoul mean monthly rent 1.58 million won; national deposit 33.13 million won, area 99.1 m2 (SBS Biz 2026-05-17)."
+  },
+  "groundFloorVacancySeoul": {
+   "value": 0.046,
+   "period": "2026-Q1",
+   "source": "Korea Real Estate Board, commercial lease trends Q1 2026, Seoul ground floor vacancy 4.6 percent (Newsis 2026-04-30)."
+  },
+  "smallBizNational": {
+   "salesYear": 212000000,
+   "opProfitYear": 48000000,
+   "source": "2025 Commercial Lease Survey, 2024 results, small business tenants, national means."
+  }
+ },
+ "assumptions": {
+  "measured": false,
+  "note": "Modelling assumptions. Each is a single number so sensitivity runs can vary it.",
+  "wageSigma": 0.45,
+  "retailStorefrontShare": 0.5,
+  "clinicStorefrontShare": 0.4,
+  "wageAnnualFallback": {
+   "MFG": 52000000,
+   "CON": 48000000,
+   "TRANS": 42000000,
+   "PUB": 55000000,
+   "EDU": 45000000
+  },
+  "ageWage": {
+   "bands": [
+    20,
+    25,
+    30,
+    35,
+    40,
+    45,
+    50,
+    55,
+    60,
+    65
+   ],
+   "factor": [
+    0.62,
+    0.78,
+    0.92,
+    1.03,
+    1.12,
+    1.16,
+    1.14,
+    1.05,
+    0.86,
+    0.66
+   ]
+  },
+  "pensionMonthly": 720000,
+  "childTransferMonthly": 120000,
+  "homemakerTransferMonthly": 90000,
+  "propensityElasticity": -0.35,
+  "rateSensitivity": 0.015,
+  "workLunchShare": 0.35,
+  "homeRadiusChunks": 3,
+  "shopAttractSigma": 0.6,
+  "closureRateYear": 0.12,
+  "matchingEfficiency": 0.55,
+  "separationRateMonth": 0.018,
+  "unemploymentRate": 0.035,
+  "coicopToSector": {
+   "식료품": {
+    "TRADE": 1
+   },
+   "주류담배": {
+    "TRADE": 1
+   },
+   "의류신발": {
+    "TRADE": 1
+   },
+   "주거광열": {
+    "RE": 0.45,
+    "UTIL": 0.55
+   },
+   "가정용품": {
+    "TRADE": 0.7,
+    "PERS": 0.3
+   },
+   "보건": {
+    "HEALTH": 1
+   },
+   "교통": {
+    "TRANS": 0.6,
+    "TRADE": 0.4
+   },
+   "정보통신": {
+    "ICT": 1
+   },
+   "오락문화": {
+    "ARTS": 0.5,
+    "TRADE": 0.2,
+    "PERS": 0.3
+   },
+   "교육": {
+    "EDU": 1
+   },
+   "음식숙박": {
+    "FOOD": 1
+   },
+   "기타": {
+    "PERS": 0.4,
+    "FIN": 0.4,
+    "TRADE": 0.2
+   }
+  }
+ },
+ "national": {
+  "measured": true,
+  "note": "Seventeen provinces (시도). Jobs from the 2023 establishment census by province and industry, per capita income from the regional accounts 2022p, population and households from resident registration 2026-11. Gwangju and Jeonnam merged into 전남광주통합특별시 in 2026; the older tables still list them apart, so the two are kept apart here and the 2026-11 population of the merged row is split (estimate).",
+  "sources": {
+   "jobs": "Statistics Korea, Census on Establishments 2023, KOSIS DT_1K52D01 시도, 산업, 사업체구분별, all types, all 17 provinces. Read 2026-12-11.",
+   "income": "Statistics Korea, Regional Income 2022p, KOSIS DT_1C86 시도별 1인당 지역내총생산, 지역총소득, 개인소득, 민간소비 (thousand won). Read 2026-12-11.",
+   "population": "Ministry of the Interior and Safety, resident registration, KOSIS DT_1B040A3 and DT_1B040B3, 2026-11. Read 2026-12-11.",
+   "commuting": "Statistics Korea, 2020 Population and Housing Census, commuting between Seoul, Incheon and Gyeonggi (commuters only, thousands), as tabulated in KIRI weekly trend 2021-12-06."
+  },
+  "ids": [
+   "서울",
+   "부산",
+   "대구",
+   "인천",
+   "광주",
+   "대전",
+   "울산",
+   "세종",
+   "경기",
+   "강원",
+   "충북",
+   "충남",
+   "전북",
+   "전남",
+   "경북",
+   "경남",
+   "제주"
+  ],
+  "names": [
+   "서울특별시",
+   "부산광역시",
+   "대구광역시",
+   "인천광역시",
+   "광주광역시",
+   "대전광역시",
+   "울산광역시",
+   "세종특별자치시",
+   "경기도",
+   "강원특별자치도",
+   "충청북도",
+   "충청남도",
+   "전북특별자치도",
+   "전라남도",
+   "경상북도",
+   "경상남도",
+   "제주특별자치도"
+  ],
+  "latlon": [
+   [
+    37.5665,
+    126.978
+   ],
+   [
+    35.1427,
+    129.0597
+   ],
+   [
+    35.869,
+    128.6181
+   ],
+   [
+    37.5081,
+    126.6346
+   ],
+   [
+    35.1452,
+    126.8553
+   ],
+   [
+    36.3485,
+    127.3918
+   ],
+   [
+    35.5216,
+    129.3821
+   ],
+   [
+    36.4801,
+    127.289
+   ],
+   [
+    37.4574,
+    127.0585
+   ],
+   [
+    37.7025,
+    128.5468
+   ],
+   [
+    36.8731,
+    127.8599
+   ],
+   [
+    36.5853,
+    126.8056
+   ],
+   [
+    35.7606,
+    127.0371
+   ],
+   [
+    34.8356,
+    127.0363
+   ],
+   [
+    36.5376,
+    129.2621
+   ],
+   [
+    35.0936,
+    128.5286
+   ],
+   [
+    33.4094,
+    126.5657
+   ]
+  ],
+  "population": [
+   9267084,
+   3224242,
+   2344141,
+   3072459,
+   1386675,
+   1442945,
+   1085794,
+   390734,
+   13784340,
+   1506407,
+   1602023,
+   2140872,
+   1713970,
+   1764859,
+   2488283,
+   3187820,
+   661807
+  ],
+  "households": [
+   4520189,
+   1582214,
+   1123916,
+   1422729,
+   662330,
+   707282,
+   503005,
+   166038,
+   6199169,
+   777184,
+   809924,
+   1075066,
+   874163,
+   916947,
+   1303800,
+   1559409,
+   317903
+  ],
+  "jobs": [
+   [
+    18630,
+    241919,
+    408445,
+    950356,
+    285491,
+    462916,
+    507543,
+    293487,
+    193591,
+    628504,
+    524790,
+    157992,
+    364171,
+    486955,
+    91995,
+    183832
+   ],
+   [
+    15070,
+    205191,
+    115039,
+    240302,
+    132691,
+    158094,
+    22775,
+    50197,
+    46384,
+    59574,
+    78448,
+    51003,
+    104913,
+    190746,
+    25159,
+    59499
+   ],
+   [
+    9343,
+    164964,
+    73138,
+    155834,
+    59657,
+    97701,
+    16924,
+    32373,
+    28935,
+    36467,
+    45788,
+    35600,
+    82152,
+    132104,
+    16255,
+    41550
+   ],
+   [
+    13082,
+    246065,
+    84452,
+    174170,
+    100101,
+    114430,
+    15766,
+    23536,
+    32141,
+    43550,
+    66620,
+    45320,
+    81747,
+    150562,
+    21528,
+    45689
+   ],
+   [
+    6669,
+    82335,
+    72871,
+    91836,
+    38656,
+    59294,
+    10619,
+    21831,
+    22009,
+    29279,
+    33069,
+    23161,
+    52509,
+    93458,
+    11758,
+    29394
+   ],
+   [
+    6403,
+    66422,
+    66251,
+    97798,
+    34627,
+    65259,
+    21980,
+    19718,
+    17336,
+    61529,
+    47028,
+    28132,
+    58946,
+    78629,
+    11423,
+    28129
+   ],
+   [
+    6320,
+    171192,
+    45258,
+    54654,
+    30847,
+    47447,
+    4762,
+    12232,
+    11078,
+    20764,
+    21380,
+    16375,
+    36112,
+    46809,
+    7791,
+    18607
+   ],
+   [
+    2300,
+    23411,
+    8569,
+    14619,
+    5953,
+    13948,
+    3792,
+    2555,
+    5908,
+    10379,
+    5948,
+    24686,
+    19185,
+    13658,
+    3383,
+    5356
+   ],
+   [
+    60385,
+    1357108,
+    404510,
+    915589,
+    358514,
+    520610,
+    195454,
+    106921,
+    178916,
+    371568,
+    269662,
+    147808,
+    409918,
+    561631,
+    117950,
+    211037
+   ],
+   [
+    24716,
+    63456,
+    79694,
+    90754,
+    32009,
+    101719,
+    9435,
+    22620,
+    14548,
+    23313,
+    27940,
+    45117,
+    57143,
+    88508,
+    23806,
+    33443
+   ],
+   [
+    21972,
+    227470,
+    69468,
+    89411,
+    41687,
+    73679,
+    8073,
+    15606,
+    15374,
+    29292,
+    35610,
+    35362,
+    56083,
+    79469,
+    16137,
+    30415
+   ],
+   [
+    38504,
+    311475,
+    84539,
+    122817,
+    48047,
+    99234,
+    8720,
+    19268,
+    19875,
+    31327,
+    37116,
+    43439,
+    72581,
+    106912,
+    15801,
+    41094
+   ],
+   [
+    40818,
+    120105,
+    68448,
+    99833,
+    40099,
+    74778,
+    8535,
+    24292,
+    15553,
+    28266,
+    22595,
+    41284,
+    59913,
+    102573,
+    14752,
+    37247
+   ],
+   [
+    42877,
+    129241,
+    108835,
+    105727,
+    52183,
+    82873,
+    9594,
+    20116,
+    13503,
+    24717,
+    26727,
+    58074,
+    56309,
+    103727,
+    17257,
+    36592
+   ],
+   [
+    41078,
+    320444,
+    101001,
+    142835,
+    62288,
+    117020,
+    10390,
+    24138,
+    19947,
+    39105,
+    34209,
+    62358,
+    82638,
+    134791,
+    21795,
+    49315
+   ],
+   [
+    29913,
+    413205,
+    103502,
+    179320,
+    85204,
+    148810,
+    13633,
+    35492,
+    32666,
+    44873,
+    46599,
+    63563,
+    100994,
+    165589,
+    25298,
+    59127
+   ],
+   [
+    7458,
+    12966,
+    29094,
+    48997,
+    19321,
+    61124,
+    5774,
+    8572,
+    6823,
+    10330,
+    15066,
+    20146,
+    23301,
+    31847,
+    13281,
+    14673
+   ]
+  ],
+  "primaryJobs": [
+   663,
+   2947,
+   659,
+   925,
+   550,
+   243,
+   614,
+   489,
+   9687,
+   8887,
+   5607,
+   9168,
+   6749,
+   12187,
+   8339,
+   7032,
+   3678
+  ],
+  "perCapita": {
+   "fields": [
+    "grdp",
+    "gni",
+    "personalIncome",
+    "privateConsumption"
+   ],
+   "unit": "thousand won per year",
+   "year": "2022p",
+   "national": [
+    41948,
+    42563,
+    23388,
+    20078
+   ],
+   "rows": [
+    [
+     51612,
+     57236,
+     26112,
+     24455
+    ],
+    [
+     31611,
+     32293,
+     22577,
+     20637
+    ],
+    [
+     26736,
+     31056,
+     22368,
+     19903
+    ],
+    [
+     35295,
+     37442,
+     22406,
+     18706
+    ],
+    [
+     30900,
+     34844,
+     23669,
+     20361
+    ],
+    [
+     33682,
+     35848,
+     24220,
+     21065
+    ],
+    [
+     77511,
+     60971,
+     26066,
+     21097
+    ],
+    [
+     37875,
+     41372,
+     23215,
+     18571
+    ],
+    [
+     39969,
+     43635,
+     23136,
+     19307
+    ],
+    [
+     34426,
+     33198,
+     22395,
+     18457
+    ],
+    [
+     48616,
+     40673,
+     22533,
+     17536
+    ],
+    [
+     58937,
+     48015,
+     22481,
+     17878
+    ],
+    [
+     32464,
+     34299,
+     22262,
+     17614
+    ],
+    [
+     51422,
+     34098,
+     22298,
+     17919
+    ],
+    [
+     43886,
+     38391,
+     21981,
+     17841
+    ],
+    [
+     36501,
+     35540,
+     21887,
+     18766
+    ],
+    [
+     31150,
+     33525,
+     21508,
+     19125
+    ]
+   ]
+  },
+  "commuteMeasured": [
+   [
+    "경기",
+    "서울",
+    1142
+   ],
+   [
+    "인천",
+    "서울",
+    148
+   ],
+   [
+    "서울",
+    "경기",
+    474
+   ],
+   [
+    "서울",
+    "인천",
+    58
+   ],
+   [
+    "경기",
+    "인천",
+    112
+   ],
+   [
+    "인천",
+    "경기",
+    167
+   ]
+  ],
+  "estimates": {
+   "measured": false,
+   "gwangjuPopShare": 0.44,
+   "primaryWageAnnual": 32000000,
+   "gravityDistanceExp": 2,
+   "tradeDistanceExp": 1.2,
+   "tradeOwnShare": 0.55,
+   "note": "Gwangju population share of the merged row, primary sector wage, gravity exponents and own region trade share are assumptions. Commuting outside the capital region is a gravity estimate fitted on the six measured capital region flows. Shop counts outside Seoul are scaled from Seoul shops per worker."
+  }
+ }
+}

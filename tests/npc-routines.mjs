@@ -1,0 +1,234 @@
+// 시민 하루 일과(routines.json), 활동별 대사 풀, 브라우저 내장 AI(tier3) 연결 회귀 검사.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import {
+  setNpcTemplates, planAt, computeSpawnWeight, NemotronBridge, evaluateHonorificCompliance, fmtTpl, stepTrack,
+} from '../src/npc/core.js';
+
+const J = p => JSON.parse(fs.readFileSync(p, 'utf8'));
+const T = J('public/data/npc/templates.json'), C = J('public/data/npc/seoul-citizens.json').citizens;
+const R = J('public/data/npc/routines.json');
+setNpcTemplates(T);
+
+// 1. 굽기 결과가 결정적이고 저장본과 같다.
+const before = fs.readFileSync('public/data/npc/routines.json', 'utf8');
+execFileSync(process.execPath, ['scripts/bake-npc-routines.mjs'], { stdio: 'ignore' });
+assert.equal(fs.readFileSync('public/data/npc/routines.json', 'utf8'), before, 'routines.json must match scripts/bake-npc-routines.mjs output');
+
+// 2. 모든 시민의 계획이 0~24시를 빈틈없이 덮고, 활동마다 라벨과 일상 동작 표가 있다.
+assert.equal(Object.keys(R.plans).length, C.length);
+const acts = new Set();
+for (const c of C) {
+  const p = R.plans[c.uuid]; assert.ok(p?.length, c.uuid);
+  assert.equal(p[0][0], 0); assert.equal(p.at(-1)[1], 24);
+  for (let i = 0; i < p.length; i++) {
+    const [s, e, act, an] = p[i];
+    assert.ok(e > s, `${c.uuid} row ${i}`); if (i) assert.equal(s, p[i - 1][1]);
+    assert.ok(c.anchors[an], `${c.uuid} anchor ${an}`); acts.add(act);
+  }
+}
+for (const a of acts) { assert.ok(T.ui.ak[a], `ui.ak label for ${a}`); assert.ok(T.ib[a] || a === 'social_chat', `ib row for ${a}`); }
+assert.ok(acts.size >= 8, 'routines should mix at least 8 activities');
+
+// 3. 계획이 스폰 앵커와 활동을 정한다 (비 오면 계획 대신 대피).
+const c0 = { ...C.find(c => R.plans[c.uuid].some(r => r[2] === 'work_focus')), plan: null };
+c0.plan = R.plans[c0.uuid];
+const wr = c0.plan.find(r => r[2] === 'work_focus'), h = (wr[0] + wr[1]) / 2;
+assert.equal(planAt(c0, h)[2], 'work_focus');
+const sw = computeSpawnWeight(c0, { todHour: h, weather: 'clear' });
+assert.equal(sw.activity, 'work_focus'); assert.equal(sw.anchorKey, 'work');
+assert.equal(computeSpawnWeight(c0, { todHour: h, weather: 'rain' }).activity, null);
+
+// 4. 활동별 대사: 모든 줄이 말투 규칙을 지키고, 활동에 맞는 풀에서 나온다.
+const fill = ['종로구', '사무 보조원', '광화문역', '한강 산책', '성수동 팝업', '저녁', '경복궁', '가회동', '길 좀 알려주세요'];
+for (const [lv, cells] of Object.entries(T.t0)) {
+  assert.ok(cells.length >= 18, `t0.${lv} situations`);
+  cells.forEach((cell, i) => cell.forEach(l => assert.ok(evaluateHonorificCompliance(fmtTpl(l, fill), lv).compliant, `${lv}[${i}] ${l}`)));
+}
+const bridge = new NemotronBridge({ tier: 'tier0' });
+const ir = { age: 35, relation: 'stranger', familiarity: .15 };
+const dog = await bridge.generateDialogue({ npc: c0, interlocutor: ir, worldCtx: { activity: 'dog_walk', todHour: 19 }, memories: [], userUtterance: '안녕하세요', rng: () => .1 });
+assert.ok(T.t0.L1[T.ab.dog_walk].some(l => dog.reply.startsWith(fmtTpl(l, []).slice(0, 6))), dog.reply);
+
+const met = await bridge.generateDialogue({ npc: c0, interlocutor: ir, worldCtx: { met: true, lt: '길 좀 알려주세요' }, memories: [], userUtterance: '안녕하세요', rng: () => .1 });
+assert.ok(met.reply.includes('길 좀 알려주세요'), met.reply);
+// 5. tier3: 브라우저 모델(fetchFn)이 준비되면 그 답을 쓰고, 실패하면 미리 써둔 대사로 돌아간다.
+const fake = async (_u, init) => {
+  const b = JSON.parse(init.body); assert.equal(b.messages[0].role, 'system'); assert.ok(/오늘 일과: 08:30 일과/.test(b.messages[0].content) && /대화 상대: 종로구에 사는/.test(b.messages[0].content), 'plan-aware prompt'); assert.ok(b.messages[1].content.includes('길 좀'));
+  return { ok: true, json: async () => ({ choices: [{ message: { content: '저쪽 골목으로 쭉 가시면 돼요.' } }] }) };
+};
+const ok = await new NemotronBridge({ tier: 'tier3', fetchFn: fake }).generateDialogue({ npc: c0, interlocutor: ir, worldCtx: { plan: '08:30 일과,업무 중(혜화동)', who: '종로구에 사는 51세 사무 보조원 고선미 씨' }, memories: [], userUtterance: '길 좀 알려주세요' });
+assert.equal(ok.tierUsed, 'tier3'); assert.equal(ok.reply, '저쪽 골목으로 쭉 가시면 돼요.'); assert.equal(ok.model, T.cfg.tier3[1]);
+const down = await new NemotronBridge({ tier: 'tier3', fetchFn: async () => { throw Error('gpu'); } }).generateDialogue({ npc: c0, interlocutor: ir, worldCtx: {}, memories: [], userUtterance: '안녕' });
+assert.equal(down.tierUsed, 'tier0'); assert.equal(down.fallbackUsed, true);
+
+// 6. 브라우저 AI 모듈은 번들 밖(public/llm)에 있고, 기본 모델은 작은 모델이며, 드로어에서 고를 수 있다.
+const llm = fs.readFileSync('public/llm/npc-llm.js', 'utf8'), wk = fs.readFileSync('public/llm/npc-llm-worker.js', 'utf8');
+assert.match(llm, /export function get\(/); assert.match(wk, /device: 'webgpu'/);
+assert.equal(T.ui.dc.wm, 'onnx-community/Qwen3-0.6B-ONNX'); assert.equal(T.cfg.tier3[1], T.ui.dc.wm);
+assert.ok(T.ui.dh.includes('value=\"tier3\"') && T.ui.dh.includes('id=\"ni-lm\"'));
+assert.ok(!(fs.readFileSync('src/npc/index.js', 'utf8') + fs.readFileSync('public/npc/npc-ui.js', 'utf8')).includes('@huggingface'), 'model runtime must not be bundled');
+// 7. 시민으로 살아보기: 드로어 버튼, 문구, 시간대 표가 있다.
+assert.ok(T.ui.dh.includes('id=\"ni-live\"'));
+assert.ok(['b', 'go', 'end', 'now', 'done', 'tk', 'ok', 'late', 'ask', 'qtk', 'qdone', 'qmem', 'um', 'umem'].every(k => T.ui.lv[k]) && T.ui.lv.t.length === 4);
+assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(/);
+
+// 8. 장소별 일상 (public/npc/npc-places.js, places.json): 역 출퇴근 배율, 학교 앞 아이, 공원 어르신, 노점 상인, 벤치 앞 모임
+{
+  const PL = JSON.parse(fs.readFileSync('public/data/npc/places.json', 'utf8'));
+  assert.equal(PL.schemaVersion, 'seoulsim.npc-places.v1'); assert.ok(PL.estimated && PL.st.length >= 300 && PL.sc.length > 1000);
+  const { create } = await import('../public/npc/npc-places.js');
+  const toX = lo => (lo - 126.978) * 88200, toZ = la => -(la - 37.5665) * 111000, AR = T.ar;
+  const mk = (cnt, m) => { const a = new Float32Array(cnt * 16); m.forEach(([x, z], i) => { a.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, z, 1], i * 16); }); return { visible: true, count: cnt, instanceMatrix: { array: a } }; };
+  let day = new Date(2026, 11, 10), wxv = '';
+  const objs = { 'market-stall-awning': mk(1, [[10, 10]]), 'park-bench-lamp': mk(3, [[0, 0], [5, 0], [10, 0]]), 'bus-stops': mk(1, [[20, -20]]) }, added = [];
+  const THREE = await import('three');
+  const pl = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: n => objs[n], add: m => added.push(m), remove() {} }, ar: AR, THREE, ok: (x, z) => (x * 7 + z * 3) % 5 < 2.5, now: () => day, wx: () => wxv, pg: () => ({ '0,0': [[250, 250, .3, 40, -25], [251, 250, 1, 40, 25], [252, 250, 2, 30, 20], [253, 250, 0, 45, -30]] }) });
+  const [sl, so] = PL.st[0], sx = toX(so), sz = toZ(sl);
+  assert.ok(pl.mul(sx, sz, 8, false) > 1.5 && pl.mul(sx + 4000, sz + 4000, 8, false) >= 1 && pl.mul(sx, sz, 8, true) < 1.5, 'rush multiplier at stations on weekdays only');
+  const e = PL.sc.find(r => r[2] === 0), ex = toX(e[1]), ez = toZ(e[0]);
+  const kids = Array.from({ length: 200 }, (_, i) => pl.ar(ex, ez, 8.2, false, i * 97, 'residential')).filter(a => a === AR[5] || a === AR[6]).length;
+  assert.ok(kids > 60, 'kids near an elementary school at 8:12 on a weekday: ' + kids);
+  {
+    const pk = h => PL.sc.filter(r => !r[2]).slice(0, 40).flatMap(r => pl.ex(toX(r[1]), toZ(r[0]), h, false, false)).filter(x => x.i.startsWith('pk:'));
+    const p14 = pk(14), p15 = pk(15.3);
+    assert.ok(p14.length > 6 && !pk(10).length && !PL.sc.filter(r => !r[2]).slice(0, 40).some(r => pl.ex(toX(r[1]), toZ(r[0]), 14, false, true).some(x => x.i.startsWith('pk:'))), 'school pickup parents on weekday afternoons only: ' + p14.length);
+    assert.ok(p15.filter(x => x.a === AR[5] || x.a === AR[6]).length > p14.filter(x => x.a === AR[5] || x.a === AR[6]).length && p15.some(x => x.wv), 'more kids join parents later, some wave');
+  }
+  {
+    // 생활 장면: 점심 줄/식후 수다(평일), 심야 편의점, 시장 흥정, 주말 교회
+    const P2 = (a, i, st = 2) => [toX((a[i * st + 1] + 12676000) / 1e5), toZ((a[i * st] + 3742000) / 1e5)];
+    const sc = (arr, st, h, we, pre, rain = false) => Array.from({ length: 60 }, (_, i) => P2(arr, i * 7, st)).flatMap(([x, z]) => pl.ex(x, z, h, rain, we)).filter(x => x.i.startsWith(pre));
+    const lq = sc(PL.lu, 2, 12, false, 'lu:'), lc = sc(PL.lu, 2, 12.9, false, 'lu:');
+    assert.ok(lq.length > 10 && lc.some(x => x.wv) && !sc(PL.lu, 2, 12, true, 'lu:').length && !sc(PL.lu, 2, 15, false, 'lu:').length, 'lunch queues on weekdays only: ' + lq.length);
+    const cv = sc(PL.cv, 2, 23.5, false, 'cv:');
+    assert.ok(cv.length > 5 && cv.some(x => x.ph) && !sc(PL.cv, 2, 16, false, 'cv:').length && sc(PL.cv, 2, 1, false, 'cv:').length, 'late-night convenience store: ' + cv.length);
+    const mk = sc(PL.mk, 2, 11, false, 'mk:');
+    assert.ok(mk.length > 10 && mk.filter(x => x.ac === 'work_focus').length && mk.some(x => x.wv) && !sc(PL.mk, 2, 22, false, 'mk:').length, 'market haggling pairs: ' + mk.length);
+    const ch = sc(PL.ch, 3, 12, true, 'ch:');
+    assert.ok(ch.length > 10 && !sc(PL.ch, 3, 12, false, 'ch:').length && !sc(PL.ch, 3, 12, true, 'ch:', true).length, 'weekend church/temple visitors: ' + ch.length);
+    for (const x of [...lq, ...cv, ...mk, ...ch]) assert.ok(AR.includes(x.a) && Number.isFinite(x.x + x.z + x.y), x.i);
+  }
+  assert.ok(Array.from({ length: 200 }, (_, i) => pl.ar(ex + 9e5, ez, 8.2, false, i * 97, 'park')).some(a => a === AR[7] || a === AR[8]));
+  const xs = pl.ex(0, 0, 12, false);
+  assert.ok(xs.some(x => x.i.startsWith('vd:') && x.ac === 'work_focus') && pl.ex(0, 0, 23, false).every(x => !x.i.startsWith('vd:')), 'vendors only in business hours');
+  const [bl, bo] = PL.bk[0], bks = pl.ex(toX(bo), toZ(bl), 19, false, false).filter(x => x.i.startsWith('bk:'));
+  assert.ok(bks.length === PL.k.buskN + 1 && bks[0].wv > 0 && bks.some(x => x.ph) && !pl.ex(toX(bo), toZ(bl), 11, false, false).some(x => x.i.startsWith('bk:')) && pl.ex(toX(bo), toZ(bl), 15, false, true).some(x => x.i.startsWith('bk:')), 'Hongdae busker evenings, weekend afternoons');
+  const src9 = fs.readFileSync('src/npc/index.js', 'utf8'); assert.match(src9, /crash = \{ x: a\.x/); assert.match(src9, /a\.wv > 0 \? -3/);
+  const [nl, no] = PL.nt[0], nx = toX(no), nz = toZ(nl);
+  assert.ok(pl.mul(nx, nz, 22, false) >= 2 && pl.mul(nx, nz, 1, true) > pl.mul(nx, nz, 1, false) && pl.mul(nx, nz, 15, false) < 1.5, 'night spots busier 19-2h, weekends more');
+  assert.ok(Array.from({ length: 200 }, (_, i) => pl.ar(nx, nz, 22, false, i * 131, 'commercial')).filter(a => a === AR[2] || a === AR[3]).length > 80, 'young crowd at night spots');
+  const q8 = pl.ex(0, 0, 8, false, false).filter(x => x.i.startsWith('bq:')), q14 = pl.ex(0, 0, 14, false, false).filter(x => x.i.startsWith('bq:'));
+  assert.ok(q8.length >= 3 && q8.length > q14.length && q14.length >= 1 && q8.every(x => Math.hypot(x.x - 20, x.z + 20) < 4), 'bus stop queues longer at rush hour');
+  const HR = JSON.parse(fs.readFileSync('public/data/hanriver-parks.json', 'utf8')), hx = toX(HR[0].c[1]), hz = toZ(HR[0].c[0]);
+  const runs = Array.from({ length: 300 }, (_, i) => pl.act(hx, hz, 6.5, i * 977)).filter(Boolean).length;
+  assert.ok(runs > 60 && runs < 200 && !pl.act(hx, hz, 13, 977 * 3) && !pl.act(hx + 9e4, hz, 6.5, 0), 'Han river joggers mornings/evenings: ' + runs);
+  pl.props([{ x: 0, y: 0, z: 0, yaw: 0, hM: 1.7, activity: 'dog_walk', npc: { uuid: 'a' } }, { x: 3, y: 0, z: 0, yaw: 1, hM: 1.6, activity: 'cafe_break', npc: { uuid: 'b' } }], true);
+  const [um, dg, ms, sm, , , kt] = added; assert.ok(added.length === 7 && um.count === 2 && dg.count === 1 && um.visible && kt.count === 0 && !kt.visible, 'umbrellas in rain, dog beside walker');
+  {
+    // 운동장 축구: 평일 방과 후, 주말 낮, 비 오면 없음. 뛰는 사람은 2점 경로, 골키퍼 2명
+    const fb = (h, we, rain = false) => pl.ex(250, 250, h, rain, we).filter(x => x.i.startsWith('fb:'));
+    const f16 = fb(16, false), run = f16.filter(x => x.pts);
+    assert.ok(run.length >= 6 && run.every(x => x.ac === 'exercise_run' && x.pts.length === 4 && x.pts.every(Number.isFinite) && Math.hypot(x.pts[0] - 250, x.pts[1] - 250) < 46) && f16.filter(x => !x.pts).length % 2 === 0 && f16.some(x => !x.pts), 'school field football after class: ' + f16.length);
+    assert.ok(!fb(11, false).length && !fb(16, false, true).length, 'no football in class time or rain');
+  }
+  {
+    // 마스크는 꺼 둠(얼굴에서 떠 보임), 눈 오면 일부 우산과 운동장 눈사람
+    const crowd = Array.from({ length: 100 }, (_, i) => ({ x: i * 2, y: 0, z: 50, yaw: 0, hM: 1.6, activity: 'commute_transit', _cid: 'm' + i }));
+    pl.props(crowd, false); const m0 = ms.count; wxv = 'haze'; pl.props(crowd, false); const m1 = ms.count;
+    wxv = 'snow'; pl.props(crowd, false); const su = um.count;
+    const snow = pl.ex(250, 250, 11, false, false).filter(x => x.i.startsWith('sn:'));
+    pl.props(snow.map(x => ({ ...x, yaw: x.y, y: 0, _cid: x.i, activity: x.ac })), false);
+    assert.ok(m0 === 0 && m1 === 0 && su > 10 && su < 50 && snow.length >= 2 && sm.count >= 1, `masks ${m0}/${m1}, snow umbrellas ${su}, snowman kids ${snow.length}`);
+    wxv = ''; assert.ok(!pl.ex(250, 250, 11, false, false).some(x => x.i.startsWith('sn:')));
+  }
+  {
+    // 밤에 집으로: 주거 건물(종류 1, 2) 14m 안이면 일부가 벽 앞 자리로 걸어가 들어간다
+    const bl2 = [{ x0: 10, x1: 20, z0: 0, z1: 10, k: 1 }, { x0: -20, x1: -10, z0: 0, z1: 10, k: 3 }];
+    const pl2 = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: () => null, add() {}, remove() {} }, ar: AR, THREE, bl: () => bl2 });
+    const goers = Array.from({ length: 60 }, (_, i) => pl2.door({ x: 5, y: 0, z: 5, _cid: 'h' + i }, 22)).filter(Boolean);
+    assert.ok(goers.length > 8 && goers.length < 35 && goers.every(d => d.h && Math.abs(d.x - 9.65) < 1e-9 && d.z === 5), 'night home-goers walk to the apartment wall: ' + goers.length);
+    // 배달 기사: 저녁, 주거 건물 앞 보도에서 벽까지 뛰어 오감
+    const bl3 = Array.from({ length: 60 }, (_, i) => ({ x0: i * 30, x1: i * 30 + 12, z0: 0, z1: 12, k: 1 }));
+    const pl3 = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: () => null, add() {}, remove() {} }, ar: AR, THREE, bl: () => bl3, ok: (x, z) => z < -3 || z > 15 });
+    const dl = h => pl3.ex(60, 0, h, false, false).filter(x => x.i.startsWith('dl:'));
+    const d19 = dl(19); assert.ok(d19.length >= 1 && d19.length <= PL.k.dlMax && d19.every(x => x.pts?.length === 4 && x.ac === 'exercise_run' && (x.pts[3] < .1 || x.pts[3] > 11.9)) && !dl(15).length && !pl3.ex(60, 0, 19, true, false).some(x => x.i.startsWith('dl:')), 'delivery riders at dinner: ' + d19.length);
+    // 커피 타임(평일 오전, 큰 상업 건물 앞)과 아파트 경비원
+    const bl4 = Array.from({ length: 24 }, (_, i) => ({ x0: i * 40, x1: i * 40 + 34, z0: -40, z1: -6, top: 30, k: i & 1 ? 3 : 1 }));
+    const pl4 = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: () => null, add() {}, remove() {} }, ar: AR, THREE, bl: () => bl4, ok: (x, z) => z > -3 });
+    const sc = (h, we = false) => pl4.ex(460, 0, h, false, we);
+    const cf = sc(10.5).filter(x => x.i.startsWith('cf:')), gd = sc(10.5).filter(x => x.i.startsWith('gd:'));
+    assert.ok(cf.length >= 2 && cf.every(x => x.ac === 'cafe_break' && x.z > -3) && !sc(12.5).some(x => x.i.startsWith('cf:')) && !sc(10.5, true).some(x => x.i.startsWith('cf:')), 'weekday coffee break groups: ' + cf.length);
+    assert.ok(gd.length >= 1 && gd.length <= PL.k.gdMax && gd.every(x => x.a === AR[4]) && !sc(3).some(x => x.i.startsWith('gd:')), 'apartment guards by day: ' + gd.length);
+    assert.ok(!Array.from({ length: 60 }, (_, i) => pl2.door({ x: 5, y: 0, z: 5, _cid: 'h' + i }, 15)).some(Boolean) && !Array.from({ length: 60 }, (_, i) => pl2.door({ x: -5, y: 0, z: 5, _cid: 'h' + i }, 22)).some(Boolean), 'not by day, not into offices');
+  }
+  {
+    // 서로 비켜 걷기: 겹친 두 사람은 벌어지고, 보호자와 아이 짝은 그대로
+    const A = { x: 0, y: 0, z: 0, yaw: 0, npc: { uuid: 'p' } }, B = { x: .1, y: 0, z: 0, yaw: 0, npc: { uuid: 'q' } }, K1 = { x: 5, y: 0, z: 0, yaw: 0, npc: { uuid: 'g' } }, K2 = { x: 5.2, y: 0, z: 0, yaw: 0, npc: { uuid: 'k', guardianUuid: 'g' } };
+    for (let i = 0; i < 20; i++) pl.props([A, B, K1, K2], false);
+    assert.ok(Math.hypot(A.x - B.x, A.z - B.z) > .5 && Math.abs(K2.x - K1.x - .2) < 1e-9, 'pedestrians separate, guardian pair kept');
+  }
+  {
+    // 12월 자선냄비: 1~24일 낮, 봉사자(손짓)와 냄비, 멈춘 사람
+    const [sl, so] = PL.sa[0], sx = toX(so), sz = toZ(sl), sa = (h = 15) => pl.ex(sx, sz, h, false, false).filter(x => x.i.startsWith('sa:'));
+    const r = sa(), ring = r.find(x => x.i.endsWith(':0'));
+    assert.ok(ring && ring.wv > 0 && r.length >= 1 && !sa(23).length, 'bell ringer in December daytime');
+    pl.props(r.map(x => ({ ...x, yaw: x.y, y: 0, _cid: x.i, activity: x.ac })), false); assert.ok(kt.count === 1 && kt.visible, 'kettle prop');
+    day = new Date(2026, 11, 26); assert.ok(!sa().length, 'none after Christmas Eve'); day = new Date(2026, 11, 10);
+  }
+  pl.props([{ x: 0, y: 0, z: 0, yaw: 0, hM: 1.7, activity: 'park_leisure', npc: { uuid: 'a' } }], false); assert.ok(um.count === 0 && !dg.visible); pl.dispose();
+  const st = pl.seat({ x: 5.5, z: 0, activity: 'park_leisure' }); assert.ok(st && st.k === 'park-bench-lamp1' && !pl.seat({ x: 0, z: 0, activity: 'exercise_run' }), 'nearest bench for resting citizens');
+  assert.ok(pl.seat({ x: 5.5, z: 0, activity: 'park_leisure' }).k !== st.k, 'one citizen per bench'); pl.free(st.k);
+  assert.ok(xs.every(x => AR.includes(x.a) && Number.isFinite(x.x + x.z + x.y)) && pl.ex(0, 0, 12, true).every(x => !x.i.startsWith('cc:')), 'no park circles in rain');
+}
+
+// 9. 살아보기: 실제 주거 건물에 배정한 집, 자동 생활과 생각 말풍선 문구
+{
+  const RT = JSON.parse(fs.readFileSync('public/data/npc/routines.json', 'utf8')), LF = JSON.parse(fs.readFileSync('public/data/npc/life.json', 'utf8'));
+  const HM = JSON.parse(fs.readFileSync('data/places/npc-homes.json', 'utf8'));
+  assert.ok(HM.estimated && Object.keys(RT.homes).length >= 120, 'homes assigned');
+  for (const [u, h] of Object.entries(RT.homes)) { assert.ok(Number.isFinite(h.lat + h.lon) && /\d+층 /.test(h.label), h.label); assert.ok(HM.homes[u].moved < 1300); }
+  assert.ok(LF.ap.btn.length === 2 && LF.ap.walkR > 100 && Object.keys(LF.th).length >= 10 && LF.c.fam.length > 4);
+  for (const k of Object.keys(T.ib)) assert.ok(LF.th[k]?.length >= 3, 'thoughts for ' + k);
+  const src = fs.readFileSync('src/npc/index.js', 'utf8') + fs.readFileSync('public/npc/npc-ui.js', 'utf8');
+  assert.match(src, /npc\/npc-life\.js/); assert.match(src, /rt\.homes\?\.\[c\.uuid\]/);
+}
+
+// 10. [CIT-4] 추적 NPC 1명: 계획 행이 바뀌면 목적지 앵커를 갱신하고, 실내 행 앵커에 닿으면 들어가 사라지며,
+//    실내 행 동안 머물다가 다음 실외 행 시각에 그 앵커에서 나와 다음 앵커로 향한다. 비 오면 shelter.
+{
+  const hit = (r, i, p) => i && !p[i - 1][5] && r[5] && p[i + 1] && !p[i + 1][5] && p[i + 1][3] !== r[3];
+  const n = { ...C.find(c => R.plans[c.uuid].some(hit)) }; n.plan = R.plans[n.uuid];
+  const p = n.plan, i = p.findIndex(hit), [o, ind, nx] = [p[i - 1], p[i], p[i + 1]], A = n.anchors, mid = r => (r[0] + r[1]) / 2, t = { n }, at = A[ind[3]];
+  assert.equal(stepTrack(t, mid(o), 'clear'), 1, 'first step sets a destination'); assert.equal(t.a, A[o[3]]);
+  assert.equal(stepTrack(t, mid(o), 'clear'), 0, 'same plan row keeps the destination');
+  assert.equal(stepTrack(t, ind[0] + .01, 'clear', at.lat + .01, at.lon), 1, 'row change updates the destination'); assert.equal(t.a, at);
+  assert.equal(stepTrack(t, mid(ind), 'clear', at.lat + .002, at.lon), 0, '220 m from the indoor anchor: still walking');
+  assert.equal(stepTrack(t, mid(ind), 'clear', at.lat + .0002, at.lon), 2, 'within 45 m of the indoor anchor: goes inside'); assert.equal(t.in, 1);
+  assert.equal(stepTrack(t, ind[1] - .01, 'clear'), 0, 'stays inside until the row ends'); assert.equal(t.in, 1);
+  assert.equal(stepTrack(t, nx[0] + .01, 'clear'), 3, 'next outdoor row: comes out');
+  assert.equal(t.in, 0); assert.equal(t.ex, at, 'reappears at the anchor it entered'); assert.equal(t.a, A[nx[3]], 'then heads to the next anchor');
+  const tr = { n }; assert.equal(stepTrack(tr, mid(o), 'rain'), 1); assert.equal(tr.a, A.shelter, 'rain sends the tracked NPC to shelter');
+  const lunch = C.map(c => [c, R.plans[c.uuid].findIndex((r, j, q) => r[2] === 'lunch_local' && q[j + 1]?.[2] === 'work_focus')]).find(([, j]) => j >= 0);
+  if (lunch) {
+    const [c, j] = lunch, q = R.plans[c.uuid], tl = { n: { ...c, plan: q } };
+    stepTrack(tl, mid(q[j]), 'clear'); assert.equal(stepTrack(tl, q[j + 1][0] + .01, 'clear'), 1, 'lunch over: back to work');
+    assert.equal(tl.a, c.anchors[q[j + 1][3]]); assert.equal(tl.ind, true);
+  }
+}
+{
+  // 폰 메시지와 서랍의 대본 대화: 플레이어 말의 의도별 답 문장 (templates.json ci)
+  const CI = JSON.parse(fs.readFileSync('public/data/npc/templates.json', 'utf8')).ci, rx = CI.order.map(k => [k, RegExp(CI.re[k], 'i')]);
+  const intent = u => rx.find(([, r]) => r.test(u))?.[0];
+  for (const [u, k] of [['안녕하세요', 'hi'], ['밥 먹었어?', 'eat'], ['지금 뭐해', 'doing'], ['어디야?', 'where'], ['오늘 날씨 춥다', 'wx'], ['고마워요', 'thx'], ['잘 자', 'bye'], ['내일 만날래?', 'meet'], ['ㅋㅋㅋ', 'laugh'], ['응', 'yes'], ['회사 다녀?', 'work'], ['이건 왜 그런 걸까?', 'q']]) assert.equal(intent(u), k, u);
+  const keys = new Set(['o', 'd', 'p', 'h', 'l', 'k', 't', 'a', 'x', 'wx', 'q']);
+  for (const r of ['p', 'c']) for (const k of [...CI.order, 'any']) {
+    assert.ok(CI[r][k]?.length >= 3, `${r}.${k} needs 3+ lines`);
+    for (const l of CI[r][k]) for (const [, v] of l.matchAll(/\{(\w+)\}/g)) assert.ok(keys.has(v), `${r}.${k}: {${v}}`);
+  }
+  const ui = fs.readFileSync('public/npc/npc-ui.js', 'utf8');
+  assert.match(ui, /T\.ci/); assert.match(ui, /function vary\(/); assert.match(ui, /tierUsed === 'tier0'/, 'LLM replies are never replaced');
+  assert.match(fs.readFileSync('public/phone/phone.js', 'utf8'), /n\.lm\(!lmOn\)/, 'phone chat can opt in to the browser AI');
+}
+console.log('[PASS] npc routines, activity dialogue pools, browser AI tier3 wiring, CIT-4 tracked plan legs');

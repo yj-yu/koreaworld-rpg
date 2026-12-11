@@ -1,0 +1,130 @@
+// 번들 밖 글자 소품(public/props-ext, vite 번들 예산 밖): 옥상 광고판 글자, 아파트 동 번호
+// rooftop-props.js가 처음 쓸 때 한 번 받아 옵니다. THREE, 공용 글리프 아틀라스, line, legendMesh는 번들에서 넘겨받습니다.
+
+// 옥상 광고판(seoul-rooftop-sign, rooftop-props 슬롯 19, 위치 자체가 절차적 추정) 판면 글자: 그 건물 주변 25m 안 실제 상가 간판 상호 하나(입주 상호라는 근거 없음, 추정)
+//   판면(glb): 로컬 z = 0.5, x ±4.42, y 1.92~5.36. bs: [{ x, y, z, yaw, s }], names: [[x, z, , name], ...] (간판 메시 userData.signInfo)
+export function createRoofBillboards({ atlas, line, legendMesh }, host) {
+  let mesh = null, key = '';
+  const uv = [0, 0, 0, 0];
+  return {
+    update(bs, names) {
+      const k = bs.map(b => `${b.x | 0},${b.z | 0}`).join() + names.length, H = host();
+      if (k == key) return;
+      key = k;
+      mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
+      if (!bs.length || !names.length || !H) return;
+      const P = [], U = [], I = [], used = new Set();
+      for (const b of bs) {
+        let best = null, bd = 625;
+        for (const n of names) { const d = (n[0] - b.x) ** 2 + (n[1] - b.z) ** 2, L = n[3].length; if (d < bd && L >= 2 && L <= 9 && !used.has(n[3])) { bd = d; best = n[3]; } }
+        if (!best) continue;
+        used.add(best);
+        const s = Math.sin(b.yaw), c = Math.cos(b.yaw);
+        line(atlas, uv, P, U, I, best, b.x + s * .53 * b.s, b.z + c * .53 * b.s, s, c, 3.9 * b.s, b.y + 2.75 * b.s, 1.7 * b.s);
+      }
+      if (P.length) H.add(mesh = legendMesh(atlas, P, U, I, 'roof-billboard-legends'));
+    },
+    dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; },
+  };
+}
+
+// 아파트 동 번호(public/data/apt-dong-numbers.json, scripts/build-apt-dong-numbers.mjs, OSM 건물 이름 'N동'): 짧은 쪽 두 벽 위쪽에 크게(글자 크기,색은 추정)
+//   rebuild 때 플레이어 450 m 안 건물만, 메시 1개(공용 글리프 아틀라스)
+export function createAptNumbers({ atlas, line, legendMesh }, scene, heightAt) {
+  let D = [], mesh = null, key = '';
+  const uv = [0, 0, 0, 0];
+  fetch(new URL('data/apt-dong-numbers.json', document.baseURI)).then(r => r.json()).then(a => { D = a; }, () => {});
+  return {
+    update(px, pz) {
+      const near = D.filter(d => (d[0] - px) ** 2 + (d[1] - pz) ** 2 < 2e5), k = near.length + ',' + (near[0]?.[0] | 0);
+      if (k == key) return;
+      key = k; mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
+      const P = [], U = [], I = [];
+      for (const [cx, cz, ux, uz, a, b, h, t] of near) {
+        const th = Math.min(6, Math.max(3, b * .5)), y = heightAt(cx, cz) + h - th - 2.2;
+        for (const e of [1, -1]) line(atlas, uv, P, U, I, t, cx + ux * e * (a + .12), cz + uz * e * (a + .12), ux * e, uz * e, b * .8, y, th);
+      }
+      if (P.length) scene.add(mesh = legendMesh(atlas, P, U, I, 'apt-dong-numbers', [.16, .2, .32], 0));
+    },
+    dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; D = []; },
+  };
+}
+
+// 한강 도로교 교명판(public/data/han-river.json, 교량 이름과 상판 프로파일): 양 끝 램프 시작점 좌우 난간 밖에 화강석 판(길이 3.2 m, 높이 1.7 m), 도로 쪽 면에 이름
+//   이름,위치는 데이터 그대로, 판 모양,크기,색,정확한 자리는 일반형 추정(estimated). 철교는 뺌. 메시 2개(돌, 글자) 한 번만 만듦
+export function createBridgeNames({ atlas, line, legendMesh, THREE }, scene) {
+  let meshes = [], dead = 0;
+  const uv = [0, 0, 0, 0];
+  fetch(new URL('data/han-river.json', document.baseURI)).then(r => r.json()).then(J => {
+    if (dead) return;
+    const P = [], U = [], I = [], SP = [], SN = [], SI = [];
+    const box = (cx, y0, cz, ux, uz, hl, hw, h) => { // 길이 축 (ux, uz), 옆 축 (-uz, ux)
+      const nx = -uz, nz = ux, o = SP.length / 3, c = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+      for (const y of [y0, y0 + h]) for (const [a, b] of c) SP.push(cx + ux * a * hl + nx * b * hw, y, cz + uz * a * hl + nz * b * hw);
+      for (let k = 0; k < 8; k++) SN.push(0, 1, 0);
+      SI.push(o + 4, o + 6, o + 5, o + 4, o + 7, o + 6); // 윗면
+      for (let k = 0; k < 4; k++) { const a = o + k, b = o + (k + 1) % 4; SI.push(a, b, b + 4, a, b + 4, a + 4); }
+    };
+    J.packed.forEach((a, bi) => {
+      const name = J.bridges[bi]?.[0];
+      if (!name || /철교$/.test(name)) return;
+      const [, w, x1, z1, ux, uz] = a, sA = a[9], yA = a[10], sa = a[11], D = a[8], sb = a[12], sB = a[13], yB = a[14], nx = -uz, nz = ux;
+      for (const [s, y, dir] of [[sA + 3, yA + (D - yA) * 3 / Math.max(1, sa - sA), 1], [sB - 3, yB + (D - yB) * 3 / Math.max(1, sB - sb), -1]]) {
+        for (const sg of [1, -1]) {
+          const l = sg * (w / 2 + 1.1), cx = x1 + ux * s + nx * l, cz = z1 + uz * s + nz * l;
+          box(cx, y - .6, cz, ux, uz, 1.6, .3, 2.3);
+          box(cx, y + 1.7, cz, ux, uz, 1.7, .36, .14); // 갓돌
+          // 도로 쪽 면(법선 = 다리 가운데 쪽), 글자 오른쪽 방향 = (nz', -nx')
+          const fx = -sg * nx, fz = -sg * nz;
+          line(atlas, uv, P, U, I, name, cx + fx * .3, cz + fz * .3, fx, fz, 1.45, y + .55, .78);
+        }
+      }
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(SP, 3));
+    g.setIndex(SI); g.computeVertexNormals();
+    const stone = Object.assign(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x8d8a84, roughness: .85 })), { name: 'han-bridge-name-stones' });
+    meshes = [stone];
+    if (P.length) meshes.push(legendMesh(atlas, P, U, I, 'han-bridge-names', [.12, .12, .13], 0));
+    for (const m of meshes) scene.add(m);
+  }, () => {});
+  return { update() {}, dispose() { dead = 1; for (const m of meshes) { m.removeFromParent(); m.geometry.dispose(); } meshes = []; } };
+}
+
+// 고층 건물 꼭대기 이름(public/data/tower-names.json, scripts/build-tower-names.mjs, OSM 건물 이름): 폭 14 m 넘는 벽마다 꼭대기 바로 아래 흰 글자(밤에 은은히 빛남)
+//   이름만 데이터, 글자 크기,위치,색은 추정(estimated). 플레이어 1.6 km 안, 250 m 움직일 때마다 다시 만듦, 메시 1개
+// 고층 이름과 함께 송전탑,송전선(power-lines.js), 버스정류장 글자(bus-boards.js), 지상 철도 선로(railways.js), 서울 밖 버스정류장 자리(korea-stops.js)도 띄운다 (번들 쪽 호출 하나로 묶어 본 번들 크기를 늘리지 않는다)
+export function createTowerNames(deps, scene, heightAt) {
+  const a = towerNames(deps, scene, heightAt);
+  let pw = null, bb = null, rw = null, ks = null, dead = 0;
+  import('./power-lines.js').then(m => { if (!dead) pw = m.createPowerLines(deps, scene, heightAt); }, () => {});
+  import('./bus-boards.js').then(m => { if (!dead) bb = m.createBusBoards(deps, scene); }, () => {});
+  import('./railways.js').then(m => { if (!dead) rw = m.createRailways(deps, scene, heightAt); }, () => {});
+  import('./korea-stops.js').then(m => { if (!dead) ks = m.createKoreaStops(scene); }, () => {});
+  return { update(px, pz) { a.update(px, pz); pw?.update(px, pz); bb?.update(px, pz); rw?.update(px, pz); ks?.update(px, pz); }, dispose() { dead = 1; a.dispose(); pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); } };
+}
+function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
+  let D = [], mesh = null, key = '';
+  const uv = [0, 0, 0, 0];
+  fetch(new URL('data/tower-names.json', document.baseURI)).then(r => r.json()).then(a => { D = a; key = ''; }, () => {});
+  return {
+    update(px, pz) {
+      const k = D.length + ',' + Math.round(px / 250) + ',' + Math.round(pz / 250);
+      if (k == key) return;
+      key = k; mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
+      const P = [], U = [], I = [];
+      for (const [cx, cz, ux, uz, a, b, h, t] of D) {
+        if ((cx - px) ** 2 + (cz - pz) ** 2 > 2.56e6) continue;
+        const g = heightAt(cx, cz);
+        // 네 벽: 긴 축 끝(폭 2b), 짧은 축 끝(폭 2a)
+        for (const [nx, nz, d, hw] of [[ux, uz, a, b], [-ux, -uz, a, b], [-uz, ux, b, a], [uz, -ux, b, a]]) {
+          if (hw < 7) continue;
+          const th = Math.min(5, Math.max(2.2, hw * .18));
+          line(atlas, uv, P, U, I, t, cx + nx * (d + .15), cz + nz * (d + .15), nx, nz, hw * .8, g + h - th - 1.6, th);
+        }
+      }
+      if (P.length) scene.add(mesh = legendMesh(atlas, P, U, I, 'tower-names', [.96, .96, .94], .55));
+    },
+    dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; D = []; },
+  };
+}

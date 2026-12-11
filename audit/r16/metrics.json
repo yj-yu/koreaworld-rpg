@@ -1,0 +1,856 @@
+{
+  "consoleErrors": [],
+  "pageErrors": [],
+  "shaderErrors": [],
+  "shots": [
+    {
+      "name": "01-gwanghwamun-noon",
+      "lat": 37.5715,
+      "lon": 126.9768,
+      "heading": 0,
+      "eye": 4.2,
+      "pitch": -3,
+      "fov": 68,
+      "tod": "noon",
+      "weather": "clear",
+      "wet": 0,
+      "snow": 0,
+      "calls": 147,
+      "tris": 1621076,
+      "geometries": 145,
+      "textures": 48,
+      "groundDEM": 37.959,
+      "surfaceY": 37.959,
+      "playerGroundDeltaM": 0,
+      "nearChunks": 9,
+      "midChunks": 39,
+      "npc": {
+        "totalCitizens": 125,
+        "activeCore": 14,
+        "crowdCount": 44,
+        "visibleTotal": 58,
+        "maxGroundDeltaM": 0.24,
+        "medianGroundDeltaM": 0.24,
+        "archetypes": {
+          "kr-youth-f": 3,
+          "kr-senior-m": 9,
+          "kr-office-f": 11,
+          "kr-senior-f": 6,
+          "kr-worker": 5,
+          "kr-youth-m": 5,
+          "kr-office-m": 6,
+          "kr-child-boy": 8,
+          "kr-child-girl": 5
+        }
+      },
+      "extra": null,
+      "imageStats": {
+        "meanLumPct": 36.105,
+        "stdLumPct": 20.466,
+        "pureBlackPct": 0,
+        "pureWhitePct": 0,
+        "clipHiPct": 0
+      }
+    },
+    {
+      "name": "02-gwanghwamun-snow-r15",
+      "lat": 37.5715,
+      "lon": 126.9768,
+      "heading": 0,
+      "eye": 4.2,
+      "pitch": -3,
+      "fov": 68,
+      "tod": "noon",
+      "weather": "snow",
+      "wet": 0,
+      "snow": 1,
+      "calls": 150,
+      "tris": 1631580,
+      "geometries": 149,
+      "textures": 49,
+      "groundDEM": 37.959,
+      "surfaceY": 37.959,
+      "playerGroundDeltaM": 0,
+      "nearChunks": 9,
+      "midChunks": 39,
+      "npc": {
+        "totalCitizens": 125,
+        "activeCore": 14,
+        "crowdCount": 44,
+        "visibleTotal": 58,
+        "maxGroundDeltaM": 0.24,
+        "medianGroundDeltaM": 0.24,
+        "archetypes": {
+          "kr-youth-f": 3,
+          "kr-senior-m": 9,
+          "kr-office-f": 11,
+          "kr-senior-f": 6,
+          "kr-worker": 5,
+          "kr-youth-m": 5,
+          "kr-office-m": 6,
+          "kr-child-boy": 8,
+          "kr-child-girl": 5
+        }
+      },
+      "extra": null,
+      "imageStats": {
+        "meanLumPct": 49.246,
+        "stdLumPct": 24.553,
+        "pureBlackPct": 0,
+        "pureWhitePct": 0,
+        "clipHiPct": 0
+      }
+    },
+    {
+      "name": "03-cheonggyecheon-water",
+      "lat": 37.56905,
+      "lon": 126.9788,
+      "heading": 88,
+      "eye": 5.5,
+      "pitch": -14,
+      "fov": 68,
+      "tod": "noon",
+      "weather": "clear",
+      "wet": 0,
+      "snow": 0,
+      "calls": 135,
+      "tris": 1692432,
+      "geometries": 190,
+      "textures": 50,
+      "groundDEM": 39.795,
+      "surfaceY": 39.795,
+      "playerGroundDeltaM": 0,
+      "nearChunks": 9,
+      "midChunks": 42,
+      "npc": {
+        "totalCitizens": 125,
+        "activeCore": 14,
+        "crowdCount": 44,
+        "visibleTotal": 58,
+        "maxGroundDeltaM": 0.24,
+        "medianGroundDeltaM": 0.235,
+        "archetypes": {
+          "kr-senior-f": 7,
+          "kr-senior-m": 3,
+          "kr-youth-f": 6,
+          "kr-office-f": 8,
+          "kr-youth-m": 4,
+          "kr-worker": 10,
+          "kr-office-m": 4,
+          "kr-child-boy": 10,
+          "kr-child-girl": 6
+        }
+      },
+      "extra": {
+        "hanRiverKeys": [
+          "group",
+          "bridgeCount",
+          "litBridgeCount",
+          "lightMesh",
+          "fountainMesh",
+          "deckHeightAt",
+          "dispose",
+          "update"
+        ],
+        "animatedWaterUniforms": []
+      },
+      "imageStats": {
+        "meanLumPct": 17.807,
+        "stdLumPct": 19.064,
+        "pureBlackPct": 0,
+        "pureWhitePct": 0,
+        "clipHiPct": 0
+      }
+    },
+    {
+      "name": "04-gangnam-night-rain-crowd",
+      "lat": 37.4988,
+      "lon": 127.0308,
+      "heading": 68,
+      "eye": 2.8,
+      "pitch": -5,
+      "fov": 68,
+      "tod": "night",
+      "weather": "rain",
+      "wet": 1,
+      "snow": 0,
+      "calls": 137,
+      "tris": 1821882,
+      "geometries": 156,
+      "textures": 49,
+      "groundDEM": 36.589,
+      "surfaceY": 36.589,
+      "playerGroundDeltaM": 0,
+      "nearChunks": 9,
+      "midChunks": 37,
+      "npc": {
+        "totalCitizens": 125,
+        "activeCore": 14,
+        "crowdCount": 44,
+        "visibleTotal": 58,
+        "maxGroundDeltaM": 0,
+        "medianGroundDeltaM": 0,
+        "archetypes": {
+          "kr-office-m": 12,
+          "kr-senior-f": 10,
+          "kr-office-f": 9,
+          "kr-senior-m": 5,
+          "kr-youth-m": 8,
+          "kr-worker": 7,
+          "kr-youth-f": 7
+        }
+      },
+      "extra": null,
+      "imageStats": {
+        "meanLumPct": 3.205,
+        "stdLumPct": 6.469,
+        "pureBlackPct": 0.256,
+        "pureWhitePct": 0,
+        "clipHiPct": 0
+      }
+    },
+    {
+      "name": "05-gangnam-crowd-day",
+      "lat": 37.498763,
+      "lon": 127.030932,
+      "heading": 44.2,
+      "eye": 2,
+      "pitch": -5,
+      "fov": 60,
+      "tod": "noon",
+      "weather": "clear",
+      "wet": 0,
+      "snow": 0,
+      "calls": 137,
+      "tris": 1797568,
+      "geometries": 162,
+      "textures": 49,
+      "groundDEM": 36.706,
+      "surfaceY": 36.706,
+      "playerGroundDeltaM": 0,
+      "nearChunks": 9,
+      "midChunks": 37,
+      "npc": {
+        "totalCitizens": 125,
+        "activeCore": 14,
+        "crowdCount": 44,
+        "visibleTotal": 58,
+        "maxGroundDeltaM": 0.24,
+        "medianGroundDeltaM": 0.225,
+        "archetypes": {
+          "kr-senior-f": 10,
+          "kr-office-m": 8,
+          "kr-youth-m": 6,
+          "kr-office-f": 11,
+          "kr-senior-m": 5,
+          "kr-worker": 3,
+          "kr-child-boy": 5,
+          "kr-child-girl": 5,
+          "kr-youth-f": 5
+        }
+      },
+      "extra": null,
+      "imageStats": {
+        "meanLumPct": 27.743,
+        "stdLumPct": 18.649,
+        "pureBlackPct": 0,
+        "pureWhitePct": 0,
+        "clipHiPct": 0
+      }
+    },
+    {
+      "name": "06-banpo-hanriver-sunset",
+      "lat": 37.5117,
+      "lon": 126.9964,
+      "heading": 325,
+      "eye": 4.8,
+      "pitch": -6,
+      "fov": 68,
+      "tod": "sunset",
+      "weather": "clear",
+      "wet": 0,
+      "snow": 0,
+      "calls": 111,
+      "tris": 1339525,
+      "geometries": 149,
+      "textures": 46,
+      "groundDEM": 4.665,
+      "surfaceY": 4.665,
+      "playerGroundDeltaM": 0,
+      "nearChunks": 9,
+      "midChunks": 41,
+      "npc": {
+        "totalCitizens": 125,
+        "activeCore": 13,
+        "crowdCount": 36,
+        "visibleTotal": 49,
+        "maxGroundDeltaM": 0,
+        "medianGroundDeltaM": 0,
+        "archetypes": {
+          "kr-senior-m": 9,
+          "kr-senior-f": 3,
+          "kr-youth-m": 6,
+          "kr-worker": 7,
+          "kr-office-m": 6,
+          "kr-office-f": 5,
+          "kr-child-boy": 5,
+          "kr-child-girl": 4,
+          "kr-youth-f": 4
+        }
+      },
+      "extra": {
+        "banpoMidDEM": 3.2,
+        "banpoUpperDeckY": 3.2,
+        "banpoUpperHoldY": 3.2,
+        "jamsuLowerHoldY": 3.2,
+        "hanriverPropsVisible": {}
+      },
+      "imageStats": {
+        "meanLumPct": 33.05,
+        "stdLumPct": 33.325,
+        "pureBlackPct": 0.001,
+        "pureWhitePct": 0.739,
+        "clipHiPct": 3.681
+      }
+    },
+    {
+      "name": "07-yeouido-park-crowd",
+      "lat": 37.526,
+      "lon": 126.9228,
+      "heading": 25,
+      "eye": 3.2,
+      "pitch": -3,
+      "fov": 68,
+      "tod": "noon",
+      "weather": "clear",
+      "wet": 0,
+      "snow": 0,
+      "calls": 123,
+      "tris": 1402006,
+      "geometries": 162,
+      "textures": 49,
+      "groundDEM": 18,
+      "surfaceY": 18,
+      "playerGroundDeltaM": 0,
+      "nearChunks": 10,
+      "midChunks": 35,
+      "npc": {
+        "totalCitizens": 125,
+        "activeCore": 14,
+        "crowdCount": 44,
+        "visibleTotal": 58,
+        "maxGroundDeltaM": 0.24,
+        "medianGroundDeltaM": 0,
+        "archetypes": {
+          "kr-youth-m": 6,
+          "kr-senior-f": 11,
+          "kr-office-m": 6,
+          "kr-office-f": 4,
+          "kr-worker": 8,
+          "kr-senior-m": 9,
+          "kr-child-boy": 5,
+          "kr-child-girl": 6,
+          "kr-youth-f": 3
+        }
+      },
+      "extra": {
+        "parkPropsVisible": {}
+      },
+      "imageStats": {
+        "meanLumPct": 27.681,
+        "stdLumPct": 23.578,
+        "pureBlackPct": 0,
+        "pureWhitePct": 0,
+        "clipHiPct": 0
+      }
+    },
+    {
+      "name": "08-bukak-skyway-viaduct",
+      "lat": 37.596945,
+      "lon": 126.97062,
+      "heading": 127.4,
+      "eye": 8.86,
+      "pitch": -6,
+      "fov": 68,
+      "tod": "noon",
+      "weather": "clear",
+      "wet": 0,
+      "snow": 0,
+      "calls": 117,
+      "tris": 3456397,
+      "geometries": 155,
+      "textures": 45,
+      "groundDEM": 190.365,
+      "surfaceY": 199.432,
+      "playerGroundDeltaM": 0,
+      "nearChunks": 8,
+      "midChunks": 43,
+      "npc": {
+        "totalCitizens": 125,
+        "activeCore": 14,
+        "crowdCount": 44,
+        "visibleTotal": 58,
+        "maxGroundDeltaM": 0.23,
+        "medianGroundDeltaM": 0,
+        "archetypes": {
+          "kr-senior-m": 5,
+          "kr-worker": 10,
+          "kr-office-f": 4,
+          "kr-youth-f": 5,
+          "kr-youth-m": 6,
+          "kr-office-m": 2,
+          "kr-senior-f": 12,
+          "kr-child-boy": 7,
+          "kr-child-girl": 7
+        }
+      },
+      "extra": {
+        "found": true,
+        "lat": 37.596945,
+        "lon": 126.97062,
+        "heading": 127.4,
+        "eye": 8.86,
+        "viaductDeckY": 196.62,
+        "terrainDEM": 190.36,
+        "clearanceM": 6.26,
+        "surfaceOnDeckY": 199.43,
+        "deckPhysicsErrM": 2.816,
+        "surfaceUnderDeckY": 190.36,
+        "underpassIsolated": true
+      },
+      "imageStats": {
+        "meanLumPct": 32.145,
+        "stdLumPct": 26.128,
+        "pureBlackPct": 0,
+        "pureWhitePct": 0,
+        "clipHiPct": 0
+      }
+    }
+  ],
+  "r16Final": {
+    "auditedAt": "2026-12-09T05:51:18Z",
+    "baseCommit": "a2764bd5",
+    "branch": "feat/search-ux-and-r16-final",
+    "consoleErrors": [],
+    "pageErrors": [],
+    "shaderErrors": [],
+    "shots": [
+      {
+        "name": "r16final-01-gwanghwamun-subway-noon",
+        "lat": 37.57138,
+        "lon": 126.97682,
+        "heading": 352,
+        "eye": 3,
+        "pitch": -2,
+        "fov": 68,
+        "tod": "noon",
+        "weather": "clear",
+        "wet": 0,
+        "snow": 0,
+        "calls": 160,
+        "tris": 1692603,
+        "geometries": 149,
+        "textures": 49,
+        "groundDEM": 38.33,
+        "surfaceY": 38.33,
+        "playerGroundDeltaM": 0,
+        "nearChunks": 9,
+        "midChunks": 38,
+        "npc": {
+          "totalCitizens": 125,
+          "activeCore": 14,
+          "crowdCount": 44,
+          "visibleTotal": 58,
+          "maxGroundDeltaM": 0.24,
+          "medianGroundDeltaM": 0.006,
+          "archetypes": {
+            "kr-youth-f": 3,
+            "kr-senior-m": 9,
+            "kr-office-f": 11,
+            "kr-senior-f": 6,
+            "kr-worker": 5,
+            "kr-youth-m": 5,
+            "kr-office-m": 6,
+            "kr-child-boy": 8,
+            "kr-child-girl": 5
+          }
+        },
+        "where": "서울 종로구 사직동",
+        "imageStats": {
+          "width": 1280,
+          "height": 720,
+          "meanLumPct": 63.103,
+          "stdLumPct": 18.249,
+          "pureBlackPct": 0,
+          "pureWhitePct": 0,
+          "clipHiPct": 0
+        }
+      },
+      {
+        "name": "r16final-02-cheonggyecheon-fixed",
+        "lat": 37.56905,
+        "lon": 126.9788,
+        "heading": 88,
+        "eye": 5.5,
+        "pitch": -14,
+        "fov": 68,
+        "tod": "noon",
+        "weather": "clear",
+        "wet": 0,
+        "snow": 0,
+        "calls": 147,
+        "tris": 1770171,
+        "geometries": 192,
+        "textures": 50,
+        "groundDEM": 40.016,
+        "surfaceY": 40.121,
+        "playerGroundDeltaM": 0,
+        "nearChunks": 9,
+        "midChunks": 41,
+        "npc": {
+          "totalCitizens": 125,
+          "activeCore": 14,
+          "crowdCount": 44,
+          "visibleTotal": 58,
+          "maxGroundDeltaM": 0.235,
+          "medianGroundDeltaM": 0.005,
+          "archetypes": {
+            "kr-senior-f": 3,
+            "kr-senior-m": 8,
+            "kr-youth-f": 8,
+            "kr-office-f": 6,
+            "kr-youth-m": 7,
+            "kr-worker": 10,
+            "kr-office-m": 6,
+            "kr-child-boy": 5,
+            "kr-child-girl": 5
+          }
+        },
+        "where": "서울 중구 소공동",
+        "imageStats": {
+          "width": 1280,
+          "height": 720,
+          "meanLumPct": 40.286,
+          "stdLumPct": 20.145,
+          "pureBlackPct": 0,
+          "pureWhitePct": 0,
+          "clipHiPct": 0
+        }
+      },
+      {
+        "name": "r16final-03-gangnam-rain-night",
+        "lat": 37.4988,
+        "lon": 127.0308,
+        "heading": 68,
+        "eye": 2.8,
+        "pitch": -5,
+        "fov": 68,
+        "tod": "night",
+        "weather": "rain",
+        "wet": 1,
+        "snow": 0,
+        "calls": 149,
+        "tris": 1945635,
+        "geometries": 158,
+        "textures": 49,
+        "groundDEM": 36.608,
+        "surfaceY": 36.725,
+        "playerGroundDeltaM": 0,
+        "nearChunks": 9,
+        "midChunks": 37,
+        "npc": {
+          "totalCitizens": 125,
+          "activeCore": 14,
+          "crowdCount": 44,
+          "visibleTotal": 58,
+          "maxGroundDeltaM": 0.24,
+          "medianGroundDeltaM": 0.006,
+          "archetypes": {
+            "kr-office-m": 12,
+            "kr-senior-f": 10,
+            "kr-office-f": 9,
+            "kr-senior-m": 5,
+            "kr-youth-m": 8,
+            "kr-worker": 7,
+            "kr-youth-f": 7
+          }
+        },
+        "where": "서울 강남구 역삼동",
+        "imageStats": {
+          "width": 1280,
+          "height": 720,
+          "meanLumPct": 13.789,
+          "stdLumPct": 12.816,
+          "pureBlackPct": 0.039,
+          "pureWhitePct": 0,
+          "clipHiPct": 0
+        }
+      },
+      {
+        "name": "r16final-04-spotlight-quickjump-hud",
+        "viewport": [
+          1280,
+          720
+        ],
+        "calls": 118,
+        "tris": 1054248,
+        "imageStats": {
+          "width": 1280,
+          "height": 720,
+          "meanLumPct": 15.965,
+          "stdLumPct": 9.478,
+          "pureBlackPct": 0.002,
+          "pureWhitePct": 0.005,
+          "clipHiPct": 0.005
+        },
+        "layout": {
+          "viewport": [
+            1280,
+            720
+          ],
+          "card": {
+            "l": 320,
+            "t": 64,
+            "r": 960,
+            "b": 578.4,
+            "w": 640,
+            "h": 514.4
+          },
+          "cardInViewport": true,
+          "chipCount": 8,
+          "chipLabels": [
+            "광화문",
+            "강남 테헤란로",
+            "상암 DMC",
+            "노들섬",
+            "타워팰리스",
+            "창덕궁",
+            "북악스카이웨이",
+            "반포한강"
+          ],
+          "chipOverlaps": 0,
+          "footerOverlaps": false,
+          "cpLabel": "\"📋 링크 복사\"",
+          "calls": 118,
+          "tris": 1054248
+        }
+      },
+      {
+        "name": "r16final-05-spotlight-960x540",
+        "viewport": [
+          960,
+          540
+        ],
+        "calls": 118,
+        "tris": 1054248,
+        "imageStats": {
+          "width": 960,
+          "height": 540,
+          "meanLumPct": 15.241,
+          "stdLumPct": 10.705,
+          "pureBlackPct": 0,
+          "pureWhitePct": 0.009,
+          "clipHiPct": 0.009
+        },
+        "layout": {
+          "viewport": [
+            960,
+            540
+          ],
+          "card": {
+            "l": 160,
+            "t": 12,
+            "r": 800,
+            "b": 425.2,
+            "w": 640,
+            "h": 413.2
+          },
+          "cardInViewport": true,
+          "chipCount": 8,
+          "chipOverlaps": 0,
+          "footerOverlaps": false,
+          "calls": 118,
+          "tris": 1054248
+        },
+        "hud960": {
+          "viewport": [
+            960,
+            540
+          ],
+          "overlappingPairs": [],
+          "allInVP": true
+        }
+      }
+    ],
+    "uxTests": {
+      "layout1280": {
+        "viewport": [
+          1280,
+          720
+        ],
+        "card": {
+          "l": 320,
+          "t": 64,
+          "r": 960,
+          "b": 578.4,
+          "w": 640,
+          "h": 514.4
+        },
+        "cardInViewport": true,
+        "chipCount": 8,
+        "chipLabels": [
+          "광화문",
+          "강남 테헤란로",
+          "상암 DMC",
+          "노들섬",
+          "타워팰리스",
+          "창덕궁",
+          "북악스카이웨이",
+          "반포한강"
+        ],
+        "chipOverlaps": 0,
+        "footerOverlaps": false,
+        "cpLabel": "\"📋 링크 복사\"",
+        "calls": 118,
+        "tris": 1054248
+      },
+      "copyLink": {
+        "stillOpen": true,
+        "toastText": "📍 현재 위치 네이버 지도 링크 복사됨",
+        "copiedLog": [
+          "서울 종로구 사직동 (37.5715,126.9768) https://map.naver.com/p/?c=14134992.72,4519068.74,16,0,0,0,dh"
+        ]
+      },
+      "choseong": {
+        "navHidden": true,
+        "firstResult": "강남역 사거리강남구"
+      },
+      "urlPaste": {
+        "badge": "Naver Map",
+        "coords": "37.5667,126.9780"
+      },
+      "arrowDownActiveIdx": "1",
+      "quickJumpSangam": {
+        "modalClosed": true,
+        "where": "서울 마포구 상암동",
+        "lat": 37.581,
+        "lon": 126.89,
+        "toastText": "📍 상암 DMC (37.5810, 126.8900)"
+      },
+      "hud960": {
+        "viewport": [
+          960,
+          540
+        ],
+        "overlappingPairs": [],
+        "allInVP": true
+      },
+      "layout960": {
+        "viewport": [
+          960,
+          540
+        ],
+        "card": {
+          "l": 160,
+          "t": 12,
+          "r": 800,
+          "b": 425.2,
+          "w": 640,
+          "h": 413.2
+        },
+        "cardInViewport": true,
+        "chipCount": 8,
+        "chipOverlaps": 0,
+        "footerOverlaps": false,
+        "calls": 118,
+        "tris": 1054248
+      },
+      "escClosed": true
+    },
+    "leakCheck": {
+      "roamTodWeather": {
+        "before": {
+          "geometries": 175,
+          "textures": 45
+        },
+        "after": {
+          "geometries": 175,
+          "textures": 45
+        },
+        "leakedGeometries": 0,
+        "leakedTextures": 0
+      },
+      "npcDisposeReinit": {
+        "before": {
+          "geometries": 175,
+          "textures": 45
+        },
+        "after": {
+          "geometries": 166,
+          "textures": 44
+        },
+        "leakedGeometries": -9,
+        "leakedTextures": -1
+      }
+    },
+    "resolvedFindings": [
+      {
+        "id": "kr-office-f-tote",
+        "commit": "967f2c75",
+        "before": "Doubled/offset hand-bag mesh on walk frames",
+        "after": "Single hand-attached tote cleanly tracking walk cycle (verified in r16final-02-cheonggyecheon-fixed.png)",
+        "status": "resolved"
+      },
+      {
+        "id": "idle-cyan-halo",
+        "commit": "967f2c75",
+        "before": "Floating cyan ring visible above idle NPC heads",
+        "after": "Zero idle cyan halo in Gwanghwamun, Cheonggyecheon, and Gangnam captures",
+        "status": "resolved"
+      },
+      {
+        "id": "cheonggyecheon-bridge-dem-spike",
+        "commits": [
+          "967f2c75",
+          "e3b0003a"
+        ],
+        "before": "Steep arched viaduct hump with mid-stream T-pier & perched urban stream DEM spike (score 6.5/10)",
+        "after": "Flush urban stream bridge & zero DEM spike; median NPC groundDelta improved 0.235 m -> 0.005 m (r16final-02-cheonggyecheon-fixed.png)",
+        "status": "resolved"
+      },
+      {
+        "id": "subway-canopy-r12-curtainwall-puddles",
+        "commits": [
+          "16b3583c",
+          "2cd96c50"
+        ],
+        "before": "Flat untextured Line 5 box canopy, saturated cyan curtain-walls, circular rain specular dots, 0.256% night pureBlack",
+        "after": "PBR ashlar granite/steel/glass Line 5 canopy + METRO totem, neutral low-iron steel-grey curtain walls, camera-stretched wet asphalt night rain puddles + BLDG-A59/60/61 warm 1F shopfronts & interior window depth, sidewalk-clamped 58 citizens (0 children at night), pureBlack 0.256% -> 0.039% (r16final-01 & r16final-03)",
+        "status": "resolved"
+      }
+    ],
+    "staticGates": {
+      "searchJsRawBytes": 4501,
+      "searchJsGzipBytes": 2708,
+      "searchJsGzipDeltaBytes": 458,
+      "searchJsGzipDeltaKB": 0.447,
+      "searchCssGzipBytes": 1749,
+      "bootJsGzipKB": 210.2,
+      "bootJsDeltaBytes": 0,
+      "workerGzipKB": 15,
+      "indexGzipKB": 43.9,
+      "totalJsGzipKB": 396.1,
+      "dataContractsPassed": 28,
+      "archHeadersPassed": 2624,
+      "auditConflicts": {
+        "buildingOverlap": 0,
+        "buildingOnRoadNonBridge": 0,
+        "campusBuildings": 0,
+        "campusRoads": 0,
+        "landmarkBuildings": 0,
+        "orphanSigns": 0,
+        "slivers": 0
+      }
+    }
+  }
+}

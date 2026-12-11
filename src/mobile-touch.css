@@ -1,0 +1,92 @@
+/* 모바일 터치 화면 (src/mobile-touch.js). 선택자는 전부 mb-* 스코프라 터치 모드 밖에서는 무효.
+   배치: 왼쪽 위 메뉴 버튼과 위치판, 오른쪽 위 미니맵(누르면 큰 지도)과 검색, 왼쪽 아래 이동 스틱,
+   오른쪽 아래 상황별 원형 버튼. 시점은 오른쪽 화면을 끌어 돌린다(오른쪽 스틱은 숨김). 노치,홈바 안전 영역을 지킨다. */
+:root { --mb-t: env(safe-area-inset-top, 0px); --mb-b: env(safe-area-inset-bottom, 0px); --mb-l: env(safe-area-inset-left, 0px); --mb-r: env(safe-area-inset-right, 0px); }
+body.mb-touch { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+body.mb-touch #keys, body.mb-touch #credit, body.mb-touch #jump, body.mb-touch #topbar { display: none !important; }
+
+/* 위쪽: 메뉴, 위치판, 미니맵, 검색 */
+#mb-top { display: none; }
+body.mb-touch #mb-top { display: block; }
+#mb-top button { all: unset; box-sizing: border-box; position: fixed; z-index: 6; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 19px; color: #f8fafc; background: rgba(12, 16, 25, .72); backdrop-filter: blur(14px) saturate(140%); -webkit-backdrop-filter: blur(14px) saturate(140%); border: 1px solid rgba(255, 255, 255, .16); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); cursor: pointer; touch-action: manipulation; }
+#mb-top button:active { transform: scale(.94); background: rgba(56, 189, 248, .5); }
+#mb-top #mb-menu { left: calc(10px + var(--mb-l)); top: calc(10px + var(--mb-t)); }
+#mb-top #mb-search { right: calc(10px + var(--mb-r)); top: calc(118px + var(--mb-t)); }
+#mb-top #mb-phone { right: calc(10px + var(--mb-r)); top: calc(170px + var(--mb-t)); }
+body.mb-touch #hud { top: calc(10px + var(--mb-t)); left: calc(62px + var(--mb-l)); width: auto; min-width: 0; max-width: calc(100vw - 186px - var(--mb-l) - var(--mb-r)); padding: 6px 11px 7px 12px; border-radius: 14px; font-size: 11.5px; }
+body.mb-touch #hud::before, body.mb-touch #hud .t { display: none; }
+body.mb-touch #hud .where { font-size: 15px; margin-top: 0; }
+body.mb-touch #hud .sub { font-size: 11px; }
+body.mb-touch #hud .mode { font-size: 10px; padding: 1px 6px; }
+body.mb-touch #mini { width: 100px; height: 100px; top: calc(10px + var(--mb-t)); right: calc(10px + var(--mb-r)); bottom: auto; border-width: 1.5px; box-shadow: 0 0 0 3px rgba(8, 11, 17, .5), 0 8px 22px rgba(0, 0, 0, .45); cursor: pointer; }
+body.mb-touch #toast { top: calc(132px + var(--mb-t)); max-width: calc(100vw - 32px); font-size: 12.5px; white-space: normal; text-align: center; }
+body.mb-touch #speed { left: calc(14px + var(--mb-l)); right: auto; transform: none; top: calc(88px + var(--mb-t)); bottom: auto; font-size: 24px; }
+body.mb-touch .ci-prompt { bottom: calc(246px + var(--mb-b)); }
+body.mb-touch .ci-prompt kbd { display: none; }
+/* 역 안내는 캐릭터를 가리지 않게 위치판 아래 한 줄 알약으로, 누르면 노선도 */
+body.mb-touch #seoul-metro-prompt { top: calc(92px + var(--mb-t)); bottom: auto; left: calc(12px + var(--mb-l)); transform: none; max-width: calc(100vw - 96px); padding: 6px 12px; border-radius: 999px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.mb-port:has(#speed[style*="block"]) #seoul-metro-prompt { left: calc(110px + var(--mb-l)); max-width: calc(100vw - 236px); }
+body.mb-touch:has(#ui-coach.open) #toast { top: calc(178px + var(--mb-t)); }
+
+#mb-root { position: fixed; inset: 0; pointer-events: none; z-index: 4; display: none; }
+#mb-root.active { display: block; }
+body:has(#loading:not([style*="display: none"])) #mb-root, body:has(#loading:not([style*="display: none"])) #mb-top { display: none; }
+
+/* 왼쪽: 어디를 눌러도 그 자리에 생기는 이동 스틱 */
+#mb-stickzone { position: absolute; left: 0; bottom: 0; width: 46vw; height: 56vh; pointer-events: auto; touch-action: none; }
+#mb-stick {
+  position: absolute; left: calc(26px + var(--mb-l)); bottom: calc(30px + var(--mb-b));
+  width: 112px; height: 112px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, .1), rgba(12, 16, 25, .34) 70%);
+  border: 1.5px solid rgba(255, 255, 255, .3);
+  pointer-events: auto; touch-action: none; opacity: .72; transition: opacity .15s;
+}
+#mb-stick.mb-float { transition: none; opacity: 1; }
+#mb-stick > i {
+  position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%;
+  background: rgba(248, 250, 252, .9); box-shadow: 0 3px 12px rgba(0, 0, 0, .4); pointer-events: none;
+}
+
+/* 오른쪽: 화면을 끌어 시점 회전, 두 손가락 벌리기로 카메라 거리 */
+#mb-look-zone { position: absolute; right: 0; bottom: 0; width: 54vw; height: 78vh; pointer-events: auto; touch-action: none; }
+
+/* 오른쪽 아래: 엄지 주변 원형 상황별 버튼 */
+#mb-actions { position: absolute; right: var(--mb-r); bottom: var(--mb-b); width: 230px; height: 230px; pointer-events: none; }
+.mb-act-btn {
+  all: unset; box-sizing: border-box; position: absolute; cursor: pointer; pointer-events: auto;
+  width: 56px; height: 56px; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  background: rgba(12, 16, 25, .66); backdrop-filter: blur(12px) saturate(140%); -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, .2); box-shadow: 0 6px 16px rgba(0, 0, 0, .35);
+  color: #f8fafc; touch-action: none; -webkit-tap-highlight-color: transparent; transition: transform .08s, background .12s;
+}
+.mb-act-btn b { font-size: 19px; line-height: 1; font-weight: 400; }
+.mb-act-btn small { font-size: 9.5px; font-weight: 800; letter-spacing: -.02em; color: rgba(241, 245, 249, .9); white-space: nowrap; }
+.mb-act-btn:active, .mb-act-btn.held { background: rgba(56, 189, 248, .62); border-color: rgba(186, 230, 253, .9); transform: scale(.93); }
+.mb-act-btn.accent-car { background: rgba(225, 29, 72, .72); }
+.mb-act-btn.accent-fly { background: rgba(22, 163, 74, .72); }
+.mb-act-btn[hidden] { display: none !important; }
+#mb-btn-jump { width: 74px; height: 74px; right: 22px; bottom: 28px; background: rgba(248, 250, 252, .2); }
+#mb-btn-jump b { font-size: 24px; }
+#mb-btn-boost { right: 108px; bottom: 26px; }
+#mb-btn-car { right: 30px; bottom: 114px; }
+#mb-btn-fly { right: 96px; bottom: 94px; }
+/* 상황별 보조 버튼: 큰 버튼 묶음 위 오른쪽 가장자리에 작은 원형으로 세로로 쌓인다 (필요할 때만 보임) */
+#mb-ctx { position: absolute; right: calc(14px + var(--mb-r)); bottom: calc(196px + var(--mb-b)); display: flex; flex-direction: column-reverse; gap: 8px; pointer-events: none; }
+#mb-ctx .mb-act-btn, #mb-ctx .mb-ext { position: static !important; width: 46px !important; height: 46px !important; pointer-events: auto; }
+#mb-ctx .mb-act-btn b { font-size: 16px; }
+#mb-ctx .mb-act-btn small { font-size: 8.5px; }
+#mb-ctx .mb-ext { box-sizing: border-box; border-radius: 50% !important; border: 1px solid rgba(255, 255, 255, .2) !important; background: rgba(12, 16, 25, .66) !important; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 6px 16px rgba(0, 0, 0, .35); font-size: 19px !important; padding: 0 !important; text-align: center; }
+
+
+/* 가로 화면 */
+body.mb-land #mb-stick { width: 100px; height: 100px; bottom: calc(18px + var(--mb-b)); left: calc(30px + var(--mb-l)); }
+body.mb-land #mb-actions { transform: scale(.9); transform-origin: 100% 100%; }
+body.mb-land #mb-ctx { right: calc(220px + var(--mb-r)); bottom: calc(14px + var(--mb-b)); }
+body.mb-land #mb-top #mb-search { top: calc(10px + var(--mb-t)); right: calc(118px + var(--mb-r)); }
+body.mb-land #hud { max-width: 40vw; }
+body.mb-land #toast { top: calc(64px + var(--mb-t)); max-width: calc(100vw - 580px); }
+body.mb-land #seoul-metro-prompt { top: auto; bottom: calc(18px + var(--mb-b)); left: calc(150px + var(--mb-l)); max-width: calc(100vw - 440px - var(--mb-l) - var(--mb-r)); }
+body.mb-land:has(#ui-coach.open) #toast { top: calc(64px + var(--mb-t)); }
+body.mb-land .ci-prompt { bottom: calc(80px + var(--mb-b)); }
+body.mb-land #mb-top #mb-phone { top: calc(10px + var(--mb-t)); right: calc(170px + var(--mb-r)); }
