@@ -100,6 +100,7 @@ export function createStreetTraffic() {
   }
   // 유턴: 중앙분리 도로(왕복 분리 간선) 끝 교차로에서 가끔 1차로로 붙어 왼쪽 깜빡이를 켜고, 맞은편 차로가 비면 반원으로 돌아 반대 방향 길로 들어간다.
   // 실제 유턴 허용 지점 자료가 없어 위치는 추정이다(분리 도로 끝 교차로 중 맞은편 길이 바로 옆에 있는 곳).
+  // 도로교통법상 유턴은 표시된 곳에서만 되므로 신호가 있는 교차로에서만 하고, 고속,도시고속(c0)에서는 하지 않는다.
   function partnerOf(e) {
     sepEdges ||= (tr0().graph?.edges || []).filter(c => c.sep && !c.ys && !c.bridge);
     const ex = e.pts[e.pts.length - 2], ez = e.pts[e.pts.length - 1];
@@ -144,7 +145,7 @@ export function createStreetTraffic() {
     for (const ag of tr.agents) {
       if (!ag.active || ag.nf !== ag.edge || !ag.nx || uturns.has(ag)) continue;
       const e = ag.edge, m = ag.motion, rem = e.L - m[0], key = e.id + ':' + ag.spawnN;
-      if (ag._ut === key || rem < 25 || !e.sep || e.c > 3 || ag.isBus || ag.emg || ag.police || ag.hl || ag.sr || ag.kind === 'firetruck' || ag.kind === 'garbage' || ag === tr.riding?.agent) continue;
+      if (ag._ut === key || rem < 25 || !e.sep || e.c > 3 || e.c < 1 || !(e.el >= 0) || ag.isBus || ag.emg || ag.police || ag.hl || ag.sr || ag.kind === 'firetruck' || ag.kind === 'garbage' || ag === tr.riding?.agent) continue;
       ag._ut = key; uSeen++;
       if (hash(ag.slot * 13 + 5, e.id) > (window.__utP ?? 0.12)) continue;
       const P = G().st?.pos;
