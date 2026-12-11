@@ -1,0 +1,61 @@
+// 전국 500m 칸 건물 윤곽,도로선 읽기(서울은 public/chunks 청크, 밖은 public/korea m_,r_ 16km 매크로 타일, 읽기만).
+// scripts/bake-site-vehicles.mjs, scripts/bake-regional-parking.mjs가 같이 쓴다.
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { decodeChunk } from '../../src/chunk-decode.js';
+
+const ROOT = path.resolve(import.meta.dirname, '../..'), KR = path.join(ROOT, 'public/korea'), CHK = path.join(ROOT, 'public/chunks');
+export const O = { lat: 37.5665, lon: 126.978, kx: 88237.38064104556, kz: 110950 };
+export const xz = (lo, la) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
+const MDL = [[124, 37.62], [126.1, 37.72], [126.68, 37.95], [127.0, 38.0], [127.2, 38.28], [127.6, 38.32], [128.1, 38.33], [128.32, 38.62], [132, 38.62]];
+// 남한 안(대략 군사분계선 남쪽, 규슈 뺌), scripts/build-korea-bus-stops.mjs와 같은 선
+export const korea = (lo, la) => {
+  if (lo > 129.6 && la < 34.9) return false;
+  for (let i = 0; i + 1 < MDL.length; i++) if (lo >= MDL[i][0] && lo <= MDL[i + 1][0]) return la < MDL[i][1] + (MDL[i + 1][1] - MDL[i][1]) * (lo - MDL[i][0]) / (MDL[i + 1][0] - MDL[i][0]);
+  return true;
+};
+export const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
+export const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / (P[j + 1] - P[i + 1]) + P[i]) c = !c; return c; };
+export const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
+export const seoulChunk = (tx, tz) => fs.existsSync(path.join(CHK, `c_${tx}_${tz}.bin`));
+// 칸 = { b: 건물 윤곽 [x,z,...] 목록, r: [반폭, 선 [x,z,...], c, 다리] 목록, seoul }
+const cell = new Map(), mac = new Map();
+const macro = (p, gx, gz) => { const k = p + gx + '_' + gz; if (!mac.has(k)) { const f = path.join(KR, `${p}_${gx}_${gz}.bin`); mac.set(k, fs.existsSync(f) ? zlib.inflateRawSync(fs.readFileSync(f)) : null); } return mac.get(k); };
+const slot = (b, tx, tz) => { if (!b) return null; const sl = ((tz & 31) << 5) | (tx & 31), o0 = b.readUInt32LE(4 + sl * 4), o1 = b.readUInt32LE(8 + sl * 4); return o1 > o0 + 2 ? [o0, o1] : null; };
+export const cellOf = (tx, tz) => {
+  const k = tx + ',' + tz; if (cell.has(k)) return cell.get(k);
+  const c = { b: [], r: [], seoul: false }; cell.set(k, c);
+  if (cell.size > 6000) cell.delete(cell.keys().next().value);
+  const f = path.join(CHK, `c_${tx}_${tz}.bin`);
+  if (fs.existsSync(f)) {
+    const raw = fs.readFileSync(f), d = decodeChunk(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+    c.seoul = true;
+    for (const B of d.buildings) c.b.push(B.pts);
+    for (const R of d.roads) if (R.c <= 6) c.r.push([R.w * 0.5, R.pts, R.c, 0]);
+    return c;
+  }
+  const m = macro('m', tx >> 5, tz >> 5), ms = slot(m, tx, tz), cx0 = tx * 500, cz0 = tz * 500, dc = (q, b) => b - 250 + q / 64;
+  if (ms) {
+    let o = ms[0]; const nb = m.readUInt16LE(o); o += 2;
+    for (let k = 0; k < nb; k++) {
+      const hd = m.readUInt16LE(o), ay = m[o + 3], nv = hd & 15; o += 4;
+      if (!nv) {
+        const cx = dc(m.readUInt16LE(o), cx0), cz = dc(m.readUInt16LE(o + 2), cz0), hw = m[o + 4] * .25, hh = m[o + 5] * .25, a = ay * Math.PI / 256; o += 6;
+        const ux = Math.cos(a) * hw, uz = Math.sin(a) * hw, nx = -Math.sin(a) * hh, nz = Math.cos(a) * hh;
+        c.b.push([cx - ux - nx, cz - uz - nz, cx + ux - nx, cz + uz - nz, cx + ux + nx, cz + uz + nz, cx - ux + nx, cz - uz + nz]);
+      } else { const P = []; for (let i = 0; i < nv; i++, o += 4) P.push(dc(m.readUInt16LE(o), cx0), dc(m.readUInt16LE(o + 2), cz0)); c.b.push(P); }
+    }
+  }
+  const r = macro('r', tx >> 5, tz >> 5), rs = slot(r, tx, tz);
+  if (rs) {
+    let o = rs[0]; const nr = r.readUInt16LE(o), ox = cx0 + 250, oz = cz0 + 250; o += 2;
+    for (let k = 0; k < nr; k++) { const rc = r[o], fl = r[o + 1], w = r.readUInt16LE(o + 2) * .1, np = r.readUInt16LE(o + 4); o += 6; const P = []; for (let i = 0; i < np; i++, o += 4) P.push(ox + r.readInt16LE(o) * .1, oz + r.readInt16LE(o + 2) * .1); c.r.push([w * 0.5, P, rc, fl & 1]); }
+  }
+  return c;
+};
+export const near = (x, z, f) => { const tx = Math.floor(x / 500), tz = Math.floor(z / 500); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (f(cellOf(tx + a, tz + b))) return true; return false; };
+// 차체 점들이 건물 안이거나 도로선에서 반폭 + gap 안이면 막힘
+export const blocked = (pts, gap) => near(pts[0][0], pts[0][1], c =>
+  c.b.some(B => pts.some(([x, z]) => inPoly(x, z, B))) ||
+  c.r.some(([hw, P]) => { for (let i = 0; i + 3 < P.length; i += 2) if (pts.some(([x, z]) => segD(x, z, P[i], P[i + 1], P[i + 2], P[i + 3]) < hw + gap)) return true; return false; }));

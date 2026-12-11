@@ -761,6 +761,35 @@ function paintNormals(model){
 // 2026-12-10 구급차, 소방차 (public/carjack 출동 임무). 같은 절차 도구(box, beam, wheel)로 만든 일반형 차량이며 특정 제조사 모델을 본뜨지 않는다.
 // 경광등은 em-red, em-blue 이름의 별도 부품이라 런타임이 번갈아 켜고 끈다.
 const emRed=0xff2a2a,emBlue=0x2a6bff;
+// 공사장 차량(교통 주차 전용 변형, truck_1t 키에 finish "dump"/"excav"): 일반 모양, 상표 없음, 치수 추정
+// 덤프트럭: 앞 축 1개 + 뒤 2축, 앞판이 운전석 위로 나온 열린 적재함, 흰 차체(인스턴스 색이 운전석,적재함 색)
+function siteDump(g){
+  const s=shape(),W=1.2,ck=0x2b2e33,col=0xeef0f2,bed=0xe2e4e6;
+  box(s,ck,0,.95,-.2,1.0,.32,7.4);
+  box(s,col,0,2.05,3.0,W*2-.04,2.0,1.85);box(s,glass,0,2.5,3.93,W*1.8,.78,.03);
+  for(const side of [-1,1]){box(s,glass,side*(W-.01),2.5,3.25,.02,.7,1.0);box(s,0x3a3f45,side*.95,1.25,1.9,.5,.5,1.1);box(s,ck,side*(W-.15),.95,-3.75,.3,.55,.04);}
+  box(s,0x30343a,0,1.55,3.94,1.6,.5,.03);box(s,ck,0,.8,4.0,W*2,.32,.18);
+  for(const side of [-1,1]){box(s,lamp,side*.92,1.05,4.0,.3,.16,.05);box(s,red,side*1.0,1.05,-3.82,.2,.14,.04);}
+  const z0=-3.85,z1=1.95,zc=(z0+z1)/2,d=z1-z0,y0=1.25,y1=2.7;
+  box(s,bed,0,y0,zc,W*2,.12,d);
+  for(const side of [-1,1]){box(s,bed,side*(W-.03),(y0+y1)/2,zc,.06,y1-y0,d);for(let i=0;i<5;i++)box(s,0xb9bdc1,side*(W+.01),(y0+y1)/2,z0+.2+i*(d-.4)/4,.04,y1-y0,.08);}
+  box(s,bed,0,(y0+y1)/2,z0+.03,W*2,y1-y0,.06);box(s,bed,0,(y0+3.15)/2,z1-.03,W*2,3.15-y0,.06);box(s,bed,0,3.15,z1+.35,W*2,.06,.75);
+  for(const z of [3.0,-1.55,-2.95])for(const side of [-1,1])wheel(s,side*.98,.52,z,.52,z>0?.36:.6,side,"truck");
+  part(g,"body",s);return [];
+}
+// 소형 굴착기: 고무 궤도 2줄, 앞 배토판, 노란 상부(운전석 유리, 뒤 평형추), 붐,암,버킷과 유압 실린더
+function siteExcav(g){
+  const s=shape(),y=0xf2b705,dk=0x2a2c2f,trk=0x1d1f22;
+  for(const side of [-1,1]){box(s,trk,side*.72,.28,0,.42,.55,2.3);box(s,0x55595e,side*.72,.28,0,.44,.2,1.7);for(const z of [-1.0,1.0])box(s,dk,side*.72,.28,z,.46,.4,.3);}
+  box(s,dk,0,.6,0,1.2,.22,1.5);box(s,y,0,.36,1.42,1.9,.42,.12);for(const side of [-1,1])beam(s,dk,[side*.5,.45,1.36],[side*.5,.6,.7],.08);
+  box(s,y,0,1.08,-.05,1.72,.72,1.9);box(s,0xdba204,0,1.12,-1.02,1.72,.66,.34);
+  box(s,glass,.35,1.95,.25,.86,1.0,1.0);box(s,dk,.35,2.5,.22,.98,.08,1.14);
+  for(const [x,z] of [[-.08,-.26],[.78,-.26],[-.08,.76],[.78,.76]])box(s,dk,x,1.95,z,.05,1.0,.05);
+  const b0=[-.35,1.3,.92],b1=[-.35,2.55,2.0],a1=[-.35,1.15,2.95];
+  beam(s,y,b0,b1,.22);beam(s,y,b1,a1,.17);beam(s,chrome,[-.35,1.05,.9],[-.35,2.1,1.55],.07);beam(s,chrome,[-.35,2.62,1.75],[-.35,1.85,2.6],.06);
+  box(s,dk,-.35,.78,3.02,.62,.5,.48);box(s,0x6d7176,-.35,.5,3.26,.6,.08,.12);
+  part(g,"body",s);return [];
+}
 function ambulance(g,spec){
   const slots=shell("truck_1t",g,0xf4f5f6,specs.truck_1t);
   const L=specs.truck_1t.length/2,W=specs.truck_1t.width/2,s=shape(),r=shape(),b=shape();
@@ -822,6 +851,8 @@ function template(id,finish){
   let slots;
   if(id==="shuttle")slots=shuttle(root,spec,finish);
   else if(id==="scooter_125")slots=scooter(root,spec,finish);
+  else if(finish==="dump")slots=siteDump(root);
+  else if(finish==="excav")slots=siteExcav(root);
   else if(id==="ambulance")slots=ambulance(root,spec);
   else if(id==="firetruck")slots=firetruck(root,spec);
   else if(id===policeID)slots=FleetPoliceModel.build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList});
