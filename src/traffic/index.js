@@ -901,6 +901,20 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // or logo); Seoul colours come back with the Seoul graph.
   const KR_LIV = [[0x2f6fd0, 0xeeeeee], [0x23944f, 0xf3c300], [0xd9532c, 0xeeeeee], [0x6b4fc2, 0x36b0e2], [0x0f8a8a, 0xf2a900], [0xbf3a5a, 0x2f6fd0]];
   const busCol = new Map();
+  // [BLDG-A] regional taxi body colours by city (traffic-meta taxiPal, scripts/patches/taxi-colours.mjs): plain instance colours on the taxi
+  // kind (moving and parked slots), the same tint path as the Seoul palette, no shader change. Generic common colours, estimated, no marks.
+  // Seoul (no regional graph) gets its own palette back.
+  const txOrig = [];
+  let krTx = '';
+  const taxiColours = sido => {
+    const im = meshList.find(m => m.name === 'traffic-taxi'), P = sido ? TM.taxiPal?.[sido] || TM.taxiPal?.generic : null, k = P ? sido : '';
+    if (!im || k === krTx) return;
+    krTx = k;
+    const n = im.instanceColor.count;
+    if (!txOrig.length) for (let i = 0; i < n; i++) txOrig.push(im.getColorAt(i, _col).getHex());
+    for (let i = 0; i < n; i++) im.setColorAt(i, _col.setHex(P ? P[(i * 7 + 3) % P.length] : txOrig[i]));
+    im.instanceColor.needsUpdate = true;
+  };
   const regionalBuses = () => {
     const ud = scene?.userData, xs = krN ? ud?.xs : null, t0 = performance.now();
     krV = ud?.xsV | 0;
@@ -908,7 +922,10 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     krR = o.routes; krB = { ...o, ms: performance.now() - t0 };
     const oc = RX?.planRegionalCoaches?.(graph, E0, xs, krX, krZ); krCS = oc?.spawn || []; krCo = oc;
     let key = '';
-    if (krR.length) { const O = manifest.origin, R = streamer?.korea?.detectRegion?.(O.lat - krX / O.kz, O.lon + krX / O.kx); key = R ? R.sido + R.sigungu.split(' ')[0] : 'kr'; }
+    // [BLDG-A] region of the regional graph centre (z is the latitude axis; it used krX before, so cities resolved to the wrong region)
+    const O = manifest.origin, R = krN ? streamer?.korea?.detectRegion?.(O.lat - krZ / O.kz, O.lon + krX / O.kx) : null;
+    if (krR.length) key = R ? R.sido + R.sigungu.split(' ')[0] : 'kr';
+    taxiColours(krN ? R?.sido || 'kr' : '');
     if (key === krLiv) return;
     krLiv = key;
     let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
