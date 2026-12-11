@@ -16,7 +16,8 @@
  *     (min with the profile), so ground already below it is untouched.
  *   - Runtime (src/streamer.js buildStreamWater) draws the stream surface 0.25 m above the water vertices, so the drawn shoreline is
  *     where that surface meets this profile: the smoothed edge distance S = 0, not the 10 m raster staircase.
- *   - Kept as is: vehicle road corridors (class <= 4, not bridges, half width + 5 m) and building footprints (+3 m), so streets
+ *   - Kept as is: the Han levee of raise-han-levee.mjs (crest line + half width + 54 m, ramp roads near it + 20 m),
+ *     vehicle road corridors (class <= 4, not bridges, half width + 5 m) and building footprints (+3 m), so streets
  *     along a stream stay where they are; bridge ends (every bridge road end + 15 m, Han bridge ends + 80 m) and the stream props
  *     of seoul-streams.json (+15 m, they store their heights); community park props of seoul-community-props.json (+12 m); the Han River and other wide water (vertices within 300 m of water that is more
  *     than 150 m from any shore) so the Han riverside parks and the river water mesh are not touched.
@@ -115,12 +116,21 @@ for (const st of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/seoul-s
 // community park props (seoul-community-props.json) are placed on the ground slope they were audited on: keep their ground (+12 m)
 for (const site of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/seoul-community-props.json'), 'utf8')))
   for (const v of Object.values(site)) if (Array.isArray(v)) for (const e of v) if (Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'number' && e[0] > 30 && e[0] < 40) markDisk(toX(e[1]), toZ(e[0]), 12);
+// Han levee (raise-han-levee.mjs, data/hangang/han-levee.json): crest band and slopes, and the ramp roads that climb it (+20 m)
+const LEV = fs.existsSync(path.join(ROOT, 'data/hangang/han-levee.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, 'data/hangang/han-levee.json'), 'utf8')).lines : [];
+const levCell = new Set(), lck = (x, z) => Math.floor(x / 150) + ',' + Math.floor(z / 150);
+for (const a of LEV) for (let i = 4; i < a.length; i += 3) {
+  markSeg(a[i - 3], a[i - 2], a[i], a[i + 1], a[0] + 14 + 40);
+  for (const [x, z] of [[a[i - 3], a[i - 2]], [a[i], a[i + 1]]]) for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) levCell.add(lck(x + di * 150, z + dj * 150));
+}
 for (const f of fs.readdirSync(DIR).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f))) {
   const b = fs.readFileSync(path.join(DIR, f)), ch = decodeChunk(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
   for (const r of ch.roads) {
     if (r.flags & RFLAG_BRIDGE) { const p = r.pts, n = p.length; markDisk(p[0], p[1], r.w * 0.5 + 15); markDisk(p[n - 2], p[n - 1], r.w * 0.5 + 15); continue; }
-    if (r.c > 4) continue;
-    const p = r.pts, pad = r.w * 0.5 + 5; let hit = false;
+    if (r.c > 5) continue;
+    const p = r.pts, ramp = p.some((v, k) => !(k & 1) && levCell.has(lck(v, p[k + 1])));
+    if (r.c > 4 && !ramp) continue;
+    const pad = r.w * 0.5 + (ramp ? 20 : 5); let hit = false;
     for (let k = 0; k < p.length && !hit; k += 2) hit = nearAt(p[k], p[k + 1]) || nearAt(p[k] + 20, p[k + 1]) || nearAt(p[k] - 20, p[k + 1]) || nearAt(p[k], p[k + 1] + 20) || nearAt(p[k], p[k + 1] - 20);
     if (!hit && p.length > 4) { /* long segments can cross the band without a vertex near it */
       for (let k = 0; k + 3 < p.length && !hit; k += 2) { const L = Math.hypot(p[k + 2] - p[k], p[k + 3] - p[k + 1]); for (let s = 0; s < L && !hit; s += CELL) hit = nearAt(p[k] + (p[k + 2] - p[k]) * s / L, p[k + 1] + (p[k + 3] - p[k + 1]) * s / L); }
