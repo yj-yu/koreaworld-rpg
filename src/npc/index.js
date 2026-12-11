@@ -228,7 +228,13 @@ export function createNpcManager(
     const ls = nets.map(n => `${n.tx},${n.tz}`).join('|');
     if (nets.some(n => n.ls !== ls)) {
       const all = nets.flatMap(n => n.chs); for (const c of all) c.n0.length = c.n1.length = 0;
-      for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      // 끝점 19m 칸 격자로 이을 후보만 본다(모든 쌍 비교는 사슬이 수천 개인 번화가에서 끊김). 순서(j 오름차순)는 그대로.
+      const EG = new Map(), ek = (x, z) => floor(x / 19) * 65536 + floor(z / 19);
+      all.forEach((c, i) => { for (const e of [0, 1]) { const k = ek(e ? c.p.at(-2) : c.p[0], e ? c.p.at(-1) : c.p[1]), a = EG.get(k); a ? a.push(i) : EG.set(k, [i]); } });
+      for (let i = 0; i < all.length; i++) {
+        const cj = new Set(), pi = all[i].p;
+        for (const e of [0, 1]) { const x = e ? pi.at(-2) : pi[0], z = e ? pi.at(-1) : pi[1]; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of EG.get(ek(x + a * 19, z + b * 19)) || []) if (j > i) cj.add(j); }
+        for (const j of [...cj].sort((p, q) => p - q)) {
         const A = all[i], B = all[j], pa = A.p, pb = B.p;
         for (const ea of [0, 1]) for (const eb of [0, 1]) {
           const ax = ea ? pa.at(-2) : pa[0], az = ea ? pa.at(-1) : pa[1], bx = eb ? pb.at(-2) : pb[0], bz = eb ? pb.at(-1) : pb[1];
@@ -246,7 +252,7 @@ export function createNpcManager(
             if (lb.length < 4) lb.push([A, ea, cr]);
           }
         }
-      }
+      } }
       for (const n of nets) n.ls = ls;
     }
     return nets;
