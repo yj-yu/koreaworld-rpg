@@ -3,7 +3,7 @@ scripts/blender/gen_a55_kyobo_tower.py -- Blender 4.0.2 Headless Hero Landmark G
 
 A55 Seocho-gu Gangnam-daero 465 Kyobo Tower (강남 교보타워, Mario Botta 2003)
 (37.503785, 127.024128, ry = +0.365 rad, demY = 19.93 m, h = 117.9 m, replacing c_8_13 #15 & hlod #10488)
-Directly resolves audit/streetview.md (SV-SEOCHO) Sinnonhyeon west tower generic brick box!
+Directly resolves the SV-SEOCHO street view check Sinnonhyeon west tower generic brick box!
 Zero-JS GLB Hero Asset (`public/models/heroes/kyobo-tower.glb`) loaded via A25 GLTFLoader (`+0 B JS`),
 paired with `farShapes["kyobo-tower"]` in `public/data/landmarks-meta.json` (`far: true`, `+0` DC).
 

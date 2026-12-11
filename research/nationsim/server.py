@@ -7,6 +7,10 @@ push_every real seconds per tile. {"hot": n} returns the n most occupied tiles (
 client can tell "no change" from "dead link" (the JS client ignores text frames). {"stats": 1} returns counters.
 Tiles carry the identity block (tiles.py header flag bit3: home, primary place, age band) unless ident=False
 (run_server --no-ident), so every client names an agent the same way (integration step 3).
+{"agent": id, "rid": r} returns {"agent": talk.agent_info(...), "rid": r} to the asking socket only: archetype, age
+band, home, work, region names, the day context and its archetype parameters, today's closed form plan and the
+current segment (integration step 4, talking to an NPC). It is computed on request in the engine thread (no per
+tick cost) and rate limited per client (fanout.py); a relay forwards it and routes the reply by request id.
 
 Concurrency model (the reason connections used to drop, see README "Live server"):
 - all engine work (step, catch-up re-init, tile index, encoding) runs in ONE worker thread, never in the event
@@ -32,7 +36,7 @@ from pathlib import Path
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from nationsim import tiles  # noqa: E402
+from nationsim import talk, tiles  # noqa: E402
 from nationsim.clock import WorldClock  # noqa: E402
 from nationsim.engine import Engine  # noqa: E402
 from nationsim.fanout import MAX_SUB, Fanout, parse_sub, ws_options  # noqa: E402,F401  (parse_sub re-exported)
@@ -42,8 +46,9 @@ class TileHub:
     """Keeps the engine on the world clock and encodes tiles (transport agnostic, single threaded use)."""
 
     def __init__(self, engine: Engine, clock: WorldClock, push_every: float = 2.0, max_catchup_s: float = 6 * 3600,
-                 agent_scale: float = 1.0, max_records: int = 4096, ident: bool = True):
+                 agent_scale: float = 1.0, max_records: int = 4096, ident: bool = True, regions=None):
         self.engine, self.clock = engine, clock
+        self.regions = regions   # regions.Regions of the population (names in {"agent": id} answers), optional
         self.ident = ident   # identity block per record (tiles.py header flag bit3): every client names agents alike
         self.push_every, self.max_catchup_s = push_every, max_catchup_s
         self.agent_scale, self.max_records = agent_scale, max_records
@@ -125,7 +130,7 @@ class LiveServer:
         self.pool = concurrent.futures.ThreadPoolExecutor(1, thread_name_prefix="nsim-engine")
         self.fan = Fanout(max_sub=max_sub, relay_max_sub=relay_max_sub, relay_hosts=relay_hosts,
                           send_timeout=send_timeout, max_clients=max_clients, extra_stats=self._extra_stats,
-                          on_command=self._command)
+                          on_command=self._command, on_ask=self._ask)
         self.hot: list[list] = []        # most occupied tiles [key, agents], refreshed every hot_every_s
         self.hot_every_s, self._hot_t = 10.0, -1e9
         self.tick_ms: list[float] = []
@@ -146,6 +151,16 @@ class LiveServer:
             n = max(1, min(int(req["hot"]), len(self.hot) or 1))
             return {"hot": self.hot[:n]}
         return None
+
+    async def _ask(self, req: dict) -> dict:
+        """{"agent": id}: facts about one agent, computed in the engine thread (serialised with the ticks)."""
+        try:
+            i = int(req["agent"])
+        except (KeyError, TypeError, ValueError):
+            return {"agent": None, "error": "bad id"}
+        info = await asyncio.get_running_loop().run_in_executor(
+            self.pool, lambda: talk.agent_info(self.hub.engine, self.hub.regions, i))
+        return {"agent": info} if info is not None else {"agent": None, "error": "unknown id"}
 
     def _work(self, game_s: float, keys: list[str], now_real: float) -> tuple[dict[str, bytes], float]:
         t0 = time.perf_counter()

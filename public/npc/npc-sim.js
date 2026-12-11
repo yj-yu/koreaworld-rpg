@@ -128,19 +128,50 @@ export function create(capBuf, o = {}) {
   // [NSIM] 서버 시민 g(id, 아키타입 = 역할 x 8 + 변형)의 k번째 대표 사람. 이름, 나이, 가구는 기존 person()과 같은 규칙으로 id에서 결정적.
   // 타일에 신원 블록이 있으면(서버가 아는 집, 일터 위치와 나이대) 집 동, 일터 동, 나이를 그것으로 정한다: 어느 클라이언트에서나 같은 사람이다.
   // 없으면(옛 정적 타일) 집 동은 지금 위치의 동으로 어림한다.
-  const nsChunk = (x, z) => { const tx = Math.floor(x / 500), tz = Math.floor(z / 500), ll = o.toLL((tx + 0.5) * 500, (tz + 0.5) * 500, 5); return [dongOf('n' + tx + ',' + tz, ll), ll]; };
-  function nsPerson(g, k, hour, pool) {
+  // 서울 밖 위치는 가장 가까운 서울 동 대신 전국 시군구(public/data/gov/korea-gov.json 중심점, 플래그가 켜진 뒤 처음 필요할 때 한 번 받는다)로 부른다.
+  // 받기 전에는 예전처럼 서울 동으로 어림한다(시험에서는 o.units). 시군구 장소는 { sido, gu: 시군구, name: '' }
+  let nsU = o.units || null, nsUL = false; const nsMemo = new Map();
+  const nsPlace = (key, ll) => {
+    if (nsMemo.has(key)) return nsMemo.get(key);
+    const U = nsU || KR?.units; let d = null;
+    if (!U && !nsUL && typeof fetch !== 'undefined') { nsUL = true; getJ('../data/gov/korea-gov.json').then(g => { nsU = g.units; nsMemo.clear(); api.gen++; }, () => {}); }
+    if (U) { let bd = 1e9; for (const u of U) { const q = (u.lat - ll[0]) ** 2 + ((u.lon - ll[1]) * 0.79) ** 2; if (q < bd) { bd = q; d = u; } } }
+    const p = !d || d.short === '서울' ? dongOf(key, ll) : { sido: d.short, gu: d.name, name: '', lat: d.lat, lon: d.lon };
+    if (U) nsMemo.set(key, p); return p;
+  };
+  const nsChunk = (x, z) => { const tx = Math.floor(x / 500), tz = Math.floor(z / 500), ll = o.toLL((tx + 0.5) * 500, (tz + 0.5) * 500, 5); return [nsPlace('n' + tx + ',' + tz, ll), ll]; };
+  const pl = d => (d ? [d.sido, d.gu, d.name].filter(Boolean).join(' ') : ''), nm = d => d.name || d.gu;
+  // 서버 답(talk.py)의 시군구: 서울이면 같은 구의 동을 그대로 쓰고, 아니면 서버의 이름으로
+  const nsReg = (r, d) => (!r ? d : r.sido === '서울' && d?.gu === r.sigungu ? d : { sido: r.sido, gu: r.sigungu, name: '' });
+  const WDN = '월화수목금토일', NOWS = { home: '집에 있는 중', work: '일하는 중', school: '학교에 있는 중', shop: '장을 보는 중', leisure: '나들이 중' }, NOWT = { home: '집으로', work: '일터로', school: '학교로', shop: '가게로', leisure: '나들이' };
+  function nsPerson(g, k, hour, pool, ans) {
     const ro = Math.min(g.archetype >> 3, 5), a = NS_ACT[g.activity] ?? ACT.OUT, ak = ACTK[a], id = g.id * 64 + k, known = g.hx !== undefined, b = known && !k ? Math.min(g.age, 13) : -1, I = ident(id, ro, pool, b), { r, sx, sex, name, hsz, v } = I, age = I.age;
-    const [hd, [la, lo]] = known ? nsChunk(g.hx, g.hz) : nsChunk(g.x, g.z), [wd, [wla, wlo]] = known ? nsChunk(g.wx, g.wz) : [null, [la, lo]], away = wd && wd !== hd;
-    const hl = `${hd?.gu || ''} ${hd?.name || ''}`.trim(), wl = wd ? `${wd.gu} ${wd.name}` : '', job = JOB[ro], h0 = Math.floor(hour), kid = ro === ROLE.CHILD || ro === ROLE.STUDENT;
-    const plan = [[h0, h0 + 1, ak, a === ACT.HOME ? 'home' : a === ACT.OUT ? 'leisure' : a === ACT.TRANSIT ? 'shelter' : 'work', a === ACT.TRANSIT ? 1.3 : 1, 0, ak]];
+    let [hd, [la, lo]] = known ? nsChunk(g.hx, g.hz) : nsChunk(g.x, g.z), [wd, [wla, wlo]] = known ? nsChunk(g.wx, g.wz) : [null, [la, lo]];
+    if (ans) { hd = nsReg(ans.region, hd); if (known) wd = nsReg(ans.work_region, wd); }
+    const hl = pl(hd), wl = pl(wd), away = wd && wl !== hl, job = JOB[ro], h0 = Math.floor(hour), kid = ro === ROLE.CHILD || ro === ROLE.STUDENT;
+    const row = (t0, t1, x) => [t0, t1, ACTK[x], x === ACT.HOME ? 'home' : x === ACT.OUT ? 'leisure' : x === ACT.TRANSIT ? 'shelter' : 'work', x === ACT.TRANSIT ? 1.3 : 1, x === ACT.HOME || x === ACT.WORK || x === ACT.SCHOOL ? 1 : 0, ACTK[x]];
+    let plan = [row(h0, h0 + 1, a)], talk = '';
+    plan[0][5] = 0;
+    if (ans?.plan?.length) { // 서버의 오늘 일정(구간 시각, 초)을 게임 계획 행으로. 같은 활동이 이어지면 합친다
+      plan = [];
+      for (const s of ans.plan) {
+        const t0 = Math.max(0, s.t0 / 3600), t1 = Math.min(24, s.t1 / 3600), x = NS_ACT[s.act] ?? ACT.OUT, last = plan[plan.length - 1];
+        if (t1 <= t0) continue; if (last && last[2] === ACTK[x]) last[1] = t1; else plan.push(row(t0, t1, x));
+      }
+      const P = ans.plan, prim = P.filter(s => s.act === 'work' || s.act === 'school'), go = P.find(s => s.act === 'transit' && s.t0 > 0), outs = P.filter(s => s.act === 'shop' || s.act === 'leisure').slice(0, 2), c = ans.context || {}, n = ans.now || {};
+      const ev = c.event === 'holiday' ? '공휴일' : c.event ? c.event_name || '축제 날' : '', wx = { rain: '비', snow: '눈', heat: '폭염' }[c.weather];
+      talk = ` 오늘은 ${WDN[c.weekday % 7] || ''}요일${ev ? ', ' + ev : ''}${wx ? ', ' + wx : ''}입니다.`
+        + (prim.length ? ` ${go ? fmtH(go.t0 / 3600) + '에 집을 나서 ' : ''}${away ? nm(wd) + (kid ? ' 학교' : '') + '에서' : kid ? '학교에서' : '일터에서'} ${fmtH(prim[0].t0 / 3600)}부터 ${fmtH(prim[prim.length - 1].t1 / 3600)}까지 ${kid ? '지냅니다' : '일합니다'}.` : P.length < 2 ? ' 하루 종일 집에서 지냅니다.' : '')
+        + (outs.length ? ` ${outs.map(s => `${fmtH(s.t0 / 3600)}부터 ${fmtH(s.t1 / 3600)}까지 ${s.act !== 'shop' ? '여가' : prim.length && s.t0 > 39600 && s.t0 < 50400 ? '점심' : '장보기'}`).join(', ')} 일정이 있습니다.` : '')
+        + (NOWS[n.act] || NOWT[n.dest] ? ` 지금은 ${n.act === 'transit' ? NOWT[n.dest] + ' 가는 중' : NOWS[n.act]}입니다.` : '');
+    }
     const npc = Object.assign({}, v, {
       uuid: 'nsim:' + g.id + ':' + k, displayName: name, age, sex, occupation: job, districtShort: hd?.gu || v.districtShort, family_type: FT[Math.min(4, hsz - 1)],
-      persona: known
-        ? `${kid ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${hl || '이 동네'}에 사는 ${age}살입니다.` : `${name} 씨는 ${hl || '이 동네'}에 사는 ${age}세 ${job}입니다.`}${away ? ` ${wd.name}${kid ? ' 학교에 다닙니다.' : '에서 일합니다.'}` : ''}`
-        : `${kid ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${age}살입니다.` : `${name} 씨는 ${age}세 ${job}입니다.`} 지금 ${hl || '이 동네'} 근처에 나와 있습니다.`,
-      plan, rel: [], sim: { agent: g.id, replica: k, role: ro, home: hl, work: known ? wl : '', nsim: true, estimated: true },
-      anchors: { ...(v.anchors || {}), home: { lat: la, lon: lo, label: `${hl} ${known ? '집' : '동네'}` }, work: { lat: wla, lon: wlo, label: away ? `${wd.name} ${kid ? '학교' : '일터'}` : `${hl} 동네` } },
+      persona: (known
+        ? `${kid ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${hl || '이 동네'}에 사는 ${age}살입니다.` : `${name} 씨는 ${hl || '이 동네'}에 사는 ${age}세 ${job}입니다.`}${away && !talk ? ` ${nm(wd)}${kid ? ' 학교에 다닙니다.' : '에서 일합니다.'}` : ''}`
+        : `${kid ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${age}살입니다.` : `${name} 씨는 ${age}세 ${job}입니다.`}${talk ? '' : ` 지금 ${hl || '이 동네'} 근처에 나와 있습니다.`}`) + talk,
+      plan, rel: [], sim: { agent: g.id, replica: k, role: ro, home: hl, work: known ? wl : '', nsim: true, estimated: true, ...(ans ? { server: ans } : {}) },
+      anchors: { ...(v.anchors || {}), home: { lat: la, lon: lo, label: `${hl} ${known ? '집' : '동네'}` }, work: { lat: wla, lon: wlo, label: away ? `${nm(wd)} ${kid ? '학교' : '일터'}` : `${hl} 동네` } },
     });
     const u = ((r >>> 8) % 1e4) / 1e4; let grp = 4; for (let j = 0, acc = 0; j < 5; j++) if ((acc += ROLE_GROUP[ro][j]) > u) { grp = j; break; }
     return { npc, grp, ar: arOf(age, sx === 1, grp), act: a === ACT.TRANSIT ? 'commute_transit' : hour > 11.3 && hour < 13.7 && (ro === ROLE.WORKER || ro === ROLE.SHOPKEEPER) ? 'lunch_local' : 'errand_shop' };
@@ -327,7 +358,16 @@ export function create(capBuf, o = {}) {
   const api = { gen: 0, minds, prep, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul())?.cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
     get nsim() { return nsList ? { on: true, hour: nsH, weekend: nsWe, chunks: nsList.size, pop: !!P } : null; }, // [NSIM] 콘솔용
     // [NSIM] 클릭, 대화용: 서버 시민 id의 k번째 대표 사람(피드의 최신 구간에서, 부를 때만 계산). 피드가 없거나 모르는 id면 null
-    nsAgent(id, k = 0) { const g = feed()?.agent?.(id); return g ? nsPerson(g, k, feed().clock?.().hour ?? nsH, lastPool) : null; } };
+    nsAgent(id, k = 0) { const g = feed()?.agent?.(id); return g ? nsPerson(g, k, feed().clock?.().hour ?? nsH, lastPool) : null; },
+    // [NSIM] 대화용: 서버에 그 시민을 물어(feed.ask, 부를 때만 한 번) 시군구 이름, 오늘 일정, 날의 상황으로 더 자세한 사람을 만든다.
+    // 답이 없으면(정적 타일, 끊김, 시간 초과) nsAgent와 같은 사람. 피드가 없으면 null. 반환은 Promise
+    nsTalk(id, k = 0) {
+      const F = feed(); if (!F) return Promise.resolve(null);
+      return Promise.resolve(F.ask ? F.ask(id) : null).catch(() => null).then(a => {
+        const g = F.agent?.(id) || (a && { id: a.id, archetype: a.archetype.id, activity: a.now.act, x: a.now.x, z: a.now.z, hx: a.home[0], hz: a.home[1], wx: a.work[0], wz: a.work[1], age: a.age_band.band });
+        return g ? nsPerson(g, k, F.clock?.().hour ?? nsH, lastPool, a || null) : null;
+      });
+    } };
   if (typeof window !== 'undefined') window.__seoulsim = api;
   return api;
 }

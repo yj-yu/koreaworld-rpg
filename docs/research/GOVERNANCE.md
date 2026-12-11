@@ -114,7 +114,7 @@ adding money, so it trades the best served districts against the worst served on
 ## Limits
 
 No mode choice inside the engine (fares act through an elasticity), no land prices or rents, facility capacity is
-counted rather than staffed, and the tax lever does not change behaviour. Other threads add the economy, population
+counted rather than staffed, and the tax lever does not change behaviour. Separate layers add the economy, population
 change and news; this layer reads only the simulated population and the open facility data.
 
 ## References
