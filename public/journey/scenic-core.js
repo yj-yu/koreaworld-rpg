@@ -33,6 +33,46 @@ export function frame(p, t, heightAt) {
   return { yaw, pitch, d };
 }
 
+// 가까운 가림막 피하기: src/main.js 카메라는 머리 T 에서 (sin yaw cos p, sin p, cos yaw cos p) 쪽으로 dist 뒤에 서서 T 를 봄.
+// 화면에 걸친 광선 격자(src/lazy-entry.js shotClear 부채꼴을 촘촘히: 가로 9줄 화면 끝까지, 세로 5줄 화면 반까지)를 카메라에서 CLEAR_M 까지 STEP_M 마다 보고,
+// 가운데 광선은 T 까지(사람 0.5 m 앞) 봄. blockedAt(x, y, z) 가 참이면 막힘(건물 지붕 아래, 담,벽). 가운데 광선만 땅(ground) 밑도 막힘.
+// 막히면 카메라를 올리고(기울기 + PITCH_STEP) 거리를 바꿔(가까이, 멀리) 맑은 첫 자리를 고름. 없으면 가장 멀리까지 맑은 자리.
+export const CLEAR_M = 6, PITCH_STEP = 0.08, PITCH_MAX = 1.2, MIN_DIST = 2.5, STEP_M = 0.5;
+// 광선: [가로(시야 반 단위, -1 왼쪽 끝 .. 1 오른쪽 끝), 세로(시야 반 단위), 길이, 가운데]. 가로 9줄 x 세로 5줄(위아래는 화면 반까지), 가운데는 사람까지
+const RAYS = d => { const r = [[0, 0, Math.max(CLEAR_M, d - 0.5), true]]; for (let i = -4; i <= 4; i++) for (let j = -2; j <= 2; j++) if (i || j) r.push([i / 4, j / 4]); return r; };
+export function clearShot(T, yaw, pitch, dist, blockedAt, { fov = 65, aspect = 16 / 9, ground = null } = {}) {
+  if (typeof blockedAt !== 'function') return { pitch, dist, clear: true, steps: 0, free: Infinity };
+  const vf = fov * Math.PI / 180, hf = 2 * Math.atan(Math.tan(vf / 2) * aspect);
+  const firstHit = (p, d) => {
+    const cp = Math.cos(p), C = { x: T.x + Math.sin(yaw) * cp * d, y: T.y + Math.sin(p) * d, z: T.z + Math.cos(yaw) * cp * d };
+    let free = Infinity;
+    for (const [kh, kv, len = CLEAR_M, center = false] of RAYS(d)) {
+      const a = yaw + kh * hf / 2, e = p + kv * vf / 2, ce = Math.cos(e), dx = -Math.sin(a) * ce, dy = -Math.sin(e), dz = -Math.cos(a) * ce;
+      for (let s = STEP_M; s <= len + 1e-9; s += STEP_M) {
+        const x = C.x + dx * s, y = C.y + dy * s, z = C.z + dz * s;
+        let g = -Infinity; try { g = ground?.(x, z) ?? -Infinity; } catch {}
+        // 땅 밑: 가운데 광선(사람까지)은 막힘, 가장자리 광선은 화면 아래 땅일 뿐이라 거기서 멈춤
+        if (y < g) { if (center) free = Math.min(free, s); break; }
+        if (blockedAt(x, y, z)) { free = Math.min(free, s); break; }
+      }
+    }
+    // 카메라 자리 자체가 건물 안이면 막힘
+    if (blockedAt(C.x, C.y, C.z)) free = 0;
+    return free;
+  };
+  const ds = [dist, dist - 1.5, dist - 3, dist + 3, dist + 6].filter(d => d >= MIN_DIST);
+  let best = null, steps = 0;
+  for (let k = 0; pitch + k * PITCH_STEP <= PITCH_MAX + 1e-9; k++) {
+    const p = pitch + k * PITCH_STEP;
+    for (const d of ds) {
+      const free = firstHit(p, d); steps++;
+      if (free === Infinity) return { pitch: p, dist: d, clear: true, steps, free };
+      if (!best || free > best.free) best = { pitch: p, dist: d, clear: false, steps, free };
+    }
+  }
+  return { ...best, steps };
+}
+
 export function createAlbum(saved) {
   if (!saved.album || typeof saved.album !== 'object' || Array.isArray(saved.album)) saved.album = {};
   const A = saved.album;

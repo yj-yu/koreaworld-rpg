@@ -40,7 +40,7 @@ import { compose as radioCompose, createRadioGate, TRAFFIC_R as RADIO_R, DELAY a
 import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
 import { buildTours, createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
 import { createTasting, TASTE_R, TASTE_REWARD } from './taste-core.js';
-import { scenicSpots, frame as sceneFrame, createAlbum, SCENE_R, SCENE_REWARD } from './scenic-core.js';
+import { scenicSpots, frame as sceneFrame, clearShot, createAlbum, SCENE_R, SCENE_REWARD } from './scenic-core.js';
 import { createQuizCore, createQuizLog, N_OPT as QUIZ_N } from './quiz-core.js';
 import { KEYS as GUIDE_KEYS, keyIs, quizPick, buildGuide, sectionHtml } from './guide-core.js';
 import { FEST_DATA } from './festival-data.js';
@@ -790,20 +790,32 @@ body.photo-mode #view-hint{display:none}`;
   // F2 는 메뉴(public/ui/menu.js)가 먼저 잡아 멈추므로 키 대신 body.photo-mode 가 켜지는 순간을 0.5 s 확인에서 봄. 엽서(Shift+P)도 여기서 되고 앨범에 담김
   const scenic = scenicSpots(CITY_DATA.cities, toXZ, { skipCities: PHOTO_DATA.cities.map(c => c.id), avoid: [...photo.spots, ...view.views] });
   const album = createAlbum(core.saved), sceneSeen = new Set();
-  let scenePm = false;
+  let scenePm = false, sceneDist = null;
+  // 가림막 확인(clearShot): 청크 충돌체(streamer.collider) 건물 지붕 아래(roofAt)와 담,벽(push, 랜드마크 제외). src/lazy-entry.js shotBlocked 와 같은 판정
+  const sceneTmp = { x: 0, y: 0, z: 0 };
+  const sceneBlocked = () => { const c = G?.streamer?.collider; if (!c?.roofAt) return null; return (x, y, z) => { if (c.roofAt(x, z, Infinity) > y) return true; if (!c.push) return false; sceneTmp.x = x; sceneTmp.y = y; sceneTmp.z = z; const w = c.push(sceneTmp, 0.3, y); return !!(w && !w.b?._landmark); }; };
   const sceneNear = (x, z) => { let b = null, bd = SCENE_R; for (const s of scenic) { const d = Math.hypot(s.x - x, s.z - z); if (d < bd) { b = s; bd = d; } } return b; };
   const sceneId = s => 's:' + s.id;
   const sceneGot = () => scenic.filter(s => album.has(sceneId(s))).length;
   function checkScene(x, z) {
     const s = G?.st?.mode === 'drive' ? null : sceneNear(x, z), pm = !!D.body?.classList?.contains?.('photo-mode');
     if (s && !pm && !album.has(sceneId(s)) && !sceneSeen.has(s.id)) { sceneSeen.add(s.id); toast?.(`🖼️ ${s.name}: F2 사진 모드로 구도 잡기`); }
-    const turnedOn = pm && !scenePm; scenePm = pm;
+    const turnedOn = pm && !scenePm, turnedOff = !pm && scenePm; scenePm = pm;
+    // 사진 모드를 끄면 구도 잡을 때 바꾼 카메라 거리를 되돌림(그사이 휠로 바꿨으면 그대로)
+    if (turnedOff && sceneDist && G?.st && G.st.camDist === sceneDist.set) G.st.camDist = sceneDist.prev;
+    if (turnedOff) sceneDist = null;
     return turnedOn && s ? frameScene(s) : null;
   }
   function frameScene(s, now = Date.now()) {
     const st = G?.st; if (!st?.pos) return null;
     const f = sceneFrame(st.pos, s, G?.heightAt);
     st.camYaw = f.yaw; st.camPitch = f.pitch;
+    // 카메라 앞 CLEAR_M(6 m) 안 가림막이면 올리고 거리를 바꿔 맑은 자리로(머리 높이는 src/main.js 와 같은 +1.6)
+    const T = { x: st.pos.x, y: (st.pos.y ?? 0) + 1.6, z: st.pos.z }, cam = G?.camera;
+    const cs = clearShot(T, f.yaw, f.pitch, st.camDist ?? 7, sceneBlocked(), { fov: cam?.fov || 65, aspect: cam?.aspect || 16 / 9, ground: G?.heightAt });
+    st.camPitch = cs.pitch;
+    if (Number.isFinite(st.camDist) && cs.dist !== st.camDist) { sceneDist = { prev: sceneDist?.prev ?? st.camDist, set: cs.dist }; st.camDist = cs.dist; }
+    f.pitch = cs.pitch; f.dist = cs.dist; f.clear = cs.clear;
     const ev = album.add(sceneId(s), s.name, '🖼️', now), R = SCENE_REWARD;
     if (ev.first) {
       toast?.(`🖼️ 엽서 앨범에 담았어요: ${s.name} (${sceneGot()}/${scenic.length}) +${R[0]} XP`);
