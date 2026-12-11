@@ -124,6 +124,8 @@ If you also use the map and terrain data, please credit the original providers l
   - Road names: Ministry of the Interior and Safety road name address map (KOGL Type 1)
   - Seoul Open Data Plaza (KOGL Type 1): intersection locations, street trees (OA-22904), bus lanes (OA-22396), living population (OA-15439, for simulation comparison) and more
   - Small Enterprise and Market Service commercial district data (KOGL Type 1): shop names on signs
+  - Statistics Korea KOSIS (KOGL Type 1): census, life tables, household survey, regional accounts and industry tables for the population and economy simulations; resident registration population (Ministry of the Interior and Safety) for the national governance model
+  - Seoul Open Data Plaza safety centre locations (OA-21072) and senior halls (OA-15052) for the social problems lab
   - Other public data downloaded with your own keys: MOLIT V-World, Building HUB (KOGL Type 1)
   - Browser AI citizens (optional): Qwen3 0.6B ONNX (Apache-2.0), downloaded from Hugging Face the first time you turn it on, not stored in this repository
   - Real business and institution names are shown as written in public data, and trademarks and logos belong to their owners. Vehicles and the suit use generic names and are not modeled on specific products.
@@ -249,6 +251,8 @@ npm run sim -- --agents 200000 --days 7 --seeds 1,2,3   # 사회 시뮬레이션
   - 도로 이름: 행정안전부 도로명주소 전자지도 (공공누리 제1유형)
   - 서울 열린데이터광장 (공공누리 제1유형): 교차로 위치, 가로수(OA-22904), 버스전용차로(OA-22396), 생활인구(OA-15439, 시뮬레이션 비교용) 등
   - 소상공인시장진흥공단 상가(상권)정보 (공공누리 제1유형): 간판 상호
+  - 통계청 KOSIS (공공누리 제1유형): 인구, 경제 시뮬레이션의 인구총조사, 생명표, 가계동향, 지역계정, 산업 통계. 전국 시정 모형의 시군구 인구는 행정안전부 주민등록 인구
+  - 서울 열린데이터광장 소방 안전센터 위치(OA-21072), 경로당 목록(OA-15052): 사회문제 실험실
   - 그 밖에 키를 연결해 내려받는 공공데이터: 국토교통부 V-World, 건축HUB (공공누리 제1유형)
   - 브라우저 AI 시민(선택 기능): Qwen3 0.6B ONNX (Apache-2.0), 처음 켤 때 Hugging Face에서 내려받으며 저장소에는 들어 있지 않음
   - 실제 상호와 기관명은 공공데이터에 적힌 그대로 표시하며, 상표와 로고는 각 권리자에게 있습니다. 차량과 슈트는 특정 상품을 본뜨지 않은 일반 명칭을 씁니다.

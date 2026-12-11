@@ -388,7 +388,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   }
   function appView(ui) {
     const tabs = [T.now, KR?.t.nat || '', T.pulseTab, T.feed, T.cal].filter(Boolean), t = now(), tb = KR ? tab : tab && tab + 1;
-    let h = `<div class="nw-tabs">${tabs.map((l, i) => `<button class="${i === tab ? 'on' : ''}" data-k=${ui.A(() => { tab = i; ui.refresh(); })}>${l}</button>`).join('')}</div>`;
+    let h = `<div class="nw-tabs">${tabs.map((l, i) => `<button class="${i === tab ? 'on' : ''}" data-k=${ui.A(() => { tab = i; ui.refresh(); })}>${l}</button>`).join('')}</div><p class=nw-fic>${T.fic || ''}</p>`;
     const go = e => () => ui.setNav({ name: e.n, x: e.x, z: e.z });
     const card = e => { const d = e.x != null ? hypot(e.x - P.x, e.z - P.z) : null; return `<div class="card nw-c k-${e.k}"><h4>${e.e} ${esc(e.n)}</h4><span class=m>${esc(e.b)}</span><div class=nw-meta>${e.sd ? e.sd + ', ' : ''}${e.t - e.s >= DAY - 6e4 ? T.allDay : hhmm(e.s) + ' ~ ' + (e.live ? '' : hhmm(e.t))}${d != null ? ', ' + fmt(T.far, { d: dist(d) }) : ''}${e.sim ? ', SeoulSim' : ''}</div>${d != null && d > (e.r || 0) ? ui.btn('🧭 ' + T.go, go(e), 'k') : ''}</div>`; };
     if (tb === 1) {
