@@ -566,7 +566,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
   }
 
+  // 신호등 기둥(약 1,300 삼각형)도 차처럼 poleMesh는 자료(충돌용 행렬), 그리는 것은 시야 안 기둥만 채우는 poleR('-lo', 같은 정점 버퍼).
   const MAX_HEADS = 120, poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
+  const poleR = makeIM(poleMesh.geometry, signalPoleMat, MAX_HEADS, 'traffic-light-poles-lo'); poleR.count = 0; poleMesh.visible = false;
   const roadSigns = TM.roadSigns || [], signTex = buildRoadSignAtlas(roadSigns);
   const signGeo = new THREE.BoxGeometry(1.96, 0.57, 0.096).translate(1.62, 5.26, 0);
   const MAX_SIGN = MAX_HEADS + 48, signCells = new Float32Array(MAX_SIGN * 2), signCellAttr = new InstancedBufferAttribute(signCells, 2);
@@ -669,7 +671,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const readySignalGlb = loadGlbGeometries(assetUrl('models/seoul-signal.glb')).then(glb => {
     if (disposed || !glb?.Structure || !glb?.Lenses) return glb && Object.values(glb).forEach(g => g.dispose()), false;
     poleMesh.geometry.dispose(); lampMesh.geometry.dispose();
-    poleMesh.geometry = glb.Structure; lampMesh.geometry = glb.Lenses;
+    poleR.geometry = poleMesh.geometry = glb.Structure; lampMesh.geometry = glb.Lenses;
     lampMesh.material = glbLensMat; glbSignalReady = true;
     if (Number.isFinite(lastLightPx)) { refreshNearbyLights(lastLightPx, lastLightPz); updateLightColors(); }
     return true;
@@ -718,6 +720,15 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       r.count = n; r.instanceMatrix.needsUpdate = true; r.geometry.attributes.aSig.needsUpdate = true; if (C) r.instanceColor.needsUpdate = true;
       if (h && (j || h.count)) { h.count = j; h.instanceMatrix.needsUpdate = true; h.geometry.attributes.aSig.needsUpdate = true; if (HC) h.instanceColor.needsUpdate = true; }
     }
+    const PM = poleMesh.instanceMatrix.array, QM = poleR.instanceMatrix.array;
+    let n = 0;
+    for (let i = 0; i < poleMesh.count; i++) {
+      const o = i * 16;
+      if (cam && !_fr.intersectsSphere(_sp.set(_pos.set(PM[o + 12], PM[o + 13] + 3, PM[o + 14]), 9 + 0.15 * Mhypot(PM[o + 12] - vx, PM[o + 14] - vz)))) continue;
+      for (let k = 0; k < 16; k++) QM[n * 16 + k] = PM[o + k];
+      n++;
+    }
+    poleR.count = n; poleR.instanceMatrix.needsUpdate = true;
   }
 
   function fuseRealSignals(parsed) {
@@ -1411,7 +1422,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     curbBudget = 40;
     uNight.value = todN();
     if (playerPos) setFarLod(st?.mode === 'fly' && playerPos.y - heightAt(playerPos.x, playerPos.z) > 60, playerPos.x, playerPos.z);
-    if (!edges.length || !playerPos || (st?.mode === 'fly' && st.flyVel?.lengthSq?.() > 784)) return;
+    if (!edges.length || !playerPos || (st?.mode === 'fly' && st.flyVel?.lengthSq?.() > 784)) return playerPos && syncHi(playerPos.x, playerPos.z);
     simTime += dt; ramCd -= dt; if (npc) npc.pedGo = pedGo;
     const px = playerPos.x, py = playerPos.y, pz = playerPos.z;
     pursueX = px; pursueZ = pz;
@@ -1641,7 +1652,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     dispose() {
       disposed = true; ridingAgent = null; scene.remove(root); siren(); breakables.dispose();
       const ms = [...meshList, poleMesh, lampMesh, signMesh];
-      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hiIM, m.rIM, m.rIM?.geometry]).filter(Boolean)]), busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
+      for (const o of [...ms, ...new Set([...ms.map(m => m.geometry), ...meshList.flatMap(m => [m.lo?.[0], m.hi?.[0], m.hiIM, m.rIM, m.rIM?.geometry]).filter(Boolean)]), poleR, busG, trafficMat, signalPoleMat, lampMat, glbLensMat, signMat, signTex]) o.dispose();
       glbVehMat?.dispose();
     },
   };
