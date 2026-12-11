@@ -162,9 +162,10 @@ export function createTrains({ THREE, scene }) {
       for (const c of t.cars) {
         const uc = t.u - c.o; if (uc < c.L * .35 || uc > t.r.L - c.L * .35 || n >= CAP) continue;
         const sf = t.dir > 0 ? uc + c.L * .35 : t.r.L - uc - c.L * .35, sb = t.dir > 0 ? uc - c.L * .35 : t.r.L - uc + c.L * .35;
-        const f = at(t.r, sf), b = at(t.r, sb), dx = f[0] - b[0], dy = f[1] - b[1], dz = f[2] - b[2], h = hypot(dx, dz) || 1;
+        // 방향,기울기는 앞뒤 대차 점, 몸통 가운데는 선로 위 점(대차 중점은 곡선,이음 꺾임에서 안쪽으로 b²/8R만큼 들어간다)
+        const f = at(t.r, sf), b = at(t.r, sb), cp = at(t.r, t.dir > 0 ? uc : t.r.L - uc), dx = f[0] - b[0], dy = f[1] - b[1], dz = f[2] - b[2], h = hypot(dx, dz) || 1;
         EU.set(-atan2(dy, h), atan2(dx, dz) + (c.flip ? PI : 0), 0);
-        mesh.setMatrixAt(n, M.compose(V.set((f[0] + b[0]) / 2, (f[1] + b[1]) / 2, (f[2] + b[2]) / 2), Q.setFromEuler(EU), ONE));
+        mesh.setMatrixAt(n, M.compose(V.set(cp[0], cp[1], cp[2]), Q.setFromEuler(EU), ONE));
         kindA.array[n] = c.part; const cl = c.col || [1, 1, 1]; mesh.instanceColor.array.set(cl, n * 3); n++;
       }
     }
@@ -178,6 +179,8 @@ export function createTrains({ THREE, scene }) {
     // railways.js가 지방 선로를 다시 만들 때: 각 조각 [[x, z, 노반 높이], ...]
     setTracks(segs) { runs = buildRuns(segs); stats.runs = runs.length; stats.ktxRuns = runs.filter(r => r.ktx).length; kick(); },
     setPlayer(x, z) { px = x; pz = z; kick(); },
+    // 열차와 시계를 처음으로(시험: 실제 시간으로 돈 rAF 몫을 지움)
+    reset() { trains = []; now = 0; nSp = 0; nextT = 0; last = 0; mesh.count = 0; },
     dispose() { dead = true; if (raf) cancelAnimationFrame(raf); mesh.removeFromParent(); geo.dispose(); mat.dispose(); },
   };
 }
