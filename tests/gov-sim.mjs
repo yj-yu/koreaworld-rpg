@@ -40,6 +40,23 @@ const hous = compare(D, { housing: 1 }); assert.ok(hous.gus.some(g => g.sat !== 
 const p = normPolicy({ wfh: 9, fare: -9, share: { safety: 5, health: 0, edu: 1, transit: 1, admin: 1 } });
 assert.equal(p.wfh, 0.45); assert.equal(p.fare, -0.3);
 assert.ok(Math.abs(SECTORS.reduce((s, [id]) => s + p.share[id], 0) - 1) < 1e-9);
+// nationwide model
+import('../public/gov/gov-nation.js').then(({ NSERVICES, NDEFAULT, evaluateNation, compareNation, normNation }) => {
+  const K = JSON.parse(readFileSync(new URL('public/data/gov/korea-gov.json', root)));
+  assert.ok(K.units.length >= 220, 'si/gun/gu count ' + K.units.length);
+  for (const u of K.units) { assert.ok(u.pop > 1000 && u.area > 0 && Number.isFinite(u.lat) && Number.isFinite(u.lon), u.name); assert.equal(u.cap.length, NSERVICES.length); }
+  const pops = K.units.reduce((s, u) => s + u.pop, 0); assert.ok(pops > 48e6 && pops < 53e6, 'national population ' + pops);
+  const t1 = performance.now(), n = evaluateNation(K, NDEFAULT), nms = performance.now() - t1;
+  assert.ok(nms < 40, 'nation evaluate ' + nms.toFixed(1) + ' ms');
+  assert.ok(n.sido.length >= 16 && n.nation.sat > 40 && n.nation.sat < 80);
+  assert.ok(compareNation(K, { share: { soc: 0.07, industry: 0.09 } }).sido.some(s => s.sat > 0));
+  const bal = compareNation(K, { balance: 1 }); assert.ok(bal.b.units.some((u, i) => u.sat > bal.a.units[i].sat) && bal.b.units.some((u, i) => u.sat < bal.a.units[i].sat), 'balance moves capacity');
+  assert.ok(compareNation(K, { tax: 0.05 }).revenue > 0);
+  assert.equal(normNation({ local: 5 }).local, 0.1);
+  const bad2 = new RegExp('[' + String.fromCharCode(0x2014, 0x2013, 0xb7) + ']');
+  for (const f of ['public/gov/gov-nation.js', 'public/data/gov/korea-gov.json', 'docs/research/GOVERNANCE-KOREA.md']) assert.ok(!bad2.test(readFileSync(new URL(f, root), 'utf8')), f);
+  console.log(`gov-sim nation ok: ${K.units.length} si/gun/gu, ${n.sido.length} provinces, satisfaction ${n.nation.sat}, evaluate ${nms.toFixed(1)} ms`);
+}).catch(e => { console.error(e); process.exit(1); });
 // house text rules: no em dash, en dash or middle dot in the shipped files
 const bad = new RegExp('[' + String.fromCharCode(0x2014, 0x2013, 0xb7) + ']');
 for (const f of ['public/gov/gov.js', 'public/gov/gov-model.js', 'public/gov/gov.css', 'public/data/gov/seoul-gov.json', 'docs/research/GOVERNANCE.md']) assert.ok(!bad.test(readFileSync(new URL(f, root), 'utf8')), f);

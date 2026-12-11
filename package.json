@@ -43,7 +43,7 @@
     "test:economy": "node tests/economy.mjs",
     "sim:demography": "node --max-old-space-size=12000 research/seoulsim/demography-run.mjs --publish",
     "sim:experiments": "node --max-old-space-size=12000 research/seoulsim/experiments.mjs",
-    "sim:policy": "node --max-old-space-size=12000 research/seoulsim/governance.mjs"
+    "sim:policy": "node --max-old-space-size=12000 research/seoulsim/governance.mjs && node research/seoulsim/governance-korea.mjs"
   },
   "keywords": [
     "seoul",

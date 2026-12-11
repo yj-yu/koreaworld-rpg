@@ -70,3 +70,7 @@
   .gov-chip { left: 50%; top: 52px; translate: -50% 0; font-size: 12px; gap: 7px; padding: 6px 11px; max-width: 94vw; }
   .gov-chip small { display: none; }
 }
+.gv-sec { margin: 14px 0 6px; font-size: 15px; color: #f8fafc; }
+.gv-sec:first-child { margin-top: 2px; }
+.gv-sub { padding-left: 14px; }
+.gv-sub span { color: #cbd5e1; font-size: 12px; }
