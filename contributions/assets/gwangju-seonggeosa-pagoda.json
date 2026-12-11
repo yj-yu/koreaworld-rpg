@@ -1,0 +1,13 @@
+{
+  "id": "gwangju-seonggeosa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda at Seonggeosa Temple Site, Gwangju (Presumed)",
+  "files": ["models/heroes/gwangju-seonggeosa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.907895345621, 35.147901371467],
+  "notes": "Original Blender geometry in meters with +Y up and the centered footing at Y=0. The Korea Heritage Service and Academy of Korean Studies document a 7.00 m overall height, one pedestal, five roofs with four soffit courses each, a split first-storey body and no surviving finial (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1122401090000&ctptUid=13898859667715200169 and https://encykorea.aks.ac.kr/Article/E0005263). The 2.76 m footing span, individual roof spans and stone course dimensions are visual estimates. The 2023 Gwangju archive front view and Academy oblique were compared with Blender renders of the reimported GLB. Ray checks confirmed five tapered roofs, lifted corners, four soffit courses on every face and the horizontal and vertical first-body joints. The origin is the provisional WGS84 pagoda locator in Gwangju Park from the KHS designation map (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1122401090000). Local +Z faces the archive photo approach. The exact base center, site grade and face azimuth need independent checks before placement. The internal first-body masonry arrangement, weathering and chips are simplified. See audit/regional-landmarks/gwangju-seonggeosa-pagoda.md for the image sources and checks."
+}
