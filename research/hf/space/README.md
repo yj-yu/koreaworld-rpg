@@ -49,7 +49,7 @@ Seoul is the most detailed region so far; terrain, roads and buildings stream fo
 
 The game starts in English here; switch to Korean under Menu, Settings, Language. Shop signs and street names stay in Korean, as in the real city.
 A desktop browser with a GPU works best. Phones get a touch layout.
-If the mouse does not lock inside this page, use the Full screen tab button at the bottom left.
+If the mouse does not lock inside this page, open the game in its own tab: https://yj-yu.github.io/koreaworld-rpg/?lang=en.
 
 Data: © OpenStreetMap contributors (ODbL), Overture Maps (ODbL), ESA WorldCover (CC BY 4.0), Korean public data
 (KOGL Type 1) and others, listed in the repository's docs/ASSETS.md.
