@@ -10,6 +10,8 @@ import { PHOTO_DATA } from './photo-data.js';
 import { createPhotoCore } from './photo-core.js';
 import { createSeasonFx, kstMonth } from './season-core.js';
 import { createTripLog } from './trip-core.js';
+import { MARKET_DATA } from './market-data.js';
+import { createMarketCore, kstDay, PROP_R, DROP_R } from './market-core.js';
 
 export const STORE_KEY = 'koreaCityStamps';
 const KIND_ICON = { r: '🚉', s: '🚉', l: '📍', p: '🌳', a: '🏘️', m: '🧺', f: '🍜' };
@@ -140,7 +142,60 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   const trips = createTripLog(core.saved);
   { const tp = G?.st?.tpFrom; if (tp && !(tp[2] < performance.now() - 5e3)) trips.seed(tp[0], tp[1], ctxAt(tp[0], tp[1])); }
   function checkTrip(x, z) { const leg = trips.step(x, z, ctxAt(x, z)); if (leg) save(); return leg; }
-  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); checkTrip(p.x, p.z); }, 500); iv.unref?.(); }
+  // 오일장(market-core.js, 데이터는 뉴스 앱과 같은 korea.json o5): 장날이면 가까이 왔을 때 알림 한 번(하루에 장마다),
+  // 장 서는 시각(mkt.h)에 장 자리 700 m 안이면 가장 가까운 도로 양쪽 가장자리에 노점 10칸(천막, 좌판, 기둥: InstancedMesh 3개, 그리기 3번). 멀어지거나 장이 끝나면 dispose
+  const market = createMarketCore(MARKET_DATA, toXZ), mkSeen = new Set();
+  let stalls = null;
+  const dsTxt = m => m.ds.map(d => d || 10).join(',');
+  function dropStalls() {
+    if (!stalls) return;
+    G?.scene?.remove?.(stalls.group);
+    for (const o of stalls.group.children) { o.geometry?.dispose?.(); o.material?.dispose?.(); o.dispose?.(); }
+    stalls = null;
+  }
+  function buildStalls(m, road) {
+    const T = G.THREE, spots = market.layout(road), n = spots.length, grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
+    grp.name = 'journey-market-stalls';
+    const mk = (geo, color, count) => { const im = new T.InstancedMesh(geo, new T.MeshStandardMaterial({ color, roughness: .85 }), count); im.frustumCulled = false; grp.add(im); return im; };
+    const roof = mk(new T.BoxGeometry(2.8, .12, 2.2), 0xffffff, n), table = mk(new T.BoxGeometry(2.4, .8, 1.2), 0x8a6a48, n), pole = mk(new T.BoxGeometry(.08, 2.3, .08), 0x6b7280, n * 2);
+    const ROOF = [0xd94b3d, 0x2f6fb5, 0x3c9a5f, 0xe39b2d, 0xf2f2ee];
+    spots.forEach(([x, z, yaw], i) => {
+      const y = G.heightAt?.(x, z) ?? 0, c = Math.cos(yaw), sn = Math.sin(yaw);
+      const put = (im, j, ox, oy, oz) => { dm.position.set(x + ox * c + oz * sn, y + oy, z - ox * sn + oz * c); dm.rotation.set(0, yaw, 0); dm.updateMatrix(); im.setMatrixAt(j, dm.matrix); };
+      put(roof, i, 0, 2.35, 0); put(table, i, 0, .4, -.2);
+      put(pole, i * 2, 1.3, 1.15, -1.0); put(pole, i * 2 + 1, -1.3, 1.15, -1.0);
+      roof.setColorAt(i, col.setHex(ROOF[i % ROOF.length]));
+    });
+    for (const im of [roof, table, pole]) im.instanceMatrix.needsUpdate = true;
+    if (roof.instanceColor) roof.instanceColor.needsUpdate = true;
+    G.scene.add(grp);
+    stalls = { m, group: grp, n };
+  }
+  function checkMarket(x, z, now = Date.now()) {
+    const m = market.nearToday(x, z, now), K = kstDay(now), H = market.hours;
+    if (m && !mkSeen.has(m.name + K.key)) {
+      mkSeen.add(m.name + K.key);
+      toast?.(`🧺 오늘은 ${m.name} 장날 (${dsTxt(m)}일장, ${H[0]}~${H[1]}시, 추정)`);
+    }
+    if (stalls && (!market.isDay(stalls.m, now) || !market.open(now) || Math.hypot(stalls.m.x - x, stalls.m.z - z) > DROP_R)) dropStalls();
+    if (!stalls && m && market.open(now) && Math.hypot(m.x - x, m.z - z) < PROP_R && G?.THREE && G?.scene) {
+      const road = G.streamer?.nearestRoad?.(m.x, m.z, 250);
+      if (road) buildStalls(m, road);
+    }
+    return m;
+  }
+  // 퀘스트 창 '전국 도시' 탭: 오늘 장 서는 곳 카드 하나, '가장 가까운 장으로'
+  function marketCard(x, z, now = Date.now()) {
+    const L = market.today(now), K = kstDay(now);
+    let nx = null, bd = Infinity;
+    for (const m of L) { const d = Math.hypot(m.x - x, m.z - z); if (d < bd) { bd = d; nx = m; } }
+    return {
+      got: false, title: `🧺 오늘 장 서는 곳 (${K.d}일)`,
+      desc: L.map(m => `<span>${m.name}</span>`).join(SEP) + `<br>닷새마다 서는 장, ${market.hours[0]}~${market.hours[1]}시 (추정)`,
+      go: nx && (() => teleport?.(nx.x, nx.z, nx.name)),
+    };
+  }
+  if (G?.st?.pos) { const iv = setInterval(() => { const p = G.st.pos; checkRail(p.x, p.z); checkPhoto(p.x, p.z); checkSeason(p.x, p.z); checkTrip(p.x, p.z); checkMarket(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -274,7 +329,7 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   }
 
   // HUD 장소 줄(main.js updateHud)용: 지금 도시의 가장 가까운 미발견, 서울 밖 tick 뒤 값
-  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { tick, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
