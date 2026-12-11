@@ -1006,7 +1006,16 @@ function buildHanyangGateFootprints(x, z, gy, o) {
 }
 
 let gltfLoaderP = null;
-const getGltfLoader = () => (gltfLoaderP ||= import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader()));
+// 공유 텍스처(scripts/palaces/share-textures.mjs, 이미지 uri tex/*): 첫 GLB에서 한 번 읽고 모든 GLB가 같은 Source(GPU 텍스처 1장)를 쓴다
+const shareTex = {};
+const getGltfLoader = () => (gltfLoaderP ||= import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader().register(p => ({
+  name: 'shareTex',
+  loadTexture(i) {
+    const t = p.json.textures[i], u = p.json.images[t.source].uri;
+    if (!/^tex\//.test(u || '')) return null;
+    return (shareTex[u] ||= p.loadTextureImage(i, t.source, p.textureLoader).then(x => x || Promise.reject(delete shareTex[u])));
+  },
+}))));
 function disposeGlb(obj) {
   const res = new Set();
   obj.traverse(o => {

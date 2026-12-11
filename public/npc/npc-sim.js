@@ -30,8 +30,20 @@ export function create(capBuf, o = {}) {
   // [NSIM] 플래그가 켜져 있으면 모형(P)은 피드가 빌 때 처음 만든다. 꺼져 있으면 지금처럼 바로 만든다
   const nsOn = o.nationsim ?? nsFlag(), mkP = () => createPopulation(cap, { count: o.count || 60000, seed: 2026 }), feed = () => (nsOn && (o.feed?.() ?? globalThis.__game?.nationsim)) || null;
   // P: 지금 쓰는 인구. 서울에서는 PS(서울 모형), 서울 밖에서는 그 지역 합성 인구(region())
-  let PS = nsOn ? null : mkP(), P = PS, nsList = null, nsH = 12, nsWe = false;
-  const seoul = () => PS ||= mkP();
+  // 브라우저에서는 인구를 워커(pop-worker.js)가 만든다: 메인 스레드는 받기만 한다(서울 6만 명 약 50 ms, 지역 약 60 ms가 화면 밖으로).
+  // 워커가 없는 곳(node 시험)에서는 전처럼 바로 만든다
+  const W = !o.sync && typeof Worker !== 'undefined' ? (() => { try { return new Worker(new URL('./pop-worker.js', import.meta.url), { type: 'module' }); } catch { return null; } })() : null;
+  let PS = nsOn || W ? null : mkP(), P = PS, nsList = null, nsH = 12, nsWe = false, wSeoul = false, wReg = null;
+  const seoul = () => PS || (W ? (askSeoul(), null) : (PS = mkP()));
+  function askSeoul() { if (!wSeoul) { wSeoul = true; W.postMessage({ t: 'seoul', buf: capBuf.slice(0), count: o.count || 60000 }); } }
+  if (W) {
+    W.onmessage = ({ data: m }) => {
+      if (m.t === 'seoul' && m.P) { PS = m.P; bump(); }
+      if (m.t === 'region') { if (m.nat) KR = { nat: m.nat }; if (wReg === m.k) wReg = null; if (m.P) { regC = { k: m.k, P: m.P }; bump(); } else regC = { k: m.k, P: null }; }
+    };
+    W.onerror = e => console.warn('pop-worker', e.message);
+    if (!nsOn) askSeoul();
+  }
   const chunkLL = c => o.toLL((P.cap.tx[c] + 0.5) * 500, (P.cap.tz[c] + 0.5) * 500, 5);
   const dongMemo = new Map(), dongOf = (c, ll) => {
     const M = typeof c === 'string' || !P ? dongMemo : (P._dm ||= new Map()); if (M.has(c)) return M.get(c);
@@ -59,7 +71,15 @@ export function create(capBuf, o = {}) {
       .then(ab => { kcap.set(k, ab ? RM.decodeKCap(ab) : new Map()); if (kcap.size > 12) kcap.delete(kcap.keys().next().value); }, () => kcap.set(k, new Map())).finally(() => { kcapI.delete(k); if (!kcapI.size) bump(); }));
     return undefined;
   }
+  // 게임 좌표 -> 위경도는 선형이다(src/main.js toLL): 원점과 축척을 toLL에서 되짚어 워커에 넘긴다
+  const origin = () => { const [a0, b0] = o.toLL(0, 0, 9), [a1, b1] = o.toLL(1e6, 1e6, 9); return { lat: a0, lon: b0, kx: 1e6 / (b1 - b0), kz: 1e6 / (a0 - a1) }; };
   function region(tx, tz) {
+    if (W) {
+      const cx = Math.round(tx / RS) * RS, cz = Math.round(tz / RS) * RS, k = cx + ',' + cz;
+      if (regC?.k === k) return regC.P ? regC : null;
+      if (wReg !== k && o.toLL) { wReg = k; W.postMessage({ t: 'region', k, cx, cz, RW, O: origin() }); }
+      return null;
+    }
     if (!KR) loadKR();
     if (!KR || !RM || !o.toLL) return null;
     const cx = Math.round(tx / RS) * RS, cz = Math.round(tz / RS) * RS, k = cx + ',' + cz;
@@ -79,7 +99,8 @@ export function create(capBuf, o = {}) {
   function prep(tiles, hour, weekend) {
     const d = new Date(); day = Math.floor((d - new Date(d.getFullYear(), 0, 1)) / 864e5);
     const F = feed(); if (F && nsPrep(F, tiles)) return; nsList = null; // [NSIM]
-    const P0 = P; let ch = tiles.map(([x, z]) => seoul().idx.get(x + ',' + z)).filter(c => c !== undefined); P = PS;
+    if (!seoul()) return; // 서울 인구가 워커에서 오는 중
+    const P0 = P; let ch = tiles.map(([x, z]) => PS.idx.get(x + ',' + z)).filter(c => c !== undefined); P = PS;
     if (!ch.length && tiles.length) { const m = tiles[tiles.length >> 1], R = region(m[0], m[1]); if (R) { P = R.P; ch = tiles.map(([x, z]) => P.idx.get(x + ',' + z)).filter(c => c !== undefined && P.cap.res[c] + P.cap.jobs[c] > 0); } }
     const k = (P.tag || '') + ch.join(',') + '|' + Math.floor(hour * 2) + (weekend ? 'w' : '');
     // 인구가 바뀌면(서울과 지역 사이, 지역 타일이 늦게 도착) gen을 올린다: src/npc/index.js가 군중 키에 넣어 주변 행인을 새 인구로 바꾼다
@@ -149,6 +170,7 @@ export function create(capBuf, o = {}) {
    */
   function who(tx, tz, s, hour, weekend, pool) {
     if (nsList) { if (pool) lastPool = pool; const l = nsList.get(tx + ',' + tz); return l?.length ? nsPerson(l[s % l.length], Math.floor(s / l.length), nsH, pool) : null; } // [NSIM]
+    if (!P) return null;
     const c = P.idx.get(tx + ',' + tz), list = c !== undefined && byChunk.get(c);
     if (pool) lastPool = pool;
     // 상황판에서 찾아가기를 누른 시민은 그 청크의 첫 군중 자리에 세운다
@@ -279,7 +301,7 @@ export function create(capBuf, o = {}) {
   // 시민 상황판(public/npc/npc-board.js): 메뉴의 '시민 상황판' 타일이 숨은 #sim-btn을 누른다
   let board = null;
   const btn = typeof document === 'undefined' ? {} : document.getElementById('sim-btn') || document.body.appendChild(Object.assign(document.createElement('button'), { id: 'sim-btn', hidden: true, type: 'button' }));
-  btn.onclick = () => import('./npc-board.js').then(m => (board ||= m.create(api)).toggle());
+  btn.onclick = () => api.P && import('./npc-board.js').then(m => (board ||= m.create(api)).toggle());
   // 콘솔 연구용: __seoulsim.so.log (만남 기록), __seoulsim.so.n (관계별 횟수)
   // ===== 마음 층 서버 (선택, research/seoulsim/society/mind-service.mjs) =====
   // ?minds=<http 주소> 또는 localStorage 'minds'일 때만 켠다. 10초마다 화면의 모형 시민(id, 이름, 나이, 직업, 활동, 장소)을 보내면
@@ -295,7 +317,7 @@ export function create(capBuf, o = {}) {
     fetch(mindsUrl + '/tick', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: (o.hr?.() ?? 12) + day * 24, ids, profiles }) })
       .then(r => r.json()).then(j => { for (const [k, v] of Object.entries(j)) minds.set(k, v); if (minds.size > 2000) minds.delete(minds.keys().next().value); }, () => {}).finally(() => { mindBusy = false; });
   }
-  const api = { gen: 0, minds, prep, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul()).cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
+  const api = { gen: 0, minds, prep, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul())?.cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
     get nsim() { return nsList ? { on: true, hour: nsH, weekend: nsWe, chunks: nsList.size, pop: !!P } : null; } }; // [NSIM] 콘솔용
   if (typeof window !== 'undefined') window.__seoulsim = api;
   return api;

@@ -37,7 +37,7 @@
     "contrib:new": "node scripts/contrib.mjs new",
     "contrib:build": "node scripts/contrib.mjs build",
     "contrib:check": "node scripts/contrib.mjs check --sync",
-    "test:oss": "node scripts/contrib.mjs check --sync && node tests/community-oss.mjs && node tests/data-contracts.mjs",
+    "test:oss": "node scripts/contrib.mjs check --sync && node tests/community-oss.mjs && node tests/data-contracts.mjs && node scripts/palaces/share-textures.mjs --check",
     "sim": "node --max-old-space-size=12000 research/seoulsim/run.mjs",
     "sim:economy": "node --max-old-space-size=12000 research/seoulsim/economy.mjs --agents 200000 --bake --out out/economy && node research/seoulsim/economy-national.mjs --bake",
     "test:economy": "node tests/economy.mjs",
