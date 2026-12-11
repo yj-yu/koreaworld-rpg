@@ -1,0 +1,13 @@
+{
+  "id": "gyeongju-cheomseongdae",
+  "kind": "landmark",
+  "name": "경주 첨성대",
+  "files": ["models/heroes/gyeongju-cheomseongdae.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.2191667, 35.8352778],
+  "notes": "Original Blender mesh. UNESCO Astronomy Heritage coordinates, 9.17 m height and 27 courses: https://web.astronomicalheritage.net/index.php/show-entity?identity=19&idsubentity=1. Korea Heritage Service reference: https://my.heritage.go.kr/public/commentary/culSelectDetail.do?ccbaAsno=0000310000000&ccbaCpno=1113700310000&ccbaCtcd=37&ccbaKdcd=11. Front is +Z in glTF. Width profile, block joints, stone tones and exact aperture bearing are estimates. Unplaced pending terrain and bearing verification. Regenerate with blender -b --python scripts/blender/gen_cheomseongdae.py."
+}
