@@ -6,6 +6,7 @@ from math import cos, pi, sin
 from pathlib import Path
 
 import bpy
+from mathutils import Vector
 from mathutils.noise import noise_vector
 
 ASSET_ID = "cheorwon-dopiansa-pagoda"
@@ -37,14 +38,65 @@ def courses(name, profile, outline=SQUARE):
                         for z, width in profile])
 
 
+def carved_octagonal_seat():
+    # One closed, pointed ansang on each face below the projecting cap.
+    # The contour is in face-width fractions and meters above model ground.
+    panel = ((.23, .250), (.50, .250), (.77, .250), (.82, .268),
+             (.76, .281), (.69, .306), (.57, .312), (.50, .328),
+             (.43, .312), (.31, .306), (.24, .281), (.18, .268))
+    border = ((0, .23), (.50, .23), (1, .23), (1, .268),
+              (1, .31), (1, .35), (.67, .35), (.50, .35),
+              (.33, .35), (0, .35), (0, .31), (0, .268))
+    vertices, faces, indices = [], [], {}
+
+    def index(x, y, z):
+        key = (round(x, 8), round(y, 8), z)
+        if key not in indices:
+            indices[key] = len(vertices)
+            vertices.append(key)
+        return indices[key]
+
+    bottom, top = [], []
+    for side, (x, y) in enumerate(OCTAGON):
+        start = Vector((x, y)) * .82
+        end = Vector(OCTAGON[(side + 1) % 8]) * .82
+        normal = (start + end).normalized()
+
+        def loop(contour, inset):
+            points = []
+            for t, z in contour:
+                point = start.lerp(end, t) - inset * normal
+                points.append(index(point.x, point.y, z))
+            return points
+
+        rim = loop(border, 0)
+        lip = loop(panel, 0)
+        floor = loop([(.5 + (t - .5) * .94, .283 + (z - .283) * .88)
+                      for t, z in panel], .012)
+        for outer, inner in ((rim, lip), (lip, floor)):
+            for i in range(len(panel)):
+                j = (i + 1) % len(panel)
+                faces.append((outer[i], outer[j], inner[j], inner[i]))
+        faces.append(tuple(floor))
+        bottom.extend(rim[:2])
+        top.extend(reversed(rim[6:10]))
+
+    faces.extend((tuple(reversed(bottom)), tuple(top)))
+    mesh = bpy.data.meshes.new("ansang-seat")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(mesh.name, mesh)
+    bpy.context.collection.objects.link(obj)
+
+
 def lotus(name, profile):
     rings = []
     for z, radius, relief in profile:
         ring = []
         for side, (x, y) in enumerate(OCTAGON):
             next_x, next_y = OCTAGON[(side + 1) % 8]
-            for sample in range(16):
-                t = sample / 16
+            for sample in range(12):
+                t = sample / 12
                 # Two lobes per octagonal face. Fade relief into the stone at both rims.
                 swell = radius + relief * sin(2 * pi * t) ** 2
                 ring.append((swell * (x + (next_x - x) * t),
@@ -92,7 +144,9 @@ def main():
     bpy.context.scene.unit_settings.system = "METRIC"
 
     footing = courses("square-footing", [(0, 1.88), (.18, 1.88), (.23, 1.83)])
-    courses("lower-octagonal-seat", [(.23, 1.78), (.38, 1.78), (.42, 1.72)], OCTAGON)
+    carved_octagonal_seat()
+    courses("lower-octagonal-cap", [(.35, 1.64), (.365, 1.78), (.393, 1.78),
+                                    (.42, 1.72)], OCTAGON)
     lotus("descending-lotus", [(.42, .825, 0), (.455, .846, .025),
                               (.52, .800, .063), (.63, .722, .044), (.69, .658, 0)])
     courses("lower-lotus-seat", [(.69, 1.29), (.725, 1.27), (.725, 1.18),
