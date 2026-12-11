@@ -26,6 +26,8 @@ Project page, regenerated automatically with each major update:
 https://yj-yu.github.io/koreaworld-rpg/project/
 (screenshots, social simulation results, data sources, BibTeX)
 
+Play on Hugging Face: https://huggingface.co/spaces/yj2218/ko-op
+
 Research dataset on Hugging Face (synthetic citizens, simulation outputs, agent benchmark):
 https://huggingface.co/datasets/yj2218/koop-research
 
@@ -156,6 +158,8 @@ If you also use the map and terrain data, please credit the original providers l
 AI 프로젝트 소개 페이지, 주요 업데이트 마다 자동으로 생성됩니다.
 https://yj-yu.github.io/koreaworld-rpg/project/ 
 (스크린샷, 사회 시뮬레이션 결과, 데이터 출처, BibTeX)
+
+허깅페이스에서 플레이: https://huggingface.co/spaces/yj2218/ko-op
 
 허깅페이스 연구 데이터셋 (합성 시민, 시뮬레이션 결과, 에이전트 벤치마크):
 https://huggingface.co/datasets/yj2218/koop-research
