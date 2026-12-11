@@ -15,14 +15,15 @@ const G = {
 
 export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast }) {
   let qTok = 0, todIndex = 0, cutaway = false, qualityIdx = 0, envRT = null, disposed = false;
-  const skyglow = { value: 0 }, hAmt = { value: .08 };
-  Object.assign(sky.material.uniforms, { uCitySkyglow: skyglow, uHa: hAmt });
-  if (SKY_FRAG) sky.material.fragmentShader = 'uniform float uCitySkyglow,uHa;\n' + sky.material.fragmentShader.replace('#include <tonemapping_fragment>', SKY_FRAG);
+  const skyglow = { value: 0 }, hAmt = { value: .08 }, ovc = { value: 0 };
+  Object.assign(sky.material.uniforms, { uCitySkyglow: skyglow, uHa: hAmt, uOvc: ovc });
+  if (SKY_FRAG) sky.material.fragmentShader = 'uniform float uCitySkyglow,uHa,uOvc;\n' + sky.material.fragmentShader.replace('#include <tonemapping_fragment>', SKY_FRAG);
   sky.material.needsUpdate = true;
   const defMieG = sky.material.uniforms.mieDirectionalG.value;
 
   const pmrem = new THREE.PMREMGenerator(renderer), envScene = new THREE.Scene(), envSky = new Sky();
   envSky.scale.setScalar(10);
+  if (SKY_FRAG) { Object.assign(envSky.material.uniforms, { uCitySkyglow: { value: 0 }, uHa: { value: 0 }, uOvc: ovc }); envSky.material.fragmentShader = 'uniform float uCitySkyglow,uHa,uOvc;\n' + envSky.material.fragmentShader.replace('#include <tonemapping_fragment>', SKY_FRAG); }
   const envGroundMat = new THREE.MeshBasicMaterial({ color: 0x4e4c48, side: THREE.DoubleSide });
   const envGround = new THREE.Mesh(new THREE.PlaneGeometry(18, 18).rotateX(-Math.PI / 2), envGroundMat);
   envGround.position.y = -2;
@@ -100,7 +101,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   function setOvercast(o, force = false) {
     o = Math.min(1, Math.max(0, +o || 0));
     if (!B || disposed || (!force && Math.abs(o - ocv) < 2e-3 && (o !== 0 || ocv === 0))) return;
-    ocv = o;
+    ocv = o; ovc.value = o;
     const su = sky.material.uniforms, esu = envSky.material.uniforms, mx = (a, b) => a + (b - a) * o;
     for (const u of [su, esu]) {
       if (u.cloudCoverage) u.cloudCoverage.value = mx(B.cc, .93);
