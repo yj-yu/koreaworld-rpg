@@ -618,6 +618,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       }).catch(() => rnTiles.delete(k));
     }
   }
+  let rnMore = false;
   const assignRoadCells = () => {
     const ctx = signTex.userData.ctx;
     if (!ctx) return;
@@ -625,9 +626,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (let h = 0; h < activeHeadCount + plateN; h++) { const r = rnHead[h]; if (r) { const k = r.key; if (!want.has(k)) want.set(k, r); } }
     for (const k of [...rnCells.keys()]) if (!want.has(k)) rnCells.delete(k);
     const used = new Set(rnCells.values());
-    let free = 0;
+    // 새 이름 글자 그리기(캔버스 fillText)는 한 번에 6칸까지. 남은 이름판은 잠깐 숨겼다가 다음 갱신(곧바로)에 그린다
+    let free = 0, drawn = 0; rnMore = false;
     for (const [k, r] of want) {
       if (rnCells.has(k)) continue;
+      if (drawn++ >= 6) { rnMore = true; break; }
       while (free < 64 && used.has(free)) free++;
       if (free >= 64) break;
       rnCells.set(k, free); used.add(free);
@@ -637,7 +640,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (let h = 0; h < activeHeadCount + plateN; h++) {
       const c = rnHead[h] ? rnCells.get(rnHead[h].key) : undefined;
       if (c !== undefined) { signCells[h * 2] = c & 3; signCells[h * 2 + 1] = c >> 2; }
-      else if (h >= activeHeadCount) signMesh.setMatrixAt(h, _plM.makeScale(0, 0, 0)); // 칸이 모자라면 교차로명판은 숨김(엉뚱한 이름 방지)
+      else if (h >= activeHeadCount || rnMore) signMesh.setMatrixAt(h, _plM.makeScale(0, 0, 0)); // 칸이 모자라거나 아직 안 그렸으면 숨김(엉뚱한 이름 방지)
     }
   };
   poleMesh.count = lampMesh.count = signMesh.count = 0;
@@ -990,7 +993,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       setM(poleMesh, h, headPose[p4], headPose[p4 + 1], headPose[p4 + 2], 0, headPose[p4 + 3]);
       signMesh.setMatrixAt(i, _plM.multiplyMatrices(_m4, _plT));
     }
-    if (roadNames || plateN) assignRoadCells();
+    if (roadNames || plateN) { assignRoadCells(); if (rnMore) lastLightCommit = -3; }
     poleMesh.count = activeHeadCount; signMesh.count = activeHeadCount + plateN; lampMesh.count = glbSignalReady ? activeHeadCount : activeHeadCount * 3;
     poleMesh.instanceMatrix.needsUpdate = lampMesh.instanceMatrix.needsUpdate = signMesh.instanceMatrix.needsUpdate = signCellAttr.needsUpdate = true;
   }

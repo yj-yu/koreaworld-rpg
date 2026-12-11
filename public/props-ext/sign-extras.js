@@ -111,17 +111,26 @@ export function createTowerNames(deps, scene, heightAt) {
   }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; a.dispose(); pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); } };
 }
 function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
-  let D = [], mesh = null, key = '';
+  let D = [], mesh = null, key = '', raf = 0;
   const uv = [0, 0, 0, 0];
   fetch(new URL('data/tower-names.json', document.baseURI)).then(r => r.json()).then(a => { D = a; key = ''; }, () => {});
   return {
     update(px, pz) {
       const k = D.length + ',' + Math.round(px / 250) + ',' + Math.round(pz / 250);
       if (k == key) return;
-      key = k; mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
+      key = k;
+      // 글자 만들기는 프레임마다 4 ms씩(rAF), 다 되면 옛 메시와 바꾼다
+      const g = build(px, pz); cancelAnimationFrame(raf);
+      const run = () => { const t0 = performance.now(); let r; do r = g.next(); while (!r.done && performance.now() - t0 < 4); raf = r.done ? 0 : requestAnimationFrame(run); };
+      run();
+    },
+    dispose() { cancelAnimationFrame(raf); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; D = []; },
+  };
+  function* build(px, pz) {
       const P = [], U = [], I = [];
       for (const [cx, cz, ux, uz, a, b, h, t] of D) {
         if ((cx - px) ** 2 + (cz - pz) ** 2 > 2.56e6) continue;
+        yield;
         const g = heightAt(cx, cz);
         // 네 벽: 긴 축 끝(폭 2b), 짧은 축 끝(폭 2a)
         for (const [nx, nz, d, hw] of [[ux, uz, a, b], [-ux, -uz, a, b], [-uz, ux, b, a], [uz, -ux, b, a]]) {
@@ -130,8 +139,7 @@ function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
           line(atlas, uv, P, U, I, t, cx + nx * (d + .15), cz + nz * (d + .15), nx, nz, hw * .8, g + h - th - 1.6, th);
         }
       }
+      mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
       if (P.length) scene.add(mesh = legendMesh(atlas, P, U, I, 'tower-names', [.96, .96, .94], .55));
-    },
-    dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; D = []; },
-  };
+  }
 }
