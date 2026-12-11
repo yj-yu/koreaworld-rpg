@@ -30,6 +30,10 @@ def stack(rings):
 
 
 def profile(rows, sides, *, phase=math.pi / 8, center=(0, 0)):
+    stack(profile_rings(rows, sides, phase, center))
+
+
+def profile_rings(rows, sides, phase, center):
     rings = []
     for height, radius, relief in rows:
         ring = []
@@ -39,7 +43,7 @@ def profile(rows, sides, *, phase=math.pi / 8, center=(0, 0)):
             r = radius + relief * petal
             ring.append((center[0] + r * math.cos(angle), center[1] + r * math.sin(angle), height))
         rings.append(ring)
-    stack(rings)
+    return rings
 
 
 def plain(rows, sides=8, **kwargs):
@@ -55,8 +59,16 @@ plain([(0.80, 0.33), (0.83, 0.38), (0.87, 0.37), (0.92, 0.34), (0.95, 0.28),
        (1.03, 0.27), (1.065, 0.29), (1.09, 0.35), (1.115, 0.37), (1.14, 0.371),
        (1.15, 0.362), (1.163, 0.373), (1.23, 0.372), (1.28, 0.35), (1.33, 0.30),
        (1.36, 0.275), (1.43, 0.27), (1.46, 0.31), (1.495, 0.35), (1.54, 0.35)], 48)
-profile([(1.535, 0.34, 0.013), (1.58, 0.43, 0.045), (1.63, 0.51, 0.059),
-         (1.68, 0.57, 0.052), (1.72, 0.60, 0.013)], 64)
+# The upper lotus seat has eight rising petal crests below the straight coping.
+upper_seat = profile_rings(
+    [(1.535, 0.34, 0.013), (1.58, 0.42, 0.045), (1.62, 0.51, 0.060),
+     (1.66, 0.57, 0.058), (1.72, 0.575, 0)], 64, math.pi / 8, (0, 0),
+)
+for ring, rise in zip(upper_seat, (0, 0.006, 0.016, 0.047, 0)):
+    for index, (x, y, z) in enumerate(ring):
+        crest = (0.5 + 0.5 * math.cos(math.tau * index / 8)) ** 0.75
+        ring[index] = (x, y, z + rise * crest)
+stack(upper_seat)
 plain([(1.715, 0.63), (1.77, 0.63), (1.79, 0.54), (1.82, 0.53),
        (1.84, 0.55), (1.87, 0.55), (1.89, 0.49)])
 
@@ -173,7 +185,19 @@ def review():
             assert not scene.ray_cast(depsgraph, out + across + Vector((0, 0, 2.23)), -out, distance=2)[0]
         for height in (1.95, 2.53):
             assert scene.ray_cast(depsgraph, out + Vector((0, 0, height)), -out, distance=2)[0]
-    print("Verified ground, 3.50 m overall height, eight open windows, solid sill and lintel.")
+    for side in range(8):
+        heights = []
+        for offset in (0, math.pi / 8):
+            angle = math.pi / 8 + side * math.tau / 8 + offset
+            direction = Vector((math.cos(angle), math.sin(angle), 0))
+            hit, point, *_ = scene.ray_cast(
+                depsgraph, 0.58 * direction + Vector((0, 0, 1.56)),
+                Vector((0, 0, 1)), distance=0.20,
+            )
+            assert hit
+            heights.append(point.z)
+        assert heights[1] - heights[0] > 0.015
+    print("Verified 3.50 m silhouette, eight open windows, solid sills and lintels, and eight lotus crests.")
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 16
     scene.cycles.use_denoising = True
@@ -192,8 +216,8 @@ def review():
     scene.camera = camera
     scene.render.image_settings.file_format = "JPEG"
     for label, location, target, lens, resolution in (
-        ("approach", (1.5, -7.4, 1.45), (0, 0, 1.71), 66, (700, 850)),
-        ("chamber", (-3.5, -4.7, 2.0), (0, 0, 2.39), 102, (820, 670)),
+        ("lotus-revision-approach", (1.5, -7.4, 1.45), (0, 0, 1.71), 66, (700, 850)),
+        ("lotus-revision-seat", (-2.5, -4.7, 1.25), (0, 0, 1.86), 108, (820, 670)),
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
