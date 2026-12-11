@@ -1,7 +1,7 @@
 // 서울 버스정류장 쉘터 + BIS 안내판, traffic busStops(실제 서울 정류장, Overture ODbL; 로드 전 역,구청 임시 53곳) 연동 보도 정렬, 추가 Draw Call ≤ 2
 import * as THREE from '../three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops } from './bus-stop-placement.js';
+import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops, fitFixedStops } from './bus-stop-placement.js';
 import { placeBoulevardTrees } from './sidewalk-props-placement.js';
 import { loadStreetTrees } from '../street-trees.js';
 import { createPropBlocker, createTiltPool, stepTodGlow, makePoolMesh, makePoolMat, colorPart, getTrafficMeta, patchShader } from './streetlights.js';
@@ -56,15 +56,20 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
 
   const matrix = new THREE.Matrix4();
   const isBlocked = createPropBlocker({ manifest, streamer, coll }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
-  let bx, bz, lastCommit, lastLampVersion, placed = [], sinceRebuild = Infinity, disposed = false, radius = 0;
+  let bx, bz, lastCommit, lastLampVersion, compactKey = '', placed = [], sinceRebuild = Infinity, disposed = false, radius = 0;
 
   function rebuild(x, z, lowSpec) {
-    placed = placeBusStops({ anchors, roads: streamer.roadWaysAround(x, z, radius + 60), cx: x, cz: z, R: radius, heightAt, coverAt, isBlocked, avoid: streetlights?.lamps || [] });
+    const roads = Array.from(streamer.roadWaysAround(x, z, radius + 60));
+    placed = placeBusStops({ anchors, roads, cx: x, cz: z, R: radius, heightAt, coverAt, isBlocked, avoid: streetlights?.lamps || [] });
     // 서울 밖: 빌드 때 자리를 정한 쉘터(가운데 x,z, 길 방향 tx,tz, 정류장 쪽 = (-tz, tx)). 마을 정류장(v, korea-stops.js)은 public/props/rural-stops.js 몫
-    for (const f of fixed) if (!f.v && (f.x - x) ** 2 + (f.z - z) ** 2 < radius * radius) {
+    //   발자국이 건물,차도,물에 걸리면 길 따라 6 m까지 밀고, 겹치는 같은 정류장은 하나만(fitFixedStops). 안 맞는 정류장은 scene.userData.xsK(xsKV)로 넘겨 rural-stops가 작은 쉘터(또는 표지 기둥)를 세움
+    const fit = fitFixedStops(fixed, { cx: x, cz: z, R: radius, roads, isBlocked, coverAt, taken: placed, ready: (px, pz) => streamer.hasTerrainAt(px, pz) });
+    for (const { f, x: fx, z: fz } of fit.placed) {
       const nx = -f.tz, nz = f.tx;
-      placed.push({ name: f.name, c: 1, x: f.x, z: f.z, sx: f.x + f.tx * SIGN_DX + nx * (SIGN_DV - SHELTER_DEPTH / 2), sz: f.z + f.tz * SIGN_DX + nz * (SIGN_DV - SHELTER_DEPTH / 2), y: heightAt(f.x, f.z) + SIDEWALK_LIFT[1], yaw: Math.atan2(-f.tz, f.tx), flipped: false });
+      placed.push({ name: f.name, c: 1, x: fx, z: fz, sx: fx + f.tx * SIGN_DX + nx * (SIGN_DV - SHELTER_DEPTH / 2), sz: fz + f.tz * SIGN_DX + nz * (SIGN_DV - SHELTER_DEPTH / 2), y: heightAt(fx, fz) + SIDEWALK_LIFT[1], yaw: Math.atan2(-f.tz, f.tx), flipped: false });
     }
+    const ck = fit.compact.map(c => `${c.x.toFixed(1)},${c.z.toFixed(1)},${c.k}`).join(';');
+    if (ck !== compactKey) { compactKey = ck; scene.userData.xsK = fit.compact; scene.userData.xsKV = (scene.userData.xsKV | 0) + 1; }
     if (placed.length > maxCount) placed.length = maxCount;
     let poolCount = 0;
     placed.forEach((p, i) => {
@@ -108,6 +113,7 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
       for (const o of [shelters, pools, geo, poolGeo, mat, poolMat]) o.dispose();
       shelters.count = pools.count = 0; shelters.visible = pools.visible = false;
       placed = []; streamer.setTreeAvoid?.([]);
+      if (scene.userData.xsK?.length) { scene.userData.xsK = []; scene.userData.xsKV = (scene.userData.xsKV | 0) + 1; }
     },
   };
 }

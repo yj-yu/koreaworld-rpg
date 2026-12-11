@@ -114,3 +114,58 @@ export function placeBusStops({ anchors, roads, cx, cz, R, heightAt, coverAt, is
   }
   return placed;
 }
+
+// 서울 밖 정류장(public/props-ext/korea-stops.js scene.userData.xs, 빌드 때 차도 밖 정류장 쪽으로 정한 쉘터 가운데)에 서울식 쉘터 발자국을 맞춤.
+//   지금까지는 그대로 세워서 대도시 정류장 약 12 ~ 15 %(세종 약 1 %)가 건물에 박히고(인도 좁음) 같은 정류장이 두 번 실린 곳은 쉘터가 겹쳤다.
+//   발자국(FOOTPRINT: 지붕 + 표지 기둥)이 차도,물,막힘(isBlocked = 건물 충돌체, 랜드마크, 캠퍼스)에 걸리면 길 따라 ±1.5 m씩 6 m까지 밀고,
+//   이미 선 쉘터(taken: 서울 쉘터 + 앞서 맞춘 지방 쉘터)와 겹치면 뺀다(같은 정류장 두 번). 안 맞으면 compact로(public/props/rural-stops.js 작은 마을 쉘터, 안 되면 표지 기둥만)
+//   반환 { placed: [{ f, x, z }], compact: [{ x, z, tx, tz, k: 1 쉘터 / 2 기둥만 }] }. 마을 정류장(f.v)은 건너뜀(rural-stops 몫)
+export const FIX_SLIDE = [0, -1.5, 1.5, -3, 3, -4.5, 4.5, -6, 6];
+const COMPACT_FP = [];
+for (const u of [-2, -1, 0, 1, 2]) for (const v of [-1.15, 0, 1.15]) COMPACT_FP.push([u, v]);
+for (const v of [-0.95, -0.85]) COMPACT_FP.push([-2.3, v]);
+// ready(x, z): 정류장 자리 지형이 올라왔는지(아직이면 이번엔 건너뜀, 막힘으로 보지 않음)
+export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => false, coverAt = () => 0, taken = [], ready = () => true }) {
+  const grid = new Map();
+  for (const r of roads) {
+    if (!(r.c <= 5) || !r.pts) continue;
+    const m = r.w / 2 + 1;
+    for (let i = 1; i < r.pts.length; i++) {
+      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
+      if (Mmax(ax, bx) + m < cx - R - 20 || Mmin(ax, bx) - m > cx + R + 20 || Mmax(az, bz) + m < cz - R - 20 || Mmin(az, bz) - m > cz + R + 20) continue;
+      const s = { w: r.w, ax, az, bx, bz };
+      for (let gi = Mfloor((Mmin(ax, bx) - m) / CELL); gi <= Mfloor((Mmax(ax, bx) + m) / CELL); gi++) for (let gj = Mfloor((Mmin(az, bz) - m) / CELL); gj <= Mfloor((Mmax(az, bz) + m) / CELL); gj++) {
+        const k = key(gi, gj), b = grid.get(k);
+        if (b) b.push(s); else grid.set(k, [s]);
+      }
+    }
+  }
+  const onRoad = (x, z) => (grid.get(key(Mfloor(x / CELL), Mfloor(z / CELL))) || []).some(s => segD(x, z, s)[0] < s.w / 2 + ROAD_PAD);
+  const bad = (x, z) => onRoad(x, z) || coverAt(x, z) === 3 || isBlocked(x, z);
+  const fits = (x, z, ux, uz, fp) => { const nx = -uz, nz = ux; for (const [u, v] of fp) if (bad(x + ux * u + nx * v, z + uz * u + nz * v)) return false; return true; };
+  // 겹침: 이 쉘터 틀(길 방향 u, 정류장 쪽 v)에서 다른 쉘터 가운데가 길이 + 0.6, 깊이 + 0.6 안이거나 3 m 안
+  const hits = (x, z, ux, uz, list, hl, hd) => list.some(p => { const dx = p.x - x, dz = p.z - z, u = Mabs(dx * ux + dz * uz), v = Mabs(-dx * uz + dz * ux); return Mhypot(dx, dz) < 3 || (u < hl && v < hd); });
+  const placed = [], compact = [], all = taken.map(p => ({ x: p.x, z: p.z }));
+  for (const f of fixed) {
+    if (f.v || (f.x - cx) ** 2 + (f.z - cz) ** 2 >= R * R || !ready(f.x, f.z)) continue;
+    const tl = Mhypot(f.tx, f.tz) || 1, ux = f.tx / tl, uz = f.tz / tl;
+    let ok = null;
+    for (const ds of FIX_SLIDE) {
+      const x = f.x + ux * ds, z = f.z + uz * ds;
+      if (hits(x, z, ux, uz, all, SHELTER_LEN + 0.6, SHELTER_DEPTH + 0.6)) continue;
+      if (fits(x, z, ux, uz, FOOTPRINT)) { ok = { x, z }; break; }
+    }
+    if (ok) { placed.push({ f, ...ok }); all.push(ok); continue; }
+    // 같은 정류장 두 번(가운데 자리에 이미 쉘터)이면 compact도 안 세움
+    if (hits(f.x, f.z, ux, uz, all, SHELTER_LEN + 0.6, SHELTER_DEPTH + 0.6)) continue;
+    let c = null;
+    for (const ds of FIX_SLIDE) {
+      const x = f.x + ux * ds, z = f.z + uz * ds;
+      if (hits(x, z, ux, uz, all, 4.6, 2.9)) continue;
+      if (fits(x, z, ux, uz, COMPACT_FP)) { c = { x, z, tx: ux, tz: uz, k: 1 }; break; }
+    }
+    if (!c) c = { x: f.x, z: f.z, tx: ux, tz: uz, k: 2 };
+    compact.push(c); all.push(c);
+  }
+  return { placed, compact };
+}
