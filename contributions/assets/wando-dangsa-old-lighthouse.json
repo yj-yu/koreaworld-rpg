@@ -1,0 +1,13 @@
+{
+  "id": "wando-dangsa-old-lighthouse",
+  "kind": "landmark",
+  "name": "Old Dangsa Island Lighthouse, Wando (완도 소안면 구 당사도 등대)",
+  "files": ["models/heroes/wando-dangsa-old-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.602344, 34.098129],
+  "notes": "Unplaced original Blender exterior of the historic tower. KHS records one 11 square meter building and dates the separate second tower to 2008 (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413607310000&ctptUid=13898859684537301600). The KHS heritage locator supplies the provisional WGS84 origin [126.602344, 34.098129], longitude first (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413607310000). The museum archive documents the taper, circular gallery, dome and projecting arched doorway (https://archive.much.go.kr/data/01/mapFolderList.do?scRegion=S07). Export bounds are estimated at 3.82 x 7.78 x 4.20 m (X/Y/Z), with +Y up, Y=0 at ground level and +Z toward the courtyard entry. Compared reimported Blender renders with the KHS front and side views and checked the gallery, dome, and recessed entrance with ray casts. Focused validation passed at 433452 bytes, 10892 triangles, two draw calls and zero embedded images. The exact measured height, joinery and finishes are unresolved. Confirm the tower base-center datum, true entry bearing and grade before placement. See audit/regional-landmarks/wando-dangsa-old-lighthouse.md."
+}

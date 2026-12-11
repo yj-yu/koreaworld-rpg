@@ -1,0 +1,27 @@
+# Old Dangsa Island Lighthouse, Wando
+
+The worktree was clean at `e3e0e338` after the Goyang Old Ilsan Station round. Both tier-two entries, Jecheon Cheongpung Hanbyeongnu and Namwon Gwanghallu, already had committed hero GLBs and manifests. Wando had no entries in the regional hero, manifest, generator or landmark placement inventories. The remote main and art tracking trees had no matching asset, the wishlist had no assignee or Wando claim, and the open art PR concerned Busan Beomeosa. [Asset wishlist #63](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Regional PR #73](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and dimensions
+
+The Korea Heritage Service (KHS) registers a single 11 m² building. Its record dates the original tower to 1909 and the second tower to 2008. The KHS aerial and side photographs locate the low historic cylinder next to the brick service building and the seawall at 17-239 Dangsado-gil, Soan-myeon. The taller second tower is visible in the right-side photograph. The heritage map locates the registered structure at provisional WGS84 **[126.602344, 34.098129]**, longitude first. The approach passes along the brick building to the door on the courtyard side. The aerial reference shows the sea behind the tower when looking through the entrance approach. This establishes which side the entrance faces relative to the compound. Its true azimuth, the base-center survey point and local grade still need to be checked against dated georeferenced overhead imagery or a survey. [KHS record and four views](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413607310000&ctptUid=13898859684537301600) [KHS heritage map control](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413607310000) [Wando County address inventory](https://www.wando.go.kr/wando/sub.cs?m=691)
+
+| Feature | Reference evidence | Blender estimate |
+| --- | --- | --- |
+| Tower profile | KHS front and side views show a slightly tapering shaft, stacked gallery mouldings, a drum with glazed lantern above it and a domed cap. The museum describes the taper and circular balcony. | The 11 m² record entry informed the scale. An equivalent circle is approximately 3.74 m across. The exact measured outline and height are unknown. The GLB is 3.82 m wide, 7.78 m tall and 4.20 m deep including the entry. The gallery diameter is 3.54 m. |
+| Entrance | The museum describes two rectangular piers and an arch projecting from the shaft. The KHS front and oblique views show the square cornice dividing the recessed arch from the dark door. | The arch has a recessed semicircular tympanum above a separate horizontal cornice. The doorway sits between two projecting piers on a low plinth. The arch radius, recess, timber frame and masonry sections are estimates. |
+| Lantern | The side views show three bands of gallery rail and an external ladder on the entrance-left side rising beyond the lantern sill. The front photograph shows the finial and a small vane. | Rail sections and post spacing, glazing, ladder dimensions, internal lamp silhouette and vane details are simplified. The surrounding buildings, modern tower, signs, siren and internal stair are outside the exterior asset scope. |
+
+The KHS front, elevated and both side views were consulted for visual comparison. Their JPEG metadata lists an October 2022 file date. The gallery does not state the capture dates. The National Museum of Korean Contemporary History provides an independent description and photographs. Geometry and colors were made in Blender. [Museum archive](https://archive.much.go.kr/data/01/mapFolderList.do?scRegion=S07)
+
+## Blender verification
+
+- The [approach render](wando-dangsa-old-lighthouse-approach.jpg) checks the taper, projecting gallery, lantern drum and dome against the KHS front and side views. Transparent glass uses a separate primitive.
+- The [entrance render](wando-dangsa-old-lighthouse-entrance.jpg) checks the cornice, recessed arch and projecting rectangular piers against the KHS front and right-side photographs. The render cameras approximate those viewing directions.
+- Blender reimport checked ground and top bounds, gallery radius, dome taper, and relative depths at the door, jamb and arch. The focused validator passed with 433,452 bytes, 10,892 triangles, two draw calls, zero embedded images and zero warnings. The base is at Y=0, with +Y up in meters and local +Z toward the door. The asset remains unplaced.
+
+Rebuild and review with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_wando_dangsa_old_lighthouse.py -- --review`.
+
+## Next regional revision
+
+Keep the Taebaek Bonjeoksa pagoda revision queued from the Goyang handoff. Compare the survey's third-roof plan on page 127 with an elevated photograph of the installed tower to confirm whether the documented finial socket is exposed on the current assembly. The catalog identifies the relevant drawing. It takes the drawing and a clear installed view to establish whether and how to cut the current closed cap. If supported, verify the recess from above and recheck the hill-backed silhouette. Retain the 2.97 m reconstruction height and ceilings of 358,632 bytes and 6,796 triangles, one draw call, zero textures, and unplaced status. [Goyang handoff](goyang-old-ilsan-station.md#next-regional-revision) [Taebaek baseline](taebaek-bonjeoksa-pagoda.md) [Measured survey catalogue](https://dl.nanet.go.kr/detail/MONO12024000009701)
