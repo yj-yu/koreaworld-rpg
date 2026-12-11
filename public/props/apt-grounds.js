@@ -8,6 +8,7 @@
 //   고무 바닥(적갈 0.08m), 그네(기둥 2 + 가로대 + 의자 2, 노랑,빨강), 미끄럼틀(기둥 4 + 판 1.5m 높이 + 기운 미끄럼판, 파랑), 의자 1
 // 경비실(단지마다 하나): 단지 상자 30m 밖까지의 진입로(등급 4~5) 4m 간격 점 중 큰길(등급 ≤ 3) 중심선까지 (반폭 + 8)~40m이고 가장 가까운 점, 진입로 옆(반폭 + 2m),
 //   2.2 × 2.2 × 2.5m 상자(흰 벽, 유리 띠, 지붕판) + 진입로 쪽 차단기 기둥과 위로 올린 팔(흰,빨강). 건물,길 밖일 때만
+// 주차 칸 자리는 scene.userData.aptStalls로 교통에 넘겨 세운 차를 채운다(src/traffic/index.js refreshParked, 밤 85 %, 낮 35 %, 추정).
 // 메시 1개(DC +1): 단위 상자(가운데 원점, Lambert + instanceColor, 기울기 p(로컬 x),r(로컬 z)). 충돌체 없음
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, warm, mergeParts } = L;
@@ -144,7 +145,7 @@ export function make(L) {
                 const top = hi + 0.06, [px, pz] = xz((aS + aE) / 2, d0 + 2.5);
                 push(px, (top + lo - 0.1) / 2, pz, yawU, [2.5 * n, top - lo + 0.1, 5.2], ASPH);
                 for (let i = 0; i <= n; i++) { const [lx, lz] = xz(aS + 2.5 * i, d0 + 2.5); push(lx, top + 0.01, lz, yawU, [0.08, 0.02, 5], LINE); }
-                for (let i = 0; i < n; i++) { const [sx, sz] = xz(aS + 2.5 * i + 1.25, d0 + 2.5); used.push([sx, sz, 1.2]); stalls.push({ x: sx, z: sz, b, side }); }
+                for (let i = 0; i < n; i++) { const [sx, sz] = xz(aS + 2.5 * i + 1.25, d0 + 2.5); used.push([sx, sz, 1.2]); stalls.push({ x: sx, z: sz, b, side, y: top, yaw: Matan2(side * f.uz, -side * f.ux) }); }
               }
             }
             s = e + 1;
@@ -163,7 +164,18 @@ export function make(L) {
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [420, 260], move: 60, target: 'coll', col: true,
       // 항목 키 r(미끄럼판 옆 기울기)은 공용 street-props에선 항목별 설치 반경(it.r || 반경)이라 음수,0.49면 런타임에서 빠졌음(미끄럼판이 안 보임):
       //   런타임 항목에선 ro로 옮김(place 출력은 그대로)
-      compute: function* (ctx) { return isKr(o, ctx) ? (yield* placeSteps(ctx)).map(({ r, ...it }) => r ? { ...it, ro: r } : it) : []; },
+      // [BLDG-A] 칸 자리(가운데, 높이 = 판 윗면, 차 방향 = 동 쪽으로 머리)를 scene.userData.aptStalls(청크 키 → 칸들)에 남긴다: 교통(src/traffic/index.js refreshParked)이
+      //   세운 차 자리로 쓴다(밤에 더 참, 추정). 3 km 밖 청크 기록은 지운다
+      compute: function* (ctx) {
+        if (!isKr(o, ctx)) return [];
+        const out = (yield* placeSteps(ctx)).map(({ r, ...it }) => r ? { ...it, ro: r } : it), ud = o.scene?.userData;
+        if (ud) {
+          const A = ud.aptStalls ||= new Map(), k = ctx.tx + ',' + ctx.tz;
+          for (const q of A.keys()) { const [a, b] = q.split(',').map(Number); if (Mhypot(a - ctx.tx, b - ctx.tz) * 500 > 3000) A.delete(q); }
+          A.set(k, placeSteps.last.stalls.map(({ x, z, y, yaw }) => ({ x, z, y, yaw }))); ud.aptStallsV = (ud.aptStallsV | 0) + 1;
+        }
+        return out;
+      },
       write: (it, i, m) => {
         Q.setFromAxisAngle(UP, it.yaw); if (it.p) Q.multiply(QP.setFromAxisAngle(RX, it.p)); if (it.ro) Q.multiply(QP.setFromAxisAngle(RZ, it.ro));
         m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));

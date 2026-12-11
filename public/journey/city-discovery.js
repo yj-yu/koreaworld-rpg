@@ -23,13 +23,23 @@ import { summarize, suggest, barHtml, tier, TIERS } from './achieve-core.js';
 import { METRO_DATA } from './metro-data.js';
 import { createSunSpots } from './sun-core.js';
 import { createLegends, miniPoints, LEGEND_REWARD } from './legend-core.js';
+import { SPOT_R } from './city-core.js';
+import { POOL as WEEK_POOL, pickWeek } from './challenge-core.js';
+import { NIGHT_MARKETS } from './night-market.js';
+import { SOUVENIRS } from './souvenir.js';
+import { HOLD as SUN_HOLD } from './sun-core.js';
+import { METROS as RADIO_METROS, COOLDOWN as RADIO_COOL } from './radio-core.js';
+import { PASS_CITIES } from './transit-pass.js';
+import { MIN_STOPS as TOUR_MIN, MAX_STOPS as TOUR_MAX } from './tour-core.js';
+import { STAMP_R as RAIL_STAMP_R } from './rail-core.js';
 import { createWeekly, isoWeek, WEEK_REWARD } from './challenge-core.js';
 import { allow as toastAllow, readLevel as readToastLevel, writeLevel as writeToastLevel, LEVELS as TOAST_LEVELS } from './toast-level.js';
 import { encode as saveEncode, decode as saveDecode, merge as saveMerge, applyInPlace, summary as saveSummary } from './save-code.js';
 import { compose as radioCompose, createRadioGate, TRAFFIC_R as RADIO_R, DELAY as RADIO_DELAY } from './radio-core.js';
 import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
 import { buildTours, createTourCore, REACH_M as TOUR_REACH_M } from './tour-core.js';
-import { createQuizCore, createQuizLog } from './quiz-core.js';
+import { createQuizCore, createQuizLog, N_OPT as QUIZ_N } from './quiz-core.js';
+import { KEYS as GUIDE_KEYS, quizPick, buildGuide, sectionHtml } from './guide-core.js';
 import { FEST_DATA } from './festival-data.js';
 import { createFestivalCore, kstNow, DECO_R as F_DECO_R, DROP_R as F_DROP_R } from './festival-core.js';
 import { createMarketCore, kstDay, PROP_R, DROP_R, PICK_R as MK_PICK_R, MIN_SEGS as MK_MIN_SEGS } from './market-core.js';
@@ -597,7 +607,7 @@ body.mb-touch #city-quiz .qz-h{display:none}`;
   let quiz = null, qT = 0;
   const qkd = e => {
     if (!quiz || quiz.done) return;
-    const i = e.code === 'Escape' ? -1 : /^Digit[1-3]$/.test(e.code) ? +e.code[5] - 1 : null;
+    const i = e.code === GUIDE_KEYS.quizSkip.code ? -1 : quizPick(e.code, QUIZ_N);
     if (i == null || i >= quiz.opts.length) return;
     e.preventDefault?.(); e.stopImmediatePropagation?.(); answer(i);
   };
@@ -805,6 +815,7 @@ body.photo-mode #view-hint{display:none}`;
     return { name, url, place: pl.place, w: L.W, h: L.H };
   }
   const postKd = e => {
+    // 여정 안내의 GUIDE_KEYS.postcard(Shift+P)와 같은 키(tests/journey-guide.mjs 가 맞춤 확인)
     if (e.code !== 'KeyP' || !e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
     // 운전 중 Shift+P 는 차 네온 색 바꾸기(public/carjack/carjack.js)라 그대로 둠
     if (G?.st?.mode === 'drive') return;
@@ -1186,7 +1197,23 @@ body.photo-mode #view-hint{display:none}`;
       btns: TOAST_LEVELS.filter(v => v !== toastLevel).map(v => [TOAST_NAME[v], () => setToastLevel(v)]),
     };
   }
-  const api = { tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  // 여정 안내(guide-core.js): 숫자는 모두 지금 쓰는 데이터,상수에서. J 창 '📖 여정 안내' 탭이 카드로 보여 줌
+  function guideFacts() {
+    const sr = Object.values(SPOT_R);
+    return {
+      reward: REWARD, cities: core.cities.length, spots: core.cities.reduce((t, c) => t + c.spots.length, 0), spotR: [Math.min(...sr), Math.max(...sr)], souvenirs: SOUVENIRS.length,
+      foodCities: core.cities.filter(c => c.food.length).length, food: core.cities.reduce((t, c) => t + c.food.length, 0),
+      railLines: rail.lines.length, railStations: rail.stations.length, railR: RAIL_STAMP_R,
+      markets: market.markets.length, marketHours: market.hours, night: NIGHT_MARKETS.length, fests: fest.fests.length,
+      radioCities: RADIO_METROS.length, radioDelay: RADIO_DELAY / 1000, radioCool: RADIO_COOL / 6e4, quizOpts: QUIZ_N,
+      tours: tour.tours.length, tourStops: [TOUR_MIN, TOUR_MAX], tourR: TOUR_REACH_M, passCities: PASS_CITIES.length, passGoal: PASS_GOAL,
+      metroLines: metro.lines.length, metroStations: metro.stations.length, metroR: METRO_R, photo: photo.spots.length, views: view.views.length,
+      sun: sun.spots.length, sunHold: SUN_HOLD, legends: legends.pins.length, legendReward: LEGEND_REWARD,
+      weekPool: WEEK_POOL.length, weekPick: pickWeek(isoWeek().key).ids.length, weekReward: WEEK_REWARD,
+    };
+  }
+  const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
+  const api = { guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

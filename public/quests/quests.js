@@ -52,6 +52,9 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   // 전국 도시 도장 탭(public/journey): 지방 도시 도착,발견 도장 목록. 처음 열 때 journey 모듈을 받음(서울 밖에서 이미 받았으면 같은 것)
   const CTAB = 'cities', cityTab = tabBtns[0] && mkEl('button', { type: 'button', textContent: '🧭 전국 도시 도장' }, tabBtns[0].parentNode);
   if (cityTab) { cityTab.dataset.qtab = CTAB; tabBtns.push(cityTab); }
+  // 여정 안내 탭(public/journey/guide-core.js): 지역 놀이마다 짧은 설명과 키, 숫자는 각 놀이 데이터에서(모듈이 옛 판이면 탭 내용 없음)
+  const GTAB = 'guide', guideTab = cityTab && mkEl('button', { type: 'button', textContent: '📖 여정 안내' }, cityTab.parentNode);
+  if (guideTab) { guideTab.dataset.qtab = GTAB; tabBtns.push(guideTab); }
   let cityP = null, cityTok = 0;
   const cityStat = mkEl('div', { className: 'qstats' }, statsEl.parentNode); // 도시 도장 수(journey 모듈을 받은 뒤에만, 25구 통계 줄과 따로라 그 줄 번역 그대로)
   const cityMod = () => (cityP ||= Promise.resolve(window.__game?.loadCities?.()).then(c => c || import(new URL('../journey/city-discovery.js', import.meta.url).href).then(m => m.createCityDiscovery({ toast: onToast, toXZ, teleport, G: window.__game, reward: (xp, won) => (reward(xp, won), upHud(true)) }))));
@@ -236,6 +239,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         for (const c of cd.photoCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.go ? [['📸 다음 명소로', () => { toggle(false); c.go(); }]] : []);
         for (const c of cd.foodCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.here ? [['🧭 다음 발견 표시', () => { toggle(false); cd.mark(P.x, P.z); }]] : [[QB.go, () => { toggle(false); c.go(); }]], `<small>${c.blurb}</small>`);
         for (const c of cd.cards(P.x, P.z)) addCard(c.got, c.title, c.desc, c.here ? [['🧭 다음 발견 표시', () => { toggle(false); cd.mark(P.x, P.z); }]] : [[QB.go, () => { toggle(false); c.go(); }]]);
+      }).catch(() => {});
+    } else if (tab === GTAB) {
+      const tok = ++cityTok;
+      cityMod().then(cd => {
+        if (tok !== cityTok || tab !== GTAB || !open) return;
+        for (const g of cd.guide?.() || []) addCard(0, g.title, g.desc, []);
       }).catch(() => {});
     } else if (tab === QI[13]) {
       addCard(tmOn, Q.era.title, Q.era.desc, [[tmOn ? QB.eraOn : QB.eraOff, () => toggleTimeMachineEra()]]);
