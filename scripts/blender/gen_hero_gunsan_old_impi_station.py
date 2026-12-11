@@ -24,6 +24,7 @@ GLASS = (0.075, 0.12, 0.115)
 STONE = (0.29, 0.29, 0.26)
 ROOF = (0.16, 0.23, 0.22)
 SEAM = (0.105, 0.155, 0.151)
+RAIN_PIPE = (0.12, 0.085, 0.065)
 
 
 def build():
@@ -119,6 +120,30 @@ def build():
         corners = [-side - up, -side + up, side + up, side - up]
         solid([Vector(start) + v for v in corners], [Vector(end) + v for v in corners], color)
 
+    def roof_seam(start, end):
+        # A folded joint has two exposed faces and a base seated in the roof.
+        sideways = (end - start).cross(Vector((0, 0, 1))).normalized() * 0.0055
+        base = Vector((0, 0, -0.004))
+        profile = [base - sideways, base + sideways, Vector((0, 0, 0.011))]
+        solid([start + v for v in profile], [end + v for v in profile], SEAM)
+
+    def rain_pipe(path):
+        # Sweep a square section through the elbow using shared corner rings.
+        centers = list(map(Vector, path))
+        edges = [(end - start).normalized() for start, end in zip(centers, centers[1:])]
+        tangents = [edges[0], *((a + b).normalized() for a, b in zip(edges, edges[1:])), edges[-1]]
+        rings = []
+        for center, tangent in zip(centers, tangents):
+            side = Vector((1, 0, 0)) * 0.037
+            cross = tangent.cross(side).normalized() * 0.037
+            rings.append([center + offset for offset in (-side - cross, -side + cross, side + cross, side - cross)])
+        face(rings[0], RAIN_PIPE)
+        for upper, lower in zip(rings, rings[1:]):
+            for index in range(4):
+                following = (index + 1) % 4
+                face((upper[following], upper[index], lower[index], lower[following]), RAIN_PIPE)
+        face(rings[-1][::-1], RAIN_PIPE)
+
     def roof_panel(points, tile_grid=None):
         solid(points, [(x, y, z - 0.11) for x, y, z in points], ROOF)
         if tile_grid is None:
@@ -138,8 +163,8 @@ def build():
                 if len(ends) == 2:
                     run = [low_left.lerp(low_right, u / columns).lerp(
                         high_left.lerp(high_right, u / columns), v / rows
-                    ) + Vector((0, 0, 0.005)) for u, v in ends]
-                    beam(*run, 0.011, SEAM)
+                    ) for u, v in ends]
+                    roof_seam(*run)
 
     def triangular_wall(points, offset):
         solid(points, [(x + offset[0], y + offset[1], z) for x, y, z in points], IVORY)
@@ -194,6 +219,16 @@ def build():
     # Long gable and two opposing cross-gables over the waiting room doors.
     eave_x, eave_y, roof_edge = rx + 0.59 / x_scale, 3.18, 2.97
     lip, half, low = 3.28, 3.00, roof_edge
+    # A-007 and the forecourt oblique show drops at both end walls and
+    # immediately left of the cross-gable valley on the north elevation.
+    for x in (lx + 0.05, entrance - half - 0.08, rx - 0.05):
+        rain_pipe([
+            (x, -eave_y + 0.025, low - 0.065),
+            (x, -eave_y + 0.025, low - 0.29),
+            (x, fy - 0.06, low - 0.46),
+            (x, fy - 0.06, 0.13),
+            (x, fy - 0.15, 0.05),
+        ])
     ridge_cut = half * (CROSS_RIDGE - RIDGE) / (CROSS_RIDGE - low)
     for sign in (-1, 1):
         for side in (-1, 1):
