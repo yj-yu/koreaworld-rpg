@@ -5856,5 +5856,17 @@
 "🧠 {0} 퀴즈": "🧠 {0} quiz",
 "✅ 정답! +{0} XP": "✅ Correct! +{0} XP",
 "❌ 아쉬워요. 정답:": "❌ Not quite. The answer:",
-"통계청 장래인구추계 2022년": "Statistics Korea population projection, 2022"
+"통계청 장래인구추계 2022년": "Statistics Korea population projection, 2022",
+"군청": "County Office",
+"구청": "District Office",
+"도청": "Provincial Office",
+"보건소": "Public Health Center",
+"보건지소": "Public Health Branch",
+"보건진료소": "Health Clinic",
+"행정복지센터": "Community Service Center",
+"주민센터": "Community Center",
+"읍사무소": "Town Office",
+"면사무소": "Township Office",
+"의료원": "Medical Center",
+"요양병원": "Care Hospital"
 }
