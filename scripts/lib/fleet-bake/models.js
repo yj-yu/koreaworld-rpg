@@ -707,7 +707,9 @@ function shuttle(g,spec){
 function scooter(g,spec,finish){
   g.userData.wheelContact={front:.655,rear:-.66,track:0};
   // finish "dlv": 배달 스쿠터(교통 전용 변형): 뒤 짐받이 위 배달통, 흰 차체라 인스턴스 색이 통,차체 색이 된다
-  const dl=finish==="dlv",s=shape(),col=dl?0xf2f4f7:finish??0xe6e8e6;
+  // finish "cub" (2026-12-12): 지방 읍,면의 오래된 125cc 출퇴근,농사용 오토바이(교통 전용 일반 모델): 짙은 빨강 차체, 굵은 철제 뒤 짐받이와 플라스틱 상자,
+  // 앞 철망 바구니, 앉은 사람. 인스턴스 색은 사람까지 물들이므로 색을 구워 넣고 흰색(무색)으로 그린다. 상표,글자 없음
+  const dl=finish==="dlv",cub=finish==="cub",s=shape(),col=dl?0xf2f4f7:cub?0x8e2a26:finish??0xe6e8e6;
   const pod=(paint,rows)=>{
     const sections=rows.map(([z,w,y,h])=>[[-w*.64,y,z],[-w,y+h*.44,z],[-w*.8,y+h*.85,z],[0,y+h,z],[w*.8,y+h*.85,z],[w,y+h*.44,z],[w*.64,y,z]]);
     loft(s,paint,sections);
@@ -751,6 +753,14 @@ function scooter(g,spec,finish){
   beam(s,trim,[.147,.44,-.78],[.15,.31,-.38],.102);
   beam(s,chrome,[.156,.45,-.75],[.161,.366,-.52],.073);
   pod(0x34383e,[[-.87,.077,.30,.075],[-.39,.085,.25,.14],[-.25,.04,.29,.065]]);
+  if(cub){
+    const steel=0x2e3236;
+    box(s,steel,0,.80,-.70,.44,.035,.50);
+    for(const side of [-1,1]){beam(s,steel,[side*.20,.80,-.47],[side*.15,.56,-.76],.03);beam(s,steel,[side*.21,.815,-.95],[side*.21,.815,-.46],.024);beam(s,steel,[side*.21,.815,-.95],[0,.815,-.95],.024);}
+    box(s,0x3f6e46,0,.975,-.71,.40,.32,.40);box(s,0x2c5233,0,1.14,-.71,.42,.025,.42);
+    box(s,0x50565c,0,.99,.72,.30,.17,.22);box(s,0x3a3e42,0,1.08,.72,.32,.02,.24);
+    human(s,0,.77,.13,2,true);
+  }
   if(dl){box(s,0x3a3e42,0,.83,-.74,.32,.04,.36);for(const side of [-1,1])beam(s,0x3a3e42,[side*.14,.83,-.58],[side*.13,.62,-.78],.025);box(s,col,0,1.05,-.76,.44,.40,.42);box(s,trim,0,1.26,-.76,.46,.03,.44);box(s,0xe9d36a,0,1.06,-.972,.30,.08,.006);}
   part(g,"body",s);return seatList("scooter_125",spec,spec.height,spec.width/2,spec.length/2);
 }
