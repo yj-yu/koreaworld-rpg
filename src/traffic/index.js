@@ -32,6 +32,8 @@ const { min: Mmin, max: Mmax, abs: Mabs, hypot: Mhypot, floor: Mfloor, round: Mr
 const BRIDGE_LAT_TOL = 1.5;
 
 function classifyHanEdge(pts) {
+  // [BLDG-B] every Han bridge corridor lies within about 30 km of the origin: regional edges far from Seoul skip the 10 m sampling
+  if (Mabs(pts[0]) > 45e3 || Mabs(pts[1]) > 45e3) return 0;
   let cr = 0;
   for (let i = 0; i + 3 < pts.length; i += 2) {
     const ax = pts[i], az = pts[i + 1], dx = pts[i + 2] - ax, dz = pts[i + 3] - az, m = Mmax(1, Mceil(Mhypot(dx, dz) / 10));
@@ -619,7 +621,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const r = routePool?.[i % routePool.length], motion = new Float64Array(14);
       motion[8] = 1; motion[11] = motion[12] = motion[13] = NaN;
       const ag = {
-        kind: k, model, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, edge: null,
+        kind: k, model, slot: i, im, isBus, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, l0: r || null, edge: null,
         maxSpeed: (vmax || 13) + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, c0: i >= cap, police: k === 'police', emg: k === 'ambulance' || k === 'firetruck', len, wid,
         lane: 0, otT: 0, otL: 0, otE: null, lo: NaN, sa: 0, bp: 0, br: 0, _br: 0, pv: NaN, py: NaN, blockT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, turn: 0, pt: 0, cv: null, brk: false,
       };
@@ -859,31 +861,61 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     return count;
   }
 
-  const readySignals = fetch(assetUrl('data/seoul-signals.bin'))
+  // [BLDG-B] regional graph helpers live outside the bundle (public/traffic-ext/regional.js, totalJS budget); loaded with the signals
+  let RX = null;
+  const rxUrl = typeof document < 'u' ? new URL('traffic-ext/regional.js', document.baseURI).href : new URL(['..', '..', 'public', 'traffic-ext', 'regional.js'].join('/'), import.meta.url).href;
+  const readySignals = Promise.all([fetch(assetUrl('data/seoul-signals.bin'))
     .then(r => (r.ok ? r.arrayBuffer() : null))
     .then(ab => (ab ? fuseRealSignals(parseSeoulSignals(ab)) : 0))
-    .catch(() => 0);
+    .catch(() => 0), import(/* @vite-ignore */ rxUrl).then(m => { RX = m; }, () => {})]).then(([v]) => v);
   // 서울 밖(전국 청크): 근경 청크 도로(주소 도로 + OSM 골목)로 같은 규칙의 그래프를 만들어 서울 그래프 뒤에 붙인다. 신호는 간선(c 1, 2)
   // 교차로에 추정(서울 같은 실제 신호 자료 없음), 일방은 OSM 표시(roadSegs o)와 나란한 짝 선 추정. 버스는 서울 노선뿐이라 붙이지 않는다.
   // 900 m 움직이거나 도로가 15 % 넘게 늘면 다시 만들고, 옛 간선은 dead로 남겨 그 위 차는 끝에서 가까운 새 간선으로 넘어간다.
   const E0 = edges.length, N0 = nodes.length, KB = new Set();
-  let L0 = -1, krX = NaN, krZ = NaN, krN = 0, krC = -1, kqX = NaN, kqZ = NaN;
+  let L0 = -1, krX = NaN, krZ = NaN, krN = 0, krC = -1, kqX = NaN, kqZ = NaN, krF = 0, krR = [], krV = -1, krLiv = '', krW = new Set();
+  // [BLDG-B] regional estimated bus routes (planRegionalBuses) from the stops korea-stops.js puts in scene.userData.xs, re-planned when the
+  // regional graph is rebuilt or the stop set changes (xsV). Generic livery by city (two body colours picked by the sigungu name, no operator
+  // or logo); Seoul colours come back with the Seoul graph.
+  const KR_LIV = [[0x2f6fd0, 0xeeeeee], [0x23944f, 0xf3c300], [0xd9532c, 0xeeeeee], [0x6b4fc2, 0x36b0e2], [0x0f8a8a, 0xf2a900], [0xbf3a5a, 0x2f6fd0]];
+  const busCol = new Map();
+  const regionalBuses = () => {
+    const ud = scene?.userData, xs = krN ? ud?.xs : null, t0 = performance.now();
+    krV = ud?.xsV | 0;
+    const o = RX ? RX.planRegionalBuses(graph, E0, xs) : { routes: [], stops: 0, edges: 0 };
+    krR = o.routes; krB = { ...o, ms: performance.now() - t0 };
+    let key = '';
+    if (krR.length) { const O = manifest.origin, R = streamer?.korea?.detectRegion?.(O.lat - krX / O.kz, O.lon + krX / O.kx); key = R ? R.sido + R.sigungu.split(' ')[0] : 'kr'; }
+    if (key === krLiv) return;
+    krLiv = key;
+    let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    const L = KR_LIV[h % KR_LIV.length];
+    for (const a of agents) if (a.isBus) {
+      if (!busCol.has(a)) busCol.set(a, a.im.getColorAt(a.slot, _col).getHex());
+      a.im.setColorAt(a.slot, _col.setHex(key ? L[a.slot % 3 ? 0 : 1] : busCol.get(a))); a.im.instanceColor.needsUpdate = true;
+    }
+  };
+  let krB = null;
   readySignals.then(() => { L0 = lights.length; lastLightCommit = -2; });
   const refreshRegional = (px, pz) => {
     const cc = streamer?.committedCount;
-    if (L0 < 0 || !streamer?.roadWaysAround || cc === krC && Mhypot(px - kqX, pz - kqZ) < 100) return;
+    if (L0 < 0 || !RX || !streamer?.roadWaysAround || cc === krC && Mhypot(px - kqX, pz - kqZ) < 100) return;
     krC = cc; kqX = px; kqZ = pz;
     let seoul = 0;
     eachNear(edgeBuckets, Mfloor(px / 250), Mfloor(pz / 250), id => { if (id < E0) seoul = 1; }, 6);
     const W = seoul ? [] : [...streamer.roadWaysAround(px, pz, 1200)].filter(s => s.c <= 4 && !s.ys && s.pts.length > 1), n = W.length;
-    if (n ? Mhypot(px - krX, pz - krZ) < 900 && n <= krN * 1.15 + 4 : edges.length === E0) return;
-    krX = px; krZ = pz; krN = n;
+    // [BLDG-B] rebuild on road turnover, not only growth: near chunks unloading and loading within 900 m can keep the count equal or smaller
+    // (reviewer 1211 item 2). Ways are the streamer's per-chunk road objects, so a set of the last build's ways tells added and removed ones.
+    let add = 0;
+    for (const s of W) add += !krW.has(s);
+    if (n ? Mhypot(px - krX, pz - krZ) < 900 && add + krW.size - (n - add) <= krN * 0.15 + 4 : edges.length === E0) return;
+    const k0 = krN;
+    krX = px; krZ = pz; krN = n; krW = new Set(W);
     for (let i = E0; i < edges.length; i++) Object.assign(edges[i], { dead: 1, u: N0, v: N0, el: -1, ms: null });
     for (const k of KB) { const a = edgeBuckets.get(k).filter(id => id < E0); a.length ? edgeBuckets.set(k, a) : edgeBuckets.delete(k); }
     KB.clear(); edges.length = E0; nodes.length = N0; lights.length = L0;
     nodes.push([0, 0, 9, [], -1, N0]);
-    if (!n) return;
-    const g = buildRoadGraph(W.map(s => [s.c, s.w, ...s.pts.flat()]), null, null, W.map(s => s.o ? '1' : 0)), E1 = edges.length, N1 = nodes.length, by = g.lights.map(() => []), map = [];
+    if (!n) return regionalBuses();
+    const [WR, WO] = RX.noderizeWays(W.map(s => [s.c, s.w, ...s.pts.flat()]), W.map(s => s.o ? '1' : 0)), g = buildRoadGraph(WR, null, null, WO), E1 = edges.length, N1 = nodes.length, by = g.lights.map(() => []), map = [];
     // 서울 규칙(간선이 닿는 3갈래 이상)은 실제 신호와 합쳐 군더더기를 지우지만 여기는 자료가 없어, 간선(c 1, 2)과 집산로(c 3 이하)가 엇갈리는 곳만 둔다
     for (const e of g.edges) if (e.el >= 0) by[e.el].push(e);
     g.lights.forEach((L, i) => { if (by[i].some(a => a.c <= 2 && by[i].some(b => b.c <= 3 && Mabs(a.dx1 * b.dx1 + a.dz1 * b.dz1) < 0.72))) map[i] = lights.push(Object.assign(L, { est: 1 })) - 1; });
@@ -891,6 +923,34 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (const e of g.edges) {
       e.id += E1; e.u += N1; e.v += N1; e.b = false; e.kr = 1; e.el = map[e.el] ?? -1;
       const k = cellKey(Mfloor(e.mx / 250), Mfloor(e.mz / 250)); (edgeBuckets.get(k) || edgeBuckets.set(k, []).get(k)).push(e.id); KB.add(k); edges.push(e);
+    }
+    // [BLDG-B] The first regional graph after arrival is built here, after the teleport spawn already ran on an empty graph, and the
+    // respawn path never places a car within 220 m in front of the camera: city streets stayed empty for many seconds (Seomyeon 0 cars
+    // 5 s after arrival). Place every car like a teleport does (in view allowed), and for 6 s, while near chunks keep arriving and the graph
+    // grows, fill the cars that found no edge yet the same way.
+    regionalBuses();
+    // [BLDG-B] cars on retired edges (reviewer 1211 item 1): the old edge is dead with its signal binding cleared, and a cached next edge
+    // (ag.nx) could still lead into another dead edge and run the junction. Move each such car onto the new edge under it going the same
+    // way (keeps its place, takes the new signals) and drop its cached next edge, turn and hold line. A car with no match keeps rolling to
+    // the end of its dead edge, where chooseNextEdge hops to the nearest new edge, and is replaced once out of view.
+    for (const a of agents) {
+      const e0 = a.edge, m = a.motion;
+      if (!a.active || !e0?.dead) continue;
+      const x = m[4], z = m[6];
+      let be = null, bd = 25, bs = 0;
+      eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => {
+        const c = edges[id], P = c.pts;
+        if (id < E1) return;
+        for (let j = 0; j + 3 < P.length; j += 2) { const p = segProj(x, z, P[j], P[j + 1], P[j + 2], P[j + 3]), L = Msqrt(p[4]) || 1; if (p[3] < bd && (P[j + 2] - P[j]) * m[7] + (P[j + 3] - P[j + 1]) * m[8] > 0.7 * L) { bd = p[3]; be = c; bs = c.cumLen[j >> 1] + p[0] * L; } }
+      });
+      a.nf = a.nx = a.n2 = a.n2e = a.hl = a.rc = null; a.turn = 0;
+      if (be && (!a.isBus || be.b)) { a.edge = be; m[0] = bs; a.lane = pickLane(a, be); } else a.respawn = 1;
+    }
+    if (!k0 || simTime < krF) {
+      if (!k0) krF = simTime + 6;
+      anyView = true;
+      for (let i = 0; i < agents.length; i++) { const a = agents[i]; if (a !== ridingAgent && (!k0 || !a.active || a.edge?.dead)) spawnAgent(a, px, pz, i + 1); }
+      anyView = false;
     }
   };
   let realBusStops = 0;
@@ -1001,6 +1061,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const e = ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
+    if (ag.isBus) { const r = e.kr ? krR[e.rt] : ag.l0; ag.lineNo = r?.no || ''; ag.lineName = r?.name || ''; ag.headwayMin = r?.headwayMin || 0; }
     ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.turn = ag.pt = ag.sig = 0; ag.cv = ag.hl = null; ag.sr = ag.emg && !anyView && hashSeed(salt, 7) < 0.3; ag.lo = NaN; ag.sa = ag.bp = ag.br = 0; ag.pv = ag.py = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
     m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
     // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
@@ -1573,6 +1634,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (!(Mhypot(px - lastLightPx, pz - lastLightPz) <= 100) || cc !== lastLightCommit) {
         refreshRegional(px, pz); lastLightPx = px; lastLightPz = pz; refreshNearbyLights(px, pz); refreshViaducts(px, pz, 1);
       }
+      if (krN && (scene?.userData?.xsV | 0) !== krV) regionalBuses();
       updateLightColors();
     }
     obGrid.forEach(a => { a.length = 0; }); obN = 0;
@@ -1609,7 +1671,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const wasPursuit = ag.pursuit;
       ag.pursuit = ag.police && lvl > 0 && (lvl >= 2 || (ag.slot & 1) === 0);
       const far = ag.isBus ? 490000 : ag.pursuit ? 810000 : 302500;
-      ag.off = ag.c0 || ag.isBus && krN > 0 || !ag.isBus && !ag.police && !ag.emg && (ag.slot * 0.618 + ag.kind.length * 0.37) % 1 > dn;
+      ag.off = ag.c0 || ag.isBus && krN > 0 && !krR.length || !ag.isBus && !ag.police && !ag.emg && (ag.slot * 0.618 + ag.kind.length * 0.37) % 1 > dn;
       if (ag.off && !ag.active) continue;
       if (!ag.active || !ag.edge || d2 > far || (ag.off && d2 > 40000 || ag.respawn === 1) && unseen(m[4], m[6], px, pz) || ag.respawn > 1 || (ag.pursuit && !wasPursuit && d2 > 360000)) {
         if (ag !== ridingAgent) {
@@ -1794,7 +1856,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       return {
         nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
         hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
-        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops,
+        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) },
         activeBuses, activeCars, riding: !!ridingAgent,
       };
     },
