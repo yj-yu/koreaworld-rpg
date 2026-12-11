@@ -580,7 +580,8 @@ export class LandmarkAssembler {
     const gs = this.b.stone, gd = this.b.dark;
     const [rS, gS, bS] = this.rgb(stoneHex, 1.0);
     const [rB, gB, bB] = this.rgb(stoneHex, 0.93);
-    const [rD, gD, bD] = this.rgb(darkHex, 1.0);
+    // 홍예 천장: 예전엔 거의 검은 darkHex(선형 0.7 %)라 낮에도 구멍처럼 새까맸음. 실제 홍예 안은 그늘진 화강석이라 석재색의 절반 밝기로(아래를 보는 면이라 조명이 더 어둡게 함)
+    const [rD, gD, bD] = this.rgb(stoneHex, 0.5);
     let cursor = -w * 0.5;
 
     for (const op of openings) {
