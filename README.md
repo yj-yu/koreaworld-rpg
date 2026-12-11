@@ -1,4 +1,4 @@
-# Korea World RPG
+# Korea Openworld Opensource Project (KO-OP Korea)
 
 [![License: MIT](https://img.shields.io/badge/Code_License-MIT-2563eb.svg)](LICENSE)
 [![Open Data](https://img.shields.io/badge/Data_%26_Assets-ODbL%2C_CC0%2C_CC_BY%2C_KOGL-10b981.svg)](docs/ASSETS.md)
@@ -14,7 +14,7 @@ The game has an English UI. Press **🌐 English** at the top right of the loadi
 
 ## Goal
 
-Keep building until the Seoul in the game matches the real Korea: the color of the buildings in each alley, the shop signs, the bus stops and street trees, down to every crosswalk.
+Keep building until the cities in the game matches the real Korea: the color of the buildings in each alley, the shop signs, the bus stops and street trees, down to every crosswalk.
 
 We started this planning to keep going for at least five years, until it gets hard to tell from the real thing. Cities keep changing, so we will keep maintaining it together with AI, and we plan to make heavy use of open source AI models and world models.
 
