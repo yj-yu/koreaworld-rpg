@@ -1,4 +1,4 @@
-"""Build the Yeongok-ri stele. Pass -- --review for reimport checks and renders."""
+"""Build the Yeongok-ri stele. Pass -- --review or -- --crown-review for Blender QA."""
 
 from math import cos, copysign, pi, sin, sqrt
 from pathlib import Path
@@ -14,6 +14,10 @@ GLB = ROOT / "public/models/heroes" / f"{ASSET}.glb"
 AUDIT = ROOT / "audit/regional-landmarks"
 STONE = (0.43, 0.415, 0.378)
 CARVING = (0.39, 0.378, 0.346)
+# Academy dimensions refer to the blank face inside the relief.
+PANEL_HALF_WIDTH = .125
+PANEL_BOTTOM = 3.127
+PANEL_TOP = 3.397
 
 
 def mesh_object(name, points, faces, color, smooth=False):
@@ -135,9 +139,9 @@ def build_crown():
                       (3.49, .43, .37, .13)])
     oval("Central upper jewel", (0, 0, 3.49), (.13, .14, .11))
     loft("Blank central cartouche", [
-        [(-.113, -.403, z), (.113, -.403, z), (.135, -.382, z),
-         (.127, -.285, z), (-.127, -.285, z), (-.135, -.382, z)]
-        for z in (3.11, 3.414)
+        [(-PANEL_HALF_WIDTH, -.403, z), (PANEL_HALF_WIDTH, -.403, z),
+         (.147, -.382, z), (.139, -.285, z), (-.139, -.285, z), (-.147, -.382, z)]
+        for z in (PANEL_BOTTOM, PANEL_TOP)
     ])
     for side in (-1, 1):
         for face in (-1, 1):
@@ -202,10 +206,18 @@ def verify(scene):
         for x in (-.30, 0, .30):
             assert abs(front_depth(x, z) - .30) < .003
     assert front_depth(.54, 3.01) > .30 and front_depth(-.54, 3.01) > .30
-    print("Reimport passed: ground and height, shell shoulders, projecting muzzle, blank shaft, cap overhang.")
+    # Bracket the four edges of the blank face to within 2 mm on the GLB.
+    panel_center = (PANEL_BOTTOM + PANEL_TOP) / 2
+    for side in (-1, 1):
+        assert abs(front_depth(side * (PANEL_HALF_WIDTH - .001), panel_center) - .403) < .0005
+        assert front_depth(side * (PANEL_HALF_WIDTH + .001), panel_center) < .4025
+    for edge, inward in ((PANEL_BOTTOM, .001), (PANEL_TOP, -.001)):
+        assert abs(front_depth(0, edge + inward) - .403) < .0005
+        assert front_depth(0, edge - inward) < .4025
+    print("Reimport passed: ground, height, shell, muzzle, blank shaft, cap overhang and 25 x 27 cm crown face.")
 
 
-def review():
+def review(crown_only=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(GLB))
     scene = bpy.context.scene
@@ -227,10 +239,16 @@ def review():
     camera = bpy.context.object
     camera.data.type = "ORTHO"
     scene.camera = camera
-    for label, location, target, scale, resolution in (
+    views = (
         ("front", (.2, -7, 2.35), (0, 0, 1.79), 4.05, (640, 760)),
         ("tortoise-oblique", (3.6, -3.8, 2.12), (0, -.05, .53), 2.64, (720, 480)),
-    ):
+    )
+    if crown_only:
+        views = (
+            ("revision-approach", (.2, -7, 2.35), (0, 0, 1.79), 4.05, (640, 760)),
+            ("revision-crown", (.10, -4, 2.68), (0, -.34, 3.28), 1.48, (760, 460)),
+        )
+    for label, location, target, scale, resolution in views:
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
         camera.data.ortho_scale = scale
@@ -243,5 +261,5 @@ if __name__ == "__main__":
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = "METRIC"
     build()
-    if "--review" in sys.argv:
-        review()
+    if "--review" in sys.argv or "--crown-review" in sys.argv:
+        review(crown_only="--crown-review" in sys.argv)
