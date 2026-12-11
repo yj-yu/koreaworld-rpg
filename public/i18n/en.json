@@ -2841,5 +2841,9 @@
 "나로호를 타고 땅을 떠나 태양계를 굽어본다": "Ride the Naro rocket off the ground and look down on the Solar System",
 "Shift+L, 나로우주센터 발사대": "Shift+L, Naro Space Center launch pad",
 "별을 건너는 신": "God Who Crosses the Stars",
-"게임 속 시각, 누르면 시간대 바꾸기 (T)": "In-game time, tap to change time of day (T)"
+"게임 속 시각, 누르면 시간대 바꾸기 (T)": "In-game time, tap to change time of day (T)",
+"제한속도": "Speed limit",
+"제한속도 추정": "Est. speed limit",
+"제한속도 {0}km/h, OpenStreetMap 자료": "Speed limit {0} km/h, OpenStreetMap data",
+"제한속도 {0}km/h, 자료가 없어 이어진 도로나 서울 안전속도 5030으로 추정": "Speed limit {0} km/h, estimated from connected roads or Seoul's 50/30 safe speed rule (no data)"
 }
