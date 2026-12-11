@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: 🧱 Asset contribution guide (3D models, textures, sign data)
+    url: https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/CONTRIBUTING-ASSETS.md
+    about: Specs, budgets, licenses, validator and local preview for GLB models and textures
   - name: 📖 오픈소스 기여 가이드 (CONTRIBUTING.md)
     url: https://github.com/yj-yu/koreaworld-rpg/blob/main/CONTRIBUTING.md
     about: 30초 건물색 제보부터 JSON PR, 블렌더 3D GLB/캠퍼스, 코어 WebGL/AI 시민 기여 안내

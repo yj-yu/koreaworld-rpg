@@ -1,3 +1,5 @@
+> Contributing a new model or texture? See [CONTRIBUTING-ASSETS.md](CONTRIBUTING-ASSETS.md) for specs, budgets, license rules and the `contributions/assets/` manifest. This file records provenance of assets already in the game.
+
 # External PBR Assets & Provenance (`public/textures/`)
 
 All photographic PBR texture maps in `public/textures/` are derived from verified **Poly Haven** assets published under the **CC0-1.0 Universal (Public Domain Dedication)** license. Each 1K source PNG was downsampled with Lanczos filtering to 512×512 WebP so the original PBR atlas stays compact (**459.5 KiB** total, well within the `< 1.5 MB` texture budget and `< 8 MB` initial boot budget).

@@ -50,7 +50,7 @@ Press the `Contribute (O)` button at the top of the game screen to report someth
 |---|---|---|
 | Report in game | Anyone | Enter a facade color and sign under `O` and send it as a GitHub issue |
 | One JSON file | Locals, first time contributors | Add one file to [`contributions/`](contributions/README.md) from a map link |
-| Campuses and 3D models | Students, Blender users | Register `public/zones/<id>.json` or a CC0 `.glb` (1.5 MB or less) |
+| Campuses and 3D models | Students, Blender users | Add a `.glb` prop, landmark or zone with one manifest, see the [asset guide](docs/CONTRIBUTING-ASSETS.md) |
 | Engine and citizens | WebGL, frontend, AI researchers | Landmarks, streaming performance, Korean speaking citizen simulation |
 
 Adding a local spot from a KakaoMap or Naver Map link:
@@ -64,11 +64,13 @@ npm run contrib:build   # build public/data/community.json
 npm run contrib:check   # check coordinates, format, personal info, license
 ```
 
+Adding a 3D model or texture: follow the [asset contribution guide](docs/CONTRIBUTING-ASSETS.md) (spec, budgets, licenses, `npm run assets:check`, local preview at `/tools/asset-preview.html`).
+
 ## Controls
 
 - Moving and driving: `WASD` move, `Shift` run, `Space` jump, `C` descend, `F` get in a car, `B` ride a bus, `V` garage, `G` fly and enter the subway, `P` parachute, `K` avatar
 - Map and search: `/` or `Ctrl+K` to search places, Korean initials or map URLs, `M` big map
-- Other: `E` talk to citizens, `N` citizen dashboard, `O` contribute, `J` quests, `Y` racing, `T` time of day, `X` building X-ray, `Q` quality, `F3` performance info
+- Other: `E` talk to citizens, `N` citizen dashboard, `O` contribute, `J` quests, `Y` racing, `T` time of day, `Shift+T` digital twin, `X` building X-ray, `Q` quality, `F3` performance info
 
 ## Structure
 
@@ -83,6 +85,7 @@ npm run contrib:check   # check coordinates, format, personal info, license
 | Citizens | `src/npc/` | Citizens shaped by each district's population traits, with Korean dialogue |
 | Social simulation | `research/seoulsim/` | Headless simulation that scales to Seoul's population (published results use a 200k sample): households, work and school, daily routines, meetings and social networks, needs driven behavior, GPU LLM hookup. Compared with 2025 living population data ([method](docs/research/SEOULSIM-ODD.md), [results](docs/research/RESULTS.md)) |
 | Research kit | `research/kit/` | Run your own agent model (any language, or an OpenAI compatible server) in the same synthetic city on fixed tracks, with record and replay, and compare with the rule baseline. Code and synthetic data only ([how to](research/kit/README.md), [dataset](https://huggingface.co/datasets/yj2218/koop-research)) |
+| Digital twin | `public/twin/` | `Shift+T`: real weather, air quality and sun for where you stand (one tap matches the game sky), the dataset, license and date behind the building in view, GeoJSON export with provenance, and every model number compared with official statistics ([notes](docs/research/TWIN.md)) |
 | English UI | `public/i18n/` | Optional English UI text, loaded only when picked (`en.json` holds the strings) |
 | Community | `src/community.js`, `scripts/contrib.mjs` | Collects reports from `contributions/` into the game |
 
@@ -90,6 +93,7 @@ npm run contrib:check   # check coordinates, format, personal info, license
 
 ```bash
 npm run contrib:check          # check contribution files
+npm run assets:check           # check 3D models and textures
 npm run test:oss               # contribution pipeline and data contract tests
 npm run perf:quick             # production build and transfer budget
 npm run perf                   # frame and memory budget in a browser
@@ -183,7 +187,7 @@ npm run dev            # http://localhost:5199
 |---|---|---|
 | 게임 안에서 제보 | 누구나 | `O` 버튼에서 외벽 색과 간판을 입력하고 GitHub 이슈로 보내기 |
 | JSON 파일 하나 | 동네 주민, 처음 기여하는 개발자 | 지도 링크로 [`contributions/`](contributions/README.md)에 파일 하나 추가 |
-| 캠퍼스와 3D 모델 | 대학생, Blender 사용자 | `public/zones/<id>.json` 또는 CC0 `.glb`(1.5 MB 이하) 등록 |
+| 캠퍼스와 3D 모델 | 대학생, Blender 사용자 | 매니페스트 하나와 `.glb` 소품, 랜드마크, 구역 추가, [에셋 기여 안내](docs/CONTRIBUTING-ASSETS.md#한국어) 참고 |
 | 엔진과 시민 | WebGL, 프론트엔드, AI 연구자 | 랜드마크, 스트리밍 성능, 한국어로 말하는 시민 시뮬레이션 |
 
 카카오맵이나 네이버 지도 링크 하나로 동네 명소를 추가하는 예시입니다.
@@ -197,11 +201,13 @@ npm run contrib:build   # public/data/community.json 만들기
 npm run contrib:check   # 좌표, 형식, 개인정보, 라이선스 확인
 ```
 
+3D 모델이나 텍스처는 [에셋 기여 안내](docs/CONTRIBUTING-ASSETS.md#한국어)를 따릅니다 (규격, 예산, 라이선스, `npm run assets:check`, 미리보기 `/tools/asset-preview.html`).
+
 ## 조작법
 
 - 이동과 주행: `WASD` 이동, `Shift` 달리기, `Space` 점프, `C` 하강, `F` 차 타기, `B` 버스 타기, `V` 차고, `G` 비행과 지하철 출입, `P` 낙하산, `K` 아바타
 - 지도와 검색: `/` 또는 `Ctrl+K`로 장소, 초성, 지도 URL 검색, `M` 큰 지도
-- 그 밖에: `E` 시민과 대화, `N` 시민 상황판, `O` 참여하기, `J` 퀘스트, `Y` 레이싱, `T` 시간대, `X` 건물 투명화, `Q` 화질, `F3` 성능 정보
+- 그 밖에: `E` 시민과 대화, `N` 시민 상황판, `O` 참여하기, `J` 퀘스트, `Y` 레이싱, `T` 시간대, `Shift+T` 디지털 트윈, `X` 건물 투명화, `Q` 화질, `F3` 성능 정보
 
 ## 구조
 
@@ -216,6 +222,7 @@ npm run contrib:check   # 좌표, 형식, 개인정보, 라이선스 확인
 | 시민 | `src/npc/` | 자치구별 인구 특성을 반영한 시민과 한국어 대화 |
 | 사회 시뮬레이션 | `research/seoulsim/` | 서울 인구 규모까지 늘릴 수 있는 헤드리스 시뮬레이션(공개 결과는 20만 명 표본): 가구, 직장과 학교, 하루 일과, 만남과 관계망, 욕구 기반 자율 행동, GPU LLM 연동. 2025 생활인구와 비교 ([방법](docs/research/SEOULSIM-ODD.md), [결과](docs/research/RESULTS.md)) |
 | 연구 키트 | `research/kit/` | 연구자가 자기 에이전트 모델(어떤 언어든, OpenAI 호환 서버도 가능)을 같은 합성 도시에서 정해진 과제로 돌리고 기록과 재현, 규칙 기준선과 비교. 코드와 합성 데이터만 공개 ([사용법](research/kit/README.md), [데이터셋](https://huggingface.co/datasets/yj2218/koop-research)) |
+| 디지털 트윈 | `public/twin/` | `Shift+T`: 서 있는 곳의 실제 날씨, 대기질, 해 위치(한 번에 게임 하늘 맞추기), 바라보는 건물의 원자료, 라이선스, 날짜, 출처가 붙은 GeoJSON 내보내기, 공식 통계와 비교한 모든 모형 숫자 ([설명](docs/research/TWIN.md)) |
 | 영어 화면 | `public/i18n/` | 고를 때만 받는 영어 화면 문구 (`en.json`에 문구 모음) |
 | 커뮤니티 | `src/community.js`, `scripts/contrib.mjs` | `contributions/`의 제보를 모아 게임에 반영 |
 
@@ -223,6 +230,7 @@ npm run contrib:check   # 좌표, 형식, 개인정보, 라이선스 확인
 
 ```bash
 npm run contrib:check          # 기여 파일 검사
+npm run assets:check           # 3D 모델, 텍스처 검사
 npm run test:oss               # 기여 파이프라인과 데이터 계약 테스트
 npm run perf:quick             # 프로덕션 빌드와 전송량 예산 확인
 npm run perf                   # 브라우저에서 프레임과 메모리 예산 확인

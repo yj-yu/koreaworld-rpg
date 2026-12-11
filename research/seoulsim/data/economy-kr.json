@@ -587,7 +587,7 @@
   "workLunchShare": 0.35,
   "homeRadiusChunks": 3,
   "shopAttractSigma": 0.6,
-  "closureRateYear": 0.12,
+  "closureRateYear": 0.105,
   "matchingEfficiency": 0.55,
   "separationRateMonth": 0.018,
   "unemploymentRate": 0.035,

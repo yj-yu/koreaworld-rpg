@@ -374,6 +374,7 @@
         <button type="button" data-sim="pop"><span>👶</span><b>인구</b><small>출생, 이사, 서울의 미래</small></button>
         <button type="button" data-sim="econ"><span>📈</span><b>경제</b><small>임금, 물가, 가게 매출</small></button>
         <button type="button" data-sim="news"><span>📰</span><b>도시 뉴스</b><small>축제, 사고, 특보</small></button>
+        <button type="button" data-sim="twin"><span>🛰️</span><b>디지털 트윈</b><small>실제 날씨, 출처, 통계 검증</small></button>
       </div>
       <h4 class="ui-h">할 수 있는 것</h4>
       <div class="ui-grid">
@@ -647,6 +648,20 @@
       const K = [['bus', '🚌 마을버스 노선'], ['daycare', '👶 국공립 어린이집'], ['park', '🌳 동네 공원'], ['hall', '🏠 동네 사랑방'], ['clinic', '🩺 소아과 의원']];
       const app = { id: 'whatif', e: '⏳', l: '만약에', c: '#8b5cf6', render: ui => ui.card('⏳ 만약에 타임머신', ui.m('우리 동네에 시설 하나가 생기면 몇 년 뒤 거리와 이웃은 어떻게 달라질까요?')) + K.map(([k, l], i) => ui.btn(l, () => { ui.close?.(); go(k); }, i ? 'k' : 'g')).join('') + ui.note('가상 시뮬레이션입니다. 컴퓨터에서는 Shift+Y 로도 엽니다.') };
       (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
+    })();
+  </script>
+  <script>
+    // 디지털 트윈(public/twin, 번들 밖): 처음 열 때까지 아무것도 받지 않는다. Shift+T, 메뉴 칸, 폰 앱이 열 때 불러온다.
+    // 자동 맞추기를 켠 사람만(seoulworld-rpg.twin.v1 auto) 시작 20초 뒤 조용히 불러와 실제 날씨와 해에 맞춘다.
+    (function () {
+      let m = null; const load = () => (m ||= import(new URL('twin/twin.js', document.baseURI).href).then(() => { removeEventListener('keydown', kd, true); document.removeEventListener('click', ck, true); }));
+      const go = t => load().then(() => window.__game?.twin?.open(t)).catch(e => console.warn('[twin]', e));
+      const kd = e => { if (e.code === 'KeyT' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) { e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) go(); } };
+      const ck = e => { if (e.target.closest?.('[data-sim="twin"]')) setTimeout(() => go(), 0); };
+      addEventListener('keydown', kd, true); document.addEventListener('click', ck, true);
+      let auto = 0; try { auto = (JSON.parse(localStorage.getItem('seoulworld-rpg.twin.v1') || '{}') || {}).auto; } catch {}
+      const app = { id: 'twin', e: '🛰️', l: '트윈', c: '#0891b2', render: ui => ui.card('🛰️ 디지털 트윈', ui.m('지금 이곳의 실제 날씨, 대기질, 해 위치와 게임을 맞추고, 건물마다 어떤 공공데이터에서 왔는지, 모형이 공식 통계와 얼마나 맞는지 봅니다.')) + [['now', '🌤️ 지금 실제'], ['here', '🏢 이 건물 출처'], ['val', '📏 통계 검증']].map(([k, l], i) => ui.btn(l, () => { ui.close?.(); go(k); }, i ? 'k' : 'g')).join('') + ui.note('컴퓨터에서는 Shift+T 로도 엽니다.') };
+      (function w(n) { const G = window.__game; if (G && G.st) { (G.phoneApps ||= []).push(app); if (document.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); if (auto) setTimeout(() => load().catch(() => {}), 20000); } else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
     })();
   </script>
   <script type="module" src="/src/main.js"></script>
