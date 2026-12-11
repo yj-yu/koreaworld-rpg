@@ -1,0 +1,13 @@
+{
+  "id": "yeongju-buseoksa-stone-lantern",
+  "kind": "landmark",
+  "name": "Stone Lantern at Muryangsujeon Hall of Buseoksa Temple, Yeongju (영주 부석사 무량수전 앞 석등)",
+  "files": ["models/heroes/yeongju-buseoksa-stone-lantern.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.687452, 36.998805],
+  "notes": "Original Blender geometry of the Unified Silla lantern in the courtyard in front of Muryangsujeon Hall. The Korea Heritage Service monument record supplies the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113700170000). The Academy of Korean Studies reports the 2.97 m height and describes the octagonal shaft, alternating pierced and relief faces, lotus courses and octagonal roof (https://encykorea.aks.ac.kr/Article/E0024300). The official frontal photograph (https://www.heritage.go.kr/unisearch/images/national_treasure/thumb/2022040510444400.JPG) and 31 March 2012 approach photograph by Jjw (https://commons.wikimedia.org/wiki/File:Stone_lantern_at_Muryangsujeon.jpg) informed the silhouette and chamber proportions. The 1.17 m square footing, 0.15 x 0.39 m window openings, other sectional dimensions and relief profiles are visual estimates. Blender reimport renders verified the silhouette and the alternating chamber faces. Ray casts confirmed clear passages through four openings and solid jambs and alternate faces. The focused check passed at 3,692 triangles, one draw call, 260,076 bytes and zero warnings. The centered ground origin uses meters, +Y up and a window on local +Z. The relief figures and lotus work are simplified. Fine shutter holes, plinth carvings and surface damage are omitted. Exact footing center, courtyard grade and true bearing remain unverified. Asset is unplaced. See audit/regional-landmarks/yeongju-buseoksa-stone-lantern.md."
+}
