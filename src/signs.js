@@ -263,6 +263,7 @@ export function drawChannelSignCell(g, ox, oy, spec) {
 }
 
 // 면 튜플: [0:ax, 1:az, 2:y0, 3:st, 4:yT, 5:eT, 6:nx, 7:nz, 8:ux, 9:uz, 10:L, 11:own, 12:isShop, 13:occ1, 14:occ2]
+let TRY = new Uint8Array(64);
 export function planChunkSigns(shops, ctx) {
   const g = planSignsGen(shops, ctx);
   let r;
@@ -340,10 +341,19 @@ export function* planSignsGen(shops, ctx) {
   const tryPlace = (f, tP, hwR, h, fl, pad) => {
     const L = f[10], hw = Mmin(hwR, L * .42, L * .5 - pad), yT = fl < 2 ? f[4] : f[3] + (fl === 2 ? 2.35 : 5.15) + h, yB = yT - h, occ = f[fl + 12] || (f[fl + 12] = []), lo = pad + hw, hi = L - lo;
     if (hw < .95 || lo > hi + 1e-4 || (fl < 2 ? yB < f[2] + 1.8 : f[5] < yT + .65)) return 0;
-    const t0 = clamp(tP, lo, hi), ts = [t0];
-    for (const [a, b] of occ) ts.push(a - .35 - hw, b + .35 + hw);
-    ts.sort((a, b) => Mabs(a - t0) - Mabs(b - t0));
-    for (const t of ts) {
+    // 후보: 원하는 자리 t0와 기존 간판 양옆. t0에 가까운 순으로 보되 정렬,배열 할당 없이 (프레임마다 GC 줄임)
+    const t0 = clamp(tP, lo, hi), nC = occ.length * 2 + 1;
+    if (TRY.length < nC) TRY = new Uint8Array(nC * 2);
+    TRY.fill(0, 0, nC);
+    for (;;) {
+      let t = NaN, bd = Infinity, bi = -1;
+      for (let c = 0; c < nC; c++) {
+        if (TRY[c]) continue;
+        const tc = c ? (c & 1 ? occ[(c - 1) >> 1][0] - .35 - hw : occ[(c - 1) >> 1][1] + .35 + hw) : t0, d = Mabs(tc - t0);
+        if (d < bd) bd = d, t = tc, bi = c;
+      }
+      if (bi < 0) return 0;
+      TRY[bi] = 1;
       const s0 = t - hw, s1 = t + hw;
       if (t < lo - 1e-4 || t > hi + 1e-4) continue;
       let ok = 1;
