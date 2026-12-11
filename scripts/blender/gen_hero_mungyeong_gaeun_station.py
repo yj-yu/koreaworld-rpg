@@ -13,6 +13,8 @@ WOOD = (0.14, 0.10, 0.065)
 CEDAR = (0.36, 0.16, 0.062)
 GLASS = (0.066, 0.11, 0.096)
 FASCIA = (0.50, 0.48, 0.40)
+CANOPY_PANEL = (0.24, 0.30, 0.30)
+CANOPY_SEAM = (0.075, 0.095, 0.088)
 EAVES = 3.14
 
 
@@ -79,7 +81,7 @@ def build():
                     panel(a + 0.025, b - 0.025, c + 0.021, d - 0.021, GLASS, 0.105)
         masonry(previous, length, 0.16, height)
 
-    def roof(axis, start, end, center, half, eave, ridge, into_cross_gable=False):
+    def roof(axis, start, end, center, half, eave, ridge, into_cross_gable=False, tile_pitch=0.36):
         """Two roof planes with shallow repeated tile rolls and overlapping courses."""
         def point(u, v, z):
             if into_cross_gable:
@@ -89,7 +91,7 @@ def build():
                 u -= max(0, (u - (end - 3)) / 3) * (end - valley_end)
             return (u, center + v, z) if axis == "x" else (center - v, u, z)
 
-        repeats = round((end - start) / 0.36)
+        repeats = round((end - start) / tile_pitch)
         segments = repeats * 4
         courses = round(half / 0.39)
         for sign in (-1, 1):
@@ -152,7 +154,7 @@ def build():
     face([(-11.30, 3.30, EAVES), (-11.30, -3.30, EAVES), (-11.30, 0, 4.17)], CREAM)
 
     roof("x", -6.45, 6.65, 0, 3.64, 3.08, 4.48, into_cross_gable=True)
-    roof("x", -11.62, -6.30, 0, 3.62, 3.05, 4.25)
+    roof("x", -11.62, -6.30, 0, 3.62, 3.05, 4.25, tile_pitch=0.41)
     # Close the short transverse riser where the service wing roof steps down.
     face([(-6.43, 2.95, 3.28), (-6.43, -2.95, 3.28), (-6.43, 0, 4.42)], CREAM)
     roof("y", -3.71, 3.75, 7.99, 3.64, 3.04, 5.42)
@@ -209,9 +211,25 @@ def build():
         box(x - 0.32, x + 0.32, -3.412, -3.40, 1.21, 2.11, GLASS)
 
     # Trackside lean-to reconstructed in its glazed, post-renovation form.
-    canopy = [(-1.52, 5.03, 2.58), (11.57, 5.03, 2.58),
-              (11.57, 3.23, 2.98), (-1.52, 3.23, 2.98)]
-    solid(canopy[::-1], [(x, y, z - 0.09) for x, y, z in canopy[::-1]], GREEN)
+    canopy_left, canopy_right = -1.52, 11.57
+    canopy_wall, canopy_edge = 3.23, 5.03
+    canopy_high, canopy_low = 2.98, 2.58
+
+    def canopy_strip(left, right, top_offset):
+        return [(left, canopy_wall, canopy_high + top_offset),
+                (right, canopy_wall, canopy_high + top_offset),
+                (right, canopy_edge, canopy_low + top_offset),
+                (left, canopy_edge, canopy_low + top_offset)]
+
+    panel = canopy_strip(canopy_left, canopy_right, 0)
+    solid(panel, canopy_strip(canopy_left, canopy_right, -0.09), CANOPY_PANEL)
+    # The raised caps end at the eave lip. The side return is a plain fascia.
+    panel_count = 23
+    pitch = (canopy_right - canopy_left) / panel_count
+    for i in range(1, panel_count):
+        x = canopy_left + i * pitch
+        solid(canopy_strip(x - 0.021, x + 0.021, 0.045),
+              canopy_strip(x - 0.027, x + 0.027, -0.005), CANOPY_SEAM)
     box(1.74, 11.30, 3.30, 4.92, 0, 0.16, BASE)
     box(1.74, 11.30, 4.86, 4.89, 0.34, 2.50, GLASS)
     box(1.74, 11.30, 4.84, 4.94, 0.16, 0.35, CEDAR)
