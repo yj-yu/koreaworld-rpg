@@ -1,0 +1,18 @@
+{
+  "id": "nonsan-gwanchoksa-stone-lantern",
+  "kind": "landmark",
+  "name": "Stone Lantern of Gwanchoksa Temple, Nonsan (논산 관촉사 석등)",
+  "files": [
+    "models/heroes/nonsan-gwanchoksa-stone-lantern.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.112944,
+    36.188211
+  ],
+  "notes": "Original Blender geometry. The Korea Heritage Service map supplies the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123402320000). The Academy publishes a 5.45 m height and describes two square roofs, four open sides on the main chamber and blind relief on two opposing upper faces (https://encykorea.aks.ac.kr/Article/E0005025). The 28 September 2016 courtyard photo by G41rn8 and the Academy rear oblique informed the silhouette and construction. Footing width 2.06 m, eave spans 2.18 and 1.46 m and clear lower openings of about 0.82 x 0.82 m are modeled estimates. Blender reimport renders and ray checks confirmed the open main chamber and solid upper tier. The focused check passed at 423,108 bytes, 5,760 triangles, one draw call and zero textures. The centered footing sits at Y=0 in meters with Y up and a window facing local +Z. Ornament, weathering and profiles are approximate. Exact footing center, courtyard grade and true bearing remain unverified. The asset is unplaced. See audit/regional-landmarks/nonsan-gwanchoksa-stone-lantern.md for photographs, render views and verification."
+}
