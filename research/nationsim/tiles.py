@@ -7,7 +7,8 @@ All little endian. Header, 56 bytes:
     0  char[4]  magic "NSIM"
     4  u8       version (1)
     5  u8       flags: bit0 estimated data, bit1 filtered (not every agent in the tile is listed),
-                bit2 sampled (record cap hit, deterministic subsample by id hash)
+                bit2 sampled (record cap hit, deterministic subsample by id hash),
+                bit3 identity block present (see below; v1 decoders that ignore it still work)
     6  u16      record size in bytes (20)
     8  i32      tx
     12 i32      tz
@@ -30,6 +31,15 @@ Record, 20 bytes, one TRIP SEGMENT per agent (not a position):
     14 i16  to z
     16 i16  t0, game seconds relative to the snapshot (clamped to [-32768, 32767])
     18 u16  t1, game seconds relative to the snapshot (clamped to 65535)
+Identity block (only when header flag bit3), right after the records, 10 bytes per record in record order:
+    0  i16  home x, 10 m units relative to the tile origin (clamped to +-327 km)
+    2  i16  home z
+    4  i16  primary place (work or school; = home for retirees and homemakers) x, 10 m units
+    6  i16  primary place z
+    8  u8   age band (population.AGE_BANDS: 0 "0-9", 1 "10-14", ... 13 "70+")
+    9  u8   reserved (0)
+It is static per agent, so it lets every client name the same person from the same server facts (home and work
+dong, age band) instead of guessing them from the current position. The digest ignores it (it never changes).
 Client: position(t) = from + (to - from) * clamp((t - t0) / (t1 - t0), 0, 1). Trips are rebased to start at the
 snapshot so 'from' always lies in the tile. A client needs a new message only when a segment ends.
 """
@@ -51,7 +61,9 @@ assert HEADER.size == 56
 REC = np.dtype([("id", "<u4"), ("act", "u1"), ("arch", "u1"), ("flags", "u1"), ("dest", "u1"),
                 ("fx", "<i2"), ("fz", "<i2"), ("tx", "<i2"), ("tz", "<i2"), ("t0", "<i2"), ("t1", "<u2")])
 assert REC.itemsize == 20
-F_EST, F_FILTERED, F_SAMPLED = 1, 2, 4
+F_EST, F_FILTERED, F_SAMPLED, F_IDENT = 1, 2, 4, 8
+IDENT = np.dtype([("hx", "<i2"), ("hz", "<i2"), ("wx", "<i2"), ("wz", "<i2"), ("age", "u1"), ("res", "u1")])
+assert IDENT.itemsize == 10
 R_COARSE, R_T0CLAMP, R_T1CLAMP, R_TOCLAMP, R_REBASED = 1, 2, 4, 8, 16
 VISIBLE_ACTS = (SHOP, LEISURE, TRANSIT)
 _OFF = 1 << 20
@@ -112,23 +124,33 @@ class TileIndex:
 
 
 def encode_tiles(index: TileIndex, tiles: list[tuple[int, int]], include: str = "visible",
-                 max_records: int = 4096, agent_scale: float = 1.0, estimated: bool = True) -> dict[str, bytes]:
-    """Encode several tiles with one device to host transfer. include: 'visible' (transit, shop, leisure) or 'all'."""
+                 max_records: int = 4096, agent_scale: float = 1.0, estimated: bool = True,
+                 ident: bool = False) -> dict[str, bytes]:
+    """Encode several tiles with one device to host transfer. include: 'visible' (transit, shop, leisure) or 'all'.
+    ident: append the identity block (home, primary place, age band; header flag bit3)."""
     B, eng = index.B, index.engine
     lohi = index.bounds(tiles)
     sizes = [int(h - lo) for lo, h in lohi]
     out: dict[str, bytes] = {}
     if sum(sizes) == 0:
         for (tx, tz) in tiles:
-            out[tile_key(tx, tz)] = _pack(tx, tz, index.t, np.zeros(0, REC), np.zeros(6, np.uint32), 0, agent_scale)
+            out[tile_key(tx, tz)] = _pack(tx, tz, index.t, np.zeros(0, REC), np.zeros(6, np.uint32),
+                                          F_IDENT if ident else 0, agent_scale,
+                                          np.zeros(0, IDENT) if ident else None)
         return out
     pos = np.concatenate([np.arange(lo, h, dtype=np.int64) for lo, h in lohi])
     ids = index.order[B.asarray(pos)]
     sg = eng.segments(ids)
     cols = ("fx", "fz", "tx", "tz", "t0", "t1", "act", "dest")
+    extra = [eng.pop.home_x[ids], eng.pop.home_z[ids], eng.pop.work_x[ids], eng.pop.work_z[ids],
+             eng.pop.age[ids]] if ident else []
     packed = B.to_numpy(B.stack1([B.cast(sg[k], "f64") for k in cols] + [B.cast(ids, "f64"),
-                        B.cast(eng.pop.arch[ids], "f64"), B.cast(index.x[ids], "f64"), B.cast(index.z[ids], "f64")]))
+                        B.cast(eng.pop.arch[ids], "f64"), B.cast(index.x[ids], "f64"), B.cast(index.z[ids], "f64")]
+                        + [B.cast(v, "f64") for v in extra]))
     host = {k: packed[:, i] for i, k in enumerate(cols)}
+    if ident:
+        for j, k in enumerate(("home_x", "home_z", "work_x", "work_z", "age")):
+            host[k] = packed[:, len(cols) + 4 + j]
     host["act"], host["dest"] = host["act"].astype(np.int64), host["dest"].astype(np.int64)
     host["id"] = packed[:, len(cols)].astype(np.int64)
     host["arch"] = packed[:, len(cols) + 1].astype(np.int64)
@@ -137,13 +159,15 @@ def encode_tiles(index: TileIndex, tiles: list[tuple[int, int]], include: str = 
     for (tx, tz), n in zip(tiles, sizes):
         part = {k: v[a:a + n] for k, v in host.items()}
         a += n
-        out[tile_key(tx, tz)] = encode_records(tx, tz, index.t, part, include, max_records, agent_scale, estimated)
+        out[tile_key(tx, tz)] = encode_records(tx, tz, index.t, part, include, max_records, agent_scale, estimated,
+                                               ident)
     return out
 
 
 def encode_records(tx: int, tz: int, t_snap: float, p: dict, include: str = "visible", max_records: int = 4096,
-                   agent_scale: float = 1.0, estimated: bool = True) -> bytes:
-    """p: host arrays id, act, dest, arch, fx, fz, tx, tz, t0, t1 (absolute game s), x, z (position at t_snap)."""
+                   agent_scale: float = 1.0, estimated: bool = True, ident: bool = False) -> bytes:
+    """p: host arrays id, act, dest, arch, fx, fz, tx, tz, t0, t1 (absolute game s), x, z (position at t_snap);
+    with ident also home_x, home_z, work_x, work_z (absolute m) and age (band)."""
     density = np.bincount(p["act"].astype(np.int64), minlength=6)[:6].astype(np.uint32)
     flags = F_EST if estimated else 0
     sel = np.ones(len(p["id"]), bool) if include == "all" else np.isin(p["act"], VISIBLE_ACTS)
@@ -176,13 +200,20 @@ def encode_records(tx: int, tz: int, t_snap: float, p: dict, include: str = "vis
     rf |= np.where(t0r < -32768, R_T0CLAMP, 0).astype(np.uint8) | np.where(t1r > 65535, R_T1CLAMP, 0).astype(np.uint8)
     r["t0"], r["t1"] = np.clip(t0r, -32768, 32767), np.clip(t1r, 0, 65535)
     r["flags"] = rf
-    return _pack(tx, tz, t_snap, r, density, flags, agent_scale)
+    idn = None
+    if ident:
+        flags |= F_IDENT
+        idn = np.zeros(len(idx), IDENT)
+        for k, src, o in (("hx", "home_x", ox), ("hz", "home_z", oz), ("wx", "work_x", ox), ("wz", "work_z", oz)):
+            idn[k] = np.clip(np.rint((np.asarray(p[src], np.float64)[idx] - o) / 10.0), -32768, 32767)
+        idn["age"] = np.asarray(p["age"])[idx]
+    return _pack(tx, tz, t_snap, r, density, flags, agent_scale, idn)
 
 
-def _pack(tx, tz, t_snap, recs, density, flags, agent_scale) -> bytes:
+def _pack(tx, tz, t_snap, recs, density, flags, agent_scale, idn=None) -> bytes:
     head = HEADER.pack(MAGIC, VERSION, flags, REC.itemsize, tx, tz, t_snap * 1000.0, len(recs), agent_scale,
                        *[int(v) for v in density])
-    return head + recs.tobytes()
+    return head + recs.tobytes() + (idn.tobytes() if idn is not None else b"")
 
 
 def decode_tile(buf: bytes) -> dict:
@@ -193,7 +224,12 @@ def decode_tile(buf: bytes) -> dict:
     r = np.frombuffer(buf, REC, count, HEADER.size)
     ox, oz = tx * TILE_M, tz * TILE_M
     unit = np.where(r["flags"] & R_COARSE, 10.0, 0.1)
-    return {
+    out = {}
+    if flags & F_IDENT:
+        d = np.frombuffer(buf, IDENT, count, HEADER.size + count * REC.itemsize)
+        out = {"home_x": ox + d["hx"] * 10.0, "home_z": oz + d["hz"] * 10.0, "work_x": ox + d["wx"] * 10.0,
+               "work_z": oz + d["wz"] * 10.0, "age_band": d["age"].copy()}
+    return out | {
         "tx": tx, "tz": tz, "flags": flags, "snap_ms": snap_ms, "agent_scale": scale, "density": list(density),
         "id": r["id"].copy(), "act": r["act"].copy(), "dest": r["dest"].copy(), "arch": r["arch"].copy(),
         "rflags": r["flags"].copy(),

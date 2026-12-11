@@ -2,7 +2,7 @@
  * build-bus-boards.mjs, 버스정류장 쉘터 글자(정류장 이름, 정류장 번호, 노선 번호) 데이터를 만든다.
  *   입력: raw/overture/bus-boards.json (scripts/fetch-overture-bus-boards.py, OSM ODbL: name, ref, route_ref).
  *   서울 25개 자치구 안 정류장만. 노선은 ';' 구분, 중복 제거, 숫자 순 정렬, 정류장마다 최대 24개.
- *   출력: public/data/bus-boards.json { n: 개수, t: { "gx,gz": [[x, z, name, ref, "노선;노선"], ...] } } (1 km 칸)
+ *   출력: public/busb/b_{gx}_{gz}.json (4 km 타일) { "gx,gz": [[x, z, name, ref, "노선;노선"], ...] } (1 km 칸), 목록 public/data/bus-boards.json { n, s }
  *   데이터에 없는 노선,번호는 비워 둔다(추정해 채우지 않음).
  * 사용: node scripts/build-bus-boards.mjs
  */
@@ -23,5 +23,12 @@ for (const r of JSON.parse(fs.readFileSync(RAW, 'utf8')).rows) {
   (t[k] ||= []).push([x, z, r.name.trim(), r.ref ? String(r.ref).trim() : '', routes.join(';')]);
   n++; if (routes.length) nr++;
 }
-fs.writeFileSync('public/data/bus-boards.json', JSON.stringify({ src: 'OSM via Overture (ODbL)', n, t }));
-console.log(`[bus-boards] 정류장 ${n}곳 (노선 있음 ${nr}), ${fs.statSync('public/data/bus-boards.json').size} B`);
+// 4 km 타일(public/busb/b_{gx}_{gz}.json, 안은 1 km 칸 그대로)로 나눠 런타임이 근처만 받는다. 목록은 bus-boards.json s
+const tiles = new Map();
+for (const k of Object.keys(t).sort()) { const [gx, gz] = k.split(',').map(Number), tk = Math.floor(gx / 4) + '_' + Math.floor(gz / 4); (tiles.get(tk) || tiles.set(tk, {}).get(tk))[k] = t[k]; }
+fs.mkdirSync('public/busb', { recursive: true });
+for (const f of fs.readdirSync('public/busb')) if (/^b_-?\d+_-?\d+\.json$/.test(f) && !tiles.has(f.slice(2, -5))) fs.unlinkSync('public/busb/' + f);
+for (const [k, v] of tiles) fs.writeFileSync(`public/busb/b_${k}.json`, JSON.stringify(v));
+const keys = [...tiles.keys()].sort();
+fs.writeFileSync('public/data/bus-boards.json', JSON.stringify({ src: 'OSM via Overture (ODbL); tiles in public/busb', n, s: keys.flatMap(k => k.split('_').map(Number)) }));
+console.log(`[bus-boards] 정류장 ${n}곳 (노선 있음 ${nr}), 타일 ${keys.length}`);

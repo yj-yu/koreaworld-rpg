@@ -125,16 +125,22 @@ export function create(capBuf, o = {}) {
     for (const l of m.values()) l.sort((a, b) => a.id - b.id);
     nsList = m; key = ''; return true;
   }
-  // [NSIM] 서버 시민 g(id, 아키타입 = 역할 x 8 + 변형)의 k번째 대표 사람. 이름, 나이, 가구는 기존 person()과 같은 규칙으로 id에서 결정적
+  // [NSIM] 서버 시민 g(id, 아키타입 = 역할 x 8 + 변형)의 k번째 대표 사람. 이름, 나이, 가구는 기존 person()과 같은 규칙으로 id에서 결정적.
+  // 타일에 신원 블록이 있으면(서버가 아는 집, 일터 위치와 나이대) 집 동, 일터 동, 나이를 그것으로 정한다: 어느 클라이언트에서나 같은 사람이다.
+  // 없으면(옛 정적 타일) 집 동은 지금 위치의 동으로 어림한다.
+  const nsChunk = (x, z) => { const tx = Math.floor(x / 500), tz = Math.floor(z / 500), ll = o.toLL((tx + 0.5) * 500, (tz + 0.5) * 500, 5); return [dongOf('n' + tx + ',' + tz, ll), ll]; };
   function nsPerson(g, k, hour, pool) {
-    const ro = Math.min(g.archetype >> 3, 5), a = NS_ACT[g.activity] ?? ACT.OUT, ak = ACTK[a], id = g.id * 64 + k, { r, age, sx, sex, name, hsz, v } = ident(id, ro, pool);
-    const tx = Math.floor(g.x / 500), tz = Math.floor(g.z / 500), [la, lo] = o.toLL((tx + 0.5) * 500, (tz + 0.5) * 500, 5), hd = dongOf('n' + tx + ',' + tz, [la, lo]), hl = `${hd?.gu || ''} ${hd?.name || ''}`.trim(), job = JOB[ro], h0 = Math.floor(hour);
+    const ro = Math.min(g.archetype >> 3, 5), a = NS_ACT[g.activity] ?? ACT.OUT, ak = ACTK[a], id = g.id * 64 + k, known = g.hx !== undefined, b = known && !k ? Math.min(g.age, 13) : -1, I = ident(id, ro, pool, b), { r, sx, sex, name, hsz, v } = I, age = I.age;
+    const [hd, [la, lo]] = known ? nsChunk(g.hx, g.hz) : nsChunk(g.x, g.z), [wd, [wla, wlo]] = known ? nsChunk(g.wx, g.wz) : [null, [la, lo]], away = wd && wd !== hd;
+    const hl = `${hd?.gu || ''} ${hd?.name || ''}`.trim(), wl = wd ? `${wd.gu} ${wd.name}` : '', job = JOB[ro], h0 = Math.floor(hour), kid = ro === ROLE.CHILD || ro === ROLE.STUDENT;
     const plan = [[h0, h0 + 1, ak, a === ACT.HOME ? 'home' : a === ACT.OUT ? 'leisure' : a === ACT.TRANSIT ? 'shelter' : 'work', a === ACT.TRANSIT ? 1.3 : 1, 0, ak]];
     const npc = Object.assign({}, v, {
       uuid: 'nsim:' + g.id + ':' + k, displayName: name, age, sex, occupation: job, districtShort: hd?.gu || v.districtShort, family_type: FT[Math.min(4, hsz - 1)],
-      persona: `${ro === ROLE.CHILD || ro === ROLE.STUDENT ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${age}살입니다.` : `${name} 씨는 ${age}세 ${job}입니다.`} 지금 ${hl || '이 동네'} 근처에 나와 있습니다.`,
-      plan, rel: [], sim: { agent: g.id, replica: k, role: ro, home: hl, work: '', nsim: true, estimated: true },
-      anchors: { ...(v.anchors || {}), home: { lat: la, lon: lo, label: `${hl} 동네` }, work: { lat: la, lon: lo, label: `${hl} 동네` } },
+      persona: known
+        ? `${kid ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${hl || '이 동네'}에 사는 ${age}살입니다.` : `${name} 씨는 ${hl || '이 동네'}에 사는 ${age}세 ${job}입니다.`}${away ? ` ${wd.name}${kid ? ' 학교에 다닙니다.' : '에서 일합니다.'}` : ''}`
+        : `${kid ? `${name} ${job}${ro === ROLE.CHILD ? '는' : '은'} ${age}살입니다.` : `${name} 씨는 ${age}세 ${job}입니다.`} 지금 ${hl || '이 동네'} 근처에 나와 있습니다.`,
+      plan, rel: [], sim: { agent: g.id, replica: k, role: ro, home: hl, work: known ? wl : '', nsim: true, estimated: true },
+      anchors: { ...(v.anchors || {}), home: { lat: la, lon: lo, label: `${hl} ${known ? '집' : '동네'}` }, work: { lat: wla, lon: wlo, label: away ? `${wd.name} ${kid ? '학교' : '일터'}` : `${hl} 동네` } },
     });
     const u = ((r >>> 8) % 1e4) / 1e4; let grp = 4; for (let j = 0, acc = 0; j < 5; j++) if ((acc += ROLE_GROUP[ro][j]) > u) { grp = j; break; }
     return { npc, grp, ar: arOf(age, sx === 1, grp), act: a === ACT.TRANSIT ? 'commute_transit' : hour > 11.3 && hour < 13.7 && (ro === ROLE.WORKER || ro === ROLE.SHOPKEEPER) ? 'lunch_local' : 'errand_shop' };
@@ -199,8 +205,9 @@ export function create(capBuf, o = {}) {
     return { npc, grp, ar, act: moving ? 'commute_transit' : hour > 11.3 && hour < 13.7 && P.work[i] !== NO_CHUNK ? 'lunch_local' : 'errand_shop' };
   }
   // id와 역할에서 이름, 나이, 성별, 가구 크기, 말투를 빌릴 페르소나 v (결정적)
-  function ident(id, ro, pool) {
-    const r = mix(id, 2026), [a0, a1] = AGE[ro], age = a0 + (r % (a1 - a0 + 1)), sx = (r >>> 9) & 1, sex = sx ? '여자' : '남자';
+  // band >= 0: 서버 나이대(0 = 0-9세, 1 = 10-14세, ..., 13 = 70세 이상) 안에서 고른다 [NSIM]
+  function ident(id, ro, pool, band = -1) {
+    const r = mix(id, 2026), [a0, a1] = band < 0 ? AGE[ro] : band ? [band * 5 + 5, band < 13 ? band * 5 + 9 : 88] : [0, 9], age = a0 + (r % (a1 - a0 + 1)), sx = (r >>> 9) & 1, sex = sx ? '여자' : '남자';
     const g1 = G1[sx ? 'f' : 'm'], g2 = G2[sx ? 'f' : 'm'], name = wpick(SUR, ((r >>> 11) % 1e4) / 1e4) + g1[(r >>> 3) % g1.length] + g2[(r >>> 17) % g2.length];
     const hsz = age < 20 ? 3 + ((r >>> 5) & 1) : wpick(HH, ((r >>> 13) % 1e3) / 1e3);
     const same = (pool || []).filter(p => p.sex === sex), v = (same.length ? same : pool || [])[(r >>> 4) % Math.max(1, (same.length ? same : pool || []).length)] || {};
@@ -318,7 +325,9 @@ export function create(capBuf, o = {}) {
       .then(r => r.json()).then(j => { for (const [k, v] of Object.entries(j)) minds.set(k, v); if (minds.size > 2000) minds.delete(minds.keys().next().value); }, () => {}).finally(() => { mindBusy = false; });
   }
   const api = { gen: 0, minds, prep, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul())?.cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
-    get nsim() { return nsList ? { on: true, hour: nsH, weekend: nsWe, chunks: nsList.size, pop: !!P } : null; } }; // [NSIM] 콘솔용
+    get nsim() { return nsList ? { on: true, hour: nsH, weekend: nsWe, chunks: nsList.size, pop: !!P } : null; }, // [NSIM] 콘솔용
+    // [NSIM] 클릭, 대화용: 서버 시민 id의 k번째 대표 사람(피드의 최신 구간에서, 부를 때만 계산). 피드가 없거나 모르는 id면 null
+    nsAgent(id, k = 0) { const g = feed()?.agent?.(id); return g ? nsPerson(g, k, feed().clock?.().hour ?? nsH, lastPool) : null; } };
   if (typeof window !== 'undefined') window.__seoulsim = api;
   return api;
 }

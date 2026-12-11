@@ -45,6 +45,8 @@ def build_args(argv=None):
     ap.add_argument("--synthetic", default="", help="WxH synthetic regions instead of Korea (tests)")
     ap.add_argument("--origin-utc-ms", type=int, default=0,
                     help="world clock origin (UTC ms of game day 0 00:00); default 0 = the shared world clock")
+    ap.add_argument("--no-ident", action="store_true",
+                    help="omit the per record identity block (home, work, age band; tiles.py flag bit3)")
     ap.add_argument("--llm-cache", default="", help="archetype LLM cache JSON (read only, rule fallback)")
     return ap.parse_args(argv)
 
@@ -63,7 +65,7 @@ def make_hub(a) -> TileHub:
     clock = WorldClock(origin_utc_ms=a.origin_utc_ms)
     eng = Engine(pop, Backend(a.backend, a.device), brain=brain, clock=clock, t_start=clock.now().game_s)
     return TileHub(eng, clock, push_every=1.0 / max(a.rate, 1e-3), agent_scale=pop.meta["agent_scale"],
-                   max_records=a.max_records)
+                   max_records=a.max_records, ident=not a.no_ident)
 
 
 def main(argv=None):

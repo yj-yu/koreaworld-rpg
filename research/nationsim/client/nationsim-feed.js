@@ -20,12 +20,13 @@ export function gameClock(utcMs, clock = {}) {
 
 export const tileOf = (x, z) => [Math.floor(x / TILE), Math.floor(z / TILE)];
 
-/** Decode one tile message. Positions in meters (absolute frame), times in game ms. */
+/** Decode one tile message. Positions in meters (absolute frame), times in game ms. With the identity block
+ * (header flag 8) each record also has hx, hz (home), wx, wz (work or school) in meters and age (band 0..13). */
 export function decodeTile(buf) {
   const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x4d49534e || dv.getUint8(4) !== 1 || dv.getUint16(6, true) !== REC) throw new Error('not an NSIM v1 tile');
   const tx = dv.getInt32(8, true), tz = dv.getInt32(12, true), snapMs = dv.getFloat64(16, true), count = dv.getUint32(24, true);
-  const ox = tx * TILE, oz = tz * TILE, density = [], recs = new Array(count);
+  const ox = tx * TILE, oz = tz * TILE, density = [], recs = new Array(count), fl = dv.getUint8(5), io = HEADER + count * REC;
   for (let k = 0; k < 6; k++) density.push(dv.getUint32(32 + 4 * k, true));
   for (let i = 0, o = HEADER; i < count; i++, o += REC) {
     const flags = dv.getUint8(o + 6), u = flags & 1 ? 10 : 0.1;
@@ -35,8 +36,13 @@ export function decodeTile(buf) {
       tx: ox + dv.getInt16(o + 12, true) * u, tz: oz + dv.getInt16(o + 14, true) * u,
       t0: snapMs + dv.getInt16(o + 16, true) * 1000, t1: snapMs + dv.getUint16(o + 18, true) * 1000,
     };
+    if (fl & 8) {
+      const q = io + i * 10, rc = recs[i];
+      rc.hx = ox + dv.getInt16(q, true) * 10; rc.hz = oz + dv.getInt16(q + 2, true) * 10;
+      rc.wx = ox + dv.getInt16(q + 4, true) * 10; rc.wz = oz + dv.getInt16(q + 6, true) * 10; rc.age = dv.getUint8(q + 8);
+    }
   }
-  return { tx, tz, flags: dv.getUint8(5), snapMs, agentScale: dv.getFloat32(28, true), density, recs };
+  return { tx, tz, flags: fl, snapMs, agentScale: dv.getFloat32(28, true), density, recs };
 }
 
 /** Index an hour pack (bake_static.pack_hour: "NSPK" header, entries tx, tz, offset, length, then the tile blobs).
@@ -63,8 +69,10 @@ export function positionAt(rec, nowMs) {
  * opts: wsUrl, staticBase (`${staticBase}/nsim_${tx}_${tz}_${hour}.bin`, or with pack: true one hour pack
  * `${staticBase}/nsim_h${hour}.bin` fetched once per game hour and cached), getPlayerXZ() -> [x, z] or {x, z},
  * nowMs() -> UTC ms (default Date.now), clock: { originUtcMs, realMsPerGameSecond, originWeekday }.
- * Returns { segmentsNear(x, z, radiusM) -> [{ id, activity, archetype, x, z }], clock() -> gameClock(now),
- * busy() -> true while the first tiles of the current area are still on their way, agentScale(), stop() }.
+ * Returns { segmentsNear(x, z, radiusM) -> [{ id, activity, archetype, x, z, hx, hz, wx, wz, age }],
+ * agent(id) -> latest segment of one agent or null (for click or talk; scans the cached tiles, call it on demand only),
+ * clock() -> gameClock(now), busy() -> true while the first tiles of the current area are still on their way,
+ * agentScale(), stop() }. hx, hz, wx, wz, age are undefined when the tile has no identity block.
  * Static hourly tiles hold one baked day; their times are shifted to the current game day.
  */
 export function start({ wsUrl, staticBase, pack = false, getPlayerXZ, nowMs = Date.now, clock = {} } = {}) {
@@ -79,6 +87,7 @@ export function start({ wsUrl, staticBase, pack = false, getPlayerXZ, nowMs = Da
   };
   // shift: whole game days between the tile snapshot and now (static tiles are one baked day; live tiles 0)
   const put = (buf) => { const t = decodeTile(buf); t.shift = Math.round((gameNow() - t.snapMs) / 864e5) * 864e5; tiles.set(`${t.tx}_${t.tz}`, t); subT = 0; };
+  const seg = (rec, x, z) => ({ id: rec.id, activity: ACT[rec.act] || 'home', archetype: rec.arch, x, z, hx: rec.hx, hz: rec.hz, wx: rec.wx, wz: rec.wz, age: rec.age });
   const prune = (keys) => { for (const k of tiles.keys()) if (!keys.includes(k)) tiles.delete(k); };
   const fetchStatic = (keys, h) => {
     if (!staticBase) return;
@@ -101,7 +110,7 @@ export function start({ wsUrl, staticBase, pack = false, getPlayerXZ, nowMs = Da
       ws.binaryType = 'arraybuffer';
       ws.onopen = () => { center = ''; poll(); };
       ws.onmessage = (ev) => { try { if (typeof ev.data !== 'string') put(ev.data); } catch (e) { log(e); } };
-      ws.onerror = () => toStatic(new Error('websocket error'));
+      ws.onerror = () => { if (!stopped) toStatic(new Error('websocket error')); };
       ws.onclose = () => { if (!stopped) toStatic(null); };
     } catch (e) { toStatic(e); }
   };
@@ -130,11 +139,20 @@ export function start({ wsUrl, staticBase, pack = false, getPlayerXZ, nowMs = Da
           if (x < ox - radiusM || x > ox + TILE + radiusM || z < oz - radiusM || z > oz + TILE + radiusM) continue;
           for (const rec of t.recs) {
             const [px, pz] = positionAt(rec, now - t.shift);
-            if ((px - x) ** 2 + (pz - z) ** 2 <= r2) out.push({ id: rec.id, activity: ACT[rec.act] || 'home', archetype: rec.arch, x: px, z: pz });
+            if ((px - x) ** 2 + (pz - z) ** 2 <= r2) out.push(seg(rec, px, pz));
           }
         }
       } catch (e) { log(e); return []; }
       return out;
+    },
+    agent(id) {
+      try {
+        let best = null, bt = null;
+        for (const t of tiles.values()) for (const rec of t.recs) if (rec.id === id && (!bt || t.snapMs > bt.snapMs)) { best = rec; bt = t; }
+        if (!best) return null;
+        const [x, z] = positionAt(best, gameNow() - bt.shift);
+        return Object.assign(seg(best, x, z), { dest: ACT[best.dest] || 'home', from: [best.fx, best.fz], to: [best.tx, best.tz], t0: best.t0 + bt.shift, t1: best.t1 + bt.shift, tile: `${bt.tx}_${bt.tz}`, snapMs: bt.snapMs, estimated: !!(bt.flags & 1) });
+      } catch (e) { log(e); return null; }
     },
     clock: () => gameClock(nowMs(), clock),
     busy: () => inflight > 0 || (!useStatic && (!ws || ws.readyState === 0 || (subT > 0 && Date.now() - subT < 3000))),
