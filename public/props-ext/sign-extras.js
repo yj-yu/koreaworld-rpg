@@ -31,7 +31,7 @@ export function createRoofBillboards({ atlas, line, legendMesh }, host) {
 // 아파트 동 번호(public/data/apt-dong-numbers.json, scripts/build-apt-dong-numbers.mjs, OSM 건물 이름 'N동'): 짧은 쪽 두 벽 위쪽에 크게(글자 크기,색은 추정)
 //   rebuild 때 플레이어 450 m 안 건물만, 메시 1개(공용 글리프 아틀라스)
 export function createAptNumbers({ atlas, line, legendMesh }, scene, heightAt) {
-  let D = [], mesh = null, key = '';
+  let D = [], mesh = null, key = '', raf = 0;
   const uv = [0, 0, 0, 0];
   // 배포본은 2km 타일(data/apt/a_*.json, scripts/pack-chunks-v2.mjs)로 나뉘어 근처 타일만 받는다. 타일이 오면 마지막 자리로 다시 만든다
   let idx = null, got = new Set(), lx = NaN, lz = NaN, api;
@@ -47,16 +47,26 @@ export function createAptNumbers({ atlas, line, legendMesh }, scene, heightAt) {
       }
       const near = D.filter(d => (d[0] - px) ** 2 + (d[1] - pz) ** 2 < 2e5), k = near.length + ',' + (near[0]?.[0] | 0);
       if (k == key) return;
-      key = k; mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
-      const P = [], U = [], I = [];
-      for (const [cx, cz, ux, uz, a, b, h, t] of near) {
-        const th = Math.min(6, Math.max(3, b * .5)), y = heightAt(cx, cz) + h - th - 2.2;
-        for (const e of [1, -1]) line(atlas, uv, P, U, I, t, cx + ux * e * (a + .12), cz + uz * e * (a + .12), ux * e, uz * e, b * .8, y, th);
-      }
-      if (P.length) scene.add(mesh = legendMesh(atlas, P, U, I, 'apt-dong-numbers', [.16, .2, .32], 0));
+      key = k;
+      // 글자 만들기는 프레임마다 4 ms씩(rAF), 다 되면 옛 메시와 바꾼다(한 프레임에 몰면 10 ms 넘게 걸렸다)
+      const g = build(near); globalThis.cancelAnimationFrame?.(raf);
+      const run = () => { const t0 = performance.now(); let r; do r = g.next(); while (!r.done && performance.now() - t0 < 4); raf = r.done ? 0 : requestAnimationFrame(run); };
+      if (typeof requestAnimationFrame === 'function') run(); else for (const _ of g);
     },
-    dispose() { mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; D = []; },
+    dispose() { globalThis.cancelAnimationFrame?.(raf); mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null; D = []; },
   };
+  function* build(near) {
+    const P = [], U = [], I = [];
+    let n = 0;
+    for (const [cx, cz, ux, uz, a, b, h, t] of near) {
+      if (!(++n & 15)) yield;
+      const th = Math.min(6, Math.max(3, b * .5)), y = heightAt(cx, cz) + h - th - 2.2;
+      for (const e of [1, -1]) line(atlas, uv, P, U, I, t, cx + ux * e * (a + .12), cz + uz * e * (a + .12), ux * e, uz * e, b * .8, y, th);
+    }
+    yield;
+    mesh?.removeFromParent(); mesh?.geometry.dispose(); mesh = null;
+    if (P.length) scene.add(mesh = legendMesh(atlas, P, U, I, 'apt-dong-numbers', [.16, .2, .32], 0));
+  }
 }
 
 // 한강 도로교 교명판(public/data/han-river.json, 교량 이름과 상판 프로파일): 양 끝 램프 시작점 좌우 난간 밖에 화강석 판(길이 3.2 m, 높이 1.7 m), 도로 쪽 면에 이름
