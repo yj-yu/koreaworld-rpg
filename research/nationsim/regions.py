@@ -1,6 +1,6 @@
 """Regions of South Korea used to place synthetic residents and jobs.
 
-Coordinate frame (same as the game, src/npc/core.js SEOUL_ORIGIN and src/korea-stream.js toXZ):
+Coordinate frame (same as the game, public/npc/core.js SEOUL_ORIGIN and src/korea-stream.js toXZ):
     x = (lon - 126.978) * kx            meters, east positive
     z = -(lat - 37.5665) * kz           meters, SOUTH positive
     kx = 111320 * cos(37.5665 deg), kz = 110950

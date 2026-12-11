@@ -28,7 +28,7 @@ import {
   selectSpawnRoster,
   SocialEngine,
   getNpcTemplates,
-} from '../src/npc/core.js';
+} from '../public/npc/core.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_CITIZENS_PATH = path.join(ROOT, 'public/data/npc/seoul-citizens.json');

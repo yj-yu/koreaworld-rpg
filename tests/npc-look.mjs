@@ -1,7 +1,7 @@
 // 시민 외형(아키타입)이 프로필의 성별, 나이와 맞는지 검사 (2026-12-11: 군중 외형과 프로필이 따로 놀던 문제)
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { setNpcTemplates, pickCitizenArchetype, arFits, fitLook, hashString, isKid } from '../src/npc/core.js';
+import { setNpcTemplates, pickCitizenArchetype, arFits, fitLook, hashString, isKid } from '../public/npc/core.js';
 
 const J = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const T = J('public/data/npc/templates.json'), C = J('public/data/npc/seoul-citizens.json').citizens;

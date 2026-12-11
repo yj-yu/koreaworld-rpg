@@ -6,7 +6,7 @@ import { createArchPool } from '../src/arch-instancing.js';
 import { CHUNK_MAGIC, CHUNK_VERSION } from '../src/chunk-format.js';
 import { setSeoulDistricts, setSeoulDistrictBoundaries } from '../src/districts.js';
 import { setHanRiverData } from '../src/hanriver.js';
-import { setNpcTemplates } from '../src/npc/core.js';
+import { setNpcTemplates } from '../public/npc/core.js';
 import { HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 import { createRooftopProps } from '../src/props/rooftop-props.js';
 import { ChunkCollider } from '../src/streamer.js';
@@ -90,7 +90,7 @@ const consumers = {
   'building-archetypes.json': ['src/arch-instancing.js'],
   'building-colors.json': ['src/worker-init-data.js'],
   'cheonggyecheon.json': ['src/seoul-boot.js'],
-  'citizens/curves.json': ['src/npc/index.js'],
+  'citizens/curves.json': ['public/npc/npc.js'],
   'tunnel-roads.json': ['src/lazy-entry.js'],
   'community.json': ['src/worker-init-data.js'],
   'fleet-meta.json': ['src/fleet/models.js'],
@@ -102,9 +102,9 @@ const consumers = {
   'korea-atlas.json': ['src/korea-stream.js'],
   'landmark-tree-clear.json': ['src/worker-init-data.js'],
   'landmarks-meta.json': ['src/landmarks/index.js'],
-  'npc/seoul-citizens.json': ['src/npc/index.js'],
-  'npc/routines.json': ['src/npc/index.js'],
-  'npc/templates.json': ['src/npc/index.js'],
+  'npc/seoul-citizens.json': ['public/npc/npc.js'],
+  'npc/routines.json': ['public/npc/npc.js'],
+  'npc/templates.json': ['public/npc/npc.js'],
   'phone.json': ['public/phone/phone.js'],
   'demography.json': ['public/population/population.js'],
   'life.json': ['public/life/life.js'],
@@ -141,7 +141,7 @@ const consumers = {
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
 };
-const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/life/life-ui.js', 'public/props-ext/sign-extras.js', 'public/props-ext/power-lines.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js'].map(path => [
+const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/npc/npc.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/life/life-ui.js', 'public/props-ext/sign-extras.js', 'public/props-ext/power-lines.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
 const urls = new Map();
