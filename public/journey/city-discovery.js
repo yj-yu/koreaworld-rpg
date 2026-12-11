@@ -21,7 +21,8 @@ import { VIEW_TOP } from './view-top.js';
 import { drawPostcard, layout as postLayout, kstStamp, safeName } from './postcard-core.js';
 import { summarize, suggest, barHtml, tier, TIERS } from './achieve-core.js';
 import { METRO_DATA } from './metro-data.js';
-import { createSunSpots } from './sun-core.js';
+import { createSunSpots, sunTimes, hhmm as sunHHMM } from './sun-core.js';
+import { todayLines, kstYMD, NEXT_MARKET_DAYS, NEXT_FEST_DAYS } from './today-core.js';
 import { createLegends, miniPoints, LEGEND_REWARD } from './legend-core.js';
 import { SPOT_R } from './city-core.js';
 import { POOL as WEEK_POOL, pickWeek } from './challenge-core.js';
@@ -1049,6 +1050,33 @@ body.photo-mode #view-hint{display:none}`;
     radio.innerHTML = `<b>${esc(r.title)}</b>` + r.lines.map(l => `<div>${l.icon} <span>${esc(l.text)}</span></div>`).join('');
     radio.classList.add('on'); clearTimeout(radioT); radioT = setTimeout(() => radio.classList.remove('on'), 8000);
   }
+  // 오늘의 도시(today-core.js): 지금 있는 지방 도시, 서울이면 가장 가까운 도시. 날씨,장날,축제,야시장,맛은 다른 놀이의 데이터,계산 그대로
+  function todayState(city, now = Date.now()) {
+    const inCity = (px, pz) => core.cityAt(px, pz)?.id === city.id, K = kstYMD(now), day = 864e5;
+    const mine = market.markets.filter(m => inCity(m.x, m.z)), today = mine.filter(m => market.isDay(m, now));
+    let nextMarket = null;
+    if (!today.length) for (let k = 1; k <= NEXT_MARKET_DAYS && !nextMarket; k++) { const t = now + k * day, m = mine.find(q => market.isDay(q, t)); if (m) { const D = kstYMD(t); nextMarket = { m: D.m, d: D.d, name: m.name }; } }
+    const fs = festFor(city.id, now);
+    let nextFest = null;
+    if (!fs) for (let k = 1; k <= NEXT_FEST_DAYS && !nextFest; k++) { const t = now + k * day, f = festFor(city.id, t); if (f) { const D = kstYMD(t); nextFest = { m: D.m, d: D.d, name: f.name }; } }
+    const hm = h => `${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+    const nm = night.markets.find(m => m.city === city.id && (!m.dows || m.dows.includes(K.dow)));
+    const ll = CITY_DATA.cities.find(c => c.id === city.id);
+    let sun = null; try { const t = ll && sunTimes(ll.lat, ll.lon, K.y, K.m, K.d); if (t) sun = { rise: sunHHMM(t.rise), set: sunHHMM(t.set) }; } catch {}
+    const fd = FOOD_DATA.cities.find(c => c.id === city.id), dish = fd?.dishes?.length ? fd.dishes[Math.floor((now + 9 * 36e5) / day) % fd.dishes.length][0] : null;
+    let weather = null; try { weather = G?.weather?.mode ?? null; } catch {}
+    return { m: K.m, d: K.d, dow: K.dow, weather, month: K.m, sun, markets: today.map(m => m.name), nextMarket, fest: fs?.name || null, nextFest, night: nm ? { name: nm.name, from: hm(nm.hours[0]), to: hm(nm.hours[1]) } : null, dish, go: today[0] || fs || null };
+  }
+  function todayCard(x, z, now = Date.now()) {
+    const here = core.cityAt(x, z), city = here || CITY_DATA.cities.map(c => { const [cx, cz] = toXZ(c.lat, c.lon); return { c: core.cities.find(q => q.id === c.id), d: Math.hypot(cx - x, cz - z) }; }).sort((a, b) => a.d - b.d)[0]?.c;
+    if (!city) return null;
+    const st = todayState(city, now), go = st.go;
+    return {
+      got: false, title: here ? `📰 오늘의 ${city.name}` : `📰 오늘의 ${city.name} (가장 가까운 도시)`,
+      desc: todayLines(st).map(l => `${l.icon} <span>${esc(l.text)}</span>`).join('<br>'), state: st,
+      btns: go ? [[st.markets.length ? '🧺 오늘 장으로' : '🎉 지금 축제로', () => { teleport?.(go.x, go.z, go.name); }]] : [],
+    };
+  }
   function checkRadio(x, z, now = Date.now()) {
     const c = core.cityAt(x, z);
     if (!radioGate(c?.name || null, now)) return false;
@@ -1292,7 +1320,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }

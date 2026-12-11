@@ -28,12 +28,12 @@ export function buildGuide(f) {
     `서울 밖 도시 ${f.cities}곳에 들어서면 도착 도장 (+${xp(f.reward.arrive)} XP)`,
     `도시 안 명소 ${f.spots}곳 근처(${f.spotR[0]}~${f.spotR[1]}m)에 가면 발견 도장 (+${xp(f.reward.spot)} XP)`,
     `처음 도착한 도시에서 그 고장 기념품 ${f.souvenirs}가지 중 하나를 받아요`,
-  ], [[K.search.label, '장소 검색 (도시, 명소로 바로 가기)'], [K.journal.label, '여정 창 (도장 목록, 다음 발견 표시)']]);
+  ], [[K.search.label, '장소 검색 (도시나 명소로 바로 가기)'], [K.journal.label, '여정 창 (도장 목록과 다음 발견 표시)']]);
   add('food', '🍜 맛 지도', [
     `광역시 ${f.foodCities}곳 시장,먹거리 골목 ${f.food}곳에 들르면 도장 (+${xp(f.reward.food)} XP)`,
     f.dishes ? `그곳 ${f.tasteR}m 안에서 그 고장 요리를 맛보면 맛보기 기록 (처음 +${xp(f.tasteReward.dish)} XP)` : '',
   ], f.dishes ? [[K.taste.label, '맛보기 (운전 중 제외)']] : []);
-  add('rail', '🚄 철도 여행', [`KTX,SRT ${f.railLines}개 노선 역 ${f.railStations}곳: 역으로 순간이동하면 여행 카드, 역 근처(${f.railR}m)에서 도장`]);
+  add('rail', '🚄 철도 여행', [`KTX,SRT ${f.railLines}개 노선 역 ${f.railStations}곳: 역으로 순간이동하면 여행 카드가 뜨고 역 근처(${f.railR}m)에서 도장`]);
   add('markets', '🧺 오일장과 야시장', [
     `오일장 ${f.markets}곳은 날짜 끝자리가 맞는 날 ${f.marketHours[0]}시~${f.marketHours[1]}시에 장이 서요`,
     `야시장 ${f.night}곳은 여는 저녁에만 등과 가판이 생겨요`,
@@ -43,31 +43,31 @@ export function buildGuide(f) {
     `광역시 ${f.radioCities}곳에 들어서고 ${f.radioDelay}초 뒤 지금 교통,날씨,시간대를 알려 줘요 (도시마다 ${f.radioCool}분에 한 번)`,
   ]);
   add('quiz', '🧠 도시 퀴즈', [
-    `도시에 도착하면 가끔 보기 ${f.quizOpts}개짜리 퀴즈가 떠요 (정답 +${xp(f.reward.quiz)} XP, 틀려도 근거를 알려 줘요)`,
+    `도시에 도착하면 가끔 보기 ${f.quizOpts}개짜리 퀴즈가 떠요 (정답 +${xp(f.reward.quiz)} XP이고 틀려도 근거를 알려 줘요)`,
     '여정 창에서 퀴즈를 끄거나 다시 켤 수 있어요',
   ], [[quizKeyLabel(f.quizOpts), '보기 고르기'], [K.quizSkip.label, '퀴즈 넘기기']]);
   add('tours', '🚌 시티 투어', [
-    `여정 창에서 고르는 시티 투어: 도시 ${f.tours}곳에 정류장 ${f.tourStops[0]}~${f.tourStops[1]}개짜리 한 바퀴 코스, 정류장 ${f.tourR}m 안에 들르면 다음 정류장 (+${xp(f.reward.tour)} XP 완주)`,
+    `여정 창에서 고르는 시티 투어: 도시 ${f.tours}곳에 정류장 ${f.tourStops[0]}~${f.tourStops[1]}개짜리 한 바퀴 코스이고 정류장 ${f.tourR}m 안에 들르면 다음 정류장 (+${xp(f.reward.tour)} XP 완주)`,
   ], [[K.map.label, '큰 지도 (다음 정류장 표시)']]);
   add('pass', '🎫 지역 교통 패스', [`광역시 ${f.passCities}곳에서 버스를 ${f.passGoal}번 타면 그 도시 패스 도장`], [[K.bus.label, '버스 타기,내리기 (버스 바로 옆에서)']]);
   add('metro', '🚇 역 수집가', [`지방 도시철도 ${f.metroLines}개 노선 역 ${f.metroStations}곳 출입구 ${f.metroR}m 안을 걸어서 지나면 역 수집`]);
   add('photo', '📸 사진 명소와 엽서', [
     `사진 명소 ${f.photo}곳에서 사진 모드로 둘러보면 사진 도장 (+${xp(f.reward.photo)} XP)`,
     f.scenic ? `지방 도시 명소 ${f.scenic}곳 ${f.sceneR}m 안에서 사진 모드를 켜면 명소 쪽으로 구도를 잡고 엽서 앨범에 담아요 (처음 +${xp(f.sceneReward)} XP)` : '',
-    '사진 명소나 정상에서 엽서 한 장을 그림 파일로 내려받아요',
+    '사진 명소나 정상 또는 지방 도시 명소에서 엽서 한 장을 그림 파일로 내려받아요',
   ], [[K.photo.label, '사진 모드'], [K.postcard.label, '엽서 저장 (운전 중 제외)']]);
   add('views', '🏔️ 정상 전망', [`높은 곳 ${f.views}곳 꼭대기에서 한 바퀴 둘러보면 전망 도장 (+${xp(f.reward.view)} XP)`]);
   add('sun', '🌅 해돋이,해넘이', [`해돋이,해넘이 명소 ${f.sun}곳에서 해 뜰 때나 질 때 해 쪽을 ${f.sunHold}초 바라보면 도장 (+${xp(f.reward.sun)} XP)`]);
   add('legends', '📍 숨은 명소 핀', [`광역시 미니맵의 작은 핀 ${f.legends}곳: 가까이 가면 +${xp(f.legendReward.pin)} XP`]);
   add('week', '📅 주간 지역 도전', [
-    `실제 한 주마다 과제 ${f.weekPool}가지 중 ${f.weekPick}개가 나와요 (과제 +${xp(f.weekReward.task)} XP, 모두 끝내면 +${xp(f.weekReward.all)} XP)`,
+    `실제 한 주마다 과제 ${f.weekPool}가지 중 ${f.weekPick}개가 나와요 (과제 +${xp(f.weekReward.task)} XP이고 모두 끝내면 +${xp(f.weekReward.all)} XP)`,
     '월요일 0시(한국 시간)에 새 과제로 바뀌어요',
   ]);
   add('save', '💾 여정 저장 코드', [
     '여정 창에서 코드를 복사해 다른 브라우저의 여정 창에 붙여 넣으면 합치거나 덮어써요',
     '코드는 이 컴퓨터 안에서만 만들고 읽어요 (서버로 보내지 않아요)',
   ]);
-  add('toasts', '🔔 여정 알림', ['여정 창에서 알림을 모두, 조용히(도장만), 끔으로 바꿀 수 있어요']);
+  add('toasts', '🔔 여정 알림', ['여정 창에서 알림을 모두 또는 조용히(도장만) 또는 끔으로 바꿀 수 있어요']);
   return out;
 }
 
