@@ -1,0 +1,88 @@
+"""Run the live NationSim tile server on the UTC world clock.
+
+    python research/nationsim/run_server.py --agents 1000000 --seed 2026 --rate 0.5 --host 127.0.0.1 --port 8765
+
+--rate is the maximum number of pushes per tile per real second (0.5 = one push per tile every 2 s; a tile is
+only pushed when its content changed). --port 0 picks a free port. When listening, one line is printed and
+flushed: "nationsim listening ws://HOST:PORT agents=N backend=..." (tests and scripts parse the port from it).
+SIGTERM or SIGINT shut down cleanly (exit code 0). GPU use goes through tools/gpu-run.sh on the shared machine.
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+import time
+from pathlib import Path
+
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from nationsim import population, regions  # noqa: E402
+from nationsim.backend import Backend  # noqa: E402
+from nationsim.clock import WorldClock  # noqa: E402
+from nationsim.engine import Engine  # noqa: E402
+from nationsim.fanout import raise_nofile  # noqa: E402
+from nationsim.server import LiveServer, TileHub  # noqa: E402
+
+
+def build_args(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--agents", type=int, default=200_000)
+    ap.add_argument("--seed", type=int, default=2026)
+    ap.add_argument("--rate", type=float, default=0.5, help="max pushes per tile per second")
+    ap.add_argument("--tick", type=float, default=0.5, help="real seconds between simulation steps")
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--backend", default="auto")
+    ap.add_argument("--device", default=None)
+    ap.add_argument("--max-records", type=int, default=4096)
+    ap.add_argument("--heartbeat", type=float, default=5.0)
+    ap.add_argument("--max-clients", type=int, default=10000)
+    ap.add_argument("--relay-max-sub", type=int, default=4096,
+                    help="tiles a relay peer (loopback only) may subscribe to; 0 disables relay peers")
+    ap.add_argument("--send-timeout", type=float, default=10.0)
+    ap.add_argument("--synthetic", default="", help="WxH synthetic regions instead of Korea (tests)")
+    ap.add_argument("--origin-utc-ms", type=int, default=0,
+                    help="world clock origin (UTC ms of game day 0 00:00); default 0 = the shared world clock")
+    ap.add_argument("--llm-cache", default="", help="archetype LLM cache JSON (read only, rule fallback)")
+    return ap.parse_args(argv)
+
+
+def make_hub(a) -> TileHub:
+    if a.synthetic:
+        w, h = (int(v) for v in a.synthetic.lower().split("x"))
+        R = regions.synthetic(w, h)
+    else:
+        R = regions.load_korea()
+    pop = population.build(R, a.agents, a.seed)
+    brain = None
+    if a.llm_cache:
+        from nationsim.archetypes import LLMArchetypeBrain
+        brain = LLMArchetypeBrain(cache_path=a.llm_cache, read_only=True)
+    clock = WorldClock(origin_utc_ms=a.origin_utc_ms)
+    eng = Engine(pop, Backend(a.backend, a.device), brain=brain, clock=clock, t_start=clock.now().game_s)
+    return TileHub(eng, clock, push_every=1.0 / max(a.rate, 1e-3), agent_scale=pop.meta["agent_scale"],
+                   max_records=a.max_records)
+
+
+def main(argv=None):
+    a = build_args(argv)
+    raise_nofile()
+    t0 = time.perf_counter()
+    hub = make_hub(a)
+    build_s = time.perf_counter() - t0
+    srv = LiveServer(hub, tick_real_s=a.tick, heartbeat_s=a.heartbeat, relay_max_sub=a.relay_max_sub,
+                     send_timeout=a.send_timeout, max_clients=a.max_clients, log=lambda m: print(m, flush=True))
+
+    def ready(port):
+        print(f"nationsim listening ws://{a.host}:{port} agents={a.agents} backend={hub.engine.B} "
+              f"build_s={build_s:.2f}", flush=True)
+
+    asyncio.run(srv.run(a.host, a.port, ready=ready))
+    s = srv.fan.snapshot()
+    print(f"nationsim stopped ticks={s['sim_ticks']} errors={s['sim_errors']} delivered={s['delivered']}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

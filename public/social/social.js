@@ -2,7 +2,7 @@
 // 가상 시민(합성 인구)의 하루 동선과 관계망으로 서울의 사회문제를 재고, 해결책을 비교하고, 추천 지점을 지도와 3D 세계에 보여 준다.
 // 데이터: public/data/social/seoul-social.json (npm run sim:social 이 굽는다, research/seoulsim/social.mjs)
 // 열기: Shift+U, 모바일 🧭 버튼, 휴대폰 앱 목록(G.phoneApps)
-// API: __game.social = { open(tab), close(), data, at(), beacons(on), korea() }
+// API: __game.social = { open(tab), close(), data, at(), near(lat, lon), beacons(on), korea() }
 // 데이터 2: public/data/social/korea-social.json (전국 탭, research/seoulsim/social-korea.mjs)
 import { ASSUME, RAMP } from './social-model.js';
 
@@ -136,6 +136,7 @@ export async function createSocial(G = window.__game) {
       <div class=sc-res><div class=sc-tot><small>모임에 들어오는 고립 어르신 (참여율 ${pc(ASSUME.hubParticipation)} 가정)</small><b>약 ${num(site?.cum || 0)}명</b></div></div>
       ${siteList('lonely', x => num(x.reach) + '명 근처')}
       <p class=sc-note>안부확인 대상 ${num(l.facts.checkIn)}가구와 비교하면 시뮬레이션의 고립 집단이 훨씬 큽니다. 전화 연락과 서울 밖 가족은 아직 모형에 없어서 고립을 크게 잡는 쪽입니다.</p></div>
+      ${l.valid ? `<div class=sc-card><h4>공식 통계와 맞춰 보기</h4><div class=sc-kv><span>서울 등록 독거노인 (2025)</span><b>${num(l.valid.official)}명</b><span>모형의 65세 이상 홀몸</span><b>${num(l.valid.sim)}명 (${pc(l.valid.sim / l.valid.official)})</b><span>구별 상관</span><b>r = ${l.valid.rGu}</b></div><p class=sc-note>출처: ${esc(l.valid.src)}. 모형은 공식 집계보다 적게 잡히지만 구별 순서는 어느 정도 맞습니다.</p></div>` : ''}
       <div class=sc-card><h4>구별 고립 어르신</h4><div class=sc-gus>${guTop(l.gu, 'iso', 6, v => num(v) + '명')}</div></div>`;
   }
   function renderKids() {
@@ -178,7 +179,8 @@ export async function createSocial(G = window.__game) {
       ${siteList('commute', x => '-' + num(x.saveH) + '시간')}
       <p class=sc-note>월세를 잰 ${m.rentN}개 구에서 월세가 쌀수록 출근이 길었습니다 (상관 r = ${m.rentR}). 집값을 피해 멀리 사는 만큼 시간을 냅니다. 재택근무 효과는 단순 비례 계산입니다.</p></div>
       <div class=sc-card><h4>구별 출근 시간</h4><div class=sc-gus>${guTop(m.gu, 'min', 6, v => v + '분')}</div>
-      <h4 style="margin-top:8px">원룸 월세 (실측 구만)</h4><div class=sc-gus>${rents.map(([n, g]) => `<span>${esc(n)} <b>${Math.round(g.rent / 10000)}만</b> ${g.min}분</span>`).join('')}</div></div>`;
+      <h4 style="margin-top:8px">원룸 월세 (실측 구만)</h4><div class=sc-gus>${rents.map(([n, g]) => `<span>${esc(n)} <b>${Math.round(g.rent / 10000)}만</b> ${g.min}분</span>`).join('')}</div></div>
+      ${m.valid ? `<div class=sc-card><h4>서울서베이와 맞춰 보기</h4><div class=sc-kv><span>평균 편도</span><b>모형 ${m.valid.sim.mean}분, 조사 ${m.valid.survey.mean}분</b><span>30분 미만</span><b>모형 ${pc(m.valid.sim.under30)}, 조사 ${pc(m.valid.survey.under30)}</b><span>1시간 이상</span><b>모형 ${pc(m.valid.sim.over60)}, 조사 ${pc(m.valid.survey.over60)}</b><span>구별 평균 상관</span><b>r = ${m.valid.rGu}</b></div><p class=sc-note>출처: ${esc(m.valid.src)}. 서울 전체 분포는 잘 맞고, 1시간 넘는 장거리는 모형이 적게 잡습니다 (경기도로 오가는 사람이 모형에 없음). 구별 차이는 아직 약하게만 맞습니다.</p></div>` : ''}`;
   }
   function renderFlood() {
     const f = data.flood, s = S.flood, site = f.sites[s.k - 1];
@@ -319,6 +321,9 @@ export async function createSocial(G = window.__game) {
     open: show, close: hide, get isOpen() { return open; }, data,
     at: () => { const k = here(); return k < 0 ? null : { gu: data.gus[cells[k][2]], emsMin: data.ems.cell.arr[k], heatUncovered: data.heat.cell.unc[k], isolated: data.lonely.cell.iso[k], kidsUncovered: data.kids.cell.unc[k], publicSeatsPerChild: data.care.cell.aPub[k] / 100, commuteMin: data.commute.cell.min[k], floodExposed: data.flood.cell.expo[k] }; },
     korea: loadKorea,
+    // 위도 경도의 500m 칸 사실 (시민 이야기, 타임머신 등 다른 모듈용). 서울 밖이면 null
+    near: (lat, lon) => { const [x, z] = toXZ(lat, lon), k = cellIdx.get(Math.floor(x / 500) + ',' + Math.floor(z / 500)); if (k === undefined) return null;
+      return { gu: data.gus[cells[k][2]], emsMin: data.ems.cell.arr[k], heatUncovered: data.heat.cell.unc[k], isolated: data.lonely.cell.iso[k], kidsUncovered: data.kids.cell.unc[k], publicSeatsPerChild: data.care.cell.kids[k] ? data.care.cell.aPub[k] / 100 : null, commuteMin: data.commute.cell.min[k], floodLow: data.flood.cell.low[k], floodExposed: data.flood.cell.expo[k] }; },
     beacons: on => { beaconsOn = !!on; beaconsOn ? placeBeacons() : clearBeacons(); },
   };
   if (G) G.social = api;
