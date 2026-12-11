@@ -1,0 +1,13 @@
+{
+  "id": "gwacheon-yeonjuam-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Yeonjuam Hermitage, Gwacheon (연주암 삼층석탑)",
+  "files": ["models/heroes/gwacheon-yeonjuam-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.965357910711, 37.4417398574575],
+  "notes": "Original Blender geometry for the granite pagoda in front of Daeungjeon at Yeonjuam Hermitage, Gwacheon. The KHS designation map gives the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113101040000). A May 2025 courtyard view corroborates the setting (https://v.daum.net/v/20250516140614173). Gwacheon, the Academy of Korean Studies and the Gyeonggi heritage catalog report 3.20 m, adopted here (https://www.gccity.go.kr/dept/contents.do?mId=0805020200, https://encykorea.aks.ac.kr/Article/E0036915, https://ggc.ggcf.kr/p/5b9a51f39f52984232e438c2). The 2020 signage casebook reports 3.60 m and does not resolve the measurement datum (https://dh.aks.ac.kr/~heritage/guide/case_2020.pdf#page=29). The estimated square footprint is 1.32 m, coping span is 1.36 m and roof spans are 0.91, 0.80 and 0.68 m. Individual stone profiles, joint depths, crown wear and petal relief are estimated. Blender approach and detail renders use the reimported GLB. Ray checks verified 4/3/3 roof soffit courses, diminishing eaves, projecting coping and six shallow foundation petals per face. Export uses meters, +Y up, a centered ground origin and local +Z toward the reference approach. The asset remains unplaced pending confirmation of the footing center, grade and compass azimuth. See audit/regional-landmarks/gwacheon-yeonjuam-pagoda.md."
+}
