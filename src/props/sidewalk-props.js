@@ -1,4 +1,4 @@
-// R04 서울 보도 거리 소품 팩, 주요 교차로 코너,지하철역(출구) 인근 보도 스냅, 추가 Draw Call ≤ 3
+// 서울 보도 거리 소품 팩, 주요 교차로 코너,지하철역(출구) 인근 보도 스냅, 추가 Draw Call ≤ 3
 //  1) bollards : 차량진입 억제용 볼라드(차콜 강관 + 반구 캡 + 재귀반사 띠), 횡단보도 진입부 1.5m 간격 3기
 //  2) fences   : 보행자 방호울타리 2m 패널(포스트,상하 레일,세로살 절개 셰이더 + 반사 명판), 코너 뒤 연석선
 //  3) fixtures : 지상식 소화전 + 가로수(은행나무) 보호판, 한 InstancedMesh 에 두 형상을 병합하고
@@ -77,7 +77,7 @@ function buildFixtureGeometry() {
   return merge();
 }
 
-// ext = { color, pbr, emissive } GLSL 확장 훅(R05 공원 소품이 같은 aKind/aType 배관을 재사용). 빈 훅이면 R04 셰이더와 동일.
+// ext = { color, pbr, emissive } GLSL 확장 훅(R05 공원 소품이 같은 aKind/aType 배관을 재사용). 빈 훅이면 셰이더와 동일.
 export function buildMaterial(uGlow, ext = {}) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.35 });
   mat.defaultAttributeValues = { aType: [0] };
@@ -204,7 +204,7 @@ export function createSidewalkProps({
   return {
     bollards, fences, fixtures, update,
     get placed() { return placed; },
-    // R06 따릉이 등 후속 보도 시설이 소품 위치를 피하도록 배치 버전 공개
+    // 따릉이 등 후속 보도 시설이 소품 위치를 피하도록 배치 버전 공개
     get version() { return version; },
     get glow() { return uGlow.value; },
     dispose() {

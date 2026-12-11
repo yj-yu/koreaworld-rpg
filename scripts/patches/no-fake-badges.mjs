@@ -1,4 +1,4 @@
-// [SIGN-R2] public/data/streamer-shaders.json 상가 띠 셰이더의 업종 배지(십자, 고리, 마름모 등)를 끔.
+// public/data/streamer-shaders.json 상가 띠 셰이더의 업종 배지(십자, 고리, 마름모 등)를 끔.
 // 배지는 띠 칸마다 해시로 고른 추정 아이콘이라, 약국이 아닌 가게에 초록 십자가 뜨는 식으로 실제와 어긋났습니다.
 // 실제 상호 간판(src/signs.js)은 업종(약국, 병원)을 실제 상가정보로 그리므로 그대로입니다. 데이터 없는 띠는 빈 판만 남습니다.
 // 대상이 정확히 1개가 아니면 아무것도 쓰지 않고 실패(exit 1). 사용: node scripts/patches/no-fake-badges.mjs

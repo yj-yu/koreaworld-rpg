@@ -161,7 +161,7 @@ for (const r of raw.rows) {
   const part = flag => r.fl.filter(([v]) => v.includes(flag)).map(([, bt]) => bt ? slice(P, bt[0], bt[1]) : P).filter(q => q.length > 1);
   if (FOOT.has(r.cls)) {
     for (const q of part('is_bridge')) footBr.push({ P: q, cls: r.cls, nm: r.nm });
-    if (r.cls != 'path') for (const q of part('is_tunnel')) pedTun.push({ P: q, cls: r.cls, nm: r.nm });
+    if (r.cls != 'path' || /나들목/.test(r.nm)) for (const q of part('is_tunnel')) pedTun.push({ P: q, cls: r.cls, nm: r.nm });
     // 교량 아닌 나머지 구간(계단,접속 보도)도 계단 찾기 후보
     const iv = r.fl.filter(([v]) => v.includes('is_bridge')).map(([, bt]) => bt || [0, 1]).sort((a, b) => a[0] - b[0]);
     let c0 = 0;
@@ -380,18 +380,58 @@ console.log(`[gantries] ${GJ.length} of ${(raw.mj || []).length} junction points
 // 7) 보행 지하보도 (OSM footway,steps 등 is_tunnel, type 8): 땅 위 간선 차도(c <= 3)를 가로지르는 14~140 m 사슬만
 //    양 끝 8 m는 보도 위(차도 밖)여야 하고, 건물 밑을 지나는 역 통로는 뺀다. 노면 = 양 끝에서 0.6 기울기 계단으로 내려가
 //    땅 아래 4.6 m 통로 (천장 2.7 m, 덮개 1.9 m: 국내 지하보도 형태를 본뜬 추정치), 폭 3.6 m 추정
+// 한강 나들목: 둑(scripts/raise-han-levee.mjs, data/hangang/han-levee.json 마루선)을 지나는 OSM 터널 구간은 둑 마루선을 가로지르는 점에서
+//   마루선에 수직인 곧은 통로로 다시 잡는다 (실제 나들목은 둑을 직각으로 꿰뚫는 상자형 통로). 양쪽으로 1 m씩 나가며 땅이 마루보다
+//   LEV_DROP m 이상 낮고 차도,건물 밖인 첫 점(최대 110 m)이 입구. 한쪽이라도 못 찾으면 OSM 선 그대로 (아래 일반 규칙)
+const LEV = fs.existsSync(path.join(ROOT, 'data/hangang/han-levee.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, 'data/hangang/han-levee.json'), 'utf8')).lines : [];
+const levG = mkGrid(), LEV_DROP = 4;
+for (const a of LEV) for (let i = 4; i < a.length; i += 3) { const s = [a[i - 3], a[i - 2], a[i], a[i + 1], a[0], a[i - 1], a[i + 2]]; levG.add(Math.min(s[0], s[2]) - s[4], Math.min(s[1], s[3]) - s[4], Math.max(s[0], s[2]) + s[4], Math.max(s[1], s[3]) + s[4], s); }
+function throughLevee(P) {
+  let best = null;
+  for (const p of resample(P, 1)) for (const s of levG.at(...p)) {
+    const d = segD(p[0], p[1], s[0], s[1], s[2], s[3]);
+    if (d < s[4] && (!best || d < best.d)) best = { d, p, s };
+  }
+  if (!best) return null;
+  const { s } = best, crest = Math.max(s[5], s[6]), u = dir([s[0], s[1]], [s[2], s[3]]);
+  let n = [-u[1], u[0]];
+  const o = dir(P[0], P.at(-1)); if (n[0] * o[0] + n[1] * o[1] < 0) n = [-n[0], -n[1]];
+  // 입구: 땅이 마루보다 LEV_DROP 낮고 차도,건물 밖이며, 그 점에서 안쪽으로 덮개(땅 - 입구 높이)가 3.3 m 못 되는 열린 구간에도 차도가 없는 첫 점
+  const foot = (sg, c) => {
+    const Q = [], G = [], R = [];
+    for (let k = 0; k <= 110; k++) { const q = [c[0] + n[0] * k * sg, c[1] + n[1] * k * sg]; Q.push(q); G.push(ht(...q)); R.push(onCarriage(q[0], q[1], .5)); }
+    for (let k = Math.ceil(s[4]); k <= 110; k++) {
+      if (G[k] > crest - LEV_DROP || R[k] || inBldg(...Q[k])) continue;
+      let ok = true;
+      for (let j = k - 1; j >= 0 && G[j] - G[k] < 3.3; j--) if (R[j]) { ok = false; break; }
+      if (ok) return Q[k];
+    }
+    return null;
+  };
+  // 마루선을 따라 0, ±8, ±16, ±24 m 옮겨 가며 열린 구간(덮개 3.3 m 미만)이 차도에 걸리지 않는 첫 자리
+  for (const sh of [0, 8, -8, 16, -16, 24, -24]) {
+    const c = [best.p[0] + u[0] * sh, best.p[1] + u[1] * sh];
+    if (segD(c[0], c[1], s[0], s[1], s[2], s[3]) > s[4] + 1 && !levG.at(...c).some(q => segD(c[0], c[1], q[0], q[1], q[2], q[3]) < q[4])) continue;
+    const A = foot(-1, c), B = foot(1, c);
+    if (!A || !B) continue;
+    const Q = resample([A, c, B], 1), L = len(Q), gA = ht(...A), gB = ht(...B);
+    let acc = 0;
+    if (Q.every((q, i) => { if (i) acc += Math.hypot(q[0] - Q[i - 1][0], q[1] - Q[i - 1][1]); return ht(...q) - (gA + (gB - gA) * acc / L) >= 3.3 || !onCarriage(q[0], q[1], .5); })) return [A, c, B];
+  }
+  return null;
+}
 let nPu = 0;
 for (const ch of chains(pedTun)) {
-  const P = resample(ch.P, 1), L = len(P);
-  if (L < 14 || L > 140) continue;
+  const nd = /나들목/.test(ch.nm), lv = nd && throughLevee(ch.P), P = resample(lv || ch.P, 1), L = len(P), dbg = process.env.DEBUG_PU && /나들목/.test(ch.nm) ? m => console.log(`[pu-reject] ${ch.nm} ${Math.round(L)} m: ${m}`) : () => {};
+  if (L < 14 || L > (nd ? 220 : 140)) { dbg('length'); continue; }
   const d = [0]; for (let i = 1; i < P.length; i++) d.push(d[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
-  if (P.filter(p => inBldg(...p)).length > P.length * .1) continue;
+  if (!lv && P.filter(p => inBldg(...p)).length > P.length * .1) { dbg('building'); continue; }
   let nHit = 0;
   for (let i = 1; i < P.length; i++) {
     const u = dir(P[i - 1], P[i]);
     if (roadG.at(...P[i]).some(s => s[5] <= 3 && segD(P[i][0], P[i][1], s[0], s[1], s[2], s[3]) < s[4] && Math.abs(u[0] * (s[2] - s[0]) + u[1] * (s[3] - s[1])) / (Math.hypot(s[2] - s[0], s[3] - s[1]) || 1) < .7)) nHit++;
   }
-  if (nHit < 3) continue;
+  if (nHit < 3 && !lv) { dbg('no road crossed'); continue; }
   const g = P.map(p => ht(...p)), g0 = g[0], g1 = g.at(-1);
   // 둑(강변 도로 둑, 성토) 밑을 땅 높이로 지나는 통로: 가운데 대부분이 양 끝 직선보다 3.3 m 이상 높으면 계단 없이 평지 통로
   const lin = d.map(s => g0 + (g1 - g0) * s / L), cov = g.filter((h, i) => h - lin[i] > 3.3).length / g.length;
@@ -400,9 +440,9 @@ for (const ch of chains(pedTun)) {
   const bike = ch.cls.includes('cycleway') || /나들목|자전거|Bicycle/i.test(ch.nm), k = bike ? .15 : .6;
   const Y = flat ? lin : d.map((s, i) => Math.max(Math.min(g0 - 4.6 + (g1 - g0) * s / L, g[i] - 4.6), g0 - s * k, g1 - (L - s) * k));
   // 열린 구덩이(천장 덮개가 땅 위로 나오는 곳)는 차도 밖이어야 한다
-  if (P.some((p, i) => g[i] - Y[i] < 3.3 && onCarriage(p[0], p[1], .5))) continue;
+  if (P.some((p, i) => g[i] - Y[i] < 3.3 && onCarriage(p[0], p[1], .5))) { dbg(`pit on carriage (ends ${g0.toFixed(1)} ${g1.toFixed(1)}, max ${Math.max(...g).toFixed(1)}, cover ${(cov * 100).toFixed(0)}%)`); continue; }
   Y[0] = g0; Y[Y.length - 1] = g1;
-  const [Q, Z] = simp(P, Y, .05), nm = /지하보도|지하도/.test(ch.nm) ? ch.nm : '';
+  const [Q, Z] = simp(P, Y, .05), nm = /지하보도|지하도|나들목/.test(ch.nm) ? ch.nm : '';
   items.push({ type: 8, w: flat || bike ? 4.6 : 3.6, P: Q, Y: Z, nm });
   // 바로 뒤 type 9: 덮인 통로의 처음,끝 점 (본 스레드가 이 사이를 터널처럼 들어가 지나가고, 바깥 구덩이는 땅 높이 고리로 걷는다)
   const ia = g.findIndex((h, i) => h - Y[i] >= 3.3), ib = g.findLastIndex((h, i) => h - Y[i] >= 3.3);

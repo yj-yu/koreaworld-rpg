@@ -8,6 +8,6 @@ import { setSeoulHeroLandmarks, setSeoulDistricts, setLandmarkDemY, WORLD_STATIC
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 export const WORLD_STATIC = JSON.parse(fs.readFileSync(path.join(ROOT, 'public', WORLD_STATIC_URL), 'utf8'));
-setSeoulDistricts(WORLD_STATIC.districts); // [JS-DIET-3] SEOUL_DISTRICTS
-setLandmarkDemY(WORLD_STATIC.landmarkDemY); // [JS-DIET-3] 랜드마크 지반 고도
+setSeoulDistricts(WORLD_STATIC.districts); // SEOUL_DISTRICTS
+setLandmarkDemY(WORLD_STATIC.landmarkDemY); // 랜드마크 지반 고도
 setSeoulHeroLandmarks(WORLD_STATIC.heroLandmarks);

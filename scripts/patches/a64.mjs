@@ -1,4 +1,4 @@
-// [BLDG-A64] public/data/streamer-shaders.json(한 줄 JSON) 벽 셰이더 수정 적용 스크립트, 2~4층 가로 간판 글자(워커 글자 줄 uv: u = 길이 m, 표식 v -2~-1 → vT45 = -512, vMapUv.y 510~511).
+// public/data/streamer-shaders.json(한 줄 JSON) 벽 셰이더 수정 적용 스크립트, 2~4층 가로 간판 글자(워커 글자 줄 uv: u = 길이 m, 표식 v -2~-1 → vT45 = -512, vMapUv.y 510~511).
 // 각 대상이 정확히 기대 개수만큼 있어야 하고 아니면 아무것도 쓰지 않고 실패(exit 1). 사용: node scripts/patches/a64.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 const P = new URL('../../public/data/streamer-shaders.json', import.meta.url);

@@ -1,4 +1,4 @@
-// [BLDG-A76] public/data/streamer-shaders.json(한 줄 JSON) 상가,사무실 위층 창 블라인드 적용 스크립트. 사용: node scripts/patches/a76.mjs (main bf93fd25 기준, A71,A73~A75와 독립)
+// public/data/streamer-shaders.json(한 줄 JSON) 상가,사무실 위층 창 블라인드 적용 스크립트. 사용: node scripts/patches/a76.mjs (main bf93fd25 기준,,A73~A75와 독립)
 // 결함: 상가 건물 2층 이상(학원,사무실) 창이 모두 같은 회색 반사 유리, 칸마다 내린 높이가 다른 블라인드,롤스크린이 없음(관악,강동,동작,동대문 눈높이 6m 4컷).
 //   기존 bl(w2 > .64)은 유리 바탕만 어둡게 해 반사에 묻혀 안 보임.
 // 고침(`estimated`): wall color_fragment 창 유리(wWm) 블록 끝에, 사무실 표식 창(wCl.w 1, windowUvOffset office: k 3,7,유리 건물)만 칸 해시로 60%에 블라인드:

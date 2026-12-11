@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Copy-First 서울 4대 대학 캠퍼스 특화 구역 반입기 (T05 보강 + T17)
+// Copy-First 서울 4대 대학 캠퍼스 특화 구역 반입기 (T05 보강 +)
 // 원본 저장소 및 검증 커밋 SHA (MIT / ODbL 1.0):
 // - 관악구 서울대학교: yj-yu/gwanak-rpg @ f1ef1c1279b69762f1bd2ad1b1f91867cdb7c111
 // - 노원구 서울과학기술대학교: yj-yu/seoultech-rpg @ 2d2e1b970c2b5d02135f1426d2a4921a21785e22

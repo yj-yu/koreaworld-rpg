@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * bake-school-yard.mjs, [BLDG-B86] Bake school-yard.glb plates (masato dirt + white track and lines + low curb) into public/chunks/bake.json (A48,A50 format).
+ * bake-school-yard.mjs, Bake school-yard.glb plates (masato dirt + white track and lines + low curb) into public/chunks/bake.json (,A50 format).
  *   Input: manifest.playgrounds rows [x, z, t, L, g(, n)] from build-playgrounds.mjs (B85 OSM rectangles, B86 plate clearance).
  *   Run it after flatten-school-yards.mjs and build-playgrounds.mjs.
  *   Plate rectangle: half-length L + 3 along t, half-width |g| + 3. That is the rectangle build-playgrounds keeps clear of buildings and roads.
- *   [B88] A plate is baked only where the ground range over it (5 m grid, runtime heightAt) is ≤ 0.3 m, shrinking sides within the equipment limits (see fit), i.e. where flatten-school-yards
+ * A plate is baked only where the ground range over it (5 m grid, runtime heightAt) is ≤ 0.3 m, shrinking sides within the equipment limits (see fit), i.e. where flatten-school-yards
  *   made the yard flat. The model top is 0.06 m above y and its skirt reaches 0.6 m below, so y = highest sample:
  *   the plate covers the cover-4 blotch, and terrain never shows through it.
  *   Row: [x, y, z, yaw = −t, sx = 2(L + 3)/84, 1, sz = 2(|g| + 3)/48]. The model is 84 × 48 m with its long axis on local +X;
@@ -21,7 +21,7 @@ const DIR = ai >= 0 ? path.resolve(argv[ai + 1]) : path.join(ROOT, 'public/chunk
 const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8'));
 const REF_X = 84, REF_Z = 48, MAX_RANGE = 0.3, rows = [];
 let skipped = 0;
-// [B88] Re-measured on the flattened result: sample the ground on a 5 m grid (edges and corners included) instead of 9×5.
+// Re-measured on the flattened result: sample the ground on a 5 m grid (edges and corners included) instead of 9×5.
 //   If the range is above MAX_RANGE, shrink one side at a time by 0.5 m (the side nearest the sample farthest from the median), down to limits that keep the equipment on the plate:
 //   along t ≥ L − 2 each way (goals at L − 4); school side (sign g) ≥ |g| + 1.5 (platform and stand); other side ≥ |g| + 0.5 (pull-up bar at −g).
 //   The plate may then sit off-centre: centre and scale come from the four sides.

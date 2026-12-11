@@ -1,4 +1,4 @@
-// [BLDG-C2] 워커 지오메트리 자동 검사, src/chunk-worker.js를 node에서 가짜 self로 구동해 실청크 Near 출력(det/wall)을 검사한다.
+// 워커 지오메트리 자동 검사, src/chunk-worker.js를 node에서 가짜 self로 구동해 실청크 Near 출력(det/wall)을 검사한다.
 // 번들에 포함되지 않는 테스트 스크립트(소스 수정 0).
 //
 // 사용:
@@ -61,7 +61,7 @@ async function createChecker(workerPath, sigFilter, fixtures = {}) {
   // 디코더는 워커와 같은 폴더의 chunk-format.js(그 브랜치 버전)를 쓴다
   const { decodeChunk, decodeTerrainTile, decodeTerrainOverview, RFLAG_BRIDGE, ROOF_PALETTE } = await import(pathToFileURL(path.join(workerDir, 'chunk-format.js')).href);
   let lastMsg = null;
-  globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(workerPath).href } }; // [BLDG-A5bv] 병합: main 워커 init이 self.location 기준 데이터 fetch(노드 file: fetch 실패는 워커가 무시)
+  globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(workerPath).href } }; // 병합: main 워커 init이 self.location 기준 데이터 fetch(노드 file: fetch 실패는 워커가 무시)
   globalThis.postMessage = (...a) => globalThis.self.postMessage(...a); // 6c7b890f: 워커가 전역 postMessage를 씀, 목은 self로 보냄
   await import(pathToFileURL(workerPath).href);
   const send = msg => { lastMsg = null; self.onmessage({ data: msg }); return lastMsg; };
@@ -71,7 +71,7 @@ async function createChecker(workerPath, sigFilter, fixtures = {}) {
   const ovFile = path.join(ROOT, 'public', manifest.terrain?.overview || 'chunks/terrain_overview.bin');
   const ovBuf = fs.existsSync(ovFile) ? ab(ovFile) : null;
   const OV = ovBuf ? decodeTerrainOverview(ovBuf) : null;
-  // [JS-DIET-5] 워커 상수 표는 같은 폴더 worker-tables.js(있는 버전만)에서 init으로, 이전 ref 워커는 표를 내장
+  // 워커 상수 표는 같은 폴더 worker-tables.js(있는 버전만)에서 init으로, 이전 ref 워커는 표를 내장
   const tablesFile = path.join(workerDir, 'worker-tables.js');
   const tables = fixtures.sourceDir
     ? JSON.parse(fs.readFileSync(path.join(ROOT, 'dist/data/worker-tables.json'), 'utf8'))
@@ -181,8 +181,8 @@ async function createChecker(workerPath, sigFilter, fixtures = {}) {
     out.ok = true;
     const heightAt = tc.heightAt;
 
-    // 건물 풋프린트만: 물탱크(tank),충돌 전용 보조 항목(bx/bz로 소속 건물을 가리키는 항목, 예: [BLDG-C3] 파라펫 띠)은 제외
-    const blds = (res.coll || []).filter(c => !c.tank && !c.ledge && c.bx === undefined && c.pts && c.pts.length >= 6); // [BLDG-A5bv] 병합: FUN-10 디딤판 제외(가드 값 무변경)
+    // 건물 풋프린트만: 물탱크(tank),충돌 전용 보조 항목(bx/bz로 소속 건물을 가리키는 항목, 예: 파라펫 띠)은 제외
+    const blds = (res.coll || []).filter(c => !c.tank && !c.ledge && c.bx === undefined && c.pts && c.pts.length >= 6); // 병합: FUN-10 디딤판 제외(가드 값 무변경)
     const bAt = gridIndex(blds, c => [c.x0, c.z0, c.x1, c.z1]);
     const roads = [];
     for (const r of ch.roads) {
@@ -277,7 +277,7 @@ async function main() {
     const name = ref.replace(/^origin\//, '').replace(/[^\w.-]+/g, '-');
     const dir = path.join(ROOT, '.agent-shots', `worker-${name}`);
     fs.mkdirSync(dir, { recursive: true });
-    const todo = ['chunk-worker.js', 'worker-tables.js'], seen = new Set(); // [JS-DIET-5] 상수 표(워커가 import하지 않음, 있으면 함께 꺼냄)
+    const todo = ['chunk-worker.js', 'worker-tables.js'], seen = new Set(); // 상수 표(워커가 import하지 않음, 있으면 함께 꺼냄)
     while (todo.length) {
       const f = todo.pop();
       if (seen.has(f)) continue;

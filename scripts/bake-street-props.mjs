@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * bake-street-props.mjs, [BLDG-C107] 입면(4,5,6,17,18),도로변(7~12,22~24,27),단지 문주(16),지하철역(20,22,25),교차로(21,26) 소품을
- *   빌드 단계에서 배치해 chunks/bake.json → 1km 타일(bake_{tx}_{tz}.json, A51)로 굽는다. 런타임 rooftop-props는 옥상 소품(0~3,19)만 판정.
+ * bake-street-props.mjs, 입면(4,5,6,17,18),도로변(7~12,22~24,27),단지 문주(16),지하철역(20,22,25),교차로(21,26) 소품을
+ * 빌드 단계에서 배치해 chunks/bake.json → 1km 타일(bake_{tx}_{tz}.json,)로 굽는다. 런타임 rooftop-props는 옥상 소품(0~3,19)만 판정.
  *   판정 = scripts/lib/street-props-place.mjs(옛 런타임 rebuild 그대로)를 Node에서 250m 칸마다 '플레이어 = 칸 중심'으로 돌려 칸 안 인스턴스만 행으로.
  *   입력: 청크(워커 Near 결과, 충돌체,도로,1층 상가 띠 면), DEM(heightAt,cover), subway-stations(지하철 출구 회피,역 소품), bake 따릉이 행(13).
  *   회피(옛 런타임 avoid): 지하철 지상 출구(src/subway.js 청크 스냅) + 버스 정류장(src/props/bus-stop-placement.js, 칸 중심 420m, 런타임과 같은 식, 가로등 회피 포함).
@@ -46,7 +46,7 @@ if (isMainThread) {
   const { decodeTerrainOverview, decodeTerrainTile, ROOF_PALETTE, TERRAIN_TILE_SIZE } = await import(P('src/chunk-format.js'));
   const { WORKER_TABLES } = await import(P('src/worker-tables.js'));
   await import(P('scripts/lib/world-static.mjs'));
-  const { heightAt, FILES } = await import(P('scripts/bake-props.mjs')); // [JS-DIET-7] 슬롯 이름 = public/data/rooftop-props-meta.json files(bake-props가 읽음) , bake-props가 node-shim(CSS,상대 fetch)도 이 스레드에 올림
+  const { heightAt, FILES } = await import(P('scripts/bake-props.mjs')); // 슬롯 이름 = public/data/rooftop-props-meta.json files(bake-props가 읽음) , bake-props가 node-shim(CSS,상대 fetch)도 이 스레드에 올림
   const OV = decodeTerrainOverview(ab(path.join(ROOT, 'public', man.terrain.overview)));
   let last; globalThis.self = { location: { href: P('src/chunk-worker.js') }, postMessage: m => { last = m; } };
   await import(P('src/chunk-worker.js'));
@@ -72,7 +72,7 @@ if (isMainThread) {
   const { buildRoadGraph } = await import(P('src/traffic/index.js'));
 
   // 청크 창(칸 둘레 3×3 청크), 워커 Near 결과 캐시, 지나간 줄은 버림
-  // [BLDG-C107,C109] 렌더된 지면: 워커 road 버퍼(차도,보도 리본,연석) 윗면 삼각형(|ny| > 0.7) 최고 y, 4m 격자, 없으면 DEM heightAt(지형 메시)
+  // 렌더된 지면: 워커 road 버퍼(차도,보도 리본,연석) 윗면 삼각형(|ny| > 0.7) 최고 y, 4m 격자, 없으면 DEM heightAt(지형 메시)
   const surfIndex = r => {
     const G = new Map();
     if (!r?.pos) return G;

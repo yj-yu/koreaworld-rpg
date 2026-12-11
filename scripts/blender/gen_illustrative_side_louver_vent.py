@@ -52,7 +52,7 @@ def main():
     clear_scene()
     mesh, colors = bmesh.new(), {}
 
-    # Keep the R13 footprint and burial depth. Blender Z=0 is the ground datum.
+    # Keep the footprint and burial depth. Blender Z=0 is the ground datum.
     add_part(mesh, colors, make_box(2.42, 1.12, 0.46, (0, 0, -0.12), omit="b"), STONE)
     add_part(mesh, colors, make_box(2.36, 1.06, 0.145, (0, 0, 0.1825)), STONE_EDGE)
     cap = make_drip_cap() if drip_groove else make_box(2.42, 1.12, 0.075, (0, 0, 0.8125))

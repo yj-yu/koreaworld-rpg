@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 서울 25개 자치구 전역(605.23㎢) 스트리밍 바이너리 청크, 2-Tier DEM, HLOD, 한글 간판 통합 컴파일러 (T15)
+// 서울 25개 자치구 전역(605.23㎢) 스트리밍 바이너리 청크, 2-Tier DEM, HLOD, 한글 간판 통합 컴파일러
 // 입력 캐시: .cache/seoul-data-cache (AWS Terrarium z14 + Overture 2026-11-18.0 + 소상공인 상가 25구)
 // 호환 계약: src/chunk-format.js (CHKS / HLOD / HDEM / HDEO) + public/zones/*.json 4대 캠퍼스 무충돌 제외 + 15대 랜드마크 제외
 
@@ -966,14 +966,14 @@ async function main() {
 
   const hlodBuf = chunkFmt.encodeHLOD(hlodBlocks);
   fs.writeFileSync(path.join(OUT_DIR, 'hlod.bin'), Buffer.from(hlodBuf));
-  // [BLDG-C21b] HLOD 블록 색을 워커 외벽 규칙(해시,팔레트,절차적 유리)으로 다시 굽는다(5차 재리뷰 nit 1). recolor는 색만 바꿈(블록 수,크기 불변)
-  //, [BLDG-A5ac] 단 C30b의 hlod-add-tall이 그 앞에서 블록을 더하므로 manifest hlod 값은 hlodBuf가 아니라 최종 파일 크기(hlodFinalBytes)로 씀
+  // HLOD 블록 색을 워커 외벽 규칙(해시,팔레트,절차적 유리)으로 다시 굽는다(5차 재리뷰 nit 1). recolor는 색만 바꿈(블록 수,크기 불변)
+  //, 단 C30b의 hlod-add-tall이 그 앞에서 블록을 더하므로 manifest hlod 값은 hlodBuf가 아니라 최종 파일 크기(hlodFinalBytes)로 씀
   //   워커 팔레트,유리 판정을 바꾸면 이 컴파일러 없이 node scripts/recolor-hlod.mjs 만 다시 돌리면 됨
-  // [BLDG-C30b] 그 전에 h≥40m 건물을 블록으로 덧붙인다(청크당 상위 8동만이면 고층 단지가 Mid→HLOD 전환에서 듬성해짐, C30 측정).
+  // 그 전에 h≥40m 건물을 블록으로 덧붙인다(청크당 상위 8동만이면 고층 단지가 Mid→HLOD 전환에서 듬성해짐, C30 측정).
   //   순서 고정: hlod-add-tall.mjs(블록 추가, 크기 바뀜) → recolor-hlod.mjs(색만). manifest의 hlod 크기는 아래에서 최종 파일로 잰다.
   execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'hlod-add-tall.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
   execFileSync(process.execPath, [path.join(path.dirname(new URL(import.meta.url).pathname), 'recolor-hlod.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
-  const hlodFinalBytes = fs.statSync(path.join(OUT_DIR, 'hlod.bin')).size, hlodFinalBlocks = (hlodFinalBytes - 12) / 24; // [BLDG-C30b] 헤더 12B + 블록 24B
+  const hlodFinalBytes = fs.statSync(path.join(OUT_DIR, 'hlod.bin')).size, hlodFinalBlocks = (hlodFinalBytes - 12) / 24; // 헤더 12B + 블록 24B
 
   // 25개 자치구 실제 상가 한글 간판 컴파일
   const SHOP_CAT = { food: 0, retail: 1, medical: 2, edu: 3, service: 4, etc: 5 };
@@ -1122,7 +1122,7 @@ async function main() {
   };
 
   fs.writeFileSync(path.join(OUT_DIR, 'manifest.json'), JSON.stringify(manifest));
-  // [B71e] 리뷰 Q24 P1: 새 manifest 객체에는 playgrounds,playgroundsMeta가 없음 → 이 빌드가 쓴 청크,지형(피복 4 포함)으로 운동장 표를 바로 다시 구움
+  // 리뷰 Q24 P1: 새 manifest 객체에는 playgrounds,playgroundsMeta가 없음 → 이 빌드가 쓴 청크,지형(피복 4 포함)으로 운동장 표를 바로 다시 구움
   //   (fix-dem-roads가 학교 마사토를 보강하면 거기서 한 번 더 구움). 실패하면 빌드 실패, 운동장 없는 manifest를 조용히 배포하지 않음
   execFileSync(process.execPath, [path.join(import.meta.dirname, 'build-playgrounds.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });
   execFileSync(process.execPath, [path.join(import.meta.dirname, 'build-seoul-bus-lanes.mjs'), '--dir', OUT_DIR], { stdio: 'inherit' });

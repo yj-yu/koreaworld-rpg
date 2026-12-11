@@ -1,4 +1,4 @@
-// R19 Seoul Traditional Markets & Alley Street Props audit & runtime test
+// Seoul Traditional Markets & Alley Street Props audit & runtime test
 // Verifies: 5-market coverage (광장,남대문,통인,망원,경동시장 + 을지로/명동 골목),
 // 0 building/car-road/bridge/landmark/stream/water conflicts, GLB integrity & shader emissive rules,
 // desktop <= +3 DC placement & obstacle footprints, low-spec 0 DC hiding, and dispose() 0 GPU leaks.

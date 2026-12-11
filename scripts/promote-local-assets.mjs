@@ -1,7 +1,7 @@
-// Wave 32 Batch 14: Deterministic placement & exhaustive conflict-audit script
+// Batch 14: Deterministic placement & exhaustive conflict-audit script
 // Promotes 6 verified brand-new Korean Blender GLBs (slots 143..148 -> 106 Promoted GLBs!)
 // into public/data/seoul-community-props.json while preserving ALL 1,506 existing
-// (85 Wave 16 + 151 Batch 2 + 188 Batch 3 + 180 Batch 4 + 182 Batch 5 + 120 Batch 6 + 120 Batch 7 + 120 Batch 8 + 75 Batch 9 + 90 Batch 10 + 60 Batch 11 + 60 Batch 12 + 75 Batch 13) instances 100% verbatim.
+// (85 + 151 Batch 2 + 188 Batch 3 + 180 Batch 4 + 182 Batch 5 + 120 Batch 6 + 120 Batch 7 + 120 Batch 8 + 75 Batch 9 + 90 Batch 10 + 60 Batch 11 + 60 Batch 12 + 75 Batch 13) instances 100% verbatim.
 // Usage: node scripts/promote-local-assets.mjs
 import fs from 'node:fs';
 import path from 'node:path';
@@ -58,11 +58,11 @@ const toZ = la => (LAT - la) * kz;
 const toLon = x => LON + x / kx;
 const toLat = z => LAT - z / kz;
 
-// Wave 25..30 hero exclusion zones (+5m placement safety margin)
-// W25: A57 Lotte Hotel Jamsil r=130m, A58 Sarang Church Seocho r=90m, A59 Shinsegae Main Store Myeongdong r=90m
-// W26: A60 Kyobo Gwanghwamun r=85m, A61 Bank of Korea Museum r=85m, A62 Jongno Tower r=85m
-// W27: A63 Seodaemun Prison r=110m, A64 Samsung Seocho r=110m, A65 KBS Yeouido r=110m
-// W28: A68 Noryangjin Fish Market r=120m, A69 Yeouido 63/LG Twin Towers r=120m, A70 Seoul Museum of Art / Deoksugung Stonewall r=85m
+// .30 hero exclusion zones (+5m placement safety margin)
+// W25: Lotte Hotel Jamsil r=130m, Sarang Church Seocho r=90m, Shinsegae Main Store Myeongdong r=90m
+// W26: Kyobo Gwanghwamun r=85m, Bank of Korea Museum r=85m, Jongno Tower r=85m
+// W27: Seodaemun Prison r=110m, Samsung Seocho r=110m, KBS Yeouido r=110m
+// W28: Noryangjin Fish Market r=120m, Yeouido 63/LG Twin Towers r=120m, Seoul Museum of Art / Deoksugung Stonewall r=85m
 // W29: Seoul Arts Center r=120m, COEX Starfield r=125m, Doota/Dongdaemun r=95m, National Palace Museum r=100m
 // W30: Express Bus Terminal/Shinsegae Gangnam r=140m, Seongsu Cafe/E-Mart/SM r=100m
 const HERO_EXCLUSIONS = [
@@ -544,7 +544,7 @@ function findGroundSpots(site, key, want, radius, { anchors = null, minSelf = 3.
   }
 }
 
-// ── Hero 1: Trail Waymarker (W4) beside Upgraded Boot Scraper (y) & Frame-Fastener Trail Sign (P6) at Namsan / Inwangsan Trail ──
+// ── Hero 1: Trail Waymarker beside Upgraded Boot Scraper (y) & Frame-Fastener Trail Sign at Namsan / Inwangsan Trail ──
 {
   let heroTrailPlaced = false;
   for (const sid of ['namsan-trail', 'inwangsan-trail']) {
@@ -576,7 +576,7 @@ function findGroundSpots(site, key, want, radius, { anchors = null, minSelf = 3.
   }
 }
 
-// ── Hero 2: Market Grain Scoop (G4) + Serving Tongs (T4) + Cutting Board (C4) + Pour-Spout Bucket (B4) beside Upgraded Foot-Ring Basin (B3) / Molded-Feet Trestle (M9) at Gwangjang Market ──
+// ── Hero 2: Market Grain Scoop + Serving Tongs + Cutting Board + Pour-Spout Bucket beside Upgraded Foot-Ring Basin / Molded-Feet Trestle at Gwangjang Market ──
 {
   let heroMarketPlaced = false;
   for (const sid of ['gwangjang-market', 'namdaemun-market', 'mangwon-market']) {
@@ -626,7 +626,7 @@ function findGroundSpots(site, key, want, radius, { anchors = null, minSelf = 3.
   }
 }
 
-// ── Hero 3: Front-Stretcher-Gussets Park Bench (P4) beside Upgraded Split-Clamp Rain Shelter (e) / Aperture-Hood Light (L) / Mottled-Tread Stepping Stone (S5) ──
+// ── Hero 3: Front-Stretcher-Gussets Park Bench beside Upgraded Split-Clamp Rain Shelter (e) / Aperture-Hood Light (L) / Mottled-Tread Stepping Stone ──
 {
   let heroParkPlaced = false;
   for (const sid of ['seoul-forest', 'yeouido-park', 'cheonggyecheon']) {

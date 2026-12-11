@@ -1,4 +1,4 @@
-// [BLDG-A5cy] T45 night window occupancy (main thread, tests): split from night-windows.js so the worker bundle does not carry it. Re-exported there.
+// night window occupancy (main thread, tests): split from night-windows.js so the worker bundle does not carry it. Re-exported there.
 export const WINDOW_LIGHT_RATES = {
   noon: [0, 0, 0, 0.20], sunset: [0.48, 0.15, 0.72, 0.90],
   night: [0.20, 0.20, 0.22, 0.86], morning: [0.14, 0.06, 0.54, 0.62],

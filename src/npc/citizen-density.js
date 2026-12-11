@@ -1,4 +1,4 @@
-// [CIT-1] 시민 생활 밀도(런타임, 비용 ≈ 0): 청크 야외 추정 인원 = Σ_k w_k(시각, 평일/주말) × 수용력_k(청크)
+// 시민 생활 밀도(런타임, 비용 ≈ 0): 청크 야외 추정 인원 = Σ_k w_k(시각, 평일/주말) × 수용력_k(청크)
 // 데이터: public/data/citizens/capacity.bin(건물 기반 수용력 추정), curves.json(오프라인 20만 명 일과 시뮬레이션으로 구운 곡선)
 // 시민 개체를 만들지 않는다. NPC 매니저가 주변 청크(수십 개) 재계산 때만 호출 → 프레임 비용 없음. 모두 추정치.
 const F = ['res', 'jobs', 'stu', 'retail', 'leisure'];
@@ -19,7 +19,7 @@ export function createCitizenDensity(capBuf, curves) {
     let s = 0; for (let k = 0; k < 5; k++) s += c[k] * (W[b0][k] * (1 - f) + W[b1][k] * f);
     return s;
   }
-  // [CIT-2] 화면 아키타입 묶음(사무, 청년, 현장, 아동, 노년) 비율. 곡선이 없으면 null
+  // 화면 아키타입 묶음(사무, 청년, 현장, 아동, 노년) 비율. 곡선이 없으면 null
   const GR = curves.groups;
   function groupMixAt(tx, tz, hour, weekend) {
     const c = cap.get(tx + ',' + tz); if (!c || !GR) return null;
@@ -30,7 +30,7 @@ export function createCitizenDensity(capBuf, curves) {
     for (let g = 0; g < 5; g++) m[g] /= t;
     return m;
   }
-  // [CIT-3] 보행 흐름: 업무 비중(jobs/(jobs+res)) 경사 방향(인접 8청크) × 시간대 통근 편향(지상 이동 비율 × 직장행-귀가행).
+  // 보행 흐름: 업무 비중(jobs/(jobs+res)) 경사 방향(인접 8청크) × 시간대 통근 편향(지상 이동 비율 × 직장행-귀가행).
   // 반환 [ux, uz, bias]: 단위 방향과 편향(+면 업무지구 쪽, -면 주거지 쪽). 경사,편향이 약하면 null(무작위 그대로)
   const FL = curves.flow, js = c => (c ? c[1] / (c[0] + c[1] + 1) : 0);
   function flowAt(tx, tz, hour, weekend) {

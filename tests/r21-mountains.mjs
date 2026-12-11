@@ -1,4 +1,4 @@
-// R21: Seoul 5 Mountains Granite Outcrop PBR & Timber Viewing Deck verification suite
+// Seoul 5 Mountains Granite Outcrop PBR & Timber Viewing Deck verification suite
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from '../src/three-ns.js';

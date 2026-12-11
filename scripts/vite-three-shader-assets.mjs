@@ -11,15 +11,15 @@ const shaderPattern = /[\\/]three[\\/]src[\\/]renderers[\\/]shaders[\\/](ShaderC
 const unsafe = /[\\\x60$]/;
 const libExport = /export const (\w+) = \/\* glsl \*\/\x60([^\x60]*)\x60;\s*/g;
 
-// [JS-DIET-10] The text the inline bundle carried: glslMinifyPlugin minifies each GLSL template literal on its own,
-// so the same pass over the literal alone gives the same string (checked against the previous bundle, see TASKS JS-DIET-10).
+// The text the inline bundle carried: glslMinifyPlugin minifies each GLSL template literal on its own,
+// so the same pass over the literal alone gives the same string (checked against the previous bundle, see TASKS).
 function shippedText(shader) {
   const out = minifyGLSLInCode('export default \x60' + shader + '\x60;');
   return out ? out.slice(out.indexOf('\x60') + 1, out.lastIndexOf('\x60')) : shader;
 }
 
 // The Three.js source alias lets us extract the immutable shader sources before bundling.
-// [JS-DIET-9] ShaderChunk sources of 3500+ chars. [JS-DIET-10] every other ShaderChunk source and every ShaderLib
+// ShaderChunk sources of 3500+ chars. every other ShaderChunk source and every ShaderLib
 // source too: ShaderChunk modules become `export default data[i]`, ShaderLib modules keep their export names.
 export function threeShaderAssetsPlugin() {
   const root = path.resolve(path.dirname(require.resolve('three')), '../src/renderers/shaders');

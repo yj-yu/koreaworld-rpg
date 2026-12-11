@@ -9,7 +9,7 @@ Zero-JS GLB Hero Asset (`public/models/heroes/lotte-hotel-jamsil.glb`, +0 B JS),
 `farShapes["lotte-hotel-jamsil"]` in `public/data/landmarks-meta.json`.
 
 Architecture (strictly within exact footprint of c_21_12 #0 union #2; preserving #1 Lotte World Adventure,
-#3 west wing, #4 east entrance canopy, #5 south mall, A15 Lotte World Tower, A46 Magic Castle,
+#3 west wing, #4 east entrance canopy, #5 south mall, Lotte World Tower, Magic Castle,
 Olympic-ro, Songpa-daero, and Seokchon Lake 100% untouched):
   - Deep -4.00 m dark granite foundation skirt absorbing the 13.4..19.7 m site grade seamlessly.
   - Authentic 12-story (~48 m above Olympic-ro) cream-granite & bronze-glass Lotte Department Store Jamsil

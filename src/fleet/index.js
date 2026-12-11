@@ -1,4 +1,4 @@
-// 통합 차량, 항공 플릿 & 낙하산 매니저 (T22)
+// 통합 차량, 항공 플릿 & 낙하산 매니저
 import * as THREE from '../three-ns.js';
 import { FleetSpecs, FLEET_ORDER, setFleetSpecs } from './specs.js';
 import * as FleetModels from './models.js';

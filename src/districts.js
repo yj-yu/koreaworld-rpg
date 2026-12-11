@@ -6,10 +6,10 @@ export const SEOUL_ORIGIN = {
   kz: 110950,
 };
 
-// [JS-DIET-3] 25개 자치구 메타(code,name,en*lat,lon*bbox,status)는 public/data/world-static.json `districts`로 이전,
+// 25개 자치구 메타(code,name,en*lat,lon*bbox,status)는 public/data/world-static.json `districts`로 이전,
 // 부팅 시 setSeoulDistricts()로 주입(ES live binding), 노드 스크립트,테스트는 scripts/lib/world-static.mjs가 동기 주입.
 export let SEOUL_DISTRICTS = [];
-// [JS-DIET-3] 히어로 랜드마크 HDEM 사전 샘플 지반 고도 (world-static.json landmarkDemY, 근거 주석은 커밋 이력 참조)
+// 히어로 랜드마크 HDEM 사전 샘플 지반 고도 (world-static.json landmarkDemY, 근거 주석은 커밋 이력 참조)
 export let LANDMARK_DEM_Y = {};
 export function setLandmarkDemY(o) { LANDMARK_DEM_Y = o || {}; return LANDMARK_DEM_Y; }
 export function setSeoulDistricts(list) {
@@ -42,13 +42,13 @@ export const GOCHEOK_DOME_FOOTPRINT = [
   [0.0086222, 0.0062896], [0.0087842, 0.0063686], [0.0089028, 0.00647], [0.0090227, 0.006622],
 ].map(([dLat, dLon]) => [37.49 + dLat, 126.86 + dLon]);
 export const GOCHEOK_DOME_PLINTH_SCALE = 1.03;
-// A10 서울어린이대공원 정문: OSM way #416764452 (ODbL, name=정문, building=yes) 4모서리를 면적 중심 기준 로컬 m(+1.2m 여유)로 변환
+// 서울어린이대공원 정문: OSM way #416764452 (ODbL, name=정문, building=yes) 4모서리를 면적 중심 기준 로컬 m(+1.2m 여유)로 변환
 export const CGP_GATE_OUTLINE = [[-0.6,-18.5],[15,-11],[0.6,18.6],[-14.9,11]];
-// A10 서울숲 보행교 2경간 회랑: OSM man_made=bridge #1079985295(±2.3m: 데크 1.53+가로등 0.35), #1079985291(±3.0m: 데크 2.13+아치 리브 0.5) 중심선 버퍼.
+// 서울숲 보행교 2경간 회랑: OSM man_made=bridge #1079985295(±2.3m: 데크 1.53+가로등 0.35), #1079985291(±3.0m: 데크 2.13+아치 리브 0.5) 중심선 버퍼.
 // 보행교 1 북측 2.85m의 실측 수변 건물(청크 10,4 #1)은 보존. 호수 수면 안에는 청크 건물 0동이라 배제 불요.
 export const SEOUL_FOREST_BRIDGE_CORRIDOR = [[-54.6,29.7],[40.1,-17.3],[71.4,-22.6],[107.8,-41.3],[105,-46.7],[68.6,-28],[38.1,-21.4],[-56.6,25.5]];
 
-// A06 모델의 기단,회전 데크,경사 샤프트,하부 승강장을 감싸는 로컬 미터 외곽.
+// 모델의 기단,회전 데크,경사 샤프트,하부 승강장을 감싸는 로컬 미터 외곽.
 const DREAM_FOREST_OUTLINE = [
   [-10, 2.1], [-10, -28.5], [6.4, -28.5], [6.4, -44.1],
   [16, -44.1], [16, -33.4], [13.1, -33.4], [13.1, -1.7],
@@ -89,7 +89,7 @@ export function heroLandmarkExclusion(l, toX, toZ) {
     for (let i = 0, n = poly.length >> 1, j = n - 1; i < n; j = i++) a2 += poly[j * 2] * poly[i * 2 + 1] - poly[i * 2] * poly[j * 2 + 1];
     if (!(Math.abs(a2) > 2)) throw new Error(`heroLandmarkExclusion(${l.id}): degenerate exclusion polygon, toX/toZ must project each vertex`);
   } else if (l.exclusionOutline) {
-    // A10 등: 랜드마크 중심 기준 로컬 미터 오프셋 [dx, dz] 외곽 (exclusionScale 기본 1)
+    // 등: 랜드마크 중심 기준 로컬 미터 오프셋 [dx, dz] 외곽 (exclusionScale 기본 1)
     const k = l.exclusionScale ?? 1;
     poly = new Float64Array(l.exclusionOutline.length * 2);
     l.exclusionOutline.forEach(([dx, dz], i) => { poly[i * 2] = x + dx * k; poly[i * 2 + 1] = z + dz * k; });

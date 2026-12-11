@@ -1,4 +1,4 @@
-// [A20] 상암 DMC 누리꿈스퀘어, MBC 신사옥 (마포구 상암동, 쌍둥이 디지털미디어 방송타워 + 스카이브리지 + 경사 유리 아트리움 + 옥상 송신탑, 4버킷 공유)
+// 상암 DMC 누리꿈스퀘어, MBC 신사옥 (마포구 상암동, 쌍둥이 디지털미디어 방송타워 + 스카이브리지 + 경사 유리 아트리움 + 옥상 송신탑, 4버킷 공유)
 import { DMC_MBC_SPEC, localFrame } from '../index.js';
 
 export function buildDmcMbc(A) {

@@ -195,7 +195,7 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   assert.match(src, /npc\/npc-life\.js/); assert.match(src, /rt\.homes\?\.\[c\.uuid\]/);
 }
 
-// 10. [CIT-4] 추적 NPC 1명: 계획 행이 바뀌면 목적지 앵커를 갱신하고, 실내 행 앵커에 닿으면 들어가 사라지며,
+// 10. 추적 NPC 1명: 계획 행이 바뀌면 목적지 앵커를 갱신하고, 실내 행 앵커에 닿으면 들어가 사라지며,
 //    실내 행 동안 머물다가 다음 실외 행 시각에 그 앵커에서 나와 다음 앵커로 향한다. 비 오면 shelter.
 {
   const hit = (r, i, p) => i && !p[i - 1][5] && r[5] && p[i + 1] && !p[i + 1][5] && p[i + 1][3] !== r[3];

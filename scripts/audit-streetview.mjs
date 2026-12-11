@@ -103,7 +103,7 @@ export const VIEWPOINTS = [
     fov: 60,
     snap: 0,
   },
-  // SENTINEL-14a: down-angled fixed views for foreground surface comparisons.
+  // down-angled fixed views for foreground surface comparisons.
   ...[
     ['nowon-estate', '노원구', '하계동 단지', 37.63882, 127.06522, 95],
     ['gangseo-estate', '강서구', '마곡동 단지', 37.56272, 126.82875, 105],
@@ -158,7 +158,7 @@ export const VIEWPOINTS = [
     fov: 50,
     snap: 0,
   },
-  // T20 9차: 서남,서북,동북,동남부 잔여 8개 구 (역/광장 중심 좌표는 공개 지도 기준, snap=도로 스냅 반경 m)
+  // 9차: 서남,서북,동북,동남부 잔여 8개 구 (역/광장 중심 좌표는 공개 지도 기준, snap=도로 스냅 반경 m)
   ...[
     ['magoknaru', '강서구', '마곡나루역', 37.56700, 126.82720, 90, 2.2, 6, 62, 15],
     ['botanic-park', '강서구', '서울식물원', 37.56950, 126.83500, 0, 2.2, 6, 62, 0],

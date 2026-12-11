@@ -1,4 +1,4 @@
-// R05 서울 주요 공원 조경 소품 배치, 순수 함수(streamer 의 pointInPoly,rnd 해시만 재사용).
+// 서울 주요 공원 조경 소품 배치, 순수 함수(streamer 의 pointInPoly,rnd 해시만 재사용).
 // 대상: 여의도,서울숲,올림픽,보라매,어린이대공원,북서울꿈의숲(public/data/seoul-park-boundaries.json, OSM leisure=park 외곽선) 내부 한정.
 // 입력 도로는 렌더된 Near 청크(OSM ODbL)의 보행로(c6 footway/pedestrian/cycleway),산책로(c7 path/track/steps) 폴리라인이며,
 // 소품은 그 산책로 리본 바깥 가장자리(잔디,흙 지반)에 지형 밀착으로 선다.

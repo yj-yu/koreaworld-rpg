@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// [CIT-1] 청크별 생활 수용력(거주, 일자리, 학교, 상업 방문) 추정 테이블 → public/data/citizens/capacity.bin
+// 청크별 생활 수용력(거주, 일자리, 학교, 상업 방문) 추정 테이블 → public/data/citizens/capacity.bin
 //
 // 입력 (모두 저장소 내 가공 데이터):
 //   - public/chunks/c_{tx}_{tz}.bin  건물 풋프린트, 높이 (V-World GIS건물통합정보 + Overture/OSM, ODbL, 공공누리 1유형 가공)
-//   - public/data/arch-map/assignments.bin + index.json  건물별 아키타입 ID (ARCH-1, 청크 건물 순서와 1:1)
+// - public/data/arch-map/assignments.bin + index.json 건물별 아키타입 ID (, 청크 건물 순서와 1:1)
 //   - public/data/building-archetypes.json  아키타입 → 용도 kind, kind별 층고
 // 출력은 **추정치(estimated)**: 연면적 = 풋프린트 × (높이/층고) 에 아래 ASSUMPTIONS 계수를 곱한 값이며,
 // 실측 인구, 종사자 통계가 아니다. 서울 합계만 공개 통계 규모(아래 CALIBRATION)에 맞춰 스케일한다.

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * hlod-add-tall.mjs, [BLDG-C30b] 원거리 HLOD(hlod.bin)에 높이 문턱 이상 건물을 덧붙이는 후처리
+ * hlod-add-tall.mjs, 원거리 HLOD(hlod.bin)에 높이 문턱 이상 건물을 덧붙이는 후처리
  *
  * 왜: build-seoul-25gu.mjs는 청크마다 h≥16m, bbox≥110㎡ 중 상위 8동만 HLOD 블록으로 굽는다. 고층이 몰린 청크(잠실 아파트 단지 등)는
  *     Mid(약 1.9km) → HLOD 전환에서 수십 동이 8동으로 줄어 스카이라인이 듬성해졌다(C29 조사). C30 측정에서 40m 문턱안 채택

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // [ARCH-COV] 아키타입 미커버 건물군 집계: 청크 건물 중 arch-inst 레코드가 없는 동을 용도,높이,평면,도로 접촉으로 묶어 상위 군을 보고한다.
-// 도로 접촉 = 원본 건물의 최소 외접 사각형(MBR)이 ARCH-4 도로 포장 폭(전폭,사각 끝)과 겹침, 인스턴스 MBR도 같은 검사로 탈락한다.
+// 도로 접촉 = 원본 건물의 최소 외접 사각형(MBR)이 도로 포장 폭(전폭,사각 끝)과 겹침, 인스턴스 MBR도 같은 검사로 탈락한다.
 // 사용: node scripts/arch-coverage-report.mjs [--json out.json]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +16,7 @@ const chunkDir = path.join(root, 'public/chunks'), instDir = path.join(root, 'pu
 const kindNames = ['기타', '공동주택', '저층 주거', '상업,미분류', '교육', '종교', '산업', '공공,교통'];
 const hBucket = h => h < 6 ? '<6m' : h < 12 ? '6-12m' : h < 21 ? '12-21m' : '21m+';
 
-// [ARCH-COV2b] ARCH-QA4가 원본 메시로 보호하는 상업, 간판, 1층 상가 건물은 분모에서 뺀 커버리지도 함께 보고한다.
+// ARCH-QA4가 원본 메시로 보호하는 상업, 간판, 1층 상가 건물은 분모에서 뺀 커버리지도 함께 보고한다.
 const origin = JSON.parse(fs.readFileSync(path.join(chunkDir, 'manifest.json'), 'utf8')).origin;
 const signs = loadArchSigns(chunkDir, origin, JSON.parse(fs.readFileSync(path.join(root, 'public/data/community.json'), 'utf8')).signs);
 let protectedCount = 0;

@@ -1,4 +1,4 @@
-// [A23] 성수 아크로서울포레스트, 갤러리아포레 (성동구 성수동1가, 49F/199m 아크로 쌍둥이 주거타워 + 33F/152m 디타워 + 아트센터 + 45F/170m 갤러리아포레 쌍둥이 타워, 4버킷 공유)
+// 성수 아크로서울포레스트, 갤러리아포레 (성동구 성수동1가, 49F/199m 아크로 쌍둥이 주거타워 + 33F/152m 디타워 + 아트센터 + 45F/170m 갤러리아포레 쌍둥이 타워, 4버킷 공유)
 import { SEONGSU_TOWERS_SPEC, localFrame } from '../index.js';
 
 export function buildSeongsuTowers(A) {

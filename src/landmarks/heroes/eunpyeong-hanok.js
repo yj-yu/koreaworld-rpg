@@ -1,4 +1,4 @@
-// [A24] 은평한옥마을 삼각산금암미술관, 진관사 일주문 (은평구 진관동, 북한산 경사 추종 화강석 기단 + 2층 전통 한옥 미술관 누각 + 보행 통과 일주문 + 야간 처마,석등 조명)
+// 은평한옥마을 삼각산금암미술관, 진관사 일주문 (은평구 진관동, 북한산 경사 추종 화강석 기단 + 2층 전통 한옥 미술관 누각 + 보행 통과 일주문 + 야간 처마,석등 조명)
 import { EUNPYEONG_HANOK_SPEC, localFrame } from '../index.js';
 
 export function buildEunpyeongHanok(A) {

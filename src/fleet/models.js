@@ -1,4 +1,4 @@
-// [JS-DIET-4] Compact FMB1 binary runtime loader
+// Compact FMB1 binary runtime loader
 import * as T from '../three-ns.js';
 import { FleetSpecs as specs } from './specs.js';
 import { getSh, mkCv, makeGeo } from '../streamer.js';

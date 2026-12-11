@@ -66,7 +66,7 @@ function geo(d) {
       ax = p[B] - p[A], ay = p[B + 1] - p[A + 1], az = p[B + 2] - p[A + 2],
       bx = p[C] - p[A], by = p[C + 1] - p[A + 1], bz = p[C + 2] - p[A + 2],
       f = (ay * bz - az * by) * n[C] + (az * bx - ax * bz) * n[C + 1] + (ax * by - ay * bx) * n[C + 2];
-    f && i.push(a, f < 0 ? e : b, f < 0 ? b : e); // [BLDG-A5df] f == 0: zero area (or normal in its plane) → nothing to draw
+    f && i.push(a, f < 0 ? e : b, f < 0 ? b : e); // f == 0: zero area (or normal in its plane) → nothing to draw
   };
   return {
     p, t,
@@ -133,7 +133,7 @@ const segHits = (H, pd) => {
     abs((H[i + 2] - H[i]) * own[2] + (H[i + 3] - H[i + 1]) * own[3]) > .85 * hypot(H[i + 2] - H[i], H[i + 3] - H[i + 1]) &&
     H[i + 4] < own[4] + .3 && segDist(own[0], own[1], H[i], H[i + 1], H[i + 2], H[i + 3]) < 3));
 };
-// [BLDG-C113b] 바이트 상쇄: haloHit은 if 안 || 사슬에서만 쓰여(참,거짓만) ?.length > 0 → ?.length 같은 동작
+// 바이트 상쇄: haloHit은 if 안 || 사슬에서만 쓰여(참,거짓만) ?.length > 0 → ?.length 같은 동작
 const haloHit = (x, z, pad) => I.haloRoads?.length && (HG ||= segHits(I.haloRoads, 12))(x, z, pad);
 
 let _st = 0;
@@ -339,9 +339,9 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       let nx = uz, nz = -ux; if (s < 0) nx = -nx, nz = -nz;
       if (isNear && PROFILE[13].every(t => inB(...ep(t, -.2), P, h))) xi -= nx * .05, zi -= nz * .05, xj -= nx * .05, zj -= nz * .05;
       const shade = .9 + .1 * abs(nx);
-      // [BLDG-C113] 절차적 추정: 다세대/단독(k 2)의 창 한 칸도 안 되는 짧은 변(곡선,모따기 모서리를 쪼갠 1~1.5m 변, 1/4 표본 k 2 변 81만 중 약 12만)은 창 1칸이 변 폭에 눌려 실 같은 틈 창이 됨(survey 이화동 컷, A5az nit 1).
+      // 절차적 추정: 다세대/단독(k 2)의 창 한 칸도 안 되는 짧은 변(곡선,모따기 모서리를 쪼갠 1~1.5m 변, 1/4 표본 k 2 변 81만 중 약 12만)은 창 1칸이 변 폭에 눌려 실 같은 틈 창이 됨(survey 이화동 컷, A5az nit 1).
       //   그런 변은 창 칸 u를 정수로 끊지 않고 둘레 따라 이어서(per ~ per + L/bay), 이어진 짧은 변들(곡면 입면)에 창,벽돌이 끊김 없이 흐름
-      // [BLDG-C113b] (bldg-d A5di) 짧은 변의 66%는 홀로 있는 모따기 모서리라 u를 정수 칸 끝(per)에서 시작하면 창(칸 u 0.17~0.83)이 모서리에서 잘림.
+      // (bldg-d A5di) 짧은 변의 66%는 홀로 있는 모따기 모서리라 u를 정수 칸 끝(per)에서 시작하면 창(칸 u 0.17~0.83)이 모서리에서 잘림.
       //   → 정수 per에서 시작하는 짧은 변(홀로, 또는 이어진 곡면의 첫 변)은 칸 경계 가운데로(u0 = per − bays/2): 칸 경계 벽 ±0.17칸(±0.52m)만 보임. 이어진 곡면 변은 앞 변 끝 u를 그대로 이어감.
       //   짧은 변 문턱 0.5 → 0.34칸(1.03m): 그보다 긴 변(1.03~1.5m)은 가운데로 놓아도 양끝에 창 조각이 남으니 예전처럼 창 1칸(폭 0.68~0.98m, 틈 창 아님).
       //   per = u1(정수 칸 변 뒤 per 정수 유지, 예전 per += bays는 곡면 뒤 per가 소수로 남아 뒤 홀로 변 위치가 어긋남), 창 수(win)는 창 없는 짧은 변을 0으로(bays | 0)
@@ -378,7 +378,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
             eq(wallB, base, b0, mul(wc, shade), 0);
           }
           lo = st;
-          // [BLDG-A72] 옥상 간판틀 판(2.4m) 앞면에 글자 줄(폭 70%,높이 1m, 판 앞 3cm), uv 표식(v -2~-1, u = 줄 길이 × 0.625)이라 벽 셰이더 A64 글자가 정사각형 글자로 오려 냄(셰이더 수정 없음). 글자색 규칙은 A37 판과 같음
+          // 옥상 간판틀 판(2.4m) 앞면에 글자 줄(폭 70%,높이 1m, 판 앞 3cm), uv 표식(v -2~-1, u = 줄 길이 × 0.625)이라 벽 셰이더 글자가 정사각형 글자로 오려 냄(셰이더 수정 없음). 글자색 규칙은 판과 같음
           if (k == 3 && h >= 12 && h < 26 && n < 6 && r2 > .8) {
             const w = min(L * .6, 8), px = mx - nx * .6, pz = mz - nz * .6;
             if (eachPt(rect4(px, pz, w * .5, .1, ux, uz), (x, z) => inP(x, z) && !inB(x, z, P))) { dbox(px, top + .8, pz, w, 2.4, .2, sc, ux, uz); const q = w * .35, ex = px + nx * .13, ez = pz + nz * .13; wq(detB, ex - ux * q, ez - uz * q, ex + ux * q, ez + uz * q, top + 1.5, top + 2.5, nx, nz, lin(TB[1][c % 6 > 2 ? 6 : 4]), noWallDetail, q * 1.25, -2, -1); for (const f of AR[8]) dbox(px + ux * w * f, top, pz + uz * w * f, .15, .8, .15, TB[15]); }
@@ -395,7 +395,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       const A = pil ? -1 : wv(0, lo, fA), Bv = pil ? -1 : wv(1, lo, fA);
       let A2 = A, B2 = Bv;
       if (ao) {
-        const y = min(pil ? gL + max(2.6, floorA * .77) : lb ? gc + 1.8 * floorA : aoY, facadeTop); // [BLDG-A5df] uphill piloti edge: never above the top band (an upside-down facade quad lay on it, 0 cm)
+        const y = min(pil ? gL + max(2.6, floorA * .77) : lb ? gc + 1.8 * floorA : aoY, facadeTop); // uphill piloti edge: never above the top band (an upside-down facade quad lay on it, 0 cm)
         A2 = wv(0, y); B2 = wv(1, y);
         if (pil) {
           proceduralFacade |= FACADE_PILOTI;
@@ -528,7 +528,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       };
       const y = yb + gw * .3, K = [[ax, y, az], [bx, y, bz], [qx, y, qz], [dx2, y, dz2]];
       if (gw) {
-        for (let i = 0; i < 4; i++) { const a = K[i], e = K[i + 1 & 3], m = [(a[0] + e[0]) / 2, yb, (a[2] + e[2]) / 2], p = R[i + 1 >> 1 & 1], o = R[+(i < 2)], c = p.map((v, j) => (v + o[j]) / 2); face([a, m, c, p]); face([m, e, o, c]); } // [BLDG-A5da,A5df] odd i: p === o, so half of each quad has zero area; geo t() drops zero-area triangles
+        for (let i = 0; i < 4; i++) { const a = K[i], e = K[i + 1 & 3], m = [(a[0] + e[0]) / 2, yb, (a[2] + e[2]) / 2], p = R[i + 1 >> 1 & 1], o = R[+(i < 2)], c = p.map((v, j) => (v + o[j]) / 2); face([a, m, c, p]); face([m, e, o, c]); } // odd i: p === o, so half of each quad has zero area; geo t() drops zero-area triangles
         box(wallB, mx, ry - .1, mz, hl * 2 + .3, .3, .3, PALETTE[0], ux, uz); box(wallB, mx, ry + .2, mz, hl * 2 + .4, .12, .22, mul(hc, .7), ux, uz);
       } else {
         face([K[0], K[1], R[1], R[0]]); face([K[2], K[3], R[0], R[1]]); face([K[1], K[2], R[1]], gable); face([K[3], K[0], R[0]], gable);

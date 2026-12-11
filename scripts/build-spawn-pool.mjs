@@ -1,0 +1,55 @@
+#!/usr/bin/env node
+// 랜덤 시민 빙의 스폰 표 (public/data/npc/spawn-pool.json).
+// 첫 화면 기본 시작은 생활 시뮬레이션 시민 한 명의 하루 중 한 순간이다. 이상한 곳(건물 안, 차도, 옥상, 빈 들판, 물)에
+// 떨어지지 않게, 스폰 자리는 서울 지하철역 출구 앞 보도(subway-stations.json exits, 게임의 역 출구 스폰과 같은 3.2 m 앞)만 쓴다.
+// 시민 일과(routines.json) 중 낮 시간(7:30~20:00) 활동 블록이고, 그 블록의 장소가 출구에서 MAXD m 안일 때만 후보가 된다.
+// 집에서 쉬는 블록과 20세 미만 시민은 뺀다. 결과는 부팅 때 index.html이 받아 고르므로 작게 유지한다.
+// 다시 만들기 (시민, 일과, 역 출구, 청크가 바뀌면): node scripts/build-spawn-pool.mjs --no-audit --out=/tmp/spawn-all.json,
+// npm run build 후 미리보기 서버(4173)를 띄우고 node scripts/audit-spawn-spots.cjs /tmp/spawn-all.json, 그다음 node scripts/build-spawn-pool.mjs.
+// --check 는 차이만 확인한다.
+import fs from 'node:fs';
+
+const MAXD = 700, H0 = 7.5, H1 = 20;
+const R = p => JSON.parse(fs.readFileSync(new URL('../' + p, import.meta.url)));
+const cit = R('public/data/npc/seoul-citizens.json').citizens, rt = R('public/data/npc/routines.json');
+const st = R('public/data/subway-stations.json').stations;
+const OUT = new URL(process.argv.find(a => a.startsWith('--out='))?.slice(6) || '../public/data/npc/spawn-pool.json', import.meta.url);
+
+// audit/spawn-spots.tsv (scripts/audit-spawn-spots.cjs, 브라우저에서 실제 청크로 검사): 보도 위이거나 6 m 안에 보도가 있고,
+// 차도와 건물에 걸리지 않은 출구만 쓴다. 검사 파일이 있으면 검사하지 않은 출구는 쓰지 않는다.
+const AUD = new URL('../audit/spawn-spots.tsv', import.meta.url), ok = new Map();
+if (fs.existsSync(AUD) && !process.argv.includes('--no-audit')) for (const l of fs.readFileSync(AUD, 'utf8').split('\n')) { const c = l.split('\t'); if (c.length > 6) ok.set(c[0] + ',' + c[1], c[6] === '1'); }
+const exits = [];
+for (const s of st) for (const e of s.exits || []) {
+  const x = [+e[0].toFixed(6), +e[1].toFixed(6), +e[2].toFixed(1), s.name];
+  if (!ok.size || ok.get(x[0] + ',' + x[1])) exits.push(x);
+}
+const dist = (a, b, c, d) => Math.hypot((b - d) * 88200, (a - c) * 111000);
+const near = (lat, lon) => { let bi = -1, bd = 1e9; exits.forEach((e, i) => { const d = dist(lat, lon, e[0], e[1]); if (d < bd) { bd = d; bi = i; } }); return [bi, Math.round(bd)]; };
+
+const used = new Map(), c = [];
+for (const n of cit) {
+  const plan = rt.plans?.[n.uuid];
+  if (!plan || n.age < 20) continue;
+  const an = { ...n.anchors, home: { ...n.anchors.home, ...(rt.homes?.[n.uuid] || {}) } }, bl = [];
+  for (const [a, b, act, k] of plan) {
+    const s = Math.max(a, H0), e = Math.min(b, H1), p = an[k];
+    if (e - s < .25 || act === 'home_rest' || !p) continue;
+    const [i, d] = near(p.lat, p.lon);
+    if (i < 0 || d > MAXD) continue;
+    if (!used.has(i)) used.set(i, used.size);
+    bl.push([+s.toFixed(2), +e.toFixed(2), used.get(i), d]);
+  }
+  if (bl.length) c.push([n.uuid, bl]);
+}
+const ex = [...used.keys()].sort((a, b) => used.get(a) - used.get(b)).map(i => exits[i]);
+const out = { v: 1, note: '랜덤 시민 빙의 스폰: 역 출구 앞 보도 [lat, lon, 출구 방향 deg, 역], 시민 [uuid, [[시작 h, 끝 h, 출구, 거리 m]]]. scripts/build-spawn-pool.mjs', maxD: MAXD, exits: ex, c };
+const txt = JSON.stringify(out) + '\n';
+if (process.argv.includes('--check')) {
+  const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';
+  if (cur !== txt) { console.error('spawn-pool.json is stale: run node scripts/build-spawn-pool.mjs'); process.exit(1); }
+  console.log('spawn-pool.json up to date');
+} else {
+  fs.writeFileSync(OUT, txt);
+  console.log(`spawn pool: ${c.length} citizens, ${c.reduce((a, x) => a + x[1].length, 0)} blocks, ${ex.length} exits, ${(txt.length / 1024).toFixed(1)} KB`);
+}

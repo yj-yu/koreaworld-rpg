@@ -1,7 +1,7 @@
-// [BLDG-A67] public/data/streamer-shaders.json(한 줄 JSON) 상가 띠 간판 색 칸별 적용 스크립트. 사용: node scripts/patches/a67.mjs (main f09731e4 기준, A65,A66과 독립)
+// public/data/streamer-shaders.json(한 줄 JSON) 상가 띠 간판 색 칸별 적용 스크립트. 사용: node scripts/patches/a67.mjs (main f09731e4 기준,,A66과 독립)
 // 결함: 1층 간판 띠 색이 면 전체 한 색(워커 정점 색 + 4m 격자 어두운 팔레트) → 긴 상가 면이 한 간판처럼 이어짐(f98c 낮 금천,강서 컷).
 // 고침(가게 칸 t45Cell 해시 h5, 실제 상호,색 아님, `estimated`): 60% 칸은 간판 색을 칸마다 6종(흰,노랑,빨강,파랑,초록,검정, 밝기 ±15%)으로 바꾸고 밤 발광색(shSig)도 따라감,
-//   40%는 면 색 그대로(체인점,한 가게가 여러 칸). 칸 경계 양끝 1.2%는 어둡게(간판 사이 이음). 글자색은 A63 규칙(판 밝기)대로 자동.
+// 40%는 면 색 그대로(체인점,한 가게가 여러 칸). 칸 경계 양끝 1.2%는 어둡게(간판 사이 이음). 글자색은 규칙(판 밝기)대로 자동.
 // 각 대상이 정확히 기대 개수만큼 있어야 하고 아니면 아무것도 쓰지 않고 실패(exit 1).
 import { readFileSync, writeFileSync } from 'node:fs';
 const P = new URL('../../public/data/streamer-shaders.json', import.meta.url);

@@ -1,5 +1,5 @@
 /**
- * apt-yards.mjs, [BLDG-B97] Apartment-yard bake rows: playgrounds (apt-playground model) and bicycle racks (bike-rack model).
+ * apt-yards.mjs, Apartment-yard bake rows: playgrounds (apt-playground model) and bicycle racks (bike-rack model).
  *   Used by scripts/bake-apt-yards.mjs.
  *
  * Playgrounds, position from OSM (real, data/osm-apt-yards.json play, ODbL); the model's equipment layout is estimated.
@@ -18,7 +18,7 @@
  *     0.9 m from the wall (either side, the first that passes), real complexes keep racks by the entrance; the place is procedural.
  *   Same clear tests as above on the rack footprint + 0.2 m, ground range ≤ 0.25 m, y = highest corner ground; OSM racks 3 m apart at least, estimated racks 45 m from any rack (about one per three
  *   canopies, keeps the bike-rack slot, shared with the runtime sidewalk racks, under its 200 instances within the 400 m bake radius).
- * [BLDG-B98] Benches and pavilions (OSM amenity=bench / amenity=shelter gazebo|picnic_shelter|untyped nodes, real places, models estimated),
+ * Benches and pavilions (OSM amenity=bench / amenity=shelter gazebo|picnic_shelter|untyped nodes, real places, models estimated),
  *   only within 30 m of an apartment block (k = 1) bounding box: park-bench-lamp (3.0 × 0.6 m) and park-pavilion (5.9 × 5.4 m) rows for
  *   scripts/bake-bike-parks.mjs (it owns those slots). Untyped shelters within 6 m of a road are skipped (mostly bus shelters).
  *   Parallel to the nearest building wall within 15 m; the point or up to 1.5 m (bench) / 2 m (pavilion) away; same clear tests as the racks
@@ -38,7 +38,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const CD = path.join(ROOT, 'public/chunks');
 const listChunks = () => fs.readdirSync(CD).filter(f => /^c_-?\d+_-?\d+\.bin$/.test(f)).map(f => f.slice(2, -4).split('_').map(Number)).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
 // slots this lib writes (their old bake rows are ignored as obstacles, no feedback between runs): playgrounds and racks (bake-apt-yards),
-// [BLDG-B98] park-pavilion, park-bench-lamp (bake-bike-parks hook, the C103 park rows of those slots are also ignored; they are in parks, away from apartments)
+// park-pavilion, park-bench-lamp (bake-bike-parks hook, the C103 park rows of those slots are also ignored; they are in parks, away from apartments)
 const OWN = ['apt-playground', 'bike-rack', 'park-pavilion', 'park-bench-lamp'];
 
 export async function aptYardRows({ jobs = +(process.env.BAKE_JOBS || Math.min(6, os.cpus().length)) } = {}) {
@@ -220,7 +220,7 @@ if (!isMainThread) {
       bump('bike:canopy');
       for (const s of [2.8, -2.8]) if (tryRack(x + ux * s - nx * .3, z + uz * s - nz * .3, ux, uz, 'estimated')) break;
     }
-    // [BLDG-B98] apartment benches, pavilions (OSM points)
+    // apartment benches, pavilions (OSM points)
     const aptNear = (x, z) => blds.some(q => q.k === 1 && x > q.x0 - 30 && x < q.x1 + 30 && z > q.z0 - 30 && z < q.z1 + 30);
     const wallDir = (x, z) => { let bd = 15, u = [1, 0]; for (const q of blds) { if (x < q.x0 - 15 || x > q.x1 + 15 || z < q.z0 - 15 || z > q.z1 + 15) continue; const p = q.pts; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, d = sp.segD(x, z, p[i], p[i + 1], p[j], p[j + 1]); if (d < bd) { const L = Math.hypot(p[j] - p[i], p[j + 1] - p[i + 1]); if (L > .5) { bd = d; u = [(p[j] - p[i]) / L, (p[j + 1] - p[i + 1]) / L]; } } } } return u; };
     const furn = [];

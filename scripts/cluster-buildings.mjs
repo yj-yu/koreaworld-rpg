@@ -440,7 +440,7 @@ const archetypes = clusters.map(({ kind, center, rows, id: pinnedId }, index) =>
     parametricPercentOfAll: ratio(parametricCandidates, total),
     style, samples,
     ...(previous?.kind === kind && previous.variants !== undefined ? { variants: previous.variants } : {}),
-    // [ARCH-2c] v별 출처 목록(gen_arch_models.py)도 보존
+    // v별 출처 목록(gen_arch_models.py)도 보존
     ...(previous?.kind === kind && previous.variantList ? { variantList: previous.variantList } : {}),
   };
 });
@@ -529,7 +529,7 @@ function fitInstance(row) {
 }
 function isDobongsanCanopy(row) {
   if (row.filename !== 'c_12_-28.bin') return false;
-  // The worker renders these T20a platform roofs before looking at the skip mask.
+  // The worker renders these platform roofs before looking at the skip mask.
   const xs = row.points.filter((_, i) => i % 2 === 0), zs = row.points.filter((_, i) => i % 2 === 1);
   const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs);
   const length = z1 - z0;
@@ -539,7 +539,7 @@ function isDobongsanCanopy(row) {
 let additional = 0;
 residualRows.sort((a, b) => a.row.offset - b.row.offset);
 for (const { row, bucket } of residualRows) {
-  // Conservative ARCH-3 veto: exclude the whole 20m glass-hash band for uses 3/7.
+  // Conservative veto: exclude the whole 20m glass-hash band for uses 3/7.
   const gate = row.filename === 'c_-1_-3.bin' && Math.abs(row.x + 98.6) < 4 && Math.abs(row.z + 1160) < 4;
   if (gate || isDobongsanCanopy(row) || (row.flags & BFLAG_GLASS) || row.h >= 21 ||
       (row.h >= 20 && (bucket.kind === 3 || bucket.kind === 7))) continue;
@@ -603,8 +603,8 @@ const proposalCoverage = {
   projectedCount: instanceCount + additional, projectedPercent: ratio(instanceCount + additional, total),
   minIoU, scales, districts: districtCoverage,
 };
-// v2 only carries tall records from the ARCH-8 fitting pass. Previous tall
-// records were vetoed by the worker and remain in the ARCH-4 historical tally.
+// v2 only carries tall records from the fitting pass. Previous tall
+// records were vetoed by the worker and remain in the historical tally.
 let legacyTall = 0;
 for (const chunk of instancesByChunk.values()) {
   chunk.rows = chunk.rows.filter(row => {
@@ -742,7 +742,7 @@ for (const group of groups) for (const row of group.rows) {
   }
   const instance = fitCompound(row);
   if (!instance) { compoundReasons.otherConcave++; continue; }
-  // [ARCH-QA2] 복합형 모델,팔레트는 저층 주거(k=2)용, 상가,업무 등 다른 용도(약 3200동, 12m 이상 상가 다수)는 주거 외벽으로 바뀌어 원본 메시 유지
+  // 복합형 모델,팔레트는 저층 주거(k=2)용, 상가,업무 등 다른 용도(약 3200동, 12m 이상 상가 다수)는 주거 외벽으로 바뀌어 원본 메시 유지
   if (group.kind !== 2) { compoundReasons.nonResidential++; continue; }
   const bucket = compoundBuckets.get(instance.archId);
   compoundReasons[bucket.model.form === 'L' ? 'lShape' : 'uShape']++;
@@ -758,7 +758,7 @@ for (const group of groups) for (const row of group.rows) {
 }
 const recoveredByReason = { road: 0, landmark: 0, building: 0 };
 for (const { bucket, instance, row, kind, reason } of compoundRetries) {
-  // Keep every ARCH-9 approval. Rejected models reserve only their occupied footprint.
+  // Keep every approval. Rejected models reserve only their occupied footprint.
   if (safety.assess(instance, bucket.model.rectangles, row.points)) continue;
   bucket.accepted.push({ instance, row, kind });
   recoveredByReason[reason]++;
@@ -1039,7 +1039,7 @@ for (const [source, { tx, tz, rows }] of instancesByChunk) {
 for (const file of fs.readdirSync(instanceDir)) {
   if (/^-?\d+_-?\d+\.bin$/.test(file)) assert.ok(plannedFiles.has(file), `Stale instance file: ${file}`);
 }
-if (previousCatalog?.variantSelect) catalog.variantSelect = previousCatalog.variantSelect; // [ARCH-2c] 변형 선택 규칙 설명 보존
+if (previousCatalog?.variantSelect) catalog.variantSelect = previousCatalog.variantSelect; // 변형 선택 규칙 설명 보존
 write(catalogPath, JSON.stringify(catalog, null, 2) + '\n');
 write(path.join(mapDir, 'assignments.bin'), assignments);
 write(path.join(mapDir, 'index.json'), JSON.stringify({ version: 1, chunkVersion: CHUNK_VERSION, total, unassigned: 0, sha256: sha256(assignments), chunks }) + '\n');

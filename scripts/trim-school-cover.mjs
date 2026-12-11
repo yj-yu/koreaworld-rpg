@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * trim-school-cover.mjs, [BLDG-B87] Trim the terrain cover-4 (school masato) blotch to the school-yard plate rectangle (data step, runtime JS 0 B).
+ * trim-school-cover.mjs, Trim the terrain cover-4 (school masato) blotch to the school-yard plate rectangle (data step, runtime JS 0 B).
  *   gpu-a school1 ①: the cover-4 dirt (fix-dem-roads 2a-school, flood fill on the 10 m grid) spreads 10 m+ beyond the plate as a blurry blotch.
- *   Rule: for each plate in chunks/bake.json (slot school-yard; [B88] the plate rectangle itself, cell-based rows included).
+ * Rule: for each plate in chunks/bake.json (slot school-yard; the plate rectangle itself, cell-based rows included).
  *     A cell-based row's size comes from the cover cells, so a trim changes the row, which changes the plate. The script repeats trim → build-playgrounds → bake until it reaches a fixed point (see the end).
  *     Starting from the cover-4 tile vertices inside the plate rectangle, flood-fill the connected cover-4 component (4-neighbour, 10 m).
  *     Vertices of that component farther than 5 m outside the rectangle (box distance, local axes) become cover 0 (urban).
@@ -22,7 +22,7 @@ import { decodeTerrainTile, encodeTerrainTile, terrainTileCoords } from '../src/
 const ROOT = path.resolve(import.meta.dirname, '..'), PUB = path.join(ROOT, 'public'), CHECK = process.argv.includes('--check');
 const man = JSON.parse(fs.readFileSync(path.join(PUB, 'chunks/manifest.json'), 'utf8'));
 const FILES = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/rooftop-props-meta.json'), 'utf8')).files, SLOT = FILES.indexOf('school-yard');
-// [B88] Plate rectangles straight from chunks/bake.json (A50; formerly manifest.bake) (centre x, z; yaw = −t; half-sizes 42,sx, 24,sz), including cell-based rows.
+// Plate rectangles straight from chunks/bake.json (A50; formerly manifest.bake) (centre x, z; yaw = −t; half-sizes 42,sx, 24,sz), including cell-based rows.
 //   The rest of the script treats [x, z, t, L, g] with half-length L + 3 and half-width |g| + 3, so L = 42,sx − 3 and |g| = 24,sz − 3.
 const BAKE = path.join(PUB, 'chunks/bake.json'), rows = (fs.existsSync(BAKE) ? JSON.parse(fs.readFileSync(BAKE, 'utf8')) : []).filter(r => r[0] === SLOT).sort((a, b) => a[1] - b[1] || a[3] - b[3]).map(([, x, , z, yaw, sx = 1, , sz = 1]) => [x, z, -yaw, 42 * sx - 3, 24 * sz - 3]);
 
@@ -68,7 +68,7 @@ const changed = [...TL.values()].filter(t => t && t.ch);
 console.log(`[trim-school-cover] plates ${rows.length}, components ${comps}, vertices 4→0 ${trimmed}, tiles ${changed.length}, estimated`);
 if (CHECK) process.exit(changed.length ? 1 : 0);
 for (const t of changed) fs.writeFileSync(t.f, Buffer.from(encodeTerrainTile({ tx: t.tx, tz: t.tz, cell: t.d.cell, n: t.d.n, halo: t.d.halo, heights: t.d.heights, cover: t.d.cover })));
-// [B88] Converge: trimming changes cell-based rows (their size comes from the cover cells), and that changes the plates. So rebuild
+// Converge: trimming changes cell-based rows (their size comes from the cover cells), and that changes the plates. So rebuild
 //   build-playgrounds and bake-school-yard, then trim again until nothing changes (6 rounds on df210683; capped at 12).
 if (changed.length) {
   const depth = +(process.env.TRIM_DEPTH || 0), run = f => execFileSync(process.execPath, [path.join(ROOT, 'scripts', f)], { stdio: 'inherit', env: { ...process.env, TRIM_DEPTH: String(depth + 1) } });

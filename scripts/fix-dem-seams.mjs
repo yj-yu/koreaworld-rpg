@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * fix-dem-seams.mjs, [BLDG-A5cw] Repair one-cell DEM spikes (data step, runtime JS 0 B).
+ * fix-dem-seams.mjs, Repair one-cell DEM spikes (data step, runtime JS 0 B).
  *
  * What it fixes: a 10 m DEM vertex that sits more than 20 m below (or above) BOTH of its neighbours on one axis.
  *   The biggest case is the north-south trench at x = 1940 (lon 127.0000°, 649 vertices at 8.0 m, a nodata fill,
