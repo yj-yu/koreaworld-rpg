@@ -88,7 +88,7 @@ body.mb-touch .uc-kb, body:not(.mb-touch) .uc-tc { display: none; }
 
 /* 화면 글자 크기: 모서리에 붙은 판은 zoom, 가운데 정렬(translateX) 판은 scale로 키워 위치가 밀리지 않게 한다 */
 body.ui-z #hud, body.ui-z #keys, body.ui-z #ui-menu .ui-card { zoom: var(--uiz); }
-body.ui-z #topbar, body.ui-z #toast, body.ui-z #ui-coach { scale: var(--uiz); transform-origin: 50% 0; }
+body.ui-z #topbar, body.ui-z #toast, body.ui-z #ui-coach, body.ui-z #ui-tips { scale: var(--uiz); transform-origin: 50% 0; }
 body.ui-z #ui-coach { top: calc(14px + 46px * var(--uiz)); }
 body.ui-z #hud { top: 60px; }
 body.mb-touch #ui-menu kbd, body.mb-touch .ui-x kbd { display: none; }
@@ -137,3 +137,21 @@ body.photo-mode > :not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast
 body.photo-mode #mb-root > :not(#mb-look-zone) { visibility: hidden !important; }
 body.photo-mode #mb-look-zone { inset: 0 !important; width: auto !important; height: auto !important; }
 body.mb-touch #ui-photo kbd { display: none; }
+
+/* 추천 단축키: 메뉴 막대 바로 아래 작은 칩 한 줄 */
+#ui-tips { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: rgba(10, 13, 20, .5); border: 1px solid rgba(255, 255, 255, .08); backdrop-filter: blur(8px); font-size: 11.5px; color: #cbd5e1; opacity: .82; transition: opacity .2s; white-space: nowrap; }
+#ui-tips:hover { opacity: 1; }
+#ui-tips[hidden] { display: none; }
+#ui-tips > span { font-weight: 800; font-size: 10px; letter-spacing: .06em; color: #94a3b8; margin-right: 2px; }
+#ui-tips button { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px 3px 4px; border-radius: 999px; color: #e2e8f0; font-weight: 600; }
+#ui-tips button:hover:not([disabled]) { background: rgba(255, 255, 255, .1); color: #fff; }
+#ui-tips button[disabled] { cursor: default; }
+#ui-tips button.x { padding: 3px 7px; color: #64748b; font-size: 10px; }
+#ui-tips kbd { font: 700 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; min-width: 9px; text-align: center; padding: 3px 5px; border-radius: 5px; background: rgba(255, 255, 255, .12); border: 1px solid rgba(255, 255, 255, .16); color: #f8fafc; }
+body.ui-z #ui-tips { top: calc(14px + 44px * var(--uiz)); }
+
+/* 데이터 출처: 게임 화면에서는 숨기고(사용자 요청) 로딩 화면 아래와 메뉴 도움말에만 */
+#credit { display: none !important; }
+.ui-src { margin-top: 14px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .1); font-size: 11px; line-height: 1.5; color: #94a3b8; }
+.ui-src b { display: block; font-size: 11.5px; color: #cbd5e1; margin-bottom: 3px; }
+.ui-src p { margin: 0; }

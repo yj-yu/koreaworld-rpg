@@ -127,9 +127,11 @@ assert.equal(hook(mid[0], mid[1], ym + 80), ym + 80, 'mountain surface again onc
 {
   assert.ok(TR.length >= 10 && TR.every(r => r[1] % 1 === .25 && r.length >= 6), `tunnel roads ${TR.length}`);
   const te = graph.edges.filter(e => e.tun);
+  const untagged = graph.edges.filter(e => e.w % 1 === .25 && !e.tun && e.L > 60);
+  assert.ok(untagged.length <= graph.edges.filter(e => e.w % 1 === .25).length * .5, `tunnel road edges without a floor ${untagged.length}`);
   assert.ok(te.length >= 16, `traffic edges with tunnel floor ${te.length}`);
-  const e = te.find(e => e.pts.length >= 6) || te[0], k = (e.pts.length >> 2) * 2, y = e.tun(e.pts[k], e.pts[k + 1]);
-  assert.ok(y != null && Number.isFinite(y), 'tunnel floor on a traffic edge');
+  const inside = te.filter(e => { for (let i = 2; i < e.pts.length; i += 2) for (let j = 0; j <= 10; j++) { const y = e.tun(e.pts[i - 2] + (e.pts[i] - e.pts[i - 2]) * j / 10, e.pts[i - 1] + (e.pts[i + 1] - e.pts[i - 1]) * j / 10); if (y != null && Number.isFinite(y)) return true; } return false; });
+  assert.equal(inside.length, te.length, 'every tagged edge has a tunnel floor somewhere along it');
 }
 // 보행 지하보도: 계단 자리는 땅보다 낮고, 덮인 통로 입구로 들어가면 안, 통로 가운데 바닥 높이
 {

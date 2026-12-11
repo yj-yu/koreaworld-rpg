@@ -10,7 +10,7 @@ import pyarrow.parquet as pq
 import shapely.wkb as WKB
 from concurrent.futures import ThreadPoolExecutor
 
-# 영역: gwanghwamun(기본), seoul-plaza(서울광장, 청계광장), gangnam(강남역 사거리), myeongdong(명동), yeouido-park(여의도 한강공원 입구), insadong(인사동길), itaewon(이태원로, 세계음식거리), hongdae(홍대 걷고싶은거리), garosugil(신사동 가로수길), seongsu(성수 연무장길), ddp(동대문디자인플라자 광장), lotte-mall(롯데월드몰 광장), apgujeong(압구정 로데오), yeonnam(연남동 경의선숲길), euljiro(을지로 노가리 골목), namdaemun(남대문시장), seochon(서촌), mangwon(망원시장), gwangjang(광장시장), gyeongnidan(경리단길), saenae(잠실새내 먹자골목), sinchon(신촌 연세로), konkuk(건대 맛의거리), yeonnamdong(연남동 골목), ikseon(익선동 한옥 골목), bukchon(북촌 계동길), daehakro(대학로), mullae(문래창작촌), jonggak(종각 젊음의거리), sindang(신당동 떡볶이골목), gangnam-alley(강남역 먹자골목), seoul-station(서울역 광장). 사용: ... [release] [영역]
+# 영역: gwanghwamun(기본), seoul-plaza(서울광장, 청계광장), gangnam(강남역 사거리), myeongdong(명동), yeouido-park(여의도 한강공원 입구), insadong(인사동길), itaewon(이태원로, 세계음식거리), hongdae(홍대 걷고싶은거리), garosugil(신사동 가로수길), seongsu(성수 연무장길), ddp(동대문디자인플라자 광장), lotte-mall(롯데월드몰 광장), apgujeong(압구정 로데오), yeonnam(연남동 경의선숲길), euljiro(을지로 노가리 골목), namdaemun(남대문시장), seochon(서촌), mangwon(망원시장), gwangjang(광장시장), gyeongnidan(경리단길), saenae(잠실새내 먹자골목), sinchon(신촌 연세로), konkuk(건대 맛의거리), yeonnamdong(연남동 골목), ikseon(익선동 한옥 골목), bukchon(북촌 계동길), daehakro(대학로), mullae(문래창작촌), jonggak(종각 젊음의거리), sindang(신당동 떡볶이골목), gangnam-alley(강남역 먹자골목), seoul-station(서울역 광장), coex(코엑스 K-POP 광장). 사용: ... [release] [영역]
 AREAS = {
     'gwanghwamun': ((126.9745, 37.5695, 126.9795, 37.5772), (126.9755, 37.5700, 126.9790, 37.5768), 'overture-square.json'),
     'seoul-plaza': ((126.9750, 37.5640, 126.9815, 37.5705), (126.9755, 37.5645, 126.9810, 37.5700), 'overture-seoul-plaza.json'),
@@ -44,6 +44,7 @@ AREAS = {
     'sindang': ((127.0135, 37.5635, 127.0185, 37.5670), (127.0140, 37.5638, 127.0180, 37.5667), 'overture-sindang.json'),
     'gangnam-alley': ((127.0270, 37.4975, 127.0320, 37.5010), (127.0275, 37.4978, 127.0315, 37.5007), 'overture-gangnam-alley.json'),
     'seoul-station': ((126.9695, 37.5530, 126.9750, 37.5575), (126.9700, 37.5535, 126.9745, 37.5570), 'overture-seoul-station.json'),
+    'coex': ((127.0545, 37.5090, 127.0630, 37.5150), (127.0550, 37.5095, 127.0625, 37.5145), 'overture-coex.json'),
 }
 REL = sys.argv[1] if len(sys.argv) > 1 else '2026-11-18.0'
 (W, S, E, N), KEEP, fname = AREAS[sys.argv[2] if len(sys.argv) > 2 else 'gwanghwamun']

@@ -154,6 +154,13 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
     const pl3 = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: () => null, add() {}, remove() {} }, ar: AR, THREE, bl: () => bl3, ok: (x, z) => z < -3 || z > 15 });
     const dl = h => pl3.ex(60, 0, h, false, false).filter(x => x.i.startsWith('dl:'));
     const d19 = dl(19); assert.ok(d19.length >= 1 && d19.length <= PL.k.dlMax && d19.every(x => x.pts?.length === 4 && x.ac === 'exercise_run' && (x.pts[3] < .1 || x.pts[3] > 11.9)) && !dl(15).length && !pl3.ex(60, 0, 19, true, false).some(x => x.i.startsWith('dl:')), 'delivery riders at dinner: ' + d19.length);
+    // 커피 타임(평일 오전, 큰 상업 건물 앞)과 아파트 경비원
+    const bl4 = Array.from({ length: 24 }, (_, i) => ({ x0: i * 40, x1: i * 40 + 34, z0: -40, z1: -6, top: 30, k: i & 1 ? 3 : 1 }));
+    const pl4 = await create({ getJ: async p => JSON.parse(fs.readFileSync('public/' + p, 'utf8')), toX, toZ, scene: { getObjectByName: () => null, add() {}, remove() {} }, ar: AR, THREE, bl: () => bl4, ok: (x, z) => z > -3 });
+    const sc = (h, we = false) => pl4.ex(460, 0, h, false, we);
+    const cf = sc(10.5).filter(x => x.i.startsWith('cf:')), gd = sc(10.5).filter(x => x.i.startsWith('gd:'));
+    assert.ok(cf.length >= 2 && cf.every(x => x.ac === 'cafe_break' && x.z > -3) && !sc(12.5).some(x => x.i.startsWith('cf:')) && !sc(10.5, true).some(x => x.i.startsWith('cf:')), 'weekday coffee break groups: ' + cf.length);
+    assert.ok(gd.length >= 1 && gd.length <= PL.k.gdMax && gd.every(x => x.a === AR[4]) && !sc(3).some(x => x.i.startsWith('gd:')), 'apartment guards by day: ' + gd.length);
     assert.ok(!Array.from({ length: 60 }, (_, i) => pl2.door({ x: 5, y: 0, z: 5, _cid: 'h' + i }, 15)).some(Boolean) && !Array.from({ length: 60 }, (_, i) => pl2.door({ x: -5, y: 0, z: 5, _cid: 'h' + i }, 22)).some(Boolean), 'not by day, not into offices');
   }
   {
@@ -211,8 +218,8 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   }
 }
 {
-  // 폰 메시지와 서랍의 대본 대화: 플레이어 말의 의도별 답 문장 (public/data/npc/chat-intents.json)
-  const CI = JSON.parse(fs.readFileSync('public/data/npc/chat-intents.json', 'utf8')), rx = CI.order.map(k => [k, RegExp(CI.re[k], 'i')]);
+  // 폰 메시지와 서랍의 대본 대화: 플레이어 말의 의도별 답 문장 (templates.json ci)
+  const CI = JSON.parse(fs.readFileSync('public/data/npc/templates.json', 'utf8')).ci, rx = CI.order.map(k => [k, RegExp(CI.re[k], 'i')]);
   const intent = u => rx.find(([, r]) => r.test(u))?.[0];
   for (const [u, k] of [['안녕하세요', 'hi'], ['밥 먹었어?', 'eat'], ['지금 뭐해', 'doing'], ['어디야?', 'where'], ['오늘 날씨 춥다', 'wx'], ['고마워요', 'thx'], ['잘 자', 'bye'], ['내일 만날래?', 'meet'], ['ㅋㅋㅋ', 'laugh'], ['응', 'yes'], ['회사 다녀?', 'work'], ['이건 왜 그런 걸까?', 'q']]) assert.equal(intent(u), k, u);
   const keys = new Set(['o', 'd', 'p', 'h', 'l', 'k', 't', 'a', 'x', 'wx', 'q']);
@@ -221,7 +228,7 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
     for (const l of CI[r][k]) for (const [, v] of l.matchAll(/\{(\w+)\}/g)) assert.ok(keys.has(v), `${r}.${k}: {${v}}`);
   }
   const ui = fs.readFileSync('public/npc/npc-ui.js', 'utf8');
-  assert.match(ui, /chat-intents\.json/); assert.match(ui, /function vary\(/); assert.match(ui, /tierUsed === 'tier0'/, 'LLM replies are never replaced');
+  assert.match(ui, /T\.ci/); assert.match(ui, /function vary\(/); assert.match(ui, /tierUsed === 'tier0'/, 'LLM replies are never replaced');
   assert.match(fs.readFileSync('public/phone/phone.js', 'utf8'), /n\.lm\(!lmOn\)/, 'phone chat can opt in to the browser AI');
 }
 console.log('[PASS] npc routines, activity dialogue pools, browser AI tier3 wiring, CIT-4 tracked plan legs');
