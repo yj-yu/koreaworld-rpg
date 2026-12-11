@@ -2,6 +2,7 @@
 
 Pass -- /tmp/seedling-blockout.glb --blockout for the solid envelope baseline.
 Pass -- --eased-cell-corners to export the separate molded-corner variant.
+Pass -- --radiused-cell-lips to export the molded-corner variant with softer lips.
 """
 import argparse
 from pathlib import Path
@@ -17,6 +18,7 @@ from gen_seoul_parks_and_entries import (
 
 FILENAME = "seoul-seedling-tray-illustrative.glb"
 EASED_FILENAME = "seoul-seedling-tray-illustrative-eased-cell-corners.glb"
+RADIUSED_FILENAME = "seoul-seedling-tray-illustrative-radiused-cell-lips.glb"
 COLUMNS, ROWS = 6, 4
 PITCH = 0.054
 HEIGHT = 0.044
@@ -51,7 +53,7 @@ def cell_outline(half, eased):
     return points
 
 
-def add_cells(mesh, colors, eased=False):
+def add_cells(mesh, colors, eased=False, radiused=False):
     def vertex(x, y, z, shade):
         vert = mesh.verts.new((x, y, z))
         colors[vert] = tuple(channel * shade for channel in PLASTIC)
@@ -65,6 +67,11 @@ def add_cells(mesh, colors, eased=False):
 
     top = deck(HEIGHT, 1)
     underside = deck(HEIGHT - 0.002, 0.94)
+    lip = [(0.024, HEIGHT, 1.10)]
+    if radiused:
+        # Split the bevel into two slopes so the deck rolls into the taper.
+        lip.append((0.0232, HEIGHT - 0.0005, 1.06))
+    lip.append((0.022, HEIGHT - 0.003, 1.00))
     for i in range(COLUMNS):
         for j in range(ROWS):
             keys = [(i + dx, j + dy) for dx, dy in CORNERS]
@@ -74,7 +81,7 @@ def add_cells(mesh, colors, eased=False):
             # Follow the molded shell from the beveled lip, down the cell,
             # through an open drain and back along the outside of the cell.
             for half, z, shade in (
-                (0.024, HEIGHT, 1.10), (0.022, HEIGHT - 0.003, 1.00),
+                *lip,
                 (0.014, 0.002, 0.88), (0.004, 0.002, 0.88),
                 (0.004, 0.000, 0.93), (0.016, 0.000, 0.93),
                 (0.024, HEIGHT - 0.002, 0.97),
@@ -131,6 +138,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--blockout", action="store_true")
     mode.add_argument("--eased-cell-corners", action="store_true")
+    mode.add_argument("--radiused-cell-lips", action="store_true")
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     if args.blockout and not args.output:
         parser.error("--blockout requires a separate output path")
@@ -141,12 +149,18 @@ def main():
         box = make_box(COLUMNS * PITCH, ROWS * PITCH, HEIGHT, (0, 0, HEIGHT / 2))
         add_part(mesh, colors, box, PLASTIC)
     else:
-        add_cells(mesh, colors, eased=args.eased_cell_corners)
+        add_cells(mesh, colors, eased=args.eased_cell_corners or args.radiused_cell_lips,
+                  radiused=args.radiused_cell_lips)
 
     bmesh.ops.recalc_face_normals(mesh, faces=list(mesh.faces))
     assert all(edge.is_manifold and edge.is_contiguous for edge in mesh.edges)
     assert all(face.calc_area() > 1e-9 for face in mesh.faces)
-    output = args.output or Path(OUT_DIR) / (EASED_FILENAME if args.eased_cell_corners else FILENAME)
+    filename = FILENAME
+    if args.eased_cell_corners:
+        filename = EASED_FILENAME
+    elif args.radiused_cell_lips:
+        filename = RADIUSED_FILENAME
+    output = args.output or Path(OUT_DIR) / filename
     finalize_and_export(str(output.resolve()), mesh, colors, roughness=0.70,
                         metallic=0.0, illustrative=True)
 
