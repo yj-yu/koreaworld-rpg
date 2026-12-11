@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import {
   setNpcTemplates, planAt, computeSpawnWeight, NemotronBridge, evaluateHonorificCompliance, fmtTpl, stepTrack,
-} from '../src/npc/core.js';
+} from '../public/npc/core.js';
 
 const J = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const T = J('public/data/npc/templates.json'), C = J('public/data/npc/seoul-citizens.json').citizens;
@@ -68,7 +68,7 @@ const llm = fs.readFileSync('public/llm/npc-llm.js', 'utf8'), wk = fs.readFileSy
 assert.match(llm, /export function get\(/); assert.match(wk, /device: 'webgpu'/);
 assert.equal(T.ui.dc.wm, 'onnx-community/Qwen3-0.6B-ONNX'); assert.equal(T.cfg.tier3[1], T.ui.dc.wm);
 assert.ok(T.ui.dh.includes('value=\"tier3\"') && T.ui.dh.includes('id=\"ni-lm\"'));
-assert.ok(!(fs.readFileSync('src/npc/index.js', 'utf8') + fs.readFileSync('public/npc/npc-ui.js', 'utf8')).includes('@huggingface'), 'model runtime must not be bundled');
+assert.ok(!(fs.readFileSync('public/npc/npc.js', 'utf8') + fs.readFileSync('public/npc/npc-ui.js', 'utf8')).includes('@huggingface'), 'model runtime must not be bundled');
 // 7. 시민으로 살아보기: 드로어 버튼, 문구, 시간대 표가 있다.
 assert.ok(T.ui.dh.includes('id=\"ni-live\"'));
 assert.ok(['b', 'go', 'end', 'now', 'done', 'tk', 'ok', 'late', 'ask', 'qtk', 'qdone', 'qmem', 'um', 'umem'].every(k => T.ui.lv[k]) && T.ui.lv.t.length === 4);
@@ -115,7 +115,7 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   assert.ok(xs.some(x => x.i.startsWith('vd:') && x.ac === 'work_focus') && pl.ex(0, 0, 23, false).every(x => !x.i.startsWith('vd:')), 'vendors only in business hours');
   const [bl, bo] = PL.bk[0], bks = pl.ex(toX(bo), toZ(bl), 19, false, false).filter(x => x.i.startsWith('bk:'));
   assert.ok(bks.length === PL.k.buskN + 1 && bks[0].wv > 0 && bks.some(x => x.ph) && !pl.ex(toX(bo), toZ(bl), 11, false, false).some(x => x.i.startsWith('bk:')) && pl.ex(toX(bo), toZ(bl), 15, false, true).some(x => x.i.startsWith('bk:')), 'Hongdae busker evenings, weekend afternoons');
-  const src9 = fs.readFileSync('src/npc/index.js', 'utf8'); assert.match(src9, /crash = \{ x: a\.x/); assert.match(src9, /a\.wv > 0 \? -3/);
+  const src9 = fs.readFileSync('public/npc/npc.js', 'utf8'); assert.match(src9, /crash = \{ x: a\.x/); assert.match(src9, /a\.wv > 0 \? -3/);
   const [nl, no] = PL.nt[0], nx = toX(no), nz = toZ(nl);
   assert.ok(pl.mul(nx, nz, 22, false) >= 2 && pl.mul(nx, nz, 1, true) > pl.mul(nx, nz, 1, false) && pl.mul(nx, nz, 15, false) < 1.5, 'night spots busier 19-2h, weekends more');
   assert.ok(Array.from({ length: 200 }, (_, i) => pl.ar(nx, nz, 22, false, i * 131, 'commercial')).filter(a => a === AR[2] || a === AR[3]).length > 80, 'young crowd at night spots');
@@ -191,7 +191,7 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   for (const [u, h] of Object.entries(RT.homes)) { assert.ok(Number.isFinite(h.lat + h.lon) && /\d+층 /.test(h.label), h.label); assert.ok(HM.homes[u].moved < 1300); }
   assert.ok(LF.ap.btn.length === 2 && LF.ap.walkR > 100 && Object.keys(LF.th).length >= 10 && LF.c.fam.length > 4);
   for (const k of Object.keys(T.ib)) assert.ok(LF.th[k]?.length >= 3, 'thoughts for ' + k);
-  const src = fs.readFileSync('src/npc/index.js', 'utf8') + fs.readFileSync('public/npc/npc-ui.js', 'utf8');
+  const src = fs.readFileSync('public/npc/npc.js', 'utf8') + fs.readFileSync('public/npc/npc-ui.js', 'utf8');
   assert.match(src, /npc\/npc-life\.js/); assert.match(src, /rt\.homes\?\.\[c\.uuid\]/);
 }
 

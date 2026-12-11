@@ -29,7 +29,8 @@ last waypoint the agent goes straight to the record's destination ('to').
 Subway trips (Engine(travel="table") chose the subway: subway_pairs repeats the table's choice and station pair)
 walk on streets to the entry station, ride underground along the station chain (station graph of
 roadgraph.build_subway, straight between stations, pieces of at most PIECE_M) and walk from the exit station; time
-is split as the table does (walk, wait and vertical access held at the stations, ride by length) and the
+is split as the table does, leg by leg on the station graph route (walk; wait and vertical access held at the
+entry station, every change held at its station, vertical access at the exit; each ride at its own speed) and the
 underground waypoints are flagged (tiles.py header flag bit5). With a travel table that has the regional rail set
 (rg_* arrays, regional.py: Seoul subway plus regional metro, light rail, Donghae line, KTX and SRT), a trip whose
 fastest rail option is on that network is drawn the same way along its station chain (station indices from
@@ -1087,14 +1088,27 @@ class RoadPaths:
     def regional_chain(self, s: int, e: int):
         """(station indices of the combined network from s to e along its fastest route, ride seconds, seconds
         held at the entry (wait and access of the first line), seconds held at the exit), or None."""
-        key = ("rg", s, e)
+        r = self.regional_timed(s, e)
+        return None if r is None else r[:4]
+
+    def regional_timed(self, s: int, e: int):
+        """regional_chain plus the timing of every station of the chain: (chain, ride, hold at the entry, hold at
+        the exit, times) with times a tuple of (seconds from the entry when the agent reaches the station, seconds
+        when it leaves it) per chain station: the first starts at 0 and leaves after the wait and access of the
+        first line (and any change made there), a change station holds for the change, the last is reached at
+        ride minus the exit access and left at ride. None if not connected."""
+        g = self._regional()
+        return self._timed_chain(("rg", s, e), g, s, e)
+
+    def _timed_chain(self, key, g, s, e):
+        """Fastest route from the entry node of s to the exit node of e of station node graph g (heapq, cached
+        under key): (chain, ride, hold0, hold1, times) as regional_timed, or None."""
         r = self.chain_cache.get_(key)
         if r is not None:
             return r or None
-        g = self._regional()
         S, st, nb, w, owner = g["S"], g["start"], g["nbr"], g["w"], g["owner"]
         src, dst = s, S + e
-        dist, par, pw = {src: 0.0}, {src: -1}, {src: 0.0}
+        dist, par = {src: 0.0}, {src: -1}
         heap = [(0.0, src)]
         done = set()
         while heap:
@@ -1108,7 +1122,7 @@ class RoadPaths:
                 b = nb[k]
                 nd = dd + w[k]
                 if nd < dist.get(b, 1e30):
-                    dist[b], par[b], pw[b] = nd, a, w[k]
+                    dist[b], par[b] = nd, a
                     heapq.heappush(heap, (nd, b))
         if dst not in done:
             self.chain_cache.put(key, ())
@@ -1117,12 +1131,17 @@ class RoadPaths:
         while nodes[-1] != src:
             nodes.append(par[nodes[-1]])
         nodes.reverse()
-        chain = []
-        for v in nodes:
-            o = owner[v]
+        chain, times = [], []
+        for v in nodes:                          # consecutive nodes of one station: held there (wait, change)
+            o, t = owner[v], dist[v]
             if not chain or chain[-1] != o:
                 chain.append(o)
-        return self.chain_cache.put(key, (tuple(chain), dist[dst], pw[nodes[1]], pw[dst]))
+                times.append([t, t])
+            else:
+                times[-1][1] = t
+        ride = dist[dst]
+        times = tuple((float(a), float(b)) for a, b in times)
+        return self.chain_cache.put(key, (tuple(chain), ride, dist[nodes[1]], ride - dist[nodes[-2]], times))
 
     def _subway(self):
         """Station graph for underground legs (built on first use, numpy and heapq): station positions, adjacency
@@ -1138,72 +1157,40 @@ class RoadPaths:
     def station_chain(self, s: int, e: int):
         """(station indices from s to e along the fastest station graph route, transfers keep one entry; ride
         seconds from entry to exit, = travel table st_r up to rounding), or None."""
-        key = (s, e)
-        r = self.chain_cache.get_(key)
-        if r is not None:
-            return r or None
-        sw = self._subway()
-        S, st, nb, w, owner = sw["S"], sw["start"], sw["nbr"], sw["w"], sw["owner"]
-        src, dst = s, S + e
-        dist = {src: 0.0}
-        par = {src: -1}
-        heap = [(0.0, src)]
-        done = set()
-        while heap:
-            dd, a = heapq.heappop(heap)
-            if a in done:
-                continue
-            done.add(a)
-            if a == dst:
-                break
-            for k in range(st[a], st[a + 1]):
-                b = nb[k]
-                nd = dd + w[k]
-                if nd < dist.get(b, 1e30):
-                    dist[b] = nd
-                    par[b] = a
-                    heapq.heappush(heap, (nd, b))
-        if dst not in done:
-            self.chain_cache.put(key, ())
-            return None
-        nodes = [dst]
-        while nodes[-1] != src:
-            nodes.append(par[nodes[-1]])
-        chain = []
-        for v in reversed(nodes):
-            o = owner[v]
-            if not chain or chain[-1] != o:
-                chain.append(o)
-        return self.chain_cache.put(key, (tuple(chain), dist[dst]))
+        r = self.station_timed(s, e)
+        return None if r is None else r[:2]
+
+    def station_timed(self, s: int, e: int):
+        """station_chain with the holds and station times of regional_timed, or None."""
+        return self._timed_chain((s, e), self._subway(), s, e)
 
     def _subway_trip(self, fx, fz, tx, tz, s, e, speed):
         """Trip parts of a subway trip: walk (streets) to station s, underground along the station chain to e,
         walk (streets) to the destination. Time split as travel.py: walk = straight x DETOUR at WALK_MS x speed,
-        ride = the station table time (wait and vertical access held at the entry station, vertical access at the
-        exit, the rest by underground length). None if the stations are not connected."""
-        from . import roadgraph as RG
+        ride = the station graph time of the route, leg by leg (regional_timed: held at the entry station for the
+        wait and access, at every change station for the change, at the exit station for the access; between two
+        stations at the constant speed of that ride). None if the stations are not connected."""
         sw = self._subway()
         if sw is not None and s >= sw["S"] and e >= sw["S"]:
             g = self._regional()
             s, e = s - sw["S"], e - sw["S"]
             if g is None or not (0 <= s < g["S"] and 0 <= e < g["S"]) or s == e:
                 return None
-            r = self.regional_chain(s, e)
+            r = self.regional_timed(s, e)
             if r is None:
                 return None
-            chain, ride, hold0, hold1 = r
-            return self._rail_parts(fx, fz, tx, tz, s, e, g, chain, ride, hold0, hold1, speed)
+            return self._rail_parts(fx, fz, tx, tz, s, e, g, r[0], r[1], r[4], speed)
         if sw is None or not (0 <= s < sw["S"] and 0 <= e < sw["S"]) or s == e:
             return None
-        r = self.station_chain(s, e)
+        r = self.station_timed(s, e)
         if r is None:
             return None
-        chain, ride = r
-        return self._rail_parts(fx, fz, tx, tz, s, e, sw, chain, ride, RG.SUB_WAIT_S + RG.SUB_VERTICAL_S,
-                                RG.SUB_VERTICAL_S, speed)
+        return self._rail_parts(fx, fz, tx, tz, s, e, sw, r[0], r[1], r[4], speed)
 
-    def _rail_parts(self, fx, fz, tx, tz, s, e, sw, chain, ride, hold0, hold1, speed):
-        """Trip parts of a rail trip from station s to e of station graph sw along chain (see _subway_trip)."""
+    def _rail_parts(self, fx, fz, tx, tz, s, e, sw, chain, ride, times, speed):
+        """Trip parts of a rail trip from station s to e of station graph sw along chain with its station times
+        (see _subway_trip): a held station is the station point twice (reached, left), a ride between two stations
+        pieces of at most PIECE_M at constant speed."""
         from .plans import DETOUR, WALK_MS
         sx, sz = sw["x"], sw["z"]
         S, E = (float(sx[s]), float(sz[s])), (float(sx[e]), float(sz[e]))
@@ -1215,23 +1202,22 @@ class RoadPaths:
         if not (T > 0.0):
             return None
         a, b = wo / T, (wo + ride) / T
-        h0, h1 = hold0 / T, hold1 / T
-        if h0 + h1 > 0.5 * (b - a):
-            h0, h1 = h0 * 0.5 * (b - a) / (h0 + h1), h1 * 0.5 * (b - a) / (h0 + h1)
         w1 = self._road_trip(fx, fz, S[0], S[1]) or _straight(np.array([fx, fz]), np.array(S), LEG_PLAIN)
         w2 = self._road_trip(E[0], E[1], tx, tz) or _straight(np.array(E), np.array([tx, tz]), LEG_PLAIN)
-        # underground: hold at S, stations by length, hold at E
+        # underground: per station reached and left (held for the wait or change), rides at constant speed
+        tf = a + np.asarray(times, np.float64) / T            # [stations, 2] trip fractions
+        tf[0, 0], tf[-1, 1] = a, b
         seg = np.hypot(np.diff(U[:, 0]), np.diff(U[:, 1]))
-        cum = np.concatenate([[0.0], np.cumsum(seg)])
-        rel = cum / cum[-1] if cum[-1] > 0 else np.linspace(0.0, 1.0, U.shape[0])
-        UQ, UF = [U[:1], U[:1]], [np.array([a]), np.array([a + h0])]
-        for k in range(U.shape[0] - 1):
-            m = max(1, int(math.ceil(seg[k] / PIECE_M)))
-            t = np.arange(1, m + 1) / m
-            UQ.append(U[k] + (U[k + 1] - U[k]) * t[:, None])
-            UF.append(a + h0 + (b - h1 - a - h0) * (rel[k] + (rel[k + 1] - rel[k]) * t))
-        UQ.append(U[-1:])
-        UF.append(np.array([b]))
+        UQ, UF = [U[:1]], [tf[0, :1]]
+        for k in range(U.shape[0]):
+            if k > 0:
+                m = max(1, int(math.ceil(seg[k - 1] / PIECE_M)))
+                t = np.arange(1, m + 1) / m
+                UQ.append(U[k - 1] + (U[k] - U[k - 1]) * t[:, None])
+                UF.append(tf[k - 1, 1] + (tf[k, 0] - tf[k - 1, 1]) * t)
+            if tf[k, 1] > tf[k, 0] or k == 0:
+                UQ.append(U[k:k + 1])
+                UF.append(tf[k, 1:])
         UQ, UF = np.concatenate(UQ), np.concatenate(UF)
         mid = 0.5 * (UQ[1:] + UQ[:-1])
         ul = np.floor(mid / CELL).astype(np.int64)
