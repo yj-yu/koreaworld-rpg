@@ -536,6 +536,38 @@ export function createCarjack(g) {
     if (hidMe) { const p = g.getPerson(); if (p) p.visible = st.mode !== 'drive'; hidMe = false; }
     if (cockpit) cockpit.grp.visible = false;
   }
+  // 오토바이(스쿠터)를 몰 때는 내 아바타를 안장에 앉힌다. 1인칭이면 숨긴다.
+  let riding = false; const rv = new THREE.Vector3(), rq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), PI);
+  function stepRider() {
+    const p = g.getPerson(), F = fl(); if (!p || !F?.root) return;
+    const on = st.mode === 'drive' && !jack && !exitA && !fp && curSpec()?.kind === 'moto';
+    const u = p.userData;
+    if (on) {
+      rv.set(0, RIDE[0], RIDE[1]); F.root.localToWorld(rv);
+      p.position.copy(rv); F.root.getWorldQuaternion(p.quaternion).multiply(rq); p.visible = true; riding = true;
+      // 골격 아바타(Quaternius): 다리는 앉은 각도로 덮어쓰고, 팔은 애니메이션 위에 앞으로 뻗는 회전을 더해 손잡이를 잡는다
+      let b = rideBones.get(p);
+      if (!b?.[0]) rideBones.set(p, b = ['UpperLeg.L', 'UpperLeg.R', 'LowerLeg.L', 'LowerLeg.R', 'UpperArm.L', 'UpperArm.R', 'LowerArm.L', 'LowerArm.R', 'Foot.L', 'Foot.R', 'Torso'].map(n => p.getObjectByName(n) || p.getObjectByName(n.replace('.', ''))));
+      if (b[0]) {
+        // 발(FootL/R)은 다리 사슬이 아니라 Root에 붙은 IK 목표라 정강이 끝으로 직접 옮긴다
+        if (b[8] && !b.shin) { p.updateMatrixWorld(true); b.shin = b[2].getWorldPosition(rv).distanceTo(b[8].getWorldPosition(new THREE.Vector3())); }
+        // 팔, 몸통은 처음 본 자세(q0)에 회전을 곱해 매 프레임 같은 값으로 둔다(애니메이션이 안 건드리는 뼈도 누적되지 않게)
+        if (!b.q0) { b.q0 = b.map(o => o?.quaternion.clone()); b.p0 = b.map(o => o?.position.clone()); }
+        for (let i = 0; i < 4; i++) b[i].quaternion.copy(b.q0[i]).multiply(rq2.setFromEuler(re.set(i < 2 ? RIDE[2] : RIDE[3], 0, (i & 1 ? -1 : 1) * (i < 2 ? RIDE[9] : RIDE[10]))));
+        if (b[10]) b[10].quaternion.copy(b.q0[10]).multiply(rq2.setFromEuler(re.set(RIDE[8], 0, 0)));
+        if (b[8] && b.shin) { p.updateMatrixWorld(true); for (const i of [2, 3]) { const ft = b[i + 6]; b[i].localToWorld(rv.set(0, b.shin, 0)); ft.position.copy(ft.parent.worldToLocal(rv)); } }
+        for (let i = 4; i < 8; i++) if (b[i]) b[i].quaternion.copy(b.q0[i]).multiply(rq2.setFromEuler(re.set(i < 6 ? RIDE[4] : RIDE[7], (i & 1 ? -1 : 1) * (i < 6 ? RIDE[5] : 0), (i & 1 ? -1 : 1) * (i < 6 ? RIDE[6] : 0))));
+      } else if (u?.la) { u.la.rotation.set(-1.05, 0, 0.12); u.ra.rotation.set(-1.05, 0, -0.12); u.ll.rotation.x = u.rl.rotation.x = -1.25; if (u.body) u.body.position.y = -0.42; }
+    } else if (riding) {
+      riding = false;
+      const b = rideBones.get(p); if (b?.q0) b.forEach((o, i) => { if (o) { o.quaternion.copy(b.q0[i]); o.position.copy(b.p0[i]); } });
+      if (u?.la) { u.la.rotation.set(0, 0, 0); u.ra.rotation.set(0, 0, 0); u.ll.rotation.x = u.rl.rotation.x = 0; if (u.body) u.body.position.y = 0; }
+      p.rotation.set(0, st.yaw, 0);
+      if (st.mode === 'drive') p.visible = false;
+    }
+  }
+  // 안장 높이,앞뒤, 허벅지, 무릎x, 위팔 xyz, 아래팔, 몸통 숙임, 허벅지 벌림, 무릎z (헤드리스 측면 렌더로 맞춘 값)
+  const RIDE = [-0.07, 0.1, 1.6, 1.5, -1.5, 0.6, -0.8, 0.6, 0.3, 0, -1.5], rideBones = new WeakMap(), rq2 = new THREE.Quaternion(), re = new THREE.Euler();
   function stepFp(dt) {
     if (!fp || jack || exitA || st.mode === 'fly' || G().traffic?.riding) { restoreFp(); return; }
     const cp = cos(st.camPitch);
@@ -904,7 +936,7 @@ export function createCarjack(g) {
         prompt.style.display = near ? 'block' : 'none';
         if (near) prompt.textContent = `F  ${near.police ? T.takeCop : T.take}`;
       }
-      guardNaN(); stepFp(lastDt); stepSkin();
+      guardNaN(); stepFp(lastDt); stepSkin(); stepRider();
       stepTaxi(lastDt); stepEm(lastDt); stepWanted();
       street?.update(lastDt); stepStunt(lastDt); if ((scanT2 -= dt) <= 0) { scanT2 = 0.5; syncMb(); }
       if (shake > 0) { shake = max(0, shake - dt); const k = shake * 0.25; camera.position.x += (random() - 0.5) * k; camera.position.y += (random() - 0.5) * k; }
