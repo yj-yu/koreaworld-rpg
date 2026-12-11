@@ -1,0 +1,13 @@
+{
+  "id": "yangsan-tongdosa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Tongdosa Temple, Yangsan (양산 통도사 삼층석탑)",
+  "files": ["models/heroes/yangsan-tongdosa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.064931732911, 35.4878679276122],
+  "notes": "Unplaced original Blender reconstruction of the pagoda in Tongdosa's lower courtyard after its 1987 relocation. The Korea Heritage Service map control provides the provisional WGS84 locator and the 2018 south photograph (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123814710000). The 2018 NRICH measured survey, printed pp. 324-331 and 348, gives 3.803 m typical height, footing spans of 2.273 to 2.301 m and progressively smaller roof stones (https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=8440&menuIdx=1046). Modeled bounds are 2.285 x 3.803 x 2.290 m in GLB X/Y/Z order, in meters with +Y up, footing center at Y=0 and the survey south face toward local +Z. Individual stone joints, damage, drip-groove sections, upper crown ring profiles and ansang carving depths are either simplified or estimated. Blender renders of the reimported GLB were compared to the survey southwest view and base section. Geometry checks verified three diminishing roof spans, four soffit treads per roof and three recessed ansang per face. The surrounding stone court and other monuments are outside the model. Exact center, site grade and compass bearing require confirmation before placement. See audit/regional-landmarks/yangsan-tongdosa-pagoda.md."
+}
