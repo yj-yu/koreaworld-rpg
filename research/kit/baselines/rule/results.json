@@ -3,12 +3,12 @@
  "protocol": 1,
  "agent": "rule",
  "quick": false,
- "gitCommit": "64af8922714c309b236be17307cdeca1f34a14e8",
+ "gitCommit": "97c04430cf4bff899fb52c375fd251ac6cf6f9e2",
  "node": "v22.23.5",
  "inputs": {
   "public/data/citizens/capacity.bin": "fb34d72c2289d2b634efdc61a63cec847b9ea1b466ada7fffde343670b4b2dd8",
   "research/seoulsim/data/living-pop-gu-2025.json": "8833c8c9fd377354ba3c632b4649c484b931ae9c242b4fd7cc6d28a68f225066",
-  "research/seoulsim/data/targets.json": "07a8164ea0dc1f29ca34c1f5d30e3ebda2dea976958880739b2d3f2c5cb704e9",
+  "research/seoulsim/data/targets.json": "07ab3d253b4586d979d3df86911694f81f71d870dbf20fa3b96bb87cd708d2f8",
   "public/data/seoul-district-boundaries.json": "8793f2feecaf527eab8cab3832aef2fc0a542783acf66f591aac4e570895ffab"
  },
  "tracks": {
@@ -45,146 +45,146 @@
      "n": 3
     },
     "news.reachFinal": {
-     "mean": 0.537,
-     "sd": 0.0841,
+     "mean": 0.4519,
+     "sd": 0.089,
      "ci95": [
-      0.3281,
-      0.746
+      0.2309,
+      0.6729
      ],
      "n": 3
     },
     "news.daysToHalf": {
-     "mean": 3.1111,
-     "sd": 0.6939,
+     "mean": 3.5556,
+     "sd": 0.5092,
      "ci95": [
-      1.3872,
-      4.835
+      2.2906,
+      4.8205
      ],
      "n": 3
     },
     "news.dialogues": {
-     "mean": 281.3333,
-     "sd": 29.5691,
+     "mean": 230,
+     "sd": 24.0624,
      "ci95": [
-      207.8736,
-      354.793
+      170.2208,
+      289.7792
      ],
      "n": 3
     },
     "news.meanTurns": {
-     "mean": 3.2813,
-     "sd": 0.0548,
+     "mean": 3.345,
+     "sd": 0.0694,
      "ci95": [
-      3.1452,
-      3.4174
+      3.1726,
+      3.5174
      ],
      "n": 3
     },
     "survey.testRetestStart": {
-     "mean": 0.6817,
-     "sd": 0.0145,
+     "mean": 0.6766,
+     "sd": 0.0058,
      "ci95": [
-      0.6456,
-      0.7178
+      0.6623,
+      0.691
      ],
      "n": 3
     },
     "survey.testRetestEnd": {
-     "mean": 0.6789,
-     "sd": 0.0035,
+     "mean": 0.6878,
+     "sd": 0.0075,
      "ci95": [
-      0.6702,
-      0.6876
+      0.6691,
+      0.7064
      ],
      "n": 3
     },
     "survey.traitFidelity": {
-     "mean": 0.9028,
-     "sd": 0.0166,
+     "mean": 0.8876,
+     "sd": 0.0211,
      "ci95": [
-      0.8616,
-      0.9441
+      0.8351,
+      0.9401
      ],
      "n": 3
     },
     "survey.answerEntropyBits": {
-     "mean": 1.847,
-     "sd": 0.0355,
+     "mean": 1.7722,
+     "sd": 0.0423,
      "ci95": [
-      1.759,
-      1.9351
+      1.6672,
+      1.8772
      ],
      "n": 3
     },
     "opinions.sdChange": {
-     "mean": -0.0135,
-     "sd": 0.0038,
+     "mean": -0.012,
+     "sd": 0.0052,
      "ci95": [
-      -0.0228,
-      -0.0041
+      -0.025,
+      0.0009
      ],
      "n": 3
     },
     "opinions.meanShift": {
-     "mean": 0.0058,
-     "sd": 0.0016,
+     "mean": 0.0052,
+     "sd": 0.0013,
      "ci95": [
-      0.0018,
-      0.0098
+      0.002,
+      0.0085
      ],
      "n": 3
     },
     "opinions.assortativityEnd": {
-     "mean": 0.1368,
-     "sd": 0.1242,
+     "mean": 0.0713,
+     "sd": 0.1157,
      "ci95": [
-      -0.1718,
-      0.4454
+      -0.2161,
+      0.3587
      ],
      "n": 3
     },
     "opinions.extremeShareEnd": {
-     "mean": 0.0926,
-     "sd": 0.0357,
+     "mean": 0.0982,
+     "sd": 0.0306,
      "ci95": [
-      0.004,
-      0.1812
+      0.0222,
+      0.1742
      ],
      "n": 3
     },
     "memory.reflections": {
-     "mean": 51.6667,
-     "sd": 2.5166,
+     "mean": 50.6667,
+     "sd": 3.0551,
      "ci95": [
-      45.4146,
-      57.9188
+      43.0769,
+      58.2564
      ],
      "n": 3
     },
     "memory.replans": {
-     "mean": 16.6667,
-     "sd": 4.1633,
+     "mean": 5.6667,
+     "sd": 3.5119,
      "ci95": [
-      6.3235,
-      27.0098
+      -3.058,
+      14.3914
      ],
      "n": 3
     },
     "memory.memoriesPerAgent": {
-     "mean": 24.19,
-     "sd": 1.4549,
+     "mean": 22.1933,
+     "sd": 1.24,
      "ci95": [
-      20.5755,
-      27.8045
+      19.1127,
+      25.2739
      ],
      "n": 3
     },
     "compliance.calls": {
-     "mean": 3513,
-     "sd": 32.0468,
+     "mean": 3460.6667,
+     "sd": 27.0986,
      "ci95": [
-      3433.3848,
-      3592.6152
+      3393.3446,
+      3527.9887
      ],
      "n": 3
     },
@@ -222,31 +222,31 @@
      "agents": 60,
      "configHash": "2465dba8c82cb0a9",
      "news": {
-      "reachFinal": 0.4778,
-      "daysToHalf": 3.6667,
-      "dialogues": 279,
-      "meanTurns": 3.222
+      "reachFinal": 0.3611,
+      "daysToHalf": 4,
+      "dialogues": 207,
+      "meanTurns": 3.266
      },
      "survey": {
-      "testRetestStart": 0.665,
-      "testRetestEnd": 0.675,
-      "traitFidelity": 0.9216,
-      "answerEntropyBits": 1.8873
+      "testRetestStart": 0.6733,
+      "testRetestEnd": 0.6883,
+      "traitFidelity": 0.9045,
+      "answerEntropyBits": 1.8191
      },
      "opinions": {
-      "sdChange": -0.0095,
-      "meanShift": 0.007,
-      "assortativityEnd": 0.1062,
-      "extremeShareEnd": 0.0667
+      "sdChange": -0.0062,
+      "meanShift": 0.0042,
+      "assortativityEnd": -0.0601,
+      "extremeShareEnd": 0.1
      },
      "memory": {
-      "reflections": 52,
-      "replans": 12,
-      "memoriesPerAgent": 23.95
+      "reflections": 48,
+      "replans": 6,
+      "memoriesPerAgent": 20.95
      },
      "compliance": {
       "validShare": null,
-      "calls": 3511,
+      "calls": 3435,
       "used": 0,
       "invalid": 0,
       "errors": 0
@@ -257,31 +257,31 @@
      "agents": 60,
      "configHash": "2465dba8c82cb0a9",
      "news": {
-      "reachFinal": 0.6333,
-      "daysToHalf": 2.3333,
-      "dialogues": 312,
-      "meanTurns": 3.33
+      "reachFinal": 0.5389,
+      "daysToHalf": 3,
+      "dialogues": 255,
+      "meanTurns": 3.396
      },
      "survey": {
-      "testRetestStart": 0.6917,
+      "testRetestStart": 0.6833,
       "testRetestEnd": 0.68,
-      "traitFidelity": 0.8901,
-      "answerEntropyBits": 1.8333
+      "traitFidelity": 0.8639,
+      "answerEntropyBits": 1.737
      },
      "opinions": {
-      "sdChange": -0.017,
-      "meanShift": 0.0065,
-      "assortativityEnd": 0.0308,
-      "extremeShareEnd": 0.0778
+      "sdChange": -0.0162,
+      "meanShift": 0.0067,
+      "assortativityEnd": 0.1577,
+      "extremeShareEnd": 0.1278
      },
      "memory": {
       "reflections": 54,
-      "replans": 20,
-      "memoriesPerAgent": 25.75
+      "replans": 2,
+      "memoriesPerAgent": 23.43
      },
      "compliance": {
       "validShare": null,
-      "calls": 3546,
+      "calls": 3489,
       "used": 0,
       "invalid": 0,
       "errors": 0
@@ -292,31 +292,31 @@
      "agents": 60,
      "configHash": "2465dba8c82cb0a9",
      "news": {
-      "reachFinal": 0.5,
-      "daysToHalf": 3.3333,
-      "dialogues": 253,
-      "meanTurns": 3.292
+      "reachFinal": 0.4556,
+      "daysToHalf": 3.6667,
+      "dialogues": 228,
+      "meanTurns": 3.373
      },
      "survey": {
-      "testRetestStart": 0.6883,
-      "testRetestEnd": 0.6817,
-      "traitFidelity": 0.8968,
-      "answerEntropyBits": 1.8205
+      "testRetestStart": 0.6733,
+      "testRetestEnd": 0.695,
+      "traitFidelity": 0.8944,
+      "answerEntropyBits": 1.7605
      },
      "opinions": {
-      "sdChange": -0.0139,
-      "meanShift": 0.004,
-      "assortativityEnd": 0.2735,
-      "extremeShareEnd": 0.1333
+      "sdChange": -0.0137,
+      "meanShift": 0.0048,
+      "assortativityEnd": 0.1164,
+      "extremeShareEnd": 0.0667
      },
      "memory": {
-      "reflections": 49,
-      "replans": 18,
-      "memoriesPerAgent": 22.87
+      "reflections": 50,
+      "replans": 9,
+      "memoriesPerAgent": 22.2
      },
      "compliance": {
       "validShare": null,
-      "calls": 3482,
+      "calls": 3458,
       "used": 0,
       "invalid": 0,
       "errors": 0
@@ -354,17 +354,17 @@
       "errors": 0
      },
      "dialogue": {
-      "calls": 279,
+      "calls": 207,
       "used": 0,
       "invalid": 0,
-      "declined": 279,
+      "declined": 207,
       "errors": 0
      },
      "reflect": {
-      "calls": 52,
+      "calls": 48,
       "used": 0,
       "invalid": 0,
-      "declined": 52,
+      "declined": 48,
       "errors": 0
      }
     },
@@ -398,10 +398,10 @@
       "errors": 0
      },
      "dialogue": {
-      "calls": 312,
+      "calls": 255,
       "used": 0,
       "invalid": 0,
-      "declined": 312,
+      "declined": 255,
       "errors": 0
      },
      "reflect": {
@@ -442,17 +442,17 @@
       "errors": 0
      },
      "dialogue": {
-      "calls": 253,
+      "calls": 228,
       "used": 0,
       "invalid": 0,
-      "declined": 253,
+      "declined": 228,
       "errors": 0
      },
      "reflect": {
-      "calls": 49,
+      "calls": 50,
       "used": 0,
       "invalid": 0,
-      "declined": 49,
+      "declined": 50,
       "errors": 0
      }
     }
@@ -486,11 +486,11 @@
      "n": 3
     },
     "timeUse.sleepHours10plus": {
-     "mean": 8.286,
-     "sd": 0.0974,
+     "mean": 8.2887,
+     "sd": 0.1002,
      "ci95": [
-      8.0439,
-      8.528
+      8.0397,
+      8.5377
      ],
      "n": 3
     },
@@ -504,11 +504,11 @@
      "n": 3
     },
     "timeUse.sleepAbsError": {
-     "mean": 0.266,
-     "sd": 0.0974,
+     "mean": 0.2687,
+     "sd": 0.1002,
      "ci95": [
-      0.0239,
-      0.508
+      0.0197,
+      0.5177
      ],
      "n": 3
     },
@@ -522,11 +522,11 @@
      "n": 3
     },
     "timeUse.outOfHomeLeisureHours": {
-     "mean": 0.7983,
-     "sd": 0.121,
+     "mean": 0.8023,
+     "sd": 0.1236,
      "ci95": [
-      0.4977,
-      1.099
+      0.4954,
+      1.1093
      ],
      "n": 3
     },
@@ -534,44 +534,44 @@
      "mean": 0.6139,
      "sd": 0.0109,
      "ci95": [
-      0.5867,
+      0.5868,
       0.6411
      ],
      "n": 3
     },
     "needs.crisisShare": {
      "mean": 0.0438,
-     "sd": 0.0021,
+     "sd": 0.0022,
      "ci95": [
-      0.0387,
-      0.049
+      0.0383,
+      0.0492
      ],
      "n": 3
     },
     "social.interactionsPerAgent": {
-     "mean": 2.9467,
-     "sd": 0.2499,
+     "mean": 2.93,
+     "sd": 0.2425,
      "ci95": [
-      2.3259,
-      3.5674
+      2.3276,
+      3.5324
      ],
      "n": 3
     },
     "social.positiveShare": {
-     "mean": 0.6565,
-     "sd": 0.03,
+     "mean": 0.657,
+     "sd": 0.0303,
      "ci95": [
-      0.5821,
-      0.731
+      0.5818,
+      0.7322
      ],
      "n": 3
     },
     "compliance.calls": {
-     "mean": 1723,
-     "sd": 80.0687,
+     "mean": 1719.6667,
+     "sd": 77.861,
      "ci95": [
-      1524.0822,
-      1921.9178
+      1526.2336,
+      1913.0997
      ],
      "n": 3
     },
@@ -608,14 +608,14 @@
      "seed": 1,
      "agents": 100,
      "timeUse": {
-      "sleepHours10plus": 8.3071,
+      "sleepHours10plus": 8.3179,
       "sleepTarget": 8.02,
-      "sleepAbsError": 0.2871,
+      "sleepAbsError": 0.2979,
       "distinctActions": 16,
       "outOfHomeLeisureHours": 0.732
      },
      "needs": {
-      "meanMotive": 0.6119,
+      "meanMotive": 0.612,
       "crisisShare": 0.0455
      },
      "social": {
@@ -624,7 +624,7 @@
      },
      "compliance": {
       "validShare": null,
-      "calls": 1734,
+      "calls": 1733,
       "used": 0,
       "invalid": 0,
       "errors": 0
@@ -638,19 +638,19 @@
       "sleepTarget": 8.02,
       "sleepAbsError": 0.3511,
       "distinctActions": 16,
-      "outOfHomeLeisureHours": 0.938
+      "outOfHomeLeisureHours": 0.945
      },
      "needs": {
       "meanMotive": 0.6257,
-      "crisisShare": 0.0415
+      "crisisShare": 0.0413
      },
      "social": {
-      "interactionsPerAgent": 3.22,
-      "positiveShare": 0.6801
+      "interactionsPerAgent": 3.19,
+      "positiveShare": 0.6803
      },
      "compliance": {
       "validShare": null,
-      "calls": 1797,
+      "calls": 1790,
       "used": 0,
       "invalid": 0,
       "errors": 0
@@ -660,23 +660,23 @@
      "seed": 3,
      "agents": 100,
      "timeUse": {
-      "sleepHours10plus": 8.1797,
+      "sleepHours10plus": 8.1771,
       "sleepTarget": 8.02,
-      "sleepAbsError": 0.1597,
+      "sleepAbsError": 0.1571,
       "distinctActions": 16,
-      "outOfHomeLeisureHours": 0.725
+      "outOfHomeLeisureHours": 0.73
      },
      "needs": {
       "meanMotive": 0.6041,
       "crisisShare": 0.0445
      },
      "social": {
-      "interactionsPerAgent": 2.73,
-      "positiveShare": 0.6667
+      "interactionsPerAgent": 2.71,
+      "positiveShare": 0.6679
      },
      "compliance": {
       "validShare": null,
-      "calls": 1638,
+      "calls": 1636,
       "used": 0,
       "invalid": 0,
       "errors": 0
@@ -686,28 +686,28 @@
    "agentCalls": [
     {
      "decide": {
-      "calls": 1734,
+      "calls": 1733,
       "used": 0,
       "invalid": 0,
-      "declined": 1734,
+      "declined": 1733,
       "errors": 0
      }
     },
     {
      "decide": {
-      "calls": 1797,
+      "calls": 1790,
       "used": 0,
       "invalid": 0,
-      "declined": 1797,
+      "declined": 1790,
       "errors": 0
      }
     },
     {
      "decide": {
-      "calls": 1638,
+      "calls": 1636,
       "used": 0,
       "invalid": 0,
-      "declined": 1638,
+      "declined": 1636,
       "errors": 0
      }
     }
@@ -717,13 +717,13 @@
  "agentSeconds": {
   "society": [
    0.01,
-   0.01,
-   0.01
+   0,
+   0
   ],
   "daily": [
-   0.01,
    0,
-   0.01
+   0,
+   0
   ]
  }
 }
