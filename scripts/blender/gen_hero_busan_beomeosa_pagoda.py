@@ -239,7 +239,10 @@ def main():
         (1.360 + 0.022 * fraction ** 2.6, 0.819 - 0.344 * fraction, 0)
         for fraction in (0, 0.25, 0.50, 0.75, 0.875, 1)
     ]
-    square_stone("upper-cap", [(1.185, 0.754, 0), (1.266, 0.765, 0),
+    # Approximate the rounded underside shoulder in the section on p. 118.
+    # The underside rises toward the lower edge of the projecting eave.
+    square_stone("upper-cap", [(1.185, 0.754, 0), (1.247, 0.761, 0),
+                              (1.254, 0.764, 0), (1.258, 0.771, 0),
                               (1.266, 0.819, 0), *drainage_profile,
                               (1.382, 0.440, 0), (1.430, 0.426, 0)],
                  joints=((-0.009,), (), (-0.042,), ()))
