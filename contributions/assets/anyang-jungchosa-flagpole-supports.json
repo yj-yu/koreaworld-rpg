@@ -1,0 +1,13 @@
+{
+  "id": "anyang-jungchosa-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole Supports at Jungchosa Temple Site, Anyang (안양 중초사지 당간지주)",
+  "files": ["models/heroes/anyang-jungchosa-flagpole-supports.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.917722462831, 37.4178993120815],
+  "notes": "Original Blender geometry for the standing granite pair at 4 Yesulgongwon-ro 103beon-gil, Seoksu-dong, Anyang (https://anyang.go.kr/en/contents.do?key=2696). The provisional WGS84 origin is the Korea Heritage Service registry pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123100040000). The Academy reports 3.64 m height, 0.85 m separation and a 0.06 m upper setback extending 1.21 m down (https://encykorea.aks.ac.kr/Article/E0053942). The KHS catalog reports 3.70 m height and a 0.34 m seat opening (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123100040000&ctptUid=13898859666776200091). The model uses the Academy height. Shaft and stone widths, bore dimensions and levels, and the east crown loss are approximate, using KHS 2019 sheet A-11 and the NRICH 2005 conservation views (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748268079900583&ctptNo=1123100040000&ctptUid=13898859666776200091&page=2 and https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=427). A 2026 local article shows the standing pair alongside the pagoda (https://ngoanyang.or.kr/11070?category=713843). Blender renders and ray casts on the reimported GLB verified the stepped shoulders, rounded crown profiles, east crown loss, two through-bores per shaft, and recessed pole seat. The west inscription is omitted. Meters, +Y up, centered at Y=0 and local +Z toward the approximate south approach. The exact footing center, grade and bearing remain unverified. Unplaced. See audit/regional-landmarks/anyang-jungchosa-flagpole-supports.md."
+}
