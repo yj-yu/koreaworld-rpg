@@ -4,6 +4,7 @@ import { pointInPoly } from '../streamer.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createStreetlightPlacementScratch, placeStreetlights } from './streetlight-placement.js';
+import { warmHidden } from '../zero-hitch.js';
 
 export { placeStreetlights };
 
@@ -120,7 +121,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   // 골목 보안등: 골목 전봇대(street-poles, 35 m 간격 추정 배치)의 약 60%에 작은 빛 웅덩이(밤에만, 같은 재질, Draw Call +1).
   //   서울 이면도로는 전봇대에 보안등을 다는 경우가 많다(위치는 추정, 실측 아님). 전봇대 목록이 바뀔 때만 다시 쓴다.
   const AL_MAX = 900, { poolGeo: alGeo, pools: alPools } = makePoolMesh(AL_MAX, poolMat, 'alley-light-pools');
-  alPools.frustumCulled = true; scene.add(alPools);
+  alPools.frustumCulled = true; scene.add(alPools); warmHidden(pools); warmHidden(alPools);
   let alItems = null;
   const alleyRebuild = items => {
     alItems = items; let n = 0;

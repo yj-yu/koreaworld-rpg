@@ -1,5 +1,6 @@
 // 서울 핵심 랜드마크 히어로 모델 Top 15 (7종 공유 PBR 재질 버킷, 테이퍼/돔/처마/트러스 복합 조형, 2-Tier LOD, Zero-GC, 무누수)
 import * as THREE from '../three-ns.js';
+import { warmObj } from '../zero-hitch.js';
 import { tex } from '../shell-pool.js'; // 멀티 드로우 텍스처 공유(부팅 streamer 청크)
 import { SEOUL_ORIGIN, SEOUL_HERO_LANDMARKS, GOCHEOK_DOME_FOOTPRINT, GOCHEOK_DOME_PLINTH_SCALE, LANDMARK_DEM_Y } from '../districts.js';
 
@@ -1421,7 +1422,7 @@ export function createLandmarkManager({
     if (!e.nearPromise) {
       const gen = e.nearGen;
       e.nearPromise = (e.glb
-        ? getGltfLoader().then(l => l.loadAsync(e.glb)).then(gltf => {
+        ? getGltfLoader().then(l => l.loadAsync(e.glb)).then(gltf => warmObj(gltf.scene).then(() => gltf)).then(gltf => {
           const g = gltf.scene;
           if (disposed || gen !== e.nearGen) { disposeGlb(g); return e; }
           g.updateMatrixWorld(true);
@@ -1456,6 +1457,8 @@ export function createLandmarkManager({
           const asm = new LandmarkAssembler();
           builders[e.id](asm);
           const built = asm.buildGroup({ ...mats, heritage: e.heritageMaterial }, e.nearGroup.name, true);
+          return warmObj(built).then(() => {
+          if (disposed || gen !== e.nearGen) { built.traverse(o => o.geometry?.dispose()); return e; }
           for (const mesh of [...built.children]) e.nearGroup.add(mesh);
           if (e.id === 'peace-gate') {
             for (const mesh of e.nearGroup.children) mesh.castShadow = mesh.material === mats.stone;
@@ -1467,6 +1470,7 @@ export function createLandmarkManager({
           e.nearFetched = true;
           e.fails = 0;
           return e;
+          });
         })
       ).catch(err => {
         if (disposed || gen !== e.nearGen) return e;
