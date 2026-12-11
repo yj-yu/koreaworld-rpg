@@ -6,39 +6,61 @@ Per agent state (52 bytes with the 21 static bytes of the population):
     act, dest, seg  uint8    activity (TRANSIT for trips), activity at the destination, segment index
     day             int32    plan day of the segment
 Position at any time inside the segment is lerp(from, to, (t - t0) / (t1 - t0)), so nothing is ticked between
-events. Each step processes only agents whose segment ends inside the step (event queue):
+events. Work is organised in calendar windows (default one game hour, the congestion update interval when
+congestion is on):
 
-- calendar window: once per window (default one game hour) the agents whose next event falls inside the window
-  are selected with one vectorized compare and sorted by event time; each tick consumes a contiguous slice of that
-  sorted queue (searchsorted);
-- agents rescheduled to a time still inside the window go to a small pending set that is checked every tick;
-- an agent may cross several segments in one tick (short stays), handled by looping over the due subset.
+- refill (once per window): the agents whose segment ends inside the window are selected with one vectorized
+  compare, and all their segments up to the window end are computed in a few large batches (one batch per
+  "number of events so far", usually 1 to 4 per window). Entry i of the window table is the state after i
+  events. All host to device syncs happen here, a handful per window;
+- tick (any number per window): the window's events sorted by time are sliced with a searchsorted on a host
+  copy of their times, and only the agents with events in the tick are written from the window table (entry =
+  number of their window events <= t). About 25 kernels sized by the events of the tick, no host sync (on the
+  CPU backends a boolean mask keeps only each agent's last event of the tick instead).
 
-Event e in (a, b] of a substep is processed with the congestion multiplier computed at the last update time
-<= a. Substeps are split at window and congestion boundaries, so the result is independent of the tick size.
+Long steps (step(86400), advance_to(t)) simply jump window by window. Event e in (w0, w1] of a window is
+processed with the congestion multiplier of the last update <= w0 (windows end at congestion updates), so the
+result is independent of the tick size and equals the closed form plans.state_at() bit for bit.
 """
 from __future__ import annotations
 
+import os
 import time
+import warnings
+from types import SimpleNamespace
 
 import numpy as np
 
 from .archetypes import ArchetypeBrain, Context, weather_for_day
 from .backend import Backend
 from .clock import WorldClock
-from .plans import (DAY, HOME, MIN_STAY, TRANSIT, WALK_MAX_M, DETOUR, lerp_position, make_plan, q, state_at,
-                    trip_duration)
+from .plans import (DAY, HOME, MIN_STAY, TRANSIT, WALK_MAX_M, DETOUR, compiled_make_plan, lerp_position, make_plan,
+                    q, state_at, trip_duration)
 from .traffic import Traffic
 
 STATE_FIELDS = {"fx": "f32", "fz": "f32", "tx": "f32", "tz": "f32", "t0": "f32", "t1": "f32",
                 "act": "u8", "dest": "u8", "seg": "u8", "day": "i32"}
 
 
+class _Stats(dict):
+    """stats dict whose "events" entry is computed on read (the device counter is synced lazily)."""
+
+    def __init__(self, events):
+        super().__init__(ticks=0)
+        self._ev = events
+
+    def __getitem__(self, key):
+        return self._ev() if key == "events" else super().__getitem__(key)
+
+    def get(self, key, default=None):
+        return self[key] if key == "events" or key in self else default
+
+
 class Engine:
     def __init__(self, pop, B: Backend | None = None, brain: ArchetypeBrain | None = None,
                  clock: WorldClock | None = None, t_start: float = 0.0, traffic: Traffic | None = None,
                  window_s: float = 3600.0, traffic_every_s: float = 300.0, init_chunk: int = 1_000_000,
-                 weather_seed: int | None = None):
+                 weather_seed: int | None = None, batch: int | None = None, compile: bool | None = None):
         self.B = B or Backend("auto")
         self.pop_host = pop
         self.pop = pop.to(self.B)
@@ -52,11 +74,55 @@ class Engine:
         self._tables: dict[int, object] = {}
         self._stack: dict[int, object] = {}
         self.now = float(t_start)
-        self.stats = {"events": 0, "ticks": 0}
+        # agents per plan call inside a refill: big on CUDA (launch bound), small on the CPU (numpy temporaries
+        # stay in cache: 2048 is about twice as fast as 500k)
+        if batch is None:
+            batch = 500_000 if self.B.is_cuda else (2048 if self.B.kind == "numpy" else 16384)
+        self.batch = int(batch)
+        self._events_base, self._win_events = 0, 0
+        self._make_plan, self._plan_pop = make_plan, self.pop
+        if compile is None:
+            compile = self.B.is_cuda and os.environ.get("NSIM_COMPILE", "1") != "0"
+        self.compile_s = 0.0
+        if compile:
+            t0 = time.perf_counter()
+            self._use_compiled()
+            self.compile_s = time.perf_counter() - t0
+        self.stats = _Stats(self._events)
         self._init_state(init_chunk)
         self._w1 = None
         if self.traffic is not None:
             self._update_traffic()
+
+    def _use_compiled(self):
+        """Switch plan evaluation to the torch.compile'd make_plan, compiled and warmed up here (not during a
+        tick). Falls back to eager if compilation fails."""
+        B = self.B
+        try:
+            f = compiled_make_plan()
+            # batch and population sizes are marked dynamic up front, so there is a single compile, here, with a
+            # large size hint (the generated kernel's block size is tuned for the hint: a tiny warm up batch would
+            # give a kernel about 10 times slower on million row batches)
+            import torch
+            mark = torch._dynamo.maybe_mark_dynamic
+            for name in self.pop_host.STATIC_FIELDS:
+                mark(getattr(self.pop, name), 0)
+            # the seed goes in as a 0-d tensor: as a Python int it is a guarded constant, a second seed in the same
+            # process would turn it into a symbolic int, which Inductor mistypes in the hash xor
+            pp = SimpleNamespace(**vars(self.pop))
+            pp.seed = B.asarray(np.array(self.pop.seed, np.int64))
+            n = 1 << 18
+            ids = B.arange(n) % self.n
+            days = B.cast(ids % 2, "i64")
+            table, tidx = self._tables_for(days)
+            for t in (ids, days, tidx):
+                mark(t, 0)
+            f(B, pp, ids, days, table, tidx)
+            B.synchronize()
+            self._make_plan, self._plan_pop = f, pp
+        except Exception as ex:  # pragma: no cover - depends on the torch / triton install
+            warnings.warn(f"nationsim: torch.compile of make_plan failed, using eager ({type(ex).__name__}: {ex})")
+            self._make_plan, self._plan_pop = make_plan, self.pop
 
     # tables ---------------------------------------------------------------------------------------
     def context(self, day: int) -> Context:
@@ -129,18 +195,16 @@ class Engine:
         self.traffic.update(x, z)
 
     # event processing -----------------------------------------------------------------------------
-    def _advance(self, ids):
-        """Move agents ids from their current segment to the next one (vectorized, no host sync)."""
-        B, s = self.B, self.s
+    def _next_segment(self, ids, day, seg, tend):
+        """Next segment of agents ids whose current segment (plan day, index) ends at tend (f64, relative to
+        the plan day). Pure and vectorized, no host sync. Returns the state fields in their storage dtypes."""
+        B = self.B
         n = ids.shape[0]
         rows = B.arange(n)
-        day = B.cast(s["day"][ids], "i64")
-        seg = B.cast(s["seg"][ids], "i64")
-        tend = B.cast(s["t1"][ids], "f64")
         # one plan evaluation for the current and the next plan day (halves kernel launches)
         both = B.cat([day, day + 1])
         table, tidx = self._tables_for(both)
-        pp = make_plan(B, self.pop, B.cat([ids, ids]), both, table, tidx)
+        pp = self._make_plan(B, self._plan_pop, B.cat([ids, ids]), both, table, tidx)
         p = {k: v[:n] for k, v in pp.items()}
         pr = {k: v[n:] for k, v in pp.items()}
         m = p["m"]
@@ -160,80 +224,133 @@ class Engine:
         # final home reached (or a day without trips ended) -> stay 0 of the next plan day. Computed for every
         # due agent and merged with where(): avoids boolean splits, which force a device to host sync.
         roll = B.where(trip, jn == m - 1, m == 1)
-        rday = day + 1
         rt0 = q(B, tend - DAY)
         rt1 = B.where(pr["m"] == 1, DAY, q(B, B.maximum(pr["dep"][:, 0], rt0 + MIN_STAY)))
         hx, hz = pr["x"][:, 0], pr["z"][:, 0]
         w = B.where
-        s["fx"][ids] = B.cast(w(roll, hx, w(trip, nx, fx)), "f32")
-        s["fz"][ids] = B.cast(w(roll, hz, w(trip, nz, fz)), "f32")
-        s["tx"][ids] = B.cast(w(roll, hx, nx), "f32")
-        s["tz"][ids] = B.cast(w(roll, hz, nz), "f32")
-        s["t0"][ids] = B.cast(w(roll, rt0, tend), "f32")
-        s["t1"][ids] = B.cast(w(roll, rt1, w(trip, stay_t1, trip_t1)), "f32")
-        s["act"][ids] = B.cast(w(roll, HOME, w(trip, new_act, TRANSIT)), "u8")
-        s["dest"][ids] = B.cast(w(roll, HOME, new_act), "u8")
-        s["seg"][ids] = B.cast(w(roll, 0, seg + 1), "u8")
-        s["day"][ids] = B.cast(w(roll, rday, day), "i32")
+        new = {"fx": w(roll, hx, w(trip, nx, fx)), "fz": w(roll, hz, w(trip, nz, fz)),
+               "tx": w(roll, hx, nx), "tz": w(roll, hz, nz), "t0": w(roll, rt0, tend),
+               "t1": w(roll, rt1, w(trip, stay_t1, trip_t1)), "act": w(roll, HOME, w(trip, new_act, TRANSIT)),
+               "dest": w(roll, HOME, new_act), "seg": w(roll, 0, seg + 1), "day": w(roll, day + 1, day)}
+        return {k: B.cast(v, STATE_FIELDS[k]) for k, v in new.items()}
 
     def _refill(self):
-        B = self.B
-        w0 = self.now
-        self._w1 = (np.floor(w0 / self.window_s) + 1.0) * self.window_s
-        t1 = self.abs_t1()
-        cand = B.nonzero(t1 <= self._w1)
-        order = B.argsort(t1[cand])
-        self._q_ids = cand[order]
-        self._q_t = t1[cand][order]
-        self._q_ptr = 0
-        self._pending = B.empty_i64()
+        """Plan the whole window (w0, w1] at once.
 
-    def _substep(self, b: float):
-        B = self.B
-        hi = int(B.item(B.searchsorted(self._q_t, b, side="right")))
-        due = self._q_ids[self._q_ptr:hi]
-        self._q_ptr = max(self._q_ptr, hi)
-        keep = self._pending
-        if keep.shape[0]:
-            pt = self.abs_t1(keep)
-            due = B.cat([due, keep[pt <= b]])
-            keep = keep[pt > b]
-        later = [keep]
-        loops = 0
-        while due.shape[0]:
-            self.stats["events"] += int(due.shape[0])
-            self._advance(due)
-            t1 = self.abs_t1(due)
-            later.append(due[(t1 > b) & (t1 <= self._w1)])
-            due = due[t1 <= b]
-            loops += 1
-            if loops > 64:
+        Agents with an event in the window (abs t1 <= w1) form the window set Wi. Their segments are advanced
+        in a few big batches until every one ends after w1; entry i of the window holds the state after i
+        events (entry 0 = state at w0). Inside the window nothing depends on other agents (the congestion
+        multiplier only changes at window ends), so the result is the same as processing events one by one.
+        Host syncs happen here only (a few per window), never per tick."""
+        B, s = self.B, self.s
+        w0 = self.now
+        win = self.window_s if self.traffic is None else min(self.window_s, self.traffic_every_s)
+        w1 = (np.floor(w0 / win) + 1.0) * win
+        self._w1 = w1
+        t1 = self.abs_t1()
+        wi = B.nonzero(t1 <= w1)
+        nw = int(wi.shape[0])
+        ent = [{k: s[k][wi] for k in STATE_FIELDS}]
+        tt = [t1[wi]]
+        acts = []
+        while True:
+            act = B.nonzero(tt[-1] <= w1)
+            na = int(act.shape[0])
+            if na == 0:
+                break
+            if len(acts) >= 64:
                 raise RuntimeError("event loop did not converge (zero length segments?)")
-        self._pending = B.cat(later) if len(later) > 1 else keep
-        self.now = b
+            acts.append(act)
+            prev = ent[-1]
+            nxt = {k: B.copy(v) for k, v in prev.items()}
+            for a in range(0, na, self.batch):
+                sub = act[a:a + self.batch]
+                new = self._next_segment(wi[sub], B.cast(prev["day"][sub], "i64"), B.cast(prev["seg"][sub], "i64"),
+                                         B.cast(prev["t1"][sub], "f64"))
+                for k, v in new.items():
+                    nxt[k][sub] = v
+            tn = B.copy(tt[-1])
+            tn[act] = B.cast(nxt["day"][act], "f64") * DAY + B.cast(nxt["t1"][act], "f64")
+            ent.append(nxt)
+            tt.append(tn)
+        self._win_events = sum(int(a.shape[0]) for a in acts)
+        self._wi, self._nw, self._L = wi, nw, len(acts)
+        # flat [(L + 1) * nw] tables: entry i of window agent a at i * nw + a
+        self._F = {k: B.cat([e[k] for e in ent]) for k in STATE_FIELDS}
+        del ent
+        # entry end times [L, nw] (entry L always ends after w1) and the event list sorted by time: event i
+        # (entry i - 1 -> i) of agent a happens at tt[i - 1][a]. The sorted times are copied to the host once
+        # per window, so a tick finds its slice with a host searchsorted and never waits for the device.
+        self._T = B.stack0(tt[:-1]) if acts else None
+        if acts:
+            ev_a = B.cat(acts)
+            ev_t = B.cat([tt[i][a] for i, a in enumerate(acts)])
+            order = B.argsort(ev_t)
+            self._ev_a = ev_a[order]
+            if not B.is_cuda:
+                self._ev_i = B.cat([B.full(int(a.shape[0]), i + 1, "i64") for i, a in enumerate(acts)])[order]
+                self._ev_end = B.cat([tt[i + 1][a] for i, a in enumerate(acts)])[order]
+            self._ev_t_host = B.to_numpy(ev_t[order])
+        self._ev_ptr = 0
+
+    def _materialize(self, b: float):
+        """Write the state at time b (inside the current window) for the agents with events since the last
+        call. Work is proportional to those events; no host sync on any backend."""
+        B, s = self.B, self.s
+        if self._L == 0:
+            return
+        lo = self._ev_ptr
+        hi = int(np.searchsorted(self._ev_t_host, b, side="right"))
+        if hi <= lo:
+            return
+        a = self._ev_a[lo:hi]
+        if self.B.is_cuda:
+            # entry at b = number of the agent's window events <= b; an agent listed twice gets the same value
+            # twice, so the scatter stays deterministic without a boolean mask (which would sync)
+            k = B.sum0(self._T[:, a] <= b)
+        else:
+            # CPU: keep only the last event of each agent in the slice (its resulting entry ends after b);
+            # contiguous slices instead of a [L, n] gather
+            keep = self._ev_end[lo:hi] > b
+            a, k = a[keep], self._ev_i[lo:hi][keep]
+        idx = k * self._nw + a
+        rows = self._wi[a]
+        for f in STATE_FIELDS:
+            s[f][rows] = self._F[f][idx]
+        self._events_base += hi - lo
+        self._ev_ptr = hi
+
+    def _events(self) -> int:
+        return self._events_base
 
     def step(self, dt: float):
-        """Advance the world by dt game seconds."""
+        """Advance the world by dt game seconds (any dt: a long step jumps window by window)."""
         target = self.now + dt
         eps = 1e-9
         while self.now < target - eps:
             if self._w1 is None or self.now >= self._w1 - eps:
                 self._refill()
             b = min(target, self._w1)
-            if self.traffic is not None:
-                nb = (np.floor(self.now / self.traffic_every_s + eps) + 1.0) * self.traffic_every_s
-                b = min(b, nb)
-            self._substep(b)
+            self._materialize(b)
+            self.now = b
             if self.traffic is not None and abs(b / self.traffic_every_s - round(b / self.traffic_every_s)) < 1e-9:
                 self._update_traffic()
         self.stats["ticks"] += 1
 
-    def run_until(self, t: float, tick: float = 60.0, on_tick=None):
+    def advance_to(self, t: float):
+        """Simulate straight to absolute game time t (no intermediate ticks)."""
+        if t > self.now:
+            self.step(t - self.now)
+
+    def run_until(self, t: float, tick: float = 60.0, on_tick=None, sync: bool = True):
+        """Tick until t. Returns per tick wall latencies (seconds); with sync=False the device is not
+        synchronised per tick, so latencies only measure host side work (the throughput mode)."""
         lat = []
         while self.now < t - 1e-9:
             t0 = time.perf_counter()
             self.step(min(tick, t - self.now))
-            self.B.synchronize()
+            if sync:
+                self.B.synchronize()
             lat.append(time.perf_counter() - t0)
             if on_tick:
                 on_tick(self)

@@ -107,3 +107,20 @@ def test_numpy_and_torch_agree(pop):
 def test_memory_budget(pop):
     e = Engine(pop, Backend("numpy"))
     assert e.state_bytes_per_agent <= 64
+
+
+def test_events_count_and_long_steps(B, pop):
+    a = Engine(pop, B, t_start=6 * 3600.0, batch=1000)   # small batches: several plan calls per iteration
+    b = Engine(pop, B, t_start=6 * 3600.0)
+    for t in (7.6 * 3600.0, 9 * 3600.0, 13.25 * 3600.0):
+        a.run_until(t, tick=45.0)
+        b.advance_to(t)
+        assert_same(host_state(a), host_state(b))
+        assert a.stats["events"] == b.stats["events"]
+
+
+def test_advance_to_jumps_to_closed_form(B, pop):
+    e = Engine(pop, B, t_start=1 * 3600.0)
+    e.advance_to(30.5 * 3600.0)
+    assert e.now == 30.5 * 3600.0
+    brute_matches(e, 30.5 * 3600.0)

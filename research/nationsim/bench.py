@@ -64,25 +64,36 @@ def run(n, B, tick, congestion, seed=2026, init_chunk=250_000):
     tr = Traffic(B, agent_scale=pop.meta["agent_scale"]) if congestion else None
     eng = Engine(pop, B, t_start=0.0, traffic=tr, init_chunk=init_chunk)
     B.synchronize()
-    res["init_s"] = time.perf_counter() - t0
+    res["compile_s"] = eng.compile_s   # torch.compile of make_plan (CUDA), not in init_s
+    res["init_s"] = time.perf_counter() - t0 - eng.compile_s
     res["bytes_per_agent"] = eng.state_bytes_per_agent
     tile = {}
+    tile_s = [0.0]
 
     def on_tick(e):
+        t0 = time.perf_counter()
         if abs(e.now - 8.5 * 3600) < 1e-6:
             tile["morning_8h30"] = tile_bench(e, agent_scale=pop.meta["agent_scale"])
         if abs(e.now - 12 * 3600) < 1e-6:
             tile["noon"] = tile_bench(e, agent_scale=pop.meta["agent_scale"])
+        tile_s[0] += time.perf_counter() - t0
 
+    # day 0: device synchronised after every tick (honest per tick latency); tile benches excluded from the wall
     t0 = time.perf_counter()
     lat = eng.run_until(86400.0, tick, on_tick)
-    wall = time.perf_counter() - t0
-    tile_time = 0.0  # tile benches ran inside on_tick; subtract nothing, report separately
+    wall = time.perf_counter() - t0 - tile_s[0]
+    ev0 = eng.stats["events"]
+    # day 1: throughput mode, no per tick sync (what a server that only reads state when it pushes would see)
+    t0 = time.perf_counter()
+    lat1 = eng.run_until(2 * 86400.0, tick, sync=False)
+    B.synchronize()
+    wall1 = time.perf_counter() - t0
     res.update({
-        "day_wall_s": wall, "ticks": len(lat), "events": eng.stats["events"],
-        "events_per_agent_day": eng.stats["events"] / n,
+        "day_wall_s": wall, "day1_nosync_wall_s": wall1, "ticks": len(lat), "events": ev0,
+        "events_per_agent_day": ev0 / n,
         "tick_ms_p50": pct(lat, 50), "tick_ms_p99": pct(lat, 99), "tick_ms_max": pct(lat, 100),
-        "realtime_factor": (86400.0 * 25e-3) / max(wall - tile_time, 1e-9),  # game day = 2160 real s
+        "day1_host_tick_ms_p50": pct(lat1, 50),
+        "realtime_factor": (86400.0 * 25e-3) / max(wall, 1e-9),  # game day = 2160 real s
         "tiles": tile,
     })
     if B.is_cuda:

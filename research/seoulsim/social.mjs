@@ -19,6 +19,7 @@ import path from 'node:path';
 import { loadInputs, world, synthesize, calibrate, formGroups, simulate, buildNetwork, rngFor, ROOT, ENGINE_VERSION } from './engine.mjs';
 import { SEOUL_ORIGIN as O } from '../../src/districts.js';
 import { ACT } from '../../scripts/lib/citizen-sim.mjs';
+import { decodeTerrainTile } from '../../src/chunk-format.js';
 import { greedySites, emsSurvival, ASSUME, FACTS } from '../../public/social/social-model.js';
 
 const argv = process.argv.slice(2), arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
@@ -270,11 +271,152 @@ const kids = {
 };
 log('kids', kids.base.kids, 'beyond 1 km', kids.base.uncovered);
 
+// ===================================================================================================================
+// 5. Childcare: daycare seats near home (two step floating catchment, Luo and Wang 2003)
+// ===================================================================================================================
+const dcData = read('data/social/seoul-daycare-oa20300.json'), ageOff = read('data/social/korea-sigungu-age-2026-11.json');
+const off04 = new Float64Array(W.G); // official 0-4 residents per district (resident registration 2026-11)
+for (const r of ageOff.rows) if (r[0].startsWith('11') && r[0] !== '11000') { const g = W.guName.indexOf(r[1]); if (g >= 0) off04[g] = r[3]; }
+const simKid = new Float64Array(seoul.length), simKidGu = new Float64Array(W.G);
+for (let i = 0; i < P.N0; i++) if (P.age[i] < 5 && resIn(P.home[i])) { simKid[sIdx.get(P.home[i])]++; simKidGu[W.gu[P.home[i]]]++; }
+const kid04 = seoul.map((c, k) => simKid[k] * (off04[W.gu[c]] / Math.max(1, simKidGu[W.gu[c]]))); // sim spread inside the district, official total
+const sCap = new Float64Array(seoul.length), sPub = new Float64Array(seoul.length), sEnr = new Float64Array(seoul.length), sN = new Float64Array(seoul.length);
+let dcOut = 0;
+for (const [tx, tz, cap, enr, pub, n] of dcData.rows) { const c = W.idx.get(tx + ',' + tz), k = c === undefined ? undefined : sIdx.get(c); if (k === undefined) { dcOut += n; continue; } sCap[k] += cap; sEnr[k] += enr; sPub[k] += pub; sN[k] += n; }
+const CR = ASSUME.daycareM, nbr = seoul.map(c => { const out = []; for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { if (Math.hypot(a, b) * 500 > CR + 1) continue; const d = W.idx.get((W.cap.tx[c] + a) + ',' + (W.cap.tz[c] + b)); const k = d === undefined ? undefined : sIdx.get(d); if (k !== undefined) out.push(k); } return out; });
+function fca(supply, add) { // add: Map cell -> extra seats
+  const Rj = new Float64Array(seoul.length), A = new Float64Array(seoul.length);
+  for (let j = 0; j < seoul.length; j++) { const s = supply[j] + (add?.get(j) || 0); if (!s) continue; let dem = 0; for (const k of nbr[j]) dem += kid04[k]; Rj[j] = dem > 0 ? s / dem : 0; }
+  for (let k = 0; k < seoul.length; k++) { let a = 0; for (const j of nbr[k]) a += Rj[j]; A[k] = a; }
+  return A;
+}
+const T = ASSUME.publicSeatTarget, gapOf = A => { let g = 0; for (let k = 0; k < seoul.length; k++) g += kid04[k] * Math.max(0, T - A[k]); return g; };
+const aPub = fca(sPub), aTot = fca(sCap), gap0 = gapOf(aPub);
+const careCands = seoul.map((c, k) => k).filter(k => kid04[k] > 0);
+const careSites = greedySites({
+  k: ASSUME.maxNewSites, cands: careCands, base: -gap0, keep: 150,
+  prefilter: k => nbr[k].reduce((s, j) => s + kid04[j] * Math.max(0, T - aPub[j]), 0),
+  gain: (k, chosen) => { const add = new Map(); for (const j of [...chosen, k]) add.set(j, (add.get(j) || 0) + ASSUME.newDaycareSeats); return -gapOf(fca(sPub, add)); },
+}).map(s => ({ ll: ll5(cx[seoul[s.site]], cz[seoul[s.site]]), dong: dongAt(cx[seoul[s.site]], cz[seoul[s.site]]), add: Math.round(s.gain / T), cum: Math.round(s.cum / T) }));
+const careGu = W.guName.map((n, g) => { let kd = 0, cap = 0, pub = 0, enr = 0, gp = 0; seoul.forEach((c, k) => { if (W.gu[c] !== g) return; kd += kid04[k]; cap += sCap[k]; pub += sPub[k]; enr += sEnr[k]; gp += kid04[k] * Math.max(0, T - aPub[k]); }); return { kids: Math.round(kd), cap: Math.round(cap), pub: Math.round(pub), enr: Math.round(enr), short: Math.round(gp / T) }; });
+const sum = a => a.reduce((s, v) => s + v, 0);
+const care = {
+  base: { kids: Math.round(sum(kid04)), centres: sum(sN) + dcOut, cap: Math.round(sum(sCap)), pub: Math.round(sum(sPub)), enr: Math.round(sum(sEnr)), short: Math.round(gap0 / T), target: T, radius: CR, newSeats: ASSUME.newDaycareSeats },
+  cell: { kids: kid04.map(Math.round), aPub: Array.from(aPub, v => Math.round(v * 100)), aTot: Array.from(aTot, v => Math.round(v * 100)), cap: Array.from(sCap), pub: Array.from(sPub) },
+  gu: careGu, sites: careSites,
+};
+log('care kids 0-4', care.base.kids, 'seats', care.base.cap, 'public', care.base.pub, 'children short of a public seat', care.base.short);
+
+// ===================================================================================================================
+// 6. Commuting burden (home chunk to work chunk of every simulated worker) and housing near jobs
+// ===================================================================================================================
+const WORKER_ROLES = new Set([0, 5, 6]);
+const tripMin = dM => dM <= ASSUME.walkMaxM ? dM / ASSUME.walkKmh * 0.06 : ASSUME.transitAccessMin + dM * ASSUME.transitDetour / ASSUME.transitKmh * 0.06;
+const workers = []; for (let i = 0; i < P.N0; i++) if (WORKER_ROLES.has(P.role[i]) && resIn(P.home[i]) && P.work[i] < C) workers.push(i);
+const legM = (a, b) => a === b ? ASSUME.sameChunkM : Math.hypot(cx[a] - cx[b], cz[a] - cz[b]);
+const tOld = new Float32Array(workers.length); workers.forEach((i, k) => { tOld[k] = tripMin(legM(P.home[i], P.work[i])); });
+const cmCell = new Float64Array(seoul.length), cmN = new Float64Array(seoul.length), cmGu = new Float64Array(W.G), cmGuN = new Float64Array(W.G), cmLongGu = new Float64Array(W.G);
+let tSum = 0, nLong = 0; const hist = new Array(8).fill(0);
+workers.forEach((i, k) => { const t = tOld[k], j = sIdx.get(P.home[i]), g = W.gu[P.home[i]]; tSum += t; cmCell[j] += t; cmN[j]++; cmGu[g] += t; cmGuN[g]++; if (t > 60) { nLong++; cmLongGu[g]++; } hist[Math.min(7, Math.floor(t / 10))]++; });
+// housing near jobs: a new complex of H homes in a job rich chunk; long commuters (> longMin) working within R km move in
+const byWork = new Map(); workers.forEach((i, k) => { if (tOld[k] <= ASSUME.longCommuteMin) return; const w = P.work[i]; (byWork.get(w) || byWork.set(w, []).get(w)).push(k); });
+const moved = new Set(), cap1 = Math.round(ASSUME.newHomes / P.scale), RR = Math.ceil(ASSUME.nearJobM / 500);
+const jobCands = seoul.filter(c => W.cap.jobs[c] > 0).sort((a, b) => W.cap.jobs[b] - W.cap.jobs[a]).slice(0, 300);
+const homeSites = [];
+let cumSave = 0;
+for (let step = 0; step < ASSUME.maxNewSites; step++) {
+  let best = null;
+  for (const s of jobCands) {
+    if (homeSites.some(h => h.c === s)) continue;
+    const sv = [];
+    for (let a = -RR; a <= RR; a++) for (let b = -RR; b <= RR; b++) {
+      const w = W.idx.get((W.cap.tx[s] + a) + ',' + (W.cap.tz[s] + b)); if (w === undefined) continue;
+      if (Math.hypot(cx[w] - cx[s], cz[w] - cz[s]) > ASSUME.nearJobM) continue;
+      for (const k of byWork.get(w) || []) { if (moved.has(k)) continue; const d = tOld[k] - tripMin(legM(s, w)); if (d > 0) sv.push([d, k]); }
+    }
+    sv.sort((x, y) => y[0] - x[0]); const take = sv.slice(0, cap1), v = take.reduce((q, x) => q + x[0], 0);
+    if (!best || v > best.v) best = { c: s, v, take };
+  }
+  if (!best || best.v <= 0) break;
+  for (const [, k] of best.take) moved.add(k);
+  const hoursDay = best.v * 2 * P.scale / 60; cumSave += hoursDay;
+  homeSites.push({ c: best.c, ll: ll5(cx[best.c], cz[best.c]), dong: dongAt(cx[best.c], cz[best.c]), movers: Math.round(best.take.length * P.scale), saveH: Math.round(hoursDay), cum: Math.round(cumSave), minEach: r1(best.v / Math.max(1, best.take.length)) });
+}
+const econ = read('public/data/economy/base.json'), rentMeasured = read('research/seoulsim/data/economy-kr.json').rent.guRatio;
+const rentGu = W.guName.map(n => { const g = econ.guNames.indexOf(n); return g >= 0 ? { r: econ.gu[g].rentRatio, m: !!econ.gu[g].rentMeasured } : null; });
+const pearsonR = (x, y) => { const n = x.length, mx = sum(x) / n, my = sum(y) / n; let a = 0, b = 0, c = 0; for (let i = 0; i < n; i++) { a += (x[i] - mx) * (y[i] - my); b += (x[i] - mx) ** 2; c += (y[i] - my) ** 2; } return a / Math.sqrt(b * c || 1); };
+const mGu = W.guName.map((n, g) => cmGu[g] / Math.max(1, cmGuN[g]));
+const measured = W.guName.map((n, g) => g).filter(g => rentGu[g]?.m);
+const commute = {
+  base: { workers: Math.round(workers.length * P.scale), mean: r1(tSum / workers.length), long: Math.round(nLong * P.scale), longShare: r3(nLong / workers.length), hoursDay: Math.round(tSum * 2 * P.scale / 60), hist: hist.map(v => Math.round(v * P.scale)), newHomes: ASSUME.newHomes },
+  cell: { min: seoul.map((c, k) => cmN[k] ? r1(cmCell[k] / cmN[k]) : 0) },
+  gu: W.guName.map((n, g) => ({ min: r1(mGu[g]), long: Math.round(cmLongGu[g] * P.scale), rent: rentGu[g] ? Math.round(econ.oneRoom0 * rentGu[g].r / 1000) * 1000 : null, rentM: !!rentGu[g]?.m })),
+  rentR: measured.length > 3 ? r2(pearsonR(measured.map(g => rentGu[g].r), measured.map(g => mGu[g]))) : null, rentN: measured.length,
+  sites: homeSites.map(({ c, ...s }) => s),
+};
+log('commute mean', commute.base.mean, 'min, over 60 min', commute.base.long, 'rent vs commute r', commute.rentR, 'n', commute.rentN);
+
+// ===================================================================================================================
+// 7. Flash floods: low lying homes near small streams at night, and how far the nearest safe shelter is
+// ===================================================================================================================
+const tiles = new Map();
+const tileOf = (x, z) => { const tx = Math.floor(x / 1000), tz = Math.floor(z / 1000), k = tx + ',' + tz; if (!tiles.has(k)) { const f = path.join(ROOT, `public/chunks/height_${tx}_${tz}.bin`); const b = fs.existsSync(f) ? fs.readFileSync(f) : null; tiles.set(k, b && decodeTerrainTile(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), 1)); } return tiles.get(k); };
+const hAt = (x, z) => { const t = tileOf(x, z); if (!t) return NaN; const fx = (x - t.x0) / t.cell, fz = (z - t.z0) / t.cell, i = Math.max(0, Math.min(t.n - 1, Math.round(fx))), j = Math.max(0, Math.min(t.n - 1, Math.round(fz))); return t.heights[j * t.n + i]; };
+const han = read('public/data/han-river.json').spine.map(([lat, lon, w]) => [...xz(lat, lon), w]);
+const nearHan = (x, z) => han.some(([hx, hz, w]) => Math.hypot(hx - x, hz - z) < w / 2 + 400);
+const ww = read('data/social/overture-waterways.json').rows.map(([lat, lon]) => xz(lat, lon)).filter(([x, z]) => inSeoulBox([x, z]) && !nearHan(x, z));
+const WG = 250, wGrid = new Map(); ww.forEach(([x, z], k) => { const key = Math.floor(x / WG) + ',' + Math.floor(z / WG); (wGrid.get(key) || wGrid.set(key, []).get(key)).push(k); });
+const wLevel = ww.map(([x, z]) => hAt(x, z));
+// height above the nearest stream (HAND, Renno et al. 2008) for sample points: 16 per chunk
+function hand(x, z) {
+  const gx = Math.floor(x / WG), gz = Math.floor(z / WG), RW = Math.ceil(ASSUME.streamReachM / WG); let best = Infinity, lv = NaN;
+  for (let a = -RW; a <= RW; a++) for (let b = -RW; b <= RW; b++) for (const k of wGrid.get((gx + a) + ',' + (gz + b)) || []) { const d = Math.hypot(ww[k][0] - x, ww[k][1] - z); if (d < best) { best = d; lv = wLevel[k]; } }
+  return best <= ASSUME.streamReachM ? hAt(x, z) - lv : Infinity;
+}
+const handS = seoul.map(() => new Float32Array(16)), elev = new Float64Array(seoul.length);
+seoul.forEach((c, k) => { let e = 0; for (let a = 0; a < 4; a++) for (let b = 0; b < 4; b++) { const x = W.cap.tx[c] * 500 + 62.5 + a * 125, z = W.cap.tz[c] * 500 + 62.5 + b * 125; e += hAt(x, z); handS[k][a * 4 + b] = hand(x, z); } elev[k] = e / 16; });
+// residents at home at night; older people (75+) and children (under 10) need help to evacuate
+const nightRes = new Float64Array(seoul.length), nightWeak = new Float64Array(seoul.length);
+for (let i = 0; i < P.N0; i++) { if (!resIn(P.home[i])) continue; const k = sIdx.get(P.home[i]); nightRes[k] += P.scale; if (P.age[i] >= 75 || P.age[i] < 10) nightWeak[k] += P.scale; }
+// one parameter calibrated: the HAND threshold is set so that the exposed share of residents equals the share of Seoul
+// semi-basement homes inside the 100 mm per hour flood projection (15,102 of 202,741); districts are then checked against
+// the independent list of districts with repeated flooding
+const lowAt = th => seoul.map((c, k) => { let n = 0; for (const v of handS[k]) if (v < th) n++; return n / 16; });
+const shareAt = th => { const l = lowAt(th); let e = 0, t = 0; seoul.forEach((c, k) => { e += nightRes[k] * l[k]; t += nightRes[k]; }); return e / t; };
+const targetShare = FACTS.semiBasement.flood100 / FACTS.semiBasement.v;
+let lo = -20, hi = 20; for (let it = 0; it < 30; it++) { const m = (lo + hi) / 2; if (shareAt(m) < targetShare) lo = m; else hi = m; }
+const handTh = r2((lo + hi) / 2), lowShare = Float64Array.from(lowAt(handTh));
+log('flood HAND threshold', handTh, 'm, exposed share', r3(shareAt(handTh)), 'target', r3(targetShare), 'at 0', r3(shareAt(0.01)));
+const expo = seoul.map((c, k) => nightRes[k] * lowShare[k]), expoWeak = seoul.map((c, k) => nightWeak[k] * lowShare[k]);
+// safe shelters: schools and public buildings standing above the flood line (HAND >= handLowM)
+const schools = read('data/places/overture-schools.json').rows.map(([lat, lon, , name]) => ({ p: xz(lat, lon), name, kind: 'school' })).filter(f => inSeoulBox(f.p));
+const shelterF = [...schools, ...pts(pub.rows, ['dong_office', 'gu_office', 'library', 'health_center'])].filter(f => hand(f.p[0], f.p[1]) >= handTh);
+const FR = ASSUME.evacWalkM, fG = (() => { const g = new Map(); shelterF.forEach((f, k) => { const key = Math.floor(f.p[0] / FR) + ',' + Math.floor(f.p[1] / FR); (g.get(key) || g.set(key, []).get(key)).push(k); }); return g; })();
+const nearShelter = (x, z) => { const gx = Math.floor(x / FR), gz = Math.floor(z / FR); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const k of fG.get((gx + a) + ',' + (gz + b)) || []) if (Math.hypot(shelterF[k].p[0] - x, shelterF[k].p[1] - z) <= FR) return true; return false; };
+const weakLow = []; for (let i = 0; i < P.N0; i++) { if (!resIn(P.home[i]) || !(P.age[i] >= 75 || P.age[i] < 10)) continue; const k = sIdx.get(P.home[i]); if (lowShare[k] > 0 && rp() < lowShare[k] && !nearShelter(px[i], pz[i])) weakLow.push(i); }
+const evacCands = dedup([...pts(pub.rows, ['dong_office', 'library']), ...pts(places.rows, ['senior', 'welfare'])].filter(f => hand(f.p[0], f.p[1]) >= handTh), 80);
+const evacSites = greedySites({ k: ASSUME.maxNewSites, cands: evacCands.map(f => f.p), cover: site => weakLow.filter(i => Math.hypot(px[i] - site[0], pz[i] - site[1]) <= FR) })
+  .map(s => { const f = evacCands.find(x => x.p === s.site); return { ll: ll5(...s.site), name: f?.name || '', dong: dongAt(...s.site), add: Math.round(s.gainN * P.scale), cum: Math.round(s.cumN * P.scale) }; });
+const floodGu = W.guName.map((n, g) => { let e = 0, w = 0; seoul.forEach((c, k) => { if (W.gu[c] === g) { e += expo[k]; w += expoWeak[k]; } }); return { expo: Math.round(e), weak: Math.round(w) }; });
+// check against the Seoul Institute list of districts with repeated flooding of semi-basement homes (2010 to 2014 traces)
+const repeatTop = FACTS.semiBasement.repeatTop;
+const expoRank = W.guName.map((n, g) => g).sort((a, b) => floodGu[b].expo - floodGu[a].expo).map(g => W.guName[g]);
+const hit = repeatTop.filter(n => expoRank.slice(0, 8).includes(n));
+const semiRisk = Math.round(FACTS.semiBasement.v * sum(expo) / sum(nightRes)); // assumes semi-basement homes are spread like residents
+const flood = {
+  base: { exposed: Math.round(sum(expo)), weak: Math.round(sum(expoWeak)), weakFar: Math.round(weakLow.length * P.scale), shelters: shelterF.length, waterPts: ww.length, semi: FACTS.semiBasement.v, semiLow: semiRisk, hand: handTh, target: r3(targetShare), walk: FR },
+  cell: { low: Array.from(lowShare, v => Math.round(v * 100)), expo: expo.map(Math.round), elev: Array.from(elev, v => Math.round(v)) },
+  gu: floodGu, top8: expoRank.slice(0, 8), check: { list: repeatTop, hit, src: FACTS.semiBasement.src },
+  shelters: shelterF.map(f => [...ll5(...f.p)]),
+  sites: evacSites,
+};
+log('flood exposed', flood.base.exposed, 'weak', flood.base.weak, 'weak beyond walk', flood.base.weakFar, 'top8', expoRank.slice(0, 8).join(','), 'hit', hit.join(','));
+
 // Output -------------------------------------------------------------------------------------------------------------
 const out = {
   v: 1, engine: ENGINE_VERSION, agents: AGENTS, days: DAYS, seed: SEED, scale: r2(P.scale),
   note: '가상 서울 시민(합성 인구)의 하루 동선과 관계망으로 사회문제를 재고 해결책을 비교한 시뮬레이션 결과입니다. 모형 추정이며 실제 행정 통계가 아닙니다.',
-  origin: { lat: O.lat, lon: O.lon, kx: r2(O.kx), kz: O.kz }, gus: W.guName, cells, ems, heat, lonely, kids,
+  origin: { lat: O.lat, lon: O.lon, kx: r2(O.kx), kz: O.kz }, gus: W.guName, cells, ems, heat, lonely, kids, care, commute, flood,
   assume: ASSUME, facts: FACTS,
   sources: [
     '시설 위치: Overture Maps (CDLA-Permissive-2.0, 일부 OpenStreetMap ODbL), scripts/fetch-overture-social-places.py',
@@ -340,6 +482,28 @@ Finding: ${finding}
 - Children under 10: ${num(kids.base.kids)}; beyond ${KR} m of a mapped pediatric clinic: **${num(kids.base.uncovered)}** (${peds.length} clinics in the map data, real count is higher).
 - Most uncovered by district: ${topGu(kids.gu, 'unc')}.
 - First 10 new clinic sites would bring ${num(clinicSites[9]?.cum || 0)} children within ${KR} m.
+
+## 5. Childcare seats near home
+
+- Children aged 0 to 4: ${num(care.base.kids)} (resident registration 2026-11, spread inside each district by the synthetic population).
+- Daycare centres in operation: ${num(care.base.centres)} with ${num(care.base.cap)} places, ${num(care.base.pub)} of them public, ${num(care.base.enr)} enrolled (official Seoul list OA-20300, 2026-12-11).
+- Access is measured with the two step floating catchment method (Luo and Wang 2003, ${care.base.radius} m catchment). Children counted short: those living where public places per child fall below ${care.base.target}, weighted by the gap: **${num(care.base.short)}**.
+- Most short by district: ${topGu(care.gu, 'short')}.
+- New public centres of ${care.base.newSeats} places (greedy): the first 10 close the gap for about ${num(careSites[9]?.cum || 0)} children.
+
+## 6. Commuting and homes near jobs
+
+- Simulated Seoul residents who work in Seoul: ${num(commute.base.workers)}; mean one way trip **${commute.base.mean} min** (door to door model, see assumptions), over 60 min: ${num(commute.base.long)} (${pct(commute.base.longShare)}). For comparison, Statistics Korea reported 83.2 min for a round trip in the capital region in 2023 (Newsis 2023-12-20).
+- Longest by district: ${W.guName.map((n, g) => [n, commute.gu[g].min]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => n + ' ' + v).join(', ')} min.
+- Rent and commute: across the ${commute.rentN} districts with a measured one room rent, rent ratio vs mean commute r = ${commute.rentR} (cheaper rent, longer trips).
+- A complex of ${num(ASSUME.newHomes)} homes near jobs, filled by long commuters who work within ${ASSUME.nearJobM / 1000} km: best sites ${homeSites.slice(0, 3).map(s => `${s.dong} (${num(s.saveH)} hours a day saved)`).join(', ')}.
+
+## 7. Flash floods and night evacuation
+
+- Flood prone points: within ${ASSUME.streamReachM} m of a stream or drain (Overture/OSM waterways, ${num(flood.base.waterPts)} points, Han river banks left out because of levees) and below a height above that stream (HAND). The threshold (${flood.base.hand} m against the DEM at the mapped stream line, which sits above the water surface where streams are covered or embanked) is the single calibrated parameter: it makes the exposed share of residents equal ${pct(flood.base.target)}, the share of semi-basement homes inside Seoul's 100 mm per hour flood projection (${FACTS.semiBasement.src}).
+- Residents at home at night in flood prone parts: ${num(flood.base.exposed)}; aged 75+ or under 10: ${num(flood.base.weak)}; of those beyond a ${flood.base.walk} m walk from a school or public building above the flood line: **${num(flood.base.weakFar)}**.
+- Check: districts with repeated flooding (2010 to 2014 traces) ${flood.check.list.join(', ')}; ${flood.check.hit.length} of them are in the model's top 8 by exposure (${flood.top8.join(', ')}); a random top 8 would hold 1.6 on average.
+- First 10 extra night evacuation points (greedy over community centres, libraries, senior and welfare centres above the flood line, to be opened at night during heavy rain warnings) bring ${num(evacSites[9]?.cum || 0)} people within ${flood.base.walk} m.
 
 ## Assumptions
 

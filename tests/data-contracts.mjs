@@ -52,6 +52,7 @@ const buildConsumers = {
   'gov/korea-gov.json': ['public/gov/gov.js', 'public/npc/npc-sim.js'],
   // 사회문제 실험실(번들 밖, research/seoulsim/social.mjs 가 굽는다)
   'social/seoul-social.json': ['public/social/social.js'],
+  'social/korea-social.json': ['public/social/social.js'],
   'npc/social.json': ['public/npc/npc-sim.js'],
   'npc/korea-capacity.json': ['public/npc/npc-sim.js'],
   // 서울 밖 대도시 맥박: news.js가 korea.json pulses 목록으로 'data/news/pulse-' + id 를 읽는다
