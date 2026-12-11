@@ -24,6 +24,7 @@ import { METRO_DATA } from './metro-data.js';
 import { createSunSpots } from './sun-core.js';
 import { createLegends, miniPoints, LEGEND_REWARD } from './legend-core.js';
 import { createWeekly, isoWeek, WEEK_REWARD } from './challenge-core.js';
+import { allow as toastAllow, readLevel as readToastLevel, writeLevel as writeToastLevel, LEVELS as TOAST_LEVELS } from './toast-level.js';
 import { encode as saveEncode, decode as saveDecode, merge as saveMerge, applyInPlace, summary as saveSummary } from './save-code.js';
 import { compose as radioCompose, createRadioGate, TRAFFIC_R as RADIO_R, DELAY as RADIO_DELAY } from './radio-core.js';
 import { createMetroCollector, REACH_M as METRO_R } from './metro-core.js';
@@ -48,6 +49,13 @@ export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
   const trafficNow = () => { const t = G?.traffic; return typeof t === "function" ? t() : t; };
   if (G?.cities) return G.cities; // main.js(서울 밖 첫 진입)와 퀘스트 탭이 같은 하나를 씀
   const D = document;
+  // 여정 알림 정도(toast-level.js): 저절로 뜨는 알림만 거름. ambient 는 0.5 s 폴,tick 안이거나 그 안에서 걸어 둔 타이머 안일 때 1 이상.
+  // 아래 setTimeout 은 걸 때의 ambient 를 기억해 실행할 때 되살림(이 함수 안 모든 타이머가 이것을 씀)
+  let toastLevel = readToastLevel(), ambient = 0;
+  const amb = f => (...a) => { ambient++; try { return f(...a); } finally { ambient--; } };
+  const setTimeout = (fn, ms) => { const a = ambient; return globalThis.setTimeout(() => { const p = ambient; ambient = a; try { fn(); } finally { ambient = p; } }, ms); };
+  const userToast = toast;
+  toast = m => { if (toastAllow(toastLevel, m, ambient > 0)) userToast?.(m); };
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch {}
   const core = createCityCore(CITY_DATA, toXZ, saved, FOOD_DATA);
@@ -400,7 +408,7 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
   const pollChecks = { checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass };
-  const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, f)]));
+  const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, amb(f))]));
   // 아래 이름들은 감싼 것(safe)으로 가림
   if (G?.st?.pos) { const iv = setInterval(() => { safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
@@ -425,6 +433,8 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
     if (on && el.offsetHeight) r?.style?.setProperty('--cb-toast', `${Math.round(el.offsetTop + el.offsetHeight + 10)}px`);
   };
   function show(html) {
+    // 알림 끔이면 저절로 뜨는 도시 배너도 숨김(도장은 그대로 찍힘)
+    if (toastLevel === 'off' && ambient) return;
     el.innerHTML = html; el.classList.add('on'); stack(true); clearTimeout(hideT);
     hideT = setTimeout(() => { el.classList.remove('on'); stack(false); }, 5200);
   }
@@ -617,7 +627,9 @@ body.mb-touch #city-quiz .qz-h{display:none}`;
   }
   function queueQuiz(c) {
     if (quiz || !qlog.due(c.id) || !qz.kinds(c).length) return;
-    setTimeout(() => { if (!quiz && qlog.due(c.id) && core.current?.id === c.id) openQuiz(c); }, 5600);
+    // 알림을 줄였으면 묻지 않음(물은 것으로 치지 않아 나중에 다시 물을 수 있음)
+    if (toastLevel !== 'all') return;
+    setTimeout(() => { if (toastLevel === 'all' && !quiz && qlog.due(c.id) && core.current?.id === c.id) openQuiz(c); }, 5600);
   }
   // 퀘스트 창 '전국 도시' 탭: 퀴즈 기록 카드, 꺼 두었으면 '다시 켜기'
   function quizCard() {
@@ -930,6 +942,7 @@ body.photo-mode #view-hint{display:none}`;
     return { city: city.name, cars, tod: G?.env?.tod, weather, month: kstMonth(now), market: mk?.name || null, fest: fs?.name || null, night: nm?.name || null };
   }
   function showRadio(r) {
+    if (toastLevel !== 'all') return;
     radioLast = r;
     radio.innerHTML = `<b>${esc(r.title)}</b>` + r.lines.map(l => `<div>${l.icon} <span>${esc(l.text)}</span></div>`).join('');
     radio.classList.add('on'); clearTimeout(radioT); radioT = setTimeout(() => radio.classList.remove('on'), 8000);
@@ -1131,7 +1144,25 @@ body.photo-mode #view-hint{display:none}`;
       btns: [['📤 코드 복사', () => { exportCode(); }], ['📥 코드 붙여 넣기', () => { openImport(); }]],
     };
   }
-  const api = { tick, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  // 여정 알림 설정 카드: 모두 / 조용히(도장만) / 끔. 누르면 바로 저장하고 알려 줌(누른 대답이라 늘 보임)
+  const TOAST_NAME = { all: '🔔 모두', quiet: '🔕 조용히 (도장만)', off: '🚫 끔' };
+  // 제목은 정도마다 따로 쓴 글(겹친 틀은 영어 화면에서 로마자로 바뀜)
+  const TOAST_TITLE = { all: '🔔 여정 알림: 모두', quiet: '🔕 여정 알림: 조용히 (도장만)', off: '🚫 여정 알림: 끔' };
+  function setToastLevel(v) {
+    if (!writeToastLevel(v)) return false;
+    toastLevel = v;
+    if (v !== 'all') radio.classList.remove('on');
+    toast(v === 'all' ? '🔔 여정 알림: 모두 보여요' : v === 'quiet' ? '🔕 여정 알림: 도장과 보상만 보여요 (라디오, 퀴즈, 안내 숨김)' : '🚫 여정 알림: 끔 (도장과 보상은 그대로 받아요)');
+    return true;
+  }
+  function toastCard() {
+    return {
+      got: false, title: TOAST_TITLE[toastLevel],
+      desc: '모두: 다 보여요<br>조용히: 도장과 보상 알림만 (지역 라디오, 도시 퀴즈, 장날,야시장,명소 안내 숨김)<br>끔: 저절로 뜨는 여정 알림과 도시 배너 숨김. 도장과 보상은 그대로 받아요',
+      btns: TOAST_LEVELS.filter(v => v !== toastLevel).map(v => [TOAST_NAME[v], () => setToastLevel(v)]),
+    };
+  }
+  const api = { tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
