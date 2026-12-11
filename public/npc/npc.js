@@ -1,8 +1,6 @@
-import { SEOUL_DONGS } from '../districts.js';
-import * as THREE from '../three-ns.js';
-import { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } from 'three';
-import { assetUrl, segProj, mkEl, ldJ, svJ, n3, getSh } from '../streamer.js';
-import { loadGlbGeometries } from '../glb-lite.js';
+// 시민(NPC) 관리자. Vite 번들 밖 모듈(lazy-entry의 extMod('npc')로 처음 쓸 때 받는다). 번들 함수와 three.js는 globalThis.__koopLib로 받고, CSS는 번들에 남는다.
+const { THREE, SEOUL_DONGS, assetUrl, segProj, mkEl, ldJ, svJ, n3, getSh, loadGlbGeometries, wanted, lifeText, FleetSpecs, T3 } = globalThis.__koopLib;
+const { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } = T3;
 import {
   MemoryStream, NemotronBridge, selectHonorificRegister, hashString, HONORIFIC_REGISTERS,
   setNpcTemplates, fmtTpl, fmtClk, fmtA, computeSpawnWeight, evalHab, sidewalkFlowMultiplier,
@@ -10,9 +8,6 @@ import {
   getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt, getDistrictCrowdWeights, stepTrack,
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
-import { wanted, lifeText } from '../traffic/street-life.js';
-import { FleetSpecs } from '../fleet/specs.js';
-import './npc.css';
 
 const { hypot: hy, min, max, sin, cos, atan2, abs, round, floor, sqrt } = Math;
 // 병합 NPC 메시: 다른 아키타입 정점은 셰이더 첫머리에서 클립 밖 한 점으로 보내고 반환(면적 0 → 래스터 없음, 본 텍스처 조회 생략)

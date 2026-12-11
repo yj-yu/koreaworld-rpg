@@ -3,7 +3,10 @@ import { createFleetManager, setFleetSpecs, loadFleetPack } from './fleet/index.
 import { createRooftopProps } from './props/rooftop-props.js';
 import { createAllStreetProps } from './street-props-bundle.js';
 import { createSubwaySystem, loadSubwayMeta } from './subway.js';
-import { createNpcManager } from './npc/index.js';
+import './npc/npc.css';
+import { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } from 'three';
+import { wanted, lifeText } from './traffic/street-life.js';
+import { FleetSpecs } from './fleet/specs.js';
 import { createWeatherSystem } from './weather.js';
 import './mobile-touch.css';
 import { createAvatarManager, setAvatarUi, loadAvatarMeta } from './avatar/index.js';
@@ -14,13 +17,13 @@ import { createBusStops } from './props/bus-stops.js';
 import { createMountainDecks } from './props/mountain-decks.js';
 import * as THREE from './three-ns.js';
 import './community.css';
-import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo } from './streamer.js';
+import { fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, assetUrl, n3 } from './streamer.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as Dist from './districts.js';
 
 // 레이싱, 퀘스트는 번들 밖 모듈(public/racing, public/quests). 쓰는 번들 함수는 여기서 한 번 넘겨 준다.
-const extMod = n => (globalThis.__koopLib ||= { THREE, fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, loadGlbGeometries, mergeGeometries, Dist, pem: parseExternalMapInput }, import(/* @vite-ignore */ new URL(`${n}/${n}.js`, document.baseURI).href));
+const extMod = n => (globalThis.__koopLib ||= { THREE, fmt, segProj, getSh, mkEl, ldJ, svJ, makeGeo, colGeo, loadGlbGeometries, mergeGeometries, Dist, pem: parseExternalMapInput, SEOUL_DONGS: Dist.SEOUL_DONGS, assetUrl, n3, wanted, lifeText, FleetSpecs, T3: { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } }, import(/* @vite-ignore */ new URL(`${n}/${n}.js`, document.baseURI).href));
 export { createKoreaStreamer } from './korea-stream.js';
 
 const { min: Mn, max: Mx, abs: Ma, round: Mr, hypot: Mh, sin: Ms, cos: Mc, tan: Mtan, atan: Matan, PI } = Math;
@@ -99,7 +102,7 @@ export function createLazy(A) {
       await R.zones.ready; R.zones.update(st.pos); return R.zones;
     },
     npc: async () => {
-      R.npc = createNpcManager(scene, camera, detectSeoulDistrictStrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLow, toast);
+      R.npc = (await extMod('npc')).createNpcManager(scene, camera, detectSeoulDistrictStrict, manifest, heightAt, coverAt, streamer, coll, st, env, weather, isLow, toast);
       await R.npc.readyPromise; return R.npc;
     },
     search: () => (R.search = createSearchManager({ manifest, st, teleport: safeTeleport, onToast: toast, bridges, map, streamer })),

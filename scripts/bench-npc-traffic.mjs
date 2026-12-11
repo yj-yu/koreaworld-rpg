@@ -11,7 +11,7 @@ import { Scene } from '../src/three-ns.js';
 // Compare the four runtime modules against a Git ref with the same fixture and assets.
 const ref = process.argv.find(arg => arg.startsWith('--ref='))?.slice(6);
 const baseline = new Map();
-if (ref) for (const path of ['src/npc/core.js', 'src/npc/index.js', 'src/streamer.js', 'src/traffic/index.js']) {
+if (ref) for (const path of ['public/npc/core.js', 'public/npc/npc.js', 'src/streamer.js', 'src/traffic/index.js']) {
   const source = execFileSync('git', ['show', `${ref}:${path}`], {
     cwd: new URL('../', import.meta.url), encoding: 'utf8',
   });
@@ -27,7 +27,7 @@ registerHooks({
 });
 const { ChunkCollider, setStreamerShaders } = await import('../src/streamer.js');
 const { createTrafficManager, loadTrafficPack } = await import('../src/traffic/index.js');
-const { mulberry32, stepNeighborGreeting } = await import('../src/npc/core.js');
+const { mulberry32, stepNeighborGreeting } = await import('../public/npc/core.js');
 const element = () => ({
   style: {}, classList: { toggle() {} }, appendChild() {}, querySelector: element, remove() {},
 });
@@ -52,7 +52,7 @@ globalThis.fetch = async url => {
   catch (error) { if (error.code === 'ENOENT') return new Response(null, { status: 404 }); throw error; }
 };
 
-const { createNpcManager } = await import('../src/npc/index.js');
+const { createNpcManager } = await import('../public/npc/npc.js');
 const seed = 0x53454f55, rng = mulberry32(seed);
 const origin = { lat: 37.5665, lon: 126.978, kx: 88100, kz: 111000 };
 const player = { x: 250, y: 0, z: 250 };

@@ -54,7 +54,7 @@ import {
   stepNeighborGreeting,
   evaluateSidewalkHabitat,
   sidewalkFlowMultiplier,
-} from '../src/npc/core.js';
+} from '../public/npc/core.js';
 
 import {
   decodeTerrainOverview,
@@ -973,7 +973,7 @@ await test('11c. Quiet same-gu neighbor greeting micro-pause enforces distance, 
 // 12. World-Anchored 3D Sidewalk Network & Mountain / Non-Urban Veto
 // ---------------------------------------------------------------------------
 await test('12. Ecological sidewalk habitat strictly vetoes mountain roads/bridges, removes forced nearby bare-ground spawns, & scales downtown > residential > rain-park', () => {
-  const idxSrc = fs.readFileSync(path.join(ROOT, 'src/npc/index.js'), 'utf8');
+  const idxSrc = fs.readFileSync(path.join(ROOT, 'public/npc/npc.js'), 'utf8');
   assert.ok(idxSrc.includes('coll.sidewalkAt'), 'NPC placement must query ChunkCollider.sidewalkAt');
   assert.ok(!/sw:\s*0\b/.test(idxSrc), 'Bare-ground sw:0 fallback circle spawn must not exist');
   assert.ok(!idxSrc.includes('> 68)'), 'Forced player-ring anchor overwrite (> 68m) must not exist');
