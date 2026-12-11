@@ -27,16 +27,17 @@ def material(name, color):
 def stone_profile(name, rings, stone):
     """Loft square sections with optional corner rise in each section."""
     corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    steps = 8 if any(rise for _, _, rise in rings) else 1
     vertices = []
     for height, width, rise in rings:
         for index, start in enumerate(corners):
             end = corners[(index + 1) % 4]
-            for step in range(8):
-                t = step / 8
+            for step in range(steps):
+                t = step / steps
                 x, y = (a + (b - a) * t for a, b in zip(start, end))
                 vertices.append((x * width / 2, y * width / 2,
                                  height + rise * (2 * t - 1) ** 4))
-    stride = 32
+    stride = 4 * steps
     last = (len(rings) - 1) * stride
     faces = [tuple(reversed(range(stride))), tuple(range(last, last + stride))]
     for lower in range(0, last, stride):
@@ -50,6 +51,64 @@ def stone_profile(name, rings, stone):
     bpy.context.collection.objects.link(obj)
     mesh.materials.append(stone)
     return obj
+
+
+def incise_first_story(body):
+    # Proportions from the four 2016 elevations. Fit them to the existing
+    # first-story stone. Width and depth of the weathered cuts are estimates.
+    for side, half_width in enumerate((0.20, 0.17, 0.18, 0.19)):
+        angle = side * math.pi / 2
+        vertices = []
+        for inset, depth in ((0, -0.05), (0, 0.016), (0.019, 0.016), (0.019, -0.05)):
+            for x, z in ((-half_width + inset, 2.28 + inset),
+                         (half_width - inset, 2.28 + inset),
+                         (half_width - inset, 3.01 - inset),
+                         (-half_width + inset, 3.01 - inset)):
+                y = depth - first_story_face(z)
+                vertices.append((x * math.cos(angle) - y * math.sin(angle),
+                                 x * math.sin(angle) + y * math.cos(angle), z))
+        faces = []
+        for ring in range(4):
+            for edge in range(4):
+                next_ring, next_edge = (ring + 1) % 4, (edge + 1) % 4
+                faces.append((ring * 4 + edge, next_ring * 4 + edge,
+                              next_ring * 4 + next_edge, ring * 4 + next_edge))
+        mesh = bpy.data.meshes.new("Door groove cutter")
+        mesh.from_pydata(vertices, [], faces)
+        mesh.update()
+        cutter = bpy.data.objects.new(mesh.name, mesh)
+        bpy.context.collection.objects.link(cutter)
+        cut(body, cutter)
+
+        # The elevations show small clusters near the upper middle. The
+        # surviving sockets have irregular edges and incomplete depth evidence.
+        sockets = [(-0.047, 2.86), (0.043, 2.86), (-0.008, 2.74)]
+        if side in (1, 3):
+            sockets.append((0.066, 2.75))
+        for x, z in sockets:
+            y = 0.008 - first_story_face(z)
+            bpy.ops.mesh.primitive_cube_add(size=1, location=(
+                x * math.cos(angle) - y * math.sin(angle),
+                x * math.sin(angle) + y * math.cos(angle), z))
+            cutter = bpy.context.object
+            cutter.rotation_euler.z = angle
+            cutter.scale = (0.025, 0.076, 0.033)
+            cut(body, cutter)
+
+
+def first_story_face(z):
+    # Half-width of the tapered story at height z.
+    return 0.60 - 0.024 * (z - 2.24) / (3.205 - 2.24)
+
+
+def cut(body, cutter):
+    modifier = body.modifiers.new("Carve stone", "BOOLEAN")
+    modifier.operation = "DIFFERENCE"
+    modifier.solver = "EXACT"
+    modifier.object = cutter
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.modifier_apply(modifier=modifier.name)
+    bpy.data.objects.remove(cutter, do_unlink=True)
 
 
 def relief(name, side, face, across, height, size, stone):
@@ -110,8 +169,10 @@ def build():
         (5.62, 5.94, 0.59, 1.38, 0.23),
     ]
     for tier, (base, eave, body, width, depth) in enumerate(courses, 1):
-        stone_profile(f"Story {tier} body", [(base - 0.01, body, 0),
-                                             (eave + 0.015, body * 0.96, 0)], granite)
+        story = stone_profile(f"Story {tier} body", [(base - 0.01, body, 0),
+                                                     (eave + 0.015, body * 0.96, 0)], granite)
+        if tier == 1:
+            incise_first_story(story)
         stone_profile(f"Story {tier} roof stone", [
             (eave, body + 0.12, 0),
             (eave + 0.04, body + 0.12, 0),
@@ -165,8 +226,8 @@ def render():
     scene.camera = camera
     camera.data.lens = 53
     for label, location, target, resolution in (
-        ("approach", (4.6, -16.8, 2.45), (0, 0, 4.2), (680, 900)),
-        ("eaves-and-base", (4.1, -8.1, 2.12), (0, 0, 1.97), (850, 700)),
+        ("revision-approach", (4.6, -16.8, 2.45), (0, 0, 4.2), (680, 900)),
+        ("revision-door-oblique", (2.4, -4.3, 1.75), (0, -0.1, 2.72), (1000, 700)),
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
