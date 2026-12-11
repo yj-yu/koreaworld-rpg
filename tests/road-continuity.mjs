@@ -575,3 +575,10 @@ console.log('[PASS] road-continuity: 0 chopped riverside, 0 drowned roads, 0 und
   execFileSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '../scripts/fix-bridge-dangling-cont.mjs'), '--check'], { stdio: 'inherit' });
   console.log('[PASS] road-continuity: 0 dangling elevated ends flagged as continuing');
 }
+
+// 11. 지상 차도에서 15m 안에 상판 높이까지 솟는 짧은 고가 토막이 남으면 경사 70% 넘는 판이 하늘로 솟는다 (천호대로 정릉천 다리, 2026-12-11)
+{
+  const { execFileSync } = await import('node:child_process');
+  execFileSync(process.execPath, [path.join(path.dirname(fileURLToPath(import.meta.url)), '../scripts/fix-bridge-short-stubs.mjs'), '--check'], { stdio: 'inherit' });
+  console.log('[PASS] road-continuity: 0 short elevated stubs climbing from a ground road');
+}
