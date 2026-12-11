@@ -1,0 +1,13 @@
+{
+  "id": "goesan-boansa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Boansa Temple, Goesan (괴산 보안사 삼층석탑)",
+  "files": ["models/heroes/goesan-boansa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.655358176171, 36.7573010300007],
+  "notes": "Original Blender stonework for Treasure 1299 at the former Boansa site in Hyogeun-ri. The Korea Heritage Service designation map supplies the provisional WGS84 pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123312990000). Goesan County reports a 3.25 m total height (https://www.goesan.go.kr/tour/selectTourInfo.do?clgn=&key=887&tourNo=585). The Academy describes the 1.54 m east-west by 1.86 m north-south foundation, 0.60 by 0.61 m first-body plan, three roofs with 3/2/2 soffit courses, and surviving crown base (https://encykorea.aks.ac.kr/Article/E0005396). The Academy's 0.11 m square recess was used over the county's 0.12 by 0.09 m listing. Its inner opening uses the Academy's 0.07 m width and 0.10 m height. Recess depths, 1.07/0.90/0.76 m eave spans, component heights, and wear are modeled estimates. South and southwest reference photos and a close-up guided the silhouette and recess. Reimported Blender renders and ray checks verified the three narrowing eaves, soffit counts and two-stage recess. Focused validation passed at 532632 bytes, 6112 triangles, one draw call and zero textures. The asset uses meters, +Y up and a centered Y=0 base. Local +Z faces the niche described as south. Footing center, grade, exact azimuth and survey measurement datums remain unverified. The asset is unplaced. See audit/regional-landmarks/goesan-boansa-pagoda.md."
+}
