@@ -276,7 +276,7 @@ export function* planSignsGen(shops, ctx) {
   const pip = ctx?.pip;
   if (!gBlds?.length || !pip) return [];
 
-  const maxN = ctx.maxSigns || MAX_N, H = ctx.heightAt, grid = new Map(), fGrid = new Map(), shopByB = new Map(), fByB = new Map();
+  const maxN = ctx.maxSigns || MAX_N, H = ctx.heightAt, grid = new Map(), fGrid = new Map(), shopByB = new Map();
   const real = (shops || []).map(s => [s[0], s[1], s[2] || 0, s[3] ?? 5, s[4]]).filter(s => s[4]);
   const putG = (m, k, v) => { let a = m.get(k); if (!a) m.set(k, a = []); a.push(v); };
   for (const b of gBlds) for (let gx = b.x0 >> 5, gx1 = b.x1 >> 5; gx <= gx1; gx++) for (let gz = b.z0 >> 5, gz1 = b.z1 >> 5; gz <= gz1; gz++) putG(grid, gx * 65536 + gz, b);
@@ -294,7 +294,6 @@ export function* planSignsGen(shops, ctx) {
       // 32m 칸 색인: 외벽 선분 상자를 16m 넓혀 겹치는 칸마다 넣어, 상가는 자기 칸 하나만 봄
       if (real.length) for (let gx = (Mmin(ax, bx) - 16) >> 5, gx1 = (Mmax(ax, bx) + 16) >> 5; gx <= gx1; gx++) for (let gz = (Mmin(az, bz) - 16) >> 5, gz1 = (Mmax(az, bz) + 16) >> 5; gz <= gz1; gz++) putG(fGrid, gx * 65536 + gz, f);
       if (isShop) putG(shopByB, own, f);
-      if (own.top - y0 >= 30) putG(fByB, own, f);
     }
   };
 
@@ -357,7 +356,7 @@ export function* planSignsGen(shops, ctx) {
     }
   };
 
-  const placed = [], scoredC = new Map(), topC = [];
+  const placed = [], scoredC = new Map(), plq = [];
 
   // 3) 실제 상가 우선 스냅 (16m 내 외벽 없으면 폐기 → 공중부양 0%, 1~3층 입체 스택 지원)
   for (let i = 0; i < real.length && placed.length < maxN; i++) {
@@ -377,17 +376,35 @@ export function* planSignsGen(shops, ctx) {
     if (!scored.length) continue;
     if (fresh) scored.sort((a, b) => a[0] - b[0]);
     // 업종 6 = 건물 이름판(Overture 건물 이름): 벽 간판 없이 꼭대기 간판 후보로만
-    if (cat === 6) { topC.push([(scored.find(e => !e[1][12]) || scored[0])[1], 0, 0, 0, 0, 0, 6, 5, name]); continue; }
+    // 업종 6 = 건물 이름(Overture): 꼭대기가 아니라 1층 출입구 위 작은 금속 명판으로(벽 간판 다음에 배치)
+    if (cat === 6) { plq.push([scored, name]); continue; }
     const hwR = clamp(name.length * .2 + .55, 1.1, 2.4);
     let sl = 0;
     for (let k = 0; k < Mmin(6, scored.length) && !sl; k++) sl = tryPlace(scored[k][1], scored[k][2], hwR, .76, 1, .3) || (k < 2 && scored[k][1][12] && tryPlace(scored[k][1], scored[k][2], hwR, .72, 2, .3));
     if (sl ||= tryPlace(scored[0][1], scored[0][2], hwR, .72, 2, .3) || tryPlace(scored[0][1], scored[0][2], hwR, .70, 3, .3)) placed.push([...sl, cat, name, 1]);
   }
 
+  // 3.5) 건물 명판(fl 7): 1층 출입구 위 높이(바닥 +2.3m)에 작게. 상가 없는 벽 우선, 같은 벽 1층 간판과 겹치지 않게
+  const extra = [];
+  for (const [sc, name] of plq) {
+    const n = [...name].length, h = .5, hw = clamp(n * .2 + .25, .7, 2.2), own = sc[0][1][11];
+    const cands = sc.filter(e => e[1][11] === own).sort((a, b) => !!a[1][12] - !!b[1][12]).slice(0, 4);
+    let done = 0;
+    for (const [, f, tC] of cands) {
+      const L = f[10], yB = f[2] + 2.3, yT = yB + h, occ = f[13] || (f[13] = []);
+      if (done || L < hw * 2 + .8 || f[5] < yT + 1) continue;
+      for (const t of [clamp(tC, hw + .4, L - hw - .4), L * .5, hw + .5, L - hw - .5]) {
+        if (occ.some(([a, b]) => t - hw < b + .35 && t + hw > a - .35)) continue;
+        if ([-hw, 0, hw].some(e => { const x = f[0] + f[8] * (t + e), z = f[1] + f[9] * (t + e); return !pip(x - f[6] * .18, z - f[7] * .18, own.pts) || hitB(x + f[6] * .25, z + f[7] * .25, own, yB); })) continue;
+        occ.push([t - hw, t + hw]); extra.push([f, t, hw, h, yB, yT, 7, 5, name, 1]); done = 1; break;
+      }
+    }
+  }
+
   // 4) 돌출 세로 간판(fl 5): 실제 서울 골목처럼 가게 옆 2층 높이 외벽에 직각으로 매단 세로 판. 상호가 실제 상가 자료일 때만
   // 돌출,꼭대기 간판은 벽 간판 상한(maxN) 밖 별도 몫(maxN의 1/4): 상가가 많은 청크에서도 실제 서울처럼 세로 간판이 남게
-  const extra = [], vMax = Mmin((placed.length * .4) | 0, (maxN * .22) | 0);
-  for (let i = 0; i < placed.length && extra.length < vMax; i++) {
+  const vMax = Mmin((placed.length * .4) | 0, (maxN * .22) | 0);
+  for (let i = 0, e0 = extra.length; i < placed.length && extra.length - e0 < vMax; i++) {
     const [f, t, hw, , , yT, fl, cat, name] = placed[i], n = [...name].length;
     if (n < 2 || n > 7 || /[A-Za-z0-9]{3}| /.test(name) || (hashStr(name) & 3) === 3) continue;
     const L = f[10], vh = n * .44 + .3, y0 = (fl >= 2 ? yT : f[3]) + .45, y1 = y0 + vh, vs = f[16] || (f[16] = []), vc = f[17] || (f[17] = []);
@@ -411,22 +428,17 @@ export function* planSignsGen(shops, ctx) {
     }
   }
 
-  // 5) 고층 외벽 꼭대기 간판(fl 6): 6층 이상 건물에 실제로 입주한 병원,호텔,은행,빌딩명 등 대형 상호만, 건물당 1개
+  // 5) 고층 외벽 꼭대기 간판(fl 6): 6층 이상 건물에 실제로 입주한 병원,호텔,은행,백화점 등 입주 상호만 (건물명은 1층 명판), 건물당 1개
   const topB = new Set();
-  const tops = topC.concat(placed);
-  for (let i = 0; i < tops.length && extra.length < (maxN * .25) | 0; i++) {
-    const [f0, , , , , , isB, cat, name] = tops[i], n = [...name].length;
-    if (topB.has(f0[11]) || n < 2 || n > 10 || f0[5] - f0[2] < 17 || !TOP_RE.test(name)) continue;
-    // 실제 건물명(업종 6)이 붙은 30m 이상 고층은 반대편 외벽에도 같은 이름판(실제 서울 빌딩처럼 두 면)
-    const alt = isB === 6 && f0[5] - f0[2] >= 30 ? (fByB.get(f0[11]) || []).filter(g => g !== f0 && g[6] * f0[6] + g[7] * f0[7] < -.5).sort((a, b) => b[10] - a[10])[0] : null;
-    for (const f of alt ? [f0, alt] : [f0]) {
-      const L = f[10], h = clamp((f[5] - f[2]) * .06, 1.2, 3.2), hw = Mmin(n * h * .42 + .5, L * .45, L * .5 - .35), yT = f[5] - .5;
-      if (hw < 1.6) continue;
-      const x = f[0] + f[8] * L * .5, z = f[1] + f[9] * L * .5;
-      if (extra.some(e => e[6] === 6 && e[0][11] !== f[11] && Math.hypot(e[0][0] + e[0][8] * e[1] - x, e[0][1] + e[0][9] * e[1] - z) < e[2] + hw + 4)) continue;
-      if ([-hw, 0, hw].some(e => !pip(x + f[8] * e - f[6] * .18, z + f[9] * e - f[7] * .18, f[11].pts) || hitB(x + f[8] * e + f[6] * .25, z + f[9] * e + f[7] * .25, f[11], yT - h))) continue;
-      topB.add(f[11]); extra.push([f, L * .5, hw, h, yT - h, yT, 6, cat, name, 1]);
-    }
+  for (let i = 0, e0 = extra.length; i < placed.length && extra.length - e0 < (maxN * .25) | 0; i++) {
+    const [f, , , , , , , cat, name] = placed[i], n = [...name].length;
+    if (topB.has(f[11]) || n < 2 || n > 10 || f[5] - f[2] < 17 || !TOP_RE.test(name)) continue;
+    const L = f[10], h = clamp((f[5] - f[2]) * .06, 1.2, 3.2), hw = Mmin(n * h * .42 + .5, L * .45, L * .5 - .35), yT = f[5] - .5;
+    if (hw < 1.6) continue;
+    const x = f[0] + f[8] * L * .5, z = f[1] + f[9] * L * .5;
+    if (extra.some(e => e[6] === 6 && Math.hypot(e[0][0] + e[0][8] * e[1] - x, e[0][1] + e[0][9] * e[1] - z) < e[2] + hw + 4)) continue;
+    if ([-hw, 0, hw].some(e => !pip(x + f[8] * e - f[6] * .18, z + f[9] * e - f[7] * .18, f[11].pts) || hitB(x + f[8] * e + f[6] * .25, z + f[9] * e + f[7] * .25, f[11], yT - h))) continue;
+    topB.add(f[11]); extra.push([f, L * .5, hw, h, yT - h, yT, 6, cat, name, 1]);
   }
 
   return extra.length ? placed.concat(extra) : placed;
@@ -472,13 +484,15 @@ export const setSignBrands = o => { BRAND_STYLE = o || {}; };
 const WIN_C = ['#fbf8f2', '#ffd43b', '#ff6b6b', '#fbf8f2', '#74c0fc', '#fbf8f2'];
 const NEON = /(노래|코인|PC|피씨|호프|포차|주점|모텔|클럽|펍|게임|당구|비어|맥주|BAR|Bar)/;
 const V_BG = ['#c92a2a', '#1c5fb8', '#f2efe6', '#e8590c', '#2b8a3e', '#5f3dc4', '#c2255c', '#f2efe6'];
-const TOP_RE = /(병원|호텔|빌딩|타워|프라자|플라자|웨딩홀|백화점|증권|컨벤션|교회)$|^.{2,4}은행$/;
+const TOP_RE = /(병원|호텔|웨딩홀|백화점|증권|컨벤션)$|^.{2,4}은행$/;
 
 function signStyle(it) {
   const [f, , hw, , yB, yT, fl, cat, name] = it;
   const br = BRAND_STYLE[name];
   // 2,3층 유리창 글자(시트지 커팅 글씨): 학원,병원,카페,미용실 등 위층 가게 상당수가 판 없이 창에 글자만 붙임
   if ((fl === 2 || fl === 3) && cat !== 1 && cat !== 5 && !br && (hashStr(name) % 5) < 3) return { style: 'win', bg: '#000000', face: WIN_C[hashStr(name) % WIN_C.length], lt: false, accent: WIN_C[(hashStr(name) >> 3) % WIN_C.length], aspect: 1 };
+  // 건물 명판: 짙은 석재,금속 판에 황동 글자, 밤에도 거의 안 빛남
+  if (fl === 7) return { style: 'halo', bg: '#45484d', face: '#ead7a0', lt: false, accent: '#45484d', aspect: 1 };
   if (fl === 6) return { style: 'bar', bg: '#202630', face: br ? (parseInt(br[0].slice(1, 3), 16) > 200 ? br[1] : br[0]) : '#f8f6f0', lt: false, accent: '#d4a359', aspect: 1 };
   if (br) { const lt = parseInt(br[0].slice(1, 3), 16) > 200; return { style: 'panel', bg: br[0], face: br[1], lt, accent: br[1], aspect: (hw * 2) / Mmax(.3, yT - yB) }; }
   const h = hashStr(name), sm = h % 12, cleanWall = !f[12] || fl >= 2;
