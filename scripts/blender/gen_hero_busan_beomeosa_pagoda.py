@@ -67,7 +67,7 @@ def stacked_rings(name, rings):
     return mesh_object(name, [vertex for ring in rings for vertex in ring], faces)
 
 
-def square_stone(name, profile):
+def square_stone(name, profile, north_south_joint=False):
     """Each ring gives elevation, half-width and optional corner rise."""
     rings = []
     for z, half, rise in profile:
@@ -76,6 +76,15 @@ def square_stone(name, profile):
             for step in range(12):
                 t = -1 + step / 6
                 x, y = [(t, -1), (1, t), (-t, 1), (-1, -t)][corner]
+                if north_south_joint and corner in (0, 2) and step == 6:
+                    # Shallow V-shaped joint visible in the two survey elevations.
+                    direction = -y
+                    ring.extend([
+                        (-0.003 * direction, half * y, z),
+                        (0, (half - 0.005) * y, z),
+                        (0.003 * direction, half * y, z),
+                    ])
+                    continue
                 ring.append((half * x, half * y, z + rise * t ** 4))
         rings.append(ring)
     return stacked_rings(name, rings)
@@ -180,7 +189,8 @@ def main():
         carve_panel(upper, 0.732, 0, 1.20, 0.478, 1.145, 0.018, side, petals=7)
     square_stone("upper-cap", [(1.185, 0.754, 0), (1.266, 0.765, 0),
                               (1.266, 0.819, 0), (1.360, 0.819, 0),
-                              (1.382, 0.426, 0), (1.430, 0.426, 0)])
+                              (1.382, 0.426, 0), (1.430, 0.426, 0)],
+                 north_south_joint=True)
 
     # Body sizes and roof profiles from NRICH 2018, pp. 97-99.
     # Each course is (height, outward step to the next course), bottom first.
