@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+// 전국 국정 시뮬레이션 굽기: 광역(시도)과 기초(시군구) 단위 공공 서비스 용량, 수요, 중앙정부 예산, 정책 실험.
+//   node research/seoulsim/governance-korea.mjs
+// 입력: data/gov/korea-sigungu-2025.json (시군구 인구, 면적, 좌표), data/gov/overture-korea-services.json (전국 공공시설 좌표)
+// 출력: public/data/gov/korea-gov.json (게임 대시보드 전국 탭), docs/research/GOVERNANCE-KOREA.md
+// 공식: public/gov/gov-nation.js (게임과 공유). 결정적이다.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { NSERVICES, NSECTORS, NDEFAULT, NDEFAULT_SHARE, evaluateNation, compareNation, NCOMPLAINT } from '../../public/gov/gov-nation.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const read = p => JSON.parse(fs.readFileSync(path.join(ROOT, p), 'utf8'));
+const SG = read('data/gov/korea-sigungu-2025.json'), FAC = read('data/gov/overture-korea-services.json');
+const SHORT = { 서울특별시: '서울', 부산광역시: '부산', 대구광역시: '대구', 인천광역시: '인천', 대전광역시: '대전', 울산광역시: '울산', 세종특별자치시: '세종', 경기도: '경기', 강원특별자치도: '강원', 충청북도: '충북', 충청남도: '충남', 전북특별자치도: '전북', 전남광주통합특별시: '전남광주', 경상북도: '경북', 경상남도: '경남', 제주특별자치도: '제주' };
+
+// 1. 단위: 인구가 있는 시군구 (중복 행 제거). 인구 자료가 없는 신설 구는 따로 적는다
+const seen = new Set(), units = [], noPop = [];
+for (const [name, sido, type, area, pop, emd, ll, qid] of SG.rows) {
+  const key = sido + name; if (seen.has(key)) continue; seen.add(key);
+  if (!pop || !area) { noPop.push(`${SHORT[sido] || sido} ${name}`); continue; }
+  units.push({ name, sido, short: SHORT[sido] || sido, type, area, pop, emd, lat: ll[0], lon: ll[1] });
+}
+// 2. 시설을 가장 가까운 기준점의 시군구에 배정 (경계 자료가 없어 근사, 40 km 넘으면 버림).
+// 기준점: 시군구 중심점(Wikidata) + 게임 지도(korea-atlas.json regions)의 같은 시군구 지점들(예: 용인시 수지구, 화성시 동탄).
+// 지도에 시군구 이름이 그대로 있으면 그 좌표를 중심점으로 쓴다 (Wikidata 좌표가 어긋난 곳 보정, 예: 아산시).
+const ATLAS = { 경기: '경기도', 인천: '인천광역시', 강원: '강원특별자치도', 대전: '대전광역시', 세종: '세종특별자치시', 충남: '충청남도', 충북: '충청북도', 광주: '전남광주통합특별시', 전북: '전북특별자치도', 전남: '전남광주통합특별시', 대구: '대구광역시', 경북: '경상북도', 울산: '울산광역시', 부산: '부산광역시', 경남: '경상남도', 제주: '제주특별자치도' };
+const anchors = units.map(u => [u.lat, u.lon, u]);
+for (const [sd, sg, la, lo] of read('public/data/korea-atlas.json').regions) {
+  const u = units.find(x => x.sido === ATLAS[sd] && x.name === sg.split(' ')[0]); if (!u) continue;
+  if (sg === u.name && Math.hypot(u.lat - la, (u.lon - lo) * 0.8) * 111 > 20) { u.lat = la; u.lon = lo; anchors.find(a => a[2] === u)[0] = la; anchors.find(a => a[2] === u)[1] = lo; }
+  anchors.push([la, lo, u]);
+}
+const kinds = ['police_hq', 'police', 'fire', 'hospital', 'health_center', 'school', 'dong_office', 'gu_office', 'library'];
+for (const u of units) u.fac = Object.fromEntries(kinds.map(k => [k, 0]));
+let dropped = 0;
+for (const [k, lat, lon] of FAC.rows) {
+  let best = null, bd = Infinity; const cl = Math.cos(lat * Math.PI / 180);
+  for (const [la, lo, u] of anchors) { const d = (la - lat) ** 2 + ((lo - lon) * cl) ** 2; if (d < bd) { bd = d; best = u; } }
+  if (Math.sqrt(bd) * 111 > 40) { dropped++; continue; }
+  best.fac[k]++;
+}
+// 용량 (NSERVICES 순서). 바닥값: 시군구마다 경찰서, 소방서(또는 안전센터), 보건소, 시군구청이 하나 이상 있다고 본다
+for (const u of units) {
+  const f = { ...u.fac, police_hq: Math.max(1, u.fac.police_hq), fire: Math.max(1, u.fac.fire, Math.round(u.pop / 80000)), health_center: Math.max(1, u.fac.health_center), gu_office: Math.max(1, u.fac.gu_office) };
+  u.cap = [f.police_hq * 4 + f.police, f.fire, f.hospital + 2 * f.health_center, f.school, f.dong_office + 3 * f.gu_office, f.library].map(v => +(v + 0.5).toFixed(1));
+}
+const K = {
+  schema: 'koop-gov-kr/1', estimated: true,
+  note: '전국 비교용 모형입니다. 인구, 면적, 시설 위치는 공개 자료이고 수요, 만족도, 예산 배분은 추정입니다. 실존 정치인, 정당과 무관한 가상 국정입니다.',
+  sources: [
+    '시군구 인구 면적: 위키백과 대한민국의 기초자치단체 목록 (행정안전부 주민등록 인구 2025-10-31, 2026-07-01 행정구역), 좌표 Wikidata',
+    `시설: Overture Maps places ${FAC.release} (경찰, 소방, 병원, 보건소, 학교, 주민센터 읍면사무소, 시군구청, 도서관 ${FAC.rows.length.toLocaleString('en')}곳)`,
+    '중앙정부 총지출: 2026년 예산 727.9조원 (2025-12-02 국회 통과 보도)',
+  ],
+  nation: { name: '대한민국', budget0: 727.9e12, budgetSrc: '2026년 정부 예산 727.9조원 (국회 통과, 2025-12-02 보도)', localShare0: 0.36, localSrc: '지방 이전 재원(지방교부세, 국고보조금 등) 비중 36%는 모형 가정' },
+  services: NSERVICES, sectors: NSECTORS, noPop,
+  units: units.map(u => ({ name: u.name, sido: u.sido, short: u.short, type: u.type, pop: u.pop, area: u.area, emd: u.emd, lat: u.lat, lon: u.lon, fac: u.fac, cap: u.cap })),
+};
+fs.mkdirSync(path.join(ROOT, 'public/data/gov'), { recursive: true });
+fs.writeFileSync(path.join(ROOT, 'public/data/gov/korea-gov.json'), JSON.stringify(K));
+
+// 3. 보고서 ---------------------------------------------------------------------------------------------------
+const base = evaluateNation(K, NDEFAULT);
+const EXP = [
+  ['국세 5% 인상 (늘어난 돈은 기존 비율로)', { tax: 0.05 }], ['국세 5% 인하', { tax: -0.05 }],
+  ['지방 이전 비중 +5%p', { local: 0.05 }], ['지방 이전 비중 -5%p', { local: -0.05 }],
+  ['균형발전 배분 최대 (1.0)', { balance: 1 }], ['균형발전 배분 없음 (0)', { balance: 0 }],
+  ['교통 SOC +3%p, 산업 R&D -3%p', { share: { soc: 0.07, industry: 0.09 } }],
+  ['의료 인프라 +3%p, 일반 지방행정 -3%p', { share: { health: 0.07, admin: 0.15 } }],
+];
+const sg = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+const expRows = EXP.map(([l, p]) => { const c = compareNation(K, p), o = [...c.sido].sort((a, b) => a.sat - b.sat); return `| ${l} | ${sg(c.sat)} | ${sg(c.approval * 100)}%p | ${(c.revenue / 1e12).toFixed(1)} | ${o.at(-1).name} ${sg(o.at(-1).sat)} | ${o[0].name} ${sg(o[0].sat)} |`; });
+const sidoRows = [...base.sido].sort((a, b) => b.pop - a.pop).map(s => `| ${s.name} | ${s.n} | ${s.pop.toLocaleString('en')} | ${s.sat} | ${(s.approval * 100).toFixed(0)}% |`);
+const ranked = base.units.map((x, i) => [x, K.units[i]]).sort((a, b) => b[0].sat - a[0].sat);
+const uRow = ([x, u]) => `| ${u.short} ${u.name} | ${u.pop.toLocaleString('en')} | ${u.area} | ${x.load.map(v => v.toFixed(2)).join(' | ')} | ${x.sat} | ${x.top ? NCOMPLAINT[x.top] : '없음'} |`;
+const head = `| 시군구 | 인구 | 면적 km2 | ${NSERVICES.map(s => s[1]).join(' | ')} | 만족도 | 주요 불만 |\n|---|---|---|${NSERVICES.map(() => '---|').join('')}---|---|`;
+const md = `# Nationwide governance simulation
+
+Generated by \`node research/seoulsim/governance-korea.mjs\`. The in-game dashboard (Shift+I, 전국 tab) reads
+\`public/data/gov/korea-gov.json\` and recomputes everything with \`public/gov/gov-nation.js\`.
+
+Fictional national administration for play and comparison; no real politician or party. Seoul districts also have
+the detailed model with simulated citizens ([GOVERNANCE.md](GOVERNANCE.md)); this nationwide model is coarser
+(registered population, area, facility counts) so that all ${K.units.length} local governments can be compared on one scale.
+
+## Inputs
+
+${K.sources.map(s => '- ' + s).join('\n')}
+- ${K.nation.localSrc}. Sector split of the national budget (${NSECTORS.map(([id, l]) => `${l} ${Math.round(NDEFAULT_SHARE[id] * 100)}%`).join(', ')}) is a game assumption.
+- Facilities are assigned to the si/gun/gu of the nearest anchor point (unit centre plus the game map's sub-places of the same unit; no boundary data in the game yet), ${dropped} points farther than 40 km dropped. Every unit is assumed to have at least one police station, public health centre and city or county office, and at least one fire or rescue centre per 80,000 residents (Overture misses many 119 centres).
+- Demand adds area for travel distance: each km2 counts as 300 people for fire and rescue, 120 for police and health care, 60 for schools. Units without population data (new districts after the July 2026 reorganisation): ${noPop.join(', ') || 'none'}.
+- The source lists ${new Set(units.map(u => u.sido)).size} provincial level governments as of 2026-07-01 (Gwangju and South Jeolla merged into 전남광주통합특별시).
+
+## Baseline
+
+Nation: satisfaction ${base.nation.sat}, approval ${(base.nation.approval * 100).toFixed(1)}%, population ${base.nation.pop.toLocaleString('en')}.
+
+| Province | Local governments | Population | Satisfaction | Approval |
+|---|---|---|---|---|
+${sidoRows.join('\n')}
+
+Highest satisfaction (load 1.00 = national average):
+
+${head}
+${ranked.slice(0, 10).map(uRow).join('\n')}
+
+Lowest satisfaction:
+
+${head}
+${ranked.slice(-10).reverse().map(uRow).join('\n')}
+
+## National policy experiments
+
+| Policy | Satisfaction | Approval | Revenue (trillion won) | Largest change | Smallest change |
+|---|---|---|---|---|---|
+${expRows.join('\n')}
+
+Reading: more transfers to local governments raise local service capacity everywhere but cut central programmes
+(welfare, SOC, defence, R&D); balance weighting moves capacity toward under served, mostly rural units, which gain
+while dense, well served cities lose a little; SOC spending helps large, sparsely populated counties most.
+`;
+fs.writeFileSync(path.join(ROOT, 'docs/research/GOVERNANCE-KOREA.md'), md);
+console.log(`units ${K.units.length}, no pop ${noPop.length}, facilities ${FAC.rows.length} (dropped ${dropped}), json ${(fs.statSync(path.join(ROOT, 'public/data/gov/korea-gov.json')).size / 1024).toFixed(1)} KB`);
+console.log('nation', base.nation, 'sido', base.sido.map(s => s.name + ' ' + s.sat).join(', '));
