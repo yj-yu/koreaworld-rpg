@@ -12,6 +12,7 @@ for a in myeongdong gangnam yeouido-park insadong itaewon hongdae garosugil seon
 done
 cd "$ROOT"
 python3 scripts/gwanghwamun/apply_streets_meta.py
+node scripts/gwanghwamun/street-trees-to-engine.mjs   # 각진 덩어리 나무를 지우고 엔진 가로수 자리(treePts)로 옮긴다
 node scripts/gwanghwamun/reclass-streets.mjs
 node scripts/audit-conflicts.mjs --fix
 node scripts/palaces/sync-arch-after-removal.mjs
