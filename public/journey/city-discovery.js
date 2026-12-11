@@ -32,6 +32,8 @@ export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 30
 const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
 
 export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
+  // window.__game.traffic is a getter that returns the traffic manager (main.js G); the lazy-module context passes traffic: () => R.traffic
+  const trafficNow = () => { const t = G?.traffic; return typeof t === "function" ? t() : t; };
   if (G?.cities) return G.cities; // main.js(서울 밖 첫 진입)와 퀘스트 탭이 같은 하나를 씀
   const D = document;
   let saved = null;
@@ -156,7 +158,7 @@ body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu
   // 지역 교통 패스(transit-pass.js): 광역시에서 버스를 타고(B 키 승차, traffic.riding) 300 m 넘게 가면 그 도시 칸 도장, 6곳 중 5곳이면 완성
   const pass = createTransitPass(core.saved);
   function checkPass(x, z, now = Date.now()) {
-    let rd = null; try { rd = G?.traffic?.()?.riding || null; } catch {}
+    let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
     const ev = pass.step(x, z, rd, core.cityAt(x, z)?.id || null, now), R = REWARD;
     if (!ev) return null;
     toast?.(`🚌 교통 패스 도장: ${CITY_NAME[ev.city] || ev.city} (${ev.got}/${PASS_GOAL}) +${R.pass[0]} XP`);
@@ -524,7 +526,7 @@ body.photo-mode #view-hint{display:none}`;
   const nearCity = (x, z) => CITY_XZ.reduce((b, c) => (Math.hypot(c.x - x, c.z - z) < Math.hypot(b.x - x, b.z - z) ? c : b));
   let vAt = null;
   function checkView(x, z, now = Date.now()) {
-    const st = G?.st, walk = !!st && st.mode === 'walk' && st.onGround !== false && !G?.traffic?.()?.riding;
+    const st = G?.st, walk = !!st && st.mode === 'walk' && st.onGround !== false && !trafficNow()?.riding;
     let ev;
     try { ev = view.step({ x, z, walk, camYaw: st?.camYaw }, G?.heightAt, now); } catch { ev = { at: null }; }
     const R = REWARD;
