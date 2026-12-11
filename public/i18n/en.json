@@ -2740,5 +2740,8 @@
 "🤝 {0} 씨와 조금 가까워졌어요 ({1}/3일)": "🤝 You got a little closer to {0} ({1}/3 days)",
 "🏠 {0} 씨에게 어려울 때 연락할 사람이 생겼어요. 단골 이웃이 됐어요": "🏠 {0} now has someone to call in hard times. You are a regular neighbor",
 "🧠 {0} 씨의 마음: {1} (삶의 만족 {2}/10, 마음 모형 추정)": "🧠 How {0} feels: {1} (life satisfaction {2}/10, mind model estimate)",
-"정을 나눴어요": "Shared warmth (jeong)"
+"정을 나눴어요": "Shared warmth (jeong)",
+"🤖 자동 생활": "🤖 Auto life",
+"🤖 자동 생활 끄기": "🤖 Stop auto life",
+"자동 생활": "Auto life"
 }
