@@ -236,11 +236,14 @@ percent of one core, 2.5 GB RAM) after a cache sizing fix (the path caches were 
 were rebuilt every round: 4.4 s to 1.15 s per round). The bottleneck there is the single engine thread doing the
 route work in Python. Clients cost bytes, not engine time: one relay process carries about 45 MB/s, which is about
 1000 to 1500 players with paths at a busy hour (2000 to 2500 without), so add a relay per about 1000 players with
-paths and keep each under 80 percent CPU. At 10M on the GPU the engine is fine without paths (ticks under 0.3 s),
-but with paths a push round takes about 9.4 s warm and 35 s cold for 80 game seconds of new trips, so it falls
-behind; use 10M without paths, or 1M with paths, and add engine shards by region when one engine watches more than
-about 300 busy tiles, until the route work (trip polylines, street legs, simplification) is compiled or moved to
-worker processes. The static demo tiles now carry every feature (5.45 MB for 24 hour packs).
+paths and keep each under 80 percent CPU. At 10M on the GPU the engine is fine without paths (ticks under 0.3 s).
+With paths the route work now runs in up to 8 worker processes (`run_server.py --paths --path-workers N`,
+`pathpool.py`; rows split by agent id, results merged in row order, tile bytes identical, tested for both path
+codecs): a warm push round at 10M went from about 9.4 s to 1.8 s of route work (cold 40 s to 8 s), noon keeps up
+(tick p99 1.1 to 1.7 s, latency p50 1.9 s instead of 20 s), the 8:00 peak is still about 1.3 to 2.3 times too slow
+(latency p50 4.4 s instead of 35 s; part of each round is engine thread work outside the route code), at about 11
+GB RAM in all. At 1M four workers bring latency p50 to 0.3 to 0.4 s. For the 10M morning peak with paths, add an
+engine shard by region. The static demo tiles now carry every feature (3.66 MB for 24 hour packs with the compact path block).
 
 ## References
 
