@@ -199,6 +199,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         // 지역 교통 패스: 광역시 버스 승차 도장
         // 도시 퀴즈 기록(꺼 두었으면 다시 켜기)
         // 정상 전망: 높은 곳에서 직접 둘러보기 도장
+        // 시티 투어 버스: 도시를 골라 출발하면 미니맵 고리와 다음 정류장 목적지
+        if (cd.tourCard) { const v = cd.tourCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         if (cd.viewCard) { const v = cd.viewCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.go ? [['🏔️ 다음 전망 지점으로', () => { toggle(false); v.go(); }]] : []); }
         if (cd.quizCard) { const v = cd.quizCard(); addCard(v.got, v.title, v.desc, v.btns); }
         if (cd.passCard) { const v = cd.passCard(); addCard(v.got, v.title, v.desc, []); }
