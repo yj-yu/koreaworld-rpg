@@ -19,10 +19,19 @@ const OUT = new URL(process.argv.find(a => a.startsWith('--out='))?.slice(6) || 
 // 차도와 건물에 걸리지 않은 출구만 쓴다. 검사 파일이 있으면 검사하지 않은 출구는 쓰지 않는다.
 const AUD = new URL('../audit/spawn-spots.tsv', import.meta.url), ok = new Map();
 if (fs.existsSync(AUD) && !process.argv.includes('--no-audit')) for (const l of fs.readFileSync(AUD, 'utf8').split('\n')) { const c = l.split('\t'); if (c.length > 6) ok.set(c[0] + ',' + c[1], c[6] === '1'); }
+// 철길 옆 출구 빼기: 스폰 자리(출구 앞 3.2 m)에서 4 m 안에 그려지는 지상 선로(public/rail, 상태 0, 2)가 있으면 쓰지 않는다
+//   (상암 디지털미디어시티 출구가 수색기지 선로 위에 시민을 떨어뜨렸음).
+const rail = [];
+const RD = new URL('../public/rail/', import.meta.url);
+if (fs.existsSync(RD)) for (const f of fs.readdirSync(RD)) for (const L of Object.values(JSON.parse(fs.readFileSync(new URL(f, RD))).t || {})) for (const [, a] of L) {
+  let x = 0, z = 0, s = 0;
+  for (let i = 0; i < a.length; i += 3) { x += a[i]; z += a[i + 1]; s += a[i + 2]; if ((s & 3) === 0 || (s & 3) === 2) rail.push([x / 10, z / 10]); }
+}
+const onRail = e => { const h = e[2] * Math.PI / 180, x = (e[1] - 126.978) * 88237.38064104556 + Math.sin(h) * 3.2, z = -(e[0] - 37.5665) * 110950 - Math.cos(h) * 3.2; return rail.some(p => Math.abs(p[0] - x) < 4 && Math.abs(p[1] - z) < 4 && Math.hypot(p[0] - x, p[1] - z) < 4); };
 const exits = [];
 for (const s of st) for (const e of s.exits || []) {
   const x = [+e[0].toFixed(6), +e[1].toFixed(6), +e[2].toFixed(1), s.name];
-  if (!ok.size || ok.get(x[0] + ',' + x[1])) exits.push(x);
+  if ((!ok.size || ok.get(x[0] + ',' + x[1])) && !onRail(x)) exits.push(x);
 }
 const dist = (a, b, c, d) => Math.hypot((b - d) * 88200, (a - c) * 111000);
 const near = (lat, lon) => { let bi = -1, bd = 1e9; exits.forEach((e, i) => { const d = dist(lat, lon, e[0], e[1]); if (d < bd) { bd = d; bi = i; } }); return [bi, Math.round(bd)]; };
