@@ -67,25 +67,29 @@ def stacked_rings(name, rings):
     return mesh_object(name, [vertex for ring in rings for vertex in ring], faces)
 
 
-def square_stone(name, profile, north_south_joint=False):
+def square_stone(name, profile, joints=(None, None, None, None)):
     """Each ring gives elevation, half-width and optional corner rise."""
     rings = []
     for z, half, rise in profile:
         ring = []
-        for corner in range(4):
-            for step in range(12):
-                t = -1 + step / 6
-                x, y = [(t, -1), (1, t), (-t, 1), (-1, -t)][corner]
-                if north_south_joint and corner in (0, 2) and step == 6:
-                    # Shallow V-shaped joint visible in the two survey elevations.
-                    direction = -y
-                    ring.extend([
-                        (-0.003 * direction, half * y, z),
-                        (0, (half - 0.005) * y, z),
-                        (0.003 * direction, half * y, z),
-                    ])
-                    continue
-                ring.append((half * x, half * y, z + rise * t ** 4))
+        for corner, joint in enumerate(joints):
+            if joint is None:
+                samples = [(half * (-1 + step / 6), 0) for step in range(12)]
+            else:
+                # Insert a shallow V groove at a fixed offset from face center.
+                # Keep the same ring topology through each course and slope.
+                left = joint - 0.003
+                right = joint + 0.003
+                samples = [
+                    *[(-half + (left + half) * step / 6, 0) for step in range(6)],
+                    (left, 0), (joint, 0.005),
+                    *[(right + (half - right) * step / 6, 0) for step in range(6)],
+                ]
+            for u, depth in samples:
+                t = u / half
+                face = half - depth
+                x, y = [(u, -face), (face, u), (-u, face), (-face, -u)][corner]
+                ring.append((x, y, z + rise * t ** 4))
         rings.append(ring)
     return stacked_rings(name, rings)
 
@@ -189,7 +193,8 @@ def main():
                         0.069, 0.213, 0.012, side, petals=6)
     square_stone("lower-cap", [(0.233, 1.144, 0), (0.250, 1.158, 0),
                               (0.369, 1.158, 0), (0.388, 0.770, 0),
-                              (0.388, 0.752, 0), (0.429, 0.752, 0)])
+                              (0.388, 0.752, 0), (0.429, 0.752, 0)],
+                 joints=(0.23, 0.03, -0.12, -0.15))
     # Raised corner strips frame the upper base in the survey's south
     # elevation (p. 116). The strip width and relief depth are estimates.
     upper_base_half = 0.732
@@ -202,7 +207,7 @@ def main():
     square_stone("upper-cap", [(1.185, 0.754, 0), (1.266, 0.765, 0),
                               (1.266, 0.819, 0), (1.360, 0.819, 0),
                               (1.382, 0.426, 0), (1.430, 0.426, 0)],
-                 north_south_joint=True)
+                 joints=(0, None, 0, None))
 
     # Body sizes and roof profiles from NRICH 2018, pp. 97-99.
     # Each course is (height, outward step to the next course), bottom first.
