@@ -80,4 +80,45 @@ for (const f of names) {
   if (!same(raw, out)) throw new Error('meshopt round trip mismatch: ' + f);
   fs.writeFileSync(p, out); n++; a += ga; b += gb;
 }
-console.log(`[meshopt-lite-glbs] ${n}개 GLB gzip 기준 ${(a / 1e6).toFixed(2)} MB -> ${(b / 1e6).toFixed(2)} MB`);
+// 차량 팩(FMB1, scripts/bake-fleet-models.mjs)도 같은 코덱으로 FMB2를 만든다. 풀기는 public/lib/fmb2.js
+const { unpack } = await import(new URL('../public/lib/fmb2.js', import.meta.url).href);
+function fmb2(b) {
+  const jl = b.readUInt32LE(4), J = JSON.parse(b.subarray(8, 8 + jl)), base = 8 + jl, out = [], mo = [];
+  for (const [v, n, fl, off] of J.geos) {
+    let o = base + off; const take = len => { const s = b.subarray(o, o + len); o += len; return s; };
+    const wide = (src, s0, s1) => { const r = Buffer.alloc(v * s1); for (let i = 0; i < v; i++) src.copy(r, i * s1, i * s0, i * s0 + s0); return r; };
+    const put = x => { out.push(Buffer.from(x)); return x.length; };
+    const L = [put(MeshoptEncoder.encodeGltfBuffer(wide(take(v * 6), 6, 8), v, 8, 'ATTRIBUTES')), 0, 0, 0, 0];
+    if (fl & 2) L[1] = put(MeshoptEncoder.encodeGltfBuffer(take(v * 4), v, 4, 'ATTRIBUTES'));
+    const ix = take(n * 2); L[2] = n % 3 ? -put(ix) : put(MeshoptEncoder.encodeGltfBuffer(ix, n, 2, 'TRIANGLES'));
+    L[3] = put(MeshoptEncoder.encodeGltfBuffer(wide(take(v * 3), 3, 4), v, 4, 'ATTRIBUTES'));
+    if (fl & 1) L[4] = put(MeshoptEncoder.encodeGltfBuffer(wide(take(v * 3), 3, 4), v, 4, 'ATTRIBUTES'));
+    mo.push(L);
+  }
+  let js = Buffer.from(JSON.stringify({ ...J, mo, sz: b.length - base })); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 0x20)]);
+  const h = Buffer.from('FMB2xxxx'); h.writeUInt32LE(js.length, 4);
+  return Buffer.concat([h, js, ...out]);
+}
+// 되풀기 비교: 몸통은 바이트가 같아야 하고, 인덱스는 삼각형 안 회전만 허용
+async function fmbSame(b, enc) {
+  const u = Buffer.from(await unpack(enc.buffer.slice(enc.byteOffset, enc.byteOffset + enc.length))), jl0 = b.readUInt32LE(4), jl = u.readUInt32LE(4);
+  if (u.subarray(0, 4).toString() !== 'FMB1') return false;
+  const J = JSON.parse(b.subarray(8, 8 + jl0)), A = b.subarray(8 + jl0), B = u.subarray(8 + jl);
+  if (A.length !== B.length) return false;
+  for (const [v, n, fl, off] of J.geos) {
+    const io = off + v * 6 + (fl & 2 ? v * 4 : 0), end = io + n * 2 + v * 3 + (fl & 1 ? v * 3 : 0);
+    if (Buffer.compare(A.subarray(off, io), B.subarray(off, io)) || Buffer.compare(A.subarray(io + n * 2, end), B.subarray(io + n * 2, end))) return false;
+    for (let t = 0; t < n; t += 3) { const w = [0, 1, 2].map(k => A.readUInt16LE(io + (t + k) * 2)), g = [0, 1, 2].map(k => B.readUInt16LE(io + (t + k) * 2)); if (![0, 1, 2].some(r => g[0] === w[r] && g[1] === w[(r + 1) % 3] && g[2] === w[(r + 2) % 3])) return false; }
+  }
+  return true;
+}
+for (const f of ['fleet-pack', 'traffic-pack']) {
+  const p = path.join(DIST, 'models', f + '.fmb');
+  if (!fs.existsSync(p)) continue;
+  const raw = fs.readFileSync(p); if (raw.subarray(0, 4).toString() !== 'FMB1') continue;
+  const out = fmb2(raw), ga = zlib.gzipSync(raw, { level: 9 }).length, gb = zlib.gzipSync(out, { level: 9 }).length;
+  if (gb > ga * .95) continue;
+  if (!(await fmbSame(raw, out))) throw new Error('fmb2 round trip mismatch: ' + f);
+  fs.writeFileSync(p, out); n++; a += ga; b += gb;
+}
+console.log(`[meshopt-lite-glbs] ${n}개 GLB, 차량 팩 gzip 기준 ${(a / 1e6).toFixed(2)} MB -> ${(b / 1e6).toFixed(2)} MB`);

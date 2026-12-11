@@ -54,7 +54,7 @@ function parsePack(ab) {
 
 let fleetPack = null, fleetP = null, trafficPack = null, trafficP = null;
 const cache = new Map(), parkedC = new Map(), thrustRigs = new WeakMap();
-const getAb = u => fetch(u).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); });
+const getAb = u => fetch(u).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(ab => (new DataView(ab).getUint32(0, true) === 0x32424d46 ? import(/* @vite-ignore */ new URL('lib/fmb2.js', document.baseURI).href).then(m => m.unpack(ab)) : ab));
 export const loadFleetPack = u => fleetPack ? Promise.resolve(fleetPack) : (fleetP ??= Promise.all([getAb(u), fetch('data/fleet-meta.json').then(r => (r.ok ? r.json() : null)).catch(() => null)]).then(([ab, m]) => { if (m) fleetMeta = m; return (fleetPack = parsePack(ab)); }));
 export const loadTrafficPack = u => trafficPack ? Promise.resolve(trafficPack) : (trafficP ??= getAb(u).then(ab => (trafficPack = parsePack(ab))));
 
