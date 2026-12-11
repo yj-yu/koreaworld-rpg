@@ -207,6 +207,8 @@ $('mb-search').onclick = () => openSearch(); $('mb-phone').onclick = () => $('ph
 
 const isCL = qP.get('touch') === '1' || qP.get('lowspec') === '1' || (qP.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
 if (qP.get('npc') === '1') void ensureNpc(); else if (!isCL && qP.get('npc') !== '0') setTimeout(() => void ensureNpc(), 1500);
+// [NSIM] 전국 NPC 서버 피드(docs/research/NATION-SIM-GPU.md), 기본 꺼짐: ?nationsim=<wss 주소 또는 1> 또는 localStorage 'nationsim'일 때만 번들 밖 public/nationsim/ 모듈을 받음(꺼져 있으면 요청, 연산 0)
+{ let ns = qP.get('nationsim'); try { ns ??= localStorage.getItem('nationsim'); } catch {} if (ns && ns !== '0') import(/* @vite-ignore */ new URL('nationsim/nationsim-feed.js', document.baseURI).href).then(m => { R.nationsim = m.start({ wsUrl: /^wss?:/.test(ns) ? ns : '', staticBase: new URL('nationsim', document.baseURI).href, getPlayerXZ: () => [P.x, P.z] }); }).catch(() => {}); }
 if (isCL) void ensureMobile();
 
 // G는 어디서나 비행. 역 승강장 보기는 역 안내(클릭, 터치)나 E 메뉴에서
