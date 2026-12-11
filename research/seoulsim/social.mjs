@@ -354,6 +354,20 @@ const commute = {
   rentR: measured.length > 3 ? r2(pearsonR(measured.map(g => rentGu[g].r), measured.map(g => mGu[g]))) : null, rentN: measured.length,
   sites: homeSites.map(({ c, ...s }) => s),
 };
+// validation against official statistics: Seoul Survey 2025 commute time by district, registered older people living alone 2025
+const svy = read('data/social/seoul-commute-survey-2025.json'), aloneOff = read('data/social/seoul-alone-elderly-2025.json');
+const gOf = n => W.guName.indexOf(n);
+const under30 = workers.reduce((s, i, k) => s + (tOld[k] < 30 ? 1 : 0), 0) / workers.length;
+commute.valid = {
+  src: svy.source, survey: svy.seoul, sim: { mean: commute.base.mean, under30: r3(under30), over60: commute.base.longShare },
+  rGu: r2(pearsonR(svy.rows.map(r => r[1]), svy.rows.map(r => mGu[gOf(r[0])]))),
+  rGuOver60: r2(pearsonR(svy.rows.map(r => r[3]), svy.rows.map(r => cmLongGu[gOf(r[0])] / Math.max(1, cmGuN[gOf(r[0])])))),
+};
+lonely.valid = {
+  src: aloneOff.source, official: aloneOff.total, sim: lonely.base.alone,
+  rGu: r2(pearsonR(aloneOff.rows.map(r => r[1]), aloneOff.rows.map(r => lonely.gu[gOf(r[0])].alone))),
+};
+log('valid commute', JSON.stringify(commute.valid.sim), 'survey', JSON.stringify(svy.seoul), 'r gu', commute.valid.rGu, 'r over60', commute.valid.rGuOver60, '| alone sim', lonely.base.alone, 'official', aloneOff.total, 'r gu', lonely.valid.rGu);
 log('commute mean', commute.base.mean, 'min, over 60 min', commute.base.long, 'rent vs commute r', commute.rentR, 'n', commute.rentN);
 
 // ===================================================================================================================
@@ -472,6 +486,7 @@ Finding: ${finding}
 ## 3. Isolation: older people living alone without ties
 
 - 65+ living alone: ${num(lonely.base.alone)}; with **no tie outside the household** in the simulated week: **${num(lonely.base.isolated)}** (${pct(lonely.base.isolated / lonely.base.alone)}); at most one tie: ${num(lonely.base.weak)}.
+- Validation: registered older people living alone in 2025 (Seoul statistics DT_201004_F030013): ${num(lonely.valid.official)}; synthetic population ${num(lonely.valid.sim)} (${pct(lonely.valid.sim / lonely.valid.official)} of it, the census based household synthesis misses part of the registered single elderly). By district r = ${lonely.valid.rGu}.
 - Of the isolated, beyond ${R} m of any senior hall or senior or welfare centre: ${num(lonely.base.unreached)}.
 - Most isolated by district: ${topGu(lonely.gu, 'iso')}.
 - New community programme hubs (greedy, participation ${pct(ASSUME.hubParticipation)} assumed): first 10 hubs bring about ${num(hubSites[9]?.cum || 0)} isolated people into a group.
@@ -495,6 +510,7 @@ Finding: ${finding}
 
 - Simulated Seoul residents who work in Seoul: ${num(commute.base.workers)}; mean one way trip **${commute.base.mean} min** (door to door model, see assumptions), over 60 min: ${num(commute.base.long)} (${pct(commute.base.longShare)}). For comparison, Statistics Korea reported 83.2 min for a round trip in the capital region in 2023 (Newsis 2023-12-20).
 - Longest by district: ${W.guName.map((n, g) => [n, commute.gu[g].min]).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([n, v]) => n + ' ' + v).join(', ')} min.
+- Validation (Seoul Survey 2025, commuters and students, one way): survey mean ${commute.valid.survey.mean} min, under 30 min ${pct(commute.valid.survey.under30)}, over 60 min ${pct(commute.valid.survey.over60)}; model (workers) ${commute.valid.sim.mean} min, ${pct(commute.valid.sim.under30)}, ${pct(commute.valid.sim.over60)}. District means r = ${commute.valid.rGu}, share over 60 min r = ${commute.valid.rGuOver60}.
 - Rent and commute: across the ${commute.rentN} districts with a measured one room rent, rent ratio vs mean commute r = ${commute.rentR} (cheaper rent, longer trips).
 - A complex of ${num(ASSUME.newHomes)} homes near jobs, filled by long commuters who work within ${ASSUME.nearJobM / 1000} km: best sites ${homeSites.slice(0, 3).map(s => `${s.dong} (${num(s.saveH)} hours a day saved)`).join(', ')}.
 
