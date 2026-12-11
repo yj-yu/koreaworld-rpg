@@ -43,7 +43,7 @@ def build():
         end = start + (len(rings) - 1) * size
         faces.append((tuple(range(end, end + size)), False))
 
-    def square(profile, tone, center=(0, 0), depth_ratio=1, segments=8):
+    def square(profile, tone, center=(0, 0), depth_ratio=1, segments=8, joint=None):
         rings = []
         for z, width, lift in profile:
             ring = []
@@ -55,7 +55,28 @@ def build():
                     y = center[1] + width * depth_ratio * (ay + (by - ay) * fraction) / 2
                     ring.append((x, y, z + lift * (2 * fraction - 1) ** 2))
             rings.append(ring)
-        solid(rings, tone)
+        if joint is None:
+            solid(rings, tone)
+            return
+
+        # Clip each course against the same joint plane. Closing the clipped
+        # perimeter gives each stone its own masonry face inside the joint.
+        for side in (-1, 1):
+            cut = joint + side * 0.006
+            stone = []
+            for ring in rings:
+                clipped = []
+                for start, end in zip(ring, ring[1:] + ring[:1]):
+                    start_inside = side * (start[0] - cut) >= 0
+                    end_inside = side * (end[0] - cut) >= 0
+                    if start_inside:
+                        clipped.append(start)
+                    if start_inside != end_inside:
+                        fraction = (cut - start[0]) / (end[0] - start[0])
+                        clipped.append((cut, start[1] + fraction * (end[1] - start[1]),
+                                        start[2] + fraction * (end[2] - start[2])))
+                stone.append(clipped)
+            solid(stone, tone + side * 0.012)
 
     def slab(bottom, top, width, tone, center=(0, 0), depth_ratio=1):
         bevel = min(0.026, (top - bottom) / 4)
@@ -133,7 +154,11 @@ def build():
                    (drip + 0.14 * scale, span * 0.87, 0.10 * scale),
                    (drip + 0.24 * scale, body + 0.12 * scale, 0),
                    (drip + 0.32 * scale, body + 0.09 * scale, 0))
-        square(profile, 0.42 - 0.008 * index)
+        if index == 0:
+            # The west eave joint sits left of center in the reference view.
+            square(profile, 0.42, segments=4, joint=-0.40)
+        else:
+            square(profile, 0.42 - 0.008 * index)
         bottom = profile[-1][0] - 0.012
 
     # The crown's square support reads as a sixth roof at a distance.
