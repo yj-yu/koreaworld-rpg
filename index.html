@@ -569,7 +569,7 @@
           ['전국 지도', 'M', 'KeyM', 1], ['장소 / URL 검색', '/', 'Slash', 1],
           ['퀘스트 / 도감', 'J', 'KeyJ', 1], ['아바타 복장', 'Shift+K', 'KeyK', 1, 1],
           ['슈트 변신 (비행)', 'K', 'KeyK'], ['AI 시민 대화', 'E', 'KeyE', 1],
-          ['지하철 노선도', 'U', 'KeyU', 1], ['스마트폰', 'I', 'KeyI', 1], ['오픈소스 참여', 'O', 'KeyO', 1],
+          ['지하철 노선도', 'U', 'KeyU', 1], ['스마트폰', 'I', 'KeyI', 1], ['시정 대시보드', 'Shift+I', 'KeyI', 1, 1], ['오픈소스 참여', 'O', 'KeyO', 1],
         ]],
         env: ['환경 / 그래픽', 'ATMOSPHERE', [
           ['시간대 / 야경', 'T', 'KeyT'], ['날씨 전환', 'N', 'KeyN'],
@@ -606,6 +606,10 @@
       document.addEventListener('click', e => { if (cur && !box.contains(e.target)) close(); });
       window.addEventListener('keydown', e => { if (cur && e.code === 'Escape') close(); });
     })();
+  </script>
+  <script>
+    // 시정 대시보드(public/gov, 번들 밖 지연 모듈): 게임 객체가 생긴 뒤 조금 늦게 불러온다
+    (function w(n) { if (window.__game && window.__game.st) setTimeout(() => import(new URL('gov/gov.js', document.baseURI).href).catch(e => console.warn('[gov]', e)), 4000); else if (n < 400) setTimeout(() => w(n + 1), 1500); })(0);
   </script>
   <script type="module" src="/src/main.js"></script>
 </body>

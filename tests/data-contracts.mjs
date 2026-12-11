@@ -47,6 +47,8 @@ const buildConsumers = {
   'junction-gantries.json': ['public/structs/tunnels.js'],
   'npc/places.json': ['public/npc/npc-places.js'],
   'npc/life.json': ['public/npc/npc-life.js'],
+  // 시정 대시보드(번들 밖, research/seoulsim/governance.mjs 가 굽는다)
+  'gov/seoul-gov.json': ['public/gov/gov.js'],
   'npc/social.json': ['public/npc/npc-sim.js'],
   'economy/base.json': ['public/economy/economy.js'],
   // 서울시 교차로 원자료 -> intersections.json(신호등 교차로명판)

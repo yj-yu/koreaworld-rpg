@@ -6,9 +6,9 @@
 <title>KO-OP: A Playable Open-Data Digital Twin of Korea</title>
 <meta name="description" content="KO-OP is an open-source, browser-playable 3D reconstruction of all of South Korea built only from open data, with a research-grade social simulation of its population.">
 <meta property="og:title" content="KO-OP: A Playable Open-Data Digital Twin of Korea">
-<meta property="og:description" content="About 6.8 million buildings across all 17 provinces and metropolitan cities of South Korea, streamed in the browser from open data. Plus SeoulSim, a validated social simulation.">
+<meta property="og:description" content="About 8.8 million buildings in a playable world covering all 17 provinces and metropolitan cities of South Korea, streamed in the browser from open data. Plus SeoulSim, a validated social simulation.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="https://yj-yu.github.io/koreaworld-rpg/project/img/hero-namsan.webp">
+<meta property="og:image" content="https://yj-yu.github.io/koreaworld-rpg/project/img/hq-yeouido.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -76,6 +76,22 @@ h1 .ko{color:var(--accent)}
 .stat .l{font-size:13px;color:var(--mute);margin-top:4px}
 @media (max-width:760px){.stats{grid-template-columns:repeat(2,1fr)}.stat .n{font-size:24px}}
 
+
+
+/* gallery */
+.narrowish{max-width:720px}
+.gal{display:grid;grid-template-columns:repeat(6,1fr);gap:16px 14px;margin-top:26px}
+.gal figure{grid-column:span 2}
+.gal figure.h{grid-column:span 3}
+.gal figure.full{grid-column:1/-1}
+.gal figure.full img{aspect-ratio:21/9}
+.gal figure{margin:0}
+.gal img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:2px;cursor:zoom-in;background:#ddd}
+.gal figcaption{font:italic 14px/1.4 var(--serif);color:var(--ink2);margin-top:6px}
+@media (max-width:760px){.gal{grid-template-columns:1fr}.gal figure,.gal figure.h,.gal figure.full{grid-column:auto}}
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:32px;margin-top:40px;border-top:1px solid var(--ink);padding-top:18px}
+.cols p{color:var(--ink2);font-size:15px;margin:6px 0 0}
+@media (max-width:860px){.cols{grid-template-columns:1fr;gap:18px}}
 
 /* numbers */
 .nums{display:grid;grid-template-columns:1.15fr 1fr;gap:48px;align-items:center;margin-top:18px}
@@ -211,106 +227,33 @@ footer p{margin:6px 0}
   </header>
 
   <div class="teaser" id="teaser" aria-label="In-game captures">
-    <figure class="on"><img src="img/hero-namsan.webp" alt="Aerial view over Namsan toward N Seoul Tower" data-cap="Namsan and N Seoul Tower, aerial"></figure>
-    <figure><img src="img/bukhansan.webp" alt="Bukhansan granite peaks" data-cap="Bukhansan granite peaks, terrain and land cover" loading="lazy"></figure>
-    <figure><img src="img/hero-gwanghwamun.webp" alt="Gwanghwamun Gate and its restored Woldae terrace" data-cap="Gwanghwamun Gate and the Woldae terrace" loading="lazy"></figure>
-    <figure><img src="img/hero-yeouido.webp" alt="Yeouido skyline with the 63 Building by the Han River" data-cap="Yeouido skyline and the 63 Building"></figure>
-    <figure><img src="img/hero-gyeongbokgung.webp" alt="Gyeongbokgung palace precinct seen from the air" data-cap="Gyeongbokgung palace precinct" loading="lazy"></figure>
-    <figure><img src="img/hero-night.webp" alt="Night skyline with lit office windows" data-cap="Night skyline, lit windows and HLOD city glow" loading="lazy"></figure>
-    <div class="cap"><span><b>In-game capture.</b> <span id="tcap">Namsan and N Seoul Tower, aerial</span></span><div class="dots" id="dots"></div></div>
+    <figure class="on"><img src="img/hq-yeouido.webp" alt="Yeouido towers and the Han River at sunset" data-cap="Yeouido and the Han River at sunset, Seoul"></figure>
+    <figure><img src="img/hq-banpo.webp" alt="Banpo Bridge moonlight rainbow fountain" data-cap="Banpo Bridge fountain, Seoul" loading="lazy"></figure>
+    <figure><img src="img/hq-haeundae.webp" alt="Haeundae beach and towers in Busan" data-cap="Haeundae, Busan" loading="lazy"></figure>
+    <figure><img src="img/hq-gyeongbokgung.webp" alt="Gyeongbokgung palace below Bugaksan" data-cap="Gyeongbokgung below Bugaksan, Seoul" loading="lazy"></figure>
+    <figure><img src="img/hq-namsan.webp" alt="Namsan and N Seoul Tower at sunset" data-cap="Namsan at sunset, Seoul" loading="lazy"></figure>
+    <div class="cap"><span id="tcap">Yeouido and the Han River at sunset, Seoul</span><div class="dots" id="dots"></div></div>
   </div>
-  <p class="teaser-note">Every image on this page is a capture from the running game in a web browser, only resized for the web.</p>
+  <p class="teaser-note">Captured in the running game in a web browser, highest graphics setting, resized for the web.</p>
 
   <section id="world">
     <h2>Walk, drive and fly across Korea</h2>
-
-    <div class="feat rev">
-      <div class="media g2">
-        <img src="img/haeundae.webp" alt="Haeundae beach in Busan" data-cap="Haeundae, Busan: nationwide terrain and land cover" loading="lazy">
-        <img src="img/bukhansan.webp" alt="Bukhansan granite peaks" data-cap="Bukhansan granite peaks" loading="lazy">
-        <img src="img/cheonggyecheon.webp" alt="Cheonggyecheon stream channel" data-cap="Cheonggyecheon stream" loading="lazy">
-        <img src="img/hangang-bus.webp" alt="Han River bus at night" data-cap="Han River bus at night" loading="lazy">
-      </div>
-      <div>
-        <h3>The whole country, end to end</h3>
-        <p>Walk, drive or fly anywhere in South Korea in one continuous world: Gyeonggi and Incheon, Gangwon, Chungcheong, Honam, Yeongnam, Jeju, Ulleungdo and Dokdo. About 6.1 million buildings outside Seoul come from V-World GIS building data for all provinces with Overture Maps gap fill, and 841,039 ground-floor shop signs carry real names from the national commercial district data. Land cover from ESA WorldCover paints beaches, farmland, wetlands and forests; streams and the Han River have their own water.</p>
-      </div>
+    <p class="lead narrowish">Cities, coasts, mountains and islands share one continuous world. These were captured on a laptop GPU at the highest graphics setting, after streaming finished.</p>
+    <div class="gal">
+      <figure class="h"><img src="img/hq-gwanghwamun.webp" alt="Gwanghwamun Square at sunset" loading="lazy"><figcaption>Gwanghwamun Square at dusk, Seoul</figcaption></figure>
+      <figure class="h"><img src="img/hq-jamsil.webp" alt="Lotte World Tower at night" loading="lazy"><figcaption>Jamsil at night, Seoul</figcaption></figure>
+      <figure><img src="img/hq-seongsan.webp" alt="Seongsan Ilchulbong and the sea" loading="lazy"><figcaption>Seongsan Ilchulbong, Jeju</figcaption></figure>
+      <figure><img src="img/hq-dokdo.webp" alt="Dokdo islands" loading="lazy"><figcaption>Dokdo</figcaption></figure>
+      <figure><img src="img/hq-ulleungdo.webp" alt="Ulleungdo peaks" loading="lazy"><figcaption>Ulleungdo</figcaption></figure>
+      <figure><img src="img/hq-jeonju.webp" alt="Jeonju hanok village from above" loading="lazy"><figcaption>Jeonju hanok village</figcaption></figure>
+      <figure><img src="img/hq-songdo.webp" alt="Songdo towers at sunset" loading="lazy"><figcaption>Songdo, Incheon</figcaption></figure>
+      <figure><img src="img/hq-bukhansan.webp" alt="Bukhansan ridges" loading="lazy"><figcaption>Bukhansan</figcaption></figure>
+      <figure class="full"><img src="img/hq-hongdae.webp" alt="Hongdae street at night" loading="lazy"><figcaption>A street in Hongdae at night, at eye level</figcaption></figure>
     </div>
-
-    <div class="feat">
-      <div class="media g2">
-        <img class="wide" src="img/changdeokgung.webp" alt="Changdeokgung palace precinct from the air" data-cap="Changdeokgung precinct, aerial" loading="lazy">
-        <img src="img/city-night.webp" alt="Night view over Seoul from Namsan" data-cap="Night view from Namsan with the far HLOD skyline" loading="lazy">
-        <img src="img/inwangsan.webp" alt="Inwangsan rock faces above Seoul" data-cap="Inwangsan rock faces above Jongno" loading="lazy">
-      </div>
-      <div>
-        <h3>Landmarks, palaces and rivers</h3>
-        <p>Hand-built hero models sit on the same terrain as the data-driven world: 38 landmarks and 27 Han River bridges so far, with regional landmarks open for contribution. Palace precincts, city walls, temples and royal tombs are modeled from footprints and public references, with approximate dimensions marked as such.</p>
-      </div>
-    </div>
-
-    <div class="feat rev">
-      <div class="media g2">
-        <img src="img/myeongdong-signs.webp" alt="Myeongdong street with Korean shop signs" data-cap="Myeongdong storefront signs" loading="lazy">
-        <img src="img/jamwon-neon.webp" alt="Night neon signs in Jamwon-dong" data-cap="Night neon in Jamwon-dong" loading="lazy">
-        <img src="img/seongsu.webp" alt="Street in Seongsu-dong" data-cap="Seongsu-dong street" loading="lazy">
-        <img src="img/insadong-top.webp" alt="Insadong roofs from above" data-cap="Insadong from above, hanok roofs" loading="lazy">
-      </div>
-      <div>
-        <h3>Streets that read like Korea</h3>
-        <p>Over a million ground-floor signs carry real business names from open commercial data, rendered in Hangul through a shared glyph atlas. Rooftop colors, hanok giwa roofs, apartment block numbers, street trees from city inventories, bus lanes, crosswalks and street furniture come from public datasets. Where data is missing, the value is estimated and flagged, never shown as measured.</p>
-      </div>
-    </div>
-
-    <div class="feat">
-      <div class="media g2">
-        <img src="img/gantry.webp" alt="Expressway with an overhead guide sign gantry" data-cap="Expressway guide sign gantry at Yeomchang junction" loading="lazy">
-        <img src="img/naebu-pier.webp" alt="Elevated Naebu expressway on piers" data-cap="Elevated Naebu expressway on piers" loading="lazy">
-        <img src="img/railway.webp" alt="Surface railway viaduct in Seongsu" data-cap="Surface railway viaduct in Seongsu" loading="lazy">
-        <img src="img/bus.webp" alt="City bus on a Seoul street" data-cap="Driving a city bus" loading="lazy">
-      </div>
-      <div>
-        <h3>Roads, transit and traffic</h3>
-        <p>Elevated expressways, tunnels, Han River levees and footbridges follow the road network. Nationwide roads stream everywhere; in Seoul, 307 subway stations are placed on their real lines, 610 km of surface railway is drawn with viaducts, and buses, taxis, emergency vehicles and traffic signals keep the streets moving. Take the bus or the subway, or drive anything you find.</p>
-      </div>
-    </div>
-
-    <div class="feat rev">
-      <div class="media g2">
-        <img class="wide strip" src="img/citizens.webp" alt="Row of citizen faces" data-cap="Citizens of KO-OP" loading="lazy">
-        <img src="img/interiors.webp" alt="Citizens inside shops and a subway car" data-cap="Interiors with citizens" loading="lazy">
-        <img src="img/cafe.webp" alt="Cafe interior" data-cap="Ordering at a cafe" loading="lazy">
-      </div>
-      <div>
-        <h3>Citizens with homes and routines</h3>
-        <p>Street citizens follow baked daily routines (work, school, lunch queues, evening walks, church on weekends), live in real buildings and keep relationships with coworkers, friends and neighbors. Personas come from NVIDIA Nemotron-Personas-Korea. Dialogue is prewritten by default; players can opt in to a small language model (Qwen3 0.6B) that runs locally in the browser.</p>
-      </div>
-    </div>
-
-    <div class="feat">
-      <div class="media g2">
-        <img src="img/fire-mission.webp" alt="Fire truck mission" data-cap="Fire truck mission" loading="lazy">
-        <img src="img/flight.webp" alt="Suit-up flight over the city" data-cap="Flying over the city" loading="lazy">
-        <img src="img/phone.webp" alt="In-game smartphone apps" data-cap="In-game smartphone" loading="lazy">
-        <img src="img/karaoke.webp" alt="Karaoke mini game" data-cap="Karaoke room mini game" loading="lazy">
-      </div>
-      <div>
-        <h3>An open-world game</h3>
-        <p>Walk, run, drive, ride the bus and subway, rent a public bike, or fly over the whole country at up to 1,000 km/h. Enter cafes, convenience stores, PC rooms and karaoke rooms, use an in-game smartphone, take on emergency missions and explore together with friends in multiplayer.</p>
-      </div>
-    </div>
-
-    <h3 style="margin-top:56px">Data-driven fixes, before and after</h3>
-    <p style="color:var(--ink2);margin:0">Drag the handle. Generic placeholder buildings inside heritage sites are replaced with precinct models built from the site footprints.</p>
-    <div class="cmp-grid">
-      <div>
-        <div class="cmp"><img src="img/hh-before.webp" alt="Before"><img class="top" src="img/hh-after.webp" alt="After"><div class="hand"></div><span class="lb l">BEFORE</span><span class="lb r">AFTER</span></div>
-        <div class="cmp-cap">Heritage site in Sajik-dong, Jongno: two generic boxes become traditional pavilions.</div>
-      </div>
-      <div>
-        <div class="cmp"><img src="img/ys-before.webp" alt="Before"><img class="top" src="img/ys-after.webp" alt="After"><div class="hand"></div><span class="lb l">BEFORE</span><span class="lb r">AFTER</span></div>
-        <div class="cmp-cap">Royal tomb in Dobong: a stray building footprint is removed and the burial mounds appear.</div>
-      </div>
+    <div class="cols">
+      <div><h3>Built from open data</h3><p>Building footprints come from national GIS building data with Overture Maps filling the gaps, roads from OpenStreetMap, terrain from public elevation tiles and land cover from ESA WorldCover. Over a million ground-floor signs carry real business names. Anything the data does not say, such as a missing height, is estimated and flagged in the files.</p></div>
+      <div><h3>Landmarks and streets</h3><p>Palaces, gates, towers and 27 Han River bridges are modeled by hand on the same terrain. Streets carry street trees, bus lanes, crosswalks, streetlights and shop signs in Hangul, and the subway runs through 307 stations on their real lines.</p></div>
+      <div><h3>A game, not only a map</h3><p>Walk, drive, take the bus or subway, rent a bike, or fly the length of the country. Citizens keep daily routines, live in real buildings and remember you. Friends can explore together in multiplayer.</p></div>
     </div>
   </section>
 
@@ -330,8 +273,8 @@ footer p{margin:6px 0}
         <span class="r" style="left:99.2%;top:25.5%">Dokdo</span>
       </figure>
       <div class="facts">
-        <p class="hero-num"><b>6.8 million</b> buildings</p>
-        <p class="hero-note">Each dot is a 500 m square that holds buildings in the game, darker where there are more. The map is drawn straight from the game's own data files, with no basemap underneath.</p>
+        <p class="hero-num"><b>8.8 million</b> buildings</p>
+        <p class="hero-note">in the playable world, 6.8 million of them in South Korea. Each dot on the map is a 500 m square that holds buildings in the game, darker where there are more. The map is drawn straight from the game's own data files, with no basemap underneath.</p>
         <dl>
           <dt>1.06 million</dt><dd>ground-floor shop signs carrying real business names</dd>
           <dt>660 by 628 km</dt><dd>of continuous terrain, Jeju to Ulleungdo and Dokdo, all 17 provinces and cities</dd>
@@ -344,7 +287,7 @@ footer p{margin:6px 0}
 
   <section id="abstract" class="narrow abstract">
     <h2>About</h2>
-    <p>We present <b>KO-OP</b>, an open-source digital twin of Korea that runs as a game in an ordinary web browser, with no install and no API keys. The whole country is one continuous world, 660 x 628 km from Jeju to Ulleungdo and Dokdo, covering all 17 provinces and metropolitan cities: about 6.8 million buildings from V-World GIS building data with Overture Maps gap fill, roads from OpenStreetMap, 1.06 million shop signs with real business names, terrain from public elevation tiles and land cover from ESA WorldCover. KO-OP is ongoing work toward one goal: a digital twin of all of Korea that matches the real country street by street. Detail is furthest along today in Seoul (floor counts, landmarks, transit, street furniture and citizens), and every region is meant to reach the same level with community help. A streaming engine splits the world into binary tiles decoded in a Web Worker and drawn at three levels of detail, so the first frame needs only about 1.3 MB of city data.</p>
+    <p>We present <b>KO-OP</b>, an open-source digital twin of Korea that runs as a game in an ordinary web browser, with no install and no API keys. The whole country is one continuous world, 660 x 628 km from Jeju to Ulleungdo and Dokdo, covering all 17 provinces and metropolitan cities: about 8.8 million buildings in the playable world from V-World GIS building data with Overture Maps gap fill, roads from OpenStreetMap, 1.06 million shop signs with real business names, terrain from public elevation tiles and land cover from ESA WorldCover. KO-OP is ongoing work toward one goal: a digital twin of all of Korea that matches the real country street by street. Detail is furthest along today in Seoul (floor counts, landmarks, transit, street furniture and citizens), and every region is meant to reach the same level with community help. A streaming engine splits the world into binary tiles decoded in a Web Worker and drawn at three levels of detail, so the first frame needs only about 1.3 MB of city data.</p>
     <p>On top of the world we build a headless agent-based simulation of the population (<b>SeoulSim</b>, its first region): households, jobs and schools, daily schedules, contacts and social ties, and Sims-style needs and autonomy for a detailed tier. Calibrated on a single hour of the 2025 Seoul living population, it reproduces the held-out district by hour presence with Pearson r = 0.983 and the household size distribution of the 2025 census, and scales to one million agents at a few seconds per simulated day on one CPU core. Every estimated value in the world and the model is flagged as estimated. Code, data pipelines and experiments are public so the country can keep growing, one neighborhood at a time.</p>
   </section>
 
@@ -513,7 +456,7 @@ footer p{margin:6px 0}
 
   // lightbox
   var lbx=document.getElementById('lbx');
-  document.querySelectorAll('.media img').forEach(function(im){im.addEventListener('click',function(){lbx.querySelector('img').src=im.src;lbx.querySelector('p').textContent=im.dataset.cap||im.alt;lbx.classList.add('on')})});
+  document.querySelectorAll('.gal img').forEach(function(im){im.addEventListener('click',function(){lbx.querySelector('img').src=im.src;lbx.querySelector('p').textContent=(im.nextElementSibling&&im.nextElementSibling.textContent)||im.alt;lbx.classList.add('on')})});
   lbx.addEventListener('click',function(){lbx.classList.remove('on')});
   document.addEventListener('keydown',function(e){if(e.key==='Escape')lbx.classList.remove('on')});
 
