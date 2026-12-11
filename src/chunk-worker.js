@@ -154,7 +154,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
   const isNear = lod == 'near', ch = decodeChunk(buf), noWallDetail = 1e4;
   const wallB = geo(noWallDetail), glassB = geo(), shopB = geo(), detB = geo(noWallDetail), roadB = geo(0);
   const dbox = (...a) => box(detB, ...a), yAt = (Y, i, x, z) => Y[i] ?? ht(x, z) + Y;
-  const ribbon = (P, w, dy, col, det, jFn, off = 0, uvS = .2) => {
+  const ribbon = (P, w, dy, col, det, jFn, off = 0, uvS = .2, u0 = 0) => {
     const hw = w * .5, cols = dy[0] != null ? 1 : w > 16 ? 4 : w > 7 ? 2 : 1;
     let prev = -1, arc = 0;
     for (let i = 0; i < P.length; i++) {
@@ -163,7 +163,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       for (let k = 0; k <= cols; k++) {
         const frac = 1 - 2 * k / cols, d = off + hw * frac, vx = px + nx * d, vz = pz + nz * d;
         roadB.v(vx, yAt(dy, i, vx, vz), vz, 0, 1, 0, [col[0], jFn ? jFn(vx, vz, i) : det >= 10 ? 1 : col[1], col[2]],
-          det, det == 1 ? (1 + frac * uvS) * hw : hw * frac * uvS, arc * abs(uvS));
+          det, det == 1 ? (1 + frac * uvS) * hw + u0 : hw * frac * uvS, arc * abs(uvS));
       }
       if (prev >= 0) for (let k = 0; k < cols; k++) roadB.q(prev + k + 1, row0 + k + 1, row0 + k, prev + k);
       prev = row0;
@@ -729,7 +729,8 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
         flush();
       }
       if (runs.length) { r.s = runs; r.so = offsets; }
-    } else ribbon(P, w, ry, rCol, isNear || c <= 2 ? rCode : 0);
+    } else if (isNear && c == 6 && w >= 4) ribbon(P, w, ry, rCol, 1, 0, 0, 1, 2); // 넓은 보행가(명동 등)는 아스팔트 대신 보도블록, 연석,점자 띠 없이
+    else ribbon(P, w, ry, rCol, isNear || c <= 2 ? rCode : 0);
   }
   for (const [P, ys, w, c, lowBr, wi, rCol, rCode] of elevList) {
     const openFn = (x, z, y, ux, uz, pier) => {
