@@ -133,7 +133,7 @@ body:not(.mb-touch):has(#ui-coach.open) #toast { top: max(18%, 182px); }
 #ui-photo.flash { animation: ui-flash .35s ease-out; }
 @keyframes ui-flash { 0% { box-shadow: 0 0 0 100vmax rgba(255, 255, 255, .55); } 100% { box-shadow: 0 10px 30px rgba(0, 0, 0, .45); } }
 body.photo-mode #ui-photo { display: flex; }
-body.photo-mode > :not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast) { visibility: hidden !important; }
+body.photo-mode > :not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast):not(#koop-share) { visibility: hidden !important; }
 body.photo-mode #mb-root > :not(#mb-look-zone) { visibility: hidden !important; }
 body.photo-mode #mb-look-zone { inset: 0 !important; width: auto !important; height: auto !important; }
 body.mb-touch #ui-photo kbd { display: none; }
