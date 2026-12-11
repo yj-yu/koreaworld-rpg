@@ -31,7 +31,7 @@ SECTION = tuple(
 
 # Normalized height, section width, depth and offsets from the base center.
 # Profiles are visual estimates. The taller support uses the reported 5.4 m.
-NORTH_PROFILE = (
+EAST_PROFILE = (
     (0.0, 1.02, 1.08, 0.0, 0.0),
     (0.12, 1.00, 1.15, -0.02, -0.025),
     (0.65, 0.99, 1.10, 0.01, 0.015),
@@ -40,7 +40,7 @@ NORTH_PROFILE = (
     (0.98, 0.55, 0.31, 0.045, 0.05),
     (1.0, 0.15, 0.08, 0.14, 0.15),
 )
-SOUTH_PROFILE = (
+WEST_PROFILE = (
     (0.0, 1.02, 1.08, 0.0, 0.0),
     (0.14, 1.03, 1.12, -0.01, 0.02),
     (0.62, 1.00, 1.11, -0.02, -0.015),
@@ -96,10 +96,10 @@ def stone_ring(center, height, band, seed):
         yield (center + dx + point.x + offset.x, dy + point.y + offset.y, z + vertical_offset)
 
 
-def bore(stone, x, z, length, radius):
+def bore(stone, center, height, radius):
     bpy.ops.mesh.primitive_cylinder_add(
-        vertices=20, radius=radius, depth=length,
-        location=(x, -0.02, z), rotation=(0, pi / 2, 0),
+        vertices=20, radius=radius, depth=1.36,
+        location=(center, -0.02, height), rotation=(0, pi / 2, 0),
     )
     cutter = bpy.context.object
     bpy.context.view_layer.objects.active = stone
@@ -126,24 +126,24 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = "METRIC"
 
-    north = stone_profile(-0.83, 5.4, NORTH_PROFILE, 13)
-    south = stone_profile(0.83, 5.18, SOUTH_PROFILE, 29)
-    for stone, center, upper_height in ((north, -0.83, 4.76), (south, 0.83, 4.55)):
-        bore(stone, center, 1.22, 1.36, 0.105)
-        # The upper mortises open toward the gap and stop within the stone.
-        bore(stone, center * 0.56, upper_height, 0.75, 0.085)
+    east = stone_profile(-0.83, 5.4, EAST_PROFILE, 13)
+    west = stone_profile(0.83, 5.18, WEST_PROFILE, 29)
+    # The heritage photographs show upper and lower openings on both faces.
+    for stone, center, upper_height in ((east, -0.83, 4.76), (west, 0.83, 4.55)):
+        bore(stone, center, 1.22, 0.105)
+        bore(stone, center, upper_height, 0.085)
 
     bpy.ops.object.select_all(action="SELECT")
-    bpy.context.view_layer.objects.active = north
+    bpy.context.view_layer.objects.active = east
     bpy.ops.object.join()
-    north.name = ASSET
+    east.name = ASSET
 
     material = bpy.data.materials.new("Weathered granodiorite")
     material.use_nodes = True
     shader = material.node_tree.nodes.get("Principled BSDF")
     shader.inputs["Roughness"].default_value = 0.93
-    north.data.materials.append(material)
-    finish(north)
+    east.data.materials.append(material)
+    finish(east)
 
     bpy.ops.export_scene.gltf(
         filepath=str(OUTPUT), export_format="GLB", export_yup=True,
