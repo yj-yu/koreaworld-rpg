@@ -219,11 +219,13 @@ def main():
     for side in range(4):
         carve_panel(upper, upper_base_half - upper_base_inset, 0, 1.20,
                     0.478, 1.145, 0.018, side, petals=7)
+    # Estimate joint offsets from the outer band in the south and north
+    # survey elevations, measured left of center as viewed from outside.
     square_stone("upper-cap", [(1.185, 0.754, 0), (1.266, 0.765, 0),
                               (1.266, 0.819, 0), (1.360, 0.819, 0),
                               (1.382, 0.475, 0), (1.382, 0.426, 0),
                               (1.430, 0.426, 0)],
-                 joints=((0,), (), (0,), ()))
+                 joints=((-0.009,), (), (-0.042,), ()))
 
     # Body sizes and roof profiles from NRICH 2018, pp. 97-99.
     # Each course is (height, outward step to the next course), bottom first.
