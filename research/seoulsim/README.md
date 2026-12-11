@@ -44,3 +44,11 @@ Documentation: [model description (ODD)](../../docs/research/SEOULSIM-ODD.md),
 
 Data licences: Seoul Open Data Plaza (OA-15439) and KOSIS tables are public statistics (Korea Open Government
 Licence type 1, attribution). Building derived capacities follow the licences listed in the main README.
+
+## Governance layer
+
+`npm run sim:policy` (research/seoulsim/governance.mjs) adds districts and dongs, public service capacity from open
+facility data, demand from the simulated population, the city budget, policy levers (remote work, transit fare, local
+tax, housing supply, budget shares, equity weighting) and a citizen satisfaction model. It bakes
+`public/data/gov/seoul-gov.json` for the in-game 시정 dashboard (Shift+I) and writes
+[docs/research/GOVERNANCE.md](../../docs/research/GOVERNANCE.md). Formulas shared with the game: `public/gov/gov-model.js`.

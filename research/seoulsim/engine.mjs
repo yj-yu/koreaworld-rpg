@@ -103,7 +103,9 @@ export function synthesize(W, inputs, opt = {}) {
   const age = new Uint8Array(N), sex = new Uint8Array(N), band = new Uint8Array(N), role = new Uint8Array(N), ext = new Uint8Array(N);
   const home = new Uint16Array(N), work = new Uint16Array(N).fill(NO_CHUNK), seeds = new Uint32Array(N), hh = new Int32Array(N).fill(-1);
   // Home district from night-time (03:00 weekday) living population, age and sex from that district's 03:00 profile
-  const guW = living.gus.map(g => living.tot[g].wd[3]), guCdf = cdf(guW);
+  // opt.homeMul { guCode: factor }: housing supply counterfactual (research/seoulsim/governance.mjs). Residents move between
+  // districts in proportion; the total stays fixed because agents are drawn from the normalised district weights.
+  const guW = living.gus.map(g => living.tot[g].wd[3] * (opt.homeMul?.[g] ?? 1)), guCdf = cdf(guW);
   const asCdf = living.gus.map(g => cdf(living.ageSex[g].wd3));
   const resInGu = Array.from({ length: G }, () => []);
   for (let i = 0; i < C; i++) if (W.gu[i] >= 0 && W.cap.res[i] > 0) resInGu[W.gu[i]].push(i);
