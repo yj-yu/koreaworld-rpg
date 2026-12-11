@@ -8,6 +8,9 @@ from mathutils import Vector, noise
 ASSET = (Path(__file__).resolve().parents[2] /
          "public/models/heroes/sokcho-hyangseongsa-pagoda.glb")
 CORNERS = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+# Mean opposing edges of the exposed foundation stones in survey A-07.
+FOOTING_WIDTH = (3.341 + 3.299) / 2
+FOOTING_DEPTH = (3.297 + 3.273) / 2
 # Body bottom, roof seat, roof top, body width and eave span in meters.
 # Eave spans round the two axes in the 2018 survey sheets A-14 through A-16
 # to a nominal square. Course heights and body widths are visual estimates.
@@ -62,20 +65,25 @@ def build():
         block(((bottom, width * (1 - bevel)), (bottom + 0.015, width),
                (top - 0.015, width), (top, width * (1 - bevel))), tone, center, size)
 
-    def masonry(bottom, top, width, divisions, tone):
+    def masonry(bottom, top, width, divisions, tone, depth_scale=1):
         # Long facing blocks surround a recessed core. The clear seams are
         # slightly exaggerated so the construction reads at game distance.
+        def course_block(span, shade, center=(0, 0), size=(1, 1)):
+            slab(bottom, top, span, shade, (center[0], center[1] * depth_scale),
+                 (size[0], size[1] * depth_scale))
+
         depth = width * 0.19
-        slab(bottom, top, width - 2 * depth + 0.022, tone - 0.035)
+        course_block(width - 2 * depth + 0.022, tone - 0.035)
         for side in (-1, 1):
             for index, (left, right) in enumerate(zip(divisions, divisions[1:])):
-                slab(bottom, top, 1, tone + 0.022 * index,
-                     (width * (left + right) / 2, side * (width - depth) / 2),
-                     (width * (right - left) - 0.010, depth))
-            slab(bottom, top, 1, tone + 0.012,
-                 (side * (width - depth) / 2, 0), (depth, width - 2 * depth - 0.012))
+                course_block(1, tone + 0.022 * index,
+                             (width * (left + right) / 2, side * (width - depth) / 2),
+                             (width * (right - left) - 0.010, depth))
+            course_block(1, tone + 0.012, (side * (width - depth) / 2, 0),
+                         (depth, width - 2 * depth - 0.012))
 
-    masonry(0, 0.14, 3.60, (-0.5, -0.13, 0.18, 0.5), 0.34)
+    masonry(0, 0.14, FOOTING_WIDTH, (-0.5, -0.13, 0.18, 0.5), 0.34,
+            depth_scale=FOOTING_DEPTH / FOOTING_WIDTH)
     masonry(0.14, 0.35, 3.19, (-0.5, 0.02, 0.5), 0.36)
     masonry(0.35, 0.60, 3.17, (-0.5, -0.22, 0.03, 0.5), 0.38)
     # The lower cover slopes up to the tall upper pedestal. Its four exposed
