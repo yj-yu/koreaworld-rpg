@@ -21,7 +21,8 @@ body.mb-touch #hud .mode { font-size: 10px; padding: 1px 6px; }
 body.mb-touch #mini { width: 100px; height: 100px; top: calc(10px + var(--mb-t)); right: calc(10px + var(--mb-r)); bottom: auto; border-width: 1.5px; box-shadow: 0 0 0 3px rgba(8, 11, 17, .5), 0 8px 22px rgba(0, 0, 0, .45); cursor: pointer; }
 body.mb-touch #toast { top: calc(132px + var(--mb-t)); max-width: calc(100vw - 32px); font-size: 12.5px; white-space: normal; text-align: center; }
 body.mb-touch #speed { left: calc(14px + var(--mb-l)); right: auto; transform: none; top: calc(88px + var(--mb-t)); bottom: auto; font-size: 24px; }
-body.mb-touch .ci-prompt { bottom: calc(246px + var(--mb-b)); }
+/* 상호작용 알약은 캐릭터 발밑을 가리지 않게 기분 표시줄 오른쪽, 큰 버튼 묶음 위 빈칸에 */
+body.mb-touch .ci-prompt { bottom: calc(178px + var(--mb-b)); max-width: calc(100vw - 190px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.mb-touch .ci-prompt kbd { display: none; }
 /* 역 안내는 캐릭터를 가리지 않게 위치판 아래 한 줄 알약으로, 누르면 노선도 */
 body.mb-touch #seoul-metro-prompt { top: calc(92px + var(--mb-t)); bottom: auto; left: calc(12px + var(--mb-l)); transform: none; max-width: calc(100vw - 96px); padding: 6px 12px; border-radius: 999px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
