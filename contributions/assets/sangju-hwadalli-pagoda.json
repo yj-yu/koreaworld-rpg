@@ -1,0 +1,13 @@
+{
+  "id": "sangju-hwadalli-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Hwadal-ri, Sangju (상주 화달리 삼층석탑)",
+  "files": ["models/heroes/sangju-hwadalli-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.223199, 36.444786],
+  "notes": "Original Blender geometry in meters, +Y up with the footing center at Y=0. The Academy of Korean Studies documents the 6.24 m height, single pedestal, taller first body, five/five/four soffit steps, and a 95 mm diameter by 60 mm deep mast socket (https://encykorea.aks.ac.kr/Article/E0027339). The 4.40 m square footing and 3.10, 2.65 and 2.16 m roof spans are visual estimates, as are course heights and roof curvature. Korea Heritage Service approach photographs show the wide pedestal cap, tapering roofs, and lifted roof corners (https://www.heritage.go.kr/unisearch/images/treasure/thumb/2021070713455702.JPG and https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13923037586569919264&type=T). Blender renders of the reimported GLB were compared with the public views, and 56 lateral rays confirmed the 5/5/4 soffit sequence across all faces. The provisional WGS84 pin [128.223199, 36.444786] comes from the KHS designation map (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123701170000). Local +Z represents the nominal south face. True face bearing, footing center, and grade remain to be corroborated. The asset is unplaced. Surface damage and footing joints are simplified, and adjacent objects are outside the model scope. See audit/regional-landmarks/sangju-hwadalli-pagoda.md."
+}
