@@ -5686,5 +5686,7 @@
 "🏆 철도 여행자": "🏆 Rail traveller",
 "🚄 다음 역으로": "🚄 To the next stop",
 "🚄 철도 여행자 도장: {0} ({1}/{2}) +{3} XP": "🚄 Rail traveller stamp: {0} ({1}/{2}) +{3} XP",
-"🚆 {0} 모든 역 도장! +{1} XP": "🚆 Every stop on the {0} stamped! +{1} XP"
+"🚆 {0} 모든 역 도장! +{1} XP": "🚆 Every stop on the {0} stamped! +{1} XP",
+"가장 가까운 미발견: {0} {1}": "Nearest unfound: {0} {1}",
+"🍜 맛 지도 {0}/{1}": "🍜 Food map {0}/{1}"
 }
