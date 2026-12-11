@@ -88,11 +88,16 @@ def build():
                         (top - .021, body * .88, 0), (top, body * .85, 0)])
         stone(block, profile, (.98, 1.06, .92)[index], wear=.004)
 
-    stone(block, [(3.08, .38, 0), (3.108, .42, 0), (3.21, .39, 0)],
-          .94, wear=.009)
-    crown = [(math.cos(i * math.tau / 16), math.sin(i * math.tau / 16)) for i in range(16)]
-    stone(crown, [(3.21, .35, 0), (3.24, .46, 0), (3.31, .48, 0),
-                  (3.36, .41, 0), (HEIGHT, .22, 0)], .91, offset=(.023, -.013), wear=.025)
+    # A shallow front recess represents the visible seam in the collar.
+    collar = [(-.93, -1), (-.04, -1), (-.025, -.89), (.025, -.89),
+              (.04, -1), (.93, -1), (1, -.88), (1, .88),
+              (.9, 1), (-.9, 1), (-1, .88), (-1, -.88)]
+    stone(collar, [(3.08, .38, 0), (3.108, .42, 0), (3.21, .39, 0)], .94)
+    fragment = [(-.78, -.87), (-.28, -.99), (.53, -.84), (.91, -.58),
+                (1, 0), (.73, .73), (.17, .94), (-.58, .85), (-.98, .43), (-1, -.26)]
+    stone(fragment, [(3.21, .40, 0), (3.25, .49, 0), (3.31, .50, 0),
+                     (3.36, .47, 0), (HEIGHT, .32, -.04)], .91,
+          offset=(.023, -.013), wear=.014)
 
     mesh = bpy.data.meshes.new(ASSET)
     mesh.from_pydata(vertices, [], faces)
@@ -135,6 +140,18 @@ def review():
                 hit, point, *_ = scene.ray_cast(graph, eye, -outward)
                 assert hit and abs(2 * point.dot(outward) - expected) < .02, (height, point)
     print("Reimport QA passed: centered grade bounds, 12 eave spans and 48 soffit widths.")
+    collar_depths = []
+    for x in (-.11, 0, .11):
+        hit, point, *_ = scene.ray_cast(graph, Vector((x, -2, 3.16)), Vector((0, 1, 0)))
+        assert hit, x
+        collar_depths.append(point.y)
+    left, seam, right = collar_depths
+    assert math.isclose(left, right, abs_tol=.001)
+    assert .019 < seam - left < .025, collar_depths
+    for x in (-.15, .15):
+        hit, point, *_ = scene.ray_cast(graph, Vector((x, 0, 4)), Vector((0, 0, -1)))
+        assert hit and point.z > 3.34, (x, point)
+    print("Reimport QA passed: recessed collar seam and broad crown fragment.")
     render_review(scene)
 
 
@@ -158,8 +175,8 @@ def render_review(scene):
     scene.render.resolution_x, scene.render.resolution_y = 660, 880
     scene.render.image_settings.file_format = "JPEG"
     for view, eye, target, lens in (
-        ("courtyard", (1.55, -6.75, 1.47), (0, 0, 1.68), 54),
-        ("soffits", (1.48, -3.10, 1.13), (0, 0, 2.46), 58),
+        ("crown-revision-courtyard", (1.55, -6.75, 1.47), (0, 0, 1.68), 54),
+        ("crown-revision-detail", (.36, -2.85, 2.28), (0, 0, 2.97), 110),
     ):
         camera.location = eye
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
