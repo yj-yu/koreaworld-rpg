@@ -84,7 +84,7 @@ class Masonry:
             (top, span - 0.024, 0, relief),
         ], tone)
 
-    def roof(self, bottom, top, width, seat, rise, step_height, drip_groove, tone):
+    def roof(self, bottom, top, width, seats, rise, step_height, drip_groove, tone):
         # Four underside steps share the roof stone's continuous mesh.
         profile = []
         for index in range(4):
@@ -97,6 +97,9 @@ class Masonry:
         outer_lip = width - 2 * inset
         inner_lip = outer_lip - 2 * groove_width
         underside_rise = rise * 0.68
+        # The upper surface carries two stacked square seats.
+        (lower_span, lower_height), (upper_span, upper_height) = seats
+        shoulder = top - upper_height
         profile.extend([
             (eave, inner_lip, underside_rise),
             (eave + groove_depth, inner_lip, underside_rise),
@@ -105,10 +108,10 @@ class Masonry:
             (eave, width * 0.974, underside_rise),
             (eave + 0.044, width, rise),
             (eave + 0.067, width * 0.94, rise * 0.90),
-            (top - 0.053, seat * 1.08, 0),
-            (top - 0.025, seat * 1.08, 0),
-            (top - 0.025, seat, 0),
-            (top, seat, 0),
+            (shoulder - lower_height, lower_span, 0),
+            (shoulder, lower_span, 0),
+            (shoulder, upper_span, 0),
+            (top, upper_span, 0),
         ])
         self.square(profile, tone)
 
@@ -144,17 +147,21 @@ def main():
     ], 0.31)
 
     # Survey pp. 17-18: groove inset, width and depth in meters.
-    # The middle roof's 3 mm depth is estimated.
-    for bottom, body_top, roof_top, body_width, pilaster, roof_width, seat, rise, step_height, groove in (
-        (1.475, 2.026, 2.399, 0.636, (0.103, 0, 0.013), 1.10, 0.61, 0.036, 0.035,
+    # The middle roof's 3 mm groove depth and highest roof's seat spans are estimated.
+    # Lower roofs use representative survey projections per side and seat heights.
+    for bottom, body_top, roof_top, body_width, pilaster, roof_width, seats, rise, step_height, groove in (
+        (1.475, 2.026, 2.399, 0.636, (0.103, 0, 0.013), 1.10,
+         ((0.665, 0.022), (0.611, 0.027)), 0.036, 0.035,
          (0.030, 0.010, 0.004)),
-        (2.398, 2.631, 2.946, 0.549, (0.080, 0, 0.008), 0.942, 0.486, 0.032, 0.028,
+        (2.398, 2.631, 2.946, 0.549, (0.080, 0, 0.008), 0.942,
+         ((0.530, 0.020), (0.482, 0.010)), 0.032, 0.028,
          (0.027, 0.008, 0.003)),
-        (2.945, 3.116, 3.399, 0.442, (0.072, 0, 0.008), 0.809, 0.383, 0.028, 0.026,
+        (2.945, 3.116, 3.399, 0.442, (0.072, 0, 0.008), 0.809,
+         ((0.414, 0.019), (0.383, 0.012)), 0.028, 0.026,
          (0.022, 0.008, 0.0025)),
     ):
         stone.panel(bottom, body_top, body_width, pilaster, 0.36)
-        stone.roof(body_top - 0.001, roof_top, roof_width, seat, rise, step_height, groove, 0.30)
+        stone.roof(body_top - 0.001, roof_top, roof_width, seats, rise, step_height, groove, 0.30)
 
     stone.square([
         (3.398, 0.36), (3.528, 0.35), (3.536, 0.31), (3.551, 0.29),

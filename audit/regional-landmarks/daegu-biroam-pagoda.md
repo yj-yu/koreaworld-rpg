@@ -36,7 +36,19 @@ The pending GLB had a smooth band between the four underside steps and the eave 
 | Middle | 25 to 29 / approximately 8 / unreported | 27 / 8 / 3 (depth estimated) |
 | Highest | 19 to 24 / 8 / 2 to 3 | 22 / 8 / 2.5 |
 
+## Roof-top seats
+
+The starting export used the same 28 mm lower and 25 mm upper seat heights on all three roofs. The 2009 survey (printed pp. 17-18) gives different heights by roof and gives the horizontal projections on the two lower roofs. The regenerated model uses those ranges and keeps the existing roof-top elevations. Projections below are per face. The lower seat projects from the upper seat, and the upper seat projects from the stone above it. [Survey publication and PDF](https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=350&menuIdx=1046)
+
+| Roof | Survey lower / upper height (mm) | Model lower / upper height (mm) | Survey lower / upper projection (mm) | Model lower / upper projection (mm) |
+| --- | --- | --- | --- | --- |
+| Lowest | 18 to 25 / 25 to 28 | 22 / 27 | 19 to 34 / 25 to 38 | 27 / 31 |
+| Middle | 17 to 23 / 7 to 13 | 20 / 10 | 19 to 28 / 14 to 26 | 24 / 20 |
+| Highest | 18 to 20 / 10 to 13 | 19 / 12 | Unreported in the seat description | Estimated spans of 414 / 383 mm |
+
 ## Verification
+
+- Matched front and oblique close-ups of the reimported GLBs show the shallower steps on the middle and highest roofs and the wider lower tread on the lowest roof. The 2004 conservation overview confirms the overall roof and body arrangement, while the individual seat dimensions come from the survey. The close-ups use local inspection views. Twenty-four horizontal ray samples across both risers on two faces of all three roofs confirmed the seat spans. The final export also passed the 18 underside samples for the drip grooves. [2004 conservation photographs](https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=365)
 
 - Matched front and oblique Blender renders of the reimported starting and revised GLBs show the wider recessed panels between narrower platform corner pilasters. The oblique view confirms the relief continues around the adjoining face. The 2004 conservation overview shows the upper platform and roofs, with the fence obscuring much of the lower platform. The lower platform dimensions come from the survey. Camera poses are local inspection views. [2004 conservation overview and other photographs](https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=365)
 - Reimported the final GLB and inspected a front and an oblique render at the same poses as the previous export. Wider story corner pilasters and shallower upper-story relief appear on the front and return, with the three-roof silhouette intact. The 2004 overview shows the story panels, but the shallow projections come from the survey. The comparison covers the pagoda exterior from these views. The survey and photos served as factual and visual references for original Blender geometry and procedural colors.
