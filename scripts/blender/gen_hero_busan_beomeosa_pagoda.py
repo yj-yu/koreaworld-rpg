@@ -96,24 +96,23 @@ def square_stone(name, profile, joints=((), (), (), ())):
     return stacked_rings(name, rings)
 
 
-def pilastered_stone(name, bottom, height, width, panel_width, inset, south_joint=None):
+def pilastered_stone(name, bottom, height, width, panel_width, inset, joints=((), (), (), ())):
     half = width / 2
     panel = panel_width / 2
     field = -half + inset
-    edge = [(-half, -half), (-panel, -half), (-panel, field), (panel, field), (panel, -half)]
     outline = []
-    for side in range(4):
-        if side == 0 and south_joint is not None:
-            outline.extend([
-                *edge[:3],
-                (south_joint - JOINT_HALF_WIDTH, field),
-                (south_joint, field + JOINT_DEPTH),
-                (south_joint + JOINT_HALF_WIDTH, field),
-                *edge[3:],
+    for side, face_joints in enumerate(joints):
+        edge = [(-half, -half), (-panel, -half), (-panel, field)]
+        for joint in face_joints:
+            edge.extend([
+                (joint - JOINT_HALF_WIDTH, field),
+                (joint, field + JOINT_DEPTH),
+                (joint + JOINT_HALF_WIDTH, field),
             ])
-        else:
-            outline.extend(edge)
-        edge = [(-y, x) for x, y in edge]
+        edge.extend([(panel, field), (panel, -half)])
+        for _ in range(side):
+            edge = [(-y, x) for x, y in edge]
+        outline.extend(edge)
     return stacked_rings(name, [
         [(x, y, z) for x, y in outline] for z in (bottom, bottom + height)
     ])
@@ -189,16 +188,17 @@ def main():
     bpy.context.scene.unit_settings.system = "METRIC"
     # Representative sections from NRICH 2018, pp. 95-99. Regularize
     # the four face measurements to square sections and level bed joints.
-    # The south elevation shows the lower face and footing sharing a joint.
-    south_base_joint = -0.36
+    # The measured elevations show four joints shared by the face and footing.
+    # Offsets are estimated from the south, east and west elevations.
+    base_joints = ((-0.93, 0.89), (0.96,), (), (-0.96,))
     square_stone("ground-course", [(0, 1.148, 0), (0.050, 1.148, 0)],
-                 joints=((south_base_joint,), (), (), ()))
+                 joints=base_joints)
     # The survey describes corner pilasters around the three lower ansang
     # on each face. Regularize the shoulders visible in the south elevation.
     lower_base_half = 1.130
     lower_base_inset = 0.006
     lower = pilastered_stone("lower-base", 0.050, 0.183, 2 * lower_base_half,
-                             2.080, lower_base_inset, south_joint=south_base_joint)
+                             2.080, lower_base_inset, joints=base_joints)
     for side in range(4):
         for center in (-0.64, 0, 0.64):
             carve_panel(lower, lower_base_half - lower_base_inset, center, 0.42,
