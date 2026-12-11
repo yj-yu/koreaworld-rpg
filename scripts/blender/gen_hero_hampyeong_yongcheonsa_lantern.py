@@ -15,6 +15,7 @@ ASSET = ROOT / "public/models/heroes" / f"{NAME}.glb"
 AUDIT = ROOT / "audit/regional-landmarks"
 HEIGHT = 2.38
 WINDOW_CENTER = 1.657
+TURTLE_AZIMUTHS = tuple(math.pi / 4 + i * math.pi / 2 for i in range(4))
 
 
 def mesh_object(name, vertices, faces):
@@ -107,6 +108,30 @@ def chamber():
     return mesh_object("Square chamber with four open windows", vertices, faces)
 
 
+def turtle_relief(angle):
+    """A domed shell with worn head and limb stubs at the seat corner."""
+    outward = Vector((math.cos(angle), math.sin(angle), 0))
+    tangent = Vector((-outward.y, outward.x, 0))
+    # Outline in the plane of the seat face, in meters.
+    outline = [
+        (0.012, 0.644), (-0.012, 0.644), (-0.015, 0.623),
+        (-0.050, 0.634), (-0.055, 0.619), (-0.038, 0.595),
+        (-0.048, 0.562), (-0.043, 0.531), (-0.055, 0.517),
+        (-0.018, 0.510), (0.019, 0.510), (0.048, 0.521),
+        (0.044, 0.559), (0.041, 0.596), (0.054, 0.622),
+        (0.018, 0.623),
+    ]
+    # Keep the dome oval while the silhouette carries the worn extremities.
+    shell = [(0.034 * math.cos(a), 0.567 + 0.037 * math.sin(a)) for a in
+             (math.radians(78) + i * math.tau / len(outline) for i in range(len(outline)))]
+    rings = [
+        [tuple(outward * distance + tangent * across + Vector((0, 0, z)))
+         for across, z in profile]
+        for distance, profile in ((0.224, outline), (0.253, outline), (0.278, shell))
+    ]
+    return stacked_stone("Worn turtle relief", rings)
+
+
 def build():
     bpy.context.scene.unit_settings.system = "METRIC"
     stone = granite_material()
@@ -115,11 +140,12 @@ def build():
         rectangular_ring(0.53, 0.47, 0.047, segments=1),
         rectangular_ring(0.51, 0.45, 0.071, segments=1),
     ])
+    # Three samples per lotus lobe leave room for the corner reliefs.
     base = stacked_stone("Lower lotus base", [
-        rectangular_ring(0.359, 0.352, 0.069, segments=24),
-        rectangular_ring(0.353, 0.347, 0.146, segments=24),
-        rectangular_ring(0.311, 0.308, 0.230, segments=24, relief=0.013),
-        rectangular_ring(0.270, 0.268, 0.256, segments=24),
+        rectangular_ring(0.359, 0.352, 0.069, segments=9),
+        rectangular_ring(0.353, 0.347, 0.146, segments=9),
+        rectangular_ring(0.311, 0.308, 0.230, segments=9, relief=0.013),
+        rectangular_ring(0.270, 0.268, 0.256, segments=9),
     ])
     stones = [
         (footing, 0.78),
@@ -157,6 +183,7 @@ def build():
         (0.275, 0.017, 2.365, HEIGHT - 2.365),
     )])
     stones.append((roof, 0.85))
+    stones.extend((turtle_relief(angle), 0.94) for angle in TURTLE_AZIMUTHS)
     for obj, tint in stones:
         shade_stone(obj, stone, tint)
         obj.select_set(True)
@@ -194,9 +221,21 @@ def verify():
         assert all(max(p.z for p in edge if abs(p.x - end * 0.552) < 1e-5) - center
                    > 0.12 for end in (-1, 1))
     print("Verified centered bounds, elongated ridge, four raised corners and four through-apertures.")
+    for angle in TURTLE_AZIMUTHS:
+        outward = Vector((math.cos(angle), math.sin(angle), 0))
+        tangent = Vector((-outward.y, outward.x, 0))
+        for across, height, minimum, maximum in (
+            (0, 0.573, 0.275, 0.280),
+            (0.090, 0.573, 0.234, 0.239),
+            (0, 0.485, 0.234, 0.239),
+        ):
+            hit, point, *_ = scene.ray_cast(
+                graph, outward + tangent * across + Vector((0, 0, height)), -outward)
+            assert hit and minimum < point.dot(outward) < maximum
+    print("Verified four raised shells and the adjacent seat surfaces.")
 
 
-def render():
+def render(label):
     scene = bpy.context.scene
     scene.world = bpy.data.worlds.new("Courtyard sky")
     scene.world.use_nodes = True
@@ -220,12 +259,12 @@ def render():
     scene.render.image_settings.quality = 90
     for view, position, target, lens in (
         ("courtyard", (1.35, -4.40, 1.40), (0, 0, 1.19), 58),
-        ("roof-and-window", (-1.65, -1.75, 1.42), (0, 0, 1.88), 43),
+        ("lower-seat", (1.32, -1.92, 0.93), (0, 0, 0.51), 70),
     ):
         camera.location = position
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
         camera.data.lens = lens
-        scene.render.filepath = str(AUDIT / f"{NAME}-{view}.jpg")
+        scene.render.filepath = str(AUDIT / f"{NAME}-{label}-{view}.jpg")
         bpy.ops.render.render(write_still=True)
 
 
@@ -235,4 +274,4 @@ if __name__ == "__main__":
     bpy.ops.export_scene.gltf(filepath=str(ASSET), export_format="GLB", export_yup=True)
     if "--review" in sys.argv:
         verify()
-        render()
+        render("relief-revision")
