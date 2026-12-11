@@ -4,7 +4,7 @@
 //   지금: public/data/fuel-stations.bin(scripts/bake-fuel-stations.mjs)은 간판 이름 '주유소'로만 3,191곳, OSM 지방 주유소 6,126곳 중 80 m 안에 그 자리가 있는 곳은 1,146곳뿐,
 //     전기차 충전소는 간판에서 뺐음(지방 OSM 1,031곳). 이 굽기는 그 빈 곳만 채움(같은 런타임 public/traffic-ext/fuel-stations.js가 두 번째 묶음으로 그림)
 //   주유소: fuel-stations.bin 자리와 80 m 안이면 뺌(이미 있음), 서로 80 m 안 하나. 앞마당 자리,크기,차는 scripts/bake-fuel-stations.mjs와 같은 규칙(Copy-First):
-//     50 m 안 가장 가까운 차도(c <= 5, 다리 아님) 옆, 점 쪽, 앞 가장자리가 차도 끝에서 2 m, 크기 20/16 x 14/12/10 m, 건물,다른 차도,주차 차와 겹치면 길 따라 옮김
+//     50 m 안 가장 가까운 차도(c <= 5, 다리 아님) 옆, 점 쪽, 앞 가장자리가 차도 끝에서 2 m, 크기 20/16 x 14/12/10 m, 건물,다른 차도,주차 차,철도(public/korea/rw_*.json 선로 가운데선이 앞마당 끝 3.5 m 안)와 겹치면 길 따라 옮김
 //   충전소: 건물 안(indoor, covered, level, 지하) 태그나 건물 윤곽 안 점은 뺌(주차 건물 안), 40 m 안 차도(c <= 5) 옆 길가 충전 칸:
 //     자리 수(capacity) ≥ 4면 4칸 + 지붕(길 방향 11 x 깊이 7.5 m), 아니면 2칸(6 x 7 m), 모르면 해시 30 % 4칸. 앞 가장자리가 차도 끝에서 2 m(주유소와 같음: 앞마당 1 m 테두리가 자기 차도 반폭 + 1 m에 안 걸리게).
 //     어느 주유소(있던 것 + 새것) 60 m 안이면 뺌(주유소 앞마당이 그 자리), 충전소끼리 40 m 안 하나. 충전 중인 차 0~2대(칸 중 고름, 낮)
@@ -13,7 +13,7 @@
 // 사용: node scripts/bake-regional-osm-fuel.mjs [--check]
 import fs from 'node:fs';
 import path from 'node:path';
-import { hash, inPoly, segD, near, seoulChunk, korea, O, xz, cellOf } from './lib/korea-cells.mjs';
+import { hash, inPoly, segD, near, nearRail, seoulChunk, korea, O, xz, cellOf } from './lib/korea-cells.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/osm/fuel-charging-korea.json'), OUT = path.join(ROOT, 'public/data/fuel-osm.bin'), CHECK = process.argv.includes('--check');
 if (!fs.existsSync(RAW)) { console.log('[osm-fuel] raw/osm/fuel-charging-korea.json 없음, node scripts/fetch-osm-fuel-charging.mjs 먼저 (건너뜀)'); process.exit(0); }
@@ -38,6 +38,8 @@ const inPad = (x, z, cx, cz, ux, uz, hl, hd) => { const dx = x - cx, dz = z - cz
 const blocked = (cx, cz, ux, uz, hl, hd) => {
   const P = padPts(cx, cz, ux, uz, hl, hd);
   if (P.some(([x, z]) => seoulChunk(Math.floor(x / 500), Math.floor(z / 500)))) return true;
+  // 철도(지상,고가,건널목 모두): 앞마당 + 1 m 테두리 점(3 m 이하 간격)이 선로 가운데선 2.5 m 안이면 막힘 = 선로 가운데가 앞마당 끝에서 3.5 m 밖(대구 도심 35.87614,128.59461 지붕 밑 선로, gpu-a shots-1212-n 3)
+  if (nearRail(P, 2.5)) return true;
   if (near(cx, cz, c => c.b.some(B => { for (let i = 0; i < B.length; i += 2) if (inPad(B[i], B[i + 1], cx, cz, ux, uz, hl, hd)) return true; return P.some(([x, z]) => inPoly(x, z, B)); }) ||
     c.r.some(([hw, R, rc]) => { if (rc > 6) return false; for (let i = 0; i + 3 < R.length; i += 2) if (P.some(([x, z]) => segD(x, z, R[i], R[i + 1], R[i + 2], R[i + 3]) < hw + 1)) return true; return false; }))) return true;
   for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const Q = parkedAt.get((Math.floor(cx / 50) + a) + ',' + (Math.floor(cz / 50) + b)); if (Q) for (let i = 0; i < Q.length; i += 2) if (inPad(Q[i], Q[i + 1], cx, cz, ux, uz, hl, hd)) return true; }
