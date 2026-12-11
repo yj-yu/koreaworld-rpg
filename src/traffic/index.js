@@ -1732,7 +1732,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     else if (taxiRk) taxiRk.set([]);
   }
 
-  let respawnBudget = 0;
+  let respawnBudget = 0, rushH = NaN;
   const sirs = [], entS = new Map();
   function update(dt, playerPos, playerCarPos, npc) {
     curbBudget = 40;
@@ -1780,7 +1780,10 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     respawnBudget = 6;
     chaseD = Infinity;
     // 시간대별 교통량: 밤에는 승용차 절반, 낮에는 8할, 출퇴근(아침,노을)에는 전부. 끄는 차는 멀리 있을 때만 사라진다.
-    const dn = TM.todDens?.[globalThis.__game?.env?.tod] ?? 1;
+    let dn = TM.todDens?.[globalThis.__game?.env?.tod] ?? 1;
+    // [BLDG-B] regional cities: density by in-game hour (traffic-ext/regional.js rushDensity): __game.hour (debug override), else the
+    // citizens' life clock, else the hour of the lighting preset
+    if (krN && RX?.rushDensity) { const g = globalThis.__game; rushH = g?.hour ?? npc?.simH ?? RX.TOD_HOUR[g?.env?.tod] ?? 12.5; dn = RX.rushDensity(rushH); }
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i], m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;
       const edge = ag.active ? ag.edge : null;
@@ -1975,7 +1978,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       return {
         nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
         hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
-        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) }, taxiRanks: taxiRk && { ranks: taxiRk.ranks.length, ...taxiRk.stats }, regionalCoach: krCo && { terminals: krCo.terminals, routes: krCo.routes, viaX: krCo.viaX, names: krCo.names },
+        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) }, rush: krN && RX?.rushDensity ? { hour: rushH, density: RX.rushDensity(rushH) } : null, taxiRanks: taxiRk && { ranks: taxiRk.ranks.length, ...taxiRk.stats }, regionalCoach: krCo && { terminals: krCo.terminals, routes: krCo.routes, viaX: krCo.viaX, names: krCo.names },
         activeBuses, activeCars, riding: !!ridingAgent,
       };
     },
