@@ -5757,5 +5757,17 @@
 "황태 한 마리": "a dried pollack",
 "🎁 기념품 상자 ({0}/{1})": "🎁 Souvenir box ({0}/{1})",
 "(기념품 상자 {0}/{1})": "(souvenir box {0}/{1})",
-"🎁 기념품: {0}": "🎁 Souvenir: {0}"
+"🎁 기념품: {0}": "🎁 Souvenir: {0}",
+"철물": "Hardware",
+"식당": "Restaurant",
+"다방": "Tea room",
+"이용원": "Barber",
+"상회": "General store",
+"정육점": "Butcher",
+"양품점": "Clothing store",
+"방앗간": "Rice mill",
+"농약사": "Farm supplies",
+"종묘사": "Seed shop",
+"수선": "Repairs",
+"전파사": "Electronics repair"
 }

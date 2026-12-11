@@ -1,0 +1,174 @@
+// 지방 읍내 큰길 저층 가게 앞(김제,화순,홍성 같은 읍 중심가): 알루미늄 틀 가게 전면(낮 유리 / 밤 셔터), 기울어진 천 차양, 옛날식 간판. 절차적 추정(실측 아님: 업종,상호,간판 위치 데이터 없음)
+// 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
+// 대상(지방 청크 = manifest에 없는 청크, Near 충돌체): 용도 k=2,3, 높이(옥상 − 벽 앞 지반) 2.8~8.5m 건물의 4m 이상 변 중
+//   바깥 1.5/3/4.5/6m 중 한 점이 큰길(지방 도로 등급 1 간선 ~ 4 이면도로, 다리 제외) 위이고, 워커 1층 상가 띠 면이 없는 변(띠 있는 면은 shop-fronts,projecting-signs 몫)
+//   변 해시 75%만(나머지는 그냥 집). 바깥 0.5m가 다른 건물 안이면 생략
+// 칸 = 변 길이 / round(길이 / 4.5)(shop-fronts 칸과 같은 식), 칸마다 가게 하나:
+//   전면: 알루미늄 틀(칸 폭 −0.3, 지반 ~ 2.5m, 벽 앞 0.05m) + 낮 유리(밤에 여는 15%는 늘 유리) / 밤 셔터(85%)
+//   차양: 칸 폭 −0.4m, 깊이 1.1m(바깥 끝이 차도 안이면 0.6m, 그래도 안이면 없음), 벽 쪽 2.75m에서 20° 아래로, 앞 드림 0.25m. 5색 중 하나
+//   1층 건물(높이 < 4.5m): 칸마다 가로 간판(차양 위 2.8m ~ min(옥상 − 0.15, 3.6)m, 벽 앞 0.12m), 글자 판(가로 칸)
+//   2층 건물: 칸마다 층 사이 가로 간판(2.8 ~ 3.5m), 변 한쪽 끝(해시) 0.8m 안쪽에 벽에서 직각으로 튀어나온 세로 간판 하나(0.6 × 2.2m, 두께 0.14m, 벽에서 0.15m 띄움, 위아래 철물), 양면 세로 글자 판.
+//     돌출 간판이 차도,이웃 건물에 걸리면 같은 자리 벽에 붙인 세로 간판(3.7 ~ 5.7m)
+//     간판 바깥 끝,차양 바깥 끝이 차도(등급 ≤ 5) 가장자리 0.3m 안으로 들어가거나 다른 건물 안이면 그 부품 생략
+// 글자: 업종 일반 낱말 16개(약국, 철물 등, 상호,상표 아님), 런타임 캔버스 아틀라스 1장(가로 칸 16 + 세로 칸 16), 글자 판은 per-instance morph로 32개 사각형 중 하나만 펼침(apt-numbers 방식)
+// 메시 2개(DC +2): 0 단위 상자(틀,유리,셔터,차양,간판,철물, instanceColor), 1 글자 판(아틀라스, alphaTest, instanceColor = 글자색). 서울 청크는 빈 배치
+// 낮,밤 = 상가 재질 발광 > 0.8(shop-fronts와 같은 판정), 바뀌면 같은 배치로 다시 그림
+export const WORDS = ['약국', '철물', '식당', '다방', '이용원', '미용실', '상회', '정육점', '양품점', '문구', '사진관', '방앗간', '농약사', '종묘사', '수선', '전파사'];
+export function make(L) {
+  const { THREE, createStreetProps, pip, hash, isBldg, mergeParts, warm, run } = L;
+  const { max: Mmax, min: Mmin, round: Mround, hypot: Mhypot, atan2: Matan2, sin: Msin, cos: Mcos, PI } = Math;
+  const lin = c => c.map(v => v ** 2.2);
+  const ALU = lin([0.55, 0.57, 0.58]), GLASS = lin([0.2, 0.26, 0.3]), SHUT = lin([0.6, 0.61, 0.6]), IRON = lin([0.15, 0.15, 0.16]);
+  const AWN = [[0.2, 0.45, 0.3], [0.2, 0.32, 0.6], [0.7, 0.2, 0.18], [0.85, 0.5, 0.15], [0.86, 0.82, 0.7]].map(lin);
+  // 간판 [바탕, 글자]: 흰 바탕 빨간 글자, 파랑 바탕 흰 글자, 빨강 바탕 흰 글자, 노랑 바탕 검정 글자, 초록 바탕 흰 글자
+  const BOARD = [[[0.92, 0.92, 0.88], [0.75, 0.1, 0.08]], [[0.12, 0.28, 0.6], [0.95, 0.95, 0.95]], [[0.68, 0.12, 0.1], [0.96, 0.96, 0.94]], [[0.95, 0.8, 0.2], [0.08, 0.08, 0.08]], [[0.15, 0.42, 0.25], [0.95, 0.95, 0.95]]].map(p => p.map(lin));
+  const NW = WORDS.length;
+  const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
+  // 상가 띠 면(워커 shop 메시, 정점 4개 = 한 면): 가운데,법선
+  const bandFaces = shop => {
+    if (!shop) return [];
+    const P = shop.attributes.position.array, N = shop.attributes.normal.array, out = [];
+    for (let v = 0; v + 3 < P.length / 3; v += 4) out.push([(P[v * 3] + P[v * 3 + 3]) / 2, (P[v * 3 + 2] + P[v * 3 + 5]) / 2, N[v * 3], N[v * 3 + 2], Mhypot(P[v * 3 + 3] - P[v * 3], P[v * 3 + 5] - P[v * 3 + 2])]);
+    return out;
+  };
+  // 반환 [{ t: 0 상자 / 1 글자, ph: 0 늘 / 1 밤 / 2 낮, x, y(가운데), z, yaw, p(앞으로 숙임), s, col, g(글자 칸) }]
+  function* placeSteps({ coll: own, bAt, rd, H, shop }) {
+    const out = [], bf = bandFaces(shop);
+    const inO = (b, x, z) => bAt(x, z).some(o => o !== b && isBldg(o) && pip(x, z, o.pts));
+    const onCarr = (x, z) => rd(x, z, -0.3, 5, 0, 1);
+    let k = 0;
+    for (const b of own) {
+      if (++k % 32 === 0) yield;
+      if (!isBldg(b) || (b.k !== 2 && b.k !== 3) || !(b.pts?.length >= 6) || b.ridge || b.gw) continue;
+      const P = b.pts, n = P.length >> 1;
+      let s2 = 0;
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; s2 += P[i * 2] * P[j * 2 + 1] - P[j * 2] * P[i * 2 + 1]; }
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, L0 = Mhypot(dx, dz);
+        if (L0 < 4) continue;
+        const ux = dx / L0, uz = dz / L0, sg = s2 < 0 ? -1 : 1, nx = uz * sg, nz = -ux * sg, mx = ax + dx / 2, mz = az + dz / 2;
+        if (pip(mx + nx * 0.5, mz + nz * 0.5, P) || inO(b, mx + nx * 0.5, mz + nz * 0.5)) continue;
+        if (![1.5, 3, 4.5, 6].some(d => rd(mx + nx * d, mz + nz * d, 0, 4, 1, 1))) continue;
+        if (bf.some(([x, z, fx, fz, l]) => Mhypot(x - mx, z - mz) < L0 / 2 + l / 2 + 0.5 && fx * nx + fz * nz > 0.9 && Math.abs((x - mx) * nx + (z - mz) * nz) < 0.6)) continue;
+        if (hash(mx * 1.37 + 3, mz * 1.91 - 5) >= 0.75) continue;
+        const g = Mmin(H(mx + nx * 0.6, mz + nz * 0.6), H(ax + nx * 0.6, az + nz * 0.6), H(P[j * 2] + nx * 0.6, P[j * 2 + 1] + nz * 0.6)), hh = b.top - g;
+        if (hh < 2.8 || hh > 8.5) continue;
+        const yaw = Matan2(nx, nz), sb = Mmax(1, Mround(L0 / 4.5)), w = L0 / sb;
+        // 로컬 (a: 변 방향, d: 벽 앞, y) → 항목. 상자 로컬 x = (nz, −nx)(정면에서 본 오른쪽), z = 바깥. 글자 판도 같은 축이라 x 배율은 늘 양수(거울 없음)
+        const put = (t, ph, a, d, y, s, col, o = {}) => out.push({ t, ph, x: ax + ux * a + nx * d, y, z: az + uz * a + nz * d, yaw, s, col, ...o });
+        const h = q => hash(mx * (0.61 + q * 0.17) + q, mz * (0.43 + q * 0.11) - q);
+        for (let c = 0; c < sb; c++) {
+          const t = (c + 0.5) * w, hc = q => hash((ax + ux * t) * (0.71 + q * 0.13) + q, (az + uz * t) * (0.53 + q * 0.07) - q);
+          const open = hc(1) < 0.15, word = Mround(hc(2) * (NW - 1)), bc = BOARD[Mround(hc(3) * 4)];
+          put(0, 0, t, 0.025, g + 1.25, [w - 0.3, 2.5, 0.05], ALU);
+          put(0, open ? 0 : 2, t, 0.055, g + 1.2, [w - 0.5, 2.2, 0.04], GLASS);
+          if (!open) put(0, 1, t, 0.065, g + 1.25, [w - 0.32, 2.5, 0.06], SHUT);
+          // 차양: 깊이 1.1 → 0.6 → 없음
+          const ac = AWN[Mround(hc(4) * 4)], th = 0.35;
+          for (const dp of [1.1, 0.6]) {
+            const fy = g + 2.75 - dp * Msin(th), ends = [-1, 1].map(e => [ax + ux * (t + e * (w - 0.4) / 2) + nx * (dp + 0.05), az + uz * (t + e * (w - 0.4) / 2) + nz * (dp + 0.05)]);
+            if (ends.some(([x, z]) => onCarr(x, z) || inO(b, x, z)) || fy - 0.25 < g + 2.1) continue;
+            put(0, 0, t, dp / 2 * Mcos(th) + 0.02, g + 2.75 - dp / 2 * Msin(th), [w - 0.4, 0.05, dp], ac, { p: th });
+            put(0, 0, t, dp * Mcos(th) + 0.02, fy - 0.125, [w - 0.4, 0.25, 0.03], ac);
+            break;
+          }
+          // 가로 간판 + 글자(가로 칸 word, 판 비율 4:1): 1층 건물은 처마 밑까지, 2층 건물은 층 사이 띠(3.5m까지)
+          const y0 = g + 2.8, y1 = Mmin(b.top - 0.15, g + (hh < 4.5 ? 3.6 : 3.5));
+          if (y1 - y0 >= 0.5) {
+            put(0, 0, t, 0.06, (y0 + y1) / 2, [w - 0.3, y1 - y0, 0.12], bc[0]);
+            const th2 = (y1 - y0) * 0.7, tw = Mmin(w - 0.6, th2 * 4);
+            put(1, 0, t, 0.125, (y0 + y1) / 2, [tw, th2, 1], bc[1], { g: word });
+          }
+        }
+        // 2층 건물: 세로 간판 하나(변 한쪽 끝 0.8m 안), 판 가운데 = 벽 앞 0.45m
+        if (hh >= 4.5) {
+          const a = h(1) < 0.5 ? 0.8 : L0 - 0.8, word = Mround(h(2) * (NW - 1)), bc = BOARD[Mround(h(3) * 4)];
+          const yb = g + 2.95, ytop = Mmin(b.top - 0.4, yb + 2.2), bh = ytop - yb;
+          const pts = [0.15, 0.45, 0.78].map(d => [ax + ux * a + nx * d, az + uz * a + nz * d]);
+          // 돌출이 차도,이웃 건물에 걸리면 벽에 붙인 세로 간판(가로 간판 위 3.7m ~ min(옥상 − 0.3, 5.7)m, 폭 0.6m, 벽 앞 0.06m)
+          const fb = Mmin(b.top - 0.3, g + 5.7) - (g + 3.7);
+          if (bh >= 1.4 && pts.some(([x, z]) => onCarr(x, z) || inO(b, x, z))) {
+            if (fb >= 1.2) { const a2 = Mmin(Mmax(a, 0.5), L0 - 0.5); put(0, 0, a2, 0.06, g + 3.7 + fb / 2, [0.6, fb, 0.1], bc[0]); put(1, 0, a2, 0.115, g + 3.7 + fb / 2, [0.42, fb * 0.85, 1], bc[1], { g: NW + word }); }
+          } else if (bh >= 1.4) {
+            const vy = yaw + PI / 2; // 판 로컬 x = 바깥(n), z = 변 방향
+            const pv = (t, d, y, s, col, o = {}) => out.push({ t, ph: 0, x: ax + ux * a + nx * d, y, z: az + uz * a + nz * d, yaw: vy, s, col, ...o });
+            pv(0, 0.45, yb + bh / 2, [0.6, bh, 0.14], bc[0]);
+            for (const fy of [yb + 0.15, ytop - 0.15]) put(0, 0, a, 0.08, fy, [0.04, 0.04, 0.16], IRON);
+            // 글자 판 양면: 판 면 법선 = ±변 방향(판 두께 0.14 / 2 + 5mm 앞)
+            for (const e of [1, -1]) {
+              const fyaw = Matan2(ux * e, uz * e);
+              out.push({ t: 1, ph: 0, x: ax + ux * (a + e * 0.075) + nx * 0.45, y: yb + bh / 2, z: az + uz * (a + e * 0.075) + nz * 0.45, yaw: fyaw, s: [0.42, bh * 0.85, 1], col: bc[1], g: NW + word });
+            }
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  const buildGeometry = () => mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]);
+  // 글자 판 32장(가로 칸 0~15: 아틀라스 위 1/3, 세로 칸 16~31: 아래 2/3), 크기 1 × 1, 원점에 접고 morph k가 k번 판만 펼침(상대값)
+  const AW = 1536, AH = 288;
+  function buildTextGeometry() {
+    const G = [];
+    for (let k = 0; k < NW * 2; k++) G.push([new THREE.PlaneGeometry(1, 1), [1, 1, 1]]);
+    const m = mergeParts(G);
+    // mergeParts가 uv를 지우므로 판마다 아틀라스 칸 uv를 붙임(판마다 정점 4개: 왼위, 오른위, 왼아래, 오른아래)
+    const U = new Float32Array(m.attributes.position.count * 2);
+    for (let k = 0; k < NW * 2; k++) for (let i = 0; i < 4; i++) {
+      const v = k < NW, x = i & 1, y = i < 2 ? 1 : 0;
+      const u0 = v ? (k % 8) * 192 / AW : (k - NW) * 48 / AW, cw = v ? 192 / AW : 48 / AW, v0 = v ? 1 - (Math.floor(k / 8) + 1) * 48 / AH : 0, ch = v ? 48 / AH : 192 / AH;
+      U[(k * 4 + i) * 2] = u0 + x * cw; U[(k * 4 + i) * 2 + 1] = v0 + y * ch;
+    }
+    m.setAttribute('uv', new THREE.BufferAttribute(U, 2));
+    const p = m.attributes.position;
+    m.morphAttributes.position = [...Array(NW * 2)].map((_, k) => { const a = p.clone(); for (let i = 0; i < a.count; i++) if ((i >> 2) !== k) a.setXYZ(i, 0, 0, 0); return a; });
+    p.array.fill(0); m.morphTargetsRelative = true;
+    return m;
+  }
+  function atlas() {
+    const cv = document.createElement('canvas'), c = cv.getContext('2d');
+    cv.width = AW; cv.height = AH;
+    c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const F = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+    WORDS.forEach((wd, k) => {
+      c.font = `bold 38px ${F}`; c.fillText(wd, (k % 8) * 192 + 96, Math.floor(k / 8) * 48 + 25, 180);
+      c.font = `bold 40px ${F}`; [...wd].forEach((ch, i, A) => c.fillText(ch, k * 48 + 24, 96 + 96 + (i - (A.length - 1) / 2) * Mmin(46, 180 / A.length), 44));
+    });
+    return new THREE.CanvasTexture(cv);
+  }
+
+  const MAX = [3000, 1200];
+  const create = o => {
+    const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+    const mo = { morphTargetInfluences: Array(NW * 2).fill(0) };
+    const txt = new THREE.InstancedMesh(buildTextGeometry(), new THREE.MeshLambertMaterial({ map: atlas(), alphaTest: 0.5 }), MAX[1]);
+    txt.setColorAt(0, C.set(1, 1, 1)); txt.setMorphAt(0, mo); txt.morphTexture.needsUpdate = true; txt.count = 0;
+    txt.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.scene.add(txt); warm(txt);
+    let all, night = -1, last = [];
+    const isNight = () => +(o.streamer.mats?.shop?.emissiveIntensity > 0.8);
+    const draw = placed => {
+      const n = [0, 0];
+      night = isNight(); last = placed;
+      for (const it of placed) {
+        if (it.ph && it.ph !== 2 - night || n[it.t] >= MAX[it.t]) continue;
+        const m = all[it.t], i = n[it.t]++;
+        Q.setFromAxisAngle(UP, it.yaw); if (it.p) Q.multiply(QP.setFromAxisAngle(RX, it.p));
+        m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s)));
+        m.setColorAt(i, C.setRGB(...it.col));
+        if (it.t) { mo.morphTargetInfluences.fill(0)[it.g] = 1; m.setMorphAt(i, mo); }
+      }
+      all.forEach((m, t) => { m.count = n[t]; m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true; if (m.morphTexture) m.morphTexture.needsUpdate = true; if (n[t]) m.computeBoundingSphere(); if (t) m.visible = n[t] > 0 || !m.frustumCulled; });
+    };
+    const api = createStreetProps({
+      ...o, geometry: buildGeometry(), maxCount: MAX[0], radius: [220, 140], move: 40, target: 'coll', withShop: true, col: true,
+      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps(ctx) : []; }, write: () => {}, onRebuild: draw,
+      onDispose: () => { o.scene.remove(txt); txt.dispose(); txt.geometry.dispose(); txt.material.map.dispose(); txt.material.dispose(); },
+    });
+    const up = api.update;
+    api.update = (dt, p) => { up(dt, p); if (night >= 0 && isNight() !== night) draw(last); };
+    api.meshes = all = [api.mesh, txt];
+    return api;
+  };
+  return { placeSteps, place: o => run(placeSteps(o)), buildGeometry, buildTextGeometry, create };
+}
