@@ -9,7 +9,8 @@ All little endian. Header, 56 bytes:
     5  u8       flags: bit0 estimated data, bit1 filtered (not every agent in the tile is listed),
                 bit2 sampled (record cap hit, deterministic subsample by id hash),
                 bit3 identity block present (see below; v1 decoders that ignore it still work),
-                bit4 path block present (see below; same: records are unchanged)
+                bit4 path block present (see below; same: records are unchanged),
+                bit5 underground block present (see below; only with bit4, only when a waypoint is underground)
     6  u16      record size in bytes (20)
     8  i32      tx
     12 i32      tz
@@ -51,6 +52,10 @@ order (roadpath.py: positions along roads for transit records):
 The first waypoint is the agent's road position at t0 (g = 0); after the last waypoint it goes straight to 'to'
 (g = 1). Clients with paths ignore from (fx, fz) for such records. The digest ignores the block (a trip's route is a
 function of the trip and the tile).
+Underground block (only when header flag bit5), after the path block: for every record with n > 0 waypoints,
+ceil(n / 8) bytes of bits (least significant bit first): bit k set = the agent is underground (subway, between
+two stations or in a station) from waypoint k to waypoint k + 1 (after the last one: to 'to'). Readers that stop
+after the path block see the same records and waypoints.
 Client: position(t) = from + (to - from) * clamp((t - t0) / (t1 - t0), 0, 1) (with a path: the same fraction
 walks the waypoints, then 'to'). Trips are rebased to start at the
 snapshot so 'from' always lies in the tile. A client needs a new message only when a segment ends.
@@ -73,7 +78,7 @@ assert HEADER.size == 56
 REC = np.dtype([("id", "<u4"), ("act", "u1"), ("arch", "u1"), ("flags", "u1"), ("dest", "u1"),
                 ("fx", "<i2"), ("fz", "<i2"), ("tx", "<i2"), ("tz", "<i2"), ("t0", "<i2"), ("t1", "<u2")])
 assert REC.itemsize == 20
-F_EST, F_FILTERED, F_SAMPLED, F_IDENT, F_PATH = 1, 2, 4, 8, 16
+F_EST, F_FILTERED, F_SAMPLED, F_IDENT, F_PATH, F_UNDER = 1, 2, 4, 8, 16, 32
 PATH_WP = np.dtype([("x", "<i2"), ("z", "<i2"), ("g", "<u2")])
 IDENT = np.dtype([("hx", "<i2"), ("hz", "<i2"), ("wx", "<i2"), ("wz", "<i2"), ("age", "u1"), ("res", "u1")])
 assert IDENT.itemsize == 10
@@ -136,14 +141,28 @@ class TileIndex:
         return [(int(k // (2 * _OFF) - _OFF), int(k % (2 * _OFF) - _OFF), int(n)) for k, n in zip(u, c)]
 
 
+PATH_RING = 3   # path_tiles: a transit agent can be listed in tiles within this many tiles of its straight line tile
+
+
 def encode_tiles(index: TileIndex, tiles: list[tuple[int, int]], include: str = "visible",
                  max_records: int = 4096, agent_scale: float = 1.0, estimated: bool = True,
-                 ident: bool = False, paths=None) -> dict[str, bytes]:
+                 ident: bool = False, paths=None, path_tiles: bool = False) -> dict[str, bytes]:
     """Encode several tiles with one device to host transfer. include: 'visible' (transit, shop, leisure) or 'all'.
     ident: append the identity block (home, primary place, age band; header flag bit3).
-    paths: a roadpath.RoadPaths to append the path block (waypoints along roads for transit records; flag bit4)."""
+    paths: a roadpath.RoadPaths to append the path block (waypoints along roads for transit records; flag bit4).
+    With paths and an engine on the travel table (Engine(travel="table")) subway trips go underground between
+    stations (roadpath.subway_pairs; flag bit5 block). path_tiles (with paths): a transit agent belongs to the tile
+    of its route position at the snapshot (the first waypoint), not of its straight line position, and its record
+    starts there; candidates are the transit agents whose straight line position is within PATH_RING tiles."""
     B, eng = index.B, index.engine
-    lohi = index.bounds(tiles)
+    by_path = paths is not None and path_tiles
+    travel = getattr(eng, "travel", None) if paths is not None and hasattr(paths, "subway_pairs") else None
+    query = tiles
+    if by_path:
+        want = set(tiles)
+        query = sorted({(tx + dx, tz + dz) for tx, tz in tiles for dx in range(-PATH_RING, PATH_RING + 1)
+                        for dz in range(-PATH_RING, PATH_RING + 1)})
+    lohi = index.bounds(query)
     sizes = [int(h - lo) for lo, h in lohi]
     out: dict[str, bytes] = {}
     if sum(sizes) == 0:
@@ -158,6 +177,8 @@ def encode_tiles(index: TileIndex, tiles: list[tuple[int, int]], include: str = 
     cols = ("fx", "fz", "tx", "tz", "t0", "t1", "act", "dest")
     extra = [eng.pop.home_x[ids], eng.pop.home_z[ids], eng.pop.work_x[ids], eng.pop.work_z[ids],
              eng.pop.age[ids]] if ident else []
+    if travel is not None:
+        extra.append(sg["day"])
     packed = B.to_numpy(B.stack1([B.cast(sg[k], "f64") for k in cols] + [B.cast(ids, "f64"),
                         B.cast(eng.pop.arch[ids], "f64"), B.cast(index.x[ids], "f64"), B.cast(index.z[ids], "f64")]
                         + [B.cast(v, "f64") for v in extra]))
@@ -169,12 +190,76 @@ def encode_tiles(index: TileIndex, tiles: list[tuple[int, int]], include: str = 
     host["id"] = packed[:, len(cols)].astype(np.int64)
     host["arch"] = packed[:, len(cols) + 1].astype(np.int64)
     host["x"], host["z"] = packed[:, len(cols) + 2], packed[:, len(cols) + 3]
+    if not by_path and travel is None:
+        a = 0
+        for (tx, tz), n in zip(tiles, sizes):
+            part = {k: v[a:a + n] for k, v in host.items()}
+            a += n
+            out[tile_key(tx, tz)] = encode_records(tx, tz, index.t, part, include, max_records, agent_scale,
+                                                   estimated, ident, paths)
+        return out
+    qt = np.repeat(np.arange(len(query)), sizes)                 # query tile of every row (straight line)
+    ltx = np.array([t[0] for t in query], np.int64)[qt]
+    ltz = np.array([t[1] for t in query], np.int64)[qt]
+    trip = host["act"] == TRANSIT
+    if by_path:                                                  # ring tiles only contribute transit agents
+        keep = trip | np.array([t in want for t in query], bool)[qt]
+        host = {k: v[keep] for k, v in host.items()}
+        ltx, ltz, trip = ltx[keep], ltz[keep], trip[keep]
+    tr = np.flatnonzero(trip)
+    if travel is not None:
+        day = packed[:, -1].astype(np.int64)[keep] if by_path else packed[:, -1].astype(np.int64)
+        host["speed"] = np.ones(len(host["id"]))
+        host["sub"] = np.full((len(host["id"]), 2), -1, np.int64)
+        if tr.shape[0]:
+            host["speed"][tr] = _trip_speed(eng, host["id"][tr], host["arch"][tr], day[tr])
+            host["sub"][tr] = paths.subway_pairs(travel, host["fx"][tr], host["fz"][tr], host["tx"][tr],
+                                                 host["tz"][tr], host["speed"][tr])
+    if by_path:
+        mtx, mtz = ltx.copy(), ltz.copy()                        # member tile of every row
+        if tr.shape[0]:
+            kw = {"sub": host["sub"][tr], "speed": host["speed"][tr]} if travel is not None else {}
+            px, pz, code = paths.positions(host["id"][tr], host["fx"][tr], host["fz"][tr], host["tx"][tr],
+                                           host["tz"][tr], host["t0"][tr], host["t1"][tr], index.t, want, **kw)
+            on = code == 0
+            r_on = tr[on]
+            host["x"][r_on], host["z"][r_on] = px[on], pz[on]
+            mtx[r_on] = np.floor(px[on] / TILE_M).astype(np.int64)
+            mtz[r_on] = np.floor(pz[on] / TILE_M).astype(np.int64)
+            mtx[tr[code == 2]] = 1 << 40                         # in no requested tile
+            # a member's straight line tile is within PATH_RING of its tile, so that membership does not depend on
+            # which tiles are encoded together (an agent farther from its line is in no tile)
+            far = np.maximum(np.abs(mtx[tr] - ltx[tr]), np.abs(mtz[tr] - ltz[tr])) > PATH_RING
+            mtx[tr[far]] = 1 << 40
+        code_of = (mtx + _OFF) * (2 * _OFF) + (mtz + _OFF)
+        o = np.lexsort((host["id"], code_of))                    # by tile, then agent id
+        code_of = code_of[o]
+        for (tx, tz) in tiles:
+            c = (tx + _OFF) * (2 * _OFF) + (tz + _OFF)
+            rows = o[np.searchsorted(code_of, c, "left"):np.searchsorted(code_of, c, "right")]
+            part = {k: v[rows] for k, v in host.items()}
+            out[tile_key(tx, tz)] = encode_records(tx, tz, index.t, part, include, max_records, agent_scale,
+                                                   estimated, ident, paths)
+        return out
     a = 0
     for (tx, tz), n in zip(tiles, sizes):
         part = {k: v[a:a + n] for k, v in host.items()}
         a += n
         out[tile_key(tx, tz)] = encode_records(tx, tz, index.t, part, include, max_records, agent_scale, estimated,
                                                ident, paths)
+    return out
+
+
+def _trip_speed(eng, ids, arch, day) -> np.ndarray:
+    """Archetype speed scale of the plan day of each trip (make_plan's 'speed': the day table row of the agent)."""
+    from .archetypes import C
+    B = eng.B
+    out = np.ones(len(ids))
+    grp = B.to_numpy(eng.pop.rgroup[B.asarray(ids)]).astype(np.int64) if getattr(eng, "G", 1) > 1 else None
+    for d in np.unique(day):
+        m = day == d
+        t = np.asarray(B.to_numpy(eng.table(int(d))), np.float64)
+        out[m] = t[arch[m], C["speed_scale"]] if grp is None else t[grp[m], arch[m], C["speed_scale"]]
     return out
 
 
@@ -221,50 +306,71 @@ def encode_records(tx: int, tz: int, t_snap: float, p: dict, include: str = "vis
         for k, src, o in (("hx", "home_x", ox), ("hz", "home_z", oz), ("wx", "work_x", ox), ("wz", "work_z", oz)):
             idn[k] = np.clip(np.rint((np.asarray(p[src], np.float64)[idx] - o) / 10.0), -32768, 32767)
         idn["age"] = np.asarray(p["age"])[idx]
-    pblk = None
+    pblk = ublk = None
     if paths is not None:
         flags |= F_PATH
-        pblk = _path_block(paths, tx, tz, t_snap, p, idx, trip)
-    return _pack(tx, tz, t_snap, r, density, flags, agent_scale, idn, pblk)
+        pblk, ublk = _path_block(paths, tx, tz, t_snap, p, idx, trip)
+        if ublk is not None:
+            flags |= F_UNDER
+    return _pack(tx, tz, t_snap, r, density, flags, agent_scale, idn, pblk, ublk)
 
 
-def _path_block(paths, tx, tz, t_snap, p, idx, trip) -> bytes:
-    """Path block bytes (one entry per record, see the module docstring)."""
+def _path_block(paths, tx, tz, t_snap, p, idx, trip):
+    """Path block bytes (one entry per record, see the module docstring) and the underground block bytes (None
+    when no waypoint is underground)."""
     ox, oz = tx * TILE_M, tz * TILE_M
     tr = np.flatnonzero(trip)
     sel = idx[tr]
+    kw = {"sub": p["sub"][sel], "speed": p["speed"][sel]} if "sub" in p else {}
     wps = paths.waypoints((tx, tz), p["id"][sel], p["fx"][sel], p["fz"][sel], p["tx"][sel], p["tz"][sel],
-                          p["t0"][sel], p["t1"][sel], t_snap) if tr.shape[0] else []
-    per = [None] * len(idx)
-    for k, w in zip(tr, wps):
-        per[k] = w
-    out = bytearray()
-    for w in per:
-        if w is None:
-            out.append(0)
-            continue
-        P, G = w
-        qx, qz = np.rint((P[:, 0] - ox) * 10.0), np.rint((P[:, 1] - oz) * 10.0)
-        bad = np.flatnonzero((np.abs(qx) > 32767) | (np.abs(qz) > 32767))
-        m = min(int(bad[0]) if bad.shape[0] else P.shape[0], 255)
-        if m == 0:
-            out.append(0)
-            continue
-        e = np.zeros(m, PATH_WP)
-        e["x"], e["z"] = qx[:m], qz[:m]
-        g = np.maximum.accumulate(np.clip(np.rint(np.asarray(G[:m]) * 65535.0), 0, 65535))
-        g[0] = 0
-        e["g"] = g
-        out.append(m)
-        out += e.tobytes()
-    return bytes(out)
+                          p["t0"][sel], p["t1"][sel], t_snap, **kw) if tr.shape[0] else []
+    n = len(idx)
+    cnt = np.zeros(n, np.int64)
+    rows = [(k, w) for k, w in zip(tr.tolist(), wps) if w is not None]
+    if not rows:
+        return b"\0" * n, None
+    P = np.concatenate([w[0] for _, w in rows])
+    G = np.concatenate([np.asarray(w[1], np.float64) for _, w in rows])
+    U = np.concatenate([np.zeros(w[0].shape[0], bool) if len(w) < 3 or w[2] is None else np.asarray(w[2], bool)
+                        for _, w in rows])
+    ln = np.array([w[0].shape[0] for _, w in rows], np.int64)
+    rec = np.repeat(np.arange(len(rows)), ln)                       # row of every waypoint
+    pos = np.arange(P.shape[0]) - np.repeat(np.cumsum(ln) - ln, ln)  # index inside its row
+    qx, qz = np.rint((P[:, 0] - ox) * 10.0), np.rint((P[:, 1] - oz) * 10.0)
+    bad = (np.abs(qx) > 32767) | (np.abs(qz) > 32767)
+    first = np.full(len(rows), 1 << 30, np.int64)                  # waypoints up to the first one out of range
+    np.minimum.at(first, rec[bad], pos[bad])
+    m = np.minimum(np.minimum(first, ln), 255)
+    keep = pos < m[rec]
+    rec, pos, qx, qz, G, U = rec[keep], pos[keep], qx[keep], qz[keep], G[keep], U[keep]
+    g = np.clip(np.rint(G * 65535.0), 0, 65535) + rec * 70000.0     # non decreasing per row, first = 0
+    g = np.maximum.accumulate(g) - rec * 70000.0
+    g[pos == 0] = 0
+    e = np.zeros(qx.shape[0], PATH_WP)
+    e["x"], e["z"], e["g"] = qx, qz, g
+    rk = np.array([k for k, _ in rows], np.int64)
+    cnt[rk] = m
+    off = np.concatenate([[0], np.cumsum(1 + 6 * cnt)])            # start of every record's entry
+    out = np.zeros(int(off[-1]), np.uint8)
+    out[off[:-1]] = cnt
+    dst = off[rk][rec] + 1 + 6 * pos
+    out[dst[:, None] + np.arange(6)] = e.view(np.uint8).reshape(-1, 6)
+    if not U.any():
+        return out.tobytes(), None
+    nb = (cnt + 7) // 8                                             # underground bits, records with waypoints
+    uoff = np.concatenate([[0], np.cumsum(nb)])
+    ub = np.zeros(int(uoff[-1]), np.uint8)
+    up = uoff[rk][rec] + pos // 8
+    np.bitwise_or.at(ub, up[U], (1 << (pos[U] % 8)).astype(np.uint8))
+    return out.tobytes(), ub.tobytes()
 
 
-def _pack(tx, tz, t_snap, recs, density, flags, agent_scale, idn=None, pblk=None) -> bytes:
+def _pack(tx, tz, t_snap, recs, density, flags, agent_scale, idn=None, pblk=None, ublk=None) -> bytes:
     head = HEADER.pack(MAGIC, VERSION, flags, REC.itemsize, tx, tz, t_snap * 1000.0, len(recs), agent_scale,
                        *[int(v) for v in density])
     return (head + recs.tobytes() + (idn.tobytes() if idn is not None else b"")
-            + (pblk if pblk is not None else (b"\0" * len(recs) if flags & F_PATH else b"")))
+            + (pblk if pblk is not None else (b"\0" * len(recs) if flags & F_PATH else b""))
+            + (ublk if ublk is not None else b""))
 
 
 def decode_tile(buf: bytes) -> dict:
@@ -293,6 +399,17 @@ def decode_tile(buf: bytes) -> dict:
             else:
                 paths.append(None)
         out["path"] = paths
+        if flags & F_UNDER:
+            under = []
+            for w in paths:
+                if w is None:
+                    under.append(None)
+                    continue
+                nb = (w.shape[0] + 7) // 8
+                under.append(np.unpackbits(np.frombuffer(buf, np.uint8, nb, o), bitorder="little")[:w.shape[0]]
+                             .astype(bool))
+                o += nb
+            out["under"] = under
     return out | {
         "tx": tx, "tz": tz, "flags": flags, "snap_ms": snap_ms, "agent_scale": scale, "density": list(density),
         "id": r["id"].copy(), "act": r["act"].copy(), "dest": r["dest"].copy(), "arch": r["arch"].copy(),
@@ -310,6 +427,19 @@ def position_at(dec: dict, now_ms: float):
         if w is not None:
             x[i], z[i] = path_point(w, dec["tx_m"][i], dec["tz_m"][i], f[i])
     return x, z
+
+
+def under_at(dec: dict, now_ms: float) -> np.ndarray:
+    """True for the records whose agent is underground at now_ms (underground block; False without it)."""
+    span = np.maximum(dec["t1_ms"] - dec["t0_ms"], 1e-3)
+    f = np.clip((now_ms - dec["t0_ms"]) / span, 0.0, 1.0)
+    out = np.zeros(len(dec["id"]), bool)
+    for i, (w, u) in enumerate(zip(dec.get("path") or (), dec.get("under") or ())):
+        if w is None or u is None or f[i] >= 1.0:
+            continue
+        # segment k runs from waypoint k to k + 1 ('to' at g = 1 after the last): the first k whose end g >= f
+        out[i] = u[min(int(np.searchsorted(np.append(w[1:, 2], 1.0), f[i], "left")), u.shape[0] - 1)]
+    return out
 
 
 def path_point(w, to_x: float, to_z: float, f: float):

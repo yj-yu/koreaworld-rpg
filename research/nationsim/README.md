@@ -63,8 +63,9 @@ in the wire format); see "Calibration" below.
   live server; with `--pack` (`layout="pack"`) one hour pack `nsim_h<hour>.bin` per game hour instead: 16 byte
   header (`NSPK`, version, entry size, count, hour), 16 byte entries (tx, tz, offset, length), then the unchanged
   tile blobs, so a static deploy holds 24 files.
-- **Client** (`client/nationsim-feed.js`, about 4.4 KB gzip, no dependencies): `decodeTile`, `positionAt` (follows
-  the waypoints of the path block when a record has them),
+- **Client** (`client/nationsim-feed.js`, about 4.6 KB gzip, no dependencies): `decodeTile`, `positionAt` (follows
+  the waypoints of the path block when a record has them), `underAt` (true while the agent rides the subway,
+  underground block),
   `gameMsFromUtc`, `gameClock`, `unpackHour` and `start({ wsUrl, staticBase, pack, getPlayerXZ, nowMs })` returning
   `{ segmentsNear(x, z, radiusM), agent(id), clock(), busy(), agentScale(), stop() }`; `agent(id)` (click or talk
   hook, scans the cached tiles on demand) returns the latest segment of one agent with its identity fields. It subscribes to the 3x3 tiles around the player (re-subscribes only
@@ -176,6 +177,9 @@ python research/nationsim/tests/fixture_ident.py              # regenerate the i
 node research/nationsim/client/test-path.mjs                  # path block: decoder, positionAt, feed, npc-sim route
 python research/nationsim/tests/fixture_path.py               # regenerate the path block fixture
 python research/nationsim/run_server.py --agents 1000000 --paths   # live tiles with waypoints along roads
+python research/nationsim/run_server.py --agents 1000000 --paths --travel table   # plus subway trips underground
+node research/nationsim/client/test-under.mjs                 # underground block: decoder, underAt, feed, npc-sim
+python research/nationsim/tests/fixture_under.py              # regenerate the underground block fixture
 
 # step 4: talking to an NPC ({"agent": id} through the relay, feed ask(id), npc-sim nsTalk(id))
 NSIM_PY=/tmp/nsim-venv/bin/python node research/nationsim/client/test-talk.mjs
@@ -673,7 +677,8 @@ Spot checks (minutes door to door: line model, road, subway, chosen trip; no con
 | Seoul City Hall | Busan | 327.3 | 1021 | 351 | - | 351 |
 | Seoul City Hall | Jeju (no road) | 452.9 | 1410 | ferry | - | 1212 |
 
-Limits: positions move on the straight line unless the path block is on (see "Road paths"); one mode choice rule (faster of road and subway) for everyone,
+Limits: positions move on the straight line unless the path block is on (see "Road paths"; with it subway trips
+also go underground between stations); one mode choice rule (faster of road and subway) for everyone,
 no car ownership, no buses, no rail outside Seoul (subway data covers the 307 Seoul stations; lines leaving Seoul
 end at the city limit), no KTX; long trips are 10 to 20 percent slower than typical off peak driving (Daejeon 2 h
 50 min door to door against about 2 h) because access is at cell centroids and expressway speeds blend with
@@ -689,13 +694,24 @@ Trip durations can follow the road network, but positions used to move on the st
 walked through buildings and across the Han. With `--paths` (`run_server.py`, `bake_static.py`;
 `tiles.encode_tiles(..., paths=roadpath.RoadPaths())`) every transit record of an encoded tile carries waypoints
 along roads. Nothing runs at tick time and the client still does one lerp: `positionAt` walks the waypoints with the
-same time fraction it used for the straight line.
+same time fraction it used for the straight line. With `--paths` the server and the bake also list a transit agent
+in the tile of its route position (`path_tiles`, below), and with `--travel table` subway trips go underground
+between stations (underground block, below).
 
 Wire format (tiles.py, header flag bit4): after the records and the identity block, per record a u8 count n, then n
 waypoints of 6 bytes (i16 x, i16 z in decimeters relative to the tile, u16 fraction of the record span [t0, t1]).
 The first waypoint is the road position at t0 (fraction 0), after the last one the agent goes straight to 'to'
 (fraction 1). Records are unchanged: v1 readers and identity block readers decode the same records
 (`client/test-path.mjs`, `tests/test_paths.py`).
+
+Underground block (header flag bit5, only when a waypoint of the tile is underground): after the path block, for
+every record with n > 0 waypoints, ceil(n / 8) bytes of bits (least significant first); bit k = the agent is
+underground from waypoint k to waypoint k + 1 (after the last one: to 'to'). Readers that stop after the path block
+(the previous JS decoder, `tiles.decode_tile` without bit5) see the same records and waypoints. JS: `rec.ug` (0 or
+1 per waypoint), `underAt(rec, nowMs)`, `seg.under` from `segmentsNear` and `agent(id)`; npc-sim leaves agents
+with `under` out of the crowd (flag off: unchanged, `who()` and `person()` compared with the previous file, 0
+differences). Python: `decode_tile(...)["under"]`, `tiles.under_at(dec, now_ms)` (`client/test-under.mjs`,
+`tests/test_path_tiles.py`).
 
 Design (`roadpath.py`, numpy only at run time; the reasons are measured below):
 
@@ -710,15 +726,42 @@ Design (`roadpath.py`, numpy only at run time; the reasons are measured below):
    shared vertices, 5 m snapping, Seoul and national border, tunnels, expressway access), then simplified (3 m).
    Cached per trip and leg; a leg between two crossing midpoints is shared by all trips that use it.
 3. Per record: the rest of the trip from the snapshot position until it leaves the window, at most 24 waypoints.
+4. Tile membership by route position (`tiles.encode_tiles(..., path_tiles=True)`, on with `--paths` in
+   `server.TileHub` and `bake_static.bake`): transit agents whose straight line tile is within `PATH_RING` = 3
+   tiles of a requested tile are candidates; `RoadPaths.positions` gives their route position at the snapshot (the
+   first waypoint of their record; legs whose cell is not next to a requested tile are not routed, since a street
+   route stays within 300 m of its cell) and the agent is listed in that tile, its record starting there. Agents
+   without a route keep the straight line tile; an agent whose route position is more than `PATH_RING` tiles from
+   its straight line tile is in no tile, so membership never depends on which tiles are encoded together
+   (overlapping requests give the same bytes, an agent is in one tile only; tested). The bake also encodes the
+   tiles next to occupied ones (written when they hold an agent).
+5. Subway trips (`Engine(travel="table")`, `--travel table` in `run_server.py` and `bake_static.py`): the engine
+   keeps no mode, so `RoadPaths.subway_pairs` repeats the table's choice for the transit records being encoded
+   (same arithmetic as `TravelTable.trip_duration` and `subway_seconds`, with the agent's speed scale of the plan
+   day; host float64, so a last bit difference against a torch engine could flip a tie) and returns the entry and
+   exit station. The trip becomes: walk on streets to the entry station (as any road trip), underground along the
+   station chain (fastest route on the station graph of `roadgraph.build_subway`: OSM links plus the spanning tree
+   fill, same ASSUMED times, rebuilt at first use with numpy and heapq; straight between stations, pieces of at
+   most 500 m), walk on streets from the exit station. Time is split as the table does: walk at the walking speed,
+   wait and vertical access held at the entry station, vertical access at the exit, the ride by underground length.
+6. Both A* searches run in an optional compiled helper (`_astar.c`, about 80 lines of C, built once per process
+   with the system `cc` into a private temporary directory that is removed after loading; nothing is installed;
+   `NSIM_ASTAR=py` or no compiler: the pure Python loop). Same heap order, closed set and arithmetic (heuristic
+   `sqrt(dx * dx + dz * dz)`, compiled without fast math or contraction), so both give the same routes (tested on
+   random graphs and on the road graphs); the tile bytes with paths are byte identical to the previous version.
 
 Alternatives rejected: a precomputed next hop table (every node towards every 4 km and 16 km zone) would be tens of
 MB to hundreds of MB and still only reach cell centroids; one full road vertex path per trip would need the
 country's 10.9M road points in memory and long searches. The coarse graph plus street routes near watched tiles
 costs 40 MB for the graph and bounded caches (cell graphs 128 x about 0.5 MB, 30k trips x about 3 KB, 50k coarse
-routes x about 0.8 KB). The coarse cost is length, not time: fastest routes detour over urban expressways, and since
-the tile of an agent still comes from its straight line position, their road position at 8:00 was 3.5 km (median)
-off that line in central Seoul against 0.5 km for shortest routes (8 percent of records then fall outside the
-window and keep the straight line, against 58 percent).
+routes x about 0.8 KB). The coarse cost is length, not time: fastest routes detour over urban expressways, their
+road position at 8:00 was 3.5 km (median) off the straight line in central Seoul against 0.5 km for shortest routes
+(when the tile came from the straight line, 8 percent of records then fell outside the window and kept the straight
+line, against 58 percent; with membership by route position the ring of candidate tiles would have to grow).
+Membership alternatives: assigning by the coarse polyline position is cheaper but disagrees with the drawn street
+position near tile borders; pruning ring candidates by a detour bound (route length at most a x straight length + b)
+does not work: measured route positions are up to 3.6 km off the line at noon (5.6 times the trip length for short
+trips across the Han) and 2.6 times the trip length at 8:00.
 
 Measured 2026-12-11 (numpy, 1M agents, 3 x 3 tiles at City Hall, identity block on, one core):
 
@@ -742,13 +785,39 @@ snapshots 4 game minutes apart place the same agent within 1.1 m at the same tim
 Yeouido to Mapo, Gangnam to City Hall, Seongsu to Apgujeong, Magok to Goyang) are on a bridge at every point over the
 water.
 
-Limits: every trip uses the road graph (subway trips too: they walk the streets instead of going underground); one
-way streets and turns are ignored; cost is length, so expressways are not preferred; the tile an agent is listed in
-still comes from the straight line, so agents whose road position is near a player but whose straight line
-position is outside the 3 x 3 tiles are missed, and records can show agents up to about 1.3 km outside their tile;
-after 24 waypoints or outside the window the agent goes straight to its destination (it then belongs to tiles the
-client does not hold); at 10M agents expect about 10 times the cold and live encode costs above until the 4096
-record cap per tile (the routing is pure Python in the engine thread).
+Measured again 2026-12-11 after tile membership, subway and the compiled A* (same machine, shared, load about 7;
+two runs each, both shown where they differ; `cold` = fresh `RoadPaths`, `cached` = the same snapshot again):
+
+| | noon cold | noon cached | 8:00 cold | 8:00 cached |
+|---|---:|---:|---:|---:|
+| before (previous version, `--paths`) | 281 / 279 ms | 10.1 / 12.3 ms | 445 / 499 ms | 18.5 / 16.7 ms |
+| same bytes, compiled A* (`path_tiles=False`) | 214 / 232 ms | 7.7 / 7.5 ms | 276 / 298 ms | 12.6 / 12.1 ms |
+| same, Python A* (no compiler) | 363 ms | 7.8 ms | 515 ms | 12.2 ms |
+| `--paths` now (membership by route position) | 370 / 398 ms | 24 / 19 ms | 746 / 725 ms | 46 / 41 ms |
+| same, Python A* | 582 ms | 19 ms | 1763 ms | 45 ms |
+| `--paths --travel table` (subway underground) | 354 ms | 20 ms | 793 ms | 47 ms |
+
+The cached cost with membership is mostly `RoadPaths.positions` over the candidates (7273 transit agents in the
+9 x 9 tiles at 8:00, 2082 at noon; each is a cache lookup and two bisections). Records with membership: 8:00 1088 (1081
+transit, all with waypoints, against 939 transit listed by the straight line), 130.7 bytes per record; noon 1273
+(472 transit), 48.6 bytes per record. Every listed trip now starts in its tile (before: records up to about 1.3 km
+outside). `PATH_RING` trades cost against agents that are in no tile: against a ring of 5, a ring of 3 misses 1.0
+percent of the transit agents of the 3 x 3 at 8:00 (1081 of 1092) and 0.2 percent at noon, a ring of 2 misses 3.4
+percent at 8:00 (cold about 610 ms, cached 32 ms). With the travel table 1 to 2 percent of the trips near City Hall are
+subway trips (7 records with underground waypoints in the 3 x 3 at 8:00 at 1M): the table mostly prefers the
+road. The Python fallback converts the graphs to stdlib arrays on first use (about 0.1 s, in the cold numbers).
+The static bake of 6 x 6 km, 24 hours at 1M (packs, identity block, `--paths`) now takes 17.6 s against 16.2 s
+before (this run; 6.4 s without paths) and holds 3.34 MB against 2.97 MB (gzip 2.38 against 2.28 MB): every
+listed trip has waypoints now.
+
+Limits: one way streets and turns are ignored; cost is length, so expressways are not preferred; underground legs
+are straight between stations (no track geometry), wait and transfer times are the table's assumptions, and the
+subway choice is recomputed on the host from the stored (float32) trip ends, so a trip at the exact tie of road and
+subway could be drawn on the other mode; agents whose route position is more than `PATH_RING` tiles from their
+straight line tile are in no tile (1 percent at 8:00 near City Hall); after 24 waypoints or outside the window the
+agent goes straight to its destination (it then belongs to tiles the client does not hold); at 10M agents expect
+about 10 times the cold and live encode costs above until the 4096 record cap per tile (the routing runs in the
+engine thread; the Python parts left are the per trip bookkeeping, street graph building and simplification).
 
 ## Step 5: L1 and L3 with the mind service
 
@@ -800,8 +869,9 @@ thoughts and plain Korean model thoughts, nothing more.
 
 - By default trips are straight line (detour factor 1.3). With `travel="table"` durations come from the road
   network and the Seoul subway (see "Travel times"); mode choice is the faster of road and subway for everyone (no
-  car ownership, no bus). Positions follow roads only with the path block (`--paths`, see "Road paths"); without it
-  they are interpolated on the straight line, and the tile an agent is listed in always comes from that line.
+  car ownership, no bus). Positions follow roads only with the path block (`--paths`, see "Road paths"; then a
+  transit agent is listed in the tile of its route position and subway trips go underground); without it they are
+  interpolated on the straight line, and the tile an agent is listed in comes from that line.
 - Congestion is a cell level BPR proxy with assumed capacity; no links, no transit crowding.
 - Schedules are rule based assumptions (no fit to the Time Use Survey yet); no night shift agents (everyone is
   home at some point every night), no multi day travel, no household coupling.
@@ -855,7 +925,8 @@ thoughts and plain Korean model thoughts, nothing more.
 | `travel.py` | optional travel time table lookup (road network and Seoul subway), `Engine(travel="table")` |
 | `roadgraph.py`, `build_travel.py` | offline build of the travel time table and the road path graph (scipy) |
 | `data/travel_korea.npz` | baked travel time table (estimated speeds; ODbL-1.0 derived data, KOGL Type 1) |
-| `roadpath.py` | waypoints along roads for transit records at tile encode time (path block, `--paths`) |
+| `roadpath.py` | waypoints along roads for transit records at tile encode time (path block, `--paths`), route positions for tile membership, subway trips underground |
+| `_astar.c` | optional compiled A* for `roadpath.py` (built at first use with the system C compiler, Python fallback) |
 | `data/roadpath_korea.npz` | baked road node graph for `roadpath.py` (ODbL-1.0 derived data, KOGL Type 1) |
 | `tiles.py` | wire format, tile index, encode and decode |
 | `server.py`, `run_server.py` | live tile server (engine thread + fan-out), CLI |
@@ -871,6 +942,7 @@ thoughts and plain Korean model thoughts, nothing more.
 | `client/test-decode.mjs`, `client/fixture-*` | cross language test and fixture |
 | `client/test-ident.mjs`, `tests/fixture_ident.py`, `tests/test_ident.py` | identity block, `agent(id)`, npc-sim naming |
 | `client/test-path.mjs`, `tests/fixture_path.py`, `tests/test_paths.py` | path block, roads, bridges, determinism |
+| `client/test-under.mjs`, `tests/fixture_under.py`, `tests/test_path_tiles.py` | underground block, membership by route position, subway trips, compiled A* = Python, default bytes |
 | `client/test-two-players.mjs` | step 3: engine + relay subprocesses, two feed clients see the same NPCs |
 | `client/test-talk.mjs`, `tests/test_talk.py` | step 4: `{"agent": id}` through the relay, `ask(id)`, `nsTalk(id)` |
 | `minds_bridge.py` | step 5: adapter to the mind service (profiles, L1 rounds, L3 answers, per agent overrides in `OverlayEngine`), `run_server.py --minds` |

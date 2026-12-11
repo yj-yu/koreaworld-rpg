@@ -1,4 +1,5 @@
-"""Positions along roads for tile records (optional path block, tiles.py header flag bit4). numpy only.
+"""Positions along roads for tile records (optional path block, tiles.py header flag bit4). numpy (plus
+an optional compiled A*, see below).
 
 The engine keeps straight line segments (durations may come from the road table, travel.py); nothing here runs at
 tick time. When a tile is encoded with paths, every transit record of the tile gets a short waypoint list so that the
@@ -8,8 +9,8 @@ cached, so only trips that somebody watches cost anything:
 1. Coarse route (whole trip): A* on the baked node graph (data/roadpath_korea.npz, build_travel.py --paths-only: one
    node per road component of every 1 km cell, 279k nodes, edges = road segments that cross a cell border, with the
    midpoint of the crossing segment). Cost = length through the crossing midpoints (shortest, not fastest: the
-   fastest route detours over urban expressways, 3.5 km median off the straight line at 8:00 against 0.5 km, and
-   the tile of an agent still comes from its straight line position); weighted A* (heuristic x 1.25, routes 0.1
+   fastest route detours over urban expressways, 3.5 km median off the straight line at 8:00 against 0.5 km, which
+   also matters for tile membership by route position, PATH_RING in tiles.py); weighted A* (heuristic x 1.25, routes 0.1
    percent longer on average, 5 times fewer expansions). Cached per (origin node, destination node). The trip becomes
    the polyline origin, crossing midpoints, destination; trip time is spread over it by straight length (fractions
    F), which depends only on the trip, so every snapshot and every tile places the agent at the same point at the
@@ -23,17 +24,35 @@ cached, so only trips that somebody watches cost anything:
 
 The record's waypoints are the rest of the trip from the agent's position at the snapshot until the trip leaves the
 window, at most MAX_WP (the points next to the agent are kept). Positions between waypoints are straight; after the
-last waypoint the agent goes straight to the record's destination ('to'). Limits: every trip uses the road graph
-(subway trips too, no underground); one way streets and turns are ignored; the tile an agent is listed in still
-comes from the straight line position (the engine), so its road position can lie outside the tile (median 0.5 km
-for 8:00 commutes in central Seoul); a leg whose ends have no connected road vertices within CAND_M stays straight.
+last waypoint the agent goes straight to the record's destination ('to').
+
+Subway trips (Engine(travel="table") chose the subway: subway_pairs repeats the table's choice and station pair)
+walk on streets to the entry station, ride underground along the station chain (station graph of
+roadgraph.build_subway, straight between stations, pieces of at most PIECE_M) and walk from the exit station; time
+is split as the table does (walk, wait and vertical access held at the stations, ride by length) and the
+underground waypoints are flagged (tiles.py header flag bit5).
+
+Tile membership (tiles.encode_tiles(path_tiles=True)): positions() gives the route position of a trip at the
+snapshot (the first waypoint of its record), so a transit agent is listed in the tile it is drawn in.
+
+Both A* searches (coarse and street) run in a small optional compiled helper (_astar.c, built with the system C
+compiler at first use, nothing installed) or, without a compiler, in the pure Python loop with the same result.
+
+Limits: one way streets and turns are ignored; cost is length; a leg whose ends have no connected road vertices
+within CAND_M stays straight; underground legs are straight between stations (no track geometry).
 """
 from __future__ import annotations
 
+import bisect
+import ctypes
 import heapq
 import json
 import math
+import os
+import shutil
 import struct
+import subprocess
+import tempfile
 import zlib
 from array import array
 from collections import OrderedDict
@@ -60,6 +79,8 @@ CAND, CAND_M = 24, 400.0  # leg ends: nearest vertices considered (and their max
 SPEED = tuple(v / 3.6 for v in (50.0, 24.0, 22.0, 20.0, 15.0, 10.0, 80.0))
 H_SPEED = 24.0 / 3.6    # A* heuristic speed in a cell (weighted: faster roads than daero are rare in a cell)
 H_COARSE = 25.0         # coarse A* heuristic speed (m/s): about the expressway speed, admissible for almost all
+LEG_STREET, LEG_UNDER, LEG_PLAIN = 0, 1, 2   # leg kinds: street route near tiles, underground (subway), straight
+PIECE_M = 500.0         # underground and straight legs are cut into pieces of at most this length (cell = midpoint)
 SKRR_MAGIC = 0x52524B53
 SEOU_MAGIC = 0x554F4553
 
@@ -210,6 +231,117 @@ def _nearest(P, src_idx, dst_idx, tol_dm):
     return np.concatenate(out_s), np.concatenate(out_d), np.concatenate(out_l)
 
 
+_NATIVE = None
+
+
+def _native():
+    """The optional compiled A* (_astar.c), built once per process with the system C compiler (cc, or $CC) into a
+    private temporary directory that is removed after loading; None without a compiler or with NSIM_ASTAR=py. Same
+    results as the Python loop (tests/test_path_tiles.py)."""
+    global _NATIVE
+    if _NATIVE is None:
+        _NATIVE = False
+        cc = shutil.which(os.environ.get("CC", "cc"))
+        if os.environ.get("NSIM_ASTAR", "") != "py" and cc:
+            d = tempfile.mkdtemp(prefix="nsim-astar-")
+            try:
+                so = os.path.join(d, "_astar.so")
+                subprocess.run([cc, "-O2", "-shared", "-fPIC", "-ffp-contract=off", "-fno-fast-math", "-o", so,
+                                str(Path(__file__).with_name("_astar.c")), "-lm"], check=True, timeout=120,
+                               capture_output=True)
+                f = ctypes.CDLL(so).nsim_astar
+                f.restype = ctypes.c_int64
+                f.argtypes = [ctypes.c_void_p] * 6 + [ctypes.c_int64, ctypes.c_int64, ctypes.c_double] + \
+                    [ctypes.c_void_p] * 4 + [ctypes.c_int32, ctypes.c_void_p, ctypes.c_int64, ctypes.c_void_p]
+                _NATIVE = f
+            except (OSError, subprocess.SubprocessError, AttributeError):
+                _NATIVE = False
+            finally:
+                shutil.rmtree(d, ignore_errors=True)
+    return _NATIVE or None
+
+
+class _Search:
+    """Weighted A* on a CSR graph (adjacency sorted by source): compiled when _native() is available, else the
+    pure Python loop; both give the same route. f = g + sqrt(dx * dx + dz * dz) * inv, heap order (f, node), a
+    popped node is closed, an edge relaxes when g + w < g[b] (also for closed b)."""
+
+    def __init__(self, start, nbr, src, w, x, z):
+        self.np = [np.ascontiguousarray(start, np.int64), np.ascontiguousarray(nbr, np.int64),
+                   np.ascontiguousarray(src, np.int64), np.ascontiguousarray(w, np.float64),
+                   np.ascontiguousarray(x, np.float64), np.ascontiguousarray(z, np.float64)]
+        self.n = self.np[4].shape[0]
+        self.f = _native()
+        self.py = None
+        self.buf = None
+        self.stamp = 0
+
+    def run(self, s, t, inv):
+        """Adjacency slots of the route s -> t (list, from s) and the number of closed nodes, or (None, closed)."""
+        if self.f is not None:
+            if self.buf is None:
+                n = self.n
+                self.buf = [np.zeros(n), np.zeros(n, np.int64), np.zeros(n, np.int32), np.zeros(n, np.int32),
+                            np.zeros(max(n, 1), np.int64), np.zeros(1, np.int64)]
+                self.ptr = ([a.ctypes.data for a in self.np], [a.ctypes.data for a in self.buf[:4]],
+                            self.buf[4].ctypes.data, self.buf[5].ctypes.data)
+            self.stamp += 1
+            if self.stamp >= 2 ** 31 - 1:
+                self.stamp = 1
+                self.buf[2][:] = 0
+                self.buf[3][:] = 0
+            out, ex = self.buf[4], self.buf[5]
+            pg, pb, po, pe = self.ptr
+            m = self.f(*pg, int(s), int(t), float(inv), *pb, self.stamp, po, out.shape[0], pe)
+            if m >= 0:
+                return out[:m].tolist(), int(ex[0])
+            if m == -1:
+                return None, int(ex[0])
+            # -2, -3: fall through to Python
+        if self.py is None:
+            self.py = [array('l', self.np[0].tolist()), array('l', self.np[1].tolist()),
+                       array('l', self.np[2].tolist()), array('d', self.np[3].tolist()),
+                       array('d', self.np[4].tolist()), array('d', self.np[5].tolist())]
+        st, nb, src, w, xl, zl = self.py
+        tx, tz = xl[t], zl[t]
+        sqrt, push, pop = math.sqrt, heapq.heappush, heapq.heappop
+        dx, dz = xl[s] - tx, zl[s] - tz
+        g = {s: 0.0}
+        gget = g.get
+        par = {s: -1}
+        heap = [(sqrt(dx * dx + dz * dz) * inv, s)]
+        done = set()
+        close = done.add
+        found = False
+        while heap:
+            _, a = pop(heap)
+            if a in done:
+                continue
+            if a == t:
+                found = True
+                break
+            close(a)
+            ga = g[a]
+            for k in range(st[a], st[a + 1]):
+                b = nb[k]
+                nd = ga + w[k]
+                if nd < gget(b, 1e30):
+                    g[b] = nd
+                    par[b] = k
+                    dx, dz = xl[b] - tx, zl[b] - tz
+                    push(heap, (nd + sqrt(dx * dx + dz * dz) * inv, b))
+        if not found:
+            return None, len(done)
+        out = []
+        v = t
+        while v != s:
+            k = par[v]
+            out.append(k)
+            v = src[k]
+        out.reverse()
+        return out, len(done)
+
+
 class CellGraph:
     """Road vertex graph of one 1 km cell plus MARGIN_M (joined like roadgraph.build_graph: shared vertices,
     dangling ends snapped within 5 m, Seoul / national border 80 m, tunnels 30 m, expressway access 30 m + 1 km)."""
@@ -309,11 +441,7 @@ class CellGraph:
         self.xy = xy
         self.n = nV
         self.comp = _components(nV, u, v)
-        self.start = array('l', start.tolist())
-        self.nbr = array('l', b.tolist())
-        self.w = array('d', ww.tolist())
-        self.xl = array('d', self.xy[:, 0].tolist())
-        self.zl = array('d', self.xy[:, 1].tolist())
+        self.search = _Search(start, b, a, ww, self.xy[:, 0], self.xy[:, 1])
         self.routes = _LRU(4096)
 
     def ends(self, a, b):
@@ -345,38 +473,12 @@ class CellGraph:
         r = self.routes.get_(key)
         if r is not None:
             return r or None
-        st, nb, w, xl, zl = self.start, self.nbr, self.w, self.xl, self.zl
-        tx, tz = xl[t], zl[t]
-        inv = 1.0 / H_SPEED
-        g = {s: 0.0}
-        par = {s: -1}
-        heap = [(math.hypot(xl[s] - tx, zl[s] - tz) * inv, s)]
-        done = set()
-        found = False
-        while heap:
-            _, a = heapq.heappop(heap)
-            if a in done:
-                continue
-            if a == t:
-                found = True
-                break
-            done.add(a)
-            ga = g[a]
-            for k in range(st[a], st[a + 1]):
-                b = nb[k]
-                nd = ga + w[k]
-                if nd < g.get(b, 1e30):
-                    g[b] = nd
-                    par[b] = a
-                    heapq.heappush(heap, (nd + math.hypot(xl[b] - tx, zl[b] - tz) * inv, b))
-        if not found:
+        slots, _n = self.search.run(s, t, 1.0 / H_SPEED)
+        if slots is None:
             self.routes.put(key, [])
             return None
-        out = [t]
-        while out[-1] != s:
-            out.append(par[out[-1]])
-        out.reverse()
-        return self.routes.put(key, out)
+        nb = self.search.np[1]
+        return self.routes.put(key, [s] + nb[slots].tolist())
 
 
 # ----------------------------------------------------------------------------------------- node graph + paths
@@ -459,9 +561,6 @@ class RoadPaths:
         b = np.concatenate([ej, ei])
         e = np.concatenate([np.arange(ei.shape[0]), np.arange(ei.shape[0])])
         o = np.lexsort((b, a))
-        # compact stdlib arrays for the pure Python A* (about 6 times smaller than lists, as fast to index)
-        self._st = array('l', np.searchsorted(a[o], np.arange(n + 1)).tolist())
-        self._nb = array('l', b[o].tolist())
         elen = (np.hypot(self.node_x[ei] - self.mid_x, self.node_z[ei] - self.mid_z)
                 + np.hypot(self.node_x[ej] - self.mid_x, self.node_z[ej] - self.mid_z))
         if cost not in ("length", "time"):
@@ -471,10 +570,9 @@ class RoadPaths:
             w, self._hinv = es, 1.0 / H_COARSE
         else:                                    # weighted A*: 5 times fewer expansions, routes 0.1 percent longer
             w, self._hinv = elen, 1.25
-        self._w = array('d', np.concatenate([w, w])[o].tolist())
-        self._e = array('l', e[o].tolist())
-        self._nx = array('d', self.node_x.tolist())
-        self._nz = array('d', self.node_z.tolist())
+        self._search = _Search(np.searchsorted(a[o], np.arange(n + 1)), b[o], a[o], np.concatenate([w, w])[o],
+                               self.node_x, self.node_z)
+        self._e = e[o]
         self.src = RoadSource(Path(repo))
         # cache caps (measured sizes): cell graph about 0.5 MB in central Seoul, trip about 3 KB, coarse route
         # about 0.8 KB, shared leg about 1 KB
@@ -482,6 +580,8 @@ class RoadPaths:
         self.cell_cache = _LRU(128)
         self.trip_cache = _LRU(30_000)
         self.leg_cache = _LRU(50_000)
+        self.chain_cache = _LRU(20_000)
+        self._sw = None
         self.stats = {"coarse": 0, "coarse_expanded": 0, "cells": 0, "trips": 0}
 
     @classmethod
@@ -525,42 +625,15 @@ class RoadPaths:
         if r is not None:
             return r or None
         self.stats["coarse"] += 1
-        st, nb, w, ed, xl, zl = self._st, self._nb, self._w, self._e, self._nx, self._nz
-        tx, tz = xl[d], zl[d]
-        inv = self._hinv
-        g = {o: 0.0}
-        par = {o: (-1, -1)}
-        heap = [(math.hypot(xl[o] - tx, zl[o] - tz) * inv, o)]
-        done = set()
-        found = o == d
-        while heap and not found:
-            _, a = heapq.heappop(heap)
-            if a in done:
-                continue
-            if a == d:
-                found = True
-                break
-            done.add(a)
-            ga = g[a]
-            for k in range(st[a], st[a + 1]):
-                b = nb[k]
-                nd = ga + w[k]
-                if nd < g.get(b, 1e30):
-                    g[b] = nd
-                    par[b] = (a, ed[k])
-                    heapq.heappush(heap, (nd + math.hypot(xl[b] - tx, zl[b] - tz) * inv, b))
-        self.stats["coarse_expanded"] += len(done)
-        if not found:
+        if o == d:
+            return self.coarse_cache.put(key, (array('l', [o]), array('l')))
+        slots, nexp = self._search.run(o, d, self._hinv)
+        self.stats["coarse_expanded"] += nexp
+        if slots is None:
             self.coarse_cache.put(key, ())
             return None
-        nodes, edges = [d], []
-        while nodes[-1] != o:
-            p, e = par[nodes[-1]]
-            nodes.append(p)
-            edges.append(e)
-        nodes.reverse()
-        edges.reverse()
-        return self.coarse_cache.put(key, (array('l', nodes), array('l', edges)))
+        return self.coarse_cache.put(key, (array('l', [o] + self._search.np[1][slots].tolist()),
+                                           array('l', self._e[slots].tolist())))
 
     def cell(self, cx: int, cz: int) -> CellGraph:
         g = self.cell_cache.get_((cx, cz))
@@ -608,25 +681,44 @@ class RoadPaths:
             return np.array([a, b], np.float64)
         return np.concatenate([np.asarray(a, np.float64)[None], g.xy[r], np.asarray(b, np.float64)[None]])
 
-    def _trip(self, aid, t0, fx, fz, tx, tz):
-        """Cached trip: [coarse polyline (Q, F, legs), {leg index: street route}] or [] (no route)."""
-        key = (aid, t0)
+    def _road_trip(self, fx, fz, tx, tz):
+        """Trip parts on the road graph: (Q, F, legs, keys, kind) or None. keys: shared leg cache key per leg (legs
+        between two crossing midpoints) or None; kind: per leg LEG_STREET."""
+        cp = self.trip_polyline(fx, fz, tx, tz)
+        if cp is None:
+            return None
+        Q, F, legs, e = cp
+        nl = legs.shape[0]
+        keys = [None] + [(int(e[i - 1]), int(e[i])) for i in range(1, nl - 1)] + ([None] if nl > 1 else [])
+        return Q, F, legs, keys, np.full(nl, LEG_STREET, np.int8)
+
+    def _trip(self, aid, t0, fx, fz, tx, tz, sub=None, speed=1.0):
+        """Cached trip: [(Q, F, legs, keys, kind), {leg index: route}, F as a list, {leg index: tile range
+        (tx0, tz0, tx1, tz1) its route can touch}] or [] (no route). sub: (entry station,
+        exit station) of a subway trip (subway_pairs) or None."""
+        s, e = (int(sub[0]), int(sub[1])) if sub is not None else (-1, -1)
+        key = (aid, t0, s, e)
         tr = self.trip_cache.get_(key)
         if tr is None:
             self.stats["trips"] += 1
-            cp = self.trip_polyline(fx, fz, tx, tz)
-            tr = self.trip_cache.put(key, [cp, {}] if cp is not None else [])
+            cp = self._subway_trip(fx, fz, tx, tz, s, e, float(speed)) if s >= 0 and e >= 0 else None
+            if cp is None:
+                cp = self._road_trip(fx, fz, tx, tz)
+            tr = self.trip_cache.put(key, [cp, {}, cp[1].tolist(), {}] if cp is not None else [])
         return tr
 
     def _leg_route(self, tr, i):
-        """Street route of leg i of a cached trip, simplified (TOL_M): points [k, 2] and trip fractions [k]. Cached
-        per trip and leg, so every tile and snapshot that shows this part of the trip uses the same points."""
+        """Route of leg i of a cached trip (street legs: simplified street route, TOL_M; other legs: straight):
+        points [k, 2] and trip fractions [k]. Cached per trip and leg, so every tile and snapshot that shows this
+        part of the trip uses the same points."""
         v = tr[1].get(i)
         if v is None:
-            Q, F, legs, e = tr[0]
-            mid = 0 < i < legs.shape[0] - 1      # between two crossing midpoints: shared by every trip using it
-            key = (int(e[i - 1]), int(e[i])) if mid else None
-            r = self.leg_cache.get_(key) if mid else None
+            Q, F, legs, keys, kind = tr[0]
+            if kind[i] != LEG_STREET:
+                v = tr[1][i] = (Q[i:i + 2].copy(), F[i:i + 2].copy())
+                return v
+            key = keys[i]                        # between two crossing midpoints: shared by every trip using it
+            r = self.leg_cache.get_(key) if key is not None else None
             if r is None:
                 R = self._leg(int(legs[i, 0]), int(legs[i, 1]), Q[i], Q[i + 1])
                 s = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(R[:, 0]), np.diff(R[:, 1])))])
@@ -635,35 +727,44 @@ class RoadPaths:
                 R, rel = R[k], rel[k]
                 keep = _dp(R, self.tol)
                 r = (R[keep], rel[keep])
-                if mid:
+                if key is not None:
                     self.leg_cache.put(key, r)
             v = tr[1][i] = (r[0], F[i] + (F[i + 1] - F[i]) * r[1])
         return v
 
-    def waypoints(self, tile, ids, fx, fz, tx, tz, t0, t1, t_snap):
-        """Waypoint lists for trips (absolute meters and game seconds) of records in tile (tx, tz): list of None or
+    def waypoints(self, tile, ids, fx, fz, tx, tz, t0, t1, t_snap, sub=None, speed=None):
+        """Waypoint lists for trips (absolute meters and game seconds) of records in tile (tx, tz): list of None,
         (pts [n, 2] absolute meters, g [n] fractions of the record span [t_snap, t1], first point = position at the
-        snapshot with g = 0)."""
+        snapshot with g = 0) or, for a trip with underground legs (subway), (pts, g, under [n] bool: the agent is
+        underground from this waypoint to the next, or to 'to' after the last one). sub, speed: per trip (entry
+        station, exit station) from subway_pairs (-1: road) and archetype speed scale, or None (every trip by road)."""
         out = []
         for k in range(len(ids)):
             out.append(self._one(tile, int(ids[k]), float(fx[k]), float(fz[k]), float(tx[k]), float(tz[k]),
-                                 float(t0[k]), float(t1[k]), float(t_snap)))
+                                 float(t0[k]), float(t1[k]), float(t_snap),
+                                 None if sub is None else sub[k], 1.0 if speed is None else speed[k]))
         return out
 
-    def _one(self, tile, aid, fx, fz, tx, tz, t0, t1, t_snap):
+    def _one(self, tile, aid, fx, fz, tx, tz, t0, t1, t_snap, sub=None, speed=1.0):
         if not (t1 > t0) or t_snap >= t1:
             return None
-        tr = self._trip(aid, t0, fx, fz, tx, tz)
+        tr = self._trip(aid, t0, fx, fz, tx, tz, sub, speed)
         if not tr:
             return None
-        Q, F, legs, _e = tr[0]
+        Q, F, legs, _k, kind = tr[0]
         fs = min(max((t_snap - t0) / (t1 - t0), 0.0), 1.0)
         nl = legs.shape[0]
         i = min(max(int(np.searchsorted(F, fs, "right")) - 1, 0), nl - 1)     # leg under the agent
         w = self.window
-        pts, fr, n = [], [], 0
+        ug = bool((kind == LEG_UNDER).any())
+        pts, fr, fl, n = [], [], [], 0
         while i < nl and abs(int(legs[i, 0]) - tile[0]) <= w and abs(int(legs[i, 1]) - tile[1]) <= w:
             R, f = self._leg_route(tr, i)
+            u = bool(kind[i] == LEG_UNDER)
+            if ug:                               # flag per point: the segment that starts there is underground
+                if pts:
+                    fl[-1] = u                   # the junction point starts leg i
+                fl += [u] * (R.shape[0] - (1 if not pts else 2)) + [False]
             pts.append(R if not pts else R[1:])
             fr.append(f if not fr else f[1:])
             n += R.shape[0]
@@ -673,6 +774,8 @@ class RoadPaths:
         if not pts:
             return None                      # the agent is outside the window of this tile
         pts, fr = np.concatenate(pts), np.concatenate(fr)
+        if ug and i < nl:
+            fl[-1] = bool(kind[i] == LEG_UNDER)
         end = i == nl and fr[-1] >= 1.0 - 1e-12        # reached the destination: 'to' is implicit at g = 1
         j = int(np.searchsorted(fr, fs, "right"))      # fr[j - 1] <= fs < fr[j]
         if j == 0 or j >= fr.shape[0]:
@@ -681,8 +784,314 @@ class RoadPaths:
         u = (fs - a) / (b - a) if b > a else 0.0
         P = np.concatenate([(pts[j - 1] + (pts[j] - pts[j - 1]) * u)[None], pts[j:]])
         G = (np.concatenate([[fs], fr[j:]]) - fs) / (1.0 - fs)
+        U = np.array(fl[j - 1:j] + fl[j:], bool) if ug else None
         if end:
             P, G = P[:-1], G[:-1]
+            U = U[:-1] if ug else None
         if P.shape[0] > self.max_wp:         # keep the part next to the agent; after it straight to 'to'
             P, G = P[:self.max_wp], G[:self.max_wp]
-        return (P, G) if P.shape[0] else None
+            U = U[:self.max_wp] if ug else None
+        if not P.shape[0]:
+            return None
+        return (P, G, U) if ug and U.any() else (P, G)
+
+    def positions(self, ids, fx, fz, tx, tz, t0, t1, t_snap, want, sub=None, speed=None):
+        """Route position at t_snap of trips, for tile membership (tiles.encode_tiles(path_tiles=True)): x, z
+        (absolute m) and code per trip: 0 position on the route (the first waypoint of its record), 1 no route (the
+        record moves on the straight line: use the straight line position), 2 the agent is on a leg that cannot
+        touch a tile of want (a set of (tx, tz)): such a leg is not routed. A street leg stays in the box of its
+        cell plus MARGIN_M and its two ends, other legs are straight between their ends."""
+        n = len(ids)
+        x, z, code = np.zeros(n), np.zeros(n), np.ones(n, np.int8)
+        ts = float(t_snap)
+        ids, fx, fz, tx, tz, t0, t1 = (np.asarray(v).tolist() for v in (ids, fx, fz, tx, tz, t0, t1))
+        sub = None if sub is None else np.asarray(sub).tolist()
+        speed = None if speed is None else np.asarray(speed, np.float64).tolist()
+        right = bisect.bisect_right
+        for k in range(n):
+            a, b = t0[k], t1[k]
+            if not (b > a) or ts >= b:
+                continue
+            tr = self._trip(int(ids[k]), a, fx[k], fz[k], tx[k], tz[k], None if sub is None else sub[k],
+                            1.0 if speed is None else speed[k])
+            if not tr:
+                continue
+            Fl, lt = tr[2], tr[3]
+            fs = min(max((ts - a) / (b - a), 0.0), 1.0)
+            i = min(max(right(Fl, fs) - 1, 0), len(Fl) - 2)
+            r = lt.get(i)
+            if r is None:
+                r = lt[i] = _leg_tiles(tr[0], i)
+            x0, z0, x1, z1 = r
+            if not any((p, q) in want for p in range(x0, x1 + 1) for q in range(z0, z1 + 1)):
+                code[k] = 2
+                continue
+            v = tr[1].get(i)
+            R, f = self._leg_route(tr, i) if v is None else v
+            fl = f.tolist()
+            j = min(max(right(fl, fs), 1), len(fl) - 1)
+            lo, hi = fl[j - 1], fl[j]
+            u = min(max((fs - lo) / (hi - lo), 0.0), 1.0) if hi > lo else 0.0
+            x[k] = R[j - 1, 0] + (R[j, 0] - R[j - 1, 0]) * u
+            z[k] = R[j - 1, 1] + (R[j, 1] - R[j - 1, 1]) * u
+            code[k] = 0
+        return x, z, code
+
+    # ---------------------------------------------------------------- subway
+    def subway_pairs(self, travel, fx, fz, tx, tz, speed) -> np.ndarray:
+        """[n, 2] (entry station, exit station) of the trips that travel.TravelTable.trip_duration sends by subway
+        (the faster of road and subway, not a walk), -1 for the others; the pair is the one of the minimum in
+        subway_seconds (same order, same arithmetic)."""
+        from .backend import Backend
+        from .plans import DETOUR, WALK_MAX_M, WALK_MS
+        n = len(fx)
+        out = np.full((n, 2), -1, np.int64)
+        if travel is None or not travel.has_subway or n == 0 or self._subway() is None:
+            return out
+        B = Backend("numpy")
+        fx, fz, tx, tz, speed = (np.asarray(v, np.float64) for v in (fx, fz, tx, tz, speed))
+        _dur, flag = travel.trip_duration(B, fx, fz, tx, tz, speed)
+        dx, dz = tx - fx, tz - fz
+        m = np.asarray(flag, bool) & ~(np.sqrt(dx * dx + dz * dz) * DETOUR < WALK_MAX_M)
+        if not m.any():
+            return out
+        t, g = travel.on(B), travel.meta["subway"]
+        sel = np.flatnonzero(m)
+
+        def near(x, z):
+            sx = np.floor((x - g["x0"]) / g["cell"]).astype(np.int64)
+            sz = np.floor((z - g["z0"]) / g["cell"]).astype(np.int64)
+            ok = (sx >= 0) & (sx < g["nx"]) & (sz >= 0) & (sz < g["nz"])
+            idx = np.where(ok, sz * g["nx"] + sx, 0)
+            return [np.where(ok, t["st_near"][idx, k], -1) for k in range(g["k"])]
+        a, b, c, d, ws = fx[sel], fz[sel], tx[sel], tz[sel], WALK_MS * speed[sel]
+        so, sd = near(a, b), near(c, d)
+        best = np.full(sel.shape[0], np.inf)
+        bs, be = np.full(sel.shape[0], -1), np.full(sel.shape[0], -1)
+        for s in so:
+            s0 = np.maximum(s, 0)
+            ex, ez = a - t["st_x"][s0], b - t["st_z"][s0]
+            wo = np.where(s >= 0, np.sqrt(ex * ex + ez * ez) * DETOUR / ws, np.inf)
+            for e in sd:
+                e0 = np.maximum(e, 0)
+                ex, ez = c - t["st_x"][e0], d - t["st_z"][e0]
+                wd = np.where(e >= 0, np.sqrt(ex * ex + ez * ez) * DETOUR / ws, np.inf)
+                r = t["st_r"][s0, e0]
+                ride = np.where((s >= 0) & (e >= 0) & (r < 65535), r.astype(np.float64), np.inf)
+                v = wo + ride + wd
+                better = v < best
+                best = np.where(better, v, best)
+                bs, be = np.where(better, s, bs), np.where(better, e, be)
+        ok = np.isfinite(best)
+        out[sel[ok], 0], out[sel[ok], 1] = bs[ok], be[ok]
+        return out
+
+    def _subway(self):
+        """Station graph for underground legs (built on first use, numpy and heapq): station positions, adjacency
+        of the node graph of roadgraph.build_subway (entry, exit, one node per station and line; the OSM links plus
+        the Euclidean minimum spanning tree of each line; same ASSUMED times), or None without station data."""
+        if self._sw is None:
+            self._sw = False
+            f = self.src.repo / "public/data/subway-stations.json"
+            if f.exists():
+                self._sw = _station_graph(json.loads(f.read_text("utf8")))
+        return self._sw or None
+
+    def station_chain(self, s: int, e: int):
+        """(station indices from s to e along the fastest station graph route, transfers keep one entry; ride
+        seconds from entry to exit, = travel table st_r up to rounding), or None."""
+        key = (s, e)
+        r = self.chain_cache.get_(key)
+        if r is not None:
+            return r or None
+        sw = self._subway()
+        S, st, nb, w, owner = sw["S"], sw["start"], sw["nbr"], sw["w"], sw["owner"]
+        src, dst = s, S + e
+        dist = {src: 0.0}
+        par = {src: -1}
+        heap = [(0.0, src)]
+        done = set()
+        while heap:
+            dd, a = heapq.heappop(heap)
+            if a in done:
+                continue
+            done.add(a)
+            if a == dst:
+                break
+            for k in range(st[a], st[a + 1]):
+                b = nb[k]
+                nd = dd + w[k]
+                if nd < dist.get(b, 1e30):
+                    dist[b] = nd
+                    par[b] = a
+                    heapq.heappush(heap, (nd, b))
+        if dst not in done:
+            self.chain_cache.put(key, ())
+            return None
+        nodes = [dst]
+        while nodes[-1] != src:
+            nodes.append(par[nodes[-1]])
+        chain = []
+        for v in reversed(nodes):
+            o = owner[v]
+            if not chain or chain[-1] != o:
+                chain.append(o)
+        return self.chain_cache.put(key, (tuple(chain), dist[dst]))
+
+    def _subway_trip(self, fx, fz, tx, tz, s, e, speed):
+        """Trip parts of a subway trip: walk (streets) to station s, underground along the station chain to e,
+        walk (streets) to the destination. Time split as travel.py: walk = straight x DETOUR at WALK_MS x speed,
+        ride = the station table time (wait and vertical access held at the entry station, vertical access at the
+        exit, the rest by underground length). None if the stations are not connected."""
+        from . import roadgraph as RG
+        from .plans import DETOUR, WALK_MS
+        sw = self._subway()
+        if sw is None or not (0 <= s < sw["S"] and 0 <= e < sw["S"]) or s == e:
+            return None
+        r = self.station_chain(s, e)
+        if r is None:
+            return None
+        chain, ride = r
+        sx, sz = sw["x"], sw["z"]
+        S, E = (float(sx[s]), float(sz[s])), (float(sx[e]), float(sz[e]))
+        U = np.array([[sx[c], sz[c]] for c in chain], np.float64)
+        ws = WALK_MS * max(speed, 1e-3)
+        wo = math.hypot(fx - S[0], fz - S[1]) * DETOUR / ws
+        wd = math.hypot(tx - E[0], tz - E[1]) * DETOUR / ws
+        T = wo + ride + wd
+        if not (T > 0.0):
+            return None
+        a, b = wo / T, (wo + ride) / T
+        h0, h1 = (RG.SUB_WAIT_S + RG.SUB_VERTICAL_S) / T, RG.SUB_VERTICAL_S / T
+        if h0 + h1 > 0.5 * (b - a):
+            h0, h1 = h0 * 0.5 * (b - a) / (h0 + h1), h1 * 0.5 * (b - a) / (h0 + h1)
+        w1 = self._road_trip(fx, fz, S[0], S[1]) or _straight(np.array([fx, fz]), np.array(S), LEG_PLAIN)
+        w2 = self._road_trip(E[0], E[1], tx, tz) or _straight(np.array(E), np.array([tx, tz]), LEG_PLAIN)
+        # underground: hold at S, stations by length, hold at E
+        seg = np.hypot(np.diff(U[:, 0]), np.diff(U[:, 1]))
+        cum = np.concatenate([[0.0], np.cumsum(seg)])
+        rel = cum / cum[-1] if cum[-1] > 0 else np.linspace(0.0, 1.0, U.shape[0])
+        UQ, UF = [U[:1], U[:1]], [np.array([a]), np.array([a + h0])]
+        for k in range(U.shape[0] - 1):
+            m = max(1, int(math.ceil(seg[k] / PIECE_M)))
+            t = np.arange(1, m + 1) / m
+            UQ.append(U[k] + (U[k + 1] - U[k]) * t[:, None])
+            UF.append(a + h0 + (b - h1 - a - h0) * (rel[k] + (rel[k + 1] - rel[k]) * t))
+        UQ.append(U[-1:])
+        UF.append(np.array([b]))
+        UQ, UF = np.concatenate(UQ), np.concatenate(UF)
+        mid = 0.5 * (UQ[1:] + UQ[:-1])
+        ul = np.floor(mid / CELL).astype(np.int64)
+        parts = [(w1[0], a * w1[1], w1[2], w1[3], w1[4]),
+                 (UQ, UF, ul, [None] * ul.shape[0], np.full(ul.shape[0], LEG_UNDER, np.int8)),
+                 (w2[0], b + (1.0 - b) * w2[1], w2[2], w2[3], w2[4])]
+        Q = np.concatenate([parts[0][0]] + [p[0][1:] for p in parts[1:]])
+        F = np.concatenate([parts[0][1]] + [p[1][1:] for p in parts[1:]])
+        F[-1] = 1.0
+        legs = np.concatenate([p[2] for p in parts])
+        keys = [k for p in parts for k in p[3]]
+        kind = np.concatenate([p[4] for p in parts])
+        return Q, np.maximum.accumulate(F), legs, keys, kind
+
+
+def _leg_tiles(cp, i):
+    """Tile range (tx0, tz0, tx1, tz1) that the route of leg i of trip parts cp can touch: the box of its two ends,
+    for a street leg also the box of its cell graph (cell plus MARGIN_M)."""
+    Q, _F, legs, _keys, kind = cp
+    (ax, az), (bx, bz) = Q[i:i + 2].tolist()
+    x0, x1, z0, z1 = min(ax, bx), max(ax, bx), min(az, bz), max(az, bz)
+    if kind[i] == LEG_STREET:
+        cx, cz = int(legs[i, 0]), int(legs[i, 1])
+        x0, z0 = min(x0, cx * CELL - MARGIN_M), min(z0, cz * CELL - MARGIN_M)
+        x1, z1 = max(x1, (cx + 1) * CELL + MARGIN_M), max(z1, (cz + 1) * CELL + MARGIN_M)
+    return math.floor(x0 / CELL), math.floor(z0 / CELL), math.floor(x1 / CELL), math.floor(z1 / CELL)
+
+
+def _straight(a, b, kind):
+    """Trip parts of a straight line a -> b cut into pieces of at most PIECE_M (leg cell = cell of the piece
+    midpoint, so every point of a leg is within PIECE_M / 2 of its cell)."""
+    L = float(np.hypot(*(b - a)))
+    m = max(1, int(math.ceil(L / PIECE_M)))
+    t = np.arange(m + 1) / m
+    Q = a + (b - a) * t[:, None]
+    legs = np.floor(0.5 * (Q[1:] + Q[:-1]) / CELL).astype(np.int64)
+    return Q, t, legs, [None] * m, np.full(m, kind, np.int8)
+
+
+def _mst(x, z):
+    """Euclidean minimum spanning tree (Prim, numpy): list of (i, j)."""
+    n = x.shape[0]
+    inside = np.zeros(n, bool)
+    inside[0] = True
+    dist = np.hypot(x - x[0], z - z[0])
+    par = np.zeros(n, np.int64)
+    out = []
+    for _ in range(n - 1):
+        dd = np.where(inside, np.inf, dist)
+        j = int(np.argmin(dd))
+        out.append((int(par[j]), j))
+        inside[j] = True
+        d2 = np.hypot(x - x[j], z - z[j])
+        upd = d2 < dist
+        dist[upd], par[upd] = d2[upd], j
+    return out
+
+
+def _station_graph(d):
+    """Station node graph as roadgraph.build_subway (same links, spanning tree fill and ASSUMED times) in CSR
+    arrays, with the owner station of every node and station positions (regions.to_xz)."""
+    from . import roadgraph as RG
+    from .regions import to_xz
+    st = d["stations"]
+    ids = [s_["id"] for s_ in st]
+    pos = {k: i for i, k in enumerate(ids)}
+    x, z = to_xz(np.array([s_["lat"] for s_ in st], np.float64), np.array([s_["lon"] for s_ in st], np.float64))
+    x, z = np.asarray(x, np.float64), np.asarray(z, np.float64)
+    S = len(st)
+    links = {line: [tuple(ab) for ab in v if ab[0] in pos and ab[1] in pos] for line, v in d.get("links", {}).items()}
+    for line in sorted({ln for s_ in st for ln in s_["lines"]}):
+        mem = [i for i, s_ in enumerate(st) if line in s_["lines"]]
+        if len(mem) < 2:
+            continue
+        have = {frozenset(ab) for ab in links.get(line, [])}
+        for i, j in sorted(_mst(x[mem], z[mem])):
+            i, j = min(i, j), max(i, j)
+            ab = (ids[mem[i]], ids[mem[j]])
+            if frozenset(ab) not in have:
+                links.setdefault(line, []).append(ab)
+                have.add(frozenset(ab))
+    sl = {}
+    for line in sorted(links):
+        for a, b in links[line]:
+            for k in (a, b):
+                sl.setdefault((pos[k], line), 2 * S + len(sl))
+    ei, ej, ew = [], [], []
+    for (s, _line), nid in sl.items():
+        ei += [s, nid]
+        ej += [nid, S + s]
+        ew += [RG.SUB_WAIT_S + RG.SUB_VERTICAL_S, RG.SUB_VERTICAL_S]
+    for line in sorted(links):
+        for a, b in links[line]:
+            i, j = pos[a], pos[b]
+            w = math.hypot(x[i] - x[j], z[i] - z[j]) * RG.SUB_TRACK_DETOUR / RG.SUB_SPEED_MS + RG.SUB_DWELL_S
+            ei += [sl[(i, line)], sl[(j, line)]]
+            ej += [sl[(j, line)], sl[(i, line)]]
+            ew += [w, w]
+    by_station = {}
+    for (s, _line), nid in sl.items():
+        by_station.setdefault(s, []).append(nid)
+    for s, nodes in by_station.items():
+        for p in nodes:
+            for q in nodes:
+                if p != q:
+                    ei.append(p)
+                    ej.append(q)
+                    ew.append(RG.SUB_TRANSFER_S)
+    n = 2 * S + len(sl)
+    a, b, w = np.array(ei, np.int64), np.array(ej, np.int64), np.array(ew, np.float64)
+    o = np.lexsort((b, a))
+    owner = np.concatenate([np.arange(S), np.arange(S), np.zeros(len(sl), np.int64)])
+    for (s, _line), nid in sl.items():
+        owner[nid] = s
+    return {"S": S, "x": x, "z": z, "start": np.searchsorted(a[o], np.arange(n + 1)).tolist(),
+            "nbr": b[o].tolist(), "w": w[o].tolist(), "owner": owner.tolist()}

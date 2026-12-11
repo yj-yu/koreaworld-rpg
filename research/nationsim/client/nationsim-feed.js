@@ -23,13 +23,13 @@ export const tileOf = (x, z) => [Math.floor(x / TILE), Math.floor(z / TILE)];
 /** Decode one tile message. Positions in meters (absolute frame), times in game ms. With the identity block
  * (header flag 8) each record also has hx, hz (home), wx, wz (work or school) in meters and age (band 0..13).
  * With the path block (flag 16) a transit record may have path = [x, z, g, ...]: waypoints along roads, g = fraction
- * of [t0, t1] (first = position at t0), ending with tx, tz, 1. */
+ * of [t0, t1] (first = position at t0), ending with tx, tz, 1. Flag 32: ug = [1 if underground from this waypoint on, 0]. */
 export function decodeTile(buf) {
   const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x4d49534e || dv.getUint8(4) !== 1 || dv.getUint16(6, true) !== REC) throw new Error('not an NSIM v1 tile');
   const tx = dv.getInt32(8, true), tz = dv.getInt32(12, true), snapMs = dv.getFloat64(16, true), count = dv.getUint32(24, true);
   const ox = tx * TILE, oz = tz * TILE, density = [], recs = new Array(count), fl = dv.getUint8(5), io = HEADER + count * REC;
-  let po = io + (fl & 8 ? count * 10 : 0);
+  let po = io + (fl & 8 ? count * 10 : 0), withPath = [];
   for (let k = 0; k < 6; k++) density.push(dv.getUint32(32 + 4 * k, true));
   for (let i = 0, o = HEADER; i < count; i++, o += REC) {
     const flags = dv.getUint8(o + 6), u = flags & 1 ? 10 : 0.1;
@@ -46,9 +46,10 @@ export function decodeTile(buf) {
     }
     if (fl & 16) {
       const n = dv.getUint8(po++);
-      if (n) { const r = recs[i], p = r.path = []; for (let k = 0; k < n; k++, po += 6) p.push(ox + dv.getInt16(po, true) * 0.1, oz + dv.getInt16(po + 2, true) * 0.1, dv.getUint16(po + 4, true) / 65535); p.push(r.tx, r.tz, 1); }
+      if (n) { const r = recs[i], p = r.path = []; for (let k = 0; k < n; k++, po += 6) p.push(ox + dv.getInt16(po, true) * 0.1, oz + dv.getInt16(po + 2, true) * 0.1, dv.getUint16(po + 4, true) / 65535); p.push(r.tx, r.tz, 1); withPath.push(r); }
     }
   }
+  if (fl & 32) for (const r of withPath) { const n = r.path.length / 3 - 1; r.ug = []; for (let k = 0; k < n; k++) r.ug.push(dv.getUint8(po + (k >> 3)) >> (k & 7) & 1); po += (n + 7) >> 3; }
   return { tx, tz, flags: fl, snapMs, agentScale: dv.getFloat32(28, true), density, recs };
 }
 
@@ -68,11 +69,18 @@ export function unpackHour(buf) {
 /** Position of a decoded record at game time nowMs (game milliseconds). Returns [x, z]. Follows the waypoints
  * (path block) when the record has them. */
 export function positionAt(rec, nowMs) {
-  const span = Math.max(rec.t1 - rec.t0, 1e-3), f = Math.min(1, Math.max(0, (nowMs - rec.t0) / span)), p = rec.path;
+  const f = frac(rec, nowMs), p = rec.path;
   if (!p) return [rec.fx + (rec.tx - rec.fx) * f, rec.fz + (rec.tz - rec.fz) * f];
-  let i = 0; while (p[i + 5] < f) i += 3;
-  const d = p[i + 5] - p[i + 2], u = d > 0 ? (f - p[i + 2]) / d : 1;
+  const i = seek(p, f), d = p[i + 5] - p[i + 2], u = d > 0 ? (f - p[i + 2]) / d : 1;
   return [p[i] + (p[i + 3] - p[i]) * u, p[i + 1] + (p[i + 4] - p[i + 1]) * u];
+}
+const frac = (rec, nowMs) => Math.min(1, Math.max(0, (nowMs - rec.t0) / Math.max(rec.t1 - rec.t0, 1e-3)));
+const seek = (p, f) => { let i = 0; while (p[i + 5] < f) i += 3; return i; };
+
+/** True while the record's agent is underground (subway) at nowMs. */
+export function underAt(rec, nowMs) {
+  const f = frac(rec, nowMs);
+  return !!rec.ug && f < 1 && rec.ug[seek(rec.path, f) / 3] === 1;
 }
 
 /**
@@ -80,12 +88,13 @@ export function positionAt(rec, nowMs) {
  * opts: wsUrl, staticBase (`${staticBase}/nsim_${tx}_${tz}_${hour}.bin`, or with pack: true one hour pack
  * `${staticBase}/nsim_h${hour}.bin` fetched once per game hour and cached), getPlayerXZ() -> [x, z] or {x, z},
  * nowMs() -> UTC ms (default Date.now), clock: { originUtcMs, realMsPerGameSecond, originWeekday }.
- * Returns { segmentsNear(x, z, radiusM) -> [{ id, activity, archetype, x, z, hx, hz, wx, wz, age, path }],
+ * Returns { segmentsNear(x, z, radiusM) -> [{ id, activity, archetype, x, z, hx, hz, wx, wz, age, path, under }],
  * agent(id) -> latest segment of one agent or null (for click or talk; scans the cached tiles, call it on demand only),
  * ask(id, ms = 4000) -> Promise of the server's facts about one agent (talk.py: archetype, region, today's plan, day
  * context) or null (static mode, no link, timeout, refused); one {"agent": id, "rid": n} text request per call,
  * clock() -> gameClock(now), busy() -> true while the first tiles of the current area are still on their way,
- * agentScale(), stop() }. hx, hz, wx, wz, age are undefined when the tile has no identity block, path without a path block.
+ * agentScale(), stop() }. hx, hz, wx, wz, age are undefined when the tile has no identity block, path without a path block,
+ * under (true while in the subway) without an underground block.
  * Static hourly tiles hold one baked day; their times are shifted to the current game day.
  */
 export function start({ wsUrl, staticBase, pack = false, getPlayerXZ, nowMs = Date.now, clock = {} } = {}) {
@@ -101,7 +110,7 @@ export function start({ wsUrl, staticBase, pack = false, getPlayerXZ, nowMs = Da
   };
   // shift: whole game days between the tile snapshot and now (static tiles are one baked day; live tiles 0)
   const put = (buf) => { const t = decodeTile(buf); t.shift = Math.round((gameNow() - t.snapMs) / 864e5) * 864e5; tiles.set(`${t.tx}_${t.tz}`, t); subT = 0; };
-  const seg = (rec, x, z) => ({ id: rec.id, activity: ACT[rec.act] || 'home', archetype: rec.arch, x, z, hx: rec.hx, hz: rec.hz, wx: rec.wx, wz: rec.wz, age: rec.age, path: rec.path });
+  const seg = (rec, x, z, now) => ({ id: rec.id, activity: ACT[rec.act] || 'home', archetype: rec.arch, x, z, hx: rec.hx, hz: rec.hz, wx: rec.wx, wz: rec.wz, age: rec.age, path: rec.path, ...(rec.ug && { under: underAt(rec, now) }) });
   const prune = (keys) => { for (const k of tiles.keys()) if (!keys.includes(k)) tiles.delete(k); };
   const fetchStatic = (keys, h) => {
     if (!staticBase) return;
@@ -153,7 +162,7 @@ export function start({ wsUrl, staticBase, pack = false, getPlayerXZ, nowMs = Da
           if (x < ox - radiusM || x > ox + TILE + radiusM || z < oz - radiusM || z > oz + TILE + radiusM) continue;
           for (const rec of t.recs) {
             const [px, pz] = positionAt(rec, now - t.shift);
-            if ((px - x) ** 2 + (pz - z) ** 2 <= r2) out.push(seg(rec, px, pz));
+            if ((px - x) ** 2 + (pz - z) ** 2 <= r2) out.push(seg(rec, px, pz, now - t.shift));
           }
         }
       } catch (e) { log(e); return []; }
@@ -164,8 +173,8 @@ export function start({ wsUrl, staticBase, pack = false, getPlayerXZ, nowMs = Da
         let best = null, bt = null;
         for (const t of tiles.values()) for (const rec of t.recs) if (rec.id === id && (!bt || t.snapMs > bt.snapMs)) { best = rec; bt = t; }
         if (!best) return null;
-        const [x, z] = positionAt(best, gameNow() - bt.shift);
-        return Object.assign(seg(best, x, z), { dest: ACT[best.dest] || 'home', from: [best.fx, best.fz], to: [best.tx, best.tz], t0: best.t0 + bt.shift, t1: best.t1 + bt.shift, tile: `${bt.tx}_${bt.tz}`, snapMs: bt.snapMs, estimated: !!(bt.flags & 1) });
+        const n = gameNow() - bt.shift, [x, z] = positionAt(best, n);
+        return Object.assign(seg(best, x, z, n), { dest: ACT[best.dest] || 'home', from: [best.fx, best.fz], to: [best.tx, best.tz], t0: best.t0 + bt.shift, t1: best.t1 + bt.shift, tile: `${bt.tx}_${bt.tz}`, snapMs: bt.snapMs, estimated: !!(bt.flags & 1) });
       } catch (e) { log(e); return null; }
     },
     ask(id, ms = 4000) {
