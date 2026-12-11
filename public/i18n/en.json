@@ -6508,5 +6508,10 @@
 "🔕 여정 알림: 도장과 보상만 보여요 (라디오, 퀴즈, 안내 숨김)": "🔕 Journey notices: stamps and rewards only (radio, quiz and hints hidden)",
 "🚫 여정 알림: 끔 (도장과 보상은 그대로 받아요)": "🚫 Journey notices: off (you still get stamps and rewards)",
 "📤 여정 코드 (직접 골라 복사하세요)": "📤 Journey code (select and copy it yourself)",
-"📥 여정 코드 붙여 넣기": "📥 Paste a journey code"
+"📥 여정 코드 붙여 넣기": "📥 Paste a journey code",
+"동대구 고속버스터미널": "Dongdaegu Express Bus Terminal",
+"서부산 시외버스터미널": "Seobusan Intercity Bus Terminal",
+"부산 종합버스터미널": "Busan General Bus Terminal",
+"광주 종합버스터미널": "Gwangju General Bus Terminal",
+"대전 고속버스터미널": "Daejeon Express Bus Terminal"
 }

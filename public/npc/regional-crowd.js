@@ -1,4 +1,5 @@
 import { createNightlife, NIGHT_PED } from '../traffic-ext/nightlife.js';
+import { TERMINALS, inService as termOpen } from '../traffic-ext/terminals.js';
 // [BLDG-B] Regional citizens by hour, and five-day market crowds (outside Seoul only; npc.js uses it when korea.detectRegion hits).
 // The Seoul crowd shape comes from the citizen capacity grid (public/data/citizens/capacity.bin, Seoul cells only); regional cells
 // had none, so their crowd was flat (crowdMix 0.35) apart from 4 coarse sidewalk periods, and the 40-person cap flattened the day.
@@ -10,6 +11,9 @@ export const PED_SHARE = [0.04, 0.04, 0.04, 0.04, 0.04, 0.05, 0.41, 0.94, 0.91, 
 // a five-day market (public/journey/market-data.js, real places and market days, approximate position) on its day, while open
 // (in-game hour within its hours): walking crowd x MKT_MUL within MKT_R of it, and MKT_CAP more people allowed in view
 export const MKT_R = 260, MKT_MUL = 1.8, MKT_CAP = 18, CROWD_FLOOR = 4;
+// an intercity bus terminal (traffic-ext/terminals.js, approximate place) in service hours: travellers about, like a market day:
+// walking crowd x TERM_MUL within TERM_CR of it and TERM_CAP more people in view (the boarding queues borrow from this crowd)
+export const TERM_CR = 250, TERM_MUL = 1.8, TERM_CAP = 14;
 
 export function pedDensity(h) {
   if (!Number.isFinite(h)) return 1;
@@ -22,6 +26,7 @@ export function pedDensity(h) {
 // the 18:00 peak, by the night weight (time x place), until 01:00
 export function createRegionalCrowd(data, toXZ) {
   const mk = (data?.markets || []).map(([name, , la, lo, ds]) => { const [x, z] = toXZ(la, lo); return { name, x, z, ds }; }), NL = createNightlife(toXZ);
+  const tm = TERMINALS.map(t => { const [x, z] = toXZ(t.lat, t.lon); return { name: t.n, x, z }; });
   const hours = data?.hours || [8, 16];
   // f: multiplier on the regional walking crowd; cap(base): people allowed in view; market: the open market in reach, if any
   // wd: weekday (0 Sunday .. 6 Saturday) for the night lift; npc.js passes the real one (nightlife.js weekday()), callers without it get none
@@ -29,8 +34,9 @@ export function createRegionalCrowd(data, toXZ) {
     const n = wd == null ? { w: 0, name: null } : NL.at(x, z, h, wd), p = pedDensity(h) + Math.max(0, NIGHT_PED - pedDensity(h)) * n.w;
     let m = null;
     if (h >= hours[0] && h < hours[1]) for (const q of mk) if (q.ds.includes(day % 10) && Math.hypot(q.x - x, q.z - z) < MKT_R) { m = q; break; }
-    const f = p * (m ? MKT_MUL : 1);
-    return { f, market: m?.name || null, night: n.name, nightW: n.w, cap: base => Math.max(CROWD_FLOOR, Math.round(base * Math.min(1, p)) + (m ? MKT_CAP : 0)) };
+    const t = termOpen(h) ? tm.find(q => Math.hypot(q.x - x, q.z - z) < TERM_CR) : null;
+    const f = p * (m ? MKT_MUL : 1) * (t ? TERM_MUL : 1);
+    return { f, market: m?.name || null, terminal: t?.name || null, night: n.name, nightW: n.w, cap: base => Math.max(CROWD_FLOOR, Math.round(base * Math.min(1, p)) + (m ? MKT_CAP : 0) + (t ? TERM_CAP : 0)) };
   }
   return { at, markets: mk };
 }
@@ -212,4 +218,111 @@ export function stationRate(m, h, now) {
 }
 export function createStationFlow() {
   return createMetroFlow({ rate: (m, ctx) => stationRate(m, ctx.h, ctx.now ?? performance.now() / 1e3) });
+}
+
+// [BLDG-B] Regional intercity bus terminals (traffic-ext/terminals.js puts each bay on scene.userData.tb: door point on the pavement,
+// travel direction, the coach standing there with left = seconds to its departure slot, arr = seconds since it came in). For the 2 bays
+// nearest the player within TERM_NEAR:
+//  queue: a line along the pavement from the bay door point, 0.9 m apart (ahead or behind, up to 1.4 m out: the longest run on the
+//         pavement), people facing its front. 2 to 4 wait at any time in service
+//         (later coaches); while a coach stands it fills to TERM_QMAX, one more every 2.5 s (else every 8 s). Joiners are idle passers-by
+//         within 30 m, or citizens borrowed out of view starting 20 m back on the pavement where nobody sees them appear;
+//  board: from TERM_BOARD s before the departure slot, the queue front walks to the coach door one every 1.6 s and gets on (hidden);
+//         the rest move up; the coach leaves on its slot with whoever is aboard;
+//  alight: when a coach comes in, 4 to 10 people step out of its door one every 1.3 s from 2 s and walk 25 m along the pavement.
+// Same borrowing as the bus riders (saveRb / restoreRb), so crowds do not drain. Estimated behaviour (no ridership data).
+export const TERM_NEAR = 170, TERM_MAX = 2, TERM_QMAX = 10, TERM_BOARD = 18, TERM_GAP = 0.9, TERM_HOLD = 150;
+export function createTerminalFlow() {
+  const Q = new Map(), pool = [], walkers = [], seenArr = new Map();
+  const stats = { bays: 0, joined: 0, boarded: 0, alighted: 0, maxQueue: 0, departures: [] };
+  const idle = q => !q.ab && !q.st && !q._rd && !(q.wt > 0);
+  function frame(dt, now, tb, crowd, ctx) {
+    const live = new Set(crowd || []);
+    // (an alighting walker has no citizen until its turn: a null a is kept)
+    for (const L of [pool, walkers]) for (let i = L.length - 1; i >= 0; i--) if (L[i].a && !live.has(L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
+    for (const q of Q.values()) for (let i = q.line.length - 1; i >= 0; i--) if (!live.has(q.line[i])) { restoreRb(q.line[i]); q.line.splice(i, 1); }
+    const near = (tb || []).map(b => [Math.hypot(b.x - ctx.px, b.z - ctx.pz), b]).filter(v => v[0] <= TERM_NEAR).sort((a, b) => a[0] - b[0]).slice(0, TERM_MAX).map(v => v[1]);
+    const nearSet = new Set(near);
+    // a bay out of range gives its queue back
+    for (const [b, q] of Q) if (!nearSet.has(b)) { for (const a of q.line) restoreRb(a); Q.delete(b); }
+    stats.bays = near.length;
+    for (const b of near) {
+      let q = Q.get(b);
+      if (!q) {
+        // slots along the pavement from the door point: the longest run on the pavement of the lines ahead or behind, at 0 to 1.4 m out
+        let slots = [];
+        for (const dir of [1, -1]) for (const off of [0, 0.7, -0.7, 1.4]) {
+          const run = [];
+          for (let k = 0; k < TERM_QMAX; k++) { const x = b.x + b.fx * TERM_GAP * k * dir + b.rx * off, z = b.z + b.fz * TERM_GAP * k * dir + b.rz * off; if (ctx.ok && !ctx.ok(x, z)) break; run.push([x, z]); }
+          if (run.length > slots.length) slots = run;
+          if (slots.length >= TERM_QMAX) break;
+        }
+        const qd = slots.length > 1 ? Math.sign((slots[1][0] - slots[0][0]) * b.fx + (slots[1][1] - slots[0][1]) * b.fz) || 1 : 1;
+        const hk = (Math.imul(Math.round(b.x), 0x9e3779b1) ^ Math.imul(Math.round(b.z), 0x85ebca6b)) >>> 0;
+        Q.set(b, q = { slots, qd, line: [], t: 0, bt: 0, base: 2 + hk % 3, hk });
+      }
+      const yaw = Math.atan2(-b.fx * q.qd, -b.fz * q.qd), coach = b.left >= 0, cap = Math.min(q.slots.length, coach ? TERM_QMAX : q.base);
+      // join
+      q.t += dt;
+      if (q.line.length < cap && q.t >= (coach ? 2.5 : 8)) {
+        q.t = 0;
+        let a = (crowd || []).filter(v => idle(v) && Math.hypot(v.x - b.x, v.z - b.z) < 30).sort((u, v) => Math.hypot(u.x - b.x, u.z - b.z) - Math.hypot(v.x - b.x, v.z - b.z))[0];
+        const sx = b.x - b.fx * 20, sz = b.z - b.fz * 20;
+        if (!a && ctx.unseen(sx, sz)) {
+          a = pool.shift()?.a || (crowd || []).find(v => idle(v) && ctx.unseen(v.x, v.z));
+          if (a) { saveRb(a); Object.assign(a, { x: sx, z: sz, y: null, ab: 0, wt: 0, _tv: -1, yaw }); }
+        }
+        if (a) { saveRb(a); a._rd = 6; q.line.push(a); stats.joined++; }
+      }
+      // board: the front walks to the coach door from TERM_BOARD s before the slot, one every 1.6 s
+      const door = b.dx === b.dx ? [b.dx, b.dz] : [b.x, b.z];
+      if (coach && b.left < TERM_BOARD && b.arr > 3) {
+        q.bt += dt;
+        const a = q.bt >= 1.6 && q.line.find(v => v._rd === 6);
+        if (a) { q.bt = 0; a._rd = 7; a.st = { x: door[0], z: door[1], y: a.y, yaw: Math.atan2(-b.rx, -b.rz), s: 1, h: 1 }; a.wt = 20; }
+      } else q.bt = 1.6;
+      for (let i = q.line.length - 1; i >= 0; i--) {
+        const a = q.line[i];
+        if (a._rd === 7 && a.ab) { q.line.splice(i, 1); stats.boarded++; (q.dep ||= { n: 0 }).n++; pool.push({ a, t: now }); }
+        else if (a._rd === 7 && !coach) { a._rd = 6; }
+      }
+      // everyone else stands in their slot (moves up as the front leaves)
+      let k = 0;
+      for (const a of q.line) { if (a._rd !== 6) continue; const [x, z] = q.slots[Math.min(k++, q.slots.length - 1)]; a.st = { x, z, y: a.y, yaw, s: 1 }; a.wt = 60; }
+      stats.maxQueue = Math.max(stats.maxQueue, q.line.length);
+      // a departure: the coach left (record who got on)
+      if (q.was && !coach) { stats.departures.push(q.dep?.n | 0); if (stats.departures.length > 100) stats.departures.shift(); q.dep = null; }
+      q.was = coach;
+      // alight: once per coach arrival
+      if (coach && b.arr >= 0) {
+        const key = Math.round(now - b.arr);
+        if (seenArr.get(b) !== key) {
+          seenArr.set(b, key);
+          const n = 4 + ((q.hk + key * 7) >>> 0) % 7;
+          for (let i = 0; i < n; i++) walkers.push({ b, at: now + 2 + 1.3 * i, a: null });
+        }
+      }
+    }
+    // the alighting people: appear at the door, step onto the pavement and walk 25 m back along it
+    for (let i = walkers.length - 1; i >= 0; i--) {
+      const w = walkers[i];
+      if (!w.a) {
+        if (now < w.at) continue;
+        const b = w.b; if (!nearSet.has(b)) { walkers.splice(i, 1); continue; }
+        const a = pool.shift()?.a || (crowd || []).find(v => idle(v) && ctx.unseen(v.x, v.z));
+        if (!a) { walkers.splice(i, 1); continue; }
+        saveRb(a);
+        const x0 = b.dx === b.dx ? b.dx : b.x, z0 = b.dz === b.dz ? b.dz : b.z;
+        const x1 = x0 + b.rx * 2.5, z1 = z0 + b.rz * 2.5, x2 = x1 - b.fx * 25, z2 = z1 - b.fz * 25;
+        Object.assign(a, { x: x0, z: z0, y: null, pts: [x0, z0, x1, z1, x2, z2], vi: 0, d: 1, _tv: -1, ab: 0, st: 0, wt: 0, _rd: 8, yaw: Math.atan2(b.rx, b.rz) });
+        w.a = a; w.t = now; w.end = [x2, z2]; stats.alighted++;
+        continue;
+      }
+      const a = w.a;
+      if (Math.hypot(a.x - w.end[0], a.z - w.end[1]) < 0.8 || now - w.t > 40) { a.ab = 1; walkers.splice(i, 1); pool.push({ a, t: now }); }
+    }
+    // boarders are kept 150 s (not 30 s as the bus riders): the next coach in brings people off, out of this pool first
+    for (let i = pool.length - 1; i >= 0; i--) { const p = pool[i], r = p.a._rb; if (now - p.t > TERM_HOLD && (!r || ctx.unseen(r.x, r.z))) { restoreRb(p.a); pool.splice(i, 1); } }
+  }
+  return { frame, stats, get queues() { return [...Q.values()].map(q => q.line.length); }, get places() { return [...Q.values()].map(q => q.slots.length); }, get pool() { return pool.length; }, get walking() { return walkers.filter(w => w.a).length + [...Q.values()].reduce((s, q) => s + q.line.length, 0); } };
 }
