@@ -26,9 +26,16 @@ export async function createCityInteract(g) {
   };
 
   // 장면 소품(InstancedMesh, rooftop-props) 중 상호작용 가능한 슬롯
+  // 이름으로 장면을 매번 뒤지지 않게 찾은 메시를 기억한다(장면에서 빠지면 다시, 못 찾으면 30번에 한 번 다시)
+  const objC = new Map();
+  const objNamed = n => {
+    let c = objC.get(n);
+    if (!c || (c.m ? !c.m.parent : ++c.miss > 30)) objC.set(n, c = { m: g.scene.getObjectByName(n), miss: 0 });
+    return c.m;
+  };
   const slotNear = (x, z, out) => {
     for (const [name, kind, r, ox, oz, label, icon] of J.slots) {
-      const m = g.scene.getObjectByName(name);
+      const m = objNamed(name);
       if (!m?.visible || !m.count) continue;
       const a = m.instanceMatrix.array;
       for (let i = 0; i < m.count; i++) {
@@ -55,15 +62,28 @@ export async function createCityInteract(g) {
       }
     }
   };
+  // 정류장,신호는 서울 전체(수천 개)라 64m 칸 격자로 둘레 3x3 칸만 본다. 목록 길이가 바뀌면(전국 교통이 신호를 더함) 다시 만든다.
+  const gridC = {};
+  const near64 = (A, k, x, z, xz) => {
+    if (!A?.length) return [];
+    let c = gridC[k];
+    if (!c || c.A !== A || c.n !== A.length) {
+      c = gridC[k] = { A, n: A.length, m: new Map() };
+      for (const a of A) { const [ax, az] = xz(a), key = Math.floor(ax / 64) * 65536 + Math.floor(az / 64), l = c.m.get(key); l ? l.push(a) : c.m.set(key, [a]); }
+    }
+    const out = [], gx = Math.floor(x / 64), gz = Math.floor(z / 64);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = c.m.get((gx + a) * 65536 + gz + b); if (l) out.push(...l); }
+    return out;
+  };
   const transitNear = (x, z, out) => {
     const sw = g.subway()?.getNearestStation?.(x, z, 14);
     if (sw) out.push({ kind: 'subway', x, z, d: sw.dist, r: 14, s: sw.station, icon: '🚇', label: fmt(T.subway, { s: sw.station.name }) + ' ' + T.tm });
-    const tr = g.traffic();
-    for (const b of tr?.graph?.busStops || []) {
+    const tr = g.traffic(), G = tr?.graph;
+    for (const b of near64(G?.busStops, 'bs', x, z, b => [b.x, b.z])) {
       const d = Math.hypot(b.x - x, b.z - z);
       if (d < 9) out.push({ kind: 'bus', x: b.x, z: b.z, d, r: 9, s: b, icon: '🚏', label: fmt(T.busStop, { s: b.name }) });
     }
-    for (const L of tr?.graph?.lights || []) {
+    for (const L of near64(G?.lights, 'lt', x, z, L => [L[0], L[1]])) {
       const d = Math.hypot(L[0] - x, L[1] - z), R = (L[7] || 12) * 0.5 + 7;
       if (d < R && d > R - 9) out.push({ kind: 'cross', x, z, d: 6 + (R - d) * 0.1, r: R, L, icon: '🚦', label: T.cross, low: 1 });
     }
@@ -88,6 +108,7 @@ export async function createCityInteract(g) {
   };
   providers.push({ near: slotNear }, { near: shopNear }, { near: transitNear }, { near: liftNear });
 
+  let lastPh = null;
   function scan() {
     const p = st.pos, out = [];
     if (inside) {
@@ -108,8 +129,8 @@ export async function createCityInteract(g) {
     // 걷는 NPC가 바로 옆이면 낮은 우선순위(택시,보행자 버튼)는 NPC 대화에 양보
     const n = g.npc()?.nearest;
     if (cur?.low && n && Math.hypot(n.x - p.x, n.z - p.z) < 3) cur = null;
-    prompt.style.display = cur ? 'block' : 'none';
-    if (cur) prompt.innerHTML = '<kbd>E</kbd>' + cur.icon + ' ' + esc(cur.label);
+    const ph = cur ? '<kbd>E</kbd>' + cur.icon + ' ' + esc(cur.label) : '';
+    if (ph !== lastPh) { lastPh = ph; prompt.style.display = cur ? 'block' : 'none'; if (cur) prompt.innerHTML = ph; }
   }
   const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 
@@ -466,7 +487,7 @@ export async function createCityInteract(g) {
     if (open) { close(); return true; }
     if (seatAt && !cur) { seatAt = null; return true; }
     if (!cur) return !!inside;
-    const c = cur; cur = null; prompt.style.display = 'none';
+    const c = cur; cur = null; prompt.style.display = 'none'; lastPh = null;
     (c.run || act[c.kind])?.(c);
     return true;
   }

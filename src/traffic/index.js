@@ -1248,6 +1248,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
 
   function updateAgentPose(ag, near = false, dt = 0) {
     const m = ag.motion, e = ag.edge;
+    // 멈춘 차: 지난 프레임에 자리,차로,방향,높이가 다 맞춰졌고 바뀐 입력이 없으면 그대로 둔다(신호 대기 줄의 차가 많다)
+    if (dt && !m[1] && ag._pz === m[0] && ag._pE === e && ag._pL === ag.lane && ag._pH === ag.hl && ag._pN === ag.nx && ag._pC === e.crA && ag._pK === streamer?.committedCount && !ag.cv && !(ag.swT > 0)) return;
+    ag._pz = NaN;
     sampleEdgeAt(e, m, _sampleOut);
     if (near && !e.cr) curbOf(e);
     // 버스는 정류장 40m 앞부터 연석 쪽으로 붙어 선다.
@@ -1300,8 +1303,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       } else {
         const ref = ag._u ? Infinity : (m[5] || Infinity);
         if (ag._u && (!streamer?.isChunkLoaded || streamer.isChunkLoaded(Mfloor(x / 500), Mfloor(z / 500)))) ag._u = false;
-        terrainPair[0] = surfY(e, x, z, ref, tx, tz, cx, cz);
-        terrainPair[1] = surfY(e, ax, az, terrainPair[0], tx, tz, cx + tx * 1.8, cz + tz * 1.8);
+        // 250m 밖 차는 1m 움직일 때마다 노면을 다시 잰다(그 사이 높이 차는 수 cm, 화면에서 1화소 아래)
+        if (dt && ag._fd && ag._hE === e && ag._hK === streamer?.committedCount && (x - ag._hx) ** 2 + (z - ag._hz) ** 2 < 1) { terrainPair[0] = ag._h0; terrainPair[1] = ag._h1; }
+        else {
+          terrainPair[0] = surfY(e, x, z, ref, tx, tz, cx, cz);
+          terrainPair[1] = surfY(e, ax, az, terrainPair[0], tx, tz, cx + tx * 1.8, cz + tz * 1.8);
+          ag._hE = e; ag._hK = streamer?.committedCount; ag._hx = x; ag._hz = z; ag._h0 = terrainPair[0]; ag._h1 = terrainPair[1];
+        }
       }
       // 겹친 상판 사이에서 높이가 프레임마다 튀지 않게, 움직인 거리에 비례한 만큼만 따라간다.
       let y = terrainPair[0];
@@ -1311,6 +1319,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     rise = Mmax(-0.6, Mmin(0.6, rise));
     if (m[11] !== rise) { m[11] = rise; m[10] = -Matan2(rise, 1.8); }
     writeInstanceMatrix(ag);
+    if (dt && !m[1] && !ag.cv && Mabs(lt - ag.lo) < 1e-4 && Mabs(dy) < 1e-4 && (e.ys || m[5] === terrainPair[0])) { ag._pz = m[0]; ag._pE = e; ag._pL = ag.lane; ag._pH = ag.hl; ag._pN = ag.nx; ag._pC = e.crA; ag._pK = streamer?.committedCount; }
   }
 
   // 플레이어 차와 AI 차의 충돌: 서로 겹치면 플레이어 차를 밀어내고 속도를 잃게 한다. AI 차는 잠시 서서 경적을 울린다.
@@ -1447,7 +1456,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
           if (!next) { if (unseen(m[4], m[6], px, pz)) spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); else m[0] = e.L, m[1] = 0, ag.respawn = 1; continue; }
           m[0] = Mmax(0, m[0] - e.L); ag.edge = next; ag.lane = pickLane(ag, next, 1); ag.pt = ag.turn; ag.turn = 0; if (ag.cv) ag.cv[7] = 1;
         }
-        updateAgentPose(ag, d2 < 810000, dt);
+        ag._fd = d2 > 62500; updateAgentPose(ag, d2 < 810000, dt);
       }
       const sv = (ag.sig && simTime * 1.5 % 1 < 0.5 ? ag.sig : 0) + (ag.brk || m[2] > 0 && ag.sig !== 3 ? 4 : 0) + (ag.sr || ag.pursuit ? (simTime * 3 % 1 < 0.5 ? 8 : 16) : 0);
       if (ag.im.sigA[ag.slot] !== sv) ag.im.sigA[ag.slot] = sv, ag.im.sigU = 1;
