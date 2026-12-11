@@ -909,7 +909,10 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
         const ro = k === 'shop' || k === 'road', px = ro ? new THREE.Mesh(makeGeo(built[k]), mat) : new THREE.Object3D();
         px.visible = false; g.add(px);
         const h = yield* shell.prepare(k === 'det' ? 'wall' : k, mat, !!rs, cs, built[k], px, sliced);
-        if (h) return px.layers.mask = 0, (g.userData.shell ||= []).push(h), px;
+        if (h) { // 그리기는 풀이 맡고 프록시는 CPU 조회용(도로: 위치+인덱스 groundIndex, 상가 띠: 위치,법선,색 facesFromShop,간판)만, 나머지 속성 사본은 버린다
+          if (ro) for (const a in px.geometry.attributes) if (a !== 'position' && (k === 'road' || a !== 'normal' && a !== 'color')) px.geometry.deleteAttribute(a);
+          return px.layers.mask = 0, (g.userData.shell ||= []).push(h), px;
+        }
         if (ro) { px.visible = true; px.castShadow = !!cs; px.receiveShadow = !!rs; return px; }
         g.remove(px);
       }

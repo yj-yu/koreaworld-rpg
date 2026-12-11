@@ -2,7 +2,7 @@
 import * as THREE from '../three-ns.js';
 import { FleetSpecs, FLEET_ORDER, setFleetSpecs } from './specs.js';
 import * as FleetModels from './models.js';
-import { createCessna, createHeli, createParachute, updateAircraft } from './aircraft.js';
+import { createPlane, createHeli, createParachute, updateAircraft } from './aircraft.js';
 import { disposeObject3D } from '../zero-hitch.js';
 import { createCarDamage } from './damage.js';
 import { getSh, axes, fmt } from '../streamer.js';
@@ -31,8 +31,9 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
   lamps.forEach(l => { l.visible = false; });
   let lampOk = false;
   function placeLamps(id) {
-    const sp = FleetSpecs[id], hl = (sp?.length || 4.6) * .5, hw = (sp?.width || 1.85) * .5, ly = Math.min(.82, (sp?.height || 1.4) * .44);
-    lampOk = !!sp && !isAir(id);
+    // selectVehicle가 넘기는 id는 늘 사양에 있다(없으면 기본 차로 바꾼 뒤)
+    const sp = FleetSpecs[id], hl = sp.length * .5, hw = sp.width * .5, ly = Math.min(.82, sp.height * .44);
+    lampOk = !isAir(id);
     pool.position.set(0, .09, -hl - 8.2);
     lamps.forEach((l, i) => { l.position.set((i ? 1 : -1) * Math.max(.3, hw * .72), ly, -hl - .02); });
   }
@@ -44,10 +45,11 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
   const renderGarage = () => garageEl?.querySelectorAll(FC[17]).forEach(b => b.classList.toggle('active', b.dataset.veh === currentId));
 
   function selectVehicle(id, silent = false) {
-    if (!FleetSpecs[id]) id = FC[4];
+    // 옛 실제 차명 id(테스트,저장 호환)는 data ui.fltA로 새 일반 id로 바꾼다
+    if (!FleetSpecs[id]) id = UI.fltA[id] || FC[4];
     currentId = id;
     if (activeModel) { root.remove(activeModel); disposeObject3D(activeModel); }
-    const model = id === FC[5] ? createCessna() : id === FC[6] ? createHeli() : FleetModels.create(id);
+    const model = id === FC[5] ? createPlane() : id === FC[6] ? createHeli() : FleetModels.create(id);
     model.rotation.y = PI; root.add(activeModel = model);
     const c = st.car; Object.assign(c, { id, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0 });
     const g = sAt(c.pos.x, c.pos.z, c.pos.y);
@@ -92,7 +94,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
   }
 
   function updateGroundVehicle(dt, keys, velVec) {
-    const c = st.car, spec = FleetSpecs[currentId] || FleetSpecs.avante; c.nitro ??= 1;
+    const c = st.car, spec = FleetSpecs[currentId]; c.nitro ??= 1;
     if (c.raceLock) { c.speed = c.drift = 0; c.boosting = false; velVec.set(0, 0, 0); root.position.copy(c.pos); root.rotation.set(0, c.yaw, 0); return; }
     let [, side, sh, , acc, brk] = c.wrecked ? [0, 0, 0, 0, 0, 0] : axes(keys), steerIn = -side, hand = keys.has('Space');
     const weak = (c.hp ?? 100) < 30 ? .62 : 1, ai = c.ai;
@@ -174,7 +176,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     root, specs: FleetSpecs, order: FLEET_ORDER,
     get currentId() { return currentId; }, get currentSpec() { return FleetSpecs[currentId]; }, get isAircraft() { return isAir(currentId); },
     get paraOpen() { return paraOpen; }, get garageOpen() { return garageOpen; }, get sirenOn() { return sirenOn; },
-    model: id => (FleetSpecs[id] ? id === FC[5] ? createCessna() : id === FC[6] ? createHeli() : FleetModels.create(id) : null),
+    model: id => (FleetSpecs[id] ? id === FC[5] ? createPlane() : id === FC[6] ? createHeli() : FleetModels.create(id) : null),
     selectVehicle, toggleGarage, toggleSiren, deployParachute, stowParachute, updateParachuteMotion, update,
     dispose() { scene.remove(root); damage.dispose(); lampGeo.dispose(); lampMat.dispose(); poolMat.dispose(); pool.geometry.dispose(); disposeObject3D(root); paraMesh?.removeFromParent(); disposeObject3D(paraMesh); },
   };

@@ -306,7 +306,7 @@ export function createCarjack(g) {
   }
   function swapIn(j) {
     // 교통 인스턴스 차를 지우고(다음 프레임에 먼 곳에 다시 생김) 같은 자리에 플레이어 차를 같은 모델로 놓는다
-    const F = fl(), k = j.ag.kind, id = (k === 'ambulance' || k === 'firetruck') && specOf(k) ? k : specOf(j.ag.model) ? j.ag.model : 'avante';
+    const F = fl(), k = j.ag.kind, id = (k === 'ambulance' || k === 'firetruck') && specOf(k) ? k : specOf(j.ag.model) ? j.ag.model : 'sedan_c';
     C.pos.set(j.cx, j.cy, j.cz); C.yaw = j.yaw + PI; C.speed = 0; C.pitch = C.roll = 0;
     F.selectVehicle(id, true); dressAs(j.ag);
     j.ag.respawn = 1; j.ag.motion[2] = 0; j.swapped = true; j.spec = curSpec();
@@ -685,7 +685,7 @@ export function createCarjack(g) {
     taxi = null; if (beacon) beacon.visible = false; if (msg) toast(msg); taxiT = 6;
   }
   function stepTaxi(dt) {
-    const isTaxi = st.mode === 'drive' && fl()?.currentId === 'sonata' && !C.raceMode;
+    const isTaxi = st.mode === 'drive' && fl()?.currentId === 'sedan_mid' && !C.raceMode;
     if (!isTaxi) { if (taxi) taxiEnd(taxi.onboard ? '🚕 손님이 화를 내며 내렸습니다' : ''); return; }
     const spd = abs(C.speed);
     if (!taxi) {
@@ -920,10 +920,9 @@ export function createCarjack(g) {
   let scanT = 0, scanT2 = 0, near = null;
   // 거리 교통 생활(택시 승강장, 버스 승차, 배달 오토바이 가게 앞 정차): 같은 폴더의 번들 밖 모듈
   let street = null; import('./street-traffic.js').then(m => { street = m.createStreetTraffic(); }).catch(() => {});
-  let korea = null; import('./korea-traffic.js').then(m => { korea = m.createKoreaTraffic(); }).catch(() => {});
   return {
     f,
-    get busy() { return !!(jack || exitA); }, get fp() { return fp; }, setFp, radio: radioOn, repaint, cycleNeon, get taxi() { return taxi; }, get street() { return street; }, get korea() { return korea; }, get em() { return em; }, get stats() { return { ...save }; },
+    get busy() { return !!(jack || exitA); }, get fp() { return fp; }, setFp, radio: radioOn, repaint, cycleNeon, get taxi() { return taxi; }, get street() { return street; }, get em() { return em; }, get stats() { return { ...save }; },
     nearest, pushProps, avoid, get obstacles() { return obs; },
     update(dt) {
       lastDt = min(dt, 0.05);
@@ -941,7 +940,7 @@ export function createCarjack(g) {
       }
       guardNaN(); stepFp(lastDt); stepSkin(); stepRider();
       stepTaxi(lastDt); stepEm(lastDt); stepWanted();
-      korea?.update(lastDt); street?.update(lastDt); stepStunt(lastDt); if ((scanT2 -= dt) <= 0) { scanT2 = 0.5; syncMb(); }
+      street?.update(lastDt); stepStunt(lastDt); if ((scanT2 -= dt) <= 0) { scanT2 = 0.5; syncMb(); }
       if (shake > 0) { shake = max(0, shake - dt); const k = shake * 0.25; camera.position.x += (random() - 0.5) * k; camera.position.y += (random() - 0.5) * k; }
       // 걷는 동안 실제로 밀어내는 건 onWalk(walking.js 끝)에서, 여기서는 자세 유지만
       if (MOVE.some(k => keys.has(k)) && exitA && !exitA.dive && exitA.t > exitA.dur * 0.6) exitA.t = exitA.dur;

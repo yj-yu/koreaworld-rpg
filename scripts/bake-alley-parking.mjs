@@ -3,7 +3,7 @@
 // 실제 주차 위치 데이터는 없어서 한쪽 길가에 5.8m 간격으로 자리를 잡고 일부를 비운다(추정 배치, 실측 아님).
 // 교차로(다른 도로선 가까이), 다리, 건물 안에 걸리는 자리는 뺀다. 교통 AI가 달리는 간선(c0~c2)에는 세우지 않는다.
 // 출력: public/data/parking/p_{X}_{Z}.bin, 2km 타일(청크 4x4), 'ALPK' u32 + count u32 + count x (u16 x, u16 z (0.05m, 타일 원점 기준), u8 yaw(256분할), u8 차종)
-// 차종: 0 sedan 1 grandeur 2 suv 3 sorento 4 ray 5 ev 6 truck. 청크를 다시 만들면 다시 돌린다.
+// 차종: 0 sedan 1 sedan_l 2 suv 3 suv_mid 4 kcar_box 5 ev 6 truck. 청크를 다시 만들면 다시 돌린다.
 // Usage: node scripts/bake-alley-parking.mjs
 import fs from 'node:fs';
 import path from 'node:path';

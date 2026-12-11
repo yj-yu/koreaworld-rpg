@@ -2,7 +2,7 @@
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt, assetUrl, bounds, nightUniform } from './streamer.js';
-import { disposeObject3D, warmObj } from './zero-hitch.js';
+import { disposeObject3D, warmObj, dropCpu } from './zero-hitch.js';
 import earcut from './earcut.js';
 
 const { min: Mn, max: Mx, floor: Mf, round: Mr, ceil: Mc, sin: Ms, cos: Mcs, hypot: Mh, atan2: Ma, PI } = Math;
@@ -101,7 +101,7 @@ function mkCol(withUV = true) {
       if (a) g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), s));
     g.computeBoundingSphere();
     pos.length = nor.length = col.length = 0; if (uv) uv.length = 0; // 캠퍼스 빌드 함수의 클로저 문맥이 이 수집기를 계속 잡고 있어 JS 배열을 비운다
-    return g;
+    return dropCpu(g); // 정적 캠퍼스 메시, 아무도 다시 읽지 않아 업로드 뒤 CPU 사본을 버린다
   };
   return { tri, quad, box, toGeo };
 }

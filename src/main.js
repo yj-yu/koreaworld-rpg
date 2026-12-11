@@ -130,7 +130,7 @@ const swapSkin = () => triggerActionG();
 const st = {
   mode: 'walk', pos: V3(spawn.x + 18, 0, spawn.z + 6), vy: 0, yaw: PI, onGround: true,
   camYaw: PI * .95, camPitch: .28, camDist: 7, lastMouse: 0,
-  car: { id: 'avante', pos: V3(spawn.x + 10, 0, spawn.z + 14), yaw: PI / 2, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0 },
+  car: { id: 'sedan_c', pos: V3(spawn.x + 10, 0, spawn.z + 14), yaw: PI / 2, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0 },
   walkPhase: 0, flyVel: V3(),
 };
 const P = st.pos, C = st.car;

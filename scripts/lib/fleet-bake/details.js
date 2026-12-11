@@ -21,7 +21,7 @@ function shade(color,k){
 const trim=0x21262a,shadow=0x14191d,rim=0xb4bcc1,glass=0x263c49,led=0xe5faff,red=0xb3222b;
 function build(id,root,spec,finish,tools){
  const {shape,quad,tri,beam,box,part,wheel,cushion,seatList}=tools,p=models[id],L=spec.length/2,W=spec.width/2;
- const ct=id==="cybertruck",cab=id==="cybercab",sl=id==="sl63",sports=id==="roadster",ycar=id==="modely";
+ const ct=id==="pickup_ev",cab=id==="cab_2s",sl=id==="roadster_open",sports=id==="roadster",ycar=id==="suv_ev";
  root.userData.wheelContact={front:p.axles[1]*L,rear:p.axles[0]*L,track:2*(W-.063)};
  const angular=ct,body=shape(),top=shape(),screen=shape(),coat=finish??p.paint,R=p.tire;
  const limit=(x,l,h)=>Math.max(l,Math.min(h,x)),two=!(ct||ycar);

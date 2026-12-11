@@ -1,4 +1,4 @@
-// First-generation IONIQ 5 patrol car. Dimensions and wheelbase in metres.
+// Compact electric crossover patrol car (generic). Dimensions and wheelbase in metres.
 // Side and hood markings follow the Korean patrol livery; each door carries its own print.
 import * as THREE from 'three';
 import { fleetExtra } from './details.js';
@@ -95,7 +95,7 @@ function build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList}){
       shapeSide(panel,yellow,z=>Math.max(edge(z),stripe(z)-.041),z=>Math.max(edge(z),stripe(z)),.004);
       shapeSide(panel,blue,z=>Math.max(edge(z),stripe(z)),sash,.005);
       if(mid>=-1.24&&mid<1.15&&bottom(mid)<.38){
-        // The lower IONIQ moulding follows the oblique pressed door character line.
+        // The lower body moulding follows the oblique pressed door character line.
         for(let j=0;j<4;j++){
           const lo=z=>Math.min(crease(z)-.015,edge(z)+.016+j*.013);
           shapeSide(panel,0x707c83,lo,z=>lo(z)+.004,.005);
@@ -132,7 +132,7 @@ function build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList}){
     box(front.s,black,tip[0],tip[1]-.026,tip[2],.158,.025,.164);
     // Tyres and diamond-cut five-spoke aero rims.
     for(const az of axles){
-      wheel(body,dir*.83,R,az,R,.214,dir,"ioniq5police");
+      wheel(body,dir*.83,R,az,R,.214,dir,"police_ev");
       const x=dir*.948,point=(rad,theta,depth=0)=>[x+dir*depth,R+rad*Math.sin(theta),az+rad*Math.cos(theta)];
       for(let j=0;j<5;j++){
         const a=j*2*Math.PI/5;
