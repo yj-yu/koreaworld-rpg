@@ -1008,7 +1008,8 @@ function buildHanyangGateFootprints(x, z, gy, o) {
 let gltfLoaderP = null;
 // 공유 텍스처(scripts/palaces/share-textures.mjs, 이미지 uri tex/*): 첫 GLB에서 한 번 읽고 모든 GLB가 같은 Source(GPU 텍스처 1장)를 쓴다
 const shareTex = {};
-const getGltfLoader = () => (gltfLoaderP ||= import('three/addons/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader().register(p => ({
+// meshopt 압축 GLB(EXT_meshopt_compression, scripts/compress-heroes.mjs): 해독기(public/lib, meshoptimizer MIT, 번들 밖)는 WASM이라 빠르고 Pages gzip 위에서 전송량이 35~70% 준다
+const getGltfLoader = () => (gltfLoaderP ||= Promise.all([import('three/addons/loaders/GLTFLoader.js'), import(/* @vite-ignore */ new URL('lib/meshopt_decoder.js', document.baseURI).href)]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({
   name: 'shareTex',
   loadTexture(i) {
     const t = p.json.textures[i], u = p.json.images[t.source].uri;
