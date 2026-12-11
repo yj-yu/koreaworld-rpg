@@ -10,8 +10,7 @@ from mathutils.noise import noise_vector
 
 ASSET_ID = "daegu-biroam-pagoda"
 OUTPUT = Path(__file__).resolve().parents[2] / "public/models/heroes" / f"{ASSET_ID}.glb"
-PUBLISHED_HEIGHT = 3.71
-PROFILE_HEIGHT = 4.11
+SURVEY_HEIGHT = 3.849
 
 # Each face runs counterclockwise from one corner to the next.
 # Interior stations allow recessed stone panels and gently rising eave corners.
@@ -62,8 +61,9 @@ class Masonry:
                 shade = tone + self.random.uniform(-0.025, 0.025)
                 self.colors.append((shade, shade * 0.97, shade * 0.92, 1))
 
-    def square(self, profile, tone):
-        self.add([square_ring(*row) for row in profile], tone)
+    def square(self, profile, tone, depth_ratio=1):
+        rings = [square_ring(*row) for row in profile]
+        self.add([[(x, y * depth_ratio, z) for x, y, z in ring] for ring in rings], tone)
 
     def panel(self, bottom, top, span, relief, tone):
         self.square([
@@ -73,20 +73,21 @@ class Masonry:
             (top, span - 0.024, 0, relief),
         ], tone)
 
-    def roof(self, bottom, top, width, seat, rise, tone):
+    def roof(self, bottom, top, width, seat, rise, step_height, tone):
         # Four underside steps share the roof stone's continuous mesh.
         profile = []
         for index in range(4):
-            step_width = width * (0.64 + 0.073 * index)
-            level = bottom + index * 0.029
-            profile.extend(((level, step_width), (level + 0.029, step_width)))
-        eave = bottom + 4 * 0.029
+            step_width = width * (0.66 + 0.065 * index)
+            level = bottom + index * step_height
+            profile.extend(((level, step_width), (level + step_height, step_width)))
+        eave = bottom + 4 * step_height
         profile.extend([
             (eave, width * 0.974, rise * 0.68),
             (eave + 0.044, width, rise),
             (eave + 0.067, width * 0.94, rise * 0.90),
-            (top - 0.027, seat * 1.09, 0),
-            (top - 0.026, seat, 0),
+            (top - 0.053, seat * 1.08, 0),
+            (top - 0.025, seat * 1.08, 0),
+            (top - 0.025, seat, 0),
             (top, seat, 0),
         ])
         self.square(profile, tone)
@@ -105,37 +106,45 @@ def main():
     bpy.context.scene.unit_settings.system = "METRIC"
     stone = Masonry()
 
-    # Footing spans and all subdivisions of the published overall height are
-    # estimates based on the 2004 conservation elevations.
-    stone.square([(0, 2.66), (0.12, 2.66), (0.16, 2.57)], 0.24)
-    stone.panel(0.155, 0.37, 2.30, "center", 0.27)
+    # Representative dimensions from the 2009 survey (2010 report, pp. 14-18).
+    # Side-to-side variation is averaged. Intermediate profiles are approximate.
+    stone.square([(0, 2.34), (0.135, 2.34), (0.15, 2.33)], 0.24, depth_ratio=2.36 / 2.34)
+    stone.square([(0.149, 1.99), (0.249, 1.99), (0.257, 1.93)], 0.27)
+    stone.panel(0.256, 0.396, 1.93, "center", 0.27)
     stone.square([
-        (0.36, 2.35), (0.38, 2.46), (0.49, 2.46), (0.53, 2.38),
-        (0.57, 1.92), (0.61, 1.92), (0.62, 1.59), (0.66, 1.59),
+        (0.395, 1.96), (0.401, 2.00), (0.495, 2.00), (0.503, 1.98),
+        (0.525, 1.50), (0.541, 1.47), (0.557, 1.41), (0.571, 1.41),
+        (0.588, 1.31), (0.605, 1.27), (0.626, 1.22),
     ], 0.28)
-    stone.panel(0.65, 1.48, 1.54, "center", 0.32)
+    stone.panel(0.625, 1.253, 1.205, "center", 0.32)
     stone.square([
-        (1.47, 1.65), (1.54, 1.65), (1.55, 1.86), (1.63, 1.86),
-        (1.65, 1.80), (1.67, 1.08), (1.70, 1.04), (1.72, 1.04),
-        (1.73, 0.91), (1.76, 0.91),
+        (1.252, 1.27), (1.310, 1.27), (1.314, 1.42), (1.379, 1.42),
+        (1.392, 1.40), (1.405, 0.96), (1.432, 0.91), (1.458, 0.78),
+        (1.468, 0.74), (1.476, 0.71),
     ], 0.31)
 
-    for bottom, body_top, roof_top, body_width, roof_width, seat, rise in (
-        (1.75, 2.43, 2.80, 0.79, 1.56, 0.73, 0.038),
-        (2.79, 3.06, 3.34, 0.63, 1.30, 0.61, 0.034),
-        (3.33, 3.49, 3.72, 0.54, 1.07, 0.44, 0.029),
+    for bottom, body_top, roof_top, body_width, roof_width, seat, rise, step_height in (
+        (1.475, 2.026, 2.399, 0.636, 1.10, 0.61, 0.036, 0.035),
+        (2.398, 2.631, 2.946, 0.549, 0.942, 0.486, 0.032, 0.028),
+        (2.945, 3.117, 3.399, 0.442, 0.809, 0.383, 0.028, 0.026),
     ):
         stone.panel(bottom, body_top, body_width, "corner", 0.36)
-        stone.roof(body_top - 0.01, roof_top, roof_width, seat, rise, 0.30)
+        stone.roof(body_top - 0.001, roof_top, roof_width, seat, rise, step_height, 0.30)
 
-    stone.square([(3.71, 0.36), (3.84, 0.35), (3.87, 0.29)], 0.29)
-    stone.round([(3.86, 0.143), (3.90, 0.145), (3.955, 0.118), (3.98, 0.084)], 0.28)
-    stone.round([(3.975, 0.077), (4.02, 0.084), (4.065, 0.058), (PROFILE_HEIGHT, 0.009)], 0.30)
+    stone.square([
+        (3.398, 0.36), (3.528, 0.35), (3.536, 0.31), (3.551, 0.29),
+    ], 0.29)
+    stone.round([
+        (3.550, 0.086), (3.576, 0.113), (3.603, 0.121), (3.614, 0.125),
+        (3.630, 0.125), (3.641, 0.121), (3.665, 0.110), (3.682, 0.080),
+    ], 0.28)
+    stone.round([
+        (3.681, 0.061), (3.700, 0.068), (3.743, 0.083), (3.777, 0.070),
+        (3.818, 0.040), (SURVEY_HEIGHT, 0.008),
+    ], 0.30)
 
-    # Scale the estimated elevation profile to the surveyed total height.
-    vertices = [(x, y, z * PUBLISHED_HEIGHT / PROFILE_HEIGHT) for x, y, z in stone.vertices]
     mesh = bpy.data.meshes.new("carved-granite-masonry")
-    mesh.from_pydata(vertices, [], stone.faces)
+    mesh.from_pydata(stone.vertices, [], stone.faces)
     mesh.update()
     obj = bpy.data.objects.new(ASSET_ID, mesh)
     bpy.context.collection.objects.link(obj)
@@ -148,7 +157,7 @@ def main():
     ):
         # The survey records dark and green growth around the base and roofs.
         ledge = z < 0.68 or any(low < z < high for low, high in (
-            (1.63, 1.74), (2.56, 2.79), (3.20, 3.33), (3.63, 3.71),
+            (1.38, 1.47), (2.18, 2.39), (2.75, 2.94), (3.23, 3.39),
         ))
         growth = noise_vector((x * 2.7, y * 2.7, z * 3.9))[0]
         weathering = 0.55 * max(0, growth + 0.14) if ledge else 0

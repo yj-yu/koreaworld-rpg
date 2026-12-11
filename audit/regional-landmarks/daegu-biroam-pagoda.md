@@ -1,27 +1,29 @@
 # Three-story Stone Pagoda at Biroam Hermitage, Daegu
 
-The asset covers the stone pagoda in the courtyard of Daejeokgwangjeon at Donghwasa's Biroam Hermitage. The baseline was `76ee87ab`. The worktree was clean, and the four earlier regional manifests passed validation before modeling began. The hero GLBs, manifests, Blender scripts, tracked branch inventories, and remote regional branch contained no Biroam match. The open wishlist and its comments, open issues, and open pull requests showed no assignment for this pagoda. Cheomseongdae has its own branch and pull request. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Cheomseongdae pull request](https://github.com/yj-yu/koreaworld-rpg/pull/71)
+The asset covers the stone pagoda in the courtyard of Daejeokgwangjeon at Donghwasa's Biroam Hermitage. The first export at `978b1d31` was absent from the published regional branch at `9b2552e8`. This pass finishes that contribution. The existing hero GLBs and manifests, regional and Cheomseongdae branches, asset wishlist, open issues and open pull requests showed no competing Biroam asset. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Cheomseongdae pull request](https://github.com/yj-yu/koreaworld-rpg/pull/71)
 
-## Published evidence
+## Published measurements
 
-| Feature | Evidence | Use in the asset |
+The National Research Institute of Cultural Heritage measured the pagoda in 2009 and published the results in *Stone Pagodas of Gyeongsangbuk-do IV* (2010, printed pp. 14-18, tables 2 and 3). The revision uses the report's ground-to-tip datum and representative dimensions within the measured ranges. [Survey publication and PDF](https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=350&menuIdx=1046)
+
+| Feature | Published measurement | Model |
 | --- | --- | --- |
-| Overall height | The 2004 conservation report and Academy of Korean Studies give 3.71 m. The conservation catalog summary gives 4 m. | Uses 3.71 m. The catalog's measurement basis is unclear. |
-| Masonry | The 2004 survey identifies biotite granite. The Academy describes two platforms with raised corner and center pillars, then three stories with corner pillars and four underside steps per roof. It describes the surviving finial seat, bowl and bud. | Relief is modeled into the platform and body faces. All three roofs have stepped undersides and a slight corner rise. The finial has three simplified elements. |
-| Site and orientation | The Korea Heritage Service's map control provides WGS84 `[128.702764, 35.991914]` in longitude-latitude order. The Wikimedia Commons category pin converts to approximately `[128.7027556, 35.9918667]`, about 5 m away. The 2004 report describes the front as north-facing. | The manifest uses the agency pin as a provisional locator. The local front is +Z. The footing center and true azimuth remain unverified. |
+| Height from ground to finial tip | About 3.849 m, including about 0.15 m of exposed footing | 3.849 m |
+| Footing | North and south faces 2.352 and 2.329 m. East and west faces 2.378 and 2.337 m. | Centered 2.34 m wide by 2.36 m deep |
+| Lower and upper platform faces | 1.912 to 1.945 m and 1.193 to 1.226 m wide | 1.93 m and 1.205 m |
+| Lower and upper platform capstones | 1.990 to 2.032 m and 1.414 to 1.435 m wide | 2.00 m and 1.42 m |
+| Roof spans, lowest to highest | 1.092 to 1.108 m, 0.935 to 0.948 m and 0.800 to 0.822 m | 1.10 m, 0.942 m and 0.809 m |
+| Finial | 0.451 m overall. Bowl diameter 0.244 to 0.253 m. Bud diameter 0.164 to 0.168 m. | About 0.45 m overall, with 0.25 m bowl and 0.166 m bud |
 
-[Korea Heritage Service record and map control](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1122202470000) [Academy of Korean Studies architectural description](https://encykorea.aks.ac.kr/Article/E0016915) [National Research Institute of Cultural Heritage conservation catalog and photos](https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=365) [2004 conservation report, pp. 1-3 and 5-9](https://portal.nrich.go.kr/kor/includeFileDownLoad.do?file_idx=611320&menuidx=738&filetype=org) [Wikimedia Commons site pin](https://commons.wikimedia.org/wiki/Category:Donghwasa_Biroam_Samcheungseoktap)
+The 2004 conservation report and the Academy of Korean Studies give 3.71 m. The conservation catalog summarizes the height as 4 m. Subtracting the exposed footing from the 2009 ground-to-tip figure gives about 3.70 m. A datum difference could explain the 3.71 m figure, though the earlier measurement basis remains unclear. The 2004 conservation report identifies biotite granite and calls the front north-facing. [2004 conservation report](https://portal.nrich.go.kr/kor/includeFileDownLoad.do?file_idx=611320&menuidx=738&filetype=org) [Academy of Korean Studies](https://encykorea.aks.ac.kr/Article/E0016915) [Conservation catalog and 2004 photos](https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=365)
 
-## Model estimates
+## Model estimates and scope
 
-The 2004 conservation catalog's overall, front and left photographs guided the blockout. The courtyard reference shows the pagoda next to the hall behind a railing. The front and left views show the broad footing, tall first body stone, short upper bodies and narrow finial. These photos informed the geometry through visual comparison. The GLB contains original Blender geometry and procedural vertex colors with zero images.
+The survey describes corner and center pilasters on the platforms, corner pilasters on the three body stones, four underside steps per roof and paired seats above the roof slopes. The generator uses original geometry with regularized profiles. Step heights use representative values from the report. Eave curvature, seat transitions, pilaster profiles and coloration are approximations. The model omits individual joints, drip grooves, measured lean, chips and cracks. The stone footing sets the model boundary. The surrounding earthen terrace, enclosure, hall and approaches remain site context.
 
-- The footing is estimated at 2.66 m square. Roof spans are estimated at 1.56 m, 1.30 m and 1.07 m from bottom to top. The individual tier heights, eave rise, roof slopes and finial profile are estimated.
-- The weathering is approximate. The 2004 survey describes moss and lichen around the base and roof slopes. The export uses localized gray-green coloring and keeps the masonry upright and regular. The 2004 report recorded a slight southeast lean and the periodic survey recorded separation in the front platform coping. Exact stone seams, cracks, shifts and current growth need additional evidence. [2010 periodic survey](https://portal.nrich.go.kr/kor/includeFileDownLoad.do?file_idx=611321&menuidx=738&filetype=org)
-- The asset scope ends at the stone footing. The earthen terrace, fence, sign, hall and adjoining paths are site context.
+The Korea Heritage Service locator gives provisional WGS84 `[128.702764, 35.991914]` in longitude-latitude order. A Wikimedia Commons pin is about 5 m away. The origin is centered on the footing at Y=0 and the modeled front is local +Z. Confirm the footing center, ground grade, true azimuth and clearance from the public route and enclosure before placement. [Korea Heritage Service locator](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1122202470000) [Wikimedia Commons site pin](https://commons.wikimedia.org/wiki/Category:Donghwasa_Biroam_Samcheungseoktap)
 
-## Verification and placement
+## Verification
 
-- Blender 5.3 exported a centered, meter-scale GLB with +Y up and the base on Y=0. The focused landmark validator measured 2.66 x 3.71 x 2.66 m, 7,896 triangles, one draw call and approximately 401 KiB. Both the focused check and manifest validation passed with zero warnings.
-- Front and oblique Cycles renders of the reimported GLB were compared with the conservation photos. They showed the base relief, stepped roof undersides, raised eave corners and finial. The stone faces and edges are smoother and more regular than the photographed masonry. The cameras were chosen for asset inspection and have no surveyed world poses.
-- The asset remains unplaced. Placement requires a current overhead view or site survey to establish the footing center, grade and true northward bearing and confirm clearance from the courtyard approach and enclosure.
+- Matching front and oblique Blender renders of the previous and revised GLBs were inspected alongside the 2004 conservation photographs. The revised silhouette has a narrower platform and roof spans relative to its height. The oblique view shows all three roof seats and the rounded finial bowl. The model's corners and stone surfaces remain more regular than the historical photographs. The camera poses are local inspection views.
+- Blender 5.3 exported the model in meters with +Y up. The focused check reported 2.34 x 3.85 x 2.36 m, base Y=0, 9,060 triangles, one draw call and 460 KiB with zero warnings. The GLB uses procedural vertex colors and zero embedded images. The asset remains unplaced.
