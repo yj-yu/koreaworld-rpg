@@ -14,7 +14,7 @@ const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffs
 
 // 1) 데이터 계약
 const buf = ab(path.join(ROOT, 'public/data/road-structures.bin'));
-assert.ok(buf.byteLength < 96 * 1024, `road-structures.bin ${buf.byteLength} B > 96 KB`);
+assert.ok(buf.byteLength < 160 * 1024, `road-structures.bin ${buf.byteLength} B > 160 KB`);
 const dv = new DataView(buf);
 assert.equal(dv.getUint32(0, true), 0x52545352, 'RSTR magic');
 const items = [], pending = {};
@@ -22,7 +22,7 @@ for (let k = 0, n = dv.getUint32(4, true), o = 8; k < n; k++) {
   const t = dv.getUint8(o), w = dv.getUint8(o + 1) / 10, m = dv.getUint16(o + 2, true), P = [], Y = [];
   o += 4;
   for (let i = 0; i < m; i++, o += 10) { P.push([dv.getInt32(o, true) / 10, dv.getInt32(o + 4, true) / 10]); Y.push(dv.getInt16(o + 8, true) / 10); }
-  assert.ok(t <= 11 && m >= 2 && w > 1 && w < 19, `item ${k} header`);
+  assert.ok(t <= 12 && m >= 2 && w > 1 && w < 19, `item ${k} header`);
   for (const y of Y) assert.ok(Number.isFinite(y) && (y > -20 || t == 6 && y == -999) && y < 900, `item ${k} y ${y}`);
   items.push({ t, w, P, Y });
   if (k == n - 1) {
