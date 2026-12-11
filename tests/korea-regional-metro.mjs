@@ -29,7 +29,7 @@ const { createMetroFlow, metroRate } = await import(W + 'public/npc/regional-cro
   // each canopy within 400 m of its station
   for (const e of j.e) { const s = j.s[e[0]], x = (s[2] - O.lon) * O.kx, z = -(s[1] - O.lat) * O.kz; assert.ok(Math.hypot(e[1] - x, e[2] - z) < 420, `${s[0]} canopy near its station`); }
   const out = execFileSync('node', [W + 'scripts/bake-regional-subway.mjs', '--check'], { encoding: 'utf8' });
-  assert.match(out, /--check (OK|: no raw input)/, 'bake reproducible (or raw input absent)');
+  assert.match(out, /--check( OK|: no raw input)/, 'bake reproducible (or raw input absent)');
   console.log(`[PASS] 1. ${j.s.length} stations ${JSON.stringify(per)}, ${j.e.length} canopies (${j.e.filter(e => e[5]).length} estimated), Seomyeon ${n[sm]}`);
 }
 
