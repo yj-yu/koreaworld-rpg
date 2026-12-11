@@ -1,6 +1,6 @@
 // 시민 자기 이야기: 길에서 만난 시민이 자기 하루, 일, 동네, 가족, 요즘 일을 들려준다.
 // 말의 재료는 그 시민의 시뮬레이션 상태뿐이다: 일과표(plan), 집과 일터(anchors, sim.home/work), 업종과 추정 월급(sim.industry/wageMan),
-// 가구(family_type), 아는 사람(ties), 오늘 만난 사람(met), 근처 게임 속 소식(__game.news.active). 없는 사실은 문장째 빠진다.
+// 가구(family_type), 아는 사람(ties), 오늘 만난 사람(met), 근처 게임 속 소식(__game.news.active), 집 칸의 동네 사정(__game.social.near). 없는 사실은 문장째 빠진다.
 // 정치, 선거, 정책 찬반은 말하지 않고 자기 일상으로 돌린다. 문장 모음은 public/data/npc/stories.json.
 // 메인 번들 밖 모듈이라 JS 예산에 들지 않는다. npc-ui.js가 불러 쓰고, 노드 테스트(tests/npc-story.mjs)도 그대로 쓴다.
 const RL = 'wtcrhsn'; // citizen-sim ROLE 순서: 직장인, 학생, 어린이, 은퇴, 가사, 가게, 야간
@@ -57,9 +57,16 @@ export function create(J, o = {}) {
       fam: tie('fam'), cow: tie('cow'), nb: tie('nb'), sch: tie('sch'), met: met?.[0], mc: met?.[1] > 1 ? met[1] : null,
       act: c.activity, wx: c.weather, h,
       done: doneOf(plan, h, w0, w1), cur: plan.find(r => h >= r[0] && h < r[1]), nx: plan.find(r => r[0] > h + .01),
-      ev: evNear(n),
+      ev: evNear(n), lab: labOf(n, hm, rl, fz, kid, d),
     };
     return v;
+  }
+  // 우리 동네 사정: 사회문제 실험실(__game.social.near)이 계산한 집 칸의 사실에서 하나 (없으면 null)
+  function labOf(n, hm, rl, fz, kid, d) {
+    let L; try { L = hm?.lat != null ? G()?.social?.near?.(hm.lat, hm.lon) : null; } catch { L = null; } if (!L) return null;
+    const k = L.floodLow >= 30 ? 'flood' : rl === 'r' && L.heatUncovered > 0 ? 'heat' : rl === 'r' && L.heatUncovered === 0 ? 'heatOk'
+      : fz >= 3 && !kid && L.publicSeatsPerChild != null && L.publicSeatsPerChild < 0.3 ? 'care' : (rl === 'w' || rl === 'n') && d != null && d > 12 ? 'commute' : null;
+    return k ? { k, L } : null;
   }
   // 근처(2.5km) 게임 속 소식 하나: 축제, 장날, 정체, 명절, 날씨. 사고와 정책 소식은 고르지 않는다.
   function evNear(n) {
@@ -98,6 +105,7 @@ export function create(J, o = {}) {
   function recent(n, v, B) {
     const out = [];
     if (v.ev && B.ev[v.ev.k]) out.push(pick(n, B.ev[v.ev.k], { ...v, ev: v.ev.n }, 'ev'));
+    if (v.lab && B.lab?.[v.lab.k]) out.push(pick(n, B.lab[v.lab.k], v, 'lab'));
     out.push(pick(n, B.recent, v, 'rc'));
     return out.filter(Boolean).slice(0, 2).join(' ');
   }
@@ -132,7 +140,9 @@ export function create(J, o = {}) {
     add('now', { now: o.ak?.(v.act) || v.act });
     v.nx && add('next', { nx: tK(v.nx[0]) + ' ' + (o.ak?.(v.nx[2]) || v.nx[2]) });
     add('ties', { ties: (n.ties || []).slice(0, 3).map(([m, k]) => m + '(' + (o.tie?.(k) || k) + ')').join(', ') });
-    add('met', v); v.ev && add('ev', { ev: v.ev.n }); L.push(F.rule);
+    add('met', v); v.ev && add('ev', { ev: v.ev.n });
+    if (v.lab) { const x = v.lab.L; add('lab', { lab: [x.floodLow >= 30 ? `폭우 때 침수 위험 지대 (칸의 ${x.floodLow}%)` : '', x.heatUncovered > 0 ? `걸어서 10분 안 무더위쉼터 없는 홀몸 어르신 ${x.heatUncovered}명` : '', x.publicSeatsPerChild != null ? `아이 1명당 국공립 어린이집 자리 ${x.publicSeatsPerChild}` : '', x.commuteMin ? `동네 직장인 출근 평균 ${x.commuteMin}분` : ''].filter(Boolean).join(', ') }); }
+    L.push(F.rule);
     return L.join('; ');
   }
 
