@@ -352,7 +352,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       const pw = k == 2 && [2, 4].some(o => inB(...ep(.25, o)) && inB(...ep(.75, o)));
       if (shopOK && L >= 3 && !pw) {
         const mx = (xi + xj) * .5, mz = (zi + zj) * .5;
-        const fr = (d, c = 4, p = 2) => onRoad(mx + nx * d, mz + nz * d, p, c);
+        const fr = (d, c = k == 3 ? 6 : 4, p = 2) => onRoad(mx + nx * d, mz + nz * d, p, c);
         if ((k != 2 || fr(4, 3) || fr(10, 3) || hr(11, 11) < .22) && (fr(4) || fr(10) || fr(16, 4, 1))) {
           let c = fl(rR(mx, mz) * 7);
           const sc = lin(TB[1][c]), eg = min(ht(xi, zi), ht(xj, zj)), G = eg > gc + 4.2 && eg < facadeTop - 4.3 ? eg : gc, st = min(G + 4.2, top - .6, facadeTop), b0 = max(base, G), sb = max(1, round(L / 4.5)), vb = (b0 - st) / 4.2 + 1 + lightV;
