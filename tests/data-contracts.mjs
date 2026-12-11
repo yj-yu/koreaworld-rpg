@@ -51,6 +51,7 @@ const buildConsumers = {
   'stop-signs.json': ['public/props-ext/stop-signs.js'],
   'height-bars.json': ['public/props-ext/height-bars.js'],
   'lift-gates.json': ['public/props-ext/lift-gates.js'],
+  'parking-entrances.json': ['public/props-ext/parking-entrances.js'],
   'route-shields.json': ['public/props-ext/route-shields.js'],
   'exit-signs.json': ['public/props-ext/exit-signs.js'],
   'speed-limits.json': ['public/carjack/street-traffic.js'],
