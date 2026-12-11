@@ -1,0 +1,13 @@
+{
+  "id": "ulsan-old-namchang-station",
+  "kind": "landmark",
+  "name": "Former Namchang Station House (울산 남창역사)",
+  "files": ["models/heroes/ulsan-old-namchang-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.283209, 35.417489],
+  "notes": "Original Blender model of the 1935 timber station house at 40 Namchangyeok-gil, Onyang-eup, Ulju-gun, Ulsan. KHS records one story and 99.24 m² of building area (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4412601050000&ctptUid=13898859680470301253). The 14.0 x 6.76 m main wall rectangle, 6.12 m overall ridge height, roof spans, projections and fenestration are visual estimates. The street photograph published in September 2026 and the KHS trackside survey guided the silhouette, offset smaller trackside gable and eave (https://pynce43.tistory.com/567148, https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13898236193016828941&type=T). The coordinates above are the provisional KHS heritage locator in WGS84 lon/lat order (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4412601050000). OpenStreetMap way 154256843 suggests a streetward normal near 243 degrees true, pending independent wall alignment and grade checks (https://www.openstreetmap.org/way/154256843/history/2). Geometry is in metres, +Y up, with ground at Y=0, the local origin at the main block center and +Z facing the street. Two Blender renders and six ray checks on the exported GLB verify the gabled silhouette, projecting smaller rear gable and canopy depths. Roof junctions, obscured end-wall openings and current trackside details remain approximate. Unplaced. See audit/regional-landmarks/ulsan-old-namchang-station.md."
+}
