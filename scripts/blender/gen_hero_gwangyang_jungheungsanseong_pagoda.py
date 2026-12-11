@@ -1,6 +1,7 @@
 """Build and check the Gwangyang Jungheungsanseong pagoda in Blender."""
 
 import math
+import sys
 from pathlib import Path
 
 import bpy
@@ -26,6 +27,32 @@ def quarter_turn(x, y, turns):
 
 def roof_steps(body, eave):
     return tuple(body + (eave - body) * fraction for fraction in (.15, .32, .49))
+
+
+# Tangential offset, height, half-width, half-height and relief half-depth.
+# These shallow masses approximate gesture and dress from the reference views.
+FRONT_GUARDIAN = (
+    (0, 1.39, .096, .205, .063),
+    (-.018, 1.59, .055, .077, .056),
+    (-.095, 1.47, .045, .10, .060),
+    (-.044, 1.16, .053, .16, .05),
+    (.06, 1.18, .054, .14, .055),
+)
+STANDING_KING = (
+    (0, 1.40, .109, .211, .068),
+    (0, 1.62, .052, .083, .053),
+    (.059, 1.415, .068, .046, .075),
+    (-.049, 1.15, .039, .14, .054),
+    (.049, 1.15, .038, .14, .053),
+)
+REAR_OFFERING_FIGURE = (
+    (0, 1.49, .12, .13, .076),
+    (0, 1.53, .052, .067, .106),
+    (0, 1.35, .085, .161, .071),
+    (-.04, 1.345, .066, .040, .074),
+    (.015, 1.17, .129, .127, .067),
+)
+PEDESTAL_PROFILES = (FRONT_GUARDIAN, STANDING_KING, REAR_OFFERING_FIGURE, STANDING_KING)
 
 
 def build():
@@ -85,19 +112,20 @@ def build():
     tower = bpy.data.objects.new(ASSET, mesh)
     bpy.context.collection.objects.link(tower)
 
-    def rounded_stone(location, scale, segments=12):
+    def rounded_stone(location, scale, segments=12, rings=6):
         bpy.ops.mesh.primitive_uv_sphere_add(
-            segments=segments, ring_count=6, location=location)
+            segments=segments, ring_count=rings, location=location)
         bpy.context.object.scale = scale
 
-    # Shallow original relief masses mark the carved fields at game scale.
-    for turn in range(4):
-        for x in (-.36, .36):
-            world_x, world_y = quarter_turn(x, -.728, turn)
-            rounded_stone((world_x, world_y, 1.29), (.117, .084, .278))
-            bpy.context.object.rotation_euler.z = turn * math.pi / 2
-            world_x, world_y = quarter_turn(x, -.737, turn)
-            rounded_stone((world_x, world_y, 1.59), (.065, .071, .080))
+    for turn, profile in enumerate(PEDESTAL_PROFILES):
+        for side in (-1, 1):
+            for offset, z, half_width, rise, depth in profile:
+                x, y = quarter_turn(side * (.36 + offset), -.723, turn)
+                rounded_stone((x, y, z), (half_width, depth, rise), segments=7, rings=4)
+                relief = bpy.context.object
+                relief.rotation_euler.z = turn * math.pi / 2
+                for face in relief.data.polygons:
+                    face.use_smooth = True
         for z, span, rise in ((2.13, .219, .053), (2.28, .159, .143), (2.45, .071, .080)):
             x, y = quarter_turn(0, -.407, turn)
             rounded_stone((x, y, z), (span, .041, rise))
@@ -153,10 +181,60 @@ def verify():
         # The center pier stands forward of the flat fields, with relief in each field.
         assert face_depth(1.30) > face_depth(1.30, .16) + .03
         for x in (-.36, .36):
-            assert face_depth(1.30, x) > face_depth(1.30) + .03
-    print("GLB reimport passed: bounds, 12 eave spans, 36 soffit steps and paired pedestal relief on all faces.")
+            assert face_depth(1.38, x) > face_depth(1.38, .16) + .03, (turn, x)
+        for side in (-1, 1):
+            # Compare leg separation, the rear lower robe, and the broader rear head surround.
+            feet = face_depth(1.16, .36 * side)
+            near_foot = face_depth(1.16, .41 * side)
+            head_edge = face_depth(1.49, .42 * side) - face_depth(1.71, .42 * side)
+            if turn == 2:
+                assert feet > .77 and head_edge > .007, (turn, feet, head_edge)
+            else:
+                assert near_foot > feet + .018, (turn, feet, near_foot, head_edge)
+            if turn != 2:
+                raised_arm = face_depth(1.48, .24 * side) - face_depth(1.71, .24 * side)
+                assert (raised_arm > .015) == (turn == 0), (turn, raised_arm)
+    print("GLB reimport passed: bounds, 12 eave spans, 36 soffit steps and face-specific relief probes.")
+
+
+def render_review(label="revision"):
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 20
+    scene.cycles.use_denoising = True
+    scene.world = bpy.data.worlds.new("Review sky")
+    scene.world.use_nodes = True
+    sky = scene.world.node_tree.nodes["Background"]
+    sky.inputs["Color"].default_value = (.36, .39, .43, 1)
+    sky.inputs["Strength"].default_value = .8
+    scene.render.resolution_x = 900
+    scene.render.resolution_y = 750
+    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.quality = 90
+    bpy.ops.object.light_add(type="SUN")
+    sun = bpy.context.object
+    sun.data.energy = 2.1
+    sun.data.angle = .18
+    bpy.ops.object.camera_add()
+    camera = bpy.context.object
+    camera.data.type = "ORTHO"
+    scene.camera = camera
+    views = (
+        ("approach", (-2.8, -9, 3.0), (0, 0, 1.90), 5.35, (.7, .9, -1)),
+        ("front-side", (-4, -8, 1.85), (-.13, -.16, 1.34), 2.35, (.7, .9, -1)),
+        ("rear-side", (4, 8, 1.85), (.13, .16, 1.34), 2.35, (-.7, -.9, -1)),
+    )
+    for view, location, target, scale, light_direction in views:
+        camera.location = location
+        camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
+        camera.data.ortho_scale = scale
+        sun.rotation_euler = Vector(light_direction).to_track_quat("-Z", "Y").to_euler()
+        scene.render.filepath = str(ROOT / "audit/regional-landmarks" / f"{ASSET}-{label}-{view}.jpg")
+        bpy.ops.render.render(write_still=True)
 
 
 if __name__ == "__main__":
     build()
     verify()
+    if "--" in sys.argv and "--review" in sys.argv[sys.argv.index("--") + 1:]:
+        render_review()
