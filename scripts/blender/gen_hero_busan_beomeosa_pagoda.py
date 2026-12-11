@@ -90,7 +90,7 @@ def square_stone(name, profile, north_south_joint=False):
     return stacked_rings(name, rings)
 
 
-def body_stone(bottom, height, width, panel_width, inset):
+def pilastered_stone(name, bottom, height, width, panel_width, inset):
     half = width / 2
     panel = panel_width / 2
     south_edge = [
@@ -101,7 +101,7 @@ def body_stone(bottom, height, width, panel_width, inset):
     for _ in range(4):
         outline.extend(south_edge)
         south_edge = [(-y, x) for x, y in south_edge]
-    stacked_rings("body-stone", [
+    return stacked_rings(name, [
         [(x, y, z) for x, y in outline] for z in (bottom, bottom + height)
     ])
 
@@ -184,9 +184,15 @@ def main():
     square_stone("lower-cap", [(0.233, 1.144, 0), (0.250, 1.158, 0),
                               (0.369, 1.158, 0), (0.388, 0.770, 0),
                               (0.388, 0.752, 0), (0.429, 0.752, 0)])
-    upper = square_stone("upper-base", [(0.429, 0.732, 0), (1.185, 0.732, 0)])
+    # Raised corner strips frame the upper base in the survey's south
+    # elevation (p. 116). The strip width and relief depth are estimates.
+    upper_base_half = 0.732
+    upper_base_inset = 0.008
+    upper = pilastered_stone("upper-base", 0.429, 0.756, 2 * upper_base_half,
+                             1.204, upper_base_inset)
     for side in range(4):
-        carve_panel(upper, 0.732, 0, 1.20, 0.478, 1.145, 0.018, side, petals=7)
+        carve_panel(upper, upper_base_half - upper_base_inset, 0, 1.20,
+                    0.478, 1.145, 0.018, side, petals=7)
     square_stone("upper-cap", [(1.185, 0.754, 0), (1.266, 0.765, 0),
                               (1.266, 0.819, 0), (1.360, 0.819, 0),
                               (1.382, 0.426, 0), (1.430, 0.426, 0)],
@@ -207,7 +213,7 @@ def main():
          (0.053, 0.052), (0.265, 0.139), (0.020, 0.030, 0.017), 0.033),
     ]:
         top = bottom + height
-        body_stone(bottom, height, width, panel, inset)
+        pilastered_stone("body-stone", bottom, height, width, panel, inset)
         bottom = roof(top, span, courses, eave, slope, pads, corner_rise)
 
     # The 2010 work corrected the orientation of the finial block. Its
