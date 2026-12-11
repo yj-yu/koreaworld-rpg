@@ -240,8 +240,12 @@ def build_main():
                     side*(edge_y+(gable_depth-edge_y)*s),
                     lower_height(s)+u**8*(0.46-0.29*s))
         s = (t-division)/(1-division)
+        # Blend the corner lift at the hip break into a broad sag at the ridge.
+        hip_lift = 0.17*u**8
+        ridge_offset = 0.46*u**2 - 0.23
         return (u*gable_x, side*gable_depth*(1-s),
-                break_z+(ridge_z-break_z)*(0.22*s+0.78*s**1.55)+u**8*(0.17+0.06*s))
+                break_z+(ridge_z-break_z)*(0.22*s+0.78*s**1.55)
+                + (1-s)*hip_lift + s*ridge_offset)
 
     def end_hip(u, t, side):
         return (side*(edge_x+(gable_x-edge_x)*t),
@@ -260,7 +264,7 @@ def build_main():
             tube("main-hip-and-gable-roof", "ridge",
                  [long_slope(side, i/24, long_side) for i in range(25)], 0.092)
     tube("main-hip-and-gable-roof", "ridge",
-         [long_slope(i/12, 1, 1) for i in range(-12, 13)], 0.122)
+         [long_slope(i/8, 1, 1) for i in range(-8, 9)], 0.122)
 
 
 def build_wing():
