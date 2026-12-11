@@ -129,34 +129,37 @@ def roof(base, span, neck, height, center):
 def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.context.scene.unit_settings.system = "METRIC"
-    square_stone("later-platform", [(0, 1.15, 0), (0.18, 1.15, 0),
-                                   (0.23, 1.18, 0), (0.30, 1.16, 0),
-                                   (0.36, 1.05, 0)])
-    lower = square_stone("lower-base", [(0.36, 0.88, 0), (0.58, 0.88, 0)])
+    # Post-2010 base. The broad low slab is the lower cap, above the
+    # shallow visible lower base. The removed extra tier is omitted.
+    lower = square_stone("lower-base", [(0, 1.11, 0), (0.21, 1.11, 0)])
     for side in range(4):
-        for center in (-0.50, 0, 0.50):
-            carve_panel(lower, 0.88, center, 0.39, 0.38, 0.56, 0.021, side)
-    square_stone("lower-cap", [(0.58, 0.94, 0), (0.64, 1.00, 0),
-                              (0.70, 1.00, 0), (0.76, 0.84, 0)])
-    upper = square_stone("upper-base", [(0.76, 0.76, 0), (1.49, 0.75, 0)])
+        for center in (-0.64, 0, 0.64):
+            carve_panel(lower, 1.11, center, 0.42, 0.025, 0.185, 0.012, side)
+    square_stone("lower-cap", [(0.21, 1.13, 0), (0.24, 1.18, 0),
+                              (0.39, 1.18, 0), (0.42, 1.15, 0),
+                              (0.42, 0.83, 0), (0.47, 0.81, 0),
+                              (0.47, 0.77, 0), (0.50, 0.76, 0)])
+    upper = square_stone("upper-base", [(0.50, 0.76, 0), (1.24, 0.75, 0)])
     for side in range(4):
-        carve_panel(upper, 0.75, 0, 1.20, 0.81, 1.45, 0.033, side)
-    square_stone("upper-cap", [(1.49, 0.78, 0), (1.53, 0.82, 0),
-                              (1.55, 0.85, 0), (1.65, 0.85, 0),
-                              (1.70, 0.68, 0), (1.75, 0.55, 0)])
-    for bottom, top, half, span, neck, roof_height in [
-        (1.75, 2.42, 0.442, 0.683, 0.39, 0.39),
-        (2.81, 3.02, 0.327, 0.587, 0.28, 0.32),
-        (3.34, 3.52, 0.268, 0.456, 0.22, 0.23),
+        carve_panel(upper, 0.75, 0, 1.20, 0.55, 1.20, 0.018, side)
+    square_stone("upper-cap", [(1.24, 0.77, 0), (1.27, 0.80, 0),
+                              (1.32, 0.81, 0), (1.34, 0.85, 0),
+                              (1.45, 0.85, 0), (1.49, 0.52, 0),
+                              (1.53, 0.46, 0)])
+    for bottom, top, roof_top, half, span, neck in [
+        (1.53, 2.18, 2.59, 0.407, 0.683, 0.39),
+        (2.59, 2.83, 3.19, 0.327, 0.587, 0.28),
+        (3.19, 3.39, 3.70, 0.268, 0.456, 0.22),
     ]:
         square_stone("body-stone", [(bottom, half, 0), (bottom + 0.014, half + 0.011, 0),
                                    (top - 0.012, half + 0.004, 0), (top, half - 0.006, 0)],
                      face_inset=0.018)
-        roof(top, span, neck, roof_height, half - 0.01)
-    square_stone("finial-block", [(3.75, 0.19, 0), (3.81, 0.19, 0), (3.85, 0.13, 0)])
+        roof(top, span, neck, roof_top - top, half - 0.01)
+    square_stone("finial-block", [(3.70, 0.16, 0), (3.75, 0.17, 0),
+                                  (3.82, 0.19, 0), (3.87, 0.13, 0)])
     stacked_rings("finial-bud", [
         [(r * cos(i * pi / 12), r * sin(i * pi / 12), z) for i in range(24)]
-        for z, r in [(3.85, 0.113), (3.89, 0.128), (3.93, 0.104), (3.97, 0.061), (4.0, 0.01)]
+        for z, r in [(3.87, 0.113), (3.90, 0.128), (3.94, 0.104), (3.98, 0.061), (4.0, 0.01)]
     ])
 
     # Use a single material with original procedural vertex color.
