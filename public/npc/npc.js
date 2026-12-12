@@ -739,10 +739,47 @@ export function createNpcManager(
     a._tv = vi; a._tx = tx; a._tz = tz;
   }
 
+  // 이름 있는 시민의 길찾기 (public/nav/nav.js, 플레이어 자동 걷기와 같은 1m 칸 지도와 A*): 일과 목적지가 60~700m면
+  //   갈림길마다 가까워지는 쪽을 고르는 대신(막다른 길, 큰길 건너편에서 맴돌았다) 실제로 걸을 길을 찾아 그 길을 따라 걷는다.
+  //   한 번에 한 명씩, 프레임당 1.5ms. 같은 일과 동안 한 번만. 찻길을 건너는 구간 앞에서는 보도 길망 사람들처럼 보행 신호를 기다린다(a.xg).
+  //   길 끝(목적지)에 닿으면 가장 가까운 보도 길망 사슬로 돌아간다.
+  const NAVCH = { n0: [], n1: [], c: 9, v: 0, p: null }, navQ = []; let NAVM = null, navBusy = false;
+  const navAim = (a, x, z) => { if (a._np || a._nq || navQ.length > 6) return false; a._nq = [x, z]; navQ.push(a); void pumpNav(); return true; };
+  async function pumpNav() {
+    if (navBusy) return; navBusy = true;
+    try {
+      while (navQ.length) {
+        const a = navQ.shift(), q = a._nq; a._nq = null;
+        if (!q || !active.includes(a) || a.ab || a.kdT > 0) continue;
+        NAVM ||= import(new URL('../nav/nav.js', import.meta.url).href);
+        const m = await NAVM, G = globalThis.__game; if (!G) break;
+        const r = await m.plan(G, a.x, a.z, q[0], q[1], { budget: 1.5, goalR: 25 }).catch(() => null);
+        if (!r || r.pts.length < 2 || !active.includes(a) || a.ab) continue;
+        const g = r.grid, P = [], X = [];
+        for (const [x, z] of r.pts) P.push(x, z);
+        for (let i = 0; i + 1 < r.pts.length; i++) { // 이 구간이 보도에서 찻길로 들어서나 (골목 1.35는 빼고)
+          const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], L = Math.hypot(bx - ax, bz - az), c0 = m.cellOf(g, ax, az); let x = 0;
+          if (c0 >= 0 && g.kind[c0] !== 1 && g.kind[c0] !== 3) for (let t = 1; t < L && !x; t += 1) { const c = m.cellOf(g, ax + (bx - ax) * t / L, az + (bz - az) * t / L); if (c >= 0 && (g.kind[c] === 3 || g.kind[c] === 1 && g.cost[c] > 40)) x = 1; }
+          X.push(x);
+        }
+        a._np = { x: X, ch: a.ch }; a.pCh = a.ch; a.ch = NAVCH; a.pts = P; a.vi = 0; a.d = 1; a._tv = -1; a.ln = 0; a.xg = X[0] ? 1 : 0;
+      }
+    } finally { navBusy = false; }
+  }
+  // 찾은 길 끝: 가장 가까운 보도 길망 사슬 꼭짓점으로 (없으면 왔던 사슬로)
+  function navDone(a) {
+    const np = a._np; a._np = null;
+    let best = null, bd = 30, bi = 0;
+    for (const net of [chunkNets.get(`${floor(a.x / CS)},${floor(a.z / CS)}`)]) for (const ch of net?.chs || []) { const P = ch.p; for (let i = 0; i < P.length; i += 2) { const d = d2(P[i], P[i + 1], a.x, a.z); if (d < bd) { bd = d; best = ch; bi = i >> 1; } } }
+    const ch = best || np?.ch; if (!ch?.p) return;
+    a.ch = ch; a.pts = ch.p; a.zone = ch.zn ?? a.zone; a.vi = best ? bi : 0; a.d = a.vi > 0 && (a.hs0 & 1) ? -1 : 1; a._tv = -1;
+  }
+
   const availableWays = [], preferredWays = [];
   let pedGo = null;
   function advanceWay(a, cr) {
     const nV = a.pts.length >> 1, ni = a.vi + a.d;
+    if (a._np) { if (ni >= 0 && ni < nV) { a.vi = ni; a._tv = -1; if (a._np.x[ni]) a.xg = 1; return; } return navDone(a); }
     if (ni >= 0 && ni < nV) { a.vi = ni; a._tv = -1; return; }
     availableWays.length = preferredWays.length = 0;
     for (const l of (ni >= nV ? a.ch?.n1 : a.ch?.n0) || []) if (hRd(l[0].tx, l[0].tz)) {
@@ -922,13 +959,13 @@ export function createNpcManager(
         if (!hm) {
           const an = r?.[3] && n.anchors[r[3]]; if (!an || a.isCrowd) continue;
           const x = toX(an.lon), z = toZ(an.lat), d = d2(x, z, a.x, a.z), gk = r[0] + r[2];
-          if (a._gk !== gk) { a._gk = gk; a._g = null; a._at = 0; }
-          if (!a._g && !a._at && d < 1500) aim(a, [x, z]);
+          if (a._gk !== gk) { a._gk = gk; a._g = null; a._at = 0; if (a._np) navDone(a); }
+          if (!a._g && !a._at && d < 1500) { aim(a, [x, z]); if (d > 60 && d < 700 && a._nk !== gk) { a._nk = gk; navAim(a, x, z); } } // 가까우면 실제 길을 찾아 걷는다
           if (d < 45 && !a._at) { if (/work|lunch|cafe|errand|commute/.test(r[2])) { homeIn.set(n.uuid, r[0]); for (const k of active.filter(k => k === a || k.npc.guardianUuid === n.uuid)) { active.splice(active.indexOf(k), 1); liveAct.delete(k.npc.uuid); } } else { a._at = 1; a._g = null; } }
           continue;
         }
         const x = toX(hm.lon), z = toZ(hm.lat), d = d2(x, z, a.x, a.z); if (d > 220) continue;
-        if (!a._g) aim(a, [x, z]);
+        if (!a._g) { aim(a, [x, z]); if (d > 60 && a._nk !== r[0] + 'h') { a._nk = r[0] + 'h'; navAim(a, x, z); } }
         if (d < 45) { homeIn.set(n.uuid, r[0]); for (const k of active.filter(k => k === a || k.npc.guardianUuid === n.uuid)) { active.splice(active.indexOf(k), 1); liveAct.delete(k.npc.uuid); } }
       }
     }
