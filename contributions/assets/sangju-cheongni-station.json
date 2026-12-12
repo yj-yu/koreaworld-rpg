@@ -1,0 +1,13 @@
+{
+  "id": "sangju-cheongni-station",
+  "kind": "landmark",
+  "name": "Cheongni Station House (상주 청리역)",
+  "files": ["models/heroes/sangju-cheongni-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.12888115, 36.339098675],
+  "notes": "Original Blender reconstruction of the concrete station house completed in 1978 at Cheongni Jungang-ro 135-5, Sangju (https://k-raildex.com/stations/stn-cheongni/ and https://www.yeongnam.com/web/view.php?key=20211124010003014). OpenStreetMap way 489015420 supplies the provisional WGS84 building-center origin, approximate 34.33 x 10.27 m plan, and a track-facing normal of about 300 degrees true, supported by the position of the mapped platform (https://www.openstreetmap.org/way/489015420 and https://www.openstreetmap.org/way/489015417, OpenStreetMap contributors, ODbL). The 2019 trackside photo shows the high slab roof between low wings (https://commons.wikimedia.org/wiki/File:Gyeongbuk_line_cheongri_station.jpg), and the 2021 forecourt front and oblique views show the flared fascia, round posts and recessed entrance (https://sunnyhanbit.tistory.com/60 and https://yong605.tistory.com/122). No surveyed heights or details were available. The estimated main lip height is 5.88 m and the low wing lips are 4.02 m. The roof's upper surface, remote wing openings, canopy and frame dimensions, and contact grade are approximate. Blender reimport probes and two renders checked the stepped silhouette, open soffits, shafts and recessed glazing. The export is 34.67 x 6.85 x 11.51 m in X/Y/Z with a Y-up, centered grade origin and local +Z facing the tracks. The asset is unplaced pending independent confirmation of the footprint center, grade and true bearing. See audit/regional-landmarks/sangju-cheongni-station.md."
+}
