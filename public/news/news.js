@@ -248,44 +248,42 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     }
   };
 
-  // 화면: 위 가운데 뉴스 띠, 그 아래 '지금 여기' 카드
+  // 화면: 미니맵 옆 작은 📰 알약, 위치판 아래 '지금 여기' 카드
+  // 6차 (사용자: 없애기보다 잘 정리): 뉴스 띠 대신 시계 옆 작은 📰 알약. 띠에 낼 만한 소식(큰 소식, 8km 안 중간 소식)이 있으면 보이고,
+  // 읽지 않은 수를 빨간 숫자로. 누르면 뉴스 앱. 새 소식은 제목을 알림 한 칸에 한 번만 (5분에 하나까지). 폰과 PC 같은 방식
   const el = (tag, cls, html = '') => Object.assign(D.createElement(tag), { className: cls, innerHTML: html });
-  const tk = el('div', 'nw-tk'), here = el('div', 'nw-here');
-  tk.id = 'nw-tk'; here.id = 'nw-here';
+  const tk = el('button', 'nw-pill'), here = el('div', 'nw-here');
+  tk.id = 'nw-pill'; tk.type = 'button'; tk.hidden = true; here.id = 'nw-here';
   D.body.append(tk, here);
-  // 띠는 새 속보 한 번만 9초 보이고 사라진다. ✕를 누르면 다시 띄우지 않는다 (소식은 폰 뉴스 앱에 남는다)
-  tk.onclick = e => { if (e.target.closest('.x')) { sv.tkOff = 1; save(); tk.classList.remove('on'); brk = null; tkHold = 0; return; } openApp(); };
+  tk.onclick = () => { tk.blur(); openApp(); };
   // 띠와 속보에 낼 만한가: 전국 공통, 지금 시도, 40km 안, 명절 귀성 같은 큰 소식
   const local = e => !e.sd || e.sd === mySido() || (e.x != null && hypot(e.x - P.x, e.z - P.z) < 4e4) || (e.p >= 3 && (e.k === 'hol' || e.wk === 'typhoon' || e.hw));
-  // 띠로 끼어들 만한 속보: 큰 소식이거나, 8km 안의 중간 소식 (먼 동네 정체는 앱에만)
+  // 알약과 제목 알림에 낼 만한 소식: 큰 소식이거나, 8km 안의 중간 소식 (먼 동네 정체는 앱에만)
   const big = e => !e.minor && local(e) && (e.p >= 3 || (e.p >= 2 && (e.x == null || hypot(e.x - P.x, e.z - P.z) < 8e3)));
-  let tkHold = 0, brk = null, cur = null, tkH = '';
+  let brk = null, cur = null, tkH = '', headAt = performance.now() - 24e4; // 첫 1분은 제목 알림 없이 (시작 직후 소음)
+  const rd = new Set(); // 이번 세션에 앱에서 본 소식
   // 폰 뉴스 '지금' 목록에 올릴 만한가: 큰 소식, 가까운 소식만. 먼 동네 정체와 작은 장터는 빼고 짧게 (최대 6개)
   const worth = e => { const d = e.x != null ? hypot(e.x - P.x, e.z - P.z) : null; return e.p >= 3 ? local(e) : e.minor ? d != null && d < 3e3 : e.k === 'jam' ? d != null && d < 5e3 : local(e) && (d == null || d < 2e4); };
   const pri = e => (e.p || 1) * 10 + (e.x != null ? 6 / (1 + hypot(e.x - P.x, e.z - P.z) / 1500) : 2) + (e.live ? 5 : 0) - (e.minor ? 8 : 0);
-  function ticker(dt) {
-    const list = act.filter(e => local(e) && (!e.minor || hypot(e.x - P.x, e.z - P.z) < 2500)).sort((a, b) => pri(b) - pri(a));
-    // 새로 시작된 사건: 속보로 띄우고 기록에 남긴다
+  function ticker() {
+    // 새로 시작된 사건: 기록에 남기고, 낼 만하면 제목을 한 번
     // 새 사건이 한꺼번에 여럿 들어와도 저장(JSON + localStorage)은 한 번만 (사건마다 저장하면 한 번에 16 ms까지 걸렸다)
     let dirty = 0;
     for (const e of act) if (!sv.seen[e.id]) {
-      sv.seen[e.id] = now(); if (big(e)) { brk = e; tkHold = 9; }
+      sv.seen[e.id] = now(); if (big(e) && (!brk || pri(e) > pri(brk))) brk = e;
       if (e.live || e.k === 'post') { sv.log.unshift({ id: e.id, e: e.e, n: e.n, b: e.b, s: e.s }); sv.log.length = min(sv.log.length, 30); }
       dirty = 1; bump++;
     }
     if (dirty && Object.keys(sv.seen).length > 400) { const c = now() - 2 * DAY; for (const k in sv.seen) if (sv.seen[k] < c) delete sv.seen[k]; }
     if (dirty) save();
-    tkHold = max(0, tkHold - dt);
-    if (!tkHold) brk = null;
-    if (!brk || sv.tkOff) { tk.classList.remove('on'); return; }
-    const e = brk, d = e.x != null ? hypot(e.x - P.x, e.z - P.z) : null;
-    {
-      cur = e;
-      // 글이 그대로면 DOM을 건드리지 않는다 (바꿀 때마다 번역 관찰자가 띠 전체를 다시 훑는다)
-      const h = `<b class="${brk ? 'br' : ''}">${brk ? T.brk : T.live}</b><i>${e.e}</i><span>${esc(e.n)}</span>${d != null ? `<em>${dist(d)}</em>` : ''}${list.length > 1 ? `<small>+${list.length - 1}</small>` : ''}<button type="button" class="x" aria-label="${T.tkOff}">✕</button>`;
-      if (h !== tkH) tk.innerHTML = tkH = h;
-    }
-    tk.classList.toggle('brk', !!brk); tk.classList.add('on');
+    const t = performance.now();
+    // 아직 띄우지 못한 새 소식은 기다렸다가 (그사이 끝났으면 버림)
+    if (brk && !act.includes(brk) && brk.x != null) brk = null;
+    if (brk && t - headAt > 3e5 && !D.body.classList.contains('ui-modal')) { headAt = t; cur = brk; brk = null; toast('📰 ' + cur.n); tk.classList.add('new'); setTimeout(() => tk.classList.remove('new'), 6e3); }
+    const list = act.filter(big), n = list.filter(e => !rd.has(e.id)).length;
+    // 글이 그대로면 DOM을 건드리지 않는다 (바꿀 때마다 번역 관찰자가 다시 훑는다)
+    const h = list.length ? `📰${n ? `<b>${min(n, 9)}</b>` : ''}` : '';
+    if (h !== tkH) { tkH = h; tk.innerHTML = h; tk.hidden = !h; tk.title = T.app; }
   }
   // 날씨 특보 카드는 같은 특보(id)를 세션에 한 번만(다른 사건과 1등이 바뀌거나 반경을 드나들어도 다시 안 뜸)
   let hereId = '', hereT = 0;
@@ -412,6 +410,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     return out;
   }
   function appView(ui) {
+    for (const e of act) if (big(e)) rd.add(e.id); // 앱을 열면 읽은 것으로
     const tabs = [T.now, KR?.t.nat || '', T.pulseTab, T.feed, T.cal].filter(Boolean), t = now(), tb = KR ? tab : tab && tab + 1;
     let h = `<div class="nw-tabs">${tabs.map((l, i) => `<button class="${i === tab ? 'on' : ''}" data-k=${ui.A(() => { tab = i; ui.refresh(); })}>${l}</button>`).join('')}</div><p class=nw-fic>${T.fic || ''}</p>`;
     const go = e => () => ui.setNav({ name: e.n, x: e.x, z: e.z });
@@ -448,7 +447,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     }
     return h;
   }
-  const appDef = { id: 'news', e: '📰', l: T.app, c: '#dc2626', live: 1, render: appView, badge: () => (act.filter(big).length || '') };
+  const appDef = { id: 'news', e: '📰', l: T.app, c: '#dc2626', live: 1, render: appView, badge: () => (act.filter(e => big(e) && !rd.has(e.id)).length || '') };
   (G.phoneApps ||= []).push(appDef);
   const openApp = () => G.phone?.().then(p => { p.addApp?.(appDef); p.go('news'); });
 
@@ -459,7 +458,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     closureFrame(t);
     if (acc >= .5) {
       acc = 0; actNow();
-      try { ticker(.5); hereCard(); markTick(); snapTick(); jamTick(); wxSync(); closureTick(); } catch (e) { console.warn('[news]', e.message); }
+      try { ticker(); hereCard(); markTick(); snapTick(); jamTick(); wxSync(); closureTick(); } catch (e) { console.warn('[news]', e.message); }
     }
     requestAnimationFrame(loop);
   };
@@ -495,7 +494,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
       // 같은 소식이 직접 올리기와 구독으로 두 번 오면 1분 안 같은 제목은 한 번만
       if ((dup.get(o.n) || 0) > Date.now() - 6e4) return null; dup.set(o.n, Date.now()); if (dup.size > 200) dup.clear();
       const t = now(), e = { k: 'post', id: o.id || 'post:' + t + ':' + posted.length, e: o.e || '📰', n: String(o.n), b: o.b || '', s: t, t: t + (o.dur || 30 * 6e4), x: o.x, z: o.z, r: o.r || 300, crowd: o.crowd, jam: o.jam, p: o.p || 2, live: 1, minor: o.minor ? 1 : 0 };
-      if (e.minor || e.x == null) { if (!sv.seen[e.id]) { sv.seen[e.id] = t; sv.log.unshift({ id: e.id, e: e.e, n: e.n, b: e.b, s: t }); sv.log.length = min(sv.log.length, 30); save(); if (!e.minor) { brk = e; tkHold = 9; cur = null; } } }
+      if (e.minor || e.x == null) { if (!sv.seen[e.id]) { sv.seen[e.id] = t; sv.log.unshift({ id: e.id, e: e.e, n: e.n, b: e.b, s: t }); sv.log.length = min(sv.log.length, 30); save(); if (!e.minor && big(e)) brk = e; } }
       else posted.push(e);
       if (posted.length > 40) posted.splice(0, posted.length - 40);
       aT = 0; return e;

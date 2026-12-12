@@ -31,7 +31,7 @@ export function createCarjack(g) {
 
   // ---- 화면 요소: 탈취 안내 버튼(모바일은 눌러서 실행), 말풍선 ----
   const css = 'position:fixed;z-index:45;font:600 14px/1.3 system-ui,sans-serif;color:#fff;';
-  const prompt = Object.assign(D.createElement('button'), { type: 'button' });
+  const prompt = Object.assign(D.createElement('button'), { type: 'button', id: 'cj-prompt' }); // 창이 열리면 숨김 (ui.css body.ui-modal)
   prompt.style.cssText = css + 'left:50%;bottom:168px;transform:translateX(-50%);display:none;padding:8px 14px;border-radius:18px;border:1px solid #ffd23f;background:rgba(20,22,28,.82);cursor:pointer';
   prompt.onclick = () => { f(); prompt.blur(); };
   const bubble = D.createElement('div');
@@ -653,7 +653,7 @@ export function createCarjack(g) {
   // ---- 모바일 버튼: 1인칭(C), 라디오(R). 탈취(F)는 화면 안내 버튼과 기존 차 버튼이 맡는다 ----
   const mbtn = (txt, bottom, fn, cap) => { const b = Object.assign(D.createElement('button'), { type: 'button' }, cap ? { innerHTML: `<b>${txt}</b><small>${cap}</small>`, className: 'mb-ext mb-cap', ariaLabel: cap } : { textContent: txt, className: 'mb-ext' }); /* 5차 비평: 이름 없는 단추는 작은 글을 단다 */ b.style.cssText = css + `display:none;right:12px;bottom:${bottom}px;width:46px;height:46px;border-radius:23px;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,28,.72);font-size:20px;touch-action:manipulation`; b.onclick = e => { e.stopPropagation(); fn(); b.blur(); }; (D.getElementById?.('mb-ctx') || D.body).appendChild(b); return b; }; // 처음부터 오른쪽 세로 줄에 (나중에 옮겨지며 자리가 뛰지 않게)
   const mbFp = mbtn('👁', 300, () => setFp(!fp), '시점'), mbRadio = mbtn('📻', 352, () => radioOn(station + 1), '라디오');
-  const syncMb = () => { const t = D.body.classList.contains('mb-touch'); mbFp.style.display = t && st.mode === 'walk' ? 'block' : 'none'; /* 운전 중에는 라디오만: 버튼 줄이 길어지지 않게 */ mbRadio.style.display = t && st.mode === 'drive' ? 'block' : 'none'; };
+  const syncMb = () => { const cx = D.getElementById?.('mb-ctx'), t = D.body.classList.contains('mb-touch') && !!cx; if (cx && mbFp.parentElement !== cx) cx.append(mbFp, mbRadio); /* 6차: 터치 모듈보다 먼저 오면 body에 붙어 미니맵 위에 보이던 것 (오른쪽 줄이 생기면 옮기고 그 전에는 숨김) */ mbFp.style.display = t && st.mode === 'walk' ? 'block' : 'none'; /* 운전 중에는 라디오만: 버튼 줄이 길어지지 않게 */ mbRadio.style.display = t && st.mode === 'drive' ? 'block' : 'none'; };
 
   // ---- 스턴트 점프: 운전 중 0.7초 넘게 공중에 떠 있다 착지하면 보너스 ----
   let air = 0, airMax = 0;
@@ -939,7 +939,7 @@ export function createCarjack(g) {
       if ((scanT -= dt) <= 0) {
         scanT = 0.15; near = st.mode === 'walk' && !st.seat ? nearest() : null;
         prompt.style.display = near ? 'block' : 'none';
-        if (near) prompt.textContent = `F  ${near.police ? T.takeCop : T.take}`;
+        if (near) prompt.textContent = (D.body.classList.contains('mb-touch') ? '' : 'F  ') + (near.police ? T.takeCop : T.take); // 터치: 키 글자 없이
       }
       guardNaN(); stepFp(lastDt); stepSkin(); stepRider();
       stepTaxi(lastDt); stepEm(lastDt); stepWanted();
