@@ -1,0 +1,13 @@
+{
+  "id": "gokseong-gagokri-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda in Gagok-ri, Gokseong (곡성 가곡리 오층석탑)",
+  "files": ["models/heroes/gokseong-gagokri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.143477878077, 35.249260774484],
+  "notes": "Original Blender geometry of the standing stack at the temple site on the north slope of Maebong, 2 Gagok-ri, Osan-myeon. The WGS84 origin is the provisional KHS map pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123613220000). Gokseong County gives the same site address and a pin about 10 m northwest (https://www.gokseong.go.kr/tour/tourist/region?idx=48&mode=view). The model uses the KHS listed height of 6.20 m (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123613220000&ctptUid=13898859672187200540). The Academy lists approximately 6.50 m, with the difference in height datum unresolved, and describes four south-face recesses, five separate roof-top bearings, and three soffit courses per roof except two on the fifth (https://encykorea.aks.ac.kr/Article/E0004115). The 3.35 m footing span, roof spans, relief depths, stone joints and silhouette profile are modeling estimates. The small two-lobed summit follows the visible county photographs. Its age and relation to the documented original finial loss are unresolved. Images were used for visual comparison. Blender checked the full south oblique against the KHS and county photos and checked all five lifted rims and bearing widths, 14 soffit courses and four south recesses against the reimported GLB. Meters, +Y up, Y=0 at the modeled footing center, local +Z toward the documented south face. Runtime placement awaits verification of the footing center, contact grade and true bearing. See audit/regional-landmarks/gokseong-gagokri-pagoda.md."
+}

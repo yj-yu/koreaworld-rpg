@@ -18,7 +18,15 @@
 // the lot never meet. On the lane a mover holds while the front of its way over the stopping distance + 2 m would touch a traffic car.
 // Visits follow the hour (SHARE_ST stations: morning and evening rush; SHARE_MK markets: late morning and afternoon, quiet at night):
 // dwell and gap both scale with 1 / share, so the lot keeps about the same fill and moves about SHARE times as often.
+//
+// [BLDG-A] V58 fuel stations as drive-through lots (setFuel): the regional forecourts public/traffic-ext/fuel-stations.js draws now
+// (generic white canopy, no brand marks; the stations and their standing cars are estimated there) within FUEL_R m, the FUEL_N nearest,
+// get one actor per pump lane its standing cars leave free (model x = SLOT x * depth scale; lane 0 stops at the front pump). A car comes
+// along the kerb lane (ctx.kerbLane: the live regional graph's kerb lane through the forecourt front, traffic heading model +z with the
+// forecourt on its right), turns in at the upstream end, stops at its pump for FUEL_DWELL s, drives on out of the downstream end and
+// back onto the kerb lane. Visits by hour SHARE_FU; dwell does not scale with the hour, the gap does.
 import { poseAt, foot, sat } from './rest-stops.js';
+import { SLOT, staticSlots } from './fuel-stations.js';
 
 const { floor: Mfloor, hypot: Mhypot, min: Mmin, max: Mmax, sqrt: Msqrt, sin: Msin, cos: Mcos, atan2: Matan2 } = Math;
 // parked kind numbers (src/traffic/index.js PK_K): 0 sedan, 1 sedan_l, 2 suv, 3 suv_mid, 4 kcar_box, 5 ev
@@ -28,15 +36,41 @@ export const DWELL = [150, 420], GAP = [20, 90], SHARE_MIN = 0.03;
 // relative visits by hour (estimated): stations peak 07 to 09 and 17 to 20, markets 10 to 12 and 14 to 17 (closed at night)
 export const SHARE_ST = [0.05, 0.03, 0.03, 0.03, 0.05, 0.15, 0.45, 0.9, 1, 0.7, 0.5, 0.5, 0.55, 0.5, 0.5, 0.5, 0.65, 0.9, 1, 0.9, 0.6, 0.4, 0.25, 0.1];
 export const SHARE_MK = [0.03, 0.03, 0.03, 0.03, 0.03, 0.05, 0.1, 0.25, 0.5, 0.8, 1, 1, 0.85, 0.7, 0.9, 1, 1, 0.8, 0.5, 0.3, 0.15, 0.05, 0.03, 0.03];
+// fuel stations (estimated): busiest 07 to 09 and 17 to 20, open but quiet at night; filling 50 to 130 s, gap 40 s to 2.5 min at share 1
+export const FUEL_R = 180, FUEL_N = 3, FUEL_DWELL = [50, 130], FUEL_GAP = [40, 150], FUEL_LEAD = 12;
+export const SHARE_FU = [0.1, 0.06, 0.05, 0.05, 0.08, 0.2, 0.45, 0.8, 0.9, 0.7, 0.6, 0.6, 0.65, 0.6, 0.6, 0.65, 0.75, 0.9, 1, 0.8, 0.55, 0.35, 0.25, 0.15];
 const V_ROAD = 9, V_TURN = 4, V_LOT = 3.5, V_REV = 1.3, ACC = 2;
 const rh = (a, b, c = 0) => { const s = Msin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Mfloor(s); };
-export const shareAt = (kind, h) => { const T = kind === 'market' ? SHARE_MK : SHARE_ST, a = ((h % 24) + 24) % 24, i = Mfloor(a), f = a - i; return T[i] * (1 - f) + T[(i + 1) % 24] * f; };
+export const shareAt = (kind, h) => { const T = kind === 'market' ? SHARE_MK : kind === 'fuel' ? SHARE_FU : SHARE_ST, a = ((h % 24) + 24) % 24, i = Mfloor(a), f = a - i; return T[i] * (1 - f) + T[(i + 1) % 24] * f; };
 
 // a lot from a public/data/lot-gates.json row: gate g0, aisle direction w, its left l, stalls with side and depth, kerb lanes
 export function lotOf(row, sites) {
   const [id, si, c, g0, w, D, S, wIn, wOut] = row, l = [-w[1], w[0]], site = sites[si];
   const stalls = S.map(([x, z, yaw], k) => { const dx = x - g0[0], dz = z - g0[1]; return { k, x, z, yaw, d: dx * w[0] + dz * w[1], sd: Math.sign(dx * l[0] + dz * l[1]) }; });
   return { id, site: site[0], kind: site[1], c, g0, w, l, D, stalls, wIn, wOut, cx: g0[0] + w[0] * D / 2, cz: g0[1] + w[1] * D / 2 };
+}
+// a fuel lot from a drawn station ({ key, x, z, yaw, sl, sd, cb, y }): model frame (+z forward = traffic heading, +x = road side), pump
+// lanes free of standing cars, a stall per lane (lane x = 0 stops at the front pump), ways traced later (frame, ctx.kerbLane)
+const keyId = k => { let h = 7; for (let i = 0; i < k.length; i++) h = (Math.imul(h, 31) + k.charCodeAt(i)) >>> 0; return h % 1e6 + 1e6; };
+export function fuelLot(st) {
+  const fx = Msin(st.yaw), fz = Mcos(st.yaw), hl = 10 * st.sl, hd = 7 * st.sd, used = new Set(staticSlots(st.cb).map(i => SLOT[i][0]));
+  const M = (a, c) => [st.x + fz * a + fx * c, st.z - fx * a + fz * c];
+  const stalls = [[1, 0], [3, 2.6], [0, 0]].filter(([i]) => !used.has(SLOT[i][0])).map(([i, mz], k) => { const mx = SLOT[i][0] * st.sd, [x, z] = M(mx, mz); return { k, mx, mz, x, z, yaw: st.yaw, sd: 0, d: 0 }; });
+  return { id: keyId(st.key), key: st.key, kind: 'fuel', through: true, st, fx, fz, hl, hd, M, y: st.y + 0.12, stalls, wIn: null, wOut: null, cx: st.x, cz: st.z, tr: -1e9 };
+}
+// model coordinates of a world point
+const toModel = (L, x, z) => { const dx = x - L.st.x, dz = z - L.st.z; return [dx * L.fz - dz * L.fx, dx * L.fx + dz * L.fz]; };
+// trace the kerb lane through the forecourt front: lane points upstream (model z < -hl - FUEL_LEAD) and downstream (> hl + FUEL_LEAD)
+export function traceFuel(L, ctx) {
+  const P = ctx.kerbLane?.(...L.M(L.hd + 2, 0), L.st.yaw, 140, 140);
+  if (!P) return false;
+  const m = P.map(([x, z]) => toModel(L, x, z));
+  // the lane is on the road side (model x beyond the forecourt front) and runs along +z
+  const i0 = m.findIndex(([, c]) => c > -L.hl - FUEL_LEAD) - 1, i1 = m.findIndex(([, c]) => c > L.hl + FUEL_LEAD);
+  if (i0 < 4 || i1 < 0 || P.length - i1 < 5) return false;
+  if (!m.slice(i0, i1 + 1).every(([a]) => a > L.hd + 0.5 && a < L.hd + 25)) return false;
+  L.wIn = P.slice(0, i0 + 1); L.wOut = P.slice(i1);
+  return true;
 }
 // round the corners of a polyline (points rc m either side of each corner), then Chaikin-smooth it; [x, z, road flag]
 const round = (P, rc) => {
@@ -61,6 +95,12 @@ const A = (L, k, o = 0) => [L.g0[0] + L.w[0] * k + L.l[0] * o, L.g0[1] + L.w[1] 
 // in: kerb lane (road flag 1) to the lane point opposite the gate, the gate, up the aisle and round into the stall; sLane: way metres
 // at the lane point opposite the gate (where it turns in)
 export function wayIn(L, st) {
+  if (L.through) {
+    const w = [piece([...L.wIn.map(([x, z]) => [x, z, 1]), [...L.M(st.mx, -L.hl + 1.5), 0], [...L.M(st.mx, st.mz), 0]], false, 5)];
+    let bd = Infinity; const [lx, lz] = L.wIn.at(-1), P = w[0].P;
+    for (let i = 0; i < P.length; i++) { const d = Mhypot(P[i][0] - lx, P[i][1] - lz); if (d < bd) { bd = d; w.sLane = w[0].S[i]; } }
+    return w;
+  }
   const lane = L.wIn.map(([x, z]) => [x, z, 1]), w = [piece([...lane, A(L, 0), A(L, 2), A(L, st.d - 5.5), A(L, st.d, st.sd * 1), [st.x, st.z, 0]], false, 3.5)];
   let sLane = 0, bd = Infinity; const [lx, lz] = L.wIn.at(-1), P = w[0].P;
   for (let i = 0; i < P.length; i++) { const d = Mhypot(P[i][0] - lx, P[i][1] - lz); if (d < bd) { bd = d; sLane = w[0].S[i]; } }
@@ -69,6 +109,12 @@ export function wayIn(L, st) {
 // out: back out of the stall to the aisle 5 m deeper (nose towards the gate), drive to the gate and onto the lane downstream; sGate: way
 // metres where it reaches the lane
 export function wayOut(L, st) {
+  if (L.through) {
+    const w = [piece([[...L.M(st.mx, st.mz), 0], [...L.M(st.mx, L.hl - 1.5), 0], ...L.wOut.map(([x, z]) => [x, z, 1])], false, 5)];
+    let bd = Infinity; const [lx, lz] = L.wOut[0], P = w[0].P;
+    for (let i = 0; i < P.length; i++) { const d = Mhypot(P[i][0] - lx, P[i][1] - lz); if (d < bd) { bd = d; w.sGate = w[0].S[i]; } }
+    return w;
+  }
   const back = piece([[st.x, st.z, 0], A(L, st.d, st.sd * 1), A(L, st.d + 5)], true, 2.5);
   const fwd = piece([A(L, st.d + 5), A(L, 2), A(L, 0), ...L.wOut.map(([x, z]) => [x, z, 1])], false, 3.5);
   const w = [back, fwd]; let bd = Infinity; const [lx, lz] = L.wOut[0];
@@ -79,20 +125,22 @@ export function wayOut(L, st) {
 export function createLotGates(data) {
   const lots = new Map(), stats = { lots: 0, placed: 0, arrivals: 0, parks: 0, departures: 0, gone: 0, waits: 0, held: 0, gateWaits: 0 };
   const rows = (data?.lots || []).map(r => lotOf(r, data.sites));
+  let fuel = [];
   function addLot(lot, now, hour) {
-    const n = Mmin(CAR_KINDS.length, Mfloor(lot.stalls.length / ACTORS_PER_STALL)), A0 = [];
+    const n = lot.through ? lot.stalls.length : Mmin(CAR_KINDS.length, Mfloor(lot.stalls.length / ACTORS_PER_STALL)), A0 = [];
     for (let k = 0; k < n; k++) A0.push({ lot, lg: true, j: CAR_KINDS[k], k, st: 'away', next: 0, way: null, s: 0, v: 0, L: 0, stall: null, x: 0, z: 0, yaw: 0, n: 0, show: false, im: null, i: -1, foot: null });
     const Lr = { lot, A: A0, take: new Set() };
     // steady state: parked with the chance its visits fill (dwell / (dwell + gap)), by a hash
-    const sh = Mmax(SHARE_MIN, shareAt(lot.kind, hour)), fill = (DWELL[0] + DWELL[1]) / (DWELL[0] + DWELL[1] + GAP[0] + GAP[1]);
+    const sh = Mmax(SHARE_MIN, shareAt(lot.kind, hour)), fill = lot.through ? (FUEL_DWELL[0] + FUEL_DWELL[1]) / (FUEL_DWELL[0] + FUEL_DWELL[1] + (FUEL_GAP[0] + FUEL_GAP[1]) / sh) : (DWELL[0] + DWELL[1]) / (DWELL[0] + DWELL[1] + GAP[0] + GAP[1]);
     for (const a of A0) {
-      if (rh(lot.id % 1e6, a.k, 3) < fill * Mmin(1, sh * 3) && park(Lr, a, now, rh(lot.id % 1e6, a.k, 4), sh)) { a.st = 'parked'; a.show = true; stats.placed++; }
-      else a.next = now + gapOf(sh, rh(lot.id % 1e6, a.k, 5));
+      if (rh(lot.id % 1e6, a.k, 3) < fill * (lot.through ? 1 : Mmin(1, sh * 3)) && park(Lr, a, now, rh(lot.id % 1e6, a.k, 4), sh)) { a.st = 'parked'; a.show = true; stats.placed++; }
+      else a.next = now + gapOf(sh, rh(lot.id % 1e6, a.k, 5), lot.through);
     }
     lots.set(lot.id, Lr); stats.lots = lots.size;
     return Lr;
   }
-  const gapOf = (sh, u) => (GAP[0] + u * (GAP[1] - GAP[0])) / sh, dwellOf = (sh, u) => (DWELL[0] + u * (DWELL[1] - DWELL[0])) / sh;
+  const gapOf = (sh, u, f) => (f ? FUEL_GAP[0] + u * (FUEL_GAP[1] - FUEL_GAP[0]) : GAP[0] + u * (GAP[1] - GAP[0])) / sh;
+  const dwellOf = (sh, u, f) => (f ? FUEL_DWELL[0] + u * (FUEL_DWELL[1] - FUEL_DWELL[0]) : (DWELL[0] + u * (DWELL[1] - DWELL[0])) / sh);
   // a free stall whose neighbours in the row (STALL_W 2.5 m on) are free too, picked by u
   function pickStall(Lr, u) {
     const S = Lr.lot.stalls, key = s => s.sd + ':' + Math.round(s.d * 2), has = new Map(S.map(s => [key(s), s]));
@@ -102,17 +150,24 @@ export function createLotGates(data) {
   }
   function park(Lr, a, now, u, sh) {
     const s = pickStall(Lr, u); if (!s) return false;
-    a.stall = s; a.x = s.x; a.z = s.z; a.yaw = s.yaw; a.n = 0; a.until = now + dwellOf(sh, rh(Lr.lot.id % 1e6, a.k + now, 6)); a.foot = null;
+    a.stall = s; a.x = s.x; a.z = s.z; a.yaw = s.yaw; a.n = 0; a.until = now + dwellOf(sh, rh(Lr.lot.id % 1e6, a.k + now, 6), Lr.lot.through); a.foot = null;
     return true;
   }
   const busy = Lr => Lr.A.some(b => b.st === 'in' || b.st === 'out');
   // want(px, pz, now, hour): actors of lots within NEAR_R of the player, in a fixed order (index.js binds them to parked slots)
   function want(px, pz, now, hour) {
     const out = [];
-    for (const Lr of lots.values()) if (Mhypot(Lr.lot.cx - px, Lr.lot.cz - pz) > 900 && !busy(Lr)) lots.delete(Lr.lot.id);
+    // (a fuel lot goes too once its forecourt is no longer drawn)
+    const fk = new Set(fuel.map(f => f.key));
+    for (const Lr of lots.values()) if ((Mhypot(Lr.lot.cx - px, Lr.lot.cz - pz) > 900 || Lr.lot.through && !fk.has(Lr.lot.key)) && !busy(Lr)) lots.delete(Lr.lot.id);
     for (const lot of rows) {
       if (Mhypot(lot.cx - px, lot.cz - pz) > NEAR_R) continue;
       out.push(...(lots.get(lot.id) || addLot(lot, now, hour)).A);
+    }
+    // the FUEL_N nearest drawn forecourts within FUEL_R
+    for (const f of fuel.map(f => [Mhypot(f.x - px, f.z - pz), f]).filter(([d]) => d < FUEL_R).sort((a, b) => a[0] - b[0]).slice(0, FUEL_N)) {
+      const L = fuelLot(f[1]); if (!L.stalls.length) continue;
+      out.push(...(lots.get(L.id) || addLot(L, now, hour)).A);
     }
     for (const Lr of lots.values()) for (const a of Lr.A) a.im = null;
     stats.lots = lots.size;
@@ -134,10 +189,13 @@ export function createLotGates(data) {
   // ctx: { unseen(x, z), dist(x, z), pose(a), cars?(x, z, r) }
   function frame(dt, now, hour, ctx) {
     for (const Lr of lots.values()) {
-      const lot = Lr.lot, sh = Mmax(SHARE_MIN, shareAt(lot.kind, hour));
+      const lot = Lr.lot, sh = Mmax(SHARE_MIN, shareAt(lot.kind, hour)), f = lot.through;
+      // a fuel lot traces its kerb lanes once the roads are there (every 5 s until it has them)
+      if (f && !lot.wIn && now - lot.tr > 5) { lot.tr = now; traceFuel(lot, ctx); }
       for (const a of Lr.A) {
         if (a.st === 'away') {
           if (now < a.next || !a.im || busy(Lr)) continue;
+          if (f && !lot.wIn) { a.next = now + 5; continue; }
           const s = pickStall(Lr, rh(lot.id % 1e6 + now, a.k, 7)); if (!s) { a.next = now + 20; continue; }
           const w = wayIn(lot, s), clear = q => !(ctx.cars?.(q[0], q[1], 14) || []).length;
           let s0 = -1, p = null;
@@ -146,7 +204,7 @@ export function createLotGates(data) {
           a.stall = s; a.way = w; a.L = wayLen(w); a.s = s0; a.v = V_ROAD; a.st = 'in'; a.show = true; a.x = p[0]; a.z = p[1]; a.yaw = p[2]; a.n = p[3]; a.foot = foot(p, a.j); stats.arrivals++;
         } else if (a.st === 'parked') {
           if (now < a.until || !a.im) continue;
-          if (busy(Lr)) { a.until = now + 2; stats.waits++; continue; }
+          if (busy(Lr) || f && !lot.wOut) { a.until = now + 2; stats.waits++; continue; }
           a.way = wayOut(lot, a.stall); a.L = wayLen(a.way); a.s = 0; a.v = 0; a.st = 'out'; stats.departures++;
         }
         if (a.st !== 'in' && a.st !== 'out') continue;
@@ -161,9 +219,9 @@ export function createLotGates(data) {
         a.v = vt < a.v ? Mmax(vt, a.v - ACC * 2.5 * dt) : Mmin(vt, a.v + ACC * dt);
         a.s = Mmin(a.L, a.s + a.v * dt);
         const q = poseAt(a.way, a.s); a.x = q[0]; a.z = q[1]; a.yaw = q[2]; a.n = q[3]; a.foot = foot(q, a.j);
-        if (a.st === 'in' && a.s >= a.L - 0.05) { a.st = 'parked'; a.until = now + dwellOf(sh, rh(lot.id % 1e6, a.k + now, 6)); a.way = null; a.v = 0; a.n = 0; a.foot = null; stats.parks++; }
+        if (a.st === 'in' && a.s >= a.L - 0.05) { a.st = 'parked'; a.until = now + dwellOf(sh, rh(lot.id % 1e6, a.k + now, 6), f); a.way = null; a.v = 0; a.n = 0; a.foot = null; stats.parks++; }
         else if (a.st === 'out' && (a.s >= a.L - 0.05 || a.s > a.way.sGate + 10 && ctx.unseen(a.x, a.z) && ctx.dist(a.x, a.z) > HIDE)) {
-          Lr.take.delete(a.stall.k); a.stall = null; a.way = null; a.foot = null; a.st = 'away'; a.show = false; a.next = now + gapOf(sh, rh(lot.id % 1e6 + now, a.k, 8)); stats.gone++;
+          Lr.take.delete(a.stall.k); a.stall = null; a.way = null; a.foot = null; a.st = 'away'; a.show = false; a.next = now + gapOf(sh, rh(lot.id % 1e6 + now, a.k, 8), f); stats.gone++;
         }
       }
       for (const a of Lr.A) if (a.im) ctx.pose(a);
@@ -171,5 +229,7 @@ export function createLotGates(data) {
   }
   // movers on the road (index.js puts them in its obstacle grid): [x, z, yaw, j]
   function* onRoad() { for (const Lr of lots.values()) for (const a of Lr.A) if ((a.st === 'in' || a.st === 'out') && a.show && a.n > 0.2) yield a; }
-  return { want, frame, onRoad, stats, rows, get lots() { return lots; } };
+  // setFuel(list): the forecourts fuel-stations.js draws now (api.drawn(), both station sets), before want()
+  const setFuel = list => { fuel = list || []; };
+  return { want, frame, onRoad, setFuel, stats, rows, get lots() { return lots; } };
 }

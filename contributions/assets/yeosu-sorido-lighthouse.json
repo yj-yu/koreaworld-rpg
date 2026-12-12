@@ -1,0 +1,13 @@
+{
+  "id": "yeosu-sorido-lighthouse",
+  "kind": "landmark",
+  "name": "Sorido Lighthouse, Yeosu (여수 소리도 등대)",
+  "files": ["models/heroes/yeosu-sorido-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.8007222, 34.4114444],
+  "notes": "Original Blender geometry for the Sorido tower on Yeondo. The Ministry of Oceans and Fisheries publishes a height of 9.2 m (https://www.mof.go.kr/doc/ko/selectDoc.do?bbsSeq=10&docSeq=43329&menuSeq=971), and the Korea Institute of Aids to Navigation describes the white six-sided concrete tower (https://katon.or.kr/page/37). The model applies 9.2 m from grade to the finial tip as its scale datum. The 3.88 m base width across opposite vertices, 4.54 m gallery span, 6.28 m gallery floor and 0.53 m door setback are photo-based estimates. An August 2022 entrance oblique (https://www.ibiblio.org/lighthouse/kryeos.htm) and the May 2024 reverse oblique (https://www.ohmynews.com/NWS_Web/view/at_pg.aspx?CNTN_CD=A0003029076) guided the shaft, slab and lantern silhouette and the projecting gabled entrance. Blender renders and reimport rays verified six faces at both shaft and gallery levels, the paired entrance piers, door setback and sloping gable. The WGS84 locator comes from OpenStreetMap node 10250073670 (https://www.openstreetmap.org/node/10250073670). The exact base center, contact grade, true entrance bearing, height endpoints and lantern hardware remain uncertain. The asset is unplaced. The metric GLB has +Y up and Y=0 at the tower base, with the entrance facing +Z. See audit/regional-landmarks/yeosu-sorido-lighthouse.md."
+}

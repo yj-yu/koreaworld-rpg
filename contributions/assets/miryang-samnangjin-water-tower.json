@@ -1,0 +1,18 @@
+{
+  "id": "miryang-samnangjin-water-tower",
+  "kind": "landmark",
+  "name": "Water Tower at Samnangjin Station, Miryang (밀양 삼랑진역 급수탑)",
+  "files": [
+    "models/heroes/miryang-samnangjin-water-tower.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.84484072,
+    35.39873727
+  ],
+  "notes": "Unplaced original Blender exterior. The KHS designation at https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413800510000 supplies the provisional WGS84 locator. The KHS 2009 record, https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748263953900211&ctptNo=4413800510000&ctptUid=13898859730091705465, supplies a 6.317 m cornice diameter and 3.300 m stair enclosure width (A-02), and above-grade datums of 7.811 m at tank base, 12.093 m at eave and 13.317 m at apex (A-03). KHS rear and low-angle photos and the 2020 park view corroborate the tank silhouette and photographed vine cover. A-04 and A-06 and the Miryang municipal record support the separate gabled portal over the stair. Remaining geometry, finishes and seasonal vine cover are estimates. The enclosed stair below grade, interior, separate well and small ivy-obscured shaft windows are omitted. +Y is up and local +Z points down the approach axis from the tower toward the porch. A-01 suggests approximately 84 degrees clockwise from plan north. The map-pin tie to the tower center, ground grade, exact true bearing and present porch screening remain unverified. Blender reimport checked the ground, apex, tank and cornice diameters, eave and portal roof pitches. Focused validation passed at 1,510,580 bytes, 19,391 triangles, one draw call and zero textures. See audit/regional-landmarks/miryang-samnangjin-water-tower.md for source links and renders."
+}

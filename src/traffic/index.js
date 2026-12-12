@@ -1404,7 +1404,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (!a.show) { setM(im, a.i, 0, -9999, 0, 0, 0, _zeroScale); if (m) m[4] = m[6] = 1e9; }
     else {
       // [BLDG-A] V56 lot-gates actors (a.lg) carry a road flag in a.n (1 on the kerb lane, 0 in the lot)
-      const inLot = a.lg ? a.n < 0.5 : a.n >= a.lot.nA - 2, r = inLot ? -1e9 : coll?.roadAt?.(a.x, a.z, heightAt(a.x, a.z) + 1.5), y = r > -1e8 ? r : heightAt(a.x, a.z) + (inLot ? 0.1 : 0);
+      const inLot = a.lg ? a.n < 0.5 : a.n >= a.lot.nA - 2, r = inLot ? -1e9 : coll?.roadAt?.(a.x, a.z, heightAt(a.x, a.z) + 1.5), y = r > -1e8 ? r : inLot && a.lot.y !== undefined ? a.lot.y : heightAt(a.x, a.z) + (inLot ? 0.1 : 0);
       setM(im, a.i, a.x, y, a.z, 0, a.yaw);
       if (m) { m[4] = a.x; m[5] = y; m[6] = a.z; m[7] = Msin(a.yaw); m[8] = Mcos(a.yaw); m[9] = a.yaw; }
     }
@@ -1412,8 +1412,21 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   };
   // roads: the expressway (class 0) segments around a lot, for its road edge beyond the ramps (rest-stops.js traceEdge)
   const rsCtx = { unseen: (x, z) => unseen(x, z, rsPX, rsPZ), dist: (x, z) => Mhypot(x - rsPX, z - rsPZ), pose: restPose, roads: (x, z, r) => streamer?.roadSegsAround?.(x, z, r, 0) || [] };
+  // [BLDG-A] V58 kerb lane polyline through a point (x, z) for traffic heading yaw: the nearest regional edge heading that way (rankEdge),
+  //   then straight on (within 45 degrees, not the way back, c <= 5) back `back` m over the edges ending where it starts and on `fwd` m,
+  //   the kerb lane (laneOffset of the last lane) every 5 m, upstream first; null without such an edge
+  const kerbLane = (x, z, yaw, back, fwd) => {
+    const r = rankEdge(x, z, yaw); if (!r) return null;
+    const ok = c => c && !c.dead && !c.ys && c.c <= 5, kl = (e, s) => rwCtx.at(e, s, laneOffset(e, laneCount(e) - 1, 1.9, s));
+    const prev = e => { let b = null, bd = 0.7; eachNear(edgeBuckets, Mfloor(e.pts[0] / 250), Mfloor(e.pts[1] / 250), id => { const c = edges[id]; if (ok(c) && c.v === e.u && c.u !== e.v && c !== e) { const d = c.dx1 * e.dx0 + c.dz1 * e.dz0; if (d > bd) { bd = d; b = c; } } }, 1); return b; };
+    const next = e => { let b = null, bd = 0.7; for (const id of nodes[e.v]?.[3] || []) { const c = edges[id]; if (ok(c) && c.v !== e.u && c !== e) { const d = e.dx1 * c.dx0 + e.dz1 * c.dz0; if (d > bd) { bd = d; b = c; } } } return b; };
+    const B = [], F = [];
+    for (let e = r[0], s = r[1], left = back, k = 0; e && left > 0 && k < 20; k++) { for (; s >= 0 && left > 0; s -= 5, left -= 5) B.push(kl(e, s)); const p = prev(e); if (!p) break; e = p; s = p.L + s; }
+    for (let e = r[0], s = r[1] + 5, left = fwd, k = 0; e && left > 0 && k < 20; k++) { for (; s <= e.L && left > 0; s += 5, left -= 5) F.push(kl(e, s)); const n = next(e); if (!n) break; s -= e.L; e = n; }
+    return [...B.reverse(), ...F];
+  };
   // [BLDG-A] V56 lot-gates ctx: cars = the traffic cars (obstacle grid kind 0) within r of a point, as { x, z, yaw, len, wid }
-  const lgCtx = { unseen: (x, z) => unseen(x, z, lgPX, lgPZ), dist: (x, z) => Mhypot(x - lgPX, z - lgPZ), pose: restPose, cars: (x, z, r) => {
+  const lgCtx = { kerbLane, unseen: (x, z) => unseen(x, z, lgPX, lgPZ), dist: (x, z) => Mhypot(x - lgPX, z - lgPZ), pose: restPose, cars: (x, z, r) => {
     const out = [], g = Mceil(r / OB);
     for (let i = -g; i <= g; i++) for (let j = -g; j <= g; j++) for (const o of obGrid.get(obKey(Mfloor(x / OB) + i, Mfloor(z / OB) + j)) || []) {
       if (o.kind || (o.x - x) ** 2 + (o.z - z) ** 2 > r * r) continue;
@@ -2060,7 +2073,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // 밤이 되거나 끝나면 다시 고른다(배달 오토바이 무리는 밤에만)
     // [BLDG-A] V48 hour band (regional only): hagwon evening (Monday to Saturday 17:00 to 22:00, estimated) and school buses parked when no
     //   school run is on (traffic-ext/school-runs.js schoolTime 0), plus the drawn yard count; the hour is the game's (__game.hour, else rush hour)
-    const g = globalThis.__game, hr = g?.hour ?? rushH, wd = Number.isInteger(g?.weekday) ? g.weekday : new Date(Date.now() + 324e5).getUTCDay();
+    const g = globalThis.__game, hr = g?.hour ?? rushH, wd = Number.isInteger(g?.weekday) ? g.weekday : srM?.weekday ? srM.weekday() : new Date(Date.now() + 324e5).getUTCDay();
     if (krN && !pkHGP) pkHGP = fetch(assetUrl('data/hagwon-hubs.bin')).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => {
       if (!b || b.byteLength < 8) return; const v = new DataView(b); if (v.getUint32(0, true) !== 0x57474148) return; const G = new Map();
       for (let i = 0, n = v.getUint32(4, true); i < n; i++) { const o = 8 + i * 9, x = v.getInt32(o, true), z = v.getInt32(o + 4, true), k = Mfloor(x / 1000) + ',' + Mfloor(z / 1000); (G.get(k) || G.set(k, []).get(k)).push([x, z]); }
@@ -2127,6 +2140,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // [BLDG-B] rest area traffic: the actors of the rest area lots within 220 m (traffic-ext/rest-stops.js) take parked slots first
     if (krN && RST) for (const a of RST.want(scene?.userData?.restLots, px, pz, simTime, hr === hr ? hr : 12)) best[a.j]?.push([-1, a.x, a.z, a.yaw, undefined, 0, a]);
     // [BLDG-A] V56 station and market lot actors (traffic-ext/lot-gates.js) within 260 m take parked slots first too
+    // [BLDG-A] V58 plus the drawn fuel forecourts (traffic-ext/fuel-stations.js api.drawn, both station sets): cars pulling in to the pumps
+    if (krN && LG) { const g = globalThis.__game; LG.setFuel([...(g?.fuelStations?.drawn?.() || []), ...(g?.fuelStationsOsm?.drawn?.() || [])]); }
     if (krN && LG) for (const a of LG.want(px, pz, simTime, hr === hr ? hr : 12)) best[a.j]?.push([-1, a.x, a.z, a.yaw, undefined, 0, a]);
     parked.length = 0;
     best.forEach((a, j) => {

@@ -1,0 +1,18 @@
+{
+  "id": "jeju-gwandeokjeong",
+  "kind": "landmark",
+  "name": "Gwandeokjeong Pavilion, Jeju (제주 관덕정)",
+  "files": [
+    "models/heroes/jeju-gwandeokjeong.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.521489,
+    33.513361
+  ],
+  "notes": "Unplaced original Blender exterior of the present Gwandeokjeong pavilion at 19 Gwandeok-ro, Jeju. The Korea Heritage Service map supplies provisional WGS84 [126.521489, 33.513361] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123903220000). The KHS record provides the five-by-four bay count and measured S01 plaque of 1.791 x 0.590 m (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123903220000&ctptUid=13898859669250200299). Its plan and the Academy construction account verify 26 columns, the stone forebay, the three timber floor bays and paired projecting bracket arms (https://encykorea.aks.ac.kr/Article/E0004770). OSM roof way 288746175 supplies an approximate 24 x 20 m roof envelope and an approximate plaza-facing bearing of 98 degrees true (https://www.openstreetmap.org/way/288746175). The modeled 24.42 x 8.01 x 19.89 m envelope in X/Y/Z, 17.60 x 13.06 m post grid, 0.91 m stone floor and all remaining sections are estimates. Meters, +Y up, centered plinth at Y=0 and plaza toward local +Z. Reimported Blender renders and rays checked the eave and hip-and-gable silhouette, post rows, open bays, floor transition and bracket pairs against the KHS plan and photograph (https://www.heritage.go.kr/unisearch/images/treasure/1623059.jpg) and January 2013 oblique (https://commons.wikimedia.org/wiki/File:Gwandeokjeong_Pavilion_3.JPG). The GLB has 1067196 bytes, 32808 triangles, one draw call and zero embedded images. Plaque lettering and murals are omitted. Painted carving, bracket sections and stone joints are simplified. Verify the actual plinth center, grade and true bearing independently before placement. See audit/regional-landmarks/jeju-gwandeokjeong.md."
+}

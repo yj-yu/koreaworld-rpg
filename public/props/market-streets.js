@@ -35,16 +35,40 @@ export function make(L) {
   const BY = new Map();
   for (const g of MARKET_STREETS.gates) { const k = Mfloor(g[0] / 500) + ',' + Mfloor(g[1] / 500); (BY.get(k) || BY.set(k, []).get(k)).push(g); }
   const STEP = 3, ALONG = 2.9;
-  // 반환 [{ t: 0 상자 / 1 이름 판, x, y, z, yaw, s, col, pt(로컬 x축 기울기) | rl(문 아치, 로컬 z축) }], 기록 placeSteps.last = { cells, awnings, stalls, gates, skip: {shop, arcade, bldg, low, narrow} }
+  // 반환 [{ t: 0 상자 / 1 이름 판, x, y, z, yaw, s, col, pt(로컬 x축 기울기) | rl(문 아치, 로컬 z축) }], 기록 placeSteps.last = { cells, awnings, stalls, gates, gatesAt, skip: {shop, arcade, bldg, low, narrow} }
+  // 문 자리 옮기기 후보 [골목 안쪽 du, 옆 dn](가까운 순서, 처음 = 자료 점)
+  const GATE_SHIFTS = [];
+  for (let du = 0; du <= 8; du += 0.5) for (let dn = -2.5; dn <= 2.5; dn += 0.5) GATE_SHIFTS.push([du, dn]);
+  GATE_SHIFTS.sort((a, b) => Math.hypot(...a) - Math.hypot(...b) || a[0] - b[0] || a[1] - b[1]);
   function* placeSteps({ tx, tz, roads = [], bAt, rd, H, shop, mk }) {
     const out = [], C0 = 500, rec = { cells: 0, awnings: 0, stalls: 0, gates: 0, byMarket: {}, skip: { shop: 0, arcade: 0, bldg: 0, low: 0, narrow: 0 } };
     const inB = (x, z) => bAt(x, z).filter(o => isBldg(o) && pip(x, z, o.pts));
     const here = MK.filter(m => m.x1 >= tx * C0 - 20 && m.x0 <= (tx + 1) * C0 + 20 && m.z1 >= tz * C0 - 20 && m.z0 <= (tz + 1) * C0 + 20);
     // 문(market-gates.js 모양, 이름 판 g = 0)
     const gl = BY.get(tx + ',' + tz) || [];
-    if (gl.length) for (const it of G.placeGates({ tx, tz, bAt, rd, H }, gl.map(([x, z, yaw, hw]) => [x, z, yaw, hw, 0]))) out.push(it.t ? { ...it, g: 0 } : it);
-    const gr = gl.length ? G.placeGates.last || [] : [];
-    rec.gates = gr.length;
+    // [gpu-a shots-1213-o 2] 대인시장 문 하나(35.15496, 126.91629)는 자료 점이 시장 어귀 가로 길 위라 한쪽 기둥이 차도(등급 ≤ 5)에 걸려 늘 빠졌음:
+    //   자료 점에서 안 되면 골목 안쪽(+u) 0 ~ 8 m, 옆(n) ±2.5 m를 0.5 m 간격으로 가까운 순서대로, 반폭 hw, hw − 0.35, hw − 0.7(≥ 1.5 m)을 시도해 처음 되는 자리(같은 placeGates 검사)
+    //   옮긴 문은 가운데가 건물 밖이고 길(등급 무관) 1 m 안일 때만(건물 틈에 서지 않게). 자료 점에서 되는 문은 그대로
+    const gr = [];
+    for (const [x, z, yaw, hw] of gl) {
+      const ux = Math.sin(yaw), uz = Math.cos(yaw), nx = uz, nz = -ux;
+      let got = null;
+      for (const [du, dn] of GATE_SHIFTS) {
+        const gx = x + ux * du + nx * dn, gz = z + uz * du + nz * dn;
+        if ((du || dn) && (inB(gx, gz).length || !rd(gx, gz, 1, 9))) continue;
+        for (const h of [hw, hw - 0.35, hw - 0.7]) {
+          if (h < 1.5) continue;
+          const its = G.placeGates({ tx, tz, bAt, rd, H }, [[gx, gz, yaw, h, 0]]);
+          if (G.placeGates.last?.length) { got = [its, { ...G.placeGates.last[0], du, dn, hw: h }]; break; }
+        }
+        if (got) break;
+      }
+      if (!got) continue;
+      for (const it of got[0]) out.push(it.t ? { ...it, g: 0 } : it);
+      gr.push(got[1]);
+    }
+    // gatesAt = 그린 문 [{ x, z(옮긴 자리), e(기둥 반간격), du, dn, hw }] (자료 순서)
+    rec.gates = gr.length; rec.gatesAt = gr;
     if (here.length) {
       // 아케이드 지붕(이 청크): 차양을 그 밑엔 안 둠
       const roofs = (yield* A.placeSteps({ tx, tz, roads, bAt, H, mk })).filter(it => it.t === 0);

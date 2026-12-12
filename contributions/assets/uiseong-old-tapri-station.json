@@ -1,0 +1,13 @@
+{
+  "id": "uiseong-old-tapri-station",
+  "kind": "landmark",
+  "name": "Former Tap-ri Station, Uiseong (의성 구 탑리역)",
+  "files": ["models/heroes/uiseong-old-tapri-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.682765, 36.259769],
+  "notes": "Unplaced original Blender reconstruction of the former Tap-ri station house at 31 Tapri 5-gil, Geumseong-myeon. Korail documents the 1997 fortress-inspired exterior (https://www.korailstory.com/page/vol05/08.html). The February 2025 Uiseong County photograph shows the building after closure on 20 December 2024, with ribbed metal closures in the forecourt openings (https://www.welfarehello.com/community/hometownNews/99eab377-1855-4308-bcbe-632e34220311). The February 2023 frontal photograph (https://commons.wikimedia.org/wiki/File:탑리역_역사_광장측.png) and June 2007 track-side photograph (https://commons.wikimedia.org/wiki/File:Korail_Jungang_Line_Tap-ri_Station.jpg) establish the two tower silhouettes and twin segmental entrances. The provisional WGS84 footprint center and 33.12 x 11.95 m mapped plan are derived from OpenStreetMap contributors, way 498006405 (https://www.openstreetmap.org/way/498006405). The mapped forecourt normal is approximately 247 degrees true. Surveyed dimensions were unavailable. Overall height of 6.48 m and individual masonry, roof, arch, glazing and closure dimensions are model estimates. The track-side closure state, outer wing openings and roof details remain uncertain. The sign uses original plain Hangul lettering. Export is in meters with a centered base at Y=0, +Y up and the forecourt facing local +Z. Blender review of the exported GLB verified relative roof heights, the open battlement gaps and the recessed arches, keystone and ribbed closures. Focused validation passed at 1459708 bytes, 18732 triangles, one draw call and zero textures. Keep unplaced pending independent verification of building center, forecourt bearing, threshold grade and current condition. See audit/regional-landmarks/uiseong-old-tapri-station.md."
+}

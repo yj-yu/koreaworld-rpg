@@ -1,0 +1,13 @@
+{
+  "id": "jeju-biyangdo-lighthouse",
+  "kind": "landmark",
+  "name": "Biyangdo Lighthouse, Jeju (비양도등대)",
+  "files": ["models/heroes/jeju-biyangdo-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.227167, 33.409833],
+  "notes": "Original Blender exterior of the Biyangbong summit lighthouse in Hallim, Jeju. The Ministry of Oceans and Fisheries reports a height of 5.1 m (https://www.mof.go.kr/iframe/doc/ko/selectDoc.do?bbsSeq=10&docSeq=49396&menuSeq=971). The model uses that figure from the visible base to the white lantern finial tip. The height datum and individual dimensions are estimates. Export bounds are 2.04 x 7.04 x 2.09 m in X/Y/Z, including the estimated mast. Geometry is in meters, Y-up, with the tower axis at Y=0 and local +Z toward the approach door. The origin converts the provisional light position from Admiralty Notice 13/2025, p. 85 (https://msi.admiralty.co.uk/NoticesToMariners/DownloadFile?batchId=78d4995c-f273-4a3a-91f4-3dd4568118c1&fileName=13wknm25.pdf&frequency=Weekly&mimeType=application%2Fpdf#page=85). The OSM and Visit Jeju points differ. Footing center, deck contact height and true door bearing require independent verification before placement. The 2019 Jeju Tourism Organization photograph (https://jejutourism.wordpress.com/2019/07/07/jeju-today-ferry-to-biyangdo-island/), a 2025 summit view (https://kkh9104.tistory.com/52), and April 2026 approach (https://chohavillage.tistory.com/8992791) support the tapered shaft, round overhanging crown and open arch recess around a rectangular door. The newer views support the revised lantern silhouette. Door depth, crown relief, rear hardware and mast proportions are estimated. The model simplifies surface weathering and omits plaques, small fittings and the viewing deck. Reimported Blender views check the full silhouette and door recess, with ray checks for arch, jambs and crown projection. Focused validation passed at 277,164 bytes, 6,870 triangles, three draw calls and zero textures. See audit/regional-landmarks/jeju-biyangdo-lighthouse.md."
+}

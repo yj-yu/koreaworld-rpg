@@ -29,6 +29,10 @@ Please keep signs and descriptions free of phone numbers, emails, ads, private h
 
 Code is MIT. Map data and assets keep the license of their source, listed in [docs/ASSETS.md](docs/ASSETS.md).
 
+## Credit
+
+Every contribution merged into `main` is counted in [CONTRIBUTORS.md](CONTRIBUTORS.md): your points, your share of the whole project in percent, what you did and a thank you. Points grow with steady, real work that passes the quality checks; splitting commits or padding lines does not help, and reverted work counts zero. Reach 10 points to join the thanks list, 100 to become a core contributor. Use the same email in your commits, or add `Co-authored-by:` when you pair. Rules: `credits/rules.json`.
+
 ---
 
 # 기여 안내
@@ -46,3 +50,7 @@ Code is MIT. Map data and assets keep the license of their source, listed in [do
 | 엔진, 시민 시뮬레이션 | `npm install && npm run dev`, PR 전에 `npm run check` | 예 |
 
 PR 전에는 `npm run check`와 `npm run perf:quick`을 돌려 주세요. 간판과 설명에 전화번호, 이메일, 광고, 개인 주택, 비방을 넣지 말아 주세요. 에셋은 직접 만든 것이거나 CC0, CC BY, MIT여야 하고, 로고나 브랜드 디자인은 넣지 않습니다.
+
+### 기여 기록
+
+`main`에 들어간 모든 기여는 [CONTRIBUTORS.md](CONTRIBUTORS.md)에 점수, 프로젝트 전체에서 차지하는 비율(퍼센트), 한 일, 감사 인사로 남습니다. 품질 검사를 통과한 꾸준한 진짜 작업일수록 점수가 오르고, 커밋을 쪼개거나 줄을 부풀려도 늘지 않으며, 되돌린 작업은 0점입니다. 10점이면 감사 명단, 100점이면 핵심 기여자에 오릅니다. 커밋에는 같은 이메일을 쓰고, 함께 작업했다면 `Co-authored-by:`를 넣어 주세요. 규칙: `credits/rules.json`.
