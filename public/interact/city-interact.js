@@ -423,6 +423,9 @@ export async function createCityInteract(g) {
     g.toast(msg);
   }
 
+  // 실내 공용 화면(바깥 전용 버튼, 키 숨기기와 나가기 줄): public/interact/indoor-ui.js
+  let indP = null;
+  const indoor = () => (indP ||= import(new URL('interact/indoor-ui.js', D.baseURI).href).then(m => m.indoorUi({ D, cls: 'ci-inside', id: 'ci-ui', active: () => !!inside, isBusy: () => open, toast: m2 => g.toast(m2), noOut: T.noOut })));
   // 가게 안: 실내 방을 문 앞에 만들고 카메라를 실내 레이어만 보게 합니다
   let inside = null, roomMod = null;
   async function enter(c) {
@@ -431,11 +434,19 @@ export async function createCityInteract(g) {
     const THREE = g.THREE, kind = J.rooms[c.sk], room = mod.buildInterior(THREE, kind, c.name, J.menu[kind], c.sk);
     const p = st.pos, ent = { x: p.x, y: p.y, z: p.z }, ox = p.x - room.door[0], oz = p.z - room.door[1];
     let y = -Infinity; for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) y = Math.max(y, g.heightAt(ox + a * room.W / 2, oz + b * room.D / 2));
-    room.group.position.set(ox, y, oz); g.scene.add(room.group);
-    const cam = g.camera, mask = cam.layers.mask, lights = [], person = g.getPerson();
-    g.scene.traverse(o => { if (o.isLight && !o.layers.isEnabled(mod.LAYER)) { o.layers.enable(mod.LAYER); lights.push(o); } });
+    // 실내는 따로 만든 장면에 자기 조명으로 그린다. 바깥 장면의 해, 밤 조명, 환경맵에 기대면 폰(iOS)에서 바닥과 천장이 까맣게 나온 적이 있다
+    const rs = new THREE.Scene(), hemi = new THREE.HemisphereLight('#fffaf2', '#cfc6ba', 1.25), sun = new THREE.DirectionalLight('#ffffff', 1.1);
+    sun.position.set(2, 6, 4); hemi.layers.set(mod.LAYER); sun.layers.set(mod.LAYER); rs.add(hemi, sun);
+    room.group.position.set(ox, y, oz); rs.add(room.group); room.group.updateMatrixWorld(true);
+    sun.position.add(room.group.position); sun.target.position.copy(room.group.position); rs.add(sun.target);
+    const cam = g.camera, mask = cam.layers.mask, person = g.getPerson(), GR = window.__game?.renderer, R0 = GR?.render;
     person.traverse(o => o.layers.enable(mod.LAYER));
     cam.layers.set(mod.LAYER);
+    if (GR && R0) GR.render = function (sc, camera) { // 바깥 장면을 그리라 하면 실내 장면(사람 포함)을 대신 그린다
+      if (sc !== g.scene) return R0.call(GR, sc, camera);
+      const p = g.getPerson(), par = p?.parent; if (p) rs.add(p);
+      R0.call(GR, rs, camera); if (p && par) par.add(p);
+    };
     const camDist = st.camDist, hw = room.W / 2 - 0.35, hd = room.D / 2 - 0.35;
     let lx = room.door[0], lz = room.door[1] - 0.8;
     const hit = (x, z) => Math.abs(x) > hw || Math.abs(z) > hd || room.solid.some(([a, b, c2, d2]) => x > a - 0.3 && x < c2 + 0.3 && z > b - 0.3 && z < d2 + 0.3);
@@ -468,11 +479,12 @@ export async function createCityInteract(g) {
         return true;
       },
       out() {
-        g.scene.remove(room.group); room.dispose(); cam.layers.mask = mask; lights.forEach(o => o.layers.disable(mod.LAYER)); st.camDist = camDist;
+        if (GR && R0) GR.render = R0; rs.remove(room.group); room.dispose(); cam.layers.mask = mask; st.camDist = camDist;
         st.pos.set(ent.x, ent.y, ent.z);
       },
     };
     st.seat = control; D.body.classList.add('ci-inside');
+    (await indoor()).draw(c.icon + ' ' + c.name, [['x', T.inOut, () => exit()], ['', T.inPhone, () => { for (const t of ['keydown', 'keyup']) D.body.dispatchEvent(new KeyboardEvent(t, { code: 'KeyI', key: 'i', bubbles: true })); }]]);
     setTimeout(() => { fade.classList.remove('on'); sfx(kind === 'conv' ? 'chime' : 'door');
       if (kind === 'pc') g.toast(T.pcIn); g.toast(fmt(T.welcome, { s: c.name })); }, 120);
   }
@@ -512,7 +524,8 @@ export async function createCityInteract(g) {
   return {
     register: p => providers.push(p),
     get open() { return open || infoWin.classList.contains('on'); }, get current() { return cur; },
-    use, close, run: c => act[c.kind]?.(c), // run: 다른 모듈,테스트가 상호작용 하나를 바로 실행
+    use, close, run: c => act[c.kind]?.(c), exitRoom: () => exit(), get inside() { return !!inside; },
+    critic: async () => (await indoor()).critic(['.ci-prompt', '#ci-prompt', '#life-pill']), // run: 다른 모듈,테스트가 상호작용 하나를 바로 실행
     update(dt) {
       if (inside && st.mode !== 'walk') exit();
       if ((scanT -= dt) <= 0) { scanT = 0.15; scan(); }
