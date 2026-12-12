@@ -140,8 +140,9 @@ export async function createCityInteract(g) {
   const esc = s => String(s).replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
 
   // 공용 패널: 제목, 부제, 버튼 목록, 링크
+  let openAt = null; // 창을 연 자리: 순간이동이나 탈것으로 멀리(40 m) 가면 창을 닫는다 (택시 목록이 다른 동네까지 따라오던 것)
   async function show(title, sub, rows, link) {
-    open = true; panel.innerHTML = '';
+    open = true; openAt = [st.pos.x, st.pos.z]; panel.innerHTML = '';
     const card = el('div', 'ci-card', null, panel), hd = el('div', 'ci-hd', null, card);
     el('b', null, title, hd);
     const bal = el('span', 'ci-bal', '', hd);
@@ -528,7 +529,7 @@ export async function createCityInteract(g) {
     critic: async () => (await indoor()).critic(['.ci-prompt', '#ci-prompt', '#life-pill']), // run: 다른 모듈,테스트가 상호작용 하나를 바로 실행
     update(dt) {
       if (inside && st.mode !== 'walk') exit();
-      if ((scanT -= dt) <= 0) { scanT = 0.15; scan(); }
+      if ((scanT -= dt) <= 0) { scanT = 0.15; scan(); if (open && !inside && openAt && hypot(st.pos.x - openAt[0], st.pos.z - openAt[1]) > 40) close(); }
       if (seatAt) pose();
       if (boostT > 0 && (boostT -= dt) <= 0) st.walkMul = 1;
       if (waitBus) {
