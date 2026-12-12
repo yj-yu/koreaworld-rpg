@@ -1,0 +1,13 @@
+{
+  "id": "suncheon-old-wonchang-station",
+  "kind": "landmark",
+  "name": "Former Wonchang Station House, Suncheon (순천 구 원창역사)",
+  "files": ["models/heroes/suncheon-old-wonchang-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.446959, 34.864720],
+  "notes": "Original Blender exterior of the existing station house in Byeollyang-myeon. Korea Heritage Service records one story, 112.04 sq m of building area and a higher hipped waiting-room roof adjoining the lower office roof. The dated forecourt, aerial and trackside gallery views establish the projecting rooms, metal roof seams, platform posts and wraparound office sash (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413601280000&ctptUid=13898859680707301274). The 14.40 x 6.80 m core plan, 0.72 m sash-bay projection and 15.57 x 5.14 x 10.39 m export envelope are modeling estimates. Blender reimport verified all three ridge heights, sash recess and return, and canopy support. Meters, Y-up, Y=0 at the footing. Local +Z faces the forecourt. The provisional WGS84 origin is the KHS designation pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413601280000). The mapped rails and gallery establish which side faces the tracks. Exact footing center, grade and absolute facade bearing still require verification before placement. Sign lettering, interior fittings, rails and site grading are outside scope. See audit/regional-landmarks/suncheon-old-wonchang-station.md."
+}
