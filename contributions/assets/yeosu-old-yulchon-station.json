@@ -1,0 +1,13 @@
+{
+  "id": "yeosu-old-yulchon-station",
+  "kind": "landmark",
+  "name": "Former Yulchon Station, Yeosu (여수 구 율촌역)",
+  "files": ["models/heroes/yeosu-old-yulchon-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.579946, 34.883362],
+  "notes": "Unplaced exterior of the former Yulchon station house at 18 Dangmeori-gil, Yeosu. The Korea Heritage Service designation documents one story, 93.1 square meters of building area and the stepped hipped roofs (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413603010000&ctptUid=13898859682378301419). The designation gallery front, rear and left-side photographs establish the projecting annex, wraparound office glazing and braced platform canopy. Korea Tourism Organization describes the L-shaped plan (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=2b425e08-93d5-49de-aeef-384add18afba). The WGS84 origin is the provisional KHS map pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413603010000). The model uses meters, Y up, a Y=0 ground plane and +Z toward the forecourt. The 15.43 x 4.65 x 9.33 m bounds, bay spans, ridge heights and canopy joinery are estimated. Blender renders and GLB reimport ray checks verify the three principal roof levels and open knee-braced platform canopy. Exact building center, contact grade and true bearing require independent validation. Glazing is opaque and the sign is unlettered. See audit/regional-landmarks/yeosu-old-yulchon-station.md."
+}
