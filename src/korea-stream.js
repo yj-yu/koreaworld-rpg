@@ -162,6 +162,23 @@ const SG_COV = [0, 4, 2, 5, 0];
 const ZK_COV = { 1: 1, 2: 2, 4: 5, 8: 8, 9: 9, 10: 10, 21: 11 };
 // Shore ground: low land within 30 m of open sea (beaches) and natural grass within 10 m of rivers becomes sand (cover 8).
 // Cells within 6 m of a building footprint stay paved (ports, seawall promenades); steep coastal cells keep rock/forest.
+// River banks on the 10 m grid followed 10 m to 40 m map/WorldCover cells, so banks and bars read as stair steps from the air.
+// A majority vote over the 5x5 disk (radius 20 m) rounds them into curves: river cells (inland, not lakes) with too few river
+// neighbours go back to grass, natural land cells mostly surrounded by river join it. Urban ground and buildings never flood.
+export function smoothRiver(n, cover, heights, inlandW, lakeYG, bltM) {
+  const N = n * n, R = new Uint8Array(N);
+  for (let q = 0; q < N; q++) R[q] = cover[q] === 3 && inlandW[q] && lakeYG[q] < -1e8 ? 1 : 0;
+  for (let j = 2; j < n - 2; j++) for (let i = 2; i < n - 2; i++) {
+    const q = j * n + i; let c = 0, t = 0, hw = 0, hl = 0;
+    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+      if (a * a + b * b > 5) continue;
+      const p = q + b * n + a; t++;
+      if (R[p]) { c++; hw += heights[p]; } else hl += heights[p];
+    }
+    if (R[q] && c * 2 < t && c < t) { cover[q] = 2; inlandW[q] = 0; heights[q] = Math.max(heights[q], hl / (t - c)); }
+    else if (!R[q] && c * 2 > t && !bltM[q] && cover[q] && cover[q] !== 3) { cover[q] = 3; inlandW[q] = 1; heights[q] = Math.min(heights[q], hw / c); }
+  }
+}
 export function shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW = null, R = 3) {
   const N = n * n, dS = new Uint8Array(N).fill(255), dR = new Uint8Array(N).fill(255), dW = new Uint8Array(N).fill(255), qu = new Int32Array(N);
   const bfs = (d, seed, lim) => {
@@ -839,6 +856,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         for (let jj = Mx(0, Mf((b.z0 - 6 - z0) / cell)); jj <= Mn(n - 1, Mc((b.z1 + 6 - z0) / cell)); jj++) for (let ii = Mx(0, Mf((b.x0 - 6 - x0) / cell)); ii <= Mn(n - 1, Mc((b.x1 + 6 - x0) / cell)); ii++) { const q = jj * n + ii; if (lcRiv[q]) dry(q); }
       }
     }
+    smoothRiver(n, cover, heights, inlandW, lakeYG, bltM);
     shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW);
     // Build clipped flat polygonal reflective lake water mesh for this 1km terrain tile (1 Draw Call)
     const tx0 = tx * TERRAIN_TILE_SIZE, tz0 = tz * TERRAIN_TILE_SIZE, tx1 = tx0 + TERRAIN_TILE_SIZE, tz1 = tz0 + TERRAIN_TILE_SIZE;
