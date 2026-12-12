@@ -366,7 +366,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   const dispInst = ins => {
     if (!ins) return;
     ins.mx.stopAllAction(); ins.mx.uncacheRoot(ins.m); ins.w.removeFromParent();
-    dispFm(ins); dispAcc(ins);
+    dispFm(ins); dispAcc(ins); if (ins.ft) { ins.ft.rt.dispose(); for (const m of ins.ft.mats.values()) m.dispose(); ins.ft = null; }
     for (const pc of ins.pc) pc.m.skeleton?.dispose();
   };
   const playClip = (ins, n, rate = 1) => {
@@ -587,7 +587,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     if (ins.fk !== fk) {
       ins.fk = fk; dispFm(ins);
       if (ins.sp && ins.hb && (ins.fm = buildFaceMesh(ins.sp, p.face, { brow: bw, mouth: p.mouth, cheek: p.cheek, hair: hh }))) ins.hb.add(ins.fm);
-      ins.lk = '';
+      ins.lk = ''; ins.ftOn = 0;
     }
     const lk = `${JSON.stringify(p.colors)}|${p.face}|${bw}`; if (ins.lk === lk) return; ins.lk = lk;
     const hasH = ins.pc.some(x => x.sl === AVC[32] && x.src.some(s => isHair(s.name)));
@@ -598,6 +598,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
           : (x.sl === AVC[32] && ins.sp && ((p.face && isEye(s.name) && i !== x.mn) || (bw && reT(5, s.name)))) ? hideMat : s);
       x.m.material = ms.length > 1 ? ms : ms[0];
     }
+    faceTex(ins);
   }
 
   async function wear(p) {
@@ -793,6 +794,51 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
 
   const motion = createMotion(THREE);
   // 눈 깜빡임: 2~6초마다 감는 데 0.05초, 뜨는 데 0.11초. 다섯 번에 한 번쯤 두 번 연달아. 눈 정점을 눈 중심 높이로 눌렀다 되돌린다
+  // 얼굴 텍스처: 눈, 눈썹, 입, 볼 조각(fm)을 얼굴 정면 직교 카메라로 512px 렌더 타깃에 그리고, 머리 피부 셰이더가 그 그림을 정면 투영으로 입힌다.
+  // 조각이 피부 앞에 떠 있지 않아 가까이, 비스듬히 봐도 눈썹과 눈이 겹치거나 떠 보이지 않는다. 그림은 얼굴이 바뀔 때와 깜빡일 때만 다시 그린다(작은 그림 1번).
+  // 렌더러가 없거나 WebGL1이면 예전처럼 조각을 그린다
+  const ftMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  function faceTex(ins) {
+    const R = globalThis.__game?.renderer, fm = ins.fm;
+    if (!fm || !R?.capabilities?.isWebGL2 || !ins.sp || globalThis.__koopFaceDecal) { if (fm) fm.visible = true; ins.ftOn = 0; return; }
+    const sp = ins.sp, d = sp.d, mid = midOf(sp);
+    let F = ins.ft;
+    if (!F) {
+      F = ins.ft = { rt: new THREE.WebGLRenderTarget(512, 512, { samples: 4 }), sc: new THREE.Scene(), px: new THREE.Mesh(fm.geometry, ftMat), cam: new THREE.OrthographicCamera(-1.1 * d, 1.1 * d, .85 * d, -1.25 * d, 0, 8 * d), mats: new Map() };
+      F.sc.add(F.px); F.cam.position.copy(mid).addScaledVector(sp.f, 4 * d); F.cam.up.copy(sp.u); F.cam.lookAt(mid); F.cam.updateMatrixWorld(); F.cam.updateProjectionMatrix();
+      F.pv = M4().multiplyMatrices(F.cam.projectionMatrix, F.cam.matrixWorldInverse);
+    }
+    F.px.geometry = fm.geometry; fm.visible = false; ins.ftOn = 1;
+    faceSkin(ins); drawFT(ins);
+  }
+  function faceSkin(ins) {
+    const F = ins.ft, sp = ins.sp;
+    for (const x of ins.pc) {
+      if (x.sl !== AVC[32] || !x.m.isSkinnedMesh) continue;
+      const hs = headSpace(x.m); if (!hs) continue;
+      const ms = [].concat(x.m.material); let ch = 0;
+      const out = ms.map((m, i) => {
+        if (!m || m.userData.ft || !isSkin(x.src[i]?.name ?? m.name)) return m;
+        const k = m.uuid + x.m.uuid; let c = F.mats.get(k); ch = 1; if (c) return c;
+        c = m.clone(); c.userData.ft = 1; const fM = M4().multiplyMatrices(F.pv, hs), fF = sp.f.clone().transformDirection(hs.clone().invert());
+        c.onBeforeCompile = sh => {
+          Object.assign(sh.uniforms, { uFT: { value: F.rt.texture }, uFM: { value: fM }, uFF: { value: fF } });
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uFM;uniform vec3 uFF;varying vec3 vFP;varying float vFN;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 _fp=uFM*vec4(transformed,1.);vFP=_fp.xyz/_fp.w;vFN=dot(normalize(normal),uFF);');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uFT;varying vec3 vFP;varying float vFN;')
+            .replace('#include <map_fragment>', '#include <map_fragment>\nif(vFN>.2&&abs(vFP.x)<1.&&abs(vFP.y)<1.){vec4 _ft=texture2D(uFT,vFP.xy*.5+.5);diffuseColor.rgb=mix(diffuseColor.rgb,_ft.rgb/max(_ft.a,1e-3),_ft.a);}');
+        };
+        c.customProgramCacheKey = () => 'koop-ft'; F.mats.set(k, c); return c;
+      });
+      if (ch) x.m.material = out.length > 1 ? out : out[0];
+    }
+  }
+  function drawFT(ins) {
+    const F = ins.ft, R = globalThis.__game?.renderer; if (!F || !R) return; F.dirty = 0;
+    const rt0 = R.getRenderTarget(), cc = R.getClearColor(new THREE.Color()), ca = R.getClearAlpha(), ac = R.autoClear, sm = R.shadowMap.autoUpdate;
+    R.shadowMap.autoUpdate = false; R.setRenderTarget(F.rt); R.setClearColor(0, 0); R.autoClear = true; R.clear(); R.render(F.sc, F.cam);
+    R.setRenderTarget(rt0); R.setClearColor(cc, ca); R.autoClear = ac; R.shadowMap.autoUpdate = sm;
+  }
   const bl = { t: 1.5, p: -1, n: 0 };
   function blink(dt) {
     const B = act?.fm?.userData.blink; if (!B) return;
@@ -805,7 +851,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       const j = i * 3, o = (bs[j] - ctr.x) * up.x + (bs[j + 1] - ctr.y) * up.y + (bs[j + 2] - ctr.z) * up.z, m = o * (k - 1);
       A[j] = bs[j] + up.x * m; A[j + 1] = bs[j + 1] + up.y * m; A[j + 2] = bs[j + 2] + up.z * m;
     }
-    pa.needsUpdate = true;
+    pa.needsUpdate = true; if (act.ft) act.ft.dirty = 1;
   }
 
   function update(dt, state, fleet, velVec) {
@@ -824,7 +870,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const pq = act.pq ||= act.pb.map(b => b?.quaternion.clone());
     act.pb.forEach((b, i) => b && b.quaternion.copy(pq[i]));
     playClip(act, cl, rt); act.mx.update(dt); for (const [b, v] of act.sh) b.scale.copy(v);
-    act.pb.forEach((b, i) => b && pq[i].copy(b.quaternion)); motion.overlay(act); blink(dt);
+    act.pb.forEach((b, i) => b && pq[i].copy(b.quaternion)); motion.overlay(act); blink(dt); if (act?.ft?.dirty && act.ftOn) drawFT(act);
   }
   ensureUI();
   return {
