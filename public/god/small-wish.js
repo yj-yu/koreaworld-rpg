@@ -1,0 +1,67 @@
+// 작은 소원 (docs/STORY.md): 지금 깃든 몸의 상태(생활 욕구 life.js, 한국 시각, 지갑, 집까지 거리)에서
+// 저절로 생기는 작은 바람 몇 개. 하지 않아도 아무 일 없고(선택), 해 주면 작은 경험치가 붙는다.
+// 판정은 실제 놀이로만: 가게, 시민 대화가 보내는 koop:act 활동, 지갑이 늘어난 만큼, 집 근처에 머문 시간, 걸은 거리.
+// 20초에 한 번 목록을 다시 보고, 1초 점검은 소원 상자(wish.js)의 것을 같이 쓴다. 그리기 코드 없음.
+const D = document;
+const G = () => window.__game;
+const L = s => window.__i18n?.tr?.(s) ?? s;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const hourKST = () => (new Date().getUTCHours() + 9) % 24;
+const seen = new Map(); // `${uuid}:${id}` -> 이룬 시각 (30분 동안 같은 소원은 다시 내지 않는다)
+
+/** box: 붙일 자리(div), J: wishes.json, n: 깃든 시민. 반환 { tick(p), stop(), count() } */
+export function mount(box, J, n, onChange) {
+  const S = J.sm || [], XP = J.smXp || 15, MAX = 3;
+  let list = [], won = null, lastP = null, home = null, tN = 0;
+  const O = G()?.manifest?.origin, a = n.anchors?.home;
+  if (O && a && Number.isFinite(+a.lat)) home = { x: (+a.lon - O.lon) * O.kx, z: -(+a.lat - O.lat) * O.kz };
+  const need = () => G()?.life?.state?.n || null;
+  const ok = (c, N, h, w, p) => {
+    if (c.h && !(c.h[0] <= c.h[1] ? h >= c.h[0] && h < c.h[1] : h >= c.h[0] || h < c.h[1])) return false;
+    if (c.need && (!N || !(N[c.need[0]] < c.need[1]))) return false;
+    if (c.won != null && !(w != null && w < c.won)) return false;
+    if (c.k === 'home' && (!home || !p || Math.hypot(home.x - p.x, home.z - p.z) < 60)) return false;
+    return !(Date.now() - (seen.get(n.uuid + ':' + c.id) || 0) < 18e5);
+  };
+  const urg = (c, N) => (c.need && N ? N[c.need[0]] : 60) - (c.h ? 10 : 0);
+  const pick = () => {
+    const N = need(), h = hourKST(), p = G()?.st?.pos, keep = list.filter(x => !x.ok || Date.now() - x.ok < 8000);
+    const ids = new Set(keep.map(x => x.c.id)), seenG = new Set();
+    const cand = S.filter(c => !ids.has(c.id) && ok(c, N, h, won, p)).sort((x, y) => urg(x, N) - urg(y, N));
+    for (const c of cand) { if (keep.length >= MAX) break; if (c.g && (seenG.has(c.g) || keep.some(x => x.c.g === c.g))) continue; if (c.g) seenG.add(c.g); keep.push({ c, t: 0, d: 0 }); }
+    if (!keep.length && S.length) { const f = S.find(c => c.k === 'walk'); if (f && ok(f, N, h, won, p)) keep.push({ c: f, t: 0, d: 0 }); }
+    list = keep; draw();
+  };
+  const done = x => {
+    if (x.ok) return; x.ok = Date.now(); seen.set(n.uuid + ':' + x.c.id, x.ok);
+    G()?.ensureQuests?.().then(q => q.addXp?.(XP, 0), () => {});
+    draw();
+  };
+  const sub = x => x.ok ? `+${XP} XP` : x.c.k === 'home' ? (x.t ? `${x.c.s - x.t}s` : '') : x.c.k === 'walk' ? `${Math.round(x.d)}/${x.c.m}m` : x.c.k === 'earn' && won != null && x.w0 != null ? `${Math.max(0, x.c.v - (won - x.w0)).toLocaleString()}` : '';
+  const draw = () => {
+    box.innerHTML = list.length ? `<small>${esc(L(J.ui.small))}</small>` + list.map(x => `<div class="sw${x.ok ? ' ok' : ''}"><b>${x.ok ? '✓' : x.c.i}</b><span translate="no">${esc(L(x.c.t))}</span>${sub(x) ? `<em>${esc(sub(x))}</em>` : ''}</div>`).join('') : '';
+    onChange?.();
+  };
+  const onAct = e => { const d = e.detail || {}; if (d.u && d.u === n.uuid) return; for (const x of list) if (!x.ok && x.c.k === 'act' && x.c.fx.includes(d.fx)) { done(x); break; } };
+  addEventListener('koop:act', onAct);
+  G()?.ensureQuests?.().then(q => { won = q.state.won; pick(); }, () => pick());
+  pick();
+  return {
+    tick(p) { // 1초마다 (wish.js)
+      if (!p) return;
+      if (++tN >= 20) { tN = 0; pick(); }
+      let ch = 0;
+      for (const x of list) {
+        if (x.ok) continue;
+        if (x.c.k === 'home' && home) { if (Math.hypot(home.x - p.x, home.z - p.z) < 40) { x.t++; ch = 1; if (x.t >= x.c.s) done(x); } }
+        else if (x.c.k === 'walk' && lastP) { const m = Math.hypot(p.x - lastP[0], p.z - lastP[1]); if (m < 30 && m > .3) { x.d += m; ch = 1; if (x.d >= x.c.m) done(x); } }
+      }
+      lastP = [p.x, p.z];
+      const q = G()?.quests; const w = q && typeof q === 'object' ? q.state?.won : null;
+      if (w != null) { if (won == null) won = w; for (const x of list) if (x.c.k === 'earn' && !x.ok) { if (x.w0 == null) x.w0 = w; if (w - x.w0 >= x.c.v) done(x); else ch = 1; } won = w; }
+      if (ch) draw();
+    },
+    count: () => list.filter(x => !x.ok).length,
+    stop() { removeEventListener('koop:act', onAct); box.innerHTML = ''; },
+  };
+}
