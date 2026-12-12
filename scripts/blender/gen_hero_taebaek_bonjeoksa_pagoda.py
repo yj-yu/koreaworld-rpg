@@ -15,6 +15,7 @@ GLB = ROOT / "public/models/heroes" / f"{ASSET}.glb"
 HEIGHT = 2.97  # KHS reconstruction estimate through the third roof stone.
 BASE = 1.86
 STEP = .023
+LOWER_RELIEF = .015  # Visual estimate from the installed lower pedestal.
 # Visual estimates from the installed roof close-up.
 SOCKET_RADIUS = .055
 SOCKET_DEPTH = .075
@@ -42,13 +43,36 @@ def split_course(name, profile, material, tones):
         stone(name, rings, material, shade)
 
 
+def lower_pedestal(material):
+    # The foreground joint divides the center pilaster. Keep the old/new
+    # stone tones and run the carved corner bands around their returns.
+    rings = []
+    for z, width, depth in ((0, 1.79, .004), (.025, 1.81, LOWER_RELIEF),
+                            (.18, 1.80, LOWER_RELIEF)):
+        half = width / 2
+        panel = half - depth
+        outline = [
+            (.002, -half), (.09, -half), (.09, -panel),
+            (.70, -panel), (.70, -half), (half, -half),
+            (half, -.70), (panel, -.70), (panel, -.09),
+            (half, -.09), (half, .09), (panel, .09),
+            (panel, .70), (half, .70), (half, half),
+            (.70, half), (.70, panel), (.09, panel), (.09, half),
+            (.002, half),
+        ]
+        rings.append([(x, y, z) for x, y in outline])
+    stone("Lower pedestal pale stone", rings, material, .79)
+    stone("Lower pedestal dark stone",
+          [[(-x, y, z) for x, y, z in reversed(ring)] for ring in rings],
+          material, 1.12)
+
+
 def corbel_span(body, eave, index):
     return body + .024 + (eave - body - .09) * index / 3
 
 
 def build(material):
-    split_course("Jointed ground stones", ((0, 1.79), (.025, 1.81),
-                 (.18, 1.80)), material, (1.12, .79))
+    lower_pedestal(material)
     split_course("Jointed lower pedestal cap",
                  ((.18, BASE), (.24, BASE), (.31, 1.72), (.39, 1.19)),
                  material, (.83, 1.35))
@@ -89,6 +113,11 @@ def build(material):
                      z + .006 * ((i * 11 + index) % 7 - 3) / 3)
                     for i, (x, y, z) in enumerate(rings[ring_index])
                 ]
+        if index == 1:
+            # The replacement roof has no procedural chips. Keep its
+            # shoulder, corner and midspan samples for the curved eave.
+            rings = [[point for i, point in enumerate(ring)
+                      if i % 14 not in (6, 8)] for ring in rings]
         if index == 2:
             # Thin the perimeter sampling to pay for the socket without raising
             # the asset budget. Retain the corners, shoulders and face centers.
@@ -128,6 +157,13 @@ def review():
             z = soffit + (course + .5) * STEP
             assert abs(front(0, z) - corbel_span(body, eave, course) / 2) < .001
     assert abs(front(0, .74) - front(.23, .74) - .024) < .001
+    for dx, dy in ((0, 1), (-1, 0), (0, -1), (1, 0)):
+        for x, depth in ((-.82, 0), (-.45, LOWER_RELIEF), (-.05, 0),
+                         (.05, 0), (.45, LOWER_RELIEF), (.82, 0)):
+            # Offset along the face tangent, then cast in along its normal.
+            ox, oy = x * dy - 3 * dx, -x * dx - 3 * dy
+            hit, point, *_ = scene.ray_cast(depsgraph, (ox, oy, .10), (dx, dy, 0))
+            assert hit and abs(-(point.x * dx + point.y * dy) - (.9026 - depth)) < .001
     for offset in ((0, 0), (.02, 0), (-.02, 0), (0, .02), (0, -.02)):
         hit, point, *_ = scene.ray_cast(depsgraph, (*offset, 4), (0, 0, -1))
         assert hit and abs(point.z - (HEIGHT - SOCKET_DEPTH)) < .001
@@ -138,7 +174,8 @@ def review():
         hit, point, *_ = scene.ray_cast(
             depsgraph, (0, 0, HEIGHT - SOCKET_DEPTH / 2), direction)
         assert hit and .045 < hypot(point.x, point.y) < .060
-    print("GLB reimport passed: bounds, 12 corbel steps, pedestal relief and recessed socket.")
+    print("GLB reimport passed: bounds, 12 corbel steps, 24 lower pedestal probes, "
+          "upper pedestal relief and recessed socket.")
 
     scene.view_settings.view_transform = "AgX"
     scene.render.engine = "CYCLES"
@@ -162,8 +199,8 @@ def review():
     camera.data.lens = 48
     scene.camera = camera
     for label, location, target in (
-        ("socket-revision-approach", (-.38, -5.7, 1.54), (0, 0, 1.47)),
-        ("socket-revision-detail", (.53, -.74, 3.79), (0, 0, 2.87)),
+        ("pedestal-revision-approach", (-.38, -5.7, 1.54), (0, 0, 1.47)),
+        ("pedestal-revision-detail", (1.40, -3.75, .90), (0, 0, .35)),
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
@@ -184,7 +221,7 @@ if __name__ == "__main__":
     granite.node_tree.links.new(colors.outputs["Color"], shader.inputs["Base Color"])
     build(granite)
     bpy.ops.object.select_all(action="SELECT")
-    bpy.context.view_layer.objects.active = bpy.data.objects["Jointed ground stones"]
+    bpy.context.view_layer.objects.active = bpy.data.objects["Lower pedestal dark stone"]
     bpy.ops.object.join()
     bpy.context.object.name = "Restored Bonjeoksa three-story pagoda"
     bpy.ops.export_scene.gltf(filepath=str(GLB), export_format="GLB", export_yup=True)
