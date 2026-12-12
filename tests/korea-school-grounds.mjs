@@ -24,7 +24,7 @@ assert.equal(files.length, st.length / 2, 'no unlisted sg tiles');
 
 // 청석고,원봉중 (청주 상당구): 반경 350 m 안 흙(1) 점 수
 const x = (127.5035 - O.lon) * O.kx, z = -(36.6145 - O.lat) * O.kz;
-const counts = new Array(10).fill(0), cache = new Map();
+const counts = new Array(11).fill(0), cache = new Map();
 for (let wz = Math.round((z - 350) / 10) * 10; wz <= z + 350; wz += 10) for (let wx = Math.round((x - 350) / 10) * 10; wx <= x + 350; wx += 10) {
   if (Math.hypot(wx - x, wz - z) > 350) continue;
   const gx = Math.floor(wx / 16000), gz = Math.floor(wz / 16000), k = gx + '_' + gz;
@@ -36,10 +36,10 @@ assert.ok(counts[1] > counts[2] + counts[3], 'school fields there are mostly dir
 
 // korea-stream: 위성 분류가 지도 학교,운동장 구역 뒤에 덮어쓰고, 흙은 cover 4(마사토)로 그린다
 const src = fs.readFileSync('src/korea-stream.js', 'utf8');
-assert.match(src, /const SG_COV = \[0, 4, 2, 5, 0, 13, 14, 6, 2, 12\]/);
+assert.match(src, /const SG_COV = \[0, 4, 2, 5, 0, 13, 14, 6, 2, 12, 15\]/);
 const cf = fs.readFileSync('src/chunk-format.js', 'utf8');
 assert.match(cf, /\/\/ 13 육상 트랙/); assert.match(cf, /\/\/ 14 노천 주차장/);
 assert.match(src, /korea\/sg_\$\{mk\}\.bin/);
-assert.match(src, /if \(v !== 8\) cover\[q\] = SG_COV\[v\]; else if \(!cover\[q\]\) \{ cover\[q\] = 2; sgG\[q\] = 1; \}/);
+assert.match(src, /if \(v !== 8 && v !== 10\) cover\[q\] = SG_COV\[v\]; else if \(!cover\[q\]\) \{ cover\[q\] = SG_COV\[v\]; sgG\[q\] = 1; \}/);
 assert.match(src, /if \(sgG\[q\]\) \{/, 'built-up green kept off roads');
 console.log('korea-school-grounds ok', counts, (bytes / 1e6).toFixed(2) + ' MB');

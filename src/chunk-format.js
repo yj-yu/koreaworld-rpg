@@ -212,7 +212,8 @@ export const COVER_COL = [
   [0.24, 0.28, 0.12], // 11 농경지 (ESA WorldCover cropland, OSM farmland: 논밭 조각보, groundMottle로 초록,황토 섞음)
   [0.35, 0.30, 0.21], // 12 맨땅 (WorldCover bare: 공사장, 채석장, 하천 자갈; 바다 80m 이내는 모래로 바뀜)
   [0.40, 0.16, 0.12], // 13 육상 트랙 붉은 우레탄 (OSM surface tartan, 위성 지면 분류)
-  [0.16, 0.16, 0.165], // 14 노천 주차장 아스팔트 (Overture parking 면, 위성 지면 분류)
+  [0.13, 0.13, 0.14], // 14 노천 주차장 아스팔트 (Overture parking 면, 위성 지면 분류; 어둡고 b >= r 이라 지형 셰이더가 콘크리트 줄눈을 빼고 아스팔트로 그림)
+  [0.31, 0.43, 0.25], // 15 시가지 나무 무리 밑 그늘진 잔디 (위성 NDVI, 활엽수가 PROFILE[4][15] 밀도로 선다)
 ];
 
 function valueNoise(x, z, cell, s) {
@@ -329,6 +330,19 @@ export function decodeMapRoads(u8) {
     const r = [v(), v() / 10], n = v(); let x = 0, z = 0;
     for (let i = 0; i < n; i++) r.push(x += v(), z += v());
     out[k] = r;
+  }
+  return out;
+}
+
+// dist manifest.json의 chunks 표(scripts/pack-chunks-v2.mjs가 열 7개로 접음: tx, tz 앞 값과의 차이, bytes, b, r, maxH,
+//   f = sFile 있으면 1 + s 있으면 2 + 4s)를 원래 객체로 되돌린다. 키 순서, 값 모두 원래와 같다
+export function unpackChunkIndex([X, Z, by, b, r, mh, f]) {
+  const out = {};
+  for (let i = 0, tx = 0, tz = 0; i < X.length; i++) {
+    tx += X[i]; tz += Z[i];
+    const e = out[tx + ',' + tz] = { tx, tz, file: `c_${tx}_${tz}.bin`, bytes: by[i], b: b[i], r: r[i], maxH: mh[i] };
+    if (f[i] & 1) e.sFile = `s_${tx}_${tz}.json`;
+    if (f[i] & 2) e.s = f[i] >> 2;
   }
   return out;
 }
