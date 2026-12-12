@@ -18,6 +18,7 @@ export async function create(G) {
   sv.c ||= {}; sv.l ||= {};
   const save = () => { for (const k of ['c', 'l']) { const ks = Object.keys(sv[k]); if (ks.length > 300) for (const x of ks.slice(0, ks.length - 300)) delete sv[k][x]; } try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch {} };
   let tab = 'all', cache = null, cT = 0;
+  const yo = new Set(); // 글을 누르면 그 사람이 왜 힘든지(마음 모형)를 펼친다. 피드 자체는 사람 글만 보이게
   const god = () => window.__god?.s || {};
   const vars = c => { const a = c.anchors || {}; return { n: c.displayName, o: c.occupation || '', g: c.districtShort || c.district || '', h: a.home?.label || '', w: a.work?.label || a.home?.label || '', l: a.leisure?.label || a.home?.label || '' }; };
   const sitOf = c => { if (!PY) return 'ok'; const s = PY.state(c); return s.r.relief && s.p.lonely ? 'relief' : s.t.sit; };
@@ -84,8 +85,8 @@ export async function create(G) {
         return `<div class=fd><div class=fd-h><button class=fd-au data-k=${A(() => X.profile(c.uuid))}><i>${X.face(c)}</i><b translate="no">${esc(L(c.displayName))}</b></button>`
           + `<small>${esc(tm)}</small></div>`
           + (p.was ? `<div class=fd-was>${esc(L(p.was === 2 ? J.ui.since : J.ui.was))}</div>` : tag ? `<div class=fd-tag translate="no">📍 ${esc(L(tag))}</div>` : '')
-          + `<p translate="no">${esc(p.t)}</p>`
-          + (need && PY?.why ? ((y) => y.length ? `<div class=fd-why><span>${esc(L(J.ui.why))}</span> <span translate="no">${esc(y.map(L).join(', '))}</span></div>` : '')(PY.why(c)) : '')
+          + `<p translate="no"${need ? ` class=fd-tap data-k=${A(() => { yo.has(p.id) ? yo.delete(p.id) : yo.add(p.id); ui.refresh(); })}` : ''}>${esc(p.t)}</p>`
+          + (need && yo.has(p.id) && PY?.why ? ((y) => y.length ? `<div class=fd-why><span>${esc(L(J.ui.why))}</span> <span translate="no">${esc(y.map(L).join(', '))}</span></div>` : '')(PY.why(c)) : '')
           + `<div class=fd-a><button data-k=${A(() => { lk ? delete sv.l[p.id] : (sv.l[p.id] = 1); save(); ui.refresh(); })}>${lk ? '❤️' : '🤍'}${likes ? ' ' + likes : ''}</button>`
           + `<button${cm ? ' disabled' : ''} data-k=${A(() => warm(p, ui))}>💬 ${esc(L(J.ui.warm))}${cm ? ' 1' : ''}</button>`
           + `<button class=fd-p data-k=${A(() => possess(p, ui))}>👤 ${esc(L(J.ui.possess))}</button></div>`
