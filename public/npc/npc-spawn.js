@@ -46,7 +46,7 @@ export async function run(G, bs, toast) {
   const god = window.__god, pro = god && !god.s.i;
   if (pro) { god.s.i = 1; god.sv(); }
   el.innerHTML = (pro ? `<p class="g">이 한국은 공공데이터로 지은 시뮬레이션입니다. 당신은 그 바깥에서 왔습니다. 몸이 없어 시민 한 사람에게 깃들어야 세상을 만질 수 있고, 깃들어 지내는 동안 권능이 하나씩 깨어납니다.</p>` : '')
-    + `<div class="k">오늘 당신이 깃든 사람</div><h3 translate="no">${esc(n.displayName)}</h3>`
+    + `<div class="k">오늘 당신이 깃든 사람</div><h3>${esc(n.displayName)}</h3>`
     + `<div class="s"><span>${n.age}세</span>, <span translate="no">${esc(n.occupation)}</span>, <span translate="no">${esc(n.districtShort)}</span></div>`
     + (n.persona ? `<p class="p" translate="no">${esc(pers(n.persona))}</p>` : '')
     + `<div class="n"><i>🕒</i><b><span>${hh}</span> <span>${esc(AK[b[2]] || '외출 중')}</span></b><small><span translate="no">${esc(an.label)}</span> <span>${d < 120 ? '바로 이 근처' : d.toLocaleString() + 'm 앞'}</span></small></div>`
@@ -62,6 +62,8 @@ export async function run(G, bs, toast) {
     if (!keep) void npc.liveAs(void 0); else { toast?.('💡 일과 안내는 화면 아래에, 자동 생활 버튼은 이 사람의 하루를 따라 움직입니다'); setTimeout(() => import(new URL('god/vignette.js', D.baseURI).href).then(m => m.start(n, bs.h)).catch(() => {}), 4000); } // 깃든 하루 첫 장면: 오른쪽 작은 카드, 게임을 멈추지 않고 14초 뒤 저절로 닫힘, 끌 수 있음
     if (!matchMedia('(pointer: coarse)').matches) G.renderer?.domElement?.requestPointerLock?.()?.catch?.(() => {});
   };
+  // 고르지 않고 움직이거나(30 m) 순간이동, 집,가게에 들어가면 이미 깃든 상태 그대로 받아들인 것으로 보고 닫는다. 예전엔 카드가 수영, 비행, 집 안까지 화면 아래를 계속 가렸다
+  const p0 = { x: G.st.pos.x, z: G.st.pos.z }, mv = setInterval(() => { if (!open) return clearInterval(mv); const q = G.st.pos; if (Math.hypot(q.x - p0.x, q.z - p0.z) > 30 || D.body.classList.contains('hm-in') || D.body.classList.contains('ci-inside')) { clearInterval(mv); close(true); } }, 500);
   const kd = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(e.key === 'Enter'); } };
   addEventListener('keydown', kd, true);
   const [yes, no] = el.querySelectorAll('button');

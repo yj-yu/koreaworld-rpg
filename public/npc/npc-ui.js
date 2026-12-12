@@ -98,12 +98,14 @@ export function create(X) {
   let life = null, LV;
   const lifeKey = KEY + '.life', G = () => window.__game, todIdx = h => (h < 6.5 || h >= 19.5 ? 2 : h < 10 ? 3 : h < 17 ? 0 : 1);
   let lx = null, lxP = null;
-  const WT = '💳 자리 비운 사이 {n} 씨의 지갑: 월급 +{i}, 생활비 -{o} (추정)';
+  const WT = '💳 자리 비운 사이 {n} 씨의 통장: 월급 +{i}, 저축 -{s}, 생활비 -{o} (추정)', WT0 = '💳 자리 비운 사이 {n} 씨가 생활비로 {o}를 썼어요 (추정)';
   // 신과 몸 (public/god/body.js): 깃들면 욕구, 지갑, 연락처, 집, 관계가 그 시민의 것으로 바뀌고, 돌아오면 나의 캐릭터('me') 것으로 돌아온다
   const BP = import(/* @vite-ignore */ new URL('god/body.js', D.baseURI).href).catch(() => null);
   const bodyTo = (id, n) => BP.then(B => B?.switchTo(id, n, { find: findNpc, toXZ: (la, lo) => [toX(lo), toZ(la)] }) || { fresh: false, away: 0 });
   function liveAs(n, quiet, hr) {
     const L = ui.lv, g = G();
+    // 조용한 호출(시작 빙의, 이어하기)이 이미 깃든 같은 시민을 다시 부르면 아무것도 안 한다. 예전엔 토글로 풀려서 시작하자마자 '하루를 마치고 돌아왔어요'가 떴다
+    if (life && quiet && n && life.n.uuid === n.uuid) return;
     if (life) { const was = life; life = null; S.simClockH = null; try { localStorage.removeItem(lifeKey); } catch {} cls(tickerEl, 'show', 0);
       lx?.end(); lx = null; // 돌아올 때 스카이 슈트는 비행 중일 때만 (슈트는 탈것처럼 비행에만 입는다. 예전 저장값 suit 때문에 시작부터 슈트를 입던 버그)
       g?.avatar?.apply(ldJ(L.ak) || { face: 1, mouth: 1 }, false); g?.setSkinMode?.(g?.st?.mode === 'fly' ? 'suit' : 'avatar', true);
@@ -113,13 +115,13 @@ export function create(X) {
     const f = n.sex === T.ch.sx[1], y = n.age < 35, off = !noOcc(n) && !/판매|음식|운전|경비|청소|건설|조작|정비/.test(n.occupation);
     g?.setSkinMode?.('avatar', true);
     g?.avatar?.apply({ body: f ? 'f' : 'm', preset: off && !y ? (f ? 'office-f' : 'office') : f ? 'casual-f' : y ? 'hoodie' : 'casual', face: hashString(n.uuid) % 3, mouth: 1, colors: { hair: n.age >= 62 ? '#b9b6b0' : n.age >= 50 ? '#4a4038' : '#221a14' } }, false);
-    life = { n, done: new Set(), k: '' }; lx || lxP || (lxP = import(/* @vite-ignore */ new URL('npc/npc-life.js', D.baseURI).href).then(m => m.create({ g, ui, toast: onToast, find: findNpc, active: () => S.active })).then(x => { lxP = null; life ? (lx = x) : x.end(); }, () => { lxP = null; })); // 한 번만 불러온다 (두 번 부르면 자동 생활 버튼이 남아 '나'에게도 보였다) S.simClockH = hr ?? (quiet ? S.simClockH ?? effH() : n.plan.find(r => r[2] !== 'home_rest')?.[0] ?? effH());
+    life = { n, done: new Set(), k: '' }; lx || lxP || (lxP = import(/* @vite-ignore */ new URL('npc/npc-life.js', D.baseURI).href).then(m => m.create({ g, ui, toast: onToast, find: findNpc, active: () => S.active })).then(x => { lxP = null; life ? (lx = x) : x.end(); }, () => { lxP = null; })); /* 한 번만 불러온다 (두 번 부르면 자동 생활 버튼이 남아 '나'에게도 보였다) */ S.simClockH = hr ?? (quiet ? S.simClockH ?? effH() : n.plan.find(r => r[2] !== 'home_rest')?.[0] ?? effH());
     try { localStorage[lifeKey] = n.uuid; } catch {}
     // 빙의: 그 시민의 마음 상태가 나의 생활 욕구의 시작값이 된다 (외로우면 친구, 스트레스면 에너지와 재미가 낮게)
     //   처음 깃든 몸이나 오래(AWAY_H) 떠나 있던 몸만 맞춘다. 금방 돌아온 몸은 떠날 때 그대로 (조용한 이어하기도 같은 규칙)
     bodyTo(n.uuid, n).then(r => { const seed = r.fresh || r.away > 6, x = r.settle;
       // 떠나 있던 사이 이 사람이 스스로 산 몫: 월급이 들어오고 생활비가 나갔다 (body.js settleWallet, 단순화)
-      if (x && !quiet && (x.inc || x.out)) { const w = v => v.toLocaleString() + (window.__i18n?.on ? ' won' : '원'); setTimeout(() => onToast?.((window.__i18n?.tr?.(WT) ?? WT).replace('{n}', n.displayName).replace('{i}', w(x.inc)).replace('{o}', w(x.out))), 4200); } if (quiet && !seed) return; return syP().then(() => { if (life?.n !== n) return; const s = PY?.state(n), p = s?.p, U = SJ?.ui || {};
+      if (x && !quiet && (x.inc || x.out)) { const w = v => v.toLocaleString() + (window.__i18n?.on ? ' won' : '원'), W = x.pay ? WT : WT0; setTimeout(() => onToast?.((window.__i18n?.tr?.(W) ?? W).replace('{n}', n.displayName).replace('{i}', w(x.inc)).replace('{s}', w(x.save)).replace('{o}', w(x.out))), 4200); } if (quiet && !seed) return; return syP().then(() => { if (life?.n !== n) return; const s = PY?.state(n), p = s?.p, U = SJ?.ui || {};
       const need = seed && p ? { soc: p.lonely && !s.r.friend ? 25 : p.iso ? 45 : 70, ene: p.stress ? 40 : p.timePoor ? 50 : 75, fun: p.ls <= 5 ? 35 : p.ls >= 8 ? 80 : 60, hun: 70, hyg: 80 } : void 0;
       const tx = p ? fmtTpl(U.live, [n.displayName, SJ.sitT?.[s.r.friend ? 'relief' : s.t.sit] || '', p.ls]) : '';
       dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'possess', need, t: tx, quiet: !!quiet } })); quiet || !tx || setTimeout(() => onToast?.(tx), 2600); }); });

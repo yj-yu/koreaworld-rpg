@@ -677,6 +677,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
   }
   agents.push(...icLate);
+  // [BLDG-B] city bus agents (bi 0 .. busN - 1): the regional day service by hour keeps the first RX.busesOut(busN, hour)
+  const busN = agents.filter(a => a.isBus && !a.c0).length;
 
   // 신호등 기둥(약 1,300 삼각형)도 차처럼 poleMesh는 자료(충돌용 행렬), 그리는 것은 시야 안 기둥만 채우는 poleR('-lo', 같은 정점 버퍼).
   const MAX_HEADS = 120, poleMesh = makeIM(buildTrafficPoleGeometry(), signalPoleMat, MAX_HEADS, 'traffic-light-poles'), lampMesh = makeIM(new THREE.BoxGeometry(0.28, 0.26, 0.3), lampMat, MAX_HEADS * 3, 'traffic-light-lamps');
@@ -969,6 +971,16 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     krR = o.routes; krB = { ...o, ms: performance.now() - t0 };
     // [BLDG-A] V36 night lines among the planned routes (traffic-ext/regional.js nightRoutes)
     krNR = RX?.nightRoutes ? RX.nightRoutes(krR) : null; nbWas = null;
+    // [BLDG-C] a re-plan makes new route objects in a new order, and buses kept their old index (ag.krt): they read another route's order
+    // (the bus ride card lost its next stops for ~15 s) and the relabel below renamed the bus the player rode. Re-pick each regional bus's
+    // route on its edge, the route with its shown name first (gpu-a shots-1213-l)
+    // The bus the player rides keeps the route object it boarded (ag.kro) until a route with its label covers its edge again, so it
+    // does not wander off route for a while (the card had no next stops for ~15 s)
+    for (const a of agents) if (a.isBus && a.active && a.edge?.kr) {
+      const k = krSame(a.edge, a);
+      a.krt = k ?? krPick(a.edge, a); a.kri = krR[a.krt]?.seq?.indexOf(a.edge) ?? -1;
+      if (a === ridingAgent && a.kro) { if (k != null && a.kri >= 0) a.kro = krR[k]; else a.kri = a.kro.seq?.indexOf(a.edge) ?? -1; }
+    }
     // [BLDG-B] the regional intercity terminals (traffic-ext/terminals.js) join the stops the coach planner reads, first, so their loops win
     const oc = RX?.planRegionalCoaches?.(graph, E0, TB && krN ? [...TB.stops(manifest.origin), ...(xs || [])] : xs, krX, krZ); krCS = oc?.spawn || []; krCo = oc;
     TB?.plan(edges, E0);
@@ -989,7 +1001,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       a.im.instanceColor.needsUpdate = true;
     }
   };
-  let krB = null, krCS = [], krJC = [], krJB = [], krCo = null, krNR = null, nbOn = false, nbWas = null;
+  let krB = null, krCS = [], krJC = [], krJB = [], krCo = null, krNR = null, nbOn = false, nbWas = null, bhWas = -1;
   readySignals.then(() => { L0 = lights.length; lastLightCommit = -2; });
   const refreshRegional = (px, pz) => {
     const cc = streamer?.committedCount;
@@ -1201,7 +1213,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (const d of icDue || []) {
       const e = IC.entryFor(d.k, px, pz, (x, z) => (x - px) ** 2 + (z - pz) ** 2 >= 22500 && unseen(x, z, px, pz));
       if (!e) continue;
-      IC.took(d.k); icDue.splice(icDue.indexOf(d), 1); ag.icK = d.k; ag.icX = d.to[0]; ag.icZ = d.to[1];
+      IC.took(d.k); icDue.splice(icDue.indexOf(d), 1); ag.icK = d.k; ag.icX = d.to[0]; ag.icZ = d.to[1]; ag.icS = IC.entryS ?? 2;
       return e;
     }
     return null;
@@ -1209,7 +1221,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   function spawnAgent(ag, px, pz, salt, ring, tries = 4, at = null) {
     dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null; ag.pT = null; perfN.spawns++;
     _jamF = ag.jrF; ag.jrF = 0;
-    const e = at ? at[0] : ag.off ? null : ag.ic ? icStart(ag, px, pz) : pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz);
+    // [BLDG-A] V53 evening parcel rounds near Busan and Daegu homes: most box vans and 1 t trucks start on a residential street (zone 'home')
+    const hs = vanEve > 0 && (ag.kind === 'kcar_box' || ag.kind === 'truck') && hashSeed(salt, 11) < 0.7 * vanEve;
+    const e = at ? at[0] : ag.off ? null : ag.ic ? icStart(ag, px, pz) : (hs && pickSpawnEdge(px, pz, false, salt, ring, false, 'home')) || pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
     if (ag.isBus) { if (e.kr) { ag.krt = krPick(e, ag); ag.kri = krR[ag.krt]?.seq?.indexOf(e) ?? -1; } busLine(ag, e); }
@@ -1221,8 +1235,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     _jamSp = 0;
     // [BLDG-B] a coach starting on its terminal's stop edge starts short of the stop, so it pulls in and calls
     if (ag.hw && !ag.ic && e.ts > 0) { m[0] = Mmax(0, Mmin(m[0], e.ts - 25 - (ag.slot % 3) * 15)); m[1] = 6; m[3] = 0; }
-    // [BLDG-B] an intercity coach comes in at the start of its entry edge, at speed
-    if (ag.ic) { m[0] = 2; m[1] = ag.maxSpeed * 0.8; }
+    // [BLDG-B] an intercity coach comes in at its entry point (IC.entryS m along the entry edge; the edge start before), at speed
+    if (ag.ic) { m[0] = Mmin(e.L - 1, Mmax(0, ag.icS ?? 2)); m[1] = ag.maxSpeed * 0.8; }
     if (at) { m[0] = at[1]; m[1] = 0; ag.kb = simTime + 3; }
     if (e.rw) RW.spawn(ag, e, m[0]);
     // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
@@ -1393,18 +1407,27 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
     im.instanceMatrix.needsUpdate = true;
   };
-  const rsCtx = { unseen: (x, z) => unseen(x, z, rsPX, rsPZ), dist: (x, z) => Mhypot(x - rsPX, z - rsPZ), pose: restPose };
+  // roads: the expressway (class 0) segments around a lot, for its road edge beyond the ramps (rest-stops.js traceEdge)
+  const rsCtx = { unseen: (x, z) => unseen(x, z, rsPX, rsPZ), dist: (x, z) => Mhypot(x - rsPX, z - rsPZ), pose: restPose, roads: (x, z, r) => streamer?.roadSegsAround?.(x, z, r, 0) || [] };
 
   // [BLDG-A] rural motorbikes (fz 'rural', public/traffic-ext/freight.js) keep to village roads (c4) like coaches keep to c0: other roads only when no c4 road goes on
   // [BLDG-B] the estimated route a regional bus runs: of the routes through edge e (e.nbs), the one with fewest buses (ties by bus slot).
   // A bus took e.rt, the first route planned through the edge, at spawn and whenever it was off its route, so the first routes drew
   // every bus and a later route sharing their streets ran none (Ulsan 시청앞, route 9: no bus in 6 min; tests/korea-bus-shelters.mjs).
   // bus line number and name of its route (V36: N / 심야 on a night line during night service)
-  function busLine(ag, e) { const r = e.kr ? krR[ag.krt] : ag.l0, nl = e.kr && nbOn && krNR?.has(ag.krt) ? RX.nightLine(r) : r; ag.lineNo = nl?.no || ''; ag.lineName = nl?.name || ''; ag.headwayMin = r?.headwayMin || 0;
+  function busLine(ag, e) { const r = e.kr ? krR[ag.krt] : ag.l0, nl = e.kr && nbOn && krNR?.has(ag.krt) ? RX.nightLine(r) : r; ag.lineNo = nl?.no || ''; ag.lineName = nl?.name || ''; ag.headwayMin = e.kr && !nbOn && RX?.busHeadway ? RX.busHeadway(r?.headwayMin || 0, rushH) : r?.headwayMin || 0;
     // [BLDG-A] V38 player-facing label (regional: no estimate words; Seoul: none, so the shown label is lineNo / lineName, which street-traffic may renumber)
     const sh = e.kr && RX?.routeShow ? (nl !== r ? RX.nightShow(r) : RX.routeShow(r)) : null; ag.showNo = sh?.no; ag.showName = sh?.name;
   }
   const shNo = ag => ag.showNo ?? ag.lineNo, shName = ag => ag.showName ?? ag.lineName;
+  // route on edge e with the bus's shown number and name (after a re-plan the same line is a new object at another index), else null
+  function krSame(e, ag) {
+    if (!e.nbs || !RX?.routeShow) return null;
+    const no = shNo(ag), nm = shName(ag);
+    for (const k of Object.keys(e.nbs)) { const r = krR[+k], s = r && RX.routeShow(r); if (s && s.no === no && s.name === nm) return +k; }
+    for (const k of Object.keys(e.nbs)) { const r = krR[+k], s = r && RX.routeShow(r); if (s && s.name === nm) return +k; }
+    return null;
+  }
   function krPick(e, ag) {
     // [BLDG-A] V36: on night service only the night lines of this edge (it starts on one, see pickSpawnEdge)
     let ks = e.nbs ? Object.keys(e.nbs) : [];
@@ -1423,8 +1446,23 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (ag.ns && NS) { const nx = NS.next(ag, cur, (nodes[cur.v]?.[3] || []).map(id => edges[id])); if (nx && (!ok || ok(nx))) return nx; }
     // [BLDG-B] regional bus: next edge of its estimated route (planRegionalBuses e.nbs), so it calls at the route's stops in order
     if (ag.hw && !ag.ic && cur.hn && !cur.hn.dead && (!ok || ok(cur.hn))) return cur.hn;
+    // the ridden bus on the route it boarded (kept through a re-plan, see regionalBuses), back on the planned routes once one with its label covers cur
+    if (ag.isBus && ag.kro && ag === ridingAgent) {
+      const k = krSame(cur, ag);
+      if (k != null && krR[k] !== ag.kro && krR[k].seq?.includes(cur)) { ag.kro = krR[k]; ag.krt = k; ag.kri = -1; }
+      const R = ag.kro.seq;
+      if (R) {
+        let i = R[ag.kri] === cur ? ag.kri : R.indexOf(cur, Mmax(0, ag.kri ?? 0));
+        if (i < 0) i = R.indexOf(cur);
+        if (i >= 0) {
+          if (cur === ag.edge) ag.kri = i;
+          const nx = i + 1 < R.length ? R[i + 1] : R[ag.kro.loop | 0];
+          if (nx && !nx.dead && (!ok || ok(nx))) return nx;
+        }
+      }
+    }
     if (ag.isBus && cur.nbs) {
-      if (!(ag.krt in cur.nbs)) { ag.krt = krPick(cur, ag); ag.kri = -1; }
+      if (!(ag.krt in cur.nbs)) { ag.krt = krSame(cur, ag) ?? krPick(cur, ag); ag.kri = -1; }
       // the route's own order (planRegionalBuses seq): the next place of cur in it from where the bus is (ag.kri, its current edge),
       // then the edge after it; after the last edge the route goes on at its loop start
       const R = krR[ag.krt]?.seq;
@@ -1464,6 +1502,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       let sc = cur.dx1 * c.dx0 + cur.dz1 * c.dz0 + (ag.isBus ? (c.b ? 1.8 : -1.5) : ag.hw ? (c.c ? -2 : 2) : ag.fz === 'rural' ? (c.c >= 4 ? 2 : -2) : c.c <= 3 ? 0.35 : 0) + (hashSeed(c.id, ag.slot + Mfloor(simTime)) - 0.5) * 0.55;
       // [BLDG-B] intercity coach: the edge heading most towards its destination city
       if (ag.ic) { const k = c.pts.length, hx = c.pts[k - 2] - c.pts[0], hz = c.pts[k - 1] - c.pts[1], tx = ag.icX - c.pts[0], tz = ag.icZ - c.pts[1]; sc += 1.5 * (hx * tx + hz * tz) / ((Mhypot(hx, hz) || 1) * (Mhypot(tx, tz) || 1)); }
+      // [BLDG-A] V53 evening parcel rounds: a box van or 1 t truck near Busan and Daegu homes leans to the residential streets
+      if (vanEve > 0 && (ag.kind === 'kcar_box' || ag.kind === 'truck') && c.kr && c.c >= 3 && FX?.nearHome?.(c.mx, c.mz, 150)) sc += 0.8 * vanEve;
       // [BLDG-A] V51 container truck: keeps to regional c 0..2 roads and takes the edge heading most towards its trip target
       if (ag.fz === 'port') {
         sc += c.kr && c.c <= 2 ? 1 : -4;
@@ -1615,7 +1655,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   function toggleBusRide(forceOff = false) {
     if (!st) return false;
     if (ridingAgent) {
-      const ag = ridingAgent, m = ag.motion; ridingAgent = null;
+      const ag = ridingAgent, m = ag.motion; ridingAgent = null; ag.kro = null;
       const gx = m[4] - m[8] * 2.5, gz = m[6] + m[7] * 2.5;
       st.pos.set(gx, ag.edge?.ys ? m[5] : surfY(ag.edge, gx, gz, m[5], m[7], m[8]), gz); st.vy = 0; st.onGround = true;
       onRideChange?.(false); if (!forceOff) onToast?.(fmt(T.alight, { no: shNo(ag) }));
@@ -1624,7 +1664,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (forceOff || st.mode !== 'walk') return false;
     const hit = nearestBus(st.pos, 16);
     if (!hit) { const far = nearestBus(st.pos, 600); onToast?.(far ? fmt(T.near, { no: far.showNo, name: far.showName, dist: Mround(far.dist), hw: far.headwayMin }) : T.none); return false; }
-    ridingAgent = hit.agent; onRideChange?.(true); onToast?.(fmt(T.board, { no: shNo(ridingAgent), name: shName(ridingAgent) }));
+    ridingAgent = hit.agent; ridingAgent.kro = ridingAgent.edge?.kr ? krR[ridingAgent.krt] || null : null; onRideChange?.(true); onToast?.(fmt(T.board, { no: shNo(ridingAgent), name: shName(ridingAgent) }));
     return true;
   }
 
@@ -2089,7 +2129,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // [BLDG-A] V52 tpFresh: 2 after initSpawn (start, teleport), counted down by each update; while above 0 the update takes off agents
   //   that initSpawn placed before their off state was known (a teleport into a regional night put every car on the road, 2.5 times
   //   the night density, the off ones near the player lingering for a minute)
-  let respawnBudget = 0, rushH = NaN, cyc = null, tpFresh = 0;
+  // [BLDG-A] V53 vanEve: evening home-delivery weight near Busan and Daegu homes (traffic-ext/freight.js homeAt), 0 elsewhere
+  let respawnBudget = 0, rushH = NaN, cyc = null, tpFresh = 0, vanEve = 0;
   const sirs = [], entS = new Map();
   function update(dt, playerPos, playerCarPos, npc) {
     curbBudget = 40;
@@ -2147,13 +2188,18 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // [BLDG-A] V36 regional night buses: 23:00 to 05:00 only the night lines (krNR) and RX.NIGHT_BUS_N buses run
     nbOn = krN > 0 && !!krNR?.size && !!RX?.nightBus?.(rushH);
     // line numbers follow the service: buses already on a night line when it starts or ends, or when the night lines are planned again
-    if (nbOn !== nbWas) { nbWas = nbOn; for (const a of agents) if (a.isBus && a.active && a.edge) busLine(a, a.edge); }
+    // the bus the player rides keeps its label (the boarding toast and the ride card name it)
+    if (nbOn !== nbWas) { nbWas = nbOn; for (const a of agents) if (a.isBus && a.active && a.edge && a !== ridingAgent) busLine(a, a.edge); }
+    // [BLDG-B] the shown headway follows the day service share (RX.busHeadway): the running buses' lines are refreshed when the hour changes
+    if (krN && rushH === rushH && Mfloor(rushH) !== bhWas) { bhWas = Mfloor(rushH); for (const a of agents) if (a.isBus && a.active && a.edge?.kr && a !== ridingAgent) busLine(a, a.edge); }
     // [BLDG-B] Friday and Saturday nights in the regional downtowns: every taxi runs (traffic-ext/nightlife.js via regional.js nightTaxi)
     const dnT = krN && RX?.nightTaxi ? Mmax(dn, RX.nightTaxi(px, pz, rushH, manifest.origin)) : dn;
     // [BLDG-A] V52 regional night mix (traffic-ext/regional.js nightShare): taxis and trucks run in larger shares, private cars in a smaller one.
     //   dnW = share / dn divides the agent's hash in the off test below (hash / w > dn is hash > share; a taxi on a Friday or
     //   Saturday nightlife night compares with dnT, so the two taxi boosts multiply)
-    const dnW = k => (krN && RX?.nightShare && dn > 0 ? RX.nightShare(k, dn) / dn : 1);
+    const dnW = k => (krN && RX?.nightShare && dn > 0 ? RX.nightShare(k, dn) / dn : 1) * (krN && FX?.vanW ? FX.vanW(k, rushH) : 1);
+    // [BLDG-A] V53 evening parcel rounds: box vans and 1 t trucks run in vanW times their share near Busan and Daegu homes (dnW)
+    vanEve = krN && FX?.homeAt ? FX.homeAt(rushH) : 0;
     // [BLDG-B] congestion level of the hour for the junction zones (advanceAgentSpeed)
     jamL = krN && RX?.jamLevel ? RX.jamLevel(rushH) : 0;
     jamP = jamL > 0.3 && RX.jamZone(px, pz, manifest.origin) > 0;
@@ -2185,7 +2231,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const wasPursuit = ag.pursuit;
       ag.pursuit = ag.police && lvl > 0 && (lvl >= 2 || (ag.slot & 1) === 0);
       const far = ag.isBus || ag.hw ? 490000 : ag.pursuit || ag.run ? 810000 : 302500;
-      ag.off = ag.c0 || ag.fz && !FX?.on(ag.fz, px, pz, rushH, ag.slot) || ag.fz === 'school' && !SR?.on() || ag.kind === 'garbage' && krN > 0 && !NS?.on('garbage') || ag.fz === 'sweep' && !NS?.on('sweep') || ag.hw && !ag.ic && krN > 0 && TB && !TB.on() || ag.ic && !(krN > 0 && IC?.any()) || ag.isBus && krN > 0 && !krR.length || ag.isBus && nbOn && ag.bi >= RX.NIGHT_BUS_N || !ag.isBus && !ag.police && !ag.emg && !(krN > 0 && (ag.kind === 'garbage' || ag.fz === 'sweep')) && Mmin(0.9999, ((ag.slot * 0.618 + ag.kind.length * 0.37) % 1) / dnW(ag.kind)) % 1 > (ag.kind === 'taxi' ? dnT : dn);
+      ag.off = ag.c0 || ag.fz && !FX?.on(ag.fz, px, pz, rushH, ag.slot) || ag.fz === 'school' && !SR?.on() || ag.kind === 'garbage' && krN > 0 && !NS?.on('garbage') || ag.fz === 'sweep' && !NS?.on('sweep') || ag.hw && !ag.ic && krN > 0 && TB && !TB.on() || ag.ic && !(krN > 0 && IC?.any()) || ag.isBus && krN > 0 && !krR.length || ag.isBus && nbOn && ag.bi >= RX.NIGHT_BUS_N || ag.isBus && krN > 0 && !nbOn && rushH === rushH && RX?.busesOut && ag.bi >= RX.busesOut(busN, rushH) || !ag.isBus && !ag.ic && !ag.police && !ag.emg && !(krN > 0 && (ag.kind === 'garbage' || ag.fz === 'sweep')) && Mmin(0.9999, ((ag.slot * 0.618 + ag.kind.length * 0.37) % 1) / dnW(ag.kind)) % 1 > (ag.kind === 'taxi' ? dnT : dn);
+      // [BLDG-B] intercity coaches: not thinned by the traffic level (!ag.ic above: the timetable sets them; gpu-a shots-1213-j 1 by Daejeon,
+      // slot 5 was off by the level hash all day). One that turns back (heading against its heading when it came in: a U-turn where the
+      // loaded graph ends; by Daejeon one coach went to and fro on an 845 m edge for 7 min and held its slot) is retired out of view
+      if (ag.ic && ag.active && !ag.respawn && m[1] > 3) {
+        if (ag.icN !== ag.spawnN) { ag.icN = ag.spawnN; ag.icHx = m[7]; ag.icHz = m[8]; } else if (m[7] * ag.icHx + m[8] * ag.icHz < -0.5) ag.respawn = 1;
+      }
       if (ag.off && !ag.active) continue;
       // [BLDG-A] V36: a night bus still on a day line moves onto a night line when out of sight (respawn: night-line spawn edge, route pick)
       // an off bus near the player goes too (off agents otherwise leave only beyond 200 m)
@@ -2222,7 +2274,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
           // [BLDG-A] a rural motorbike about to leave the village roads (no c4 road goes on) is placed again on one when out of view
           if (ag.fz === 'rural' && next.c < 4 && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           // [BLDG-A] a meal-time delivery bike leaving the restaurant streets (next road not within 400 m of a food hub) starts again near one when out of view
-          if (ag.fz === 'meal' && !FX?.nearHub(next.mx, next.mz, 400) && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
+          // [BLDG-A] V53 by evening a road near a home cell is a delivery road too (traffic-ext/freight.js mealRoad)
+          if (ag.fz === 'meal' && !(FX?.mealRoad ? FX.mealRoad(next.mx, next.mz) : FX?.nearHub(next.mx, next.mz, 400)) && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           // [BLDG-A] V42 a downtown tow truck or enforcement car about to leave the downtown streets (a c0/c1 road, or 400 m from a restaurant hub) starts again downtown when out of view
           if (ag.fz === 'down' && (next.c < 2 || !FX?.nearHub(next.mx, next.mz, 400)) && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           // [BLDG-A] V51 a container truck about to leave the regional c 0..2 roads of the port corridors starts again in them when out of view
@@ -2398,7 +2451,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     },
     // seq, i, e, s, loop: the regional route order (planRegionalBuses), the bus's place in it, its edge and distance along it, where the route
     // goes on after its last edge (journey/bus-ride-core.js lists the next stops from these; null seq off regional routes)
-    get riding() { const a = ridingAgent, r = a?.edge?.kr ? krR[a.krt] : null; return a ? { lineNo: a.lineNo, lineName: a.lineName, showNo: shNo(a), showName: shName(a), seq: r?.seq || null, i: a.kri, e: a.edge, s: a.motion[0], loop: r?.loop | 0 } : null; },
+    get riding() { const a = ridingAgent, r = a?.edge?.kr ? a.kro || krR[a.krt] : null; return a ? { lineNo: a.lineNo, lineName: a.lineName, showNo: shNo(a), showName: shName(a), seq: r?.seq || null, i: a.kri, e: a.edge, s: a.motion[0], loop: r?.loop | 0 } : null; },
     get roadworks() { return RW; }, get schoolRuns() { return SR; }, get nightServices() { return NS; }, get terminals() { return TB; }, get regional() { return krN > 0; },
     // [BLDG-A] regional freight zones (traffic-ext/freight.js), null until loaded: tests read zone state (meal hubs, rural)
     get freightZones() { return FX; },

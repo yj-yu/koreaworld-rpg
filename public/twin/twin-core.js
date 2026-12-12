@@ -88,21 +88,32 @@ export function parseAir(j) {
 }
 
 // ---- chunks (layout of src/chunk-decode.js decodeChunk; kept in sync by tests/twin.mjs) ----
-export const CHUNK = 500, MAGIC = 0x554f4553, MAGIC2 = 0x324f4553;
+export const CHUNK = 500, MAGIC = 0x554f4553, MAGIC2 = 0x324f4553, MAGIC3 = 0x334f4553;
 export const chunkOf = (x, z) => [Math.floor(x / CHUNK), Math.floor(z / CHUNK)];
+// SEO2: points are zigzag varint deltas from the previous point. SEO3: also the 6 header bytes of every item are stored as 6 byte planes
+// right after the 20 byte header, and an item's first point is a delta from the previous item's first point
 export function decodeChunk(buf) {
-  const dv = new DataView(buf);
-  const v2 = dv.getUint32(0, true) === MAGIC2;
-  if (dv.getUint32(0, true) !== MAGIC && !v2) throw new Error('chunk magic');
+  const dv = new DataView(buf), mg = dv.getUint32(0, true), v3 = mg === MAGIC3, v2 = mg === MAGIC2 || v3;
+  if (mg !== MAGIC && !v2) throw new Error('chunk magic');
   let o = 4;
   const u16 = () => dv.getUint16((o += 2) - 2, true), i16 = () => dv.getInt16((o += 2) - 2, true), u8 = () => dv.getUint8(o++);
   const vd = () => { let z = 0, s = 0, c; do { c = u8(); z += (c & 127) * 2 ** s; s += 7; } while (c & 128); return z & 1 ? -(z + 1) / 2 : z / 2; };
-  const version = u16(), tx = i16(), tz = i16(), nb = u16(), nr = u16(); o += 6;
+  const version = u16(), tx = i16(), tz = i16(), nb = u16(), nr = u16(), n = nb + nr; o += 6;
+  if (v3) o += 6 * n;
+  let k = -1, f = 0, fa = 0, fb = 0;
+  const h8 = () => v3 ? dv.getUint8(20 + f++ * n + k) : u8(), h16 = () => h8() | h8() << 8;
   const ox = tx * CHUNK + CHUNK / 2, oz = tz * CHUNK + CHUNK / 2;
-  const pts = () => { const n = u16() * 2, p = new Float32Array(n); for (let j = 0, a = 0, b = 0; j < n; j += 2) if (v2) { p[j] = ox + (a += vd()) / 10; p[j + 1] = oz + (b += vd()) / 10; } else { p[j] = ox + i16() / 10; p[j + 1] = oz + i16() / 10; } return p; };
+  const pts = () => {
+    const c = h16() * 2, p = new Float32Array(c);
+    for (let j = 0, a = 0, b = 0; j < c; j += 2) {
+      if (v2) { a += vd() + (v3 && !j ? fa : 0); b += vd() + (v3 && !j ? fb : 0); if (v3 && !j) fa = a, fb = b; p[j] = ox + a / 10; p[j + 1] = oz + b / 10; }
+      else { p[j] = ox + i16() / 10; p[j + 1] = oz + i16() / 10; }
+    }
+    return p;
+  };
   const buildings = [], roads = [];
-  for (let i = 0; i < nb; i++) { const h = u16() / 10, k = u8(), flags = u8(); buildings.push({ h, k: k & 127, hEst: k >> 7, flags, pts: pts() }); }
-  for (let i = 0; i < nr; i++) { const c = u8(), flags = u8(), w = u16() / 10; roads.push({ c, flags, w, pts: pts() }); }
+  for (let i = 0; i < nb; i++) { k++; f = 0; const h = h16() / 10, kk = h8(), flags = h8(); buildings.push({ h, k: kk & 127, hEst: kk >> 7, flags, pts: pts() }); }
+  for (let i = 0; i < nr; i++) { k++; f = 0; const c = h8(), flags = h8(), w = h16() / 10; roads.push({ c, flags, w, pts: pts() }); }
   return { version, tx, tz, buildings, roads };
 }
 

@@ -290,11 +290,12 @@ function dryHanBank(d) {
   const near = hanSegs().filter(([ax, az, bx, bz, r]) => Mx(ax, bx) + r >= x0 && Mn(ax, bx) - r <= x0 + ext && Mx(az, bz) + r >= z0 && Mn(az, bz) - r <= z0 + ext);
   if (near.length) for (let q = 0; q < n * n; q++) if (CV[q] == 3 && H[q] >= 5.8) {
     const x = x0 + (q % n) * cell, z = z0 + Mf(q / n) * cell;
+    if (near.some(([ax, az, bx, bz, r]) => segProj(x, z, ax, az, bx, bz)[3] < (r - 150) ** 2)) continue; // 강물 띠(스파인 폭) 안은 물로 두고 streamWaterMask가 수면 아래로 누른다
     for (const [ax, az, bx, bz, r] of near) if (segProj(x, z, ax, az, bx, bz)[3] < r * r) { CV[q] = [1, -1, n, -n].some(o => CV[q + o] == 3 && H[q + o] < 5.8) ? 6 : 2; break; }
   }
   return d;
 }
-function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ) {
+function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ, H) {
   if (!HAN_RIVER_SPINE.length) return null; // 한강 스파인 전에는 한강 물가와 구분할 수 없으므로 기존 지형 물색만
   let any = 0;
   for (let j = halo; j <= stp + halo && !any; j++) for (let i = halo; i <= stp + halo; i++) { const q = j * n + i; if (CV[q] == 3 && lyg[q] < -1e8) { any = 1; break; } }
@@ -306,7 +307,7 @@ function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ) {
     const x = x0 + (q % n) * cell, z = z0 + Mf(q / n) * cell;
     let han = inCgcBand(x, z, 12) ? 1 : 0;
     if (!han) for (const [ax, az, bx, bz, r] of near) if (segProj(x, z, ax, az, bx, bz)[3] < r * r) { han = 1; break; }
-    if (!han) { m[q] = 1; cnt++; }
+    m[q] = han ? H[q] < 15 ? 2 : 0 : 1; cnt++; // 2: 한강 물 칸, 강바닥 고도 잡음(5.8 m 넘는 칸)이 수면 위로 회색 섬처럼 튀지 않게 수면 아래로 누른다
   }
   return cnt ? m : null;
 }
@@ -343,21 +344,21 @@ async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null) {
   const stp = Mr(TERRAIN_TILE_SIZE / cell), bX = tx * TERRAIN_TILE_SIZE, bZ = tz * TERRAIN_TILE_SIZE, v3 = (stp + 1) ** 2 * 3;
   const lyg = isSeoul ? new Float32Array(n * n).fill(-1e9) : null;
   const lk = isSeoul ? extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY, lyg) : null;
-  const sw = isSeoul ? streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ) : null;
-  const lake = sw ? mergeWaterPk(lk, buildStreamWater(H, CV, sw, n, halo, stp, cell, bX, bZ)) : lk;
+  const sw = isSeoul ? streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ, H) : null;
+  const lake = sw ? mergeWaterPk(lk, buildStreamWater(H, CV, sw.map(v => v & 1), n, halo, stp, cell, bX, bZ)) : lk;
   const pos = new Float32Array(v3), norm = new Float32Array(v3), col = new Float32Array(v3), gc = [0, 0, 0];
-  const hc = (x, y) => whOf(CV, H, Mx(0, Mn(n - 1, y)) * n + Mx(0, Mn(n - 1, x)));
+  const yq = q => sw?.[q] == 2 ? Mn(H[q], 3.2) : whOf(CV, H, q), hc = (x, y) => yq(Mx(0, Mn(n - 1, y)) * n + Mx(0, Mn(n - 1, x)));
   let k = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
   for (let j = 0; j <= stp; j++) {
     const lj = j + halo, z = bZ + j * cell, gj = Mr(z / cell);
     for (let i = 0; i <= stp; i++, k += 3) {
-      const li = i + halo, x = bX + i * cell, q = lj * n + li, y = whOf(CV, H, q);
+      const li = i + halo, x = bX + i * cell, q = lj * n + li, y = yq(q);
       pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
       x0 = Mn(x0, x); x1 = Mx(x1, x); y0 = Mn(y0, y); y1 = Mx(y1, y); z0 = Mn(z0, z); z1 = Mx(z1, z);
       const dx = (hc(li + 1, lj) - hc(li - 1, lj)) / (2 * cell), dz = (hc(li, lj + 1) - hc(li, lj - 1)) / (2 * cell), inv = 1 / Mh(-dx, 1, -dz);
       norm[k] = -dx * inv; norm[k + 1] = inv; norm[k + 2] = -dz * inv;
       tCol(col, k, CV[q], Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc);
-      if (sw && sw[q]) { tCol(col, k, streamBankCv(CV, q, n), Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc); for (let m = 0; m < 3; m++) col[k + m] *= .58; }
+      if (sw?.[q] == 1) { tCol(col, k, streamBankCv(CV, q, n), Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc); for (let m = 0; m < 3; m++) col[k + m] *= .58; }
     }
     if (!imm && !((j + 1) % 25)) await new Promise(r => setTimeout(r, 0));
   }

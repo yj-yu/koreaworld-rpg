@@ -67,11 +67,6 @@ export function swap(ls, to, seed, now = Date.now(), settle = null) {
 // 2024 임금근로 일자리 월평균 소득(만원, 국가데이터처 2026-02 발표): 19세 이하 95, 20대 271, 30대 397, 40대 469, 50대 445, 60대 293, 70대 이상 165
 export const PAY = [[20, 95], [30, 271], [40, 397], [50, 469], [60, 445], [70, 293], [999, 165]];
 const NOJOB = /은퇴|무직|주부|학생|해당없음|없음/;
-/** 지갑 시작값(원, 추정): 월 소득의 2주치 안팎을 바로 쓸 수 있는 돈으로 본다. 소득 없는 사람은 용돈, 생활비 수준 */
-export function walletOf(n) {
-  const r = (h32('w' + n.uuid) % 1000) / 1000, pay = payOf(n);
-  return Math.round(pay * 1e4 * (0.35 + 0.3 * r) / 1e3) * 1e3;
-}
 // 직업에서 오는 생활 능력 (life.json skills: cook sing game fit charm know). 경험치 80 = 3레벨, 320 = 5레벨
 const SKJ = [[/조리|요리|음식|제과|제빵|바리스타/, 'cook', 320], [/운동|체육|건설|배달|운전|택배|경비|청소|농|어업/, 'fit', 180], [/교사|교수|연구|강사|의사|약사|변호|회계|공학|개발|기술자/, 'know', 320],
   [/판매|영업|상담|서비스|미용|접객|안내/, 'charm', 180], [/가수|음악|연주|배우|방송/, 'sing', 320]];
@@ -88,17 +83,35 @@ export function payOf(n) {
   const age = +n.age || 35;
   return n.sim?.wageMan || (NOJOB.test(n.occupation || '') ? (age < 25 ? 40 : age >= 65 ? 120 : 60) : PAY.find(p => age < p[0])[1]);
 }
-export const WALLET_TAU = 14; // 일. 떠나 있는 동안 지갑은 월급과 생활비가 오가며 평소 수준으로 돌아간다 (단순화)
+// ===== 지갑: 월급날과 고정 지출 (단순화, 추정) =====
+// 2024 가계동향: 가구 월평균 소비지출 289만원, 평균소비성향 약 69% (2024 4분기 69.0%). 실수령은 세전의 0.85로 본다.
+export const PAYDAY = 25, APC = 0.69, HOUSING = 0.13, TAKE = 0.85; // 월급날(흔한 날, 추정), 소비성향, 생활비 중 주거비 몫(매달 1일 자동이체, 추정)
+const kd = t => { const d = new Date(t + 9 * 36e5); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() }; };
+/** 한 달 돈의 흐름(원): 실수령 net, 생활비 C, 저축 net - C */
+export function monthOf(n) {
+  const job = !NOJOB.test(n.occupation || '') || n.sim?.wageMan, net = payOf(n) * 1e4 * (job ? TAKE : 1), C = net * (job ? APC : 0.95);
+  return { net, C, save: net - C };
+}
+/** 지갑 시작값(원, 추정): 월급날에서 며칠 지났는지에 따라 이번 달 생활비가 얼마나 남았는지 */
+export function walletOf(n, now = Date.now()) {
+  const { C } = monthOf(n), t = kd(now), since = (t.d - PAYDAY + 31) % 31, r = (h32('w' + n.uuid) % 1000) / 1000;
+  return Math.max(1e4, Math.round(C * (0.2 + 0.8 * (1 - since / 31)) * (0.85 + 0.3 * r) / 1e3) * 1e3);
+}
 /**
- * 떠나 있던 h 시간 동안의 지갑 정산 (단순화): 들어온 돈 = 실수령 월급(세전의 0.85)의 h/720 몫,
- * 지갑은 평소 수준 walletOf(n) 쪽으로 exp(-일/WALLET_TAU) 만큼 돌아가고, 나머지 차이를 쓴 돈으로 본다.
+ * 떠나 있던 h 시간 동안의 통장 (단순화): 날짜가 바뀔 때마다 생활비 하루치(주거비 뺀 몫)가 나가고,
+ * 1일에 주거비, 25일에 실수령 월급이 들어오고 그중 저축 몫은 바로 빠진다. 바닥나면 더 쓰지 않는다(카드 결제는 다루지 않음).
  */
-export function settleWallet(n, won, h) {
-  const w0 = walletOf(n), w = Number.isFinite(won) ? won : w0, days = h / 24;
-  const inc = Math.round(payOf(n) * 1e4 * 0.85 * Math.min(days, 90) / 30 / 100) * 100;
-  let w1 = Math.round((w0 + (w - w0) * Math.exp(-days / WALLET_TAU)) / 100) * 100;
-  if (w1 > w) w1 = Math.min(w1, w + inc); // 들어온 돈보다 더 늘 수는 없다
-  return { w0, w: w1, inc, out: Math.max(0, inc - (w1 - w)), days };
+export function settleWallet(n, won, h, now = Date.now()) {
+  const { net, C, save } = monthOf(n), w0 = Number.isFinite(won) ? won : walletOf(n, now);
+  let w = w0, inc = 0, sav = 0, out = 0, pay = 0;
+  const start = now - Math.min(h, 92 * 24) * 36e5;
+  for (let t = Math.ceil((start + 9 * 36e5) / 864e5) * 864e5 - 9 * 36e5; t <= now; t += 864e5) { // KST 자정마다
+    const d = kd(t).d;
+    if (d === PAYDAY) { w += net - save; inc += net; sav += save; pay++; }
+    let o = C * (1 - HOUSING) / 30 + (d === 1 ? C * HOUSING : 0); o = Math.min(o, Math.max(0, w)); w -= o; out += o;
+  }
+  const R = x => Math.round(x / 100) * 100;
+  return { w: R(w), inc: R(inc), save: R(sav), out: R(out), pay, days: h / 24 };
 }
 // 함께 사는 가족 (가구 유형 문자열에서, 이름 없이 폰에 저장된 호칭으로). 데이터에 가구원 개인은 없으므로 추정이다
 const FAM = [[/배우자/, 'sp'], [/자녀/, 'ch'], [/손자녀/, 'gc'], [/어머니|편부모|부모/, 'mo'], [/아버지|부모/, 'fa'], [/형제자매/, 'sb'], [/친인척/, 'rl']];
@@ -129,7 +142,7 @@ export function seedOf(n, ctx = {}, now = Date.now()) {
   return {
     'seoulworld-rpg.life.v1': { sk: skillsOf(n), log: [], est: 1 },
     'seoulworld-rpg.phone.v1': { ct, fam: familyOf(n), msgs: [], unread: 0, home: xz ? { name: hm.label, x: xz[0], z: xz[1], own: 1 } : undefined, num: `010-${1000 + h % 9000}-${1000 + (h >>> 14) % 9000}` },
-    'seoulworld.quests.v1': { won: walletOf(n) },
+    'seoulworld.quests.v1': { won: walletOf(n, now) },
     'seoulsim.nim.key.mem': mem,
     'seoulsim.nim.key.seen': seen,
     'seoulworld-rpg.psy.v1': {},
@@ -143,7 +156,7 @@ export function switchTo(id, n = null, ctx = {}) {
   if (cur(ls) === id) return { prev: id, fresh: false, away: 0, same: true };
   dispatchEvent(new CustomEvent('koop:body-save'));
   const r = swap(ls, id, () => n && seedOf(n, ctx), Date.now(), n && id !== 'me' ? (d, h) => {
-    if (h < 12) return null; const q = d['seoulworld.quests.v1'] ||= {}, x = settleWallet(n, q.won, h); q.won = x.w; return x;
+    if (h < 1) return null; const q = d['seoulworld.quests.v1'] ||= {}, x = settleWallet(n, q.won, h); q.won = x.w; return x;
   } : null);
   dispatchEvent(new CustomEvent('koop:body', { detail: { id, prev: r.prev, n, fresh: r.fresh, away: r.away } }));
   return r;

@@ -326,7 +326,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       if (!ov && !glass && norm && !gw && !hipRise && !balc && !piloti) { if (isNear) coll.push(mkC(P, x0, z0, x1, z1, top, { k, gw })); aroof.push(bIdx, max(1, rc.reduce((a, v) => a * 64 + round(min(1, v) ** (1 / 2.2) * 63), 0))); continue; }
       veto.push(bIdx);
     }
-    const lr = !hipRise && (k == 2 || k == 1 && h < 15) && h < 20, para = dfN && lr && h >= 9;
+    const lr = !hipRise && (k == 2 || k == 1 && h < 15) && h < 20, para = dfN && !hipRise && h >= 9; // 옥상 난간: 평지붕 9 m 이상 상자 건물 모두 (사무실, 상가도, 2026-12-12)
     let proceduralFacade = hipRise ? gable ? FACADE_GABLE : FACADE_HIP : 0;
 
     const lightV = windowUvOffset(windowBuildingSeed(cx, cz), k != 1 && k != 2 && (glass || k == 3 || k == 7));
@@ -732,7 +732,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       }
       if (runs.length) { r.s = runs; r.so = offsets; }
     } else if (isNear && c == 6 && w >= 4) ribbon(P, w, ry, rCol, 1, 0, 0, 1, 2); // 넓은 보행가(명동 등)는 아스팔트 대신 보도블록, 연석,점자 띠 없이
-    else ribbon(P, w, ry, rCol, c > 6 ? min(w, 24) * .02 : isNear || c <= 2 ? rCode : 0); // 산책로: det 0 안에 폭(w*.02)을 실어 셰이더가 가장자리를 잔디에 녹임
+    else ribbon(P, w, ry, rCol, c > 6 ? pts.some(p => ht(...p, 1)) && w / 50 : isNear || c < 3 ? rCode : 0); // 산책로: det 0 안에 폭(w*.02)을 실어 셰이더가 가장자리를 잔디에 녹임
   }
   for (const [P, ys, w, c, lowBr, wi, rCol, rCode] of elevList) {
     const openFn = (x, z, y, ux, uz, pier) => {

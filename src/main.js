@@ -262,7 +262,7 @@ addEventListener('keydown', e => {
   if (suitCine.on && !/^(Shift|Control|Alt|Meta)/.test(e.code)) { suitCine.skip(); return; }
   if (D.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement.tagName)) { if (e.code === 'Escape') { D.activeElement.blur(); closeModals(0); } return; }
   if ((e.key === '/' || e.code === 'Slash') && !(e.ctrlKey || e.metaKey || e.altKey)) { e.preventDefault(); openSearch(); return; }
-  if (/^Key[EFG]$/.test(e.code) && D.body.classList.contains('ui-modal') && !R.npc?.open) return; // 창이 열려 있으면 세상 행동 키(E, F, G)는 무시
+  if (/^Key[EFG]$/.test(e.code) && D.body.classList.contains('ui-modal') && !R.npc?.open) return void ($('ph')?.classList.contains('on') && toast('📱 폰을 닫으면 (Esc) 차와 행동 키를 쓸 수 있어요')); // 창이 열려 있으면 세상 행동 키(E, F, G)는 무시, 폰이면 폰 알림 줄에 한 줄 안내
   keys.add(e.code);
   if (e.code === 'KeyR' && R.racing?.handleKey(e.code)) return;
   if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && walking.coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) fleet.deployParachute(person);
@@ -286,23 +286,30 @@ addEventListener('mousemove', e => {
 D.addEventListener('pointerlockchange', () => { $(HP[7]).style.display = D.pointerLockElement ? 'block' : 'none'; });
 canvas.addEventListener('wheel', e => { st.camDist = Mn(st.mode === 'walk' ? 40 : 120, Mx(2.5, st.camDist * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: true });
 
-// 알림은 줄을 서서 하나씩 약 2초 (같은 말은 한 번, 4개까지, 15초 지난 것은 버림). 폰이나 메뉴가 열려 있으면 그 안의 알림 줄에, 터치에서 지도 같은 다른 창이나 권능 카드가 떠 있으면 닫힐 때까지 기다린다
-const toastQ = []; let toastT = 0, toastCur = '', toastEl;
-function toast(msg) {
+// 알림은 줄을 서서 하나씩 (같은 말은 한 번, 4개까지, 15초 지난 것은 버림). 기다리는 알림이 있으면 1.5초, 없으면 2.2초.
+// 누른 일의 답(누르고 0.8초 안의 알림)과 📍 도착 알림은 앞줄로 가고, 보이던 보통 알림은 바로 넘긴다 (4차 비평: 답이 5~6초 늦음).
+// 폰이나 메뉴가 열려 있으면 그 안의 알림 줄에, 터치에서 지도 같은 다른 창이나 권능 카드가 떠 있으면 닫힐 때까지 기다리고, 권능 카드에 가린 알림은 다시 줄 맨 앞에
+const toastQ = []; let toastT = 0, toastCur = '', toastPri = 0, toastHud = 0, toastEl, toastIn = 0;
+addEventListener('pointerdown', () => { toastIn = performance.now(); }, true);
+addEventListener('keydown', e => { if (!e.repeat && !/^(Key[WASDQ]|Arrow|Shift|Space|Control|Alt)/.test(e.code)) toastIn = performance.now(); }, true);
+function toast(msg, pri) {
   if (!msg || msg === toastCur || toastQ.some(q => q[0] === msg)) return;
-  toastQ.push([msg, performance.now()]); if (toastQ.length > 4) toastQ.shift();
-  if (!toastT) toastNext();
+  pri = msg.startsWith('📍') ? 2 : +(pri === true || performance.now() - toastIn < 800); // 2: 도착한 곳, 1: 누른 일의 답, 0: 보통
+  toastQ.splice(pri > 1 ? 0 : pri ? toastQ.filter(q => q[2]).length : toastQ.length, 0, [msg, performance.now(), pri]);
+  if (toastQ.length > 4) { const i = toastQ.findIndex(q => !q[2]); toastQ.splice(i < 0 ? 4 : i, 1); }
+  if (!toastT || toastCur && pri > toastPri) { clearTimeout(toastT); toastNext(1); }
 }
-function toastNext() {
+function toastNext(cut) {
   const b = D.body.classList, ph = D.querySelector('#ph.on .ph-nt, #ui-menu.open .ui-nt');
+  if (toastCur && toastHud && !cut && $('god-wake')) toastQ.unshift([toastCur, performance.now(), toastPri]);
   if (toastEl) toastEl.style.opacity = 0;
   toastT = 0; toastCur = '';
   while (toastQ.length && performance.now() - toastQ[0][1] > 15e3) toastQ.shift();
   if (!toastQ.length) return;
   if (!ph && (b.contains('ui-modal') && b.contains('mb-touch') || $('god-wake'))) return void (toastT = setTimeout(toastNext, 500));
   toastEl = ph || $(HP[8]); if (!toastEl) return;
-  toastEl.textContent = toastCur = toastQ.shift()[0]; toastEl.style.opacity = 1;
-  toastT = setTimeout(toastNext, 2200);
+  const q = toastQ.shift(); toastEl.textContent = toastCur = q[0]; toastPri = q[2]; toastHud = !ph; toastEl.style.opacity = 1;
+  toastT = setTimeout(toastNext, toastQ.length ? 1500 : 2200);
 }
 
 const kHint = D.querySelector('#keys .k-hint'), kHint0 = kHint?.innerHTML;
@@ -318,7 +325,7 @@ function setMode(m) {
     C.speed = 0;
     if (m !== 'drive' && Ma(camera.fov - 65) > 1e-3) { camera.fov = 65; upCam(); }
   }
-  if (m === 'fly') { suitUp(true); flightFx.burst(P); st.flyVel.set(0, 0, 0); P.y += 3; st.camDist = Mx(st.camDist, 12); toast('🦾 슈트 변신! ' + (tch() ? UI.tc[1] : T[3]).replace(/^\S+ /, '')); }
+  if (m === 'fly') { suitUp(true); flightFx.burst(P); st.flyVel.set(0, 0, 0); P.y += 3; st.camDist = Mx(st.camDist, 12); const ft = tch() ? UI.tc[1] : T[3]; toast('🦾 슈트 변신! ' + (window.__i18n?.tr(ft) ?? ft).replace(/^\S+ /, '')); } // 영어 화면: 키가 이모지까지 맞아야 하므로 떼기 전에 번역
   else if (st.mode === 'fly') { suitUp(false); flightFx.burst(P); }
   if (m === 'walk') { st.camDist = 7; if (st.onGround) st.vy = 0; if (bailed) fleet.deployParachute(person, true); else if (st.mode === 'fly') toast('🚶 변신 해제, 다시 걷기'); }
   if (m === 'drive') {
@@ -370,7 +377,7 @@ async function safeTeleport(x, z, label) {
     if (coverAt(P.x, P.z) === 3 && P.y < 4.2) P.y = 4.2;
     syncP();
   }
-  toast(HP[3] + (label || $(HP[12])?.textContent || T[27])); // 좌표 숫자는 알림에 쓰지 않는다
+  toast(HP[3] + (label || $(HP[12])?.textContent || T[27])); // 📍로 시작해 줄 맨 앞에 선다. 좌표 숫자는 알림에 쓰지 않는다
 }
 map.onPick = (x, z) => { safeTeleport(x, z); };
 
@@ -549,7 +556,8 @@ $(HP[18]).textContent = fmt(UI.st[5], { b: manifest.stats.buildings.toLocaleStri
 const stBtn = $(HP[17]); stBtn.style.display = 'block';
 stBtn.onclick = () => {
   $(HP[16]).style.display = 'none'; canvas.requestPointerLock?.()?.catch?.(() => {});
-  try { if (!isCL || localStorage.getItem(LSK[7])) avatar.ensureReady(); } catch {}
+  // 폰에서 저장된 아바타가 없으면 바로 받지 않고 8초 뒤에 기본 코디를 입힌다 (예전엔 끝까지 안 받아 깃들지 않은 '나'가 파란 기본 몸으로 남았다)
+  try { if (!isCL || localStorage.getItem(LSK[7])) avatar.ensureReady(); else setTimeout(() => avatar.ensureReady(), 8e3); } catch {}
   // 시작 직후 모듈 생성이 한 프레임에 몰려 멈추지 않게 180 ms 간격으로 차례로 시작한다
   [...[9, 0, 2, 4, 7].map(i => ensFns[i]), ensureLandmarks, ensureUi, ensureInteract, ensureCj, ensureNews, ensureSwim].forEach((f, i) => setTimeout(() => void f(), i * 180)); setTimeout(ensureEcon, 4e3);
   // 인구 시뮬레이션 대시보드와 폰 앱(번들 밖 public/population), 생활 사건은 뉴스가 구독
