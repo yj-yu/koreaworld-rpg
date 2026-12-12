@@ -158,7 +158,9 @@ export function lcWarp(x, z, L) {
   return (a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv;
 }
 // MVT land use/cover code (korea-atlas cfg lu, lc, lcs) -> terrain cover. 3 commercial, 6 industrial, 7 civic, 11 residential stay paved (0).
-const SG_COV = [0, 4, 2, 5, 0];
+// Satellite ground class (scripts/build-korea-school-grounds.py) -> cover: 1 masato, 2 turf, 3 plants, 4 paved yard, 5 tartan,
+// 6 asphalt parking, 7 stone plaza, 8 built-up lawn or tree group (only over plain urban ground), 9 gravel or dirt parking
+const SG_COV = [0, 4, 2, 5, 0, 13, 14, 6, 2, 12];
 const ZK_COV = { 1: 1, 2: 2, 4: 5, 8: 8, 9: 9, 10: 10, 21: 11 };
 // Shore ground: low land within 30 m of open sea (beaches) and natural grass within 10 m of rivers becomes sand (cover 8).
 // Cells within 6 m of a building footprint stay paved (ports, seawall promenades); steep coastal cells keep rock/forest.
@@ -724,15 +726,15 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       for (const w of ws) { lakeLvl.set(w, ly); if (w.id) lruS(lakeYC, w.id, ly, 512); }
     }
 
-    const sgq = new Uint8Array(n * n); let sgOn = false;
+    const sgq = new Uint8Array(n * n), sgG = new Uint8Array(n * n); let sgOn = false;
     for (const t of sgT || []) if (t) for (let j = 0; j < n; j++) {
       const gj = (z0 + j * cell - t.gz * LM) / 10; if (gj < 0 || gj >= t.n) continue;
       for (let i = 0; i < n; i++) { const gi = (x0 + i * cell - t.gx * LM) / 10; if (gi >= 0 && gi < t.n) { const v = t.u8[8 + gj * t.n + gi]; if (v) { sgq[j * n + i] = v; sgOn = true; } } }
     }
     for (const m of mvts) {
       for (const z of m.z) { const cv = ZK_COV[z.zk] || 0; if (z.zk === 11) { /* residential land use keeps WorldCover gardens, fields and woods */ scan(z, (q, wx, wz) => { if (cover[q] !== 3 && !hasL[q] && pip(wx, wz, z.pts)) cover[q] = cv; }); continue; } scan(z, (q, wx, wz) => { if (cover[q] !== 3 && pip(wx, wz, z.pts)) cover[q] = cv; }); }
-      // Satellite ground classes win over the map's school and pitch zones: 1 masato dirt, 2 turf, 3 lawn and trees, 4 paved yard
-      if (sgOn) for (let q = 0; q < n * n; q++) if (sgq[q] && cover[q] !== 3) cover[q] = SG_COV[sgq[q]];
+      // Satellite ground classes win over the map's school, pitch, parking and plaza zones; built-up green only greens plain urban ground
+      if (sgOn) for (let q = 0; q < n * n; q++) { const v = sgq[q]; if (v && cover[q] !== 3) { if (v !== 8) cover[q] = SG_COV[v]; else if (!cover[q]) { cover[q] = 2; sgG[q] = 1; } } }
       for (const b of m.b) stamp(b.cx, b.cz, 1, 0, 1);
       for (const w of m.w) {
         const ly = lakeLvl.get(w);
@@ -826,6 +828,8 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         const j0 = Mx(0, Mf((rz0 - 30 - z0) / cell)), j1 = Mn(n - 1, Mc((rz1 + 30 - z0) / cell));
         for (let jj = j0; jj <= j1; jj++) for (let ii = i0; ii <= i1; ii++) {
           const q = jj * n + ii;
+          // satellite built-up green stays 3 m off the road edge (street tree canopy over sidewalks is not lawn)
+          if (sgG[q]) { const wx = x0 + ii * cell, wz = z0 + jj * cell; if (segProj(wx, wz, ax, az, bx, bz)[3] <= (r.w * .5 + 3) ** 2) { cover[q] = 0; sgG[q] = 0; } }
           // offline WorldCover river: the road and its nearest 10 m cells (half width + 6 m, bridges skipped above) stay land
           if (lcRiv[q]) { const wx = x0 + ii * cell, wz = z0 + jj * cell; if (segProj(wx, wz, ax, az, bx, bz)[3] <= (r.w * .5 + 6) ** 2) { cover[q] = 0; inlandW[q] = 0; lcRiv[q] = 0; heights[q] += 1.1; } continue; }
           if (inlandW[q]) continue;
