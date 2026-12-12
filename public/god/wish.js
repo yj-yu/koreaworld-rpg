@@ -19,6 +19,54 @@ body.mb-touch #god-wish{left:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 2
 body.mb-touch.mb-land #god-wish{bottom:calc(env(safe-area-inset-bottom,0px) + 224px)}`;
 
 let J = null, cur = null;
+const WALK_MAX = 700; // 이보다 멀면 차(자동 주행)로 간다. 가까운 청크(약 900 m)만 길 정보가 있다
+
+// 걷는 길 찾기: 가까운 청크 도로(streamer.roadWaysAround, 등급 c 0 고속, 1~3 간선, 4 생활, 5 진입, 6 보도, 7 오솔길)를
+// 3 m 격자로 이은 무향 그래프에서 A*. 고가(ys)는 뺀다. 찻길은 너비 반 + 1.3 m 만큼 진행 방향 오른쪽(보도)으로 비켜 걷는다.
+// 반환: [x0, z0, x1, z1, ...] 또는 null. 한 번 찾는 데 수 ms (길 수천 개), 20초나 길을 벗어났을 때만 다시 찾는다.
+export function walkRoute(g, x0, z0, x1, z1) {
+  const S = g.streamer; if (!S?.roadWaysAround) return null;
+  const R = Math.hypot(x1 - x0, z1 - z0) / 2 + 220, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const key = new Map(), X = [], Z = [], adj = [];
+  // 4 m 안의 꼭짓점은 같은 점으로 본다 (길이 만나는 곳의 좌표가 청크나 길마다 조금씩 달라 이어지지 않던 것)
+  const node = (x, z) => {
+    const gx = Math.round(x / 4), gz = Math.round(z / 4);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of key.get((gx + a) * 100003 + gz + b) || []) if (Math.hypot(X[i] - x, Z[i] - z) < 4) return i;
+    const i = X.length, k = gx * 100003 + gz; X.push(x); Z.push(z); adj.push([]); (key.get(k) || key.set(k, []).get(k)).push(i); return i;
+  };
+  for (const s of S.roadWaysAround(cx, cz, R)) {
+    if (s.ys || !s.pts || s.pts.length < 2) continue;
+    const m = s.c === 0 ? 3 : s.c <= 2 ? 1.15 : s.c >= 6 ? .9 : 1, off = s.c <= 5 && s.w >= 6 ? s.w / 2 + 1.3 : 0;
+    let a = node(s.pts[0][0], s.pts[0][1]);
+    for (let i = 1; i < s.pts.length; i++) {
+      const b = node(s.pts[i][0], s.pts[i][1]); if (a === b) continue;
+      const L = Math.hypot(X[b] - X[a], Z[b] - Z[a]) * m; adj[a].push(b, L, off); adj[b].push(a, L, off); a = b;
+    }
+  }
+  if (X.length < 2) return null;
+  let s0 = -1, s1 = -1, d0 = 60, d1 = 80;
+  for (let i = 0; i < X.length; i++) { const a = Math.hypot(X[i] - x0, Z[i] - z0), b = Math.hypot(X[i] - x1, Z[i] - z1); if (a < d0) { d0 = a; s0 = i; } if (b < d1) { d1 = b; s1 = i; } }
+  if (s0 < 0 || s1 < 0) return null;
+  const n = X.length, cost = new Float64Array(n).fill(Infinity), via = new Int32Array(n).fill(-1), vo = new Float32Array(n), H = [];
+  const push = (f, id) => { let i = H.push([f, id]) - 1; while (i) { const p = (i - 1) >> 1; if (H[p][0] <= f) break; [H[i], H[p]] = [H[p], H[i]]; i = p; } };
+  const pop = () => { const t = H[0], l = H.pop(); if (H.length) { H[0] = l; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < H.length && H[a][0] < H[m][0]) m = a; if (b < H.length && H[b][0] < H[m][0]) m = b; if (m === i) break; [H[i], H[m]] = [H[m], H[i]]; i = m; } } return t; };
+  cost[s0] = 0; push(0, s0);
+  for (let it = 0; H.length && it < 40000; it++) {
+    const [f, u] = pop(); if (u === s1) break; if (f > cost[u] + Math.hypot(X[u] - x1, Z[u] - z1) + 1e-6) continue;
+    const A2 = adj[u];
+    for (let q = 0; q < A2.length; q += 3) { const v = A2[q], c = cost[u] + A2[q + 1]; if (c < cost[v]) { cost[v] = c; via[v] = u; vo[v] = A2[q + 2]; push(c + Math.hypot(X[v] - x1, Z[v] - z1), v); } }
+  }
+  if (via[s1] < 0 && s1 !== s0) return null;
+  const ids = []; for (let k = s1; k >= 0; k = via[k]) ids.push(k); ids.reverse();
+  const out = [];
+  for (let i = 0; i < ids.length; i++) {
+    const a = ids[Math.max(0, i - 1)], b = ids[Math.min(ids.length - 1, i + 1)], o = Math.max(vo[ids[i]], i + 1 < ids.length ? vo[ids[i + 1]] : 0);
+    let dx = X[b] - X[a], dz = Z[b] - Z[a]; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    out.push(X[ids[i]] - dz * o, Z[ids[i]] + dx * o); // 진행 방향 오른쪽 = (-dz, dx), 우측 보행
+  }
+  out.push(x1, z1);
+  return out;
+}
 
 // 소원 대상 자리: 친구, 동료, 이웃은 그 사람이 있을 만한 곳, 나머지는 깃든 사람 자신의 장소
 function spot(w, n, npc) {
@@ -84,7 +132,7 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
   const kd = e => { if (me.au && e.isTrusted && MV.includes(e.code)) auStop(J.ui.autoStop); };
   const pd = e => { if (me.au && e.target?.closest?.('#mb-stickzone,#mb-stick')) auStop(J.ui.autoStop); };
   const auStop = msg => {
-    const A = me.au; if (!A) return; me.au = null; cancelAnimationFrame(A.raf); if (A.w) G()?.keys?.delete('KeyW');
+    const A = me.au; if (!A) return; me.au = null; cancelAnimationFrame(A.raf); if (A.w) G()?.keys?.delete('KeyW'); if (A.ph === 'car' && A.tr?.autopiloting) A.tr.autopilot(false);
     removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true);
     msg ? note(msg) : show(sub0);
   };
@@ -100,7 +148,7 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
     let T = pickT();
     for (let i = 0; i < (me.again ? 8 : 3) && (!T || T.again) && !me.done; i++) { await new Promise(r => setTimeout(r, 1000)); T = pickT() || T; }
     if (!T) return note(J.ui.autoNone);
-    const A = me.au = { T, t0: performance.now(), lt: performance.now(), lp: null, st: 0, w: 0, m: T.shop || '' };
+    const A = me.au = { T, t0: performance.now(), lt: performance.now(), lp: null, st: 0, sk: 0, w: 0, k: 0, rt: null, rT: 0, ph: 'walk', m: T.shop || '' };
     addEventListener('keydown', kd, true); addEventListener('pointerdown', pd, true); show(sub0);
     const P = g.st.pos;
     const arrive = async () => {
@@ -111,23 +159,78 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
             if (T.job) { (await g.phone?.())?.go?.('job'); return auStop(); }
       if (w.k === 'stay') { A.m = L(J.ui.autoStay); show(sub0); return; } // 머무르는 동안은 그대로 둔다 (1초 점검이 시간을 센다)
     };
+    // 걸을 길: 가까운 청크의 실제 길(보도, 골목, 찻길 가장자리)을 이은 그래프에서 A*로 찾는다. 찻길은 오른쪽 보도 쪽으로 비켜 걷는다.
+    const plan = () => {
+      const Gl = A.ph === 'toCar' ? A.sub : T, R = A.rt = walkRoute(g, P.x, P.z, Gl.x, Gl.z); A.k = 0; A.rT = 0; if (!R) return;
+      // 지금 자리에서 가장 가까운 꼭짓점 다음부터 걷는다 (다시 찾을 때 뒤로 돌아가지 않게)
+      let bd = Infinity; for (let i = 0; i < R.length; i += 2) { const q = Math.hypot(R[i] - P.x, R[i + 1] - P.z); if (q < bd) { bd = q; A.k = i; } }
+      if (A.k + 2 < R.length) { const ax = R[A.k + 2] - R[A.k], az = R[A.k + 3] - R[A.k + 1]; if ((P.x - R[A.k]) * ax + (P.z - R[A.k + 1]) * az > 0) A.k += 2; }
+    };
     const step = () => {
       if (me.au !== A) return;
       A.raf = requestAnimationFrame(step);
-      const now = performance.now(), dt = (now - A.lt) / 1e3; A.lt = now;
-      if (g.st.mode !== 'walk' || me.done) return auStop();
+      const now = performance.now(), dt = Math.min(.25, (now - A.lt) / 1e3); A.lt = now;
+      if (me.done) return auStop();
+      if (A.ph === 'car') { // 차로 이동: 도로 그래프 자동 주행(src/traffic). 다 오면 내려서 걷는다
+        if (g.st.mode !== 'drive') { A.ph = 'walk'; A.rt = null; return; }
+        if (!A.tr?.autopiloting && (A.ct += dt) > 1.2) { g.setMode?.('walk'); A.ph = 'walk'; A.rt = null; A.m = ''; show(sub0); }
+        return;
+      }
+      if (A.ph === 'wait') return;
+      if (g.st.mode !== 'walk') return auStop();
       if (A.arr) return;
       const d = Math.hypot(T.x - P.x, T.z - P.z);
       if (d <= T.r) { A.arr = 1; return void arrive(); }
-      if (d > 350 && !A.tp) { // 멀면 버스나 지하철을 탄 것으로 치고 근처 길로 옮긴다
-        A.tp = 1; if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
-        const r = g.streamer.nearestRoad?.(T.x, T.z, 60), q = r || { x: T.x, z: T.z };
-        A.m = L((d < 1500 ? J.ui.autoBus : J.ui.autoSub).replace('{m}', Math.round(d / 1000 * (d < 1500 ? 4 : 2.5) + 5))); show(sub0); // 이동 시간은 거리로 어림 (추정)
-        void g.teleport(q.x, q.z).then(() => { A.lp = null; A.st = 0; A.tp = 2; }); return;
+      if (d > WALK_MAX && !A.far) { A.far = 1; void ride(d); return; }
+      const Gl = A.ph === 'toCar' ? A.sub : T;
+      if (A.ph === 'toCar' && Math.hypot(Gl.x - P.x, Gl.z - P.z) < 6) { void startCar(); return; }
+      if (!A.rt) plan(); // 다시 찾기는 길에서 벗어났을 때만 (주기적으로 바꾸면 갈림길에서 오락가락한다)
+      const R = A.rt;
+      let tx = Gl.x, tz = Gl.z;
+      if (R) {
+        while (A.k < R.length - 2 && Math.hypot(R[A.k] - P.x, R[A.k + 1] - P.z) < 2.6) A.k += 2;
+        // 길에서 25 m 넘게 벗어나면(밀리거나 막혀서) 다시 찾는다
+        if (Math.hypot(R[A.k] - P.x, R[A.k + 1] - P.z) > 40) { plan(); return; }
+        if (A.k < R.length - 2) { tx = R[A.k]; tz = R[A.k + 1]; }
       }
-      if (A.tp === 1) return;
-      g.st.camYaw = Math.atan2(T.x - P.x, T.z - P.z) - Math.PI; if (!A.w) { g.keys.add('KeyW'); A.w = 1; }
-      if ((A.st += dt) > 2) { if (A.lp && Math.hypot(P.x - A.lp[0], P.z - A.lp[1]) < .8 && d < 9) { A.arr = 1; return void arrive(); } /* 벽이나 사람에 막혀도 가까우면 도착 */ if (A.lp && Math.hypot(P.x - A.lp[0], P.z - A.lp[1]) < .8) { g.keys.delete('KeyW'); A.w = 0; const q = T.ag ? { x: T.x + 1.5, z: T.z + 1.5 } : (g.streamer.nearestRoad?.(T.x, T.z, 25) || T); void g.teleport(q.x, q.z); } A.lp = [P.x, P.z]; A.st = 0; }
+      g.st.camYaw = Math.atan2(tx - P.x, tz - P.z) - Math.PI; if (!A.w) { g.keys.add('KeyW'); A.w = 1; }
+      A.fr = (A.fr || 0) + 1;
+      if ((A.st += dt) > 1.6 && A.fr >= 45) { A.fr = 0; // 시간과 프레임 둘 다 채워야 막힘 판정 (느린 기기에서 잘못 막힘으로 보지 않게)
+        const moved = A.lp ? Math.hypot(P.x - A.lp[0], P.z - A.lp[1]) : 9;
+        if (moved < .8 && d < 9) { A.arr = 1; return void arrive(); } // 벽이나 사람에 막혀도 가까우면 도착
+        if (moved < .8) { // 막힘: 다음 꼭짓점으로 넘기고, 세 번 막히면 그 꼭짓점으로 살짝 건너뛴다
+          if (R && A.k < R.length - 2) A.k += 2;
+          if (++A.sk >= 3) { A.sk = 0; const q = R && A.k < R.length ? { x: R[A.k], z: R[A.k + 1] } : (g.streamer.nearestRoad?.(T.x, T.z, 25) || T); void g.teleport(q.x, q.z); }
+        } else A.sk = 0;
+        A.lp = [P.x, P.z]; A.st = 0;
+      }
+    };
+    // 먼 곳(걸을 길 정보가 없는 거리): 차도(자동 주행 도로 그래프)까지 걸어가 내 차를 불러 타고 자동 주행한다. 도착하면 내려서 마저 걷는다.
+    // 차를 쓸 수 없으면(도로 그래프 없음 등) 대중교통을 탄 것으로 치고 옮긴다.
+    const ride = async d => {
+      if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
+      A.ph = 'wait'; A.dd = d;
+      const tr = A.tr = await g.ensureTraffic?.().catch(() => null);
+      if (me.au !== A) return;
+      const E = tr?.graph?.edges; let q = null, bd = 300;
+      if (E && g.toggleCar) for (const e of E) { if (e.dead || e.ys || !e.pts || e.c > 4) continue; const Pp = e.pts; for (let i = 0; i + 3 < Pp.length; i += 2) { const dd = Math.hypot(Pp[i] - P.x, Pp[i + 1] - P.z); if (dd < bd) { bd = dd; q = { x: Pp[i], z: Pp[i + 1], yaw: Math.atan2(-(Pp[i + 2] - Pp[i]), -(Pp[i + 3] - Pp[i + 1])) }; } } }
+      if (!q) return hop();
+      A.sub = q; A.rt = null; A.m = L(J.ui.autoToCar); show(sub0); A.ph = 'toCar';
+    };
+    const startCar = async () => {
+      A.ph = 'wait'; if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
+      g.toggleCar(true); for (let i = 0; i < 30 && g.st.mode !== 'drive'; i++) await new Promise(r => setTimeout(r, 200)); // 차 모델을 처음 받을 때는 조금 걸린다
+      if (me.au !== A) return;
+      const c = g.st.car, q = A.sub;
+      if (g.st.mode === 'drive' && c) { c.pos.x = q.x; c.pos.z = q.z; c.yaw = q.yaw; c.speed = 0; } // 차는 찻길 위, 가는 방향으로 선다
+      if (g.st.mode === 'drive' && A.tr?.autopilot(true, T.x, T.z)) { A.ct = 0; A.ph = 'car'; A.m = L(J.ui.autoCar); show(sub0); return; }
+      if (g.st.mode === 'drive') g.setMode?.('walk');
+      return hop();
+    };
+    const hop = async () => {
+      const d = A.dd, r = g.streamer.nearestRoad?.(T.x, T.z, 60), q = r || { x: T.x, z: T.z };
+      A.m = L((d < 1500 ? J.ui.autoBus : J.ui.autoSub).replace('{m}', Math.round(d / 1000 * (d < 1500 ? 4 : 2.5) + 5))); show(sub0); // 이동 시간은 거리로 어림 (추정)
+      await g.teleport(q.x, q.z); A.lp = null; A.st = 0; A.rt = null; A.ph = 'walk';
     };
     A.raf = requestAnimationFrame(step);
   };

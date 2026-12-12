@@ -7885,5 +7885,7 @@
 "도착. 잠깐 머무는 중": "Arrived. Staying a while",
 "버스 타고 이동 (약 {m}분)": "Took the bus (about {m} min)",
 "지하철 타고 이동 (약 {m}분)": "Took the subway (about {m} min)",
-"지금은 못 해요. 걸을 수 있을 때 다시 눌러 주세요": "Can't right now. Tap again once you can walk"
+"지금은 못 해요. 걸을 수 있을 때 다시 눌러 주세요": "Can't right now. Tap again once you can walk",
+"차 타고 가는 중 (자동 주행)": "Driving there (autopilot)",
+"찻길로 가서 차 부르는 중": "Walking to the road to call your car"
 }
