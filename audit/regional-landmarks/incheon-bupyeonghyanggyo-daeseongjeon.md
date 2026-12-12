@@ -1,0 +1,24 @@
+# Bupyeonghyanggyo Daeseongjeon, Incheon
+
+## Selection and site
+
+The worktree was clean at `9a7e4d95` following the committed Namyangju Neungnae Station asset. Both tier-two candidates already have committed GLBs and manifests. The local hero files, generators, manifests and runtime inventory had no Bupyeonghyanggyo entry or other Gyeyang hero. The asset wishlist had no assignees or comments and the only open PR covered Busan Beomeosa. Gyeongju Cheomseongdae is covered by its own branch. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+Korea Heritage Service records the present compound at 19 Hyanggyo-ro, Gyeyang-gu. Gyeyang's municipal data records the reconstruction at this location in 1688. HeritageWiki identifies the Daeseongjeon shrine behind the inner gate and paired auxiliary shrines, separate from the lower lecture hall. The Wikimedia Commons site pin at 37°32′23″N, 126°43′11″E yields the provisional compound locator `[126.719722, 37.539722]` in WGS84 longitude and latitude. Exact platform center, ground contact elevation and true bearing require independent georeferenced confirmation. The asset is unplaced. [KHS designation](https://heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2112300120000) [Gyeyang public dataset](https://www.data.go.kr/data/15100560/fileData.do?recommendDataYn=Y) [HeritageWiki layout](https://dh.aks.ac.kr/~heritage/wiki/index.php/부평향교) [Compound locator](https://commons.wikimedia.org/wiki/Category:Bupyeong_Hyanggyo)
+
+## Observations and dimensions
+
+- The Incheon Today courtyard view published in June 2023 shows a wide stone platform with a low central step, four round porch posts, three recessed green door bays with four leaves each, and a shallow sweep across the tiled eave. The July 2023 Gyeyang district oblique confirms the separation between the post and door planes, the stacked ochre porch return panels and a tiled ridge behind the eave. Publication dates are known. Capture dates are unspecified. Both photos were consulted visually. [Incheon Today front](https://www.incheontoday.com/news/articleView.html?idxno=230757) [Gyeyang district oblique, image 12](https://www.welfarehello.com/community/hometownNews/7c346aea-3539-430e-97b6-7fb48c2846ef)
+- The 9,596 m² in the designation is the listed site area. The visited sources give no surveyed dimensions for the hall itself. Model estimates are 8.44 m between the outer porch post centers, 0.66 m from local grade to the platform top and 1.38 m from the post axes to the main door plane. The estimated GLB envelope is 10.72 x 5.66 x 6.75 m in X/Y/Z. The platform center is at local grade (Y=0) and +Z faces the courtyard. Roof section, back slope, rear and gable-end details, joinery and masonry dimensions are provisional. The exterior has original vertex-colored geometry, a blank plaque and simplified paint bands. The neighboring shrines, courtyard and interior are outside the model scope.
+
+## Verification
+
+- The [courtyard render](incheon-bupyeonghyanggyo-daeseongjeon-courtyard.jpg) reproduces the wide, low silhouette, swept eave and raised platform across the three bays. Vertical rays on the reimported GLB confirm lift at the end of the main ridge and both eaves. The tiled profile is more regular than the photographed hall.
+- The [porch oblique](incheon-bupyeonghyanggyo-daeseongjeon-porch.jpg) shows the ochre returns framing the recessed lattice doors. Horizontal rays hit all four post fronts and each of the three door bays about 1.5 m farther back. The lattice spacing, painted bracket detail and rear elevation are simplified.
+- The focused GLB and manifest checks passed with zero warnings at **1,397,584 bytes, 19,012 triangles, one draw call and zero textures**. Both audit images are Blender Cycles renders of the reimported GLB.
+
+Reproduce with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_incheon_bupyeonghyanggyo_daeseongjeon.py -- --review`.
+
+## Next regional revision
+
+Carry forward the **Bonjeoksa Three-story Stone Pagoda in Taebaek** for the next revision round. The May 2017 field account identifies a drip groove on the first roof stone and the measured survey catalogue indexes the comparison at p. 85, underside plan at p. 121 and section at p. 123. Obtain the sheets or a clear low oblique that resolves the groove section and corner returns before cutting it. Verify any supported change in a low oblique and preserve the hill-backed silhouette, 2.97 m modeled height, finial socket, unplaced status and existing 341,164-byte, 6,332-triangle, one-draw-call, zero-texture ceilings. [Taebaek audit](taebaek-bonjeoksa-pagoda.md) [2017 field account](https://12977705.tistory.com/8725416) [Measured survey catalogue](https://dl.nanet.go.kr/detail/MONO12024000009701)
