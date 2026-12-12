@@ -1,17 +1,23 @@
 // 지방 관공서(시청,군청,구청,보건소,행정복지센터,읍,면사무소)와 병원 앞: 게양대 3, 상징 없는 돌 표지판(일반 낱말만, 실제 이름,로고 없음), 주차장 칸 선.
-//   절차적 추정(실측 아님). 자리 근거 = 청크 표지 이름(streamer.korea.buildChunk().signs: 저장소 Overture 상가 점 + 런타임 벡터 타일 POI 이름).
+//   절차적 추정(실측 아님). 자리 근거 = 청크 표지 이름(streamer.korea.buildChunk().signs: 저장소 Overture 상가 점 + 런타임 벡터 타일 POI 이름),
+//   그리고 7개 광역시,특별자치시 OSM 관공서(시청,구청,군청,도청),큰 병원 자리(public/props/civic-osm-data.js, 이름 표지보다 먼저, 이름 글 없음)
 //   저장소 Overture 점엔 병원(의료 분류 2)이 있고 관공서는 없음(시청 낱말은 '시청점' 같은 가게 지점명뿐): 관공서는 런타임 POI 이름으로만 생김
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o). 지방 청크(manifest에 없는 청크)만
 // 이름: 분류가 음식(0),소매(1)면 제외('스타벅스 전주시청' 같은 지점명). 괄호 뒤붙이 뗀 이름이 관공서 낱말(OFFICE)로 끝나면 관공서, 병원,의료원으로 끝나면(동물,가축,애견,펫,공구,약품 든 이름 제외) 병원
 // 건물: 점이 든 건물, 없으면 외곽선 10m 안 가장 가까운 건물. 건물마다 하나. 관공서 바닥 bbox ≥ 150㎡,처마 높이 ≥ 4m, 병원 ≥ 400㎡,≥ 7m
 // 정면: 길이 6m+ 변마다 가운데에서 바깥으로 1m씩 30m까지, 처음 닿는 차도(등급 ≤ 5) 거리 − 1.5 = 앞마당 F ≥ 4.5인 변 가운데 길 거리가 가장 짧은 변(다른 건물에 먼저 막히면 제외)
 //   (길에 바로 붙은 변(앞마당 < 4.5m)은 건너뜀: 거리 쪽 상가형이면 옆,뒤 앞마당 쪽이 정면)
+//   OSM 자리는 60m까지 찾고, 길 닿는 변이 없으면 빈 땅 8m+ 변 중 가장 긴 변(앞마당 = 빈 땅 − 1.5, 20m까지)
+//   앞마당 포장(정면 변 전체 × 앞 주차장 앞까지 또는 F − 1, 14m까지, 밝은 돌색 판)과 현관 캐노피(정면 가운데, 표지판,게양대 사이, 병원은 깊은 차 대는 지붕 + 기둥 2, 유리 문 판):
+//     아래 placeSites 주석. 게양대,표지판은 포장 위에 섬
 //   변 좌표 a(변 가운데 0), d(바깥 거리). 게양대 3: a = l/2 − 2 − 1.8i, d = min(3.5, F − 1), 콘크리트 받침 + 기둥(관공서 10m, 병원 8m) + 무늬 없는 깃발(흰,하늘,연두)
 //   표지판: a = −l/2 + 3, d = min(4, F − 1), 돌 받침 3.6 × 0.4 × 0.7 + 판 3.4 × 1.1 × 0.25(관공서 짙은 회색에 흰 글자, 병원 흰 판에 초록 글자) + 글자 판(길 쪽)
 //   주차장: 앞마당 F ≥ 9.5면 d = F − 6.9 … F − 1.5, a = −l/2 + 5.5 … l/2 − 7.5(표지판,게양대 피함), 아니면 다른 변(길이 10m+) d = 1.5 … 6.9.
 //     칸 2.5m(3~16칸), 5m 선 + 안쪽 끝 가로선, 아스팔트 판(윗면 = 최고 지반 + 0.03). 판 2m 격자 점이 모두 건물 밖, 길(등급 ≤ 6) 0.3m 밖일 때만
 //   게양대,표지판 자리도 건물 밖, 길 밖일 때만(아니면 그것만 생략)
 // 메시 2개(DC +2): 0 단위 상자(가운데 원점, Lambert + instanceColor), 1 글자 판(아틀라스 + morph). 충돌체 없음. 밤 조명 없음
+// 7개 광역시,특별자치시 OSM 관공서,큰 병원 자리(scripts/bake-civic-fronts.mjs, ODbL, 이름 글 없음): 이름 표지보다 먼저 씀
+import { CIVIC_OSM } from './civic-osm-data.js';
 export const WORDS = ['시청', '군청', '구청', '도청', '보건소', '보건지소', '보건진료소', '행정복지센터', '주민센터', '읍사무소', '면사무소', '병원', '의료원', '요양병원'];
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, run, warm } = L;
@@ -19,6 +25,7 @@ export function make(L) {
   const lin = c => c.map(v => v ** 2.2);
   const NW = WORDS.length, OFFICE = /(시청|군청|구청|도청|보건소|보건지소|보건진료소|행정복지센터|주민센터|읍사무소|면사무소)$/, HOSP = /(요양병원|병원|의료원)$/, NOTH = /동물|가축|애견|펫|공구|약품/;
   const CONC = lin([0.7, 0.69, 0.66]), POLE = lin([0.88, 0.88, 0.9]), STONE = lin([0.55, 0.53, 0.5]), DARK = lin([0.2, 0.21, 0.23]), WHITE = lin([0.93, 0.93, 0.91]);
+  const PAVE = lin([0.7, 0.66, 0.6]), GLASS = lin([0.16, 0.2, 0.24]), CANOPY = lin([0.86, 0.86, 0.84]);
   const ASPH = lin([0.2, 0.2, 0.21]), LINE = lin([0.92, 0.92, 0.9]), GREEN = lin([0.1, 0.45, 0.25]), FLAGS = [[0.95, 0.95, 0.95], [0.55, 0.72, 0.9], [0.62, 0.82, 0.5]].map(lin);
   const isKr = (o, tx, tz) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   // 이름 → { office, w(낱말 번호) } | null
@@ -32,15 +39,18 @@ export function make(L) {
     return m ? { office: false, w: WORDS.indexOf(m[1]) } : null;
   };
   const segD = (x, z, P) => { let d = Infinity; for (let i = 0, n = P.length >> 1; i < n; i++) { const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, l2 = dx * dx + dz * dz || 1, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / l2)); d = Mmin(d, Mhypot(x - ax - t * dx, z - az - t * dz)); } return d; };
-  // signs: [[x, z, 0, cat, name]], rd(x, z, pad, hi), H(x, z)
-  function placeSites({ coll: list, signs, rd, H }) {
+  // OSM 자리를 청크 키로: 'tx,tz' → [[x, z, 관공서 1|0, 낱말]]
+  const OSM_BY = new Map();
+  for (const e of CIVIC_OSM) { const k = Mfloor(e[0] / 500) + ',' + Mfloor(e[1] / 500); (OSM_BY.get(k) || OSM_BY.set(k, []).get(k)).push(e); }
+  const osmOf = (tx, tz) => OSM_BY.get(tx + ',' + tz) || [];
+  // signs: [[x, z, 0, cat, name]], osm: [[x, z, 관공서 1|0, 낱말]](이름 표지보다 먼저), rd(x, z, pad, hi), H(x, z)
+  function placeSites({ coll: list, signs, osm, rd, H }) {
     const out = [], used = new Set(), B = list.filter(b => isBldg(b) && b.pts?.length >= 6), sites = [];
     const inB = (x, z) => B.some(o => x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1 && pip(x, z, o.pts));
     const free = (x, z, hi = 6, pad = 0.3) => !inB(x, z) && !rd(x, z, pad, hi);
-    for (const sg of signs || []) {
-      const k = kindOf(sg[4], sg[3]);
+    const cand = [...(osm || []).map(([x, z, of, w]) => [x, z, { office: !!of, w, osm: true }]), ...(signs || []).map(sg => [sg[0], sg[1], kindOf(sg[4], sg[3])])];
+    for (const [px, pz, k] of cand) {
       if (!k) continue;
-      const [px, pz] = sg;
       let b = B.find(o => pip(px, pz, o.pts));
       if (!b) { let bd = 10; for (const o of B) { const d = segD(px, pz, o.pts); if (d < bd) { bd = d; b = o; } } }
       if (!b || used.has(b)) continue;
@@ -55,43 +65,22 @@ export function make(L) {
         const j = (i + 1) % n, ax = P[i * 2], az = P[i * 2 + 1], dx = P[j * 2] - ax, dz = P[j * 2 + 1] - az, l = Mhypot(dx, dz);
         if (l < 6) continue;
         const ex = dx / l, ez = dz / l, sgn = s2 < 0 ? -1 : 1, nx = ez * sgn, nz = -ex * sgn, mx = ax + dx / 2, mz = az + dz / 2;
-        let road = 0;
-        for (let d = 1; d <= 30; d++) { const x = mx + nx * d, z = mz + nz * d; if (rd(x, z, 0, 5)) { road = d; break; } if (d > 1 && inB(x, z)) break; }
-        E.push({ l, ex, ez, nx, nz, mx, mz, road });
+        // OSM 자리(확인된 관공서,병원)는 넓은 마당 안 건물이 많아 60 m까지, open = 처음 막는 건물(또는 길,끝)까지 거리
+        let road = 0, open = 0;
+        for (let d = 1, dm = k.osm ? 60 : 30; d <= dm; d++) { const x = mx + nx * d, z = mz + nz * d; if (rd(x, z, 0, 5)) { road = d; break; } if (d > 1 && inB(x, z)) break; open = d; }
+        E.push({ l, ex, ez, nx, nz, mx, mz, road, open });
       }
-      const fr = E.filter(e => e.road - 1.5 >= 4.5).sort((a, c) => a.road - c.road)[0];
+      let fr = E.filter(e => e.road - 1.5 >= 4.5).sort((a, c) => a.road - c.road)[0], F = fr ? Mmin(20, fr.road - 1.5) : 0;
+      // OSM 자리에 길 닿는 변이 없으면: 빈 땅 8 m 이상인 변 중 가장 긴 변(같으면 빈 땅이 넓은 변), 앞마당 = min(20, 빈 땅 − 1.5)
+      if (!fr && k.osm) { fr = E.filter(e => !e.road && e.open >= 8).sort((a, c) => c.l - a.l || c.open - a.open)[0]; if (fr) F = Mmin(20, fr.open - 1.5); }
       if (!fr) continue;
       used.add(b);
-      const F = Mmin(20, fr.road - 1.5);
       const at = (e, a, d) => [e.mx + e.ex * a + e.nx * d, e.mz + e.ez * a + e.nz * d];
       const yawOf = e => Matan2(e.nx, e.nz);
       const box = (e, a, d, y, s, col) => { const [x, z] = at(e, a, d); out.push({ t: 0, x, y, z, yaw: yawOf(e), s, col }); };
-      const site = { b, office: k.office, w: k.w, front: fr, F, parts: [] };
+      const site = { b, office: k.office, w: k.w, osm: !!k.osm, front: fr, F, parts: [] };
       sites.push(site);
-      // 게양대
-      const pd = Mmin(3.5, F - 1), ph = k.office ? 10 : 8;
-      for (let i = 0; i < 3; i++) {
-        const a = fr.l / 2 - 2 - 1.8 * i, [x, z] = at(fr, a, pd);
-        if (!free(x, z, 9, 0.5)) continue;
-        const y = H(x, z);
-        box(fr, a, pd, y + 0.15, [0.5, 0.3, 0.5], CONC);
-        box(fr, a, pd, y + 0.3 + ph / 2, [0.1, ph, 0.1], POLE);
-        box(fr, a + 0.8, pd, y + 0.3 + ph - 0.65, [1.5, 1, 0.02], FLAGS[i]);
-        site.parts.push('pole');
-      }
-      // 표지판
-      {
-        const a = -fr.l / 2 + 3, d = Mmin(4, F - 1), [x, z] = at(fr, a, d);
-        if (free(x, z, 9, 0.5) && free(...at(fr, a - 1.8, d), 9, 0.3) && free(...at(fr, a + 1.8, d), 9, 0.3)) {
-          const y = H(x, z);
-          box(fr, a, d, y + 0.2, [3.6, 0.4, 0.7], STONE);
-          box(fr, a, d, y + 0.4 + 0.55, [3.4, 1.1, 0.25], k.office ? DARK : WHITE);
-          const [tx, tz] = at(fr, a, d + 0.13);
-          out.push({ t: 1, x: tx, y: y + 0.95, z: tz, yaw: yawOf(fr), s: [3.1, 0.8, 1], col: k.office ? WHITE : GREEN, g: k.w });
-          site.parts.push('sign');
-        }
-      }
-      // 주차장
+      // 주차장(먼저: 앞마당 포장이 앞 주차장 앞에서 끝남)
       const strip = (e, a0, a1, d0) => {
         const len = a1 - a0, nst = Mmin(16, Mfloor(len / 2.5));
         if (nst < 3) return false;
@@ -112,6 +101,67 @@ export function make(L) {
       };
       if (!(F >= 9.5 && strip(fr, -fr.l / 2 + 5.5, fr.l / 2 - 7.5, F - 6.9)))
         for (const e of E.filter(e => e !== fr && e.l >= 10).sort((a, c) => c.l - a.l)) if (strip(e, -e.l / 2 + 1, e.l / 2 - 1, 1.5)) break;
+      const frontPark = site.parking?.e === fr ? site.parking : null;
+      // 앞마당 포장: 정면 변 전체(양끝 0.5 m 안쪽) × 벽에서 dp(앞 주차장이면 그 앞 0.2 m, 아니면 F − 1, 14 m까지). 2 m 격자 점이 건물,차도(≤ 6) 밖이고 지반 차 ≤ 0.8 m일 때까지 1 m씩 줄임(3 m 미만이면 없음)
+      //   윗면 = 최고 지반 + 0.04, 게양대,표지판,기둥은 포장 위에 섬
+      let pave = null;
+      for (let dp = Mmin(14, frontPark ? frontPark.d0 - 0.2 : F - 1); dp >= 3 && !pave; dp -= 1) {
+        const a0 = -fr.l / 2 + 0.5, a1 = fr.l / 2 - 0.5;
+        let okp = true, lo = Infinity, hi = -Infinity;
+        for (let a = a0; okp && a <= a1 + 1e-6; a += (a1 - a0) / Math.ceil((a1 - a0) / 2)) for (let d = 0.4; d <= dp + 1e-6; d += Mmax(0.5, (dp - 0.4) / Math.ceil((dp - 0.4) / 2))) {
+          const [x, z] = at(fr, a, d);
+          if (!free(x, z)) { okp = false; break; }
+          const y = H(x, z); lo = Mmin(lo, y); hi = Mmax(hi, y);
+        }
+        if (okp && hi - lo <= 0.8) pave = { dp, top: hi + 0.04, lo, a0, a1 };
+      }
+      if (pave) {
+        box(fr, 0, pave.dp / 2, (pave.top + pave.lo - 0.1) / 2, [pave.a1 - pave.a0, pave.top - pave.lo + 0.1, pave.dp], PAVE);
+        site.pave = pave; site.parts.push('pave');
+      }
+      const gy = (x, z, d) => pave && d <= pave.dp ? Mmax(H(x, z), pave.top) : H(x, z);
+      // 현관 캐노피: 정면 변 가운데, 폭 = min(관공서 10 / 병원 14, l − 12.8)(표지판,게양대 사이) ≥ 4 m. 밑면 관공서 3.8 m / 병원 4.4 m(건물 높이 − 1.5 m 넘으면 없음)
+      //   깊이 = min(관공서 3.2 / 병원 7, 앞 주차장 앞 0.6 m 또는 F − 1.2); 2.5 m 이상이면 바깥 모서리 기둥 2(0.4 m, 건물,차도 밖), 아니면 기둥 없는 1.8 m 차양
+      //   유리 문 판(폭 min(4.8, 캐노피 − 2), 높이 2.6) 벽에 붙임
+      {
+        const cw = Mmin(k.office ? 10 : 14, fr.l - 12.8), cb = k.office ? 3.8 : 4.4, [wx, wz] = at(fr, 0, 0.3), g0 = gy(wx, wz, 0.3);
+        if (cw >= 4 && h - (g0 - g) >= cb + 1.5) {
+          let D = Mmin(k.office ? 3.2 : 7, frontPark ? frontPark.d0 - 0.6 : F - 1.2), cols = D >= 2.5;
+          const cp = cols ? [-1, 1].map(e => at(fr, e * (cw / 2 - 0.4), D - 0.35)) : [];
+          if (cols && !cp.every(([x, z]) => free(x, z, 6, 0.4))) cols = false;
+          if (!cols) D = Mmin(1.8, F - 1);
+          if (D >= 1) {
+            box(fr, 0, D / 2, g0 + cb + 0.175, [cw, 0.35, D], CANOPY);
+            if (cols) for (const [e, [x, z]] of [-1, 1].map((e, i) => [e, cp[i]])) { const y0 = gy(x, z, D - 0.35); box(fr, e * (cw / 2 - 0.4), D - 0.35, (y0 + g0 + cb) / 2, [0.4, g0 + cb - y0, 0.4], CANOPY); }
+            const dw = Mmin(4.8, cw - 2);
+            box(fr, 0, 0.06, g0 + 1.3, [dw, 2.6, 0.12], GLASS);
+            site.canopy = { cw, D, cols, cb }; site.parts.push('canopy');
+          }
+        }
+      }
+      // 게양대
+      const pd = Mmin(3.5, F - 1), ph = k.office ? 10 : 8;
+      for (let i = 0; i < 3; i++) {
+        const a = fr.l / 2 - 2 - 1.8 * i, [x, z] = at(fr, a, pd);
+        if (!free(x, z, 9, 0.5)) continue;
+        const y = gy(x, z, pd);
+        box(fr, a, pd, y + 0.15, [0.5, 0.3, 0.5], CONC);
+        box(fr, a, pd, y + 0.3 + ph / 2, [0.1, ph, 0.1], POLE);
+        box(fr, a + 0.8, pd, y + 0.3 + ph - 0.65, [1.5, 1, 0.02], FLAGS[i]);
+        site.parts.push('pole');
+      }
+      // 표지판
+      {
+        const a = -fr.l / 2 + 3, d = Mmin(4, F - 1), [x, z] = at(fr, a, d);
+        if (free(x, z, 9, 0.5) && free(...at(fr, a - 1.8, d), 9, 0.3) && free(...at(fr, a + 1.8, d), 9, 0.3)) {
+          const y = gy(x, z, d);
+          box(fr, a, d, y + 0.2, [3.6, 0.4, 0.7], STONE);
+          box(fr, a, d, y + 0.4 + 0.55, [3.4, 1.1, 0.25], k.office ? DARK : WHITE);
+          const [tx, tz] = at(fr, a, d + 0.13);
+          out.push({ t: 1, x: tx, y: y + 0.95, z: tz, yaw: yawOf(fr), s: [3.1, 0.8, 1], col: k.office ? WHITE : GREEN, g: k.w });
+          site.parts.push('sign');
+        }
+      }
     }
     placeSites.sites = sites;
     return out;
@@ -173,7 +223,7 @@ export function make(L) {
         poi.set(k, e);
         kr.buildChunk(ctx.tx, ctx.tz).then(r => {
           if (gone || poi.get(k) !== e) return;
-          e.items = placeSites({ coll: ctx.coll, signs: r?.signs, rd: ctx.rd, H: ctx.H });
+          e.items = placeSites({ coll: ctx.coll, signs: r?.signs, osm: osmOf(ctx.tx, ctx.tz), rd: ctx.rd, H: ctx.H });
           if (e.items.length) draw(last);
         }, () => { e.items = []; });
       }
@@ -191,5 +241,5 @@ export function make(L) {
     Object.defineProperty(api, 'items', { get: () => shown }); // 프레임워크 배치는 늘 비어 있음(자리는 비동기 이름 표지에서): 그린 항목을 items로(번들 ext,촬영 대기)
     return api;
   };
-  return { kindOf, placeSites, buildTextGeometry, create, WORDS };
+  return { kindOf, placeSites, osmOf, buildTextGeometry, create, WORDS };
 }
