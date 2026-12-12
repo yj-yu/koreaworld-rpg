@@ -1,0 +1,269 @@
+// 나의 성격 리포트, 성격 문항 카드, 나의 분신 NPC (docs/research/PLAYER-B5.md).
+// 추정은 public/god/b5.js: Mini-IPIP 문항 + 깃든 하루 장면 선택(SJT) + 플레이 기록(public/god/playlog.js)을 베이즈 갱신.
+// 예측은 시민 마음 모형(public/data/npc/psyche.json)과 같은 식. 모두 모형 추정이며 진단이나 심리 검사가 아니다.
+// 기록은 이 브라우저(window.__god.s.b, playlog)에만 남는다. 번들 밖 모듈: 리포트, 문항, 분신이 필요할 때만 불러온다.
+import { T5, ITEMS, estimate, predict } from './b5.js';
+const D = document, U = p => new URL(p, D.baseURI).href;
+const god = () => window.__god || { s: {}, sv() {} }, G = () => window.__game;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+const tr = s => window.__i18n?.tr?.(s) ?? s;
+const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+const B = () => (god().s.b ||= {});
+
+// [이름, 아이콘, 색, 높을 때, 낮을 때]
+const TR = {
+  O: ['개방성', '🔭', '#a78bfa', '새 골목, 새 가게, 처음 보는 기능을 먼저 찾아갑니다. 상상과 생각거리를 즐기는 쪽입니다.', '익숙한 길과 늘 하던 방식이 편합니다. 검증된 것을 고르는 쪽입니다.'],
+  C: ['성실성', '📋', '#38bdf8', '할 일을 미루지 않고 끝까지 해냅니다. 계획과 정돈을 좋아하는 쪽입니다.', '그때그때 흐름을 따릅니다. 계획보다 즉흥이 편한 쪽입니다.'],
+  E: ['외향성', '🎤', '#fb923c', '사람 사이에서 힘을 얻습니다. 먼저 말을 걸고 함께하는 쪽입니다.', '혼자만의 시간에서 힘을 얻습니다. 조용히 지켜보는 쪽입니다.'],
+  A: ['친화성', '🤝', '#f472b6', '다른 사람의 사정을 먼저 헤아리고 돕습니다. 양보와 배려가 자연스러운 쪽입니다.', '내 판단과 내 몫을 분명히 챙깁니다. 경쟁과 직언을 꺼리지 않는 쪽입니다.'],
+  N: ['정서 민감성', '🌧️', '#94a3b8', '감정의 오르내림을 잘 느끼고 걱정이 많은 편입니다. 위험을 먼저 알아차리는 쪽입니다.', '웬만한 일에 크게 흔들리지 않습니다. 느긋하고 차분한 쪽입니다.'],
+};
+// 분신의 한마디: [특성][높음 0, 낮음 1]
+const LINES = {
+  O: [['저 골목 끝엔 뭐가 있을까?', '오늘은 안 가 본 길로 가 볼래요'], ['늘 가던 데가 제일 좋아요', '익숙한 길이 마음 편해요']],
+  C: [['오늘 할 일 목록부터 정리해야지', '시간 맞춰 움직여요'], ['계획은 나중에, 일단 걸어요', '오늘은 흐르는 대로']],
+  E: [['안녕하세요! 오늘 날씨 좋죠?', '같이 걸을래요?'], ['조용한 게 좋아요', '혼자 생각할 시간이 필요해요']],
+  A: [['도와드릴 일 없어요?', '좋은 하루 보내세요'], ['내 갈 길 가요', '할 말은 해야죠']],
+  N: [['괜찮겠죠? 좀 걱정돼요', '오늘 별일 없어야 할 텐데'], ['뭐 어떻게든 되겠죠', '천천히 해도 괜찮아요']],
+};
+const ME_LINE = '나는 당신의 성격을 닮은 분신이에요';
+const AGE = [24, 35, 45, 55, 66];
+
+let J = null, P = null;
+const data = async () => {
+  J ||= await fetch(U('data/god/vignettes.json')).then(r => r.json());
+  P ||= await fetch(U('data/npc/psyche.json')).then(r => r.json()).catch(() => null);
+};
+const sceneKeys = id => { const [g, k, i] = String(id).split('.'); return J?.[g]?.[k]?.[+i]?.c.map(c => c.b5 || {}); };
+
+/** 지금까지의 증거로 추정 */
+export async function stats() {
+  await data();
+  const b = B(), log = await import(U('god/playlog.js')).then(m => m.summary()).catch(() => null);
+  const sjt = (b.sjt || []).map(([id, i]) => [sceneKeys(id), i]).filter(x => x[0]);
+  const est = estimate({ items: b.it || {}, sjt, log, demo: b.demo }, P?.b5);
+  return { est, log, nItems: Object.keys(b.it || {}).length, nSjt: sjt.length };
+}
+
+const CSS = `#god-me{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:#05070bb3;font:500 13px/1.55 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;color:#e5e7eb}
+#god-me .pn{width:min(560px,94vw);max-height:90vh;overflow:auto;padding:18px 18px 14px;border-radius:18px;background:linear-gradient(165deg,#221a35,#0e131c);border:1px solid #c4b5fd33;box-shadow:0 20px 60px #000a}
+#god-me h3{margin:0;font-size:17px;color:#fff}#god-me .sb{font-size:11.5px;color:#94a3b8;margin-top:2px}#god-me h4{margin:14px 0 6px;font-size:12.5px;color:#c4b5fd}
+#god-me .ev{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}#god-me .ev>span{padding:3px 8px;border-radius:999px;background:#ffffff10;font-size:11.5px;color:#cbd5e1}#god-me .ev b{color:#fff}
+#god-me .tr{display:grid;grid-template-columns:112px 1fr 34px;gap:4px 10px;align-items:center;margin:8px 0}#god-me .tr .nm{font-weight:700;font-size:12.5px}
+#god-me .tr .ax{position:relative;height:12px;border-radius:6px;background:#ffffff12}#god-me .tr .ax::after{content:'';position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:#ffffff40}
+#god-me .tr .ci{position:absolute;top:2px;bottom:2px;border-radius:4px;opacity:.45}#god-me .tr .pt{position:absolute;top:-3px;width:6px;height:18px;margin-left:-3px;border-radius:3px;background:#fff;box-shadow:0 0 6px #0008}
+#god-me .tr .pc{text-align:right;font-weight:800;font-size:12px}#god-me .tr .ds{grid-column:2/4;font-size:11.5px;color:#94a3b8;margin-top:-1px}
+#god-me .pr{display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-size:12px}#god-me .pr b{color:#fff;text-align:right}#god-me .pr small{color:#94a3b8;font-weight:500}
+#god-me .cd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:11.5px;color:#94a3b8;margin-bottom:8px}#god-me select{background:#0b0f16;color:#e5e7eb;border:1px solid #ffffff26;border-radius:7px;padding:2px 4px;font:inherit}
+#god-me ul{margin:0;padding-left:18px;color:#cbd5e1;font-size:12px}#god-me .nt{font-size:11px;color:#64748b;margin-top:10px}
+#god-me .bt{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}#god-me button{all:unset;cursor:pointer;padding:8px 12px;border-radius:10px;background:#ffffff14;color:#f8fafc;font-weight:700;font-size:12.5px}
+#god-me button:hover{background:#ffffff26}#god-me button.y{background:#7c3aed}#god-me button.y:hover{background:#8b5cf6}#god-me label{display:flex;gap:6px;align-items:center;font-size:12px;color:#94a3b8;cursor:pointer}
+#god-me .qz{display:grid;gap:6px}#god-me .qz[hidden]{display:none}#god-me .qi{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;font-size:12px}#god-me .qi div{display:flex;gap:3px}#god-me .qi button{padding:3px 8px;font-size:11.5px}#god-me .qi button.on{background:#7c3aed}
+#god-me-peek,#god-q{position:fixed;right:14px;top:calc(46% + 120px);z-index:45;width:min(272px,42vw);padding:9px 11px 8px;border-radius:12px;background:linear-gradient(165deg,#221a35e8,#0e131ceb);border:1px solid #fbbf2444;color:#e5e7eb;font:500 12px/1.45 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;opacity:0;transition:opacity .25s;overflow:hidden}
+#god-q{top:46%;transform:translateY(-50%);border-color:#c4b5fd2b}#god-me-peek.on,#god-q.on{opacity:1}#god-me-peek small,#god-q small{color:#fbbf24;font-weight:800;font-size:10.5px}#god-me-peek b{color:#fff}#god-me-peek p{margin:2px 0 0;color:#94a3b8;font-size:11px}
+#god-q p{margin:4px 0 6px;color:#f1f5f9;font-size:12.5px}#god-q .c{display:flex;gap:4px}#god-q button,#god-me-peek button{all:unset;cursor:pointer;padding:3px 0;flex:1;text-align:center;border-radius:7px;background:#ffffff14;color:#fff;font-weight:800;font-size:11.5px}
+#god-me-peek button{flex:none;margin-top:5px;padding:3px 9px;background:#7c3aed}#god-q button:hover{background:#ffffff2a}#god-q .lk{display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-top:3px}
+#god-q .f{display:flex;justify-content:space-between;margin-top:4px;font-size:10.5px;color:#64748b}#god-q .f u{cursor:pointer;text-decoration:none;color:#94a3b8}
+#god-q .tb{position:absolute;left:0;bottom:0;height:2px;width:100%;background:#a78bfa;transform-origin:left;animation:god-q-t 15s linear forwards}@keyframes god-q-t{to{transform:scaleX(0)}}
+body.mb-touch #god-me-peek,body.mb-touch #god-q{right:calc(64px + var(--mb-r,0px));top:calc(92px + var(--mb-t,0px));transform:none}body.photo-mode #god-me-peek,body.photo-mode #god-q{display:none}`;
+const style = () => { if (D.getElementById('god-me-css')) return; const s = D.createElement('style'); s.id = 'god-me-css'; s.textContent = CSS; D.head.appendChild(s); };
+const lv = p => (p >= 70 ? '높은 편' : p <= 30 ? '낮은 편' : '중간');
+
+/** 선택이나 문항이 몇 번 쌓일 때 오른쪽에 작게 뜨는 리포트 알림 (8초 뒤 저절로 닫힘) */
+export async function peek() {
+  const { est } = await stats(); style();
+  const k = T5.map((t, i) => [t, Math.abs(est.mu[i]) * est.rel[i]]).sort((a, b) => b[1] - a[1])[0][0], i = T5.indexOf(k);
+  D.getElementById('god-me-peek')?.remove();
+  const el = D.createElement('div'); el.id = 'god-me-peek'; el.setAttribute('role', 'status');
+  el.innerHTML = `<small>성격 리포트 갱신</small><div>${TR[k][1]} <b><span>${esc(TR[k][0])}</span> <span>${esc(lv(est.pct[i]))}</span></b> (${Math.round(est.pct[i])})</div>`
+    + `<p>Esc 메뉴의 나의 권능에서 다시 볼 수 있어요</p><button type="button">리포트 보기</button>`;
+  D.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
+  const t = setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.remove(), 300); }, 8000);
+  el.querySelector('button').onclick = () => { clearTimeout(t); el.remove(); report(); };
+}
+
+/** 성격 문항 하나를 오른쪽에 작게. 15초 안에 안 고르면 그냥 사라진다. 1~5 키, 0 키는 그만 묻기 */
+export function askItem() {
+  const g = god(), b = B(); if (g.s.q === 0 || D.getElementById('god-q') || D.getElementById('god-vg') || D.getElementById('god-me')) return;
+  const st = G()?.st; if (!st || st.mode === 'fly' || (st.mode === 'drive' && Math.abs(st.car?.speed || 0) > 3)) return;
+  const it = b.it ||= {}, i = ITEMS.findIndex((_, j) => it[j] == null); if (i < 0) return;
+  b.qt = Date.now(); g.sv(); style();
+  const el = D.createElement('div'); el.id = 'god-q'; el.setAttribute('role', 'dialog');
+  el.innerHTML = `<small><span>나를 알아가는 질문</span> ${Object.keys(it).length + 1}/20</small><p>${esc(ITEMS[i][2])}</p>`
+    + `<div class="c">${[1, 2, 3, 4, 5].map(x => `<button type="button" data-x="${x}">${x}</button>`).join('')}</div><div class="lk"><span>전혀 아니다</span><span>매우 그렇다</span></div>`
+    + `<div class="f"><span>1~5 키, 0 키는 그만 묻기</span><u data-x="0">그만 묻기</u></div><i class="tb"></i>`;
+  D.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
+  let open = true;
+  const close = () => { if (!open) return; open = false; clearTimeout(t); removeEventListener('keydown', kd, true); el.classList.remove('on'); setTimeout(() => el.remove(), 300); };
+  const ans = x => { close(); if (x === 0) { g.s.q = 0; g.sv(); return; } it[i] = x; g.sv(); const n = Object.keys(it).length; if (n === 5 || n === 20) setTimeout(peek, 1500); };
+  const kd = e => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '')) return;
+    const m = /^Digit([0-5])$/.exec(e.code); if (!m) return; e.preventDefault(); e.stopImmediatePropagation(); ans(+m[1]);
+  };
+  addEventListener('keydown', kd, true);
+  el.onclick = e => { const x = e.target.closest('[data-x]'); x && ans(+x.dataset.x); };
+  const t = setTimeout(close, 15000);
+}
+
+/** 나의 성격 리포트 창 */
+export async function report() {
+  style(); D.getElementById('god-me')?.remove();
+  const { est, log, nItems, nSjt } = await stats(), g = god(), b = B(), demo = b.demo ||= {};
+  const band = demo.band ?? 1, pr = P ? predict(P, est, { band, alone: demo.alone, sx: demo.sx }) : null;
+  const tw = g.s.m, traces = Object.values(g.s.t || {}).sort((x, y) => (x[0] < y[0] ? 1 : -1)).slice(0, 5);
+  const relAll = est.rel.reduce((a, v) => a + v, 0) / 5, hrs = log?.hours || 0;
+  const el = D.createElement('div'); el.id = 'god-me'; el.setAttribute('role', 'dialog');
+  const trait = (k, i) => {
+    const p = est.pct[i], lo = est.lo[i], hi = est.hi[i], t = TR[k];
+    return `<div class="tr"><span class="nm">${t[1]} <span>${esc(t[0])}</span></span><div class="ax"><i class="ci" style="left:${lo}%;width:${Math.max(2, hi - lo)}%;background:${t[2]}"></i><i class="pt" style="left:${p}%"></i></div><span class="pc">${Math.round(p)}</span>`
+      + `<div class="ds"><span>${esc(lv(p))}</span>, <span>80% 구간</span> ${Math.round(lo)}~${Math.round(hi)}.${lv(p) === '중간' ? '' : ` <span>${esc(p >= 70 ? t[3] : t[4])}</span>`}</div></div>`;
+  };
+  const row = (name, v, f, unit = '') => `<span>${esc(name)}</span><b>${f(v.m)}${unit} <small>(${f(v.lo)}~${f(v.hi)}${unit}, <span>같은 조건 평균</span> ${f(v.base)}${unit})</small></b>`;
+  const pc = x => Math.round(x * 100), f1 = x => x.toFixed(1);
+  el.innerHTML = `<div class="pn"><h3>🪞 나의 성격 리포트</h3><div class="sb">성격 5요인 모형 추정 (진단이나 심리 검사가 아닙니다)</div>`
+    + `<div class="ev"><span><span>문항</span> <b>${nItems}</b>/20</span><span><span>장면 선택</span> <b>${nSjt}</b></span><span><span>플레이 기록</span> <b>${hrs.toFixed(1)}</b><span>시간</span>${hrs < 1 / 3 ? ' <span>(20분 뒤부터 반영)</span>' : ''}</span><span><span>추정 확신도</span> <b>${Math.round(relAll * 100)}%</b></span></div>`
+    + `<h4>성격 5요인 (백분위, 흰 막대가 추정값, 색 띠가 80% 구간)</h4>${T5.map(trait).join('')}`
+    + (nItems < 20 ? `<div class="bt"><button type="button" data-b="quiz">📝 <span>남은 문항 지금 답하기 (가장 정확해져요)</span> ${20 - nItems}</button></div>` : '')
+    + `<div class="qz" hidden></div>`
+    + (pr ? `<h4>예측 모델: 이 성격이라면 (시민 마음 모형, 통계청 질병관리청 보정)</h4>`
+      + `<div class="cd"><span>조건</span><select data-d="band">${['19~29세', '30대', '40대', '50대', '60세 이상'].map((t, i) => `<option value="${i}" ${i === band ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`
+      + `<select data-d="sx"><option value="">성별 선택 안 함</option><option value="0" ${demo.sx === 0 ? 'selected' : ''}>남</option><option value="1" ${demo.sx === 1 ? 'selected' : ''}>여</option></select>`
+      + `<label><input type="checkbox" data-d="alone" ${demo.alone ? 'checked' : ''}> <span>혼자 산다</span></label></div>`
+      + `<div class="pr">${row('삶의 만족 (0~10)', pr.ls, f1)}${row('외로움을 자주 느낄 확률', pr.lonely, pc, '%')}${row('사회적 고립 확률', pr.iso, pc, '%')}${row('스트레스를 많이 느낄 확률', pr.stress, pc, '%')}${row('대부분의 사람을 믿을 확률', pr.trust, pc, '%')}</div>` : '')
+    + (traces.length ? `<h4>당신이 남긴 흔적</h4><ul translate="no">${traces.map(t => `<li>${esc(t[1])}</li>`).join('')}</ul>` : '')
+    + `<div class="bt"><button type="button" class="y" data-b="copy">${tw ? '🧍 분신을 지금 자리로 옮기기' : '🧍 나를 NPC로 복사하기'}</button>${tw ? '<button type="button" data-b="del">분신 지우기</button>' : ''}<button type="button" data-b="reset">기록 지우기</button><button type="button" data-b="x">닫기</button></div>`
+    + `<div class="bt"><label><input type="checkbox" data-q ${g.s.q !== 0 ? 'checked' : ''}> <span>장면 질문과 성격 문항 계속 받기</span></label></div>`
+    + `<div class="nt">방법: Mini-IPIP 20문항(Donnellan 외 2006, 공개 문항, 비공식 한국어 번역), 깃든 하루 장면 선택을 상황판단 문항으로 채점(Mussel 외 2018), 플레이 행동 지표(Yee 외 2011, Azucar 외 2018)를 베이즈 갱신으로 합칩니다. 행동 지표와 문항 규준은 가정치이며, 합성 플레이어 검증에서 장면 30번이면 실제 값과 상관 약 0.6, 문항 20개를 더하면 약 0.85입니다. 예측은 성격과 조건만 넣은 모형 추정이며 실제 삶을 예측하지 않습니다. 기록은 이 브라우저에만 남습니다.</div></div>`;
+  D.body.appendChild(el);
+  let open = true;
+  D.exitPointerLock?.();
+  G()?.ensureUi?.().then(u => u?.addBusy?.(() => open)).catch(() => {});
+  const close = () => { if (!open) return; open = false; el.remove(); removeEventListener('keydown', kd, true); };
+  const kd = e => { if (e.code === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); close(); } };
+  addEventListener('keydown', kd, true);
+  const redo = () => { close(); report(); };
+  el.onclick = e => {
+    if (e.target === el) return close();
+    const bt = e.target.closest('[data-b]'), a = bt?.dataset.b; if (!a) return;
+    if (a === 'copy') { close(); place(); } else if (a === 'del') { close(); removeTwin(); } else if (a === 'quiz') quiz(el.querySelector('.qz'), redo);
+    else if (a === 'reset') { if (bt.dataset.sure) { delete b.it; delete b.sjt; g.sv(); import(U('god/playlog.js')).then(m => m.reset()).finally(redo); } else { bt.dataset.sure = 1; bt.textContent = tr('한 번 더 누르면 지웁니다'); } }
+    else close();
+  };
+  el.onchange = e => {
+    const t = e.target;
+    if (t.matches('[data-q]')) { g.s.q = t.checked ? 1 : 0; g.sv(); return; }
+    const d = t.dataset.d; if (!d) return;
+    if (d === 'band') demo.band = +t.value; else if (d === 'sx') { if (t.value === '') delete demo.sx; else demo.sx = +t.value; } else if (d === 'alone') demo.alone = t.checked;
+    // 나이와 성별을 알면 사전분포에 문헌의 나이, 성별 평균 이동을 쓴다 (psyche.json b5)
+    if (demo.sx != null) demo.age = AGE[demo.band ?? 1]; else delete demo.age;
+    g.sv(); redo();
+  };
+}
+// 남은 문항을 리포트 안에서 한 번에
+function quiz(box, done) {
+  const it = (B().it ||= {}), g = god();
+  box.hidden = false;
+  box.innerHTML = `<h4>나를 알아가는 질문 (1 전혀 아니다, 5 매우 그렇다)</h4>` + ITEMS.map((q, i) => it[i] != null ? '' : `<div class="qi" data-i="${i}"><span>${esc(q[2])}</span><div>${[1, 2, 3, 4, 5].map(x => `<button type="button" data-x="${x}">${x}</button>`).join('')}</div></div>`).join('')
+    + `<div class="bt"><button type="button" class="y" data-s>답한 만큼 반영하기</button></div>`;
+  box.onclick = e => {
+    e.stopPropagation();
+    const x = e.target.closest('[data-x]'); if (x) { const r = x.closest('[data-i]'); it[+r.dataset.i] = +x.dataset.x; r.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === x)); g.sv(); return; }
+    if (e.target.closest('[data-s]')) done();
+  };
+  box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+
+// ---- 나의 분신: 플레이어를 닮은 NPC 하나. 추정된 성격대로 걷고, 쉬고, 말을 건다 ----
+let tw = null, chk = 0;
+
+/** 지금 서 있는 자리에 분신을 둔다 (이미 있으면 옮긴다). 그때의 성격 추정값을 함께 저장한다 */
+export async function place() {
+  const g = G(), s = god().s; if (!g?.st?.pos) return;
+  const { est } = await stats();
+  s.m = { x: +g.st.pos.x.toFixed(1), z: +g.st.pos.z.toFixed(1), b5: est.mu.map(v => +v.toFixed(2)), d: day() }; god().sv();
+  dropTwin(); boot();
+  flash('🧍 나의 분신이 이 자리에 생겼어요. 당신의 성격대로 이 근처에서 지냅니다');
+}
+export function removeTwin() { delete god().s.m; god().sv(); dropTwin(); clearInterval(chk); chk = 0; }
+function flash(m) { style(); D.getElementById('god-me-peek')?.remove(); const el = D.createElement('div'); el.id = 'god-me-peek'; el.className = 'on'; el.setAttribute('role', 'status'); el.textContent = m; D.body.appendChild(el); setTimeout(() => el.remove(), 5000); }
+
+function sprite(THREE, text, bg, s) {
+  const c = D.createElement('canvas'), x = c.getContext('2d'), f = 'bold 28px Pretendard Variable,sans-serif';
+  x.font = f; c.width = Math.ceil(x.measureText(text).width) + 24; c.height = 42; x.font = f;
+  x.fillStyle = bg; x.beginPath(); x.roundRect ? x.roundRect(0, 0, c.width, 42, 10) : x.rect(0, 0, c.width, 42); x.fill();
+  x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.fillText(text, 12, 22);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, sizeAttenuation: false, fog: false, alphaTest: .5 }));
+  sp.scale.set(c.width * s, 42 * s, 1); sp.renderOrder = 5; return sp;
+}
+const dropSprite = sp => { if (!sp) return; sp.removeFromParent(); sp.material.map.dispose(); sp.material.dispose(); };
+function dropTwin() {
+  if (!tw) return;
+  tw.root.removeFromParent(); dropSprite(tw.label); dropSprite(tw.bub);
+  tw.root.traverse(m => { m.geometry?.dispose?.(); for (const mt of [].concat(m.material || [])) mt.dispose?.(); });
+  tw = null;
+}
+
+/** 저장된 분신이 있으면 띄운다. 게임 시작 때 한 번, 그리고 place() 뒤에 부른다 */
+export function boot() {
+  const s = god().s.m, g = G(); if (!s || !g?.makePerson || !g.scene || !g.THREE) return;
+  if (!tw) {
+    const THREE = g.THREE, b5 = s.b5 || [0, 0, 0, 0, 0], [O, C, E, , N] = b5;
+    const top = T5.map((k, i) => [k, b5[i]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
+    const root = new THREE.Group(), person = g.makePerson(); root.name = 'me-twin';
+    person.traverse(m => { if (m.isMesh) { m.castShadow = false; m.material = m.material.clone(); } });
+    person.children.find(m => m.isMesh && m.material?.color && Math.abs(m.position.y - 1.15) < .2)?.material.color.set(TR[top[0]][2]);
+    root.add(person);
+    const label = sprite(THREE, `🧍 ${tr('나의 분신')}, ${tr(TR[top[0]][0])} ${tr(top[1] >= 0 ? '높음' : '낮음')}`, 'rgba(91,33,182,.85)', .0011); label.position.y = 2.25; root.add(label);
+    // 성격이 움직임에: 외향과 성실은 빠르게, 정서 민감은 오래 쉬고 가까이 머문다, 개방은 더 멀리, 외향은 말이 잦다
+    const speed = Math.max(.6, 1.15 + .3 * E + .15 * C - .1 * N), rest = [Math.max(.8, 3 - E + .8 * N), Math.max(2.5, 8 - 1.5 * E + 1.5 * N)];
+    const range = Math.max(3, 6 + 2.5 * O - 1.2 * N), talk = Math.max(9e3, 22e3 - 7e3 * E), greet = Math.max(3, 6 + 2 * E);
+    tw = { root, person, label, bub: null, bubT: 0, b5, speed, rest, range, talk, greet, x: s.x, z: s.z, tx: s.x, tz: s.z, yaw: 0, phase: 0, wait: 1, last: 0, said: 0, near: false, s };
+    // 보이는 프레임에만 움직인다: 몸통 메시의 onBeforeRender (따로 도는 루프 없음)
+    const body = person.children.find(m => m.isMesh); if (body) body.onBeforeRender = () => step();
+  }
+  if (!chk) chk = setInterval(watch, 1000);
+  watch();
+}
+// 성격 점수 크기에 비례해 그 특성의 한마디를 고른다
+function line() {
+  const w = tw.b5.map(Math.abs), sum = w.reduce((a, v) => a + v, 0) + 1e-6; let r = Math.random() * sum, i = 0;
+  while (i < 4 && (r -= w[i]) > 0) i++;
+  const set = LINES[T5[i]][tw.b5[i] >= 0 ? 0 : 1]; return set[Math.random() * set.length | 0];
+}
+// 1초마다: 600m 안이면 장면에 넣고, 아니면 뺀다. 가까이 오면 한마디.
+function watch() {
+  const g = G(); if (!tw || !g?.st?.pos) return;
+  const d = Math.hypot(g.st.pos.x - tw.s.x, g.st.pos.z - tw.s.z), on = d < 600;
+  if (on && !tw.root.parent) { place3(); g.scene.add(tw.root); } else if (!on && tw.root.parent) tw.root.removeFromParent();
+  const pd = Math.hypot(g.st.pos.x - tw.x, g.st.pos.z - tw.z), now = Date.now();
+  if (pd < tw.greet && !tw.near) { tw.near = true; say(tw.said ? line() : ME_LINE); } else if (pd > tw.greet + 8) tw.near = false;
+  if (on && pd < 30 && now - tw.said > tw.talk && !tw.near) say(line());
+}
+function say(t) {
+  const g = G(); if (!tw || !g?.THREE) return;
+  tw.said = Date.now(); dropSprite(tw.bub);
+  tw.bub = sprite(g.THREE, tr(t), 'rgba(37,99,235,.92)', .001); tw.bub.position.y = 2.9; tw.root.add(tw.bub); tw.bubT = 6;
+}
+function place3() { const g = G(); tw.root.position.set(tw.x, g.heightAt?.(tw.x, tw.z) ?? 0, tw.z); }
+function step() {
+  if (!tw) return;
+  const now = performance.now(), dt = Math.min(.1, tw.last ? (now - tw.last) / 1000 : 0); tw.last = now;
+  if (!dt) return;
+  if (tw.bub && (tw.bubT -= dt) <= 0) { dropSprite(tw.bub); tw.bub = null; }
+  const g = G(), L = tw.person.userData;
+  const px = g.st.pos.x - tw.x, pz = g.st.pos.z - tw.z, near = Math.hypot(px, pz) < tw.greet;
+  let sp = 0;
+  if (near) tw.yaw = Math.atan2(px, pz); // 플레이어가 가까우면 멈춰서 바라본다
+  else if (tw.wait > 0) tw.wait -= dt;
+  else {
+    const dx = tw.tx - tw.x, dz = tw.tz - tw.z, dd = Math.hypot(dx, dz);
+    if (dd < .3) { tw.wait = tw.rest[0] + Math.random() * (tw.rest[1] - tw.rest[0]); const a = Math.random() * Math.PI * 2, r = 1.5 + Math.random() * tw.range; tw.tx = tw.s.x + Math.sin(a) * r; tw.tz = tw.s.z + Math.cos(a) * r; }
+    else { sp = tw.speed; const m = Math.min(dd, sp * dt); tw.x += dx / dd * m; tw.z += dz / dd * m; tw.yaw = Math.atan2(dx, dz); }
+  }
+  place3(); tw.person.rotation.set(0, tw.yaw, 0);
+  tw.phase += dt * sp * 4.2;
+  const amp = Math.min(1, sp / 2) * .6, s = Math.sin(tw.phase) * amp;
+  if (L.ll) L.ll.rotation.x = s; if (L.rl) L.rl.rotation.x = -s; if (L.la) L.la.rotation.x = -s * .8; if (L.ra) L.ra.rotation.x = s * .8;
+  tw.person.position.y = Math.abs(Math.sin(tw.phase)) * .05 * amp;
+}

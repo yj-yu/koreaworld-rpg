@@ -25,7 +25,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const thumbs = new Map(), save = () => svJ(SKEY, state);
 
   function reward(xp, won = 0) {
-    state.xp += xp; state.won += won; save();
+    state.xp += xp; state.won += won; save(); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'done' } })); // 플레이 기록(public/god/playlog.js)
     if (window.Passport?.xp) try { window.Passport.xp(GID, state.xp); } catch {}
     else { const pp = obj(ldJ(PPKEY)); (pp.xp ||= {})[GID] = Mx(pp.xp[GID] || 0, state.xp); svJ(PPKEY, pp); }
   }
@@ -216,6 +216,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (cd.souvenirCard) { const v = cd.souvenirCard(); addCard(v.got, v.title, v.desc, []); }
         // 광역시 기념품 선반: 광역시마다 도장 5개면 선반에 하나
         if (cd.shelfCard) { const v = cd.shelfCard(); addCard(v.got, v.title, v.desc, []); }
+        // 동네 영웅: 광역시마다 지어낸 동네 사람의 부탁 세 가지
+        if (cd.heroCard) { const v = cd.heroCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.go ? [['🦸 다음 부탁 자리로', () => { toggle(false); v.go(); }]] : []); }
         addCard(sm.cities > 0, `🧭 도착 도장 ${sm.cities}/${sm.total}, 완성 ${sm.complete}`, '서울 밖 도시에 들어서면 이름 배너와 첫 도착 도장, 도시 안 명소,역 근처(200~350m)에 가면 발견 도장. / 검색으로 해운대, 경주 첨성대 등', []);
         // 광역시 맛 지도(시장,먹거리 골목) 카드: 도시 카드보다 먼저, 모듈이 옛 판이면 없음
         // 오일장: 오늘 장 서는 곳과 가장 가까운 장으로
