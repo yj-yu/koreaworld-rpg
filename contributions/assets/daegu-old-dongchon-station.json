@@ -1,0 +1,13 @@
+{
+  "id": "daegu-old-dongchon-station",
+  "kind": "landmark",
+  "name": "Former Dongchon Station House, Daegu (대구 구 동촌역사)",
+  "files": ["models/heroes/daegu-old-dongchon-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.649818, 35.890163],
+  "notes": "Original exterior geometry of the 1938 station house at its 2014 relocation site in Dongchon Park (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=40d5b92f-9309-4ba1-bdbb-e0b16fb77d35). The Korea Heritage Service reports 176.65 sq m of building area and identifies the large waiting-room and small office gables. Its post-relocation views informed the silhouette, projecting sash bay and timber canopy (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4412203030000&ctptUid=13898859682402301421). The 21.30 x 7.76 m main rectangle, 0.84 m office projection and 22.19 x 7.03 x 11.70 m export envelope are estimates. Blender reimport and focused renders verified the contrasting ridges, office glazing and forked canopy supports. Meters, Y-up, Y=0 at the station footing, local +Z toward the park and former platform side. The origin is a provisional library locator from rail-adjacent facilities data (https://qbh.purpleo.kr/article/80346). The model remains unplaced pending a validated footing center, grade and true bearing. Sign lettering, interiors, rails and park grading are outside scope. See audit/regional-landmarks/daegu-old-dongchon-station.md."
+}

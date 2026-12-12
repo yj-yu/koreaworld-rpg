@@ -87,8 +87,8 @@ assert.deepEqual(rewards.at(-1), [REWARD.photo[0] + REWARD.photoAll[0], REWARD.p
 assert.equal(cd.photoCards(0, 0)[0].go, null);
 // 3f. 사진 모드에서 다른 화면 요소를 숨기는 규칙(src/ui/ui.css)보다 틀 규칙이 강해야 함
 const src = readFileSync(new URL('public/journey/city-discovery.js', root), 'utf8');
-assert.ok(src.includes('body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast){visibility:visible!important}'));
-assert.ok(readFileSync(new URL('src/ui/ui.css', root), 'utf8').includes('body.photo-mode > :not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast) { visibility: hidden !important; }'), 'ui.css hide rule unchanged');
+assert.ok(src.includes('body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast):not(#koop-share){visibility:visible!important}'));
+assert.ok(readFileSync(new URL('src/ui/ui.css', root), 'utf8').includes('body.photo-mode > :not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast):not(#koop-share) { visibility: hidden !important; }'), 'ui.css hide rule unchanged');
 
 // 4. 영어 화면: 틀, 카드, 알림의 글 조각마다 번역
 const dict = JSON.parse(readFileSync(new URL('public/i18n/en.json', root), 'utf8'));

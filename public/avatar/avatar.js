@@ -57,12 +57,15 @@ function floatGeo(g) {
 // 귀여운 셀 셰이딩: 3단 명암 툰 재질. 표준 PBR보다 모바일에서 가볍고, 너무 어두운 옷색은 살짝 띄워 뭉개지지 않게 한다.
 let GRAD = null;
 const gradMap = () => GRAD ||= Object.assign(new THREE.DataTexture(new Uint8Array([178, 228, 255]), 3, 1, THREE.RedFormat), { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, needsUpdate: true });
+// 피부는 3단 명암이면 각진 면마다 얼룩이 져서 부드러운 단계(선형 보간)로 칠한다
+let SGRAD = null;
+const skinGrad = () => SGRAD ||= Object.assign(new THREE.DataTexture(new Uint8Array([196, 222, 242, 255]), 4, 1, THREE.RedFormat), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true });
 const toonC = new Map();
 const toonOf = m => {
   if (!m || m.isMeshToonMaterial || !m.color) return m;
   let t = toonC.get(m.uuid);
   if (!t) {
-    t = new THREE.MeshToonMaterial({ name: m.name, color: m.color.clone(), map: m.map || null, gradientMap: gradMap(), side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest || 0 });
+    t = new THREE.MeshToonMaterial({ name: m.name, color: m.color.clone(), map: m.map || null, gradientMap: /^skin/i.test(m.name || '') ? skinGrad() : gradMap(), side: m.side, transparent: m.transparent, opacity: m.opacity, alphaTest: m.alphaTest || 0 });
     t.color.multiplyScalar(.9).addScalar(.025);
     toonC.set(m.uuid, t);
   }
@@ -82,6 +85,63 @@ function smoothNormals(g) {
   const out = new Float32Array(n * 3);
   for (let i = 0, j = 0; i < n; i++, j += 3) { const a = sum.get(ks[i]), l = Mh(a[0], a[1], a[2]) || 1; out[j] = a[0] / l; out[j + 1] = a[1] / l; out[j + 2] = a[2] / l; }
   g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
+}
+
+// 머리 피부 매끈하게: 같은 자리 정점을 묶고, 삼각형을 4개로 나눈 뒤 Taubin 평활(부피가 줄지 않음)을 한다.
+// 목 경계(열린 가장자리)는 그대로 둬서 몸과 틈이 생기지 않는다. 부품마다 처음 한 번만, 피부 하나만 쓰는 메시에만.
+function beautify(g) {
+  if (g.userData.bty || !g.index || g.groups.length > 1) return; g.userData.bty = true;
+  const pos = g.attributes.position, nor = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+  if (!si || !sw) return;
+  const key = new Map(), rep = [], idOf = new Int32Array(pos.count);
+  for (let i = 0; i < pos.count; i++) {
+    const k = `${Mr(pos.getX(i) * 2e4)},${Mr(pos.getY(i) * 2e4)},${Mr(pos.getZ(i) * 2e4)}`;
+    let id = key.get(k); if (id == null) { id = rep.length; key.set(k, id); rep.push(i); } idOf[i] = id;
+  }
+  const P = [], W = [];
+  for (const i of rep) {
+    P.push([pos.getX(i), pos.getY(i), pos.getZ(i)]);
+    const m = new Map(); for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > 0) m.set(si.getComponent(i, c), w); } W.push(m);
+  }
+  const ix = g.index, T = [];
+  for (let t = 0; t < ix.count; t += 3) { const a = idOf[ix.getX(t)], b = idOf[ix.getX(t + 1)], c = idOf[ix.getX(t + 2)]; if (a !== b && b !== c && a !== c) T.push(a, b, c); }
+  const ec = new Map(), ek = (a, b) => a < b ? a * 1e6 + b : b * 1e6 + a;
+  for (let t = 0; t < T.length; t += 3) for (const [a, b] of [[T[t], T[t + 1]], [T[t + 1], T[t + 2]], [T[t + 2], T[t]]]) ec.set(ek(a, b), (ec.get(ek(a, b)) || 0) + 1);
+  const mid = new Map(), mix = (a, b) => { const m = new Map(); for (const [j, w] of W[a]) m.set(j, w / 2); for (const [j, w] of W[b]) m.set(j, (m.get(j) || 0) + w / 2); return m; };
+  const fixed = new Set();
+  const mp = (a, b) => {
+    const k = ek(a, b); let id = mid.get(k);
+    if (id == null) { id = P.length; P.push(P[a].map((v, c) => (v + P[b][c]) / 2)); W.push(mix(a, b)); mid.set(k, id); if (ec.get(k) === 1) fixed.add(id); }
+    return id;
+  };
+  for (const [k, n] of ec) if (n === 1) { fixed.add(Mf(k / 1e6)); fixed.add(k % 1e6); }
+  const T2 = [];
+  for (let t = 0; t < T.length; t += 3) {
+    const [a, b, c] = [T[t], T[t + 1], T[t + 2]], ab = mp(a, b), bc = mp(b, c), ca = mp(c, a);
+    T2.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+  }
+  const nb = P.map(() => new Set());
+  for (let t = 0; t < T2.length; t += 3) for (const [a, b] of [[T2[t], T2[t + 1]], [T2[t + 1], T2[t + 2]], [T2[t + 2], T2[t]]]) { nb[a].add(b); nb[b].add(a); }
+  for (let it = 0; it < 6; it++) {
+    const lam = it % 2 ? -.53 : .5, Q = P.map(p => p.slice());
+    for (let i = 0; i < P.length; i++) {
+      if (fixed.has(i) || !nb[i].size) continue;
+      const av = [0, 0, 0]; for (const j of nb[i]) for (let c = 0; c < 3; c++) av[c] += Q[j][c] / nb[i].size;
+      for (let c = 0; c < 3; c++) P[i][c] += lam * (av[c] - Q[i][c]);
+    }
+  }
+  const n = P.length, pa = new Float32Array(n * 3), sa = new Uint16Array(n * 4), wa = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    pa.set(P[i], i * 3);
+    const top = [...W[i]].sort((x, y) => y[1] - x[1]).slice(0, 4), tot = top.reduce((s, x) => s + x[1], 0) || 1;
+    top.forEach(([j, w], c) => { sa[i * 4 + c] = j; wa[i * 4 + c] = w / tot; });
+  }
+  for (const k of Object.keys(g.attributes)) g.deleteAttribute(k);
+  g.setAttribute('position', new THREE.BufferAttribute(pa, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(sa, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(wa, 4));
+  g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(T2) : new Uint16Array(T2), 1)); g.clearGroups();
+  g.computeVertexNormals(); g.computeBoundingSphere(); g.userData.smooth = true;
+  const bnd = new Uint8Array(n); for (const i of fixed) bnd[i] = 1; g.userData.bnd = bnd;
+  void nor;
 }
 
 function mainMat(mesh) {
@@ -259,6 +319,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     out.acc = {};
     for (const [k, v] of Object.entries(raw.acc || {})) if (SA[k] && Array.isArray(v) && SA[k].items.some(it => it[0] === v[0])) out.acc[k] = [v[0], hx(v[1]) ? v[1].toLowerCase() : SA[k].items.find(it => it[0] === v[0])[2]];
     const ci = v => Number.isInteger(v) && v >= -2 && v <= 2 ? v : 0; out.ht = ci(raw.ht); out.hs = ci(raw.hs);
+    out.fs = Number.isInteger(raw.fs) && raw.fs >= 0 && raw.fs < AM.style.faceShape.length ? raw.fs : 1; out.ns = Number.isInteger(raw.ns) && raw.ns >= 0 && raw.ns < AM.style.noseShape.length ? raw.ns : 1;
     for (const k of COLORS) { const x = raw.colors?.[k] ?? (raw.preset && base.id === raw.preset ? base.colors?.[k] : null); if (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x)) out.colors[k] = x.toLowerCase(); }
     return out;
   }
@@ -318,11 +379,57 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
     return { rt, u, f, o: V3().addScaledVector(rt, cx).addScaledVector(u, cy).addScaledVector(f, cz), w: (x1 - x0) / 2, h: y1 - y0, dz: z1 - cz, back: cz - z0 };
   }
+  // 얼굴형과 코: 피부 정점만 머리 공간(눈 사이 중점, 눈 간격 단위)에서 옮긴 복제본. 드로콜, 텍스처 추가 없음
+  const shapeC = new Map(), sstep = (a, b, x) => { const t = Mn(1, Mx(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  function shapedGeo(m, g0, s, fs, ns) {
+    const k = g0.uuid + '|' + fs + '|' + ns; let g = shapeC.get(k); if (g) return g;
+    const F = AM.style.faceShape[fs] || [0, 0, 0, 0], N = AM.style.noseShape[ns] || 0, M = headSpace(m), Mi = M.clone().invert(), mid = midOf(s), v = V3();
+    g = g0.clone(); const pos = g.attributes.position, n = pos.count, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n);
+    let chin = 0, base = 0, bn = 0, zf = -9;
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(M).sub(mid); X[i] = v.dot(s.rt) / s.d; Y[i] = v.dot(s.u) / s.d; Z[i] = v.dot(s.f) / s.d;
+      zf = Mx(zf, Z[i]);
+    }
+    const bnd = g0.userData.bnd; let bY = -9;
+    if (bnd) for (let i = 0; i < n; i++) if (bnd[i] && Y[i] < -.4) bY = Mx(bY, Y[i]); // 목 쪽 열린 가장자리(위쪽 가장자리는 머리카락 속)
+    for (let i = 0; i < n; i++) {
+      if (Z[i] > zf - 1.2 && Y[i] > bY + .3) chin = Mn(chin, Y[i]);
+      if (Ma(X[i]) > .38 && Ma(X[i]) < .55 && Y[i] < -.15 && Y[i] > -.7 && Z[i] > zf - .8) { base += Z[i]; bn++; }
+    }
+    base = bn ? base / bn : zf - .2;
+    const [slim, round, short, egg] = F;
+    for (let i = 0; i < n; i++) {
+      let x = X[i], y = Y[i], z = Z[i];
+      // 앞쪽(얼굴) 정점만, 눈 아래부터 턱까지 점점 세게. 목 아래와 뒤통수는 그대로
+      const front = sstep(zf - 2, zf - .9, z), jw = sstep(-.2, chin, y) * front * (bY > -9 ? sstep(bY, bY + .3, y) : 1);
+      if (jw > 0) {
+        const cheek = 4 * jw * (1 - jw);
+        x *= 1 - slim * jw * jw - egg * jw + round * cheek;
+        y += short * jw * jw - slim * .08 * jw;
+        z -= short * .25 * jw * jw;
+      }
+      if (N) { const nw = (1 - sstep(.12, .38, Ma(x))) * sstep(-.05, -.25, y) * (1 - sstep(-.6, -.85, y)); if (nw > 0 && z > base) z = base + (z - base) * (1 + N * nw); }
+      if (x === X[i] && y === Y[i] && z === Z[i]) continue;
+      v.copy(mid).addScaledVector(s.rt, x * s.d).addScaledVector(s.u, y * s.d).addScaledVector(s.f, z * s.d).applyMatrix4(Mi);
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals(); g.computeBoundingSphere();
+    shapeC.set(k, g);
+    while (shapeC.size > 12) { const old = [...shapeC.keys()].find(q => !(act && act.pc.some(x => x.m.geometry === shapeC.get(q)))); if (!old) break; shapeC.get(old).dispose(); shapeC.delete(old); }
+    return g;
+  }
   const dispAcc = ins => { for (const m of ins.am) { m.removeFromParent(); m.geometry.dispose(); } ins.am = []; ins.ak = ''; };
   function dressInst(ins, p) {
     const k = 1 + .04 * (p.ht | 0), hk = 1 + .07 * (p.hs | 0);
     ins.w.scale.setScalar(ins.sc0 * k); ins.w.position.y = ins.wy = -ins.minY * ins.sc0 * k;
     ins.sh.forEach((e, i) => { e[1] = ins.sh0[i][1].clone(); if (e[0].name === AVC[23]) e[1].multiplyScalar(hk); e[0].scale.copy(e[1]); });
+    const fk = (p.fs ?? 1) + '|' + (p.ns ?? 1);
+    if (ins.fsk !== fk && ins.sp) {
+      ins.fsk = fk;
+      for (const x of ins.pc) if (x.sl === AVC[32] && x.m.isSkinnedMesh && x.src.length === 1 && isSkin(x.src[0].name) && x.m.geometry.userData.bty !== undefined || x.g0) {
+        x.g0 ||= x.m.geometry; x.m.geometry = (p.fs ?? 1) || (p.ns ?? 1) ? shapedGeo(x.m, x.g0, ins.sp, p.fs ?? 1, p.ns ?? 1) : x.g0;
+      }
+    }
     const ak = JSON.stringify(p.acc || {}); if (ins.ak === ak) return;
     dispAcc(ins); ins.ak = ak;
     const add = (g, par) => { if (!g || !par) return; const m = Object.assign(new THREE.Mesh(g, accMat), { name: 'avatar-acc', castShadow: shCast, frustumCulled: false }); par.add(m); ins.am.push(m); };
@@ -337,7 +444,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const model = base.scene.clone(true), byN = new Map(), pc = []; let sp = null;
     model.traverse(o => { if (o.name) byN.set(o.name, o); });
     PARTS.forEach((sl, i) => onSk(pg[i].scene, src => {
-      floatGeo(src.geometry); smoothNormals(src.geometry); src.material = toonAll(src.material);
+      floatGeo(src.geometry); if (sl === AVC[32] && !Array.isArray(src.material) && isSkin(src.material?.name)) beautify(src.geometry); smoothNormals(src.geometry); src.material = toonAll(src.material);
       const m = new THREE.SkinnedMesh(src.geometry, src.material); m.name = src.name; m.position.copy(src.position); m.quaternion.copy(src.quaternion); m.scale.copy(src.scale);
       (byN.get(src.parent?.name) || model).add(m);
       const bones = src.skeleton.bones.map(b => byN.get(b.name)); if (bones.some(b => !b)) throw Error(p[sl]);
@@ -500,7 +607,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     // 탭
     const tb = mk('div', 'aw-tabs');
     for (const [id, l] of S.tabs) btn('aw-tab', l, tb, tab === id, () => { tab = id; renderWardrobe(); });
-    const fB = () => ({ face: draft.face, brow: draft.brow, mouth: draft.mouth, cheek: draft.cheek, acc: draft.acc, ht: draft.ht, hs: draft.hs });
+    const fB = () => ({ face: draft.face, brow: draft.brow, mouth: draft.mouth, cheek: draft.cheek, acc: draft.acc, ht: draft.ht, hs: draft.hs, fs: draft.fs, ns: draft.ns });
     const partChips = (sl, l) => {
       const lo = parts.get(draft.legs)?.outfit, rawL = listFor(draft.body, sl), list = sl === AVC[34] && UI.lockLegs.has(draft.body + '-' + lo) ? rawL.filter(p => p.id === draft.feet) : rawL;
       chips(l, list.map(p => [p.id, p.label?.[0] || p.id]), draft[sl], v => setD({ ...draft, preset: null, [sl]: v }));
@@ -521,6 +628,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       }
     } else if (tab === 'face') {
       const fA = { face: UI.faces, brow: UI.brows, mouth: UI.mouths, cheek: UI.cheeks };
+      chips(S.faceLabel, S.faceShapeLabel.map((n, i) => [i, n]), draft.fs ?? 1, v => setD({ ...draft, fs: v }));
+      chips(S.noseLabel, S.noseShapeLabel.map((n, i) => [i, n]), draft.ns ?? 1, v => setD({ ...draft, ns: v }));
       for (const [k, l] of AU.faceRows) chips(l, fA[k].map((n, i) => [i, n]), draft[k] | 0, v => setD({ ...draft, [k]: v }));
       swRow(UI.colorLabel.skin, dc.skin, UI.swatch.skin, v => setC('skin', v), true);
     } else if (tab === 'hair') {

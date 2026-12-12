@@ -1,0 +1,13 @@
+{
+  "id": "iksan-mireuksa-west-flagpole-supports",
+  "kind": "landmark",
+  "name": "Western Flagpole Supports at Mireuksa Temple Site, Iksan (익산 미륵사지 서편 당간지주)",
+  "files": ["models/heroes/iksan-mireuksa-west-flagpole-supports.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.030453, 36.011972],
+  "notes": "Original Blender geometry for the western pair only. The KHS designation map gives the provisional WGS84 longitude/latitude [127.030453, 36.011972] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123502360000). The Academy reports 3.95 m height and 0.50 m clear spacing, and describes the arched crown, outer ribs and three fastening levels (https://encykorea.aks.ac.kr/Article/E0019919). The model interprets 3.95 m as the taller upright above its seat. Height datum, 0.69 m base, width and depth, socket profiles and depths, stone joints, and wear are estimated. The 3.02 x 4.64 x 1.98 m envelope is a model result. KHS western-pair overview and base photographs informed the silhouette, segmented stepped pedestal and low stone in the gap (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748261818900016&ctptNo=1123502360000&ctptUid=13898859668699200252&nation=&page=7&stakeholdersSes=). The final GLB was reimported for approach and pedestal renders and checked for the open gap, curved crowns, three opposing socket levels and centered ground contact. Meters, +Y up, Y=0 under the plinth center. Local +Z faces the archive overview. Unplaced pending verified footprint center, contact grade and true bearing. See audit/regional-landmarks/iksan-mireuksa-west-flagpole-supports.md."
+}

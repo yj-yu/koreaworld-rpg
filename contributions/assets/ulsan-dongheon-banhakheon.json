@@ -1,0 +1,13 @@
+{
+  "id": "ulsan-dongheon-banhakheon",
+  "kind": "landmark",
+  "name": "Banhakheon at Ulsan Dongheon (울산 동헌 반학헌)",
+  "files": ["models/heroes/ulsan-dongheon-banhakheon.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.320038, 35.558242],
+  "notes": "Original Blender exterior of the restored magistrate's hall in Jung-gu, Ulsan. Jung-gu and the Academy of Korean Studies document the six-by-two bay grid, two-bay central hall with side rooms, and double-eaved hip-and-gable roof with ikgong brackets (https://eld.junggu.ulsan.kr/06_Menu/04.jsp and https://encykorea.aks.ac.kr/Article/E0040467). The bay counts are published. Metric dimensions are visual estimates, including the 20.40 x 7.10 m main platform and 20.87 x 7.95 x 10.42 m export bounds including stairs and roof. The courtyard render is compared with the Academy front, and the right porch render checks the two-bay railing and its side return against the 2026-11-14 on-site oblique (https://commons.wikimedia.org/wiki/File:울산_동헌_261114_1.jpg). Blender reimport checked the roof profile, six facade bays, recessed central porch, right-only front railing and main platform at ground height. Meters and glTF Y-up with Y=0 at the center of the main platform. Local +Z faces the courtyard. WGS84 [129.320038, 35.558242] is the district complex locator (https://www.junggu.ulsan.kr/board/view.ulsan?boardId=ATTRACTION&dataSid=715109&menuCd=DOM_000000104001000000&paging=ok&startPage=2). Unplaced pending a confirmed platform center, contact grade and absolute bearing. Exact roof and joinery dimensions, rear openings and the plate inscription remain unresolved. See audit/regional-landmarks/ulsan-dongheon-banhakheon.md."
+}

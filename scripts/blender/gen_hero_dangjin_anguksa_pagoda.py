@@ -1,4 +1,4 @@
-"""Build the standing Anguksa pagoda. Add -- --review to reimport and render."""
+"""Build the standing Anguksa pagoda. Use -- --baseline before rebuilding and -- --review to build and verify."""
 import math
 import sys
 from pathlib import Path
@@ -51,22 +51,51 @@ def add_roof(mesh, bottom, top, width, phase):
     mesh.profile(rings, STONE)
 
 
-def relief(mesh, side, x, z, half_width, half_height, depth, center=.338, tilt=0):
-    """Embed a shallow ellipsoid in the face, using a common stone material."""
+def relief(mesh, side, x, z, half_width, half_height, depth, center=.338, slant=0):
+    """Place a shallow carved form in one face of the first body stone."""
     angle = side * math.pi / 2
     rings = []
-    for latitude in range(1, 8):
-        polar = math.pi * latitude / 8
-        level = 1.00 + (z - half_height * math.cos(polar) - .765) * .91
+    for latitude in range(1, 7):
+        polar = math.pi * latitude / 7
+        level = z - half_height * math.cos(polar)
         ring = []
-        for longitude in range(16):
-            azimuth = math.tau * longitude / 16
-            across = x + tilt * (level - z) + half_width * math.sin(polar) * math.cos(azimuth)
+        for longitude in range(10):
+            azimuth = math.tau * longitude / 10
+            across = x + slant * (level - z) + half_width * math.sin(polar) * math.cos(azimuth)
             outward = center + depth * math.sin(polar) * math.sin(azimuth)
             ring.append((across * math.cos(angle) + outward * math.sin(angle),
                          across * math.sin(angle) - outward * math.cos(angle), level))
         rings.append(ring[::-1])
-    mesh.profile(rings, (.35, .316, .26))
+    mesh.profile(rings, (.32, .285, .234))
+
+
+def add_seated_figures(mesh):
+    # In clockwise model order: west, south, east of the false-door face.
+    # Survey proportions are approximate. Projection depths are visual estimates.
+    for side, head_x, halo_width, seat_width, seat_z in (
+        (1, -.012, .117, .145, 1.143),
+        (2, .010, .114, .132, 1.130),
+        (3, -.015, .111, .150, 1.166),
+    ):
+        relief(mesh, side, head_x, 1.475, halo_width, .128, .019)
+        relief(mesh, side, head_x, 1.467, .061, .070, .040, center=.350)
+        relief(mesh, side, head_x + .006, 1.331, .104, .094, .033, center=.345)
+        relief(mesh, side, head_x, seat_z + .049, seat_width, .048, .045, center=.350)
+        relief(mesh, side, head_x, seat_z, seat_width * .91, .040, .031, center=.345)
+        relief(mesh, side, head_x, 1.083, .030, .048, .016)
+        relief(mesh, side, head_x, 1.049, .083, .024, .022)
+
+    # The elevations show a narrower upright center on the east figure and
+    # asymmetrical inner contours on the west and south figures.
+    for side, x, z, width, height, slant in (
+        (1, -.038, 1.305, .025, .069, .39),
+        (1, .039, 1.291, .025, .065, -.43),
+        (2, -.057, 1.320, .024, .062, .45),
+        (2, .037, 1.289, .028, .073, -.13),
+        (3, -.012, 1.316, .027, .078, .04),
+        (3, .055, 1.296, .020, .050, .30),
+    ):
+        relief(mesh, side, x, z, width, height, .024, center=.365, slant=slant)
 
 
 def build():
@@ -84,19 +113,12 @@ def build():
     mesh.square(((1.0, BODY), (1.04, BODY), (1.63, BODY)),
                 (.30, .274, .224))
     mesh.pilasters(BODY, 1.0, 1.63)
-    for side in (1, 2, 3):
-        relief(mesh, side, 0, 1.231, .119, .151, .015)  # halo
-        relief(mesh, side, 0, 1.237, .069, .082, .035)  # head
-        relief(mesh, side, 0, 1.095, .100, .125, .034)  # torso
-        relief(mesh, side, 0, .946, .159, .064, .032)   # folded legs
-        for direction in (-1, 1):
-            relief(mesh, side, direction * .090, 1.077, .029, .089, .030,
-                   tilt=direction * -.34)
+    add_seated_figures(mesh)
 
     # Local +Z in glTF is the face with the false door.
     mesh.square(((1.105, .292), (1.126, .320), (1.513, .320), (1.533, .295)),
                 (.325, .292, .238), (0, -.339), depth_scale=.088)
-    relief(mesh, 0, 0, 1.108, .033, .042, .019, center=.35)
+    relief(mesh, 0, 0, 1.312, .033, .042, .019, center=.35)
     for phase, roof in enumerate(ROOFS):
         add_roof(mesh, *roof, phase)
     # An irregular stone is visible above the fourth roof in the modern views.
@@ -124,7 +146,7 @@ def build():
     bpy.ops.export_scene.gltf(filepath=str(GLB), export_format="GLB", export_yup=True)
 
 
-def review():
+def review(baseline=False):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(GLB))
     scene = bpy.context.scene
@@ -150,6 +172,24 @@ def review():
                and abs(v.y + width / 2) < 1e-5]
         assert any(abs(v.z - (bottom + .48 * rise + .086 * width)) < 1e-5 for v in tip)
     assert front_at(0, 1.312) > front_at(.09, 1.312) + .012
+    if not baseline:
+        seat_samples = []
+        for side in (1, 2, 3):
+            angle = side * math.pi / 2
+            outward = Vector((math.sin(angle), -math.cos(angle), 0))
+            across = Vector((math.cos(angle), math.sin(angle), 0))
+
+            def depth_at(x, z):
+                ray = outward * 3 + across * x + Vector((0, 0, z))
+                hit, point, *_ = scene.ray_cast(graph, ray, -outward)
+                assert hit, (side, x, z)
+                return point.dot(outward)
+
+            assert depth_at(0, 1.05) > depth_at(.13, 1.05) + .012
+            assert depth_at(0, 1.18) > depth_at(.20, 1.18) + .018
+            seat_samples.append(depth_at(.085, 1.16))
+        assert len({round(depth, 3) for depth in seat_samples}) == 3
+        print("Verified three carved feet and distinct seat profiles after reimport.")
     print("Verified reimported bounds, four eave spans and tips, 16 support courses and projecting door hardware.")
 
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -.008))
@@ -173,18 +213,23 @@ def review():
     scene.cycles.use_denoising = True
     scene.render.resolution_x, scene.render.resolution_y = 760, 920
     scene.render.image_settings.file_format = "JPEG"
-    for name, eye, target, lens in (
-        ("approach", (4.4, -6.9, 1.90), (0, 0, 1.65), 64),
-        ("soffits", (1.86, -2.85, 1.29), (0, 0, 1.88), 60),
-    ):
+    views = [("approach", (4.4, -6.9, 1.90), (0, 0, 1.65), 64)]
+    for name, eye in (("west", (1.93, .38, 1.40)), ("south", (-.38, 1.93, 1.40)),
+                      ("east", (-1.93, -.38, 1.40))):
+        views.append((name, eye, (0, 0, 1.32), 78))
+    phase = "baseline" if baseline else "revision"
+    for name, eye, target, lens in views:
         camera.location = eye
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
         camera.data.lens = lens
-        scene.render.filepath = str(ROOT / "audit/regional-landmarks" / f"{ASSET}-{name}.jpg")
+        scene.render.filepath = str(ROOT / "audit/regional-landmarks" / f"{ASSET}-{phase}-{name}.jpg")
         bpy.ops.render.render(write_still=True)
 
 
 if __name__ == "__main__":
-    build()
-    if "--review" in sys.argv:
-        review()
+    if "--baseline" in sys.argv:
+        review(baseline=True)
+    else:
+        build()
+        if "--review" in sys.argv:
+            review()

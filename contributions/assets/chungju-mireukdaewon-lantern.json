@@ -1,0 +1,13 @@
+{
+  "id": "chungju-mireukdaewon-lantern",
+  "kind": "landmark",
+  "name": "Octagonal Stone Lantern at Mireukdaewon, Chungju (충주 미륵대원지 석등)",
+  "files": ["models/heroes/chungju-mireukdaewon-lantern.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.095112402163, 36.8218512638421],
+  "notes": "Original Blender model of the octagonal lantern between the standing Buddha and the five-story pagoda at Mireukdaewon, Suanbo-myeon, Chungju. Published height is 2.30 m in the Academy of Korean Studies account (https://encykorea.aks.ac.kr/Article/E0053897). The Korea Heritage Service record gives the provisional WGS84 locator [128.095112402163, 36.8218512638421] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113300190000&pageNo=1_1_1_0). Its archive photographs support the octagonal profile, raised roof corners, opposing eight-petal seats and four open chamber faces (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748261807900015&ctptNo=2113300190000&ctptUid=13898859712281603933). The 0.92 m base, roof span, part heights, aperture depths and carved relief are visual estimates. Two reimported GLB renders checked the silhouette and chamber, and radial ray tests confirmed four through-openings alternating with four solid facets, with solid sills and lintels. Meters, Y up, centered base at Y=0 and +Z facing one opening. Keep unplaced pending independent checks of footing center, grade and window bearing. See audit/regional-landmarks/chungju-mireukdaewon-lantern.md."
+}

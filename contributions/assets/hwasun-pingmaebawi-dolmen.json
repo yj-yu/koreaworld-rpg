@@ -1,0 +1,13 @@
+{
+  "id": "hwasun-pingmaebawi-dolmen",
+  "kind": "landmark",
+  "name": "Pingmaebawi Dolmen, Hwasun (화순 핑매바위 고인돌)",
+  "files": ["models/heroes/hwasun-pingmaebawi-dolmen.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.93444, 34.97228],
+  "notes": "Unplaced original Blender geometry for the main Pingmaebawi capstone and its five supports in Daesin-ri, Chunyang-myeon, Hwasun. The Honam Institute for Korean Studies reports a capstone 7.3 m long, 5.0 m wide and 4.0 m thick (https://www.hiks.or.kr/HonamHeritage/14/read/1370). The site operator reports five supports and a worked lower surface (https://www.dolmen.or.kr/eng/sub.php?PID=010105). The 2015 oblique and 2016 frontal photos guide the asymmetric crown, exposed supports and later carved panel (https://commons.wikimedia.org/wiki/File:Korea-Hwasun_Dolmen_sites03.jpg and https://commons.wikimedia.org/wiki/File:Hwasun_Dolmen_IMG_20161001_140032.jpg). Model bounds are 7.30 x 4.30 x 5.00 m in glTF X/Y/Z. The nominal 0.30 m clearance, support outlines and positions, and panel profile and depth are estimates. The carved panel is simplified and omits lettering. The crown opening is omitted because its position is unresolved. Local +Y is up, Y=0 is the modeled ground plane, and +Z faces the inscription approach. The WGS84 origin is a provisional dolmen-group locator (https://www.megalithic.co.uk/article.php?map=2&sid=35449). The monument center, contact grade and true bearing require independent validation. Two Blender renders and GLB reimport geometry checks verify the silhouette, five supports, low underside void and panel recess. See audit/regional-landmarks/hwasun-pingmaebawi-dolmen.md."
+}

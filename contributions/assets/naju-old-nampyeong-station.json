@@ -1,0 +1,13 @@
+{
+  "id": "naju-old-nampyeong-station",
+  "kind": "landmark",
+  "name": "Old Nampyeong Station House, Naju (나주 구 남평역)",
+  "files": ["models/heroes/naju-old-nampyeong-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.871778, 35.056875],
+  "notes": "Original Blender exterior of the 1956 station house, based on the Korea Heritage Service record (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413602990000&ctptUid=13898859682355301417), its 2019 survey and the Korea Tourism Organization forecourt views (https://access.visitkorea.or.kr/ms/detail.do?cotId=ce7c1c02-5956-4dca-b7be-e25681ee76d2). Published dimensions: one story and 90.6 square meters of building area. Estimated model dimensions: a 14.0 x 6.0 m core before projections, 5.83 m to the main ridge and 1.48 to 2.03 m trackside canopy projection. The GLB uses meters and Y-up with ground at Y=0 and +Z toward the forecourt. Blender reimport checked the two ridge heights, three canopy posts and their diagonal braces, and open space below the canopy. Compare the three audit renders against the surveyed trackside aerial and soffit views and the tourism forecourt gallery. The provisional WGS84 origin is the heritage portal marker (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413602990000&pageNo=1_1_1_1). The tourism locator differs. The asset is unplaced pending a verified building center, grade and true bearing. Opening sizes, roof pitches, colors and joinery are visual estimates. See audit/regional-landmarks/naju-old-nampyeong-station.md."
+}
