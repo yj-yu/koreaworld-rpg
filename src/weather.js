@@ -137,7 +137,11 @@ export function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = n
       const air = (await aq)?.current, num = v => (typeof v === 'number' ? v : null);
       liveData.pm25 = num(air?.pm2_5); liveData.pm10 = num(air?.pm10);
       const want = liveMode(cur, c, liveData.windSpeedMs, liveData);
-      if (autoMode === null || mode === autoMode) { setWeather(want, true); autoMode = want; }
+      if (autoMode === null || mode === autoMode) {
+        // 미세먼지 때문에 뿌옇게 바뀌는 순간 한 번만 알린다 (안개 코드 45, 48이면 그냥 안개)
+        if (want === 'haze' && mode !== 'haze' && c !== 45 && c !== 48) onToast?.('🌫️ 실제 미세먼지가 나빠서 하늘이 뿌옇게 보여요');
+        setWeather(want, true); autoMode = want;
+      }
     } catch { fb(); }
     finally { if (tmr) clearTimeout(tmr); }
     return liveData;
