@@ -1,0 +1,13 @@
+{
+  "id": "yangpyeong-seokbul-station",
+  "kind": "landmark",
+  "name": "Seokbul Station waiting room, Yangpyeong (양평 석불역 대합실)",
+  "files": ["models/heroes/yangpyeong-seokbul-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.6550486, 37.4602331],
+  "notes": "Original Blender geometry of the relocated waiting room in Mangmi-ri, Yangpyeong, in meters, +Y up, with origin centered on the ground footprint at Y=0 and entrance facing local +Z. Gyeonggi Province identifies the current building at Mangmi-ri 1319-2 (https://gnews.gg.go.kr/news/news_detail.do?number=201909241354006389C094&s_code=C094). The WGS84 locator is the provisional centroid of OpenStreetMap way 1156295091 (https://www.openstreetmap.org/way/1156295091). Mapped plan edges range from 2.82 to 10.68 m. No surveyed building dimensions were found. The 9.93 x 6.89 x 8.28 m envelope, joinery dimensions and colors are estimates informed by the map and published front and oblique views (https://www.maeili.com/cms/contents/contentsView.do?categoryCd1=13&categoryCd2=2&categoryCd3=0&idx=3592 and https://www.gg.go.kr/myggd/vol177/sub3_1.html). Blender renders and ray checks of the reimported GLB verified the uneven gable silhouette, lower entrance canopy and recessed glazing. Back and interior details, exact footprint center, grade and true facade bearing remain unresolved. The asset is unplaced. See audit/regional-landmarks/yangpyeong-seokbul-station.md."
+}
