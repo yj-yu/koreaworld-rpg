@@ -16,7 +16,9 @@ const onPart = (x, z, P) => {
 };
 const polyD = (x, z, P) => { let d = 1e9; for (let i = 1; i < P.length; i++) d = min(d, segD(x, z, P[i - 1], P[i])); return d; };
 
-let box, ht, TB, curW = [], curIn = () => 0;
+let box, ht, TB, curW = [], curIn = () => 0, curV = null;
+// 교각 거부 목록(scripts/build-pier-veto.mjs): 기둥 자리가 이웃 청크에만 있는 지상 차도 위인 상판 꼭짓점. 워커는 자기 청크 도로만 알아서 따로 굽는다
+const VETO = await fetch(new URL('../data/pier-veto.json', import.meta.url)).then(r => r.ok ? r.json() : {}).catch(() => ({}));
 // I: 워커 init 자료(structs, tables), box, ht: 워커 전역 함수(지연 모듈이라 순환 import 대신 init 때 받는다)
 export function mk(I, b, h) {
   box = b; ht = h; TB = I.tables;
@@ -75,6 +77,8 @@ function build(items, ch, [B, ways]) {
   const mine = items.filter(it => polyD(cx0 + 250, cz0 + 250, it.P) < 360); // 긴 터널은 점이 멀어도 경로가 지나가면 포함
   const out = [];
   curW = near ? mine.filter(it => it.t == 6) : []; curIn = inCh;
+  const vv = VETO[ch.tx + ',' + ch.tz]; curV = null;
+  if (vv) { curV = new Set(); for (let i = 0; i < vv.length; i += 2) curV.add(vv[i] + ',' + vv[i + 1]); }
   if (near) medianBarriers(B, ways, inCh);
   if (!mine.length || !near && mine.every(it => it.t != 2)) return;
   // 워커는 roadSegs를 ways.filter로 만든다: 이 청크의 ways 배열에서만 상판,계단 길을 덧붙여 돌려준다(본 루프가 평면 띠로 다시 그리지 않게 ways에는 넣지 않음)
@@ -370,7 +374,8 @@ function piers(B, P, ys, w, openFn, onGround) {
     nextP = acc + 32;
     const [ux, uz] = dir(P[i - 1], P[i + 1]), nx = -uz, nz = ux, capY = ys[i] - 2.45, two = w > 16, cols = two ? [-w * .22, w * .22] : [0];
     const op = (x, z) => openFn(x, z, capY, nz, -nx, 1);
-    if (op(px, pz) || !two && onGround(px, pz, 1)) continue;
+    // 기둥은 아래 차도(지상 도로 c<=4) 위에 세우지 않는다. 기둥 둘짜리(넓은 상판)도 기둥마다 본다 (서울로7017 아래 차로 한가운데 기둥)
+    if (curV?.has(Math.round(px * 2) + ',' + Math.round(pz * 2)) || op(px, pz) || (two ? cols.some(co => onGround?.(px + nx * co, pz + nz * co, 1.4)) : onGround?.(px, pz, 1.4))) continue;
     // 코핑: 윗면 폭 W, 아래 기둥 쪽으로 좁아짐 (높이 1.5 m, 깊이 1.9 m)
     const W = min(w * .78, 13.5) / 2, bw = two ? W : min(W, 1.6);
     prism(B, px, pz, ux, uz, capY - .4, [[-W, 1.5], [-W, .9], [-bw, 0], [bw, 0], [W, .9], [W, 1.5]].reverse(), 1.9, cap);
