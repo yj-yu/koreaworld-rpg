@@ -1,0 +1,13 @@
+{
+  "id": "gokseong-taeansa-gwangja-stupa",
+  "kind": "landmark",
+  "name": "Stupa of Master Gwangja at Taeansa Temple, Gokseong (곡성 태안사 광자대사탑)",
+  "files": ["models/heroes/gokseong-taeansa-gwangja-stupa.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.386936, 35.131163],
+  "notes": "Original Blender geometry from visual reference. Korea Heritage Service records height as 2800, interpreted as millimeters for a 2.80 m model, and gives the provisional WGS84 locator at the Taeansa approach, Wondal-ri, Gokseong (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123602740000&ctptUid=13898859668925200271 and https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123602740000). Gokseong County's 2025 photo and the Academy of Korean Studies' 2009 close-ups informed the octagonal silhouette, lotus tiers, turned finial canopy and two rows of carved rafters (https://www.gokseong.go.kr/tour/tourist/assets/national?idx=51&mode=view and https://encykorea.aks.ac.kr/Article/E0014576). The 1.77 x 1.77 m footprint, all partial heights, rafter spacing and relief depths are estimates. Body frames and stone profiles are simplified, with figural relief and individual weathering losses omitted. Blender reimport and renders verified the silhouette, Y-up base center at Y=0 and two rafter rows on all eight faces. 826,740 bytes, 19,420 triangles, one draw call and zero textures. Local +Z faces a modeled doorway. Unplaced pending confirmation of footing center, grade and true bearing. The county map pin differs from the heritage locator. See audit/regional-landmarks/gokseong-taeansa-gwangja-stupa.md."
+}

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { createMotion, PB } from '../public/avatar/avatar-motion.js';
+import { createMotion, PB, bindAnkles, switchClip } from '../public/avatar/avatar-motion.js';
 
 let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const load = async f => { const b = fs.readFileSync(new URL('../public/avatar-assets/' + f, import.meta.url)); return new Promise((r, j) => new GLTFLoader().parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), '', r, j)); };
@@ -14,17 +14,17 @@ for (const body of ['m', 'f']) {
   // 몸이 아무 방향을 봐도 같은 결과여야 하므로 비스듬히 돌려 둔다
   const root = new THREE.Group(), w = new THREE.Group(); root.rotation.y = 2.3; root.add(w); w.add(model);
   const mx = new THREE.AnimationMixer(model), clip = n => mx.clipAction(g.animations.find(a => a.name === n));
-  let cur = clip('Idle'); cur.play();
-  const ins = { pb: PB.map(n => byN.get(n)), m: model, w, wy: 0 };
+  const ac = { idle: clip('Idle'), walk: clip('Walk'), run: clip('Run') };
+  const ins = { ac, pb: PB.map(n => byN.get(n)), m: model, w, wy: 0 };
   assert.ok(ins.pb.every(Boolean), body + ': every motion bone exists');
+  ins.ankles = bindAnkles(ins.pb);
   const mot = createMotion(THREE, { random: rnd });
   const pq = ins.pb.map(b => b.quaternion.clone());
   const st = { mode: 'walk', onGround: true, vy: 0, yaw: 2.3 };
   const frame = (dt, spd = 0) => {
     ins.pb.forEach((b, i) => b.quaternion.copy(pq[i]));
     const { hold } = mot.step(dt, st, null, spd, false);
-    const want = hold ? 'Idle' : spd > 5.8 ? 'Run' : spd > .35 ? 'Walk' : 'Idle';
-    if (cur.getClip().name !== want) { cur.stop(); cur = clip(want); cur.play(); }
+    switchClip(ins, hold ? 'idle' : mot.mo.running ? 'run' : mot.mo.moving ? 'walk' : 'idle');
     mx.update(dt); ins.pb.forEach((b, i) => pq[i].copy(b.quaternion)); mot.overlay(ins);
     for (const b of ins.pb) assert.ok(Number.isFinite(b.quaternion.x + b.quaternion.y + b.quaternion.z + b.quaternion.w), 'finite rotation ' + b.name);
   };
@@ -78,5 +78,19 @@ for (const body of ['m', 'f']) {
   for (let i = 1; i < seen.length; i++) assert.notEqual(seen[i], seen[i - 1], 'no immediate repeat');
   for (let i = 0; i < 30; i++) frame(1 / 60, 3);
   assert.equal(mot.mo.fid, null, 'walking cancels a fidget');
+  const before = ac.walk.time / ac.walk.getClip().duration;
+  frame(0, 6);
+  assert.ok(Math.abs(ac.run.time / ac.run.getClip().duration - (before + .4) % 1) < 1e-6);
+  const foot = new THREE.Vector3(), ankle = new THREE.Vector3();
+  for (const hz of [30, 60, 120]) for (let i = 0; i < hz * 4; i++) {
+    frame(1 / hz, i < hz ? 6 : i < hz * 2 ? 5.6 : i < hz * 3 ? 4 : 0);
+    if (i === hz + 1) assert.equal(ins.cl, 'run', 'no clip chatter near threshold');
+    if (i === hz * 2 + 1) assert.equal(ins.cl, 'walk');
+    for (let k = 0; k < 2; k++) {
+      ins.pb[10 + k].getWorldPosition(foot);
+      ins.pb[6 + k].localToWorld(ankle.copy(ins.ankles[k]));
+      assert.ok(foot.distanceTo(ankle) < 1e-5, 'ankle stays connected through crossfade');
+    }
+  }
   console.log(`avatar-motion ${body}: ok (${new Set(seen).size} kinds of fidget in 70 s: ${[...new Set(seen)].join(", ")})`);
 }

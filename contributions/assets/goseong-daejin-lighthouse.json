@@ -1,0 +1,13 @@
+{
+  "id": "goseong-daejin-lighthouse",
+  "kind": "landmark",
+  "name": "Daejin Lighthouse, Goseong (고성 대진등대)",
+  "files": ["models/heroes/goseong-daejin-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.428639, 38.503694],
+  "notes": "Original Blender exterior of the octagonal Daejin Lighthouse in Hyeonnae-myeon, Gangwon Goseong. The Donghae Regional Office of Oceans and Fisheries reports a 31 m reinforced concrete tower (https://donghae.mof.go.kr/en/page.do?menuIdx=2694). The modeled height uses grade to finial as its endpoints. Base bounds of 12.27 m square, shaft taper, observation room width of 9.30 m across corners and window and rib profiles are photo-based estimates. The August 2024 approach photo shows the red base roof, tall tapered shaft, ribbed flared soffit and band of observation windows (https://www.ibiblio.org/lighthouse/krsok.htm). Two Blender renders and ray casts on the reimported GLB checked the silhouette, eight soffit ribs and recessed window band. The WGS84 origin is a provisional light-list locator (https://en.wikipedia.org/wiki/List_of_lighthouses_in_South_Korea) near the aerial map center linked by the Lighthouse Directory. Units are meters, +Y up, centered at grade with +Z toward the entrance. Placement awaits confirmation of surveyed center, grade and entrance bearing. Rear openings, glazing and lantern equipment are simplified. See audit/regional-landmarks/goseong-daejin-lighthouse.md."
+}

@@ -19,11 +19,15 @@ export function mount(box, J, n, onChange) {
   const ok = (c, N, h, w, p) => {
     if (c.h && !(c.h[0] <= c.h[1] ? h >= c.h[0] && h < c.h[1] : h >= c.h[0] || h < c.h[1])) return false;
     if (c.need && (!N || !(N[c.need[0]] < c.need[1]))) return false;
+    // 날씨 소원: tc = 지금 기온 [이상, 미만] (실황, 없으면 평년 추정), wx = 지금 날씨 모드 (rain, snow 등)
+    if (c.tc) { const t = G()?.weather?.liveData?.tempC; if (!(t >= c.tc[0] && t < c.tc[1])) return false; }
+    if (c.wx && G()?.weather?.mode !== c.wx) return false;
+    if (c.nwx?.includes(G()?.weather?.mode)) return false; // nwx = 이 날씨에는 안 생김 (비 오는데 바람 쐬러 한 바퀴)
     if (c.won != null && !(w != null && w < c.won)) return false;
     if (c.k === 'home' && (!home || !p || Math.hypot(home.x - p.x, home.z - p.z) < 60)) return false;
     return !(Date.now() - (seen.get(n.uuid + ':' + c.id) || 0) < 18e5);
   };
-  const urg = (c, N) => (c.need && N ? N[c.need[0]] : 60) - (c.h ? 10 : 0);
+  const urg = (c, N) => (c.need && N ? N[c.need[0]] : 60) - (c.h ? 10 : 0) - (c.tc || c.wx ? 25 : 0); // 날씨 소원은 지금만 생기므로 앞에
   const pick = () => {
     const N = need(), h = hourKST(), p = G()?.st?.pos, keep = list.filter(x => !x.ok || Date.now() - x.ok < 8000);
     const ids = new Set(keep.map(x => x.c.id)), seenG = new Set();

@@ -41,8 +41,8 @@ export function pedDensity(h, we = false) {
 //   takes over).
 // UNI: regional university quarters (UNI_SPOTS, named by their dong, approximate middle of the student streets outside the main gate,
 //   estimated). Weekday classes 09 to 18 and student evenings to 23 well above the street; quiet weekends (pulse.json Seodaemun-gu, the
-//   most university-heavy district: weekend daytime presence about a fifth of the weekday one). No term calendar in the game (no
-//   vacation dip).
+//   most university-heavy district: weekend daytime presence about a fifth of the weekday one). In the university vacation
+//   (lib/kr-holidays.js BREAKS.uni, estimated) a weekday is halfway between the two curves (seasonal semesters, libraries, part-time jobs).
 export const DOWN_WD = [1, 1, 1, 1, 1, 1, 1, 0.9, 0.9, 1, 1.1, 1.3, 1.4, 1.35, 1.3, 1.3, 1.35, 1.4, 1.4, 1.4, 1.3, 1.1, 1, 1];
 export const DOWN_WE = [1, 1, 1, 1, 1, 1, 1, 0.9, 0.9, 1, 1.3, 1.6, 1.8, 1.9, 1.9, 1.9, 1.8, 1.7, 1.6, 1.5, 1.3, 1.1, 1, 1];
 export const UNI_WD = [1, 1, 1, 1, 1, 1, 1, 1, 1.2, 1.7, 1.7, 1.7, 1.8, 1.7, 1.7, 1.7, 1.7, 1.6, 1.5, 1.5, 1.5, 1.4, 1.3, 1.1];
@@ -76,9 +76,11 @@ export function createRegionalCrowd(data, toXZ) {
   // wd: weekday (0 Sunday .. 6 Saturday) for the weekend curve, the night lift and the terminal peaks; npc.js passes the real one
   // (nightlife.js weekday()), callers without it get a weekday with no night lift
   // place: the downtown and university weights (0..1) at x, z; mul: the place multiplier on the street curve (1 elsewhere)
-  function at(x, z, h, day, wd) {
+  // uniBreak: true in the university vacation (npc.js passes lib/kr-holidays.js breakNow(true)); callers without it get term time
+  function at(x, z, h, day, wd, uniBreak = false) {
     const we = isWeekendDay(wd), dw = near(dn, x, z), uw = near(un, x, z);
-    const mul = 1 + (byHour(we ? DOWN_WE : DOWN_WD, h) - 1) * dw.w + (byHour(we ? UNI_WE : UNI_WD, h) - 1) * uw.w;
+    const uv = we ? byHour(UNI_WE, h) : uniBreak ? (byHour(UNI_WD, h) + byHour(UNI_WE, h)) / 2 : byHour(UNI_WD, h);
+    const mul = 1 + (byHour(we ? DOWN_WE : DOWN_WD, h) - 1) * dw.w + (uv - 1) * uw.w;
     const b = pedDensity(h, we) * mul, n = wd == null ? { w: 0, name: null } : NL.at(x, z, h, wd), p = b + Math.max(0, NIGHT_PED - b) * n.w;
     let m = null;
     if (h >= hours[0] && h < hours[1]) for (const q of mk) if (q.ds.includes(day % 10) && Math.hypot(q.x - x, q.z - z) < MKT_R) { m = q; break; }

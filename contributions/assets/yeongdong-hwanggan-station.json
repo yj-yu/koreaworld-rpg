@@ -1,0 +1,15 @@
+{
+  "id": "yeongdong-hwanggan-station",
+  "kind": "landmark",
+  "name": "Hwanggan Station, Yeongdong (영동 황간역)",
+  "files": [
+    "models/heroes/yeongdong-hwanggan-station.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.91117, 36.22462],
+  "notes": "Original exterior of the existing Hwanggan station house, unplaced. Yeongdong County confirms the site at 14 Haokpo 2-gil and the two-level use (https://edu.yd21.go.kr/tour/html/sub02/020903.html). The August 2025 forecourt article (https://clee7267.tistory.com/263) and the September 2025 platform-side article (https://note.com/long_fish5509/n/na2b6b2c5d011) informed the stone portal, inset entrance and hood, raised brick wing and steel stair. World Imagery roof outlines provide an estimated 38 x 11 m building envelope and the provisional WGS84 building-center locator, about 103 m west-northwest of OSM station node 368636485. Meter-scale Blender estimates are 38.4 x 10.6 m at the main walls, roof datums of 4.55 and 7.50 m, and a front wall setback of 0.72 m. No measured building dimensions were available. Local +Y is up and +Z faces the forecourt, approximately true north by OSM rail alignment and aerial comparison. Exact wall center, grade, true bearing, roof access and obscured returns need confirmation. Blender reimport checked the two roof heights, Y=0 base, portal pier, entry setback, hood and stair descent. Three rendered views were reviewed against photographs. Focused check passed at 1,087,012 bytes, 28,614 triangles, one draw call and zero textures. See audit/regional-landmarks/yeongdong-hwanggan-station.md."
+}

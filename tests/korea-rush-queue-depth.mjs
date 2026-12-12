@@ -54,7 +54,7 @@ const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinit
 const trafficMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/traffic-meta.json'), 'utf8')), ws = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8'));
 setTrafficMeta(trafficMeta);
 await loadTrafficPack('models/traffic-pack.fmb');
-globalThis.__game = { env: { tod: 'noon' } };
+globalThis.__game = { env: { tod: 'noon' }, weekday: 3 }; // a Wednesday: the weekday rush curve (weekends, holidays: tests/korea-weekend-traffic.mjs)
 const st = { pos: new THREE.Vector3(0, 0, 0), mode: 'walk', yaw: 0, vy: 0, onGround: true };
 // regional stops as public/props-ext/korea-stops.js hands them over (scene.userData.xs within 1.5 km, real public/korea/bs_*.json tiles)
 const scene = new THREE.Scene(), xs = [];
@@ -74,7 +74,7 @@ const RX = await import(new URL('../public/traffic-ext/regional.js', import.meta
 const frame = () => T.update(1 / 30, st.pos, null, null);
 st.pos.set(X, 0, Z); T.onTeleport(st.pos); scene.userData.xs = xs; scene.userData.xsV = 1;
 for (const k of order) loaded.set(k, full.get(k)); cc++;
-globalThis.__game = { hour: 13 };
+globalThis.__game = { hour: 13, weekday: 3 };
 for (let k = 0; k < 60; k++) { frame(); if (k % 10 === 0) await new Promise(r => setTimeout(r, 20)); }
 const ok = a => a.active && a.edge && !a.isBus && !a.hw;
 // chains of standing cars in world space: follower.get(a) is the car standing straight behind a; a front is a car nobody stands behind of
@@ -96,7 +96,7 @@ function chains() {
 }
 const res = {}, JC = T.graph.edges.filter(e => e.kr && !e.dead && e.jc);
 for (const h of [13, 8]) {
-  globalThis.__game = { hour: h };
+  globalThis.__game = { hour: h, weekday: 3 };
   let samples = 0, maxSum = 0, five = 0, spillCars = 0, spillN = 0, overlap = 0;
   for (let k = 0; k < 120 * 30; k++) {
     frame(); if (k % 30 === 0) await new Promise(r => setTimeout(r, 1));

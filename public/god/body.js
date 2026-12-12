@@ -90,19 +90,32 @@ const kd = t => { const d = new Date(t + 9 * 36e5); return { y: d.getUTCFullYear
 // 가구 소비지출(만원/월): 2023 전체 가구 279.2, 1인 가구 163 (통계청 '2024 통계로 보는 1인 가구'), 평균 가구원 2.3명으로
 //   가구원 수 탄력성 0.65를 맞추고 2024 전체 가구 289만원으로 올린다. hhSpend(1) 약 169만원, hhSpend(4) 약 415만원
 export const hhSpend = fz => 289 * (Math.max(1, fz) / 2.3) ** 0.65 * 1e4;
-/** 이 몸이 생활비를 대는 몫 (추정): 혼자면 다, 부모와 사는 젊은 사람은 조금, 배우자가 있으면 반 남짓(맞벌이 여부 모름) */
-export function shareOf(n, fam = familyOf(n)) {
+// 맞벌이: 유배우 가구 중 맞벌이 비율(국가데이터처 지역별고용조사, 가구주 연령): 2024 하반기 30대 61.5, 40대 59.2, 50대 58.0, 전체 48.0%,
+//   2025 하반기 전체 48.6%. 29세 이하와 60세 이상은 발표 기사에 없어 전체 평균에 맞춘 추정(50, 33%)
+export const DUAL = [[30, 0.50], [40, 0.615], [50, 0.592], [60, 0.58], [999, 0.33]];
+const earns = n => !NOJOB.test(n.occupation || '') || !!n.sim?.wageMan;
+/** 배우자 (추정): 일하는지(시민마다 고정된 운으로 DUAL 확률), 일하면 같은 연령대 평균 임금의 0.8 (가구 안 둘째 소득, 단순화) */
+export function spouseOf(n, fam = familyOf(n)) {
+  if (!fam.some(f => f.k === 'sp')) return null;
+  const age = +n.age || 35, p = DUAL.find(d => age < d[0])[1], me = earns(n);
+  /* 내가 일하지 않으면 배우자는 거의 일한다(외벌이 가구의 벌이), 내가 일하면 맞벌이 확률 */
+  const work = me ? (h32('dual' + (n.uuid || n.name || age)) % 1000) / 1000 < p : true;
+  return { work, net: work ? PAY.find(q => age < q[0])[1] * 1e4 * TAKE * (me ? 0.8 : 1) : 0 };
+}
+/** 이 몸이 생활비를 대는 몫 (추정): 혼자면 다, 부모와 사는 젊은 사람은 조금,
+ *  배우자가 있으면 두 사람 벌이의 비율로 (외벌이면 버는 사람이 거의 다, 벌지 않는 쪽은 용돈만큼) */
+export function shareOf(n, fam = familyOf(n), net) {
   const ks = fam.map(f => f.k), age = +n.age || 35;
   if (!ks.length) return 1;
   if ((ks.includes('mo') || ks.includes('fa')) && age < 40) return 0.25;
-  if (ks.includes('sp')) return 0.6;
+  if (ks.includes('sp')) { const s = spouseOf(n, fam), m = net ?? payOf(n) * 1e4 * (earns(n) ? TAKE : 1); return Math.min(0.95, Math.max(0.1, m / (m + (s?.net || 0)))); }
   return 0.85;
 }
-/** 한 달 돈의 흐름(원): 실수령 net, 이 몸이 쓰는 생활비 C (소득의 69%와 가구 지출의 내 몫 중 작은 쪽), 저축 net - C */
+/** 한 달 돈의 흐름(원, 추정): 실수령, 이 몸이 쓰는 생활비, 저축. 배우자 벌이(sp)도 함께 */
 export function monthOf(n) {
-  const job = !NOJOB.test(n.occupation || '') || n.sim?.wageMan, net = payOf(n) * 1e4 * (job ? TAKE : 1);
-  const fam = familyOf(n), C = Math.min(net * (job ? APC : 0.95), hhSpend(fam.length + 1) * shareOf(n, fam));
-  return { net, C, save: net - C };
+  const job = earns(n), net = payOf(n) * 1e4 * (job ? TAKE : 1);
+  const fam = familyOf(n), sp = spouseOf(n, fam), C = Math.min(net * (job ? APC : 0.95), hhSpend(fam.length + 1) * shareOf(n, fam, net));
+  return { net, C, save: net - C, sp };
 }
 /** 지갑 시작값(원, 추정): 월급날에서 며칠 지났는지에 따라 이번 달 생활비가 얼마나 남았는지 */
 export function walletOf(n, now = Date.now()) {

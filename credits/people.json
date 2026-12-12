@@ -1,0 +1,52 @@
+{
+  "about": "Who is who in the git history. match holds sha256(lowercase email) cut to 16 hex, so no email is stored. A match already in main can never move to another person (credits check fails). Praise and notes are words of thanks and never change points.",
+  "maintainer": "yj-yu",
+  "people": [
+    {
+      "id": "yj-yu",
+      "name": "Youngjae Yu",
+      "github": "yj-yu",
+      "kind": "human",
+      "role": "maintainer",
+      "match": ["b1d7582ba508bf63", "aeedfbe0cb348441"],
+      "praise": {
+        "en": "Started KO-OP and built everything up to December 12, 2026 alone, directing AI agents and an asset machine day and night: a whole country streamed in the browser from public data, real traffic, palaces, the Han river, citizens with a daily life and a mind, and the economy, population and city government simulations under them. Every later contribution stands on this.",
+        "ko": "KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었습니다. AI 에이전트와 에셋 기기를 밤낮으로 이끌며 공공데이터로 나라 하나를 브라우저에 스트리밍하고, 실제 교통, 궁궐, 한강, 하루와 마음이 있는 시민, 그 아래의 경제, 인구, 시정 시뮬레이션까지 세웠습니다. 이후의 모든 기여가 이 위에 섭니다."
+      },
+      "notes": []
+    },
+    {
+      "id": "eetaekim",
+      "name": "eetaekim",
+      "github": "eetaekim",
+      "kind": "human",
+      "match": [],
+      "notes": [
+        {
+          "date": "2026-12-12",
+          "ko": "서울의 건축물 준공연도와 구조를 외벽에 반영하는 기능과 버스 노선, 지하철 시간표를 연결하는 기능을 함께 만들어 주셔서 고맙습니다.",
+          "en": "Thank you for connecting Seoul facade styles to building age and structure, and for adding support for bus routes and subway timetables."
+        }
+      ]
+    },
+    {
+      "id": "pilab-mac",
+      "name": "PILab asset machine",
+      "kind": "machine",
+      "owner": "yj-yu",
+      "match": ["2d9f3e399ec42d31"]
+    },
+    {
+      "id": "claude",
+      "name": "Claude (AI agent)",
+      "kind": "ai",
+      "match": ["cd29c5ac348a026a"]
+    },
+    {
+      "id": "github-actions",
+      "name": "GitHub Actions",
+      "kind": "bot",
+      "match": ["e7cd911927c7d1ac"]
+    }
+  ]
+}
