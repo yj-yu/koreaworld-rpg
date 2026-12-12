@@ -32,6 +32,7 @@
     "perf:quick": "npm run build && node tests/perf-budget.mjs --static-only",
     "perf": "node tests/perf-budget.mjs",
     "smoke": "node scripts/boot-smoke.mjs",
+    "ui:overlap": "node scripts/ui-overlap-check.mjs",
     "audit:assets": "node tests/asset-audit.mjs",
     "assets:check": "node scripts/validate-assets.mjs",
     "test:assets": "node tests/validate-assets.mjs",

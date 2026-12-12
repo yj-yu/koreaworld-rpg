@@ -24,12 +24,12 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   // 맥/PC 앱은 따로 고르지 않았으면 최고화질로 시작하고, 끊기면 아래 자동 규칙이 한 단계씩 낮춘다
   if (s.q) env.setQuality(s.q); else if (window.__koopApp === 'desktop') env.setQuality('ultra');
   // 화질 자동: 4초 넘게 초당 26프레임 밑이면 한 단계 낮춘다 (올리지는 않는다)
-  let slow = 0;
+  let slow = 0, slowSaid = 0;
   setInterval(() => {
     const f = window.__fps, cur = env.perf?.quality;
     if (s.q || D.hidden || !f || st.fpsCap || cur === 'low') return void (slow = 0);
     if (f < 26 ? ++slow < 2 : (slow = 0, 1)) return;
-    slow = 0; env.setQuality(cur === 'ultra' ? 'high' : cur === 'high' ? 'med' : 'low'); toast('⚙️ 화면이 끊겨 화질을 한 단계 낮췄습니다 (메뉴, 설정)');
+    slow = 0; env.setQuality(cur === 'ultra' ? 'high' : cur === 'high' ? 'med' : 'low'); if (!slowSaid++) toast('⚙️ 화면이 끊겨 화질을 한 단계 낮췄습니다 (메뉴, 설정)'); // 알림은 한 번만
   }, 2e3);
   apply();
 
@@ -231,18 +231,18 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       () => (held += MV.some(k => keys.has(k)) ? dt : 0) >= 1 || Math.hypot(P.x - p0[0], P.z - p0[1]) > 8, () => Math.abs(st.camYaw + st.camPitch - p0[2]) > .8,
       () => st.mode !== 'walk', () => map.bigOpen || anyOpen(), () => isOpen,
     ];
-    let i = 0, t = 0, held = 0, dt = 0, last = performance.now();
+    let i = 0, t0 = performance.now(), held = 0, dt = 0, last = t0;
     const show = () => { steps.forEach((e, k) => { e.hidden = k !== i; dots[k].className = k < i ? 'ok' : k === i ? 'on' : ''; }); $('uc-n').textContent = `${i + 1}/${steps.length}`; };
     const end = () => { clearInterval(tm); coach.classList.remove('open'); s.guide = 1; save(); };
     coach.querySelector('button').onclick = end;
     coach.classList.add('open'); show();
     tm = setInterval(() => {
-      // 실제 흐른 시간으로 센다 (화면이 느려 타이머가 늦게 돌아도 1초, 25초가 맞게)
+      // 실제 흐른 시간으로 센다: 25초는 단계 시작 시각부터 (화면이 느려 타이머가 띄엄띄엄 돌아도 늦어지지 않게)
       const n = performance.now(); dt = Math.min(1, (n - last) / 1e3); last = n;
-      if (!DONE[i]() && (t += dt) < 25) return;
+      if (!DONE[i]() && n - t0 < 25e3) return;
       coach.classList.add('pass'); setTimeout(() => coach.classList.remove('pass'), 450);
       if (++i >= steps.length) { toast('준비 끝! 즐거운 여행 되세요'); return end(); }
-      t = 0; show();
+      t0 = n; show();
     }, 250);
   }
   // 시작 화면이 닫힌 뒤에만 (다른 모듈이 메뉴를 시작 전에 미리 불러도 가이드가 제목 화면 위에 뜨지 않게)

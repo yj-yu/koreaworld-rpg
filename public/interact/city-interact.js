@@ -108,7 +108,7 @@ export async function createCityInteract(g) {
   };
   providers.push({ near: slotNear }, { near: shopNear }, { near: transitNear }, { near: liftNear });
 
-  let lastPh = null;
+  let lastPh = null, qRef = null;
   function scan() {
     const p = st.pos, out = [];
     if (inside) {
@@ -122,7 +122,10 @@ export async function createCityInteract(g) {
     else if (st.mode === 'drive' && !open && st.car) shopNear(st.car.pos.x, st.car.pos.z, out, 1);
     if (!inside && st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
       for (const pr of providers) try { pr.near(p.x, p.z, out); } catch {}
-      if (!out.length && g.streamer.nearestRoad(p.x, p.z, 9)) out.push({ kind: 'taxi', x: p.x, z: p.z, d: 8, r: 9, icon: '🚕', label: T.taxi, low: 2 });
+      // 아무것도 없을 때만 길가 택시. 가장 싼 요금도 못 내거나 역 안내가 떠 있으면(같은 E 키) 띄우지 않는다
+      qRef ??= (g.quests().then(q => { qRef = q; }).catch(() => {}), 0);
+      const broke = !qRef || (qRef.addWon && balance(qRef) < J.fare.taxiBase), metro = D.getElementById('seoul-metro-prompt')?.style.display === 'block';
+      if (!out.length && !broke && !metro && g.streamer.nearestRoad(p.x, p.z, 9)) out.push({ kind: 'taxi', x: p.x, z: p.z, d: 8, r: 9, icon: '🚕', label: T.taxi, low: 2 });
     }
     out.sort((a, b) => (a.low || 0) - (b.low || 0) || a.d - b.d);
     cur = out.find(c => c.d <= c.r) || null;

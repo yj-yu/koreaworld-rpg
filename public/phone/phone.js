@@ -288,6 +288,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const km = H(s2.x - n0.x, s2.z - n0.z) * 1.2 / 1e3, fare = FA.sub + X(0, ceil((N(km, 50) - 10) / 5)) * 100 + X(0, ceil((km - 50) / 8)) * 100;
     if (pay(fare, T.subway)) { close(); S.rideTo(s2.s); msg(T.card, f('subPay', { a: n0.name, b: s2.name, f: won(fare) })); }
   };
+  // 영어 화면: 역 이름 하나만 있는 글자(낙성대, 이수)는 이름으로 알아보지 못해 한국어로 남으므로 '역'을 붙여 로마자로 바꾼 뒤 떼어 낸다
+  const stnL = n => { const i = window.__i18n; if (!i?.on || !/[가-힣]$/.test(n)) return n; const r = i.tr(/역$/.test(n) ? n : n + '역'); return /[가-힣]/.test(r) ? n : r.replace(/\s*(Stn\.?|Station)$/i, ''); };
   const drawMap = () => {
     const svg = view.querySelector('#ph-sm'), S = data.sub; if (!svg || !S) return;
     const w = svg.clientWidth || 270, h = svg.clientHeight || 330, k = mv.s, by = new Map(S.raw.map(t => [t.id, t])), nm = new Map(S.raw.map(t => [t.name, t]));
@@ -303,7 +305,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     for (const t of S.raw) if (inV(t)) {
       const tr = t.lines?.length > 1, sel = t.id === mSel;
       o += `<circle cx="${R(t.x)}" cy="${R(t.z)}" r="${(sel ? 6 : tr ? 3.6 : 2.6) * k}" fill="${sel ? '#facc15' : '#fff'}" stroke="#111827" stroke-width="${(tr ? 1.4 : 1) * k}"/>`;
-      if (k < 14 || sel || (tr && k < 40)) o += `<text x="${R(t.x + 5 * k)}" y="${R(t.z + 3 * k)}" font-size="${(sel ? 11 : 9) * k}" fill="#e2e8f0" stroke="#0f1420" stroke-width="${2.4 * k}" paint-order="stroke" font-weight="700">${esc(t.name)}</text>`;
+      if (k < 14 || sel || (tr && k < 40)) o += `<text x="${R(t.x + 5 * k)}" y="${R(t.z + 3 * k)}" font-size="${(sel ? 11 : 9) * k}" fill="#e2e8f0" stroke="#0f1420" stroke-width="${2.4 * k}" paint-order="stroke" font-weight="700">${esc(stnL(t.name))}</text>`;
     }
     if (nav) o += `<circle cx="${R(nav.x)}" cy="${R(nav.z)}" r="${5 * k}" fill="#2563eb" stroke="#fff" stroke-width="${1.5 * k}"/>`;
     o += `<circle cx="${R(P.x)}" cy="${R(P.z)}" r="${12 * k}" fill="#ef4444" opacity=".2"/><circle cx="${R(P.x)}" cy="${R(P.z)}" r="${4.5 * k}" fill="#ef4444" stroke="#fff" stroke-width="${1.6 * k}"/>`;

@@ -651,9 +651,9 @@ export function createCarjack(g) {
   }
 
   // ---- 모바일 버튼: 1인칭(C), 라디오(R). 탈취(F)는 화면 안내 버튼과 기존 차 버튼이 맡는다 ----
-  const mbtn = (txt, bottom, fn) => { const b = Object.assign(D.createElement('button'), { type: 'button', textContent: txt, className: 'mb-ext' }); b.style.cssText = css + `display:none;right:12px;bottom:${bottom}px;width:46px;height:46px;border-radius:23px;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,28,.72);font-size:20px;touch-action:manipulation`; b.onclick = e => { e.stopPropagation(); fn(); b.blur(); }; D.body.appendChild(b); return b; };
+  const mbtn = (txt, bottom, fn) => { const b = Object.assign(D.createElement('button'), { type: 'button', textContent: txt, className: 'mb-ext' }); b.style.cssText = css + `display:none;right:12px;bottom:${bottom}px;width:46px;height:46px;border-radius:23px;border:1px solid rgba(255,255,255,.35);background:rgba(20,22,28,.72);font-size:20px;touch-action:manipulation`; b.onclick = e => { e.stopPropagation(); fn(); b.blur(); }; (D.getElementById?.('mb-ctx') || D.body).appendChild(b); return b; }; // 처음부터 오른쪽 세로 줄에 (나중에 옮겨지며 자리가 뛰지 않게)
   const mbFp = mbtn('👁', 300, () => setFp(!fp)), mbRadio = mbtn('📻', 352, () => radioOn(station + 1));
-  const syncMb = () => { const t = D.body.classList.contains('mb-touch'); mbFp.style.display = t && st.mode !== 'fly' ? 'block' : 'none'; mbRadio.style.display = t && st.mode === 'drive' ? 'block' : 'none'; };
+  const syncMb = () => { const t = D.body.classList.contains('mb-touch'); mbFp.style.display = t && st.mode === 'walk' ? 'block' : 'none'; /* 운전 중에는 라디오만: 버튼 줄이 길어지지 않게 */ mbRadio.style.display = t && st.mode === 'drive' ? 'block' : 'none'; };
 
   // ---- 스턴트 점프: 운전 중 0.7초 넘게 공중에 떠 있다 착지하면 보너스 ----
   let air = 0, airMax = 0;

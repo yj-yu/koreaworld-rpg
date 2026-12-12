@@ -218,6 +218,8 @@ $('mb-search').onclick = () => openSearch(); $('mb-phone').onclick = () => $('ph
 [openSearch, () => fleet.toggleGarage(), () => ensureRacing().then(r => r.toggleModal()), () => quests.toggle(), openNpc, () => openCommunity(), phoneT].forEach((fn, i) => { const b = $(UI.mBtn[i]); if (b) b.onclick = () => { fn(); b.blur(); }; });
 
 const isCL = qP.get('touch') === '1' || qP.get('lowspec') === '1' || (qP.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+// 터치 모듈이 늦게 와도 첫 화면부터 폰 배치(PC 메뉴 막대, 키 안내 숨김)로 (mobile.js가 다시 맞춘다)
+if (isCL) D.body.classList.add('mb-touch', innerWidth > innerHeight && innerHeight <= 560 ? 'mb-land' : 'mb-port');
 if (qP.get('npc') === '1') void ensureNpc(); else if (!isCL && qP.get('npc') !== '0') setTimeout(() => void ensureNpc(), 1500);
 // [NSIM] 전국 NPC 서버 피드(docs/research/NATION-SIM-GPU.md), 기본 꺼짐: ?nationsim=<wss 주소 또는 1> 또는 localStorage 'nationsim'일 때만 번들 밖 public/nationsim/ 모듈을 받음(꺼져 있으면 요청, 연산 0)
 { let ns = qP.get('nationsim'); try { ns ??= localStorage.getItem('nationsim'); } catch {} if (ns && ns !== '0') import(/* @vite-ignore */ new URL('nationsim/nationsim-feed.js', document.baseURI).href).then(m => { R.nationsim = m.start({ wsUrl: /^wss?:/.test(ns) ? ns : '', staticBase: new URL('nationsim/tiles', document.baseURI).href, pack: 1, getPlayerXZ: () => [P.x, P.z] }); }).catch(() => {}); }
@@ -531,7 +533,7 @@ stBtn.onclick = () => {
     const O = manifest.origin;
     void teleport((pk.lon - O.lon) * O.kx, (O.lat - pk.lat) * O.kz).then(() => toast(HP[3] + (pk.label || `${pk.lat.toFixed(4)}, ${pk.lon.toFixed(4)}`)));
   } else if (window.__bootSpawn) void import(/* @vite-ignore */ new URL('npc/npc-spawn.js', D.baseURI).href).then(m => m.run(window.__game, window.__bootSpawn, toast)).catch(() => {});
-  else toast(tch() ? UI.tc[4] : T[8]);
+  else { let o = 0; try { o = localStorage.getItem('seoulworld-rpg:hi25'); localStorage.setItem('seoulworld-rpg:hi25', 1); } catch {} if (!o) toast(tch() ? UI.tc[4] : T[8]); } // 환영 알림은 처음 한 번만
 };
 
 let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast, deps: { makePerson, makeSuit, camera, keys, teleport: safeTeleport, vehicleModel: id => ensureFleet().then(f => f.model(id)), isAircraft: () => fleet.isAircraft, heightAt, getPerson, setMode, map, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r) } });
