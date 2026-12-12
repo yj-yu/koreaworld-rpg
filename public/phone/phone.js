@@ -34,6 +34,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const st = G.st, P = st.pos, O = G.manifest.origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
   const sv = ldJ(KEY, {}), save = () => svJ(KEY, sv);
   sv.msgs ||= []; sv.shots ||= [];
+  // 연락처, 메시지, 집, 전화번호는 지금 깃든 몸의 것이다 (public/god/body.js). 사진, 소리, 배경 같은 설정은 신(플레이어)의 것으로 남는다
+  addEventListener('koop:body-save', save);
+  addEventListener('koop:body', () => { const o = ldJ(KEY, {}); for (const k of ['ct', 'msgs', 'unread', 'home', 'num']) { if (o[k] === undefined) delete sv[k]; else sv[k] = o[k]; } sv.ct ||= []; sv.msgs ||= []; save(); try { refresh(); } catch {} });
   const dd = p => H(p.x - P.x, p.z - P.z), dir = p => J.dir[(R(atan2(p.x - P.x, P.z - P.z) / (PI / 4)) + 12) % 8];
   const near = (arr, n, r = Infinity) => arr.map(p => [dd(p), p]).filter(a => a[0] < r).sort((a, b) => a[0] - b[0]).slice(0, n);
   const msg = (from, t, u) => { sv.msgs.unshift({ from, t, u, at: Date.now() }); sv.msgs.length = N(sv.msgs.length, 30); sv.unread = (sv.unread || 0) + 1; save(); };
