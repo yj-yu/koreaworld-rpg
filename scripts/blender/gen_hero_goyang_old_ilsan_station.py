@@ -78,10 +78,10 @@ def elevation(start, end, openings, top=EAVE):
     wall(previous, (end - start).length, 0, top)
 
 
-def roof_plane(start, end, high_start, high_end):
+def roof_plane(start, end, high_start, high_end, tile_pitch=0.36):
     """Raised tile rolls along the slope, with dark overlapping rows."""
     start, end, high_start, high_end = map(Vector, (start, end, high_start, high_end))
-    columns = ceil((end - start).length / 0.36)
+    columns = ceil((end - start).length / tile_pitch)
     rows = ceil((high_start - start).length / 0.43)
 
     def point(u, t, lift):
@@ -141,7 +141,7 @@ def platform_canopy():
     outer, inner = 2.53, 3.03
     left, right = -7.7, 11.45
     roof_plane((left, edge_y, outer), (right, edge_y, outer),
-               (left, WALL_Y, inner), (right, WALL_Y, inner))
+               (left, WALL_Y, inner), (right, WALL_Y, inner), tile_pitch=0.39)
     block("fascia", ((left + right) / 2, edge_y, outer - 0.075),
           (right - left, 0.15, 0.17))
     block("fascia", ((left + right) / 2, edge_y - 0.16, 2.47),
@@ -154,11 +154,15 @@ def platform_canopy():
         for side in (-1, 1):
             timber_between("timber", (x, edge_y - 0.16, 1.79),
                            (x + side * 0.62, edge_y - 0.16, 2.42), 0.125, 0.13)
-    for row in range(6):
-        y = edge_y - (row + 0.5) * (edge_y - WALL_Y) / 6
-        z = outer + (edge_y - y) * (inner - outer) / (edge_y - WALL_Y)
-        block("fascia", ((left + right) / 2, y, z - 0.033),
-              (right - left, 0.33, 0.065))
+    # The archive brace view shows board joints crossing the longitudinal beam.
+    count = ceil((right - left) / 0.25)
+    spacing = (right - left) / count
+    for index in range(count):
+        start = left + index * spacing
+        end = start + spacing - 0.006
+        vertices = [(start, WALL_Y, inner - 0.065), (start, edge_y, outer - 0.065),
+                    (end, edge_y, outer - 0.065), (end, WALL_Y, inner - 0.065)]
+        mesh(GROUP, "fascia", vertices, [(3, 2, 1, 0)], 0.04)
 
 
 def build():
