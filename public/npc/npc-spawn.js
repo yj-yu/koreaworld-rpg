@@ -56,7 +56,7 @@ export async function run(G, bs, toast) {
   const close = keep => {
     if (!open) return; open = false; el.classList.remove('on'); setTimeout(() => { el.remove(); s.remove(); }, 300);
     removeEventListener('keydown', kd, true);
-    if (!keep) void npc.liveAs(void 0); else toast?.('💡 일과 안내는 화면 아래에, 자동 생활 버튼은 이 사람의 하루를 따라 움직입니다'); // 시작 직후에는 깃든 하루 질문을 띄우지 않는다 (바로 놀 수 있게)
+    if (!keep) void npc.liveAs(void 0); else { toast?.('💡 일과 안내는 화면 아래에, 자동 생활 버튼은 이 사람의 하루를 따라 움직입니다'); setTimeout(() => import(new URL('god/vignette.js', D.baseURI).href).then(m => m.start(n, bs.h)).catch(() => {}), 4000); } // 깃든 하루 첫 장면: 오른쪽 작은 카드, 게임을 멈추지 않고 14초 뒤 저절로 닫힘, 끌 수 있음
     if (!matchMedia('(pointer: coarse)').matches) G.renderer?.domElement?.requestPointerLock?.()?.catch?.(() => {});
   };
   const kd = e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(e.key === 'Enter'); } };
