@@ -44,17 +44,18 @@
       if (!HAN.test(lits.join(''))) continue; // a pattern with no Korean anchor would match anything
       // Short one-slot keys such as "{0}명" only take a number or one word, so they can't swallow a sentence.
       const strict = names.length === 1 && lits.join('').replace(/\s/g, '').length <= 2;
-      pats.push({ re: new RegExp('^' + re + '$'), names, mult, strict, v, lit, n: lits.join('').length });
+      pats.push({ re: new RegExp('^' + re + '$'), names, mult, strict, v, lit, n: lits.join('').length, h: (lits.join('').match(/[가-힣]/g) || []).length });
     }
     pats.sort((a, b) => b.n - a.n);
   }
   // A slot's runtime value: translate it if known, else it is a name (person, place, shop) and gets romanized.
   const part = x => { const t = sq(x); let e = exact.get(t) ?? units(t); if (HAN.test(e) && !window.__i18nStrict) e = romanize(e, 1); return e !== t ? x.replace(t, e) : x; };
-  function look(s) {
+  // hmin: only patterns whose own Korean is at least this many syllables (a key written for the whole text, not a short "🏆 {0}!")
+  function look(s, hmin = 0) {
     const e = exact.get(s);
     if (e != null) return e;
     for (const p of pats) {
-      if (!s.includes(p.lit)) continue;
+      if (p.h < hmin || !s.includes(p.lit)) continue;
       const m = p.re.exec(s);
       if (!m) continue;
       if (m.slice(1).some((c, i) => (p.mult[p.names[i]] && !NUM.test(c)) || (p.strict && /\S\s+\S/.test(c.trim()) && !NUM.test(c)))) continue;
@@ -111,6 +112,9 @@
     return r;
   }
   function find0(t) {
+    // A key written for the whole text ("🏆 {0} 도시철도 역 수집 완성! +{1} XP, {2}원") comes first: its own Korean covers most of the text,
+    // so splitting at "!" or ", " (where a short pattern such as "🏆 {0}!" would romanize the rest as a name) is not tried
+    if (!exact.has(t)) { const hc = (t.match(/[가-힣]/g) || []).length, w = hc && look(t, Math.ceil(hc * 0.6)); if (w && !HAN.test(w)) return w; }
     // Several sentences in one text node (citizen talk, news): when every sentence has its own entry, use those.
     if (!exact.has(t)) {
       const ss = t.split(SENT);
