@@ -9,7 +9,10 @@
 //     scripts/bake-meal-hubs.mjs: Overture 음식점 간판이 250 m 칸에 20개 이상인 칸) 가까이에서 점심(11~12:30시, 앞뒤 30분 오르내림)과
 //     저녁(17:30~20:30시) 배달 시간에만, 플레이어 800 m 안 음식 간판 수(300개면 다)와 시간 무게를 곱한 비율만큼 달리고,
 //     식당가 250 m 안 지방 c2~c4 길에서 나타난다. 시간,비율은 추정(배달 주문 자료 없음).
+//   'down' (2026-12-12, V42): 견인차(tow), 주정차 단속차(enforce). 지방 시(군 아님) 도심(플레이어 800 m 안 식당가 음식 간판 DOWN_FOOD개 이상, 식당가 자료를
+//     도심 밀도로 씀: 서면 467, 대구 348, 춘천 185, 전주 169, 안동 150, 해남(군) 135, 일산 45) 낮(9~19시, 단속,견인 근무 시간 추정)에만 달리고, 식당가 300 m 안 지방 c2~c4 길에서 나타난다. 대수,시간은 추정(단속,견인 기록 없음).
 // 위치,반경,경로는 추정(estimated)이며 실제 물동량 자료가 아니다.
+const DOWN_FOOD = 140;
 const PORT_LL = [
   // [위도, 경도, 반경 m]: 항만
   [35.075, 128.805, 5000], [35.110, 129.045, 3500], [35.115, 129.085, 3000],
@@ -62,9 +65,9 @@ export function createFreight({ assetUrl, origin: O, region }) {
     },
     // 이 구역 차종이 지금 플레이어 근처에서 달릴 수 있는가. 항만은 24시간, 레미콘은 공사 시간(7~19시, 소음 규제에 따른 추정)에만
     // 'meal': 칸(slot)마다 고정 순번이 (시간 무게 x 주변 음식 간판 수/300)보다 작은 오토바이만
-    on(z, x, y, h = 12, slot = 0) { return z === 'port' ? inPort(x, y) : z === 'site' ? h >= 7 && h < 19 && nearSite(x, y, 1500) : z === 'rural' ? rural && h >= 7 && h < 19 : z === 'meal' ? (slot * 0.381966 + 0.1) % 1 < (mealI = mealW(h) * Math.min(1, (stats.mealFood || 0) / 300)) : true; },
+    on(z, x, y, h = 12, slot = 0) { return z === 'port' ? inPort(x, y) : z === 'site' ? h >= 7 && h < 19 && nearSite(x, y, 1500) : z === 'rural' ? rural && h >= 7 && h < 19 : z === 'meal' ? (slot * 0.381966 + 0.1) % 1 < (mealI = mealW(h) * Math.min(1, (stats.mealFood || 0) / 300)) : z === 'down' ? !rural && h >= 9 && h < 19 && (stats.mealFood || 0) >= DOWN_FOOD : true; },
     // 이 간선에서 나타날 수 있는가
-    edgeOk(z, e) { return !!e.kr && (z === 'port' ? e.c <= 2 && inPort(e.mx, e.mz, 1000) : z === 'site' ? e.c >= 2 && e.c <= 4 && nearSite(e.mx, e.mz, 800) : z === 'rural' ? e.c >= 4 && rural : z === 'meal' ? e.c >= 2 && e.c <= 4 && nearHub(e.mx, e.mz, 250) : true); },
+    edgeOk(z, e) { return !!e.kr && (z === 'port' ? e.c <= 2 && inPort(e.mx, e.mz, 1000) : z === 'site' ? e.c >= 2 && e.c <= 4 && nearSite(e.mx, e.mz, 800) : z === 'rural' ? e.c >= 4 && rural : z === 'meal' ? e.c >= 2 && e.c <= 4 && nearHub(e.mx, e.mz, 250) : z === 'down' ? e.c >= 2 && e.c <= 4 && nearHub(e.mx, e.mz, 300) : true); },
     inPort, nearSite, nearHub, foodNear, mealW, get mealI() { return mealI; }, get sites() { return sites; }, get rural() { return rural; },
   };
 }

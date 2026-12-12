@@ -1,0 +1,13 @@
+{
+  "id": "goryeong-jisanri-flagpole-supports",
+  "kind": "landmark",
+  "name": "Flagpole Supports in Jisan-ri, Goryeong",
+  "files": ["models/heroes/goryeong-jisanri-flagpole-supports.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.265527219705, 35.7272090389053],
+  "notes": "Original Blender geometry in meters with +Y up and ground origin centered across the clear gap. WGS84 coordinates are the provisional KHS map pin for the present Daegaya-eup site (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123700540000). KHS drawing A-04 supplies the 3.22 and 3.19 m heights above its ground line and 1.59 m overall span, and A-06 supplies a representative 0.68 m ground-line depth (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748265838900380&ctptNo=1123700540000&ctptUid=13898859667274200132&page=7). The Academy describes and dimensions the upper and lower sockets and exterior bands (https://encykorea.aks.ac.kr/Article/E0003522). Crown transitions, shallow panel shapes, surface wear and a common ground plane are approximated. The imported GLB was tested for the open gap, crown silhouette, both socket levels and recessed panels, with approach and crown renders reviewed against the public drawings and photographs. Keep unplaced pending confirmation of the precise midpoint, contact grade and true-north bearing. Buried structure is outside the model scope. See audit/regional-landmarks/goryeong-jisanri-flagpole-supports.md."
+}

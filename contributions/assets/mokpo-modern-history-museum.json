@@ -1,0 +1,13 @@
+{
+  "id": "mokpo-modern-history-museum",
+  "kind": "landmark",
+  "name": "Mokpo Modern History Museum Hall 1 (목포근대역사관 1관)",
+  "files": ["models/heroes/mokpo-modern-history-museum.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.382091, 34.787542],
+  "notes": "Original Blender exterior of the former Japanese consulate, now Mokpo Modern History Museum Hall 1. The Korea Heritage Service identifies the two-storey brick shell, projecting porch and hipped roof (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1333602890000&ctptUid=13898859676440300906). Mokpo identifies its present use and site (https://visit.mokpo.go.kr/home/content/view?contIdx=L21043000027). Hangdo Mokpo reports an original height of 13.65 m and gross floor area of 597.68 square meters (https://dh.aks.ac.kr/~okehkim/data/paper/mokpo/history/mh-01-5.pdf#page=92). Model bounds are 30.75 x 13.65 x 20.69 m, X/Y/Z. The historic height sets the model's tallest chimney cap as a scale assumption. The 26.8 x 14.5 m main wall plan is estimated from OpenStreetMap way 1108915085 (https://www.openstreetmap.org/way/1108915085); porch, rear and east service details and roof heights are visual estimates. The provisional WGS84 origin is the mapped main block center, [126.382091, 34.787542], at Y=0. The GLB is in meters with +Y up and the porch facing local +Z. The mapped facade edge and projecting porch indicate approximately 181 degrees true. The field bearing, vertical datum and contact grade remain unconfirmed; asset unplaced. Blender reimport rays and two renders checked the main hip silhouette, central dormer and open timber porch with paired posts on brick-and-stone pedestal blocks against the KHS aerial, front and porch-side views. Focused validation passed at 839624 bytes, 10918 triangles, one draw call and zero textures. Masonry joints, exact opening dimensions, carpentry, roof finishes and the small service wings remain simplified. See audit/regional-landmarks/mokpo-modern-history-museum.md."
+}

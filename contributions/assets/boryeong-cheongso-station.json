@@ -1,0 +1,13 @@
+{
+  "id": "boryeong-cheongso-station",
+  "kind": "landmark",
+  "name": "Cheongso Station, Boryeong (보령 청소역)",
+  "files": ["models/heroes/boryeong-cheongso-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.590801, 36.445925],
+  "notes": "Original meter-scale Blender model of the single-story brick station house registered at 176 Cheongsokeun-gil. The KHS record dates it to 1961 and reports 79.95 m² of building area (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413403050000&ctptUid=13898859682424301423). The 2018 documentation drawings and KHS photos support the long tiled roof, offset cross gable, chimney, projecting trackside bay, and lower tiled canopy over the passage (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748267604900540&ctptNo=4413403050000&ctptUid=13898859682424301423). The modeled 14.80 x 5.00 m main wall rectangle, 15.36 x 4.80 x 7.40 m export envelope, roof pitches, offsets, openings and finish are estimates. Y=0 is at the base of the main walls, +Y is up, and local +Z faces the road forecourt. Origin is the provisional KHS location point in WGS84 longitude and latitude (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413403050000&pageNo=1_1_1_1). The survey site plan puts the forecourt on the road side opposite the tracks. Nearby mapped road direction suggests a forecourt bearing near 290 degrees true (https://www.openstreetmap.org/way/678308442). The building center, exact bearing and grade still need independent placement validation. The GLB is unplaced. Final Blender reimport renders and ray checks confirm the roof and chimney silhouette, lower canopy, passage clearance, transom setback and canopy support. Lettering, furnishings and detached buildings are outside the model. Focused validation passed with 405,812 bytes, 5,192 triangles, one draw call and zero textures. See audit/regional-landmarks/boryeong-cheongso-station.md."
+}

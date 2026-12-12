@@ -1,0 +1,18 @@
+{
+  "id": "jeonju-pungnammun",
+  "kind": "landmark",
+  "name": "Pungnammun Gate, Jeonju (전주 풍남문)",
+  "files": [
+    "models/heroes/jeonju-pungnammun.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.147539525,
+    35.81352515
+  ],
+  "notes": "Unplaced original Blender exterior of the gate, flanking pavilions and barbican at 1 Pungnammun 3-gil, Wansan-gu, Jeonju. KHS documents the two-story hip-and-gable roof and tall inner columns continuing through both levels (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123503080000&ctptUid=13898859669156200291). The 2018 timber study plans corroborate the eight continuous columns (https://www.woodj.org/archive/view_article?pid=wood-46-3-278#F4). Jeonju University reports a 17.2 m height and a 10.6 m north-south depth, both used in the model, and a 23.6 m east-west span with endpoints still to reconcile (https://cp.jj.ac.kr/jjnews/news/oldnews06.do?articleNo=513132&attachNo=235259&mode=download#page=8). The estimated 17.8 m central plinth width, 19.36 x 11.36 m lower roof and 48.05 x 17.20 x 27.24 m exported envelope reflect the current OSM features and visual reconstruction. The provisional WGS84 origin [127.147539525, 35.81352515] is the central roof outline midpoint (https://www.openstreetmap.org/way/1299464023/history/2). Export is in meters with +Y up, base at Y=0 and local +Z toward the barbican, approximately 160 degrees true from mapped roof edges and city aerials (https://tour.jeonju.go.kr/eng/board/view.jeonju?boardId=BBS_0000016&dataSid=10021&menuCd=DOM_000000209001000000&paging=ok&startPage=1). Confirm the platform center, width, bearing and grade independently before placement. Roof pitch, stone courses, bracket detail and stairs remain approximations. Three Blender renders and ray checks verified the tiered silhouette, eight inner post alignments, arch and west entrance. Focused validator passed at 1104220 bytes, 25102 triangles, one draw call and zero textures. See audit/regional-landmarks/jeonju-pungnammun.md."
+}

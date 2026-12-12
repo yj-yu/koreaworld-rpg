@@ -1,0 +1,13 @@
+{
+  "id": "gyeryong-eunnongjae",
+  "kind": "landmark",
+  "name": "Eunnongjae at Sagye Gotaek, Gyeryong (계룡 사계고택 은농재)",
+  "files": ["models/heroes/gyeryong-eunnongjae.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.271724, 36.265691],
+  "notes": "Original Blender exterior of the Eunnongjae hall at 122-4 Sagye-ro, Gyeryong. Sources: Gyeryong City (https://gyeryong.go.kr/tour/html/sub02/0204.html), the Academy of Korean Studies (https://encykorea.aks.ac.kr/Article/E0016952), Chungnam Film Commission's front and oblique views (https://filmkorea.or.kr/location/location_view.jsp?id=10428), and the March-April 2025 Daejeon council magazine stair photograph (https://council.daejeon.go.kr/webbook/sosik/127/127.pdf#page=38). The Academy records four front bays, two side bays with a one-bay exception on the left, and a central two-bay hall with a raised timber veranda between flanking rooms. The 11.77 x 5.16 x 8.01 m export envelope, 9.28 m outer front post span, 0.99 m terrace rise and 0.87 m screen setback are modeling estimates. The WGS84 [lon, lat] uses the compound tourism locator (https://chs.clubrichtour.co.kr/bbs/board.php?bo_table=public_trrsrt&wr_id=510), corroborated at compound scale by OSM way 1150737942 (https://www.openstreetmap.org/way/1150737942). Meter units, +Y up, base center at Y=0, +Z toward the courtyard. Reimported Blender renders and rays verified the roof silhouette, five front post lines, rising offset stair and recessed screens. Exact hall center, true bearing, grade, side and rear detailing, and metric dimensions remain uncertain. Unplaced. See audit/regional-landmarks/gyeryong-eunnongjae.md."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "ansan-old-daebu-office",
+  "kind": "landmark",
+  "name": "Former Daebu Township Office, Ansan (안산 구 대부면사무소)",
+  "files": ["models/heroes/ansan-old-daebu-office.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.584960, 37.243571],
+  "notes": "Original Blender exterior of the surviving office at 97-9 Daebujungang-ro, Ansan. Ansan City reports about 92 square meters and a five-by-three bay plan (https://www.ansan.go.kr/www/common/cntnts/selectContents.do?cntnts_id=C0001140). The Gyeonggi Institute records a projecting central one-bay entrance, square timber posts, lower brick walls and a double-eaved hip-and-gable roof. Its dated 2014 front, end and rear photos and the Gyeonggi Cultural Foundation's 2024 exterior view informed the model (https://gjicp.ggcf.kr/mediaObjects/271, https://www.youtube.com/watch?v=keUcsK0ZmG4). The modeled 13.00 x 6.80 m outer post grid, 1.44 m porch projection, and 15.66 x 5.65 x 9.76 m export envelope are estimates in meters. +Y is up, the main base center is at Y=0, and +Z faces the entrance. The provisional WGS84 [lon, lat] is the center of OSM way 705943141 (https://www.openstreetmap.org/way/705943141), whose long sides suggest a front normal near 199 degrees true after matching the civic center behind the office. The footprint interpretation, exact center, true bearing and contact grade require independent verification before placement. The reimported GLB passed silhouette and entry-depth geometry probes and front, oblique and end-gable render review. Signage, interior and current threshold hardware are omitted. See audit/regional-landmarks/ansan-old-daebu-office.md."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "incheon-palmido-old-lighthouse",
+  "kind": "landmark",
+  "name": "Historic Palmido Lighthouse, Incheon (인천 팔미도 등대)",
+  "files": ["models/heroes/incheon-palmido-old-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.510835975616, 37.358272056926],
+  "notes": "Unplaced original Blender exterior of the preserved 1903 lighthouse at the KHS designation locator, WGS84 lon/lat (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1332305570000). The old tower is distinct from the adjacent 2003 tower. The Academy of Korean Studies reports a 7.9 m height and a 4.67 m circular plan (https://encykorea.aks.ac.kr/Article/E0076940). The Incheon maritime office and National Lighthouse Museum nomination give a 2 m diameter (https://incheon.mof.go.kr/ko/page.do?menuIdx=1755, https://heritage.iala.int/lighthouses/palmido-lighthouse/). The sources do not resolve the measurement sections. The model uses 7.90 m at the lantern cap and interprets 4.67 m as the gallery span, with a 3.54 m estimated nominal shaft diameter. The estimated vane and entry stairs make the exported bounds 4.67 x 8.49 x 5.65 m. Profiles, railing spacing, stair dimensions and segmented granite entrance are estimated from 2022 and 2023 published approaches (https://www.fnnews.com/news/202209150845514952, https://www.segye.com/newsView/20230926517731). Focused renders and reimported geometry probes check the circular shaft, stepped projecting gallery, capped lantern, open rail, recessed door, stone jambs, lintel and five modeled treads. Meters, +Y up, shaft-center origin at Y=0 and +Z toward the entrance. Confirm the precise shaft-center coordinate, true entrance bearing, ground datum and adjoining stone-wall junction before placement. See audit/regional-landmarks/incheon-palmido-old-lighthouse.md."
+}

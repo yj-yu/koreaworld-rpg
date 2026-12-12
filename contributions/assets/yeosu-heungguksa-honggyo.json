@@ -1,0 +1,13 @@
+{
+  "id": "yeosu-heungguksa-honggyo",
+  "kind": "landmark",
+  "name": "Arched Bridge of Heungguksa Temple, Yeosu (여수 흥국사 홍교)",
+  "files": ["models/heroes/yeosu-heungguksa-honggyo.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.696946810684, 34.8227440617598],
+  "notes": "Unplaced original Blender model of the stone bridge at the entrance to Heungguksa in Jungheung-dong, Yeosu. The provisional WGS84 origin is the KHS designation locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123605630000). Yeosu City distinguishes a 40 m overall length, 5.5 m height, 11.3 m arch opening and 3.45 m interior barrel width, and records 86 granite stones in the arch (https://www.yeosu.go.kr/tour/travel/mt_temple?idx=266&mode=view). City front, oblique and underside photos and the KHS interpretation substantiate the single rounded span, flared rubble wings, earth deck, jointed granite barrel and two projecting dragon-head crown stones (https://www.heritage.go.kr/heri/cul/culGuidePostDetail.do?ccbaCpno=1123605630000&ccgbGbtype=IND&ccgbGbtypeNo=1). Estimated geometry includes a 4.94 m clear crown, 0.48 m ring, 0.42 m crown projections, deck grade, wing flare, foundation cut and joint layout. Carved faces are simplified. Blender GLB reimport verified centered X bounds, Y=0 footing datum, clear barrel, both crown projections and wing flare. Meters, Y-up, local X follows the deck and +Z faces the rendered creek side. Verify the midpoint, deck bearing, landing elevations and bank contacts before placement. See audit/regional-landmarks/yeosu-heungguksa-honggyo.md."
+}

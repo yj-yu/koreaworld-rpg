@@ -1,0 +1,13 @@
+{
+  "id": "muan-mokwooam-lantern",
+  "kind": "landmark",
+  "name": "Mokwooam Stone Lantern, Muan (무안 목우암 석등)",
+  "files": ["models/heroes/muan-mokwooam-lantern.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.454581, 34.917665],
+  "notes": "Unplaced original Blender model of the 1681 stone lantern in front of Geungnakbojeon at Mokwooam, Muan. The WGS84 coordinate is GeoNames' provisional hermitage locator (https://www.geonames.org/advanced-search.html?q=South+Temple%2F&startRow=800). The Dankook University Museum study (https://museum.dankook.ac.kr/html_repositories/doc/museum_giyo28.pdf#page=80, printed pp. 80-81, photo 27) reports 2.50 m in height and describes the octagonal shaft, eight-lobed seat, four rectangular openings and two-part roof. The Academy (https://encykorea.aks.ac.kr/Article/E0018660) reports 2.15 m in height and 0.20 m in width in its shaft description. The model uses 2.50 m as the provisional height and interprets 0.20 m as shaft width across flats. The 2024 courtyard coverage (https://v.daum.net/v/20240801180051507) confirms the lantern in front of the hall and shows the chamber and roof. Exported bounds are 0.84 x 2.50 x 0.84 m in X/Y/Z, with a ground-centered origin and +Y up. Roof span, window proportions, exposed base and relief are estimates. Two Blender renders and ray checks on the reimported GLB verify the silhouette, four open windows, corner piers and upturned eave. Height datum, surveyed base center, grade and bearing remain unresolved. See audit/regional-landmarks/muan-mokwooam-lantern.md."
+}

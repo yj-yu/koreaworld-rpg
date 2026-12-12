@@ -1,5 +1,5 @@
 // 지방 강변 공원(울산 태화강, 대구 금호강, 광주 영산강, 대전 갑천): 산책,자전거 길 바닥, 의자, 가로등, 작은 운동 기구 마당
-// 자료: public/props/river-parks.json(scripts/bake-river-parks.mjs): 길 선은 OSM(ODbL)이 있으면 그 선(e 0), 없으면 물가 + 15 m 추정(e 1). 소품 자리,간격은 절차적 추정
+// 자료: public/props/river-parks.json(scripts/bake-river-parks.mjs): 길 선은 OSM(ODbL)이 있으면 그 선(e 0), 없으면 물가 + 20 m 추정(e 1, 둔치 덮개(숲,잔디,모래,습지,농경지,맨땅) 위만, 도시 지면 아님). 소품 자리,간격은 절차적 추정
 //   OSM 운동 기구 자리(leisure=fitness_station),의자(amenity=bench) 점은 그 자리에
 // 피함: public/traffic-ext/bike-paths.json 둑 자전거길(= public/props/promenades.js 강 난간,의자,가로등 선) 3.5 m 안, 건물, 차도
 // 소품(선의 호 길이 s로 정함, 청크와 무관하게 같은 자리; 선 반폭 hw = w/2):

@@ -1,0 +1,13 @@
+{
+  "id": "yeongwol-station",
+  "kind": "landmark",
+  "name": "Yeongwol Station House (영월역)",
+  "files": ["models/heroes/yeongwol-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.4807282, 37.1823244],
+  "notes": "Original Blender exterior of the 1955 Hanok-style station house at 2106 Yeongwol-ro, Yeongwol County (https://www.yw.go.kr/eng/contents.do?key=1051). The 1 November 2026 forecourt and platform photos show the four-post entrance porches, raised gables, swept eaves and painted timber bands (https://commons.wikimedia.org/w/index.php?oldid=1297683866 and https://commons.wikimedia.org/w/index.php?oldid=1297683922). The older oblique shows the forecourt roof slope and return (https://commons.wikimedia.org/wiki/File:Korail_Yeongwol_Station.jpg). OpenStreetMap way 852529617 v6 gives an approximately 53.2 x 12.9 m enclosed footprint envelope and an 8.5 x 6.4 m forecourt-side setback at the southwest end (https://www.openstreetmap.org/way/852529617/history/6). The WGS84 origin is the provisional center of that envelope. Wall and roof heights, porch projection, bay spacing and bracket profiles are visual estimates. The export is approximately 55.10 x 7.74 x 18.00 m in X/Y/Z, in meters, with Y up, the base at Y=0 and +Z toward the forecourt. The map-derived forecourt normal is approximately 325 degrees true. The asset remains unplaced pending independent confirmation of building center, bearing and grade. Blender renders and ray checks on the reimported GLB verify the long main ridge, lower end roof, both principal gables, four posts on each main porch and their swept eaves. The upper ridge junctions, platform secondary porch supports, painted details and end-wall openings remain approximate. See audit/regional-landmarks/yeongwol-station.md."
+}

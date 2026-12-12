@@ -1,0 +1,15 @@
+{
+  "id": "gunpo-dundae-church",
+  "kind": "landmark",
+  "name": "Dundae Church, Gunpo (군포 둔대교회)",
+  "files": [
+    "models/heroes/gunpo-dundae-church.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.8867651, 37.3253990],
+  "notes": "Original Blender exterior of the surviving 1936 chapel at 15 Dundae-ro 11beon-gil, Gunpo. The Gyeonggi Cultural Foundation documents a four-by-two-bay timber frame and an entry porch with later side enclosures (https://gjicp.ggcf.kr/mediaObjects/783). Yonhap reports 53 square meters (https://www.yna.co.kr/view/AKR20220405032600061). The modeled 5.30 x 10.00 m wall rectangle uses that area as a scale cue. Side lengths, roof profile, porch, plinth and cross dimensions are estimates. GLB bounds are approximately 6.89 x 5.08 x 12.86 m. The provisional WGS84 locator is the Eum parcel 4141010600104340000 centroid, converted from EPSG:5179 (https://www.eum.ne.kr:9003/MapPlan/MapPlan?req=search&version=20261014&layer=FA&code=4141010600104340000). The base is at Y=0 and local +Z faces the doors. Blender reimport, roof ray checks, and entrance and oblique renders verify the hipped silhouette, lifted eaves, and distinct porch gable and flanking low sheet roofs against the Foundation and Korea Heritage Service photos (https://www.heritage.go.kr/unisearch/images/register_sd/2022040710564200.jpg). The chapel remains unplaced pending footprint center, entrance bearing and local grade verification. Rear openings and roof joinery are simplified. See audit/regional-landmarks/gunpo-dundae-church.md."
+}

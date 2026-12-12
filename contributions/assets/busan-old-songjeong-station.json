@@ -1,0 +1,18 @@
+{
+  "id": "busan-old-songjeong-station",
+  "kind": "landmark",
+  "name": "Former Songjeong Station, Busan (부산 송정역)",
+  "files": [
+    "models/heroes/busan-old-songjeong-station.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.200456,
+    35.181110
+  ],
+  "notes": "Unplaced original Blender exterior of the former Songjeong Station in Haeundae, Busan. The KHS designation records a one-story building and 122.4 square meters of building area (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4412103020000&ctptUid=13898859682389301420). The provisional WGS84 locator [129.200456, 35.181110] comes from the KHS portal map control (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4412103020000). The August 2026 site photographs show the offset cross-gable on both elevations, separate street hood and four forked canopy supports (https://mspproject2023.tistory.com/m/4641). Estimated main wall rectangle is 18.00 x 6.80 m and estimated export bounds are 18.84 x 5.04 x 10.61 m (X/Y/Z). Blender reimport verified six roof and canopy heights and the post, both braces and clear gaps at each of four canopy supports. Three final renders check the street silhouette, opposite trackside and a close brace joint. The export is Y-up in meters with a centered Y=0 base and local +Z toward the street. OpenStreetMap way 154253036 suggests a long axis of about 27 degrees true, with the street-facing outward normal near 117 degrees (https://www.openstreetmap.org/way/154253036). The coarse map outline, estimated roof pitch, sash and timber dimensions, unobserved side details, plinth center and grade require independent confirmation before placement. Focused validation passed at 418800 bytes, 5354 triangles, one draw call and zero textures. See audit/regional-landmarks/busan-old-songjeong-station.md."
+}

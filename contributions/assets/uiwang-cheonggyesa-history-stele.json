@@ -1,0 +1,13 @@
+{
+  "id": "uiwang-cheonggyesa-history-stele",
+  "kind": "landmark",
+  "name": "Cheonggyesa Temple History Stele, Uiwang (청계사 사적기비)",
+  "files": ["models/heroes/uiwang-cheonggyesa-history-stele.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.035, 37.4119],
+  "notes": "Original Blender geometry for the 1689 stele at Cheonggyesa, 475 Cheonggye-ro, Uiwang. The city and NRICH publish 1.76 m high by 0.92 m wide by 0.27 m thick (https://www.uiwang.go.kr/culture/UWTOURSEE0306 and https://portal.nrich.go.kr/kor/ksmUsrView.do?ksm_idx=301&menuIdx=584). These are interpreted as slab dimensions from the 2017 Gyeonggi Cultural Foundation front and side photographs (https://ggc.ggcf.kr/p/5bc38ae52fe91a16f080c5cb). The 2.18 m assembled height, 1.20 by 0.60 m cap and irregular footing are visual estimates. The carving and fine surface wear are omitted. Blender reimport checks and focused renders verify the slab silhouette and the overhanging cap with its raised ridge. Meters, +Y up, local origin at the slab centerline at grade, and the inscribed face toward +Z. WGS84 [127.035, 37.4119] is a temple-level locator from Wikidata Q16100084; the actual stone center, grade and true bearing remain unverified. Unplaced pending site and bearing validation. See audit/regional-landmarks/uiwang-cheonggyesa-history-stele.md."
+}

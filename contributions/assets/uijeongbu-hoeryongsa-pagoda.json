@@ -1,0 +1,13 @@
+{
+  "id": "uijeongbu-hoeryongsa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda of Hoeryongsa Temple, Uijeongbu (의정부회룡사오층석탑)",
+  "files": ["models/heroes/uijeongbu-hoeryongsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.027215498167, 37.7202521063165],
+  "notes": "Original Blender reconstruction of the restored granite pagoda on the raised temple courtyard in Uijeongbu. The KHS designation map supplies the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113101860000). The Gyeonggi heritage institute and Academy of Korean Studies both publish a height of 3.30 m (https://gjicp.ggcf.kr/mediaObjects/519, https://encykorea.aks.ac.kr/Article/E0067306). Reference-based estimates are a 1.62 m square foundation and five eave spans of 1.18, 0.94, 0.67, 0.72 and 0.52 m. The front and oblique photos support the narrower worn third roof and the pedestal bands. Individual stone profiles, a 9 mm recess depth, lotus relief and erosion are approximate. Blender renders and rays from the reimported GLB checked the silhouette, all five eave spans and the 5/4/3 pedestal recesses on each side. Export uses meters, Y up, ground center at the origin and local +Z toward the reference approach. The asset is unplaced pending confirmation of the precise footing center, finished grade and true bearing. See audit/regional-landmarks/uijeongbu-hoeryongsa-pagoda.md."
+}

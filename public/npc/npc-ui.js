@@ -1,6 +1,7 @@
 // 시민 서랍(대화, 소문, 관계도), 브라우저 AI 선택, 시민으로 살아보기. 메인 번들 밖 모듈이라 JS 예산에 들지 않는다.
 // src/npc/index.js가 템플릿을 읽은 뒤 불러오며, 필요한 함수와 상태(S, 게터와 세터)를 X로 넘긴다.
 import { dialectHtml, DIALECT_CSS } from './dialect.js';
+import { regionText } from './regional-citizen.js';
 const { round, max, atan2 } = Math, D = document;
 export function create(X) {
   const {
@@ -207,6 +208,8 @@ export function create(X) {
     if (res.tierUsed === 'tier0' && !res.injectionDetected) res.reply = si ? sy.tell(n, sc, si, h.level) : vary(n, c, text, h.level, res.reply);
     else if (sy?.pol(res.reply)) res.reply = sy.tell(n, sc, 'day', h.level);
     if (text !== ui.gr && sy) { const th = comfort(n, h.level); if (th) res.reply += ' ' + th; }
+    // 지방 시민이면 대답 속 '서울' 을 그 도시로(regional-citizen.js), 기억에도 그대로
+    res.reply = regionText(n, res.reply);
     hvr[0]++; hvr[1] += !cp.compliant; pAff.set(n.uuid, cl((pAff.get(n.uuid) || 0) + .04, 0, 1));
     addMem(ms, f(17, [text, res.reply.split(/(?<=[.!?])/)[0]]), Date.now(), .86, c.lat, c.lon, [c.placeLabel, h.level, 'p']);
     // 첫 인사에 경상,전라,충청 도시면 그 고장 말씨 한 줄과 영어 풀이(시민마다 같은 줄, dialect.js)

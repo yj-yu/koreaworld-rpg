@@ -1,0 +1,13 @@
+{
+  "id": "gapyeong-hyeondeungsa-pagoda",
+  "kind": "landmark",
+  "name": "Hyeondeungsa Three-story Stone Pagoda, Gapyeong (현등사삼층석탑)",
+  "files": ["models/heroes/gapyeong-hyeondeungsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.33016343, 37.87004021],
+  "notes": "Unplaced original Blender reconstruction of the surviving pagoda at Hyeondeungsa, 34 Hyeondeungsa-gil, Gapyeong. Provisional WGS84 longitude and latitude come from the Korea Heritage Service map control (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113100630000&pageNo=1_1_1_1). Gapyeong County and the Gyeonggi Institute of Cultural Properties publish the 3.70 m height. The institute lists four, four and three soffit corbel courses on the three upper roofs (https://www.gp.go.kr/portal/contents.do?key=863, https://gjicp.ggcf.kr/mediaObjects/37). The KHS courtyard photograph and Academy obliques guide the broad roof-shaped pedestal cover, narrowing upper roofs, raised eave corners and finial (https://www.heritage.go.kr/unisearch/images/tangible_cult_prop/2023071417303600.jpg, https://encykorea.aks.ac.kr/Article/E0063313). Overall 1.75 x 3.70 x 1.61 m bounds use the published height and estimated horizontal dimensions. Individual course heights, corbel projections, stone irregularity and eave lift are estimates. The reimported GLB passed corner and center ray comparisons at all four overhangs, plus eleven corbel samples. Courtyard and low oblique Blender renders verify the silhouette and eave construction. Local +Y is up, Y=0 is the slab base, and +Z faces the modeled courtyard approach. The exact footing center, grade and true bearing require independent verification. Fine pedestal relief and finial carvings are simplified. See audit/regional-landmarks/gapyeong-hyeondeungsa-pagoda.md."
+}

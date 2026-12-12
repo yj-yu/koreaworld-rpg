@@ -1,0 +1,13 @@
+{
+  "id": "ganghwa-jangjeongri-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda in Jangjeong-ri, Ganghwa",
+  "files": ["models/heroes/ganghwa-jangjeongri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.420042864761, 37.7800208605254],
+  "notes": "Original Blender geometry in meters, +Y up, with the origin centered at the footing on Y=0. The WGS84 origin is the provisional Korea Heritage Service map pin for the present Hajeom-myeon site at Jangjeong-ri san 193 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1122300100000). The Academy of Korean Studies lists the surviving height as 3.50 m and describes the split first body and 4/3/3/3 roof support courses (https://encykorea.aks.ac.kr/Article/E0001536). Widths, depths, individual elevations and erosion are estimated from the KHS front photo and Ganghwa County oblique (https://www.ganghwa.go.kr/english/culture/treasures03.jsp). Blender review of the reimported GLB checked the four remaining tapering roofs, two surviving bodies, first-body joint and soffit widths. Keep unplaced pending independent confirmation of footprint center, grade and cardinal bearing. See audit/regional-landmarks/ganghwa-jangjeongri-pagoda.md."
+}

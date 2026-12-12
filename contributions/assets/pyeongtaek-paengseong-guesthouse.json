@@ -1,0 +1,13 @@
+{
+  "id": "pyeongtaek-paengseong-guesthouse",
+  "kind": "landmark",
+  "name": "Paengseong Guesthouse Main Hall, Pyeongtaek (팽성읍객사 본채)",
+  "files": ["models/heroes/pyeongtaek-paengseong-guesthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.063251901918, 36.9648263022766],
+  "notes": "Original Blender geometry of the main hall at 101-3 Dongseochon-ro. The Korea Heritage Service supplies the provisional WGS84 site locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113101370000). The Gyeonggi Cultural Foundation records a three-by-two bay central hall and two three-by-two bay wings, with an open central porch (https://ggc.ggcf.kr/p/5bb7c49e2fe91a16f080c29f). Gyeonggi's architecture portal identifies the taller central roof and round columns with cho-ikgong brackets (https://ggarchimap.gg.go.kr/archives/gg_building-history/07/56/2488/). The 2017 photographs and a courtyard photograph published in September 2026 support the raised roof and open outer wing bays (https://v.daum.net/v/20260930203025576). The 22.07 x 5.88 x 6.53 m export envelope and all metric part dimensions are visual estimates. Reimported Blender reviews checked the stepped silhouette, bracket projections and open wing ends. The focused asset check passed with 1374044 bytes, 20230 triangles, one draw call and zero textures. Export uses meters, +Y up, base Y=0 and courtyard toward +Z. The asset remains unplaced pending independent confirmation of the hall center, grade and true bearing. The gate range is outside this asset. Timber joints, painted decoration, minor asymmetry and room details are simplified. See audit/regional-landmarks/pyeongtaek-paengseong-guesthouse.md."
+}

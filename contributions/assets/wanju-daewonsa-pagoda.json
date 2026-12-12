@@ -1,0 +1,13 @@
+{
+  "id": "wanju-daewonsa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda of Daewonsa Temple, Wanju (완주 대원사 오층석탑)",
+  "files": ["models/heroes/wanju-daewonsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.095813, 35.7325631],
+  "notes": "Original Blender geometry for the five-story pagoda behind Daeungjeon at Daewonsa on Moaksan in Wanju. The provisional WGS84 lon/lat origin is the mapped temple marker, https://www.openstreetmap.org/node/4984948324 (OpenStreetMap contributors, ODbL). The provincial gazette documents the pagoda's 2007 relocation about 7 m to its current elevated terrace, the published 2.62 m height, three low corbel courses and upper bodies cut with the roof stone below (https://www.jeonbuk.go.kr/upload_data/board_data/BBS_0000017/167291160135421.pdf#page=67). Its site and construction photos appear on printed page 69. The KHS overview (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113503050000) and field views published April 2024 (https://12977705.tistory.com/8728411) show the tall first body, narrower top two roofs, damaged crown remnant and exposed pedestal joints. Base width and depth (about 1.45 m), slab heights, roof profiles, joint widths and weathering are estimates. The terrace retaining stones are outside the asset footprint. Two views of the reimported GLB and 19 ray samples check the full silhouette, corbel courses and recessed pedestal joints. Meters, +Y up, base centered at Y=0. Local +Z faces the modeled terrace approach. The stone-base center, true face bearing and contact grade remain pending. Unplaced. See audit/regional-landmarks/wanju-daewonsa-pagoda.md."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "gijang-jangansa-daeungjeon",
+  "kind": "landmark",
+  "name": "Daeungjeon Hall of Jangansa Temple, Gijang (기장 장안사 대웅전)",
+  "files": ["models/heroes/gijang-jangansa-daeungjeon.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.23288585, 35.3748268],
+  "notes": "Unplaced original Blender exterior at Jangansa in Gijang. The provisional WGS84 origin uses the center of OpenStreetMap way 1069633014 v3 (https://www.openstreetmap.org/way/1069633014/history/3). Its approximate 17.49 x 13.10 m outline and the Academy courtyard views indicate a front bearing of about 166 degrees true. The KHS hall pin is [129.23288681, 35.37486605] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1122117710000). The KHS accessory record documents the 1.950 x 0.670 m signboard (https://digital.khs.go.kr/recommend/partRecordDetail.do?ctptNo=1122117710000&ichaccessoriesUid=13905501618626301413). The Academy account and 2011 photographs document the three-by-three bays, pronounced roof sweep, deep eaves, bracket clusters and 3/4/3 lattice door leaves (https://encykorea.aks.ac.kr/Article/E0048653). Final GLB bounds are 17.47 x 9.00 x 13.08 m in X/Y/Z, with the horizontal envelope estimated from the mapped outline and the height and component dimensions estimated from photos. The model is +Y up at podium center on grade with local +Z toward the courtyard. Focused Blender renders and GLB reimport rays verified the swept silhouette, columns, stair treads, door separations and bracket projections. Asset validation passed at 1,179,152 bytes, 33,412 triangles, one draw call and zero textures. Exact bearing, podium center, grade, surveyed elevations, joinery and painted ornament remain uncertain. See audit/regional-landmarks/gijang-jangansa-daeungjeon.md."
+}

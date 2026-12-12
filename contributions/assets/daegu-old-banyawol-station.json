@@ -1,0 +1,18 @@
+{
+  "id": "daegu-old-banyawol-station",
+  "kind": "landmark",
+  "name": "Former Banyawol Station, Daegu (대구 구 반야월역사)",
+  "files": [
+    "models/heroes/daegu-old-banyawol-station.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.724995,
+    35.872504
+  ],
+  "notes": "Unplaced original Blender exterior of the former station at 50 Sinseo-ro, Dong-gu, Daegu. The KHS registry reports one story, 117 square meters, a 2010 relocation to Sinseo-dong 823-25 and an off-center T-shaped roof (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4412202700000&ctptUid=13898859682078301394). Roof and elevation previews (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748263707900189&ctptNo=4412202700000&ctptUid=13898859682078301394&nation=&stakeholdersSes=) and dated Dong-gu reports (https://www.welfarehello.com/community/hometownNews/444c0705-aa18-42f7-b496-c69d7acb23f9 and https://www.welfarehello.com/community/hometownNews/7d085889-8524-4b0e-9b32-cf693e7a9863) informed the exterior. Estimated walls span 16.4 x 7.1 m, front awning projection is 0.64 m, and the high and low roof peaks before caps are 8.20 m and 5.45 m. The 17.23 x 8.42 x 8.80 m GLB uses meters, +Y up, base Y=0 and local +Z toward the plaza entrance. WGS84 [128.724995, 35.872504] is the provisional library pin (https://qbh.purpleo.kr/article/80344). Validate the building center, true bearing and plaza grade before placement. Rear and concealed details are approximate. The reimported GLB plaza and close oblique renders verify the offset cross-gable silhouette, louver and shallow three-support awning. Focused check passed with 822676 bytes, 15116 triangles, seven draw calls and zero textures. See audit/regional-landmarks/daegu-old-banyawol-station.md."
+}

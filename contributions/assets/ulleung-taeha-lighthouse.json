@@ -1,0 +1,13 @@
+{
+  "id": "ulleung-taeha-lighthouse",
+  "kind": "landmark",
+  "name": "Taeha Lighthouse, Ulleungdo (울릉도 태하등대)",
+  "files": ["models/heroes/ulleung-taeha-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [130.7971594, 37.5186080],
+  "notes": "Original Blender exterior of the present Taeha tower at 188 Taehadeungdae-gil, Seo-myeon, Ulleung County. Provisional WGS84 locator from OpenStreetMap contributors (https://www.openstreetmap.org/node/444671223). The Lighthouse Directory reports 20 m for the 2011 tower (https://www.ibiblio.org/lighthouse/krulle.htm). The Korea Institute of Aids to Navigation lists 7.6 m alongside a photograph of a different, smaller tower (https://www.katon.or.kr/page/37). Exact current height and its survey datum remain unverified. The 4.24 m shaft diameter, 7.10 m gallery diameter, five projecting corbel courses and 0.58 m round openings are photo-based modeling interpretations. Blender renders and radial samples of the reimported GLB check the cylindrical silhouette, dome, stepped gallery soffit and three recessed portholes against photos published in December 2019 (https://www.sumtoday.co.kr/article/view/isl201912240002) and captured in June 2023 (https://www.ibiblio.org/lighthouse/krulle.htm). Units are meters with +Y up, Y=0 at the shaft base and +Z facing the portholes. Unplaced pending independently verified tower center, base grade and porthole bearing. The adjoining station buildings and equipment are outside the model scope. See audit/regional-landmarks/ulleung-taeha-lighthouse.md."
+}

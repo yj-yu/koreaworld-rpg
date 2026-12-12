@@ -1,0 +1,13 @@
+{
+  "id": "dongducheon-normash",
+  "kind": "landmark",
+  "name": "Norwegian Mobile Surgical Hospital Memorial, Dongducheon (동두천 노르웨이 이동외과 병원)",
+  "files": ["models/heroes/dongducheon-normash.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.0592223, 37.9588313],
+  "notes": "Original Blender exterior of the relocated timber memorial at 27 Habongam-ro. The Korea Heritage Service lists one registered timber building (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4423100230000). The Gyeonggi Cultural Foundation documents a roughly 50 m northward move in 2020, a rectangular light timber frame, a gabled roof and vertical lap siding (https://gjicp.ggcf.kr/mediaObjects/807). The relocation distance is source-reported. Building dimensions are visual estimates: 7.20 x 17.00 m wall rectangle, 2.60 m eave datum at the wall, 3.58 m ridge datum and 0.030 m lap relief. GLB bounds are 8.64 x 3.82 x 17.96 m (X, Y, Z). WGS84 [127.0592223, 37.9588313] is the Eum cadastral centroid for Habongam-dong 330-4, transformed from EPSG:5179 (https://www.eum.ne.kr:9003/MapPlan/MapPlan?req=search&version=20261014&layer=FA&code=4125011000103300004). Meters, +Y up, Y=0 at the sill base, +Z toward the centered gable door. Reimported Blender approach, opposite oblique and siding detail renders were compared with the Foundation gallery and KHS oblique (https://www.heritage.go.kr/unisearch/images/register_sd/2024041813041800.jpg). Reimport rays verified the continuous shallow ridge, raised vertical laps and recessed four-light sash. Board dimensions, roof pitch and exact opening positions remain approximate. The asset is unplaced pending a georeferenced footprint center, entrance bearing and sill grade. See audit/regional-landmarks/dongducheon-normash.md."
+}
