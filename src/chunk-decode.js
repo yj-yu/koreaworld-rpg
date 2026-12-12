@@ -51,22 +51,29 @@ export function decodeChunk(buf) {
   let o = 4;
   const u16 = () => dv.getUint16((o += 2) - 2, true), i16 = () => dv.getInt16((o += 2) - 2, true), u8 = () => dv.getUint8(o++);
   // 'SEO2'(빌드가 dist에서 바꿔 둠, scripts/pack-chunks-v2.mjs): 꼭짓점이 Int16 대신 앞 점과의 차이를 지그재그 가변 길이 정수로 담는다
-  const m = dv.getUint32(0, true), v2 = m >>> 24 == 50;
+  // 'SEO3': 그에 더해 항목 머리 6바이트를 바이트 자리별 면(plane)으로 모아 앞에 두고, 항목 첫 점은 앞 항목 첫 점과의 차이
+  const m = dv.getUint32(0, true), v = m >>> 24, v2 = (v | 1) == 51, v3 = v == 51;
   if ((m ^ CHUNK_MAGIC) & (v2 ? 0xffffff : -1)) throw new Error('chunk');
-  const version = u16(), tx = i16(), tz = i16(), bCount = u16(), rCount = u16();
+  const version = u16(), tx = i16(), tz = i16(), bCount = u16(), rCount = u16(), n = bCount + rCount;
   o += 6;
-  const [ox, oz] = chunkOrigin(tx, tz), invQ = 1 / QUANT;
+  if (v3) o += 6 * n;
+  let k = -1, f = 0;
+  const h8 = () => v3 ? dv.getUint8(20 + f++ * n + k) : u8(), h16 = () => h8() | h8() << 8;
+  const [ox, oz] = chunkOrigin(tx, tz), invQ = 1 / QUANT, f0 = [0, 0];
   const vd = () => { let z = 0, s = 1, c; do z += ((c = u8()) & 127) * s, s *= 128; while (c & 128); return z >> 1 ^ -(z & 1); };
   const rdPts = () => {
-    const n = u16() * 2, pts = new Float32Array(n), a = [0, 0];
-    for (let j = 0; j < n; j++) pts[j] = (j & 1 ? oz : ox) + (v2 ? a[j & 1] += vd() : i16()) * invQ;
+    const c = h16() * 2, pts = new Float32Array(c), a = [0, 0];
+    for (let j = 0; j < c; j++) {
+      pts[j] = (j & 1 ? oz : ox) + (v2 ? a[j & 1] += vd() + (j < 2 ? f0[j] : 0) : i16()) * invQ;
+      if (v3 && j == 1) f0[0] = a[0], f0[1] = a[1];
+    }
     return pts;
   };
   return {
     version, tx, tz,
     // kind byte bit 7 = BK_HEST (height estimated, no surveyed floors/height), bits 0..6 = kind
-    buildings: Array.from({ length: bCount }, (_, k) => ({ h: u16() * .1, k: (k = u8()) & 127, hEst: k >> 7, flags: u8(), pts: rdPts() })),
-    roads: Array.from({ length: rCount }, () => ({ c: u8(), flags: u8(), w: u16() * .1, pts: rdPts() })),
+    buildings: Array.from({ length: bCount }, (_, q) => (k++, f = 0, { h: h16() * .1, k: (q = h8()) & 127, hEst: q >> 7, flags: h8(), pts: rdPts() })),
+    roads: Array.from({ length: rCount }, () => (k++, f = 0, { c: h8(), flags: h8(), w: h16() * .1, pts: rdPts() })),
   };
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 빌드 뒤 dist/chunks/c_*.bin을 'SEO2' 형식으로, 지형 높이 타일과 개요를 차이 부호화로 바꾼다 (원본 public/chunks는 'SEOU' 그대로).
+ * 빌드 뒤 dist/chunks/c_*.bin을 'SEO3' 형식으로(아래 enc2), 지형 높이 타일과 개요를 차이 부호화로 바꾼다 (원본 public/chunks는 'SEOU' 그대로).
  *   건물,도로 꼭짓점을 Int16 절대값 대신 앞 꼭짓점과의 차이를 지그재그 가변 길이 정수(LEB128)로 담는다.
  *   손실 없음: 파일마다 두 형식을 decodeChunk로 풀어 모든 값이 같은지 비교한다. gzip 기준 전체 약 25% 작아진다.
  *   읽는 쪽: src/chunk-decode.js decodeChunk, public/twin/twin-core.js decodeChunk (둘 다 두 형식을 읽는다)
@@ -14,25 +14,28 @@ import { decodeTerrainOverview, decodeHLOD, decodeMapRoads } from '../src/chunk-
 
 const DIST = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..', 'dist')), dir = path.join(DIST, 'chunks');
 
+// 'SEO3': 머리 20바이트 뒤에 항목 머리 6바이트를 바이트 자리별 면 6개(각 n바이트)로 모으고(같은 성격의 바이트끼리 붙어 gzip이 잘 줄인다),
+//   꼭짓점은 SEO2처럼 앞 점과의 차이를 지그재그 가변 길이 정수로, 항목 첫 점만 앞 항목 첫 점과의 차이(청크 안 항목은 공간적으로 가까움).
+//   gzip 기준 SEO2보다 약 7% 작다. 근거: 열 단위 전치(Blosc shuffle), 공간 정렬 좌표의 차분 부호화. src/chunk-decode.js decodeChunk가 읽는다
 function enc2(buf) {
-  const dv = new DataView(buf.buffer, buf.byteOffset, buf.length), out = [...buf.subarray(0, 20)];
-  out[3] = 0x32;
+  const dv = new DataView(buf.buffer, buf.byteOffset, buf.length), head = [...buf.subarray(0, 20)], P = [];
+  head[3] = 0x33;
   let o = 20;
-  const n = dv.getUint16(10, true) + dv.getUint16(12, true);
+  const n = dv.getUint16(10, true) + dv.getUint16(12, true), H = Buffer.alloc(6 * n);
+  const zz = d => { let z = d < 0 ? -2 * d - 1 : 2 * d; while (z >= 128) { P.push(z & 127 | 128); z = Math.floor(z / 128); } P.push(z); };
+  let fx = 0, fz = 0;
   for (let k = 0; k < n; k++) {
-    for (let q = 0; q < 6; q++) out.push(buf[o + q]);
+    for (let q = 0; q < 6; q++) H[q * n + k] = buf[o + q];
     const m = dv.getUint16(o + 4, true); o += 6;
     let px = 0, pz = 0;
-    for (let j = 0; j < m * 2; j++) {
-      const v = dv.getInt16(o, true), d = v - (j & 1 ? pz : px); o += 2;
-      if (j & 1) pz = v; else px = v;
-      let z = d < 0 ? -2 * d - 1 : 2 * d;
-      while (z >= 128) { out.push(z & 127 | 128); z = Math.floor(z / 128); }
-      out.push(z);
+    for (let j = 0; j < m; j++) {
+      const x = dv.getInt16(o, true), z = dv.getInt16(o + 2, true); o += 4;
+      if (j) { zz(x - px); zz(z - pz); } else { zz(x - fx); zz(z - fz); fx = x; fz = z; }
+      px = x; pz = z;
     }
   }
   if (o !== buf.length) throw new Error('unexpected tail');
-  return Buffer.from(out);
+  return Buffer.concat([Buffer.from(head), H, Buffer.from(P)]);
 }
 
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
