@@ -719,7 +719,7 @@ export function createNpcManager(
       q.lk = sl && { sl, hs: realHs(fk, hs0, sl.h || 1.68) * (q.kid ? .78 : 1), c: q.col ?? pal[(hs0 >>> 3) % pal.length] }; }
     const L = q.lk; if (!L || L.sl.c.k >= L.sl.cap) continue;
     const slot = L.sl, k = slot.c.k++; slot.n++;
-    o3.position.set(q.x, q.y, q.z); o3.rotation.set(0, q.yaw || 0, 0); o3.scale.setScalar(L.hs); o3.updateMatrix();
+    o3.position.set(q.x, q.y, q.z); o3.rotation.set(q.lean || 0, q.yaw || 0, 0, 'YXZ'); o3.scale.setScalar(L.hs); /* q.lean: 앉아 먹을 때 몸을 앞으로 숙임 */ o3.updateMatrix();
     slot.m.setMatrixAt(k, o3.matrix); slot.m.setColorAt(k, tmpCol.setHex(L.c));
     if (q.mode !== 'walk') q.p = ((q.p || 0) + dt * .45) % 1;
     slot.r[k * 3] = (q.p || 0) - floor(q.p || 0); slot.r[k * 3 + 1] = q.an ?? (q.mode === 'walk' ? 1 : q.mode === 'sit' ? -2 : 0); /* q.an: 동작 번호를 직접 (-1 전화, 2 달리기) */ slot.r[k * 3 + 2] = slot.i + .19 + .19 * (q.smile ?? .3);
