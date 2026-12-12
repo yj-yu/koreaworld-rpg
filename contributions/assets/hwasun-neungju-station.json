@@ -1,0 +1,13 @@
+{
+  "id": "hwasun-neungju-station",
+  "kind": "landmark",
+  "name": "Neungju Station, Hwasun (능주역)",
+  "files": ["models/heroes/hwasun-neungju-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.96398, 34.98672],
+  "notes": "Original Blender reconstruction of the 1957 station exterior and attached low north addition. Policy Briefing identifies the station at 1896-10 Hakpo-ro and shows the trackside oblique and forecourt entry (https://m.korea.kr/news/policyNewsView.do?newsId=148920166). The 2023 OhmyNews front and platform views show the lower hipped roof, taller transverse gable, forecourt doorway cap and shallow platform canopy on two slender posts (https://www.ohmynews.com/NWS_Web/View/at_pg.aspx?CNTN_CD=A0002905144). KBC's 2025 report describes the surviving 1957 building (https://committee.ikbc.co.kr/article/view/kbc202507300017). OSM station outline way 478281500 v3 suggests a roughly 31 m site envelope and a long wall axis near 001/181 degrees (https://www.openstreetmap.org/way/478281500/history). These are mapped quantities. No measured building section was available. Roof heights, wing junction, apertures, canopy and glazing depths are photo-based estimates. The export is 30.36 x 6.04 x 10.99 m in X/Y/Z, in meters with Y up, Y=0 at the base, +X toward the south end and +Z toward the forecourt. The WGS84 locator approximates the mapped envelope center. Verify the current wall corners, center, bearing and contact grade before placement. Reimported Blender renders and ray probes verify the roof hierarchy, gable face, open canopy with two posts, and recessed entry behind the projecting cap. Exact roof cladding, minor fittings, obscured elevations and the north junction remain uncertain. Focused validation passed at 186,752 bytes, 3,408 triangles, eight draw calls and zero textures. See audit/regional-landmarks/hwasun-neungju-station.md."
+}

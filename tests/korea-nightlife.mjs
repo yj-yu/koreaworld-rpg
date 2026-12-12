@@ -122,7 +122,7 @@ T.dispose?.();
   assert.match(ix, /const dnT = krN && RX\?\.nightTaxi \? Mmax\(dn, RX\.nightTaxi\(px, pz, rushH, manifest\.origin\)\) : dn;/);
   assert.match(ix, /% 1 > \(ag\.kind === 'taxi' \? dnT : dn\);/);
   assert.match(npc, /night: rc\.night, nightW: rc\.nightW/);
-  assert.match(npc, /getUTCDate\(\), weekday\(\)\)/, 'citizens pass the real weekday');
+  assert.match(npc, /getUTCDate\(\), weekday\(\)[,)]/, 'citizens pass the real weekday');
   assert.match(npc, /sim\?\.gen \| 0\}:\$\{weekday\(\)\}`/, 'a weekday change re-plans the crowd');
   console.log('[PASS] 5. traffic runs the night taxis, citizens report the night (countInView().regional.night)');
 }

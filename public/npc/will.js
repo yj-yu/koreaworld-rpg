@@ -6,6 +6,7 @@
 //   성격: 성실성(C)은 계획 무게, 외향성(E)은 사람 만나기, 개방성(O)은 둘러보기와 재미, 신경성(N)은 집과 쉬기 쪽.
 //   돈: 지갑이 얇으면 싼 곳(편의점)을 고른다. 시간: 문 닫은 가게는 고르지 않는다(city-interact.json open).
 //   수치는 놀이 규칙이며 실측이 아니다 (추정). 문구: public/data/npc/life.json will
+import { isOpenAt } from '../lib/shop-hours.js';
 const { hypot, min, max, abs } = Math;
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const jit = (id, k) => (h32(id + k) % 1000) / 1000;
@@ -41,7 +42,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
       const key = name + (x >> 3) + ',' + (z >> 3); if (had.has(key)) return; had.add(key);
       const hit = ci.re.find(([, re]) => !re || re.test(name)), k = hit && (hit[1] || cat === 0 ? hit[0] : 'info');
       if (!ok.has(k)) return;
-      const oh = ci.open[k]; if (oh && !(h >= oh[0] && h < oh[1] || h + 24 < oh[1])) return; // 문 닫음
+      if (!isOpenAt(k, h, ci)) return; // 문 닫음 (요일마다 다른 업종 포함, lib/shop-hours.js)
       out.push({ x, z, d, k, name, icon: hit?.[2] || '🏬' });
     };
     for (const grp of g.streamer?.root?.children || []) for (const o of grp.children) for (const sg of o.userData.signInfo || []) {

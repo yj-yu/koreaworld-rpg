@@ -4,9 +4,9 @@
 // 동: k = 1, 꼭짓점 4+, 높이(옥상 − 꼭짓점 평균 지반) 12~160 m, 넓이 120 m² 이상(탑상,판상 모두). 축 = 가장 긴 변. 단지 = 이 청크 동 중 가운데 90 m 안끼리 이어진 묶음(동 2개+)
 // 빈 땅: apt-grounds.js 배치(같은 ctx로 다시 돌린 상자들, 각 상자 + 0.8 m), src/civic-props.js 단지 주차 선 자리(아파트 20 m+ 북향 변 앞 0~9.5 m 띠)와 이 모듈이 놓은 판 밖, 건물(변까지 2 m) 밖, 길(등급 ≤ 6) 1.2 m 밖
 // 후보: 단지 상자 + 20 m 안 4 m 격자점 중 이 청크 안,빈 땅(해시 순서). 방향 = 가장 가까운 동 축(안 되면 90도)
-//   놀이터: 단지 놀이터(apt-grounds 것 포함, 단지 상자 안)가 동 6개마다 하나보다 적으면 13 × 10 m(25점 + 1 m 격자)가 빈 땅, 지반 범위 ≤ 0.6 m일 때, apt-grounds와 같은 모양(12 × 9 고무판, 그네, 미끄럼틀, 시소, 스프링 말 2, 의자)
-//   주차장: 칸 n = 10 → 4(한 줄), 판 (2.5 n + 1) × 16.4 m(칸 5 m 두 줄 + 가운데 통로 6 m + 가 0.2 m)가 1.25 m 격자(가장자리 포함)로 빈 땅, 지반 범위 ≤ 0.8 m
-//     (단지 안 진입로는 길 자료에 없어 길 거리는 안 봄) 단지마다 ceil(동 수 × 1.5)개까지. 판 윗면 = 최고 지반 + 0.06, 칸 선(0.08 × 5 m) 두 줄 + 통로 쪽 끝선
+//   놀이터: 단지 놀이터(apt-grounds 것 포함, 단지 상자 안)가 동 6개마다 하나보다 적으면 13 × 10 m(25점 + 1 m 격자)가 빈 땅, 지반이 맞춘 평면(기울기 ≤ 8 %)에서 0.08 m 안일 때, apt-grounds와 같은 모양(12 × 9 고무판, 그네, 미끄럼틀, 시소, 스프링 말 2, 의자)
+//   주차장: 칸 n = 10 → 4(한 줄), 판 (2.5 n + 1) × 16.4 m(칸 5 m 두 줄 + 가운데 통로 6 m + 가 0.2 m)가 1.25 m 격자(가장자리 포함)로 빈 땅, 지반이 맞춘 평면(기울기 ≤ 8 %)에서 0.1 m 안
+//     (단지 안 진입로는 길 자료에 없어 길 거리는 안 봄) 단지마다 ceil(동 수 × 1.5)개까지. 판은 그 평면을 따라 기울이고 윗면 = 평면 + 가장 나온 표본 + 0.04(옆면이 땅 위로 많아야 0.24 m, 보통 0.1 m 밑), 칸 선,칸도 그 면 위(0.08 × 5 m) 두 줄 + 통로 쪽 끝선
 // 주차 칸 자리는 scene.userData.aptStalls(청크 키 + '#lots')로 교통에 넘김(src/traffic/index.js가 apt-grounds 칸과 같이 세운 차로 채움, 추정)
 // 메시 1개(DC +1): 단위 상자(Lambert + instanceColor, 기울기 p(로컬 x), ro(로컬 z)). 충돌체 없음. 새 재질 없음
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
@@ -74,19 +74,33 @@ export function make(L) {
     for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) if (Mhypot(A[i].cx - A[j].cx, A[i].cz - A[j].cz) < 90) grp[root(i)] = root(j);
     const CM = new Map();
     A.forEach((a, i) => { const r = root(i); (CM.get(r) || CM.set(r, []).get(r)).push(a); });
-    // 회전 사각형(가운데, 축 u, 반폭 hu, hv)을 step 격자로 검사: 빈 땅이면 [최저, 최고] 지반
+    // 회전 사각형(가운데, 축 u, 반폭 hu, hv)을 step 격자로 검사: 빈 땅이고 지반이 평면에 맞으면 { a, b, c, up, lo }
+    //   [gpu-a shots-1213-n 1] 판 윗면을 최고 지반 + 0.06(범위 0.8 m까지)에 두어 낮은 쪽 옆면이 잔디 위로 0.3 m쯤 보였음:
+    //   최소제곱 평면 y = a + b u + c v(대칭 격자라 b = Σyu / Σu², c = Σyv / Σv², a = 평균), 표본이 평면에서 sl 안, 기울기 |b|,|c| ≤ 0.08일 때만,
+    //   up = 평면 위로 가장 높이 나온 표본(판 윗면 = 평면 + up + 0.04라 땅이 판을 뚫지 않고, 가장자리는 땅 위로 많아야 2 sl + 0.04)
     const fit = (x, z, ux, uz, hu, hv, step, pb, sl) => {
       let lo = Infinity, hi = -Infinity;
+      const S = [];
       // 양 가장자리까지 고르게(마지막 점 = 가장자리)
       const nu = Mceil(2 * hu / step), nv = Mceil(2 * hv / step);
       for (let iu = 0; iu <= nu; iu++) for (let iv = 0; iv <= nv; iv++) {
         const u = -hu + 2 * hu * iu / nu, v = -hv + 2 * hv * iv / nv;
         const px = x + ux * u - uz * v, pz = z + uz * u + ux * v;
         if (!free(px, pz, pb)) return null;
-        const y = H(px, pz); lo = Mmin(lo, y); hi = Mmax(hi, y);
+        const y = H(px, pz); lo = Mmin(lo, y); hi = Mmax(hi, y); S.push(u, v, y);
       }
-      return hi - lo <= sl ? [lo, hi] : null;
+      let a = 0, su = 0, sv = 0, uu = 0, vv = 0;
+      for (let i = 0; i < S.length; i += 3) { a += S[i + 2]; su += S[i + 2] * S[i]; sv += S[i + 2] * S[i + 1]; uu += S[i] * S[i]; vv += S[i + 1] * S[i + 1]; }
+      a /= S.length / 3;
+      const b = uu ? su / uu : 0, c = vv ? sv / vv : 0;
+      if (Mabs(b) > 0.08 || Mabs(c) > 0.08) return null;
+      let up = -Infinity, dn = Infinity;
+      for (let i = 0; i < S.length; i += 3) { const r = S[i + 2] - (a + b * S[i] + c * S[i + 1]); up = Mmax(up, r); dn = Mmin(dn, r); }
+      return up <= sl && -dn <= sl ? { a, b, c, up, lo } : null;
     };
+    // 평면 판 위 점 높이, 기울기(상자 p = 로컬 x축(u) 둘레 = v 기울기, ro = 로컬 z축(v) 둘레 = u 기울기)
+    const topAt = (g, u, v, d) => g.a + g.b * u + g.c * v + g.up + d;
+    const tilt = g => [-Math.atan(g.c), Math.atan(g.b)];
     for (const cx of CM.values()) {
       if (cx.length < 2) continue;
       yield;
@@ -114,10 +128,11 @@ export function make(L) {
         for (const [ux, uz] of [[nb.ux, nb.uz], [-nb.uz, nb.ux]]) {
           const yaw = Matan2(-uz, ux), xz = (u, v) => [x + ux * u - uz * v, z + uz * u + ux * v];
           if (pg < needPg) {
-            const g = fit(x, z, ux, uz, 6.5, 5, 1, 1.5, 0.6);
+            const g = fit(x, z, ux, uz, 6.5, 5, 1, 1.5, 0.08);
             if (g) {
-              const y0 = g[1] + 0.05, P = (u, v, y, s, col, p = 0, ro = 0) => { const [px, pz] = xz(u, v); push(px, y0 + y, pz, yaw, s, col, p, ro); };
-              push(x, (y0 + g[0] - 0.1) / 2, z, yaw, [12, y0 - g[0] + 0.1, 9], RUB);
+              // 고무판 윗면 = 평면 + up + 0.05(기울임), 기구는 그 점 윗면 높이에 곧게
+              const [tp, tr] = tilt(g), th = g.up + 0.05 + 0.3, P = (u, v, y, s, col, p = 0, ro = 0) => { const [px, pz] = xz(u, v); push(px, topAt(g, u, v, 0.05) + y, pz, yaw, s, col, p, ro); };
+              push(x, topAt(g, 0, 0, 0.05) - th / 2, z, yaw, [12, th, 9], RUB, tp, tr);
               for (const v of [-1.8, 1.8]) P(-3, v, 1.2, [0.1, 2.4, 0.1], YEL);
               P(-3, 0, 2.4, [0.1, 0.1, 3.8], YEL);
               for (const v of [-0.8, 0.8]) { P(-3, v, 0.5, [0.2, 0.04, 0.45], RED); for (const dv of [-0.2, 0.2]) P(-3, v + dv, 1.45, [0.02, 1.9, 0.02], STEEL); }
@@ -136,17 +151,18 @@ export function make(L) {
           }
           if (lots >= maxLots) continue;
           for (let n = 10; n >= 4 && !done; n--) {
-            const Lh = (2.5 * n + 1) / 2, g = fit(x, z, ux, uz, Lh, 8.2, 1.25, 1.5, 0.8);
+            const Lh = (2.5 * n + 1) / 2, g = fit(x, z, ux, uz, Lh, 8.2, 1.25, 1.5, 0.1);
             if (!g) continue;
-            const top = g[1] + 0.06;
-            push(x, (top + g[0] - 0.1) / 2, z, yaw, [2 * Lh, top - g[0] + 0.1, 16.4], ASPH);
+            // 아스팔트 판: 윗면 = 평면 + up + 0.04(기울임), 두께 = 그 아래 평면 − 0.1 − 0.3까지(땅 밑으로 묻힘)
+            const [tp, tr] = tilt(g), th = g.up + 0.04 + 0.1 + 0.3, top = (u, v) => topAt(g, u, v, 0.04);
+            push(x, top(0, 0) - th / 2, z, yaw, [2 * Lh, th, 16.4], ASPH, tp, tr);
             for (const sv of [-1, 1]) {
               // 칸 줄 가운데 v = ±5.6(통로 6 m 양옆 5 m 칸), 칸 사이 선, 통로 쪽 끝선
-              for (let i = 0; i <= n; i++) { const [px, pz] = xz(-2.5 * n / 2 + 2.5 * i, sv * 5.6); push(px, top + 0.01, pz, yaw, [0.08, 0.02, 5], LINE); }
-              const [ex, ez] = xz(0, sv * 3.05); push(ex, top + 0.01, ez, yaw, [2.5 * n, 0.02, 0.08], LINE);
+              for (let i = 0; i <= n; i++) { const u = -2.5 * n / 2 + 2.5 * i, [px, pz] = xz(u, sv * 5.6); push(px, top(u, sv * 5.6) + 0.01, pz, yaw, [0.08, 0.02, 5], LINE, tp, tr); }
+              const [ex, ez] = xz(0, sv * 3.05); push(ex, top(0, sv * 3.05) + 0.01, ez, yaw, [2.5 * n, 0.02, 0.08], LINE, tp, tr);
               // 차 머리 = 줄 바깥(통로 반대) 쪽
               const hx = -uz * sv, hz = ux * sv;
-              for (let i = 0; i < n; i++) { const [sx, sz] = xz(-2.5 * n / 2 + 2.5 * i + 1.25, sv * 5.6); rec.stalls.push({ x: sx, z: sz, y: top, yaw: Matan2(hx, hz) }); }
+              for (let i = 0; i < n; i++) { const u = -2.5 * n / 2 + 2.5 * i + 1.25, [sx, sz] = xz(u, sv * 5.6); rec.stalls.push({ x: sx, z: sz, y: top(u, sv * 5.6), yaw: Matan2(hx, hz) }); }
             }
             mark(x, z, yaw, Lh + 0.8, 9);
             lots++; rec.lots.push({ x, z, n, yaw });
@@ -174,6 +190,9 @@ export function make(L) {
           for (const q of A.keys()) { if (!q.endsWith('#lots')) continue; const [a, b] = q.slice(0, -5).split(',').map(Number); if (Mhypot(a - ctx.tx, b - ctx.tz) * 500 > 3000) A.delete(q); }
           A.set(ctx.tx + ',' + ctx.tz + '#lots', placeSteps.last.stalls); ud.aptStallsV = (ud.aptStallsV | 0) + 1;
         }
+        // [gpu-a shots-1213-n 1] 이 모듈 놀이터는 apt-lots 메시 안 상자라 apt-playground 메시로는 안 보임: 자리를 mesh.userData.playgrounds(청크 키 → [{ x, z }])에
+        const pgs = api.mesh.userData.playgrounds ||= new Map();
+        if (placeSteps.last.playgrounds.length) pgs.set(ctx.tx + ',' + ctx.tz, placeSteps.last.playgrounds); else pgs.delete(ctx.tx + ',' + ctx.tz);
         return out;
       },
       write: (it, i, m) => {

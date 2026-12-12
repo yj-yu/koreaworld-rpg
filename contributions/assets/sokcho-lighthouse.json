@@ -1,0 +1,13 @@
+{
+  "id": "sokcho-lighthouse",
+  "kind": "landmark",
+  "name": "Sokcho Lighthouse Observatory (속초등대전망대)",
+  "files": ["models/heroes/sokcho-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.600278, 38.213639],
+  "notes": "Original Blender exterior of Sokcho's present circular lighthouse observatory. The Korea Institute of Aids to Navigation publication records a 28 m reinforced concrete tower (https://katon.or.kr/resources/document/2018_lighthouses_16.pdf#page=20). The model uses that height from its level base to the finial; individual levels, horizontal dimensions and the exact height datum are estimates. Export bounds are 16.87 x 28.00 x 27.88 m in X/Y/Z. The provisional WGS84 origin converts the official light position from https://donghae.mof.go.kr/ko/page.do?menuIdx=4338. The origin is at the drum axis at Y=0, with local +Z toward the covered entrance. The ground contact and true stairs bearing still require independent validation; the asset is unplaced. The coastal approach published in August 2026 (https://www.100mountain.co.kr/2026/08/sokcho-lighthouse-observatory-yeonggeumjeong.html?m=1) and the paired entrance obliques (https://triple.guide/attractions/6b5c2f84-226a-4782-9c9f-62ba8619930c and https://www.trazy.com/experience/detail/private-seoraksan-east-sea-nami-island-tour-seoul) were used to compare the glazed drum, flared lantern gallery and rising ribbed blue canopy. Blender renders and rays verified the reimported export. The exact panel layout, stair dimensions, entrance recess and finishes after the 2026 repairs are approximate. Focused validation passed at 897,964 bytes, 14,800 triangles, seven draw calls and zero textures or warnings. See audit/regional-landmarks/sokcho-lighthouse.md."
+}

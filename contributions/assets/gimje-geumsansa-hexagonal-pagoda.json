@@ -1,0 +1,13 @@
+{
+  "id": "gimje-geumsansa-hexagonal-pagoda",
+  "kind": "landmark",
+  "name": "Hexagonal Multi-story Stone Pagoda of Geumsansa Temple, Gimje (김제 금산사 육각 다층석탑)",
+  "files": ["models/heroes/gimje-geumsansa-hexagonal-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.053473134113, 35.7232684395624],
+  "notes": "Original Blender geometry in meters, Y-up, centered at the ground-level footing, with local +Z facing the reference approach. The Academy of Korean Studies publishes a height of 2.18 m and documents eleven surviving roofs, the two upper body stones, the two opposed lotus courses and the granite pedestal and crown (https://encykorea.aks.ac.kr/Article/E0007811). The 1.17 x 1.01 m modeled footprint, individual roof spans, lotus relief and all other dimensions are visual estimates. The 2015 heritage register front photo and Academy rear and lotus photos establish the silhouette and narrow seat between the paired lotus stones. Blender renders and ray checks on the exported GLB verified eleven eaves, corner lift and both lobed courses on all six faces. The granite lion reliefs, slate incisions, stone joints and local edge damage are omitted. The record places the pagoda at its current courtyard site by Daejeokgwangjeon and supplies the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123500270000). Footing center, contact grade and true orientation require independent confirmation before placement. See audit/regional-landmarks/gimje-geumsansa-hexagonal-pagoda.md."
+}

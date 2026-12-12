@@ -1,6 +1,7 @@
 // 시민 생활 밀도(런타임, 비용 ≈ 0): 청크 야외 추정 인원 = Σ_k w_k(시각, 평일/주말) × 수용력_k(청크)
 // 데이터: public/data/citizens/capacity.bin(건물 기반 수용력 추정), curves.json(오프라인 20만 명 일과 시뮬레이션으로 구운 곡선)
 // 시민 개체를 만들지 않는다. NPC 매니저가 주변 청크(수십 개) 재계산 때만 호출 → 프레임 비용 없음. 모두 추정치.
+import { isRestDay } from '../lib/kr-holidays.js';
 const F = ['res', 'jobs', 'stu', 'retail', 'leisure'];
 
 export function createCitizenDensity(capBuf, curves) {
@@ -50,5 +51,5 @@ export function createCitizenDensity(capBuf, curves) {
 /** 군중 배율: 0.35(한산) ~ 1.65(포화). 기존 시간대, 보행로 휴리스틱에 곱한다. p0 = 포화 기준 야외 인원 */
 export const crowdMix = (people, p0 = 1500) => 0.35 + 1.3 * (1 - Math.exp(-Math.max(0, people) / p0));
 
-/** 실제 달력 기준 주말(토, 일). 게임 시각(시)은 환경 TOD를 그대로 쓴다. */
-export const isWeekend = (d = new Date()) => d.getDay() === 0 || d.getDay() === 6;
+/** 쉬는 날(KST 토, 일, 공휴일과 대체공휴일, lib/kr-holidays.js)은 주말 곡선. 게임 시각(시)은 환경 TOD를 그대로 쓴다. */
+export const isWeekend = (d = new Date()) => isRestDay(+d);
