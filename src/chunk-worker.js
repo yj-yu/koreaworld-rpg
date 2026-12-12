@@ -313,7 +313,8 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     const W = glass && isNear ? glassB : wallB, b0w = PROFILE[12][k];
     const bay = glass || k == 6 && h >= 12 ? 1.6 : b0w < 0 ? -b0w : b0w * (.8 + .35 * hr(13, 13));
     const floor = glass ? 3.8 : PROFILE[3][k], h9 = h >= 9 && h < 20;
-    const shopOK = !palaceGate && isNear && (h >= 6.5 || k == 3 && abs(s) > 60) && (k & 3) > 1;
+    // 단층(3 m 이상, 30 m2 넘는) 길가 건물도 1층 가게 앞면: 위층 창 한 줄만 있으면 반쯤 묻힌 건물처럼 보였다 (왕십리동, 2026-12-12)
+    const shopOK = !palaceGate && isNear && (h >= 6.5 || h >= 3 && abs(s) > 30 || k == 3 && abs(s) > 60) && (k & 3) > 1;
     const detailFacade = isNear && !isFill && !roofIsGiwa && h >= 6 && top - base > 6, dfN = detailFacade && !glass;
     const facadeTop = detailFacade ? top - .9 : top, facadeH = facadeTop - gc;
     const rows = max(1, round(facadeH / floor));

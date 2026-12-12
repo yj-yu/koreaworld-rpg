@@ -56,7 +56,8 @@ export function createNpcManager(
   const closeDrawer = () => setOpen(false);
   const toggleOpen = () => (open ? closeDrawer() : openDrawer());
   bub.onclick = () => bub._u && openDrawer(bub._u); promptEl.onclick = () => interactNearest(); pillEl.onclick = () => (toggleOpen(), pillEl.blur());
-  const onKey = e => ready && !e.repeat && !(e.ctrlKey || e.metaKey || e.altKey) && !/INPUT|TEXTAREA|SELECT/.test(D.activeElement?.tagName) && (e.code === 'KeyN' || /^n$/i.test(e.key)) && (e.preventDefault(), e.stopImmediatePropagation(), toggleOpen());
+  // 시민 창은 Shift+N: N 은 날씨 바꾸기(도움말, 메뉴 타일). 예전엔 이 처리기가 N 을 먼저 가로채 날씨 대신 시민 창이 떴다
+  const onKey = e => ready && !e.repeat && !(e.ctrlKey || e.metaKey || e.altKey) && !/INPUT|TEXTAREA|SELECT/.test(D.activeElement?.tagName) && e.shiftKey && e.code === 'KeyN' && (e.preventDefault(), e.stopImmediatePropagation(), toggleOpen());
   addEventListener('keydown', onKey, true);
 
   const el = id => drawerEl.querySelector('#ni-' + id), H = (id, s) => { const x = el(id); if (x) x.innerHTML = s; }, f = (i, v) => fmtTpl(ui.f[i], v);
