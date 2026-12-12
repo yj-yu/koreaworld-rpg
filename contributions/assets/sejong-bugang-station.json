@@ -1,0 +1,13 @@
+{
+  "id": "sejong-bugang-station",
+  "kind": "landmark",
+  "name": "Bugang Station, Sejong (세종 부강역)",
+  "files": ["models/heroes/sejong-bugang-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.365399, 36.532134],
+  "notes": "Unplaced original Blender exterior of the 1997 passenger building. The Sejong municipal archive confirms the present building and provides the 2025-01-21 entrance view (https://www2.sejong.go.kr/sejongmaeul/archive/collection/ArchiveCollectionView.do?con_id=2642). The 2014-12-11 approach provides a second view (https://commons.wikimedia.org/wiki/File:Bugang_Station.jpg). The provisional WGS84 model origin [127.365399, 36.532134], approximately 29 m mapped wall span and approximately 194 degrees true forecourt bearing are derived from OpenStreetMap way 475281239 (https://www.openstreetmap.org/way/475281239). The outline is map evidence, with no published survey dimensions identified. Vertical dimensions, finishes and detail are estimates. GLB bounds are 29.19 x 7.55 x 18.72 m including steps and roof sign, with +Y up, base Y=0 and the forecourt facing local +Z. Two Blender renders of the reimported GLB were compared with the dated front views for the raised center and low flat-roofed flanks, paired upright brick bands, and the two brick posts under the projecting salmon canopy beside the entrance stairs and ramp. Focused check passed at 1447300 bytes, 18540 triangles, one draw call and zero embedded images. Trackside openings and grade are unresolved, and the adjacent footbridge and separately mapped western structure are outside this passenger-building asset. Confirm the georeferenced base and bearing before placement. See audit/regional-landmarks/sejong-bugang-station.md."
+}

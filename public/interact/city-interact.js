@@ -1,4 +1,5 @@
 import { hypot } from '../lib/hyp.js';
+import { hoursFor, isOpenAt } from '../lib/shop-hours.js';
 // E 키 도시 상호작용 (편의점,카페,식당,ATM,약국, 벤치,공중전화,음수대,운동기구,한강 라면, 지하철 개찰구, 버스 대기 승차, 따릉이, 택시, 보행자 버튼)
 // Vite 번들 밖 모듈: 처음 걸을 때 한 번 받습니다. three.js를 쓰지 않고 장면의 기존 메시(InstancedMesh 행렬, 간판 signInfo)와 교통 데이터만 읽습니다.
 // 표,문구,가격은 data/city-interact.json (가격은 대표 예시값, 실제 가게 가격 아님). 다른 모듈은 register({ near(x, z) }) 로 후보를 더할 수 있습니다.
@@ -162,7 +163,8 @@ export async function createCityInteract(g) {
   function close() { open = false; panel.innerHTML = ''; panel.style.display = ''; closeInfo(); }
   // 게임 시각: 디버그 __game.hour, 시민 시계(npc simH, 생활 모드), 없으면 하늘 단계(todH). 교통과 시민이 쓰는 순서와 같다
   const hourNow = () => { const h = +globalThis.__game?.hour; return h >= 0 ? h % 24 : g.npc?.()?.simH ?? J.todH[g.env.tod] ?? 12; };
-  const isOpen = k => { const h = J.open[k]; if (!h) return true; const t = hourNow(); return (t >= h[0] && t < h[1]) || t + 24 < h[1]; };
+  // 요일마다 다른 업종(은행, 의원, 약국 등)은 lib/shop-hours.js가 openDay에서 고른다
+  const isOpen = k => isOpenAt(k, hourNow(), J);
   const buy = (k, icon) => (J.menu[k] || []).map(([name, n, fx]) => [name, n, () => pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() })).then(ok => {
     if (ok && fx) setTimeout(() => effect(fx, icon), 1500);
     return ok;
@@ -299,7 +301,7 @@ export async function createCityInteract(g) {
       const k = c.sk, link = naver(c.name, c.x, c.z, k);
       if (!c.inRoom && J.rooms[k] && isOpen(k)) return enter(c);
       if (k === 'info') { placeInfo(link, '🏬 ' + c.name); return show('🏬 ' + c.name, J.cat[c.cat] || '', [], link); }
-      if (!isOpen(k)) return show(c.icon + ' ' + c.name, fmt(T.closed, { a: J.open[k][0], b: J.open[k][1] % 24 }), [], link);
+      if (!isOpen(k)) { const s = hoursFor(k, J); return show(c.icon + ' ' + c.name, s === null ? fmt(T.closedDay, { a: J.open[k][0], b: J.open[k][1] % 24 }) : fmt(T.closed, { a: s[0], b: s[1] % 24 }), [], link); }
       // 식당은 가게마다 메뉴가 달라서 지어낸 메뉴 대신 '밥 먹기' 하나만 (실제 메뉴는 가게 정보 창)
       const meal0 = J.meal[k], E = window.__game?.econ, ec = E?.shopLine?.(c); // 경제 시뮬레이션: 외식 물가 지수와 가게 추정치
       const meal = meal0 && [meal0[0], Math.round(meal0[1] * (E?.px?.('FOOD') || 1) / 100) * 100];

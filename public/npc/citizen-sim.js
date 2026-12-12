@@ -170,8 +170,14 @@ function farDest(P, anchor, r) {
   return e > s && F.at[e - 1] > 0 ? P.zChunks[pick(F.at, r(), s, e)] : anchor;
 }
 
+// 학교 방학 달력 (게임만 건다, 연구 시뮬레이션은 걸지 않아 결과가 그대로): term(day, uni) -> 그날 방학이면 true.
+// 학생(STUDENT)은 대학생과 고등학생이 섞여 있어 사람마다 반은 대학 달력(추정: 재학생 수가 비슷함, 대학 약 290만, 중고 약 260만).
+let TERM = null;
+export const setTerm = fn => { TERM = typeof fn === 'function' ? fn : null; };
 export function daySchedule(P, i, day, weekend, seg) {
   const r = mulberry32(hash2(P.seeds[i], day)), h = P.home[i], w = P.work[i], ro = P.role[i];
+  // 방학인 날의 학생, 아이는 집 중심 일과 (학생 일부는 방학 특강 학원)
+  const vac = !!(TERM && !weekend && (ro === ROLE.CHILD || ro === ROLE.STUDENT) && TERM(day, ro === ROLE.STUDENT && (P.seeds[i] & 1) === 1));
   let n = 0, t = 0, at = h;
   const push = (t1, act, a, b = a) => { t1 = Math.min(24, t1); if (n < MAX_SEG && t1 > t) { const o = n * SEG; seg[o] = t; seg[o + 1] = t1; seg[o + 2] = act; seg[o + 3] = a; seg[o + 4] = b; n++; t = t1; } };
   const go = (dest, actAfter, until) => {
@@ -180,7 +186,7 @@ export function daySchedule(P, i, day, weekend, seg) {
     at = dest; push(until, actAfter, dest);
   };
   const outing = (start, dur, dest) => { push(Math.max(t, start), at === h ? ACT.HOME : ACT.WORK, at); go(dest, ACT.OUT, start + dur); };
-  const commuter = (ro === ROLE.WORKER || ro === ROLE.STUDENT || ro === ROLE.CHILD || ro === ROLE.SHOPKEEPER) && !weekend && w !== NO_CHUNK;
+  const commuter = (ro === ROLE.WORKER || ro === ROLE.STUDENT || ro === ROLE.CHILD || ro === ROLE.SHOPKEEPER) && !weekend && !vac && w !== NO_CHUNK;
   if (ro === ROLE.NIGHT && !weekend && w !== NO_CHUNK) {
     // 야간 근무: 전날 밤 출근분은 앞 구간(0~퇴근)으로, 당일 밤 출근은 뒤 구간으로
     const off = gauss(r, 6.6, 0.4), on = gauss(r, 21.4, 0.5);
@@ -223,7 +229,9 @@ export function daySchedule(P, i, day, weekend, seg) {
     push(24, ACT.HOME, h);
     return n;
   }
-  // 집 중심 일과(은퇴, 가사, 주말 전원)
+  // 방학 특강, 학원 (학생 반, 오전부터 몇 시간, 추정)
+  if (vac && ro === ROLE.STUDENT && r() < 0.5) { push(gauss(r, 9.8, 0.8), ACT.HOME, h); go(nearbyRetail(P, h, r), ACT.SCHOOL, t + 2.5 + r() * 3); go(h, ACT.HOME, t + 0.3); }
+  // 집 중심 일과(은퇴, 가사, 주말 전원, 방학인 학생)
   if (ro === ROLE.RETIREE && r() < 0.6) { outing(gauss(r, 6.6, 0.5), 0.7 + r() * 0.8, nearbyLeisure(P, h, r)); go(h, ACT.HOME, t + 0.1); } // 아침 산책
   if (r() < (weekend ? 0.55 : ro === ROLE.HOMEMAKER ? 0.75 : 0.5)) { outing(gauss(r, weekend ? 13 : 10.6, 1), 0.8 + r() * (weekend ? 3 : 1.2), weekend && w !== NO_CHUNK && r() < 0.3 ? nearbyRetail(P, w, r) : nearbyRetail(P, h, r)); go(h, ACT.HOME, t + 0.1); }
   if (ro === ROLE.HOMEMAKER && !weekend && r() < 0.4) { outing(14.3, 0.6, nearbyLeisure(P, h, r)); go(h, ACT.HOME, t + 0.1); }

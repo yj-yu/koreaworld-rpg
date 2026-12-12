@@ -211,6 +211,8 @@ export const COVER_COL = [
   [0.20, 0.25, 0.13], // 10 습지 (갈대밭, 염생습지, 늪)
   [0.24, 0.28, 0.12], // 11 농경지 (ESA WorldCover cropland, OSM farmland: 논밭 조각보, groundMottle로 초록,황토 섞음)
   [0.35, 0.30, 0.21], // 12 맨땅 (WorldCover bare: 공사장, 채석장, 하천 자갈; 바다 80m 이내는 모래로 바뀜)
+  [0.40, 0.16, 0.12], // 13 육상 트랙 붉은 우레탄 (OSM surface tartan, 위성 지면 분류)
+  [0.16, 0.16, 0.165], // 14 노천 주차장 아스팔트 (Overture parking 면, 위성 지면 분류)
 ];
 
 function valueNoise(x, z, cell, s) {

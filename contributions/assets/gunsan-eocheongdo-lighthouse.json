@@ -1,0 +1,13 @@
+{
+  "id": "gunsan-eocheongdo-lighthouse",
+  "kind": "landmark",
+  "name": "Lighthouse on Eocheongdo Island, Gunsan (군산 어청도 등대)",
+  "files": ["models/heroes/gunsan-eocheongdo-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [125.967956, 36.124992],
+  "notes": "Original Blender exterior of the lighthouse at the northwest tip of Eocheongdo. Korea Heritage Service publishes a 14.7 m height and 7.2 square meter building area (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413503780000&ctptUid=13898859682957301469). The model uses 14.7 m from base to finial as its scale datum. The 3.46 m base diameter, 3.96 m gallery diameter, 8.30 m deck height, bracket sections and spacing are photo-based estimates. The Gunsan maritime office describes the rafter-inspired gallery and replacement lantern and supplies an oblique photograph (https://gunsan.mof.go.kr/ko/page.do?menuIdx=1077). SangHo Park's August 2021 approach photograph shows the tapered shaft, projecting gallery and red dome (https://www.ibiblio.org/lighthouse/krokdo.htm). Blender reimport verified the silhouette, gallery projection and gap between adjacent rafter ends, with full and close oblique renders. The provisional WGS84 locator is from the KHS portal map link (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413503780000). Surveyed center, entrance bearing, base grade, height datum and lantern hardware remain uncertain. The asset is unplaced, metric, +Y up with Y=0 at the bottom of the tower and +Z facing the entrance. See audit/regional-landmarks/gunsan-eocheongdo-lighthouse.md."
+}

@@ -8,6 +8,8 @@
 // Generic and estimated: the hours, how many runs and the stop times are guesses (no school or traffic data); the gate is the nearest
 // road, not a mapped entrance.
 import { weekday } from './nightlife.js';
+import { breakNow } from '../lib/kr-holidays.js';
+export { weekday }; // 공휴일을 반영한 생활 요일 (src/traffic 학원 시간대도 이것을 쓴다)
 export const GATE_R = 60, BACK = 260, NEAR = 700, VAN_DWELL = [25, 45], CAR_DWELL = [10, 25];
 // runs a minute per gate at the peak of each window (estimated): vans and parents' cars
 export const VAN_RATE = 0.5, CAR_RATE = 2;
@@ -87,7 +89,7 @@ export function createSchoolRuns() {
     // school vans run only now (weekday window, a gate in reach)
     on: () => on,
     update(dt, now, px, pz, h, ctx) {
-      const w = schoolTime(h, weekday());
+      const w = breakNow() ? 0 : schoolTime(h, weekday()); // 방학에는 등하교 차가 없다 (lib/kr-holidays.js 추정 방학)
       stats.w = w;
       // gates from the yards drawn now (every 2 s; the props rebuild as the player moves)
       if ((yt -= dt) <= 0) {
