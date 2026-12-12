@@ -1209,7 +1209,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   function spawnAgent(ag, px, pz, salt, ring, tries = 4, at = null) {
     dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null; ag.pT = null; perfN.spawns++;
     _jamF = ag.jrF; ag.jrF = 0;
-    const e = at ? at[0] : ag.off ? null : ag.ic ? icStart(ag, px, pz) : pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz);
+    // [BLDG-A] V53 evening parcel rounds near Busan and Daegu homes: most box vans and 1 t trucks start on a residential street (zone 'home')
+    const hs = vanEve > 0 && (ag.kind === 'kcar_box' || ag.kind === 'truck') && hashSeed(salt, 11) < 0.7 * vanEve;
+    const e = at ? at[0] : ag.off ? null : ag.ic ? icStart(ag, px, pz) : (hs && pickSpawnEdge(px, pz, false, salt, ring, false, 'home')) || pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
     if (ag.isBus) { if (e.kr) { ag.krt = krPick(e, ag); ag.kri = krR[ag.krt]?.seq?.indexOf(e) ?? -1; } busLine(ag, e); }
@@ -1464,6 +1466,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       let sc = cur.dx1 * c.dx0 + cur.dz1 * c.dz0 + (ag.isBus ? (c.b ? 1.8 : -1.5) : ag.hw ? (c.c ? -2 : 2) : ag.fz === 'rural' ? (c.c >= 4 ? 2 : -2) : c.c <= 3 ? 0.35 : 0) + (hashSeed(c.id, ag.slot + Mfloor(simTime)) - 0.5) * 0.55;
       // [BLDG-B] intercity coach: the edge heading most towards its destination city
       if (ag.ic) { const k = c.pts.length, hx = c.pts[k - 2] - c.pts[0], hz = c.pts[k - 1] - c.pts[1], tx = ag.icX - c.pts[0], tz = ag.icZ - c.pts[1]; sc += 1.5 * (hx * tx + hz * tz) / ((Mhypot(hx, hz) || 1) * (Mhypot(tx, tz) || 1)); }
+      // [BLDG-A] V53 evening parcel rounds: a box van or 1 t truck near Busan and Daegu homes leans to the residential streets
+      if (vanEve > 0 && (ag.kind === 'kcar_box' || ag.kind === 'truck') && c.kr && c.c >= 3 && FX?.nearHome?.(c.mx, c.mz, 150)) sc += 0.8 * vanEve;
       // [BLDG-A] V51 container truck: keeps to regional c 0..2 roads and takes the edge heading most towards its trip target
       if (ag.fz === 'port') {
         sc += c.kr && c.c <= 2 ? 1 : -4;
@@ -2089,7 +2093,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // [BLDG-A] V52 tpFresh: 2 after initSpawn (start, teleport), counted down by each update; while above 0 the update takes off agents
   //   that initSpawn placed before their off state was known (a teleport into a regional night put every car on the road, 2.5 times
   //   the night density, the off ones near the player lingering for a minute)
-  let respawnBudget = 0, rushH = NaN, cyc = null, tpFresh = 0;
+  // [BLDG-A] V53 vanEve: evening home-delivery weight near Busan and Daegu homes (traffic-ext/freight.js homeAt), 0 elsewhere
+  let respawnBudget = 0, rushH = NaN, cyc = null, tpFresh = 0, vanEve = 0;
   const sirs = [], entS = new Map();
   function update(dt, playerPos, playerCarPos, npc) {
     curbBudget = 40;
@@ -2153,7 +2158,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // [BLDG-A] V52 regional night mix (traffic-ext/regional.js nightShare): taxis and trucks run in larger shares, private cars in a smaller one.
     //   dnW = share / dn divides the agent's hash in the off test below (hash / w > dn is hash > share; a taxi on a Friday or
     //   Saturday nightlife night compares with dnT, so the two taxi boosts multiply)
-    const dnW = k => (krN && RX?.nightShare && dn > 0 ? RX.nightShare(k, dn) / dn : 1);
+    const dnW = k => (krN && RX?.nightShare && dn > 0 ? RX.nightShare(k, dn) / dn : 1) * (krN && FX?.vanW ? FX.vanW(k, rushH) : 1);
+    // [BLDG-A] V53 evening parcel rounds: box vans and 1 t trucks run in vanW times their share near Busan and Daegu homes (dnW)
+    vanEve = krN && FX?.homeAt ? FX.homeAt(rushH) : 0;
     // [BLDG-B] congestion level of the hour for the junction zones (advanceAgentSpeed)
     jamL = krN && RX?.jamLevel ? RX.jamLevel(rushH) : 0;
     jamP = jamL > 0.3 && RX.jamZone(px, pz, manifest.origin) > 0;
@@ -2222,7 +2229,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
           // [BLDG-A] a rural motorbike about to leave the village roads (no c4 road goes on) is placed again on one when out of view
           if (ag.fz === 'rural' && next.c < 4 && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           // [BLDG-A] a meal-time delivery bike leaving the restaurant streets (next road not within 400 m of a food hub) starts again near one when out of view
-          if (ag.fz === 'meal' && !FX?.nearHub(next.mx, next.mz, 400) && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
+          // [BLDG-A] V53 by evening a road near a home cell is a delivery road too (traffic-ext/freight.js mealRoad)
+          if (ag.fz === 'meal' && !(FX?.mealRoad ? FX.mealRoad(next.mx, next.mz) : FX?.nearHub(next.mx, next.mz, 400)) && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           // [BLDG-A] V42 a downtown tow truck or enforcement car about to leave the downtown streets (a c0/c1 road, or 400 m from a restaurant hub) starts again downtown when out of view
           if (ag.fz === 'down' && (next.c < 2 || !FX?.nearHub(next.mx, next.mz, 400)) && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           // [BLDG-A] V51 a container truck about to leave the regional c 0..2 roads of the port corridors starts again in them when out of view

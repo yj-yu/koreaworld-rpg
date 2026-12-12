@@ -19,7 +19,12 @@
 //     chooseNextEdge steers it towards the target on c 0..2 roads. All 6 run by day (6~20 h); at night 2 of 6 (the port works
 //     around the clock, fewer trucks). Terminal, IC and hours are estimated: there is no per-truck freight data.
 // 위치,반경,경로는 추정(estimated)이며 실제 물동량 자료가 아니다.
-const DOWN_FOOD = 140;
+//   evening home deliveries (2026-12-12, V53): in Busan and Daegu residential areas (public/data/home-hubs.bin, scripts/bake-home-hubs.mjs:
+//     250 m cells of apartments and houses, households estimated) from 18 to 22 h the 'meal' delivery bikes also run on the residential
+//     streets (c2..c4 within 200 m of a home cell), in a share of HOME_SHARE x (households within 800 m / HOME_FULL, at most 1), and the
+//     general box vans and 1 t trucks (kcar_box, truck: evening parcel rounds) run in vanW times their share, 70 % of them start on a
+//     residential street (zone 'home': c3 and smaller within 150 m of a home cell) and they lean to those streets (src/traffic/index.js). Hours, shares and households are estimated (no delivery or parcel counts).
+const DOWN_FOOD = 140, HOME_FULL = 6000, HOME_SHARE = 0.8;
 export const PORT_LL = [
   // [위도, 경도, 반경 m]: 항만
   [35.075, 128.805, 5000], [35.110, 129.045, 3500], [35.115, 129.085, 3000],
@@ -49,6 +54,22 @@ export function createFreight({ assetUrl, origin: O, region }) {
   const ramp = (h, a, b) => Math.max(0, Math.min(1, (h - a + 0.5) / 0.5, (b + 0.5 - h) / 0.5));
   const mealW = h => Number.isFinite(h) ? Math.max(ramp(h, 11, 12.5), ramp(h, 17.5, 20.5)) : 0;
   let mealI = 0;
+  // [BLDG-A] V53 residential cells: 1 km grid [x, z, households / 20], loaded with the restaurant hubs
+  const HG = new Map(); let homeP = null, homeI = 0;
+  const loadHome = () => homeP ??= fetch(assetUrl('data/home-hubs.bin')).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => {
+    if (!b || b.byteLength < 8) return; const v = new DataView(b); if (v.getUint32(0, true) !== 0x454d4f48) return;
+    let n = 0; for (let i = 0, N = v.getUint32(4, true); i < N; i++, n++) { const o = 8 + i * 9, x = v.getInt32(o, true), z = v.getInt32(o + 4, true), k = Math.floor(x / 1000) + ',' + Math.floor(z / 1000); (HG.get(k) || HG.set(k, []).get(k)).push([x, z, v.getUint8(o + 8)]); }
+    stats.homeHubs = n; if (Number.isFinite(px)) stats.homeHh = homeNear(px, pz, 800); }).catch(() => {});
+  const eachHome = (x, z, r, f) => { const g = Math.ceil(r / 1000), X = Math.floor(x / 1000), Z = Math.floor(z / 1000); for (let a = -g; a <= g; a++) for (let b = -g; b <= g; b++) for (const h of HG.get((X + a) + ',' + (Z + b)) || []) if ((h[0] - x) ** 2 + (h[1] - z) ** 2 < r * r) f(h); };
+  const homeNear = (x, z, r) => { let n = 0; eachHome(x, z, r, h => { n += h[2] * 20; }); return n; };
+  const nearHome = (x, z, r) => { let y = false; eachHome(x, z, r, () => { y = true; }); return y; };
+  // evening weight 0..1: 1 from 18:30 to 21:30, rising from 18:00 and gone at 22:00
+  const eveW = h => Number.isFinite(h) ? Math.max(0, Math.min(1, (h - 18) / 0.5, (22 - h) / 0.5)) : 0;
+  const homeAt = h => eveW(h) * Math.min(1, (stats.homeHh || 0) / HOME_FULL);
+  // a meal bike may go on this road: near a restaurant hub, or by evening near a home cell
+  const mealRoad = (x, z) => nearHub(x, z, 400) || homeI > 0 && nearHome(x, z, 300);
+  // box vans and 1 t trucks: share multiplier by evening near homes (1 elsewhere)
+  const vanW = (kind, h) => (kind === 'kcar_box' || kind === 'truck') ? 1 + 1.5 * homeAt(h) : 1;
   // [BLDG-A] V51 container truck trips: terminals [x, z] and exit ICs [x, z] (public/data/port-freight.json), loaded once
   let TERM = [], ICS = [], pfP = null;
   const loadPort = () => pfP ??= fetch(assetUrl('data/port-freight.json')).then(r => (r.ok ? r.json() : null)).then(j => {
@@ -87,7 +108,7 @@ export function createFreight({ assetUrl, origin: O, region }) {
     stats,
     update(x, z) {
       if (Math.hypot(x - px, z - pz) < 500) return; px = x; pz = z;
-      loadMeal(); loadPort(); stats.mealFood = foodNear(x, z, 800);
+      loadMeal(); loadPort(); loadHome(); stats.mealFood = foodNear(x, z, 800); stats.homeHh = homeNear(x, z, 800);
       const R = region?.(O.lat - z / O.kz, O.lon + x / O.kx); rural = !!R && /군$/.test(R.sigungu || ''); stats.rural = rural; stats.sigungu = R?.sigungu || '';
       const X = Math.floor(x / T), Z = Math.floor(z / T);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) load(X + a, Z + b);
@@ -95,9 +116,9 @@ export function createFreight({ assetUrl, origin: O, region }) {
     },
     // 이 구역 차종이 지금 플레이어 근처에서 달릴 수 있는가. 항만은 24시간, 레미콘은 공사 시간(7~19시, 소음 규제에 따른 추정)에만
     // 'meal': 칸(slot)마다 고정 순번이 (시간 무게 x 주변 음식 간판 수/300)보다 작은 오토바이만
-    on(z, x, y, h = 12, slot = 0) { return z === 'port' ? inPort(x, y) && (h >= 6 && h < 20 || slot % 3 === 0) : z === 'site' ? h >= 7 && h < 19 && nearSite(x, y, 1500) : z === 'rural' ? rural && h >= 7 && h < 19 : z === 'meal' ? (slot * 0.381966 + 0.1) % 1 < (mealI = mealW(h) * Math.min(1, (stats.mealFood || 0) / 300)) : z === 'down' ? !rural && h >= 9 && h < 19 && (stats.mealFood || 0) >= DOWN_FOOD : true; },
+    on(z, x, y, h = 12, slot = 0) { return z === 'port' ? inPort(x, y) && (h >= 6 && h < 20 || slot % 3 === 0) : z === 'site' ? h >= 7 && h < 19 && nearSite(x, y, 1500) : z === 'rural' ? rural && h >= 7 && h < 19 : z === 'meal' ? (slot * 0.381966 + 0.1) % 1 < Math.max(mealI = mealW(h) * Math.min(1, (stats.mealFood || 0) / 300), (homeI = homeAt(h)) * HOME_SHARE) : z === 'down' ? !rural && h >= 9 && h < 19 && (stats.mealFood || 0) >= DOWN_FOOD : true; },
     // 이 간선에서 나타날 수 있는가
-    edgeOk(z, e) { return !!e.kr && (z === 'port' ? e.c <= 2 && inPort(e.mx, e.mz, 1000) : z === 'site' ? e.c >= 2 && e.c <= 4 && nearSite(e.mx, e.mz, 800) : z === 'rural' ? e.c >= 4 && rural : z === 'meal' ? e.c >= 2 && e.c <= 4 && nearHub(e.mx, e.mz, 250) : z === 'down' ? e.c >= 2 && e.c <= 4 && nearHub(e.mx, e.mz, 300) : true); },
-    inPort, nearSite, nearHub, foodNear, mealW, portTrip, get mealI() { return mealI; }, get sites() { return sites; }, get rural() { return rural; },
+    edgeOk(z, e) { return !!e.kr && (z === 'port' ? e.c <= 2 && inPort(e.mx, e.mz, 1000) : z === 'site' ? e.c >= 2 && e.c <= 4 && nearSite(e.mx, e.mz, 800) : z === 'rural' ? e.c >= 4 && rural : z === 'meal' ? e.c >= 2 && e.c <= 4 && (nearHub(e.mx, e.mz, 250) || homeI > 0 && nearHome(e.mx, e.mz, 200)) : z === 'home' ? e.c >= 3 && nearHome(e.mx, e.mz, 150) : z === 'down' ? e.c >= 2 && e.c <= 4 && nearHub(e.mx, e.mz, 300) : true); },
+    inPort, nearSite, nearHub, foodNear, mealW, portTrip, mealRoad, nearHome, homeNear, eveW, vanW, get homeI() { return homeI; }, homeAt, get mealI() { return mealI; }, get sites() { return sites; }, get rural() { return rural; },
   };
 }
