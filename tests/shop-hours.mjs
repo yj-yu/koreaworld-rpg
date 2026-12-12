@@ -18,6 +18,13 @@ assert.ok(isOpenAt('nothing-listed', 3, J, SUN));
 globalThis.__game = { weekday: 0 }; assert.equal(dayType(WED), 'rest'); delete globalThis.__game;
 for (const day of Object.values(J.openDay)) for (const k in day) assert.ok(k in J.open, k + ' 평일 시간이 있는 업종');
 assert.ok(J.t.closedDay);
+// 설날, 추석 당일: 동네 식당, 미용실은 쉬고, 편의점(시간 없음)과 PC방은 그대로, 연휴 앞뒤 날은 보통 휴일
+const { lunarDay } = await import('../public/lib/shop-hours.js');
+const SEOL = at('2027-02-07'), SEOL_EVE = at('2027-02-06'), CHU_GAE = at('2028-10-03');
+assert.ok(lunarDay(SEOL) && !lunarDay(SEOL_EVE) && lunarDay(CHU_GAE) && !lunarDay(XMAS));
+assert.ok(!isOpenAt('food', 13, J, SEOL) && !isOpenAt('hair', 13, J, SEOL) && isOpenAt('pc', 13, J, SEOL) && isOpenAt('conv', 13, J, SEOL));
+assert.ok(isOpenAt('food', 13, J, SEOL_EVE) && isOpenAt('hair', 13, J, SEOL_EVE) && !isOpenAt('chicken', 13, J, SEOL) && isOpenAt('chicken', 19, J, SEOL));
+globalThis.__game = { weekday: 0 }; assert.equal(lunarDay(SEOL), false, 'checks with a set weekday: no lunar holiday'); delete globalThis.__game;
 const src = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 assert.match(src('public/interact/city-interact.js'), /isOpenAt\(k, hourNow\(\), J\)/);
 assert.match(src('public/npc/will.js'), /isOpenAt\(k, h, ci\)/);
