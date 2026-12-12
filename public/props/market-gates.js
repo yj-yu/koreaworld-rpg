@@ -7,6 +7,8 @@
 //   보 밑 높이 b: 양옆(hw + 0.5 ~ + 6 m)에 건물이 둘 다 있으면 아케이드 높이(public/props/market-arcades.js와 같은 규칙: min(옥상 최저 − 0.6, 지반 + 7.5))와 지붕 솟음 위 + 0.4,
 //     아케이드가 안 생기는 곳(그 높이 < 지반 + 4.2, 한쪽 건물 없음)은 지반 + 5.0. 지반 + 9.5까지
 //   간판 보 (W + 0.55) × 1.6 × 0.45(짙은 파랑), 이름 판 앞뒤(흰 글자, 폭 min(W − 0.2, 6.4), 4.2 : 1), 지붕 판 (W + 1.3) × 0.16 × 0.75, 아치 띠 6토막(솟음 min(1.6, 0.14 W)), 기둥,지붕,아치 짙은 붉은색
+// 이름 판은 보 앞뒤 면에서 1.2 cm 앞: 멀리서 보 면과 깊이가 겹쳐 글 획이 빠지던 것(gpu-a shots-1213-b 3, 서문시장 둘째 문 뒷면 '서무 :')을
+//   이름 판 재질 polygonOffset(−2, −8)으로 판을 깊이상 앞으로(재질 속성만, 새 재질 아님)
 // 메시 2개(DC +2): 0 단위 상자(Lambert + instanceColor), 1 이름 판(아틀라스 4칸 + morph). 충돌체 없음. 지방 청크(manifest에 없는 청크)만
 // 밤: 이름 판 재질 발광 = 따뜻한 흰빛 × 0.85 × 길 가로등 웅덩이(streetlight-pools) uGlow(public/props/civic-sites.js와 같음), 새 재질 없음
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
@@ -83,7 +85,7 @@ export function make(L) {
   const create = o => {
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QR = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), FZ = new THREE.Vector3(0, 0, 1), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
     const mo = { morphTargetInfluences: Array(NW).fill(0) };
-    const txt = new THREE.InstancedMesh(buildTextGeometry(), new THREE.MeshLambertMaterial({ map: atlas(), alphaTest: 0.5 }), MAX[1]);
+    const txt = new THREE.InstancedMesh(buildTextGeometry(), new THREE.MeshLambertMaterial({ map: atlas(), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }), MAX[1]);
     txt.setColorAt(0, C.set(1, 1, 1)); txt.setMorphAt(0, mo); txt.morphTexture.needsUpdate = true; txt.count = 0;
     txt.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.scene.add(txt); warm(txt);
     let all = null;
