@@ -1,0 +1,44 @@
+name: Contribution ledger
+# Once a day, append every new commit on main to credits/ledger.jsonl and re-render CONTRIBUTORS.md.
+# Only this workflow writes ledger lines; CI rejects hand edits (scripts/credits.mjs check).
+on:
+  schedule:
+    - cron: '0 15 * * *' # 00:00 KST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: credits
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify the whole ledger against git before adding to it
+        run: node scripts/credits.mjs check --full --base HEAD --ref HEAD
+      - name: Append new commits and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4; do
+            node scripts/credits.mjs update --ref HEAD
+            node scripts/credits.mjs check --full --base HEAD --ref HEAD
+            git add credits/ledger.jsonl CONTRIBUTORS.md
+            git diff --cached --quiet && exit 0
+            git commit -q -m "credits: 기여 원장 갱신 (자동)"
+            git push origin HEAD:main && exit 0
+            sleep $((i * 5))
+            git fetch origin main
+            git reset -q --hard origin/main
+          done
+          exit 1

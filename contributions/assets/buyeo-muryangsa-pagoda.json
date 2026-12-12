@@ -1,0 +1,13 @@
+{
+  "id": "buyeo-muryangsa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda of Muryangsa Temple, Buyeo (부여 무량사 오층석탑)",
+  "files": ["models/heroes/buyeo-muryangsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.693329932675, 36.316951630584],
+  "notes": "Original Blender geometry at meter scale with a centered Y=0 base, +Y up and local +Z toward the modeled front approach. The 2007 conservation survey reports a 7.50 m height and 5.20 m foundation width (https://www.e-jcs.org/upload/pdf/0020_00_0043.pdf#page=2). The model applies the width to both sides of the square ground course. Individual roof, body and crown dimensions are visual estimates. The KHS pagoda-specific locator is provisional WGS84 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123401850000). The asset remains unplaced pending confirmation of base center, contact grade and true bearing. Compared the tall first body, five thinning spans, corner lifts and surviving crown with the 2015 KHS front photograph (https://www.heritage.go.kr/unisearch/images/treasure/2021051711172205.jpg) and the Korea Copyright Commission oblique listed by Wikimedia Commons (https://commons.wikimedia.org/wiki/File:부여_무량사_오층석탑.jpg). Blender reimport renders and 19 section rays verified the eaves and three bearing courses under roofs one through four, with two under the fifth. The fine stone joints, drip grooves, erosion and current capstone settlement are unresolved or simplified. Focused validation passed at 924820 bytes, 17812 triangles, one draw call and zero textures or warnings. See audit/regional-landmarks/buyeo-muryangsa-pagoda.md."
+}

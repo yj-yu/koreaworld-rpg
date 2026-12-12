@@ -57,6 +57,16 @@ The exception covers the player's powers, not the world they act on. The citizen
 5. UI changes always think of convenience: every tap gets visible feedback, hiding something never loses information the player needs, fewer steps, and `npm run ui:overlap` shows 0 overlaps.
 6. Tidying the UI means gathering things into one small place that opens when needed, not deleting them. Before removing a feature or a piece of information, find a compact spot for it (a badge, one line in a card, a tap to expand).
 
+## 7. Credit and contributions
+
+Who contributed how much is recorded in [CONTRIBUTORS.md](CONTRIBUTORS.md), with each person's points, share in percent, what they did and a word of thanks.
+
+- Only take changes that move the project forward. Work counts when it is merged into `main` after passing the tests, performance budget and, for visuals, a before and after comparison. A change that makes realism, speed or clarity worse is not accepted, and a reverted commit earns nothing.
+- Never write a number by hand. Points come only from git through `scripts/credits.mjs`; the daily `Contribution ledger` workflow appends to `credits/ledger.jsonl`. Do not edit, reorder or delete ledger lines, move an email hash to another person in `credits/people.json`, or change `credits/rules.json` without raising its version and adding a changelog note. CI (`npm run credits:check`) fails on any of these, and trying to get around it is cheating.
+- An agent never ranks itself: AI and machine commits are credited to the person who asked. When you work for someone other than the maintainer, add `Requested-by: <github-login>` to the commit message, and `Co-authored-by:` for people who wrote it with you.
+- When you merge someone's work, thank them: add a dated note in both English and Korean to their entry in `credits/people.json` saying what they did, then `node scripts/credits.mjs render`. Notes and praise never change points.
+- Before any history rewrite or squash of `main`, run the ledger workflow (or `npm run credits:update`) first so no one's work is lost.
+
 ---
 
 # KO-OP에서 일하는 모든 에이전트에게
@@ -115,3 +125,13 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 4. 속도를 위해 화질이나 콘텐츠 품질을 낮추지 않고, 새 기능 때문에 속도를 낮추지도 않습니다. 둘 다 지킬 수 없으면 그렇다고 말하고 방법을 제안합니다.
 5. UI를 고칠 때는 항상 편의를 생각합니다. 누르면 눈에 보이는 반응이 있고, 숨겨도 필요한 정보는 잃지 않고, 단계는 줄이고, `npm run ui:overlap` 겹침 0건을 확인합니다.
 6. UI 정리는 없애기보다 한곳에 작게 모으고 필요할 때 펼치는 방식으로 합니다. 기능이나 정보를 빼기 전에 작은 자리(배지, 카드 한 줄, 눌러서 펼치기)를 먼저 찾습니다.
+
+## 7. 기여 기록
+
+누가 얼마나 기여했는지는 [CONTRIBUTORS.md](CONTRIBUTORS.md)에 사람마다 점수, 비율(퍼센트), 한 일, 감사 인사와 함께 기록합니다.
+
+- 프로젝트를 앞으로 나아가게 하는 변경만 받습니다. 시험, 성능 예산, 그리고 화면이 바뀌면 전후 비교를 통과해 `main`에 들어간 작업만 기여로 셉니다. 사실감, 속도, 알기 쉬움을 떨어뜨리는 변경은 받지 않고, 되돌린 커밋은 0점입니다.
+- 숫자를 손으로 쓰지 않습니다. 점수는 `scripts/credits.mjs`가 git에서만 계산하고, 매일 도는 `Contribution ledger` 워크플로가 `credits/ledger.jsonl`에 덧붙입니다. 원장 줄을 고치거나 순서를 바꾸거나 지우는 일, `credits/people.json`에서 이메일 해시를 다른 사람으로 옮기는 일, 버전을 올리고 변경 기록을 남기지 않고 `credits/rules.json`을 바꾸는 일은 CI(`npm run credits:check`)가 막고, 이를 피해 가려는 시도는 치팅입니다.
+- 에이전트는 자기 자신을 순위에 올리지 않습니다. AI와 기기가 한 커밋은 맡긴 사람의 몫입니다. 메인테이너가 아닌 사람을 위해 일하면 커밋 메시지에 `Requested-by: <github-login>`을, 함께 쓴 사람은 `Co-authored-by:`를 넣습니다.
+- 누군가의 작업을 머지하면 고마움을 남깁니다. `credits/people.json`의 그 사람 항목에 날짜와 한 일을 영어와 한국어로 적은 note를 더하고 `node scripts/credits.mjs render`를 돌립니다. 감사 글은 점수를 바꾸지 않습니다.
+- `main` 기록을 다시 쓰거나 합치기 전에는 원장 워크플로(또는 `npm run credits:update`)를 먼저 돌려 누구의 작업도 사라지지 않게 합니다.

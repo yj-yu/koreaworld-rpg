@@ -380,6 +380,8 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   let wxApplied = null, wxPrev = null;
   function wxSync() {
     const W = G.weather; if (!W?.setWeather) return;
+    // 실황(그 자리 실제 날씨)을 받았으면 하늘은 실황을 따른다: 놀이용 특보로 비, 눈을 덮지 않고, 덮어 둔 것은 되돌린다
+    if (W.liveData?.live) { if (wxApplied) { wxApplied = null; W.setWeather(wxPrev || 'clear', true); } return; }
     const e = act.find(e => e.reg && /rain|typhoon|snow/.test(e.wk) && e.sd === mySido() && hypot(e.x - P.x, e.z - P.z) < e.r);
     if (e && wxApplied !== e.id) { if (!wxApplied) wxPrev = W.mode; wxApplied = e.id; W.setWeather(e.wk === 'snow' ? 'snow' : 'rain', true); }
     else if (!e && wxApplied) { wxApplied = null; W.setWeather(wxPrev || 'clear', true); }

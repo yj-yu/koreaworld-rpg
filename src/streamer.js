@@ -288,10 +288,24 @@ function hanSegs() {
 function dryHanBank(d) {
   const { n, cell, heights: H, cover: CV, x0, z0 } = d, ext = (n - 1) * cell; if (!HAN_RIVER_SPINE.length) return d;
   const near = hanSegs().filter(([ax, az, bx, bz, r]) => Mx(ax, bx) + r >= x0 && Mn(ax, bx) - r <= x0 + ext && Mx(az, bz) + r >= z0 && Mn(az, bz) - r <= z0 + ext);
-  if (near.length) for (let q = 0; q < n * n; q++) if (CV[q] == 3 && H[q] >= 5.8) {
+  if (!near.length) return d;
+  const Z = new Uint8Array(n * n), W = new Uint8Array(n * n), wf = d.wf = new Float32Array(n * n);
+  for (let q = 0; q < n * n; q++) {
     const x = x0 + (q % n) * cell, z = z0 + Mf(q / n) * cell;
-    if (near.some(([ax, az, bx, bz, r]) => segProj(x, z, ax, az, bx, bz)[3] < (r - 150) ** 2)) continue; // 강물 띠(스파인 폭) 안은 물로 두고 streamWaterMask가 수면 아래로 누른다
-    for (const [ax, az, bx, bz, r] of near) if (segProj(x, z, ax, az, bx, bz)[3] < r * r) { CV[q] = [1, -1, n, -n].some(o => CV[q + o] == 3 && H[q + o] < 5.8) ? 6 : 2; break; }
+    let e = 1e9; for (const [ax, az, bx, bz, r] of near) e = Mn(e, Math.sqrt(segProj(x, z, ax, az, bx, bz)[3]) - r + 150); // 강물 띠 가장자리에서 거리(m)
+    if (e > 150) continue; Z[q] = 1;
+    if (e >= 0 && CV[q] == 3 && H[q] >= 5.8) CV[q] = 2; // 강물 띠(스파인 폭) 안은 물로 두고 streamWaterMask가 수면 아래로 누른다
+    W[q] = CV[q] == 3 && H[q] < 5.8;
+  }
+  // 물가가 10 m 칸 계단이 되지 않게: 반경 40 m 물 비율 f로 물과 땅을 다시 나누고, 높이를 f=.5 선에서 수면(3.55 m)을 지나게 둬서 물 경계가 칸 사이를 매끄럽게 지난다
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const q = j * n + i; if (!Z[q]) continue; let s = 0, c = 0;
+    for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) if (a * a + b * b <= 16 && i + a >= 0 && i + a < n && j + b >= 0 && j + b < n) { s += W[q + b * n + a]; c++; }
+    const f = s / c, k = CV[q], nat = k == 2 || k == 6 || k == 8;
+    if (!f) { if (k == 6) CV[q] = 2; continue; } wf[q] = f;
+    if (f >= .5) { if (W[q] || nat) CV[q] = 3, H[q] = Mn(H[q], 3.55 - (f - .5) * 8); }
+    else if (W[q]) CV[q] = 2, H[q] = 3.55 + (.5 - f) * 16;
+    else if (nat) H[q] = Mn(H[q], 3.55 + (.5 - f) * 16), k == 6 && (CV[q] = 2);
   }
   return d;
 }
@@ -312,6 +326,7 @@ function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ, H) {
   return cnt ? m : null;
 }
 const streamBankCv = (CV, q, n) => { for (const o of [-1, 1, -n, n, -n - 1, -n + 1, n - 1, n + 1]) { const c = CV[q + o]; if (c !== undefined && c != 3) return c; } return 0; };
+// 물가 쪽 꼭짓점(물 아닌 칸)은 그 땅보다 15 cm 아래까지만: 예전엔 물 높이 평균으로 평평히 뻗어 물보다 낮은 둑길,횡단보도를 10 m 띠로 덮었다 (대림역 도림천, 2026-12-12)
 function buildStreamWater(H, CV, sw, n, halo, stp, cell, bX, bZ) {
   const pos = [], idx = [], vm = new Map(), wy = q => whOf(CV, H, q) + STREAM_DY;
   for (let j = 0; j < stp; j++) for (let i = 0; i < stp; i++) {
@@ -322,7 +337,7 @@ function buildStreamWater(H, CV, sw, n, halo, stp, cell, bX, bZ) {
     const yl = s / c, vi = qs.map((q, e) => {
       const key = sw[q] ? q : -(q * 4 + e) - 1;
       let v = vm.get(key);
-      if (v === undefined) { v = pos.length / 3; vm.set(key, v); pos.push(bX + (i + (e & 1)) * cell, sw[q] ? wy(q) : yl, bZ + (j + (e >> 1)) * cell); }
+      if (v === undefined) { v = pos.length / 3; vm.set(key, v); pos.push(bX + (i + (e & 1)) * cell, sw[q] ? wy(q) : Mn(yl, whOf(CV, H, q) - .15), bZ + (j + (e >> 1)) * cell); }
       return v;
     });
     idx.push(vi[0], vi[2], vi[1], vi[1], vi[2], vi[3]);
@@ -340,7 +355,7 @@ function mergeWaterPk(a, b) {
 }
 
 async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null) {
-  const { tx, tz, cell, n, halo, heights: H, cover: CV } = isSeoul ? dryHanBank(decodeTerrainTile(buf, 1)) : decodeTerrainTile(buf, 1);
+  const { tx, tz, cell, n, halo, heights: H, cover: CV, wf } = isSeoul ? dryHanBank(decodeTerrainTile(buf, 1)) : decodeTerrainTile(buf, 1);
   const stp = Mr(TERRAIN_TILE_SIZE / cell), bX = tx * TERRAIN_TILE_SIZE, bZ = tz * TERRAIN_TILE_SIZE, v3 = (stp + 1) ** 2 * 3;
   const lyg = isSeoul ? new Float32Array(n * n).fill(-1e9) : null;
   const lk = isSeoul ? extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY, lyg) : null;
@@ -359,6 +374,8 @@ async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null) {
       norm[k] = -dx * inv; norm[k + 1] = inv; norm[k + 2] = -dz * inv;
       tCol(col, k, CV[q], Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc);
       if (sw?.[q] == 1) { tCol(col, k, streamBankCv(CV, q, n), Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc); for (let m = 0; m < 3; m++) col[k + m] *= .58; }
+      const t = wf?.[q] > 0 ? Mx(0, Mn(1, .85 + (wf[q] - .5) * 4)) : 1; // 한강 물가: 물 비율로 물색을 섞어 셰이더 물 경계가 칸 계단 대신 매끄러운 선을 따른다
+      if (t < 1) { if (CV[q] == 3) tCol(col, k, 2, Mh(dx, dz), y, x, z, Mr(x / cell), gj, .92, .16, gc); for (let m = 0; m < 3; m++) col[k + m] += (COVER_COL[3][m] - col[k + m]) * t; }
     }
     if (!imm && !((j + 1) % 25)) await new Promise(r => setTimeout(r, 0));
   }
@@ -844,11 +861,11 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const O = SEOUL_ORIGIN, toX = lo => (lo - O.lon) * O.kx, toZ = la => (O.lat - la) * O.kz;
   const lmEx = SEOUL_HERO_LANDMARKS.map(l => heroLandmarkExclusion(l, toX, toZ));
   const zPolys = (manifest.zones || []).map(z => z.poly).filter(p => p?.length >= 6);
-  initDataP.then(({ bldgColors, treeClear, tables, community, commSigns, structs }) => {
+  initDataP.then(({ bldgColors, treeClear, tables, community, commSigns, structs, bldgEra }) => {
     communityData = community; if (commSigns) commSignsMap = commSigns;
     treeClearC = (treeClear || []).map(([x, z, r2]) => [x, z, Msq(r2)]); bvCmt = -1;
     const haloRoads = haloRoadSegs(manifest.mapRoads);
-    workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables, haloRoads, structs, sm: structs && new URL('structs/road-structs.js', document.baseURI).href }));
+    workers.forEach(sl => sl.w.postMessage({ type: 'init', grid: manifest.grid, overview: overviewBuf ? OV : null, hanBridges: hanB, roofPalette: ROOF_PALETTE, bldgColors, treeClear, tables, haloRoads, structs, bldgEra, sm: structs && new URL('structs/road-structs.js', document.baseURI).href }));
   });
   const workersReady = Promise.all(readyPromises);
 
