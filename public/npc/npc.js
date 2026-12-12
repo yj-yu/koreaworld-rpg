@@ -766,7 +766,16 @@ export function createNpcManager(
       for (const a of [...active]) {
         const n = a.npc, r = !a.ab && ride?.ag !== a && trk?.n !== n && n.plan && planAt(n, h), hm = r?.[3] === 'home' && n.anchors.home;
         // 목적: 지금 일과의 장소(일터, 여가, 장보기 등)가 1.5 km 안이면 갈림길마다 그쪽 길을 고른다 (한 번만 정함, 매 프레임 비용 없음)
-        if (!hm) { const an = r?.[3] && n.anchors[r[3]]; if (an && !a._g && !a.isCrowd) { const x = toX(an.lon), z = toZ(an.lat); if (d2(x, z, a.x, a.z) < 1500) aim(a, [x, z]); } continue; }
+        // 일과가 바뀌면 목적지도 바꾼다. 실내 일과(일, 점심, 카페, 장보기)와 정류장(출근길: 버스를 탄다)은 45m 안에 닿으면 들어가서 그 행 동안 나오지 않는다.
+        //   바깥 일과(공원, 운동, 산책, 수다)는 닿으면 그 둘레를 걷는다 (목적지를 내려놓는다)
+        if (!hm) {
+          const an = r?.[3] && n.anchors[r[3]]; if (!an || a.isCrowd) continue;
+          const x = toX(an.lon), z = toZ(an.lat), d = d2(x, z, a.x, a.z), gk = r[0] + r[2];
+          if (a._gk !== gk) { a._gk = gk; a._g = null; a._at = 0; }
+          if (!a._g && !a._at && d < 1500) aim(a, [x, z]);
+          if (d < 45 && !a._at) { if (/work|lunch|cafe|errand|commute/.test(r[2])) { homeIn.set(n.uuid, r[0]); for (const k of active.filter(k => k === a || k.npc.guardianUuid === n.uuid)) { active.splice(active.indexOf(k), 1); liveAct.delete(k.npc.uuid); } } else { a._at = 1; a._g = null; } }
+          continue;
+        }
         const x = toX(hm.lon), z = toZ(hm.lat), d = d2(x, z, a.x, a.z); if (d > 220) continue;
         if (!a._g) aim(a, [x, z]);
         if (d < 45) { homeIn.set(n.uuid, r[0]); for (const k of active.filter(k => k === a || k.npc.guardianUuid === n.uuid)) { active.splice(active.indexOf(k), 1); liveAct.delete(k.npc.uuid); } }

@@ -1,16 +1,19 @@
 // 시민으로 살아보기 보조 (번들 밖 모듈, 살아보기를 시작할 때 src/npc/index.js가 불러옴)
-//   자동 생활: 켜면 빙의한 시민이 하루 계획(routines.json)대로 스스로 움직인다.
-//     가까운 곳(ap.walkR m 안)은 걸어서(가상 W 키, 카메라 방향을 목적지로), 막히면 그 자리로 이동.
-//     먼 곳은 버스(1.5km 미만) 또는 지하철을 탄 것으로 치고 도착지로 옮긴 뒤 이동 시간만큼 시계를 앞당긴다.
-//     도착한 뒤에는 근처를 돌아다니다 쉬기를 되풀이한다. 사용자가 직접 방향키를 누르거나 폰 조이스틱을 잡으면 꺼진다.
+//   자동 생활: 켜면 빙의한 시민이 스스로 할 일을 고르고(public/npc/will.js: 하루 계획, 욕구, 성격, 지갑, 영업시간)
+//     길을 찾아 걷는다(public/nav/nav.js: 건물을 돌아 보도로). 도착하면 그 일을 한다: 가게에서 사 먹고, 사람과 이야기하고,
+//     공원을 걷고, 일터와 집에서는 그 둘레에 머문다. 일을 마치면 다시 고른다 (가만히 서 있지 않는다).
+//     먼 곳(ap.walkR m 넘게)은 가까운 지하철역 출구까지 걸어가 타고, 도착역 출구에서 다시 걷는다. 역이 멀면 버스를 탄 것으로 친다.
+//     이동 시간만큼 시계를 앞당긴다. 사용자가 직접 방향키를 누르거나 폰 조이스틱을 잡으면 꺼진다.
 //   생각 말풍선: 지금 활동, 다음 일정, 날씨, 가족, 친구 관계로 시민의 속마음을 30초마다 3초 동안 보여 준다.
 // 문구와 수치: public/data/npc/life.json
-const { atan2, hypot, PI, round, max } = Math;
+const { atan2, hypot, PI, round, max, min, sin, cos, random } = Math;
 const D = document, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+// 영어 화면: 틀 글을 먼저 사전으로 바꾼 뒤 채운다 (채운 글은 사전 키와 맞지 않는다. 앞의 💭가 자리 값에 섞이던 문제)
+const L = s => globalThis.__i18n?.tr?.(s) ?? s;
 const clk = h => `${~~h}:${String(round((h % 1) * 60) % 60).padStart(2, '0')}`;
 
-export async function create({ g, ui, toast, find }) {
+export async function create({ g, ui, toast, find, active }) {
   const J = await fetch('data/npc/life.json').then(r => r.json()), A = J.ap, st = g.st, keys = g.keys;
   const box = D.createElement('div');
   box.id = 'npc-life';
@@ -23,11 +26,20 @@ export async function create({ g, ui, toast, find }) {
   th.style.cssText = 'max-width:min(420px,86vw);padding:8px 14px;border-radius:18px;color:#1f2937;background:#fffffff0;box-shadow:0 4px 14px #0003;opacity:0;transition:opacity .4s';
   D.body.append(box, btn);
   const bs = D.createElement('style'); bs.textContent = 'body.mb-touch #npc-life-btn{left:8px!important;bottom:calc(env(safe-area-inset-bottom,0px) + 244px)!important}body.mb-touch.mb-land #npc-life-btn{bottom:calc(env(safe-area-inset-bottom,0px) + 194px)!important}body.photo-mode #npc-life-btn{display:none}'; D.head.append(bs);
-  let on = false, ours = false, last = null, stuck = 0, lp = null, wp = null, rest = 0, hT = 0, tT = 0, tk = '', moved = '', pick = 0;
+  let on = false, last = null, hT = 0, tT = 0, tk = '', pick = 0;
+  const U = p => new URL(p, D.baseURI).href;
+  const NAV = await import(U('nav/nav.js')), W = NAV.walker(g);
+  let WL = null, wlP = null, task = null, decT = 0, failN = 0, wonC = null, wonT = 0, stn = null;
   const go = v => {
     on = v; btn.textContent = A.btn[+on];
-    if (!on && ours) { keys.delete('KeyW'); ours = false; }
+    if (!on) { W.stop(); task = null; }
   };
+  // 의지(will.js)는 처음 켤 때 한 번 준비한다: 가게 분류, 성격
+  const ensureWill = n => wlP ||= Promise.all([
+    import(U('npc/will.js')),
+    fetch(U('data/city-interact.json')).then(r => r.json()).catch(() => null),
+    import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).then(P => P.state(n)?.p?.b5).catch(() => null),
+  ]).then(([m, cj, b5]) => m.createWill({ g, n, active, b5: b5 || void 0, ci: cj && { menu: cj.menu || {}, meal: cj.meal || {}, open: cj.open || {}, re: cj.shop.map(([k, re, icon]) => [k, re && new RegExp(re, 'i'), icon]) } })).then(w => (WL = w));
   btn.onclick = () => { go(!on); toast?.(on ? fill(A.on, { 0: last?.n.displayName || '' }) : A.off); };
   // 사용자가 직접 움직이면 자동 생활을 끈다 (가상 W와 구분: isTrusted 키 입력만)
   const kd = e => { if (on && e.isTrusted && MV.includes(e.code)) { go(false); toast?.(A.off); } };
@@ -40,6 +52,7 @@ export async function create({ g, ui, toast, find }) {
     const { n, b, an, h, d, done, rain } = c, nx = n.plan.find(r => r[0] >= b[1]) || n.plan[0], rel = n.rel?.find(r => r[1] !== 'n');
     const v = { h: n.anchors.home.label, p: an.label, o: n.occupation, g: n.districtShort, t: clk(h), a: ui.ak[nx[2]] || nx[2], nt: clk(nx[0]), r: max(1, round(b[1] - h)), f: rel && find(rel[0])?.displayName || '이웃' };
     const C = J.c, pool = [];
+    if (task?.say) return task.say;
     if (!done && d > 300 && h - b[0] > (b[1] - b[0]) * .4) pool.push(C.late, C.late);
     if (rain) pool.push(...C.rain);
     if (h >= 22 || h < 5) pool.push(...C.night);
@@ -48,41 +61,113 @@ export async function create({ g, ui, toast, find }) {
     return fill(pool[pick++ % pool.length], v);
   };
 
+  const say = t => { th.textContent = '💭 ' + t; th.style.opacity = 1; hT = 4; tT = 30; };
+  const W2 = J.will, O0 = () => g.manifest?.origin, xz = a => { const O = O0(); return a && O ? { x: (+a.lon - O.lon) * O.kx, z: -(+a.lat - O.lat) * O.kz } : null; };
+  const wallet = () => { if ((wonT -= 1) <= 0) { wonT = 20; g.ensureQuests?.().then(q => { wonC = q?.state?.won ?? null; }, () => {}); } return wonC; };
+  const pay = w => g.ensureQuests?.().then(q => q?.addWon?.(-w), () => {});
+  const fire = (fx, d = {}) => fx && dispatchEvent(new CustomEvent('koop:act', { detail: { fx, ...d } }));
+  // 걷기 산책 점: 지금 자리에서 r1..r2 m, 앞쪽으로 치우치게 (같은 곳을 맴돌지 않게)
+  const strollPt = (cx, cz, r1, r2) => { const a = (task?.ya ?? random() * PI * 2) + (random() - .5) * 2.2, r = r1 + random() * (r2 - r1); if (task) task.ya = a; return { x: cx + sin(a) * r, z: cz + cos(a) * r }; };
+  // 지하철: 가까운 역 출구 (subway-stations.json exits)
+  const exits = async () => stn ||= fetch(U('data/subway-stations.json')).then(r => r.json()).then(j => j.stations.flatMap(s => (s.exits?.length ? s.exits : [[s.lat, s.lon]]).map(e => ({ ...xz({ lat: e[0], lon: e[1] }), s: s.name })))).catch(() => []);
+  const nearExit = (L, x, z, R) => { let b = null, bd = R; for (const e of L) { const d = hypot(e.x - x, e.z - z); if (d < bd) { bd = d; b = e; } } return b; };
+
+  // 하나의 할 일 시작: 길 찾아 걷기 -> 도착하면 doIt
+  async function start(q, c) {
+    const p = st.pos, me = task = { q, ph: 'go', t: 0, say: null };
+    const label = q.do?.shop?.name || q.do?.talk?.npc?.displayName || c.an.label;
+    me.say = fill(L(W2.why[q.why] || W2.why.plan), { s: label, a: L(ui.ak[c.b[2]] || c.b[2]), p: c.an.label, v: round(g.life?.state?.n?.[q.k] ?? 0) });
+    say(me.say);
+    if (!q.t) return strollStart(me, q.do?.far ? 60 : 30, q.do?.far ? 160 : 80);
+    const d = hypot(q.t.x - p.x, q.t.z - p.z);
+    if (d > A.walkR) return ride(me, q, c, d);
+    walkTo(me, q.t.x, q.t.z, q.t.r, () => doIt(me, c));
+  }
+  function walkTo(me, x, z, r, then) {
+    me.ph = 'go';
+    W.go(x, z, { r }).then(res => {
+      if (task !== me) return;
+      if (res === 'arrived' || res === 'failed' && hypot(x - st.pos.x, z - st.pos.z) < 30) { failN = 0; return then(); }
+      if (res === 'failed') { // 정말 길이 없다(공사, 막힌 골목): 가까운 길로 옮겨 다시 고른다
+        if (++failN > 2) { failN = 0; const q = g.streamer?.nearestRoad?.(x, z, 40); void g.teleport?.(q?.x ?? x, q?.z ?? z); }
+        task = null;
+      }
+    });
+  }
+  async function ride(me, q, c, d) {
+    me.ph = 'ride';
+    const EX = await exits(), p = st.pos, a = nearExit(EX, p.x, p.z, 700), b = nearExit(EX, q.t.x, q.t.z, 900);
+    if (task !== me) return;
+    const arrive = (x, z, sub) => {
+      const mins = round(A.wait + d / 1000 * (sub ? A.subM : A.busM) * 60 / 25);
+      c.adv(mins); toast?.(fill(sub ? A.sub : A.bus, { 0: q.do?.shop?.name || c.an.label, 1: mins }));
+      void Promise.resolve(g.teleport?.(x, z)).then(() => { if (task === me) setTimeout(() => task === me && walkTo(me, q.t.x, q.t.z, q.t.r, () => doIt(me, c)), 600); });
+    };
+    if (d >= 1500 && a && b && a.s !== b.s) { // 역까지 걸어가서 탄다
+      me.say = fill(L(W2.toStn), { s: a.s }); say(me.say);
+      walkTo(me, a.x, a.z, 6, () => arrive(b.x, b.z, 1));
+    } else { const r = g.streamer?.nearestRoad?.(q.t.x, q.t.z, 60); arrive(r?.x ?? q.t.x, r?.z ?? q.t.z, 0); }
+  }
+  function strollStart(me, r1, r2) {
+    me.ph = 'stroll'; me.left = 35 + random() * 30; me.cx = st.pos.x; me.cz = st.pos.z;
+    const next = () => { if (task !== me) return; const t = strollPt(st.pos.x, st.pos.z, r1, r2); W.go(t.x, t.z, { r: 3 }).then(res => { if (task !== me) return; if (me.left <= 0) return done(me); me.ph = 'pause'; me.t = 1 + random() * 3; me.next = next; if (res === 'failed') me.ya = undefined; }); };
+    next();
+  }
+  // 도착: 그 일을 한다 (가게: 값 치르고 먹기, 이야기, 산책, 머무르기, 집에서 씻고 쉬기)
+  function doIt(me, c) {
+    const D0 = me.q.do || {}, sh = D0.shop;
+    me.ph = 'do';
+    if (sh) {
+      const [item, price, fx] = sh.item; me.t = 18 + random() * 10;
+      pay(price); WL?.seen(sh.key, c.h);
+      me.say = fill(L(W2.at.shop), { i: /^[가-힣A-Za-z0-9]/.test(item) ? sh.icon : '', s: sh.name, m: item, w: price.toLocaleString() }).trim(); say(me.say);
+      me.fin = () => { fire(fx, { icon: sh.icon, k: sh.k }); if (D0.fin || me.q.plan) c.fin?.(); };
+      return;
+    }
+    if (D0.talk) {
+      const a = D0.talk; me.t = 9;
+      if (a?.npc) { a.say = L(W2.hi[(a.npc.uuid.charCodeAt(1) + ~~c.h) % W2.hi.length]); me.say = fill(L(W2.at.talk), { s: a.npc.displayName }); say(me.say); st.camYaw = atan2(a.x - st.pos.x, a.z - st.pos.z) - PI; }
+      me.fin = () => { if (a?.npc) fire('talk', { u: a.npc.uuid, n: a.npc.displayName, icon: '💬' }); if (me.q.plan) c.fin?.(); };
+      return;
+    }
+    if (D0.home && D0.fx) { me.t = 15; me.say = L(W2.at[D0.fx] || W2.at.heal); say(me.say); me.fin = () => fire(D0.fx, { icon: D0.fx === 'wash' ? '🫧' : '🛋️' }); return; }
+    if (D0.stroll) { if (D0.fx) me.fin = () => { fire(D0.fx, { icon: '🏃' }); if (me.q.plan) c.fin?.(); }; return strollStart(me, 25, 70); }
+    // 머무르기: 일터, 집, 정류장 둘레 25m 안에서 서성이고 쉰다
+    me.ph = 'stay'; me.left = 25 + random() * 20; me.say = fill(L(W2.at.stay), { p: c.an.label, a: L(ui.ak[c.b[2]] || c.b[2]) }); say(me.say);
+    me.cx = me.q.t?.x ?? st.pos.x; me.cz = me.q.t?.z ?? st.pos.z; me.t = 3 + random() * 4;
+    me.next = () => { if (task !== me) return; const t = strollPt(me.cx, me.cz, 4, A.wanR || 25); me.ph = 'stay-go'; W.go(t.x, t.z, { r: 2.5 }).then(() => { if (task === me) { me.ph = 'stay'; me.t = 4 + random() * 7; } }); };
+  }
+  function done(me) { if (task !== me) return; me.fin?.(); task = null; decT = 0; }
+
   return {
+    owns: act => on && /lunch_local|cafe_break|errand_shop|social_chat/.test(act),
     step(dt, c) {
       last = c;
-      const { n, b, an, tx, tz, d, done } = c, k = b[0] + b[2];
-      // 생각 말풍선: 30초마다, 또는 일과가 바뀌면 바로. 3초 뒤 사라진다
+      const { n, b } = c, k = b[0] + b[2];
+      // 생각 말풍선: 30초마다, 또는 일과가 바뀌면 바로. 3초 뒤 사라진다 (자동 생활 중에는 지금 하는 일의 이유)
       if ((tT -= dt) <= 0 || tk !== k) {
         if (tk !== k) pick = (n.uuid.charCodeAt(0) + ~~b[0]) % 7;
         tk = k; tT = 30; th.textContent = '💭 ' + think(c); th.style.opacity = 1; hT = 3;
       }
-      if (hT > 0 && (hT -= dt) <= 0) th.style.opacity = 0; // 3초만 보이고 사라진다
-      if (!on || st.mode !== 'walk') { if (ours) { keys.delete('KeyW'); ours = false; } return; }
-      const p = st.pos, walk = (x, z) => { st.camYaw = atan2(x - p.x, z - p.z) - PI; if (!ours) { keys.add('KeyW'); ours = true; } }, halt = () => { if (ours) { keys.delete('KeyW'); ours = false; } };
-      // 도착한 뒤에는 그 자리 근처(ap.wanR m)를 천천히 돌아다니며 쉬기를 되풀이한다 (가만히 서 있지 않게). 막히면 다른 곳을 고른다.
-      if (done || d <= 30) {
-        if (!wp) { halt(); if ((rest -= dt) <= 0) { const r = 6 + Math.random() * (A.wanR || 30), t = Math.random() * PI * 2; wp = [tx + Math.sin(t) * r, tz + Math.cos(t) * r]; lp = [p.x, p.z]; stuck = 0; } return; }
-        if (hypot(wp[0] - p.x, wp[1] - p.z) < 2) { wp = null; rest = 3 + Math.random() * 7; halt(); return; }
-        walk(wp[0], wp[1]);
-        if ((stuck += dt) > 2) { if (hypot(p.x - lp[0], p.z - lp[1]) < .6) { wp = null; rest = .5; halt(); } lp = [p.x, p.z]; stuck = 0; }
-        return;
+      if (hT > 0 && (hT -= dt) <= 0) th.style.opacity = 0;
+      if (!on || st.mode !== 'walk') { if (W.on) W.stop(); return; }
+      if (!WL) { void ensureWill(n); return; }
+      W.step(dt);
+      const me = task;
+      if (me) {
+        if (me.ph === 'do' && (me.t -= dt) <= 0) return done(me);
+        if (me.ph === 'pause' && (me.t -= dt) <= 0) { me.ph = 'stroll'; me.next?.(); }
+        if (me.ph === 'stroll' || me.ph === 'pause') me.left -= dt;
+        if (me.ph === 'stay' && (me.t -= dt) <= 0) me.next?.();
+        if (me.ph === 'stay' || me.ph === 'stay-go') { if ((me.left -= dt) <= 0) { W.stop(); return done(me); } }
       }
-      wp = null;
-      if (d > A.walkR) {
-        if (moved === k) return;
-        moved = k;
-        const bus = d < 1500, min = round(A.wait + d / 1000 * (bus ? A.busM : A.subM) * 60 / 25);
-        if (ours) { keys.delete('KeyW'); ours = false; }
-        c.adv(min); toast?.(fill(bus ? A.bus : A.sub, { 0: an.label, 1: min }));
-        void g.teleport?.(tx, tz);
-        return;
-      }
-      // 걸어가기: 카메라 방향을 목적지로 돌리고 W를 누른 것처럼 걷는다. 2초 동안 1m도 못 가면 목적지로 옮긴다.
-      walk(tx, tz);
-      if ((stuck += dt) > 2) {
-        if (lp && hypot(p.x - lp[0], p.z - lp[1]) < 1) { keys.delete('KeyW'); ours = false; void g.teleport?.(tx, tz); }
-        lp = [p.x, p.z]; stuck = 0;
+      // 다시 고르기: 할 일이 없을 때 바로, 가는 중이면 8초마다 (더 급한 일이 생기면 바꾼다. 관성 덤 0.15)
+      if (!task || (task.ph === 'go' || task.ph === 'stroll' || task.ph === 'stay') && (decT -= dt) <= 0) {
+        decT = 8;
+        const q = WL.choose(c, { need: g.life?.state?.n, won: wallet(), home: xz(n.anchors?.home), p: st.pos });
+        if (!q) return;
+        if (task && q.k === task.q.k && (!q.t || !task.q.t || hypot(q.t.x - task.q.t.x, q.t.z - task.q.t.z) < 8)) return;
+        WL.cur = q; W.stop(); void start(q, c);
       }
     },
     end() { go(false); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); box.remove(); btn.remove(); bs.remove(); },

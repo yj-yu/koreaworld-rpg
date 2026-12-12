@@ -13,7 +13,7 @@
 - Copy-First: `gwanak-rpg`, `univ-rpg-template`, `world-rpg-template`, `rpg-core`에 검증된 아바타, 차량, 셰이더, 도구가 있으면 새로 만들지 않고 출처 SHA와 라이선스를 적어 가져옵니다.
 
 ## 2. 데이터, 저작권, 안전
-- 허용 데이터: OpenStreetMap, Overture Maps (ODbL), 국토지리정보원, V-World, 공공데이터포털, 서울 열린데이터광장, 통계청 KOSIS (공공누리 제1유형), Wikidata (CC0), ESA WorldCover (CC BY 4.0).
+- 허용 데이터: OpenStreetMap, Overture Maps (ODbL), 국토지리정보원, V-World, 공공데이터포털, 서울 열린데이터광장, 통계청 KOSIS (공공누리 제1유형), Wikidata (CC0), ESA WorldCover (CC BY 4.0), Copernicus Sentinel-2 위성 영상 (무료 공개, 분류 결과만 저장).
 - 로드뷰, 거리뷰, S-Map은 눈으로 대조하는 참고용입니다. 이미지, 타일, 로고를 저장소에 넣지 않습니다.
 - 확인되지 않은 높이, 외벽, 상호, 통계는 추정치 플래그를 달고 실측처럼 쓰지 않습니다. 시뮬레이션 결과는 예측이 아니라 모형 추정이라고 밝힙니다.
 - 상용 게임, 영화, 캐릭터 이름을 비유로 쓰지 않고, 실제 차량 브랜드, 엠블럼, 체인점 실내 디자인을 흉내 내지 않습니다. 실존 정치인 이름을 게임에 넣지 않습니다.

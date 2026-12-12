@@ -123,3 +123,12 @@ body.mb-port:has(#ui-coach.open) :is(#seoul-metro-prompt, .nw-here, .gov-chip),
 body.mb-touch:has(.gov-chip.on) :is(#seoul-metro-prompt, .nw-here), body.mb-touch:has(.nw-here.on) #seoul-metro-prompt { visibility: hidden !important; }
 /* 창(폰, 지도, 메뉴)이 열려 있으면 그 밑으로 비치는 버튼과 알약을 숨긴다 (폰 밖을 누르면 폰이 닫히는 영역은 남긴다) */
 body.mb-touch.ui-modal :is(#mb-stick, #mb-actions, #mb-ctx, #mb-menu, #toast) { visibility: hidden !important; }
+/* 4차 비평: 폰에서 누르는 것은 40px 이상 (메뉴 탭, 닫기, 설정 선택, 켜기 끄기, 지도 칩, 검색 탭과 칩, 성격 리포트) */
+body.mb-touch :is(.ui-tabs button, .ui-x, .ui-seg button, #map-chips button, .sw-tabs button, #sw-list > nav button, #sw-x, .gd-me button, #sw-cur button, .sw-links a) { min-height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; }
+body.mb-touch .ui-tog { width: 58px; height: 40px; border-radius: 20px; }
+body.mb-touch .ui-tog i { width: 32px; height: 32px; top: 4px; left: 4px; }
+body.mb-touch .ui-tog.on i { transform: translateX(18px); }
+body.mb-touch #sw-x { min-width: 40px; font-size: 0; }
+body.mb-touch #sw-x::before { content: "✕"; font-size: 16px; }
+body.mb-touch .ui-kb-only { display: none !important; }
+body.mb-touch #map-search-bar .mp-b { min-height: 40px; box-sizing: border-box; }

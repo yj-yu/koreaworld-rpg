@@ -132,7 +132,7 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
   const kd = e => { if (me.au && e.isTrusted && MV.includes(e.code)) auStop(J.ui.autoStop); };
   const pd = e => { if (me.au && e.target?.closest?.('#mb-stickzone,#mb-stick')) auStop(J.ui.autoStop); };
   const auStop = msg => {
-    const A = me.au; if (!A) return; me.au = null; cancelAnimationFrame(A.raf); if (A.w) G()?.keys?.delete('KeyW'); if (A.ph === 'car' && A.tr?.autopiloting) A.tr.autopilot(false);
+    const A = me.au; if (!A) return; me.au = null; cancelAnimationFrame(A.raf); A.W?.stop(); if (A.w) G()?.keys?.delete('KeyW'); if (A.ph === 'car' && A.tr?.autopiloting) A.tr.autopilot(false);
     removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true);
     msg ? note(msg) : show(sub0);
   };
@@ -148,11 +148,12 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
     let T = pickT();
     for (let i = 0; i < (me.again ? 8 : 3) && (!T || T.again) && !me.done; i++) { await new Promise(r => setTimeout(r, 1000)); T = pickT() || T; }
     if (!T) return note(J.ui.autoNone);
-    const A = me.au = { T, t0: performance.now(), lt: performance.now(), lp: null, st: 0, sk: 0, w: 0, k: 0, rt: null, rT: 0, ph: 'walk', m: T.shop || '' };
+    const NV = await import(U('nav/nav.js')).catch(() => null); // 1m 칸 길 찾기: 건물을 돌아 보도로, 횡단보도와 교차로로 건넌다 (public/nav/nav.js)
+    const A = me.au = { T, t0: performance.now(), lt: performance.now(), lp: null, st: 0, sk: 0, w: 0, k: 0, rt: null, rT: 0, ph: 'walk', m: T.shop || '', W: NV?.walker(g), gx: null, wr: '' };
     addEventListener('keydown', kd, true); addEventListener('pointerdown', pd, true); show(sub0);
     const P = g.st.pos;
     const arrive = async () => {
-      if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
+      A.W?.stop(); if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
       if (T.ag) { await npc.openDrawer?.(T.ag.npc.uuid); await npc.chat?.(T.ag.npc.uuid); return auStop(); }
       if (T.shop) { const ci = await g.ensureInteract?.(); for (let i = 0; i < 8 && ci?.current?.kind !== 'shop'; i++) await new Promise(r => setTimeout(r, 200)); ci?.current?.kind === 'shop' ? ci.use?.() : ci?.run?.(T.c); return auStop(); } // 문 앞에서 그 가게 메뉴를 연다 (E 키와 같은 창)
       if (T.again) { me.au = null; me.again = 1; cancelAnimationFrame(A.raf); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); return auStart(); }
@@ -172,8 +173,8 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
       const now = performance.now(), dt = Math.min(.25, (now - A.lt) / 1e3); A.lt = now;
       if (me.done) return auStop();
       if (A.ph === 'car') { // 차로 이동: 도로 그래프 자동 주행(src/traffic). 다 오면 내려서 걷는다
-        if (g.st.mode !== 'drive') { A.ph = 'walk'; A.rt = null; return; }
-        if (!A.tr?.autopiloting && (A.ct += dt) > 1.2) { g.setMode?.('walk'); A.ph = 'walk'; A.rt = null; A.m = ''; show(sub0); }
+        if (g.st.mode !== 'drive') { A.ph = 'walk'; A.rt = null; A.gx = null; return; }
+        if (!A.tr?.autopiloting && (A.ct += dt) > 1.2) { g.setMode?.('walk'); A.ph = 'walk'; A.rt = null; A.gx = null; A.m = ''; show(sub0); }
         return;
       }
       if (A.ph === 'wait') return;
@@ -184,6 +185,19 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
       if (d > WALK_MAX && !A.far) { A.far = 1; void ride(d); return; }
       const Gl = A.ph === 'toCar' ? A.sub : T;
       if (A.ph === 'toCar' && Math.hypot(Gl.x - P.x, Gl.z - P.z) < 6) { void startCar(); return; }
+      if (A.W) { // 1m 칸 길 찾기로 걷는다. 움직이는 목표(사람)는 4m 넘게 움직이면 다시 찾는다. 정말 길이 없을 때만 옮긴다
+        A.W.step(dt);
+        if (A.wr !== 'go' || A.gx === null || Math.hypot(Gl.x - A.gx, Gl.z - A.gz) > 4) {
+          A.gx = Gl.x; A.gz = Gl.z; A.wr = 'go'; const toCar = A.ph === 'toCar';
+          A.W.go(Gl.x, Gl.z, { r: toCar ? 5 : T.r }).then(res => {
+            if (me.au !== A || res === 'stopped') return; A.wr = res;
+            if (toCar) { if (res === 'failed') void startCar(); return; }
+            if (res === 'arrived' || Math.hypot(T.x - P.x, T.z - P.z) < 12) { A.arr = 1; return void arrive(); }
+            const q = T.ag ? { x: T.x + 1.5, z: T.z + 1.5 } : (g.streamer.nearestRoad?.(T.x, T.z, 25) || T); A.gx = null; void g.teleport(q.x, q.z);
+          });
+        }
+        return;
+      }
       if (!A.rt) plan(); // 다시 찾기는 길에서 벗어났을 때만 (주기적으로 바꾸면 갈림길에서 오락가락한다)
       const R = A.rt;
       let tx = Gl.x, tz = Gl.z;
@@ -208,7 +222,7 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
     // 먼 곳(걸을 길 정보가 없는 거리): 차도(자동 주행 도로 그래프)까지 걸어가 내 차를 불러 타고 자동 주행한다. 도착하면 내려서 마저 걷는다.
     // 차를 쓸 수 없으면(도로 그래프 없음 등) 대중교통을 탄 것으로 치고 옮긴다.
     const ride = async d => {
-      if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
+      A.W?.stop(); if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
       A.ph = 'wait'; A.dd = d;
       const tr = A.tr = await g.ensureTraffic?.().catch(() => null);
       if (me.au !== A) return;
@@ -218,7 +232,7 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
       A.sub = q; A.rt = null; A.m = L(J.ui.autoToCar); show(sub0); A.ph = 'toCar';
     };
     const startCar = async () => {
-      A.ph = 'wait'; if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
+      A.ph = 'wait'; A.W?.stop(); if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
       g.toggleCar(true); for (let i = 0; i < 30 && g.st.mode !== 'drive'; i++) await new Promise(r => setTimeout(r, 200)); // 차 모델을 처음 받을 때는 조금 걸린다
       if (me.au !== A) return;
       const c = g.st.car, q = A.sub;
@@ -230,7 +244,7 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
     const hop = async () => {
       const d = A.dd, r = g.streamer.nearestRoad?.(T.x, T.z, 60), q = r || { x: T.x, z: T.z };
       A.m = L((d < 1500 ? J.ui.autoBus : J.ui.autoSub).replace('{m}', Math.round(d / 1000 * (d < 1500 ? 4 : 2.5) + 5))); show(sub0); // 이동 시간은 거리로 어림 (추정)
-      await g.teleport(q.x, q.z); A.lp = null; A.st = 0; A.rt = null; A.ph = 'walk';
+      await g.teleport(q.x, q.z); A.lp = null; A.st = 0; A.rt = null; A.gx = null; A.ph = 'walk';
     };
     A.raf = requestAnimationFrame(step);
   };
