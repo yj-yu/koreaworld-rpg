@@ -230,4 +230,12 @@ body:has(#god-wake) #toast { visibility: hidden !important; }
 /* 운전 중이 아니면 제한속도 표지도 숨긴다. 가이드가 떠 있으면 추천 단축키 줄은 쉰다 */
 body:not(:has(#speed[style*="block"])) #speed-limit, body:has(#ui-coach.open) #ui-tips { visibility: hidden !important; }
 /* 창이 열려 있으면 HUD는 숨긴다 (폰 옆으로 반쯤 비치는 택시 알약 같은 것) */
-body.ui-modal :is(#hud, #keys, #npc-pill, #seoul-metro-prompt, .ci-prompt, #god-q, #god-me-peek, .nw-here, #speed, #speed-limit, #ui-clock) { visibility: hidden !important; }
+body.ui-modal :is(#hud, #keys, #npc-pill, #seoul-metro-prompt, .ci-prompt, #god-q, #god-me-peek, .nw-here, #speed, #speed-limit, #spd-w, #ui-clock) { visibility: hidden !important; }
+/* 5차 비평: 가로 폰 메뉴 홈이 화면 5.8개 길이. 두 칸으로 놓고 시뮬레이션과 할 일은 네 칸으로 */
+body.mb-land #ui-menu .ui-body[data-p="quick"] { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 8px 10px; }
+body.mb-land #ui-menu .ui-body[data-p="quick"] > :is(.ui-h, #ui-god, .ui-sims, .ui-grid, .ui-acts) { grid-column: 1 / -1; }
+body.mb-land #ui-menu .ui-me { grid-row: span 2; }
+body.mb-land #ui-menu .ui-sims { grid-template-columns: repeat(4, 1fr); }
+body.mb-land #ui-menu .ui-grid { grid-template-columns: repeat(5, 1fr); }
+body.mb-land #ui-menu #ui-god .gd-row { grid-template-columns: repeat(10, 1fr); }
+body.mb-land #ui-menu #ui-god .gd-row button { aspect-ratio: auto; height: 44px; }

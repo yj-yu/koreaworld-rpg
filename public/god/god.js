@@ -5,7 +5,7 @@ const D = document;
 // [id, 아이콘, 이름, 하는 일, 깨우는 법, 누르면 할 일]  할 일: 'k:Code' 키, 'c:선택자' 기존 버튼 누르기
 export const POWERS = [
   ['possess', '👤', '깃들기', '시민 한 사람에게 깃들어 그 하루를 산다', '처음부터 지닌 권능', 'c:[data-c="life-pill"]'],
-  ['door', '🚪', '어디든 문', '지도 위 어디로든 건너간다', '/ 키로 장소 검색, M 키로 전국 지도', 'c:[data-a="door"]'],
+  ['door', '🚪', '순간이동', '지도 위 어디로든 건너간다', '/ 키로 장소 검색, M 키로 전국 지도', 'c:[data-a="door"]'],
   ['sky', '🦾', '하늘 걸음', '스카이 슈트를 입고 하늘을 난다', 'G 키로 스카이 슈트 입기', 'k:KeyG'],
   ['tod', '🌦️', '하늘 바꾸기', '낮과 밤, 비와 눈을 부른다', 'T 키로 시간대, N 키로 날씨', 'k:KeyT'],
   ['twin', '🛰️', '세상의 실', '이 세상이 어떤 자료로 짜였는지 본다', 'Shift+T 디지털 트윈', 'c:[data-sim="twin"]'],
@@ -43,7 +43,7 @@ export function wake(id, w) {
   const p = POWERS.find(q => q[0] === id); if (!p) return;
   // 창(지도, 폰, 메뉴)이 열려 있으면 닫힐 때까지 미룬다. 권능은 창을 여는 순간 깨어나기도 해서 잠깐 기다렸다 본다
   if (!w || D.body.classList.contains('ui-modal') || D.querySelector('#ph.on, #ui-menu.open') || D.getElementById('bigmap')?.style.display === 'flex') return void setTimeout(() => wake(id, 1), w ? 700 : 400);
-  style();
+  style(); window.__godWakeAt = performance.now(); // 성격 질문 카드가 권능 카드 뒤 20초는 쉬게
   let el = D.getElementById('god-wake');
   if (!el) { el = D.createElement('div'); el.id = 'god-wake'; el.setAttribute('role', 'status'); D.body.appendChild(el); }
   el.innerHTML = `<i>${p[1]}</i><small><span>권능이 깨어났다</span> <span>${count()}</span>/${POWERS.length}</small><b>${esc(p[2])}</b><p>${esc(p[3])}</p>`;
