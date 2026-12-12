@@ -360,10 +360,11 @@ export async function createCityInteract(g) {
       return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: J.fare.bus.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z }; g.toast(T.busWaiting); }]]);
     },
     taxi() {
-      const p = st.pos;
-      return show(T.taxiT, '', J.taxi.map(([name, lat, lon]) => {
+      // 서울 중형택시 심야 할증(2022-12 시행): 22~23시, 02~04시 20 %, 23~02시 40 %. 100원 단위
+      const p = st.pos, h = hourNow() % 24, nk = J.fare.night.find(([a, b]) => a <= h && h < b)?.[2] || 1;
+      return show(T.taxiT, nk > 1 ? fmt(T.taxiNight, { p: Math.round(nk * 100 - 100) }) : '', J.taxi.map(([name, lat, lon]) => {
         const [x, z] = g.toXZ(lat, lon), m = Math.hypot(x - p.x, z - p.z) * 1.3;
-        const n = J.fare.taxiBase + Math.max(0, Math.ceil((m - J.fare.taxiBaseM) / J.fare.taxiStepM)) * J.fare.taxiStep;
+        const n = Math.round((J.fare.taxiBase + Math.max(0, Math.ceil((m - J.fare.taxiBaseM) / J.fare.taxiStepM)) * J.fare.taxiStep) * nk / 100) * 100;
         return ['🚕 ' + name, n, () => pay(n).then(ok => { if (ok) ride(x, z, fmt(T.taxiGo, { d: name, km: (m / 1e3).toFixed(1), n: n.toLocaleString() })); return ok; })];
       }));
     },
