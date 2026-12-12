@@ -28,6 +28,9 @@ function wheel(G, x, z, r, w, part) {
 // 앞마당 세트(20 x 14 m): 콘크리트 판(땅 기울기를 덮게 1.2 m 아래까지), 차선 페인트 띠, 지붕 15 x 9 m(밑면 5 m, 회색 띠 + 흰 윗면), 기둥 4,
 // 섬 2줄(x = ±2, 길이 6 m), 섬마다 주유기 2(회백 몸체, 짙은 화면, 호스 걸이)
 export const SLOT = [[-3.9, 0], [3.9, 0], [0, -2.6], [0, 2.6]];
+// [BLDG-A] V58 the SLOT indices the standing cars of a station take (car bits cb: count cb & 3, first (cb >> 2) & 3, second (cb >> 4) & 3),
+//   the same rule as update() below; public/traffic-ext/lot-gates.js keeps its moving cars to the pump lanes these leave free
+export const staticSlots = cb => [(cb >> 2) & 3, (cb >> 4) & 3].slice(0, cb & 3);
 function forecourt(G) {
   const C = [0.42, 0.42, 0.4], L = [0.75, 0.75, 0.72], W = [0.88, 0.88, 0.86], B = [0.3, 0.31, 0.33], P = [0.78, 0.79, 0.8], D = [0.05, 0.06, 0.08], I = [0.55, 0.55, 0.53];
   box(G, 0, -1.2, 0, 14, 1.32, 20, C, 0);
@@ -147,10 +150,13 @@ export function createFuelStations({ THREE, scene, assetUrl, url = 'data/fuel-st
         V.set(x + fz * ax + fx * az, y + 0.12, z - fx * ax + fz * az); M.compose(V, Q, ONE); mesh.setMatrixAt(n, M); kindA.setX(n, 1); mesh.instanceColor.setXYZ(n, col[0], col[1], col[2]); n++; nc++;
       }
     }
-    api.shown = [near.length, nc];
+    api.shown = [near.length, nc]; api.near = near;
     mesh.count = n; mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; kindA.needsUpdate = true;
   };
   api.mesh = mesh;
+  // [BLDG-A] V58 the forecourts drawn now (terrain there, ground flat enough), for the moving cars (src/traffic/index.js, lot-gates.js):
+  //   [{ key, x, z, yaw, sl, sd, cb, y }], pump stations only (EV bays left out)
+  api.drawn = () => (data ? near.filter(([, i]) => !data.s[i * D + 6]).map(([, i, y]) => ({ key: name + ':' + i, x: data.s[i * D], z: data.s[i * D + 1], yaw: data.s[i * D + 2], sl: data.s[i * D + 4], sd: data.s[i * D + 5], cb: data.s[i * D + 3], y })) : []);
   api.dispose = () => { disposed = true; scene.remove(mesh); geo.dispose(); mat.dispose(); };
   if (globalThis.__game) globalThis.__game[key] = api;
   return api;
