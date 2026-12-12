@@ -49,7 +49,7 @@ import { createStargaze } from './stargaze-core.js';
 import { CATS as MAP_CATS, LEVEL_FILL, collect as mapCollect, mapPaths, mapSvg, level as mapLevel } from './progress-map-core.js';
 import { KEYS as GUIDE_KEYS, keyIs, quizPick, buildGuide, sectionHtml } from './guide-core.js';
 import { FEST_DATA } from './festival-data.js';
-import { createFestivalCore, kstNow, DECO_R as F_DECO_R, DROP_R as F_DROP_R, PIN_R as F_PIN_R, NEAR_FEST_M as F_NEAR_M } from './festival-core.js';
+import { createFestivalCore, kstNow, DECO_R as F_DECO_R, DROP_R as F_DROP_R, PIN_R as F_PIN_R, NEAR_FEST_M as F_NEAR_M, SITE_R as F_SITE_R, STALL_MIN as F_STALL_MIN } from './festival-core.js';
 import { createMarketCore, kstDay, PROP_R, DROP_R, PICK_R as MK_PICK_R, MIN_SEGS as MK_MIN_SEGS } from './market-core.js';
 
 export const STORE_KEY = 'koreaCityStamps';
@@ -336,17 +336,33 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
     }
     return f;
   }
-  // 축제 노점(festival-core stallLayout): 기간 중 축제 자리 DECO_R 안이면 등불 줄과 같은 길(nearestRoad 같은 질의), 기둥 쌍 사이에 노점 12칸(넓은 길)
+  // 축제 노점(festival-core stallSites): 기간 중 축제 자리 DECO_R 안이면 등불 줄과 같은 길(nearestRoad 같은 질의) 양옆 차도 밖(보도, 광장, 물가 땅)에 노점 12칸까지
   // 따로 그룹 'journey-festival-stalls'(InstancedMesh 4개: 차양, 좌판, 기둥, 등). 낮에도 보이게 차양은 빛 받는 재질, 등만 스스로 빛남. DROP_R 밖이나 기간 끝나면 dispose
-  let fStalls = null;
+  let fStalls = null, fStallNone = null;
   function dropFestStalls() {
     if (!fStalls) return;
     G?.scene?.remove?.(fStalls.group);
     for (const o of fStalls.group.children) { o.geometry?.dispose?.(); o.material?.dispose?.(); o.dispose?.(); }
     fStalls = null;
   }
-  function buildFestStalls(f, road) {
-    const T = G.THREE, spots = fest.stallLayout(road), n = spots.length, grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
+  // 노점 자리 판정 재료(festival-core stallSites env): 불러온 가까운 청크 도로(roadWaysAround), 충돌체 차도 판(kindAt, 격자가 다 된 뒤),
+  // 물(coverAt 3), 건물(지붕 roofAt, 벽 push), 땅 높이. 청크나 격자가 아직이면 null(다음 확인에 다시)
+  function festStallEnv(f) {
+    const S = G?.streamer, C = S?.collider;
+    if (C?.roadReady && !C.roadReady(f.x, f.z, F_SITE_R + 30)) return null;
+    const ways = S?.roadWaysAround ? [...S.roadWaysAround(f.x, f.z, F_SITE_R + 60)] : [];
+    if (!ways.length) return null;
+    const gh = (x, z) => G.heightAt?.(x, z) ?? 0, tmp = { x: 0, y: 0, z: 0 };
+    return {
+      ways, center: [f.x, f.z],
+      kindAt: C?.kindAt ? (x, z) => C.kindAt(x, z) : null,
+      water: G.coverAt ? (x, z) => G.coverAt(x, z) === 3 : null,
+      blocked: C?.roofAt ? (x, z) => { const y = gh(x, z); if (C.roofAt(x, z, Infinity) > y + 0.3) return true; if (!C.push) return false; tmp.x = x; tmp.y = y + 1; tmp.z = z; return !!C.push(tmp, 0.3, y + 1); } : null,
+      ground: G.heightAt ? gh : null,
+    };
+  }
+  function buildFestStalls(f, spots) {
+    const T = G.THREE, n = spots.length, grp = new T.Group(), dm = new T.Object3D(), col = new T.Color();
     grp.name = 'journey-festival-stalls';
     const mk = (geo, mat, count, name) => { const im = new T.InstancedMesh(geo, mat, count); im.name = name; im.frustumCulled = false; grp.add(im); return im; };
     const roof = mk(new T.BoxGeometry(2.8, .12, 2.2), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .75 }), n, 'canopy');
@@ -369,9 +385,14 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
   function checkFestStalls(x, z, now = Date.now()) {
     if (fStalls && (!fest.active(fStalls.f, now) || Math.hypot(fStalls.f.x - x, fStalls.f.z - z) > F_DROP_R)) dropFestStalls();
     const f = fest.nearActive(x, z, now, F_DECO_R);
-    if (!fStalls && f && G?.THREE && G?.scene) {
-      const road = G.streamer?.nearestRoad?.(f.x, f.z, 250);
-      if (road) buildFestStalls(f, road);
+    if (fStallNone && (!fest.active(fStallNone, now) || Math.hypot(fStallNone.x - x, fStallNone.z - z) > F_DROP_R)) fStallNone = null;
+    if (!fStalls && f && f !== fStallNone && G?.THREE && G?.scene) {
+      const road = G.streamer?.nearestRoad?.(f.x, f.z, 250), env = road && festStallEnv(f);
+      if (env) {
+        // 차도 밖 빈자리가 STALL_MIN 보다 적으면 노점 없이(멀어졌다 오면 다시 봄)
+        const spots = fest.stallSites(road, env);
+        if (spots.length >= F_STALL_MIN) buildFestStalls(f, spots); else fStallNone = f;
+      }
     }
     return fStalls;
   }

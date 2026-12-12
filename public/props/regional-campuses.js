@@ -1,5 +1,5 @@
 // 지방 국립대 캠퍼스 4곳(경북대 대구, 부산대 부산, 전남대 광주, 충남대 대전): 정문, 운동장, 강의동 모습 암시. 절차적 추정(실측 아님)
-//   자료: public/props/campus-data.js(scripts/bake-regional-campuses.mjs, OSM via Overpass, ODbL): 윤곽, 정문 자리(충남대 OSM 정문, 나머지 추정), 운동장 사각형. 이름,글,교표 없음
+//   자료: public/props/campus-data.js(scripts/bake-regional-campuses.mjs, OSM via Overpass, ODbL): 윤곽, 정문 자리(경북대 OSM 정문 요금소 자리, 나머지 추정), 운동장 사각형. 이름,글,교표 없음
 //   캠퍼스 길 가로수 줄은 public/props/regional-trees.js(가로수 체계, 같은 나무 풀,재질)가 같은 자료로 놓음. 캠퍼스 안 학교 동은 public/props/school-yards.js가 건너뜀
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o). 지방 청크(manifest에 없는 청크)만
 // 캠퍼스 안길(OSM highway, 전국 도로 타일에 없는 길): 지형 따라 기운 판(10 m 이하 조각, 일반,service 아스팔트 / 보행 포장), 폭 = OSM 태그, 없으면 6 / 4.5 / 4 m 추정
@@ -8,7 +8,7 @@
 //   앞뒤 빈 이름판(글자,교표 없음), 탑 바깥 낮은 날개 벽(3.5 × 1.2m). 탑이 끝내 걸리면 정문 없음
 // 운동장(가운데가 이 청크): 4m 격자 지반 범위 ≤ 2.5m, 격자 점 10 % 넘게 건물 안이면 생략. 판 윗면 = 최고 지반 + 0.04(밑면 = 최저 지반 − 0.2)
 //   0 축구: 잔디 판 + 흰 선(터치,골라인 1.5m 안쪽, 하프라인, 중앙 원 16토막, 반 길이 ≥ 40m면 벌칙 구역) + 골대 2(7.32 × 2.44, 반 길이 < 25m면 3 × 2)
-//   1 트랙: 잔디 판 + 붉은 트랙(경기장 모양: 가운데 사각형 + 양끝 반원 6조각) + 안쪽 잔디(7.5m 안쪽 같은 모양)
+//   1 트랙: 잔디 판 + 붉은 트랙(경기장 모양: 가운데 사각형 + 양끝 반원, 부채꼴 16조각 = 내접 반 16각형) + 안쪽 잔디(7.5m 안쪽 같은 모양)
 //   2 야구: 잔디 판 + 흙 내야(45° 돌린 정사각형, 한 변 0.55 × 짧은 반 폭 × 2)
 //   3 코트: 색 판(초록,파랑,적갈 중 해시) + 흰 테두리,가운데 선, 긴 코트(길이/폭 ≥ 1.5, 반 길이 ≥ 8m)는 가운데 그물(1m), 아니면 양끝 농구 골대
 // 강의동 암시(가운데가 캠퍼스 윤곽 안, 이 청크 건물, 높이 8~45m, 바닥 250 ㎡+, 경사 지붕 아님): 모든 4m+ 변에 옥상 밑 돌 처마 띠(0.45 × 0.35m),
@@ -96,13 +96,19 @@ export function make(L) {
           const [gw, gh] = hl < 25 ? [3, 2] : [7.32, 2.44];
           for (const q of [1, -1]) { for (const e of [1, -1]) P(q * (il + 0.06), e * gw / 2, top + gh / 2, [0.12, gh, 0.12], STEEL); P(q * (il + 0.06), 0, top + gh, [0.12, 0.12, gw + 0.12], STEEL); }
         } else if (kind === 1) {
-          // 경기장 모양: 가운데 사각형 2S × 2R + 양끝 반원(6조각)
-          // 곧은 길 반길이 S = 반 길이 − 반 폭(바깥,안쪽 같은 S), 반원 조각은 안쪽 끝 폭(바깥으로 넘지 않게)
-          const S = Mmax(0, hl - hw);
+          // 경기장 모양: 가운데 사각형 2S × 2R + 양끝 반원
+          // 곧은 길 반길이 S = 반 길이 − 반 폭(바깥,안쪽 같은 S)
+          // [BLDG-A] V37 반원: 가로로 자른 6조각(계단처럼 각져 보임, gpu-a shots-1212-s 2)을 부채꼴 ARC조각으로: 조각마다 반원 중심에서 현까지
+          //   뻗은 판(지름 방향 길이 = 중심 거리 R cos(π/2ARC), 폭 = 현 2R sin(π/2ARC), 판 로컬 x = 지름 방향). 합은 원에 내접한 반 정ARC각형
+          //   (원 밖으로 안 나감, 원과의 차 최대 R(1 − cos(π/2ARC)), R 35 m에 17 cm). 판끼리 중심 쪽에서 겹치나 같은 색,같은 높이. 같은 상자,재질
+          const S = Mmax(0, hl - hw), ARC = 16, ap = Mcos(PI / (2 * ARC)), ch = 2 * Msin(PI / (2 * ARC));
           const stadium = (R, col, lift) => {
             if (R <= 1) return;
             if (S > 0) plate(0, 0, 2 * S, 2 * R, col, lift);
-            for (const q of [1, -1]) for (let k = 0; k < 6; k++) { const a0 = k / 6 * R, a1 = (k + 1) / 6 * R, hb = Msqrt(Mmax(0, R * R - a0 * a0)); plate(q * (S + (a0 + a1) / 2), 0, a1 - a0 + 0.02, 2 * hb, col, lift); }
+            for (const q of [1, -1]) for (let k = 0; k < ARC; k++) {
+              const t = (q > 0 ? -PI / 2 : PI / 2) + (k + 0.5) / ARC * PI, r = R * ap / 2;
+              P(q * S + r * Mcos(t), r * Msin(t), (top + lift + lo - 0.2) / 2, [R * ap, top + lift - (lo - 0.2), R * ch], col, -t);
+            }
           };
           const R = hw - 0.5;
           stadium(R, RED, 0.01); stadium(R - 7.5, TURF, 0.02);
