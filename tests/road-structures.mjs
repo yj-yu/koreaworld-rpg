@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFileSync } from 'node:child_process';
 import { decodeTerrainOverview, decodeTerrainTile, decodeChunk, ROOF_PALETTE, RFLAG_BRIDGE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
@@ -42,10 +43,16 @@ const cnt = t => items.filter(i => i.t == t).length;
 assert.ok(cnt(0) >= 150, `footbridge decks ${cnt(0)}`);
 assert.ok(cnt(1) >= cnt(0), `stairs ${cnt(1)}`);
 assert.ok(cnt(2) >= 40, `tunnels ${cnt(2)}`);
-assert.ok(cnt(4) >= 40 && cnt(3) == cnt(4) * 2, `underpasses ${cnt(4)}, ramps ${cnt(3)}`);
+// 진입로: 지하차도마다 둘, 그리고 평지 입구 터널의 열린 진입로(땅쪽 끝 = 터널 끝점, scripts/fix-tunnel-cover.mjs)
+const tEnds = new Set(items.filter(i => i.t == 2).flatMap(i => [i.P[0], i.P.at(-1)].map(p => p.join())));
+const openR = items.filter(i => i.t == 3 && tEnds.has(i.P.at(-1).join())).length;
+assert.ok(cnt(4) >= 40 && cnt(3) - openR == cnt(4) * 2, `underpasses ${cnt(4)}, ramps ${cnt(3)}, open tunnel approaches ${openR}`);
+assert.ok(openR >= 100, `open tunnel approaches ${openR}`);
 assert.ok(items.filter(i => i.nm).length >= 25, 'named tunnels and underpasses');
+// 터널 덮개가 땅 위로 솟지 않는다(입구 근처 제외): scripts/fix-tunnel-cover.mjs --check
+execFileSync(process.execPath, [path.join(ROOT, 'scripts/fix-tunnel-cover.mjs'), '--check'], { stdio: 'inherit' });
 // 진입로는 덮인 구간 입구 깊이에서 시작해 땅으로 오른다
-for (const r of items.filter(i => i.t == 3)) assert.ok(r.Y.at(-1) > r.Y[0] + 1.5, 'ramp rises to grade');
+for (const r of items.filter(i => i.t == 3 && !tEnds.has(i.P.at(-1).join()))) assert.ok(r.Y.at(-1) > r.Y[0] + 1.5, 'ramp rises to grade');
 
 // 2) 워커: 구조물이 있는 청크를 빌드해 걸을 수 있는 상판,계단(ys)과 평면 띠 감춤 확인
 let lastMsg = null;

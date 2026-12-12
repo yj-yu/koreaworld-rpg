@@ -329,7 +329,8 @@ function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ, H) {
 const streamBankCv = (CV, q, n) => { for (const o of [-1, 1, -n, n, -n - 1, -n + 1, n - 1, n + 1]) { const c = CV[q + o]; if (c !== undefined && c != 3) return c; } return 0; };
 // 물가 쪽 꼭짓점(물 아닌 칸)은 그 땅보다 15 cm 아래까지만: 예전엔 물 높이 평균으로 평평히 뻗어 물보다 낮은 둑길,횡단보도를 10 m 띠로 덮었다 (대림역 도림천, 2026-12-12)
 function buildStreamWater(H, CV, sw, n, halo, stp, cell, bX, bZ) {
-  const pos = [], idx = [], vm = new Map(), wy = q => whOf(CV, H, q) + STREAM_DY;
+  // 둑 위 DEM 때문에 물 칸이 옆 땅보다 높으면 물판이 잔디 위에 떠 네모 타일처럼 보인다(양재천 둔치): 물높이를 옆 땅보다 높지 않게
+  const tY = q => whOf(CV, H, q), pos = [], idx = [], vm = new Map(), wy = q => [1, -1, n, -n].reduce((y, o) => sw[q + o] === 0 ? Mn(y, tY(q + o) + .05) : y, tY(q) + STREAM_DY);
   for (let j = 0; j < stp; j++) for (let i = 0; i < stp; i++) {
     const q00 = (j + halo) * n + i + halo, qs = [q00, q00 + 1, q00 + n, q00 + n + 1];
     let s = 0, c = 0;
