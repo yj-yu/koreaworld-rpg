@@ -17,6 +17,7 @@ import { parseRoadNames, pickRoadName, signNumbers } from './road-names.js';
 import { wanted, honk, siren, lifeText } from './street-life.js';
 import { createBreakables } from './breakables.js';
 import { FleetSpecs } from '../fleet/specs.js';
+import { hypot as Mhypot } from '../hyp.js';
 export { wanted } from './street-life.js';
 
 export const loadTrafficPack = async url => {
@@ -28,7 +29,7 @@ export const loadTrafficPack = async url => {
   return r;
 };
 
-const { min: Mmin, max: Mmax, abs: Mabs, hypot: Mhypot, floor: Mfloor, round: Mround, ceil: Mceil, sin: Msin, cos: Mcos, atan2: Matan2, sqrt: Msqrt, acos: Macos, PI } = Math;
+const { min: Mmin, max: Mmax, abs: Mabs, floor: Mfloor, round: Mround, ceil: Mceil, sin: Msin, cos: Mcos, atan2: Matan2, sqrt: Msqrt, acos: Macos, PI } = Math;
 const BRIDGE_LAT_TOL = 1.5;
 
 function classifyHanEdge(pts) {
