@@ -1817,9 +1817,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (let k = 0; k < _nearLights.length; k++) { const L = _nearLights[k][1], d = (L[0] - x) ** 2 + (L[1] - z) ** 2; if (d < ((L[7] || 12) + 18) ** 2 && d < bd) { bd = d; best = L; } }
     return best;
   };
-  const pedGo = (x, z, dx, dz) => {
+  // [BLDG-B] ahead (s, default 0): the state that many seconds on (the citizens start a crossing only on a steady walk light: walk now,
+  // .25 and .5 s on, public/npc/npc.js)
+  const pedGo = (x, z, dx, dz, ahead = 0) => {
     const L = pedLight(x, z);
-    return !L || signalPhaseState(L, simTime, Mabs(dx * L[2] + dz * L[3]) >= 0.65 * Mhypot(dx, dz) ? 0 : 1, _sigOut).ped > 0.9;
+    return !L || signalPhaseState(L, simTime + ahead, Mabs(dx * L[2] + dz * L[3]) >= 0.65 * Mhypot(dx, dz) ? 0 : 1, _sigOut).ped > 0.9;
   };
   // 빈 택시: 앞 오른쪽 인도에서 손 흔드는 시민을 보면 깜빡이 켜고 연석에 붙여 서고, 그 사람이 걸어와 타면 떠난다.
   function hail(ag, e, sp, dt) {
