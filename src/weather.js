@@ -41,15 +41,16 @@ export function liveMode(cur, c = cur?.weather_code ?? 0, wind = cur?.wind_speed
 // 오늘 날짜의 평년 평균을 만들고, 하루 중 기온 변화는 연평균 일교차(최고 17.4, 최저 8.9)의 반 4.2도를 15시 최고로 둔 코사인으로 더한다.
 // 계절별 일교차 차이와 그날 날씨는 넣지 않은 단순화이며 실측이 아닌 평년 추정이다.
 const SEOUL_NORMAL_C = [-1.9, .7, 6.1, 12.6, 18.2, 22.4, 25.3, 26.1, 21.6, 14.8, 7.2, .4];
-export function normalTempC(now = Date.now()) {
+// h: 하루 중 시각. 게임 시계(__game.clockH, 깃든 시민의 일과 시계나 하늘 시간대)를 주면 그것으로, 없으면 실제 한국 시각. 날짜는 실제 날짜
+export function normalTempC(now = Date.now(), h = null) {
   const k = new Date(now + 9 * 36e5), m = k.getUTCMonth(), d = (k.getUTCDate() - 1) / new Date(Date.UTC(k.getUTCFullYear(), m + 1, 0)).getUTCDate() - .5;
   const a = SEOUL_NORMAL_C[m], b = SEOUL_NORMAL_C[(m + (d < 0 ? 11 : 1)) % 12], mean = a + (b - a) * Math.abs(d);
-  const h = k.getUTCHours() + k.getUTCMinutes() / 60;
+  if (!(h >= 0)) h = k.getUTCHours() + k.getUTCMinutes() / 60;
   return Math.round((mean + 4.2 * Math.cos((h - 15) / 24 * 2 * Math.PI)) * 10) / 10;
 }
 
 export function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, onToast = null, autoFetch = false }) {
-  let curOrigin = origin || SEOUL_ORIGIN, modeIdx = 0, mode = WEATHER_MODES[0], elapsed = 0, wet = 0, snow = 0;
+  let nT = 0, curOrigin = origin || SEOUL_ORIGIN, modeIdx = 0, mode = WEATHER_MODES[0], elapsed = 0, wet = 0, snow = 0;
   const liveData = { source: 'kma-normal', tempC: normalTempC(), windSpeedMs: 3.6, windDirDeg: 285, weatherCode: 0, updatedAt: 0 };
   const root = new THREE.Group(); root.name = 'seoul-weather-system'; scene.add(root);
 
@@ -159,6 +160,7 @@ export function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = n
 
   function update(dt, focusPos, todId = 'noon') {
     elapsed += dt;
+    if (!liveData.live && (nT -= dt) < 0) { nT = 10; const gh = globalThis.__game?.clockH?.(); if (gh >= 0) liveData.tempC = normalTempC(Date.now(), gh); } // 평년 추정 기온도 게임 시각을 따른다
     if (liveOn && focusPos) liveTick(focusPos);
     sync(Math.min(1, dt * 1.4));
     const cx = focusPos ? focusPos.x : 0, cy = focusPos ? focusPos.y : 20, cz = focusPos ? focusPos.z : 0;

@@ -1137,6 +1137,8 @@ export function createNpcManager(
       const nets = [...chunkNets.values()].map(n => n.chs.length);
       return { lowSpec: !!isLowSpec?.(), shelters: regShel && { ...regShel.stats, waiting: regShel.waiting, pool: regShel.pool, perCall: regShel.stats.perCall.slice(-20) }, terminals: regTerm && { ...regTerm.stats, queues: regTerm.queues, pool: regTerm.pool, bays: scene.userData.tb?.length | 0 }, ktx: regKtx && { ...regKtx.stats, pool: regKtx.pool, walking: regKtx.walking, doors: scene.userData.kx?.length | 0, arrivals: (scene.userData.kxS || []).map(S => [S.name, S.arr.length]) }, metro: regMet && { ...regMet.stats, pool: regMet.pool, walking: regMet.walking, entrancesPlaced: scene.userData.mx?.length | 0 }, busRiders: regRide && { ...regRide.stats, perCall: regRide.stats.perCall.slice(-12), pool: regRide.pool, walking: regRide.walking }, inView: all.filter(vis).length, active: active.length, crowd: crowd.length, hour: +effH().toFixed(2), place: curGu, regional: lastRc, walkNets: nets.length, walkChains: nets.reduce((a, b) => a + b, 0), crowdWanted: Math.round(lastDem.reduce((a, d) => a + d, 0)), cands: lastCands, rejected: { noSpot: lastRej[0], tooNear: lastRej[1], tooFar: lastRej[2] }, minD: warmed ? 38 : 7, hidden: hidden || (!nets.some(Boolean) ? 'no walking paths here (sidewalks not built yet?)' : null) };
     }, get simH() { return ux?.life ? simClockH : null; },
+    // 탈것(택시 등)이 걸린 시간만큼 깃든 시민의 일과 시계를 앞당긴다 (분). 깃들지 않았으면 아무것도 안 한다
+    advClock(m) { if (ux?.life && Number.isFinite(simClockH) && m > 0) simClockH = (simClockH + m / 60) % 24; },
     startRide: x => setNav(x, 0), startSpot: x => setNav(x, 1), sendUtterance, injectTopic, stepSocialNow, update, dispose,
   };
 }

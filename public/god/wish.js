@@ -4,6 +4,7 @@
 // 번들 밖 모듈. vignette.js가 새로 깃들 때만 부른다. 소원이 있는 동안만 1초에 한 번 거리를 본다(그리기 코드 없음).
 // 글: public/data/god/wishes.json (놀이용 글)
 import { isRestDay } from '../lib/kr-holidays.js';
+const noWork = n => !n?.occupation || /무직/.test(n.occupation) || n.age >= 65 || n.age < 20; // small-wish.js noWork 와 같은 규칙
 const D = document, U = p => new URL(p, D.baseURI).href;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
@@ -109,8 +110,9 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
   SM = await import(U('god/small-wish.js')).then(m => m.mount(el.querySelector('.ws'), J, n, () => upChip())).catch(() => null);
   box.SM = SM; box.upChip = upChip;
   if (s.w[n.uuid] === day()) return smallOnly(box, npc, n); // 오늘 이 사람의 큰 소원은 이미 들어줌: 작은 소원만
+  // w: 1 = 일하는 사람의 소원(퇴근 뒤 한잔, 정시 퇴근). 무직, 65세 이상, 20세 미만에게는 내지 않는다
   // h: [시작, 끝) 시각이 붙은 소원은 그 사람 시계(hr)가 그 사이일 때만 (점심 약속은 점심때, 퇴근 뒤 한잔은 저녁에)
-  const rest = isRestDay(), atH = c => (c.wd == null || c.wd === +!rest) && (hr == null || !c.h || (c.h[0] <= c.h[1] ? hr >= c.h[0] && hr < c.h[1] : hr >= c.h[0] || hr < c.h[1]));
+  const rest = isRestDay(), nw = noWork(n), atH = c => !(c.w && nw) && (c.wd == null || c.wd === +!rest) && (hr == null || !c.h || (c.h[0] <= c.h[1] ? hr >= c.h[0] && hr < c.h[1] : hr >= c.h[0] || hr < c.h[1]));
   const pool = (J.w[sit] || J.w[sit === 'relief' ? 'fine' : 'ok'] || []).filter(atH);
   const h = (n.uuid.charCodeAt(2) || 0) + +day().slice(8);
   let w = null, at = null;
@@ -119,12 +121,14 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
   const text = fill(L(w.t), v); big = 1; box.t = text;
   const me = { n, w, at, el, t: 0, won0: null, done: false };
   cur = me;
+  if (G()) G().wishAt = Number.isFinite(at?.x) ? at : null; // 택시 행선지 (interact/city-interact.js taxi)
   G()?.ensureQuests?.().then(q => { me.won0 = q.state.won; }, () => {});
   const dirOf = (x, z, p) => L(J.ui.dirs[Math.round(((Math.atan2(x - p.x, p.z - z) * 57.3 + 360) % 360) / 45) & 7]);
   let sub0 = '';
   const show = sub => { sub0 = sub; if (me.done) return; wm.innerHTML = `<small><span>${esc(fill(L(J.ui.k), v))}</span></small><span translate="no">${esc(text)}</span>${sub ? `<em>${sub}</em>` : ''}<button type="button" class="au${me.au ? ' on' : ''}">${esc(L(me.au ? J.ui.autoOff : J.ui.auto))}</button>${me.au?.m ? `<em>${esc(me.au.m)}</em>` : me.note ? `<em>${esc(me.note)}</em>` : ''}`; };
   const note = t => { me.note = L(t); clearTimeout(me.nt); me.nt = setTimeout(() => { me.note = ''; show(sub0); }, 4000); show(sub0); };
-  show('');
+  const anyPh = w.k === 'act' && w.fx?.length === 1 && w.fx[0] === 'flash'; // 사진 소원: 정해진 곳 없이 어디서든 (사진 모드로 한 장)
+  show(anyPh ? esc(L(J.ui.anyPhoto)) : '');
   // 알아서 하기: 누르면 소원 장소(친구, 쉬는 곳, 맞는 가게, 가까운 시민, 일터)로 걸어가고(멀면 버스, 지하철로 친다) 도착하면 그 일을 시작한다.
   // 가게는 메뉴를 열고, 시민은 말을 건다. 사람이 방향키나 조이스틱을 쓰면 바로 멈춘다.
   const MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'];
@@ -160,6 +164,7 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
   const auStart = async () => {
     const g = G(); if (!g?.st) return;
     if (g.st.mode === 'drive' || g.st.mode === 'fly') g.setMode?.('walk'); // 차나 하늘에서 누르면 내려서 걷는다
+    if (anyPh) return note(J.ui.anyPhoto);
     if (g.st.mode !== 'walk') return note(J.ui.autoWait);
     if (w.k === 'act' && !w.fx.includes('talk') && !me.ci) {
       const cj = await fetch(U('data/city-interact.json')).then(r => r.json()).catch(() => null);
@@ -271,7 +276,7 @@ export async function start({ n, sit, v, npc, fill, onDone, hr }) {
   };
   wm.onclick = e => { if (!e.target.closest('.au')) return; me.au ? auStop() : void auStart(); };
   const finish = async () => {
-    if (me.done) return; auStop(); me.done = true;
+    if (me.done) return; auStop(); me.done = true; if (G()?.wishAt === at) G().wishAt = null;
     s.w[n.uuid] = day(); s.wn = (s.wn || 0) + 1; (s.wd ||= {})[day()] = (s.wd[day()] || 0) + 1;
     for (const k of Object.keys(s.wd)) if (k !== day()) delete s.wd[k];
     const k = Object.keys(s.w); if (k.length > 300) delete s.w[k[0]];
@@ -330,4 +335,4 @@ function smallOnly({ el, SM, upChip }, npc, n) {
   return null;
 }
 
-export function stop() { if (cur) { const c = cur; cur = null; c.stop?.(); } }
+export function stop() { if (G()) G().wishAt = null; if (cur) { const c = cur; cur = null; c.stop?.(); } }
