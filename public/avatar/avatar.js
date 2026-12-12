@@ -2,6 +2,7 @@
 // 번들 밖 모듈(src/lazy-entry.js가 extMod('avatar')로 부름). 쓰는 번들 함수와 three는 __koopLib로 받는다. CSS는 src/avatar/avatar.css(번들)
 const { THREE, GLTFLoader, lruG, mkEl, ldJ, svJ, makeGeo, getSh } = globalThis.__koopLib;
 import { buildHeadAcc, buildBackAcc, critique, improve, generate } from './avatar-style.js';
+import { createMotion, PB } from './avatar-motion.js';
 
 let AM, amP, SKEY, PKEY, ADIR, MPATH, PARTS, COLORS, COP, PRULES, FGEO, AVC, AVRE;
 const { max: Mx, min: Mn, abs: Ma, hypot: Mh, floor: Mf, round: Mr, random: Mrnd, sin: Ms, cos: Mc, PI } = Math;
@@ -16,14 +17,6 @@ export const setAvatarUi = u => { if (u) UI = { ...UI, ...u, lockLegs: new Set(u
 
 // 피부색을 따로 고르지 않았을 때 쓰는 밝은 복숭아빛 기본 피부 (원본 Quaternius 황갈색보다 밝고, 툰 명암에서도 귤빛으로 뜨지 않게)
 const DEF_SKIN = '#f7d3bd';
-// 절차 모션 덧입히기(점프, 낙하 허우적, 착지 웅크림): 믹서 결과 위에 로컬 회전을 곱한다
-const PB = ['UpperArmL', 'UpperArmR', 'LowerArmL', 'LowerArmR', 'UpperLegL', 'UpperLegR', 'LowerLegL', 'LowerLegR', 'Torso', 'Head', 'FootL', 'FootR'];
-const _m = new THREE.Matrix4(), _r = [new THREE.Matrix4(), new THREE.Matrix4()];
-const _q = new THREE.Quaternion(), _e = new THREE.Euler();
-const rotB = (b, x, y, z) => { if (b) b.quaternion.multiply(_q.setFromEuler(_e.set(x, y, z))); };
-const _pq = new THREE.Quaternion(), _aq = new THREE.Quaternion();
-const rotW = (b, axis, ang) => { if (!ang) return; b.parent.getWorldQuaternion(_pq); _aq.setFromAxisAngle(axis, ang); b.quaternion.premultiply(_pq.clone().invert().multiply(_aq).multiply(_pq)); };
-export const POSE = { arm: [1, 0, 0], fore: [1, 0, 0], leg: 1 };
 const reT = (i, n) => AVRE[i].test(n || '');
 const isSkin = n => reT(0, n), isEye = n => reT(1, n), isFace = n => reT(2, n), isHair = n => reT(3, n);
 export const loadAvatarMeta = () => (amP ||= fetch('data/avatar-meta.json').then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).then(d => {
@@ -676,61 +669,24 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     before = prof ? structuredClone(prof) : null; draft = normalize(before || {}); renderWardrobe(); return true;
   }
 
-  // 공중,착지 상태: air 공중 시간, fallW,jumpW 0~1 가중치(부드럽게), landT 착지 웅크림, hitT 세게 떨어졌을 때 비틀
-  const mo = { air: 0, vy: 0, fallW: 0, jumpW: 0, landT: 0, hitT: 0, t: 0, force: null, sitT: 0, sitW: 0 };
-  const ease = (a, b, k) => a + (b - a) * Mn(1, k);
-  function overlay(ins) {
-    const [aL, aR, fL, fR, uL, uR, lL, lR, to, hd, ftL, ftR] = ins.pb, { fallW: fw, jumpW: jw, sitW: sw, t } = mo, lw = mo.landT > 0 ? Ms(PI * Mn(1, mo.landT / .32)) : 0;
-    // 착지 웅크림 .2, 앉기 .45: 무릎을 접으면 엉덩이가 내려가야 발이 바닥,엉덩이가 의자에 닿는다
-    ins.w.position.y = ins.wy - .2 * lw - .45 * sw; for (const f of [ftL, ftR]) if (f) f.matrixAutoUpdate = true;
-    if (fw < .01 && jw < .01 && lw < .01 && sw < .01) return;
-    // 발 뼈는 Root에 붙은 IK식이라 무릎을 굽혀도 안 따라온다: 덧입히기 전 정강이 기준 상대 행렬을 재 두었다가 다시 붙인다
-    const feet = [[lL, ftL], [lR, ftR]].filter(([l, f]) => l && f);
-    ins.m.updateMatrixWorld(true);
-    feet.forEach(([l, f], i) => _r[i].copy(l.matrixWorld).invert().multiply(f.matrixWorld));
-    const [ax, ay, az] = POSE.arm, [fx, fy, fz] = POSE.fore, F = [0, 0], K = [0, 0];
-    const arm = (k, s) => { rotB(aL, ax * k, ay * k, az * k); rotB(aR, -ax * (s ?? k), -ay * (s ?? k), -az * (s ?? k)); };
-    if (fw > .01) {
-      const sL = Ms(t * 13) * .45, sR = Ms(t * 13 + 2.1) * .45, pL = Ms(t * 9) * .55;
-      // 팔: 옆으로 번쩍 들고 허우적, 아래팔도 흔들림. 다리: 자전거 페달처럼 번갈아
-      arm((1.25 + sL) * fw, (1.25 + sR) * fw);
-      rotB(fL, fx * (.5 + sR) * fw, fy * (.5 + sR) * fw, fz * (.5 + sR) * fw); rotB(fR, -fx * (.5 + sL) * fw, -fy * (.5 + sL) * fw, -fz * (.5 + sL) * fw);
-      F[0] += (.35 - pL) * fw; F[1] += (.35 + pL) * fw; K[0] += (.7 - pL * .6) * fw; K[1] += (.7 + pL * .6) * fw;
-      rotB(to, -.18 * fw, 0, 0); rotB(hd, -.25 * fw, Ms(t * 5) * .2 * fw, 0);
-    }
-    // 앉기: 허벅지 앞으로 90도, 정강이 아래로(벤치,의자, city-interact가 매 프레임 sit()을 부름)
-    if (sw > .01) { F[0] += 1.5 * sw; F[1] += 1.5 * sw; K[0] += 1.5 * sw; K[1] += 1.5 * sw; arm(.12 * sw); }
-    if (jw > .01) { arm(.55 * jw); F[0] += .75 * jw; F[1] += .25 * jw; K[0] += 1.1 * jw; K[1] += .55 * jw; }
-    if (lw > .01) { arm(.35 * lw); F[0] += .7 * lw; F[1] += .7 * lw; K[0] += 1.25 * lw; K[1] += 1.25 * lw; rotB(to, .3 * lw, 0, 0); }
-    // 다리는 체형마다 로컬 축이 달라 몸 기준 좌우축(월드)으로 돌린다: 허벅지는 앞으로, 정강이는 뒤로 접기
-    const A = V3(0, 1, 0).cross(ins.w.getWorldDirection(V3())).normalize();
-    [[uL, lL], [uR, lR]].forEach(([u, l], i) => { if (!u || !l) return; rotW(u, A, -F[i]); u.updateMatrixWorld(true); rotW(l, A, K[i]); });
-    // 오른발 뼈는 거울 행렬이라 decompose하면 뒤집힌다: 행렬을 그대로 넣는다
-    feet.forEach(([l, f], i) => { l.updateWorldMatrix(true, false); f.matrix.copy(_m.copy(f.parent.matrixWorld).invert().multiply(l.matrixWorld).multiply(_r[i])); f.matrixAutoUpdate = false; f.matrixWorldNeedsUpdate = true; });
-  }
+  const motion = createMotion(THREE);
 
   function update(dt, state, fleet, velVec) {
     if (!act || getPerson?.() !== skins.casual || !skins.casual.visible) return;
     const spd = velVec ? Mh(velVec.x, velVec.z) : 0; let cl = AVC[25], rt = 1;
-    const walkAir = state.mode === 'walk' && !state.onGround && !fleet?.paraOpen, f = mo.force;
-    mo.t += dt;
-    if (walkAir) { mo.air += dt; mo.vy = state.vy ?? 0; }
-    else if (mo.air > 0) { if (mo.air > .3 && mo.vy < -5) mo.landT = .32; if (mo.vy < -17) mo.hitT = .7; mo.air = 0; }
-    mo.landT = f === 'land' ? .16 : Mx(0, mo.landT - dt); mo.hitT = f === 'hit' ? .3 : Mx(0, mo.hitT - dt);
-    const falling = f === 'fall' || (walkAir && mo.air > .3 && mo.vy < -3), jumping = f === 'jump' || (walkAir && !falling && mo.vy > 0);
-    mo.sitT = f === 'sit' ? .2 : Mx(0, mo.sitT - dt); mo.sitW = ease(mo.sitW, mo.sitT > 0 ? 1 : 0, dt * 9);
-    mo.fallW = ease(mo.fallW, falling ? 1 : 0, dt * 8); mo.jumpW = ease(mo.jumpW, jumping ? 1 : 0, dt * 10);
-    if (waveT > 0) { waveT = Mx(0, waveT - dt); cl = AVC[28]; }
-    else if (mo.hitT > 0) cl = 'hit';
-    else if (state.mode === 'fly' || fleet?.paraOpen) { cl = AVC[27]; rt = .72; }
-    else if (walkAir || falling || jumping || mo.landT > 0 || mo.sitT > 0) cl = AVC[25];
+    if (waveT > 0) waveT = Mx(0, waveT - dt);
+    const ms = motion.step(dt, state, fleet, spd, waveT > 0 || state.mode === 'fly');
+    if (waveT > 0) cl = AVC[28];
+    else if (motion.mo.hitT > 0) cl = 'hit';
+    else if (state.mode === 'fly' || ms.fly) { cl = AVC[27]; rt = .72; }
+    else if (ms.hold) cl = AVC[25];
     else if (spd > 5.8) { cl = AVC[27]; rt = Mn(1.45, Mx(.85, spd / 9)); }
     else if (spd > .35) { cl = AVC[26]; rt = Mn(1.45, Mx(.75, spd / 4.2)); }
     // 덧입힌 회전이 쌓이지 않게: 클립이 안 쓰는 뼈는 지난 프레임의 깨끗한 값으로 되돌린 뒤 믹서를 돌린다
     const pq = act.pq ||= act.pb.map(b => b?.quaternion.clone());
     act.pb.forEach((b, i) => b && b.quaternion.copy(pq[i]));
     playClip(act, cl, rt); act.mx.update(dt); for (const [b, v] of act.sh) b.scale.copy(v);
-    act.pb.forEach((b, i) => b && pq[i].copy(b.quaternion)); overlay(act);
+    act.pb.forEach((b, i) => b && pq[i].copy(b.quaternion)); motion.overlay(act);
   }
   ensureUI();
   return {
@@ -740,7 +696,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     get parts() { return order.map(id => { const p = parts.get(id); return { id, body: p.body, slot: p.slot, label: p.label?.[0] || p.id }; }); },
     get clip() { return act?.cl || null; },
     setShadowCast(v) { shCast = !!v; for (const x of act?.pc || []) x.m.castShadow = shCast; },
-    ensureReady, apply, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, update, set motion(v) { mo.force = v || null; }, sit() { mo.sitT = .2; }, pose: POSE,
+    ensureReady, apply, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, update, set motion(v) { motion.force = v; }, critiqueMotion: () => motion.critique(act), get fidgets() { return motion.fidgets; }, sit: () => motion.sit(),
     dispose() {
       closeW(true); dispInst(act); act = null;
       for (const l of hairC.values()) for (const it of l) it.geo.dispose(); hairC.clear();
