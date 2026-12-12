@@ -1,0 +1,13 @@
+{
+  "id": "busan-gadeokdo-old-lighthouse",
+  "kind": "landmark",
+  "name": "Historic Gadeokdo Lighthouse, Busan (부산 가덕도 구등대)",
+  "files": ["models/heroes/busan-gadeokdo-old-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.829016, 34.989717],
+  "notes": "Unplaced original Blender exterior of the preserved 1909 lighthouse at 10 Oeyangpo-ro, Gangseo-gu, Busan. The Korea Heritage Service designation map supplies the provisional WGS84 locator [128.829016, 34.989717] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2112100500000). The Academy of Korean Studies reports 9.1 m from the building foundation and 105.6 square meters for the square keeper building (https://encykorea.aks.ac.kr/Article/E0067027). The export uses the reported height and a nominal 10.28 m square derived from that area. The 11.04 x 9.10 x 12.59 m GLB envelope includes projecting details and stair treads. Opening spacing, cornices, tower section and roof profiles are visual estimates. The public 2025 approach and IALA nomination photos support the integrated octagonal tower, stepped parapet apertures and projecting timber entry (https://www.nocutnews.co.kr/news/6280782 and https://heritage.iala.int/lighthouses/gadeokdo-lighthouse/). Two renders of the reimported GLB and 47 ray probes checked the silhouette, parapet and canopy. Meters, +Y up, centered Y=0 ground origin and local +Z facing the porch. The footprint center, true front bearing, threshold grade, hidden elevation details and small ornament remain uncertain. See audit/regional-landmarks/busan-gadeokdo-old-lighthouse.md."
+}
