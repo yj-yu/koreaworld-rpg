@@ -24,6 +24,13 @@ const D = document, $ = id => D.getElementById(id), V3 = (x, y, z) => new THREE.
 const bar = $('bar').firstElementChild, setP = v => { bar.style.width = Mn(100, Mr(v * 100)) + '%'; };
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 
+// 대기 산란 근사: 해 쪽을 바라보는 먼 안개는 햇빛 색으로 밝아진다 (조명 재질만, 추가 uniform 없음)
+THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('fogColor, fogFactor', 'fgC, fogFactor').replace('#ifdef USE_FOG', `#ifdef USE_FOG
+vec3 fgC = fogColor;
+#if (defined(STANDARD) || defined(LAMBERT) || defined(PHONG) || defined(TOON)) && NUM_DIR_LIGHTS > 0
+{ vec3 fgS = directionalLights[0].color; float fgA = max(dot(normalize(-vViewPosition), directionalLights[0].direction), 0.);
+fgC = mix(fogColor, min(fogColor * (.5 + .8 * fgS / max(max(fgS.r, fgS.g), max(fgS.b, 1e-4))) * 1.22, vec3(1.)), pow(fgA, 6.) * .7); }
+#endif`);
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Mn(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .56;
