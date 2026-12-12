@@ -10,6 +10,7 @@ export const KEYS = {
   photo: { label: 'F2', code: 'F2' },
   postcard: { label: 'Shift+P', code: 'KeyP', shift: true },
   taste: { label: 'Shift+T', code: 'KeyT', shift: true },
+  hero: { label: 'Shift+R', code: 'KeyR', shift: true },
   haggle: { label: 'Shift+H', code: 'KeyH', shift: true },
   quizSkip: { label: 'Esc', code: 'Escape' },
 };
@@ -41,6 +42,9 @@ export function buildGuide(f) {
     `지역 축제 ${f.fests}개는 실제 달력 기간에만 장식이 생겨요`,
     '장날 노점 가까이에서 걸을 때 흥정 한 번 (기념품 값을 조금 깎아 줘요 / 돈은 그대로)',
   ], [[K.haggle.label, '흥정 (장날 노점 가까이 / 운전 중 제외)']]);
+  if (f.heroes) add('heroes', '🦸 동네 영웅', [
+    `광역시 ${f.heroes}곳마다 지어낸 동네 사람 한 명이 명소를 도는 부탁 ${f.heroSteps}가지를 줘요 (끝내면 도장 +${xp(f.heroReward)} XP)`,
+  ], [[K.hero.label, '동네 영웅에게 말 걸기 (걸을 때 곁에서)']]);
   add('radio', '📻 지역 라디오', [
     `광역시 ${f.radioCities}곳에 들어서고 ${f.radioDelay}초 뒤 지금 교통,날씨,시간대를 알려 줘요 (도시마다 ${f.radioCool}분에 한 번)`,
   ]);

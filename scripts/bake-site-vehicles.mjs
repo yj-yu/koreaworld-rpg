@@ -13,6 +13,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { xz, korea, hash, inPoly, segD, blocked } from './lib/korea-cells.mjs';
 import { writeParkedTiles } from './lib/parked-tiles.mjs';
+import { hardGround } from './lib/korea-landcover.mjs';
+// [BLDG-A] V47 WorldCover is the drawn ground outside Seoul only (Seoul chunks have their own terrain cover): the hard ground check skips Seoul chunk points
+const seoulC = new Map(), inSeoul = (x, z) => { const k = Math.floor(x / 500) + '_' + Math.floor(z / 500); if (!seoulC.has(k)) seoulC.set(k, fs.existsSync(path.join(path.resolve(import.meta.dirname, '..'), `public/chunks/c_${k}.bin`))); return seoulC.get(k); };
+const hard = (x, z) => inSeoul(x, z) || hardGround(x, z);
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/osm/construction-korea.json'), OUT = path.join(ROOT, 'public/data/site-veh'), OUT_BIG = path.join(ROOT, 'public/data/site-big');
 const CHECK = process.argv.includes('--check');
@@ -40,7 +44,9 @@ for (const e of J.elements.sort((a, b) => a.id - b.id)) {
       // 여유 0.4 m 둘레, 옆면 가운데, 꼭짓점 그대로도 본다
       const pts = [[x, z]]; for (const a of [L + .4, 0, -L - .4]) for (const s of [Wd + .4, -Wd - .4]) pts.push([x + fx * a + fz * s, z + fz * a - fx * s]); pts.push([x + fx * (L + .4), z + fz * (L + .4)], [x - fx * (L + .4), z - fz * (L + .4)]);
       for (const a of [L, -L]) for (const s of [Wd, -Wd]) pts.push([x + fx * a + fz * s, z + fz * a - fx * s]);
-      if (pts.some(([px, pz]) => !inPoly(px, pz, P)) || blocked(pts, 2.5)) continue;
+      // [BLDG-A] V47 on the drawn hard ground only (outside Seoul: WorldCover built-up or bare at every body point, scripts/lib/korea-landcover.mjs): gpu-a 1213-b 1
+      //   saw a crane on the grass beside a site's gravel pad and a mixer on a lawn between offices
+      if (pts.some(([px, pz]) => !inPoly(px, pz, P)) || blocked(pts, 2.5) || pts.some(([px, pz]) => !hard(px, pz))) continue;
       put.push([x, z, yaw, kind]);
     }
     if (!put.length) { inc('noRoom'); continue; }
@@ -56,7 +62,7 @@ for (const e of J.elements.sort((a, b) => a.id - b.id)) {
       for (const a of [L + .4, 0, -L - .4]) for (const sd of [Wd + .4, -Wd - .4]) pts.push([x + fx * a + fz * sd, z + fz * a - fx * sd]);
       pts.push([x + fx * (L + .4), z + fz * (L + .4)], [x - fx * (L + .4), z - fz * (L + .4)]);
       if (tip) pts.push([x + fx * tip, z + fz * tip]);
-      if (pts.some(([px, pz]) => !inPoly(px, pz, P)) || blocked(pts, 2.5)) continue;
+      if (pts.some(([px, pz]) => !inPoly(px, pz, P)) || blocked(pts, 2.5) || pts.some(([px, pz]) => !hard(px, pz))) continue;
       big.push([x, z, yaw, kind]); break;
     }
     bigC.push(...big); for (const [x, z] of put) allVeh.push([x, z]);
