@@ -1680,6 +1680,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     let a = obGrid.get(k); if (!a) obGrid.set(k, a = []); a.push(o);
   }
   // kind: 0 AI 차, 1 차도 위 보행자, 2 걷는 플레이어, 3 플레이어 차, 4 인도 위 보행자(차를 막지 않는다)
+  // 같은 쪽으로 가는 플레이어 차보다 이 차가 앞서 있으면(합류,나란히 달리다 앞선 차) 플레이어 차 때문에 서지 않는다(서로 기다리는 교착 방지).
+  const aheadOfPlayer = (x, z, tx, tz) => { const c = st?.car; if (!c) return false; const fx = -Msin(c.yaw), fz = -Mcos(c.yaw); return fx * tx + fz * tz > 0.3 && (x - c.pos.x) * fx + (z - c.pos.z) * fz > 0; };
   function aheadLimit(ag, sp) {
     const m = ag.motion, x = m[4], z = m[6], y = m[5], tx = m[7], tz = m[8], look = Mmin(30, 7 + m[1] * 1.25 + ag.len * 0.5);
     const cx = Mfloor((x + tx * look * 0.5) / OB), cz = Mfloor((z + tz * look * 0.5) / OB), rr = look > 14 ? 2 : 1;
@@ -1709,7 +1711,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
             if (b > -ag.wid && (bt !== obt ? bt < obt : ta < tb - 0.3 || (Mabs(ta - tb) <= 0.3 && ag.slot < o.ref.slot))) continue;
             along = Mmax(0.31, a);
           } else if (lat > lim || along > look + o.r) continue;
-        } else if (lat > lim || along > look + o.r) continue;
+        } else if (lat > lim || along > look + o.r || o.kind === 3 && aheadOfPlayer(x, z, tx, tz)) continue;
         // [BLDG-B] tighter standing gap in a congestion zone at rush hour (regional.js JAM_GAP)
         const gap = along - ag.len * 0.5 - (o.kind === 0 ? o.ref.len * 0.5 : o.r) - 1.6 + (jamK ? jamK * RX.JAM_GAP : 0);
         const lim2 = gap <= 0 ? 0 : Mmin(sp, gap * (o.kind === 0 ? 1.15 : 0.9));
@@ -1800,12 +1802,25 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (!st && !ot) return true;
     return t === 1 ? lane < (st ? 0.5 : n / 2) : lane > (st ? n - 1.5 : n / 2 - 1);
   }
+  const PCB = { len: 4.8, wid: 2 };
+  // 비켜 갈 쪽(왼쪽 1~6 m, 앞 45 m)에 마주 오는 차(플레이어 차 포함)가 없나
+  function oncomingFree(ag) {
+    const m = ag.motion, x = m[4], z = m[6], tx = m[7], tz = m[8];
+    for (let d = 0; d <= 40; d += OB) for (const o of obGrid.get(obKey(Mfloor((x + tx * d) / OB), Mfloor((z + tz * d) / OB))) || []) {
+      if (o.kind === 3 ? -Msin(st.car.yaw) * tx - Mcos(st.car.yaw) * tz > -0.5 : o.kind !== 0 || o.ref === ag || o.ref.motion[7] * tx + o.ref.motion[8] * tz > -0.5) continue;
+      const dx = o.x - x, dz = o.z - z, a = dx * tx + dz * tz, l = dz * tx - dx * tz;
+      if (a > 0 && a < 45 && l < -1 && l > -6) return false;
+    }
+    return true;
+  }
   function laneFree(ag, e, lane) {
     const m = ag.motion, x = m[4], z = m[6], tx = m[7], tz = m[8], t = laneOffset(e, lane, ag.wid, m[0]) - ag.lo;
     for (let i = 0; i < 9; i++) for (const o of obGrid.get(obKey(Mfloor(x / OB) + i % 3 - 1, Mfloor(z / OB) + ((i / 3) | 0) - 1)) || []) {
-      if (o.kind || o.ref === ag || o.ref.motion[7] * tx + o.ref.motion[8] * tz < 0.7) continue;
+      // 플레이어 차(kind 3)도 본다: 자동 주행으로 나란히 달리는 플레이어 차로 밀고 들어오지 않게
+      const q = o.kind === 3 ? PCB : o.kind ? null : o.ref;
+      if (!q || q === ag || !o.kind && q.motion[7] * tx + q.motion[8] * tz < 0.7) continue;
       const dx = o.x - x, dz = o.z - z;
-      if (Mabs(dx * tx + dz * tz) < (ag.len + o.ref.len) * 0.5 + 2.5 && Mabs(dz * tx - dx * tz - t) < (ag.wid + o.ref.wid) * 0.5 + 0.2) return false;
+      if (Mabs(dx * tx + dz * tz) < (ag.len + q.len) * 0.5 + 2.5 && Mabs(dz * tx - dx * tz - t) < (ag.wid + q.wid) * 0.5 + 0.2) return false;
     }
     return true;
   }
@@ -1877,7 +1892,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (m[1] < 0.3 && sp > 1 && !ag.sr && !ag.pursuit && (ag.rw = (ag.rw || 0) + dt) < 0.5 + (ag.slot % 4) * 0.2 + (jamK && ag._who === 0 ? jamK * RX.JAM_START : 0)) sp = 0; else if (m[1] >= 0.3) ag.rw = 0;
     // 멈춰 있는 장애물(사고 차, 쓰러진 사람, 서 있는 플레이어 차)은 안쪽(중앙선 쪽)으로 비켜 지나간다.
     ag.stuckT = sp < 0.5 && ag._who >= 0 && ag._whoV < 0.8 ? (ag.stuckT || 0) + dt : 0;
-    if (ag.stuckT > (ag._who === 2 ? 3 : 1.4) && ag.swT <= 0 && !ag.pursuit) {
+    // 플레이어 차(3)는 신호 대기 줄에 선 것일 수 있어 8초(자동 주행 중이면 비키지 않음), 비켜 갈 반대쪽에 마주 오는 차가 있으면 기다린다.
+    if (ag.stuckT > (ag._who === 2 ? 3 : ag._who === 3 ? (APM?.on ? 1e9 : 8) : 1.4) && ag.swT <= 0 && !ag.pursuit && oncomingFree(ag)) {
       ag.swT = 4.5;
       ag.stuckT = 0;
     }
@@ -2175,7 +2191,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (car) addOb(playerCarPos.x, playerCarPos.y, playerCarPos.z, 2.2, 3, null);
       else if (st?.mode !== 'fly') addOb(px, py, pz, 0.5, 2, null);
     }
-    if (AP.on && car) apUpdate(dt); else if (AP.on) autopilot(false);
+    if (car && !apP) apLoad();
+    if (APM?.on) { if (car) APM.update(dt); else APM.set(false); }
     respawnBudget = 6;
     chaseD = Infinity;
     // 시간대별 교통량: 밤에는 승용차 절반, 낮에는 8할, 출퇴근(아침,노을)에는 전부. 끄는 차는 멀리 있을 때만 사라진다.
@@ -2306,115 +2323,31 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const wq = wheelQ.pop(); if (wq) { wq.hi[1] = wq.hiIM.material = wheelMat(glbVehMat, wq.hi[0]); warmHidden(wq.hiIM); }
   }
 
-  // ---- 자동 주행 (2026-12-10): 플레이어 차가 도로 그래프를 따라 오른쪽 차로로 달린다. 지도에서 고른 목적지가 있으면
-  // 간선 단위 A*(유턴,급회전 벌점)로 길을 찾고, 없으면 도로를 따라 돈다. 곡선 앞 감속, 실제 신호, 앞차,보행자 간격을 지킨다.
-  // 조향은 pure pursuit, 출력은 st.car.ai {st 조향각, a 가속, b 제동}로 넘겨 플레이어와 같은 차량 물리를 쓴다.
-  const AP = { on: false, path: [], k: 0, s: 0, dest: null, t: 0, ag: { motion: new Float64Array(14), slot: 999, len: 4.6, wid: 1.9 } }, _mo = [0], _o6 = new Float64Array(6);
-  function apNearest(x, z, fx, fz) {
-    let best = null, bd = 1600, bs = 0;
-    eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), id => {
-      const e = edges[id], P = e.pts;
-      if (e.ys) return;
-      for (let i = 0; i + 3 < P.length; i += 2) {
-        const p = segProj(x, z, P[i], P[i + 1], P[i + 2], P[i + 3]), l = Msqrt(p[4]) || 1;
-        const d = p[3] + (1 - ((P[i + 2] - P[i]) * fx + (P[i + 3] - P[i + 1]) * fz) / l) * 120;
-        if (d < bd) { bd = d; best = e; bs = e.cumLen[i >> 1] + p[0] * l; }
-      }
-    });
-    return best && [best, bs];
-  }
-  function apRoute(e0, gx, gz) {
-    let g = -1, gd = Infinity;
-    for (const n of nodes) { const d = (n[0] - gx) ** 2 + (n[1] - gz) ** 2; if (d < gd && n[3].length) { gd = d; g = n[5]; } }
-    const cost = new Float64Array(edges.length).fill(Infinity), via = new Int32Array(edges.length).fill(-1), H = [];
-    const push = (f, id) => { let i = H.push([f, id]) - 1; while (i) { const p = (i - 1) >> 1; if (H[p][0] <= f) break; [H[i], H[p]] = [H[p], H[i]]; i = p; } };
-    const pop = () => { const top = H[0], last = H.pop(); if (H.length) { let i = 0; H[0] = last; for (;;) { const a = i * 2 + 1, b = a + 1; let m = i; if (a < H.length && H[a][0] < H[m][0]) m = a; if (b < H.length && H[b][0] < H[m][0]) m = b; if (m === i) break; [H[i], H[m]] = [H[m], H[i]]; i = m; } } return top; };
-    cost[e0.id] = 0; push(0, e0.id);
-    for (let n = 0; H.length && n < 60000; n++) {
-      const [, id] = pop(), e = edges[id];
-      if (e.v === g) { const out = []; for (let k = id; k >= 0; k = via[k]) out.push(edges[k]); return out.reverse(); }
-      for (const cid of nodes[e.v][3]) {
-        const c = edges[cid], dot = e.dx1 * c.dx0 + e.dz1 * c.dz0;
-        if (c.v === e.u && nodes[e.v][3].length > 1) continue;
-        const nc = cost[id] + c.L * (c.c <= 1 ? 0.75 : c.c === 2 ? 0.88 : 1) + 6 + (1 - dot) * 14;
-        if (nc < cost[cid]) { cost[cid] = nc; via[cid] = id; const n2 = nodes[c.v]; push(nc + Mhypot(n2[0] - gx, n2[1] - gz) * 0.75, cid); }
-      }
-    }
-    return null;
-  }
-  const apEdge = k => {
-    const P = AP.path;
-    while (k >= P.length && !AP.dest && P.length) { const n = chooseNextEdge(AP.ag, P[P.length - 1]); if (!n) break; P.push(n); }
-    return P[k];
+  // 자동 주행(Z): 경로,차로 계획,속도 계획(IDM),조향은 번들 밖 public/traffic-ext/autopilot.js. 여기서는 그래프와 신호,장애물 격자만 빌려 준다.
+  // chooseNextEdge용 가짜 차(AG)는 목적지 없이 도로를 따라 돌 때 다음 길을 고른다.
+  const AG = { motion: new Float64Array(14), slot: 999, len: 4.6, wid: 1.9 };
+  let APM = null, apP = null;
+  const apHP = { x: 0, y: 0, z: 0 }, apPO = { kind: 0, pk: 1, x: 0, y: 0, z: 0, ref: null };
+  const apX = {
+    hit: (x, z, y, r) => (apHP.x = x, apHP.z = z, !!coll?.push?.(apHP, r, y)), road: (x, z) => !coll?.kindAt || coll.kindAt(x, z) === 1,
+    st, get edges() { return edges; }, get nodes() { return nodes; }, get lights() { return lights; },
+    spec: id => FleetSpecs[id], tb: () => graph.tb, toast: (k, o) => onToast?.(lifeText(k, o)),
+    edgesNear: (x, z, f, r) => eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), f, r),
+    next: e => (AG.motion[5] = st?.car?.pos?.y || 0, chooseNextEdge(AG, e)), turnOf, laneCount, sample: sampleEdgeAt, inBox, stopRem,
+    laneOff: (e, l, w, s) => (e.cr || e.ys || curbOf(e), laneOffset(e, l, w, s)),
+    sig: (L, ea) => signalPhaseState(L, simTime, ea, _sigOut).veh,
+    obs: (x, z, r, f) => {
+      for (let i = Mfloor((x - r) / OB); i <= Mfloor((x + r) / OB); i++) for (let j = Mfloor((z - r) / OB); j <= Mfloor((z + r) / OB); j++) for (const o of obGrid.get(obKey(i, j)) || []) f(o);
+      // 골목,갓길 주차 차량(장애물 격자에 없다)도 멈춘 차로 본다
+      for (const q of parked) { const m = q.motion; if ((m[4] - x) ** 2 + (m[6] - z) ** 2 < r * r) { apPO.x = m[4]; apPO.z = m[6]; apPO.y = m[5]; apPO.ref = q; f(apPO); } }
+    },
   };
-  // 경로 위 d 미터 앞 지점(차로 중심): _o6[0..3] = x, z, tx, tz. 반환값은 그 지점의 간선
-  function apAt(d) {
-    let k = AP.k, s = AP.s + d, e = apEdge(k);
-    AP.end = false;
-    while (e && s > e.L) { s -= e.L; const n = apEdge(++k); if (!n) { s = e.L; AP.end = true; break; } e = n; }
-    if (!e) return null;
-    _mo[0] = s; sampleEdgeAt(e, _mo, _o6);
-    const n = laneCount(e), lo = laneOffset(e, n > 2 ? 1 : 0, 1.9, s);
-    _o6[0] -= _o6[3] * lo; _o6[1] += _o6[2] * lo;
-    return e;
-  }
-  function autopilot(on = !AP.on, gx, gz) {
-    const c = st?.car;
-    if (!on || !c || st.mode !== 'drive') { if (AP.on) onToast?.(lifeText(on ? 'apNo' : 'apOff')); AP.on = false; if (c) c.ai = null; return false; }
-    const fx = -Msin(c.yaw), fz = -Mcos(c.yaw), hit = apNearest(c.pos.x, c.pos.z, fx, fz);
-    if (!hit) { onToast?.(lifeText('apNo')); return (AP.on = false); }
-    AP.dest = Number.isFinite(gx) ? [gx, gz] : null;
-    AP.path = AP.dest ? apRoute(hit[0], gx, gz) : [hit[0]];
-    if (!AP.path) { AP.dest = null; AP.path = [hit[0]]; }
-    let len = -hit[1]; for (const e of AP.path) len += e.L;
-    Object.assign(AP, { on: true, k: 0, s: hit[1], t: 0 });
-    c.ai = { st: 0, a: 0, b: 0 }; c.onTakeover = () => { AP.on = false; onToast?.(lifeText('apOff')); };
-    onToast?.(lifeText(AP.dest ? 'apGo' : 'apOn', { d: (len / 1000).toFixed(1) }));
+  const apLoad = () => apP ??= import(/* @vite-ignore */ rxUrl.replace('regional.js', 'autopilot.js')).then(m => { APM = m.createAutopilot(apX); }, () => {});
+  function autopilot(on, gx, gz) {
+    if (APM) return APM.set(on, gx, gz);
+    if (on === false) return false;
+    apLoad().then(() => APM?.set(true, gx, gz));
     return true;
-  }
-  function apUpdate(dt) {
-    const c = st.car, sp = FleetSpecs[c.id] || {}, v = c.speed, fx = -Msin(c.yaw), fz = -Mcos(c.yaw);
-    if (!c.ai) { AP.on = false; return; }
-    // 현재 간선 위 위치(s) 갱신, 끝을 지나면 다음 간선으로
-    let e = apEdge(AP.k), P = e.pts, bd = Infinity;
-    for (let i = 0; i + 3 < P.length; i += 2) {
-      const p = segProj(c.pos.x, c.pos.z, P[i], P[i + 1], P[i + 2], P[i + 3]);
-      if (p[3] < bd) { bd = p[3]; AP.s = e.cumLen[i >> 1] + p[0] * Msqrt(p[4]); }
-    }
-    if (AP.s > e.L - 0.8 && apEdge(AP.k + 1)) { AP.s = 0; AP.k++; if (AP.k > 40 && !AP.dest) { AP.path.splice(0, 30); AP.k -= 30; } }
-    if (bd > 900) { AP.t += dt; if (AP.t > 1.5) autopilot(true, ...(AP.dest || [])); return; }
-    AP.t = 0;
-    const spd = Mabs(v), Ld = Mmax(7, Mmin(26, 5 + spd * 0.75));
-    if (!apAt(Ld)) return;
-    const yt = Matan2(c.pos.x - _o6[0], c.pos.z - _o6[1]) - c.yaw, a = Matan2(Msin(yt), Mcos(yt));
-    const wb = Mmax(3, (sp.length || 4.6) * 0.85), ms = sp.steer || 0.6;
-    // 목표 속도: 도로 제한속도(e.vl, street-traffic이 채움, 없으면 등급별), 앞 곡선, 신호, 앞차,보행자, 목적지
-    let vt = Mmin(e.vl || [22, 19, 16, 13.5, 10][e.c] || 12, (sp.maxSpeed || 30) * 0.9);
-    const cap = (d, vc) => { vt = Mmin(vt, Msqrt(vc * vc + 2 * 2.6 * Mmax(0, d))); };
-    if (Mabs(a) > 1.9) vt = Mmin(vt, 3);
-    // 곡선: 6m 간격 접선 변화로 반경을 어림해 횡가속 3.2m/s² 이하가 되도록 미리 줄인다.
-    let qx = NaN, qz = 0;
-    for (let d = 0; d <= 90; d += 6) {
-      if (!apAt(d) || AP.end) { if (AP.dest) cap(d - 16 - AP.s % 6, 0); break; }
-      if (d) cap(d - 6, Mmax(4.5, Msqrt(3.2 * 6 / Mmax(1e-3, Macos(Mmin(1, qx * _o6[2] + qz * _o6[3]))))));
-      qx = _o6[2]; qz = _o6[3];
-    }
-    let k = AP.k, rem = -AP.s;
-    for (let ed = apEdge(k); ed && rem < 100; ed = apEdge(++k)) {
-      const red = (lid, ea, at) => { const L = lights[lid]; if (L && at > -0.5 && signalPhaseState(L, simTime, ea, _sigOut).veh >= 0.45 && at > spd * spd / 11 - 1.5) cap(at - 1, 0); };
-      if (ed.el >= 0 && !inBox(ed)) red(ed.el, ed.ea, rem + ed.L - stopRem(ed) - AP.ag.len * 0.5);
-      if (ed.ms) for (const [s, lid, ea] of ed.ms) red(lid, ea, rem + s - 6.2);
-      rem += ed.L;
-    }
-    const m = AP.ag.motion;
-    m[4] = c.pos.x; m[5] = c.pos.y; m[6] = c.pos.z; m[7] = fx; m[8] = fz; m[1] = spd; AP.ag.len = sp.length || 4.6; AP.ag.wid = sp.width || 1.9;
-    jamK = 0;
-    vt = aheadLimit(AP.ag, vt);
-    if (AP.dest && !apEdge(AP.k + 1) && AP.s > e.L - 20 && spd < 0.4) { c.ai = null; AP.on = false; onToast?.(lifeText('apArr')); return; }
-    const err = vt - v;
-    c.ai.st = Mmax(-ms, Mmin(ms, 2 * Msin(a) * wb * (1 + spd / 30) / Ld * (v < 0 ? -1 : 1)));
-    c.ai.a = err > 0.2 ? Mmin(1, err * 0.45) : 0;
-    c.ai.b = err < -0.6 ? Mmin(1, -err * 0.3) : 0;
   }
 
   if (st?.pos) initSpawn(st.pos.x, st.pos.z);
@@ -2431,7 +2364,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
   return {
     siren,
-    root, graph, agents, parked, wanted, update, pedLight, pedGo, get restStops() { return RST; }, autopilot, get autopiloting() { return AP.on; }, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
+    root, graph, agents, parked, wanted, update, pedLight, pedGo, get restStops() { return RST; }, autopilot, get autopiloting() { return !!APM?.on; }, get apm() { return APM; }, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; refreshRegional(pos.x, pos.z); initSpawn(pos.x, pos.z); },
     // 간선 끝 신호의 차량 신호값(SIGNAL_VEH), 신호 없으면 -1, 화살표가 있으면 음수 아닌 값에 +2
     tlS,

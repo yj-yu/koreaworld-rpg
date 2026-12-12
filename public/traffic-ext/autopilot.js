@@ -1,0 +1,514 @@
+// 자동 주행(Z, 번들 밖 모듈, src/traffic/index.js가 처음 운전할 때 불러온다).
+// 구조는 실제 자율주행 차의 계층을 작게 옮겼다.
+//  1) 경로: 간선 단위 A*(도로 등급, 회전 각도, 좌회전,유턴 벌점, OSM 회전 금지 제외). 지도 도로선에는 T자 교차로 노드가 빠진 곳이 많아
+//     (막다른 간선이 그래프를 작은 조각으로 끊는다) 간선 끝이 다른 도로선 위(차도 폭 안)에 닿으면 그 지점에서 이어지는 길로 본다.
+//     목적지에 닿지 못하면 가장 가까이 가는 길.
+//  2) 차로 계획: 다음 회전에 맞는 차로(좌회전 1차로, 우회전 끝 차로, 직진은 2차로, 도착 전 끝 차로)로 옆 차로에 빈틈이 있을 때만 옮긴다.
+//     비상등 켜고 선 차나 오래 멈춘 차가 길을 막으면 옆 차로로 비켜 간다.
+//  3) 기준 경로: 차로 중심선, 교차로는 진입,진출 차로를 잇는 2차 베지어 곡선, 지금 차 위치에서 목표 차로로 부드럽게 붙는 횡 이동.
+//  4) 속도 계획: 제한속도(앞 구간 제한이 낮으면 미리 감속), 곡률 x 속도² <= 편안한 횡가속, 신호(황색 딜레마 구간,
+//     좌회전 화살표, 적색 우회전 일시정지), 도착점.
+//  5) 차 따라가기: IDM(Intelligent Driver Model, Treiber, Hennecke, Helbing 2000). 기준 경로 띠 안의 차,보행자와 1,2초 뒤 예측 위치까지 본다.
+//  6) 제어: pure pursuit 조향(곡률을 이 게임 차량 모델의 조향각으로 바꿈), 가속도 요구를 가속,제동 페달로 바꾸고 저크를 제한한다.
+// 수치(편안한 가속 1.6 m/s², 감속 2.2 m/s², 횡가속 2.4 m/s², 차간 시간 1.3초)는 도심 운전 연구에서 흔한 범위로 고른 추정값이다.
+export function createAutopilot(X) {
+  const { min, max, abs, sqrt, hypot, sin, cos, atan2, acos, floor, ceil, sign } = Math;
+  const FREE = [22, 19, 16, 13.5, 10], A_MAX = 1.6, B_COMF = 2.2, A_LAT = 2.4, T_GAP = 1.3, S0 = 2.2, STEP = 2.5;
+  const AP = { on: false, path: [], off: [], ix: [], iz: [], k: 0, s: 0, lat: 0, lane: 0, pl: 0, dest: null, goalS: -1, t: 0, aD: 0, pw: 0, hold: null, rorT: 0, lvT: 0, ov: null, cte: 0, v: 0 };
+  const o6 = new Float64Array(6), m1 = [0];
+  const spec = () => X.spec(X.st.car.id) || { length: 4.6, width: 1.9, steer: 0.52, accel: 10, brake: 16, maxSpeed: 34 };
+  const wid = () => spec().width || 1.9;
+  const sm = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+  // 간선 e 위 s 지점, 중심선에서 오른쪽으로 lo 떨어진 점: o6 = x, z, tx, tz
+  const pt = (e, s, lo) => { m1[0] = s; X.sample(e, m1, o6); o6[0] -= o6[3] * lo; o6[1] += o6[2] * lo; };
+
+  // ---- 이어지는 길: 끝 노드의 나가는 간선 + 끝점이 닿는 다른 도로선(노드 없는 T자 교차로). [간선, 들어서는 위치 s]
+  let SG = null, SGn = 0, NB = new Map();
+  const CELL = 16, ck = (i, j) => i * 100003 + j;
+  function segGrid() {
+    const E = X.edges;
+    if (SG && SGn === E.length) return SG;
+    SG = new Map(); SGn = E.length; NB = new Map();
+    for (const e of E) {
+      if (e.dead || e.ys) continue;
+      const P = e.pts;
+      for (let i = 0; i + 3 < P.length; i += 2) {
+        for (let gx = floor(min(P[i], P[i + 2]) / CELL); gx <= floor(max(P[i], P[i + 2]) / CELL); gx++)
+          for (let gz = floor(min(P[i + 1], P[i + 3]) / CELL); gz <= floor(max(P[i + 1], P[i + 3]) / CELL); gz++) {
+            const k = ck(gx, gz); let a = SG.get(k); if (!a) SG.set(k, a = []); a.push(e.id, i);
+          }
+      }
+    }
+    return SG;
+  }
+  function nbrs(e) {
+    segGrid();
+    let r = NB.get(e.id);
+    if (r) return r;
+    r = [];
+    const out = X.nodes[e.v]?.[3] || [];
+    for (const id of out) { const c = X.edges[id]; if (!c.dead && !(c.v === e.u && out.length > 1)) r.push([c, 0]); }
+    if (!e.ys) {
+      const n = e.pts.length, ex = e.pts[n - 2], ez = e.pts[n - 1], best = new Map();
+      for (let gx = floor((ex - 14) / CELL); gx <= floor((ex + 14) / CELL); gx++) for (let gz = floor((ez - 14) / CELL); gz <= floor((ez + 14) / CELL); gz++) {
+        const a = SG.get(ck(gx, gz)); if (!a) continue;
+        for (let q = 0; q < a.length; q += 2) {
+          const c = X.edges[a[q]], i = a[q + 1], P = c.pts;
+          if (c === e || c.u === e.v && c.v === e.u || c.v === e.u && c.u === e.v) continue;
+          const dx = P[i + 2] - P[i], dz = P[i + 3] - P[i + 1], l2 = dx * dx + dz * dz || 1e-6, l = sqrt(l2), t = max(0, min(1, ((ex - P[i]) * dx + (ez - P[i + 1]) * dz) / l2));
+          const d = hypot(ex - P[i] - dx * t, ez - P[i + 1] - dz * t), s = c.cumLen[i >> 1] + t * l;
+          if (d > max(5, (c.w || 8) * 0.5 + 2.5) || s > c.L - 12 || (e.dx1 * dx + e.dz1 * dz) / l < -0.3) continue;
+          const b = best.get(c); if (!b || d < b[1]) best.set(c, [s < 4 ? 0 : s, d]);
+        }
+      }
+      for (const [c, [s]] of best) if (!r.some(q => q[0] === c)) r.push([c, s]);
+    }
+    NB.set(e.id, r);
+    return r;
+  }
+  // 들어서는 방향(간선 c의 s 지점 접선)
+  const dirAt = (c, s) => { if (!s) return [c.dx0, c.dz0]; m1[0] = s + 0.5; X.sample(c, m1, o6); return [o6[2], o6[3]]; };
+  const turnK = (e, dx, dz) => { const r = dx * -e.dz1 + dz * e.dx1; return r > 0.4 ? 2 : r < -0.4 ? 1 : 0; };
+  const push = (c, s) => { const d = dirAt(c, s); AP.path.push(c); AP.off.push(s); AP.ix.push(d[0]); AP.iz.push(d[1]); };
+  // 목적지 없이 달릴 때 다음 길: 가장 곧은 길, 막다른 곳이면 아무 길이나
+  function pickNext(e) {
+    let best = null, bs = -Infinity;
+    for (const [c, s] of nbrs(e)) {
+      const d = dirAt(c, s), sc = e.dx1 * d[0] + e.dz1 * d[1] + (c.c <= 2 ? 0.3 : 0) + (X.tb()?.has(e.id * 1048576 + c.id) ? -6 : 0) + Math.random() * 0.5;
+      if (sc > bs) { bs = sc; best = [c, s]; }
+    }
+    return best;
+  }
+  const E = i => {
+    const P = AP.path;
+    while (i >= P.length && !AP.dest && P.length) { const n = pickNext(P[P.length - 1]); if (!n) break; push(n[0], n[1]); }
+    return P[i];
+  };
+  const OFF = i => AP.off[i] || 0;
+  const turnAt = i => { const e = E(i), n = E(i + 1); return n ? turnK(e, AP.ix[i + 1], AP.iz[i + 1]) : 0; };
+  // 간선 i의 목표 차로: 다음 회전에 맞춘다. 도착 간선(또는 도착 직전 간선)은 끝 차로(길가에 세우기).
+  // 그 간선에서 차체가 차도 안에 드는 차로 범위 [lo, hi] (지도 차로 수가 그려진 차도보다 넓은 곳). 주변 청크가 있을 때 한 번 재서 둔다.
+  function laneRange(e) {
+    if (e._lr) return e._lr;
+    const n = X.laneCount(e), hw = wid() * 0.5 - 0.3;
+    let lo = -1, hi = -1;
+    for (let l = 0; l < n; l++) {
+      let ok = true;
+      for (const f of [0.3, 0.5, 0.7]) { const s = e.L * f; pt(e, s, X.laneOff(e, l, wid(), s)); const nx = -o6[3], nz = o6[2]; if (!X.road(o6[0] + nx * hw, o6[1] + nz * hw) || !X.road(o6[0] - nx * hw, o6[1] - nz * hw)) { ok = false; break; } }
+      if (ok) { if (lo < 0) lo = l; hi = l; }
+    }
+    return lo < 0 ? [0, n - 1] : (e._lr = [lo, hi]);
+  }
+  const fitLane = (e, l) => { const r = laneRange(e); return max(r[0], min(r[1], l)); };
+  function wantLane(i) { return fitLane(E(i), wantLane0(i)); }
+  function wantLane0(i) {
+    const e = E(i), n = X.laneCount(e), t = turnAt(i);
+    if (n < 2) return 0;
+    if (AP.dest && (i === AP.path.length - 1 || i === AP.path.length - 2 && AP.goalS < 120)) return n - 1;
+    if (t === 1) return 0;
+    if (t === 2) return n - 1;
+    const t2 = E(i + 1) && E(i + 1).L - OFF(i + 1) < 70 ? turnAt(i + 1) : 0;
+    if (t2 === 1) return 0;
+    if (t2 === 2) return n - 1;
+    return min(n - 1, n > 2 ? 1 : 0);
+  }
+  // 간선 i(i > k)에 들어설 때의 차로: 돈 쪽 가장자리, 직진은 이어 받는다.
+  function entryLane(i) {
+    const n = X.laneCount(E(i)), t = turnAt(i - 1);
+    return fitLane(E(i), t === 1 ? 0 : t === 2 ? n - 1 : min(n - 1, i - 1 === AP.k ? AP.lane : wantLane(i)));
+  }
+  const laneAt = i => (i === AP.k ? AP.lane : i === AP.k - 1 ? AP.pl : entryLane(i));
+  // 교차로 곡선 반경: 간선 i와 i+1이 꺾이는 곳(거의 직진이거나 유턴이면 0)
+  function cornerR(i) {
+    const e = E(i), n = E(i + 1);
+    if (!e || !n || e.ys || n.ys) return 0;
+    const dot = e.dx1 * AP.ix[i + 1] + e.dz1 * AP.iz[i + 1];
+    return dot < 0.985 && dot > -0.5 ? min(11, (e.L - OFF(i)) * 0.45, (n.L - OFF(i + 1)) * 0.45) : 0;
+  }
+  // 기준 경로에서 차 위치(AP.s)부터 d 미터 앞 점: o6. W.i, W.s(그 간선 위 위치), W.end(경로 끝)
+  const W = { i: 0, s: 0, end: false };
+  function ref(d) {
+    let i = AP.k, s = AP.s + d, w = 0;
+    W.end = false;
+    for (;;) {
+      const e = E(i);
+      if (!e) return null;
+      const Rp = i > 0 && i >= AP.k ? cornerR(i - 1) : 0;
+      if (Rp > 0 && s < OFF(i) + Rp) return bez(i - 1, (Rp + s - OFF(i)) / (2 * Rp), i, s);
+      const n = E(i + 1), R = n ? cornerR(i) : 0;
+      if (!n || s <= e.L - R) {
+        if (s > e.L) { s = e.L; W.end = true; }
+        const tgt = X.laneOff(e, laneAt(i), wid(), s) + (i === AP.k && AP.nud && s < AP.nud[1] ? AP.nud[0] : 0);
+        // 지금 간선에서는 현재 횡 위치에서 목표 차로까지 부드럽게 옮긴다(차로 변경,복귀 궤적).
+        // 다음 간선들은 앞 간선 끝 차로 위치에서 이어 받아 부드럽게 옮긴다(간선마다 폭,차로 수가 달라 차로 중심이 옆으로 뛰는 곳).
+        let lo = tgt;
+        if (i === AP.k) lo = AP.lat + (tgt - AP.lat) * sm((s - AP.s) / max(5, AP.v * 3.2));
+        else if (!(i > 0 && cornerR(i - 1) > 0)) { const pe = E(i - 1), p0 = X.laneOff(pe, laneAt(i - 1), wid(), pe.L); lo = p0 + (tgt - p0) * sm((s - OFF(i)) / max(15, AP.v * 3)); }
+        pt(e, s, lo); W.i = i; W.s = s;
+        return W;
+      }
+      if (s < e.L) return bez(i, (s - (e.L - R)) / (2 * R), i, s);
+      s = s - e.L + OFF(i + 1); i++;
+      if (++w > 60) return null;
+    }
+  }
+  // 간선 i 끝 R 앞(차로 오프셋)과 간선 i+1 들어선 곳에서 R 뒤를 잇는 2차 베지어, t는 0..1
+  function bez(i, t, wi, ws) {
+    const e = E(i), n = E(i + 1), R = cornerR(i), nx = AP.ix[i + 1], nz = AP.iz[i + 1], s1 = OFF(i + 1) + R;
+    const la = i === AP.k ? AP.lat + (X.laneOff(e, AP.lane, wid(), e.L - R) - AP.lat) * sm((e.L - R - AP.s) / max(5, AP.v * 3.2)) : X.laneOff(e, laneAt(i), wid(), e.L - R);
+    pt(e, e.L - R, la); const ax = o6[0], az = o6[1];
+    pt(n, s1, X.laneOff(n, laneAt(i + 1), wid(), s1)); const qx = o6[0], qz = o6[1];
+    const det = e.dx1 * nz - e.dz1 * nx, u = abs(det) > 0.05 ? ((qx - ax) * nz - (qz - az) * nx) / det : -1, ok = u > 0 && u < 3 * R;
+    const cx = ok ? ax + e.dx1 * u : (ax + qx) / 2, cz = ok ? az + e.dz1 * u : (az + qz) / 2, k = 1 - t;
+    const gx = k * (cx - ax) + t * (qx - cx), gz = k * (cz - az) + t * (qz - cz), gl = hypot(gx, gz) || 1;
+    o6[0] = k * k * ax + 2 * t * k * cx + t * t * qx; o6[1] = k * k * az + 2 * t * k * cz + t * t * qz; o6[2] = gx / gl; o6[3] = gz / gl;
+    W.i = wi; W.s = ws; W.end = false;
+    return W;
+  }
+  // 간선 위로 투영: [s, 횡거리(오른쪽 +), 거리²]. from 이후 구간만 본다(들어선 위치 앞은 무시).
+  function proj(e, x, z, from = 0) {
+    const P = e.pts; let bd = Infinity, bs = 0, bl = 0;
+    for (let i = 0; i + 3 < P.length; i += 2) {
+      if (e.cumLen[(i >> 1) + 1] < from) continue;
+      const ax = P[i], az = P[i + 1], dx = P[i + 2] - ax, dz = P[i + 3] - az, l2 = dx * dx + dz * dz || 1e-6, l = sqrt(l2);
+      const t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / l2)), qx = ax + dx * t, qz = az + dz * t, d = (x - qx) ** 2 + (z - qz) ** 2;
+      if (d < bd) { bd = d; bs = e.cumLen[i >> 1] + t * l; bl = ((z - az) * dx - (x - ax) * dz) / l; }
+    }
+    return [bs, bl, bd];
+  }
+  // 고정 장애물로 모든 차로가 막힌 간선: 5분 동안 경로에서 뺀다.
+  const BAN = new Map(), banned = e => { const t = BAN.get(e.id); return t !== undefined && performance.now() - t < 3e5; };
+  function nearestEdge(x, z, fx, fz) {
+    let best = null, bd = 1600, bs = 0;
+    X.edgesNear(x, z, id => {
+      const e = X.edges[id], P = e.pts;
+      if (e.ys || e.dead || banned(e)) return;
+      for (let i = 0; i + 3 < P.length; i += 2) {
+        const dx = P[i + 2] - P[i], dz = P[i + 3] - P[i + 1], l2 = dx * dx + dz * dz || 1e-6, l = sqrt(l2), t = max(0, min(1, ((x - P[i]) * dx + (z - P[i + 1]) * dz) / l2));
+        const d = (x - P[i] - dx * t) ** 2 + (z - P[i + 1] - dz * t) ** 2 + (1 - (dx * fx + dz * fz) / l) * 120;
+        if (d < bd) { bd = d; best = e; bs = e.cumLen[i >> 1] + t * l; }
+      }
+    });
+    return best && [best, bs];
+  }
+  // 1) 경로: 간선 단위 A*. 목표는 목적지에서 가장 가까운 간선들(양방향). 못 닿으면 목적지에 가장 가까이 간 간선까지.
+  function route(e0, s0, gx, gz) {
+    const edges = X.edges, N = edges.length, goals = new Map();
+    let gd = Infinity;
+    X.edgesNear(gx, gz, id => { const e = edges[id]; if (e.ys || e.dead) return; const p = proj(e, gx, gz); if (p[2] < gd) gd = p[2]; goals.set(id, p); }, 2);
+    for (const [id, p] of goals) if (sqrt(p[2]) > sqrt(gd) + 20) goals.delete(id);
+    const cost = new Float64Array(N).fill(Infinity), via = new Int32Array(N).fill(-1), offA = new Float64Array(N), H = [];
+    const hp = (f, id) => { let i = H.push([f, id]) - 1; while (i) { const p = (i - 1) >> 1; if (H[p][0] <= f) break; [H[i], H[p]] = [H[p], H[i]]; i = p; } };
+    const pop = () => { const top = H[0], last = H.pop(); if (H.length) { let i = 0; H[0] = last; for (;;) { const a = i * 2 + 1, b = a + 1; let m = i; if (a < H.length && H[a][0] < H[m][0]) m = a; if (b < H.length && H[b][0] < H[m][0]) m = b; if (m === i) break; [H[i], H[m]] = [H[m], H[i]]; i = m; } } return top; };
+    const hd = id => { const P = edges[id].pts, n = P.length; return hypot(P[n - 2] - gx, P[n - 1] - gz); };
+    cost[e0.id] = 0; offA[e0.id] = s0; hp(hd(e0.id) * 0.75, e0.id);
+    let bestId = e0.id, bestH = hd(e0.id), found = -1;
+    const tb = X.tb();
+    for (let it = 0; H.length && it < 300000; it++) {
+      const [f, id] = pop(), e = edges[id];
+      if (f > cost[id] + hd(id) * 0.75 + 1e-6) continue;
+      if (goals.has(id) && goals.get(id)[0] >= offA[id] + (id === e0.id ? 8 : 0)) { found = id; break; }
+      const h = hd(id); if (h < bestH) { bestH = h; bestId = id; }
+      for (const [c, s] of nbrs(e)) {
+        if (c.dead || banned(c) || tb?.has(e.id * 1048576 + c.id)) continue;
+        const d = dirAt(c, s), t = turnK(e, d[0], d[1]), dot = e.dx1 * d[0] + e.dz1 * d[1];
+        // 도로 등급(큰길 선호), 교차로마다 6(신호 대기 몫), 회전 각도, 좌회전은 더(신호가 길다), 유턴 크게
+        const nc = cost[id] + (c.L - s) * (c.c <= 1 ? 0.75 : c.c === 2 ? 0.88 : 1) + 6 + (1 - dot) * 14 + (t === 1 ? 18 : 0) + (dot < -0.5 ? 120 : 0);
+        if (nc < cost[c.id]) { cost[c.id] = nc; via[c.id] = id; offA[c.id] = s; hp(nc + hd(c.id) * 0.75, c.id); }
+      }
+    }
+    const end = found >= 0 ? found : bestId, ids = [];
+    for (let k = end; k >= 0 && ids.length < 5000; k = k === e0.id ? -1 : via[k]) ids.push(k);
+    ids.reverse();
+    AP.path = []; AP.off = []; AP.ix = []; AP.iz = [];
+    for (let i = 0; i < ids.length; i++) push(edges[ids[i]], i ? offA[ids[i]] : 0);
+    const last = edges[end];
+    AP.reach = found >= 0;
+    AP.goalS = found >= 0 ? min(last.L - 2, max(ids.length > 1 ? OFF(ids.length - 1) + 6 : s0 + 10, goals.get(end)[0])) : last.L - 2;
+  }
+  function set(on = !AP.on, gx, gz) {
+    const c = X.st?.car;
+    if (!on || !c || X.st.mode !== 'drive') { if (AP.on) X.toast(on ? 'apNo' : 'apOff'); AP.on = false; if (c) c.ai = null; return false; }
+    const fx = -sin(c.yaw), fz = -cos(c.yaw), hit = nearestEdge(c.pos.x, c.pos.z, fx, fz);
+    if (!hit) { X.toast('apNo'); return (AP.on = false); }
+    AP.s = hit[1]; AP.k = 0; AP.v = abs(c.speed);
+    AP.dest = Number.isFinite(gx) ? [gx, gz] : null;
+    if (AP.dest) route(hit[0], hit[1], gx, gz);
+    else { AP.path = []; AP.off = []; AP.ix = []; AP.iz = []; push(hit[0], 0); }
+    const p = proj(hit[0], c.pos.x, c.pos.z), n = X.laneCount(hit[0]);
+    AP.lat = p[1]; AP.lane = 0; let bd = Infinity;
+    for (let l = 0; l < n; l++) { const d = abs(X.laneOff(hit[0], l, wid(), AP.s) - p[1]); if (d < bd) { bd = d; AP.lane = l; } }
+    AP.pl = AP.lane;
+    let len = -AP.s; for (let i = 0; i < AP.path.length; i++) len += AP.path[i].L - OFF(i);
+    if (AP.dest) len -= AP.path[AP.path.length - 1].L - AP.goalS;
+    Object.assign(AP, { rv: null, sbT: 0, sb: Infinity, sw: Infinity, on: true, nud: null, goL: null, done: 0, t: 0, aD: 0, pw: 0, hold: null, rorT: 0, rorK: -1, lvT: 0, ov: null });
+    c.ai = { st: 0, a: 0, b: 0 }; c.onTakeover = () => { AP.on = false; X.toast('apOff'); };
+    X.toast(AP.dest ? 'apGo' : 'apOn', { d: (max(0, len) / 1000).toFixed(1) });
+    return true;
+  }
+  // IDM 가속도: 속도 v, 앞 대상 속도 vl, 간격 gap(없으면 Infinity), 희망 속도 v0
+  const idm = (v, vl, gap, v0) => { const ss = S0 + max(0, v * T_GAP + v * (v - vl) / (2 * sqrt(A_MAX * B_COMF))); return A_MAX * (1 - (v / max(0.1, v0)) ** 4 - (gap < 1e8 ? (ss / max(0.1, gap)) ** 2 : 0)); };
+  // 차로 횡 위치 tOff(지금 내 위치 기준) 띠의 바로 앞차와 뒤차: [간격, 속도, 차]
+  function nbLane(tOff, x, z, fx, fz, sp) {
+    let f = null, b = null;
+    X.obs(x, z, 70, o => {
+      if (o.kind !== 0) return;
+      const om = o.ref.motion; if (om[7] * fx + om[8] * fz < 0.6) return;
+      const dx = o.x - x, dz = o.z - z, a = dx * fx + dz * fz, l = dx * -fz + dz * fx;
+      if (abs(l - tOff) > (sp.width + o.ref.wid) * 0.5 + 0.2) return;
+      const g = abs(a) - (sp.length + o.ref.len) * 0.5;
+      if (a >= 0 ? !f || g < f[0] : !b || g < b[0]) (a >= 0 ? (f = [g, om[1], o.ref]) : (b = [g, om[1], o.ref]));
+    });
+    return [f, b];
+  }
+  // MOBIL(Kesting, Treiber, Helbing 2007) 차로 변경 판단. 안전: 옮긴 뒤 새 뒤차가 B_SAFE보다 세게 밟지 않고 앞뒤 간격이 남는다.
+  // 이득: 내 가속 이득 + 공손함 p x (새 뒤차 손해 + 옛 뒤차 이득) > 문턱. 꼭 가야 하는 차로(회전,도착)는 안전만 본다.
+  const B_SAFE = 3, POLITE = 0.3, A_TH = 0.25;
+  function mobil(tOff, x, z, fx, fz, v, sp, v0, must, cur) {
+    const [f, b] = nbLane(tOff, x, z, fx, fz, sp);
+    if (f && f[0] < 1.5 || b && b[0] < 1.5) return false;
+    const bNew = b ? idm(b[1], v, b[0], b[2].maxSpeed || v0) : 0;
+    if (bNew < -B_SAFE) return false;
+    if (must) return true;
+    const aNew = idm(v, f ? f[1] : v0, f ? f[0] : 1e9, v0), aOld = idm(v, cur ? cur[1] : v0, cur ? cur[0] : 1e9, v0);
+    const bOld = b ? idm(b[1], f ? f[1] : b[1], b[0] + (f ? f[0] + sp.length : 1e9), b[2].maxSpeed || v0) : 0;
+    return aNew - aOld + POLITE * (bNew - bOld) > A_TH;
+  }
+  const rx = new Float64Array(80), rz = new Float64Array(80), rtx = new Float64Array(80), rtz = new Float64Array(80);
+  function update(dt) {
+    const c = X.st.car, sp = spec(), v = c.speed, fx = -sin(c.yaw), fz = -cos(c.yaw);
+    if (!c.ai) { AP.on = false; return; }
+    AP.v = abs(v);
+    // --- 위치 추정: 지금 간선과 다음 간선에 투영, 다음 간선이 더 가깝고 그 위에 올라섰으면 넘어간다.
+    let e = E(AP.k);
+    if (!e) { set(false); return; }
+    let p = proj(e, c.pos.x, c.pos.z, OFF(AP.k));
+    // 부딪혀 뒤로 밀리면 앞서 간 간선 번호를 되돌린다(안 그러면 멀리 있는 목표를 향해 꺾다 엉킨다).
+    for (let g = 0; g < 3 && AP.k > 0 && p[2] > 4; g++) {
+      const b = E(AP.k - 1), q = proj(b, c.pos.x, c.pos.z, OFF(AP.k - 1));
+      if (!(q[2] + 4 < p[2] && q[0] < b.L - 1.5)) break;
+      AP.k--; e = b; p = q; AP.lane = min(X.laneCount(b) - 1, AP.pl); AP.ov = AP.nud = null;
+      if (AP.rorK > AP.k) AP.rorK = -1;
+    }
+    for (let g = 0; g < 3; g++) {
+      const n = E(AP.k + 1);
+      if (!n) break;
+      const q = proj(n, c.pos.x, c.pos.z, OFF(AP.k + 1));
+      if (p[0] > e.L - 0.6 || q[0] > OFF(AP.k + 1) + 0.5 && q[2] <= p[2] + 0.25 && p[0] > e.L - cornerR(AP.k) - 2) {
+        const t = turnAt(AP.k), nl = X.laneCount(n);
+        AP.pl = AP.lane; AP.k++; e = n; p = q;
+        AP.lane = fitLane(n, t === 1 ? 0 : t === 2 ? nl - 1 : min(nl - 1, AP.lane));
+        AP.ov = AP.nud = null;
+        if (AP.goL && X.lights[E(AP.k - 1).el] === AP.goL) AP.goL = null;
+        if (AP.k > 40 && !AP.dest) { for (const a of [AP.path, AP.off, AP.ix, AP.iz]) a.splice(0, 30); AP.k -= 30; if (AP.rorK >= 0) AP.rorK -= 30; }
+      } else break;
+    }
+    AP.s = p[0]; AP.lat = p[1];
+    const nL = X.laneCount(e), rem = e.L - AP.s;
+    AP.cte = AP.lat - X.laneOff(e, min(AP.lane, nL - 1), wid(), AP.s);
+    // 길에서 많이 벗어나면(밀리거나 사고, 길 없는 곳에서 켬) 천천히 길로 돌아가고, 30 m 넘게 3초면 지금 자리에서 다시 경로를 짠다.
+    const far = p[2] > 100;
+    if (p[2] > 900) { AP.t += dt; if (AP.t > 3) set(true, ...(AP.dest || [])); } else AP.t = far ? AP.t + 1e-9 : 0;
+    const spd = AP.v, len = sp.length || 4.6, hl = len * 0.5;
+    const wm = globalThis.__game?.weather?.mode, wf = wm === 'rain' ? 0.88 : wm === 'snow' ? 0.7 : 1;
+    const lim = ed => min(ed.vl || FREE[ed.c] || 12, (sp.maxSpeed || 30) * 0.92) * wf;
+    // --- 차로 계획
+    let want = AP.ov ? AP.ov.l : wantLane(AP.k);
+    if (want > nL - 1) want = nL - 1;
+    if (AP.lane > nL - 1) AP.lane = nL - 1;
+    if (want !== AP.lane && rem > 18 && (AP.k === 0 || AP.s > OFF(AP.k) + cornerR(AP.k - 1) + 2)) {
+      const step = AP.lane + (want > AP.lane ? 1 : -1), tOff = X.laneOff(e, step, wid(), AP.s) - AP.lat;
+      if (mobil(tOff, c.pos.x, c.pos.z, fx, fz, spd, sp, lim(e), true)) AP.lane = step;
+    }
+    // --- 조향: pure pursuit, 앞을 볼 거리는 속도에 비례
+    const Ld = max(6, min(28, 4.5 + spd * 0.55));
+    if (!ref(Ld)) return;
+    const tx = o6[0], tz = o6[1];
+    const yt = atan2(c.pos.x - tx, c.pos.z - tz) - c.yaw, al = atan2(sin(yt), cos(yt));
+    const wb = max(3, len * 0.85), ms = sp.steer || 0.52;
+    const steer = max(-ms, min(ms, 2 * sin(al) / Ld * wb * (1 + spd / 30) * (v < 0 ? -1 : 1)));
+    // --- 속도 계획: 허용 속도 = min(제한, 곡선, 앞 구간 제한)에서 편안한 감속으로 거꾸로 계산
+    let v0 = lim(e);
+    const cap = (d, vc) => { v0 = min(v0, sqrt(vc * vc + 2 * B_COMF * max(0, d))); };
+    if (abs(al) > 1.3 || far) v0 = min(v0, far ? 5 : 3);
+    const H = min(150, max(45, spd * spd / (2 * B_COMF) + 30));
+    { let d = rem; for (let i = AP.k + 1, ed = E(i); ed && d < H; ed = E(++i)) { cap(d, lim(ed)); d += ed.L - OFF(i); } }
+    // 기준 경로 점(STEP 간격): 곡률과 앞차 찾기에 같이 쓴다.
+    let ns = 0, endAt = Infinity;
+    for (let k = 0; k <= H / STEP && k < 80; k++) {
+      if (!ref(k * STEP)) break;
+      rx[k] = o6[0]; rz[k] = o6[1]; rtx[k] = o6[2]; rtz[k] = o6[3]; ns = k + 1;
+      if (W.end) { endAt = k * STEP; break; }
+    }
+    // 곡률은 점 위치의 방향 변화로 잰다(차로 중심이 옆으로 옮겨 가는 곳도 잡힌다).
+    for (let k = 2; k < ns; k++) {
+      const ax = rx[k - 1] - rx[k - 2], az = rz[k - 1] - rz[k - 2], bx = rx[k] - rx[k - 1], bz = rz[k] - rz[k - 1], la = hypot(ax, az) || 1, lb = hypot(bx, bz) || 1;
+      const kap = acos(max(-1, min(1, (ax * bx + az * bz) / (la * lb)))) / ((la + lb) * 0.5);
+      if (kap > 1e-3) cap((k - 1) * STEP - hl * 0.5, max(3.5, sqrt(A_LAT / kap)));
+    }
+    // --- 정지 대상(IDM 가상 앞차): [앞 범퍼에서 거리, 그 대상 속도, 최소 간격]
+    const stops = [];
+    if (AP.dest) { let d = -AP.s; for (let i = AP.k; i < AP.path.length - 1; i++) d += AP.path[i].L - (i > AP.k ? OFF(i) : 0); d += AP.goalS - (AP.path.length - 1 > AP.k ? OFF(AP.path.length - 1) : 0) - hl; stops.push([d, 0, 0.3]); AP.goalD = d; }
+    else if (endAt < Infinity) stops.push([endAt - hl - 2, 0, 0.5]);
+    // 신호: 정지선(교차로 끝 노드에서 가장 넓은 팔 반폭 + 7 m 앞), 중간 횡단보도 신호
+    let rr = -AP.s - hl, firstStop = Infinity;
+    for (let i = AP.k, ed = E(i); ed && rr < 140; ed = E(++i)) {
+      if (i > AP.k) rr -= OFF(i);
+      const t = turnAt(i), chk = (Lt, ea, d) => {
+        if (!Lt || d < -0.5) return;
+        const s = X.sig(Lt, ea), arrow = ((Lt[6] ?? 1) & 1) === 1;
+        let go = s === 0 || s === 0.25;
+        if (arrow && t === 1) go = s === 0.25 || s === 0.75;
+        if (go) { if (AP.hold === Lt) AP.hold = null; if (AP.goL === Lt) AP.goL = null; return; }
+        // 황색: 2.8 m/s²로 못 서면(딜레마 구간) 지나간다. 이미 서기로 했으면 끝까지 선다.
+        const need = spd * spd / (2 * max(0.1, d));
+        // 황색에 지나가기로 했으면(goL) 적색으로 바뀌어도 그대로 지나간다(딜레마 구간 통과, 실제 신호는 전적색 시간이 있다).
+        if (AP.goL === Lt || s === 0.5 && AP.hold !== Lt && need > 2.8) { AP.goL = Lt; return; }
+        if (AP.hold !== Lt && d < 1.5 && need > 7) return;
+        // 적색 우회전: 정지선에 2초 서 있었으면 천천히 돈다(보행자,차는 앞차 찾기가 본다).
+        if (t === 2 && AP.rorL === Lt && AP.rorT > 2) { AP.rorK = i; return; }
+        AP.hold = Lt; stops.push([d, 0, 0.6]); firstStop = min(firstStop, d);
+        if (t === 2 && d < 3 && spd < 0.3) { if (AP.rorL !== Lt) AP.rorT = 0; AP.rorL = Lt; AP.rorT += dt; }
+      };
+      if (ed.el >= 0 && !X.inBox(ed)) chk(X.lights[ed.el], ed.ea, rr + ed.L - X.stopRem(ed));
+      if (ed.ms) for (const [s, lid, ea] of ed.ms) if (s > OFF(i)) chk(X.lights[lid], ea, rr + s - 6.2);
+      rr += ed.L;
+    }
+    // --- 앞차,보행자: 기준 경로 띠(내 폭 + 상대 폭) 안, 지금 위치와 1,2초 뒤 예측 위치.
+    // 교차로 안(정지선을 넘었거나 곡선 구간)에 들어섰으면 비우고 나가는 게 먼저라 예측 위치로는 서지 않는다(지금 띠 안의 차,사람에는 선다).
+    const inJ = AP.k > 0 && AP.s < OFF(AP.k) + cornerR(AP.k - 1) + hl + 2 || (e.el >= 0 && !X.inBox(e) ? rem < X.stopRem(e) - hl : rem < cornerR(AP.k) + hl);
+    let lead = null;
+    X.obs(c.pos.x, c.pos.z, ns * STEP + 10, o => {
+      if (o.kind > 1) return;
+      const car = o.kind === 0, om = car ? o.ref.motion : null, ov = car ? om[1] : 0, vx = car ? om[7] * ov : 0, vz = car ? om[8] * ov : 0;
+      const ow = car ? o.ref.wid * 0.5 : o.r, olen = car ? o.ref.len * 0.5 : o.r;
+      if (abs(o.y - c.pos.y) > 3.5) return;
+      for (let tau = 0; tau <= (car && ov > 1 && !inJ ? 2 : 0); tau++) {
+        const qx = o.x + vx * tau, qz = o.z + vz * tau;
+        let bk = -1, bd = Infinity;
+        for (let k = 0; k < ns; k++) { const d = (rx[k] - qx) ** 2 + (rz[k] - qz) ** 2; if (d < bd) { bd = d; bk = k; } }
+        if (bk < 0) continue;
+        const ddx = qx - rx[bk], ddz = qz - rz[bk], along = bk * STEP + ddx * rtx[bk] + ddz * rtz[bk], lat = abs(ddx * -rtz[bk] + ddz * rtx[bk]);
+        if (lat > wid() * 0.5 + ow + (car ? 0.25 : 0.6) || along < hl * 0.3) continue;
+        const vl = car ? vx * rtx[bk] + vz * rtz[bk] : 0;
+        // 예측: 그 시각에 내가 그 지점 근처(1초 안)에 있을 때만. 같은 방향으로 띠 안에 있는 차는 tau 0이 본다.
+        if (tau && (abs(along / max(spd, 2.5) - tau) > 1.1 || vl > ov * 0.8)) continue;
+        const gap = along - hl - olen;
+        // 옆이나 뒤에 붙은 것(차체가 이미 나란히 겹침)은 서도 소용없다: 앞에 있는 것만 본다.
+        if (gap < -1) continue;
+        if (!lead || gap < lead[0]) lead = [gap, max(-3, vl), S0, o.pk ? { ...o } : o, tau];
+        break;
+      }
+    });
+    if (lead) {
+      stops.push(lead);
+      // 꼬리 물기 금지: 정지선 너머에 거의 선 차가 있으면 초록이어도 정지선에서 기다린다.
+      let sl = Infinity, r2 = -AP.s - hl;
+      for (let i = AP.k, ed = E(i); ed && r2 < lead[0] + 5; ed = E(++i)) { if (i > AP.k) r2 -= OFF(i); if (ed.el >= 0 && !X.inBox(ed)) { const d = r2 + ed.L - X.stopRem(ed); if (d > 1) { sl = d; break; } } r2 += ed.L; }
+      if (sl < lead[0] && lead[1] < 1.5 && lead[0] - sl < len + 6) stops.push([sl, 0, 0.6]);
+      // 비켜 가기: 앞에서 멈춘 차(비상등 정차, 고장)가 5초 넘게 서 있고 신호 대기 줄이 아니면 옆 차로로
+      const o = lead[3];
+      const om = o.kind === 0 ? o.ref.motion : null, onc = om && om[7] * fx + om[8] * fz < -0.3;
+      if (om && om[1] < 0.3 && lead[0] < 25 && !(firstStop < lead[0] + 40) && (onc || o.pk || o.ref.sig === 3 || om[2] > 0 || o.ref.blockT > 5)) AP.lvT += dt; else AP.lvT = 0;
+      // 마주 선 차(중앙선 넘어 비켜 오다 멈춘 차)나 한 차로 길의 정차 차: 내 차로 안에서 오른쪽으로 붙어 지나갈 틈이 있으면 비켜 간다.
+      if (AP.lvT > 3 && !AP.nud && (onc || nL < 2)) {
+        const dx = o.x - c.pos.x, dz = o.z - c.pos.z, lo = dx * -fz + dz * fx, need = lo + wid() * 0.5 + o.ref.wid * 0.5 + 0.35;
+        const room = X.laneOff(e, nL - 1, wid(), AP.s) - X.laneOff(e, AP.lane, wid(), AP.s) + 0.8;
+        if (lo < 0 && need > 0 && need <= room) AP.nud = [need, AP.s + lead[0] + len + 12];
+      }
+      if (AP.lvT > 4 && !AP.ov && nL > 1) {
+        for (const l of [AP.lane - 1, AP.lane + 1]) if (l >= 0 && l < nL && mobil(X.laneOff(e, l, wid(), AP.s) - AP.lat, c.pos.x, c.pos.z, fx, fz, spd, sp, lim(e), true)) { AP.ov = { l, s: AP.s }; AP.lane = l; break; }
+      }
+    } else AP.lvT = 0;
+    // --- 고정 장애물(고가 기둥, 길 위 구조물, 방호벽): 게임 충돌 원(차 폭 x 0.88)으로 기준 경로를 0.2초마다 훑는다.
+    // 막혔으면 1) 그 자리가 비는 옆 차로로(MOBIL 필수 변경, 뒤차 안전 확인) 2) 차도 위에서 비켜 지날 횡 오프셋 3) 그래도 없으면 앞에 선다.
+    const cr = max(1.1, min(2.6, (sp.width || 1.85) * 0.88)) + 0.15, cy = c.pos.y + 0.6;
+    if ((AP.sT = (AP.sT || 0) + dt) > 0.2) {
+      // 여유 0.15 m로 닿으면(sw) 비켜 갈 길을 찾고 천천히, 실제 충돌 원에 닿으면(sb) 그 앞에 선다.
+      AP.sT = 0; AP.sb = AP.sw = Infinity;
+      const kn = min(ns - 1, ceil((spd * spd / (2 * B_COMF) + 45) / STEP));
+      for (let k = 1; k <= kn; k++) if (X.hit(rx[k], rz[k], cy, cr)) { if (AP.sw === Infinity) AP.sw = k * STEP; if (X.hit(rx[k], rz[k], cy, cr - 0.12)) { AP.sb = k * STEP; break; } }
+      if (AP.sw < Infinity && (!AP.ov || !AP.ov.st || AP.ov.l === AP.lane) && !AP.nud && AP.s + AP.sw < e.L - 2) {
+        const sb = AP.s + AP.sw, clear = (lo, hw = wid() * 0.5 - 0.15) => {
+          for (let s = max(AP.s + 3, sb - 9); s <= min(e.L, sb + 12); s += 2) { pt(e, s, lo); const x = o6[0], z = o6[1], nx = -o6[3], nz = o6[2]; if (X.hit(x, z, cy, cr) || !X.road(x + nx * hw, z + nz * hw) || !X.road(x - nx * hw, z - nz * hw)) return false; }
+          return true;
+        };
+        let done = false; AP.sp = 0;
+        for (let dl = 1; dl < nL && !done; dl++) for (const l of [AP.lane + dl, AP.lane - dl]) {
+          if (l < 0 || l >= nL || !clear(X.laneOff(e, l, wid(), sb))) continue;
+          const l1 = AP.lane + sign(l - AP.lane); AP.sp = 1;
+          if (mobil(X.laneOff(e, l1, wid(), AP.s) - AP.lat, c.pos.x, c.pos.z, fx, fz, spd, sp, lim(e), true)) { AP.ov = { l, s: sb, st: 1 }; AP.lane = l1; }
+          done = true; break;
+        }
+        if (!done) {
+          const base = X.laneOff(e, AP.lane, wid(), sb);
+          // 차체가 다 차도에 드는 곳 먼저, 없으면 바퀴 한쪽이 길 가장자리에 걸치는 정도까지
+          out: for (const hw of [wid() * 0.5 - 0.15, 0]) for (const o of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4]) if (clear(base + o, hw)) { AP.nud = [o, sb + 12]; AP.sp = 1; break out; }
+        }
+      }
+    }
+    // 앞길이 막혔으면 비켜 갈 핸들 여유(6 m)를 두고 선다. 비켜 갈 길이 없이 6초 서 있으면 그 간선을 빼고 경로를 다시 짠다.
+    if (AP.sb < Infinity) {
+      stops.push([max(min(AP.sb - STEP - hl, 1), AP.sb - STEP - hl - 6), 0, 0.4]);
+      if (spd < 0.3 && !AP.sp && !AP.nud && !(AP.ov && AP.ov.st) && AP.dest) {
+        if ((AP.bT = (AP.bT || 0) + dt) > 6) { AP.bT = 0; BAN.set(e.id, performance.now()); const D = AP.dest; set(true, ...D); if (!AP.reach) { BAN.delete(e.id); set(true, ...D); } return; }
+      } else AP.bT = 0;
+    }
+    else if (AP.sw < Infinity) cap(AP.sw - hl, 4);
+    // 재량 차로 변경(MOBIL): 꼭 가야 할 차로가 없고(직진 구간, 다음 회전까지 150 m 넘게), 교차로 밖이며 0.5초마다. 오른쪽 차로에 약간 더 점수(우측 통행).
+    if ((AP.mT = (AP.mT || 0) + dt) > 0.5 && !AP.ov && !inJ && nL > 1 && want === AP.lane && rem > 60 && spd > 4) {
+      AP.mT = 0;
+      const cur = lead && lead[3].kind === 0 && !lead[4] ? [lead[0], lead[1]] : null;
+      for (const l of [AP.lane + 1, AP.lane - 1]) {
+        if (l < 0 || l >= nL || fitLane(e, l) !== l) continue;
+        if (mobil(X.laneOff(e, l, wid(), AP.s) - AP.lat, c.pos.x, c.pos.z, fx, fz, spd, sp, v0, false, cur)) { AP.ov = { l, s: AP.s - 1e9 }; AP.lane = l; AP.mobN = (AP.mobN || 0) + 1; break; }
+      }
+    }
+    // 재량으로 옮긴 차로는 다음 간선이나 꼭 가야 할 차로가 생기면 풀린다.
+    if (AP.ov && AP.ov.s < -1e8 && wantLane(AP.k) !== AP.ov.l) AP.ov = null;
+    if (AP.ov && AP.s > AP.ov.s + 45 && AP.ov.s > -1e8) AP.ov = null;
+    if (AP.nud && AP.s > AP.nud[1]) AP.nud = null;
+    // --- IDM: 자유 주행 항 + 앞 대상마다 간격 항, 가장 작은 가속도
+    // 희망 속도보다 빠르면 IIDM(Treiber, Kesting 2013)처럼 편안한 감속 B_COMF 안에서 줄인다(원래 IDM의 (v/v0)^4는 급제동이 된다).
+    const vv = max(0, v), ab2 = 2 * sqrt(A_MAX * B_COMF), fr = vv > v0 ? 1 + B_COMF / A_MAX * (1 - (max(0.1, v0) / vv) ** (A_MAX * 4 / B_COMF)) : (vv / max(0.1, v0)) ** 4;
+    let a = A_MAX * (1 - fr);
+    AP.why = v0 < 1 ? 'v0' : '';
+    for (const q of stops) {
+      const g = max(0.05, q[0]), ss = q[2] + max(0, vv * (q[2] === S0 ? T_GAP : 0.2) + vv * (vv - q[1]) / ab2), aq = A_MAX * (1 - fr - (ss / g) ** 2);
+      if (aq < a) { a = aq; AP.why = q; }
+    }
+    a = max(-8, min(A_MAX, a));
+    // 저크 제한(편안함): 가속은 초당 2.5, 감속은 4 m/s³까지. 급한 상황(요구 감속 3.5 넘음)은 바로.
+    AP.aD = a < -3.5 && a < AP.aD ? a : AP.aD + max(-4 * dt, min(2.5 * dt, a - AP.aD));
+    const aD = AP.aD;
+    // --- 페달: 이 게임 차량 모델(가속 accel x (1 - .55 (v/vmax)²), 발 떼면 v x 0.25 + 0.35 감속, 제동 brake x 1.4)에 맞춰 바꾼다.
+    const drag = vv > 0.3 ? 0.248 * vv + 0.35 : 0, f = (sp.accel || 10) * (1 - 0.55 * min(1, vv / (sp.maxSpeed || 34)) ** 2);
+    let acc = 0, brk = 0;
+    if (aD >= 0) acc = max(1e-3, aD / f);
+    else if (aD > -drag) { AP.pw += -aD / drag; if (AP.pw >= 1) AP.pw -= 1; else acc = 1e-3; }
+    else brk = min(1, (-aD - drag) / ((sp.brake || 16) * 1.4));
+    if (vv < 0.3 && aD < 0) { acc = 0; brk = 1; }
+    if (AP.dest && AP.goalD < 1.5 && vv < 0.3) { c.ai = null; AP.on = false; AP.done = 1; X.toast('apArr'); return; }
+    // 고정 장애물 바로 앞에 서서 비켜 갈 길(옆 차로, 횡 오프셋)은 있는데 앞으로는 못 빠져나가면(차로를 바꾸다 기둥에 걸림)
+    // 1.5초 뒤 뒤쪽이 비었는지 보고 최대 4 m 천천히 후진한다. 핸들은 반대로 꺾어 앞이 비켜 갈 쪽을 보게 한다.
+    if (AP.rv) {
+      AP.rv.t += dt;
+      const bx = c.pos.x - fx * (hl + 2.5), bz = c.pos.z - fz * (hl + 2.5);
+      let clr = true; X.obs(bx, bz, 4, o => { if (o.kind <= 1 && hypot(o.x - bx, o.z - bz) < 3.5) clr = false; });
+      if (hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z) > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2)) AP.rv = null;
+      else { c.ai.st = v < 0 ? steer : -steer; c.ai.a = v < -1.5 ? 0 : -0.2; c.ai.b = 0; return; }
+    }
+    // 몸으로 막힘: 가속을 내는데 2초 넘게 못 나가면(옆에 선 차 범퍼나 기둥 모서리에 걸림) 걸린 차 반대쪽으로 비켜 가고, 그래도 안 되면 조금 후진한다.
+    if (acc > 0.03 && vv < 0.3 && !AP.rv) AP.jT = (AP.jT || 0) + dt; else AP.jT = 0;
+    if (AP.jT > 2) {
+      AP.jT = 0;
+      let bo = null, bd = 64;
+      X.obs(c.pos.x, c.pos.z, 8, o => { if (o.kind !== 0) return; const d = (o.x - c.pos.x) ** 2 + (o.z - c.pos.z) ** 2; if (d < bd) { bd = d; bo = o; } });
+      if (bo && !AP.nud) AP.nud = [(proj(e, bo.x, bo.z)[1] > AP.lat ? -1 : 1) * 1.2, AP.s + 15];
+      else AP.rv = { x: c.pos.x, z: c.pos.z, t: 0 };
+    }
+    if (AP.sb < 7.5 && vv < 0.3 && (AP.nud || AP.ov?.st)) { if ((AP.sbT = (AP.sbT || 0) + dt) > 1.5) { AP.sbT = 0; AP.rv = { x: c.pos.x, z: c.pos.z, t: 0 }; } } else AP.sbT = 0;
+    c.ai.st = steer; c.ai.a = min(1, acc); c.ai.b = brk;
+  }
+  return { set, update, nbrs, X, laneRange, get on() { return AP.on; }, AP };
+}
