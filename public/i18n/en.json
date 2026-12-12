@@ -8635,7 +8635,15 @@
 "할 일 하나를 미뤄 숨을 돌렸습니다": "Put off one task to catch a breath",
 "이번 주도 해냈습니다. 그런데 나는 언제 쉬지요.": "Made it through another week. But when is there time to rest?",
 "이번 주 집안일을 혼자 다 해냈습니다": "Handled all of this week's family duties alone",
-  "한 달(추정): 실수령 {i}, 이 몸이 내는 생활비 {c}, 저축 {s}.": "Per month (estimate): take-home {i}, living costs this body pays {c}, savings {s}.",
-  "맞벌이 가구라 배우자가 {v}를 벌어 생활비를 나눕니다.": "Dual-income household: the spouse earns {v} and shares the living costs.",
-  "외벌이 가구라 이 몸이 생활비를 거의 다 냅니다.": "Single-income household: this body pays almost all living costs."
+"평년 추정": "seasonal estimate",
+"아침은 먹고 다니자": "Let's not skip breakfast",
+"출출하다. 편의점 야식 하나만": "Peckish. Just one late-night snack",
+"추워서 따뜻한 거 한 잔 마시고 싶다": "It's cold. Want something warm to drink",
+"더워 죽겠다. 시원한 거 먹고 싶다": "So hot. Want something cold",
+"비 온다. 어디 잠깐 들어가 있자": "It's raining. Let's duck in somewhere",
+"눈 온다! 밖에서 좀 걸어 볼까": "It's snowing! Maybe a walk outside",
+"퇴근하고 운동 한 판": "Off work. Time for a workout",
+"한 달(추정): 실수령 {i}, 이 몸이 내는 생활비 {c}, 저축 {s}.": "Per month (estimate): take-home {i}, living costs this body pays {c}, savings {s}.",
+"맞벌이 가구라 배우자가 {v}를 벌어 생활비를 나눕니다.": "Dual-income household: the spouse earns {v} and shares the living costs.",
+"외벌이 가구라 이 몸이 생활비를 거의 다 냅니다.": "Single-income household: this body pays almost all living costs."
 }
