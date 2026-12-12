@@ -750,7 +750,8 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
         const fls = () => { if (rp.length > 1 + sw) extrude(rp, ry, prof, col, d); rp = []; ry = []; };
         for (let i = 0; i < P.length; i++) {
           const [nx, nz] = segN(P, i), [px, pz] = P[i];
-          if ((!sw || ys[i] - ht(px, pz) > 2.6) && !openFn(px + nx * s * hw, pz + nz * s * hw, ys[i], nz, -nx)) rp.push(P[i]), ry.push(ys[i]);
+          const qx = px + nx * s * hw, qz = pz + nz * s * hw;
+          if ((!sw || ys[i] - ht(px, pz) > 2.6) && !(ys[i] - ht(qx, qz) < 3.2 && (onGround?.(qx, qz, 0) || nbHit(qx, qz, 0))) && !openFn(qx, qz, ys[i], nz, -nx)) rp.push(P[i]), ry.push(ys[i]);
           else fls();
         }
         fls();

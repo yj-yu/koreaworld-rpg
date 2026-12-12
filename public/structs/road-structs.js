@@ -29,6 +29,9 @@ export function mk(I, b, h) {
     for (let i = 0; i < m; i++, o += 10) { P.push([dv.getInt32(o, true) / 10, dv.getInt32(o + 4, true) / 10]); Y.push(dv.getInt16(o + 8, true) / 10); }
     items.push({ t, w, P, Y });
   }
+  // 평지 입구의 산악 터널: 입구에서 덮개가 땅에 묻히는 곳까지는 열린 진입로(type 3)가 그린다. 진입로 땅쪽 끝은 터널 끝점과 같은 자리
+  // (scripts/fix-tunnel-cover.mjs). 터널 입구벽과 속은 진입로 안쪽 끝부터
+  for (const it of items) if (it.t == 2) it.op = [it.P[0], it.P.at(-1)].map(p => { const r = items.find(r => r.t == 3 && r.P.at(-1)[0] == p[0] && r.P.at(-1)[1] == p[1]); return r ? plen(r.P) : 0; });
   // SM 대입과 같은 작업 안에서 ready를 보내므로 첫 build 전에 준비가 끝난다
   self.postMessage({ type: 'ready' });
   const f = (ch, ...X) => build(items, ch, X);
@@ -42,6 +45,14 @@ function along(P, Y, s) {
   for (; i < P.length - 1; i++) { const L = dir(P[i - 1], P[i])[2]; if (acc + L >= s) break; acc += L; }
   const [ux, uz, L] = dir(P[i - 1], P[i]), t = min(1, max(0, (s - acc) / L));
   return [P[i - 1][0] + ux * L * t, P[i - 1][1] + uz * L * t, Y[i - 1] + (Y[i] - Y[i - 1]) * t, ux, uz];
+}
+// 터널 천장 높이: 땅까지 깊이 d에서 덮개 .7 m를 뺀 값, 2.9 m(작은 차가 지나는 높이) ~ 6.1 m
+const tH = d => min(6.1, max(2.9, d - .7));
+// 폴리라인의 거리 a ~ b 구간을 4 m 간격 점으로
+function cut(P, Y, a, b) {
+  const n = max(1, ceil((b - a) / 4)), Q = [], H = [];
+  for (let k = 0; k <= n; k++) { const v = along(P, Y, a + (b - a) * k / n); Q.push([v[0], v[1]]); H.push(v[2]); }
+  return [Q, H];
 }
 const plen = P => { let L = 0; for (let i = 1; i < P.length; i++) L += dir(P[i - 1], P[i])[2]; return L; };
 // 상판,계단 점을 1 m 간격으로 (extrude, ribbon이 노면 높이를 점마다 읽음)
@@ -86,7 +97,8 @@ function build(items, ch, [B, ways]) {
   const steel = TB[11], rail = TB[9], conc = TB[15], dark = [.012, .012, .014], ASP = TB[4][1].map(v => v ** 2.2), WHT = [.78, .78, .74], TILE = [.62, .6, .52], UPW = [.2, .2, .21], CEIL = [.1, .1, .11], LAMP = [1, .9, .66];
   // 터널 속 (이 청크에 드는 구간만): 노면,차선, 아래 밝은 타일 벽과 위 어두운 벽, 천장, 천장 양쪽 조명 줄,
   // 바깥 덮개(땅이 천장보다 낮은 곳은 지형 구멍으로 위에서 보인다)
-  const tube = (P, Y, W, H) => {
+  // 천장은 땅 밑에 둔다(덮개 꼭대기가 땅 위로 솟아 도로와 건물을 덮지 않게): 땅까지 깊이에서 덮개 .7 m를 뺀 높이, 2.9 ~ H m
+  const tube = (P, Y, W, H0) => {
     const [Q, Hs] = dense(P, Y, 4), h2 = W / 2, runs = [];
     let a = -1;
     for (let i = 1; i <= Q.length; i++) {
@@ -95,17 +107,18 @@ function build(items, ch, [B, ways]) {
       if (!ok && a >= 0) { runs.push([a, i]); a = -1; }
     }
     for (const [i0, i1] of runs) {
-      const q = Q.slice(i0, i1), h = Hs.slice(i0, i1);
+      const q = Q.slice(i0, i1), h = Hs.slice(i0, i1), H = q.map((p, i) => min(H0, tH(ht(...p) - h[i]))), H6 = H.map(v => v + .6), H26 = H.map(v => max(2.6, v));
       ext(q, h, [[-h2, 0], [h2, 0]], ASP);
       for (const o of [h2 - .45, .6 - h2]) ext(q, h, [[o - .15, .02], [o, .02]], WHT);
-      ext(q, h, [[h2, 0], [h2, 2.6]], TILE); ext(q, h, [[h2, 2.6], [h2, H]], UPW);
-      ext(q, h, [[-h2, H], [-h2, 2.6]], UPW); ext(q, h, [[-h2, 2.6], [-h2, 0]], TILE);
+      ext(q, h, [[h2, 0], [h2, 2.6]], TILE); ext(q, h, [[h2, 2.6], [h2, H26]], UPW);
+      ext(q, h, [[-h2, H26], [-h2, 2.6]], UPW); ext(q, h, [[-h2, 2.6], [-h2, 0]], TILE);
       ext(q, h, [[h2, H], [-h2, H]], CEIL);
-      ext(q, h, [[-h2 - .5, -.5], [-h2 - .5, H + .6], [h2 + .5, H + .6], [h2 + .5, -.5]], conc);
+      ext(q, h, [[-h2 - .5, -.5], [-h2 - .5, H6], [h2 + .5, H6], [h2 + .5, -.5]], conc);
       const L = plen(q), nL = max(1, Math.round((W - 1.1) / 3.5));
       for (let s = 4; s < L; s += 8) {
         const [x, z, y, ux, uz] = along(q, h, s);
-        for (const o of [h2 - .5, .5 - h2]) box(B, x - uz * o, y + H - .35, z + ux * o, 1.2, .14, .3, LAMP, ux, uz, -1);
+        const hc = H[min(H.length - 1, Math.round(s / L * (H.length - 1)))];
+        for (const o of [h2 - .5, .5 - h2]) box(B, x - uz * o, y + hc - .35, z + ux * o, 1.2, .14, .3, LAMP, ux, uz, -1);
         for (let k = 1; k < nL; k++) { const o = -h2 + .6 + (W - 1.2) * k / nL; box(B, x - uz * o, y + .01, z + ux * o, 3, .02, .14, WHT, ux, uz, -1); }
       }
     }
@@ -254,11 +267,15 @@ function build(items, ch, [B, ways]) {
       continue;
     }
     if (t == 2) {
-      // 터널 입구: 양 끝 각각 [입구, 안쪽 12 m]
-      for (const [p, q, y] of [[P[0], P[1], Y[0]], [P.at(-1), P.at(-2), Y.at(-1)]]) {
+      // 터널 입구: 양 끝 각각 [입구, 안쪽 12 m]. 열린 진입로가 붙은 끝은 진입로 안쪽 끝이 입구
+      let P = it.P, Y = it.Y;
+      if (it.op?.[0] || it.op?.[1]) { const L = plen(P); if (L - it.op[0] - it.op[1] < 8) continue; [P, Y] = cut(P, Y, it.op[0], L - it.op[1]); }
+      for (const [p, q, y, e] of [[P[0], P[1], Y[0], 0], [P.at(-1), P.at(-2), Y.at(-1), 1]]) {
         if (!inCh(p)) continue;
         const [ux, uz] = dir(p, q), nx = -uz, nz = ux, W = w + 1.2, H = 6.4, at = (s, o) => [p[0] + ux * s + nx * o, p[1] + uz * s + nz * o];
         const hb = (s, o, y0, a, h, d, c) => { const [x, z] = at(s, o); box(B, x, y0, z, a, h, d, c, ux, uz, -1); };
+        // 열린 진입로 끝: 산 입구벽 대신 상자형 입구(지하차도처럼 덮개 앞면만, 땅 위 1 m까지)
+        if (it.op?.[e]) { const g = ht(...p), hc = tH(g - y); hb(-.4, 0, y + hc, .8, max(.6, g + 1 - y - hc), W + .6, conc); continue; }
         hb(-.3, 0, y + H, 1.4, 3.6, W + 9, conc);                  // 상부 면벽
         for (const s of [1, -1]) hb(-.3, s * (W / 2 + 2.25), y - 1.5, 1.4, H + 1.5, 4.5, conc); // 좌우 면벽
         hb(7, 0, y + H - .2, 13, 1.4, W + 2, TB[8]);               // 갱문 후드 지붕
