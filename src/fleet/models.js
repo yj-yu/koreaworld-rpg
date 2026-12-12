@@ -58,7 +58,13 @@ function parsePack(ab) {
 let fleetPack = null, fleetP = null, trafficPack = null, trafficP = null;
 const cache = new Map(), parkedC = new Map(), thrustRigs = new WeakMap();
 const getAb = u => fetch(u).then(r => { if (!r.ok) throw Error(r.status); return r.arrayBuffer(); }).then(ab => (new DataView(ab).getUint32(0, true) === 0x32424d46 ? import(/* @vite-ignore */ new URL('lib/fmb2.js', document.baseURI).href).then(m => m.unpack(ab)) : ab));
-export const loadFleetPack = u => fleetPack ? Promise.resolve(fleetPack) : (fleetP ??= Promise.all([getAb(u), fetch('data/fleet-meta.json').then(r => (r.ok ? r.json() : null)).catch(() => null)]).then(([ab, m]) => { if (m) fleetMeta = m; return (fleetPack = parsePack(ab)); }));
+// 시작할 때는 기본 차 1대만 든 fleet-core.fmb(빌드가 dist에 만듦, scripts/meshopt-lite-glbs.mjs)를 받고, 다른 차는 처음 필요할 때(차고, 차 탈취, 바꾸기)
+//   전체 팩을 받는다. 코어가 없거나(개발 서버) 못 읽으면 전체 팩을 바로 받는다. 받는 동안 그 차는 교통 팩의 같은 차종 저폴리 형상으로 보인다
+let fullU = '', fullP = null;
+const full = u => (fullP = getAb(u).then(parsePack));
+export const loadFleetPack = u => fleetPack ? Promise.resolve(fleetPack) : (fullU = u, fleetP ??= Promise.all([getAb(u.replace('fleet-pack', 'fleet-core')).then(parsePack).catch(() => full(u)), fetch('data/fleet-meta.json').then(r => (r.ok ? r.json() : null)).catch(() => null)]).then(([pk, m]) => { if (m) fleetMeta = m; return (fleetPack = pk); }));
+export const loadFleetFull = () => (fullP || (fleetP || Promise.reject(Error('fleet'))).then(() => fullP || full(fullU))).then(pk => (fleetPack = pk), e => { fullP = null; throw e; });
+export const hasFleetModel = id => !!fleetPack?.models[id];
 export const loadTrafficPack = u => trafficPack ? Promise.resolve(trafficPack) : (trafficP ??= getAb(u).then(ab => (trafficPack = parsePack(ab))));
 
 function buildNode(n, pack) {
@@ -71,8 +77,16 @@ function buildNode(n, pack) {
   return o;
 }
 
+let phMat = null;
 export const create = id => {
   if (!specs[id]) throw RangeError(id);
+  if (!fleetPack.models[id]) { // 아직 안 받은 차: 전체 팩을 받기 시작하고 저폴리 대신 모습(userData.ph)을 돌려준다
+    loadFleetFull().catch(() => {});
+    const g = new T.Group(), k = trafficPack && Object.keys(trafficPack.models).find(q => q.startsWith(id + ':'));
+    g.userData.ph = id;
+    if (k) { const m = new T.Mesh(trafficPack.getGeo(trafficPack.models[k]), phMat ||= new T.MeshStandardMaterial({ vertexColors: true, roughness: .55 })); m.castShadow = m.receiveShadow = true; m.userData.sharedGeo = true; g.add(m); }
+    return g;
+  }
   const root = cache.get(id) || cache.set(id, buildNode(fleetPack.models[id], fleetPack)).get(id);
   return root.clone(true);
 };
@@ -111,4 +125,4 @@ export function thrust(root, lift, boost = false, dt) {
 }
 
 export { specs };
-export default { specs, loadFleetPack, loadTrafficPack, create, parkedGeometry, thrust };
+export default { specs, loadFleetPack, loadFleetFull, hasFleetModel, loadTrafficPack, create, parkedGeometry, thrust };

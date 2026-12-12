@@ -7,9 +7,10 @@ const D = document, esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.ch
 // 페르소나 첫 문장 (데이터가 중간에 잘려 있으면 마지막 쉼표까지만, 끝에 …)
 const pers = t => { t = String(t).split(/(?<=[.!?])\s/)[0]; if (!/…$/.test(t)) return t; let k = -1; for (const m of t.matchAll(/(?:며|고|서|으로|지만|는데),?\s/g)) if (m.index > 12) k = m.index + m[0].trimEnd().length; return (k > 0 ? t.slice(0, k).replace(/,$/, '') : t.slice(0, t.lastIndexOf(' '))) + '…'; };
 const AK = {
-  commute_transit: '출퇴근길', work_focus: '일하는 중', lunch_local: '점심 먹으러 가는 길', park_leisure: '동네 산책', social_chat: '이웃 만나러 가는 길',
+  commute_transit: '출퇴근길', work_focus: '일하는 중', lunch_local: '점심 먹으러 가는 길', breakfast_local: '아침 먹으러 가는 길', dinner_local: '저녁 먹으러 가는 길', park_leisure: '동네 산책', social_chat: '이웃 만나러 가는 길',
   rain_shelter: '비 피하는 중', errand_shop: '장보기, 볼일', cafe_break: '카페에서 쉬기', dog_walk: '반려견 산책', exercise_run: '운동하러 가는 길', hike: '등산 가는 길', night_fountain: '밤 산책',
 };
+const meal = (k, h) => k === 'lunch_local' && h < 10 ? 'breakfast_local' : k === 'lunch_local' && h >= 16 ? 'dinner_local' : k; // 식사 칸 이름은 시각으로 (아침 10시 전, 저녁 16시 뒤)
 const CSS = `#koop-me{position:fixed;left:50%;top:max(84px,calc(env(safe-area-inset-top,0px) + 76px));transform:translate(-50%,-8px);z-index:45;width:min(400px,92vw);padding:16px 18px 14px;border-radius:18px;
 background:linear-gradient(160deg,#1b2333f2,#0e131cf5);color:#e5e7eb;box-shadow:0 18px 50px #0008;border:1px solid #ffffff1f;font:500 13px/1.5 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;opacity:0;transition:opacity .25s,transform .25s}
 #koop-me.on{opacity:1;transform:translate(-50%,0)}#koop-me .g{margin:0 0 10px;padding:0 0 10px;border-bottom:1px solid #ffffff14;color:#e9d5ff;font-size:12.5px;line-height:1.55}#koop-me .k{font-size:11px;font-weight:800;letter-spacing:.08em;color:#fbbf24}
@@ -47,9 +48,9 @@ export async function run(G, bs, toast) {
   if (pro) { god.s.i = 1; god.sv(); }
   el.innerHTML = (pro ? `<p class="g">이 한국은 공공데이터로 지은 시뮬레이션입니다. 당신은 그 바깥에서 왔습니다. 몸이 없어 시민 한 사람에게 깃들어야 세상을 만질 수 있고, 깃들어 지내는 동안 권능이 하나씩 깨어납니다.</p>` : '')
     + `<div class="k">오늘 당신이 깃든 사람</div><h3>${esc(n.displayName)}</h3>`
-    + `<div class="s"><span>${n.age}세</span>, <span translate="no">${esc(n.occupation)}</span>, <span translate="no">${esc(n.districtShort)}</span></div>`
+    + `<div class="s"><span>${n.age}세</span>, ${/^무직$|^$/.test(n.occupation || '') ? '<span>동네 주민</span>' : `<span translate="no">${esc(n.occupation)}</span>`}, <span translate="no">${esc(n.districtShort)}</span></div>`
     + (n.persona ? `<p class="p" translate="no">${esc(pers(n.persona))}</p>` : '')
-    + `<div class="n"><i>🕒</i><b><span>${hh}</span> <span>${esc(AK[b[2]] || '외출 중')}</span></b><small><span translate="no">${esc(an.label)}</span> <span>${d < 120 ? '바로 이 근처' : d.toLocaleString() + 'm 앞'}</span></small></div>`
+    + `<div class="n"><i>🕒</i><b><span>${hh}</span> <span>${esc(AK[meal(b[2], bs.h)] || '외출 중')}</span></b><small><span translate="no">${esc(an.label)}</span> <span>${d < 120 ? '바로 이 근처' : d.toLocaleString() + 'm 앞'}</span></small></div>`
     + `<div class="b"><button type="button" class="y">이 사람으로 살기</button><button type="button">내 모습으로 시작</button></div>`;
   D.body.appendChild(el);
   let open = true;

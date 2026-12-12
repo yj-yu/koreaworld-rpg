@@ -31,14 +31,7 @@ async function buildGrid(G, x0, z0, x1, z1, C, budget, lazy = false, bg = false)
       if (b0.bx !== undefined || b0.ledge || b0.x1 < x0 || b0.x0 > x1 || b0.z1 < z0 || b0.z0 > z1) continue;
       for (const q of quads ? quads(b0) : [b0]) {
         const P = q.pts, n = P.length / 2; if (n < 3) continue;
-        let qx0 = Infinity, qz0 = Infinity, qx1 = -Infinity, qz1 = -Infinity;
-        for (let i = 0; i < P.length; i += 2) { qx0 = min(qx0, P[i]); qx1 = max(qx1, P[i]); qz0 = min(qz0, P[i + 1]); qz1 = max(qz1, P[i + 1]); }
-        const i0 = max(0, floor((qx0 - R - x0) / C)), i1 = min(nx - 1, ceil((qx1 + R - x0) / C)), j0 = max(0, floor((qz0 - R - z0) / C)), j1 = min(nz - 1, ceil((qz1 + R - z0) / C));
-        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-          const id = j * nx + i; if (blk[id]) continue;
-          const x = x0 + i * C, z = z0 + j * C;
-          if (inPoly(x, z, P) || polyDist2(x, z, P) < R * R) blk[id] = 1;
-        }
+        fillPoly(blk, x0, z0, C, nx, nz, P, R);
       }
     }
     await pause();
@@ -88,6 +81,27 @@ async function buildGrid(G, x0, z0, x1, z1, C, budget, lazy = false, bg = false)
   return g;
 }
 
+// 다각형 안쪽(줄마다 가로지르는 점 사이를 채운다, inPoly와 같은 홀짝 규칙)과 변에서 R 안 칸을 막는다.
+//   예전에는 다각형 상자 안 모든 칸마다 inPoly + 모든 변 거리를 쟀다(큰 건물일수록 칸 x 변). 이제는 안쪽 칸 수 + 둘레 길이에 비례
+const _xs = [];
+function fillPoly(blk, x0, z0, C, nx, nz, P, R) {
+  const n = P.length; let qz0 = Infinity, qz1 = -Infinity;
+  for (let i = 1; i < n; i += 2) { qz0 = min(qz0, P[i]); qz1 = max(qz1, P[i]); }
+  for (let j = max(0, ceil((qz0 - z0) / C)), j1 = min(nz - 1, floor((qz1 - z0) / C)); j <= j1; j++) {
+    const z = z0 + j * C; _xs.length = 0;
+    for (let i = 0, k = n - 2; i < n; k = i, i += 2) { const zi = P[i + 1], zk = P[k + 1]; if ((zi > z) !== (zk > z)) _xs.push((P[k] - P[i]) * (z - zi) / (zk - zi) + P[i]); }
+    _xs.sort((a, b) => a - b);
+    for (let q = 0; q + 1 < _xs.length; q += 2) for (let i = max(0, floor((_xs[q] - x0) / C)), i1 = min(nx - 1, ceil((_xs[q + 1] - x0) / C)); i <= i1; i++) { const x = x0 + i * C; if (x > _xs[q] && x < _xs[q + 1]) blk[j * nx + i] = 1; }
+  }
+  const st = C * .5, K = ceil(R / C + .5), R2 = R * R;
+  for (let i = 0, k = n - 2; i < n; k = i, i += 2) {
+    const ax = P[k], az = P[k + 1], bx = P[i], bz = P[i + 1], m = max(1, ceil(hypot(bx - ax, bz - az) / st));
+    for (let t = 0; t <= m; t++) {
+      const ci = Math.round((ax + (bx - ax) * t / m - x0) / C), cj = Math.round((az + (bz - az) * t / m - z0) / C);
+      for (let dj = -K; dj <= K; dj++) { const j = cj + dj; if (j < 0 || j >= nz) continue; for (let di = -K; di <= K; di++) { const ii = ci + di; if (ii < 0 || ii >= nx) continue; const id = j * nx + ii; if (!blk[id] && segD2(x0 + ii * C, z0 + j * C, ax, az, bx, bz) < R2) blk[id] = 1; } }
+    }
+  }
+}
 function inPoly(x, z, P) {
   let c = false;
   for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) {
@@ -126,18 +140,29 @@ const xwData = () => XW ||= Promise.all([
   return { xw, ix: (ij?.rows || []).map(r => [r[2], r[3]]) };
 });
 // 거리 마당(2번 훑기, 1과 1.414): mask 칸까지의 거리(m)
-function chamfer(g, kind, want, not) {
-  const { nx, nz, C } = g, D = new Float32Array(nx * nz);
-  for (let i = 0; i < D.length; i++) D[i] = (kind[i] === want) !== not ? 0 : 1e4;
-  const a = C, b = C * SQRT2;
-  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; let v = D[k]; if (i) v = min(v, D[k - 1] + a); if (j) { v = min(v, D[k - nx] + a); if (i) v = min(v, D[k - nx - 1] + b); if (i < nx - 1) v = min(v, D[k - nx + 1] + b); } D[k] = v; }
-  for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) { const k = j * nx + i; let v = D[k]; if (i < nx - 1) v = min(v, D[k + 1] + a); if (j < nz - 1) { v = min(v, D[k + nx] + a); if (i < nx - 1) v = min(v, D[k + nx + 1] + b); if (i) v = min(v, D[k + nx - 1] + b); } D[k] = v; }
-  return D;
+// 거리 마당 두 개를 한 번에(2번 훑기, 정수 5와 7 = 1과 1.4 칸, 255에서 멈춤): A = 차도가 아닌 칸까지, B = 보도까지. 단위는 칸/5
+function chamfer2(g, kind) {
+  const { nx, nz } = g, N = nx * nz, A = new Uint8Array(N), B = new Uint8Array(N);
+  for (let i = 0; i < N; i++) { const k = kind[i]; A[i] = k === 1 ? 255 : 0; B[i] = k === 2 ? 0 : 255; }
+  const m = (v, w) => v < w ? v : w;
+  for (let j = 0; j < nz; j++) for (let i = 0, k = j * nx; i < nx; i++, k++) {
+    let a = A[k], b = B[k];
+    if (i) { a = m(a, A[k - 1] + 5); b = m(b, B[k - 1] + 5); }
+    if (j) { const u = k - nx; a = m(a, A[u] + 5); b = m(b, B[u] + 5); if (i) { a = m(a, A[u - 1] + 7); b = m(b, B[u - 1] + 7); } if (i < nx - 1) { a = m(a, A[u + 1] + 7); b = m(b, B[u + 1] + 7); } }
+    A[k] = a > 255 ? 255 : a; B[k] = b > 255 ? 255 : b;
+  }
+  for (let j = nz - 1; j >= 0; j--) for (let i = nx - 1, k = j * nx + i; i >= 0; i--, k--) {
+    let a = A[k], b = B[k];
+    if (i < nx - 1) { a = m(a, A[k + 1] + 5); b = m(b, B[k + 1] + 5); }
+    if (j < nz - 1) { const u = k + nx; a = m(a, A[u] + 5); b = m(b, B[u] + 5); if (i < nx - 1) { a = m(a, A[u + 1] + 7); b = m(b, B[u + 1] + 7); } if (i) { a = m(a, A[u - 1] + 7); b = m(b, B[u - 1] + 7); } }
+    A[k] = a > 255 ? 255 : a; B[k] = b > 255 ? 255 : b;
+  }
+  return [A, B];
 }
 async function costLayer(g) {
   const { nx, nz, C, kind } = g, N = nx * nz, cost = new Uint8Array(N), KQ = KC.map(v => Math.round(v * 20));
-  const dNon = chamfer(g, kind, 1, true), dSw = chamfer(g, kind, 2, false);
-  for (let i = 0; i < N; i++) cost[i] = kind[i] === 1 ? (dNon[i] <= 3.2 && dSw[i] > 8 ? 27 : KQ[1]) : KQ[kind[i]];
+  const [dNon, dSw] = chamfer2(g, kind), q1 = 3.2 * 5 / C, q2 = 8 * 5 / C;
+  for (let i = 0; i < N; i++) cost[i] = kind[i] === 1 ? (dNon[i] <= q1 && dSw[i] > q2 ? 27 : KQ[1]) : KQ[kind[i]];
   const X = await xwData(), x1 = g.x0 + (nx - 1) * C, z1 = g.z0 + (nz - 1) * C;
   const paint = (cx, cz, R, f) => { for (let j = max(0, floor((cz - R - g.z0) / C)), j1 = min(nz - 1, ceil((cz + R - g.z0) / C)); j <= j1; j++) for (let i = max(0, floor((cx - R - g.x0) / C)), i1 = min(nx - 1, ceil((cx + R - g.x0) / C)); i <= i1; i++) { const k = j * nx + i; if (kind[k] === 1) f(k, g.x0 + i * C - cx, g.z0 + j * C - cz); } };
   for (const [cx, cz] of X.ix) if (cx > g.x0 - 30 && cx < x1 + 30 && cz > g.z0 - 30 && cz < z1 + 30) paint(cx, cz, 28, (k, dx, dz) => { const r = hypot(dx, dz); if (r >= 6 && r <= 28) cost[k] = min(cost[k], 44); });
@@ -172,7 +197,8 @@ export function nearestFree(g, id, maxR = 40) {
 let POOL = null, POOLB = false, PLANNING = 0;
 const DI = [1, -1, 0, 0, 1, 1, -1, -1], DJ = [0, 0, 1, -1, 1, -1, 1, -1];
 async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
-  const N = g.nx * g.nz, nx = g.nx, nz = g.nz, C = g.C, blk = g.blk, kind = g.kind, hgt = g.hgt, cost = g.cost;
+  if (!g.cost) { g.cost = new Uint8Array(g.nx * g.nz); for (let i = 0; i < g.cost.length; i++) g.cost[i] = Math.round(KC[g.kind[i]] * 20); } // 집 안 칸 지도처럼 값 없이 온 것
+  const N = g.nx * g.nz, nx = g.nx, nz = g.nz, C = g.C, blk = g.blk, kind = g.kind, hgt = g.hgt, cost = g.cost, C2 = C * .025, CD = C2 * SQRT2;
   let P = POOL;
   const mine = !POOLB; if (mine) { if (!P || P.gs.length < N) P = POOL = { gs: new Float32Array(N), came: new Int32Array(N), shut: new Uint8Array(N), hi: new Int32Array(65536), hf: new Float64Array(65536) }; POOLB = true; }
   else P = { gs: new Float32Array(N), came: new Int32Array(N), shut: new Uint8Array(N), hi: new Int32Array(65536), hf: new Float64Array(65536) };
@@ -180,7 +206,6 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
     const gs = P.gs, came = P.came, shut = P.shut; let hi = P.hi, hf = P.hf, hn = 0;
     gs.fill(Infinity, 0, N); came.fill(-1, 0, N); shut.fill(0, 0, N);
     const tI = t % nx, tJ = (t - tI) / nx, WC = W * C, K = SQRT2 - 2;
-    const cc = cost ? id => cost[id] * .05 : id => KC[kind[id]];
     const push = (id, f) => {
       if (hn === hi.length) { const a = new Int32Array(hn * 2), b = new Float64Array(hn * 2); a.set(hi); b.set(hf); hi = P.hi = a; hf = P.hf = b; }
       let i = hn++;
@@ -203,7 +228,7 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
       const ui = u % nx, uj = (u - ui) / nx, hu = hOf(ui, uj); if (hu < bh) { bh = hu; best = u; }
       if (++n > maxExp) break;
       if (!(n & 1023) && NOW() - t0 > budget) { await tick(); t0 = NOW(); }
-      const hu0 = hgt[u], cu = cc(u), gu = gs[u];
+      const hu0 = hgt[u], cu = cost[u], gu = gs[u];
       for (let d = 0; d < 8; d++) {
         const di = DI[d], dj = DJ[d], i = ui + di, j = uj + dj; if (i < 0 || j < 0 || i >= nx || j >= nz) continue;
         const v = j * nx + i; if (shut[v]) continue;
@@ -212,9 +237,11 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
           const a = u + di, b = u + dj * nx; if (hgt[a] !== hgt[a]) hAt(g, a); if (hgt[b] !== hgt[b]) hAt(g, b);
           if (blk[a] || blk[b]) continue;
         }
-        const L = (d > 3 ? SQRT2 : 1) * C, dh = abs(hv - hu0);
+        const dg = d > 3, L = dg ? SQRT2 * C : C, dh = abs(hv - hu0);
         if (dh > .7 * L + .1 && !(kind[v] && kind[u])) continue; // 옹벽, 절벽 (도로면끼리는 계단, 경사로로 이어져 있다고 본다)
-        const c = gu + L * (cu + cc(v)) * .5 * (dh ? 1 + 2.5 * min(1, dh / L) : 1);
+        let c = (cu + cost[v]) * (dg ? CD : C2); // 두 칸 값의 평균 x 길이 (값은 x20 정수)
+        if (dh) c *= 1 + 2.5 * min(1, dh / L);
+        c += gu;
         if (c < gs[v]) { gs[v] = c; came[v] = u; push(v, c + hOf(i, j)); }
       }
     }
@@ -329,6 +356,8 @@ function props(G, g) {
   };
   let ob = null; try { ob = G.cj?.obstacles; } catch { /* 아직 안 실림 */ }
   for (const o of ob || []) if (max(o.ax, o.bx) > x0 - 2 && min(o.ax, o.bx) < x1 + 2 && max(o.az, o.bz) > z0 - 2 && min(o.az, o.bz) < z1 + 2) cap(o.ax, o.az, o.bx, o.bz, o.r + R);
+  const mc = G.st?.car; // 내가 세워 둔 차
+  if (G.st?.mode === 'walk' && mc?.pos && isFinite(mc.pos.x) && mc.pos.x > x0 - 6 && mc.pos.x < x1 + 6 && mc.pos.z > z0 - 6 && mc.pos.z < z1 + 6) { const yw = (mc.yaw || 0) + PI, fx = Math.sin(yw), fz = Math.cos(yw); cap(mc.pos.x - fx * 2.3, mc.pos.z - fz * 2.3, mc.pos.x + fx * 2.3, mc.pos.z + fz * 2.3, .95 + R); }
   for (const q of G.traffic?.parked || []) {
     const m = q.motion; if (!m || m[4] < x0 - 6 || m[4] > x1 + 6 || m[6] < z0 - 6 || m[6] > z1 + 6) continue;
     const fx = Math.sin(m[9]), fz = Math.cos(m[9]), hl = (q.len || 4.5) * .5, hw = (q.wid || 1.8) * .5;
@@ -344,6 +373,21 @@ function props(G, g) {
   }
 }
 
+// 칸 지도를 그릴 때 실려 있던 청크 표시: 먼 청크는 길을 찾은 뒤에야 건물, 도로가 실린다. 새로 실린 청크가 있으면 지도를 다시 그린다
+//   (없던 건물을 모르고 곧게 걸어 벽에 붙던 것: 디지털미디어시티역까지 1km 길)
+function sigOf(G, x0, z0, x1, z1) {
+  const col = G.streamer?.collider; let s = '';
+  for (let tx = floor(x0 / CS); tx <= floor(x1 / CS); tx++) for (let tz = floor(z0 / CS); tz <= floor(z1 / CS); tz++) s += (col?.byChunk?.get(`${tx},${tz}`) ? 1 : 0) + (col?._p?.get(tkey(tx, tz)) ? 2 : 0);
+  return s;
+}
+/** 지도를 그린 뒤 새로 실린 청크가 있나 (내려간 청크는 그대로 둔다) */
+export function stale(G, g) {
+  if (!g?.sig) return false;
+  const n = sigOf(G, ...g.sb);
+  for (let i = 0; i < n.length; i++) if ((+n[i] & ~+g.sig[i]) !== 0) return true;
+  return false;
+}
+
 /** 길 찾기. o.grid가 이 구간을 덮으면 다시 쓰고(막힘 표시가 남아 있다), 아니면 캐시에서 붙이거나 새로 그린다. */
 export async function plan(G, sx, sz, tx, tz, o = {}) {
   PLANNING++;
@@ -352,10 +396,10 @@ export async function plan(G, sx, sz, tx, tz, o = {}) {
 async function plan0(G, sx, sz, tx, tz, o) {
   const d = hypot(tx - sx, tz - sz), M = 30 + min(90, d * .25);
   let g = o.grid;
-  const covers = g && min(sx, tx) - 8 >= g.x0 && min(sz, tz) - 8 >= g.z0 && max(sx, tx) + 8 <= g.x0 + (g.nx - 1) * g.C && max(sz, tz) + 8 <= g.z0 + (g.nz - 1) * g.C;
+  const covers = g && !stale(G, g) && min(sx, tx) - 8 >= g.x0 && min(sz, tz) - 8 >= g.z0 && max(sx, tx) + 8 <= g.x0 + (g.nx - 1) * g.C && max(sz, tz) + 8 <= g.z0 + (g.nz - 1) * g.C;
   const T0 = NOW(), ST = o.stats;
   if (!covers) {
-    const x0 = min(sx, tx) - M, z0 = min(sz, tz) - M, x1 = max(sx, tx) + M, z1 = max(sz, tz) + M;
+    const x0 = min(sx, tx) - M, z0 = min(sz, tz) - M, x1 = max(sx, tx) + M, z1 = max(sz, tz) + M, sig = sigOf(G, x0, z0, x1, z1); // 그리기 전에 (그리는 동안 실린 청크는 다음에 다시)
     g = o.cache === false ? null : assemble(G, x0, z0, x1, z1);
     if (!g) {
       // 캐시가 없으면 이번 구간만 바로 그린다(높이는 A*가 볼 때 잰다). 1m 칸을 70만 칸까지(대각 700m 길) 지키고, 그 위로만 칸을 키운다
@@ -363,6 +407,7 @@ async function plan0(G, sx, sz, tx, tz, o) {
       g = await buildGrid(G, x0, z0, x1, z1, C, o.budget ?? 4, true);
       if (o.cache !== false) warm(G, x0, z0, x1, z1);
     }
+    g.sig = sig; g.sb = [x0, z0, x1, z1];
   }
   if (!covers && g.G) props(G, g);
   for (const [x, z, r] of g.dyn) { const c = cellOf(g, x, z); if (c < 0) continue; const ci = c % g.nx, cj = (c - ci) / g.nx, k = ceil(r / g.C); for (let j = cj - k; j <= cj + k; j++) for (let i = ci - k; i <= ci + k; i++) if (i >= 0 && j >= 0 && i < g.nx && j < g.nz && (i - ci) ** 2 + (j - cj) ** 2 <= k * k) g.blk[j * g.nx + i] = 1; }
@@ -374,6 +419,23 @@ async function plan0(G, sx, sz, tx, tz, o) {
   const pts = pull(g, r.path, r.gs).map(id => xzOf(g, id));
   pts[0] = [sx, sz];
   return { pts, ok: r.ok, part: !r.ok, grid: g, end: xzOf(g, t) };
+}
+
+// 다가오는 차: 건널 길(연석에서 길 건너편까지 W m)에 차 몸통이 2.2m 안으로 들어오는 때가, 사람 걸음(초속 1.4m)으로 다 건너기 전이면 기다린다
+function carComing(G, x, z, ux, uz, W) {
+  const A = G.traffic?.agents; if (!A) return false;
+  const H = min(8, W / 1.4 + 1), bx = x + ux * W, bz = z + uz * W;
+  for (const a of A) {
+    const m = a.motion; if (!a.active || !m) continue;
+    const cx = m[4], cz = m[6]; if (abs(cx - x) > 70 || abs(cz - z) > 70) continue;
+    const v = m[2] > 0 ? 0 : m[1] || 0; if (v < .5) continue; // 멈춘 차(정지선, 신호 대기)는 보내지 않는다
+    const fx = Math.sin(m[9]), fz = Math.cos(m[9]), hl = (a.len || 4.5) * .5 + 2.2;
+    for (let t = 0; t <= H; t += .25) {
+      const qx = cx + fx * v * t, qz = cz + fz * v * t;
+      if (segD2(qx, qz, x, z, bx, bz) < hl * hl) return true; // 몸통을 원 하나(반지름 반 길이 + 2.2m)로
+    }
+  }
+  return false;
 }
 
 /**
@@ -392,7 +454,7 @@ export function walker(G, wo = {}) {
     j.grid = r.grid; j.pts = r.pts.length > 1 ? r.pts : [r.pts[0], r.end || [j.x, j.z]]; j.i = 1; j.part = r.part; j.end = r.part ? j.pts[j.pts.length - 1] : r.end; j.busy = false; j.lp = [p.x, p.z]; j.st = 0; j.wi = -1; // 끝까지 못 가는 길이면 갈 수 있는 마지막 점이 끝
   }
   return {
-    get on() { return !!job; }, get job() { return job; }, get waiting() { return !!job?.wait; },
+    get on() { return !!job; }, get job() { return job; }, get waiting() { return job?.wait === 1; }, get yielding() { return job?.wait === 2; },
     go(x, z, o = {}) {
       if (job) end('stopped');
       return new Promise(done => { job = { x, z, r: o.r ?? 2, goalR: o.goalR, done, pts: null, i: 1, st: 0, stuck: 0, lp: null, busy: false, grid: null }; void replan(job); });
@@ -403,7 +465,7 @@ export function walker(G, wo = {}) {
       if (st.mode !== 'walk') return end('stopped');
       const p = st.pos, dGoal = hypot(j.x - p.x, j.z - p.z);
       if (dGoal <= j.r) return end('arrived');
-      if ((j.wm = (j.wm || 0) - dt) <= 0) { j.wm = 3; warm(G, p.x - 120, p.z - 120, p.x + 120, p.z + 120); } // 다음 길 찾기가 캐시로 바로 되게
+      if ((j.wm = (j.wm || 0) - dt) <= 0) { j.wm = 3; warm(G, p.x - 120, p.z - 120, p.x + 120, p.z + 120); if (!j.busy && j.grid && stale(G, j.grid)) { j.grid = null; void replan(j); } } // 다음 길 찾기가 캐시로 바로 되게, 새로 실린 건물이 있으면 다시 찾기
       if (j.busy || !j.pts) { press(false); return; }
       // 갈 수 있는 끝(목적지가 건물 안이면 그 앞 칸)에 닿으면 도착으로 친다
       if (j.end && hypot(j.end[0] - p.x, j.end[1] - p.z) < 1.4 && j.i >= j.pts.length - 1) return end(j.part ? 'failed' : 'arrived');
@@ -417,11 +479,14 @@ export function walker(G, wo = {}) {
       //   신호는 교통 모듈의 그 교차로 신호(시민 보행자와 같은 규칙, traffic.pedGo). 이미 건너는 중이면 깜빡여도 마저 건넌다. 신호 없는 곳은 그냥 건넌다
       if (j.grid) {
         const g = j.grid, here = cellOf(g, p.x, p.z), fx = -Math.sin(st.camYaw), fz = -Math.cos(st.camYaw), ahead = cellOf(g, p.x + fx * 1.4, p.z + fz * 1.4), onR = k => k === 1 || k === 3, car = id => g.kind[id] === 3 || g.kind[id] === 1 && cellCost(g, id) > 2; // 골목(값 1.35)은 신호를 보지 않는다
-        if (here >= 0 && ahead >= 0 && !onR(g.kind[here]) && car(ahead)) {
+        if (here >= 0 && ahead >= 0 && !onR(g.kind[here]) && onR(g.kind[ahead])) {
           const dx = wx - p.x, dz = wz - p.z, L = hypot(dx, dz) || 1, mx = p.x + dx / L * min(L, 10), mz = p.z + dz / L * min(L, 10);
-          const tr = G.traffic, go = typeof tr?.pedGo !== 'function' || tr.pedGo(mx, mz, dx / L, dz / L);
+          const tr = G.traffic, go = !car(ahead) || typeof tr?.pedGo !== 'function' || tr.pedGo(mx, mz, dx / L, dz / L);
           if (!go && (j.wt = (j.wt || 0) + dt) < 75) { press(false); j.wait = 1; j.st = 0; j.lp = [p.x, p.z]; j.wi = -1; return; }
-        } else if (onR(g.kind[here] ?? 0)) j.wt = 0;
+          // 초록불이거나 신호 없는 길(골목 포함)이어도 다가오는 차가 3초 안에 건널 자리를 지나면 보내고 건넌다 (한 번에 15초까지)
+          let Wd = 1.4; for (; Wd < 40; Wd += 1) { const c = cellOf(g, p.x + dx / L * Wd, p.z + dz / L * Wd); if (c < 0 || !onR(g.kind[c])) break; }
+          if (carComing(G, p.x, p.z, dx / L, dz / L, Wd) && (j.wc = (j.wc || 0) + dt) < 15) { press(false); j.wait = 2; j.st = 0; j.lp = [p.x, p.z]; j.wi = -1; return; }
+        } else if (onR(g.kind[here] ?? 0)) j.wt = j.wc = 0;
         j.wait = 0;
       }
       press(abs(dy) < 1.3); // 뒤로 돌 때는 멈춰서 돈다

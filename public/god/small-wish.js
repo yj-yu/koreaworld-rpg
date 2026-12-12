@@ -6,18 +6,22 @@ const D = document;
 const G = () => window.__game;
 const L = s => window.__i18n?.tr?.(s) ?? s;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-// 화면 시계(미니맵 옆)와 같은 시각: 깃든 시민의 일과 시계가 있으면 그것, 없으면 실제 한국 시각
-const hourKST = () => { const s = G()?.npc?.simH; return Number.isFinite(s) ? s % 24 : (new Date().getUTCHours() + 9) % 24; };
+// 화면 시계(미니맵 옆)와 같은 시각: __game.clockH, 없으면 깃든 시민의 일과 시계, 그것도 없으면 실제 한국 시각
+const hourKST = () => { const c = G()?.clockH?.(), s = G()?.npc?.simH; return c >= 0 ? c : Number.isFinite(s) ? s % 24 : (new Date().getUTCHours() + 9) % 24; }; // 하나의 게임 시계 (ui/menu.js clockH)
+// 일하는 사람인가: 직업이 없거나(무직) 65세 이상, 20세 미만이면 퇴근, 회사 소원(w: 1)을 내지 않는다
+export const noWork = n => !n?.occupation || /무직/.test(n.occupation) || n.age >= 65 || n.age < 20;
 const seen = new Map(); // `${uuid}:${id}` -> 이룬 시각 (30분 동안 같은 소원은 다시 내지 않는다)
 
 /** box: 붙일 자리(div), J: wishes.json, n: 깃든 시민. 반환 { tick(p), stop(), count() } */
 export function mount(box, J, n, onChange) {
-  const S = J.sm || [], XP = J.smXp || 15, MAX = 3;
+  const S = J.sm || [], XP = J.smXp || 15, MAX = 3, nw = noWork(n);
   let list = [], won = null, lastP = null, home = null, tN = 0;
   const O = G()?.manifest?.origin, a = n.anchors?.home;
   if (O && a && Number.isFinite(+a.lat)) home = { x: (+a.lon - O.lon) * O.kx, z: -(+a.lat - O.lat) * O.kz };
   const need = () => G()?.life?.state?.n || null;
+  const inH = (r, h) => r[0] <= r[1] ? h >= r[0] && h < r[1] : h >= r[0] || h < r[1];
   const ok = (c, N, h, w, p) => {
+    if (c.w && nw) return false;
     if (c.h && !(c.h[0] <= c.h[1] ? h >= c.h[0] && h < c.h[1] : h >= c.h[0] || h < c.h[1])) return false;
     if (c.need && (!N || !(N[c.need[0]] < c.need[1]))) return false;
     // 날씨 소원: tc = 지금 기온 [이상, 미만] (실황, 없으면 평년 추정), wx = 지금 날씨 모드 (rain, snow 등)
@@ -30,7 +34,7 @@ export function mount(box, J, n, onChange) {
   };
   const urg = (c, N) => (c.need && N ? N[c.need[0]] : 60) - (c.h ? 10 : 0) - (c.tc || c.wx ? 25 : 0); // 날씨 소원은 지금만 생기므로 앞에
   const pick = () => {
-    const N = need(), h = hourKST(), p = G()?.st?.pos, keep = list.filter(x => !x.ok || Date.now() - x.ok < 8000);
+    const N = need(), h = hourKST(), p = G()?.st?.pos, keep = list.filter(x => x.ok ? Date.now() - x.ok < 8000 : !x.c.h || inH(x.c.h, h)); // 시각이 지난 소원은 내린다 (아침 소원이 저녁까지 남지 않게)
     const ids = new Set(keep.map(x => x.c.id)), seenG = new Set();
     const cand = S.filter(c => !ids.has(c.id) && ok(c, N, h, won, p)).sort((x, y) => urg(x, N) - urg(y, N));
     for (const c of cand) { if (keep.length >= MAX) break; if (c.g && (seenG.has(c.g) || keep.some(x => x.c.g === c.g))) continue; if (c.g) seenG.add(c.g); keep.push({ c, t: 0, d: 0 }); }

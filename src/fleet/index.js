@@ -8,7 +8,7 @@ import { createCarDamage } from './damage.js';
 import { getSh, axes, fmt } from '../streamer.js';
 
 export { FleetSpecs, FLEET_ORDER, setFleetSpecs };
-export { loadFleetPack } from './models.js';
+export { loadFleetPack, loadFleetFull } from './models.js';
 
 const { sin, cos, abs, min, max, atan2, pow, floor, PI } = Math, { clamp } = THREE.MathUtils, D = document;
 
@@ -51,6 +51,12 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
     if (activeModel) { root.remove(activeModel); disposeObject3D(activeModel); }
     const model = id === FC[5] ? createPlane() : id === FC[6] ? createHeli() : FleetModels.create(id);
     model.rotation.y = PI; root.add(activeModel = model);
+    // 아직 안 받은 차(저폴리 대신 모습)면 전체 팩을 받은 뒤 모델만 바꾼다(속도, 내구도, 자리는 그대로, 멈춤 없음)
+    if (model.userData.ph) FleetModels.loadFleetFull().then(() => {
+      if (activeModel !== model || currentId !== id) return;
+      root.remove(model); disposeObject3D(model);
+      const m = FleetModels.create(id); m.rotation.y = PI; root.add(activeModel = m);
+    }, () => {});
     const c = st.car; Object.assign(c, { id, speed: 0, steer: 0, pitch: 0, roll: 0, vy: 0 });
     const g = sAt(c.pos.x, c.pos.z, c.pos.y);
     if (!isAir(id) || c.pos.y < g) c.pos.y = g;
@@ -158,6 +164,7 @@ export function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clamp
 
   function toggleGarage(force) {
     garageOpen = force != null ? !!force : !garageOpen;
+    if (garageOpen) FleetModels.loadFleetFull().catch(() => {}); // 차고를 열면 다른 차들을 미리 받는다
     if (garageEl) { garageEl.style.display = garageOpen ? 'flex' : 'none'; if (garageOpen && D.pointerLockElement) D.exitPointerLock(); }
     return garageOpen;
   }

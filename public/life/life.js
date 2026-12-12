@@ -1,5 +1,5 @@
 // 나의 생활: 플레이어의 욕구, 기분, 인생 목표, 능력, 행복 포인트 특성, 집 꾸미기, 집들이, 일기 (Vite 번들 밖 모듈)
-//   욕구 다섯 가지(배고픔, 에너지, 재미, 친구, 청결)는 실제 시간으로 천천히 줄고, 가게 이용(E), 시민 대화, 집 가구 사용으로 찬다.
+//   욕구 다섯 가지(배고픔, 에너지, 재미, 친구, 청결)는 시민에게 깃든 동안 게임 시각으로, 아니면 실제 시간으로 천천히 줄고, 가게 이용(E), 시민 대화, 집 가구 사용으로 찬다.
 //   기분 = 욕구 평균과 가장 낮은 욕구, 그리고 최근 있었던 일(기분 효과)의 합. 기분이 좋을수록 행복 포인트와 능력 경험치가 잘 쌓인다.
 //   집: 폰 🏠 집 앱에서 계약한 집(phone 저장소 home)을 아이소메트릭 방으로 꾸민다. 가구를 사서 놓고 돌리고 옮기고, 집에 있을 때 눌러 쓴다.
 //   다른 모듈과의 약속: window 'koop:act' 이벤트 { fx, icon, k, u } (city-interact effect, npc-ui 대화가 보낸다)
@@ -14,7 +14,7 @@ const fill = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 const KEY = 'seoulworld-rpg.life.v1', PKEY = 'seoulworld-rpg.phone.v1', UKEY = 'seoulworld.ui.v1';
 const ldJ = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } };
 const kstDay = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
-const kstClock = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(11, 16);
+const kstClock = () => { const h = window.__game?.clockH?.(), m = Math.floor(h * 60) % 1440; return h >= 0 ? String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') : new Date(Date.now() + 9 * 36e5).toISOString().slice(11, 16); }; // 일기 시각 = 게임 시계
 const PILL_CSS = "#life-pill { position: fixed; left: 12px; bottom: 132px; z-index: 31; display: flex; align-items: flex-end; gap: 3px; padding: 5px 9px 6px 6px; border: 0; border-radius: 99px; background: #111827cc; box-shadow: 0 4px 14px #0004; cursor: pointer; backdrop-filter: blur(6px); } #life-pill:hover { background: #1f2937ee; } #life-pill .lp-m { font-size: 20px; line-height: 22px; margin-right: 3px; } #life-pill i { width: 5px; height: 20px; border-radius: 3px; background: linear-gradient(to top, var(--c) var(--v), #ffffff26 var(--v)); } body.photo-mode #life-pill { display: none; } body.mb-touch #life-pill { left: 8px; bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 104px); padding: 4px 7px 5px 5px; }";
 export const shade = (hex, f) => { const n = parseInt(hex.slice(1), 16), c = s => cl(round(((n >> s) & 255) * f), 0, 255); return `rgb(${c(16)},${c(8)},${c(0)})`; };
 
@@ -84,20 +84,28 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     addNeeds(need); if (ml) addMl(ml); gainSk(sk, xp);
     if (fx === 'eat' && d.k && !sv.cnt.eatK.includes(d.k)) sv.cnt.eatK.push(d.k);
     // 이 몸이 원래 알던 사람(친구, 동료, 이웃: 연락처의 r)은 '처음 이야기'가 아니다
-    if (fx === 'talk' && d.u) { if (!sv.cnt.talkU.includes(d.u)) { sv.cnt.talkU.push(d.u); if (!contacts().some(c => c.u === d.u && c.r)) { addMl('newfriend'); if (d.n) log(`🤝 ${d.n} 님과 처음 이야기했어요`); } } }
+    if (fx === 'talk' && d.u) { if (!sv.cnt.talkU.includes(d.u)) { sv.cnt.talkU.push(d.u); if (!String(d.u).includes(':fam:') && !contacts().some(c => c.u === d.u && c.r)) { addMl('newfriend'); if (d.n) log(`🤝 ${d.n} 님과 처음 이야기했어요`); } } }
     else if (ml && J.moodlets[ml]) log(`${J.moodlets[ml][0]} ${J.moodlets[ml][1]}`);
     save(); pill(); checkGoal(); refresh();
   }
   addEventListener('koop:act', e => act(e.detail?.fx, e.detail || {}));
 
   // 실제 시간 흐름: 1초마다 욕구 감소와 주변 상황
-  const lastWarn = {}, P0 = { x: 0, z: 0 }; let hpT = 0, lastMood = null, moodT = 0, gT = 0, saveT = 0;
+  const lastWarn = {}, P0 = { x: 0, z: 0 }; let lastSh = NaN, hpT = 0, lastMood = null, moodT = 0, gT = 0, saveT = 0;
   const RATE = { hun: has => has('belly') ? 0.7 : 1, ene: has => has('iron') ? 0.6 : 1, hyg: has => has('clean') ? 0.6 : 1 };
   setInterval(() => {
     if (D.hidden || !st?.pos) return;
     const p = st.pos, mv = hypot(p.x - P0.x, p.z - P0.z); P0.x = p.x; P0.z = p.z;
     const moving = st.mode === 'walk' && mv > 0.5 && mv < 40, here = atHome();
-    for (const [k, , , sec] of J.needs) sv.n[k] = cl(sv.n[k] - 100 / sec * (RATE[k]?.(has) ?? 1) * (moving && (k === 'ene' || k === 'hyg') ? 1.3 : 1));
+    // 깃든 동안은 그 시민의 일과 시계(게임 시각)로 줄고 찬다: 배고픔 100 -> 0 약 6시간, 에너지 깨어 있는 약 16시간 (life.json needs 6번째 값, 단순화).
+    //   잠(sleep) 칸에 집에 닿아 있으면 에너지가 약 7시간에 다 차고, 집에서 쉬기(home_rest)는 에너지가 줄지 않고 조금 찬다. 신(깃들지 않음)은 예전처럼 실제 초.
+    const N = G.npc, sh = N?.simH, lk = N?.life?.k || '', inSlot = N?.life?.done?.has?.(lk), slp = inSlot && /sleep/.test(lk), rest = inSlot && /home_rest/.test(lk);
+    let gh = 0; if (Number.isFinite(sh)) { if (Number.isFinite(lastSh)) gh = (sh - lastSh + 24) % 24; lastSh = sh; if (gh > 12) gh = 0; } else lastSh = NaN;
+    for (const [k, , , sec, , hr] of J.needs) {
+      const f = (RATE[k]?.(has) ?? 1) * (moving && (k === 'ene' || k === 'hyg') ? 1.3 : 1);
+      if (!Number.isFinite(sh) || !hr) { sv.n[k] = cl(sv.n[k] - 100 / sec * f); continue; }
+      sv.n[k] = cl(sv.n[k] + (k === 'ene' && slp ? 100 / 7 : k === 'ene' && rest ? 4 : -100 / hr * f * (slp ? (k === 'hun' ? .4 : k === 'ene' ? 0 : .3) : 1)) * gh);
+    }
     if (st.mode === 'fly') { sv.n.fun = cl(sv.n.fun + 0.15); if (!sv.ml.sky) addMl('sky'); }
     else if (st.mode === 'drive') { sv.n.fun = cl(sv.n.fun + 0.05); if (!sv.ml.drive) addMl('drive'); }
     if (typeof st.seat === 'function') sv.n.ene = cl(sv.n.ene + 0.3);

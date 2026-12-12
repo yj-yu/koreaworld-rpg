@@ -169,6 +169,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     const c = snap(), d = new Date(), p2 = n => String(n).padStart(2, '0');
     const name = `KO-OP_${d.getFullYear()}${p2(d.getMonth() + 1)}${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}${p2(d.getSeconds())}.png`;
     pb.classList.remove('flash'); void pb.offsetWidth; pb.classList.add('flash');
+    dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'flash', icon: '📸' } })); // 사진 소원(fx flash)은 어디서든 사진 한 장으로 이룬다
     c.toBlob(b => {
       if (!b) return toast('사진을 만들지 못했습니다');
       const f = new File([b], name, { type: 'image/png' });
@@ -210,8 +211,11 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   // 미니맵 옆 작은 시계: 시민으로 살기 중이면 그 사람의 일과 시계, 아니면 지금 시간대(T)의 대표 시각부터 90초에 1시간씩 흐르다 시간대 끝에서 멈춘다. 누르면 시간대를 바꾼다
   const clk = $('ui-clock'), TH = { morning: [8.3, 10], noon: [12.5, 17], sunset: [18.4, 19.5], night: [20.2, 30.5] }, TI = { morning: '🌅', noon: '☀️', sunset: '🌇', night: '🌙' };
   let cT = '', cH = 0, cL = 0;
+  // 하나의 게임 시계: 폰 상태 표시줄, 작은 소원, 생활 일기, 평년 기온, 택시가 모두 이 시각을 쓴다 (실제 날짜는 달력과 공휴일에만)
+  //   순서: 디버그 __game.hour, 깃든 시민의 일과 시계(npc.simH), 이 미니맵 시계(하늘 시간대에서 흐르는 시각)
+  const clockH = () => { const g = G(), o = +g?.hour, sm = g?.npc?.simH; return o >= 0 ? o % 24 : Number.isFinite(sm) ? sm % 24 : (cT ? cH : (TH[env.tod] || TH.noon)[0]) % 24; };
   setInterval(() => {
-    const t = env.tod, b = TH[t] || TH.noon, sim = G()?.npc?.simH, now = performance.now();
+    const t = env.tod, b = TH[t] || TH.noon, sim = G()?.npc?.simH, now = performance.now(); if (G() && !G().clockH) G().clockH = clockH;
     cH = t !== cT ? b[0] : Math.min(b[1] - .02, cH + (now - cL) / 9e4); cT = t; cL = now;
     const h = (sim ?? cH) % 24, tx = `<i>${TI[t] || '🕐'} </i>${String(~~h).padStart(2, '0')}:${String(~~(h % 1 * 60)).padStart(2, '0')}`;
     if (clk.dataset.t !== tx) clk.innerHTML = clk.dataset.t = tx; clk.hidden = false; // 그림은 <i> (세로 폰은 좁아 숫자만)
@@ -231,7 +235,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     const p0 = [P.x, P.z, st.camYaw + st.camPitch], steps = [...$('uc-steps').children], dots = coach.querySelectorAll('.uc-dots i');
     const DONE = [
       () => (held += MV.some(k => keys.has(k)) ? dt : 0) >= 1 || Math.hypot(P.x - p0[0], P.z - p0[1]) > 8, () => Math.abs(st.camYaw + st.camPitch - p0[2]) > .8,
-      () => st.mode !== 'walk', () => map.bigOpen || anyOpen(), () => isOpen,
+      () => map.bigOpen || anyOpen(), () => isOpen, () => st.mode !== 'walk', // 탈것은 맨 뒤로: 깃든 시민의 하루(걷기, 둘러보기, 찾아가기)부터 (7차 비평)
     ];
     let i = 0, t0 = performance.now(), held = 0, dt = 0, last = t0;
     const show = () => { steps.forEach((e, k) => { e.hidden = k !== i; dots[k].className = k < i ? 'ok' : k === i ? 'on' : ''; }); $('uc-n').textContent = `${i + 1}/${steps.length}`; };

@@ -41,7 +41,7 @@ export const yardDist = (y, x, z) => { const dx = x - y.x, dz = z - y.z, p = Mat
 //   yards?: () => [...] (tests) }
 export function createSchoolRuns() {
   const gates = new Map(), stats = { yards: 0, gates: 0, vans: 0, cars: 0, stops: 0, vanStops: 0, carStops: 0, noSpawn: 0, w: 0 };
-  let yt = 0, on = false, acc = new Map();
+  let yt = 0, on = false, acc = new Map(), cx = null;
   // nearest kerb-side road point to a yard: { e, s, x, z }
   function gateOf(y, ctx) {
     let best = null, bd = GATE_R;
@@ -89,6 +89,7 @@ export function createSchoolRuns() {
     // school vans run only now (weekday window, a gate in reach)
     on: () => on,
     update(dt, now, px, pz, h, ctx) {
+      cx = ctx;
       const w = breakNow() ? 0 : schoolTime(h, weekday()); // 방학에는 등하교 차가 없다 (lib/kr-holidays.js 추정 방학)
       stats.w = w;
       // gates from the yards drawn now (every 2 s; the props rebuild as the player moves)
@@ -102,7 +103,7 @@ export function createSchoolRuns() {
           const g0 = gates.get(k);
           if (g0 && !g0.e.dead) continue;
           const g = gateOf(y, ctx);
-          if (g) gates.set(k, { ...g, k, y }); else gates.delete(k);
+          if (g) { gates.set(k, { ...g, k, y }); for (const e of pathTo(g, ctx)) e.szR = 1; } else gates.delete(k); // 학교 앞 길은 어린이보호구역(30 km/h, src/traffic)
         }
         for (const k of gates.keys()) if (!keep.has(k)) gates.delete(k);
         stats.gates = gates.size;
@@ -135,11 +136,13 @@ export function createSchoolRuns() {
       if (e !== g.e) { if (!r.path.includes(e)) ag.sch = null; return sp; }
       const d = g.s - s - ag.len * 0.5;
       if (d < -3) { ag.sch = null; return sp; }
-      if (d < 50) { ag.kb = now + 1; ag.sig = 2; sp = Math.min(sp, Math.max(d > 1 ? 1.2 : 0, Math.sqrt(2.5 * Math.max(0, d)))); }
+      // pull in to the kerb only with the kerb lane clear beside and behind (a car or truck already there is not cut off)
+      if (d < 50) { if (ag.kb > now || !cx?.kerbFree || cx.kerbFree(ag, e, s)) ag.kb = now + 1; else if (d < 3) { ag.sch = null; return sp; } ag.sig = 2; sp = Math.min(sp, Math.max(d > 1 ? 1.2 : 0, Math.sqrt(2.5 * Math.max(0, d)))); }
       // at the gate, or held up close to it by a car ahead (another run already standing at the gate): the stop is here (a car queued at
       // the kerb otherwise runs the traffic's go-round for a stopped car, which counts the kerb offset as already out and drives into it)
-      if (ag.motion[1] < 0.3 && (d < 1.5 || d < 25 && ag._who === 0)) {
+      if (ag.motion[1] < 0.3 && ag.kb > now && (d < 1.5 || d < 25 && ag._who === 0)) {
         ag.motion[2] = r.dwell; ag.sig = 3; ag.kb = now + r.dwell + 3; ag.sch = null;
+        if (cx?.laneCount) ag.lane = cx.laneCount(e) - 1; // standing at the kerb: in the kerb lane, so cars coming along it stop behind
         stats.stops++; stats[r.kind === 'van' ? 'vanStops' : 'carStops']++;
         return 0;
       }

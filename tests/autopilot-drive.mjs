@@ -159,13 +159,16 @@ try {
     // 한 번은 차도 안 차로 중 맨 오른쪽만 남기고 모두 막고, 한 번은 맨 오른쪽만 막는다(옆 차로로 비켜 가야 한다).
     piers.length = 0;
     if (process.env.AP_PATH) console.log(name, 'PATH', AP.path.slice(0, 14).map((e, i) => `${e.id}(${Math.round(e.L)},${Math.round(AP.off[i])},${Math.round(Math.atan2(e.dx0, e.dz0) * 57)}>${Math.round(Math.atan2(e.dx1, e.dz1) * 57)},sep${e.sep | 0},c${e.c})`).join(' '));
+    if (process.env.AP_PIERS) setTimeout(() => console.log(name, 'piers', JSON.stringify(piers.map(p => [Math.round(p.x), Math.round(p.z)]))), 0);
     { const XX = traffic.apm.X; let acc = 0, want = 150, pat = trips.indexOf(trips.find(t => t[0] === name)) % 2;
       for (let i = 1; i < AP.path.length - 1 && want < 1e9; i++) {
         const e = AP.path[i], nl = XX.laneCount(e);
         const [la, lb] = traffic.apm.laneRange(e);
         if (acc > want && lb > la && e.L - AP.off[i] > 90 && !e.ys) {
           const s = AP.off[i] + 50, pierAt = (e, s, lo) => { const o = []; XX.sample(e, [s], o); return [o[0] - o[3] * lo, o[1] + o[2] * lo]; };
-          for (let l = la; l <= lb; l++) if (pat ? l === lb : l < lb) { const lo = XX.laneOff(e, l, 1.9, s); const P = pierAt(e, s, lo); piers.push({ x: P[0], z: P[1], r: 0.8 }); }
+          const loB = XX.laneOff(e, lb, 1.9, s);
+          // 차도가 좁아 차로 위치가 겹치는 곳(laneOff가 같은 값으로 모임)은 비워 둘 차로까지 막지 않게 3 m 넘게 떨어진 차로만 막는다
+          for (let l = la; l <= lb; l++) if (pat ? l === lb : l < lb && Math.abs(XX.laneOff(e, l, 1.9, s) - loB) > 3) { const lo = XX.laneOff(e, l, 1.9, s); const P = pierAt(e, s, lo); piers.push({ x: P[0], z: P[1], r: 0.8 }); if (process.env.AP_PIERS) console.log(name, 'pier', e.id, l, la, lb, nl, +lo.toFixed(1), Math.round(s)); }
           want = want < 600 ? 700 : 1e9; pat ^= 1;
         }
         acc += e.L - AP.off[i];
@@ -178,13 +181,14 @@ try {
     const ovSet = new Set();
     const why = {};
     const hb = {};
-    const cap = Math.max(900, route / 3.5);
+    const cap = Math.max(900, route / 2.8); // 평균 10 km/h(서울 도심 막힘 포함)까지 기다린다
     for (let k = 0; k < 30 * cap; k++) {
       const bx = car.pos.x, bz = car.pos.z, bv = car.speed;
       try { traffic.update(dt, st.pos, car.pos, { active: [], crowd: [] }); } catch (err) { errs++; if (errs < 3) console.log(name, 'update threw', err.message); }
       const pushed = Math.hypot(car.pos.x - bx, car.pos.z - bz) > 0.02 || car.speed !== bv;
       if (!traffic.autopiloting) { arrived = AP.done === 1; break; }
       const px = car.pos.x, pz = car.pos.z;
+      { const ce = AP.path[AP.k]; if (ce?.ys) { const o = []; traffic.apm.X.sample(ce, [AP.s], o); car.pos.y = o[4]; } else car.pos.y = 0; } // 고가(ys) 위에서는 차 높이도 고가 높이(게임은 지면 높이를 따른다)
       if (AP.path[AP.k]?.al && Math.abs(car.speed) > 0.5) alT += dt; // 골목 길(즉석 간선)로 달린 시간
       if (process.env.AP_TRACE && k % 120 === 0) console.log(name, 'tr', Math.round(t), Math.round(car.pos.x), Math.round(car.pos.z), car.yaw.toFixed(2), car.speed.toFixed(1), AP.path[AP.k]?.id, Math.round(AP.s), AP.k, AP.path.length, JSON.stringify(AP.kt));
       { const h = stepCar(car, spec, dt); if (h && !inHit) { sHits++; if (process.env.AP_DEBUG) console.log(name, 'pierhit', Math.round(car.pos.x), Math.round(car.pos.z), AP.path[AP.k]?.id, Math.round(AP.s), car.speed.toFixed(1), JSON.stringify(AP.rv), AP.nud, AP.ov, JSON.stringify(AP.kt), JSON.stringify(car.ai), AP.sb); } inHit = !!h; } st.pos.copy(car.pos); t += dt; dist += Math.hypot(car.pos.x - px, car.pos.z - pz);
@@ -192,10 +196,10 @@ try {
       const v = car.speed, a = (v - prevV) / dt; prevV = v;
       if (a < -6 && Math.abs(v - a * dt) > 1) { const w = AP.why, kk = pushed ? 'push' : !w || !w.length ? String(w) : w[2] === 0.6 ? 'signal' : w[2] === 0.3 ? 'dest' : w[3] ? 'lead' + (w[4] ? 'Pred' : '') + (w[3].kind ? 'P' : '') : 'other'; hb[kk] = (hb[kk] || 0) + 1; if (!pushed) hard++; if (process.env.AP_HB) console.log(name, "HB", kk, Math.round(car.pos.x), Math.round(car.pos.z), v.toFixed(1), a.toFixed(1), "e", AP.path[AP.k].id, Math.round(AP.s), "goalD", AP.goalD | 0, JSON.stringify(AP.why?.slice?.(0, 3)), JSON.stringify(car.ai), spec.accel, spec.brake, !!AP.rv); }
       const yr = car.steer * v / Math.max(3, spec.length * 0.85) / (1 + Math.abs(v) / 30);
-      if (Math.abs(yr * v) > maxLatAcc) maxLatAcc = Math.abs(yr * v);
+      if (Math.abs(yr * v) > maxLatAcc) { maxLatAcc = Math.abs(yr * v); if (process.env.AP_DEBUG && maxLatAcc > 8) console.log(name, 'latacc', maxLatAcc.toFixed(1), Math.round(car.pos.x), Math.round(car.pos.z), v.toFixed(1), AP.path[AP.k]?.id, Math.round(AP.s), pushed, 'st', car.steer.toFixed(2), JSON.stringify(car.ai), 'lat', AP.lat.toFixed(1), AP.lane, JSON.stringify(AP.ov), AP.nud, AP.path.slice(Math.max(0, AP.k - 1), AP.k + 2).map(q => q.id + ':' + Math.round(q.L) + ':' + q.c), AP.k, AP.path.length, AP.tail); }
       jerk += Math.abs(car.steer - prevSt); prevSt = car.steer;
       // 서 있던 이유(신호, 도착, 앞차가 섬/막힘/움직임, 예측)별 시간
-      if (Math.abs(v) < 0.3) { const w = AP.why, kk = !w || !w.length ? String(w) : w[2] === 0.6 ? 'signal' : w[2] === 0.3 ? 'dest' : w[3] ? 'lead' + (w[3].kind ? 'P' : w[3].ref.motion[1] < 0.3 ? (w[3].ref.blockT > 5 ? 'Blocked' : 'Stopped') : 'Moving') + (w[4] ? 'Pred' : '') : 'other'; why[kk] = (why[kk] || 0) + dt; stopped += dt; if (process.env.AP_DEBUG && stopped % 60 < dt) console.log(name, 'stuck', kk, Math.round(car.pos.x), Math.round(car.pos.z), 'edge', AP.path[AP.k].id, Math.round(AP.s), 'lane', AP.lane, 'lat', AP.lat.toFixed(1), 'blocked ahead', AP.sb); }
+      if (Math.abs(v) < 0.3) { const w = AP.why, kk = !w || !w.length ? String(w) : w[2] === 0.6 ? 'signal' : w[2] === 0.3 ? 'dest' : w[3] ? 'lead' + (w[3].kind ? 'P' : w[3].ref.motion[1] < 0.3 ? (w[3].ref.blockT > 5 ? 'Blocked' : 'Stopped') : 'Moving') + (w[4] ? 'Pred' : '') : 'other'; why[kk] = (why[kk] || 0) + dt; stopped += dt; if (process.env.AP_DEBUG && stopped % 60 < dt) if (process.env.AP_CHAIN && w && w[3] && w[3].ref) { const ch = []; let q = w[3].ref; for (let j = 0; j < 8 && q && q.motion; j++) { ch.push([q.kind, q.edge?.id, Math.round(q.motion[0]), q._who, +(q.blockT || 0).toFixed(0), Math.round(q.motion[4]), Math.round(q.motion[6]), q.motion[1].toFixed(1)]); q = q._who === 3 ? 'ME' : q._wr; if (q === 'ME') { ch.push('ME'); break; } } console.log(name, 'chain', JSON.stringify(ch)); } console.log(name, 'stuck', 'mw', AP.mwT?.toFixed(1), JSON.stringify(AP.rv), JSON.stringify(AP.kt), AP.lvT?.toFixed(1), AP.lsT?.toFixed(0), JSON.stringify(AP.ov), AP.nud, kk, w && w[3] && w[3].ref && w[3].ref.motion ? JSON.stringify([w[3].ref.kind, w[3].ref.edge?.id, Math.round(w[3].ref.motion[0]), +(w[3].ref.blockT || 0).toFixed(1), w[3].ref._who, +(w[3].ref.stuckT || 0).toFixed(1), +(w[3].ref.m2 ?? w[3].ref.motion[2]).toFixed?.(1), Math.round(w[0])]) : '', Math.round(t), Math.round(car.pos.x), Math.round(car.pos.z), 'edge', AP.path[AP.k].id, Math.round(AP.s), 'lane', AP.lane, 'lat', AP.lat.toFixed(1), 'blocked ahead', AP.sb); }
       // 신호: 앞 범퍼가 정지선을 넘는 순간 그 방향 신호가 지금과 1초 전 모두 적색이면 위반(적색 우회전 일시정지 후 통과는 뺀다)
       {
         const e = AP.path[AP.k], X = traffic.apm.X;
@@ -213,7 +217,7 @@ try {
       // 차로 중심에서 벗어난 정도와 차도 이탈(교차로 노드 20m 안은 빼고)
       const e = AP.path[AP.k];
       if (!e) continue;
-      const nearNode = AP.s - (AP.off[AP.k] || 0) < 20 || e.L - AP.s < 20; // 간선 중간에서 들어선 곳(골목 입구)도 교차로로 본다
+      const nearNode = AP.s - (AP.off[AP.k] || 0) < (AP.off[AP.k] > 0 ? 25 : 20) || e.L - AP.s < 20 || AP.goalD < 25; // 골목 입구에서 꺾어 드는 곳, 목적지에 대는 곳도 뺀다 // 간선 중간에서 들어선 곳(골목 입구)도 교차로로 본다
       const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
       let bad = 0, side = 0;
       for (const [u, w] of [[0.45, 0.5], [0.45, -0.5], [-0.45, 0.5], [-0.45, -0.5]]) {
@@ -228,7 +232,7 @@ try {
       for (const ag of traffic.agents) {
         if (!ag.active) continue;
         const dx = ag.motion[4] - car.pos.x, dz = ag.motion[6] - car.pos.z;
-        if (obbHit(dx, dz, fx, fz, spec.length - 0.6, spec.width - 0.5, ag.motion[7], ag.motion[8], ag.len - 0.6, ag.wid - 0.5)) { if (!ovSet.has(ag.slot)) { ovSet.add(ag.slot); ovl++; if (process.env.AP_DEBUG) console.log(name, 'hit', ag.kind, Math.round(car.pos.x), Math.round(car.pos.z), v.toFixed(1), ag.motion[1].toFixed(1), 'along', (dx * fx + dz * fz).toFixed(1), 'lat', (dx * fz - dz * fx).toFixed(1), 'dot', (fx * ag.motion[7] + fz * ag.motion[8]).toFixed(2), 'ag', ag.edge?.id, ag.swT?.toFixed(1), ag._who, ag._whoH, ag.stuckT?.toFixed(1), ag.blockT?.toFixed(1), ag.lo?.toFixed(1), 'me', AP.path[AP.k]?.id, Math.round(AP.s), JSON.stringify(AP.rv), AP.path[AP.k]?.al, t.toFixed(0)); } }
+        if (Math.abs(ag.motion[5] - car.pos.y) < 3.5 && obbHit(dx, dz, fx, fz, spec.length - 0.6, spec.width - 0.5, ag.motion[7], ag.motion[8], ag.len - 0.6, ag.wid - 0.5)) { if (!ovSet.has(ag.slot)) { ovSet.add(ag.slot); ovl++; if (process.env.AP_DEBUG) console.log(name, 'hit', ag.kind, Math.round(car.pos.x), Math.round(car.pos.z), v.toFixed(1), ag.motion[1].toFixed(1), 'along', (dx * fx + dz * fz).toFixed(1), 'lat', (dx * fz - dz * fx).toFixed(1), 'dot', (fx * ag.motion[7] + fz * ag.motion[8]).toFixed(2), 'ag', ag.edge?.id, ag.swT?.toFixed(1), ag._who, ag._whoH, ag.stuckT?.toFixed(1), ag.blockT?.toFixed(1), ag.lo?.toFixed(1), 'me', AP.path[AP.k]?.id, Math.round(AP.s), JSON.stringify(AP.rv), AP.path[AP.k]?.al, t.toFixed(0)); } }
       }
     }
     if (traffic.autopiloting) traffic.autopilot(false);

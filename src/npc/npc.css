@@ -204,7 +204,8 @@
 #npc-pill:hover, #npc-pill.on { border-color: rgba(56, 189, 248, .65); color: #fff; }
 #npc-pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #34d399; }
 #npc-pill kbd { padding: 0 5px; background: rgba(255, 255, 255, .14); color: #93c5fd; font-size: 10.5px; }
-body.mb-touch #npc-pill { bottom: 158px; }
+/* 폰에서는 조이스틱 옆이 붐벼 숨기고 메뉴 홈의 "동네 시민" 버튼으로 연다 (사용자 요청). 클릭은 숨긴 채로도 동작 */
+body.mb-touch #npc-pill { display: none !important; }
 @media (max-width: 780px) {
   .npc-body { grid-template-columns: 1fr; overflow: auto; }
   .npc-pane + .npc-pane { border-left: 0; border-top: 1px solid rgba(255, 255, 255, .1); }

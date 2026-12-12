@@ -12,6 +12,8 @@
 //   글자 판 재질: Lambert + 글자 아틀라스(캔버스 2048 × 1024, 가로 칸 12줄은 왼쪽 반, 세로 칸 12개는 오른쪽 반) + onBeforeCompile:
 //   인스턴스 색 = (낱말 번호 + 0.5) / 16, (색 번호 + 0.5) / 8, (모양 + 0.5) / 4 를 읽어 아틀라스 칸,색,모양을 고름(인스턴스 색을 곱하지 않음). 기존 셰이더는 안 바꿈
 // 충돌체 없음. 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
+// 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
+const relCv = t => (t && (t.onUpdate = () => { t.onUpdate = null; if (t.image) t.image.width = t.image.height = 1; }), t);
 export function make(L) {
   const { THREE, createStreetProps, pip, hash, run, mergeParts, warm, isBldg, ring, insideWithMargin, facesFromShop } = L;
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math;
@@ -172,7 +174,7 @@ vSa = 1.0;
     let cv = null;
     let ext = EXT0;
     try { cv = globalThis.document?.createElement('canvas'); if (cv) { cv.width = AW; cv.height = AH; const g = cv.getContext('2d'); if (g) ext = drawAtlas(g); } } catch { cv = null; }
-    const tex = cv ? new THREE.CanvasTexture(cv) : null;
+    const tex = relCv(cv ? new THREE.CanvasTexture(cv) : null);
     // 비스듬히 볼 때 글자 번짐 줄임(렌더러가 최대값으로 자름)
     if (tex) tex.anisotropy = 4;
     const U = { uGlow: { value: 0 }, uPal: { value: PAL.map(c => new THREE.Vector3(...c)) }, uWe: { value: new Float32Array(ext.flat()) } };
