@@ -115,7 +115,26 @@ async function fmbSame(b, enc) {
   }
   return true;
 }
-for (const f of ['fleet-pack', 'traffic-pack']) {
+// 시작용 코어 팩: 전체 차량 팩(17대)에서 기본 차(streamer-shaders ui.fltC[4]) 1대의 지오메트리만 담은 fleet-core.fmb.
+//   src/fleet/models.js가 처음엔 이것만 받고 다른 차는 필요할 때 fleet-pack을 받는다. 같은 바이트를 그대로 옮기고 번호만 다시 매긴다
+{
+  const p = path.join(DIST, 'models/fleet-pack.fmb'), sh = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/streamer-shaders.json'), 'utf8'));
+  const raw = fs.existsSync(p) && fs.readFileSync(p), id = sh.ui?.fltC?.[4];
+  if (raw && raw.subarray(0, 4).toString() === 'FMB1' && id) {
+    const jl = raw.readUInt32LE(4), J = JSON.parse(raw.subarray(8, 8 + jl)), body = raw.subarray(8 + jl), sz = ([v, n, fl]) => v * 6 + (fl & 2 ? v * 4 : 0) + n * 2 + v * 3 + (fl & 1 ? v * 3 : 0);
+    if (!J.models[id]) throw new Error('fleet-core: no model ' + id);
+    const map = new Map(), geos = [], parts = []; let off = 0;
+    const walk = nd => { const c = { ...nd }; if (nd.g !== undefined) { if (!map.has(nd.g)) { const g = J.geos[nd.g], len = sz(g); map.set(nd.g, geos.length); geos.push([g[0], g[1], g[2], off]); const pad = (4 - len % 4) % 4; parts.push(body.subarray(g[3], g[3] + len), Buffer.alloc(pad)); off += len + pad; } c.g = map.get(nd.g); } if (nd.c) c.c = nd.c.map(walk); return c; };
+    const models = { [id]: walk(J.models[id]) };
+    let js = Buffer.from(JSON.stringify({ ...J, geos, models })); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 0x20)]);
+    const h = Buffer.from('FMB1xxxx'); h.writeUInt32LE(js.length, 4);
+    const core = Buffer.concat([h, js, ...parts]);
+    // 확인: 코어의 각 지오메트리 바이트가 전체 팩의 같은 지오메트리와 같다
+    for (const [g0, g1] of map) if (Buffer.compare(body.subarray(J.geos[g0][3], J.geos[g0][3] + sz(J.geos[g0])), core.subarray(8 + js.length + geos[g1][3], 8 + js.length + geos[g1][3] + sz(geos[g1])))) throw new Error('fleet-core mismatch');
+    fs.writeFileSync(path.join(DIST, 'models/fleet-core.fmb'), core);
+  }
+}
+for (const f of ['fleet-core', 'fleet-pack', 'traffic-pack']) {
   const p = path.join(DIST, 'models', f + '.fmb');
   if (!fs.existsSync(p)) continue;
   const raw = fs.readFileSync(p); if (raw.subarray(0, 4).toString() !== 'FMB1') continue;
