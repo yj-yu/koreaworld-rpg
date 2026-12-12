@@ -1,0 +1,13 @@
+{
+  "id": "yeongdong-simcheon-station",
+  "kind": "landmark",
+  "name": "Simcheon Station, Yeongdong (영동 심천역)",
+  "files": ["models/heroes/yeongdong-simcheon-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.720302, 36.237698],
+  "notes": "Original Blender station house in meters, +Y up, with the origin at the center of the main walls at Y=0 and local +Z facing the forecourt. The KHS register documents the 1934 building at Simcheon-ro 5-gil 5-1 and reports 156 m² of building area (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413302970000&ctptUid=13898859682326301415). The 17.50 x 8.50 m main wall rectangle, lower rear projection and 18.08 x 6.18 x 11.97 m export bounds are model estimates. The manifest origin is the rounded center of the main rectangle of OpenStreetMap way 987662822 (https://www.openstreetmap.org/way/987662822). The forecourt normal is approximately 48 degrees true from that outline and the forecourt is on the northeast side opposite the tracks. These are provisional until building footprint scale, footing center and grade are reconciled against a survey or independently georeferenced imagery. The asset is unplaced. KHS front, side, rear and aerial photographs support the lengthwise roof, offset tall cross gable, lower trackside gable and separate blue entrance hood (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748262698900097&ctptNo=4413302970000&ctptUid=13898859682326301415). Reimported Blender views and ray checks verify the silhouette and entrance hood, door setback and four modeled treads. Window subdivisions, finishes, roof seams and concealed junctions are estimates. The access ramp, interiors, site fixtures and signage lettering are omitted. Asset check passed with 319,500 bytes, 4,092 triangles, one draw call and zero textures. See audit/regional-landmarks/yeongdong-simcheon-station.md."
+}
