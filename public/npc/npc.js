@@ -228,7 +228,7 @@ export function createNpcManager(
           raw = []; rLen = 0;
         };
         for (let i = 0; i + 1 < P.length; i++) {
-          if (slow && !(++nW & 7)) yield;
+          if (slow && !(++nW & 1)) yield;
           const [x0, z0] = P[i], [x1, z1] = P[i + 1], segL = d2(x1, z1, x0, z0); if (segL < .4) continue;
           const ux = (x1 - x0) / segL, uz = (z1 - z0) / segL, nx = uz * s, nz = -ux * s, stp = max(1, round(segL / 4.2));
           for (let j = raw.length ? 1 : 0; j <= stp; j++) {
@@ -256,6 +256,7 @@ export function createNpcManager(
     return net;
   }
 
+  const pairC = new WeakMap();
   function activeNets(tx0, tz0) {
     for (const [k, n] of chunkNets) if (!hRd(n.tx, n.tz) || abs(n.tx - tx0) > 2 || abs(n.tz - tz0) > 2) chunkNets.delete(k);
     const nets = []; n3((dx, dz) => { const n = getChunkNet(tx0 + dx, tz0 + dz); if (n) nets.push(n); });
@@ -270,21 +271,30 @@ export function createNpcManager(
         for (const e of [0, 1]) { const x = e ? pi.at(-2) : pi[0], z = e ? pi.at(-1) : pi[1]; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of EG.get(ek(x + a * 19, z + b * 19)) || []) if (j > i) cj.add(j); }
         for (const j of [...cj].sort((p, q) => p - q)) {
         const A = all[i], B = all[j], pa = A.p, pb = B.p;
-        for (const ea of [0, 1]) for (const eb of [0, 1]) {
-          const ax = ea ? pa.at(-2) : pa[0], az = ea ? pa.at(-1) : pa[1], bx = eb ? pb.at(-2) : pb[0], bz = eb ? pb.at(-1) : pb[1];
-          if (abs(ax - bx) > 18.5 || abs(az - bz) > 18.5 || abs((ea ? A.y1 : A.y0) - (eb ? B.y1 : B.y0)) > .75) continue;
-          const d = d2(ax, az, bx, bz); if (d > 18.5) continue;
-          let ok = 1, sw = 0;
-          for (const t of [.25, .5, .75]) {
-            const qx = ax + (bx - ax) * t, qz = az + (bz - az) * t;
-            if (rfA(qx, qz) > -1e8 || coverAt(qx, qz) === 3) { ok = 0; break; }
-            if (swA(qx, qz, 2) > -1e8) sw++;
+        // 두 사슬 끝을 이을 수 있는지(지붕,물,보도 표본 검사)는 사슬 짝마다 한 번만 재고 기억한다. 청크를 넘을 때마다 9개 청크 사슬을
+        // 모두 다시 이으면서 같은 검사를 되풀이해 한 번에 10 ~ 40 ms 걸렸다. 사슬은 청크 길망을 새로 만들면 새 객체라 기억도 새로 잰다
+        let pm = pairC.get(A), lk = pm?.get(B);
+        if (!lk) {
+          lk = [];
+          for (const ea of [0, 1]) for (const eb of [0, 1]) {
+            const ax = ea ? pa.at(-2) : pa[0], az = ea ? pa.at(-1) : pa[1], bx = eb ? pb.at(-2) : pb[0], bz = eb ? pb.at(-1) : pb[1];
+            if (abs(ax - bx) > 18.5 || abs(az - bz) > 18.5 || abs((ea ? A.y1 : A.y0) - (eb ? B.y1 : B.y0)) > .75) continue;
+            const d = d2(ax, az, bx, bz); if (d > 18.5) continue;
+            let ok = 1, sw = 0;
+            for (const t of [.25, .5, .75]) {
+              const qx = ax + (bx - ax) * t, qz = az + (bz - az) * t;
+              if (rfA(qx, qz) > -1e8 || coverAt(qx, qz) === 3) { ok = 0; break; }
+              if (swA(qx, qz, 2) > -1e8) sw++;
+            }
+            if (ok && (d <= 4.8 || sw >= 2)) lk.push(ea, eb, d > 5.2);
           }
-          if (ok && (d <= 4.8 || sw >= 2)) {
-            const la = ea ? A.n1 : A.n0, lb = eb ? B.n1 : B.n0, cr = d > 5.2;
-            if (la.length < 4) la.push([B, eb, cr]);
-            if (lb.length < 4) lb.push([A, ea, cr]);
-          }
+          if (!pm) pairC.set(A, pm = new Map());
+          pm.set(B, lk);
+        }
+        for (let q = 0; q < lk.length; q += 3) {
+          const ea = lk[q], eb = lk[q + 1], cr = lk[q + 2], la = ea ? A.n1 : A.n0, lb = eb ? B.n1 : B.n0;
+          if (la.length < 4) la.push([B, eb, cr]);
+          if (lb.length < 4) lb.push([A, ea, cr]);
         }
       } }
       for (const n of nets) n.ls = ls;
