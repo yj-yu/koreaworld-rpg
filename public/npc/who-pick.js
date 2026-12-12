@@ -6,7 +6,7 @@
 //   🪞 나와 닮은 사람: 성격 추정(public/god/me.js stats)이 있을 때만, 성격 5요인이 가장 가까운 시민
 //   ✨ 내 이름으로: 빙의하지 않고 내 캐릭터로 시작, 들어가면 꾸미기 창이 열린다
 // 카드를 고르면 index.html의 bs 객체를 바꾼다. main.js가 그 객체를 npc-spawn.js에 넘기고, npc-spawn.js가 그 사람의 역 출구 앞으로 옮긴다.
-// 후보는 spawn-pool.json(검사한 역 출구 앞 보도 700 m 안에서 낮 일과가 있는 성인)이고, 카드 내용은 data/npc/who-pick.json(scripts/build-who-pick.mjs).
+// 후보는 spawn-pool.json(검사한 역 출구 앞 보도 1.2 km 안에서 낮 일과가 있는 성인)이고, 카드 내용은 data/npc/who-pick.json(scripts/build-who-pick.mjs).
 // 기분은 모형 추정이다. 비 오는 날 보정은 시작 전이라 넣지 않는다.
 const D = document, U = p => new URL(p, D.baseURI).href;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);

@@ -12,7 +12,7 @@ ok(Math.abs(e1.mu[2] - L * y) < 1e-9 && Math.abs(e1.sd[2] ** 2 - (1 - L * L)) < 
 ok(Math.abs(e1.mu[0]) < 1e-12, 'other traits untouched');
 // 3) 역채점 문항: 1점은 정채점 5점과 같은 증거
 const e2 = estimate({ items: { 5: 1 } }); ok(Math.abs(e2.mu[2] - e1.mu[2]) < 1e-9, 'reverse keyed');
-ok(ITEMS.length === 20 && T5.every(k => ITEMS.filter(i => i[0] === k).length === 4), 'mini-ipip 4 items per trait');
+ok(ITEMS.length === 50 && T5.every(k => ITEMS.slice(0, 20).filter(i => i[0] === k).length === 4 && ITEMS.filter(i => i[0] === k).length === 10), 'mini-ipip 4 and ipip-50 10 items per trait');
 // 4) 모든 장면 선택지에 b5 열쇠
 const J = JSON.parse(readFileSync(new URL('../public/data/god/vignettes.json', import.meta.url)));
 for (const g of ['open', 'beat']) for (const [k, v] of Object.entries(J[g])) for (const sc of v) ok(sc.c.every(c => c.b5 && Object.keys(c.b5).every(t => T5.includes(t))), `b5 keys ${g}.${k}`);

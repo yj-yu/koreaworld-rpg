@@ -55,6 +55,7 @@ export async function mountUi(c) {
     const d = homeD(), here = d <= J.homeR, s = sel != null ? sv.room.it[sel] : null, si = s && ITEM[s[0]], use = si && J.uses[si[9]];
     return `<div class=lf-home-hd><b>${esc(fill(T.homeName, { n: h.name }))}</b><span class=lf-decor>✨ ${fill(T.decor, { s: decor() })}</span></div>`
       + `<p class=lf-note>${placing ? T.place : here ? T.atHome : fill(T.farHome, { d: d < 1000 ? round(d) + 'm' : (d / 1000).toFixed(1) + 'km' })}${here ? '' : ` <button class=lf-mini data-a="${on(() => { close(); G.teleport?.(h.x, h.z); })}">${T.goHome}</button>`}</p>`
+      + `<div class=lf-row><button class="lf-btn party" data-a="${on(() => { close(); G.enterHome?.(); })}">🚪 ${T.goIn3d}</button></div>`
       + `<div class=lf-room><canvas id=lf-cv width=480 height=330></canvas></div>`
       + (s ? `<div class=lf-sel><b>${si[1]} ${si[2]}</b>${use ? `<button class=lf-mini ${here ? '' : 'disabled'} data-a="${on(() => useItem(sel))}">${use[5] === 'zzz' ? '😴' : use[5]} ${use[0]}</button>` : ''}<button class=lf-mini data-a="${on(() => { s[3] = (s[3] + 1) % 2; if (!fits(s[0], s[1], s[2], s[3], sel)) s[3] = (s[3] + 1) % 2; save(); render(); })}">🔄 ${T.rotate}</button><button class=lf-mini data-a="${on(() => { placing = { id: s[0], r: s[3], from: sel }; render(); })}">✋ ${T.move}</button><button class="lf-mini warn" data-a="${on(() => sellItem(sel))}">💸 ${T.sell}</button></div>` : '')
       + `<div class=lf-row><button class="lf-btn party" data-a="${on(party)}">${T.party}</button></div>`
