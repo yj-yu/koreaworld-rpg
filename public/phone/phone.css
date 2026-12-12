@@ -189,6 +189,7 @@
 #ph .row.sw.on i::after { transform: translateX(16px); }
 #ph .fd-why { margin: -2px 0 6px; font-size: 11px; color: #94a3b8; }
 #ph .fd-why span:first-child { color: #fbbf24; font-weight: 700; }
+#ph .fd-tap { cursor: pointer; }
 /* 홈 막대는 누르기 쉬운 넓은 손잡이 (홈이면 폰을 내린다) */
 #ph .ph-hb::before { content: ""; position: absolute; left: -30px; right: -30px; top: -14px; bottom: -7px; }
 /* 앱 이름이 길어도 네 칸 안에 (오른쪽 잘림 방지), 세로 폰은 키를 키워 마지막 줄이 독에 가리지 않게 */

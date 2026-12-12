@@ -92,5 +92,20 @@ export function create(THREE) {
       + '_dbl=step(.72,fract(floor(_t)*.618+_sd)),_c=max(1.-smoothstep(.0,.075,abs(_ph-.08)),_dbl*(1.-smoothstep(.0,.06,abs(_ph-.32))));'
       + 'transformed.y=_ey+(transformed.y-_ey)*mix(1.,.08,_c);}\nvec4 _p4=vec4(transformed,1.);');
   };
-  return { eyes, merge, blink };
+  // 고개 돌리기: 인스턴스 aAnim.x의 정수부(1 + (각도 + 1.2) * 100, 0이면 정면)를 머리(본 5) 정점과 법선에 세로축 회전으로 준다.
+  // 회전축은 아키타입마다 머리 중심(uHP[aAnim.z], 바인드 공간 x,z). 목 정점은 머리 본 가중치만큼만 돌아 부드럽게 이어진다
+  const look = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec2 uHP[16];')
+      .replace('objectNormal=normalize(vec3(dot(_r0.xyz', 'float _hq=floor(aAnim.x),_ha=_hq>.5?(_hq-1.)*.01-1.2:0.;_ha*=(_b0==5?_w0:0.)+(_b1==5&&_b1!=_b0?1.-_w0:0.);'
+        + 'float _hc=cos(_ha),_hs=sin(_ha);vec2 _hp=uHP[int(aAnim.z+.5)];objectNormal.xz=vec2(objectNormal.x*_hc+objectNormal.z*_hs,-objectNormal.x*_hs+objectNormal.z*_hc);\n'
+        + 'objectNormal=normalize(vec3(dot(_r0.xyz')
+      .replace('vec4 _p4=vec4(transformed,1.);', 'if(_ha!=0.){vec2 _hd=transformed.xz-_hp;transformed.xz=_hp+vec2(_hd.x*_hc+_hd.y*_hs,-_hd.x*_hs+_hd.y*_hc);}\nvec4 _p4=vec4(transformed,1.);');
+  };
+  // 머리(본 5만 쓰는 정점) 중심 x,z
+  const pivot = g => {
+    const uv = g?.attributes?.uv?.array, pos = g?.attributes?.position?.array; let x = 0, z = 0, n = 0;
+    if (uv && pos) for (let i = 0; i < pos.length / 3; i++) if (Math.round(uv[i * 2]) === 5 * 256 + 5 && uv[i * 2 + 1] <= 1) { x += pos[i * 3]; z += pos[i * 3 + 2]; n++; }
+    return n ? [x / n, z / n] : [0, 0];
+  };
+  return { eyes, merge, blink, look, pivot };
 }

@@ -174,3 +174,25 @@ export function scaleScores(items = {}) {
   for (const [i, x] of Object.entries(items)) { const it = ITEMS[+i]; if (it && x >= 1 && x <= 5) acc[it[0]].push(it[1] > 0 ? x : 6 - x); }
   return Object.fromEntries(T5.map(k => [k, acc[k].length ? { m: acc[k].reduce((a, b) => a + b, 0) / acc[k].length, n: acc[k].length } : null]));
 }
+
+// ---- 여러 평가를 한 번에: Big Five 사후분포를 다른 체계로 옮긴다 (새 질문 없음) ----
+// 각 축은 표준화 점수 d = w . theta + sqrt(1 - w.w) e 로 둔다 (w = 문헌 상관). 사후 N(mu, S)에서
+// P(d > 0) = Phi(w.mu / sqrt(w'Sw + 1 - w.w)). 남은 잡음(1 - w.w)까지 넣었으므로 "그 검사를 실제로 받으면 이쪽이 나올 확률"이다.
+// 4글자 유형: McCrae & Costa 1989 (J Pers 57:17) 남녀 표본에서 EI-외향성, SN-개방성 |r| 약 .7, TF-친화성 약 .44, JP-성실성 약 .49.
+//   공식 MBTI 검사가 아니라 Big Five에서 환산한 추정이다. 중앙값을 0으로 둔다.
+export const TYPE4 = [['E', 'I', { E: 0.74 }], ['N', 'S', { O: 0.72 }], ['F', 'T', { A: 0.44 }], ['J', 'P', { C: 0.49 }]];
+// 직업 흥미 RIASEC (Holland): Larson, Rottinghaus, Borgen 2002 메타분석과 Mount 외 2005가 보고한 범위 안의 대표값.
+//   예술형-개방성 .48, 진취형-외향성 .41, 사회형-외향성 .31, 탐구형-개방성 .28, 관습형-성실성 .22, 진취형-성실성 .22. 현실형은 성격과 거의 무관(.1 미만).
+export const RIASEC = [['R', { O: 0.08 }], ['I', { O: 0.28 }], ['A', { O: 0.48 }], ['S', { E: 0.31, A: 0.19, O: 0.12 }], ['E', { E: 0.41, C: 0.22 }], ['C', { C: 0.22, O: -0.1 }]];
+const proj = (est, w) => {
+  const v = [0, 0, 0, 0, 0]; for (const k in w) v[IX[k]] = w[k];
+  const m = v.reduce((a, x, i) => a + x * est.mu[i], 0), q = v.reduce((a, x, i) => a + x * v.reduce((b, y, j) => b + y * est.S[i][j], 0), 0), ww = v.reduce((a, x) => a + x * x, 0);
+  return { m, p: Phi(m / Math.sqrt(q + 1 - ww)) };
+};
+/** { type: 'INFJ', p: [P(첫 글자) x4], sure: 네 글자가 모두 맞을 확률, riasec: [[글자, 백분위 0~100]] 높은 순, code: 'ASI' } */
+export function profiles(est) {
+  const p = TYPE4.map(([a, , w]) => proj(est, w).p), type = TYPE4.map(([a, b], i) => (p[i] >= 0.5 ? a : b)).join('');
+  const sure = p.reduce((a, x) => a * Math.max(x, 1 - x), 1);
+  const riasec = RIASEC.map(([k, w]) => [k, 100 * proj(est, w).p]).sort((x, y) => y[1] - x[1]);
+  return { type, p, sure, riasec, code: riasec.slice(0, 3).map(x => x[0]).join('') };
+}

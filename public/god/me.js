@@ -2,7 +2,7 @@
 // 추정은 public/god/b5.js: Mini-IPIP 문항 + 깃든 하루 장면 선택(SJT) + 플레이 기록(public/god/playlog.js)을 베이즈 갱신.
 // 예측은 시민 마음 모형(public/data/npc/psyche.json)과 같은 식. 모두 모형 추정이며 진단이나 심리 검사가 아니다.
 // 기록은 이 브라우저(window.__god.s.b, playlog)에만 남는다. 번들 밖 모듈: 리포트, 문항, 분신이 필요할 때만 불러온다.
-import { T5, ITEMS, SD_STOP, estimate, predict, itemPredict, nextItem, scaleScores } from './b5.js';
+import { T5, ITEMS, SD_STOP, estimate, predict, itemPredict, nextItem, scaleScores, profiles } from './b5.js';
 const D = document, U = p => new URL(p, D.baseURI).href;
 const god = () => window.__god || { s: {}, sv() {} }, G = () => window.__game;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -110,6 +110,22 @@ export async function askItem() {
   const t = setTimeout(close, 15000);
 }
 
+
+// ---- 여러 평가 한 번에 (b5.js profiles): 4글자 유형과 직업 흥미 유형. 리포트와 폰 앱이 같이 쓴다 ----
+const L4 = { E: '사람 속에서 힘을 얻는', I: '혼자만의 시간에 힘을 얻는', N: '가능성과 아이디어를 보는', S: '눈앞의 사실을 보는', F: '사람 마음을 먼저 보는', T: '논리를 먼저 따지는', J: '계획대로 하는', P: '그때그때 맞추는' };
+const RI = { R: ['현실형', '손으로 만들고 고치는 일 (정비, 건설, 농업)'], I: ['탐구형', '원리를 파고드는 일 (연구, 개발, 분석)'], A: ['예술형', '표현하고 만드는 일 (디자인, 글, 음악)'], S: ['사회형', '사람을 돕고 가르치는 일 (교육, 돌봄, 상담)'], E: ['진취형', '이끌고 설득하는 일 (영업, 창업, 기획)'], C: ['관습형', '정리하고 관리하는 일 (회계, 사무, 행정)'] };
+export function multiHtml(est) {
+  const f = profiles(est), pc = x => Math.round(x * 100);
+  const letters = f.type.split('').map((c, i) => { const q = Math.max(f.p[i], 1 - f.p[i]); return `<b style="display:inline-block;min-width:1.15em;text-align:center;opacity:${q < .6 ? .45 : 1}">${c}</b>`; }).join('');
+  const desc = f.type.split('').map((c, i) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;opacity:.85"><span><b>${c}</b> <span>${esc(L4[c])}</span></span><span>${pc(Math.max(f.p[i], 1 - f.p[i]))}%</span></div>`).join('');
+  const ri = f.riasec.map(([k, v], j) => `<div style="display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0${j > 2 ? ';opacity:.6' : ''}"><b style="width:3.6em"><span>${esc(RI[k][0])}</span></b><i style="flex:1;height:6px;border-radius:3px;background:#ffffff1a;position:relative;overflow:hidden"><i style="position:absolute;left:0;top:0;bottom:0;width:${v.toFixed(0)}%;background:#a78bfa"></i></i><span style="width:2em;text-align:right">${Math.round(v)}</span></div>${j < 3 ? `<div style="font-size:11px;opacity:.65;margin:-1px 0 4px 4.3em"><span>${esc(RI[k][1])}</span></div>` : ''}`).join('');
+  return `<div style="font-size:12px;opacity:.7;margin-bottom:4px"><span>MBTI식 4글자 유형 (Big Five에서 환산한 추정, 공식 MBTI 검사 아님)</span></div>`
+    + `<div style="font-size:30px;letter-spacing:2px;margin:2px 0 4px" translate="no">${letters}</div>${desc}`
+    + `<div style="font-size:11px;opacity:.6;margin:4px 0 10px"><span>네 글자가 모두 맞을 확률</span> ${pc(f.sure)}%. <span>흐린 글자는 아직 반반이라 바뀔 수 있어요.</span></div>`
+    + `<div style="font-size:12px;opacity:.7;margin-bottom:4px"><span>직업 흥미 유형 (홀랜드 RIASEC, 성격에서 환산한 추정)</span> <b translate="no">${f.code}</b></div>${ri}`
+    + `<div style="font-size:11px;opacity:.55;margin-top:6px"><span>성격과 흥미의 상관은 0.2~0.5 정도라 흥미 유형은 약한 추정입니다. 진로 결정에는 실제 흥미 검사를 쓰세요.</span></div>`;
+}
+
 // ---- 폰 심리검사 앱 (playlog.js가 G.phoneApps에 등록, 그리기는 여기서) ----
 let cache = null;
 const refreshCache = ui => stats().then(r => { cache = r; cache.t = Date.now(); ui?.refresh?.(); });
@@ -130,7 +146,7 @@ export function phoneRender(ui) {
     + (need.length ? ui.h4(`꼭 필요한 문항 ${need.length}`) + need.slice(0, 6).map(q).join('') : ui.note('플레이로 이미 충분히 짐작되어 더 묻지 않아도 됩니다. 원하면 아래 문항을 답해 더 정확하게 할 수 있어요.'))
     + (nPred ? ui.btn(`✅ 예측 답이 맞으면 한 번에 확정 (${nPred})`, confirmAll, 'k') : '')
     + (known.length ? ui.h4(`플레이로 짐작되는 문항 ${known.length}`) + known.slice(0, 4).map(q).join('') : '')
-    + ui.h4('검사 결과') + res + ui.btn('🪞 자세한 리포트와 예측 보기', () => { ui.close?.(); report(); }, 'g')
+    + ui.h4('검사 결과') + ui.card('🧩 한 번에 보는 여러 평가', multiHtml(est)) + ui.h4('성격 5요인 (Big Five)') + res + ui.btn('🪞 자세한 리포트와 예측 보기', () => { ui.close?.(); report(); }, 'g')
     + ui.note('Mini-IPIP(Donnellan 외 2006) 공개 문항의 비공식 번역입니다. 한국 규준이 없어 백분위는 모형 추정이며 진단이 아닙니다. 기록은 이 브라우저에만 남습니다.');
 }
 
@@ -152,6 +168,7 @@ export async function report() {
   el.innerHTML = `<div class="pn"><h3>🪞 나의 성격 리포트</h3><div class="sb">성격 5요인 모형 추정 (진단이나 심리 검사가 아닙니다)</div>`
     + `<div class="ev"><span><span>문항</span> <b>${nItems}</b>/20</span><span><span>장면 선택</span> <b>${nSjt}</b></span><span><span>플레이 기록</span> <b>${hrs.toFixed(1)}</b><span>시간</span>${hrs < 1 / 3 ? ' <span>(20분 뒤부터 반영)</span>' : ''}</span><span><span>추정 확신도</span> <b>${Math.round(relAll * 100)}%</b></span></div>`
     + `<h4>성격 5요인 (백분위, 흰 막대가 추정값, 색 띠가 80% 구간)</h4>${T5.map(trait).join('')}`
+    + `<h4>한 번에 보는 여러 평가</h4><div style="padding:2px 2px 6px">${multiHtml(est)}</div>`
     + (nItems < 20 ? `<div class="bt"><button type="button" data-b="quiz">📝 <span>남은 문항 지금 답하기 (가장 정확해져요)</span> ${20 - nItems}</button></div>` : '')
     + `<div class="qz" hidden></div>`
     + (pr ? `<h4>예측 모델: 이 성격이라면 (시민 마음 모형, 통계청 질병관리청 보정)</h4>`
