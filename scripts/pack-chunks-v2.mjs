@@ -11,6 +11,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { decodeChunk, decodeTerrainTile } from '../src/chunk-decode.js';
 import { decodeTerrainOverview, decodeHLOD, decodeMapRoads, unpackChunkIndex } from '../src/chunk-format.js';
+import { parseTransitPoints } from '../src/transit-points.js';
 
 const DIST = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..', 'dist')), dir = path.join(DIST, 'chunks');
 
@@ -81,13 +82,40 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
   const p = path.join(dir, 'hlod.bin');
   if (fs.existsSync(p)) {
     const raw = fs.readFileSync(p);
-    if (raw[3] !== 0x32) {
-      const nb = raw.readUInt32LE(8), out = Buffer.from(raw);
-      out[3] = 0x32;
-      for (let k = 0; k < 24; k++) for (let i = 0; i < nb; i++) out[12 + k * nb + i] = raw[12 + i * 24 + k];
-      if (JSON.stringify(decodeHLOD(ab(raw))) !== JSON.stringify(decodeHLOD(ab(out)))) throw new Error('hlod v2 round trip mismatch');
+    if (raw[3] === 0x44) {
+      // 'HLO3': 위치와 크기를 4 mm(1/256 m) 정수로, 높이는 원본이 0.1 m 단위라 그대로 정수로. 원거리(2.4 km 밖) 상자라 4 mm는 화소의 만분의 일도 안 됨
+      const nb = raw.readUInt32LE(8), F = (i, f) => raw.readFloatLE(12 + i * 24 + f * 4), parts = [Buffer.from(raw.subarray(0, 12))];
+      parts[0][3] = 0x33;
+      for (let f = 0; f < 5; f++) {
+        const w = f < 2 ? 4 : f < 4 ? 3 : 2, b = Buffer.alloc(w * nb); let p = 0;
+        for (let i = 0; i < nb; i++) {
+          let v = Math.round(F(i, f) * (f < 4 ? 256 : 10));
+          if (f < 2) { const d = v - p; p = v; v = d < 0 ? -2 * d - 1 : 2 * d; } else if (v < 0 || v >= 2 ** (8 * w)) throw new Error('hlod v3 range');
+          for (let j = 0; j < w; j++) b[j * nb + i] = Math.floor(v / 2 ** (8 * j)) & 255;
+        }
+        parts.push(b);
+      }
+      const c = Buffer.alloc(4 * nb); for (let k = 0; k < 4; k++) for (let i = 0; i < nb; i++) c[k * nb + i] = raw[32 + i * 24 + k];
+      parts.push(c);
+      const out = Buffer.concat(parts), A = decodeHLOD(ab(raw)), B = decodeHLOD(ab(out));
+      if (A.length !== B.length || A.some((a, i) => ['r', 'g', 'b', 'kind', 'yaw', 'h'].some(k => a[k] !== B[i][k]) || ['cx', 'cz', 'w', 'd'].some(k => Math.abs(a[k] - B[i][k]) > 0.002))) throw new Error('hlod v3 round trip mismatch');
       fs.writeFileSync(p, out);
       console.log(`[pack-chunks-v2] hlod gzip ${(zlib.gzipSync(raw).length / 1e6).toFixed(2)} MB -> ${(zlib.gzipSync(out).length / 1e6).toFixed(2)} MB`);
+    }
+  }
+}
+// 대중교통 점(data/seoul-transit-points.bin, STPT v1 -> v2): x, z, 이름 번호를 차이 zigzag 두 바이트 줄로. src/transit-points.js와 public/phone/phone.js가 되돌린다
+{
+  const p = path.join(DIST, 'data', 'seoul-transit-points.bin');
+  if (fs.existsSync(p)) {
+    const raw = fs.readFileSync(p);
+    if (raw.readUInt16LE(4) === 1) {
+      const n = raw.readUInt32LE(8), out = Buffer.from(raw), oN = 16 + n * 5 + (n & 1);
+      out[4] = 2;
+      for (const o of [16, 16 + n * 2, oN]) for (let i = 0, p = 0; i < n; i++) { const v = raw.readUInt16LE(o + i * 2), d = ((v - p + 32768) & 65535) - 32768, z = d < 0 ? -2 * d - 1 : 2 * d; p = v; out[o + i] = z & 255; out[o + n + i] = z >> 8; }
+      if (JSON.stringify(parseTransitPoints(raw)) !== JSON.stringify(parseTransitPoints(out))) throw new Error('transit points v2 round trip mismatch');
+      fs.writeFileSync(p, out);
+      console.log(`[pack-chunks-v2] transit points gzip ${(zlib.gzipSync(raw).length / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(out).length / 1e3).toFixed(0)} KB`);
     }
   }
 }
