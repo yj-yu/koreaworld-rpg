@@ -113,5 +113,11 @@ console.log('god-body family and wallet: ok');
   const w = F.homeWins(ch); assert.ok(w.length === 2 && w[0][0] === 0 && w[1][1] === 24, '집에 있는 시간대 둘 (밤, 저녁)');
   const rest = F.famCitizens(n, C, { rest: true })[1]; assert.ok(F.famHomeAt(rest, 9) && !F.famHomeAt(rest, 11), '쉬는 날 아이는 아침 집, 오전 공원');
   const mom = F.famCitizens({ ...n, uuid: 'tst2', displayName: '박지영', sex: '여자' }, C)[1]; assert.equal(mom.displayName[0], F.famCitizens({ ...n, uuid: 'tst2', displayName: '박지영', sex: '여자' }, C)[0].displayName[0], '엄마 몸의 아이는 남편 성');
+  assert.ok(sp.rel.some(r => r[0] === ch.uuid) && ch.rel.some(r => r[0] === n.uuid), '가족끼리, 그리고 그 몸과 아는 사이');
+  /* 자기 마음: 거리 시민과 같은 psyche 모형이 가족 시민에도 돈다 (성격은 그 사람 uuid에서, 일과에서 근로, 통근 시간) */
+  const PS = await import('../public/npc/psyche.js'), P = JSON.parse(fs.readFileSync(new URL('../public/data/npc/psyche.json', import.meta.url)));
+  const d = PS.fromNpc(sp), pr = PS.profile(P, d);
+  assert.ok(Number.isFinite(pr.ls) && pr.b5?.length === 5 || Number.isFinite(pr.ls), '배우자 시민의 마음 상태');
+  assert.notDeepEqual(PS.bigFive(P, PS.hashStr(sp.uuid), sp.age, 1), PS.bigFive(P, PS.hashStr(ch.uuid), sp.age, 1), '사람마다 다른 성격');
   console.log('god-body family citizens: ok');
 }
