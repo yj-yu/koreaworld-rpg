@@ -7885,5 +7885,12 @@
 "도착. 잠깐 머무는 중": "Arrived. Staying a while",
 "버스 타고 이동 (약 {m}분)": "Took the bus (about {m} min)",
 "지하철 타고 이동 (약 {m}분)": "Took the subway (about {m} min)",
-"지금은 못 해요. 걸을 수 있을 때 다시 눌러 주세요": "Can't right now. Tap again once you can walk"
+"지금은 못 해요. 걸을 수 있을 때 다시 눌러 주세요": "Can't right now. Tap again once you can walk",
+  "🚪 밖으로 나가기": "🚪 Go outside",
+  "💡 불": "💡 Lights",
+  "👔 옷": "👔 Clothes",
+  "📱 폰": "📱 Phone",
+  "🏠 우리 집 {f}층": "🏠 My home, floor {f}",
+  "집 안에서는 할 수 없어요. 밖으로 나가서 해 보세요": "You can't do that indoors. Go outside first",
+  "현관문": "Front door"
 }
