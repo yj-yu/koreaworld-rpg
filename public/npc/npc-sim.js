@@ -3,7 +3,7 @@
 // 지금 이 청크 밖에 나와 있는 사람만 골라 군중 자리에 세운다. 한 모형 시민은 실제 약 150명을 대표하므로
 // 같은 일과(집, 직장, 출발 시각)를 가진 여러 사람으로 펼친다(대표 시민 확장). 이름, 나이, 가구는 시드에서 결정적이다.
 // 그래서 같은 시각 같은 거리에 다시 오면 같은 사람이 같은 이유로 걷고 있다. 나이, 성별, 이름 분포는 추정치다.
-import { createPopulation, decodeCapacity, stateAt, queryLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP } from './citizen-sim.js';
+import { createPopulation, decodeCapacity, stateAt, queryLocal, warmLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP } from './citizen-sim.js';
 // [NSIM] 전국 서버 피드(docs/research/NATION-SIM-GPU.md 8절 1, 2단계). ?nationsim=<wss 주소 또는 1> 또는 localStorage 'nationsim'일 때만 켠다.
 // 켜져 있고 피드(window.__game.nationsim)가 사람을 주면 6만 명 모형을 만들지 않고 서버 이동 구간을 군중 자리에 세운다(시각은 세계 시계).
 // 피드가 비면 기존 모형으로 돌아간다. 꺼져 있으면 아래 [NSIM] 줄은 하나도 실행되지 않는다.
@@ -33,12 +33,13 @@ export function create(capBuf, o = {}) {
   // 브라우저에서는 인구를 워커(pop-worker.js)가 만든다: 메인 스레드는 받기만 한다(서울 6만 명 약 50 ms, 지역 약 60 ms가 화면 밖으로).
   // 워커가 없는 곳(node 시험)에서는 전처럼 바로 만든다
   const W = !o.sync && typeof Worker !== 'undefined' ? (() => { try { return new Worker(new URL('./pop-worker.js', import.meta.url), { type: 'module' }); } catch { return null; } })() : null;
-  let PS = nsOn || W ? null : mkP(), P = PS, nsList = null, nsH = 12, nsWe = false, wSeoul = false, wReg = null;
+  let PS = nsOn || W ? null : mkP(), PSn = null, P = PS, nsList = null, nsH = 12, nsWe = false, wSeoul = false, wReg = null;
   const seoul = () => PS || (W ? (askSeoul(), null) : (PS = mkP()));
+  function useS() { if (PSn) { PS = PSn; PSn = null; wK = ''; bump(); } }
   function askSeoul() { if (!wSeoul) { wSeoul = true; W.postMessage({ t: 'seoul', buf: capBuf.slice(0), count: o.count || 60000 }); } }
   if (W) {
     W.onmessage = ({ data: m }) => {
-      if (m.t === 'seoul' && m.P) { PS = m.P; bump(); }
+      if (m.t === 'seoul' && m.P) { PSn = m.P; setTimeout(useS, 4e3); } // 주변 일과를 미리 계산한 뒤(warm) 쓴다, 늦어도 4초 뒤
       if (m.t === 'ps') psGot(m.i, m.rows);
       if (m.t === 'region') { if (m.nat) KR = { nat: m.nat }; if (wReg === m.k) wReg = null; if (m.P) { regC = { k: m.k, P: m.P }; bump(); } else regC = { k: m.k, P: null }; }
     };
@@ -140,6 +141,22 @@ export function create(capBuf, o = {}) {
     const q = queryLocal(P, ch, day, weekend, hour, { sampleMax: 4096 });
     for (const s of q.sample) (byChunk.get(s.chunk) || byChunk.set(s.chunk, []).get(s.chunk)).push(s);
     for (const l of byChunk.values()) l.sort((a, b) => a.i - b.i);
+  }
+
+  // 플레이어 주변 3x3 청크(서울 인구)의 일과를 프레임마다 2 ms씩 미리 계산한다. prep이 그 구역을 처음 질의할 때 한 프레임에 몰리지 않게
+  let wJ = null, wK = '';
+  // 워커에서 막 온 서울 인구(PSn)는 여기서 다 미리 계산한 뒤에 쓰기 시작한다(useS)
+  function warm(tx, tz, weekend) {
+    const Q = PSn || PS;
+    if (nsList || !Q) return;
+    const d = new Date(), dd = Math.floor((d - new Date(d.getFullYear(), 0, 1)) / 864e5), k = tx + ',' + tz + ',' + dd + (weekend ? 'w' : '') + (PSn ? 'n' : '');
+    if (k !== wK) {
+      wK = k; const ch = [];
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const c = Q.idx.get((tx + dx) + ',' + (tz + dz)); if (c !== undefined) ch.push(c); }
+      wJ = ch.length ? warmLocal(Q, ch, dd, weekend) : null;
+    }
+    if (wJ) { const t0 = performance.now(); while (!wJ.next().done) if (performance.now() - t0 > 2) return; wJ = null; }
+    useS();
   }
 
   // [NSIM] 서버 피드의 지금 위치를 청크(500 m) 목록으로 묶는다. 시각은 피드의 세계 시계(UTC, 게임 1시간 = 90초).
@@ -402,7 +419,7 @@ export function create(capBuf, o = {}) {
       .then(r => r.json()).then(j => j[n.uuid] || null);
     return got.then(m => { if (!m?.thought) return; n.sim.mind = m; n.persona += ` 지금 속으로 '${m.thought}' 하고 생각합니다.`; minds.set(n.uuid, m); }, () => {}).then(() => q);
   }
-  const api = { gen: 0, minds, prep, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul())?.cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
+  const api = { gen: 0, minds, prep, warm, who, person, tick, region, get P() { return P ||= seoul(); }, get cap() { return (P || seoul())?.cap; }, get seoul() { return seoul(); }, so, dongOf, planOf, chunkLL, stateAt: (i, h, we) => stateAt(P ||= seoul(), i, day, we, h, seg, [0, 0, 0, 0]), get day() { return day; }, get pool() { return lastPool; }, set pin(v) { pin = v; }, get pin() { return pin; }, o, estimated: true,
     get nsim() { return nsList ? { on: true, hour: nsH, weekend: nsWe, chunks: nsList.size, pop: !!P } : null; }, // [NSIM] 콘솔용
     // [NSIM] 클릭, 대화용: 서버 시민 id의 k번째 대표 사람(피드의 최신 구간에서, 부를 때만 계산). 피드가 없거나 모르는 id면 null
     nsAgent(id, k = 0) { const g = feed()?.agent?.(id); return g ? nsPerson(g, k, feed().clock?.().hour ?? nsH, lastPool) : null; },
