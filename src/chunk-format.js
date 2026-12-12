@@ -332,3 +332,16 @@ export function decodeMapRoads(u8) {
   }
   return out;
 }
+
+// dist manifest.json의 chunks 표(scripts/pack-chunks-v2.mjs가 열 7개로 접음: tx, tz 앞 값과의 차이, bytes, b, r, maxH,
+//   f = sFile 있으면 1 + s 있으면 2 + 4s)를 원래 객체로 되돌린다. 키 순서, 값 모두 원래와 같다
+export function unpackChunkIndex([X, Z, by, b, r, mh, f]) {
+  const out = {};
+  for (let i = 0, tx = 0, tz = 0; i < X.length; i++) {
+    tx += X[i]; tz += Z[i];
+    const e = out[tx + ',' + tz] = { tx, tz, file: `c_${tx}_${tz}.bin`, bytes: by[i], b: b[i], r: r[i], maxH: mh[i] };
+    if (f[i] & 1) e.sFile = `s_${tx}_${tz}.json`;
+    if (f[i] & 2) e.s = f[i] >> 2;
+  }
+  return out;
+}
