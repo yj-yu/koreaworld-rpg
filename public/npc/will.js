@@ -71,10 +71,11 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
     if (!c.done) {
       const u = (ob ? .78 : .5) * (1 + .15 * C) + .25 * late;
       // 점심, 커피, 장보기는 앵커 자체가 아니라 그 근처에서 문 연 가게를 골라 간다
-      const F = pd.need ? FOR[pd.need] : pd.kinds ? { kinds: pd.kinds, fx: pd.fx } : null, near = hypot(c.tx - p.x, c.tz - p.z) < 700 ? p : { x: c.tx, z: c.tz };
-      const sh = F && pickShop(near, F.kinds, F.fx, h, s.won);
+      //   (지금 있는 곳 둘레에서 찾는다: 점심 먹으러 멀리 있는 일터 동네까지 지하철을 타지 않는다)
+      const F = pd.need ? FOR[pd.need] : pd.kinds ? { kinds: pd.kinds, fx: pd.fx } : null;
+      const sh = F && pickShop(p, F.kinds, F.fx, h, s.won);
       if (sh) cand.push({ k: 'plan', u, why: 'plan', t: { x: sh.x, z: sh.z, r: 4.5 }, do: { shop: sh, fin: 1 }, plan: 1 });
-      else cand.push({ k: 'plan', u, why: ob ? 'oblig' : 'plan', t: { x: c.tx, z: c.tz, r: 18 }, do: pd, plan: 1 });
+      else if (!F || hypot(c.tx - p.x, c.tz - p.z) < 700) cand.push({ k: 'plan', u, why: ob ? 'oblig' : 'plan', t: { x: c.tx, z: c.tz, r: 18 }, do: pd, plan: 1 });
     }
     // 2) 욕구: 모자랄수록 급해진다 (제곱). 의무 시간에는 아주 급할 때만
     for (const k of NEEDS) {

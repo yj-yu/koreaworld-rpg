@@ -9,6 +9,8 @@
 const { atan2, hypot, PI, round, max, min, sin, cos, random } = Math;
 const D = document, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+// 영어 화면: 틀 글을 먼저 사전으로 바꾼 뒤 채운다 (채운 글은 사전 키와 맞지 않는다. 앞의 💭가 자리 값에 섞이던 문제)
+const L = s => globalThis.__i18n?.tr?.(s) ?? s;
 const clk = h => `${~~h}:${String(round((h % 1) * 60) % 60).padStart(2, '0')}`;
 
 export async function create({ g, ui, toast, find, active }) {
@@ -74,7 +76,7 @@ export async function create({ g, ui, toast, find, active }) {
   async function start(q, c) {
     const p = st.pos, me = task = { q, ph: 'go', t: 0, say: null };
     const label = q.do?.shop?.name || q.do?.talk?.npc?.displayName || c.an.label;
-    me.say = fill(W2.why[q.why] || W2.why.plan, { s: label, a: ui.ak[c.b[2]] || c.b[2], p: c.an.label, v: round(g.life?.state?.n?.[q.k] ?? 0) });
+    me.say = fill(L(W2.why[q.why] || W2.why.plan), { s: label, a: L(ui.ak[c.b[2]] || c.b[2]), p: c.an.label, v: round(g.life?.state?.n?.[q.k] ?? 0) });
     say(me.say);
     if (!q.t) return strollStart(me, q.do?.far ? 60 : 30, q.do?.far ? 160 : 80);
     const d = hypot(q.t.x - p.x, q.t.z - p.z);
@@ -94,7 +96,7 @@ export async function create({ g, ui, toast, find, active }) {
   }
   async function ride(me, q, c, d) {
     me.ph = 'ride';
-    const L = await exits(), p = st.pos, a = nearExit(L, p.x, p.z, 700), b = nearExit(L, q.t.x, q.t.z, 900);
+    const EX = await exits(), p = st.pos, a = nearExit(EX, p.x, p.z, 700), b = nearExit(EX, q.t.x, q.t.z, 900);
     if (task !== me) return;
     const arrive = (x, z, sub) => {
       const mins = round(A.wait + d / 1000 * (sub ? A.subM : A.busM) * 60 / 25);
@@ -102,7 +104,7 @@ export async function create({ g, ui, toast, find, active }) {
       void Promise.resolve(g.teleport?.(x, z)).then(() => { if (task === me) setTimeout(() => task === me && walkTo(me, q.t.x, q.t.z, q.t.r, () => doIt(me, c)), 600); });
     };
     if (d >= 1500 && a && b && a.s !== b.s) { // 역까지 걸어가서 탄다
-      me.say = fill(W2.toStn, { s: a.s }); say(me.say);
+      me.say = fill(L(W2.toStn), { s: a.s }); say(me.say);
       walkTo(me, a.x, a.z, 6, () => arrive(b.x, b.z, 1));
     } else { const r = g.streamer?.nearestRoad?.(q.t.x, q.t.z, 60); arrive(r?.x ?? q.t.x, r?.z ?? q.t.z, 0); }
   }
@@ -118,20 +120,20 @@ export async function create({ g, ui, toast, find, active }) {
     if (sh) {
       const [item, price, fx] = sh.item; me.t = 18 + random() * 10;
       pay(price); WL?.seen(sh.key, c.h);
-      me.say = fill(W2.at.shop, { i: sh.icon, s: sh.name, m: item, w: price.toLocaleString() }); say(me.say);
+      me.say = fill(L(W2.at.shop), { i: /^[가-힣A-Za-z0-9]/.test(item) ? sh.icon : '', s: sh.name, m: item, w: price.toLocaleString() }).trim(); say(me.say);
       me.fin = () => { fire(fx, { icon: sh.icon, k: sh.k }); if (D0.fin || me.q.plan) c.fin?.(); };
       return;
     }
     if (D0.talk) {
       const a = D0.talk; me.t = 9;
-      if (a?.npc) { a.say = W2.hi[(a.npc.uuid.charCodeAt(1) + ~~c.h) % W2.hi.length]; me.say = fill(W2.at.talk, { s: a.npc.displayName }); say(me.say); st.camYaw = atan2(a.x - st.pos.x, a.z - st.pos.z) - PI; }
+      if (a?.npc) { a.say = L(W2.hi[(a.npc.uuid.charCodeAt(1) + ~~c.h) % W2.hi.length]); me.say = fill(L(W2.at.talk), { s: a.npc.displayName }); say(me.say); st.camYaw = atan2(a.x - st.pos.x, a.z - st.pos.z) - PI; }
       me.fin = () => { if (a?.npc) fire('talk', { u: a.npc.uuid, n: a.npc.displayName, icon: '💬' }); if (me.q.plan) c.fin?.(); };
       return;
     }
-    if (D0.home && D0.fx) { me.t = 15; me.say = W2.at[D0.fx] || W2.at.heal; say(me.say); me.fin = () => fire(D0.fx, { icon: D0.fx === 'wash' ? '🫧' : '🛋️' }); return; }
+    if (D0.home && D0.fx) { me.t = 15; me.say = L(W2.at[D0.fx] || W2.at.heal); say(me.say); me.fin = () => fire(D0.fx, { icon: D0.fx === 'wash' ? '🫧' : '🛋️' }); return; }
     if (D0.stroll) { if (D0.fx) me.fin = () => { fire(D0.fx, { icon: '🏃' }); if (me.q.plan) c.fin?.(); }; return strollStart(me, 25, 70); }
     // 머무르기: 일터, 집, 정류장 둘레 25m 안에서 서성이고 쉰다
-    me.ph = 'stay'; me.left = 25 + random() * 20; me.say = fill(W2.at.stay, { p: c.an.label, a: ui.ak[c.b[2]] || c.b[2] }); say(me.say);
+    me.ph = 'stay'; me.left = 25 + random() * 20; me.say = fill(L(W2.at.stay), { p: c.an.label, a: L(ui.ak[c.b[2]] || c.b[2]) }); say(me.say);
     me.cx = me.q.t?.x ?? st.pos.x; me.cz = me.q.t?.z ?? st.pos.z; me.t = 3 + random() * 4;
     me.next = () => { if (task !== me) return; const t = strollPt(me.cx, me.cz, 4, A.wanR || 25); me.ph = 'stay-go'; W.go(t.x, t.z, { r: 2.5 }).then(() => { if (task === me) { me.ph = 'stay'; me.t = 4 + random() * 7; } }); };
   }

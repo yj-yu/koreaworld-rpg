@@ -2,8 +2,9 @@
 //   예전에는 목적지 쪽으로 카메라를 돌리고 W를 누르기만 해서 건물 벽에 붙어 버티다가 2초 뒤 순간이동했다.
 //   이제는 주변을 1m 칸으로 나눠 실제로 걸을 수 있는 곳을 그리고(A* 탐색) 보도를 따라 건물을 돌아간다.
 //   칸 값: 건물 바닥(충돌 다각형, 벽에서 0.45m 안) 막힘, 물(cover 3) 막힘, 보도 1, 그 밖의 땅 1.25, 차도 4.5 (무단횡단은 드물다).
-//   건너는 곳: 실제 횡단보도(OSM, data/seoul-crossings.bin) 위 1.05, 신호 교차로(서울시 교차로 자료, data/intersections.json)
-//   둘레 6~28m 차도 1.4 (교차로 한가운데는 그대로 비싸서 모서리 횡단보도 쪽으로 건넌다: 횡단보도 정확한 위치는 추정).
+//   건너는 곳: 게임에 그려진 횡단보도 판(도로면 det 2: 교차로 팔마다, 길 중간 실제 OSM 횡단보도) 1.05,
+//   OSM 횡단보도 자료(data/seoul-crossings.bin) 둘레 1.05, 신호 교차로(서울시 교차로 자료, data/intersections.json) 둘레 6~28m 차도 2.2
+//   (판이 안 그려진 교차로 대비. 교차로 한가운데는 비싸서 모서리로 건넌다).
 //   골목: 보도 없는 좁은 길(양쪽 가장자리까지 3.2m 안, 8m 안에 보도 없음)은 사람이 걷는 길이라 1.35.
 //   경사: 한 칸에 0.7m 넘게 오르내리면 막힘(옹벽, 절벽), 그보다 완만하면 비탈만큼 비용을 더한다.
 //   계산은 프레임마다 몇 ms씩 나눠 한다(끊김 없게). 길이 막히면 가장 가까이 갈 수 있는 곳까지 간다.
@@ -55,13 +56,13 @@ async function buildGrid(G, x0, z0, x1, z1, C, budget) {
       if (mx1 < x0 || mx0 > x1 || mz1 < z0 || mz0 > z1) continue;
       const i0 = max(0, ceil((mx0 - x0) / C)), i1 = min(nx - 1, floor((mx1 - x0) / C)), j0 = max(0, ceil((mz0 - z0) / C)), j1 = min(nz - 1, floor((mz1 - z0) / C));
       if (i0 > i1 || j0 > j1) continue;
-      const yTop = max(Pp[a + 1], Pp[b + 1], Pp[c + 1]), k = det === 1 ? 2 : 1;
+      const yTop = max(Pp[a + 1], Pp[b + 1], Pp[c + 1]), k = det === 1 ? 2 : det === 2 ? 3 : 1; // det 2 = 그려진 횡단보도 판
       if (yTop > (G.heightAt?.((ax + bx + cx) / 3, (az + bz + cz) / 3) ?? yTop) + 2.5) continue;
       const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (abs(den) < 1e-9) continue;
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const x = x0 + i * C, z = z0 + j * C, l1 = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / den, l2 = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / den;
         if (l1 < -1e-6 || l2 < -1e-6 || l1 + l2 > 1 + 1e-6) continue;
-        const id = j * nx + i; if (kind[id] !== 2) kind[id] = k; // 보도가 차도보다 우선 (연석 경계)
+        const id = j * nx + i; if (kind[id] !== 2 && (k !== 1 || !kind[id])) kind[id] = k; // 보도 > 횡단보도 > 차도 (연석 경계)
       }
     }
   }
@@ -95,7 +96,7 @@ function segD2(px, pz, ax, az, bx, bz) {
 }
 function polyDist2(x, z, P) { let b = Infinity; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) b = min(b, segD2(x, z, P[j], P[j + 1], P[i], P[i + 1])); return b; }
 
-const KC = [1.25, 4.5, 1]; // 땅, 차도, 보도
+const KC = [1.25, 4.5, 1, 1.05]; // 땅, 차도, 보도, 횡단보도 판
 const cellCost = (g, id) => g.cost ? g.cost[id] : KC[g.kind[id]];
 // 횡단보도와 교차로 자료 (한 번만 받는다)
 let XW = null;
@@ -122,7 +123,7 @@ async function costLayer(g) {
   for (let i = 0; i < N; i++) cost[i] = kind[i] === 1 ? (dNon[i] <= 3.2 && dSw[i] > 8 ? 1.35 : KC[1]) : KC[kind[i]];
   const X = await xwData(), x1 = g.x0 + (nx - 1) * C, z1 = g.z0 + (nz - 1) * C;
   const paint = (cx, cz, R, f) => { for (let j = max(0, floor((cz - R - g.z0) / C)), j1 = min(nz - 1, ceil((cz + R - g.z0) / C)); j <= j1; j++) for (let i = max(0, floor((cx - R - g.x0) / C)), i1 = min(nx - 1, ceil((cx + R - g.x0) / C)); i <= i1; i++) { const k = j * nx + i; if (kind[k] === 1) f(k, g.x0 + i * C - cx, g.z0 + j * C - cz); } };
-  for (const [cx, cz] of X.ix) if (cx > g.x0 - 30 && cx < x1 + 30 && cz > g.z0 - 30 && cz < z1 + 30) paint(cx, cz, 28, (k, dx, dz) => { const r = hypot(dx, dz); if (r >= 6 && r <= 28) cost[k] = min(cost[k], 1.4); });
+  for (const [cx, cz] of X.ix) if (cx > g.x0 - 30 && cx < x1 + 30 && cz > g.z0 - 30 && cz < z1 + 30) paint(cx, cz, 28, (k, dx, dz) => { const r = hypot(dx, dz); if (r >= 6 && r <= 28) cost[k] = min(cost[k], 2.2); });
   for (const [cx, cz, ux, uz, hw] of X.xw) if (cx > g.x0 - 30 && cx < x1 + 30 && cz > g.z0 - 30 && cz < z1 + 30) paint(cx, cz, hw + 4, (k, dx, dz) => { const a = dx * ux + dz * uz, b = abs(dx * uz - dz * ux); if (abs(a) <= hw + 1.5 && b <= 2.2) cost[k] = 1.05; });
   g.cost = cost;
 }
@@ -164,7 +165,7 @@ async function astar(g, s, t, budget, maxExp = 260000) {
   let best = s, bh = h(s), n = 0, t0 = NOW();
   while (heap.length) {
     const u = pop(); if (shut[u]) continue; shut[u] = 1;
-    if (u === t) return { path: back(came, t), ok: true };
+    if (u === t) return { path: back(came, t), ok: true, gs };
     const hu = h(u); if (hu < bh) { bh = hu; best = u; }
     if (++n > maxExp) break;
     if (!(n & 1023) && NOW() - t0 > budget) { await tick(); t0 = NOW(); }
@@ -179,25 +180,29 @@ async function astar(g, s, t, budget, maxExp = 260000) {
       if (c < gs[v]) { gs[v] = c; came[v] = u; push(v, c + h(v)); }
     }
   }
-  return { path: back(came, best), ok: false };
+  return { path: back(came, best), ok: false, gs };
 }
 function back(came, t) { const out = [t]; for (let u = came[t]; u >= 0; u = came[u]) out.push(u); return out.reverse(); }
 
-// 두 칸 사이를 곧게 걸어도 되는지: 지나는 칸이 모두 열려 있고, 더 비싼 칸(차도)을 새로 지나지 않는다 (차도를 비스듬히 가로지르지 않게)
-export function los(g, a, b) {
+// 두 칸 사이를 곧게 걸어도 되는지: 지나는 칸이 모두 열려 있고, 곧은 길의 값(칸 값 x 길이)이 A* 길 값보다 크지 않다
+//   (차도를 비스듬히 오래 가로지르거나 보도를 버리고 질러가는 곧은 선을 막는다). lim이 없으면 두 끝 칸 값까지만 허용
+export function los(g, a, b, lim) {
   const nx = g.nx, ai = a % nx, aj = (a - ai) / nx, bi = b % nx, bj = (b - bi) / nx, cm = max(cellCost(g, a), cellCost(g, b));
   const n = max(abs(bi - ai), abs(bj - aj)) * 2; if (!n) return true;
+  const step = hypot(bi - ai, bj - aj) * g.C / n; let sum = 0;
   for (let k = 1; k < n; k++) {
-    const fi = ai + (bi - ai) * k / n, fj = aj + (bj - aj) * k / n;
-    for (const id of [Math.round(fj) * nx + Math.round(fi), floor(fj) * nx + floor(fi), ceil(fj) * nx + ceil(fi)]) if (g.blk[id] || cellCost(g, id) > cm + .01) return false;
+    const fi = ai + (bi - ai) * k / n, fj = aj + (bj - aj) * k / n, id0 = Math.round(fj) * nx + Math.round(fi);
+    for (const id of [id0, floor(fj) * nx + floor(fi), ceil(fj) * nx + ceil(fi)]) if (g.blk[id]) return false;
+    const c = cellCost(g, id0); sum += c * step;
+    if (lim == null ? c > cm + .01 : sum > lim) return false;
   }
   return true;
 }
-// 칸 경로를 꺾이는 곳만 남긴 점 목록으로 (끈 당기기)
-function pull(g, P) {
+// 칸 경로를 꺾이는 곳만 남긴 점 목록으로 (값을 아는 끈 당기기)
+function pull(g, P, gs) {
   if (P.length < 3) return P;
   const out = [P[0]]; let a = 0;
-  while (a < P.length - 1) { let b = P.length - 1; while (b > a + 1 && !los(g, P[a], P[b])) b--; out.push(P[b]); a = b; }
+  while (a < P.length - 1) { let b = P.length - 1; while (b > a + 1 && !los(g, P[a], P[b], gs ? (gs[P[b]] - gs[P[a]]) * 1.03 + .5 : void 0)) b--; out.push(P[b]); a = b; }
   return out;
 }
 const xzOf = (g, id) => { const i = id % g.nx; return [g.x0 + i * g.C, g.z0 + (id - i) / g.nx * g.C]; };
@@ -215,7 +220,7 @@ export async function plan(G, sx, sz, tx, tz, o = {}) {
   const s = nearestFree(g, cellOf(g, sx, sz), 12), t = nearestFree(g, cellOf(g, tx, tz), o.goalR ?? 40);
   if (s < 0 || t < 0) return { pts: [[tx, tz]], ok: false, part: true, grid: g };
   const r = await astar(g, s, t, o.budget ?? 4);
-  const pts = pull(g, r.path).map(id => xzOf(g, id));
+  const pts = pull(g, r.path, r.gs).map(id => xzOf(g, id));
   pts[0] = [sx, sz];
   return { pts, ok: r.ok, part: !r.ok, grid: g, end: xzOf(g, t) };
 }
@@ -224,16 +229,16 @@ export async function plan(G, sx, sz, tx, tz, o = {}) {
  * 걷기 도우미: 경로를 따라 가상 W 키와 카메라 방향으로 걷는다. 막히면(사람, 차, 소품) 그 자리를 막힘으로 표시하고 다시 찾는다.
  * go(x, z, { r }) -> Promise<'arrived'|'stopped'|'failed'>, step(dt)는 프레임마다 부른다.
  */
-export function walker(G) {
+export function walker(G, wo = {}) {
   const st = G.st, keys = G.keys;
   let job = null, w = false;
   const press = v => { if (v && !w) { keys.add('KeyW'); w = true; } else if (!v && w) { keys.delete('KeyW'); w = false; } };
   const end = res => { const j = job; job = null; press(false); j?.done(res); };
   async function replan(j) {
     j.busy = true;
-    const p = st.pos, r = await plan(G, p.x, p.z, j.x, j.z, { grid: j.grid, goalR: j.goalR });
+    const p = st.pos, r = await plan(G, p.x, p.z, j.x, j.z, { grid: j.grid, goalR: j.goalR, budget: wo.budget });
     if (job !== j) return;
-    j.grid = r.grid; j.pts = r.pts; j.i = 1; j.part = r.part; j.end = r.end; j.busy = false; j.lp = [p.x, p.z]; j.st = 0;
+    j.grid = r.grid; j.pts = r.pts.length > 1 ? r.pts : [r.pts[0], r.end || [j.x, j.z]]; j.i = 1; j.part = r.part; j.end = r.part ? j.pts[j.pts.length - 1] : r.end; j.busy = false; j.lp = [p.x, p.z]; j.st = 0; // 끝까지 못 가는 길이면 갈 수 있는 마지막 점이 끝
   }
   return {
     get on() { return !!job; }, get job() { return job; },
