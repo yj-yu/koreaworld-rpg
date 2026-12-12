@@ -162,7 +162,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   const wx = { cur: null, k: null, gen: 0 };
   function weatherEvent() {
     const W = G.weather, mode = W?.mode, L = W?.liveData, t = now(), K = kstDay(t), h = new Date(t + KST).getUTCHours();
-    const live = L?.source === 'open-meteo-seoul', c = live ? L.tempC : null;
+    const live = !!L?.live, c = live ? L.tempC : null; // 실황(플레이어가 있는 곳)일 때만 실제 기온
     let k = null;
     if (mode === 'rain') k = 'wxRain'; else if (mode === 'snow') k = 'wxSnow'; else if (mode === 'haze') k = 'wxHaze';
     else if ((K.m >= 6 && K.m <= 8) && h >= 12 && h < 18 && (live ? c >= 33 : u01(K.key + 'heat') < .5)) k = 'wxHeat';
