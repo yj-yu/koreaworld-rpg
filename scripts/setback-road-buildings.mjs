@@ -9,11 +9,11 @@
  *   - 건물 꼭짓점이 K 안이면 가장 가까운 도로 점에서 멀어지는 쪽으로 K 까지 민다 (여러 도로면 세 번 되풀이). 한 꼭짓점은 최대 MAXM(3 m)까지만.
  *   - 3 m 넘게 밀어야 하는 꼭짓점은 그대로 둔다 (도로 폭 추정이 크게 어긋난 곳, 그리고 다시 돌려도 바뀌지 않게).
  *   - audit-conflicts 와 같은 검사를 민 모양에 해서 하나라도 나빠지면 그 건물은 그대로: 차도 중심선 관통, 다른 건물 중심과 겹침, 슬리버, 차로 위 비율.
- *   - 건너뜀: 숨긴 건물, 중심이 K 안(도로가 건물을 꿰뚫음: 자료 어긋남, 조금 밀어선 안 풀림), 아키타입 GLB 인스턴스가 붙은 건물(모형이 따로 서 있다),
- *     민 뒤 넓이가 60% 아래로 줄거나 방향이 뒤집히거나 변끼리 엇갈리는 건물.
+ *   - 건너뜀: 숨긴 건물, 중심이 K 안(도로가 건물을 꿰뚫음: 자료 어긋남, 조금 밀어선 안 풀림),  *     (3D 모형 건물은 모양 대신 건물째 옮기고 arch-inst 자리도 같이 옮긴다), 민 뒤 넓이가 60% 아래로 줄거나 방향이 뒤집히거나 변끼리 엇갈리는 건물.
  *   - 붙은 간판(가장 가까운 벽이 민 건물, 12.5 m 안: 고아 간판 감사 반경)은 같은 변의 같은 비율 자리로 옮긴다.
  *   - 청크 바이트 수와 건물 순번은 그대로, 바뀐 청크의 SHA를 arch-inst 머리와 arch-map 색인에 맞춘다. 원거리 HLOD는 그대로 (3 m 이하 차이).
- * 사용: node scripts/setback-road-buildings.mjs [--check]   (청크를 다시 만들거나 hide-carriageway-buildings 뒤에 다시 돌린다)
+ *   - --curb: 보도선까지는 3 m 넘게 밀어야 해서 남은 건물을 차로 끝 + 0.3 m 연석선까지만 민다 (차로 침범만이라도 없앤다).
+ * 사용: node scripts/setback-road-buildings.mjs [--curb] [--check]   (순서: 기본, --curb, 다시 기본 --check)   (청크를 다시 만들거나 hide-carriageway-buildings 뒤에 다시 돌린다)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,7 +29,7 @@ import { carriageIndex, carriageFraction, isOnCarriageway } from './lib/carriage
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks');
 const INST = path.join(ROOT, 'public/data/arch-inst'), ARCH = path.join(ROOT, 'public/data/arch-map/index.json');
 const CHECK = process.argv.includes('--check');
-const SIDE = 1.9, CURB = 0.3, MAXM = 3, EPS = 0.15, pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / ((P[j + 1] - P[i + 1]) || 1e-9) + P[i]) c = !c; return c; };
+const CURB = 0.3, SIDE = process.argv.includes('--curb') ? CURB : 1.9, MAXM = 3, EPS = 0.15, pip = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 2; i < P.length; j = i, i += 2) if ((P[i + 1] > z) !== (P[j + 1] > z) && x < (P[j] - P[i]) * (z - P[i + 1]) / ((P[j + 1] - P[i + 1]) || 1e-9) + P[i]) c = !c; return c; };
 const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8'));
 
 const chunks = new Map();
@@ -109,10 +109,25 @@ for (const c of chunks.values()) c.dec.buildings.forEach((b, bi) => {
   if (!any) return;
   let cx = 0, cz = 0; for (let k = 0; k < P.length; k += 2) { cx += P[k]; cz += P[k + 1]; } cx /= P.length / 2; cz /= P.length / 2;
   if ([...segs].some(s => near(cx, cz, s)[0] < s.K)) { skip.straddle++; return; }
-  if (archB.has(c.ck + '#' + bi)) { skip.arch++; return; }
+  let T = null;
+  if (archB.has(c.ck + '#' + bi)) {
+    // 3D 모형(아키타입 GLB) 건물은 모양을 바꾸지 않고 통째로 옮긴다: 가장 많이 밀린 꼭짓점만큼, 모자라면 한 번 더, 합쳐 3 m 까지
+    let tx = 0, tz = 0, best = 0;
+    for (let k = 0; k < Q.length; k += 2) { const m = Math.hypot(Q[k] - P[k], Q[k + 1] - P[k + 1]); if (m > best) { best = m; tx = Q[k] - P[k]; tz = Q[k + 1] - P[k + 1]; } }
+    for (let it = 0; it < 2; it++) {
+      let rx = 0, rz = 0, rm = 0;
+      for (let k = 0; k < P.length; k += 2) for (const sg of segs) { const x = P[k] + tx, z = P[k + 1] + tz, [d, px, pz] = near(x, z, sg); if (d < sg.K - EPS && d > 1e-3 && sg.K - d > rm) { rm = sg.K - d; rx = (x - px) / d * rm; rz = (z - pz) / d * rm; } }
+      if (!rm) break; tx += rx; tz += rz;
+    }
+    tx = Math.round(tx * 10) / 10; tz = Math.round(tz * 10) / 10;
+    if (Math.hypot(tx, tz) > MAXM || (!tx && !tz)) { skip.arch++; return; }
+    for (let k = 0; k < P.length; k += 2) { Q[k] = P[k] + tx; Q[k + 1] = P[k + 1] + tz; }
+    if (P.some((v, k) => !(k & 1) && [...segs].some(sg => near(Q[k], Q[k + 1], sg)[0] < sg.K - EPS))) { skip.arch++; return; }
+    T = [tx, tz];
+  }
   const a0 = area(P), a1 = area(Q);
-  if (Math.sign(a0) !== Math.sign(a1) || Math.abs(a1) < Math.abs(a0) * 0.6 || !simple(Q)) { skip.shape++; return; }
-  if (sliverReason(Q, b.h) && !sliverReason(P, b.h)) { skip.shape++; return; }
+  if (!T && (Math.sign(a0) !== Math.sign(a1) || Math.abs(a1) < Math.abs(a0) * 0.6 || !simple(Q))) { skip.shape++; return; }
+  if (!T && sliverReason(Q, b.h) && !sliverReason(P, b.h)) { skip.shape++; return; }
   // 차도 중심선(1.5 m 표본)이 새 모양을 꿰뚫으면 그대로
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (let k = 0; k < Q.length; k += 2) { x0 = Math.min(x0, Q[k]); x1 = Math.max(x1, Q[k]); z0 = Math.min(z0, Q[k + 1]); z1 = Math.max(z1, Q[k + 1]); }
@@ -124,14 +139,30 @@ for (const c of chunks.values()) c.dec.buildings.forEach((b, bi) => {
     if (o.key === c.ck + '#' + bi) continue;
     if (pip(o.cx, o.cz, Q) || pip(qx, qz, o.P)) { skip.overlap = (skip.overlap || 0) + 1; return; }
   }
-  moved.push({ c, bi, P, Q });
+  moved.push({ c, bi, P, Q, T });
 });
+// 둘 다 민 이웃끼리 겹치면(각자 원래 모양으로만 검사했으므로) 뒤의 것을 되돌린다
+for (let again = true; again;) {
+  again = false; const fin = new Map(moved.map(m => [m.c.ck + '#' + m.bi, m]));
+  for (let i = moved.length - 1; i >= 0; i--) {
+    const m = moved[i], Q = m.Q, key = m.c.ck + '#' + m.bi; let qx = 0, qz = 0, x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (let k = 0; k < Q.length; k += 2) { qx += Q[k]; qz += Q[k + 1]; x0 = Math.min(x0, Q[k]); x1 = Math.max(x1, Q[k]); z0 = Math.min(z0, Q[k + 1]); z1 = Math.max(z1, Q[k + 1]); }
+    qx /= Q.length / 2; qz /= Q.length / 2; let bad = false;
+    for (let a = Math.floor(x0 / G); a <= Math.floor(x1 / G) && !bad; a++) for (let b = Math.floor(z0 / G); b <= Math.floor(z1 / G) && !bad; b++) for (const o of cGrid.get(gk(a, b)) || []) {
+      const om = fin.get(o.key); if (!om || o.key === key) continue;
+      let ox = 0, oz = 0; for (let k = 0; k < om.Q.length; k += 2) { ox += om.Q[k]; oz += om.Q[k + 1]; } ox /= om.Q.length / 2; oz /= om.Q.length / 2;
+      if (pip(ox, oz, Q) || pip(qx, qz, om.Q)) { bad = true; break; }
+    }
+    if (bad) { moved.splice(i, 1); fin.delete(key); skip.overlap = (skip.overlap || 0) + 1; again = true; }
+  }
+}
 console.log(`[setback] buildings moved back from roads: ${moved.length} (skipped: ${JSON.stringify(skip)}, vertices left (needed > ${MAXM} m): ${maxCapped})`);
 if (CHECK) process.exit(moved.length ? 1 : 0);
 if (!moved.length) process.exit(0);
 
 // 1. 청크 꼭짓점 쓰기
 const byCk = new Map(); for (const m of moved) (byCk.get(m.c.ck) || byCk.set(m.c.ck, []).get(m.c.ck)).push(m);
+let archMoved = 0;
 const archTxt = fs.existsSync(ARCH) ? fs.readFileSync(ARCH, 'utf8') : '', archMap = archTxt ? JSON.parse(archTxt) : null;
 for (const [, list] of byCk) {
   const c = list[0].c, buf = c.buf, dv = new DataView(buf.buffer, buf.byteOffset, buf.length);
@@ -143,7 +174,11 @@ for (const [, list] of byCk) {
   }
   fs.writeFileSync(path.join(DIR, c.meta.file), buf);
   const dg = createHash('sha256').update(buf).digest(), ip = path.join(INST, `${c.dec.tx}_${c.dec.tz}.bin`);
-  if (fs.existsSync(ip)) { const ib = fs.readFileSync(ip); dg.copy(ib, 16, 0, 32); fs.writeFileSync(ip, ib); }
+  if (fs.existsSync(ip)) {
+    const ib = fs.readFileSync(ip); dg.copy(ib, 16, 0, 32);
+    for (let k = 0, n = ib.readUInt16LE(12); k < n; k++) { const o = 48 + k * 28, m = want.get(ib.readUInt16LE(o + 26)); if (m?.T) { ib.writeFloatLE(ib.readFloatLE(o) + m.T[0], o); ib.writeFloatLE(ib.readFloatLE(o + 4) + m.T[1], o + 4); archMoved++; } }
+    fs.writeFileSync(ip, ib);
+  }
   if (archMap?.chunks[c.meta.file]) archMap.chunks[c.meta.file].chunkSha256 = dg.toString('hex');
 }
 if (archMap) fs.writeFileSync(ARCH, JSON.stringify(archMap, null, archTxt.startsWith('{\n') ? 2 : 0) + (archTxt.endsWith('\n') ? '\n' : ''));
@@ -196,4 +231,4 @@ for (const c of chunks.values()) {
   }
   if (ch) fs.writeFileSync(sp, JSON.stringify(arr));
 }
-console.log(`[setback] chunks changed ${byCk.size}, signs moved with their wall ${signsMoved}`);
+console.log(`[setback] 3D model buildings moved whole ${archMoved},`); console.log(`[setback] chunks changed ${byCk.size}, signs moved with their wall ${signsMoved}`);
