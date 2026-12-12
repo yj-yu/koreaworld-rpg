@@ -17,11 +17,12 @@ export function bikeRiderGeometry(THREE) {
   const M = (p, q) => new THREE.Matrix4().compose(p, q || new THREE.Quaternion(), V(1, 1, 1));
   const seg = (a, b, col, r = 0.026) => { const q = new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), b.clone().sub(a).normalize()); add(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 6), col, M(a.clone().add(b).multiplyScalar(0.5), q)); };
   const box = (w, h, d, x, y, z, col) => add(new THREE.BoxGeometry(w, h, d), col, M(V(x, y, z)));
-  const gr = [0.18, 0.66, 0.31], bk = [0.12, 0.16, 0.22], wh = [0.95, 0.96, 0.98], skin = [0.86, 0.68, 0.55], shirt = [0.92, 0.92, 0.9], pants = [0.2, 0.22, 0.28];
+  // a generic bike: dark grey frame, no front basket (the green frame and white basket read as a city's public bike; gpu-a shots-1212-y 3)
+  const gr = [0.26, 0.27, 0.3], bk = [0.12, 0.16, 0.22], skin = [0.86, 0.68, 0.55], shirt = [0.92, 0.92, 0.9], pants = [0.2, 0.22, 0.28];
   for (const z of [-0.52, 0.52]) add(new THREE.TorusGeometry(0.31, 0.035, 6, 16), bk, M(V(0, 0.34, z), new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI / 2)));
   seg(V(0, 0.34, -0.52), V(0, 0.3, 0), gr); seg(V(0, 0.3, 0), V(0, 0.84, -0.14), gr); seg(V(0, 0.34, -0.52), V(0, 0.8, -0.12), gr);
   seg(V(0, 0.3, 0), V(0, 0.76, 0.4), gr); seg(V(0, 0.34, 0.52), V(0, 0.98, 0.38), bk, 0.022); seg(V(-0.26, 0.98, 0.36), V(0.26, 0.98, 0.36), bk, 0.018);
-  box(0.17, 0.06, 0.27, 0, 0.87, -0.15, bk); box(0.34, 0.2, 0.26, 0, 0.86, 0.64, wh);
+  box(0.17, 0.06, 0.27, 0, 0.87, -0.15, bk);
   // rider: hips on the saddle, torso leaning to the bars, arms to the grips, legs to the pedals
   box(0.3, 0.16, 0.24, 0, 0.98, -0.14, pants);
   seg(V(0, 1.02, -0.16), V(0, 1.46, 0.02), shirt, 0.15);
