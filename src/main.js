@@ -30,7 +30,7 @@ THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('fogColo
 vec3 fgC = fogColor;
 #if (defined(STANDARD) || defined(LAMBERT) || defined(PHONG) || defined(TOON)) && NUM_DIR_LIGHTS > 0
 { vec3 fgS = directionalLights[0].color; float fgA = max(dot(normalize(-vViewPosition), directionalLights[0].direction), 0.);
-fgC = mix(fogColor, min(fogColor * (.5 + .8 * fgS / max(max(fgS.r, fgS.g), max(fgS.b, 1e-4))) * 1.22, vec3(1.)), pow(fgA, 6.) * .7); }
+fgC = mix(fogColor, min(fogColor * (.5 + .8 * mix(vec3(1.), fgS / max(max(fgS.r, fgS.g), max(fgS.b, 1e-4)), .4)) * 1.22, vec3(1.)), pow(fgA, 6.) * .7); }
 #endif`);
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Mn(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
