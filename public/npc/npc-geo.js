@@ -110,6 +110,8 @@ export function create(THREE) {
       .replace('objectNormal=normalize(vec3(dot(_r0.xyz', 'float _hq=floor(aAnim.x),_ha=_hq>.5?(_hq-1.)*.01-1.2:0.;_ha*=(_b0==5?_w0:0.)+(_b1==5&&_b1!=_b0?1.-_w0:0.);'
         + 'float _hc=cos(_ha),_hs=sin(_ha);vec3 _h3=uHP[int(aAnim.z+.5)];vec2 _hp=_h3.xy;objectNormal.xz=vec2(objectNormal.x*_hc+objectNormal.z*_hs,-objectNormal.x*_hs+objectNormal.z*_hc);\n'
         + 'objectNormal=normalize(vec3(dot(_r0.xyz')
+      // 눈동자: 고개를 돌리면 눈이 먼저 그쪽 끝으로 가고(눈이 머리를 이끄는 시선), 가만히 있을 때는 1~3초마다 2 mm 안쪽으로 작게 옮겨 다닌다(미세 도약 안구 운동)
+      .replace('transformed.y=_ey+(transformed.y-_ey)*mix(1.,.08,_c);}', 'transformed.y=_ey+(transformed.y-_ey)*mix(1.,.08,_c);transformed.x+=_ha!=0.?sign(_ha)*.0045:(fract(sin(floor(uT/(1.3+_sd*1.7))*7.13+_sd*31.)*4375.)-.5)*.004;}')
       .replace('vec4 _p4=vec4(transformed,1.);', 'if(_ha!=0.){vec2 _hd=transformed.xz-_hp;transformed.xz=_hp+vec2(_hd.x*_hc+_hd.y*_hs,-_hd.x*_hs+_hd.y*_hc);}\nvec4 _p4=vec4(transformed,1.);')
       // 자세: aAnim.y 소수부(0~.38)가 자세 q. q<.5 꼿꼿(가슴 펴고 살짝 뒤로), q>=.5 숙임(허리 앞으로, 고개는 더). 스키닝 뒤 허리 높이(uHP.z) 축으로 돌려 팔다리가 찌그러지지 않는다
       .replace(',dot(_r2.xyz,objectNormal)));', ',dot(_r2.xyz,objectNormal)));\nfloat _pq=(aAnim.y-floor(aAnim.y+.5))/.38,_pl=_pq<.5?-_pq*.14:(_pq-.5)*.44;'
