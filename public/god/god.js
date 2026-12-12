@@ -38,7 +38,7 @@ const count = () => POWERS.filter(p => g().s.a[p[0]]).length;
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
 let tm = 0;
-// 새 권능이 깨어난 순간: 화면 위쪽에 4.5초 카드 (누르기를 가로채지 않는다)
+// 새 권능이 깨어난 순간: 화면 위쪽에 3초 카드 (누르기를 가로채지 않는다)
 export function wake(id, w) {
   const p = POWERS.find(q => q[0] === id); if (!p) return;
   // 창(지도, 폰, 메뉴)이 열려 있으면 닫힐 때까지 미룬다. 권능은 창을 여는 순간 깨어나기도 해서 잠깐 기다렸다 본다
@@ -48,7 +48,7 @@ export function wake(id, w) {
   if (!el) { el = D.createElement('div'); el.id = 'god-wake'; el.setAttribute('role', 'status'); D.body.appendChild(el); }
   el.innerHTML = `<i>${p[1]}</i><small><span>권능이 깨어났다</span> <span>${count()}</span>/${POWERS.length}</small><b>${esc(p[2])}</b><p>${esc(p[3])}</p>`;
   requestAnimationFrame(() => el.classList.add('on'));
-  clearTimeout(tm); tm = setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.classList.contains('on') || el.remove(), 400); }, 4500);
+  clearTimeout(tm); tm = setTimeout(() => { el.classList.remove('on'); setTimeout(() => el.classList.contains('on') || el.remove(), 400); }, 3000);
   if (D.getElementById('ui-menu')?.classList.contains('open')) menu();
 }
 

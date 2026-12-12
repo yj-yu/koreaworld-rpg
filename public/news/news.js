@@ -256,6 +256,8 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   // 띠로 끼어들 만한 속보: 큰 소식이거나, 8km 안의 중간 소식 (먼 동네 정체는 앱에만)
   const big = e => !e.minor && local(e) && (e.p >= 3 || (e.p >= 2 && (e.x == null || hypot(e.x - P.x, e.z - P.z) < 8e3)));
   let tkHold = 0, brk = null, cur = null, tkH = '';
+  // 폰 뉴스 '지금' 목록에 올릴 만한가: 큰 소식, 가까운 소식만. 먼 동네 정체와 작은 장터는 빼고 짧게 (최대 6개)
+  const worth = e => { const d = e.x != null ? hypot(e.x - P.x, e.z - P.z) : null; return e.p >= 3 ? local(e) : e.minor ? d != null && d < 3e3 : e.k === 'jam' ? d != null && d < 5e3 : local(e) && (d == null || d < 2e4); };
   const pri = e => (e.p || 1) * 10 + (e.x != null ? 6 / (1 + hypot(e.x - P.x, e.z - P.z) / 1500) : 2) + (e.live ? 5 : 0) - (e.minor ? 8 : 0);
   function ticker(dt) {
     const list = act.filter(e => local(e) && (!e.minor || hypot(e.x - P.x, e.z - P.z) < 2500)).sort((a, b) => pri(b) - pri(a));
@@ -413,13 +415,13 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
       const all = active(), me = mySido(), nOf = sd => all.filter(e => e.sd === sd && !e.minor).length, sds = Object.keys(KR.sido).sort((a, b) => (b === me) - (a === me) || nOf(b) - nOf(a));
       h += sds.map(sd => {
         const L = all.filter(e => (e.sd || '') === sd).sort((a, b) => pri(b) - pri(a)), top = L.filter(e => !e.minor);
-        const r = ui.row(top[0]?.e || (L.length ? '🧺' : '🟢'), sd + (sd === me ? ' 📍' : ''), esc(top.slice(0, 2).map(e => e.n).join(', ') || (L.length ? L.map(e => e.n).join(', ') : KR.t.quiet)), L.length ? `<b class=nw-n>${L.length}</b>` : '', () => { natSel = natSel === sd ? '' : sd; ui.refresh(); });
+        const r = ui.row(top[0]?.e || (L.length ? '🧺' : '🟢'), sd + (sd === me ? ' 📍' : ''), (top.length ? top.slice(0, 2) : L).map(e => `<span>${esc(e.n)}</span>`).join(', ') || esc(KR.t.quiet), L.length ? `<b class=nw-n>${L.length}</b>` : '', () => { natSel = natSel === sd ? '' : sd; ui.refresh(); });
         return r + (natSel === sd ? L.map(card).join('') : '');
       }).join('') + ui.note(KR.t.natNote);
       return h;
     }
     if (tb === 0) {
-      const me = mySido(), list = active().filter(e => local(e) || e.sd === me).sort((a, b) => pri(b) - pri(a));
+      const list = active().filter(worth).sort((a, b) => pri(b) - pri(a)).slice(0, 6);
       h += list.length ? list.map(card).join('') : ui.note(T.none);
     } else if (tb === 2) {
       const K = kstDay(t), we = K.dow === 0 || K.dow === 6, pz = pulseAt(PU, t, we), tot = pz.reduce((s, g) => s + g.sim, 0), nt = pz.reduce((s, g) => s + g.night, 0);
@@ -434,13 +436,13 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     } else if (tb === 3) {
       const list = [...today().filter(e => e.s <= t && !e.minor && local(e)), ...sv.log.filter(l => l.s > t - DAY)].sort((a, b) => b.s - a.s);
       h += list.length ? list.map(e => `<div class="card nw-c"><h4>${e.e} ${esc(e.n)}</h4><span class=m>${esc(e.b)}</span><div class=nw-meta>${hhmm(e.s)}</div></div>`).join('') : ui.note(T.none);
-      const mk = today().filter(e => e.minor && e.sd === mySido()); if (mk.length) h += ui.note('🛒 ' + mk.map(e => esc(e.n)).join(', '));
+      const mk = today().filter(e => e.minor && e.sd === mySido()); if (mk.length) h += ui.note('🛒 ' + mk.map(e => `<span>${esc(e.n)}</span>`).join(', '));
     } else {
       h += upcoming().map(e => ui.row(e.e, e.n, (e.sd && e.sd !== '서울' ? e.sd + ', ' : '') + esc(e.b), fmt(T.dday, { n: e.dd }), e.x != null ? go(e) : () => {})).join('') || ui.note(T.none);
     }
     return h;
   }
-  const appDef = { id: 'news', e: '📰', l: T.app, c: '#dc2626', live: 1, render: appView, badge: () => (act.filter(e => !e.minor).length || '') };
+  const appDef = { id: 'news', e: '📰', l: T.app, c: '#dc2626', live: 1, render: appView, badge: () => (act.filter(big).length || '') };
   (G.phoneApps ||= []).push(appDef);
   const openApp = () => G.phone?.().then(p => { p.addApp?.(appDef); p.go('news'); });
 

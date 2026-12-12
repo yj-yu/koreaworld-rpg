@@ -100,7 +100,7 @@ export function createLazy(A) {
     },
     racing: async () => { const { loadRacingMeta, createRacingManager } = await extMod('racing'); await loadRacingMeta(); return (R.racing = createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast: toast })); },
     zones: async () => {
-      R.zones = createZoneManager(scene, manifest.zones, (cfg, n, all) => { if (!n) toast(fmt(T[9], { n: cfg.name })); if (n === all) toast(fmt(T[10], { n: cfg.name })); }, { origin: O, coll, isCutaway: () => !!env?.cutaway, addTrees: streamer.addTrees });
+      R.zones = createZoneManager(scene, manifest.zones, () => {} /* 캠퍼스 불러오기,준비 알림은 띄우지 않는다 (집안일 알림) */, { origin: O, coll, isCutaway: () => !!env?.cutaway, addTrees: streamer.addTrees });
       await R.zones.ready; R.zones.update(st.pos); return R.zones;
     },
     npc: async () => {
