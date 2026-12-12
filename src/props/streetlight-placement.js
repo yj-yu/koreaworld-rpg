@@ -12,12 +12,18 @@ export function segD(x, z, s) {
   const t = L2 ? Mmax(0, Mmin(1, ((x - s.ax) * dx + (z - s.az) * dz) / L2)) : 0;
   return [Mhypot(x - s.ax - t * dx, z - s.az - t * dz), L2, dx, dz];
 }
+// segD(...)[0]만(같은 식, 배열,객체 할당 없이). 후보마다 수만 번 불려 GC 튐을 만들던 곳에 쓴다
+export function segDist(x, z, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+  const t = L2 ? Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / L2)) : 0;
+  return Mhypot(x - ax - t * dx, z - az - t * dz);
+}
 
 function hasSidewalkAt(px, pz, runs) {
   return runs.some(run => {
     const [sx, sz] = run[0], [ex, ez] = run.at(-1);
     if (Mhypot(px - sx, pz - sz) < PAD || Mhypot(px - ex, pz - ez) < PAD) return false;
-    for (let i = 1; i < run.length; i++) if (segD(px, pz, { ax: run[i - 1][0], az: run[i - 1][1], bx: run[i][0], bz: run[i][1] })[0] < 1e-4) return true;
+    for (let i = 1; i < run.length; i++) if (segDist(px, pz, run[i - 1][0], run[i - 1][1], run[i][0], run[i][1]) < 1e-4) return true;
     return false;
   });
 }
