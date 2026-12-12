@@ -2,6 +2,10 @@
 
 Anyone can help, with or without code. Most useful of all is what only locals know: the real color of a building, the shop on its first floor, a market that is missing.
 
+## The standard
+
+Even in a game, everything should be realistic: the look of streets and buildings, and also how traffic, people, money and citizens' days behave. If something differs from reality, that is a bug worth fixing, in the look or in the play. Hardware limits are real, and a way to stay realistic within them (less memory, fewer bytes, work moved off the device) is a welcome contribution in itself. Game allowances such as the god powers, teleporting and quests are the exception; the simulation underneath is built as the real world. See [docs/VISION.md](docs/VISION.md). Agents (AI coding tools) should also read [AGENTS.md](AGENTS.md).
+
 ## Ways to help
 
 | What | How | Needs git |
@@ -30,6 +34,8 @@ Code is MIT. Map data and assets keep the license of their source, listed in [do
 # 기여 안내
 
 코드를 몰라도 참여할 수 있습니다. 동네 건물의 실제 색, 1층 가게, 빠진 시장처럼 그 동네 사람만 아는 정보가 가장 큰 도움이 됩니다.
+
+게임이어도 모든 것이 사실적이어야 한다는 것이 기준입니다. 거리와 건물의 모습뿐 아니라 차와 사람, 돈, 시민의 하루가 움직이는 방식도 실제와 다르면 고칠 대상입니다. 하드웨어 한계 안에서 사실감을 지키는 방법(메모리 줄이기, 바이트 줄이기, 계산을 기기 밖으로 옮기기)도 그 자체로 반가운 기여입니다. 신의 권능, 순간이동, 퀘스트 같은 게임적 허용은 예외이고, 그 아래의 시뮬레이션은 실제 세상처럼 짓습니다. [docs/VISION.md](docs/VISION.md) 참고. AI 코딩 도구는 [AGENTS.md](AGENTS.md)도 읽어 주세요.
 
 | 하고 싶은 일 | 방법 | git 필요 |
 |---|---|---|

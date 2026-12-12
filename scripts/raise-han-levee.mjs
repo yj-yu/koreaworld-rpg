@@ -341,7 +341,8 @@ for (const n of done) for (const [m, l, hw] of n.e) {
 const PROT = A.find(a => a.startsWith('--protect-out='))?.slice(14);
 if (PROT) {
   const out = [];
-  for (let g = 0; g < N; g++) if (V[g] && T[g] > -Infinity) out.push(gx0 + (g % nx) * CELL, gz0 + Math.floor(g / nx) * CELL);
+  // only vertices the apply step below may raise (kept building, deck and water vertices are never raised, so lowering them is safe)
+  for (let g = 0; g < N; g++) if (V[g] && T[g] > -Infinity && !bldMask[g] && !deckMask[g] && !(deckNear[g] && !BAND[g]) && !(isW3(g) && !CREST[g])) out.push(gx0 + (g % nx) * CELL, gz0 + Math.floor(g / nx) * CELL);
   fs.writeFileSync(PROT, JSON.stringify(out));
   console.log(`[han-levee] protect list ${out.length / 2} vertices -> ${PROT}`);
   process.exit(0);

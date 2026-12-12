@@ -157,14 +157,14 @@
 #ph .ph-dk .ph-a { font-size: 0; gap: 0; }
 /* 설정 */
 #ph .wall { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-bottom: 10px; }
-#ph .wall button { all: unset; cursor: pointer; aspect-ratio: .55; border-radius: 9px; border: 2px solid transparent; }
+#ph .wall button { all: unset; box-sizing: border-box; min-width: 0; cursor: pointer; aspect-ratio: .55; border-radius: 9px; border: 2px solid transparent; }
 #ph .wall button.on { border-color: #fff; }
 #ph .lmb { all: unset; box-sizing: border-box; cursor: pointer; display: block; margin: 6px 0 0; padding: 5px 9px; border-radius: 10px; background: #1a2131; color: #94a3b8; font-size: 11px; text-align: center; flex: none; }
 #ph .lmb.on { background: #1e3a5f; color: #bfdbfe; }
 #ph .ph-g.fold { padding: 8px 4px; }
 /* 피드: 시뮬레이션 세계의 창 */
-#ph .fd-tabs { display: flex; gap: 5px; margin-bottom: 8px; flex-wrap: wrap; }
-#ph .fd-t { all: unset; cursor: pointer; padding: 4px 9px; border-radius: 99px; background: rgba(255, 255, 255, .08); font-size: 11.5px; font-weight: 700; }
+#ph .fd-tabs { display: flex; gap: 5px; margin-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
+#ph .fd-t { all: unset; flex: none; white-space: nowrap; cursor: pointer; padding: 4px 9px; border-radius: 99px; background: rgba(255, 255, 255, .08); font-size: 11.5px; font-weight: 700; }
 #ph .fd-t.on { background: #c026d3; color: #fff; }
 #ph .fd-hp { padding: 7px 10px; border-radius: 12px; background: rgba(251, 191, 36, .12); color: #fde68a; font-size: 12px; font-weight: 700; margin-bottom: 8px; }
 #ph .fd { background: #1a2131; border-radius: 14px; padding: 9px 11px 8px; margin-bottom: 9px; font-size: 12.5px; border: 1px solid transparent; }
@@ -178,7 +178,12 @@
 #ph .fd-a button[disabled] { opacity: .5; cursor: default; }
 #ph .fd-a .fd-p { background: rgba(124, 58, 237, .35); }
 #ph .fd-r { margin-top: 5px; color: #cbd5e1; font-size: 11.5px; }
-#ph .fd-hp small { color: #e2e8f0; font-weight: 500; }
+#ph .fd-hp small { display: block; margin-top: 3px; color: #cbd5e1; font-weight: 500; font-size: 11px; line-height: 1.4; }
 
 #ph .fd-was { color: #c4b5fd; font-size: 10.5px; margin-top: 2px; }
 #ph .fd-r b { font-size: 11px; color: #f1f5f9; margin-right: 3px; }
+#ph .row.sw { justify-content: space-between; }
+#ph .row.sw i { flex: none; position: relative; width: 38px; height: 22px; border-radius: 99px; background: #475569; transition: background .18s; }
+#ph .row.sw i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0006; transition: transform .18s; }
+#ph .row.sw.on i { background: #22c55e; }
+#ph .row.sw.on i::after { transform: translateX(16px); }

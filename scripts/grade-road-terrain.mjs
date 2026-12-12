@@ -13,7 +13,10 @@
  *      the vertices of that terrain triangle that stand above the mean of their 4 neighbours (ridges, tops of DEM steps) drop to it.
  *   3. Lower those vertices (never raise). Kept: vertices a Han levee or ramp profile reaches (raise-han-levee --protect-out),
  *      so the two steps never fight, and cliff vertices (more than CLIFF m between a vertex and its 4 neighbours: retaining
- *      walls and rock cuts beside a road stay; smoothing them would erode the slope).
+ *      walls and rock cuts beside a road stay; smoothing them would erode the slope), unless the vertex lies under a road triangle
+ *      and drops at most UNDER_MAX m in this run (a deeper cut would be a tunnel or a wrong road height, not a bump).
+ *   3b. Viaduct deck edges buried by the ground: those triangle vertices drop by the excess once; a vertex whose deck sank with
+ *      it (deck follows the ground near its ends) is put back. Not idempotent across runs for those (a rerun tries once more).
  *   4. Rebuild only chunks near changed vertices and repeat until nothing changes (roads re-drape on the new ground).
  * Writes: int16 heights in every tile file that holds a changed vertex (halo copies) and coinciding terrain_overview.bin vertices.
  *   Cover is not changed.
@@ -31,7 +34,7 @@ import { setHanBridgePacked, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks');
 const A = process.argv, arg = k => A.find(a => a.startsWith(`--${k}=`))?.split('=')[1], CHECK = A.includes('--check');
-const CELL = 10, EPS = .015, MARGIN = 0, CLIFF = 8, PASSES = +(arg('passes') ?? 8);
+const CELL = 10, EPS = .015, MARGIN = 0, CLIFF = 8, UNDER_MAX = 4, PASSES = +(arg('passes') ?? 8);
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8')), O = man.origin;
 
@@ -131,7 +134,7 @@ function build(tx, tz) {
 }
 
 const BARY = [[1 / 3, 1 / 3], [.5, .5], [0, .5], [.5, 0], [.8, .1], [.1, .8], [.1, .1]];
-function scan(tx, tz, need) {
+function scan(tx, tz, need, deckNeed) {
   const res = build(tx, tz);
   if (!res) return 0;
   const { pos, norm, detail, idx } = res.road, decks = (res.roadSegs || []).filter(s => s.ys);
@@ -140,11 +143,24 @@ function scan(tx, tz, need) {
   for (let t = 0; t < idx.length; t += 3) {
     const a = idx[t], b = idx[t + 1], c = idx[t + 2];
     if (a == b || b == c || norm[a * 3 + 1] < .8 || (detail && detail[a] < 0)) continue;
+    // terrain vertices right under this road triangle may drop even on a cliff (the road is there, so the ground is too)
+    {
+      const ax = pos[a * 3], az = pos[a * 3 + 2], bx = pos[b * 3], bz = pos[b * 3 + 2], cx = pos[c * 3], cz = pos[c * 3 + 2];
+      const i0 = Math.ceil((Math.min(ax, bx, cx) - gx0) / CELL), i1 = Math.floor((Math.max(ax, bx, cx) - gx0) / CELL);
+      const j0 = Math.ceil((Math.min(az, bz, cz) - gz0) / CELL), j1 = Math.floor((Math.max(az, bz, cz) - gz0) / CELL);
+      const det = (bx - ax) * (cz - az) - (cx - ax) * (bz - az);
+      if (det) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const px = gx0 + i * CELL, pz = gz0 + j * CELL, l1 = ((px - ax) * (cz - az) - (cx - ax) * (pz - az)) / det, l2 = ((bx - ax) * (pz - az) - (px - ax) * (bz - az)) / det;
+        if (l1 >= 0 && l2 >= 0 && l1 + l2 <= 1) under.add(j * nx + i);
+      }
+    }
     for (const [u, v] of BARY) {
       const w = 1 - u - v, x = pos[a * 3] * w + pos[b * 3] * u + pos[c * 3] * v, y = pos[a * 3 + 1] * w + pos[b * 3 + 1] * u + pos[c * 3 + 1] * v, z = pos[a * 3 + 2] * w + pos[b * 3 + 2] * u + pos[c * 3 + 2] * v;
       const tt = terrainTri(x, z);
       if (!tt || tt[0] - y <= EPS) continue;
-      if (decks.length && onDeck(x, z)) continue;
+      // viaduct decks take their height from the ground mean over +-30 m (worker datumAt), so lowering the ground under a buried
+      // deck edge does not pull the deck down with it: drop that triangle's vertices by the excess (deck list below)
+      if (decks.length && onDeck(x, z)) { const d = tt[0] - y + .1; for (const [g, wt] of tt[1]) if (wt > 1e-3) deckNeed.set(g, Math.max(deckNeed.get(g) || 0, d)); continue; }
       pokes++;
       const d = tt[0] - y + MARGIN;
       for (const [g, wt] of tt[1]) if (wt > 1e-3) need.set(g, Math.max(need.get(g) || 0, d));
@@ -179,11 +195,12 @@ if (arg('near')) {
   list = list.filter(([tx, tz]) => Math.abs((tx + .5) * 500 - x) < r + 250 && Math.abs((tz + .5) * 500 - z) < r + 250);
 }
 const t0 = Date.now(), allChanged = new Set();
-let todo = list, kept = 0, cliff = 0;
+let todo = list, kept = 0, cliff = 0, decked = 0;
+const deckTry = new Map(), deckBlock = new Set(), under = new Set();
 for (let pass = 1; pass <= (CHECK ? 1 : PASSES) && todo.length; pass++) {
-  const need = new Map();
+  const need = new Map(), deckNeed = new Map();
   let pokes = 0;
-  for (const [tx, tz] of todo) pokes += scan(tx, tz, need);
+  for (const [tx, tz] of todo) pokes += scan(tx, tz, need, deckNeed);
   const changed = [];
   // downward-only smoothing: a vertex of a poking triangle that sits above the mean of its 4 neighbours (a ridge or the top of a
   // step, which is what bends the ground up between road samples) drops to that mean. Lowering every vertex alike would just let
@@ -195,11 +212,20 @@ for (let pass = 1; pass <= (CHECK ? 1 : PASSES) && todo.length; pass++) {
     if (nb.length < 4) continue;
     tgt.set(g, Math.floor(nb.reduce((s, q) => s + H[q], 0) / 4));
   }
+  // a deck that follows the ground (ramp ends, low bridges) sinks with it: lower each deck vertex once, and if its deck still
+  // needs more than half of that next pass, put it back and leave it
+  for (const [g, d] of CHECK ? [] : deckNeed) {
+    if (prot[g] || tgt.has(g) || deckBlock.has(g)) { if (prot[g]) kept++; continue; }
+    const t = deckTry.get(g);
+    if (t) { if (d > t.d * .5) { H[g] = t.h; changed.push(g); deckBlock.add(g); } continue; }
+    deckTry.set(g, { h: H[g], d });
+    H[g] -= Math.max(1, Math.ceil(d * 10)); changed.push(g); decked++;
+  }
   for (const [g, m] of tgt) {
     if (m >= H[g]) continue;
     if (prot[g]) { kept++; continue; }
     const nb = [g - 1, g + 1, g - nx, g + nx].map(q => H[q]);
-    if (Math.max(H[g], ...nb) - Math.min(H[g], ...nb) > CLIFF * 10) { cliff++; continue; }
+    if ((CHECK || !under.has(g) || H0[g] - m > UNDER_MAX * 10) && Math.max(H[g], ...nb) - Math.min(H[g], ...nb) > CLIFF * 10) { cliff++; continue; }
     H[g] = m; changed.push(g);
   }
   console.log(`[grade-road-terrain] pass ${pass}: ${todo.length} chunks, ${pokes} poke samples, ${changed.length} vertices lowered (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
@@ -218,4 +244,4 @@ for (let pass = 1; pass <= (CHECK ? 1 : PASSES) && todo.length; pass++) {
   todo = [...dirty].filter(k => inList.has(k)).map(k => k.split(',').map(Number));
 }
 for (const g of allChanged) maxD = Math.max(maxD, H0[g] - H[g]);
-console.log(`[grade-road-terrain] ${allChanged.size} vertices lowered (max ${(maxD / 10).toFixed(1)} m), kept ${kept} levee and ${cliff} cliff vertex visits, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+console.log(`[grade-road-terrain] ${allChanged.size} vertices lowered (max ${(maxD / 10).toFixed(1)} m), kept ${kept} levee and ${cliff} cliff vertex visits, ${decked} under viaduct decks, ${((Date.now() - t0) / 1000).toFixed(0)} s`);

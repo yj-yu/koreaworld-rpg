@@ -8,6 +8,8 @@
 
 A project to build a virtual South Korea you can walk around in your web browser.
 
+Where it is heading, in one line: a simulator pushed as far as it will go, one that helps you understand yourself and understand the world. People in this Korea work, shop, get lonely and find friends again, on top of real maps and public statistics. You step into someone's day, and as you play you learn how the country actually runs and what kind of choices you make in it. The world is made by people and AI together, and in the long run we want an AI server to run the simulation and keep it true to life as new data comes in. Wherever the game differs from reality, in how it looks or in how it plays, AI keeps finding the gap and fixing it. That is the standard for all work here: even in a game, everything should be realistic. Hardware has limits, and finding and proposing ways to stay realistic within them is part of the project's purpose too. More in [docs/VISION.md](docs/VISION.md).
+
 You start in Seoul by default, or at your own location if your browser can share GPS. The goal is an open source, open world RPG where the terrain and roads of the whole country connect, and you can take a trip, drive a car, ride buses and the subway, and talk with citizens on the street. We hope anyone can take part, and over time we want to grow it with the latest AI models.
 
 There is a small story under it. This Korea is a simulation, and its citizens go about their days without knowing that. You come from outside. With no body of your own, you wake up inside a random citizen's day, and while you live there you slowly pick up powers: flying in the Sky Suit, changing the sky and the hour, peeking at a neighborhood's future, reading what the world is made of. The last power, mending the world, is real: a fix you report goes into this repository. More in [docs/STORY.md](docs/STORY.md).
@@ -16,9 +18,11 @@ The game has an English UI. Press **🌐 English** at the top right of the loadi
 
 ## Goal
 
-Keep building until the cities in the game matches the real Korea: the color of the buildings in each alley, the shop signs, the bus stops and street trees, down to every crosswalk.
+Keep building until the cities in the game match the real Korea: the color of the buildings in each alley, the shop signs, the bus stops and street trees, down to every crosswalk.
 
-We started this planning to keep going for at least five years, until it gets hard to tell from the real thing. Cities keep changing, so we will keep maintaining it together with AI, and we plan to make heavy use of open source AI models and world models.
+A matching map is only the stage. The bigger goal is a society on it that keeps living whether or not anyone is watching, close enough to the real one that playing in it teaches you something about Korea and about yourself.
+
+We started this planning to keep going for at least five years, until it gets hard to tell from the real thing. Cities keep changing, so we will keep maintaining it together with AI, and we plan to make heavy use of open source AI models and world models. Today the headless simulator, its validation and the design for a nationwide GPU simulation are in the repository; a server that keeps the live game's simulation running all the time is the next big step.
 
 That is why we don't want to build it alone. The people who know a neighborhood best are the people who live there, and every neighborhood holds its own stories. Just telling us the color of a building you pass every day, or which shop is on its first floor, moves the map one step closer to reality. You don't need to know how to code to help.
 
@@ -108,6 +112,8 @@ If you also use the map and terrain data, please credit the original providers l
 
 웹 브라우저에서 걸어 다닐 수 있는 가상 대한민국을 만드는 프로젝트입니다.
 
+가려는 곳을 한 줄로 말하면, 나를 이해하고 세상을 이해하게 되는, 끝까지 밀어붙인 시뮬레이터입니다. 실제 지도와 공공 통계 위에서 이 한국의 사람들은 일하고, 장을 보고, 외로워하고, 다시 친구를 만납니다. 당신은 누군가의 하루에 깃들어 지내며 이 나라가 실제로 어떻게 돌아가는지, 그 안에서 내가 어떤 선택을 하는 사람인지 알게 됩니다. 이 세계는 사람과 AI가 함께 만들고, 길게 보면 AI 서버가 시뮬레이션을 돌리며 새 데이터에 맞춰 실제처럼 흘러가도록 지키게 하려 합니다. 게임이 실제와 다르면, 겉모습이든 플레이든, AI가 그 차이를 찾아 끊임없이 고쳐 나갑니다. 이것이 모든 작업의 기준입니다. 게임이어도 모든 것이 사실적이어야 합니다. 하드웨어 한계는 있지만, 그 안에서 사실감을 지킬 방법을 찾고 제안하는 것도 이 프로젝트의 목적입니다. 자세한 내용은 [docs/VISION.md](docs/VISION.md)에 있습니다.
+
 일단 기본은 서울에서 시작하지만, 본인 GPS가 가능하다면, 본인 위치에서 시작할 수 있습니다. 전국 지형과 도로가 이어지고, 여행을 떠나며 차를 몰고, 버스와 지하철을 타고, 길에서 시민과 이야기할 수 있는 오픈소스 오픈월드 RPG를 지향합니다. 모두가 참여할 수 있다면 좋겠고, 장기적으로는 최신 AI 모델들을 적용해 발전시키려 합니다.
 
 밑에 작은 이야기가 하나 있습니다. 이 한국은 시뮬레이션이고, 시민들은 그 사실을 모른 채 하루를 삽니다. 당신은 그 바깥에서 온 존재라 몸이 없어서, 무작위 시민의 하루 한가운데에 깃들어 눈을 뜹니다. 그렇게 지내다 보면 권능이 하나씩 깨어납니다. 스카이 슈트로 하늘을 날고, 하늘과 시간을 바꾸고, 동네의 몇 해 뒤를 엿보고, 이 세상이 무엇으로 짜였는지 들여다봅니다. 마지막 권능인 세상 고치기만은 진짜라서, 제보한 고침이 이 저장소에 들어갑니다. 자세한 내용은 [docs/STORY.md](docs/STORY.md)에 있습니다.
@@ -116,9 +122,11 @@ If you also use the map and terrain data, please credit the original providers l
 
 ## 프로젝트 목표는..
 
-게임 속 서울이 실제 한국과 똑같아질 때까지 계속 만드는 것입니다. 골목의 건물 색, 상가 간판, 정류장과 가로수, 횡단보도 하나까지요.
+게임 속 도시들이 실제 한국과 똑같아질 때까지 계속 만드는 것입니다. 골목의 건물 색, 상가 간판, 정류장과 가로수, 횡단보도 하나까지요.
 
-적어도 5년 이상, 현실과 구분하기 어려워질 때까지 이어갈 생각으로 시작했습니다. 도시는 계속 바뀌니 AI와 함께 계속 유지보수 하고요. 오픈소스 AI 모델과 월드모델을 적극 활용하려고 합니다.
+똑같은 지도는 무대일 뿐입니다. 더 큰 목표는 그 위에서 누가 보든 안 보든 계속 살아가는 사회, 그 안에서 놀다 보면 한국과 나 자신에 대해 무언가 알게 될 만큼 실제에 가까운 사회입니다.
+
+적어도 5년 이상, 현실과 구분하기 어려워질 때까지 이어갈 생각으로 시작했습니다. 도시는 계속 바뀌니 AI와 함께 계속 유지보수 하고요. 오픈소스 AI 모델과 월드모델을 적극 활용하려고 합니다. 지금 저장소에는 헤드리스 시뮬레이터와 그 검증, 전국 GPU 시뮬레이션 설계가 있고, 실제 게임의 시뮬레이션을 서버가 늘 돌리는 것이 다음 큰 단계입니다.
 그래서 혼자 만들지 않으려고 합니다. 자기 동네를 가장 잘 아는 사람은 그 동네에 사는 사람이고, 여러 이야기가 담겨 있다고 생각합니다. 매일 지나다니는 건물 외벽이 무슨 색인지, 1층에 어떤 가게가 있는지 알려 주는 것만으로도 지도는 한 칸씩 현실에 가까워집니다. 코드를 몰라도 참여해 주세요.
 
 만든 것은 모두 공개를 원칙으로 합니다. 코드는 MIT, 데이터는 출처의 라이선스를 그대로 따릅니다. 인용하거나 출처만 밝힌다면, 누군가 이 저장소를 기반으로 자기 도시나 프로젝트를 만들어도 좋고, 연구나 수업에 써도 좋습니다. 함께 만든 결과가 다시 모두의 것이 되는 것이 지키고 싶은 원칙입니다.
