@@ -100,7 +100,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
     fragmentShader: _hanWater?.f || 'void main(){gl_FragColor=vec4(.18,.38,.52,.94);}',
     transparent: true, depthWrite: false,
   });
-  const riverMesh = new THREE.Mesh(mkGeo(rPos, rIdx, 0, 0, rUv), waterMat); riverMesh.renderOrder = 1; group.add(riverMesh);
+  const riverMesh = new THREE.Mesh(mkGeo(rPos, rIdx, 0, 0, rUv), waterMat); riverMesh.renderOrder = 1; riverMesh.name = 'han-water'; group.add(riverMesh);
 
   const C = 0x9ea4ac, CD = 0x7c828b, WD = 0x5d646d, W = 0xe0e6ee, ST = 0x52728a, DK = 0x484f58, GD = 0xd9a844;
   const [Dq, Dp, Dg] = mkBuf(1, 1), [, Ap, Ag] = mkBuf(0, 1), [, Gp, Gg] = mkBuf(0, 0);
@@ -323,7 +323,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
 
   let disposed = false;
   return {
-    group, bridgeCount: HAN_BRIDGES.length, litBridgeCount: litN, lightMesh, fountainMesh, deckHeightAt,
+    group, bridgeCount: HAN_BRIDGES.length, litBridgeCount: litN, lightMesh, fountainMesh, deckHeightAt, spine: pts, waterY, // spine [x, z, 폭]: public/swim 한강 판정
     dispose() {
       if (disposed) return;
       disposed = true;
