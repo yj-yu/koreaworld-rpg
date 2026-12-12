@@ -5,8 +5,47 @@
 // The stair mouth of each placed canopy (model -z, as Seoul) goes to scene.userData.mx with mxV raised, for the citizens going in and out
 // (public/npc/regional-crowd.js createMetroFlow).
 const R = 900, MOUTH = 2.6;
+// [BLDG-B] exit number signs: a generic square plate (navy, yellow number, small 출구 / EXIT; no operator mark) standing on the canopy's
+// front beam above the stair mouth, facing out and back, for entrances whose OSM ref is a plain number 1 to SIGN_N. Numbers from OSM
+// (ODbL); entrances without one (estimated, or a lift) get no plate. One merged mesh rebuilt with the canopies (1 draw call, regional
+// only); the numbers are drawn once into an 8 x 4 atlas of 128 px cells. Plate SIGN_S m square, bottom on the beam top (y 2.9), its two
+// faces 2 cm apart just in front of the beam (z -3.05 and -3.03; the beam's front face is at -3.0).
+export const SIGN_N = 32, SIGN_S = 0.72, SIGN_Y = 2.9, SIGN_Z = -3.05, SIGN_ZB = -3.03;
+export const signNo = ref => (/^[1-9]\d?$/.test(String(ref ?? '')) && +ref <= SIGN_N ? +ref : 0);
+// atlas cell of number k (1 to SIGN_N): [u0, v0, u1, v1]
+export const signUV = k => { const c = (k - 1) % 8, r = Math.floor((k - 1) / 8); return [c / 8, 1 - (r + 1) / 4, (c + 1) / 8, 1 - r / 4]; };
+export function drawSignAtlas(cv) {
+  cv.width = 1024; cv.height = 512; const g = cv.getContext('2d'); if (!g) return false;
+  for (let k = 1; k <= SIGN_N; k++) {
+    const x = ((k - 1) % 8) * 128, y = Math.floor((k - 1) / 8) * 128;
+    g.fillStyle = '#0b1f3a'; g.fillRect(x, y, 128, 128);
+    g.strokeStyle = '#f5c400'; g.lineWidth = 6; g.strokeRect(x + 5, y + 5, 118, 118);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#ffffff'; g.font = '700 17px sans-serif'; g.fillText('출구', x + 64, y + 24);
+    g.fillStyle = '#f5c400'; g.font = '900 ' + (k > 9 ? 58 : 68) + 'px sans-serif'; g.fillText(String(k), x + 64, y + 68);
+    g.fillStyle = '#ffffff'; g.font = '700 14px sans-serif'; g.fillText('EXIT', x + 64, y + 108);
+  }
+  return true;
+}
+// sign quads for placed entrances [{ x, z, yaw, y, n }]: positions relative to (ox, oz) (the mesh stands there: float32 keeps mm
+// precision 200 km out), normals, uvs (front facing the mouth side -z, back facing +z)
+export function signQuads(list, ox = 0, oz = 0) {
+  const P = [], N = [], U = [], h = SIGN_S / 2;
+  for (const { x, z, yaw, y, n } of list) {
+    const c = Math.cos(yaw), s = Math.sin(yaw), w = (lx, ly, lz) => [x - ox + lx * c + lz * s, y + ly, z - oz - lx * s + lz * c];
+    const [u0, v0, u1, v1] = signUV(n);
+    for (const [lz, nz] of [[SIGN_Z, -1], [SIGN_ZB, 1]]) {
+      // seen from its side, the left edge is +x for the front (facing -z) and -x for the back
+      const L = nz < 0 ? h : -h, Rr = -L, a = w(L, SIGN_Y, lz), b = w(Rr, SIGN_Y, lz), cc = w(Rr, SIGN_Y + SIGN_S, lz), d = w(L, SIGN_Y + SIGN_S, lz);
+      P.push(...a, ...b, ...cc, ...a, ...cc, ...d);
+      const nx = nz * s, nzz = nz * c; for (let i = 0; i < 6; i++) N.push(nx, 0, nzz);
+      U.push(u0, v0, u1, v0, u1, v1, u0, v0, u1, v1, u0, v1);
+    }
+  }
+  return { P, N, U };
+}
 export function createMetroEntrances({ THREE }, scene, heightAt) {
-  let D = null, G = null, can = null, gl = null, key = '', dead = 0, lp = null;
+  let D = null, G = null, can = null, gl = null, key = '', dead = 0, lp = null, sg = null;
   const base = new URL('.', import.meta.url).href;
   Promise.all([fetch(base + 'regional-metro.json').then(r => r.json()), fetch(new URL('data/subway-meta.json', document.baseURI)).then(r => r.json())])
     .then(([d, m]) => { if (dead) return; D = d; G = m.geo; if (lp) api.update(lp[0], lp[1]); }, e => console.warn('[metro-entrances] off', e.message));
@@ -29,6 +68,23 @@ export function createMetroEntrances({ THREE }, scene, heightAt) {
     for (const m of [can, gl]) { m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
   };
   const M = new THREE.Matrix4();
+  // exit number plates of the placed canopies (one mesh; skipped where no canvas, e.g. headless)
+  const signs = mx => {
+    if (sg === null) {
+      const cv = globalThis.document?.createElement?.('canvas'); sg = false;
+      if (cv && drawSignAtlas(cv)) {
+        const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+        sg = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: 0xffffff, emissiveIntensity: 0.35, roughness: 0.5 }));
+        sg.name = 'regional-metro-exit-signs'; sg.frustumCulled = true; scene.add(sg);
+      }
+    }
+    if (!sg) return;
+    const ox = Math.round(mx[0]?.x || 0), oz = Math.round(mx[0]?.z || 0), q = signQuads(mx.map(m => ({ x: m.x, z: m.z, yaw: m.yaw, y: m.y, n: signNo(m.ref) })).filter(m => m.n), ox, oz);
+    sg.position.set(ox, 0, oz); sg.updateMatrixWorld();
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(q.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(q.N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(q.U, 2));
+    g.computeBoundingSphere(); sg.geometry.dispose(); sg.geometry = g; sg.visible = q.P.length > 0;
+  };
   const api = {
     update(px, pz) {
       lp = [px, pz]; if (!D || dead) return;
@@ -44,10 +100,12 @@ export function createMetroEntrances({ THREE }, scene, heightAt) {
         mx.push({ x, z, yaw: y, mx: x - sy * MOUTH, mz: z - cy * MOUTH, y: h, name: D.s[si]?.[0] || '', ref: ref || '', est: !!est });
       });
       for (const m of [can, gl]) { m.count = sel.length; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); m.visible = sel.length > 0; }
+      signs(mx);
       scene.userData.mx = mx; scene.userData.mxV = (scene.userData.mxV | 0) + 1;
     },
     get count() { return can?.count | 0; },
-    dispose() { dead = 1; for (const m of [can, gl]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } scene.userData.mx = []; scene.userData.mxV = (scene.userData.mxV | 0) + 1; },
+    get signs() { return sg || null; },
+    dispose() { dead = 1; if (sg) { scene.remove(sg); sg.geometry.dispose(); sg.material.map.dispose(); sg.material.dispose(); } for (const m of [can, gl]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); } scene.userData.mx = []; scene.userData.mxV = (scene.userData.mxV | 0) + 1; },
   };
   // sign-extras calls update only when the props are rebuilt (chunk commits or 140 m of movement); a player standing still after the
   // last rebuild got no canopies (headless probe at Seomyeon). Also look at the player once a second (cheap: returns unless the 300 m cell changed)
