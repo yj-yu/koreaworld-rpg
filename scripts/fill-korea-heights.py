@@ -84,6 +84,43 @@ def proc_heights(kind, cx, cz):
     return {enc_h8(max(3.5, min(465, h))) for h in c}
 
 
+# Same scope as scripts/patch-korea-buildings-overture.mjs (tests/korea-overture-buildings.mjs, korea-overture-nationwide.mjs):
+# Seoul-listed chunks keep their gap-fill records and chunks outside the South Korea region rule (data/overture-korea-cores.json,
+# tested on the chunk centre) stay byte-identical to the original tiles, so neither gets a new height or hdr bit 12.
+def load_scope():
+    man = json.load(open(os.path.join(ROOT, 'public', 'chunks', 'manifest.json'), encoding='utf-8'))
+    seoul = set(man.get('chunks', {}).keys())
+    R = json.load(open(os.path.join(ROOT, 'data', 'overture-korea-cores.json'), encoding='utf-8'))['region']
+
+    def in_box(lon, lat, b):
+        return b[0] <= lon <= b[2] and b[1] <= lat <= b[3]
+
+    # makeInRegion in scripts/patch-korea-buildings-overture.mjs
+    def in_region(lon, lat):
+        if not in_box(lon, lat, R['bbox']):
+            return False
+        if any(in_box(lon, lat, b) for b in R['keep']):
+            return True
+        if any(in_box(lon, lat, b) for b in R['drop']):
+            return False
+        L = R['mdl']
+        for i in range(len(L) - 1):
+            (x0, y0), (x1, y1) = L[i], L[i + 1]
+            if x0 <= lon <= x1:
+                return lat < y0 + (y1 - y0) * (lon - x0) / (x1 - x0)
+        return True
+
+    def ok(tx, tz):
+        if f'{tx},{tz}' in seoul:
+            return False
+        x, z = (tx + 0.5) * CHUNK, (tz + 0.5) * CHUNK
+        return in_region(LON0 + x / KX, LAT0 - z / KZ)
+    return ok
+
+
+SCOPE = None
+
+
 def tiles():
     for fn in sorted(os.listdir(KDIR)):
         m = re.match(r'm_(-?\d+)_(-?\d+)\.bin$', fn)
@@ -95,11 +132,15 @@ def decode(path, gx, gz):
     raw = bytearray(zlib.decompress(open(path, 'rb').read(), -15))
     offs = struct.unpack_from('<1025I', raw, 4)
     out = []  # (byte offset of hdr, hdr, h8, cx, cz, area, pts or None)
+    global SCOPE
+    SCOPE = SCOPE or load_scope()
     for slot in range(1024):
         a, b = offs[slot], offs[slot + 1]
         if b <= a:
             continue
         tx, tz = gx * 32 + (slot & 31), gz * 32 + (slot >> 5)
+        if not SCOPE(tx, tz):
+            continue
         cx0, cz0 = tx * CHUNK, tz * CHUNK
         o = a
         n = struct.unpack_from('<H', raw, o)[0]

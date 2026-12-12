@@ -11,9 +11,16 @@
 //     식당가 250 m 안 지방 c2~c4 길에서 나타난다. 시간,비율은 추정(배달 주문 자료 없음).
 //   'down' (2026-12-12, V42): 견인차(tow), 주정차 단속차(enforce). 지방 시(군 아님) 도심(플레이어 800 m 안 식당가 음식 간판 DOWN_FOOD개 이상, 식당가 자료를
 //     도심 밀도로 씀: 서면 467, 대구 348, 춘천 185, 전주 169, 안동 150, 해남(군) 135, 일산 45) 낮(9~19시, 단속,견인 근무 시간 추정)에만 달리고, 식당가 300 m 안 지방 c2~c4 길에서 나타난다. 대수,시간은 추정(단속,견인 기록 없음).
+//   'port' trips (2026-12-12, V51): each container truck drives between a container terminal (public/data/port-freight.json terminals,
+//     OSM port areas of 10 ha or more: Busan New Port, North Port, Gamman and Sinseondae) and an expressway exit IC on the port
+//     corridors (OSM motorway junctions, not JC), scripts/bake-port-freight.mjs. A truck placed on a road goes the way that road
+//     points: in to the nearest terminal when the road heads towards it, else out to an IC ahead. Out of a terminal it takes one of the 5 ICs
+//     nearest to it (by truck slot and trip number), at the IC it turns back to one of the 2 terminals nearest to it. src/traffic/index.js
+//     chooseNextEdge steers it towards the target on c 0..2 roads. All 6 run by day (6~20 h); at night 2 of 6 (the port works
+//     around the clock, fewer trucks). Terminal, IC and hours are estimated: there is no per-truck freight data.
 // 위치,반경,경로는 추정(estimated)이며 실제 물동량 자료가 아니다.
 const DOWN_FOOD = 140;
-const PORT_LL = [
+export const PORT_LL = [
   // [위도, 경도, 반경 m]: 항만
   [35.075, 128.805, 5000], [35.110, 129.045, 3500], [35.115, 129.085, 3000],
   // 신항 -> 경부(부산외곽,남해2지선 쪽 길목)
@@ -42,6 +49,29 @@ export function createFreight({ assetUrl, origin: O, region }) {
   const ramp = (h, a, b) => Math.max(0, Math.min(1, (h - a + 0.5) / 0.5, (b + 0.5 - h) / 0.5));
   const mealW = h => Number.isFinite(h) ? Math.max(ramp(h, 11, 12.5), ramp(h, 17.5, 20.5)) : 0;
   let mealI = 0;
+  // [BLDG-A] V51 container truck trips: terminals [x, z] and exit ICs [x, z] (public/data/port-freight.json), loaded once
+  let TERM = [], ICS = [], pfP = null;
+  const loadPort = () => pfP ??= fetch(assetUrl('data/port-freight.json')).then(r => (r.ok ? r.json() : null)).then(j => {
+    if (!j) return; TERM = (j.terminals || []).map(([la, lo]) => toXZ(la, lo)); ICS = (j.ics || []).map(([la, lo]) => toXZ(la, lo));
+    stats.portTerminals = TERM.length; stats.portIcs = ICS.length; }).catch(() => {});
+  const nearestK = (L, x, z, k, skip = 0) => L.map(p => [p, (p[0] - x) ** 2 + (p[1] - z) ** 2]).filter(q => q[1] >= skip * skip).sort((a, b) => a[1] - b[1]).slice(0, k).map(q => q[0]);
+  const pick = (L, slot, n) => L.length ? L[Math.floor(((slot * 0.618034 + n * 0.381966 + 0.13) % 1) * L.length)] : null;
+  // the trip of container truck ag at (x, z): ag.pT = [tx, tz, out] (out 1: terminal to IC, 0: IC to terminal), ag.pN trips so far.
+  //   A new truck (or one placed again, ag.pT null) heading (hx, hz) goes in to the nearest terminal when that is ahead of it, else out
+  //   to one of the 5 nearest ICs ahead (any of them when none is ahead; with no heading, by slot and spawn count); within 500 m of
+  //   its target it turns round.
+  const ahead = (p, x, z, hx, hz) => (p[0] - x) * hx + (p[1] - z) * hz > 0;
+  const portTrip = (ag, x, z, hx = 0, hz = 0) => {
+    if (!TERM.length || !ICS.length) return null;
+    let t = ag.pT;
+    if (t && (t[0] - x) ** 2 + (t[1] - z) ** 2 > 2.5e5) return t;
+    const n = ag.pN = (ag.pN || 0) + 1, hd = !t && (hx || hz), t0 = nearestK(TERM, x, z, 1)[0];
+    const out = t ? !t[2] : hd ? !ahead(t0, x, z, hx, hz) : ((ag.slot || 0) + (ag.spawnN || 0)) % 2 === 0;
+    let L = out ? nearestK(ICS, x, z, 5, 1500) : nearestK(TERM, x, z, 2);
+    if (hd) { const A = L.filter(q => ahead(q, x, z, hx, hz)); if (A.length) L = A; }
+    const p = pick(L, ag.slot || 0, n);
+    return ag.pT = p ? [p[0], p[1], out ? 1 : 0] : null;
+  };
   const inPort = (x, z, pad = 0) => PORT.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < (r + pad) ** 2);
   const nearSite = (x, z, r) => { for (const s of sites) if ((s[0] - x) ** 2 + (s[1] - z) ** 2 < r * r) return true; return false; };
   // 공사장 자리: site-veh 6 km 타일의 덤프트럭(차종 7), 100 m 안은 하나로
@@ -57,7 +87,7 @@ export function createFreight({ assetUrl, origin: O, region }) {
     stats,
     update(x, z) {
       if (Math.hypot(x - px, z - pz) < 500) return; px = x; pz = z;
-      loadMeal(); stats.mealFood = foodNear(x, z, 800);
+      loadMeal(); loadPort(); stats.mealFood = foodNear(x, z, 800);
       const R = region?.(O.lat - z / O.kz, O.lon + x / O.kx); rural = !!R && /군$/.test(R.sigungu || ''); stats.rural = rural; stats.sigungu = R?.sigungu || '';
       const X = Math.floor(x / T), Z = Math.floor(z / T);
       for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) load(X + a, Z + b);
@@ -65,9 +95,9 @@ export function createFreight({ assetUrl, origin: O, region }) {
     },
     // 이 구역 차종이 지금 플레이어 근처에서 달릴 수 있는가. 항만은 24시간, 레미콘은 공사 시간(7~19시, 소음 규제에 따른 추정)에만
     // 'meal': 칸(slot)마다 고정 순번이 (시간 무게 x 주변 음식 간판 수/300)보다 작은 오토바이만
-    on(z, x, y, h = 12, slot = 0) { return z === 'port' ? inPort(x, y) : z === 'site' ? h >= 7 && h < 19 && nearSite(x, y, 1500) : z === 'rural' ? rural && h >= 7 && h < 19 : z === 'meal' ? (slot * 0.381966 + 0.1) % 1 < (mealI = mealW(h) * Math.min(1, (stats.mealFood || 0) / 300)) : z === 'down' ? !rural && h >= 9 && h < 19 && (stats.mealFood || 0) >= DOWN_FOOD : true; },
+    on(z, x, y, h = 12, slot = 0) { return z === 'port' ? inPort(x, y) && (h >= 6 && h < 20 || slot % 3 === 0) : z === 'site' ? h >= 7 && h < 19 && nearSite(x, y, 1500) : z === 'rural' ? rural && h >= 7 && h < 19 : z === 'meal' ? (slot * 0.381966 + 0.1) % 1 < (mealI = mealW(h) * Math.min(1, (stats.mealFood || 0) / 300)) : z === 'down' ? !rural && h >= 9 && h < 19 && (stats.mealFood || 0) >= DOWN_FOOD : true; },
     // 이 간선에서 나타날 수 있는가
     edgeOk(z, e) { return !!e.kr && (z === 'port' ? e.c <= 2 && inPort(e.mx, e.mz, 1000) : z === 'site' ? e.c >= 2 && e.c <= 4 && nearSite(e.mx, e.mz, 800) : z === 'rural' ? e.c >= 4 && rural : z === 'meal' ? e.c >= 2 && e.c <= 4 && nearHub(e.mx, e.mz, 250) : z === 'down' ? e.c >= 2 && e.c <= 4 && nearHub(e.mx, e.mz, 300) : true); },
-    inPort, nearSite, nearHub, foodNear, mealW, get mealI() { return mealI; }, get sites() { return sites; }, get rural() { return rural; },
+    inPort, nearSite, nearHub, foodNear, mealW, portTrip, get mealI() { return mealI; }, get sites() { return sites; }, get rural() { return rural; },
   };
 }
