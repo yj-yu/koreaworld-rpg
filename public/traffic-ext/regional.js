@@ -1,4 +1,4 @@
-import { createNightlife, NIGHT_TAXI, NIGHT_RANK } from './nightlife.js';
+import { createNightlife, NIGHT_TAXI, NIGHT_RANK, weekday } from './nightlife.js';
 import { createTaxiDemand } from './taxi-demand.js';
 // Regional (non-Seoul) street graph helpers for src/traffic/index.js, outside the main bundle (totalJS budget): the traffic manager loads this
 // module next to seoul-signals.bin (readySignals waits for both) and regional graphs wait for it. Self-contained (no imports from src).
@@ -467,6 +467,14 @@ export const RUSH_SHARE = [1.8, 1.2, 0.9, 0.8, 1.0, 1.8, 3.6, 6.0, 7.0, 5.9, 5.3
 // the hour each lighting preset stands for (as public/data/npc/life.json th: citizens use the same hours)
 export const TOD_HOUR = { morning: 8.3, noon: 12.5, sunset: 18.4, night: 20.2 };
 const RUSH_MAX = Math.max(...RUSH_SHARE);
+// [BLDG-B] Weekend and public holiday road traffic (Saturday, Sunday, and holidays, which nightlife.js weekday() reports as one of
+// them through lib/kr-holidays.js): ESTIMATED like RUSH_SHARE, no commute peaks. Quiet mornings (people sleep in, no school runs),
+// rising from 09, a long plateau 11 to 18 for outings, shopping and visits that tops out mid afternoon at about 0.87 of the weekday
+// 18:00 peak (the usual Korean urban weekend count: total volume near the weekday one, flatter and later), a slow evening and a
+// slightly fuller small hours floor (nights out). The jam level reaches it only in the mid afternoon, about 0.7, never a full jam.
+export const RUSH_SHARE_WE = [2.4, 1.7, 1.2, 0.9, 0.9, 1.2, 1.9, 2.8, 3.6, 4.4, 5.1, 5.6, 5.8, 5.9, 6.1, 6.2, 6.1, 5.9, 5.6, 5.0, 4.2, 3.7, 3.2, 2.8];
+// the weekday to use: nightlife.js weekday() (real KST weekday with holidays, or __game.weekday for checks)
+export const weekdayNow = () => weekday();
 // [BLDG-B] Friday and Saturday nights in the regional downtowns (nightlife.js): every taxi agent runs there (the traffic's taxi
 // share is max(rushDensity, NIGHT_TAXI x night weight) at the player), and taxi ranks there take fares faster (as after a KTX train,
 // boost NIGHT_RANK x weight). nightTaxi(x, z, h, origin) is called each frame by src/traffic/index.js and keeps the hour for the ranks.
@@ -528,7 +536,7 @@ export function jamCore(x, z, O) {
   return 0;
 }
 // 0 below 0.72 of the peak density, 1 from 0.92: 07:00 none, 08:00 and 18:00 nearly full, 12:00 to 13:00 about 0.1, 20:00 0.13, night none
-export const jamLevel = h => Mmax(0, Mmin(1, (rushDensity(h) - 0.72) / 0.2));
+export const jamLevel = (h, wd) => Mmax(0, Mmin(1, (rushDensity(h, wd) - 0.72) / 0.2));
 // speed cap on an edge of zone weight w at congestion level L: from free flow down to JAM_V
 export const jamSpeed = (sp, k) => (sp > JAM_V ? sp - (sp - JAM_V) * k : sp);
 // [BLDG-A] V52 regional night mix: late at night the city traffic is mostly taxis and trucks (night freight, early deliveries),
@@ -538,10 +546,12 @@ export const jamSpeed = (sp, k) => (sp > JAM_V ? sp - (sp - JAM_V) * k : sp);
 //   (no regional per-kind night counts).
 export const NIGHT_MIX = { taxi: 2.5, truck: 2, kcar_box: 2, delivery: 1 };
 export const nightShare = (kind, dn) => { const f = Mmax(0, Mmin(1, (0.3 - dn) / 0.15)); return Mmin(1, dn * (1 + f * ((NIGHT_MIX[kind] ?? 0.6) - 1))); };
-export function rushDensity(h) {
+// wd: weekday 0 Sunday .. 6 Saturday (weekdayNow()); without it the weekday curve, as before
+export function rushDensity(h, wd) {
   if (!Number.isFinite(h)) return 1;
+  const T = wd === 0 || wd === 6 ? RUSH_SHARE_WE : RUSH_SHARE;
   const t = (((h - 0.5) % 24) + 24) % 24, i = Mfloor(t), f = t - i;
-  return (RUSH_SHARE[i] * (1 - f) + RUSH_SHARE[(i + 1) % 24] * f) / RUSH_MAX;
+  return (T[i] * (1 - f) + T[(i + 1) % 24] * f) / RUSH_MAX;
 }
 
 // [BLDG-B] Regional riverside cyclists (public/traffic-ext/cyclists.js + public/traffic-ext/bike-paths.json), both loaded on first use.
