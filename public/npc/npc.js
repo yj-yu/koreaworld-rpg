@@ -26,7 +26,7 @@ export function createNpcManager(
 ) {
   const NC = getSh().ui.npc, NID = NC.id, NCOL = NC.c, NK = NC.k, NT = NC.t, KEY = NID[0];
   const getKey = () => { try { return sessionStorage[KEY] || ''; } catch { return ''; } };
-  const { lat: oLat, lon: oLon, kx, kz } = manifest.origin, uN = { value: 0 }, uB = { value: null };
+  const { lat: oLat, lon: oLon, kx, kz } = manifest.origin, uN = { value: 0 }, uB = { value: null }, uT = { value: 0 };
   const toX = lo => (lo - oLon) * kx, toZ = la => -(la - oLat) * kz, toLL = (x, z, n = 4) => [rd(oLat - z / kz, n), rd(oLon + x / kx, n)];
   const ringGeo = new THREE.TorusGeometry(.11, .014, 6, 20).rotateX(1.85), ringMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: .85, depthWrite: false });
   const ringMesh = Object.assign(new THREE.Mesh(ringGeo, ringMat), { visible: false });
@@ -616,6 +616,7 @@ export function createNpcManager(
     if (speedMult > 1) simClockH = (effH() + sdt / 120) % 24;
     const { x: px, z: pz } = playerPos, wKey = effW(wMode), h = effH(), key = crowdKey(wKey, h), py = heightAt(px, pz), tx0 = floor(px / CS), tz0 = floor(pz / CS);
     uN.value = tod === 'night' || h >= 19.5 ? 1 : tod === 'sunset' || h >= 17.5 ? .35 : 0;
+    uT.value = performance.now() / 1e3 % 1e4;
     warmNets(px, pz);
     sim?.warm(tx0, tz0, isWeekend());
     if (((recheckT += dt) > .35 && roadSigAt(tx0, tz0) !== lastSig) || key !== lastKey || d2(px, pz, lastPX, lastPZ) > 55) { recheckT = 0; refreshActive(px, pz, tod, wMode); }
@@ -838,9 +839,9 @@ export function createNpcManager(
     for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / qs;
     boneTex = new DataTexture(f32, ba.texWidth || 60, ba.texHeight || 180, RGBAFormat, FloatType);
     boneTex.minFilter = boneTex.magFilter = NearestFilter; boneTex.generateMipmaps = boneTex.flipY = false; boneTex.needsUpdate = true; uB.value = boneTex;
-    cMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76, metalness: .02 });
+    cMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76, metalness: .02 }); cMat.userData.uT = uT;
     let merged = null; // 병합 경로면 정점 접기 주입
-    cMat.onBeforeCompile = sh => { sh.uniforms.uN = uN; sh.uniforms.uB = uB; ui.gl.forEach((p, i) => { const k = NT[i < 4 ? 2 : 3]; sh[k] = sh[k].replace(...p); }); if (merged) fold(sh, ''); };
+    cMat.onBeforeCompile = sh => { sh.uniforms.uN = uN; sh.uniforms.uB = uB; sh.uniforms.uT = uT; ui.gl.forEach((p, i) => { const k = NT[i < 4 ? 2 : 3]; sh[k] = sh[k].replace(...p); }); GX?.blink?.(sh); if (merged) fold(sh, ''); };
     citizens = data.citizens || []; for (const c of citizens) { c.plan = rt.plans?.[c.uuid]; rt.homes?.[c.uuid] && Object.assign(c.anchors.home, rt.homes[c.uuid]); c.rel = rt.rel?.[c.uuid]; }
     for (const c of citizens) for (const [u, , v] of c.rel || []) { const o = citizens.find(x => x.uuid === u), e = o && social.getEdge(c, o); if (e) e.affinity = max(e.affinity, v); }
     const seen = new Set();

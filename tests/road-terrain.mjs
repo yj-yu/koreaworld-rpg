@@ -27,4 +27,7 @@ for (const [name, near, perK] of AREAS) {
   // 고치기 전 공릉 일대는 1천 개당 2.6
   assert.ok(ground <= sum.roadTris / 1000 * perK, `${name}: ${ground} ground road spots still under terrain`);
 }
+// OSM 다리나 복개가 있는데 골짜기로 꺼진 도로가 없어야 한다
+const sc = run('fix-stream-crossings.mjs', ['--check']);
+assert.equal(sc.status, 0, `fix-stream-crossings --check\n${sc.stdout}${sc.stderr}`);
 console.log('[road-terrain] ok');

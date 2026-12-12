@@ -21,7 +21,7 @@ min-width:240px;max-width:min(380px,90vw);padding:12px 16px;border-radius:16px;b
 box-shadow:0 14px 40px #0008,0 0 28px #fbbf2422;color:#e5e7eb;font:500 12.5px/1.45 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
 display:grid;grid-template-columns:auto 1fr;gap:1px 12px;align-items:center;opacity:0;transition:opacity .3s,transform .3s}
 #god-wake.on{opacity:1;transform:translate(-50%,0)}#god-wake i{font-style:normal;font-size:30px;grid-row:1/4}#god-wake small{color:#fbbf24;font-weight:800;font-size:11px;letter-spacing:.06em}
-#god-wake b{color:#fff;font-size:16px}#god-wake p{margin:0;color:#cbd5e1}body.photo-mode #god-wake{display:none}
+#god-wake b{color:#fff;font-size:16px}#god-wake p{margin:0;color:#cbd5e1}body.photo-mode #god-wake,body.ui-modal #god-wake{display:none}
 #ui-god{display:grid;gap:8px;padding:11px 12px;border-radius:12px;background:linear-gradient(150deg,#fbbf2412,#8b5cf612);border:1px solid #ffffff14}
 #ui-god .gd-hd{display:flex;justify-content:space-between;align-items:baseline}#ui-god .gd-hd b{color:#fde68a;font-size:13.5px}#ui-god .gd-hd small{color:#94a3b8;font-size:11px}
 #ui-god .gd-row{display:grid;grid-template-columns:repeat(10,1fr);gap:5px}
@@ -39,8 +39,10 @@ const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 
 let tm = 0;
 // 새 권능이 깨어난 순간: 화면 위쪽에 4.5초 카드 (누르기를 가로채지 않는다)
-export function wake(id) {
+export function wake(id, w) {
   const p = POWERS.find(q => q[0] === id); if (!p) return;
+  // 창(지도, 폰, 메뉴)이 열려 있으면 닫힐 때까지 미룬다. 권능은 창을 여는 순간 깨어나기도 해서 잠깐 기다렸다 본다
+  if (!w || D.body.classList.contains('ui-modal') || D.querySelector('#ph.on, #ui-menu.open') || D.getElementById('bigmap')?.style.display === 'flex') return void setTimeout(() => wake(id, 1), w ? 700 : 400);
   style();
   let el = D.getElementById('god-wake');
   if (!el) { el = D.createElement('div'); el.id = 'god-wake'; el.setAttribute('role', 'status'); D.body.appendChild(el); }
