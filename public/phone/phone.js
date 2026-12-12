@@ -117,12 +117,20 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     e.gain.setValueAtTime(v, t); e.gain.exponentialRampToValueAtTime(.0008, t + d); s.connect(f).connect(e).connect(out); s.start(t); s.stop(t + d);
   };
   const kick = t => { const o = ac.createOscillator(), e = ac.createGain(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + .16); e.gain.setValueAtTime(.5, t); e.gain.exponentialRampToValueAtTime(.001, t + .22); o.connect(e).connect(out); o.start(t); o.stop(t + .25); };
+  // 곡 사이(SONG_S 초마다 한 곡이 끝난 셈): 지역 상식이 켜졌으면(기본 켜짐) 9초 소리를 줄이고 koop:song-break. 광역시면 여정 라디오 칸에 그 도시 사실 한 가지(journey/trivia-core.js)
+  const SONG_S = 150;
+  const songBreak = name => {
+    const o = out; o.gain.setTargetAtTime(vol * .15, ac.currentTime, .4);
+    setTimeout(() => { if (out === o && mus) o.gain.setTargetAtTime(vol * .5, ac.currentTime, .6); }, 9000);
+    globalThis.dispatchEvent?.(new CustomEvent('koop:song-break', { detail: { song: name } }));
+  };
   const playMusic = i => {
     stopMusic(); ac ||= globalThis.__koopAC ||= new AudioContext(); ac.resume();
     out = ac.createGain(); out.gain.value = vol * .5; out.connect(ac.destination);
-    const [name, bpm, wave, prog, scale, sw] = J.music[i], e8 = 30 / bpm; let t = ac.currentTime + .08, n = 0, seed = 7;
+    const [name, bpm, wave, prog, scale, sw] = J.music[i], e8 = 30 / bpm; let t = ac.currentTime + .08, n = 0, seed = 7, t0 = ac.currentTime;
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     mus = { i, name, id: setInterval(() => {
+      if (ac.currentTime - t0 >= SONG_S) { t0 = ac.currentTime; if (sv.triv !== 0) songBreak(name); }
       while (t < ac.currentTime + .35) {
         const ch = prog[F(n / 16) % prog.length], b = n % 16, sv8 = b % 2 ? e8 * (sw - .5) * .6 : 0, tt = t + sv8;
         if (!b) for (const m of ch) tone(hz(m), tt, e8 * 15, wave === 'sawtooth' ? 'triangle' : wave, .045);
@@ -446,6 +454,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     }],
     music: [() => (mus ? `<div class="card mus"><div class=eq><i></i><i></i><i></i><i></i><i></i></div><b>${esc(mus.name)}</b>${btn(T.stop, stopMusic, 'k')}</div>` : '')
       + h4(T.stations) + J.music.map((x, i) => row(mus?.i === i ? '🔊' : '🎵', x[0], x[1] + ' BPM', '', () => playMusic(i))).join('')
+      + `<button class="row sw${sv.triv !== 0 ? ' on' : ''}" role=switch aria-checked=${sv.triv !== 0} data-k=${A(() => { sv.triv = sv.triv === 0 ? 1 : 0; save(); refresh(); })}><span class=t><b>${esc(T.triv)}</b><small>${esc(T.trivNote)}</small></span><i></i></button>`
       + `${h4(T.vol)}<input type=range min=0 max=1 step=.05 value=${vol} id=ph-vol style="padding:0;height:24px">` + note(T.musicNote)],
     job: [() => {
       const Q = quests(); if (!Q) return wait;
