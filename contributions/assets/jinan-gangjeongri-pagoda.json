@@ -1,0 +1,13 @@
+{
+  "id": "jinan-gangjeongri-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda in Gangjeong-ri, Jinan (진안 강정리 오층석탑)",
+  "files": ["models/heroes/jinan-gangjeongri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.375295198345, 35.7467173816303],
+  "notes": "Original Blender geometry for the pagoda in front of Daeungjeon at Boheungsa, Jinan. The provisional WGS84 lon/lat origin comes from the KHS map link (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113500730000). The Academy gives a height of 3.77 m and a second body about one third and a half as tall as the first (https://encykorea.aks.ac.kr/Article/E0001376). KHS records one pedestal and four stepped supports beneath each roof. Courtyard and underside photographs taken 22 April 2022 (https://99sangk.tistory.com/5551) show the pedestal, tall first body, gently raised eave corners and flattened crown. The 1.57 m square base, 1.23 to 0.92 m eave spans, individual courses and pilaster relief depths are modeling estimates. The floral detail on the crown band and fine stone damage are simplified. Two renders of the reimported GLB check the silhouette and stepped roofs. Twenty corbel and two paired pilaster depth checks passed. Meters, +Y up, base center at Y=0, local +Z toward the review approach. Unplaced pending confirmation of the stone-base position, true face bearing and contact grade. See audit/regional-landmarks/jinan-gangjeongri-pagoda.md."
+}

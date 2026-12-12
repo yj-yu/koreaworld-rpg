@@ -1,0 +1,13 @@
+{
+  "id": "seongnam-bongguksa-daegwangmyeongjeon",
+  "kind": "landmark",
+  "name": "Daegwangmyeongjeon Hall of Bongguksa Temple, Seongnam (성남 봉국사 대광명전)",
+  "files": ["models/heroes/seongnam-bongguksa-daegwangmyeongjeon.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.1350230, 37.4508221],
+  "notes": "Unplaced original Blender exterior with meters, +Y up, Y=0 at the center of the modeled stone platform base and local +Z facing the courtyard. The provisional WGS84 locator is the named OpenStreetMap node [127.1350230, 37.4508221] (https://www.openstreetmap.org/node/5110687021). The Academy documents a south-facing, three-by-three bay hall with a gabled roof, four lattice leaves per front bay, two front stairs and two-tier projecting brackets (https://encykorea.aks.ac.kr/Article/E0023812). Seongnam confirms the current heritage site at 79 Taepyeong-ro (https://www.seongnam.go.kr/tour/tu030400). Model bounds of 11.62 x 8.61 x 11.96 m in glTF X/Y/Z, the 9.00 x 6.90 m post grid and 1.52 m platform are visual estimates. Blender courtyard and oblique renders were compared with the September 2017 courtyard photograph (https://commons.wikimedia.org/wiki/File:봉국사-대광명전-Bongguksa-Daegwangmyeongjeon-1.jpg) and the Gyeonggi heritage oblique (https://gjicp.ggcf.kr/mediaObjects/240). Reimport checks confirm raised ridge tips, lifted eaves, timber gable faces and two bracket projections at each front post. Focused validator passed at 650088 bytes, 18616 triangles, one draw call and zero textures. Exact metric dimensions, surveyed platform center, true bearing and grade remain unresolved. Paint, joinery, roof ornaments and stonework are simplified. The plaque has no lettering and courtyard statuary and interior furnishings are outside scope. See audit/regional-landmarks/seongnam-bongguksa-daegwangmyeongjeon.md."
+}

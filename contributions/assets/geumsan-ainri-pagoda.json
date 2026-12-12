@@ -1,0 +1,13 @@
+{
+  "id": "geumsan-ainri-pagoda",
+  "kind": "landmark",
+  "name": "Stone Pagoda in Ain-ri, Geumsan (아인리 석탑)",
+  "files": ["models/heroes/geumsan-ainri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.481689057725, 36.1052893632713],
+  "notes": "Original Blender geometry in meters, +Y up, centered at the base on Y=0. Local +Z denotes the nominal south face from the designation description. The Korea Heritage Service map pin is provisional pending confirmation of the stone center, grade and true bearing (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=3413403270000). Geumsan County reports about 2 m overall (https://www.geumsan.go.kr/tour/html/sub04/040204.html). The 1.41 x 1.39 m footing, individual courses and assembly dimensions are visual estimates. The model follows the current tourism photographs for the two upturned roofs, intermediate rectangular block and exposed upper termination (https://tour.chungnam.go.kr/prog/trsrcn/kor/sub02_01_01/view.do?trsrcnNo=300 and https://tong.visitkorea.or.kr/cms/resource/66/3355866_image2_1.jpg). Archival views and text differ on the upper stack, so the date and provenance of the photographed arrangement remain uncertain. Blender reimport rays and oblique renders checked the envelope, roof overhangs and the four lower and three upper soffit ledges recorded by HeritageWiki (https://dh.aks.ac.kr/~heritage/wiki/index.php/%EC%95%84%EC%9D%B8%EB%A6%AC_%EC%84%9D%ED%83%91). Fine weathering and the south-face figure are omitted. Unplaced. See audit/regional-landmarks/geumsan-ainri-pagoda.md."
+}

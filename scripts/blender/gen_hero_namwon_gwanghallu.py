@@ -124,8 +124,40 @@ def timber(group, x, y, base, top, radius):
          (top, radius*0.82, radius*0.82)], 12)
 
 
-def pond_rail(group, start, end, fixed, along_x):
-    """Rail with shaped uprights over the green, perforated-looking apron."""
+def pierced_apron(group, center, pitch, y):
+    """Extrude a three-lobed opening through a pond-facing apron board."""
+    # Fractions of the panel pitch, and heights above the deck, estimated from the front photo.
+    profile = ((-0.21, 0.185), (-0.16, 0.215), (-0.09, 0.209),
+               (0, 0.230), (0.09, 0.209), (0.16, 0.215), (0.21, 0.185))
+    upper = [(center + u*pitch, FLOOR + height) for u, height in profile]
+    lower = [(x, 2*(FLOOR + 0.185) - z) for x, z in reversed(upper[1:-1])]
+    opening = upper + lower
+    left, right = center - pitch/2, center + pitch/2
+    corners = [(left, FLOOR + 0.285), (right, FLOOR + 0.285),
+               (right, FLOOR + 0.085), (left, FLOOR + 0.085)]
+    # The apron faces surround the opening, with separate faces inside the cut.
+    section = opening + corners
+    tips = len(upper) - 1
+    count = len(opening)
+    stride = len(section)
+    face_bands = (tuple(range(tips + 1)) + (count + 1, count),
+                  tuple(range(tips, count)) + (0, count + 3, count + 2),
+                  (0, count, count + 3), (tips, count + 2, count + 1))
+    vertices = [(x, depth, z) for depth in (y - 0.0275, y + 0.0275)
+                for x, z in section]
+    faces = list(face_bands)
+    faces.extend(tuple(i + stride for i in reversed(face)) for face in face_bands)
+    for i in range(count):
+        j = (i + 1) % count
+        faces.append((i, i + stride, j + stride, j))
+    for i in range(4):
+        a, b = count + i, count + (i + 1) % 4
+        faces.append((a, b, b + stride, a + stride))
+    mesh(group, "trim", vertices, faces)
+
+
+def pond_rail(group, start, end, fixed, along_x, *, pierced=False):
+    """Rail with shaped uprights over a painted lower apron."""
     span = end-start
     sections = ceil(span/0.69)
     pitch = span/sections
@@ -139,10 +171,12 @@ def pond_rail(group, start, end, fixed, along_x):
     member("wood", (start+end)/2, 0.68, span, 0.14, 0.085)
     for i in range(sections):
         center = start+(i+0.5)*pitch
-        # Four pieces frame an actual opening in the painted lower apron.
-        for z in (0.125, 0.25):
-            member("trim", center, z, pitch, 0.11, 0.07)
-        member("trim", start+i*pitch, 0.19, 0.39, 0.11, 0.11)
+        if pierced:
+            pierced_apron(group, center, pitch, fixed)
+        else:
+            for z in (0.125, 0.25):
+                member("trim", center, z, pitch, 0.11, 0.07)
+            member("trim", start+i*pitch, 0.19, 0.39, 0.11, 0.11)
     for i in range(sections+1):
         x, y = (start+i*pitch, fixed) if along_x else (fixed, start+i*pitch)
         post(group, "wood", x, y, [(FLOOR, 0.072, 0.072),
@@ -179,7 +213,7 @@ def main_pavilion():
     piers = [(x, y) for x in MAIN_X for y in MAIN_Y
              if x in (MAIN_X[0], MAIN_X[-1]) or y in (MAIN_Y[0], MAIN_Y[1], MAIN_Y[-1])]
     frame(group, MAIN_X, MAIN_Y, 5.38, 0.24, 2, piers)
-    pond_rail("pond-apron-and-rail", -8.02, 8.02, -5.75, True)
+    pond_rail("pond-apron-and-rail", -8.02, 8.02, -5.75, True, pierced=True)
     pond_rail(group, -5.75, 5.75, -7.99, False)
     pond_rail(group, 0.05, 5.75, 7.99, False)
     pond_rail(group, -8.02, -1.53, 5.75, True)
@@ -218,7 +252,7 @@ def east_wing():
             box(group, "trim", (10.43+i*0.55, y, 3.38), (0.05, 0.13, 1.90))
     for x in (10.28, 16.06):
         box(group, "jade", (x, -3.18, 3.36), (0.13, 3.50, 1.97))
-    pond_rail("pond-apron-and-rail", 8.02, 17.72, -5.75, True)
+    pond_rail("pond-apron-and-rail", 8.02, 17.72, -5.75, True, pierced=True)
     pond_rail(group, -5.75, 0.24, 17.72, False)
     pond_rail(group, 8.01, 17.72, 0.24, True)
     roof("wing-roof", (13.97, -2.72), 5.64, 4.50, 2.43, 2.17, 4.98, 6.43, 8.09)
@@ -295,7 +329,7 @@ def export():
                                  export_animations=False)
         run([str(ROOT / "node_modules/.bin/gltfpack"), "-i", str(raw),
              "-o", str(ROOT / "public/models/heroes" / raw.name),
-             "-vp", "15", "-si", "0.77", "-se", "0.003", "-kn", "-km"], check=True)
+             "-vp", "15", "-si", "0.70", "-se", "0.005", "-kn", "-km"], check=True)
 
 
 if __name__ == "__main__":

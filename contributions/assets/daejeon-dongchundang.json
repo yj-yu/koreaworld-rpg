@@ -1,0 +1,13 @@
+{
+  "id": "daejeon-dongchundang",
+  "kind": "landmark",
+  "name": "Dongchundang Hall in Hoedeok, Daejeon (대전 회덕 동춘당)",
+  "files": ["models/heroes/daejeon-dongchundang.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.441416, 36.364856],
+  "notes": "Unplaced original Blender exterior at the KHS locator, WGS84 lon/lat (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1122502090000). The KHS digital record and plan document the 3-by-2 bay layout, 240 x 240 mm callouts at several square posts, left ondol room and right raised timber hall (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1122502090000&ctptUid=13898859668478200233). The 7.32 x 4.84 m post-center footprint and 9.99 x 5.39 x 7.11 m GLB envelope (X/Y/Z) are estimates. The courtyard and west oblique renders verify the curved hip-and-gable roof and the stone-supported open undercroft beside the solid ondol base. Blender probes on the reimported GLB verify ground contact, ridge and eave rise, the base split and the low west smoke recess documented by the Korean Local Culture portal (https://ncms.nculture.org/house/story/6595). The vent section, roof profiles, door lattice, stonework and deck details are approximate. Meters, +Y up, base center at Y=0 and +Z toward the courtyard. Daejeon describes the front as south-facing (https://www.daejeon.go.kr/drh/drhStoryDaejeonView.do?boardId=blog_0001&boardSeq=1624&menuSeq=4180&ntatcSeq=1031894&pageIndex=140). Confirm the hall center, exact azimuth and ground datum before placement. See audit/regional-landmarks/daejeon-dongchundang.md."
+}

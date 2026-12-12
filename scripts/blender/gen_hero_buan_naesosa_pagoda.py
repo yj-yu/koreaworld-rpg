@@ -16,6 +16,7 @@ GLB = ROOT / "public/models/heroes" / f"{ASSET}.glb"
 HEIGHT = 3.46
 LOWER_CAP = 1.43
 STEP = .027
+RIM_CENTER_LOSS = (0, .018, .028)
 # Soffit elevation, body width, eave width, roof top, seat width.
 ROOFS = (
     (1.93, .63, 1.03, 2.28, .51),
@@ -46,12 +47,14 @@ def course_width(body, eave, course):
     return body + .035 + (eave - body - .17) * course / 2
 
 
-def roof_edge(height, span, story, wear):
-    # Small irregular losses along the weathered edges. No structural corner kick.
+def roof_edge(height, span, story, wear, midface_loss=0):
+    # Worn fascias retain more stone near the corners.
     points = []
     for i, (x, y, z) in enumerate(square(height, span)):
         inset = wear * (.3 + .7 * sin(1.77 * i + story)**8)
-        points.append((x * (1 - inset), y * (1 - inset), z + .31 * inset))
+        along_face = min(abs(x), abs(y)) / (span / 2)
+        loss = midface_loss * (1 - along_face**2)**2
+        points.append((x * (1 - inset), y * (1 - inset), z + .31 * inset - loss))
     return points
 
 
@@ -82,11 +85,12 @@ def build(material):
             rings.extend((square(height, width), square(height + STEP, width)))
         # Recess into the underside forms an annular drip channel before the fascia.
         lip = soffit + 3 * STEP
+        midface_loss = RIM_CENTER_LOSS[story - 1]
         rings.extend((square(lip, eave - .080), square(lip + .012, eave - .077),
                       square(lip + .012, eave - .045), square(lip, eave - .041),
                       roof_edge(lip, eave - .016, story, .019),
-                      roof_edge(lip + .052, eave, story, .033),
-                      roof_edge(lip + .069, eave - .014, story, .022)))
+                      roof_edge(lip + .052, eave, story, .033, midface_loss),
+                      roof_edge(lip + .069, eave - .014, story, .022, midface_loss)))
         rings.extend(square(z, span) for z, span in (
             (top - .044, seat + .065), (top - .019, seat + .012), (top, seat),
         ))
@@ -131,7 +135,17 @@ def verify(scene):
         elevations = [cast((0, -(eave - offset) / 2, soffit - .055), (0, 0, 1)).z
                       for offset in (.086, .061, .037)]
         assert elevations[1] > max(elevations[0], elevations[2]) + .009
-    print("GLB reimport passed: centered bounds, nine corbel courses and three recessed drip profiles.")
+
+    # Check the widest fascia ring at every face center and corner on both worn roofs.
+    for story in (2, 3):
+        soffit, _, eave, _, _ = ROOFS[story - 1]
+        rim = roof_edge(soffit + 3 * STEP + .052, eave, story, .033,
+                        RIM_CENTER_LOSS[story - 1])
+        for index, (x, y, z) in enumerate(rim):
+            if abs(x) == abs(y) or x == 0 or y == 0:
+                target = Vector((x, y, z))
+                assert min((point - target).length_squared for point in points) < .001**2, (story, index)
+    print("GLB reimport passed: centered bounds, corbel courses, drip profiles and fascia wear.")
 
 
 def review():
@@ -165,7 +179,7 @@ def review():
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
-        scene.render.filepath = str(AUDIT / f"{ASSET}-{label}.jpg")
+        scene.render.filepath = str(AUDIT / f"{ASSET}-middle-rim-{label}.jpg")
         bpy.ops.render.render(write_still=True)
 
 

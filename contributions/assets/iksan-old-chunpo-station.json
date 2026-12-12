@@ -1,0 +1,13 @@
+{
+  "id": "iksan-old-chunpo-station",
+  "kind": "landmark",
+  "name": "Old Chunpo Station House, Iksan (익산 구 춘포역사)",
+  "files": ["models/heroes/iksan-old-chunpo-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.0048924, 35.9038111],
+  "notes": "Original Blender exterior of the registered station house at 17-1 Chunpo 1-gil. The Korea Heritage Service register gives one story and 84.6 square meters for the station building and supplies the provisional WGS84 longitude and latitude (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413502100000). The 13.20 x 6.10 m main wall plan and 3.40 x 1.20 m trackside projection are visual estimates calibrated to that area. The 4.90 m main ridge, 5.02 m finial height and 14.14 x 5.02 x 8.70 m overall bounds are modeled estimates. The 2019 KHS survey photos show the projecting cross gable, paired timber sash and braced trackside canopy (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748262698900097&ctptNo=4413502100000&ctptUid=13898859681562301349). The provincial gallery establishes the plaza roof and entrance hood (https://tour.jb.go.kr/travel/info/view.do?contentsSid=32&ctnt_id=9750). Three Blender views and ten ray checks verify the reimported GLB. The openings behind vegetation, fine slate pattern, joinery and thresholds are simplified. Meters, +Y up, Y=0 at the base and local +Z toward the plaza. The pin, building bearing and contact grade need independent confirmation for placement. Unplaced. See audit/regional-landmarks/iksan-old-chunpo-station.md."
+}

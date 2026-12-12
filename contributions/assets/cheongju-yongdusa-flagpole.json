@@ -1,0 +1,13 @@
+{
+  "id": "cheongju-yongdusa-flagpole",
+  "kind": "landmark",
+  "name": "Iron Flagpole at Yongdusa Temple Site, Cheongju (청주 용두사지 철당간)",
+  "files": ["models/heroes/cheongju-yongdusa-flagpole.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.48975464869, 36.6330873652615],
+  "notes": "Original Blender geometry for the extant flagpole assembly at 48-19 Nammun-ro 2-ga, Sangdang-gu. The Korea Heritage Service designation provides the provisional WGS84 lon/lat locator and the representative 2015 approach photograph (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113300410000). Cheongju City gives 12.7 m for the flagpole, 4.2 m for the granite supports and 0.43 m nominal cylinder diameter (https://cjyu.cheongju.go.kr/home/sub.do?code1=apply1&menukey=7104&mode=view&sn=663). KHS records twenty interlocking cylinders and the upper fastening bar (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1113300410000&ctptUid=13898859666092200036). The 2018 survey collection and 2020 published low oblique were used to compare the stone footing, dressed supports, circumferential seams and brace (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502713834535188&ctptNo=1113300410000&ctptUid=13898859666092200036 and https://www.koya-culture.com/news/article.html?no=126376). The 1.59 x 1.56 m overall footprint, exposed section pitch, slight taper, stone profiles and brace dimensions are estimates. The third-cylinder inscription relief is omitted. Two renders of the reimported GLB checked the silhouette and brace, and geometry probes verified the heights, all 19 joints and the crossbar. Meters, +Y up, origin beneath the shaft at Y=0, local +Z toward the public approach shown in the 2015 record. Unplaced pending independent shaft-center, true bearing and plaza recess grade validation. See audit/regional-landmarks/cheongju-yongdusa-flagpole.md."
+}

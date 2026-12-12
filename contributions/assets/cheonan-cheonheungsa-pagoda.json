@@ -1,0 +1,13 @@
+{
+  "id": "cheonan-cheonheungsa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda at Cheonheungsa Temple Site, Cheonan",
+  "files": ["models/heroes/cheonan-cheonheungsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.213157270195, 36.8701377801115],
+  "notes": "Original Blender mesh in meters with +Y up and the foundation centered at Y=0. Provisional WGS84 locator from the KHS registry for Cheonheung-ri 190-2 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123403540000). Used the 2017 measured elevation A-101 for the approximately 5.50 m height above the survey datum and the five roof seat levels, and used A-100 to inform an estimated 3.37 m square foundation envelope (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748266544900444&ctptNo=1123403540000&ctptUid=13898859669320200305). The catalogue and Academy report 5.27 m. NRICH lists 4.63 m. Their measurement endpoints are unclear. Individual spans, corbel heights and recess depths are estimates. Compared the silhouette with the 2003 NRICH survey photographs (https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=304). Blender rays on the reimported GLB verified five roofs with three shallow supports and upturned corners, and seven shallow ansang recesses per face as documented by the Academy (https://encykorea.aks.ac.kr/Article/E0056103). The foundation outline, crown, surface wear and surviving stone joints are simplified. A-004 constrains the modeled +Z front to roughly 60 degrees clockwise from plan north. Keep unplaced pending independently validated footing center, grade and true bearing. See audit/regional-landmarks/cheonan-cheonheungsa-pagoda.md."
+}

@@ -1,0 +1,15 @@
+{
+  "id": "gwangmyeong-gwangamdang",
+  "kind": "landmark",
+  "name": "Gwangamdang Hall, Gwangmyeong (광명 관감당)",
+  "files": [
+    "models/heroes/gwangmyeong-gwangamdang.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.878134, 37.433569],
+  "notes": "Original Blender exterior of the 1916 Gwangamdang Hall in the Chunghyeon Museum compound at 5-6 Ori-ro 347beon-gil, Gwangmyeong. KHS records five front bays and one and a half side bays on a high stone platform under a hip-and-gable roof (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=3413100900000&ctptUid=13903520028869000068). The published plan gives an 11.91 m front post span and maximum 4.41 m depth across the dimensioned post lines (https://memory.library.kr/files/original/1ccc746f6126afb1ce1d0f8dfc96b656.pdf#page=7). The 14.52 x 4.88 x 6.47 m GLB envelope, eave and ridge heights, front veranda, lattice and masonry panel dimensions are estimates informed by the Gyeonggi Foundation and city photographs (https://gjicp.ggcf.kr/mediaObjects/107 and https://www.gm.go.kr/tour/gmNine/nine06.jsp). Reimported GLB renders and Blender rays checked the five-bay silhouette, lifted roof corners, veranda gap and relief in the stone-and-mortar panel beneath the rightmost front window. The base is centered at Y=0, units are meters and +Z faces the courtyard. The WGS84 coordinate comes from the KHS compound map link (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=3413100900000) and is provisional. The surveyed plan indicates an approximately south-facing front. Exact base center, grade and true bearing require georeferencing, and the rear elevation, tile layout and joinery are simplified. Unplaced. See audit/regional-landmarks/gwangmyeong-gwangamdang.md."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "taebaek-bonjeoksa-pagoda",
+  "kind": "landmark",
+  "name": "Restored Three-story Stone Pagoda at Bonjeoksa Temple Site, Taebaek (태백 본적사지 삼층석탑)",
+  "files": ["models/heroes/taebaek-bonjeoksa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.976525199617, 37.1744364356024],
+  "notes": "Original Blender geometry of the 2012 reconstruction at Bonjeoksa Historic Park, Hwangji-dong 467-10. The provisional WGS84 longitude/latitude comes from the Taebaek tourism page pin (https://tour.taebaek.go.kr/tour/go/culture?cid=8046&mode=read). The KHS catalog pin [128.97743948534, 37.1749829281009] is about 101 m away (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=3413201260000). The 2.97 m height is the KHS reconstruction estimate from foundation through third roof, and KHS reports four roof supports and pedestal pilasters (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=3413201260000&ctptUid=13898859688436401933). The 1.86 m square base, component heights, joints and edge relief are model estimates based on the Taebaek gallery views. KHS describes a finial socket in the smallest roof stone, and the 2017-05-21 installed-roof close-up shows the exposed round recess (https://12977705.tistory.com/8725416). The nominal 0.11 m opening and 0.075 m modeled depth are visual estimates pending access to measured drawings 3-38 and 3-41 (https://dl.nanet.go.kr/detail/MONO12024000009701). Blender reimport verified the silhouette envelope, corbel steps, central pedestal relief and socket floor, walls and surrounding seat. Approach and elevated detail renders were compared with the dated photos. The KHS record and the 2017-05-21 base close-up document corner and center pilasters on the lower pedestal. The revised lower course models an estimated 15 mm recess on all four faces. Matched Blender renders and 24 face probes verify the relief and the overall silhouette check still passes. The survey indexes a first-roof drip groove comparison on p. 85, but the publicly viewed photographs do not establish the groove section or corner continuity. Meters, Y-up, Y=0 at base center. Local +Z faces the hill-backed gallery viewpoint. Exact base center, contact grade, absolute bearing and surveyed stone dimensions remain pending. Unplaced. See audit/regional-landmarks/taebaek-bonjeoksa-pagoda.md."
+}

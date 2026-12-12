@@ -1,0 +1,13 @@
+{
+  "id": "jeongeup-eunseonri-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Eunseon-ri, Jeongeup (정읍 은선리 삼층석탑)",
+  "files": ["models/heroes/jeongeup-eunseonri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.793662830857, 35.6436797484952],
+  "notes": "Original Blender exterior of the standing pagoda at Eunseon-ri 43, Yeongwon-myeon, Jeongeup. Jeongeup and the Academy of Korean Studies publish a 6 m height (https://www.jeongeup.go.kr/culture/board/view.jeongeup?boardId=BBS_0000004&dataSid=160&menuCd=DOM_000000601004001000 and https://encykorea.aks.ac.kr/Article/E0050742). Estimated model bounds are 2.62 x 6.00 x 2.62 m (X, Y, Z), with 2.04, 1.63 and 1.23 m eave spans. The 2022 Korea Heritage Service survey photographs show the tall first body, shallow eaves, paired south stone leaves and surviving crown (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13983502699424527558&ctptNo=1123501670000&ctptUid=13898859668179200208). The KHS map pin is the provisional WGS84 origin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123501670000). Meters, +Y up, centered at Y=0, with +Z toward the south face. Blender reimport renders and ray checks verified three diminishing straight eaves, the paired south leaves, center seam and shallow modeled dimples. The focused asset check passed at 216404 bytes, 2352 triangles, one draw call and zero textures. Stone joints, door projection, dimple depth, crown profile and color are estimates. The exact center, grade and geographic bearing require validation before placement. Unplaced. See audit/regional-landmarks/jeongeup-eunseonri-pagoda.md."
+}

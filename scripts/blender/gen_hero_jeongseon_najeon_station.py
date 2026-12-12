@@ -13,6 +13,8 @@ BASE = (0.24, 0.28, 0.29)
 FASCIA = (0.33, 0.055, 0.061)
 ROOF = (0.34, 0.075, 0.087)
 FINIAL = (0.078, 0.082, 0.065)
+SOFFIT = (0.78, 0.76, 0.68)
+SOFFIT_JOINT = (0.37, 0.35, 0.30)
 
 
 def build():
@@ -24,9 +26,10 @@ def build():
         faces.append(tuple(range(first, len(vertices))))
         colors.append(color)
 
-    def prism(front, back, color):
+    def prism(front, back, color, close_back=True):
         face(front, color)
-        face(back[::-1], color)
+        if close_back:
+            face(back[::-1], color)
         for index in range(len(front)):
             following = (index + 1) % len(front)
             face((front[following], front[index], back[index], back[following]), color)
@@ -114,32 +117,48 @@ def build():
                     points.reverse()
                 face(points, color)
 
-    def sheet(start, end, across0, across1, z0, z1, long_axis, fall=(0, 0)):
-        # Standing ribs run down each pitch. The closed fascia also supplies
-        # the visible underside at the gable overhang and the entrance hood.
+    def sheet(start, end, across0, across1, z0, z1, long_axis, fall=(0, 0),
+              lining_end=None, rib_pitch=0.16):
+        # Standing ribs run down each pitch above the fascia backing.
         def point(u, across, z):
             fraction = (u - start) / (end - start)
             z -= fall[0] * (1 - fraction) + fall[1] * fraction
             return (u, across, z) if long_axis else (across, u, z)
 
-        def top(u0, u1, lift0, lift1):
-            points = [point(u0, across0, z0 + lift0), point(u1, across0, z0 + lift1),
-                      point(u1, across1, z1 + lift1), point(u0, across1, z1 + lift0)]
+        def strip(u0, u1, lift0, lift1, a0=across0, a1=across1,
+                  h0=z0, h1=z1):
+            points = [point(u0, a0, h0 + lift0), point(u1, a0, h0 + lift1),
+                      point(u1, a1, h1 + lift1), point(u0, a1, h1 + lift0)]
             return points if long_axis else points[::-1]
 
-        outline = top(start, end, -0.008, -0.008)
-        prism(outline, [(x, y, z - 0.14) for x, y, z in outline], FASCIA)
-        count = round((end - start) / 0.16)
+        outline = strip(start, end, -0.008, -0.008)
+        prism(outline, [(x, y, z - 0.14) for x, y, z in outline],
+              FASCIA, close_back=lining_end is None)
+        if lining_end is not None:
+            # The photographed joints run across the overhang, from wall to verge.
+            face(strip(lining_end, end, -0.148, -0.148)[::-1], FASCIA)
+            for board in range(14):
+                first = board / 14
+                last = (board + 1) / 14
+                joint = last - 0.0016 if board < 13 else last
+                for a, b, color in ((first, joint, SOFFIT), (joint, last, SOFFIT_JOINT)):
+                    if a == b:
+                        continue
+                    face(strip(start, lining_end, -0.148, -0.148,
+                               across0 + (across1 - across0) * a,
+                               across0 + (across1 - across0) * b,
+                               z0 + (z1 - z0) * a, z0 + (z1 - z0) * b)[::-1], color)
+        count = round((end - start) / rib_pitch)
         for index in range(count):
             a = start + (end - start) * index / count
             b = start + (end - start) * (index + 1) / count
-            face(top(a, a + 0.018, 0, 0.028), ROOF)
-            face(top(a + 0.018, a + 0.036, 0.028, 0), ROOF)
-            face(top(a + 0.036, b, 0, 0), ROOF)
+            face(strip(a, a + 0.018, 0, 0.028), ROOF)
+            face(strip(a + 0.018, a + 0.036, 0.028, 0), ROOF)
+            face(strip(a + 0.036, b, 0, 0), ROOF)
 
-    def pitched_roof(start, end, half, eave, ridge, long_axis):
-        sheet(start, end, -half, 0, eave, ridge, long_axis)
-        sheet(start, end, 0, half, ridge, eave, long_axis)
+    def pitched_roof(start, end, half, eave, ridge, long_axis, rib_pitch=0.16):
+        sheet(start, end, -half, 0, eave, ridge, long_axis, rib_pitch=rib_pitch)
+        sheet(start, end, 0, half, ridge, eave, long_axis, rib_pitch=rib_pitch)
 
     # Centered base and shallow projections at the two gabled entrances.
     box(-7.98, 7.98, -3.03, 3.03, 0, 0.24, BASE)
@@ -169,8 +188,10 @@ def build():
     gable(0, 2.28, 2.63, 3.40, 4.95, 3.63, (0, 1))
     gable(0, 3.05, 3.46, 3.39, 4.90, -8, (-1, 0))
     gable(0, 3.05, 3.46, 3.39, 4.90, 8, (1, 0))
-    pitched_roof(-8.38, 8.38, 3.46, 3.43, 4.94, True)
-    pitched_roof(-3.99, -0.78, 2.94, 3.44, 5.24, False)
+    # Slightly wider rib spacing offsets the added gable lining geometry.
+    pitched_roof(-8.38, 8.38, 3.46, 3.43, 4.94, True, rib_pitch=0.177)
+    sheet(-3.99, -0.78, -2.94, 0, 3.44, 5.24, False, lining_end=-3.63)
+    sheet(-3.99, -0.78, 0, 2.94, 5.24, 3.44, False, lining_end=-3.63)
     sheet(-0.78, 0.24, -2.94, 0, 3.44, 5.24, False, (0, 0.51))
     sheet(-0.78, 0.24, 0, 2.94, 5.24, 3.44, False, (0, 0.51))
     pitched_roof(0.83, 3.99, 2.63, 3.44, 4.99, False)

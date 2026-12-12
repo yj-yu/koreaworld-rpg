@@ -1,0 +1,30 @@
+# Old Hwabon Station House, Gunwi
+
+## Selection
+
+The worktree was clean at `724dc972` after the Iksan Old Chunpo Station round. In tier-two order, Jecheon Cheongpung Hanbyeongnu and Namwon Gwanghallu both already had committed GLBs, manifests and Blender generators. The queued Buan Naesosa revision remains deferred. The Academy confirms a drip groove, but the available low and reverse views do not resolve its continuity through the corners, and no Naesosa-specific corner section was located. [Buan handoff](iksan-old-chunpo-station.md#next-regional-revision) [Academy description](https://encykorea.aks.ac.kr/Article/E0012490) [January 2024 photographs](https://dapsa.kr/blog/?p=127000)
+
+Gunwi already has the Jibosa pagoda. Hwabon adds a different landmark type from the rural station wishlist. Local GLBs, manifests, generators, regional notes and placement metadata and the live main and art branch trees showed no Hwabon or Hwangbon asset. The wishlist had no assignees or comments, searches for Hwabon and 화본역 found no open assignment, and PR #73 covers Busan Beomeosa. Cheomseongdae has its own worktree. The model covers the restored station house exterior and attached roofs. The detached water tower, outbuildings, tracks, landscaping, signs and interior are outside the modeled footprint. [Wishlist #63](https://github.com/yj-yu/koreaworld-rpg/issues/63) [PR #73](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site, bearing and dimensions
+
+The Korea Tourism Organization identifies the station at 711 Sanseonggaeum-ro, Sanseong-myeon, Gunwi, and describes its visitor use after the December 2024 closure. January 2026 photos show the retained house from the east-side forecourt and from across the former tracks on the west. The mapped building outline sits east of the old line. Its long axis is about 010 degrees true and its short axis gives a forecourt normal near 100 degrees true. The nearby railway segment runs about 011 degrees true and supports the axis check. The manifest uses the provisional OSM outline center **[128.694849, 36.126912]**, longitude first. The geometric origin is at ground level under the center of the main block. Local +Z faces the forecourt. Site identity and approximate orientation are established for modeling. Placement still needs an independent aerial or survey check of the wall-base center, absolute bearing and grade at the two approaches. [Korea Tourism Organization](https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8f1ff602-1fa7-4d06-ad5c-2a620f474ae7) [OSM building way v8](https://www.openstreetmap.org/way/472846796/history/8) [OSM railway way v9](https://www.openstreetmap.org/way/957115396/history/9) [January 2026 forecourt and platform photographs](https://qq9447.tistory.com/2492)
+
+| Evidence | Dimensions |
+| --- | --- |
+| Public map outline | Approximately 19.3 x 9.8 m along the two building axes. The outline may include eaves or attached shelter edges. No measured building survey was located. |
+| Blender estimates | Main wall rectangle 18.30 x 7.50 m. Main eave 3.82 m, main ridge 5.62 m and tall transverse ridge 7.03 m above the model base. The smaller platform bay projects 0.90 m beyond the back wall and the hood projects 1.20 m from the forecourt wall. |
+| Export bounds | 19.30 x 7.03 x 10.65 m in glTF X, Y and Z, in meters with +Y up and base Y=0. Attached steps and shelters contribute to the depth. |
+
+## Comparison and Blender checks
+
+- The [forecourt render](gunwi-old-hwabon-station-forecourt.jpg) checks the long dark roof with its taller offset transverse gable, the blue base course, the three narrow adjacent windows and the steps below the doorway. The lower entrance hood has a wood fascia and two triangular wall brackets. The [entrance detail](gunwi-old-hwabon-station-entrance-detail.jpg) exposes both brackets. The 2019 forecourt image and the January 2026 oblique show that arrangement. The bracket profiles, glazing bars and roof edges are simplified. [March 2019 photograph](https://commons.wikimedia.org/wiki/File:Hwabon_Station,_Gunwi_on_March_17th,_2019.jpg) [January 2026 forecourt close view](https://qq9447.tistory.com/2492)
+- The [platform render](gunwi-old-hwabon-station-platform.jpg) checks the tall gable beside the chimney, the smaller projecting gable and the lower shelter held by slender posts. The January 2026 crossing approach and platform views establish those forms. Trees obscure parts of the end walls and the last doorway. End-wall fittings, canopy joins, roof tile courses and pier dimensions remain approximate. Plaques use plain backings. [January 2026 platform and crossing views](https://qq9447.tistory.com/2492)
+
+Three Cycles views use the same exported GLB reimported into Blender. Nine rays verify two main ridge samples, both ends of the taller cross ridge, the small gable ridge, the two hood brackets, one platform post and the clear bay beside it. The focused check passed with **253,192 bytes, 3,232 triangles, one draw call, zero embedded images and zero warnings**. The model uses original vertex-colored geometry. Source photographs served as visual references.
+
+Rebuild and inspect with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_gunwi_old_hwabon_station.py -- --review`.
+
+## Next regional revision
+
+Queue the **Old Dangsa Island Lighthouse in Wando**. The Korea Heritage Service's left-side photograph shows the ladder extending to the lower dome and turning inward toward it. The current generator ends the straight stiles at 6.51 m, close to the eave at 6.42 m, and has no inward returns. Compare a matched low side view with the KHS image to establish the upper termination and preserve any uncertainty about concealed fixings. Verify the revised ladder and the full tapered tower and gallery silhouette in Blender. Keep the baseline 433,452-byte, 10,892-triangle, two-draw-call envelope, zero textures and unplaced status. [Wando baseline](wando-dangsa-old-lighthouse.md) [KHS left-side photograph](https://digital.khs.go.kr/heri/imageViewObjectStorageFile.do?elementsUid=&ctptNo=4413607310000&type=O&sn=4&isDetail=true)

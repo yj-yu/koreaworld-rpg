@@ -1,0 +1,18 @@
+{
+  "id": "chilgok-giseongri-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Giseong-ri, Chilgok (칠곡 기성리 삼층석탑)",
+  "files": [
+    "models/heroes/chilgok-giseongri-pagoda.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.594494,
+    36.001399
+  ],
+  "notes": "Original Blender reconstruction of the restored standing pagoda at Giseong-ri 1028, Dongmyeong-myeon, Chilgok. The provisional WGS84 lon/lat locator comes from the KHS API mirror (https://www.treasuremap.co.kr/treasures/TR-5100-001/n-5100-1). The Korea Heritage Service catalogue lists height 5560 and depth 3350, interpreted as 5.56 m and 3.35 m (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123705100000&ctptUid=13898859670401200392). The Academy gives 5.1 m with unspecified measurement endpoints (https://encykorea.aks.ac.kr/Article/E0058446). The asset uses the KHS scale, with transverse span, component heights, panel depth and roof profiles estimated. Public obliques support the broad base, tall first body, five soffit courses per roof, raised eave corners and surviving square finial seat. Four shallow ansang panels follow the published count and visible scalloped outline. Blender renders check the full silhouette and pedestal detail. Reimport confirmed centered bounds, all four recesses and 60 soffit spans. The visible stone joints and weathering are simplified. Meters, +Y up, base centered at Y=0, +Z toward the modeled viewing face. Unplaced pending independent confirmation of the footing center, heading and grade. See audit/regional-landmarks/chilgok-giseongri-pagoda.md."
+}

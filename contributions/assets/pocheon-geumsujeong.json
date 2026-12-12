@@ -1,0 +1,13 @@
+{
+  "id": "pocheon-geumsujeong",
+  "kind": "landmark",
+  "name": "Geumsujeong Pavilion, Pocheon (포천 금수정)",
+  "files": ["models/heroes/pocheon-geumsujeong.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.187659, 38.016251],
+  "notes": "Original Blender geometry of the 1989 pavilion above Yeongpyeongcheon in Oga-ri. HeritageWiki supplies the provisional WGS84 locator [127.187659, 38.016251] (https://dh.aks.ac.kr/~heritage/wiki/index.php?title=금수정&oldid=37902). Gyeonggi Architectural Heritage, p. 274, records two bays on each face, eight 0.40 x 0.39 x 0.80 m stone footings, a 6.35 x 6.65 m site platform and a double-eaved hip-and-gable roof with single projecting bracket arms (https://memory.library.kr/files/original/c9cd2275826cf072d5834e6f38a899c6.pdf). The plateau is site context. The modeled 7.41 x 6.00 x 7.11 m Y-up envelope, 1.12 m deck height and timber and roof profiles are estimates. The November 2017 approach, institutional oblique and 2025 revisit support the raised deck and short curved ridge (https://senior.chosun.com/site/data/html_dir/2017/11/17/2017111701148.html and https://whdms26.tistory.com/17191583). Blender reimport verified the centered feet at Y=0, eight footings, six through-cut oval openings in the approach railing and short raised ridge. Approach faces local +Z. Focused validation passed at 1277764 bytes, 19572 triangles, one draw call, and zero textures. The asset is unplaced pending verification of the exact footing center, grade and true bearing. See audit/regional-landmarks/pocheon-geumsujeong.md."
+}

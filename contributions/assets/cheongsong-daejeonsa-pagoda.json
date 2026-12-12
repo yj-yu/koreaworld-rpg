@@ -1,0 +1,13 @@
+{
+  "id": "cheongsong-daejeonsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Daejeonsa, Cheongsong (청송 대전사 삼층석탑)",
+  "files": ["models/heroes/cheongsong-daejeonsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.14593, 36.39671],
+  "notes": "Original Blender geometry of the single pagoda reconstructed in 2004 in front of Bogwangjeon Hall at Daejeonsa, 226 Gongwon-gil, Cheongsong (https://www.kbmaeil.com/article/200411231270485). The 2024 national park resource inventory identifies a two-tier pedestal with two lower pilasters and one upper pilaster per face in the historic configuration, a relatively tall first body and four soffit courses (https://gmt.purpleo.kr/article/2048). The 2021 frontal, oblique and panel photographs show the assembled pedestal and paired relief panels (https://king6113.tistory.com/6716). The 3.60 m height, 2.50 m square base, eave spans of 1.54, 1.29 and 1.06 m and all relief depths are visual estimates. The eight reliefs represent broad figure shapes with approximate wear. The origin is a provisional WGS84 courtyard estimate based on the mapped hall and the frontal view (https://www.openstreetmap.org/way/376622631). The courtyard face is local +Z. The hall suggests a southwest-facing approach, but the exact pagoda center, grade and face bearing need independent confirmation. The GLB is unplaced and uses meters, +Y up and a centered base at Y=0. Blender reimport and two focused renders verified the three-roof silhouette, four stepped soffit widths per roof on every face and positive relief on eight panels. Focused asset validation passed at 739332 bytes, 17816 triangles, one draw call and zero textures. See audit/regional-landmarks/cheongsong-daejeonsa-pagoda.md."
+}

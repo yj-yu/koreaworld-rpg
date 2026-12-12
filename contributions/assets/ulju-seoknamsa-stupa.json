@@ -1,0 +1,13 @@
+{
+  "id": "ulju-seoknamsa-stupa",
+  "kind": "landmark",
+  "name": "Stupa of Seoknamsa Temple, Ulju (울주 석남사 승탑)",
+  "files": ["models/heroes/ulju-seoknamsa-stupa.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.032633318151, 35.6216999807517],
+  "notes": "Original Blender geometry for Treasure 369 on the hillside behind Seoknamsa in Sangbuk-myeon, Ulju. Provisional WGS84 lon/lat from the Korea Heritage Service locator and oblique gallery (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1122603690000). The Academy of Korean Studies publishes the 3.53 m height and describes the octagonal drum, opposing false doors, front-only lock, two stepped roof supports and square carved rafters (https://encykorea.aks.ac.kr/Article/E0028373). The Korea Heritage Agency corroborates the height and hillside setting (https://uci.k-heritage.tv/resolver/I801:1605002-015-V00002). Model envelope 1.35 x 3.53 x 1.35 m. Width, individual stone profiles, rafter spacing and relief depths are visual estimates. Lotus and cloud relief are simplified; figural and small floral carvings are omitted. The oblique Blender render checks the octagonal silhouette and stacked crown. A low detail render and exported mesh probes check the door surrounds, front-only lock and rafter gaps on all eight sides. Meters, +Y up, centered at the ground stone, Y=0, locked face toward local +Z. Unplaced pending independent confirmation of base center, true bearing and contact grade. See audit/regional-landmarks/ulju-seoknamsa-stupa.md."
+}

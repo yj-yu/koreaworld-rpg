@@ -1,0 +1,13 @@
+{
+  "id": "sejong-biamsa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Biamsa Temple, Jeonui",
+  "files": ["models/heroes/sejong-biamsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.192036, 36.611355],
+  "notes": "Original Blender geometry in meters with +Y up and the modeled footing centered at Y=0. The Academy of Korean Studies publishes an overall height of 4.05 m (https://encykorea.aks.ac.kr/Article/E0025194). The heritage interpretation documents the tall first body, raised roof corners, four soffit steps and carved pedestal pillars (https://dh.aks.ac.kr/~heritage/wiki/index.php/전의_비암사_삼층석탑). The 2.12 m footing, 1.99/1.58/1.32 m eave spans, individual course heights, relief depths, wear and finial profile are estimates. The Korea Heritage Service record (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2114500030000) and March 2022 courtyard photographs (https://99sangk.tistory.com/5388?category=670197) guided the silhouette and soffit comparison. Blender renders and ray checks on the reimported GLB verified the taper, four supports per roof, raised corners and pedestal relief. The WGS84 origin is a provisional VisitKorea temple locator (https://english.visitkorea.or.kr/svc/contents/contentsView.do?vcontsId=80536). Keep unplaced pending the surveyed footing center, grade and geographic bearing. The model covers the pagoda and its immediate stone footing. See audit/regional-landmarks/sejong-biamsa-pagoda.md."
+}

@@ -1,0 +1,13 @@
+{
+  "id": "hwaseong-yongjusa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda at Yongjusa Temple, Hwaseong (화성 용주사 오층석탑)",
+  "files": ["models/heroes/hwaseong-yongjusa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.0050501, 37.2122405],
+  "notes": "Original Blender geometry of the relocated granite pagoda at the filial piety museum approach, 136 Yongju-ro, Hwaseong. Korea Heritage Service publishes a height of 4.50 m and describes three carved recesses on each lower pedestal face and five roof stones (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=2113102120000&ctptUid=13898859693032402326). The KHS map control supplies the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113102120000). The KHS overview and the Academy's low oblique support the taper, crown and lobed panel pattern (https://www.heritage.go.kr/unisearch/images/tangible_cult_prop/1637784.jpg and https://encykorea.aks.ac.kr/Article/E0073090). The 1.66 m square base, tier heights, spans and relief depth are estimates. The model follows the KHS and Academy description of three fourth-roof soffit courses; the temple page reports two. Fine carving, repair joints, corner bell holes and erosion remain simplified or omitted. Blender reimport verified five eave spans, the soffit treatments and all twelve recessed panels. The focused check passed at 743396 bytes, 14956 triangles, one draw call and zero textures or warnings. Meters, +Y up, base center at Y=0, local +Z facing one of the carved door faces. Unplaced pending confirmation of the footprint center, grade, true bearing and tablet-face orientation. See audit/regional-landmarks/hwaseong-yongjusa-pagoda.md."
+}

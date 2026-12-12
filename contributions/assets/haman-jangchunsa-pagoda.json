@@ -1,0 +1,13 @@
+{
+  "id": "haman-jangchunsa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda of Jangchunsa Temple, Haman (함안 장춘사 오층석탑)",
+  "files": ["models/heroes/haman-jangchunsa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.558476180598, 35.3272195787056],
+  "notes": "Original Blender geometry of the four surviving stories in front of Daeungjeon at Jangchunsa, Chilbuk-myeon, Haman. The Korea Heritage Service lists the relocated courtyard site and supplies the provisional WGS84 pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113800680000). The model uses the Academy of Korean Studies' published 3 m height (https://encykorea.aks.ac.kr/Article/E0048842). VisitKorea reports 3.90 m (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=6c444015-ca79-4745-9463-23cfbcf3fb1e), and the discrepancy needs a survey. The 1.78 m cap width and depth, tier proportions, edge profiles and masonry joints are visual estimates. The registry overview and November 2022 oblique details (https://12977705.tistory.com/8728013) guided four diminishing eaves, tapered bodies and the stepped underside. Blender reimport verified the four eave spans and corner lift, centered ground bounds, and three, three, two and two soffit ledges bottom to top with rays from two directions. The focused validator passed at 175140 bytes, 2884 triangles, one draw call and zero textures. Meters, +Y up, Y=0 centered base, with local +Z toward the courtyard approach. Exact base center, exposure, overall height and geographic bearing need independent verification before placement. Unplaced. See audit/regional-landmarks/haman-jangchunsa-pagoda.md."
+}

@@ -1,0 +1,18 @@
+{
+  "id": "cheongdo-bonggiri-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Bonggi-ri, Cheongdo (청도 봉기리 삼층석탑)",
+  "files": [
+    "models/heroes/cheongdo-bonggiri-pagoda.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.614793162587,
+    35.6431710765805
+  ],
+  "notes": "Original Blender reconstruction of the standing pagoda opposite Punggak Elementary School. The current Korea Heritage Service designation lists Bonggi-ri 719-5 and supplies the provisional WGS84 longitude and latitude (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123701130000). The 2010 NRICH survey, pp. 146 and 149-163, documents the location and measures 5.522 m overall, 1.980 m to the first body and 3.581-3.593 m across the lower footing (https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=350&menuIdx=1046). The model uses a representative square 3.590 m span, 5.522 m height and representative published body and roof measurements. Roof curvature, ground exposure, joint placement and stone color are approximate. The 2010 NRICH survey, printed pp. 150 and 167, documents two intermediate pilasters on the upper east face and locates the northern one on the wrapping corner stone. The Academy of Korean Studies account describes only one intermediate east pilaster (https://encykorea.aks.ac.kr/Article/E0056338). The revision follows the measured plan for visible geometry, with estimated joint exits at -0.470 and +0.215 m along the east face from its midpoint, north positive, and a 9 mm modeled groove depth. Blender reimport verified both east joints, the two pilasters on each upper face, the overall bounds, three eave spans and five soffit steps per roof. The southwest silhouette and east pedestal renders are in audit/regional-landmarks/cheongdo-bonggiri-pagoda.md. Bell holes, small chips and details of the internal block joints remain unresolved. Focused validation passed at 240,288 bytes, 4,428 triangles, one draw call and zero textures. Meters, +Y up, footing center at Y=0 and local +Z toward the nominal south face. Unplaced pending a verified footing center, true bearing and grade."
+}

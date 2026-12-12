@@ -1,0 +1,18 @@
+{
+  "id": "suwon-hwahongmun",
+  "kind": "landmark",
+  "name": "Hwahongmun Watergate, Suwon (수원 화홍문)",
+  "files": [
+    "models/heroes/suwon-hwahongmun.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.0176065,
+    37.287559
+  ],
+  "notes": "Original Blender model of the Northern Watergate across Suwoncheon, with seven open stone barrels and an offset three-by-two-bay hip-and-gable pavilion. The Suwon Cultural Foundation identifies the current crossing and its 2016 window restoration (https://www.swcf.or.kr/?idx=39&listGubun=list&p=59&viewMode=view). The Academy of Korean Studies (https://encykorea.aks.ac.kr/Article/E0064941) and Suwon Research Institute's 2015 report (SRI-2015-19) support the seven arches and historical aperture dimensions. Using 0.3085 m per building cheok, the six outer apertures are about 2.47 m wide by 2.41 m tall and the central aperture about 2.78 m wide by 2.56 m tall. These are historical conversions. The 26.70 x 10.31 x 7.70 m GLB envelope (X/Y/Z), spacing, springlines, deck level, roof and timber dimensions are model estimates. The downstream and oblique Blender renders were compared with September 2024 and September 2022 photographs. Reimport ray checks confirmed passage through all seven barrels, their widths and crowns, centered Y=0 base and roof rise. Focused validation passed at 1,339,540 bytes, 23,888 triangles, one draw call and zero textures. The WGS84 origin [127.0176065, 37.287559] is a provisional estimate from the midpoint of adjacent mapped wall ends. +Z faces downstream in the Y-up model. Precise bearing, center, foundation datum, bank joins and the north enclosure details remain uncertain. The asset is unplaced. See audit/regional-landmarks/suwon-hwahongmun.md."
+}

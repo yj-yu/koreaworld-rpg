@@ -1,0 +1,13 @@
+{
+  "id": "yanggu-godaeri-dolmen",
+  "kind": "landmark",
+  "name": "Godae-ri Dolmen at Yanggu Prehistory Museum (양구 고대리 지석묘)",
+  "files": ["models/heroes/yanggu-godaeri-dolmen.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.990422, 38.123582],
+  "notes": "Unplaced original Blender reconstruction of the table dolmen relocated to Yanggu Prehistory Museum's outdoor Dolmen Park. WGS84 [127.990422, 38.123582] is the provisional museum address locator, not the boulder's surveyed center (https://findby.co.kr/details/24520-518003232022-st-652b3b7d8c641f9e389c3d90). Korea Heritage Service records a 3.7 x 3.5 m capstone and two surviving 1.63 m support stones (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=2333200090000&ctptUid=13923032583362000117). HeritageWiki gives a conflicting 3.7 m width. Dated museum photographs show two exposed slabs under a broad stratified cap (https://99sangk.tistory.com/4614). Model bounds are 3.70 x 1.60 x 3.50 m (glTF X/Y/Z). Height above current display grade, exposed support geometry, capstone thickness and surface profiles are estimated from the photos. Local +Y is up, Y=0 is display grade and +Z faces the sign-side approach. Two Blender renders and reimport ray checks verified the silhouette, overhang and two slabs flanking an open chamber. The precise base center, grade, bearing and below-grade construction remain unverified. See audit/regional-landmarks/yanggu-godaeri-dolmen.md."
+}

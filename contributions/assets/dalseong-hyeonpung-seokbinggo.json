@@ -1,0 +1,13 @@
+{
+  "id": "dalseong-hyeonpung-seokbinggo",
+  "kind": "landmark",
+  "name": "Stone Ice Storage in Hyeonpung, Dalseong (달성 현풍 석빙고)",
+  "files": ["models/heroes/dalseong-hyeonpung-seokbinggo.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.451890, 35.697744],
+  "notes": "Original Blender exterior of Treasure 673, Hyeonpung Stone Ice Storage. Provisional WGS84 origin is the KHS locator at 86 Hyeonpungdong-ro (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1122206730000). The Academy reports interior dimensions of 9 x 5 x 6 m and two roof vents (https://encykorea.aks.ac.kr/Article/E0063454). The separate exterior proxy measures 12.10 x 6.03 x 21.39 m in glTF axes, estimated from February 2016 KHS elevations, roof plan and KHS approach photos (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748265883900384&ctptNo=1122206730000&ctptUid=13898859670981200439). Meters, +Y up, Y=0 at the low toe datum with a 0.04 m skirt below, and +Z toward the documented north entrance. Exact mound center, true entrance azimuth and grade tie-in require independent validation before placement. The vault interior is outside this exterior asset. Blender reimport verified the asymmetric mound profile, two capped vents with open slots and the recessed grille. The focused asset check passed with 857464 bytes, 15876 triangles, one draw call and zero textures. See audit/regional-landmarks/dalseong-hyeonpung-seokbinggo.md."
+}

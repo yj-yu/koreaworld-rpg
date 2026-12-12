@@ -1,0 +1,13 @@
+{
+  "id": "changwon-jinhae-station",
+  "kind": "landmark",
+  "name": "Jinhae Station, Changwon (진해역)",
+  "files": ["models/heroes/changwon-jinhae-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.660152, 35.153477],
+  "notes": "Original Blender exterior in meters, with +Y up and Y=0 at the main block base center. The Korea Heritage Service lists a single-story station of 248.4 m² and gives the provisional WGS84 site marker [128.660152, 35.153477] (https://heritage.go.kr/heri/cul/culGuidePostDetail.do?ccbaCpno=4413801920000&pageNo=1_5_0_0 and https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413801920000). The modeled main walls are 28.10 x 8.50 m, with an estimated 1.03 m central bay projection. The full envelope including the shelter is estimated at 36.71 x 9.32 x 11.58 m in X/Y/Z. Local +Z faces the forecourt. OpenStreetMap way 1537908866 suggests a forecourt normal around 186 degrees true, pending independent bearing and grade validation. The 29 September 2026 Newsis forecourt view guides the restored roof, chimneys, timber window frames and paired canopy braces (https://www.newsis.com/view/NISX20260929_0003807484). The 2018 provincial survey records two dormers on each roof slope and shows the shelter frame (https://www.kogl.or.kr/recommend/recommendDivView.do?division=img&recommendIdx=64509). Rear openings, finishes and shelter proportions are approximate. Blender renders and reimport geometry checks verified the two ridge levels, dormers, entry recess and braces. Exterior only, unplaced. See audit/regional-landmarks/changwon-jinhae-station.md."
+}

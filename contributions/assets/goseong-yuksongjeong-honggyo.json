@@ -1,0 +1,13 @@
+{
+  "id": "goseong-yuksongjeong-honggyo",
+  "kind": "landmark",
+  "name": "Arched Bridge of Yuksongjeong Pavilion, Goseong (고성 육송정 홍교)",
+  "files": ["models/heroes/goseong-yuksongjeong-honggyo.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.398357, 38.386739],
+  "notes": "Original Blender geometry for the historic stone span at the Haesang-ri and Taphyeon-ri boundary. KHS records the 10.6 m length, the 1.7 m east bedrock with a 0.3 m course and the west three-course foundation with 0.7 and 0.6 m upper courses (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123213370000&ctptUid=13898859672222200543). The Academy of Korean Studies gives the 3 m bridge width, 4.8 m height, 7.2 m arch diameter and 2.9 m barrel width (https://dh.aks.ac.kr/~heritage/wiki/index.php/고성_육송정_홍교). The 0.35 m deck rise, 6.77 m springline chord, 19 wedge rows, exact stone profiles and buried footing are estimates informed by the KHS gallery and 2007 photos (https://commons.wikimedia.org/wiki/Category:Yuksongjeong_Honggyo). Creek-side and approach renders and reimported Blender rays checked the shallow crown, unobstructed barrel, recessed underside seam and the different eastern and western supports. Focused validation passed at 458,220 bytes, 6,840 triangles, one draw call and zero embedded images. Meters, +Y up, centered on the span in plan with Y=0 at the footing datum. WGS84 origin uses the provisional KHS pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123213370000). Local +X points toward the east support. The neighboring OSM road crossing suggests an approximately east-west axis (https://www.openstreetmap.org/way/485533987). The historic span center, true deck bearing, creek datum and landing grades still require independent confirmation. Asset is unplaced. See audit/regional-landmarks/goseong-yuksongjeong-honggyo.md."
+}

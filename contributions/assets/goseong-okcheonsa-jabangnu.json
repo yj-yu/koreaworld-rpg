@@ -1,0 +1,18 @@
+{
+  "id": "goseong-okcheonsa-jabangnu",
+  "kind": "landmark",
+  "name": "Jabangnu Pavilion at Okcheonsa, Goseong (고성 옥천사 자방루)",
+  "files": [
+    "models/heroes/goseong-okcheonsa-jabangnu.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    128.2621559,
+    35.080277
+  ],
+  "notes": "Original Blender geometry of the present single-story pavilion at Okcheonsa, Gaecheon-myeon, Goseong, South Gyeongsang. The Korea Heritage Service designation supports seven front bays, three side bays, tall interior posts and a floor that stops short of the courtyard-side bay (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123822050000&ctptUid=13983497372746010481). The KHS front image and Academy oblique show the hip-and-gable silhouette, broad sagging ridge and paired shutters (https://www.heritage.go.kr/unisearch/images/treasure/2022122809535200.jpg and https://encykorea.aks.ac.kr/Article/E0038792). A photo account with an August 2024 interior view reports roughly 1.58 m for the retaining wall and 0.60 m for the plinth, adopted here as secondary scale anchors (https://asone0505.tistory.com/15457892?category=1088950). The 23.70 x 9.14 x 10.14 m envelope in glTF X/Y/Z, bay widths, roof curves, vent sizes and remaining component dimensions are estimates. Blender reimport verified the settled base, ridge and eave lift, fourteen open sill vents and seven open railed courtyard bays. Three focused renders were compared with the reference views. Focused validation passed at 1,027,188 bytes, 31,020 triangles, one draw call and zero textures. The provisional pin [128.2621559, 35.080277] comes from the HeritageWiki Jabangnu map. The GLB is in meters and +Y up with its centered base at Y=0 and +Z toward the outer forecourt. Fine timber carving and painted ornament are omitted. The asset remains unplaced pending independent verification of the footing center, bearing, ground grade and side approach clearance. See audit/regional-landmarks/goseong-okcheonsa-jabangnu.md."
+}

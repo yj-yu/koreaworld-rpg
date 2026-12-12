@@ -1,0 +1,15 @@
+{
+  "id": "namhae-boriam-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda in Front of Boriam Hermitage, Namhae (남해 보리암 삼층석탑)",
+  "files": [
+    "models/heroes/namhae-boriam-pagoda.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.98297332387, 34.751594732493],
+  "notes": "Unplaced original Blender exterior of the standing pagoda beside the statue terrace at Boriam Hermitage on Geumsan, Namhae. WGS84 [127.98297332387, 34.751594732493] is the provisional KHS map locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113800740000). The revised 2020 heritage interpretation gives an overall height of 2.30 m, a two-tier pedestal, two shallow ansang per lower face and three supports per roof (https://dh.aks.ac.kr/~heritage/guide/case_2020.pdf#page=90). The older text in the same guide describes a single pedestal and counts four supports. The Academy's 1.65 m refers to the pagoda body above its pedestal and the measurement endpoints are unclear (https://encykorea.aks.ac.kr/Article/E0023301). Model estimates include the 1.28 m square base, 0.71, 0.57 and 0.49 m nominal eave widths, 18 to 25 mm upper fascia corner lifts and 8 mm ansang depth. The exact carved contours are uncertain. The register front view (https://www.heritage.go.kr/unisearch/images/tangible_cult_prop/2020041017215001.jpg) and March 2026 terrace photographs (https://heyys59.tistory.com/16145617) support the tall first body, compact upper bodies and single surviving finial. Blender reimport checked centered bounds, nine support widths, 12 lifted corners and eight recesses, with full approach, soffit and pedestal renders. Meters, +Y up, Y=0 at the base center, with local +Z toward the approximate register photo face. Verify the base center, contact grade and absolute face bearing before placement. See audit/regional-landmarks/namhae-boriam-pagoda.md."
+}

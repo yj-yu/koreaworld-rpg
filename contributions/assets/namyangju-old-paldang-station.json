@@ -1,0 +1,13 @@
+{
+  "id": "namyangju-old-paldang-station",
+  "kind": "landmark",
+  "name": "Former Paldang Station, Namyangju (남양주 구 팔당역)",
+  "files": ["models/heroes/namyangju-old-paldang-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.2508887, 37.5434784],
+  "notes": "Original Blender exterior of the preserved 1939 station. Korea Heritage Service documents one single-story timber station building with 56.99 m² of building area (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413102950000&ctptUid=13898859682298301413). Its image gallery and the 2011 plan and elevation previews support the long gabled silhouette, the waiting-room end entrance with a projecting hood, and the office doors facing the platform on both long sides (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748264141900228&ctptNo=4413102950000&ctptUid=13898859682298301413). Estimated wall plan 19.20 x 2.97 m and estimated Y-up envelope 19.96 x 3.96 x 4.50 m. The WGS84 origin is the approximate center of OpenStreetMap way 403212852 (https://www.openstreetmap.org/way/403212852). The mapped long axis is about 123/303 degrees true. Local +Z faces the platform elevation in heritage gallery image 4. Asset unplaced pending independent confirmation of exact footprint, grade and absolute facing. Blender reimport and two renders verified the centered Y=0 base, long roof, recessed gable entrance and hood, and paired platform door positions. Focused validation passed at 1360440 bytes, 18340 triangles, one draw call and zero textures. See audit/regional-landmarks/namyangju-old-paldang-station.md."
+}

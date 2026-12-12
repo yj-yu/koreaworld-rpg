@@ -1,0 +1,13 @@
+{
+  "id": "ongjin-socheongdo-lighthouse",
+  "kind": "landmark",
+  "name": "Socheongdo Lighthouse, Ongjin (옹진 소청도등대)",
+  "files": ["models/heroes/ongjin-socheongdo-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [124.72946, 37.76006],
+  "notes": "Unplaced original Blender exterior of the replacement lighthouse at 279 Socheongseo-ro, Daecheong-myeon, Ongjin County. The provisional WGS84 locator comes from the satellite view linked by the Lighthouse Directory (https://ibiblio.org/lighthouse/krongn.htm). OSM seamark 8909461288 identifies the same headland with a rounded point about 48 m east (https://www.openstreetmap.org/node/8909461288). The Ministry reports a height of 18 m (https://www.mof.go.kr/iframe/doc/ko/selectDoc.do?bbsSeq=10&docSeq=42929&menuSeq=971), and the Korea Institute of Aids to Navigation describes the round concrete structure (https://katon.or.kr/resources/document/2018_lighthouses_16.pdf#page=12). Incheon Tourism's courtyard and return obliques (https://itour.incheon.go.kr/ssst/ssst/detail.do?cotId=ITD22112815242350099) establish the two-story mass, flat roof, attached stair wing, flared gallery and domed lantern. The 39.30 x 18.00 x 12.00 m X/Y/Z bounds use the reported height as a ground-to-finial modeling datum. Width, depth, intermediate heights, window spacing, stair geometry and rail spacing are photo-based estimates. The GLB uses meters, +Y up, a ground origin at the main building's center and a +Z courtyard face. Two reimported Blender obliques verify the silhouette. A gallery close-up, three radius checks and 32 ray casts verify the flare and open railing. The exact height datum, less-visible walls, ground grade, base center and courtyard bearing remain uncertain. See audit/regional-landmarks/ongjin-socheongdo-lighthouse.md."
+}

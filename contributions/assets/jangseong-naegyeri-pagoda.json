@@ -1,0 +1,13 @@
+{
+  "id": "jangseong-naegyeri-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda in Naegye-ri, Jangseong (장성 내계리 오층석탑)",
+  "files": ["models/heroes/jangseong-naegyeri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.662219809895, 35.2707228140461],
+  "notes": "Original Blender geometry for the pagoda at the Cheonbangsa temple site, parcel 51 Naegye-ri, Samgye-myeon, Jangseong. The KHS designation map supplies the provisional WGS84 longitude and latitude (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113601310000). The Academy records a 4.57 m height, two stacked stones in the first body, and 3/3/3/2/2 corbel courses (https://encykorea.aks.ac.kr/Article/E0048565). KHS documents the single pedestal and five stories (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=2113601310000&ctptUid=13898859707616503568). The front, base and underside photographs dated 28 October 2023 verify the silhouette, visible joint and lifted eaves (https://12977705.tistory.com/8728274). The 2.14 m base span, 1.43 to 0.60 m eave spans, course depths, seam and minor damage are visual estimates. Two reimported Blender renders and geometry probes checked the taper, 13 corbel widths and split first body. Meters, +Y up, base centered at Y=0, local +Z toward the reviewed approach. Unplaced pending independent base-center, geographic face bearing and grade validation. See audit/regional-landmarks/jangseong-naegyeri-pagoda.md."
+}
