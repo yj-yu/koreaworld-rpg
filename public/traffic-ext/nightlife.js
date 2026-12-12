@@ -4,6 +4,7 @@
 // the levels: on those nights the walking crowd stays near its early-evening level (NIGHT_PED of the 18:00 peak) and every taxi of the
 // fleet runs, until 01:00, fading out by 01:30. The day is the real weekday (KST); __game.weekday (0 Sunday .. 6 Saturday) overrides
 // it for checks, as __game.hour does the hour.
+import { lifeWeekday } from '../lib/kr-holidays.js';
 export const NIGHT_SPOTS = [
   // [name, lat, lon, full radius m]
   ['Seomyeon', 35.1565, 129.0590, 450],
@@ -14,7 +15,8 @@ export const NIGHT_SPOTS = [
 // fades to nothing NIGHT_FADE m beyond the full radius
 export const NIGHT_FADE = 350, NIGHT_PED = 0.8, NIGHT_TAXI = 1, NIGHT_RANK = 0.6;
 export const kstDay = (t = Date.now()) => new Date(t + 9 * 36e5).getUTCDay();
-export const weekday = () => { const w = globalThis.__game?.weekday; return Number.isInteger(w) ? w : kstDay(); };
+// 공휴일은 주말처럼 (다음 날도 쉬면 토요일, 아니면 일요일), 쉬는 날 앞 평일은 금요일처럼 본다 (lib/kr-holidays.js lifeWeekday)
+export const weekday = () => { const w = globalThis.__game?.weekday; return Number.isInteger(w) ? w : lifeWeekday(); };
 // 0..1 by hour on day wd: Friday and Saturday from 19:30 (full at 20:30) to midnight, and the small hours after them (Saturday and
 // Sunday) full to 01:00, nothing after 01:30
 export function nightTime(h, wd) {

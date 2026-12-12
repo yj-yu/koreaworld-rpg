@@ -3,6 +3,7 @@
 // 서울 전체가 지금 집, 일터, 이동, 외출에 몇 퍼센트씩 있는지와 하루 흐름, 거리에서 본 만남 통계를 함께 보여 준다.
 // 찾아가기: 그 사람이 있는 곳으로 순간 이동(밖에 있으면 군중 속에 그 사람을 세우고 바로 옆으로), 이 사람으로 살기: 빙의.
 // 욕구, 기분, 생각은 일과에서 계산한 추정치다(실측 아님).
+import { isRestDay } from '../lib/kr-holidays.js';
 import { ACT, ROLE, NO_CHUNK, visibleChunk } from './citizen-sim.js';
 
 const D = document, esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -15,7 +16,7 @@ export function create(S) {
   // 서울 밖 지역에 가면 npc-sim이 그 지역 합성 인구로 바꾼다(S.P). 바뀌면 표본과 곡선을 새로 만든다
   let P = S.P, N = P.role.length;
   const sync = () => { if (S.P !== P) { P = S.P; N = P.role.length; curveKey = cityKey = ''; sample = []; } };
-  const wk = () => { const d = new Date().getDay(); return d === 0 || d === 6; };
+  const wk = () => isRestDay(); // 토, 일, 공휴일 (KST)
   const hr = () => S.o.hr?.() ?? 12.5;
   let open = false, seed = 1, sample = [], timer = 0, curve = null, curveKey = '', city = null, cityKey = '', watch = 0;
   // 마음 모형(psyche.js): 상황판을 처음 열 때 받는다. 표본 시민의 오늘 기분과 상황, 지역 마음 지표(공표 수치와 나란히)
