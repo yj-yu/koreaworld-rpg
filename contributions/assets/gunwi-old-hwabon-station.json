@@ -1,0 +1,13 @@
+{
+  "id": "gunwi-old-hwabon-station",
+  "kind": "landmark",
+  "name": "Old Hwabon Station House, Gunwi (군위 구 화본역사)",
+  "files": ["models/heroes/gunwi-old-hwabon-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.694849, 36.126912],
+  "notes": "Original Blender exterior of the former station house at 711 Sanseonggaeum-ro, Gunwi. Korea Tourism Organization documents the surviving visitor site after the December 2024 closure (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=8f1ff602-1fa7-4d06-ad5c-2a620f474ae7). The OpenStreetMap building outline, way 472846796 v8, gives an approximate 19.3 x 9.8 m mapped envelope, a provisional WGS84 center [128.694849, 36.126912], and an east-southeast forecourt normal near 100 degrees true (https://www.openstreetmap.org/way/472846796/history/8). No surveyed building dimensions were located. Estimated main wall plan 18.30 x 7.50 m, eave 3.82 m, main roof ridge 5.62 m and transverse gable peak 7.03 m. Export bounds 19.30 x 7.03 x 10.65 m in meters, +Y up, base Y=0 at the main block center and local +Z toward the forecourt. January 2026 photographs establish the transverse gable, paired timber hood brackets, chimney, smaller platform bay and the separate post-supported canopy (https://qq9447.tistory.com/2492). Three Blender views and nine rays checked the reimported GLB. Exact grade, bearing and mapped outline interpretation require field or aerial confirmation before placement. Hidden end-wall openings, sash, tile courses and joinery are simplified. See audit/regional-landmarks/gunwi-old-hwabon-station.md."
+}
