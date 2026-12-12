@@ -245,6 +245,8 @@ export function create(X) {
   el(NID[6]).value = getKey();
   try { const m = localStorage[lmKey]; if (m) { el(NK[9]).value = cfg.tier = LM; el('c-model').value = cfg.model = m; } } catch {}
   // 이어하기: 저장된 시민에게 다시 깃든다. 그 시민을 못 찾거나 깃든 사람이 없으면 몸도 'me' 로 맞춘다 (몸 저장과 살아보기 저장이 어긋나지 않게)
+  /* 깃들었던 몸이 있으면 그 가족 시민(famout.js)을 처음부터 세계에 둔다 */
+  try { if (Object.keys(JSON.parse(localStorage['seoulworld-rpg.body.v1'] || '{}').by || {}).some(k => k !== 'me')) setTimeout(() => import(/* @vite-ignore */ new URL('home/famout.js', D.baseURI).href).then(m => m.start(G())).catch(() => {}), 3000); } catch {}
   LV = ui.lv.b; setTimeout(() => { try { const u = localStorage[lifeKey], c = u && S.citizens.find(c => c.uuid === u); if (c) liveAs(c, 1); else if (!life) { localStorage.removeItem(lifeKey); void bodyTo('me'); } } catch {} }, 1500);
   const lm = on => {
     if (on === void 0) return cfg.tier === LM;

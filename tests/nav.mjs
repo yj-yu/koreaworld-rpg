@@ -62,6 +62,22 @@ for (let f = 0; f < 6000 && !res; f++) {
 }
 assert.equal(res, 'arrived'); assert.ok(waited > 4, `waited ${waited.toFixed(1)} s at the red light`); assert.equal(onRoadRed, 0, 'stepped onto the road on red');
 
+// 7) 초록불이어도 다가오는 차는 보내고 건넌다: 차가 x=200에서 서쪽으로 초속 10m, 건널 자리(x=152) 앞을 지난다
+{
+  let tc = 0; const ag = { active: true, len: 4.6, motion: new Float64Array(14) };
+  const put = () => { ag.motion[4] = 200 - 10 * tc; ag.motion[6] = 50; ag.motion[9] = -Math.PI / 2; ag.motion[1] = 10; };
+  put(); G.traffic = { pedGo: () => true, agents: [ag] };
+  const W3 = walker(G, { budget: 1e9 }); G.st.pos = { x: 152, z: 30 }; G.st.camYaw = 0;
+  let res3 = null, yielded = 0, hit = 0; W3.go(152, 72, { r: 2 }).then(x => { res3 = x; });
+  for (let f = 0; f < 6000 && !res3; f++) {
+    await new Promise(r2 => setTimeout(r2, 0));
+    W3.step(1 / 30); tc += 1 / 30; put(); if (W3.yielding) yielded += 1 / 30;
+    if (keys.has('KeyW')) { const a = G.st.camYaw + Math.PI; G.st.pos.x += Math.sin(a) * 4.2 / 30; G.st.pos.z += Math.cos(a) * 4.2 / 30; }
+    if (Math.abs(G.st.pos.x - ag.motion[4]) < 3 && Math.abs(G.st.pos.z - 50) < 1.6) hit++;
+  }
+  assert.equal(res3, 'arrived'); assert.ok(yielded > .5, `yielded ${yielded.toFixed(1)} s`); assert.equal(hit, 0, 'walked into the car');
+}
+
 // 6) 청크 칸 지도 캐시: 미리 그린 칸 지도로 붙인 길이 바로 그린 길과 같다 (막힘, 칸 값이 경계에서 어긋나지 않는다)
 const cold = await plan(G, 20, 20, 180, 20, { cache: false, w: 1 });
 warm(G, -50, -50, 250, 150);

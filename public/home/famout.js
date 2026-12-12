@@ -4,6 +4,7 @@
 //   - 집 안(home.js)과 같은 일과를 읽어서, 집에 있는 동안은 거리에 나오지 않고(npc.hide) 집 안에 있다.
 //   - 나서는 때(집에 있는 시간대의 끝)와 돌아오는 때(시작)에, 집 300m 안에 있으면 그다음(그 전) 일과 장소 쪽으로 nav.js 길을 따라
 //     집에서 200m까지 걷는다. 게임 시계는 1시간이 90초라 끝까지 걸으면 시간이 맞지 않는다 (단순화). 길은 필요할 때 한 번만 찾는다.
+//   - 깃들었던 몸의 가족은 몸을 떠난 뒤에도 거리 시민으로 남는다 (최근 12명 몸, 저장 없이 같은 자료에서 다시 만든다).
 //   - 마주치면(3m) 한마디와 함께 친구 욕구가 조금 찬다(길마다 한 번).
 const D = document, U = p => new URL(p, D.baseURI).href;
 const { hypot, min, max, atan2, floor } = Math;
@@ -19,18 +20,42 @@ export function start(G = window.__game) {
   const tr = s => window.__i18n?.tr?.(s) ?? s;
   let F, LU, SZ, body = null, mine = [], raf = 0, hello = new Set();
 
-  // 이 몸의 가족 시민을 만들어 거리 시민 목록에 넣는다 (몸이 바뀌면 앞 몸의 가족은 뺀다)
-  function setup(n) {
-    const N = npc(), O = G.manifest?.origin, hm = n.anchors?.home; drop();
-    if (!N?.citizens || !O || !hm) return { n, none: 1 };
-    const xz = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], ll = (x, z) => ({ lat: O.lat - z / O.kz, lon: O.lon + x / O.kx });
-    const [hx, hz] = xz(hm.lat, hm.lon);
-    let sc = null, bd = 1500; for (const a of SZ || []) { const d = hypot(a[0] - hx, a[1] - hz); if (d < bd) { bd = d; sc = a; } }
-    const rest = N.rest, fc = F.famCitizens(n, N.citizens, { rest, school: sc && { ...ll(sc[0], sc[1]), label: '학교' } });
-    N.citizens.push(...fc);
-    return { n, rest, home: { x: hx, z: hz }, xz, people: fc.map(c => ({ c, w: F.homeWins(c), ways: {} })) };
+  // 가족 시민은 깃들었던 몸(body.js가 기억하는 최근 12명)마다 남는다. 자료는 저장하지 않고 그 시민의 자료에서 늘 같게 다시 만든다
+  //   (가구당 3명까지라 최대 36명, 실제 시민 125명 옆에 더해도 가볍다). 원래 시민의 관계(rel)에도 가족을 잇는다 (몸을 떠난 뒤 함께 걷기)
+  const made = new Map(); let geo = null, synced = 0;
+  function geoOf() {
+    const O = G.manifest?.origin; if (!O) return null;
+    return geo ||= { xz: (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], ll: (x, z) => ({ lat: O.lat - z / O.kz, lon: O.lon + x / O.kx }) };
   }
-  function drop() { const N = npc(); if (!N?.citizens) return; for (let i = N.citizens.length - 1; i >= 0; i--) if (String(N.citizens[i].uuid).includes(':fam:')) { N.hide?.delete(N.citizens[i].uuid); N.citizens.splice(i, 1); } }
+  function build(n, N) {
+    const g = geoOf(), hm = n.anchors?.home; if (!g || !hm) return [];
+    const [hx, hz] = g.xz(hm.lat, hm.lon);
+    let sc = null, bd = 1500; for (const a of SZ || []) { const d = hypot(a[0] - hx, a[1] - hz); if (d < bd) { bd = d; sc = a; } }
+    return F.famCitizens(n, N.citizens, { rest: N.rest, school: sc && { ...g.ll(sc[0], sc[1]), label: '학교' } });
+  }
+  function kept() { try { return Object.keys(JSON.parse(localStorage['seoulworld-rpg.body.v1'] || '{}').by || {}).filter(k => k !== 'me'); } catch { return []; } }
+  function sync(cur) {
+    const N = npc(); if (!N?.citizens) return;
+    const want = new Set(kept()); if (cur) want.add(cur.uuid);
+    for (const [u, L] of made) if (!want.has(u)) { /* 오래되어 잊힌 몸의 가족은 뺀다 */
+      for (const c of L) { const i = N.citizens.indexOf(c); if (i >= 0) N.citizens.splice(i, 1); N.hide?.delete(c.uuid); }
+      const n = N.citizens.find(c => c.uuid === u); if (n?.rel) n.rel = n.rel.filter(r => !String(r[0]).includes(':fam:'));
+      made.delete(u);
+    }
+    for (const u of want) {
+      if (made.has(u)) continue;
+      const n = cur?.uuid === u ? cur : N.citizens.find(c => c.uuid === u); if (!n || String(u).includes(':fam:')) continue;
+      const L = build(n, N); made.set(u, L); N.citizens.push(...L);
+      n.rel = [...(n.rel || []).filter(r => !String(r[0]).includes(':fam:')), ...L.map(c => [c.uuid, 'f', 0.9])];
+    }
+  }
+  function setup(n) {
+    const N = npc(), g = geoOf(), hm = n.anchors?.home; sync(n);
+    if (!N?.citizens || !g || !hm) return { n, none: 1 };
+    const [hx, hz] = g.xz(hm.lat, hm.lon);
+    return { n, rest: N.rest, home: { x: hx, z: hz }, xz: g.xz, people: (made.get(n.uuid) || []).map(c => ({ c, w: F.homeWins(c), ways: {} })) };
+  }
+  function unhide(b) { const N = npc(); for (const p of b?.people || []) N?.hide?.delete(p.c.uuid); }
   // 그 일과 장소 쪽으로 난 집 앞 길 (한 번 찾으면 둔다)
   function wayTo(p, ak) {
     if (p.ways[ak] !== undefined) return p.ways[ak];
@@ -92,8 +117,8 @@ export function start(G = window.__game) {
     setInterval(() => {
       if (D.hidden) return;
       const N = npc(), n = N?.life?.n;
-      if (!n) { if (body) { body = null; drop(); } return clear(); }
-      if (body?.n?.uuid !== n.uuid) { hello.clear(); body = setup(n); }
+      if (!n) { if (body) { unhide(body); body = null; sync(null); } else if (!synced) { synced = 1; sync(null); } return clear(); } /* 신으로 돌아와도 가족은 세계에 남는다 */
+      if (body?.n?.uuid !== n.uuid) { unhide(body); hello.clear(); body = setup(n); }
       if (!raf) frame();
     }, 1000);
   });
