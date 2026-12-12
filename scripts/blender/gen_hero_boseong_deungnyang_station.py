@@ -50,7 +50,7 @@ def build():
         prism([(x + radius * cos(i * pi / 8), y + radius * sin(i * pi / 8), high)
                for i in range(16)], (0, 0, low - high), color)
 
-    def hip_roof(cx, cy, width, depth, ridge, eave, top, color, ribs=False):
+    def hip_roof(cx, cy, width, depth, ridge, eave, top, color, soffit=None):
         x0, x1 = cx - width / 2, cx + width / 2
         y0, y1 = cy - depth / 2, cy + depth / 2
         lower = [(x0, y0, eave), (x1, y0, eave), (x1, y1, eave), (x0, y1, eave)]
@@ -58,13 +58,17 @@ def build():
         for face in ((lower[0], lower[1], b, a), (lower[1], lower[2], b),
                      (lower[2], lower[3], a, b), (lower[3], lower[0], a)):
             prism(face, (0, 0, -.095), color)
-        box(x0, x1, y0, y1, eave - .16, eave - .095, FASCIA)
-        box(x0 + .08, x1 - .08, y0 + .08, y1 - .08, eave - .23, eave - .16, FASCIA)
-        box(x0 + .17, x1 - .17, y0 + .17, y1 - .17, eave - .31, eave - .23, FASCIA)
-        if ribs:
+        if soffit is None:
+            box(x0, x1, y0, y1, eave - .16, eave - .095, FASCIA)
+            box(x0 + .08, x1 - .08, y0 + .08, y1 - .08, eave - .23, eave - .16, FASCIA)
+            box(x0 + .17, x1 - .17, y0 + .17, y1 - .17, eave - .31, eave - .23, FASCIA)
+        else:
+            # The entry roofs have thin edge trim over a recessed underside.
+            box(x0, x1, y0, y1, eave - .125, eave - .095, FASCIA)
+            box(x0 + .08, x1 - .08, y0 + .08, y1 - .08, eave - .16, eave - .095, soffit)
             for side in (-1, 1):
-                for i in range(-40, 41):
-                    x = cx + i * .105
+                for i in range(-39, 40):
+                    x = cx + i * .108
                     run = min(1, (width / 2 - abs(x - cx) - .018) / ((width - ridge) / 2))
                     edge = cy + side * depth / 2
                     end = edge - side * (depth / 2) * run
@@ -159,11 +163,16 @@ def build():
 
     for side in (-1, 1):
         cy = side * 4.60
-        hip_roof(0, cy, 8.65, 2.60, 5.55, 3.12, 4.07, BLUE, ribs=True)
+        soffit = WOOD if side < 0 else FASCIA
+        hip_roof(0, cy, 8.65, 2.60, 5.55, 3.12, 4.07, BLUE, soffit)
         outer = side * 5.45
+        post_color = WOOD if side < 0 else FASCIA
         for x in (-2.35, 2.35):
-            box(x - .16, x + .16, outer - .16, outer + .16, .16, 2.85, WOOD)
-        box(-2.51, 2.51, outer - .16, outer + .16, 2.68, 2.93, WOOD)
+            box(x - .16, x + .16, outer - .16, outer + .16, .16, 2.85, post_color)
+        box(-2.52, 2.52, outer - .17, outer + .17, 2.79, 2.96, FASCIA)
+        for x in (-2.35, 2.35):
+            inner, front = sorted((side * 3.61, outer))
+            box(x - .08, x + .08, inner, front, 2.89, 2.96, FASCIA)
         # Timber cladding surrounds the windows and links them to the central door.
         wall, trim = sorted((side * 3.65, side * 3.69))
         for direction in (-1, 1):
@@ -227,7 +236,14 @@ def review():
                                  (2.35, 8, 1.4, 5.61), (.3, 8, 1.4, 3.52)):
         hit, position, *_ = scene.ray_cast(depsgraph, (x, y, z), (0, -y, 0))
         assert hit and abs(position.y - expected_y) < .001, position
+    for side in (-1, 1):
+        for x, distance, expected_z in ((3.8, 5.86, 2.995), (3.8, 5.72, 2.96),
+                                        (3.8, 4.4, 2.96), (2.35, 4.4, 2.89)):
+            hit, position, *_ = scene.ray_cast(depsgraph, (x, side * distance, 2.75),
+                                                (0, 0, 1))
+            assert hit and abs(position.z - expected_z) < .001, position
     print("Verified reimported ridge, wings, both canopy slopes, posts and recessed entries.")
+    print("Verified the thin eave edge, soffit recess and support returns on both approaches.")
 
     bpy.ops.mesh.primitive_plane_add(size=120, location=(0, 0, -.006))
     ground = bpy.data.materials.new("Review ground")
@@ -250,8 +266,9 @@ def review():
     scene.render.resolution_x, scene.render.resolution_y = 1200, 650
     scene.render.image_settings.file_format = "JPEG"
     for name, eye, target, scale in (
-        ("forecourt", (-8, -42, 7.6), (0, 0, 3.35), 30),
-        ("trackside-canopy", (9, 22, 5.3), (0, 3.2, 3.0), 18),
+        ("canopy-revision-forecourt", (-8, -42, 7.6), (0, 0, 3.35), 30),
+        ("canopy-revision-forecourt-detail", (6, -15, 2.1), (0, -4.55, 2.45), 12),
+        ("canopy-revision-trackside-detail", (-6, 15, 2.1), (0, 4.55, 2.45), 12),
     ):
         sun.rotation_euler = Vector((.45, -.65 if eye[1] > 0 else .65, -1)).to_track_quat(
             "-Z", "Y").to_euler()

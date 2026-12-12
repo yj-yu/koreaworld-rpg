@@ -30,6 +30,7 @@ GLASS = (0.054, 0.086, 0.085)
 METAL = (0.46, 0.44, 0.37)
 GREEN = (0.085, 0.16, 0.095)
 BLUE = (0.044, 0.102, 0.245)
+CANOPY_TRIM = (0.64, 0.69, 0.72)
 
 
 def face(points, color):
@@ -161,10 +162,10 @@ def canopy():
             points = [Vector(canopy_point(x+offset, v)) + Vector((0, 0, .008))
                       for offset, v in ((-.018, step), (.018, step),
                                         (.018, step+1), (-.018, step+1))]
-            face(points[::-1], METAL)
+            face(points[::-1], CANOPY_TRIM)
     lip = canopy_point(0, 9)
     box(CANOPY_LEFT-.026, CANOPY_RIGHT+.026, lip[1]-.025, lip[1]+.013,
-        lip[2]-.045, lip[2]+.012, BLUE)
+        lip[2]-.045, lip[2]+.012, CANOPY_TRIM)
 
 
 def build():
@@ -249,10 +250,22 @@ def review():
     for x in (.4, 4.5, 9.0):
         for y, expected in ((FRONT-.62, 2.89), (FRONT-1.17, 2.62)):
             assert abs(hit((x, y, 2.96), (0, 0, -1)).z - expected) < .06, (x, y)
+    lip = canopy_point(0, 9)
+    for index in range(19):
+        x = CANOPY_LEFT + (CANOPY_RIGHT-CANOPY_LEFT)*index/18
+        found, point, _, polygon, obj, _ = scene.ray_cast(
+            depsgraph, (x, lip[1]-.5, lip[2]-.02), (0, 1, 0))
+        assert found and abs(point.y - (lip[1]-.025)) < .003, x
+        color = obj.data.color_attributes.active_color
+        loops = obj.data.polygons[polygon].loop_indices
+        indices = obj.data.polygons[polygon].vertices if color.domain == 'POINT' else loops
+        for vertex_or_loop in indices:
+            assert all(abs(actual-expected) < .01 for actual, expected in
+                       zip(color.data[vertex_or_loop].color, CANOPY_TRIM)), x
     # Low ray sees projecting grille at one position and recessed glass between bars.
     assert hit((-2.47*FACADE_SCALE, -6, 1.53), (0, 1, 0)).y < FRONT-.04
     assert abs(hit((-2.42*FACADE_SCALE, -6, 1.53), (0, 1, 0)).y - (FRONT+.115)) < .008
-    print("Seungbu GLB: crown, four roof slopes, canopy section and recessed grille verified")
+    print("Seungbu GLB: crown, four roof slopes, canopy section, pale lip and recessed grille verified")
 
     bpy.ops.mesh.primitive_plane_add(size=200)
     plane = bpy.context.object
@@ -278,8 +291,8 @@ def review():
     scene.render.image_settings.file_format = 'JPEG'
     scene.render.image_settings.quality = 91
     views = (
-        ("trackside", (19, -30, 5.0), (0, 0, 1.58), 49),
-        ("canopy", (12.4, -14.8, 2.60), (3.5, -3.30, 1.94), 49),
+        ("trim-revision-trackside", (19, -30, 5.0), (0, 0, 1.58), 49),
+        ("trim-revision-canopy", (12.4, -14.8, 2.60), (3.5, -3.30, 1.94), 49),
     )
     for name, location, target, lens in views:
         scene.camera.location = location

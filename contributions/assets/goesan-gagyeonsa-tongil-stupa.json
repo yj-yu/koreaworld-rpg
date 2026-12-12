@@ -1,0 +1,13 @@
+{
+  "id": "goesan-gagyeonsa-tongil-stupa",
+  "kind": "landmark",
+  "name": "Stupa of Buddhist Monk Tongil at Gagyeonsa Temple, Goesan (괴산 각연사 통일대사탑)",
+  "files": ["models/heroes/goesan-gagyeonsa-tongil-stupa.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.927509, 36.751485],
+  "notes": "Original Blender geometry in meters, Y-up, with the footing centered at Y=0. Local +Z faces the modeled door panel. Provisional WGS84 locator from the Korea Heritage Service map for the stupa on the ridge above Gagyeonsa (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123313700000). Adopted height 2.30 m from the Academy of Korean Studies and provincial archive (https://encykorea.aks.ac.kr/Article/E0005377). The 1.59 m footing envelope, course heights, petal relief, socket size and corner profiles are visual estimates. KHS and Goesan County views verify the octagonal silhouette, oversailing roof and surviving finial seat. Blender reimport verifies all eight roof projections, 16 petals per pedestal band and a recessed socket. Focused validation passed at 679116 bytes, 17660 triangles, one draw call and zero textures. Unplaced pending independent footing-center, grade and bearing validation. See audit/regional-landmarks/goesan-gagyeonsa-tongil-stupa.md for source differences and review images."
+}

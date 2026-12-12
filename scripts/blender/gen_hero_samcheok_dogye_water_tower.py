@@ -23,6 +23,10 @@ DOME = [(7.01, 2.56), (7.15, 2.42), (7.36, 2.17), (7.55, 1.84),
         (7.71, 1.46), (7.84, 1.01), (7.95, .53), (HEIGHT, .15)]
 DORMER_FLOOR = 7.16
 DORMER_RADIUS = .34
+HATCH_ANGLE = math.radians(55)
+LADDER_RADIUS = 2.76
+HANDHOLD_INNER_RADIUS = 2.43
+HANDHOLD_TOP = 7.83
 
 
 def point(tangent, radius, z, angle=0):
@@ -99,13 +103,47 @@ def box(name, size, location, material):
     return obj
 
 
-def rod(a, b, radius, material):
+def rod(a, b, radius, material, sides=8):
     direction = Vector(b) - Vector(a)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=radius, depth=direction.length,
+    bpy.ops.mesh.primitive_cylinder_add(vertices=sides, radius=radius, depth=direction.length,
                                       location=(Vector(a) + Vector(b)) / 2)
     obj = bpy.context.object
     obj.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
     obj.data.materials.append(material)
+
+
+def ladder_stile(offset, material):
+    # Each stile rises past the last rung, turns toward the dome and returns down.
+    bend = .065
+    path = [(LADDER_RADIUS, .24)]
+    for radius, angle_start in ((LADDER_RADIUS - bend, 0),
+                                (HANDHOLD_INNER_RADIUS + bend, math.pi / 2)):
+        for step in range(4):
+            angle = angle_start + step * math.pi / 6
+            path.append((radius + bend * math.cos(angle),
+                         HANDHOLD_TOP - bend + bend * math.sin(angle)))
+    path.append((HANDHOLD_INNER_RADIUS, 7.13))
+    vertices = []
+    sides = 6
+    for i, (radius, z) in enumerate(path):
+        before = Vector(path[max(0, i - 1)])
+        after = Vector(path[min(len(path) - 1, i + 1)])
+        dr, dz = (after - before).normalized()
+        for side in range(sides):
+            angle = math.tau * side / sides
+            normal = .025 * math.sin(angle)
+            vertices.append(point(offset + .025 * math.cos(angle),
+                                  radius - dz * normal, z + dr * normal, HATCH_ANGLE))
+    faces = [tuple(reversed(range(sides)))]
+    for start in range(0, len(vertices) - sides, sides):
+        for side in range(sides):
+            next_side = (side + 1) % sides
+            faces.append((start + side, start + next_side,
+                          start + sides + next_side, start + sides + side))
+    faces.append(tuple(range(len(vertices) - sides, len(vertices))))
+    stile = mesh("Rounded ladder stile", vertices, faces, material)
+    for face in stile.data.polygons[1:-1]:
+        face.use_smooth = True
 
 
 def surface(name, color, roughness=.90):
@@ -155,7 +193,6 @@ def build():
     tank_profile = [(4.13 + (6.90 - 4.13) * i / 8, 2.57) for i in range(8)] + TANK[1:]
     color_tank(revolve("Cylindrical tank", tank_profile, tank_material), tank_material)
     dome = revolve("Low domed tank roof", DOME, roof, smooth_profile=True)
-    hatch_angle = math.radians(55)
     for i in range(4):
         angle = math.tau * i / 4
         hood = prism("Concrete dormer hood",
@@ -167,22 +204,19 @@ def build():
         prism("Dark dormer reveal", outline, 1.78, 1.80, angle, dark)
     cut(dome, prism("Maintenance hatch", [(-.24, 7.22), (.24, 7.22),
                                           (.24, 7.78), (-.24, 7.78)],
-                    1.70, 2.58, hatch_angle))
+                    1.70, 2.58, HATCH_ANGLE))
     prism("Maintenance hatch recess", [(-.24, 7.24), (.24, 7.24),
                                        (.24, 7.66), (-.24, 7.66)],
-          1.68, 1.72, hatch_angle, dark)
+          1.68, 1.72, HATCH_ANGLE, dark)
     for offset in (-.24, .24):
-        rod(point(offset, 2.76, .24, hatch_angle),
-            point(offset, 2.76, 7.64, hatch_angle), .025, metal)
-        rod(point(offset, 2.76, 7.64, hatch_angle),
-            point(offset, 2.53, 7.72, hatch_angle), .025, metal)
+        ladder_stile(offset, metal)
         for z, radius in ((1.1, 2.17), (2.5, 2.10), (4.4, 2.59), (6.6, 2.59)):
-            rod(point(offset, radius, z, hatch_angle),
-                point(offset, 2.76, z, hatch_angle), .021, metal)
+            rod(point(offset, radius, z, HATCH_ANGLE),
+                point(offset, LADDER_RADIUS, z, HATCH_ANGLE), .021, metal)
     for i in range(21):
         z = .40 + i * .34
-        rod(point(-.24, 2.76, z, hatch_angle),
-            point(.24, 2.76, z, hatch_angle), .020, metal)
+        rod(point(-.24, LADDER_RADIUS, z, HATCH_ANGLE),
+            point(.24, LADDER_RADIUS, z, HATCH_ANGLE), .020, metal, sides=6)
 
     # Ensure Blender's exporter sees a COLOR_0 layer on the tank and keep
     # material batches within the asset draw-call budget.
@@ -222,6 +256,19 @@ def review():
         assert 1.77 < probe(0, 3, 7.35, angle) < 1.83
         assert probe(.37, 3, 7.23, angle) > 2.40
         assert probe(0, 3, 7.54, angle) > 2.40
+    for offset in (-.24, .24):
+        for radius in (2.54, 2.64):
+            hit, location, *_ = scene.ray_cast(
+                depsgraph, point(offset, radius, 8.1, HATCH_ANGLE), (0, 0, -1))
+            assert hit and HANDHOLD_TOP < location.z < HANDHOLD_TOP + .03
+        # Start inside the open handhold to test the inner descending leg.
+        inward = -Vector(point(0, 1, 0, HATCH_ANGLE))
+        hit, location, *_ = scene.ray_cast(
+            depsgraph, point(offset, 2.60, 7.45, HATCH_ANGLE), inward)
+        assert hit and .01 < -location.dot(inward) - HANDHOLD_INNER_RADIUS < .03
+    assert 1.69 < probe(0, 3, 7.52, HATCH_ANGLE) < 1.74
+    assert 2.72 < probe(0, 3, 7.20, HATCH_ANGLE) < 2.80
+    print("Reimport verified both handhold tops and returns, clear hatch and last rung.")
     print("Reimport verified height, tank and shoulder spans, recessed entry and four arched dormers.")
 
     scene.view_settings.exposure = .65
@@ -245,8 +292,8 @@ def review():
     camera.data.type = "ORTHO"
     scene.camera = camera
     for label, location, target, scale in (
-        ("approach", (-9, -19, 4.0), (0, 0, 4.02), 9.8),
-        ("roof-oblique", (11, -16, 14), (0, 0, 6.55), 6.45),
+        ("ladder-revision-approach", (-9, -19, 4.0), (0, 0, 4.02), 9.8),
+        ("ladder-revision-detail", (6, -13, 12), (1.7, -1.2, 7.28), 3.8),
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
