@@ -7843,5 +7843,11 @@
 "🙂 이 동네 어르신들이 좋은 사람 왔다고 하더라고요.": "🙂 The elders around here say a good person has come to the neighborhood.",
 "😟 저 사람, 아까 사람 친 그 차 아니야?": "😟 Isn't that the one whose car hit someone earlier?",
 "😟 요즘 이 동네에 난폭 운전하는 사람 있다던데...": "😟 I heard there's a reckless driver around here lately...",
-  "🧍 일어나기": "🧍 Get up"
+  "🧍 일어나기": "🧍 Get up",
+  "🏠 {f}층 우리 집, {k}이에요. 가구 가까이에서 E를 눌러 보세요": "🏠 Home on floor {f}, a {k}. Press E near furniture",
+  "오피스텔 원룸(전용 약 26㎡, 평면 추정)": "studio officetel (about 26 m², estimated plan)",
+  "빌라 투룸(전용 약 52㎡, 평면 추정)": "two-room villa (about 52 m², estimated plan)",
+  "아파트 59㎡형(평면 추정)": "59 m² apartment (estimated plan)",
+  "아파트 84㎡형(평면 추정)": "84 m² apartment (estimated plan)",
+  "창가": "Window"
 }
