@@ -493,7 +493,11 @@ export const JAM_FADE = 300, JAM_V = 4.5;
 // ESTIMATED values.
 // - with the player near a zone, cars 250 m away and out of view are sent back about once in JAM_RECYCLE s (at full level), so the
 //   respawns (and the queue starts) keep coming while the slow traffic would hardly leave the spawn ring.
-export const JAM_SPAWN = 0.7, JAM_GAP = 0.8, JAM_START = 1.2, JAM_RECYCLE = 20;
+// Longer queues (gpu-a shots-1213-a 1: queues 1 or 2 cars deep a lane): per junction the JAM_BUSY busiest core approaches (lowest class,
+// then widest, then longest; e.jb) take the queue starts first; a queue start joins the lane with the shortest queue on its approach,
+// and when the approach is full to its start it spills back one block: onto the straightest regional edge into the approach's start
+// node (e.jup), standing at the tail there (its stop line when that edge ends at a signal). The recycle runs twice as often (10 s).
+export const JAM_SPAWN = 0.7, JAM_GAP = 0.8, JAM_START = 1.2, JAM_RECYCLE = 10, JAM_BUSY = 3;
 let JZ = null, JO = null;
 export function jamZone(x, z, O) {
   if (JO !== O) { JO = O; JZ = JAMS.map(([name, la, lo, r]) => ({ name, x: (lo - O.lon) * O.kx, z: (O.lat - la) * O.kz, r })); }
@@ -501,11 +505,12 @@ export function jamZone(x, z, O) {
   for (const J of JZ) { const d = Mhypot(J.x - x, J.z - z); w = Mmax(w, d <= J.r ? 1 : 1 - (d - J.r) / JAM_FADE); }
   return w > 0 ? w : 0;
 }
-// [BLDG-B] the approaches whose stop line is within JAM_CORE m of a junction centre take the queue starts (JAM_SPAWN)
+// [BLDG-B] the approaches whose stop line is within JAM_CORE m of a junction centre take the queue starts (JAM_SPAWN); the value is the
+// junction's number + 1 (0 outside)
 export const JAM_CORE = 160;
 export function jamCore(x, z, O) {
   jamZone(x, z, O);
-  for (const J of JZ) if (Mhypot(J.x - x, J.z - z) < JAM_CORE) return 1;
+  for (let i = 0; i < JZ.length; i++) if (Mhypot(JZ[i].x - x, JZ[i].z - z) < JAM_CORE) return i + 1;
   return 0;
 }
 // 0 below 0.72 of the peak density, 1 from 0.92: 07:00 none, 08:00 and 18:00 nearly full, 12:00 to 13:00 about 0.1, 20:00 0.13, night none

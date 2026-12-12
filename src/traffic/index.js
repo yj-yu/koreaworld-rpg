@@ -973,7 +973,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       a.im.instanceColor.needsUpdate = true;
     }
   };
-  let krB = null, krCS = [], krJC = [], krCo = null, krNR = null, nbOn = false, nbWas = null;
+  let krB = null, krCS = [], krJC = [], krJB = [], krCo = null, krNR = null, nbOn = false, nbWas = null;
   readySignals.then(() => { L0 = lights.length; lastLightCommit = -2; });
   const refreshRegional = (px, pz) => {
     const cc = streamer?.committedCount;
@@ -992,7 +992,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     krX = px; krZ = pz; krN = n; krW = new Set(W);
     for (let i = E0; i < edges.length; i++) Object.assign(edges[i], { dead: 1, u: N0, v: N0, el: -1, ms: null });
     for (const k of KB) { const a = edgeBuckets.get(k).filter(id => id < E0); a.length ? edgeBuckets.set(k, a) : edgeBuckets.delete(k); }
-    KB.clear(); edges.length = E0; nodes.length = N0; lights.length = L0; krJC.length = 0;
+    KB.clear(); edges.length = E0; nodes.length = N0; lights.length = L0; krJC.length = krJB.length = 0;
     nodes.push([0, 0, 9, [], -1, N0]);
     if (!n) return regionalBuses();
     const [WR, WO] = RX.noderizeWays(W.map(s => [s.c, s.w, ...s.pts.flat()]), W.map(s => s.o ? '1' : 0)), g = buildRoadGraph(WR, null, null, WO), E1 = edges.length, N1 = nodes.length, by = g.lights.map(() => []), map = [];
@@ -1012,6 +1012,16 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // respawn path never places a car within 220 m in front of the camera: city streets stayed empty for many seconds (Seomyeon 0 cars
     // 5 s after arrival). Place every car like a teleport does (in view allowed), and for 6 s, while near chunks keep arriving and the graph
     // grows, fill the cars that found no edge yet the same way.
+    // [BLDG-B] busiest core approaches per junction (regional.js JAM_BUSY) and the edge a full approach spills back onto (e.jup)
+    if (krJC.length && RX.JAM_BUSY) {
+      const byJ = new Map(); for (const e of krJC) (byJ.get(e.jc) || byJ.set(e.jc, []).get(e.jc)).push(e);
+      for (const A of byJ.values()) { A.sort((a, b) => a.c - b.c || b.w - a.w || b.L - a.L); for (const e of A.slice(0, RX.JAM_BUSY)) { e.jb = 1; krJB.push(e); } }
+      for (const e of krJB) {
+        let best = null, bd = 0.5;
+        for (let i = E1; i < edges.length; i++) { const f = edges[i]; if (f.v !== e.u || f.u === e.v || f.L < 30 || f.c > 4) continue; const d = f.dx1 * e.dx0 + f.dz1 * e.dz0; if (d > bd) { bd = d; best = f; } }
+        e.jup = best;
+      }
+    }
     regionalBuses(); pkX = NaN;
     // [BLDG-B] cars on retired edges (reviewer 1211 item 1): the old edge is dead with its signal binding cleared, and a cached next edge
     // (ag.nx) could still lead into another dead edge and run the junction. Move each such car onto the new edge under it going the same
@@ -1060,7 +1070,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // [BLDG-B] rush hour queues: most cars that respawn near a congestion zone start in the queue of an approach into its centre that
     // is red now (regional.js JAM_SPAWN, JAM_CORE; krJC lists those approaches, so this skips the edge scan below)
     if (jamP && !wantBus && !hw && !zn && krJC.length && (_jamF || hashSeed(salt, 31) < jamL * RX.JAM_SPAWN)) {
-      for (const e of krJC) if (!e.dead && ok(e) && signalPhaseState(lights[e.el], simTime, e.ea, _sigOut).veh >= 0.45) _candEdges.push(e);
+      for (const e of krJB) if (!e.dead && ok(e)) _candEdges.push(e);
+      if (!_candEdges.length) for (const e of krJC) if (!e.dead && ok(e) && signalPhaseState(lights[e.el], simTime, e.ea, _sigOut).veh >= 0.45) _candEdges.push(e);
       if (_candEdges.length) { _jamSp = 1; return _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length)]; }
     }
     // [BLDG-B] regional coaches start on their terminal loops (planRegionalCoaches spawn edges) when one is out of view
@@ -1187,15 +1198,22 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (!at && e.el >= 0 && !inBox(e)) { m[0] = Mmin(m[0], Mmax(0, e.L - stopRem(e) - ag.len * 0.5 - 3)); m[1] = Mmin(m[1], Msqrt(6 * Mmax(0, e.L - stopRem(e) - m[0] - 3))); }
     // [BLDG-B] rush hour queue start (regional.js JAM_SPAWN): standing at the tail of the queue in its lane on a signal approach (at the
     // stop line when the lane is empty), bumper to bumper (1.6 m less JAM_GAP); the overlap check below then skips the cars of this queue
+    // a spill edge is used only out of view and 60 m or more away at its end (where its queue stands)
+    const ok2 = (f, px, pz) => { const n = f.pts.length, x = f.pts[n - 2], z = f.pts[n - 1]; return Mhypot(x - px, z - pz) > 60 && unseen(x, z, px, pz); };
+    // [BLDG-B] on a busy approach (e.jb) the shorter queue of its two outer lanes (the queue grows deep rather than wide, as a jam at the
+    // kerb lanes reads); full to its start, the queue goes on one block back (e.jup)
+    let qe = e;
     if (jq) {
-      let tail = Mmax(0, e.L - stopRem(e) - ag.len * 0.5 - 0.5) + ag.len * 0.5 + 1.6 - RX.JAM_GAP;
-      for (const o of agents) if (o !== ag && o.active && o.edge === e && o.lane === ag.lane) tail = Mmin(tail, o.motion[0] - o.len * 0.5);
-      const s0 = tail - 1.6 + RX.JAM_GAP - ag.len * 0.5;
+      const tailOf = (E, ln) => { let t = (E.el >= 0 ? Mmax(0, E.L - stopRem(E) - ag.len * 0.5 - 0.5) : E.L - 1) + ag.len * 0.5 + 1.6 - RX.JAM_GAP; for (const o of agents) if (o !== ag && o.active && o.edge === E && o.lane === ln) t = Mmin(t, o.motion[0] - o.len * 0.5); return t - 1.6 + RX.JAM_GAP - ag.len * 0.5; };
+      let s0 = tailOf(e, ag.lane);
+      if (e.jb) { const n = laneCount(e); s0 = -Infinity; for (let ln = Mmax(0, n - 2); ln < n; ln++) { const t = tailOf(e, ln); if (t > s0 + 0.5) { s0 = t; ag.lane = ln; } } }
+      const up = e.jup;
+      if (s0 <= ag.len && up && !up.dead && !up.rw && !e.rw) { const ln = Mmin(ag.lane, laneCount(up) - 1), t = tailOf(up, ln); if (t > ag.len && ok2(up, px, pz)) { qe = up; s0 = t; ag.lane = ln; ag.edge = up; ag.lo = NaN; } }
       if (s0 > ag.len) { m[0] = s0; m[1] = 0; } else if (tries) return spawnAgent(ag, px, pz, salt + 17, ring, tries - 1);
     }
     updateAgentPose(ag, 1);
     // 다른 차와 겹치는 자리에는 나타나지 않는다.
-    for (const o of agents) if (o !== ag && o.active && o.edge && !(jq && o.edge === e && (o.lane !== ag.lane || o.motion[0] - o.len * 0.5 > m[0])) && Mabs(o.motion[4] - m[4]) < 10 && Mabs(o.motion[6] - m[6]) < 10 && (!o.edge.ys && !e.ys || Mabs(o.motion[5] - m[5]) < 3.5)) {
+    for (const o of agents) if (o !== ag && o.active && o.edge && !(jq && o.edge === qe && (o.lane !== ag.lane || o.motion[0] - o.len * 0.5 > m[0])) && Mabs(o.motion[4] - m[4]) < 10 && Mabs(o.motion[6] - m[6]) < 10 && (!o.edge.ys && !e.ys || Mabs(o.motion[5] - m[5]) < 3.5)) {
       if (tries && !at) return spawnAgent(ag, px, pz, salt + 17, ring, tries - 1);
       ag.active = false; ag.edge = null; writeInstanceMatrix(ag); return false;
     }
