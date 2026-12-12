@@ -408,7 +408,7 @@ export function createCarjack(g) {
     hideDoor(); limbs(person, 0, 0, 0, 0); person.rotation.set(0, j.yaw, 0); jack = null; st.seat = null;
     g.setMode('drive');
     save.n = (save.n || 0) + 1; store();
-    toast(fmt(T.jacked, { n: save.n }));
+    toast(fmt(T.jacked, { n: save.n })); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'jack' } })); // 플레이 기록(public/god/playlog.js)
     // 신고: 순찰차는 바로 ★★, 일반 차는 근처 경찰이 보거나 목격자가 신고하면 ★
     const w = tr()?.wanted;
     if (w) {
@@ -872,7 +872,7 @@ export function createCarjack(g) {
       mhud.textContent = `🚑 환자 상태 ${Math.max(0, em.hp | 0)}%  ${em.h.n} ${d | 0}m`;
       if (d < 35 && spd < 2) {
         const won = 15000 + Math.round(Math.max(0, em.hp) * 150 / 100) * 100;
-        G().quests?.addWon?.(won); save.rescues = (save.rescues || 0) + 1; store();
+        G().quests?.addWon?.(won); save.rescues = (save.rescues || 0) + 1; store(); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'help' } }));
         emEnd(`🏥 ${em.h.n} 도착! 환자를 무사히 이송했습니다 +${won.toLocaleString()}원 (누적 ${save.rescues}명)`);
       } else if (em.hp <= 0) emEnd('🚑 이송이 너무 늦었습니다');
       return;
@@ -895,7 +895,7 @@ export function createCarjack(g) {
     mhud.textContent = em.fire > 0 ? `🚒 불길 ${em.fire | 0}%  ${spray ? '물 뿌리는 중!' : d < 22 ? '차를 세우면 물을 뿌립니다' : '현장까지 ' + (d | 0) + 'm'}` : '';
     if (em.fire <= 0) {
       const won = 20000 + Math.max(0, Math.round((90 - em.t) * 2)) * 100;
-      G().quests?.addWon?.(won); save.fires = (save.fires || 0) + 1; store();
+      G().quests?.addWon?.(won); save.fires = (save.fires || 0) + 1; store(); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'help' } }));
       emEnd(`🚒 화재 진압 완료! +${won.toLocaleString()}원 (누적 ${save.fires}건)`);
     } else if (em.t > 240 || d > 700) emEnd('🚒 다른 소방대가 불을 껐습니다');
   }
