@@ -1,7 +1,7 @@
 // 플레이어 성격 추정 모형(public/god/b5.js) 시험: 닫힌 해와 일치, 장면 열쇠 형식, 합성 플레이어 회복과 구간 보정.
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { estimate, ITEMS, ITEM, predict, T5 } from '../public/god/b5.js';
+import { estimate, ITEMS, ITEM, predict, T5, profiles } from '../public/god/b5.js';
 let fail = 0; const ok = (c, m) => { if (!c) { fail++; console.error('FAIL', m); } };
 const P = JSON.parse(readFileSync(new URL('../public/data/npc/psyche.json', import.meta.url)));
 // 1) 증거가 없으면 사전분포 그대로
@@ -25,5 +25,11 @@ const out = execFileSync('node', [new URL('../research/player-b5/validate.mjs', 
 const row = name => out.split('\n').find(l => l.startsWith('| ' + name + ' |'))?.split('|').map(s => s.trim()).filter(Boolean);
 const items = row('문항 20개'); ok(items && items.slice(1, 6).every(v => +v > 0.7), 'items recovery > .7');
 for (const l of out.split('\n').filter(l => /^\| [^|-]/.test(l) && !l.startsWith('| 증거'))) { const cov = parseFloat(l.split('|').at(-3)); ok(cov >= 70 && cov <= 90, 'coverage ' + l); }
+// 여러 평가: 외향 문항에 강하게 답하면 E, 내향이면 I. 증거가 없으면 반반이고 흥미 유형은 여섯 글자 모두
+{ const ix = ITEMS.map((it, i) => [it, i]).filter(([it]) => it[0] === 'E');
+  const hi = profiles(estimate({ items: Object.fromEntries(ix.map(([it, i]) => [i, it[1] > 0 ? 5 : 1])) }, null)), lo = profiles(estimate({ items: Object.fromEntries(ix.map(([it, i]) => [i, it[1] > 0 ? 1 : 5])) }, null)), z = profiles(estimate({}, null));
+  ok(hi.type[0] === 'E' && hi.p[0] > 0.8 && lo.type[0] === 'I' && lo.p[0] < 0.2, 'type4 E/I follows extraversion items');
+  ok(Math.abs(z.p[0] - 0.5) < 1e-6 && z.riasec.length === 6 && z.code.length === 3, 'profiles neutral without evidence');
+  ok(hi.riasec[0][0] === 'E' || hi.riasec[0][0] === 'S', 'extraverted interest code starts with E or S'); }
 if (fail) { console.error(`player-b5: ${fail} failed`); process.exit(1); }
 console.log('[PASS] player-b5 estimator, keys, prediction, synthetic recovery and 80% interval calibration');
