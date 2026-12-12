@@ -245,7 +245,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (cd.quizCard) { const v = cd.quizCard(); addCard(v.got, v.title, v.desc, v.btns); }
         if (cd.passCard) { const v = cd.passCard(); addCard(v.got, v.title, v.desc, []); }
         if (cd.festCard) { const f = cd.festCard(P.x, P.z); addCard(f.got, f.title, f.desc, f.go ? [['🎉 지금 축제로', () => { toggle(false); f.go(); }]] : []); }
-        if (cd.marketCard) { const m = cd.marketCard(P.x, P.z); addCard(m.got, m.title, m.desc, m.go ? [['🧺 가장 가까운 장으로', () => { toggle(false); m.go(); }]] : []); }
+        if (cd.marketCard) { const m = cd.marketCard(P.x, P.z); addCard(m.got, m.title, m.desc + (m.haggle || ''), m.go ? [['🧺 가장 가까운 장으로', () => { toggle(false); m.go(); }]] : []); }
         // 광역시 기차 순례: 하루 안에 기차로 광역시 5곳, 오늘 진행과 다음 기차
         if (cd.hopperCard) { const v = cd.hopperCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         // 철도 여행자(KTX,SRT 역 도장): 노선마다, '다음 역으로'는 그 노선의 가장 가까운 미도장 역으로

@@ -7,6 +7,7 @@
 //   의자: s = 22.5 + 45k, 물 쪽 d = +1.6m, 물을 봄(앉는 판 1.6 × 0.45m 높이 0.45, 등판은 땅 쪽, 다리 2)
 //   가로등: s = 30k, 땅 쪽 d = −2.2m, 기둥 0.14 × 4.6m, 산책로 쪽 팔 1m, 등 머리(밝은 색)
 //   생략: 소품의 어느 부분 자리라도 건물 안, 차도(등급 ≤ 5) 0.3m 안. 가로대는 양끝 기둥과 가운데가 다 될 때만
+//     강 선은 선 위 점이나 소품 자리가 지형 물 칸(o.coverAt 3)이면 생략(추정 둑길 선이 물속을 지나는 곳)
 // 메시 1개(DC +1): 단위 상자(Lambert + instanceColor), 이름 promenades. 충돌체 없음. 지방 청크(manifest에 없는 청크)만
 // 밤(gpu-a shots-1212-c 3: 해운대 밤 가로등 빛이 거의 안 보임): 가로등 머리 발광 메시 promenade-lamp-heads와 빛 웅덩이 promenade-light-pools(밤에만, DC +2)
 //   길 가로등과 같은 밤 모습: 웅덩이는 길 가로등 웅덩이 메시(streetlight-pools)의 재질을 그대로 같이 씀(같은 셰이더, 같은 uGlow 해질녘 0.6,밤 1 곡선),
@@ -42,7 +43,8 @@ export function make(L) {
     // 선 하나를 예전 순서대로 훑으며 표본마다 put(o)
     const scan = (ln, li, put) => {
       const w = walker(ln.P);
-      const at = (s, d, k) => { const [x, z, tx, tz] = w.at(s), nx = -tz * ln.water, nz = tx * ln.water; put({ k, line: li, s, x: x + nx * d, z: z + nz * d, tx, tz, nx, nz }); };
+      // lx, lz = 선 위 점(물 검사), river = 강 선
+      const at = (s, d, k) => { const [x, z, tx, tz] = w.at(s), nx = -tz * ln.water, nz = tx * ln.water; put({ k, line: li, s, x: x + nx * d, z: z + nz * d, tx, tz, nx, nz, lx: x, lz: z, river: ln.kind === 'river' }); };
       for (let s = 0; s <= w.len + 1e-6; s += POST) if (s % GAPE >= GAPW) at(s, DR, 'post');
       for (let s = BENCH / 2; s <= w.len; s += BENCH) at(s, DB, 'bench');
       for (let s = 0; s <= w.len; s += LAMP) at(s, DL, 'lamp');
@@ -76,16 +78,18 @@ export function make(L) {
     return { all, posts, get: key => chunk(key)[0] || undefined, values: () => all().values() };
   };
   // 반환 [{ x, y(가운데), z, yaw, s, col }], 기록 placeSteps.last = { posts, rails, benches, lamps, lines(이 청크에 소품 있는 선 id) }
-  function* placeSteps({ tx, tz, bAt, rd, H, samples }) {
+  function* placeSteps({ tx, tz, bAt, rd, H, samples, cover }) {
     const out = [], S = samples.get(tx + ',' + tz) || [], stat = { posts: 0, rails: 0, benches: 0, lamps: 0, lines: new Set() };
     const ok = (x, z) => !rd(x, z, 0.3, 5) && !bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
     const box = (x, y, z, yaw, s, col, lh) => out.push(lh ? { x, y, z, yaw, s, col, lh } : { x, y, z, yaw, s, col });
+    // 강 선 표본: 선 위 점이나 소품 자리가 지형 물 칸(cover 3)이면 생략(shots-1212-z 2: 태화강 중류 둑길 추정선이 215 m 물속, 난간,가로등,의자가 강 가운데 섰음). 해변 선은 그대로(방파제 난간)
+    const wet = p => !!cover && p.river && (cover(p.lx, p.lz) === 3 || cover(p.x, p.z) === 3);
     let n = 0;
     for (const p of S) {
       if (++n % 256 === 0) yield;
       // 소품 부분 자리(의자 등판,다리, 가로등 팔,머리)도 모두 건물,차도 밖일 때만
       const parts = p.k === 'bench' ? [[0, 0], [-0.22, 0], [0, -0.65], [0, 0.65]] : p.k === 'lamp' ? [[0, 0], [0.5, 0], [0.95, 0]] : [[0, 0]];
-      if (!parts.every(([d, t]) => ok(p.x + p.nx * d + p.tx * t, p.z + p.nz * d + p.tz * t))) continue;
+      if (wet(p) || !parts.every(([d, t]) => { const x = p.x + p.nx * d + p.tx * t, z = p.z + p.nz * d + p.tz * t; return ok(x, z) && !(p.river && cover?.(x, z) === 3); })) continue;
       const g = H(p.x, p.z), yawT = Matan2(-p.tz, p.tx);
       stat.lines.add(p.line);
       if (p.k === 'post') { box(p.x, g + 0.55, p.z, yawT, [0.06, 1.1, 0.06], RAIL); stat.posts++; }
@@ -107,7 +111,7 @@ export function make(L) {
     for (const a of S) {
       if (a.k !== 'post') continue;
       const b = samples.posts.get(a.line + ':' + (a.s + POST).toFixed(2));
-      if (!b || !ok(a.x, a.z) || !ok(b.x, b.z) || !ok((a.x + b.x) / 2, (a.z + b.z) / 2)) continue;
+      if (!b || wet(a) || wet(b) || (a.river && cover?.((a.x + b.x) / 2, (a.z + b.z) / 2) === 3) || !ok(a.x, a.z) || !ok(b.x, b.z) || !ok((a.x + b.x) / 2, (a.z + b.z) / 2)) continue;
       const l = Mhypot(b.x - a.x, b.z - a.z), yaw = Matan2(-(b.z - a.z), b.x - a.x), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2, gm = (H(a.x, a.z) + H(b.x, b.z)) / 2;
       for (const y of [0.5, 1.0]) box(mx, gm + y, mz, yaw, [l, 0.05, 0.04], RAIL);
       stat.rails++;
@@ -173,7 +177,7 @@ export function make(L) {
       const lines = linesOf(prom, bike), samples = samplesOf(lines);
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
-        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, samples }) : []; },
+        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, samples, cover: o.coverAt }) : []; },
         onRebuild: placed => night.set(placed),
       });
       inner.mesh.name = 'promenades';

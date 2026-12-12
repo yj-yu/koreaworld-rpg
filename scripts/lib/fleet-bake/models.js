@@ -896,8 +896,34 @@ function towTruck(g){
   for(const side of [-1,1]){box(s,red,side*1.0,1.0,d0-.04,.2,.14,.04);box(s,0x55595e,side*(W-.05),.8,-.6,.08,.3,2.2);}
   for(const z of [z0+1.25,-1.9])for(const side of [-1,1])wheel(s,side*.98,.52,z,.52,z>0?.36:.6,side,"truck");
   // 경광등은 칠하지 않는 부품("beacon", 구급차와 같음): "body"의 반사 배율이면 황색등 판별 범위 밖으로 나감
-  const bc=shape();box(bc,0xcd931e,0,3.24,z0+1.55,1.3,.14,.28);
+  // [BLDG-A] V45 경광등을 지붕에서 띄운 막대 모양으로(gpu-a 1212-z 3: 납작한 판이 노란 운전석 색과 한 덩어리로 보였음):
+  // 검은 받침대(다리 2개, 판) 위에 황색 렌즈 4칸(둥근 윗면 겹), 칸 사이 검은 틈. 받침,틈은 짙은 색이라 인스턴스 색(노랑)을 곱해도 짙음.
+  // 렌즈는 그대로 class 9(평소 x.6 어둡고 비상등 때 주황으로 깜빡임), 폭 1.36 m, 지붕(3.16 m) 위 .10 m 띄움.
+  const bc=shape(),bk=0x1c1f22,zb=z0+1.55;
+  for(const side of [-1,1])box(s,bk,side*.52,3.2,zb,.1,.08,.18);
+  box(s,bk,0,3.27,zb,1.46,.06,.34);
+  for(const x of [-.51,-.17,.17,.51]){box(bc,0xcd931e,x,3.37,zb,.3,.14,.26);box(bc,0xcd931e,x,3.455,zb,.24,.03,.2);}
+  for(const x of [-.34,0,.34])box(s,bk,x,3.36,zb,.04,.12,.24);
   part(g,"body",s);part(g,"beacon",bc);return [];
+}
+// [BLDG-A] V44 이동식 크레인 트럭(공사장 주차 전용 종류 crane; truck_1t 키에 finish "crane"): 일반 모양, 상표,글자 없음, 치수 추정.
+// 3축 운반차(길이 9.6 m) + 앞 운전석(캡오버) + 아웃리거 4개(높이 1.3 m 아래) + 뒤 회전체(운전실, 평형추) + 높이 세운 2단 붐(노랑 정점색, 끝 높이 약 12.4 m) + 줄,갈고리.
+// 교통 셰이더는 (|x| > 1.2 또는 |z| > 4.8)이고 y > 2.7인 면을 버스 행선판(6번 판정)으로 보므로, 2.7 m 위는 모두 |x| <= 1.2, |z| <= 4.8 안에 둠(tests/site-big-vehicles.mjs가 정점마다 확인). 붐은 beam(모서리 x = ±폭/2, 가운데 줄 정점 없음:
+// 택시 지붕등 판정(|x| < .25) 피함). 정점색이 최종 색(인스턴스 색 흰색).
+function craneTruck(g){
+  const s=shape(),ck=0x2b2e33,cw=0xeef0f2,dk=0x6d7176,yl=0xf2c230,W=1.2;
+  cabOver(s,2.25,cw);
+  box(s,ck,0,.95,-.9,1.1,.32,7.6);box(s,cw,0,1.42,-1.35,W*2,.62,6.0);
+  for(const z of [1.7,-4.2])for(const side of [-1,1]){box(s,dk,side*1.75,1.15,z,1.1,.18,.3);box(s,dk,side*2.25,.55,z,.22,1.0,.22);box(s,ck,side*2.25,.05,z,.6,.1,.6);}
+  box(s,dk,0,1.86,-2.6,1.8,.26,1.8);
+  box(s,cw,-.7,2.55,-2.0,.9,1.1,1.5);box(s,fGlass,-.7,2.7,-1.24,.8,.55,.03);box(s,fGlass,-1.16,2.7,-2.0,.03,.55,1.1);
+  box(s,ck,.15,2.45,-4.25,1.9,.95,1.0);
+  const p0=[0,2.95,-3.0],p1=[0,7.6,0.0],p2=[0,12.4,3.9];
+  box(s,dk,0,2.7,-3.0,.9,.5,.9);beam(s,yl,p0,p1,.72);beam(s,yl,p1,p2,.56);beam(s,ck,[.0,2.4,-.6],[0,5.2,.2],.26);
+  beam(s,dk,[.3,12.2,4.0],[.3,5.4,4.0],.05);box(s,ck,.3,5.1,4.0,.6,.6,.4);box(s,dk,.3,4.65,4.0,.3,.3,.2);
+  for(const side of [-1,1]){box(s,red,side*1.0,1.0,-4.78,.2,.14,.04);box(s,0x55595e,side*(W-.05),.8,-.9,.08,.3,2.4);}
+  for(const z of [3.5,-1.8,-3.15])for(const side of [-1,1])wheel(s,side*.98,.52,z,.52,z>0?.36:.6,side,"truck");
+  part(g,"body",s);return [];
 }
 function ambulance(g,spec){
   const slots=shell("truck_1t",g,0xf4f5f6,specs.truck_1t);
@@ -968,6 +994,7 @@ function template(id,finish){
   else if(finish==="container")slots=containerTruck(root);
   else if(finish==="mixer")slots=mixerTruck(root);
   else if(finish==="tow")slots=towTruck(root);
+  else if(finish==="crane")slots=craneTruck(root);
   else if(id==="ambulance")slots=ambulance(root,spec);
   else if(id==="firetruck")slots=firetruck(root,spec,finish);
   else if(id===policeID)slots=FleetPoliceModel.build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList});
