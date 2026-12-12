@@ -1,3 +1,4 @@
+import { hypot } from '../lib/hyp.js';
 // E 키 도시 상호작용 (편의점,카페,식당,ATM,약국, 벤치,공중전화,음수대,운동기구,한강 라면, 지하철 개찰구, 버스 대기 승차, 따릉이, 택시, 보행자 버튼)
 // Vite 번들 밖 모듈: 처음 걸을 때 한 번 받습니다. three.js를 쓰지 않고 장면의 기존 메시(InstancedMesh 행렬, 간판 signInfo)와 교통 데이터만 읽습니다.
 // 표,문구,가격은 data/city-interact.json (가격은 대표 예시값, 실제 가게 가격 아님). 다른 모듈은 register({ near(x, z) }) 로 후보를 더할 수 있습니다.
@@ -39,11 +40,11 @@ export async function createCityInteract(g) {
       if (!m?.visible || !m.count) continue;
       const a = m.instanceMatrix.array;
       for (let i = 0; i < m.count; i++) {
-        const o = i * 16, px = a[o + 12], pz = a[o + 14], d = Math.hypot(px - x, pz - z);
+        const o = i * 16, px = a[o + 12], pz = a[o + 14], d = hypot(px - x, pz - z);
         if (d > r + 1.5) continue;
         // 로컬 (ox, oz)를 월드로: 행렬 첫 열 = 로컬 x축, 셋째 열 = 로컬 z축 (회전만, 스케일 1 가정)
         const wx = px + a[o] * ox + a[o + 8] * oz, wz = pz + a[o + 2] * ox + a[o + 10] * oz;
-        out.push({ kind, x: wx, z: wz, y: a[o + 13], yaw: Math.atan2(a[o + 8], a[o + 10]), d: Math.hypot(wx - x, wz - z), r, label, icon });
+        out.push({ kind, x: wx, z: wz, y: a[o + 13], yaw: Math.atan2(a[o + 8], a[o + 10]), d: hypot(wx - x, wz - z), r, label, icon });
       }
     }
   };
@@ -53,7 +54,7 @@ export async function createCityInteract(g) {
       const info = o.userData.signInfo;
       if (!info) continue;
       for (const s of info) {
-        const d = Math.hypot(s[0] - x, s[1] - z);
+        const d = hypot(s[0] - x, s[1] - z);
         if (d > (drive ? 14 : 5) || s[2] > g.st.pos.y + 7) continue;
         const [kind, re, icon, verb] = shopRe.find(([, re]) => !re || re.test(s[3]));
         if (drive && !J.drive.includes(kind)) continue;
@@ -80,11 +81,11 @@ export async function createCityInteract(g) {
     if (sw) out.push({ kind: 'subway', x, z, d: sw.dist, r: 14, s: sw.station, icon: '🚇', label: fmt(T.subway, { s: sw.station.name }) + ' ' + T.tm });
     const tr = g.traffic(), G = tr?.graph;
     for (const b of near64(G?.busStops, 'bs', x, z, b => [b.x, b.z])) {
-      const d = Math.hypot(b.x - x, b.z - z);
+      const d = hypot(b.x - x, b.z - z);
       if (d < 9) out.push({ kind: 'bus', x: b.x, z: b.z, d, r: 9, s: b, icon: '🚏', label: fmt(T.busStop, { s: b.name }) });
     }
     for (const L of near64(G?.lights, 'lt', x, z, L => [L[0], L[1]])) {
-      const d = Math.hypot(L[0] - x, L[1] - z), R = (L[7] || 12) * 0.5 + 7;
+      const d = hypot(L[0] - x, L[1] - z), R = (L[7] || 12) * 0.5 + 7;
       if (d < R && d > R - 9) out.push({ kind: 'cross', x, z, d: 6 + (R - d) * 0.1, r: R, L, icon: '🚦', label: T.cross, low: 1 });
     }
   };
@@ -93,7 +94,7 @@ export async function createCityInteract(g) {
     const gy = st.pos.y;
     // 엘리베이터로 올라온 옥상이면 내려가기
     if (liftBack && gy > g.heightAt(x, z) + 8) {
-      if (Math.hypot(liftBack.x - x, liftBack.z - z) < 70) out.push({ kind: 'down', x, z, d: 4, r: 5, icon: '🛗', label: T.liftDown, low: 1 });
+      if (hypot(liftBack.x - x, liftBack.z - z) < 70) out.push({ kind: 'down', x, z, d: 4, r: 5, icon: '🛗', label: T.liftDown, low: 1 });
       return;
     }
     if (gy > g.heightAt(x, z) + 1) return;
@@ -132,7 +133,7 @@ export async function createCityInteract(g) {
     cur = out.find(c => c.d <= c.r) || null;
     // 걷는 NPC가 바로 옆이면 낮은 우선순위(택시,보행자 버튼)는 NPC 대화에 양보
     const n = g.npc()?.nearest;
-    if (cur?.low && n && Math.hypot(n.x - p.x, n.z - p.z) < 3) cur = null;
+    if (cur?.low && n && hypot(n.x - p.x, n.z - p.z) < 3) cur = null;
     const ph = cur ? '<kbd>E</kbd>' + cur.icon + ' ' + esc(cur.label) : '';
     if (ph !== lastPh) { lastPh = ph; prompt.style.display = cur ? 'block' : 'none'; if (cur) prompt.innerHTML = ph; }
   }
@@ -233,7 +234,7 @@ export async function createCityInteract(g) {
     const esc = e => { if (e.code === 'Escape') { e.stopPropagation(); e.preventDefault(); end(); } };
     D.addEventListener('keydown', esc, true);
     cv.onpointerdown = e => { if (done) return; const r = cv.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
-      const i = tg.findIndex(q => Math.hypot(q.x - px, q.y - py) < q.r); if (i >= 0) { tg.splice(i, 1); hit++; sfx('tap'); } else miss++; };
+      const i = tg.findIndex(q => hypot(q.x - px, q.y - py) < q.r); if (i >= 0) { tg.splice(i, 1); hit++; sfx('tap'); } else miss++; };
     const loop = now => {
       const dt = (now - last) / 1000, el2 = (now - t0) / 1000; last = now;
       if (el2 >= DUR) return end();
@@ -361,7 +362,7 @@ export async function createCityInteract(g) {
     bus(c) {
       const tr = g.traffic(), rows = [], seen = new Set();
       for (const ag of tr?.agents || []) if (ag.active && ag.isBus && !seen.has(ag.lineNo)) {
-        const d = Math.hypot(ag.motion[4] - c.x, ag.motion[6] - c.z);
+        const d = hypot(ag.motion[4] - c.x, ag.motion[6] - c.z);
         if (d < 900) { seen.add(ag.lineNo); rows.push([d, fmt(T.busEta, { no: ag.showNo ?? ag.lineNo, name: ag.showName ?? ag.lineName, m: Math.max(1, Math.round(d / 8 / 60)), d: Math.round(d) })]); }
       }
       rows.sort((a, b) => a[0] - b[0]);
@@ -375,7 +376,7 @@ export async function createCityInteract(g) {
       // 서울 중형택시 심야 할증(2022-12 시행): 22~23시, 02~04시 20 %, 23~02시 40 %. 100원 단위
       const p = st.pos, h = hourNow() % 24, nk = J.fare.night.find(([a, b]) => a <= h && h < b)?.[2] || 1;
       return show(T.taxiT, nk > 1 ? fmt(T.taxiNight, { p: Math.round(nk * 100 - 100) }) : '', J.taxi.map(([name, lat, lon]) => {
-        const [x, z] = g.toXZ(lat, lon), m = Math.hypot(x - p.x, z - p.z) * 1.3;
+        const [x, z] = g.toXZ(lat, lon), m = hypot(x - p.x, z - p.z) * 1.3;
         const n = Math.round((J.fare.taxiBase + Math.max(0, Math.ceil((m - J.fare.taxiBaseM) / J.fare.taxiStepM)) * J.fare.taxiStep) * nk / 100) * 100;
         return ['🚕 ' + name, n, () => pay(n).then(ok => { if (ok) ride(x, z, fmt(T.taxiGo, { d: name, km: (m / 1e3).toFixed(1), n: n.toLocaleString() })); return ok; })];
       }));
@@ -440,14 +441,14 @@ export async function createCityInteract(g) {
     const hit = (x, z) => Math.abs(x) > hw || Math.abs(z) > hd || room.solid.some(([a, b, c2, d2]) => x > a - 0.3 && x < c2 + 0.3 && z > b - 0.3 && z < d2 + 0.3);
     inside = {
       c, room, near(out) {
-        const L = (x, z) => Math.hypot(lx - x, lz - z);
+        const L = (x, z) => hypot(lx - x, lz - z);
         if (L(...room.door) < 1.4) out.push({ kind: 'exit', d: L(...room.door), r: 1.4, icon: '🚪', label: T.exit });
         if (room.counter.length && L(...room.counter) < 1.8) out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: L(...room.counter), r: 1.8, icon: kind === 'kara' ? '🎤' : c.icon, label: T[kind === 'kara' ? 'singHere' : kind === 'pc' ? 'pcHere' : 'order'] });
         for (const [sx, sz, k2, icon, si] of room.spots || []) if (L(sx, sz) < 1.2) out.push({ kind: 'spot', sk: k2, si, d: L(sx, sz), r: 1.2, icon, label: T['sp_' + k2] });
         for (const [sx, sz, yaw] of room.seats) if (L(sx, sz) < 1.1) out.push({ kind: 'seat', x: ox + sx, z: oz + sz, y: y + 0.05, yaw, d: L(sx, sz), r: 1.1, icon: '🪑', label: T.sitIn });
       },
       step(dt) {
-        if (Math.hypot(st.pos.x - ox - lx, st.pos.z - oz - lz) > 1.5 || st.mode !== 'walk') { exit(); return false; }
+        if (hypot(st.pos.x - ox - lx, st.pos.z - oz - lz) > 1.5 || st.mode !== 'walk') { exit(); return false; }
         const k = g.keys, f = (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0) - (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0), sd = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
         const sp = k.has('ShiftLeft') ? 3.6 : 2.2;
         g.velVec.set(0, 0, 0);
@@ -519,12 +520,12 @@ export async function createCityInteract(g) {
       if (boostT > 0 && (boostT -= dt) <= 0) st.walkMul = 1;
       if (waitBus) {
         const tr = g.traffic();
-        if (Math.hypot(st.pos.x - waitBus.x, st.pos.z - waitBus.z) > 3 || st.mode !== 'walk') waitBus = null;
+        if (hypot(st.pos.x - waitBus.x, st.pos.z - waitBus.z) > 3 || st.mode !== 'walk') waitBus = null;
         else if (tr?.nearestBus?.(st.pos, 16)) { const f = waitBus.f || J.fare.bus; waitBus = null; pay(f).then(ok => { if (ok && tr.toggleBusRide()) g.toast(fmt(T.busBoard, { n: f.toLocaleString() })); }); }
       }
       if (crossL) {
         const p = st.pos, L = crossL;
-        if (Math.hypot(L[0] - p.x, L[1] - p.z) > (L[7] || 12) + 20) crossL = null;
+        if (hypot(L[0] - p.x, L[1] - p.z) > (L[7] || 12) + 20) crossL = null;
         else if (g.npc()?.pedGo?.(p.x, p.z, L[0] - p.x, L[1] - p.z)) { crossL = null; g.toast(T.crossGo); }
       }
     },
