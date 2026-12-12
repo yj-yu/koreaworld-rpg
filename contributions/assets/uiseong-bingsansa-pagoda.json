@@ -1,0 +1,13 @@
+{
+  "id": "uiseong-bingsansa-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda at Bingsansa Temple Site, Uiseong (의성 빙산사지 오층석탑)",
+  "files": ["models/heroes/uiseong-bingsansa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.755646798823, 36.2308026426701],
+  "notes": "Original Blender stone geometry in meters, +Y up, +Z toward the niche, centered at ground level. The provisional WGS84 origin is the Korea Heritage Service monument pin at Binggye-ri san 70 (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123703270000&pageNo=1_1_1_1), corroborated at site level by Uiseong County (https://www.usc.go.kr/geopark/page.do?mnu_uid=1766). The Academy of Korean Studies records the 8.15 m total height, 1.53 m high by 1.16 m wide by 0.56 m deep niche, and four lower and five upper steps per roof (https://encykorea.aks.ac.kr/Article/E0043277). The 5.36 m square footing, 3.85/3.52/3.18/2.90/2.63 m eave spans, course elevations and color are estimates. Blender reimport verified the bounds, opening and roof courses, with oblique renders compared against the Academy's 2014 photographs. Bearing, footing center and grade still need independent placement evidence. See audit/regional-landmarks/uiseong-bingsansa-pagoda.md."
+}
