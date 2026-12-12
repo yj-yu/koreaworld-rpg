@@ -20,6 +20,7 @@ import { createShelf, SHELF_GOAL, SHELF_REWARD } from './shelf-core.js';
 import { createTransitPass, GOAL as PASS_GOAL } from './transit-pass.js';
 import { createBusRide, nextStops, rideCard } from './bus-ride-core.js';
 import { createFinds, FIND_REWARD, FIND_AFTER_H, SNACKS } from './finds-core.js';
+import { createJegi, jegiSites, JEGI_R, WIN as JEGI_WIN, REC_XP as JEGI_XP, GOAL as JEGI_GOAL, GOAL_XP as JEGI_GOAL_XP } from './jegi-core.js';
 import { createErrands, PARCELS as ERRAND_PARCELS } from './errand-core.js';
 import { createCats, COATS as CAT_COATS, CAT_PARTS, CAT_REWARD } from './cat-core.js';
 import { createSkips, nearWater, SKIP_KEY, REC_XP as SKIP_XP, PERIOD as SKIP_PERIOD } from './skip-core.js';
@@ -488,6 +489,82 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
       got: met.length >= all.length, title: `${met.length >= all.length ? '🏆' : '📦'} 시장 심부름 (도시 ${met.length}/${all.length})`,
       desc: all.map(k => `${S.cities[k] ? '✅' : '⬜'} <span>${CITY_NAME[k] || k}</span>${S.cities[k] ? ` <small>${S.cities[k]}번 배달</small>` : ''}`).join(SEP)
         + `<br><small><span>광역시 전통시장 안을 걸으면 가게 주인이 작은 배달을 부탁해요</span> <span>(시장마다 하루 한 번)</span></small>`,
+    };
+  }
+  // 제기차기(jegi-core.js): 지방 도시 명소,공원,번화가(city-data l, p, a) 120 m 안을 걸으면 오른쪽 칸(아래에서 380 px)에 한 판 안내.
+  // Shift+Space(또는 단추)로 시작, 판 동안 Space 로 차기(제기가 아래 칸에 닿을 때). 두 키 모두 그때만 '맡은 키'(src/key-claims.js)라
+  // 본 게임(Space 뛰기)은 건너뜀. 처리기는 버블 단계(맛보기,흥정 capture 키와 겹치지 않음). 새 기록이면 '+XP' 알림, 알림 '끔'이면 칸도 없음. 그리기 0
+  const jegi = createJegi(core.saved), jgSites = jegiSites(CITY_DATA, toXZ), jgBox = D.createElement('div');
+  jgBox.id = 'journey-jegi';
+  const jgcss = D.createElement('style');
+  jgcss.textContent = `#journey-jegi{position:fixed;right:16px;bottom:380px;z-index:39;max-width:min(240px,70vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.84);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-jegi.on{opacity:1;transform:none;pointer-events:auto}#journey-jegi button{margin-top:4px;padding:3px 10px;border:0;border-radius:8px;background:#2f6fd1;color:#fff;font:inherit;cursor:pointer}#journey-jegi .lane{position:relative;height:90px;width:36px;margin:6px auto;border-radius:8px;background:rgba(255,255,255,.12);overflow:hidden}#journey-jegi .lane b{position:absolute;left:0;right:0;bottom:0;height:${Math.round(JEGI_WIN * 100)}%;background:rgba(250,204,21,.35)}#journey-jegi .lane i{position:absolute;left:50%;top:0;font-style:normal;transform:translate(-50%,-50%);animation:jgf linear forwards}@keyframes jgf{from{top:0}to{top:100%}}`;
+  D.head?.appendChild?.(jgcss); D.body?.appendChild?.(jgBox);
+  // jgStill: 거의 서 있음(지난 폴부터 1.2 m/s 미만). Shift 는 달리기라 Shift+Space(달리며 뛰기)는 서 있을 때만 시작 키로 맡음
+  let jgSite = null, jgSig = '', jgMsg = null, jgMsgT = 0, jgOn = false, jgPrev = null, jgStill = false;
+  const jgInput = () => /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '');
+  const jgPlain = e => !(e.ctrlKey || e.metaKey || e.altKey) && !jgInput();
+  // 판 동안: Space(Shift 와 상관없이), 판이 없고 칸이 떠 있으면: Shift+Space
+  const jgClaim = e => e?.type !== 'keyup' && e.code === 'Space' && jgPlain(e) && (jegi.round ? true : !!(jgSite && jgStill && e.shiftKey));
+  const jgKd = e => {
+    if (!jgClaim(e)) return;
+    e.preventDefault?.();
+    if (!e.repeat) jegiNow();
+  };
+  jgBox.addEventListener?.('click', e => { if (e?.target?.closest?.('[data-jegi]') || e?.target?.dataset?.jegi) jegiNow(); });
+  function jgEnd(ev, now) {
+    const cn = core.cityAt(G?.st?.pos?.x ?? 0, G?.st?.pos?.z ?? 0)?.name || CITY_NAME[ev.city] || ev.city;
+    jgMsg = ev.n ? `<b>🪶 ${ev.n}번 찼어요!</b>` + (ev.rec && ev.prev ? ' <small>(새 기록)</small>' : '') : `<b>🪶 헛발질!</b><div><small>제기가 아래 칸에 닿을 때 차 보세요</small></div>`;
+    if (ev.n && ev.why !== 'early') jgMsg += `<div><small>제기를 떨어뜨렸어요</small></div>`;
+    jgMsgT = now + 3500;
+    if (ev.rec && ev.n) { toast?.(`🪶 ${cn} 제기차기 새 기록: ${ev.n}번 +${JEGI_XP} XP`); try { reward?.(JEGI_XP, 0); } catch {} }
+    if (ev.goal) { setTimeout(() => toast?.(`🏅 제기차기 ${JEGI_GOAL}번 넘김! +${JEGI_GOAL_XP} XP`), 2400); try { reward?.(JEGI_GOAL_XP, 0); } catch {} }
+    save();
+  }
+  function jgDraw(now) {
+    const r = jegi.round, site = jgSite;
+    let html = '';
+    if (r) html = `<b>🪶 제기차기 ${r.n}번</b><div class="lane"><b></b><i data-k="${r.n}" style="animation-duration:${r.P}s">🪶</i></div><div><small>제기가 아래 칸에 닿을 때 Space</small></div>`;
+    else if (jgMsg && now < jgMsgT) html = jgMsg;
+    else if (site) {
+      const b = jegi.best(site.city);
+      html = `<b>🪶 제기차기</b>` + (b ? ` <small>이곳 최고 ${b}번</small>` : '') + `<div><small>서서 Shift+Space 로 시작</small></div><button type="button" data-jegi="1">🪶 시작</button>`;
+    }
+    if (html !== jgSig) { jgSig = html; jgBox.innerHTML = html; }
+    jgBox.classList[html ? 'add' : 'remove']('on');
+    const want = !!(r || site);
+    if (want !== jgOn) {
+      jgOn = want; globalThis[want ? 'addEventListener' : 'removeEventListener']?.('keydown', jgKd);
+      const KC = (globalThis.__keyClaims ||= new Set()); if (want) KC.add(jgClaim); else KC.delete(jgClaim);
+    }
+  }
+  function checkJegi(x, z, now = Date.now()) {
+    const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
+    const onFoot = !!st && (st.mode === 'walk' || st.mode === 'run') && !rd && toastLevel !== 'off';
+    const dt = jgPrev ? (now - jgPrev.t) / 1000 : 0; jgStill = !!jgPrev && dt > 0 && dt < 3 && Math.hypot(x - jgPrev.x, z - jgPrev.z) / dt < 1.2; jgPrev = { x, z, t: now };
+    const ev = jegi.tick(now);
+    if (ev) jgEnd(ev, now);
+    if (!onFoot && jegi.round) jegi.cancel();
+    const c = onFoot ? core.cityAt(x, z) : null;
+    jgSite = null;
+    if (c) { let bd = JEGI_R; for (const t of jgSites) { if (t.city !== c.id) continue; const d = Math.hypot(t.x - x, t.z - z); if (d < bd) { bd = d; jgSite = t; } } }
+    if (!jgSite && jegi.round) jegi.cancel();
+    jgDraw(now);
+    return ev;
+  }
+  // 시작하거나 차기
+  function jegiNow(now = Date.now()) {
+    if (jegi.round) { const ev = jegi.kick(now); if (ev?.end) jgEnd(ev, now); jgDraw(now); return ev; }
+    if (!jgSite) return null;
+    jgMsg = null; jgStill = true;
+    const r = jegi.start(jgSite.city, now); jgDraw(now);
+    return r;
+  }
+  function jegiCard() {
+    const P = jegi.places(), top = P[0]?.[1] || 0;
+    return {
+      got: top >= JEGI_GOAL, title: `${top >= JEGI_GOAL ? '🏅' : '🪶'} 제기차기 (최고 ${top}번)`,
+      desc: (P.length ? P.map(([k, n]) => `<span>${CITY_NAME[k] || k}</span> <small>최고 ${n}번</small>`).join(SEP) + '<br>' : '')
+        + `<small><span>지방 도시 명소나 공원에서 Shift+Space 로 한 판: 제기가 아래 칸에 닿을 때 Space</span> <span>(${JEGI_GOAL}번 넘기면 완성)</span></small>`,
     };
   }
   // 퀘스트 창 '전국 도시' 탭: 교통 패스 카드(6칸, 받은 칸에 노선 번호)
@@ -1032,10 +1109,10 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
   // 0.5 s 폴: 검사마다 따로 감쌈. 하나가 던지면(예: window.__game 게터를 함수로 부르던 일) 그 뒤 검사가 다 멈추고 아무 말이 없었음.
   // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
-  const pollChecks = { checkErrand, checkCats, checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass };
+  const pollChecks = { checkJegi, checkErrand, checkCats, checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, amb(f))]));
   // 아래 이름들은 감싼 것(safe)으로 가림
-  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); safe.checkJegi(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -2182,7 +2259,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { checkJegi, jegiNow, jegiCard, get jegi() { return jegi; }, checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   // 친구 엽서(friend-mail.js): 게임 주마다 한 번, 게임을 90초 한 뒤 다른 광역시의 지어낸 친구가 명소 하나를 권하는 짧은 알림.
   // 0.5 s 폴에서 확인(저절로 뜨는 알림이라 알림 설정을 따름: '조용히','끔'이면 숨고 J 카드에만). 명소로 가기는 J 카드 버튼(순간이동)
   function checkMail(x, z, now = Date.now()) {
