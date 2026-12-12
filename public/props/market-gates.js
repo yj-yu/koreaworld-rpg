@@ -13,6 +13,8 @@
 // 밤: 이름 판 재질 발광 = 따뜻한 흰빛 × 0.85 × 길 가로등 웅덩이(streetlight-pools) uGlow(public/props/civic-sites.js와 같음), 새 재질 없음
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 import { MARKET_GATES } from './market-gates-data.js';
+// 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
+const relCv = t => (t && (t.onUpdate = () => { t.onUpdate = null; if (t.image) t.image.width = t.image.height = 1; }), t);
 export const NAMES = ['서문시장', '국제시장', '양동시장', '중앙시장'];
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, warm } = L;
@@ -80,7 +82,7 @@ export function make(L) {
     c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = 'bold 46px "Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
     NAMES.forEach((wd, k) => c.fillText(wd, k * CW + CW / 2, AH / 2 + 2, CW - 20));
-    return new THREE.CanvasTexture(cv);
+    return relCv(new THREE.CanvasTexture(cv));
   }
   const MAX = [600, 80], NIGHT = 0.85, NIGHTC = [1, 0.88, 0.7];
   const create = o => {

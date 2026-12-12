@@ -13,6 +13,8 @@
 // 글자: 업종 일반 낱말 16개(약국, 철물 등, 상호,상표 아님), 런타임 캔버스 아틀라스 1장(가로 칸 16 + 세로 칸 16), 글자 판은 per-instance morph로 32개 사각형 중 하나만 펼침(apt-numbers 방식)
 // 메시 2개(DC +2): 0 단위 상자(틀,유리,셔터,차양,간판,철물, instanceColor), 1 글자 판(아틀라스, alphaTest, instanceColor = 글자색). 서울 청크는 빈 배치
 // 낮,밤 = 상가 재질 발광 > 0.8(shop-fronts와 같은 판정), 바뀌면 같은 배치로 다시 그림
+// 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
+const relCv = t => (t && (t.onUpdate = () => { t.onUpdate = null; if (t.image) t.image.width = t.image.height = 1; }), t);
 export const WORDS = ['약국', '철물', '식당', '다방', '이용원', '미용실', '상회', '정육점', '양품점', '문구', '사진관', '방앗간', '농약사', '종묘사', '수선', '전파사'];
 export function make(L) {
   const { THREE, createStreetProps, pip, hash, isBldg, mergeParts, warm, run } = L;
@@ -135,7 +137,7 @@ export function make(L) {
       c.font = `bold 38px ${F}`; c.fillText(wd, (k % 8) * 192 + 96, Math.floor(k / 8) * 48 + 25, 180);
       c.font = `bold 40px ${F}`; [...wd].forEach((ch, i, A) => c.fillText(ch, k * 48 + 24, 96 + 96 + (i - (A.length - 1) / 2) * Mmin(46, 180 / A.length), 44));
     });
-    return new THREE.CanvasTexture(cv);
+    return relCv(new THREE.CanvasTexture(cv));
   }
 
   const MAX = [3000, 1200];

@@ -1,3 +1,5 @@
+import { weekday } from './nightlife.js';
+import { lunarPhase } from '../lib/kr-holidays.js';
 // [BLDG-B] Regional expressway rest area traffic: cars and coaches pull into the rest area lots, stand a while and drive off again; a few
 // trucks stay overnight. ESTIMATED throughout: there are no visit counts, dwell times or truck parking data in the repo, so every number
 // below is a guess shaped like a usual Korean expressway rest area (busy by day, quiet at night, coaches 07:00 to 21:00, trucks parked
@@ -41,7 +43,17 @@ export const NEAR_R = 220, APPROACH = 120, EXIT = 300, EDGE = 2.5, END = 5;
 export const ROAD_LEN = 500, ROAD_STEP = 10, START_STEP = 20;
 const V_ROAD = 16, V_LOT = 4.5, V_REV = 1.5, ACC = 2, HOLD_MAX = 8;
 const rh = (a, b, c = 0) => { const s = Msin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Mfloor(s); };
-export const restShare = h => { const a = ((h % 24) + 24) % 24, i = Mfloor(a), f = a - i; return REST_SHARE[i] * (1 - f) + REST_SHARE[(i + 1) % 24] * f; };
+// visits by day: the expressways carry more on Saturdays, Sundays and public holidays and most on the Seollal and Chuseok holidays
+// (the usual national expressway counts: about 4.6 million vehicles a weekday, 5.2 at weekends, 5.5 over the lunar holidays and 6 on
+// the day itself; ESTIMATED ratios of those round figures). Multiplies the hourly share (shorter gaps, fuller lots).
+export const REST_DAY = { wd: 1, we: 1.13, lunar: 1.2, lunarDay: 1.3 };
+let rdT = -1e9, rdV = 1;
+export const restDayMul = (now = Date.now()) => {
+  if (Math.abs(now - rdT) < 5e3) return rdV;
+  rdT = now; const lp = lunarPhase(now), wd = weekday();
+  return (rdV = lp === 2 ? REST_DAY.lunarDay : lp ? REST_DAY.lunar : wd === 0 || wd === 6 ? REST_DAY.we : REST_DAY.wd);
+};
+export const restShare = h => { const a = ((h % 24) + 24) % 24, i = Mfloor(a), f = a - i; return (REST_SHARE[i] * (1 - f) + REST_SHARE[(i + 1) % 24] * f) * restDayMul(); };
 const inBand = (h, a, b) => (a <= b ? h >= a && h < b : h >= a || h < b);
 // a truck's night: [arrive, leave] hours
 const truckNight = (lot, k) => [TRUCK_IN[0] + rh(lot.id, k, 1) * (TRUCK_IN[1] - TRUCK_IN[0]), TRUCK_OUT[0] + rh(lot.id, k, 2) * (TRUCK_OUT[1] - TRUCK_OUT[0])];
