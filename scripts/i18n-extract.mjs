@@ -23,7 +23,7 @@ export const DATA = [
   'public/phone', 'public/interact', 'public/quests', 'public/racing', 'public/life', 'public/news', 'public/god',
   'public/data/npc', 'public/data/god', 'public/data/news', 'public/data/gov', 'public/data/economy', 'public/data/twin',
   'public/data/social/seoul-social.json', 'public/data/social/korea-social.json',
-  'public/data/phone.json', 'public/data/city-interact.json', 'public/data/quests-catalog.json', 'public/data/world-static.json',
+  'public/data/phone.json', 'public/data/phone-feed.json', 'public/data/city-interact.json', 'public/data/quests-catalog.json', 'public/data/world-static.json',
   'public/data/life.json', 'public/data/life-ui.json', 'public/data/demography.json', 'public/data/korea-demography.json',
   'public/data/community.json', 'public/data/racing-meta.json', 'public/data/racing-circuits.json', 'public/data/avatar-meta.json',
   'public/data/landmarks-meta.json', 'public/data/subway-meta.json', 'public/data/fleet-meta.json',
