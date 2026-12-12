@@ -2,14 +2,15 @@
 // Near some construction sites (public/data/site-veh dump-truck spots = OSM landuse=construction, scripts/bake-site-vehicles.mjs) the
 // kerb lane of the nearest regional arterial (c 2 to 4, 2 lanes or more, the carriageway on the site's side) is closed for a stretch:
 //   cones taper in over TAPER m, run along the lane line for WORK m and taper out over TAPER_OUT m; an arrow board and a flagger in a
-//   hi-vis vest stand inside the closed lane, facing the traffic (all one merged mesh, one draw call).
+//   hi-vis vest stand inside the closed lane, facing the traffic, and ([BLDG-A] V55) a small tracked excavator (about 1.5 x 3.4 m, plain
+//   yellow and dark grey, no marks) digs in the middle of the closed lane EXC_AT m into the works (all one merged mesh, one draw call).
 // Traffic merges: a car in the closed lane moves one lane in from MERGE_AHEAD m before the taper (signal, then a gap, the usual lane
 // change), slows to the work-zone speed, and if it found no gap it stops at the taper and waits; the first car behind it in the open
 // lane leaves it a gap (zipper merge). Trucks, buses and freight that keep to the kerb lane come back to it after the works.
 // Generic and estimated: which sites have works (SHARE of them), the hours (HOURS, daytime off-peak), the lengths and the speed are
 // guesses, not road-works permits or traffic data.
 export const SHARE = 0.45, HOURS = [9, 17], SITE_R = 250, NEAR = 900, FAR = 1300;
-export const TAPER = 30, WORK = 50, TAPER_OUT = 15, MERGE_AHEAD = 150, VZ = 8.3, STOP_IN = 4, RUN_IN = 90, RUN_OUT = 45;
+export const EXC_AT = 28, TAPER = 30, WORK = 50, TAPER_OUT = 15, MERGE_AHEAD = 150, VZ = 8.3, STOP_IN = 4, RUN_IN = 90, RUN_OUT = 45;
 export const MIN_EDGE = RUN_IN + TAPER + WORK + TAPER_OUT + RUN_OUT;
 const rh = (a, b) => { let h = Math.imul((a * 73856093) ^ (b * 19349663), 0x9e3779b1); h ^= h >>> 15; h = Math.imul(h, 0x85ebca6b); return ((h ^ (h >>> 13)) >>> 0) / 4294967296; };
 // a site has works today: SHARE of the sites (hashed from the position at 10 m, so it stays put)
@@ -40,7 +41,7 @@ export function zoneSpeed(z, s, lane, hl, sp) {
   return sp;
 }
 
-// ---- geometry: cone, arrow board, flagger (vertex colours) ----
+// ---- geometry: cone, arrow board, flagger, excavator (vertex colours) ----
 function builder() {
   const P = [], N = [], C = [];
   const tri = (a, b, c, col) => {
@@ -68,6 +69,8 @@ function builder() {
   };
   return { P, N, C, box, frustum, mk, quad };
 }
+// [BLDG-A] V55 excavator colours: EXC body yellow (distinct from the board's YEL so tests can find it), GLASS cab windows
+export const EXC = [0.93, 0.62, 0.06], EXC_DARK = [0.16, 0.16, 0.17], GLASS = [0.18, 0.24, 0.3];
 const ORANGE = [1, 0.36, 0.05], WHITE = [0.95, 0.95, 0.95], DARK = [0.1, 0.1, 0.11], VEST = [0.78, 1, 0.12], YEL = [1, 0.8, 0.1], SKIN = [0.85, 0.66, 0.52], NAVY = [0.13, 0.16, 0.25], RED = [1, 0.12, 0.08];
 export function cone(G, x, y, z) {
   const T = G.mk(x, y, z, 0);
@@ -102,6 +105,28 @@ export function flagger(G, x, y, z, yaw, side) {
   const sx = 0.26 * d, ex = 0.62 * d;
   G.box(T, Math.min(sx, ex), 1.34, -0.05, Math.max(sx, ex), 1.42, 0.05, VEST);
   G.box(T, ex - 0.03, 1.38, -0.03, ex + 0.03, 1.95, 0.03, RED);
+}
+
+// [BLDG-A] V55 small tracked excavator facing yaw (its arm reaches forward, local +z): two tracks 1.5 m across, a turning house with
+//   counterweight and a cab on the left, a boom and arm over the right front down to a bucket on the road. Footprint x -0.75..0.75,
+//   z -0.95..2.45 (local), 2.25 m tall at the cab roof. Generic: plain yellow, dark grey, no marks.
+export function excavator(G, x, y, z, yaw) {
+  const T = G.mk(x, y, z, yaw);
+  // beam between local points p and q in the x = cx plane, w wide (x), t thick
+  const beam = (cx, p, q, w, t, col) => {
+    const dy = q[0] - p[0], dz = q[1] - p[1], l = Math.hypot(dy, dz) || 1, ny = -dz / l * t / 2, nz = dy / l * t / 2, x0 = cx - w / 2, x1 = cx + w / 2;
+    const c = [[p[0] - ny, p[1] - nz], [q[0] - ny, q[1] - nz], [q[0] + ny, q[1] + nz], [p[0] + ny, p[1] + nz]];
+    const v = (xx, k) => T(xx, c[k][0], c[k][1]);
+    G.quad(v(x1, 0), v(x1, 1), v(x1, 2), v(x1, 3), col); G.quad(v(x0, 3), v(x0, 2), v(x0, 1), v(x0, 0), col);
+    for (let k = 0; k < 4; k++) { const n = (k + 1) % 4; G.quad(v(x0, k), v(x0, n), v(x1, n), v(x1, k), col); }
+  };
+  G.box(T, -0.75, 0, -0.9, -0.42, 0.42, 0.9, EXC_DARK); G.box(T, 0.42, 0, -0.9, 0.75, 0.42, 0.9, EXC_DARK);
+  G.box(T, -0.42, 0.12, -0.6, 0.42, 0.4, 0.6, EXC_DARK);
+  G.box(T, -0.72, 0.42, -0.75, 0.72, 1.05, 0.55, EXC); G.box(T, -0.7, 0.45, -0.95, 0.7, 1.0, -0.75, EXC_DARK);
+  G.box(T, -0.7, 1.05, -0.4, -0.02, 2.15, 0.48, GLASS); G.box(T, -0.72, 2.15, -0.42, 0, 2.25, 0.5, EXC);
+  beam(0.35, [1.0, 0.5], [2.05, 1.45], 0.26, 0.28, EXC);
+  beam(0.35, [2.05, 1.45], [0.55, 2.2], 0.2, 0.22, EXC);
+  G.box(T, 0.12, 0.08, 2.05, 0.58, 0.55, 2.45, EXC_DARK);
 }
 
 // Regional edges end at every node (most are 10 to 150 m), so a zone lies along a chain: the edges a car drives straight through from
@@ -159,6 +184,10 @@ export function createRoadworks({ THREE, scene }) {
       const side = ((rx - qx) * rgt[0] + (rz - qz) * rgt[1]) > 0 ? -1 : 1;
       arrowBoard(G, qx, y(z.s1 + 8, qx, qz), qz, yaw, side);
       flagger(G, fx, y(z.s1 + 2, fx, fz), fz, yaw, side);
+      // [BLDG-A] V55 excavator in the middle of the closed lane, along the road where it stands (a curving road turns it), its arm
+      //   toward the oncoming traffic like the board
+      const [ex, ez] = zAt(z, z.s1 + EXC_AT, lane, ctx), [gx, gz] = zAt(z, z.s1 + EXC_AT - 1, c0, ctx), [hx, hz] = zAt(z, z.s1 + EXC_AT + 1, c0, ctx);
+      excavator(G, ex, y(z.s1 + EXC_AT, ex, ez), ez, Math.atan2(-(hx - gx), -(hz - gz)));
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(G.P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(G.N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(G.C, 3));
