@@ -185,7 +185,9 @@ def build():
              (2.43, 1.11, 1), (2.50, 1.14, 0.5), (2.54, 1.13, 0)], 64, 0.052)
     profile([(2.54, 1.11, 0), (2.59, 0.86, 0), (2.65, 0.83, 0)])
     chamber()
-    profile([(3.72, 0.79, 0), (3.77, 0.99, 0), (3.84, 1.20, 0),
+    # The survey records two soffit courses. Their section sizes are estimates.
+    profile([(3.72, 0.90, 0), (3.765, 0.90, 0),
+             (3.765, 1.19, 0), (3.84, 1.19, 0),
              (3.93, 1.53, 0), (4.02, 1.53, 0), (4.09, 1.37, 0),
              (4.14, 1.15, 0), (4.26, 0.79, 0), (4.36, 0.50, 0)])
     corner_flowers(1.53, 3.98, 1)
@@ -200,7 +202,7 @@ def build():
     profile([(5.56, 0.18, 1), (5.61, 0.145, 1), (5.66, 0.17, 1),
              (5.73, 0.145, 1), (5.78, 0.16, 1), (5.86, 0.14, 1),
              (5.90, 0.17, 1), (5.96, 0.21, 1), (6.06, 0.215, 1),
-             (6.17, 0.17, 1), (6.26, 0.10, 1), (6.36, 0.005, 1)], 48)
+             (6.17, 0.17, 1), (6.26, 0.10, 1), (6.36, 0.005, 1)], 40)
     mesh = bpy.data.meshes.new("Carved granite")
     mesh.from_pydata(VERTICES, [], FACES)
     mesh.update()
@@ -255,6 +257,12 @@ def review(path):
         for height, radius in ((1.23, 0.63), (1.36, 0.54), (1.78, 0.66), (2.075, 0.53)):
             hit = surface.ray_cast(outward * 1.1 + Vector((0, 0, height)), -outward)[0]
             assert hit is not None and abs(hit.xy.length - radius) < 0.05, (side, height, hit)
+        for height, radius in ((3.74, 0.90), (3.80, 1.19)):
+            start = outward * 1.60 + Vector((0, 0, height))
+            hit = surface.ray_cast(start, -outward)[0]
+            assert hit is not None and abs(hit.dot(outward) - radius * math.cos(PHASE)) < 1e-5, (
+                side, height, hit,
+            )
         tangent = Vector((-outward.y, outward.x, 0))
 
         def inset(across, height):
@@ -269,7 +277,7 @@ def review(path):
             assert abs(inset(center, 0.16) - 0.024) < 1e-5, side
             assert abs(inset(center, 0.218) - 0.024) < 1e-5, side
             assert abs(inset(center + 0.12, 0.218)) < 1e-5, side
-    print("Verified centered base, 6.36 m height, eave span, chamber, shaft and 16 plinth recesses.")
+    print("Verified centered base, 6.36 m height, eave span, chamber, shaft, both soffit courses and 16 plinth recesses.")
 
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -288,8 +296,8 @@ def review(path):
     scene.render.image_settings.quality = 87
     scene.render.resolution_percentage = 100
     for name, position, target, scale, resolution in (
-        ("plinth-revision-courtyard", (6, -11, 4.4), (0, 0, 3.17), 7.2, (720, 900)),
-        ("plinth-revision-detail", (3, -7, 1.85), (0, 0, 0.53), 3.30, (840, 540)),
+        ("roof-bearings-courtyard", (6, -11, 4.4), (0, 0, 3.17), 7.2, (720, 900)),
+        ("roof-bearings-detail", (4, -8, 1.7), (0, 0, 3.74), 3.40, (840, 580)),
     ):
         camera.location = position
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
