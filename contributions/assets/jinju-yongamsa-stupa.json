@@ -1,0 +1,13 @@
+{
+  "id": "jinju-yongamsa-stupa",
+  "kind": "landmark",
+  "name": "Stupa at Yongamsa Temple Site, Jinju (진주 용암사지 승탑)",
+  "files": ["models/heroes/jinju-yongamsa-stupa.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.330154981189, 35.1628372756357],
+  "notes": "Original Blender geometry of the restored octagonal granite stupa at Yongamsa Temple Site in Ibanseong-myeon, Jinju. The origin is the provisional KHS designation pin (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123803720000). The 1.93 m modeled height follows the Academy of Korean Studies (https://encykorea.aks.ac.kr/Article/E0039578). NRIH lists 5.8 m and the KHS digital size field reads 1200 without a displayed unit. The height datum needs confirmation against the 2020 measured survey. Estimated dimensions include a 1.296 m footing, 0.890 m eave span and 0.025 m maximum panel depth. KHS and Academy photographs informed the restored body, roof sweep, raised hip-end flowers and stacked crown. Two renders and 32 rays on the reimported GLB checked the silhouette, eaves, recesses and hip-end ornaments. The relief figures, flower lobes, finial and surface variation are simplified. The base is centered at Y=0, in meters, with +Y up and local +Z facing a representative flat panel. Keep unplaced pending verification of the footing center, grade and true bearing. Focused validation passed at 1484708 bytes, 25012 triangles, one draw call, zero textures and zero warnings. See audit/regional-landmarks/jinju-yongamsa-stupa.md."
+}
