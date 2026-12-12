@@ -58,6 +58,7 @@ function sharedChunkWorkerPlugin() {
 
 export default {
   base: './',
+  define: { __HAS_BUILDING_ERA__: JSON.stringify(fs.existsSync('public/data/bldg-era.bin')) },
   resolve: {
     // Roll down the original ESM modules so unused Three.js exports can be removed individually.
     alias: [{ find: /^three$/, replacement: 'three/src/Three.js' }],
