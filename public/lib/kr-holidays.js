@@ -89,3 +89,23 @@ export function upcoming(t = Date.now(), n = 30) {
   for (let i = 0; i <= n; i++) { const tt = t + i * DAY, h = holidayOf(tt); if (h) out.push({ key: kstDate(tt).key, ...h, days: i }); }
   return out;
 }
+
+// 학교 방학 (전국 공통 추정, 학교마다 며칠씩 다르다): 초중고 여름 7/22 ~ 8/16 (약 25일, 2026 학부모 조사 평균 3.6주),
+//   겨울 1/5 ~ 3/1 (요즘은 1월 초 종업식과 졸업식을 함께 하고 봄방학 없이 3월 개학). 대학 여름 6/21 ~ 8/31, 겨울 12/21 ~ 3/1.
+export const BREAKS = { school: [['0722', '0816'], ['0105', '0301']], uni: [['0621', '0831'], ['1221', '1231'], ['0101', '0301']] };
+const inBreak = (md, L) => L.some(([a, b]) => md >= a && md <= b);
+// 그날 방학인가 (uni: 대학, 아니면 초중고)
+export function isSchoolBreak(t = Date.now(), uni = false) {
+  const k = kstDate(t); return inBreak(pad(k.m) + pad(k.d), uni ? BREAKS.uni : BREAKS.school);
+}
+// 수업이 있는 날: 쉬는 날이 아니고 방학도 아님
+export const isSchoolDay = (t = Date.now(), uni = false) => !isRestDay(t) && !isSchoolBreak(t, uni);
+// 그해 day-of-year(0 = 1월 1일, 게임 시민 시뮬레이션의 day) -> 그날 정오 KST ms
+export const dayOfYearMs = (doy, y = kstDate().y) => Date.UTC(y, 0, 1 + doy, 3);
+// 지금 방학인가: __game.schoolBreak(true/false)가 있으면 그것, __game.weekday로 요일을 정해 둔 점검에서는 방학 아님
+export function breakNow(uni = false) {
+  const g = globalThis.__game;
+  if (typeof g?.schoolBreak === 'boolean') return g.schoolBreak;
+  if (Number.isInteger(g?.weekday)) return false;
+  return isSchoolBreak(Date.now(), uni);
+}

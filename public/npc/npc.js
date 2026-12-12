@@ -10,6 +10,7 @@ import {
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
 import { weekday } from '../traffic-ext/nightlife.js';
+import { breakNow } from '../lib/kr-holidays.js';
 import { dialectFor } from './dialect.js';
 import { createRegionalCitizens } from './regional-citizen.js';
 
@@ -447,7 +448,7 @@ export function createNpcManager(
     // [BLDG-B] regional citizens by hour and five-day market crowds (npc/regional-crowd.js): rc.f scales the walking crowd, rc.cap the
     // people in view; the sidewalk zone weights and the chunk capacity are read at the curve's peak hour (12.5, as Seoul at lunch) and
     // rc.f (<= 1, 1 at the peak) scales them down at other hours, so the hour shape comes from rc alone
-    const rc = krR ? regCrowd()?.at(px, pz, h, new Date(Date.now() + 9 * 36e5).getUTCDate(), weekday()) : null, fh = rc ? 12.5 : h;
+    const rc = krR ? regCrowd()?.at(px, pz, h, new Date(Date.now() + 9 * 36e5).getUTCDate(), weekday(), breakNow(true)) : null, fh = rc ? 12.5 : h;
     // regional crowd size from the building capacity of the chunk (public/korea/cp_*.bin), read at the same peak hour
     if (rc) n3((dx, dz) => regCap?.need(tx0 + dx, tz0 + dz));
     curGu = krR ? krR.sigungu : poolFor(px, pz, dGu)[0];
