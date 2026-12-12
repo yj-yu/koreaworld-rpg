@@ -1,0 +1,25 @@
+// 가게 영업시간의 요일 차이 (전국 공통, 추정): city-interact.json open은 평일 시간, openDay.sat는 토요일, openDay.rest는 일요일과
+// 공휴일(lib/kr-holidays.js)에 바뀌는 업종만. null이면 그날 쉰다. 은행은 토, 일, 공휴일 휴무, 의원은 토요일 오전만, 약국은
+// 일요일과 공휴일 대부분 휴무(실제로는 동네마다 당번 약국이 있다, 단순화). 시각은 게임 시각, 날짜는 실제 KST 날짜.
+import { holidayOf, kstDate } from './kr-holidays.js';
+
+// 'wd' 평일, 'sat' 토요일, 'rest' 일요일과 공휴일(토요일인 공휴일 포함). __game.weekday(0 일 .. 6 토)가 있으면 그 요일로 본다 (점검용)
+export function dayType(t = Date.now()) {
+  const g = globalThis.__game?.weekday, w = Number.isInteger(g) ? g : kstDate(t).wd;
+  if (w === 0 || (!Number.isInteger(g) && holidayOf(t))) return 'rest';
+  return w === 6 ? 'sat' : 'wd';
+}
+
+// 그날의 영업 [시작, 끝] (끝이 24를 넘으면 다음 날 새벽까지), 정해진 시간이 없으면 undefined, 쉬는 날이면 null
+export function hoursFor(k, J, t = Date.now()) {
+  const o = J?.openDay?.[dayType(t)];
+  if (o && Object.prototype.hasOwnProperty.call(o, k)) return o[k];
+  return J?.open?.[k];
+}
+// 게임 시각 h(0 ~ 24)에 열려 있나
+export function isOpenAt(k, h, J, t = Date.now()) {
+  const s = hoursFor(k, J, t);
+  if (s === undefined) return true;
+  if (s === null) return false;
+  return (h >= s[0] && h < s[1]) || h + 24 < s[1];
+}

@@ -3,7 +3,10 @@
 // 지금 이 청크 밖에 나와 있는 사람만 골라 군중 자리에 세운다. 한 모형 시민은 실제 약 150명을 대표하므로
 // 같은 일과(집, 직장, 출발 시각)를 가진 여러 사람으로 펼친다(대표 시민 확장). 이름, 나이, 가구는 시드에서 결정적이다.
 // 그래서 같은 시각 같은 거리에 다시 오면 같은 사람이 같은 이유로 걷고 있다. 나이, 성별, 이름 분포는 추정치다.
-import { createPopulation, decodeCapacity, stateAt, queryLocal, warmLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP } from './citizen-sim.js';
+import { createPopulation, decodeCapacity, stateAt, queryLocal, warmLocal, groupOf, ACT, ROLE, NO_CHUNK, ROLE_GROUP, setTerm } from './citizen-sim.js';
+import { isSchoolBreak, dayOfYearMs } from '../lib/kr-holidays.js';
+// 시민 일과에 학교 방학 달력 (day = 올해 day-of-year, 아래 prep): 방학인 날 학생과 아이는 등교하지 않는다
+setTerm((day, uni) => isSchoolBreak(dayOfYearMs(day), uni));
 // [NSIM] 전국 서버 피드(docs/research/NATION-SIM-GPU.md 8절 1, 2단계). ?nationsim=<wss 주소 또는 1> 또는 localStorage 'nationsim'일 때만 켠다.
 // 켜져 있고 피드(window.__game.nationsim)가 사람을 주면 6만 명 모형을 만들지 않고 서버 이동 구간을 군중 자리에 세운다(시각은 세계 시계).
 // 피드가 비면 기존 모형으로 돌아간다. 꺼져 있으면 아래 [NSIM] 줄은 하나도 실행되지 않는다.

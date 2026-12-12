@@ -1,0 +1,25 @@
+// 가게 영업시간의 요일 차이 (public/lib/shop-hours.js, city-interact.json openDay): 은행은 토, 일, 공휴일 휴무, 의원은 토요일 오전,
+// 약국은 일요일과 공휴일 휴무(단순화), 나머지는 평일 시간 그대로. 가게 카드(city-interact.js)와 자동 생활(will.js)이 같은 규칙.
+// Run: node tests/shop-hours.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { dayType, hoursFor, isOpenAt } from '../public/lib/shop-hours.js';
+
+const J = JSON.parse(fs.readFileSync(new URL('../public/data/city-interact.json', import.meta.url)));
+const at = s => Date.parse(s + 'T12:00:00+09:00');
+const WED = at('2026-12-16'), SAT = at('2026-12-19'), SUN = at('2026-12-20'), XMAS = at('2026-12-25'), SAT_HOL = at('2026-08-15');
+assert.deepEqual([WED, SAT, SUN, XMAS, SAT_HOL].map(t => dayType(t)), ['wd', 'sat', 'rest', 'rest', 'rest']);
+assert.ok(isOpenAt('bank', 11, J, WED) && !isOpenAt('bank', 11, J, SAT) && !isOpenAt('bank', 11, J, XMAS));
+assert.ok(isOpenAt('hosp', 11, J, SAT) && !isOpenAt('hosp', 14, J, SAT) && !isOpenAt('hosp', 11, J, SUN) && isOpenAt('hosp', 14, J, WED));
+assert.ok(!isOpenAt('pharm', 11, J, SUN) && isOpenAt('pharm', 11, J, SAT));
+assert.ok(isOpenAt('cafe', 11, J, SUN) && isOpenAt('pub', 0.5, J, SUN) && !isOpenAt('cafe', 23, J, WED));
+assert.equal(hoursFor('bank', J, SUN), null); assert.deepEqual(hoursFor('bank', J, WED), J.open.bank);
+assert.ok(isOpenAt('nothing-listed', 3, J, SUN));
+globalThis.__game = { weekday: 0 }; assert.equal(dayType(WED), 'rest'); delete globalThis.__game;
+for (const day of Object.values(J.openDay)) for (const k in day) assert.ok(k in J.open, k + ' 평일 시간이 있는 업종');
+assert.ok(J.t.closedDay);
+const src = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
+assert.match(src('public/interact/city-interact.js'), /isOpenAt\(k, hourNow\(\), J\)/);
+assert.match(src('public/npc/will.js'), /isOpenAt\(k, h, ci\)/);
+assert.match(src('public/npc/npc-life.js'), /openDay: cj\.openDay/);
+console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 자동 생활이 같은 규칙');

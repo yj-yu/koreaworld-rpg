@@ -52,3 +52,30 @@ assert.equal(typeof weekday(), 'number');
 const { schoolTime } = await import('../public/traffic-ext/school-runs.js');
 assert.equal(schoolTime(8.2, lifeWeekday(at('2026-06-03'))), 0, '선거일 아침 등교 없음');
 console.log('ok 4: 시민, 거리, 등교, 뉴스가 같은 달력');
+
+// 학교 방학 (추정 달력): 초중고와 대학 방학, 시민 일과(setTerm), 등하교 차, 대학가 인파
+const { isSchoolBreak, isSchoolDay, breakNow, dayOfYearMs } = await import('../public/lib/kr-holidays.js');
+assert.ok(isSchoolBreak(at('2026-08-03')) && !isSchoolBreak(at('2026-09-02')) && isSchoolBreak(at('2027-01-20')) && !isSchoolBreak(at('2027-03-03')));
+assert.ok(isSchoolBreak(at('2026-07-01'), true) && !isSchoolBreak(at('2026-07-01')), '7월 초: 대학만 방학');
+assert.ok(isSchoolBreak(at('2026-12-24'), true) && !isSchoolBreak(at('2026-12-24')), '12월 말: 대학만 방학');
+assert.ok(isSchoolDay(at('2026-12-16')) && !isSchoolDay(at('2026-12-25')) && !isSchoolDay(at('2026-08-05')));
+assert.equal(new Date(dayOfYearMs(0, 2026) + 9 * 36e5).toISOString().slice(0, 10), '2026-01-01');
+globalThis.__game = { weekday: 3 }; assert.equal(breakNow(), false, '요일을 정해 둔 점검은 학기 중');
+globalThis.__game = { schoolBreak: true }; assert.equal(breakNow(), true);
+delete globalThis.__game;
+
+const { decodeCapacity, createPopulation, cityStats, setTerm, ACT } = await import('../public/npc/citizen-sim.js');
+const raw = fs.readFileSync(new URL('../public/data/citizens/capacity.bin', import.meta.url));
+const P = createPopulation(decodeCapacity(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength)), { count: 20000, seed: 2026 });
+const sch = (day, h) => cityStats(P, day, false, h, 8192).byAct[ACT.SCHOOL];
+const term = sch(100, 10.5);
+setTerm((d, uni) => d === 200 || (d === 201 && uni));
+const vac = sch(200, 10.5), half = sch(201, 10.5), after = sch(100, 10.5);
+setTerm(null);
+assert.ok(vac < term * 0.45, `방학인 날 학교, 학원에 있는 학생 ${vac} (학기 중 ${term})`);
+assert.ok(half > vac && half < term, `대학만 방학 ${half}`);
+assert.equal(after, term, '방학 달력이 학기 중 날짜는 바꾸지 않음');
+assert.ok(/breakNow\(\) \? 0/.test(src('public/traffic-ext/school-runs.js')) && schoolTime(8.2, 3) > 0);
+const RC = await import('../public/npc/regional-crowd.js');
+assert.ok(RC.UNI_WE[11] < RC.UNI_WD[11] && /uniBreak \? \(byHour/.test(src('public/npc/regional-crowd.js')));
+console.log('ok 5: 학교 방학 (시민 일과, 등하교, 대학가)');
