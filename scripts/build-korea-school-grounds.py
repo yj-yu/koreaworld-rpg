@@ -12,7 +12,8 @@ Sentinel-2 L2A scene (10 m bands B02, B03, B04, B08, SCL cloud mask), growing se
   strict green (NDVI >= 0.5 with 7 of its 3x3 block too, in groups of 6 or more points: lawns and tree groups, not street trees)
 Stored classes (u8 per point), drawn by src/korea-stream.js SG_COV:
   1 masato dirt, 2 turf, 3 plants (school grounds), 4 paved yard, 5 red tartan track (OSM surface tag on a thin ring),
-  6 asphalt parking, 7 stone plaza, 8 green in built-up areas (lawn, kept 3 m off roads at runtime), 9 bare soil parking.
+  6 asphalt parking, 7 stone plaza, 8 lawn in built-up areas, 9 bare soil parking, 10 tree group in built-up areas
+  (NDVI >= 0.65 and dark green B03 < 0.075; drawn as shaded lawn with broadleaf trees). 8 and 10 stay 3 m off roads at runtime.
 Isolated dirt or turf points (fewer than 3 of the same class in their 3x3 neighbourhood) fall back to paved.
 Points under clouds in every candidate scene use the OSM surface tag, else a class default (a model guess).
 Tracks are too narrow for 10 m pixels, so tartan comes from the surface tag only.
@@ -124,6 +125,7 @@ def classify(B2, B3, B4, B8):
     if nl:
         sz = np.bincount(lab.ravel()); g &= sz[lab] >= 6  # lawns and tree groups of 600 m2 or more, not a row of street trees
     c[g] |= 16
+    c[g & (nd >= .65) & (B3 < .075)] |= 32  # dark, very green: tree canopy rather than lawn
     return c
 
 
@@ -193,6 +195,7 @@ def process_tile(job):
         n = len(it[1]); raw = cls[k:k + n]; k += n
         miss = raw == 0; sat = raw & 15; green = (raw & 16) > 0
         c = finalize(it[0], sat, green, miss, it[3])
+        if it[0] == 'urban': c[(c == 8) & ((raw & 32) > 0)] = 10
         if it[0] == 'urban':  # only the green points travel back
             keep = c > 0; out.append((it[1][keep], it[2][keep], c[keep], 0))
         else:
@@ -277,7 +280,7 @@ def main():
             g = grids.setdefault(key, np.zeros((N, N), np.uint8))
             g[gj[s] - key[1] * N, gi[s] - key[0] * N] = c[s]
     for g in grids.values():  # a lone built-up green point (edge of a group outside the built-up mask) is dropped
-        m = g == 8; k = sum(np.roll(np.roll(m, a, 0), b, 1).astype(np.int8) for a in (-1, 0, 1) for b in (-1, 0, 1))
+        m = (g == 8) | (g == 10); k = sum(np.roll(np.roll(m, a, 0), b, 1).astype(np.int8) for a in (-1, 0, 1) for b in (-1, 0, 1))
         g[m & (k < 3)] = 0
     out_dir = os.path.join(ROOT, 'public/korea')
     atlas_p = os.path.join(ROOT, 'public/data/korea-atlas.json'); atlas = json.load(open(atlas_p))
