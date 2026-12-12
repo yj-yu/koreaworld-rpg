@@ -58,7 +58,11 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
     s.w[n.uuid] = day(); s.wn = (s.wn || 0) + 1; (s.wd ||= {})[day()] = (s.wd[day()] || 0) + 1;
     for (const k of Object.keys(s.wd)) if (k !== day()) delete s.wd[k];
     const k = Object.keys(s.w); if (k.length > 300) delete s.w[k[0]];
-    if (w.comfort) await import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).then(P => P.comfort(n)).catch(() => {});
+    // 인연: 같은 사람의 소원을 다른 날 들어줄수록 깊어진다 (s.b[uuid] = [횟수, 마지막 날]). 피드에 그 뒤 이야기가 이어지고 보너스가 커진다
+    const B = s.b ||= {}, bn = (B[n.uuid]?.[0] || 0) + 1; delete B[n.uuid]; B[n.uuid] = [bn, day()]; // 맨 뒤로 옮겨 오래된 것부터 지운다
+    const kb = Object.keys(B); if (kb.length > 200) delete B[kb[0]];
+    const xp = J.xp + (J.bondXp || 0) * (Math.min(bn, 3) - 1);
+    if (w.comfort || bn >= 2) await import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).then(P => P.comfort(n)).catch(() => {});
     const e = fill(w.e, v), t = s.t ||= {}; t[n.uuid] = [day(), e];
     if (w.p) { const fp = s.fp ||= {}; fp[n.uuid] = [day(), fill(w.p, v)]; const k2 = Object.keys(fp); if (k2.length > 100) delete fp[k2[0]]; } // 피드에 그 사람이 쓰는 글(public/phone/feed.js)
     god().sv();
@@ -71,8 +75,8 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
       G()?.ensureQuests?.().then(q => q.addXp?.(gx, J.goalWon), () => {});
       gl = fill(L(J.ui.goal), { s: ws.n, x: gx, w: J.goalWon.toLocaleString() });
     }
-    G()?.ensureQuests?.().then(q => q.addXp?.(J.xp, 0), () => {});
-    el.classList.add('ok'); el.innerHTML = `<small>${esc(fill(L(J.ui.done), v))}</small><span translate="no">${esc(fill(L(w.r), v))}</span><em>${esc(fill(L(J.ui.xp), { x: J.xp }))}</em><small>${esc(fill(L(J.ui.today), { c: s.wd[day()], g: J.goal }))}</small>${gl ? `<small>🎉 ${esc(gl)}</small>` : ''}`;
+    G()?.ensureQuests?.().then(q => q.addXp?.(xp, 0), () => {});
+    el.classList.add('ok'); el.innerHTML = `<small>${esc(fill(L(J.ui.done), v))}</small><span translate="no">${esc(fill(L(w.r), v))}</span><em>${esc(fill(L(J.ui.xp), { x: xp }))}</em>${bn > 1 ? `<small>🤝 ${esc(fill(L(bn === 3 ? J.ui.bondUp : J.ui.bondLv), { n: v.n, b: Math.min(bn, 3) }))}</small>` : ''}<small>${esc(fill(L(J.ui.today), { c: s.wd[day()], g: J.goal }))}</small>${gl ? `<small>🎉 ${esc(gl)}</small>` : ''}`;
     onDone?.(e);
     setTimeout(() => { if (cur === me) stop(); }, 12000);
   };
