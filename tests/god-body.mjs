@@ -21,7 +21,7 @@ const ctx = { find: u => people[u], toXZ: (la, lo) => [lo * 10, la * 10] };
 let r = swap(ls, A.uuid, () => seedOf(A, ctx, 1e12), 1e12);
 assert.equal(r.fresh, true); assert.equal(r.prev, 'me');
 assert.equal(J(ls, QK).xp, 500, '경험치는 신의 것'); assert.deepEqual(J(ls, QK).visited, { a: 1 }, '탐험 기록은 신의 것');
-assert.equal(J(ls, QK).won, walletOf(A), '지갑은 시민 몸의 것');
+assert.equal(J(ls, QK).won, walletOf(A, 1e12), '지갑은 시민 몸의 것');
 assert.equal(J(ls, PH).wall, 3, '폰 배경은 신의 설정'); assert.equal(J(ls, PH).shots.length, 2, '사진은 신의 것');
 assert.deepEqual(J(ls, PH).ct.map(c => [c.u, c.r]), [['bbbb', 'f'], ['cccc', 'c']], '연락처는 그 시민의 실제 관계 (못 찾는 사람은 뺀다)');
 assert.equal(J(ls, PH).home.name, '마포구 망원동', '집은 그 시민의 집');
@@ -42,7 +42,7 @@ assert.equal(J(ls, PH).home.name, '내 집'); assert.equal(J(ls, PH).ct[0].u, 'x
 // 3) 같은 시민에게 다시: 떠날 때 그대로 (fresh 아님), 떠나 있던 시간
 r = swap(ls, A.uuid, () => { throw Error('다시 깃들 때 seed 하면 안 된다'); }, 1e12 + 3 * 36e5);
 assert.equal(r.fresh, false); assert.equal(Math.round(r.away), 2);
-assert.equal(J(ls, LIFE).n.hun, 55); assert.equal(J(ls, QK).won, walletOf(A) - 5000);
+assert.equal(J(ls, LIFE).n.hun, 55); assert.equal(J(ls, QK).won, walletOf(A, 1e12) - 5000);
 
 // 4) 같은 몸으로 바꾸기는 아무것도 하지 않는다
 assert.equal(swap(ls, A.uuid, null).same, true);
@@ -72,9 +72,12 @@ assert.equal(fam('배우자와 거주', 70, '여자'), '남편');
 assert.equal(fam('부모와 동거', 26), '엄마,아빠');
 assert.equal(fam('손자녀와 거주', 77, '여자'), '손주', '손자녀를 자녀로 세지 않는다');
 const C = { uuid: 'w1', age: 45, occupation: '사무원' };
-const s0 = settleWallet(C, 0, 72);
-assert.ok(s0.w <= s0.inc && s0.out === 0 || s0.w - 0 <= s0.inc, '들어온 돈보다 지갑이 더 늘지 않는다');
-const s1 = settleWallet(C, 9e6, 24 * 60);
-assert.ok(s1.w < 9e6 && s1.out > s1.inc, '많이 들고 떠난 돈은 그 사이 쓰여 평소 수준 쪽으로');
-assert.equal(settleWallet(C, walletOf(C), 48).w, walletOf(C), '평소 수준이면 그대로');
+const day = (m, d) => Date.UTC(2026, m, d, 3); // KST 정오
+const noPay = settleWallet(C, 500000, 48, day(10, 12));
+assert.equal(noPay.pay, 0); assert.equal(noPay.inc, 0); assert.ok(noPay.out > 0 && noPay.w < 500000, '월급날이 없으면 생활비만 나간다');
+const pay = settleWallet(C, 100000, 72, day(10, 26));
+assert.equal(pay.pay, 1, '25일을 지나면 월급이 한 번'); assert.ok(pay.w > 100000 && pay.save > 0 && pay.inc > pay.save);
+const broke = settleWallet(C, 1000, 24 * 10, day(10, 12));
+assert.equal(broke.w, 0, '바닥나면 더 쓰지 않는다'); assert.ok(broke.out <= 1000 + 1);
+assert.ok(walletOf(C, day(10, 26)) > walletOf(C, day(10, 23)), '월급 직후 지갑이 월급 직전보다 두둑하다');
 console.log('god-body family and wallet: ok');
