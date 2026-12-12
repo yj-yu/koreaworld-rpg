@@ -184,7 +184,7 @@ console.log(`[PASS] 2. Cheongju, 10 min at 08:12 on a Wednesday: ${vs.length} va
 for (const [h, wd, what] of [[12, 3, 'noon'], [8.2, 6, 'Saturday']]) {
   globalThis.__game.hour = h; globalThis.__game.weekday = wd;
   const n0 = SR().stats.vans + SR().stats.cars;
-  await tick(30 * 120);
+  await tick(30 * 240); // 4 min: vans leave the school zones at 30 km/h (src/traffic schoolZone), so give them longer to drive off
   assert.equal(SR().stats.vans + SR().stats.cars, n0, `no runs at ${what}`); assert.equal(SR().on(), false);
   assert.equal(T.agents.filter(a => a.active && a.kind === 'schoolvan' && Math.hypot(a.motion[4] - st.pos.x, a.motion[6] - st.pos.z) < 250).length, 0, `no school vans near at ${what}`);
 }
