@@ -212,7 +212,8 @@ export const COVER_COL = [
   [0.24, 0.28, 0.12], // 11 농경지 (ESA WorldCover cropland, OSM farmland: 논밭 조각보, groundMottle로 초록,황토 섞음)
   [0.35, 0.30, 0.21], // 12 맨땅 (WorldCover bare: 공사장, 채석장, 하천 자갈; 바다 80m 이내는 모래로 바뀜)
   [0.40, 0.16, 0.12], // 13 육상 트랙 붉은 우레탄 (OSM surface tartan, 위성 지면 분류)
-  [0.16, 0.16, 0.165], // 14 노천 주차장 아스팔트 (Overture parking 면, 위성 지면 분류)
+  [0.13, 0.13, 0.14], // 14 노천 주차장 아스팔트 (Overture parking 면, 위성 지면 분류; 어둡고 b >= r 이라 지형 셰이더가 콘크리트 줄눈을 빼고 아스팔트로 그림)
+  [0.31, 0.43, 0.25], // 15 시가지 나무 무리 밑 그늘진 잔디 (위성 NDVI, 활엽수가 PROFILE[4][15] 밀도로 선다)
 ];
 
 function valueNoise(x, z, cell, s) {
