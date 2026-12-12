@@ -10,6 +10,7 @@ const V3 = (x, y, z) => new THREE.Vector3(x, y, z), M4 = () => new THREE.Matrix4
 const midOf = s => s.l.clone().add(s.r).multiplyScalar(.5), GMAP = { B: THREE.BoxGeometry, C: THREE.CircleGeometry, T: THREE.TorusGeometry, S: THREE.SphereGeometry };
 const grps = g => g.groups.length ? g.groups : [{ start: 0, count: g.index ? g.index.count : g.attributes.position.count, materialIndex: 0 }];
 const onSk = (sc, fn) => sc.traverse(o => o.isSkinnedMesh && fn(o));
+const yf = () => new Promise(r => setTimeout(r, 0)); // 한 작업을 여러 태스크로 나눌 때 쉬어 가기
 const dispFm = ins => { if (ins.fm) { ins.fm.removeFromParent(); ins.fm.geometry.dispose(); ins.fm = null; } };
 
 let UI = { slotLabel: {}, colorLabel: {}, swatch: {}, lockLegs: new Set(), hairTargets: new Set(), hairStyles: [], faces: [], brows: [], mouths: [], cheeks: [], eyeCfg: {} };
@@ -436,7 +437,12 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const [base, hGltf, ...pg] = await Promise.all([fGltf(body.url), hId ? fGltf(parts.get(hId).url) : null, ...PARTS.map(s => fGltf(parts.get(p[s]).url))]);
     const model = base.scene.clone(true), byN = new Map(), pc = []; let sp = null;
     model.traverse(o => { if (o.name) byN.set(o.name, o); });
-    PARTS.forEach((sl, i) => onSk(pg[i].scene, src => {
+    // 부품마다 한 번 쉬어 간다(머리 평활, 법선, 머리카락 맞춤이 한 번에 60 ~ 80 ms, 폰에서는 수백 ms 멈춤이었다). 결과는 같고, 겹친 호출은 wear의 lGen이 버린다
+    for (let i = 0; i < PARTS.length; i++) {
+      await yf(); const sl = PARTS[i];
+      // 피부 평활(beautify)을 먼저 따로(같은 순서, 두 번째 호출은 표시로 건너뜀)
+      if (sl === AVC[32]) { onSk(pg[i].scene, src => { floatGeo(src.geometry); if (!Array.isArray(src.material) && isSkin(src.material?.name)) beautify(src.geometry); }); await yf(); }
+      onSk(pg[i].scene, src => {
       floatGeo(src.geometry); if (sl === AVC[32] && !Array.isArray(src.material) && isSkin(src.material?.name)) beautify(src.geometry); smoothNormals(src.geometry); src.material = toonAll(src.material);
       const m = new THREE.SkinnedMesh(src.geometry, src.material); m.name = src.name; m.position.copy(src.position); m.quaternion.copy(src.quaternion); m.scale.copy(src.scale);
       (byN.get(src.parent?.name) || model).add(m);
@@ -444,7 +450,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       m.bind(new THREE.Skeleton(bones, src.skeleton.boneInverses), src.bindMatrix); m.castShadow = shCast; m.receiveShadow = m.frustumCulled = false;
       pc.push({ m, src: [].concat(src.material), sl, mn: mainMat(src) });
       if (sl === AVC[32]) sp ||= findEyes(p.head, src);
-    }));
+    }); }
+    await yf();
     if (sp) {
       onSk(pg[0].scene, src => { if (!isSkin(src.material?.name) && !isFace(src.material?.name)) tuckBangs(src, sp); });
       if (!sp.sf) {
@@ -458,6 +465,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       }
     }
     const hb = byN.get(AVC[23]);
+    await yf();
     if (hId && sp && hb) {
       const hg = getHairGeos(hId, hGltf.scene, p.head, sp);
       if (hg.length) {
@@ -471,6 +479,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       if (x.sl !== AVC[32] && m0?.color) origC.set(p[x.sl], '#' + m0.color.getHexString());
       if (x.sl === AVC[32] && x.m.visible) { const hm = x.src.find(s => isHair(s.name) && s.color); if (hm) origH.set(hId || p.head, '#' + hm.color.getHexString()); }
     }
+    await yf();
     const hx = sp && hb ? headExt(pc, sp) : null, chb = byN.get('Chest'), cb = chb ? chestFrame(pc, chb) : null;
     const sh = []; model.traverse(o => { if (!o.isMesh) for (const [re, v] of PRULES) if (re.test(o.name)) { sh.push([o, v]); break; } });
     for (const [b, v] of sh) b.scale.copy(v);
