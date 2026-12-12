@@ -10,7 +10,7 @@ const V = J('public/data/god/vignettes.json'), W = J('public/data/god/wishes.jso
 const acts = new Set(Object.keys(LIFE.acts)), shopFx = new Set(Object.values(CI.menu).flat().map(r => r[2])).add('talk').add('jeong');
 const VARS = new Set(['n', 'a', 'o', 'g', 'h', 'w', 'l', 'f', 'c', 'nb', 'nx', 'tr']);
 const SITS = ['lonely', 'relief', 'st_work', 'st_money', 'st_family', 'st_health', 'st_study', 'busy', 'good', 'low', 'fine', 'ok'];
-const fits = (s, hr, rest) => (s.wd == null || s.wd === +!rest) && (!s.h || (s.h[0] <= s.h[1] ? hr >= s.h[0] && hr < s.h[1] : hr >= s.h[0] || hr < s.h[1]));
+const fits = (s, hr, rest) => s.mo == null && (s.wd == null || s.wd === +!rest) && (!s.h || (s.h[0] <= s.h[1] ? hr >= s.h[0] && hr < s.h[1] : hr >= s.h[0] || hr < s.h[1]));
 const vars = t => [...String(t).matchAll(/\{(\w+)\}/g)].map(m => m[1]);
 
 for (const sit of SITS) for (const rest of [false, true]) for (let hr = 0; hr < 24; hr++) {
