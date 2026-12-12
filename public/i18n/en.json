@@ -6214,7 +6214,7 @@
 "부산광역시": "Busan Metropolitan City",
 "📻 곡 사이 지역 상식": "📻 City trivia between songs",
 "광역시에서 곡이 바뀔 때 그 도시 이야기 한 가지 (출처 있는 사실)": "In a metro city, one fact about the city when the song changes (sourced facts)",
-"부산항은 1876년에 문을 연 무역항이에요. 2026년에 개항 150주년을 맞았어요.": "Busan Port opened as a trading port in 1876. It marked 150 years since its opening in 2026.",
+"부산항은 1876년에 개항한 무역항이에요. 2026년에 개항 150주년을 맞았어요.": "Busan Port opened as a trading port in 1876. It marked 150 years since its opening in 2026.",
 "광안대교는 길이 약 7.4 km의 2층 바다 다리예요.": "Gwangan Bridge is a double-deck sea bridge about 7.4 km long.",
 "부산국제영화제는 1996년 9월에 처음 열렸어요. 우리나라에서 처음 열린 국제영화제예요.": "The Busan International Film Festival was first held in September 1996. It was the first international film festival held in Korea.",
 "대구 약령시는 1658년 무렵 봄과 가을에 열린 한약재 시장에서 시작됐다고 전해져요.": "Daegu's Yangnyeongsi is said to have begun around 1658 as a herbal medicine market held in spring and autumn.",
@@ -7973,5 +7973,15 @@
   "📱 폰": "📱 Phone",
   "🏠 우리 집 {f}층": "🏠 My home, floor {f}",
   "집 안에서는 할 수 없어요. 밖으로 나가서 해 보세요": "You can't do that indoors. Go outside first",
-  "현관문": "Front door"
+  "현관문": "Front door",
+"😊 지난번에 {0}까지 태워다 주신 분이죠? 정말 고마웠어요.": "😊 You're the one who drove me to {0} last time, right? Thank you so much.",
+"😊 아, 그때 {0} 바래다주신 분! 덕분에 잘 갔어요.": "😊 Oh, you took me to {0} that time! I got there fine thanks to you.",
+"😊 지난번에 제 얘기 들어주셔서 고마웠어요. 덕분에 힘났어요.": "😊 Thanks for listening to me last time. It really cheered me up.",
+"😊 그때 말벗 해주신 거 아직 생각나요. 잘 지냈죠?": "😊 I still remember you keeping me company. Have you been well?",
+"😅 지난번에 저랑 부딪혔던 분이죠? 오늘은 천천히 가요.": "😅 You bumped into me last time, right? Take it slow today.",
+"😅 어, 그때 부딪혔던 분! 이번엔 안 부딪혔네요.": "😅 Oh, the one who bumped into me! No collision this time.",
+"😠 당신, 지난번에 차로 저 친 사람이잖아요!": "😠 You! You're the one who hit me with your car!",
+"😠 그때 그 일, 아직 안 잊었어요.": "😠 I haven't forgotten what happened that day.",
+"😟 지난번에 사고 낸 그 차 운전자 아니에요?": "😟 Aren't you the driver who caused that accident?",
+"😟 그때 사고 난 거 봤어요. 운전 좀 조심해요.": "😟 I saw that accident. Please drive carefully."
 }
