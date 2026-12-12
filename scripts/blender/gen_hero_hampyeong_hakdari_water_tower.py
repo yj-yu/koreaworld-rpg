@@ -17,6 +17,8 @@ COURSE = 0.39
 CROWN = 9.0
 HEIGHT_SCALE = 8.35 / CROWN
 RIM_RADIUS = 2.98
+COLLAR_RADIUS = 2.73
+RIM_TOP = 8.89
 WALL = 0.69
 SPRING = 2.68
 RISE = 0.87
@@ -59,11 +61,12 @@ class StoneMesh:
         self.add(vertices, faces, color)
 
     def crown(self):
-        # Closed section around an open center. The fascia projects beyond the shaft.
+        # The KHS overhead view shows a raised collar inside the outer coping.
         profile = [(2.52, 8.50), (2.64, 8.56), (2.85, 8.77),
-                   (RIM_RADIUS, 8.82), (RIM_RADIUS, 8.96), (2.93, CROWN),
+                   (RIM_RADIUS, 8.82), (RIM_RADIUS, RIM_TOP),
+                   (COLLAR_RADIUS, RIM_TOP), (COLLAR_RADIUS, CROWN),
                    (2.30, CROWN), (1.87, 8.87), (1.87, 8.50)]
-        sides = 96
+        sides = 84
         for section, ((r1, z1), (r2, z2)) in enumerate(zip(profile, profile[1:] + profile[:1])):
             for i in range(sides):
                 a, b = (math.tau * index / sides for index in (i, i + 1))
@@ -182,8 +185,12 @@ def verify(scene):
 
     # The crown is a ring with a clear bore, and the masonry tapers below it.
     assert shoot((0, 0, 10), (0, 0, -1), 9.95) is None
-    for x, y in [(2.57, 0), (0, -2.57), (-2.57, 0), (0, 2.57)]:
-        assert abs(shoot((x, y, 10), (0, 0, -1), 2).z - CROWN) < 0.005
+    for index in range(8):
+        angle = math.tau * index / 8
+        for radius, height in ((2.68, CROWN), (2.78, RIM_TOP)):
+            x, y, _ = radial(angle, radius, 10)
+            point = shoot((x, y, 10), (0, 0, -1), 2)
+            assert point is not None and abs(point.z - height) < 0.005, point
     for z in (1.74, 6.1, 8.31):
         point = shoot((4, 0, z), (-1, 0, 0), 2)
         assert point is not None and abs(point.x - radius_at(z)) < 0.08
@@ -197,7 +204,7 @@ def verify(scene):
     for z in (4.64, 7.19):
         assert shoot((-4, 0, z), (1, 0, 0), 8) is None
         assert shoot((0, -4, z), (0, 1, 0), 8) is None
-    print(f"Verified GLB bounds {measured}, hollow crown, taper and arch clearances.")
+    print(f"Verified GLB bounds {measured}, stepped hollow crown, taper and arch clearances.")
 
 
 def review():
@@ -227,9 +234,8 @@ def review():
     camera.data.type = "ORTHO"
     scene.camera = camera
     for label, location, target, scale in (
-        ("approach", (9.3, -23, 4.35), (0, 0, 4.0), 10.6),
-        ("open-crown", (12.3, -15.6, 15.4), (0, 0, 4.15), 12.3),
-        ("entry", (0, -13, 2.1), (0, -2.6, 1.9), 5.05),
+        ("collar-approach", (9.3, -23, 4.35), (0, 0, 4.0), 10.6),
+        ("collar-oblique", (12.3, -15.6, 15.4), (0, 0, 4.15), 12.3),
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
