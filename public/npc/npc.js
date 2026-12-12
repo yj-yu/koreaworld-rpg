@@ -527,6 +527,7 @@ export function createNpcManager(
   addEventListener('koop:body', () => {
     for (const k of Object.keys(saved)) delete saved[k]; Object.assign(saved, ldJ(memKey, {}));
     for (const k of Object.keys(seen)) delete seen[k]; Object.assign(seen, ldJ(seenKey, {}));
+    for (const k of Object.keys(deeds)) delete deeds[k]; Object.assign(deeds, ldJ(deedKey, {})); for (const k of Object.keys(rep)) delete rep[k]; Object.assign(rep, ldJ(repKey, {})); /* 내가 한 일과 동네 소문도 몸마다 */
     pAff.clear(); chatMap.clear(); memMap.clear();
     for (const [u, v] of Object.entries(saved)) { pAff.set(u, v.a || 0); chatMap.set(u, (v.c || []).map(m => ({ ...m, o: 1 }))); }
     for (const [u, v] of Object.entries(seen)) if (v[0] >= 3 && !(pAff.get(u) > .1)) pAff.set(u, .12);
