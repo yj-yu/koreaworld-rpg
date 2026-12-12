@@ -150,3 +150,27 @@ export function predict(P, est, cond = {}, N = 1500, seed = 7) {
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   return Object.fromEntries(Object.keys(acc).map(k => [k, { m: mean(acc[k]), lo: q(acc[k], 0.1), hi: q(acc[k], 0.9), base: mean(base[k]) }]));
 }
+
+// ---- 플레이가 문항 답을 미리 채우고, 꼭 필요한 문항만 묻는다 (컴퓨터 적응형 검사, CAT) ----
+// 지금 사후분포에서 문항 i의 응답(1~5) 예측 분포: 응답 = center + sd * (방향 * lambda * theta + e) 를 반올림.
+export const SD_STOP = 0.65; // 이 특성의 사후 표준편차가 이보다 작으면 그 특성 문항은 묻지 않아도 된다
+export function itemPredict(est, i) {
+  const it = ITEMS[i], k = IX[it[0]], L = ITEM.lambda, m = ITEM.center + ITEM.sd * L * est.mu[k] * it[1], s = ITEM.sd * Math.sqrt(L * L * est.S[k][k] + 1 - L * L);
+  const p = [1, 2, 3, 4, 5].map(x => Phi(((x === 5 ? 99 : x + 0.5) - m) / s) - Phi(((x === 1 ? -99 : x - 0.5) - m) / s));
+  const best = p.indexOf(Math.max(...p)) + 1;
+  return { mean: m, p, best, conf: p[best - 1] };
+}
+/** 문항 하나를 더 물었을 때 그 특성의 사후분산이 줄어드는 양 (선형 가우스에서 응답과 무관하게 정해진다) */
+export function itemGain(est, i) { const k = IX[ITEMS[i][0]], v = est.S[k][k], L = ITEM.lambda; return L * L * v * v / (L * L * v + 1 - L * L); }
+/** 다음에 물을 문항: 안 답한 문항 중 정보 이득이 가장 큰 것. 그 특성이 이미 충분히 확실하면 -1 */
+export function nextItem(est, answered = {}) {
+  let bi = -1, bg = -1;
+  ITEMS.forEach((it, i) => { if (answered[i] != null) return; const k = IX[it[0]]; if (Math.sqrt(est.S[k][k]) < SD_STOP) return; const g = itemGain(est, i); if (g > bg + 1e-12) { bg = g; bi = i; } });
+  return bi;
+}
+/** Mini-IPIP 척도 점수: 특성별 답한 문항의 평균(1~5, 역채점 반영) */
+export function scaleScores(items = {}) {
+  const acc = Object.fromEntries(T5.map(k => [k, []]));
+  for (const [i, x] of Object.entries(items)) { const it = ITEMS[+i]; if (it && x >= 1 && x <= 5) acc[it[0]].push(it[1] > 0 ? x : 6 - x); }
+  return Object.fromEntries(T5.map(k => [k, acc[k].length ? { m: acc[k].reduce((a, b) => a + b, 0) / acc[k].length, n: acc[k].length } : null]));
+}

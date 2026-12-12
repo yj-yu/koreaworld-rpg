@@ -481,6 +481,8 @@ function collectDisp(root, out) {
   });
 }
 
+// bcK: 32 m 칸 열쇠를 작은 정수(Smi) 범위로(15비트씩, 1,048 km마다 겹치지만 건물 상자 검사로 걸러져 결과 같음). 큰 수 열쇠는 조회마다 힙 숫자를 만들었다
+const bcK = (i, j) => ((i & 0x7fff) << 15) | (j & 0x7fff), NOB = [];
 const cKey = (tx, tz) => tx * 65536 + tz, RCELL = 20, rcKey = (x, z) => x * 131072 + z;
 function slopeTop(b, x, z) {
   const r = b.ridge; if (!r) return b.top;
@@ -609,10 +611,10 @@ export class ChunkCollider {
     let G = this._bg.get(list);
     if (!G || G.n !== list.length || G.f !== list[0] || G.l !== list[list.length - 1]) {
       G = { n: list.length, f: list[0], l: list[list.length - 1], m: new Map() };
-      for (const b of list) for (let i = Mf((b.x0 - 8) / 32), i1 = Mf((b.x1 + 8) / 32); i <= i1; i++) for (let j = Mf((b.z0 - 8) / 32), j1 = Mf((b.z1 + 8) / 32); j <= j1; j++) { const k = (i + 65536) * 131072 + j + 65536, a = G.m.get(k); a ? a.push(b) : G.m.set(k, [b]); }
+      for (const b of list) for (let i = Mf((b.x0 - 8) / 32), i1 = Mf((b.x1 + 8) / 32); i <= i1; i++) for (let j = Mf((b.z0 - 8) / 32), j1 = Mf((b.z1 + 8) / 32); j <= j1; j++) { const k = bcK(i, j), a = G.m.get(k); a ? a.push(b) : G.m.set(k, [b]); }
       this._bg.set(list, G);
     }
-    return G.m.get((Mf(p.x / 32) + 65536) * 131072 + Mf(p.z / 32) + 65536) || [];
+    return G.m.get(bcK(Mf(p.x / 32), Mf(p.z / 32))) || NOB;
   }
   push(p, r, y = -Infinity) {
     let hit = null; const tx = Mf(p.x / CHUNK_SIZE), tz = Mf(p.z / CHUNK_SIZE), lists = this._l, gOnly = y === -Infinity;
@@ -664,12 +666,12 @@ export class ChunkCollider {
     const tx = Mf(p.x / CHUNK_SIZE), tz = Mf(p.z / CHUNK_SIZE), lists = this._l;
     lists.push(this.extra); if (this.propObstacles) lists.push(this.propObstacles);
     const k0 = lists.length;
-    n3((dx, dz) => {
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { // n3과 같은 순서, 호출마다 클로저를 만들지 않게
       const nk = cKey(tx + dx, tz + dz);
       let l = this._gn.get(nk);
       if (!l) { const raw = this._n.get(nk); if (raw) this._gn.set(nk, l = raw.filter(b => b.bx === undefined)); }
       if (l) lists.push(l);
-    });
+    }
     let hit = false;
     out: for (let li = 0; li < lists.length; li++) for (const b0 of li && li < k0 ? lists[li] : this._bc(lists[li], p, r)) {
       if (p.x < b0.x0 - r || p.x > b0.x1 + r || p.z < b0.z0 - r || p.z > b0.z1 + r || b0.ledge || b0.bx !== undefined && (b0.rt ?? b0.top - 3) > -Infinity) continue;

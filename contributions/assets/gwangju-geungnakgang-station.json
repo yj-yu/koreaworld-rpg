@@ -1,0 +1,13 @@
+{
+  "id": "gwangju-geungnakgang-station",
+  "kind": "landmark",
+  "name": "Geungnakgang Station House, Gwangju (광주 극락강역)",
+  "files": ["models/heroes/gwangju-geungnakgang-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.82999082, 35.17598021],
+  "notes": "Original Blender exterior of the station house at 310-23 Mongnyeon-ro, Gwangsan-gu. The Gwangju cultural archive reports a one-story block building of 79.33 sq m (https://dh.aks.ac.kr/~gwangju/wiki/index.php/제작기록:3d-극락강역). The estimated main wall rectangle is 16.80 x 4.90 m with a 4.30 x 0.68 m porch recess. The exported X/Y/Z bounds are 17.67 x 4.59 x 6.90 m. The 2022 Gwangju Dream platform photograph (https://www.gjdream.com/news/articleView.html?idxno=613002) and archive panorama show the longitudinal gable, lower corrugated roof and two yellow posts flanking the recessed platform doors. Two Blender renders and ten reimport ray checks verify that silhouette and porch construction. Units are meters, Y-up, with Y=0 at the footing and +Z toward the tracks. The provisional WGS84 origin is the centroid of OSM way 583290437 (https://www.openstreetmap.org/way/583290437), whose long rear edge implies a platform-facing bearing near 144 degrees true. The archive pin lies roughly 34 m northeast and the mapped polygon is much larger than the reported building area. Independent confirmation of footing center, grade and bearing is required before placement. Roof pitch, facade spacing, recess depth and secondary elevations are estimates. See audit/regional-landmarks/gwangju-geungnakgang-station.md."
+}

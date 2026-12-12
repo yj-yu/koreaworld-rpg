@@ -220,6 +220,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (cd.shelfCard) { const v = cd.shelfCard(); addCard(v.got, v.title, v.desc, []); }
         // 동네 영웅: 광역시마다 지어낸 동네 사람의 부탁 세 가지
         // 야시장 밤참 길: 주말 밤 노점 4곳
+        // 날씨 도장: 광역시에서 눈,비 속을 1분
+        if (cd.wxCard) { const v = cd.wxCard(); addCard(v.got, v.title, v.desc, []); }
         if (cd.bitesCard) { const v = cd.bitesCard(); addCard(v.got, v.title, v.desc, v.go ? [['🏮 야시장으로', () => { toggle(false); v.go(); }]] : []); }
         if (cd.heroCard) { const v = cd.heroCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.go ? [['🦸 다음 부탁 자리로', () => { toggle(false); v.go(); }]] : []); }
         addCard(sm.cities > 0, `🧭 도착 도장 ${sm.cities}/${sm.total}, 완성 ${sm.complete}`, '서울 밖 도시에 들어서면 이름 배너와 첫 도착 도장, 도시 안 명소,역 근처(200~350m)에 가면 발견 도장. / 검색으로 해운대, 경주 첨성대 등', []);

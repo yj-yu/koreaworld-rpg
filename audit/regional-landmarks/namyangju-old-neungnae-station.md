@@ -1,0 +1,23 @@
+# Former Neungnae Station, Namyangju
+
+## Selection and references
+
+- The worktree was clean at `1870fa68` after the committed Udo lighthouse round. Jecheon Hanbyeongnu and Namwon Gwanghallu both had committed hero GLBs and manifests, in tier-two order. The Neungnae search found no hero, manifest, generator, runtime entry or open issue. Namyangju already has an Old Paldang Station asset. Neungnae is a separate preserved station and fills the wishlist's rural railway station category. The only open PR covers Busan Beomeosa and Cheomseongdae has a separate worktree and branch. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+- The museum record identifies the preserved station house at Neungnae History and Culture Park, at 566-5 Dasan-ro in Joan-myeon. It describes the 2008 closure and later reuse as an exhibition hall. Gallery photo 1 shows the raised building and stairs from across the former track. Photos 2 and 4 show the parallel roof eave, taller gable above the right-hand entrance, independent sloping canopy, and closely spaced end windows. Photo 3 shows the tile courses, ridge and pale rake trim. The gallery image URLs have a 2024 upload path with no capture date given. The museum record supplies the present park locator `[127.296131, 37.523560]` in WGS84 longitude and latitude. Photographs were consulted visually. [City Museum record and gallery](https://www.nyj.go.kr/museum/viewTnResrceU.do?cpn=103&key=727&resrceNo=671) [City visitor page](https://www.nyj.go.kr/eng/contents.do?key=813)
+
+## Dimensions and scope
+
+The public records establish the site and use. They provide no surveyed building dimensions. The **estimated** station body is 15.0 m long and 4.7 m deep, the entry terrace is 0.90 m above the foot of the stair, the canopy projects roughly 1.24 m past the front wall, and the two roof ridges are approximately 3.95 and 4.81 m above the stair foot. Roof pitches, glazing and fascia depths, wall colors and step dimensions are visual approximations. The exterior uses original Blender geometry and vertex colors. It includes a simplified terrace, six stairs, an unlettered station plaque and downpipes. The rear elevation is simplified due to limited visual coverage. The tracks, landscaping, exhibits and adjacent buildings are outside the asset footprint.
+
+## Verification
+
+- The [platform approach](namyangju-old-neungnae-station-platform-approach.jpg) shows the long low roof, right-hand cross gable, two-tone exterior and raised entry. It uses a model-space camera approximating the museum's first photograph.
+- The [entry gable close-up](namyangju-old-neungnae-station-entry-gable.jpg) shows the independent canopy rising below the cross gable, the recessed door beside the narrow window, the two downpipes and the stair meeting the terrace. Both views are Cycles renders of the exported GLB reimported into Blender.
+- Blender checked the zero base and fifteen vertical ray samples across the main ridge and eave, cross ridge, two parts of the canopy and six stair treads. Focused validation passed at **827,868 bytes, 11,781 triangles, one draw call and zero textures**, with zero warnings. The Y-up bounds are 15.67 x 4.81 x 8.10 m in X/Y/Z. Local +Z faces the platform and the origin is centered under the station house at Y=0.
+- The museum's park pin locates the site. Before placement, independently establish the building footprint center, grade at the stair foot, and true bearing of the platform face from a georeferenced footprint or overhead image. The rendered cameras establish the local front face. The asset is unplaced.
+
+Reproduce with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_namyangju_old_neungnae_station.py -- --review`.
+
+## Next regional revision
+
+Carry forward Taebaek's Bonjeoksa Three-story Stone Pagoda from the Udo audit. The May 2017 field account identifies a drip groove on the first roof. The 2023 measured survey catalogue indexes a comparison on p. 85, the underside plan on p. 121, and the section on p. 123. Obtain the sheets or a clear low oblique that resolves the cross-section and corner returns before changing geometry. Verify any supported cut from below and recheck the hill-backed silhouette. Preserve the finial socket, the 2.97 m modeled height, unplaced status, and the current ceiling of 341,164 bytes, 6,332 triangles, one draw call and zero textures. [Taebaek baseline](taebaek-bonjeoksa-pagoda.md) [May 2017 field account](https://12977705.tistory.com/8725416) [Measured survey catalogue](https://dl.nanet.go.kr/detail/MONO12024000009701)

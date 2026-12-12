@@ -1,0 +1,13 @@
+{
+  "id": "namyangju-old-neungnae-station",
+  "kind": "landmark",
+  "name": "Former Neungnae Station, Namyangju (구 능내역)",
+  "files": ["models/heroes/namyangju-old-neungnae-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.296131, 37.523560],
+  "notes": "Original Blender exterior of the preserved station at Neungnae History and Culture Park. The Namyangju City Museum record and photographs 1 to 4 identify the site, raised entry, longitudinal tiled roof, offset cross gable and separate sloping entry canopy (https://www.nyj.go.kr/museum/viewTnResrceU.do?cpn=103&key=727&resrceNo=671). The city map marker supplies the provisional WGS84 park locator. No surveyed dimensions were found in the consulted records. All dimensions are visual estimates, including the 15.67 x 4.81 x 8.10 m export envelope, roof pitches, 0.90 m rise and window spacing. The model uses meters, centered station-house footing at Y=0 and local +Z toward the platform entry. Two Blender renders and reimported geometry checks verified the two ridge heights, canopy slope and stair treads. Exact footprint center, station grade, true platform bearing and rear openings remain unverified. Unplaced. See audit/regional-landmarks/namyangju-old-neungnae-station.md."
+}
