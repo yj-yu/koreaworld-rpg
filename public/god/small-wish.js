@@ -6,7 +6,8 @@ const D = document;
 const G = () => window.__game;
 const L = s => window.__i18n?.tr?.(s) ?? s;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-const hourKST = () => (new Date().getUTCHours() + 9) % 24;
+// 화면 시계(미니맵 옆)와 같은 시각: 깃든 시민의 일과 시계가 있으면 그것, 없으면 실제 한국 시각
+const hourKST = () => { const s = G()?.npc?.simH; return Number.isFinite(s) ? s % 24 : (new Date().getUTCHours() + 9) % 24; };
 const seen = new Map(); // `${uuid}:${id}` -> 이룬 시각 (30분 동안 같은 소원은 다시 내지 않는다)
 
 /** box: 붙일 자리(div), J: wishes.json, n: 깃든 시민. 반환 { tick(p), stop(), count() } */

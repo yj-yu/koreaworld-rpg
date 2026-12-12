@@ -8,9 +8,9 @@ import {
   expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, fitLook, spkTp,
   getArchetypeCadence, realHs, realSpd, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt, getDistrictCrowdWeights, stepTrack,
 } from './core.js';
-import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
+import { createCitizenDensity, crowdMix, isWeekend, tempCrowd } from './citizen-density.js';
 import { weekday } from '../traffic-ext/nightlife.js';
-import { breakNow } from '../lib/kr-holidays.js';
+import { breakNow, lunarPhase } from '../lib/kr-holidays.js';
 import { dialectFor } from './dialect.js';
 import { createRegionalCitizens } from './regional-citizen.js';
 
@@ -46,7 +46,7 @@ export function createNpcManager(
   let lastLow = false;
   const batches = [], slots = new Map(), guMap = new Map(), guC = [], subPts = [], hubPts = [], chunkNets = new Map(), liveAct = new Map(), liveCr = new Map();
   const social = new SocialEngine(), memMap = new Map(), chatMap = new Map(), pAff = new Map(), hvr = [0, 0];
-  let guests = [];
+  let guests = [], guestOnly = false; const hide = new Set();
   const o3 = new THREE.Object3D(), tmpCol = new THREE.Color(), accCol = new THREE.Color(), tmpV = new THREE.Vector3();
   o3.rotation.order = 'YXZ';
 
@@ -56,7 +56,8 @@ export function createNpcManager(
   const closeDrawer = () => setOpen(false);
   const toggleOpen = () => (open ? closeDrawer() : openDrawer());
   bub.onclick = () => bub._u && openDrawer(bub._u); promptEl.onclick = () => interactNearest(); pillEl.onclick = () => (toggleOpen(), pillEl.blur());
-  const onKey = e => ready && !e.repeat && !(e.ctrlKey || e.metaKey || e.altKey) && !/INPUT|TEXTAREA|SELECT/.test(D.activeElement?.tagName) && (e.code === 'KeyN' || /^n$/i.test(e.key)) && (e.preventDefault(), e.stopImmediatePropagation(), toggleOpen());
+  // 시민 창은 Shift+N: N 은 날씨 바꾸기(도움말, 메뉴 타일). 예전엔 이 처리기가 N 을 먼저 가로채 날씨 대신 시민 창이 떴다
+  const onKey = e => ready && !e.repeat && !(e.ctrlKey || e.metaKey || e.altKey) && !/INPUT|TEXTAREA|SELECT/.test(D.activeElement?.tagName) && e.shiftKey && e.code === 'KeyN' && (e.preventDefault(), e.stopImmediatePropagation(), toggleOpen());
   addEventListener('keydown', onKey, true);
 
   const el = id => drawerEl.querySelector('#ni-' + id), H = (id, s) => { const x = el(id); if (x) x.innerHTML = s; }, f = (i, v) => fmtTpl(ui.f[i], v);
@@ -403,7 +404,15 @@ export function createNpcManager(
   // crowd key: weather, half hour, sim generation and weekday (Friday and Saturday nights lift the regional downtown crowd,
   // traffic-ext/nightlife.js). One function for refreshActive and update: [BLDG-B] update kept the key without the weekday, so the two
   // never matched and the crowd was rebuilt every frame (about half the world step, perf check 1212)
-  const crowdKey = (wKey, h) => `${wKey}:${~~(h * 2)}:${sim?.gen | 0}:${weekday()}`;
+  // 바깥 배율: 기온(tempCrowd)과 눈(눈 오는 날 0.75, 추정: 비처럼 대피하지는 않지만 나들이가 준다). 0.05 단위로 키에 넣어
+  // 실황 기온이나 눈이 바뀌면 군중을 다시 짠다
+  // 설날, 추석: 고향 가느라 도시 거리가 빈다 (kr-holidays lunarPhase 2 당일, 1 앞뒤 연휴; 추정 서울 0.9, 0.65 / 지방 1, 0.85).
+  let lpT = -1e9, lpV = 0;
+  const lunarF = kr => { const t = Date.now(); if (t - lpT > 5e3) { lpT = t; lpV = lunarPhase(t); } return (kr ? [1, 1, .85] : [1, .9, .65])[lpV]; };
+  // 미세먼지 나쁨 이상(박무, 실황 PM2.5 36 또는 PM10 81 이상)엔 바깥 활동을 줄이라는 권고대로 나들이가 조금 준다 (0.9, 추정)
+  const WXF = { snow: .75, haze: .9 };
+  const outF = (h, kr) => tempCrowd(weather?.liveData?.tempC, h) * (WXF[weather?.mode] ?? 1) * lunarF(kr);
+  const crowdKey = (wKey, h) => `${wKey}:${~~(h * 2)}:${sim?.gen | 0}:${weekday()}:${Math.round(outF(h) * 20)}`;
   // [BLDG-B] crowd rebuild count, read by tests/perf-guard-regional.mjs (an every-frame rebuild shows as one per frame)
   let refreshN = 0;
   // 지방 말씨(npc/dialect.js): 경상,전라,충청 도시에서 가까운 어른 시민의 짧은 인사 말풍선과 대화창 인사 한 줄. 군중을 다시 짤 때 지역으로 정함
@@ -463,7 +472,7 @@ export function createNpcManager(
     modeLbl = T.sp.mk[wKey === 'rain' ? 'rain' : T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2]] || T.sp.mk.default;
     const nets = activeNets(tx0, tz0, low), allChains = nets.flatMap(n => n.chs), cold = !warmed, minD = cold ? 7 : 38;
     // 청크 야외 추정 인원(건물 수용력 × 시간대 곡선) → 군중 배율. 데이터 없으면 1(기존과 동일)
-    const wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, rc ? fh : h, wkEnd)) : 1) * (pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? rc.f : 1);
+    const tF = outF(h, !!krR), wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, rc ? fh : h, wkEnd)) : 1) * (pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? rc.f : 1) * tF;
     // 군중 아키타입: 기존 구,시각,구역 가중치 × (0.5 + 2.5 × 생활 모형 묶음 비율). 기존 가중 0(예: 밤 아동)은 그대로 0
     const crowdArch = (it, zone) => {
       const m = dens && it.n && dens.groupMixAt(it.n.tx, it.n.tz, h, wkEnd);
@@ -497,7 +506,7 @@ export function createNpcManager(
       const sw = swFor(npc, h, wKey, NK[27], npc.districtShort), tg = tk && trk.ex || sw.target, ax = toX(tg.lon), az = toZ(tg.lat);
       if (d2(ax, az, px, pz) > 235) continue;
       const hit = nearestChainAt(allChains, ax, az, 125); if (!hit) continue;
-      candMap.set(npc.uuid, { npc, ...sw, zone: hit[0].zn, placeLabel: sw.target.label, _c: hit[0], _f: cl(hit[1] + ((hashString(npc.uuid) % 41) - 20) / max(35, hit[0].l), .06, .94), _p: tk ? 3 : 2 });
+      candMap.set(npc.uuid, { npc, ...sw, zone: hit[0].zn, placeLabel: sw.target.label, _c: hit[0], _f: cl(hit[1] + ((hashString(npc.uuid) % 41) - 20) / max(35, hit[0].l), .06, .94), _p: tk || npc.fam ? 3 : 2 }); /* 깃든 몸의 가족(family.js)은 찾아가면 만날 수 있게 앞에 */
     }
     for (const net of [...nets].sort((a, b) => d2(mid(a.tx), mid(a.tz), px, pz) - d2(mid(b.tx), mid(b.tz), px, pz))) {
       if (!net.chs.length) continue;
@@ -512,6 +521,7 @@ export function createNpcManager(
       }
     }
 
+    for (const u of hide) candMap.delete(u); /* 집 안에 있거나 집 앞 길(famout.js)에 그려지는 가족 시민 */
     candMap.delete(ux?.life?.n?.uuid); // 깃든 시민은 내가 그 사람이므로 거리에 또 한 명 나오지 않는다
     let roster = [...candMap.values()].sort((a, b) => b._p - a._p || b.weight - a.weight);
     if (roster.length >= 4) {
@@ -519,7 +529,7 @@ export function createNpcManager(
       roster = expandMultiGenRoster(roster, { todHour: h, weather: wKey, limit: min(22, roster.length + 3) }).map(r => {
         const g = !r._c && r.npc.guardianUuid && byU.get(r.npc.guardianUuid);
         return g ? { ...r, _c: g._c, _f: g._f, zone: g.zone, _p: g._p } : r;
-      }).filter(r => r.npc.uuid !== ux?.life?.n?.uuid);
+      }).filter(r => r.npc.uuid !== ux?.life?.n?.uuid && !hide.has(r.npc.uuid));
     }
     for (const r of roster) {
       if (next.length >= coreCap || byId.has(r.npc.uuid)) continue;
@@ -533,7 +543,7 @@ export function createNpcManager(
       if (next.length >= coreCap) break;
       const { npc } = r, hs0 = hashString(npc.uuid), g = npc.guardianUuid && byId.get(npc.guardianUuid);
       let sp = null;
-      if (isKid(npc)) {
+      if (isKid(npc) && (g || !npc.fam)) { /* 아이는 보호자 옆에서만. 깃든 몸의 아이(family.js)는 등하교, 학원 길을 혼자 다닌다 */
         if (!g) continue;
         const ks = hs0 & 1 ? 1 : -1, [fx, fz] = kidXY(g, ks); if (!swOk(fx, fz, 2)) continue;
         sp = { ch: g.ch, pts: g.pts, vi: g.vi, d: g.d, ln: g.ln, x: fx, z: fz, sw: g.sw, yaw: g.yaw, zone: g.zone, ks, _tv: -1 };
@@ -707,13 +717,13 @@ export function createNpcManager(
   function drawGuests(dt) {
   for (const q of guests) {
     if (!q.lk) { const fk = { uuid: String(q.id), age: q.kid ? 9 : q.age || 40, sex: q.sex || '여자' }, ar = pickCitizenArchetype(fk), hs0 = hashString(fk.uuid), sl = slots.get(ar), pal = ui.pl[hs0 % ui.pl.length];
-      q.lk = sl && { sl, hs: realHs(fk, hs0, sl.h || 1.68) * (q.kid ? .78 : 1), c: pal[(hs0 >>> 3) % pal.length] }; }
+      q.lk = sl && { sl, hs: realHs(fk, hs0, sl.h || 1.68) * (q.kid ? .78 : 1), c: q.col ?? pal[(hs0 >>> 3) % pal.length] }; }
     const L = q.lk; if (!L || L.sl.c.k >= L.sl.cap) continue;
     const slot = L.sl, k = slot.c.k++; slot.n++;
-    o3.position.set(q.x, q.y, q.z); o3.rotation.set(0, q.yaw || 0, 0); o3.scale.setScalar(L.hs); o3.updateMatrix();
+    o3.position.set(q.x, q.y, q.z); o3.rotation.set(q.lean || 0, q.yaw || 0, 0, 'YXZ'); o3.scale.setScalar(L.hs); /* q.lean: 앉아 먹을 때 몸을 앞으로 숙임 */ o3.updateMatrix();
     slot.m.setMatrixAt(k, o3.matrix); slot.m.setColorAt(k, tmpCol.setHex(L.c));
     if (q.mode !== 'walk') q.p = ((q.p || 0) + dt * .45) % 1;
-    slot.r[k * 3] = (q.p || 0) - floor(q.p || 0); slot.r[k * 3 + 1] = q.mode === 'walk' ? 1 : q.mode === 'sit' ? -2 : 0; slot.r[k * 3 + 2] = slot.i + .19 + .19 * (q.smile ?? .3);
+    slot.r[k * 3] = (q.p || 0) - floor(q.p || 0); slot.r[k * 3 + 1] = q.an ?? (q.mode === 'walk' ? 1 : q.mode === 'sit' ? -2 : 0); /* q.an: 동작 번호를 직접 (-1 전화, 2 달리기) */ slot.r[k * 3 + 2] = slot.i + .19 + .19 * (q.smile ?? .3);
   }
   }
   // 여러 체형이 같은 인스턴스 메시를 공유한다. 버퍼 갱신과 해제는 메시마다 한 번만.
@@ -725,10 +735,18 @@ export function createNpcManager(
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   }
+  // 쉬는 날(토, 일, 공휴일, 대체공휴일)에는 굽힌 휴일 계획(routines.json plansRest)을 쓴다. 날이 바뀌면 다시 고른다 (__game.weekday로 고정 가능)
+  let restOn = null, restT = 0;
+  function restSync(force) {
+    const wd = weekday(), on = wd === 0 || wd === 6;
+    if (!force && on === restOn) return;
+    restOn = on; for (const c of citizens) if (c.planW) c.plan = on && c.planR || c.planW;
+  }
   function update(dt, playerPos, tod = NK[24], wMode = NK[25]) {
     if (disposed || !ready || !slots.size) return;
+    if ((restT -= dt) < 0) { restT = 20; restSync(); }
     const low = !!isLowSpec?.(), car = st?.car, kmh = abs(car?.speed || 0) * 3.6;
-    if (!ride && (st?.mode === 'fly' && (playerPos.y || 0) - heightAt(playerPos.x, playerPos.z) > 40 || abs(car?.speed || 0) > 24)) {
+    if (!ride && (guestOnly || st?.mode === 'fly' && (playerPos.y || 0) - heightAt(playerPos.x, playerPos.z) > 40 || abs(car?.speed || 0) > 24)) { // guestOnly: 가게 안처럼 바깥이 안 보일 때는 손님만
       for (const s of slots.values()) { s.n = s.c.k = 0; }
       if (guests.length) drawGuests(dt); // 비행 중에도 집 안 가족은 그린다
       finishDraw(low);
@@ -1056,7 +1074,8 @@ export function createNpcManager(
     cMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .76, metalness: .02 }); cMat.userData.uT = uT;
     let merged = null; // 병합 경로면 정점 접기 주입
     cMat.onBeforeCompile = sh => { sh.uniforms.uN = uN; sh.uniforms.uB = uB; sh.uniforms.uT = uT; ui.gl.forEach((p, i) => { const k = NT[i < 4 ? 2 : 3]; sh[k] = sh[k].replace(...p); }); GX?.blink?.(sh); if (GX?.look && uHP.value.length) { sh.uniforms.uHP = uHP; GX.look(sh); } if (merged) fold(sh, ''); };
-    citizens = data.citizens || []; for (const c of citizens) { c.plan = rt.plans?.[c.uuid]; rt.homes?.[c.uuid] && Object.assign(c.anchors.home, rt.homes[c.uuid]); c.rel = rt.rel?.[c.uuid]; }
+    citizens = data.citizens || []; for (const c of citizens) { c.planW = c.plan = rt.plans?.[c.uuid]; c.planR = rt.plansRest?.[c.uuid]; rt.homes?.[c.uuid] && Object.assign(c.anchors.home, rt.homes[c.uuid]); c.rel = rt.rel?.[c.uuid]; }
+    restSync(true);
     for (const c of citizens) for (const [u, , v] of c.rel || []) { const o = citizens.find(x => x.uuid === u), e = o && social.getEdge(c, o); if (e) e.affinity = max(e.affinity, v); }
     const seen = new Set();
     for (const c of citizens) {
@@ -1100,12 +1119,12 @@ export function createNpcManager(
 
   return {
     readyPromise, social, get refreshCount() { return refreshN; }, get terminalFlow() { return regTerm; }, get shelterWait() { return regShel; },
-    get open() { return open; }, get citizens() { return citizens; }, get active() { return active; }, get crowd() { return crowd; },
+    get open() { return open; }, get citizens() { return citizens; }, get rest() { return restOn; }, hide, get active() { return active; }, get crowd() { return crowd; },
     get activeGu() { return curGu; }, get quietMode() { return quietMode; }, get nearest() { return nearest; }, get ride() { return ride; },
     openDrawer, closeDrawer, interactNearest,
     setQuietMode: v => { quietMode = !!v; if (quietMode) show(bub, 0); return quietMode; },
     set pedGo(f) { pedGo = f; },
-    get guests() { return guests; }, set guests(v) { guests = Array.isArray(v) ? v : []; }, get meshes() { return batches.map(s => s.m); }, stepWalk: (p, d, ar, hs) => stepWalkPhase(p, d, ar, hs),
+    get guests() { return guests; }, set guests(v) { guests = Array.isArray(v) ? v : []; }, set guestOnly(v) { guestOnly = !!v; }, get guestOnly() { return guestOnly; }, pool: (x, z) => poolFor(x, z, curGu)[1], get meshes() { return batches.map(s => s.m); }, stepWalk: (p, d, ar, hs) => stepWalkPhase(p, d, ar, hs),
     who: findNpc, aff: u => pAff.get(u) || 0, chatLog: u => chatMap.get(u) || [],
     chat: async (u, t) => { const n = findNpc(u), m = chatMap.get(u); if (!n) return; sel = n; t ? await sendUtterance(t) : m?.some(x => !x.o) || await sendUtterance(ui.gr, !!m?.length); },
     lm: async o => (await uxP, ux?.lm(o)),

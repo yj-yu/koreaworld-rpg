@@ -1,4 +1,5 @@
 import { createNightlife, NIGHT_TAXI, NIGHT_RANK, weekday } from './nightlife.js';
+import { lunarPhase } from '../lib/kr-holidays.js';
 import { createTaxiDemand } from './taxi-demand.js';
 // Regional (non-Seoul) street graph helpers for src/traffic/index.js, outside the main bundle (totalJS budget): the traffic manager loads this
 // module next to seoul-signals.bin (readySignals waits for both) and regional graphs wait for it. Self-contained (no imports from src).
@@ -479,6 +480,19 @@ const RUSH_MAX = Math.max(...RUSH_SHARE);
 export const RUSH_SHARE_WE = [2.4, 1.7, 1.2, 0.9, 0.9, 1.2, 1.9, 2.8, 3.6, 4.4, 5.1, 5.6, 5.8, 5.9, 6.1, 6.2, 6.1, 5.9, 5.6, 5.0, 4.2, 3.7, 3.2, 2.8];
 // the weekday to use: nightlife.js weekday() (real KST weekday with holidays, or __game.weekday for checks)
 export const weekdayNow = () => weekday();
+// [BLDG-B] Seollal and Chuseok (lib/kr-holidays.js lunarPhase: 2 the day itself, 1 the days around it): people leave the big cities for
+// their home towns, so city roads are much emptier, Seoul most of all (the capital region empties, the regions gain visitors and lose
+// commuters). Multiplier on the road density by [none, around, the day]; ESTIMATED from the usual reports of near empty Seoul roads on
+// the holiday (no count data in the repo). Expressway coaches are not scaled.
+// [BLDG-B] Wet and snowy roads (Road Traffic Act enforcement rule, article 19): on a road wet from rain, or with snow under 20 mm, the
+// speed limit drops by 20/100; heavy rain, snow of 20 mm or more, ice or fog under 100 m visibility make it 50/100. The weather has no
+// rainfall or snow depth here, so rain and snow take the 20/100 rule (game weather modes; haze and wind keep the limit). Drivers follow it
+// as a cap on the cruising speed; police and pursuits are not scaled.
+export const WET_SPEED = { rain: 0.8, snow: 0.8 };
+export const wetSpeed = mode => WET_SPEED[mode] ?? 1;
+export const LUNAR_ROADS = { seoul: [1, 0.75, 0.55], kr: [1, 0.95, 0.8] };
+let lpT = -1e9, lpV = 0;
+export const lunarRoads = (kr, now = Date.now()) => { if (now - lpT > 5e3) { lpT = now; lpV = lunarPhase(now); } return LUNAR_ROADS[kr ? 'kr' : 'seoul'][lpV]; };
 // [BLDG-B] Friday and Saturday nights in the regional downtowns (nightlife.js): every taxi agent runs there (the traffic's taxi
 // share is max(rushDensity, NIGHT_TAXI x night weight) at the player), and taxi ranks there take fares faster (as after a KTX train,
 // boost NIGHT_RANK x weight). nightTaxi(x, z, h, origin) is called each frame by src/traffic/index.js and keeps the hour for the ranks.

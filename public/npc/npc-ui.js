@@ -111,12 +111,13 @@ export function create(X) {
       g?.avatar?.apply(ldJ(L.ak) || { face: 1, mouth: 1 }, false); g?.setSkinMode?.(g?.st?.mode === 'fly' ? 'suit' : 'avatar', true);
       if (was.n === n || !n) { void bodyTo('me'); onToast?.(fmtTpl(L.end, [was.n.displayName])); render(); return; } }
     if (!n) { void bodyTo('me'); return; }
-    if (isKid(n) || !n.plan) return;
+    if (isKid(n) || !n.plan || String(n.uuid).includes(':fam:')) return; /* 깃든 몸의 가족(family.js)은 그 몸에 딸린 추정 인물이라 깃들 수 없다 */
     const f = n.sex === T.ch.sx[1], y = n.age < 35, off = !noOcc(n) && !/판매|음식|운전|경비|청소|건설|조작|정비/.test(n.occupation);
     g?.setSkinMode?.('avatar', true);
     g?.avatar?.apply({ body: f ? 'f' : 'm', preset: off && !y ? (f ? 'office-f' : 'office') : f ? 'casual-f' : y ? 'hoodie' : 'casual', face: hashString(n.uuid) % 3, mouth: 1, colors: { hair: n.age >= 62 ? '#b9b6b0' : n.age >= 50 ? '#4a4038' : '#221a14' } }, false);
     life = { n, done: new Set(), k: '' }; lx || lxP || (lxP = import(/* @vite-ignore */ new URL('npc/npc-life.js', D.baseURI).href).then(m => m.create({ g, ui, toast: onToast, find: findNpc, active: () => S.active })).then(x => { lxP = null; life ? (lx = x) : x.end(); }, () => { lxP = null; })); /* 한 번만 불러온다 (두 번 부르면 자동 생활 버튼이 남아 '나'에게도 보였다) */ S.simClockH = hr ?? (quiet ? S.simClockH ?? effH() : n.plan.find(r => r[2] !== 'home_rest')?.[0] ?? effH());
     try { localStorage[lifeKey] = n.uuid; } catch {}
+    import(/* @vite-ignore */ new URL('home/famout.js', D.baseURI).href).then(m => m.start(g)).catch(() => {}); /* 가족의 출근, 등교 길 (집 근처에서만 계산) */
     // 빙의: 그 시민의 마음 상태가 나의 생활 욕구의 시작값이 된다 (외로우면 친구, 스트레스면 에너지와 재미가 낮게)
     //   처음 깃든 몸이나 오래(AWAY_H) 떠나 있던 몸만 맞춘다. 금방 돌아온 몸은 떠날 때 그대로 (조용한 이어하기도 같은 규칙)
     bodyTo(n.uuid, n).then(r => { const seed = r.fresh || r.away > 6, x = r.settle;

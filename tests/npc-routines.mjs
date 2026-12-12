@@ -31,6 +31,24 @@ for (const c of C) {
 for (const a of acts) { assert.ok(T.ui.ak[a], `ui.ak label for ${a}`); assert.ok(T.ib[a] || a === 'social_chat', `ib row for ${a}`); }
 assert.ok(acts.size >= 8, 'routines should mix at least 8 activities');
 
+// 2b. 쉬는 날 계획(plansRest): 0~24시를 덮고, 교대 근무가 아닌 사람은 출근하지 않으며, 교대 근무는 평일과 같은 시각에 일한다.
+{
+  const shift = o => /음식|서비스|바텐더|경비|청소|운전|판매원|조리|간병|배달/.test(o || '');
+  assert.equal(Object.keys(R.plansRest || {}).length, C.length, 'rest-day plans for every citizen');
+  let off = 0, kept = 0;
+  for (const c of C) {
+    const p = R.plansRest[c.uuid], w = R.plans[c.uuid], work = q => q.filter(r => r[2] === 'work_focus').map(r => r[0] + '-' + r[1]).join();
+    assert.equal(p[0][0], 0); assert.equal(p.at(-1)[1], 24);
+    for (let i = 0; i < p.length; i++) { assert.ok(p[i][1] > p[i][0]); if (i) assert.equal(p[i][0], p[i - 1][1]); assert.ok(c.anchors[p[i][3]], `${c.uuid} rest anchor ${p[i][3]}`); }
+    if (!work(w)) continue;
+    if (shift(c.occupation)) { assert.equal(work(p), work(w), `${c.uuid} shift worker keeps hours`); kept++; }
+    else { assert.ok(!p.some(r => r[2] === 'work_focus' || r[2] === 'commute_transit'), `${c.uuid} office worker off on rest day`); off++; }
+  }
+  assert.ok(off >= 20 && kept >= 5, `off ${off} kept ${kept}`);
+  const npcSrc = fs.readFileSync('public/npc/npc.js', 'utf8');
+  assert.match(npcSrc, /c\.planR = rt\.plansRest/); assert.match(npcSrc, /function restSync\(/); assert.match(npcSrc, /wd === 0 \|\| wd === 6/);
+}
+
 // 3. 계획이 스폰 앵커와 활동을 정한다 (비 오면 계획 대신 대피).
 const c0 = { ...C.find(c => R.plans[c.uuid].some(r => r[2] === 'work_focus')), plan: null };
 c0.plan = R.plans[c0.uuid];

@@ -1,5 +1,5 @@
 import { createZoneManager } from './zones.js';
-import { createFleetManager, setFleetSpecs, loadFleetPack } from './fleet/index.js';
+import { createFleetManager, setFleetSpecs, loadFleetPack, loadFleetFull } from './fleet/index.js';
 import { createRooftopProps } from './props/rooftop-props.js';
 import { createAllStreetProps } from './street-props-bundle.js';
 import { createSubwaySystem, loadSubwayMeta } from './subway.js';
@@ -54,7 +54,9 @@ export function createLazy(A) {
     fleet: async () => {
       setFleetSpecs(worldStatic.fleetSpecs); await loadFleetPack(assetUrl('models/fleet-pack.fmb'));
       const f = R.fleet = createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld: clampW, onToast: toast, onModeChange: a => { if (a === 'summon') toggleCar(true); else if (a === 'wreck') setMode('walk'); } });
-      f.root.position.copy(st.car.pos); f.root.rotation.y = st.car.yaw; return f;
+      f.root.position.copy(st.car.pos); f.root.rotation.y = st.car.yaw;
+      if (!isLow()) setTimeout(() => loadFleetFull().catch(() => {}), 45e3); // 데스크톱은 첫 화면이 다 받힌 뒤 다른 차들을 미리 받아 둔다(폰은 필요할 때)
+      return f;
     },
     avatar: async () => {
       const { createAvatarManager, setAvatarUi, loadAvatarMeta } = await extMod('avatar');
@@ -100,7 +102,7 @@ export function createLazy(A) {
     },
     racing: async () => { const { loadRacingMeta, createRacingManager } = await extMod('racing'); await loadRacingMeta(); return (R.racing = createRacingManager({ scene, st, env, streamer, heightAt, surfaceAt, ensureFleet, setMode, teleport, assetUrl, onToast: toast })); },
     zones: async () => {
-      R.zones = createZoneManager(scene, manifest.zones, () => {} /* 캠퍼스 불러오기,준비 알림은 띄우지 않는다 (집안일 알림) */, { origin: O, coll, isCutaway: () => !!env?.cutaway, addTrees: streamer.addTrees });
+      R.zones = createZoneManager(scene, manifest.zones, (c, n, t) => { const b = document.body.classList; b.toggle('zl', n < t); clearTimeout(R.zlT); R.zlT = setTimeout(() => b.remove('zl'), 2e4); } /* 캠퍼스 불러오기는 알림 대신 위치판의 작은 돌림표 (6차) */, { origin: O, coll, isCutaway: () => !!env?.cutaway, addTrees: streamer.addTrees });
       await R.zones.ready; R.zones.update(st.pos); return R.zones;
     },
     npc: async () => {

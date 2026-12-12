@@ -220,7 +220,7 @@
   const nameLike = t => { const ws = t.match(/[가-힣]+/g) || []; if (!ws.length || ws.length > 3) return false; if (ws.length === 1 && ws[0].length === 3 && SUR[ws[0][0]]) return true; return ws.every(w => FIX[w] || NAMEOK.test(w) || (w.length >= 2 && PLACEW.test(w))); };
   // Apartment and brand names (Latin letters mixed in, or loanwords such as 아이클래스) romanize into gibberish: keep them Korean (5th critic, taxi list)
   const BRAND = /아파트|빌라|맨션|오피스텔|캐슬|팰리스|하이츠|타운$|아이파크|푸르지오|래미안|힐스테이트|더샵|편한세상/;
-  const keepKo = t => HAN.test(t) && (/[가-힣][A-Za-z]|[A-Za-z][가-힣]/.test(t) || BRAND.test(t) || (t.match(/[스트크프브블즈츠클래]/g) || []).length > 1);
+  const keepKo = t => HAN.test(t) && (/[가-힣][A-Za-z]|[A-Za-z][가-힣]/.test(t) || BRAND.test(t) || (t.match(/[스트크프브블즈츠클래플]/g) || []).length > 1); // 플: 한신휴플러스 (6차, 위치판 건물 줄도 같은 규칙)
   function romanize(t, force) {
     if (keepKo(t)) return t;
     t = t.replace(/(\d+)\s?번\s?출구/g, 'Exit $1').replace(/(\d+)\s?번\s?출입구/g, 'Entrance $1'); // 역 출구 번호: '1번출구'가 'Beonchul-gu'(구)로 읽히던 것

@@ -29,7 +29,7 @@ export async function create({ g, ui, toast, find, active }) {
   let on = false, last = null, hT = 0, tT = 0, tk = '', pick = 0;
   const U = p => new URL(p, D.baseURI).href;
   const NAV = await import(U('nav/nav.js')), W = NAV.walker(g);
-  let waitS = false, WL = null, wlP = null, task = null, decT = 0, failN = 0, wonC = null, wonT = 0, stn = null;
+  let waitS = 0, WL = null, wlP = null, task = null, decT = 0, failN = 0, wonC = null, wonT = 0, stn = null;
   const go = v => {
     on = v; btn.textContent = A.btn[+on];
     if (!on) { W.stop(); task = null; }
@@ -153,7 +153,7 @@ export async function create({ g, ui, toast, find, active }) {
       if (!on || st.mode !== 'walk') { if (W.on) W.stop(); return; }
       if (!WL) { void ensureWill(n); return; }
       W.step(dt);
-      if (W.waiting !== waitS) { waitS = W.waiting; if (waitS) say(L(W2.sig)); } // 횡단보도 보행 신호 기다리기
+      { const ws = W.waiting ? 1 : W.yielding ? 2 : 0; if (ws !== waitS) { waitS = ws; if (ws === 1) say(L(W2.sig)); else if (ws === 2 && W2.car) say(L(W2.car)); } } // 보행 신호, 다가오는 차 기다리기
       const me = task;
       if (me) {
         if (me.ph === 'do' && (me.t -= dt) <= 0) return done(me);

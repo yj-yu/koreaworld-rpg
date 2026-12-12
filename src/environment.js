@@ -1,6 +1,7 @@
 // S-Map 환경 컨트롤러: 시간대, 건물 투명화, 화질, F3 Zero-GC 성능 계측
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { presetSun, nightMoon } from './sun-pos.js';
 
 let TOD_PRESETS = [], SKY_FRAG = '';
 export const setTodPresets = l => (TOD_PRESETS = Array.isArray(l) ? l : []);
@@ -13,7 +14,7 @@ const G = {
   night: [0, .72, 0, 0, .76, .58],
 };
 
-export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast }) {
+export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast, here = null }) {
   let qTok = 0, todIndex = 0, cutaway = false, qualityIdx = 0, envRT = null, disposed = false;
   const skyglow = { value: 0 }, hAmt = { value: .08 }, ovc = { value: 0 };
   Object.assign(sky.material.uniforms, { uCitySkyglow: skyglow, uHa: hAmt, uOvc: ovc });
@@ -42,10 +43,16 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   function applyTod(idx) {
     if (disposed) return TOD_PRESETS[todIndex];
     todIndex = ((idx % TOD_PRESETS.length) + TOD_PRESETS.length) % TOD_PRESETS.length;
-    const p = TOD_PRESETS[todIndex], g = G[p.id] || [], su = sky.material.uniforms, esu = envSky.material.uniforms;
+    const p0 = TOD_PRESETS[todIndex], g = G[p0.id] || [], su = sky.material.uniforms, esu = envSky.material.uniforms;
+    // 오늘 날짜와 플레이어 위치의 실제 해 방향 (src/sun-pos.js). 위치를 모르면 프리셋 값
+    let ll = null; try { ll = here?.(); } catch { /* 아직 위치 없음 */ }
+    // 밤에는 오늘 20:12의 달(src/sun-pos.js nightMoon): 떠 있으면 달빛이 그 방향에서, 밝기는 달의 밝은 비율 따라(그믐 0.4, 보름 1)
+    const rs = ll && presetSun(p0.id, ll[0], ll[1], Date.now(), 90 - p0.phi), mn = ll && p0.id === 'night' ? nightMoon(ll[0], ll[1]) : null;
+    const p = rs ? { ...p0, phi: rs.phi, theta: rs.theta } : mn ? { ...p0, lightPhi: mn.lightPhi ?? p0.lightPhi, lightTheta: mn.theta ?? p0.theta, moonK: mn.k } : p0;
+    sunAt = { lat: ll?.[0], day: Math.floor((Date.now() + 9 * 36e5) / 864e5), real: !!(rs || mn), alt: rs?.alt, az: rs?.az, moon: mn };
     sunDir.setFromSphericalCoords(1, d2r(p.phi), d2r(p.theta));
     su.sunPosition.value.copy(sunDir);
-    if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, d2r(p.lightPhi), d2r(p.theta));
+    if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, d2r(p.lightPhi), d2r(p.lightTheta ?? p.theta));
     esu.sunPosition.value.copy(su.sunPosition.value);
     if (su.cloudCoverage) esu.cloudCoverage.value = su.cloudCoverage.value = ({ noon: .32, sunset: .42, night: .25, morning: .3 })[p.id] ?? .4;
     for (const [k, v] of [['turbidity', p.turbidity], ['rayleigh', p.rayleigh], ['mieCoefficient', g[8] || p.mie], ['mieDirectionalG', p.mieG ?? defMieG]]) esu[k].value = su[k].value = v;
@@ -67,6 +74,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     hemi.intensity = g[4] || p.hemiInt;
     sun.color.setHex(g[0] || p.sunColor);
     sun.intensity = g[1] || p.sunInt;
+    if (p.moonK) sun.intensity *= p.moonK;
     // 낮 그림자 대비: 하늘광,환경광이 햇빛의 절반 가까이라 건물 그림자가 거의 안 보였다(그늘/양지 선형 휘도 약 0.65).
     // 해가 높을 때(고도 15~40도 이상)만 주변광을 줄이고 햇빛,노출을 올려 맑은 날 서울처럼 그늘이 또렷하게(약 0.35).
     // 아침,노을은 해가 낮아 길 전체가 그늘이라 그대로 둔다(줄이면 거리가 검게 가라앉음).
@@ -86,12 +94,19 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
       m.wall.emissiveIntensity = p.wallGlow; m.glass.emissiveIntensity = p.glassGlow; m.shop.emissiveIntensity = p.shopGlow;
       streamer.setSignGlow?.(p.shopGlow * 1.15);
     }
-    streamer?.setTod?.(p); landmarks?.setTod?.(p);
+    curP = p; streamer?.setTod?.(p); landmarks?.setTod?.(p);
     const su2 = sky.material.uniforms;
     B = { sun: sun.intensity, hemi: hemi.intensity, env: scene.environmentIntensity, exp: renderer.toneMappingExposure, fog: scene.fog.color.clone(),
       cc: su2.cloudCoverage?.value ?? 0, cd: su2.cloudDensity?.value ?? 0, tb: su2.turbidity.value, rl: su2.rayleigh.value };
     envO = 0; if (ocv > 0) setOvercast(ocv, true);
-    return p;
+    return p0;
+  }
+  // 날이 바뀌거나 위도가 0.3도(약 33 km) 넘게 바뀌면 해 방향을 다시 잡는다 (30초마다 확인)
+  let sunAt = null, sunT = 0, curP = null;
+  function sunCheck() {
+    let ll = null; try { ll = here?.(); } catch { return; }
+    if (!ll || !sunAt || !Number.isFinite(ll[0])) return;
+    if (Math.floor((Date.now() + 9 * 36e5) / 864e5) !== sunAt.day || !Number.isFinite(sunAt.lat) || Math.abs(ll[0] - sunAt.lat) > .3) applyTod(todIndex);
   }
 
   // 비,눈 오는 날 흐린 하늘: 구름 덮개,탁도를 올리고 햇빛을 줄이고 하늘 채움광을 늘려 그림자를 지우고, 안개를 같은 밝기의 회색으로.
@@ -174,6 +189,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
 
   function recordFrame(dt) {
     fts[ftIdx] = dt * 1e3; ftIdx = (ftIdx + 1) % BUF; if (ftCount < BUF) ftCount++;
+    if ((sunT += dt) > (sunAt && sunAt.lat == null ? 2 : 30)) { sunT = 0; sunCheck(); } // 시작 때 위치가 아직 없으면 2초마다
     const now = performance.now(); if (now - lastHud < 350) return;
     lastHud = now; computePct(); refreshPerf();
     if (perfVis && hudEl) {
@@ -194,8 +210,9 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   applyTod(0);
   return {
     applyTod, cycleTod, setOvercast, toggleCutaway, setQuality, cycleQuality, togglePerf, recordFrame, dispose,
-    syncLandmarks: () => { landmarks?.setTod?.(TOD_PRESETS[todIndex]); landmarks?.setCutaway?.(cutaway); },
+    syncLandmarks: () => { landmarks?.setTod?.(curP || TOD_PRESETS[todIndex]); landmarks?.setCutaway?.(cutaway); },
     get tod() { return TOD_PRESETS[todIndex].id; },
+    get sun() { return sunAt; },
     get fogNear() { return TOD_PRESETS[todIndex].fogNear; },
     get fogFar() { return TOD_PRESETS[todIndex].fogFar; },
     get perf() { return refreshPerf(); },

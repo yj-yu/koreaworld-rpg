@@ -239,6 +239,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
   const onRoad = (x, z, pad = 0, mc = 7, skp = -2) =>
     gAt(x, z).some(s => s[8] <= mc && (skp < -1 || !s[9] && s[7] !== skp) && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad);
   const coll = [], veto = [], aroof = [], DQ = [], atCh = a => ch.tx == a[0] && ch.tz == a[1];
+  const hanok = TB[19]?.[ch.tx + ',' + ch.tz];
   let bIdx = -1;
   // 준공연도 연대,구조(public/data/bldg-era.bin을 메인이 푼 Map, 건물 순서대로 1바이트). 청크 건물 수가 다르면 쓰지 않음(src/building-era.js eraRows와 같은 규칙)
   let ERA = I.bldgEra?.get(ch.tx + ',' + ch.tz); if (ERA?.length != ch.buildings.length) ERA = 0;
@@ -251,6 +252,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     bIdx++;
     const { h, k, flags, pts: P } = b, isFill = !!(flags & BFLAG_FILL), n = P.length >> 1;
     if (n < 3) continue;
+    if (hanok?.length == ch.buildings.length && hanok[bIdx] == 1 && h <= 5.5) { veto.push(bIdx); continue; }
     let gmin = INF, gmax = -INF, gsum = 0, cx = 0, cz = 0, s = 0, bl = 0, ax = 0, az = 0, EL = [];
     const [x0, z0, x1, z1] = polyBB(P);
     for (let i = 0; i < n; i++) {
@@ -311,7 +313,8 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     const W = glass && isNear ? glassB : wallB, b0w = PROFILE[12][k];
     const bay = glass || k == 6 && h >= 12 ? 1.6 : b0w < 0 ? -b0w : b0w * (.8 + .35 * hr(13, 13));
     const floor = glass ? 3.8 : PROFILE[3][k], h9 = h >= 9 && h < 20;
-    const shopOK = !palaceGate && isNear && (h >= 6.5 || k == 3 && abs(s) > 60) && (k & 3) > 1;
+    // 단층(3 m 이상, 30 m2 넘는) 길가 건물도 1층 가게 앞면: 위층 창 한 줄만 있으면 반쯤 묻힌 건물처럼 보였다 (왕십리동, 2026-12-12)
+    const shopOK = !palaceGate && isNear && (h >= 6.5 || h >= 3 && abs(s) > 30 || k == 3 && abs(s) > 60) && (k & 3) > 1;
     const detailFacade = isNear && !isFill && !roofIsGiwa && h >= 6 && top - base > 6, dfN = detailFacade && !glass;
     const facadeTop = detailFacade ? top - .9 : top, facadeH = facadeTop - gc;
     const rows = max(1, round(facadeH / floor));
@@ -662,12 +665,13 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       const c0 = endC[0][0], c1 = endC[1][0], isLow = exp ? tier == 3 && !c0 && !c1 : c > 0 && !(c0 && c1) && tot <= 45;
       if (exp ? (isLow ? tot >= 6 : tot >= 4 || c0 || c1) : (tot >= 22 || c0 || c1)) {
         const g = P.map(p => ht(...p)), d0 = P.map(p => datumAt(...p)), dy = isLow ? RY[c] : RY[0], wf = 3.55 + (isLow ? 1.5 : 4.5);
-        const deckH = isLow ? .45 : r.dh || .45;
+        // 램프 끝 높이 상한(public/data/deck-ends.json, scripts/build-deck-ends.mjs): 땅 끝에서 다리 줄기를 따라 잰 거리 x 기울기
+        const E = [0, last].map(i => SM?.e?.(sk(P[i]))), deckH = isLow ? .45 : min(r.dh || .45, (E[0] ?? E[1] ?? 99) / 2 + (E[1] ?? E[0] ?? 99) / 2);
         const eh = endC.map(([on, hy], e) => {
-          const i = e ? last : 0, bh = brE[sk(P[i])]?.[1] ?? deckH;
+          const i = e ? last : 0, bh = E[e] ?? brE[sk(P[i])]?.[1] ?? deckH;
           return !on || isLow ? 0 : hy != null ? max(0, hy - d0[i] - dy) : tier == 3 ? bh : min(deckH, bh);
         });
-        const one = c0 != c1, rampL = min(one ? 64 : 46, tot * (one ? .95 : .48)) || 1, minCl = min(deckH, 4.5);
+        const one = c0 != c1, rampL = min(140, tot * (one ? .95 : .48)) || 1, minCl = min(deckH, 4.5);
         const ys = P.map((p, i) => {
           const u = dist[i] / (tot || 1), wtr = ht(...p, 1) == 3;
           if (isLow) { const y = mix(g[0], g[last], u) + dy + deckH * Msin(PI * u); return max(y, wtr ? wf : g[i] + dy); }
@@ -753,7 +757,8 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
         const fls = () => { if (rp.length > 1 + sw) extrude(rp, ry, prof, col, d); rp = []; ry = []; };
         for (let i = 0; i < P.length; i++) {
           const [nx, nz] = segN(P, i), [px, pz] = P[i];
-          if ((!sw || ys[i] - ht(px, pz) > 2.6) && !openFn(px + nx * s * hw, pz + nz * s * hw, ys[i], nz, -nx)) rp.push(P[i]), ry.push(ys[i]);
+          const qx = px + nx * s * hw, qz = pz + nz * s * hw;
+          if ((!sw || ys[i] - ht(px, pz) > 2.6) && !(ys[i] - ht(qx, qz) < 3.2 && (onGround?.(qx, qz, 0) || nbHit(qx, qz, 0))) && !openFn(qx, qz, ys[i], nz, -nx)) rp.push(P[i]), ry.push(ys[i]);
           else fls();
         }
         fls();
