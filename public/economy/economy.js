@@ -166,24 +166,8 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
     }
   }
 
-  // District entry card: a short toast with the local economy when you cross into another district
-  let lastGu = -2, lastR = null;
-  function tickRegion(P) {
-    const id = regionOf(P.x, P.z); if (id === lastR) return; const first = lastR === null && lastGu === -2; lastR = id;
-    if (!id || !sv.toast) return; loadNat();
-    if (!NB) { lastR = null; return; }
-    const t = Date.now(), k = 'r' + id; if (first || t - (sv.seen[k] || 0) < 6e5) return; sv.seen[k] = t; save();
-    const v = regionView(rIx(id)); if (!v) return;
-    const cs = v.outTo[0]?.[0] === '서울' && v.outTo[0][1] > 3e4 ? `, 서울로 매일 ${(v.outTo[0][1] / 1e4).toFixed(0)}만명 출근` : v.commuteIn > 5e4 ? `, 다른 시도에서 ${(v.commuteIn / 1e4).toFixed(0)}만명 출근` : '';
-    toast(`📊 ${v.fullName}: 1인당 소득 월 ${man(v.pcIncomeMonth)}, 특화 산업 ${v.top.slice(0, 2).join(', ')}${cs}`);
-  }
-  function tickGu() {
-    const P = G.st.pos, g = guOf(P.x, P.z); if (g < 0) tickRegion(P); else lastR = null; if (g === lastGu) return;
-    const first = lastGu === -2; lastGu = g; if (first || g < 0 || !sv.toast) return;
-    const t = Date.now(); if (t - (sv.seen[g] || 0) < 6e5) return; sv.seen[g] = t; save();
-    const v = guView(g), top = topSectors(v, 1)[0];
-    toast(`📊 ${v.name}: 가구 월소득 ${man(v.hhIncomeMonth)}, 원룸 월세 ${man(v.oneRoomMonth)}, 일자리 1위 ${top.name}`);
-  }
+  // 구, 도 경계를 넘을 때의 소득, 월세 통계는 알림 줄에 올리지 않는다 (누른 일의 답과 도착 알림을 막았음, 4차 비평).
+  // 같은 숫자는 경제 앱과 메뉴 경제 시뮬레이션이 지금 있는 구, 도를 먼저 열어 보여 준다.
   const topSectors = (v, n) => v.jobs.slice().sort((a, b) => b.jobs - a.jobs).slice(0, n);
 
   // Phone app (registered into the shared phone app registry when available) ----------------------------------------
@@ -290,7 +274,7 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
 
   // Loop: week rollover, daily news, district card, part-time job
   let t = 0, tj = 0;
-  const iv = setInterval(() => { t += 1; tj += 1; if (t % 30 === 0) { sync(); dailyNews(); } tickGu(); tickJob(1); if (t % 5 === 0) govHook(); }, 1000);
+  const iv = setInterval(() => { t += 1; tj += 1; if (t % 30 === 0) { sync(); dailyNews(); } tickJob(1); if (t % 5 === 0) govHook(); }, 1000);
   setTimeout(dailyNews, 3000); loadChunks();
 
   const api = {

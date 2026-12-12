@@ -197,8 +197,10 @@
     // A lone 2 to 4 syllable word that starts with a common surname reads as a person: Surname Given-name.
     if (all.length <= 2 && k.length === 3 && SUR[k[0]] && !SUF.some(([re]) => re.test(k)) && !/[리로길문산천강섬봉]$/.test(k)) return SUR[k[0]] + ' ' + cap(roman(k.slice(1))) + m[2];
     // Up to two suffixes, outer first: 서울대입구역 -> Seoul Nat'l Univ. + Station, 을지로입구역 -> Euljiro + Entrance + Station
-    for (let j = 0; j < 2 && !FIX[k]; j++) { const f = SUF.find(([re]) => k.length >= 2 && re.test(k)); if (!f) break; tail = f[1] + tail; k = k.replace(f[0], ''); }
-    return (FIX[k] || cap(roman(k))) + tail + m[2];
+    // After each suffix strip look the stem up in en.json too: 디지털미디어시티역 -> Digital Media City + Station
+    const known = x => { const e = x.length >= 2 && exact.get(x); return e && !HAN.test(e) && e.length < 40 ? e : null; };
+    for (let j = 0; j < 2 && !FIX[k] && !known(k); j++) { const f = SUF.find(([re]) => k.length >= 2 && re.test(k)); if (!f) break; tail = f[1] + tail; k = k.replace(f[0], ''); }
+    return (FIX[k] || known(k) || cap(roman(k))) + tail + m[2];
   }
   // Only short leftovers (names) are romanized; a long untranslated sentence stays Korean so it is easy to spot.
   // Key hints and decorations around a phrase ("F  빼앗기", "빼앗기 (F)", "[E] 노래 부르기"): translate the Korean core.
@@ -291,5 +293,6 @@
     for (const [el, o] of attrOrig) for (const a in o) if (el.isConnected) el.setAttribute(a, o[a]);
     orig.clear(); attrOrig.clear();
   }
-  window.__i18n = { enable, disable, tr: s => (on ? tr(s) : s), get on() { return on; } };
+  // en: a place name in English for search ("Gyeongbokgung" finds 경복궁), dictionary first, else romanized; works in Korean mode too
+  window.__i18n = { enable, disable, tr: s => (on ? tr(s) : s), en: s => exact.get(sq(s)) ?? romanize(s, 1), get on() { return on; } };
 })();

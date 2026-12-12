@@ -42,7 +42,7 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
   const xz = (a, o) => [(o - lon) * kx, -(a - lat) * kz], ll = (x, z) => [lat - z / kz, lon + x / kx];
   const fx = (...v) => v.map(x => x.toFixed(4)) + '', fj = u => fetch(u).then(r => r.json()).catch(() => 0);
   const [rt, inp, ls, ce, nv, kk, t0] = SR.ids.split(',').map(s => doc.getElementById('sw-' + s)), wh = doc.getElementById('where'), ds = rt.dataset;
-  let jp = null, db = [], seen = new Set(), ex = 0, op = false, tab = 'a', tb = t0, ai = 0, vw = [], nt = 0, rid = 0, nom = [], ct = '';
+  let jp = null, ldI = 0, db = [], seen = new Set(), ex = 0, op = false, tab = 'a', tb = t0, ai = 0, vw = [], nt = 0, rid = 0, nom = [], ct = '';
   const dist = i => Math.hypot(i[3] - pos.x, i[4] - pos.z) / 1e3, esc = s => (s || '').replace(/</g, '&lt;');
   const pushDb = row => { if (!seen.has(row[0])) { seen.add(row[0]); db.push(row); } }, add = (n, s, c, a, o) => pushDb([n, s, c, ...xz(a, o)]);
   const stg = v => (v ? svJ(ds.k, v) : ldJ(ds.k, []));
@@ -70,19 +70,22 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
     await teleport(i[3], i[4], i[0], a, o);
     return { ok: true, lat: a, lon: o, label: i[0], source: src };
   };
+  // 영어로 찾기 ("Gyeongbokgung"): 이름을 en.json 번역이나 로마자로 바꿔 한 번만 기억해 두고 비교한다. 번역기(public/i18n/i18n.js)가 없으면 한 번 불러온다
+  const ltn = q => /[a-z]/i.test(q) && q.toLowerCase().replace(/[^a-z0-9]/g, ''), I = () => window.__i18n || void (ldI ||= doc.head.appendChild(Object.assign(doc.createElement('script'), { src: new URL('i18n/i18n.js', doc.baseURI).href, onload: () => op && draw() })));
+  const enOf = i => (i.en ??= ltn(I()?.en?.(i[0]) || '') || '');
   const find = (q, c = tab) => {
-    init(); const w = i => (i[0] === q ? 0 : i[0].startsWith(q) ? 1e6 + (i[2] === 's') * 5e5 : 2e6) + dist(i); // 정확히 같은 이름 먼저, 앞글자가 같으면 역보다 명소 먼저
-    return db.filter(i => (c === 'a' || i[2] === c) && map.mk(i[0] + i[1], q)).sort((x, y) => w(x) - w(y)).slice(0, 14);
+    init(); const w = i => (i[0] === q ? 0 : i[0].startsWith(q) ? 1e6 + (i[2] === 's') * 5e5 : 2e6) + dist(i), ql = ltn(q), en = ql && I()?.en; // 정확히 같은 이름 먼저, 앞글자가 같으면 역보다 명소 먼저
+    return db.filter(i => (c === 'a' || i[2] === c) && (map.mk(i[0] + i[1], q) || en && enOf(i).includes(ql))).sort((x, y) => w(x) - w(y)).slice(0, 14);
   };
   const draw = (q = inp.value.trim()) => {
     const e = parseExternalMapInput(q);
     vw = e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon), e.source]] : [])
       : [...(!q && tab === 'a' ? stg() : []), ...find(q, tab), ...(q[1] ? nom : [])];
     if (ai >= vw.length) ai = 0;
-    const nav = (a, k, cls = '') => `<nav${cls}>${a.map((j, i) => `<button data-${k}=${i}>${j[0]}</button>`).join('')}</nav>`;
-    ls.innerHTML = (q ? '' : nav(QUICK_JUMPS, 'q') + nav(KOREA_QUICK_JUMPS, 'k', ' class=kr'))
+    const nav = (a, k, h, cls = '') => `<nav${cls}><b>${h}</b>${a.map((j, i) => `<button data-${k}=${i}>${j[0]}</button>`).join('')}</nav>`; // 머리글은 글자로 (CSS content는 영어로 바뀌지 않음)
+    ls.innerHTML = (q ? '' : nav(QUICK_JUMPS, 'q', '✨ 서울 명소') + nav(KOREA_QUICK_JUMPS, 'k', '🌏 수도권,전국', ' class=kr'))
       + (e && !e.ok ? `<div><b>${ds.oob}</b></div>`
-        : vw.map((i, k) => fmt(SR.row, { a: k === ai ? ' class=a' : '', c: i[2], i: k, n: esc(i[0]), s: esc(i[1]), t: i[5] || '', d: dist(i).toFixed(1) })).join(''));
+        : vw.map((i, k) => fmt(SR.row, { a: k === ai ? ' class=a' : '', c: i[2], i: k, n: esc(i[0]), s: esc(i[1]), t: i[5] || '', d: dist(i).toFixed(1) })).join('') || (q ? '<p>검색 결과가 없어요. 네이버,카카오,구글 지도 URL이나 좌표를 붙여넣어 보세요</p>' : ''));
     return e;
   };
   const upd = () => {
@@ -97,7 +100,7 @@ export function createSearchManager({ manifest, st, teleport, onToast, bridges, 
     op = !!on; rt.className = op ? 'open' : ''; if (!op) return;
     init(); doc.exitPointerLock();
     const [a, o] = ll(pos.x, pos.z), w = wh.textContent;
-    ce.innerHTML = `${ct = `${w} (${fx(a, o)})`}<button data-q=c></button>`;
+    ce.innerHTML = `${ct = `${w} (${fx(a, o)})`}<button data-q=c>📋 링크 복사</button>`;
     [nv.href, kk.href] = map.ext(a, o, w); q && (inp.value = q); upd(); inp.focus();
   };
   const teleportByInput = async txt => {
