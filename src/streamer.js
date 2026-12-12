@@ -326,6 +326,7 @@ function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ, H) {
   return cnt ? m : null;
 }
 const streamBankCv = (CV, q, n) => { for (const o of [-1, 1, -n, n, -n - 1, -n + 1, n - 1, n + 1]) { const c = CV[q + o]; if (c !== undefined && c != 3) return c; } return 0; };
+// 물가 쪽 꼭짓점(물 아닌 칸)은 그 땅보다 15 cm 아래까지만: 예전엔 물 높이 평균으로 평평히 뻗어 물보다 낮은 둑길,횡단보도를 10 m 띠로 덮었다 (대림역 도림천, 2026-12-12)
 function buildStreamWater(H, CV, sw, n, halo, stp, cell, bX, bZ) {
   const pos = [], idx = [], vm = new Map(), wy = q => whOf(CV, H, q) + STREAM_DY;
   for (let j = 0; j < stp; j++) for (let i = 0; i < stp; i++) {
@@ -336,7 +337,7 @@ function buildStreamWater(H, CV, sw, n, halo, stp, cell, bX, bZ) {
     const yl = s / c, vi = qs.map((q, e) => {
       const key = sw[q] ? q : -(q * 4 + e) - 1;
       let v = vm.get(key);
-      if (v === undefined) { v = pos.length / 3; vm.set(key, v); pos.push(bX + (i + (e & 1)) * cell, sw[q] ? wy(q) : yl, bZ + (j + (e >> 1)) * cell); }
+      if (v === undefined) { v = pos.length / 3; vm.set(key, v); pos.push(bX + (i + (e & 1)) * cell, sw[q] ? wy(q) : Mn(yl, whOf(CV, H, q) - .15), bZ + (j + (e >> 1)) * cell); }
       return v;
     });
     idx.push(vi[0], vi[2], vi[1], vi[1], vi[2], vi[3]);
