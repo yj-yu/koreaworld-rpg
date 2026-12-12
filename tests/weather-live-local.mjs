@@ -6,13 +6,14 @@
 // Run: node tests/weather-live-local.mjs
 import assert from 'node:assert/strict';
 import * as THREE from '../src/three-ns.js';
-import { createWeatherSystem, liveMode, WEATHER_LABELS } from '../src/weather.js';
+import { createWeatherSystem, liveMode, dustBad, WEATHER_LABELS } from '../src/weather.js';
 
 globalThis.document ??= { createElement: () => ({ width: 64, height: 64, getContext: () => ({ createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} }) }) };
 const O = { lat: 37.5665, lon: 126.978, kx: 88200, kz: 111000 };
 const at = (la, lo) => new THREE.Vector3((lo - O.lon) * O.kx, 0, (O.lat - la) * O.kz);
 const calls = [], NOW = { v: { rain: 0, snowfall: 0, weather_code: 0, temperature_2m: 3, wind_speed_10m: 2, wind_direction_10m: 0 } };
-globalThis.fetch = async url => { calls.push(String(url)); return { ok: true, json: async () => ({ current: NOW.v }) }; };
+const AIR = { v: { pm2_5: 12, pm10: 30 } };
+globalThis.fetch = async url => { if (/air-quality/.test(url)) return { ok: true, json: async () => ({ current: AIR.v }) }; calls.push(String(url)); return { ok: true, json: async () => ({ current: NOW.v }) }; };
 const flush = () => new Promise(r => setTimeout(r, 0));
 
 const W = createWeatherSystem({ scene: new THREE.Scene(), origin: O, autoFetch: true });
@@ -47,5 +48,12 @@ assert.equal(liveMode({ weather_code: 45 }), 'haze');
 assert.equal(liveMode({ weather_code: 0, wind_speed_10m: 10 }), 'wind');
 assert.equal(liveMode({ weather_code: 2 }), 'clear');
 for (const k in WEATHER_LABELS) assert.ok(!/서울/.test(WEATHER_LABELS[k]), k);
+// 미세먼지 나쁨 이상이면 맑은 날도 haze, 값은 liveData에
+assert.equal(W.liveData.pm25, 12);
+AIR.v = { pm2_5: 48, pm10: 70 }; W.liveTick(at(35.87, 128.6), true); await flush(); await flush();
+assert.equal(W.mode, 'haze'); assert.equal(W.liveData.pm25, 48);
+assert.ok(dustBad({ pm25: 36 }) && dustBad({ pm10: 81 }) && !dustBad({ pm25: 35, pm10: 80 }) && !dustBad(null));
+assert.equal(liveMode({ weather_code: 61, rain: 1 }, 61, 0, { pm25: 90 }), 'rain', 'rain wins over dust');
+console.log('ok 5: 미세먼지 나쁨 -> haze');
 W.dispose();
 console.log('ok 4: 코드 -> 모드, 문구');
