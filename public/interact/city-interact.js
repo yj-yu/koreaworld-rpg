@@ -20,7 +20,7 @@ export async function createCityInteract(g) {
     const q = await g.quests();
     // 지갑(addWon, 휴대폰 결제와 공용)이 아직 없으면 무료로 둡니다
     if (q.addWon && (balance(q) < n || q.addWon(-n) === false)) { g.toast(fmt(T.poor, { n: n.toLocaleString() })); return false; }
-    sfx(n === J.fare.subway || n === J.fare.bus ? 'tap' : 'pay');
+    sfx(n === J.fare.subway || n === J.fare.bus || n === J.fare.busNight ? 'tap' : 'pay');
     if (okMsg) g.toast(okMsg);
     return true;
   };
@@ -359,8 +359,11 @@ export async function createCityInteract(g) {
         if (d < 900) { seen.add(ag.lineNo); rows.push([d, fmt(T.busEta, { no: ag.showNo ?? ag.lineNo, name: ag.showName ?? ag.lineName, m: Math.max(1, Math.round(d / 8 / 60)), d: Math.round(d) })]); }
       }
       rows.sort((a, b) => a[0] - b[0]);
-      const sub = rows.length ? rows.slice(0, 4).map(r => r[1]).join('\n') : T.busNone;
-      return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: J.fare.bus.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z }; g.toast(T.busWaiting); }]]);
+      // 서울 시내버스는 대략 04:00 첫차, 00:30~01:00 막차. 그 사이에는 심야버스(N, 교통카드 2,500원)만 다닌다.
+      // 단순화: 교통 시뮬은 노선을 바꾸지 않으므로 이 시간에는 도착 목록 대신 안내를 보이고 심야 요금을 받는다
+      const h = hourNow(), [n0, n1] = J.busNightH, nt = h >= n0 && h < n1, fare = nt ? J.fare.busNight : J.fare.bus;
+      const sub = nt ? T.busNight : rows.length ? rows.slice(0, 4).map(r => r[1]).join('\n') : T.busNone;
+      return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z, f: fare }; g.toast(T.busWaiting); }]]);
     },
     taxi() {
       // 서울 중형택시 심야 할증(2022-12 시행): 22~23시, 02~04시 20 %, 23~02시 40 %. 100원 단위
@@ -511,7 +514,7 @@ export async function createCityInteract(g) {
       if (waitBus) {
         const tr = g.traffic();
         if (Math.hypot(st.pos.x - waitBus.x, st.pos.z - waitBus.z) > 3 || st.mode !== 'walk') waitBus = null;
-        else if (tr?.nearestBus?.(st.pos, 16)) { waitBus = null; pay(J.fare.bus).then(ok => { if (ok && tr.toggleBusRide()) g.toast(fmt(T.busBoard, { n: J.fare.bus.toLocaleString() })); }); }
+        else if (tr?.nearestBus?.(st.pos, 16)) { const f = waitBus.f || J.fare.bus; waitBus = null; pay(f).then(ok => { if (ok && tr.toggleBusRide()) g.toast(fmt(T.busBoard, { n: f.toLocaleString() })); }); }
       }
       if (crossL) {
         const p = st.pos, L = crossL;
