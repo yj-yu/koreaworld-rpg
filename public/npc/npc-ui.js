@@ -2,6 +2,8 @@
 // src/npc/index.js가 템플릿을 읽은 뒤 불러오며, 필요한 함수와 상태(S, 게터와 세터)를 X로 넘긴다.
 import { dialectHtml, DIALECT_CSS } from './dialect.js';
 import { regionText } from './regional-citizen.js';
+import { pickCitizenArchetype } from './core.js';
+import { archAvatar } from '../avatar/look.js';
 const meal = (k, h) => k === 'lunch_local' && h < 10 ? 'breakfast_local' : k === 'lunch_local' && h >= 16 ? 'dinner_local' : k; // 식사 칸 이름은 시각으로 (아침 10시 전, 저녁 16시 뒤)
 const { round, max, atan2 } = Math, D = document;
 export function create(X) {
@@ -113,9 +115,9 @@ export function create(X) {
       if (was.n === n || !n) { void bodyTo('me'); onToast?.(fmtTpl(L.end, [was.n.displayName])); render(); return; } }
     if (!n) { void bodyTo('me'); return; }
     if (isKid(n) || !n.plan || String(n.uuid).includes(':fam:')) return; /* 깃든 몸의 가족(family.js)은 그 몸에 딸린 추정 인물이라 깃들 수 없다 */
-    const f = n.sex === T.ch.sx[1], y = n.age < 35, off = !noOcc(n) && !/판매|음식|운전|경비|청소|건설|조작|정비/.test(n.occupation);
     g?.setSkinMode?.('avatar', true);
-    g?.avatar?.apply({ body: f ? 'f' : 'm', preset: off && !y ? (f ? 'office-f' : 'office') : f ? 'casual-f' : y ? 'hoodie' : 'casual', face: hashString(n.uuid) % 3, mouth: 1, colors: { hair: n.age >= 62 ? '#b9b6b0' : n.age >= 50 ? '#4a4038' : '#221a14' } }, false);
+    // 길에서 보던 그 시민의 몸: 거리 NPC와 같은 부품, 같은 피부, 머리색, 옷 색, 안경 (public/avatar/look.js)
+    g?.avatar?.apply(archAvatar(n, pickCitizenArchetype(n)), false);
     life = { n, done: new Set(), k: '' }; lx || lxP || (lxP = import(/* @vite-ignore */ new URL('npc/npc-life.js', D.baseURI).href).then(m => m.create({ g, ui, toast: onToast, find: findNpc, active: () => S.active })).then(x => { lxP = null; life ? (lx = x) : x.end(); }, () => { lxP = null; })); /* 한 번만 불러온다 (두 번 부르면 자동 생활 버튼이 남아 '나'에게도 보였다) */ S.simClockH = hr ?? (quiet ? S.simClockH ?? effH() : n.plan.find(r => r[2] !== 'home_rest')?.[0] ?? effH());
     try { localStorage[lifeKey] = n.uuid; } catch {}
     import(/* @vite-ignore */ new URL('home/famout.js', D.baseURI).href).then(m => m.start(g)).catch(() => {}); /* 가족의 출근, 등교 길 (집 근처에서만 계산) */

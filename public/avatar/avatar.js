@@ -258,6 +258,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   let shCast = true;
   let wOpen = false, draft = null, before = null, camR = null, prevSk = 'suit', panelEl = null, bodyEl = null, topBtn = null;
 
+  // 플레이어 말고 따로 사는 몸(분신 등). 캐시를 비울 때 이 몸들이 쓰는 지오메트리도 지킨다
+  const live = new Set(), inUse = f => (act && f(act)) || [...live].some(f);
   const resA = p => (assetUrl ? assetUrl(p) : p);
   const fGltf = u => gltfC.get(u) || gltfC.set(u, loader.loadAsync(u).catch(e => { gltfC.delete(u); throw e; })).get(u);
   const paintFor = (src, hex, dk) => {
@@ -326,7 +328,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     }
     hairC.set(k, out);
     while (hairC.size > 10) {
-      const ok = [...hairC.keys()].find(x => !(act && hairC.get(x).some(it => act.pc.some(p => p.m.geometry === it.geo))));
+      const ok = [...hairC.keys()].find(x => !inUse(i => hairC.get(x).some(it => i.pc.some(p => p.m.geometry === it.geo))));
       if (!ok) break;
       for (const it of hairC.get(ok) || []) it.geo.dispose();
       hairC.delete(ok);
@@ -455,7 +457,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     }
     yield; g.computeVertexNormals(); yield; g.computeBoundingSphere();
     shapeC.set(k, g);
-    while (shapeC.size > 12) { const old = [...shapeC.keys()].find(q => !(act && act.pc.some(x => x.m.geometry === shapeC.get(q)))); if (!old) break; shapeC.get(old).dispose(); shapeC.delete(old); }
+    while (shapeC.size > 12) { const old = [...shapeC.keys()].find(q => !inUse(i => i.pc.some(x => x.m.geometry === shapeC.get(q)))); if (!old) break; shapeC.get(old).dispose(); shapeC.delete(old); }
     return g;
   }
   const dispAcc = ins => { for (const m of ins.am) { m.removeFromParent(); m.geometry.dispose(); } ins.am = []; ins.ak = ''; };
@@ -840,18 +842,43 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     R.setRenderTarget(rt0); R.setClearColor(cc, ca); R.autoClear = ac; R.shadowMap.autoUpdate = sm;
   }
   const bl = { t: 1.5, p: -1, n: 0 };
-  function blink(dt) {
-    const B = act?.fm?.userData.blink; if (!B) return;
+  const blink = dt => blinkI(act, bl, dt);
+  function blinkI(ins, bl, dt) {
+    const B = ins?.fm?.userData.blink; if (!B) return;
     if (bl.p < 0) { if ((bl.t -= dt) > 0) return; bl.p = 0; if (bl.n <= 0) bl.n = Mrnd() < .2 ? 2 : 1; }
     bl.p += dt; let c = bl.p < .05 ? bl.p / .05 : Mx(0, 1 - (bl.p - .05) / .11);
     if (bl.p > .16) { c = 0; bl.p = -1; bl.t = --bl.n > 0 ? .08 : 2 + Mrnd() * 4; }
     const k = 1 - .9 * Mx(0, c); if (Ma(k - B.k) < 1e-3) return; B.k = k;
-    const pa = act.fm.geometry.attributes.position, A = pa.array, bs = B.base, up = B.up;
+    const pa = ins.fm.geometry.attributes.position, A = pa.array, bs = B.base, up = B.up;
     for (const { ctr, vs } of B.eyes) for (const i of vs) {
       const j = i * 3, o = (bs[j] - ctr.x) * up.x + (bs[j + 1] - ctr.y) * up.y + (bs[j + 2] - ctr.z) * up.z, m = o * (k - 1);
       A[j] = bs[j] + up.x * m; A[j + 1] = bs[j + 1] + up.y * m; A[j + 2] = bs[j + 2] + up.z * m;
     }
-    pa.needsUpdate = true; if (act.ft) act.ft.dirty = 1;
+    pa.needsUpdate = true; if (ins.ft) ins.ft.dirty = 1;
+  }
+  // 두 번째 몸: 플레이어와 같은 부품, 같은 툰 셰이더, 같은 얼굴 텍스처로 만든다(분신 NPC 등). 그림자와 덧동작은 빼서 가볍게.
+  // raw를 안 주면 저장된 내 꾸미기(빙의 중이어도 내 원래 모습)
+  // Walk 클립의 제 속도: 디딘 발이 뒤로 밀리는 속도를 재면 약 1.3 m/s (anims-m.glb, 키 1.74 m 기준). 이 속도에 맞춰 재생해야 발이 미끄러지지 않는다
+  const WALK_V = 1.3;
+  async function makeDouble(raw) {
+    await ensureReady();
+    const p = normalize(raw ?? ldJ(SKEY) ?? prof), ins = await buildInst(p), fs = p.fs ?? 1, ns = p.ns ?? 1;
+    if (ins.sp && (fs || ns)) for (const x of ins.pc) if (x.sl === AVC[32] && x.m.isSkinnedMesh && x.src.length === 1 && isSkin(x.src[0].name) && x.m.geometry.userData.bty !== undefined || x.g0) await sliceG(shapedGeoG(x.m, x.g0 || x.m.geometry, ins.sp, fs, ns));
+    live.add(ins); await gap(); dressInst(ins, p); paintInst(ins, p);
+    playClip(ins, AVC[25], 1); ins.mx.update(0); for (const [b, v] of ins.sh) b.scale.copy(v);
+    ins.w.traverse(o => { if (o.isMesh) o.castShadow = false; });
+    const b = { t: 1 + Mrnd() * 2, p: -1, n: 0 };
+    return {
+      obj: ins.w, profile: p, key: JSON.stringify(p),
+      // spd m/s: 0 서기, 걷기 0.1~2.6, 그 위는 뛰기. cl로 동작(Wave 등)을 직접 고를 수도 있다
+      step(dt, spd = 0, cl) {
+        const run = spd > 2.6, k = cl || (run ? AVC[27] : spd > .1 ? AVC[26] : AVC[25]);
+        playClip(ins, k, cl ? 1 : run ? Mn(1.45, Mx(.85, spd / 9)) : spd > .1 ? Mn(1.45, Mx(.6, spd / WALK_V)) : 1);
+        ins.mx.update(dt); for (const [bn, v] of ins.sh) bn.scale.copy(v);
+        blinkI(ins, b, dt); if (ins.ft?.dirty && ins.ftOn) drawFT(ins);
+      },
+      dispose() { live.delete(ins); dispInst(ins); },
+    };
   }
 
   function update(dt, state, fleet, velVec) {
@@ -880,7 +907,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     get parts() { return order.map(id => { const p = parts.get(id); return { id, body: p.body, slot: p.slot, label: lbl(p) }; }); },
     get clip() { return act?.cl || null; },
     setShadowCast(v) { shCast = !!v; for (const x of act?.pc || []) x.m.castShadow = shCast; },
-    ensureReady, apply, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, update, set motion(v) { motion.force = v; }, critiqueMotion: () => motion.critique(act), critiqueFace: () => act?.fm?.userData.face?.gap() ?? null, blinkNow() { bl.p = -1; bl.t = 0; bl.n = 1; }, get fidgets() { return motion.fidgets; }, sit: () => motion.sit(),
+    ensureReady, apply, makeDouble, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, update, set motion(v) { motion.force = v; }, critiqueMotion: () => motion.critique(act), critiqueFace: () => act?.fm?.userData.face?.gap() ?? null, blinkNow() { bl.p = -1; bl.t = 0; bl.n = 1; }, get fidgets() { return motion.fidgets; }, sit: () => motion.sit(),
     dispose() {
       closeW(true); dispInst(act); act = null;
       for (const l of hairC.values()) for (const it of l) it.geo.dispose(); hairC.clear();
