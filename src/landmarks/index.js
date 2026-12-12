@@ -1015,7 +1015,8 @@ const shareTex = {};
 // 한옥 마을 GLB 집마다 런타임 지형에 앉힘(public/props/landmark-ground.js, 번들 밖, gpu-a shots-1213-i 1 하회 뜬 집)
 const FIT_ID = /^palace-kr-hanok-/;
 let groundFitP = null;
-const groundFit = () => (groundFitP ||= Promise.resolve().then(() => import(/* @vite-ignore */ new URL('props/landmark-ground.js', document.baseURI).href)).then(m => m.make(THREE)).catch(() => null));
+// 받기 실패는 기억하지 않음(다음 적재 때 다시 받음)
+const groundFit = () => (groundFitP ||= Promise.resolve().then(() => import(/* @vite-ignore */ new URL('props/landmark-ground.js', document.baseURI).href)).then(m => m.make(THREE)).catch(() => (groundFitP = null)));
 const getGltfLoader = () => (gltfLoaderP ||= Promise.all([import('three/addons/loaders/GLTFLoader.js'), import(/* @vite-ignore */ new URL('lib/meshopt_decoder.js', document.baseURI).href)]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({
   name: 'shareTex',
   loadTexture(i) {
@@ -1460,7 +1461,8 @@ export function createLandmarkManager({
           }
           e.glbMats = gMats;
           syncGlb(e);
-          if (FIT_ID.test(e.id) && e.coll?.length > 1) groundFit().then(G => { if (G && !disposed && gen === e.nearGen && e.nearLoaded) e.fit = G.prepare(e, ms); });
+          // e.fitRuns = 지형에 다시 앉힌 횟수(gpu-a 확인용), prepare 오류는 e.fitErr
+          if (FIT_ID.test(e.id) && e.coll?.length > 1) groundFit().then(G => { if (G && !disposed && gen === e.nearGen && e.nearLoaded) { try { e.fit = G.prepare(e, ms); e.fitRuns = 0; } catch (err) { e.fitErr = String(err); } } });
           // 거리 히어로의 나무(meta.treePts = [x, z, 높이] 지역 좌표, meta.trees = 수종, scripts/gwanghwamun/street-trees-to-engine.mjs)는 엔진 가로수 풀에 세운다 (Draw Call 증가 없음)
           if (e.treePts?.length && pbrSource?.addTrees) {
             const n = e.treePts.length, m = new Float32Array(n * 16), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
@@ -1577,7 +1579,9 @@ export function createLandmarkManager({
         }
       }
       // 한옥 마을 GLB: 30프레임마다 집 바닥 지형 표본이 바뀌었으면 다시 앉힘
-      if (e.fit && heightAt && isNear && (fitTick + i) % 30 === 0 && (!hasTerrainAt || hasTerrainAt(e.x, e.z))) e.fit.conform(e, heightAt, e.nearGroup.position.y, e.footprints, e.y);
+      // 지형 타일 유무(hasTerrainAt)는 보지 않음: DEM이 없거나 안 오는 곳(gpu-a shots-1213-k 1 하회)은 타일이 끝내 안 생겨 맞춤이 한 번도 안 돌았음.
+      //   개관 지형(macroHeightAt)에 먼저 앉히고 타일이 오면 표본 서명이 바뀌어 다시 앉힘
+      if (e.fit && heightAt && isNear && (fitTick + i) % 30 === 0 && e.fit.conform(e, heightAt, e.nearGroup.position.y, e.footprints, e.y)) e.fitRuns++;
       if (e.water && isNear) {
         e.nearGroup.position.y = e.demY + Math.sin(elapsed * 1.3) * 0.06;
       }
