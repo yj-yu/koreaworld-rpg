@@ -8753,5 +8753,8 @@
 "쉬는 날 {f}를 불러냈습니다": "Called {f} out on a day off",
 "동네 도서관에 간다": "Go to the neighborhood library",
 "조용한데 혼자가 아닌 곳. 옆자리 사람들도 다 혼자 왔습니다.": "Quiet, but not alone. Everyone nearby came alone too.",
-"쉬는 날 도서관에서 시간을 보냈습니다": "Spent a day off at the library"
+"쉬는 날 도서관에서 시간을 보냈습니다": "Spent a day off at the library",
+"파란 간선, 초록 지선 버스(B 키로 타기)나 셔틀을 타고 정류장을 돈다": "Ride the blue trunk or green branch buses (B to board) or the shuttle around the stops",
+"실제 역과 동네를 잇는 승객을 태우고 미터기 요금을 받는다": "Pick up passengers between real stations and neighborhoods and run the meter",
+"서울 곳곳 실제 가게에서 주문을 받아 근처 건물로 빨리 배달한다": "Pick up orders at real shops across Seoul and deliver fast to nearby buildings"
 }
