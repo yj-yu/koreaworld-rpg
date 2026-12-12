@@ -896,7 +896,14 @@ function towTruck(g){
   for(const side of [-1,1]){box(s,red,side*1.0,1.0,d0-.04,.2,.14,.04);box(s,0x55595e,side*(W-.05),.8,-.6,.08,.3,2.2);}
   for(const z of [z0+1.25,-1.9])for(const side of [-1,1])wheel(s,side*.98,.52,z,.52,z>0?.36:.6,side,"truck");
   // 경광등은 칠하지 않는 부품("beacon", 구급차와 같음): "body"의 반사 배율이면 황색등 판별 범위 밖으로 나감
-  const bc=shape();box(bc,0xcd931e,0,3.24,z0+1.55,1.3,.14,.28);
+  // [BLDG-A] V45 경광등을 지붕에서 띄운 막대 모양으로(gpu-a 1212-z 3: 납작한 판이 노란 운전석 색과 한 덩어리로 보였음):
+  // 검은 받침대(다리 2개, 판) 위에 황색 렌즈 4칸(둥근 윗면 겹), 칸 사이 검은 틈. 받침,틈은 짙은 색이라 인스턴스 색(노랑)을 곱해도 짙음.
+  // 렌즈는 그대로 class 9(평소 x.6 어둡고 비상등 때 주황으로 깜빡임), 폭 1.36 m, 지붕(3.16 m) 위 .10 m 띄움.
+  const bc=shape(),bk=0x1c1f22,zb=z0+1.55;
+  for(const side of [-1,1])box(s,bk,side*.52,3.2,zb,.1,.08,.18);
+  box(s,bk,0,3.27,zb,1.46,.06,.34);
+  for(const x of [-.51,-.17,.17,.51]){box(bc,0xcd931e,x,3.37,zb,.3,.14,.26);box(bc,0xcd931e,x,3.455,zb,.24,.03,.2);}
+  for(const x of [-.34,0,.34])box(s,bk,x,3.36,zb,.04,.12,.24);
   part(g,"body",s);part(g,"beacon",bc);return [];
 }
 // [BLDG-A] V44 이동식 크레인 트럭(공사장 주차 전용 종류 crane; truck_1t 키에 finish "crane"): 일반 모양, 상표,글자 없음, 치수 추정.
