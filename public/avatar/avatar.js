@@ -2,7 +2,7 @@
 // 번들 밖 모듈(src/lazy-entry.js가 extMod('avatar')로 부름). 쓰는 번들 함수와 three는 __koopLib로 받는다. CSS는 src/avatar/avatar.css(번들)
 const { THREE, GLTFLoader, lruG, mkEl, ldJ, svJ, makeGeo, getSh } = globalThis.__koopLib;
 import { buildHeadAcc, buildBackAcc, critique, improve, generate } from './avatar-style.js';
-import { createMotion, PB } from './avatar-motion.js';
+import { createMotion, PB, bindAnkles, switchClip as playClip } from './avatar-motion.js';
 
 let AM, amP, SKEY, PKEY, ADIR, MPATH, PARTS, COLORS, COP, PRULES, FGEO, AVC, AVRE;
 const { max: Mx, min: Mn, abs: Ma, hypot: Mh, floor: Mf, round: Mr, random: Mrnd, sin: Ms, cos: Mc, PI } = Math;
@@ -371,12 +371,6 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     dispFm(ins); dispAcc(ins); if (ins.ft) { ins.ft.rt.dispose(); for (const m of ins.ft.mats.values()) m.dispose(); ins.ft = null; }
     for (const pc of ins.pc) pc.m.skeleton?.dispose();
   };
-  const playClip = (ins, n, rate = 1) => {
-    const nx = ins?.ac[n] || ins?.ac[AVC[25]]; if (!nx) return;
-    const r = ins.ac[n] ? n : AVC[25]; nx.setEffectiveTimeScale(rate); if (ins.cl === r) return;
-    const old = ins.ac[ins.cl]; nx.reset().setEffectiveWeight(1).play(); if (old && old !== nx) old.crossFadeTo(nx, .16, false); ins.cl = r;
-  };
-
   // 머리 소품 자리: 머리 뼈 공간에서 눈 사이 중점 기준, 눈 간격 단위로 잰 윗머리(머리카락 포함)와 피부 범위
   function* headExtG(pc, s) {
     const mid = midOf(s), v = V3(), pts = [], e = { x0: 9, x1: -9, y0: 9, y1: -9, z0: 9, z1: -9, sx0: 9, sx1: -9, sz0: 9, sz1: -9 };
@@ -559,6 +553,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     // 얼굴 그리기(buildFaceMesh)가 쓰는 얼굴 깊이를 미리 재 둔다(같은 인자, 같은 캐시 열쇠). 광선 하나가 약 1 ms
     if (sp) { for (const sd of [-1, 1]) { await gap(); faceDepth(sp, sd * .5 + sd * .02, .37); await gap(); faceDepth(sp, sd * .5 + sd * .1, -.44); } await gap(); faceDepth(sp, 0, -.76); }
     const chb = byN.get('Chest'), cb = chb ? chestFrame(pc, chb) : null;
+    const pb = PB.map(n => byN.get(n)), ankles = bindAnkles(pb);
     const sh = []; model.traverse(o => { if (!o.isMesh) for (const [re, v] of PRULES) if (re.test(o.name)) { sh.push([o, v]); break; } });
     for (const [b, v] of sh) b.scale.copy(v);
     if (!meas.has(p.body)) { model.updateMatrixWorld(true); const b = await sliceG(measG(model)); meas.set(p.body, [b.max.y - b.min.y, b.min.y]); }
@@ -572,7 +567,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       const a = mx.clipAction(cl); if (k === AVC[24]) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } else if (reT(6, k)) a.setLoop(THREE.LoopOnce, 1);
       ac[k] = a;
     }
-    return { sc0: sc, minY, hx, chb, cb, sh0: sh.map(([b, v]) => [b, v.clone()]), ak: '', am: [], pb: PB.map(n => byN.get(n)), wy: w.position.y, p: { body: p.body, head: p.head, top: p.top, legs: p.legs, feet: p.feet, hair: hId }, hId: p.head, sp, hb, sh, w, m: model, mx, ac, pc, cl: null, fk: '', fm: null, lk: '' };
+    return { sc0: sc, minY, hx, chb, cb, sh0: sh.map(([b, v]) => [b, v.clone()]), ak: '', am: [], pb, ankles, wy: w.position.y, p: { body: p.body, head: p.head, top: p.top, legs: p.legs, feet: p.feet, hair: hId }, hId: p.head, sp, hb, sh, w, m: model, mx, ac, pc, cl: null, fk: '', fm: null, lk: '' };
   }
 
   function paintInst(ins, p) {
@@ -867,8 +862,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     else if (motion.mo.hitT > 0) cl = 'hit';
     else if (state.mode === 'fly' || ms.fly) { cl = AVC[27]; rt = .72; }
     else if (ms.hold) cl = AVC[25];
-    else if (spd > 5.8) { cl = AVC[27]; rt = Mn(1.45, Mx(.85, spd / 9)); }
-    else if (spd > .35) { cl = AVC[26]; rt = Mn(1.45, Mx(.75, spd / 4.2)); }
+    else if (motion.mo.running) { cl = AVC[27]; rt = Mn(1.45, Mx(.85, spd / 9)); }
+    else if (motion.mo.moving) { cl = AVC[26]; rt = Mn(1.45, Mx(.75, spd / 4.2)); }
     // 덧입힌 회전이 쌓이지 않게: 클립이 안 쓰는 뼈는 지난 프레임의 깨끗한 값으로 되돌린 뒤 믹서를 돌린다
     const pq = act.pq ||= act.pb.map(b => b?.quaternion.clone());
     act.pb.forEach((b, i) => b && b.quaternion.copy(pq[i]));

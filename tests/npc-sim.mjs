@@ -530,9 +530,12 @@ await test('7d. SocialEngine autonomous encounters build graph, grow affinity, w
   let totalEnc = 0;
   for (let t = 1; t <= 6; t++) {
     const res = engine.stepSocialTick({
-      agents, now: t * 30, maxDistM: 4.5, cooldownSec: 20, maxPairs: 2,
+      agents, now: t * 30, wallNow: 1800000000000 + t * 30000, maxDistM: 4.5, cooldownSec: 20, maxPairs: 2,
       todHour: 12.5, weather: 'clear', getMemory: n => mems.get(n.uuid),
     });
+    const people = res.encounters.flatMap(e => [e.sp.npc.uuid, e.li.npc.uuid]);
+    assert.equal(new Set(people).size, people.length, 'one partner at a time');
+    for (const id of people) assert.equal(mems.get(id).entries.at(-1).timestamp, 1800000000000 + t * 30000);
     totalEnc += res.encounters.length;
   }
   const metrics = engine.getMetrics(agents.map(a => a.npc.uuid));
