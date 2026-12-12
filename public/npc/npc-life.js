@@ -29,7 +29,7 @@ export async function create({ g, ui, toast, find, active }) {
   let on = false, last = null, hT = 0, tT = 0, tk = '', pick = 0;
   const U = p => new URL(p, D.baseURI).href;
   const NAV = await import(U('nav/nav.js')), W = NAV.walker(g);
-  let WL = null, wlP = null, task = null, decT = 0, failN = 0, wonC = null, wonT = 0, stn = null;
+  let waitS = false, WL = null, wlP = null, task = null, decT = 0, failN = 0, wonC = null, wonT = 0, stn = null;
   const go = v => {
     on = v; btn.textContent = A.btn[+on];
     if (!on) { W.stop(); task = null; }
@@ -125,9 +125,9 @@ export async function create({ g, ui, toast, find, active }) {
       return;
     }
     if (D0.talk) {
-      const a = D0.talk; me.t = 9;
+      const a = D0.talk; me.t = 20 + random() * 10; WL?.talked?.(a?.npc?.uuid); // 이야기는 20~30초 (짧게 세 번 다시 걸지 않는다)
       if (a?.npc) { a.say = L(W2.hi[(a.npc.uuid.charCodeAt(1) + ~~c.h) % W2.hi.length]); me.say = fill(L(W2.at.talk), { s: a.npc.displayName }); say(me.say); st.camYaw = atan2(a.x - st.pos.x, a.z - st.pos.z) - PI; }
-      me.fin = () => { if (a?.npc) fire('talk', { u: a.npc.uuid, n: a.npc.displayName, icon: '💬' }); if (me.q.plan) c.fin?.(); };
+      me.fin = () => { if (a?.npc) { fire('talk', { u: a.npc.uuid, n: a.npc.displayName, icon: '💬' }); fire('talk', { u: a.npc.uuid, icon: '💬' }); } if (me.q.plan) c.fin?.(); };
       return;
     }
     if (D0.home && D0.fx) { me.t = 15; me.say = L(W2.at[D0.fx] || W2.at.heal); say(me.say); me.fin = () => fire(D0.fx, { icon: D0.fx === 'wash' ? '🫧' : '🛋️' }); return; }
@@ -153,6 +153,7 @@ export async function create({ g, ui, toast, find, active }) {
       if (!on || st.mode !== 'walk') { if (W.on) W.stop(); return; }
       if (!WL) { void ensureWill(n); return; }
       W.step(dt);
+      if (W.waiting !== waitS) { waitS = W.waiting; if (waitS) say(L(W2.sig)); } // 횡단보도 보행 신호 기다리기
       const me = task;
       if (me) {
         if (me.ph === 'do' && (me.t -= dt) <= 0) return done(me);
