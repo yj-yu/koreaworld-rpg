@@ -17,8 +17,8 @@ export function start() {
     const c = Math.floor(p.x / 500) + ',' + Math.floor(p.z / 500);
     if (!cells.has(c) && cells.size < 4000) { cells.add(c); L.c.push(c); }
     if ((L.h * 360 | 0) % 6 === 0) sv(); // 1분에 한 번 저장
-    // 성격 문항: 4분에 하나까지, 다른 카드가 없고 3분 이상 논 뒤에만 (public/god/me.js askItem이 나머지 조건을 본다)
-    if (L.h > 0.05 && Date.now() - (window.__god?.s?.b?.qt || 0) > 24e4 && !D.getElementById('god-vg') && !D.getElementById('god-q')) import(new URL('god/me.js', D.baseURI).href).then(m => m.askItem()).catch(() => {});
+    // 성격 문항: 4분(폰은 8분)에 하나까지, 다른 카드가 없고 3분 이상 논 뒤에만 (public/god/me.js askItem이 나머지 조건을 본다)
+    if (L.h > 0.05 && Date.now() - (window.__god?.s?.b?.qt || 0) > (D.body.classList.contains('mb-touch') ? 48e4 : 24e4) && !D.getElementById('god-vg') && !D.getElementById('god-q')) import(new URL('god/me.js', D.baseURI).href).then(m => m.askItem()).catch(() => {});
   }, 10000);
   addEventListener('koop:act', e => { const f = e.detail?.fx; if (f === 'talk' || f === 'jeong') inc('social'); else if (f === 'gift') inc('help'); });
   addEventListener('koop:log', e => { const k = e.detail?.k; if (k === 'aggro' || k === 'jack') inc('aggro'); else if (k === 'help' || k === 'done') inc(k); });

@@ -431,9 +431,14 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     if (ins.cb) add(buildBackAcc(ins.cb, p.acc || {}, darkHex), ins.chb);
   }
 
+  const nf = () => new Promise(r => setTimeout(r, 0));
   async function buildInst(p) {
     const body = bodies.get(p.body), hId = hairIdOf(p);
     const [base, hGltf, ...pg] = await Promise.all([fGltf(body.url), hId ? fGltf(parts.get(hId).url) : null, ...PARTS.map(s => fGltf(parts.get(p[s]).url))]);
+    // 무거운 정점 작업은 프레임을 나눠 한다(한 프레임에 몰려 멈칫하지 않게): 머리 피부 다듬기는 부품마다 처음 한 번
+    await nf();
+    let bt = false; onSk(pg[0].scene, o => { if (!o.geometry.userData.bty && !Array.isArray(o.material) && isSkin(o.material?.name)) { floatGeo(o.geometry); beautify(o.geometry); bt = true; } });
+    if (bt) await nf();
     const model = base.scene.clone(true), byN = new Map(), pc = []; let sp = null;
     model.traverse(o => { if (o.name) byN.set(o.name, o); });
     PARTS.forEach((sl, i) => onSk(pg[i].scene, src => {
@@ -458,6 +463,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       }
     }
     const hb = byN.get(AVC[23]);
+    await nf();
     if (hId && sp && hb) {
       const hg = getHairGeos(hId, hGltf.scene, p.head, sp);
       if (hg.length) {
@@ -465,6 +471,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
         for (const { geo, mat } of hg) { const m = Object.assign(new THREE.Mesh(geo, mat), { name: AVC[10], castShadow: shCast }); hb.add(m); pc.push({ m, src: [mat], sl: AVC[32], mn: 0 }); }
       }
     }
+    await nf();
     // 원래 옷,머리 색(평가용)
     for (const x of pc) {
       const m0 = x.src[x.mn];
@@ -533,8 +540,16 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     for (const [id, b] of Object.entries(m.bodies || {})) bodies.set(id, { id, ...b, url: resA(ADIR + b.anims) });
     for (const p of m.parts || []) if (p.id && p.file && PARTS.includes(p.slot)) { if (!parts.has(p.id)) order.push(p.id); parts.set(p.id, { ...p, url: resA(ADIR + p.file) }); }
     for (const p of m.presets || []) if (p.id) presets.set(p.id, p);
-    await wear(normalize(ldJ(SKEY) || { preset: AVC[21], face: 1, mouth: 1 })); return true;
-  })().catch(e => { readyP = null; status = 'error'; console.warn(e); return false; }));
+    // 저장된 코디가 안 입혀지면(부품 받기 실패, 깨진 저장값) 기본 코디로, 그것도 안 되면 실패로 보고 잠시 뒤 다시 시도
+    if (!await wear(normalize(ldJ(SKEY) || { preset: AVC[21], face: 1, mouth: 1 })) && !act && !await wear(normalize({ preset: AVC[21], face: 1, mouth: 1 })) && !act) throw Error('avatar wear failed');
+    fails = 0; return true;
+  })().catch(e => {
+    readyP = null; status = 'error'; console.warn(e);
+    // 휴대폰 데이터망에서 GLB 한두 개가 끊기면 파란 기본 몸으로 굳던 문제: 간격을 늘려 가며 다시 시도
+    clearTimeout(retryT); if (fails < 8) retryT = setTimeout(() => { if (!act) ensureReady(); }, 1500 * 2 ** Mn(5, fails++));
+    return false;
+  }));
+  let fails = 0, retryT = 0;
 
   async function apply(raw, persist = true) {
     await ensureReady(); const ok = await wear(normalize(raw));
