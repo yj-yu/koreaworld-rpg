@@ -9,6 +9,7 @@
 //   가로등(기둥 자리만 차도 밖, 팔,현수기는 차도 위로 나와도 됨, 건물 밖): 기둥 0.14 × 5.8 m, 가운데 쪽 팔 1 m + 등 머리, 현수기 틀 팔 2(높이 2.9, 4.9 m) 사이 빈 현수기 0.6 × 1.9 m(거리마다 두 색, 글 없음)
 // 볼라드(끝마다 0.6 m 안쪽): 차 없는 바닥은 가로로 ±(hw − 0.35) 사이 1.5 m 이하 간격, 차도(c ≤ 5)는 차도 밖 ±(hw + 0.4), ±(hw + 1.3). 0.18 × 0.9 m 짙은 회색 + 흰 띠
 // 생략: 바닥 조각 가운데가 건물 안(그 조각 소품도), 소품,볼라드 부분 자리 중 하나라도 건물 안이거나 차도(등급 ≤ 5) 0.15 m 안
+// 밤: 가로등마다 등 머리 밑 빛 웅덩이(8 × 6m, 길 가로등 웅덩이 재질 같이 씀, ped-street-light-pools DC +1 밤에만), 볼라드 반사 띠 둘(흰색 1.0)
 // 메시 1개(DC +1): 단위 상자(Lambert + instanceColor), 이름 ped-streets. 충돌체 없음. 지방 청크(manifest에 없는 청크)만
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o)
 import { PED_STREETS } from './ped-streets-data.js';
@@ -21,7 +22,7 @@ export function make(L) {
   const RY = [0.115, 0.110, 0.105, 0.100, 0.095, 0.090, 0.075, 0.065, 0];
   const PAVE = lin([0.62, 0.58, 0.54]), EDGE = lin([0.42, 0.42, 0.43]), BAND = lin([0.5, 0.36, 0.3]);
   const CONC = lin([0.58, 0.56, 0.52]), SHRUB = lin([0.22, 0.36, 0.16]), WOOD = lin([0.55, 0.38, 0.22]), IRON = lin([0.18, 0.18, 0.2]);
-  const POLE = lin([0.3, 0.31, 0.33]), HEAD = lin([0.95, 0.92, 0.82]), BOL = lin([0.2, 0.2, 0.22]), STRIPE = lin([0.85, 0.85, 0.8]);
+  const POLE = lin([0.3, 0.31, 0.33]), HEAD = lin([0.95, 0.92, 0.82]), BOL = lin([0.2, 0.2, 0.22]), STRIPE = [1, 1, 1];
   // 거리마다 현수기 두 색(동성로 붉은색, 광복로 남색, 충장로 청록, 은행동 주황)
   const FLAG = [[[0.62, 0.12, 0.14], [0.9, 0.75, 0.3]], [[0.1, 0.2, 0.5], [0.85, 0.85, 0.82]], [[0.05, 0.42, 0.4], [0.9, 0.8, 0.4]], [[0.85, 0.42, 0.1], [0.2, 0.3, 0.5]]].map(p => p.map(lin));
   const isKr = (o, tx, tz) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
@@ -77,6 +78,8 @@ export function make(L) {
         box(px, g + 2.9 - 0.075, pz, yaw, [0.14, 5.8 + 0.15, 0.14], POLE);
         box(px - ex * 0.5, g + 5.7, pz - ez * 0.5, yaw, [1.0, 0.07, 0.07], POLE);
         box(px - ex * 0.95, g + 5.62, pz - ez * 0.95, yaw, [0.5, 0.12, 0.26], HEAD);
+        // 빛 웅덩이(밤): 등 머리 밑, 바닥 윗면(차도면 지반 + 도로 높이) + 0.05, 길 방향 8m × 가로 6m. 낮 메시엔 크기 0(n)
+        { const hx = px - ex * 0.95, hz = pz - ez * 0.95, y = drive ? H(hx, hz) + RY[c] + 0.03 : ym; out.push({ x: hx, y, z: hz, yaw, s: [0, 0, 0], col: HEAD, n: 1, pool: [hx, y + 0.05, hz, yaw] }); }
         for (const y of [2.9, 4.9]) box(px - ex * 0.42, g + y, pz - ez * 0.42, yaw, [0.75, 0.04, 0.04], POLE);
         box(px - ex * 0.45, g + 3.9, pz - ez * 0.45, yaw, [0.6, 1.9, 0.03], F);
         st.lamps++; st.props.push({ k: 'lamp', x: px, z: pz, sd, d, street: si });
@@ -93,22 +96,46 @@ export function make(L) {
         if (![[0, 0], [0.12, 0.12], [-0.12, -0.12]].every(([p, q]) => free(bx + p, bz + q))) continue;
         const g = drive ? H(bx, bz) + 0.12 : Mmax(H(bx, bz), H(x, z)) + RY[c] + 0.03;
         box(bx, g + 0.45 - 0.075, bz, yaw, [0.18, 0.9 + 0.15, 0.18], BOL);
-        box(bx, g + 0.76, bz, yaw, [0.19, 0.08, 0.19], STRIPE);
+        // 반사 띠 둘(흰색 1.0, 몸통보다 약간 굵게): gpu-a shots-1213-d 1 밤에 볼라드가 잘 안 보임
+        for (const y of [0.62, 0.8]) box(bx, g + y, bz, yaw, [0.2, 0.07, 0.2], STRIPE);
         st.bollards++; st.props.push({ k: 'bollard', x: bx, z: bz, street: si });
       }
     }
     placeSteps.last = st;
     return out;
   }
+  const PMAX = 400;
   const create = o => {
     const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), CC = new THREE.Color();
+    const pg = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+    pg.deleteAttribute('uv'); pg.deleteAttribute('normal');
+    let pools = null, src = null, pl = [], dirty = false;
     const api = createStreetProps({
       ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: 4500, radius: [600, 380], move: 60, target: 'coll', col: true,
       compute: function* (ctx) { return isKr(o, ctx.tx, ctx.tz) ? placeSteps(ctx) : []; },
       write: (it, i, m) => { Q.setFromAxisAngle(UP, it.yaw); if (it.p) Q.multiply(QP.setFromAxisAngle(RX, it.p)); m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); },
+      onRebuild: placed => { pl = placed.filter(it => it.pool).map(it => it.pool); dirty = true; },
+      onDispose: () => { if (pools) o.scene.remove(pools); pg.dispose(); },
     });
     // 메시 이름(gpu-a 촬영,__game 장면 검색용)
     api.mesh.name = 'ped-streets';
+    // 밤 빛 웅덩이 ped-street-light-pools: 길 가로등 웅덩이 메시(streetlight-pools) 재질을 같이 씀(같은 셰이더, uGlow 해질녘 0.6,밤 1), 밤에만(DC +1), 새 재질 없음
+    const up = api.update;
+    Object.defineProperty(api, 'pools', { get: () => pools });
+    api.update = (dt, p) => {
+      up(dt, p);
+      if (!src) {
+        src = o.scene.getObjectByName?.('streetlight-pools') || null;
+        if (src?.material) { pools = new THREE.InstancedMesh(pg, src.material, PMAX); pools.name = 'ped-street-light-pools'; pools.count = 0; pools.visible = false; pools.renderOrder = src.renderOrder; pools.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.scene.add(pools); dirty = true; }
+      }
+      const gl = src?.material?.uniforms?.uGlow?.value || 0;
+      if (pools && dirty && gl > 0.01) {
+        pools.count = 0;
+        for (const [x, y, z, yaw] of pl) { if (pools.count >= PMAX) break; pools.setMatrixAt(pools.count++, M4.compose(V.set(x, y, z), Q.setFromAxisAngle(UP, yaw), S.set(3, 1, 4))); }
+        pools.instanceMatrix.needsUpdate = true; pools.computeBoundingSphere(); dirty = false;
+      }
+      if (pools) pools.visible = pools.count > 0 && gl > 0.01;
+    };
     return api;
   };
   return { placeSteps, of, create, IDS };

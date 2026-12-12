@@ -211,12 +211,16 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         // 오늘의 도시: 지금 도시(서울이면 가장 가까운 도시)의 날씨,장날,축제,야시장,맛
         if (cd.todayCard) { const v = cd.todayCard(P.x, P.z); if (v) addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         if (cd.achieveCard) { const v = cd.achieveCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
+        // 여행 돌아보기: 도장 50개면 열리는 한 장 요약
+        if (cd.reviewCard) { const v = cd.reviewCard(); addCard(v.got, v.title, v.desc, []); }
         if (cd.summaryCard) { const j = cd.summaryCard(); addCard(j.got, j.title, j.desc, [['📋 공유 문구 복사', () => cd.copyShare()]]); }
         // 기념품 상자(도시 첫 도장 때 그 고장 기념품)
         if (cd.souvenirCard) { const v = cd.souvenirCard(); addCard(v.got, v.title, v.desc, []); }
         // 광역시 기념품 선반: 광역시마다 도장 5개면 선반에 하나
         if (cd.shelfCard) { const v = cd.shelfCard(); addCard(v.got, v.title, v.desc, []); }
         // 동네 영웅: 광역시마다 지어낸 동네 사람의 부탁 세 가지
+        // 야시장 밤참 길: 주말 밤 노점 4곳
+        if (cd.bitesCard) { const v = cd.bitesCard(); addCard(v.got, v.title, v.desc, v.go ? [['🏮 야시장으로', () => { toggle(false); v.go(); }]] : []); }
         if (cd.heroCard) { const v = cd.heroCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.go ? [['🦸 다음 부탁 자리로', () => { toggle(false); v.go(); }]] : []); }
         addCard(sm.cities > 0, `🧭 도착 도장 ${sm.cities}/${sm.total}, 완성 ${sm.complete}`, '서울 밖 도시에 들어서면 이름 배너와 첫 도착 도장, 도시 안 명소,역 근처(200~350m)에 가면 발견 도장. / 검색으로 해운대, 경주 첨성대 등', []);
         // 광역시 맛 지도(시장,먹거리 골목) 카드: 도시 카드보다 먼저, 모듈이 옛 판이면 없음

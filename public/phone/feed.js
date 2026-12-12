@@ -44,6 +44,13 @@ export async function create(G) {
       const fp = god().fp?.[u];
       out.push({ id: 'a' + u, c, sit: sitOf(c), at: now - 9e4 - hs(u) % 9e5, t: fp?.[0] === day() ? fp[1] : fill(pick(J.a, u + day()), vars(c)), was: 1, tag: c.districtShort });
     }
+    // 4) 그 뒤 이야기: 전에 소원을 들어준 사람(인연, s.b)이 며칠 뒤 근황을 올린다. 다시 힘들어졌으면 그렇게 쓴다 (다시 도울 이유)
+    const old = Object.entries(god().b || {}).filter(([u, v]) => v?.[1] && v[1] !== day() && !tr[u]).sort((x, y) => (y[1][1] > x[1][1]) - (y[1][1] < x[1][1])).slice(0, 3);
+    for (const [u, v] of old) {
+      const c = npc.who?.(u); if (!c) continue;
+      const sit = sitOf(c), pool = NEED.has(sit) ? J.b.again : J.b[Math.min(v[0], 3)];
+      out.push({ id: 'b' + u + day(), c, sit, at: now - 3e5 - hs(u + day()) % 72e5, t: fill(pick(pool, u + day()), vars(c)), was: 2 });
+    }
     const seen = new Set();
     return out.filter(p => !seen.has(p.id) && seen.add(p.id)).sort((a, b) => b.at - a.at);
   }
@@ -60,12 +67,12 @@ export async function create(G) {
   return {
     render(ui, X) {
       if (!cache || Date.now() - cT > 3e4) { cache = build(); cT = Date.now(); }
-      const { A, esc, note } = ui, mine = new Set(Object.keys(god().t || {}));
+      const { A, esc, note } = ui, mine = new Set([...Object.keys(god().t || {}), ...Object.keys(god().b || {})]), bonds = Object.values(god().b || {}).filter(v => v?.[0] >= 3).length;
       const list = cache.filter(p => tab === 'all' || (tab === 'need' ? NEED.has(p.sit) : mine.has(p.c.uuid)));
       const tb = (k, l) => `<button class="fd-t${tab === k ? ' on' : ''}" data-k=${A(() => { tab = k; ui.refresh(); })}>${esc(L(l))}</button>`;
       const hp = god().wd?.[day()] || 0;
       let h = `<div class=fd-tabs>${tb('all', J.ui.all)}${tb('need', J.ui.need)}${tb('mine', J.ui.mine)}</div>`
-        + `<div class=fd-hp>🙏 ${esc(fill(J.ui.helped, { c: hp }))}${god().ws?.n && god().ws.d >= new Date(Date.now() + 9 * 36e5 - 864e5).toISOString().slice(0, 10) ? `<br>🔥 ${esc(fill(J.ui.streak, { s: god().ws.n }))}` : ''}${hp ? '' : `<br><small>${esc(L(J.ui.hint))}</small>`}</div>`;
+        + `<div class=fd-hp>🙏 ${esc(fill(J.ui.helped, { c: hp }))}${god().ws?.n && god().ws.d >= new Date(Date.now() + 9 * 36e5 - 864e5).toISOString().slice(0, 10) ? `<br>🔥 ${esc(fill(J.ui.streak, { s: god().ws.n }))}` : ''}${bonds ? `<br>🤝 ${esc(L(J.ui.bond.replace('{b}', bonds)))}` : ''}${hp ? "" : `<small>${esc(L(J.ui.hint))}</small>`}</div>`;
       if (!list.length) return h + note(L(J.ui.empty));
       h += list.map(p => {
         const c = p.c, m = Math.round((Date.now() - p.at) / 6e4), lk = !!sv.l[p.id], cm = !!sv.c[p.id], need = NEED.has(p.sit), r = hs('lk' + p.id) % 100;
@@ -76,7 +83,7 @@ export async function create(G) {
         const myC = J.c[p.sit] || J.c.x, rep = J.r[need ? 'need' : 'x'];
         return `<div class=fd><div class=fd-h><button class=fd-au data-k=${A(() => X.profile(c.uuid))}><i>${X.face(c)}</i><b translate="no">${esc(c.displayName)}</b></button>`
           + `<small>${esc(tm)}</small></div>`
-          + (p.was ? `<div class=fd-was>${esc(L(J.ui.was))}</div>` : tag ? `<div class=fd-tag translate="no">📍 ${esc(tag)}</div>` : '')
+          + (p.was ? `<div class=fd-was>${esc(L(p.was === 2 ? J.ui.since : J.ui.was))}</div>` : tag ? `<div class=fd-tag translate="no">📍 ${esc(tag)}</div>` : '')
           + `<p translate="no">${esc(p.t)}</p>`
           + `<div class=fd-a><button data-k=${A(() => { lk ? delete sv.l[p.id] : (sv.l[p.id] = 1); save(); ui.refresh(); })}>${lk ? '❤️' : '🤍'}${likes ? ' ' + likes : ''}</button>`
           + `<button${cm ? ' disabled' : ''} data-k=${A(() => warm(p, ui))}>💬 ${esc(L(J.ui.warm))}${cm ? ' 1' : ''}</button>`

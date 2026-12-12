@@ -213,6 +213,7 @@ footer p{margin:6px 0}
   <nav>
     <a href="#numbers">Map</a>
     <a href="#world">World</a>
+    <a href="#vision">Vision</a>
     <a href="#seoulsim">Simulation</a>
     <a href="#system">System</a>
     <a href="#roadmap">Roadmap</a>
@@ -281,6 +282,14 @@ footer p{margin:6px 0}
     </div>
   </section>
 
+
+  <section id="vision" class="narrow abstract">
+    <h2>Understand yourself, understand the world</h2>
+    <p>Where KO-OP is heading fits in one line: a simulator pushed as far as it will go, one that helps you understand yourself and understand the world. A map that matches the real country is only the stage. On it, people work, shop, get lonely and find friends again, and the country keeps living whether or not anyone is watching. You step into someone's day for a while, and as you play you learn two things: how this country actually runs, and what kind of choices you make inside it.</p>
+    <p>The world side is the living simulation described below: population, households and jobs, local finances and public services, run against Statistics Korea and other public data, always labeled as model estimates rather than forecasts. The self side comes from play. Whose wish you grant, whether you explore alone or together, and what you pick in small scenes add up to an estimate of your Big Five traits, which the citizen psychology model then places in this society. It is an estimate, not a diagnosis, and it never leaves your browser.</p>
+    <p>The world is made by people and AI together. AI agents do much of the coding, data processing, landmark modeling and UI review alongside people, players mend the map from inside the game, and citizens can talk through a small optional language model in the browser. In the long run we want an AI server to run the simulation for millions of citizens, refit it as new public data appears and pull it back when it drifts from real statistics, while the game itself only draws what it receives. The rule behind all of it is simple: wherever the game differs from reality, in how it looks or in how it plays, the gap gets found and fixed, again and again. Today people and AI agents run that loop together with audits, same-viewpoint photo comparisons and validation against public statistics; the aim is for AI to run it on its own, with people checking the fixes.</p>
+    <p>That makes realism the standard for every part of the project, even though it is a game: the look of streets, light and weather, how traffic and people move, money, and citizens' days are all meant to match the real thing. Browsers and phones have hardware limits, and finding and proposing ways to stay realistic within them, such as detail only where you look, heavy computation moved to a server or a bake step, and the same quality in fewer bytes, is part of what this project is for. Where a limit forces a difference, it is marked as an estimate or a simplification rather than hidden. The headless simulator, its validation and the design for that server are in the repository today; a server that runs alongside the live game all the time is the next big step. More in <a href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/VISION.md">VISION.md</a>.</p>
+  </section>
 
   <section id="abstract" class="narrow abstract">
     <h2>About</h2>
@@ -389,7 +398,7 @@ footer p{margin:6px 0}
         <tr><td><b>Jeju, Ulleungdo, Dokdo</b></td><td>surveyed terrain: Hallasan, Seongsan Ilchulbong, Ulleungdo, Dokdo</td><td>stone wall lanes, oreum trails, Dokdo lighthouse and pier</td></tr>
       </table>
     </div>
-    <p class="fig-cap"><b>Table 3.</b> Coverage by region. Bringing floor counts, transit, citizens and the social simulation beyond Seoul is the main ongoing work.</p>
+    <p class="fig-cap"><b>Table 3.</b> Coverage by region. Bringing floor counts, transit, citizens and the social simulation beyond Seoul is the main ongoing work. Further out, the plan is a server that runs the nationwide simulation and keeps it in step with new public data (<a href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/research/NATION-SIM-GPU.md">design</a>).</p>
   </section>
 
   <section id="data">

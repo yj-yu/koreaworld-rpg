@@ -1,0 +1,13 @@
+{
+  "id": "yeongdong-chupungnyeong-water-tower",
+  "kind": "landmark",
+  "name": "Chupungnyeong Station Water Tower, Yeongdong (영동 추풍령역 급수탑)",
+  "files": ["models/heroes/yeongdong-chupungnyeong-water-tower.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.9956818, 36.2125503],
+  "notes": "Unplaced original Blender exterior of the 1939 railway water tower in Chupungnyeong, Yeongdong. KHS documents a rectangular plan, a plinth, pump room and tank, and lists 70.6 m² for the tower and 167.9 m² for the well. The listed areas are separate from the model dimensions. The KHS ground and aerial views and the 2025 park oblique show a square tank above the pump room, a hipped roof with an open vent, and a low annex with paired sashes beside the recessed entrance. Sources: https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413300470000&ctptUid=13898859729938705453 and https://www.ohmynews.com/NWS_Web/View/img_pg.aspx?CNTN_CD=IE003456115. The KHS A-03 through A-05 survey previews establish proportions and openings, with dimension text unreadable at preview resolution (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748263953900211&ctptNo=4413300470000&ctptUid=13898859729938705453). Estimated wall plan is 4.20 x 4.20 m and the model envelope is 5.44 x 9.91 x 4.70 m in X/Y/Z. Model origin is the center of the main shaft at grade, +Y up, with +Z facing the entrance. WGS84 origin is a provisional OpenStreetMap tower point, not a surveyed footing center (https://www.openstreetmap.org/node/4665395301). KHS aerials support a northeast-facing entrance, with exact azimuth, contact grade, survey dimensions and concealed construction still uncertain. Reimported Blender renders and rays checked the roof silhouette, vent throat, entrance recess and projecting annex. Focused validation passed at 635,540 bytes, 21,144 triangles, one draw call and zero textures. See audit/regional-landmarks/yeongdong-chupungnyeong-water-tower.md."
+}

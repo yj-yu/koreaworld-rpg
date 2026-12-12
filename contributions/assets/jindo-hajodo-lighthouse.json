@@ -1,0 +1,13 @@
+{
+  "id": "jindo-hajodo-lighthouse",
+  "kind": "landmark",
+  "name": "Hajodo Lighthouse, Jindo (진도 하조도등대)",
+  "files": ["models/heroes/jindo-hajodo-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.087806, 34.311722],
+  "notes": "Unplaced original Blender exterior of the historic tower at 429 Jododeungdae-gil. The provisional WGS84 locator is the 2026 repair design's project point at 34 degrees 18 minutes 42.2 seconds N, 126 degrees 5 minutes 16.1 seconds E (https://www.g2b.go.kr/pn/pnp/pnpe/UntyAtchFile/downloadFile.do?bidPbancNo=R26BK01451460&bidPbancOrd=000&fileSeq=5&fileType=&prcmBsneSeCd=07#page=5). The Mokpo maritime office reports a 14 m round concrete tower and an external lantern ladder (https://mokpo.mof.go.kr/ko/page.do?menuIdx=1256). The 14 m figure sets the total modeled height. The basis of the 12 m figure reported in July 2026 remains unresolved (https://www.yna.co.kr/view/AKR20260731116600054). The estimated GLB envelope is 5.92 x 14.00 x 4.92 m with Y up and a Y=0 shaft-center origin. The entrance points along local +X. Shaft diameters, gallery section, lantern framing and entry projection are visual estimates. The reimported GLB approach and gallery renders were compared with the March 2023 ground views (https://hverna.tistory.com/321) and the EBS oblique published March 2026 (https://www.wikitree.co.kr/articles/1124713). Radial and ladder ray checks verify the overhanging deck, open rail bays, and external ladder. Exact foundation center, contact grade, entrance bearing, doorway trim and small roof fittings remain open. See audit/regional-landmarks/jindo-hajodo-lighthouse.md."
+}

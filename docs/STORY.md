@@ -4,6 +4,10 @@
 
 공공데이터로 다시 지은 한국이 있고, 그 안에서 사람들은 출근하고 장 보고 늙어 갑니다. 당신은 그 바깥에서 들어온 존재입니다. 몸이 없어서 시민 한 사람에게 깃들어야 세상을 만질 수 있고, 깃들어 지내는 동안 이 세상의 규칙이 하나씩 손에 들어옵니다.
 
+## 이 이야기가 하려는 것
+
+신의 이야기는 핑계입니다. 남의 하루에 깃들어 그 사람의 소원을 들어주다 보면, 이 나라 사람들이 실제로 어떻게 사는지 보이고, 내가 그 자리에서 어떤 선택을 하는 사람인지도 보입니다. 나를 이해하고 세상을 이해하게 되는 시뮬레이터, 그것이 프로젝트 전체가 가려는 곳입니다 ([VISION.md](VISION.md)). 세상 고치기 권능이 실제 저장소로 이어지는 것처럼, 이 세계는 플레이어와 AI가 함께 계속 고쳐 써 가는 창작물입니다.
+
 ## 세계
 
 - 이 한국은 실제 지도, 건물, 도로, 통계로 만든 모형입니다. 시민들은 자기 하루를 삽니다. 자기가 모형 안에 산다는 사실은 모릅니다.
@@ -59,6 +63,7 @@
 - 깃든 하루: 새로 깃들면 그 사람의 마음 상태(모형 추정)로 고른 첫 장면과 선택지, 일과가 바뀌면 두 번째 장면, 떠날 때 남긴 것 한 줄. 선택은 나의 생활 활동, 외로운 시민의 외로움 풀기, 지갑에 실제로 반영되고, 같은 사람에게 다시 깃들면 지난번 흔적이 보입니다. 글은 `public/data/god/vignettes.json`, 코드는 `public/god/vignette.js` (깃든 동안만 15초에 한 번 일과를 읽음). 카드는 화면 오른쪽에 작게 뜨고 게임을 멈추지 않으며, 14초 안에 고르지 않으면 아무것도 바꾸지 않고 닫힙니다. 카드의 계속 물어보기(또는 0 키, Esc 메뉴 나의 권능의 체크)로 끌 수 있습니다.
 - 나의 성격 리포트와 분신 (`public/god/me.js`, 근거와 검증은 docs/research/PLAYER-B5.md): Mini-IPIP 문항(오른쪽 작은 카드로 4분에 하나까지, 또는 리포트에서 한 번에), 깃든 하루 장면 선택(상황판단 문항), 플레이 기록을 베이즈 갱신으로 합쳐 성격 5요인을 백분위와 80% 구간으로 보이고, 시민 마음 모형으로 삶의 만족, 외로움, 스트레스 등을 예측합니다. 모형 추정이며 심리 검사가 아닙니다. 나를 NPC로 복사하기는 지금 자리에 그 성격대로 걷고 쉬고 말을 거는 분신 NPC를 남깁니다 (600m 안에서만 장면에 있음, 기록은 브라우저에만).
 - 오늘의 소원: 깃든 사람마다 마음 상태에 맞는 소원 하나(친구 만나러 가기, 쉬는 곳에 머무르기, 약국이나 찜질방 같은 가게 들르기, 알바로 벌기). 선택지를 고르는 것으로는 이루어지지 않고, 플레이어가 세상에서 직접 해 줘야 합니다. 이루면 외로운 사람의 외로움이 풀리고(모형), 흔적과 경험치가 남고, 메뉴의 권능 칸에 소원을 들어준 사람 수가 쌓입니다. 사람마다 하루 한 번. 글은 `public/data/god/wishes.json`, 코드는 `public/god/wish.js`.
+- 인연: 같은 사람의 소원을 다른 날 다시 들어주면 인연이 깊어집니다(최대 3). 깊어질수록 보너스 경험치가 커지고, 두 번째부터는 그 사람의 외로움도 함께 풀립니다(모형). 며칠 뒤 피드에 그 사람의 근황이 올라오고, 다시 힘들어졌으면 그렇게 씁니다. 다시 도울 이유가 됩니다.
 
 ## 나중에 (지금은 하지 않음)
 
@@ -67,3 +72,9 @@
 - 시민이 당신을 알아채는 순간: 하늘을 나는 사람을 본 시민의 소문이 도시 뉴스에 실린다.
 - 깃든 사람의 삶에 남는 흔적: 당신이 빌린 하루 뒤에 그 사람의 기분과 관계가 조금 달라진다.
 - 기적의 값: 큰 권능을 쓰면 세상에 작은 대가가 생긴다 (정전, 교통 체증 같은 뉴스).
+
+## English summary
+
+KO-OP's Korea is a model rebuilt from real maps, buildings, roads and statistics, and its citizens live their days without knowing that. You come from outside. With no body of your own, you wake up inside a random citizen's day, and powers wake up the first time you use them: crossing the map, flying in the Sky Suit, changing the sky and the hour, seeing what the world is made of, peeking at a neighborhood's future, running a district's budget, finding people whom help reaches late, riding a rocket out to the solar system, and finally mending the world, the one power that is real, because a fix you report goes into this repository.
+
+The god story is an excuse. Stepping into other people's days and granting their wishes shows you how people in this country actually live, and what kind of choices you make in their place. A simulator that helps you understand yourself and the world is where the whole project is heading ([VISION.md](VISION.md)). The tone stays light and warm, simulation results are shown as model estimates rather than prophecy, and the god can change the sky and the hour but not a person's mind.

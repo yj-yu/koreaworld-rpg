@@ -17,14 +17,22 @@ SAMPLES = (0.035, 0.08, 0.15, 0.21, 0.36, 0.43, 0.57, 0.64,
 def build():
     vertices, faces, tones = [], [], []
 
-    def stone(profile, tone, *, pilasters=0, center_pier=False, broken_tip=0):
+    def stone(profile, tone, *, pilasters=0, center_pier=False, broken_tip=0,
+              cap_loss=()):
         """Join square rings with optional recessed faces and broken eave tips."""
         first = len(vertices)
-        stride = len(CORNERS) * len(SAMPLES)
-        for z, span, lift in profile:
+        # The flatter cap needs fewer edge samples than roofs or pilasters.
+        samples = (0.035, 0.15, 0.38, 0.62, 0.85, 0.965) if cap_loss else SAMPLES
+        stride = len(CORNERS) * len(samples)
+        for level, (z, span, lift) in enumerate(profile):
+            # Setbacks along the two edges adjoining the parking-side corner.
+            right_setback, rear_setback = cap_loss[level] if cap_loss else (0, 0)
             for side, (ax, ay) in enumerate(CORNERS):
                 bx, by = CORNERS[(side + 1) % len(CORNERS)]
-                for fraction in SAMPLES:
+                start = rear_setback / span if side == 2 else 0
+                end = 1 - right_setback / span if side == 1 else 1
+                for sample in samples:
+                    fraction = start + (end - start) * sample
                     corner = side if fraction < 0.5 else (side + 1) % len(CORNERS)
                     towards_tip = abs(2 * fraction - 1)
                     # The shortened second roof retains uneven corner stubs.
@@ -75,7 +83,8 @@ def build():
     courses(gray, (0, 1.72), (0.08, 1.72), (0.21, 1.46), (0.24, 1.35))
     courses(seam, (0.24, 1.34), (0.29, 1.23))
     courses(gray, (0.29, 1.23), (0.47, 1.32), (0.55, 1.31), (0.61, 1.13),
-            broken_tip=0.038)
+            # Blender +X/+Y is GLB +X/-Z, behind the road-facing elevation.
+            cap_loss=((0.25, 0.27), (0.34, 0.36), (0.34, 0.35), (0.24, 0.26)))
     courses(warm, (0.61, 0.75), (1.39, 0.74), pilasters=0.031, center_pier=True)
     courses(gray, (1.39, 0.80), (1.46, 0.90), (1.56, 1.18), (1.64, 1.24),
             (1.71, 1.09), (1.76, 0.79))

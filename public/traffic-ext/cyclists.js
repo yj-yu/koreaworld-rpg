@@ -65,8 +65,13 @@ export function createCyclists(data, ctx) {
   }
   function spawn(r, px, pz, now) {
     const cand = paths.filter(pa => near(pa, px, pz, SPAWN_MAX));
+    // a place spread over the candidate paths by length (the bank paths are split where the river fills the bank; picking a path
+    // first would crowd riders onto the short pieces)
+    const tot = cand.reduce((t, pa) => t + pa.L, 0);
     for (let k = 0; k < 6 && cand.length; k++) {
-      const pa = cand[Math.floor(hs(r.i + now, k) * cand.length)], s = hs(now * 1.3 + r.i, k + 9) * pa.L, [x, z] = at(pa, s), d = Math.hypot(x - px, z - pz);
+      let u = hs(r.i + now, k) * tot, pa = cand[0];
+      for (const c of cand) { pa = c; if (u < c.L) break; u -= c.L; }
+      const s = Math.min(pa.L, u), [x, z] = at(pa, s), d = Math.hypot(x - px, z - pz);
       if (d < SPAWN_MIN || d > SPAWN_MAX || !ctx.unseen(x, z, px, pz)) continue;
       Object.assign(r, { on: true, path: pa, s, dir: hs(r.i, now + k) < 0.5 ? 1 : -1, v: 4 + hs(r.i * 7, now) * 2.5 }); stats.spawns++; return true;
     }
