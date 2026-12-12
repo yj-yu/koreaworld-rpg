@@ -49,7 +49,9 @@
     pats.sort((a, b) => b.n - a.n);
   }
   // A slot's runtime value: translate it if known, else it is a name (person, place, shop) and gets romanized.
-  const part = x => { const t = sq(x); let e = exact.get(t) ?? units(t); if (HAN.test(e) && !window.__i18nStrict) e = romanize(e, 1); return e !== t ? x.replace(t, e) : x; };
+  // A route name "A ~ B" (regional bus: first and last stop) is two names: each side translated or romanized on its own (gpu-a shots-1213-l)
+  const route = (t, f) => / ~ /.test(t) && t.split(' ~ ').length === 2 ? t.split(' ~ ').map(p => exact.get(p) ?? find(p) ?? f(p)).join(' ~ ') : null;
+  const part = x => { const t = sq(x); let e = exact.get(t) ?? units(t); if (HAN.test(e) && !window.__i18nStrict) e = route(e, p => romanize(p, 1)) ?? romanize(e, 1); return e !== t ? x.replace(t, e) : x; };
   // hmin: only patterns whose own Korean is at least this many syllables (a key written for the whole text, not a short "🏆 {0}!")
   function look(s, hmin = 0) {
     const e = exact.get(s);
@@ -87,6 +89,7 @@
     .replace(/(\d[\d,.]*)\s?초(?![가-힣])/g, '$1s')
     .replace(/(\d[\d,.]*)\s?층(?![가-힣])/g, 'floor $1')
     .replace(/(\d+)\s?호선/g, 'Line $1')
+    .replace(/(\d+)\s?번\s?출구/g, 'Exit $1')
     .replace(/오전\s?(\d+):00/g, '$1 am').replace(/오후\s?(\d+):00/g, '$1 pm').replace(/오전\s?(\d+)/g, '$1 am').replace(/오후\s?(\d+)/g, '$1 pm')
     .replace(/(^|[\s(])약\s(?=[\d+\-])/g, '$1about ').replace(/(^|[\s(])총\s(?=\d)/g, '$1total ').replace(/(^|[\s(])최대\s(?=\d)/g, '$1up to ').replace(/(^|[\s(])평균\s(?=\d)/g, '$1avg ')
     // Administrative unit counts: "2구 4읍 10면 15동" -> "2 gu, 4 eup, 10 myeon, 15 dong"
@@ -214,6 +217,7 @@
   const PLACEW = /(?:빌딩|타워|구|동|시|군|읍|면|리|로|길|역|도|가|교|산|천|강|섬|봉|문|궁|사|원|관|장|센터|병원|공원|광장|시장|은행|우체국|대교|터널|마을|거리|골목|공항|항|해변|호수|숲|대학교|학교)$/;
   const nameLike = t => { const ws = t.match(/[가-힣]+/g) || []; if (!ws.length || ws.length > 3) return false; if (ws.length === 1 && ws[0].length === 3 && SUR[ws[0][0]]) return true; return ws.every(w => FIX[w] || NAMEOK.test(w) || (w.length >= 2 && PLACEW.test(w))); };
   function romanize(t, force) {
+    t = t.replace(/(\d+)\s?번\s?출구/g, 'Exit $1').replace(/(\d+)\s?번\s?출입구/g, 'Entrance $1'); // 역 출구 번호: '1번출구'가 'Beonchul-gu'(구)로 읽히던 것
     const words = t.match(/[가-힣]+/g) || [];
     if (!words.length || words.length > 4 || words.join('').length > 14) return t;
     if (!force && words.some(w => NOTNAME.test(w) && !NAMEOK.test(w) && !/(?:구|동|시|군|읍|면|리|로|길|역|도|가|교|산|천|강|섬|봉|문|궁|사|원|관|장|센터|병원|공원|광장|시장|은행|우체국)$/.test(w))) return t;
@@ -223,11 +227,11 @@
     if (!HAN.test(s)) return s;
     const c = cache.get(s);
     if (c !== undefined) return c;
-    const t = sq(s);
+    const t0 = sq(s), t = t0.replace(/(\d+)\s?번\s?출구/g, 'Exit $1'); // 역 출구 번호는 패턴 키보다 먼저 ('10번 출구'가 '10Beon Exit'으로 나뉘던 것)
     let r = find(t) ?? core(t) ?? t;
     // Whole text left over: romanize only when it reads as a name; other Korean stays visible (and is logged) rather than turned into nonsense.
-    if (HAN.test(r) && !window.__i18nStrict) { if (nameLike(r)) r = romanize(r); else (window.__i18nLeft ||= new Set()).add(t); }
-    r = r === t ? s : (/^\s*/.exec(s)[0] + r + /\s*$/.exec(s)[0]);
+    if (HAN.test(r) && !window.__i18nStrict) { const rr = route(r, p => (nameLike(p) ? romanize(p) : p)); if (rr && !HAN.test(rr)) r = rr; else if (nameLike(r)) r = romanize(r); else (window.__i18nLeft ||= new Set()).add(t); }
+    r = r === t0 ? s : (/^\s*/.exec(s)[0] + r + /\s*$/.exec(s)[0]);
     if (cache.size > 6000) cache.clear();
     cache.set(s, r);
     return r;

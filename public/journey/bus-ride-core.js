@@ -22,18 +22,19 @@ export const STOP_KIND = [
 ];
 export const stopName = raw => placeName(raw) || STOP_KIND.find(([re]) => re.test(String(raw || '')))?.[1] || '정류장';
 // r: traffic.riding 의 { seq, i, e, s, loop }: 노선 가장자리 차례, 지금 가장자리의 차례 번호, 지금 가장자리, 가장자리 위 거리(m), 끝 다음 이어질 차례
-// 돌려줌: [{ name, d }] 앞으로 설 정류장(지금 가장자리에서 이미 지난 정류장은 빼고, 끝까지 가면 loop 부터 다시)
+// 돌려줌: [{ name, d }] 앞으로 설 정류장(지금 가장자리에서 이미 지난 정류장은 빼고, 끝까지 가면 loop 부터 다시).
+// 이미 보인 이름과 같은 정류장은 건너뜀(일반 말 '공공시설' 이 두 줄 잇따라 보였음, gpu-a shots-1213-l): 서로 다른 이름 n 곳
 export function nextStops(r, n = NEXT_N) {
   const S = r?.seq;
   if (!Array.isArray(S) || !S.length || !r.e) return [];
   let i = S[r.i] === r.e ? r.i : S.indexOf(r.e);
   if (i < 0) return [];
-  const out = [], seen = new Set(), s0 = Number(r.s) || 0;
+  const out = [], seen = new Set(), names = new Set(), s0 = Number(r.s) || 0;
   let acc = -s0;
   for (let k = 0; k <= S.length && out.length < n; k++) {
     const e = S[i];
     // 지금 가장자리의 정류장은 아직 앞에 있을 때만(2 m 넘게 남음)
-    if (e && e.stopS >= 0 && e.sn && !(k === 0 && e.stopS <= s0 + 2) && !seen.has(e)) { seen.add(e); out.push({ name: stopName(e.sn), d: Math.max(0, Math.round(acc + e.stopS)) }); }
+    if (e && e.stopS >= 0 && e.sn && !(k === 0 && e.stopS <= s0 + 2) && !seen.has(e)) { seen.add(e); const name = stopName(e.sn); if (!names.has(name)) { names.add(name); out.push({ name, d: Math.max(0, Math.round(acc + e.stopS)) }); } }
     acc += e?.L || 0;
     i = i + 1 < S.length ? i + 1 : (r.loop | 0);
   }
