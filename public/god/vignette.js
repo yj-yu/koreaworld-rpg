@@ -83,7 +83,9 @@ function vars(n, npc, h) {
     tr: J.tr[(n.uuid.charCodeAt(0) || 0) % J.tr.length],
   };
 }
-const pickOne = (a, n, salt) => a?.[((n.uuid.charCodeAt(1) || 0) + salt) % a.length];
+// 장면에 h: [시작, 끝] 시각이 있으면 그 사람 시계가 그 사이일 때만 고른다 (끝이 작으면 자정을 넘긴다). 맞는 장면이 없으면 시각 없는 장면만, 그것도 없으면 고르지 않는다
+const atHour = (s, hr) => !s.h || (s.h[0] <= s.h[1] ? hr >= s.h[0] && hr < s.h[1] : hr >= s.h[0] || hr < s.h[1]);
+const pickOne = (a, n, salt, hr) => { const c = hr == null ? a : a?.filter(s => atHour(s, hr)); return c?.length ? c[((n.uuid.charCodeAt(1) || 0) + salt) % c.length] : null; };
 
 // 선택 하나의 결과: 생활 활동, 외로움 풀기, 지갑, 흔적
 async function apply(n, ch, v) {
@@ -119,7 +121,7 @@ export async function start(n, h) {
     + (prev ? `<div class="bk" translate="no">${esc(fill(J.ui.back, { ...v, e: prev[1] }))}</div>` : '')
     + (ws ? `<div class="w"><span>${esc(J.ui.wish)}</span>: <span translate="no">${esc(ws)}</span></div>` : '');
   // 오늘 이미 이 사람의 아침 장면을 골랐으면 다시 묻지 않는다
-  const ok = J.open[sit] ? sit : sit === 'relief' ? 'fine' : 'ok', sc = !today && pickOne(J.open[ok], n, 0);
+  const ok = J.open[sit] ? sit : sit === 'relief' ? 'fine' : 'ok', sc = !today && pickOne(J.open[ok], n, 0, hr);
   if (sc) card(head + `<p class="t" translate="no">${esc(fill(sc.t, v))}</p>`, sc.c.map(c => fill(c.l, v)), async i => {
     const ch = sc.c[i]; if (!ch) return;
     me.f = ch.f; me.e = fill(ch.e, v); result(J.ui.k0, ch, v, await apply(n, ch, v));
@@ -133,7 +135,7 @@ export async function start(n, h) {
     if (D.hidden || !asking() || D.getElementById('god-vg') || me.beats >= 2 || L.k === me.k || Date.now() - me.t0 < (me.beats ? 18e4 : 9e4)) return;
     me.k = L.k;
     const hh = parseFloat(L.k) || 12, ak = String(L.k).replace(/^[\d.]+/, ''), key = /exercise|hike|dog/.test(ak) ? 'outdoor' : ak === 'home_rest' && hh < 19 ? '' : ak;
-    const b = key && pickOne(J.beat[key], n, me.beats + 1); if (!b) return;
+    const b = key && pickOne(J.beat[key], n, me.beats + 1, hh); if (!b) return;
     me.beats++; me.t0 = Date.now();
     const v2 = vars(n, npc, hh), when = `${Math.floor(hh)}:${String(Math.round(hh % 1 * 60)).padStart(2, '0')}`, kick = fill(J.ui.k1, { t: when, n: n.displayName });
     const fol = me.f ? `<div class="bk" translate="no">${esc(fill(me.f, v2))}</div>` : ''; me.f = null;
