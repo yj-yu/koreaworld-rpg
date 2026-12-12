@@ -10,7 +10,7 @@ import {
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend, tempCrowd } from './citizen-density.js';
 import { weekday } from '../traffic-ext/nightlife.js';
-import { breakNow } from '../lib/kr-holidays.js';
+import { breakNow, lunarPhase } from '../lib/kr-holidays.js';
 import { dialectFor } from './dialect.js';
 import { createRegionalCitizens } from './regional-citizen.js';
 
@@ -406,7 +406,10 @@ export function createNpcManager(
   // never matched and the crowd was rebuilt every frame (about half the world step, perf check 1212)
   // 바깥 배율: 기온(tempCrowd)과 눈(눈 오는 날 0.75, 추정: 비처럼 대피하지는 않지만 나들이가 준다). 0.05 단위로 키에 넣어
   // 실황 기온이나 눈이 바뀌면 군중을 다시 짠다
-  const outF = h => tempCrowd(weather?.liveData?.tempC, h) * (weather?.mode === 'snow' ? .75 : 1);
+  // 설날, 추석: 고향 가느라 도시 거리가 빈다 (kr-holidays lunarPhase 2 당일, 1 앞뒤 연휴; 추정 서울 0.9, 0.65 / 지방 1, 0.85).
+  let lpT = -1e9, lpV = 0;
+  const lunarF = kr => { const t = Date.now(); if (t - lpT > 5e3) { lpT = t; lpV = lunarPhase(t); } return (kr ? [1, 1, .85] : [1, .9, .65])[lpV]; };
+  const outF = (h, kr) => tempCrowd(weather?.liveData?.tempC, h) * (weather?.mode === 'snow' ? .75 : 1) * lunarF(kr);
   const crowdKey = (wKey, h) => `${wKey}:${~~(h * 2)}:${sim?.gen | 0}:${weekday()}:${Math.round(outF(h) * 20)}`;
   // [BLDG-B] crowd rebuild count, read by tests/perf-guard-regional.mjs (an every-frame rebuild shows as one per frame)
   let refreshN = 0;
@@ -467,7 +470,7 @@ export function createNpcManager(
     modeLbl = T.sp.mk[wKey === 'rain' ? 'rain' : T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2]] || T.sp.mk.default;
     const nets = activeNets(tx0, tz0, low), allChains = nets.flatMap(n => n.chs), cold = !warmed, minD = cold ? 7 : 38;
     // 청크 야외 추정 인원(건물 수용력 × 시간대 곡선) → 군중 배율. 데이터 없으면 1(기존과 동일)
-    const tF = outF(h), wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, rc ? fh : h, wkEnd)) : 1) * (pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? rc.f : 1) * tF;
+    const tF = outF(h, !!krR), wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, rc ? fh : h, wkEnd)) : 1) * (pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? rc.f : 1) * tF;
     // 군중 아키타입: 기존 구,시각,구역 가중치 × (0.5 + 2.5 × 생활 모형 묶음 비율). 기존 가중 0(예: 밤 아동)은 그대로 0
     const crowdArch = (it, zone) => {
       const m = dens && it.n && dens.groupMixAt(it.n.tx, it.n.tz, h, wkEnd);

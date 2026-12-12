@@ -14,3 +14,7 @@ assert.match(src, /tempCrowd\(weather\?\.liveData\?\.tempC, h\) \* \(weather\?\.
 assert.match(src, /\* \(rc \? rc\.f : 1\) \* tF;/);
 assert.match(src, /crowdKey = \(wKey, h\) => `[^`]*Math\.round\(outF\(h\) \* 20\)/);
 console.log('[PASS] temperature crowd factor');
+// 설날, 추석: 도시 거리가 빈다 (서울이 지방보다 더)
+assert.match(src, /lunarF = kr => [^\n]*\(kr \? \[1, 1, \.85\] : \[1, \.9, \.65\]\)\[lpV\]/);
+assert.match(src, /const tF = outF\(h, !!krR\)/);
+console.log('[PASS] Seollal and Chuseok street crowds');
