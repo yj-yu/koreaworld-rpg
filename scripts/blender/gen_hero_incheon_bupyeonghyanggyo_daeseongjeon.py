@@ -15,6 +15,8 @@ POSTS = (-4.22, -1.44, 1.44, 4.22)
 RED = (.25, .055, .038)
 GREEN = (.045, .19, .127)
 PAPER = (.32, .38, .32)
+LATTICE_UPRIGHTS = tuple((i - 2.5) * .059 for i in range(6))
+LATTICE_RAILS = (1.28, 1.34, 1.40, 1.77, 1.83, 1.89, 1.95, 2.38, 2.44, 2.50)
 OCHRE = (.51, .32, .095)
 TILE = (.145, .149, .152)
 
@@ -48,10 +50,13 @@ def porch(g):
             x = center + (i - 1.5) * .50
             g.block(x, -1.035, .488, .085, .91, 2.70, GREEN)
             g.block(x, -1.084, .415, .014, 1.23, 2.59, PAPER)
-            for bar in range(8):
-                g.block(x + (bar - 3.5) * .052, -1.101, .018, .028, 1.23, 2.59, GREEN)
-            for z in (1.25, 1.44, 1.53, 2.11, 2.20, 2.57):
-                g.block(x, -1.106, .435, .032, z, z + .035, GREEN)
+            # The rear faces are buried in the opaque backing of each leaf.
+            for offset in LATTICE_UPRIGHTS:
+                g.block(x + offset, -1.095, .016, .024, 1.23, 2.59,
+                        GREEN, hidden_side=2)
+            for z in LATTICE_RAILS:
+                g.block(x, -1.098, .435, .028, z - .009, z + .009,
+                        GREEN, hidden_side=2)
             g.block(x, -1.034, .41, .059, 2.83, 3.04, GREEN)
     g.block(0, -1.10, 1.87, .12, 2.91, 3.28, GREEN, .024)
     g.block(0, -1.17, 1.69, .04, 2.96, 3.23, (.029, .04, .033))
@@ -125,7 +130,14 @@ def review():
         assert -2.67 < hit((x, -5, 2.35), (0, 1, 0)).y < -2.60
     for left, right in zip(POSTS, POSTS[1:]):
         center = (left + right) / 2
-        assert -1.14 < hit((center - .25, -5, 2.35), (0, 1, 0)).y < -1.06
+        for i in range(4):
+            x = center + (i - 1.5) * .50
+            for offset in LATTICE_UPRIGHTS:
+                assert abs(hit((x + offset, -5, 2.16), (0, 1, 0)).y + 1.107) < .001
+            for z in LATTICE_RAILS:
+                assert abs(hit((x, -5, z), (0, 1, 0)).y + 1.112) < .001
+            for z in (1.31, 1.57, 1.80, 2.16, 2.41):
+                assert abs(hit((x, -5, z), (0, 1, 0)).y + 1.091) < .001
     for y in (-3.12, 0, 3.12):
         center = hit((0, y, 7), (0, 0, -1)).z
         end = hit((5.1, y, 7), (0, 0, -1)).z
@@ -150,8 +162,9 @@ def review():
     scene.render.image_settings.file_format = "JPEG"
     scene.render.image_settings.quality = 90
     for name, position, target, lens in (
-        ("courtyard", (-.9, -19, 1.25), (0, 0, 2.56), 50),
-        ("porch", (6.5, -14.2, 1.63), (.12, -.65, 2.56), 39),
+        ("lattice-revision-courtyard", (-.9, -19, 1.25), (0, 0, 2.56), 50),
+        ("lattice-revision-porch", (6.5, -14.2, 1.63), (.12, -.65, 2.56), 39),
+        ("lattice-revision-detail", (3.25, -6.4, 1.72), (2.83, -1.08, 1.92), 62),
     ):
         camera.location = position
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
