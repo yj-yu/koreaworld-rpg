@@ -13,6 +13,8 @@ OUTPUT = ROOT / "public/models/heroes" / f"{ASSET}.glb"
 HALF_GAP = 0.25
 SHAFT_BASE = 0.69
 SHAFT_HEIGHT = 3.95
+EDGE_BAND_FRACTION = 0.25
+EDGE_RELIEF = 0.012
 
 
 def loft(name, rings):
@@ -53,16 +55,17 @@ def course(name, profile, center=0, row_side=0):
 def shaft(sign, width, height):
     # Follow the front elevation's nearly parallel sides and outward crown drop.
     rings = []
-    sections = ((0, width), (0.20, width - 0.006), (1.96, width - 0.022),
+    sections = ((0, width), (1.96, width - 0.022),
                 (3.32, width - 0.036), (height - 0.25, width - 0.048),
                 (height - 0.16, width - 0.085), (height - 0.11, width - 0.17),
                 (height - 0.083, width - 0.19), (height - 0.037, 0.19),
                 (height, 0.072))
     for z, span in sections:
         half_depth = 0.352 - 0.033 * z / height
-        # Shallow integral edge strips on the broad faces and a central outer rib.
-        relief = 0.012 if span > 0.24 else 0.003
-        rim = min(0.07, span * 0.30)
+        # Survey A-215 shows roughly one quarter of each broad face at each
+        # edge. Scale the bands through the crown sections shown on A-213.
+        relief = min(EDGE_RELIEF, span * 0.05)
+        rim = span * EDGE_BAND_FRACTION
         chamfer = min(0.020, span * 0.18)
         section = (
             (0, -half_depth + chamfer), (chamfer, -half_depth),
@@ -159,6 +162,7 @@ def review():
         assert ray((0, -3, z), (0, 1, 0)) is None
     assert abs(ray((0, -3, 0.84), (0, 1, 0)).y) < 0.25
     for sign in (-1, 1):
+        height = SHAFT_HEIGHT if sign < 0 else SHAFT_HEIGHT - 0.035
         inner = ray((sign * 0.30, 0.16, 5), (0, 0, -1))
         shoulder = ray((sign * 0.66, 0.16, 5), (0, 0, -1))
         assert inner.z - shoulder.z > 0.13
@@ -169,7 +173,20 @@ def review():
             jamb = ray((0, 0.15, z), (sign, 0, 0))
             assert abs(abs(floor.x) - HALF_GAP - depth) < 0.001
             assert abs(abs(jamb.x) - HALF_GAP) < 0.001
-    print("Verified crown drop, open slit, pedestal stone, paired sockets and Y-up envelope.")
+        # Compare the two edge strips and recessed field on both broad faces.
+        for face in (-1, 1):
+            for z, offsets in ((1.43, (0.095, 0.25, 0.405)),
+                               (SHAFT_BASE + height - 0.25, (0.08, 0.235, 0.39))):
+                hits = [ray((sign * (HALF_GAP + x), face * 2, z), (0, -face, 0))
+                        for x in offsets]
+                assert all(hit is not None for hit in hits), (sign, face, z)
+                near, center, far = hits
+                for edge in (near, far):
+                    assert abs(face * (edge.y - center.y) - EDGE_RELIEF) < 0.001
+        outside = ray((sign * 2, 0, 1.43), (-sign, 0, 0))
+        field = ray((sign * 2, 0.16, 1.43), (-sign, 0, 0))
+        assert abs(sign * (outside.x - field.x) - EDGE_RELIEF) < 0.001
+    print("Verified crown drop, paired edge bands, outer ribs, gap, sockets and Y-up envelope.")
 
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 24
@@ -182,8 +199,8 @@ def review():
     scene.render.image_settings.file_format = "JPEG"
     scene.render.resolution_x, scene.render.resolution_y = 680, 820
     views = (
-        ("approach", (2.8, -9.1, 2.05), (0, 0, 2.22), 59),
-        ("pedestal", (-2.3, 3.8, 2.2), (0, 0, 0.72), 42),
+        ("band-revision-approach", (2.8, -9.1, 2.05), (0, 0, 2.22), 59),
+        ("band-revision-crowns", (-1.8, -3.8, 4.15), (0, 0, 3.90), 78),
     )
     for name, eye, target, lens in views:
         bpy.ops.object.camera_add(location=eye)
