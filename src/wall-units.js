@@ -5,7 +5,8 @@
 //   층마다 창 아래(층 바닥 + 0.05m부터 0.6m 높이) 창 칸 중앙에 건다.
 //   층,창 칸은 워커 외벽과 같은 격자를 근사: 층 높이 = (옥상 − 코핑 0.9m − 중심 지반) / round(그 값 / 3.1m), 창 칸 = 변 길이 / round(L / 3.3m)
 //   도로 쪽 면 우선: 변 바깥 4,8m 지점이 길(c≤6) 위면 창 칸의 55%, 아니면 20%(해시). 1층 제외, 도로 쪽 면은 상가 띠(4.5m) 위부터.
-//   다음 경우 생략: 실외기 앞 0.45m 선(양끝,중앙)이 차도,골목(c≤5, 교량 제외) 위, 다른 건물 풋프린트(그 높이까지 올라오는) 안, 지형 미로딩
+//   다음 경우 생략: 실외기 앞 0.45m 선(양끝,중앙)이 차도,골목(c≤5, 교량 제외) 위, 다른 건물 풋프린트(그 높이까지 올라오는) 안, 지형 미로딩,
+//     (방범창도 벽 앞 0.02,0.2m 선으로 같은 검사) 그 선이나 벽 앞 0.02,0.2m 선(양끝,중앙)이 낮은 k 2 이웃(옥상 − 지반 ≤ 8.5m) 풋프린트 안이고 실외기 바닥이 그 옥상 + 3.3m(곡선 기와 지붕 몫) 아래
 // 메시: 본체(0.8×0.6×0.3m) + 팬 그릴 판 + 철제 삼각 받침 2장 병합 InstancedMesh 1개(DC +1), 기본 MeshLambertMaterial(vertexColors), 셰이더 0
 // 워커 바이트 0. 배치는 생성기(건물마다 yield), 공용부가 프레임당 3ms(저사양 2ms)까지만 진행해 큰 청크(원본 최대 13~15ms)도 여러 프레임에 나눔
 import * as THREE from './three-ns.js';
@@ -27,6 +28,9 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
   const roadAt = (x, z, pad, maxC) => on(x, z, pad, maxC, 0, 1);
   const inAny = (x, z) => bAt(x, z).some(b => isBuilding(b) && pip(x, z, b.pts)); // 워커 inB(자기 포함 모든 건물 풋프린트)와 같은 판정
   const inOther = (x, z, y, self) => bAt(x, z).some(b => b !== self && isBuilding(b) && b.top > y && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pip(x, z, b.pts));
+  // 낮은 다세대,단독(k 2, 옥상 − 지반 ≤ 8.5 m: public/props/hanok-roofs.js 곡선 기와 지붕 대상 높이)은 지붕 몫 3.3 m(그 지붕 최고 높이 3.2 + 0.1)까지 찬 것으로 봄
+  //   (regional-hanok-ridge: 이웃 벽 실외기가 한옥 곡선 지붕을 뚫음, 80c0ff142 실측 기반 높이 추정 뒤 드러남)
+  const inRoof = (x, z, y, self) => bAt(x, z).some(b => b !== self && isBuilding(b) && b.k === 2 && b.top - heightAt(x, z) <= 8.5 && b.top + 3.3 > y && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && pip(x, z, b.pts));
 
   const out = [], bars = []; // 방범창은 따로 모아 끝에 붙임, 실외기 순서,청크 상한(maxCount, 실외기만 셈) 그대로
   for (const b of own) {
@@ -64,12 +68,12 @@ export function* placeUnitsSteps({ coll: own, rd: on, bAt, H: heightAt, ter: has
           // , 도로 쪽 면(facing) 제외 + 워커 상가 띠 판정과 같은 거리(앞 4,10,16m, c≤4, 여유 2m)에 길이 있으면 제외 → 상가 띠,창 간판 면을 피함
           //  , 높이: 실외기 층선(y = 층 바닥 + 0.05) + 층고 0.22 = 창 아래(유리 v 0.28~0.77), 판 높이 층고 × 0.5. 1층은 필로티(워커 50%) 판정 바이트 때문에 이번엔 제외
           //  , s z = −1(거울): 이 항목에선 실외기 부품이 벽 속으로 접혀 안 보이고 창살(벽 뒤 −0.09 → 앞 +0.09)만 보임. 실외기 항목(s 없음)에선 창살이 벽 속
-          if (f < 2 && !facing && !pw && Mround(L / Q) == bays && ![4, 10, 16].some(e => roadAt(mx + nx * e, mz + nz * e, 2, 4))) bars.push({ x, y: y + fh * 0.22, z, yaw, s: [L / bays * 0.68, fh * 0.5, -1] }); //
+          if (f < 2 && !facing && !pw && Mround(L / Q) == bays && ![4, 10, 16].some(e => roadAt(mx + nx * e, mz + nz * e, 2, 4)) && ![0.02, 0.2].some(d => [0, -0.4, 0.4].some(e => inRoof(x + nx * d + ux * e, z + nz * d + uz * e, y + fh * 0.22, b)))) bars.push({ x, y: y + fh * 0.22, z, yaw, s: [L / bays * 0.68, fh * 0.5, -1] }); //
           if (hash(x * 1.7 + f, z * 1.3 - f) >= p || f > 1 && f < 6 && Mabs(t - L / 2) < sw) continue;
           // 실외기 앞면 선(벽에서 0.45m)의 양끝,중앙: 차도 위,다른 건물 안이면 생략
           const fx = x + nx * 0.45, fz = z + nz * 0.45, hw = 0.8 / 2 + 0.05;
           const pts = [0, -hw, hw].map(e => [fx + ux * e, fz + uz * e]);
-          if (pts.some(([qx, qz]) => roadAt(qx, qz, 0, 5) || inOther(qx, qz, y, b))) continue;
+          if (pts.some(([qx, qz]) => roadAt(qx, qz, 0, 5) || inOther(qx, qz, y, b)) || [0.02, 0.2].flatMap(d => [0, -hw, hw].map(e => [x + nx * d + ux * e, z + nz * d + uz * e])).concat(pts).some(([qx, qz]) => inRoof(qx, qz, y, b))) continue;
           out.push({ x, y, z, yaw });
         }
       }
