@@ -8,10 +8,12 @@
 // 정면: 길이 6m+ 변마다 가운데에서 바깥으로 1m씩 30m까지, 처음 닿는 차도(등급 ≤ 5) 거리 − 1.5 = 앞마당 F ≥ 4.5인 변 가운데 길 거리가 가장 짧은 변(다른 건물에 먼저 막히면 제외)
 //   (길에 바로 붙은 변(앞마당 < 4.5m)은 건너뜀: 거리 쪽 상가형이면 옆,뒤 앞마당 쪽이 정면)
 //   OSM 자리는 60m까지 찾고, 길 닿는 변이 없으면 빈 땅 8m+ 변 중 가장 긴 변(앞마당 = 빈 땅 − 1.5, 20m까지)
-//   앞마당 포장(정면 변 전체 × 앞 주차장 앞까지 또는 F − 1, 14m까지, 밝은 돌색 판)과 현관 캐노피(정면 가운데, 표지판,게양대 사이, 병원은 깊은 차 대는 지붕 + 기둥 2, 유리 문 판):
+//   앞마당 포장(정면 변 전체 × 앞 주차장 앞까지 또는 F − 1, 14m까지, 지형 기본 도시 지면과 같은 회색 판)과 현관 캐노피(정면 가운데, 표지판,게양대 사이, 병원은 깊은 차 대는 지붕 + 기둥 2, 틀,문살 있는 유리 문 판):
 //     아래 placeSites 주석. 게양대,표지판은 포장 위에 섬
-//   변 좌표 a(변 가운데 0), d(바깥 거리). 게양대 3: a = l/2 − 2 − 1.8i, d = min(3.5, F − 1), 콘크리트 받침 + 기둥(관공서 10m, 병원 8m) + 무늬 없는 깃발(흰,하늘,연두)
-//   표지판: a = −l/2 + 3, d = min(4, F − 1), 돌 받침 3.6 × 0.4 × 0.7 + 판 3.4 × 1.1 × 0.25(관공서 짙은 회색에 흰 글자, 병원 흰 판에 초록 글자) + 글자 판(길 쪽)
+//   변 좌표 a(변 가운데 0), d(바깥 거리). 무리 반폭 sa = min(l/2, 캐노피 폭/2 + 9)(긴 정면에서도 현관 가까이).
+//   게양대 3: a = sa − 2 − gap × i(gap 2.4 m, 짧은 정면은 캐노피 피해 좁힘), d = 포장이 있으면 max(min(3.5, F − 1), 포장 깊이 − 1.5)(포장 앞쪽, 거리에서 보이게), 없으면 min(3.5, F − 1),
+//     콘크리트 받침 + 기둥(관공서 10m, 병원 8m) + 무늬 없는 깃발 min(1.85, gap − 0.25) 폭, 2:3(흰, 파랑, 초록)
+//   표지판: a = min(−sa + 3, 가장 안쪽 게양대 − 2.35), d = 포장이 있으면 max(min(4, F − 1), 포장 깊이 − 1.2), 없으면 min(4, F − 1), 돌 받침 3.6 × 0.4 × 0.7 + 판 3.4 × 1.1 × 0.25(관공서 짙은 회색에 흰 글자, 병원 흰 판에 초록 글자) + 글자 판(길 쪽)
 //   주차장: 앞마당 F ≥ 9.5면 d = F − 6.9 … F − 1.5, a = −l/2 + 5.5 … l/2 − 7.5(표지판,게양대 피함), 아니면 다른 변(길이 10m+) d = 1.5 … 6.9.
 //     칸 2.5m(3~16칸), 5m 선 + 안쪽 끝 가로선, 아스팔트 판(윗면 = 최고 지반 + 0.03). 판 2m 격자 점이 모두 건물 밖, 길(등급 ≤ 6) 0.3m 밖일 때만
 //   게양대,표지판 자리도 건물 밖, 길 밖일 때만(아니면 그것만 생략)
@@ -25,8 +27,10 @@ export function make(L) {
   const lin = c => c.map(v => v ** 2.2);
   const NW = WORDS.length, OFFICE = /(시청|군청|구청|도청|보건소|보건지소|보건진료소|행정복지센터|주민센터|읍사무소|면사무소)$/, HOSP = /(요양병원|병원|의료원)$/, NOTH = /동물|가축|애견|펫|공구|약품/;
   const CONC = lin([0.7, 0.69, 0.66]), POLE = lin([0.88, 0.88, 0.9]), STONE = lin([0.55, 0.53, 0.5]), DARK = lin([0.2, 0.21, 0.23]), WHITE = lin([0.93, 0.93, 0.91]);
-  const PAVE = lin([0.7, 0.66, 0.6]), GLASS = lin([0.16, 0.2, 0.24]), CANOPY = lin([0.86, 0.86, 0.84]);
-  const ASPH = lin([0.2, 0.2, 0.21]), LINE = lin([0.92, 0.92, 0.9]), GREEN = lin([0.1, 0.45, 0.25]), FLAGS = [[0.95, 0.95, 0.95], [0.55, 0.72, 0.9], [0.62, 0.82, 0.5]].map(lin);
+  // 앞마당 포장 = 지형 기본 도시 지면(src/chunk-format.js COVER_COL[0], 선형 값 그대로: 둘레 회색 광장과 같은 톤, 이음매 줄임)
+  // 문: 밝은 청회색 유리 판 + 짙은 틀,가운데 문살,가로 살(불투명 검정 상자로 보였음)
+  const PAVE = [0.25, 0.245, 0.23], GLASS = lin([0.44, 0.56, 0.64]), FRAME = lin([0.17, 0.18, 0.2]), CANOPY = lin([0.86, 0.86, 0.84]);
+  const ASPH = lin([0.2, 0.2, 0.21]), LINE = lin([0.92, 0.92, 0.9]), GREEN = lin([0.1, 0.45, 0.25]), FLAGS = [[0.96, 0.96, 0.96], [0.12, 0.32, 0.7], [0.15, 0.55, 0.3]].map(lin);
   const isKr = (o, tx, tz) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   // 이름 → { office, w(낱말 번호) } | null
   const kindOf = (name, cat) => {
@@ -120,11 +124,17 @@ export function make(L) {
         site.pave = pave; site.parts.push('pave');
       }
       const gy = (x, z, d) => pave && d <= pave.dp ? Mmax(H(x, z), pave.top) : H(x, z);
-      // 현관 캐노피: 정면 변 가운데, 폭 = min(관공서 10 / 병원 14, l − 12.8)(표지판,게양대 사이) ≥ 4 m. 밑면 관공서 3.8 m / 병원 4.4 m(건물 높이 − 1.5 m 넘으면 없음)
+      // 캐노피 폭(표지판,게양대 사이 l − 12.8 이하)과 무리 반폭 sa: 게양대,표지판을 현관 가까이(캐노피 끝 + 9 m 안, 긴 정면에서 끝으로 멀어지지 않게)
+      //   게양대 간격 gap = 2.4 m, 짧은 정면에선 마지막 받침이 캐노피 끝 0.3 m 밖에 오게 좁힘(1.925 m까지), 캐노피 없는 짧은 정면은 1.8 m(깃발 폭 = min(1.85, gap − 0.25), 다음 기둥 0.2 m 앞까지)
+      const CW0 = Mmin(k.office ? 10 : 14, fr.l - 12.8), sa = Mmin(fr.l / 2, Mmax(CW0, 4) / 2 + 9), gap = CW0 >= 4 ? Mmin(2.4, (sa - 2.55 - CW0 / 2) / 2) : 1.8, fw = Mmin(1.85, gap - 0.25);
+      site.sa = sa; site.gap = gap;
+      // 게양대,표지판 앞뒤 자리: 포장이 있으면 포장 앞쪽 끝(거리에서 보이게), 없으면 벽 앞 3.5 / 4 m
+      const pd = pave ? Mmax(Mmin(3.5, F - 1), pave.dp - 1.5) : Mmin(3.5, F - 1), sd = pave ? Mmax(Mmin(4, F - 1), pave.dp - 1.2) : Mmin(4, F - 1);
+      // 현관 캐노피: 정면 변 가운데, 폭 = min(관공서 10 / 병원 14, l − 12.8)(표지판,게양대 무리 사이) ≥ 4 m. 밑면 관공서 3.8 m / 병원 4.4 m(건물 높이 − 1.5 m 넘으면 없음)
       //   깊이 = min(관공서 3.2 / 병원 7, 앞 주차장 앞 0.6 m 또는 F − 1.2); 2.5 m 이상이면 바깥 모서리 기둥 2(0.4 m, 건물,차도 밖), 아니면 기둥 없는 1.8 m 차양
-      //   유리 문 판(폭 min(4.8, 캐노피 − 2), 높이 2.6) 벽에 붙임
+      //   유리 문 판(폭 min(4.8, 캐노피 − 2), 높이 2.5, 밝은 청회색) + 짙은 틀,가운데 문살,가로 살, 벽에 붙임
       {
-        const cw = Mmin(k.office ? 10 : 14, fr.l - 12.8), cb = k.office ? 3.8 : 4.4, [wx, wz] = at(fr, 0, 0.3), g0 = gy(wx, wz, 0.3);
+        const cw = CW0, cb = k.office ? 3.8 : 4.4, [wx, wz] = at(fr, 0, 0.3), g0 = gy(wx, wz, 0.3);
         if (cw >= 4 && h - (g0 - g) >= cb + 1.5) {
           let D = Mmin(k.office ? 3.2 : 7, frontPark ? frontPark.d0 - 0.6 : F - 1.2), cols = D >= 2.5;
           const cp = cols ? [-1, 1].map(e => at(fr, e * (cw / 2 - 0.4), D - 0.35)) : [];
@@ -134,32 +144,38 @@ export function make(L) {
             box(fr, 0, D / 2, g0 + cb + 0.175, [cw, 0.35, D], CANOPY);
             if (cols) for (const [e, [x, z]] of [-1, 1].map((e, i) => [e, cp[i]])) { const y0 = gy(x, z, D - 0.35); box(fr, e * (cw / 2 - 0.4), D - 0.35, (y0 + g0 + cb) / 2, [0.4, g0 + cb - y0, 0.4], CANOPY); }
             const dw = Mmin(4.8, cw - 2);
-            box(fr, 0, 0.06, g0 + 1.3, [dw, 2.6, 0.12], GLASS);
+            // 틀(벽에 붙임) 위에 유리 판, 가운데 문살,가로 살(2.2 m)
+            box(fr, 0, 0.05, g0 + 1.4, [dw + 0.24, 2.8, 0.1], FRAME);
+            box(fr, 0, 0.08, g0 + 1.3, [dw, 2.5, 0.1], GLASS);
+            box(fr, 0, 0.1, g0 + 1.3, [0.08, 2.5, 0.1], FRAME);
+            box(fr, 0, 0.1, g0 + 2.2, [dw, 0.07, 0.1], FRAME);
             site.canopy = { cw, D, cols, cb }; site.parts.push('canopy');
           }
         }
       }
       // 게양대
-      const pd = Mmin(3.5, F - 1), ph = k.office ? 10 : 8;
+      // 게양대 3(gap 간격), 깃발 fw × (2/3)fw(1.55 ~ 1.85 m 폭, 진한 무늬 없는 색: 흰, 파랑, 초록), 기둥 끝 아래
+      const ph = k.office ? 10 : 8;
       for (let i = 0; i < 3; i++) {
-        const a = fr.l / 2 - 2 - 1.8 * i, [x, z] = at(fr, a, pd);
+        const a = sa - 2 - gap * i, [x, z] = at(fr, a, pd);
         if (!free(x, z, 9, 0.5)) continue;
         const y = gy(x, z, pd);
         box(fr, a, pd, y + 0.15, [0.5, 0.3, 0.5], CONC);
         box(fr, a, pd, y + 0.3 + ph / 2, [0.1, ph, 0.1], POLE);
-        box(fr, a + 0.8, pd, y + 0.3 + ph - 0.65, [1.5, 1, 0.02], FLAGS[i]);
-        site.parts.push('pole');
+        box(fr, a + 0.05 + fw / 2, pd, y + 0.3 + ph - 0.15 - fw / 3, [fw, fw * 2 / 3, 0.03], FLAGS[i]);
+        site.parts.push('pole'); (site.poles ||= []).push([a, pd]);
       }
       // 표지판
       {
-        const a = -fr.l / 2 + 3, d = Mmin(4, F - 1), [x, z] = at(fr, a, d);
+        // 짧은 정면(캐노피 없음)에서 게양대 받침과 겹치면 바깥(−a)으로 밀어 받침 0.3 m 밖에 둠(건물,길이면 생략)
+        const pmin = Mmin(Infinity, ...(site.poles || []).map(p => p[0])), a = Mmin(-sa + 3, pmin - 0.25 - 0.3 - 1.8), d = sd, [x, z] = at(fr, a, d);
         if (free(x, z, 9, 0.5) && free(...at(fr, a - 1.8, d), 9, 0.3) && free(...at(fr, a + 1.8, d), 9, 0.3)) {
           const y = gy(x, z, d);
           box(fr, a, d, y + 0.2, [3.6, 0.4, 0.7], STONE);
           box(fr, a, d, y + 0.4 + 0.55, [3.4, 1.1, 0.25], k.office ? DARK : WHITE);
           const [tx, tz] = at(fr, a, d + 0.13);
           out.push({ t: 1, x: tx, y: y + 0.95, z: tz, yaw: yawOf(fr), s: [3.1, 0.8, 1], col: k.office ? WHITE : GREEN, g: k.w });
-          site.parts.push('sign');
+          site.parts.push('sign'); site.sign = [a, d];
         }
       }
     }
