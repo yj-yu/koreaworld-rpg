@@ -50,7 +50,7 @@ npm run dev            # http://localhost:5199
 
 ## How to contribute
 
-Press the `Contribute (O)` button at the top of the game screen to report something right where you are standing. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [nationwide roadmap](docs/OPEN-SOURCE-ROADMAP.md) for details.
+Press the `Contribute (O)` button at the top of the game screen to report something right where you are standing. See [CONTRIBUTING.md](CONTRIBUTING.md) and the [nationwide roadmap](docs/OPEN-SOURCE-ROADMAP.md) for details. Everyone's share of the work and our thanks are in [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 | Way | Good for | What you do |
 |---|---|---|
@@ -154,7 +154,7 @@ npm run dev            # http://localhost:5199
 
 ## 참여하는 방법
 
-게임 화면 위쪽의 `오픈소스 (O)` 버튼을 누르면 지금 서 있는 자리에서 바로 제보할 수 있습니다. 자세한 안내는 [CONTRIBUTING.md](CONTRIBUTING.md)와 [전국 확장 로드맵](docs/OPEN-SOURCE-ROADMAP.md)에 있습니다.
+게임 화면 위쪽의 `오픈소스 (O)` 버튼을 누르면 지금 서 있는 자리에서 바로 제보할 수 있습니다. 자세한 안내는 [CONTRIBUTING.md](CONTRIBUTING.md)와 [전국 확장 로드맵](docs/OPEN-SOURCE-ROADMAP.md)에 있습니다. 모두의 기여 비율과 감사 인사는 [CONTRIBUTORS.md](CONTRIBUTORS.md)에 있습니다.
 
 | 방법 | 이런 분께 | 하는 일 |
 |---|---|---|

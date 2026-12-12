@@ -115,6 +115,8 @@ export function createAutopilot(X) {
   // 간선 i(i > k)에 들어설 때의 차로: 돈 쪽 가장자리, 직진은 이어 받는다.
   function entryLane(i) {
     const n = X.laneCount(E(i)), t = turnAt(i - 1);
+    // 교차로 안 짧은 간선을 끼고 두 번 좌회전(유턴)하면 바깥 차로로 크게 돈다(안쪽 차로끼리는 최소 회전 반경보다 좁다).
+    if (t === 1 && i > 1 && turnAt(i - 2) === 1 && E(i - 1).L - OFF(i - 1) < 30) return fitLane(E(i), n - 1);
     return fitLane(E(i), t === 1 ? 0 : t === 2 ? n - 1 : min(n - 1, i - 1 === AP.k ? AP.lane : wantLane(i)));
   }
   const laneAt = i => (i === AP.k ? AP.lane : i === AP.k - 1 ? AP.pl : entryLane(i));
@@ -213,7 +215,9 @@ export function createAutopilot(X) {
         if (c.dead || banned(c) || tb?.has(e.id * 1048576 + c.id)) continue;
         const d = dirAt(c, s), t = turnK(e, d[0], d[1]), dot = e.dx1 * d[0] + e.dz1 * d[1];
         // 도로 등급(큰길 선호), 교차로마다 6(신호 대기 몫), 회전 각도, 좌회전은 더(신호가 길다), 유턴 크게
-        const nc = cost[id] + (c.L - s) * (c.c <= 1 ? 0.75 : c.c === 2 ? 0.88 : 1) + 6 + (1 - dot) * 14 + (t === 1 ? 18 : 0) + (dot < -0.5 ? 120 : 0);
+        // 짧은 간선(교차로 안 연결)을 끼고 두 번 꺾어 되돌아가는 것도 유턴으로 본다(반대 차로로 들어가 마주 오는 차와 맞선다).
+        const pv = via[id] >= 0 && e.L < 30 ? edges[via[id]] : null, uu = dot < -0.5 || pv && pv.dx1 * d[0] + pv.dz1 * d[1] < -0.5;
+        const nc = cost[id] + (c.L - s) * (c.c <= 1 ? 0.75 : c.c === 2 ? 0.88 : 1) + 6 + (1 - dot) * 14 + (t === 1 ? 18 : 0) + (uu ? 120 : 0);
         if (nc < cost[c.id]) { cost[c.id] = nc; via[c.id] = id; offA[c.id] = s; hp(nc + hd(c.id) * 0.75, c.id); }
       }
     }
@@ -273,6 +277,40 @@ export function createAutopilot(X) {
     const aNew = idm(v, f ? f[1] : v0, f ? f[0] : 1e9, v0), aOld = idm(v, cur ? cur[1] : v0, cur ? cur[0] : 1e9, v0);
     const bOld = b ? idm(b[1], f ? f[1] : b[1], b[0] + (f ? f[0] + sp.length : 1e9), b[2].maxSpeed || v0) : 0;
     return aNew - aOld + POLITE * (bNew - bOld) > A_TH;
+  }
+  // 방향지시등: 내 차 모형 네 귀퉁이에 호박색 등(차 모형에는 등 부품이 없다). 모형 뼈대(fleet root) 자식 순서는 건드리지 않게 장면에 따로 두고 행렬만 따라간다.
+  let LB = null;
+  function lamps(sig, t) {
+    const R = X.fleetRoot?.(), T = X.THREE;
+    if (!R || !R.parent || !T) return;
+    const m = R.children[R.children.length - 1];
+    if (!LB || LB.m !== m) {
+      if (LB) LB.g.removeFromParent();
+      R.updateMatrixWorld(true);
+      const inv = new T.Matrix4().copy(R.matrixWorld).invert(), bb = new T.Box3(), tb = new T.Box3(), mm = new T.Matrix4();
+      m?.traverse(o => { if (!o.isMesh || !o.visible || !o.geometry || /door|mirror|wheel/i.test(o.name)) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); tb.copy(o.geometry.boundingBox).applyMatrix4(mm.multiplyMatrices(inv, o.matrixWorld)); bb.union(tb); });
+      if (bb.isEmpty()) return;
+      const g = new T.Group(), geo = new T.BoxGeometry(0.22, 0.12, 0.08), mat = new T.MeshBasicMaterial({ color: 0xffa31a }), y = bb.min.y + (bb.max.y - bb.min.y) * 0.5, cx = (bb.min.x + bb.max.x) / 2, hx = (bb.max.x - bb.min.x) * 0.36, L = [], Rr = [];
+      // 차체 귀퉁이는 둥글어 상자 끝에 두면 차 밖에 뜬다: 폭의 72%, 높이 절반, 앞뒤 끝
+      for (const [x, z, a] of [[cx - hx, bb.min.z + 0.02, L], [cx - hx, bb.max.z - 0.02, L], [cx + hx, bb.min.z + 0.02, Rr], [cx + hx, bb.max.z - 0.02, Rr]]) { const k = new T.Mesh(geo, mat); k.position.set(x, y, z); g.add(k); a.push(k); }
+      g.matrixAutoUpdate = false; R.parent.add(g); LB = { g, m, L, R: Rr };
+    }
+    const on = sig && (t * 3) % 2 < 1.2;
+    LB.g.visible = !!(R.visible && on);
+    if (LB.g.visible) { LB.g.matrix.copy(R.matrixWorld); for (const k of LB.L) k.visible = sig !== 2; for (const k of LB.R) k.visible = sig !== 1; }
+  }
+  // 지금 켤 등: 후진은 비상등(3), 40 m 안(빠르면 더 앞) 회전이나 회전 중은 그쪽, 차로를 옮기는 중(목표까지 0.5 m 넘게 남음)이면 그쪽. 원인이 끝나도 1초 더 켠다.
+  function signal(e, rem, spd, dt) {
+    let s = 0;
+    if (AP.rv) s = 3;
+    else {
+      const t0 = turnAt(AP.k), tp = AP.k > 0 && AP.s < OFF(AP.k) + cornerR(AP.k - 1) + 3 ? turnAt(AP.k - 1) : 0;
+      if (tp) s = tp; else if (t0 && rem < 40 + spd * 2) s = t0;
+      else { const d = X.laneOff(e, AP.lane, wid(), AP.s) + (AP.nud && AP.s < AP.nud[1] ? AP.nud[0] : 0) - AP.lat; if (abs(d) > 0.5) s = d > 0 ? 2 : 1; }
+    }
+    if (s) { AP.sig = s; AP.sigT = 1; } else if ((AP.sigT -= dt) <= 0) AP.sig = 0;
+    AP.blk = (AP.blk || 0) + dt;
+    lamps(AP.sig, AP.blk);
   }
   const rx = new Float64Array(80), rz = new Float64Array(80), rtx = new Float64Array(80), rtz = new Float64Array(80);
   function update(dt) {
@@ -419,6 +457,8 @@ export function createAutopilot(X) {
       if (AP.lvT > 4 && !AP.ov && nL > 1) {
         for (const l of [AP.lane - 1, AP.lane + 1]) if (l >= 0 && l < nL && mobil(X.laneOff(e, l, wid(), AP.s) - AP.lat, c.pos.x, c.pos.z, fx, fz, spd, sp, lim(e), true)) { AP.ov = { l, s: AP.s }; AP.lane = l; break; }
       }
+      // 서로 기다림: 앞차가 나 때문에(내 차를 보고) 서 있고 나도 그 차 때문에 4초 넘게 서 있으면 내가 뒤로 조금 물러나 길을 내준다.
+      if (o.kind === 0 && o.ref._who === 3 && om[1] < 0.3 && spd < 0.3 && !AP.rv) { if ((AP.mwT = (AP.mwT || 0) + dt) > 4) { AP.mwT = 0; AP.rv = { x: c.pos.x, z: c.pos.z, t: 0 }; } } else AP.mwT = 0;
     } else AP.lvT = 0;
     // --- 고정 장애물(고가 기둥, 길 위 구조물, 방호벽): 게임 충돌 원(차 폭 x 0.88)으로 기준 경로를 0.2초마다 훑는다.
     // 막혔으면 1) 그 자리가 비는 옆 차로로(MOBIL 필수 변경, 뒤차 안전 확인) 2) 차도 위에서 비켜 지날 횡 오프셋 3) 그래도 없으면 앞에 선다.
@@ -474,12 +514,13 @@ export function createAutopilot(X) {
     let a = A_MAX * (1 - fr);
     AP.why = v0 < 1 ? 'v0' : '';
     for (const q of stops) {
-      const g = max(0.05, q[0]), ss = q[2] + max(0, vv * (q[2] === S0 ? T_GAP : 0.2) + vv * (vv - q[1]) / ab2), aq = A_MAX * (1 - fr - (ss / g) ** 2);
+      // 예측 위치(1,2초 뒤)로 잡은 대상은 불확실하므로 3.5 m/s² 넘게 세우지 않는다(그 사이 지금 위치로 다시 잡히면 그때 제대로 선다).
+      const g = max(0.05, q[0]), ss = q[2] + max(0, vv * (q[2] === S0 ? T_GAP : 0.2) + vv * (vv - q[1]) / ab2), aq = max(q[4] ? -3.5 : -1e9, A_MAX * (1 - fr - (ss / g) ** 2));
       if (aq < a) { a = aq; AP.why = q; }
     }
     a = max(-8, min(A_MAX, a));
-    // 저크 제한(편안함): 가속은 초당 2.5, 감속은 4 m/s³까지. 급한 상황(요구 감속 3.5 넘음)은 바로.
-    AP.aD = a < -3.5 && a < AP.aD ? a : AP.aD + max(-4 * dt, min(2.5 * dt, a - AP.aD));
+    // 저크 제한(편안함): 가속은 초당 2.5, 감속은 4 m/s³까지. 급한 상황(요구 감속 3.5 넘음)은 바로, 세게 밟은 브레이크는 빨리(12 m/s³) 뗀다.
+    AP.aD = a < -3.5 && a < AP.aD ? a : AP.aD + max(-4 * dt, min((AP.aD < -1.5 ? 12 : 2.5) * dt, a - AP.aD));
     const aD = AP.aD;
     // --- 페달: 이 게임 차량 모델(가속 accel x (1 - .55 (v/vmax)²), 발 떼면 v x 0.25 + 0.35 감속, 제동 brake x 1.4)에 맞춰 바꾼다.
     const drag = vv > 0.3 ? 0.248 * vv + 0.35 : 0, f = (sp.accel || 10) * (1 - 0.55 * min(1, vv / (sp.maxSpeed || 34)) ** 2);
@@ -496,7 +537,7 @@ export function createAutopilot(X) {
       const bx = c.pos.x - fx * (hl + 2.5), bz = c.pos.z - fz * (hl + 2.5);
       let clr = true; X.obs(bx, bz, 4, o => { if (o.kind <= 1 && hypot(o.x - bx, o.z - bz) < 3.5) clr = false; });
       if (hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z) > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2)) AP.rv = null;
-      else { c.ai.st = v < 0 ? steer : -steer; c.ai.a = v < -1.5 ? 0 : -0.2; c.ai.b = 0; return; }
+      else { signal(e, rem, spd, dt); c.ai.st = v < 0 ? steer : -steer; c.ai.a = v < -1.5 ? 0 : -0.2; c.ai.b = 0; return; }
     }
     // 몸으로 막힘: 가속을 내는데 2초 넘게 못 나가면(옆에 선 차 범퍼나 기둥 모서리에 걸림) 걸린 차 반대쪽으로 비켜 가고, 그래도 안 되면 조금 후진한다.
     if (acc > 0.03 && vv < 0.3 && !AP.rv) AP.jT = (AP.jT || 0) + dt; else AP.jT = 0;
@@ -508,7 +549,8 @@ export function createAutopilot(X) {
       else AP.rv = { x: c.pos.x, z: c.pos.z, t: 0 };
     }
     if (AP.sb < 7.5 && vv < 0.3 && (AP.nud || AP.ov?.st)) { if ((AP.sbT = (AP.sbT || 0) + dt) > 1.5) { AP.sbT = 0; AP.rv = { x: c.pos.x, z: c.pos.z, t: 0 }; } } else AP.sbT = 0;
+    signal(e, rem, spd, dt);
     c.ai.st = steer; c.ai.a = min(1, acc); c.ai.b = brk;
   }
-  return { set, update, nbrs, X, laneRange, get on() { return AP.on; }, AP };
+  return { set, update, nbrs, X, laneRange, idle() { if (LB?.g.visible) LB.g.visible = false; AP.sig = 0; }, get on() { return AP.on; }, AP };
 }

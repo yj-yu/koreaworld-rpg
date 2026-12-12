@@ -62,7 +62,15 @@ assert.ok(walletOf({ uuid: 'z', age: 22, occupation: '대학생' }) <= 260000);
 { const { monthOf, hhSpend } = await import('../public/god/body.js');
   assert.ok(Math.abs(hhSpend(1) / 1e4 - 168) < 3, '1인 가구 소비지출 (2023 163만원을 2024로)');
   const one = monthOf({ age: 41, occupation: '사무원', family_type: '혼자 거주' }), fam = monthOf({ age: 41, occupation: '사무원', family_type: '배우자,자녀와 거주' });
-  assert.ok(one.C < fam.C && one.save > fam.save, '혼자 사는 사람이 가장보다 덜 쓰고 더 모은다'); }
+  assert.ok(one.C <= fam.C, '혼자 사는 사람이 가족 가구보다 더 쓰지 않는다');
+  /* 맞벌이: 확률은 연령대 비율, 맞벌이면 배우자와 나눠서 외벌이보다 덜 낸다, 벌지 않는 쪽은 용돈만큼 */
+  let dual = 0, dC = 0, sC = 0, nd = 0, ns = 0;
+  for (let i = 0; i < 2000; i++) { const m = monthOf({ uuid: 'u' + i, age: 41, occupation: '사무원', family_type: '배우자,자녀와 거주' }); if (m.sp.work) { dual++; dC += m.C; nd++; } else { sC += m.C; ns++; } }
+  assert.ok(Math.abs(dual / 2000 - 0.592) < 0.04, '40대 맞벌이 비율 ' + dual / 2000);
+  assert.ok(dC / nd < sC / ns, '맞벌이 가구의 한 사람은 외벌이 가장보다 생활비를 덜 낸다');
+  const hm = monthOf({ uuid: 'h', age: 41, occupation: '주부', family_type: '배우자,자녀와 거주' });
+  assert.ok(hm.sp.work && hm.C < 6e5, '벌지 않는 배우자 몸은 가구 생활비를 다 내지 않는다');
+  assert.equal(one.sp, null); }
 assert.deepEqual(Object.keys(skillsOf({ age: 40, occupation: '사무 보조원' })), []);
 console.log('god-body: ok');
 

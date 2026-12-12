@@ -1,0 +1,4 @@
+# Contribution scoring and ledger: changes need the maintainer.
+/credits/ @yj-yu
+/scripts/credits.mjs @yj-yu
+/.github/workflows/credits.yml @yj-yu
