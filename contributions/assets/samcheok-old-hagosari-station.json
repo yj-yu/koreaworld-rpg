@@ -1,0 +1,13 @@
+{
+  "id": "samcheok-old-hagosari-station",
+  "kind": "landmark",
+  "name": "Old Hagosari Station House, Samcheok (삼척 구 하고사리역사)",
+  "files": ["models/heroes/samcheok-old-hagosari-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.062631265965, 37.2797352418474],
+  "notes": "Original Blender exterior of registered heritage No. 336 at 12-52 Sodal-gil, Dogye-eup. Korea Heritage Service lists one story, 36 m² of building area and the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413203360000; https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413203360000&ctptUid=13898859682611301439). The 8 x 4 m main walls and 2.5 x 1.6 m side projection give a 36 m² modeling footprint. Those spans, the 6.79 x 4.23 x 9.15 m GLB envelope, roof pitch, siding and openings are estimates informed by the 2015 photograph and 2023 KHS archive (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13921921849344500012&ctptNo=4413203360000&ctptUid=13898859682611301439). Reimported Blender checks cover the grounded silhouette, single ridge, lower eave over the offset bay, and the two end-door canopy brackets. Meters, Y-up, centered on the plinth bounds at Y=0, end door faces local +Z. Unplaced pending survey confirmation of plinth center, grade and true bearing. Interior and setting are omitted. See audit/regional-landmarks/samcheok-old-hagosari-station.md."
+}

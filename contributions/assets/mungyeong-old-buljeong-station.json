@@ -1,0 +1,13 @@
+{
+  "id": "mungyeong-old-buljeong-station",
+  "kind": "landmark",
+  "name": "Old Buljeong Station House, Mungyeong (문경 구 불정역사)",
+  "files": ["models/heroes/mungyeong-old-buljeong-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.141048053675, 36.6553384764208],
+  "notes": "Original Blender exterior of registered heritage No. 326 at 187 Buljeonggangbyeon-gil. Korea Heritage Service reports a 1955 one-story building, 74.04 m² of building area, and the provisional WGS84 locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413703260000). The digital record identifies the projecting station office and granite under rounded river stone (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413703260000&ctptUid=13898859682495301429). The estimated 9.8 x 7.0 m main block and 3.4 x 1.6 m office projection total the published area. Overall envelope of 10.91 x 5.25 x 9.00 m, roof slopes, masonry relief, window sizes and rear openings are estimates. Blender reimport checks the tall gable, lower roofs, two-post canopy, and the granite and cobble relief. Dated platform and oblique references (https://www.imaeil.com/page/view/2018072617534838341 and https://www.welfarehello.com/community/hometownNews/8e927dfe-f1b3-4c23-b12f-4d94c3048402) show the visible forms. Meters, Y-up, centered at the base with the platform face toward local +Z. The model remains unplaced pending independent validation of the base-center coordinate, contact grade and true bearing. The adjoining theater and site fixtures are omitted. See audit/regional-landmarks/mungyeong-old-buljeong-station.md."
+}
