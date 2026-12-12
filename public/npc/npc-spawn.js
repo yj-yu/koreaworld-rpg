@@ -23,6 +23,9 @@ body.mb-touch #koop-me{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 16
 export async function run(G, bs, toast) {
   const npc = await G.ensureNpc();
   await npc.readyPromise;
+  // 시작 화면에서 다른 시민을 고르면(public/npc/who-pick.js) 부팅 때 받아 둔 자리와 다르므로 그 사람의 역 출구 앞으로 옮긴다
+  { const O = G.manifest.origin, y = bs.hd * Math.PI / 180, x = (bs.lon - O.lon) * O.kx - Math.sin(y) * 3.2, z = (O.lat - bs.lat) * O.kz - Math.cos(y) * 3.2;
+    if (Math.hypot(x - G.st.pos.x, z - G.st.pos.z) > 60) await G.teleport?.(x, z); }
   let n = npc.who(bs.u);
   if (!n?.plan) n = npc.citizens.find(c => c.plan && c.age >= 20);
   if (!n) return;
