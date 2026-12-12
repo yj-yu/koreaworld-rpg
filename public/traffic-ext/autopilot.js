@@ -376,6 +376,14 @@ export function createAutopilot(X) {
     const ae = X.mkEdge(3, 5, fillet(ap));
     return ae ? (ae.vl = 6.9, ae.al = 1, [ae, best]) : null;
   }
+  // 막힌 간선을 빼고 다시 짠다. 새 출발 간선이 차가 선 차도가 아니면(분리대 건너 반대 차도 등) 되돌리고 그대로 기다린다.
+  function reroute(e) {
+    const c = X.st.car, keep = { ...AP, path: AP.path.slice(), off: AP.off.slice(), ix: AP.ix.slice(), iz: AP.iz.slice() }, D = AP.dest;
+    BAN.set(e.id, performance.now()); set(true, ...D);
+    if (!AP.reach) { BAN.delete(e.id); set(true, ...D); }
+    const n = AP.path[0], p = n && proj(n, c.pos.x, c.pos.z);
+    if (!AP.on || !p || sqrt(p[2]) > n.w * 0.5 + 4) { BAN.delete(e.id); Object.assign(AP, keep); c.ai = c.ai || { st: 0, a: 0, b: 0 }; }
+  }
   function set(on = !AP.on, gx, gz) {
     const c = X.st?.car;
     if (!on || !c || X.st.mode !== 'drive') { if (AP.on) X.toast(on ? 'apNo' : 'apOff'); AP.on = false; if (c) c.ai = null; return false; }
@@ -530,19 +538,21 @@ export function createAutopilot(X) {
     const yt = atan2(c.pos.x - tx, c.pos.z - tz) - c.yaw, al = atan2(sin(yt), cos(yt));
     const wb = max(3, len * 0.85), ms = sp.steer || 0.52;
     // 목표가 옆,뒤(90도 넘게)면 pure pursuit 식은 거의 안 꺾으므로(바로 뒤면 0) 그쪽으로 끝까지 꺾는다.
-    const steer = v >= 0 && abs(al) > 1.57 ? (al < 0 ? -ms : ms) : max(-ms, min(ms, 2 * sin(al) / Ld * wb * (1 + spd / 30) * (v < 0 ? -1 : 1)));
+    const steer = v >= 0 && spd < 4 && abs(al) > 1.57 ? (al < 0 ? -ms : ms) : max(-ms, min(ms, 2 * sin(al) / Ld * wb * (1 + spd / 30) * (v < 0 ? -1 : 1)));
     // 골목 출발인데 길이 뒤쪽이면(좁아서 한 번에 못 돈다) 앞뒤로 끝까지 꺾으며 몇 번 나눠 돈다(3점 회전). 앞,뒤 범퍼 1.2 m 밖이 길이 아니거나 막히면 방향을 바꾼다.
     // (막혀서 경로를 다시 짠 뒤 첫 길이 반대 방향일 때도 같다.)
     if (AP.kt || AP.k === 0 && abs(al) > 2 && spd < 2 && !AP.ktN && AP.t0 < 4) {
       const kt = AP.kt ||= { ph: 0, x: c.pos.x, z: c.pos.z, n: 0, sg: al < 0 ? -1 : 1 };
-      const ok = abs(al) < 0.7 || kt.n > 7;
+      const ok = abs(al) < 0.35 || kt.n > 9;
       if (ok && abs(v) < 0.3) { AP.kt = null; AP.ktN = 1; }
       // (이 차 모델은 후진 중 브레이크가 안 들으므로 후진을 멈출 때는 앞으로 살짝 밟는다)
       else if (ok) { c.ai.st = 0; c.ai.a = v < -0.3 ? 0.4 : 0; c.ai.b = v > 0.3 ? 1 : 0; return; }
       else {
         const fw = !kt.ph, k = fw ? hl + 0.8 : -(hl + 0.8), nx = c.pos.x + fx * k, nz = c.pos.z + fz * k;
         const sw = wid() * 0.5, end = hypot(c.pos.x - kt.x, c.pos.z - kt.z) > (fw ? 4 : 3.5) || [0, sw, -sw].some(o => !X.road(nx - fz * o, nz + fx * o) || X.hit(nx - fz * o, nz + fx * o, c.pos.y + 0.6, 0.9));
-        if (end && abs(v) < 0.3) { kt.ph ^= 1; kt.n++; kt.x = c.pos.x; kt.z = c.pos.z; }
+        kt.t = (kt.t || 0) + dt;
+        // 3초 넘게 한쪽으로 못 움직이면(뒤가 막힘 등) 방향을 바꾼다
+        if (end && abs(v) < 0.3 || kt.t > 4 && abs(v) < 0.3) { kt.ph ^= 1; kt.n++; kt.x = c.pos.x; kt.z = c.pos.z; kt.t = 0; }
         signal(e, rem, spd, dt);
         c.ai.st = fw ? kt.sg * ms : -kt.sg * ms; c.ai.a = end ? (v < -0.3 ? 0.4 : 0) : fw ? 0.12 : -0.12; c.ai.b = end && v > 0.3 ? 1 : 0;
         return;
@@ -553,7 +563,11 @@ export function createAutopilot(X) {
     const cap = (d, vc) => { v0 = min(v0, sqrt(vc * vc + 2 * B_COMF * max(0, d))); };
     if (abs(al) > 1.3 || far) v0 = min(v0, far ? 5 : 3);
     const H = min(150, max(45, spd * spd / (2 * B_COMF) + 30));
-    { let d = rem; for (let i = AP.k + 1, ed = E(i); ed && d < H; ed = E(++i)) { cap(d, lim(ed)); d += ed.L - OFF(i); } }
+    // 골목으로 꺾어 들거나 골목에서 큰길로 나가는 곳은 15 km/h(좁은 입구, 보도 턱)
+    { let d = rem; for (let i = AP.k + 1, ed = E(i); ed && d < H; ed = E(++i)) {
+      // 간선이 꺾이는 각도로도 거른다(짧은 교차로 안 간선을 끼고 연달아 꺾는 곳은 기준 경로 곡률만으로 놓쳤다): 90도면 약 20 km/h
+      const pe = E(i - 1), th = acos(max(-1, min(1, pe.dx1 * ed.dx0 + pe.dz1 * ed.dz0)));
+      cap(d, min(!ed.al !== !pe.al ? 4 : lim(ed), th > 0.5 ? max(4, sqrt(A_LAT * (8 + 10 * (1 - th / Math.PI)))) : 1e9)); d += ed.L - OFF(i); } }
     // 기준 경로 점(STEP 간격): 곡률과 앞차 찾기에 같이 쓴다.
     let ns = 0, endAt = Infinity;
     for (let k = 0; k <= H / STEP && k < 80; k++) {
@@ -630,7 +644,11 @@ export function createAutopilot(X) {
       // 비켜 가기: 앞에서 멈춘 차(비상등 정차, 고장)가 5초 넘게 서 있고 신호 대기 줄이 아니면 옆 차로로
       const o = lead[3];
       const om = o.kind === 0 ? o.ref.motion : null, onc = om && om[7] * fx + om[8] * fz < -0.3;
-      if (om && om[1] < 0.3 && lead[0] < 25 && !(firstStop < lead[0] + 40) && (onc || o.pk || o.ref.sig === 3 || om[2] > 0 || o.ref.blockT > 5)) AP.lvT += dt; else AP.lvT = 0;
+      // 까닭 없이(신호,앞차 없이) 15초 넘게 서 있는 차(손님 기다리는 택시, 막다른 끝에서 멈춘 차)도 비켜 간다.
+      if (om && om[1] < 0.3 && o.ref === AP.lsR) AP.lsT += dt; else { AP.lsR = om && om[1] < 0.3 ? o.ref : null; AP.lsT = 0; }
+      if (om && om[1] < 0.3 && lead[0] < 25 && !(firstStop < lead[0] + 40) && (onc || o.pk || o.ref.sig === 3 || om[2] > 0 || o.ref.blockT > 5 || AP.lsT > 15 && o.ref._who < 0)) AP.lvT += dt; else AP.lvT = 0;
+      // 그래도 못 비켜 40초 넘게 서 있으면 그 간선을 빼고 경로를 다시 짠다(돌아서 나간다).
+      if (AP.lsT > 40 && spd < 0.3 && o.ref._who < 0 && !(firstStop < lead[0] + 40) && AP.dest && !AP.rv && !AP.kt) { AP.lsT = 0; AP.lsR = null; reroute(e); return; }
       // 마주 선 차(중앙선 넘어 비켜 오다 멈춘 차)나 한 차로 길의 정차 차: 내 차로 안에서 오른쪽으로 붙어 지나갈 틈이 있으면 비켜 간다.
       if (AP.lvT > 3 && !AP.nud && (onc || nL < 2)) {
         const dx = o.x - c.pos.x, dz = o.z - c.pos.z, lo = dx * -fz + dz * fx, need = lo + wid() * 0.5 + o.ref.wid * 0.5 + 0.35;
@@ -674,7 +692,7 @@ export function createAutopilot(X) {
     if (AP.sb < Infinity) {
       stops.push([max(min(AP.sb - STEP - hl, 1), AP.sb - STEP - hl - 6), 0, 0.4]);
       if (spd < 0.3 && !AP.sp && !AP.nud && !(AP.ov && AP.ov.st) && AP.dest) {
-        if ((AP.bT = (AP.bT || 0) + dt) > 6) { AP.bT = 0; BAN.set(e.id, performance.now()); const D = AP.dest; set(true, ...D); if (!AP.reach) { BAN.delete(e.id); set(true, ...D); } return; }
+        if ((AP.bT = (AP.bT || 0) + dt) > 6) { AP.bT = 0; reroute(e); return; }
       } else AP.bT = 0;
     }
     else if (AP.sw < Infinity) cap(AP.sw - hl, 4);
@@ -712,6 +730,8 @@ export function createAutopilot(X) {
     else if (aD > -drag) { AP.pw += -aD / drag; if (AP.pw >= 1) AP.pw -= 1; else acc = 1e-3; }
     else brk = min(1, (-aD - drag) / ((sp.brake || 16) * 1.4));
     if (vv < 0.3 && aD < 0) { acc = 0; brk = 1; }
+    // 뒤로 밀리는 중(후진을 끝낸 뒤 등)이면 이 차 모델은 브레이크로 안 서므로 앞으로 살짝 밟아 세운다.
+    if (v < -0.3) { acc = 0.4; brk = 0; }
     if (AP.dest && AP.goalD < 1.5 && vv < 0.3) { c.ai = null; AP.on = false; AP.done = 1; X.toast('apArr'); return; }
     // 고정 장애물 바로 앞에 서서 비켜 갈 길(옆 차로, 횡 오프셋)은 있는데 앞으로는 못 빠져나가면(차로를 바꾸다 기둥에 걸림)
     // 1.5초 뒤 뒤쪽이 비었는지 보고 최대 4 m 천천히 후진한다. 핸들은 반대로 꺾어 앞이 비켜 갈 쪽을 보게 한다.
@@ -719,7 +739,7 @@ export function createAutopilot(X) {
       AP.rv.t += dt;
       const bx = c.pos.x - fx * (hl + 2.5), bz = c.pos.z - fz * (hl + 2.5);
       let clr = true; X.obs(bx, bz, 4, o => { if (o.kind <= 1 && hypot(o.x - bx, o.z - bz) < 3.5) clr = false; });
-      if (hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z) > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2)) AP.rv = null;
+      if (hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z) > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2) || [1, -1].some(k => !X.road(c.pos.x - fx * (hl + 0.8) - fz * k * wid() * 0.5, c.pos.z - fz * (hl + 0.8) + fx * k * wid() * 0.5))) AP.rv = null;
       else { signal(e, rem, spd, dt); c.ai.st = v < 0 ? steer : -steer; c.ai.a = v < -1.5 ? 0 : -0.2; c.ai.b = 0; return; }
     }
     // 몸으로 막힘: 가속을 내는데 2초 넘게 못 나가면(옆에 선 차 범퍼나 기둥 모서리에 걸림) 걸린 차 반대쪽으로 비켜 가고, 그래도 안 되면 조금 후진한다.

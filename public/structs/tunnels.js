@@ -11,6 +11,26 @@ import { hypot } from '../lib/hyp.js';
 const { sin, cos, atan2, abs, min, max, floor } = Math;
 const CELL = 32, NH = 16;
 
+// 'RST2'(빌드가 dist에서 바꿈, scripts/pack-chunks-v2.mjs): 항목 머리 4바이트를 바이트 자리끼리, 점은 앞 점과의 차이(zigzag LEB128). 'RSTR' 배치로 되돌린다
+const rst1 = ab => {
+  const dv = new DataView(ab), s = new Uint8Array(ab);
+  if (ab.byteLength < 12 || dv.getUint32(0, true) !== 0x32545352) return ab;
+  const n = dv.getUint32(4, true), tl = dv.getUint32(8 + 4 * n, true); let np = 0;
+  for (let i = 0; i < n; i++) np += s[8 + 2 * n + i] | s[8 + 3 * n + i] << 8;
+  const out = new DataView(new ArrayBuffer(8 + 4 * n + 10 * np + tl)), u = new Uint8Array(out.buffer);
+  out.setUint32(0, 0x52545352, true); out.setUint32(4, n, true);
+  let o = 8, q = 12 + 4 * n + tl, px = 0, pz = 0, py = 0;
+  const rd = () => { let v = 0, m = 1, b; do { b = s[q++]; v += (b & 127) * m; m *= 128; } while (b & 128); return v % 2 ? -(v + 1) / 2 : v / 2; };
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < 4; k++) u[o + k] = s[8 + k * n + i];
+    const m = u[o + 2] | u[o + 3] << 8; o += 4;
+    let x = px, z = pz, y = py;
+    for (let k = 0; k < m; k++, o += 10) { x += rd(); z += rd(); y += rd(); out.setInt32(o, x, true); out.setInt32(o + 4, z, true); out.setInt16(o + 8, y, true); if (!k) { px = x; pz = z; py = y; } }
+  }
+  u.set(s.subarray(12 + 4 * n, 12 + 4 * n + tl), o);
+  return out.buffer;
+};
+
 export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, teleport, velVec, toast, THREE, scene }) {
   const L = [], ramps = [], tunnels = [], grid = new Map(), pieces = [];
   let inT = null, outN = 0; // 지금 안에 있는 터널 {P, Y, w, G(격자)}
@@ -47,6 +67,7 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
   fetch(assetUrl('data/junction-gantries.json')).then(r => r.ok ? r.json() : []).then(a => { GJ = a; }).catch(() => {});
   fetch(assetUrl('data/road-structures.bin')).then(r => r.ok ? r.arrayBuffer() : null).then(b => {
     if (!b) return;
+    b = rst1(b);
     const dv = new DataView(b), items = [];
     let o = 8;
     for (let k = 0, n = dv.getUint32(4, true); k < n; k++) {
