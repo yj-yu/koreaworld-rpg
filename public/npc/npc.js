@@ -364,6 +364,8 @@ export function createNpcManager(
     if (last && s % 3 === 0) return fmtTpl(pk(G.cb), [last.length > 16 ? last.slice(0, 15) + '...' : last]);
     // 저녁 회고 (Generative Agents의 반성 단계를 가볍게): 18~23시에는 아는 시민이 오늘 하루를 돌아보는 한마디를 한다. 기분과 스트레스 원인은 마음 모형(psyche.js)에서
     if (h >= 18 && h < 23 && s % 2 === 0 && a.md != null && G.rf) return pk(a.sr && G.rf[a.sr] || G.rf[a.md >= 2 ? 'g' : 'n']);
+    // 지방 도시(경상,전라,충청)의 어른은 두 번에 한 번 그 지방 말씨로 인사 (혼잣말 말풍선과 같은 줄)
+    if (curDia && !rain && !isKid(a.npc) && s % 2 === 0) return curDia.lines[(a.hs0 >>> 3) % curDia.lines.length][0];
     const tm = rain ? G.r : h >= 21 || h < 5 ? G.n : h < 10.5 ? G.m : h < 14 ? G.l : h >= 17 ? G.e : null;
     if (tm && s % 2) return pk(tm);
     return pk(isKid(a.npc) ? G.k : +a.npc.age >= 65 ? G.o : G.t[af > .7 ? 2 : af > .4 ? 1 : 0]);
@@ -710,7 +712,9 @@ export function createNpcManager(
       const b = a.grW; if (!b || a.grCd !== simT || a._gk === simT) continue; a._gk = b._gk = simT;
       const ph = ((a.hs0 ^ b.hs0) >>> 0) % 100, g1 = +a.npc?.age || 35, g2 = +b.npc?.age || 35, kn = a.npc?.rel?.some(r => r[0] === b.npc?.uuid) || b.npc?.rel?.some(r => r[0] === a.npc?.uuid);
       if (!(kn || ph < 8 || (g1 >= 55 && g2 >= 55 && ph < 35) || (g1 < 13 && g2 < 13 && ph < 40))) { a.grT = b.grT = 0; a.grW = b.grW = null; continue; }
-      const L = ui.rc?.[g1 < 13 && g2 < 13 ? 'pk' : 'p'], sp = a.hs0 & 1 ? a : b; if (L) { sp.gm = simT + 2.4; sp.gl = L[ph % L.length]; }
+      // 지방 도시의 어른끼리는 두 번에 한 번 그 지방 말씨로
+      const L = ui.rc?.[g1 < 13 && g2 < 13 ? 'pk' : 'p'], sp = a.hs0 & 1 ? a : b, dl = curDia && g1 >= 13 && g2 >= 13 && ph % 2 ? curDia.lines[ph % curDia.lines.length][0] : '';
+      if (L) { sp.gm = simT + 2.4; sp.gl = dl || L[ph % L.length]; }
     }
     carFrame(); hitCd -= dt;
     for (const s of slots.values()) { s.n = s.c.k = 0; s.b.center.set(px, py + 2, pz); }
@@ -831,8 +835,9 @@ export function createNpcManager(
       if (dp < bestD) { bestD = dp; bestA = a; }
       if (!cr || a.gm > simT) {
         if (!cr && (hl || nc) && dp < talkD) { talkD = dp; talkA = a; }
-        const amb = !cr && !quietMode && ((simT + (a.hs0 & 7)) % 9) < 3.6 ? (isR && dp < 11 ? RD.rainSay[a.hs0 & 1] : !isR && isKid(a.npc) && dp < 9 ? RD.kidSay[a.hs0 & 1] : curDia && !isR && dp < 8 ? curDia.lines[(a.hs0 >>> 3) % curDia.lines.length][0] : '') : '';
-        const bt = !open && camera && (hl && dp < 15 ? a.hs2 : a.gm > simT && dp < 12 ? a.gl : walking && (nc || spc) && (bubU === a.npc.uuid || bubCd <= 0) ? a.say : amb);
+        const amb = !quietMode && ((simT + (a.hs0 & 7)) % 9) < 3.6 ? (isR && dp < 11 ? RD.rainSay[a.hs0 & 1] : !isR && isKid(a.npc) && dp < 9 ? RD.kidSay[a.hs0 & 1] : curDia && !isR && dp < 8 ? curDia.lines[(a.hs0 >>> 3) % curDia.lines.length][0] : '') : '';
+        // 군중 시민은 인사할 때(a.gm)만 말풍선, 혼잣말(amb)은 없음
+        const bt = !open && camera && (hl && dp < 15 ? a.hs2 : a.gm > simT && dp < 12 ? a.gl : walking && (nc || spc) && (bubU === a.npc.uuid || bubCd <= 0) ? a.say : cr ? '' : amb);
         if (bt && dp < (hl ? 15 : bubD) && (tmpV.set(a.x, gy + a.hM + .32, a.z).project(camera), abs(tmpV.z) < 1 && abs(tmpV.x) < .92 && abs(tmpV.y) < .92)) {
           a._bt = bt; bubA = a; bubD = hl ? dp * .7 : dp; bx = (tmpV.x * .5 + .5) * innerWidth | 0; by = (-tmpV.y * .5 + .5) * innerHeight | 0;
         }
