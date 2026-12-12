@@ -63,7 +63,7 @@ export async function create(G) {
       const tb = (k, l) => `<button class="fd-t${tab === k ? ' on' : ''}" data-k=${A(() => { tab = k; ui.refresh(); })}>${esc(L(l))}</button>`;
       const hp = god().wd?.[day()] || 0;
       let h = `<div class=fd-tabs>${tb('all', J.ui.all)}${tb('need', J.ui.need)}${tb('mine', J.ui.mine)}</div>`
-        + (hp ? `<div class=fd-hp>🙏 ${esc(fill(J.ui.helped, { c: hp }))}</div>` : '');
+        + `<div class=fd-hp>🙏 ${esc(fill(J.ui.helped, { c: hp }))}${god().ws?.n && god().ws.d >= new Date(Date.now() + 9 * 36e5 - 864e5).toISOString().slice(0, 10) ? `<br>🔥 ${esc(fill(J.ui.streak, { s: god().ws.n }))}` : ''}${hp ? '' : `<br><small>${esc(L(J.ui.hint))}</small>`}</div>`;
       if (!list.length) return h + note(L(J.ui.empty));
       h += list.map(p => {
         const c = p.c, m = Math.round((Date.now() - p.at) / 6e4), lk = !!sv.l[p.id], cm = !!sv.c[p.id], need = NEED.has(p.sit);

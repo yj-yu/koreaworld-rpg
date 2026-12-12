@@ -182,3 +182,4 @@
 #ph .fd-a button[disabled] { opacity: .5; cursor: default; }
 #ph .fd-a .fd-p { background: rgba(124, 58, 237, .35); }
 #ph .fd-r { margin-top: 5px; color: #cbd5e1; font-size: 11.5px; }
+#ph .fd-hp small { color: #e2e8f0; font-weight: 500; }

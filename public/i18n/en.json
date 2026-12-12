@@ -7082,5 +7082,10 @@
 "진로 걱정": "Career worries",
 "출근 전 아이 등원, 퇴근 후 부모님 병원. 내 시간은 어디 갔을까.": "Kids to daycare before work, parents to the hospital after. Where did my time go?",
 "출근, 일, 퇴근, 잠. 오늘도 {l} 한 번 못 가 봤다.": "Commute, work, commute, sleep. Didn't make it to {l} again today.",
-"평소 같으면 안 했을 일을 했다. 그런데 하길 잘했다.": "Did something I normally wouldn't. Glad I did."
+"평소 같으면 안 했을 일을 했다. 그런데 하길 잘했다.": "Did something I normally wouldn't. Glad I did.",
+"연속 {s}일째 목표 달성": "Daily goal met {s} days in a row",
+"오늘 소원을 들어준 사람 {c}/3명": "Wishes granted today: {c}/3",
+"오늘 소원을 들어준 사람 {c}/{g}명": "Wishes granted today: {c}/{g}",
+"오늘의 목표 달성! 연속 {s}일째, 보너스 경험치 +{x}, {w}원": "Daily goal met! {s} days in a row, bonus XP +{x}, {w} won",
+"외로워 보이는 사람에게 깃들어 오늘의 소원을 들어주세요. 하루 세 명을 채우면 보너스.": "Possess someone who seems to be struggling and grant their wish. Help three people a day for a bonus."
 }
