@@ -10,7 +10,8 @@
 //   가로등: s = 17 + 35k, 땅 쪽 d = −(hw + 0.7), 기둥 0.12 × 4.2 m, 길 쪽 팔 0.8 m, 등 머리(밝은 색)
 //   운동 기구 마당: s = 350 + 700k, 땅 쪽 d = −(hw + 4.5)(가운데), 고무 바닥 8 × 5 m(지반 차 ≤ 0.6 m) + 철봉(기둥 2.3 m 둘 + 봉), 허리 돌리기(기둥 + 원판),
 //     등 펴기(기둥 2 + 가로봉 0.9 m), 앉아 밀기(틀 + 앉는 판), 색은 무늬 없는 노랑,파랑,초록
-//   생략: 부분 자리 중 하나라도 건물 안, 차도(등급 ≤ 5) 0.3 m 안, 다른 강변 길 바닥(반폭 + 0.3) 위, 둑 자전거길 3.5 m 안. 마당은 2 m 격자 모두
+//   생략: 부분 자리 중 하나라도 건물 안, 차도(등급 ≤ 5) 0.3 m 안, 다른 강변 길 바닥(반폭 + 0.3) 위, 둑 자전거길 3.5 m 안, 지형 물 칸(o.coverAt 3) 위. 마당은 2 m 격자 모두
+//     길 바닥 조각도 양끝,가운데가 물 칸이면 없음
 // 메시 1개(DC +1): 단위 상자(Lambert + instanceColor), 이름 river-parks. 충돌체 없음. 지방 청크(manifest에 없는 청크)만. 밤 빛은 아직 없음(등 머리는 밝은 색만)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o); 자료 둘은 이 모듈 URL 기준으로,
 //   플레이어가 처음 지방 청크에 들어설 때 받음(받기 전엔 빈 층, 서울에서는 받지 않음)
@@ -66,13 +67,15 @@ export function make(L) {
     return { get: key => chunk(key) || undefined };
   };
   // 반환 [{ x, y(가운데), z, yaw, s, col, p(앞뒤 기울기) }], 기록 placeSteps.last = { pieces, dashes, benches, lamps, fits, osm, lines }
-  function* placeSteps({ tx, tz, bAt, rd, H, samples, lines, onPath, onProm }) {
+  function* placeSteps({ tx, tz, bAt, rd, H, samples, lines, onPath, onProm, cover }) {
     const out = [], S = samples.get(tx + ',' + tz) || [], stat = { pieces: 0, dashes: 0, benches: 0, lamps: 0, fits: 0, osm: 0, lines: new Set() };
     const inB = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
-    const ok = (x, z, skip = -1, pad = 0.3) => !rd(x, z, 0.3, 5) && !inB(x, z) && !onPath(x, z, pad, skip) && !onProm(x, z);
+    // 지형 물 칸(cover 3) 위 아님(shots-1212-z 2)
+    const dry = (x, z) => !cover || cover(x, z) !== 3;
+    const ok = (x, z, skip = -1, pad = 0.3) => !rd(x, z, 0.3, 5) && !inB(x, z) && !onPath(x, z, pad, skip) && !onProm(x, z) && dry(x, z);
     const box = (x, y, z, yaw, s, col, p) => out.push(p ? { x, y, z, yaw, s, col, p } : { x, y, z, yaw, s, col });
     // 길 조각 그려짐 여부(가운데 선이 같은 판정을 씀)
-    const pieceOk = (ln, li, x0, z0, x1, z1) => [[x0, z0], [(x0 + x1) / 2, (z0 + z1) / 2], [x1, z1]].every(([x, z]) => !inB(x, z) && !rd(x, z, 0, 9) && !onProm(x, z));
+    const pieceOk = (ln, li, x0, z0, x1, z1) => [[x0, z0], [(x0 + x1) / 2, (z0 + z1) / 2], [x1, z1]].every(([x, z]) => !inB(x, z) && !rd(x, z, 0, 9) && !onProm(x, z) && dry(x, z));
     const tops = (ln, x, z, nx, nz) => { const hw = ln.w / 2; return Mmax(H(x, z), H(x + nx * hw, z + nz * hw), H(x - nx * hw, z - nz * hw)) + 0.05; };
     let n = 0;
     for (const q of S) {
@@ -82,7 +85,8 @@ export function make(L) {
         const w = ln.walk, n0 = Math.max(1, Math.ceil(w.len / PIECE));
         const i = q.k === 'piece' ? Math.round(q.s0 / w.len * n0) : Mmin(n0 - 1, Mfloor(q.s / w.len * n0)), s0 = w.len * i / n0, s1 = w.len * (i + 1) / n0;
         const [ax, az] = w.at(s0), [bx, bz] = w.at(s1);
-        if (!pieceOk(ln, q.line, ax, az, bx, bz)) continue;
+        // 가운데 선은 자기 자리도 물 칸 아님(조각 세 점 사이)
+        if (!pieceOk(ln, q.line, ax, az, bx, bz) || (q.k === 'dash' && !dry(q.x, q.z))) continue;
         // 조각 = 양끝을 잇는 곧은 판(굽은 곳은 줄 길이), 가로 법선도 그 줄 기준
         const L = Mhypot(bx - ax, bz - az) || 1e-6, cnx = -(bz - az) / L, cnz = (bx - ax) / L;
         const y0 = tops(ln, ax, az, cnx, cnz), y1 = tops(ln, bx, bz, cnx, cnz), yaw = Matan2(bx - ax, bz - az), pitch = -Matan2(y1 - y0, L);
@@ -159,7 +163,7 @@ export function make(L) {
       const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QP = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0), RX = new THREE.Vector3(1, 0, 0), V = new THREE.Vector3(), S = new THREE.Vector3(), CC = new THREE.Color();
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
-        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, ...P }) : []; },
+        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, ...P, cover: o.coverAt }) : []; },
         write: (it, i, m) => { Q.setFromAxisAngle(UP, it.yaw); if (it.p) Q.multiply(QP.setFromAxisAngle(RX, it.p)); m.setMatrixAt(i, M4.compose(V.set(it.x, it.y, it.z), Q, S.set(...it.s))); m.setColorAt(i, CC.setRGB(...it.col)); },
       });
       inner.mesh.name = 'river-parks';
