@@ -1,6 +1,7 @@
 // S-Map 환경 컨트롤러: 시간대, 건물 투명화, 화질, F3 Zero-GC 성능 계측
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { presetSun } from './sun-pos.js';
 
 let TOD_PRESETS = [], SKY_FRAG = '';
 export const setTodPresets = l => (TOD_PRESETS = Array.isArray(l) ? l : []);
@@ -13,7 +14,7 @@ const G = {
   night: [0, .72, 0, 0, .76, .58],
 };
 
-export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast }) {
+export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, hemi, streamer, overviewMaterial, landmarks = null, onToast, here = null }) {
   let qTok = 0, todIndex = 0, cutaway = false, qualityIdx = 0, envRT = null, disposed = false;
   const skyglow = { value: 0 }, hAmt = { value: .08 }, ovc = { value: 0 };
   Object.assign(sky.material.uniforms, { uCitySkyglow: skyglow, uHa: hAmt, uOvc: ovc });
@@ -42,7 +43,11 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   function applyTod(idx) {
     if (disposed) return TOD_PRESETS[todIndex];
     todIndex = ((idx % TOD_PRESETS.length) + TOD_PRESETS.length) % TOD_PRESETS.length;
-    const p = TOD_PRESETS[todIndex], g = G[p.id] || [], su = sky.material.uniforms, esu = envSky.material.uniforms;
+    const p0 = TOD_PRESETS[todIndex], g = G[p0.id] || [], su = sky.material.uniforms, esu = envSky.material.uniforms;
+    // 오늘 날짜와 플레이어 위치의 실제 해 방향 (src/sun-pos.js). 위치를 모르면 프리셋 값
+    let ll = null; try { ll = here?.(); } catch { /* 아직 위치 없음 */ }
+    const rs = ll && presetSun(p0.id, ll[0], ll[1], Date.now(), 90 - p0.phi), p = rs ? { ...p0, phi: rs.phi, theta: rs.theta } : p0;
+    sunAt = { lat: ll?.[0], day: Math.floor((Date.now() + 9 * 36e5) / 864e5), real: !!rs, alt: rs?.alt, az: rs?.az };
     sunDir.setFromSphericalCoords(1, d2r(p.phi), d2r(p.theta));
     su.sunPosition.value.copy(sunDir);
     if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, d2r(p.lightPhi), d2r(p.theta));
@@ -86,12 +91,19 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
       m.wall.emissiveIntensity = p.wallGlow; m.glass.emissiveIntensity = p.glassGlow; m.shop.emissiveIntensity = p.shopGlow;
       streamer.setSignGlow?.(p.shopGlow * 1.15);
     }
-    streamer?.setTod?.(p); landmarks?.setTod?.(p);
+    curP = p; streamer?.setTod?.(p); landmarks?.setTod?.(p);
     const su2 = sky.material.uniforms;
     B = { sun: sun.intensity, hemi: hemi.intensity, env: scene.environmentIntensity, exp: renderer.toneMappingExposure, fog: scene.fog.color.clone(),
       cc: su2.cloudCoverage?.value ?? 0, cd: su2.cloudDensity?.value ?? 0, tb: su2.turbidity.value, rl: su2.rayleigh.value };
     envO = 0; if (ocv > 0) setOvercast(ocv, true);
-    return p;
+    return p0;
+  }
+  // 날이 바뀌거나 위도가 0.3도(약 33 km) 넘게 바뀌면 해 방향을 다시 잡는다 (30초마다 확인)
+  let sunAt = null, sunT = 0, curP = null;
+  function sunCheck() {
+    let ll = null; try { ll = here?.(); } catch { return; }
+    if (!ll || !sunAt || !Number.isFinite(ll[0])) return;
+    if (Math.floor((Date.now() + 9 * 36e5) / 864e5) !== sunAt.day || !Number.isFinite(sunAt.lat) || Math.abs(ll[0] - sunAt.lat) > .3) applyTod(todIndex);
   }
 
   // 비,눈 오는 날 흐린 하늘: 구름 덮개,탁도를 올리고 햇빛을 줄이고 하늘 채움광을 늘려 그림자를 지우고, 안개를 같은 밝기의 회색으로.
@@ -174,6 +186,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
 
   function recordFrame(dt) {
     fts[ftIdx] = dt * 1e3; ftIdx = (ftIdx + 1) % BUF; if (ftCount < BUF) ftCount++;
+    if ((sunT += dt) > (sunAt && sunAt.lat == null ? 2 : 30)) { sunT = 0; sunCheck(); } // 시작 때 위치가 아직 없으면 2초마다
     const now = performance.now(); if (now - lastHud < 350) return;
     lastHud = now; computePct(); refreshPerf();
     if (perfVis && hudEl) {
@@ -194,8 +207,9 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   applyTod(0);
   return {
     applyTod, cycleTod, setOvercast, toggleCutaway, setQuality, cycleQuality, togglePerf, recordFrame, dispose,
-    syncLandmarks: () => { landmarks?.setTod?.(TOD_PRESETS[todIndex]); landmarks?.setCutaway?.(cutaway); },
+    syncLandmarks: () => { landmarks?.setTod?.(curP || TOD_PRESETS[todIndex]); landmarks?.setCutaway?.(cutaway); },
     get tod() { return TOD_PRESETS[todIndex].id; },
+    get sun() { return sunAt; },
     get fogNear() { return TOD_PRESETS[todIndex].fogNear; },
     get fogFar() { return TOD_PRESETS[todIndex].fogFar; },
     get perf() { return refreshPerf(); },

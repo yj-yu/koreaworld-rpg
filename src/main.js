@@ -92,7 +92,7 @@ try {
   map = makeMap(manifest, streamer, UI.map);
   env = createEnvironment({
     renderer, scene, camera, sky, sun, sunDir, hemi, streamer, overviewMaterial: terrainOverview?.mat,
-    landmarks: { setTod: p => R.landmarks?.setTod?.(p), setCutaway: on => R.landmarks?.setCutaway?.(on) }, onToast: toast,
+    landmarks: { setTod: p => R.landmarks?.setTod?.(p), setCutaway: on => R.landmarks?.setCutaway?.(on) }, onToast: toast, here: () => toLL(P.x, P.z),
   });
 } catch (e) { $('lmsg').textContent = (boot.ui?.st[8] || '') + e.message; console.error(e); throw e; }
 
