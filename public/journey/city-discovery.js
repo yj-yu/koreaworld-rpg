@@ -738,7 +738,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
       : (done ? `${K.icon} ${name}에 비가 와요` : `${K.icon} ${name}에 비가 와요. 밖에서 1분 걸으면 날씨 도장`));
     if (ev.stamp) {
       const R = WX_REWARD;
-      toast?.(snow ? `☔ ${name} 날씨 도장: 눈 속을 1분 걸었어요! +${R[0]} XP, ${R[1].toLocaleString()}원` : `☔ ${name} 날씨 도장: 빗속을 1분 걸었어요! +${R[0]} XP, ${R[1].toLocaleString()}원`);
+      // 아이콘은 날씨 종류대로(눈 ❄️, 비 🌧️). ☔ 는 J 카드 제목(날씨 도장 묶음)에만
+      toast?.(snow ? `❄️ ${name} 날씨 도장: 눈 속을 1분 걸었어요! +${R[0]} XP, ${R[1].toLocaleString()}원` : `🌧️ ${name} 날씨 도장: 빗속을 1분 걸었어요! +${R[0]} XP, ${R[1].toLocaleString()}원`);
       try { reward?.(WX_REWARD[0], WX_REWARD[1]); } catch {}
     }
     save();

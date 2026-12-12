@@ -2,7 +2,7 @@
 // 추정은 public/god/b5.js: Mini-IPIP 문항 + 깃든 하루 장면 선택(SJT) + 플레이 기록(public/god/playlog.js)을 베이즈 갱신.
 // 예측은 시민 마음 모형(public/data/npc/psyche.json)과 같은 식. 모두 모형 추정이며 진단이나 심리 검사가 아니다.
 // 기록은 이 브라우저(window.__god.s.b, playlog)에만 남는다. 번들 밖 모듈: 리포트, 문항, 분신이 필요할 때만 불러온다.
-import { T5, ITEMS, SD_STOP, estimate, predict, itemPredict, nextItem, scaleScores, profiles } from './b5.js';
+import { T5, ITEMS, SD_STOP, estimate, predict, itemPredict, nextItem, scaleScores, profiles, MINI } from './b5.js';
 const D = document, U = p => new URL(p, D.baseURI).href;
 const god = () => window.__god || { s: {}, sv() {} }, G = () => window.__game;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -129,25 +129,51 @@ export function multiHtml(est) {
 // ---- 폰 심리검사 앱 (playlog.js가 G.phoneApps에 등록, 그리기는 여기서) ----
 let cache = null;
 const refreshCache = ui => stats().then(r => { cache = r; cache.t = Date.now(); ui?.refresh?.(); });
+const TN = ['개방성', '성실성', '외향성', '친화성', '정서 민감성'], TE = ['🔭', '📋', '🎤', '🤝', '🌧️'];
+let pv = { tr: -1, edit: false }; // 폰 앱 화면 상태: 정밀 검사에서 고른 특성, 답 고치기 펼침
 export function phoneRender(ui) {
   if (!cache) { refreshCache(ui); return ui.note('불러오는 중'); }
   if (Date.now() - cache.t > 5000) { cache.t = Date.now(); refreshCache(ui); } // 플레이가 쌓인 만큼 예측을 다시 (5초에 한 번까지)
-  const { est, nItems } = cache, b = B(), it = b.it ||= {}, g = god(), sc = scaleScores(it);
+  const { est } = cache, b = B(), it = b.it ||= {}, g = god(), sc = scaleScores(it), full = !!b.full, max = full ? ITEMS.length : MINI;
+  const nAns = Object.keys(it).filter(i => +i < max).length;
   const ansI = (i, x) => () => { it[i] = x; if (b.pc) delete b.pc[i]; g.sv(); refreshCache(ui); };
-  const order = ITEMS.map((_, i) => i).filter(i => it[i] == null);
-  // 정보가 많은 문항부터. 이미 확실한 특성의 문항은 뒤로 접는다
-  const need = [], known = []; for (const i of order) { const k = T5.indexOf(ITEMS[i][0]); (Math.sqrt(est.S[k][k]) < SD_STOP ? known : need).push(i); }
-  const nxt = nextItem(est, it); if (nxt >= 0) need.sort((a, c) => (a === nxt ? -1 : c === nxt ? 1 : 0));
-  const q = i => { const p = itemPredict(est, i); return `<div class=card><h4>${esc(ITEMS[i][2])}</h4><div style="display:flex;gap:4px">${[1, 2, 3, 4, 5].map(x => `<button class="btn${x === p.best && p.conf > .38 ? ' g' : ''}" style="flex:1;padding:6px 0;min-width:0" data-k=${ui.A(ansI(i, x))}>${x}</button>`).join('')}</div>${p.conf > .38 ? ui.m(`<span>초록은 플레이로 예측한 답</span> (${Math.round(p.conf * 100)}%)`) : ''}</div>`; };
-  const confirmAll = () => { for (const i of order) { const p = itemPredict(est, i); if (p.conf > .38) { it[i] = p.best; (b.pc ||= {})[i] = 1; } } g.sv(); refreshCache(ui); };
-  const nPred = order.filter(i => itemPredict(est, i).conf > .38).length;
-  const res = T5.map((k, i) => { const s = sc[k], n = ['개방성', '성실성', '외향성', '친화성', '정서 민감성'][i]; return ui.row(['🔭', '📋', '🎤', '🤝', '🌧️'][i], n, `${s ? `<span>척도 점수</span> ${s.m.toFixed(1)}/5 (${s.n}<span>문항</span>), ` : ''}<span>모형 백분위</span> ${Math.round(est.pct[i])} (${Math.round(est.lo[i])}~${Math.round(est.hi[i])})`, '', () => { ui.close?.(); report(); }); }).join('');
-  return ui.card('🧠 심리검사 (Mini-IPIP 20문항)', ui.m(`<span>답한 문항</span> ${nItems}/20. <span>게임 플레이와 장면 선택으로 이미 답이 짐작되는 문항은 뒤로 접고, 꼭 필요한 문항만 앞에 둡니다.</span>`))
-    + (need.length ? ui.h4(`꼭 필요한 문항 ${need.length}`) + need.slice(0, 6).map(q).join('') : ui.note('플레이로 이미 충분히 짐작되어 더 묻지 않아도 됩니다. 원하면 아래 문항을 답해 더 정확하게 할 수 있어요.'))
-    + (nPred ? ui.btn(`✅ 예측 답이 맞으면 한 번에 확정 (${nPred})`, confirmAll, 'k') : '')
-    + (known.length ? ui.h4(`플레이로 짐작되는 문항 ${known.length}`) + known.slice(0, 4).map(q).join('') : '')
+  const clrI = i => () => { delete it[i]; if (b.pc) delete b.pc[i]; g.sv(); refreshCache(ui); };
+  const order = ITEMS.map((_, i) => i).filter(i => i < max && it[i] == null);
+  const q = (i, cur) => { const p = itemPredict(est, i), pd = cur == null && p.conf > .38; return `<div class=card><h4>${esc(ITEMS[i][2])}</h4><div style="display:flex;gap:4px">${[1, 2, 3, 4, 5].map(x => `<button class="btn${x === cur ? ' y' : pd && x === p.best ? ' g' : cur != null ? ' k' : ''}" style="flex:1;padding:6px 0;min-width:0" data-k=${ui.A(ansI(i, x))}>${x}</button>`).join('')}${cur != null ? `<button class="btn k" style="flex:0 0 36px;width:36px;padding:6px 0;min-width:0" data-k=${ui.A(clrI(i))}>✕</button>` : ''}</div>${pd ? ui.m(`<span>초록은 플레이로 예측한 답</span> (${Math.round(p.conf * 100)}%)`) : ''}</div>`; };
+  const scale = `<div style="margin-top:6px">${ui.m('<span>1 전혀 아니다, 3 보통, 5 매우 그렇다</span>')}</div>`;
+  D.getElementById('god-q')?.remove(); // 폰에서 몰아서 답하는 중에는 깜짝 질문을 치운다
+  let body;
+  if (!full) {
+    // 기본: 정보가 많은 문항부터. 이미 확실한 특성의 문항은 뒤로 접는다
+    const need = [], known = []; for (const i of order) { const k = T5.indexOf(ITEMS[i][0]); (Math.sqrt(est.S[k][k]) < SD_STOP ? known : need).push(i); }
+    const nxt = nextItem(est, it); if (nxt >= 0) need.sort((a, c) => (a === nxt ? -1 : c === nxt ? 1 : 0));
+    const confirmAll = () => { for (const i of order) { const p = itemPredict(est, i); if (p.conf > .38) { it[i] = p.best; (b.pc ||= {})[i] = 1; } } g.sv(); refreshCache(ui); };
+    const nPred = order.filter(i => itemPredict(est, i).conf > .38).length;
+    body = ui.card('🧠 심리검사 (Mini-IPIP 20문항)', ui.m(`<span>답한 문항</span> ${nAns}/20. <span>게임 플레이와 장면 선택으로 이미 답이 짐작되는 문항은 뒤로 접고, 꼭 필요한 문항만 앞에 둡니다.</span>`) + scale)
+      + (need.length ? ui.h4(`꼭 필요한 문항 ${need.length}`) + need.slice(0, 6).map(i => q(i)).join('') : ui.note('플레이로 이미 충분히 짐작되어 더 묻지 않아도 됩니다. 원하면 아래 문항을 답해 더 정확하게 할 수 있어요.'))
+      + (nPred ? ui.btn(`✅ 예측 답이 맞으면 한 번에 확정 (${nPred})`, confirmAll, 'k') : '')
+      + (known.length ? ui.h4(`플레이로 짐작되는 문항 ${known.length}`) + known.slice(0, 4).map(i => q(i)).join('') : '')
+      + ui.btn('🔬 더 자세히: 정밀 검사 50문항 열기', () => { b.full = 1; pv.tr = -1; g.sv(); ui.refresh(); }, 'k');
+  } else {
+    // 정밀: IPIP 5요인 표지 50문항. 더 정확히 알고 싶은 특성을 골라 그 특성 문항만 답한다
+    const sdv = T5.map((_, k) => Math.sqrt(est.S[k][k]));
+    const left = T5.map(k => order.filter(i => ITEMS[i][0] === k).length);
+    if (pv.tr < 0 || !left[pv.tr]) pv.tr = left.some(Boolean) ? sdv.map((v, k) => (left[k] ? v : -1)).reduce((bi, v, k, a) => (v > a[bi] ? k : bi), 0) : 0;
+    const chips = T5.map((k, j) => `<button class="btn${j === pv.tr ? ' y' : ' k'}" style="flex:1 1 30%;padding:6px 4px;min-width:0;font-size:12px" data-k=${ui.A(() => { pv.tr = j; ui.refresh(); })}>${TE[j]} <span>${TN[j]}</span><br><small>±${Math.round((est.hi[j] - est.lo[j]) / 2)}, ${left[j]}</small></button>`).join('');
+    const list = order.filter(i => ITEMS[i][0] === T5[pv.tr]);
+    body = ui.card('🔬 정밀 검사 (IPIP 5요인 표지 50문항)', ui.m(`<span>답한 문항</span> ${nAns}/50. <span>더 정확히 알고 싶은 특성을 골라 그 문항만 답해도 됩니다. ±는 그 특성 백분위의 80% 구간 반폭, 옆 숫자는 남은 문항 수입니다.</span>`) + scale)
+      + `<div style="display:flex;flex-wrap:wrap;gap:4px;margin:6px 0">${chips}</div>`
+      + (list.length ? list.map(i => q(i)).join('') : ui.note('이 특성은 50문항을 모두 답했어요.'))
+      + ui.btn('기본 검사로 돌아가기', () => { b.full = 0; g.sv(); ui.refresh(); }, 'k');
+  }
+  // 답 고치기: 답한 문항을 다시 고르거나 지운다
+  const done = Object.keys(it).map(Number).filter(i => ITEMS[i]).sort((x, y) => x - y);
+  const edit = done.length ? ui.btn(`✏️ 내 답 고치기 (${done.length}) ${pv.edit ? '▲' : '▼'}`, () => { pv.edit = !pv.edit; ui.refresh(); }, 'k')
+    + (pv.edit ? ui.note('노란 칸이 지금 답입니다. 다른 숫자를 누르면 바뀌고, ✕는 그 답을 지웁니다.') + done.map(i => q(i, it[i])).join('') : '') : '';
+  const res = T5.map((k, i) => { const s = sc[k]; return ui.row(TE[i], TN[i], `${s ? `<span>척도 점수</span> ${s.m.toFixed(1)}/5 (${s.n}<span>문항</span>), ` : ''}<span>모형 백분위</span> ${Math.round(est.pct[i])} (${Math.round(est.lo[i])}~${Math.round(est.hi[i])})`, '', () => { ui.close?.(); report(); }); }).join('');
+  return body + edit
     + ui.h4('검사 결과') + ui.card('🧩 한 번에 보는 여러 평가', multiHtml(est)) + ui.h4('성격 5요인 (Big Five)') + res + ui.btn('🪞 자세한 리포트와 예측 보기', () => { ui.close?.(); report(); }, 'g')
-    + ui.note('Mini-IPIP(Donnellan 외 2006) 공개 문항의 비공식 번역입니다. 한국 규준이 없어 백분위는 모형 추정이며 진단이 아닙니다. 기록은 이 브라우저에만 남습니다.');
+    + ui.note('Mini-IPIP(Donnellan 외 2006)와 IPIP 5요인 표지 50문항(Goldberg 1992)의 공개 문항을 비공식으로 번역했습니다. 한국 규준이 없어 백분위는 모형 추정이며 진단이 아닙니다. 기록은 이 브라우저에만 남습니다.');
 }
 
 /** 나의 성격 리포트 창 */
@@ -166,10 +192,10 @@ export async function report() {
   const row = (name, v, f, unit = '') => `<span>${esc(name)}</span><b>${f(v.m)}${unit} <small>(${f(v.lo)}~${f(v.hi)}${unit}, <span>같은 조건 평균</span> ${f(v.base)}${unit})</small></b>`;
   const pc = x => Math.round(x * 100), f1 = x => x.toFixed(1);
   el.innerHTML = `<div class="pn"><h3>🪞 나의 성격 리포트</h3><div class="sb">성격 5요인 모형 추정 (진단이나 심리 검사가 아닙니다)</div>`
-    + `<div class="ev"><span><span>문항</span> <b>${nItems}</b>/20</span><span><span>장면 선택</span> <b>${nSjt}</b></span><span><span>플레이 기록</span> <b>${hrs.toFixed(1)}</b><span>시간</span>${hrs < 1 / 3 ? ' <span>(20분 뒤부터 반영)</span>' : ''}</span><span><span>추정 확신도</span> <b>${Math.round(relAll * 100)}%</b></span></div>`
+    + `<div class="ev"><span><span>문항</span> <b>${nItems}</b>/${b.full ? 50 : 20}</span><span><span>장면 선택</span> <b>${nSjt}</b></span><span><span>플레이 기록</span> <b>${hrs.toFixed(1)}</b><span>시간</span>${hrs < 1 / 3 ? ' <span>(20분 뒤부터 반영)</span>' : ''}</span><span><span>추정 확신도</span> <b>${Math.round(relAll * 100)}%</b></span></div>`
     + `<h4>성격 5요인 (백분위, 흰 막대가 추정값, 색 띠가 80% 구간)</h4>${T5.map(trait).join('')}`
     + `<h4>한 번에 보는 여러 평가</h4><div style="padding:2px 2px 6px">${multiHtml(est)}</div>`
-    + (nItems < 20 ? `<div class="bt"><button type="button" data-b="quiz">📝 <span>남은 문항 지금 답하기 (가장 정확해져요)</span> ${20 - nItems}</button></div>` : '')
+    + (Object.keys(b.it || {}).filter(i => +i < MINI).length < 20 ? `<div class="bt"><button type="button" data-b="quiz">📝 <span>남은 문항 지금 답하기 (가장 정확해져요)</span> ${20 - Object.keys(b.it || {}).filter(i => +i < MINI).length}</button></div>` : '')
     + `<div class="qz" hidden></div>`
     + (pr ? `<h4>예측 모델: 이 성격이라면 (시민 마음 모형, 통계청 질병관리청 보정)</h4>`
       + `<div class="cd"><span>조건</span><select data-d="band">${['19~29세', '30대', '40대', '50대', '60세 이상'].map((t, i) => `<option value="${i}" ${i === band ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`
@@ -209,7 +235,7 @@ export async function report() {
 function quiz(box, done) {
   const it = (B().it ||= {}), g = god();
   box.hidden = false;
-  box.innerHTML = `<h4>나를 알아가는 질문 (1 전혀 아니다, 5 매우 그렇다)</h4>` + ITEMS.map((q, i) => it[i] != null ? '' : `<div class="qi" data-i="${i}"><span>${esc(q[2])}</span><div>${[1, 2, 3, 4, 5].map(x => `<button type="button" data-x="${x}">${x}</button>`).join('')}</div></div>`).join('')
+  box.innerHTML = `<h4>나를 알아가는 질문 (1 전혀 아니다, 5 매우 그렇다)</h4>` + ITEMS.slice(0, MINI).map((q, i) => it[i] != null ? '' : `<div class="qi" data-i="${i}"><span>${esc(q[2])}</span><div>${[1, 2, 3, 4, 5].map(x => `<button type="button" data-x="${x}">${x}</button>`).join('')}</div></div>`).join('')
     + `<div class="bt"><button type="button" class="y" data-s>답한 만큼 반영하기</button></div>`;
   box.onclick = e => {
     e.stopPropagation();

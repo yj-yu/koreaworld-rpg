@@ -1,6 +1,7 @@
 /* 인게임 스마트폰 (I 키), 왼쪽에서 밀려 나오는 폰과 도시 앱 */
 #ph { position: fixed; left: 18px; top: calc(50% + 34px); width: 300px; height: min(620px, calc(100vh - 120px)); z-index: 40; transform: translate(-360px, -46%) rotate(-4deg); opacity: 0; transition: transform .34s cubic-bezier(.2, .9, .25, 1.15), opacity .2s; pointer-events: none; font-family: Pretendard Variable, system-ui, sans-serif; user-select: none; }
 #ph.on { transform: translate(0, -50%) rotate(0); opacity: 1; pointer-events: auto; }
+#ph:not(.on) { transition: none; } /* 닫을 때는 바로 사라진다 (밑의 HUD가 다시 보일 때 반쯤 남은 폰과 겹치지 않게) */
 #ph .ph-b { position: absolute; inset: 0; border-radius: 42px; padding: 10px; background: linear-gradient(145deg, #3a3f4a, #14161b 40%, #2a2e36); box-shadow: 0 0 0 1.5px #555b66, 0 24px 60px rgba(0, 0, 0, .6), inset 0 0 2px rgba(255, 255, 255, .4); }
 #ph .ph-s { position: relative; height: 100%; border-radius: 33px; overflow: hidden; color: #f8fafc; display: flex; flex-direction: column; background: radial-gradient(90% 55% at 85% 100%, rgba(236, 72, 153, .45), transparent 70%), radial-gradient(120% 80% at 15% 0%, #2563eb 0%, #1e1b4b 48%, #0b1020 100%); }
 #ph .ph-s.app { background: #0f1420; }
@@ -206,3 +207,9 @@
 }
 /* 마우스 화면: 다섯 칸이면 모든 앱이 독 위에 보인다 */
 @media (pointer: fine) and (min-width: 761px) and (min-height: 561px) { #ph .ph-g { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px 4px; padding-top: 14px; } #ph .ph-g .ph-a i { width: 46px; height: 46px; font-size: 23px; } }
+/* 터치 화면: 폰 안 누르는 곳은 40px 이상 (뒤로, 탭, 칩, 확대 버튼, 홈 막대) */
+body.mb-touch #ph .ph-h button { min-height: 40px; min-width: 52px; padding: 0 8px 0 2px; display: inline-flex; align-items: center; }
+body.mb-touch #ph .chips button { min-height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; }
+body.mb-touch #ph .smz button { width: 40px; height: 40px; }
+body.mb-touch #ph .nw-tabs button { min-height: 40px; }
+body.mb-touch #ph .ph-hb::before { top: -20px; bottom: -20px; }

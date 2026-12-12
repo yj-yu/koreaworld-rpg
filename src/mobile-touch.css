@@ -26,8 +26,6 @@ body.mb-touch .ci-prompt { bottom: calc(178px + var(--mb-b)); max-width: calc(10
 body.mb-touch .ci-prompt kbd { display: none; }
 /* 역 안내는 캐릭터를 가리지 않게 위치판 아래 한 줄 알약으로, 누르면 노선도 */
 body.mb-touch #seoul-metro-prompt { top: calc(92px + var(--mb-t)); bottom: auto; left: calc(12px + var(--mb-l)); transform: none; max-width: calc(100vw - 96px); padding: 6px 12px; border-radius: 999px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-body.mb-port:has(#speed[style*="block"]) #seoul-metro-prompt { left: calc(110px + var(--mb-l)); max-width: calc(100vw - 236px); }
-body.mb-touch:has(#ui-coach.open) #toast { top: calc(178px + var(--mb-t)); }
 
 #mb-root { position: fixed; inset: 0; pointer-events: none; z-index: 4; display: none; }
 #mb-root.active { display: block; }
@@ -86,9 +84,7 @@ body.mb-land #mb-actions { transform: scale(.9); transform-origin: 100% 100%; }
 body.mb-land #mb-ctx { right: calc(220px + var(--mb-r)); bottom: calc(14px + var(--mb-b)); }
 body.mb-land #mb-top #mb-search { top: calc(10px + var(--mb-t)); right: calc(118px + var(--mb-r)); }
 body.mb-land #hud { max-width: 40vw; }
-body.mb-land #toast { top: calc(92px + var(--mb-t)); max-width: calc(100vw - 580px); }
 body.mb-land #seoul-metro-prompt { top: auto; bottom: calc(18px + var(--mb-b)); left: calc(150px + var(--mb-l)); max-width: calc(100vw - 440px - var(--mb-l) - var(--mb-r)); }
-body.mb-land:has(#ui-coach.open) #toast { top: calc(92px + var(--mb-t)); }
 body.mb-land .ci-prompt { bottom: calc(80px + var(--mb-b)); }
 body.mb-land #mb-top #mb-phone { top: calc(10px + var(--mb-t)); right: calc(170px + var(--mb-r)); }
 /* 큰 지도: 화면 높이에 맞춘다 (범위 탭과 검색은 위, ✕는 오른쪽 위 44px). 입력칸과 외부 지도 링크는 검색 단추로 대신 */
@@ -99,3 +95,28 @@ body.mb-touch #map-search-bar .mp-b { padding: 10px 12px; }
 body.mb-touch #bigmap canvas { min-height: 0; flex: 0 1 auto; max-width: 100%; max-height: calc(100vh - 210px); object-fit: contain; }
 body.mb-land #map-chips { display: none; }
 body.mb-land #bigmap canvas { max-height: calc(100vh - 92px); }
+
+/* 2차 비평: 폰 화면 겹침 0. 위치판은 한 줄, 시계는 세로 폰에서 뺀다. 운전 중에는 위치판 자리에 속도와 제한속도.
+   알림 한 칸: 위치판 아래 왼쪽 한 자리에 하나만 보인다. 우선순위 권능 카드 > 알림 > 질문 > 가이드(세로) > 시정 칩 > 지금 여기 > 역 안내 */
+body.mb-touch #hud .sub { display: none; }
+body.mb-touch #hud { max-width: min(300px, calc(100vw - 186px - var(--mb-l) - var(--mb-r))); }
+body.mb-touch #hud .where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.mb-port #ui-clock { display: none !important; }
+body.mb-touch:has(#speed[style*="block"]) #hud { display: none; }
+html body.mb-touch #speed { left: calc(66px + var(--mb-l)); top: calc(16px + var(--mb-t)); right: auto; bottom: auto; transform: none; font-size: 24px; }
+html body.mb-touch #speed-limit { left: calc(176px + var(--mb-l)) !important; top: calc(10px + var(--mb-t)) !important; right: auto !important; bottom: auto !important; }
+body.mb-touch #speed-limit small { display: none !important; }
+body.mb-touch #toast, body.mb-touch #god-wake, body.mb-touch #god-q, body.mb-port #ui-coach, body.mb-touch #seoul-metro-prompt, body.mb-touch .nw-here, body.mb-touch .gov-chip {
+  top: calc(58px + var(--mb-t)) !important; left: calc(12px + var(--mb-l)) !important; right: auto !important; bottom: auto !important; transform: none !important; translate: none !important;
+  max-width: calc(100vw - 124px - var(--mb-l) - var(--mb-r)) !important; min-width: 0 !important; box-sizing: border-box; }
+body.mb-land #toast, body.mb-land #god-wake, body.mb-land #god-q, body.mb-land #seoul-metro-prompt, body.mb-land .nw-here, body.mb-land .gov-chip { max-width: min(420px, calc(100vw - 186px - var(--mb-l) - var(--mb-r))) !important; }
+body.mb-port #ui-coach { width: calc(100vw - 124px - var(--mb-l) - var(--mb-r)) !important; }
+body.mb-touch #god-wake { width: auto; }
+body.mb-touch #toast { transition: none; }
+body.mb-touch:has(#god-wake) :is(#toast, #god-q, #seoul-metro-prompt, .nw-here, .gov-chip), body.mb-port:has(#god-wake) #ui-coach,
+body.mb-touch:has(#toast[style*="opacity: 1"]) :is(#god-q, #seoul-metro-prompt, .nw-here, .gov-chip), body.mb-port:has(#toast[style*="opacity: 1"]) #ui-coach,
+body.mb-touch:has(#god-q) :is(#seoul-metro-prompt, .nw-here, .gov-chip), body.mb-port:has(#god-q) #ui-coach,
+body.mb-port:has(#ui-coach.open) :is(#seoul-metro-prompt, .nw-here, .gov-chip),
+body.mb-touch:has(.gov-chip.on) :is(#seoul-metro-prompt, .nw-here), body.mb-touch:has(.nw-here.on) #seoul-metro-prompt { visibility: hidden !important; }
+/* 창(폰, 지도, 메뉴)이 열려 있으면 그 밑으로 비치는 버튼과 알약을 숨긴다 (폰 밖을 누르면 폰이 닫히는 영역은 남긴다) */
+body.mb-touch.ui-modal :is(#mb-stick, #mb-actions, #mb-ctx, #mb-menu, #toast) { visibility: hidden !important; }

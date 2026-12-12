@@ -26,6 +26,9 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     room: { w: 0, f: 0, it: [['bed', 0, 5, 0], ['lamp', 0, 4, 0], ['plant', 7, 0, 0]] }, log: [], day: kstDay(), owned: { w: [0], f: [0] } });
   const sv = Object.assign(DEF(), ldJ(KEY, {}));
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch {} };
+  // 몸이 바뀌면(시민에게 깃들기, 돌아오기: public/god/body.js) 이 생활은 그 몸의 것으로 통째로 바뀐다. 신의 레벨과 권능은 따로 남는다.
+  addEventListener('koop:body-save', save);
+  addEventListener('koop:body', () => { for (const k of Object.keys(sv)) delete sv[k]; Object.assign(sv, DEF(), ldJ(KEY, {})); save(); pill(); refresh(); });
   const has = p => sv.perk.includes(p);
   const Q = () => G.ensureQuests?.().catch(() => null);
   const addWon = async w => { const q = await Q(); return q?.addWon ? q.addWon(w) : true; };
@@ -74,12 +77,14 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   // 활동 하나: 가게 효과, 대화, 집 가구가 모두 여기로 온다
   function act(fx, d = {}) {
     // 빙의(시민으로 살아보기): 그 시민의 마음 상태(public/npc/psyche.js)로 욕구를 다시 맞춘다
-    if (fx === 'possess' && d.need) { for (const k of NEED) if (d.need[k] != null) sv.n[k] = cl(d.need[k]); if (d.t) log(d.t); save(); pill(); refresh(); return; }
+    // 처음 깃든 몸이거나 오래 떠나 있던 몸일 때만 보낸다 (돌아온 몸은 떠날 때 그대로)
+    if (fx === 'possess') { if (d.need) for (const k of NEED) if (d.need[k] != null) sv.n[k] = cl(d.need[k]); if (d.t) log(d.t); save(); pill(); refresh(); return; }
     const a = J.acts[fx]; if (!a) return;
     const [need, ml, sk, xp] = a;
     addNeeds(need); if (ml) addMl(ml); gainSk(sk, xp);
     if (fx === 'eat' && d.k && !sv.cnt.eatK.includes(d.k)) sv.cnt.eatK.push(d.k);
-    if (fx === 'talk' && d.u) { if (!sv.cnt.talkU.includes(d.u)) { sv.cnt.talkU.push(d.u); addMl('newfriend'); if (d.n) log(`🤝 ${d.n} 님과 처음 이야기했어요`); } }
+    // 이 몸이 원래 알던 사람(친구, 동료, 이웃: 연락처의 r)은 '처음 이야기'가 아니다
+    if (fx === 'talk' && d.u) { if (!sv.cnt.talkU.includes(d.u)) { sv.cnt.talkU.push(d.u); if (!contacts().some(c => c.u === d.u && c.r)) { addMl('newfriend'); if (d.n) log(`🤝 ${d.n} 님과 처음 이야기했어요`); } } }
     else if (ml && J.moodlets[ml]) log(`${J.moodlets[ml][0]} ${J.moodlets[ml][1]}`);
     save(); pill(); checkGoal(); refresh();
   }
@@ -101,7 +106,8 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     for (const [k, i, , , tip] of J.needs) if (sv.n[k] < 20 && !(lastWarn[k] > performance.now() - 18e4)) { lastWarn[k] = performance.now(); toast(fill(T.lowWarn, { i, t: tip })); }
     const s = moodScore(), m = moodOf(s);
     if ((hpT += 1) >= 60) { hpT = 0; sv.hp += s >= 80 ? 3 : s >= 60 ? 2 : s >= 40 ? 1 : 0; }
-    if (lastMood && m !== lastMood && performance.now() - moodT > 6e4) { moodT = performance.now(); toast(`${m[1]} ${fill(T.moodUp, { m: m[2] })}`); }
+    // 기분 알림은 기분이 떨어질 때만 (좋아진 소식은 알약에만)
+    if (lastMood && m[0] < lastMood[0] && performance.now() - moodT > 6e4) { moodT = performance.now(); toast(`${m[1]} ${fill(T.moodUp, { m: m[2] })}`); }
     lastMood = m;
     if ((gT -= 1) <= 0) { gT = 20; refreshGu(); checkGoal(); }
     if ((saveT -= 1) <= 0) { saveT = 10; save(); }
@@ -146,5 +152,18 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   (G.phoneApps ||= []).push(app);
   if (D.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {});
 
-  return (G.life = { open: show, close, toggle, act, state: sv, mood: () => ({ score: moodScore(), label: moodOf(moodScore())[2] }), get isOpen() { return !!ui?.isOpen; } });
+  // 집 가구 한 번 쓰기 (public/home 3D 실내): [동사, 욕구 변화, 기분 효과, 능력, 경험치]
+  function apply(u, t) { const [verb, need, ml, sk, xp] = u; addNeeds(need); if (ml) addMl(ml); gainSk(sk, xp); log(t || verb); save(); pill(); checkGoal(); refresh(); }
+  // 우리 집 3D 실내: 계약한 집 건물 가까이(30m)에서 E로 들어간다. 모듈은 처음 들어갈 때 받는다
+  let homeP = null;
+  G.enterHome = async () => {
+    const h = home(); if (!h) { toast(T.homeNone); return false; }
+    if (hypot(h.x - st.pos.x, h.z - st.pos.z) > 30) { await G.teleport?.(h.x, h.z); await new Promise(r => setTimeout(r, 1500)); }
+    return (homeP ||= import(U('home/home.js')).then(m => m.createHome(G)).catch(e => { homeP = null; throw e; })).then(m => m.enter());
+  };
+  G.ensureInteract?.().then(ci => ci?.register?.({ near(x, z, out) {
+    const h = home(); if (!h || G.home?.active || st.mode !== 'walk') return;
+    const d = hypot(h.x - x, h.z - z); if (d < 30) out.push({ kind: 'home', d, r: 30, low: 1, icon: '🏠', label: T.homeIn, run: () => G.enterHome() });
+  } }), () => {});
+  return (G.life = { open: show, close, toggle, act, apply, enterHome: () => G.enterHome(), state: sv, mood: () => ({ score: moodScore(), label: moodOf(moodScore())[2] }), get isOpen() { return !!ui?.isOpen; } });
 }

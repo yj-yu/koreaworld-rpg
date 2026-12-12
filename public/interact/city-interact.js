@@ -20,7 +20,7 @@ export async function createCityInteract(g) {
     const q = await g.quests();
     // 지갑(addWon, 휴대폰 결제와 공용)이 아직 없으면 무료로 둡니다
     if (q.addWon && (balance(q) < n || q.addWon(-n) === false)) { g.toast(fmt(T.poor, { n: n.toLocaleString() })); return false; }
-    sfx(n === J.fare.subway || n === J.fare.bus || n === J.fare.busNight ? 'tap' : 'pay');
+    sfx(n === J.fare.subway || n === J.fare.bus || n === J.fare.busNight || n === J.fare.early.subway || n === J.fare.early.bus ? 'tap' : 'pay');
     if (okMsg) g.toast(okMsg);
     return true;
   };
@@ -108,10 +108,11 @@ export async function createCityInteract(g) {
   };
   providers.push({ near: slotNear }, { near: shopNear }, { near: transitNear }, { near: liftNear });
 
-  let lastPh = null;
+  let lastPh = null, qRef = null;
   function scan() {
     const p = st.pos, out = [];
-    if (inside) {
+    if (st.home?.active) { if (!open) st.home.near(out); } // 우리 집 3D 실내(public/home): 가구 후보만
+    else if (inside) {
       if (!open && !seatAt) inside.near(out);
       // 실내 자리에 앉으면 그 자리에서 주문(식당 밥, 카페 음료), PC 게임, 미용실 머리하기
       const rk = inside.room.kind, c = inside.c;
@@ -120,9 +121,12 @@ export async function createCityInteract(g) {
       if (!open && seatAt && !seatAt.lean && /^(rest|cafe|pc|hair)$/.test(rk)) out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: 0, r: 1, icon: c.icon, label: T[rk === 'pc' ? 'seatPc' : rk === 'hair' ? 'seatHair' : 'seatOrder'] });
     }
     else if (st.mode === 'drive' && !open && st.car) shopNear(st.car.pos.x, st.car.pos.z, out, 1);
-    if (!inside && st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
+    if (!inside && !st.home?.active && st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
       for (const pr of providers) try { pr.near(p.x, p.z, out); } catch {}
-      if (!out.length && g.streamer.nearestRoad(p.x, p.z, 9)) out.push({ kind: 'taxi', x: p.x, z: p.z, d: 8, r: 9, icon: '🚕', label: T.taxi, low: 2 });
+      // 아무것도 없을 때만 길가 택시. 가장 싼 요금도 못 내거나 역 안내가 떠 있으면(같은 E 키) 띄우지 않는다
+      qRef ??= (g.quests().then(q => { qRef = q; }).catch(() => {}), 0);
+      const broke = !qRef || (qRef.addWon && balance(qRef) < J.fare.taxiBase), metro = D.getElementById('seoul-metro-prompt')?.style.display === 'block';
+      if (!out.length && !broke && !metro && g.streamer.nearestRoad(p.x, p.z, 9)) out.push({ kind: 'taxi', x: p.x, z: p.z, d: 8, r: 9, icon: '🚕', label: T.taxi, low: 2 });
     }
     out.sort((a, b) => (a.low || 0) - (b.low || 0) || a.d - b.d);
     cur = out.find(c => c.d <= c.r) || null;
@@ -141,7 +145,7 @@ export async function createCityInteract(g) {
     el('b', null, title, hd);
     const bal = el('span', 'ci-bal', '', hd);
     g.quests().then(q => { bal.textContent = fmt(T.bal, { n: balance(q).toLocaleString() }); });
-    if (sub) el('p', 'ci-sub', sub, card);
+    if (sub) for (const t of [].concat(sub)) el('p', 'ci-sub', t, card); // 여러 줄은 배열로: 줄마다 따로 번역된다
     const list = el('div', 'ci-list', null, card);
     for (const [txt, price, fn] of rows) {
       const b = el('button', 'ci-row', null, list);
@@ -345,8 +349,10 @@ export async function createCityInteract(g) {
       const s = c.s.name, h = hourNow(), [h0, h1] = J.subwayH, hm = v => String(v % 24 | 0).padStart(2, '0') + ':' + String(Math.round(v % 1 * 60)).padStart(2, '0');
       // 서울 도시철도는 대략 05:30 첫차, 00:00~01:00 막차(노선,역마다 다름). 그 사이에는 개찰구가 닫혀 탈 수 없다
       if (h >= h1 - 24 && h < h0) return show('🚇 ' + fmt(T.subway, { s }), fmt(T.subwayOff, { a: hm(h0), b: hm(h1) }), [atm()]);
-      return show('🚇 ' + fmt(T.subway, { s }), '', [
-        ['💳 ' + T.tm, J.fare.subway, () => pay(J.fare.subway, fmt(T.gate, { n: J.fare.subway.toLocaleString(), s })).then(ok => { if (ok) setTimeout(() => g.subway()?.toggleModal?.(true), 300); return ok; })],
+      // 조조할인: 오전 6시 30분 전 승차는 기본운임 20 % 할인 (지하철 1,550원 -> 1,240원, 2025-06-28). 첫 승차 여부는 따지지 않는 단순화
+      const ez = h < J.earlyH, sf = ez ? J.fare.early.subway : J.fare.subway;
+      return show('🚇 ' + fmt(T.subway, { s }), ez ? T.early : '', [
+        ['💳 ' + T.tm, sf, () => pay(sf, fmt(T.gate, { n: sf.toLocaleString(), s })).then(ok => { if (ok) setTimeout(() => g.subway()?.toggleModal?.(true), 300); return ok; })],
         ['🛗 ' + T.esc, null, () => { g.subway()?.interactAtEntrance?.(st.pos); }],
         ...buy('vend', '🥤').map(r => ['🥤 ' + T.vend + ': ' + r[0], r[1], r[2]]),
         atm(),
@@ -361,8 +367,8 @@ export async function createCityInteract(g) {
       rows.sort((a, b) => a[0] - b[0]);
       // 서울 시내버스는 대략 04:00 첫차, 00:30~01:00 막차. 그 사이에는 심야버스(N, 교통카드 2,500원)만 다닌다.
       // 단순화: 교통 시뮬은 노선을 바꾸지 않으므로 이 시간에는 도착 목록 대신 안내를 보이고 심야 요금을 받는다
-      const h = hourNow(), [n0, n1] = J.busNightH, nt = h >= n0 && h < n1, fare = nt ? J.fare.busNight : J.fare.bus;
-      const sub = nt ? T.busNight : rows.length ? rows.slice(0, 4).map(r => r[1]).join('\n') : T.busNone;
+      const h = hourNow(), [n0, n1] = J.busNightH, nt = h >= n0 && h < n1, ez = !nt && h >= n1 && h < J.earlyH, fare = nt ? J.fare.busNight : ez ? J.fare.early.bus : J.fare.bus;
+      const sub = nt ? T.busNight : [ez && T.early, rows.length ? rows.slice(0, 4).map(r => r[1]).join('\n') : T.busNone].filter(Boolean);
       return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z, f: fare }; g.toast(T.busWaiting); }]]);
     },
     taxi() {
@@ -493,7 +499,7 @@ export async function createCityInteract(g) {
   function use() {
     if (open) { close(); return true; }
     if (seatAt && !cur) { seatAt = null; return true; }
-    if (!cur) return !!inside;
+    if (!cur) return !!inside || !!st.home?.active;
     const c = cur; cur = null; prompt.style.display = 'none'; lastPh = null;
     (c.run || act[c.kind])?.(c);
     return true;
