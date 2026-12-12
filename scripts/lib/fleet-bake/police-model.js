@@ -1,5 +1,5 @@
 // Compact electric crossover patrol car (generic). Dimensions and wheelbase in metres.
-// Side and hood markings follow the Korean patrol livery; each door carries its own print.
+// Side and hood markings follow the Korean patrol livery colours with a generic badge (no agency emblem); each door carries its own print.
 import * as THREE from 'three';
 import { fleetExtra } from './details.js';
 const T = THREE;
@@ -19,19 +19,12 @@ function markings(){
     c.bezierCurveTo(44,-110,81,-99,107,-88);c.bezierCurveTo(100,15,77,78,0,116);
     c.bezierCurveTo(-77,78,-100,15,-107,-88);c.bezierCurveTo(-81,-99,-44,-110,0,-111);c.fill();c.restore();
   }
-  shield("#edbc42",1);shield("#17337b",.968);
-  // Golden eagle with splayed primary feathers above the red/blue Taegeuk roundel.
-  for(const sign of [-1,1]){
-    c.save();c.scale(sign,1);
-    fill("#e7a632",[[0,-21],[19,-38],[53,-44],[92,-70],[80,-31],[57,-10],[28,-3],[17,17]]);
-    for(let i=0;i<6;i++)fill(i%2?"#fdd76c":"#f6bc43",[[16+i*5,-27+i*2],[39+i*7,-46+i*3],[92-i*3,-76+i*10],[78-i*4,-44+i*8],[37,-7+i*2],[22,8]]);
-    fill("#f0b943",[[0,1],[15,-3],[24,24],[10,37],[0,43]]);
-    c.restore();
-  }
-  fill("#f7d467",[[-12,-23],[-10,-42],[0,-51],[12,-44],[22,-43],[24,-37],[9,-36],[11,-17]]);
-  c.fillStyle="#edc047";c.beginPath();c.arc(0,-3,17,0,Math.PI*2);c.fill();
-  c.fillStyle="#cd3d49";c.beginPath();c.arc(0,-3,12,0,Math.PI*2);c.fill();
-  c.fillStyle="#295c99";c.beginPath();c.arc(0,-3,12,0,Math.PI);c.bezierCurveTo(-8,-13,-1,-12,1,-4);c.bezierCurveTo(4,3,9,1,12,-3);c.fill();
+  // [BLDG-A] V39 generic badge (same as public/data/fleet-meta.json after scripts/patches/police-badge.mjs): white-rimmed blue shield, white
+  // five-point star and bar; the eagle and Taegeuk roundel (an agency-like emblem) are gone. The Node bake stubs this canvas (decal UVs only).
+  shield("#f4f6f8",1);shield("#1d4fa8",.93);
+  const star=[[0,-54],[11.8,-20.2],[47.6,-19.5],[19,2.2],[29.4,36.5],[0,16]];
+  for(const sign of [-1,1]){c.save();c.scale(sign,1);fill("#f4f6f8",star);c.restore();}
+  fill("#f4f6f8",[[-34,44],[34,44],[34,51],[-34,51]]);
   c.fillStyle="#fff";c.textAlign="center";c.font="bold 19px Arial";c.fillText("POLICE",0,67);c.restore();
   c.fillStyle="#16347e";c.textAlign="center";c.font="900 77px Arial, sans-serif";c.fillText("POLICE",610,99);
   c.font='900 96px "Apple SD Gothic Neo","Malgun Gothic",sans-serif';c.fillText("경찰",610,226);

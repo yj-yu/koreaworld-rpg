@@ -16,8 +16,11 @@ function markings() {
     for (const [col, s] of M.shields) { c.save(); c.scale(s, s); c.fillStyle = col; c.beginPath(); c.moveTo(...M.shield[0]); for (let i = 1; i < M.shield.length; i++) c.bezierCurveTo(...M.shield[i]); c.fill(); c.restore(); }
     for (const s of [-1, 1]) { c.save(); c.scale(s, 1); for (const [col, pts] of M.symPolys) poly(col, pts); c.restore(); }
     poly(...M.crown);
-    for (const [col, r] of [[FC[0], 17], [FC[1], 12]]) { c.fillStyle = col; c.beginPath(); c.arc(0, -3, r, 0, PI * 2); c.fill(); }
-    c.fillStyle = FC[2]; c.beginPath(); c.arc(0, -3, 12, 0, PI); c.bezierCurveTo(-8, -13, -1, -12, 1, -4); c.bezierCurveTo(4, 3, 9, 1, 12, -3); c.fill();
+    // [BLDG-A] V39 roundel 0 (scripts/patches/police-badge.mjs): generic badge, no Taegeuk roundel
+    if (M.roundel !== 0) {
+      for (const [col, r] of [[FC[0], 17], [FC[1], 12]]) { c.fillStyle = col; c.beginPath(); c.arc(0, -3, r, 0, PI * 2); c.fill(); }
+      c.fillStyle = FC[2]; c.beginPath(); c.arc(0, -3, 12, 0, PI); c.bezierCurveTo(-8, -13, -1, -12, 1, -4); c.bezierCurveTo(4, 3, 9, 1, 12, -3); c.fill();
+    }
     c.textAlign = 'center';
     for (const [col, font, txt, x, y, inSave] of M.texts) { if (!inSave && c.getTransform().e > 1) c.restore(); c.fillStyle = col; c.font = font; c.fillText(txt, x, y); }
   }

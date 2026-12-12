@@ -905,7 +905,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
 
   // [BLDG-B] regional graph helpers live outside the bundle (public/traffic-ext/regional.js, totalJS budget); loaded with the signals
-  let RX = null, FX = null, fxP = null, EM = null, emP = null;
+  let RX = null, FX = null, fxP = null, EM = null, emP = null, jamL = 0;
   const rxUrl = typeof document < 'u' ? new URL('traffic-ext/regional.js', document.baseURI).href : new URL(['..', '..', 'public', 'traffic-ext', 'regional.js'].join('/'), import.meta.url).href;
   const readySignals = Promise.all([fetch(assetUrl('data/seoul-signals.bin'))
     .then(r => (r.ok ? r.arrayBuffer() : null))
@@ -994,6 +994,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (const d of g.nodes) { d[3] = d[3].map(i => i + E1); d[4] = map[d[4]] ?? -1; d[5] += N1; nodes.push(d); }
     for (const e of g.edges) {
       e.id += E1; e.u += N1; e.v += N1; e.b = false; e.kr = 1; e.el = map[e.el] ?? -1;
+      // [BLDG-B] rush hour congestion zone weight of this edge (traffic-ext/regional.js jamZone)
+      e.jw = RX.jamZone ? RX.jamZone(e.mx, e.mz, manifest.origin) : 0;
       const k = cellKey(Mfloor(e.mx / 250), Mfloor(e.mz / 250)); (edgeBuckets.get(k) || edgeBuckets.set(k, []).get(k)).push(e.id); KB.add(k); edges.push(e);
     }
     // [BLDG-B] The first regional graph after arrival is built here, after the teleport spawn already ran on an empty graph, and the
@@ -1309,7 +1311,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // A bus took e.rt, the first route planned through the edge, at spawn and whenever it was off its route, so the first routes drew
   // every bus and a later route sharing their streets ran none (Ulsan 시청앞, route 9: no bus in 6 min; tests/korea-bus-shelters.mjs).
   // bus line number and name of its route (V36: N / 심야 on a night line during night service)
-  function busLine(ag, e) { const r = e.kr ? krR[ag.krt] : ag.l0, nl = e.kr && nbOn && krNR?.has(ag.krt) ? RX.nightLine(r) : r; ag.lineNo = nl?.no || ''; ag.lineName = nl?.name || ''; ag.headwayMin = r?.headwayMin || 0; }
+  function busLine(ag, e) { const r = e.kr ? krR[ag.krt] : ag.l0, nl = e.kr && nbOn && krNR?.has(ag.krt) ? RX.nightLine(r) : r; ag.lineNo = nl?.no || ''; ag.lineName = nl?.name || ''; ag.headwayMin = r?.headwayMin || 0;
+    // [BLDG-A] V38 player-facing label (regional: no estimate words; Seoul: none, so the shown label is lineNo / lineName, which street-traffic may renumber)
+    const sh = e.kr && RX?.routeShow ? (nl !== r ? RX.nightShow(r) : RX.routeShow(r)) : null; ag.showNo = sh?.no; ag.showName = sh?.name;
+  }
+  const shNo = ag => ag.showNo ?? ag.lineNo, shName = ag => ag.showName ?? ag.lineName;
   function krPick(e, ag) {
     // [BLDG-A] V36: on night service only the night lines of this edge (it starts on one, see pickSpawnEdge)
     let ks = e.nbs ? Object.keys(e.nbs) : [];
@@ -1502,7 +1508,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     let best = null, bd = maxDist;
     for (const ag of agents) if (ag.active && ag.isBus) {
       const d = Mhypot(ag.motion[4] - pos.x, ag.motion[6] - pos.z);
-      if (d < bd) { bd = d; best = { agent: ag, dist: d, lineNo: ag.lineNo, lineName: ag.lineName, headwayMin: ag.headwayMin }; }
+      if (d < bd) { bd = d; best = { agent: ag, dist: d, lineNo: ag.lineNo, lineName: ag.lineName, showNo: shNo(ag), showName: shName(ag), headwayMin: ag.headwayMin }; }
     }
     return best;
   }
@@ -1514,13 +1520,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const ag = ridingAgent, m = ag.motion; ridingAgent = null;
       const gx = m[4] - m[8] * 2.5, gz = m[6] + m[7] * 2.5;
       st.pos.set(gx, ag.edge?.ys ? m[5] : surfY(ag.edge, gx, gz, m[5], m[7], m[8]), gz); st.vy = 0; st.onGround = true;
-      onRideChange?.(false); if (!forceOff) onToast?.(fmt(T.alight, { no: ag.lineNo }));
+      onRideChange?.(false); if (!forceOff) onToast?.(fmt(T.alight, { no: shNo(ag) }));
       return false;
     }
     if (forceOff || st.mode !== 'walk') return false;
     const hit = nearestBus(st.pos, 16);
-    if (!hit) { const far = nearestBus(st.pos, 600); onToast?.(far ? fmt(T.near, { no: far.lineNo, name: far.lineName, dist: Mround(far.dist), hw: far.headwayMin }) : T.none); return false; }
-    ridingAgent = hit.agent; onRideChange?.(true); onToast?.(fmt(T.board, { no: ridingAgent.lineNo, name: ridingAgent.lineName }));
+    if (!hit) { const far = nearestBus(st.pos, 600); onToast?.(far ? fmt(T.near, { no: far.showNo, name: far.showName, dist: Mround(far.dist), hw: far.headwayMin }) : T.none); return false; }
+    ridingAgent = hit.agent; onRideChange?.(true); onToast?.(fmt(T.board, { no: shNo(ridingAgent), name: shName(ridingAgent) }));
     return true;
   }
 
@@ -1664,10 +1670,12 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     let sp = ag.pursuit ? 23 : ag.sr ? 17 : ag.maxSpeed;
     // [BLDG-B] coaches keep their 22 m/s for expressways (c 0); on city roads (terminal loops) 14 m/s
     if (ag.hw && e.c) sp = Mmin(sp, 14);
+    // [BLDG-B] rush hour congestion near the big regional junctions (jamL by hour, e.jw by place; traffic-ext/regional.js jamSpeed)
+    if (e.jw && jamL && !ag.pursuit && !ag.sr) sp = RX.jamSpeed(sp, e.jw * jamL);
     const sS = ag.isBus ? e.stopS : ag.hw ? e.ts : 0;
     if (sS > 0 && m[3] <= 0) {
       const s = sS - m[0];
-      if (s >= 0 && s < 18) { if (s < 1.8) { m[2] = e.kr && RX ? (ag.hw && TB ? TB.dwell(ag, e, simTime) : RX.busDwell(ag, e)) : 3; m[3] = e.kr ? m[2] + 4 : 28; m[1] = sp = 0; if (ag === ridingAgent) onToast?.(fmt(T.stop, { stop: e.sn, no: ag.lineNo })); } else sp = Mmin(sp, Mmax(2.5, s * 0.6)); }
+      if (s >= 0 && s < 18) { if (s < 1.8) { m[2] = e.kr && RX ? (ag.hw && TB ? TB.dwell(ag, e, simTime) : RX.busDwell(ag, e)) : 3; m[3] = e.kr ? m[2] + 4 : 28; m[1] = sp = 0; if (ag === ridingAgent) onToast?.(fmt(T.stop, { stop: e.sn, no: shNo(ag) })); } else sp = Mmin(sp, Mmax(2.5, s * 0.6)); }
     }
     // 교차로 회전: 다음 간선을 미리 골라 꺾이는 각도만큼 진입 전에 줄인다(직진 18, 직각 5m/s).
     const rem = e.L - m[0], hl = ag.len * 0.5, v = m[1];
@@ -1992,6 +2000,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (nbOn !== nbWas) { nbWas = nbOn; for (const a of agents) if (a.isBus && a.active && a.edge) busLine(a, a.edge); }
     // [BLDG-B] Friday and Saturday nights in the regional downtowns: every taxi runs (traffic-ext/nightlife.js via regional.js nightTaxi)
     const dnT = krN && RX?.nightTaxi ? Mmax(dn, RX.nightTaxi(px, pz, rushH, manifest.origin)) : dn;
+    // [BLDG-B] congestion level of the hour for the junction zones (advanceAgentSpeed)
+    jamL = krN && RX?.jamLevel ? RX.jamLevel(rushH) : 0;
     // [BLDG-B] riverside cyclists in regional cities (traffic-ext/cyclists.js, loaded on first use)
     if (krN && RX?.cyclists) (cyc ||= RX.cyclists({ THREE, scene, heightAt, unseen, lowSpec })).update(dt, px, pz, rushH, simTime);
     // [BLDG-A] regional freight zones (traffic-ext/freight.js: container trucks Busan ports to the Gyeongbu, mixers and dumps near sites)
@@ -2207,7 +2217,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       }
       return { simTime, totalSignals: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, glbSignalReady, heads };
     },
-    get riding() { return ridingAgent ? { lineNo: ridingAgent.lineNo, lineName: ridingAgent.lineName } : null; },
+    get riding() { return ridingAgent ? { lineNo: ridingAgent.lineNo, lineName: ridingAgent.lineName, showNo: shNo(ridingAgent), showName: shName(ridingAgent) } : null; },
     get roadworks() { return RW; }, get schoolRuns() { return SR; }, get nightServices() { return NS; }, get terminals() { return TB; }, get regional() { return krN > 0; },
     // [BLDG-A] regional freight zones (traffic-ext/freight.js), null until loaded: tests read zone state (meal hubs, rural)
     get freightZones() { return FX; },

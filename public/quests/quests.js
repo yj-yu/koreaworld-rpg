@@ -82,7 +82,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     const desc = {
       [QI[15]]: () => fmt(pk ? QH.taxiPickup : QH.taxiDrop, { from: m.fromName, to: m.toName, dir, dist, fare: fa }),
       [QI[14]]: () => fmt(pk ? QH.delPickup : QH.delDrop, { shop: m.shopName, to: m.toName, dir, dist, fare: fa }),
-      [QI[16]]: () => fmt(QH.busDesc, { r: traffic?.riding ? fmt(QH.busRide, { line: traffic.riding.lineNo }) : fleet?.currentId === QI[25] ? QH.busShuttle : QH.busHint, hit: m.stopsHit, t: m.targetName, dir, dist }),
+      [QI[16]]: () => fmt(QH.busDesc, { r: traffic?.riding ? fmt(QH.busRide, { line: traffic.riding.showNo ?? traffic.riding.lineNo }) : fleet?.currentId === QI[25] ? QH.busShuttle : QH.busHint, hit: m.stopsHit, t: m.targetName, dir, dist }),
       [QI[17]]: () => (btns += ab('snap', QB.snap), fmt(QH.photo, { t: m.targetName, dir, dist })),
       [QI[13]]: () => (btns += ab('tm', tmOn ? QB.tmOn : QB.tmOff), fmt(QH.tm, { t: m.targetName, dir, dist })),
     }[m.kind]?.() || '';
@@ -214,6 +214,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (cd.summaryCard) { const j = cd.summaryCard(); addCard(j.got, j.title, j.desc, [['📋 공유 문구 복사', () => cd.copyShare()]]); }
         // 기념품 상자(도시 첫 도장 때 그 고장 기념품)
         if (cd.souvenirCard) { const v = cd.souvenirCard(); addCard(v.got, v.title, v.desc, []); }
+        // 광역시 기념품 선반: 광역시마다 도장 5개면 선반에 하나
+        if (cd.shelfCard) { const v = cd.shelfCard(); addCard(v.got, v.title, v.desc, []); }
         addCard(sm.cities > 0, `🧭 도착 도장 ${sm.cities}/${sm.total}, 완성 ${sm.complete}`, '서울 밖 도시에 들어서면 이름 배너와 첫 도착 도장, 도시 안 명소,역 근처(200~350m)에 가면 발견 도장. / 검색으로 해운대, 경주 첨성대 등', []);
         // 광역시 맛 지도(시장,먹거리 골목) 카드: 도시 카드보다 먼저, 모듈이 옛 판이면 없음
         // 오일장: 오늘 장 서는 곳과 가장 가까운 장으로
@@ -244,6 +246,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (cd.passCard) { const v = cd.passCard(); addCard(v.got, v.title, v.desc, []); }
         if (cd.festCard) { const f = cd.festCard(P.x, P.z); addCard(f.got, f.title, f.desc, f.go ? [['🎉 지금 축제로', () => { toggle(false); f.go(); }]] : []); }
         if (cd.marketCard) { const m = cd.marketCard(P.x, P.z); addCard(m.got, m.title, m.desc, m.go ? [['🧺 가장 가까운 장으로', () => { toggle(false); m.go(); }]] : []); }
+        // 광역시 기차 순례: 하루 안에 기차로 광역시 5곳, 오늘 진행과 다음 기차
+        if (cd.hopperCard) { const v = cd.hopperCard(P.x, P.z); addCard(v.got, v.title, v.desc, v.btns.map(([b, f]) => [b, () => { toggle(false); f(); }])); }
         // 철도 여행자(KTX,SRT 역 도장): 노선마다, '다음 역으로'는 그 노선의 가장 가까운 미도장 역으로
         for (const c of cd.railCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.go ? [['🚄 다음 역으로', () => { toggle(false); c.go(); }]] : []);
         for (const c of cd.photoCards?.(P.x, P.z) || []) addCard(c.got, c.title, c.desc, c.go ? [['📸 다음 명소로', () => { toggle(false); c.go(); }]] : []);

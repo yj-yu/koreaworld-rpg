@@ -9,6 +9,7 @@ import {
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
 import { weekday } from '../traffic-ext/nightlife.js';
+import { dialectFor } from './dialect.js';
 
 const { hypot: hy, min, max, sin, cos, atan2, abs, round, floor, sqrt } = Math;
 // 병합 NPC 메시: 다른 아키타입 정점은 셰이더 첫머리에서 클립 밖 한 점으로 보내고 반환(면적 0 → 래스터 없음, 본 텍스처 조회 생략)
@@ -340,12 +341,15 @@ export function createNpcManager(
   const crowdKey = (wKey, h) => `${wKey}:${~~(h * 2)}:${sim?.gen | 0}:${weekday()}`;
   // [BLDG-B] crowd rebuild count, read by tests/perf-guard-regional.mjs (an every-frame rebuild shows as one per frame)
   let refreshN = 0;
+  // 지방 말씨(npc/dialect.js): 경상,전라,충청 도시에서 가까운 어른 시민의 짧은 인사 말풍선과 대화창 인사 한 줄. 군중을 다시 짤 때 지역으로 정함
+  let curDia = null;
   function refreshActive(px, pz, tod, wMode) {
     if (!ready || disposed) return;
     refreshN++;
     const h = effH(), wKey = effW(wMode), key = crowdKey(wKey, h), tx0 = floor(px / CS), tz0 = floor(pz / CS), dpOf = a => d2(a.x, a.z, px, pz);
     if (d2(px, pz, lastPX, lastPZ) > 220 || key !== lastKey) { warmed = false; if (key !== lastKey) { liveAct.clear(); liveCr.clear(); } }
     const [cLat, cLon] = toLL(px, pz, 6), dGu = detectDistrict?.(cLat, cLon)?.name, krR = !dGu && streamer.korea?.detectRegion?.(cLat, cLon);
+    curDia = krR ? dialectFor(krR.sido) : null;
     // [BLDG-B] regional citizens by hour and five-day market crowds (npc/regional-crowd.js): rc.f scales the walking crowd, rc.cap the
     // people in view; the sidewalk zone weights and the chunk capacity are read at the curve's peak hour (12.5, as Seoul at lunch) and
     // rc.f (<= 1, 1 at the peak) scales them down at other hours, so the hour shape comes from rc alone
@@ -740,7 +744,7 @@ export function createNpcManager(
       if (dp < bestD) { bestD = dp; bestA = a; }
       if (!cr) {
         if ((hl || nc) && dp < talkD) { talkD = dp; talkA = a; }
-        const amb = !quietMode && ((simT + (a.hs0 & 7)) % 9) < 3.6 ? (isR && dp < 11 ? RD.rainSay[a.hs0 & 1] : !isR && isKid(a.npc) && dp < 9 ? RD.kidSay[a.hs0 & 1] : '') : '';
+        const amb = !quietMode && ((simT + (a.hs0 & 7)) % 9) < 3.6 ? (isR && dp < 11 ? RD.rainSay[a.hs0 & 1] : !isR && isKid(a.npc) && dp < 9 ? RD.kidSay[a.hs0 & 1] : curDia && !isR && dp < 8 ? curDia.lines[(a.hs0 >>> 3) % curDia.lines.length][0] : '') : '';
         const bt = !open && camera && (hl && dp < 15 ? a.hs2 : walking && (nc || spc) && (bubU === a.npc.uuid || bubCd <= 0) ? a.say : amb);
         if (bt && dp < (hl ? 15 : bubD) && (tmpV.set(a.x, gy + a.hM + .32, a.z).project(camera), abs(tmpV.z) < 1 && abs(tmpV.x) < .92 && abs(tmpV.y) < .92)) {
           a._bt = bt; bubA = a; bubD = hl ? dp * .7 : dp; bx = (tmpV.x * .5 + .5) * innerWidth | 0; by = (-tmpV.y * .5 + .5) * innerHeight | 0;
@@ -822,7 +826,7 @@ export function createNpcManager(
       S, T, ui, social, hvr, esc, cls, d2, f, H, el, fmtTpl, fmtClk, fmtA, HONORIFIC_REGISTERS, NemotronBridge, selectHonorificRegister,
       hashString, addMem, mkO, isKid, npkTrait, spkTp, planAt, cl, rd, ldJ, svJ, mkEl, NID, NK, NT, KEY, getKey, getMem, saveMem, chatMap,
       pAff, actIds, findAg, findNpc, noOcc, occOf, todOf, effW, effH, destFor, swFor, setNav, track, closeDrawer, setOpen, bump,
-      stepSocialNow, refreshActive, poolFor, toLL, toX, toZ, drawerEl, tickerEl, promptEl, bub, st, env, onToast, show,
+      stepSocialNow, refreshActive, poolFor, toLL, toX, toZ, drawerEl, tickerEl, promptEl, bub, st, env, onToast, show, dia: () => curDia,
     }), e => console.warn('[npc-ui] off', e.message));
     const ba = pack.boneAnimation || {}, i16 = ba.enc === 'd240z' ? unz(bBuf) : new Int16Array(bBuf), f32 = new Float32Array(i16.length), qs = ba.quantScale || 2048;
     for (let i = 0; i < i16.length; i++) f32[i] = i16[i] / qs;

@@ -353,7 +353,7 @@ export async function createCityInteract(g) {
       const tr = g.traffic(), rows = [], seen = new Set();
       for (const ag of tr?.agents || []) if (ag.active && ag.isBus && !seen.has(ag.lineNo)) {
         const d = Math.hypot(ag.motion[4] - c.x, ag.motion[6] - c.z);
-        if (d < 900) { seen.add(ag.lineNo); rows.push([d, fmt(T.busEta, { no: ag.lineNo, name: ag.lineName, m: Math.max(1, Math.round(d / 8 / 60)), d: Math.round(d) })]); }
+        if (d < 900) { seen.add(ag.lineNo); rows.push([d, fmt(T.busEta, { no: ag.showNo ?? ag.lineNo, name: ag.showName ?? ag.lineName, m: Math.max(1, Math.round(d / 8 / 60)), d: Math.round(d) })]); }
       }
       rows.sort((a, b) => a[0] - b[0]);
       const sub = rows.length ? rows.slice(0, 4).map(r => r[1]).join('\n') : T.busNone;
