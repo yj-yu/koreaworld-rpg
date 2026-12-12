@@ -4,7 +4,9 @@
 //   흔적은 다음에 같은 사람에게 깃들면 보이고, 일과가 바뀌면 그날 뒤에 이어지는 한 줄(f)과 두 번째 장면이 나온다.
 // 번들 밖 모듈. 새로 깃들 때 불러온다(시작 카드, 시민으로 살아보기). 카드는 오른쪽에 작게 뜨고 게임을 멈추지 않으며, 계속 물어보기를 끄면(s.q=0) 더 뜨지 않는다. 깃든 동안만 15초에 한 번 npc.life를 읽는다.
 // 글: public/data/god/vignettes.json (놀이용 글, 실제 사람이나 통계가 아님)
+import { isRestDay } from '../lib/kr-holidays.js';
 const D = document, U = p => new URL(p, D.baseURI).href;
+const REST = () => isRestDay();
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 // 받침에 맞춘 조사: {f}를, {c}가, {f}와, {w}로 처럼 쓰면 이름 끝 글자에 맞게 바꾼다. 영어 화면이면 틀 글을 먼저 사전으로 바꾼다
@@ -85,7 +87,8 @@ function vars(n, npc, h) {
   };
 }
 // 장면에 h: [시작, 끝] 시각이 있으면 그 사람 시계가 그 사이일 때만 고른다 (끝이 작으면 자정을 넘긴다). 맞는 장면이 없으면 시각 없는 장면만, 그것도 없으면 고르지 않는다
-const atHour = (s, hr) => !s.h || (s.h[0] <= s.h[1] ? hr >= s.h[0] && hr < s.h[1] : hr >= s.h[0] || hr < s.h[1]);
+// wd: 1이면 일하는 날(평일)만, 0이면 쉬는 날(주말, 공휴일, public/lib/kr-holidays.js)만. 출근길 장면이 일요일에 뜨지 않게
+const atHour = (s, hr) => (s.wd == null || s.wd === +!REST()) && (!s.h || (s.h[0] <= s.h[1] ? hr >= s.h[0] && hr < s.h[1] : hr >= s.h[0] || hr < s.h[1]));
 const pickOne = (a, n, salt, hr) => { const c = hr == null ? a : a?.filter(s => atHour(s, hr)); return c?.length ? c[((n.uuid.charCodeAt(1) || 0) + salt) % c.length] : null; };
 
 // 선택 하나의 결과: 생활 활동, 외로움 풀기, 지갑, 흔적
@@ -115,7 +118,7 @@ export async function start(n, h) {
   const me = { n, k: k0, t0: Date.now(), beats: 0, f: null, e: null, stop: null };
   run = me;
   // 오늘의 소원(wish.js): 마음 상태에 맞는 소원 하나. 플레이어가 세상에서 직접 해 주면 이루어지고, 떠난 뒤 한 줄에도 남는다
-  const ws = await import(U('god/wish.js')).then(W => W.start({ n, sit, v, npc, fill, onDone: e => { me.e = e; } })).catch(() => null);
+  const ws = await import(U('god/wish.js')).then(W => W.start({ n, sit, v, npc, fill, hr, onDone: e => { me.e = e; } })).catch(() => null);
   if (run !== me) return;
   const head = `<div class="k">${esc(J.ui.k0)}</div><div class="m"><span>${esc(J.ui.mind)}</span>: <span translate="no">${esc(fill(J.mind[sit] || J.mind.ok, v))}</span>${st ? `, <span>삶의 만족</span> ${st.p.ls}/10` : ''}</div>`
     + (NEEDV.has(sit) && PY?.why ? ((y) => y.length ? `<div class="m"><span>${esc(J.ui.why)}</span>: <span translate="no">${esc(y.map(x => window.__i18n?.tr?.(x) ?? x).join(', '))}</span></div>` : '')(PY.why(n)) : '')

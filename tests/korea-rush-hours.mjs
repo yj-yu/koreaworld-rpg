@@ -49,7 +49,7 @@ const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinit
 const trafficMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/traffic-meta.json'), 'utf8')), ws = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8'));
 setTrafficMeta(trafficMeta);
 await loadTrafficPack('models/traffic-pack.fmb');
-globalThis.__game = { env: { tod: 'noon' } };
+globalThis.__game = { env: { tod: 'noon' }, weekday: 3 }; // a Wednesday: the weekday rush curve (weekends, holidays: tests/korea-weekend-traffic.mjs)
 const st = { pos: new THREE.Vector3(0, 0, 0), mode: 'walk', yaw: 0, vy: 0, onGround: true };
 // regional stops as public/props-ext/korea-stops.js hands them over (scene.userData.xs within 1.5 km, real public/korea/bs_*.json tiles)
 const scene = new THREE.Scene(), xs = [];
@@ -80,7 +80,7 @@ const npc = null;
 const frame = () => T.update(1 / 30, st.pos, null, npc);
 st.pos.set(X, 0, Z); T.onTeleport(st.pos); scene.userData.xs = xs; scene.userData.xsV = 1;
 for (const k of order) loaded.set(k, full.get(k)); cc++;
-globalThis.__game = { hour: 13 };
+globalThis.__game = { hour: 13, weekday: 3 };
 for (let k = 0; k < 120; k++) { frame(); if (k % 10 === 0) await new Promise(r => setTimeout(r, 5)); }
 // road km within 500 m (regional edges, each direction counted once: an undirected way is one km here)
 const R = 500, seen = new Set(); let km = 0;
@@ -92,7 +92,7 @@ for (const e of T.graph.edges) {
 const cars = () => T.agents.filter(a => a.active && !a.isBus && !a.hw && Math.hypot(a.motion[4] - X, a.motion[6] - Z) < R).length;
 const res = {};
 for (const h of [8, 13, 18, 2]) {
-  globalThis.__game = { hour: h };
+  globalThis.__game = { hour: h, weekday: 3 };
   let sum = 0, n = 0;
   for (let k = 0; k < 150 * 30; k++) { frame(); if (k % 30 === 0) await new Promise(r => setTimeout(r, 1)); if (k >= 90 * 30 && k % 15 === 0) { sum += cars(); n++; } }
   const st2 = T.stats().rush;
