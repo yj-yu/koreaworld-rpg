@@ -22,10 +22,10 @@ def point(position):
     return len(VERTICES) - 1
 
 
-def profile(sections, sides=8, petal_depth=0, *, cap_bottom=True, cap_top=True):
+def profile(sections, sides=8, petal_depth=0, *, cap_bottom=True, cap_top=True, crest_rises=None):
     """Connect courses given as (height, radius, roundness)."""
     rings = []
-    for height, radius, roundness in sections:
+    for course, (height, radius, roundness) in enumerate(sections):
         ring = []
         for index in range(sides):
             angle = index * math.tau / sides + PHASE
@@ -34,7 +34,11 @@ def profile(sections, sides=8, petal_depth=0, *, cap_bottom=True, cap_top=True):
             petal = math.cos(8 * (angle - PHASE))
             span = radius * (octagon + roundness * (1 - octagon))
             span += petal_depth * roundness * petal
-            ring.append(point((span * math.cos(angle), span * math.sin(angle), height)))
+            rise = crest_rises.get(course, 0) if crest_rises else 0
+            crest = max(0, petal)
+            span -= 0.12 * rise * crest
+            ring.append(point((span * math.cos(angle), span * math.sin(angle),
+                               height + rise * crest)))
         rings.append(ring)
     if cap_bottom:
         FACES.append(tuple(reversed(rings[0])))
@@ -172,8 +176,9 @@ def corner_flowers(radius, base, scale):
 def build():
     # Overall height is published. Section proportions are visual estimates.
     lower_plinth()
+    # The lower lotus has upright ear ornaments on the outer petal shoulders.
     profile([(0.36, 1.27, 0), (0.40, 1.30, 0.45), (0.50, 1.28, 1),
-             (0.66, 1.13, 1), (0.81, 0.91, 0.55), (0.87, 0.76, 0)], 64, 0.065)
+             (0.66, 1.13, 1), (0.81, 0.91, 0.55), (0.87, 0.76, 0)], 64, 0.065, crest_rises={2: 0.23})
     profile([(0.87, 0.73, 0), (0.91, 0.76, 0.55), (1.01, 0.75, 0.65),
              (1.055, 0.70, 0), (1.13, 0.70, 0)], 64, 0.022)
     profile([(1.13, 0.64, 0), (1.23, 0.63, 0), (1.36, 0.54, 0.35),
@@ -283,6 +288,14 @@ def review(path):
             assert abs(inset(center, 0.16) - 0.024) < 1e-5, side
             assert abs(inset(center, 0.218) - 0.024) < 1e-5, side
             assert abs(inset(center + 0.12, 0.218)) < 1e-5, side
+    for side in range(8):
+        angle = PHASE + side * math.pi / 4
+        for offset, expected in ((0, True), (math.pi / 16, False)):
+            heading = angle + offset
+            outward = Vector((math.cos(heading), math.sin(heading), 0))
+            hit = surface.ray_cast(outward * 1.55 + Vector((0, 0, 0.70)), -outward, 0.26)[0]
+            assert (hit is not None) == expected, (side, offset, hit)
+    print("Verified eight lower lotus crests and intervening valleys.")
     print("Verified centered base, 6.36 m height, eave span, chamber, shaft, both roof courses, three lotus bearings and 16 plinth recesses.")
 
     scene = bpy.context.scene
@@ -302,8 +315,8 @@ def review(path):
     scene.render.image_settings.quality = 87
     scene.render.resolution_percentage = 100
     for name, position, target, scale, resolution in (
-        ("lotus-bearings-courtyard", (6, -11, 4.4), (0, 0, 3.17), 7.2, (720, 900)),
-        ("lotus-bearings-detail", (3, -8, 1.4), (0, 0, 2.22), 2.58, (840, 580)),
+        ("lower-lotus-courtyard", (6, -11, 4.4), (0, 0, 3.17), 7.2, (720, 900)),
+        ("lower-lotus-detail", (3, -8, 3.2), (0, 0, 0.63), 3.3, (840, 580)),
     ):
         camera.location = position
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
