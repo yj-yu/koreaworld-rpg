@@ -1,0 +1,13 @@
+{
+  "id": "daegu-old-gomo-station",
+  "kind": "landmark",
+  "name": "Old Gomo Station, Daegu (대구 옛 고모역)",
+  "files": ["models/heroes/daegu-old-gomo-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.678414, 35.858341],
+  "notes": "Unplaced original Blender exterior of Gomo Museum, the repurposed station house at 208 Gomo-ro, Suseong District (https://www.sscf.or.kr/pages/sub.htm?nav_code=new1745543957). The 2019 Suseong District panorama workbook gives the provisional WGS84 interior camera locator above (https://www.data.go.kr/data/15102353/fileData.do). The museum stands on the southwest side of the railway. Estimated forecourt bearing is about 239 degrees true from the nearby OSM rail alignment (https://www.openstreetmap.org/way/309737887). Verify the building center, grade and exact bearing before placement. The 2018 reopening coverage reports 115 square meters for the station house (https://www.khan.co.kr/article/201808151415001/amp). The 15.80 x 7.06 m main footprint, 0.72 m projection and 16.49 x 4.71 x 9.93 m overall dimensions in X/Y/Z are model estimates. Meters, +Y up, local +Z toward the forecourt, origin at the center of the main foundation at ground level. The Suseong Cultural Foundation and Suseong District photos show the offset cross-gable, flat forecourt hood, and pitched trackside canopy with exposed braces (https://www.sscf.or.kr/data/upload/20250428092947680ecbfb8b395 and May 2024 district gallery linked in the audit). Blender renders and ray checks of the reimported GLB verify both ridges, both hood profiles, post position and door recess. Tile pattern, brickwork, glazing and concealed areas are simplified. See audit/regional-landmarks/daegu-old-gomo-station.md."
+}

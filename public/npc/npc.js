@@ -266,6 +266,53 @@ export function createNpcManager(
   }
 
   const pairC = new WeakMap();
+  // [BLDG-B] crosswalks over wide regional roads. Chain ends are linked only within 18.5 m, so citizens never crossed the 18 to 26 m
+  // arterials at regional signal junctions (Seomyeon: 2 of 19 signal junctions had a crossing link). Outside Seoul (chunks not in the
+  // Seoul manifest), two chain ends by a crosswalk pad (road detail 2, korea-stream joins the junctions so the worker paints them)
+  // 18.5 to XL_MAX m apart are linked as a crossing (cr, so the walker waits for the pedestrian light, traffic pedGo) when the line between
+  // them runs only over pad and pavement, at least XL_PAD of it pad, with no roof or water on it. Checked once per chain pair (pairX)
+  const XL_MAX = 36, XL_PAD = .6, pairX = new WeakMap();
+  const padA = (x, z) => swA(x, z, 2) > -1e8 && !(swA(x, z) > -1e8);
+  // a pad within 5 m of chain end e (8 directions at 2.5 and 5 m), kept on the chain
+  const padEnd = (c, e) => {
+    const k = e ? 'pe1' : 'pe0';
+    if (c[k] === undefined) {
+      const x = e ? c.p.at(-2) : c.p[0], z = e ? c.p.at(-1) : c.p[1]; let f = 0;
+      for (const r of [2.5, 5]) for (let q = 0; q < 8 && !f; q++) if (padA(x + cos(q * Math.PI / 4) * r, z + sin(q * Math.PI / 4) * r)) f = 1;
+      c[k] = f;
+    }
+    return c[k];
+  };
+  const xOk = (ax, az, bx, bz, d) => {
+    const n = Math.ceil(d / 1.5); let p = 0;
+    for (let k = 1; k < n; k++) {
+      const qx = ax + (bx - ax) * k / n, qz = az + (bz - az) * k / n;
+      if (rfA(qx, qz) > -1e8 || coverAt(qx, qz) === 3) return 0;
+      if (padA(qx, qz)) p++; else if (!(swA(qx, qz) > -1e8)) return 0;
+    }
+    return p >= XL_PAD * (n - 1);
+  };
+  function longCross(all) {
+    const Q = [], G = new Map(), gk = (x, z) => floor(x / XL_MAX) * 65536 + floor(z / XL_MAX);
+    for (const c of all) if (!manifest.chunks?.[`${c.tx},${c.tz}`]) for (const e of [0, 1]) if (padEnd(c, e)) {
+      const q = [c, e, e ? c.p.at(-2) : c.p[0], e ? c.p.at(-1) : c.p[1], e ? c.y1 : c.y0], k = gk(q[2], q[3]);
+      Q.push(q); const a = G.get(k); a ? a.push(Q.length - 1) : G.set(k, [Q.length - 1]);
+    }
+    for (let i = 0; i < Q.length; i++) {
+      const [A, ea, ax, az, ay] = Q[i], cj = [];
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const j of G.get(gk(ax + a * XL_MAX, az + b * XL_MAX)) || []) if (j > i) cj.push(j);
+      for (const j of cj.sort((p, q) => p - q)) {
+        const [B, eb, bx, bz, by] = Q[j], d = d2(ax, az, bx, bz);
+        if (A === B || d <= 18.5 || d > XL_MAX || abs(ay - by) > .75) continue;
+        let pm = pairX.get(A), ok = pm?.get(B)?.[ea * 2 + eb];
+        if (ok === undefined) { if (!pm) pairX.set(A, pm = new Map()); const r = pm.get(B) || [], v = xOk(ax, az, bx, bz, d); r[ea * 2 + eb] = v; pm.set(B, r); ok = v; }
+        if (!ok) continue;
+        const la = ea ? A.n1 : A.n0, lb = eb ? B.n1 : B.n0;
+        if (la.length < 5) la.push([B, eb, true]);
+        if (lb.length < 5) lb.push([A, ea, true]);
+      }
+    }
+  }
   function activeNets(tx0, tz0) {
     for (const [k, n] of chunkNets) if (!hRd(n.tx, n.tz) || abs(n.tx - tx0) > 2 || abs(n.tz - tz0) > 2) chunkNets.delete(k);
     const nets = []; n3((dx, dz) => { const n = getChunkNet(tx0 + dx, tz0 + dz); if (n) nets.push(n); });
@@ -306,6 +353,7 @@ export function createNpcManager(
           if (lb.length < 4) lb.push([A, ea, cr]);
         }
       } }
+      longCross(all);
       for (const n of nets) n.ls = ls;
     }
     return nets;
@@ -753,7 +801,9 @@ export function createNpcManager(
       else if (g && !g.ab) [tx, tz] = kidXY(g, a.ks);
       else { cacheWayTarget(a); tx = a._tx; tz = a._tz; }
       const rem = d2(tx, tz, a.x, a.z);
-      if (a.xg && a.wt < .05) { if (!pedGo || pedGo((a.x + tx) / 2, (a.z + tz) / 2, tx - a.x, tz - a.z)) a.xg = 0; else a.wt = .3; }
+      // [BLDG-B] crowd citizens are made without wt (mkA, isCrowd): `undefined < .05` is false, so they crossed without looking at the
+      // pedestrian light; a missing wt counts as 0
+      if (a.xg && !(a.wt >= .05)) { if (!pedGo || pedGo((a.x + tx) / 2, (a.z + tz) / 2, tx - a.x, tz - a.z)) a.xg = 0; else a.wt = .3; }
       const nc = a.talkT > 0 && a.w, spc = a.specT > 0, tk = !cr && open && sel?.uuid === a.npc.uuid, hl = a.hl && !ride, gr = a.grT > 0 && a.grW;
       // 반응: 사고가 나면 22m 안 사람들이 둘러서서 보고 셋 중 하나는 휴대폰으로 신고한다. 걸어서 가까이 지나가면 손을 흔든다.
       if (crash && simT - crash.t < .4 && a !== crash.a && !a.kdT && !a.st && !(a.wt > 99) && d2(a.x, a.z, crash.x, crash.z) < 22) {
@@ -1002,7 +1052,7 @@ export function createNpcManager(
     who: findNpc, aff: u => pAff.get(u) || 0, chatLog: u => chatMap.get(u) || [],
     chat: async (u, t) => { const n = findNpc(u), m = chatMap.get(u); if (!n) return; sel = n; t ? await sendUtterance(t) : m?.some(x => !x.o) || await sendUtterance(ui.gr, !!m?.length); },
     lm: async o => (await uxP, ux?.lm(o)),
-    liveAs: async (n, q, h) => (await readyPromise, await uxP, ux?.liveAs(n, q, h)), get life() { return ux?.life; }, get regionalCrowd() { return lastRc; },
+    liveAs: async (n, q, h) => (await readyPromise, await uxP, ux?.liveAs(n, q, h)), get life() { return ux?.life; }, get regionalCrowd() { return lastRc; }, get walkNets() { return [...chunkNets.values()]; },
     // [BLDG-B] console: (await __game.ensureNpc()).countInView() -> people placed, in the camera view within 120 m, and why none would show
     countInView() {
       camera.updateMatrixWorld(); const F = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), V = new THREE.Vector3();

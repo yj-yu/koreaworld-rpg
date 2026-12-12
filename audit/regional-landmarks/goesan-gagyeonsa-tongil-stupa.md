@@ -1,0 +1,25 @@
+# Stupa of Buddhist Monk Tongil at Gagyeonsa Temple, Goesan
+
+Both tier-two landmarks already have committed GLBs and manifests. The hero catalog and worktrees showed no Tongil stupa, and the wishlist showed no claim for it. The open regional asset PR covers Beomeosa in Busan and Cheomseongdae has a separate branch. Goesan already has the Boansa pagoda, so this adds a distinct monument in a represented county. [Asset wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional asset PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Site and scale
+
+The provincial archive locates the stupa above the temple on the ridge, farther up than the commemorative stele. The Academy records restoration in 1983. The KHS map control gives the provisional WGS84 locator [127.927509, 36.751485]. The model covers the stupa and its footing. Local +Z faces the modeled door panel and the footing center is at Y=0. An independent footing center, contact grade and door-face bearing are still needed for runtime placement. [Provincial archive](https://archive.chungbuk.re.kr/prog/assetsDetail/0208/AS000000007932Do6bK0/view.do?mno=0208_0_6353&searchFirst=6350) [KHS designation and map](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123313700000)
+
+- **Published dimensions and construction.** The Academy and provincial archive give 2.30 m, adopted for the model. A Goesan county inventory gives 2.45 m and the difference in measurement datums remains unresolved. The Academy describes an octagonal plan, sixteen downward lotus petals on the lower pedestal, sixteen upward petals above, doors on opposing faces and an opening for the mast in the surviving finial seat. [Academy construction record](https://encykorea.aks.ac.kr/Article/E0005377) [County inventory, p. 84](https://www.goesan.go.kr/DATA/bbs/161/add_71586ffd4d8e82d13c3692c94e9e47bb1.pdf#page=84)
+- **Model estimates.** The 1.59 m square bounding envelope, course heights, petal and door profiles, socket diameter and depth, and individual roof corner shapes are estimates. The model represents the unequal surviving roof ornaments with rounded and low hip ends. Their exact order around the stone, damage contours and carving patterns need a measured plan and closer views. The county tourism record describes four soffit steps while the provincial archive describes three. The model includes three corbel ledges below the broad projecting eave. [County description](https://www.goesan.go.kr/tour/selectTourInfo.do?clgn=&key=887&tourNo=576)
+
+## Blender verification
+
+- The [approach render](goesan-gagyeonsa-tongil-stupa-approach.jpg) was compared with the wooded-side KHS photograph and the reverse Goesan view for the broad low base, taller shaft above the lotus collar, deep roof with asymmetric upturned corners and short surviving crown. Photo capture dates are unlisted. Eight horizontal rays on the reimported GLB confirm that each roof face projects beyond the shaft. Two vertical rays distinguish the top of the seat from the recessed socket floor. [KHS view](https://www.heritage.go.kr/unisearch/images/treasure/1617287.jpg) [Goesan reverse view](https://www.goesan.go.kr/DATA/tour/old/1446603166580_NcW80mfJoITGqjqfWf2V.jpg)
+- The [pedestal detail](goesan-gagyeonsa-tongil-stupa-lotus-bands.jpg) was compared with the same photographs for the two lobed lotus bands separated by the narrower shaft. Blender checks two relief peaks on each of eight faces per band, 32 in total. The nested lower petals and individual chips are simplified. The photographs were used only for visual comparison.
+
+Reproduce the export, rays and review images with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_goesan_gagyeonsa_tongil_stupa.py -- --review`. The focused validator passed at 679,116 bytes, 17,660 triangles, one draw call and zero textures or warnings. Bounds are 1.59 x 2.30 x 1.59 m in X/Y/Z.
+
+## Next regional revision
+
+Queue the Bonjeoksa Temple Site Three-story Stone Pagoda in Taebaek. The May 2017 field account identifies the first roof stone's drip groove. The measured survey indexes the underside and section on pp. 121 and 123. Obtain a readable sheet or scaled underside view before changing the groove path, depth or corner returns. Recheck the hill-backed silhouette and low soffit on the reimported GLB. Preserve the published 2.97 m reconstruction height, unplaced status and existing ceilings of 341,164 bytes, 6,332 triangles, one draw call and zero textures. [Taebaek audit](taebaek-bonjeoksa-pagoda.md) [May 2017 field account](https://12977705.tistory.com/8725416) [Measured survey catalogue](https://dl.nanet.go.kr/detail/MONO12024000009701)
+
+## 한국어 요약
+
+괴산 각연사 뒷산에 있는 통일대사탑을 블렌더에서 제작했다. 한국학중앙연구원과 충북 아키비움이 기록한 높이 2.30 m를 적용했다. 괴산군 자료에는 2.45 m로 기록되어 있으나 측정 기준의 차이는 확인되지 않았다. 받침 너비와 연꽃 조각, 찰주 구멍의 세부 치수는 추정했다. 국가유산청과 괴산군 사진을 바탕으로 팔각 기단, 넓은 지붕과 남아 있는 노반을 확인했다. GLB를 다시 불러와 처마 여덟 면, 연꽃 두 단의 돌출부 서른두 곳과 찰주 구멍을 검사했다. 받침 중심 위치, 지면 높이와 문비의 실제 방위를 확인할 때까지 배치를 보류한다. 다음 수정 대상은 태백 본적사지 삼층석탑이며, 초층 지붕돌 물끊기 홈은 실측 단면이나 축척이 있는 하부 사진을 확보한 뒤 검토한다.

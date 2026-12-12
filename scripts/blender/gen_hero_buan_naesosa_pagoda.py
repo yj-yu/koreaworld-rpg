@@ -16,7 +16,7 @@ GLB = ROOT / "public/models/heroes" / f"{ASSET}.glb"
 HEIGHT = 3.46
 LOWER_CAP = 1.43
 STEP = .027
-RIM_CENTER_LOSS = (0, .018, .028)
+RIM_CENTER_LOSS = (.012, .018, .028)
 # Soffit elevation, body width, eave width, roof top, seat width.
 ROOFS = (
     (1.93, .63, 1.03, 2.28, .51),
@@ -136,8 +136,8 @@ def verify(scene):
                       for offset in (.086, .061, .037)]
         assert elevations[1] > max(elevations[0], elevations[2]) + .009
 
-    # Check the widest fascia ring at every face center and corner on both worn roofs.
-    for story in (2, 3):
+    # Check the widest fascia ring at every face center and corner on all three roofs.
+    for story in range(1, len(ROOFS) + 1):
         soffit, _, eave, _, _ = ROOFS[story - 1]
         rim = roof_edge(soffit + 3 * STEP + .052, eave, story, .033,
                         RIM_CENTER_LOSS[story - 1])
@@ -179,7 +179,7 @@ def review():
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
-        scene.render.filepath = str(AUDIT / f"{ASSET}-middle-rim-{label}.jpg")
+        scene.render.filepath = str(AUDIT / f"{ASSET}-lower-rim-{label}.jpg")
         bpy.ops.render.render(write_still=True)
 
 

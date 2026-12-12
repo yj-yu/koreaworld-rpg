@@ -1,0 +1,13 @@
+{
+  "id": "jangheung-borimsa-bojo-stupa",
+  "kind": "landmark",
+  "name": "Stupa of Master Bojo at Borimsa Temple (장흥 보림사 보조선사탑)",
+  "files": ["models/heroes/jangheung-borimsa-bojo-stupa.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.89749, 34.808499],
+  "notes": "Unplaced original Blender geometry of the registered stupa east of the Borimsa temple core, Jangheung. Public sources are the Korea Heritage Service inventory, map locator and representative photograph (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123601570000&pageNo=1_1_1_1), its detail photo archive (https://digital.khs.go.kr/buis/buisDetail.do?bizUid=13898748261818900016&ctptNo=1123601570000&ctptUid=13898859668091200201&nation=&page=9&stakeholdersSes=), and the Academy of Korean Studies structure description, published 4.10 m height and front photograph (https://encykorea.aks.ac.kr/Article/E0023309). The origin uses the rounded KHS WGS84 locator provisionally. Local +Z faces one carved false door, +Y is up and Y=0 is the footing center. Confirm the true door-face bearing, footing center and actual grade before placement. Bounds are 1.87 x 4.10 x 1.87 m in X/Y/Z. Width, individual course heights, recess depths, roof channel count, stone wear, and relief profiles are modeling estimates. Door and guardian reliefs, lotus petals and scrolls are simplified. Blender renders of the reimported GLB were compared with public front and oblique photographs for the stacked pedestal, thick octagonal roof and tall finial. Reimported rays verified the paired inset lines on all eight pedestal faces and the overhang, grooves and upturned hips on the roof. See audit/regional-landmarks/jangheung-borimsa-bojo-stupa.md."
+}
