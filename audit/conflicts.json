@@ -1,12 +1,12 @@
 {
- "generated": "2026-12-11T08:54:28.475Z",
+ "generated": "2026-12-12T03:37:10.837Z",
  "source": "public/chunks",
  "chunks": 2624,
  "buildings": 658292,
  "roads": 193066,
- "signs": 386484,
+ "signs": 386436,
  "buildingOverlap": 0,
- "buildingOnRoad": 135,
+ "buildingOnRoad": 133,
  "buildingOnRoadNonBridge": 0,
  "buildingOnCarriageway": 0,
  "campusBuildings": 0,
@@ -108,18 +108,6 @@
     "at": [
      8011,
      3392
-    ]
-   },
-   {
-    "building": 172636,
-    "chunk": "15,-8",
-    "roadChunk": "15,-8",
-    "roadIdx": 85,
-    "cls": 2,
-    "bridge": true,
-    "at": [
-     7897,
-     -3935
     ]
    },
    {
@@ -480,18 +468,6 @@
     "at": [
      -6766,
      14228
-    ]
-   },
-   {
-    "building": 488897,
-    "chunk": "-13,11",
-    "roadChunk": "-13,11",
-    "roadIdx": 65,
-    "cls": 2,
-    "bridge": true,
-    "at": [
-     -6223,
-     5729
     ]
    },
    {
