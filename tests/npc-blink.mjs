@@ -20,6 +20,14 @@ for (const [a, b] of T.slice(0, 4)) sh.vertexShader = sh.vertexShader.replace(a,
 GX.blink(sh);
 assert.match(sh.vertexShader, /uniform float uT;/);
 assert.ok(sh.vertexShader.indexOf('if(uv.y>5.)') > 0 && sh.vertexShader.indexOf('if(uv.y>5.)') < sh.vertexShader.indexOf('vec4 _p4=vec4(transformed,1.);'), 'blink runs before skinning');
+// 고개 돌리기: 머리 중심 축, 법선과 위치 모두 돌림, 피부 변환 직전
+const hp = GX.pivot(g); assert.ok(Math.abs(hp[0]) < .02 && Math.abs(hp[1]) < .02, 'head pivot at the head center ' + hp);
+const sh2 = { vertexShader: '#include <common>\nvoid main(){\n#include <color_vertex>\n#include <beginnormal_vertex>\n#include <begin_vertex>\n}' };
+for (const [a, b] of T.slice(0, 4)) sh2.vertexShader = sh2.vertexShader.replace(a, b);
+GX.blink(sh2); GX.look(sh2); const v = sh2.vertexShader;
+assert.match(v, /uniform vec2 uHP\[16\];/);
+assert.ok(v.indexOf('_ha=_hq') < v.indexOf('objectNormal=normalize(vec3(dot(_r0.xyz'), 'normal turns before skinning');
+assert.ok(v.indexOf('if(_ha!=0.)') < v.indexOf('vec4 _p4=vec4(transformed,1.);') && v.indexOf('_b0=clamp') < v.indexOf('_ha=_hq'), 'position turns before skinning, after bone ids');
 // 시간표: 인스턴스마다 2.6~6초에 한 번, 감긴 시간은 0.1초 안팎
 const fr = x => x - Math.floor(x), ss = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
 for (let id = 0; id < 20; id++) {
