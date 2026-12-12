@@ -1,0 +1,13 @@
+{
+  "id": "chuncheon-old-baegyangri-station",
+  "kind": "landmark",
+  "name": "Former Baegyangri Station, Chuncheon (춘천 옛 백양리역)",
+  "files": ["models/heroes/chuncheon-old-baegyangri-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.6121871, 37.8270302],
+  "notes": "Unplaced exterior of the restored old Gyeongchun Line station house at 910-14 Bukhangangbyeon-gil, Chuncheon. Chuncheon City identifies the current site and publishes the entrance oblique (https://www.chuncheon.go.kr/tour/destination/all-tour/detail/?tourId=221). The Korea Tourism Organization documents restoration in 2013 to 2015 and publishes opposite-gable and aerial photographs (https://access.visitkorea.or.kr/ms/detail.do?cotId=decee508-9b92-414e-be37-7a84db15470b). The July 2022 Bomnae issue shows the single-story form and bracketed gable-entry hood (https://bomnae.chuncheon.go.kr/upload/webzine/454/3fa-54a880e8eadb.pdf#page=21). The modeled 4.80 x 14.60 m wall plan and 5.56 x 4.52 x 15.73 m X/Y/Z envelope are visual estimates. Blender reimport verified the single-ridge profile, two diagonal hood braces and clear span between them. Meters and Y-up with the wall plan centered at Y=0 and the gable entrance facing local +Z. The city map locator is provisional. The OSM former station node differs by about 63 m (https://www.openstreetmap.org/node/8000119050). Exact contact footprint, true bearing, grade and the far long facade opening layout remain unverified. See audit/regional-landmarks/chuncheon-old-baegyangri-station.md."
+}
