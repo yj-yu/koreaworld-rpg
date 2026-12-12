@@ -1,0 +1,13 @@
+{
+  "id": "ulsan-old-hogye-station",
+  "kind": "landmark",
+  "name": "Former Hogye Station House (울산 옛 호계역사)",
+  "files": ["models/heroes/ulsan-old-hogye-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.35428, 35.62234],
+  "notes": "Original exterior Blender geometry for the former Hogye Station house at 30 Hogye 6-gil, Buk-gu, Ulsan. The city archives document a gabled station house rebuilt in 1958 and altered in 2002 (https://webzine.ulsan.go.kr/contents/view.do?bbsId=BBSMSTR_000000000180&nttId=12947). The December 2026 frontage photo and reporting document the standing entrance and pending redevelopment (https://www.ulsanpress.net/news/articleView.html?idxno=588749). OSM way 206346536 v11 gives a plan estimate of about 36 m along the ridge and about 7 to 9 m across the mapped shell. No architect's dimensions were found. The model bounds of 37.12 x 5.38 x 9.53 m, eaves and window dimensions are estimates. The nominal plan center is provisional WGS84 lon/lat. Local +Z faces the forecourt, whose outward normal is approximately 60 degrees true based on the mapped long edge. Site center, alignment, grade and redevelopment status need confirmation for placement. Blender forecourt and entrance renders and nine ray checks on the exported GLB verify the long ridge, crossed entrance gable, chimney, lintel and recessed glazing. The platform elevation, masonry joints and obscured openings are approximate. Ground Y=0, meters, +Y up. Unplaced. See audit/regional-landmarks/ulsan-old-hogye-station.md."
+}
