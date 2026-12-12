@@ -45,6 +45,9 @@ export function buildGuide(f) {
   if (f.review) add('review', '📖 여행 돌아보기', [
     `도장을 모두 합쳐 ${f.review}개 모으면 J 창에 다녀온 도시와 기차 거리와 맛본 음식과 사진과 축제를 돌아보는 카드가 열려요`,
   ]);
+  if (f.bites) add('bites', '🌙 야시장 밤참 길', [
+    `주말 밤(금,토,일) 광역시 야시장이 열리면 노점 ${f.bites}곳을 잇는 짧은 길이 미니맵에 점선으로 떠요. 차례로 걸어서 들르면 밤참 도장 (+${xp(f.bitesReward)} XP)`,
+  ], [['J', '야시장 밤참 길 카드']]);
   if (f.heroes) add('heroes', '🦸 동네 영웅', [
     `광역시 ${f.heroes}곳마다 지어낸 동네 사람 한 명이 명소를 도는 부탁 ${f.heroSteps}가지를 줘요 (끝내면 도장 +${xp(f.heroReward)} XP)`,
   ], [[K.hero.label, '동네 영웅에게 말 걸기 (걸을 때 곁에서)']]);
