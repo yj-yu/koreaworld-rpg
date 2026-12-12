@@ -49,7 +49,9 @@
     pats.sort((a, b) => b.n - a.n);
   }
   // A slot's runtime value: translate it if known, else it is a name (person, place, shop) and gets romanized.
-  const part = x => { const t = sq(x); let e = exact.get(t) ?? units(t); if (HAN.test(e) && !window.__i18nStrict) e = romanize(e, 1); return e !== t ? x.replace(t, e) : x; };
+  // A route name "A ~ B" (regional bus: first and last stop) is two names: each side translated or romanized on its own (gpu-a shots-1213-l)
+  const route = (t, f) => / ~ /.test(t) && t.split(' ~ ').length === 2 ? t.split(' ~ ').map(p => exact.get(p) ?? find(p) ?? f(p)).join(' ~ ') : null;
+  const part = x => { const t = sq(x); let e = exact.get(t) ?? units(t); if (HAN.test(e) && !window.__i18nStrict) e = route(e, p => romanize(p, 1)) ?? romanize(e, 1); return e !== t ? x.replace(t, e) : x; };
   // hmin: only patterns whose own Korean is at least this many syllables (a key written for the whole text, not a short "🏆 {0}!")
   function look(s, hmin = 0) {
     const e = exact.get(s);
@@ -226,7 +228,7 @@
     const t = sq(s);
     let r = find(t) ?? core(t) ?? t;
     // Whole text left over: romanize only when it reads as a name; other Korean stays visible (and is logged) rather than turned into nonsense.
-    if (HAN.test(r) && !window.__i18nStrict) { if (nameLike(r)) r = romanize(r); else (window.__i18nLeft ||= new Set()).add(t); }
+    if (HAN.test(r) && !window.__i18nStrict) { const rr = route(r, p => (nameLike(p) ? romanize(p) : p)); if (rr && !HAN.test(rr)) r = rr; else if (nameLike(r)) r = romanize(r); else (window.__i18nLeft ||= new Set()).add(t); }
     r = r === t ? s : (/^\s*/.exec(s)[0] + r + /\s*$/.exec(s)[0]);
     if (cache.size > 6000) cache.clear();
     cache.set(s, r);
