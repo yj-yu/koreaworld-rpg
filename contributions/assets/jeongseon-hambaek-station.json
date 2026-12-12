@@ -1,0 +1,13 @@
+{
+  "id": "jeongseon-hambaek-station",
+  "kind": "landmark",
+  "name": "Restored Hambaek Station House, Jeongseon (정선 함백역사)",
+  "files": ["models/heroes/jeongseon-hambaek-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.69739635, 37.21601185],
+  "notes": "Original exterior geometry of the station house rebuilt in 2008 at 596 Hambaek-ro, Sindong-eup. The National Archives reports one story and 61.49 sq m of gross floor area (https://www.archives.go.kr/next/newnews/pressDetail.do?board_seq=91300). The estimated wall envelope is 11.70 x 5.42 m with a 1.65 x 1.25 m trackside recess. Export bounds are 12.26 x 4.40 x 7.23 m in X/Y/Z. Jeongseon County views and the February 2024 field photographs show the taller cross gable, lower office roof, trackside door recess, side glazing and two braced canopy posts (https://www.jeongseon.go.kr/tour/jeongseontour/attractions?contentSeq=161201&mode=read and https://tjo4183.tistory.com/622). Blender reimport verified the roof heights, two post positions, one brace, the doorway recess and return glazing. Units are meters, Y-up with Y=0 at the footing and local +Z facing the forecourt. The provisional WGS84 longitude/latitude origin is the center of OSM way 741291448. Its long edge implies a forecourt bearing of about 326 degrees true, while its 25.76 x 9.23 m envelope conflicts with the reported floor area (https://www.openstreetmap.org/way/741291448). The county marker also differs. The footing center, facade azimuth and contact grade require an independent georeferenced check before placement. Roof and joinery sections, finish colors and secondary wall detail are estimates. See audit/regional-landmarks/jeongseon-hambaek-station.md."
+}
