@@ -146,5 +146,18 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   (G.phoneApps ||= []).push(app);
   if (D.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {});
 
-  return (G.life = { open: show, close, toggle, act, state: sv, mood: () => ({ score: moodScore(), label: moodOf(moodScore())[2] }), get isOpen() { return !!ui?.isOpen; } });
+  // 집 가구 한 번 쓰기 (public/home 3D 실내): [동사, 욕구 변화, 기분 효과, 능력, 경험치]
+  function apply(u, t) { const [verb, need, ml, sk, xp] = u; addNeeds(need); if (ml) addMl(ml); gainSk(sk, xp); log(t || verb); save(); pill(); checkGoal(); refresh(); }
+  // 우리 집 3D 실내: 계약한 집 건물 가까이(30m)에서 E로 들어간다. 모듈은 처음 들어갈 때 받는다
+  let homeP = null;
+  G.enterHome = async () => {
+    const h = home(); if (!h) { toast(T.homeNone); return false; }
+    if (hypot(h.x - st.pos.x, h.z - st.pos.z) > 30) { await G.teleport?.(h.x, h.z); await new Promise(r => setTimeout(r, 1500)); }
+    return (homeP ||= import(U('home/home.js')).then(m => m.createHome(G)).catch(e => { homeP = null; throw e; })).then(m => m.enter());
+  };
+  G.ensureInteract?.().then(ci => ci?.register?.({ near(x, z, out) {
+    const h = home(); if (!h || G.home?.active || st.mode !== 'walk') return;
+    const d = hypot(h.x - x, h.z - z); if (d < 30) out.push({ kind: 'home', d, r: 30, low: 1, icon: '🏠', label: T.homeIn, run: () => G.enterHome() });
+  } }), () => {});
+  return (G.life = { open: show, close, toggle, act, apply, enterHome: () => G.enterHome(), state: sv, mood: () => ({ score: moodScore(), label: moodOf(moodScore())[2] }), get isOpen() { return !!ui?.isOpen; } });
 }
