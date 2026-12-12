@@ -143,6 +143,27 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
     }
   }
 }
+// 영어 사전(dist i18n/en.json): 자리({0}) 없는 키 7천여 개는 한국어 원문 대신 53비트 해시(36진수)로 '~h' 아래에 둔다. public/i18n/i18n.js hk가 같은 해시로 찾는다
+{
+  const p = path.join(DIST, 'i18n', 'en.json');
+  if (fs.existsSync(p)) {
+    const raw = fs.readFileSync(p, 'utf8'), d = JSON.parse(raw);
+    if (!d['~h']) {
+      const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'public', 'i18n', 'i18n.js'), 'utf8'), a = src.indexOf('const hk = '), hk = new Function(src.slice(a, src.indexOf('\n', a)) + ' return hk;')();
+      const sq = s => s.replace(/\s+/g, ' ').trim(), h = {}, out = { '~h': h }, who = new Map();
+      for (const [k, v] of Object.entries(d)) {
+        const key = sq(k);
+        if (/\{\w+\}/.test(key)) { out[k] = v; continue; }
+        const x = hk(key);
+        if (who.has(x) && who.get(x) !== key) throw new Error('en.json hash collision: ' + key);
+        who.set(x, key); h[x] = v;
+      }
+      const s = JSON.stringify(out);
+      fs.writeFileSync(p, s);
+      console.log(`[pack-chunks-v2] en.json gzip ${(zlib.gzipSync(raw).length / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(s).length / 1e3).toFixed(0)} KB (${who.size} hashed keys)`);
+    }
+  }
+}
 // 지도 도로선: dist manifest.json의 mapRoads를 map-roads.bin(차이 가변 정수)으로 옮긴다. src/seoul-boot.js가 받아 manifest.mapRoads로 되돌린다
 {
   const p = path.join(dir, 'manifest.json'), m = JSON.parse(fs.readFileSync(p, 'utf8'));
