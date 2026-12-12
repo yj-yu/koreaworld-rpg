@@ -42,7 +42,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
       const key = name + (x >> 3) + ',' + (z >> 3); if (had.has(key)) return; had.add(key);
       const hit = ci.re.find(([, re]) => !re || re.test(name)), k = hit && (hit[1] || cat === 0 ? hit[0] : 'info');
       if (!ok.has(k)) return;
-      if (!isOpenAt(k, h, ci)) return; // 문 닫음 (요일마다 다른 업종 포함, lib/shop-hours.js)
+      if (!isOpenAt(k, h, ci, Date.now(), name + '@' + Math.round(x) + ',' + Math.round(z))) return; // 문 닫음 (요일마다 다른 업종 포함, lib/shop-hours.js)
       out.push({ x, z, d, k, name, icon: hit?.[2] || '🏬' });
     };
     for (const grp of g.streamer?.root?.children || []) for (const o of grp.children) for (const sg of o.userData.signInfo || []) {

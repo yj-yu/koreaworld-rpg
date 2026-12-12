@@ -26,7 +26,20 @@ assert.ok(!isOpenAt('food', 13, J, SEOL) && !isOpenAt('hair', 13, J, SEOL) && is
 assert.ok(isOpenAt('food', 13, J, SEOL_EVE) && isOpenAt('hair', 13, J, SEOL_EVE) && !isOpenAt('chicken', 13, J, SEOL) && isOpenAt('chicken', 19, J, SEOL));
 globalThis.__game = { weekday: 0 }; assert.equal(lunarDay(SEOL), false, 'checks with a set weekday: no lunar holiday'); delete globalThis.__game;
 const src = f => fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
-assert.match(src('public/interact/city-interact.js'), /isOpenAt\(k, hourNow\(\), J\)/);
-assert.match(src('public/npc/will.js'), /isOpenAt\(k, h, ci\)/);
+assert.match(src('public/interact/city-interact.js'), /isOpenAt\(k, hourNow\(\), J[,)]/);
+assert.match(src('public/npc/will.js'), /isOpenAt\(k, h, ci[,)]/);
 assert.match(src('public/npc/npc-life.js'), /openDay: cj\.openDay/);
 console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 자동 생활이 같은 규칙');
+// 당번 약국: 일요일, 공휴일에 약국 몇 곳(DUTY.share 안팎)은 가게 열쇠와 날짜로 돌아가며 연다. 평일, 토요일은 원래 시간
+{
+  const { dutyPharm, DUTY } = await import('../public/lib/shop-hours.js');
+  const sun = Date.parse('2027-03-07T03:00:00Z'), sun2 = Date.parse('2027-03-14T03:00:00Z'), ids = Array.from({ length: 2000 }, (_, i) => '약국' + i + '@' + i * 7 + ',3');
+  const open = ids.filter(id => isOpenAt('pharm', 12, J, sun, id)).length;
+  assert.ok(Math.abs(open / ids.length - DUTY.share) < 0.03, `duty share ${open}`);
+  assert.ok(!isOpenAt('pharm', 12, J, sun), 'without a shop id the pharmacy is closed on Sunday');
+  assert.ok(ids.some(id => dutyPharm(id, sun) !== dutyPharm(id, sun2)), 'the duty rotates by date');
+  const d = ids.find(id => dutyPharm(id, sun)); assert.ok(isOpenAt('pharm', 10, J, sun, d) && !isOpenAt('pharm', 22, J, sun, d));
+  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /isOpen = \(k, c\) => isOpenAt\(k, hourNow\(\), J, Date\.now\(\), c \? c\.name/);
+  assert.match(fs.readFileSync('public/npc/will.js', 'utf8'), /isOpenAt\(k, h, ci, Date\.now\(\), name \+ '@'/);
+  console.log('[PASS] duty pharmacies on Sundays and holidays');
+}
