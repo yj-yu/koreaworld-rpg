@@ -29,16 +29,27 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
   const [O, C, E, , N] = b5, uuid = n.uuid, seen = new Map(); // 오늘 들른 가게 (x,z 키 -> 게임 시각)
   let cur = null;
   // 간판으로 가게 찾기 (wish.js와 같은 규칙: 1층 간판만, 간판 이름으로 종류를 나눈다)
+  // 간판 글씨는 가까운 청크에만 만들어지므로, 청크의 가게 목록(streamer.shopsAt: 간판과 같은 실제 가게 자료)도 미리 받아 둔다.
+  //   목록에는 층 높이가 없어 위층 가게도 들어 있다: 그 건물 입구까지 가는 것으로 친다 (단순화)
+  const raw = new Map(), CS = 500;
+  const prefetch = p => { for (let tx = Math.floor((p.x - 650) / CS); tx <= Math.floor((p.x + 650) / CS); tx++) for (let tz = Math.floor((p.z - 650) / CS); tz <= Math.floor((p.z + 650) / CS); tz++) { const k = tx + ',' + tz; if (raw.has(k)) continue; raw.set(k, null); Promise.resolve(g.streamer?.shopsAt?.(tx, tz)).then(a => raw.set(k, a || []), () => raw.delete(k)); } if (raw.size > 64) for (const k of [...raw.keys()].slice(0, raw.size - 64)) raw.delete(k); };
   function shops(p, kinds, h, R = 650) {
     if (!ci) return [];
-    const out = [], ok = new Set(kinds);
+    const out = [], ok = new Set(kinds), had = new Set();
+    const add = (x, z, name, cat) => {
+      const d = hypot(x - p.x, z - p.z); if (d > R) return;
+      const key = name + (x >> 3) + ',' + (z >> 3); if (had.has(key)) return; had.add(key);
+      const hit = ci.re.find(([, re]) => !re || re.test(name)), k = hit && (hit[1] || cat === 0 ? hit[0] : 'info');
+      if (!ok.has(k)) return;
+      const oh = ci.open[k]; if (oh && !(h >= oh[0] && h < oh[1] || h + 24 < oh[1])) return; // 문 닫음
+      out.push({ x, z, d, k, name, icon: hit?.[2] || '🏬' });
+    };
     for (const grp of g.streamer?.root?.children || []) for (const o of grp.children) for (const sg of o.userData.signInfo || []) {
-      const d = hypot(sg[0] - p.x, sg[1] - p.z); if (d > R || sg[2] - (g.heightAt?.(sg[0], sg[1]) ?? p.y) > 7) continue;
-      const hit = ci.re.find(([, re]) => !re || re.test(sg[3])), k = hit && (hit[1] || sg[4] === 0 ? hit[0] : 'info');
-      if (!ok.has(k)) continue;
-      const oh = ci.open[k]; if (oh && !(h >= oh[0] && h < oh[1] || h + 24 < oh[1])) continue; // 문 닫음
-      out.push({ x: sg[0], z: sg[1], d, k, name: sg[3], icon: hit?.[2] || '🏬' });
+      if (sg[2] - (g.heightAt?.(sg[0], sg[1]) ?? p.y) > 7) { had.add(sg[3] + (sg[0] >> 3) + ',' + (sg[1] >> 3)); continue; } // 위층 간판은 빼고, 목록 쪽에서도 다시 넣지 않는다
+      add(sg[0], sg[1], sg[3], sg[4]);
     }
+    prefetch(p);
+    for (const a of raw.values()) if (a) for (const r of a) if (typeof r?.[4] === 'string') add(r[0], r[1], r[4], r[3]);
     return out;
   }
   const priceOf = (k, fx) => { const m = ci?.menu[k]; if (m) { const r = m.filter(r => !fx || r[2] === fx).sort((a, b) => a[1] - b[1]); const r0 = r[min(r.length - 1, 1)] || m[0]; return r0 && [r0[0], r0[1], r0[2]]; } const ml = ci?.meal?.[k]; return ml ? [ml[0], ml[1], 'eat'] : null; };
@@ -54,9 +65,10 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
     }
     return best;
   }
+  const talked = new Map(); // 방금 이야기한 사람은 10분 동안 다시 고르지 않는다
   function citizen(p) {
-    let best = null, bd = 70;
-    for (const a of active() || []) { if (!a?.npc || a.npc.uuid === uuid || a.ab || +a.npc.age < 14) continue; const d = hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; best = a; } }
+    let best = null, bd = 70; const now = performance.now();
+    for (const a of active() || []) { if (!a?.npc || a.npc.uuid === uuid || a.ab || +a.npc.age < 14 || now - (talked.get(a.npc.uuid) ?? -1e9) < 6e5) continue; const d = hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; best = a; } }
     return best;
   }
 
@@ -102,6 +114,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
     choose(c, s) { const q = choose(c, s); return q; },
     set cur(q) { cur = q; }, get cur() { return cur; },
     seen: (key, h) => seen.set(key, h),
+    talked: u => u && talked.set(u, performance.now()),
     priceOf,
   };
 }
