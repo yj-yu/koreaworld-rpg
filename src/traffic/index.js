@@ -1738,7 +1738,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
             if (b > -ag.wid && (bt !== obt ? bt < obt : ta < tb - 0.3 || (Mabs(ta - tb) <= 0.3 && ag.slot < o.ref.slot))) continue;
             along = Mmax(0.31, a);
           } else if (lat > lim || along > look + o.r) continue;
-        } else if (lat > lim || along > look + o.r || o.kind === 3 && (aheadOfPlayer(x, z, tx, tz) || ag.blockT > 5 && lat > ag.wid * 0.5 + 1.3)) continue;
+        } else if (lat > lim || along > look + o.r || o.kind === 3 && (-Msin(st.car.yaw) * tx - Mcos(st.car.yaw) * tz < -0.5 && lat > (ag.wid + PCB.wid) * 0.5 - 0.4 || aheadOfPlayer(x, z, tx, tz) || ag.blockT > 5 && lat > ag.wid * 0.5 + 1.3)) continue;
+        // (마주 오는 플레이어 차가 옆 차로로 비켜 있으면 막힌 것으로 보지 않는다: 서서 기다리다 그쪽으로 비켜 가며 들이받았다.)
         // (플레이어 차 때문에 5초 넘게 섰는데 그 차가 내 앞길 정면이 아니라 옆으로 비켜 있으면 붙어서 지나간다. 서로 기다리는 고리를 푼다.)
         // [BLDG-B] tighter standing gap in a congestion zone at rush hour (regional.js JAM_GAP)
         const gap = along - ag.len * 0.5 - (o.kind === 0 ? o.ref.len * 0.5 : o.r) - 1.6 + (jamK ? jamK * RX.JAM_GAP : 0);
@@ -2369,9 +2370,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // chooseNextEdge용 가짜 차(AG)는 목적지 없이 도로를 따라 돌 때 다음 길을 고른다.
   const AG = { motion: new Float64Array(14), slot: 999, len: 4.6, wid: 1.9 };
   let APM = null, apP = null;
+  let apEid = -1e6;
   const apHP = { x: 0, y: 0, z: 0 }, apPO = { kind: 0, pk: 1, x: 0, y: 0, z: 0, ref: null };
   const apX = {
     THREE, fleetRoot: () => globalThis.__game?.fleet?.root,
+    mkEdge: (c, w, pts) => mkEdge(--apEid, -1, -1, c, w, Float32Array.from(pts)), ways: (x, z, r) => streamer?.roadWaysAround ? streamer.roadWaysAround(x, z, r) : [],
     hit: (x, z, y, r) => (apHP.x = x, apHP.z = z, !!coll?.push?.(apHP, r, y)), road: (x, z) => !coll?.kindAt || coll.kindAt(x, z) === 1,
     st, get edges() { return edges; }, get nodes() { return nodes; }, get lights() { return lights; },
     spec: id => FleetSpecs[id], tb: () => graph.tb, toast: (k, o) => onToast?.(lifeText(k, o)),
