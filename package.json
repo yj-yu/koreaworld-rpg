@@ -41,7 +41,7 @@
     "contrib:new": "node scripts/contrib.mjs new",
     "contrib:build": "node scripts/contrib.mjs build",
     "contrib:check": "node scripts/contrib.mjs check --sync",
-    "test:oss": "node scripts/contrib.mjs check --sync && node tests/community-oss.mjs && node tests/data-contracts.mjs && node tests/player-b5.mjs && node tests/god-body.mjs && node tests/i18n-coverage.mjs && node scripts/palaces/share-textures.mjs --check && node tests/validate-assets.mjs && node scripts/validate-assets.mjs",
+    "test:oss": "node scripts/contrib.mjs check --sync && node tests/community-oss.mjs && node tests/data-contracts.mjs && node tests/player-b5.mjs && node tests/god-body.mjs && node tests/i18n-coverage.mjs && node tests/home-indoor-ui.mjs && node scripts/palaces/share-textures.mjs --check && node tests/validate-assets.mjs && node scripts/validate-assets.mjs",
     "sim": "node --max-old-space-size=12000 research/seoulsim/run.mjs",
     "sim:economy": "node --max-old-space-size=12000 research/seoulsim/economy.mjs --agents 200000 --bake --out out/economy && node research/seoulsim/economy-national.mjs --bake",
     "test:economy": "node tests/economy.mjs",
@@ -59,7 +59,8 @@
     "sim:korea": "node --max-old-space-size=12000 research/seoulsim/korea-run.mjs --publish",
     "sim:experiments": "node --max-old-space-size=12000 research/seoulsim/experiments.mjs",
     "sim:policy": "node --max-old-space-size=12000 research/seoulsim/governance.mjs && node research/seoulsim/governance-korea.mjs",
-    "sim:social": "node --max-old-space-size=12000 research/seoulsim/social.mjs && node research/seoulsim/social-korea.mjs"
+    "sim:social": "node --max-old-space-size=12000 research/seoulsim/social.mjs && node research/seoulsim/social-korea.mjs",
+    "critic:face": "node scripts/avatar-face-critic.mjs"
   },
   "keywords": [
     "seoul",

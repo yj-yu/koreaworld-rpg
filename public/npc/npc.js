@@ -1,3 +1,4 @@
+import { hypot as hy } from '../lib/hyp.js';
 // 시민(NPC) 관리자. Vite 번들 밖 모듈(lazy-entry의 extMod('npc')로 처음 쓸 때 받는다). 번들 함수와 three.js는 globalThis.__koopLib로 받고, CSS는 번들에 남는다.
 const { THREE, SEOUL_DONGS, assetUrl, segProj, mkEl, ldJ, svJ, n3, getSh, loadGlbGeometries, wanted, lifeText, FleetSpecs, T3 } = globalThis.__koopLib;
 const { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } = T3;
@@ -12,7 +13,7 @@ import { weekday } from '../traffic-ext/nightlife.js';
 import { dialectFor } from './dialect.js';
 import { createRegionalCitizens } from './regional-citizen.js';
 
-const { hypot: hy, min, max, sin, cos, atan2, abs, round, floor, sqrt } = Math;
+const { min, max, sin, cos, atan2, abs, round, floor, sqrt } = Math;
 // 병합 NPC 메시: 다른 아키타입 정점은 셰이더 첫머리에서 클립 밖 한 점으로 보내고 반환(면적 0 → 래스터 없음, 본 텍스처 조회 생략)
 const fold = (sh, dec) => { sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${dec}attribute float aKd;`).replace(/void\s+main\s*\(\s*\)\s*\{/, 'void main(){\nif(abs(aKd-aAnim.z)>.5){gl_Position=vec4(0,0,2,1);return;}'); };
 const MAX_VIS = 64, CORE_VIS = 14, CROWD_MAX = 40, CS = 500, D = document;
@@ -353,7 +354,13 @@ export function createNpcManager(
   // 동네 소문: 플레이어가 한 일(태워다 줌 h, 말벗 j, 사람을 침 x)이 그 동네(구, 지역)에 사흘 동안 소문으로 돈다. 모르는 시민도 가끔 아는 척한다
   const repKey = KEY + '.rep', rep = ldJ(repKey, {});
   const repAdd = k => { if (!curGu) return; rep[curGu] = { k, t: Date.now() }; svJ(repKey, rep); };
-  addEventListener('koop:act', e => e.detail?.fx === 'jeong' && repAdd('j'));
+  // 시민별로 내가 한 일 하나를 기억한다 (h 태워다 줌, j 말벗, b 부딪힘, x 차로 침, w 사고 목격). 큰 일은 7일 동안 작은 일로 덮이지 않는다. 30일 지나면 잊는다
+  const deedKey = KEY + '.deed', deeds = ldJ(deedKey, {});
+  const deed = (u, k, l = '') => {
+    const o = deeds[u], now = Date.now(); if (!u || (k === 'b' && o && o[0] !== 'b' && now - o[2] < 6e8)) return;
+    deeds[u] = [k, l, now]; const ks = Object.keys(deeds); if (ks.length > 200) for (const x of ks.sort((a, b) => deeds[a][2] - deeds[b][2]).slice(0, ks.length - 200)) delete deeds[x]; svJ(deedKey, deeds);
+  };
+  addEventListener('koop:act', e => { if (e.detail?.fx === 'jeong') { repAdd('j'); deed(e.detail.u, 'j'); } });
   const seenKey = KEY + '.seen', seen = ldJ(seenKey, {});
   // 시민들이 기억하는 '나'는 지금 깃든 몸이다 (public/god/body.js). 몸이 바뀌면 호감, 대화, 함께한 기억, 낯익음을 그 몸의 것으로 다시 읽는다.
   //   새로 깃든 시민 몸이면 그 사람의 친구, 동료, 이웃이 처음부터 알아보고 반긴다 (body.js seedOf)
@@ -363,6 +370,7 @@ export function createNpcManager(
     pAff.clear(); chatMap.clear(); memMap.clear();
     for (const [u, v] of Object.entries(saved)) { pAff.set(u, v.a || 0); chatMap.set(u, (v.c || []).map(m => ({ ...m, o: 1 }))); }
     for (const [u, v] of Object.entries(seen)) if (v[0] >= 3 && !(pAff.get(u) > .1)) pAff.set(u, .12);
+    wanted.clear(); // 수배는 일을 저지른 몸의 것이다. 다른 몸으로 옮기면 경찰이 쫓을 사람이 아니다 (떠난 몸의 수배 기록은 아직 남기지 않는다)
   });
   const svSeen = () => { const ks = Object.keys(seen); if (ks.length > 300) for (const u of ks.sort((a, b) => seen[a][1] - seen[b][1]).slice(0, ks.length - 300)) delete seen[u]; svJ(seenKey, seen); };
   for (const [u, v] of Object.entries(seen)) if (v[0] >= 3 && !(pAff.get(u) > .1)) pAff.set(u, .12);
@@ -621,7 +629,7 @@ export function createNpcManager(
       a.y = (a.y ?? PC.y) + .2; a.wt = 0;
       if (st.car) st.car.speed *= .82;
       if (hitCd <= 0) { hitCd = 1.5; wanted.add(v > 9 ? 2 : 1, lifeText('rPed')); }
-      crash = { x: a.x, z: a.z, t: simT, a }; repAdd('x');
+      crash = { x: a.x, z: a.z, t: simT, a }; repAdd('x'); deed(a.npc?.uuid, 'x');
       return 1;
     }
     // 피하기: 앞 3~(3+0.9v)m 안, 차 폭 안쪽이면 한 번만 판정한다. 빠를수록 피하기 어렵다.
@@ -673,7 +681,7 @@ export function createNpcManager(
           const hit = nearestChainAt(activeNets(tx0, tz0).flatMap(nt => nt.chs), px, pz, 48), sp = hit && sampleChain(hit[0], hit[1], ra.hs0, [], 0);
           if (sp) Object.assign(ra, sp, { y: null }); else { ra.x = px + 2.4; ra.z = pz + 1.8; ra.pts = [ra.x, ra.z]; ra.vi = 0; ra._tv = -1; }
         }
-        setNav(0); pAff.set(n.uuid, .7); repAdd('h');
+        setNav(0); pAff.set(n.uuid, .7); repAdd('h'); deed(n.uuid, 'h', l);
         const s = ldJ(k0, {}), p = ldJ(k1, {});
         s.xp = ~~s.xp + (m ? 90 : 120); s.won = ~~s.won + (m ? 5e3 : 8500);
         (p.xp ||= {})[k2] = max(~~p.xp[k2], s.xp); svJ(k0, s); svJ(k1, p);
@@ -750,21 +758,27 @@ export function createNpcManager(
       // 반응: 사고가 나면 22m 안 사람들이 둘러서서 보고 셋 중 하나는 휴대폰으로 신고한다. 걸어서 가까이 지나가면 손을 흔든다.
       if (crash && simT - crash.t < .4 && a !== crash.a && !a.kdT && !a.st && !(a.wt > 99) && d2(a.x, a.z, crash.x, crash.z) < 22) {
         const an = atan2(a.x - crash.x, a.z - crash.z), r = 2.4 + (a.hs0 % 5) * .35;
-        a.st = { x: crash.x + sin(an) * r, z: crash.z + cos(an) * r, y: a.y, yaw: an + Math.PI, s: 1 }; a.wt = 9 + a.hs0 % 7; a.ph = !(a.hs0 % 3);
+        a.st = { x: crash.x + sin(an) * r, z: crash.z + cos(an) * r, y: a.y, yaw: an + Math.PI, s: 1 }; a.wt = 9 + a.hs0 % 7; a.ph = !(a.hs0 % 3); deed(a.npc?.uuid, 'w');
       }
       // 아는 시민(호감 .1 이상이거나 대화한 적 있음)은 길에서 먼저 알아보고 잠깐 서서 손 흔들며 인사한다. 인사마다 호감이 조금 오른다.
       // 단골 얼굴: 대화하지 않아도 20분 넘게 간격을 두고 세 번 마주친 시민은 얼굴을 익혀 먼저 아는 척한다 (seen, localStorage)
       if (walking && dp < 4.5 && !(a.gw > simT) && a.npc && !a.kdT) {
         a.gw = simT + 90; const u = a.npc.uuid, cm = chatMap.get(u), sn = seen[u] || (seen[u] = [0, 0]), now = Date.now(); let af = pAff.get(u) || 0, fr = 0;
         if (now - sn[1] > 12e5) { sn[0]++; sn[1] = now; svSeen(); if (sn[0] === 3 && af <= .1) { pAff.set(u, af = .12); fr = 1; } }
+        const dd = deeds[u], dl = dd && now - dd[2] < 2.6e9 && ui.rc?.d?.[dd[0] === 'h' && !dd[1] ? 'j' : dd[0]];
+        if (dl && (!dd[3] || (a.hs0 + (simT | 0)) % 2 === 0)) {
+          if (!dd[3]) { dd[3] = 1; svJ(deedKey, deeds); } a.gm = simT + 5; a.gl = fmtTpl(dl[a.hs0 % dl.length], [dd[1]]);
+          if (dd[0] === 'x' || dd[0] === 'w') { a.ang = simT + 5; pAff.set(u, max(0, af - .02)); } else { a.wv = 2.2; pAff.set(u, min(1, max(af, .12) + .02)); }
+        } else {
         const rm = rep[curGu], rk = rm && Date.now() - rm.t < 2.6e8 && !(af > .1 || cm?.length) && a.hs0 % 10 < 2 && ui.rc?.g?.[rm.k];
         if (rk) { a.gm = simT + 4; a.gl = rk[a.hs0 % rk.length]; if (rm.k !== 'x') a.wv = 2; }
         else if (af > .1 || cm?.length) { a.wv = 2.2; a.gm = simT + 5; a.gl = fr ? ui.rc?.f?.[a.hs0 % 2] : greetFor(a, af, cm, h, isR); pAff.set(u, min(1, af + .02)); saveMem(a.npc); }
+        }
       }
       // 부딪힘: 걷는 플레이어가 빠르게 몸을 부딪치면 밀려 비틀하고 돌아보며 한마디 한다 (아는 사이면 웃어넘긴다)
       const dh = hy(a.x - px, a.z - pz);
       if (walking && pvS > 1.3 && dh < .62 && !(a.bkT > simT - 4) && !a.sit && !a.kdT && a.npc) {
-        const k = a.wt > 99 ? 0 : .3 / max(dh, .1); a.x += (a.x - px) * k; a.z += (a.z - pz) * k; a.bkT = simT; a.wt = max(a.wt || 0, 1.1); a.ph = 0;
+        const k = a.wt > 99 ? 0 : .3 / max(dh, .1); a.x += (a.x - px) * k; a.z += (a.z - pz) * k; a.bkT = simT; a.wt = max(a.wt || 0, 1.1); a.ph = 0; deed(a.npc.uuid, 'b');
         const af = pAff.get(a.npc.uuid) || 0, B = ui.rc?.b; if (B) { a.gm = simT + 2.6; a.gl = B[af > .3 ? 2 : (a.mo || 0) < 0 || (a.b5?.[3] ?? (a.hs0 % 3 ? 1 : -1)) < -.5 ? 1 : 0][a.hs0 % 2]; }
         if (af <= .3) pAff.set(a.npc.uuid, max(0, af - .01));
       }
@@ -839,7 +853,7 @@ export function createNpcManager(
       { const sq = max(cl(a.sq + wxS, 0, 1), gr ? .9 * max(0, sin(min(a.grT, 1.5) * 2.1)) : 0), up = a.up * (wxS ? .3 : 1); a.pq = sq > up ? .5 + .49 * sq : .49 * up; a.spd = a.spd0 * (1 + .06 * up - .1 * a.sq) * wxV; }
       slot.r[k * 3] = (a.p - floor(a.p)) + (abs(a.hdY) > .01 ? 1 + round((cl(a.hdY, -1.2, 1.2) + 1.2) * 100) : 0); slot.r[k * 3 + 1] = mv ? 1 + (a.activity === 'exercise_run') : a.wv > 0 ? -3 : a.wt > 0 ? a.sit ? -2 : a.ph ? -1 : 0 : 0;
       // 표정(aAnim.z 소수부): 오늘 기분으로 입꼬리. 말 거는 상대나 인사할 때는 더 웃는다
-      const ms = cl((a.mo || 0) * (isR || wxS > .2 ? .4 : 1) + (hl || nc || tk || gr || a.wv > 0 ? .5 : a.chat ? .3 : 0), -.99, .99);
+      const ms = a.ang > simT ? -.9 : cl((a.mo || 0) * (isR || wxS > .2 ? .4 : 1) + (hl || nc || tk || gr || a.wv > 0 ? .5 : a.chat ? .3 : 0), -.99, .99);
       slot.r[k * 3 + 1] += a.sit ? 0 : .38 * a.pq; slot.r[k * 3 + 2] = slot.i + (ms >= 0 ? .19 * ms : .19 - .19 * ms);
       if (a.st && !(a.wt > 0)) { pl?.free(a.st.k); a.st = a.sit = 0; }
       if (dp < bestD) { bestD = dp; bestA = a; }

@@ -1,0 +1,13 @@
+{
+  "id": "daegu-jincheondong-menhir",
+  "kind": "landmark",
+  "name": "Menhir in Jincheon-dong, Daegu (대구 진천동 입석)",
+  "files": ["models/heroes/daegu-jincheondong-menhir.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.522061734793, 35.8099123042631],
+  "notes": "Original Blender geometry for the standing granite and its present grass terrace in the Dalseo-gu prehistoric site park, Jincheon-dong 470-38. The provisional WGS84 longitude/latitude is the KHS site pin, pending survey of the terrace center, contact grade and true azimuth (https://www.khs.go.kr/cha/SearchKindOpenapiDt.do?ccbaKdcd=13&ccbaAsno=0004110000000&ccbaCtcd=22). The Academy publishes stone dimensions of 1.50 x 1.10 x 2.10 m and excavation-era platform dimensions of 20 to 25 x 10 to 12.5 m (https://encykorea.aks.ac.kr/Article/E0014137). The model uses approximately 1.50 x 1.10 m in plan and estimates 1.40 m exposed height from the dated south and east views, since the record does not tie its height datum to present turf. The current terrace is modeled at an estimated 11 x 22 m with a 0.64 m coping. The 2024 KHS south, east and masonry photos establish the asymmetrical crown, tapered profile, shallow staggered courses and broad coping (https://www.khs.go.kr/cha/SearchImageOpenapi.do?ccbaKdcd=13&ccbaAsno=0004110000000&ccbaCtcd=22). Blender GLB reimport and renders checked the silhouette and coping projection. Stone weathering, block courses around returns and turf grade are approximations. Carved cups and concentric rings await a close-up that locates them relative to the current faces. Meters, Y-up, Y=0 at terrace base center; local +Z corresponds approximately to the south approach. Unplaced. See audit/regional-landmarks/daegu-jincheondong-menhir.md."
+}

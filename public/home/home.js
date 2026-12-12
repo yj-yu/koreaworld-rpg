@@ -25,6 +25,7 @@ export async function createHome(G) {
   // ---------- 텍스처 (캔버스로 그림, 파일 0) ----------
   const TX = {};
   const canvas = (w, h = w) => { const c = D.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
+  const tr = s => globalThis.__i18n?.tr?.(s) ?? s; // 실행 중 채우는 자리도 영어로 (게임 기본 언어)
   const rnd = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
   const mkTex = (c, mw, mh = mw) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / mw, 1 / mh); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   const noise = (x, w, h, a, r) => { const d = x.getImageData(0, 0, w, h), p = d.data; for (let i = 0; i < p.length; i += 4) { const n = (r() - 0.5) * a; p[i] += n; p[i + 1] += n; p[i + 2] += n; } x.putImageData(d, 0, 0); };
@@ -720,7 +721,7 @@ export async function createHome(G) {
   const css = D.createElement('style'); css.textContent = `#hm-fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .45s;z-index:60;display:flex;align-items:center;justify-content:center;color:#fff;font:600 28px system-ui}#hm-fade.on{opacity:1}
 #hm-menu{position:fixed;left:50%;bottom:128px;transform:translateX(-50%);display:none;gap:8px;z-index:40;padding:10px;border-radius:18px;background:#111827e0;box-shadow:0 10px 30px #0006;backdrop-filter:blur(8px)}#hm-menu.on{display:flex}
 #hm-menu button{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:86px;padding:10px 8px;border:0;border-radius:12px;background:#ffffff14;color:#fff;font:600 13px system-ui;cursor:pointer}#hm-menu button:hover{background:#ffffff2e}#hm-menu button span{font-size:24px}#hm-menu button small{opacity:.65;font-weight:500}
-#hm-bar{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:220px;height:8px;border-radius:9px;background:#ffffff30;display:none;z-index:40;overflow:hidden}#hm-bar.on{display:block}#hm-bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#a78bfa);width:0}#hm-up{position:fixed;left:50%;bottom:112px;transform:translateX(-50%);display:none;z-index:41;padding:9px 18px;border:0;border-radius:20px;background:#111827e0;color:#fff;font:600 14px system-ui;cursor:pointer}#hm-up.on{display:block}`;
+#hm-bar{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:220px;height:8px;border-radius:9px;background:#ffffff30;display:none;z-index:40;overflow:hidden}#hm-bar.on{display:block}#hm-bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#a78bfa);width:0}#hm-up{position:fixed;left:50%;bottom:178px;transform:translateX(-50%);display:none;z-index:41;padding:9px 18px;border:0;border-radius:20px;background:#111827e0;color:#fff;font:600 14px system-ui;cursor:pointer}#hm-up.on{display:block}`;
   D.head.appendChild(css);
   const menu = D.createElement('div'); menu.id = 'hm-menu'; D.body.appendChild(menu);
   const bar = D.createElement('div'); bar.id = 'hm-bar'; bar.innerHTML = '<i></i>'; D.body.appendChild(bar);
@@ -728,6 +729,35 @@ export async function createHome(G) {
   upB.addEventListener('click', e => { e.stopPropagation(); if (cur?.act) endAct(false); });
   let menuActs = null;
   menu.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { e.stopPropagation(); pickAct(+b.dataset.i); } });
+  // 집 안 전용 화면: 바깥에서만 되는 버튼과 키(변신, 차, 비행, 차고, 경주, 지하철, 큰 지도, 낙하산)는 숨기고 막는다
+  const OUT_IDS = ['fleet-btn', 'race-btn', 'ui-tips', 'keys', 'mini', 'bigmap', 'mb-btn-car', 'mb-btn-fly', 'mb-btn-subway', 'mb-btn-auto', 'mb-btn-veh-cycle', 'mb-btn-descend', 'mb-btn-jump', 'mb-btn-boost'];
+  const OUT_KEYS = ['KeyF', 'KeyB', 'KeyV', 'KeyY', 'KeyU', 'KeyL', 'KeyG', 'KeyM', 'KeyX', 'KeyP', 'KeyZ', 'KeyC', 'Space'];
+  const inCss = D.createElement('style'); inCss.textContent = OUT_IDS.map(i => `body.hm-in #${i}`).join(',') + `,body.hm-in .mb-ext{display:none!important}
+#hm-ui{position:fixed;left:12px;bottom:12px;display:none;gap:6px;align-items:center;z-index:39;padding:6px;border-radius:14px;background:#111827d0;backdrop-filter:blur(8px);color:#fff;font:600 13px system-ui}body.hm-in #hm-ui{display:flex}
+#hm-ui b{padding:0 8px;font-weight:600;opacity:.85;white-space:nowrap}#hm-ui button{border:0;border-radius:10px;padding:8px 11px;background:#ffffff18;color:#fff;font:600 13px system-ui;cursor:pointer;white-space:nowrap}#hm-ui button:hover{background:#ffffff30}#hm-ui button.x{background:#2563eb}
+body.mb-touch #hm-ui{left:50%;bottom:auto;top:62px;transform:translateX(-50%)}`;
+  D.head.appendChild(inCss);
+  const ui = D.createElement('div'); ui.id = 'hm-ui'; D.body.appendChild(ui);
+  const uiBtns = [['x', T.ui.out, () => exit()], ['', T.ui.lights, () => cur && (setLights(!cur.lightsOn), envMap())], ['', T.ui.dress, () => G.avatar?.toggleWardrobe?.(true)], ['', T.ui.phone, () => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code: 'KeyI', key: 'i' })); }]];
+  function drawUi() { ui.innerHTML = `<b>${cur ? T.kinds[cur.pl.type] ? fill(T.ui.here, { f: cur.pl.fl }) : '' : ''}</b>` + uiBtns.map(([c], i) => `<button class="${c}" data-u=${i}>${uiBtns[i][1]}</button>`).join(''); }
+  ui.addEventListener('click', e => { const b = e.target.closest('button[data-u]'); if (b) { e.stopPropagation(); uiBtns[+b.dataset.u][2](); } });
+  addEventListener('keydown', e => {
+    if (!cur || menuActs || !OUT_KEYS.includes(e.code) || D.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement.tagName)) return;
+    if (e.code === 'Space') return; // 점프는 집 안 걷기가 무시한다(움직임 키로 일어나기만)
+    e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) G.toast?.(T.ui.noOut);
+  }, true);
+  // 크리틱: 집 안에서 바깥 전용 버튼이 보이거나, 바깥 전용 키가 모드를 바꾸면 문제로 적는다 (시험이 부름)
+  function critic() {
+    const bad = [], vis = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.hidden;
+    if (!cur) return ['not inside'];
+    for (const id of OUT_IDS) { const el = D.getElementById(id); if (vis(el)) bad.push('visible ' + id); }
+    for (const el of D.querySelectorAll('.mb-ext')) if (vis(el)) bad.push('visible .mb-ext ' + (el.id || el.textContent));
+    for (const k of OUT_KEYS.filter(k => k !== 'Space')) { for (const t of ['keydown', 'keyup']) D.body.dispatchEvent(new KeyboardEvent(t, { code: k, key: k.slice(3).toLowerCase(), bubbles: true })); if (!cur || st.mode !== 'walk') { bad.push('key ' + k + ' left the home'); break; } }
+    const u = D.getElementById('hm-ui'); if (!vis(u)) bad.push('indoor bar hidden');
+    else { const r = u.getBoundingClientRect(); for (const id of ['hm-menu', 'hm-bar', 'hm-up', 'life-pill']) { const o = D.getElementById(id); if (!vis(o)) continue; const q = o.getBoundingClientRect(); if (r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom) bad.push('indoor bar overlaps ' + id); } }
+    const up = D.getElementById('hm-up'); if (vis(up)) { const r = up.getBoundingClientRect(); for (const o of D.querySelectorAll('#ci-prompt,.ci-prompt,#hm-menu,#hm-bar')) { if (!vis(o)) continue; const q = o.getBoundingClientRect(); if (r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom) bad.push('get-up button overlaps ' + (o.id || o.className)); } }
+    return bad;
+  }
   addEventListener('keydown', e => {
     if (!cur || !menuActs) return;
     const n = +e.key; if (n >= 1 && n <= menuActs.length) { e.preventDefault(); e.stopImmediatePropagation(); pickAct(n - 1); }
@@ -789,8 +819,8 @@ export async function createHome(G) {
     st.pos.set(O.x + cur.lx, O.y, O.z + cur.lz); st.yaw = 0; st.camYaw = PI; st.camPitch = 0.3; cur.camDist0 = st.camDist; st.camDist = 2.2;
     st.home = api; st.seat = control; G.velVec?.set(0, 0, 0);
     R.render = render;
-    D.body.classList.add('hm-in');
-    setTimeout(() => { fade.classList.remove('on'); tone([[660, 0, 0.12, 'sine'], [880, 0.1, 0.16, 'sine']]); G.toast?.(fill(T.welcome2, { f: pl.fl, k: T.kinds[pl.type] })); }, 150);
+    D.body.classList.add('hm-in'); drawUi();
+    setTimeout(() => { fade.classList.remove('on'); tone([[660, 0, 0.12, 'sine'], [880, 0.1, 0.16, 'sine']]); G.toast?.(fill(T.welcome2, { f: pl.fl, k: tr(T.kinds[pl.type]) })); }, 150);
     G.ui?.addBusy && !api._busy && (api._busy = 1, G.ui.addBusy(() => !!menuActs));
     void opts; return true;
   }
@@ -933,6 +963,7 @@ export async function createHome(G) {
   function control(dt) {
     const c = cur; if (!c) { st.seat = null; return false; }
     if (st.mode !== 'walk') { exit(true); return false; }
+    if (c.px != null && hypot(st.pos.x - c.px, st.pos.z - c.pz) > 12) { exit(true, true); return false; } // 폰 순간이동, 택시 등으로 집 밖에 옮겨졌다
     c.t += dt; dt = dt || 1 / 60;
     const k = G.keys, mv = G.mobile?.axes?.(), moving = MOVE.some(q => k.has(q)) || !!(mv && (abs(mv[0]) > 0.3 || abs(mv[1]) > 0.3));
     if (c.act) {
@@ -955,12 +986,12 @@ export async function createHome(G) {
       G.velVec?.set(vx, 0, vz); const d = a - c.yaw; c.yaw += atan2(sin(d), cos(d)) * min(1, dt * 12);
     }
     const y = floorY(c.lx, c.lz); c.fy = (c.fy ?? y) + (y - (c.fy ?? y)) * min(1, dt * 14);
-    st.pos.set(c.O.x + c.lx, c.O.y + c.fy, c.O.z + c.lz); st.yaw = c.yaw; st.vy = 0; st.onGround = true;
+    st.pos.set(c.O.x + c.lx, c.O.y + c.fy, c.O.z + c.lz); st.yaw = c.yaw; st.vy = 0; st.onGround = true; c.px = st.pos.x; c.pz = st.pos.z;
     return true;
   }
   function place() { // 활동 자세 자리
     const c = cur, a = c.act, at = a.at;
-    st.pos.set(c.O.x + at.x, c.O.y + floorY(at.x, at.z), c.O.z + at.z); st.yaw = at.yaw; st.vy = 0; st.onGround = true;
+    st.pos.set(c.O.x + at.x, c.O.y + floorY(at.x, at.z), c.O.z + at.z); c.px = st.pos.x; c.pz = st.pos.z; st.yaw = at.yaw; st.vy = 0; st.onGround = true;
   }
   function endAct(done) {
     const c = cur, a = c.act; if (!a) return; c.act = null; bar.classList.remove('on'); upB.classList.remove('on'); bar.firstChild.style.width = '0';
@@ -1024,16 +1055,16 @@ export async function createHome(G) {
   // E 키 후보: 집 안에서는 가구, 밖에서는 집 건물 앞 '들어가기'
   function near(out) {
     const c = cur; if (!c || menuActs) return;
-    if (c.act) { out.push({ kind: 'home', d: 0, r: 1, icon: '⏹️', label: fill(T.stop, { a: c.act.label }), run: () => endAct(false) }); return; }
+    if (c.act) { out.push({ kind: 'home', d: 0, r: 1, icon: '⏹️', label: fill(T.stop, { a: tr(c.act.label) }), run: () => endAct(false) }); return; }
     let best = null, bd = 9;
     for (const sp of c.built.spots) { const tx = sp.id === 'pet' ? 0 : 0, d = hypot(c.lx - sp.x, c.lz - sp.z) + tx; if (d < sp.r && d < bd) { bd = d; best = sp; } }
     if (c.cat) { const d = hypot(c.lx - c.cat.x, c.lz - c.cat.z); if (d < 0.8 && d < bd) { bd = d; best = { id: 'cat', x: c.cat.x, z: c.cat.z, r: 0.8, icon: '🐈', acts: ['pet'] }; } }
     if (!best) return;
     const sp = best, acts = sp.acts.filter(k => k !== 'eatHome' || c.meal || !sp.acts.includes('sit'));
-    const label = acts.length === 1 ? T.acts[acts[0]][1] : fill(T.many, { s: T.spot[sp.id.replace(/\d+$/, '')] || '', n: acts.length });
+    const label = acts.length === 1 ? T.acts[acts[0]][1] : fill(T.many, { s: tr(T.spot[sp.id.replace(/\d+$/, '')] || ''), n: acts.length });
     out.push({ kind: 'home', d: bd, r: sp.r, icon: acts.length === 1 ? T.acts[acts[0]][0] : sp.icon, label, run: () => (acts.length === 1 ? doAct(acts[0], sp) : openMenu({ ...sp, acts })) });
   }
-  function exit(silent) {
+  function exit(silent, keepPos) {
     const c = cur; if (!c) return; if (c.act) { const a = c.act; c.act = null; if (a.fx === 'sleep') { fade.classList.remove('on'); fade.textContent = ''; } }
     closeMenu(); bar.classList.remove('on'); upB.classList.remove('on'); try { snd?.stop(); } catch {}
     cur = null; R.render = origRender; st.home = null; if (st.seat === control) st.seat = null;
@@ -1042,12 +1073,12 @@ export async function createHome(G) {
     for (const m of Object.values(MATS)) { if (/^(screen|monitor)$/.test(m.name)) m.map = null; }
     MATS.screen && (MATS.screen.map = null, MATS.screen.color.set('#0b0c0e')); MATS.monitor && (MATS.monitor.map = null, MATS.monitor.color.set('#0b0c0e'));
     D.body.classList.remove('hm-in'); st.camDist = c.camDist0 || st.camDist;
-    const gx = c.pl.out.x, gz = c.pl.out.z; st.pos.set(gx, G.heightAt(gx, gz) + 0.1, gz); st.vy = 0;
+    if (!keepPos) { const gx = c.pl.out.x, gz = c.pl.out.z; st.pos.set(gx, G.heightAt(gx, gz) + 0.1, gz); st.vy = 0; }
     const person = G.scene.children.find(o => o.name === 'player'); if (person) { person.visible = true; person.rotation.set(0, st.yaw, 0); }
     if (!silent) { fade.classList.add('on'); setTimeout(() => fade.classList.remove('on'), 380); tone([[880, 0, 0.12, 'sine'], [660, 0.1, 0.16, 'sine']]); G.toast?.(T.bye); }
   }
   const api = {
-    enter, exit, near, get active() { return !!cur; }, get room() { return cur; },
+    enter, exit, near, critic, get active() { return !!cur; }, get room() { return cur; },
     // 시험용: 활동 하나를 바로 실행, 걷기 자리 옮기기
     act: (k, id) => { const sp = cur?.built.spots.find(s => s.id === id) || { acts: [k], x: cur?.lx, z: cur?.lz }; doAct(k, sp); },
     moveTo: (x, z, yaw = cur?.yaw) => { if (!cur) return; cur.lx = x; cur.lz = z; cur.yaw = yaw; },

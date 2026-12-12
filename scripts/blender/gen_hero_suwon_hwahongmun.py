@@ -31,6 +31,7 @@ PALETTE.update({
     "granite": (0.48, 0.43, 0.34), "joint": (0.30, 0.27, 0.22),
     "voussoir": (0.56, 0.50, 0.40), "brick": (0.16, 0.15, 0.135),
     "lime": (0.76, 0.72, 0.61), "shutter": (0.105, 0.36, 0.30),
+    "shutter-frame": (0.14, 0.44, 0.38),
 })
 
 
@@ -120,6 +121,43 @@ def build_bridge():
                  (DECK+1.10, 0.29, 0.29), (DECK+1.18, 0.22, 0.22)], 8)
 
 
+def downstream_shutter(x, y, bottom):
+    """Frame an open lattice over the solid lower panel of a restored leaf."""
+    group = "pavilion"
+    width = 0.62
+    rail = 0.055
+    height = 1.55
+    panel_height = 0.37
+    for side in (-1, 1):
+        box(group, "shutter-frame", (x+side*(width-rail)/2, y, bottom+height/2),
+            (rail, 0.073, height))
+    for z in (bottom+rail/2, bottom+panel_height, bottom+height-rail/2):
+        box(group, "shutter-frame", (x, y, z), (width-2*rail, 0.073, rail))
+    box(group, "shutter", (x, y, bottom+panel_height/2),
+        (width-2*rail, 0.040, panel_height))
+
+    # Flat, double-faced strips keep the lattice open within the existing mesh budget.
+    left, right = x-width/2+rail, x+width/2-rail
+    low, high = bottom+panel_height+rail/2, bottom+height-rail
+    vertices, faces = [], []
+
+    def strip(x0, x1, z0, z1, depth):
+        i = len(vertices)
+        vertices.extend(((x0, depth, z0), (x1, depth, z0),
+                         (x1, depth, z1), (x0, depth, z1)))
+        vertices.extend(((x0, depth+0.001, z0), (x1, depth+0.001, z0),
+                         (x1, depth+0.001, z1), (x0, depth+0.001, z1)))
+        faces.extend(((i, i+1, i+2, i+3), (i+7, i+6, i+5, i+4)))
+
+    for i in range(1, 6):
+        center = left+(right-left)*i/6
+        strip(center-0.008, center+0.008, low, high, y)
+    for i in range(1, 11):
+        center = low+(high-low)*i/11
+        strip(left, right, center-0.007, center+0.007, y-0.004)
+    mesh(group, "shutter-frame", vertices, faces)
+
+
 def build_pavilion():
     group = "pavilion"
     xs = (-5.35, -1.78, 1.78, 5.35)
@@ -143,6 +181,10 @@ def build_pavilion():
                 x = a+(i+0.5)*(b-a)/10
                 post(group, "wood", x, y, [(floor, 0.057, 0.057),
                      (floor+0.32, 0.085, 0.08), (floor+0.55, 0.055, 0.055)], 6)
+            if y == ys[0]:
+                for x in (a+0.53, b-0.53):
+                    downstream_shutter(x, y, floor+0.60)
+                continue
             for x in (a+0.38, b-0.38):
                 box(group, "shutter", (x, y, floor+1.39), (0.38, 0.09, 1.47))
                 for strip in range(10):
@@ -277,6 +319,16 @@ def review():
     assert ridge and eave and 2.4 < ridge.z-eave.z < 2.9
     print("Verified seven open barrels, widths and crowns from both sides, centered base and roof rise.")
 
+    floor = DECK+1.03
+    leaf_bottom = floor+0.60
+    for a, b in zip((-5.35, -1.78, 1.78), (-1.78, 1.78, 5.35)):
+        for x in (a+0.53, b-0.53):
+            assert hit((x, -2, leaf_bottom+0.18), (0, 1, 0), 1)
+            assert hit((x, -2, leaf_bottom+0.73), (0, 1, 0), 1)
+            assert hit((x+0.035, -2, leaf_bottom+0.73), (0, 1, 0), 1) is None
+        assert hit(((a+b)/2, -2, leaf_bottom+0.73), (0, 1, 0), 1) is None
+    print("Verified six framed downstream leaves, solid lower panels, open lattice and three open bays.")
+
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 16
     scene.cycles.use_denoising = True
@@ -302,8 +354,8 @@ def review():
     camera.data.type = "ORTHO"
     scene.camera = camera
     for label, location, target, scale in (
-        ("downstream", (0, -38, 7), (0, 0, 4.5), 30.8),
-        ("oblique", (19, -24, 11), (0, 0, 4.4), 28),
+        ("shutters-downstream", (0, -38, 7), (0, 0, 4.5), 30.8),
+        ("shutters-oblique", (12, -27, 8), (0, -0.8, 6.0), 14.0),
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target)-camera.location).to_track_quat("-Z", "Y").to_euler()

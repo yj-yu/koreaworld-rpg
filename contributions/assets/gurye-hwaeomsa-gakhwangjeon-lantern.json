@@ -1,0 +1,18 @@
+{
+  "id": "gurye-hwaeomsa-gakhwangjeon-lantern",
+  "kind": "landmark",
+  "name": "Stone Lantern at Gakhwangjeon Hall of Hwaeomsa Temple, Gurye (구례 화엄사 각황전 앞 석등)",
+  "files": [
+    "models/heroes/gurye-hwaeomsa-gakhwangjeon-lantern.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.497445,
+    35.257153
+  ],
+  "notes": "Original Blender geometry. The Korea Heritage Service map provides the provisional WGS84 locator [127.497445, 35.257153] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113600120000). The Academy of Korean Studies publishes the 6.36 m height and documents the octagonal layout, drum-shaped shaft, four alternating chamber openings and ornamental eave corners (https://encykorea.aks.ac.kr/Article/E0064787). An October 2016 courtyard photograph shows the pre-conservation figure (https://commons.wikimedia.org/wiki/File:Hwaeomsa_IMG_20161001_114845.jpg). Photographs of the 5 November 2025 ceremony confirm reassembly on the original terrace (https://www.yna.co.kr/view/AKR20251105136200005). The 2.92 m model span, 0.31 x 0.72 m windows and 1.32 m shaft diameter are estimates. The lower octagonal plinth now has two shallow ansang recesses per face as described by the Academy. The central cusps, approximately 0.38 x 0.14 m openings and 0.024 m depth are modeled estimates based on the public base and restoration views (https://kbbtv.co.kr/skin/board/bbs2/print.skin.php?bo_table=35&wr_id=21 and https://v.daum.net/v/p2j9tXNdl2). The three-stone joint layout and circular internal sockets are omitted, and the carved relief, restoration seams and weathering are simplified. The model retains the Academy height of 6.36 m. Yonhap reports 6.14 m without a comparable measurement datum, leaving the published heights unresolved. Blender reimport renders checked the courtyard silhouette and plinth detail. Ray checks verified all 16 recesses and the existing chamber openings and drum profile. Focused validation passed at 232,604 bytes, 9,340 triangles and one draw call with zero embedded textures or warnings. Units are meters, base center is at Y=0 and an opening faces local +Z. Exact center, grade and bearing remain unverified. The asset is unplaced. See audit/regional-landmarks/gurye-hwaeomsa-gakhwangjeon-lantern.md."
+}

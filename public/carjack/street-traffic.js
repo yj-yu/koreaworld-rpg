@@ -1,8 +1,9 @@
+import { hypot } from '../lib/hyp.js';
 // 거리 교통 생활(번들 밖 모듈, carjack.js가 불러 매 프레임 update): 택시 승강장, 버스 정류장 승차, 배달 오토바이 상가 앞 정차.
 // 교통 매니저(src/traffic)의 기존 동작만 빌려 쓴다: ag.hl = { a: null, s } 이면 그 지점 길가에 비상등 켜고 20~40초 선다(motion[2] 정차 타이머).
 // 시민은 npc.crowd의 군중만 쓰고, 타면 a.ab = 1로 숨긴다(군중은 다시 채워진다). 실제 승강장,승차 인원 데이터는 없어 추정 동작이다.
 export function createStreetTraffic() {
-  const G = () => window.__game || {}, { hypot, min, max, floor, sin, cos } = Math;
+  const G = () => window.__game || {}, { min, max, floor, sin, cos } = Math;
   const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
   let tick = 0, clock = 0, stations = null;
   const boarding = new Set(), shifted = new Set(), uturns = new Map();
@@ -151,14 +152,14 @@ export function createStreetTraffic() {
         const ph = tr.vehOf?.(u.e) ?? -1, sigOk = ph < 0 || (ph >= 2 ? ph === 2.25 : ph === 0);
         if (busy || !sigOk || (u.w = (u.w || 0) + dt) < 0.8) { if (u.w > 25) { uturns.delete(ag); m[2] = 0; ag.nf = null; } continue; }
         const x0 = m[4], z0 = m[6], hx = u.e.dx1, hz = u.e.dz1, off = max(0, (p.sep || 0) * 0.5 - 1.7), x1 = sx + p.dz0 * off + p.dx0 * 4, z1 = sz - p.dx0 * off + p.dz0 * 4;
-        const D = Math.hypot(x1 - x0, z1 - z0), k = D * 0.67 + 2;
+        const D = hypot(x1 - x0, z1 - z0), k = D * 0.67 + 2;
         u.go = 1; u.t = 0; u.v = 1; u.y = m[5]; u.b = [x0, z0, x0 + hx * k, z0 + hz * k, x1 + hx * k, z1 + hz * k, x1, z1]; u.L = D * 1.6 + k;
       }
       const b = u.b; u.v = min(4.5, u.v + dt * 1.5); u.t = min(1, u.t + dt * u.v / u.L);
       const t = u.t, k = 1 - t;
       const x = k * k * k * b[0] + 3 * k * k * t * b[2] + 3 * k * t * t * b[4] + t * t * t * b[6], z = k * k * k * b[1] + 3 * k * k * t * b[3] + 3 * k * t * t * b[5] + t * t * t * b[7];
       const gx = k * k * (b[2] - b[0]) + 2 * k * t * (b[4] - b[2]) + t * t * (b[6] - b[4]), gz = k * k * (b[3] - b[1]) + 2 * k * t * (b[5] - b[3]) + t * t * (b[7] - b[5]);
-      m[4] = x; m[6] = z; m[9] = Math.atan2(gx, gz); m[7] = gx / (Math.hypot(gx, gz) || 1); m[8] = gz / (Math.hypot(gx, gz) || 1); m[2] = 0.25; ag.sig = 1;
+      m[4] = x; m[6] = z; m[9] = Math.atan2(gx, gz); m[7] = gx / (hypot(gx, gz) || 1); m[8] = gz / (hypot(gx, gz) || 1); m[2] = 0.25; ag.sig = 1;
       if (t >= 1) {
         const p = u.p;
         ag.edge = p; m[0] = 4; ag.nf = ag.nx = ag.cv = null; ag.turn = ag.pt = 0; ag.lane = 0; ag.lo = -(x - p.pts[0] - p.dx0 * 4) * p.dz0 + (z - p.pts[1] - p.dz0 * 4) * p.dx0; m[2] = 0; m[1] = 4; ag.sig = 0;
