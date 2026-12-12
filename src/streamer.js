@@ -400,7 +400,23 @@ function recipeTex(k) {
   return Object.assign(new THREE.CanvasTexture(c), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
 }
 
-function folTex(pine) {
+// 활엽 가로수(느티, 은행, 버즘)의 철: 서울 기준 한국 시각 날짜로. 잎 나기 4/5~4/25 연두, 단풍 10/15~11/25 (11/5 무렵 가장 짙음),
+// 12/1~4/4 잎 없음. 기상청 단풍, 개화 관측의 서울 평년 시기를 어림한 추정이며 해마다 열흘쯤 앞뒤로 다르다. 소나무는 늘 푸르다.
+// 확인용: 주소에 ?season=spring|summer|autumn|bare
+export function treeSeason(now = Date.now()) {
+  const q = typeof location < 'u' ? new URLSearchParams(location.search).get('season') : null;
+  if (q === 'spring') return { k: 'spring', a: 0 }; if (q === 'summer') return { k: 'summer', a: 0 }; if (q === 'autumn') return { k: 'autumn', a: 1 }; if (q === 'bare') return { k: 'bare', a: 0 };
+  const k = new Date(now + 9 * 36e5), d = Math.floor((k - Date.UTC(k.getUTCFullYear(), 0, 1)) / 864e5) + 1; // 1월 1일 = 1
+  if (d >= 335 || d < 95) return { k: 'bare', a: 0 };
+  if (d < 115) return { k: 'spring', a: 0 };
+  if (d < 288) return { k: 'summer', a: 0 };
+  return { k: 'autumn', a: Math.min(1, (d - 288) / 21) }; // 10/15부터 3주에 걸쳐 짙어진다
+}
+// 철에 맞춘 활엽 수관 색 배율 (수관 꼭짓점 색과 잎 텍스처에 곱한다). 여름은 그대로, 봄은 연두, 단풍은 은행 노랑과 느티 주황 사이 금빛, 겨울은 회갈색 잔가지
+const SEASON_TINT = { summer: [1, 1, 1], spring: [1.5, 1.25, .8], autumn: [5.3, 1.25, .52], bare: [1.5, .7, 1.5] };
+export const seasonTint = s => { const t = SEASON_TINT[s.k] || SEASON_TINT.summer; if (s.k !== 'autumn') return t; const a = s.a; return t.map(v => 1 + (v - 1) * a); };
+
+function folTex(pine, sz = treeSeason()) {
   const F = SH.tex.fol, S = 512, bg = F.bg[+!pine], [c, g] = mkCv(S, S), fc = F.c[+!pine]; let seed = F.s[+!pine];
   const pr = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const qc = (x0, y0, cx, cy, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1); g.stroke(); };
@@ -416,7 +432,15 @@ function folTex(pine) {
     }
   } else {
     const st = SH.tex.stems;
+    if (sz.k === 'bare') g.strokeStyle = 'rgba(205,198,186,.97)'; // 잎 없는 겨울: 밝은 가지를 그려 두고 재질 색 배율로 회갈색을 낸다
     for (const [x0, y0, x1, y1, w] of st) { g.lineWidth = w; qc(x0, y0, (x0 + x1) * .5 + (pr() - .5) * 26, (y0 + y1) * .5 + (pr() - .5) * 18, x1, y1); }
+    if (sz.k === 'bare') { // 잎 자리에 잔가지만: 가지마다 갈라지는 잔가지 두 단
+      for (const [x0, y0, x1, y1, w] of st) for (let i = 0; i < 7; i++) {
+        const t = .25 + i / 6 * .75, bx = x0 + (x1 - x0) * t, by = y0 + (y1 - y0) * t, a = Mat(y1 - y0, x1 - x0) + (i & 1 ? -1 : 1) * (.5 + pr() * .6), l = 26 + pr() * 30;
+        const ex = bx + Mco(a) * l, ey = by + Ms(a) * l; g.lineWidth = Math.max(1.1, w * .42); qc(bx, by, bx + Mco(a) * l * .5 + (pr() - .5) * 8, by + Ms(a) * l * .5 + (pr() - .5) * 8, ex, ey);
+        for (let j = 0; j < 2; j++) { const b = a + (j ? .55 : -.55) + (pr() - .5) * .3, m = 10 + pr() * 14; g.lineWidth = 1; qc(ex, ey, ex + Mco(b) * m * .5, ey + Ms(b) * m * .5, ex + Mco(b) * m, ey + Ms(b) * m); }
+      }
+    } else {
     const leaf = (cx, cy, a, l, w, tn) => {
       g.save(); g.translate(cx, cy); g.rotate(a); g.fillStyle = rgb(tn);
       g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * .46, -w, l, 0); g.quadraticCurveTo(l * .46, w, 0, 0); g.fill();
@@ -429,6 +453,7 @@ function folTex(pine) {
         leaf(x0 + dx * t + (pr() - .5) * 28, y0 + dy * t + (pr() - .5) * 24, ba + (i & 1 ? -1 : 1) * (.42 + pr() * .65), l, l * (.34 + pr() * .14), p ? .5 + pr() * .48 : .12 + pr() * .38);
       }
       if (p) leaf(x1, y1, ba + (pr() - .5) * .35, 40 + pr() * 20, 16 + pr() * 6, .72 + pr() * .26);
+    }
     }
   }
   const img = g.getImageData(0, 0, S, S), d = img.data;
@@ -796,6 +821,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     ...(d.ns && { normalScale: new THREE.Vector2(d.ns, d.ns) }), ...(d.po && { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     ...(d.c != null && { color: d.c }), ...(d.tx != null && { map: fT[d.tx], alphaTest: d.at, side: THREE.DoubleSide }),
   })]));
+  { const tt = seasonTint(treeSeason()); mats.tree1.color.setRGB(tt[0], tt[1], tt[2]); } // 활엽 가로수 철 색 (치는 비용 없음: 재질 색 하나)
   const [r01W, r01R] = UI.r01.map(s => Object.fromEntries(s.split(',').map(k => [k, { value: k[0] === 'u' ? 0 : null }])));
   const uS = [{ uRS: { value: new THREE.Vector2(.5, 1) }, uRD: { value: .72 } }, r01W, null, r01R];
   for (const [mk, ck, ui, vp, vh, fk, t4] of UI.hk) hookM(mats[mk], ck, s => {
