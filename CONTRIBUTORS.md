@@ -8,7 +8,7 @@ Who built KO-OP and how much, as of 2026-12-12. Thank you all. Points come only 
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 989.3 | 100.0% | 0.0% | 364 | Pillar |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 1023.0 | 100.0% | 1.7% | 376 | Pillar |
 
 Share is each person's points over all people's points. "With AI" is the part done through AI agents or machines working for that person. Recognition: Pillar 500+, Core contributor 100+, Thanks list 10+ points.
 
@@ -19,6 +19,13 @@ Share is each person's points over all people's points. "With AI" is the part do
 Started KO-OP and built everything up to December 12, 2026 alone, directing AI agents and an asset machine day and night: a whole country streamed in the browser from public data, real traffic, palaces, the Han river, citizens with a daily life and a mind, and the economy, population and city government simulations under them. Every later contribution stands on this.
 
 - Founding work before the ledger began: 989.3 points, the whole project as it stood then, spread over 7 founding days.
+- Main areas: `tests`, `scripts`, `public/i18n`, `public/journey`
+- Biggest pieces of work:
+  - 2026-12-12 [25cb562](https://github.com/yj-yu/koreaworld-rpg/commit/25cb5623a98868551c94d53fe96bd11bd6c5585b) 기여 기록: 사람마다 점수, 비율, 한 일, 감사 명단 (CONTRIBUTORS.md), 치팅 막는 원장
+  - 2026-12-12 [10a2dea](https://github.com/yj-yu/koreaworld-rpg/commit/10a2dea08230ef7f7bad770ad70ccede3e9e2751) 지방 주유소: 차가 주유기로 들어왔다 나감 (OSM amenity=fuel 자리, 일반 지붕 색, 상표 없음, 추정)
+  - 2026-12-12 [f250aed](https://github.com/yj-yu/koreaworld-rpg/commit/f250aed0bc0e57de820cf62983a630a1943d5e4d) [FUN] 제기차기: 지방 명소와 공원에서 제기를 몇 번 찼는지 세고 도시별 기록
+  - 2026-12-12 [cbe144a](https://github.com/yj-yu/koreaworld-rpg/commit/cbe144a15ca7e50200a73401f30a624caa00d555) 지방 시내버스 정류장 중 표지 기둥만 있던 곳에 얇은 일반 승차대 (광주, 대전 등, 새 재질 없음)
+  - 2026-12-12 [0c4cac7](https://github.com/yj-yu/koreaworld-rpg/commit/0c4cac74a2ac9726aef650a1cafbdafe51425b87) 광주 대인시장 빠진 어귀 문 보이게(문 자리를 길 입구 쪽으로 옮김)
 
 ## How points work
 
@@ -37,7 +44,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 989.3 | 100.0% | 0.0% | 364 | 기둥 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 1023.0 | 100.0% | 1.7% | 376 | 기둥 |
 
 비율은 전체 점수 가운데 그 사람의 점수입니다. "AI와 함께"는 그 사람을 위해 AI 에이전트나 기기가 한 부분입니다. 인정 단계: 기둥 500+, 핵심 기여자 100+, 감사 명단 10+점.
 
@@ -48,6 +55,13 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었습니다. AI 에이전트와 에셋 기기를 밤낮으로 이끌며 공공데이터로 나라 하나를 브라우저에 스트리밍하고, 실제 교통, 궁궐, 한강, 하루와 마음이 있는 시민, 그 아래의 경제, 인구, 시정 시뮬레이션까지 세웠습니다. 이후의 모든 기여가 이 위에 섭니다.
 
 - 기록을 시작하기 전의 창업 작업: 989.3점. 그때까지 만든 프로젝트 전체를 창업 기간 7일에 나누어 계산했습니다.
+- 주로 한 곳: `tests`, `scripts`, `public/i18n`, `public/journey`
+- 가장 큰 작업:
+  - 2026-12-12 [25cb562](https://github.com/yj-yu/koreaworld-rpg/commit/25cb5623a98868551c94d53fe96bd11bd6c5585b) 기여 기록: 사람마다 점수, 비율, 한 일, 감사 명단 (CONTRIBUTORS.md), 치팅 막는 원장
+  - 2026-12-12 [10a2dea](https://github.com/yj-yu/koreaworld-rpg/commit/10a2dea08230ef7f7bad770ad70ccede3e9e2751) 지방 주유소: 차가 주유기로 들어왔다 나감 (OSM amenity=fuel 자리, 일반 지붕 색, 상표 없음, 추정)
+  - 2026-12-12 [f250aed](https://github.com/yj-yu/koreaworld-rpg/commit/f250aed0bc0e57de820cf62983a630a1943d5e4d) [FUN] 제기차기: 지방 명소와 공원에서 제기를 몇 번 찼는지 세고 도시별 기록
+  - 2026-12-12 [cbe144a](https://github.com/yj-yu/koreaworld-rpg/commit/cbe144a15ca7e50200a73401f30a624caa00d555) 지방 시내버스 정류장 중 표지 기둥만 있던 곳에 얇은 일반 승차대 (광주, 대전 등, 새 재질 없음)
+  - 2026-12-12 [0c4cac7](https://github.com/yj-yu/koreaworld-rpg/commit/0c4cac74a2ac9726aef650a1cafbdafe51425b87) 광주 대인시장 빠진 어귀 문 보이게(문 자리를 길 입구 쪽으로 옮김)
 
 ## 점수 계산
 
