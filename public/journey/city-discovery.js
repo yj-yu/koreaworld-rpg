@@ -20,6 +20,7 @@ import { createShelf, SHELF_GOAL, SHELF_REWARD } from './shelf-core.js';
 import { createTransitPass, GOAL as PASS_GOAL } from './transit-pass.js';
 import { createBusRide, nextStops, rideCard } from './bus-ride-core.js';
 import { createFinds, FIND_REWARD, FIND_AFTER_H, SNACKS } from './finds-core.js';
+import { createKite, kiteSites, KITE_R, KITE_PARTS, KITE_COL, HOLD_S as KITE_HOLD_S, DAY_H as KITE_DAY_H, KITE_XP } from './kite-core.js';
 import { createPigeons, BIRD_PARTS, BIRD_COL, PIGEON_XP, FLY_S as PG_FLY_S } from './pigeon-core.js';
 import { createJegi, jegiSites, JEGI_R, WIN as JEGI_WIN, REC_XP as JEGI_XP, GOAL as JEGI_GOAL, GOAL_XP as JEGI_GOAL_XP } from './jegi-core.js';
 import { createErrands, PARCELS as ERRAND_PARCELS } from './errand-core.js';
@@ -624,6 +625,117 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
     }
     return ev;
   }
+  // 연날리기(kite-core.js): 낮에 지방 바닷가,호숫가,강변 공원과 언덕 위 공원 150 m 안을 걸으면(비,눈 아님) 왼쪽 칸(아래에서 300 px)에 안내.
+  // Shift+N(또는 단추)로 띄우고, 바람이 약해지면(💨) 2.5초 안에 Shift+N 로 줄 당기기. 60초 버티면 도시마다 처음 +XP. 연과 줄은 InstancedMesh 1개
+  // (상자 7개, 그리기 1번), 떠 있는 동안만 프레임마다 그림. Shift+N 은 칸이 떠 있을 때만 '맡은 키'(Shift+Y 는 whatif 창, 본 게임 N 은 날씨 바꾸기라 Shift 없는 N 은 그대로). 알림 '끔'이면 칸도 연도 없음
+  const KT_KEY = { label: 'Shift+N', code: 'KeyN', shift: true };
+  const kite = createKite(core.saved), ktSites = kiteSites(CITY_DATA, VIEW_DATA, toXZ), ktBox = D.createElement('div');
+  ktBox.id = 'journey-kite';
+  const ktcss = D.createElement('style');
+  ktcss.textContent = '#journey-kite{position:fixed;left:16px;bottom:300px;z-index:39;max-width:min(250px,72vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.84);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-kite.on{opacity:1;transform:none;pointer-events:auto}#journey-kite button{margin:4px 4px 0 0;padding:3px 10px;border:0;border-radius:8px;background:#2f6fd1;color:#fff;font:inherit;cursor:pointer}#journey-kite .dip{color:#fde68a;font-weight:600}';
+  D.head?.appendChild?.(ktcss); D.body?.appendChild?.(ktBox);
+  let ktSite = null, ktSig = '', ktMsg = null, ktMsgT = 0, ktOn = false, ktMesh = null, ktRaf = 0;
+  const ktRafF = f => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(f) : setTimeout(() => f(Date.now()), 16));
+  const ktWet = () => { let m = null; try { m = G?.weather?.mode ?? null; } catch {} return m === 'rain' || m === 'snow'; };
+  const ktClaim = e => e?.type !== 'keyup' && keyIs(KT_KEY, e) && !/^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '');
+  const ktKd = e => { if (!ktClaim(e)) return; e.preventDefault?.(); if (!e.repeat) kiteNow(); };
+  ktBox.addEventListener?.('click', e => { const b = e?.target?.closest?.('[data-kite]') || (e?.target?.dataset?.kite ? e.target : null); if (b) (b.dataset?.kite === 'land' ? kiteLand('') : kiteNow()); });
+  function ktDrop() {
+    if (ktRaf && globalThis.cancelAnimationFrame) globalThis.cancelAnimationFrame(ktRaf); ktRaf = 0;
+    if (!ktMesh) return;
+    G?.scene?.remove?.(ktMesh); ktMesh.geometry?.dispose?.(); ktMesh.material?.dispose?.(); ktMesh.dispose?.(); ktMesh = null;
+  }
+  // 연 자리: 플레이어 손에서 바람 아래쪽(k.yaw)으로 높이에 따라 멀리, 살랑 흔들림. 줄은 손과 연 가운데를 잇는 가는 상자
+  function ktDraw(now = Date.now()) {
+    const k = kite.kite, T = G?.THREE, p = G?.st?.pos; if (!k || !T || !G?.scene || !p) return;
+    if (!ktMesh) {
+      ktMesh = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .8 }), KITE_PARTS.length + 1);
+      ktMesh.name = 'journey-kite'; ktMesh.frustumCulled = false;
+      const col = new T.Color(); KITE_PARTS.forEach((q, i) => ktMesh.setColorAt(i, col.setHex(KITE_COL[q[6]]))); ktMesh.setColorAt(KITE_PARTS.length, col.setHex(KITE_COL.line));
+      if (ktMesh.instanceColor) ktMesh.instanceColor.needsUpdate = true;
+      G.scene.add(ktMesh);
+    }
+    const h = kite.height(now), gy = G.heightAt?.(p.x, p.z) ?? 0, hz = 6 + h * .6, tt = now / 1000;
+    const kx = p.x + Math.sin(k.yaw) * hz + Math.cos(k.yaw) * Math.sin(tt * .9) * 1.2, kz = p.z + Math.cos(k.yaw) * hz - Math.sin(k.yaw) * Math.sin(tt * .9) * 1.2, ky = gy + 1.3 + h;
+    const o = ktDraw.o || (ktDraw.o = { k: new T.Object3D(), q: new T.Object3D(), m: new T.Matrix4() });
+    o.k.position.set(kx, ky, kz); o.k.rotation.set(-.35, k.yaw + Math.PI, Math.sin(tt * 1.3) * .25); o.k.scale.set(1, 1, 1); o.k.updateMatrix();
+    KITE_PARTS.forEach(([w, hh, d, ox, oy, oz], i) => { o.q.position.set(ox, oy, oz); o.q.rotation.set(0, 0, 0); o.q.scale.set(w, hh, d); o.q.updateMatrix(); o.m.multiplyMatrices(o.k.matrix, o.q.matrix); ktMesh.setMatrixAt(i, o.m); });
+    const hx = p.x, hy = gy + 1.3, hzp = p.z, len = Math.hypot(kx - hx, ky - hy, kz - hzp);
+    o.q.position.set((hx + kx) / 2, (hy + ky) / 2, (hzp + kz) / 2); o.q.rotation.set(0, 0, 0); o.q.scale.set(.02, .02, len); o.q.lookAt(kx, ky, kz); o.q.updateMatrix(); ktMesh.setMatrixAt(KITE_PARTS.length, o.q.matrix);
+    ktMesh.instanceMatrix.needsUpdate = true;
+  }
+  function ktLoop() {
+    if (ktRaf) return;
+    const loop = () => { ktRaf = 0; if (!kite.kite) return; const now = Date.now(); ktEvent(kite.step(now), now); if (kite.kite) { ktDraw(now); ktRaf = ktRafF(loop); } };
+    ktRaf = ktRafF(loop);
+  }
+  function ktEvent(ev, now) {
+    if (!ev) return;
+    if (ev.type === 'fall') { ktDrop(); ktMsg = `<b>🪁 연이 떨어졌어요</b><div><small>바람이 약할 때 ${KT_KEY.label} 로 줄을 당겨 보세요</small></div>`; ktMsgT = now + 4000; }
+    else if (ev.type === 'held') {
+      const cn = core.cityAt(G?.st?.pos?.x ?? 0, G?.st?.pos?.z ?? 0)?.name || CITY_NAME[ev.kite.city] || ev.kite.city;
+      ktMsg = `<b>🪁 ${KITE_HOLD_S}초 버텼어요!</b>`; ktMsgT = now + 3000;
+      if (ev.first) { toast?.(`🪁 ${cn} 하늘에 연을 ${KITE_HOLD_S}초 띄웠어요 (연날리기 도시 ${ev.n}곳) +${KITE_XP} XP`); try { reward?.(KITE_XP, 0); } catch {} }
+      save();
+    }
+    ktBoxDraw(now);
+  }
+  function ktBoxDraw(now) {
+    const k = kite.kite;
+    let html = '';
+    if (k) {
+      const dip = k.dip && now >= k.dip.t;
+      html = `<b>🪁 높이 ${Math.round(kite.height(now))}m</b><div><small>버틴 시간 ${Math.min(KITE_HOLD_S, Math.floor((now - k.start) / 1000))}/${KITE_HOLD_S}초</small></div>`
+        + (dip ? `<div class="dip">💨 바람이 약해요! ${KT_KEY.label} 로 줄 당기기</div>` : '')
+        + (ktMsg && now < ktMsgT ? `<div>${ktMsg}</div>` : '')
+        + `<button type="button" data-kite="pull">🪢 줄 당기기</button><button type="button" data-kite="land">🪁 내리기</button>`;
+    } else if (ktMsg && now < ktMsgT) html = ktMsg;
+    else if (ktSite) html = `<b>🪁 연날리기</b><div><small>${KT_KEY.label} 로 연을 띄워 보세요</small></div><button type="button" data-kite="go">🪁 띄우기</button>`;
+    if (html !== ktSig) { ktSig = html; ktBox.innerHTML = html; }
+    ktBox.classList[html ? 'add' : 'remove']('on');
+    const want = !!(k || ktSite);
+    if (want !== ktOn) {
+      ktOn = want; globalThis[want ? 'addEventListener' : 'removeEventListener']?.('keydown', ktKd);
+      const KC = (globalThis.__keyClaims ||= new Set()); if (want) KC.add(ktClaim); else KC.delete(ktClaim);
+    }
+  }
+  function kiteLand(msg, now = Date.now()) {
+    if (!kite.land()) return;
+    ktDrop(); if (msg) { ktMsg = msg; ktMsgT = now + 4000; }
+    ktBoxDraw(now);
+  }
+  function checkKite(x, z, now = Date.now()) {
+    const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
+    const onFoot = !!st && (st.mode === 'walk' || st.mode === 'run') && !rd && toastLevel !== 'off';
+    const h = nmKst(now).h, day = h >= KITE_DAY_H[0] && h < KITE_DAY_H[1], c = onFoot ? core.cityAt(x, z) : null;
+    ktSite = null;
+    if (c && day && !ktWet()) { let bd = KITE_R; for (const t of ktSites) { if (t.city !== c.id) continue; const d = Math.hypot(t.x - x, t.z - z); if (d < bd) { bd = d; ktSite = t; } } }
+    if (kite.kite) {
+      if (!onFoot) kiteLand('', now);
+      else if (ktWet()) kiteLand('<b>🌧️ 비가 와서 연을 내렸어요</b>', now);
+      else if (!ktSite) kiteLand('<b>🪁 연을 감아 내렸어요</b><div><small>연날리기 하는 곳을 벗어났어요</small></div>', now);
+      else { ktEvent(kite.step(now), now); if (kite.kite) { ktDraw(now); ktLoop(); } }
+    }
+    ktBoxDraw(now);
+    return ktSite;
+  }
+  // 띄우거나 줄 당기기
+  function kiteNow(now = Date.now()) {
+    if (kite.kite) { const r = kite.pull(now); ktBoxDraw(now); return r; }
+    if (!ktSite) return null;
+    ktMsg = null;
+    const k = kite.launch(ktSite.city, now);
+    ktDraw(now); ktLoop(); ktBoxDraw(now);
+    return k;
+  }
+  function kiteCard() {
+    const C = kite.cities();
+    return {
+      got: C.length >= 6, title: `${C.length >= 6 ? '🏆' : '🪁'} 연날리기 (도시 ${C.length}곳)`,
+      desc: (C.length ? C.map(k => `<span>${CITY_NAME[k] || k}</span>`).join(SEP) + '<br>' : '')
+        + `<small><span>낮에 바닷가나 강변,언덕 위 공원에서 ${KT_KEY.label} 로 연을 띄우고 바람이 약할 때 줄을 당겨 ${KITE_HOLD_S}초 버티기</span></small>`,
+    };
+  }
   function pigeonCard() {
     const C = pigeons.cities();
     return {
@@ -1174,10 +1286,10 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
   // 0.5 s 폴: 검사마다 따로 감쌈. 하나가 던지면(예: window.__game 게터를 함수로 부르던 일) 그 뒤 검사가 다 멈추고 아무 말이 없었음.
   // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
-  const pollChecks = { checkPigeons, checkJegi, checkErrand, checkCats, checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass };
+  const pollChecks = { checkKite, checkPigeons, checkJegi, checkErrand, checkCats, checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, amb(f))]));
   // 아래 이름들은 감싼 것(safe)으로 가림
-  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); safe.checkJegi(G.st.pos.x, G.st.pos.z); safe.checkPigeons(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); safe.checkJegi(G.st.pos.x, G.st.pos.z); safe.checkPigeons(G.st.pos.x, G.st.pos.z); safe.checkKite(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -2324,7 +2436,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { checkPigeons, pigeonCard, get pigeons() { return pigeons; }, checkJegi, jegiNow, jegiCard, get jegi() { return jegi; }, checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { checkKite, kiteNow, kiteLand, kiteCard, get kite() { return kite; }, checkPigeons, pigeonCard, get pigeons() { return pigeons; }, checkJegi, jegiNow, jegiCard, get jegi() { return jegi; }, checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   // 친구 엽서(friend-mail.js): 게임 주마다 한 번, 게임을 90초 한 뒤 다른 광역시의 지어낸 친구가 명소 하나를 권하는 짧은 알림.
   // 0.5 s 폴에서 확인(저절로 뜨는 알림이라 알림 설정을 따름: '조용히','끔'이면 숨고 J 카드에만). 명소로 가기는 J 카드 버튼(순간이동)
   function checkMail(x, z, now = Date.now()) {
