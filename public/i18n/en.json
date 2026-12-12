@@ -7864,5 +7864,11 @@
 "😮‍💨 요즘 장바구니 물가가 무서워요. 오늘도 아껴 썼네요.": "😮‍💨 Grocery prices are scary these days. I pinched pennies again today.",
 "😮‍💨 집안일로 마음이 좀 쓰이는 하루였어요.": "😮‍💨 Family matters weighed on my mind today.",
 "😮‍💨 오늘은 몸이 좀 무거웠어요. 일찍 자려고요.": "😮‍💨 I felt heavy all day. I'm going to bed early.",
-"😮‍💨 하루 종일 공부했더니 머리가 멍해요.": "😮‍💨 I studied all day and my head is foggy."
+"😮‍💨 하루 종일 공부했더니 머리가 멍해요.": "😮‍💨 I studied all day and my head is foggy.",
+  "🏠 {f}층 우리 집, {k}이에요. 가구 가까이에서 E를 눌러 보세요": "🏠 Home on floor {f}, a {k}. Press E near furniture",
+  "오피스텔 원룸(전용 약 26㎡, 평면 추정)": "studio officetel (about 26 m², estimated plan)",
+  "빌라 투룸(전용 약 52㎡, 평면 추정)": "two-room villa (about 52 m², estimated plan)",
+  "아파트 59㎡형(평면 추정)": "59 m² apartment (estimated plan)",
+  "아파트 84㎡형(평면 추정)": "84 m² apartment (estimated plan)",
+  "창가": "Window"
 }
