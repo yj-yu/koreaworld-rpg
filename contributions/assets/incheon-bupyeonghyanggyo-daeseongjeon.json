@@ -1,0 +1,18 @@
+{
+  "id": "incheon-bupyeonghyanggyo-daeseongjeon",
+  "kind": "landmark",
+  "name": "Daeseongjeon at Bupyeonghyanggyo, Incheon (인천 부평향교 대성전)",
+  "files": [
+    "models/heroes/incheon-bupyeonghyanggyo-daeseongjeon.glb"
+  ],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.719722,
+    37.539722
+  ],
+  "notes": "Unplaced original Blender exterior of the upper shrine at Bupyeonghyanggyo, 19 Hyanggyo-ro, Gyeyang-gu. The KHS designation supplies the site address (https://heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2112300120000) and the Wikimedia Commons category supplies the provisional compound locator, in WGS84 longitude/latitude (https://commons.wikimedia.org/wiki/Category:Bupyeong_Hyanggyo). The June 2023 Incheon Today front and July 2023 Gyeyang district oblique show four porch posts, three recessed lattice-door bays, ochre side returns, a broad raised stone platform and swept tiled eaves (https://www.incheontoday.com/news/articleView.html?idxno=230757 and https://www.welfarehello.com/community/hometownNews/7c346aea-3539-430e-97b6-7fb48c2846ef). The KHS designation lists a 9,596 m² site area. The reviewed sources give no surveyed hall dimensions. The 2023 photographs support four door leaves per bay with dense upper, middle and lower crossbar bands. The modeled 3/4/3 rail arrangement and bar dimensions are visual estimates. Estimated GLB bounds are 10.72 x 5.66 x 6.75 m in X/Y/Z, with +Y up, origin at the platform center on grade, and local +Z toward the courtyard. Three reimported Blender renders and ray checks verify the swept roof, front posts and relief of the lattice on all twelve recessed leaves. Focused validation passed at 1,390,096 bytes, 18,916 triangles, one draw call and zero textures. Rear and gable-end details, exact dimensions, geographic platform center, contact grade and true bearing remain uncertain. See audit/regional-landmarks/incheon-bupyeonghyanggyo-daeseongjeon.md."
+}

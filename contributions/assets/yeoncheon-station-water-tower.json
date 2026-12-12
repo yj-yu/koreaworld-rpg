@@ -1,0 +1,13 @@
+{
+  "id": "yeoncheon-station-water-tower",
+  "kind": "landmark",
+  "name": "Cylindrical Water Tower at Yeoncheon Station (연천역 원통형 급수탑)",
+  "files": ["models/heroes/yeoncheon-station-water-tower.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.074224423294, 38.1020798779401],
+  "notes": "Original Blender exterior of the cylindrical member of the 1914 station heritage group. The KHS register supplies the provisional WGS84 site locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413100450000). The National Museum of Korean Contemporary History identifies the published 23 m height with the cylindrical tower and documents its arched entrance, shaft windows and steel ladder (https://archive.much.go.kr/data/01/folderView.do?idnbr=2020000006&jobdirSeq=1525). The 7 February 2025 park and entrance views support the tapered shaft, rounded tank shoulder, blue leaf and the opposite-side low opening (https://commons.wikimedia.org/wiki/Category:Water_Tower_at_Yeoncheon_Station). The 6.08 m shaft base, 6.82 m tank diameter, 1.46 m doorway width and all section heights below the crown are visual estimates. Blender reimport verified the silhouette section, arch projection and recessed door and window. Three renders document the comparison. Concrete wear, roof fittings, steelwork and window positions are simplified. The box tower, well and mechanical interior are outside the modeled scope. Meters, Y-up, Y=0 at the shaft center and +Z toward the arched entrance. KHS and county pins locate the complex at different points, and the exact footing center, grade and true entrance bearing remain unresolved. Unplaced. See audit/regional-landmarks/yeoncheon-station-water-tower.md."
+}
