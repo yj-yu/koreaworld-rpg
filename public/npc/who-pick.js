@@ -54,7 +54,7 @@ export async function mount() {
   // 오늘 기분 (모형 추정): psyche.js와 psyche.json을 받아 게임 속과 같은 식으로 계산
   let mood = null;
   const moodP = Promise.all([import(U('npc/psyche.js')), fetch(U('data/npc/psyche.json')).then(r => r.json())]).then(([M, PJ]) => {
-    const mt = M.mount(PJ), day = M.kday(), wd = new Date(Date.now() + 9 * 36e5).getUTCDay(), wk = wd === 0 || wd === 6;
+    const mt = M.mount(PJ), day = M.kday(), wk = M.isRestDay(); // 토, 일, 공휴일 (KST)
     for (const c of all) {
       const [fz, emp, inc, workH, commH, ties] = c.d, id = M.hashStr(c.u), p = M.profile(PJ, { id, age: c.age, sx: c.sx, emp: !!emp, fz, inc, workH, commH, ties });
       const r = mt.rel({ uuid: c.u }), t = M.today(PJ, p, id, { day, weekend: wk, ...r });
