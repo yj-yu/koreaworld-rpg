@@ -22,18 +22,20 @@ def point(position):
     return len(VERTICES) - 1
 
 
-def profile(sections, sides=8, petal_depth=0, *, cap_bottom=True, cap_top=True, crest_rises=None):
+def profile(sections, sides=8, petal_depth=0, *, cap_bottom=True, cap_top=True,
+            crest_rises=None, petal_courses=None):
     """Connect courses given as (height, radius, roundness)."""
     rings = []
     for course, (height, radius, roundness) in enumerate(sections):
         ring = []
+        depth = petal_depth if petal_courses is None or course in petal_courses else 0
         for index in range(sides):
             angle = index * math.tau / sides + PHASE
             local = (angle + PHASE) % (math.pi / 4) - PHASE
             octagon = math.cos(PHASE) / math.cos(local)
             petal = math.cos(8 * (angle - PHASE))
             span = radius * (octagon + roundness * (1 - octagon))
-            span += petal_depth * roundness * petal
+            span += depth * roundness * petal
             rise = crest_rises.get(course, 0) if crest_rises else 0
             crest = max(0, petal)
             span -= 0.12 * rise * crest
@@ -203,9 +205,10 @@ def build():
     corner_flowers(1.53, 3.98, 1)
     profile([(4.33, 0.53, 0), (4.47, 0.49, 0.65), (4.58, 0.36, 0)], 48, 0.025)
     profile([(4.58, 0.31, 0), (4.74, 0.34, 0), (4.77, 0.38, 0)])
+    # The circular crown disk overhangs the neck below the smaller canopy.
     profile([(4.77, 0.33, 0), (4.82, 0.40, 0.45), (4.96, 0.43, 1),
-             (5.025, 0.23, 0.4), (5.13, 0.23, 0.5), (5.15, 0.29, 0.65),
-             (5.23, 0.29, 0.8), (5.26, 0.18, 0)], 48, 0.030)
+             (5.025, 0.20, 0.4), (5.13, 0.20, 1), (5.16, 0.325, 1),
+             (5.22, 0.325, 1), (5.26, 0.19, 1)], 48, 0.030, petal_courses=(0, 1, 2, 3))
     profile([(5.26, 0.20, 0), (5.30, 0.39, 0), (5.36, 0.56, 0),
              (5.43, 0.57, 0), (5.46, 0.46, 0), (5.57, 0.18, 0)])
     corner_flowers(0.56, 5.41, 0.43)
@@ -274,6 +277,14 @@ def review(path):
             assert hit is not None and abs(hit.dot(outward) - radius * math.cos(PHASE)) < 1e-5, (
                 side, height, hit,
             )
+        for height, min_radius, max_radius in (
+            (5.12, 0.19, 0.21), (5.19, 0.323, 0.327), (5.25, 0.22, 0.23),
+        ):
+            start = outward * 0.6 + Vector((0, 0, height))
+            hit = surface.ray_cast(start, -outward, 0.6)[0]
+            assert hit is not None and min_radius < hit.dot(outward) < max_radius, (
+                side, height, hit,
+            )
         tangent = Vector((-outward.y, outward.x, 0))
 
         def inset(across, height):
@@ -295,7 +306,7 @@ def review(path):
             outward = Vector((math.cos(heading), math.sin(heading), 0))
             hit = surface.ray_cast(outward * 1.55 + Vector((0, 0, 0.70)), -outward, 0.26)[0]
             assert (hit is not None) == expected, (side, offset, hit)
-    print("Verified eight lower lotus crests and intervening valleys.")
+    print("Verified crown disk and both shoulders on eight bearings, and eight lower lotus crests.")
     print("Verified centered base, 6.36 m height, eave span, chamber, shaft, both roof courses, three lotus bearings and 16 plinth recesses.")
 
     scene = bpy.context.scene
@@ -315,8 +326,8 @@ def review(path):
     scene.render.image_settings.quality = 87
     scene.render.resolution_percentage = 100
     for name, position, target, scale, resolution in (
-        ("lower-lotus-courtyard", (6, -11, 4.4), (0, 0, 3.17), 7.2, (720, 900)),
-        ("lower-lotus-detail", (3, -8, 3.2), (0, 0, 0.63), 3.3, (840, 580)),
+        ("crown-courtyard", (6, -11, 4.4), (0, 0, 3.17), 7.2, (720, 900)),
+        ("crown-detail", (3, -8, 4.40), (0, 0, 5.10), 3.12, (840, 720)),
     ):
         camera.location = position
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
