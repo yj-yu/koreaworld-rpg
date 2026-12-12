@@ -30,4 +30,8 @@ for (const [name, near, perK] of AREAS) {
 // OSM 다리나 복개가 있는데 골짜기로 꺼진 도로가 없어야 한다
 const sc = run('fix-stream-crossings.mjs', ['--check']);
 assert.equal(sc.status, 0, `fix-stream-crossings --check\n${sc.stdout}${sc.stderr}`);
+// 도로 종단과 횡단이 지형 굴곡을 따라 출렁이지 않아야 한다 (고치기 전 1 km당 출렁임 80, 옆기울기 47)
+const sm = run('smooth-road-profiles.mjs', ['--check', '--lim-bump=45', '--lim-xs=20']);
+assert.equal(sm.status, 0, `smooth-road-profiles --check\n${sm.stdout}${sm.stderr}`);
+console.log(sm.stdout.trim().split('\n').pop());
 console.log('[road-terrain] ok');

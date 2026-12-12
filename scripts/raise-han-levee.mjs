@@ -45,7 +45,7 @@ const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'pub
 const A = process.argv, CHECK = A.includes('--check'), STATS = A.includes('--stats'), REBUILD = A.includes('--rebuild'), FORCE = A.includes('--force');
 const CACHE = path.join(ROOT, 'data/hangang/han-levee.json');
 const CELL = 10, MAIN_W = 10, NEAR_WATER = 450, SPINE = 650, LAND_RISE = 4.5, PARK_RISE = 8.5, MAX_RISE = 6.5, SMOOTH = 160;
-const HILL = 3, LANDING = 60, DATUM = 30, POOL_PAD = 15, GRASS_MIN = 1, FLAT = 14, SLOPE = 2, RAMP_GRADE = .06, RAMP_FLAT = 6, BLD_PAD = 3, CLEAR = 5.5, WIDE = 4;
+const HILL = 3, LANDING = 60, DATUM = 30, POOL_PAD = 15, GRASS_MIN = 1, FLAT = 14, SLOPE = 2, RAMP_GRADE = .06, RAMP_FLAT = 6, LOW_PAD = 10, BLD_PAD = 3, CLEAR = 5.5, WIDE = 4;
 const man = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json'), 'utf8')), O = man.origin;
 const hanJ = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/han-river.json'), 'utf8'));
 setHanBridgePacked(hanJ.packed);
@@ -277,6 +277,7 @@ for (const a of JSON.parse(fs.readFileSync(CACHE, 'utf8')).lines) {
 
 // ── profile raster: T = highest levee or ramp profile at each vertex (decimetres, -inf = none) ──
 const T = new Float32Array(N).fill(-Infinity), CREST = new Uint8Array(N), BAND = new Uint8Array(N);
+const RB = new Uint8Array(N), LOW = new Uint8Array(N); // RB: on a crest or ramp carriageway; LOW: on another ground road
 function stamp(ax, az, bx, bz, hw, ya, yb, flat, crestBand) {
   const reach = hw + flat, ext = reach + 20 * SLOPE;
   const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - ext - gx0) / CELL)), i1 = Math.min(nx - 1, Math.ceil((Math.max(ax, bx) + ext - gx0) / CELL));
@@ -288,6 +289,7 @@ function stamp(ax, az, bx, bz, hw, ya, yb, flat, crestBand) {
     const v = Math.round(p * 10);
     if (v > T[g]) T[g] = v;
     if (d <= reach) { BAND[g] = 1; if (crestBand) CREST[g] = 1; }
+    if (d <= hw + 1) RB[g] = 1;
   }
 }
 for (const s of line) stamp(s.ax, s.az, s.bx, s.bz, s.hw, s.ya, s.yb, FLAT, true);
@@ -337,23 +339,46 @@ for (const n of done) for (const [m, l, hw] of n.e) {
   stamp(n.x, n.z, m.x, m.z, hw, n.v, md ? m.v : n.v - RAMP_GRADE * l, RAMP_FLAT, false); nRamp++; // last piece tapers into the ground
 }
 
+// ground roads that neither ride the crest nor ramp up to it keep their own ground (edge + LOW_PAD): a street that passes beside
+// a levee or bridge approach runs at the foot of its wall, the crest flat and side slope start past it (10 m grid: otherwise the
+// street edge leans up the slope in grid-sized teeth, Noryangjin by Nodeul station)
+for (const n of nodes.values()) for (const [m, , hw] of n.e) {
+  if (done.has(n) || done.has(m)) continue;
+  const reach = hw + LOW_PAD;
+  for (let j = Math.max(0, Math.floor((Math.min(n.z, m.z) - reach - gz0) / CELL)); j <= Math.min(nz - 1, Math.ceil((Math.max(n.z, m.z) + reach - gz0) / CELL)); j++)
+    for (let i = Math.max(0, Math.floor((Math.min(n.x, m.x) - reach - gx0) / CELL)); i <= Math.min(nx - 1, Math.ceil((Math.max(n.x, m.x) + reach - gx0) / CELL)); i++)
+      if (segD(gx0 + i * CELL, gz0 + j * CELL, n.x, n.z, m.x, m.z)[0] <= reach) LOW[j * nx + i] = 1;
+}
+const lowKept = g => LOW[g] && !RB[g];
+// --low-out=f: world x,z (m) of those street vertices, for smooth-road-profiles (it levels them with their street)
+const LOWOUT = A.find(a => a.startsWith('--low-out='))?.slice(10);
+if (LOWOUT) {
+  const out = [];
+  for (let g = 0; g < N; g++) if (V[g] && lowKept(g) && T[g] > -Infinity && H[g] <= T[g] + 2) out.push(gx0 + (g % nx) * CELL, gz0 + Math.floor(g / nx) * CELL);
+  fs.writeFileSync(LOWOUT, JSON.stringify(out));
+  console.log(`[han-levee] street vertices beside the levee ${out.length / 2} -> ${LOWOUT}`);
+  process.exit(0);
+}
+
 // --protect-out=f: world x,z (m) of every vertex a levee or ramp profile reaches, for grade-road-terrain (it never lowers them, so the two steps do not fight)
 const PROT = A.find(a => a.startsWith('--protect-out='))?.slice(14);
 if (PROT) {
   const out = [];
   // only vertices the apply step below may raise (kept building, deck and water vertices are never raised, so lowering them is safe)
-  for (let g = 0; g < N; g++) if (V[g] && T[g] > -Infinity && !bldMask[g] && !deckMask[g] && !(deckNear[g] && !BAND[g]) && !(isW3(g) && !CREST[g])) out.push(gx0 + (g % nx) * CELL, gz0 + Math.floor(g / nx) * CELL);
+  for (let g = 0; g < N; g++) if (V[g] && T[g] > -Infinity && !bldMask[g] && !deckMask[g] && !(deckNear[g] && !BAND[g]) && !(isW3(g) && !CREST[g]) && !lowKept(g)) out.push(gx0 + (g % nx) * CELL, gz0 + Math.floor(g / nx) * CELL, ...(A.includes('--protect-h') ? [Math.round(T[g])] : []));
+  // --protect-h: x, z, profile height (dm) triples, for smooth-road-profiles (it may move them, but never below the profile)
   fs.writeFileSync(PROT, JSON.stringify(out));
-  console.log(`[han-levee] protect list ${out.length / 2} vertices -> ${PROT}`);
+  console.log(`[han-levee] protect list ${out.length / (A.includes('--protect-h') ? 3 : 2)} vertices -> ${PROT}`);
   process.exit(0);
 }
 
 // ── apply ──
 const list = [];
-let keptB = 0, keptD = 0, keptW = 0, maxR = 0, nGrass = 0;
+let keptB = 0, keptL = 0, keptD = 0, keptW = 0, maxR = 0, nGrass = 0;
 for (let g = 0; g < N; g++) {
   if (!V[g] || T[g] === -Infinity || T[g] <= H[g]) continue;
   if (bldMask[g]) { keptB++; continue; }
+  if (lowKept(g)) { keptL++; continue; }
   if (deckMask[g] || deckNear[g] && !BAND[g]) { keptD++; continue; } // near a deck only road bands rise (smooth deck datum)
   const w = isW3(g);
   if (w && !CREST[g]) { keptW++; continue; }
@@ -384,7 +409,7 @@ for (const [g, [h0, h1]] of changed) {
   if (ov.readInt16LE(o) !== h0) continue;
   ov.writeInt16LE(h1, o); ovChanged++;
 }
-console.log(`[han-levee] ${line.length} crest segments, ${nRamp} ramp pieces, ${list.length} vertices raised (max ${(maxR / 10).toFixed(1)} m), ${nGrass} slope vertices turfed, kept ${keptB} near ${nB} buildings, ${keptD} under ${nDeck} viaduct deck vertices, ${keptW} water off the crest, tiles ${dirty.length}/${tiles.length}, overview vertices ${ovChanged}`);
+console.log(`[han-levee] ${line.length} crest segments, ${nRamp} ramp pieces, ${list.length} vertices raised (max ${(maxR / 10).toFixed(1)} m), ${nGrass} slope vertices turfed, kept ${keptB} near ${nB} buildings, ${keptL} on streets beside it, ${keptD} under ${nDeck} viaduct deck vertices, ${keptW} water off the crest, tiles ${dirty.length}/${tiles.length}, overview vertices ${ovChanged}`);
 if (CHECK) {
   if (list.length) { console.error('[han-levee] --check: levee not raised, run node scripts/raise-han-levee.mjs'); process.exit(1); }
   console.log('[han-levee] --check: clean');

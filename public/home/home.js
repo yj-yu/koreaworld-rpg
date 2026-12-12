@@ -729,35 +729,11 @@ export async function createHome(G) {
   upB.addEventListener('click', e => { e.stopPropagation(); if (cur?.act) endAct(false); });
   let menuActs = null;
   menu.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { e.stopPropagation(); pickAct(+b.dataset.i); } });
-  // 집 안 전용 화면: 바깥에서만 되는 버튼과 키(변신, 차, 비행, 차고, 경주, 지하철, 큰 지도, 낙하산)는 숨기고 막는다
-  const OUT_IDS = ['fleet-btn', 'race-btn', 'ui-tips', 'keys', 'mini', 'bigmap', 'mb-btn-car', 'mb-btn-fly', 'mb-btn-subway', 'mb-btn-auto', 'mb-btn-veh-cycle', 'mb-btn-descend', 'mb-btn-jump', 'mb-btn-boost'];
-  const OUT_KEYS = ['KeyF', 'KeyB', 'KeyV', 'KeyY', 'KeyU', 'KeyL', 'KeyG', 'KeyM', 'KeyX', 'KeyP', 'KeyZ', 'KeyC', 'Space'];
-  const inCss = D.createElement('style'); inCss.textContent = OUT_IDS.map(i => `body.hm-in #${i}`).join(',') + `,body.hm-in .mb-ext{display:none!important}
-#hm-ui{position:fixed;left:12px;bottom:12px;display:none;gap:6px;align-items:center;z-index:39;padding:6px;border-radius:14px;background:#111827d0;backdrop-filter:blur(8px);color:#fff;font:600 13px system-ui}body.hm-in #hm-ui{display:flex}
-#hm-ui b{padding:0 8px;font-weight:600;opacity:.85;white-space:nowrap}#hm-ui button{border:0;border-radius:10px;padding:8px 11px;background:#ffffff18;color:#fff;font:600 13px system-ui;cursor:pointer;white-space:nowrap}#hm-ui button:hover{background:#ffffff30}#hm-ui button.x{background:#2563eb}
-body.mb-touch #hm-ui{left:50%;bottom:auto;top:62px;transform:translateX(-50%)}`;
-  D.head.appendChild(inCss);
-  const ui = D.createElement('div'); ui.id = 'hm-ui'; D.body.appendChild(ui);
-  const uiBtns = [['x', T.ui.out, () => exit()], ['', T.ui.lights, () => cur && (setLights(!cur.lightsOn), envMap())], ['', T.ui.dress, () => G.avatar?.toggleWardrobe?.(true)], ['', T.ui.phone, () => { for (const t of ['keydown', 'keyup']) dispatchEvent(new KeyboardEvent(t, { code: 'KeyI', key: 'i' })); }]];
-  function drawUi() { ui.innerHTML = `<b>${cur ? T.kinds[cur.pl.type] ? fill(T.ui.here, { f: cur.pl.fl }) : '' : ''}</b>` + uiBtns.map(([c], i) => `<button class="${c}" data-u=${i}>${uiBtns[i][1]}</button>`).join(''); }
-  ui.addEventListener('click', e => { const b = e.target.closest('button[data-u]'); if (b) { e.stopPropagation(); uiBtns[+b.dataset.u][2](); } });
-  addEventListener('keydown', e => {
-    if (!cur || menuActs || !OUT_KEYS.includes(e.code) || D.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement.tagName)) return;
-    if (e.code === 'Space') return; // 점프는 집 안 걷기가 무시한다(움직임 키로 일어나기만)
-    e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) G.toast?.(T.ui.noOut);
-  }, true);
-  // 크리틱: 집 안에서 바깥 전용 버튼이 보이거나, 바깥 전용 키가 모드를 바꾸면 문제로 적는다 (시험이 부름)
-  function critic() {
-    const bad = [], vis = el => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.hidden;
-    if (!cur) return ['not inside'];
-    for (const id of OUT_IDS) { const el = D.getElementById(id); if (vis(el)) bad.push('visible ' + id); }
-    for (const el of D.querySelectorAll('.mb-ext')) if (vis(el)) bad.push('visible .mb-ext ' + (el.id || el.textContent));
-    for (const k of OUT_KEYS.filter(k => k !== 'Space')) { for (const t of ['keydown', 'keyup']) D.body.dispatchEvent(new KeyboardEvent(t, { code: k, key: k.slice(3).toLowerCase(), bubbles: true })); if (!cur || st.mode !== 'walk') { bad.push('key ' + k + ' left the home'); break; } }
-    const u = D.getElementById('hm-ui'); if (!vis(u)) bad.push('indoor bar hidden');
-    else { const r = u.getBoundingClientRect(); for (const id of ['hm-menu', 'hm-bar', 'hm-up', 'life-pill']) { const o = D.getElementById(id); if (!vis(o)) continue; const q = o.getBoundingClientRect(); if (r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom) bad.push('indoor bar overlaps ' + id); } }
-    const up = D.getElementById('hm-up'); if (vis(up)) { const r = up.getBoundingClientRect(); for (const o of D.querySelectorAll('#ci-prompt,.ci-prompt,#hm-menu,#hm-bar')) { if (!vis(o)) continue; const q = o.getBoundingClientRect(); if (r.left < q.right && q.left < r.right && r.top < q.bottom && q.top < r.bottom) bad.push('get-up button overlaps ' + (o.id || o.className)); } }
-    return bad;
-  }
+  // 집 안 전용 화면(public/interact/indoor-ui.js 공용): 바깥 전용 버튼과 키를 숨기고 막고, 아래 줄에 밖으로 나가기
+  const IU = await import(U('interact/indoor-ui.js'));
+  const ind = IU.indoorUi({ D, cls: 'hm-in', id: 'hm-ui', active: () => !!cur, isBusy: () => !!menuActs, toast: m => G.toast?.(m), noOut: T.ui.noOut });
+  const drawUi = () => ind.draw(cur ? fill(T.ui.here, { f: cur.pl.fl }) : '', [['x', T.ui.out, () => exit()], ['', T.ui.lights, () => cur && (setLights(!cur.lightsOn), envMap())], ['', T.ui.dress, () => G.avatar?.toggleWardrobe?.(true)], ['', T.ui.phone, () => { for (const t of ['keydown', 'keyup']) D.body.dispatchEvent(new KeyboardEvent(t, { code: 'KeyI', key: 'i', bubbles: true })); }]]);
+  const critic = () => ind.critic(['#hm-menu', '#hm-bar', '#hm-up', '#life-pill', '.ci-prompt']);
   addEventListener('keydown', e => {
     if (!cur || !menuActs) return;
     const n = +e.key; if (n >= 1 && n <= menuActs.length) { e.preventDefault(); e.stopImmediatePropagation(); pickAct(n - 1); }
