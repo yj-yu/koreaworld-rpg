@@ -2202,7 +2202,18 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
 
   if (st?.pos) initSpawn(st.pos.x, st.pos.z);
 
+  // [BLDG-A] V41 shot helper (gpu-a): the nearest active ambulance or fire engine (or police car) to the player runs with its light bar on
+  // (or off). Idle emergency vehicles drive with the bar dark (spawn lights 30 %, regional runs every 3 to 5 min from a base 120 to 850 m
+  // away), so a night shot of a random ambulance mostly finds it dark. Off turns off the nearest lit one. Returns { kind, d } or null.
+  function siren(kind = 'ambulance', on = true) {
+    let best = null, bd = Infinity;
+    for (const ag of agents) if (ag.kind === kind && ag.active && ag !== ridingAgent && st && (on || ag.sr)) { const d = Mhypot(ag.motion[4] - st.pos.x, ag.motion[6] - st.pos.z); if (d < bd) { bd = d; best = ag; } }
+    if (!best) return null;
+    best.sr = !!on;
+    return { kind, d: Mround(bd) };
+  }
   return {
+    siren,
     root, graph, agents, parked, wanted, update, autopilot, get autopiloting() { return AP.on; }, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; refreshRegional(pos.x, pos.z); initSpawn(pos.x, pos.z); },
     // 간선 끝 신호의 차량 신호값(SIGNAL_VEH), 신호 없으면 -1, 화살표가 있으면 음수 아닌 값에 +2
