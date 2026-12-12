@@ -2,8 +2,16 @@
 // 빌더: scripts/build-seoul-transit-points.mjs. kind 0 버스정류장, 1 따릉이 대여소, 2 지하철역, 3 철도역
 export const TRANSIT_KIND = { BUS: 0, BIKE: 1, SUBWAY: 2, RAIL: 3 };
 
+// STPT v2 (빌드가 dist에서 바꿈, scripts/pack-chunks-v2.mjs): x, z, 이름 번호를 앞 점과의 차이(int16 감김, zigzag)로, 아래 바이트 줄과 위 바이트 줄로 나눠 둔다. v1 배치로 되돌린다
+const stpt1 = (ab, o0 = 0, len = ab.byteLength) => {
+  const s = new Uint8Array(ab, o0, len), t = s.slice(), n = new DataView(t.buffer).getUint32(8, true), oN = 16 + n * 5 + (n & 1);
+  t[4] = 1; t[5] = 0;
+  for (const o of [16, 16 + n * 2, oN]) for (let i = 0, p = 0; i < n; i++) { const z = s[o + i] | s[o + n + i] << 8; p = (p + (z & 1 ? -(z + 1) / 2 : z / 2)) & 65535; t[o + i * 2] = p & 255; t[o + i * 2 + 1] = p >> 8; }
+  return t.buffer;
+};
 export function parseTransitPoints(buf) {
   if (!buf || buf.byteLength < 16) return null;
+  if (new Uint8Array(buf.buffer || buf, buf.byteOffset || 0, 6)[4] === 2) buf = stpt1(buf.buffer || buf, buf.byteOffset || 0, buf.byteLength);
   const ab = buf instanceof ArrayBuffer ? buf : buf.buffer, off = buf instanceof ArrayBuffer ? 0 : buf.byteOffset;
   const dv = new DataView(ab, off, buf.byteLength);
   if (dv.getUint32(0, true) !== 0x54505453 || dv.getUint16(4, true) !== 1) return null; // 'STPT'

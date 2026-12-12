@@ -32,6 +32,9 @@ function open(sk, hour, name = '석촌 손칼국수') {
   assert.equal(room.seats.length, 28, '7 four-seat tables');
   assert.ok(!room.group.children.some(o => o.isInstancedMesh && o.geometry.type === 'SphereGeometry'), 'no sphere-doll people in real mode');
   assert.ok(room.group.children.some(o => o.isPointLight), 'interior point lights exist');
+  const r2 = buildInterior(THREE, 'conv', 'y', [], 'conv', { real: true }), mOf = r => r.group.children.find(o => o.isInstancedMesh).material;
+  assert.equal(mOf(room), mOf(r2), 'rooms share one material, so re-entering does not recompile shaders'); r2.dispose(); assert.ok(!mOf(room).__disposed, 'shared material kept');
+  assert.ok(!buildInterior(THREE, 'rest', 'z', [], 'food', { real: true, low: true }).group.children.some(o => o.isPointLight), 'phones get no interior point lights');
   const old = buildInterior(THREE, 'rest', 'x', [], 'food');
   assert.ok(old.group.children.some(o => o.isInstancedMesh && o.geometry.type === 'SphereGeometry'), 'fallback dolls kept when NPC models are missing');
 }
