@@ -62,7 +62,7 @@ const SEP = '<span>, </span>';
 const fmtD = d => (d < 1e3 ? `${Math.round(d)}m` : `${(d / 1e3).toFixed(1)}km`);
 
 // 보상(퀘스트 XP, 원): 새 도장마다 한 번. 25구 첫 방문(150 XP, 1,000원)과 비슷한 크기
-export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000], pass: [40, 400], passAll: [300, 3000], quiz: [30, 300], view: [50, 500], viewAll: [300, 3000], metro: [10, 100], sun: [40, 400], sunAll: [300, 3000], metroLine: [200, 2000], metroCity: [300, 3000], tourStop: [20, 200], tour: [150, 1500] };
+export const REWARD = { arrive: [120, 1000], spot: [50, 500], complete: [250, 3000], food: [40, 400], foodComplete: [200, 2000], rail: [30, 300], railLine: [100, 1000], railAll: [500, 5000], photo: [40, 400], photoAll: [300, 3000], pass: [40, 400], passAll: [300, 3000], quiz: [60, 1000], view: [50, 500], viewAll: [300, 3000], metro: [10, 100], sun: [40, 400], sunAll: [300, 3000], metroLine: [200, 2000], metroCity: [300, 3000], tourStop: [20, 200], tour: [150, 1500] };
 const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`);
 
 export function createCityDiscovery({ toast, toXZ, teleport, G, reward }) {
@@ -805,15 +805,15 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
       desc: souv.items().map(s => `${s.got ? s.icon : '⬜'} <span>${name.get(s.id) || s.id}</span> <span>${s.name}</span>`).join(SEP) + '<br>도시에 처음 도착하면 그 고장 기념품 하나 (상표 없는 놀이용)',
     };
   }
-  // 도시 퀴즈(quiz-core.js, 저장소 데이터의 사실만): 도시에 처음 닿고 배너가 걷힌 뒤(5.6 s) 아래쪽에 보기 3개 문제 하나. 고르지 않아도 되는 놀이:
-  // 1, 2, 3 키나 누르기로 답, Esc 나 ✕ 로 넘김, 20 s 지나면 조용히 닫힘(넘김). 포인터 잠금은 건드리지 않음(마우스로 누르려면 잠금이 풀려 있을 때).
+  // 도시 퀴즈(quiz-core.js, 저장소 데이터의 사실만): 도시에 처음 닿고 배너가 걷힌 뒤(5.6 s) 오른쪽 옆에 작은 카드로 보기 3개 문제 하나, 맞히면 보너스. 고르지 않아도 되는 놀이:
+  // 1, 2, 3 키나 누르기로 답, Esc 나 ✕ 로 넘김, 15 s 지나면 조용히 닫힘(넘김). 포인터 잠금은 건드리지 않음(마우스로 누르려면 잠금이 풀려 있을 때).
   // 도시마다 한 번(맞힘, 틀림, 넘김 모두 기록), '퀴즈 그만 보기'면 다시 묻지 않음(J 창 카드에서 다시 켜기)
   const qz = createQuizCore({ cities: CITY_DATA.cities, rail: RAIL_DATA, food: FOOD_DATA, quiz: QUIZ_DATA, toXZ }), qlog = createQuizLog(core.saved);
   const qcss = D.createElement('style');
-  qcss.textContent = `#city-quiz{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 118px);transform:translate(-50%,8px);z-index:44;width:min(420px,92vw);padding:13px 15px 11px;border-radius:16px;background:rgba(10,16,28,.9);border:1px solid rgba(255,211,107,.35);color:#f1f5f9;font-size:13px;line-height:1.5;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
-#city-quiz.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+  qcss.textContent = `#city-quiz{position:fixed;right:14px;top:70%;transform:translate(10px,-50%);z-index:44;width:min(272px,40vw);padding:10px 12px 9px;border-radius:14px;background:rgba(10,16,28,.9);border:1px solid rgba(255,211,107,.35);color:#f1f5f9;font-size:13px;line-height:1.5;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+#city-quiz.on{opacity:1;transform:translate(0,-50%);pointer-events:auto}
 #city-quiz .qz-k{font-size:12px;font-weight:800;letter-spacing:.06em;color:#ffd36b}
-#city-quiz .qz-q{margin:4px 0 8px;font-size:14px;font-weight:700}
+#city-quiz .qz-q{margin:3px 0 7px;font-size:13px;font-weight:700}
 #city-quiz .qz-o{display:grid;gap:5px}
 #city-quiz button{all:unset;cursor:pointer;padding:6px 10px;border-radius:9px;background:#ffffff14;display:flex;gap:8px;align-items:center}
 #city-quiz button:hover{background:#ffffff26}
@@ -824,10 +824,10 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
 #city-quiz .qz-r{margin-top:2px;font-weight:700}
 #city-quiz .qz-s{font-size:12px;color:#a8b5c7;margin-top:3px}
 #city-quiz button:focus-visible{outline:2px solid #ffd36b;outline-offset:2px}
-body.ui-z #city-quiz{scale:var(--uiz);transform-origin:50% 100%}
+body.ui-z #city-quiz{scale:var(--uiz);transform-origin:100% 50%}
 @media (prefers-reduced-motion:reduce){#city-quiz{transition:none}}
 body.photo-mode #city-quiz{display:none}
-body.mb-touch #city-quiz{bottom:auto;top:calc(92px + var(--mb-t,0px))}
+body.mb-touch #city-quiz{right:calc(64px + var(--mb-r,0px));width:min(240px,60vw);top:calc(92px + var(--mb-t,0px));transform:translateX(8px);font-size:12px}body.mb-touch #city-quiz.on{transform:none}
 body.mb-touch #city-quiz .qz-h{display:none}`;
   D.head.appendChild(qcss);
   const qel = Object.assign(D.createElement('div'), { id: 'city-quiz' });
@@ -853,7 +853,7 @@ body.mb-touch #city-quiz .qz-h{display:none}`;
     if (i < 0) return closeQuiz();
     if (ok) { try { reward?.(R.quiz[0], R.quiz[1]); } catch {} }
     qel.innerHTML = `<div class="qz-k">🧠 <span>${q.name}</span> 퀴즈</div><div class="qz-q">${q.q}</div>`
-      + `<div class="qz-r">${ok ? `✅ 정답! +${R.quiz[0]} XP` : '❌ 아쉬워요. 정답:'} <span>${q.opts[q.ans]}</span></div><div class="qz-s">근거: ${q.src}</div>`;
+      + `<div class="qz-r">${ok ? `✅ 정답! 보너스 +${R.quiz[0]} XP, +${R.quiz[1].toLocaleString()}원` : '❌ 아쉬워요. 정답:'} <span>${q.opts[q.ans]}</span></div><div class="qz-s">근거: ${q.src}</div>`;
     qT = setTimeout(closeQuiz, 3200);
     return ok;
   }
@@ -871,14 +871,15 @@ body.mb-touch #city-quiz .qz-h{display:none}`;
     };
     qel.classList.add('on');
     globalThis.addEventListener?.('keydown', qkd, true);
-    qT = setTimeout(() => answer(-1), 20000);
+    qT = setTimeout(() => answer(-1), 15000);
     return q;
   }
   function queueQuiz(c) {
     if (quiz || !qlog.due(c.id) || !qz.kinds(c).length) return;
     // 알림을 줄였으면 묻지 않음(물은 것으로 치지 않아 나중에 다시 물을 수 있음)
     if (toastLevel !== 'all') return;
-    setTimeout(() => { if (toastLevel === 'all' && !quiz && qlog.due(c.id) && core.current?.id === c.id) openQuiz(c); }, 5600);
+    const tryOpen = n => { if (toastLevel !== 'all' || quiz || !qlog.due(c.id) || core.current?.id !== c.id) return; if (D.getElementById?.('god-vg') && n < 6) return setTimeout(() => tryOpen(n + 1), 5000); openQuiz(c); };
+    setTimeout(() => tryOpen(0), 5600);
   }
   // 퀘스트 창 '전국 도시' 탭: 퀴즈 기록 카드, 꺼 두었으면 '다시 켜기'
   function quizCard() {

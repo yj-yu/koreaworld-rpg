@@ -60,8 +60,17 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
     const k = Object.keys(s.w); if (k.length > 300) delete s.w[k[0]];
     if (w.comfort) await import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).then(P => P.comfort(n)).catch(() => {});
     const e = fill(w.e, v), t = s.t ||= {}; t[n.uuid] = [day(), e]; god().sv();
+    // 하루 목표(J.goal명): 채운 날 연속 일수(s.ws = { d: 마지막 달성일, n })에 따라 보너스
+    let gl = '';
+    if (s.wd[day()] === J.goal) {
+      const y = new Date(Date.now() + 9 * 36e5 - 864e5).toISOString().slice(0, 10), ws = s.ws ||= { d: '', n: 0 };
+      ws.n = ws.d === y ? ws.n + 1 : 1; ws.d = day(); god().sv();
+      const gx = J.goalXp * Math.min(ws.n, 5);
+      G()?.ensureQuests?.().then(q => q.addXp?.(gx, J.goalWon), () => {});
+      gl = fill(L(J.ui.goal), { s: ws.n, x: gx, w: J.goalWon.toLocaleString() });
+    }
     G()?.ensureQuests?.().then(q => q.addXp?.(J.xp, 0), () => {});
-    el.classList.add('ok'); el.innerHTML = `<small>${esc(fill(L(J.ui.done), v))}</small><span translate="no">${esc(fill(L(w.r), v))}</span><em>${esc(fill(L(J.ui.xp), { x: J.xp }))}</em><small>${esc(fill(L(J.ui.today), { c: s.wd[day()] }))}</small>`;
+    el.classList.add('ok'); el.innerHTML = `<small>${esc(fill(L(J.ui.done), v))}</small><span translate="no">${esc(fill(L(w.r), v))}</span><em>${esc(fill(L(J.ui.xp), { x: J.xp }))}</em><small>${esc(fill(L(J.ui.today), { c: s.wd[day()], g: J.goal }))}</small>${gl ? `<small>🎉 ${esc(gl)}</small>` : ''}`;
     onDone?.(e);
     setTimeout(() => { if (cur === me) stop(); }, 12000);
   };

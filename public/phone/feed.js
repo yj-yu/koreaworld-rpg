@@ -1,0 +1,84 @@
+// 폰 피드: 시뮬레이션 세계를 들여다보는 창 (phone.js가 피드 앱을 처음 열 때 불러온다, 번들 밖).
+// 글은 지어낸 SNS가 아니라 지금 세계의 상태에서 나온다:
+//   시민의 마음 상태(psyche.js 모형 추정)와 일과, 실제 장소 이름 / 오늘의 도시 소식(public/news) / 플레이어가 깃들어 남긴 흔적(window.__god).
+// 할 수 있는 것: 따뜻한 댓글(외롭거나 고립된 시민은 오늘 외로움이 풀린다, psyche comfort), 그 사람에게 깃들기(오늘의 소원으로 이어짐).
+// 10분 칸마다 새 글. 같은 시각이면 누구에게나 같은 글(해시). 타이머 없음, 앱을 그릴 때만 계산.
+// 글: public/data/phone-feed.json
+const D = document, U = p => new URL(p, D.baseURI).href;
+const hs = s => { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return h >>> 0; };
+const L = s => window.__i18n?.tr?.(s) ?? s;
+const fill = (s, v) => String(L(s)).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+const KEY = 'seoulworld-rpg.feed.v1', SLOT = 6e5;
+const NEED = new Set(['lonely', 'st_work', 'st_money', 'st_family', 'st_health', 'st_study', 'busy', 'low']);
+
+export async function create(G) {
+  const [J, PY] = await Promise.all([fetch(U('data/phone-feed.json')).then(r => r.json()), import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).catch(() => null)]);
+  let sv = {}; try { sv = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch {}
+  sv.c ||= {}; sv.l ||= {};
+  const save = () => { for (const k of ['c', 'l']) { const ks = Object.keys(sv[k]); if (ks.length > 300) for (const x of ks.slice(0, ks.length - 300)) delete sv[k][x]; } try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch {} };
+  let tab = 'all', cache = null, cT = 0;
+  const god = () => window.__god?.s || {};
+  const vars = c => { const a = c.anchors || {}; return { n: c.displayName, o: c.occupation || '', g: c.districtShort || c.district || '', h: a.home?.label || '', w: a.work?.label || a.home?.label || '', l: a.leisure?.label || a.home?.label || '' }; };
+  const sitOf = c => { if (!PY) return 'ok'; const s = PY.state(c); return s.r.relief && s.p.lonely ? 'relief' : s.t.sit; };
+
+  function build() {
+    const npc = G.npc, cs = (npc?.citizens || []).filter(c => c && +c.age >= 19 && c.anchors), out = [], now = Date.now(), b = Math.floor(now / SLOT);
+    if (!cs.length) return out;
+    const pick = (a, k) => a[hs(k) % a.length];
+    // 1) 시민의 오늘: 마음 상태와 일과, 장소
+    for (let i = 0; i < 10; i++) {
+      const k = b - i, c = cs[hs('fd' + k) % cs.length], sit = sitOf(c), pool = J.s[sit] || J.s.ok;
+      out.push({ id: 's' + k, c, sit, at: Math.min(now - 3e4, k * SLOT + hs('t' + k) % SLOT), t: fill(pick(pool, 'p' + k), vars(c)), tag: c.anchors.leisure?.label || c.districtShort });
+    }
+    // 2) 오늘의 도시 소식에 대한 시민 글
+    for (const e of (G.news?.active || []).filter(e => e?.n && !e.minor).slice(0, 3)) {
+      const c = cs[hs('n' + e.id) % cs.length], pool = J.n[e.k] || J.n.def;
+      out.push({ id: 'n' + e.id, c, sit: sitOf(c), at: Math.min(now - 6e4, e.s || now - 6e5), t: fill(pick(pool, e.id), { ...vars(c), e: e.n }), tag: e.n });
+    }
+    // 3) 당신이 깃들어 남긴 것: 오늘 깃들었던 사람이 그날을 돌아본다
+    const tr = god().t || {};
+    for (const [u, v] of Object.entries(tr)) if (v?.[0] === day()) {
+      const c = npc.who?.(u); if (!c) continue;
+      out.push({ id: 'a' + u, c, sit: sitOf(c), at: now - 9e4 - hs(u) % 9e5, t: fill(pick(J.a, u + day()), vars(c)), left: v[1], tag: c.districtShort });
+    }
+    const seen = new Set();
+    return out.filter(p => !seen.has(p.id) && seen.add(p.id)).sort((a, b) => b.at - a.at);
+  }
+
+  function warm(p, ui) {
+    if (sv.c[p.id]) return; sv.c[p.id] = 1; save();
+    const eased = PY && NEED.has(p.sit) ? PY.comfort(p.c) : 0;
+    dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'talk', u: p.c.uuid, n: p.c.displayName } })); // 나의 생활 사회 욕구, 오늘의 소원(누구하고라도 이야기)
+    ui.toast?.(fill(eased ? J.ui.toastE : J.ui.toastW, { n: p.c.displayName }));
+    cache = null; ui.refresh();
+  }
+  function possess(p, ui) { ui.close(); G.npc?.liveAs?.(p.c); }
+
+  return {
+    render(ui, X) {
+      if (!cache || Date.now() - cT > 3e4) { cache = build(); cT = Date.now(); }
+      const { A, esc, note } = ui, mine = new Set(Object.keys(god().t || {}));
+      const list = cache.filter(p => tab === 'all' || (tab === 'need' ? NEED.has(p.sit) : mine.has(p.c.uuid)));
+      const tb = (k, l) => `<button class="fd-t${tab === k ? ' on' : ''}" data-k=${A(() => { tab = k; ui.refresh(); })}>${esc(L(l))}</button>`;
+      const hp = god().wd?.[day()] || 0;
+      let h = `<div class=fd-tabs>${tb('all', J.ui.all)}${tb('need', J.ui.need)}${tb('mine', J.ui.mine)}</div>`
+        + `<div class=fd-hp>🙏 ${esc(fill(J.ui.helped, { c: hp }))}${god().ws?.n && god().ws.d >= new Date(Date.now() + 9 * 36e5 - 864e5).toISOString().slice(0, 10) ? `<br>🔥 ${esc(fill(J.ui.streak, { s: god().ws.n }))}` : ''}${hp ? '' : `<br><small>${esc(L(J.ui.hint))}</small>`}</div>`;
+      if (!list.length) return h + note(L(J.ui.empty));
+      h += list.map(p => {
+        const c = p.c, m = Math.round((Date.now() - p.at) / 6e4), lk = !!sv.l[p.id], cm = !!sv.c[p.id], need = NEED.has(p.sit);
+        const likes = 2 + hs('lk' + p.id) % 38 + (lk ? 1 : 0);
+        return `<div class="fd${need ? ' need' : ''}${p.left ? ' left' : ''}"><div class=fd-h><button class=fd-au data-k=${A(() => X.profile(c.uuid))}><i>${X.face(c)}</i><b translate="no">${esc(c.displayName)}</b></button>`
+          + `<small>${m < 1 ? esc(L(J.ui.now)) : esc(fill(J.ui.ago, { m }))}</small></div>`
+          + `<div class=fd-tag translate="no">📍 ${esc(p.tag || '')}</div><p translate="no">${esc(p.t)}</p>`
+          + (p.left ? `<div class=fd-left>✨ ${esc(L(J.ui.left))}: <span translate="no">${esc(p.left)}</span></div>` : '')
+          + (need && J.mind[p.sit] ? `<div class=fd-mind>${esc(L(J.ui.mind))}: ${esc(L(J.mind[p.sit]))}</div>` : '')
+          + `<div class=fd-a><button data-k=${A(() => { lk ? delete sv.l[p.id] : (sv.l[p.id] = 1); save(); ui.refresh(); })}>${lk ? '❤️' : '🤍'} ${esc(fill(J.ui.likes, { c: likes }))}</button>`
+          + `<button${cm ? ' disabled' : ''} data-k=${A(() => warm(p, ui))}>💬 ${esc(L(cm ? J.ui.warmed : J.ui.warm))}</button>`
+          + `<button class=fd-p data-k=${A(() => possess(p, ui))}>👤 ${esc(L(J.ui.possess))}</button></div>`
+          + (cm ? `<div class=fd-r translate="no">↳ ${esc(fill(J.r[hs('r' + p.id) % J.r.length], {}))}</div>` : '') + '</div>';
+      }).join('');
+      return h + note(L(J.ui.fic));
+    },
+  };
+}
