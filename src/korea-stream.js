@@ -165,10 +165,17 @@ const ZK_COV = { 1: 1, 2: 2, 4: 5, 8: 8, 9: 9, 10: 10, 21: 11 };
 // River banks on the 10 m grid followed 10 m to 40 m map/WorldCover cells, so banks and bars read as stair steps from the air.
 // A majority vote over the 5x5 disk (radius 20 m) rounds them into curves: river cells (inland, not lakes) with too few river
 // neighbours go back to grass, natural land cells mostly surrounded by river join it. Urban ground and buildings never flood.
+// [BLDG-A] V57 only open ground floods (SMOOTH_FLOOD: grass, sand, bare; the stair steps sit there): forest, wetland and crop bars are
+//   WorldCover land, and the vote ate their tips (Gapcheon 36.44801,127.39029: 13 forest and 20 crop cells of a bar under the
+//   estimated riverside path, a 28 m run off the bank; tests/regional-river-parks-bank.mjs). Cells the neighbour tile also holds
+//   (index < SMOOTH_EDGE or > n - 1 - SMOOTH_EDGE: the halo 0, 1 and the shared drawn cells 2 to 4) never change, so both tiles keep
+//   the same water on their drawn shared edge (the halo inputs differ between tiles; tests/korea-offline-rivers.mjs, Gapcheon seam), and
+//   every vote reads only this tile's drawn cells.
+export const SMOOTH_FLOOD = new Set([2, 8, 12]), SMOOTH_EDGE = 5;
 export function smoothRiver(n, cover, heights, inlandW, lakeYG, bltM) {
   const N = n * n, R = new Uint8Array(N);
   for (let q = 0; q < N; q++) R[q] = cover[q] === 3 && inlandW[q] && lakeYG[q] < -1e8 ? 1 : 0;
-  for (let j = 2; j < n - 2; j++) for (let i = 2; i < n - 2; i++) {
+  for (let j = SMOOTH_EDGE; j < n - SMOOTH_EDGE; j++) for (let i = SMOOTH_EDGE; i < n - SMOOTH_EDGE; i++) {
     const q = j * n + i; let c = 0, t = 0, hw = 0, hl = 0;
     for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
       if (a * a + b * b > 5) continue;
@@ -176,7 +183,7 @@ export function smoothRiver(n, cover, heights, inlandW, lakeYG, bltM) {
       if (R[p]) { c++; hw += heights[p]; } else hl += heights[p];
     }
     if (R[q] && c * 2 < t && c < t) { cover[q] = 2; inlandW[q] = 0; heights[q] = Math.max(heights[q], hl / (t - c)); }
-    else if (!R[q] && c * 2 > t && !bltM[q] && cover[q] && cover[q] !== 3) { cover[q] = 3; inlandW[q] = 1; heights[q] = Math.min(heights[q], hw / c); }
+    else if (!R[q] && c * 2 > t && !bltM[q] && SMOOTH_FLOOD.has(cover[q])) { cover[q] = 3; inlandW[q] = 1; heights[q] = Math.min(heights[q], hw / c); }
   }
 }
 export function shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW = null, R = 3) {
