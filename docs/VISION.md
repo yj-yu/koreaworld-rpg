@@ -10,6 +10,12 @@
 
 공공데이터로 다시 지은 한국 안에서 사람들이 일하고, 장을 보고, 외로워하고, 다시 친구를 만납니다. 당신은 그 세계에 잠깐 깃들어 누군가의 하루를 살아 보고, 그러다 보면 두 가지를 알게 됩니다. 이 나라가 실제로 어떻게 돌아가는지, 그리고 그 안에서 내가 어떤 선택을 하는 사람인지.
 
+### 기준: 게임이어도 모든 것이 사실적으로
+
+이 프로젝트의 모든 작업은 이 기준으로 판단합니다. 게임이라는 이유로 현실과 다르게 두지 않습니다. 건물과 거리의 모습, 빛과 날씨, 차와 사람이 움직이는 방식, 가게와 돈의 흐름, 시민의 하루와 마음까지 실제에 맞추려 합니다.
+
+물론 브라우저와 휴대폰에는 하드웨어 한계가 있습니다. 그 한계 안에서 사실감을 지키는 방법을 찾고 제안하는 것도 이 프로젝트의 목적입니다. 보이는 곳만 자세히 그리기, 무거운 계산을 게임 밖 서버나 미리 굽는 단계로 옮기기, 같은 품질을 더 적은 바이트로 담기 같은 방법을 찾아 공개합니다. 한계 때문에 실제와 다르게 둔 곳은 숨기지 않고 추정이나 단순화로 표시합니다.
+
 ### 세상을 이해하기
 
 지도만 있는 디지털 트윈은 텅 빈 무대입니다. KO-OP의 한국은 그 무대 위에서 계속 살아 있으려고 합니다.
@@ -58,6 +64,7 @@ KO-OP는 처음부터 사람과 AI가 같이 만들고 있습니다.
 
 ### 지키는 것
 
+- 게임이어도 모든 것이 사실적으로. 하드웨어 한계는 피할 핑계가 아니라 풀어야 할 문제입니다.
 - 실제와 다르면 고칩니다. 겉모습도, 플레이도, 끊임없이.
 - 실측과 추정을 섞지 않습니다. 추정에는 표시를 답니다.
 - 플레이를 무겁게 하지 않습니다. 시뮬레이션 비용은 게임 밖에서 냅니다.
@@ -73,6 +80,12 @@ KO-OP는 처음부터 사람과 AI가 같이 만들고 있습니다.
 We want to build a simulator pushed as far as it will go, one that helps you understand yourself and understand the world.
 
 In a Korea rebuilt from public data, people go to work, shop, get lonely and find friends again. You slip into that world for a while and live someone's day, and along the way you learn two things: how this country actually runs, and what kind of choices you make inside it.
+
+### The standard: realistic in everything, even in a game
+
+Every piece of work in this project is judged by this. Being a game is not a reason to differ from reality. The look of buildings and streets, light and weather, how cars and people move, shops and the flow of money, citizens' days and even their minds are all meant to match the real thing.
+
+Browsers and phones have hardware limits, of course. Finding and proposing ways to keep things realistic within those limits is itself a purpose of this project: drawing detail only where you look, moving heavy computation to a server or an offline bake step, fitting the same quality into fewer bytes, and publishing those methods. Where a limit forces the game to differ from reality, that is not hidden; it is marked as an estimate or a simplification.
 
 ### Understanding the world
 
@@ -122,6 +135,7 @@ In the long run we want an AI server to run and look after the simulation.
 
 ### What we hold to
 
+- Realistic in everything, even in a game. Hardware limits are a problem to solve, not an excuse.
 - If it differs from reality, fix it. The look and the play alike, continuously.
 - Never mix measured and estimated values. Estimates carry a flag.
 - Keep play light. The simulation pays its cost outside the game.
