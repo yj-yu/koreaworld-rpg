@@ -1,0 +1,13 @@
+{
+  "id": "bonghwa-seungbu-station",
+  "kind": "landmark",
+  "name": "Seungbu Station House (봉화 승부역)",
+  "files": ["models/heroes/bonghwa-seungbu-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.0838955, 36.99365635],
+  "notes": "Original Blender station house exterior at the present Seungbu-gil site. Korea Tourism Organization identifies the station and address (https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=41cfdcd0-3041-49e0-926b-096067b93303). Korean Raildex records completion of the current station building in 1996 (https://k-raildex.com/stations/stn-seungbu/). The mapped OSM station building supplies the provisional WGS84 footprint center and approximate 20.60 x 6.97 m wall plan (https://www.openstreetmap.org/way/486779276, OpenStreetMap contributors, ODbL). The adjacent mapped track suggests the front faces about 245 degrees true. The 2016 trackside photograph shows the low brown roof, wraparound fascia, continuous steps, and recessed barred window (https://www.ohmynews.com/NWS_Web/View/img_pg.aspx?CNTN_CD=IE001962582). June 2022 coverage shows the blue curved canopy over the right-hand bays (https://www.etoday.co.kr/news/view/2141559). The 3.65 m overall height, canopy dimensions, openings, eaves and step dimensions are visual estimates. Rear details and the high roof surface are inferred. Blender reimport checked the roof section, canopy curve and grille recess. Export is 21.36 x 3.65 x 8.60 m in X/Y/Z, in meters and Y-up, with a centered grade origin and local +Z toward the tracks. Unplaced pending independent footprint, grade and true-bearing confirmation. See audit/regional-landmarks/bonghwa-seungbu-station.md."
+}
