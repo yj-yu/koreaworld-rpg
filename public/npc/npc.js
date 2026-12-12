@@ -10,7 +10,7 @@ import {
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend, tempCrowd } from './citizen-density.js';
 import { weekday } from '../traffic-ext/nightlife.js';
-import { breakNow } from '../lib/kr-holidays.js';
+import { breakNow, lunarPhase } from '../lib/kr-holidays.js';
 import { dialectFor } from './dialect.js';
 import { createRegionalCitizens } from './regional-citizen.js';
 
@@ -46,7 +46,7 @@ export function createNpcManager(
   let lastLow = false;
   const batches = [], slots = new Map(), guMap = new Map(), guC = [], subPts = [], hubPts = [], chunkNets = new Map(), liveAct = new Map(), liveCr = new Map();
   const social = new SocialEngine(), memMap = new Map(), chatMap = new Map(), pAff = new Map(), hvr = [0, 0];
-  let guests = [];
+  let guests = [], guestOnly = false;
   const o3 = new THREE.Object3D(), tmpCol = new THREE.Color(), accCol = new THREE.Color(), tmpV = new THREE.Vector3();
   o3.rotation.order = 'YXZ';
 
@@ -406,7 +406,12 @@ export function createNpcManager(
   // never matched and the crowd was rebuilt every frame (about half the world step, perf check 1212)
   // 바깥 배율: 기온(tempCrowd)과 눈(눈 오는 날 0.75, 추정: 비처럼 대피하지는 않지만 나들이가 준다). 0.05 단위로 키에 넣어
   // 실황 기온이나 눈이 바뀌면 군중을 다시 짠다
-  const outF = h => tempCrowd(weather?.liveData?.tempC, h) * (weather?.mode === 'snow' ? .75 : 1);
+  // 설날, 추석: 고향 가느라 도시 거리가 빈다 (kr-holidays lunarPhase 2 당일, 1 앞뒤 연휴; 추정 서울 0.9, 0.65 / 지방 1, 0.85).
+  let lpT = -1e9, lpV = 0;
+  const lunarF = kr => { const t = Date.now(); if (t - lpT > 5e3) { lpT = t; lpV = lunarPhase(t); } return (kr ? [1, 1, .85] : [1, .9, .65])[lpV]; };
+  // 미세먼지 나쁨 이상(박무, 실황 PM2.5 36 또는 PM10 81 이상)엔 바깥 활동을 줄이라는 권고대로 나들이가 조금 준다 (0.9, 추정)
+  const WXF = { snow: .75, haze: .9 };
+  const outF = (h, kr) => tempCrowd(weather?.liveData?.tempC, h) * (WXF[weather?.mode] ?? 1) * lunarF(kr);
   const crowdKey = (wKey, h) => `${wKey}:${~~(h * 2)}:${sim?.gen | 0}:${weekday()}:${Math.round(outF(h) * 20)}`;
   // [BLDG-B] crowd rebuild count, read by tests/perf-guard-regional.mjs (an every-frame rebuild shows as one per frame)
   let refreshN = 0;
@@ -467,7 +472,7 @@ export function createNpcManager(
     modeLbl = T.sp.mk[wKey === 'rain' ? 'rain' : T.sp.win.find(([a, b]) => h >= a && h <= b)?.[2]] || T.sp.mk.default;
     const nets = activeNets(tx0, tz0, low), allChains = nets.flatMap(n => n.chs), cold = !warmed, minD = cold ? 7 : 38;
     // 청크 야외 추정 인원(건물 수용력 × 시간대 곡선) → 군중 배율. 데이터 없으면 1(기존과 동일)
-    const tF = outF(h), wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, rc ? fh : h, wkEnd)) : 1) * (pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? rc.f : 1) * tF;
+    const tF = outF(h, !!krR), wkEnd = isWeekend(), mixAt = net => (dens ? crowdMix(dens.outdoorAt(net.tx, net.tz, rc ? fh : h, wkEnd)) : 1) * (pl?.mul(mid(net.tx), mid(net.tz), h, wkEnd) || 1) * (rc ? rc.f : 1) * tF;
     // 군중 아키타입: 기존 구,시각,구역 가중치 × (0.5 + 2.5 × 생활 모형 묶음 비율). 기존 가중 0(예: 밤 아동)은 그대로 0
     const crowdArch = (it, zone) => {
       const m = dens && it.n && dens.groupMixAt(it.n.tx, it.n.tz, h, wkEnd);
@@ -711,13 +716,13 @@ export function createNpcManager(
   function drawGuests(dt) {
   for (const q of guests) {
     if (!q.lk) { const fk = { uuid: String(q.id), age: q.kid ? 9 : q.age || 40, sex: q.sex || '여자' }, ar = pickCitizenArchetype(fk), hs0 = hashString(fk.uuid), sl = slots.get(ar), pal = ui.pl[hs0 % ui.pl.length];
-      q.lk = sl && { sl, hs: realHs(fk, hs0, sl.h || 1.68) * (q.kid ? .78 : 1), c: pal[(hs0 >>> 3) % pal.length] }; }
+      q.lk = sl && { sl, hs: realHs(fk, hs0, sl.h || 1.68) * (q.kid ? .78 : 1), c: q.col ?? pal[(hs0 >>> 3) % pal.length] }; }
     const L = q.lk; if (!L || L.sl.c.k >= L.sl.cap) continue;
     const slot = L.sl, k = slot.c.k++; slot.n++;
     o3.position.set(q.x, q.y, q.z); o3.rotation.set(0, q.yaw || 0, 0); o3.scale.setScalar(L.hs); o3.updateMatrix();
     slot.m.setMatrixAt(k, o3.matrix); slot.m.setColorAt(k, tmpCol.setHex(L.c));
     if (q.mode !== 'walk') q.p = ((q.p || 0) + dt * .45) % 1;
-    slot.r[k * 3] = (q.p || 0) - floor(q.p || 0); slot.r[k * 3 + 1] = q.mode === 'walk' ? 1 : q.mode === 'sit' ? -2 : 0; slot.r[k * 3 + 2] = slot.i + .19 + .19 * (q.smile ?? .3);
+    slot.r[k * 3] = (q.p || 0) - floor(q.p || 0); slot.r[k * 3 + 1] = q.an ?? (q.mode === 'walk' ? 1 : q.mode === 'sit' ? -2 : 0); /* q.an: 동작 번호를 직접 (-1 전화, 2 달리기) */ slot.r[k * 3 + 2] = slot.i + .19 + .19 * (q.smile ?? .3);
   }
   }
   // 여러 체형이 같은 인스턴스 메시를 공유한다. 버퍼 갱신과 해제는 메시마다 한 번만.
@@ -740,7 +745,7 @@ export function createNpcManager(
     if (disposed || !ready || !slots.size) return;
     if ((restT -= dt) < 0) { restT = 20; restSync(); }
     const low = !!isLowSpec?.(), car = st?.car, kmh = abs(car?.speed || 0) * 3.6;
-    if (!ride && (st?.mode === 'fly' && (playerPos.y || 0) - heightAt(playerPos.x, playerPos.z) > 40 || abs(car?.speed || 0) > 24)) {
+    if (!ride && (guestOnly || st?.mode === 'fly' && (playerPos.y || 0) - heightAt(playerPos.x, playerPos.z) > 40 || abs(car?.speed || 0) > 24)) { // guestOnly: 가게 안처럼 바깥이 안 보일 때는 손님만
       for (const s of slots.values()) { s.n = s.c.k = 0; }
       if (guests.length) drawGuests(dt); // 비행 중에도 집 안 가족은 그린다
       finishDraw(low);
@@ -1118,7 +1123,7 @@ export function createNpcManager(
     openDrawer, closeDrawer, interactNearest,
     setQuietMode: v => { quietMode = !!v; if (quietMode) show(bub, 0); return quietMode; },
     set pedGo(f) { pedGo = f; },
-    get guests() { return guests; }, set guests(v) { guests = Array.isArray(v) ? v : []; }, get meshes() { return batches.map(s => s.m); }, stepWalk: (p, d, ar, hs) => stepWalkPhase(p, d, ar, hs),
+    get guests() { return guests; }, set guests(v) { guests = Array.isArray(v) ? v : []; }, set guestOnly(v) { guestOnly = !!v; }, pool: (x, z) => poolFor(x, z, curGu)[1], get meshes() { return batches.map(s => s.m); }, stepWalk: (p, d, ar, hs) => stepWalkPhase(p, d, ar, hs),
     who: findNpc, aff: u => pAff.get(u) || 0, chatLog: u => chatMap.get(u) || [],
     chat: async (u, t) => { const n = findNpc(u), m = chatMap.get(u); if (!n) return; sel = n; t ? await sendUtterance(t) : m?.some(x => !x.o) || await sendUtterance(ui.gr, !!m?.length); },
     lm: async o => (await uxP, ux?.lm(o)),

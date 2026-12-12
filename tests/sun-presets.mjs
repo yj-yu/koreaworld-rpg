@@ -1,7 +1,7 @@
 // 시간대 프리셋의 해 방향이 오늘 날짜와 플레이어 위치의 실제 해를 따른다 (src/sun-pos.js, src/environment.js).
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { sunPosition, presetSun } from '../src/sun-pos.js';
+import { sunPosition, presetSun, moonFraction, nightMoon } from '../src/sun-pos.js';
 import * as T from '../public/twin/twin-core.js';
 
 const SEOUL = [37.5665, 126.978], JEJU = [33.5, 126.53], t = s => Date.parse(s + 'T03:00:00Z');
@@ -26,4 +26,10 @@ const env = fs.readFileSync('src/environment.js', 'utf8'), main = fs.readFileSyn
 assert.match(env, /presetSun\(p0\.id, ll\[0\], ll\[1\]/); assert.match(env, /function sunCheck\(/); assert.match(env, /get sun\(\)/);
 assert.match(main, /here: \(\) => toLL\(P\.x, P\.z\)/);
 assert.ok(!fs.readFileSync('src/sun-pos.js', 'utf8').includes('twin/'), 'bundle must not load the twin panel');
+// 5. 달: 2026-12-09 삭(그믐), 12-24 보름 (천문 달력). 밤 프리셋 달빛 밝기와 방향
+assert.ok(moonFraction(new Date('2026-12-09T05:52:00Z')) < .02 && moonFraction(new Date('2026-12-24T01:28:00Z')) > .98, 'new and full moon');
+const fm = nightMoon(...SEOUL, t('2026-12-24')), nm = nightMoon(...SEOUL, t('2026-12-09'));
+assert.ok(fm.up && fm.k > .95 && fm.lightPhi >= 20 && fm.lightPhi <= 78, 'full moon up and bright');
+assert.equal(nm.k, .4); assert.equal(nightMoon(NaN, 127), null);
+assert.match(env, /nightMoon\(ll\[0\], ll\[1\]\)/); assert.match(env, /if \(p\.moonK\) sun\.intensity \*= p\.moonK;/); assert.match(env, /d2r\(p\.lightTheta \?\? p\.theta\)/);
 console.log('[PASS] sun presets follow the real sun by date and latitude');

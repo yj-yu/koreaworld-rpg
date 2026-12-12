@@ -627,7 +627,9 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     for (const p of m.parts || []) if (p.id && p.file && PARTS.includes(p.slot)) { if (!parts.has(p.id)) order.push(p.id); parts.set(p.id, { ...p, url: resA(ADIR + p.file) }); }
     for (const p of m.presets || []) if (p.id) presets.set(p.id, p);
     // 저장된 코디가 안 입혀지면(부품 받기 실패, 깨진 저장값) 기본 코디로, 그것도 안 되면 실패로 보고 잠시 뒤 다시 시도
-    if (!await wear(normalize(ldJ(SKEY) || { preset: AVC[21], face: 1, mouth: 1 })) && !act && !await wear(normalize({ preset: AVC[21], face: 1, mouth: 1 })) && !act) throw Error('avatar wear failed');
+    // 처음 온 사람의 기본 옷: 후드 + 반바지인데, 11월~3월(서울 월평균 7도 아래)엔 같은 후드에 긴바지
+    const mo = new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1, cold = mo >= 11 || mo <= 3;
+    if (!await wear(normalize(ldJ(SKEY) || { preset: AVC[21], face: 1, mouth: 1, ...(cold && parts.has('m-casual2-legs') && { legs: 'm-casual2-legs' }) })) && !act && !await wear(normalize({ preset: AVC[21], face: 1, mouth: 1 })) && !act) throw Error('avatar wear failed');
     fails = 0; return true;
   })().catch(e => {
     readyP = null; status = 'error'; console.warn(e);

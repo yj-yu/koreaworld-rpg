@@ -136,7 +136,7 @@ const consumers = {
   'seoul-district-boundaries.json': ['src/seoul-boot.js'],
   'seoul-dongs.json': ['src/seoul-boot.js'],
   'seoul-markets.json': ['public/news/news.js', 'src/props/rooftop-props.js'],
-  'school-zones.json': ['src/streamer.js'],
+  'school-zones.json': ['src/streamer.js', 'src/traffic/index.js'],
   'seoul-park-boundaries.json': ['src/props/park-props.js'],
   'seoul-streams.json': ['src/props/rooftop-props.js'],
   'streamer-shaders.json': ['src/seoul-boot.js'],

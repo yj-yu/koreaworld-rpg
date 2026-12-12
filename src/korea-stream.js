@@ -159,8 +159,8 @@ export function lcWarp(x, z, L) {
 }
 // MVT land use/cover code (korea-atlas cfg lu, lc, lcs) -> terrain cover. 3 commercial, 6 industrial, 7 civic, 11 residential stay paved (0).
 // Satellite ground class (scripts/build-korea-school-grounds.py) -> cover: 1 masato, 2 turf, 3 plants, 4 paved yard, 5 tartan,
-// 6 asphalt parking, 7 stone plaza, 8 built-up lawn or tree group (only over plain urban ground), 9 gravel or dirt parking
-const SG_COV = [0, 4, 2, 5, 0, 13, 14, 6, 2, 12];
+// 6 asphalt parking, 7 stone plaza, 8 built-up lawn, 9 gravel or dirt parking, 10 built-up tree group (8 and 10 only over plain urban ground)
+const SG_COV = [0, 4, 2, 5, 0, 13, 14, 6, 2, 12, 15];
 const ZK_COV = { 1: 1, 2: 2, 4: 5, 8: 8, 9: 9, 10: 10, 21: 11 };
 // Shore ground: low land within 30 m of open sea (beaches) and natural grass within 10 m of rivers becomes sand (cover 8).
 // Cells within 6 m of a building footprint stay paved (ports, seawall promenades); steep coastal cells keep rock/forest.
@@ -741,7 +741,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     for (const m of mvts) {
       for (const z of m.z) { const cv = ZK_COV[z.zk] || 0; if (z.zk === 11) { /* residential land use keeps WorldCover gardens, fields and woods */ scan(z, (q, wx, wz) => { if (cover[q] !== 3 && !hasL[q] && pip(wx, wz, z.pts)) cover[q] = cv; }); continue; } scan(z, (q, wx, wz) => { if (cover[q] !== 3 && pip(wx, wz, z.pts)) cover[q] = cv; }); }
       // Satellite ground classes win over the map's school, pitch, parking and plaza zones; built-up green only greens plain urban ground
-      if (sgOn) for (let q = 0; q < n * n; q++) { const v = sgq[q]; if (v && cover[q] !== 3) { if (v !== 8) cover[q] = SG_COV[v]; else if (!cover[q]) { cover[q] = 2; sgG[q] = 1; } } }
+      if (sgOn) for (let q = 0; q < n * n; q++) { const v = sgq[q]; if (v && cover[q] !== 3) { if (v !== 8 && v !== 10) cover[q] = SG_COV[v]; else if (!cover[q]) { cover[q] = SG_COV[v]; sgG[q] = 1; } } }
       for (const b of m.b) stamp(b.cx, b.cz, 1, 0, 1);
       for (const w of m.w) {
         const ly = lakeLvl.get(w);

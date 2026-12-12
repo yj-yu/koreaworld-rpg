@@ -30,7 +30,7 @@ THREE.ShaderChunk.fog_fragment = THREE.ShaderChunk.fog_fragment.replace('fogColo
 vec3 fgC = fogColor;
 #if (defined(STANDARD) || defined(LAMBERT) || defined(PHONG) || defined(TOON)) && NUM_DIR_LIGHTS > 0
 { vec3 fgS = directionalLights[0].color; float fgA = max(dot(normalize(-vViewPosition), directionalLights[0].direction), 0.);
-fgC = mix(fogColor, min(fogColor * (.5 + .8 * fgS / max(max(fgS.r, fgS.g), max(fgS.b, 1e-4))) * 1.22, vec3(1.)), pow(fgA, 6.) * .7); }
+fgC = mix(fogColor, min(fogColor * (.5 + .8 * mix(vec3(1.), fgS / max(max(fgS.r, fgS.g), max(fgS.b, 1e-4)), .4)) * 1.22, vec3(1.)), pow(fgA, 6.) * .7); }
 #endif`);
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Mn(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
@@ -48,6 +48,8 @@ su.turbidity.value = 3.8; su.rayleigh.value = 1.35; su.mieCoefficient.value = .0
 scene.fog = new THREE.Fog(0xb7c7d6, 950, 11500);
 const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a5444, 1.3), sun = new THREE.DirectionalLight(0xfff3de, 3.2);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+// 폰은 mobile.js가 곧 그림자를 끈다. 처음부터 꺼 두어 그림자 켠 셰이더 수십 개를 만들었다 버리는 시작 멈춤을 없앤다.
+if (/[?&](touch|lowspec)=1/.test(location.search) || !/[?&]touch=0/.test(location.search) && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) renderer.shadowMap.enabled = sun.castShadow = false;
 Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 });
 sun.shadow.bias = -.00025; sun.shadow.normalBias = .14; scene.add(hemi, sun, sun.target);
 
