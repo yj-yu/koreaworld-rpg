@@ -513,11 +513,18 @@
       if (!navigator.webdriver && qp0.get('spawn') !== 'default' && !qp0.get('lat')) {
         window.__bootSpawnP = Promise.race([fetch(new URL('data/npc/spawn-pool.json', document.baseURI)).then(r => r.json()).then(P => {
           const c = P.c[Math.floor(Math.random() * P.c.length)], b = c[1][Math.floor(Math.random() * c[1].length)], e = P.exits[b[2]];
-          return { lat: e[0], lon: e[1], hd: e[2], stn: e[3], u: c[0], h: b[0] + Math.random() * (b[1] - b[0]), d: b[3] };
+          window.__spawnPool = P;
+          return { lat: e[0], lon: e[1], hd: e[2], stn: e[3], u: c[0], h: b[0] + Math.random() * (b[1] - b[0]), d: b[3], bi: c[1].indexOf(b) };
         }), new Promise(ok => setTimeout(() => ok(null), 5000))]).catch(() => null);
-        window.__bootSpawnP.then(v => { bs = v || null; if (!manual) setPick(v ? v.lat : 37.4812, v ? v.lon : 126.9527, '', true); });
+        window.__bootSpawnP.then(v => {
+          bs = v || null; if (!manual) setPick(v ? v.lat : 37.4812, v ? v.lon : 126.9527, '', true);
+          // 누구에게 깃들까 (public/npc/who-pick.js): 운명 카드 3장, 마음 힘든 사람, 찾기, 나와 닮은 사람, 내 이름으로. 고른 시민은 bs를 그 자리에서 바꾼다
+          // (main.js가 같은 객체를 window.__bootSpawn으로 들고 있다가 시작할 때 npc-spawn.js에 넘긴다)
+          if (v) window.__ldWho = { bs: v, pick: o => { manual = true; Object.assign(bs, o); setPick(bs.lat, bs.lon, '', true); }, self: () => { manual = true; window.__spawnPick || setPick(37.4812, 126.9527, '서울대입구역', false); }, lbl: () => { if (!window.__spawnPick) locEl.textContent = defLbl(); } },
+            import(new URL('npc/who-pick.js', document.baseURI).href).then(m => m.mount()).catch(() => {});
+        });
       }
-      const defLbl = () => bs ? '랜덤 시민 (' + bs.stn + '역 근처)' : bs === undefined && window.__bootSpawnP ? '랜덤 시민 고르는 중…' : '서울대입구역 (기본)';
+      const defLbl = () => bs ? (bs.nm ? bs.nm + ' (' + bs.stn + '역 근처)' : '랜덤 시민 (' + bs.stn + '역 근처)') : bs === undefined && window.__bootSpawnP ? '랜덤 시민 고르는 중…' : '서울대입구역 (기본)';
       const setPick = (lat, lon, label, isDef) => {
         const [x, y] = toXY(lat, lon);
         ret.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')');
@@ -532,6 +539,7 @@
           rstBtn.style.display = 'inline-block';
           stBtn.textContent = (label ? label + '으로 ' : '선택 위치로 ') + '입장';
         }
+        window.dispatchEvent(new CustomEvent('ld:pick', { detail: { def: !!isDef } }));
       };
       const NS = 'http://www.w3.org/2000/svg';
       PINS.forEach(([name, lat, lon, dx, dy], i) => {
