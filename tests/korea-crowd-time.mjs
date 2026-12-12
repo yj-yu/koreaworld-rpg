@@ -98,7 +98,8 @@ globalThis.__koopLib = { THREE, SEOUL_DONGS: Dist.SEOUL_DONGS, assetUrl, segProj
 const { createNpcManager } = await import('../public/npc/npc.js');
 // a camera for the citizens' out-of-view checks (borrowed people appear only where it does not look)
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.3, 3000); camera.position.set(st.pos.x, 1.7, st.pos.z); camera.lookAt(st.pos.x, 1.7, st.pos.z - 10); camera.updateMatrixWorld();
-const npc = createNpcManager(scene, camera, () => null, manifest, () => 0, () => 0, streamer, coll, st, env, { mode: 'clear' }, () => false, () => {});
+let lowSpec = process.env.NPC_LOW_BOOT === '1';
+const npc = createNpcManager(scene, camera, () => null, manifest, () => 0, () => 0, streamer, coll, st, env, { mode: 'clear' }, () => lowSpec, () => {});
 await npc.readyPromise;
 
 
@@ -155,6 +156,22 @@ const { pedDensity, PED_SHARE, PED_SHARE_WE, WE_PEAK, WE_LOCAL, createRegionalCr
 // 3) the citizen manager at the scene
 let tNpc = 0, nNpc = 0;
 const frames = async (n) => { for (let k = 0; k < n; k++) { const t0 = performance.now(); npc.update(1 / 30, st.pos, env.tod, 'clear'); tNpc += performance.now() - t0; nNpc++; T.update(1 / 30, st.pos, null, null); if (k % 30 === 29) await new Promise(r => setTimeout(r, 1)); } };
+// NPC_LOW_BOOT=1 also exercises a cold start without cached sidewalks.
+if (lowSpec) {
+  globalThis.__game.weekday = 3; globalThis.__game.hour = 8;
+  await frames(270);
+  const cold = npc.countInView();
+  assert.ok(!cold.hidden && cold.crowd > 0 && cold.crowd <= 7 && cold.active <= 5);
+  assert.ok(npc.refreshCount < 30, 'incremental sidewalk work settles');
+  const walker = npc.crowd.find(a => !a.ab && !a.st && !a.dgT);
+  assert.ok(walker);
+  const phase = walker.p;
+  walker.wt = 2;
+  await frames(5);
+  assert.equal(walker.p, phase, 'idle animation preserves the planted foot');
+  console.log('[PASS] cold low-spec sidewalks and paused gait');
+  lowSpec = false;
+}
 const res = {};
 for (const [wd, h] of [[3, 8], [3, 14], [6, 8], [6, 14], [3, 8]]) {
   globalThis.__game.weekday = wd; globalThis.__game.hour = h;
@@ -173,5 +190,19 @@ if (uni) assert.ok(N('Sat 14') < N('Wed 14'), `university quarter quieter on Sat
 else if (down) assert.ok(N('Sat 14') >= N('Wed 14') * 1.3, `downtown busier on Saturday afternoon (${N('Sat 14')} vs ${N('Wed 14')})`);
 else assert.ok(N('Sat 14') >= N('Wed 14') * 0.9, `Saturday afternoon at least as busy (${N('Sat 14')} vs ${N('Wed 14')})`);
 console.log(`[PASS] 3. ${down || uni || 'street'}: people placed Wed 08 ${N('Wed 8')}, Wed 14 ${N('Wed 14')}, Sat 08 ${N('Sat 8')}, Sat 14 ${N('Sat 14')}`);
+lowSpec = true;
+await frames(30);
+const lite = npc.countInView(), n = npc.refreshCount;
+assert.ok(lite.lowSpec && !lite.hidden && lite.crowd > 0 && lite.crowd <= 7 && lite.active <= 5);
+assert.ok(npc.meshes.some(m => m.visible && m.count > 0) && npc.meshes.every(m => !m.castShadow));
+const versions = npc.meshes.map(m => m.instanceMatrix.version);
+await frames(1);
+npc.meshes.forEach((m, i) => assert.equal(m.instanceMatrix.version - versions[i], +m.visible));
+await frames(30);
+assert.ok(npc.refreshCount - n < 3, 'quality changes do not rebuild the crowd each frame');
+lowSpec = false;
+await frames(30);
+assert.ok(npc.countInView().crowd > 7 && npc.meshes.every(m => m.castShadow));
+console.log('[PASS] 4. low spec: ' + lite.active + ' named, ' + lite.crowd + ' walkers; one upload per mesh, normal density restored');
 console.log('=== KOREA CROWD TIME TESTS PASSED ===');
 process.exit(0);

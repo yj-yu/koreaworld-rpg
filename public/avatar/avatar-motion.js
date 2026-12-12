@@ -3,6 +3,35 @@
 const { max: Mx, min: Mn, abs: Ma, hypot: Mh, floor: Mf, random: Mrnd0, sin: Ms, cos: Mc, PI } = Math;
 export const PB = ['UpperArmL', 'UpperArmR', 'LowerArmL', 'LowerArmR', 'UpperLegL', 'UpperLegR', 'LowerLegL', 'LowerLegR', 'Torso', 'Head', 'FootL', 'FootR', 'WristL', 'WristR'];
 
+// Walk and Run contact the ground with the same foot at phases .10 and .50
+// in both shipped animation sets. Match fractional cycles, including the fade.
+export function switchClip(ins, key, rate = 1) {
+  const next = ins.ac[key] || ins.ac.idle;
+  if (!next) return;
+  const name = ins.ac[key] ? key : 'idle';
+  if (ins.cl === name) { next.setEffectiveTimeScale(rate); return; }
+  const old = ins.ac[ins.cl];
+  next.reset().setEffectiveTimeScale(rate).setEffectiveWeight(1).play();
+  if (old && old !== next) {
+    if ((ins.cl === 'walk' && name === 'run') || (ins.cl === 'run' && name === 'walk')) {
+      const a = old.getClip().duration, b = next.getClip().duration;
+      next.time = ((old.time / a + (name === 'run' ? .4 : .6)) % 1) * b;
+      old.setEffectiveTimeScale(rate * a / b);
+    }
+    old.crossFadeTo(next, .16, false);
+  }
+  ins.cl = name;
+}
+
+// Quaternius feet have independent Root tracks. Preserve the bind-space
+// ankle socket when blending clips and applying a crouch or landing pose.
+export function bindAnkles(pb) {
+  return [0, 1].map(i => {
+    const shin = pb[6 + i], foot = pb[10 + i];
+    return shin && foot ? shin.worldToLocal(foot.getWorldPosition(foot.position.clone())) : null;
+  });
+}
+
 export function createMotion(THREE, opt = {}) {
   const Mrnd = opt.random || Mrnd0;
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -117,11 +146,14 @@ export function createMotion(THREE, opt = {}) {
     ins.S = S;
     const on = buildP(S);
     ins.w.position.y = ins.wy + P.dy;
-    if (!on) return;
+    if (!on && !ins.ankles) return;
     // 발 뼈는 Root에 붙은 IK식이라 무릎을 굽혀도 안 따라온다: 덧입히기 전 정강이 기준 상대 행렬을 재 두었다가 다시 붙인다
-    const feet = [[lL, ftL], [lR, ftR]].filter(([l, f]) => l && f);
+    const feet = ins.feet ||= [[lL, ftL, ins.ankles?.[0]], [lR, ftR, ins.ankles?.[1]]].filter(([l, f]) => l && f);
     ins.w.updateMatrixWorld(true);
-    feet.forEach(([l, f], i) => _r[i].copy(l.matrixWorld).invert().multiply(f.matrixWorld));
+    feet.forEach(([l, f, socket], i) => {
+      _r[i].copy(l.matrixWorld).invert().multiply(f.matrixWorld);
+      if (socket) _r[i].setPosition(socket);
+    });
     if (to) { rotW(to, _Rt, P.to[0]); rotW(to, _Up, P.to[1]); rotW(to, _Fw, P.to[2]); to.updateMatrixWorld(true); }
     if (hd) { rotW(hd, _Rt, P.hd[0]); rotW(hd, _Up, P.hd[1]); rotW(hd, _Fw, P.hd[2]); }
     [[aL, fL, wL], [aR, fR, wR]].forEach(([u, l, wr], i) => {
@@ -188,10 +220,12 @@ export function createMotion(THREE, opt = {}) {
     const yw = state.yaw ?? 0; let dy = mo.yaw == null ? 0 : yw - mo.yaw; mo.yaw = yw;
     dy = Math.atan2(Ms(dy), Mc(dy)) / Mx(dt, 1e-3);
     const grounded = state.mode === 'walk' && !walkAir && !fleet?.paraOpen && !inW && mo.swW < .5;
-    mo.moveW = ease(mo.moveW, grounded && spd > .35 ? 1 : 0, dt * 5); mo.runW = ease(mo.runW, grounded && spd > 5.8 ? 1 : 0, dt * 4);
+    mo.moving = spd > (mo.moving ? .22 : .35);
+    mo.running = spd > (mo.running ? 5.4 : 5.8);
+    mo.moveW = ease(mo.moveW, grounded && mo.moving ? 1 : 0, dt * 5); mo.runW = ease(mo.runW, grounded && mo.running ? 1 : 0, dt * 4);
     mo.turn = ease(mo.turn, grounded ? cl1(dy * .25) * (.35 + .65 * mo.moveW) : 0, dt * 6);
     // 가만히 선 시간이 쌓이면 잔동작을 고르고, 움직이면 바로 풀어 준다
-    const idle = grounded && !busy && spd < .35 && !mo.sitT && !mo.landT && !mo.hitT && !jumping && !falling;
+    const idle = grounded && !busy && !mo.moving && !mo.sitT && !mo.landT && !mo.hitT && !jumping && !falling;
     mo.still = idle ? mo.still + dt : 0;
     if (fm === 'fidget' && (!mo.fid || mo.fid.k !== fa)) { startFid(fa, 1); mo.still = Mx(mo.still, 1); mo.idleW = 1; }
     mo.idleW = ease(mo.idleW, mo.still > .5 ? 1 : 0, dt * (idle ? 2.5 : 8));
