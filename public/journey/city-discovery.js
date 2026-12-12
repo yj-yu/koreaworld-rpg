@@ -20,6 +20,7 @@ import { createShelf, SHELF_GOAL, SHELF_REWARD } from './shelf-core.js';
 import { createTransitPass, GOAL as PASS_GOAL } from './transit-pass.js';
 import { createBusRide, nextStops, rideCard } from './bus-ride-core.js';
 import { createFinds, FIND_REWARD, FIND_AFTER_H, SNACKS } from './finds-core.js';
+import { createCats, COATS as CAT_COATS, CAT_PARTS, CAT_REWARD } from './cat-core.js';
 import { createSkips, nearWater, SKIP_KEY, REC_XP as SKIP_XP, PERIOD as SKIP_PERIOD } from './skip-core.js';
 import { kstNow as nmKst } from './night-market.js';
 import { QUIZ_DATA } from './quiz-data.js';
@@ -328,6 +329,87 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
       got: top >= 10, title: `${top >= 10 ? '🏆' : '🪨'} 물수제비 (최고 ${top}번)`,
       desc: (P.length ? P.map(([k, n]) => `🌊 <span>${skName(k)}</span> <small>최고 ${n}번</small>`).join(SEP) + '<br>' : '')
         + `<small><span>강가나 바닷가를 걸을 때 ${SKIP_KEY.label} 두 번: 막대가 꼭대기일 때 놓으면 많이 튀어요</span> <span>(10번 넘기면 완성)</span></small>`,
+    };
+  }
+  // 길고양이(cat-core.js): 지방 도시 길을 걸으면 가끔 둘레 7~11 m 빈 땅(차도,물,건물,비탈 아님)에 고양이 한 마리(상자 8개 InstancedMesh 1개, 그리기 1번,
+  // 있는 동안만). 천천히 다가가면 친해져 털 무늬 도감(처음이면 +XP 알림), 뛰어서 다가가면 달아남. 안내는 왼쪽 아래 작은 칸(버스 칸 자리: 버스를 탄 동안엔 고양이 없음).
+  // 알림 '끔'이면 고양이도 칸도 없음
+  const cats = createCats(core.saved), ctBox = D.createElement('div');
+  ctBox.id = 'journey-cat';
+  ctBox.setAttribute?.('role', 'status');
+  const ctcss = D.createElement('style');
+  ctcss.textContent = '#journey-cat{position:fixed;left:16px;bottom:220px;z-index:39;max-width:min(280px,76vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.84);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-cat.on{opacity:1;transform:none}';
+  D.head?.appendChild?.(ctcss); D.body?.appendChild?.(ctBox);
+  let ctMesh = null, ctPrev = null, ctSig = '', ctMsg = null, ctMsgT = 0;
+  const ctGround = (x, z) => G.heightAt?.(x, z) ?? 0;
+  function ctOk(px, pz) {
+    const C = G?.streamer?.collider, y0 = ctGround(px, pz);
+    return (x, z) => {
+      try {
+        if (C?.kindAt && C.kindAt(x, z) === 1) return false;
+        if (G.coverAt && G.coverAt(x, z) === 3) return false;
+        const y = ctGround(x, z);
+        if (C?.roofAt && C.roofAt(x, z, Infinity) > y + .3) return false;
+        return Math.abs(y - y0) < 1.5;
+      } catch { return false; }
+    };
+  }
+  function ctDrop() {
+    if (!ctMesh) return;
+    G?.scene?.remove?.(ctMesh); ctMesh.geometry?.dispose?.(); ctMesh.material?.dispose?.(); ctMesh.dispose?.(); ctMesh = null;
+  }
+  function ctBuild(c) {
+    ctDrop();
+    const T = G?.THREE; if (!T || !G?.scene) return;
+    const im = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .9 }), CAT_PARTS.length);
+    im.name = 'journey-cat'; im.frustumCulled = false;
+    const dm = new T.Object3D(), col = new T.Color(), y = ctGround(c.x, c.z), cs = Math.cos(c.yaw), sn = Math.sin(c.yaw);
+    CAT_PARTS.forEach(([w, h, l, ox, oy, oz, k], i) => {
+      dm.position.set(c.x + ox * cs + oz * sn, y + oy, c.z - ox * sn + oz * cs); dm.rotation.set(0, c.yaw, 0); dm.scale.set(w, h, l); dm.updateMatrix();
+      im.setMatrixAt(i, dm.matrix); im.setColorAt(i, col.setHex(c.coat[k]));
+    });
+    im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    G.scene.add(im); ctMesh = im;
+  }
+  function ctDraw(x, z, now) {
+    const c = cats.cat;
+    let html = '';
+    if (ctMsg && now < ctMsgT) html = ctMsg;
+    else if (c && c.petAt == null) html = `<b>🐈 길고양이: ${c.coat.name}</b><div><small>천천히 걸어서 다가가 보세요</small> <small>${fmtD(Math.hypot(c.x - x, c.z - z))}</small></div>`;
+    if (html !== ctSig) { ctSig = html; ctBox.innerHTML = html; }
+    ctBox.classList[html ? 'add' : 'remove']('on');
+  }
+  function checkCats(x, z, now = Date.now()) {
+    const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
+    const onFoot = !!st && (st.mode === 'walk' || st.mode === 'run') && !rd && toastLevel !== 'off';
+    const dt = ctPrev ? (now - ctPrev.t) / 1000 : 0, speed = dt > 0 && dt < 3 ? Math.hypot(x - ctPrev.x, z - ctPrev.z) / dt : 0;
+    ctPrev = { x, z, t: now };
+    const city = onFoot ? core.cityAt(x, z) : null;
+    const ev = cats.step({ city: city?.id || null, x, z, speed, onFoot, now, ok: ctOk(x, z) });
+    if (ev?.type === 'spawn') ctBuild(ev.cat);
+    else if (ev?.type === 'gone') ctDrop();
+    else if (ev?.type === 'spook') { ctDrop(); ctMsg = `<b>🐈 ${ev.cat.coat.name}</b><div><small>놀라서 달아났어요. 다음엔 천천히 걸어서 다가가 보세요</small></div>`; ctMsgT = now + 4000; }
+    else if (ev?.type === 'pet') {
+      const c = ev.cat, cn = core.cityAt(c.x, c.z)?.name || c.city;
+      ctMsg = `<b>🐈 ${c.coat.name}</b><div><small>골골골 소리를 내며 머리를 비볐어요</small></div>`; ctMsgT = now + 4000;
+      if (ev.first) {
+        toast?.(`🐈 ${cn} 골목에서 ${c.coat.name}와 친해졌어요 (고양이 도감 ${ev.got}/${ev.n}) +${CAT_REWARD.coat[0]} XP`);
+        if (ev.all) setTimeout(() => toast?.(`🏆 고양이 도감 ${ev.n}가지 모두! +${CAT_REWARD.all[0]} XP, ${CAT_REWARD.all[1].toLocaleString()}원`), 2400);
+        try { reward?.(CAT_REWARD.coat[0] + (ev.all ? CAT_REWARD.all[0] : 0), CAT_REWARD.coat[1] + (ev.all ? CAT_REWARD.all[1] : 0)); } catch {}
+      }
+      save();
+    }
+    if (!onFoot && cats.cat) { cats.clear(); ctDrop(); }
+    ctDraw(x, z, now);
+    return ev;
+  }
+  function catsCard() {
+    const p = cats.progress(), C = cats.saved.cities, met = Object.keys(C).filter(k => Number.isInteger(C[k]) && C[k] > 0);
+    return {
+      got: p.done, title: `${p.done ? '🏆' : '🐈'} 고양이 도감 (${p.got}/${p.n})`,
+      desc: CAT_COATS.map(c => `${cats.met(c.id) ? '✅' : '⬜'} <span>${c.name}</span>`).join(SEP)
+        + (met.length ? `<br><small>만난 도시</small> ` + met.map(k => `<span>${CITY_NAME[k] || k}</span> <small>${C[k]}</small>`).join(SEP) : '')
+        + `<br><small><span>지방 도시 골목을 걷다 보면 가끔 길고양이가 앉아 있어요</span> <span>(뛰면 달아나요)</span></small>`,
     };
   }
   // 퀘스트 창 '전국 도시' 탭: 교통 패스 카드(6칸, 받은 칸에 노선 번호)
@@ -872,10 +954,10 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
   // 0.5 s 폴: 검사마다 따로 감쌈. 하나가 던지면(예: window.__game 게터를 함수로 부르던 일) 그 뒤 검사가 다 멈추고 아무 말이 없었음.
   // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
-  const pollChecks = { checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass };
+  const pollChecks = { checkCats, checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, amb(f))]));
   // 아래 이름들은 감싼 것(safe)으로 가림
-  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -2022,7 +2104,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   // 친구 엽서(friend-mail.js): 게임 주마다 한 번, 게임을 90초 한 뒤 다른 광역시의 지어낸 친구가 명소 하나를 권하는 짧은 알림.
   // 0.5 s 폴에서 확인(저절로 뜨는 알림이라 알림 설정을 따름: '조용히','끔'이면 숨고 J 카드에만). 명소로 가기는 J 카드 버튼(순간이동)
   function checkMail(x, z, now = Date.now()) {

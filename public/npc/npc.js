@@ -44,6 +44,7 @@ export function createNpcManager(
 
   const slots = new Map(), guMap = new Map(), guC = [], subPts = [], hubPts = [], chunkNets = new Map(), liveAct = new Map(), liveCr = new Map();
   const social = new SocialEngine(), memMap = new Map(), chatMap = new Map(), pAff = new Map(), hvr = [0, 0];
+  let guests = [];
   const o3 = new THREE.Object3D(), tmpCol = new THREE.Color(), accCol = new THREE.Color(), tmpV = new THREE.Vector3();
   o3.rotation.order = 'YXZ';
 
@@ -693,11 +694,25 @@ export function createNpcManager(
     return 0;
   }
 
+  function drawGuests(dt) {
+  for (const q of guests) {
+    if (!q.lk) { const fk = { uuid: String(q.id), age: q.kid ? 9 : q.age || 40, sex: q.sex || '여자' }, ar = pickCitizenArchetype(fk), hs0 = hashString(fk.uuid), sl = slots.get(ar), pal = ui.pl[hs0 % ui.pl.length];
+      q.lk = sl && { sl, hs: realHs(fk, hs0, sl.h || 1.68) * (q.kid ? .78 : 1), c: pal[(hs0 >>> 3) % pal.length] }; }
+    const L = q.lk; if (!L || L.sl.c.k >= L.sl.cap) continue;
+    const slot = L.sl, k = slot.c.k++; slot.n++;
+    o3.position.set(q.x, q.y, q.z); o3.rotation.set(0, q.yaw || 0, 0); o3.scale.setScalar(L.hs); o3.updateMatrix();
+    slot.m.setMatrixAt(k, o3.matrix); slot.m.setColorAt(k, tmpCol.setHex(L.c));
+    if (q.mode !== 'walk') q.p = ((q.p || 0) + dt * .45) % 1;
+    slot.r[k * 3] = (q.p || 0) - floor(q.p || 0); slot.r[k * 3 + 1] = q.mode === 'walk' ? 1 : q.mode === 'sit' ? -2 : 0; slot.r[k * 3 + 2] = slot.i + .19 + .19 * (q.smile ?? .3);
+  }
+  }
   function update(dt, playerPos, tod = NK[24], wMode = NK[25]) {
     if (disposed || !ready || !slots.size) return;
     const low = !!isLowSpec?.(), car = st?.car, kmh = abs(car?.speed || 0) * 3.6;
     if (low || (!ride && (st?.mode === 'fly' && (playerPos.y || 0) - heightAt(playerPos.x, playerPos.z) > 40 || abs(car?.speed || 0) > 24))) {
-      for (const s of slots.values()) s.m.visible = false;
+      for (const s of slots.values()) { s.n = s.c.k = 0; }
+      if (guests.length) drawGuests(dt); // 저사양이나 비행 중에도 집 안 가족은 그린다
+      for (const s of slots.values()) { s.m.count = s.c.k; if ((s.m.visible = s.c.k > 0)) for (const x of [s.m.instanceMatrix, s.m.instanceColor, s.a]) if (x) x.needsUpdate = true; }
       ringMesh.visible = false; pl?.props(); show(promptEl, 0); show(bub, 0); syncPill(false); if (!ride) cls(tickerEl, 'show', 0); return;
     }
     const sdt = dt * speedMult, walking = !st || st.mode === 'walk', RD = ui.rd;
@@ -928,6 +943,9 @@ export function createNpcManager(
         }
       }
     }
+    // 손님 인형(guests): 다른 모듈이 거리 시민과 같은 모델로 그려 달라고 넘긴 사람들 (집 안 가족 public/home/home.js).
+    //   { x, y, z, yaw, mode: 'sit'|'walk'|'stand', p(걸음 위상), age, sex, id, kid } 를 받아 같은 인스턴스 메시에 그린다. 생각, 경로, 사회 활동은 없다.
+    drawGuests(dt);
     for (const s of slots.values()) {
       s.m.count = s.c.k;
       if ((s.m.visible = s.c.k > 0)) for (const x of [s.m.instanceMatrix, s.m.instanceColor, s.a]) if (x) x.needsUpdate = true;
@@ -1060,6 +1078,7 @@ export function createNpcManager(
     openDrawer, closeDrawer, interactNearest,
     setQuietMode: v => { quietMode = !!v; if (quietMode) show(bub, 0); return quietMode; },
     set pedGo(f) { pedGo = f; },
+    get guests() { return guests; }, set guests(v) { guests = Array.isArray(v) ? v : []; }, get meshes() { return [...new Set([...slots.values()].map(x => x.m))]; }, stepWalk: (p, d, ar, hs) => stepWalkPhase(p, d, ar, hs),
     who: findNpc, aff: u => pAff.get(u) || 0, chatLog: u => chatMap.get(u) || [],
     chat: async (u, t) => { const n = findNpc(u), m = chatMap.get(u); if (!n) return; sel = n; t ? await sendUtterance(t) : m?.some(x => !x.o) || await sendUtterance(ui.gr, !!m?.length); },
     lm: async o => (await uxP, ux?.lm(o)),

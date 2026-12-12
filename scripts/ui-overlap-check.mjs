@@ -222,7 +222,9 @@ async function runVp(pw, vp) {
     // 폰 열기, 닫기
     await setTag('phone');
     await p.evaluate(() => document.getElementById(document.body.classList.contains('mb-touch') ? 'mb-phone' : 'phone-btn')?.click());
-    await p.waitForTimeout(2000); await sample('phone');
+    /* 폰 모듈은 처음 누를 때 불러온다: 소프트웨어 렌더러에서는 몇 초 걸려서, 열릴 때까지 기다린 뒤 잰다 */
+    await p.waitForFunction(() => document.getElementById('ph')?.classList.contains('on'), null, { timeout: 15000 }).catch(() => {});
+    await p.waitForTimeout(1000); await sample('phone');
     await p.evaluate(() => { const hb = document.querySelector('#ph .ph-hb'); if (document.getElementById('ph')?.classList.contains('on')) hb?.click(); });
     await p.waitForTimeout(1200); await setTag('phone-closed'); await sample('phone-closed');
     // 메뉴 탭 4개 (창 안 겹침), 큰 지도, 지도 위에서 E (창 둘 금지)

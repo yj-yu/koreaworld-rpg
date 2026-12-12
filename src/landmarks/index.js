@@ -1354,7 +1354,9 @@ export function createLandmarkManager({
     };
     entries.push(entry);
 
-    entry.footprints = buildLandmarkFootprints(entry, demY);
+    // 배포본은 큰 충돌 외곽(coll, JSON 1500자+)을 data/lm-coll/<id>.json으로 빼 두고 collF = 1을 단다(scripts/pack-chunks-v2.mjs): 가까워지면 loadColl이 받아 만든다
+    // [BLDG-D 1213-m 1b] 7d8762e2d에서 이 받기가 빠져 배포본 하회 1,2,4,5 등은 coll 없이 기본 28 m 상자 충돌 + 지형 맞춤 안 됨이었음. 받기 전에는 충돌 없음(기본 상자 안 만듦)
+    entry.footprints = meta.collF ? [] : buildLandmarkFootprints(entry, demY);
     footprints.push(...entry.footprints);
   }
 
@@ -1433,8 +1435,22 @@ export function createLandmarkManager({
     e.nearGen++;
   }
   // 한옥 GLB 지형 맞춤 준비(G.prepare). e.fitPending 동안 다시 부르지 않음
+  // 빠진 충돌 외곽 받기(collF 1 → 받는 중 2 → 다 받으면 3). 실패하면 10초 뒤 다시. 받으면 충돌 상자를 만들고, near GLB가 기다리고 있으면(e.fitMs) 맞춤 시작
+  function loadColl(e, now) {
+    e.collF = 2;
+    fetch('data/lm-coll/' + e.id + '.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(c => {
+      if (disposed) return;
+      if (!Array.isArray(c)) throw new Error('lm-coll ' + e.id + ': not an array');
+      e.coll = c; e.collF = 3;
+      const f = e.footprints = buildLandmarkFootprints(e, e.y);
+      footprints.push(...f); coll?.addExtra(f);
+      if (e.fitMs && !e.fit && e.nearLoaded) tryFit(e, e.nearGen);
+    }).catch(err => { if (disposed) return; e.collF = 1; e.collRetry = now + 10000; e.collErr = String(err?.message || err); });
+  }
   function tryFit(e, gen) {
     if (e.fitPending) return;
+    // 충돌 외곽을 아직 받는 중이면 e.fitMs를 남겨 두고 기다림(loadColl 또는 update가 다시 부름)
+    if (!(e.coll?.length > 1)) { e.fitErr = e.collF ? 'coll loading (data/lm-coll)' : 'coll < 2'; return; }
     e.fitPending = true;
     groundFit().then(G => {
       e.fitPending = false;
@@ -1476,7 +1492,7 @@ export function createLandmarkManager({
           syncGlb(e);
           // e.fitRuns = 지형에 다시 앉힌 횟수(gpu-a 확인용), prepare 오류는 e.fitErr
           // [BLDG-D 1213-m] 못 맞춘 까닭도 e.fitErr에 남기고(맞춤 모듈 받기 실패, coll 없음, prepare 빈 결과), 모듈 받기 실패면 가까이 있는 동안 update가 120프레임마다 다시 시도(e.fitMs)
-          if (FIT_ID.test(e.id)) { if (e.coll?.length > 1) { e.fitMs = ms; tryFit(e, gen); } else e.fitErr = 'coll < 2'; }
+          if (FIT_ID.test(e.id)) { if (e.coll?.length > 1 || e.collF) { e.fitMs = ms; tryFit(e, gen); } else e.fitErr = 'coll < 2'; }
           // 거리 히어로의 나무(meta.treePts = [x, z, 높이] 지역 좌표, meta.trees = 수종, scripts/gwanghwamun/street-trees-to-engine.mjs)는 엔진 가로수 풀에 세운다 (Draw Call 증가 없음)
           if (e.treePts?.length && pbrSource?.addTrees) {
             const n = e.treePts.length, m = new Float32Array(n * 16), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
@@ -1580,6 +1596,7 @@ export function createLandmarkManager({
       const dx = e.x - px, dz = e.z - pz;
       const distanceSquared = dx * dx + dz * dz;
       const nr = e.nearRadius * k, isNear = distanceSquared < nr * nr;
+      if (e.collF === 1 && distanceSquared < (e.nearRadius + 1500) ** 2 && !(e.collRetry > now)) loadColl(e, now);
 
       if (isNear && !e.water && !e.demSynced && heightAt) {
         if (!hasTerrainAt || hasTerrainAt(e.x, e.z)) {
