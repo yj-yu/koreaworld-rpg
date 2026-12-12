@@ -11,7 +11,8 @@
  *   2. Sample each upward road triangle (carriageway, sidewalk, marking, alley, path; not viaduct decks) at 7 points and compare
  *      with the terrain mesh height (same diagonal rule as the streamer). Where the ground is more than EPS above the road,
  *      the vertices of that terrain triangle that stand above the mean of their 4 neighbours (ridges, tops of DEM steps) drop to it.
- *   3. Lower those vertices (never raise). Kept: vertices a Han levee or ramp profile reaches (raise-han-levee --protect-out),
+ *   3. Lower those vertices (never raise). Kept: ground of stream props and community park props (they store heights),
+ *      vertices a Han levee or ramp profile reaches (raise-han-levee --protect-out),
  *      so the two steps never fight, and cliff vertices (more than CLIFF m between a vertex and its 4 neighbours: retaining
  *      walls and rock cuts beside a road stay; smoothing them would erode the slope), unless the vertex lies under a road triangle
  *      and drops at most UNDER_MAX m in this run (a deeper cut would be a tunnel or a wrong road height, not a bump).
@@ -70,6 +71,19 @@ const prot = new Uint8Array(N);
   if (r.status) throw new Error(`raise-han-levee --protect-out failed: ${r.stderr}`);
   const P = JSON.parse(fs.readFileSync(tmp, 'utf8'));
   for (let i = 0; i < P.length; i += 2) { const g = gIdx(P[i], P[i + 1]); if (g >= 0) prot[g] = 1; }
+}
+
+// stream stepping stones and lamps (seoul-streams.json, +15 m) and community park props (+12 m) store their heights: keep their ground
+{
+  const disk = (x, z, r) => {
+    for (let j = Math.floor((z - r - gz0) / CELL); j <= Math.ceil((z + r - gz0) / CELL); j++)
+      for (let i = Math.floor((x - r - gx0) / CELL); i <= Math.ceil((x + r - gx0) / CELL); i++)
+        if (i >= 0 && j >= 0 && i < nx && j < nz && Math.hypot(gx0 + i * CELL - x, gz0 + j * CELL - z) <= r) prot[j * nx + i] = 1;
+  };
+  const toX = lon => (lon - O.lon) * O.kx, toZ = lat => -(lat - O.lat) * O.kz;
+  for (const st of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/seoul-streams.json'), 'utf8'))) for (const [la, lo] of [...st.s, ...st.l]) disk(toX(lo), toZ(la), 15);
+  for (const site of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/seoul-community-props.json'), 'utf8')))
+    for (const v of Object.values(site)) if (Array.isArray(v)) for (const e of v) if (Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'number' && e[0] > 30 && e[0] < 40) disk(toX(e[1]), toZ(e[0]), 12);
 }
 
 // terrain mesh height (streamer buildTerrainTileMesh: whOf + quadFlip), returning the triangle's vertices and weights
