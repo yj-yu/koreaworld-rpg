@@ -1,0 +1,13 @@
+{
+  "id": "jeongseon-auraji-station",
+  "kind": "landmark",
+  "name": "Auraji Station House, Jeongseon (정선 아우라지역)",
+  "files": ["models/heroes/jeongseon-auraji-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.722116, 37.472859],
+  "notes": "Original Blender exterior of the small station house at 17 Yeoryang 6-gil, confirmed by Korea Tourism Organization and June 2026 field coverage (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=25d06773-b6c8-4f73-846b-43c1fa85e5b1, https://chsoo4130.tistory.com/860?category=364330). OpenStreetMap way 474820955 v3 gives the provisional WGS84 center and approximate 22.14 x 8.72 m mapped footprint (https://www.openstreetmap.org/way/474820955/history/3). OSM contributors, ODbL. Heights, roof slope and projection, openings, post spacing and plaque joinery are photo-based estimates, with no survey dimensions applied. Meters, +Y up, centered wall footprint at Y=0, +Z faces the forecourt. Map-derived forecourt normal is near 162 degrees true, with the mapped railway on the opposite side. Exact contact grade and independent orientation confirmation remain open. Asset is unplaced. Blender views and reimported geometry checks compare the main and cross gables, pale forecourt soffit, round-timber plaque backing and three-post trackside canopy with August 2022 approaches and the June 2026 forecourt photograph (https://ryunan9903.tistory.com/2068, https://chsoo4130.tistory.com/860?category=364330). End-wall details, obscured trackside openings, roof junctions and finish weathering are approximate. Plaque lettering, interior, railway platform and station grounds are outside this asset. See audit/regional-landmarks/jeongseon-auraji-station.md."
+}
