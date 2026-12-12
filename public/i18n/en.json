@@ -6242,6 +6242,10 @@
 "📻 {0} 이야기": "📻 {0} trivia",
 "🚌 {0}번 시내버스": "🚌 City bus {0}",
 "다음 정류장": "Next stops",
+"(뛰면 날아가요)": "(they fly off if you run)",
+"{0} 광장 비둘기 (도시 {1}곳)": "{0} Plaza pigeons (cities {1})",
+"낮에 지방 도시 명소나 공원에서 가만히 서 있으면 비둘기들이 곁으로 와요": "In the daytime, stand still at a sight or park in a regional city and the pigeons come close",
+"🕊️ {0} 비둘기들이 곁에 모였어요 (비둘기 도시 {1}곳) +{2} XP": "🕊️ Pigeons gathered around you in {0} (pigeon cities {1}) +{2} XP",
 "({0}번 넘기면 완성)": "(complete at {0} or more)",
 "서서 Shift+Space 로 시작": "Stand still and press Shift+Space to start",
 "{0} 제기차기 (최고 {1}번)": "{0} Shuttlecock kicking (best {1})",
@@ -8934,5 +8938,7 @@
 "구레나룻": "Full beard",
 "실측 한국인 피부": "Measured Korean skin tones",
 "🇰🇷 실제 같은 사람": "🇰🇷 Realistic person",
-"{0}세, 안경 {1}, 몸집 {2} (한국 인구 분포에서 뽑은 추정)": "Age {0}, glasses {1}, build {2} (estimated draw from Korean population data)"
+"{0}세, 안경 {1}, 몸집 {2} (한국 인구 분포에서 뽑은 추정)": "Age {0}, glasses {1}, build {2} (estimated draw from Korean population data)",
+"🔒 점심시간이에요 ({a}시~{b}시)": "🔒 Lunch break ({a}:00 to {b}:00)",
+"🔒 브레이크 타임이에요 ({a}시~{b}시), 저녁 장사 준비 중": "🔒 Break time ({a}:00 to {b}:00), getting ready for dinner"
 }

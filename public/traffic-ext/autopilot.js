@@ -41,6 +41,28 @@ export function createAutopilot(X) {
     }
     return SG;
   }
+  function uPartner(e) {
+    if (!e.sep || e.ys || e.c < 1 || e.c > 3 || !(e.el >= 0)) return null;
+    const n = e.pts.length, ex = e.pts[n - 2], ez = e.pts[n - 1];
+    let best = null, bd = 1e9;
+    X.edgesNear(ex, ez, id => {
+      const c = X.edges[id];
+      if (c === e || c.dead || c.ys || !c.sep || c.L < 30 || e.dx1 * c.dx0 + e.dz1 * c.dz0 > -0.85) return;
+      const dx = c.pts[0] - ex, dz = c.pts[1] - ez, al = dx * e.dx1 + dz * e.dz1, lt = dx * e.dz1 - dz * e.dx1;
+      if (abs(al) < 12 && lt > 8 && lt < 32 && lt < bd) { bd = lt; best = c; }
+    }, 1);
+    return best;
+  }
+  // 유턴 반원: e 끝 1차로에서 p 시작 바깥 차로까지. 최소 회전 반경(5.5 m)보다 좁으면 앞으로 길게 돈다.
+  function uArc(e, p) {
+    pt(e, e.L, LO(e, 0, wid(), e.L)); const ax = o6[0], az = o6[1];
+    pt(p, 0, LO(p, X.laneCount(p) - 1, wid(), 0)); const bx = o6[0], bz = o6[1];
+    const cx = (ax + bx) / 2, cz = (az + bz) / 2, r = hypot(bx - ax, bz - az) / 2, ux = (bx - ax) / (2 * r || 1), uz = (bz - az) / (2 * r || 1), b = max(r, 5.5), P = [];
+    for (let k = 0; k <= 10; k++) { const a = k / 10 * Math.PI; P.push(cx - ux * r * cos(a) + e.dx1 * b * sin(a), cz - uz * r * cos(a) + e.dz1 * b * sin(a)); }
+    const u = X.mkEdge(e.c, 6, P);
+    if (u) { u.al = 1; u.ut = 1; u.vl = 4.5; }
+    return u;
+  }
   function nbrs(e) {
     segGrid();
     let r = NB.get(e.id);
@@ -63,6 +85,10 @@ export function createAutopilot(X) {
       }
       for (const [c, [s]] of best) if (!r.some(q => q[0] === c)) r.push([c, s]);
     }
+    // 유턴: 중앙분리 도로가 신호 교차로에서 끝나면 바로 왼쪽(8~32 m) 반대 방향 차도로 돌아 들어갈 수 있다(내비처럼 가까운 유턴을 경로에 넣는다).
+    // 실제 유턴 허용 표시 자료가 없어 AI 유턴(street-traffic.js partnerOf)과 같은 규칙으로 추정한다. 고속,도시고속(c0)은 뺀다.
+    const pu = uPartner(e);
+    if (pu && !r.some(q => q[0] === pu)) r.push([pu, 0]);
     NB.set(e.id, r);
     return r;
   }
@@ -85,7 +111,7 @@ export function createAutopilot(X) {
     return P[i];
   };
   const OFF = i => AP.off[i] || 0;
-  const turnAt = i => { const e = E(i), n = E(i + 1); return n ? turnK(e, AP.ix[i + 1], AP.iz[i + 1]) : 0; };
+  const turnAt = i => { const e = E(i), n = E(i + 1); return n ? (n.ut ? 1 : turnK(e, AP.ix[i + 1], AP.iz[i + 1])) : 0; };
   // 간선 i의 목표 차로: 다음 회전에 맞춘다. 도착 간선(또는 도착 직전 간선)은 끝 차로(길가에 세우기).
   // 그 간선에서 차체가 차도 안에 드는 차로 범위 [lo, hi] (지도 차로 수가 그려진 차도보다 넓은 곳). 주변 청크가 있을 때 한 번 재서 둔다.
   // 골목(al) 간선은 차로가 없다: 그려진 길 가운데로 다닌다(좁은 이면도로에서 실제로 그렇게 다닌다).
@@ -229,10 +255,15 @@ export function createAutopilot(X) {
     for (let k = end; k >= 0 && ids.length < 5000; k = k === e0.id ? -1 : via[k]) ids.push(k);
     ids.reverse();
     AP.path = []; AP.off = []; AP.ix = []; AP.iz = [];
-    for (let i = 0; i < ids.length; i++) push(edges[ids[i]], i ? offA[ids[i]] : 0);
-    const last = edges[end];
+    for (let i = 0; i < ids.length; i++) {
+      const c = edges[ids[i]], pe = i ? edges[ids[i - 1]] : null;
+      // 노드로 이어지지 않은 반대 방향 간선(가상 유턴)이면 사이에 반원 간선을 끼운다
+      if (pe && c.u !== pe.v && pe.dx1 * c.dx0 + pe.dz1 * c.dz0 < -0.85 && uPartner(pe) === c) { const u = uArc(pe, c); if (u) push(u, 0); }
+      push(c, i ? offA[ids[i]] : 0);
+    }
+    const last = edges[end], nl = AP.path.length - 1;
     AP.reach = found >= 0;
-    AP.goalS = found >= 0 ? min(last.L - 2, max(ids.length > 1 ? OFF(ids.length - 1) + 6 : s0 + 10, goals.get(end)[0])) : last.L - 2;
+    AP.goalS = found >= 0 ? min(last.L - 2, max(nl > 0 ? OFF(nl) + 6 : s0 + 10, goals.get(end)[0])) : last.L - 2;
   }
   // ---- 골목: 큰길 그래프(지도 c0..2)에 없는 그려진 도로(c3,c4)로 출발지,목적지 근처에 즉석 그래프를 만든다(청크가 있는 곳만).
   // 꼭짓점이 같은 도로는 그 점에서, 끝점이 다른 도로 선분 3.5 m 안이면(T자) 그 선분 양끝과 잇는다. 골목은 양방향.
@@ -646,9 +677,9 @@ export function createAutopilot(X) {
       const om = o.kind === 0 ? o.ref.motion : null, onc = om && om[7] * fx + om[8] * fz < -0.3;
       // 까닭 없이(신호,앞차 없이) 15초 넘게 서 있는 차(손님 기다리는 택시, 막다른 끝에서 멈춘 차)도 비켜 간다.
       if (om && om[1] < 0.3 && o.ref === AP.lsR) AP.lsT += dt; else { AP.lsR = om && om[1] < 0.3 ? o.ref : null; AP.lsT = 0; }
-      if (om && om[1] < 0.3 && lead[0] < 25 && !(firstStop < lead[0] + 40) && (onc || o.pk || o.ref.sig === 3 || om[2] > 0 || o.ref.blockT > 5 || AP.lsT > 15 && o.ref._who < 0)) AP.lvT += dt; else AP.lvT = 0;
+      if (om && om[1] < 0.3 && lead[0] < 25 && !(firstStop < lead[0] + 40) && (onc || o.pk || o.ref.sig === 3 || om[2] > 0 || o.ref.blockT > 5 || AP.lsT > 15 && o.ref._who < 0) || om && om[1] < 0.3 && lead[0] < 25 && AP.lsT > 150) AP.lvT += dt; else AP.lvT = 0; // (신호 한 주기(최대 약 150초)보다 오래 서 있으면 신호 대기가 아니다)
       // 그래도 못 비켜 40초 넘게 서 있으면 그 간선을 빼고 경로를 다시 짠다(돌아서 나간다).
-      if (AP.lsT > 40 && spd < 0.3 && o.ref._who < 0 && !(firstStop < lead[0] + 40) && AP.dest && !AP.rv && !AP.kt) { AP.lsT = 0; AP.lsR = null; reroute(e); return; }
+      if ((AP.lsT > 40 && o.ref._who < 0 && !(firstStop < lead[0] + 40) || AP.lsT > 180) && spd < 0.3 && AP.dest && !AP.rv && !AP.kt) { AP.lsT = 0; AP.lsR = null; reroute(e); return; }
       // 마주 선 차(중앙선 넘어 비켜 오다 멈춘 차)나 한 차로 길의 정차 차: 내 차로 안에서 오른쪽으로 붙어 지나갈 틈이 있으면 비켜 간다.
       if (AP.lvT > 3 && !AP.nud && (onc || nL < 2)) {
         const dx = o.x - c.pos.x, dz = o.z - c.pos.z, lo = dx * -fz + dz * fx, need = lo + wid() * 0.5 + o.ref.wid * 0.5 + 0.35;
@@ -738,8 +769,8 @@ export function createAutopilot(X) {
     if (AP.rv) {
       AP.rv.t += dt;
       const bx = c.pos.x - fx * (hl + 2.5), bz = c.pos.z - fz * (hl + 2.5);
-      let clr = true; X.obs(bx, bz, 4, o => { if (o.kind <= 1 && hypot(o.x - bx, o.z - bz) < 3.5) clr = false; });
-      if (hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z) > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2) || [1, -1].some(k => !X.road(c.pos.x - fx * (hl + 0.8) - fz * k * wid() * 0.5, c.pos.z - fz * (hl + 0.8) + fx * k * wid() * 0.5))) AP.rv = null;
+      let clr = true; X.obs(bx, bz, 30, o => { if (o.kind > 1) return; const m = o.kind === 0 && o.ref.motion, px = m ? o.x + m[7] * m[1] * 1.5 : o.x, pz = m ? o.z + m[8] * m[1] * 1.5 : o.z; if (hypot(o.x - bx, o.z - bz) < 3.5 || hypot(px - bx, pz - bz) < 4.5) clr = false; }); // 뒤쪽으로 1.5초 안에 들어올 차도 본다(교차로로 물러나다 달려오는 차에 받혔다)
+      if (hypot(c.pos.x - AP.rv.x, c.pos.z - AP.rv.z) > 4 || AP.rv.t > 6 || !clr || X.hit(bx, bz, cy, 1.2) || !X.road(c.pos.x - fx * (hl + 0.5), c.pos.z - fz * (hl + 0.5))) AP.rv = null; // 뒤 범퍼 가운데가 차도를 벗어나기 전에 멈춘다(모서리까지 보면 교차로 안에서 물러날 수 없어 서로 기다림이 안 풀렸다)
       else { signal(e, rem, spd, dt); c.ai.st = v < 0 ? steer : -steer; c.ai.a = v < -1.5 ? 0 : -0.2; c.ai.b = 0; return; }
     }
     // 몸으로 막힘: 가속을 내는데 2초 넘게 못 나가면(옆에 선 차 범퍼나 기둥 모서리에 걸림) 걸린 차 반대쪽으로 비켜 가고, 그래도 안 되면 조금 후진한다.
