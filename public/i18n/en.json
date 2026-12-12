@@ -7873,5 +7873,12 @@
   "빌라 투룸(전용 약 52㎡, 평면 추정)": "two-room villa (about 52 m², estimated plan)",
   "아파트 59㎡형(평면 추정)": "59 m² apartment (estimated plan)",
   "아파트 84㎡형(평면 추정)": "84 m² apartment (estimated plan)",
-  "창가": "Window"
+  "창가": "Window",
+  "🚪 밖으로 나가기": "🚪 Go outside",
+  "💡 불": "💡 Lights",
+  "👔 옷": "👔 Clothes",
+  "📱 폰": "📱 Phone",
+  "🏠 우리 집 {f}층": "🏠 My home, floor {f}",
+  "집 안에서는 할 수 없어요. 밖으로 나가서 해 보세요": "You can't do that indoors. Go outside first",
+  "현관문": "Front door"
 }
