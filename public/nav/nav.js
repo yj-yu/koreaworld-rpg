@@ -316,6 +316,34 @@ function assemble(G, x0, z0, x1, z1) {
   return { x0, z0, C: 1, nx, nz, blk, kind, cost, hgt, dyn: [], G, tiles: true };
 }
 
+// 길가 소품(벤치, 기둥, 정류장, 자전거 거치대 등 collider.propObstacles)은 둘레 그림이 자주 바뀌어 캐시에 넣지 않고, 길을 찾을 때마다 얹는다.
+//   빼 두면 소품 둘레에서 미끄러지며 제자리를 맴돈다 (움직이긴 해서 막힘으로도 안 잡힌다)
+//   길거리 물체(가로수 줄기, 가로등, 신호등 기둥, 정류장 벽, 지하철 출입구 캐노피 벽: carjack obstacles, 플레이어 둘레 55m)와
+//   골목에 세워 둔 차(traffic.parked)도 같은 까닭으로 얹는다. 출구에 내리자마자 캐노피 벽, 세운 차 둘레를 맴돌던 것
+function props(G, g) {
+  const col = G.streamer?.collider, L = col?.propObstacles || [];
+  const { x0, z0, C, nx, nz, blk } = g, x1 = x0 + (nx - 1) * C, z1 = z0 + (nz - 1) * C, R = .35;
+  const cap = (ax, az, bx, bz, r) => { // 선분 둘레 r
+    const i0 = max(0, floor((min(ax, bx) - r - x0) / C)), i1 = min(nx - 1, ceil((max(ax, bx) + r - x0) / C)), j0 = max(0, floor((min(az, bz) - r - z0) / C)), j1 = min(nz - 1, ceil((max(az, bz) + r - z0) / C));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (segD2(x0 + i * C, z0 + j * C, ax, az, bx, bz) < r * r) blk[j * nx + i] = 1;
+  };
+  let ob = null; try { ob = G.cj?.obstacles; } catch { /* 아직 안 실림 */ }
+  for (const o of ob || []) if (max(o.ax, o.bx) > x0 - 2 && min(o.ax, o.bx) < x1 + 2 && max(o.az, o.bz) > z0 - 2 && min(o.az, o.bz) < z1 + 2) cap(o.ax, o.az, o.bx, o.bz, o.r + R);
+  for (const q of G.traffic?.parked || []) {
+    const m = q.motion; if (!m || m[4] < x0 - 6 || m[4] > x1 + 6 || m[6] < z0 - 6 || m[6] > z1 + 6) continue;
+    const fx = Math.sin(m[9]), fz = Math.cos(m[9]), hl = (q.len || 4.5) * .5, hw = (q.wid || 1.8) * .5;
+    cap(m[4] - fx * hl, m[6] - fz * hl, m[4] + fx * hl, m[6] + fz * hl, hw + R); // 차 몸통을 끝이 둥근 막대로
+  }
+  for (const b0 of L) {
+    if (b0.ledge || b0.x1 < x0 || b0.x0 > x1 || b0.z1 < z0 || b0.z0 > z1) continue;
+    for (const q of col.quads ? col.quads(b0) : [b0]) {
+      const P = q.pts; if (!P || P.length < 6) continue;
+      const i0 = max(0, floor((b0.x0 - R - x0) / C)), i1 = min(nx - 1, ceil((b0.x1 + R - x0) / C)), j0 = max(0, floor((b0.z0 - R - z0) / C)), j1 = min(nz - 1, ceil((b0.z1 + R - z0) / C));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = x0 + i * C, z = z0 + j * C; if (inPoly(x, z, P) || polyDist2(x, z, P) < R * R) blk[j * nx + i] = 1; }
+    }
+  }
+}
+
 /** 길 찾기. o.grid가 이 구간을 덮으면 다시 쓰고(막힘 표시가 남아 있다), 아니면 캐시에서 붙이거나 새로 그린다. */
 export async function plan(G, sx, sz, tx, tz, o = {}) {
   PLANNING++;
@@ -336,6 +364,7 @@ async function plan0(G, sx, sz, tx, tz, o) {
       if (o.cache !== false) warm(G, x0, z0, x1, z1);
     }
   }
+  if (!covers && g.G) props(G, g);
   for (const [x, z, r] of g.dyn) { const c = cellOf(g, x, z); if (c < 0) continue; const ci = c % g.nx, cj = (c - ci) / g.nx, k = ceil(r / g.C); for (let j = cj - k; j <= cj + k; j++) for (let i = ci - k; i <= ci + k; i++) if (i >= 0 && j >= 0 && i < g.nx && j < g.nz && (i - ci) ** 2 + (j - cj) ** 2 <= k * k) g.blk[j * g.nx + i] = 1; }
   const s = nearestFree(g, cellOf(g, sx, sz), 12), t = nearestFree(g, cellOf(g, tx, tz), o.goalR ?? 40);
   if (s < 0 || t < 0) return { pts: [[tx, tz]], ok: false, part: true, grid: g };
@@ -360,7 +389,7 @@ export function walker(G, wo = {}) {
     j.busy = true;
     const p = st.pos, r = await plan(G, p.x, p.z, j.x, j.z, { grid: j.grid, goalR: j.goalR, budget: wo.budget });
     if (job !== j) return;
-    j.grid = r.grid; j.pts = r.pts.length > 1 ? r.pts : [r.pts[0], r.end || [j.x, j.z]]; j.i = 1; j.part = r.part; j.end = r.part ? j.pts[j.pts.length - 1] : r.end; j.busy = false; j.lp = [p.x, p.z]; j.st = 0; // 끝까지 못 가는 길이면 갈 수 있는 마지막 점이 끝
+    j.grid = r.grid; j.pts = r.pts.length > 1 ? r.pts : [r.pts[0], r.end || [j.x, j.z]]; j.i = 1; j.part = r.part; j.end = r.part ? j.pts[j.pts.length - 1] : r.end; j.busy = false; j.lp = [p.x, p.z]; j.st = 0; j.wi = -1; // 끝까지 못 가는 길이면 갈 수 있는 마지막 점이 끝
   }
   return {
     get on() { return !!job; }, get job() { return job; }, get waiting() { return !!job?.wait; },
@@ -391,14 +420,16 @@ export function walker(G, wo = {}) {
         if (here >= 0 && ahead >= 0 && !onR(g.kind[here]) && car(ahead)) {
           const dx = wx - p.x, dz = wz - p.z, L = hypot(dx, dz) || 1, mx = p.x + dx / L * min(L, 10), mz = p.z + dz / L * min(L, 10);
           const tr = G.traffic, go = typeof tr?.pedGo !== 'function' || tr.pedGo(mx, mz, dx / L, dz / L);
-          if (!go && (j.wt = (j.wt || 0) + dt) < 75) { press(false); j.wait = 1; j.st = 0; j.lp = [p.x, p.z]; return; }
+          if (!go && (j.wt = (j.wt || 0) + dt) < 75) { press(false); j.wait = 1; j.st = 0; j.lp = [p.x, p.z]; j.wi = -1; return; }
         } else if (onR(g.kind[here] ?? 0)) j.wt = 0;
         j.wait = 0;
       }
       press(abs(dy) < 1.3); // 뒤로 돌 때는 멈춰서 돈다
       if ((j.st += dt) > 1.2) {
         const mv = j.lp ? hypot(p.x - j.lp[0], p.z - j.lp[1]) : 9; j.lp = [p.x, p.z]; j.st = 0;
-        if (w && mv < .5) {
+        // 움직이긴 하는데 다음 꺾임점에 가까워지지 않는 것(무언가 둘레를 미끄러지며 맴돌기)도 막힘으로 친다
+        const wd = hypot(j.pts[j.i][0] - p.x, j.pts[j.i][1] - p.z), noGain = j.wi === j.i && j.wd - wd < .35; j.wi = j.i; j.wd = wd;
+        if (w && (mv < .5 || noGain)) {
           // 막혔다: 바로 앞(1.2m)을 잠시 막힘으로 표시하고 다시 찾는다. 네 번 넘게 막히면 실패로 돌려준다(부른 쪽이 정한다)
           if (++j.stuck > 4) return end('failed');
           j.grid?.dyn.push([p.x - Math.sin(st.camYaw) * 1.2, p.z - Math.cos(st.camYaw) * 1.2, .9]);
