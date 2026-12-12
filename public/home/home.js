@@ -886,14 +886,30 @@ export async function createHome(G) {
   const taken = (sp, me) => (cur?.fam || []).some(f => f !== me && (f.seat === sp || f.goal?.sp === sp)) || cur?.act?.at === sp.seat;
   function goFamily(f, sp, stand) { // 자리(앉을 곳) 또는 서서 하는 곳(부엌)으로 걸어간다
     const at = stand ? sp.at || { x: sp.x, z: sp.z, yaw: PI } : sp.seat;
-    f.seat = null; f.goal = { sp, at, stand }; f.mode = 'walk';
+    const g = f.goal = { sp, at, stand, pts: null, k: 0 }; f.seat = null; f.mode = 'walk';
+    /* 가구를 돌아서 간다: 길 찾기 모듈(nav.js A*)을 0.2m 칸 방 지도로 쓴다. 찾는 동안은 제자리 */
+    navTo(f.x, f.z, at.x, at.z).then(P => { if (f.goal === g) g.pts = P || [[at.x, at.z]]; });
+  }
+  let NAV = null;
+  function roomGrid(c) {
+    if (c.navG) return c.navG;
+    const e = c.built.ext, C = 0.2, P = 9, x0 = e[0] - P, z0 = e[2] - P, nx = Math.ceil((e[1] - e[0] + 2 * P) / C) + 1, nz = Math.ceil((e[3] - e[2] + 2 * P) / C) + 1, N = nx * nz;
+    const blk = new Uint8Array(N);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) blk[j * nx + i] = hit(x0 + i * C, z0 + j * C, 0.2) ? 1 : 0;
+    return c.navG = { x0, z0, C, nx, nz, blk, kind: new Uint8Array(N), hgt: new Float32Array(N), dyn: [] };
+  }
+  async function navTo(sx, sz, tx, tz) {
+    const c = cur; if (!c) return null;
+    try { NAV ||= import(U('nav/nav.js')); const m = await NAV, r = await m.plan(G, sx, sz, tx, tz, { grid: roomGrid(c), goalR: 8 }); if (cur !== c) return null; const pts = r.pts.slice(1); pts.push([tx, tz]); return pts; } catch { return null; }
   }
   function stepFamily(dt) {
     const c = cur; if (!c?.fam?.length) return;
     const seats = c.built.spots.filter(sp => sp.seat), kitchen = c.built.spots.filter(sp => /^(fridge|sink|stove)/.test(sp.id));
     for (const f of c.fam) {
       if (f.mode === 'walk') {
-        const g = f.goal, dx = g.at.x - f.x, dz = g.at.z - f.z, d = hypot(dx, dz);
+        const g = f.goal; if (!g.pts) { poseFamily(f, dt); continue; }
+        const last = g.k >= g.pts.length - 1, T = g.pts[min(g.k, g.pts.length - 1)], dx = T[0] - f.x, dz = T[1] - f.z, d = hypot(dx, dz);
+        if (d < 0.08 && !last) { g.k++; poseFamily(f, dt); continue; }
         if (d < 0.08) { f.x = g.at.x; f.z = g.at.z; f.yaw = g.at.yaw ?? f.yaw; f.mode = g.stand ? 'stand' : 'sit'; if (!g.stand) f.seat = g.sp; f.lastK = g.sp.id; f.goal = null; f.wait = g.stand ? 5 + random() * 7 : 15 + random() * 30; }
         else {
           const sp = 0.75 * dt, nx = f.x + (dx / d) * min(sp, d), nz = f.z + (dz / d) * min(sp, d);
@@ -915,8 +931,9 @@ export async function createHome(G) {
     const c = cur, q = f.q, fy = c.O.y + floorY(f.x, f.z);
     if (f.mode === 'sit') { const se = f.seat.seat; q.x = c.O.x + se.x; q.z = c.O.z + se.z; q.y = fy + SIT_Y; q.yaw = se.yaw; }
     else { q.x = c.O.x + f.x; q.z = c.O.z + f.z; q.y = fy; q.yaw = f.yaw; }
-    if (f.mode === 'walk') q.p = ((q.p || 0) + dt * 0.75 * 0.75) % 1; // 걸음 위상 (거리 시민 보폭 약 0.75m)
-    q.mode = f.mode;
+    const go = f.mode === 'walk' && !!f.goal?.pts; /* 길 찾는 동안은 서 있는 모습 */
+    if (go) q.p = ((q.p || 0) + dt * 0.75 * 0.75) % 1; // 걸음 위상 (거리 시민 보폭 약 0.75m)
+    q.mode = f.mode === 'walk' && !go ? 'stand' : f.mode;
   }
   // 같이 밥 먹기: 내가 식탁에서 밥을 다 먹었을 때 식탁 의자에 앉은 가족 수만큼
   function familyMeal() {
