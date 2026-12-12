@@ -8,6 +8,7 @@ import * as THREE from '../three-ns.js';
 import { IcosahedronGeometry } from 'three';
 import { makeBlocker, instanced, typeAttribute, commit, disposeAll, glowStep, rebuildGate, makeParts, facilityAvoid } from './prop-kit.js';
 import { PANEL_LEN, GRATE_HALF, CANOPY_R, placeSidewalkProps } from './sidewalk-props-placement.js';
+import { treeSeason } from '../season.js';
 
 export { placeSidewalkProps, makeParts };
 
@@ -68,7 +69,17 @@ function buildFixtureGeometry() {
   add(new THREE.CylinderGeometry(0.08, 0.13, 3.6, 7), 0, 3.6 / 2 - 0.1, 0, bark, K.metal, 1);
   add(new THREE.CylinderGeometry(0.03, 0.06, 1.6, 5).rotateZ(0.5), 0.3, 3.8, 0, bark, K.metal, 1);
   add(new THREE.CylinderGeometry(0.03, 0.06, 1.6, 5).rotateZ(-0.45).rotateY(1.9), -0.15, 4.0, 0.25, bark, K.metal, 1);
-  const leaf = [[0.2, 0.34, 0.11], [0.24, 0.39, 0.13], [0.18, 0.3, 0.1]];
+  // 은행나무 철 (../season.js, 추정): 봄 연두, 단풍철 노랑, 겨울엔 잎 덩어리 대신 위로 뻗은 가지
+  const sz = treeSeason(), au = sz.k === 'autumn' ? sz.a : 0;
+  const leaf = sz.k === 'spring' ? [[0.32, 0.46, 0.12], [0.36, 0.5, 0.14], [0.28, 0.42, 0.1]]
+    : [[0.2, 0.34, 0.11], [0.24, 0.39, 0.13], [0.18, 0.3, 0.1]].map(([r, g, b], i) => [r + (0.62 + i * 0.04 - r) * au, g + (0.44 + i * 0.03 - g) * au, b + (0.03 - b) * au]);
+  if (sz.k === 'bare') {
+    for (const [l, rz, ry, x, y, z] of [[2.2, 0.28, 0, 0.12, 4.6, 0], [2, -0.3, 2.1, -0.1, 4.9, 0.08], [1.8, 0.24, 4.2, 0.05, 5.6, -0.1], [1.5, -0.2, 1, -0.06, 6.3, 0.05], [1.1, 0.12, 3.3, 0.03, 6.9, 0]]) {
+      add(new THREE.CylinderGeometry(0.018, 0.045, l, 5).rotateZ(rz).rotateY(ry), x, y, z, bark, K.metal, 1);
+    }
+    add(new THREE.CylinderGeometry(0.03, 0.07, 3.8, 6), 0, 5.4, 0, bark, K.metal, 1); // 곧게 선 원줄기 윗부분
+    return merge();
+  }
   const blobs = [[0, 3.6, 0, 1.0, 0.9], [0.25, 4.5, 0.15, 0.95, 1.0], [-0.2, 5.4, -0.1, 0.8, 0.95], [0.1, 6.3, 0.1, 0.62, 0.85], [0, 7.1, 0, 0.4, 0.7]];
   blobs.forEach(([x, y, z, r, sy], i) => {
     const b = new IcosahedronGeometry(1, 1).scale(r * CANOPY_R, r * sy, r * CANOPY_R);

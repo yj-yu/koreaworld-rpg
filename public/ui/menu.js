@@ -213,13 +213,13 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   setInterval(() => {
     const t = env.tod, b = TH[t] || TH.noon, sim = G()?.npc?.simH, now = performance.now();
     cH = t !== cT ? b[0] : Math.min(b[1] - .02, cH + (now - cL) / 9e4); cT = t; cL = now;
-    const h = (sim ?? cH) % 24, tx = `${TI[t] || '🕐'} ${String(~~h).padStart(2, '0')}:${String(~~(h % 1 * 60)).padStart(2, '0')}`;
-    if (clk.textContent !== tx) clk.textContent = tx; clk.hidden = false;
+    const h = (sim ?? cH) % 24, tx = `<i>${TI[t] || '🕐'} </i>${String(~~h).padStart(2, '0')}:${String(~~(h % 1 * 60)).padStart(2, '0')}`;
+    if (clk.dataset.t !== tx) clk.innerHTML = clk.dataset.t = tx; clk.hidden = false; // 그림은 <i> (세로 폰은 좁아 숫자만)
   }, 1e3);
   clk.onclick = () => { clk.blur(); env.cycleTod(); };
 
   // 창(메뉴, 지도, 폰, 검색 등)이 열려 있으면 body.ui-modal: 떠 있는 안내, 뉴스 띠, 기분 알약을 숨긴다 (ui.css)
-  setInterval(() => D.body.classList.toggle('ui-modal', !!(isOpen || map.bigOpen || isBusy() || D.querySelector('#ph.on'))), 300);
+  setInterval(() => { const m = !!(isOpen || map.bigOpen || isBusy() || D.querySelector('#ph.on')); D.body.classList.toggle('ui-modal', m); if (m) window.__meModal = performance.now(); }, 300); // 창이 열린 마지막 시각: 성격 질문 카드는 닫고 20초 쉰다 (god/me.js)
 
   // 시작 화면의 이어하기용 지난 위치
   setInterval(() => { if (!D.hidden) sv(LP, { ...here(), n: where() }); }, 15e3);

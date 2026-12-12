@@ -239,6 +239,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
   const onRoad = (x, z, pad = 0, mc = 7, skp = -2) =>
     gAt(x, z).some(s => s[8] <= mc && (skp < -1 || !s[9] && s[7] !== skp) && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad);
   const coll = [], veto = [], aroof = [], DQ = [], atCh = a => ch.tx == a[0] && ch.tz == a[1];
+  const hanok = TB[19]?.[ch.tx + ',' + ch.tz];
   let bIdx = -1;
   // 준공연도 연대,구조(public/data/bldg-era.bin을 메인이 푼 Map, 건물 순서대로 1바이트). 청크 건물 수가 다르면 쓰지 않음(src/building-era.js eraRows와 같은 규칙)
   let ERA = I.bldgEra?.get(ch.tx + ',' + ch.tz); if (ERA?.length != ch.buildings.length) ERA = 0;
@@ -251,6 +252,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     bIdx++;
     const { h, k, flags, pts: P } = b, isFill = !!(flags & BFLAG_FILL), n = P.length >> 1;
     if (n < 3) continue;
+    if (hanok?.length == ch.buildings.length && hanok[bIdx] == 1 && h <= 5.5) { veto.push(bIdx); continue; }
     let gmin = INF, gmax = -INF, gsum = 0, cx = 0, cz = 0, s = 0, bl = 0, ax = 0, az = 0, EL = [];
     const [x0, z0, x1, z1] = polyBB(P);
     for (let i = 0; i < n; i++) {
@@ -753,7 +755,8 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
         const fls = () => { if (rp.length > 1 + sw) extrude(rp, ry, prof, col, d); rp = []; ry = []; };
         for (let i = 0; i < P.length; i++) {
           const [nx, nz] = segN(P, i), [px, pz] = P[i];
-          if ((!sw || ys[i] - ht(px, pz) > 2.6) && !openFn(px + nx * s * hw, pz + nz * s * hw, ys[i], nz, -nx)) rp.push(P[i]), ry.push(ys[i]);
+          const qx = px + nx * s * hw, qz = pz + nz * s * hw;
+          if ((!sw || ys[i] - ht(px, pz) > 2.6) && !(ys[i] - ht(qx, qz) < 3.2 && (onGround?.(qx, qz, 0) || nbHit(qx, qz, 0))) && !openFn(qx, qz, ys[i], nz, -nx)) rp.push(P[i]), ry.push(ys[i]);
           else fls();
         }
         fls();

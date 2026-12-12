@@ -2248,6 +2248,7 @@
 "북악스카이웨이": "Bugak Skyway",
 "북악스카이웨이 급커브 와인딩을 타고 팔각정 능선까지 오르는 노을 산악 투게": "A sunset mountain touge up the sharp curves of Bugak Skyway to the Palgakjeong ridge",
 "북악스카이웨이 팔각정 투게": "Bugak Skyway Palgakjeong Touge",
+"북촌 한옥마을 {0}구역 한옥": "Bukchon Hanok Village, zone {0}",
 "북촌 계동길": "Gyedong-gil, Bukchon",
 "분 전": "min ago",
 "분식": "Snack bar",
@@ -8185,6 +8186,8 @@
 "🌧️ 비 (젖은 노면)": "🌧️ Rain (wet roads)",
 "❄️ 눈 (강설)": "❄️ Snow (snowfall)",
 "🌬️ 강한 바람 (바람길)": "🌬️ Strong wind (wind corridors)",
+"가구 소득 월 {0}만원": "Income {0} won/mo",
+"🗺️ 새 구 발견 (+150 XP, +1,000원, {0}/25)": "🗺️ New district (+150 XP, +1,000 won, {0}/25)",
 "🔒 오늘은 문을 열지 않는 날이에요 (평일 {a}시~{b}시)": "🔒 Closed today (weekdays {a}:00 to {b}:00)",
 "점심시간, 회사 근처 식당. {n} 씨 테이블만 의자가 하나입니다. 옆 테이블에서 웃음소리가 크게 들립니다.": "Lunchtime at a place near work. Only {n}'s table has a single chair. Loud laughter drifts over from the next table.",
 "{c}한테 내일 같이 먹자고 한다": "Ask {c} to eat together tomorrow",
@@ -8754,6 +8757,10 @@
 "동네 도서관에 간다": "Go to the neighborhood library",
 "조용한데 혼자가 아닌 곳. 옆자리 사람들도 다 혼자 왔습니다.": "Quiet, but not alone. Everyone nearby came alone too.",
 "쉬는 날 도서관에서 시간을 보냈습니다": "Spent a day off at the library",
+"다녀올게!": "I'm heading out!",
+"다녀오겠습니다!": "I'm off!",
+"다녀왔어!": "I'm home!",
+"다녀왔습니다!": "I'm home!",
 "{n}분 간격": "every {n} min",
 "{t} 출발": "departs {t}",
 "{y}년 {m}월": "{m}/{y}",
@@ -8768,5 +8775,8 @@
 "지금 이 역 승하차 시간당 {n}명, {c}": "This station now: {n} riders per hour, {c}",
 "지금 이 정류소 승하차 시간당 {n}명, {c}": "This stop now: {n} riders per hour, {c}",
 "마을": "Village",
-"공용": "Shared"
+"공용": "Shared",
+"파란 간선, 초록 지선 버스(B 키로 타기)나 셔틀을 타고 정류장을 돈다": "Ride the blue trunk or green branch buses (B to board) or the shuttle around the stops",
+"실제 역과 동네를 잇는 승객을 태우고 미터기 요금을 받는다": "Pick up passengers between real stations and neighborhoods and run the meter",
+"서울 곳곳 실제 가게에서 주문을 받아 근처 건물로 빨리 배달한다": "Pick up orders at real shops across Seoul and deliver fast to nearby buildings"
 }

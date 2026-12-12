@@ -59,16 +59,20 @@
 .gv-q { background: #0f172a; border-left: 3px solid #f59e0b; border-radius: 6px; padding: 6px 9px; margin: 5px 0 !important; }
 .gv-q.ok { border-left-color: #22c55e; }
 .gv-log { font-size: 12px; }
-/* 데스크톱: 왼쪽 위 위치 카드(#hud) 바로 아래. 폰: 화면 위 가운데 */
-.gov-chip { position: fixed; left: 12px; top: 128px; z-index: 12; display: flex; gap: 10px; align-items: center; padding: 7px 14px; border-radius: 99px; border: 1px solid rgba(148, 163, 184, .35);
-  background: rgba(15, 23, 42, .88); color: #e2e8f0; font: 13px Pretendard Variable, system-ui, sans-serif; cursor: pointer; white-space: nowrap;
+/* 구 카드 (6차): 데스크톱은 왼쪽 위 위치판(#hud) 아래, 폰은 알림 한 칸(src/mobile-touch.css). 첫 줄 구 이름, 둘째 줄 숫자 */
+.gov-chip { position: fixed; left: 12px; top: 146px; z-index: 12; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; max-width: 340px; padding: 7px 13px 8px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, .35);
+  background: rgba(15, 23, 42, .88); color: #e2e8f0; font: 13px Pretendard Variable, system-ui, sans-serif; text-align: left; cursor: pointer; white-space: nowrap; box-sizing: border-box;
   opacity: 0; pointer-events: none; transform: translateX(-10px); transition: opacity .35s, transform .35s; }
 .gov-chip.on { opacity: 1; pointer-events: auto; transform: none; }
-.gov-chip small { color: #64748b; font-size: 11px; }
+.gov-chip:not(.on) { visibility: hidden; }
+.gov-chip b { font-size: 14px; }
+.gov-chip em { font-style: normal; font-size: 11.5px; font-weight: 700; color: #fde68a; }
+.gov-chip .gv-l { display: flex; max-width: 100%; overflow: hidden; font-size: 12px; color: #cbd5e1; }
+.gov-chip .gv-l span { flex: none; }
+.gov-chip .gv-l span:first-child { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.gov-chip .gv-l span + span::before { content: ", "; white-space: pre; color: #cbd5e1; }
 @media (max-width: 700px) {
   .gov-win { left: 3vw; right: 3vw; width: auto; top: auto; bottom: 0; max-height: 78vh; border-radius: 14px 14px 0 0; }
-  .gov-chip { left: 50%; top: 52px; translate: -50% 0; font-size: 12px; gap: 7px; padding: 6px 11px; max-width: 94vw; }
-  .gov-chip small { display: none; }
 }
 .gv-sec { margin: 14px 0 6px; font-size: 15px; color: #f8fafc; }
 .gv-sec:first-child { margin-top: 2px; }

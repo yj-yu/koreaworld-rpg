@@ -51,5 +51,15 @@ export function createCitizenDensity(capBuf, curves) {
 /** 군중 배율: 0.35(한산) ~ 1.65(포화). 기존 시간대, 보행로 휴리스틱에 곱한다. p0 = 포화 기준 야외 인원 */
 export const crowdMix = (people, p0 = 1500) => 0.35 + 1.3 * (1 - Math.exp(-Math.max(0, people) / p0));
 
+/** 기온에 따른 바깥 인구 배율 (추정, 단순화): 10~26도는 1. 추우면 5도 아래부터 줄어 -10도에서 0.7, 더우면 28도 위부터 줄어
+ * 35도에서 0.7 (최저 0.6). 더위는 한낮(11~17시)에 다 받고 아침, 저녁에는 절반만 (해가 진 뒤 한강, 공원으로 나오는 여름밤).
+ * 근거: 폭염, 한파 때 서울 생활인구와 보행량이 줄어든다는 분석들의 경향만 따르고 숫자는 모형 추정이다. 기온은 weather.liveData.tempC
+ * (실황, 없으면 월 평년값). */
+export function tempCrowd(t, h = 12.5) {
+  if (!Number.isFinite(t)) return 1;
+  const cold = t < 5 ? Math.min(.4, (5 - t) * .02) : 0, hot = t > 28 ? Math.min(.4, (t - 28) * (.3 / 7)) * (h >= 11 && h < 17 ? 1 : .5) : 0;
+  return +(1 - cold - hot).toFixed(3);
+}
+
 /** 쉬는 날(KST 토, 일, 공휴일과 대체공휴일, lib/kr-holidays.js)은 주말 곡선. 게임 시각(시)은 환경 TOD를 그대로 쓴다. */
 export const isWeekend = (d = new Date()) => isRestDay(+d);
