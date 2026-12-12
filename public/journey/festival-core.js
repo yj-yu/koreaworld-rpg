@@ -1,10 +1,12 @@
 // 지역 축제 달력 판정과 등불 줄 배치 (DOM, three 없음, node 테스트 가능)
 // 기간 규칙은 뉴스 앱(public/news/news.js koreaDay)과 같음: KST MMDD 가 [시작, 끝] 안(해를 넘기는 기간 포함), 또는 그 달 몇째 주 그 요일
 // 등불 줄: 축제 자리에서 가장 가까운 도로를 가로질러 기둥 4쌍, 쌍마다 처진 줄에 등 9개
-// 축제 노점: 등불 기둥 쌍 사이 빈칸마다 가운데에서 앞뒤 STALL_OFF 에 둘(넓은 길은 양쪽 가장자리 안 1.4 m, 좁은 길은 가운데 한 줄).
-// 노점 상자는 길 따라 STALL_D, 길 가로 STALL_W(night-market 노점과 같은 크기). 미니맵 핀: 기간 중 PIN_R 안 축제.
+// 축제 노점(stallSites): 차도 밖(보도, 광장, 물가 땅)에만. 청크 도로(차도 등급 c <= CARRIAGE_C) 중심선에서 반폭 + ROAD_CLEAR 밖,
+// 충돌체 차도 판(kindAt 1) 아님, 물(cover 3) 아님, 건물 아님, 등불 기둥,서로 떨어짐. 먼저 등불 길 양옆을 길 따라, 모자라면 자리 둘레 SITE_R 안 빈 땅.
+// 노점 상자는 길 따라 STALL_W, 깊이 STALL_D(night-market 노점과 같은 크기), 앞(계산대)이 길 쪽. 미니맵 핀: 기간 중 PIN_R 안 축제.
 // NEAR_FEST_M: 도장 도시 밖 축제를 오늘의 도시 카드에 '가까운 곳'으로 보일 도시 중심 거리(태백에서 가장 가까운 영주가 41.6 km)
-export const STALL_OFF = 2.6, STALL_W = 2.8, STALL_D = 2.2, STALL_WIDE = 7.2, PIN_R = 20000, NEAR_FEST_M = 45000;
+export const STALL_W = 2.8, STALL_D = 2.2, PIN_R = 20000, NEAR_FEST_M = 45000;
+export const CARRIAGE_C = 5, ROAD_CLEAR = 0.8, STALL_PAD = 0.3, STALL_MAX = 12, STALL_MIN = 4, STALL_SEP = 3.8, POLE_CLEAR = 2.3, SITE_R = 70, ALONG_STEP = 3.6, STALL_SLOPE = 0.8;
 export const TOAST_R = 4000, DECO_R = 900, DROP_R = 1300, PAIRS = 4, PAIR_GAP = 12, PER_STRING = 9, POLE_H = 6.2, SAG = 1.1;
 
 export function kstNow(now = Date.now()) {
@@ -20,6 +22,12 @@ export function seasonText(f) {
     return sa === sb ? sa : a[0] === b[0] ? `${a[0]}월 ${part(a[1])}~${part(b[1])}` : `${sa}~${sb}`;
   }
   return `${+f.rule[1][1]}월 ${NTH[f.rule[1][0]]} ${f.rule[0].map(d => DOW[d]).join(',')}요일`;
+}
+
+// 점과 선분 거리
+export function segDist(x, z, ax, az, bx, bz) {
+  const ex = bx - ax, ez = bz - az, L = ex * ex + ez * ez, t = L ? Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L)) : 0;
+  return Math.hypot(x - ax - ex * t, z - az - ez * t);
 }
 
 export function createFestivalCore(data, toXZ) {
@@ -53,18 +61,48 @@ export function createFestivalCore(data, toXZ) {
     }
     return { poles, lanterns, ropes, half };
   }
-  // 노점 [x, z, yaw]: yaw 는 night-market 과 같은 뜻(노점 앞뒤가 길 방향)
-  function stallLayout(road) {
-    const w = road.w || 6, nx = -road.dz, nz = road.dx, yaw = Math.atan2(road.dx, road.dz), wide = w >= STALL_WIDE, half = Math.max(2.2, w / 2 - 1.4), out = [];
-    for (let k = 0; k < PAIRS - 1; k++) {
-      const g = (k + 0.5 - (PAIRS - 1) / 2) * PAIR_GAP;
-      for (const o of [-STALL_OFF, STALL_OFF]) {
-        const a = g + o, cx = road.x + road.dx * a, cz = road.z + road.dz * a;
-        if (wide) for (const sd of [1, -1]) out.push([cx + nx * sd * half, cz + nz * sd * half, yaw + (sd < 0 ? Math.PI : 0)]);
-        else out.push([cx, cz, yaw]);
-      }
+  // 차도 밖 노점 [x, z, yaw](yaw: 노점 가로(STALL_W)가 길 따라, 앞이 길 쪽). road: 등불 길, env: { ways: [{ c, w, pts: [[x, z]] }], kindAt(x, z): 1 차도,
+  // water(x, z), blocked(x, z)(건물), ground(x, z)(땅 높이: 네 귀 차 STALL_SLOPE 넘으면 둑,비탈), center: [x, z] 자리 }. 차도 조각은 ways 의 c <= CARRIAGE_C 와 등불 길 자체(앞뒤 60 m)
+  function stallSites(road, env = {}) {
+    const { ways = [], kindAt, water, blocked, ground } = env, segs = [], out = [];
+    // 찾는 범위(등불 길 앞뒤 45 m 양옆 14 m, 자리 둘레 SITE_R) 상자 + 반폭 밖 조각은 뺌
+    const [ox0, oz0] = env.center || [road.x, road.z], M = 60;
+    const bx0 = Math.min(ox0, road.x) - SITE_R - M, bx1 = Math.max(ox0, road.x) + SITE_R + M, bz0 = Math.min(oz0, road.z) - SITE_R - M, bz1 = Math.max(oz0, road.z) + SITE_R + M;
+    for (const r of ways) if (r.c <= CARRIAGE_C) for (let i = 0; i + 1 < r.pts.length; i++) {
+      const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], hw = (r.w || 6) / 2;
+      if (Math.max(ax, bx) + hw < bx0 || Math.min(ax, bx) - hw > bx1 || Math.max(az, bz) + hw < bz0 || Math.min(az, bz) - hw > bz1) continue;
+      segs.push([ax, az, bx, bz, hw]);
+    }
+    const rhw = (road.w || 6) / 2, dx = road.dx, dz = road.dz, nx = -dz, nz = dx;
+    segs.push([road.x - dx * 60, road.z - dz * 60, road.x + dx * 60, road.z + dz * 60, rhw]);
+    const poles = layout(road).poles;
+    const okPt = (x, z) => {
+      for (const [ax, az, bx, bz, hw] of segs) if (segDist(x, z, ax, az, bx, bz) < hw + ROAD_CLEAR) return false;
+      return !(kindAt && kindAt(x, z) === 1) && !(water && water(x, z)) && !(blocked && blocked(x, z));
+    };
+    // 노점 상자(가로 u, 깊이 n) 9점 + 여유 STALL_PAD
+    const fits = (cx, cz, ux, uz) => {
+      const ha = STALL_W / 2 + STALL_PAD, hb = STALL_D / 2 + STALL_PAD;
+      for (const a of [-ha, 0, ha]) for (const b of [-hb, 0, hb]) if (!okPt(cx + ux * a - uz * b, cz + uz * a + ux * b)) return false;
+      if (ground) { const h = [-ha, ha].flatMap(a => [-hb, hb].map(b => ground(cx + ux * a - uz * b, cz + uz * a + ux * b))); if (Math.max(...h) - Math.min(...h) > STALL_SLOPE) return false; }
+      return out.every(o => Math.hypot(o[0] - cx, o[1] - cz) >= STALL_SEP) && poles.every(([px, pz]) => Math.hypot(px - cx, pz - cz) >= POLE_CLEAR);
+    };
+    // s: 길 어느 쪽(n 방향 +1/-1). 앞(지역 +z)이 길 쪽 = -s n
+    const put = (cx, cz, s) => out.push([cx, cz, Math.atan2(-s * nx, -s * nz)]);
+    const n0 = rhw + ROAD_CLEAR + STALL_D / 2 + STALL_PAD;
+    for (let k = 0; k <= 12 && out.length < STALL_MAX; k++) for (const sg of k ? [1, -1] : [1]) for (const s of [1, -1]) {
+      if (out.length >= STALL_MAX) break;
+      const a = sg * k * ALONG_STEP, bx = road.x + dx * a, bz = road.z + dz * a;
+      for (let off = n0; off <= rhw + 12; off += 0.5) { const cx = bx + nx * s * off, cz = bz + nz * s * off; if (fits(cx, cz, dx, dz)) { put(cx, cz, s); break; } }
+    }
+    // 모자라면 자리 둘레 빈 땅(광장, 물가): 4 m 칸, 가까운 순
+    if (out.length < STALL_MAX) {
+      const [ox, oz] = env.center || [road.x, road.z], cand = [];
+      for (let i = -SITE_R; i <= SITE_R; i += 4) for (let j = -SITE_R; j <= SITE_R; j += 4) if (Math.hypot(i, j) <= SITE_R) cand.push([ox + i, oz + j, Math.hypot(i, j)]);
+      cand.sort((p, q) => p[2] - q[2]);
+      for (const [cx, cz] of cand) { if (out.length >= STALL_MAX) break; if (fits(cx, cz, dx, dz)) put(cx, cz, (cx - road.x) * nx + (cz - road.z) * nz >= 0 ? 1 : -1); }
     }
     return out;
   }
-  return { fests, active, activeList, nearActive, layout, stallLayout };
+  return { fests, active, activeList, nearActive, layout, stallSites };
 }

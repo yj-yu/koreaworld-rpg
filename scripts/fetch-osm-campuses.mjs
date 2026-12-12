@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // 지방 국립대 4곳(경북대 대구, 부산대 부산, 전남대 광주, 충남대 대전) 캠퍼스 윤곽(OSM amenity=university), 운동장(leisure=pitch/track/stadium),
 //   정문 후보(barrier=gate, entrance=main; 정문 표시 1 = 이름이 정문, 2 = entrance=main만), 캠퍼스 안길(highway service,residential,unclassified,tertiary,living_street,pedestrian; 터널,다리,면 뺌, ODbL)를 Overpass에서 받아 raw/osm/campuses-korea.json으로 저장한다 (scripts/fetch-osm-fuel-charging.mjs와 같은 방식, Copy-First).
+//   [BLDG-A] V37: 이름에 정문이 든 요금소(barrier=toll_booth)도 정문 후보(경북대 정문은 OSM에 문 점이 없고 '정문 요금소'만 있음; 추정 정문은 북문 상가 길이었음)
 //   다음 단계: node scripts/bake-regional-campuses.mjs
 //   이름 글은 저장하지 않음: 캠퍼스 윤곽은 이름이 그 대학인 것만 고를 때만 쓰고(name 일치 여부 1|0만 남김), 운동장은 종류,sport,윤곽만, 문은 위치,정문 표시(1 정문 이름, 2 entrance=main, 0)만
 import fs from 'node:fs';
@@ -8,7 +9,7 @@ import fs from 'node:fs';
 const U = [['knu', 35.8889, 128.6103, /경북대학교|Kyungpook/], ['pnu', 35.2332, 129.0798, /부산대학교|Pusan National/], ['jnu', 35.1762, 126.9076, /전남대학교|Chonnam/], ['cnu', 36.3685, 127.346, /충남대학교|Chungnam National/]];
 const R = 1600;
 const q = `[out:json][timeout:240];
-(${U.map(([, la, lo]) => `nwr["amenity"="university"](around:${R},${la},${lo});nwr["leisure"~"^(pitch|track|stadium)$"](around:${R},${la},${lo});node["barrier"="gate"](around:${R},${la},${lo});node["entrance"="main"](around:${R},${la},${lo});way["highway"~"^(service|residential|unclassified|tertiary|living_street|pedestrian)$"](around:${R},${la},${lo});`).join('')});
+(${U.map(([, la, lo]) => `nwr["amenity"="university"](around:${R},${la},${lo});nwr["leisure"~"^(pitch|track|stadium)$"](around:${R},${la},${lo});node["barrier"="gate"](around:${R},${la},${lo});node["barrier"="toll_booth"]["name"~"정문"](around:${R},${la},${lo});node["entrance"="main"](around:${R},${la},${lo});way["highway"~"^(service|residential|unclassified|tertiary|living_street|pedestrian)$"](around:${R},${la},${lo});`).join('')});
 out geom tags;`;
 // 서버가 200으로 XML 오류문을 줄 때가 있어 JSON으로 풀리는 답만 받음
 let j = null;

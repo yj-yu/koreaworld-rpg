@@ -8,7 +8,8 @@
 import fs from 'node:fs';
 const P = 'public/data/traffic-meta.json', raw = fs.readFileSync(P, 'utf8'), J = JSON.parse(raw);
 if (raw !== JSON.stringify(J)) throw new Error('traffic-meta.json is not in JSON.stringify form');
-const swap = (s, a, b) => { if (s.includes(b)) return [s, 0]; const n = s.split(a).length - 1; if (n !== 1) throw new Error(`veh[3]: ${n} matches of ${a}`); return [s.replace(a, b), 1]; };
+// applied = the new text is there; its closing ';' is left out of that check, as share-stripe-sides.mjs (V35) appends a condition before it
+const swap = (s, a, b) => { if (s.includes(b.replace(/;$/, ''))) return [s, 0]; const n = s.split(a).length - 1; if (n !== 1) throw new Error(`veh[3]: ${n} matches of ${a}`); return [s.replace(a, b), 1]; };
 let s = J.veh[3], n = 0, k;
 [s, k] = swap(s, 'P<4.5?y>2.75||y<.7:y<1.1;', 'P<4.5?y>2.75||y<.7:P<5.5?y<1.1:abs(y-.78)<.06;'); n += k;
 [s, k] = swap(s, 'if(P>4.5&&abs(y-1.15)<.05)t=vec3(.55);', 'if(P>4.5&&P<5.5&&abs(y-1.15)<.05)t=vec3(.55);'); n += k;

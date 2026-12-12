@@ -1,4 +1,4 @@
-// 지역 축제 자리: 기간 중 축제 자리에 등불 줄과 함께 노점(기둥 쌍 사이, 겹침 없음), 미니맵 핀(20 km 안), 오늘의 도시 카드에 도시 밖 축제 '가까운 곳' 줄.
+// 지역 축제 자리: 기간 중 축제 자리에 등불 줄과 함께 노점(차도 밖, 기둥,서로 겹침 없음; 실제 청크 도로는 tests/festival-stalls-offroad.mjs), 미니맵 핀(20 km 안), 오늘의 도시 카드에 도시 밖 축제 '가까운 곳' 줄.
 // 모두 게임이 주는 THREE(src/three-ns.js)로 만듦. 영어 한 문장
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -10,7 +10,7 @@ import * as NS from '../src/three-ns.js';
 const ROOT = process.cwd();
 const rd = p => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const FC = await import('../public/journey/festival-core.js');
-const { createFestivalCore, STALL_W, STALL_D, STALL_WIDE, PIN_R, NEAR_FEST_M, DECO_R, DROP_R } = FC;
+const { createFestivalCore, STALL_W, STALL_D, ROAD_CLEAR, PIN_R, NEAR_FEST_M, DECO_R, DROP_R } = FC;
 const { FEST_DATA } = await import('../public/journey/festival-data.js');
 const { CITY_DATA } = await import('../public/journey/city-data.js');
 const { todayLines } = await import('../public/journey/today-core.js');
@@ -18,18 +18,22 @@ const O = JSON.parse(rd('public/chunks/manifest.json')).origin;
 const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 const core = createFestivalCore(FEST_DATA, toXZ);
 
-// 1. 노점 배치: 넓은 길 12칸(양쪽), 좁은 길 6칸(가운데), 등불 기둥,서로 겹침 없음, 길 안
+// 1. 노점 배치(길 하나만 있는 빈 땅): 12칸 모두 차도 밖(가장자리 + ROAD_CLEAR), 앞이 길 쪽, 등불 기둥,서로 겹침 없음
 const rect = ([x, z, yaw], road) => {
-  // 길 좌표(따라 a, 가로 b)로: 노점은 길 따라 STALL_D, 가로 STALL_W
+  // 길 좌표(따라 a, 가로 b)로: 노점은 길 따라 STALL_W, 깊이 STALL_D
   const a = (x - road.x) * road.dx + (z - road.z) * road.dz, b = (x - road.x) * -road.dz + (z - road.z) * road.dx;
-  return { a0: a - STALL_D / 2, a1: a + STALL_D / 2, b0: b - STALL_W / 2, b1: b + STALL_W / 2 };
+  return { a0: a - STALL_W / 2, a1: a + STALL_W / 2, b0: b - STALL_D / 2, b1: b + STALL_D / 2, b, yaw };
 };
-for (const [w, n] of [[10, 12], [STALL_WIDE, 12], [6, 6], [4.5, 6]]) for (const ang of [0, 0.7, 2.2]) {
+for (const w of [26, 10, 7.2, 6, 4.5]) for (const ang of [0, 0.7, 2.2]) {
   const road = { x: 100, z: -50, dx: Math.cos(ang), dz: Math.sin(ang), w };
-  const S = core.stallLayout(road), L = core.layout(road), R = S.map(s => rect(s, road));
-  assert.equal(S.length, n, `stalls on a ${w} m road`);
+  const ways = [{ c: 3, w, pts: [[road.x - road.dx * 300, road.z - road.dz * 300], [road.x + road.dx * 300, road.z + road.dz * 300]] }];
+  const S = core.stallSites(road, { ways }), L = core.layout(road), R = S.map(s => rect(s, road));
+  assert.equal(S.length, 12, `stalls beside a ${w} m road`);
+  assert.ok(R.some(r => r.b > 0) && R.some(r => r.b < 0), 'both sides');
   for (const r of R) {
-    if (w >= STALL_WIDE) assert.ok(r.b0 >= -w / 2 - 1e-9 && r.b1 <= w / 2 + 1e-9, 'inside the road');
+    assert.ok(r.b0 >= w / 2 + ROAD_CLEAR - 1e-9 || r.b1 <= -w / 2 - ROAD_CLEAR + 1e-9, `off the carriageway (${w} m road)`);
+    // 앞(지역 +z = (sin yaw, cos yaw))이 길 쪽
+    const fz = Math.sin(r.yaw) * -road.dz + Math.cos(r.yaw) * road.dx; assert.ok(Math.abs(fz + Math.sign(r.b)) < 1e-9, 'counter faces the road');
     for (const [px, pz] of L.poles) { const a = (px - road.x) * road.dx + (pz - road.z) * road.dz, b = (px - road.x) * -road.dz + (pz - road.z) * road.dx; assert.ok(!(a > r.a0 - 0.1 && a < r.a1 + 0.1 && b > r.b0 - 0.1 && b < r.b1 + 0.1), 'stall clear of lantern poles'); }
   }
   for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) { const p = R[i], q = R[j]; assert.ok(p.a1 <= q.a0 || q.a1 <= p.a0 || p.b1 <= q.b0 || q.b1 <= p.b0, 'stalls do not overlap'); }
@@ -47,7 +51,7 @@ globalThis.setInterval = () => ({ unref() {} }); globalThis.setTimeout = () => 0
 const scene = new FULL.Scene(), roads = [];
 let drawn = 0;
 const G = { st: { mode: 'walk', pos: { x: 0, z: 0 }, camYaw: 0 }, env: {}, map: { dest: null, drawMini() { drawn++; } }, scene, THREE: NS, heightAt: () => 10,
-  streamer: { nearestRoad: (x, z) => { const r = { x: x + 20, z, dx: 1, dz: 0, w: 9 }; roads.push(r); return r; } } };
+  streamer: { nearestRoad: (x, z) => { const r = { x: x + 20, z, dx: 1, dz: 0, w: 9 }; roads.push(r); return r; }, *roadWaysAround(x, z) { yield { c: 3, w: 9, pts: [[x + 20 - 400, z], [x + 20 + 400, z]] }; } } };
 Object.defineProperty(G, 'traffic', { get: () => ({ riding: null }) });
 const tele = [];
 const { createCityDiscovery } = await import('../public/journey/city-discovery.js');
@@ -61,7 +65,8 @@ assert.ok(st && g && st.f.id === 'jinju-lantern');
 assert.deepEqual(g.children.map(o => [o.name, o.count]), [['canopy', 12], ['counter', 12], ['pole', 24], ['lamp', 12]]);
 assert.ok(g.children.every(o => o.isInstancedMesh && o.material.isMeshStandardMaterial), 'day-lit materials, built from three-ns');
 const m4 = new FULL.Matrix4(), p = new FULL.Vector3(); g.children[0].getMatrixAt(0, m4); p.setFromMatrixPosition(m4);
-const [sx, sz] = cd.fest.stallLayout(roads.at(-1))[0];
+const road0 = roads.at(-1), [sx, sz] = cd.fest.stallSites(road0, { ways: [...G.streamer.roadWaysAround(jj.x, jj.z)], center: [jj.x, jj.z], ground: G.heightAt })[0];
+assert.ok(Math.abs(sz - road0.z) >= 4.5 + ROAD_CLEAR + STALL_D / 2, 'game stall off the 9 m carriageway');
 // 인스턴스 행렬은 float32: 100 km 좌표에서 1 cm 안
 assert.ok(Math.abs(p.x - sx) < 0.01 && Math.abs(p.z - sz) < 0.01 && Math.abs(p.y - 12.35) < 0.01, 'canopy at the stall spot, on the ground');
 // 등불 줄은 그대로 따로(같은 길 질의)
@@ -122,4 +127,4 @@ for (const f of outside) {
 }
 assert.ok(!/[\u00b7\u2013\u2014]/.test(rd('public/journey/festival-core.js')));
 
-console.log(`[PASS] festival sites: stalls between lantern pole pairs (12 on wide roads, 6 on narrow, clear of poles and each other, inside the road), built from three-ns as their own group (4 instanced meshes), once, disposed far or after the window; minimap pin within ${PIN_R / 1000} km while on; ${shown} festivals outside stamp cities shown as 'nearby' in the nearest city card with a teleport button; English`);
+console.log(`[PASS] festival sites: 12 stalls beside the lantern road on 5 widths (off the carriageway by the edge + ROAD_CLEAR, both sides, counter facing the road, clear of poles and each other), built from three-ns as their own group (4 instanced meshes), once, disposed far or after the window; minimap pin within ${PIN_R / 1000} km while on; ${shown} festivals outside stamp cities shown as 'nearby' in the nearest city card with a teleport button; English`);
