@@ -16,6 +16,8 @@
 
 물론 브라우저와 휴대폰에는 하드웨어 한계가 있습니다. 그 한계 안에서 사실감을 지키는 방법을 찾고 제안하는 것도 이 프로젝트의 목적입니다. 보이는 곳만 자세히 그리기, 무거운 계산을 게임 밖 서버나 미리 굽는 단계로 옮기기, 같은 품질을 더 적은 바이트로 담기 같은 방법을 찾아 공개합니다. 한계 때문에 실제와 다르게 둔 곳은 숨기지 않고 추정이나 단순화로 표시합니다.
 
+예외는 게임적 허용입니다. 시민에게 깃들기, 스카이 슈트 비행, 하늘과 시간 바꾸기, 만약에 타임머신, 로켓 같은 신의 권능과, 순간이동이나 퀘스트 같은 편의 기능은 놀이입니다. 하지만 그 힘이 닿는 세상, 곧 시민, 교통, 경제, 인구, 공공 서비스의 시뮬레이션은 실제 세상을 만들어 나간다는 마음가짐으로 짓습니다.
+
 ### 세상을 이해하기
 
 지도만 있는 디지털 트윈은 텅 빈 무대입니다. KO-OP의 한국은 그 무대 위에서 계속 살아 있으려고 합니다.
@@ -86,6 +88,8 @@ In a Korea rebuilt from public data, people go to work, shop, get lonely and fin
 Every piece of work in this project is judged by this. Being a game is not a reason to differ from reality. The look of buildings and streets, light and weather, how cars and people move, shops and the flow of money, citizens' days and even their minds are all meant to match the real thing.
 
 Browsers and phones have hardware limits, of course. Finding and proposing ways to keep things realistic within those limits is itself a purpose of this project: drawing detail only where you look, moving heavy computation to a server or an offline bake step, fitting the same quality into fewer bytes, and publishing those methods. Where a limit forces the game to differ from reality, that is not hidden; it is marked as an estimate or a simplification.
+
+The exception is game allowance. The god's powers (possessing citizens, the Sky Suit, changing the sky and time, the what-if time machine, the rocket) and conveniences such as teleporting or quests are play. The world those powers act on, the simulation of citizens, traffic, the economy, population and public services, is built with the mindset of building the real world.
 
 ### Understanding the world
 
