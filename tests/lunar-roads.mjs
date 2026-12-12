@@ -14,3 +14,9 @@ assert.ok(LUNAR_ROADS.seoul[2] < LUNAR_ROADS.kr[2] && LUNAR_ROADS.seoul[1] < 1 &
 globalThis.__game = { weekday: 3 }; assert.equal(lunarPhase(at('2027-02-07')), 0, 'pinned weekday checks ignore the holiday'); delete globalThis.__game;
 assert.match(fs.readFileSync('src/traffic/index.js', 'utf8'), /if \(RX\?\.lunarRoads\) dn \*= RX\.lunarRoads\(krN > 0\);/);
 console.log('[PASS] Seollal and Chuseok city roads');
+// 명절 특별수송: 고속버스 운행 약 10% 늘림 (intercity.js LUNAR_EXTRA)
+{
+  const ic = fs.readFileSync('public/traffic-ext/intercity.js', 'utf8'), { LUNAR_EXTRA } = await import('../public/traffic-ext/intercity.js');
+  assert.equal(LUNAR_EXTRA, 1.1); assert.match(ic, /j = Math\.floor\(\(now \+ d\.ph\) \* extraNow\(\) \/ d\.H\)/); assert.match(ic, /lunarPhase\(t\) \? LUNAR_EXTRA : 1/);
+  console.log('[PASS] extra express coaches over the lunar holidays');
+}
