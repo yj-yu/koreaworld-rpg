@@ -23,6 +23,9 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const obj = (v, fb = {}) => v && typeof v === 'object' ? v : fb, sv = obj(ldJ(SKEY));
   const state = { xp: +sv.xp || 0, won: +sv.won || 0, visited: obj(sv.visited), jobsDone: obj(sv.jobsDone, { taxi: 0, delivery: 0, bus: 0 }), photos: obj(sv.photos), gates: obj(sv.gates) };
   const thumbs = new Map(), save = () => svJ(SKEY, state);
+  // 레벨과 경험치, 탐험 기록은 신의 것이고 돈(won)은 지금 깃든 몸의 지갑이다 (public/god/body.js)
+  addEventListener('koop:body-save', save);
+  addEventListener('koop:body', () => { state.won = +obj(ldJ(SKEY)).won || 0; save(); try { upHud(true); } catch {} });
 
   function reward(xp, won = 0) {
     state.xp += xp; state.won += won; save(); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'done' } })); // 플레이 기록(public/god/playlog.js)
@@ -216,6 +219,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
         if (cd.summaryCard) { const j = cd.summaryCard(); addCard(j.got, j.title, j.desc, [['📋 공유 문구 복사', () => cd.copyShare()]]); }
         // 기념품 상자(도시 첫 도장 때 그 고장 기념품)
         if (cd.souvenirCard) { const v = cd.souvenirCard(); addCard(v.got, v.title, v.desc, []); }
+        // 친구 엽서: 게임 주마다 다른 광역시 친구가 권한 명소, 버튼은 그 명소로 순간이동
+        if (cd.mailCard) { const v = cd.mailCard(); addCard(v.got, v.title, v.desc, v.go ? [['✉️ 엽서 명소로', () => { toggle(false); v.go(); }]] : []); }
         // 광역시 기념품 선반: 광역시마다 도장 5개면 선반에 하나
         if (cd.shelfCard) { const v = cd.shelfCard(); addCard(v.got, v.title, v.desc, []); }
         // 동네 영웅: 광역시마다 지어낸 동네 사람의 부탁 세 가지

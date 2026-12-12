@@ -11,8 +11,8 @@
  *   2. Sample each upward road triangle (carriageway, sidewalk, marking, alley, path; not viaduct decks) at 7 points and compare
  *      with the terrain mesh height (same diagonal rule as the streamer). Where the ground is more than EPS above the road,
  *      the vertices of that terrain triangle that stand above the mean of their 4 neighbours (ridges, tops of DEM steps) drop to it.
- *   3. Lower those vertices (never raise). Kept: ground of stream props and community park props (they store heights),
- *      vertices a Han levee or ramp profile reaches (raise-han-levee --protect-out),
+ *   3. Lower those vertices (never raise). Kept: vertices under placed Seoul community props (scripts/lib/prop-terrain-protect.mjs: they
+ *      were slope-checked on that ground, tests/promote-local-assets.mjs), vertices a Han levee or ramp profile reaches (raise-han-levee --protect-out),
  *      so the two steps never fight, and cliff vertices (more than CLIFF m between a vertex and its 4 neighbours: retaining
  *      walls and rock cuts beside a road stay; smoothing them would erode the slope), unless the vertex lies under a road triangle
  *      and drops at most UNDER_MAX m in this run (a deeper cut would be a tunnel or a wrong road height, not a bump).
@@ -23,7 +23,9 @@
  *   Cover is not changed.
  * Order: after raise-han-levee and smooth-stream-banks, before bakes that read terrain heights. Rerun after chunk rebuilds or any
  *   terrain step. Then scripts/audit-road-terrain.mjs shows what is left (decks, protected and capped vertices).
- * Usage: node scripts/grade-road-terrain.mjs [--check] [--near=lat,lon,r] [--passes=N]
+ * Usage: node scripts/grade-road-terrain.mjs [--check] [--near=lat,lon,r] [--passes=N] [--only=<file.json>,<m>]
+ *   --only ([BLDG-A] V50, scripts/repair-prop-terrain.mjs): lower only vertices within m metres (square) of the world [x, z, ...]
+ *   points in the JSON file, so a local repair does not also carry the rest of the chunks' pending grading.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,6 +34,7 @@ import { pathToFileURL } from 'node:url';
 import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { setHanBridgePacked, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
+import { propTerrainVertices } from './lib/prop-terrain-protect.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIR = path.join(ROOT, 'public/chunks');
 const A = process.argv, arg = k => A.find(a => a.startsWith(`--${k}=`))?.split('=')[1], CHECK = A.includes('--check');
@@ -72,18 +75,13 @@ const prot = new Uint8Array(N);
   const P = JSON.parse(fs.readFileSync(tmp, 'utf8'));
   for (let i = 0; i < P.length; i += 2) { const g = gIdx(P[i], P[i + 1]); if (g >= 0) prot[g] = 1; }
 }
-
-// stream stepping stones and lamps (seoul-streams.json, +15 m) and community park props (+12 m) store their heights: keep their ground
-{
-  const disk = (x, z, r) => {
-    for (let j = Math.floor((z - r - gz0) / CELL); j <= Math.ceil((z + r - gz0) / CELL); j++)
-      for (let i = Math.floor((x - r - gx0) / CELL); i <= Math.ceil((x + r - gx0) / CELL); i++)
-        if (i >= 0 && j >= 0 && i < nx && j < nz && Math.hypot(gx0 + i * CELL - x, gz0 + j * CELL - z) <= r) prot[j * nx + i] = 1;
-  };
-  const toX = lon => (lon - O.lon) * O.kx, toZ = lat => -(lat - O.lat) * O.kz;
-  for (const st of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/seoul-streams.json'), 'utf8'))) for (const [la, lo] of [...st.s, ...st.l]) disk(toX(lo), toZ(la), 15);
-  for (const site of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/seoul-community-props.json'), 'utf8')))
-    for (const v of Object.values(site)) if (Array.isArray(v)) for (const e of v) if (Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'number' && e[0] > 30 && e[0] < 40) disk(toX(e[1]), toZ(e[0]), 12);
+// [BLDG-A] V49 and the ground under placed community props (scripts/lib/prop-terrain-protect.mjs): they were slope-checked on it
+{ const P = propTerrainVertices(ROOT); for (let i = 0; i < P.length; i += 2) { const g = gIdx(P[i], P[i + 1]); if (g >= 0) prot[g] = 1; } }
+let only = null;
+if (arg('only')) {
+  const [f, m = '30'] = arg('only').split(','), P = JSON.parse(fs.readFileSync(f, 'utf8')), r = Math.floor(Number(m) / CELL) * CELL;
+  only = new Uint8Array(prot.length);
+  for (let i = 0; i < P.length; i += 2) for (let dx = -r; dx <= r; dx += CELL) for (let dz = -r; dz <= r; dz += CELL) { const g = gIdx(P[i] + dx, P[i + 1] + dz); if (g >= 0) only[g] = 1; }
 }
 
 // terrain mesh height (streamer buildTerrainTileMesh: whOf + quadFlip), returning the triangle's vertices and weights
@@ -229,6 +227,7 @@ for (let pass = 1; pass <= (CHECK ? 1 : PASSES) && todo.length; pass++) {
   // a deck that follows the ground (ramp ends, low bridges) sinks with it: lower each deck vertex once, and if its deck still
   // needs more than half of that next pass, put it back and leave it
   for (const [g, d] of CHECK ? [] : deckNeed) {
+    if (only && !only[g]) continue;
     if (prot[g] || tgt.has(g) || deckBlock.has(g)) { if (prot[g]) kept++; continue; }
     const t = deckTry.get(g);
     if (t) { if (d > t.d * .5) { H[g] = t.h; changed.push(g); deckBlock.add(g); } continue; }
@@ -236,7 +235,7 @@ for (let pass = 1; pass <= (CHECK ? 1 : PASSES) && todo.length; pass++) {
     H[g] -= Math.max(1, Math.ceil(d * 10)); changed.push(g); decked++;
   }
   for (const [g, m] of tgt) {
-    if (m >= H[g]) continue;
+    if (m >= H[g] || (only && !only[g])) continue;
     if (prot[g]) { kept++; continue; }
     const nb = [g - 1, g + 1, g - nx, g + nx].map(q => H[q]);
     if ((CHECK || !under.has(g) || H0[g] - m > UNDER_MAX * 10) && Math.max(H[g], ...nb) - Math.min(H[g], ...nb) > CLIFF * 10) { cliff++; continue; }
@@ -258,4 +257,4 @@ for (let pass = 1; pass <= (CHECK ? 1 : PASSES) && todo.length; pass++) {
   todo = [...dirty].filter(k => inList.has(k)).map(k => k.split(',').map(Number));
 }
 for (const g of allChanged) maxD = Math.max(maxD, H0[g] - H[g]);
-console.log(`[grade-road-terrain] ${allChanged.size} vertices lowered (max ${(maxD / 10).toFixed(1)} m), kept ${kept} levee and ${cliff} cliff vertex visits, ${decked} under viaduct decks, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+console.log(`[grade-road-terrain] ${allChanged.size} vertices lowered (max ${(maxD / 10).toFixed(1)} m), kept ${kept} levee or prop and ${cliff} cliff vertex visits, ${decked} under viaduct decks, ${((Date.now() - t0) / 1000).toFixed(0)} s`);

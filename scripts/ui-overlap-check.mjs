@@ -1,0 +1,208 @@
+// UI 겹침 검사: 빌드된 dist/를 실제 브라우저로 켜서 화면 위 HUD와 UI 상자가 서로 겹치는지 본다.
+// 세 화면(PC 1280x720, 가로 폰 844x390, 세로 폰 390x844)을 새 창에서 따로 켜고,
+// 시작 뒤 8, 22, 40, 60초와 강제 상태(알림 띄우기, 권능 카드, 폰 열고 닫기, 차 타고 내리기)에서 살핀다.
+// 그 사이에도 1초마다 페이지 안에서 겹침을 모아, 잠깐 떴다 사라지는 겹침도 잡는다.
+// 상자: position fixed/absolute 이고 보이는 요소(캔버스, 화면 90% 이상 덮는 투명 층, 투명도 0, 숨김은 뺀다).
+//   스스로 칠하는 것이 없는 투명 틀은 안에서 실제로 칠해지는 자식들의 합집합을 상자로 쓴다.
+// 실패: 두 상자가 가로세로 모두 4px 넘게 겹치거나, 상자가 화면 밖으로 4px 넘게 잘리면 종료 코드 1.
+// 함께 출력: 화면별 HUD 덮개 비율(칠해진 상자 합집합 / 화면 넓이).
+// 사용: npm run build 후 npm run ui:overlap
+//   node scripts/ui-overlap-check.mjs [--url http://127.0.0.1:4173/] [--vp desk,land,port] [--times 8,22,40,60] [--parallel] [--shots 폴더]
+// Node Playwright가 필요하다 (전역 설치도 찾는다). 세 화면을 차례로 돌려 약 6분 걸린다 (--parallel은 빠르지만 4코어 이하에서는 느려지고 메모리가 모자랄 수 있다).
+// 폰 화면은 실제 폰처럼 ?touch=1&lowspec=1로 켠다.
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+
+const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+const flag = k => process.argv.includes('--' + k);
+const VPS = { desk: [1280, 720, false], land: [844, 390, true], port: [390, 844, true] };
+const vps = arg('vp', 'desk,land,port').split(',').filter(v => VPS[v]);
+const times = arg('times', '8,22,40,60').split(',').map(Number).filter(n => n > 0).sort((a, b) => a - b);
+const shots = arg('shots', '');
+const t00 = Date.now();
+
+async function loadPw() {
+  try { return await import('playwright'); } catch {}
+  const req = createRequire(import.meta.url);
+  const roots = [process.env.NODE_PATH, path.join(path.dirname(process.execPath), '..', 'lib', 'node_modules'), '/usr/lib/node_modules', '/usr/local/lib/node_modules'].filter(Boolean);
+  for (const r of roots) { try { return req(path.join(r, 'playwright')); } catch {} }
+  console.error('[FAIL] ui overlap: Node Playwright를 찾지 못함 (npm i -g playwright)'); process.exit(1);
+}
+
+let server, url = arg('url', '');
+if (!url) {
+  const DIST = path.resolve('dist');
+  if (!fs.existsSync(path.join(DIST, 'index.html'))) { console.error('[FAIL] ui overlap: dist/index.html 없음, 먼저 npm run build'); process.exit(1); }
+  const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.mjs': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.png': 'image/png', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.glb': 'model/gltf-binary', '.wasm': 'application/wasm' };
+  server = http.createServer((req, res) => {
+    const u = decodeURIComponent((req.url || '/').split('?')[0]);
+    const f = path.join(DIST, u === '/' ? 'index.html' : u);
+    if (!f.startsWith(DIST) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); res.end('Not found'); return; }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(f)] || 'application/octet-stream' });
+    fs.createReadStream(f).pipe(res);
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  url = `http://127.0.0.1:${server.address().port}/`;
+}
+
+// 페이지 안에서 돈다: 상자 모으기, 겹침, 화면 밖, 덮개 비율
+const PAGE = () => {
+  const W = window, D = document;
+  const paints = (e, cs) => {
+    const bg = cs.backgroundColor.match(/[\d.]+/g), a = bg ? (bg.length > 3 ? +bg[3] : 1) : 0;
+    return a > .05 || cs.backgroundImage !== 'none' || (cs.backdropFilter && cs.backdropFilter !== 'none') || (parseFloat(cs.borderTopWidth) > 0 && !/rgba\(.*, 0\)/.test(cs.borderTopColor)) || /^(IMG|SVG|CANVAS|VIDEO|svg)$/.test(e.tagName);
+  };
+  const vis = e => e.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const name = e => (e.id ? '#' + e.id : e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/)[0] : ''));
+  // 투명 틀 안에서 실제로 칠해지는 부분(배경, 테두리, 글자, 그림)의 합집합
+  const paintRect = (root) => {
+    let L = 1e9, T = 1e9, R = -1e9, B = -1e9;
+    const add = r => { if (r.width < 1 || r.height < 1) return; L = Math.min(L, r.left); T = Math.min(T, r.top); R = Math.max(R, r.right); B = Math.max(B, r.bottom); };
+    const walk = (e, depth) => {
+      if (depth > 12 || !vis(e)) return;
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none') return;
+      if (paints(e, cs)) { add(e.getBoundingClientRect()); return; }
+      for (const n of e.childNodes) {
+        if (n.nodeType === 3 && n.textContent.trim()) { const rg = D.createRange(); rg.selectNodeContents(n); for (const r of rg.getClientRects()) add(r); }
+        else if (n.nodeType === 1) walk(n, depth + 1);
+      }
+    };
+    walk(root, 0);
+    return R > L ? { left: L, top: T, right: R, bottom: B } : null;
+  };
+  const boxes = () => {
+    const out = [], vw = innerWidth, vh = innerHeight;
+    const walk = (e) => {
+      const cs = getComputedStyle(e);
+      if (cs.display === 'none') return;
+      const tag = e.tagName;
+      if (tag === 'CANVAS' || tag === 'SCRIPT' || tag === 'STYLE' || tag === 'LINK') return;
+      const pos = cs.position === 'fixed' || cs.position === 'absolute' || cs.position === 'sticky';
+      if (pos) {
+        const r = e.getBoundingClientRect();
+        const full = r.width >= vw * .9 && r.height >= vh * .9;
+        if (!full) {
+          if (!vis(e) || parseFloat(cs.opacity) < .05) return;
+          if (r.right <= 0 || r.bottom <= 0 || r.left >= vw || r.top >= vh || r.width < 4 || r.height < 4) return;
+          const pr = paints(e, cs) ? r : paintRect(e);
+          if (!pr || pr.right - pr.left < 4 || pr.bottom - pr.top < 4) return;
+          out.push({ k: name(e), r: [Math.round(pr.left), Math.round(pr.top), Math.round(pr.right), Math.round(pr.bottom)], txt: (e.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 40) });
+          return;
+        }
+        // 화면을 다 덮는 층: 스스로 칠하면 창(모달)으로 보고 하나의 상자, 투명하면 안으로 들어간다
+        if (paints(e, cs) && vis(e) && parseFloat(cs.opacity) >= .05 && cs.pointerEvents !== 'none') { out.push({ k: name(e), r: [0, 0, vw, vh], txt: 'FULL', full: 1 }); return; }
+      }
+      for (const c of e.children) walk(c);
+    };
+    for (const c of D.body.children) walk(c);
+    return out;
+  };
+  const overlaps = (bs) => {
+    const o = [];
+    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) {
+      const a = bs[i].r, b = bs[j].r;
+      if (bs[i].full || bs[j].full) continue; // 전체 화면 창은 아래 HUD를 덮어도 된다 (검사는 따로: 창 위로 비치는 HUD)
+      const w = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), h = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+      if (w > 4 && h > 4) o.push({ a: bs[i].k, b: bs[j].k, w, h, ar: a, br: b, at: bs[i].txt, bt: bs[j].txt });
+    }
+    return o;
+  };
+  const offscreen = (bs) => bs.filter(b => !b.full && (b.r[0] < -4 || b.r[1] < -4 || b.r[2] > innerWidth + 4 || b.r[3] > innerHeight + 4)).map(b => ({ k: b.k, r: b.r, txt: b.txt }));
+  const cover = (bs) => {
+    const g = 4, w = Math.ceil(innerWidth / g), h = Math.ceil(innerHeight / g), m = new Uint8Array(w * h);
+    for (const b of bs) { if (b.full) continue; for (let y = Math.max(0, b.r[1] / g | 0); y < Math.min(h, Math.ceil(b.r[3] / g)); y++) for (let x = Math.max(0, b.r[0] / g | 0); x < Math.min(w, Math.ceil(b.r[2] / g)); x++) m[y * w + x] = 1; }
+    let s = 0; for (const v of m) s += v; return +(s / (w * h) * 100).toFixed(1);
+  };
+  W.__uo = { boxes, overlaps, offscreen, cover, seen: new Map(), off: new Map(), t0: performance.now(), tag: 'boot' };
+  W.__uo.scan = () => {
+    const bs = boxes(), t = Math.round((performance.now() - W.__uo.t0) / 100) / 10;
+    for (const o of overlaps(bs)) { const k = [o.a, o.b].sort().join(' x '); if (!W.__uo.seen.has(k)) W.__uo.seen.set(k, { ...o, t, tag: W.__uo.tag }); }
+    for (const o of offscreen(bs)) if (!W.__uo.off.has(o.k)) W.__uo.off.set(o.k, { ...o, t, tag: W.__uo.tag });
+    return bs;
+  };
+  W.__uo.iv = setInterval(W.__uo.scan, 1000);
+};
+
+async function runVp(pw, vp) {
+  const [w, h, touch] = VPS[vp];
+  const log = (...a) => console.log(`[${vp}]`, ...a);
+  const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, isMobile: touch, hasTouch: touch, deviceScaleFactor: touch ? 2 : 1 });
+  const p = await ctx.newPage();
+  p.setDefaultTimeout(120000);
+  await p.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ status: 200, body: '', contentType: 'text/css' }));
+  const res = { vp, samples: [] };
+  try {
+    await p.goto(url + (touch ? '?touch=1&lowspec=1' : ''), { waitUntil: 'domcontentloaded' });
+    await p.waitForFunction(() => window.__game && document.getElementById('start')?.style.display === 'block', null, { timeout: 120000 });
+    await p.evaluate(() => document.getElementById('start').click());
+    await p.evaluate(PAGE);
+    const t0 = Date.now();
+    const at = async s => { const d = s * 1000 - (Date.now() - t0); if (d > 0) await p.waitForTimeout(d); };
+    const sample = async tag => {
+      const bs = await p.evaluate(tg => { window.__uo.tag = tg; return window.__uo.scan(); }, tag);
+      const cov = await p.evaluate(bs => window.__uo.cover(bs), bs);
+      res.samples.push({ tag, n: bs.length, cov });
+      if (shots) await p.screenshot({ path: path.join(shots, `${vp}_${tag}.png`) }).catch(() => {});
+    };
+    const setTag = tg => p.evaluate(x => { window.__uo.tag = x; }, tg);
+    for (const s of times) {
+      // 40초 전후로 3초 걷기 (앞으로 W)
+      if (s >= 40 && !res.walked) { await at(s - 4); await setTag('walk'); await p.keyboard.down('KeyW'); await p.waitForTimeout(3000); await p.keyboard.up('KeyW'); res.walked = 1; }
+      await at(s); await setTag(s + 's'); await sample(s + 's');
+    }
+    // 강제 상태: 알림 (__game에 toast가 없어 #toast를 main.js처럼 직접 띄운다)
+    await setTag('toast'); await p.evaluate(() => { const t = document.getElementById('toast'); if (t) { t.textContent = 'UI overlap check toast message'; t.style.opacity = 1; } });
+    await p.waitForTimeout(500); await sample('toast');
+    await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.opacity = 0; }); await p.waitForTimeout(800);
+    // 권능 카드: 느린 화면에서도 검사하는 동안 떠 있게 붙잡아 둔다
+    await setTag('power');
+    await p.evaluate(() => import(new URL('god/god.js', document.baseURI).href).then(m => { m.wake('fix', 1); window.__uoHold = setInterval(() => document.getElementById('god-wake')?.classList.add('on'), 100); }).catch(() => {}));
+    await p.waitForTimeout(900); await sample('power');
+    await p.evaluate(() => { clearInterval(window.__uoHold); document.getElementById('god-wake')?.remove(); }); await p.waitForTimeout(800);
+    // 폰 열기, 닫기
+    await setTag('phone');
+    await p.evaluate(() => document.getElementById(document.body.classList.contains('mb-touch') ? 'mb-phone' : 'phone-btn')?.click());
+    await p.waitForTimeout(2000); await sample('phone');
+    await p.evaluate(() => { const hb = document.querySelector('#ph .ph-hb'); if (document.getElementById('ph')?.classList.contains('on')) hb?.click(); });
+    await p.waitForTimeout(1200); await setTag('phone-closed'); await sample('phone-closed');
+    // 차 타고 내리기
+    await setTag('car');
+    if (touch) await p.evaluate(() => document.getElementById('mb-btn-car')?.click()); else { await p.evaluate(() => document.getElementById('c')?.focus()); await p.keyboard.press('KeyF'); }
+    await p.waitForTimeout(3000); await sample('car');
+    if (touch) await p.evaluate(() => document.getElementById('mb-btn-car')?.click()); else await p.keyboard.press('KeyF');
+    await p.waitForTimeout(2000); await setTag('car-out'); await sample('car-out');
+    const r = await p.evaluate(() => ({ ov: [...window.__uo.seen.values()], off: [...window.__uo.off.values()] }));
+    res.overlaps = r.ov; res.off = r.off;
+  } catch (e) { res.error = String(e.message || e).slice(0, 300); }
+  await b.close();
+  res.sec = Math.round((Date.now() - t00) / 1000);
+  log(`done in ${res.sec} s`);
+  return res;
+}
+
+const pw = await loadPw();
+const results = [];
+if (!flag('parallel')) { for (const v of vps) results.push(await runVp(pw, v)); }
+else results.push(...await Promise.all(vps.map(v => runVp(pw, v))));
+server?.close();
+
+let fail = 0;
+console.log('\n== UI overlap check ==');
+for (const r of results) {
+  const [w, h] = VPS[r.vp];
+  if (r.error) { fail++; console.log(`[${r.vp} ${w}x${h}] ERROR ${r.error}`); continue; }
+  const cov = r.samples.map(s => `${s.tag}:${s.cov}%`).join(' ');
+  const covMax = Math.max(...r.samples.filter(s => !/phone$/.test(s.tag)).map(s => s.cov));
+  console.log(`[${r.vp} ${w}x${h}] overlaps ${r.overlaps.length}, off-screen ${r.off.length}, HUD coverage max ${covMax}% (${cov})`);
+  for (const o of r.overlaps) console.log(`  OVERLAP @${o.t}s (${o.tag}) ${o.a} [${o.ar}] "${o.at}" x ${o.b} [${o.br}] "${o.bt}" by ${o.w}x${o.h}px`);
+  for (const o of r.off) console.log(`  OFFSCREEN @${o.t}s (${o.tag}) ${o.k} [${o.r}] "${o.txt}"`);
+  fail += r.overlaps.length + r.off.length;
+}
+console.log(`total ${Math.round((Date.now() - t00) / 1000)} s`);
+if (flag('json')) console.log(JSON.stringify(results));
+if (fail) { console.log(`[FAIL] ui overlap: ${fail}건`); process.exit(1); }
+console.log('[PASS] ui overlap: 0건');

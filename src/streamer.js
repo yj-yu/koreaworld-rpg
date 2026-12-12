@@ -14,8 +14,9 @@ import { inCgcBand, cgcFloorAt, cgcBBox, buildCgcMeshes } from './cheonggyecheon
 import { loadGlbGeometries } from './glb-lite.js';
 import { createShellPool, planes, inSphere } from './shell-pool.js';
 import { loadWorkerData } from './worker-init-data.js';
+import { hypot as Mh } from './hyp.js';
 
-const { hypot: Mh, min: Mn, floor: Mf, round: Mr, max: Mx, ceil: Mc, PI: MPI, sin: Ms, cos: Mco, abs: Ma, sqrt: Msq, atan2: Mat } = Math;
+const { min: Mn, floor: Mf, round: Mr, max: Mx, ceil: Mc, PI: MPI, sin: Ms, cos: Mco, abs: Ma, sqrt: Msq, atan2: Mat } = Math;
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
 export const assetUrl = p => (!p || /^https?:\/\//i.test(p) ? p : ASSET_BASE ? ASSET_BASE + '/' + String(p).replace(/^\/+/, '') : String(p).replace(/^\/+/, ''));
 export const fmt = (s, v) => String(s || '').replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
@@ -1158,7 +1159,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     const lakePk = b.lake || (!tSet.has(k) ? krMod?.getLakeData?.(tx, tz) : null);
     let lakeMesh = null;
     if (lakePk?.pos?.length) {
-      lakeMesh = new THREE.Mesh(makeLakeGeo(lakePk), lakeMat);
+      lakeMesh = new THREE.Mesh(makeLakeGeo(lakePk), lakeMat); lakeMesh.name = 'water';
       lakeMesh.renderOrder = 1; lakeMesh.receiveShadow = false; lakeMesh.castShadow = false;
       tGrp.add(lakeMesh);
     }

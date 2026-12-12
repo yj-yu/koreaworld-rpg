@@ -1,0 +1,13 @@
+{
+  "id": "jeongseon-gujeolri-station",
+  "kind": "landmark",
+  "name": "Gujeol-ri Station, Jeongseon (정선 구절리역)",
+  "files": ["models/heroes/jeongseon-gujeolri-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.726952, 37.516673],
+  "notes": "Original Blender station-house exterior in meters. Local +Y is up and +Z faces the forecourt. The base center is at Y=0. Korea Tourism Organization identifies the present rail-bike site (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=25d06773-b6c8-4f73-846b-43c1fa85e5b1). The provisional WGS84 origin and 27.75 x 12.05 m mapped plan come from OpenStreetMap contributors, way 486530771 (https://www.openstreetmap.org/way/486530771). The mapped forecourt normal is roughly 177.4 degrees true. The 2019 publication shows both approaches (https://tame62.tistory.com/1719), and August 2022 photographs show the roof step and glazed ticket entrance (https://ryunan9903.tistory.com/2069). No surveyed building dimensions were found. The 27.76 x 12.06 m wall envelope follows the mapped plan, while the 4.82 m overall height, section breaks, openings and eave details are photographic estimates. Blender GLB reimport verified three ridge heights, four recessed glazing bays with a continuous transom and two east return windows. Hidden rear details and the upper roof junction remain approximate. The model stays unplaced pending independent confirmation of the footprint, true bearing and threshold grade. Focused validation passed at 330,432 bytes, 4,220 triangles, one draw call and zero textures. See audit/regional-landmarks/jeongseon-gujeolri-station.md."
+}

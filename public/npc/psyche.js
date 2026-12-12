@@ -87,7 +87,9 @@ export function why(P, p, d, n = 2) {
   if (p.stress && care) out.push('집에서 챙길 식구가 많음');
   if (p.inc < (P.incMed?.[band5(d.age)] || 300) * 0.6) out.push('소득이 또래보다 낮은 편');
   if (p.timePoor && !(d.workH > 52)) out.push('평일에 자기 시간이 거의 없음');
-  if (!out.length && d.fz === 1) out.push('혼자 삶');
+  if (p.lonely && !p.iso && (d.ties ?? 2) <= 3) out.push('가까운 사람이 적음');
+  if ((p.lonely || p.stress) && p.b5[4] > 0.5) out.push('걱정이 많은 성격');
+  if ((p.lonely || p.stress) && p.b5[2] < -0.5) out.push('먼저 연락하는 게 어려운 성격');
   return out.slice(0, n);
 }
 
@@ -97,7 +99,9 @@ export const kday = () => { const d = new Date(Date.now() + 9 * 3600e3); return 
 export function mount(P, o = {}) {
   const day = o.day || kday, rain = o.rain || (() => false), wk = () => { const d = new Date(Date.now() + 9 * 3600e3).getUTCDay(); return d === 0 || d === 6; };
   const store = o.store || (() => { try { return globalThis.localStorage; } catch { return null; } })();
-  let R = {}; try { R = JSON.parse(store?.getItem(PK) || '{}') || {}; } catch { R = {}; }
+  let R = {}; const read = () => { try { R = JSON.parse(store?.getItem(PK) || '{}') || {}; } catch { R = {}; } }; read();
+  // 말벗 기록은 몸의 관계다 (public/god/body.js): 다른 몸으로 바뀌면 그 몸의 기록을 다시 읽는다
+  if (!o.store) globalThis.addEventListener?.('koop:body', read);
   const save = () => { const k = Object.keys(R); if (k.length > 600) for (const x of k.slice(0, k.length - 600)) delete R[x]; try { store?.setItem(PK, JSON.stringify(R)); } catch {} };
   const cache = new Map();
   const prof = n => { let p = cache.get(n.uuid); if (!p) { if (cache.size > 4000) cache.clear(); cache.set(n.uuid, p = profile(P, fromNpc(n))); } return p; };

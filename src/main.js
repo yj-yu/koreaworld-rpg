@@ -37,7 +37,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const CAMERA_NEAR = .3, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, CAMERA_NEAR, 24e3);
 const zeroHitch = createZeroHitch({ renderer, scene, camera });
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+// 폰에서 입력칸 확대(핀치, 자동 줌) 중에 resize 가 오면 innerWidth 가 확대된 화면 크기라 캔버스가 왼쪽 위 일부로 줄어든 채 남았다. 배율을 곱해 레이아웃 크기로 맞추고 1초마다 어긋남을 다시 본다.
+const fitView = () => { const k = visualViewport?.scale || 1, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k), c = renderer.domElement; if (c.clientWidth === w && c.clientHeight === h) return; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+addEventListener('resize', fitView); visualViewport?.addEventListener('resize', fitView); setInterval(fitView, 1e3);
 
 const sky = new Sky(); sky.scale.setScalar(5e4); scene.add(sky);
 const su = sky.material.uniforms, sunDir = V3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(50), THREE.MathUtils.degToRad(195));
@@ -199,6 +201,8 @@ const ensureCity = once(() => import(/* @vite-ignore */ new URL('journey/city-di
 
 // 도시 뉴스,이벤트(축제, 명절, 정체, 사고, 특보): 번들 밖 모듈(public/news), G.news를 스스로 단다
 const ensureNews = once(() => import(/* @vite-ignore */ new URL('news/news.js', D.baseURI).href).then(m => m.createNews({ G: window.__game, toast, toXZ, THREE })));
+// 수영(한강, 호수, 바다): 번들 밖 모듈(public/swim), walking.js의 st.swim 고리를 단다
+const ensureSwim = once(() => import(/* @vite-ignore */ new URL('swim/swim.js', D.baseURI).href).then(m => m.createSwim({ G: window.__game, toast, THREE })));
 
 const pEns = [ensureLandmarks, ...[0, 1, 2, 3, 4, 5, 6, 9].map(i => ensFns[i])];
 const [landmarks, fleet, _av, traffic, weather, subway, quests, mobile, _zn] = UI.prx.map((s, i) => mkP(s, pEns[i]));
@@ -218,6 +222,8 @@ $('mb-search').onclick = () => openSearch(); $('mb-phone').onclick = () => $('ph
 [openSearch, () => fleet.toggleGarage(), () => ensureRacing().then(r => r.toggleModal()), () => quests.toggle(), openNpc, () => openCommunity(), phoneT].forEach((fn, i) => { const b = $(UI.mBtn[i]); if (b) b.onclick = () => { fn(); b.blur(); }; });
 
 const isCL = qP.get('touch') === '1' || qP.get('lowspec') === '1' || (qP.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+// 터치 모듈이 늦게 와도 첫 화면부터 폰 배치(PC 메뉴 막대, 키 안내 숨김)로 (mobile.js가 다시 맞춘다)
+if (isCL) D.body.classList.add('mb-touch', innerWidth > innerHeight && innerHeight <= 560 ? 'mb-land' : 'mb-port');
 if (qP.get('npc') === '1') void ensureNpc(); else if (!isCL && qP.get('npc') !== '0') setTimeout(() => void ensureNpc(), 1500);
 // [NSIM] 전국 NPC 서버 피드(docs/research/NATION-SIM-GPU.md), 기본 꺼짐: ?nationsim=<wss 주소 또는 1> 또는 localStorage 'nationsim'일 때만 번들 밖 public/nationsim/ 모듈을 받음(꺼져 있으면 요청, 연산 0)
 { let ns = qP.get('nationsim'); try { ns ??= localStorage.getItem('nationsim'); } catch {} if (ns && ns !== '0') import(/* @vite-ignore */ new URL('nationsim/nationsim-feed.js', document.baseURI).href).then(m => { R.nationsim = m.start({ wsUrl: /^wss?:/.test(ns) ? ns : '', staticBase: new URL('nationsim/tiles', document.baseURI).href, pack: 1, getPlayerXZ: () => [P.x, P.z] }); }).catch(() => {}); }
@@ -457,7 +463,7 @@ function updateCamera(dt) {
   tgt.y = camSY = drv && Number.isFinite(camSY) && Ma(rawY - camSY) < 12 ? camSY + (rawY - camSY) * Mn(1, dt * 11) : rawY;
   const d = st.camDist, cp = Mc(st.camPitch);
   camera.position.set(tgt.x + Ms(st.camYaw) * cp * d, tgt.y + Ms(st.camPitch) * d, tgt.z + Mc(st.camYaw) * cp * d);
-  camera.position.y = Mx(camera.position.y, surfaceAt(camera.position.x, camera.position.z, P.y, 1.5) + .8);
+  camera.position.y = Mx(camera.position.y, surfaceAt(camera.position.x, camera.position.z, P.y, 1.5) + .8, st.camFloor ?? -1e9);
   camera.lookAt(tgt); _camFwd.set(tgt.x - camera.position.x, 0, tgt.z - camera.position.z);
   sky.position.set(camera.position.x, 0, camera.position.z); upSun(P.x, P.y, P.z); upFog(camera.position.y - heightAt(camera.position.x, camera.position.z));
 }
@@ -522,7 +528,7 @@ stBtn.onclick = () => {
   $(HP[16]).style.display = 'none'; canvas.requestPointerLock?.()?.catch?.(() => {});
   try { if (!isCL || localStorage.getItem(LSK[7])) avatar.ensureReady(); } catch {}
   // 시작 직후 모듈 생성이 한 프레임에 몰려 멈추지 않게 180 ms 간격으로 차례로 시작한다
-  [...[9, 0, 2, 4, 7].map(i => ensFns[i]), ensureLandmarks, ensureUi, ensureInteract, ensureCj, ensureNews].forEach((f, i) => setTimeout(() => void f(), i * 180)); setTimeout(ensureEcon, 4e3);
+  [...[9, 0, 2, 4, 7].map(i => ensFns[i]), ensureLandmarks, ensureUi, ensureInteract, ensureCj, ensureNews, ensureSwim].forEach((f, i) => setTimeout(() => void f(), i * 180)); setTimeout(ensureEcon, 4e3);
   // 인구 시뮬레이션 대시보드와 폰 앱(번들 밖 public/population), 생활 사건은 뉴스가 구독
   setTimeout(() => import(/* @vite-ignore */ new URL('population/population.js', D.baseURI).href).then(m => m.createPopulation({ toast })).catch(() => {}), 6e3);
   setTimeout(() => import(/* @vite-ignore */ new URL('life/life.js', D.baseURI).href).then(m => m.createLife({ toast })).catch(() => {}), 9e3); // 나의 생활 (부팅이 끝난 뒤)
@@ -531,7 +537,7 @@ stBtn.onclick = () => {
     const O = manifest.origin;
     void teleport((pk.lon - O.lon) * O.kx, (O.lat - pk.lat) * O.kz).then(() => toast(HP[3] + (pk.label || `${pk.lat.toFixed(4)}, ${pk.lon.toFixed(4)}`)));
   } else if (window.__bootSpawn) void import(/* @vite-ignore */ new URL('npc/npc-spawn.js', D.baseURI).href).then(m => m.run(window.__game, window.__bootSpawn, toast)).catch(() => {});
-  else toast(tch() ? UI.tc[4] : T[8]);
+  else { let o = 0; try { o = localStorage.getItem('seoulworld-rpg:hi25'); localStorage.setItem('seoulworld-rpg:hi25', 1); } catch {} if (!o) toast(tch() ? UI.tc[4] : T[8]); } // 환영 알림은 처음 한 번만
 };
 
 let fpsT = 0, frames = 0; univOnline = createUnivOnline({ scene, st, onToast: toast, deps: { makePerson, makeSuit, camera, keys, teleport: safeTeleport, vehicleModel: id => ensureFleet().then(f => f.model(id)), isAircraft: () => fleet.isAircraft, heightAt, getPerson, setMode, map, nearestRoad: (x, z, r) => streamer.nearestRoad(x, z, r) } });
@@ -567,7 +573,7 @@ const G = {
   streamer, env, hanRiver, map, ensureLandmarks, ensureNpc, openNpc, disposeNpc, openSearch, searchTeleport, openCommunity, ensureAll,
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)), stopRace: s => R.racing?.stopRace(s) || false,
   get ui() { return R.ui; }, ensureUi,
-  setSkinMode, makePerson, phone: togglePhone, economy: ensureEcon, zeroHitch, THREE, online: univOnline, manifest, st, teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds, renderer, scene, camera, keys, tick,
+  setSkinMode, makePerson, phone: togglePhone, economy: ensureEcon, zeroHitch, THREE, online: univOnline, manifest, st, teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds, renderer, scene, camera, keys, tick, velVec,
 };
 ensKeys.forEach((k, i) => { G['ensure' + k[0].toUpperCase() + k.slice(1)] = ensFns[i]; }); G.ensureInteract = ensureInteract;
 Object.defineProperty(G, 'interact', { get: () => R.interact });

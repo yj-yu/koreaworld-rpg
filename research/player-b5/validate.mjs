@@ -38,6 +38,8 @@ const SC = [
   ['장면 30번 + 기록 2시간', p => ({ sjt: p.sjt(30), log: p.log(2) })],
   ['문항 20개', p => ({ items: p.items(20) })],
   ['문항 20개 + 장면 30번 + 기록 2시간', p => ({ items: p.items(20), sjt: p.sjt(30), log: p.log(2) })],
+  ['정밀 검사 문항 50개', p => ({ items: p.items(50) })],
+  ['문항 50개 + 장면 30번 + 기록 2시간', p => ({ items: p.items(50), sjt: p.sjt(30), log: p.log(2) })],
   ['적응형 문항만', cat(() => ({}))],
   ['장면 30번 + 기록 2시간 + 적응형 문항', cat(p => ({ sjt: p.sjt(30), log: p.log(2) }))],
 ];

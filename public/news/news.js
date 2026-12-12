@@ -10,6 +10,10 @@ const D = globalThis.document, { hypot, floor, min, max, sin, cos, PI, round, at
 const KEY = 'seoulworld-rpg.news';
 const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); x ^= x >>> 15; x = Math.imul(x, 2246822507); x ^= x >>> 13; return x >>> 0; };
 const u01 = s => hs(s) / 4294967296;
+// 날씨 특보 정체(node 테스트용으로 내보냄): 날씨 종류(k: wxSnow 등, 없으면 null)가 바뀔 때만 gen 을 올림.
+// id 는 종류, KST 날짜, 시도, gen: 같은 날씨가 이어지는 동안은 구가 바뀌어도 같은 id(뉴스 띠는 id 마다 한 번)
+export const wxGen = (st, k) => { if (k !== st.k) { st.k = k; if (k) st.gen = (st.gen || 0) + 1; } return st.gen || 0; };
+export const wxId = (k, day, sd, gen) => `${k}:${day}:${sd}:${gen}`;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const fmt = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 const H = 36e5, DAY = 864e5, KST = 9 * H;
@@ -150,7 +154,8 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   const region = () => { const t = performance.now(); if (t - rgT > 2000) { rgT = t; let bd = Infinity; for (const r of regs) { const d = hypot(r[2] - P.x, r[3] - P.z); if (d < bd) { bd = d; rg = r; } } } return rg; };
   const mySido = () => region()[0];
   // 날씨 상태에서 나오는 특보 (켜진 순간을 기억)
-  const wx = { cur: null };
+  // 특보 한 건 = 날씨가 바뀐 한 번(gen). 걷다가 가까운 구가 바뀌어 글을 다시 만들어도 id 는 그대로라 띠,카드가 다시 뜨지 않음
+  const wx = { cur: null, k: null, gen: 0 };
   function weatherEvent() {
     const W = G.weather, mode = W?.mode, L = W?.liveData, t = now(), K = kstDay(t), h = new Date(t + KST).getUTCHours();
     const live = L?.source === 'open-meteo-seoul', c = live ? L.tempC : null;
@@ -158,13 +163,14 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     if (mode === 'rain') k = 'wxRain'; else if (mode === 'snow') k = 'wxSnow'; else if (mode === 'haze') k = 'wxHaze';
     else if ((K.m >= 6 && K.m <= 8) && h >= 12 && h < 18 && (live ? c >= 33 : u01(K.key + 'heat') < .5)) k = 'wxHeat';
     else if ((K.m === 12 || K.m <= 2) && h >= 5 && h < 10 && (live ? c <= -12 : u01(K.key + 'cold') < .35)) k = 'wxCold';
+    wx.gen = wxGen(wx, k);
     if (!k) return (wx.cur = null);
     const R0 = region(), inSeoul = R0[0] === '서울', tx = (!live && T[k + 'G']) || T[k], spots = k !== 'wxRain' && k !== 'wxSnow' ? null : !inSeoul ? [[R0[0] + ' ' + R0[1], 0, 0]] : k === 'wxRain' ? J.flood : J.icy;
     if (wx.cur?.wk === k && wx.cur.rg === R0[1]) return wx.cur;
     const sp = spots?.[hs(K.key + k) % spots.length];
     const v = { p: sp?.[0] || '', c: c != null ? round(c) : (k === 'wxHeat' ? 33 : -12) };
     const [x, z] = !sp ? [] : inSeoul ? toXZ(sp[1], sp[2]) : [R0[2], R0[3]];
-    return (wx.cur = { k: 'wx', wk: k, rg: R0[1], sd: R0[0], id: k + ':' + K.key + ':' + (sp?.[0] || ''), e: tx[0], n: fmt(tx[1], v), b: fmt(tx[2], v), s: t, t: t + 6 * H, ...(sp ? { x, z, r: 380, jam: .6 } : {}), city: k === 'wxHaze' ? .8 : k === 'wxHeat' ? .75 : k === 'wxCold' ? .8 : 1, p: 3, live: 1 });
+    return (wx.cur = { k: 'wx', wk: k, rg: R0[1], sd: R0[0], id: wxId(k, K.key, R0[0], wx.gen), e: tx[0], n: fmt(tx[1], v), b: fmt(tx[2], v), s: t, t: t + 6 * H, ...(sp ? { x, z, r: 380, jam: .6 } : {}), city: k === 'wxHaze' ? .8 : k === 'wxHeat' ? .75 : k === 'wxCold' ? .8 : 1, p: 3, live: 1 });
   }
   const active = () => { const t = now(), a = today().filter(e => e.s <= t && t < e.t), w = weatherEvent(); if (w) a.push(w); for (const p of posted) if (p.t > t && p.x != null) a.push(p); return a; };
   const posted = [], dup = new Map();
@@ -250,6 +256,8 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   // 띠로 끼어들 만한 속보: 큰 소식이거나, 8km 안의 중간 소식 (먼 동네 정체는 앱에만)
   const big = e => !e.minor && local(e) && (e.p >= 3 || (e.p >= 2 && (e.x == null || hypot(e.x - P.x, e.z - P.z) < 8e3)));
   let tkHold = 0, brk = null, cur = null, tkH = '';
+  // 폰 뉴스 '지금' 목록에 올릴 만한가: 큰 소식, 가까운 소식만. 먼 동네 정체와 작은 장터는 빼고 짧게 (최대 6개)
+  const worth = e => { const d = e.x != null ? hypot(e.x - P.x, e.z - P.z) : null; return e.p >= 3 ? local(e) : e.minor ? d != null && d < 3e3 : e.k === 'jam' ? d != null && d < 5e3 : local(e) && (d == null || d < 2e4); };
   const pri = e => (e.p || 1) * 10 + (e.x != null ? 6 / (1 + hypot(e.x - P.x, e.z - P.z) / 1500) : 2) + (e.live ? 5 : 0) - (e.minor ? 8 : 0);
   function ticker(dt) {
     const list = act.filter(e => local(e) && (!e.minor || hypot(e.x - P.x, e.z - P.z) < 2500)).sort((a, b) => pri(b) - pri(a));
@@ -275,13 +283,16 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     }
     tk.classList.toggle('brk', !!brk); tk.classList.add('on');
   }
+  // 날씨 특보 카드는 같은 특보(id)를 세션에 한 번만(다른 사건과 1등이 바뀌거나 반경을 드나들어도 다시 안 뜸)
   let hereId = '', hereT = 0;
+  const hereWx = new Set();
   function hereCard() {
     let best = null, bs = 0;
     for (const e of act) if (e.x != null && e.r) { const d = hypot(e.x - P.x, e.z - P.z); if (d < e.r && 1 - d / e.r + (e.p || 1) > bs) { bs = 1 - d / e.r + (e.p || 1); best = e; } }
     const id = best?.id || '';
     if (id === hereId) { if (best && performance.now() - hereT > 12000) here.classList.remove('on'); return; }
     hereId = id; hereT = performance.now();
+    if (best?.k === 'wx') { if (hereWx.has(id)) { here.classList.remove('on'); return; } hereWx.add(id); }
     here.classList.toggle('on', !!best); if (!best) return;
     const tags = [best.crowd > 1.2 && `${T.crowdUp} ${best.crowd.toFixed(1)}x`, best.jam > .3 && `${T.jamUp} ${round(best.jam * 60)}%`].filter(Boolean);
     here.innerHTML = `<small>${T.here}</small><b>${best.e} ${esc(best.n)}</b><span>${esc(best.b)}</span>${tags.length ? `<div>${tags.map(s => `<em>${s}</em>`).join('')}</div>` : ''}`;
@@ -404,13 +415,13 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
       const all = active(), me = mySido(), nOf = sd => all.filter(e => e.sd === sd && !e.minor).length, sds = Object.keys(KR.sido).sort((a, b) => (b === me) - (a === me) || nOf(b) - nOf(a));
       h += sds.map(sd => {
         const L = all.filter(e => (e.sd || '') === sd).sort((a, b) => pri(b) - pri(a)), top = L.filter(e => !e.minor);
-        const r = ui.row(top[0]?.e || (L.length ? '🧺' : '🟢'), sd + (sd === me ? ' 📍' : ''), esc(top.slice(0, 2).map(e => e.n).join(', ') || (L.length ? L.map(e => e.n).join(', ') : KR.t.quiet)), L.length ? `<b class=nw-n>${L.length}</b>` : '', () => { natSel = natSel === sd ? '' : sd; ui.refresh(); });
+        const r = ui.row(top[0]?.e || (L.length ? '🧺' : '🟢'), sd + (sd === me ? ' 📍' : ''), (top.length ? top.slice(0, 2) : L).map(e => `<span>${esc(e.n)}</span>`).join(', ') || esc(KR.t.quiet), L.length ? `<b class=nw-n>${L.length}</b>` : '', () => { natSel = natSel === sd ? '' : sd; ui.refresh(); });
         return r + (natSel === sd ? L.map(card).join('') : '');
       }).join('') + ui.note(KR.t.natNote);
       return h;
     }
     if (tb === 0) {
-      const me = mySido(), list = active().filter(e => local(e) || e.sd === me).sort((a, b) => pri(b) - pri(a));
+      const list = active().filter(worth).sort((a, b) => pri(b) - pri(a)).slice(0, 6);
       h += list.length ? list.map(card).join('') : ui.note(T.none);
     } else if (tb === 2) {
       const K = kstDay(t), we = K.dow === 0 || K.dow === 6, pz = pulseAt(PU, t, we), tot = pz.reduce((s, g) => s + g.sim, 0), nt = pz.reduce((s, g) => s + g.night, 0);
@@ -425,13 +436,13 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     } else if (tb === 3) {
       const list = [...today().filter(e => e.s <= t && !e.minor && local(e)), ...sv.log.filter(l => l.s > t - DAY)].sort((a, b) => b.s - a.s);
       h += list.length ? list.map(e => `<div class="card nw-c"><h4>${e.e} ${esc(e.n)}</h4><span class=m>${esc(e.b)}</span><div class=nw-meta>${hhmm(e.s)}</div></div>`).join('') : ui.note(T.none);
-      const mk = today().filter(e => e.minor && e.sd === mySido()); if (mk.length) h += ui.note('🛒 ' + mk.map(e => esc(e.n)).join(', '));
+      const mk = today().filter(e => e.minor && e.sd === mySido()); if (mk.length) h += ui.note('🛒 ' + mk.map(e => `<span>${esc(e.n)}</span>`).join(', '));
     } else {
       h += upcoming().map(e => ui.row(e.e, e.n, (e.sd && e.sd !== '서울' ? e.sd + ', ' : '') + esc(e.b), fmt(T.dday, { n: e.dd }), e.x != null ? go(e) : () => {})).join('') || ui.note(T.none);
     }
     return h;
   }
-  const appDef = { id: 'news', e: '📰', l: T.app, c: '#dc2626', live: 1, render: appView, badge: () => (act.filter(e => !e.minor).length || '') };
+  const appDef = { id: 'news', e: '📰', l: T.app, c: '#dc2626', live: 1, render: appView, badge: () => (act.filter(big).length || '') };
   (G.phoneApps ||= []).push(appDef);
   const openApp = () => G.phone?.().then(p => { p.addApp?.(appDef); p.go('news'); });
 

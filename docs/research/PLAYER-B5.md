@@ -60,6 +60,21 @@
 
 아래 표의 적응형 두 줄이 그 결과입니다. 장면 30번과 기록 2시간이 있으면 평균 9.8문항으로, 문항만 쓸 때(15.0문항)보다 적게 묻고 비슷한 정확도(약 0.77)에 닿습니다.
 
+## 3.55 정밀 검사와 답 고치기
+
+더 알고 싶은 사람을 위해 폰 앱에서 IPIP 5요인 표지 50문항(Goldberg 1992, 공개 문항)을 열 수 있습니다. Mini-IPIP 20문항이 이 50문항의 부분집합이라 나머지 30문항(특성마다 6개)만 더합니다.
+10문항 척도의 알파 약 .8~.9는 문항 부하 약 .6~.65에 해당하므로 같은 측정 모형(lambda .6)을 씁니다. 깜짝 질문과 적응형 선택은 계속 Mini-IPIP 20문항 안에서만 고릅니다(`MINI`).
+정밀 검사에서는 특성을 골라 그 특성 문항만 답할 수 있고, 각 특성의 80% 구간 반폭을 보여 줘서 어디를 더 답하면 좋을지 고를 수 있습니다.
+답한 문항은 언제든 다른 값으로 바꾸거나 지울 수 있고, 추정은 지금 남아 있는 답으로 다시 계산됩니다(칼만 갱신이 아니라 매번 전체 증거로 다시 풀기 때문).
+
+## 3.6 여러 평가를 한 번에 (새 질문 없이 환산)
+
+같은 사후분포를 다른 체계로 옮깁니다(`profiles`). 각 축 점수를 d = w . theta + sqrt(1 - w.w) e 로 두면 P(d > 0) = Phi(w.mu / sqrt(w'Sw + 1 - w.w)) 입니다.
+남은 잡음까지 넣었으므로 "그 검사를 실제로 받으면 이쪽이 나올 확률"이고, 네 글자 확률의 곱을 "네 글자가 모두 맞을 확률"로 보입니다.
+
+- MBTI식 4글자 유형: McCrae & Costa(1989)의 NEO-PI와 MBTI 연속 점수 상관(EI와 외향성, SN과 개방성은 절댓값 약 .7, TF와 친화성 약 .44, JP와 성실성 약 .49)을 씁니다. 공식 MBTI 검사가 아니라 환산 추정이라고 화면에 적습니다. 기준점은 중앙값(0)으로 둡니다.
+- 직업 흥미 RIASEC: Larson, Rottinghaus, Borgen(2002) 메타분석과 Mount 외(2005)가 보고한 범위 안의 대표값(예술형과 개방성 .48, 진취형과 외향성 .41, 사회형과 외향성 .31, 탐구형과 개방성 .28, 관습형과 성실성 .22)을 씁니다. 상관이 0.2~0.5라 약한 추정이며, 현실형은 성격과 거의 무관합니다.
+
 ## 4. 검증 (합성 플레이어)
 
 `validate.mjs`는 성격을 아는 합성 플레이어를 만들고, 추정 모형과 일부러 다른 생성 모형으로 증거를 만듭니다.
@@ -74,8 +89,10 @@
 | 장면 30번 + 기록 2시간 | 0.60 | 0.61 | 0.64 | 0.65 | 0.35 | 80% | 0.80 |
 | 문항 20개 | 0.81 | 0.82 | 0.82 | 0.81 | 0.81 | 77% | 0.55 |
 | 문항 20개 + 장면 30번 + 기록 2시간 | 0.84 | 0.84 | 0.85 | 0.84 | 0.83 | 77% | 0.51 |
-| 적응형 문항만 (평균 15.0문항) | 0.77 | 0.77 | 0.77 | 0.76 | 0.79 | 78% | 0.61 |
-| 장면 30번 + 기록 2시간 + 적응형 문항 (평균 9.8문항) | 0.77 | 0.79 | 0.79 | 0.78 | 0.74 | 78% | 0.61 |
+| 정밀 검사 문항 50개 | 0.91 | 0.91 | 0.92 | 0.91 | 0.91 | 77% | 0.39 |
+| 문항 50개 + 장면 30번 + 기록 2시간 | 0.91 | 0.92 | 0.92 | 0.91 | 0.92 | 78% | 0.37 |
+| 적응형 문항만 (평균 15.0문항) | 0.77 | 0.77 | 0.77 | 0.78 | 0.76 | 78% | 0.61 |
+| 장면 30번 + 기록 2시간 + 적응형 문항 (평균 9.8문항) | 0.78 | 0.78 | 0.79 | 0.79 | 0.74 | 79% | 0.61 |
 
 합성 플레이어 2000명, 장면 선택 효용 계수 0.511 (장면 하나의 타당도 0.2에 맞춤), 시드 2026.
 
@@ -108,3 +125,7 @@
 - Tekofsky, S., Spronck, P., Plaat, A., van den Herik, J., and Broersen, J. (2013). PsyOps: Personality assessment through gaming behavior. FDG 2013.
 - Bishop, C. M. (2006). Pattern Recognition and Machine Learning, 2.3절 (가우스 조건부와 주변 분포).
 - 시민 마음 모형의 보정 출처는 docs/research/PSYCHE.md 7절.
+- Goldberg, L. R. (1992). The development of markers for the Big-Five factor structure. Psychological Assessment, 4(1), 26-42. 문항은 ipip.ori.org 공개.
+- McCrae, R. R., & Costa, P. T. (1989). Reinterpreting the Myers-Briggs Type Indicator from the perspective of the five-factor model of personality. Journal of Personality, 57(1), 17-40.
+- Larson, L. M., Rottinghaus, P. J., & Borgen, F. H. (2002). Meta-analyses of Big Six interests and Big Five personality factors. Journal of Vocational Behavior, 61(2), 217-239.
+- Mount, M. K., Barrick, M. R., Scullen, S. M., & Rounds, J. (2005). Higher-order dimensions of the Big Five personality traits and the Big Six vocational interest types. Personnel Psychology, 58(2), 447-478.

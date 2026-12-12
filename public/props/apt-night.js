@@ -6,6 +6,9 @@
 //   출입문 차양 밑 등(0.4 × 0.05 × 0.4)
 // 문주: 기둥 위 등(받침 0.5 × 0.1, 등 0.36 × 0.45 × 0.36, 갓 0.46 × 0.08), 가로보 밑 등 둘(±span / 4, 0.35 × 0.05 × 0.35), 진입로 가운데 빛 웅덩이
 // 경비실: 진입로 쪽 유리 띠(1.9 × 0.8) 앞 불빛 상자
+// 문주 없는 단지(apt-grounds 문주는 경비실 있는 단지만): 단지 상자 25 m 안 진입로(등급 4~6, 폭 ≤ 10 m) 4 m 점 중 큰길(등급 ≤ 3) 중심선에서 반폭 + 6 ~ 60 m이고
+//   가장 가까운 점에 진입로 양옆(반폭 + 0.9 m) 벽돌 등 기둥 둘(0.6 × 2.4 m, 받침, 등 0.32 × 0.4 m, 갓) + 진입로 빛 웅덩이. 기둥 다섯 점이 건물,길(0.3 m),apt-grounds 상자 밖,
+//   다른 등 8 m 밖일 때만, 단지마다 하나. 진입로가 타일에 없으면 큰길 쪽 어귀(큰길 반폭 + 3 m, 폭 6 m, 안쪽 8 m가 비었을 때)
 // 주차 가로등: 같은 동,같은 쪽 칸 4개 이상 이어진 줄 끝(마지막 칸 가운데에서 줄 방향 2.25m, 칸 깊이 가운데), 9칸 이상이면 양끝, 기둥 0.12 × 6m + 줄 쪽 팔 1m + 등 머리,
 //   발밑 둘레 0.4m가 건물 밖, 길(등급 ≤ 6) 0.5m 밖, apt-grounds 상자 바닥(+0.3m) 밖일 때만. 빛 웅덩이 7 × 7m(땅 높이 차 0.35m 넘으면 0.8, 0.6배, 안 되면 생략)
 // 메시: 낮 상자 apt-night(등 기둥,받침,갓: Lambert + instanceColor, DC +1), 밤 불빛 apt-night-glow(밤에만, 따뜻한 흰빛 = 밤 창 불빛 색(1, 0.78, 0.45) × uGlow, DC +1),
@@ -18,7 +21,7 @@ export function make(L) {
   const { max: Mmax, min: Mmin, hypot: Mhypot, atan2: Matan2, sin: Msin, cos: Mcos, abs: Mabs } = Math;
   const lin = c => c.map(v => v ** 2.2);
   const AB = makeBlocks(L), AG = makeGrounds(L);
-  const POLE = lin([0.3, 0.31, 0.33]), HEAD = lin([0.9, 0.88, 0.82]), BASE = lin([0.2, 0.2, 0.22]);
+  const POLE = lin([0.3, 0.31, 0.33]), HEAD = lin([0.9, 0.88, 0.82]), BASE = lin([0.2, 0.2, 0.22]), BRICK = lin([0.55, 0.33, 0.25]);
   // 밤 창 불빛 색(public/data/streamer-shaders.json 창 불빛 vec3(1., .78, .42) 무리)
   const WARM = [1, 0.78, 0.45], GLOW = 1.2, LIT = 0.85;
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
@@ -26,7 +29,7 @@ export function make(L) {
   // 반환 [{ x, y(가운데), z, yaw, s, col, n(밤에만 = 낮 메시에 안 그림), lh(밤 불빛 복사), pool([x, z, k]) }]
   //   기록 placeSteps.last = { cores, wins, lit, gates, booths, lamps, pools }
   function* placeSteps(ctx) {
-    const { bAt, rd, H } = ctx, out = [], st = { cores: 0, wins: 0, lit: 0, gates: 0, booths: 0, lamps: 0, pools: 0, lampAt: [] };
+    const { bAt, rd, H } = ctx, out = [], st = { cores: 0, wins: 0, lit: 0, gates: 0, booths: 0, lamps: 0, pools: 0, lampAt: [], entries: 0, entryAt: [] };
     const box = (x, y, z, yaw, s, col, f) => out.push({ x, y, z, yaw, s, col, ...f });
     // 계단실
     yield* AB.placeSteps(ctx);
@@ -80,6 +83,66 @@ export function make(L) {
         box(x - ux * 1.0, g + 5.88, z - uz * 1.0, yaw, [0.3, 0.14, 0.5], HEAD, { lh: 1 });
         out.push({ pool: [x - ux * 1.0, z - uz * 1.0, 1], n: 1, x, y: g, z, yaw, s: [0, 0, 0], col: HEAD });
         st.lamps++; st.lampAt.push([x, z]);
+      }
+    }
+    // 문주 없는 단지 어귀 등 기둥(gpu-a shots-1213-f 3: 김해 시험 단지 18곳 중 문주 4곳뿐이라 입구 등이 안 보임)
+    const roads = ctx.roads || [];
+    const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Mhypot(x - ax - t * dx, z - az - t * dz); };
+    for (const cx of rec.complexes) {
+      if (rec.gates.some(q => q.bo.cx === cx)) continue;
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (const { b } of cx) { x0 = Mmin(x0, b.x0); z0 = Mmin(z0, b.z0); x1 = Mmax(x1, b.x1); z1 = Mmax(z1, b.z1); }
+      const inBox = (x, z, m) => x >= x0 - m && x <= x1 + m && z >= z0 - m && z <= z1 + m;
+      const main = roads.filter(r => r.c <= 3 && r.pts?.length > 1 && r.pts.some(([x, z]) => inBox(x, z, 120)));
+      if (!main.length) continue;
+      const cand = [];
+      // q.ex, ez = 어귀를 지나는 방향(진입로 방향), 기둥은 그 가로 ±off
+      for (const r of roads) {
+        if (r.c < 4 || r.c > 6 || r.w > 10 || !(r.pts?.length > 1)) continue;
+        for (let i = 1; i < r.pts.length; i++) {
+          const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i], l = Mhypot(bx - ax, bz - az); if (l < 1) continue;
+          const ex = (bx - ax) / l, ez = (bz - az) / l;
+          for (let t = 0; t <= l; t += 4) {
+            const x = ax + ex * t, z = az + ez * t; if (!inBox(x, z, 25)) continue;
+            let dm = Infinity, hw = 0;
+            for (const m of main) for (let j = 1; j < m.pts.length; j++) { const d = segD(x, z, ...m.pts[j - 1], ...m.pts[j]); if (d < dm) { dm = d; hw = m.w / 2; } }
+            if (dm < hw + 6 || dm > 60) continue;
+            cand.push({ x, z, ex, ez, off: r.w / 2 + 0.9, dm });
+          }
+        }
+      }
+      cand.sort((a, b) => a.dm - b.dm || a.x - b.x || a.z - b.z);
+      // 진입로가 타일에 없으면(단지가 큰길에 바로 붙음): 큰길(단지 상자 30 m 안) 4 m 점에서 단지 쪽으로 반폭 + 3 m인 어귀(폭 6 m, 큰길과 나란한 기둥 둘),
+      //   어귀에서 안쪽 8 m(2 m마다)가 건물,apt-grounds 상자 밖이고 단지 가운데에 더 가까워질 때, 단지 가운데에 가까운 순
+      const ccx = (x0 + x1) / 2, ccz = (z0 + z1) / 2, alt = [];
+      for (const m of main) for (let i = 1; i < m.pts.length; i++) {
+        const [ax, az] = m.pts[i - 1], [bx, bz] = m.pts[i], l = Mhypot(bx - ax, bz - az); if (l < 1) continue;
+        const ex = (bx - ax) / l, ez = (bz - az) / l;
+        for (let t = 0; t <= l; t += 4) {
+          const px = ax + ex * t, pz = az + ez * t; if (!inBox(px, pz, 30)) continue;
+          let nx = -ez, nz = ex; if ((ccx - px) * nx + (ccz - pz) * nz < 0) { nx = -nx; nz = -nz; }
+          const d = m.w / 2 + 3, x = px + nx * d, z = pz + nz * d;
+          if (Mhypot(x - ccx, z - ccz) >= Mhypot(px - ccx, pz - ccz)) continue;
+          let open = true; for (let k = 0; k <= 8 && open; k += 2) { const qx = x + nx * k, qz = z + nz * k; open = !inB(qx, qz) && !inAG(qx, qz) && (k === 0 || !rd(qx, qz, 0.3, 3)); }
+          if (open) alt.push({ x, z, ex: nx, ez: nz, off: 3, dm: Mhypot(x - ccx, z - ccz) });
+        }
+      }
+      alt.sort((a, b) => a.dm - b.dm || a.x - b.x || a.z - b.z);
+      for (const q of [...cand, ...alt]) {
+        const off = q.off, P = [1, -1].map(sd => [q.x - q.ez * off * sd, q.z + q.ex * off * sd]);
+        if (!P.every(([x, z]) => [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]].every(([a, b]) => !inB(x + a, z + b) && !rd(x + a, z + b, 0.3, 6) && !inAG(x + a, z + b)))) continue;
+        if ([...st.lampAt, ...st.entryAt].some(([a, b]) => Mhypot(a - q.x, b - q.z) < 8)) continue;
+        const yaw = Matan2(q.ex, q.ez);
+        for (const [x, z] of P) {
+          const g = H(x, z);
+          box(x, g + 1.2 - 0.05, z, yaw, [0.6, 2.4 + 0.1, 0.6], BRICK);
+          box(x, g + 2.45, z, yaw, [0.7, 0.1, 0.7], BASE);
+          box(x, g + 2.7, z, yaw, [0.32, 0.4, 0.32], HEAD, { lh: 1 });
+          box(x, g + 2.94, z, yaw, [0.42, 0.08, 0.42], BASE);
+        }
+        out.push({ pool: [q.x, q.z, 0.8], n: 1, x: q.x, y: H(q.x, q.z), z: q.z, yaw, s: [0, 0, 0], col: HEAD });
+        st.entries++; st.entryAt.push([q.x, q.z]);
+        break;
       }
     }
     placeSteps.last = st;

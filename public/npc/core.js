@@ -281,11 +281,11 @@ export function computeSpawnWeight(n, c = {}) {
 // 외형은 프로필(성별, 나이, 직업)에서 정한다. 현장 작업복(kr-worker)은 남자 모델이라 여자는 사무복이나 청년복으로
 export const pickCitizenArchetype = n => {
   const f = +(n?.sex === T.ch.sx[1]), a = num(n?.age, 35), o = n?.occupation || '';
-  return T.ar[isKid(n) || a < 14 ? 5 + f : a >= 65 ? 7 + f : !f && npcRe('wk', o) ? 4 : a <= 29 || npcRe('p1', o) ? 2 + f : f];
+  return T.ar[isKid(n) || a < 12 ? 5 + f : a >= 65 ? 7 + f : !f && npcRe('wk', o) ? 4 : a <= 29 || npcRe('p1', o) ? 2 + f : f];
 };
 // 외형 a가 시민 n의 성별, 나이와 맞는지 (T.ar 순서: 사무 남녀, 청년 남녀, 작업복 남, 아이 남녀, 어르신 남녀)
 export const arFits = (a, n) => {
-  const i = T.ar.indexOf(a), g = +(n?.sex === T.ch.sx[1]), y = num(n?.age, 35), k = isKid(n) || y < 14;
+  const i = T.ar.indexOf(a), g = +(n?.sex === T.ch.sx[1]), y = num(n?.age, 35), k = isKid(n) || y < 12;
   return !n || i < 0 || g === +'010100101'[i] && (i === 5 || i === 6 ? k : !k && (i > 6 ? y >= 60 : i > 1 && i < 4 ? y <= 39 : y >= (i > 3 ? 18 : 22) && y <= 69));
 };
 // 보호자 n과 함께 다니는 초등학생 프로필 (f: 여자아이)
@@ -298,6 +298,24 @@ export const fitLook = (a, n, pool, hs, ok) => {
   return !m && n && !isKid(n) ? [a, mkKid(n, i - 5, hs >>> 0)] : m?.length ? [a, m[(hs >>> 0) % m.length]] : n && ok(b) ? [b, n] : [a, n];
 };
 
+// 실제 키: 성인은 사이즈코리아 8차(2020~21) 성별, 나이대 평균 키, 아이와 청소년은 2017 소아청소년 성장도표 50백분위(질병관리청), 사람마다 표준편차 약 5.4cm.
+// 값은 공개 표를 반올림한 추정이며, 모델 키(manifest heightM)로 나눠 인스턴스 배율로 쓴다
+export const HB = [96, 103, 110, 116, 122, 128, 133, 139, 145, 151, 159, 165, 169, 171, 173, 174], HG = [95, 102, 109, 115, 121, 127, 133, 139, 146, 152, 156, 158, 160, 160, 160, 161];
+export const HM = [174, 174, 172, 170, 167, 164], HF = [161, 161, 159, 157, 155, 151];
+export const realHs = (n, h0, mh) => {
+  const z = cl((((h0 >>> 4) & 255) + ((h0 >>> 12) & 255) + ((h0 >>> 20) & 255)) / 255 - 1.5, -1.5, 1.5) * 2, f = n?.sex === T.ch.sx[1];
+  if (!n) return .96 + (h0 % 8) * .01;
+  const age = cl(+n.age || 35, 3, 99), cm = age < 19 ? (f ? HG : HB)[cl(Math.round(age) - 3, 0, 15)] * (1 + z * .025) : (f ? HF : HM)[cl(Math.floor(age / 10) - 2, 0, 5)] + z * 5.4;
+  return cl(cm / 100 / mh, .7, 1.45);
+};
+// 걷는 속도(m/s): Bohannon and Andrews 2011 메타분석의 편한 걸음 속도(성별, 나이대)에 도시 보도 보정 0.93(혼잡, 구경, 추정).
+// 아이는 6세 미만 약 0.9, 6~12세 약 1.04 m/s (추정). 개인차와 성격, 날씨는 npc.js에서 곱한다
+const SPM = [1.36, 1.43, 1.43, 1.43, 1.34, 1.26, 0.97], SPF = [1.34, 1.34, 1.39, 1.31, 1.24, 1.13, 0.94];
+export const realSpd = n => {
+  if (!n || !(+n.age >= 0)) return 0;
+  const age = +n.age; if (age < 13) return rd(0.93 * (age < 6 ? 0.95 : 1.12), 2);
+  return rd(0.93 * (n.sex === T.ch.sx[1] ? SPF : SPM)[cl(Math.floor(age / 10) - 2, 0, 6)], 2);
+};
 export const getArchetypeCadence = a => ARCHETYPE_CADENCE[!import.meta.env?.PROD && a === 'kr-kid-m' ? T.ar[5] : !import.meta.env?.PROD && a === 'kr-kid-f' ? T.ar[6] : a] || ARCHETYPE_CADENCE[T.ar[2]];
 export const stepWalkPhase = (p, d, a, s = 1) => ((p || 0) + (d > 0 ? d / (getArchetypeCadence(a).strideLen * mx(0.4, s)) : 0)) % 1;
 

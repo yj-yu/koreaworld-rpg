@@ -1,0 +1,13 @@
+{
+  "id": "sinan-gageodo-lighthouse",
+  "kind": "landmark",
+  "name": "Gageodo Lighthouse, Sinan (신안 소흑산도 등대)",
+  "files": ["models/heroes/sinan-gageodo-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [125.099205, 34.094707],
+  "notes": "Unplaced original Blender exterior of the registered lighthouse tower and projecting entrance porch on Gageodo. KHS reports 7.60 m height and 4.25 square meters of building area (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413603800000&ctptUid=13898859682979301471). The Mokpo maritime office confirms the height and exterior lantern ladder (https://mokpo.mof.go.kr/ko/page.do?menuIdx=1254). The provisional WGS84 shaft center [125.099205, 34.094707] and entry bearing of about 170 degrees true are estimated from OpenStreetMap way 744657174 (https://www.openstreetmap.org/way/744657174), supported by the KHS aerial view. The KHS locator [125.099260, 34.094611] is about 12 m from that estimated center. Confirm the center, true entry bearing and terrace grade before placement. In the model, Y=0 is the shaft base center, +Y is up and +Z faces the entrance. The 7.60 m height is assigned to the cap finial, and the 7.79 m vane top is estimated. The 3.06 x 7.79 x 3.57 m bounds are in meters, X/Y/Z. Corbel spacing and total count, porch and gallery dimensions, glazing and ladder fittings are modeled estimates. Blender renders were compared with the KHS front, side, rear and aerial views for the round shaft, projecting porch, wide gallery and conical lantern cap. Reimported GLB ray checks confirmed the gallery projection, roof taper, door recess and 18 modeled corbels. See audit/regional-landmarks/sinan-gageodo-lighthouse.md for references and verification."
+}
