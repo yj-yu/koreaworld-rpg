@@ -33,13 +33,13 @@ export function create(THREE) {
       }
       return best > -9 ? [best, c] : null;
     };
-    const P = [], N = [], Cc = [], U = [], I = [];
+    const P = [], N = [], Cc = [], U = [], I = [], K = []; let kc = 0;
     // 표면을 따르는 타원 데칼: 가운데 1 + 가장자리 n 정점, 법선은 앞쪽
     // lid: 눈(검은 눈동자,반짝임) 정점은 uv.y에 10 + 눈 높이를 적어 둔다. 셰이더(blink)가 이 높이로 눈을 위아래로 눌러 깜빡인다(uv.y는 본 가중치라 1을 넘으면 1로 잘린다)
     const disk = (x, y, rx, ry, n, rgb, lift, lid) => {
       const c0 = surf(x, y); if (!c0) return 0;
       const base = nv0 + P.length / 3, col0 = typeof rgb === 'function' ? rgb(c0[1]) : rgb, wy = lid ? 10 + eyeY : 1;
-      const put = (px, py, pz) => { P.push(px, py, pz); N.push(0, 0, 1); Cc.push(...col0); U.push(5 * 256 + 5, wy); };
+      const put = (px, py, pz) => { P.push(px, py, pz); N.push(0, 0, 1); Cc.push(...col0); U.push(5 * 256 + 5, wy); K.push(kc); };
       put(x, y, c0[0] + lift * 1.6);
       for (let k = 0; k < n; k++) {
         const t = k / n * Math.PI * 2, px = x + Math.cos(t) * rx, py = y + Math.sin(t) * ry, s = surf(px, py);
@@ -54,19 +54,39 @@ export function create(THREE) {
       const ex = cx + e * dx;
       ok += disk(ex, eyeY, h * .046, h * .06, 10, ink, .0025, 1);
       disk(ex + h * .016, eyeY + h * .022, h * .013, h * .013, 6, shine, .0045, 1);
-      disk(cx + e * (dx + h * .05), eyeY - h * .105, h * .05, h * .028, 8, blush, .0012);
+      kc = 6; disk(cx + e * (dx + h * .05), eyeY - h * .105, h * .05, h * .028, 8, blush, .0012); kc = 0;
     }
     if (ok < 2) return g;
+    // 안경테(분류 7): 눈마다 고리 하나 + 콧등 다리. 안경 쓴 사람만 보이고(셰이더가 aLk.z 부호로 고른다), 아니면 머리 속으로 넣는다
+    const ring = (x, y, ri, ro, n) => {
+      const base = nv0 + P.length / 3; let okR = 1;
+      for (let k = 0; k < n && okR; k++) for (const r of [ri, ro]) {
+        const t = k / n * Math.PI * 2, px = x + Math.cos(t) * r, py = y + Math.sin(t) * r * .92, sf = surf(px, py) || surf(x, y);
+        if (!sf) { okR = 0; break; }
+        P.push(px, py, sf[0] + .006); N.push(0, 0, 1); Cc.push(.035, .03, .03); U.push(5 * 256 + 5, 1); K.push(7);
+      }
+      if (!okR) return 0;
+      for (let k = 0; k < n; k++) { const a = base + k * 2, b = base + ((k + 1) % n) * 2; I.push(a, a + 1, b, b, a + 1, b + 1); } /* 앞(+z)에서 반시계: 한쪽 면 재질이라 뒤집히면 안 보인다 */
+      return 1;
+    };
+    const gl0 = P.length, gR = h * .088, gr = h * .07;
+    let gOk = ring(cx - dx, eyeY + h * .005, gr, gR, 14) && ring(cx + dx, eyeY + h * .005, gr, gR, 14);
+    if (gOk) {
+      const bx = dx - gR, by = eyeY + h * .03, bt = h * .011, base = nv0 + P.length / 3;
+      for (const [x, y] of [[cx - bx, by - bt], [cx + bx, by - bt], [cx + bx, by + bt], [cx - bx, by + bt]]) { const sf = surf(x, y) || surf(cx, eyeY); if (!sf) { gOk = 0; break; } P.push(x, y, sf[0] + .006); N.push(0, 0, 1); Cc.push(.035, .03, .03); U.push(5 * 256 + 5, 1); K.push(7); }
+      if (gOk) I.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+    if (!gOk) { const keep = gl0 / 3; P.length = keep * 3; N.length = keep * 3; Cc.length = keep * 3; U.length = keep * 2; K.length = keep; while (I.length && I[I.length - 1] >= nv0 + keep) I.length -= 3; }
     // 입: 얼굴 표면을 따라가는 가로 띠(7칸 x 2줄). uv.y = 20 + 칸 번호(0~6)로 표시하고, 셰이더(blink)가 기분에 따라 입꼬리를 올리거나 내린다
     const mY = y0 + h * .245, mW = h * .08, mT = h * .014, lip = [.24, .06, .07], mb = nv0 + P.length / 3, MC = 7;
     let mOk = 1;
     for (let r = 0; r < 2; r++) for (let k = 0; k < MC; k++) {
       const x = cx + (k / (MC - 1) * 2 - 1) * mW, y = mY + (r ? mT : -mT) * (1 - .4 * Math.abs(k / (MC - 1) * 2 - 1)), sf = surf(x, y);
       if (!sf) { mOk = 0; break; }
-      P.push(x, y, sf[0] + .002); N.push(0, 0, 1); Cc.push(...lip); U.push(5 * 256 + 5, 20 + k);
+      P.push(x, y, sf[0] + .002); N.push(0, 0, 1); Cc.push(...lip); U.push(5 * 256 + 5, 20 + k); K.push(0);
     }
     if (mOk) for (let k = 0; k < MC - 1; k++) I.push(mb + k, mb + k + 1, mb + MC + k + 1, mb + k, mb + MC + k + 1, mb + MC + k);
-    else { const keep = mb - nv0; P.length = keep * 3; N.length = keep * 3; Cc.length = keep * 3; U.length = keep * 2; }
+    else { const keep = mb - nv0; P.length = keep * 3; N.length = keep * 3; Cc.length = keep * 3; U.length = keep * 2; K.length = keep; }
     const catF = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
     const g2 = new THREE.BufferGeometry();
     g2.setAttribute('position', new THREE.BufferAttribute(catF(pos, P), 3));
@@ -74,8 +94,34 @@ export function create(THREE) {
     g2.setAttribute('color', new THREE.BufferAttribute(catF(col, Cc), 3));
     g2.setAttribute('uv', new THREE.BufferAttribute(catF(uv, U), 2));
     const nI = new Uint32Array(idx.length + I.length); nI.set(idx); nI.set(I, idx.length); g2.setIndex(new THREE.BufferAttribute(nI, 1));
+    g2.setAttribute('aCls', new THREE.BufferAttribute(catF(classify(col, uv, nv0), K), 1));
     g.dispose();
     return g2;
+  };
+  // 겉모습 분류(플레이어 아바타와 같은 외형 규칙 public/avatar/look.js를 인스턴스마다 칠하려고): 1 피부, 2 머리카락, 3 윗옷, 4 아래옷,
+  // 6 볼터치(피부색에서 만든다), 7 안경테, 0 그대로(신발, 가방, 셔츠 깃, 넥타이 등). 아키타입 GLB는 정점 색이 재질마다 한 가지라
+  // 본과 색으로 나눈다: 피부는 살구색 비율, 머리카락은 머리 본(5)에서 가장 많은 피부 아닌 색, 윗옷은 몸통과 팔 본, 아래옷은 다리 본에서 가장 많은 색.
+  // 정장처럼 위아래 색이 같으면 모두 윗옷으로 칠해 늘 한 벌로 맞는다
+  const classify = (col, uv, n) => {
+    const out = new Float32Array(n), key = i => (Math.round(col[i * 3] * 255) << 16) | (Math.round(col[i * 3 + 1] * 255) << 8) | Math.round(col[i * 3 + 2] * 255);
+    const bone = i => Math.min(19, Math.round(uv[i * 2]) >> 8);
+    // 피부는 손(손목 본 9, 13)에서 가장 많은 살구빛 색과 정확히 같은 색만(살색 비슷한 갈색 재킷을 맨살로 칠하던 문제)
+    const tone = i => { const r = col[i * 3], g = col[i * 3 + 1], b = col[i * 3 + 2]; return r > .45 && r > g && g > b && g / r > .5 && g / r < .8 && b / r > .25; };
+    const sm = new Map(); for (let i = 0; i < n; i++) { const b = bone(i); if ((b === 9 || b === 13) && uv[i * 2 + 1] < 5 && tone(i)) { const k = key(i); sm.set(k, (sm.get(k) || 0) + 1); } }
+    let sK = -1, sN = 0; for (const [k, c] of sm) if (c > sN) { sN = c; sK = k; }
+    const skin = i => key(i) === sK;
+    const TOPB = new Set([0, 1, 2, 3, 6, 7, 8, 10, 11, 12]), BOTB = new Set([14, 15, 17, 18]);
+    const cnt = f => { const m = new Map(); for (let i = 0; i < n; i++) if (uv[i * 2 + 1] < 5 && !skin(i) && f(bone(i))) { const k = key(i); m.set(k, (m.get(k) || 0) + 1); } return m; };
+    const most = f => { let b = -1, bn = 0; for (const [k, c] of cnt(f)) if (c > bn) { bn = c; b = k; } return b; };
+    // 머리카락은 머리 본에서 정점 40개 넘는 색 모두(어르신 쪽머리처럼 두 가지 회색으로 된 머리가 반만 칠해지던 문제). 눈썹, 눈 같은 작은 조각은 그대로
+    const hS = new Set([...cnt(b => b === 5)].filter(e => e[1] > 40).map(e => e[0]));
+    const tK = most(b => TOPB.has(b)), bK = most(b => BOTB.has(b));
+    for (let i = 0; i < n; i++) {
+      if (uv[i * 2 + 1] >= 5) continue;
+      const b = bone(i), k = key(i);
+      out[i] = skin(i) ? 1 : (hS.has(k) && (b === 5 || b === 4)) ? 2 : k === tK ? 3 : k === bK ? 4 : 0;
+    }
+    return out;
   };
   const merge = gs => {
     const G = new THREE.BufferGeometry(), cat = (arrs, C = Float32Array) => { const o = new C(arrs.reduce((n, x) => n + x.length, 0)); let q = 0; for (const x of arrs) o.set(x, q), q += x.length; return o; };
@@ -90,6 +136,7 @@ export function create(THREE) {
       nv += n;
     });
     AT.forEach((k, j) => G.setAttribute(k, new THREE.BufferAttribute(cat(A[j]), gs.find(g => g).attributes[k].itemSize)));
+    if (gs.every(g => !g || g.attributes.aCls)) G.setAttribute('aCls', new THREE.BufferAttribute(cat(gs.filter(Boolean).map(g => g.attributes.aCls.array)), 1));
     G.setAttribute('aKd', new THREE.BufferAttribute(cat(kd), 1));
     if (I.length) G.setIndex(new THREE.BufferAttribute(cat(I, Uint32Array), 1));
     return G;

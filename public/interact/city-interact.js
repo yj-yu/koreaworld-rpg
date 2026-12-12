@@ -1,5 +1,5 @@
 import { hypot } from '../lib/hyp.js';
-import { hoursFor, isOpenAt } from '../lib/shop-hours.js';
+import { hoursFor, isOpenAt, LUNCH, lunchOf } from '../lib/shop-hours.js';
 // E 키 도시 상호작용 (편의점,카페,식당,ATM,약국, 벤치,공중전화,음수대,운동기구,한강 라면, 지하철 개찰구, 버스 대기 승차, 따릉이, 택시, 보행자 버튼)
 // Vite 번들 밖 모듈: 처음 걸을 때 한 번 받습니다. three.js를 쓰지 않고 장면의 기존 메시(InstancedMesh 행렬, 간판 signInfo)와 교통 데이터만 읽습니다.
 // 표,문구,가격은 data/city-interact.json (가격은 대표 예시값, 실제 가게 가격 아님). 다른 모듈은 register({ near(x, z) }) 로 후보를 더할 수 있습니다.
@@ -171,7 +171,7 @@ export async function createCityInteract(g) {
   // 게임 시각: 디버그 __game.hour, 시민 시계(npc simH, 생활 모드), 없으면 하늘 단계(todH). 교통과 시민이 쓰는 순서와 같다
   const hourNow = () => { const h = +globalThis.__game?.hour; return h >= 0 ? h % 24 : g.npc?.()?.simH ?? J.todH[g.env.tod] ?? 12; };
   // 요일마다 다른 업종(은행, 의원, 약국 등)은 lib/shop-hours.js가 openDay에서 고른다
-  const isOpen = k => isOpenAt(k, hourNow(), J);
+  const isOpen = (k, c) => isOpenAt(k, hourNow(), J, Date.now(), c ? c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z) : '');
   const buy = (k, icon) => (J.menu[k] || []).map(([name, n, fx]) => [name, n, () => pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() })).then(ok => {
     if (ok && fx) setTimeout(() => effect(fx, icon), 1500);
     return ok;
@@ -306,9 +306,9 @@ export async function createCityInteract(g) {
   const act = {
     shop(c) {
       const k = c.sk, link = naver(c.name, c.x, c.z, k);
-      if (!c.inRoom && J.rooms[k] && isOpen(k)) return enter(c);
+      if (!c.inRoom && J.rooms[k] && isOpen(k, c)) return enter(c);
       if (k === 'info') { placeInfo(link, '🏬 ' + c.name); return show('🏬 ' + c.name, J.cat[c.cat] || '', [], link); }
-      if (!isOpen(k)) { const s = hoursFor(k, J); return show(c.icon + ' ' + c.name, s === null ? fmt(T.closedDay, { a: J.open[k][0], b: J.open[k][1] % 24 }) : fmt(T.closed, { a: s[0], b: s[1] % 24 }), [], link); }
+      if (!isOpen(k, c)) { const s = hoursFor(k, J, Date.now(), c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)), lb = lunchOf(k, Date.now(), c.name + '@' + Math.round(c.x) + ',' + Math.round(c.z)), hn = hourNow(); if (s && lb && hn >= lb[0] && hn < lb[1] && hn >= s[0] && hn < s[1]) return show(c.icon + ' ' + c.name, fmt(LUNCH[k] ? T.closedLunch : T.closedBreak, { a: lb[0], b: lb[1] }), [], link); return show(c.icon + ' ' + c.name, s === null ? fmt(T.closedDay, { a: J.open[k][0], b: J.open[k][1] % 24 }) : fmt(T.closed, { a: s[0], b: s[1] % 24 }), [], link); }
       // 식당은 가게마다 메뉴가 달라서 지어낸 메뉴 대신 '밥 먹기' 하나만 (실제 메뉴는 가게 정보 창)
       const meal0 = J.meal[k], E = window.__game?.econ, ec = E?.shopLine?.(c); // 경제 시뮬레이션: 외식 물가 지수와 가게 추정치
       const meal = meal0 && [meal0[0], Math.round(meal0[1] * (E?.px?.('FOOD') || 1) / 100) * 100];
@@ -373,23 +373,32 @@ export async function createCityInteract(g) {
       const tr = g.traffic(), rows = [], seen = new Set();
       for (const ag of tr?.agents || []) if (ag.active && ag.isBus && !seen.has(ag.lineNo)) {
         const d = hypot(ag.motion[4] - c.x, ag.motion[6] - c.z);
-        if (d < 900) { seen.add(ag.lineNo); rows.push([d, fmt(T.busEta, { no: ag.showNo ?? ag.lineNo, name: ag.showName ?? ag.lineName, m: Math.max(1, Math.round(d / 8 / 60)), d: Math.round(d) })]); }
+        if (d < 900) { seen.add(ag.lineNo); rows.push([d, fmt(globalThis.__i18n?.tr?.(T.busEta) ?? T.busEta, { no: ag.showNo ?? ag.lineNo, name: ag.showName ?? ag.lineName, m: Math.max(1, Math.round(d / 4.5 / 60)), d: Math.round(d) })]); } // 틀을 먼저 번역하고 채운다. 정류장 정차 포함 평균 약 16 km/h (단순화)
       }
       rows.sort((a, b) => a[0] - b[0]);
       // 서울 시내버스는 대략 04:00 첫차, 00:30~01:00 막차. 그 사이에는 심야버스(N, 교통카드 2,500원)만 다닌다.
       // 단순화: 교통 시뮬은 노선을 바꾸지 않으므로 이 시간에는 도착 목록 대신 안내를 보이고 심야 요금을 받는다
       const h = hourNow(), [n0, n1] = J.busNightH, nt = h >= n0 && h < n1, ez = !nt && h >= n1 && h < J.earlyH, fare = nt ? J.fare.busNight : ez ? J.fare.early.bus : J.fare.bus;
-      const sub = nt ? T.busNight : [ez && T.early, rows.length ? rows.slice(0, 4).map(r => r[1]).join('\n') : T.busNone].filter(Boolean);
+      const sub = nt ? T.busNight : [ez && T.early, ...(rows.length ? rows.slice(0, 4).map(r => r[1]) : [T.busNone])].filter(Boolean); // 줄마다 따로
       return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z, f: fare }; g.toast(T.busWaiting); }]]);
     },
     taxi() {
       // 서울 중형택시 심야 할증(2022-12 시행): 22~23시, 02~04시 20 %, 23~02시 40 %. 100원 단위
       const p = st.pos, h = hourNow() % 24, nk = J.fare.night.find(([a, b]) => a <= h && h < b)?.[2] || 1;
-      return show(T.taxiT, nk > 1 ? fmt(T.taxiNight, { p: Math.round(nk * 100 - 100) }) : '', J.taxi.map(([name, lat, lon]) => {
-        const [x, z] = g.toXZ(lat, lon), m = hypot(x - p.x, z - p.z) * 1.3;
+      // 행선지: 깃든 사람의 집, 일터, 지금 소원 장소, 최근 찾은 곳(검색), 그다음 이름난 곳. 1 km 안(서 있는 곳 포함)은 걸어가면 되므로 뺀다
+      const me = g.npc?.()?.life?.n, an = me?.anchors || {}, ll = a => a && Number.isFinite(+a.lat) ? g.toXZ(+a.lat, +a.lon) : null, P = (T.taxiPl || []).map(t => globalThis.__i18n?.tr?.(t) ?? t), L0 = []; // 머리말은 먼저 번역 (장소 이름과 한 줄이라 화면 번역기가 놓친다)
+      const add = (nm, xz) => xz && L0.push([nm, xz[0], xz[1]]);
+      add(P[0], ll(an.home)); add(P[1], ll(an.work)); // 집, 일터 주소는 길어서 화면 번역기가 순서를 뒤섞으므로 이름만
+      const w = globalThis.__game?.wishAt; if (w && Number.isFinite(w.x)) add(P[2] + (w.label ? ': ' + w.label : ''), [w.x, w.z]);
+      try { const r = JSON.parse(localStorage.getItem('seoulworld_recent_tp_v1'))?.[0]; if (r && Number.isFinite(+r[3])) add(P[3] + ': ' + r[0], [+r[3], +r[4]]); } catch {}
+      for (const [name, lat, lon] of J.taxi) add(name, g.toXZ(lat, lon));
+      return show(T.taxiT, nk > 1 ? fmt(T.taxiNight, { p: Math.round(nk * 100 - 100) }) : '', L0.map(([name, x, z]) => {
+        const m = hypot(x - p.x, z - p.z) * 1.3; if (m < 1e3) return null;
         const n = Math.round((J.fare.taxiBase + Math.max(0, Math.ceil((m - J.fare.taxiBaseM) / J.fare.taxiStepM)) * J.fare.taxiStep) * nk / 100) * 100;
-        return ['🚕 ' + name, n, () => pay(n).then(ok => { if (ok) ride(x, z, fmt(T.taxiGo, { d: name, km: (m / 1e3).toFixed(1), n: n.toLocaleString() })); return ok; })];
-      }));
+        // 걸리는 시간: 잡는 데 4분 + 도로 거리 / 시내 평균 약 22 km/h (서울시 택시 통행속도 근사, 단순화). 시민 시계를 그만큼 앞당긴다
+        const t = Math.round(4 + m / 1e3 / 22 * 60);
+        return ['🚕 ' + name, n, () => pay(n).then(ok => { if (ok) ride(x, z, fmt(T.taxiGo, { d: name, km: (m / 1e3).toFixed(1), t, n: n.toLocaleString() }), t); return ok; })];
+      }).filter(Boolean));
     },
     bike(c) {
       const ph = g.phone?.();
@@ -410,9 +419,9 @@ export async function createCityInteract(g) {
 
   // 택시: 화면을 어둡게 했다가 목적지 길가로 이동
   const fade = el('div', 'ci-fade', null, D.body), flash = el('div', 'ci-fade ci-flash', null, D.body);
-  function ride(x, z, msg) {
+  function ride(x, z, msg, min = 0) {
     fade.classList.add('on');
-    setTimeout(async () => { const r = g.streamer.nearestRoad(x, z, 60); await g.teleport(r ? r.x + 3 : x, r ? r.z + 3 : z); fade.classList.remove('on'); g.toast(msg); }, 900);
+    setTimeout(async () => { const r = g.streamer.nearestRoad(x, z, 60); await g.teleport(r ? r.x + 3 : x, r ? r.z + 3 : z); if (min) g.npc?.()?.advClock?.(min); fade.classList.remove('on'); g.toast(msg); }, 900);
   }
 
   // 앉기: walking.js가 st.seat()가 true인 동안 이동,중력을 건너뜁니다. 움직이거나 점프하면 일어납니다.

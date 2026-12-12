@@ -186,16 +186,14 @@ function drawRoadSignCell(ctx, i, ko, en, nums) {
   ctx.fillText(en, cx, oy + 96, w);
 }
 
+// 아틀라스는 GPU에만 둔다(2048x2048 캔버스 16 MB를 들고 있지 않음, iOS에서는 캔버스도 GPU 메모리를 따로 잡는다).
+// 칸은 512x128 작은 캔버스에 같은 좌표계(정수 평행이동)로 그려 그 자리에 올리므로 칸 안 픽셀은 큰 캔버스에 그리던 때와 같다.
 function buildRoadSignAtlas(signs) {
   if (typeof document === 'undefined') return new THREE.CanvasTexture({ width: 1, height: 1 });
-  const cv = document.createElement('canvas');
-  cv.width = cv.height = 2048;
-  const ctx = cv.getContext('2d');
-  ctx.fillStyle = '#004C97';
-  ctx.fillRect(0, 0, 2048, 2048);
-  for (let i = 0; i < Mmin(64, signs.length); i++) drawRoadSignCell(ctx, i, signs[i][0], signs[i][1], null);
-  const t = Object.assign(new THREE.CanvasTexture(cv), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
-  t.userData.ctx = ctx;
+  const t = Object.assign(new THREE.DataTexture(null, 2048, 2048, THREE.RGBAFormat), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8, magFilter: THREE.LinearFilter, minFilter: THREE.LinearMipmapLinearFilter, generateMipmaps: true });
+  t.source.dataReady = false; t.needsUpdate = true;
+  const q = t.userData.q = new Map();
+  for (let i = 0; i < 64; i++) q.set(i, i < signs.length ? [signs[i][0], signs[i][1], null] : null);
   return t;
 }
 
@@ -698,15 +696,25 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   const signMesh = makeIM(signGeo, signMat, MAX_SIGN, 'traffic-road-signs');
   // 새로 그린 도로명 칸(512x128)만 GPU에 올린다. 예전에는 칸 하나가 바뀌어도 2048 아틀라스 전체를 다시 올려(16MB + 밉맵) 비행 중 끊겼다.
   // 아직 GPU 텍스처가 없으면 첫 업로드가 캔버스 전체를 올리므로 건너뛴다. 결과 텍스처는 전체 업로드와 픽셀 단위로 같다.
-  const sCell = [], sCv = signTex.userData.ctx && Object.assign(document.createElement('canvas'), { width: 512, height: 128 });
+  const sQ = signTex.userData.q, sCv = sQ && Object.assign(document.createElement('canvas'), { width: 512, height: 128 });
   signMesh.onBeforeRender = r => {
-    const w = sCv && r.properties.get(signTex).__webglTexture, gl = r.getContext();
-    // 한 프레임에 칸 3개까지만(새 이름이 몰려도 업로드,밉맵을 여러 프레임에 나눈다)
-    if (w && sCell.length) {
-      r.state.bindTexture(3553, w); r.state.pixelStorei(37440, true); r.state.pixelStorei(37441, false);
-      for (const c of new Set(sCell.splice(0, 3))) { const x = (c & 3) * 512, y = (c >> 2) * 128; sCv.getContext('2d').drawImage(signTex.image, x, y, 512, 128, 0, 0, 512, 128); gl.texSubImage2D(3553, 0, x, 1920 - y, 6408, 5121, sCv); }
-      gl.generateMipmap(3553);
-    } else sCell.length = 0;
+    if (!sQ?.size) return;
+    let w = r.properties.get(signTex).__webglTexture;
+    const first = !w;
+    if (first) { r.initTexture(signTex); w = r.properties.get(signTex).__webglTexture; if (!w) return; }
+    const gl = r.getContext(), cx = sCv.getContext('2d');
+    r.state.bindTexture(3553, w); r.state.pixelStorei(37440, true); r.state.pixelStorei(37441, false);
+    // 한 프레임에 칸 3개까지만(새 이름이 몰려도 글자 그리기, 업로드, 밉맵을 여러 프레임에 나눈다). 처음 한 번은 64칸 모두
+    let n = 0;
+    for (const [c, v] of sQ) {
+      if (!first && n++ >= 3) break;
+      sQ.delete(c);
+      const x = (c & 3) * 512, y = (c >> 2) * 128;
+      cx.setTransform(1, 0, 0, 1, -x, -y);
+      if (v) drawRoadSignCell(cx, c, v[0], v[1], v[2]); else { cx.fillStyle = '#004C97'; cx.fillRect(x, y, 512, 128); }
+      gl.texSubImage2D(3553, 0, x, 1920 - y, 6408, 5121, sCv);
+    }
+    gl.generateMipmap(3553);
   };
   // 교차로명판(서울시 교차로 관리번호별 이름, public/data/intersections.json): 교차로마다 첫 신호등 도로명판 아래에 같은 메시 인스턴스로(DC 0 추가)
   let ixGrid = null, plateN = 0;
@@ -768,8 +776,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
   let rnMore = false;
   const assignRoadCells = () => {
-    const ctx = signTex.userData.ctx;
-    if (!ctx) return;
+    const sQ = signTex.userData.q;
+    if (!sQ) return;
     const want = new Map();
     for (let h = 0; h < activeHeadCount + plateN; h++) { const r = rnHead[h]; if (r) { const k = r.key; if (!want.has(k)) want.set(k, r); } }
     for (const k of [...rnCells.keys()]) if (!want.has(k)) rnCells.delete(k);
@@ -782,8 +790,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       while (free < 64 && used.has(free)) free++;
       if (free >= 64) break;
       rnCells.set(k, free); used.add(free);
-      drawRoadSignCell(ctx, free, r.ko, r.en, r.nums);
-      sCell.push(free);
+      sQ.delete(free); sQ.set(free, [r.ko, r.en, r.nums]);
     }
     for (let h = 0; h < activeHeadCount + plateN; h++) {
       const c = rnHead[h] ? rnCells.get(rnHead[h].key) : undefined;
@@ -1814,9 +1821,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (let k = 0; k < _nearLights.length; k++) { const L = _nearLights[k][1], d = (L[0] - x) ** 2 + (L[1] - z) ** 2; if (d < ((L[7] || 12) + 18) ** 2 && d < bd) { bd = d; best = L; } }
     return best;
   };
-  const pedGo = (x, z, dx, dz) => {
+  // [BLDG-B] ahead (s, default 0): the state that many seconds on (the citizens start a crossing only on a steady walk light: walk now,
+  // .25 and .5 s on, public/npc/npc.js)
+  const pedGo = (x, z, dx, dz, ahead = 0) => {
     const L = pedLight(x, z);
-    return !L || signalPhaseState(L, simTime, Mabs(dx * L[2] + dz * L[3]) >= 0.65 * Mhypot(dx, dz) ? 0 : 1, _sigOut).ped > 0.9;
+    return !L || signalPhaseState(L, simTime + ahead, Mabs(dx * L[2] + dz * L[3]) >= 0.65 * Mhypot(dx, dz) ? 0 : 1, _sigOut).ped > 0.9;
   };
   // 빈 택시: 앞 오른쪽 인도에서 손 흔드는 시민을 보면 깜빡이 켜고 연석에 붙여 서고, 그 사람이 걸어와 타면 떠난다.
   function hail(ag, e, sp, dt) {

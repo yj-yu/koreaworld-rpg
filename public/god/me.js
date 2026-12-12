@@ -287,28 +287,43 @@ function sprite(THREE, text, bg, s) {
 const dropSprite = sp => { if (!sp) return; sp.removeFromParent(); sp.material.map.dispose(); sp.material.dispose(); };
 function dropTwin() {
   if (!tw) return;
+  cancelAnimationFrame(tw.raf); tw.av?.dispose(); tw.dead = 1;
   tw.root.removeFromParent(); dropSprite(tw.label); dropSprite(tw.bub);
-  tw.root.traverse(m => { m.geometry?.dispose?.(); for (const mt of [].concat(m.material || [])) mt.dispose?.(); });
+  tw.person?.traverse(m => { m.geometry?.dispose?.(); for (const mt of [].concat(m.material || [])) mt.dispose?.(); });
   tw = null;
+}
+// 분신의 겉모습 = 내 아바타 꾸미기 그대로(같은 부품, 같은 셰이더). 빙의 중이어도 내 원래 모습을 쓴다
+const AKEY = 'seoulworld.avatar.v1', myLook = () => { try { return localStorage.getItem(AKEY) || ''; } catch { return ''; } };
+async function dress() {
+  const t = tw, g = G(); if (!t || t.busy) return; t.busy = 1;
+  const want = myLook();
+  try {
+    const mgr = g.avatar?.makeDouble ? g.avatar : await g.ensureAvatar?.();
+    if (!mgr?.makeDouble) throw 0;
+    const av = await mgr.makeDouble(want ? JSON.parse(want) : undefined);
+    if (t.dead || tw !== t) { av.dispose(); return; }
+    t.av?.dispose(); t.av = av; t.look = want; t.root.add(av.obj);
+    if (t.person) { t.person.removeFromParent(); t.person.traverse(m => { m.geometry?.dispose?.(); for (const mt of [].concat(m.material || [])) mt.dispose?.(); }); t.person = null; }
+  } catch (e) { if (t.person) t.person.visible = true; t.look = want; } finally { t.busy = 0; }
 }
 
 /** 저장된 분신이 있으면 띄운다. 게임 시작 때 한 번, 그리고 place() 뒤에 부른다 */
 export function boot() {
-  const s = god().s.m, g = G(); if (!s || !g?.makePerson || !g.scene || !g.THREE) return;
+  const s = god().s.m, g = G(); if (!s || !g?.scene || !g.THREE) return;
   if (!tw) {
     const THREE = g.THREE, b5 = s.b5 || [0, 0, 0, 0, 0], [O, C, E, , N] = b5;
     const top = T5.map((k, i) => [k, b5[i]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
-    const root = new THREE.Group(), person = g.makePerson(); root.name = 'me-twin';
-    person.traverse(m => { if (m.isMesh) { m.castShadow = false; m.material = m.material.clone(); } });
-    person.children.find(m => m.isMesh && m.material?.color && Math.abs(m.position.y - 1.15) < .2)?.material.color.set(TR[top[0]][2]);
-    root.add(person);
+    const root = new THREE.Group(); root.name = 'me-twin';
+    // 아바타를 받는 동안(또는 못 받으면) 잠깐 쓰는 간단한 몸. 아바타가 오면 바로 치운다
+    const person = g.makePerson ? g.makePerson() : null;
+    if (person) { person.visible = false; person.traverse(m => { if (m.isMesh) { m.castShadow = false; m.material = m.material.clone(); } }); root.add(person); }
     const label = sprite(THREE, `🧍 ${tr('나의 분신')}, ${tr(TR[top[0]][0])} ${tr(top[1] >= 0 ? '높음' : '낮음')}`, 'rgba(91,33,182,.85)', .0011); label.position.y = 2.25; root.add(label);
-    // 성격이 움직임에: 외향과 성실은 빠르게, 정서 민감은 오래 쉬고 가까이 머문다, 개방은 더 멀리, 외향은 말이 잦다
-    const speed = Math.max(.6, 1.15 + .3 * E + .15 * C - .1 * N), rest = [Math.max(.8, 3 - E + .8 * N), Math.max(2.5, 8 - 1.5 * E + 1.5 * N)];
+    // 성격이 움직임에: 외향과 성실은 빠르게, 정서 민감은 오래 쉬고 가까이 머문다, 개방은 더 멀리, 외향은 말이 잦다.
+    // 걷는 속도 기준 1.3 m/s(Bohannon and Andrews 2011 성인 평균 1.34), 성격 차이는 모형 추정
+    const speed = Math.min(1.6, Math.max(.95, 1.3 + .12 * E + .08 * C - .06 * N)), rest = [Math.max(.8, 3 - E + .8 * N), Math.max(2.5, 8 - 1.5 * E + 1.5 * N)];
     const range = Math.max(3, 6 + 2.5 * O - 1.2 * N), talk = Math.max(9e3, 22e3 - 7e3 * E), greet = Math.max(3, 6 + 2 * E);
-    tw = { root, person, label, bub: null, bubT: 0, b5, speed, rest, range, talk, greet, x: s.x, z: s.z, tx: s.x, tz: s.z, yaw: 0, phase: 0, wait: 1, last: 0, said: 0, near: false, s };
-    // 보이는 프레임에만 움직인다: 몸통 메시의 onBeforeRender (따로 도는 루프 없음)
-    const body = person.children.find(m => m.isMesh); if (body) body.onBeforeRender = () => step();
+    tw = { root, person, av: null, look: null, label, bub: null, bubT: 0, b5, speed, rest, range, talk, greet, x: s.x, z: s.z, tx: s.x, tz: s.z, yaw: 0, phase: 0, wait: 1, last: 0, said: 0, near: false, s, raf: 0, sp: 0 };
+    setTimeout(() => { if (tw?.person && !tw.av) tw.person.visible = true; }, 6e3);
   }
   if (!chk) chk = setInterval(watch, 1000);
   watch();
@@ -323,7 +338,9 @@ function line() {
 function watch() {
   const g = G(); if (!tw || !g?.st?.pos) return;
   const d = Math.hypot(g.st.pos.x - tw.s.x, g.st.pos.z - tw.s.z), on = d < 600;
-  if (on && !tw.root.parent) { place3(); g.scene.add(tw.root); } else if (!on && tw.root.parent) tw.root.removeFromParent();
+  if (on && !tw.root.parent) { place3(); g.scene.add(tw.root); tw.last = 0; tw.raf = requestAnimationFrame(loop); } else if (!on && tw.root.parent) { tw.root.removeFromParent(); cancelAnimationFrame(tw.raf); }
+  // 내 꾸미기가 바뀌면(옷장에서 저장) 분신도 다시 입는다
+  if (on && !tw.busy && tw.look !== myLook()) dress();
   const pd = Math.hypot(g.st.pos.x - tw.x, g.st.pos.z - tw.z), now = Date.now();
   if (pd < tw.greet && !tw.near) { tw.near = true; say(tw.said ? line() : ME_LINE); } else if (pd > tw.greet + 8) tw.near = false;
   if (on && pd < 30 && now - tw.said > tw.talk && !tw.near) say(line());
@@ -334,24 +351,38 @@ function say(t) {
   tw.bub = sprite(g.THREE, tr(t), 'rgba(37,99,235,.92)', .001); tw.bub.position.y = 2.9; tw.root.add(tw.bub); tw.bubT = 6;
 }
 function place3() { const g = G(); tw.root.position.set(tw.x, g.heightAt?.(tw.x, tw.z) ?? 0, tw.z); }
+function loop() { if (!tw?.root.parent) return; tw.raf = requestAnimationFrame(loop); step(); }
 function step() {
   if (!tw) return;
   const now = performance.now(), dt = Math.min(.1, tw.last ? (now - tw.last) / 1000 : 0); tw.last = now;
   if (!dt) return;
   if (tw.bub && (tw.bubT -= dt) <= 0) { dropSprite(tw.bub); tw.bub = null; }
-  const g = G(), L = tw.person.userData;
-  const px = g.st.pos.x - tw.x, pz = g.st.pos.z - tw.z, near = Math.hypot(px, pz) < tw.greet;
-  let sp = 0;
-  if (near) tw.yaw = Math.atan2(px, pz); // 플레이어가 가까우면 멈춰서 바라본다
+  const g = G(), px = g.st.pos.x - tw.x, pz = g.st.pos.z - tw.z, pd = Math.hypot(px, pz), near = pd < tw.greet;
+  let sp = 0, face = null;
+  if (near) face = Math.atan2(px, pz); // 플레이어가 가까우면 멈춰서 바라본다
   else if (tw.wait > 0) tw.wait -= dt;
   else {
     const dx = tw.tx - tw.x, dz = tw.tz - tw.z, dd = Math.hypot(dx, dz);
     if (dd < .3) { tw.wait = tw.rest[0] + Math.random() * (tw.rest[1] - tw.rest[0]); const a = Math.random() * Math.PI * 2, r = 1.5 + Math.random() * tw.range; tw.tx = tw.s.x + Math.sin(a) * r; tw.tz = tw.s.z + Math.cos(a) * r; }
-    else { sp = tw.speed; const m = Math.min(dd, sp * dt); tw.x += dx / dd * m; tw.z += dz / dd * m; tw.yaw = Math.atan2(dx, dz); }
+    else { sp = Math.min(tw.speed, tw.sp + dt * 2.5, dd * 1.5 + .3); const m = Math.min(dd, sp * dt); tw.x += dx / dd * m; tw.z += dz / dd * m; face = Math.atan2(dx, dz); }
   }
-  place3(); tw.person.rotation.set(0, tw.yaw, 0);
+  tw.sp = sp;
+  // 몸을 확 돌리지 않고 초당 약 4 라디안까지만 돈다(실제 사람의 방향 전환)
+  if (face != null) { let d = face - tw.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); tw.yaw += Math.sign(d) * Math.min(Math.abs(d), dt * 4); }
+  place3(); tw.root.rotation.y = tw.yaw;
+  if (tw.av) {
+    // 아바타 메시는 프러스텀 컬링을 끈 스킨 메시라(뼈가 움직이면 경계가 틀려서) 직접 거른다: 화면 밖이거나 150 m 밖이면 안 그리고 뼈 계산도 쉰다.
+    // 60 m보다 멀면 뼈 계산은 4프레임에 한 번(작게 보여 차이가 안 난다). 이름표는 계속 보여서 찾을 수 있다
+    const T = g.THREE, c = g.camera, V = tw.cv ||= { f: new T.Frustum(), m: new T.Matrix4(), s: new T.Sphere(new T.Vector3(), 1.3) };
+    V.s.center.set(tw.x, tw.root.position.y + .9, tw.z); V.f.setFromProjectionMatrix(V.m.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse));
+    const vis = pd < 150 && V.f.intersectsSphere(V.s); tw.av.obj.visible = vis;
+    tw.acc = Math.min(.5, (tw.acc || 0) + dt); tw.fr = (tw.fr || 0) + 1;
+    if (vis && (pd < 60 || tw.fr % 4 === 0)) { tw.av.step(tw.acc, sp); tw.acc = 0; }
+    return;
+  }
+  const P = tw.person; if (!P) return; const L = P.userData;
   tw.phase += dt * sp * 4.2;
   const amp = Math.min(1, sp / 2) * .6, s = Math.sin(tw.phase) * amp;
   if (L.ll) L.ll.rotation.x = s; if (L.rl) L.rl.rotation.x = -s; if (L.la) L.la.rotation.x = -s * .8; if (L.ra) L.ra.rotation.x = s * .8;
-  tw.person.position.y = Math.abs(Math.sin(tw.phase)) * .05 * amp;
+  P.position.y = Math.abs(Math.sin(tw.phase)) * .05 * amp;
 }

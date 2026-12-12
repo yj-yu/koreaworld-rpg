@@ -750,24 +750,9 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     };
     ribbon(P, w, ys, rCol, rCode);
     const hw = w * .5, bw = hw * .64, d1 = lowBr ? -.58 : -1.38;
-    const rail = (t, y0, y1, col, d, sw = 0) => {
-      for (const s of [1, -1]) {
-        const a = s > 0 ? hw - t : -hw, b = s > 0 ? hw : t - hw, prof = [[a, y0], [a, y1], [b, y1], [b, y0]];
-        let rp = [], ry = [];
-        const fls = () => { if (rp.length > 1 + sw) extrude(rp, ry, prof, col, d); rp = []; ry = []; };
-        for (let i = 0; i < P.length; i++) {
-          const [nx, nz] = segN(P, i), [px, pz] = P[i];
-          const qx = px + nx * s * hw, qz = pz + nz * s * hw;
-          if ((!sw || ys[i] - ht(px, pz) > 2.6) && !(ys[i] - ht(qx, qz) < 3.2 && (onGround?.(qx, qz, 0) || nbHit(qx, qz, 0))) && !openFn(qx, qz, ys[i], nz, -nx)) rp.push(P[i]), ry.push(ys[i]);
-          else fls();
-        }
-        fls();
-      }
-    };
     extrude(P, ys, [[hw, 0], [hw, -.48], [bw, d1], [-bw, d1], [-hw, -.48], [-hw, 0]], TB[8]);
-    rail(.36, 0, .98, TB[7]);
+    // 난간,방음벽은 그리지 않는다 (차로를 막거나 꼬이는 버그가 잦아 빼기로 함)
     if (!isNear || lowBr) continue;
-    if (c == 0) rail(.1, .98, 3.05, TB[9], -2, 1);
     SM?.p(roadB, P, ys, w, openFn, onGround); // 교각: 입체 구조물 모듈(public/structs)
   }
 
