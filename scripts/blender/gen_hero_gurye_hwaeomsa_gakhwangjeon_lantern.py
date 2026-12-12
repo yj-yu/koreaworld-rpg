@@ -45,9 +45,45 @@ def profile(sections, sides=8, petal_depth=0):
 
 
 
+def lower_plinth():
+    """Cut paired shallow ansang into the middle course of each octagonal face."""
+    profile([(0, 1.39, 0), (0.07, 1.43, 0)])
+    profile([(0.31, 1.40, 0), (0.36, 1.35, 0)])
+    # Estimates from the visible face, in meters relative to each panel center.
+    outline = [(-0.19, 0.105), (0.19, 0.105), (0.17, 0.172),
+               (0.145, 0.192), (0.09, 0.197), (0, 0.244),
+               (-0.09, 0.197), (-0.145, 0.192), (-0.17, 0.172)]
+    for side in range(8):
+        angle = side * math.pi / 4
+        normal = Vector((math.cos(angle), math.sin(angle), 0))
+        tangent = Vector((-normal.y, normal.x, 0))
+
+        def face_point(across, height, depth=0):
+            section = (height - 0.07) / 0.24
+            radius = 1.43 - 0.03 * section
+            return point(normal * (radius * math.cos(PHASE) - depth)
+                         + tangent * (across * radius * math.sin(PHASE))
+                         + Vector((0, 0, height)))
+
+        for center in (-0.5, 0.5):
+            # Match the recess vertices to points along the surrounding flat face.
+            boundary = [(-0.5, 0.07), (0.5, 0.07), (0.5, 0.31), (-0.5, 0.31)]
+            corners = [face_point(center + x, z) for x, z in boundary]
+            outer = [corners[index] for index in (0, 1, 1, 2, 2, 2, 3, 3, 0)]
+            lip = [face_point(center + x / 0.54, z) for x, z in outline]
+            floor = [face_point(center + 0.85 * x / 0.54, 0.17 + 0.81 * (z - 0.17), 0.024)
+                     for x, z in outline]
+            for ring, inset in ((outer, lip), (lip, floor)):
+                for index in range(len(ring)):
+                    following = (index + 1) % len(ring)
+                    face = (ring[index], ring[following], inset[following], inset[index])
+                    FACES.append(tuple(dict.fromkeys(face)))
+            FACES.append(tuple(floor))
+
+
 def shaft_flowers():
     """Add shaft rosettes as shallow simplified stone relief."""
-    steps = 32
+    steps = 16
     for side in range(8):
         angle = side * math.pi / 4
         normal = Vector((math.cos(angle), math.sin(angle), 0))
@@ -133,7 +169,7 @@ def corner_flowers(radius, base, scale):
 
 def build():
     # Overall height is published. Section proportions are visual estimates.
-    profile([(0, 1.39, 0), (0.07, 1.43, 0), (0.31, 1.40, 0), (0.36, 1.35, 0)])
+    lower_plinth()
     profile([(0.36, 1.27, 0), (0.40, 1.30, 0.45), (0.50, 1.28, 1),
              (0.66, 1.13, 1), (0.81, 0.91, 0.55), (0.87, 0.76, 0)], 64, 0.065)
     profile([(0.87, 0.73, 0), (0.91, 0.76, 0.55), (1.01, 0.75, 0.65),
@@ -219,7 +255,21 @@ def review(path):
         for height, radius in ((1.23, 0.63), (1.36, 0.54), (1.78, 0.66), (2.075, 0.53)):
             hit = surface.ray_cast(outward * 1.1 + Vector((0, 0, height)), -outward)[0]
             assert hit is not None and abs(hit.xy.length - radius) < 0.05, (side, height, hit)
-    print("Verified centered base, 6.36 m height, eave span, 24 chamber and 32 shaft rays.")
+        tangent = Vector((-outward.y, outward.x, 0))
+
+        def inset(across, height):
+            start = outward * 1.65 + tangent * across + Vector((0, 0, height))
+            hit = surface.ray_cast(start, -outward, 0.55)[0]
+            assert hit is not None, (side, across, height)
+            face = (1.43 - 0.03 * (height - 0.07) / 0.24) * math.cos(PHASE)
+            return face - hit.dot(outward)
+
+        assert abs(inset(0, 0.16)) < 1e-5, side
+        for center in (-0.27, 0.27):
+            assert abs(inset(center, 0.16) - 0.024) < 1e-5, side
+            assert abs(inset(center, 0.218) - 0.024) < 1e-5, side
+            assert abs(inset(center + 0.12, 0.218)) < 1e-5, side
+    print("Verified centered base, 6.36 m height, eave span, chamber, shaft and 16 plinth recesses.")
 
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -238,8 +288,8 @@ def review(path):
     scene.render.image_settings.quality = 87
     scene.render.resolution_percentage = 100
     for name, position, target, scale, resolution in (
-        ("courtyard", (6, -11, 4.4), (0, 0, 3.17), 7.2, (720, 900)),
-        ("shaft-chamber", (3, -7, 3.0), (0, 0, 2.6), 3.55, (840, 780)),
+        ("plinth-revision-courtyard", (6, -11, 4.4), (0, 0, 3.17), 7.2, (720, 900)),
+        ("plinth-revision-detail", (3, -7, 1.85), (0, 0, 0.53), 3.30, (840, 540)),
     ):
         camera.location = position
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
