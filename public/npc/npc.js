@@ -27,6 +27,8 @@ export function createNpcManager(
   const NC = getSh().ui.npc, NID = NC.id, NCOL = NC.c, NK = NC.k, NT = NC.t, KEY = NID[0];
   const getKey = () => { try { return sessionStorage[KEY] || ''; } catch { return ''; } };
   const { lat: oLat, lon: oLon, kx, kz } = manifest.origin, uN = { value: 0 }, uB = { value: null }, uT = { value: 0 }, uHP = { value: [] };
+  // 마음 모형(psyche.js): 자세와 걸음 빠르기에 쓴다. 못 받으면 나이로만 정한다
+  let PY = null;
   const toX = lo => (lo - oLon) * kx, toZ = la => -(la - oLat) * kz, toLL = (x, z, n = 4) => [rd(oLat - z / kz, n), rd(oLon + x / kx, n)];
   const ringGeo = new THREE.TorusGeometry(.11, .014, 6, 20).rotateX(1.85), ringMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: .85, depthWrite: false });
   const ringMesh = Object.assign(new THREE.Mesh(ringGeo, ringMat), { visible: false });
@@ -689,6 +691,7 @@ export function createNpcManager(
     for (const s of slots.values()) { s.n = s.c.k = 0; s.b.center.set(px, py + 2, pz); }
     let bestA = null, bestD = 1 / 0, talkA = null, talkD = 26, bubA = null, bubD = quietMode ? 11 : 18.5, bx = 0, by = 0;
     const at = social.activeTopic, sn6 = sin(simT * 6), isR = wKey === NK[26];
+    const wxm = weather?.mode, late = h >= 23 || h < 5, wxS = (isR ? .18 : wxm === 'snow' ? .25 : wxm === 'wind' ? .15 : 0) + (late ? .12 : 0), wxV = (isR ? 1.1 : wxm === 'snow' ? .9 : 1) * (late ? .94 : 1);
     const acc = a => (a.hl ? NCOL[0] : a.talkT > 0 ? NCOL[1] : a.specT > 0 ? NCOL[2] : at && !a.isCrowd && social.hasTopic(a.npc.uuid, at) ? NCOL[3] : 0);
 
     for (const a of all) {
@@ -752,10 +755,32 @@ export function createNpcManager(
         const r = atan2(px - a.x, pz - a.z) - a.yaw, rr = atan2(sin(r), cos(r));
         a.gzT = (a.gzT || 0) + dt;
         if (abs(rr) < 1.9 && (hl || nc || (a.gzT < 1.6 + (a.hs0 & 3) * .3 && ((a.hs0 >>> 5) % 10) < (a.npc && isKid(a.npc) ? 8 : 6)))) ht = cl(rr, -1.05, 1.05);
-      } else { if (dp > 9) a.gzT = 0; if (mv && ((simT * .11 + (a.hs0 % 97) / 97) % 1) < .08) ht = (a.hs0 >>> 2) & 1 ? .65 : -.65; }
+      } else {
+        if (dp > 9) a.gzT = 0;
+        // 같이 걷는 일행(동료, 친구, 보호자와 아이): 몇 초마다 서로 쳐다보며 이야기하고 웃는다. 상대도 이쪽을 돌아본다
+        const bud = g || (a._bdT > simT && a._bd), ph = (simT * .22 + (a.hs0 % 13) / 13) % 1;
+        a.chat = 0;
+        if (bud && hy(bud.x - a.x, 0, bud.z - a.z) < 4 && (g ? ph < .42 : 1)) {
+          const r = atan2(bud.x - a.x, bud.z - a.z) - a.yaw, rr = atan2(sin(r), cos(r));
+          if (abs(rr) < 2) { ht = cl(rr, -1.05, 1.05); a.chat = 1; if (g) { g._bd = a; g._bdT = simT + .25; } }
+        } else if (mv && ((simT * .11 + (a.hs0 % 97) / 97) % 1) < .08) ht = (a.hs0 >>> 2) & 1 ? .65 : -.65;
+      }
       a.hdY = (a.hdY || 0) + (ht - (a.hdY || 0)) * min(1, dt * 3.5);
+      // 자세 q(aAnim.y 소수부): 게임용 추정. 60세부터 허리가 굽고, 오늘 부정 정서가 긍정보다 크거나 스트레스가 있으면 어깨와 고개가 처지고 걸음이 느려진다.
+      // 기분 좋은 젊은 사람은 가슴을 펴고 조금 빨리 걷는다. 마음 모형이 늦게 오면 그때 한 번 다시 계산한다
+      if (a.pq == null || (PY && !a.pqP)) {
+        const n = a.npc, age = +n?.age || 35; let sq = cl((age - 60) / 30, 0, 1) * .8, up = 0;
+        if (PY && n && age >= 13) { try { const { p, t } = PY.state(n), v = t.pa - t.na; sq += cl(-v / 10, 0, .4) + (p.stress ? .1 : 0); if (age < 60) up = cl((v - 2.5) / 4, 0, 1); a.mo = [-.5, 0, .2, .45][t.mood] ?? 0; } catch {} a.pqP = 1; }
+        if (n && age < 13) a.mo = .35;
+        if (!n || age < 13) sq = up = 0;
+        a.sq = cl(sq, 0, 1); a.up = up; a.spd0 ??= a.spd;
+      }
+      // 날씨와 시간: 비에는 움츠리고 서두르고, 눈길에는 움츠리고 조심조심, 바람에는 어깨를 웅크린다. 한밤중에는 지쳐서 처지고 느려진다
+      { const sq = cl(a.sq + wxS, 0, 1), up = a.up * (wxS ? .3 : 1); a.pq = sq > up ? .5 + .49 * sq : .49 * up; a.spd = a.spd0 * (1 + .06 * up - .1 * a.sq) * wxV; }
       slot.r[k * 3] = (a.p - floor(a.p)) + (abs(a.hdY) > .01 ? 1 + round((cl(a.hdY, -1.2, 1.2) + 1.2) * 100) : 0); slot.r[k * 3 + 1] = mv ? 1 + (a.activity === 'exercise_run') : a.wv > 0 ? -3 : a.wt > 0 ? a.sit ? -2 : a.ph ? -1 : 0 : 0;
-      slot.r[k * 3 + 2] = slot.i;
+      // 표정(aAnim.z 소수부): 오늘 기분으로 입꼬리. 말 거는 상대나 인사할 때는 더 웃는다
+      const ms = cl((a.mo || 0) * (isR || wxS > .2 ? .4 : 1) + (hl || nc || tk || a.wv > 0 ? .5 : a.chat ? .3 : 0), -.99, .99);
+      slot.r[k * 3 + 1] += a.sit ? 0 : .38 * a.pq; slot.r[k * 3 + 2] = slot.i + (ms >= 0 ? .19 * ms : .19 - .19 * ms);
       if (a.st && !(a.wt > 0)) { pl?.free(a.st.k); a.st = a.sit = 0; }
       if (dp < bestD) { bestD = dp; bestA = a; }
       if (!cr) {
@@ -866,8 +891,9 @@ export function createNpcManager(
     // 정점 aKd(아키타입) ≠ 인스턴스 aAnim.z면 정점 셰이더 첫머리에서 반환해 그리지 않는다(본 조회 생략). 그림자는 기존과 같은 기본 깊이 재질(본 애니메이션 없음)에 같은 접기만 더한 customDepthMaterial.
     // 보이는 시민 수십 명 × 병합 정점 수천 개라 정점 비용은 작다. 속성 형식이 예상과 다르면 기존 아키타입별 경로.
     const GX = await import(/* @vite-ignore */ new URL('npc/npc-geo.js', D.baseURI).href).then(m => m.create(THREE), () => null);
+    import(/* @vite-ignore */ new URL('npc/psyche.js', D.baseURI).href).then(m => m.load(D.baseURI, { rain: () => effW() === NK[26] })).then(p => { PY = p; }, () => {});
     let gs = ars.map((a, idx) => { const [g, ...rest] = Object.values(loaded[idx]); rest.forEach(x => x.dispose()); return g && GX ? GX.eyes(g) : g; });
-    if (GX?.pivot && ars.length <= 16) uHP.value = Array.from({ length: 16 }, (_, i) => new THREE.Vector2(...(gs[i] ? GX.pivot(gs[i]) : [0, 0])));
+    if (GX?.pivot && ars.length <= 16) uHP.value = Array.from({ length: 16 }, (_, i) => new THREE.Vector3(...(gs[i] ? GX.pivot(gs[i]) : [0, 0, 1])));
     const AT = ['position', 'normal', 'color', 'uv'], cap = MAX_VIS * 2;
     if (GX && gs.some(g => g) && gs.every(g => !g || AT.every(k => g.attributes[k]?.array instanceof Float32Array && !g.attributes[k].normalized))) {
       if (!gs.every(g => !g || g.index)) gs = gs.map(g => g?.index ? g.toNonIndexed() : g);
