@@ -146,7 +146,7 @@ const {
     assert.equal(mgr.open, true);
     assert.ok(ls.innerHTML.startsWith('<nav>'), 'Quick-jump <nav> rendered when input is empty');
     assert.equal((ls.innerHTML.match(/data-q=\d+/g) || []).length, 8, '8 quick-jump buttons rendered');
-    assert.ok(ce.innerHTML.includes('<button data-q=c></button>'), 'Copy button rendered inside #sw-cur');
+    assert.ok(ce.innerHTML.includes('<button data-q=c>📋 링크 복사</button>'), 'Copy button (text in HTML so English mode reaches it) rendered inside #sw-cur');
 
     // Type query -> quick-jump hidden, choseong matches 강남역
     inp.value = 'ㄱㄴㅇ';

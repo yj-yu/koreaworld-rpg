@@ -1,9 +1,10 @@
 /* 공용 UI 스타일: 메뉴, 설정, 도움말, 첫 방문 가이드. index.html의 --line, --ink 변수와 같은 톤을 쓴다.
    다른 창도 .ui-b(버튼), .ui-seg(선택), .ui-tog(켜기/끄기), kbd 모양을 재사용하면 화면이 하나로 보인다. */
 #ui-menu { position: fixed; inset: 0; z-index: 12; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(5, 8, 13, .62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-/* 메뉴가 열려 있을 때 알림은 머리줄 아래 한 줄 (main.js toast) */
-#ui-menu .ui-nt { flex: none; padding: 7px 14px; background: rgba(59, 130, 246, .22); font-size: 13px; font-weight: 700; text-align: center; }
-#ui-menu .ui-nt:not([style*="opacity: 1"]) { display: none; }
+/* 메뉴가 열려 있을 때 알림은 카드 아래쪽에 떠 있는 한 줄: 내용을 밀지 않는다 (main.js toast) */
+#ui-menu .ui-nt { position: absolute; z-index: 3; left: 14px; right: 14px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); padding: 8px 14px; border-radius: 12px; background: #1d3a78; box-shadow: 0 6px 18px rgba(0, 0, 0, .45); font-size: 13px; font-weight: 700; text-align: center; pointer-events: none; opacity: 0; transition: opacity .15s; }
+#ui-menu .ui-nt:not([style*="opacity: 1"]) { visibility: hidden; }
+#ui-menu .ui-card { position: relative; }
 #ui-menu.open { display: flex; animation: uiFade .16s ease-out; }
 @keyframes uiFade { from { opacity: 0; } to { opacity: 1; } }
 #ui-menu .ui-card { width: min(720px, calc((100vw - 32px) / var(--uiz, 1))); height: min(600px, calc((100vh - 32px) / var(--uiz, 1))); max-height: calc((100vh - 32px) / var(--uiz, 1)); display: flex; flex-direction: column; border-radius: 14px; background: rgba(10, 13, 20, .95); border: 1px solid rgba(255, 255, 255, .15); box-shadow: 0 24px 60px rgba(0, 0, 0, .66), inset 0 1px 0 rgba(255, 255, 255, .08); overflow: hidden; }

@@ -86,9 +86,14 @@ export async function peek() {
 
 /** 성격 문항 하나를 오른쪽에 작게. 15초 안에 안 고르면 그냥 사라진다. 1~5 키, 0 키는 그만 묻기.
  *  적응형: 플레이와 장면 선택으로 이미 확실한 특성은 묻지 않고, 정보가 가장 많은 문항 하나만. 플레이로 예측한 답에 표시가 있다 */
+let calm = 0;
 export async function askItem() {
   const g = god(), b = B(); if (g.s.q === 0 || D.querySelector('#ph.on') || D.getElementById('god-q') || D.getElementById('god-vg') || D.getElementById('god-me')) return;
-  const st = G()?.st; if (!st || st.mode === 'fly' || (st.mode === 'drive' && Math.abs(st.car?.speed || 0) > 3)) return;
+  // 조용한 때만 (4차 비평: 놀다가 불쑥 뜸): 걷기 모드로 3초 동안 서 있고, 열린 창과 알림이 없을 때. 아니면 10초 뒤 playlog가 다시 부른다
+  const st = G()?.st, busy = () => D.body.classList.contains('ui-modal') || !!D.querySelector('#toast[style*="opacity: 1"]');
+  if (!st || st.mode !== 'walk' || calm || busy()) return;
+  const x = st.pos.x, z = st.pos.z; calm = 1; await new Promise(r => setTimeout(r, 3000)); calm = 0;
+  if (Math.hypot(st.pos.x - x, st.pos.z - z) > .5 || st.mode !== 'walk' || busy() || D.getElementById('god-q')) return;
   const it = b.it ||= {}, { est } = await stats(), i = nextItem(est, it); if (i < 0) { b.qt = Date.now(); g.sv(); return; } // 더 물을 것이 없으면 4분 뒤에 다시 본다
   if (D.getElementById('god-q') || D.getElementById('god-vg')) return;
   const pr = itemPredict(est, i);
