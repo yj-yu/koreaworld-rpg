@@ -231,7 +231,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     const c = bCtx, col = st.primaryColor;
     c.clearRect(0, 0, 512, 128); c.fillStyle = MB.bg; c.beginPath(); c.roundRect(4, 4, 504, 120, 22); c.fill();
     c.lineWidth = 6; c.strokeStyle = col; c.stroke(); c.fillStyle = col; c.beginPath(); c.arc(58, 64, 34, 0, PI * 2); c.fill(); c.textBaseline = 'middle';
-    const tx = [lineLbl(st.lines[0]), st.name + '역', st.gu + fmt(M.bannerSub, { d: st.depth }), M.bannerLive];
+    const tx = [lineLbl(st.lines[0]), st.name.replace(/역$/, '') + '역', st.gu + fmt(M.bannerSub, { d: st.depth }), M.bannerLive];
     MB.rows.forEach(([cl, f, a, x, y], i) => { c.fillStyle = cl; c.font = f + ' ' + MB.f; c.textAlign = a; c.fillText(tx[i], x, y); });
     bTex.needsUpdate = true;
   };
@@ -296,7 +296,7 @@ export function createSubwaySystem({ scene, origin = SEOUL_ORIGIN, heightAt, sam
     svgE.innerHTML = svg; svgE.querySelectorAll(SI[10]).forEach(e => { e.onclick = () => rideTo(e.getAttribute(SI[20])); });
     lstE.innerHTML = '';
     for (const s of flt) {
-      const r = mkEl('div', { className: SI[9], innerHTML: fmt(M.rowTpl, { n: s.name, gu: s.gu, b: s.lines.map(l => fmt(M.badgeTpl, { c: lCol(l), l: lineLbl(l) })).join(''), dl: M.depthLabel, d: s.depth, id: s.id, cb: M.cutBtn, rb: M.rideBtn }) }, lstE);
+      const r = mkEl('div', { className: SI[9], innerHTML: fmt(M.rowTpl, { n: s.name.replace(/역$/, ''), gu: s.gu, b: s.lines.map(l => fmt(M.badgeTpl, { c: lCol(l), l: lineLbl(l) })).join(''), dl: M.depthLabel, d: s.depth, id: s.id, cb: M.cutBtn, rb: M.rideBtn }) }, lstE);
       r.querySelector(SI[11]).onclick = () => rideTo(s, true); r.querySelector(SI[12]).onclick = () => rideTo(s, false);
     }
   }

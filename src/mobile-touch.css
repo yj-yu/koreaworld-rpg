@@ -107,7 +107,6 @@ body.mb-touch #hud { max-width: min(300px, calc(100vw - 186px - var(--mb-l) - va
 body.mb-touch #hud .where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 body.mb-port #hud { padding-left: 9px; padding-right: 8px; }
 body.mb-port #hud .where { font-size: 13px; letter-spacing: -.03em; }
-body.mb-port #ui-clock { display: none !important; }
 body.mb-port #seoul-metro-prompt { white-space: normal; border-radius: 14px; } /* 세로 폰: 역 안내는 두 줄까지 (동사가 잘리지 않게) */
 body.mb-touch:has(#speed[style*="block"]) #hud { display: none; }
 html body.mb-touch #speed { left: calc(66px + var(--mb-l)); top: calc(16px + var(--mb-t)); right: auto; bottom: auto; transform: none; font-size: 24px; }
@@ -143,3 +142,27 @@ body.mb-touch #sw-x { min-width: 40px; font-size: 0; }
 body.mb-touch #sw-x::before { content: "✕"; font-size: 16px; }
 body.mb-touch .ui-kb-only { display: none !important; }
 body.mb-touch #map-search-bar .mp-b { min-height: 40px; box-sizing: border-box; }
+/* 6차 비평: 퀘스트(J), 노선도(U) 창도 폰답게. 누르는 것 40px, 노선 칩과 탭은 가로로 밀리는 한 줄, 키 안내 대신 ✕, 가로 폰 머리줄은 한 줄 */
+body.mb-touch #quest-modal .qpanel { width: 100vw; height: 100%; max-height: none; box-sizing: border-box; border-radius: 0; gap: 8px; padding: calc(8px + var(--mb-t)) calc(10px + var(--mb-r)) calc(8px + var(--mb-b)) calc(10px + var(--mb-l)); }
+body.mb-touch #quest-modal .qhdr { flex-wrap: nowrap; }
+body.mb-touch #quest-modal .qhdr > div { flex: 1; min-width: 0; }
+body.mb-touch #quest-modal .qhdr h2 { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.mb-touch #quest-modal .qtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; flex: none; }
+body.mb-touch #quest-modal .qtabs::-webkit-scrollbar, body.mb-touch .sm-lines::-webkit-scrollbar { display: none; }
+body.mb-touch #quest-modal :is(.qtabs button, .qclose, .qcard button) { min-height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; flex: none; white-space: nowrap; }
+body.mb-touch :is(#q-close, #sm-close-btn) { min-width: 44px; min-height: 40px; font-size: 0 !important; padding: 0; justify-content: center; }
+body.mb-touch :is(#q-close, #sm-close-btn)::before { content: "✕"; font-size: 17px; }
+body.mb-touch #seoul-metro-modal { padding: 0; }
+body.mb-touch #seoul-metro-modal .sm-card { width: 100vw; height: 100%; max-height: none; border-radius: 0; }
+body.mb-touch #seoul-metro-modal .sm-head { flex-wrap: nowrap; padding: calc(6px + var(--mb-t)) calc(10px + var(--mb-r)) 6px calc(12px + var(--mb-l)); }
+body.mb-touch #seoul-metro-modal .sm-head > div:first-child { flex: 1; min-width: 0; }
+body.mb-touch #seoul-metro-modal .sm-title { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.mb-touch #seoul-metro-modal .sm-head > div:last-child { flex: none; }
+body.mb-touch #seoul-metro-modal .sm-btn { min-height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; }
+body.mb-touch #seoul-metro-modal .sm-lines { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 6px 10px; flex: none; }
+body.mb-touch #seoul-metro-modal .sm-pill { min-height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; flex: none; white-space: nowrap; }
+body.mb-touch #seoul-metro-modal .sm-search { order: -1; flex: none; min-width: 140px; width: 140px; min-height: 40px; box-sizing: border-box; margin-left: 0; }
+body.mb-touch #seoul-metro-modal .sm-body { flex: 1; min-height: 0; }
+body.mb-land #seoul-metro-modal .sm-head > div:first-child > div:not(.sm-title) { display: none; }
+body.mb-land #seoul-metro-modal .sm-list { max-height: none; }
+body.mb-land #seoul-metro-modal .sm-svg-wrap svg { max-height: 100% !important; }

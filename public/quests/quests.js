@@ -101,11 +101,12 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     e.target.blur?.();
   };
 
+  // 6차: 새 자치구 발견 보상은 그 구의 구 카드 한 장에 (public/gov/gov.js district), 카드가 못 뜨면 알림 줄로
   function visitDistrictAt(x, z) {
     const zc = zones?.activeAt?.(x, z);
     let f = zc?.gu ? dists.find(d => d.code === Q.zoneGu[zc.id] || d.en.toLowerCase().startsWith(zc.gu)) : null;
     if (!f) { const det = Dist.detectSeoulDistrict(O.lat - z / O.kz, O.lon + x / O.kx); if (det) f = dists.find(d => d.code === det.code) || null; }
-    if (f && !state.visited[f.code]) { state.visited[f.code] = Date.now(); reward(150, 1e3); onToast?.(fmt(QT.district, { n: f.name, c: nK(state.visited) })); if (open && tab === QI[20]) renderModal(); }
+    if (f && !state.visited[f.code]) { state.visited[f.code] = Date.now(); reward(150, 1e3); if (!window.__game?.governance?.district?.(f.name, `🗺️ 새 구 발견 (+150 XP, +1,000원, ${nK(state.visited)}/25)`, fmt(QT.district, { n: f.name, c: nK(state.visited) }))) onToast?.(fmt(QT.district, { n: f.name, c: nK(state.visited) })); if (open && tab === QI[20]) renderModal(); }
     return f;
   }
 
