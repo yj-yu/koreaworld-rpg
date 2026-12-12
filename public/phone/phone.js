@@ -138,7 +138,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   // 길안내: 화면 위쪽 나침반 칩, 카메라 기준 방향 화살표.
   let nav = null;
   const navEl = mkEl('div', { id: 'ph-nav', innerHTML: '<i>⬆</i><span></span><small></small>' }, D.body);
-  const setNav = p => { nav = p && (p.live ? p : { name: p.name, x: p.x, z: p.z, meet: p.meet, lucky: p.lucky }); navEl.style.display = nav ? 'flex' : 'none'; if (nav) { nav.th = J.vTh.findIndex(t => t < dd(nav)); toast(f('navGo', { n: nav.name })); speak(f('vStart', { n: nav.name, d: dist(dd(nav)).replace('km', T.vKm).replace('m', T.vM) })); } };
+  const setNav = p => { nav = p && (p.live ? p : { name: p.name, x: p.x, z: p.z, meet: p.meet }); navEl.style.display = nav ? 'flex' : 'none'; if (nav) { nav.th = J.vTh.findIndex(t => t < dd(nav)); toast(f('navGo', { n: nav.name })); speak(f('vStart', { n: nav.name, d: dist(dd(nav)).replace('km', T.vKm).replace('m', T.vM) })); } };
 
   // 따릉이: 걷기 속도를 자전거 속도로 바꾸고(walking.js st.bike) 발 아래에 자전거를 붙인다(st.onWalk).
   let bikeM = null; const wheels = [];
@@ -278,84 +278,6 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   }
   pf.onclick = e => { const b = e.target.closest('[data-p]'); if (b) pacts[+b.dataset.p]?.(); };
 
-  // 재미 앱 공통: 지갑에 돈 넣기
-  const gain = (w, from, t) => { const q = data.q; if (q && w > 0) { q.addWon(w); if (from) msg(from, t); } };
-
-  // 피드(SNS): 시민 게시물은 시각 구간과 시민 데이터(여가, 직장, 동네)로 정해지는 가상 글. 내 게시물은 카메라 사진.
-  sv.lk ||= []; sv.my ||= [];
-  const hue = k => `hsl(${hash(k) % 360} 55% 42%)`;
-  const feed = () => {
-    const cs = G.npc?.citizens || [], b = F(Date.now() / 18e4), out = [];
-    for (let i = 0; i < 12 && cs.length; i++) {
-      const k = b - i, c = cs[mh('sns' + k) % cs.length], an = c.anchors || {}, tp = J.sns[mh('t' + k) % J.sns.length];
-      out.push({ k: 'p' + k, c, at: k * 18e4 + mh('m' + k) % 18e4, e: J.snsE[mh('e' + k) % J.snsE.length], t: fmt(tp, { p: an.leisure?.label || c.districtShort, w: an.work?.label || an.home?.label || c.districtShort, d: c.districtShort, h: an.home?.label || c.districtShort }), l: 3 + mh('l' + k) % 240 });
-    }
-    return out;
-  };
-  const myLikes = p => F(sqrt((Date.now() - p.at) / 6e4) * 7) + hash(p.id) % 5;
-  const like = k => { const i = sv.lk.indexOf(k); i < 0 ? sv.lk.unshift(k) : sv.lk.splice(i, 1); sv.lk.length = N(sv.lk.length, 60); save(); refresh(); };
-
-  // 로또 6/45: 5분마다 추첨. 당첨 번호는 회차 번호로 정해진다(모두 같은 번호). 즉석 복권은 세 칸을 긁는다.
-  const LR = 3e5, L0 = Date.UTC(2026, 11, 1), lround = () => F((Date.now() - L0) / LR), lpick = new Set();
-  const ldraw = r => { const o = new Set(); for (let i = 0; o.size < 6; i++) o.add(1 + mh('lotto' + r + ':' + i) % 45); return [...o].sort((a, b) => a - b); };
-  const ball = (n, hit = 1) => `<i class=ball style="background:${['#fbc400', '#69c8f2', '#ff7272', '#aaa', '#b0d840'][F((n - 1) / 10)]};opacity:${hit ? 1 : .35}">${n}</i>`;
-  sv.lt ||= [];
-  const lbuy = nums => { if (!pay(FA.lotto, T.lotto)) return; sv.lt.unshift({ r: lround(), n: nums }); sv.lt.length = N(sv.lt.length, 20); lpick.clear(); cnt('lotto'); toast(f('lottoBuy', { r: lround() })); refresh(); };
-  const lauto = () => { const o = new Set(); while (o.size < 6) o.add(1 + F(Math.random() * 45)); return [...o].sort((a, b) => a - b); };
-  function lottoCheck() {
-    const r = lround(); let ch = 0;
-    for (const t of sv.lt) if (t.r < r && t.w == null) {
-      const w = ldraw(t.r), h = t.n.filter(x => w.includes(x)).length, pz = J.lottoP.find(x => x[0] === h)?.[1] || 0;
-      t.w = pz; ch = 1;
-      if (pz) { if (data.q) { gain(pz, T.lotto, f('lottoWin', { r: t.r, h, p: won(pz) })); cnt('win'); } else t.w = null; }
-    }
-    if (ch) { save(); if (cur === 'lotto') refresh(); }
-  }
-  let sc = null;
-  const scratch = () => {
-    if (!pay(FA.scratch, T.scratch)) return;
-    const x = Math.random(), tier = J.scratchP.find(p => (x < p[0])), sy = J.scratchS;
-    const cells = tier ? [tier[2], tier[2], tier[2]] : (() => { const a = [0, 1, 2].map(() => sy[F(Math.random() * sy.length)]); if (a[0] === a[1] && a[1] === a[2]) a[2] = sy[(sy.indexOf(a[2]) + 1) % sy.length]; return a; })();
-    sc = { c: cells, o: [0, 0, 0], p: tier ? tier[1] : 0 }; refresh();
-  };
-  const scrOpen = i => { if (!sc || sc.o[i]) return; sc.o[i] = 1; if (sc.o.every(Boolean)) { if (sc.p) { gain(sc.p); toast(f('scrWin', { p: won(sc.p) })); cnt('win'); } else toast(T.scrLose); sc.done = 1; } refresh(); };
-
-  // 주식: 가상 회사(실존 기업 아님). 가격은 시각만으로 정해지는 부드러운 잡음이라 새로고침해도 같은 값.
-  sv.stk ||= {};
-  const snz = (k, t) => { const i = F(t), a = mh(k + i) / 4294967296, b = mh(k + (i + 1)) / 4294967296, u = t - i, w = u * u * (3 - 2 * u); return (a + (b - a) * w) * 2 - 1; };
-  const price = (c, t = Date.now() / 1e3) => { let l = 0; for (const [p, a] of [[15, .12], [120, .3], [900, .55], [7200, .8], [86400, 1]]) l += a * snz(c[0] + p, t / p); const v = c[3] * Math.exp(l * c[4]); return v > 1e4 ? R(v / 50) * 50 : v > 1e3 ? R(v / 10) * 10 : R(v); };
-  let stSel = null;
-  const spark = (c, w = 250, h = 64) => {
-    const now = Date.now() / 1e3, ps = Array.from({ length: 61 }, (_, i) => price(c, now - (60 - i) * 10)), lo = Math.min(...ps), hi = Math.max(...ps), up = ps[60] >= ps[0];
-    return `<svg viewBox="0 0 ${w} ${h}" class=spk><polyline fill=none stroke="${up ? '#ef4444' : '#3b82f6'}" stroke-width=2 points="${ps.map((p, i) => `${(i / 60 * w).toFixed(1)},${(h - 4 - (p - lo) / (hi - lo || 1) * (h - 8)).toFixed(1)}`).join(' ')}"/></svg>`;
-  };
-  const chg = c => { const a = price(c), b = price(c, Date.now() / 1e3 - 600), d = (a - b) / b * 100; return `<em style="color:${d >= 0 ? '#f87171' : '#60a5fa'}">${d >= 0 ? '+' : ''}${d.toFixed(2)}%</em>`; };
-  const trade = (c, n) => {
-    const p = price(c), h = sv.stk[c[0]] || [0, 0];
-    if (n > 0) { if (!pay(p * n, c[1])) return; sv.stk[c[0]] = [h[0] + n, h[1] + p * n]; toast(f('stBuy', { n: c[1], q: n, p: won(p * n) })); }
-    else { const q = N(-n, h[0]); if (!q) return; gain(p * q); if (p * q > h[1] / h[0] * q) cnt('profit'); sv.stk[c[0]] = [h[0] - q, h[1] * (h[0] - q) / h[0]]; toast(f('stSell', { n: c[1], q, p: won(p * q) })); }
-    save(); refresh();
-  };
-
-  // 퀴즈: 실제 지하철역 노선과 랜드마크 자치구로 내는 문제. 맞히면 상금.
-  let qz = null, qzS = 0;
-  const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = F(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  const pickN = (all, ok, n) => shuffle([ok, ...shuffle(all.filter(x => x !== ok)).slice(0, n - 1)]);
-  const newQuiz = () => {
-    const S = data.sub, hl = (ws.heroLandmarks || []).filter(l => l.gu), gus = (ws.districts || []).map(d => d.name);
-    if (S && Math.random() < .55) {
-      const one = S.list.filter(s => s.s.lines?.length === 1), s = one[F(Math.random() * one.length)], L = Object.keys(S.lines), ok = s.s.lines[0];
-      qz = { q: f('qzLine', { n: s.name }), a: ok, o: pickN(L, ok, 4).map(x => [x, /^\d$/.test(x) ? x + T.line : x]) };
-    } else if (hl.length && gus.length) {
-      const l = hl[F(Math.random() * hl.length)];
-      qz = { q: f('qzGu', { n: l.name }), a: l.gu, o: pickN(gus, l.gu, 4).map(x => [x, x]) };
-    } else qz = null;
-  };
-  const answer = x => {
-    if (!qz || qz.r) return; qz.r = x;
-    if (x === qz.a) { qzS++; cnt('quiz', qzS, 1); const w = FA.quiz * N(qzS, 5); gain(w); toast(f('qzOk', { p: won(w), s: qzS })); } else { qzS = 0; toast(T.qzNo); }
-    refresh();
-  };
 
   // 지하철 노선도: 실제 역 좌표(subway-stations.json)에 인접역 연결(links, Wikidata)을 그린다. 연결이 없는 노선은 routes 순서로 잇는다.
   let mv = null, mSel = null;
@@ -413,34 +335,6 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const wIc = (c, day = 1) => { const r = J.wc.filter(x => x[0] <= c).at(-1) || J.wc[0]; return day || c > 2 ? r[1] : '🌙'; };
   const pmG = (v, cut) => { const i = cut.findIndex(c => v <= c), g = i < 0 ? 3 : i; return `<b style="color:${J.pmC[g]}">${J.pmL[g]}</b> ${R(v)}㎍/㎥`; };
 
-  // 붕어빵 굽기: 틀 6개. 반죽을 붓고 노릇하게 익었을 때 꺼내면 팔린다. 덜 익거나 타면 버린다. 40초 한 판, 번 돈은 지갑으로.
-  let bg = null, bgI = 0;
-  const BG = J.bung;
-  const bState = c => c < BG.ok ? 0 : c < BG.burn ? 1 : 2;
-  const bTick = () => {
-    if (!bg) return; const now = performance.now(), left = X(0, bg.end - now);
-    const g = view.querySelector('.bung'); if (cur !== 'bung' || !g) { if (!left) bEnd(); return; }
-    g.querySelectorAll('button').forEach((b, i) => {
-      const t = bg.m[i], c = t == null ? -1 : (now - t) / 1e3, st2 = c < 0 ? 'e' : ['r', 'g', 'b'][bState(c)];
-      b.className = st2; b.firstChild.textContent = c < 0 ? '🫗' : '🐟'; b.lastChild.style.width = c < 0 ? '0' : N(100, c / BG.burn * 100) + '%';
-    });
-    const hd = view.querySelector('.bhd'); if (hd) hd.innerHTML = f('bungHd', { t: (left / 1e3).toFixed(1), n: bg.n, c: bg.c, p: won(bg.w) });
-    if (!left) bEnd();
-  };
-  const bStart = () => { bg = { end: performance.now() + BG.sec * 1e3, m: Array(6).fill(null), n: 0, c: 0, w: 0, bad: 0 }; clearInterval(bgI); bgI = setInterval(bTick, 100); refresh(); };
-  const bTap = i => {
-    if (!bg) return; const t = bg.m[i], now = performance.now();
-    if (t == null) { bg.m[i] = now; return bTick(); }
-    const st2 = bState((now - t) / 1e3); bg.m[i] = null;
-    if (st2 === 1) { bg.n++; bg.c++; bg.w += BG.price * N(bg.c, 5); } else { bg.c = 0; bg.bad++; toast(st2 ? T.bungBurn : T.bungRaw); }
-    bTick();
-  };
-  function bEnd() {
-    clearInterval(bgI); const g0 = bg; bg = null; if (!g0) return;
-    sv.bungBest = X(sv.bungBest || 0, g0.n); cnt('bung', g0.n, 1);
-    if (g0.w) gain(g0.w); toast(f('bungEnd', { n: g0.n, p: won(g0.w) })); bLast = g0; refresh();
-  }
-  let bLast = null;
   const fcView = () => {
     const F0 = fc(); if (F0 === undefined) return card(T.fcT, m(T.loading)); if (!F0) return note(T.fcNo);
     const hr = F0.hourly, dl = F0.daily, a = F0.air, wd = T.wd;
@@ -452,55 +346,6 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       + (a ? card(T.air, arr(T.pm10, pmG(a.pm10, [30, 80, 150])) + arr(T.pm25, pmG(a.pm2_5, [15, 35, 75]))) : '')
       + card(T.sun, arr('🌅 ' + T.sunrise, dl.sunrise[0].slice(11)) + arr('🌇 ' + T.sunset, dl.sunset[0].slice(11))) + note(T.fcSrc);
   };
-
-  // 오목: 13줄 판에서 컴퓨터와 둔다. 컴퓨터는 칸마다 공격(내 줄)과 수비(상대 줄) 점수를 매겨 가장 높은 곳에 둔다.
-  const ON = 13;
-  let om = null;
-  const omRun = (b, i, p) => {
-    const x = i % ON, y = F(i / ON); let sc = 0, five = 0;
-    for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) {
-      let n = 1, op = 0;
-      for (const sg of [1, -1]) for (let k = 1; ; k++) {
-        const xx = x + dx * sg * k, yy = y + dy * sg * k; if (xx < 0 || yy < 0 || xx >= ON || yy >= ON) break;
-        const v = b[yy * ON + xx]; if (v === p) n++; else { if (!v) op++; break; }
-      }
-      if (n >= 5) five = 1;
-      sc += n >= 5 ? 1e7 : n === 4 ? (op === 2 ? 2e5 : op ? 8e3 : 0) : n === 3 ? (op === 2 ? 4e3 : op ? 150 : 0) : n === 2 ? (op === 2 ? 120 : op ? 12 : 0) : op;
-    }
-    return [sc, five];
-  };
-  const omAi = () => {
-    const b = om.b; let best = -1, bs = -1;
-    for (let i = 0; i < b.length; i++) if (!b[i]) {
-      const x = i % ON, y = F(i / ON); let nb = 0;
-      for (let dy = -2; dy <= 2 && !nb; dy++) for (let dx = -2; dx <= 2; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < ON && yy < ON && b[yy * ON + xx]) { nb = 1; break; } }
-      if (!nb) continue;
-      const v = omRun(b, i, 2)[0] * 1.1 + omRun(b, i, 1)[0] + Math.random() * 3;
-      if (v > bs) { bs = v; best = i; }
-    }
-    return best < 0 ? (ON * ON - 1) / 2 : best;
-  };
-  const omPut = i => {
-    if (!om || om.over || om.b[i] || om.wait) return;
-    om.b[i] = 1; om.last = i;
-    if (omRun(om.b, i, 1)[1]) { om.over = 1; const w = FA.omok; gain(w); cnt('omok'); toast(f('omWin', { p: won(w) })); return refresh(); }
-    om.wait = 1; refresh();
-    setTimeout(() => {
-      if (!om) return; const j = omAi(); om.b[j] = 2; om.last = j; om.wait = 0;
-      if (omRun(om.b, j, 2)[1]) { om.over = 2; toast(T.omLose); }
-      else if (!om.b.includes(0)) om.over = 3;
-      refresh();
-    }, 280);
-  };
-
-  // 오늘의 운세: 날짜와 띠로 정해지는 재미용 운세. 행운의 장소는 실제 랜드마크라 길안내가 된다.
-  const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' });
-  const fortune = () => {
-    const d = today(), t = sv.tti, r = k => mh(d + t + k), hl = ws.heroLandmarks || [], st5 = k => 1 + r(k) % 5;
-    const lm = hl[r('p') % (hl.length || 1)], food = J.menu[r('f') % J.menu.length], col = J.ftC[r('c') % J.ftC.length];
-    return { all: st5('a'), mo: st5('m'), lv: st5('l'), hp: st5('h'), txt: J.ft[st5('a') - 1][r('t') % J.ft[0].length], lm, food: food[3]?.[0]?.[0] || food[2], fe: food[1], col };
-  };
-  const stars = n => '★'.repeat(n) + '☆'.repeat(5 - n);
 
   const APPS = {
     map: [() => (nav ? card('🧭 ' + esc(nav.name), m(f('navLeft', { d: dist(dd(nav)), r: dir(nav) })) + btn(T.navEnd, () => { setNav(null); refresh(); }, 'k')) : '')
@@ -642,29 +487,6 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         + (t ? card(`${t.lines.map(l => lnB(l, S.lines)).join('')} ${esc(t.name)}${T.stnSfx} ${m(esc(t.gu || '') + ', ' + dist(dd(t)))}`, '<div class=two>' + btn(T.navTo, () => { setNav(stnNav(t)); refresh(); }, 'k') + btn(T.smRide, () => rideSub(S, t)) + '</div>') : note(T.smNote))
         + '<div class=chips>' + Object.entries(S.lines).map(([l, L]) => `<span class=ln style="background:${L.color}">${esc(L.name || l)}</span>`).join('') + '</div>';
     }],
-    bung: [() => {
-      quests();
-      if (!bg) return `<div class="card bcard"><div style="font-size:54px">🐟</div><h4 style="justify-content:center">${T.bungT}</h4>${m(T.bungHow)}</div>`
-        + (bLast ? card(T.bungLast, arr(T.bungSold, bLast.n + T.ea) + arr(T.bungBad, bLast.bad + T.ea) + arr(T.bungEarn, won(bLast.w))) : '')
-        + btn(T.bungGo, bStart, 'y') + note(f('bungBest', { n: sv.bungBest || 0, p: won(BG.price) }));
-      setTimeout(bTick);
-      return `<div class=bhd></div><div class=bung>${bg.m.map((_, i) => `<button data-k=${A(() => bTap(i))}><span></span><i></i></button>`).join('')}</div>` + note(T.bungTip);
-    }],
-    omok: [() => {
-      quests(); om ||= { b: new Int8Array(ON * ON), over: 0, wait: 0, last: -1 };
-      const hd = om.over === 1 ? f('omWin', { p: won(FA.omok) }) : om.over === 2 ? T.omLose : om.over === 3 ? T.omDraw : om.wait ? T.omThink : T.omTurn;
-      return `<div class=bhd>${hd}</div><div class=om>${Array.from(om.b, (v, i) => `<button data-k=${A(() => omPut(i))}>${v ? `<i class="s${v}${i === om.last ? ' l' : ''}"></i>` : ''}</button>`).join('')}</div>`
-        + (om.over ? btn(T.omNew, () => { om = null; refresh(); }, 'y') : btn(T.omGive, () => { om = null; refresh(); }, 'k')) + note(f('omNote', { p: won(FA.omok), w: sv.cnt.omok || 0 }));
-    }],
-    luck: [() => {
-      if (sv.tti == null) return card(T.ftPick, '<div class=tti>' + J.tti.map(([e, n], i) => `<button data-k=${A(() => { sv.tti = i; save(); refresh(); })}>${e}<small>${n}</small></button>`).join('') + '</div>');
-      const o = fortune(), [e, n] = J.tti[sv.tti], got = sv.luckDay === today();
-      return `<div class="card ftc"><div class=fe>${e}</div><b>${f('ftHd', { n, d: today().slice(5).replace('-', '/') })}</b><div class=stars>${stars(o.all)}</div><p>${esc(o.txt)}</p></div>`
-        + card(T.ftDet, arr(T.ftMo, `<span class=stars>${stars(o.mo)}</span>`) + arr(T.ftLv, `<span class=stars>${stars(o.lv)}</span>`) + arr(T.ftHp, `<span class=stars>${stars(o.hp)}</span>`))
-        + card(T.ftLucky, arr(T.ftCol, `<span style="color:${o.col[1]}">● </span>${esc(o.col[0])}`) + arr(T.ftFood, `${o.fe} ${esc(o.food)}`) + (o.lm ? arr(T.ftPlace, '⭐ ' + esc(o.lm.name)) : ''))
-        + (o.lm ? btn(got ? T.ftGot : f('ftGo', { n: esc(o.lm.name) }), () => { const [x, z] = toXZ(o.lm.lat, o.lm.lon); setNav({ name: o.lm.name, x, z, lucky: 1 }); refresh(); }, got ? 'k' : 'g') : '')
-        + btn(T.ftChange, () => { sv.tti = null; save(); refresh(); }, 'k') + note(T.ftNote);
-    }],
     set: [() => {
       const tg = (on, l, fn) => row(on ? '🟢' : '⚪', l, '', on ? T.on : T.off, () => { fn(); save(); refresh(); });
       return h4(T.wall) + '<div class=wall>' + J.wall.map((w, i) => `<button class="${(sv.wall || 0) === i ? 'on' : ''}" style="background:${w}" data-k=${A(() => { sv.wall = i; save(); refresh(); })}></button>`).join('') + '</div>'
@@ -677,50 +499,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       return `<div class=card><h4>${T.achT2}</h4>${m(f('achSum', { a: dn, b: J.ach.length }))}<div class=bar><i style="width:${R(dn / J.ach.length * 100)}%"></i></div></div>`
         + J.ach.map(([id, e, n, d, k, g, w]) => { const ok = sv.ach.includes(id), v = N(achVal(k), g); return `<div class="ach${ok ? ' ok' : ''}"><i>${ok ? e : '🔒'}</i><span><b>${esc(n)}</b><small>${esc(d)}</small><div class=bar><i style="width:${R(v / g * 100)}%"></i></div></span><em>${ok ? '✓' : `${v}/${g}`}${w ? `<br><small>${won(w)}</small>` : ''}</em></div>`; }).join('');
     }],
-    sns: [() => {
-      if (!npcR()) return wait;
-      const mine = sv.my.map(p => ({ ...p, s: sv.shots.find(x => x.id === p.id) })).filter(p => p.s), tl = mine.reduce((a, p) => a + myLikes(p), 0);
-      const nxt = sv.shots.find(x => !sv.my.some(p => p.id === x.id));
-      return `<div class=card><h4>${T.myFeed}</h4>${m(f('feedSt', { p: mine.length, l: tl.toLocaleString(), f: F(tl / 4) }))}${nxt ? btn(T.post, () => { sv.my.unshift({ id: nxt.id, at: Date.now(), w: nxt.where }); sv.my.length = N(sv.my.length, 12); save(); toast(T.posted); cnt('post'); refresh(); }) : note(T.postNo)}</div>`
-        + [...mine.map(p => ({ me: 1, k: 'm' + p.id, at: p.at, img: p.s.img, t: p.w, l: myLikes(p) })), ...feed()].sort((a, b) => b.at - a.at).map(p => {
-          const lk = sv.lk.includes(p.k), who = p.me ? `<b>${T.me}</b>` : `<button class=au data-k=${A(() => profile(p.c.uuid))}>${face(p.c)} <b>${esc(p.c.displayName)}</b></button>`;
-          return `<div class=post><div class=ph>${who}<small>${ago(p.at)}</small></div>`
-            + (p.img ? `<img src="${p.img}">` : `<div class=pi style="background:${hue(p.k)}">${p.e}</div>`)
-            + `<div class=pt><button data-k=${A(() => like(p.k))}>${lk ? '❤️' : '🤍'}</button> ${T.likes} ${(p.l + lk).toLocaleString()}</div><p>${esc(p.t)}</p></div>`;
-        }).join('') + note(T.snsNote);
-    }],
-    lotto: [() => {
-      quests(); const r = lround(), left = L0 + (r + 1) * LR - Date.now(), w = ldraw(r - 1);
-      const tix = sv.lt.slice(0, 6).map(t => {
-        const W = t.r < r ? ldraw(t.r) : null;
-        return `<div class=tix><small>${f('round', { r: t.r })}</small>${t.n.map(n => ball(n, !W || W.includes(n))).join('')}<span>${W ? (t.w ? `<em>${won(t.w)}</em>` : t.w === 0 ? T.lose : T.checking) : T.waitDraw}</span></div>`;
-      }).join('');
-      return card(f('lastDraw', { r: r - 1 }), `<div class=balls>${w.map(n => ball(n)).join('')}</div>${m(f('nextDraw', { t: `${F(left / 6e4)}${T.min} ${F(left / 1e3 % 60)}${T.sec}` }))}`)
-        + btn(f('autoBuy', { f: won(FA.lotto) }), () => lbuy(lauto()), 'g')
-        + h4(f('pickN', { n: lpick.size })) + '<div class=lg>' + Array.from({ length: 45 }, (_, i) => `<button class="${lpick.has(i + 1) ? 'on' : ''}" data-k=${A(() => { lpick.has(i + 1) ? lpick.delete(i + 1) : lpick.size < 6 && lpick.add(i + 1); refresh(); })}>${i + 1}</button>`).join('') + '</div>'
-        + btn(T.pickBuy, () => lbuy([...lpick].sort((a, b) => a - b)), '', lpick.size < 6)
-        + h4(T.myTix) + (tix || note(T.noTix))
-        + h4(T.scratch) + (sc ? `<div class=scr>${sc.c.map((c, i) => `<button data-k=${A(() => scrOpen(i))}>${sc.o[i] ? c : '❔'}</button>`).join('')}</div>${note(sc.done ? (sc.p ? f('scrWin', { p: won(sc.p) }) : T.scrLose) : T.scrTap)}` : '')
-        + ((!sc || sc.done) ? btn(f('scrBuy', { f: won(FA.scratch) }), scratch, 'y') : '') + note(T.lottoNote);
-    }],
-    stock: [() => {
-      const Q = quests(); if (!Q) return wait;
-      let val = 0, cost = 0; for (const c of J.stk) { const h = sv.stk[c[0]]; if (h?.[0]) { val += h[0] * price(c); cost += h[1]; } }
-      const pl = val - cost, c = J.stk.find(x => x[0] === stSel), h = c && (sv.stk[c[0]] || [0, 0]);
-      return `<div class=card>${m(T.stVal)}<div style="font-size:24px;font-weight:800">${won(val)}</div>${m(`${T.stPl} <em style="color:${pl >= 0 ? '#f87171' : '#60a5fa'}">${pl >= 0 ? '+' : ''}${won(R(pl))}</em>, ${T.bal} ${won(Q.state.won)}`)}</div>`
-        + (c ? `<div class=card><h4>${c[2]} ${esc(c[1])} ${chg(c)}</h4><div style="font-size:22px;font-weight:800">${won(price(c))}</div>${spark(c)}${m(f('stHold', { q: h[0], a: h[0] ? won(R(h[1] / h[0])) : '-' }))}`
-          + '<div class=two>' + btn(T.buy1, () => trade(c, 1)) + btn(T.buy10, () => trade(c, 10)) + '</div><div class=two>' + btn(T.sell1, () => trade(c, -1), 'k', !h[0]) + btn(T.sellAll, () => trade(c, -h[0]), 'k', !h[0]) + '</div></div>' : '')
-        + J.stk.map(x => row(x[2], x[1], esc(x[5]) + (sv.stk[x[0]]?.[0] ? ', ' + f('stQ', { q: sv.stk[x[0]][0] }) : ''), `${won(price(x))}<br>${chg(x)}`, () => { stSel = x[0]; refresh(); view.querySelector('.ph-c').scrollTop = 0; })).join('')
-        + note(T.stNote);
-    }],
-    quiz: [() => {
-      const S = subway(); quests(); if (!S) return wait;
-      if (!qz) newQuiz(); if (!qz) return wait;
-      return `<div class=card><h4>${T.qzT}</h4>${m(f('qzStreak', { s: qzS, p: won(FA.quiz * N(qzS + 1, 5)) }))}<div class=qq>${esc(qz.q)}</div></div>`
-        + qz.o.map(([v, l]) => `<button class="btn ${qz.r ? (v === qz.a ? 'g' : v === qz.r ? 'r' : 'k') : 'k'}" data-k=${A(() => answer(v))}>${esc(l)}</button>`).join('')
-        + (qz.r ? btn(T.qzNext, () => { newQuiz(); refresh(); }) : '') + note(T.qzNote);
-    }],
+    // 도시 시뮬레이션 앱(시정, 경제, 인구, 사회실험, 만약에, 트윈)은 홈 화면에 흩지 않고 이 폴더 하나에 모은다
+    sims: [() => `<div class="ph-g fold">${J.apps.filter(a => SIMS.includes(a[0])).map(icon).join('')}</div>` + note(T.simsNote)],
   };
+  const SIMS = ['gov', 'econ', 'pop', 'social', 'whatif', 'twin'];
 
   // 다른 번들 밖 모듈이 앱을 붙인다: { id, e, l, c, render(ui) -> html, live?, badge?() } (G.phoneApps에 넣거나 addApp)
   const ext = {}, ui = { A, btn, row, card, m, note, h4, esc, dist, dd, dir, setNav: p => { setNav(p); refresh(); }, refresh: () => refresh(), go: id => go(id), close: () => close(), toast };
@@ -735,7 +517,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       (G.phoneApps || []).forEach(addApp);
       const w = G.weather?.liveData, Q = data.q, sm = s => `<small>${s}</small>`;
       view.innerHTML = `<div class=ph-w><div class=big>${kst()}</div>${sm(esc($('where')?.textContent || '') + (w?.tempC != null ? `, ${R(w.tempC)}° ${esc(G.weather.label || '')}` : ''))}${Q ? sm('💳 ' + won(Q.state.won)) : ''}${nav ? sm(`🧭 ${esc(nav.name)} ${dist(dd(nav))}`) : ''}${mus ? sm(f('nowPlay', { n: esc(mus.name) })) : ''}</div><div class=ph-g>`
-        + J.apps.filter(a => !J.dock.includes(a[0])).map(icon).join('') + '</div><div class=ph-dk>' + J.dock.map(id => icon(J.apps.find(a => a[0] === id))).join('') + '</div>';
+        + J.apps.filter(a => !J.dock.includes(a[0]) && !SIMS.includes(a[0]) && (a[0] !== 'sims' || J.apps.some(b => SIMS.includes(b[0])))).map(icon).join('') + '</div><div class=ph-dk>' + J.dock.map(id => icon(J.apps.find(a => a[0] === id))).join('') + '</div>';
       return;
     }
     const [fn, list] = APPS[cur];
@@ -817,7 +599,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   setInterval(() => {
     if (nav) {
       const dx = nav.x - P.x, dz = nav.z - P.z, d = H(dx, dz), y = st.camYaw;
-      if (d < 25) { const mt = nav.meet, lk = nav.lucky; toast(f('arrived', { n: nav.name })); if (lk && sv.luckDay !== today()) { sv.luckDay = today(); gain(FA.luck, '🔮 ' + T.luckT, f('ftBonus', { n: nav.name, p: won(FA.luck) })); } speak(f('vArr', { n: nav.name })); setNav(null); if (mt) { cnt('meet'); toast(T.met); openChat(mt); } refresh(); }
+      if (d < 25) { const mt = nav.meet; toast(f('arrived', { n: nav.name })); speak(f('vArr', { n: nav.name })); setNav(null); if (mt) { cnt('meet'); toast(T.met); openChat(mt); } refresh(); }
       else {
         navEl.firstChild.style.transform = `rotate(${atan2(dx * cos(y) - dz * sin(y), -dx * sin(y) - dz * cos(y))}rad)`;
         navEl.children[1].textContent = nav.name; navEl.children[2].textContent = dist(d);
@@ -829,8 +611,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (order && performance.now() > order.t) { toast(f('foodDone', { s: order.s, m: order.m })); msg(T.food, f('foodMsg', { s: order.s, m: order.m, p: won(order.p) })); cnt('food'); order = null; refresh(); }
     if (++tk % 10) return;
     tm.textContent = kst();
-    if (open && (/sub|bus|bike|taxi|food|stock|lotto/.test(cur) || ext[cur]?.live)) refresh();
-    lottoCheck();
+    if (open && (/sub|bus|bike|taxi|food/.test(cur) || ext[cur]?.live)) refresh();
     if (call) { if (call.s === 'ring' && Date.now() - call.at > 2e4) hang(1); else if (open) render(); }
     if (Date.now() > sv.nextC) { sv.nextC = Date.now() + (24e4 + Math.random() * 24e4); save(); contact(); }
     if (tk % 100 === 0) achCheck();
