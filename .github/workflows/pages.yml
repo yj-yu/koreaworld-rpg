@@ -9,16 +9,16 @@ permissions:
   pages: write
   id-token: write
 
-# Group renamed 2026-12-10: run 48584797069 (15:47) got stuck 'waiting' on the github-pages environment and could not be
-# cancelled through the API, so it held the old 'pages' group and every newer deploy waited behind it.
-# Still one deploy at a time; a newer push replaces the waiting one.
-concurrency:
-  group: pages-deploy
-  cancel-in-progress: false
+# 최신 커밋만 배포한다: 새 push가 오면 진행 중인 빌드는 취소한다(build 잡의 concurrency).
+# 배포 잡만은 취소하지 않는다. 2026-12-10에 github-pages 환경에서 멈춘 배포는 API로 취소도 안 돼 뒤의 배포를 모두 막았다.
+# 배포 잡은 한 번에 하나, 기다리는 것은 더 새 것으로 바뀌므로 결국 최신만 올라간다.
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages-build
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -57,6 +57,9 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
