@@ -8,9 +8,14 @@
 // rivers; their exact line is not in the repo.
 //   node scripts/bake-regional-bike-paths.mjs          -> public/traffic-ext/bike-paths.json
 //   node scripts/bake-regional-bike-paths.mjs --check  -> bake again and compare (deterministic)
+//   node scripts/bake-regional-bike-paths.mjs --raw    -> the traced paths before the water fix, on a stdout line 'RAW <json>' (for the fix script)
+// Water fix: scripts/bike-paths-water-fix.json (made by scripts/fix-bike-paths-water.mjs from the cover the runtime renders, which the
+// 40 m WorldCover cells miss on narrow banks: gpu-a shots-1213-c 1, Taehwa riders over the water) replaces a river's traced paths when
+// its sha1 of those traced paths matches; offline and deterministic, no terrain render here.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const OUT = path.join(ROOT, 'public/traffic-ext/bike-paths.json');
@@ -77,7 +82,8 @@ function trace(x, z, dx, dz, reach) {
 const smooth = (P, k = 2) => P.map((p, i) => { let sx = 0, sz = 0, sw = 0, n = 0; for (let j = Math.max(0, i - k); j <= Math.min(P.length - 1, i + k); j++) { sx += P[j].x; sz += P[j].z; sw += P[j].w; n++; } return { x: sx / n, z: sz / n, w: sw / n }; });
 const r1 = v => Math.round(v * 10) / 10;
 
-const rivers = [];
+const rivers = [], RAW = {};
+const FIXF = path.join(ROOT, 'scripts/bike-paths-water-fix.json'), FIX = fs.existsSync(FIXF) ? JSON.parse(fs.readFileSync(FIXF, 'utf8')) : null;
 for (const R of RIVERS) {
   const [sx, sz] = toXZ(...R.seed), s0 = nearestWater(sx, sz);
   if (!s0) { console.log(`[bike-paths] ${R.name}: no water within 1.2 km of the seed`); continue; }
@@ -110,8 +116,13 @@ for (const R of RIVERS) {
   let cl = 0; for (let i = 1; i < C.length; i++) cl += Math.hypot(C[i].x - C[i - 1].x, C[i].z - C[i - 1].z);
   const pl = paths.reduce((s, p) => { for (let i = 2; i < p.length; i += 2) s += Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]); return s; }, 0);
   console.log(`[bike-paths] ${R.name} (${R.city}): seed ${Math.round(Math.hypot(s0[0] - sx, s0[1] - sz))} m from water, centreline ${(cl / 1000).toFixed(1)} km, mean width ${Math.round(C.reduce((s, p) => s + p.w, 0) / C.length)} m, ${paths.length} bank paths ${(pl / 1000).toFixed(1)} km`);
+  if (process.argv.includes('--raw')) { RAW[R.id] = paths; continue; }
+  const fx = FIX?.rivers?.[R.id], key = crypto.createHash('sha1').update(JSON.stringify(paths)).digest('hex');
+  if (fx && fx.in === key) { console.log(`[bike-paths] ${R.name}: water fix applied (${fx.moved} points moved onto the bank)`); paths.length = 0; paths.push(...fx.paths); }
+  else if (fx) console.log(`[bike-paths] ${R.name}: water fix is for other traced paths (sha1 ${fx.in.slice(0, 8)} != ${key.slice(0, 8)}), not applied: run scripts/fix-bike-paths-water.mjs`);
   rivers.push({ id: R.id, name: R.name, city: R.city, paths });
 }
+if (process.argv.includes('--raw')) { process.stdout.write('\nRAW ' + JSON.stringify(RAW) + '\n'); process.exit(0); }
 const out = JSON.stringify({ version: 1, estimated: true, source: 'scripts/bake-regional-bike-paths.mjs: river centrelines traced through ESA WorldCover 2021 water cells (public/korea/lc_*.bin, CC BY 4.0), bank paths at half width + 18 m on land; estimated line, not surveyed', rivers }) + '\n';
 if (process.argv.includes('--check')) {
   const same = fs.existsSync(OUT) && fs.readFileSync(OUT, 'utf8') === out;

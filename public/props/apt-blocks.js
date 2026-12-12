@@ -31,8 +31,9 @@ export function make(L) {
     const gb = Mmin(gs / n, H(sx / n, sz / n));
     return { n, ux, uz, a0, a1, w0, w1, len: a1 - a0, W: w1 - w0, g, gb, h: b.top - g, hb: b.top - gb };
   };
+  // 기록 placeAptBlocksSteps.last = { cores: [{ x, z(계단실 띠 가운데 벽 앞 0.25m), yaw, ox, oz(바깥 법선), g, gc, top, wins: [[x, y(창 가운데), z]], door: [x, y(밑), z], canopy: [x, y(밑), z] }] } (public/props/apt-night.js 밤 불빛이 씀)
   function* placeAptBlocksSteps({ coll: own, bAt, H }) {
-    const out = [];
+    const out = [], coreRec = [];
     let k = 0;
     for (const b of own) {
       if (++k % 64 === 0) yield;
@@ -55,9 +56,12 @@ export function make(L) {
         const gc = Mmin(g, H(...xz(a, wall + sd * 0.6))), top = b.top;
         box(a, wall + sd * 0.25, gc - 0.3, 2.8, top - 0.6 - gc + 0.3, 0.7, CON);
         box(a, wall + sd * 0.25, top - 0.6, 2.8, 0.6, 0.7, col);
-        for (let r = 1; r < rows; r++) { const y = g + fh * r + 0.35; if (y + 0.5 < top - 0.7) box(a, wall + sd * 0.61, y - 0.5, 0.9, 1, 0.06, WIN); }
+        const wins = [];
+        for (let r = 1; r < rows; r++) { const y = g + fh * r + 0.35; if (y + 0.5 < top - 0.7) { box(a, wall + sd * 0.61, y - 0.5, 0.9, 1, 0.06, WIN); const [wx, wz] = xz(a, wall + sd * 0.61); wins.push([wx, y, wz]); } }
         box(a, wall + sd * 0.61, gc, 1.5, 2.2, 0.06, DOOR);
         box(a, wall + sd * 1.2, g + 2.4, 2.4, 0.15, 1.2, CON);
+        const [cx, cz] = xz(a, wall + sd * 0.25), [dx, dz] = xz(a, wall + sd * 0.61), [px, pz] = xz(a, wall + sd * 1.2);
+        coreRec.push({ x: cx, z: cz, yaw, ox: -uz * sd, oz: ux * sd, g, gc, top, wins, door: [dx, gc, dz], canopy: [px, g + 2.4, pz] });
       }
       if (h >= 15) {
         const at = a0 + (cores > 1 ? len / cores : len / 2 + 6.3), wm = (f.w0 + f.w1) / 2, d = Mmin(6, W * 0.45);
@@ -67,6 +71,7 @@ export function make(L) {
         }
       }
     }
+    placeAptBlocksSteps.last = { cores: coreRec };
     return out;
   }
   const placeAptBlocks = o => L.run(placeAptBlocksSteps(o));
