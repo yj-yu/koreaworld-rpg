@@ -8,7 +8,7 @@
 
 A project to build a virtual South Korea you can walk around in your web browser.
 
-Where it is heading, in one line: a simulator pushed as far as it will go, one that helps you understand yourself and understand the world. People in this Korea work, shop, get lonely and find friends again, on top of real maps and public statistics. You step into someone's day, and as you play you learn how the country actually runs and what kind of choices you make in it. The world is made by people and AI together, and in the long run we want an AI server to run the simulation and keep it true to life as new data comes in. Wherever the game differs from reality, in how it looks or in how it plays, AI keeps finding the gap and fixing it. More in [docs/VISION.md](docs/VISION.md).
+Where it is heading, in one line: a simulator pushed as far as it will go, one that helps you understand yourself and understand the world. People in this Korea work, shop, get lonely and find friends again, on top of real maps and public statistics. You step into someone's day, and as you play you learn how the country actually runs and what kind of choices you make in it. The world is made by people and AI together, and in the long run we want an AI server to run the simulation and keep it true to life as new data comes in. Wherever the game differs from reality, in how it looks or in how it plays, AI keeps finding the gap and fixing it. That is the standard for all work here: even in a game, everything should be realistic. Hardware has limits, and finding and proposing ways to stay realistic within them is part of the project's purpose too. More in [docs/VISION.md](docs/VISION.md).
 
 You start in Seoul by default, or at your own location if your browser can share GPS. The goal is an open source, open world RPG where the terrain and roads of the whole country connect, and you can take a trip, drive a car, ride buses and the subway, and talk with citizens on the street. We hope anyone can take part, and over time we want to grow it with the latest AI models.
 
@@ -112,7 +112,7 @@ If you also use the map and terrain data, please credit the original providers l
 
 웹 브라우저에서 걸어 다닐 수 있는 가상 대한민국을 만드는 프로젝트입니다.
 
-가려는 곳을 한 줄로 말하면, 나를 이해하고 세상을 이해하게 되는, 끝까지 밀어붙인 시뮬레이터입니다. 실제 지도와 공공 통계 위에서 이 한국의 사람들은 일하고, 장을 보고, 외로워하고, 다시 친구를 만납니다. 당신은 누군가의 하루에 깃들어 지내며 이 나라가 실제로 어떻게 돌아가는지, 그 안에서 내가 어떤 선택을 하는 사람인지 알게 됩니다. 이 세계는 사람과 AI가 함께 만들고, 길게 보면 AI 서버가 시뮬레이션을 돌리며 새 데이터에 맞춰 실제처럼 흘러가도록 지키게 하려 합니다. 게임이 실제와 다르면, 겉모습이든 플레이든, AI가 그 차이를 찾아 끊임없이 고쳐 나갑니다. 자세한 내용은 [docs/VISION.md](docs/VISION.md)에 있습니다.
+가려는 곳을 한 줄로 말하면, 나를 이해하고 세상을 이해하게 되는, 끝까지 밀어붙인 시뮬레이터입니다. 실제 지도와 공공 통계 위에서 이 한국의 사람들은 일하고, 장을 보고, 외로워하고, 다시 친구를 만납니다. 당신은 누군가의 하루에 깃들어 지내며 이 나라가 실제로 어떻게 돌아가는지, 그 안에서 내가 어떤 선택을 하는 사람인지 알게 됩니다. 이 세계는 사람과 AI가 함께 만들고, 길게 보면 AI 서버가 시뮬레이션을 돌리며 새 데이터에 맞춰 실제처럼 흘러가도록 지키게 하려 합니다. 게임이 실제와 다르면, 겉모습이든 플레이든, AI가 그 차이를 찾아 끊임없이 고쳐 나갑니다. 이것이 모든 작업의 기준입니다. 게임이어도 모든 것이 사실적이어야 합니다. 하드웨어 한계는 있지만, 그 안에서 사실감을 지킬 방법을 찾고 제안하는 것도 이 프로젝트의 목적입니다. 자세한 내용은 [docs/VISION.md](docs/VISION.md)에 있습니다.
 
 일단 기본은 서울에서 시작하지만, 본인 GPS가 가능하다면, 본인 위치에서 시작할 수 있습니다. 전국 지형과 도로가 이어지고, 여행을 떠나며 차를 몰고, 버스와 지하철을 타고, 길에서 시민과 이야기할 수 있는 오픈소스 오픈월드 RPG를 지향합니다. 모두가 참여할 수 있다면 좋겠고, 장기적으로는 최신 AI 모델들을 적용해 발전시키려 합니다.
 

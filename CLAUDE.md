@@ -2,6 +2,10 @@
 
 공공데이터로 대한민국을 웹 브라우저 3D 오픈월드로 만드는 저장소입니다. 세계 ID, 저장 namespace, 멀티플레이 방 접두사, localStorage 키, Cloudflare/R2 이름은 기존 데이터 호환을 위해 `seoulworld-rpg`를 유지합니다.
 
+## 0. 기준
+- 게임이어도 모든 것이 사실적이어야 합니다. 겉모습(건물, 거리, 빛, 날씨)뿐 아니라 플레이(교통, 사람의 움직임, 돈, 시민의 하루와 마음)도 실제와 다르면 고칠 대상이며, 차이를 찾아 고치고 다시 재는 일을 끝없이 되풀이합니다.
+- 하드웨어 한계는 피할 핑계가 아니라 풀 문제입니다. 한계 안에서 사실감을 지키는 방법을 찾고 제안하는 것도 프로젝트의 목적입니다. 한계 때문에 실제와 다르게 둔 곳은 추정이나 단순화로 표시합니다. 방향 전체는 `docs/VISION.md`.
+
 ## 1. 지형, 도로, 건물, 상가 변경 전
 - `.claude/skills/real-world-reconstruction/SKILL.md`를 읽고 따릅니다 (도로: `references/urban-roads.md`, 상가와 간판: `references/urban-commerce.md`).
 - Copy-First: `gwanak-rpg`, `univ-rpg-template`, `world-rpg-template`, `rpg-core`에 검증된 아바타, 차량, 셰이더, 도구가 있으면 새로 만들지 않고 출처 SHA와 라이선스를 적어 가져옵니다.
