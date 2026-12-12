@@ -113,7 +113,7 @@ export function create(X) {
     const f = n.sex === T.ch.sx[1], y = n.age < 35, off = !noOcc(n) && !/판매|음식|운전|경비|청소|건설|조작|정비/.test(n.occupation);
     g?.setSkinMode?.('avatar', true);
     g?.avatar?.apply({ body: f ? 'f' : 'm', preset: off && !y ? (f ? 'office-f' : 'office') : f ? 'casual-f' : y ? 'hoodie' : 'casual', face: hashString(n.uuid) % 3, mouth: 1, colors: { hair: n.age >= 62 ? '#b9b6b0' : n.age >= 50 ? '#4a4038' : '#221a14' } }, false);
-    life = { n, done: new Set(), k: '' }; lx || lxP || (lxP = import(/* @vite-ignore */ new URL('npc/npc-life.js', D.baseURI).href).then(m => m.create({ g, ui, toast: onToast, find: findNpc })).then(x => { lxP = null; life ? (lx = x) : x.end(); }, () => { lxP = null; })); // 한 번만 불러온다 (두 번 부르면 자동 생활 버튼이 남아 '나'에게도 보였다) S.simClockH = hr ?? (quiet ? S.simClockH ?? effH() : n.plan.find(r => r[2] !== 'home_rest')?.[0] ?? effH());
+    life = { n, done: new Set(), k: '' }; lx || lxP || (lxP = import(/* @vite-ignore */ new URL('npc/npc-life.js', D.baseURI).href).then(m => m.create({ g, ui, toast: onToast, find: findNpc, active: () => S.active })).then(x => { lxP = null; life ? (lx = x) : x.end(); }, () => { lxP = null; })); // 한 번만 불러온다 (두 번 부르면 자동 생활 버튼이 남아 '나'에게도 보였다) S.simClockH = hr ?? (quiet ? S.simClockH ?? effH() : n.plan.find(r => r[2] !== 'home_rest')?.[0] ?? effH());
     try { localStorage[lifeKey] = n.uuid; } catch {}
     // 빙의: 그 시민의 마음 상태가 나의 생활 욕구의 시작값이 된다 (외로우면 친구, 스트레스면 에너지와 재미가 낮게)
     //   처음 깃든 몸이나 오래(AWAY_H) 떠나 있던 몸만 맞춘다. 금방 돌아온 몸은 떠날 때 그대로 (조용한 이어하기도 같은 규칙)
@@ -131,7 +131,6 @@ export function create(X) {
     if (env && env.tod !== L.t[ti]) env.applyTod(ti);
     if (!b) return;
     const an = n.anchors[b[3]] || n.anchors.home, tx = toX(an.lon), tz = toZ(an.lat), d = round(d2(tx, tz, px, pz)), k = b[0] + b[2];
-    lx?.step(dt, { n, b, an, tx, tz, d, h, done: life.done.has(k), rain: effW() === NK[26], adv: m => { S.simClockH = (S.simClockH + m / 60) % 24; } });
     if (k !== life.k) { life.k = k; if (!life.done.has(k)) onToast?.(fmtTpl(L.now, [fmtClk(h), ui.ak[b[2]] || b[2], an.label])); }
     const dir = (x, z) => ui.rd.dirs[round(((atan2(x - px, pz - z) * 57.3 + 360) % 360) / 45) & 7], ak = ui.ak[b[2]] || b[2];
     const pay = (xp, won, m, mt, la, lo) => {
@@ -139,7 +138,9 @@ export function create(X) {
       g?.ensureQuests?.().then(q => q?.addXp?.(xp, won), () => {});
       if (m) { addMem(getMem(m), mt, Date.now(), .85, la, lo, ['p']); saveMem(m); }
     };
-    if (d <= 45 && !life.done.has(k)) { life.done.add(k); pay(40, 2e3, n, fmtTpl(L.mem, [an.label, ak]), an.lat, an.lon); onToast?.(fmtTpl(L.done, [ak, an.label])); }
+    const fin = () => { if (life.done.has(k)) return; life.done.add(k); pay(40, 2e3, n, fmtTpl(L.mem, [an.label, ak]), an.lat, an.lon); onToast?.(fmtTpl(L.done, [ak, an.label])); };
+    lx?.step(dt, { n, b, an, tx, tz, d, h, done: life.done.has(k), fin, rain: effW() === NK[26], adv: m => { S.simClockH = (S.simClockH + m / 60) % 24; } });
+    if (d <= 45 && !life.done.has(k) && !lx?.owns?.(b[2])) fin(); // 자동 생활이 맡은 일(점심, 커피, 장보기, 수다)은 그 일을 마쳐야 끝난다
     // 작은 사건: 출근,업무 블록 절반이 지나도 멀면 직장 전화, 자유 시간엔 가까운 이웃의 심부름 부탁, 비 오면 옆 사람에게 우산.
     if (/comm|work/.test(b[2]) && !life.done.has(k) && life.lw !== k && h - b[0] > (b[1] - b[0]) * .5 && d > 300) { life.lw = k; onToast?.(fmtTpl(L.late, [an.label])); }
     const q = life.q, nb = S.active.find(a => a.npc !== n && !isKid(a.npc) && d2(a.x, a.z, px, pz) < 12), nr = nb && d2(nb.x, nb.z, px, pz);

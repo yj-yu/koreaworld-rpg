@@ -1,0 +1,106 @@
+// 시민의 의지 (번들 밖 모듈, npc-life.js가 자동 생활에서 쓴다)
+//   무엇을 할지: 효용 기반 욕구 AI(needs-based utility AI, Mark 2009)에 하루 계획(routines.json, Generative Agents식 계획)과
+//   성격 5요인(psyche.js b5 z점수)을 얹는다. 몇 초마다 할 일 후보에 점수를 매겨 가장 높은 것을 고르고,
+//   지금 하는 일에는 덤(관성)을 줘서 이리저리 바꾸지 않는다.
+//   후보: 계획(출근, 점심, 산책, 장보기...), 욕구 다섯 가지(배고픔, 에너지, 재미, 친구, 청결), 둘러보기(새 길), 머무르기.
+//   성격: 성실성(C)은 계획 무게, 외향성(E)은 사람 만나기, 개방성(O)은 둘러보기와 재미, 신경성(N)은 집과 쉬기 쪽.
+//   돈: 지갑이 얇으면 싼 곳(편의점)을 고른다. 시간: 문 닫은 가게는 고르지 않는다(city-interact.json open).
+//   수치는 놀이 규칙이며 실측이 아니다 (추정). 문구: public/data/npc/life.json will
+const { hypot, min, max, abs } = Math;
+const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+const jit = (id, k) => (h32(id + k) % 1000) / 1000;
+const NEEDS = ['hun', 'ene', 'fun', 'soc', 'hyg'];
+// 욕구별로 채울 수 있는 가게 종류(간판 분류 city-interact.json shop)와 활동 효과(life.json acts)
+const FOR = {
+  hun: { kinds: ['food', 'snack', 'noodle', 'burger', 'bakery', 'meat', 'chicken', 'conv'], fx: 'eat' },
+  ene: { kinds: ['cafe'], fx: 'boost' },
+  fun: { kinds: ['kara', 'pc', 'cinema', 'book', 'photo'], fx: null },
+  hyg: { kinds: ['bath'], fx: 'wash' },
+};
+// 계획 활동이 도착 뒤 무엇을 하는지
+const PLAN_DO = {
+  lunch_local: { need: 'hun' }, cafe_break: { need: 'ene' }, errand_shop: { kinds: ['conv', 'bakery', 'flower', 'book'], fx: 'eat' },
+  exercise_run: { stroll: 1, fx: 'fit' }, hike: { stroll: 1, fx: 'fit' }, park_leisure: { stroll: 1 }, dog_walk: { stroll: 1 },
+  social_chat: { talk: 1 }, work_focus: { stay: 1 }, home_rest: { stay: 1, home: 1 }, commute_transit: { stay: 1 },
+};
+const OBLIG = /work|commute/;
+
+export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () => [] }) {
+  const [O, C, E, , N] = b5, uuid = n.uuid, seen = new Map(); // 오늘 들른 가게 (x,z 키 -> 게임 시각)
+  let cur = null;
+  // 간판으로 가게 찾기 (wish.js와 같은 규칙: 1층 간판만, 간판 이름으로 종류를 나눈다)
+  function shops(p, kinds, h, R = 650) {
+    if (!ci) return [];
+    const out = [], ok = new Set(kinds);
+    for (const grp of g.streamer?.root?.children || []) for (const o of grp.children) for (const sg of o.userData.signInfo || []) {
+      const d = hypot(sg[0] - p.x, sg[1] - p.z); if (d > R || sg[2] - (g.heightAt?.(sg[0], sg[1]) ?? p.y) > 7) continue;
+      const hit = ci.re.find(([, re]) => !re || re.test(sg[3])), k = hit && (hit[1] || sg[4] === 0 ? hit[0] : 'info');
+      if (!ok.has(k)) continue;
+      const oh = ci.open[k]; if (oh && !(h >= oh[0] && h < oh[1] || h + 24 < oh[1])) continue; // 문 닫음
+      out.push({ x: sg[0], z: sg[1], d, k, name: sg[3], icon: hit?.[2] || '🏬' });
+    }
+    return out;
+  }
+  const priceOf = (k, fx) => { const m = ci?.menu[k]; if (m) { const r = m.filter(r => !fx || r[2] === fx).sort((a, b) => a[1] - b[1]); const r0 = r[min(r.length - 1, 1)] || m[0]; return r0 && [r0[0], r0[1], r0[2]]; } const ml = ci?.meal?.[k]; return ml ? [ml[0], ml[1], 'eat'] : null; };
+  // 가게 하나 고르기: 거리(걷는 수고), 값(지갑), 처음 가 보는 곳(개방성), 사람마다 다른 단골 취향(해시)
+  function pickShop(p, kinds, fx, h, won) {
+    let best = null, bs = -Infinity;
+    for (const s of shops(p, kinds, h)) {
+      const pr = priceOf(s.k, fx); if (!pr) continue;
+      if (won != null && pr[1] > won) continue;
+      const key = (s.x | 0) + ',' + (s.z | 0), last = seen.get(key);
+      const sc = -s.d / 140 - (won != null ? pr[1] / max(20000, won * .2) : 0) + (last == null ? .25 * (1 + O * .5) : -.8) + jit(uuid, s.name) * .6;
+      if (sc > bs) { bs = sc; best = { ...s, key, item: pr }; }
+    }
+    return best;
+  }
+  function citizen(p) {
+    let best = null, bd = 70;
+    for (const a of active() || []) { if (!a?.npc || a.npc.uuid === uuid || a.ab || +a.npc.age < 14) continue; const d = hypot(a.x - p.x, a.z - p.z); if (d < bd) { bd = d; best = a; } }
+    return best;
+  }
+
+  /**
+   * 할 일 고르기. c: npc-ui lifeStep 문맥 { b(계획 행), an(앵커), tx, tz, d, h, done }, s: { need{}, won, home:{x,z}|null, p:{x,z} }
+   * 돌려줌: { k(종류), u(점수), why(이유 문구 키), t:{x,z,r}, do(도착 뒤 할 일) } 또는 null
+   */
+  function choose(c, s) {
+    const { b, h } = c, p = s.p, act = b[2], obA = OBLIG.test(act), ob = obA && !c.done, late = max(0, min(1, (h - b[0]) / max(.25, b[1] - b[0]))), cand = [];
+    // 1) 계획: 성실할수록 지키고, 시간이 지날수록 급하다. 의무(일, 출근)는 더 무겁다
+    const pd = PLAN_DO[act] || { stay: 1 };
+    if (!c.done) {
+      const u = (ob ? .78 : .5) * (1 + .15 * C) + .25 * late;
+      // 점심, 커피, 장보기는 앵커 자체가 아니라 그 근처에서 문 연 가게를 골라 간다
+      const F = pd.need ? FOR[pd.need] : pd.kinds ? { kinds: pd.kinds, fx: pd.fx } : null, near = hypot(c.tx - p.x, c.tz - p.z) < 700 ? p : { x: c.tx, z: c.tz };
+      const sh = F && pickShop(near, F.kinds, F.fx, h, s.won);
+      if (sh) cand.push({ k: 'plan', u, why: 'plan', t: { x: sh.x, z: sh.z, r: 4.5 }, do: { shop: sh, fin: 1 }, plan: 1 });
+      else cand.push({ k: 'plan', u, why: ob ? 'oblig' : 'plan', t: { x: c.tx, z: c.tz, r: 18 }, do: pd, plan: 1 });
+    }
+    // 2) 욕구: 모자랄수록 급해진다 (제곱). 의무 시간에는 아주 급할 때만
+    for (const k of NEEDS) {
+      const v = s.need?.[k]; if (v == null) continue;
+      const x = (100 - v) / 100, w = k === 'hun' ? 1 : k === 'ene' ? .8 : k === 'soc' ? .6 * (1 + .3 * E - .1 * N) : k === 'fun' ? .55 * (1 + .25 * O) : .5;
+      let u = w * x * x * 1.6 + (k === 'hun' && act === 'lunch_local' ? .3 : 0);
+      if (obA && v > 15) u *= .4; // 일하는 시간에는 아주 급할 때만 자리를 뜬다
+      if (u < .12) continue;
+      if (k === 'soc') { const a = citizen(p); if (a) cand.push({ k, u, why: k, t: { ag: a, get x() { return a.x; }, get z() { return a.z; }, r: 2.2 }, do: { talk: a } }); continue; }
+      if (k === 'hyg' || (k === 'ene' && N > .3)) { const hm = s.home; if (hm && hypot(hm.x - p.x, hm.z - p.z) < 400) { cand.push({ k, u: u * (k === 'ene' ? 1 : 1.05), why: k + 'H', t: { x: hm.x, z: hm.z, r: 12 }, do: { fx: k === 'hyg' ? 'wash' : 'heal', home: 1 } }); continue; } }
+      const F = FOR[k]; if (!F) continue;
+      const sh = pickShop(p, F.kinds, F.fx, h, s.won); if (sh) cand.push({ k, u: u - sh.d / 2000, why: k, t: { x: sh.x, z: sh.z, r: 4.5 }, do: { shop: sh } });
+      else if (k === 'fun') cand.push({ k, u: u * .7, why: 'funW', t: null, do: { stroll: 1 } });
+    }
+    // 3) 둘러보기: 마음이 열린 사람일수록, 심심할수록. 4) 머무르기: 계획한 곳에 와 있으면 그 일을 한다
+    if (!obA) cand.push({ k: 'explore', u: .16 + .08 * O + .12 * (1 - (s.need?.fun ?? 70) / 100) + jit(uuid, 'x' + (h | 0)) * .06, why: 'explore', t: null, do: { stroll: 1, far: 1 } });
+    if (c.done) cand.push({ k: 'stay', u: (obA ? .75 : .34) + .1 * C - .05 * O, why: 'stay', t: { x: c.tx, z: c.tz, r: 25 }, do: pd });
+    // 관성: 지금 하는 일에 덤
+    for (const q of cand) if (cur && q.k === cur.k) q.u += .15;
+    cand.sort((a, b2) => b2.u - a.u);
+    return cand[0] || null;
+  }
+  return {
+    choose(c, s) { const q = choose(c, s); return q; },
+    set cur(q) { cur = q; }, get cur() { return cur; },
+    seen: (key, h) => seen.set(key, h),
+    priceOf,
+  };
+}

@@ -84,7 +84,7 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
   const kd = e => { if (me.au && e.isTrusted && MV.includes(e.code)) auStop(J.ui.autoStop); };
   const pd = e => { if (me.au && e.target?.closest?.('#mb-stickzone,#mb-stick')) auStop(J.ui.autoStop); };
   const auStop = msg => {
-    const A = me.au; if (!A) return; me.au = null; cancelAnimationFrame(A.raf); if (A.w) G()?.keys?.delete('KeyW');
+    const A = me.au; if (!A) return; me.au = null; cancelAnimationFrame(A.raf); A.W?.stop(); if (A.w) G()?.keys?.delete('KeyW');
     removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true);
     msg ? note(msg) : show(sub0);
   };
@@ -100,11 +100,12 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
     let T = pickT();
     for (let i = 0; i < (me.again ? 8 : 3) && (!T || T.again) && !me.done; i++) { await new Promise(r => setTimeout(r, 1000)); T = pickT() || T; }
     if (!T) return note(J.ui.autoNone);
-    const A = me.au = { T, t0: performance.now(), lt: performance.now(), lp: null, st: 0, w: 0, m: T.shop || '' };
+    const NV = await import(U('nav/nav.js')).catch(() => null); // 길 찾기: 건물을 돌아 보도로 걷는다 (public/nav/nav.js)
+    const A = me.au = { T, t0: performance.now(), lt: performance.now(), lp: null, st: 0, w: 0, m: T.shop || '', W: NV?.walker(g), gx: null, gz: null };
     addEventListener('keydown', kd, true); addEventListener('pointerdown', pd, true); show(sub0);
     const P = g.st.pos;
     const arrive = async () => {
-      if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
+      A.W?.stop(); if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
       if (T.ag) { await npc.openDrawer?.(T.ag.npc.uuid); await npc.chat?.(T.ag.npc.uuid); return auStop(); }
       if (T.shop) { const ci = await g.ensureInteract?.(); for (let i = 0; i < 8 && ci?.current?.kind !== 'shop'; i++) await new Promise(r => setTimeout(r, 200)); ci?.current?.kind === 'shop' ? ci.use?.() : ci?.run?.(T.c); return auStop(); } // 문 앞에서 그 가게 메뉴를 연다 (E 키와 같은 창)
       if (T.again) { me.au = null; me.again = 1; cancelAnimationFrame(A.raf); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); return auStart(); }
@@ -120,12 +121,24 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
       const d = Math.hypot(T.x - P.x, T.z - P.z);
       if (d <= T.r) { A.arr = 1; return void arrive(); }
       if (d > 350 && !A.tp) { // 멀면 버스나 지하철을 탄 것으로 치고 근처 길로 옮긴다
-        A.tp = 1; if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
+        A.tp = 1; A.W?.stop(); if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
         const r = g.streamer.nearestRoad?.(T.x, T.z, 60), q = r || { x: T.x, z: T.z };
         A.m = L((d < 1500 ? J.ui.autoBus : J.ui.autoSub).replace('{m}', Math.round(d / 1000 * (d < 1500 ? 4 : 2.5) + 5))); show(sub0); // 이동 시간은 거리로 어림 (추정)
         void g.teleport(q.x, q.z).then(() => { A.lp = null; A.st = 0; A.tp = 2; }); return;
       }
       if (A.tp === 1) return;
+      if (A.W) { // 길을 찾아 걷는다. 사람(움직이는 목표)은 4m 넘게 움직이면 다시 찾는다
+        A.W.step(dt);
+        if (!A.W.on && A.wr !== 'go' || A.gx === null || Math.hypot(T.x - A.gx, T.z - A.gz) > 4) {
+          A.gx = T.x; A.gz = T.z; A.wr = 'go';
+          A.W.go(T.x, T.z, { r: T.r }).then(res => {
+            if (me.au !== A || res === 'stopped') return; A.wr = res;
+            if (res === 'arrived' || Math.hypot(T.x - P.x, T.z - P.z) < 12) { A.arr = 1; return void arrive(); }
+            const q = T.ag ? { x: T.x + 1.5, z: T.z + 1.5 } : (g.streamer.nearestRoad?.(T.x, T.z, 25) || T); void g.teleport(q.x, q.z); A.gx = null; // 정말 길이 없을 때만
+          });
+        }
+        return;
+      }
       g.st.camYaw = Math.atan2(T.x - P.x, T.z - P.z) - Math.PI; if (!A.w) { g.keys.add('KeyW'); A.w = 1; }
       if ((A.st += dt) > 2) { if (A.lp && Math.hypot(P.x - A.lp[0], P.z - A.lp[1]) < .8 && d < 9) { A.arr = 1; return void arrive(); } /* 벽이나 사람에 막혀도 가까우면 도착 */ if (A.lp && Math.hypot(P.x - A.lp[0], P.z - A.lp[1]) < .8) { g.keys.delete('KeyW'); A.w = 0; const q = T.ag ? { x: T.x + 1.5, z: T.z + 1.5 } : (g.streamer.nearestRoad?.(T.x, T.z, 25) || T); void g.teleport(q.x, q.z); } A.lp = [P.x, P.z]; A.st = 0; }
     };
