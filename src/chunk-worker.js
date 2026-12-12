@@ -669,7 +669,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
         const E = [0, last].map(i => SM?.e?.(sk(P[i]))), deckH = isLow ? .45 : min(r.dh || .45, (E[0] ?? E[1] ?? 99) / 2 + (E[1] ?? E[0] ?? 99) / 2);
         const eh = endC.map(([on, hy], e) => {
           const i = e ? last : 0, bh = E[e] ?? brE[sk(P[i])]?.[1] ?? deckH;
-          return !on || isLow ? 0 : hy != null ? max(0, hy - d0[i] - dy) : tier == 3 ? bh : min(deckH, bh);
+          return !on || isLow ? 0 : hy != null ? max(0, hy - d0[i] - dy) : bh;
         });
         const one = c0 != c1, rampL = min(140, tot * (one ? .95 : .48)) || 1, minCl = min(deckH, 4.5);
         const ys = P.map((p, i) => {
