@@ -1,0 +1,13 @@
+{
+  "id": "busan-oryukdo-lighthouse",
+  "kind": "landmark",
+  "name": "Oryukdo Lighthouse, Busan (부산 오륙도등대)",
+  "files": ["models/heroes/busan-oryukdo-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.126833, 35.091417],
+  "notes": "Original Blender exterior of the white round concrete lighthouse and keeper's block on Deungdaeseom, Nam-gu, Busan. The Korea Institute of Aids to Navigation records a tower height of 27.5 m at 130 Oryukdo-ro (https://katon.or.kr/page/37). Its lighthouse guide gives a separate focal height of 53 m above mean sea level and leaves the tower height endpoints unspecified (https://katon.or.kr/resources/document/2018_lighthouses_16.pdf#page=6). The model applies 27.5 m from local base to mast tip. The 8.90 m width, 21.00 m length, 7.55 m height under the projecting deck, 3.90 m shaft diameter and 6.02 m gallery diameter are photo-based estimates. The provisional WGS84 locator [129.126833, 35.091417] is from the light list compilation (https://en.wikipedia.org/wiki/List_of_lighthouses_in_South_Korea#O). The Lighthouse Directory confirms the southernmost islet site (https://www.ibiblio.org/lighthouse/krbusc.htm). The 2019 Busan city boat view (https://commons.wikimedia.org/wiki/File:Oryukdo,_Busan,_South_Korea_03.jpg) and Park Woo-geun's October 2024 oblique (https://www.ibiblio.org/lighthouse/photos/Korea2/Oryukdo_KRBUSC.jpg) were compared visually with Blender renders of the reimported GLB. Twenty-seven ray casts checked the open bay, piers, recessed loggia and four round crown profiles. Validation returned 265492 bytes, 4624 triangles, four draw calls, no textures and zero warnings. Units are meters, +Y is up, and the local +Z face is the balcony end. The island terrain, hillside stair and internal equipment are excluded. Lower service walls and roof fittings are approximate. The base center, contact grade and true azimuth remain unverified. The GLB has no runtime placement. See audit/regional-landmarks/busan-oryukdo-lighthouse.md."
+}

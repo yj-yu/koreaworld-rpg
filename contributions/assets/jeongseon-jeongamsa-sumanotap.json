@@ -1,0 +1,13 @@
+{
+  "id": "jeongseon-jeongamsa-sumanotap",
+  "kind": "landmark",
+  "name": "Sumanotap Pagoda of Jeongamsa Temple, Jeongseon (정선 정암사 수마노탑)",
+  "files": ["models/heroes/jeongseon-jeongamsa-sumanotap.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.892565, 37.183062],
+  "notes": "Original Blender geometry for National Treasure 332 at Jeongamsa, Gohan-eup. The designation gives 9 m overall, six base courses and seven stories (https://www.law.go.kr/LSW/admRulInfoP.do?admRulSeq=2100000190750). The heritage exhibit gives 3.04 m overall width (https://www.heritage.go.kr/DATA1/heritage/hub_img/html/cul_1113203320000.html). The Academy records a 1.78 m by 1.03 m, 15-course first body, a south framed stone door and roof steps decreasing from seven to one below and nine to three above (https://encykorea.aks.ac.kr/Article/E0050539). Public 2019 and 2020 obliques guided the seven-stage taper and bronze crown (https://commons.wikimedia.org/wiki/File:%EC%88%98%EB%A7%88%EB%85%B8%ED%83%91.jpg and https://www.heritage.go.kr/unisearch/images/national_treasure/2021041309195400.jpg). Individual eave spans, base course heights, door dimensions, bells, crown ornament and masonry joints are estimates. Reimported Blender rays checked bounds, all 70 roof steps and the door setback. Meters, +Y up, centered base at Y=0, local +Z toward the documented south door. The provisional hillside coordinates are rounded from the tourism locator and corroborated within about 4 m by the Dongguk University archive (https://ger.clubrichtour.co.kr/bbs/board.php?bo_table=datagokr_Kor&wr_id=9083 and https://kabc.dongguk.edu/content/pop_view_bulpic?dataId=202205_HJI00450). The heritage map pin is about 101 m away. Asset remains unplaced pending an exact footing center, grade and true azimuth. Terrace, access stairs and separate worship stone are outside this mesh. See audit/regional-landmarks/jeongseon-jeongamsa-sumanotap.md."
+}

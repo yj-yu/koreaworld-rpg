@@ -1,0 +1,13 @@
+{
+  "id": "pohang-homigot-lighthouse",
+  "kind": "landmark",
+  "name": "Homigot Lighthouse, Pohang (포항 호미곶 등대)",
+  "files": ["models/heroes/pohang-homigot-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.569173, 36.077334],
+  "notes": "Original Blender exterior of the octagonal masonry tower at the National Lighthouse Museum, Homigot-myeon, Pohang. The Ministry of Oceans and Fisheries publishes a 26.4 m height and 24 m lower and 17 m upper perimeters (https://coast.mof.go.kr/coastScene/coastWayView.do?dt2=330&road_no=31). The modeled ring datums, taper, 2.88 m entrance pediment, window positions and crown fittings are interpretations of the published record and public views. Blender reimport, three renders and ray samples verify the flared silhouette, recessed windows, fanlight and projecting pediment against the dated photographs (https://commons.wikimedia.org/wiki/File:Homigot_Lighthouse.jpg and https://www.ibiblio.org/lighthouse/krhomi.htm). Provisional WGS84 origin is the centroid of the OpenStreetMap contributors' footprint (https://www.openstreetmap.org/way/1583534235), in longitude and latitude order. Meters, +Y up, Y=0 at the plinth base, local +Z toward the door. Unplaced pending a surveyed or georeferenced tower center, grade and exact doorway bearing. Rear opening alignment, lantern glazing details, trim and the source perimeter datums remain provisional. See audit/regional-landmarks/pohang-homigot-lighthouse.md."
+}

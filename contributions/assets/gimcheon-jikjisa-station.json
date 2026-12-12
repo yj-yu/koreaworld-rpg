@@ -1,0 +1,13 @@
+{
+  "id": "gimcheon-jikjisa-station",
+  "kind": "landmark",
+  "name": "Jikjisa Station, Gimcheon (김천 직지사역)",
+  "files": ["models/heroes/gimcheon-jikjisa-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.03985, 36.12509],
+  "notes": "Original Blender exterior of the Jikjisa Station building at 308-65 Deokjeon-gil, Gimcheon, confirmed by the Korea Tourism Organization (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=0e620258-d449-4349-9294-ac0786053bcb). The Korean Railway Atlas gives the provisional WGS84 station locator [128.03985, 36.12509] (https://k-raildex.com/stations/stn-jikjisa/). A dated 2007 oblique, the 2016 Buddhist Newspaper front and the November 2026 Hangil Times published front establish the higher cross-gable, vent, dark tiled side roof and entrance layers (https://commons.wikimedia.org/wiki/File:Jikjisa-yok_20070920.jpg, https://www.ibulgyo.com/news/articleView.html?idxno=150647, https://hangiltimes.com/news/view.php?idx=151151). No measured building dimensions were found. Overall bounds of 14.56 x 5.92 x 8.02 m, window sizes, gable pitches, nine modeled louver slats and tile spacing are estimates. The rail-side elevation is simplified. Painted murals, logos, vehicles and freestanding exhibits are omitted. Blender renders of the reimported GLB verify the stepped ridge silhouette and louvered entrance gable. Ray checks cover both roofs, the outer frame, door setback and vent slat reveals. Focused validation passed with 1375732 bytes, 17624 triangles, one draw call and zero textures or warnings. Meters, Y-up, main footing center at ground Y=0, local +Z faces the forecourt. The asset remains unplaced pending a georeferenced footing center, true bearing and grade. See audit/regional-landmarks/gimcheon-jikjisa-station.md."
+}
