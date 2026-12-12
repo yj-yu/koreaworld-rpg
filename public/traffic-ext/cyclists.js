@@ -11,7 +11,7 @@ const NEAR = 900, FAR = 700, SPAWN_MIN = 160, SPAWN_MAX = 600;
 const hs = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 
 // one geometry: bike (phone.js mkBike sizes, forward +z) and a rider seated on it
-function bikeRiderGeometry(THREE) {
+export function bikeRiderGeometry(THREE) {
   const parts = [], V = (a, b, c) => new THREE.Vector3(a, b, c);
   const add = (g, col, m) => { g = g.index ? g.toNonIndexed() : g; if (m) g.applyMatrix4(m); g.deleteAttribute('uv'); const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set(col, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); parts.push(g); };
   const M = (p, q) => new THREE.Matrix4().compose(p, q || new THREE.Quaternion(), V(1, 1, 1));
