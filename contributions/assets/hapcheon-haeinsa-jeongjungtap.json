@@ -1,0 +1,13 @@
+{
+  "id": "hapcheon-haeinsa-jeongjungtap",
+  "kind": "landmark",
+  "name": "Jeongjungtap, Three-story Stone Pagoda of Haeinsa Temple, Hapcheon (합천 해인사 삼층석탑)",
+  "files": ["models/heroes/hapcheon-haeinsa-jeongjungtap.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.09813, 35.80127],
+  "notes": "Original Blender geometry in meters, Y-up, on a centered ground origin. The Korea Heritage Service identifies the pagoda below Daejeokgwangjeon (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=2113802540000&ctptUid=13898859695258402521). The Academy of Korean Studies records its 6 m height, five soffit ledges and corner bells on each roof (https://encykorea.aks.ac.kr/Article/E0062718). The 3.48 m square footing, 2.12/1.74/1.46 m eave spans and other component dimensions are visual estimates. A dated courtyard photograph (https://commons.wikimedia.org/wiki/File:Haeinsa_Temple_01.jpg) and the OSM hall outline (https://www.openstreetmap.org/way/377549655) support the courtyard location. The WGS84 origin is provisional. Local +Z is the outward review face. The asset stays unplaced pending confirmation of footing center, true face bearing and grade. Blender reimport checked the 3.48 x 6.00 x 3.48 m envelope and 60 soffit samples. Two renders compare the silhouette, footing, roof ledges and bells. See audit/regional-landmarks/hapcheon-haeinsa-jeongjungtap.md."
+}
