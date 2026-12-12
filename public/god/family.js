@@ -63,6 +63,7 @@ export function famCitizens(n, pool = [], o = {}) {
     out.push({ ...base, occupation: works ? (t?.occupation || '회사원') : P.age >= 60 ? '은퇴' : '주부', education_level: t?.education_level, anchors: an,
       plan: t?.plan || n.plan, planW: t?.planW || t?.plan || n.plan, planR: t?.planR || t?.plan || n.plan, tpl: t?.uuid });
   });
+  for (const c of out) for (const d of out) if (c !== d) c.rel.push([d.uuid, 'f', 0.85]); /* 가족끼리도 아는 사이: 같은 바깥 일과면 같이 걷는다 (npc.js 동행, templates cw 'f') */
   for (const c of out) c.plan = o.rest ? c.planR || c.planW : c.planW || c.plan; /* 쉬는 날은 휴일 일과 (npc.js restSync와 같은 규칙) */
   return out;
 }
