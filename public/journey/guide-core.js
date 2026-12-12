@@ -42,6 +42,9 @@ export function buildGuide(f) {
     `지역 축제 ${f.fests}개는 실제 달력 기간에만 장식이 생겨요`,
     '장날 노점 가까이에서 걸을 때 흥정 한 번 (기념품 값을 조금 깎아 줘요 / 돈은 그대로)',
   ], [[K.haggle.label, '흥정 (장날 노점 가까이 / 운전 중 제외)']]);
+  if (f.review) add('review', '📖 여행 돌아보기', [
+    `도장을 모두 합쳐 ${f.review}개 모으면 J 창에 다녀온 도시와 기차 거리와 맛본 음식과 사진과 축제를 돌아보는 카드가 열려요`,
+  ]);
   if (f.heroes) add('heroes', '🦸 동네 영웅', [
     `광역시 ${f.heroes}곳마다 지어낸 동네 사람 한 명이 명소를 도는 부탁 ${f.heroSteps}가지를 줘요 (끝내면 도장 +${xp(f.heroReward)} XP)`,
   ], [[K.hero.label, '동네 영웅에게 말 걸기 (걸을 때 곁에서)']]);
