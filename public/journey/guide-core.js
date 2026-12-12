@@ -10,6 +10,7 @@ export const KEYS = {
   photo: { label: 'F2', code: 'F2' },
   postcard: { label: 'Shift+P', code: 'KeyP', shift: true },
   taste: { label: 'Shift+T', code: 'KeyT', shift: true },
+  haggle: { label: 'Shift+H', code: 'KeyH', shift: true },
   quizSkip: { label: 'Esc', code: 'Escape' },
 };
 // 단축키 맞춤: 같은 코드, Shift 는 정확히, Ctrl,Cmd,Alt 없이
@@ -38,7 +39,8 @@ export function buildGuide(f) {
     `오일장 ${f.markets}곳은 날짜 끝자리가 맞는 날 ${f.marketHours[0]}시~${f.marketHours[1]}시에 장이 서요`,
     `야시장 ${f.night}곳은 여는 저녁에만 등과 가판이 생겨요`,
     `지역 축제 ${f.fests}개는 실제 달력 기간에만 장식이 생겨요`,
-  ]);
+    '장날 노점 가까이에서 걸을 때 흥정 한 번 (기념품 값을 조금 깎아 줘요 / 돈은 그대로)',
+  ], [[K.haggle.label, '흥정 (장날 노점 가까이 / 운전 중 제외)']]);
   add('radio', '📻 지역 라디오', [
     `광역시 ${f.radioCities}곳에 들어서고 ${f.radioDelay}초 뒤 지금 교통,날씨,시간대를 알려 줘요 (도시마다 ${f.radioCool}분에 한 번)`,
   ]);
