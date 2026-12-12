@@ -101,7 +101,10 @@ body.mb-land #bigmap canvas { max-height: calc(100vh - 92px); }
 body.mb-touch #hud .sub { display: none; }
 body.mb-touch #hud { max-width: min(300px, calc(100vw - 186px - var(--mb-l) - var(--mb-r))); }
 body.mb-touch #hud .where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+body.mb-port #hud { padding-left: 9px; padding-right: 8px; }
+body.mb-port #hud .where { font-size: 13px; letter-spacing: -.03em; }
 body.mb-port #ui-clock { display: none !important; }
+body.mb-port #seoul-metro-prompt { white-space: normal; border-radius: 14px; } /* 세로 폰: 역 안내는 두 줄까지 (동사가 잘리지 않게) */
 body.mb-touch:has(#speed[style*="block"]) #hud { display: none; }
 html body.mb-touch #speed { left: calc(66px + var(--mb-l)); top: calc(16px + var(--mb-t)); right: auto; bottom: auto; transform: none; font-size: 24px; }
 html body.mb-touch #speed-limit { left: calc(176px + var(--mb-l)) !important; top: calc(10px + var(--mb-t)) !important; right: auto !important; bottom: auto !important; }

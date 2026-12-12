@@ -77,7 +77,7 @@ export async function createCityInteract(g) {
   };
   const transitNear = (x, z, out) => {
     const sw = g.subway()?.getNearestStation?.(x, z, 14);
-    if (sw) out.push({ kind: 'subway', x, z, d: sw.dist, r: 14, s: sw.station, icon: '🚇', label: fmt(T.subway, { s: sw.station.name }) + ' ' + T.tm });
+    if (sw) out.push({ kind: 'subway', x, z, d: sw.dist, r: 14, s: sw.station, icon: '🚇', label: fmt(T.tmAt || T.subway, { s: sw.station.name }) }); // 동사가 앞: 좁은 폰에서 말줄임은 역 이름 쪽
     const tr = g.traffic(), G = tr?.graph;
     for (const b of near64(G?.busStops, 'bs', x, z, b => [b.x, b.z])) {
       const d = Math.hypot(b.x - x, b.z - z);
