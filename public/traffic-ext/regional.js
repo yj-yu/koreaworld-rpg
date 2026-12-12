@@ -503,10 +503,19 @@ export function rushDensity(h) {
 
 // [BLDG-B] Regional riverside cyclists (public/traffic-ext/cyclists.js + public/traffic-ext/bike-paths.json), both loaded on first use.
 // ctx: { THREE, scene, heightAt, unseen, lowSpec }. update(dt, px, pz, hour, now) until loaded does nothing.
+// [BLDG-B] and a second pool (traffic-ext/cyclists-city.js) on the river park cycle paths (public/props/river-parks.json) and on city
+// streets in Sejong, Daejeon and Changwon, by daytime; ctx also carries graph and origin for it. stats.city is that pool's.
 export function cyclists(ctx) {
-  let C = null;
-  const dataUrl = new URL('./bike-paths.json', import.meta.url).href;
+  let C = null, CC = null;
+  const dataUrl = new URL('./bike-paths.json', import.meta.url).href, parkUrl = new URL('../props/river-parks.json', import.meta.url).href;
   const ready = Promise.all([import('./cyclists.js'), fetch(dataUrl).then(r => (r.ok ? r.json() : null))])
     .then(([m, d]) => { if (d) C = m.createCyclists(d, ctx); return C; }).catch(() => null);
-  return { ready, update: (dt, px, pz, h, now) => C?.update(dt, px, pz, h, now), get stats() { return C?.stats || null; }, get inner() { return C; }, dispose: () => C?.dispose() };
+  const readyCity = Promise.all([import('./cyclists-city.js'), fetch(parkUrl).then(r => (r.ok ? r.json() : null)).catch(() => null)])
+    .then(([m, d]) => (CC = m.createCityCyclists(d, ctx))).catch(() => null);
+  return {
+    ready, readyCity,
+    update: (dt, px, pz, h, now) => { C?.update(dt, px, pz, h, now); CC?.update(dt, px, pz, h, now); },
+    get stats() { return C || CC ? { ...(C?.stats || {}), city: CC?.stats || null } : null; }, get inner() { return C; }, get city() { return CC; },
+    dispose: () => { C?.dispose(); CC?.dispose(); },
+  };
 }
