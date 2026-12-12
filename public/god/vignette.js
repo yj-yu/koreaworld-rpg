@@ -115,7 +115,7 @@ export async function start(n, h) {
   const me = { n, k: k0, t0: Date.now(), beats: 0, f: null, e: null, stop: null };
   run = me;
   // 오늘의 소원(wish.js): 마음 상태에 맞는 소원 하나. 플레이어가 세상에서 직접 해 주면 이루어지고, 떠난 뒤 한 줄에도 남는다
-  const ws = await import(U('god/wish.js')).then(W => W.start({ n, sit, v, npc, fill, onDone: e => { me.e = e; } })).catch(() => null);
+  const ws = await import(U('god/wish.js')).then(W => W.start({ n, sit, v, npc, fill, hr, onDone: e => { me.e = e; } })).catch(() => null);
   if (run !== me) return;
   const head = `<div class="k">${esc(J.ui.k0)}</div><div class="m"><span>${esc(J.ui.mind)}</span>: <span translate="no">${esc(fill(J.mind[sit] || J.mind.ok, v))}</span>${st ? `, <span>삶의 만족</span> ${st.p.ls}/10` : ''}</div>`
     + (NEEDV.has(sit) && PY?.why ? ((y) => y.length ? `<div class="m"><span>${esc(J.ui.why)}</span>: <span translate="no">${esc(y.map(x => window.__i18n?.tr?.(x) ?? x).join(', '))}</span></div>` : '')(PY.why(n)) : '')
