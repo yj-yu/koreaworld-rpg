@@ -136,7 +136,7 @@ const consumers = {
   'seoul-district-boundaries.json': ['src/seoul-boot.js'],
   'seoul-dongs.json': ['src/seoul-boot.js'],
   'seoul-markets.json': ['public/news/news.js', 'src/props/rooftop-props.js'],
-  'school-zones.json': ['src/streamer.js'],
+  'school-zones.json': ['src/streamer.js', 'src/traffic/index.js'],
   'seoul-park-boundaries.json': ['src/props/park-props.js'],
   'seoul-streams.json': ['src/props/rooftop-props.js'],
   'streamer-shaders.json': ['src/seoul-boot.js'],
@@ -158,6 +158,7 @@ const consumers = {
   'worker-tables.json': ['src/worker-init-data.js'],
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
+  'deck-ends.json': ['public/structs/road-structs.js'],
   'pier-veto.json': ['public/structs/road-structs.js'],
 };
 const sources = [...files('src', /\.(?:js|mjs)$/), 'public/phone/phone.js', 'public/npc/npc.js', 'public/avatar/avatar.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/life/life-ui.js', 'public/props-ext/sign-extras.js', 'public/props-ext/power-lines.js', 'public/traffic-ext/freight.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js', 'public/structs/road-structs.js'].map(path => [

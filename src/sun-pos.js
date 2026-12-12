@@ -24,3 +24,34 @@ export function presetSun(id, lat, lon, t = Date.now(), alt0 = 8) {
   }
   return null;
 }
+
+// 달의 고도, 방위와 밝은 부분 비율 (SunCalc 식: 달 황경, 황위 주항만 쓴 근사, 고도 오차 1도 안팎)
+const toD = date => date.valueOf() / DAY - 0.5 + J1970 - J2000;
+const raOf = (l, b) => Math.atan2(Math.sin(l) * Math.cos(OBL) - Math.tan(b) * Math.sin(OBL), Math.cos(l));
+const decOf = (l, b) => Math.asin(Math.sin(b) * Math.cos(OBL) + Math.cos(b) * Math.sin(OBL) * Math.sin(l));
+function moonCoords(d) {
+  const L = RAD * (218.316 + 13.176396 * d), M = RAD * (134.963 + 13.064993 * d), F = RAD * (93.272 + 13.22935 * d);
+  const l = L + RAD * 6.289 * Math.sin(M), b = RAD * 5.128 * Math.sin(F);
+  return { ra: raOf(l, b), dec: decOf(l, b), dist: 385001 - 20905 * Math.cos(M) };
+}
+export function moonPosition(date, lat, lon) {
+  const d = toD(date), c = moonCoords(d), phi = lat * RAD, H = RAD * (280.16 + 360.9856235 * d) + lon * RAD - c.ra;
+  const alt = Math.asin(Math.sin(phi) * Math.sin(c.dec) + Math.cos(phi) * Math.cos(c.dec) * Math.cos(H));
+  const az = Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(c.dec) * Math.cos(phi));
+  return { alt: alt / RAD, az: ((az / RAD + 180) % 360 + 360) % 360 };
+}
+export function moonFraction(date) {
+  const d = toD(date), M = RAD * (357.5291 + 0.98560028 * d);
+  const L = M + RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M)) + RAD * 102.9372 + Math.PI;
+  const s = { ra: raOf(L, 0), dec: decOf(L, 0) }, m = moonCoords(d), sd = 149598000;
+  const p = Math.acos(Math.sin(s.dec) * Math.sin(m.dec) + Math.cos(s.dec) * Math.cos(m.dec) * Math.cos(s.ra - m.ra));
+  const inc = Math.atan2(sd * Math.sin(p), m.dist - sd * Math.cos(p));
+  return (1 + Math.cos(inc)) / 2;
+}
+// 밤 프리셋(20:12, regional.js TOD_HOUR와 같은 시각)의 달빛: 달이 떠 있으면 그 방향(고도 12~70도로 묶음), 밝기 k = 0.4 + 0.6 x 밝은 비율. 달이 지평선 아래면 프리셋 방향에 0.4
+export function nightMoon(lat, lon, t = Date.now()) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  const at = atKst(t, 20.2), m = moonPosition(at, lat, lon), f = moonFraction(at), up = m.alt > 3;
+  return { up, alt: m.alt, az: m.az, frac: f, k: +(up ? .4 + .6 * f : .4).toFixed(3),
+    lightPhi: up ? +(90 - Math.min(70, Math.max(12, m.alt))).toFixed(2) : null, theta: up ? +(((180 - m.az) % 360 + 360) % 360).toFixed(2) : null };
+}

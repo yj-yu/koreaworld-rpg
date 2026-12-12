@@ -533,7 +533,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     wx: [() => {
       const w = need('wx', () => G.ensureWeather()); if (!w) return wait;
       const L0 = w.liveData || {}, F1 = fc(), L = !L0.updatedAt && F1 ? { ...L0, tempC: F1.hourly.temperature_2m[0], updatedAt: 1 } : L0, E = G.env, chip = (on, l, fn) => `<button class="${on ? 'on' : ''}" data-k=${A(() => { fn(); setTimeout(refresh, 60); })}>${esc(l)}</button>`;
-      return `<div class=card style="text-align:center"><div style="font-size:42px;font-weight:800">${L.tempC != null ? R(L.tempC) + '°' : '-'}</div><b>${esc(w.label || '')}</b>${m('<br>' + f('wind', { s: L.windSpeedMs?.toFixed?.(1) ?? '-', d: J.dir[R(((L.windDirDeg || 0) % 360) / 45) % 8] }))}${note(L.updatedAt ? T.live : T.dflt)}</div>`
+      return `<div class=card style="text-align:center"><div style="font-size:42px;font-weight:800">${L.tempC != null ? R(L.tempC) + '°' : '-'}</div><b>${esc(w.label || '')}</b>${m('<br>' + f('wind', { s: L.windSpeedMs?.toFixed?.(1) ?? '-', d: J.dir[R(((L.windDirDeg || 0) % 360) / 45) % 8] }))}${note(L.updatedAt ? T.live : T.dflt)}${L.pm25 != null ? note(`PM2.5 ${R(L.pm25)}, PM10 ${R(L.pm10 ?? 0)} ㎍/㎥`) : ''}</div>`
         + fcView()
         + h4(T.wxSet) + '<div class=chips>' + (w.modes || []).map(x => chip(x === w.mode, (w.labels || {})[x] || x, () => w.setWeather(x))).join('') + '</div>'
         + h4(T.todSet) + '<div class=chips>' + (ws.todPresets || []).map((t, i) => chip(t.id === E.tod, t.label, () => E.applyTod(i))).join('') + '</div>';

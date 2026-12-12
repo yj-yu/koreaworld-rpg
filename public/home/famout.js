@@ -65,7 +65,7 @@ export function start(G = window.__game) {
     const N = npc(), n = N?.life?.n, h = N?.simH, p0 = G.st?.pos;
     if (!body || body.none || !n || n.uuid !== body.n?.uuid || h == null || !p0) return clear();
     if (N.rest !== body.rest) { body.rest = N.rest; for (const p of body.people) { p.c.plan = N.rest ? p.c.planR || p.c.planW : p.c.planW; p.w = F.homeWins(p.c); } } /* 쉬는 날이 바뀌면 일과도 (npc.js restSync가 plan을 바꿨다) */
-    const near = !G.home?.room && hypot(p0.x - body.home.x, p0.z - body.home.z) <= SEE, list = [];
+    const near = !G.home?.room && !N.guestOnly && hypot(p0.x - body.home.x, p0.z - body.home.z) <= SEE, list = [];
     for (const p of body.people) {
       const o = near ? onWay(p, h) : null, home = F.famHomeAt(p.c, h);
       const way = o && o.ak && o.ak !== 'home' ? wayTo(p, o.ak) : null, c = way && at(way, min(o.s, way[way.length - 1][2]));
@@ -77,10 +77,10 @@ export function start(G = window.__game) {
       const key = q.id + (o.out ? 'o' : 'b') + floor(h);
       if (!hello.has(key) && hypot(p0.x - q.x, p0.z - q.z) < 3) { hello.add(key); say(p.c, o.out); }
     }
-    if (!G.home?.room && (list.length || mine.length)) { N.guests = list; mine = list; }
+    if (!G.home?.room && !N.guestOnly && (list.length || mine.length)) { N.guests = list; mine = list; } /* 집 안, 가게 안(shop-people.js)은 그쪽 손님을 그린다 */
     if (list.length) raf = requestAnimationFrame(frame);
   }
-  function clear() { if (mine.length) { const NP = npc(); if (NP && !G.home?.room) NP.guests = []; mine = []; } }
+  function clear() { if (mine.length) { const NP = npc(); if (NP && !G.home?.room && !NP.guestOnly) NP.guests = []; mine = []; } }
   function say(c, out) {
     const young = /^(ch|gc|sb)$/.test(c.fam.k), T = LU?.home?.famOut; if (!T) return;
     G.toast?.(`👪 ${tr(c.fam.l)} ${tr(c.displayName)}: ${tr(T[(out ? 'go' : 'back') + (young ? 'Y' : '')])}`);

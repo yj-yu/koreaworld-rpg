@@ -10,7 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { decodeChunk, decodeTerrainTile } from '../src/chunk-decode.js';
-import { decodeTerrainOverview, decodeHLOD, decodeMapRoads } from '../src/chunk-format.js';
+import { decodeTerrainOverview, decodeHLOD, decodeMapRoads, unpackChunkIndex } from '../src/chunk-format.js';
 
 const DIST = path.resolve(process.argv[2] || path.join(import.meta.dirname, '..', 'dist')), dir = path.join(DIST, 'chunks');
 
@@ -110,6 +110,24 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
     const js = JSON.stringify(m);
     fs.writeFileSync(path.join(dir, 'map-roads.bin'), bin); fs.writeFileSync(p, js);
     console.log(`[pack-chunks-v2] manifest+mapRoads gzip ${(before / 1e3).toFixed(0)} KB -> ${((zlib.gzipSync(js).length + zlib.gzipSync(bin).length) / 1e3).toFixed(0)} KB`);
+  }
+}
+// 청크 표: manifest.chunks(키 "tx,tz" 객체 2624개, 파일 이름은 좌표에서 나옴)를 열 7개 정수 배열 chunksP로 접는다(gzip 54 -> 22 KB).
+//   src/seoul-boot.js가 unpackChunkIndex로 되돌린다. 되돌린 JSON이 원래와 글자 하나까지 같은지 확인
+{
+  const p = path.join(dir, 'manifest.json'), m = JSON.parse(fs.readFileSync(p, 'utf8'));
+  if (m.chunks && !m.chunksP) {
+    const C = Array.from({ length: 7 }, () => []); let px = 0, pz = 0;
+    for (const v of Object.values(m.chunks)) {
+      if (v.s !== undefined && !(Number.isInteger(v.s) && v.s >= 0)) throw new Error('chunks: unexpected s');
+      C[0].push(v.tx - px); C[1].push(v.tz - pz); px = v.tx; pz = v.tz;
+      C[2].push(v.bytes); C[3].push(v.b); C[4].push(v.r); C[5].push(v.maxH); C[6].push((v.sFile ? 1 : 0) | (v.s !== undefined ? 2 + 4 * v.s : 0));
+    }
+    if (JSON.stringify(unpackChunkIndex(C)) !== JSON.stringify(m.chunks)) throw new Error('chunk index round trip mismatch');
+    const before = zlib.gzipSync(JSON.stringify(m)).length;
+    const o = {}; for (const k of Object.keys(m)) o[k === 'chunks' ? 'chunksP' : k] = k === 'chunks' ? C : m[k]; // 키 자리 그대로
+    const js = JSON.stringify(o); fs.writeFileSync(p, js);
+    console.log(`[pack-chunks-v2] manifest chunk index gzip ${(before / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(js).length / 1e3).toFixed(0)} KB`);
   }
 }
 // 서울 전역 json 행을 2km 타일로 나눈다(처음에 다 받던 것을 근처만 받게). 인덱스는 원래 파일 자리에 {tile, k}로 남긴다

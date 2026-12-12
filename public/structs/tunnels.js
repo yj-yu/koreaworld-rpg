@@ -83,7 +83,9 @@ export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, tele
         continue;
       }
       if (t == 2 || t == 4) {
-        const A = mkP(P[0], P[1], w, Y[0], t), B = mkP(P.at(-1), P.at(-2), w, Y.at(-1), t);
+        // 평지 입구의 산악 터널: 열린 진입로(type 3, 땅쪽 끝 = 터널 끝점)가 붙으면 입구는 진입로 안쪽 끝 (scripts/fix-tunnel-cover.mjs)
+        const end = (p, q, y) => { const r = t == 2 && items.find(r => r.t == 3 && r.P.at(-1)[0] == p[0] && r.P.at(-1)[1] == p[1]); return r ? mkP(r.P[0], [2 * r.P[0][0] - r.P[1][0], 2 * r.P[0][1] - r.P[1][1]], w, r.Y[0], t) : mkP(p, q, w, y, t); };
+        const A = end(P[0], P[1], Y[0]), B = end(P.at(-1), P.at(-2), Y.at(-1));
         A.o = B; B.o = A; A.nm = B.nm = nm; L.push(A, B);
         tunnels.push(A.tu = B.tu = { P, Y, w: t == 2 ? w + 1.2 : w + .5, nm, t });
       } else if (t == 3) { ramps.push({ P, Y, w }); addRamp(P, Y, w); }
