@@ -145,6 +145,7 @@ const consumers = {
   'tower-names.json': ['public/props-ext/sign-extras.js'],
   'power-lines.json': ['public/props-ext/power-lines.js'],
   'port-freight.json': ['public/traffic-ext/freight.js'],
+  'lot-gates.json': ['src/traffic/index.js'],
   'bus-boards.json': ['public/props-ext/bus-boards.js'],
   'railways.json': ['public/props-ext/railways.js'],
   'korea-bus-stops.json': ['public/props-ext/korea-stops.js'],

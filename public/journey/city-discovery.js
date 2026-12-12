@@ -20,6 +20,7 @@ import { createShelf, SHELF_GOAL, SHELF_REWARD } from './shelf-core.js';
 import { createTransitPass, GOAL as PASS_GOAL } from './transit-pass.js';
 import { createBusRide, nextStops, rideCard } from './bus-ride-core.js';
 import { createFinds, FIND_REWARD, FIND_AFTER_H, SNACKS } from './finds-core.js';
+import { createErrands, PARCELS as ERRAND_PARCELS } from './errand-core.js';
 import { createCats, COATS as CAT_COATS, CAT_PARTS, CAT_REWARD } from './cat-core.js';
 import { createSkips, nearWater, SKIP_KEY, REC_XP as SKIP_XP, PERIOD as SKIP_PERIOD } from './skip-core.js';
 import { kstNow as nmKst } from './night-market.js';
@@ -413,6 +414,80 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
       desc: CAT_COATS.map(c => `${cats.met(c.id) ? '✅' : '⬜'} <span>${c.name}</span>`).join(SEP)
         + (met.length ? `<br><small>만난 도시</small> ` + met.map(k => `<span>${CITY_NAME[k] || k}</span> <small>${C[k]}</small>`).join(SEP) : '')
         + `<br><small><span>지방 도시 골목을 걷다 보면 가끔 길고양이가 앉아 있어요</span> <span>(뛰면 달아나요)</span></small>`,
+    };
+  }
+  // 시장 심부름 배달(errand-core.js): 광역시 전통시장 안을 걸으면 오른쪽 아래 칸에 가게 주인의 부탁(같은 도시 다른 곳까지 꾸러미, 제한 시간).
+  // Shift+O(또는 단추)로 맡으면 지도 목적지를 빌려 씀(다른 모듈처럼 앞 목적지를 기억했다 돌려줌). 닿으면 '+XP' 알림, 늦거나 순간이동하면 칸에만 알림.
+  // 키는 칸이 떠 있을 때만 잡음. 알림 '끔'이면 부탁도 칸도 없음(맡은 일은 계속). 그리기 0
+  const ER_KEY = { label: 'Shift+O', code: 'KeyO', shift: true };
+  const erPlaces = {};
+  for (const fc of FOOD_DATA.cities || []) {
+    const cc = (CITY_DATA.cities || []).find(c => c.id === fc.id), pt = ([n, , la, lo]) => { const [x, z] = toXZ(la, lo); return [x, z, n]; };
+    erPlaces[fc.id] = { markets: fc.spots.filter(t => t[1] === 'm').map(pt), dests: [...(cc?.spots || []), ...fc.spots].map(pt) };
+  }
+  const errands = createErrands(core.saved, erPlaces), erBox = D.createElement('div');
+  erBox.id = 'journey-errand';
+  const ercss = D.createElement('style');
+  ercss.textContent = '#journey-errand{position:fixed;right:16px;bottom:300px;z-index:39;max-width:min(260px,72vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.84);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-errand.on{opacity:1;transform:none;pointer-events:auto}#journey-errand button{margin-top:4px;padding:3px 10px;border:0;border-radius:8px;background:#2f6fd1;color:#fff;font:inherit;cursor:pointer}';
+  D.head?.appendChild?.(ercss); D.body?.appendChild?.(erBox);
+  let erOffer = null, erKeyOn = false, erSig = '', erMsg = null, erMsgT = 0, erD = null, erPrev = null;
+  const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.max(0, Math.floor(s)) % 60).padStart(2, '0')}`;
+  const erUnmark = () => { const m = G?.map; if (m && erD && m.dest === erD) m.dest = erPrev || null; erD = erPrev = null; };
+  const erMark = j => { const m = G?.map; if (!m) return; if (!erD || m.dest !== erD) erPrev = m.dest || null; m.dest = erD = { x: j.x, z: j.z, label: j.to }; };
+  const erClaim = e => e?.type !== 'keyup' && keyIs(ER_KEY, e) && !/^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '');
+  const erKd = e => {
+    if (!keyIs(ER_KEY, e)) return;
+    const ae = D.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName || '')) return;
+    e.preventDefault?.();
+    if (!e.repeat) errandNow();
+  };
+  erBox.addEventListener?.('click', e => { if (e?.target?.closest?.('[data-errand]') || e?.target?.dataset?.errand) errandNow(); });
+  function erDraw(x, z, now) {
+    const j = errands.job, o = erOffer;
+    let html = '';
+    if (erMsg && now < erMsgT) html = erMsg;
+    else if (j) html = `<b>📦 배달 중: ${j.parcel.icon} <span>${j.parcel.name}</span></b><div>📍 <span>${j.to}</span> <small>${fmtD(Math.hypot(j.x - x, j.z - z))}</small></div><div><small>남은 시간 ${mmss((j.until - now) / 1000)}</small></div><button type="button" data-errand="1">✋ 그만두기</button>`;
+    else if (o) html = `<b>📦 <span>${o.from}</span> 심부름</b><div>${o.parcel.icon} <span>${o.parcel.name}</span> ➡️ <span>${o.to}</span> <small>${fmtD(o.d)}</small></div><div><small>${Math.ceil(o.limit / 60)}분 안에 가져다주면 +${o.xp} XP</small></div><div><small>${ER_KEY.label} 로 맡기</small></div><button type="button" data-errand="1">📦 맡기</button>`;
+    if (html !== erSig) { erSig = html; erBox.innerHTML = html; }
+    erBox.classList[html ? 'add' : 'remove']('on');
+    const want = !!(j || o);
+    // O 는 본 게임 키(커뮤니티 창, streamer-shaders.json ui.kMap): 칸이 떠 있는 동안 Shift+O 를 '맡은 키'로 올려 본 게임 처리기가 건너뛰게 함
+    // (src/key-claims.js). 처리기는 버블 단계: 맛보기,흥정의 capture 키와 겹치지 않음
+    if (want !== erKeyOn) {
+      erKeyOn = want; globalThis[want ? 'addEventListener' : 'removeEventListener']?.('keydown', erKd);
+      const KC = (globalThis.__keyClaims ||= new Set()); if (want) KC.add(erClaim); else KC.delete(erClaim);
+    }
+  }
+  function checkErrand(x, z, now = Date.now()) {
+    const st = G?.st, fly = st?.mode === 'fly', ev = errands.step({ x, z, fly, now });
+    if (ev?.type === 'done') {
+      const j = ev.job; erUnmark();
+      toast?.(`📦 심부름 완료: ${j.to}에 ${j.parcel.name} 배달 (${ev.left}초 남김) +${j.xp} XP, ${j.won.toLocaleString()}원`);
+      try { reward?.(j.xp, j.won); } catch {}
+      erMsg = `<b>📦 고마워요!</b><div><small>가게 주인이 기뻐해요</small></div>`; erMsgT = now + 4000;
+      save();
+    } else if (ev?.type === 'late') { erUnmark(); erMsg = `<b>⌛ 시간이 지났어요</b><div><small>꾸러미는 시장으로 돌아갔어요</small></div>`; erMsgT = now + 5000; }
+    else if (ev?.type === 'lost') { erUnmark(); erMsg = `<b>🌀 순간이동했어요</b><div><small>꾸러미는 시장으로 돌아갔어요</small></div>`; erMsgT = now + 5000; }
+    let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
+    const onFoot = !!st && (st.mode === 'walk' || st.mode === 'run') && !rd && toastLevel !== 'off';
+    erOffer = onFoot ? errands.offer(core.cityAt(x, z)?.id || null, x, z, kstDay(now).key) : null;
+    erDraw(x, z, now);
+    return ev;
+  }
+  // 맡기, 또는 맡은 일 그만두기
+  function errandNow(x = G?.st?.pos?.x, z = G?.st?.pos?.z, now = Date.now()) {
+    if (errands.job) { errands.cancel(); erUnmark(); erMsg = '<b>✋ 심부름을 그만뒀어요</b>'; erMsgT = now + 3000; erDraw(x, z, now); return null; }
+    if (!erOffer) return null;
+    const j = errands.accept(erOffer, now, kstDay(now).key);
+    erOffer = null; erMark(j); save(); erDraw(x, z, now);
+    return j;
+  }
+  function errandCard() {
+    const S = errands.saved, met = errands.cities(), all = Object.keys(erPlaces);
+    return {
+      got: met.length >= all.length, title: `${met.length >= all.length ? '🏆' : '📦'} 시장 심부름 (도시 ${met.length}/${all.length})`,
+      desc: all.map(k => `${S.cities[k] ? '✅' : '⬜'} <span>${CITY_NAME[k] || k}</span>${S.cities[k] ? ` <small>${S.cities[k]}번 배달</small>` : ''}`).join(SEP)
+        + `<br><small><span>광역시 전통시장 안을 걸으면 가게 주인이 작은 배달을 부탁해요</span> <span>(시장마다 하루 한 번)</span></small>`,
     };
   }
   // 퀘스트 창 '전국 도시' 탭: 교통 패스 카드(6칸, 받은 칸에 노선 번호)
@@ -957,10 +1032,10 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
   // 0.5 s 폴: 검사마다 따로 감쌈. 하나가 던지면(예: window.__game 게터를 함수로 부르던 일) 그 뒤 검사가 다 멈추고 아무 말이 없었음.
   // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
-  const pollChecks = { checkCats, checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass };
+  const pollChecks = { checkErrand, checkCats, checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, amb(f))]));
   // 아래 이름들은 감싼 것(safe)으로 가림
-  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -2107,7 +2182,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   // 친구 엽서(friend-mail.js): 게임 주마다 한 번, 게임을 90초 한 뒤 다른 광역시의 지어낸 친구가 명소 하나를 권하는 짧은 알림.
   // 0.5 s 폴에서 확인(저절로 뜨는 알림이라 알림 설정을 따름: '조용히','끔'이면 숨고 J 카드에만). 명소로 가기는 J 카드 버튼(순간이동)
   function checkMail(x, z, now = Date.now()) {

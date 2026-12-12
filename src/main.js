@@ -234,7 +234,7 @@ if (isCL) void ensureMobile();
 // 걷다가 G(K, 모바일 변신 버튼): 2초 변신 시네마틱 뒤 이륙. 연출 중 다시 누르거나 아무 키, 클릭이면 건너뛴다.
 const suitCine = createSuitUp();
 function startSuitCine() {
-  fleet.stowParachute(true);
+  fleet.stowParachute(true); st.modeAt = performance.now();
   suitCine.start(skins.suit, person, scene, person.position, st.yaw, () => { setMode('fly'); st.flyVel.y = 24; });
   toast(tch() ? '🦾 변신! (화면을 누르면 건너뛰기)' : '🦾 변신! (아무 키나 누르면 건너뛰기)');
 }
@@ -290,34 +290,40 @@ D.addEventListener('pointerlockchange', () => { $(HP[7]).style.display = D.point
 canvas.addEventListener('wheel', e => { st.camDist = Mn(st.mode === 'walk' ? 40 : 120, Mx(2.5, st.camDist * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: true });
 
 // 알림은 줄을 서서 하나씩 (같은 말은 한 번, 4개까지, 15초 지난 것은 버림). 기다리는 알림이 있으면 1.5초, 없으면 2.2초.
-// 누른 일의 답(누르고 0.8초 안의 알림)과 📍 도착 알림은 앞줄로 가고, 보이던 보통 알림은 바로 넘긴다 (4차 비평: 답이 5~6초 늦음).
-// 폰이나 메뉴가 열려 있으면 그 안의 알림 줄에, 터치에서 지도 같은 다른 창이나 권능 카드가 떠 있으면 닫힐 때까지 기다리고, 권능 카드에 가린 알림은 다시 줄 맨 앞에
-const toastQ = []; let toastT = 0, toastCur = '', toastPri = 0, toastHud = 0, toastEl, toastIn = 0;
-addEventListener('pointerdown', () => { toastIn = performance.now(); }, true);
+// 누른 일의 답(단추를 누르고 0.8초 안의 알림)과 📍 도착 알림은 앞줄로 가고, 보이던 알림은 1.2초 보인 뒤에 넘긴다.
+// 보상과 긴 안내는 길이만큼 읽을 시간 (2.2초 이상, 14자에 1초, 5차 비평: 67자가 1.5초).
+// 폰이나 메뉴가 열려 있으면 그 안의 알림 줄에, 터치에서 지도 같은 다른 창이나 권능 카드가 떠 있으면 닫힐 때까지 기다린다.
+// 권능 카드에 가린 알림은 보상과 답만 다시 줄 맨 앞에 (지난 상태 안내 "변신! 건너뛰기"는 버림, 5차 비평)
+const toastQ = []; let toastT = 0, toastCur = '', toastPri = 0, toastHud = 0, toastEl, toastIn = 0, toastAt = 0;
+const STALE = /건너뛰기/, REWARD = /XP|\d원|🎉|🏆|🗺️|🎁|💰/;
+addEventListener('pointerdown', e => { if (e.target.closest?.('button, a, input, select, label, [role=button], [data-a], [data-k]') && !e.target.closest('#mb-stickzone, #mb-look-zone, #mb-stick')) toastIn = performance.now(); }, true); // 스틱과 화면 끌기는 누른 일이 아님
 addEventListener('keydown', e => { if (!e.repeat && !/^(Key[WASDQ]|Arrow|Shift|Space|Control|Alt)/.test(e.code)) toastIn = performance.now(); }, true);
 function toast(msg, pri) {
   if (!msg || msg === toastCur || toastQ.some(q => q[0] === msg)) return;
   pri = msg.startsWith('📍') ? 2 : +(pri === true || performance.now() - toastIn < 800); // 2: 도착한 곳, 1: 누른 일의 답, 0: 보통
   toastQ.splice(pri > 1 ? 0 : pri ? toastQ.filter(q => q[2]).length : toastQ.length, 0, [msg, performance.now(), pri]);
   if (toastQ.length > 4) { const i = toastQ.findIndex(q => !q[2]); toastQ.splice(i < 0 ? 4 : i, 1); }
-  if (!toastT || toastCur && pri > toastPri) { clearTimeout(toastT); toastNext(1); }
+  if (!toastT) toastNext(1);
+  else if (toastCur && pri > toastPri) { clearTimeout(toastT); const w = 1200 - (performance.now() - toastAt); toastT = w > 0 ? setTimeout(toastNext, w, 1) : (toastNext(1), toastT); }
 }
 function toastNext(cut) {
   const b = D.body.classList, ph = D.querySelector('#ph.on .ph-nt, #ui-menu.open .ui-nt');
-  if (toastCur && toastHud && !cut && $('god-wake')) toastQ.unshift([toastCur, performance.now(), toastPri]);
+  if (toastCur && toastHud && !cut && $('god-wake') && (toastPri || REWARD.test(toastCur)) && !STALE.test(toastCur)) toastQ.unshift([toastCur, performance.now(), toastPri]);
   if (toastEl) toastEl.style.opacity = 0;
   toastT = 0; toastCur = '';
-  while (toastQ.length && performance.now() - toastQ[0][1] > 15e3) toastQ.shift();
+  for (let i = toastQ.length; i--;) if (performance.now() - toastQ[i][1] > 15e3 || !suitCine.on && STALE.test(toastQ[i][0])) toastQ.splice(i, 1);
   if (!toastQ.length) return;
   if (!ph && (b.contains('ui-modal') && b.contains('mb-touch') || $('god-wake'))) return void (toastT = setTimeout(toastNext, 500));
   toastEl = ph || $(HP[8]); if (!toastEl) return;
-  const q = toastQ.shift(); toastEl.textContent = toastCur = q[0]; toastPri = q[2]; toastHud = !ph; toastEl.style.opacity = 1;
-  toastT = setTimeout(toastNext, toastQ.length ? 1500 : 2200);
+  const q = toastQ.shift(); toastEl.textContent = toastCur = q[0]; toastPri = q[2]; toastHud = !ph; toastEl.style.opacity = 1; toastAt = performance.now();
+  const rd = REWARD.test(q[0]) || q[0].length > 40 ? Mn(6500, Mx(2200, q[0].length / 14 * 1e3)) : 0; // 보상과 긴 안내: 읽을 시간
+  toastT = setTimeout(toastNext, Mx(rd, toastQ.length ? 1500 : 2200));
 }
 
 const kHint = D.querySelector('#keys .k-hint'), kHint0 = kHint?.innerHTML;
 function setMode(m) {
   if (m === st.mode) return;
+  st.modeAt = performance.now(); // 성격 질문 카드(public/god/me.js)가 모드를 바꾼 뒤 20초 쉬고, 떠 있던 카드는 닫는다
   if (autoFly.on) stopAF();
   if (m !== 'walk') { fleet.stowParachute(true); traffic.toggleBusRide(true); }
   let bailed = false;
@@ -328,6 +334,7 @@ function setMode(m) {
     C.speed = 0;
     if (m !== 'drive' && Ma(camera.fov - 65) > 1e-3) { camera.fov = 65; upCam(); }
   }
+  if (STALE.test(toastCur)) { clearTimeout(toastT); toastNext(1); } // 변신이 끝나면 '건너뛰기' 안내는 바로 내린다
   if (m === 'fly') { suitUp(true); flightFx.burst(P); st.flyVel.set(0, 0, 0); P.y += 3; st.camDist = Mx(st.camDist, 12); const ft = tch() ? UI.tc[1] : T[3]; toast('🦾 슈트 변신! ' + (window.__i18n?.tr(ft) ?? ft).replace(/^\S+ /, '')); } // 영어 화면: 키가 이모지까지 맞아야 하므로 떼기 전에 번역
   else if (st.mode === 'fly') { suitUp(false); flightFx.burst(P); }
   if (m === 'walk') { st.camDist = 7; if (st.onGround) st.vy = 0; if (bailed) fleet.deployParachute(person, true); else if (st.mode === 'fly') toast('🚶 변신 해제, 다시 걷기'); }
@@ -505,7 +512,9 @@ const stations = (manifest.places || []).filter(p => p.kind === 'station'), stSe
 const mergeSubwayStations = list => { for (const s of list || []) if (!stSeen.has(s.name)) { stSeen.add(s.name); stations.push({ name: s.name, kind: 'station', x: s.x, z: s.z }); } };
 const namedB = manifest.namedBuildings || [];
 
-let hudW = '', hudWT = 0;
+// 폰 운전, 비행 중 위치판 대신 속도 아래 한 줄 (#spd-w): 바뀔 때만 쓴다 (번역기가 글을 다시 보지 않게)
+let spdWs = '';
+const spdW = (dn, gu) => { if (dn + '|' + gu === spdWs) return; spdWs = dn + '|' + gu; const e = $('spd-w'); if (e) { e.firstChild.textContent = dn; e.lastChild.textContent = gu; } };
 function updateHud(dt) {
   if ((hudT += dt) < .25) return; hudT = 0;
   const { x, z } = P, [lat, lon] = toLL(x, z), gu = detectSeoulDistrictStrict(lat, lon)?.name || null;
@@ -516,17 +525,14 @@ function updateHud(dt) {
     for (const p of dong) { const d = Mh(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } if (p.gu === gu && d < bdG) { bdG = d; bG = p; } }
     const dn = (bG && bdG < 3500 ? bG : bd < 3e3 ? best : null)?.name || '';
     $(HP[12]).textContent = tch() ? (dn ? dn + ', ' : '') + gu : HP[0] + gu + ' ' + dn; // 폰: '동, 구' (좁으면 구 끝이 잘림)
+    spdW(dn, gu);
   } else {
     const krR = streamer.korea?.detectRegion(lat, lon);
-    $(HP[12]).textContent = krR ? krR.label : HP[1];
+    $(HP[12]).textContent = krR ? krR.label : HP[1]; spdW('', $(HP[12]).textContent);
     if (krR) R.city ? R.city.tick(x, z) : ensureCity();
     if (krR?.nearPlace && krR.nearDistM < nd) { ns = { name: krR.nearPlace.name.split(',')[0].trim().replace(/역$/, ''), regional: krR.nearPlace.kind !== 's' }; nd = krR.nearDistM; }
     const ch = R.city?.hint(); if (ch && ch.d < nd) { ns = { name: ch.name, regional: 1 }; nd = ch.d; } // 지방 도시 미발견 지점(public/journey)
   }
-  // 폰 운전 중에는 위치판이 속도 칩에 자리를 내주므로, 동네가 바뀌면 알림 칸에 이름을 잠깐 띄운다 (8초에 한 번까지)
-  const wt = $(HP[12]).textContent;
-  if (st.mode !== 'drive') hudW = wt;
-  else if (wt !== hudW && tch() && performance.now() - hudWT > 8e3) { hudW = wt; hudWT = performance.now(); toast(HP[3] + wt); }
   const nearName = namedB.find(b => Ma(b[0] - x) < 28 && Ma(b[1] - z) < 28)?.[3] || '';
   let shel = '';
   if (st.mode === 'walk' && st.onGround && P.y < heightAt(x, z) + .5 && coll.push(shelV.copy(P), 1.2, P.y + .5)?.b?.pil) {

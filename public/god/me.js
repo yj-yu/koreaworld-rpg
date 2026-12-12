@@ -90,7 +90,9 @@ let calm = 0;
 export async function askItem() {
   const g = god(), b = B(); if (g.s.q === 0 || D.querySelector('#ph.on') || D.getElementById('god-q') || D.getElementById('god-vg') || D.getElementById('god-me')) return;
   // 조용한 때만 (4차 비평: 놀다가 불쑥 뜸): 걷기 모드로 3초 동안 서 있고, 열린 창과 알림이 없을 때. 아니면 10초 뒤 playlog가 다시 부른다
-  const st = G()?.st, busy = () => D.body.classList.contains('ui-modal') || !!D.querySelector('#toast[style*="opacity: 1"]');
+  // 5차 비평: 변신 장면, 권능 카드, 모드를 바꾼 뒤 20초도 바쁜 때 (변신하자마자 비행 중에 뜨던 것)
+  const st = G()?.st, now = () => performance.now();
+  const busy = () => D.body.classList.contains('ui-modal') || !!D.querySelector('#toast[style*="opacity: 1"], #god-wake') || now() - (st?.modeAt ?? -1e9) < 2e4 || now() - (window.__godWakeAt ?? -1e9) < 2e4;
   if (!st || st.mode !== 'walk' || calm || busy()) return;
   const x = st.pos.x, z = st.pos.z; calm = 1; await new Promise(r => setTimeout(r, 3000)); calm = 0;
   if (Math.hypot(st.pos.x - x, st.pos.z - z) > .5 || st.mode !== 'walk' || busy() || D.getElementById('god-q')) return;
@@ -103,8 +105,8 @@ export async function askItem() {
     + `<div class="c">${[1, 2, 3, 4, 5].map(x => `<button type="button" data-x="${x}"${x === pr.best && pr.conf > .38 ? ' class="pd"' : ''}>${x}</button>`).join('')}</div><div class="lk"><span>전혀 아니다</span><span>매우 그렇다</span></div>`
     + `<div class="f"><span>1~5 키, 0 키는 그만 묻기</span><u data-x="0">그만 묻기</u></div><i class="tb"></i>`;
   D.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
-  let open = true;
-  const close = () => { if (!open) return; open = false; clearTimeout(t); removeEventListener('keydown', kd, true); el.classList.remove('on'); setTimeout(() => el.remove(), 300); };
+  let open = true, left = 15e3;
+  const m0 = st.modeAt, close = () => { if (!open) return; open = false; clearInterval(t); removeEventListener('keydown', kd, true); el.classList.remove('on'); setTimeout(() => el.remove(), 300); };
   const ans = x => { close(); if (x === 0) { g.s.q = 0; g.sv(); return; } it[i] = x; g.sv(); const n = Object.keys(it).length; if (n === 5 || n === 12) setTimeout(peek, 1500); };
   const kd = e => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '')) return;
@@ -112,7 +114,12 @@ export async function askItem() {
   };
   addEventListener('keydown', kd, true);
   el.onclick = e => { const x = e.target.closest('[data-x]'); x && ans(+x.dataset.x); };
-  const t = setTimeout(close, 15000);
+  // 15초는 보이는 동안만 센다 (폰에서 알림이 뜨면 카드가 숨는다). 모드가 바뀌면 닫는다
+  const tb = el.querySelector('.tb'), t = setInterval(() => {
+    if (st.mode !== 'walk' || st.modeAt !== m0) return close();
+    const v = el.checkVisibility?.({ visibilityProperty: true }) ?? true; if (tb) tb.style.animationPlayState = v ? 'running' : 'paused';
+    if (v && (left -= 250) <= 0) close();
+  }, 250);
 }
 
 

@@ -1,0 +1,71 @@
+// 시장 심부름 배달 (DOM 없음, three 없음, node 테스트 가능): 광역시 전통시장(food-data m) OFFER_R 안을 걸으면 가게 주인의 작은 부탁:
+// 같은 도시 다른 곳(city-data 명소,역, food-data 시장,먹거리 골목: 400 m~5 km, 없으면 300 m 넘는 가장 가까운 곳)까지 꾸러미를 제한 시간 안에.
+// 맡으면 지도 목적지, 닿으면(ARRIVE_R, 날아서는 안 됨) 보수. 시간이 지나거나 순간이동하면 꾸러미는 시장으로 돌아감(벌 없음).
+// 시장마다 하루 한 번(KST 날짜). 꾸러미는 흔한 일반 물건(상호,상표 없음). 시간,보수는 게임 추정
+// saved.errands = { done: 횟수, cities: { 도시: 횟수 }, day: { 시장 이름: 날짜 }, best: 가장 빨리 낸 여유(초) }
+export const OFFER_R = 80, ARRIVE_R = 40, D_MIN = 400, D_MAX = 5000, D_FALLBACK = 300, PACE = 2.5, SLACK_S = 90, JUMP_M = 200;
+export const ERRAND_XP = d => 20 + Math.round(d / 100), ERRAND_WON = d => 300 + Math.round(d / 10) * 10;
+// [아이콘, 꾸러미]
+export const PARCELS = [['🥬', '채소 상자'], ['🐟', '건어물 꾸러미'], ['🍎', '과일 바구니'], ['🧺', '떡 상자'], ['🫙', '반찬 통'], ['🌶️', '고춧가루 봉지']].map(([icon, name]) => ({ icon, name }));
+const DTS = d => Math.round(d / PACE + SLACK_S);
+
+// places: { 도시: { markets: [[x, z, 이름]], dests: [[x, z, 이름]] } }
+export function createErrands(saved, places, rnd = () => Math.random()) {
+  if (!saved.errands || typeof saved.errands !== 'object' || Array.isArray(saved.errands)) saved.errands = {};
+  const S = saved.errands;
+  for (const k of ['cities', 'day']) if (!S[k] || typeof S[k] !== 'object' || Array.isArray(S[k])) S[k] = {};
+  if (!Number.isInteger(S.done) || S.done < 0) S.done = 0;
+  let job = null, last = null;
+  // 지금 걷는 시장(도시 안, OFFER_R 안, 오늘 아직), 없으면 null
+  function marketAt(city, x, z, day) {
+    const P = places[city]; if (!P) return null;
+    let best = null, bd = OFFER_R;
+    for (const m of P.markets) { const d = Math.hypot(m[0] - x, m[1] - z); if (d < bd && S.day[m[2]] !== day) { bd = d; best = m; } }
+    return best;
+  }
+  function destFor(city, m) {
+    const P = places[city]; if (!P) return null;
+    const all = P.dests.filter(t => t[2] !== m[2]).map(t => [t, Math.hypot(t[0] - m[0], t[1] - m[1])]);
+    const mid = all.filter(([, d]) => d >= D_MIN && d <= D_MAX);
+    if (mid.length) { const [t, d] = mid[Math.min(mid.length - 1, Math.floor(rnd() * mid.length))]; return { t, d }; }
+    const far = all.filter(([, d]) => d > D_FALLBACK).sort((a, b) => a[1] - b[1])[0];
+    return far ? { t: far[0], d: far[1] } : null;
+  }
+  // 부탁 하나(맡기 전 보여 줄 것). 같은 시장에 서 있는 동안은 같은 부탁
+  let offerK = null, offerV = null;
+  function offer(city, x, z, day) {
+    if (job) return null;
+    const m = marketAt(city, x, z, day);
+    if (!m) { offerK = offerV = null; return null; }
+    const k = m[2] + day;
+    if (offerK === k) return offerV;
+    const dst = destFor(city, m);
+    if (!dst) return null;
+    const p = PARCELS[Math.min(PARCELS.length - 1, Math.floor(rnd() * PARCELS.length))];
+    offerK = k; offerV = { city, from: m[2], to: dst.t[2], x: dst.t[0], z: dst.t[1], d: dst.d, limit: DTS(dst.d), parcel: p, xp: ERRAND_XP(dst.d), won: ERRAND_WON(dst.d) };
+    return offerV;
+  }
+  function accept(o, now, day) {
+    if (job || !o) return null;
+    S.day[o.from] = day; offerK = offerV = null;
+    job = { ...o, t: now, until: now + o.limit * 1000 };
+    return job;
+  }
+  // o: { x, z, fly, now }. 돌려줌 null 또는 { type: done|late|lost, job, left(초) }
+  function step(o) {
+    const jump = last && Math.hypot(o.x - last[0], o.z - last[1]) > JUMP_M; last = [o.x, o.z];
+    if (!job) return null;
+    if (jump) { const j = job; job = null; return { type: 'lost', job: j }; }
+    if (o.now > job.until) { const j = job; job = null; return { type: 'late', job: j }; }
+    if (!o.fly && Math.hypot(job.x - o.x, job.z - o.z) < ARRIVE_R) {
+      const j = job, left = Math.round((j.until - o.now) / 1000); job = null;
+      S.done++; S.cities[j.city] = (Number.isInteger(S.cities[j.city]) ? S.cities[j.city] : 0) + 1;
+      const rec = !Number.isInteger(S.best) || left > S.best; if (rec) S.best = left;
+      return { type: 'done', job: j, left, first: S.cities[j.city] === 1 };
+    }
+    return null;
+  }
+  const cancel = () => { const j = job; job = null; return j; };
+  const cities = () => Object.keys(S.cities).filter(k => Number.isInteger(S.cities[k]) && S.cities[k] > 0);
+  return { offer, accept, step, cancel, cities, get job() { return job; }, saved: S };
+}
