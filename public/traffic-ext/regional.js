@@ -471,6 +471,30 @@ export function nightTaxi(x, z, h, O) {
   nightH = h;
   return Mmax(NIGHT_TAXI * NL.at(x, z, h).w, TD.at(x, z, h).taxi);
 }
+// [BLDG-B] Rush hour congestion at the big regional junctions: regional edges whose middle lies within a junction zone carry e.jw (0..1,
+// set once when the graph is built, jamZone), and src/traffic/index.js caps an agent's speed on them each frame (jamSpeed) by the
+// congestion level of the hour (jamLevel, from rushDensity: full at the 08 and 18 peaks, a little at midday, none at night). Slower cars
+// near the junction bunch up behind the signals, so the queues there grow at the peaks. Junction points are road-data crossings of the
+// widest regional roads next to the named junctions (Juso road map, public/korea r_ tiles); radii, the jam speed and the curve are
+// ESTIMATED (no traffic speed data in the repo).
+export const JAMS = [
+  // [name, lat, lon, full radius m]
+  ['Seomyeon', 35.15773, 129.05911, 350],
+  ['Banwoldang', 35.86551, 128.59342, 350],
+  ['Dunsan', 36.35130, 127.38454, 350],
+];
+export const JAM_FADE = 300, JAM_V = 4.5;
+let JZ = null, JO = null;
+export function jamZone(x, z, O) {
+  if (JO !== O) { JO = O; JZ = JAMS.map(([name, la, lo, r]) => ({ name, x: (lo - O.lon) * O.kx, z: (O.lat - la) * O.kz, r })); }
+  let w = 0;
+  for (const J of JZ) { const d = Mhypot(J.x - x, J.z - z); w = Mmax(w, d <= J.r ? 1 : 1 - (d - J.r) / JAM_FADE); }
+  return w > 0 ? w : 0;
+}
+// 0 below 0.72 of the peak density, 1 from 0.92: 07:00 none, 08:00 and 18:00 nearly full, 12:00 to 13:00 about 0.1, 20:00 0.13, night none
+export const jamLevel = h => Mmax(0, Mmin(1, (rushDensity(h) - 0.72) / 0.2));
+// speed cap on an edge of zone weight w at congestion level L: from free flow down to JAM_V
+export const jamSpeed = (sp, k) => (sp > JAM_V ? sp - (sp - JAM_V) * k : sp);
 export function rushDensity(h) {
   if (!Number.isFinite(h)) return 1;
   const t = (((h - 0.5) % 24) + 24) % 24, i = Mfloor(t), f = t - i;

@@ -905,7 +905,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
 
   // [BLDG-B] regional graph helpers live outside the bundle (public/traffic-ext/regional.js, totalJS budget); loaded with the signals
-  let RX = null, FX = null, fxP = null, EM = null, emP = null;
+  let RX = null, FX = null, fxP = null, EM = null, emP = null, jamL = 0;
   const rxUrl = typeof document < 'u' ? new URL('traffic-ext/regional.js', document.baseURI).href : new URL(['..', '..', 'public', 'traffic-ext', 'regional.js'].join('/'), import.meta.url).href;
   const readySignals = Promise.all([fetch(assetUrl('data/seoul-signals.bin'))
     .then(r => (r.ok ? r.arrayBuffer() : null))
@@ -994,6 +994,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (const d of g.nodes) { d[3] = d[3].map(i => i + E1); d[4] = map[d[4]] ?? -1; d[5] += N1; nodes.push(d); }
     for (const e of g.edges) {
       e.id += E1; e.u += N1; e.v += N1; e.b = false; e.kr = 1; e.el = map[e.el] ?? -1;
+      // [BLDG-B] rush hour congestion zone weight of this edge (traffic-ext/regional.js jamZone)
+      e.jw = RX.jamZone ? RX.jamZone(e.mx, e.mz, manifest.origin) : 0;
       const k = cellKey(Mfloor(e.mx / 250), Mfloor(e.mz / 250)); (edgeBuckets.get(k) || edgeBuckets.set(k, []).get(k)).push(e.id); KB.add(k); edges.push(e);
     }
     // [BLDG-B] The first regional graph after arrival is built here, after the teleport spawn already ran on an empty graph, and the
@@ -1668,6 +1670,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     let sp = ag.pursuit ? 23 : ag.sr ? 17 : ag.maxSpeed;
     // [BLDG-B] coaches keep their 22 m/s for expressways (c 0); on city roads (terminal loops) 14 m/s
     if (ag.hw && e.c) sp = Mmin(sp, 14);
+    // [BLDG-B] rush hour congestion near the big regional junctions (jamL by hour, e.jw by place; traffic-ext/regional.js jamSpeed)
+    if (e.jw && jamL && !ag.pursuit && !ag.sr) sp = RX.jamSpeed(sp, e.jw * jamL);
     const sS = ag.isBus ? e.stopS : ag.hw ? e.ts : 0;
     if (sS > 0 && m[3] <= 0) {
       const s = sS - m[0];
@@ -1996,6 +2000,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (nbOn !== nbWas) { nbWas = nbOn; for (const a of agents) if (a.isBus && a.active && a.edge) busLine(a, a.edge); }
     // [BLDG-B] Friday and Saturday nights in the regional downtowns: every taxi runs (traffic-ext/nightlife.js via regional.js nightTaxi)
     const dnT = krN && RX?.nightTaxi ? Mmax(dn, RX.nightTaxi(px, pz, rushH, manifest.origin)) : dn;
+    // [BLDG-B] congestion level of the hour for the junction zones (advanceAgentSpeed)
+    jamL = krN && RX?.jamLevel ? RX.jamLevel(rushH) : 0;
     // [BLDG-B] riverside cyclists in regional cities (traffic-ext/cyclists.js, loaded on first use)
     if (krN && RX?.cyclists) (cyc ||= RX.cyclists({ THREE, scene, heightAt, unseen, lowSpec })).update(dt, px, pz, rushH, simTime);
     // [BLDG-A] regional freight zones (traffic-ext/freight.js: container trucks Busan ports to the Gyeongbu, mixers and dumps near sites)
