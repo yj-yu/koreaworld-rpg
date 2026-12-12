@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "about": "How contribution points are computed from git history. Changing this file needs a higher version and a changelog line; old ledger lines are never rewritten.",
+  "dayTimezoneHours": 9,
+  "perFileLineCap": 400,
+  "deletedLineWeight": 0.5,
+  "weights": { "code": 1, "doc": 0.5, "config": 0.5 },
+  "dayPoints": { "scale": 2, "lineUnit": 10, "assetScale": 3, "assetCapPerDay": 15 },
+  "tiers": [
+    { "id": "pillar", "min": 500, "en": "Pillar", "ko": "기둥" },
+    { "id": "core", "min": 100, "en": "Core contributor", "ko": "핵심 기여자" },
+    { "id": "thanks", "min": 10, "en": "Thanks list", "ko": "감사 명단" }
+  ],
+  "ignore": [
+    "CONTRIBUTORS.md", "credits/**", "package-lock.json", "dist/**",
+    "public/chunks/**", "public/contribute/vendor/**", "**/*.min.js", "**/*.map"
+  ],
+  "asset": [
+    "**/*.glb", "**/*.gltf", "**/*.bin", "**/*.png", "**/*.jpg", "**/*.jpeg", "**/*.webp", "**/*.ktx2",
+    "**/*.mp3", "**/*.ogg", "**/*.wav", "**/*.hdr", "**/*.blend", "**/*.gz", "**/*.br", "**/*.zip", "**/*.pbf",
+    "public/data/**", "public/korea/**", "data/**"
+  ],
+  "code": [
+    "**/*.js", "**/*.mjs", "**/*.cjs", "**/*.ts", "**/*.glsl", "**/*.frag", "**/*.vert", "**/*.css", "**/*.html", "**/*.py", "**/*.sh"
+  ],
+  "doc": ["**/*.md", "**/*.txt", "public/i18n/**"],
+  "changelog": [
+    { "version": 1, "date": "2026-12-12", "note": "First rules: lines per file capped, per person per day square root curve, generated data and assets counted by file, reverts cancel both commits, AI and machine commits credited to the person who asked." }
+  ]
+}
