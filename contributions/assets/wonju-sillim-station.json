@@ -1,0 +1,13 @@
+{
+  "id": "wonju-sillim-station",
+  "kind": "landmark",
+  "name": "Former Sillim Station House, Wonju (원주 구 신림역사)",
+  "files": ["models/heroes/wonju-sillim-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.09167, 37.21750],
+  "notes": "Original Blender exterior of the former Jungang Line station at 12 Jeongam-gil. The October 2023 field account reports a roughly 90 sq m single-story brick station and shows its forecourt and platform approaches (https://geotv.tistory.com/722). The December 2023 photograph confirms the low lengthwise roof, offset cross gable, and red door hood beside a side ramp (https://commons.wikimedia.org/wiki/File:Wonju_Sillim_Station.jpg). The station locator is provisional (https://ko.wikipedia.org/wiki/신림역_(원주)). The reported floor area is a scale anchor. The 14.2 x 6.0 m main rectangle, 5.4 x 0.9 m entry projection and 19.10 x 4.61 x 8.26 m exported envelope are estimates. Blender reimport checked both ridge heights, the projecting hood and two ramp elevations. Forecourt and elevated platform renders were compared with the dated views. Meters, Y-up, Y=0 at the main footing, local +Z toward the forecourt. The footprint center, grade, absolute bearing and rear opening dimensions remain unverified. Unplaced. See audit/regional-landmarks/wonju-sillim-station.md."
+}

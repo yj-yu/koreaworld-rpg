@@ -1,0 +1,28 @@
+# Pingmaebawi Dolmen, Hwasun
+
+The worktree was clean at `3b2cb7b8` after the Busan Dongnae gate contribution. Jecheon Hanbyeongnu and Namwon Gwanghallu both already had committed hero GLBs, manifests and audits. The local and active remote regional inventories showed no Pingmaebawi asset. Hwasun has an Unjusa pagoda contribution at a separate site. Neither spelling of Pingmaebawi returned an open issue, wishlist #63 had no assignees or comments, and the open art PR covered Busan Beomeosa. Cheomseongdae had its own worktree; the round covers one dolmen at Pingmaebawi. [Wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Active art PR](https://github.com/yj-yu/koreaworld-rpg/pull/73)
+
+## Evidence and dimensions
+
+| Feature | Public evidence | Model |
+| --- | --- | --- |
+| Capstone scale | The Honam Institute for Korean Studies gives 7.3 m length, 5.0 m width and 4.0 m thickness. The site operator rounds length to 7 m and reports 4 m height. | Capstone bounds use 7.30 m along local X, 5.00 m depth and 4.00 m vertical extent. |
+| Overall silhouette | The 1 October 2016 frontal view shows a high left shoulder breaking into a long sloping crown toward the right. The 24 January 2015 right oblique shows substantial depth, a narrowed rear shoulder and an underside that clears the ground by a small fraction of the total height. | Original asymmetric geometry from plan stations. The crown, plan contour, wear and nominal 0.30 m minimum capstone clearance are estimates. |
+| Supports and underside | The site operator identifies five stones and a worked underside above a void. Two light support stones are readily visible near the front in the photographs. | Five individually shaped supports below a relatively level underside. The support sizes, rear positions and hidden ground contacts are estimated. |
+| Later inscription and crown opening | Both approaches show the tall carved field. The site operator dates the inscription to 1929. Hwasun County records a 25 x 40 cm oval crown opening, about 15 cm deep. | A simplified recessed inscription field, with estimated border and depth. The lettering, ornamental carving and crown opening are omitted. The approaches do not resolve the opening's plan position. |
+
+[Site operator construction record](https://www.dolmen.or.kr/eng/sub.php?PID=010105) [Honam Institute published dimensions](https://www.hiks.or.kr/HonamHeritage/14/read/1370) [2016 frontal view by G41rn8](https://commons.wikimedia.org/wiki/File:Hwasun_Dolmen_IMG_20161001_140032.jpg) [2015 oblique by Mar del Este](https://commons.wikimedia.org/wiki/File:Korea-Hwasun_Dolmen_sites03.jpg) [Site operator inscription history](https://www.dolmen.or.kr/sub.php?PID=0103) [Hwasun County on the crown opening](https://www.hwasun.go.kr/area/list.jsp?did=2&hi=100026&li=05&mi=05)
+
+## Site and placement
+
+The site operator locates the monument above Jidong village in Daesin-ri, Chunyang-myeon, near the trail toward Bogeomjae. The provisional WGS84 origin `[126.93444, 34.97228]` is the published Pingmaebawi group point in longitude/latitude order. The oblique identifies the inscription face relative to the quarry backdrop. A site survey or georeferenced overhead tied to the approach is still needed to establish the stone's center, front azimuth and contact grade. The geometry origin is centered in plan, with Y=0 at the modeled ground plane and +Z toward the inscription approach. The asset remains unplaced. [Official site description](https://www.dolmen.or.kr/eng/sub.php?PID=010105) [Group locator and quarry view](https://www.megalithic.co.uk/article.php?map=2&sid=35449) [UNESCO property map](https://whc.unesco.org/en/list/0977/maps/)
+
+## Verification
+
+- The [inscription approach](hwasun-pingmaebawi-dolmen-inscription-approach.jpg) and [right oblique](hwasun-pingmaebawi-dolmen-capstone-oblique.jpg) are Blender renders of the reimported GLB. Compared with the dated references, they show the high left shoulder, descending crown, deep capstone, low supports and recessed field. The planar inscription is less detailed than the carved original.
+- Blender reimport checked the centered 7.30 x 4.30 x 5.00 m export, Y-up ground plane, offset high point, five support contacts, open underside and three samples of panel recession.
+- Focused asset validation passed with 533,256 bytes, 20,162 triangles, one draw call, zero textures and zero warnings. Reproduce with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_hwasun_pingmaebawi_dolmen.py -- --review`.
+
+## Next regional revision
+
+Carry forward the first-roof drip groove review at Taebaek's Bonjeoksa Three-story Stone Pagoda. The dated field close-up establishes the groove's presence. Obtain the measured comparison on p. 85 and the underside and section on pp. 121 and 123, or equivalent dated views, to establish the channel profile and how it turns at the corners before cutting it. Compare the reimported silhouette with the hill-backed approach and check the groove from below. Keep the asset unplaced and preserve the 2.97 m height and ceilings of 341,164 bytes, 6,332 triangles, one draw call and zero textures. [Busan handoff](busan-dongnae-dongheon-outer-gate.md#next-regional-revision) [Taebaek baseline](taebaek-bonjeoksa-pagoda.md) [21 May 2017 field photos](https://12977705.tistory.com/8725416) [Measured survey catalogue](https://dl.nanet.go.kr/detail/MONO12024000009701)

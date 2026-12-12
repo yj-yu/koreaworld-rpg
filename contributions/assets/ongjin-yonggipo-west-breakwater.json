@@ -1,0 +1,13 @@
+{
+  "id": "ongjin-yonggipo-west-breakwater",
+  "kind": "landmark",
+  "name": "Yonggipo Port West Breakwater Lighthouse, Baengnyeongdo (백령도 용기포항서방파제등대)",
+  "files": ["models/heroes/ongjin-yonggipo-west-breakwater.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [124.738333, 37.954028],
+  "notes": "Unplaced original Blender model of the active west breakwater light at Yonggipo Port, Baengnyeongdo, Ongjin County, Incheon. The Incheon maritime office's dedicated breakwater record gives a 9 m structure height and charted locator 124°44′18.0″E, 37°57′14.5″N (https://incheon.mof.go.kr/ko/page.do?menuIdx=3345). The general inventory gives a conflicting height and longitude (https://incheon.mof.go.kr/ko/page.do?menuIdx=1767). The model uses the dedicated entry's height and a provisional decimal origin. The office photograph and 29 April 2023 pier approach show the round plinth, cylindrical white shaft, stepped gallery shoulder and open metal guardrail (https://incheon.mof.go.kr/ko/office/incheon/resources/images/sub/07/bw_house_04.jpg and https://saninthe.tistory.com/405). Estimated dimensions are the 2.34 m shaft diameter, 3.34 m gallery diameter and 2.82 m plinth diameter. Railing spacing, gallery elevations and equipment are approximate. The GLB envelope is 3.34 x 9.00 x 3.34 m, in meters and Y-up, with a centered Y=0 base and local +Z towards the pier approach. Two Blender renders and 27 ray probes of the reimported GLB checked the silhouette and railing. Confirm base center, grade, approach and service-door azimuth independently before placement. See audit/regional-landmarks/ongjin-yonggipo-west-breakwater.md."
+}

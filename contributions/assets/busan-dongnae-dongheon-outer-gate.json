@@ -1,0 +1,13 @@
+{
+  "id": "busan-dongnae-dongheon-outer-gate",
+  "kind": "landmark",
+  "name": "Dongnae Dongheon Outer Gate (동래부 동헌 외대문)",
+  "files": ["models/heroes/busan-dongnae-dongheon-outer-gate.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.086083, 35.203167],
+  "notes": "Original Blender exterior of the outer gate relocated to 61 Myeongnyun-ro 112beon-gil, Suan-dong, in August 2014. Dongnae District documents three front bays, one side bay, single eaves and red bars under the ceiling (https://www.dongnae.go.kr/index.dongnae?menuCd=DOM_000000401002031003). A Busan City report describes round posts on low footings, exposed rafters and projecting ikgong at the middle bay (https://www.busan.go.kr/news/storyreport/view?dataNo=49257). The district oblique and the 5 August 2020 approach (https://leeke2000.tistory.com/16509758) support the raised center roof, separate pale ridge caps and closed-door state. Published dimensions are bay counts. Metric dimensions are estimates, including a 7.30 x 2.48 m post grid and 8.54 x 6.19 x 4.83 m GLB bounds in X, Y, Z order. Meters and glTF Y-up with Y=0 at the stone platform base and local +Z facing the street. WGS84 [129.086083, 35.203167] is a provisional public locator (https://www.youtube.com/watch?v=Dth2vDS4OaE). The mapped complex confirms the area (https://www.openstreetmap.org/way/477118860). Exact platform center, contact grade and true bearing remain unresolved; the asset is unplaced. Blender reimport ray checks and front and oblique renders verify the roof step, central bracket projection and open red-bar spacing. Tile, bracket and rear details are simplified and plaques use blank faces. See audit/regional-landmarks/busan-dongnae-dongheon-outer-gate.md."
+}
