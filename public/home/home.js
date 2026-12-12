@@ -861,12 +861,13 @@ export async function createHome(G) {
   //   소파, 식탁 의자에 앉아 쉬다가 가끔 부엌(냉장고, 싱크대, 가스레인지)에 다녀온다. 밥을 차리면 식탁으로 모이고, 같이 먹으면 친구 욕구가 더 찬다.
   //   E로 말을 걸면 그 시각다운 한마디와 함께 친구 욕구가 찬다. 가족이 앉은 자리에는 앉을 수 없다.
   const SIT_Y = 0; // 거리 시민 앉기 동작은 엉덩이를 스스로 내린다 (벤치와 같은 기준)
+  let BODY = null; import(U('god/body.js')).then(m => { BODY = m; }, () => {});
   const famH = () => { const n = typeof G.npc === 'function' ? G.npc() : G.npc; return n?.simH ?? (+G.hour >= 0 ? +G.hour : (Date.now() / 36e5 + 9) % 24); };
   function makeFamily(fam) {
     const c = cur, me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n; c.fam = [];
     if (!fam?.length || !G.makePerson || !me) return;
-    const h = famH(), age = +me.age || 40;
-    const inAt = k => { const old = (k === 'mo' || k === 'fa' || k === 'gm') && age >= 40 || k === 'sp' && age >= 62; const w = old ? [] : LU.home.famHome?.[k] ?? []; return !w.length || w.some(([a, b]) => h >= a && h < b); };
+    const h = famH(), age = +me.age || 40, spHome = BODY?.spouseOf?.(me)?.work === false; /* 외벌이 가구의 배우자는 낮에도 집에 (body.js 맞벌이 추정과 같은 답) */
+    const inAt = k => { const old = (k === 'mo' || k === 'fa' || k === 'gm') && age >= 40 || k === 'sp' && (age >= 62 || spHome); const w = old ? [] : LU.home.famHome?.[k] ?? []; return !w.length || w.some(([a, b]) => h >= a && h < b); };
     const seats = c.built.spots.filter(sp => sp.seat).sort((a, b) => (/^sofa/.test(b.id) - /^sofa/.test(a.id)));
     const fem = /여/.test(me.sex || ''), h32 = t => { let x = 2166136261; for (let i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 16777619); return x >>> 0; };
     const who = (k, i) => { const r = h32(me.uuid + k + i); // 가족 한 사람의 나이, 성별 (가구원 데이터가 없어 추정)
@@ -886,9 +887,17 @@ export async function createHome(G) {
   const taken = (sp, me) => (cur?.fam || []).some(f => f !== me && (f.seat === sp || f.goal?.sp === sp)) || cur?.act?.at === sp.seat;
   function goFamily(f, sp, stand) { // 자리(앉을 곳) 또는 서서 하는 곳(부엌)으로 걸어간다
     const at = stand ? sp.at || { x: sp.x, z: sp.z, yaw: PI } : sp.seat;
+    /* 앉은 자리에서는 앞으로 일어나 나오고, 앉을 자리는 앞에 선 다음 앉는다 (소파, 의자 상자를 비스듬히 지나가지 않게) */
+    const from = f.seat ? front(f.seat.seat) : null, to = stand ? null : front(at);
     const g = f.goal = { sp, at, stand, pts: null, k: 0 }; f.seat = null; f.mode = 'walk';
     /* 가구를 돌아서 간다: 길 찾기 모듈(nav.js A*)을 0.2m 칸 방 지도로 쓴다. 찾는 동안은 제자리 */
-    navTo(f.x, f.z, at.x, at.z).then(P => { if (f.goal === g) g.pts = P || [[at.x, at.z]]; });
+    const a = from || [f.x, f.z], b = to || [at.x, at.z];
+    navTo(a[0], a[1], b[0], b[1]).then(P => { if (f.goal !== g) return; P = P || [b]; if (from) P.unshift(from); if (to) P.push([at.x, at.z]); g.pts = P; });
+  }
+  function front(se) { /* 앉은 사람이 보는 쪽으로 0.4 ~ 0.75m, 막혔으면 옆으로 */
+    const y = se.yaw ?? 0;
+    for (const w of [0, PI / 2, -PI / 2]) for (const d of [0.55, 0.75, 0.4]) { const x = se.x + sin(y + w) * d, z = se.z + cos(y + w) * d; if (!hit(x, z, 0.2)) return [x, z]; }
+    return null;
   }
   let NAV = null;
   function roomGrid(c) {
