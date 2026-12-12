@@ -790,7 +790,7 @@ export async function createHome(G) {
     const ent = { x: st.pos.x, y: st.pos.y, z: st.pos.z };
     cur = { pl, built, scene, O, pls, sun, hemi, ent, lightsOn: null, tod: null, act: null, lx: built.entry.x, lz: built.entry.z, yaw: PI, scrM, monM, tvS, pcS, steam: null, cat: null, fish: null, meal: false, t: 0 };
     cur.yaw = built.entry.yaw; // 현관에서 집 안(남쪽)을 봄
-    makeSteam(); makeCritters();
+    makeSteam(); makeCritters(); makeFamily(ph.fam);
     setLights(null); envMap();
     st.pos.set(O.x + cur.lx, O.y, O.z + cur.lz); st.yaw = 0; st.camYaw = PI; st.camPitch = 0.3; cur.camDist0 = st.camDist; st.camDist = 2.2;
     st.home = api; st.seat = control; G.velVec?.set(0, 0, 0);
@@ -854,6 +854,39 @@ export async function createHome(G) {
       c.fish = { list, x: f.x, z: f.z };
     }
     void m;
+  }
+  // 함께 사는 가족 (public/god/body.js familyOf, 가구 유형 추정): 지금 시각에 집에 있을 사람만 소파, 식탁 의자에 앉아 있다.
+  //   출근, 등교 시간에는 나가 있다 (LU.home.famHome, 추정). E로 말을 걸면 그 시각다운 한마디와 함께 친구 욕구가 찬다.
+  function makeFamily(fam) {
+    const c = cur, me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n; c.fam = [];
+    if (!fam?.length || !G.makePerson || !me) return;
+    const h = (typeof G.npc === 'function' ? G.npc() : G.npc)?.simH ?? (+G.hour >= 0 ? +G.hour : (Date.now() / 36e5 + 9) % 24), age = +me.age || 40;
+    const inAt = k => { const old = (k === 'mo' || k === 'fa' || k === 'gm') && age >= 40 || k === 'sp' && age >= 62; const w = old ? [] : LU.home.famHome?.[k] ?? []; return !w.length || w.some(([a, b]) => h >= a && h < b); };
+    const kid = k => k === 'gc' || (k === 'ch' && age < 50);
+    const seats = c.built.spots.filter(sp => sp.seat).sort((a, b) => (/^sofa/.test(b.id) - /^sofa/.test(a.id)));
+    const col = { sp: '#6b7f99', mo: '#a3707a', fa: '#5b6b4f', ch: '#e0a33a', gc: '#4fa3e0', sb: '#7a5ba3', rl: '#8a7a6a', gm: '#b08a9a' };
+    for (const m of fam.slice(0, 3)) {
+      if (!inAt(m.k)) continue;
+      const sp = seats.shift(); if (!sp) break;
+      const p = G.makePerson(); p.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      const ms = p.children.filter(o => o.isMesh); ms[0]?.material.color.set(col[m.k] || '#777'); // 옷 색
+      const grey = age >= 55 && /mo|fa|gm|sp/.test(m.k) || m.k === 'gm' || age >= 40 && /mo|fa/.test(m.k);
+      if (ms[2]) { ms[2].material = ms[2].material.clone(); ms[2].material.color.set(grey ? '#bdb8b0' : '#241b15'); } // 머리카락 (옷과 같은 재질을 쓰므로 따로 떼어 색을 준다)
+      const k = personScale(p) * (kid(m.k) ? 0.72 : 0.97), se = sp.seat; p.scale.setScalar(k);
+      for (const l of ['ll', 'rl']) if (p.userData[l]) p.userData[l].rotation.x = -PI / 2; // 앉은 다리
+      p.position.set(c.O.x + se.x, c.O.y + floorY(se.x, se.z) + (se.h ?? 0.45) - 0.86 * k, c.O.z + se.z); p.rotation.y = se.yaw;
+      c.scene.add(p); c.fam.push({ m, p, x: se.x, z: se.z, sp, t: -1e9 });
+      c.built.spots = c.built.spots.filter(x => x !== sp); // 가족이 앉은 자리에는 앉을 수 없다
+    }
+  }
+  function talkFamily(f) {
+    const c = cur, now = performance.now(), me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n, h = (typeof G.npc === 'function' ? G.npc() : G.npc)?.simH ?? (+G.hour >= 0 ? +G.hour : (Date.now() / 36e5 + 9) % 24);
+    const L = (LU.home.fam?.[f.m.k] || []).filter(([a, b]) => h >= a && h < b), fem = /여/.test(me?.sex || ''), old = +me?.age >= 60;
+    const call = tr(f.m.k === 'gc' ? (fem ? '할머니' : '할아버지') : old ? (fem ? '어머니' : '아버지') : (fem ? '엄마' : '아빠'));
+    const line = L.length ? fill(tr(L[floor(random() * L.length)][2]), { me: call }) : tr('응?');
+    G.toast?.(`👪 ${tr(f.m.l)}: ${line}`);
+    if (now - f.t > 3e5) { f.t = now; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'talk', icon: '👪', n: tr(f.m.l) } })); } // 5분에 한 번만 욕구가 찬다
+    void c;
   }
   function stepCritters(dt) {
     const c = cur, O = c.O, t = c.t;
@@ -1034,6 +1067,8 @@ export async function createHome(G) {
     if (c.act) { out.push({ kind: 'home', d: 0, r: 1, icon: '⏹️', label: fill(T.stop, { a: tr(c.act.label) }), run: () => endAct(false) }); return; }
     let best = null, bd = 9;
     for (const sp of c.built.spots) { const tx = sp.id === 'pet' ? 0 : 0, d = hypot(c.lx - sp.x, c.lz - sp.z) + tx; if (d < sp.r && d < bd) { bd = d; best = sp; } }
+    for (const f of c.fam || []) { const d = hypot(c.lx - f.x, c.lz - f.z); if (d < 0.95 && d < bd) { bd = d; best = { id: 'fam', fam: f, r: 0.95 }; } }
+    if (best?.fam) { const f = best.fam; out.push({ kind: 'home', d: bd, r: 0.95, icon: '👪', label: fill(tr(T.famTalk), { l: tr(f.m.l) }), run: () => talkFamily(f) }); return; }
     if (c.cat) { const d = hypot(c.lx - c.cat.x, c.lz - c.cat.z); if (d < 0.8 && d < bd) { bd = d; best = { id: 'cat', x: c.cat.x, z: c.cat.z, r: 0.8, icon: '🐈', acts: ['pet'] }; } }
     if (!best) return;
     const sp = best, acts = sp.acts.filter(k => k !== 'eatHome' || c.meal || !sp.acts.includes('sit'));

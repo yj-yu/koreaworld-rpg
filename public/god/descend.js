@@ -51,7 +51,7 @@ export function play(G, name) {
     if (!THREE || !scene || !st?.pos || D.hidden) return done();
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches, P = st.pos, base = P.y - 1;
     if (!D.getElementById('god-dn-css')) { const s = D.createElement('style'); s.id = 'god-dn-css'; s.textContent = CSS; D.head.appendChild(s); }
-    const ov = D.createElement('div'); ov.id = 'god-dn'; ov.innerHTML = name ? `<div><span>당신이 깃듭니다</span><b translate="no">${esc(name)}</b></div>` : '';
+    const ov = D.createElement('div'); ov.id = 'god-dn'; ov.innerHTML = name ? `<div><span>당신이 깃듭니다</span><b>${esc(name)}</b></div>` : '';
     D.body.appendChild(ov); requestAnimationFrame(() => ov.classList.add('on'));
 
     // 빛기둥: 위로 갈수록 넓고 옅어지는 원통, 세로로 흐르는 결
