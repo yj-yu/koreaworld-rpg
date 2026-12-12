@@ -128,7 +128,21 @@ export function createAutopilot(X) {
     return lo < 0 ? [0, n - 1] : (e._lr = [lo, hi]);
   }
   const fitLane = (e, l) => { const r = laneRange(e); return max(r[0], min(r[1], l)); };
-  function wantLane(i) { return fitLane(E(i), wantLane0(i)); }
+  // 버스전용차로(data/bus-lane-roads.json, scripts/build-bus-lane-roads.mjs, 서울 OA-22396): 중앙 버스차로(맨 왼쪽 차로)는 들어가지 않고,
+  // 가로변 버스차로(맨 오른쪽)는 출퇴근 시간(게임 시간대 아침,저녁. 요일,구간별 시간은 자료가 없어 평일 07~10시, 17~21시로 추정)에 우회전,도착 직전에만 쓴다.
+  let BL = null;
+  fetch(new URL('../data/bus-lane-roads.json', import.meta.url)).then(r => r.json()).then(j => { const R = globalThis.__game?.manifest?.mapRoads; if (!R || R.length === j.n) BL = j.v; }, () => {});
+  const busOf = e => (BL && e.ri >= 0 && e.ri < BL.length ? +BL[e.ri] : 0);
+  const busRush = () => { const t = globalThis.__game?.env?.tod; return t === 'morning' || t === 'sunset'; };
+  // 차로 l 이 버스차로라 못 쓰면 옆 일반 차로로. turnR: 우회전,도착 직전이라 가로변 버스차로를 써도 된다.
+  function busFit(e, l, turnR) {
+    const n = X.laneCount(e), b = busOf(e);
+    if (n < 2 || !b) return l;
+    if (b & 1 && l === 0) l = 1;
+    if (b & 2 && l === n - 1 && !turnR && busRush() && n > (b & 1 ? 2 : 1)) l = n - 2;
+    return l;
+  }
+  function wantLane(i) { const t = turnAt(i), n = X.laneCount(E(i)), w = wantLane0(i); return fitLane(E(i), busFit(E(i), w, w === n - 1 && (t === 2 || AP.dest && i >= AP.path.length - 2 || (E(i + 1) && E(i + 1).L - OFF(i + 1) < 70 && turnAt(i + 1) === 2)) && E(i).L - (i === AP.k ? AP.s : OFF(i)) < 60)); }
   function wantLane0(i) {
     const e = E(i), n = X.laneCount(e), t = turnAt(i);
     if (n < 2) return 0;
@@ -145,7 +159,7 @@ export function createAutopilot(X) {
     const n = X.laneCount(E(i)), t = turnAt(i - 1);
     // 교차로 안 짧은 간선을 끼고 두 번 좌회전(유턴)하면 바깥 차로로 크게 돈다(안쪽 차로끼리는 최소 회전 반경보다 좁다).
     if (t === 1 && i > 1 && turnAt(i - 2) === 1 && E(i - 1).L - OFF(i - 1) < 30) return fitLane(E(i), n - 1);
-    return fitLane(E(i), t === 1 ? 0 : t === 2 ? n - 1 : min(n - 1, i - 1 === AP.k ? AP.lane : wantLane(i)));
+    return fitLane(E(i), busFit(E(i), t === 1 ? 0 : t === 2 ? n - 1 : min(n - 1, i - 1 === AP.k ? AP.lane : wantLane(i)), t === 2));
   }
   const laneAt = i => (i === AP.k ? AP.lane : i === AP.k - 1 ? AP.pl : entryLane(i));
   // 교차로 곡선 반경: 간선 i와 i+1이 꺾이는 곳(거의 직진이거나 유턴이면 0)
@@ -533,7 +547,7 @@ export function createAutopilot(X) {
       if (p[0] > e.L - 0.6 || q[0] > OFF(AP.k + 1) + 0.5 && q[2] <= p[2] + 0.25 && p[0] > e.L - cornerR(AP.k) - 2) {
         const t = turnAt(AP.k), nl = X.laneCount(n);
         AP.pl = AP.lane; AP.k++; e = n; p = q;
-        AP.lane = fitLane(n, t === 1 ? 0 : t === 2 ? nl - 1 : min(nl - 1, AP.lane));
+        AP.lane = fitLane(n, busFit(n, t === 1 ? 0 : t === 2 ? nl - 1 : min(nl - 1, AP.lane), t === 2));
         AP.ov = AP.nud = null;
         if (AP.goL && X.lights[E(AP.k - 1).el] === AP.goL) AP.goL = null;
         if (AP.k > 40 && !AP.dest) { for (const a of [AP.path, AP.off, AP.ix, AP.iz]) a.splice(0, 30); AP.k -= 30; if (AP.rorK >= 0) AP.rorK -= 30; }
@@ -732,7 +746,7 @@ export function createAutopilot(X) {
       AP.mT = 0;
       const cur = lead && lead[3].kind === 0 && !lead[4] ? [lead[0], lead[1]] : null;
       for (const l of [AP.lane + 1, AP.lane - 1]) {
-        if (l < 0 || l >= nL || fitLane(e, l) !== l) continue;
+        if (l < 0 || l >= nL || fitLane(e, l) !== l || busFit(e, l, false) !== l) continue;
         if (mobil(LO(e, l, wid(), AP.s) - AP.lat, c.pos.x, c.pos.z, fx, fz, spd, sp, v0, false, cur)) { AP.ov = { l, s: AP.s - 1e9 }; AP.lane = l; AP.mobN = (AP.mobN || 0) + 1; break; }
       }
     }
@@ -786,5 +800,5 @@ export function createAutopilot(X) {
     signal(e, rem, spd, dt);
     c.ai.st = steer; c.ai.a = min(1, acc); c.ai.b = brk;
   }
-  return { set, update, nbrs, X, laneRange, idle() { if (LB?.g.visible) LB.g.visible = false; AP.sig = 0; }, get on() { return AP.on; }, AP };
+  return { set, update, nbrs, X, laneRange, busOf, idle() { if (LB?.g.visible) LB.g.visible = false; AP.sig = 0; }, get on() { return AP.on; }, AP };
 }

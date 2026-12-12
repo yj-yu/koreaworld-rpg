@@ -669,7 +669,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
         const E = [0, last].map(i => SM?.e?.(sk(P[i]))), deckH = isLow ? .45 : min(r.dh || .45, (E[0] ?? E[1] ?? 99) / 2 + (E[1] ?? E[0] ?? 99) / 2);
         const eh = endC.map(([on, hy], e) => {
           const i = e ? last : 0, bh = E[e] ?? brE[sk(P[i])]?.[1] ?? deckH;
-          return !on || isLow ? 0 : hy != null ? max(0, hy - d0[i] - dy) : tier == 3 ? bh : min(deckH, bh);
+          return !on || isLow ? 0 : hy != null ? max(0, hy - d0[i] - dy) : bh;
         });
         const one = c0 != c1, rampL = min(140, tot * (one ? .95 : .48)) || 1, minCl = min(deckH, 4.5);
         const ys = P.map((p, i) => {
@@ -706,8 +706,10 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
         else if (abs(P[a][0] - hcx0 - 250) > 249.2 || abs(P[a][1] - hcz0 - 250) > 249.2) rp[a] = extPt(P[a], P[b], .35);
       }
       ribbon(rp, w, ry, rCol, rCode, rCode ? (ex, ez, i) => clamp((min(jc[i], ji(ex, ez, i)) + 6) / 24, 0, 1) : 0);
-      const swFull = PROFILE[5][c], hw = w * .5, runs = [], offsets = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
-      for (const s of [1, -1]) {
+      // 고속화도로(c0)와 건물 없는 일방 램프(c1, c2)에는 보도를 깔지 않는다: 비탈을 따라 흰 띠(벽처럼 보임)가 생기던 것 (성수JC 2026-12-12)
+      const hw = w * .5, noSw = c == 0 || (r.o && c <= 2 && !P.some((p, i) => i % 3 == 0 && [1, -1].some(s => [8, 16].some(d => hitsBldg(p[0] + norms[i][0] * s * (hw + d), p[1] + norms[i][1] * s * (hw + d))))));
+      const swFull = noSw ? 0 : PROFILE[5][c], runs = [], offsets = [], cands = swFull > 1.8 ? [swFull, 1.8] : [swFull];
+      for (const s of swFull ? [1, -1] : []) {
         let q = [], qLen = 0, qW = 0;
         const flush = () => {
           if (q.length > 1 && qLen >= 3) {
