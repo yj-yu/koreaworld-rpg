@@ -8,6 +8,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const run = (s, ...a) => execFileSync(process.execPath, [path.join(ROOT, 'scripts', s), ...a], { stdio: 'inherit', cwd: ROOT });
 run('build-deck-ends.mjs', '--check');
 run('fix-tunnel-cover.mjs', '--check');
+run('join-seoul-edge-roads.mjs', '--check');
 run('audit-ramp-grades.mjs', '--near=37.5640,126.8560,1500', '--top=3', '--check=25');
 run('audit-road-barriers.mjs', '--near=37.5085,126.9960,500', '--top=3', '--check=3');
 console.log('[PASS] road-ramps: deck end caps current, Gayang ramp grades and Banpo parapets within limits');
