@@ -130,17 +130,285 @@ export function createRegionalCap(fetchBuf, onCells) {
 // gets its own place and walk back (queue refills, crowds do not drain) once it is out of view and 30 s have passed, or at once when the
 // npc manager drops it. Estimated behaviour (no ridership data).
 // a borrowed citizen keeps its own state in a._rb (bus riders and metro flow); restoreRb puts it back exactly
-const saveRb = a => { a._rb ||= { x: a.x, z: a.z, y: a.y, pts: a.pts, vi: a.vi, d: a.d, wt: a.wt, yaw: a.yaw, ab: a.ab | 0 }; };
-const restoreRb = a => { const r = a._rb; if (!r) return; Object.assign(a, { x: r.x, z: r.z, y: r.y, pts: r.pts, vi: r.vi, d: r.d, wt: r.wt, yaw: r.yaw, ab: r.ab, st: 0, _tv: -1 }); a._rb = null; a._rd = 0; };
+// (its walk chain too: a homeward walker, below, walks a way of its own)
+const saveRb = a => { a._rb ||= { x: a.x, z: a.z, y: a.y, pts: a.pts, vi: a.vi, d: a.d, wt: a.wt, yaw: a.yaw, ab: a.ab | 0, ch: a.ch, pCh: a.pCh, zone: a.zone, g: a._g }; };
+const restoreRb = a => { const r = a._rb; if (!r) return; Object.assign(a, { x: r.x, z: r.z, y: r.y, pts: r.pts, vi: r.vi, d: r.d, wt: r.wt, yaw: r.yaw, ab: r.ab, st: 0, _tv: -1, ch: r.ch, pCh: r.pCh, zone: r.zone, _g: r.g }); a._rb = null; a._rd = 0; };
+
+// [BLDG-B] The walk home in the evening (estimated: no regional trip data). People who come up from a metro exit or step off a regional
+// bus (createMetroFlow, createBusRiders below) walk 12 to 25 m and are hidden at the end. Now a share of them by hour, HOME_SHARE
+// (most from 18:00 to 21:59, fewer after 22:00, none in the day), walk home to a lane instead: a regional road of class HOME_CLASS (4:
+// the 3 to 6 m lanes, 2971 of 5305 edges around Seomyeon) whose middle is HOME_MIN to HOME_MAX m away.
+// The way (homePath) follows the regional road graph (ctx.graph(): the traffic manager's graph, edges kr), not the npc.js walk chains:
+// around a centre such as Seomyeon those are too broken up to route on (334 of 984 chains have any link; from a metro exit they reach
+// 2 to 8 chains, often none within 25 m of where the people come up).
+//  - It starts where the citizen steps out: the stair mouth (3 m out, on the pavement) or the pavement point outside the bus door; on
+//    the HOME_SNAP_N nearest edges within HOME_SNAP m (a metro exit can open onto a square 50 m from the road), either way along them.
+//  - A state is (edge, direction, side). The walker keeps HOME_OFF m beyond the carriageway edge on that side; on a lane, which has no
+//    pavement, it walks the lane itself, HOME_LANE of its width right of the middle. The road widths are class defaults (every class 1
+//    road 26 m), so at each point (every HOME_DENSE m or closer) the line takes the walkable spot nearest that offset within HOME_ADAPT
+//    m: pavement first, else open ground (on a lane anything not under a roof). It stops short of each node by half the widest other
+//    road there plus HOME_OFF (the corner, not the junction box), and at a node goes on to any other edge, on either side.
+//  - Every line (along an edge, between two edges, from the start point) must be walkable, sampled every HOME_STEP m with ctx.ok(x, z)
+//    (-2 water, -1 roof, 0 open ground, 1 carriageway, 2 pavement): no water, no roof over more than HOME_ROOF m running (a footprint
+//    or canopy edge over the pavement), and off the lanes the carriageway only in runs of HOME_PAD m or less with no pedestrian light
+//    over them (ctx.lit: an unsignalled side street or lane mouth, crossed at once as any regional walker does; the signal crossings
+//    are left to the walk graph, where people wait for the light).
+//  - Shortest first (a binary heap, up to HOME_EXP states); the goal is picked by a hash among the first HOME_GOALS lanes reached; the
+//    way ends in the lane's middle.
+// The search runs on the main thread a slice at a time (HOME_MS a frame for both flows together; a way takes 2 to 9 ms, a few up to
+// 70 ms): the citizen starts the short walk as before and turns onto its way home when the way is ready (within about a second); if
+// the short walk ends first it is hidden as before. The citizen walks that way (a.pts); the others walk the short way as before. At the end, out of view, it is
+// hidden (gone indoors), as after HOME_T s once out of view (ways run up to about 600 m, 7.5 min); in view it walks on along the lanes (homeOn) until out of view. Then it
+// waits in the pool and is given back as before. Without ctx.graph, ctx.ok or ctx.h (tests, Seoul) nothing changes.
+export const HOME_SHARE = [0.3, 0.2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.5, 0.85, 0.85, 0.85, 0.8, 0.65, 0.45];
+export const HOME_SNAP = 60, HOME_SNAP_N = 4, HOME_MIN = 80, HOME_MAX = 260, HOME_CLASS = 4, HOME_T = 540;
+export const HOME_MS = 1;
+export const HOME_OFF = 1.6, HOME_LANE = 0.25, HOME_DENSE = 8, HOME_ADAPT = 6, HOME_ROOF = 3, HOME_PAD = 12, HOME_STEP = 2, HOME_EXP = 3000, HOME_GOALS = 4;
+export const homeShare = h => (h === h && h != null ? HOME_SHARE[Math.floor((((h % 24) + 24) % 24))] : 0);
+const skey = (e, dir, s) => e.id * 4 + (dir > 0 ? 0 : 2) + (s > 0 ? 0 : 1);
+// per graph: the walkable regional edges by node, and the caches of offset lines and walkable stretches
+const gIx = new WeakMap();
+// (built a thousand edges at a time, yielding between: the whole graph takes about 18 ms)
+function* gBuild(graph) {
+  let o = gIx.get(graph);
+  if (o?.done) return o;
+  if (!o) { o = { E: [], at: new Map(), line: new Map(), off: new Map(), i: 0, done: false }; gIx.set(graph, o); }
+  const all = graph.edges;
+  while (o.i < all.length) {
+    for (const n = Math.min(all.length, o.i + 1000); o.i < n; o.i++) {
+      const e = all[o.i];
+      if (!(e.kr && !e.dead && e.c >= 1 && !e.bridge && e.pts?.length >= 4)) continue;
+      o.E.push(e); for (const v of [e.u, e.v]) { const a = o.at.get(v); a ? a.push(e) : o.at.set(v, [e]); }
+    }
+    yield;
+  }
+  o.done = true;
+  return o;
+}
+function gInfo(graph) { const it = gBuild(graph); let r; while (!(r = it.next()).done); return r.value; }
+// the end trims of an edge: half the widest other road at each node plus HOME_OFF (at most 40 % of the edge)
+function trims(G, e) {
+  const t = n => { let w = 0; for (const e2 of G.at.get(n) || []) if (e2 !== e) w = Math.max(w, e2.w); return w ? Math.min(w / 2 + HOME_OFF, e.L * 0.4) : 0; };
+  return [t(e.u), t(e.v)];
+}
+// the walker's line along edge e travelling dir (1: u to v) on side s (1 or -1 of the travel direction), trimmed at the nodes: flat points
+function offLine(G, e, dir, s, ok) {
+  const k = skey(e, dir, s); let o = G.off.get(k);
+  if (!o) {
+    const P = e.pts, n = P.length >> 1, lane = e.c >= HOME_CLASS, d = lane ? e.w * HOME_LANE : HOME_OFF + e.w / 2, [tu, tv] = trims(G, e);
+    // the centre line from tu to L - tv (u to v), with its directions
+    const C = [], cum = [0];
+    for (let i = 1; i < n; i++) cum.push(cum[i - 1] + Math.hypot(P[i * 2] - P[i * 2 - 2], P[i * 2 + 1] - P[i * 2 - 1]));
+    const L = cum[n - 1], at = m => { let i = 1; while (i < n - 1 && cum[i] < m) i++; const f = (m - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]); return [P[i * 2 - 2] + (P[i * 2] - P[i * 2 - 2]) * f, P[i * 2 - 1] + (P[i * 2 + 1] - P[i * 2 - 1]) * f, i]; };
+    const a = at(Math.min(tu, L / 2)), b = at(Math.max(L - tv, L / 2));
+    C.push([a[0], a[1], a[2]]);
+    for (let i = a[2]; i < b[2]; i++) C.push([P[i * 2], P[i * 2 + 1], i + 1]);
+    C.push([b[0], b[1], b[2]]);
+    if (dir < 0) C.reverse();
+    // points every HOME_DENSE m or closer, each with the direction of its stretch
+    const D = [];
+    for (let j = 0; j < C.length; j++) {
+      const p = C[Math.max(0, j - 1)], q = C[Math.min(C.length - 1, j + 1)];
+      let tx = q[0] - p[0], tz = q[1] - p[1]; const l = Math.hypot(tx, tz) || 1; tx /= l; tz /= l;
+      if (j) { const [ax, az] = C[j - 1], m = Math.floor(Math.hypot(C[j][0] - ax, C[j][1] - az) / HOME_DENSE); for (let i = 1; i <= m; i++) { const f = i / (m + 1); D.push([ax + (C[j][0] - ax) * f, az + (C[j][1] - az) * f, D[D.length - 1][2], D[D.length - 1][3]]); } }
+      D.push([C[j][0], C[j][1], tx, tz]);
+    }
+    o = [];
+    for (const [cx, cz, tx, tz] of D) {
+      // the walkable spot nearest the offset d (side s): pavement first, then open ground (a lane: anything not under a roof); open
+      // ground within 2 m ends the search
+      let x = cx - tz * d * s, z = cz + tx * d * s, best = 9;
+      if (ok) for (let k = 0; k <= HOME_ADAPT * 2 && best > 0 && !(best === 1 && k > 4); k++) {
+        const dd = d + (k & 1 ? 1 : -1) * Math.ceil(k / 2); if (dd < (lane ? 0 : e.w / 2 - HOME_ADAPT) || dd < 0) continue;
+        const qx = cx - tz * dd * s, qz = cz + tx * dd * s, q = ok(qx, qz), r = lane ? (q >= 0 ? 0 : 9) : q === 2 ? 0 : q === 0 ? 1 : 9;
+        if (r < best) { best = r; x = qx; z = qz; }
+      }
+      if (!o.length || Math.hypot(x - o[o.length - 2], z - o[o.length - 1]) > 0.3) o.push(x, z);
+    }
+    if (o.length < 4) o.push(o[0], o[1]);
+    G.off.set(k, o);
+  }
+  return o;
+}
+// a line walkable (see above), kept by key; lane: the carriageway allowed
+function walkOk(G, k, pts, ok, lit, lane) {
+  let v = G.line.get(k);
+  if (v === undefined) {
+    v = true; let run = 0, rx = 0, rz = 0, roof = 0;
+    outer: for (let i = 2; i < pts.length; i += 2) {
+      const ax = pts[i - 2], az = pts[i - 1], L = Math.hypot(pts[i] - ax, pts[i + 1] - az), n = Math.max(1, Math.ceil(L / HOME_STEP));
+      for (let t = i === 2 ? 0 : 1; t <= n; t++) {
+        const x = ax + (pts[i] - ax) * t / n, z = az + (pts[i + 1] - az) * t / n, q = ok(x, z);
+        if (q === -2) { v = false; break outer; }
+        if (q === -1) { roof += L / n; if (roof > HOME_ROOF) { v = false; break outer; } continue; }
+        roof = 0;
+        if (lane) continue;
+        if (q === 1) { if (!run) { rx = x; rz = z; } run += L / n; if (run > HOME_PAD) { v = false; break outer; } }
+        else if (run) { if (lit?.((rx + x) / 2, (rz + z) / 2)) { v = false; break outer; } run = 0; }
+      }
+    }
+    if (v && run && lit?.(rx, rz)) v = false;
+    if (G.line.size > 2e5) G.line.clear();
+    G.line.set(k, v);
+  }
+  return v;
+}
+// the way home from (x, z): { pts (flat x, z), e (the lane edge), dir, s, g: [x, z] } or null. homeSearch yields after each state
+// and after each line it builds or checks (homeward runs it HOME_MS a frame), homePath runs it through
+export function homePath(graph, x, z, hk, ok, lit) { const it = homeSearch(graph, x, z, hk, ok, lit); let r; while (!(r = it.next()).done); return r.value; }
+export function* homeSearch(graph, x, z, hk, ok, lit) {
+  if (!graph?.edges || !ok) return null;
+  const G = yield* gBuild(graph);
+  // the nearest points of the HOME_SNAP_N nearest walkable edges within HOME_SNAP, with the walker's side of each (relative to u to v)
+  const cand = [];
+  for (const e of G.E) {
+    if (Math.abs(e.mx - x) > e.L / 2 + HOME_SNAP || Math.abs(e.mz - z) > e.L / 2 + HOME_SNAP) continue;
+    const P = e.pts; let bd = HOME_SNAP, b = null;
+    for (let i = 0; i + 3 < P.length; i += 2) {
+      const dx = P[i + 2] - P[i], dz = P[i + 3] - P[i + 1], L2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - P[i]) * dx + (z - P[i + 1]) * dz) / L2));
+      const d = Math.hypot(P[i] + dx * t - x, P[i + 1] + dz * t - z);
+      if (d < bd) { bd = d; b = [d, e, i >> 1, t, (-dz * (x - P[i]) + dx * (z - P[i + 1])) >= 0 ? 1 : -1]; }
+    }
+    if (b) cand.push(b);
+  }
+  if (!cand.length) return null;
+  cand.sort((p, q) => p[0] - q[0]);
+  const goals = new Set(G.E.filter(e => e.c >= HOME_CLASS && Math.hypot(e.mx - x, e.mz - z) >= HOME_MIN && Math.hypot(e.mx - x, e.mz - z) <= HOME_MAX));
+  if (!goals.size) return null;
+  // states [edge, dir, s] at the edge's far end; a binary heap of [cost, key]; a start state keeps the first vertex past the walker (sv)
+  const cost = new Map(), prev = new Map(), st = new Map(), sv = new Map(), heap = [], found = [];
+  const up = i => { while (i) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
+  const down = i => { for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } };
+  const go = (e, dir, s, c, from, v0) => { const k = skey(e, dir, s); if ((cost.get(k) ?? Infinity) <= c) return; cost.set(k, c); prev.set(k, from); st.set(k, [e, dir, s]); if (from < 0) sv.set(k, v0); else sv.delete(k); heap.push([c, k]); up(heap.length - 1); };
+  // start: along each candidate from the walker either way, on its side (travelling v to u that side is s = -1); the leg from the walker
+  // to the first vertex past it must be walkable, the rest of the line too
+  for (const [d0, e0, bi, bt, side] of cand.slice(0, HOME_SNAP_N)) {
+    const sA = e0.cumLen ? e0.cumLen[bi] + (e0.cumLen[bi + 1] - e0.cumLen[bi]) * bt : e0.L / 2;
+    for (const dir of [1, -1]) {
+      yield;
+      const s = side * dir, ln = offLine(G, e0, dir, s, ok), n2 = ln.length >> 1, v0 = Math.max(0, Math.min(n2 - 1, dir > 0 ? bi + 1 : n2 - 1 - bi));
+      yield;
+      if (!walkOk(G, 'w' + skey(e0, dir, s), ln, ok, lit, e0.c >= HOME_CLASS) || !walkOk(G, 's' + x.toFixed(1) + ',' + z.toFixed(1) + ':' + skey(e0, dir, s), [x, z, ln[v0 * 2], ln[v0 * 2 + 1]], ok, lit)) continue;
+      if (goals.has(e0)) { found.push([-1, e0, dir, s, v0]); continue; }
+      go(e0, dir, s, d0 + (dir > 0 ? e0.L - sA : sA), -1, v0);
+    }
+  }
+  let n = 0;
+  while (heap.length && n < HOME_EXP && found.length < HOME_GOALS) {
+    const t = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; down(0); }
+    const [c, k] = t;
+    if (c > cost.get(k)) continue;
+    n++;
+    yield;
+    const [e, dir, s] = st.get(k), ln = offLine(G, e, dir, s, ok), ex = ln[ln.length - 2], ez = ln[ln.length - 1], node = dir > 0 ? e.v : e.u, nb = G.at.get(node) || [];
+    for (const e2 of nb) {
+      // no turning back on the same edge unless it is a dead end
+      if (e2 === e && nb.length > 1) continue;
+      const dir2 = e2.u === node ? 1 : -1;
+      for (const s2 of [s, -s]) {
+        const l2 = offLine(G, e2, dir2, s2, ok), k2 = skey(e2, dir2, s2), lk = [ex, ez, l2[0], l2[1]], c2 = c + Math.hypot(lk[2] - ex, lk[3] - ez);
+        yield;
+        if (!walkOk(G, 'l' + k + ':' + k2, lk, ok, lit)) continue;
+        if (!walkOk(G, 'w' + k2, l2, ok, lit, e2.c >= HOME_CLASS)) continue;
+        if (goals.has(e2)) { if (!found.some(f => f[1] === e2)) found.push([k, e2, dir2, s2, 0]); continue; }
+        go(e2, dir2, s2, c2 + e2.L, k);
+      }
+    }
+  }
+  if (!found.length) return null;
+  const [kf, eg, dg, sg, gv] = found[hk % found.length], seq = [];
+  for (let k = kf; k >= 0; k = prev.get(k)) seq.unshift([...st.get(k), sv.get(k)]);
+  const pts = [x, z], add = (P, from = 0, to = P.length >> 1) => { for (let i = from; i < to; i++) { const x2 = P[i * 2], z2 = P[i * 2 + 1]; if (Math.hypot(x2 - pts[pts.length - 2], z2 - pts[pts.length - 1]) > 0.3) pts.push(x2, z2); } };
+  // the start edge from the first vertex past the walker, the others whole
+  for (const [e, dir, s, v0] of seq) add(offLine(G, e, dir, s, ok), v0 ?? 0);
+  // the lane to its middle vertex (from its start, or from past the walker when the start edge is a lane)
+  const lg = offLine(G, eg, dg, sg, ok), half = Math.max(1, lg.length >> 2);
+  add(lg, gv, Math.max(gv, half) + 1);
+  return { pts, e: eg, dir: dg, s: sg, g: [pts[pts.length - 2], pts[pts.length - 1]] };
+}
+// walking on in view at the end of the way: the rest of the lane, then on along up to 3 more walkable edges (by a hash); flat points
+// from the end of the way; w (e, dir, s) is moved on
+export function homeOn(graph, w, hk, ok, lit) {
+  const G = gInfo(graph), out = [];
+  let { e, dir, s } = w;
+  const ln = offLine(G, e, dir, s, ok);
+  for (let i = ln.length >> 2; i < ln.length >> 1; i++) out.push(ln[i * 2], ln[i * 2 + 1]);
+  for (let step = 0; step < 3 && out.length; step++) {
+    const node = dir > 0 ? e.v : e.u, ex = out[out.length - 2], ez = out[out.length - 1], k = skey(e, dir, s), c = [];
+    for (const e2 of G.at.get(node) || []) if (e2 !== e) {
+      const d2 = e2.u === node ? 1 : -1;
+      for (const s2 of [s, -s]) { const l2 = offLine(G, e2, d2, s2, ok), k2 = skey(e2, d2, s2); if (walkOk(G, 'l' + k + ':' + k2, [ex, ez, l2[0], l2[1]], ok, lit) && walkOk(G, 'w' + k2, l2, ok, lit, e2.c >= HOME_CLASS)) c.push([e2, d2, s2, l2]); }
+    }
+    if (!c.length) break;
+    const [e2, d2, s2, l2] = c[(hk >>> (step * 3)) % c.length];
+    for (let i = 0; i < l2.length; i += 2) out.push(l2[i], l2[i + 1]);
+    e = e2; dir = d2; s = s2;
+  }
+  Object.assign(w, { e, dir, s });
+  return out;
+}
+// ctx with the flow's env (npc.js rcEnv: h, wkEnd, graph, ok, lit) filled in where ctx has none
+const withEnv = (ctx, ev) => (ev ? { ...ctx, h: ctx.h ?? ev.h, wkEnd: ctx.wkEnd ?? ev.wkEnd, graph: ctx.graph || ev.graph, ok: ctx.ok || ev.ok, lit: ctx.lit || ev.lit } : ctx);
+// the homeward walkers of one flow: start (at the end of the first walk) and finish (hidden indoors when out of view)
+// the frame's search budget, shared by the flows (keyed by the frame time)
+let hmNow = NaN, hmLeft = 0;
+function homeward(stats) {
+  const L = [], Q = [];
+  return {
+    L,
+    get Q() { return Q; },
+    // a citizen just out of the stairs or the bus door, walking its short way (on the list walkers): its way home from (x, z) is
+    // searched; true when queued
+    want(a, ctx, hk, x, z) {
+      if (!ctx.graph || !ctx.ok || !(hk % 1000 < homeShare(ctx.h) * 1000)) return false;
+      // homeTry: walks home tried; homeNo: no way found; homeLate: the short walk ended first
+      stats.homeTry = (stats.homeTry || 0) + 1;
+      Q.push({ a, it: homeSearch(ctx.graph(), x, z, hk >>> 10, ctx.ok, ctx.lit), hk });
+      return true;
+    },
+    // the searches (HOME_MS a frame); a way found turns its walker (still on walkers) onto it. At the end of the way: hidden there once
+    // out of view, else on along the lanes (homeOn); after HOME_T s hidden once out of view; done ones go to the pool
+    frame(now, ctx, pool, walkers) {
+      if (now !== hmNow) { hmNow = now; hmLeft = HOME_MS; }
+      const t0 = performance.now();
+      while (Q.length && performance.now() - t0 < hmLeft) {
+        const q = Q[0], r = q.it.next();
+        if (!r.done) continue;
+        Q.shift();
+        const wi = walkers.findIndex(w => w.a === q.a), w = r.value;
+        if (wi < 0) { stats.homeLate = (stats.homeLate || 0) + 1; continue; }
+        if (!w || w.pts.length < 4) { stats.homeNo = (stats.homeNo || 0) + 1; continue; }
+        const a = q.a; walkers.splice(wi, 1);
+        Object.assign(a, { pts: [a.x, a.z, ...w.pts], vi: 0, d: 1, ch: null, pCh: null, _g: 0, _tv: -1 });
+        L.push({ a, t: now, w, hk: q.hk, x0: a.x, z0: a.z, on: 0 }); stats.home = (stats.home || 0) + 1;
+      }
+      // homeMsMax: the longest search slice of a frame (one state can run over the budget)
+      const dt = performance.now() - t0; hmLeft = Math.max(0, hmLeft - dt); if (dt > (stats.homeMsMax || 0)) stats.homeMsMax = dt;
+      // searches whose walker is gone (hidden, or dropped by the npc manager)
+      for (let i = Q.length - 1; i >= 0; i--) if (!walkers.some(w => w.a === Q[i].a)) { Q.splice(i, 1); stats.homeLate = (stats.homeLate || 0) + 1; }
+      for (let i = L.length - 1; i >= 0; i--) {
+        const r = L[i], a = r.a, P = a.pts, end = a.vi >= (P.length >> 1) - 1 && Math.hypot(a.x - P[P.length - 2], a.z - P[P.length - 1]) < 1;
+        if (end && !r.on) { r.on = 1; stats.homeIn = (stats.homeIn || 0) + 1; }
+        if ((r.on || now - r.t > HOME_T) && ctx.unseen(a.x, a.z)) {
+          a.ab = 1; L.splice(i, 1); pool.push({ a, t: now });
+        } else if (end && ctx.graph) {
+          r.hk = Math.imul(r.hk + 1, 2654435761) >>> 0;
+          const more = homeOn(ctx.graph(), r.w, r.hk, ctx.ok, ctx.lit);
+          if (more.length >= 4) Object.assign(a, { pts: [a.x, a.z, ...more], vi: 0, d: 1, _tv: -1 });
+        }
+      }
+    },
+  };
+}
 const RIDE_R = 14, RIDE_MAX = 6, RIDE_OUT = 0.7, RIDE_NEAR = 160;
 export function createBusRiders() {
   const calls = new Map(), pool = [], walkers = [];
-  const stats = { calls: 0, board: 0, alight: 0, perCall: [] };
+  const stats = { calls: 0, board: 0, alight: 0, perCall: [] }, hw = homeward(stats);
   const save = saveRb, restore = restoreRb;
-  function frame(dt, now, agents, crowd, ctx) {
-    const live = new Set(crowd || []);
+  function frame(dt, now, agents, crowd, ctx0) {
+    const ctx = withEnv(ctx0, api.env), live = new Set(crowd || []);
     // a borrowed citizen the npc manager dropped gets its own state back now (it is not drawn; if it comes back it is as it was)
-    for (const L of [pool, walkers]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restore(L[i].a); L.splice(i, 1); }
+    for (const L of [pool, walkers, hw.L]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restore(L[i].a); L.splice(i, 1); }
     for (const ag of agents) {
       const m = ag.motion, dw = ag.isBus && ag.active && ag.edge?.kr && m[2] > 0 && ag._dw > 0 && (calls.has(ag) || Math.hypot(m[4] - ctx.px, m[6] - ctx.pz) < RIDE_NEAR);
       let c = calls.get(ag);
@@ -159,7 +427,8 @@ export function createBusRiders() {
           save(a); a._rd = 1; a.st = { x: door[0], z: door[1], y: a.y, yaw: Math.atan2(-rx, -rz), s: 1, h: 1 }; a.wt = 20; c.board.push(a);
         }
         // alighters: 0 to 3, staggered; from earlier boarders, else crowd walkers out of view
-        const na = (h >>> 11) % 4;
+        // in the evening (homeShare) 1 to 3 riders step off, else 0 to 3
+        const na = homeShare(ctx.h) > 0.4 ? 1 + (h >>> 11) % 3 : (h >>> 11) % 4;
         for (let k = 0; k < na; k++) {
           let a = pool.shift()?.a;
           if (!a) a = (crowd || []).find(q => !q.ab && !q.st && !q._rd && !(q.wt > 0) && ctx.unseen(q.x, q.z));
@@ -175,7 +444,9 @@ export function createBusRiders() {
       for (const r of c.alight) if (!r.on && now >= r.at && live.has(r.a)) {
         const a = r.a; r.on = true; c.na++; stats.alight++;
         Object.assign(a, { x: r.pts[0], z: r.pts[1], y: null, pts: r.pts, vi: 0, d: 1, _tv: -1, ab: 0, st: 0, wt: 0, yaw: Math.atan2(r.pts[2] - r.pts[0], r.pts[3] - r.pts[1]) });
+        // 25 m along the pavement; some walk home instead (homeward above: the way from the pavement point 2.2 m out of the door)
         walkers.push({ a, t: now, end: [r.pts[4], r.pts[5]] });
+        hw.want(a, ctx, (Math.imul(stats.alight, 2654435761) ^ Math.imul(Math.round(r.pts[2] * 4), 0x85ebca6b)) >>> 0, r.pts[2], r.pts[3]);
       }
       for (const a of c.board) if (a._rd === 1 && a.ab) { a._rd = 3; c.nb++; stats.board++; pool.push({ a, t: now }); }
       if (!dw) {
@@ -186,12 +457,15 @@ export function createBusRiders() {
         calls.delete(ag);
       }
     }
-    // walkers: hidden again at the end of their walk or after 40 s, then wait in the pool
+    // walkers: at the end of their walk (or after 40 s) some walk on home, the others are hidden again and wait in the pool
+    // the ways home (homeward above); the other walkers are hidden again at the end of their walk or after 40 s, then wait in the pool
+    hw.frame(now, ctx, pool, walkers);
     for (let i = walkers.length - 1; i >= 0; i--) { const w = walkers[i], a = w.a; if (Math.hypot(a.x - w.end[0], a.z - w.end[1]) < 0.8 || now - w.t > 40) { a.ab = 1; a._rd = 3; walkers.splice(i, 1); pool.push({ a, t: now }); } }
     // the pool gives citizens back to their own place once that is out of view and 30 s have passed
     for (let i = pool.length - 1; i >= 0; i--) { const p = pool[i], r = p.a._rb; if (now - p.t > 30 && (!r || ctx.unseen(r.x, r.z))) { restore(p.a); pool.splice(i, 1); } }
   }
-  return { frame, stats, get pool() { return pool.length; }, get walking() { return walkers.length; } };
+  const api = { frame, stats, env: null, get pool() { return pool.length; }, get walking() { return walkers.length; }, get homing() { return hw.L.length + hw.Q.length; }, get homers() { return hw.L; } };
+  return api;
 }
 
 // [BLDG-B] Regional metro entrances (public/props-ext/metro-entrances.js puts each stair mouth on scene.userData.mx): citizens come up
@@ -202,14 +476,18 @@ export function createBusRiders() {
 // metro trips are mostly commutes, so the metro is far quieter at noon than the street is. Estimated (no regional ridership data).
 export const METRO_PEAK = 3, METRO_OFF = 0.45, METRO_NEAR = 150, METRO_MAX = 4;
 export const metroRate = (h, wkEnd) => METRO_PEAK * pedDensity(h) * (!wkEnd && ((h >= 7 && h < 9) || (h >= 17.5 && h < 19.5)) ? 1 : METRO_OFF);
+// [BLDG-B] the way up in the evening: on weekdays people keep coming home after the commute peak, so up to METRO_EVE (21:30) the way
+// up keeps the full rate (the way down stays metroRate); estimated
+export const METRO_EVE = 21.5;
+export const metroUpRate = (h, wkEnd) => (!wkEnd && h >= 17.5 && h < METRO_EVE ? METRO_PEAK * pedDensity(h) : metroRate(h, wkEnd));
 // opt.rate(m, ctx) -> [up, down] people a minute for one entrance (station doors after a train, createStationFlow below); default metroRate
 export function createMetroFlow(opt = {}) {
   const acc = new Map(), pool = [], walkers = [], downs = [];
-  const stats = { up: 0, down: 0, entrances: 0 };
-  function frame(dt, now, mx, crowd, ctx) {
-    const live = new Set(crowd || []);
-    for (const L of [pool, walkers, downs]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
-    const r0 = metroRate(ctx.h, ctx.wkEnd) / 60;
+  const stats = { up: 0, down: 0, entrances: 0 }, hw = homeward(stats);
+  function frame(dt, now, mx, crowd, ctx0) {
+    const ctx = withEnv(ctx0, api.env), live = new Set(crowd || []);
+    for (const L of [pool, walkers, downs, hw.L]) for (let i = L.length - 1; i >= 0; i--) if (!live.has(L[i].a)) { restoreRb(L[i].a); L.splice(i, 1); }
+    const r0 = metroRate(ctx.h, ctx.wkEnd) / 60, rU = metroUpRate(ctx.h, ctx.wkEnd) / 60;
     const near = (mx || []).map(m => [Math.hypot(m.mx - ctx.px, m.mz - ctx.pz), m]).filter(q => q[0] <= METRO_NEAR).sort((a, b) => a[0] - b[0]).slice(0, METRO_MAX);
     let n = 0;
     for (const [, m] of near) {
@@ -218,7 +496,7 @@ export function createMetroFlow(opt = {}) {
       const hk = (Math.imul(Math.round(m.x * 10), 0x9e3779b1) ^ Math.imul(Math.round(m.z * 10), 0x85ebca6b)) >>> 0;
       // start phases hashed from the place (reproducible), each way in [0, 1)
       const t = (acc.get(k) || [(hk & 1023) / 1024, ((hk >>> 10) & 1023) / 1024])
-        .map((v, i) => v + (opt.rate ? opt.rate(m, ctx)[i] / 60 : r0) * dt);
+        .map((v, i) => v + (opt.rate ? opt.rate(m, ctx)[i] / 60 : i ? r0 : rU) * dt);
       // up: from 1.2 m inside the canopy (top of the stairs) out of the mouth, then 12 to 18 m along the pavement
       if (t[0] >= 1) {
         t[0] -= 1;
@@ -229,7 +507,10 @@ export function createMetroFlow(opt = {}) {
           const h = (stats.up * 2654435761) >>> 0, L = 12 + (h % 7), x0 = m.mx + fx * -1.2, z0 = m.mz + fz * -1.2, x1 = m.mx + fx * 3, z1 = m.mz + fz * 3;
           const pts = [x0, z0, x1, z1, x1 + fx * L, z1 + fz * L];
           Object.assign(a, { x: x0, z: z0, y: null, pts, vi: 0, d: 1, _tv: -1, ab: 0, st: 0, wt: 0, _rd: 4, yaw: m.yaw + Math.PI });
-          walkers.push({ a, t: now, end: [pts[4], pts[5]] }); stats.up++;
+          // L m straight on; some walk home instead (homeward above: the way from the mouth, 3 m out, on the pavement)
+          walkers.push({ a, t: now, end: [pts[4], pts[5]] });
+          if (!opt.rate) hw.want(a, ctx, (Math.imul(stats.up + 1, 2246822519) ^ Math.imul(Math.round(m.mz * 4), 0x9e3779b1)) >>> 0, x1, z1);
+          stats.up++;
         }
       }
       // down: an idle passer-by within 12 m walks into the mouth (hidden 1 m inside, at the top of the stairs); with none, a borrowed
@@ -249,10 +530,13 @@ export function createMetroFlow(opt = {}) {
     }
     stats.entrances = n;
     for (let i = downs.length - 1; i >= 0; i--) { const d = downs[i], a = d.a; if (a.ab) { stats.down++; downs.splice(i, 1); pool.push({ a, t: now }); } else if (now - d.t > 25) { a.st = 0; a.wt = a._rb ? a._rb.wt : 0; a._rb = null; a._rd = 0; downs.splice(i, 1); } }
+    // the ways home (homeward above); the other people come up are hidden at the end of their walk or after 40 s
+    hw.frame(now, ctx, pool, walkers);
     for (let i = walkers.length - 1; i >= 0; i--) { const w = walkers[i], a = w.a; if (Math.hypot(a.x - w.end[0], a.z - w.end[1]) < 0.8 || now - w.t > 40) { a.ab = 1; walkers.splice(i, 1); pool.push({ a, t: now }); } }
     for (let i = pool.length - 1; i >= 0; i--) { const p = pool[i], b = p.a._rb; if (now - p.t > 30 && (!b || ctx.unseen(b.x, b.z))) { restoreRb(p.a); pool.splice(i, 1); } }
   }
-  return { frame, stats, get pool() { return pool.length; }, get walking() { return walkers.length + downs.length; } };
+  const api = { frame, stats, env: null, get pool() { return pool.length; }, get walking() { return walkers.length + downs.length; }, get homing() { return hw.L.length + hw.Q.length; }, get homers() { return hw.L; } };
+  return api;
 }
 
 
