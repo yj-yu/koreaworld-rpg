@@ -84,6 +84,9 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   const rootEl = mk('div', { id: 'mb-root' }, stickZone, lookZone, LEl, actionsEl, ctxEl);
   let adoptT = 0;
   D.body.append(rootEl);
+  // 다른 기능이 body에 .mb-ext를 붙이는 즉시 옮긴다. 1초 주기만 쓰면 그 사이 제자리(미니맵 옆)에 떠서 겹쳐 보였다 (가로 폰 부팅 4.5초, 1인칭 👁)
+  const adoptMo = typeof MutationObserver !== 'undefined' ? new MutationObserver(ms => { for (const m of ms) for (const b of m.addedNodes) if (b.classList?.contains('mb-ext')) ctxEl.append(b); }) : null;
+  adoptMo?.observe(D.body, { childList: true });
 
   const onTap = (b, fn) => { b.onclick = e => { e.stopPropagation(); buzz(); fn(); }; };
   onTap(btnCar, () => { onToggleCar?.(); refreshContextLabels(); });
@@ -224,7 +227,7 @@ export function createMobileTouch({ renderer, sun, env, st, keys, vehicles, subw
   return {
     update, setEnabled, toggle, setLeftStick, dragLook: applyLookDelta, clearVirtualInputs, applyLowSpecSafeguard, evaluateFpsSample, refreshContextLabels,
     dispose() {
-      if (disposed) return; disposed = true; clearVirtualInputs();
+      if (disposed) return; disposed = true; adoptMo?.disconnect(); clearVirtualInputs();
       removeEventListener('touchend', onTE, true); removeEventListener('touchcancel', onTE, true);
       removeEventListener('resize', syncClasses); removeEventListener('blur', clearVirtualInputs); D.removeEventListener('visibilitychange', onVis);
       cq.removeEventListener?.('change', onCq); topBtn?.removeEventListener('click', onTop);

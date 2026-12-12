@@ -565,7 +565,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   function toggle(on = !open) {
     open = on; root.classList.toggle('on', open); D.body.classList.toggle('ui-modal', open);
     if (open) {
-      D.exitPointerLock?.();
+      D.exitPointerLock?.(); if (G.interact?.open) G.interact.close(); // 택시, 가게 창이 열린 채 폰이 위에 겹쳐 떠서 창이 둘이 되던 것
       if (!sv.gift) G.ensureQuests().then(Q => { if (!sv.gift && Q.addWon(FA.gift)) { sv.gift = 1; msg(T.telco, T.giftMsg); } data.q = Q; refresh(); });
       else quests();
       render();
