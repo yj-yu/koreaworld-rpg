@@ -111,7 +111,7 @@ export function create(X) {
       g?.avatar?.apply(ldJ(L.ak) || { face: 1, mouth: 1 }, false); g?.setSkinMode?.(g?.st?.mode === 'fly' ? 'suit' : 'avatar', true);
       if (was.n === n || !n) { void bodyTo('me'); onToast?.(fmtTpl(L.end, [was.n.displayName])); render(); return; } }
     if (!n) { void bodyTo('me'); return; }
-    if (isKid(n) || !n.plan) return;
+    if (isKid(n) || !n.plan || String(n.uuid).includes(':fam:')) return; /* 깃든 몸의 가족(family.js)은 그 몸에 딸린 추정 인물이라 깃들 수 없다 */
     const f = n.sex === T.ch.sx[1], y = n.age < 35, off = !noOcc(n) && !/판매|음식|운전|경비|청소|건설|조작|정비/.test(n.occupation);
     g?.setSkinMode?.('avatar', true);
     g?.avatar?.apply({ body: f ? 'f' : 'm', preset: off && !y ? (f ? 'office-f' : 'office') : f ? 'casual-f' : y ? 'hoodie' : 'casual', face: hashString(n.uuid) % 3, mouth: 1, colors: { hair: n.age >= 62 ? '#b9b6b0' : n.age >= 50 ? '#4a4038' : '#221a14' } }, false);
