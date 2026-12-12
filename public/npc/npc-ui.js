@@ -104,6 +104,8 @@ export function create(X) {
   const bodyTo = (id, n) => BP.then(B => B?.switchTo(id, n, { find: findNpc, toXZ: (la, lo) => [toX(lo), toZ(la)] }) || { fresh: false, away: 0 });
   function liveAs(n, quiet, hr) {
     const L = ui.lv, g = G();
+    // 조용한 호출(시작 빙의, 이어하기)이 이미 깃든 같은 시민을 다시 부르면 아무것도 안 한다. 예전엔 토글로 풀려서 시작하자마자 '하루를 마치고 돌아왔어요'가 떴다
+    if (life && quiet && n && life.n.uuid === n.uuid) return;
     if (life) { const was = life; life = null; S.simClockH = null; try { localStorage.removeItem(lifeKey); } catch {} cls(tickerEl, 'show', 0);
       lx?.end(); lx = null; // 돌아올 때 스카이 슈트는 비행 중일 때만 (슈트는 탈것처럼 비행에만 입는다. 예전 저장값 suit 때문에 시작부터 슈트를 입던 버그)
       g?.avatar?.apply(ldJ(L.ak) || { face: 1, mouth: 1 }, false); g?.setSkinMode?.(g?.st?.mode === 'fly' ? 'suit' : 'avatar', true);
