@@ -484,12 +484,29 @@ export const JAMS = [
   ['Dunsan', 36.35130, 127.38454, 350],
 ];
 export const JAM_FADE = 300, JAM_V = 4.5;
+// [BLDG-B] Visible queues (gpu-a shots-1212-x: slower at 08 but the cars were spread out): at the congestion level k = e.jw x jamL,
+// - JAM_SPAWN x jamL of the respawns near a zone start on a signal approach that ends within JAM_CORE of its centre (e.jc), standing
+//   at the tail of the queue in their lane (out of view as every respawn), so the approaches fill;
+// - the standing gap behind the car ahead shrinks from 1.6 m by up to JAM_GAP (bumper to bumper about a metre, as in a jam);
+// - a car standing behind another waits up to JAM_START s more before it moves off (a start-up wave: the queue leaves one car after
+//   another and stops again, stop and go, and drains slower at green).
+// ESTIMATED values.
+// - with the player near a zone, cars 250 m away and out of view are sent back about once in JAM_RECYCLE s (at full level), so the
+//   respawns (and the queue starts) keep coming while the slow traffic would hardly leave the spawn ring.
+export const JAM_SPAWN = 0.7, JAM_GAP = 0.8, JAM_START = 1.2, JAM_RECYCLE = 20;
 let JZ = null, JO = null;
 export function jamZone(x, z, O) {
   if (JO !== O) { JO = O; JZ = JAMS.map(([name, la, lo, r]) => ({ name, x: (lo - O.lon) * O.kx, z: (O.lat - la) * O.kz, r })); }
   let w = 0;
   for (const J of JZ) { const d = Mhypot(J.x - x, J.z - z); w = Mmax(w, d <= J.r ? 1 : 1 - (d - J.r) / JAM_FADE); }
   return w > 0 ? w : 0;
+}
+// [BLDG-B] the approaches whose stop line is within JAM_CORE m of a junction centre take the queue starts (JAM_SPAWN)
+export const JAM_CORE = 160;
+export function jamCore(x, z, O) {
+  jamZone(x, z, O);
+  for (const J of JZ) if (Mhypot(J.x - x, J.z - z) < JAM_CORE) return 1;
+  return 0;
 }
 // 0 below 0.72 of the peak density, 1 from 0.92: 07:00 none, 08:00 and 18:00 nearly full, 12:00 to 13:00 about 0.1, 20:00 0.13, night none
 export const jamLevel = h => Mmax(0, Mmin(1, (rushDensity(h) - 0.72) / 0.2));
