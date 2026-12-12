@@ -15,6 +15,11 @@ ASSET = "wando-dangsa-old-lighthouse"
 GLB = ROOT / "public/models/heroes" / f"{ASSET}.glb"
 HEIGHT = 7.80
 GALLERY_RADIUS = 1.77
+GALLERY_RAIL_SEGMENTS = 47
+LADDER_RADIUS = 1.37
+LADDER_ANGLES = tuple(radians(-76) + offset for offset in (-.104, .104))
+LADDER_RETURN_HEIGHT = 6.70
+LADDER_TIP_RADIUS = 1.12
 PAINTED_METAL = (.60, .62, .60)
 DOOR = (.085, .045, .026)
 
@@ -67,9 +72,9 @@ def build():
         rod("Gallery stanchion", round_point(1.69, angle, 3.72),
             round_point(1.69, angle, 4.66), .018, PAINTED_METAL)
     for z in (3.99, 4.31, 4.65):
-        for i in range(48):
-            rod("Gallery rail", round_point(1.69, tau * i / 48, z),
-                round_point(1.69, tau * (i + 1) / 48, z), .017, PAINTED_METAL)
+        for i in range(GALLERY_RAIL_SEGMENTS):
+            rod("Gallery rail", round_point(1.69, tau * i / GALLERY_RAIL_SEGMENTS, z),
+                round_point(1.69, tau * (i + 1) / GALLERY_RAIL_SEGMENTS, z), .017, PAINTED_METAL)
 
     profile("Lantern drum and sill", [
         (3.72, 1.11), (4.77, 1.11), (4.81, 1.24), (4.98, 1.24), (5.02, 1.17),
@@ -90,15 +95,17 @@ def build():
     rod("Vane spindle", (0, 0, 7.61), (0, 0, HEIGHT - .017), .017, PAINTED_METAL)
     rod("Vane crossbar", (-.20, 0, 7.73), (.23, 0, 7.73), .012, PAINTED_METAL)
 
-    ladder_angle = radians(-76)
-    feet = [ladder_angle + offset for offset in (-.104, .104)]
-    for angle in feet:
-        rod("External ladder stile", round_point(1.37, angle, 3.75),
-            round_point(1.37, angle, 6.51), .019, PAINTED_METAL)
+    for angle in LADDER_ANGLES:
+        elbow = round_point(LADDER_RADIUS, angle, LADDER_RETURN_HEIGHT)
+        rod("External ladder stile", round_point(LADDER_RADIUS, angle, 3.75),
+            elbow, .019, PAINTED_METAL)
+        rod("Ladder return toward cap", elbow,
+            round_point(LADDER_TIP_RADIUS, angle, LADDER_RETURN_HEIGHT + .06),
+            .019, PAINTED_METAL)
     for i in range(10):
         z = 3.91 + .27 * i
-        rod("Ladder rung", round_point(1.37, feet[0], z),
-            round_point(1.37, feet[1], z), .017, PAINTED_METAL)
+        rod("Ladder rung", round_point(LADDER_RADIUS, LADDER_ANGLES[0], z),
+            round_point(LADDER_RADIUS, LADDER_ANGLES[1], z), .017, PAINTED_METAL)
 
 
 def export():
@@ -148,11 +155,19 @@ def review():
         return -point.y
 
     assert abs(front(0, 3.66) - GALLERY_RADIUS) < .002
+    assert front(0, .55) > front(0, 3.10) + .15  # shaft tapers beneath projecting gallery
     assert front(0, .93) - front(0, 3.10) > .45  # projecting entry beneath the shaft
     assert front(.75, 1.3) - front(0, 1.3) > .15  # recessed door between jambs
     assert front(0, 2.99) - front(0, 2.57) > .24  # hood projects ahead of the tympanum
     assert front(0, 6.60) > front(0, 7.25) + .35  # dome curves toward finial
-    print("GLB geometry passed: ground datum, silhouette, gallery and recessed arched entry.")
+    for angle in LADDER_ANGLES:
+        # Probe the return midway and near its inner end, above the dome surface.
+        for radius, expected in ((1.29, 6.74), (1.15, 6.77)):
+            hit, point, *_ = scene.ray_cast(
+                depsgraph, round_point(radius, angle, 8), (0, 0, -1),
+            )
+            assert hit and abs(point.z - expected) < .02, (angle, radius, point)
+    print("GLB geometry passed: tower silhouette, arched entry and both inward ladder returns.")
 
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 24
@@ -162,7 +177,7 @@ def review():
     background = scene.world.node_tree.nodes["Background"]
     background.inputs["Color"].default_value = (.48, .62, .78, 1)
     background.inputs["Strength"].default_value = .55
-    bpy.ops.object.light_add(type="SUN", rotation=(.61, -.39, -.26))
+    bpy.ops.object.light_add(type="SUN", rotation=(-.75, -.45, -.26))
     bpy.context.object.data.energy = 2.1
     bpy.context.object.data.angle = .10
     bpy.ops.object.camera_add()
@@ -171,8 +186,8 @@ def review():
     scene.render.image_settings.file_format = "JPEG"
     scene.render.resolution_x, scene.render.resolution_y = 680, 850
     for label, position, target, lens in (
-        ("approach", (5.4, -13.9, 2.00), (0, -.28, 3.92), 53),
-        ("entrance", (-3.45, -6.45, 2.15), (0, -1.6, 1.62), 56),
+        ("ladder-side", (-10, 10.1, 1.65), (0, 0, 3.94), 54),
+        ("ladder-returns", (-5, 7.2, 3.7), (-.72, -.36, 6.33), 96),
     ):
         camera.location = position
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
