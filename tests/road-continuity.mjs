@@ -220,10 +220,24 @@ const hasOtherRoad = (x, z, r, tol) => {
 };
 const hitsBldg = (x, z) => (bGrid.get(gk(Math.floor(x / G), Math.floor(z / G))) || []).some(P => pip(x, z, P));
 const deadArt = artEnds.filter(e => !hasOtherRoad(e.x, e.z, e.r, 12));
+// covered road pieces drawn by public/structs (road-structures.bin type 2 tunnel, 4 underpass): ends joined through them are not holes
+// (Changdong Nohae-ro under the station house, scripts/add-station-underpasses.mjs)
+const coveredEnds = [];
+{
+  const sb = fs.readFileSync(path.join(ROOT, 'public/data/road-structures.bin')), n = sb.readUInt32LE(4);
+  for (let k = 0, o = 8; k < n; k++) {
+    const t = sb[o], m = sb.readUInt16LE(o + 2); o += 4;
+    const pt = i => [sb.readInt32LE(o + i * 10) / 10, sb.readInt32LE(o + i * 10 + 4) / 10];
+    if ((t == 2 || t == 4) && m >= 2) coveredEnds.push([pt(0), pt(m - 1)]);
+    o += m * 10;
+  }
+}
+const covered = (a, b) => coveredEnds.some(([p, q]) => [[p, q], [q, p]].some(([u, v]) => Math.hypot(u[0] - a.x, u[1] - a.z) < 3 && Math.hypot(v[0] - b.x, v[1] - b.z) < 3));
 let facingUnderpassGaps = 0;
 for (let i = 0; i < deadArt.length; i++) for (let j = i + 1; j < deadArt.length; j++) {
   const a = deadArt[i], b = deadArt[j];
   if (a.r === b.r || a.c !== b.c) continue;
+  if (covered(a, b)) continue;
   const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
   if (d < 20 || d > 220) continue;
   const vx = dx / d, vz = dz / d;
