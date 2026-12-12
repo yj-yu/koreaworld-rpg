@@ -4,6 +4,10 @@
 
 공공데이터로 다시 지은 한국이 있고, 그 안에서 사람들은 출근하고 장 보고 늙어 갑니다. 당신은 그 바깥에서 들어온 존재입니다. 몸이 없어서 시민 한 사람에게 깃들어야 세상을 만질 수 있고, 깃들어 지내는 동안 이 세상의 규칙이 하나씩 손에 들어옵니다.
 
+## 이 이야기가 하려는 것
+
+신의 이야기는 핑계입니다. 남의 하루에 깃들어 그 사람의 소원을 들어주다 보면, 이 나라 사람들이 실제로 어떻게 사는지 보이고, 내가 그 자리에서 어떤 선택을 하는 사람인지도 보입니다. 나를 이해하고 세상을 이해하게 되는 시뮬레이터, 그것이 프로젝트 전체가 가려는 곳입니다 ([VISION.md](VISION.md)). 세상 고치기 권능이 실제 저장소로 이어지는 것처럼, 이 세계는 플레이어와 AI가 함께 계속 고쳐 써 가는 창작물입니다.
+
 ## 세계
 
 - 이 한국은 실제 지도, 건물, 도로, 통계로 만든 모형입니다. 시민들은 자기 하루를 삽니다. 자기가 모형 안에 산다는 사실은 모릅니다.
@@ -68,3 +72,9 @@
 - 시민이 당신을 알아채는 순간: 하늘을 나는 사람을 본 시민의 소문이 도시 뉴스에 실린다.
 - 깃든 사람의 삶에 남는 흔적: 당신이 빌린 하루 뒤에 그 사람의 기분과 관계가 조금 달라진다.
 - 기적의 값: 큰 권능을 쓰면 세상에 작은 대가가 생긴다 (정전, 교통 체증 같은 뉴스).
+
+## English summary
+
+KO-OP's Korea is a model rebuilt from real maps, buildings, roads and statistics, and its citizens live their days without knowing that. You come from outside. With no body of your own, you wake up inside a random citizen's day, and powers wake up the first time you use them: crossing the map, flying in the Sky Suit, changing the sky and the hour, seeing what the world is made of, peeking at a neighborhood's future, running a district's budget, finding people whom help reaches late, riding a rocket out to the solar system, and finally mending the world, the one power that is real, because a fix you report goes into this repository.
+
+The god story is an excuse. Stepping into other people's days and granting their wishes shows you how people in this country actually live, and what kind of choices you make in their place. A simulator that helps you understand yourself and the world is where the whole project is heading ([VISION.md](VISION.md)). The tone stays light and warm, simulation results are shown as model estimates rather than prophecy, and the god can change the sky and the hour but not a person's mind.
