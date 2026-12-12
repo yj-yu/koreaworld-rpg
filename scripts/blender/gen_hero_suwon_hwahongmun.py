@@ -24,6 +24,9 @@ HALF_SPAN = 13.35
 HALF_DEPTH = 3.50
 DECK = 3.48
 PAVILION_Y = 0.63
+POST_X = (-5.35, -1.78, 1.78, 5.35)
+UPSTREAM_POST_Y = PAVILION_Y + 2.05
+UPSTREAM_LEAF_Y = UPSTREAM_POST_Y + 0.23
 ARCHES = [(i * PITCH, CHEOK * (9 if i == 0 else 8), CHEOK * (8.3 if i == 0 else 7.8))
           for i in range(-3, 4)]
 
@@ -158,10 +161,21 @@ def downstream_shutter(x, y, bottom):
     mesh(group, "shutter-frame", vertices, faces)
 
 
+def upstream_shutter_stack(x, floor):
+    """Show the solid face and exposed folds parked against an upstream post."""
+    group = "pavilion"
+    height = 1.91
+    z = floor+0.09+height/2
+    box(group, "shutter", (x+0.06, UPSTREAM_LEAF_Y, z), (0.62, 0.065, height))
+    for index in range(3):
+        box(group, "shutter-frame", (x-0.29+0.085*index, UPSTREAM_LEAF_Y+0.07-0.025*index, z),
+            (0.059, 0.05, height))
+
+
 def build_pavilion():
     group = "pavilion"
-    xs = (-5.35, -1.78, 1.78, 5.35)
-    ys = (PAVILION_Y-2.05, PAVILION_Y, PAVILION_Y+2.05)
+    xs = POST_X
+    ys = (PAVILION_Y-2.05, PAVILION_Y, UPSTREAM_POST_Y)
     floor = DECK+1.03
     beam = floor+2.25
     box(group, "wood", (0, PAVILION_Y, floor-0.115), (11.03, 4.27, 0.23))
@@ -184,12 +198,8 @@ def build_pavilion():
             if y == ys[0]:
                 for x in (a+0.53, b-0.53):
                     downstream_shutter(x, y, floor+0.60)
-                continue
-            for x in (a+0.38, b-0.38):
-                box(group, "shutter", (x, y, floor+1.39), (0.38, 0.09, 1.47))
-                for strip in range(10):
-                    box(group, "jade", (x, y+(-0.052 if y < PAVILION_Y else 0.052),
-                        floor+0.82+strip*0.127), (0.32, 0.019, 0.029))
+    for x in xs:
+        upstream_shutter_stack(x, floor)
     for x in (xs[0], xs[-1]):
         box(group, "jade", (x, PAVILION_Y, beam), (0.30, 4.53, 0.33))
         for y in (PAVILION_Y-1.02, PAVILION_Y+1.02):
@@ -329,6 +339,15 @@ def review():
         assert hit(((a+b)/2, -2, leaf_bottom+0.73), (0, 1, 0), 1) is None
     print("Verified six framed downstream leaves, solid lower panels, open lattice and three open bays.")
 
+    for x in POST_X:
+        for z in (floor+0.30, floor+1.60):
+            face = hit((x+0.18, UPSTREAM_LEAF_Y+0.5, z), (0, -1, 0), 0.6)
+            fold = hit((x-0.29, UPSTREAM_LEAF_Y+0.5, z), (0, -1, 0), 0.6)
+            assert face and fold and fold.y-face.y > 0.05
+    for a, b in zip(POST_X, POST_X[1:]):
+        assert hit(((a+b)/2, UPSTREAM_LEAF_Y+0.5, floor+1.4), (0, -1, 0)) is None
+    print("Verified four solid upstream shutter faces, projecting folds and three clear bay centers.")
+
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 16
     scene.cycles.use_denoising = True
@@ -354,8 +373,8 @@ def review():
     camera.data.type = "ORTHO"
     scene.camera = camera
     for label, location, target, scale in (
-        ("shutters-downstream", (0, -38, 7), (0, 0, 4.5), 30.8),
-        ("shutters-oblique", (12, -27, 8), (0, -0.8, 6.0), 14.0),
+        ("upstream-shutters", (-16, 32, 8), (0, 2.6, 5.7), 14.0),
+        ("upstream-full", (-8, 38, 9), (0, 0, 4.75), 30.8),
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target)-camera.location).to_track_quat("-Z", "Y").to_euler()

@@ -1,0 +1,13 @@
+{
+  "id": "cheorwon-woljeongri-station",
+  "kind": "landmark",
+  "name": "Woljeong-ri Station, Cheorwon (철원 월정리역)",
+  "files": ["models/heroes/cheorwon-woljeongri-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.227119, 38.308342],
+  "notes": "Original Blender geometry for the station building reconstructed at the present Cheorwon site in 1988, documented by Cheorwon County (https://www.cwg.go.kr/tour/selectTourCntntsWebView.do?ctgry=22&key=593&tourNo=453) and the Korea Tourism Organization (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=8136e2b9-bb5f-45fe-b073-4cc2a693080d). Visual references are the forecourt oblique published in 2021 (https://www.khan.co.kr/article/202103241628001), the photograph published for the 2025 DMZ Peaceway Ride (https://dmz2025.cnr-korea.com/), and the partial platform view published in 2022 (https://www.hankookilbo.com/news/article/A2022091315400001171). The origin is a provisional WGS84 site locator from Wikidata Q1593093, in longitude, latitude order. No measured dimensions were established. Photo-based estimates are 13.40 x 6.36 m for the maximum wall extents, 14.11 x 6.64 x 10.66 m for the whole GLB in X/Y/Z, 1.12 m of stair rise, and 0.72 m and 0.42 m for the central and side canopy projections. Blender verified the cross-gabled silhouette, seven stair treads, and three canopy projections after GLB reimport. The platform elevation and partly obscured openings, roof details, and grade are provisional. Meters, Y-up, Y=0 under the building center, local +Z toward the forecourt. Unplaced pending independent center, grade and bearing validation. See audit/regional-landmarks/cheorwon-woljeongri-station.md."
+}
