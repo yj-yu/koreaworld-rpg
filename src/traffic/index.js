@@ -638,6 +638,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal ? pal[(i * 3 + k.length) % pal.length] : 0xffffff));
     // [BLDG-A] 고속,시외 코치: 일반 투톤(위 흰색, 아래 짙은 색, 추정), traffic-meta busLivery.coach
     if (k === 'coach' && TM.busLivery?.coach) for (let i = 0; i < tot; i++) packLiv(im, i, [...TM.busLivery.coach[i % TM.busLivery.coach.length], 5]);
+    // [BLDG-A] V42 kind liveries [body, stripe, pattern] per slot (traffic-meta kindLivery: parking enforcement cars, white with a blue side stripe)
+    const kL = TM.kindLivery?.[k]; if (kL) for (let i = 0; i < tot; i++) packLiv(im, i, kL[i % kL.length]);
     // [BLDG-A] parked slot colours kept to restore a slot after a share car (V34, livery packed per slot in refreshParked)
     if (pk >= 0) im.pkC = im.instanceColor.array.slice();
     im.instanceColor.needsUpdate = true; im.rIM.setColorAt(0, _col.setHex(0xffffff));
@@ -2060,6 +2062,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
           if (ag.fz === 'rural' && next.c < 4 && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           // [BLDG-A] a meal-time delivery bike leaving the restaurant streets (next road not within 400 m of a food hub) starts again near one when out of view
           if (ag.fz === 'meal' && !FX?.nearHub(next.mx, next.mz, 400) && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
+          // [BLDG-A] V42 a downtown tow truck or enforcement car about to leave the downtown streets (a c0/c1 road, or 400 m from a restaurant hub) starts again downtown when out of view
+          if (ag.fz === 'down' && (next.c < 2 || !FX?.nearHub(next.mx, next.mz, 400)) && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           if (ag.turn && !ag.pursuit && !ag.sr && next.v !== e.u && laneCount(e) > 1) tlS[0]++, tlS[1] += !laneFits(e, ag.turn, ag.lane, laneCount(e));
           m[0] = Mmax(0, m[0] - e.L); ag.edge = next; const pl = ag.lane; ag.lane = pickLane(ag, next, 1); if (next.rw) RW.spawn(ag, next, m[0], pl); ag.pt = ag.turn; ag.turn = 0; if (ag.cv) ag.cv[7] = 1;
         }

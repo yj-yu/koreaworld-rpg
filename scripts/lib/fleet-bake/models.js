@@ -876,6 +876,27 @@ function mixerTruck(g){
   for(const z of [3.55,-1.7,-3.0])for(const side of [-1,1])wheel(s,side*.98,.52,z,.52,z>0?.36:.6,side,"truck");
   part(g,"body",s);return [];
 }
+// [BLDG-A] V42 견인차(교통 종류 tow; truck_1t 키에 finish "tow"): 일반 모양, 상표,글자 없음, 치수 추정(약 7.6 m).
+// 캡오버 운전석 + 평판 적재대(옆 난간, 뒤 경사 끝) + 뒤 견인 붐(A자 기둥, 갈고리 가로대, 아래 들어올림 팔) + 지붕 황색 경광등.
+// 경광등 색 0xcd931e는 교통 셰이더 황색등 판정(class 9: 1.5 m 위, 선형 (.62, .3, <.03))이라 비상등(깜빡이 3)일 때 깜빡이고 평소엔 어둡다.
+// 나머지 정점색은 흰,회색,검정이고 차 색은 인스턴스 색이 칠한다.
+function towTruck(g){
+  const s=shape(),ck=0x2b2e33,W=1.2,cw=0xeef0f2,dk=0x9fa3a7,rail=0xc6c9cc,z0=1.2;
+  cabOver(s,z0,cw);
+  box(s,ck,0,.9,-.9,1.0,.28,5.0);
+  const d0=-3.25,d1=1.0;box(s,dk,0,1.32,(d0+d1)/2,W*2-.1,.12,d1-d0);
+  for(const side of [-1,1])box(s,rail,side*(W-.08),1.48,(d0+d1)/2,.06,.2,d1-d0);
+  box(s,rail,0,1.6,d1-.05,W*2-.1,.45,.08);
+  quad(s,dk,[-W+.05,1.26,d0],[W-.05,1.26,d0],[W-.05,.95,d0-.5],[-W+.05,.95,d0-.5]);
+  for(const side of [-1,1])beam(s,ck,[side*.55,1.38,-2.6],[side*.2,2.55,-3.15],.1);
+  beam(s,ck,[0,2.55,-3.15],[0,2.3,-3.75],.12);beam(s,0x6d7176,[0,2.3,-3.75],[0,1.25,-3.8],.03);box(s,ck,0,1.18,-3.8,.25,.14,.1);
+  beam(s,ck,[0,.85,-3.1],[0,.6,-3.9],.12);box(s,ck,0,.55,-3.95,1.7,.12,.16);
+  for(const side of [-1,1]){box(s,red,side*1.0,1.0,d0-.04,.2,.14,.04);box(s,0x55595e,side*(W-.05),.8,-.6,.08,.3,2.2);}
+  for(const z of [z0+1.25,-1.9])for(const side of [-1,1])wheel(s,side*.98,.52,z,.52,z>0?.36:.6,side,"truck");
+  // 경광등은 칠하지 않는 부품("beacon", 구급차와 같음): "body"의 반사 배율이면 황색등 판별 범위 밖으로 나감
+  const bc=shape();box(bc,0xcd931e,0,3.24,z0+1.55,1.3,.14,.28);
+  part(g,"body",s);part(g,"beacon",bc);return [];
+}
 function ambulance(g,spec){
   const slots=shell("truck_1t",g,0xf4f5f6,specs.truck_1t);
   const L=specs.truck_1t.length/2,W=specs.truck_1t.width/2,s=shape(),r=shape(),b=shape();
@@ -944,6 +965,7 @@ function template(id,finish){
   else if(finish==="excav")slots=siteExcav(root);
   else if(finish==="container")slots=containerTruck(root);
   else if(finish==="mixer")slots=mixerTruck(root);
+  else if(finish==="tow")slots=towTruck(root);
   else if(id==="ambulance")slots=ambulance(root,spec);
   else if(id==="firetruck")slots=firetruck(root,spec,finish);
   else if(id===policeID)slots=FleetPoliceModel.build(root,spec,{shape,tri,quad,beam,box,part,wheel,cushion,seatList});
