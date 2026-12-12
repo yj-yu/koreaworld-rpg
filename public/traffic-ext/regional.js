@@ -484,6 +484,12 @@ export const weekdayNow = () => weekday();
 // their home towns, so city roads are much emptier, Seoul most of all (the capital region empties, the regions gain visitors and lose
 // commuters). Multiplier on the road density by [none, around, the day]; ESTIMATED from the usual reports of near empty Seoul roads on
 // the holiday (no count data in the repo). Expressway coaches are not scaled.
+// [BLDG-B] Wet and snowy roads (Road Traffic Act enforcement rule, article 19): on a road wet from rain, or with snow under 20 mm, the
+// speed limit drops by 20/100; heavy rain, snow of 20 mm or more, ice or fog under 100 m visibility make it 50/100. The weather has no
+// rainfall or snow depth here, so rain and snow take the 20/100 rule (game weather modes; haze and wind keep the limit). Drivers follow it
+// as a cap on the cruising speed; police and pursuits are not scaled.
+export const WET_SPEED = { rain: 0.8, snow: 0.8 };
+export const wetSpeed = mode => WET_SPEED[mode] ?? 1;
 export const LUNAR_ROADS = { seoul: [1, 0.75, 0.55], kr: [1, 0.95, 0.8] };
 let lpT = -1e9, lpV = 0;
 export const lunarRoads = (kr, now = Date.now()) => { if (now - lpT > 5e3) { lpT = now; lpV = lunarPhase(now); } return LUNAR_ROADS[kr ? 'kr' : 'seoul'][lpV]; };
