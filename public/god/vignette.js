@@ -131,7 +131,7 @@ export async function start(n, h) {
   // 깃든 동안: 15초에 한 번 일과가 바뀌었는지만 본다. 떠나면 에필로그 한 줄.
   const tm = setInterval(() => {
     const L = npc.life;
-    if (!L || L.n !== n) { me.stop(); if (!L || !L.n) card(`<div class="k">${esc(J.ui.k2)}</div><p class="r" translate="no">${esc(fill(J.ui.left, { ...v, e: me.e || J.ui.none }))}</p>`); return; }
+    if (!L || L.n !== n) { me.stop(); if (!L || !L.n) card(`<div class="k">${esc(J.ui.k2)}</div><p class="r" translate="no">${esc(fill(J.ui.left, { ...v, e: me.e || J.ui.none }))}</p>${me.f ? `<div class="bk" translate="no">${esc(fill(me.f, v))}</div>` : ''}`); return; } // 다음 장면 전에 떠나도 고른 일의 뒷이야기(f)는 보여 준다
     if (!me.k) { me.k = L.k; return; }
     if (D.hidden || !asking() || D.getElementById('god-vg') || me.beats >= 2 || L.k === me.k || Date.now() - me.t0 < (me.beats ? 18e4 : 9e4)) return;
     me.k = L.k;
