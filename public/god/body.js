@@ -87,9 +87,21 @@ export function payOf(n) {
 // 2024 가계동향: 가구 월평균 소비지출 289만원, 평균소비성향 약 69% (2024 4분기 69.0%). 실수령은 세전의 0.85로 본다.
 export const PAYDAY = 25, APC = 0.69, HOUSING = 0.13, TAKE = 0.85; // 월급날(흔한 날, 추정), 소비성향, 생활비 중 주거비 몫(매달 1일 자동이체, 추정)
 const kd = t => { const d = new Date(t + 9 * 36e5); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate() }; };
-/** 한 달 돈의 흐름(원): 실수령 net, 생활비 C, 저축 net - C */
+// 가구 소비지출(만원/월): 2023 전체 가구 279.2, 1인 가구 163 (통계청 '2024 통계로 보는 1인 가구'), 평균 가구원 2.3명으로
+//   가구원 수 탄력성 0.65를 맞추고 2024 전체 가구 289만원으로 올린다. hhSpend(1) 약 169만원, hhSpend(4) 약 415만원
+export const hhSpend = fz => 289 * (Math.max(1, fz) / 2.3) ** 0.65 * 1e4;
+/** 이 몸이 생활비를 대는 몫 (추정): 혼자면 다, 부모와 사는 젊은 사람은 조금, 배우자가 있으면 반 남짓(맞벌이 여부 모름) */
+export function shareOf(n, fam = familyOf(n)) {
+  const ks = fam.map(f => f.k), age = +n.age || 35;
+  if (!ks.length) return 1;
+  if ((ks.includes('mo') || ks.includes('fa')) && age < 40) return 0.25;
+  if (ks.includes('sp')) return 0.6;
+  return 0.85;
+}
+/** 한 달 돈의 흐름(원): 실수령 net, 이 몸이 쓰는 생활비 C (소득의 69%와 가구 지출의 내 몫 중 작은 쪽), 저축 net - C */
 export function monthOf(n) {
-  const job = !NOJOB.test(n.occupation || '') || n.sim?.wageMan, net = payOf(n) * 1e4 * (job ? TAKE : 1), C = net * (job ? APC : 0.95);
+  const job = !NOJOB.test(n.occupation || '') || n.sim?.wageMan, net = payOf(n) * 1e4 * (job ? TAKE : 1);
+  const fam = familyOf(n), C = Math.min(net * (job ? APC : 0.95), hhSpend(fam.length + 1) * shareOf(n, fam));
   return { net, C, save: net - C };
 }
 /** 지갑 시작값(원, 추정): 월급날에서 며칠 지났는지에 따라 이번 달 생활비가 얼마나 남았는지 */

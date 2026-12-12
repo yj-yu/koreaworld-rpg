@@ -58,7 +58,11 @@ assert.ok(STORE && Object.keys(SCOPE).length === 6);
 
 // 6) 지갑, 능력 추정의 범위
 assert.ok(walletOf({ uuid: 'z', age: 22, occupation: '대학생' }) <= 260000);
-assert.ok(walletOf({ uuid: 'z', age: 45, occupation: '사무원' }) >= 1.5e6);
+{ const w = walletOf({ uuid: 'z', age: 45, occupation: '사무원', family_type: '혼자 거주' }); assert.ok(w >= 3e5 && w <= 2.2e6, '1인 가구 직장인의 생활비 통장'); }
+{ const { monthOf, hhSpend } = await import('../public/god/body.js');
+  assert.ok(Math.abs(hhSpend(1) / 1e4 - 168) < 3, '1인 가구 소비지출 (2023 163만원을 2024로)');
+  const one = monthOf({ age: 41, occupation: '사무원', family_type: '혼자 거주' }), fam = monthOf({ age: 41, occupation: '사무원', family_type: '배우자,자녀와 거주' });
+  assert.ok(one.C < fam.C && one.save > fam.save, '혼자 사는 사람이 가장보다 덜 쓰고 더 모은다'); }
 assert.deepEqual(Object.keys(skillsOf({ age: 40, occupation: '사무 보조원' })), []);
 console.log('god-body: ok');
 
