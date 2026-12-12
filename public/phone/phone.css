@@ -187,3 +187,5 @@
 #ph .row.sw i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px #0006; transition: transform .18s; }
 #ph .row.sw.on i { background: #22c55e; }
 #ph .row.sw.on i::after { transform: translateX(16px); }
+#ph .fd-why { margin: -2px 0 6px; font-size: 11px; color: #94a3b8; }
+#ph .fd-why span:first-child { color: #fbbf24; font-weight: 700; }
