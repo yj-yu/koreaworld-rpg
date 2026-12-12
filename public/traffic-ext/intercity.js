@@ -16,6 +16,11 @@ export const CITIES = {
   seoul: ['서울', 'Seoul', 37.5665, 126.978], busan: ['부산', 'Busan', 35.1796, 129.0756], daegu: ['대구', 'Daegu', 35.8714, 128.6014],
   incheon: ['인천', 'Incheon', 37.4563, 126.7052], gwangju: ['광주', 'Gwangju', 35.1595, 126.8526], daejeon: ['대전', 'Daejeon', 36.3504, 127.3845],
   ulsan: ['울산', 'Ulsan', 35.5384, 129.3114], sejong: ['세종', 'Sejong', 36.48, 127.289],
+  // [BLDG-B] large cities outside the metro list (approximate centres): most express coaches on the Gyeongbu and the southern expressways
+  // run to them (gpu-a shots-1213-j 1: by Daejeon on the Gyeongbu about 27 departures an hour both ways from the metro pairs alone)
+  changwon: ['창원', 'Changwon', 35.228, 128.6811], pohang: ['포항', 'Pohang', 36.019, 129.3435], jeonju: ['전주', 'Jeonju', 35.8242, 127.148],
+  gumi: ['구미', 'Gumi', 36.1195, 128.3446], jinju: ['진주', 'Jinju', 35.18, 128.1076], cheongju: ['청주', 'Cheongju', 36.6424, 127.489],
+  gyeongju: ['경주', 'Gyeongju', 35.8562, 129.2247],
 };
 // [from, to, departures per day each way] (estimated)
 export const ROUTES = [
@@ -23,6 +28,8 @@ export const ROUTES = [
   ['seoul', 'sejong', 50], ['incheon', 'busan', 15], ['incheon', 'daejeon', 25], ['incheon', 'gwangju', 20], ['busan', 'daegu', 40],
   ['busan', 'gwangju', 30], ['busan', 'ulsan', 40], ['daejeon', 'daegu', 30], ['daejeon', 'gwangju', 30], ['daejeon', 'busan', 30],
   ['daegu', 'gwangju', 20], ['daegu', 'ulsan', 20],
+  ['seoul', 'changwon', 50], ['seoul', 'pohang', 40], ['seoul', 'jeonju', 60], ['seoul', 'gumi', 30], ['seoul', 'jinju', 40],
+  ['seoul', 'cheongju', 70], ['seoul', 'gyeongju', 20], ['daejeon', 'changwon', 15], ['incheon', 'jeonju', 15],
 ];
 export const SERVICE = [5.5, 23.5], SERVICE_S = (SERVICE[1] - SERVICE[0]) * 3600;
 const COS = 0.35, WAIT = 60, ENTRY_R = 650;
@@ -81,9 +88,51 @@ export function createIntercity({ origin }) {
   }
   // a start taken: its waiting departure is used
   const took = k => { D[k].wait.shift(); stats.starts++; };
-  // where a coach of direction k comes in: of its edges heading towards the player, the start farthest away within ENTRY_R (the traffic
-  // manager retires coaches beyond 700 m) that ok(x, z) accepts (out of view, not too near), so it passes the player
+  // [BLDG-B] where a coach of direction k comes in, on the expressway the player is beside (gpu-a shots-1213-j 1: by Daejeon the edge
+  // starts were kilometres apart (edges up to 5.7 km) or on the other expressways of the corridor, so in 8 min 4 of 5 departures found no
+  // entry and the one coach passed 370 m away): the direction's edge nearest the player within NEAR_R, and on it (or the edges before it,
+  // e.v === next.u) the point nearest the player, going back STEP m at a time from MIN_BACK m before the player, that ok(x, z) accepts
+  // (out of view, not too near) within ENTRY_R; entryS is where on the returned edge (m along it); none such: null (the departure
+  // waits). With no edge of the direction within NEAR_R, as before: of its edges heading towards the player, the start farthest away
+  // within ENTRY_R (the traffic manager retires coaches beyond 700 m) that ok accepts
+  let entryS = 0;
+  const NEAR_R = 250, MIN_BACK = 150, STEP = 25;
+  const segNear = (e, px, pz) => {
+    const P = e.pts; let bd = Infinity, bs = 0, acc = 0;
+    for (let i = 0; i + 3 < P.length; i += 2) {
+      const ax = P[i], az = P[i + 1], dx = P[i + 2] - ax, dz = P[i + 3] - az, l = Math.hypot(dx, dz) || 1e-9, t = Math.max(0, Math.min(l, ((px - ax) * dx + (pz - az) * dz) / l)), d = Math.hypot(px - ax - dx / l * t, pz - az - dz / l * t);
+      if (d < bd) { bd = d; bs = acc + t; }
+      acc += l;
+    }
+    return [bd, bs, acc];
+  };
+  const pointAt = (e, s) => {
+    const P = e.pts; let acc = 0;
+    for (let i = 0; i + 3 < P.length; i += 2) { const dx = P[i + 2] - P[i], dz = P[i + 3] - P[i + 1], l = Math.hypot(dx, dz); if (acc + l >= s || i + 4 >= P.length) { const t = l ? Math.max(0, Math.min(1, (s - acc) / l)) : 0; return [P[i] + dx * t, P[i + 1] + dz * t]; } acc += l; }
+    return [P[0], P[1]];
+  };
   const entryFor = (k, px, pz, ok) => {
+    const list = D[k].list || [];
+    let ne = null, nd = NEAR_R, ns = 0;
+    for (const e of list) { if (e.dead) continue; const [d, s] = segNear(e, px, pz); if (d < nd) { nd = d; ne = e; ns = s; } }
+    if (ne) {
+      let e = ne, s = ns;
+      const seen = new Set([e]);
+      for (let b = MIN_BACK, back = MIN_BACK; b <= ENTRY_R; b += STEP, back = STEP) {
+        s -= back;
+        while (s < 0) {
+          const pe = list.find(q => !q.dead && q.v === e.u && !seen.has(q)); if (!pe) { s = -Infinity; break; }
+          seen.add(pe); e = pe; s += segNear(pe, px, pz)[2];
+        }
+        if (!(s >= 0)) break;
+        const [x, z] = pointAt(e, s), [x1, z1] = pointAt(e, s + 15), dl = Math.hypot(x1 - x, z1 - z) || 1, lx = -(z1 - z) / dl * 10, lz = (x1 - x) / dl * 10;
+        // with a margin: the coach stands in a lane beside the line and moves on, so 15 m on and 10 m to either side out of view too
+        if ((x - px) ** 2 + (z - pz) ** 2 <= ENTRY_R * ENTRY_R && ok(x, z) && ok(x1, z1) && ok(x + lx, z + lz) && ok(x - lx, z - lz)) { entryS = s; return e; }
+      }
+      // none here now (in view, or the expressway behind not loaded): the departure waits rather than come in on another road
+      return null;
+    }
+    entryS = 2;
     let best = null, bd = -1;
     for (const e of D[k].list || []) {
       if (e.dead) continue;
@@ -94,5 +143,5 @@ export function createIntercity({ origin }) {
     return best;
   };
   const any = () => D.some(d => d.entry);
-  return { plan, due, took, entryFor, on, any, stats, dirs: D };
+  return { plan, due, took, entryFor, get entryS() { return entryS; }, on, any, stats, dirs: D };
 }

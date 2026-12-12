@@ -33,6 +33,12 @@ export const TRUCK_IN = [20, 23.5], TRUCK_OUT = [4.5, 6.5];
 export const REST_SHARE = [0.25, 0.2, 0.15, 0.15, 0.2, 0.35, 0.55, 0.75, 0.9, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.95, 0.85, 0.7, 0.55, 0.4, 0.3];
 // the cross lanes (road edge ramp, aisle to aisle) run END m beyond the lot ends, clear of the stall rows
 export const NEAR_R = 220, APPROACH = 120, EXIT = 300, EDGE = 2.5, END = 5;
+// [BLDG-B] the road edge beyond the ramps follows the expressway (ctx.roads, class 0 road segments) for up to ROAD_LEN m, traced every
+// ROAD_STEP m (gpu-a shots-1213-j 4: with a fixed straight APPROACH m leg, the start of every way in was in view or within 100 m of a
+// player standing in the lot, so in 6 min nothing came in). An arrival starts at the point of that edge nearest the ramp that is out of
+// view and 100 m or more away (past 300 m every point counts as out of view), so it is seen driving the last stretch and up the ramp.
+// Without ctx.roads (or no road found) the straight legs are used as before
+export const ROAD_LEN = 500, ROAD_STEP = 10, START_STEP = 20;
 const V_ROAD = 16, V_LOT = 4.5, V_REV = 1.5, ACC = 2, HOLD_MAX = 8;
 const rh = (a, b, c = 0) => { const s = Msin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Mfloor(s); };
 export const restShare = h => { const a = ((h % 24) + 24) % 24, i = Mfloor(a), f = a - i; return REST_SHARE[i] * (1 - f) + REST_SHARE[(i + 1) % 24] * f; };
@@ -62,8 +68,11 @@ const near = (P, rc) => {
   Q.push(P.at(-1));
   return Q;
 };
+// points beyond the ramp legs (more than 34 m past a lot end) are on the road edge: n is kept at the edge (a traced road edge curves
+// away from the lot frame, its geometric n is not the lateral place any more)
 const mkWay = (lot, parts) => parts.map(({ pts, rev, rc = 4 }) => {
-  const P = smooth(near(pts, rc)).map(([u, n]) => [lot.ox + lot.ux * u + lot.nx * n, lot.oz + lot.uz * u + lot.nz * n, n]), S = [0];
+  const nE = lot.hw + EDGE, u0 = Mmin(lot.lu0, lot.lu1) - 34, u1 = Mmax(lot.lu0, lot.lu1) + 34;
+  const P = smooth(near(pts, rc)).map(([u, n]) => [lot.ox + lot.ux * u + lot.nx * n, lot.oz + lot.uz * u + lot.nz * n, u < u0 || u > u1 ? nE : n]), S = [0];
   for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Mhypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
   return { P, S, L: S.at(-1), rev };
 });
@@ -79,19 +88,48 @@ const stallOf = (lot, st) => {
   const [u, n, k] = st.car;
   return k === 0 ? { u, nK: lot.nA + 16, nS: n + 2.5, edge: n, dn: 1 } : k % 2 ? { u, nK: n + 8.5, nS: n + 2.5, edge: n + 5, dn: -1 } : { u, nK: n - 3.5, nS: n + 2.5, edge: n, dn: 1 };
 };
-export function wayIn(lot, st) {
-  const { sg, uIn, nR, nF } = lotFrame(lot), S = stallOf(lot, st), r = S.big ? 9 : 4.5, pts = [[uIn - sg * APPROACH, nR], [uIn - sg * 35, nR], [uIn - sg * END, nF]];
+// the road edge traced from local (u0, nR) along the road, dir +1 = downstream (travel direction), -1 = upstream: local points after
+// the start; segs: [{ c, w, ax, az, bx, bz }]. Each step goes ROAD_STEP m on, snaps to the nearest road segment heading the same way
+// (|cos| > 0.8) within its half width + EDGE + 8 m (the first step 25 m: where the road curves away from the lot frame, the straight
+// ramp leg ends off it, Yeongam 20 m), and puts the point on the lot side at half width + EDGE
+export function traceEdge(lot, u0, dir, segs) {
+  const { sg, nR } = lotFrame(lot), out = [];
+  let px = lot.ox + lot.ux * u0 + lot.nx * nR, pz = lot.oz + lot.uz * u0 + lot.nz * nR, fx = lot.ux * sg * dir, fz = lot.uz * sg * dir;
+  for (let t = ROAD_STEP; t <= ROAD_LEN; t += ROAD_STEP) {
+    const qx = px + fx * ROAD_STEP, qz = pz + fz * ROAD_STEP;
+    let best = null, bd = Infinity;
+    for (const g of segs) {
+      const dx = g.bx - g.ax, dz = g.bz - g.az, l = Mhypot(dx, dz); if (l < 0.5) continue;
+      const tx = dx / l, tz = dz / l; if (Mabs(tx * fx + tz * fz) < 0.8) continue;
+      const k = Mmax(0, Mmin(l, (qx - g.ax) * tx + (qz - g.az) * tz)), cx = g.ax + tx * k, cz = g.az + tz * k, d = Mhypot(qx - cx, qz - cz);
+      if (d < bd && d < g.w / 2 + EDGE + (t === ROAD_STEP ? 25 : 8)) { bd = d; best = [cx, cz, tx, tz, g.w]; }
+    }
+    if (!best) break;
+    let [cx, cz, tx, tz, w] = best; if (tx * fx + tz * fz < 0) { tx = -tx; tz = -tz; }
+    // the lot side: the side of the road the previous point is on
+    const sd = (px - cx) * tz - (pz - cz) * tx >= 0 ? 1 : -1, nx = cx + tz * sd * (w / 2 + EDGE), nz = cz - tx * sd * (w / 2 + EDGE);
+    // the road ends (or the loaded roads do): the snap stays at the end point
+    if (Mhypot(nx - px, nz - pz) < ROAD_STEP / 2) break;
+    px = nx; pz = nz; fx = tx; fz = tz;
+    const ox = px - lot.ox, oz = pz - lot.oz;
+    out.push([ox * lot.ux + oz * lot.uz, ox * lot.nx + oz * lot.nz]);
+  }
+  return out;
+}
+export function wayIn(lot, st, up) {
+  const { sg, uIn, nR, nF } = lotFrame(lot), S = stallOf(lot, st), r = S.big ? 9 : 4.5;
+  const pts = [...(up?.length ? up.slice().reverse() : [[uIn - sg * APPROACH, nR]]), [uIn - sg * 35, nR], [uIn - sg * END, nF]];
   if (Mabs(S.nK - nF) > 0.1) pts.push([uIn - sg * END, S.nK]);
   // into the stall straight for the last stretch before its face
   pts.push([S.u - sg * r, S.nK], [S.u, S.edge - S.dn * (S.big ? 2.5 : 1.5)], [S.u, S.nS]);
   return mkWay(lot, [{ pts, rc: S.big ? 5 : 3 }]);
 }
-export function wayOut(lot, st) {
+export function wayOut(lot, st, down) {
   const { sg, uOut, nR, nF } = lotFrame(lot), S = stallOf(lot, st), r = S.big ? 10 : 5;
   // back out, tail swinging towards the entry end, so the nose faces the exit
   const back = [[S.u, S.nS], [S.u, S.edge - S.dn * (S.big ? 2.5 : 1.5)], [S.u - sg * r, S.nK]], fwd = [[S.u - sg * r, S.nK], [S.u + sg * 4, S.nK]];
   if (Mabs(S.nK - nF) > 0.1) fwd.push([uOut + sg * END, S.nK]);
-  fwd.push([uOut + sg * END, nF], [uOut + sg * 35, nR], [uOut + sg * EXIT, nR]);
+  fwd.push([uOut + sg * END, nF], [uOut + sg * 35, nR], ...(down?.length ? down : [[uOut + sg * EXIT, nR]]));
   return mkWay(lot, [{ pts: back, rev: true, rc: S.big ? 5 : 3 }, { pts: fwd }]);
 }
 // position on a way at running length s: [x, z, yaw (heading the vehicle faces), n]
@@ -148,7 +186,7 @@ export function createRestStops() {
     CAR_KINDS.forEach((j, k) => A.push(mk('car', j, k)));
     for (let k = 0; k < COACH_N; k++) A.push(mk('coach', 11, k));
     TRUCK_KINDS.forEach((j, k) => A.push(mk('truck', j, k)));
-    const L = { lot, A, take, clr: new Map() };
+    const L = { lot, A, take, clr: new Map(), up: null, down: null, edT: -1e9 };
     // steady state when the lot comes near: an actor is parked now with the chance its visits fill (dwell / (dwell + gap)), by a hash
     for (const a of A) {
       const u = rh(lot.id, a.k + (a.cls === 'car' ? 0 : a.cls === 'coach' ? 20 : 40), 3);
@@ -205,23 +243,36 @@ export function createRestStops() {
     for (const L of lots.values()) for (const a of L.A) a.im = null;
     return out;
   }
-  // ctx: { unseen(x, z), dist(x, z), pose(a) }
+  // the traced road edges of a lot (ctx.roads(x, z, r): road segments of class 0), again every 20 s while shorter than 80 % of ROAD_LEN
+  // (roads still streaming in)
+  function edges(L, now, ctx) {
+    if (!ctx.roads || L.up && L.up.length * ROAD_STEP >= ROAD_LEN * 0.8 && L.down.length * ROAD_STEP >= ROAD_LEN * 0.8 || now - L.edT < 20) return;
+    const lot = L.lot, { sg, uIn, uOut } = lotFrame(lot), segs = ctx.roads(lot.cx, lot.cz, ROAD_LEN + 250) || [];
+    L.edT = now; L.up = traceEdge(lot, uIn - sg * 35, -1, segs); L.down = traceEdge(lot, uOut + sg * 35, 1, segs);
+  }
+  // ctx: { unseen(x, z), dist(x, z), pose(a), roads?(x, z, r) }
   function frame(dt, now, hour, ctx) {
     for (const L of lots.values()) {
       const lot = L.lot, A = L.A;
+      edges(L, now, ctx);
       for (const a of A) {
         if (a.st === 'away') {
           const go = a.cls === 'truck' ? inBand(hour, ...truckNight(lot, a.k)) : a.cls === 'coach' ? inBand(hour, COACH_HOURS[0], COACH_HOURS[1]) && now > a.next : now > a.next;
           if (!go || !a.im || inLot(lot, A)) continue;
           const s = pickStall(L, a, rh(lot.id + now, a.k, 7)); if (!s) { a.next = now + 20; continue; }
-          const w = wayIn(lot, s), p = poseAt(w, 0);
-          if (!ctx.unseen(p[0], p[1]) || ctx.dist(p[0], p[1]) < 100 || A.some(b => (b.st === 'in' || b.st === 'out') && Mhypot(b.x - p[0], b.z - p[1]) < 30)) { L.take.delete(s.key); a.next = now + 5; stats.waits++; continue; }
-          a.stall = s; a.way = w; a.L = wayLen(w); a.s = 0; a.v = V_ROAD; a.st = 'in'; a.show = true; a.foot = foot(p, a.j); stats.arrivals++;
+          const w = wayIn(lot, s, L.up), ok = p => ctx.unseen(p[0], p[1]) && ctx.dist(p[0], p[1]) >= 100 && !A.some(b => (b.st === 'in' || b.st === 'out') && Mhypot(b.x - p[0], b.z - p[1]) < 30);
+          // the start: on a traced edge the point nearest the ramp (where the straight leg started, APPROACH m before the lot end, at the nearest) that is out of view
+          // and 100 m away, going back START_STEP m at a time; on the straight leg its start only
+          let s0 = -1, p = poseAt(w, 0);
+          if (L.up?.length) { const sR = wayLen(w) - wayLen(wayIn(lot, s)); for (let t = Mmax(0, sR); t >= 0; t -= START_STEP) { const q = poseAt(w, t); if (ok(q)) { s0 = t; p = q; break; } } if (s0 < 0 && ok(p = poseAt(w, 0))) s0 = 0; }
+          else if (ok(p)) s0 = 0;
+          if (s0 < 0) { L.take.delete(s.key); a.next = now + 5; stats.waits++; continue; }
+          a.stall = s; a.way = w; a.L = wayLen(w); a.s = s0; a.v = V_ROAD; a.st = 'in'; a.show = true; a.x = p[0]; a.z = p[1]; a.yaw = p[2]; a.n = p[3]; a.foot = foot(p, a.j); stats.arrivals++;
         } else if (a.st === 'parked') {
           const leave = a.cls === 'truck' ? !inBand(hour, ...truckNight(lot, a.k)) : now > a.until;
           if (!leave || !a.im) continue;
           if (inLot(lot, A)) { a.until = now + 2; stats.waits++; continue; }
-          const w = wayOut(lot, a.stall);
+          const w = wayOut(lot, a.stall, L.down);
           a.way = w; a.L = wayLen(w); a.s = 0; a.v = 0; a.st = 'out'; stats.departures++;
         }
         if (a.st !== 'in' && a.st !== 'out') continue;
