@@ -48,7 +48,7 @@
     "sim:demography": "node --max-old-space-size=12000 research/seoulsim/demography-run.mjs --publish",
     "sim:loop": "node --max-old-space-size=8000 research/seoulsim/loop.mjs",
     "sim:loop:korea": "node research/seoulsim/loop-korea.mjs",
-    "test:sim": "node tests/seoulsim-research.mjs && node tests/seoulsim-loop.mjs && node tests/seoulsim-mind.mjs && node tests/psyche.mjs && node tests/korea-personas.mjs && node tests/npc-look.mjs && node tests/research-kit.mjs",
+    "test:sim": "node tests/seoulsim-research.mjs && node tests/seoulsim-loop.mjs && node tests/seoulsim-mind.mjs && node tests/psyche.mjs && node tests/korea-personas.mjs && node tests/npc-look.mjs && node tests/npc-realism.mjs && node tests/research-kit.mjs",
     "sim:mind": "node research/seoulsim/society/mind-service.mjs",
     "sim:psyche": "node research/seoulsim/psyche-fit.mjs",
     "sim:mind:bench": "node research/seoulsim/mind-bench.mjs",
