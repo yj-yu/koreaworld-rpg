@@ -349,7 +349,21 @@ export function createNpcManager(
   // [BLDG-B] crowd rebuild count, read by tests/perf-guard-regional.mjs (an every-frame rebuild shows as one per frame)
   let refreshN = 0;
   // 지방 말씨(npc/dialect.js): 경상,전라,충청 도시에서 가까운 어른 시민의 짧은 인사 말풍선과 대화창 인사 한 줄. 군중을 다시 짤 때 지역으로 정함
+  // 실제 키: 성인은 사이즈코리아 8차(2020~21) 성별, 나이대 평균 키, 아이와 청소년은 2017 소아청소년 성장도표 50백분위(질병관리청), 사람마다 표준편차 약 5.4cm.
+  // 값은 공개 표를 반올림한 추정이며, 모델 키(manifest heightM)로 나눠 인스턴스 배율로 쓴다
+  const HB = [96, 103, 110, 116, 122, 128, 133, 139, 145, 151, 159, 165, 169, 171, 173, 174], HG = [95, 102, 109, 115, 121, 127, 133, 139, 146, 152, 156, 158, 160, 160, 160, 161];
+  const HM = [174, 174, 172, 170, 167, 164], HF = [161, 161, 159, 157, 155, 151];
+  const realHs = (n, h0, mh) => {
+    const z = cl((((h0 >>> 4) & 255) + ((h0 >>> 12) & 255) + ((h0 >>> 20) & 255)) / 255 - 1.5, -1.5, 1.5) * 2, f = n?.sex === T.ch.sx[1];
+    if (!n) return .96 + (h0 % 8) * .01;
+    const age = cl(+n.age || 35, 3, 99), cm = age < 19 ? (f ? HG : HB)[cl(round(age) - 3, 0, 15)] * (1 + z * .025) : (f ? HF : HM)[cl(floor(age / 10) - 2, 0, 5)] + z * 5.4;
+    return cl(cm / 100 / mh, .7, 1.45);
+  };
   let curDia = null, pvX = 0, pvZ = 0;
+  // 동네 소문: 플레이어가 한 일(태워다 줌 h, 말벗 j, 사람을 침 x)이 그 동네(구, 지역)에 사흘 동안 소문으로 돈다. 모르는 시민도 가끔 아는 척한다
+  const repKey = KEY + '.rep', rep = ldJ(repKey, {});
+  const repAdd = k => { if (!curGu) return; rep[curGu] = { k, t: Date.now() }; svJ(repKey, rep); };
+  addEventListener('koop:act', e => e.detail?.fx === 'jeong' && repAdd('j'));
   const seenKey = KEY + '.seen', seen = ldJ(seenKey, {});
   const svSeen = () => { const ks = Object.keys(seen); if (ks.length > 300) for (const u of ks.sort((a, b) => seen[a][1] - seen[b][1]).slice(0, ks.length - 300)) delete seen[u]; svJ(seenKey, seen); };
   for (const [u, v] of Object.entries(seen)) if (v[0] >= 3 && !(pAff.get(u) > .1)) pAff.set(u, .12);
@@ -403,7 +417,7 @@ export function createNpcManager(
 
     const next = [], placed = [], byId = new Map(), candMap = new Map(), hasA = a => slots.has(a);
     const mkA = (arch, hs0, sp, ex, sm = 1) => {
-      const slot = slots.get(arch), hs = .96 + (hs0 % 8) * .01, pal = ui.pl[hs0 % ui.pl.length], [lat, lon] = toLL(sp.x, sp.z, 5);
+      const slot = slots.get(arch), hs = realHs(ex?.npc, hs0, slot?.h || 1.68), pal = ui.pl[hs0 % ui.pl.length], [lat, lon] = toLL(sp.x, sp.z, 5);
       placed.push([sp.x, sp.z]);
       return Object.assign({ arch, hs0, gu: ex?.gu || curGu, spd: getArchetypeCadence(arch).speed * sm * (.93 + (hs0 % 15) * .01), hM: (slot?.h || 1.68) * hs, p: (hs0 % 1e3) / 1e3, hs, c: pal[(hs0 >>> 3) % pal.length], lat, lon }, sp, ex);
     };
@@ -603,7 +617,7 @@ export function createNpcManager(
       a.y = (a.y ?? PC.y) + .2; a.wt = 0;
       if (st.car) st.car.speed *= .82;
       if (hitCd <= 0) { hitCd = 1.5; wanted.add(v > 9 ? 2 : 1, lifeText('rPed')); }
-      crash = { x: a.x, z: a.z, t: simT, a };
+      crash = { x: a.x, z: a.z, t: simT, a }; repAdd('x');
       return 1;
     }
     // 피하기: 앞 3~(3+0.9v)m 안, 차 폭 안쪽이면 한 번만 판정한다. 빠를수록 피하기 어렵다.
@@ -655,7 +669,7 @@ export function createNpcManager(
           const hit = nearestChainAt(activeNets(tx0, tz0).flatMap(nt => nt.chs), px, pz, 48), sp = hit && sampleChain(hit[0], hit[1], ra.hs0, [], 0);
           if (sp) Object.assign(ra, sp, { y: null }); else { ra.x = px + 2.4; ra.z = pz + 1.8; ra.pts = [ra.x, ra.z]; ra.vi = 0; ra._tv = -1; }
         }
-        setNav(0); pAff.set(n.uuid, .7);
+        setNav(0); pAff.set(n.uuid, .7); repAdd('h');
         const s = ldJ(k0, {}), p = ldJ(k1, {});
         s.xp = ~~s.xp + (m ? 90 : 120); s.won = ~~s.won + (m ? 5e3 : 8500);
         (p.xp ||= {})[k2] = max(~~p.xp[k2], s.xp); svJ(k0, s); svJ(k1, p);
@@ -737,7 +751,9 @@ export function createNpcManager(
       if (walking && dp < 4.5 && !(a.gw > simT) && a.npc && !a.kdT) {
         a.gw = simT + 90; const u = a.npc.uuid, cm = chatMap.get(u), sn = seen[u] || (seen[u] = [0, 0]), now = Date.now(); let af = pAff.get(u) || 0, fr = 0;
         if (now - sn[1] > 12e5) { sn[0]++; sn[1] = now; svSeen(); if (sn[0] === 3 && af <= .1) { pAff.set(u, af = .12); fr = 1; } }
-        if (af > .1 || cm?.length) { a.wv = 2.2; a.gm = simT + 5; a.gl = fr ? ui.rc?.f?.[a.hs0 % 2] : greetFor(a, af, cm, h, isR); pAff.set(u, min(1, af + .02)); saveMem(a.npc); }
+        const rm = rep[curGu], rk = rm && Date.now() - rm.t < 2.6e8 && !(af > .1 || cm?.length) && a.hs0 % 10 < 2 && ui.rc?.g?.[rm.k];
+        if (rk) { a.gm = simT + 4; a.gl = rk[a.hs0 % rk.length]; if (rm.k !== 'x') a.wv = 2; }
+        else if (af > .1 || cm?.length) { a.wv = 2.2; a.gm = simT + 5; a.gl = fr ? ui.rc?.f?.[a.hs0 % 2] : greetFor(a, af, cm, h, isR); pAff.set(u, min(1, af + .02)); saveMem(a.npc); }
       }
       // 부딪힘: 걷는 플레이어가 빠르게 몸을 부딪치면 밀려 비틀하고 돌아보며 한마디 한다 (아는 사이면 웃어넘긴다)
       const dh = hy(a.x - px, a.z - pz);
