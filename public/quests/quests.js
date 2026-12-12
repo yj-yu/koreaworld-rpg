@@ -25,7 +25,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const thumbs = new Map(), save = () => svJ(SKEY, state);
 
   function reward(xp, won = 0) {
-    state.xp += xp; state.won += won; save();
+    state.xp += xp; state.won += won; save(); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'done' } })); // 플레이 기록(public/god/playlog.js)
     if (window.Passport?.xp) try { window.Passport.xp(GID, state.xp); } catch {}
     else { const pp = obj(ldJ(PPKEY)); (pp.xp ||= {})[GID] = Mx(pp.xp[GID] || 0, state.xp); svJ(PPKEY, pp); }
   }

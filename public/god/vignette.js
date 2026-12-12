@@ -33,21 +33,17 @@ let J = null, PY = null, run = null;
 const god = () => window.__god || { s: {}, sv() {} };
 const trace = () => (god().s.t ||= {});
 
-// 고른 선택으로 쌓는 플레이어 성향 (놀이용 분류, 심리 검사가 아님): w 다정, r 나를 돌봄, a 활기, o 지켜봄
-const TR = { jeong: 'w', talk: 'w', gift: 'w', heal: 'r', fade: 'r', read: 'r', eat: 'r', wash: 'r', boost: 'a', fit: 'a', flash: 'a', song: 'a', game: 'a' };
 export const asking = () => god().s.q !== 0;
 export function setAsking(on) { const g = god(); g.s.q = on ? 1 : 0; g.sv(); if (!on) D.getElementById('god-vg')?.remove(); }
-function tally(ch) {
-  const g = god(), p = g.s.p ||= { w: 0, r: 0, a: 0, o: 0 }, fx = ch?.fx || {}; p[fx.comfort ? 'w' : TR[fx.act] || 'o']++; g.sv();
+// 고른 선택은 성격 추정의 상황판단 문항으로 남는다 (public/god/b5.js, 장면 번호와 고른 번호만): s.b.sjt = [[장면 id, 고른 번호], ...]
+function record(sid, i) {
+  const g = god(), b = g.s.b ||= {}, a = b.sjt ||= []; a.push([sid, i]); if (a.length > 400) a.shift(); g.sv();
   // 3, 10, 25, 50번째 선택에서 성향 리포트 알림을 오른쪽에 작게 (public/god/me.js)
-  if ([3, 10, 25, 50].includes(p.w + p.r + p.a + p.o)) setTimeout(() => import(U('god/me.js')).then(m => m.peek()).catch(() => {}), 6500);
+  if ([3, 10, 25, 50].includes(a.length)) setTimeout(() => import(U('god/me.js')).then(m => m.peek()).catch(() => {}), 6500);
 }
-/** 지금까지 쌓인 성향: [키, 고른 횟수] 또는 null */
-export function profile() { const p = god().s.p; if (!p) return null; const c = p.w + p.r + p.a + p.o; if (!c) return null; return [Object.keys(p).sort((x, y) => p[y] - p[x])[0], c]; }
-const pfLine = () => { const p = profile(); return p ? `<div class="m"><span>${esc(J.ui.me)}</span>: <b>${esc(J.ui.pf[p[0]])}</b> (<span>${esc(fill(J.ui.pfn, { c: p[1] }))}</span>)</div>` : ''; };
 
 // 화면 오른쪽에 작게 뜨는 카드. 게임을 멈추지 않고(마우스 잠금, 멈춤 안 함) 시간이 지나면 저절로 닫힌다.
-function card(html, choices, onPick, src) {
+function card(html, choices, onPick, sid) {
   D.getElementById('god-vg')?.remove();
   if (!D.getElementById('god-vg-css')) { const s = D.createElement('style'); s.id = 'god-vg-css'; s.textContent = CSS; D.head.appendChild(s); }
   const ms = choices ? 14000 : 6000;
@@ -63,7 +59,7 @@ function card(html, choices, onPick, src) {
     const i = /^Digit[1-3]$/.test(e.code) ? +e.code[5] - 1 : null;
     if (i == null || i >= choices.length) return; e.preventDefault(); e.stopImmediatePropagation(); pick(i);
   };
-  const pick = i => { close(); tally(i >= 0 ? src?.[i] : null); onPick?.(i); };
+  const pick = i => { close(); if (i >= 0 && sid) record(sid, i); onPick?.(i); };
   if (choices) {
     addEventListener('keydown', kd, true);
     el.querySelector('.c').onclick = e => { const b = e.target.closest('[data-i]'); b && pick(+b.dataset.i); };
@@ -114,14 +110,14 @@ export async function start(n, h) {
   const prev = trace()[n.uuid], today = prev?.[0] === day();
   const me = { n, k: k0, t0: Date.now(), beats: 0, f: null, e: null, stop: null };
   run = me;
-  const head = `<div class="k">${esc(J.ui.k0)}</div><div class="m"><span>${esc(J.ui.mind)}</span>: <span translate="no">${esc(J.mind[sit] || J.mind.ok)}</span>${st ? `, <span>삶의 만족</span> ${st.p.ls}/10` : ''}</div>` + pfLine()
+  const head = `<div class="k">${esc(J.ui.k0)}</div><div class="m"><span>${esc(J.ui.mind)}</span>: <span translate="no">${esc(J.mind[sit] || J.mind.ok)}</span>${st ? `, <span>삶의 만족</span> ${st.p.ls}/10` : ''}</div>`
     + (prev ? `<div class="bk" translate="no">${esc(fill(J.ui.back, { ...v, e: prev[1] }))}</div>` : '');
   // 오늘 이미 이 사람의 아침 장면을 골랐으면 다시 묻지 않는다
-  const sc = !today && pickOne(J.open[sit] || J.open[sit === 'relief' ? 'fine' : 'ok'], n, 0);
+  const ok = J.open[sit] ? sit : sit === 'relief' ? 'fine' : 'ok', sc = !today && pickOne(J.open[ok], n, 0);
   if (sc) card(head + `<p class="t" translate="no">${esc(fill(sc.t, v))}</p>`, sc.c.map(c => fill(c.l, v)), async i => {
     const ch = sc.c[i]; if (!ch) return;
     me.f = ch.f; me.e = fill(ch.e, v); result(J.ui.k0, ch, v, await apply(n, ch, v));
-  }, sc.c);
+  }, sc && `open.${ok}.${J.open[ok].indexOf(sc)}`);
   else if (prev) card(head);
   // 깃든 동안: 15초에 한 번 일과가 바뀌었는지만 본다. 떠나면 에필로그 한 줄.
   const tm = setInterval(() => {
@@ -138,7 +134,7 @@ export async function start(n, h) {
     card(`<div class="k" translate="no">${esc(kick)}</div>${fol}<p class="t" translate="no">${esc(fill(b.t, v2))}</p>`, b.c.map(c => fill(c.l, v2)), async i => {
       const ch = b.c[i]; if (!ch) return;
       me.e = fill(ch.e, v2); result(kick, ch, v2, await apply(n, ch, v2));
-    }, b.c);
+    }, `beat.${key}.${J.beat[key].indexOf(b)}`);
   }, 15e3);
   me.stop = () => { clearInterval(tm); if (run === me) run = null; };
 }
