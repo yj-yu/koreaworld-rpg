@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 globalThis.document = { baseURI: 'http://x/' };
 globalThis.fetch = async () => ({ ok: false });
 globalThis.requestAnimationFrame = f => setTimeout(f, 0);
-const { plan, walker, cellOf } = await import('../public/nav/nav.js');
+const { plan, walker, cellOf, warm, _q } = await import('../public/nav/nav.js');
 
 // 세상: x 0..200, z 0..120. 건물 벽 x 90..110, z -200..80 (남쪽은 막힘, 북쪽 z 80..120으로 돌아가야 함)
 // 차도: z 40..60 (가로 띠), 보도: z 36..40, 60..64. 횡단보도 판: x 150..154, z 40..60
@@ -61,4 +61,16 @@ for (let f = 0; f < 6000 && !res; f++) {
   if (tSim < 10 && G.st.pos.z > 40.5 && G.st.pos.z < 59.5) onRoadRed++;
 }
 assert.equal(res, 'arrived'); assert.ok(waited > 4, `waited ${waited.toFixed(1)} s at the red light`); assert.equal(onRoadRed, 0, 'stepped onto the road on red');
+
+// 6) 청크 칸 지도 캐시: 미리 그린 칸 지도로 붙인 길이 바로 그린 길과 같다 (막힘, 칸 값이 경계에서 어긋나지 않는다)
+const cold = await plan(G, 20, 20, 180, 20, { cache: false, w: 1 });
+warm(G, -50, -50, 250, 150);
+for (let k = 0; k < 2000 && (_q().n || _q().p); k++) await new Promise(r2 => setTimeout(r2, 0));
+const ST = {}, hot = await plan(G, 20, 20, 180, 20, { stats: ST, w: 1 });
+assert.ok(ST.cached, 'route used the tile cache');
+assert.equal(JSON.stringify(hot.pts.map(p => p.map(Math.round))), JSON.stringify(cold.pts.map(p => p.map(Math.round))));
+for (const id of [cellOf(hot.grid, 100, 50), cellOf(hot.grid, 152, 50), cellOf(hot.grid, 60, 38), cellOf(hot.grid, 89.7, 20)]) {
+  const [x, z] = [hot.grid.x0 + id % hot.grid.nx, hot.grid.z0 + Math.floor(id / hot.grid.nx)], c = cellOf(cold.grid, x, z);
+  assert.equal(hot.grid.cost[id], cold.grid.cost[c], `cost at ${x},${z}`); assert.equal(hot.grid.blk[id], cold.grid.blk[c], `blocked at ${x},${z}`);
+}
 console.log('nav ok');

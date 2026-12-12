@@ -71,6 +71,13 @@ timers.splice(0).forEach(fn => fn());
 assert.deepEqual(toasts, ['❄️ 평창: 겨울 눈 (계절 연출)']);
 assert.equal(cd.checkSeason(0, 0, jan).restored, true); assert.equal(real.mode, 'clear');
 assert.ok(typeof poll === 'function');
+// 실황(그 자리 실제 날씨)을 받았으면 계절 연출은 덮지 않고, 빌려 둔 것은 돌려준다 (실황이 바뀐 날씨를 넣을 수 있게)
+assert.equal(cd.checkSeason(pc.regions[0].x, pc.regions[0].z, jan).applied.id, 'gangwon-snow'); assert.equal(real.mode, 'snow');
+real.liveData = { live: true };
+const evL = cd.checkSeason(pc.regions[0].x, pc.regions[0].z, jan);
+assert.equal(evL.applied, null); assert.equal(real.mode, 'clear', 'borrowed snow given back once live weather is in');
+assert.equal(cd.checkSeason(pc.regions[0].x, pc.regions[0].z, jan).applied, null);
+delete real.liveData; timers.splice(0);
 
 // 4. 영어 화면
 const dict = JSON.parse(readFileSync(new URL('public/i18n/en.json', root), 'utf8'));

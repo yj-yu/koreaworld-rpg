@@ -33,6 +33,7 @@ Everything else under `public/models/` and `public/zones/*.glb` is original geom
 | Group | Files | Placement data | Notes |
 |---|---|---|---|
 | Landmarks and palaces | `public/models/heroes/*.glb` | OSM and Overture footprints (ODbL) | Shapes and heights of landmark buildings, palace halls and city walls are simplified and partly estimated from public photos and maps |
+| Bukchon hanok | `public/models/heroes/palace-hanok-bukchon-*.glb` | Existing Seoul footprints (V-World, Overture), `scripts/blender/gen_palaces.py` | Four sectors, 830 single-storey footprints up to 5.5 m. Village boundary, house types and roof forms are estimated. 북촌 4개 구역의 단층 건물 830동으로, 경계와 한옥 여부, 지붕 형태는 추정값입니다. |
 | Building archetypes | `public/models/arch/*.glb` | V-World building footprints, Overture | Generic Seoul building types, not specific buildings |
 | Street props, transit, parks | `public/models/seoul-*.glb`, `park-*`, `market-*`, `trail-*`, `stream-*`, `hanriver-*` | OSM, Overture, Seoul Open Data | Generic designs. Dimensions are typical values, marked estimated where not measured |
 | Launch pad and two stage rocket | `public/space/space.js` (built in code) | | Generic original design; pad position near Naro Space Center is approximate and placed on the nearest clear flat ground |
@@ -48,6 +49,7 @@ Everything else under `public/models/` and `public/zones/*.glb` is original geom
 | Building footprints and floors | MOLIT V-World GIS building data, Building HUB | KOGL Type 1 |
 | Regional building footprints outside Seoul (`public/korea/m_*.bin` patch: polygons for rectangles, chunks past the old 440 cap) | Overture Maps Foundation buildings release 2026-11-18.0 (sources: OpenStreetMap contributors; East Asia building footprints by Shi et al., doi:10.5281/zenodo.8174931) | ODbL-1.0 (the Zenodo source is CC BY 4.0) |
 | Road names | Ministry of the Interior and Safety road name address map | KOGL Type 1 |
+| Building completion year and structure (era facade palettes, `public/data/bldg-era.bin`) | V-World GIS building integrated data (AL_D010, approval date and structure from the building register), baked by scripts/bake-building-eras.mjs | KOGL Type 1 |
 | Elevation | AWS Terrain Tiles (SRTM, GMTED2010, ETOPO1) | public domain and open |
 | Land cover | ESA WorldCover 2021 v200 | CC BY 4.0 |
 | School and pitch ground (dirt, turf, plants, paved) | Copernicus Sentinel-2 L2A 2024 to 2025, classified by scripts/build-korea-school-grounds.py | Copernicus free and open data licence (contains modified Copernicus Sentinel data) |

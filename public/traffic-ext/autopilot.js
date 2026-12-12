@@ -88,13 +88,15 @@ export function createAutopilot(X) {
   const turnAt = i => { const e = E(i), n = E(i + 1); return n ? turnK(e, AP.ix[i + 1], AP.iz[i + 1]) : 0; };
   // 간선 i의 목표 차로: 다음 회전에 맞춘다. 도착 간선(또는 도착 직전 간선)은 끝 차로(길가에 세우기).
   // 그 간선에서 차체가 차도 안에 드는 차로 범위 [lo, hi] (지도 차로 수가 그려진 차도보다 넓은 곳). 주변 청크가 있을 때 한 번 재서 둔다.
+  // 골목(al) 간선은 차로가 없다: 그려진 길 가운데로 다닌다(좁은 이면도로에서 실제로 그렇게 다닌다).
+  const LO = (e, l, w, s) => e.al ? 0 : X.laneOff(e, l, w, s);
   function laneRange(e) {
     if (e._lr) return e._lr;
     const n = X.laneCount(e), hw = wid() * 0.5 - 0.3;
     let lo = -1, hi = -1;
     for (let l = 0; l < n; l++) {
       let ok = true;
-      for (const f of [0.3, 0.5, 0.7]) { const s = e.L * f; pt(e, s, X.laneOff(e, l, wid(), s)); const nx = -o6[3], nz = o6[2]; if (!X.road(o6[0] + nx * hw, o6[1] + nz * hw) || !X.road(o6[0] - nx * hw, o6[1] - nz * hw)) { ok = false; break; } }
+      for (const f of [0.3, 0.5, 0.7]) { const s = e.L * f; pt(e, s, LO(e, l, wid(), s)); const nx = -o6[3], nz = o6[2]; if (!X.road(o6[0] + nx * hw, o6[1] + nz * hw) || !X.road(o6[0] - nx * hw, o6[1] - nz * hw)) { ok = false; break; } }
       if (ok) { if (lo < 0) lo = l; hi = l; }
     }
     return lo < 0 ? [0, n - 1] : (e._lr = [lo, hi]);
@@ -140,12 +142,12 @@ export function createAutopilot(X) {
       const n = E(i + 1), R = n ? cornerR(i) : 0;
       if (!n || s <= e.L - R) {
         if (s > e.L) { s = e.L; W.end = true; }
-        const tgt = X.laneOff(e, laneAt(i), wid(), s) + (i === AP.k && AP.nud && s < AP.nud[1] ? AP.nud[0] : 0);
+        const tgt = LO(e, laneAt(i), wid(), s) + (i === AP.k && AP.nud && s < AP.nud[1] ? AP.nud[0] : 0);
         // 지금 간선에서는 현재 횡 위치에서 목표 차로까지 부드럽게 옮긴다(차로 변경,복귀 궤적).
         // 다음 간선들은 앞 간선 끝 차로 위치에서 이어 받아 부드럽게 옮긴다(간선마다 폭,차로 수가 달라 차로 중심이 옆으로 뛰는 곳).
         let lo = tgt;
         if (i === AP.k) lo = AP.lat + (tgt - AP.lat) * sm((s - AP.s) / max(5, AP.v * 3.2));
-        else if (!(i > 0 && cornerR(i - 1) > 0)) { const pe = E(i - 1), p0 = X.laneOff(pe, laneAt(i - 1), wid(), pe.L); lo = p0 + (tgt - p0) * sm((s - OFF(i)) / max(15, AP.v * 3)); }
+        else if (!(i > 0 && cornerR(i - 1) > 0)) { const pe = E(i - 1), p0 = LO(pe, laneAt(i - 1), wid(), pe.L); lo = p0 + (tgt - p0) * sm((s - OFF(i)) / max(15, AP.v * 3)); }
         pt(e, s, lo); W.i = i; W.s = s;
         return W;
       }
@@ -157,9 +159,9 @@ export function createAutopilot(X) {
   // 간선 i 끝 R 앞(차로 오프셋)과 간선 i+1 들어선 곳에서 R 뒤를 잇는 2차 베지어, t는 0..1
   function bez(i, t, wi, ws) {
     const e = E(i), n = E(i + 1), R = cornerR(i), nx = AP.ix[i + 1], nz = AP.iz[i + 1], s1 = OFF(i + 1) + R;
-    const la = i === AP.k ? AP.lat + (X.laneOff(e, AP.lane, wid(), e.L - R) - AP.lat) * sm((e.L - R - AP.s) / max(5, AP.v * 3.2)) : X.laneOff(e, laneAt(i), wid(), e.L - R);
+    const la = i === AP.k ? AP.lat + (LO(e, AP.lane, wid(), e.L - R) - AP.lat) * sm((e.L - R - AP.s) / max(5, AP.v * 3.2)) : LO(e, laneAt(i), wid(), e.L - R);
     pt(e, e.L - R, la); const ax = o6[0], az = o6[1];
-    pt(n, s1, X.laneOff(n, laneAt(i + 1), wid(), s1)); const qx = o6[0], qz = o6[1];
+    pt(n, s1, LO(n, laneAt(i + 1), wid(), s1)); const qx = o6[0], qz = o6[1];
     const det = e.dx1 * nz - e.dz1 * nx, u = abs(det) > 0.05 ? ((qx - ax) * nz - (qz - az) * nx) / det : -1, ok = u > 0 && u < 3 * R;
     const cx = ok ? ax + e.dx1 * u : (ax + qx) / 2, cz = ok ? az + e.dz1 * u : (az + qz) / 2, k = 1 - t;
     const gx = k * (cx - ax) + t * (qx - cx), gz = k * (cz - az) + t * (qz - cz), gl = hypot(gx, gz) || 1;
@@ -194,11 +196,13 @@ export function createAutopilot(X) {
     return best && [best, bs];
   }
   // 1) 경로: 간선 단위 A*. 목표는 목적지에서 가장 가까운 간선들(양방향). 못 닿으면 목적지에 가장 가까이 간 간선까지.
-  function route(e0, s0, gx, gz) {
+  function route(e0, s0, gx, gz, only) {
     const edges = X.edges, N = edges.length, goals = new Map();
     let gd = Infinity;
-    X.edgesNear(gx, gz, id => { const e = edges[id]; if (e.ys || e.dead) return; const p = proj(e, gx, gz); if (p[2] < gd) gd = p[2]; goals.set(id, p); }, 2);
+    if (only) { gd = 0; for (const h of only) if (!goals.has(h.e.id)) goals.set(h.e.id, [h.s, 0, 0, h]); }
+    else X.edgesNear(gx, gz, id => { const e = edges[id]; if (e.ys || e.dead) return; const p = proj(e, gx, gz); if (p[2] < gd) gd = p[2]; goals.set(id, p); }, 2);
     for (const [id, p] of goals) if (sqrt(p[2]) > sqrt(gd) + 20) goals.delete(id);
+    AP.gd = sqrt(gd);
     const cost = new Float64Array(N).fill(Infinity), via = new Int32Array(N).fill(-1), offA = new Float64Array(N), H = [];
     const hp = (f, id) => { let i = H.push([f, id]) - 1; while (i) { const p = (i - 1) >> 1; if (H[p][0] <= f) break; [H[i], H[p]] = [H[p], H[i]]; i = p; } };
     const pop = () => { const top = H[0], last = H.pop(); if (H.length) { let i = 0; H[0] = last; for (;;) { const a = i * 2 + 1, b = a + 1; let m = i; if (a < H.length && H[a][0] < H[m][0]) m = a; if (b < H.length && H[b][0] < H[m][0]) m = b; if (m === i) break; [H[i], H[m]] = [H[m], H[i]]; i = m; } } return top; };
@@ -230,22 +234,177 @@ export function createAutopilot(X) {
     AP.reach = found >= 0;
     AP.goalS = found >= 0 ? min(last.L - 2, max(ids.length > 1 ? OFF(ids.length - 1) + 6 : s0 + 10, goals.get(end)[0])) : last.L - 2;
   }
+  // ---- 골목: 큰길 그래프(지도 c0..2)에 없는 그려진 도로(c3,c4)로 출발지,목적지 근처에 즉석 그래프를 만든다(청크가 있는 곳만).
+  // 꼭짓점이 같은 도로는 그 점에서, 끝점이 다른 도로 선분 3.5 m 안이면(T자) 그 선분 양끝과 잇는다. 골목은 양방향.
+  const AC = 20;
+  function alleyNet(cx, cz, R) {
+    const key = new Map(), NX = [], NZ = [], ADJ = [], SEG = [], G = new Map(), R2 = (R + 60) ** 2, ends = [];
+    const nid = (x, z) => { const k = Math.round(x * 2) * 4e6 + Math.round(z * 2); let i = key.get(k); if (i === undefined) { i = NX.length; key.set(k, i); NX.push(x); NZ.push(z); ADJ.push([]); } return i; };
+    const link = (a, b, d) => { if (a !== b) { ADJ[a].push(b, d); ADJ[b].push(a, d); } };
+    for (const w of X.ways(cx, cz, R)) {
+      if (w.ys || w.c < 3 || w.c > 4 || !(w.w >= 2.8)) continue;
+      let p = -1, first = -1;
+      for (const [x, z] of w.pts) {
+        if ((x - cx) ** 2 + (z - cz) ** 2 > R2) { p = -1; continue; }
+        const i = nid(x, z);
+        if (p >= 0 && p !== i) { link(p, i, hypot(NX[i] - NX[p], NZ[i] - NZ[p])); SEG.push(p, i); }
+        if (first < 0) first = i;
+        p = i;
+      }
+      if (first >= 0) ends.push(first, p);
+    }
+    for (let k = 0; k < SEG.length; k += 2) {
+      const a = SEG[k], b = SEG[k + 1];
+      for (let i = floor(min(NX[a], NX[b]) / AC); i <= floor(max(NX[a], NX[b]) / AC); i++) for (let j = floor(min(NZ[a], NZ[b]) / AC); j <= floor(max(NZ[a], NZ[b]) / AC); j++) { const c = ck(i, j), l = G.get(c); l ? l.push(k) : G.set(c, [k]); }
+    }
+    const net = { NX, NZ, ADJ, SEG, G };
+    for (const i of ends) if (i >= 0 && ADJ[i].length <= 2) {
+      const q = nearSeg(net, NX[i], NZ[i], 3.5, i);
+      if (q) { const a = SEG[q.k], b = SEG[q.k + 1]; link(i, a, q.d + hypot(q.x - NX[a], q.z - NZ[a])); link(i, b, q.d + hypot(q.x - NX[b], q.z - NZ[b])); }
+    }
+    return net;
+  }
+  // 골목 선분 중 (x, z)에 가장 가까운 것: {k, d, x, z, i(가까운 끝 꼭짓점)}. skip 꼭짓점이 끝인 선분은 뺀다.
+  function nearSeg(net, x, z, maxD, skip = -1) {
+    const { NX, NZ, SEG, G } = net, r = ceil(maxD / AC); let best = null, bd = maxD;
+    for (let i = floor(x / AC) - r; i <= floor(x / AC) + r; i++) for (let j = floor(z / AC) - r; j <= floor(z / AC) + r; j++) for (const k of G.get(ck(i, j)) || []) {
+      const a = SEG[k], b = SEG[k + 1];
+      if (a === skip || b === skip) continue;
+      const dx = NX[b] - NX[a], dz = NZ[b] - NZ[a], l2 = dx * dx + dz * dz || 1e-6, t = max(0, min(1, ((x - NX[a]) * dx + (z - NZ[a]) * dz) / l2)), qx = NX[a] + dx * t, qz = NZ[a] + dz * t, d = hypot(x - qx, z - qz);
+      if (d < bd) { bd = d; best = { k, d, x: qx, z: qz, i: t < 0.5 ? a : b }; }
+    }
+    return best;
+  }
+  function dijk(net, src) {
+    const n = net.NX.length, D = new Float64Array(n).fill(Infinity), P = new Int32Array(n).fill(-1), H = [];
+    const hp = (f, id) => { let i = H.push([f, id]) - 1; while (i) { const p = (i - 1) >> 1; if (H[p][0] <= f) break; [H[i], H[p]] = [H[p], H[i]]; i = p; } };
+    const pop = () => { const top = H[0], last = H.pop(); if (H.length) { let i = 0; H[0] = last; for (;;) { const a = i * 2 + 1, b = a + 1; let m = i; if (a < H.length && H[a][0] < H[m][0]) m = a; if (b < H.length && H[b][0] < H[m][0]) m = b; if (m === i) break; [H[i], H[m]] = [H[m], H[i]]; i = m; } } return top; };
+    D[src] = 0; hp(0, src);
+    while (H.length) {
+      const [d, i] = pop();
+      if (d > D[i] || d > 2500) continue;
+      const A = net.ADJ[i];
+      for (let k = 0; k < A.length; k += 2) { const j = A[k], nd = d + A[k + 1]; if (nd < D[j]) { D[j] = nd; P[j] = i; hp(nd, j); } }
+    }
+    return { D, P };
+  }
+  // 큰길과 만나는 골목 꼭짓점: 큰길 간선 선에서 반폭 + 5 m 안. [{i, e, s, lat, d}]
+  function handoffs(net, D, cx, cz) {
+    const L = [], MG = new Map();
+    X.edgesNear(cx, cz, id => {
+      const e = X.edges[id]; if (e.ys || e.dead || e.c > 2 || banned(e)) return;
+      const P = e.pts;
+      for (let i = 0; i + 3 < P.length; i += 2) for (let a = floor(min(P[i], P[i + 2]) / AC); a <= floor(max(P[i], P[i + 2]) / AC); a++) for (let b = floor(min(P[i + 1], P[i + 3]) / AC); b <= floor(max(P[i + 1], P[i + 3]) / AC); b++) { const c = ck(a, b), l = MG.get(c); if (l) { if (l[l.length - 1] !== e) l.push(e); } else MG.set(c, [e]); }
+    }, 4); // 간선은 중점 칸에 들어 있어 긴 간선까지 넉넉히(±1 km)
+    for (let i = 0; i < D.length; i++) {
+      if (!(D[i] < 2500)) continue;
+      const x = net.NX[i], z = net.NZ[i], seen = new Set();
+      for (let a = floor(x / AC) - 1; a <= floor(x / AC) + 1; a++) for (let b = floor(z / AC) - 1; b <= floor(z / AC) + 1; b++) for (const e of MG.get(ck(a, b)) || []) {
+        if (seen.has(e)) continue; seen.add(e);
+        const p = proj(e, x, z), d = sqrt(p[2]);
+        if (d <= e.w * 0.5 + 5 && p[0] > 0.5 && p[0] < e.L - 0.5) L.push({ i, e, s: p[0], lat: p[1], d });
+      }
+    }
+    return L;
+  }
+  // 목적지가 골목 안이면(큰길에서 20 m 넘게) 600 m 안에 들어왔을 때 큰길 경로 끝을 골목 입구에서 자르고 골목 길을 잇는다.
+  // 골목 꺾이는 점(20도 넘게)은 앞뒤 최대 4 m(선분 반)에서 2차 베지어로 둥글린다: 좁은 골목에서 모서리를 가로질러 길 밖으로 나가지 않게.
+  function fillet(a0) {
+    const a = [a0[0], a0[1]];
+    for (let i = 2; i < a0.length; i += 2) if (hypot(a0[i] - a[a.length - 2], a0[i + 1] - a[a.length - 1]) > 0.3) a.push(a0[i], a0[i + 1]);
+    if (a.length < 4) return a;
+    const o = [a[0], a[1]], n = a.length / 2;
+    for (let i = 1; i < n - 1; i++) {
+      const x = a[i * 2], z = a[i * 2 + 1], ax = x - a[i * 2 - 2], az = z - a[i * 2 - 1], bx = a[i * 2 + 2] - x, bz = a[i * 2 + 3] - z, la = hypot(ax, az), lb = hypot(bx, bz);
+      if (la < 0.3 || lb < 0.3 || (ax * bx + az * bz) / (la * lb) > 0.94) { o.push(x, z); continue; }
+      const d = min(4, la * 0.5, lb * 0.5), px = x - ax / la * d, pz = z - az / la * d, qx = x + bx / lb * d, qz = z + bz / lb * d;
+      for (let k = 0; k <= 4; k++) { const t = k / 4, u = 1 - t; o.push(u * u * px + 2 * u * t * x + t * t * qx, u * u * pz + 2 * u * t * z + t * t * qz); }
+    }
+    o.push(a[a.length - 2], a[a.length - 1]);
+    return o;
+  }
+  function tail() {
+    const c = X.st.car, [gx, gz] = AP.dest, net = alleyNet(gx, gz, 450), g = nearSeg(net, gx, gz, 40);
+    if (!g) return false;
+    const { D, P } = dijk(net, g.i), H = handoffs(net, D, gx, gz);
+    // 후보마다 골목 길이 + 차에서 거리 몫으로 점수를 매기고, 큰길 경로는 좋은 후보들 중 실제로 닿는 곳으로 찾는다(조각난 간선은 못 닿는다).
+    const sc = h => D[h.i] + 0.25 * hypot(net.NX[h.i] - c.pos.x, net.NZ[h.i] - c.pos.z) + ((h.e.sep || h.e.ow) && h.lat < -2 ? 400 : 0);
+    H.sort((a, b) => sc(a) - sc(b));
+    if (!H.length || D[H[0].i] < 12) return !!H.length;
+    const cand = H.filter(h => sc(h) <= sc(H[0]) + 250).map(h => ({ ...h, s: min(max(h.s, 1), h.e.L - 1) }));
+    const old = [AP.path, AP.off, AP.ix, AP.iz, AP.goalS, AP.reach, AP.k], e = E(AP.k);
+    route(e, AP.s, gx, gz, cand);
+    if (!AP.reach) { [AP.path, AP.off, AP.ix, AP.iz, AP.goalS, AP.reach, AP.k] = old; return false; }
+    const best = cand.find(h => h.e === AP.path[AP.path.length - 1]);
+    AP.goalS = best.s;
+    AP.k = 0;
+    // 큰길 마지막 간선을 골목 입구 위치에서 자른다(신호,속도 성질은 그대로)
+    const n = AP.path.length - 1, le = AP.path[n], s1 = AP.goalS, pts = [];
+    for (let i = 0; i < le.cumLen.length && le.cumLen[i] < s1; i++) pts.push(le.pts[i * 2], le.pts[i * 2 + 1]);
+    m1[0] = s1; X.sample(le, m1, o6); pts.push(o6[0], o6[1]);
+    const cut = n > 0 || s1 - AP.s > 8 ? X.mkEdge(le.c, le.w, pts) : null;
+    if (cut) { Object.assign(cut, { sep: le.sep, ow: le.ow, vl: le.vl, vo: le.vo }); AP.path[n] = cut; } else if (n > 0) { AP.path.pop(); AP.off.pop(); AP.ix.pop(); AP.iz.pop(); }
+    const ap = [];
+    for (let i = best.i, w = 0; i >= 0 && w < 5000; i = P[i], w++) { ap.push(net.NX[i], net.NZ[i]); if (i === g.i) break; }
+    ap.push(g.x, g.z);
+    const ae = X.mkEdge(3, 5, fillet(ap));
+    if (!ae) return true;
+    ae.vl = 6.9; ae.al = 1;
+    push(ae, 0); AP.goalS = ae.L - 0.5; AP.reach = true;
+    return true;
+  }
+  // 출발지가 골목이면(큰길 선에서 반폭 + 6 m 넘게) 골목으로 가장 가까운(목적지 쪽) 큰길 입구까지 가는 간선을 앞에 둔다.
+  function head(c, gx, gz) {
+    const net = alleyNet(c.pos.x, c.pos.z, 500), g = nearSeg(net, c.pos.x, c.pos.z, 25);
+    if (!g) return null;
+    const { D, P } = dijk(net, g.i), H = handoffs(net, D, c.pos.x, c.pos.z), dest = Number.isFinite(gx);
+    let best = null, bs = Infinity;
+    for (const h of H) {
+      m1[0] = h.s; X.sample(h.e, m1, o6);
+      const tg = dest ? hypot(gx - net.NX[h.i], gz - net.NZ[h.i]) || 1 : 1, dot = dest ? (o6[2] * (gx - net.NX[h.i]) + o6[3] * (gz - net.NZ[h.i])) / tg : 0;
+      // 차가 보는 쪽으로 나가는 골목 길을 고른다(좁은 골목에서 돌려 나가기는 어렵다): 첫 2 m 넘는 점의 방향
+      let ix = g.x, iz = g.z;
+      for (let i = h.i, w = 0; i >= 0 && w < 5000; i = P[i], w++) { if (hypot(net.NX[i] - g.x, net.NZ[i] - g.z) > 2) { ix = net.NX[i]; iz = net.NZ[i]; } if (i === g.i) break; }
+      const fd = ((ix - c.pos.x) * -sin(c.yaw) + (iz - c.pos.z) * -cos(c.yaw)) / (hypot(ix - c.pos.x, iz - c.pos.z) || 1);
+      const sc = D[h.i] + (dest ? 0.5 * tg + 30 * (1 - dot) : 0) + ((h.e.sep || h.e.ow) && h.lat < -2 ? 400 : 0) + (fd < 0 ? 300 : 0);
+      if (sc < bs) { bs = sc; best = h; }
+    }
+    if (!best) return null;
+    const ap = [];
+    for (let i = best.i, w = 0; i >= 0 && w < 5000; i = P[i], w++) ap.push(net.NZ[i], net.NX[i]);
+    ap.push(g.z, g.x); ap.reverse();
+    const ae = X.mkEdge(3, 5, fillet(ap));
+    return ae ? (ae.vl = 6.9, ae.al = 1, [ae, best]) : null;
+  }
   function set(on = !AP.on, gx, gz) {
     const c = X.st?.car;
     if (!on || !c || X.st.mode !== 'drive') { if (AP.on) X.toast(on ? 'apNo' : 'apOff'); AP.on = false; if (c) c.ai = null; return false; }
-    const fx = -sin(c.yaw), fz = -cos(c.yaw), hit = nearestEdge(c.pos.x, c.pos.z, fx, fz);
+    const fx = -sin(c.yaw), fz = -cos(c.yaw);
+    let hit = nearestEdge(c.pos.x, c.pos.z, fx, fz);
+    AP.dest = Number.isFinite(gx) ? [gx, gz] : null;
+    AP.tail = 0; AP.tT = 0; AP.tN = 0;
+    // 큰길에서 떨어진 골목에서 켜면 골목 길로 큰길까지 나간다
+    const hd = !hit || sqrt(proj(hit[0], c.pos.x, c.pos.z)[2]) > hit[0].w * 0.5 + 6 ? head(c, gx, gz) : null;
+    if (hd) {
+      const [ae, h] = hd;
+      if (AP.dest) route(h.e, h.s, gx, gz); else { AP.path = []; AP.off = []; AP.ix = []; AP.iz = []; push(h.e, 0); }
+      AP.off[0] = h.s; AP.ix[0] = (m1[0] = h.s + 0.5, X.sample(h.e, m1, o6), o6[2]); AP.iz[0] = o6[3];
+      for (const a of [AP.path, AP.off, AP.ix, AP.iz]) a.unshift(0);
+      AP.path[0] = ae; AP.ix[0] = ae.dx0; AP.iz[0] = ae.dz0;
+      hit = [ae, 0];
+    }
     if (!hit) { X.toast('apNo'); return (AP.on = false); }
     AP.s = hit[1]; AP.k = 0; AP.v = abs(c.speed);
-    AP.dest = Number.isFinite(gx) ? [gx, gz] : null;
-    if (AP.dest) route(hit[0], hit[1], gx, gz);
-    else { AP.path = []; AP.off = []; AP.ix = []; AP.iz = []; push(hit[0], 0); }
+    if (!hd) { if (AP.dest) route(hit[0], hit[1], gx, gz); else { AP.path = []; AP.off = []; AP.ix = []; AP.iz = []; push(hit[0], 0); } }
+    if (AP.dest && AP.gd > 20) AP.tail = 1;
     const p = proj(hit[0], c.pos.x, c.pos.z), n = X.laneCount(hit[0]);
+    if (hd) AP.s = p[0];
     AP.lat = p[1]; AP.lane = 0; let bd = Infinity;
-    for (let l = 0; l < n; l++) { const d = abs(X.laneOff(hit[0], l, wid(), AP.s) - p[1]); if (d < bd) { bd = d; AP.lane = l; } }
+    for (let l = 0; l < n; l++) { const d = abs(LO(hit[0], l, wid(), AP.s) - p[1]); if (d < bd) { bd = d; AP.lane = l; } }
     AP.pl = AP.lane;
     let len = -AP.s; for (let i = 0; i < AP.path.length; i++) len += AP.path[i].L - OFF(i);
     if (AP.dest) len -= AP.path[AP.path.length - 1].L - AP.goalS;
-    Object.assign(AP, { rv: null, sbT: 0, sb: Infinity, sw: Infinity, on: true, nud: null, goL: null, done: 0, t: 0, aD: 0, pw: 0, hold: null, rorT: 0, rorK: -1, lvT: 0, ov: null });
+    Object.assign(AP, { rv: null, sbT: 0, sb: Infinity, sw: Infinity, on: true, nud: null, goL: null, done: 0, t: 0, aD: 0, pw: 0, hold: null, rorT: 0, rorK: -1, lvT: 0, ov: null, kt: null, ktN: 0, t0: 0 });
     c.ai = { st: 0, a: 0, b: 0 }; c.onTakeover = () => { AP.on = false; X.toast('apOff'); };
     X.toast(AP.dest ? 'apGo' : 'apOn', { d: (max(0, len) / 1000).toFixed(1) });
     return true;
@@ -302,11 +461,11 @@ export function createAutopilot(X) {
   // 지금 켤 등: 후진은 비상등(3), 40 m 안(빠르면 더 앞) 회전이나 회전 중은 그쪽, 차로를 옮기는 중(목표까지 0.5 m 넘게 남음)이면 그쪽. 원인이 끝나도 1초 더 켠다.
   function signal(e, rem, spd, dt) {
     let s = 0;
-    if (AP.rv) s = 3;
+    if (AP.rv || AP.kt) s = 3;
     else {
       const t0 = turnAt(AP.k), tp = AP.k > 0 && AP.s < OFF(AP.k) + cornerR(AP.k - 1) + 3 ? turnAt(AP.k - 1) : 0;
       if (tp) s = tp; else if (t0 && rem < 40 + spd * 2) s = t0;
-      else { const d = X.laneOff(e, AP.lane, wid(), AP.s) + (AP.nud && AP.s < AP.nud[1] ? AP.nud[0] : 0) - AP.lat; if (abs(d) > 0.5) s = d > 0 ? 2 : 1; }
+      else { const d = LO(e, AP.lane, wid(), AP.s) + (AP.nud && AP.s < AP.nud[1] ? AP.nud[0] : 0) - AP.lat; if (abs(d) > 0.5) s = d > 0 ? 2 : 1; }
     }
     if (s) { AP.sig = s; AP.sigT = 1; } else if ((AP.sigT -= dt) <= 0) AP.sig = 0;
     AP.blk = (AP.blk || 0) + dt;
@@ -316,7 +475,7 @@ export function createAutopilot(X) {
   function update(dt) {
     const c = X.st.car, sp = spec(), v = c.speed, fx = -sin(c.yaw), fz = -cos(c.yaw);
     if (!c.ai) { AP.on = false; return; }
-    AP.v = abs(v);
+    AP.v = abs(v); AP.t0 += dt;
     // --- 위치 추정: 지금 간선과 다음 간선에 투영, 다음 간선이 더 가깝고 그 위에 올라섰으면 넘어간다.
     let e = E(AP.k);
     if (!e) { set(false); return; }
@@ -342,8 +501,14 @@ export function createAutopilot(X) {
       } else break;
     }
     AP.s = p[0]; AP.lat = p[1];
+    // 골목 안 목적지: 600 m 안에 들어오면(그쪽 청크가 있을 때) 마지막 구간을 골목 길로 바꾼다. 실패하면 8초 뒤 다시(3번까지).
+    if (AP.tail === 1 && (AP.tT -= dt) <= 0) {
+      if (E(AP.k).id < 0 || hypot(c.pos.x - AP.dest[0], c.pos.z - AP.dest[1]) > 600) AP.tT = 2;
+      else if (tail()) { AP.tail = 2; e = E(AP.k); p = proj(e, c.pos.x, c.pos.z, OFF(AP.k)); AP.s = p[0]; AP.lat = p[1]; }
+      else { AP.tT = 8; if (++AP.tN > 3) AP.tail = 0; }
+    }
     const nL = X.laneCount(e), rem = e.L - AP.s;
-    AP.cte = AP.lat - X.laneOff(e, min(AP.lane, nL - 1), wid(), AP.s);
+    AP.cte = AP.lat - LO(e, min(AP.lane, nL - 1), wid(), AP.s);
     // 길에서 많이 벗어나면(밀리거나 사고, 길 없는 곳에서 켬) 천천히 길로 돌아가고, 30 m 넘게 3초면 지금 자리에서 다시 경로를 짠다.
     const far = p[2] > 100;
     if (p[2] > 900) { AP.t += dt; if (AP.t > 3) set(true, ...(AP.dest || [])); } else AP.t = far ? AP.t + 1e-9 : 0;
@@ -355,16 +520,34 @@ export function createAutopilot(X) {
     if (want > nL - 1) want = nL - 1;
     if (AP.lane > nL - 1) AP.lane = nL - 1;
     if (want !== AP.lane && rem > 18 && (AP.k === 0 || AP.s > OFF(AP.k) + cornerR(AP.k - 1) + 2)) {
-      const step = AP.lane + (want > AP.lane ? 1 : -1), tOff = X.laneOff(e, step, wid(), AP.s) - AP.lat;
+      const step = AP.lane + (want > AP.lane ? 1 : -1), tOff = LO(e, step, wid(), AP.s) - AP.lat;
       if (mobil(tOff, c.pos.x, c.pos.z, fx, fz, spd, sp, lim(e), true)) AP.lane = step;
     }
     // --- 조향: pure pursuit, 앞을 볼 거리는 속도에 비례
-    const Ld = max(6, min(28, 4.5 + spd * 0.55));
+    const Ld = max(e.al ? 4 : 6, min(28, 4.5 + spd * 0.55));
     if (!ref(Ld)) return;
     const tx = o6[0], tz = o6[1];
     const yt = atan2(c.pos.x - tx, c.pos.z - tz) - c.yaw, al = atan2(sin(yt), cos(yt));
     const wb = max(3, len * 0.85), ms = sp.steer || 0.52;
-    const steer = max(-ms, min(ms, 2 * sin(al) / Ld * wb * (1 + spd / 30) * (v < 0 ? -1 : 1)));
+    // 목표가 옆,뒤(90도 넘게)면 pure pursuit 식은 거의 안 꺾으므로(바로 뒤면 0) 그쪽으로 끝까지 꺾는다.
+    const steer = v >= 0 && abs(al) > 1.57 ? (al < 0 ? -ms : ms) : max(-ms, min(ms, 2 * sin(al) / Ld * wb * (1 + spd / 30) * (v < 0 ? -1 : 1)));
+    // 골목 출발인데 길이 뒤쪽이면(좁아서 한 번에 못 돈다) 앞뒤로 끝까지 꺾으며 몇 번 나눠 돈다(3점 회전). 앞,뒤 범퍼 1.2 m 밖이 길이 아니거나 막히면 방향을 바꾼다.
+    // (막혀서 경로를 다시 짠 뒤 첫 길이 반대 방향일 때도 같다.)
+    if (AP.kt || AP.k === 0 && abs(al) > 2 && spd < 2 && !AP.ktN && AP.t0 < 4) {
+      const kt = AP.kt ||= { ph: 0, x: c.pos.x, z: c.pos.z, n: 0, sg: al < 0 ? -1 : 1 };
+      const ok = abs(al) < 0.7 || kt.n > 7;
+      if (ok && abs(v) < 0.3) { AP.kt = null; AP.ktN = 1; }
+      // (이 차 모델은 후진 중 브레이크가 안 들으므로 후진을 멈출 때는 앞으로 살짝 밟는다)
+      else if (ok) { c.ai.st = 0; c.ai.a = v < -0.3 ? 0.4 : 0; c.ai.b = v > 0.3 ? 1 : 0; return; }
+      else {
+        const fw = !kt.ph, k = fw ? hl + 0.8 : -(hl + 0.8), nx = c.pos.x + fx * k, nz = c.pos.z + fz * k;
+        const sw = wid() * 0.5, end = hypot(c.pos.x - kt.x, c.pos.z - kt.z) > (fw ? 4 : 3.5) || [0, sw, -sw].some(o => !X.road(nx - fz * o, nz + fx * o) || X.hit(nx - fz * o, nz + fx * o, c.pos.y + 0.6, 0.9));
+        if (end && abs(v) < 0.3) { kt.ph ^= 1; kt.n++; kt.x = c.pos.x; kt.z = c.pos.z; }
+        signal(e, rem, spd, dt);
+        c.ai.st = fw ? kt.sg * ms : -kt.sg * ms; c.ai.a = end ? (v < -0.3 ? 0.4 : 0) : fw ? 0.12 : -0.12; c.ai.b = end && v > 0.3 ? 1 : 0;
+        return;
+      }
+    }
     // --- 속도 계획: 허용 속도 = min(제한, 곡선, 앞 구간 제한)에서 편안한 감속으로 거꾸로 계산
     let v0 = lim(e);
     const cap = (d, vc) => { v0 = min(v0, sqrt(vc * vc + 2 * B_COMF * max(0, d))); };
@@ -451,11 +634,11 @@ export function createAutopilot(X) {
       // 마주 선 차(중앙선 넘어 비켜 오다 멈춘 차)나 한 차로 길의 정차 차: 내 차로 안에서 오른쪽으로 붙어 지나갈 틈이 있으면 비켜 간다.
       if (AP.lvT > 3 && !AP.nud && (onc || nL < 2)) {
         const dx = o.x - c.pos.x, dz = o.z - c.pos.z, lo = dx * -fz + dz * fx, need = lo + wid() * 0.5 + o.ref.wid * 0.5 + 0.35;
-        const room = X.laneOff(e, nL - 1, wid(), AP.s) - X.laneOff(e, AP.lane, wid(), AP.s) + 0.8;
+        const room = LO(e, nL - 1, wid(), AP.s) - LO(e, AP.lane, wid(), AP.s) + 0.8;
         if (lo < 0 && need > 0 && need <= room) AP.nud = [need, AP.s + lead[0] + len + 12];
       }
       if (AP.lvT > 4 && !AP.ov && nL > 1) {
-        for (const l of [AP.lane - 1, AP.lane + 1]) if (l >= 0 && l < nL && mobil(X.laneOff(e, l, wid(), AP.s) - AP.lat, c.pos.x, c.pos.z, fx, fz, spd, sp, lim(e), true)) { AP.ov = { l, s: AP.s }; AP.lane = l; break; }
+        for (const l of [AP.lane - 1, AP.lane + 1]) if (l >= 0 && l < nL && mobil(LO(e, l, wid(), AP.s) - AP.lat, c.pos.x, c.pos.z, fx, fz, spd, sp, lim(e), true)) { AP.ov = { l, s: AP.s }; AP.lane = l; break; }
       }
       // 서로 기다림: 앞차가 나 때문에(내 차를 보고) 서 있고 나도 그 차 때문에 4초 넘게 서 있으면 내가 뒤로 조금 물러나 길을 내준다.
       if (o.kind === 0 && o.ref._who === 3 && om[1] < 0.3 && spd < 0.3 && !AP.rv) { if ((AP.mwT = (AP.mwT || 0) + dt) > 4) { AP.mwT = 0; AP.rv = { x: c.pos.x, z: c.pos.z, t: 0 }; } } else AP.mwT = 0;
@@ -475,13 +658,13 @@ export function createAutopilot(X) {
         };
         let done = false; AP.sp = 0;
         for (let dl = 1; dl < nL && !done; dl++) for (const l of [AP.lane + dl, AP.lane - dl]) {
-          if (l < 0 || l >= nL || !clear(X.laneOff(e, l, wid(), sb))) continue;
+          if (l < 0 || l >= nL || !clear(LO(e, l, wid(), sb))) continue;
           const l1 = AP.lane + sign(l - AP.lane); AP.sp = 1;
-          if (mobil(X.laneOff(e, l1, wid(), AP.s) - AP.lat, c.pos.x, c.pos.z, fx, fz, spd, sp, lim(e), true)) { AP.ov = { l, s: sb, st: 1 }; AP.lane = l1; }
+          if (mobil(LO(e, l1, wid(), AP.s) - AP.lat, c.pos.x, c.pos.z, fx, fz, spd, sp, lim(e), true)) { AP.ov = { l, s: sb, st: 1 }; AP.lane = l1; }
           done = true; break;
         }
         if (!done) {
-          const base = X.laneOff(e, AP.lane, wid(), sb);
+          const base = LO(e, AP.lane, wid(), sb);
           // 차체가 다 차도에 드는 곳 먼저, 없으면 바퀴 한쪽이 길 가장자리에 걸치는 정도까지
           out: for (const hw of [wid() * 0.5 - 0.15, 0]) for (const o of [0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4]) if (clear(base + o, hw)) { AP.nud = [o, sb + 12]; AP.sp = 1; break out; }
         }
@@ -501,7 +684,7 @@ export function createAutopilot(X) {
       const cur = lead && lead[3].kind === 0 && !lead[4] ? [lead[0], lead[1]] : null;
       for (const l of [AP.lane + 1, AP.lane - 1]) {
         if (l < 0 || l >= nL || fitLane(e, l) !== l) continue;
-        if (mobil(X.laneOff(e, l, wid(), AP.s) - AP.lat, c.pos.x, c.pos.z, fx, fz, spd, sp, v0, false, cur)) { AP.ov = { l, s: AP.s - 1e9 }; AP.lane = l; AP.mobN = (AP.mobN || 0) + 1; break; }
+        if (mobil(LO(e, l, wid(), AP.s) - AP.lat, c.pos.x, c.pos.z, fx, fz, spd, sp, v0, false, cur)) { AP.ov = { l, s: AP.s - 1e9 }; AP.lane = l; AP.mobN = (AP.mobN || 0) + 1; break; }
       }
     }
     // 재량으로 옮긴 차로는 다음 간선이나 꼭 가야 할 차로가 생기면 풀린다.

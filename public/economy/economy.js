@@ -3,6 +3,7 @@
 // advanced by the real calendar week so every player sees the same economy. Micro: revenue of each real storefront
 // from the baked chunk table, busy-ness by hour, day and weather. All shop figures are simulation estimates.
 import * as C from './econ-core.js';
+import { isRestDay } from '../lib/kr-holidays.js';
 
 const D = document, U = p => new URL(p, D.baseURI).href;
 const EPOCH = Date.parse('2026-11-30T00:00:00+09:00'), KEY = 'seoulworld-rpg.econ.v1';
@@ -11,7 +12,8 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`
 const R = Math.round, won = n => R(n).toLocaleString('ko-KR') + '원';
 const man = n => (n >= 1e8 ? (n / 1e8).toFixed(n >= 1e9 ? 0 : 1) + '억' : R(n / 1e4).toLocaleString('ko-KR') + '만') + '원';
 const pct = (v, d = 1) => (v > 0 ? '+' : '') + v.toFixed(d) + '%';
-const kstNow = () => { const d = new Date(Date.now() + 9 * 36e5); return { h: d.getUTCHours() + d.getUTCMinutes() / 60, dow: d.getUTCDay(), day: Math.floor((Date.now() + 9 * 36e5) / 864e5) }; };
+// rest: 토, 일, 공휴일 (lib/kr-holidays.js), 주말 매출 배율은 공휴일에도
+const kstNow = () => { const d = new Date(Date.now() + 9 * 36e5); return { h: d.getUTCHours() + d.getUTCMinutes() / 60, dow: d.getUTCDay(), rest: isRestDay(), day: Math.floor((Date.now() + 9 * 36e5) / 864e5) }; };
 
 // Hourly customer profiles (share of daily peak) by storefront sector, assumptions for display only
 const HOURS = {
@@ -73,9 +75,9 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
   const SHOP = B.sectors.map((id, s) => (B.shopSector[s] ? id : null)).filter(Boolean);
   const dayF = (day, g, id) => 1 + 0.07 * C.gauss('day', day, g, id) + 0.03 * C.gauss('day', day, id);
   function dailyNews() {
-    const { day, dow } = kstNow(); if (sv.newsDay === day) return; sv.newsDay = day; save();
+    const { day, rest } = kstNow(); if (sv.newsDay === day) return; sv.newsDay = day; save();
     let best = null;
-    for (let g = 0; g < B.gus.length; g++) for (const id of ['FOOD', 'TRADE', 'ARTS', 'PERS']) { const f = dayF(day, g, id) * ((dow === 0 || dow === 6) ? WEEKEND[id] : 1); if (!best || Math.abs(f - 1) > Math.abs(best[2] - 1)) best = [g, id, f]; }
+    for (let g = 0; g < B.gus.length; g++) for (const id of ['FOOD', 'TRADE', 'ARTS', 'PERS']) { const f = dayF(day, g, id) * (rest ? WEEKEND[id] : 1); if (!best || Math.abs(f - 1) > Math.abs(best[2] - 1)) best = [g, id, f]; }
     if (!best) return;
     const [g, id, f] = best, v = (f - 1) * 100;
     emit({ id: `d${day}-${g}-${id}`, week: wk, t: Date.now(), type: 'crowd', gu: B.gus[g], guName: B.guNames[g], sector: B.short[SX[id]], value: R(v * 10) / 10, text: `오늘 ${B.guNames[g]} ${B.short[SX[id]]} 상권 손님이 평소보다 ${Math.abs(v).toFixed(0)}% ${v > 0 ? '많습니다' : '적습니다'}.` });
@@ -92,9 +94,9 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
 
   const wx = () => { const m = G.weather?.mode || ''; return /rain|storm|snow/.test(m) ? 'rain' : ''; };
   function busy(id, g) {
-    const { h, dow, day } = kstNow(), prof = HOURS[id] || HOURS.TRADE;
+    const { h, rest, day } = kstNow(), prof = HOURS[id] || HOURS.TRADE;
     const a = prof[Math.floor(h) % 24], b = prof[(Math.floor(h) + 1) % 24], x = a + (b - a) * (h % 1);
-    return x * ((dow === 0 || dow === 6) ? WEEKEND[id] || 1 : 1) * (wx() ? RAIN[id] || 1 : 1) * dayF(day, g, id);
+    return x * (rest ? WEEKEND[id] || 1 : 1) * (wx() ? RAIN[id] || 1 : 1) * dayF(day, g, id);
   }
   const guOf = (x, z) => { const d = guAt?.(x, z); return d && gIx.has(d.code) ? gIx.get(d.code) : -1; };
 

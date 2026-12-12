@@ -53,11 +53,19 @@ function workHours(n, r) {
   const s = 8.5 + Math.floor(r() * 3) * .5; return [s, s + 9];
 }
 
-function bake(n) {
-  const r = rng(hash(n.uuid + ':routine')), t = text(n), age = n.age ?? 40, senior = age >= 65;
-  const wake = senior ? 5.5 + r() * 1 : age < 30 ? 7 + r() * 1.5 : 6.25 + r() * 1.25;
+// rest=true: 쉬는 날(토, 일, 공휴일, 대체공휴일) 계획. 교대 근무(음식, 서비스, 판매, 운전 등)는 쉬는 날에도 같은 시각에 일하고,
+// 나머지는 출퇴근, 일 블록이 없고 늦게 일어나며 나들이, 모임, 산행 효용이 조금 오른다 (추정, 생활시간조사의 주말 여가 증가 경향을 단순화).
+// 평일 계획의 난수 순서는 그대로라 평일 결과는 바뀌지 않는다.
+function bake(n, rest = false) {
+  const r = rng(hash(n.uuid + (rest ? ':rest' : ':routine'))), t = text(n), age = n.age ?? 40, senior = age >= 65;
+  const wake = (senior ? 5.5 + r() * 1 : age < 30 ? 7 + r() * 1.5 : 6.25 + r() * 1.25) + (rest && !senior ? .5 + r() : 0);
   const bed = senior ? 21.5 + r() * 1 : age < 30 ? 23.5 + r() * .5 : 22.5 + r() * 1.25;
-  const wk = workHours(n, r), com = .5 + r() * .5;
+  let wk = workHours(n, r), com = .5 + r() * .5;
+  if (rest) {
+    const rw = rng(hash(n.uuid + ':routine')); rw(); rw();
+    const o = n.occupation || '', w0 = workHours(n, rw);
+    wk = w0 && (shiftJob(o) || /바텐더/.test(o)) ? w0 : null; com = .5 + rw() * .5;
+  }
   const like = { dog: P.dog.test(t), run: P.run.test(t), hike: P.hike.test(t), cafe: P.cafe.test(t), walk: P.walk.test(t), cook: P.cook.test(t), social: P.social.test(t) || senior };
   const fixed = h => {
     if (h < wake || h >= bed) return ['home_rest', 'sleep'];
@@ -90,6 +98,7 @@ function bake(n) {
         for (const d of 'ehsf') u += Math.max(0, A.g[d]) * (1 - need[d]) * 6;
         u += { dog_walk: .5, exercise_run: .35, hike: .6, cafe_break: like.cafe ? .3 : 0, park_leisure: like.walk ? .25 : 0,
           errand_shop: like.cook ? .25 : .05, social_chat: like.social ? .2 : 0, home_rest: h >= bed - 1.5 ? .4 : 0 }[k] || 0;
+        if (rest) u += { park_leisure: .2, social_chat: .2, hike: .3, cafe_break: .1, errand_shop: .1 }[k] || 0;
         if (cont) u += curT < A.min ? 2 : .25;
         u += (r() - .5) * .16;
         if (u > best) { best = u; act = k; }
@@ -109,7 +118,7 @@ function bake(n) {
     const last = rows.at(-1);
     if (last && last[2] === act) { last[1] = h + STEP; continue; }
     const A = ACT[act] || (act === 'work_focus' ? { an: 'work', sp: 1.2, in: 1 } : { an: 'shelter', sp: 1.3, in: 0 });
-    rows.push([h, h + STEP, act, A.an, A.sp, A.in, why === 'free' ? act : why]);
+    rows.push([h, h + STEP, act, rest && !wk && A.an === 'work' ? 'leisure' : A.an, A.sp, A.in, why === 'free' ? act : why]); // 쉬는 날 점심은 일터 근처가 아니라 나들이 곳
   }
   return rows.map(x => [+x[0].toFixed(2), +x[1].toFixed(2), ...x.slice(2)]);
 }
@@ -139,16 +148,19 @@ function relations(cs) {
 const rel = relations(data.citizens);
 
 let stats = {};
-const plans = {};
+const plans = {}, plansRest = {}, statsR = {};
 for (const c of data.citizens) {
   const plan = plans[c.uuid] = bake(c);
   for (const row of plan) stats[row[2]] = (stats[row[2]] || 0) + (row[1] - row[0]);
+  for (const row of plansRest[c.uuid] = bake(c, true)) statsR[row[2]] = (statsR[row[2]] || 0) + (row[1] - row[0]);
 }
 fs.writeFileSync(OUT, JSON.stringify({
   schemaVersion: 'seoulsim.routines.v1',
   method: 'offline plan (Generative Agents style) + needs-based utility selection (energy, hunger, social, fun); rows [start, end, activity, anchor, speed, indoor, reason]',
   generator: 'scripts/bake-npc-routines.mjs',
   plans,
+  // 쉬는 날(토, 일, 공휴일) 계획: 런타임이 lib/kr-holidays.js 달력으로 고른다
+  plansRest,
   rel,
   // 실제 주거 건물에 배정한 집 (scripts/bake-npc-homes.mjs, 추정 배정): 런타임에 anchors.home을 바꾼다
   homes: fs.existsSync('data/places/npc-homes.json') ? Object.fromEntries(Object.entries(JSON.parse(fs.readFileSync('data/places/npc-homes.json', 'utf8')).homes).map(([u, h]) => [u, { lat: h.lat, lon: h.lon, label: h.label }])) : undefined,
@@ -156,3 +168,5 @@ fs.writeFileSync(OUT, JSON.stringify({
 console.log('relations:', Object.values(rel).flat().reduce((m, r) => (m[r[1]] = (m[r[1]] || 0) + 1, m), {}), 'citizens with none:', Object.values(rel).filter(r => !r.length).length);
 console.log('baked plans for', data.citizens.length, 'citizens ->', OUT, '; total hours by activity:');
 for (const [k, v] of Object.entries(stats).sort((a, b) => b[1] - a[1])) console.log(' ', k, v.toFixed(1));
+console.log('rest-day plans, total hours by activity:');
+for (const [k, v] of Object.entries(statsR).sort((a, b) => b[1] - a[1])) console.log(' ', k, v.toFixed(1));
