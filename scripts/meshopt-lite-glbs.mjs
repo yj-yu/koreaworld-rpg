@@ -14,6 +14,9 @@ import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), DIST = path.resolve(process.argv[2] || path.join(ROOT, 'dist'));
 await MeshoptEncoder.ready; await MeshoptDecoder.ready;
+// 정점은 meshoptimizer 1.0의 버텍스 코덱 v1(레벨 3)로: v0보다 gzip 뒤 약 4% 작고 푸는 속도는 같거나 빠르다(meshoptimizer.org/v1).
+//   이 파일들은 우리 디코더(public/lib/meshopt_decoder.js, 1.1, v0과 v1 모두 읽음)로만 푼다. 인덱스 코덱은 그대로
+const EGB = (s, c, z, m) => m === 'ATTRIBUTES' ? MeshoptEncoder.encodeVertexBufferLevel(s, c, z, 3, 1) : MeshoptEncoder.encodeGltfBuffer(s, c, z, m);
 const TS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }, CS = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
 function encode(raw) {
   const dv = new DataView(raw.buffer, raw.byteOffset), jLen = dv.getUint32(12, true);
@@ -31,7 +34,7 @@ function encode(raw) {
     const ok = accs.length && Number.isInteger(count) && (mode === 'TRIANGLES' ? count % 3 === 0 : stride % 4 === 0 && stride <= 256);
     if (!ok) { // keep raw
       const pad = (4 - src.length % 4) % 4; parts.push(src, Buffer.alloc(pad)); bv.byteOffset = off; off += src.length + pad; return; }
-    const enc = MeshoptEncoder.encodeGltfBuffer(src, count, stride, mode);
+    const enc = EGB(src, count, stride, mode);
     const pad = (4 - enc.length % 4) % 4; parts.push(Buffer.from(enc), Buffer.alloc(pad));
     bv.extensions = { EXT_meshopt_compression: { buffer: 0, byteOffset: off, byteLength: enc.length, byteStride: stride, count, mode } };
     off += enc.length + pad; bv.byteOffset = fo; fo += bv.byteLength; fo += (4 - fo % 4) % 4; bv.buffer = 1;
@@ -88,11 +91,11 @@ function fmb2(b) {
     let o = base + off; const take = len => { const s = b.subarray(o, o + len); o += len; return s; };
     const wide = (src, s0, s1) => { const r = Buffer.alloc(v * s1); for (let i = 0; i < v; i++) src.copy(r, i * s1, i * s0, i * s0 + s0); return r; };
     const put = x => { out.push(Buffer.from(x)); return x.length; };
-    const L = [put(MeshoptEncoder.encodeGltfBuffer(wide(take(v * 6), 6, 8), v, 8, 'ATTRIBUTES')), 0, 0, 0, 0];
-    if (fl & 2) L[1] = put(MeshoptEncoder.encodeGltfBuffer(take(v * 4), v, 4, 'ATTRIBUTES'));
-    const ix = take(n * 2); L[2] = n % 3 ? -put(ix) : put(MeshoptEncoder.encodeGltfBuffer(ix, n, 2, 'TRIANGLES'));
-    L[3] = put(MeshoptEncoder.encodeGltfBuffer(wide(take(v * 3), 3, 4), v, 4, 'ATTRIBUTES'));
-    if (fl & 1) L[4] = put(MeshoptEncoder.encodeGltfBuffer(wide(take(v * 3), 3, 4), v, 4, 'ATTRIBUTES'));
+    const L = [put(EGB(wide(take(v * 6), 6, 8), v, 8, 'ATTRIBUTES')), 0, 0, 0, 0];
+    if (fl & 2) L[1] = put(EGB(take(v * 4), v, 4, 'ATTRIBUTES'));
+    const ix = take(n * 2); L[2] = n % 3 ? -put(ix) : put(EGB(ix, n, 2, 'TRIANGLES'));
+    L[3] = put(EGB(wide(take(v * 3), 3, 4), v, 4, 'ATTRIBUTES'));
+    if (fl & 1) L[4] = put(EGB(wide(take(v * 3), 3, 4), v, 4, 'ATTRIBUTES'));
     mo.push(L);
   }
   let js = Buffer.from(JSON.stringify({ ...J, mo, sz: b.length - base })); js = Buffer.concat([js, Buffer.alloc((4 - js.length % 4) % 4, 0x20)]);

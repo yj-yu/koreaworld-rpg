@@ -12,6 +12,7 @@ body:has(.nw-tk.on) #ph-nav { top: 102px; }
 .nw-tk small { flex: none; padding: 1px 6px; border-radius: 8px; background: rgba(255, 255, 255, .14); color: #e2e8f0; font-size: 11px; }
 @keyframes nw-bl { 50% { opacity: .25; } }
 .nw-here { position: fixed; bottom: 66px; left: 50%; transform: translate(-50%, 8px); width: min(340px, calc(100vw - 24px)); padding: 9px 13px 10px; border-radius: 12px; background: rgba(10, 13, 20, .8); border: 1px solid rgba(255, 255, 255, .14); color: #f8fafc; font: 500 12px/1.45 Pretendard Variable, system-ui, sans-serif; z-index: 8; opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.nw-here:empty { display: none !important; }
 .nw-here.on { opacity: 1; transform: translate(-50%, 0); }
 .nw-here small { display: block; color: #fcd34d; font-weight: 700; font-size: 10.5px; letter-spacing: .04em; }
 .nw-here b { display: block; font-size: 14.5px; margin: 1px 0 2px; }

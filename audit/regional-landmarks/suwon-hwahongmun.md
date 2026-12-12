@@ -47,3 +47,22 @@ Carry forward the Naesosa first-pass drip groove review in Buan. The Academy doc
 ## 한국어 요약
 
 수원 화홍문의 하류 쪽 세 칸에 청록색 창짝을 두 개씩 배치했다. 2022년 측면 사진의 위쪽 격자와 아래쪽 판을 원본 블렌더 형상으로 만들었으며, 창짝 크기와 격자 간격은 추정치다. 내보낸 GLB를 다시 불러와 격자 틈과 아래쪽 판, 세 칸의 열린 부분을 확인했다. 하류에서 본 전체 렌더와 일곱 홍예문 검사도 통과했다. 모델은 미배치 상태이며 교량 중심과 하상 높이, 실제 방위의 확인이 필요하다. 다음 수정 대상으로 부안 내소사 삼층석탑 지붕돌의 물끊기 홈을 기록했다.
+
+## Upstream folded shutters
+
+Both tier-two pavilions already have committed assets. The inventory and open assignments showed one unplaced Hwahongmun asset, no active Hwahongmun claim, and an open regional PR for Busan Beomeosa. The Taebaek handoff requires the measured section or another clear view before changing the first-roof drip groove. The public catalogue indexes the drawings, and the 2017 oblique leaves the groove section and corner returns unresolved. [Wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Active PR](https://github.com/yj-yu/koreaworld-rpg/pull/73) [Taebaek handoff](cheorwon-woljeongri-station.md#next-regional-revision)
+
+The Suwon Cultural Foundation records the 2016 window restoration. Bernard Gagnon's 28 September 2022 upstream oblique shows four teal shutter groups at the posts. Each reads as a broad solid outer face beside several narrow folded edges, leaving the three bay centers open above the sill. The baseline instead had six narrow slatted slabs placed inside the bays. The revised Blender geometry uses four post-aligned stacks. The modeled span of 0.72 m and leaf height of 1.91 m are visual estimates. The hidden folds, actual thickness, hardware and upstream parapet and lower enclosure profiles need closer documentation. [Restoration record](https://www.swcf.or.kr/?idx=39&listGubun=list&p=59&viewMode=view) [Upstream oblique](https://commons.wikimedia.org/wiki/File:Hwahongmun_02.jpg)
+
+- The matched [baseline](suwon-hwahongmun-upstream-shutters-before.jpg) and [revised upstream oblique](suwon-hwahongmun-upstream-shutters.jpg) show the change from in-bay strips to four stacks at the posts. Blender reimport checked each solid face and projecting fold at two heights and verified three clear bay centers.
+- The [full upstream render](suwon-hwahongmun-upstream-full.jpg) retains the broad lifted roof and short ridge, three pavilion bays, and seven arched barrels with a wider center opening. The approximate camera view checks the silhouette against the 2022 upstream photo. The September 2024 downstream photo independently shows the seven arches and roof profile. Blender reimport verified the eave-to-ridge rise and each barrel from both sides. [September 2024 downstream photograph](https://commons.wikimedia.org/wiki/File:Hwahongmun_20240929_003.jpg)
+
+Focused validation passed at 1,299,652 bytes, 23,288 triangles, one draw call and zero textures, within the previous 1,336,852-byte and 23,888-triangle envelope. The meter-scale, Y-up bounds remain 26.70 x 10.31 x 7.70 m with Y=0 at the pier base. The historical spans are documented above. The provisional crossing center is [127.0176065, 37.287559] in WGS84 longitude and latitude. The GLB remains unplaced pending a georeferenced crossing center, streambed grade and true bearing.
+
+## Next regional revision in Taebaek
+
+Keep the Bonjeoksa first-roof drip groove queued for the next revision. Consult the 2023 measured report's figure 2-37 and drawings 3-28 and 3-32 through a library holding, or use a dated underside view showing a corner return and the groove section. Check the existing first roof against that evidence before cutting. Compare the low soffit and hill-backed silhouette, preserve the 2.97 m reconstruction height and socket, and stay within the existing 340,684-byte and 6,300-triangle envelope. The existing provisional placement calls for an independent footing and grade check. [Taebaek audit](taebaek-bonjeoksa-pagoda.md) [Survey catalogue](https://dl.nanet.go.kr/detail/MONO12024000009701) [2017 field account](https://12977705.tistory.com/8725416)
+
+## 한국어 요약
+
+2022년 9월 상류 쪽 사진을 바탕으로 수원 화홍문 창짝을 네 기둥 앞에 접어 둔 형태로 수정했다. 창짝 높이 1.91 m와 묶음 너비 0.72 m는 사진을 바탕으로 한 추정치다. 블렌더에서 GLB를 다시 불러와 창짝의 앞면, 접힌 가장자리와 세 칸의 열린 부분을 확인했다. 전체 렌더와 일곱 홍예 검사도 통과했다. 교량 중심, 하상 높이와 실제 방위를 확인할 때까지 배치를 보류한다. 다음 수정 대상으로 태백 본적사지 삼층석탑의 물끊기 홈을 기록했다. 실측 도면이나 모서리까지 보이는 사진이 필요하다.

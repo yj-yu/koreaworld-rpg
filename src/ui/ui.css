@@ -1,6 +1,9 @@
 /* 공용 UI 스타일: 메뉴, 설정, 도움말, 첫 방문 가이드. index.html의 --line, --ink 변수와 같은 톤을 쓴다.
    다른 창도 .ui-b(버튼), .ui-seg(선택), .ui-tog(켜기/끄기), kbd 모양을 재사용하면 화면이 하나로 보인다. */
 #ui-menu { position: fixed; inset: 0; z-index: 12; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(5, 8, 13, .62); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+/* 메뉴가 열려 있을 때 알림은 머리줄 아래 한 줄 (main.js toast) */
+#ui-menu .ui-nt { flex: none; padding: 7px 14px; background: rgba(59, 130, 246, .22); font-size: 13px; font-weight: 700; text-align: center; }
+#ui-menu .ui-nt:not([style*="opacity: 1"]) { display: none; }
 #ui-menu.open { display: flex; animation: uiFade .16s ease-out; }
 @keyframes uiFade { from { opacity: 0; } to { opacity: 1; } }
 #ui-menu .ui-card { width: min(720px, calc((100vw - 32px) / var(--uiz, 1))); height: min(600px, calc((100vh - 32px) / var(--uiz, 1))); max-height: calc((100vh - 32px) / var(--uiz, 1)); display: flex; flex-direction: column; border-radius: 14px; background: rgba(10, 13, 20, .95); border: 1px solid rgba(255, 255, 255, .15); box-shadow: 0 24px 60px rgba(0, 0, 0, .66), inset 0 1px 0 rgba(255, 255, 255, .08); overflow: hidden; }
@@ -125,7 +128,10 @@ body.mb-touch .uc-lbl { display: none; }
 /* 창(메뉴, 지도, 폰, 검색)이 열려 있으면 떠 있는 안내와 알약을 숨긴다 (body.ui-modal, menu.js) */
 body.ui-modal #ui-coach, body.ui-modal #life-pill, body.ui-modal #ui-tips, body.ui-modal .gov-chip { visibility: hidden !important; }
 /* PC: 역 안내와 E 안내가 겹치지 않게, 처음 가이드가 열려 있으면 알림을 그 아래로 */
-body:not(.mb-touch):has(#seoul-metro-prompt[style*="block"]) .ci-prompt { bottom: 142px; }
+/* 역 안내는 하나만: 역 앞 E 카드(.ci-prompt)가 뜨면 위쪽 역 안내는 숨긴다 (E 패널에 승강장 보기도 있음) */
+body:has(.ci-prompt[style*="block"]) #seoul-metro-prompt { display: none !important; }
+/* PC 위치판 이름은 두 줄까지 (영어 '동, 구, 서울'이 길어 구가 잘리지 않게, 아래는 비어 있음) */
+body:not(.mb-touch) #hud .where { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.2; }
 body:not(.mb-touch):has(#ui-coach.open) #toast { top: max(18%, 198px); }
 
 /* 사진 모드: 화면 위 UI를 모두 숨기고 아래 작은 막대만. 폰은 시점 끌기 영역만 남긴다 */
@@ -162,7 +168,7 @@ body.ui-z #ui-tips { top: calc(14px + 44px * var(--uiz)); }
 
 /* 메뉴 홈: 내 기록 카드, 오늘의 목적지, 세계 시뮬레이션 */
 .ui-me { display: grid; grid-template-columns: auto 1fr; gap: 10px 12px; align-items: center; padding: 14px; border-radius: 13px; background: linear-gradient(135deg, rgba(205, 46, 58, .22), rgba(0, 71, 160, .26)); border: 1px solid rgba(255, 255, 255, .12); }
-.ui-av { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .2); }
+.ui-av { overflow: hidden; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 26px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .2); }
 .ui-mi { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .ui-mi b { font-size: 15.5px; color: #fff; }
 .ui-mi i { display: block; height: 6px; border-radius: 99px; background: rgba(255, 255, 255, .12); overflow: hidden; }

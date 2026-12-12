@@ -749,7 +749,9 @@ export function createNpcManager(
     if ((hmT += dt) > 1) {
       hmT = 0;
       for (const a of [...active]) {
-        const n = a.npc, r = !a.ab && ride?.ag !== a && trk?.n !== n && n.plan && planAt(n, h), hm = r?.[3] === 'home' && n.anchors.home; if (!hm) continue;
+        const n = a.npc, r = !a.ab && ride?.ag !== a && trk?.n !== n && n.plan && planAt(n, h), hm = r?.[3] === 'home' && n.anchors.home;
+        // 목적: 지금 일과의 장소(일터, 여가, 장보기 등)가 1.5 km 안이면 갈림길마다 그쪽 길을 고른다 (한 번만 정함, 매 프레임 비용 없음)
+        if (!hm) { const an = r?.[3] && n.anchors[r[3]]; if (an && !a._g && !a.isCrowd) { const x = toX(an.lon), z = toZ(an.lat); if (d2(x, z, a.x, a.z) < 1500) aim(a, [x, z]); } continue; }
         const x = toX(hm.lon), z = toZ(hm.lat), d = d2(x, z, a.x, a.z); if (d > 220) continue;
         if (!a._g) aim(a, [x, z]);
         if (d < 45) { homeIn.set(n.uuid, r[0]); for (const k of active.filter(k => k === a || k.npc.guardianUuid === n.uuid)) { active.splice(active.indexOf(k), 1); liveAct.delete(k.npc.uuid); } }
