@@ -2,7 +2,7 @@
 // 번들 밖 모듈(src/lazy-entry.js가 extMod('avatar')로 부름). 쓰는 번들 함수와 three는 __koopLib로 받는다. CSS는 src/avatar/avatar.css(번들)
 const { THREE, GLTFLoader, lruG, mkEl, ldJ, svJ, makeGeo, getSh } = globalThis.__koopLib;
 import { buildHeadAcc, buildBackAcc, critique, improve, generate } from './avatar-style.js';
-import { createMotion, PB, bindAnkles, switchClip as playClip } from './avatar-motion.js';
+import { createMotion, PB, bindAnkles, switchClip as playClip, clipRateOf } from './avatar-motion.js';
 import * as LK from './look.js';
 const { WIDTH } = LK;
 
@@ -52,12 +52,12 @@ function* floatGeoG(g) {
   for (const [k, out, s] of done) g.setAttribute(k, new THREE.BufferAttribute(out, s));
 }
 
-// 귀여운 셀 셰이딩: 3단 명암 툰 재질. 표준 PBR보다 모바일에서 가볍고, 너무 어두운 옷색은 살짝 띄워 뭉개지지 않게 한다.
+// 셀 셰이딩: 3단 명암 툰 재질. 그늘 쪽 바닥값은 거리 시민(MeshStandard)의 역광 밝기에 맞춘다 (높으면 해를 등져도 아바타만 환하다).
 let GRAD = null;
-const gradMap = () => GRAD ||= Object.assign(new THREE.DataTexture(new Uint8Array([178, 228, 255]), 3, 1, THREE.RedFormat), { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, needsUpdate: true });
+const gradMap = () => GRAD ||= Object.assign(new THREE.DataTexture(new Uint8Array([84, 186, 255]), 3, 1, THREE.RedFormat), { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, generateMipmaps: false, needsUpdate: true });
 // 피부는 3단 명암이면 각진 면마다 얼룩이 져서 부드러운 단계(선형 보간)로 칠한다
 let SGRAD = null;
-const skinGrad = () => SGRAD ||= Object.assign(new THREE.DataTexture(new Uint8Array([196, 222, 242, 255]), 4, 1, THREE.RedFormat), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true });
+const skinGrad = () => SGRAD ||= Object.assign(new THREE.DataTexture(new Uint8Array([40, 118, 204, 255]), 4, 1, THREE.RedFormat), { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true });
 const toonC = new Map();
 const toonOf = m => {
   if (!m || m.isMeshToonMaterial || !m.color) return m;
@@ -882,8 +882,9 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   }
   // 두 번째 몸: 플레이어와 같은 부품, 같은 툰 셰이더, 같은 얼굴 텍스처로 만든다(분신 NPC 등). 그림자와 덧동작은 빼서 가볍게.
   // raw를 안 주면 저장된 내 꾸미기(빙의 중이어도 내 원래 모습)
-  // Walk 클립의 제 속도: 디딘 발이 뒤로 밀리는 속도를 재면 약 1.3 m/s (anims-m.glb, 키 1.74 m 기준). 이 속도에 맞춰 재생해야 발이 미끄러지지 않는다
-  const WALK_V = 1.3;
+  // 클립의 제 속도(디딘 발이 뒤로 밀리는 속도, 키 1.74/1.61 m 기준으로 잰 값): 남 걷기 1.34, 달리기 3.02, 여 걷기 .97, 달리기 2.23 m/s.
+  // 재생 속도 = 실제 속도 / 제 속도라야 발이 미끄러지지 않는다. 너무 빠르거나 느리면 보폭을 바꾸는 게 맞으므로 범위를 둔다
+  const clipRate = (ins, spd, run) => clipRateOf(ins?.p?.body, spd, run);
   async function makeDouble(raw) {
     await ensureReady();
     const p = normalize(raw ?? ldJ(SKEY) ?? prof), ins = await buildInst(p), fs = p.fs ?? 1, ns = p.ns ?? 1;
@@ -897,7 +898,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       // spd m/s: 0 서기, 걷기 0.1~2.6, 그 위는 뛰기. cl로 동작(Wave 등)을 직접 고를 수도 있다
       step(dt, spd = 0, cl) {
         const run = spd > 2.6, k = cl || (run ? AVC[27] : spd > .1 ? AVC[26] : AVC[25]);
-        playClip(ins, k, cl ? 1 : run ? Mn(1.45, Mx(.85, spd / 9)) : spd > .1 ? Mn(1.45, Mx(.6, spd / WALK_V)) : 1);
+        playClip(ins, k, cl ? 1 : run ? clipRate(ins, spd, 1) : spd > .1 ? clipRate(ins, spd, 0) : 1);
         ins.mx.update(dt); for (const [bn, v] of ins.sh) bn.scale.copy(v);
         blinkI(ins, b, dt); if (ins.ft?.dirty && ins.ftOn) drawFT(ins);
       },
@@ -915,8 +916,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     else if (motion.mo.hitT > 0) cl = 'hit';
     else if (state.mode === 'fly' || ms.fly) { cl = AVC[27]; rt = .72; }
     else if (ms.hold) cl = AVC[25];
-    else if (motion.mo.running) { cl = AVC[27]; rt = Mn(1.45, Mx(.85, spd / 9)); }
-    else if (motion.mo.moving) { cl = AVC[26]; rt = Mn(1.45, Mx(.75, spd / 4.2)); }
+    else if (motion.mo.running) { cl = AVC[27]; rt = clipRate(act, spd, 1); }
+    else if (motion.mo.moving) { cl = AVC[26]; rt = clipRate(act, spd, 0); }
     // 덧입힌 회전이 쌓이지 않게: 클립이 안 쓰는 뼈는 지난 프레임의 깨끗한 값으로 되돌린 뒤 믹서를 돌린다
     const pq = act.pq ||= act.pb.map(b => b?.quaternion.clone());
     act.pb.forEach((b, i) => b && b.quaternion.copy(pq[i]));
