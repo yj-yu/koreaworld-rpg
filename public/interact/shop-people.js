@@ -6,11 +6,13 @@
 const { sin, cos, atan2, hypot, min, max, floor, random, PI, abs, round } = Math;
 const h32 = t => { let x = 2166136261; for (let i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 16777619); return x >>> 0; };
 const ang = a => atan2(sin(a), cos(a));
+let FM = null;
 
-export function shopPeople({ G, N, room, O, name, kind, sk, J, hourNow, T, fmt, THREE, LAYER }) {
+export function shopPeople({ G, N, room, O, name, kind, sk, J, hourNow, T, fmt, THREE, LAYER, low }) {
   const C = J.crowd || {}, curve = C[sk] || C[kind] || C.def || [[0, 24, 0.3]], stayR = (C.stay || {})[sk] || (C.stay || {})[kind] || [120, 300];
   const ageW = (C.age || {})[sk] || (C.age || {})[kind];
   const party = (C.party || {})[sk] || (C.party || {})[kind] || [1];
+  let clock = 0;
   const me = N.life?.n?.uuid, used = new Set(me ? [me] : []), out = [], P = [];
   const pool = (N.pool?.(O.x, O.z) || N.citizens || []).filter(c => c && c.uuid);
   const ageOk = { pc: [13, 45], pub: [20, 80], bank: [19, 90], cafe: [14, 85], kara: [14, 70], gym: [16, 75], hair: [6, 90] }[sk === 'pub' ? 'pub' : kind] || [4, 95];
@@ -67,7 +69,7 @@ export function shopPeople({ G, N, room, O, name, kind, sk, J, hourNow, T, fmt, 
   // 음식: 앉은 손님 앞 탁자에 그릇(식당), 잔(카페). 인스턴스 하나
   const FOOD = kind === 'rest' ? [[0, 0.03, 0.065, 0.06, '#f4f1ea'], [0.14, 0.035, 0.08, 0.07, '#3a2a22'], [0.14, 0.072, 0.07, 0.004, sk === 'meat' ? '#a0522d' : '#c0632f'], [-0.13, 0.015, 0.04, 0.02, '#e8e2d6'], [-0.13, 0.027, 0.032, 0.004, '#5b8c3a']]
     : kind === 'cafe' ? [[0, 0.008, 0.08, 0.012, '#f3efe8'], [0, 0.055, 0.042, 0.09, '#f8f6f2'], [0, 0.1, 0.037, 0.004, '#5a3a22']] : [];
-  const fm = FOOD.length ? new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 14), new THREE.MeshStandardMaterial({ roughness: 0.5 }), seats.length * FOOD.length) : null;
+  const fm = FOOD.length ? new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 14), FM ||= new THREE.MeshStandardMaterial({ roughness: 0.5 }), seats.length * FOOD.length) : null;
   if (fm) { fm.count = 0; fm.frustumCulled = false; fm.layers.set(LAYER); room.group.add(fm); }
   const M4 = new THREE.Matrix4(), V = new THREE.Vector3(), S3 = new THREE.Vector3(), Qn = new THREE.Quaternion(), Cl = new THREE.Color();
   let foodDirty = true;
@@ -114,7 +116,7 @@ export function shopPeople({ G, N, room, O, name, kind, sk, J, hourNow, T, fmt, 
   }
   const seated = () => P.filter(p => p.seat).length;
   let target = 0, arrT = 2 + random() * 4, tgtT = 0;
-  const reTarget = () => { target = round(seats.length * occ(hourAt()) * (0.75 + random() * 0.5)); };
+  const reTarget = () => { target = min(low ? 8 : 40, round(seats.length * occ(hourAt()) * (0.75 + random() * 0.5))); }; // 폰은 앉은 손님 8명까지 (시민 한 명이 삼각형 수천 개)
   reTarget();
   for (let guard = 0; seated() < target && guard < 20; guard++) if (!seatParty(true)) break;
 
@@ -123,8 +125,17 @@ export function shopPeople({ G, N, room, O, name, kind, sk, J, hourNow, T, fmt, 
     const q = p.q; q.x = O.x + p.x; q.z = O.z + p.z; q.y = O.y + (p.y0 || 0); q.yaw = p.yaw;
     const walking = p.mode === 'walk' && (p.pts || p.st === 'run');
     q.mode = p.mode === 'sit' ? 'sit' : walking ? 'walk' : 'stand';
-    q.an = p.an;
+    q.an = p.an; q.lean = 0;
     if (walking && dt) q.p = ((q.p || 0) + dt * (p.st === 'run' ? 1.6 : 0.8)) % 1;
+    if (p.mode === 'sit' && p.seat) {
+      // 먹기: 몇 초마다 그릇 쪽으로 몸을 숙였다 편다(한 입). 카페는 잔을 들 때처럼 얕게. 일행이 있으면 서로 쪽으로 고개, 몸을 조금 돌린다
+      const ph = p.ph ?? (p.ph = random() * 6.28), bite = p.st === 'eat' ? Math.pow(max(0, sin(clock * (kind === 'cafe' ? 0.7 : 1.5) + ph)), 6) : 0;
+      q.lean = bite * (kind === 'cafe' ? 0.07 : kind === 'rest' ? 0.16 : 0.05);
+      const n = p.grp ? p.grp.n || (p.grp.n = P.filter(o => o.grp === p.grp).length) : 1;
+      q.yaw = p.yaw + (n > 1 ? 0.28 : 0.08) * sin(clock * 0.31 + ph * 3) * (1 - bite);
+    }
+    // 서서 주문 받기(수첩), 계산하기(카드, 폰): 폰 보는 동작을 쓴다
+    if (p.mode === 'stand' && p.wait > 0 && (p.st === 'take' || p.st === 'pay')) q.an = -1;
   }
   function step(p, dt) {
     if (!p.pts) return false;
@@ -154,7 +165,7 @@ export function shopPeople({ G, N, room, O, name, kind, sk, J, hourNow, T, fmt, 
       p.after = () => { if (bring) { for (const q of P) if (q.grp === g) q.st = 'eat'; foodDirty = true; g.left = max(g.left, stayR[0] * 0.6); } else g.orderT = 18 + random() * 15; }; });
   }
 
-  let clock = 0;
+
   function update(dt, lx, lz) {
     clock += dt;
     if ((tgtT -= dt) <= 0) { tgtT = 20; reTarget(); }
@@ -219,6 +230,6 @@ export function shopPeople({ G, N, room, O, name, kind, sk, J, hourNow, T, fmt, 
     update, near, label,
     taken: (x, z) => seats.some(s => s.who && hypot(s.x - x, s.z - z) < 0.2) || P.some(p => p.mode !== 'sit' && hypot(p.x - x, p.z - z) < 0.35),
     info: () => ({ o: [O.x, O.y, O.z], n: P.length, seated: seated(), target, seats: seats.length, staff: P.filter(p => p.role !== 'cust').map(p => p.c?.displayName), list: P.map(p => [p.c?.displayName, p.c?.age, p.role, p.st, p.mode, +p.x.toFixed(2), +p.z.toFixed(2)]) }),
-    dispose() { if (N.guests === out) N.guests = []; N.guestOnly = false; tag.remove(); if (fm) { room.group.remove(fm); fm.geometry.dispose(); fm.material.dispose(); } },
+    dispose() { if (N.guests === out) N.guests = []; N.guestOnly = false; tag.remove(); if (fm) { room.group.remove(fm); fm.geometry.dispose(); } /* 재질은 다음 가게에서 다시 쓴다 (셰이더 다시 컴파일 안 함) */ },
   };
 }

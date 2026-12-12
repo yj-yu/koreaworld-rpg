@@ -20,6 +20,8 @@
 // 메시 2개(DC +2): 0 단위 상자(가운데 원점, Lambert + instanceColor), 1 글자 판(아틀라스 + morph). 충돌체 없음. 밤 조명 없음
 // 7개 광역시,특별자치시 OSM 관공서,큰 병원 자리(scripts/bake-civic-fronts.mjs, ODbL, 이름 글 없음): 이름 표지보다 먼저 씀
 import { CIVIC_OSM } from './civic-osm-data.js';
+// 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
+const relCv = t => (t && (t.onUpdate = () => { t.onUpdate = null; if (t.image) t.image.width = t.image.height = 1; }), t);
 export const WORDS = ['시청', '군청', '구청', '도청', '보건소', '보건지소', '보건진료소', '행정복지센터', '주민센터', '읍사무소', '면사무소', '병원', '의료원', '요양병원'];
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, run, warm } = L;
@@ -204,7 +206,7 @@ export function make(L) {
     c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = 'bold 44px "Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
     WORDS.forEach((wd, k) => c.fillText(wd, (k % 4) * CW + CW / 2, Mfloor(k / 4) * CH + CH / 2 + 2, CW - 24));
-    return new THREE.CanvasTexture(cv);
+    return relCv(new THREE.CanvasTexture(cv));
   }
   const MAX = [3000, 200];
   const create = o => {

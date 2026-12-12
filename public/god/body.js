@@ -199,14 +199,4 @@ export function famPerson(n, k, i) {
   const sx = k === 'sp' ? !fem : k === 'mo' || k === 'gm' || k === 'rl' ? true : k === 'fa' ? false : !!(r & 1);
   return { age: ag, sex: sx ? '여자' : '남자', kid: ag < 13 };
 }
-/** 이 가족이 집에 있는 시간대 (life-ui.json home.famHome). 빈 배열이면 하루 종일 집:
- *  나이 든 부모, 62세 넘은 배우자, 외벌이 가구의 일하지 않는 배우자 */
-export function famHours(n, k, table, i = 0) {
-  const age = +n.age || 40;
-  const allDay = (k === 'mo' || k === 'fa' || k === 'gm') && age >= 40 || k === 'sp' && (age >= 62 || spouseOf(n)?.work === false);
-  /* 사람마다 나서고 돌아오는 때가 +-12분 다르다 (한꺼번에 움직이지 않게, 추정). 0시와 24시 끝은 그대로 */
-  const j = ((h32((n.uuid || '') + k + i + 'j') % 41) - 20) / 100;
-  return allDay ? [] : (table?.[k] ?? []).map(([a, b]) => [a > 0 ? a + j : a, b < 24 ? b + j : b]);
-}
-export const famHomeAt = (n, k, h, table, i = 0) => { const w = famHours(n, k, table, i); return !w.length || w.some(([a, b]) => h >= a && h < b); };
 

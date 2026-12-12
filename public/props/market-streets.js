@@ -14,6 +14,8 @@
 import { MARKET_STREETS } from './market-streets-data.js';
 import { make as makeGates } from './market-gates.js';
 import { make as makeArcades } from './market-arcades.js';
+// 올린 뒤에는 캔버스 픽셀을 놓는다(다시 그리지 않는 고정 아틀라스, iOS에서는 캔버스가 GPU 메모리를 따로 잡는다)
+const relCv = t => (t && (t.onUpdate = () => { t.onUpdate = null; if (t.image) t.image.width = t.image.height = 1; }), t);
 export const LABEL = '전통시장';
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, mergeParts, warm, hash, run, facesFromShop } = L;
@@ -149,7 +151,7 @@ export function make(L) {
     c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.font = 'bold 46px "Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
     c.fillText(LABEL, 128, 34, 236);
-    return new THREE.CanvasTexture(cv);
+    return relCv(new THREE.CanvasTexture(cv));
   }
   const MAX = [9000, 40], NIGHT = 0.85, NIGHTC = [1, 0.88, 0.7];
   const create = o => {

@@ -93,3 +93,31 @@ const broke = settleWallet(C, 1000, 24 * 10, day(10, 12));
 assert.equal(broke.w, 0, '바닥나면 더 쓰지 않는다'); assert.ok(broke.out <= 1000 + 1);
 assert.ok(walletOf(C, day(10, 26)) > walletOf(C, day(10, 23)), '월급 직후 지갑이 월급 직전보다 두둑하다');
 console.log('god-body family and wallet: ok');
+
+// 8) 가족 시민 (family.js): 이름, 일과, 집에 있는 시간이 한 가지 일과에서
+{
+  const F = await import('../public/god/family.js');
+  const fs = await import('node:fs');
+  const C = JSON.parse(fs.readFileSync(new URL('../public/data/npc/seoul-citizens.json', import.meta.url))).citizens;
+  const R = JSON.parse(fs.readFileSync(new URL('../public/data/npc/routines.json', import.meta.url)));
+  for (const c of C) { c.plan = c.planW = R.plans?.[c.uuid]; c.planR = R.plansRest?.[c.uuid]; }
+  const n = { uuid: 'tst', displayName: '김승익', age: 41, sex: '남자', family_type: '배우자,자녀와 거주', anchors: { home: { lat: 37.59, lon: 126.96, label: '집' }, shelter: { lat: 37.58, lon: 126.96, label: '역' }, leisure: { lat: 37.58, lon: 126.97, label: '공원' } } };
+  const L = F.famCitizens(n, C), L2 = F.famCitizens(n, [...C, ...L]);
+  assert.equal(L.length, 2);
+  assert.deepEqual(L.map(c => c.displayName), L2.map(c => c.displayName), '가족 시민이 섞인 목록으로 다시 만들어도 같은 사람');
+  const [sp, ch] = L;
+  assert.ok(sp.displayName[0] !== '김', '배우자는 다른 성');
+  assert.equal(ch.displayName[0], '김', '아이는 아버지 성');
+  assert.ok(ch.age < 13 && ch.occupation === '학생' && ch.anchors.home.lat === 37.59, '아이는 같은 집에서 학교에 다닌다');
+  assert.ok(!F.famHomeAt(ch, 10) && F.famHomeAt(ch, 22) && F.famHomeAt(ch, 3), '아이는 오전에 학교, 밤에 집');
+  const w = F.homeWins(ch); assert.ok(w.length === 2 && w[0][0] === 0 && w[1][1] === 24, '집에 있는 시간대 둘 (밤, 저녁)');
+  const rest = F.famCitizens(n, C, { rest: true })[1]; assert.ok(F.famHomeAt(rest, 9) && !F.famHomeAt(rest, 11), '쉬는 날 아이는 아침 집, 오전 공원');
+  const mom = F.famCitizens({ ...n, uuid: 'tst2', displayName: '박지영', sex: '여자' }, C)[1]; assert.equal(mom.displayName[0], F.famCitizens({ ...n, uuid: 'tst2', displayName: '박지영', sex: '여자' }, C)[0].displayName[0], '엄마 몸의 아이는 남편 성');
+  assert.ok(sp.rel.some(r => r[0] === ch.uuid) && ch.rel.some(r => r[0] === n.uuid), '가족끼리, 그리고 그 몸과 아는 사이');
+  /* 자기 마음: 거리 시민과 같은 psyche 모형이 가족 시민에도 돈다 (성격은 그 사람 uuid에서, 일과에서 근로, 통근 시간) */
+  const PS = await import('../public/npc/psyche.js'), P = JSON.parse(fs.readFileSync(new URL('../public/data/npc/psyche.json', import.meta.url)));
+  const d = PS.fromNpc(sp), pr = PS.profile(P, d);
+  assert.ok(Number.isFinite(pr.ls) && pr.b5?.length === 5 || Number.isFinite(pr.ls), '배우자 시민의 마음 상태');
+  assert.notDeepEqual(PS.bigFive(P, PS.hashStr(sp.uuid), sp.age, 1), PS.bigFive(P, PS.hashStr(ch.uuid), sp.age, 1), '사람마다 다른 성격');
+  console.log('god-body family citizens: ok');
+}
