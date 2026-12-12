@@ -1201,7 +1201,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (const d of icDue || []) {
       const e = IC.entryFor(d.k, px, pz, (x, z) => (x - px) ** 2 + (z - pz) ** 2 >= 22500 && unseen(x, z, px, pz));
       if (!e) continue;
-      IC.took(d.k); icDue.splice(icDue.indexOf(d), 1); ag.icK = d.k; ag.icX = d.to[0]; ag.icZ = d.to[1];
+      IC.took(d.k); icDue.splice(icDue.indexOf(d), 1); ag.icK = d.k; ag.icX = d.to[0]; ag.icZ = d.to[1]; ag.icS = IC.entryS ?? 2;
       return e;
     }
     return null;
@@ -1223,8 +1223,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     _jamSp = 0;
     // [BLDG-B] a coach starting on its terminal's stop edge starts short of the stop, so it pulls in and calls
     if (ag.hw && !ag.ic && e.ts > 0) { m[0] = Mmax(0, Mmin(m[0], e.ts - 25 - (ag.slot % 3) * 15)); m[1] = 6; m[3] = 0; }
-    // [BLDG-B] an intercity coach comes in at the start of its entry edge, at speed
-    if (ag.ic) { m[0] = 2; m[1] = ag.maxSpeed * 0.8; }
+    // [BLDG-B] an intercity coach comes in at its entry point (IC.entryS m along the entry edge; the edge start before), at speed
+    if (ag.ic) { m[0] = Mmin(e.L - 1, Mmax(0, ag.icS ?? 2)); m[1] = ag.maxSpeed * 0.8; }
     if (at) { m[0] = at[1]; m[1] = 0; ag.kb = simTime + 3; }
     if (e.rw) RW.spawn(ag, e, m[0]);
     // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
@@ -1395,7 +1395,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
     im.instanceMatrix.needsUpdate = true;
   };
-  const rsCtx = { unseen: (x, z) => unseen(x, z, rsPX, rsPZ), dist: (x, z) => Mhypot(x - rsPX, z - rsPZ), pose: restPose };
+  // roads: the expressway (class 0) segments around a lot, for its road edge beyond the ramps (rest-stops.js traceEdge)
+  const rsCtx = { unseen: (x, z) => unseen(x, z, rsPX, rsPZ), dist: (x, z) => Mhypot(x - rsPX, z - rsPZ), pose: restPose, roads: (x, z, r) => streamer?.roadSegsAround?.(x, z, r, 0) || [] };
 
   // [BLDG-A] rural motorbikes (fz 'rural', public/traffic-ext/freight.js) keep to village roads (c4) like coaches keep to c0: other roads only when no c4 road goes on
   // [BLDG-B] the estimated route a regional bus runs: of the routes through edge e (e.nbs), the one with fewest buses (ties by bus slot).
@@ -2192,7 +2193,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       const wasPursuit = ag.pursuit;
       ag.pursuit = ag.police && lvl > 0 && (lvl >= 2 || (ag.slot & 1) === 0);
       const far = ag.isBus || ag.hw ? 490000 : ag.pursuit || ag.run ? 810000 : 302500;
-      ag.off = ag.c0 || ag.fz && !FX?.on(ag.fz, px, pz, rushH, ag.slot) || ag.fz === 'school' && !SR?.on() || ag.kind === 'garbage' && krN > 0 && !NS?.on('garbage') || ag.fz === 'sweep' && !NS?.on('sweep') || ag.hw && !ag.ic && krN > 0 && TB && !TB.on() || ag.ic && !(krN > 0 && IC?.any()) || ag.isBus && krN > 0 && !krR.length || ag.isBus && nbOn && ag.bi >= RX.NIGHT_BUS_N || !ag.isBus && !ag.police && !ag.emg && !(krN > 0 && (ag.kind === 'garbage' || ag.fz === 'sweep')) && Mmin(0.9999, ((ag.slot * 0.618 + ag.kind.length * 0.37) % 1) / dnW(ag.kind)) % 1 > (ag.kind === 'taxi' ? dnT : dn);
+      ag.off = ag.c0 || ag.fz && !FX?.on(ag.fz, px, pz, rushH, ag.slot) || ag.fz === 'school' && !SR?.on() || ag.kind === 'garbage' && krN > 0 && !NS?.on('garbage') || ag.fz === 'sweep' && !NS?.on('sweep') || ag.hw && !ag.ic && krN > 0 && TB && !TB.on() || ag.ic && !(krN > 0 && IC?.any()) || ag.isBus && krN > 0 && !krR.length || ag.isBus && nbOn && ag.bi >= RX.NIGHT_BUS_N || !ag.isBus && !ag.ic && !ag.police && !ag.emg && !(krN > 0 && (ag.kind === 'garbage' || ag.fz === 'sweep')) && Mmin(0.9999, ((ag.slot * 0.618 + ag.kind.length * 0.37) % 1) / dnW(ag.kind)) % 1 > (ag.kind === 'taxi' ? dnT : dn);
+      // [BLDG-B] intercity coaches: not thinned by the traffic level (!ag.ic above: the timetable sets them; gpu-a shots-1213-j 1 by Daejeon,
+      // slot 5 was off by the level hash all day). One that turns back (heading against its heading when it came in: a U-turn where the
+      // loaded graph ends; by Daejeon one coach went to and fro on an 845 m edge for 7 min and held its slot) is retired out of view
+      if (ag.ic && ag.active && !ag.respawn && m[1] > 3) {
+        if (ag.icN !== ag.spawnN) { ag.icN = ag.spawnN; ag.icHx = m[7]; ag.icHz = m[8]; } else if (m[7] * ag.icHx + m[8] * ag.icHz < -0.5) ag.respawn = 1;
+      }
       if (ag.off && !ag.active) continue;
       // [BLDG-A] V36: a night bus still on a day line moves onto a night line when out of sight (respawn: night-line spawn edge, route pick)
       // an off bus near the player goes too (off agents otherwise leave only beyond 200 m)
