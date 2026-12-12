@@ -18,6 +18,7 @@ import { createAutoFly, FLY_MAX, capAt } from './autofly.js';
 import { createFlightFx } from './flight-fx.js';
 import { createSuitUp } from './suit-up.js';
 import { Mn, Mx, Ma, Mr, Mh, Ms, Mc, Mat, PI } from './player-math.js';
+import { claimed } from './key-claims.js';
 import './ui/ui.css';
 
 const D = document, $ = id => D.getElementById(id), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -259,6 +260,8 @@ const keyActions = Object.fromEntries(UI.kMap.map((k, i) => [k, kH[i]]));
 
 addEventListener('keydown', e => {
   if (e.repeat) return;
+  // 여정 모듈이 지금 맡은 키(물가의 Shift+K 등)는 본 게임 키로 쓰지 않음(src/key-claims.js)
+  if (claimed(e)) return;
   if (suitCine.on && !/^(Shift|Control|Alt|Meta)/.test(e.code)) { suitCine.skip(); return; }
   if (D.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement.tagName)) { if (e.code === 'Escape') { D.activeElement.blur(); closeModals(0); } return; }
   if ((e.key === '/' || e.code === 'Slash') && !(e.ctrlKey || e.metaKey || e.altKey)) { e.preventDefault(); openSearch(); return; }

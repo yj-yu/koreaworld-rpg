@@ -285,6 +285,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
     if (!st || (st.mode !== 'walk' && st.mode !== 'run') || rd || !G?.coverAt || toastLevel === 'off') return false;
     try { return nearWater((a, b) => G.coverAt(a, b) === 3, x, z); } catch { return false; }
   };
+  const skClaim = e => e?.type !== 'keyup' && keyIs(SKIP_KEY, e) && !/^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '');
   const skKd = e => {
     if (!keyIs(SKIP_KEY, e)) return;
     const ae = D.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName || '')) return;
@@ -305,6 +306,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
     const near = skNear(x, z);
     if (near !== skOn) {
       skOn = near; globalThis[near ? 'addEventListener' : 'removeEventListener']?.('keydown', skKd, true);
+      // 본 게임 키 처리기에도 '맡은 키'로 알림(src/key-claims.js): Shift+K 는 본래 아바타 꾸미기라, window 에 바로 온 키도 물가에선 물수제비만
+      const KC = (globalThis.__keyClaims ||= new Set()); if (near) KC.add(skClaim); else KC.delete(skClaim);
       if (!near) { skip.cancel(); skSig = ''; skMsg = null; skBox.classList.remove('on'); }
     }
     if (near) { skDraw(now); skBox.classList.add('on'); }
