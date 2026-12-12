@@ -678,7 +678,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const [m, t0] = ok[F(Math.random() * ok.length)], old = +me?.age >= 60, fem = /여/.test(me?.sex || '');
     const tr = x => window.__i18n?.tr?.(x) ?? x; // 영어 모드: 틀을 먼저 옮기고 채운다
     const t = fmt(tr(t0), { me: tr(m.k === 'gc' ? (fem ? '할머니' : '할아버지') : old ? (fem ? '어머니' : '아버지') : (fem ? '엄마' : '아빠')) });
-    msg(f('famFrom', { n: tr(m.l) }), t); toast(f('newText', { n: tr(m.l) })); refresh();
+    const fc = me && npc?.citizens?.find(c => c.fam?.of === me.uuid && c.fam.k === m.k), nm = fc ? `${tr(m.l)} ${tr(fc.displayName)}` : tr(m.l); /* 가족 시민(family.js)의 이름 */
+    msg(f('famFrom', { n: nm }), t); toast(f('newText', { n: nm })); refresh();
   };
   sv.nextF = X(sv.nextF || 0, Date.now() + 15e4);
   G.ensureUi?.().then(u => { u.addBusy?.(() => open || !!pfU); u.addHelp?.('📱 스마트폰', T.help); }, () => {});
