@@ -22,7 +22,7 @@ def point(position):
     return len(VERTICES) - 1
 
 
-def profile(sections, sides=8, petal_depth=0):
+def profile(sections, sides=8, petal_depth=0, *, cap_bottom=True, cap_top=True):
     """Connect courses given as (height, radius, roundness)."""
     rings = []
     for height, radius, roundness in sections:
@@ -36,12 +36,14 @@ def profile(sections, sides=8, petal_depth=0):
             span += petal_depth * roundness * petal
             ring.append(point((span * math.cos(angle), span * math.sin(angle), height)))
         rings.append(ring)
-    FACES.append(tuple(reversed(rings[0])))
+    if cap_bottom:
+        FACES.append(tuple(reversed(rings[0])))
     for lower, upper in zip(rings, rings[1:]):
         for index in range(sides):
             next_index = (index + 1) % sides
             FACES.append((lower[index], lower[next_index], upper[next_index], upper[index]))
-    FACES.append(tuple(rings[-1]))
+    if cap_top:
+        FACES.append(tuple(rings[-1]))
 
 
 
@@ -181,8 +183,11 @@ def build():
              (1.84, 0.658, 1), (1.85, 0.647, 1), (1.88, 0.64, 1), (1.99, 0.58, 0.85),
              (2.075, 0.53, 0.55), (2.16, 0.60, 0.20), (2.23, 0.65, 0)], 64)
     shaft_flowers()
-    profile([(2.23, 0.67, 0), (2.28, 0.72, 0), (2.33, 0.88, 0.55),
-             (2.43, 1.11, 1), (2.50, 1.14, 0.5), (2.54, 1.13, 0)], 64, 0.052)
+    # Three shallow bearing courses beneath the upper lotus, with estimated sections.
+    profile([(2.23, 0.67, 0), (2.263, 0.67, 0),
+             (2.263, 0.73, 0), (2.296, 0.73, 0),
+             (2.296, 0.81, 0), (2.33, 0.81, 0)], cap_top=False)
+    profile([(2.33, 0.81, 0), (2.43, 1.11, 1), (2.50, 1.14, 0.5), (2.54, 1.13, 0)], 64, 0.052, cap_bottom=False)
     profile([(2.54, 1.11, 0), (2.59, 0.86, 0), (2.65, 0.83, 0)])
     chamber()
     # The survey records two soffit courses. Their section sizes are estimates.
@@ -257,7 +262,8 @@ def review(path):
         for height, radius in ((1.23, 0.63), (1.36, 0.54), (1.78, 0.66), (2.075, 0.53)):
             hit = surface.ray_cast(outward * 1.1 + Vector((0, 0, height)), -outward)[0]
             assert hit is not None and abs(hit.xy.length - radius) < 0.05, (side, height, hit)
-        for height, radius in ((3.74, 0.90), (3.80, 1.19)):
+        for height, radius in ((2.245, 0.67), (2.280, 0.73), (2.313, 0.81),
+                               (3.74, 0.90), (3.80, 1.19)):
             start = outward * 1.60 + Vector((0, 0, height))
             hit = surface.ray_cast(start, -outward)[0]
             assert hit is not None and abs(hit.dot(outward) - radius * math.cos(PHASE)) < 1e-5, (
@@ -277,7 +283,7 @@ def review(path):
             assert abs(inset(center, 0.16) - 0.024) < 1e-5, side
             assert abs(inset(center, 0.218) - 0.024) < 1e-5, side
             assert abs(inset(center + 0.12, 0.218)) < 1e-5, side
-    print("Verified centered base, 6.36 m height, eave span, chamber, shaft, both soffit courses and 16 plinth recesses.")
+    print("Verified centered base, 6.36 m height, eave span, chamber, shaft, both roof courses, three lotus bearings and 16 plinth recesses.")
 
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
@@ -296,8 +302,8 @@ def review(path):
     scene.render.image_settings.quality = 87
     scene.render.resolution_percentage = 100
     for name, position, target, scale, resolution in (
-        ("roof-bearings-courtyard", (6, -11, 4.4), (0, 0, 3.17), 7.2, (720, 900)),
-        ("roof-bearings-detail", (4, -8, 1.7), (0, 0, 3.74), 3.40, (840, 580)),
+        ("lotus-bearings-courtyard", (6, -11, 4.4), (0, 0, 3.17), 7.2, (720, 900)),
+        ("lotus-bearings-detail", (3, -8, 1.4), (0, 0, 2.22), 2.58, (840, 580)),
     ):
         camera.location = position
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()
