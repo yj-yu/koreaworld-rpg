@@ -381,6 +381,20 @@ async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null) {
     }
     if (!imm && !((j + 1) % 25)) await new Promise(r => setTimeout(r, 0));
   }
+  // 땅 종류 경계(잔디,숲,맨땅,도시)가 10 m 칸 톱니로 보이지 않게 경계 꼭짓점 색만 이웃과 섞는다 (물은 제외)
+  if (isSeoul) {
+    const c0 = col.slice(), w = stp + 1;
+    for (let j = 0; j <= stp; j++) for (let i = 0; i <= stp; i++) {
+      const q = (j + halo) * n + i + halo, cv = CV[q]; if (cv == 3) continue;
+      if (![1, -1, n, -n].some(o => CV[q + o] !== undefined && CV[q + o] != cv && CV[q + o] != 3)) continue;
+      const k = (j * w + i) * 3; let c = 2, r = c0[k] * 2, g = c0[k + 1] * 2, b = c0[k + 2] * 2;
+      for (const [a, e] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+        const x = i + a, y = j + e; if (x < 0 || y < 0 || x > stp || y > stp || CV[q + e * n + a] == 3) continue;
+        const m = (y * w + x) * 3; r += c0[m]; g += c0[m + 1]; b += c0[m + 2]; c++;
+      }
+      col[k] = r / c; col[k + 1] = g / c; col[k + 2] = b / c;
+    }
+  }
   const idx = new Uint16Array(stp * stp * 6); fillGridIdx(idx, stp, stp, (i, j) => quadFlip(H, CV, (j + halo) * n + i + halo, n));
   const cb = isSeoul && cgcBBox();
   if (cb && bX + TERRAIN_TILE_SIZE >= cb[0] && bX <= cb[2] && bZ + TERRAIN_TILE_SIZE >= cb[1] && bZ <= cb[3]) { // [CGC] 청계천 수로 띠 안 지형 삼각형 제외
