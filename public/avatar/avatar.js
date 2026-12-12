@@ -161,6 +161,7 @@ function buildFaceMesh(s, fIdx, fx) {
   const q = Q4().setFromRotationMatrix(M4().makeBasis(rt.clone().negate(), u, f)).normalize();
   const tM = M4(), tP = V3(), tQ = Q4(), tS = V3(), tZ = Q4(), zA = V3(0, 0, 1), v = V3(), nr = V3(), nm = new THREE.Matrix3(), col = new THREE.Color(), tn = Q4();
   let ax = rt, af = f, qe = q;
+  const eyeR = [];
   const push = (sg, hex, c, sx, sy, sz, ox = 0, oy = 0, oz = 0, rz = 0) => {
     col.setHex(hex);
     tP.copy(c).addScaledVector(ax, ox * d).addScaledVector(u, oy * d).addScaledVector(af, (oz + .072) * d);
@@ -179,7 +180,7 @@ function buildFaceMesh(s, fIdx, fx) {
     tn.setFromAxisAngle(u, sd * .32); ax = rt.clone().applyQuaternion(tn); af = f.clone().applyQuaternion(tn); qe = tn.clone().multiply(q).normalize();
     const dz = (qx, qy, bs) => { const fv = faceDepth(s, sd * .5 + qx, qy); return fv == null ? bs : Mx(bs, fv - .045); };
     const bz = dz(sd * .02, .37, .012), cz = dz(sd * .1, -.44, .014), wink = fIdx === 6 && sd > 0, e = UI.eyeCfg[fIdx] || (fIdx === 6 && !wink ? UI.eyeCfg[1] : null);
-    const disc = (h, sx, sy, ox, oy) => push(FGEO.disc, h, c, sx, sy, 1, ox, oy, cz + .004);
+    const disc = (h, sx, sy, ox, oy) => push(FGEO.disc, h, c, sx, sy, 1, ox, oy, cz + .004), e0 = P.length / 3;
     if (e) {
       const M = [1, e.w, e.h, e.r, e.r * (e.shine || 1), sd * e.w, sd, (e.tilt || 0) * -sd];
       for (const [g, ck, xm, xk, ym, yk, sz, oxm, oxk, oym, oyk, oz, rzm, rzk, cond] of AM.stdEye)
@@ -189,6 +190,8 @@ function buildFaceMesh(s, fIdx, fx) {
       for (const a of AM.eyes[wink ? 4 : fIdx] || []) push(FGEO[a[0]], a[1], c, ...a.slice(2));
       if (fIdx === 4) disc(H.blush, .14, .075, sd * .1, -.42);
     }
+    // 볼터치는 눈 블록 안에서 그려지므로 눈 범위에서 빼려고 눈 정점만 따로 센다(깜빡임은 eyeR 범위만 누른다)
+    eyeR.push([e0, P.length / 3]);
     const br = AM.brows[fx.brow]; if (br) push(FGEO[br[0]], bHex, c, br[1], br[2], br[3], sd * br[4], br[5], bz, sd * br[6]);
     if (fx.cheek === 1 && !e?.blush && fIdx !== 4) disc(H.blush, .14, .075, sd * .1, -.44);
     else if (fx.cheek === 2) for (const [xo, yo] of AM.freckles) disc(H.freckle, .026, .026, sd * (.06 + xo), yo);
@@ -202,7 +205,23 @@ function buildFaceMesh(s, fIdx, fx) {
     for (const [g, hex, sx, sy, sz, ox, oy, oz, rz] of mp) push(FGEO[g], hex, mid, sx, sy, sz, ox, y + oy, z + oz, rz);
   }
   faceMat.gradientMap ||= gradMap();
-  return P.length ? Object.assign(new THREE.Mesh(makeGeo({ pos: new Float32Array(P), norm: new Float32Array(N), col: new Float32Array(C) }), faceMat), { name: AVC[9], renderOrder: 2 }) : null;
+  if (!P.length) return null;
+  const fm = Object.assign(new THREE.Mesh(makeGeo({ pos: new Float32Array(P), norm: new Float32Array(N), col: new Float32Array(C) }), faceMat), { name: AVC[9], renderOrder: 2 });
+  // 깜빡임 준비: 눈마다 정점 범위, 중심, 원래 위치. 볼터치(가운데가 눈보다 한참 아래)는 빼고 눈 높이 근처 정점만 누른다
+  const pa = fm.geometry.attributes.position, eyes = [];
+  for (const [a, b] of eyeR) {
+    if (b <= a) continue;
+    const ctr = V3(); let n = 0; for (let i = a; i < b; i++) { ctr.add(v.fromBufferAttribute(pa, i)); n++; } ctr.divideScalar(n);
+    let vs = []; for (let i = a; i < b; i++) vs.push(i);
+    for (let it = 0; it < 2; it++) {
+      vs = vs.filter(i => Ma(v.fromBufferAttribute(pa, i).sub(ctr).dot(u)) < .36 * d); if (!vs.length) break;
+      ctr.set(0, 0, 0); for (const i of vs) ctr.add(v.fromBufferAttribute(pa, i)); ctr.divideScalar(vs.length);
+    }
+    if (!vs.length) continue;
+    eyes.push({ ctr, vs });
+  }
+  if (eyes.length) fm.userData.blink = { eyes, up: u.clone(), base: Float32Array.from(pa.array), k: 1 };
+  return fm;
 }
 
 export function createAvatarManager({ st, camera, coll, skins, getPerson, setSkinMode, setMode, assetUrl, onToast }) {
@@ -431,9 +450,14 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     if (ins.cb) add(buildBackAcc(ins.cb, p.acc || {}, darkHex), ins.chb);
   }
 
+  const nf = () => new Promise(r => setTimeout(r, 0));
   async function buildInst(p) {
     const body = bodies.get(p.body), hId = hairIdOf(p);
     const [base, hGltf, ...pg] = await Promise.all([fGltf(body.url), hId ? fGltf(parts.get(hId).url) : null, ...PARTS.map(s => fGltf(parts.get(p[s]).url))]);
+    // 무거운 정점 작업은 프레임을 나눠 한다(한 프레임에 몰려 멈칫하지 않게): 머리 피부 다듬기는 부품마다 처음 한 번
+    await nf();
+    let bt = false; onSk(pg[0].scene, o => { if (!o.geometry.userData.bty && !Array.isArray(o.material) && isSkin(o.material?.name)) { floatGeo(o.geometry); beautify(o.geometry); bt = true; } });
+    if (bt) await nf();
     const model = base.scene.clone(true), byN = new Map(), pc = []; let sp = null;
     model.traverse(o => { if (o.name) byN.set(o.name, o); });
     PARTS.forEach((sl, i) => onSk(pg[i].scene, src => {
@@ -458,6 +482,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       }
     }
     const hb = byN.get(AVC[23]);
+    await nf();
     if (hId && sp && hb) {
       const hg = getHairGeos(hId, hGltf.scene, p.head, sp);
       if (hg.length) {
@@ -465,6 +490,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
         for (const { geo, mat } of hg) { const m = Object.assign(new THREE.Mesh(geo, mat), { name: AVC[10], castShadow: shCast }); hb.add(m); pc.push({ m, src: [mat], sl: AVC[32], mn: 0 }); }
       }
     }
+    await nf();
     // 원래 옷,머리 색(평가용)
     for (const x of pc) {
       const m0 = x.src[x.mn];
@@ -533,8 +559,16 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     for (const [id, b] of Object.entries(m.bodies || {})) bodies.set(id, { id, ...b, url: resA(ADIR + b.anims) });
     for (const p of m.parts || []) if (p.id && p.file && PARTS.includes(p.slot)) { if (!parts.has(p.id)) order.push(p.id); parts.set(p.id, { ...p, url: resA(ADIR + p.file) }); }
     for (const p of m.presets || []) if (p.id) presets.set(p.id, p);
-    await wear(normalize(ldJ(SKEY) || { preset: AVC[21], face: 1, mouth: 1 })); return true;
-  })().catch(e => { readyP = null; status = 'error'; console.warn(e); return false; }));
+    // 저장된 코디가 안 입혀지면(부품 받기 실패, 깨진 저장값) 기본 코디로, 그것도 안 되면 실패로 보고 잠시 뒤 다시 시도
+    if (!await wear(normalize(ldJ(SKEY) || { preset: AVC[21], face: 1, mouth: 1 })) && !act && !await wear(normalize({ preset: AVC[21], face: 1, mouth: 1 })) && !act) throw Error('avatar wear failed');
+    fails = 0; return true;
+  })().catch(e => {
+    readyP = null; status = 'error'; console.warn(e);
+    // 휴대폰 데이터망에서 GLB 한두 개가 끊기면 파란 기본 몸으로 굳던 문제: 간격을 늘려 가며 다시 시도
+    clearTimeout(retryT); if (fails < 8) retryT = setTimeout(() => { if (!act) ensureReady(); }, 1500 * 2 ** Mn(5, fails++));
+    return false;
+  }));
+  let fails = 0, retryT = 0;
 
   async function apply(raw, persist = true) {
     await ensureReady(); const ok = await wear(normalize(raw));
@@ -670,6 +704,21 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   }
 
   const motion = createMotion(THREE);
+  // 눈 깜빡임: 2~6초마다 감는 데 0.05초, 뜨는 데 0.11초. 다섯 번에 한 번쯤 두 번 연달아. 눈 정점을 눈 중심 높이로 눌렀다 되돌린다
+  const bl = { t: 1.5, p: -1, n: 0 };
+  function blink(dt) {
+    const B = act?.fm?.userData.blink; if (!B) return;
+    if (bl.p < 0) { if ((bl.t -= dt) > 0) return; bl.p = 0; if (bl.n <= 0) bl.n = Mrnd() < .2 ? 2 : 1; }
+    bl.p += dt; let c = bl.p < .05 ? bl.p / .05 : Mx(0, 1 - (bl.p - .05) / .11);
+    if (bl.p > .16) { c = 0; bl.p = -1; bl.t = --bl.n > 0 ? .08 : 2 + Mrnd() * 4; }
+    const k = 1 - .9 * Mx(0, c); if (Ma(k - B.k) < 1e-3) return; B.k = k;
+    const pa = act.fm.geometry.attributes.position, A = pa.array, bs = B.base, up = B.up;
+    for (const { ctr, vs } of B.eyes) for (const i of vs) {
+      const j = i * 3, o = (bs[j] - ctr.x) * up.x + (bs[j + 1] - ctr.y) * up.y + (bs[j + 2] - ctr.z) * up.z, m = o * (k - 1);
+      A[j] = bs[j] + up.x * m; A[j + 1] = bs[j + 1] + up.y * m; A[j + 2] = bs[j + 2] + up.z * m;
+    }
+    pa.needsUpdate = true;
+  }
 
   function update(dt, state, fleet, velVec) {
     if (!act || getPerson?.() !== skins.casual || !skins.casual.visible) return;
@@ -686,7 +735,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const pq = act.pq ||= act.pb.map(b => b?.quaternion.clone());
     act.pb.forEach((b, i) => b && b.quaternion.copy(pq[i]));
     playClip(act, cl, rt); act.mx.update(dt); for (const [b, v] of act.sh) b.scale.copy(v);
-    act.pb.forEach((b, i) => b && pq[i].copy(b.quaternion)); motion.overlay(act);
+    act.pb.forEach((b, i) => b && pq[i].copy(b.quaternion)); motion.overlay(act); blink(dt);
   }
   ensureUI();
   return {
@@ -696,7 +745,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     get parts() { return order.map(id => { const p = parts.get(id); return { id, body: p.body, slot: p.slot, label: p.label?.[0] || p.id }; }); },
     get clip() { return act?.cl || null; },
     setShadowCast(v) { shCast = !!v; for (const x of act?.pc || []) x.m.castShadow = shCast; },
-    ensureReady, apply, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, update, set motion(v) { motion.force = v; }, critiqueMotion: () => motion.critique(act), get fidgets() { return motion.fidgets; }, sit: () => motion.sit(),
+    ensureReady, apply, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, update, set motion(v) { motion.force = v; }, critiqueMotion: () => motion.critique(act), blinkNow() { bl.p = -1; bl.t = 0; bl.n = 1; }, get fidgets() { return motion.fidgets; }, sit: () => motion.sit(),
     dispose() {
       closeW(true); dispInst(act); act = null;
       for (const l of hairC.values()) for (const it of l) it.geo.dispose(); hairC.clear();

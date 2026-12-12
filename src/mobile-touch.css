@@ -86,8 +86,16 @@ body.mb-land #mb-actions { transform: scale(.9); transform-origin: 100% 100%; }
 body.mb-land #mb-ctx { right: calc(220px + var(--mb-r)); bottom: calc(14px + var(--mb-b)); }
 body.mb-land #mb-top #mb-search { top: calc(10px + var(--mb-t)); right: calc(118px + var(--mb-r)); }
 body.mb-land #hud { max-width: 40vw; }
-body.mb-land #toast { top: calc(64px + var(--mb-t)); max-width: calc(100vw - 580px); }
+body.mb-land #toast { top: calc(92px + var(--mb-t)); max-width: calc(100vw - 580px); }
 body.mb-land #seoul-metro-prompt { top: auto; bottom: calc(18px + var(--mb-b)); left: calc(150px + var(--mb-l)); max-width: calc(100vw - 440px - var(--mb-l) - var(--mb-r)); }
-body.mb-land:has(#ui-coach.open) #toast { top: calc(64px + var(--mb-t)); }
+body.mb-land:has(#ui-coach.open) #toast { top: calc(92px + var(--mb-t)); }
 body.mb-land .ci-prompt { bottom: calc(80px + var(--mb-b)); }
 body.mb-land #mb-top #mb-phone { top: calc(10px + var(--mb-t)); right: calc(170px + var(--mb-r)); }
+/* 큰 지도: 화면 높이에 맞춘다 (범위 탭과 검색은 위, ✕는 오른쪽 위 44px). 입력칸과 외부 지도 링크는 검색 단추로 대신 */
+body.mb-touch #bigmap { justify-content: flex-start; gap: 6px; padding: calc(10px + var(--mb-t)) calc(8px + var(--mb-r)) calc(6px + var(--mb-b)) calc(8px + var(--mb-l)); box-sizing: border-box; overflow-y: auto; }
+body.mb-touch #map-search-bar { width: calc(100% - 104px); }
+body.mb-touch #map-inp, body.mb-touch #map-nv, body.mb-touch #map-kk { display: none; }
+body.mb-touch #map-search-bar .mp-b { padding: 10px 12px; }
+body.mb-touch #bigmap canvas { min-height: 0; flex: 0 1 auto; max-width: 100%; max-height: calc(100vh - 210px); object-fit: contain; }
+body.mb-land #map-chips { display: none; }
+body.mb-land #bigmap canvas { max-height: calc(100vh - 92px); }

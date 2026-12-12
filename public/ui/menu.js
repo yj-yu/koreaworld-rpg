@@ -5,7 +5,7 @@ const ld = k => { try { return JSON.parse(localStorage.getItem(k)); } catch {} }
 const sv = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const DEF = { q: '', bat: 0, sens: 1, inv: 0, zoom: 100, mini: 1, mup: 0, dock: 1, tips: 1, guide: 0, places: [] };
-const MAXP = 12;
+const MAXP = 12, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
 
 export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad, toLL, toXZ, anyOpen, P, snap, getPerson }) {
   const s = { ...DEF, ...ld(LS) }, busy = [anyOpen], extra = [], root = $('ui-menu'), coach = $('ui-coach');
@@ -216,25 +216,30 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }, 1e3);
   clk.onclick = () => { clk.blur(); env.cycleTod(); };
 
+  // 창(메뉴, 지도, 폰, 검색 등)이 열려 있으면 body.ui-modal: 떠 있는 안내, 뉴스 띠, 기분 알약을 숨긴다 (ui.css)
+  setInterval(() => D.body.classList.toggle('ui-modal', !!(isOpen || map.bigOpen || isBusy() || D.querySelector('#ph.on'))), 300);
+
   // 시작 화면의 이어하기용 지난 위치
   setInterval(() => { if (!D.hidden) sv(LP, { ...here(), n: where() }); }, 15e3);
 
-  // 첫 방문 가이드: 해당 행동을 하면 다음 단계, 25초가 지나도 넘어간다
+  // 첫 방문 가이드: 해당 행동을 하면 다음 단계, 25초가 지나도 넘어간다. 걷기는 이동 키나 스틱을 1초 누르면 된다
   let tm = 0;
   function startGuide() {
     clearInterval(tm);
     const p0 = [P.x, P.z, st.camYaw + st.camPitch], steps = [...$('uc-steps').children], dots = coach.querySelectorAll('.uc-dots i');
     const DONE = [
-      () => Math.hypot(P.x - p0[0], P.z - p0[1]) > 8, () => Math.abs(st.camYaw + st.camPitch - p0[2]) > .8,
+      () => (held += MV.some(k => keys.has(k)) ? dt : 0) >= 1 || Math.hypot(P.x - p0[0], P.z - p0[1]) > 8, () => Math.abs(st.camYaw + st.camPitch - p0[2]) > .8,
       () => st.mode !== 'walk', () => map.bigOpen || anyOpen(), () => isOpen,
     ];
-    let i = 0, t = 0;
+    let i = 0, t = 0, held = 0, dt = 0, last = performance.now();
     const show = () => { steps.forEach((e, k) => { e.hidden = k !== i; dots[k].className = k < i ? 'ok' : k === i ? 'on' : ''; }); $('uc-n').textContent = `${i + 1}/${steps.length}`; };
     const end = () => { clearInterval(tm); coach.classList.remove('open'); s.guide = 1; save(); };
     coach.querySelector('button').onclick = end;
     coach.classList.add('open'); show();
     tm = setInterval(() => {
-      if (!DONE[i]() && (t += .25) < 25) return;
+      // 실제 흐른 시간으로 센다 (화면이 느려 타이머가 늦게 돌아도 1초, 25초가 맞게)
+      const n = performance.now(); dt = Math.min(1, (n - last) / 1e3); last = n;
+      if (!DONE[i]() && (t += dt) < 25) return;
       coach.classList.add('pass'); setTimeout(() => coach.classList.remove('pass'), 450);
       if (++i >= steps.length) { toast('준비 끝! 즐거운 여행 되세요'); return end(); }
       t = 0; show();

@@ -30,6 +30,7 @@ body.mb-touch #god-vg.on{transform:none}body.mb-touch #god-vg .t{font-size:12px}
 body.mb-land #god-vg{top:calc(10px + var(--mb-t,0px));right:calc(224px + var(--mb-r,0px));max-height:calc(100vh - 185px);max-height:calc(100dvh - 185px)}`;
 
 let J = null, PY = null, run = null;
+const NEEDV = new Set(['lonely', 'st_work', 'st_money', 'st_family', 'st_health', 'st_study', 'busy', 'low']);
 const god = () => window.__god || { s: {}, sv() {} };
 const trace = () => (god().s.t ||= {});
 
@@ -114,6 +115,7 @@ export async function start(n, h) {
   const ws = await import(U('god/wish.js')).then(W => W.start({ n, sit, v, npc, fill, onDone: e => { me.e = e; } })).catch(() => null);
   if (run !== me) return;
   const head = `<div class="k">${esc(J.ui.k0)}</div><div class="m"><span>${esc(J.ui.mind)}</span>: <span translate="no">${esc(fill(J.mind[sit] || J.mind.ok, v))}</span>${st ? `, <span>삶의 만족</span> ${st.p.ls}/10` : ''}</div>`
+    + (NEEDV.has(sit) && PY?.why ? ((y) => y.length ? `<div class="m"><span>${esc(J.ui.why)}</span>: <span translate="no">${esc(y.map(x => window.__i18n?.tr?.(x) ?? x).join(', '))}</span></div>` : '')(PY.why(n)) : '')
     + (prev ? `<div class="bk" translate="no">${esc(fill(J.ui.back, { ...v, e: prev[1] }))}</div>` : '')
     + (ws ? `<div class="w"><span>${esc(J.ui.wish)}</span>: <span translate="no">${esc(ws)}</span></div>` : '');
   // 오늘 이미 이 사람의 아침 장면을 골랐으면 다시 묻지 않는다

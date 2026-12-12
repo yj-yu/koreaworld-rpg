@@ -1,0 +1,13 @@
+{
+  "id": "hwasun-ssangbongsa-cheolgam-stupa",
+  "kind": "landmark",
+  "name": "Stupa of Master Cheolgam at Ssangbongsa Temple, Hwasun (화순 쌍봉사 철감선사탑)",
+  "files": ["models/heroes/hwasun-ssangbongsa-cheolgam-stupa.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.059222230132, 34.8882936734083],
+  "notes": "Original Blender reconstruction of National Treasure 57. The Korea Heritage Service record supplies the provisional WGS84 locator and current address at Ssangbongsa (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113600570000). The Academy of Korean Studies reports the 2.30 m height and documents the octagonal form and open finial socket (https://encykorea.aks.ac.kr/Article/E0034132). The National Archives describes the carved rafters and tile channels (https://www.ehistory.go.kr/view/photo?mediaid=19284&mediasrcgbn=PT). The 1.61 x 2.30 x 1.61 m envelope includes estimated horizontal dimensions. Individual stone profiles, rafter count and spacing, relief depths and socket dimensions are estimates. Figural and cloud relief and weathered losses are omitted. Reimport checks cover the grounded silhouette, all eight eaves, socket and rafter clearances. Meters, Y-up, centered base at Y=0, modeled door face toward local +Z. Unplaced pending confirmation of exact base center, contact grade and true bearing. See audit/regional-landmarks/hwasun-ssangbongsa-cheolgam-stupa.md."
+}
