@@ -269,11 +269,21 @@ export function visibleChunk(P, st, hour) {
  * 지역 질의: 청크 목록(chunks: 청크 인덱스 배열) 주변에서 지금 '밖에 보이는' 시민.
  * 반환 { outdoor: Map(chunk → 수), byAct, sample: [{ i, chunk, act, role, persona, frac }], evaluated }
  */
-export function queryLocal(P, chunks, day, weekend, hour, { sampleMax = 256 } = {}) {
-  const want = new Set(chunks), zones = new Set();
+// 청크들의 구역과 그 이웃 구역(경로, 나들이가 구역 경계를 넘음)
+function zonesOf(P, chunks) {
+  const zones = new Set();
   for (const c of chunks) { const z = P.zOf[c]; zones.add(z); }
-  // 이웃 구역도 포함(경로, 나들이가 구역 경계를 넘음)
   for (const z of [...zones]) for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) { const n = P.zMap.get((P.zgx[z] + dx) + ',' + (P.zgz[z] + dy)); if (n !== undefined) zones.add(n); }
+  return zones;
+}
+// queryLocal이 볼 사람들의 하루 일과를 미리 계산해 둔다(생성기, 128명마다 yield). 결과는 schedOf 기억과 같아 질의 결과는 그대로고,
+// 구역을 처음 지날 때 수천 명 일과를 한 프레임에 계산하던 것(첫 질의 약 44 ms)을 여러 프레임에 나눈다
+export function* warmLocal(P, chunks, day, weekend) {
+  let n = 0;
+  for (const z of zonesOf(P, chunks)) for (const { st: s, ids } of [P.byHome, P.byWork]) for (let k = s[z]; k < s[z + 1]; k++) { if (n >= 12000) return; schedOf(P, ids[k], day, weekend); if (!(++n & 127)) yield; } // 기억 한도(16384) 안에서만
+}
+export function queryLocal(P, chunks, day, weekend, hour, { sampleMax = 256 } = {}) {
+  const want = new Set(chunks), zones = zonesOf(P, chunks);
   const seg = new Float32Array(SEG * MAX_SEG), st = [0, 0, 0, 0], stamp = P._stamp, q = P._q = (P._q + 1) >>> 0 || 1;
   const outdoor = new Map(), byAct = [0, 0, 0, 0, 0], sample = [];
   let evaluated = 0;
