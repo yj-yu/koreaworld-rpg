@@ -7,9 +7,9 @@
 const D = document, U = p => new URL(p, D.baseURI).href;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
-// 받침에 맞춘 조사: {f}를, {c}가, {f}와, {w}로 처럼 쓰면 이름 끝 글자에 맞게 바꾼다
+// 받침에 맞춘 조사: {f}를, {c}가, {f}와, {w}로 처럼 쓰면 이름 끝 글자에 맞게 바꾼다. 영어 화면이면 틀 글을 먼저 사전으로 바꾼다
 const JO = { '를': ['를', '을'], '을': ['를', '을'], '가': ['가', '이'], '이': ['가', '이'], '와': ['와', '과'], '과': ['와', '과'], '는': ['는', '은'], '은': ['는', '은'], '로': ['로', '으로'] };
-const fill = (s, v) => String(s).replace(/\{(\w+)\}(를|을|가|이|와|과|는|은|로)?/g, (_, k, j) => {
+const fill = (s, v) => String(window.__i18n?.tr?.(s) ?? s).replace(/\{(\w+)\}(를|을|가|이|와|과|는|은|로)?/g, (_, k, j) => {
   const x = String(v[k] ?? ''); if (!j) return x;
   const q = x.charCodeAt(x.length - 1) - 0xAC00, bat = q >= 0 && q < 11172 ? q % 28 : 0;
   return x + JO[j][bat && !(j === '로' && bat === 8) ? 1 : 0];
@@ -117,7 +117,7 @@ export async function start(n, h) {
   // 오늘의 소원(wish.js): 마음 상태에 맞는 소원 하나. 플레이어가 세상에서 직접 해 주면 이루어지고, 떠난 뒤 한 줄에도 남는다
   const ws = await import(U('god/wish.js')).then(W => W.start({ n, sit, v, npc, fill, onDone: e => { me.e = e; } })).catch(() => null);
   if (run !== me) return;
-  const head = `<div class="k">${esc(J.ui.k0)}</div><div class="m"><span>${esc(J.ui.mind)}</span>: <span translate="no">${esc(J.mind[sit] || J.mind.ok)}</span>${st ? `, <span>삶의 만족</span> ${st.p.ls}/10` : ''}</div>` + pfLine()
+  const head = `<div class="k">${esc(J.ui.k0)}</div><div class="m"><span>${esc(J.ui.mind)}</span>: <span translate="no">${esc(fill(J.mind[sit] || J.mind.ok, v))}</span>${st ? `, <span>삶의 만족</span> ${st.p.ls}/10` : ''}</div>` + pfLine()
     + (prev ? `<div class="bk" translate="no">${esc(fill(J.ui.back, { ...v, e: prev[1] }))}</div>` : '')
     + (ws ? `<div class="w"><span>${esc(J.ui.wish)}</span>: <span translate="no">${esc(ws)}</span></div>` : '');
   // 오늘 이미 이 사람의 아침 장면을 골랐으면 다시 묻지 않는다

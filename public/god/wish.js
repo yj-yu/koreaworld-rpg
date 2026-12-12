@@ -7,6 +7,8 @@ const D = document, U = p => new URL(p, D.baseURI).href;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 const G = () => window.__game;
+// 영어 화면: 틀 글을 먼저 사전(public/i18n/en.json)으로 바꾼 뒤 이름을 채운다 (채운 글은 사전 키와 맞지 않으므로)
+const L = s => window.__i18n?.tr?.(s) ?? s;
 const god = () => window.__god || { s: {}, sv() {} };
 const CSS = `#god-wish{position:fixed;left:12px;bottom:206px;z-index:11;max-width:min(330px,70vw);padding:6px 12px 6px 10px;border-radius:14px;background:#1c1530e6;border:1px solid #fbbf2455;
 color:#f1f5f9;font:600 12px/1.4 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;box-shadow:0 4px 14px #0005;pointer-events:none;transition:opacity .3s,border-color .3s}
@@ -42,14 +44,14 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
   let w = null, at = null;
   for (let i = 0; i < pool.length && !w; i++) { const c = pool[(h + i) % pool.length], p = spot(c, n, npc); if (p) { w = c; at = p; } }
   if (!w) return null;
-  const text = fill(w.t, v);
+  const text = fill(L(w.t), v);
   if (!D.getElementById('god-wish-css')) { const st = D.createElement('style'); st.id = 'god-wish-css'; st.textContent = CSS; D.head.appendChild(st); }
   const el = D.createElement('div'); el.id = 'god-wish'; el.setAttribute('role', 'status'); D.body.appendChild(el);
   const me = { n, w, at, el, t: 0, won0: null, done: false };
   cur = me;
   G()?.ensureQuests?.().then(q => { me.won0 = q.state.won; }, () => {});
-  const dirOf = (x, z, p) => J.ui.dirs[Math.round(((Math.atan2(x - p.x, p.z - z) * 57.3 + 360) % 360) / 45) & 7];
-  const show = sub => { el.innerHTML = `<small><span>${esc(fill(J.ui.k, v))}</span></small><span translate="no">${esc(text)}</span>${sub ? `<em>${sub}</em>` : ''}`; };
+  const dirOf = (x, z, p) => L(J.ui.dirs[Math.round(((Math.atan2(x - p.x, p.z - z) * 57.3 + 360) % 360) / 45) & 7]);
+  const show = sub => { el.innerHTML = `<small><span>${esc(fill(L(J.ui.k), v))}</span></small><span translate="no">${esc(text)}</span>${sub ? `<em>${sub}</em>` : ''}`; };
   show('');
   const finish = async () => {
     if (me.done) return; me.done = true;
@@ -59,7 +61,7 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
     if (w.comfort) await import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).then(P => P.comfort(n)).catch(() => {});
     const e = fill(w.e, v), t = s.t ||= {}; t[n.uuid] = [day(), e]; god().sv();
     G()?.ensureQuests?.().then(q => q.addXp?.(J.xp, 0), () => {});
-    el.classList.add('ok'); el.innerHTML = `<small>${esc(fill(J.ui.done, v))}</small><span translate="no">${esc(fill(w.r, v))}</span><em>${esc(fill(J.ui.xp, { x: J.xp }))}</em><small>${esc(fill(J.ui.today, { c: s.wd[day()] }))}</small>`;
+    el.classList.add('ok'); el.innerHTML = `<small>${esc(fill(L(J.ui.done), v))}</small><span translate="no">${esc(fill(L(w.r), v))}</span><em>${esc(fill(L(J.ui.xp), { x: J.xp }))}</em><small>${esc(fill(L(J.ui.today), { c: s.wd[day()] }))}</small>`;
     onDone?.(e);
     setTimeout(() => { if (cur === me) stop(); }, 12000);
   };
@@ -71,13 +73,13 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
     if (me.done || D.hidden) return;
     const p = G()?.st?.pos; if (!p) return;
     if (w.k === 'earn') {
-      G()?.ensureQuests?.().then(Q => { if (me.won0 == null) me.won0 = Q.state.won; const left = w.v - (Q.state.won - me.won0); left <= 0 ? finish() : show(esc(fill(J.ui.earn, { m: left.toLocaleString() }))); }, () => {});
+      G()?.ensureQuests?.().then(Q => { if (me.won0 == null) me.won0 = Q.state.won; const left = w.v - (Q.state.won - me.won0); left <= 0 ? finish() : show(esc(fill(L(J.ui.earn), { m: left.toLocaleString() }))); }, () => {});
       return;
     }
     if (w.k === 'act') return;
     const d = Math.hypot(at.x - p.x, at.z - p.z);
     if (w.k === 'meet') return d <= 35 ? finish() : show(`${Math.round(d)}m ${dirOf(at.x, at.z, p)}`);
-    if (d <= 40) { me.t++; if (me.t >= w.s) return finish(); show(esc(fill(J.ui.stay, { s: w.s - me.t }))); }
+    if (d <= 40) { me.t++; if (me.t >= w.s) return finish(); show(esc(fill(L(J.ui.stay), { s: w.s - me.t }))); }
     else show(`${Math.round(d)}m ${dirOf(at.x, at.z, p)}`);
   }, 1000);
   me.stop = () => { clearInterval(tm); removeEventListener('koop:act', onAct); el.remove(); };
