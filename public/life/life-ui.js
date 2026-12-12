@@ -1,6 +1,7 @@
 // 나의 생활 창 (public/life/life.js 가 처음 열 때 불러온다): 상태, 우리 집(아이소메트릭 방 꾸미기, 가구 사용, 집들이), 인생 목표, 능력, 일기
 // 가구, 벽지, 바닥, 사용 효과: public/data/life-ui.json
 import { shade } from './life.js';
+import { monthOf } from '../god/body.js';
 const D = document, U = p => new URL(p, D.baseURI).href, $ = id => D.getElementById(id);
 const { max, min, round, floor, hypot, random } = Math;
 const cl = (v, a = 0, b = 100) => max(a, min(b, v));
@@ -29,12 +30,17 @@ export async function mountUi(c) {
     win.innerHTML = `<div class=lf-hd><b>🙂 ${T.title}</b><nav>${tabs}</nav><button class=lf-x data-a="${on(close)}">✕</button></div><div class=lf-bd>${body()}</div>`;
     if (tab === 'home' && home()) mountRoom(); else { cancelAnimationFrame(raf); raf = 0; cv = null; }
   }
+  /* 이 몸의 한 달 돈 흐름 (public/god/body.js monthOf, 추정): 실수령, 생활비 몫, 저축, 배우자 벌이 */
+  function money(n) {
+    const m = monthOf(n), w = v => fill(T.manWon, { n: (Math.round(v / 1e4) * 1e4).toLocaleString() });
+    return '<br>' + fill(T.bodyMoney, { i: w(m.net), c: w(m.C), s: w(m.save) }) + (m.sp ? ' ' + (m.sp.work ? fill(T.bodyDual, { v: w(m.sp.net) }) : T.bodySingle) : '');
+  }
   function body() {
     if (tab === 'me') {
       const s = moodScore(), m = moodOf(s), L = mls();
       // 지금 몸: 욕구, 능력, 지갑, 집, 관계는 이 몸의 것, 레벨과 권능은 신의 것 (public/god/body.js)
       const bn = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n;
-      return `<p class=lf-note>🫀 ${bn ? fill(T.bodyNpc, { n: esc(bn.displayName), a: bn.age, j: esc(bn.occupation || '') }) : T.bodyMe} ${T.bodyNote}</p>`
+      return `<p class=lf-note>🫀 ${bn ? fill(T.bodyNpc, { n: esc(bn.displayName), a: bn.age, j: esc(bn.occupation || '') }) : T.bodyMe} ${T.bodyNote}${bn ? money(bn) : ''}</p>`
         + `<div class=lf-mood style="--mc:${m[3]}"><span>${m[1]}</span><div><small>${T.moodNow}</small><b>${m[2]}</b>${bar(s, m[3])}</div></div>`
         + `<h4>${T.needsH}</h4>` + J.needs.map(([k, i, l]) => `<div class=lf-need><span>${i} ${l}</span>${bar(sv.n[k], sv.n[k] < 20 ? '#ef4444' : sv.n[k] < 45 ? '#f59e0b' : '#22c55e')}<em>${sv.n[k].toFixed(0)}</em></div>`).join('')
         + `<h4>${T.mlH}</h4><div class=lf-mls>` + (L.map(([k, t]) => { const x = J.moodlets[k]; return `<span class="${x[2] < 0 ? 'neg' : ''}">${x[0]} ${x[1]} <b>${x[2] > 0 ? '+' : ''}${x[2]}</b><small>${max(1, round((t - Date.now()) / 6e4))}분</small></span>`; }).join('') || `<small>${T.noMl}</small>`) + '</div>'
