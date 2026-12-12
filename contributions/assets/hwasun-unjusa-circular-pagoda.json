@@ -1,0 +1,13 @@
+{
+  "id": "hwasun-unjusa-circular-pagoda",
+  "kind": "landmark",
+  "name": "Circular Multi-story Stone Pagoda of Unjusa Temple, Hwasun (화순 운주사 원형 다층석탑)",
+  "files": ["models/heroes/hwasun-unjusa-circular-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.8799934, 34.9248987],
+  "notes": "Original Blender geometry in meters, +Y up, with the footprint centered at Y=0. The Korea Heritage Service map control gives the provisional WGS84 locator [126.8799934, 34.9248987] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123607980000). The Academy of Korean Studies publishes the 5.71 m height and documents the ten-sided pedestal, 16 lotus petals and first-tier double incision (https://encykorea.aks.ac.kr/Article/E0040382). Dated 2017 approaches and close-ups support the six surviving eaves and base profile (https://dapsa.kr/blog/?p=34795). The 2.80 x 2.81 m plan envelope, individual course dimensions, seam widths, incision depths and granite color are estimates. Blender renders and ray checks of the exported GLB verified the six roof projections, drum incisions, lotus divisions and ten pedestal sides. Focused validation passed at 1,257,192 bytes, 36,100 triangles, one draw call and zero textures. Exact footing center, ground grade and bearing of the pedestal joints are unresolved. The asset remains unplaced. See audit/regional-landmarks/hwasun-unjusa-circular-pagoda.md."
+}

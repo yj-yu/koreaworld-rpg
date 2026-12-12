@@ -1,0 +1,13 @@
+{
+  "id": "yeosu-geomundo-old-lighthouse",
+  "kind": "landmark",
+  "name": "Old Geomundo Lighthouse, Yeosu (여수 거문도 옛 등대)",
+  "files": ["models/heroes/yeosu-geomundo-old-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.3221526, 34.0070242],
+  "notes": "Original Blender geometry of the preserved 1905 tower on Seodo, Samsan-myeon. The Yeosu maritime authority publishes a 6.4 m height and identifies the old tower as round and white, built of brick, stone and concrete (https://yeosu.mof.go.kr/ko/page.do?menuIdx=3951). The reference approaches are the two-tower view from 2006 (https://www.flickr.com/photos/96709280@N00/637439778/), the 2007 entry view (https://www.flickr.com/photos/68558939@N00/1588201586/), and Seonho Byeon's October 2022 lantern view (https://www.ibiblio.org/lighthouse/krsams.htm). The 3.06 m modeled shoulder diameter, 2.62 m gallery diameter, gallery height of 3.67 m, portico depth, glazing spacing and hardware dimensions are visual estimates. Blender reimport checked the Y=0 base, 6.40 m height, two drum radii, gallery projection, recessed porch and open rail clearance. Focused validation passed at 222948 bytes, 6168 triangles, four draw calls and zero embedded textures. The WGS84 origin in the manifest is a provisional shared station locator from the reference photo's map link (https://maps.app.goo.gl/rgeqfS59Zm3TVmuf6). The two-tower photo establishes the old tower beside the approach to the new tower. The old tower's surveyed center, true doorway bearing and contact grade remain open. The GLB is unplaced, in meters and Y-up, with the lower drum centered on the local origin and +Z facing the entry. See audit/regional-landmarks/yeosu-geomundo-old-lighthouse.md."
+}

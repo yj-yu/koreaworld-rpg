@@ -1,0 +1,13 @@
+{
+  "id": "namwon-old-seodo-station",
+  "kind": "landmark",
+  "name": "Old Seodo Station, Namwon (남원 구 서도역)",
+  "files": ["models/heroes/namwon-old-seodo-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.330616, 35.489819],
+  "notes": "Original, unplaced Blender exterior of the preserved station house at 32 Seodo-gil, Samae-myeon. Korea Tourism Organization confirms the address and distinction from the replacement station (https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=01ea7149-6dcf-4c23-88e7-3030e5536e7a). Film Korea's provisional WGS84 locator and Jeonju Film Commission gallery establish the present site, long tile gable, lower post-supported platform canopy, projecting multi-pane bay and square-side entrance hood (https://ifc.filmkorea.or.kr/location/location_view.jsp?id=313034&page=243). OpenStreetMap contributors' former rail alignment (https://www.openstreetmap.org/way/1574163217) gives a roughly 130-degree axis and suggests the platform faces roughly 220 degrees true. This is inferred from the rail line and overhead view. A georeferenced footprint, true wall bearing and threshold grades remain to be confirmed before placement. No surveyed building dimensions were found. All model dimensions, including overall 16.78 x 4.55 x 7.62 m in X/Y/Z and 0.9 m platform bay projection, are visual estimates. Tile overlaps, joinery, glazing and wood weathering are simplified. The export uses meters and +Y up, centered at grade with the platform facing local +Z. Three Cycles renders and ray checks on the reimported GLB verified the ridge and eave levels, bay projection, and recessed sash. Focused validation passed at 1177784 bytes, 16028 triangles, one draw call and zero textures. See audit/regional-landmarks/namwon-old-seodo-station.md."
+}

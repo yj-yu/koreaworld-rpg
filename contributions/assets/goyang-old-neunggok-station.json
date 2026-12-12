@@ -1,0 +1,13 @@
+{
+  "id": "goyang-old-neunggok-station",
+  "kind": "landmark",
+  "name": "Old Neunggok Station, Goyang (고양 구 능곡역)",
+  "files": ["models/heroes/goyang-old-neunggok-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.819226, 37.620686],
+  "notes": "Original Blender exterior of the preserved station house at 61 Todang-ro, Deogyang-gu, Goyang, now Neunggok 1904. Goyang Tourism supplies the address, provisional WGS84 locator and front photo (https://www.goyang.go.kr/visitgoyang/www/tourRsrcView.do?categ=1669872887926&key=205&tourRsrcNo=944). The city's May 2021 publication establishes the raised center, hipped roofs, two lower wings and tracks behind the building (https://www.goyang.go.kr/webcontent/intra/newslet/2021/5/3/49bfeedb-d117-4d4a-99ed-4b0ffe6c46f8.pdf#page=1). The close front and October 2026 published oblique (https://nemo75894.tistory.com/169) show the lifted concrete eave corners, soffit ribs and openings. OpenStreetMap way 896567007 gives an adjacent track axis near 136/316 degrees true. Comparing it with the 2021 view suggests a forecourt-facing normal near 46 degrees true. Exact footprint center, bearing and threshold grade remain unverified. The model is unplaced, in meters and +Y up, with a grade-centered origin and the forecourt toward local +Z. No surveyed linear dimensions were available. The 41.00 x 7.23 x 12.24 m export bounds, 6.90 m central ridge and 0.61 m eave corner rise are visual estimates. Rear opening positions, roof seam sections, secondary nameboard lettering and trim are simplified. The reimported GLB passed two Blender renders and ray checks of the ridge levels, eave sweep, soffit support and recessed doors. Focused validation passed at 1186008 bytes, 15156 triangles, one draw call and zero textures. See audit/regional-landmarks/goyang-old-neunggok-station.md."
+}
