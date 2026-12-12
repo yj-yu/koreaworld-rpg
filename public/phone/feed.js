@@ -7,7 +7,7 @@
 const D = document, U = p => new URL(p, D.baseURI).href;
 const hs = s => { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return h >>> 0; };
 const L = s => window.__i18n?.tr?.(s) ?? s;
-const fill = (s, v) => String(L(s)).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+const fill = (s, v) => String(L(s)).replace(/\{(\w+)\}/g, (_, k) => v[k] != null && v[k] !== '' ? L(String(v[k])) : ''); // 영어 모드: 이름, 장소도 로마자로
 const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
 const KEY = 'seoulworld-rpg.feed.v1', SLOT = 6e5;
 const NEED = new Set(['lonely', 'st_work', 'st_money', 'st_family', 'st_health', 'st_study', 'busy', 'low']);
@@ -18,6 +18,7 @@ export async function create(G) {
   sv.c ||= {}; sv.l ||= {};
   const save = () => { for (const k of ['c', 'l']) { const ks = Object.keys(sv[k]); if (ks.length > 300) for (const x of ks.slice(0, ks.length - 300)) delete sv[k][x]; } try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch {} };
   let tab = 'all', cache = null, cT = 0;
+  const yo = new Set(); // 글을 누르면 그 사람이 왜 힘든지(마음 모형)를 펼친다. 피드 자체는 사람 글만 보이게
   const god = () => window.__god?.s || {};
   const vars = c => { const a = c.anchors || {}; return { n: c.displayName, o: c.occupation || '', g: c.districtShort || c.district || '', h: a.home?.label || '', w: a.work?.label || a.home?.label || '', l: a.leisure?.label || a.home?.label || '' }; };
   const sitOf = c => { if (!PY) return 'ok'; const s = PY.state(c); return s.r.relief && s.p.lonely ? 'relief' : s.t.sit; };
@@ -79,16 +80,17 @@ export async function create(G) {
         // 좋아요는 대부분 적게, 가끔 많이 (실제 동네 계정처럼)
         const likes = (r < 45 ? 0 : r < 75 ? 1 + r % 3 : r < 93 ? 3 + r % 9 : 12 + r % 40) + (lk ? 1 : 0);
         const tm = m < 1 ? L(J.ui.now) : m < 60 ? fill(J.ui.ago, { m }) : fill(J.ui.hr, { h: Math.floor(m / 60) });
-        const tag = p.tag && !p.t.includes(p.tag) ? p.tag : '';
+        const tag = p.tag && !p.t.includes(p.tag) && !p.t.includes(L(p.tag)) ? p.tag : '';
         const myC = J.c[p.sit] || J.c.x, rep = J.r[need ? 'need' : 'x'];
-        return `<div class=fd><div class=fd-h><button class=fd-au data-k=${A(() => X.profile(c.uuid))}><i>${X.face(c)}</i><b translate="no">${esc(c.displayName)}</b></button>`
+        return `<div class=fd><div class=fd-h><button class=fd-au data-k=${A(() => X.profile(c.uuid))}><i>${X.face(c)}</i><b translate="no">${esc(L(c.displayName))}</b></button>`
           + `<small>${esc(tm)}</small></div>`
-          + (p.was ? `<div class=fd-was>${esc(L(p.was === 2 ? J.ui.since : J.ui.was))}</div>` : tag ? `<div class=fd-tag translate="no">📍 ${esc(tag)}</div>` : '')
-          + `<p translate="no">${esc(p.t)}</p>`
+          + (p.was ? `<div class=fd-was>${esc(L(p.was === 2 ? J.ui.since : J.ui.was))}</div>` : tag ? `<div class=fd-tag translate="no">📍 ${esc(L(tag))}</div>` : '')
+          + `<p translate="no"${need ? ` class=fd-tap data-k=${A(() => { yo.has(p.id) ? yo.delete(p.id) : yo.add(p.id); ui.refresh(); })}` : ''}>${esc(p.t)}</p>`
+          + (need && yo.has(p.id) && PY?.why ? ((y) => y.length ? `<div class=fd-why><span>${esc(L(J.ui.why))}</span> <span translate="no">${esc(y.map(L).join(', '))}</span></div>` : '')(PY.why(c)) : '')
           + `<div class=fd-a><button data-k=${A(() => { lk ? delete sv.l[p.id] : (sv.l[p.id] = 1); save(); ui.refresh(); })}>${lk ? '❤️' : '🤍'}${likes ? ' ' + likes : ''}</button>`
           + `<button${cm ? ' disabled' : ''} data-k=${A(() => warm(p, ui))}>💬 ${esc(L(J.ui.warm))}${cm ? ' 1' : ''}</button>`
           + `<button class=fd-p data-k=${A(() => possess(p, ui))}>👤 ${esc(L(J.ui.possess))}</button></div>`
-          + (cm ? `<div class=fd-r><b>${esc(L(J.ui.me))}</b> <span translate="no">${esc(L(myC[hs('c' + p.id) % myC.length]))}</span><br><b translate="no">${esc(c.displayName)}</b> <span translate="no">${esc(L(rep[hs('r' + p.id) % rep.length]))}</span></div>` : '') + '</div>';
+          + (cm ? `<div class=fd-r><b>${esc(L(J.ui.me))}</b> <span translate="no">${esc(L(myC[hs('c' + p.id) % myC.length]))}</span><br><b translate="no">${esc(L(c.displayName))}</b> <span translate="no">${esc(L(rep[hs('r' + p.id) % rep.length]))}</span></div>` : '') + '</div>';
       }).join('');
       return h + note(L(J.ui.fic));
     },

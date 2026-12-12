@@ -78,6 +78,21 @@ export function fromNpc(n) {
   return { id: hashStr(n.uuid), age, sx, emp, fz, inc, workH: emp ? Math.min(70, wd * 5) : 0, commH: dur('commute_transit', r => r[0] < 10.5 || r[0] >= 15.5), /* 점심 이동은 통근에서 뺀다 */ ties: (n.ties || []).length + (n.rel || []).length || 2 };
 }
 
+// 왜 힘든가: 모형이 이 사람의 외로움, 스트레스, 시간 빈곤을 높게 잡은 입력 (위 profile의 항과 같은 기준). 화면에는 최대 n개.
+export function why(P, p, d, n = 2) {
+  const out = [], care = d.sx && d.age >= 30 && d.age < 50 && d.fz >= 3;
+  if (p.lonely || p.iso) { if (d.fz === 1) out.push('혼자 삶'); if (p.iso) out.push('자주 연락하는 사람이 거의 없음'); }
+  if (d.workH > 52) out.push('주 52시간 넘게 일함');
+  if (d.commH > 1.5) out.push('출퇴근 하루 1시간 반 넘게');
+  if (p.stress && care) out.push('집에서 챙길 식구가 많음');
+  if (p.inc < (P.incMed?.[band5(d.age)] || 300) * 0.6) out.push('소득이 또래보다 낮은 편');
+  if (p.timePoor && !(d.workH > 52)) out.push('평일에 자기 시간이 거의 없음');
+  if (p.lonely && !p.iso && (d.ties ?? 2) <= 3) out.push('가까운 사람이 적음');
+  if ((p.lonely || p.stress) && p.b5[4] > 0.5) out.push('걱정이 많은 성격');
+  if ((p.lonely || p.stress) && p.b5[2] < -0.5) out.push('먼저 연락하는 게 어려운 성격');
+  return out.slice(0, n);
+}
+
 // ===== 게임 연결: 시민별 캐시, 오늘 상태, 말벗 기록(localStorage), 표본 집계 =====
 const PK = 'seoulworld-rpg.psy.v1';
 export const kday = () => { const d = new Date(Date.now() + 9 * 3600e3); return d.getUTCFullYear() * 1e4 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
@@ -107,7 +122,7 @@ export function mount(P, o = {}) {
     const q = x => a.n ? Math.round(1000 * x / a.n) / 10 : 0;
     return { n: a.n, ls: a.n ? Math.round(10 * a.ls / a.n) / 10 : 0, lonely: q(a.lonely), iso: q(a.iso), stress: q(a.stress), busy: a.emp ? Math.round(1000 * a.busy / a.emp) / 10 : 0, eased: a.eased, mood: a.mood };
   };
-  return { P, prof, state, comfort, agg, rel };
+  return { P, prof, state, comfort, agg, rel, why: (n, k) => why(P, prof(n), fromNpc(n), k) };
 }
 let mq = null;
 /** 브라우저: psyche.json을 한 번만 받아 mount 한다 (base: 게임 문서 주소) */

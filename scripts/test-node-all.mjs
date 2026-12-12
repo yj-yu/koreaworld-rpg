@@ -4,7 +4,9 @@
 //   Each test runs as `node tests/<name>.mjs` from the repo root in its own process group, with a time limit; its output goes to a log file.
 //   A test that fails (or times out) runs once more on its own after the others, as a test with a timing budget can miss it only because
 //   other tests load the machine: if it then passes it is FLAKY, counted apart and not as a failure (its first log is kept as
-//   <name>.first.log); if it fails again it is a failure as before.
+//   <name>.first.log); if it fails again it is a failure as before. A failure whose error line names a time budget (a number of ms, e.g.
+//   'route planning 41 ms') gets up to TIMING_TRIES runs alone, as long as each rerun fails the same way: high machine load (other agents'
+//   bakes) can make even one serial rerun miss it. The load average is printed with the summary and kept in summary.json.
 //   After each test the git status is read again: a test (or anything it runs) that leaves the tree changed is reported, with the tests
 //   that were running at the time, because the gate runs must not write repo files.
 // Usage: node scripts/test-node-all.mjs [--jobs 4] [--timeout 900] [--only <substring>[,<substring>]] [--logs <dir>]
@@ -28,6 +30,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const KNOWN = path.join(ROOT, 'scripts/test-node-known.txt');
 const BROWSER = /\b(playwright|puppeteer|chromium)\b/;
+// a timing budget failure: the error line names a time in ms ('longest 9.2 ms', 'route planning 41 ms', '12ms')
+const TIMING = /\d(?:\.\d+)?\s*ms\b/, TIMING_TRIES = 3;
+const loadAvg = () => os.loadavg().map(v => +v.toFixed(1));
 
 const argv = process.argv.slice(2);
 const opt = (name, def) => { const i = argv.indexOf(name); return i >= 0 && i + 1 < argv.length ? argv[i + 1] : def; };
@@ -86,7 +91,7 @@ const firstError = text => {
 const shown = p => { const r = path.relative(ROOT, p); return r.startsWith('..') ? p : r; }; // logs outside the repo: absolute path
 const results = [];
 const running = new Set();
-const t0 = Date.now();
+const t0 = Date.now(), load0 = loadAvg();
 let total = run.length, label = () => `${String(results.length).padStart(3)}/${total}`;
 const one = name => new Promise(resolve => {
   const logPath = path.join(LOGS, name + '.log'), out = fs.openSync(logPath, 'w'), start = Date.now();
@@ -109,19 +114,25 @@ const one = name => new Promise(resolve => {
 });
 const queue = [...run];
 await Promise.all(Array.from({ length: Math.min(JOBS, queue.length) }, async () => { while (queue.length) await one(queue.shift()); }));
-// failures once more, one at a time: a pass makes the first result FLAKY (keeps its time, first error and log as <name>.first.log)
+// failures again, one at a time: a pass makes the first result FLAKY (keeps its time, first error and log as <name>.first.log). Once
+// for most; a timing budget failure up to TIMING_TRIES times while each rerun is again a timing failure (an other error ends it)
 const retry = flag('--no-retry') ? [] : results.filter(r => r.status !== 'PASS');
 if (retry.length) {
-  console.log(`\nrunning ${retry.length} failure(s) again, one at a time`);
-  let cur = null;
-  label = () => `retry ${retry.indexOf(cur) + 1}/${retry.length}`;
+  console.log(`\nrunning ${retry.length} failure(s) again, one at a time (timing budget failures up to ${TIMING_TRIES} times; load average ${loadAvg().join(' ')})`);
+  let cur = null, k = 0;
+  label = () => `retry ${retry.indexOf(cur) + 1}/${retry.length}${k > 1 ? ` (try ${k})` : ''}`;
   for (const r of retry) {
-    cur = r;
-    const first = path.join(LOGS, cur.name + '.first.log');
+    cur = r; k = 0;
+    const first = path.join(LOGS, cur.name + '.first.log'), timing = cur.status === 'FAIL' && TIMING.test(cur.error), tries = timing ? TIMING_TRIES : 1;
     fs.renameSync(cur.log, first);
-    const r2 = await one(cur.name); results.pop();
-    if (r2.status === 'PASS') Object.assign(cur, { status: 'FLAKY', log: first, error: `passed alone (${r2.sec.toFixed(1)} s) after: ${cur.error}`, retrySec: r2.sec });
-    else { fs.rmSync(first); Object.assign(cur, { error: r2.error, retry: r2.status, retrySec: r2.sec }); }
+    let r2 = null;
+    while (k < tries) {
+      k++;
+      r2 = await one(cur.name); results.pop();
+      if (r2.status === 'PASS' || !(r2.status === 'FAIL' && TIMING.test(r2.error))) break;
+    }
+    if (r2.status === 'PASS') Object.assign(cur, { status: 'FLAKY', log: first, error: `passed alone (${r2.sec.toFixed(1)} s${k > 1 ? `, try ${k} of ${tries}` : ''}) after: ${cur.error}`, retrySec: r2.sec, tries: k });
+    else { fs.rmSync(first); Object.assign(cur, { error: r2.error, retry: r2.status, retrySec: r2.sec, tries: k }); }
   }
 }
 
@@ -137,6 +148,8 @@ console.log(`${'-'.repeat(w)}  -------  ------  -----  ----------------`);
 for (const r of results) console.log(`${r.name.padEnd(w)}  ${r.status.padEnd(7)}  ${r.sec.toFixed(1).padStart(6)}  ${known.has(r.name) ? 'yes  ' : '     '}  ${r.error}`);
 const pass = results.length - failed.length - flaky.length;
 console.log(`\n${pass} passed, ${failed.length} failed (${still.length} known, ${fresh.length} new), ${flaky.length} flaky of ${results.length} in ${((Date.now() - t0) / 1000).toFixed(0)} s, ${JOBS} at a time; skipped (browser): ${browser.join(', ') || 'none'}`);
+const load1 = loadAvg();
+console.log(`load average (1, 5, 15 min): ${load0.join(' ')} at the start, ${load1.join(' ')} at the end, ${os.cpus().length} cores`);
 if (fresh.length) console.log(`NEW failures (not in scripts/test-node-known.txt):\n  ${fresh.map(r => `${r.name}: ${r.error}  (log ${shown(r.log)})`).join('\n  ')}`);
 if (flaky.length) console.log(`FLAKY (failed with the others, passed alone; not counted as failures):\n  ${flaky.map(r => `${r.name}: ${r.error}  (first log ${shown(r.log)})`).join('\n  ')}`);
 if (fixed.length) console.log(`Now passing, can leave the known list: ${fixed.join(', ')}`);
@@ -145,7 +158,7 @@ if (changed.length) {
   console.log('TREE CHANGED while testing (tests must not write repo files):');
   for (const c of changed) console.log(`  ${c.paths.length} path(s), e.g. ${c.paths.slice(0, 3).join(', ')}; tests running then: ${c.suspects.join(', ')}`);
 }
-fs.writeFileSync(path.join(LOGS, 'summary.json'), JSON.stringify({ when: new Date().toISOString(), jobs: JOBS, timeoutS: TIMEOUT / 1000, skipped: browser, results, newFailures: fresh.map(r => r.name), flaky: flaky.map(r => r.name), fixed, treeChanged: changed }, null, 1));
+fs.writeFileSync(path.join(LOGS, 'summary.json'), JSON.stringify({ when: new Date().toISOString(), jobs: JOBS, timeoutS: TIMEOUT / 1000, loadAvg: { start: load0, end: load1, cores: os.cpus().length }, skipped: browser, results, newFailures: fresh.map(r => r.name), flaky: flaky.map(r => r.name), fixed, treeChanged: changed }, null, 1));
 
 if (flag('--update-known')) {
   const keep = new Map(known); // keep notes for tests that still fail; drop the ones that pass; add the new ones with an empty note

@@ -150,3 +150,49 @@ export function predict(P, est, cond = {}, N = 1500, seed = 7) {
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   return Object.fromEntries(Object.keys(acc).map(k => [k, { m: mean(acc[k]), lo: q(acc[k], 0.1), hi: q(acc[k], 0.9), base: mean(base[k]) }]));
 }
+
+// ---- 플레이가 문항 답을 미리 채우고, 꼭 필요한 문항만 묻는다 (컴퓨터 적응형 검사, CAT) ----
+// 지금 사후분포에서 문항 i의 응답(1~5) 예측 분포: 응답 = center + sd * (방향 * lambda * theta + e) 를 반올림.
+export const SD_STOP = 0.65; // 이 특성의 사후 표준편차가 이보다 작으면 그 특성 문항은 묻지 않아도 된다
+export function itemPredict(est, i) {
+  const it = ITEMS[i], k = IX[it[0]], L = ITEM.lambda, m = ITEM.center + ITEM.sd * L * est.mu[k] * it[1], s = ITEM.sd * Math.sqrt(L * L * est.S[k][k] + 1 - L * L);
+  const p = [1, 2, 3, 4, 5].map(x => Phi(((x === 5 ? 99 : x + 0.5) - m) / s) - Phi(((x === 1 ? -99 : x - 0.5) - m) / s));
+  const best = p.indexOf(Math.max(...p)) + 1;
+  return { mean: m, p, best, conf: p[best - 1] };
+}
+/** 문항 하나를 더 물었을 때 그 특성의 사후분산이 줄어드는 양 (선형 가우스에서 응답과 무관하게 정해진다) */
+export function itemGain(est, i) { const k = IX[ITEMS[i][0]], v = est.S[k][k], L = ITEM.lambda; return L * L * v * v / (L * L * v + 1 - L * L); }
+/** 다음에 물을 문항: 안 답한 문항 중 정보 이득이 가장 큰 것. 그 특성이 이미 충분히 확실하면 -1 */
+export function nextItem(est, answered = {}) {
+  let bi = -1, bg = -1;
+  ITEMS.forEach((it, i) => { if (answered[i] != null) return; const k = IX[it[0]]; if (Math.sqrt(est.S[k][k]) < SD_STOP) return; const g = itemGain(est, i); if (g > bg + 1e-12) { bg = g; bi = i; } });
+  return bi;
+}
+/** Mini-IPIP 척도 점수: 특성별 답한 문항의 평균(1~5, 역채점 반영) */
+export function scaleScores(items = {}) {
+  const acc = Object.fromEntries(T5.map(k => [k, []]));
+  for (const [i, x] of Object.entries(items)) { const it = ITEMS[+i]; if (it && x >= 1 && x <= 5) acc[it[0]].push(it[1] > 0 ? x : 6 - x); }
+  return Object.fromEntries(T5.map(k => [k, acc[k].length ? { m: acc[k].reduce((a, b) => a + b, 0) / acc[k].length, n: acc[k].length } : null]));
+}
+
+// ---- 여러 평가를 한 번에: Big Five 사후분포를 다른 체계로 옮긴다 (새 질문 없음) ----
+// 각 축은 표준화 점수 d = w . theta + sqrt(1 - w.w) e 로 둔다 (w = 문헌 상관). 사후 N(mu, S)에서
+// P(d > 0) = Phi(w.mu / sqrt(w'Sw + 1 - w.w)). 남은 잡음(1 - w.w)까지 넣었으므로 "그 검사를 실제로 받으면 이쪽이 나올 확률"이다.
+// 4글자 유형: McCrae & Costa 1989 (J Pers 57:17) 남녀 표본에서 EI-외향성, SN-개방성 |r| 약 .7, TF-친화성 약 .44, JP-성실성 약 .49.
+//   공식 MBTI 검사가 아니라 Big Five에서 환산한 추정이다. 중앙값을 0으로 둔다.
+export const TYPE4 = [['E', 'I', { E: 0.74 }], ['N', 'S', { O: 0.72 }], ['F', 'T', { A: 0.44 }], ['J', 'P', { C: 0.49 }]];
+// 직업 흥미 RIASEC (Holland): Larson, Rottinghaus, Borgen 2002 메타분석과 Mount 외 2005가 보고한 범위 안의 대표값.
+//   예술형-개방성 .48, 진취형-외향성 .41, 사회형-외향성 .31, 탐구형-개방성 .28, 관습형-성실성 .22, 진취형-성실성 .22. 현실형은 성격과 거의 무관(.1 미만).
+export const RIASEC = [['R', { O: 0.08 }], ['I', { O: 0.28 }], ['A', { O: 0.48 }], ['S', { E: 0.31, A: 0.19, O: 0.12 }], ['E', { E: 0.41, C: 0.22 }], ['C', { C: 0.22, O: -0.1 }]];
+const proj = (est, w) => {
+  const v = [0, 0, 0, 0, 0]; for (const k in w) v[IX[k]] = w[k];
+  const m = v.reduce((a, x, i) => a + x * est.mu[i], 0), q = v.reduce((a, x, i) => a + x * v.reduce((b, y, j) => b + y * est.S[i][j], 0), 0), ww = v.reduce((a, x) => a + x * x, 0);
+  return { m, p: Phi(m / Math.sqrt(q + 1 - ww)) };
+};
+/** { type: 'INFJ', p: [P(첫 글자) x4], sure: 네 글자가 모두 맞을 확률, riasec: [[글자, 백분위 0~100]] 높은 순, code: 'ASI' } */
+export function profiles(est) {
+  const p = TYPE4.map(([a, , w]) => proj(est, w).p), type = TYPE4.map(([a, b], i) => (p[i] >= 0.5 ? a : b)).join('');
+  const sure = p.reduce((a, x) => a * Math.max(x, 1 - x), 1);
+  const riasec = RIASEC.map(([k, w]) => [k, 100 * proj(est, w).p]).sort((x, y) => y[1] - x[1]);
+  return { type, p, sure, riasec, code: riasec.slice(0, 3).map(x => x[0]).join('') };
+}

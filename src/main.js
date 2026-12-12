@@ -130,7 +130,7 @@ function setSkinMode(mode, silent = false) {
 function suitUp(on) {
   const next = on ? skins.suit : skins.casual;
   if (next !== person) { next.position.copy(person.position); next.quaternion.copy(person.quaternion); next.visible = person.visible; scene.remove(person); scene.add(person = next); }
-  if (!on && !isCL) avatar?.ensureReady();
+  if (!on) try { if (!isCL || localStorage.getItem(LSK[7])) avatar?.ensureReady(); } catch {}
 }
 const swapSkin = () => triggerActionG();
 

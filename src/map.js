@@ -201,7 +201,7 @@ export function makeMap(manifest, streamer = null, cfg) {
   }
 
   // 목적지 선택 공용 모드(자동 비행, 자동 주행): pickDest(제목) 동안 큰 지도 클릭, 검색 칩, Enter가 순간이동 대신 목적지를 돌려준다.
-  let pickRes = null; const hintEl = wrap.querySelector('.hint'), hint0 = hintEl?.textContent;
+  let pickRes = null; const hintEl = wrap.querySelector('.hint'), hint0 = hintEl?.innerHTML;
   const emit = (x, z, label = '') => { const r = pickRes; pickRes = null; api.toggleBig(); if (r) r(api.dest = { x, z, label }); else api.onPick?.(x, z); };
   let lastP = 0, lastX = NaN, lastZ = NaN, lastY = NaN, lastCY = NaN, lastM = '', fanG = null, stamp = 0, bigX, bigZ, bigCX, bigCZ;
   const api = {
@@ -286,7 +286,7 @@ export function makeMap(manifest, streamer = null, cfg) {
     toggleBig(st = curSt) {
       if (st) curSt = st;
       api.bigOpen = !api.bigOpen; wrap.style.display = api.bigOpen ? 'flex' : 'none';
-      if (!api.bigOpen) { if (hintEl) hintEl.textContent = hint0; if (pickRes) { const r = pickRes; pickRes = null; r(null); } }
+      if (!api.bigOpen) { if (hintEl) hintEl.innerHTML = hint0; if (pickRes) { const r = pickRes; pickRes = null; r(null); } }
       if (api.bigOpen) {
         syncCommunity();
         D.pointerLockElement && D.exitPointerLock();
@@ -312,6 +312,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       if (api.dest) dot(bg, X(api.dest.x), Z(api.dest.z), scope === S[23] ? 8 : 13);
     },
   };
+  wrap.querySelector('.map-x').onclick = () => api.bigOpen && api.toggleBig();
   big.onclick = e => {
     const r = big.getBoundingClientRect(), dm = dimsOf(SCOPES[scope]);
     emit((e.clientX - r.left) / r.width * dm.w / dm.s + dm.b.x0, (e.clientY - r.top) / r.height * dm.h / dm.s + dm.b.z0);
