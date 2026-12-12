@@ -59,7 +59,8 @@
     "sim:korea": "node --max-old-space-size=12000 research/seoulsim/korea-run.mjs --publish",
     "sim:experiments": "node --max-old-space-size=12000 research/seoulsim/experiments.mjs",
     "sim:policy": "node --max-old-space-size=12000 research/seoulsim/governance.mjs && node research/seoulsim/governance-korea.mjs",
-    "sim:social": "node --max-old-space-size=12000 research/seoulsim/social.mjs && node research/seoulsim/social-korea.mjs"
+    "sim:social": "node --max-old-space-size=12000 research/seoulsim/social.mjs && node research/seoulsim/social-korea.mjs",
+    "critic:face": "node scripts/avatar-face-critic.mjs"
   },
   "keywords": [
     "seoul",

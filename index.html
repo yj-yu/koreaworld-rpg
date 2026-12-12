@@ -596,8 +596,13 @@
       else lastBtn.style.display = 'none';
       rstBtn.addEventListener('click', () => { manual = true; setPick(bs ? bs.lat : 37.4812, bs ? bs.lon : 126.9527, '', true); });
       const qp = new URLSearchParams(location.search), qlat = parseFloat(qp.get('lat')), qlon = parseFloat(qp.get('lon'));
+      // 새 버전으로 '이 자리에서 다시 불러오기'를 한 직후(5분 안, 한 번만): 아까 있던 곳에서, 게임 중이었다면 로딩이 끝나자마자 저절로 시작
+      let rs = null; try { rs = JSON.parse(sessionStorage.getItem('koop.resume')); sessionStorage.removeItem('koop.resume'); } catch {}
+      if (rs && !(Date.now() - rs.t < 3e5)) rs = null;
       if (inKR(qlat, qlon)) { manual = true; setPick(qlat, qlon, qp.get('label') || '', false); }
-      else navigator.permissions?.query?.({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && !manual) askGps(true); }).catch(() => {});
+      else if (rs && inKR(rs.lat, rs.lon)) { manual = true; setPick(rs.lat, rs.lon, '아까 있던 곳', false); }
+      if (rs && rs.go) new MutationObserver((_, o) => { if (stBtn.style.display === 'block') { o.disconnect(); setTimeout(() => stBtn.click(), 50); } }).observe(stBtn, { attributes: true, attributeFilter: ['style'] });
+      if (!manual) navigator.permissions?.query?.({ name: 'geolocation' }).then(p => { if (p.state === 'granted' && !manual) askGps(true); }).catch(() => {});
       if (window.__bootSpawnP && !manual && !bs) locEl.textContent = defLbl();
     })();
   </script>
@@ -766,7 +771,10 @@
       const en = () => document.documentElement.lang === 'en';
       const go = () => {
         const q = new URLSearchParams(location.search), g = window.__game, P = g && g.st && g.st.pos;
-        const O = g && g.manifest && g.manifest.origin; if (P && O && isFinite(P.x)) { q.set('lat', (O.lat - P.z / O.kz).toFixed(5)); q.set('lon', (O.lon + P.x / O.kx).toFixed(5)); }
+        // 지금 자리는 주소(?lat)가 아니라 sessionStorage에 한 번만 남긴다. 주소에 남기면 그 뒤 새로고침마다 빙의 고르기와 랜덤 시민 시작이 꺼졌다.
+        // 다시 불러온 페이지는 로딩이 끝나면 저절로 시작해 그 자리로 가고, 깃든 시민은 npc-ui가 저장값으로 되살린다
+        const O = g && g.manifest && g.manifest.origin, on = document.getElementById('loading')?.style.display === 'none';
+        try { if (on && P && O && isFinite(P.x)) sessionStorage.setItem('koop.resume', JSON.stringify({ lat: +(O.lat - P.z / O.kz).toFixed(5), lon: +(O.lon + P.x / O.kx).toFixed(5), t: Date.now(), go: 1 })); } catch {}
         location.replace(location.pathname + (q.toString() ? '?' + q : '') + location.hash);
       };
       // 알림 자리는 이미 있는 #toast를 빌려 쓴다(화면 겹침 0 규칙). 10초 동안만 누를 수 있다.
