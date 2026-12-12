@@ -106,7 +106,7 @@ body.cb-on #toast{top:var(--cb-toast,calc(14% + 240px))!important}
 #rail-card .rc-est{font-size:12px;opacity:.8}
 #photo-frame{position:fixed;inset:7% 6%;z-index:31;pointer-events:none;display:none;color:#fff;text-shadow:0 1px 6px #000c;font-family:inherit}
 body.photo-mode #photo-frame.on{display:block}
-body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast){visibility:visible!important}
+body.photo-mode > #photo-frame:not(#c):not(#ui-photo):not(#mb-root):not(#ui-menu):not(#toast):not(#koop-share){visibility:visible!important}
 #photo-frame i{position:absolute;width:38px;height:38px;border:0 solid #fffd}
 #photo-frame i:nth-child(1){left:0;top:0;border-width:3px 0 0 3px}#photo-frame i:nth-child(2){right:0;top:0;border-width:3px 3px 0 0}
 #photo-frame i:nth-child(3){left:0;bottom:0;border-width:0 0 3px 3px}#photo-frame i:nth-child(4){right:0;bottom:0;border-width:0 3px 3px 0}
