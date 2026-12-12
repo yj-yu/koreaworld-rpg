@@ -792,7 +792,7 @@ export async function createHome(G) {
     const ent = { x: st.pos.x, y: st.pos.y, z: st.pos.z };
     cur = { pl, built, scene, O, pls, sun, hemi, ent, lightsOn: null, tod: null, act: null, lx: built.entry.x, lz: built.entry.z, yaw: PI, scrM, monM, tvS, pcS, steam: null, cat: null, fish: null, meal: false, t: 0 };
     cur.yaw = built.entry.yaw; // 현관에서 집 안(남쪽)을 봄
-    makeSteam(); makeCritters(); makeFamily(ph.fam);
+    makeSteam(); makeCritters(); await BODYP; makeFamily(ph.fam);
     setLights(null); envMap();
     st.pos.set(O.x + cur.lx, O.y, O.z + cur.lz); st.yaw = 0; st.camYaw = PI; st.camPitch = 0.3; cur.camDist0 = st.camDist; st.camDist = 2.2;
     st.home = api; st.seat = control; G.velVec?.set(0, 0, 0);
@@ -861,22 +861,18 @@ export async function createHome(G) {
   //   소파, 식탁 의자에 앉아 쉬다가 가끔 부엌(냉장고, 싱크대, 가스레인지)에 다녀온다. 밥을 차리면 식탁으로 모이고, 같이 먹으면 친구 욕구가 더 찬다.
   //   E로 말을 걸면 그 시각다운 한마디와 함께 친구 욕구가 찬다. 가족이 앉은 자리에는 앉을 수 없다.
   const SIT_Y = 0; // 거리 시민 앉기 동작은 엉덩이를 스스로 내린다 (벤치와 같은 기준)
-  let BODY = null; import(U('god/body.js')).then(m => { BODY = m; }, () => {});
+  let BODY = null; const BODYP = import(U('god/body.js')).then(m => { BODY = m; }, () => {});
   const famH = () => { const n = typeof G.npc === 'function' ? G.npc() : G.npc; return n?.simH ?? (+G.hour >= 0 ? +G.hour : (Date.now() / 36e5 + 9) % 24); };
   function makeFamily(fam) {
     const c = cur, me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n; c.fam = [];
     if (!fam?.length || !G.makePerson || !me) return;
-    const h = famH(), age = +me.age || 40, spHome = BODY?.spouseOf?.(me)?.work === false; /* 외벌이 가구의 배우자는 낮에도 집에 (body.js 맞벌이 추정과 같은 답) */
-    const inAt = k => { const old = (k === 'mo' || k === 'fa' || k === 'gm') && age >= 40 || k === 'sp' && (age >= 62 || spHome); const w = old ? [] : LU.home.famHome?.[k] ?? []; return !w.length || w.some(([a, b]) => h >= a && h < b); };
+    const h = famH(), B = BODY; if (!B) return;
+    const inAt = (k, i) => B.famHomeAt(me, k, h, LU.home.famHome, i); /* 집에 있을 시간인지 (body.js, 집 밖 가족 famout.js와 같은 답) */
     const seats = c.built.spots.filter(sp => sp.seat).sort((a, b) => (/^sofa/.test(b.id) - /^sofa/.test(a.id)));
-    const fem = /여/.test(me.sex || ''), h32 = t => { let x = 2166136261; for (let i = 0; i < t.length; i++) x = Math.imul(x ^ t.charCodeAt(i), 16777619); return x >>> 0; };
-    const who = (k, i) => { const r = h32(me.uuid + k + i); // 가족 한 사람의 나이, 성별 (가구원 데이터가 없어 추정)
-      const ag = { sp: age + (r % 5) - 2, mo: age + 27 + r % 6, fa: age + 29 + r % 6, ch: age < 50 ? Math.max(5, Math.min(17, age - 31 - r % 5)) : age - 27 - r % 5, gc: 7 + r % 8, sb: Math.max(15, age - 3 - r % 6), rl: age - 25, gm: age + 50 }[k] || age;
-      const sx = k === 'sp' ? !fem : k === 'mo' || k === 'gm' || k === 'rl' ? true : k === 'fa' ? false : !!(r & 1);
-      return { age: ag, sex: sx ? '여자' : '남자', kid: ag < 13 }; };
+    const who = (k, i) => B.famPerson(me, k, i);
     const NPC = typeof G.npc === 'function' ? G.npc() : G.npc; if (!NPC?.meshes?.length) return; // 거리 시민 모델이 아직 없으면 가족도 없다
     fam.slice(0, 3).forEach((m, i) => {
-      if (!inAt(m.k)) return;
+      if (!inAt(m.k, i)) return;
       const sp = seats.shift(); if (!sp) return;
       const q = { id: me.uuid + ':' + m.k + i, ...who(m.k, i), x: 0, y: 0, z: 0, yaw: 0, mode: 'sit', p: random() };
       const f = { m, q, x: sp.seat.x, z: sp.seat.z, yaw: sp.seat.yaw, seat: sp, mode: 'sit', wait: 8 + random() * 20, t: -1e9 };
