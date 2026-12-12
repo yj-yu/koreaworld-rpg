@@ -1710,10 +1710,16 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     return false;
   };
   // 보행자 NPC: 신호 교차로,횡단보도 근처에서 건너는 방향의 보행등이 초록일 때만 건넌다.
+  // [BLDG-B] the light of a crossing: the nearest one whose reach ((L[7] || 12) + 18 m) covers the crossing middle. It took the first
+  // in the list (sorted by distance from the player), which near dense junctions could be the next junction's light
+  const pedLight = (x, z) => {
+    let best = null, bd = Infinity;
+    for (let k = 0; k < _nearLights.length; k++) { const L = _nearLights[k][1], d = (L[0] - x) ** 2 + (L[1] - z) ** 2; if (d < ((L[7] || 12) + 18) ** 2 && d < bd) { bd = d; best = L; } }
+    return best;
+  };
   const pedGo = (x, z, dx, dz) => {
-    for (let k = 0; k < _nearLights.length; k++) { const L = _nearLights[k][1]; if ((L[0] - x) ** 2 + (L[1] - z) ** 2 < ((L[7] || 12) + 18) ** 2)
-      return signalPhaseState(L, simTime, Mabs(dx * L[2] + dz * L[3]) >= 0.65 * Mhypot(dx, dz) ? 0 : 1, _sigOut).ped > 0.9; }
-    return true;
+    const L = pedLight(x, z);
+    return !L || signalPhaseState(L, simTime, Mabs(dx * L[2] + dz * L[3]) >= 0.65 * Mhypot(dx, dz) ? 0 : 1, _sigOut).ped > 0.9;
   };
   // 빈 택시: 앞 오른쪽 인도에서 손 흔드는 시민을 보면 깜빡이 켜고 연석에 붙여 서고, 그 사람이 걸어와 타면 떠난다.
   function hail(ag, e, sp, dt) {
@@ -2369,7 +2375,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
   return {
     siren,
-    root, graph, agents, parked, wanted, update, get restStops() { return RST; }, autopilot, get autopiloting() { return AP.on; }, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
+    root, graph, agents, parked, wanted, update, pedLight, pedGo, get restStops() { return RST; }, autopilot, get autopiloting() { return AP.on; }, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; refreshRegional(pos.x, pos.z); initSpawn(pos.x, pos.z); },
     // 간선 끝 신호의 차량 신호값(SIGNAL_VEH), 신호 없으면 -1, 화살표가 있으면 음수 아닌 값에 +2
     tlS,
