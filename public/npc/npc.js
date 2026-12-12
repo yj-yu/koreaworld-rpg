@@ -363,6 +363,7 @@ export function createNpcManager(
     pAff.clear(); chatMap.clear(); memMap.clear();
     for (const [u, v] of Object.entries(saved)) { pAff.set(u, v.a || 0); chatMap.set(u, (v.c || []).map(m => ({ ...m, o: 1 }))); }
     for (const [u, v] of Object.entries(seen)) if (v[0] >= 3 && !(pAff.get(u) > .1)) pAff.set(u, .12);
+    wanted.clear(); // 수배는 일을 저지른 몸의 것이다. 다른 몸으로 옮기면 경찰이 쫓을 사람이 아니다 (떠난 몸의 수배 기록은 아직 남기지 않는다)
   });
   const svSeen = () => { const ks = Object.keys(seen); if (ks.length > 300) for (const u of ks.sort((a, b) => seen[a][1] - seen[b][1]).slice(0, ks.length - 300)) delete seen[u]; svJ(seenKey, seen); };
   for (const [u, v] of Object.entries(seen)) if (v[0] >= 3 && !(pAff.get(u) > .1)) pAff.set(u, .12);

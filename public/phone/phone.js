@@ -36,14 +36,14 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   sv.msgs ||= []; sv.shots ||= [];
   // 연락처, 메시지, 집, 전화번호는 지금 깃든 몸의 것이다 (public/god/body.js). 사진, 소리, 배경 같은 설정은 신(플레이어)의 것으로 남는다
   addEventListener('koop:body-save', save);
-  addEventListener('koop:body', () => { const o = ldJ(KEY, {}); for (const k of ['ct', 'msgs', 'unread', 'home', 'num']) { if (o[k] === undefined) delete sv[k]; else sv[k] = o[k]; } sv.ct ||= []; sv.msgs ||= []; save(); try { refresh(); } catch {} });
+  addEventListener('koop:body', () => { const o = ldJ(KEY, {}); for (const k of ['ct', 'msgs', 'unread', 'home', 'num', 'fam']) { if (o[k] === undefined) delete sv[k]; else sv[k] = o[k]; } sv.ct ||= []; sv.msgs ||= []; save(); try { refresh(); } catch {} });
   const dd = p => H(p.x - P.x, p.z - P.z), dir = p => J.dir[(R(atan2(p.x - P.x, P.z - P.z) / (PI / 4)) + 12) % 8];
   const near = (arr, n, r = Infinity) => arr.map(p => [dd(p), p]).filter(a => a[0] < r).sort((a, b) => a[0] - b[0]).slice(0, n);
   const msg = (from, t, u) => { sv.msgs.unshift({ from, t, u, at: Date.now() }); sv.msgs.length = N(sv.msgs.length, 30); sv.unread = (sv.unread || 0) + 1; save(); };
 
   // 업적: 폰에서 한 일을 세고(sv.cnt), 목표에 닿으면 보상을 지갑에 넣는다. 목록과 보상은 phone.json ach.
   sv.cnt ||= {}; sv.ach ||= [];
-  const achVal = k => k === 'chat' ? sv.ct.length : k === 'home' ? +!!sv.home : k === 'gu' ? data.q?.stats?.().visitedDistricts || 0 : sv.cnt[k] || 0;
+  const achVal = k => k === 'chat' ? sv.ct.filter(c => !c.r).length : k === 'home' ? +!!(sv.home && !sv.home.own) : /* 업적은 신의 것: 깃든 몸이 원래 가진 지인과 집은 세지 않는다 */ k === 'gu' ? data.q?.stats?.().visitedDistricts || 0 : sv.cnt[k] || 0;
   const cnt = (k, n = 1, mx) => { sv.cnt[k] = mx ? X(sv.cnt[k] || 0, n) : (sv.cnt[k] || 0) + n; save(); achCheck(); };
   function achCheck() {
     for (const [id, e, n, , k, g, w] of J.ach) if (!sv.ach.includes(id) && achVal(k) >= g) {
@@ -228,7 +228,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   let chatU = null, typing = 0;
   sv.ct ||= [];
   const lastOf = u => sv.ct.find(c => c.u === u)?.l;
-  const remember = (u, l) => { const n = G.npc?.who(u); if (!n) return; sv.ct = [{ u, n: n.displayName, l: String(l).slice(0, 40), at: Date.now() }, ...sv.ct.filter(c => c.u !== u)].slice(0, 20); save(); achCheck(); };
+  const remember = (u, l) => { const n = G.npc?.who(u); if (!n) return; const r = sv.ct.find(c => c.u === u)?.r; sv.ct = [{ u, n: n.displayName, l: String(l).slice(0, 40), at: Date.now(), ...(r ? { r } : {}) }, ...sv.ct.filter(c => c.u !== u)].slice(0, 20); /* 관계(r)는 대화해도 남는다 */ save(); achCheck(); };
   const drawChat = () => {
     const box = view.querySelector('#ph-chat'); if (!box) return;
     const ms = G.npc?.chatLog?.(chatU) || [];
@@ -598,9 +598,20 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const cs = sv.ct.filter(c => npc.aff(c.u) > .02 && npc.who(c.u)); if (!cs.length) return;
     const c = cs[F(Math.random() * cs.length)], n = npc.who(c.u);
     if (Math.random() < .45) startCall(c.u);
-    else { const t = fmt(J.texts[F(Math.random() * J.texts.length)], { p: spot(n)?.name || n.districtShort, d: n.districtShort }); msg('💬 ' + n.displayName, t, c.u); remember(c.u, t); toast(f('newText', { n: n.displayName })); refresh(); }
+    else { const L = (c.r && J.relT?.[c.r]) || J.texts, t = fmt(L[F(Math.random() * L.length)], { p: spot(n)?.name || n.districtShort, d: n.districtShort }); /* 원래 알던 사이(친구, 동료, 이웃)는 그 사이다운 문자 */ msg('💬 ' + n.displayName, t, c.u); remember(c.u, t); toast(f('newText', { n: n.displayName })); refresh(); }
   };
   sv.nextC = X(sv.nextC || 0, Date.now() + 9e4); save();
+  // 함께 사는 가족의 문자 (body.js familyOf: 가구 유형에서 추정한 호칭). 그 시각(게임 시계)에 어울리는 말만, 12 ~ 25분에 한 번
+  const famText = () => {
+    const fm = sv.fam; if (sv.dnd || call || !fm?.length) return;
+    const npc = typeof G.npc === 'function' ? G.npc() : G.npc, me = npc?.life?.n, h = npc?.simH ?? (+G.hour >= 0 ? +G.hour : (Date.now() / 36e5 + 9) % 24);
+    const ok = fm.flatMap(m => (J.famT?.[m.k] || []).filter(([a, b]) => h >= a && h < b).map(x => [m, x[2]])); if (!ok.length) return;
+    const [m, t0] = ok[F(Math.random() * ok.length)], old = +me?.age >= 60, fem = /여/.test(me?.sex || '');
+    const tr = x => window.__i18n?.tr?.(x) ?? x; // 영어 모드: 틀을 먼저 옮기고 채운다
+    const t = fmt(tr(t0), { me: tr(m.k === 'gc' ? (fem ? '할머니' : '할아버지') : old ? (fem ? '어머니' : '아버지') : (fem ? '엄마' : '아빠')) });
+    msg(f('famFrom', { n: tr(m.l) }), t); toast(f('newText', { n: tr(m.l) })); refresh();
+  };
+  sv.nextF = X(sv.nextF || 0, Date.now() + 15e4);
   G.ensureUi?.().then(u => { u.addBusy?.(() => open || !!pfU); u.addHelp?.('📱 스마트폰', T.help); }, () => {});
   addEventListener('keydown', e => {
     if (e.code === 'Escape' && pfU) { pfClose(); return; }
@@ -629,6 +640,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (open && (/sub|bus|bike|taxi|food/.test(cur) || ext[cur]?.live)) refresh();
     if (call) { if (call.s === 'ring' && Date.now() - call.at > 2e4) hang(1); else if (open) render(); }
     if (Date.now() > sv.nextC) { sv.nextC = Date.now() + (24e4 + Math.random() * 24e4); save(); contact(); }
+    if (Date.now() > sv.nextF) { sv.nextF = Date.now() + (72e4 + Math.random() * 78e4); save(); famText(); }
     if (tk % 100 === 0) achCheck();
   }, 100);
   tm.textContent = kst();
