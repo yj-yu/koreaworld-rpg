@@ -1,7 +1,7 @@
 // S-Map 환경 컨트롤러: 시간대, 건물 투명화, 화질, F3 Zero-GC 성능 계측
 import * as THREE from './three-ns.js';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { presetSun } from './sun-pos.js';
+import { presetSun, nightMoon } from './sun-pos.js';
 
 let TOD_PRESETS = [], SKY_FRAG = '';
 export const setTodPresets = l => (TOD_PRESETS = Array.isArray(l) ? l : []);
@@ -46,11 +46,13 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     const p0 = TOD_PRESETS[todIndex], g = G[p0.id] || [], su = sky.material.uniforms, esu = envSky.material.uniforms;
     // 오늘 날짜와 플레이어 위치의 실제 해 방향 (src/sun-pos.js). 위치를 모르면 프리셋 값
     let ll = null; try { ll = here?.(); } catch { /* 아직 위치 없음 */ }
-    const rs = ll && presetSun(p0.id, ll[0], ll[1], Date.now(), 90 - p0.phi), p = rs ? { ...p0, phi: rs.phi, theta: rs.theta } : p0;
-    sunAt = { lat: ll?.[0], day: Math.floor((Date.now() + 9 * 36e5) / 864e5), real: !!rs, alt: rs?.alt, az: rs?.az };
+    // 밤에는 오늘 20:12의 달(src/sun-pos.js nightMoon): 떠 있으면 달빛이 그 방향에서, 밝기는 달의 밝은 비율 따라(그믐 0.4, 보름 1)
+    const rs = ll && presetSun(p0.id, ll[0], ll[1], Date.now(), 90 - p0.phi), mn = ll && p0.id === 'night' ? nightMoon(ll[0], ll[1]) : null;
+    const p = rs ? { ...p0, phi: rs.phi, theta: rs.theta } : mn ? { ...p0, lightPhi: mn.lightPhi ?? p0.lightPhi, lightTheta: mn.theta ?? p0.theta, moonK: mn.k } : p0;
+    sunAt = { lat: ll?.[0], day: Math.floor((Date.now() + 9 * 36e5) / 864e5), real: !!(rs || mn), alt: rs?.alt, az: rs?.az, moon: mn };
     sunDir.setFromSphericalCoords(1, d2r(p.phi), d2r(p.theta));
     su.sunPosition.value.copy(sunDir);
-    if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, d2r(p.lightPhi), d2r(p.theta));
+    if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, d2r(p.lightPhi), d2r(p.lightTheta ?? p.theta));
     esu.sunPosition.value.copy(su.sunPosition.value);
     if (su.cloudCoverage) esu.cloudCoverage.value = su.cloudCoverage.value = ({ noon: .32, sunset: .42, night: .25, morning: .3 })[p.id] ?? .4;
     for (const [k, v] of [['turbidity', p.turbidity], ['rayleigh', p.rayleigh], ['mieCoefficient', g[8] || p.mie], ['mieDirectionalG', p.mieG ?? defMieG]]) esu[k].value = su[k].value = v;
@@ -72,6 +74,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     hemi.intensity = g[4] || p.hemiInt;
     sun.color.setHex(g[0] || p.sunColor);
     sun.intensity = g[1] || p.sunInt;
+    if (p.moonK) sun.intensity *= p.moonK;
     // 낮 그림자 대비: 하늘광,환경광이 햇빛의 절반 가까이라 건물 그림자가 거의 안 보였다(그늘/양지 선형 휘도 약 0.65).
     // 해가 높을 때(고도 15~40도 이상)만 주변광을 줄이고 햇빛,노출을 올려 맑은 날 서울처럼 그늘이 또렷하게(약 0.35).
     // 아침,노을은 해가 낮아 길 전체가 그늘이라 그대로 둔다(줄이면 거리가 검게 가라앉음).

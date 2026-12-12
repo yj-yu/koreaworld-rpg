@@ -14,7 +14,7 @@ const src = fs.readFileSync(new URL('../public/npc/npc.js', import.meta.url), 'u
 const def = src.match(/const crowdKey = \(wKey, h\) => `([^`]*)`;/);
 assert.ok(def, 'crowdKey defined once as an arrow over (wKey, h)');
 assert.equal((src.match(/const crowdKey = /g) || []).length, 1);
-assert.equal(def[1], '${wKey}:${~~(h * 2)}:${sim?.gen | 0}:${weekday()}:${Math.round(tempF(h) * 20)}', 'weather, half hour, sim generation, weekday, temperature crowd factor');
+assert.equal(def[1], '${wKey}:${~~(h * 2)}:${sim?.gen | 0}:${weekday()}:${Math.round(outF(h) * 20)}', 'weather, half hour, sim generation, weekday, temperature crowd factor');
 console.log('[PASS] 1. one crowd key function: weather, half hour, sim generation, weekday');
 
 // 2) both users go through it, and no hand-built copy is left
@@ -26,7 +26,7 @@ assert.equal((src.match(/\$\{~~\(h \* 2\)\}/g) || []).length, 1, 'the half-hour 
 console.log('[PASS] 2. refreshActive stores and update compares the same key; no other copy');
 
 // 3) the key itself, evaluated from the source
-const mk = (gen, wd, tf = 1) => new Function('sim', 'weekday', 'tempF', `return (wKey, h) => \`${def[1]}\`;`)({ gen }, () => wd, () => tf);
+const mk = (gen, wd, tf = 1) => new Function('sim', 'weekday', 'outF', `return (wKey, h) => \`${def[1]}\`;`)({ gen }, () => wd, () => tf);
 const k = mk(2, 5);
 assert.equal(k('clear', 8.2), k('clear', 8.4), 'same half hour');
 assert.notEqual(k('clear', 8.2), k('clear', 8.6), 'next half hour');

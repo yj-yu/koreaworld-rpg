@@ -160,10 +160,10 @@ export function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = n
     const cx = focusPos ? focusPos.x : 0, cy = focusPos ? focusPos.y : 20, cz = focusPos ? focusPos.z : 0;
     const fog = scene.fog;
     if (fog) {
-      const f = { haze: [240, 2400], rain: [360, 3400], snow: [300, 2900] }[mode];
+      const f = { haze: [420, 4600], rain: [360, 3400], snow: [300, 2900] }[mode];
       if (f) {
         fog.near = Math.min(fog.near, f[0]); fog.far = Math.min(fog.far, f[1]);
-        if (mode === 'haze' && todId !== 'night') fog.color.lerp(_fc.setHex(0xc8c2b4), Math.min(1, dt * 2.5));
+        if (mode === 'haze' && todId !== 'night') fog.color.lerp(_fc.setHex(0xc5cacf), Math.min(1, dt * 2.5));
       }
     }
     if (mode === 'rain' || mode === 'wind') {
