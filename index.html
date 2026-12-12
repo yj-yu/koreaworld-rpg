@@ -677,6 +677,8 @@
       // 나의 분신(public/god/me.js): 저장된 분신이 있을 때만, 세상이 뜬 뒤 한 번 불러온다
       // 플레이 기록(public/god/playlog.js, 성격 추정의 행동 증거): 시작 8초 뒤 한 번, 10초 간격, 이 브라우저에만 저장
       setTimeout(() => gm('playlog.js').then(m => m.start()).catch(() => {}), 8000);
+      // 작은 옆 카드 끌어 옮기기와 폰에서 작게(public/ui/side-dock.js)
+      setTimeout(() => import(new URL('ui/side-dock.js', document.baseURI).href).then(m => m.start()).catch(() => {}), 1500);
       if (s.m) { const bt = () => (window.__game && window.__game.scene ? gm('me.js').then(m => m.boot()).catch(() => {}) : setTimeout(bt, 3000)); setTimeout(bt, 6000); }
       addEventListener('koop:act', e => { if (e.detail?.fx === 'possess') setTimeout(() => window.__game?.ensureNpc?.().then(n => { const c = n.life?.n; return c && gm('descend.js').then(m => m.play(window.__game, c.displayName)).catch(() => {}).then(() => n.life?.n === c && gm('vignette.js').then(m => m.start(c))); }).catch(() => {}), 1200); });
       const KM = { Slash: 'door', KeyM: 'door', KeyG: 'sky', KeyT: 'tod', KeyN: 'tod', KeyO: 'fix' }, SH = { KeyT: 'twin', KeyY: 'whatif', KeyI: 'gov', KeyU: 'social', KeyL: 'space' };
