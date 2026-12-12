@@ -1239,6 +1239,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (ag.hw && !ag.ic && e.ts > 0) { m[0] = Mmax(0, Mmin(m[0], e.ts - 25 - (ag.slot % 3) * 15)); m[1] = 6; m[3] = 0; }
     // [BLDG-B] an intercity coach comes in at its entry point (IC.entryS m along the entry edge; the edge start before), at speed
     if (ag.ic) { m[0] = Mmin(e.L - 1, Mmax(0, ag.icS ?? 2)); m[1] = ag.maxSpeed * 0.8; }
+    // [BLDG-B] a coach placed on a city road starts within the 14 m/s city cap (advanceAgentSpeed), not at 0.6 or 0.8 of its expressway
+    // speed (it showed 14.6 m/s on city roads after a respawn; on busy weekdays the cars ahead hid it)
+    if (ag.hw && e.c) m[1] = Mmin(m[1], 14);
     if (at) { m[0] = at[1]; m[1] = 0; ag.kb = simTime + 3; }
     if (e.rw) RW.spawn(ag, e, m[0]);
     // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
@@ -2237,6 +2240,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     chaseD = Infinity;
     // 시간대별 교통량: 밤에는 승용차 절반, 낮에는 8할, 출퇴근(아침,노을)에는 전부. 끄는 차는 멀리 있을 때만 사라진다.
     let dn = TM.todDens?.[globalThis.__game?.env?.tod] ?? 1;
+    // [BLDG-B] Seoul on Saturdays, Sundays and public holidays: the same weekend road curve as the regional cities (RX.RUSH_SHARE_WE,
+    //   estimated) over the weekday one at this hour scales the time of day density (quiet weekend mornings, fuller afternoons)
+    if (!krN && RX?.weekdayNow) { const wd = RX.weekdayNow(); if (wd === 0 || wd === 6) { const H = globalThis.__game?.hour ?? RX.TOD_HOUR?.[globalThis.__game?.env?.tod] ?? 12.5; dn *= RX.rushDensity(H, wd) / Mmax(0.05, RX.rushDensity(H)); } }
     // [BLDG-B] regional cities: density by in-game hour (traffic-ext/regional.js rushDensity): __game.hour (debug override), else the
     // citizens' life clock, else the hour of the lighting preset
     if (krN && RX?.rushDensity) { const g = globalThis.__game; rushH = g?.hour ?? npc?.simH ?? RX.TOD_HOUR[g?.env?.tod] ?? 12.5; dn = RX.rushDensity(rushH, RX.weekdayNow?.()); }
