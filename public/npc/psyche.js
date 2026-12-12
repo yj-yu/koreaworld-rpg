@@ -5,6 +5,8 @@
 // 근거와 검증 표: docs/research/PSYCHE.md. 메인 번들 밖 모듈이라 처음 말을 걸거나 상황판을 열 때만 받는다.
 // 정(情), 눈치 지표는 문화심리학 개념을 대화 색깔에 쓰는 해석 지표이며 측정 척도가 아니다.
 
+import { isRestDay } from '../lib/kr-holidays.js';
+export { isRestDay };
 const h32 = (a, b) => { let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); return (h ^ (h >>> 15)) >>> 0; };
 export const hashStr = s => { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const U = (id, k) => (h32(id, k) + 0.5) / 4294967296;
@@ -97,7 +99,7 @@ export function why(P, p, d, n = 2) {
 const PK = 'seoulworld-rpg.psy.v1';
 export const kday = () => { const d = new Date(Date.now() + 9 * 3600e3); return d.getUTCFullYear() * 1e4 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); };
 export function mount(P, o = {}) {
-  const day = o.day || kday, rain = o.rain || (() => false), wk = () => { const d = new Date(Date.now() + 9 * 3600e3).getUTCDay(); return d === 0 || d === 6; };
+  const day = o.day || kday, rain = o.rain || (() => false), wk = () => isRestDay(); // 토, 일, 공휴일 (KST)
   const store = o.store || (() => { try { return globalThis.localStorage; } catch { return null; } })();
   let R = {}; const read = () => { try { R = JSON.parse(store?.getItem(PK) || '{}') || {}; } catch { R = {}; } }; read();
   // 말벗 기록은 몸의 관계다 (public/god/body.js): 다른 몸으로 바뀌면 그 몸의 기록을 다시 읽는다

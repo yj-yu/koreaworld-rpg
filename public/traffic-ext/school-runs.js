@@ -8,6 +8,7 @@
 // Generic and estimated: the hours, how many runs and the stop times are guesses (no school or traffic data); the gate is the nearest
 // road, not a mapped entrance.
 import { weekday } from './nightlife.js';
+export { weekday }; // 공휴일을 반영한 생활 요일 (src/traffic 학원 시간대도 이것을 쓴다)
 export const GATE_R = 60, BACK = 260, NEAR = 700, VAN_DWELL = [25, 45], CAR_DWELL = [10, 25];
 // runs a minute per gate at the peak of each window (estimated): vans and parents' cars
 export const VAN_RATE = 0.5, CAR_RATE = 2;
