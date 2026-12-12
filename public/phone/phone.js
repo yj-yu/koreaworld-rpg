@@ -499,9 +499,13 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       return `<div class=card><h4>${T.achT2}</h4>${m(f('achSum', { a: dn, b: J.ach.length }))}<div class=bar><i style="width:${R(dn / J.ach.length * 100)}%"></i></div></div>`
         + J.ach.map(([id, e, n, d, k, g, w]) => { const ok = sv.ach.includes(id), v = N(achVal(k), g); return `<div class="ach${ok ? ' ok' : ''}"><i>${ok ? e : '🔒'}</i><span><b>${esc(n)}</b><small>${esc(d)}</small><div class=bar><i style="width:${R(v / g * 100)}%"></i></div></span><em>${ok ? '✓' : `${v}/${g}`}${w ? `<br><small>${won(w)}</small>` : ''}</em></div>`; }).join('');
     }],
+    // 피드: 시뮬레이션 세계를 들여다보는 창(public/phone/feed.js, 처음 열 때 받음)
+    feed: [() => FD ? FD.render(ui, { profile, face }) : (fdLoad(), card(T.loading, ''))],
     // 도시 시뮬레이션 앱(시정, 경제, 인구, 사회실험, 만약에, 트윈)은 홈 화면에 흩지 않고 이 폴더 하나에 모은다
     sims: [() => `<div class="ph-g fold">${J.apps.filter(a => SIMS.includes(a[0])).map(icon).join('')}</div>` + note(T.simsNote)],
   };
+  let FD = null, fdP = null;
+  const fdLoad = () => fdP ||= import(new URL('phone/feed.js', D.baseURI).href).then(m => m.create(G)).then(x => { FD = x; refresh(); }, e => { fdP = null; console.warn('[feed]', e); });
   const SIMS = ['gov', 'econ', 'pop', 'social', 'whatif', 'twin'];
 
   // 다른 번들 밖 모듈이 앱을 붙인다: { id, e, l, c, render(ui) -> html, live?, badge?() } (G.phoneApps에 넣거나 addApp)

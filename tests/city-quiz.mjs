@@ -91,7 +91,7 @@ assert.equal(key('KeyW'), false, 'other keys pass through');
 const q = cd.quiz; assert.equal(key('Digit' + (q.ans + 1)), true);
 const qr = () => rewards.filter(r => r[0] === REWARD.quiz[0] && r[1] === REWARD.quiz[1]).length;
 assert.equal(qr(), 1);
-assert.ok(box.innerHTML.includes(`✅ 정답! +${REWARD.quiz[0]} XP`) && box.innerHTML.includes('근거: '));
+assert.ok(box.innerHTML.includes(`✅ 정답! 보너스 +${REWARD.quiz[0]} XP`) && box.innerHTML.includes('근거: '));
 run(3200); assert.ok(!box.classList.contains('on') && keyL.size === 0, 'closed, key listener removed');
 assert.equal(JSON.parse(mem.get(STORE_KEY)).quiz['부산'], 1);
 at('부산'); run(5600); assert.equal(cd.quiz, null, 'once per city');
@@ -101,7 +101,7 @@ assert.equal(qr(), 1); assert.ok(box.innerHTML.includes('❌ 아쉬워요. 정�
 run(3200);
 // Esc 넘김, 20 s 넘김
 at('인천'); run(5600); assert.equal(key('Escape'), true); assert.equal(cd.quiz, null); assert.equal(cd.qlog.saved['인천'], -1);
-at('광주'); run(5600); run(20000); assert.equal(cd.qlog.saved['광주'], -1); assert.equal(cd.quiz, null);
+at('광주'); run(5600); run(15000); assert.equal(cd.qlog.saved['광주'], -1); assert.equal(cd.quiz, null);
 // 배너 뒤 이미 다른 도시로 갔으면 열지 않음
 const ul = cd.core.cities.find(x => x.id === '울산'); cd.tick(0, 0); cd.tick(ul.regions[0].x, ul.regions[0].z); cd.tick(0, 0); run(5600); assert.equal(cd.quiz, null, 'left the city');
 // 그만 보기, 다시 켜기

@@ -447,17 +447,19 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
 
   // 다른 시뮬레이션 모듈 소식 받기: __game.economy / governance / population 이 () => Promise<{ on('event', fn) }> 이면 구독
   const guXZ = n => { const g = PU.gus.find(q => q.n === n || q.c === n); return g ? toXZ(g.la, g.lo) : null; };
-  const hooked = new Set(), SRC = { economy: '💹', governance: '🏛️', population: '👪' }, SRCN = { economy: '게임 경제 시뮬레이션', governance: '게임 시정 시뮬레이션', population: '게임 인구 시뮬레이션' };
+  const hooked = new Set(), SRC = { economy: '💹', governance: '🏛️' }, SRCN = { economy: '게임 경제 시뮬레이션', governance: '게임 시정 시뮬레이션', population: '게임 인구 시뮬레이션' };
+  // 숫자만 늘어놓는 소식은 올리지 않는다(사용자 요청): 인구 사건 수(출생, 혼인, 이사, 고령), 상권 손님 증감 %, 구 진입. 정책처럼 플레이어가 바꾼 일만 남긴다
+  const dry = e => e.type === 'crowd' || e.id === 'enter' || /^pop-/.test(e.id || '');
   const hookSrc = () => {
     for (const k in SRC) {
       const f = G[k]; if (hooked.has(k) || !f) continue; hooked.add(k);
       Promise.resolve(typeof f === 'function' ? f() : f).then(s => { const on = e => {
-        if (!e?.text) return;
+        if (!e?.text || dry(e)) return;
         const p = guXZ(e.guName || e.gu), near = p && hypot(p[0] - P.x, p[1] - P.z) < 3000, minor = /^(shop-|crowd)/.test(e.type || '') && !near;
         api.post({ id: k + ':' + (e.id ?? e.t), e: e.e || SRC[k], n: e.text, b: [SRCN[k], e.guName, e.sector].filter(Boolean).join(', '), x: p?.[0], z: p?.[1], r: 600, minor, dur: 20 * 6e4 });
       };
       // 구독 전에 나온 최근 소식 몇 개는 기록으로만 (띠에 한꺼번에 뜨지 않게)
-      for (const e of (s?.events?.() || []).slice(0, 4).reverse()) if (e?.text) api.post({ id: k + ':' + (e.id ?? e.t), e: e.e || SRC[k], n: e.text, b: [SRCN[k], e.guName, e.sector].filter(Boolean).join(', '), minor: 1 });
+      for (const e of (s?.events?.() || []).filter(e => !dry(e)).slice(0, 4).reverse()) if (e?.text) api.post({ id: k + ':' + (e.id ?? e.t), e: e.e || SRC[k], n: e.text, b: [SRCN[k], e.guName, e.sector].filter(Boolean).join(', '), minor: 1 });
       s?.on?.('event', on);
     }).catch(() => {});
     }
