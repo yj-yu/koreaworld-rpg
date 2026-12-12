@@ -409,7 +409,9 @@ export function createNpcManager(
   // 설날, 추석: 고향 가느라 도시 거리가 빈다 (kr-holidays lunarPhase 2 당일, 1 앞뒤 연휴; 추정 서울 0.9, 0.65 / 지방 1, 0.85).
   let lpT = -1e9, lpV = 0;
   const lunarF = kr => { const t = Date.now(); if (t - lpT > 5e3) { lpT = t; lpV = lunarPhase(t); } return (kr ? [1, 1, .85] : [1, .9, .65])[lpV]; };
-  const outF = (h, kr) => tempCrowd(weather?.liveData?.tempC, h) * (weather?.mode === 'snow' ? .75 : 1) * lunarF(kr);
+  // 미세먼지 나쁨 이상(박무, 실황 PM2.5 36 또는 PM10 81 이상)엔 바깥 활동을 줄이라는 권고대로 나들이가 조금 준다 (0.9, 추정)
+  const WXF = { snow: .75, haze: .9 };
+  const outF = (h, kr) => tempCrowd(weather?.liveData?.tempC, h) * (WXF[weather?.mode] ?? 1) * lunarF(kr);
   const crowdKey = (wKey, h) => `${wKey}:${~~(h * 2)}:${sim?.gen | 0}:${weekday()}:${Math.round(outF(h) * 20)}`;
   // [BLDG-B] crowd rebuild count, read by tests/perf-guard-regional.mjs (an every-frame rebuild shows as one per frame)
   let refreshN = 0;
