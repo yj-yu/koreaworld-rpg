@@ -49,7 +49,7 @@ const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinit
 const trafficMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/traffic-meta.json'), 'utf8')), ws = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8'));
 setTrafficMeta(trafficMeta);
 await loadTrafficPack('models/traffic-pack.fmb');
-globalThis.__game = { env: { tod: 'noon' } };
+globalThis.__game = { env: { tod: 'noon' }, weekday: 3 }; // a Wednesday: the weekday rush curve (weekends, holidays: tests/korea-weekend-traffic.mjs)
 const st = { pos: new THREE.Vector3(0, 0, 0), mode: 'walk', yaw: 0, vy: 0, onGround: true };
 // regional stops as public/props-ext/korea-stops.js hands them over (scene.userData.xs within 1.5 km, real public/korea/bs_*.json tiles)
 const scene = new THREE.Scene(), xs = [];
@@ -78,7 +78,7 @@ const npc = null;
 const frame = () => T.update(1 / 30, st.pos, null, npc);
 st.pos.set(X, 0, Z); T.onTeleport(st.pos); scene.userData.xs = xs; scene.userData.xsV = 1;
 for (const k of order) loaded.set(k, full.get(k)); cc++;
-globalThis.__game = { hour: 13 };
+globalThis.__game = { hour: 13, weekday: 3 };
 for (let k = 0; k < 120; k++) { frame(); if (k % 10 === 0) await new Promise(r => setTimeout(r, 5)); }
 // 1) the regional graph's edges round the junction carry the zone weight
 const KE = T.graph.edges.filter(e => e.kr && !e.dead), inZ = KE.filter(e => e.jw >= 0.99), outZ = KE.filter(e => Math.hypot(e.mx - X, e.mz - Z) > 1200);
@@ -88,7 +88,7 @@ console.log(`[PASS] 1. ${inZ.length} regional edges in the Seomyeon zone, ${outZ
 const inside = a => a.active && !a.isBus && !a.hw && !a.police && !a.emg && a.edge?.jw >= 0.99;
 const res = {};
 for (const h of [2, 13, 8]) {
-  globalThis.__game = { hour: h };
+  globalThis.__game = { hour: h, weekday: 3 };
   let v = 0, n = 0, stop = 0, slow = 0, all = 0, top = 0, samples = 0;
   for (let k = 0; k < 120 * 30; k++) {
     frame(); if (k % 30 === 0) await new Promise(r => setTimeout(r, 1));
