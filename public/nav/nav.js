@@ -499,7 +499,7 @@ export function walker(G, wo = {}) {
           if (++j.stuck > 4) return end('failed');
           j.grid?.dyn.push([p.x - Math.sin(st.camYaw) * 1.2, p.z - Math.cos(st.camYaw) * 1.2, .9]);
           void replan(j);
-        } else if (mv > 2) j.stuck = max(0, j.stuck - 1);
+        } else if (mv > 1.2) j.stuck = max(0, j.stuck - 1); /* 1.2초에 1.2 m: 걷기 1.4 m/s면 잘 가고 있다 */
       }
     },
   };
