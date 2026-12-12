@@ -769,7 +769,9 @@ export async function createHome(G) {
     G.life?.apply?.(u, label);
   }
 
-  async function enter(opts = {}) {
+  let entering = null; // 들어가는 중 한 번 더 부르면 같은 약속을 돌려준다(집이 두 번 만들어져 그리기가 꼬이지 않게)
+  function enter(opts = {}) { if (cur) return Promise.resolve(true); return (entering ||= enter0(opts).finally(() => { entering = null; })); }
+  async function enter0(opts = {}) {
     if (cur) return true;
     const ph = ldJ('seoulworld-rpg.phone.v1', {}), h = ph.home; if (!h) { G.toast?.(T.noHome); return false; }
     if (st.mode !== 'walk') G.setMode?.('walk');

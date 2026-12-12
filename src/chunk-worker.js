@@ -326,7 +326,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       if (!ov && !glass && norm && !gw && !hipRise && !balc && !piloti) { if (isNear) coll.push(mkC(P, x0, z0, x1, z1, top, { k, gw })); aroof.push(bIdx, max(1, rc.reduce((a, v) => a * 64 + round(min(1, v) ** (1 / 2.2) * 63), 0))); continue; }
       veto.push(bIdx);
     }
-    const lr = !hipRise && (k == 2 || k == 1 && h < 15) && h < 20, para = dfN && lr && h >= 9;
+    const lr = !hipRise && (k == 2 || k == 1 && h < 15) && h < 20, para = dfN && !hipRise && h >= 9; // 옥상 난간: 평지붕 9 m 이상 상자 건물 모두 (사무실, 상가도, 2026-12-12)
     let proceduralFacade = hipRise ? gable ? FACADE_GABLE : FACADE_HIP : 0;
 
     const lightV = windowUvOffset(windowBuildingSeed(cx, cz), k != 1 && k != 2 && (glass || k == 3 || k == 7));
