@@ -35,6 +35,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Validate open-source community contributions & sync
         run: node scripts/contrib.mjs check --sync
+      - name: Contribution ledger is append-only and matches CONTRIBUTORS.md
+        run: node scripts/credits.mjs check
       - name: Validate contributed assets (GLB, textures; docs/CONTRIBUTING-ASSETS.md)
         run: node tests/validate-assets.mjs && node scripts/validate-assets.mjs --changed HEAD^1
       - name: English for every Korean UI string (public/i18n/en.json)
