@@ -25,10 +25,11 @@ export function make(L) {
   for (const g of MARKET_GATES) { const k = Mfloor(g[0] / 500) + ',' + Mfloor(g[1] / 500); (BY.get(k) || BY.set(k, []).get(k)).push(g); }
   const gatesOf = (tx, tz) => BY.get(tx + ',' + tz) || [];
   // 반환 [{ t: 0 상자 / 1 이름 판, x, y, z, yaw, s, col, rl(로컬 z축 돌림, 아치), g(이름 번호) }], 기록 placeGates.last = [{ m, x, z, W, b, g0, arc }]
-  function placeGates({ tx, tz, bAt, rd, H }) {
+  // list: 이 청크 문 목록(기본 = market-gates-data.js), public/props/market-streets.js가 자갈치,대인시장 문을 같은 모양으로 그릴 때 넘김
+  function placeGates({ tx, tz, bAt, rd, H }, list = gatesOf(tx, tz)) {
     const out = [], rec = [];
     const inB = (x, z) => bAt(x, z).filter(o => isBldg(o) && pip(x, z, o.pts));
-    for (const [gx, gz, yaw, hw, m] of gatesOf(tx, tz)) {
+    for (const [gx, gz, yaw, hw, m] of list) {
       // u = 골목 방향(시장 안쪽), n = 로컬 x(가로)
       const ux = Msin(yaw), uz = Mcos(yaw), nx = uz, nz = -ux;
       let e = null;
