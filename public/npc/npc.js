@@ -784,9 +784,10 @@ export function createNpcManager(
 
     // [BLDG-B] regional bus riders (npc/regional-crowd.js createBusRiders): citizens board and leave dwelling regional buses; outside
     // the regions every borrowed citizen is given back
-    if (regRide && (lastRc || regRide.pool || regRide.walking)) regRide.frame(dt, simT, lastRc ? globalThis.__game?.traffic?.agents || [] : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz });
+    rcEnv.h = h; rcEnv.wkEnd = isWeekend();
+    if (regRide && (lastRc || regRide.pool || regRide.walking || regRide.homing)) regRide.frame(dt, simT, lastRc ? globalThis.__game?.traffic?.agents || [] : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz });
     // [BLDG-B] regional metro entrances: people come up the stairs and go down (npc/regional-crowd.js createMetroFlow)
-    if (regMet && (lastRc || regMet.pool || regMet.walking)) regMet.frame(dt, simT, lastRc ? scene.userData.mx : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, wkEnd: isWeekend() });
+    if (regMet && (lastRc || regMet.pool || regMet.walking || regMet.homing)) regMet.frame(dt, simT, lastRc ? scene.userData.mx : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, wkEnd: isWeekend() });
     // [BLDG-B] regional KTX stations: passengers out of the station doors after a train, travellers going in (createStationFlow)
     if (regKtx && (lastRc || regKtx.pool || regKtx.walking)) regKtx.frame(dt, simT, lastRc ? scene.userData.kx : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, now: performance.now() / 1e3 });
     // [BLDG-B] regional intercity terminals: boarding queues at the bays, people off arriving coaches (createTerminalFlow)
@@ -986,6 +987,10 @@ export function createNpcManager(
   // 배포본 walk-bones.bin(scripts/pack-chunks-v2.mjs): 프레임(240칸) 차이를 지그재그로, 낮은 바이트 뒤에 높은 바이트
   const unz = ab => { const u = new Uint8Array(ab), n = u.length >> 1, a = new Int16Array(n); for (let i = 0; i < n; i++) { const z = u[i] | u[n + i] << 8; a[i] = (z & 1 ? -(z + 1) / 2 : z / 2) + (i >= 240 ? a[i - 240] : 0); } return a; };
   const getJ = (p, m = 'json') => fetch(p).then(r => { if (!r.ok) throw Error(p); return r[m](); });
+  // [BLDG-B] the evening walk home (regional-crowd.js homeward): hour, weekend, the regional road graph (traffic), the walkable test
+  // ok(x, z) (-2 water, -1 roof, else the collider kind: 0 open ground, 1 carriageway, 2 pavement) and lit(x, z) (a pedestrian light
+  // covers it), handed to the bus riders and the metro flow as their env
+  const rcEnv = { h: NaN, wkEnd: false, graph: () => globalThis.__game?.traffic?.graph, ok: (x, z) => (coverAt(x, z) === 3 ? -2 : rfA(x, z) > -1e8 ? -1 : coll.kindAt(x, z)), lit: (x, z) => !!globalThis.__game?.traffic?.pedLight?.(x, z) };
   // [BLDG-B] loaded on the first regional refresh (about 4 KB); the refresh after it arrives uses it
   let regC = null, regP = null, lastRc = null, regCap = null, lastDem = [], lastRej = [0, 0, 0], lastCands = 0, regRide = null, regMet = null, regKtx = null, regTerm = null, regShel = null, shelL = [], shelV = '';
   // a rider may appear or vanish only where the player does not see it: outside the view or 70 m away
@@ -1000,7 +1005,7 @@ export function createNpcManager(
     .then(([m, d]) => {
       if (disposed) return;
       regC = m.createRegionalCrowd(d.MARKET_DATA, (la, lo) => [toX(lo), toZ(la)]); lastKey = '';
-      regRide = m.createBusRiders(); regMet = m.createMetroFlow(); regKtx = m.createStationFlow(); regTerm = m.createTerminalFlow?.() || null; regShel = m.createShelterWait?.() || null;
+      regRide = m.createBusRiders(); regMet = m.createMetroFlow(); regRide.env = regMet.env = rcEnv; regKtx = m.createStationFlow(); regTerm = m.createTerminalFlow?.() || null; regShel = m.createShelterWait?.() || null;
       regCap = m.createRegionalCap(p => fetch(assetUrl(p)).then(r => (r.ok ? r.arrayBuffer().then(inflate) : null)), cells => { if (dens?.addCells?.(cells)) lastKey = ''; });
     })
     .catch(e => console.warn('[npc] regional crowd off', e.message)), null);
@@ -1082,7 +1087,7 @@ export function createNpcManager(
     who: findNpc, aff: u => pAff.get(u) || 0, chatLog: u => chatMap.get(u) || [],
     chat: async (u, t) => { const n = findNpc(u), m = chatMap.get(u); if (!n) return; sel = n; t ? await sendUtterance(t) : m?.some(x => !x.o) || await sendUtterance(ui.gr, !!m?.length); },
     lm: async o => (await uxP, ux?.lm(o)),
-    liveAs: async (n, q, h) => (await readyPromise, await uxP, ux?.liveAs(n, q, h)), get life() { return ux?.life; }, get regionalCrowd() { return lastRc; }, get walkNets() { return [...chunkNets.values()]; },
+    liveAs: async (n, q, h) => (await readyPromise, await uxP, ux?.liveAs(n, q, h)), get life() { return ux?.life; }, get regionalCrowd() { return lastRc; }, get walkNets() { return [...chunkNets.values()]; }, get rcFlows() { return { ride: regRide, metro: regMet }; },
     // [BLDG-B] console: (await __game.ensureNpc()).countInView() -> people placed, in the camera view within 120 m, and why none would show
     countInView() {
       camera.updateMatrixWorld(); const F = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), V = new THREE.Vector3();
