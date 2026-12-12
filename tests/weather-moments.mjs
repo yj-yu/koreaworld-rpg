@@ -67,7 +67,7 @@ assert.equal(cd.wx.held('부산'), 30);
 cd.setToastLevel('quiet'); all.length = 0;
 G.weather.mode = 'snow'; run(BS, 31);
 assert.ok(cd.wx.saved.부산.snow, 'first snow recorded'); assert.ok(cd.wx.stamped('부산'));
-assert.deepEqual(wxT(), [`☔ 부산 날씨 도장: 눈 속을 1분 걸었어요! +${WX_REWARD[0]} XP, ${WX_REWARD[1].toLocaleString()}원`]); assert.ok(isReward(wxT()[0]));
+assert.deepEqual(wxT(), [`❄️ 부산 날씨 도장: 눈 속을 1분 걸었어요! +${WX_REWARD[0]} XP, ${WX_REWARD[1].toLocaleString()}원`]); assert.ok(isReward(wxT()[0]));
 assert.equal(wxPaid(), 1);
 // 알림 '끔': 대구 첫눈,도장 알림 모두 숨김, 보상은 받음
 cd.setToastLevel('off'); all.length = 0;
@@ -101,7 +101,7 @@ await win.__i18n.enable();
 const tr = s => win.__i18n.tr(s);
 const lines = [card.title, ...[...card.desc.matchAll(/<span>([^<]*)<\/span>/g)].map(m => m[1])];
 for (const c of WX_CITIES) lines.push(`🌧️ ${c}에 비가 와요`, `🌧️ ${c}에 비가 와요. 밖에서 1분 걸으면 날씨 도장`, `❄️ ${c}의 첫눈이에요`, `❄️ ${c}의 첫눈이에요. 밖에서 1분 걸으면 날씨 도장`,
-  `☔ ${c} 날씨 도장: 눈 속을 1분 걸었어요! +60 XP, 600원`, `☔ ${c} 날씨 도장: 빗속을 1분 걸었어요! +60 XP, 600원`);
+  `❄️ ${c} 날씨 도장: 눈 속을 1분 걸었어요! +60 XP, 600원`, `🌧️ ${c} 날씨 도장: 빗속을 1분 걸었어요! +60 XP, 600원`);
 for (const s of lines) assert.ok(!/[가-힣]/.test(tr(s)), s + ' > ' + tr(s));
 assert.equal(tr('❄️ 부산의 첫눈이에요'), '❄️ First snow in Busan');
 // 개수 표시: 사진 명소, 사진 도장, 노점은 복수, 1 일 때 어색한 '1 trips' 없음

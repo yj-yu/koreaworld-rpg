@@ -1,0 +1,63 @@
+// 신과 몸 분리 (public/god/body.js): 깃들기와 돌아오기에서 몸 상태와 신 상태가 섞이지 않는지 본다.
+import assert from 'node:assert/strict';
+import { swap, seedOf, walletOf, skillsOf, SCOPE, STORE, load, KEEP } from '../public/god/body.js';
+
+class Mem { constructor() { this.m = new Map(); } getItem(k) { return this.m.has(k) ? this.m.get(k) : null; } setItem(k, v) { this.m.set(k, String(v)); } removeItem(k) { this.m.delete(k); } }
+const J = (ls, k) => JSON.parse(ls.getItem(k));
+const ls = new Mem();
+const LIFE = 'seoulworld-rpg.life.v1', PH = 'seoulworld-rpg.phone.v1', QK = 'seoulworld.quests.v1', MEM = 'seoulsim.nim.key.mem';
+
+// 나의 캐릭터: 욕구, 돈, 연락처, 집 + 신의 것(경험치, 탐험, 폰 설정)
+ls.setItem(LIFE, JSON.stringify({ n: { hun: 11 }, sk: { cook: 999 } }));
+ls.setItem(PH, JSON.stringify({ ct: [{ u: 'x', n: '가' }], home: { name: '내 집', x: 1, z: 2 }, wall: 3, shots: [1, 2] }));
+ls.setItem(QK, JSON.stringify({ xp: 500, won: 77000, visited: { a: 1 } }));
+ls.setItem(MEM, JSON.stringify({ x: { a: 0.9, m: [], c: [] } }));
+
+const A = { uuid: 'aaaa', displayName: '김가람', age: 44, occupation: '조리사', education_level: '4년제 대학교', anchors: { home: { lat: 37.5, lon: 127, label: '마포구 망원동' } }, rel: [['bbbb', 'f', 0.9], ['cccc', 'c', 0.5], ['gone', 'n', 0.5]] };
+const people = { bbbb: { displayName: '이보라' }, cccc: { displayName: '박철' } };
+const ctx = { find: u => people[u], toXZ: (la, lo) => [lo * 10, la * 10] };
+
+// 1) 처음 깃들기: 시민 몸의 시작값이 풀리고, 신의 것은 그대로
+let r = swap(ls, A.uuid, () => seedOf(A, ctx, 1e12), 1e12);
+assert.equal(r.fresh, true); assert.equal(r.prev, 'me');
+assert.equal(J(ls, QK).xp, 500, '경험치는 신의 것'); assert.deepEqual(J(ls, QK).visited, { a: 1 }, '탐험 기록은 신의 것');
+assert.equal(J(ls, QK).won, walletOf(A), '지갑은 시민 몸의 것');
+assert.equal(J(ls, PH).wall, 3, '폰 배경은 신의 설정'); assert.equal(J(ls, PH).shots.length, 2, '사진은 신의 것');
+assert.deepEqual(J(ls, PH).ct.map(c => [c.u, c.r]), [['bbbb', 'f'], ['cccc', 'c']], '연락처는 그 시민의 실제 관계 (못 찾는 사람은 뺀다)');
+assert.equal(J(ls, PH).home.name, '마포구 망원동', '집은 그 시민의 집');
+assert.ok(J(ls, MEM).bbbb.a > J(ls, MEM).cccc.a && J(ls, MEM).cccc.a > 0, '친구가 동료보다 더 반긴다');
+assert.equal(J(ls, MEM).x, undefined, '나의 캐릭터와 친했던 시민이 이 몸을 알아보지 않는다');
+assert.equal(J(ls, LIFE).n, undefined, '욕구는 새로 (psyche 시작값은 npc-ui가 넣는다)');
+assert.ok(J(ls, LIFE).sk.cook >= 320 && J(ls, LIFE).sk.cook !== 999, '능력은 그 시민의 직업에서');
+
+// 2) 시민 몸에서 돈을 쓰고 욕구가 바뀐 뒤 돌아오기: 나의 캐릭터 것이 그대로 돌아온다
+const q = J(ls, QK); q.won -= 5000; q.xp += 40; ls.setItem(QK, JSON.stringify(q));
+ls.setItem(LIFE, JSON.stringify({ ...J(ls, LIFE), n: { hun: 55 } }));
+r = swap(ls, 'me', null, 1e12 + 36e5);
+assert.equal(r.fresh, false);
+assert.equal(J(ls, QK).won, 77000, '나의 지갑'); assert.equal(J(ls, QK).xp, 540, '시민 몸으로 번 경험치도 신에게 남는다');
+assert.equal(J(ls, LIFE).n.hun, 11); assert.equal(J(ls, LIFE).sk.cook, 999);
+assert.equal(J(ls, PH).home.name, '내 집'); assert.equal(J(ls, PH).ct[0].u, 'x'); assert.equal(J(ls, MEM).x.a, 0.9);
+
+// 3) 같은 시민에게 다시: 떠날 때 그대로 (fresh 아님), 떠나 있던 시간
+r = swap(ls, A.uuid, () => { throw Error('다시 깃들 때 seed 하면 안 된다'); }, 1e12 + 3 * 36e5);
+assert.equal(r.fresh, false); assert.equal(Math.round(r.away), 2);
+assert.equal(J(ls, LIFE).n.hun, 55); assert.equal(J(ls, QK).won, walletOf(A) - 5000);
+
+// 4) 같은 몸으로 바꾸기는 아무것도 하지 않는다
+assert.equal(swap(ls, A.uuid, null).same, true);
+
+// 5) 오래된 시민 몸은 KEEP 개까지만, 'me' 는 늘 남는다
+for (let i = 0; i < KEEP + 5; i++) swap(ls, 'u' + i, () => ({}), 2e12 + i);
+const s = load(ls);
+assert.ok(s.by.me, 'me 는 지우지 않는다'); assert.ok(Object.keys(s.by).length <= KEEP + 2);
+assert.equal(s.cur, 'u' + (KEEP + 4));
+// 한 몸의 값은 한 곳에만: 지금 몸 칸은 비워 두고 저장 키에 둔다
+assert.equal(s.by[s.cur].d, null);
+assert.ok(STORE && Object.keys(SCOPE).length === 6);
+
+// 6) 지갑, 능력 추정의 범위
+assert.ok(walletOf({ uuid: 'z', age: 22, occupation: '대학생' }) <= 260000);
+assert.ok(walletOf({ uuid: 'z', age: 45, occupation: '사무원' }) >= 1.5e6);
+assert.deepEqual(Object.keys(skillsOf({ age: 40, occupation: '사무 보조원' })), []);
+console.log('god-body: ok');

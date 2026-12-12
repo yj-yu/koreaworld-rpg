@@ -1,0 +1,122 @@
+// 신과 몸: 플레이어(신)의 것과 깃든 몸(시민 또는 나의 캐릭터)의 것을 나누는 저장소 (Vite 번들 밖 모듈)
+//   신에게 남는 것: 권능, 레벨과 경험치, 성향 검사(Big Five), 인연(도와준 시민), 탐험 기록, 플레이 기록, 화면 설정.
+//   몸에 붙는 것: 욕구, 기분, 생활 능력, 인생 목표, 일기, 지갑(돈), 연락처와 메시지, 집, 시민들이 기억하는 관계(호감, 대화), 말벗 기록.
+//   몸 id: 'me' = 나의 캐릭터(시민에게 깃들지 않았을 때), 그 밖에는 시민 uuid.
+//   다른 모듈과의 약속 (window 이벤트):
+//     'koop:body-save' : 몸이 바뀌기 직전. 메모리에 든 몸 상태를 localStorage 에 바로 써야 한다.
+//     'koop:body' {id, prev, n, fresh, away} : 저장소를 새 몸 것으로 바꾼 뒤. 몸 상태를 localStorage 에서 다시 읽는다.
+//   설계와 불변식: docs/GOD-BODY.md
+export const STORE = 'seoulworld-rpg.body.v1';
+// 몸에 붙는 저장 키: '*' 는 값 전체, 배열은 그 객체의 필드만 (나머지 필드는 신 것)
+export const SCOPE = {
+  'seoulworld-rpg.life.v1': '*',
+  'seoulworld-rpg.phone.v1': ['ct', 'msgs', 'unread', 'home', 'num'],
+  'seoulworld.quests.v1': ['won'],
+  'seoulsim.nim.key.mem': '*',
+  'seoulsim.nim.key.seen': '*',
+  'seoulworld-rpg.psy.v1': '*',
+};
+export const KEEP = 12; // 'me' 말고 기억해 두는 시민 몸 수 (오래된 몸은 다음에 깃들 때 새로 시작)
+export const AWAY_H = 6; // 이만큼(실제 시간) 떠나 있던 시민 몸은 그동안 스스로 살았으므로 욕구를 다시 맞춘다
+
+const js = s => { try { return s == null ? undefined : JSON.parse(s); } catch { return undefined; } };
+const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+
+/** 저장소(Storage 모양)에서 한 키의 몸 몫을 꺼낸다 */
+function take(ls, key, sc) {
+  const v = js(ls.getItem(key));
+  if (sc === '*') return v;
+  const o = {}; if (v && typeof v === 'object') for (const f of sc) if (v[f] !== undefined) o[f] = v[f];
+  return o;
+}
+/** 한 키의 몸 몫을 저장소에 넣는다 (필드 범위면 신 몫 필드는 그대로 둔다) */
+function put(ls, key, sc, d) {
+  if (sc === '*') { if (d === undefined) ls.removeItem(key); else ls.setItem(key, JSON.stringify(d)); return; }
+  const v = js(ls.getItem(key)); const o = v && typeof v === 'object' ? v : {};
+  for (const f of sc) { if (d && d[f] !== undefined) o[f] = d[f]; else delete o[f]; }
+  ls.setItem(key, JSON.stringify(o));
+}
+
+export const load = ls => { const s = js(ls.getItem(STORE)); return s && typeof s === 'object' && s.by ? s : { v: 1, cur: 'me', by: {} }; };
+export const cur = ls => load(ls).cur || 'me';
+
+/**
+ * 몸 바꾸기 (순수 로직, node 에서 시험): 지금 저장소의 몸 몫을 cur 몸 칸에 넣고, to 몸 칸(없으면 seed)을 저장소에 푼다.
+ * 돌려주는 값: { prev, fresh: 처음 깃든 몸인지, away: 떠나 있던 시간(시간 단위) }
+ */
+export function swap(ls, to, seed, now = Date.now()) {
+  const s = load(ls), prev = s.cur || 'me';
+  if (prev === to) return { prev, fresh: false, away: 0, same: true };
+  const out = {}; for (const k in SCOPE) out[k] = take(ls, k, SCOPE[k]);
+  s.by[prev] = { ...(s.by[prev] || {}), t: now, d: out };
+  const slot = s.by[to], fresh = !slot?.d, away = slot?.t ? (now - slot.t) / 36e5 : 0;
+  const d = fresh ? (to === 'me' ? {} : seed?.() || {}) : slot.d;
+  for (const k in SCOPE) put(ls, k, SCOPE[k], d[k]);
+  s.by[to] = { ...(slot || {}), t: now, d: null }; // 지금 깃든 몸의 진짜 값은 저장소 키들에 있다 (두 곳에 두지 않는다)
+  if (fresh) s.by[to].at = now;
+  s.cur = to;
+  // 오래된 시민 몸 정리 ('me' 와 지금 몸은 남긴다)
+  const old = Object.keys(s.by).filter(k => k !== 'me' && k !== to).sort((a, b) => (s.by[b].t || 0) - (s.by[a].t || 0)).slice(KEEP);
+  for (const k of old) delete s.by[k];
+  ls.setItem(STORE, JSON.stringify(s));
+  return { prev, fresh, away };
+}
+
+// ===== 처음 깃드는 시민 몸의 시작값 (그 사람의 실제 관계, 집, 지갑, 직업 능력) =====
+// 2024 임금근로 일자리 월평균 소득(만원, 국가데이터처 2026-02 발표): 19세 이하 95, 20대 271, 30대 397, 40대 469, 50대 445, 60대 293, 70대 이상 165
+export const PAY = [[20, 95], [30, 271], [40, 397], [50, 469], [60, 445], [70, 293], [999, 165]];
+const NOJOB = /은퇴|무직|주부|학생|해당없음|없음/;
+/** 지갑 시작값(원, 추정): 월 소득의 2주치 안팎을 바로 쓸 수 있는 돈으로 본다. 소득 없는 사람은 용돈, 생활비 수준 */
+export function walletOf(n) {
+  const age = +n.age || 35, r = (h32('w' + n.uuid) % 1000) / 1000;
+  const pay = n.sim?.wageMan || (NOJOB.test(n.occupation || '') ? (age < 25 ? 40 : age >= 65 ? 120 : 60) : PAY.find(p => age < p[0])[1]);
+  return Math.round(pay * 1e4 * (0.35 + 0.3 * r) / 1e3) * 1e3;
+}
+// 직업에서 오는 생활 능력 (life.json skills: cook sing game fit charm know). 경험치 80 = 3레벨, 320 = 5레벨
+const SKJ = [[/조리|요리|음식|제과|제빵|바리스타/, 'cook', 320], [/운동|체육|건설|배달|운전|택배|경비|청소|농|어업/, 'fit', 180], [/교사|교수|연구|강사|의사|약사|변호|회계|공학|개발|기술자/, 'know', 320],
+  [/판매|영업|상담|서비스|미용|접객|안내/, 'charm', 180], [/가수|음악|연주|배우|방송/, 'sing', 320]];
+export function skillsOf(n) {
+  const sk = {}, o = n.occupation || '', age = +n.age || 35;
+  for (const [re, k, xp] of SKJ) if (re.test(o)) sk[k] = Math.max(sk[k] || 0, xp);
+  if (/대학|대학원|석사|박사/.test(n.education_level || '')) sk.know = Math.max(sk.know || 0, 80);
+  if (age < 35) sk.game = Math.max(sk.game || 0, 80);
+  if (age >= 50) sk.cook = Math.max(sk.cook || 0, 80); // 오래 살림한 사람 (추정)
+  return sk;
+}
+const REL_AFF = { f: 0.55, c: 0.35, n: 0.25 }; // 시민이 이 몸을 대하는 처음 호감 (관계 강도 곱)
+const REL_L = { f: '친구', c: '직장 동료', n: '이웃' };
+/**
+ * 시민 n 의 몸 시작값. ctx: { find(uuid) -> 시민, toXZ(lat, lon) -> [x, z] }
+ * 관계(routines.json rel: [uuid, 'f'|'c'|'n', 강도])는 연락처, 시민 쪽 호감, 낯익음으로 들어간다.
+ */
+export function seedOf(n, ctx = {}, now = Date.now()) {
+  const rel = (n.rel || []).map(([u, k, v]) => [u, k, +v || 0.5, ctx.find?.(u)]).filter(r => r[3]);
+  const ct = rel.map(([u, k, , o], i) => ({ u, n: o.displayName, l: REL_L[k] || '', at: now - (i + 1) * 864e5, r: k }));
+  const mem = {}, seen = {};
+  for (const [u, k, v] of rel) { mem[u] = { m: [], a: Math.round((REL_AFF[k] || 0.2) * (0.6 + 0.4 * v) * 100) / 100, c: [], t: now - 864e5 }; seen[u] = [3, now - 864e5]; }
+  const hm = n.anchors?.home, xz = hm && ctx.toXZ?.(hm.lat, hm.lon);
+  const h = h32('num' + n.uuid);
+  return {
+    'seoulworld-rpg.life.v1': { sk: skillsOf(n), log: [], est: 1 },
+    'seoulworld-rpg.phone.v1': { ct, msgs: [], unread: 0, home: xz ? { name: hm.label, x: xz[0], z: xz[1], own: 1 } : undefined, num: `010-${1000 + h % 9000}-${1000 + (h >>> 14) % 9000}` },
+    'seoulworld.quests.v1': { won: walletOf(n) },
+    'seoulsim.nim.key.mem': mem,
+    'seoulsim.nim.key.seen': seen,
+    'seoulworld-rpg.psy.v1': {},
+  };
+}
+
+// ===== 브라우저 =====
+/** 몸을 바꾼다. 같은 몸이면 아무것도 하지 않는다. n: 시민(또는 'me' 일 때 없음) */
+export function switchTo(id, n = null, ctx = {}) {
+  const ls = globalThis.localStorage; if (!ls) return { fresh: false, away: 0, same: true };
+  if (cur(ls) === id) return { prev: id, fresh: false, away: 0, same: true };
+  dispatchEvent(new CustomEvent('koop:body-save'));
+  const r = swap(ls, id, () => n && seedOf(n, ctx));
+  dispatchEvent(new CustomEvent('koop:body', { detail: { id, prev: r.prev, n, fresh: r.fresh, away: r.away } }));
+  return r;
+}
+/** 지금 몸 id ('me' 또는 시민 uuid) */
+export const current = () => { try { return cur(globalThis.localStorage); } catch { return 'me'; } };
+/** 기억된 몸 목록 (메뉴, 시험용) */
+export const bodies = () => { try { const s = load(globalThis.localStorage); return Object.entries(s.by).map(([id, b]) => ({ id, t: b.t, at: b.at, cur: id === s.cur })); } catch { return []; } };

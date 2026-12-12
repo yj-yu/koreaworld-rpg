@@ -1012,6 +1012,10 @@ let gltfLoaderP = null;
 // 공유 텍스처(scripts/palaces/share-textures.mjs, 이미지 uri tex/*): 첫 GLB에서 한 번 읽고 모든 GLB가 같은 Source(GPU 텍스처 1장)를 쓴다
 const shareTex = {};
 // meshopt 압축 GLB(EXT_meshopt_compression, scripts/compress-heroes.mjs): 해독기(public/lib, meshoptimizer MIT, 번들 밖)는 WASM이라 빠르고 Pages gzip 위에서 전송량이 35~70% 준다
+// 한옥 마을 GLB 집마다 런타임 지형에 앉힘(public/props/landmark-ground.js, 번들 밖, gpu-a shots-1213-i 1 하회 뜬 집)
+const FIT_ID = /^palace-kr-hanok-/;
+let groundFitP = null;
+const groundFit = () => (groundFitP ||= Promise.resolve().then(() => import(/* @vite-ignore */ new URL('props/landmark-ground.js', document.baseURI).href)).then(m => m.make(THREE)).catch(() => null));
 const getGltfLoader = () => (gltfLoaderP ||= Promise.all([import('three/addons/loaders/GLTFLoader.js'), import(/* @vite-ignore */ new URL('lib/meshopt_decoder.js', document.baseURI).href)]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({
   name: 'shareTex',
   loadTexture(i) {
@@ -1420,6 +1424,7 @@ export function createLandmarkManager({
     if (e.glb) { disposeGlb(e.nearGroup); e.glbMats = null; }
     else for (const child of e.nearGroup.children) child.geometry.dispose();
     e.nearGroup.clear();
+    e.fit = null;
     e.nearGroup.visible = false;
     e.nearLoaded = false;
     e.nearPromise = null;
@@ -1455,6 +1460,7 @@ export function createLandmarkManager({
           }
           e.glbMats = gMats;
           syncGlb(e);
+          if (FIT_ID.test(e.id) && e.coll?.length > 1) groundFit().then(G => { if (G && !disposed && gen === e.nearGen && e.nearLoaded) e.fit = G.prepare(e, ms); });
           // 거리 히어로의 나무(meta.treePts = [x, z, 높이] 지역 좌표, meta.trees = 수종, scripts/gwanghwamun/street-trees-to-engine.mjs)는 엔진 가로수 풀에 세운다 (Draw Call 증가 없음)
           if (e.treePts?.length && pbrSource?.addTrees) {
             const n = e.treePts.length, m = new Float32Array(n * 16), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
@@ -1537,7 +1543,9 @@ export function createLandmarkManager({
   }
 
   function nk() { return nearScale?.() || 1; }
+  let fitTick = 0;
   function update(pos, camera = null, elapsed = 0) {
+    fitTick++;
     if (disposed || !pos) return;
     let frustum = null;
     if (camera?.isCamera) {
@@ -1568,6 +1576,8 @@ export function createLandmarkManager({
           e.demSynced = true;
         }
       }
+      // 한옥 마을 GLB: 30프레임마다 집 바닥 지형 표본이 바뀌었으면 다시 앉힘
+      if (e.fit && heightAt && isNear && (fitTick + i) % 30 === 0 && (!hasTerrainAt || hasTerrainAt(e.x, e.z))) e.fit.conform(e, heightAt, e.nearGroup.position.y, e.footprints, e.y);
       if (e.water && isNear) {
         e.nearGroup.position.y = e.demY + Math.sin(elapsed * 1.3) * 0.06;
       }
