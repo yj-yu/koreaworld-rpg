@@ -355,6 +355,15 @@ export function createNpcManager(
   const repAdd = k => { if (!curGu) return; rep[curGu] = { k, t: Date.now() }; svJ(repKey, rep); };
   addEventListener('koop:act', e => e.detail?.fx === 'jeong' && repAdd('j'));
   const seenKey = KEY + '.seen', seen = ldJ(seenKey, {});
+  // 시민들이 기억하는 '나'는 지금 깃든 몸이다 (public/god/body.js). 몸이 바뀌면 호감, 대화, 함께한 기억, 낯익음을 그 몸의 것으로 다시 읽는다.
+  //   새로 깃든 시민 몸이면 그 사람의 친구, 동료, 이웃이 처음부터 알아보고 반긴다 (body.js seedOf)
+  addEventListener('koop:body', () => {
+    for (const k of Object.keys(saved)) delete saved[k]; Object.assign(saved, ldJ(memKey, {}));
+    for (const k of Object.keys(seen)) delete seen[k]; Object.assign(seen, ldJ(seenKey, {}));
+    pAff.clear(); chatMap.clear(); memMap.clear();
+    for (const [u, v] of Object.entries(saved)) { pAff.set(u, v.a || 0); chatMap.set(u, (v.c || []).map(m => ({ ...m, o: 1 }))); }
+    for (const [u, v] of Object.entries(seen)) if (v[0] >= 3 && !(pAff.get(u) > .1)) pAff.set(u, .12);
+  });
   const svSeen = () => { const ks = Object.keys(seen); if (ks.length > 300) for (const u of ks.sort((a, b) => seen[a][1] - seen[b][1]).slice(0, ks.length - 300)) delete seen[u]; svJ(seenKey, seen); };
   for (const [u, v] of Object.entries(seen)) if (v[0] >= 3 && !(pAff.get(u) > .1)) pAff.set(u, .12);
   // 아는 시민의 길 인사: 지난 대화 한 마디를 꺼내거나, 시간대와 날씨 인사, 아니면 호감 단계별 인사 (아이와 어르신은 따로)
@@ -437,13 +446,14 @@ export function createNpcManager(
       }
     }
 
+    candMap.delete(ux?.life?.n?.uuid); // 깃든 시민은 내가 그 사람이므로 거리에 또 한 명 나오지 않는다
     let roster = [...candMap.values()].sort((a, b) => b._p - a._p || b.weight - a.weight);
     if (roster.length >= 4) {
       const byU = new Map(roster.map(r => [r.npc.uuid, r]));
       roster = expandMultiGenRoster(roster, { todHour: h, weather: wKey, limit: min(22, roster.length + 3) }).map(r => {
         const g = !r._c && r.npc.guardianUuid && byU.get(r.npc.guardianUuid);
         return g ? { ...r, _c: g._c, _f: g._f, zone: g.zone, _p: g._p } : r;
-      });
+      }).filter(r => r.npc.uuid !== ux?.life?.n?.uuid);
     }
     for (const r of roster) {
       if (next.length >= CORE_VIS || byId.has(r.npc.uuid)) continue;

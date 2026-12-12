@@ -26,6 +26,9 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     room: { w: 0, f: 0, it: [['bed', 0, 5, 0], ['lamp', 0, 4, 0], ['plant', 7, 0, 0]] }, log: [], day: kstDay(), owned: { w: [0], f: [0] } });
   const sv = Object.assign(DEF(), ldJ(KEY, {}));
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch {} };
+  // 몸이 바뀌면(시민에게 깃들기, 돌아오기: public/god/body.js) 이 생활은 그 몸의 것으로 통째로 바뀐다. 신의 레벨과 권능은 따로 남는다.
+  addEventListener('koop:body-save', save);
+  addEventListener('koop:body', () => { for (const k of Object.keys(sv)) delete sv[k]; Object.assign(sv, DEF(), ldJ(KEY, {})); save(); pill(); refresh(); });
   const has = p => sv.perk.includes(p);
   const Q = () => G.ensureQuests?.().catch(() => null);
   const addWon = async w => { const q = await Q(); return q?.addWon ? q.addWon(w) : true; };
@@ -74,12 +77,14 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   // 활동 하나: 가게 효과, 대화, 집 가구가 모두 여기로 온다
   function act(fx, d = {}) {
     // 빙의(시민으로 살아보기): 그 시민의 마음 상태(public/npc/psyche.js)로 욕구를 다시 맞춘다
-    if (fx === 'possess' && d.need) { for (const k of NEED) if (d.need[k] != null) sv.n[k] = cl(d.need[k]); if (d.t) log(d.t); save(); pill(); refresh(); return; }
+    // 처음 깃든 몸이거나 오래 떠나 있던 몸일 때만 보낸다 (돌아온 몸은 떠날 때 그대로)
+    if (fx === 'possess') { if (d.need) for (const k of NEED) if (d.need[k] != null) sv.n[k] = cl(d.need[k]); if (d.t) log(d.t); save(); pill(); refresh(); return; }
     const a = J.acts[fx]; if (!a) return;
     const [need, ml, sk, xp] = a;
     addNeeds(need); if (ml) addMl(ml); gainSk(sk, xp);
     if (fx === 'eat' && d.k && !sv.cnt.eatK.includes(d.k)) sv.cnt.eatK.push(d.k);
-    if (fx === 'talk' && d.u) { if (!sv.cnt.talkU.includes(d.u)) { sv.cnt.talkU.push(d.u); addMl('newfriend'); if (d.n) log(`🤝 ${d.n} 님과 처음 이야기했어요`); } }
+    // 이 몸이 원래 알던 사람(친구, 동료, 이웃: 연락처의 r)은 '처음 이야기'가 아니다
+    if (fx === 'talk' && d.u) { if (!sv.cnt.talkU.includes(d.u)) { sv.cnt.talkU.push(d.u); if (!contacts().some(c => c.u === d.u && c.r)) { addMl('newfriend'); if (d.n) log(`🤝 ${d.n} 님과 처음 이야기했어요`); } } }
     else if (ml && J.moodlets[ml]) log(`${J.moodlets[ml][0]} ${J.moodlets[ml][1]}`);
     save(); pill(); checkGoal(); refresh();
   }
