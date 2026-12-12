@@ -20,6 +20,7 @@ import { createShelf, SHELF_GOAL, SHELF_REWARD } from './shelf-core.js';
 import { createTransitPass, GOAL as PASS_GOAL } from './transit-pass.js';
 import { createBusRide, nextStops, rideCard } from './bus-ride-core.js';
 import { createFinds, FIND_REWARD, FIND_AFTER_H, SNACKS } from './finds-core.js';
+import { createFishing, waterKind, FISH, FISH_KEY, FISH_XP, BITE_S as FISH_BITE_S, WATER_NAME, FLOAT_PARTS, FLOAT_COL } from './fish-core.js';
 import { createKite, kiteSites, KITE_R, KITE_PARTS, KITE_COL, HOLD_S as KITE_HOLD_S, DAY_H as KITE_DAY_H, KITE_XP } from './kite-core.js';
 import { createPigeons, BIRD_PARTS, BIRD_COL, PIGEON_XP, FLY_S as PG_FLY_S } from './pigeon-core.js';
 import { createJegi, jegiSites, JEGI_R, WIN as JEGI_WIN, REC_XP as JEGI_XP, GOAL as JEGI_GOAL, GOAL_XP as JEGI_GOAL_XP } from './jegi-core.js';
@@ -744,6 +745,134 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
         + `<small><span>낮에 지방 도시 명소나 공원에서 가만히 서 있으면 비둘기들이 곁으로 와요</span> <span>(뛰면 날아가요)</span></small>`,
     };
   }
+  // 물가 낚시(fish-core.js): 지방 도시(서울 빼고) 물가를 걸으면(물수제비와 같은 판정) 왼쪽 칸(아래에서 430 px, 바닷가 공원에선 연날리기 칸(300 px, 단추 포함 높이 약 110 px) 위). Shift+F(또는 단추)로 찌 던지기,
+  // 찌가 움직이면(🐟 입질) 1.3초 안에 Shift+F 로 챔질. 잡은 고기는 놓아 줌, 처음 잡은 고기마다 +XP(J 카드 도감). 찌와 줄은 InstancedMesh 1개
+  // (상자 3개, 그리기 1번), 던져 둔 동안만 프레임마다 그림. 물 높이는 찌 자리 땅 + 1.1 m(강,호수 물낯 근사)와 서 있는 둑 높이 가운데 낮은 쪽(추정).
+  // Shift+F 는 칸이 떠 있을 때만 '맡은 키'(본 게임 F 는 차 타기라 Shift 없는 F 는 그대로). 알림 '끔'이면 칸도 낚시도 없음
+  const fishing = createFishing(core.saved), fsBox = D.createElement('div');
+  fsBox.id = 'journey-fish';
+  const fscss = D.createElement('style');
+  fscss.textContent = '#journey-fish{position:fixed;left:16px;bottom:430px;z-index:39;max-width:min(250px,72vw);padding:8px 12px;border-radius:10px;background:rgba(14,32,44,.86);color:#fff;font-size:13px;line-height:1.5;opacity:0;transform:translateY(6px);transition:opacity .3s,transform .3s;pointer-events:none}#journey-fish.on{opacity:1;transform:none;pointer-events:auto}#journey-fish button{margin:4px 4px 0 0;padding:3px 10px;border:0;border-radius:8px;background:#1d8a7a;color:#fff;font:inherit;cursor:pointer}#journey-fish .bite{color:#fde68a;font-weight:600}';
+  D.head?.appendChild?.(fscss); D.body?.appendChild?.(fsBox);
+  let fsHere = null, fsSig = '', fsMsg = null, fsMsgT = 0, fsOn = false, fsMesh = null, fsRaf = 0, fsAt = null;
+  const fsRafF = f => (globalThis.requestAnimationFrame ? globalThis.requestAnimationFrame(f) : setTimeout(() => f(Date.now()), 16));
+  const fsWater = (a, b) => G.coverAt(a, b) === 3;
+  const fsClaim = e => e?.type !== 'keyup' && keyIs(FISH_KEY, e) && !/^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '');
+  const fsKd = e => { if (!fsClaim(e)) return; e.preventDefault?.(); if (!e.repeat) fishNow(); };
+  fsBox.addEventListener?.('click', e => { const b = e?.target?.closest?.('[data-fish]') || (e?.target?.dataset?.fish ? e.target : null); if (b) (b.dataset?.fish === 'reel' ? fishReel() : fishNow()); });
+  // 지금 자리: 지방 도시 물가면 { city, kind }
+  function fsPlace(x, z) {
+    const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
+    if (!st || (st.mode !== 'walk' && st.mode !== 'run') || rd || !G?.coverAt || toastLevel === 'off') return null;
+    const c = core.cityAt(x, z); if (!c) return null;
+    try { if (!nearWater(fsWater, x, z)) return null; } catch { return null; }
+    let kind = 'fresh'; try { kind = waterKind(fsWater, x, z); } catch {}
+    return { city: c.id, name: c.name, kind };
+  }
+  // 찌 자리: 가장 가까운 물 방향으로 물가에서 3 m 더
+  function fsSpot(x, z) {
+    for (const r of [3, 6, 10]) for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, c = Math.cos(a), s = Math.sin(a);
+      if (!fsWater(x + c * r, z + s * r)) continue;
+      const far = fsWater(x + c * (r + 3), z + s * (r + 3)) ? r + 3 : r, fx = x + c * far, fz = z + s * far;
+      // 둑 높이는 서 있는 자리(물가 땅): 물낯은 둑보다 높을 수 없음
+      const hb = G.heightAt?.(x, z) ?? 0, hw = G.heightAt?.(fx, fz) ?? 0;
+      return { x: fx, z: fz, y: Math.min(hw + 1.1, hb) };
+    }
+    return null;
+  }
+  function fsDrop() {
+    if (fsRaf && globalThis.cancelAnimationFrame) globalThis.cancelAnimationFrame(fsRaf); fsRaf = 0;
+    if (!fsMesh) return;
+    G?.scene?.remove?.(fsMesh); fsMesh.geometry?.dispose?.(); fsMesh.material?.dispose?.(); fsMesh.dispose?.(); fsMesh = null;
+  }
+  function fsDraw(now = Date.now()) {
+    const T = G?.THREE, p = G?.st?.pos, l = fishing.line; if (!T || !G?.scene || !p || !l || !fsAt) return;
+    if (!fsMesh) {
+      fsMesh = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .6 }), FLOAT_PARTS.length + 1);
+      fsMesh.name = 'journey-fish'; fsMesh.frustumCulled = false;
+      const col = new T.Color(); FLOAT_PARTS.forEach((q, i) => fsMesh.setColorAt(i, col.setHex(FLOAT_COL[q[5]]))); fsMesh.setColorAt(FLOAT_PARTS.length, col.setHex(FLOAT_COL.line));
+      if (fsMesh.instanceColor) fsMesh.instanceColor.needsUpdate = true;
+      G.scene.add(fsMesh);
+    }
+    const o = fsDraw.o || (fsDraw.o = new T.Object3D()), bite = fishing.biting(now);
+    const bob = bite ? -.1 - Math.abs(Math.sin(now / 70)) * .12 : Math.sin(now / 600) * .02, fy = fsAt.y + bob;
+    FLOAT_PARTS.forEach(([w, h, d, ox, oy], i) => { o.position.set(fsAt.x + ox, fy + oy, fsAt.z); o.rotation.set(0, 0, 0); o.scale.set(w * 1.8, h * 1.8, d * 1.8); o.updateMatrix(); fsMesh.setMatrixAt(i, o.matrix); });
+    const gy = G.heightAt?.(p.x, p.z) ?? 0, hx = p.x, hy = gy + 1.5, hz = p.z, tx = fsAt.x, ty = fy + .12, tz = fsAt.z, len = Math.hypot(tx - hx, ty - hy, tz - hz);
+    o.position.set((hx + tx) / 2, (hy + ty) / 2, (hz + tz) / 2); o.rotation.set(0, 0, 0); o.scale.set(.012, .012, len); o.lookAt(tx, ty, tz); o.updateMatrix(); fsMesh.setMatrixAt(FLOAT_PARTS.length, o.matrix);
+    fsMesh.instanceMatrix.needsUpdate = true;
+  }
+  function fsLoop() {
+    if (fsRaf) return;
+    const loop = () => { fsRaf = 0; if (!fishing.line) return; const now = Date.now(); fsEvent(fishing.step(now), now); if (fishing.line) { fsDraw(now); fsRaf = fsRafF(loop); } };
+    fsRaf = fsRafF(loop);
+  }
+  function fsEvent(ev, now) {
+    if (!ev) return;
+    if (ev.type === 'late') { fsDrop(); fsMsg = `<b>🐟 놓쳤어요</b><div><small>찌가 움직이면 ${FISH_BITE_S}초 안에 ${FISH_KEY.label}</small></div>`; fsMsgT = now + 4000; save(); }
+    else if (ev.type === 'early') { fsDrop(); fsMsg = '<b>🪝 빈 바늘</b><div><small>찌가 움직일 때까지 기다려 보세요</small></div>'; fsMsgT = now + 4000; save(); }
+    else if (ev.type === 'catch') {
+      fsDrop();
+      const cn = core.cityAt(G?.st?.pos?.x ?? 0, G?.st?.pos?.z ?? 0)?.name || CITY_NAME[ev.line.city] || ev.line.city;
+      fsMsg = `<b>🎣 ${ev.name} ${ev.cm}cm</b>` + (ev.rec ? ' <small>(가장 큰 것)</small>' : '') + '<div><small>사진 찍고 놓아 주었어요</small></div>'; fsMsgT = now + 5000;
+      if (ev.first) { toast?.(`🎣 ${cn} 첫 ${ev.name} ${ev.cm}cm (도감 ${ev.n}/${FISH.length}) +${FISH_XP} XP`); try { reward?.(FISH_XP, 0); } catch {} }
+      save();
+    }
+    fsBoxDraw(now);
+  }
+  function fsBoxDraw(now) {
+    const l = fishing.line;
+    let html = '';
+    if (l) {
+      const bite = fishing.biting(now);
+      html = `<b>🎣 낚시</b> <small>${WATER_NAME[l.kind]}</small>`
+        + (bite ? `<div class="bite">🐟 입질! ${FISH_KEY.label} 로 챔질</div>` : '<div><small>찌를 지켜보는 중</small></div>')
+        + `<button type="button" data-fish="hook">🪝 챔질</button><button type="button" data-fish="reel">🎣 걷기</button>`;
+    } else if (fsMsg && now < fsMsgT) html = fsMsg + (fsHere ? `<button type="button" data-fish="cast">🎣 다시 던지기</button>` : '');
+    else if (fsHere) html = `<b>🎣 낚시</b> <small>${WATER_NAME[fsHere.kind]}</small><div><small>${FISH_KEY.label} 로 찌 던지기</small></div><button type="button" data-fish="cast">🎣 던지기</button>`;
+    if (html !== fsSig) { fsSig = html; fsBox.innerHTML = html; }
+    fsBox.classList[html ? 'add' : 'remove']('on');
+    const want = !!(l || fsHere);
+    if (want !== fsOn) {
+      fsOn = want; globalThis[want ? 'addEventListener' : 'removeEventListener']?.('keydown', fsKd);
+      const KC = (globalThis.__keyClaims ||= new Set()); if (want) KC.add(fsClaim); else KC.delete(fsClaim);
+    }
+  }
+  function fishReel(now = Date.now()) {
+    if (!fishing.cancel()) return;
+    fsDrop(); fsMsg = null; fsBoxDraw(now);
+  }
+  function checkFish(x, z, now = Date.now()) {
+    fsHere = fsPlace(x, z);
+    if (fishing.line) {
+      // 물가를 벗어나거나 탈것에 타면 줄을 거둠(물가를 따라 몇 걸음은 괜찮음)
+      if (!fsHere || !fsAt || Math.hypot(fsAt.x - x, fsAt.z - z) > 16) { fishing.cancel(); fsDrop(); fsMsg = fsHere ? null : '<b>🎣 줄을 거뒀어요</b>'; fsMsgT = now + 3000; }
+      else { fsEvent(fishing.step(now), now); if (fishing.line) { fsDraw(now); fsLoop(); } }
+    }
+    fsBoxDraw(now);
+    return fsHere;
+  }
+  // 던지거나 챔질
+  function fishNow(now = Date.now()) {
+    if (fishing.line) { const ev = fishing.hook(now); fsEvent(ev, now); return ev; }
+    const p = G?.st?.pos; if (!p) return null;
+    const here = fsPlace(p.x, p.z); if (!here) return null;
+    fsHere = here; fsAt = fsSpot(p.x, p.z); if (!fsAt) return null;
+    fsMsg = null;
+    const l = fishing.cast({ city: here.city, kind: here.kind, month: kstMonth(now) }, now);
+    fsDraw(now); fsLoop(); fsBoxDraw(now);
+    return l;
+  }
+  function fishCard() {
+    const L = fishing.saved.log, sea = fishing.caught('sea'), fresh = fishing.caught('fresh'), all = sea.length + fresh.length;
+    const row = (kind, got) => `${kind === 'sea' ? '🌊' : '🏞️'} <span>${WATER_NAME[kind]}</span> ${got.length}/${FISH.filter(f => f[1] === kind).length}`
+      + (got.length ? ': ' + got.map(n => `<span>${n}</span> <small>${L[n].best}cm</small>`).join(SEP) : '');
+    return {
+      got: all >= FISH.length, title: `${all >= FISH.length ? '🏆' : '🎣'} 물고기 도감 (${all}/${FISH.length})`,
+      desc: row('sea', sea) + '<br>' + row('fresh', fresh) + '<br>'
+        + `<small><span>지방 도시 물가에서 ${FISH_KEY.label} 로 찌를 던지고 찌가 움직이면 챔질</span> <span>(철마다 잡히는 고기가 달라요)</span></small>`,
+    };
+  }
   // 퀘스트 창 '전국 도시' 탭: 교통 패스 카드(6칸, 받은 칸에 노선 번호)
   function passCard() {
     const p = pass.progress();
@@ -1286,10 +1415,10 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
   // 0.5 s 폴: 검사마다 따로 감쌈. 하나가 던지면(예: window.__game 게터를 함수로 부르던 일) 그 뒤 검사가 다 멈추고 아무 말이 없었음.
   // 이제 그 검사만 건너뛰고 콘솔에 한 번 경고(gpu-a uishot 이 콘솔 경고를 기록)
   const pollWarned = new Set(), guard = (k, f) => (x, z) => { try { return f(x, z); } catch (e) { if (!pollWarned.has(k)) { pollWarned.add(k); console.warn('[journey] ' + k + ' failed', e); } } };
-  const pollChecks = { checkKite, checkPigeons, checkJegi, checkErrand, checkCats, checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass };
+  const pollChecks = { checkFish, checkKite, checkPigeons, checkJegi, checkErrand, checkCats, checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, amb(f))]));
   // 아래 이름들은 감싼 것(safe)으로 가림
-  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); safe.checkJegi(G.st.pos.x, G.st.pos.z); safe.checkPigeons(G.st.pos.x, G.st.pos.z); safe.checkKite(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); safe.checkJegi(G.st.pos.x, G.st.pos.z); safe.checkPigeons(G.st.pos.x, G.st.pos.z); safe.checkKite(G.st.pos.x, G.st.pos.z); safe.checkFish(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -2436,7 +2565,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { checkKite, kiteNow, kiteLand, kiteCard, get kite() { return kite; }, checkPigeons, pigeonCard, get pigeons() { return pigeons; }, checkJegi, jegiNow, jegiCard, get jegi() { return jegi; }, checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { checkFish, fishNow, fishReel, fishCard, get fishing() { return fishing; }, checkKite, kiteNow, kiteLand, kiteCard, get kite() { return kite; }, checkPigeons, pigeonCard, get pigeons() { return pigeons; }, checkJegi, jegiNow, jegiCard, get jegi() { return jegi; }, checkErrand, errandNow, errandCard, get errands() { return errands; }, checkCats, catsCard, get cats() { return cats; }, checkSkip, skipNow, skipCard, get skip() { return skip; }, checkFinds, findsCard, get finds() { return finds; }, checkBus, get busRide() { return busRide; }, songBreak, get trivia() { return trivia; }, get wx() { return wxm; }, checkWx, wxCard, get bites() { return bites; }, get bitesTrail() { return bTrail; }, checkBites, bitesCard, drawBitesTrail, journeyReview, reviewCard, checkReview, get railLog() { return railLog; }, get heroes() { return heroes; }, checkHero, heroTalk, heroCard, get haggle() { return haggle; }, haggleNow, checkHaggle, get shelf() { return shelf; }, shelfCard, checkShelf, hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   // 친구 엽서(friend-mail.js): 게임 주마다 한 번, 게임을 90초 한 뒤 다른 광역시의 지어낸 친구가 명소 하나를 권하는 짧은 알림.
   // 0.5 s 폴에서 확인(저절로 뜨는 알림이라 알림 설정을 따름: '조용히','끔'이면 숨고 J 카드에만). 명소로 가기는 J 카드 버튼(순간이동)
   function checkMail(x, z, now = Date.now()) {
