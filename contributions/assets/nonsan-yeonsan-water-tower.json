@@ -1,0 +1,13 @@
+{
+  "id": "nonsan-yeonsan-water-tower",
+  "kind": "landmark",
+  "name": "Water Tower at Yeonsan Station, Nonsan (논산 연산역 급수탑)",
+  "files": ["models/heroes/nonsan-yeonsan-water-tower.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.200205097926, 36.2121185987494],
+  "notes": "Original Blender exterior of the 1911 water tower at 31-2 Seonbi-ro 275beon-gil, Yeonsan-myeon, Nonsan. Published dimensions from Nonsan City are 16.20 m overall height, 5.28 m diameter at ground level and 4.10 m tank diameter (https://www.nonsan.go.kr/tour/html/sub02/020606.html?GotoPage=1&mng_no=47&mode=V&orderby=hit&skey=&sval=). The Korea Heritage Service map locator is provisional WGS84 [127.200205097926, 36.2121185987494] (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4413400480000&pageNo=1_1_1_0). KHS gallery views 1 to 6 informed the tapering masonry shaft, stepped collar, overhanging tank roof, external ladder, and recessed arched entrance with a projecting keystone (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413400480000&ctptUid=13898859729966705455). Shaft height, eave diameter, opening radii and setbacks, window azimuths, and ladder and masonry details are visual estimates. Three Blender renders and ray checks on the reimported GLB confirmed the silhouette, arch and window recesses. Bounds are 5.28 x 16.20 x 5.28 m, Y up with the centered base at Y=0 and local +Z facing the entrance. The asset remains unplaced pending independent footing center, grade, and entrance bearing verification. The well, station and other site elements are outside the model. See audit/regional-landmarks/nonsan-yeonsan-water-tower.md."
+}
