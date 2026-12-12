@@ -25,6 +25,14 @@ const files = { 'traffic-pack.fmb': 'public/models/traffic-pack.fmb', 'seoul-sig
 const CELL = 20, loaded = new Set();
 const grid = new Map(), segs = [];
 const chunkOf = await createRealChunkReader();
+// 두 차체(방향 있는 직사각형)가 겹치나: 분리축 4개(각 차의 앞,옆 방향)로 본다. 길이,폭은 겹침 여유를 뺀 값.
+function obbHit(dx, dz, ax, az, al, aw, bx, bz, bl, bw) {
+  for (const [ux, uz] of [[ax, az], [az, -ax], [bx, bz], [bz, -bx]]) {
+    const ra = Math.abs(ax * ux + az * uz) * al / 2 + Math.abs(az * ux - ax * uz) * aw / 2, rb = Math.abs(bx * ux + bz * uz) * bl / 2 + Math.abs(bz * ux - bx * uz) * bw / 2;
+    if (Math.abs(dx * ux + dz * uz) >= ra + rb) return false;
+  }
+  return true;
+}
 function loadAround(x, z) {
   const tx0 = Math.floor(x / CHUNK_SIZE), tz0 = Math.floor(z / CHUNK_SIZE);
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
@@ -97,29 +105,53 @@ try {
   globalThis.__game = { env: { tod: 'noon' } };
   const place = n => { const p = manifest.places.find(q => q.name === n); assert.ok(p, `place ${n}`); return [p.x, p.z]; };
   const st = { pos: new THREE.Vector3(), mode: 'drive', yaw: 0, vy: 0, onGround: true, car: null };
-  const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, busLines: worldStatic.busLines });
+  // 골목 경로용: 실제 Near 청크의 그려진 도로선(고가 제외, 시험에서는 고가 간선을 따로 만들지 않는다)
+  const wayCache = new Map();
+  const streamer = { *roadWaysAround(x, z, r) {
+    for (let tz = Math.floor((z - r) / CHUNK_SIZE); tz <= Math.floor((z + r) / CHUNK_SIZE); tz++) for (let tx = Math.floor((x - r) / CHUNK_SIZE); tx <= Math.floor((x + r) / CHUNK_SIZE); tx++) {
+      const k = tx + ',' + tz; let l = wayCache.get(k);
+      if (!l) wayCache.set(k, l = (chunkOf(tx, tz)?.roads || []).filter(w => !w.ys));
+      yield* l;
+    }
+  } };
+  const traffic = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer, busLines: worldStatic.busLines });
   await traffic.readySignals;
   const G = traffic.graph;
   const spec = FleetSpecs.sedan_c;
   // 출발지 이름, 목적지 방향(m). CI는 앞 4곳, AP_ALL=1이면 8곳(약 10분).
-  const all = [['강남역', [4377, 7606], 1200, 1500], ['신촌', 1300, -700], ['종로3가', 1800, 300], ['광화문', -900, 1700], ['서울대입구', 1400, -900], ['여의도', 1500, 900], ['잠실', -1600, 600], ['사당', -1200, -1100]]
-    .map(t => t.length === 3 ? [t[0], place(t[0]), t[1], t[2]] : t);
-  const trips = all.filter(t => process.env.AP_ONLY ? t[0] === process.env.AP_ONLY : process.env.AP_ALL || all.indexOf(t) < 4);
+  // 다섯째 값 'in'은 목적지가 골목 안(큰길에서 50 m 넘게), 'out'은 골목 안에서 출발.
+  const all = [['강남역', [4377, 7606], 1200, 1500], ['신촌', 1300, -700], ['종로3가', 1800, 300], ['광화문', -900, 1700], ['골목 도착', [4377, 7606], 900, 700, 'in'], ['골목 출발', 'place:신촌', 900, -400, 'out'],
+    ['서울대입구', 1400, -900], ['여의도', 1500, 900], ['잠실', -1600, 600], ['사당', -1200, -1100]]
+    .map(t => t.length === 3 ? [t[0], place(t[0]), t[1], t[2]] : typeof t[1] === 'string' ? [t[0], place(t[1].slice(6)), ...t.slice(2)] : t);
+  const trips = all.filter(t => process.env.AP_ONLY ? t[0] === process.env.AP_ONLY : process.env.AP_ALL || all.indexOf(t) < 6);
+  // 큰길(교통 그래프 c0..2)에서 minD..minD+80 m 떨어진 골목(c3,c4) 꼭짓점 중 (cx, cz)에 가장 가까운 것: [x, z, 방향x, 방향z]
+  const alleyPoint = (cx, cz, minD) => {
+    const X = traffic.apm.X, C = [];
+    for (const w of streamer.roadWaysAround(cx, cz, 400)) if (w.c >= 3 && w.c <= 4 && w.w >= 3.5) for (let i = 1; i + 1 < w.pts.length; i++) {
+      const [x, z] = w.pts[i]; let md = Infinity;
+      X.edgesNear(x, z, id => { const e = G.edges[id]; if (e.ys || e.dead || e.c > 2) return; for (let j = 0; j + 3 < e.pts.length; j += 2) { const ax = e.pts[j], az = e.pts[j + 1], dx = e.pts[j + 2] - ax, dz = e.pts[j + 3] - az, l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2)); md = Math.min(md, Math.hypot(x - ax - dx * t, z - az - dz * t)); } }, 1);
+      if (md >= minD && md < minD + 80) { const [nx, nz] = w.pts[i + 1], l = Math.hypot(nx - x, nz - z) || 1; C.push([Math.hypot(x - cx, z - cz), x, z, (nx - x) / l, (nz - z) / l]); }
+    }
+    C.sort((a, b) => a[0] - b[0]);
+    return C[0] ? C[0].slice(1) : null;
+  };
   const rows = [];
-  for (const [name, [x0, z0], ddx, ddz] of trips) {
+  for (const [name, [x0, z0], ddx, ddz, mode] of trips) {
     // 출발,도착 간선은 큰 도로망(3000개 넘는 간선에 닿는 조각)에서 고른다. 교통 그래프는 큰길만 있어 동떨어진 짧은 도로 조각이 있다.
     if (!traffic.apm) { st.car = { id: 'sedan_c', pos: new THREE.Vector3(x0, 0, z0), yaw: 0, speed: 0 }; traffic.update(1 / 30, st.pos, st.car.pos, { active: [], crowd: [] }); await new Promise(r => setTimeout(r, 50)); }
     const M = traffic.apm, big = e => { if (e._big == null) { const seen = new Set([e.id]), q = [e]; while (q.length && seen.size < 3000) { const x = q.pop(); for (const [c] of M.nbrs(x)) if (!seen.has(c.id)) { seen.add(c.id); q.push(c); } } e._big = seen.size >= 3000; } return e._big; };
     const nearBig = (x, z, minL) => { let best = null, bd = Infinity; for (const e of G.edges) { if (e.c > 2 || e.L < minL || e.ys || e.dead) continue; const d = Math.hypot(e.pts[0] - x, e.pts[1] - z); if (d < bd && d < 2000 && big(e)) { bd = d; best = e; } } return best; };
     const e0 = nearBig(x0, z0, 60), ge = nearBig(x0 + ddx, z0 + ddz, 40), gm = ge.pts.length >> 2 << 1;
     const lo = traffic.graph.laneOff ? traffic.graph.laneOff(e0, 0, 10) : 0;
-    const sx = e0.pts[0] + e0.dx0 * 10 - e0.dz0 * lo, sz = e0.pts[1] + e0.dz0 * 10 + e0.dx0 * lo;
-    const car = { id: 'sedan_c', pos: new THREE.Vector3(sx, 0, sz), yaw: Math.atan2(-e0.dx0, -e0.dz0), speed: 0, steer: 0 };
+    let sx = e0.pts[0] + e0.dx0 * 10 - e0.dz0 * lo, sz = e0.pts[1] + e0.dz0 * 10 + e0.dx0 * lo, syaw = Math.atan2(-e0.dx0, -e0.dz0);
+    if (mode === 'out') { const a = alleyPoint(x0, z0, 40); assert.ok(a, `${name}: no alley start`); [sx, sz] = a; syaw = Math.atan2(-a[2], -a[3]); }
+    const car = { id: 'sedan_c', pos: new THREE.Vector3(sx, 0, sz), yaw: syaw, speed: 0, steer: 0 };
     st.car = car; st.pos.copy(car.pos);
     loaded.clear(); grid.clear(); segs.length = 0; loadAround(sx, sz);
     traffic.onTeleport?.(st.pos);
     for (let k = 0; k < 30; k++) traffic.update(1 / 30, st.pos, car.pos, { active: [], crowd: [] });
-    const gx = ge.pts[gm], gz = ge.pts[gm + 1];
+    let gx = ge.pts[gm], gz = ge.pts[gm + 1];
+    if (mode === 'in') { const a = alleyPoint(x0 + ddx, z0 + ddz, 50); assert.ok(a, `${name}: no alley goal`); [gx, gz] = a; }
     await new Promise(r => setTimeout(r, 30));
     assert.ok(traffic.autopilot(true, gx, gz), `${name}: autopilot refused`);
     const AP = traffic.apm.AP, route = AP.path.reduce((a, e) => a + e.L, 0);
@@ -140,7 +172,7 @@ try {
       }
     }
     let sHits = 0, inHit = false;
-    let t = 0, n = 0, off = 0, walk = 0, ovl = 0, latSum = 0, latMax = 0, jerk = 0, prevSt = 0, reds = 0, crosses = 0, stopped = 0, hard = 0, prevV = 0, errs = 0, maxLatAcc = 0;
+    let alT = 0, t = 0, n = 0, off = 0, walk = 0, ovl = 0, latSum = 0, latMax = 0, jerk = 0, prevSt = 0, reds = 0, crosses = 0, stopped = 0, hard = 0, prevV = 0, errs = 0, maxLatAcc = 0;
     let arrived = false, prevK = -1, prevEdge = 0, dist = 0;
     const dt = 1 / 30, T0 = traffic.getSignalState().simTime;
     const ovSet = new Set();
@@ -153,7 +185,9 @@ try {
       const pushed = Math.hypot(car.pos.x - bx, car.pos.z - bz) > 0.02 || car.speed !== bv;
       if (!traffic.autopiloting) { arrived = AP.done === 1; break; }
       const px = car.pos.x, pz = car.pos.z;
-      { const h = stepCar(car, spec, dt); if (h && !inHit) sHits++; inHit = !!h; } st.pos.copy(car.pos); t += dt; dist += Math.hypot(car.pos.x - px, car.pos.z - pz);
+      if (AP.path[AP.k]?.al && Math.abs(car.speed) > 0.5) alT += dt; // 골목 길(즉석 간선)로 달린 시간
+      if (process.env.AP_TRACE && k % 120 === 0) console.log(name, 'tr', Math.round(t), Math.round(car.pos.x), Math.round(car.pos.z), car.yaw.toFixed(2), car.speed.toFixed(1), AP.path[AP.k]?.id, Math.round(AP.s), AP.k, AP.path.length, JSON.stringify(AP.kt));
+      { const h = stepCar(car, spec, dt); if (h && !inHit) { sHits++; if (process.env.AP_DEBUG) console.log(name, 'pierhit', Math.round(car.pos.x), Math.round(car.pos.z), AP.path[AP.k]?.id, Math.round(AP.s), car.speed.toFixed(1), JSON.stringify(AP.rv), AP.nud, AP.ov, JSON.stringify(AP.kt), JSON.stringify(car.ai), AP.sb); } inHit = !!h; } st.pos.copy(car.pos); t += dt; dist += Math.hypot(car.pos.x - px, car.pos.z - pz);
       if (k % 15 === 0) loadAround(car.pos.x, car.pos.z);
       const v = car.speed, a = (v - prevV) / dt; prevV = v;
       if (a < -6 && Math.abs(v - a * dt) > 1) { const w = AP.why, kk = pushed ? 'push' : !w || !w.length ? String(w) : w[2] === 0.6 ? 'signal' : w[2] === 0.3 ? 'dest' : w[3] ? 'lead' + (w[4] ? 'Pred' : '') + (w[3].kind ? 'P' : '') : 'other'; hb[kk] = (hb[kk] || 0) + 1; if (!pushed) hard++; if (process.env.AP_HB) console.log(name, "HB", kk, Math.round(car.pos.x), Math.round(car.pos.z), v.toFixed(1), a.toFixed(1), "e", AP.path[AP.k].id, Math.round(AP.s), "goalD", AP.goalD | 0, JSON.stringify(AP.why?.slice?.(0, 3)), JSON.stringify(car.ai), spec.accel, spec.brake, !!AP.rv); }
@@ -179,7 +213,7 @@ try {
       // 차로 중심에서 벗어난 정도와 차도 이탈(교차로 노드 20m 안은 빼고)
       const e = AP.path[AP.k];
       if (!e) continue;
-      const nearNode = AP.s < 20 || e.L - AP.s < 20;
+      const nearNode = AP.s - (AP.off[AP.k] || 0) < 20 || e.L - AP.s < 20; // 간선 중간에서 들어선 곳(골목 입구)도 교차로로 본다
       const fx = -Math.sin(car.yaw), fz = -Math.cos(car.yaw);
       let bad = 0, side = 0;
       for (const [u, w] of [[0.45, 0.5], [0.45, -0.5], [-0.45, 0.5], [-0.45, -0.5]]) {
@@ -187,18 +221,18 @@ try {
         if (c !== 1) bad++; if (c === 2) side++;
       }
       n++;
-      if (bad && !nearNode) { off++; if (side) walk++; if (process.env.AP_DEBUG && off < 8) console.log(name, 'off', e.id, Math.round(car.pos.x), Math.round(car.pos.z), Math.round(AP.s), Math.round(e.L), v.toFixed(1)); }
+      if (bad && !nearNode) { off++; if (side) walk++; if (process.env.AP_DEBUG && off < 8) console.log(name, 'off', e.id, Math.round(car.pos.x), Math.round(car.pos.z), Math.round(AP.s), Math.round(e.L), v.toFixed(1), JSON.stringify(AP.kt), JSON.stringify(AP.rv), AP.ktN); }
       if (!nearNode && Math.abs(v) > 2) {
         const dev = Math.abs(AP.cte); latSum += dev; latMax = Math.max(latMax, dev);
       }
       for (const ag of traffic.agents) {
         if (!ag.active) continue;
         const dx = ag.motion[4] - car.pos.x, dz = ag.motion[6] - car.pos.z;
-        if (Math.abs(dx * fx + dz * fz) < (spec.length + ag.len) * 0.5 - 0.6 && Math.abs(dx * fz - dz * fx) < (spec.width + ag.wid) * 0.5 - 0.5) { if (!ovSet.has(ag.slot)) { ovSet.add(ag.slot); ovl++; if (process.env.AP_DEBUG) console.log(name, 'hit', ag.kind, Math.round(car.pos.x), Math.round(car.pos.z), v.toFixed(1), ag.motion[1].toFixed(1), 'along', (dx * fx + dz * fz).toFixed(1), 'lat', (dx * fz - dz * fx).toFixed(1), 'dot', (fx * ag.motion[7] + fz * ag.motion[8]).toFixed(2)); } }
+        if (obbHit(dx, dz, fx, fz, spec.length - 0.6, spec.width - 0.5, ag.motion[7], ag.motion[8], ag.len - 0.6, ag.wid - 0.5)) { if (!ovSet.has(ag.slot)) { ovSet.add(ag.slot); ovl++; if (process.env.AP_DEBUG) console.log(name, 'hit', ag.kind, Math.round(car.pos.x), Math.round(car.pos.z), v.toFixed(1), ag.motion[1].toFixed(1), 'along', (dx * fx + dz * fz).toFixed(1), 'lat', (dx * fz - dz * fx).toFixed(1), 'dot', (fx * ag.motion[7] + fz * ag.motion[8]).toFixed(2), 'ag', ag.edge?.id, ag.swT?.toFixed(1), ag._who, ag._whoH, ag.stuckT?.toFixed(1), ag.blockT?.toFixed(1), ag.lo?.toFixed(1), 'me', AP.path[AP.k]?.id, Math.round(AP.s), JSON.stringify(AP.rv), AP.path[AP.k]?.al, t.toFixed(0)); } }
       }
     }
     if (traffic.autopiloting) traffic.autopilot(false);
-    const r = { name, route: Math.round(route), reach: AP.reach, km: +(dist / 1000).toFixed(2), arrived, sec: Math.round(t), kmh: +(dist / Math.max(1, t) * 3.6).toFixed(1), stoppedSec: Math.round(stopped), offPct: +(100 * off / Math.max(1, n)).toFixed(1), laneDevAvg: +(latSum / Math.max(1, n)).toFixed(2), maxLatAcc: +maxLatAcc.toFixed(1), hardBrakesPerKm: +(hard / 30 / Math.max(0.1, dist / 1000)).toFixed(2), reds, crosses, hits: ovl, piers: piers.length, pierHits: sHits, errs, hb, why: Object.fromEntries(Object.entries(why).map(([a, b]) => [a, Math.round(b)])) };
+    const r = { name, route: Math.round(route), reach: AP.reach, km: +(dist / 1000).toFixed(2), arrived, sec: Math.round(t), kmh: +(dist / Math.max(1, t) * 3.6).toFixed(1), stoppedSec: Math.round(stopped), offPct: +(100 * off / Math.max(1, n)).toFixed(1), laneDevAvg: +(latSum / Math.max(1, n)).toFixed(2), maxLatAcc: +maxLatAcc.toFixed(1), hardBrakesPerKm: +(hard / 30 / Math.max(0.1, dist / 1000)).toFixed(2), reds, crosses, hits: ovl, alley: Math.round(alT), tail: [AP.tail, AP.tN, +(AP.gd || 0).toFixed(0)], goalM: +Math.hypot(car.pos.x - gx, car.pos.z - gz).toFixed(1), piers: piers.length, pierHits: sHits, errs, hb, why: Object.fromEntries(Object.entries(why).map(([a, b]) => [a, Math.round(b)])) };
     rows.push(r);
     console.log('[autopilot-drive]', JSON.stringify(r));
   }
@@ -215,6 +249,7 @@ try {
     assert.ok(r.hardBrakesPerKm <= 1.5, `${r.name}: ${r.hardBrakesPerKm} s of braking over 6 m/s2 per km`);
   }
   assert.equal(rows.reduce((a, r) => a + r.pierHits, 0), 0, 'autopilot hit a fixed obstacle on the road');
+  for (const r of rows) if (/골목/.test(r.name)) assert.ok(r.arrived && r.alley > 0 && r.goalM < 8, `${r.name}: alley route not driven (arrived ${r.arrived}, ${r.alley} s on alley roads, ${r.goalM} m from the goal)`);
   assert.ok(arrived >= Math.ceil(rows.length * 0.75), `only ${arrived} of ${rows.length} trips arrived`);
   assert.ok(rows.reduce((a, r) => a + r.reds, 0) <= 1, 'autopilot ran red lights');
   assert.ok(rows.reduce((a, r) => a + r.hits, 0) <= rows.length, 'autopilot car overlapped traffic cars');

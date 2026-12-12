@@ -55,5 +55,9 @@ assert.equal(W.mode, 'haze'); assert.equal(W.liveData.pm25, 48);
 assert.ok(dustBad({ pm25: 36 }) && dustBad({ pm10: 81 }) && !dustBad({ pm25: 35, pm10: 80 }) && !dustBad(null));
 assert.equal(liveMode({ weather_code: 61, rain: 1 }, 61, 0, { pm25: 90 }), 'rain', 'rain wins over dust');
 console.log('ok 5: 미세먼지 나쁨 -> haze');
+// 놀이용 날씨(지역 특보, 계절 연출)는 실황이 있으면 하늘을 덮지 않는다
+const { readFileSync } = await import('node:fs');
+assert.match(readFileSync(new URL('../public/news/news.js', import.meta.url), 'utf8'), /if \(W\.liveData\?\.live\) \{ if \(wxApplied\)/);
+assert.match(readFileSync(new URL('../public/journey/city-discovery.js', import.meta.url), 'utf8'), /if \(G\?\.weather\?\.liveData\?\.live\) \{ if \(season\.active\) season\.release/);
 W.dispose();
 console.log('ok 4: 코드 -> 모드, 문구');

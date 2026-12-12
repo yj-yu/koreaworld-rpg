@@ -22,6 +22,9 @@ assert.deepEqual(nextDeparture(T, 10), { wait: 20, at: 1470 }); // 새벽 0시 1
 assert.equal(nextDeparture(T, 1471 - 1440 + 1), null);
 assert.equal(seoulMin(new Date(Date.UTC(2026, 0, 1, 15, 30))), 30); // UTC 15:30 = 서울 00:30
 assert.equal(seoulDayTag(new Date(Date.UTC(2026, 11, 12, 3))), 2); // 2026-12-12 토요일
+assert.equal(seoulDayTag(new Date(Date.UTC(2026, 11, 25, 3))), 3); // 2026-12-25 성탄절(금): 휴일 시간표
+assert.equal(seoulDayTag(new Date(Date.UTC(2026, 7, 15, 3))), 3); // 2026-08-15 광복절(토): 휴일 시간표
+assert.equal(seoulDayTag(new Date(Date.UTC(2026, 11, 16, 3))), 1); // 2026-12-16 수요일
 // 시간대 모양
 const v = [0, 0, 0, 0, 10, 50, 300, 900, 700, 400, 300, 300, 320, 300, 300, 320, 400, 600, 800, 500, 300, 200, 100, 30];
 const back = decProfile(encProfile(v), 900);

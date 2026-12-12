@@ -2,7 +2,7 @@
 // 행정 단위(서울시, 25개 구, 동), 공공 서비스 부하, 예산, 정책 실험, 시민 여론을 게임 안에서 보여 준다.
 // 데이터: public/data/gov/seoul-gov.json (node research/seoulsim/governance.mjs), public/data/gov/korea-gov.json (governance-korea.mjs)
 // 계산: ./gov-model.js (굽기와 같은 코드라 게임 숫자와 문서 숫자가 같다)
-// 열기: Shift+I, 구 경계를 넘을 때 뜨는 알림 칩, 모바일 🏛️ 버튼, 휴대폰 앱 목록(__game.phoneApps가 있을 때)
+// 열기: Shift+I, 구에 처음 들어갈 때 뜨는 구 카드, 모바일 🏛️ 버튼, 휴대폰 앱 목록(__game.phoneApps가 있을 때)
 // API: __game.governance = { open(tab, gu), close(), policy(), enacted(), evaluate(p), on('event', fn), events(), at(gu) }
 import { SERVICES, SECTORS, GROUPS, DEFAULT_POLICY, LIMITS, evaluate, compare, normPolicy, LOAD_WORD, COMPLAINT } from './gov-model.js';
 import { NSERVICES, NSECTORS, NDEFAULT, NLIMITS, evaluateNation, compareNation, normNation, NCOMPLAINT } from './gov-nation.js';
@@ -51,8 +51,10 @@ export async function createGov(G = window.__game) {
   D.body.appendChild(win);
   const body = win.querySelector('.gv-body');
   let open = false, tab = 'gu', guSel = -1, unitSel = -1, sortBy = 'sat', curGu = -1, curKey = '', sdOpen = '';
-  // 플레이어 위치의 구: 굽힌 500m 격자(data.grid)로 찾는다 (경계 근처는 칸 단위 근사)
+  // 플레이어 위치의 구: 위치판(#where, #spd-w)과 같은 구 경계 판정(G.place)을 쓴다 (6차 비평: 500m 격자는 방배동을 동작구로 읽었다).
+  // 위치판이 아직 없을 때만 굽힌 500m 격자(data.grid)로 근사
   const playerGu = () => {
+    const pl = G?.place?.(); if (pl && pl[1]) return byName.get(pl[1]) ?? -1;
     const p = G?.st?.pos, O = G?.manifest?.origin, R = data.grid; if (!p || !O || !R) return -1;
     const lat = O.lat - p.z / O.kz, lon = O.lon + p.x / O.kx;
     const tx = Math.floor((lon - R.lon0) / R.dlon) - R.tx0, tz = Math.floor((R.lat0 - lat) / R.dlat) - R.tz0;
@@ -318,29 +320,49 @@ export async function createGov(G = window.__game) {
     save(); render();
   }
 
-  // 구 경계 알림 칩 ---------------------------------------------------------------------------------------------
-  const chip = D.createElement('button'); chip.id = 'gov-chip'; chip.className = 'gov-chip'; D.body.appendChild(chip);
-  let chipT = 0;
-  chip.onclick = () => curGu >= 0 ? show('gu', curGu) : show('gu', undefined, playerUnit());
+  // 구 카드 ------------------------------------------------------------------------------------------------------
+  // 6차 (사용자: 없애기보다 잘 정리): 구 알림 칩, 📊 구 소득 알림, '새 자치구 발견'을 카드 하나로. 이번 세션에 그 구에 처음 들어갈 때 한 번,
+  // 알림 칸이 비었을 때 보이는 시간으로 4.5초. 첫 줄 구 이름(새로 발견했으면 보상), 둘째 줄 가구 소득, 만족도, 모형 지지율. 누르면 시정 대시보드
+  const chip = D.createElement('button'); chip.id = 'gov-chip'; chip.type = 'button'; chip.className = 'gov-chip'; D.body.appendChild(chip);
+  let chipT = 0, card = null; const seen = new Set(), disc = new Map();
+  chip.onclick = () => { chip.classList.remove('on'); card = null; chip.blur(); curGu >= 0 ? show('gu', curGu) : show('gu', undefined, playerUnit()); };
   function toast(t) { chip.innerHTML = esc(t); chip.classList.add('on'); clearTimeout(chipT); chipT = setTimeout(() => chip.classList.remove('on'), 4000); }
+  const slotBusy = () => { const b = D.body.classList; return b.contains('ui-modal') || b.contains('photo-mode') || !!D.querySelector('#toast[style*="opacity: 1"], #god-wake, #god-q') || (b.contains('mb-port') && !!D.querySelector('#ui-coach.open')); };
+  const manW = v => Math.round(v / 1e4).toLocaleString('ko-KR');
+  function makeCard(key, name, e, inc) {
+    const d = disc.get(name); disc.delete(name);
+    return { key, name, t: performance.now(), vis: 0, d: !!d, html: `<b>🏛️ ${esc(name)}</b>${d ? `<em>${esc(d)}</em>` : ''}<span class=gv-l>${inc ? `<span>가구 소득 월 ${manW(inc)}만원</span>` : ''}<span style="color:${satCol(e.sat)}">만족 ${e.sat.toFixed(0)}</span><span>지지 ${pc(e.approval)}</span></span>` };
+  }
+  // 알림 칸이 빌 때까지 기다렸다가(30초, 발견 보상이 붙은 카드는 버리지 않음) 보이는 시간만 센다
+  setInterval(() => {
+    if (!card) return;
+    const t = performance.now();
+    if (!chip.classList.contains('on')) {
+      if (slotBusy() || open) { if (!card.d && t - card.t > 3e4) card = null; return; }
+      chip.innerHTML = card.html; chip.classList.add('on'); card.last = t; return;
+    }
+    if (!slotBusy() && chip.checkVisibility?.({ visibilityProperty: true }) !== false) card.vis += Math.min(t - card.last, 1500); // 화면이 멈췄던 사이는 보인 시간으로 치지 않는다
+    card.last = t;
+    if (card.vis > 4500 || open) { chip.classList.remove('on'); card = null; }
+  }, 250);
+  // quests.js: 새 자치구 발견 보상을 그 구의 카드에 붙인다. 카드를 이미 보였으면 false (그때는 알림 줄로)
+  const district = (name, txt, full) => { if (card?.name === name) { if (!card.d) { card.d = true; card.html = card.html.replace('</b>', `</b><em>${esc(txt)}</em>`); if (chip.classList.contains('on')) chip.innerHTML = card.html; } return true; } if (seen.has(name) || sv.chip === 0) return false; disc.set(name, txt); setTimeout(() => { if (disc.get(name) === txt) { disc.delete(name); G?.toast?.(full); } }, 1e4); return true; }; // 10초 안에 그 구 카드가 안 나오면 알림 줄로
   function onGu(gi) {
-    const prev = curGu, wasOut = curKey === 'g'; curGu = gi; if (gi < 0 || prev === gi) return; if (!curKey) curKey = 'g' + gi; else curKey = 'g' + gi;
+    const prev = curGu, wasOut = curKey === 'g'; curGu = gi; if (gi < 0 || prev === gi) return; curKey = 'g' + gi;
     emit({ id: 'enter', t: Date.now(), text: `${data.gus[gi].name} 진입`, guName: data.gus[gi].name });
     if (open && tab === 'gu' && guSel === prev) { guSel = gi; render(); }
-    if ((prev < 0 && !wasOut) || sv.chip === 0 || open || D.body.classList.contains('photo-mode') || D.getElementById('ui-coach')?.classList.contains('open')) return;
-    const e = now.gus[gi];
-    chip.innerHTML = `<b>🏛️ ${esc(e.name)}</b><span style="color:${satCol(e.sat)}">만족 ${e.sat.toFixed(0)}</span><span>지지 ${pc(e.approval)}</span>${e.top ? `<span class=gv-bad>불만: ${COMPLAINT[e.top]}</span>` : ''}<small>Shift+I</small>`;
-    chip.classList.add('on'); clearTimeout(chipT); chipT = setTimeout(() => chip.classList.remove('on'), 6500);
+    const nm = data.gus[gi].name, first = prev < 0 && !wasOut;
+    if (seen.has(nm) || sv.chip === 0 || (first && !disc.has(nm))) { seen.add(nm); return; } // 시작한 구는 환영 알림이 있어 건너뜀 (발견 보상이 있으면 보임)
+    seen.add(nm); card = makeCard('g' + gi, nm, now.gus[gi], G?.econ?.gu?.(data.gus[gi].code)?.hhIncomeMonth);
   }
-  // 서울 밖 시군구 진입 알림
+  // 서울 밖 시군구: 처음 들어갈 때 한 번
   function onUnit(ui) {
     const key = 'u' + ui; if (ui < 0 || key === curKey) return; const first = !curKey; curKey = key;
     const u = K.units[ui], e = nNow.units[ui];
     emit({ id: 'enter', t: Date.now(), text: `${unitName(ui)} 진입`, guName: u.name, sido: u.sido });
     if (open && tab === 'gu' && unitSel >= 0) { unitSel = ui; render(); }
-    if (first || sv.chip === 0 || open || D.body.classList.contains('photo-mode') || D.getElementById('ui-coach')?.classList.contains('open')) return;
-    chip.innerHTML = `<b>🏛️ ${esc(unitName(ui))}</b><span style="color:${satCol(e.sat)}">만족 ${e.sat.toFixed(0)}</span><span>지지 ${pc(e.approval)}</span>${e.top ? `<span class=gv-bad>불만: ${NCOMPLAINT[e.top]}</span>` : ''}<small>Shift+I</small>`;
-    chip.classList.add('on'); clearTimeout(chipT); chipT = setTimeout(() => chip.classList.remove('on'), 6500);
+    if (first || sv.chip === 0 || seen.has(key)) return;
+    seen.add(key); card = makeCard(key, unitName(ui), e, 0);
   }
   setInterval(() => { if (!G?.st?.pos) return; const g = playerGu(); if (g >= 0) { curKey = curKey && curKey[0] === 'u' ? 'g' : curKey; onGu(g); } else { curGu = -1; onUnit(playerUnit()); } }, 1500);
 
@@ -365,7 +387,7 @@ export async function createGov(G = window.__game) {
   if (D.querySelector('.ph-hb')) G.phone?.().then(p => p.addApp?.(app), () => {}); // 이미 열린 적 있으면 바로 붙인다
 
   const api = {
-    open: show, close: hide, get isOpen() { return open; }, policy: () => normPolicy(enacted), enacted: () => now,
+    district, open: show, close: hide, get isOpen() { return open; }, policy: () => normPolicy(enacted), enacted: () => now,
     nationPolicy: () => normNation(nEn), nation: () => nNow, korea: K, evaluateNation: p => evaluateNation(K, p),
     evaluate: p => evaluate(data, p), compare: p => compare(data, p), data,
     at: name => { const i = byName.get(name); return i === undefined ? null : { ...now.gus[i], pop: data.gus[i].pop, fac: data.gus[i].fac }; },

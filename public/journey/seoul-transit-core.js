@@ -7,6 +7,7 @@
 // 배차 간격(버스, 실제 간격에서 계산한 예상)으로 구한다. 혼잡도 4단계는 서울 전체 역(또는 정류소) 시간대 값의 분위로 나눈 모형 분류다.
 
 // 노선 이름(통계, 시간표마다 '1호선', '01호선', '9호선2~3단계', '경의선', '분당선' 처럼 다름)을 게임 노선 id(public/data/subway-stations.json lines)로
+import { holidayOf } from '../lib/kr-holidays.js';
 const LINE_RULES = [
   [/GTX[- ]?A/i, 'GTX-A'], [/신분당/, '신분당'], [/우이신설/, '우이신설'], [/신림/, '신림'], [/공항/, '공항'],
   [/경의|중앙선|경원선/, '경의중앙'], [/수인|분당/, '수인분당'], [/경춘/, '경춘'],
@@ -62,7 +63,8 @@ export function seoulMin(d = new Date()) {
 }
 export const seoulHour = d => Math.floor(seoulMin(d) / 60);
 // 서울 요일 종류: 1 평일, 2 토요일, 3 일요일(공휴일은 모름)
-export function seoulDayTag(d = new Date()) { const k = new Date(d.getTime() + 9 * 3600e3).getUTCDay(); return k === 6 ? 2 : k === 0 ? 3 : 1; }
+// 시간표 요일 종류: 1 평일, 2 토요일, 3 휴일(일요일과 공휴일, 대체공휴일: lib/kr-holidays.js). 토요일인 공휴일도 휴일 시간표
+export function seoulDayTag(d = new Date()) { const k = new Date(d.getTime() + 9 * 3600e3).getUTCDay(); return k === 0 || holidayOf(d.getTime()) ? 3 : k === 6 ? 2 : 1; }
 
 // 24시간 모양 압축(버스 정류소): 그 정류소 최대 시간 값 대비 0~35 를 한 글자씩. 값은 mx 와 곱해 되살림(반올림 오차 약 3%)
 export function encProfile(v24) {

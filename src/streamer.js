@@ -16,6 +16,7 @@ import { createShellPool, planes, inSphere } from './shell-pool.js';
 import { loadWorkerData } from './worker-init-data.js';
 import { hypot as Mh } from './hyp.js';
 
+import { treeSeason, seasonTint } from './season.js';
 const { min: Mn, floor: Mf, round: Mr, max: Mx, ceil: Mc, PI: MPI, sin: Ms, cos: Mco, abs: Ma, sqrt: Msq, atan2: Mat } = Math;
 const ASSET_BASE = (import.meta.env?.VITE_ASSET_BASE_URL || '').replace(/\/+$/, '');
 export const assetUrl = p => (!p || /^https?:\/\//i.test(p) ? p : ASSET_BASE ? ASSET_BASE + '/' + String(p).replace(/^\/+/, '') : String(p).replace(/^\/+/, ''));
@@ -328,7 +329,8 @@ function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ, H) {
 const streamBankCv = (CV, q, n) => { for (const o of [-1, 1, -n, n, -n - 1, -n + 1, n - 1, n + 1]) { const c = CV[q + o]; if (c !== undefined && c != 3) return c; } return 0; };
 // 물가 쪽 꼭짓점(물 아닌 칸)은 그 땅보다 15 cm 아래까지만: 예전엔 물 높이 평균으로 평평히 뻗어 물보다 낮은 둑길,횡단보도를 10 m 띠로 덮었다 (대림역 도림천, 2026-12-12)
 function buildStreamWater(H, CV, sw, n, halo, stp, cell, bX, bZ) {
-  const pos = [], idx = [], vm = new Map(), wy = q => whOf(CV, H, q) + STREAM_DY;
+  // 둑 위 DEM 때문에 물 칸이 옆 땅보다 높으면 물판이 잔디 위에 떠 네모 타일처럼 보인다(양재천 둔치): 물높이를 옆 땅보다 높지 않게
+  const tY = q => whOf(CV, H, q), pos = [], idx = [], vm = new Map(), wy = q => [1, -1, n, -n].reduce((y, o) => sw[q + o] === 0 ? Mn(y, tY(q + o) + .05) : y, tY(q) + STREAM_DY);
   for (let j = 0; j < stp; j++) for (let i = 0; i < stp; i++) {
     const q00 = (j + halo) * n + i + halo, qs = [q00, q00 + 1, q00 + n, q00 + n + 1];
     let s = 0, c = 0;
@@ -400,7 +402,7 @@ function recipeTex(k) {
   return Object.assign(new THREE.CanvasTexture(c), { wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, colorSpace: THREE.SRGBColorSpace, anisotropy: 8 });
 }
 
-function folTex(pine) {
+function folTex(pine, sz = treeSeason()) {
   const F = SH.tex.fol, S = 512, bg = F.bg[+!pine], [c, g] = mkCv(S, S), fc = F.c[+!pine]; let seed = F.s[+!pine];
   const pr = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const qc = (x0, y0, cx, cy, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo(cx, cy, x1, y1); g.stroke(); };
@@ -416,7 +418,15 @@ function folTex(pine) {
     }
   } else {
     const st = SH.tex.stems;
+    if (sz.k === 'bare') g.strokeStyle = 'rgba(205,198,186,.97)'; // 잎 없는 겨울: 밝은 가지를 그려 두고 재질 색 배율로 회갈색을 낸다
     for (const [x0, y0, x1, y1, w] of st) { g.lineWidth = w; qc(x0, y0, (x0 + x1) * .5 + (pr() - .5) * 26, (y0 + y1) * .5 + (pr() - .5) * 18, x1, y1); }
+    if (sz.k === 'bare') { // 잎 자리에 잔가지만: 가지마다 갈라지는 잔가지 두 단
+      for (const [x0, y0, x1, y1, w] of st) for (let i = 0; i < 7; i++) {
+        const t = .25 + i / 6 * .75, bx = x0 + (x1 - x0) * t, by = y0 + (y1 - y0) * t, a = Mat(y1 - y0, x1 - x0) + (i & 1 ? -1 : 1) * (.5 + pr() * .6), l = 26 + pr() * 30;
+        const ex = bx + Mco(a) * l, ey = by + Ms(a) * l; g.lineWidth = Math.max(1.1, w * .42); qc(bx, by, bx + Mco(a) * l * .5 + (pr() - .5) * 8, by + Ms(a) * l * .5 + (pr() - .5) * 8, ex, ey);
+        for (let j = 0; j < 2; j++) { const b = a + (j ? .55 : -.55) + (pr() - .5) * .3, m = 10 + pr() * 14; g.lineWidth = 1; qc(ex, ey, ex + Mco(b) * m * .5, ey + Ms(b) * m * .5, ex + Mco(b) * m, ey + Ms(b) * m); }
+      }
+    } else {
     const leaf = (cx, cy, a, l, w, tn) => {
       g.save(); g.translate(cx, cy); g.rotate(a); g.fillStyle = rgb(tn);
       g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(l * .46, -w, l, 0); g.quadraticCurveTo(l * .46, w, 0, 0); g.fill();
@@ -429,6 +439,7 @@ function folTex(pine) {
         leaf(x0 + dx * t + (pr() - .5) * 28, y0 + dy * t + (pr() - .5) * 24, ba + (i & 1 ? -1 : 1) * (.42 + pr() * .65), l, l * (.34 + pr() * .14), p ? .5 + pr() * .48 : .12 + pr() * .38);
       }
       if (p) leaf(x1, y1, ba + (pr() - .5) * .35, 40 + pr() * 20, 16 + pr() * 6, .72 + pr() * .26);
+    }
     }
   }
   const img = g.getImageData(0, 0, S, S), d = img.data;
@@ -472,7 +483,11 @@ const pTerr = (sh, c = '', col = '', rgh = '', nrm = '') => {
   sh.vertexShader = wvV(sh.vertexShader, 'Tr');
   sh.fragmentShader = pFrag(sh.fragmentShader, [['common', T[0] + c], [gl[7], T[1] + col], [gl[8], T[2] + rgh], [gl[9], T[3] + nrm], [gl[10], gl[1]]]);
 };
-export const installTerrainDetail = m => hookM(m, 'seoul-natural-terrain-v2', s => pTerr(s));
+// 땅의 철: 풀과 숲(초록이 도는 땅색)만 겨울엔 마른 잔디와 낙엽 숲의 누런 갈색으로, 단풍철엔 조금 누렇게. 소나무 숲이 섞여 있어 다 바꾸지 않는다(겨울 75%).
+// 날짜 규칙은 treeSeason(추정). 상수로 구워 넣어 프레임 비용 없음
+const seasonGlsl = (z = treeSeason()) => { const [t, a] = z.k === 'bare' ? ['1.25,1.05,.68', .75] : z.k === 'autumn' ? ['1.35,1.,.55', .35 * z.a] : [null, 0];
+  return t && a > .01 ? `{float sgN=clamp((diffuseColor.g-max(diffuseColor.r,diffuseColor.b))/max(diffuseColor.g,1e-3)*4.,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.42,.42,.16)))*vec3(${t}),sgN*${a.toFixed(3)});}\n` : ''; };
+export const installTerrainDetail = m => { const sg = seasonGlsl(); return hookM(m, 'seoul-natural-terrain-v2' + (sg ? '-' + treeSeason().k : ''), s => { pTerr(s); if (sg) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', sg + '#include <emissivemap_fragment>'); }); };
 export function installGroundDetail(mat) {
   const pH = mat.onBeforeCompile, pK = mat.customProgramCacheKey;
   mat.onBeforeCompile = (s, r) => {
@@ -796,6 +811,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     ...(d.ns && { normalScale: new THREE.Vector2(d.ns, d.ns) }), ...(d.po && { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }),
     ...(d.c != null && { color: d.c }), ...(d.tx != null && { map: fT[d.tx], alphaTest: d.at, side: THREE.DoubleSide }),
   })]));
+  { const tt = seasonTint(treeSeason()); mats.tree1.color.setRGB(tt[0], tt[1], tt[2]); } // 활엽 가로수 철 색 (치는 비용 없음: 재질 색 하나)
   const [r01W, r01R] = UI.r01.map(s => Object.fromEntries(s.split(',').map(k => [k, { value: k[0] === 'u' ? 0 : null }])));
   const uS = [{ uRS: { value: new THREE.Vector2(.5, 1) }, uRD: { value: .72 } }, r01W, null, r01R];
   for (const [mk, ck, ui, vp, vh, fk, t4] of UI.hk) hookM(mats[mk], ck, s => {

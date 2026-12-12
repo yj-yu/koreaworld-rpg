@@ -190,3 +190,23 @@ export function switchTo(id, n = null, ctx = {}) {
 export const current = () => { try { return cur(globalThis.localStorage); } catch { return 'me'; } };
 /** 기억된 몸 목록 (메뉴, 시험용) */
 export const bodies = () => { try { const s = load(globalThis.localStorage); return Object.entries(s.by).map(([id, b]) => ({ id, t: b.t, at: b.at, cur: id === s.cur })); } catch { return []; } };
+
+// ===== 함께 사는 가족 한 사람 (집 안과 집 밖이 같은 답을 쓰도록 여기 한 곳에) =====
+/** 가족 한 사람의 나이, 성별 (가구원 데이터가 없어 이 몸의 나이와 호칭에서 추정) */
+export function famPerson(n, k, i) {
+  const age = +n.age || 40, fem = /여/.test(n.sex || ''), r = h32((n.uuid || '') + k + i);
+  const ag = { sp: age + (r % 5) - 2, mo: age + 27 + r % 6, fa: age + 29 + r % 6, ch: age < 50 ? Math.max(5, Math.min(17, age - 31 - r % 5)) : age - 27 - r % 5, gc: 7 + r % 8, sb: Math.max(15, age - 3 - r % 6), rl: age - 25, gm: age + 50 }[k] || age;
+  const sx = k === 'sp' ? !fem : k === 'mo' || k === 'gm' || k === 'rl' ? true : k === 'fa' ? false : !!(r & 1);
+  return { age: ag, sex: sx ? '여자' : '남자', kid: ag < 13 };
+}
+/** 이 가족이 집에 있는 시간대 (life-ui.json home.famHome). 빈 배열이면 하루 종일 집:
+ *  나이 든 부모, 62세 넘은 배우자, 외벌이 가구의 일하지 않는 배우자 */
+export function famHours(n, k, table, i = 0) {
+  const age = +n.age || 40;
+  const allDay = (k === 'mo' || k === 'fa' || k === 'gm') && age >= 40 || k === 'sp' && (age >= 62 || spouseOf(n)?.work === false);
+  /* 사람마다 나서고 돌아오는 때가 +-12분 다르다 (한꺼번에 움직이지 않게, 추정). 0시와 24시 끝은 그대로 */
+  const j = ((h32((n.uuid || '') + k + i + 'j') % 41) - 20) / 100;
+  return allDay ? [] : (table?.[k] ?? []).map(([a, b]) => [a > 0 ? a + j : a, b < 24 ? b + j : b]);
+}
+export const famHomeAt = (n, k, h, table, i = 0) => { const w = famHours(n, k, table, i); return !w.length || w.some(([a, b]) => h >= a && h < b); };
+

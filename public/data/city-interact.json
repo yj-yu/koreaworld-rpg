@@ -796,7 +796,7 @@
    21
   ]
  },
- "openDay": { "sat": { "bank": null, "hosp": [9, 13], "pharm": [9, 17], "laundry": [8, 18] }, "rest": { "bank": null, "hosp": null, "pharm": null, "laundry": null, "hair": [10, 19] } },
+ "openDay": { "sat": { "bank": null, "hosp": [9, 13], "pharm": [9, 17], "laundry": [8, 18] }, "rest": { "bank": null, "hosp": null, "pharm": null, "laundry": null, "hair": [10, 19] }, "lunar": { "food": null, "noodle": null, "meat": null, "snack": null, "hair": null, "cloth": null, "book": null, "flower": null, "pub": null, "chicken": [16, 24], "bakery": [9, 18], "cafe": [10, 20] } },
  "taxi": [
   [
    "강남역",

@@ -77,6 +77,12 @@ export function holidayOf(t = Date.now()) { const k = kstDate(t); return yearHol
 export function isRestDay(t = Date.now()) { const k = kstDate(t); return k.wd === 0 || k.wd === 6 || yearHolidays(k.y).has(k.key); }
 // 생활 곡선용 요일 (0 일 .. 6 토). 평일 공휴일은 다음 날도 쉬면 토요일처럼, 아니면 일요일처럼.
 //   쉬는 날 앞의 평일은 금요일처럼 (밤거리, 귀가가 늦는 날). 주말은 그대로.
+// 설날, 추석 연휴의 날: 2 명절 당일, 1 앞뒤 연휴와 그 대체공휴일, 0 그 밖 (__game.weekday로 요일을 고정한 시험에서는 0)
+export function lunarPhase(t = Date.now()) {
+  if (Number.isInteger(globalThis.__game?.weekday)) return 0;
+  const n = holidayOf(t)?.name || '';
+  return /^(설날|추석)$/.test(n) ? 2 : /설날|추석/.test(n) ? 1 : 0;
+}
 export function lifeWeekday(t = Date.now()) {
   const k = kstDate(t), rest = isRestDay(t), next = isRestDay(t + DAY);
   if (k.wd === 0 || k.wd === 6) return k.wd;

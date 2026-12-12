@@ -223,6 +223,9 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
   // 대역에 setWeather 를 부르면 모드를 못 읽어 되돌릴 수 없음
   const season = createSeasonFx();
   function checkSeason(x, z, now = Date.now()) {
+    // 실황(그 자리의 실제 날씨, src/weather.js liveData.live)을 받았으면 계절 느낌으로 덮지 않는다: 강원에 눈이 안 오는데 눈을 내리거나,
+    // 빌린 모드 때문에 실황이 바뀐 날씨를 못 넣는 일이 없게. 이미 빌렸으면 돌려준다
+    if (G?.weather?.liveData?.live) { if (season.active) season.release(G.weather); return { applied: null, restored: false }; }
     const W = G?.weather?.root ? G.weather : null, c = core.cityAt(x, z);
     const ev = season.step(c?.id || null, kstMonth(now), G?.env?.tod, W);
     // 도착 순간의 순간이동 알림이 덮지 않게 조금 뒤에
