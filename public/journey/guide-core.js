@@ -2,6 +2,7 @@
 // 키는 여기 KEYS 하나: 엽서(Shift+P), 퀴즈(1~보기 수, Esc) 처리기가 이 값을 그대로 씀. J, B, M, /, F2 는 본 게임 키(streamer-shaders.json kMap, src/main.js, public/ui/menu.js)와 같은지 tests/journey-guide.mjs 가 확인.
 // 문장은 칸(${})에 숫자만 넣은 한 문장씩이라 번역(public/i18n/en.json)이 문장마다 맞음.
 
+import { MAIL_CITIES, MAIL_DELAY_S } from './friend-mail.js';
 export const KEYS = {
   journal: { label: 'J', code: 'KeyJ' },
   search: { label: '/', code: 'Slash' },
@@ -54,6 +55,10 @@ export function buildGuide(f) {
   if (f.heroes) add('heroes', '🦸 동네 영웅', [
     `광역시 ${f.heroes}곳마다 지어낸 동네 사람 한 명이 명소를 도는 부탁 ${f.heroSteps}가지를 줘요 (끝내면 도장 +${xp(f.heroReward)} XP)`,
   ], [[K.hero.label, '동네 영웅에게 말 걸기 (걸을 때 곁에서)']]);
+  add('mail', '💌 친구 엽서', [
+    `게임 한 주에 한 번 다른 광역시 ${MAIL_CITIES.length}곳 가운데 한 곳의 지어낸 친구가 짧은 엽서로 그 도시 명소 하나를 권해요 (게임을 ${MAIL_DELAY_S}초 한 뒤)`,
+    'J 창 카드의 엽서 명소로 버튼을 누르면 그 명소로 바로 가요',
+  ]);
   add('radio', '📻 지역 라디오', [
     `광역시 ${f.radioCities}곳에 들어서고 ${f.radioDelay}초 뒤 지금 교통,날씨,시간대를 알려 줘요 (도시마다 ${f.radioCool}분에 한 번)`,
   ]);
