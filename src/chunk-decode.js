@@ -35,6 +35,18 @@ export function rnd(a, b, s = 0) {
 // 유리 외벽: 데이터 플래그 또는 용도,높이,두 번째 해시 r2 = rnd(round(cz,5), round(cx,2))(cx*cz = 풋프린트 꼭짓점 평균). 궁궐 문,fill 예외는 호출 쪽
 export const procGlass = (flags, k, h, r2) => !!(flags & BFLAG_GLASS) || (k === 3 && h >= 20 && r2 < 0.75) || (k !== 1 && k !== 2 && h >= 40 && r2 < 0.6) || (k === 7 && h >= 20 && r2 < 0.3);
 
+// 용도 k(0 기타 1 아파트 2 주택,빌라 3 상업,업무 4 학교 5 종교 6 공장,창고 7 공공) → 연대 팔레트 묶음(0 기타,학교,공공 1 아파트 2 주택,빌라 3 상업), 종교,공장은 -1(연대 팔레트 안 씀)
+// T = WORKER_TABLES[18] (ERA_WALL, T[6]이 위 묶음 표). 연대,구조를 모르거나 해당 없는 용도면 null(용도별 WALL 팔레트 그대로)
+// 조적조는 연대와 상관없이 벽돌 외벽 T[5](아파트 제외: 조적 아파트는 1970년대 저층 일부뿐이라 연대 팔레트)
+// 준공연도 연대 외벽(src/building-era.js 코덱, scripts/bake-building-eras.mjs 굽기). 워커 번들 예산(tests/perf-budget.mjs) 때문에 짧게 쓴다
+export const eraPalette = (T, c, k) => {
+  const g = T && c ? T[6][k] : -1, e = c & 7;
+  return g >= 0 ? (c >> 3 & 7) == 1 && g != 1 ? T[5] : e ? T[e - 1][g] : null : null;
+};
+
+// 1984년 이전(연대 1,2) 건물엔 절차적 커튼월 유리를 씌우지 않는다(국내 커튼월 사무 건물은 1980년대 중반 이후 일반화, 추정 규칙)
+export const eraNoCurtain = c => (c & 7) - 1 >>> 0 < 2;
+
 export function unpackRoofIndex(flags) {
   return (flags & BFLAG_ROOF_MASK) >>> BFLAG_ROOF_SHIFT;
 }
