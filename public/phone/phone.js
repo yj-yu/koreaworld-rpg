@@ -183,6 +183,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const taxiFare = p => R((FA.taxi + X(0, ceil((dd(p) * 1.3 - 1600) / 131)) * 100) * (G.env.tod === 'night' ? 1.2 : 1) / 100) * 100;
   const callTaxi = p => {
     if (trip) return toast(T.taxiBusy);
+    if (dd(p) < 300) return void (setNav(p), refresh()); // 300m 안은 택시 대신 걸어서 길안내 (목록에 걸어서 몇 분이라고 미리 보임)
     const fare = taxiFare(p); if (!pay(fare, T.taxi)) return;
     const plate = f('plate', { a: 10 + hash(p.name) % 80, b: 1000 + hash(p.name + 'n') % 9000 });
     trip = { p, fare, plate, t: performance.now() + 5e3 }; toast(f('taxiOk', { p: plate })); refresh();
@@ -214,7 +215,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   };
 
   // 화면 틀
-  const root = mkEl('div', { id: 'ph', innerHTML: '<div class=ph-b><div class=ph-s><div class=ph-st><span></span><span>5G 🔋</span></div><div class=ph-v></div><div class=ph-hb></div></div></div>' }, D.body);
+  const root = mkEl('div', { id: 'ph', innerHTML: '<div class=ph-b><div class=ph-s><div class=ph-st><span></span><span>5G 🔋</span></div><div class=ph-nt role=status></div><div class=ph-v></div><div class=ph-hb></div></div></div>' }, D.body);
   const scr = root.querySelector('.ph-s'), view = root.querySelector('.ph-v'), tm = root.querySelector('.ph-st span');
   let open = false, cur = null, acts = [], q = '';
   const A = fn => (acts.push(fn), acts.length - 1);
@@ -224,7 +225,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const arr = (a, b) => `<div class=arr><span>${a}</span><span>${b}</span></div>`, h4 = s => `<h4 style="margin:12px 2px 6px">${s}</h4>`;
   const wait = card('', m(T.loading)), stnNav = n => ({ ...n, name: n.name + T.stnSfx });
   const lnB = (id, L) => `<span class=ln style="background:${L[id]?.color || '#64748b'}">${esc(String(id).replace('신분당', '신'))}</span>`;
-  const placeRows = (fn, extra) => find(q).map(([d, p]) => row(p.e, p.name, `${esc(p.k)}, ${dir(p)}${T.dirSfx}`, dist(d) + (extra ? '<br>' + extra(p) : ''), () => fn(p))).join('') || note(T.none);
+  const placeRows = (fn, extra) => find(q).map(([d, p]) => row(p.e, p.name, `${esc(p.k)}<span>, </span>${dir(p)}${T.dirSfx}`, dist(d) + (extra ? '<br>' + extra(p) : ''), () => fn(p))).join('') || note(T.none);
   const search = ph => `<input id=ph-q placeholder="${ph}" value="${esc(q)}" autocomplete=off><div id=ph-l></div>`;
   const shut = fn => () => { close(); fn(); };
 
@@ -422,7 +423,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       }
       return (nav ? card(T.toNav, m(f('est', { n: esc(nav.name), f: won(taxiFare(nav)) })) + btn(T.callTaxi, () => callTaxi(nav), 'y')) : '')
         + search(T.taxiPh) + btn(T.myCar, shut(() => toggleCar(true)), 'k') + btn(T.garage, shut(() => G.fleet.toggleGarage(true)), 'k') + note(f('taxiNote', { f: won(FA.taxi) }));
-    }, () => (trip ? '' : placeRows(callTaxi, p => won(taxiFare(p))))],
+    }, () => (trip ? '' : placeRows(callTaxi, p => dd(p) < 300 ? f('walkMin', { n: X(1, R(dd(p) / 75)) }) : won(taxiFare(p))))],
     food: [() => {
       if (order) { const s = (order.t - performance.now()) / 1e3; return card(f('ordering', { s: esc(order.s) }), m(`${esc(order.m)}, ${won(order.p)}`) + arr(T.foodEta, `<em>${s > 0 ? (s >= 60 ? F(s / 60) + T.min + ' ' : '') + F(s % 60) + T.sec : T.soon}</em>`)); }
       const S = shops(); if (S === undefined) return wait;

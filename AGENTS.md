@@ -54,6 +54,7 @@ The exception covers the player's powers, not the world they act on. The citizen
 2. Before pushing: `npm run check`, then `npm run perf:quick` if code or assets changed, `node scripts/audit-conflicts.mjs` if buildings, roads or campuses changed, and `npm run smoke` for anything that touches boot or gameplay.
 3. When checks pass, merge into `main` and push. The maintainer has asked for this without waiting for approval. If a check fails, fix it first; never skip or disable a test to get green.
 4. Visual or content quality must never drop for the sake of speed, and speed must not drop for new features. If you cannot keep both, say so and propose a way.
+5. UI changes always think of convenience: every tap gets visible feedback, hiding something never loses information the player needs, fewer steps, and `npm run ui:overlap` shows 0 overlaps.
 
 ---
 
@@ -111,3 +112,4 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 2. 푸시 전에 `npm run check`, 코드나 에셋을 바꿨다면 `npm run perf:quick`, 건물, 도로, 캠퍼스를 바꿨다면 `node scripts/audit-conflicts.mjs`, 시작이나 플레이에 닿는 변경이면 `npm run smoke`.
 3. 검사를 통과하면 승인을 기다리지 않고 `main`에 머지하고 푸시합니다 (관리자의 요청). 실패하면 먼저 고칩니다. 통과시키려고 시험을 건너뛰거나 끄지 않습니다.
 4. 속도를 위해 화질이나 콘텐츠 품질을 낮추지 않고, 새 기능 때문에 속도를 낮추지도 않습니다. 둘 다 지킬 수 없으면 그렇다고 말하고 방법을 제안합니다.
+5. UI를 고칠 때는 항상 편의를 생각합니다. 누르면 눈에 보이는 반응이 있고, 숨겨도 필요한 정보는 잃지 않고, 단계는 줄이고, `npm run ui:overlap` 겹침 0건을 확인합니다.
