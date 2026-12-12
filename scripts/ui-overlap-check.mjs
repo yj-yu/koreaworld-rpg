@@ -223,10 +223,16 @@ async function runVp(pw, vp) {
     await setTag('phone');
     await p.evaluate(() => document.getElementById(document.body.classList.contains('mb-touch') ? 'mb-phone' : 'phone-btn')?.click());
     /* 폰 모듈은 처음 누를 때 불러온다: 소프트웨어 렌더러에서는 몇 초 걸려서, 열릴 때까지 기다린 뒤 잰다 */
-    await p.waitForFunction(() => document.getElementById('ph')?.classList.contains('on'), null, { timeout: 15000 }).catch(() => {});
-    await p.waitForTimeout(1000); await sample('phone');
-    await p.evaluate(() => { const hb = document.querySelector('#ph .ph-hb'); if (document.getElementById('ph')?.classList.contains('on')) hb?.click(); });
-    await p.waitForTimeout(1200); await setTag('phone-closed'); await sample('phone-closed');
+    /* 5차: 폰이 열린 것을 확인한 뒤 재고, 📱 단추로 닫아 닫힌 것을 확인한 뒤 잰다 (늦게 열린 폰을 '닫힌 뒤'로 재던 것) */
+    const phOn = () => p.evaluate(() => !!document.getElementById('ph')?.classList.contains('on'));
+    const phOpened = await p.waitForFunction(() => document.getElementById('ph')?.classList.contains('on'), null, { timeout: 15000 }).then(() => true, () => false);
+    await p.waitForTimeout(1000); await sample(phOpened ? 'phone' : 'phone-not-opened');
+    for (let i = 0; i < 3 && await phOn(); i++) {
+      await p.evaluate(() => document.getElementById(document.body.classList.contains('mb-touch') ? 'mb-phone' : 'phone-btn')?.click());
+      await p.waitForFunction(() => !document.getElementById('ph')?.classList.contains('on'), null, { timeout: 4000 }).catch(() => {});
+    }
+    const phStuck = await phOn(); if (phStuck) res.phoneStuck = 1;
+    await p.waitForTimeout(1200); await setTag('phone-closed'); await sample(phStuck ? 'phone-still-open' : 'phone-closed');
     // 메뉴 탭 4개 (창 안 겹침), 큰 지도, 지도 위에서 E (창 둘 금지)
     await p.evaluate(() => document.getElementById(document.body.classList.contains('mb-touch') ? 'mb-menu' : 'menu-btn')?.click());
     await p.waitForTimeout(800);
@@ -245,8 +251,18 @@ async function runVp(pw, vp) {
     await setTag('car');
     if (touch) await p.evaluate(() => document.getElementById('mb-btn-car')?.click()); else { await p.evaluate(() => document.getElementById('c')?.focus()); await p.keyboard.press('KeyF'); }
     await p.waitForTimeout(3000); await sample('car');
+    // 5차: 운전 중 위치 한 줄(#spd-w)과 알림이 함께 뜬 때
+    await setTag('car+toast'); await p.evaluate(() => { const t = document.getElementById('toast'); if (t) { t.textContent = 'UI overlap check toast message while driving'; t.style.opacity = 1; } });
+    await p.waitForTimeout(500); await sample('car+toast');
+    await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.style.opacity = 0; });
     if (touch) await p.evaluate(() => document.getElementById('mb-btn-car')?.click()); else await p.keyboard.press('KeyF');
     await p.waitForTimeout(2000); await setTag('car-out'); await sample('car-out');
+    // 5차: 비행 (변신 장면은 건너뛴다)
+    await setTag('fly');
+    if (touch) await p.evaluate(() => document.getElementById('mb-btn-fly')?.click()); else await p.keyboard.press('KeyG');
+    await p.waitForTimeout(600); if (touch) await p.evaluate(() => dispatchEvent(new PointerEvent('pointerdown'))); else await p.keyboard.press('KeyX');
+    await p.waitForFunction(() => window.__game?.st?.mode === 'fly', null, { timeout: 8000 }).catch(() => {});
+    await p.waitForTimeout(2500); await sample('fly');
     const r = await p.evaluate(() => ({ ov: [...window.__uo.seen.values()], off: [...window.__uo.off.values()], cut: [...window.__uo.cut.values()] }));
     res.overlaps = r.ov; res.off = r.off; res.cut = r.cut;
   } catch (e) { res.error = String(e.message || e).slice(0, 300); }
@@ -268,7 +284,8 @@ for (const r of results) {
   const [w, h] = VPS[r.vp];
   if (r.error) { fail++; console.log(`[${r.vp} ${w}x${h}] ERROR ${r.error}`); continue; }
   const cov = r.samples.map(s => `${s.tag}:${s.cov}%`).join(' ');
-  const covMax = Math.max(...r.samples.filter(s => !/phone$/.test(s.tag)).map(s => s.cov));
+  const covMax = Math.max(...r.samples.filter(s => !/phone(-not-opened|-still-open)?$/.test(s.tag)).map(s => s.cov));
+  if (r.phoneStuck) console.log(`[${r.vp}] warn: the phone did not close with its button, the phone-closed sample was skipped`);
   console.log(`[${r.vp} ${w}x${h}] overlaps ${r.overlaps.length}, off-screen ${r.off.length}, cut text ${(r.cut || []).length} (warn), HUD coverage max ${covMax}% (${cov})`);
   for (const o of r.overlaps) console.log(`  OVERLAP @${o.t}s (${o.tag}) ${o.a} [${o.ar}] "${o.at}" x ${o.b} [${o.br}] "${o.bt}" by ${o.w}x${o.h}px`);
   for (const o of r.off) console.log(`  OFFSCREEN @${o.t}s (${o.tag}) ${o.k} [${o.r}] "${o.txt}"`);
