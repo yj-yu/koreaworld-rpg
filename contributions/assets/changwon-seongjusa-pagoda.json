@@ -1,0 +1,13 @@
+{
+  "id": "changwon-seongjusa-pagoda",
+  "kind": "landmark",
+  "name": "Three-story Stone Pagoda of Seongjusa Temple, Changwon (창원 성주사 삼층석탑)",
+  "files": ["models/heroes/changwon-seongjusa-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.717123466809, 35.1770416091308],
+  "notes": "Original Blender geometry of the pagoda in the Daeungjeon courtyard of Seongjusa, Seongsan-gu, Changwon. The Academy of Korean Studies reports the 3.10 m overall height and four bearing courses under each roof (https://encykorea.aks.ac.kr/Article/E0029589). The 1.88 m square ground support, roof spans of 1.28, 1.13 and 0.94 m, and individual course heights and relief depths are visual estimates. The WGS84 origin is the provisional KHS designation locator (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=2113800250000). Meters, +Y up, centered base at Y=0, with local +Z facing the false door. The KHS photograph (https://www.heritage.go.kr/unisearch/images/tangible_cult_prop/1641376.jpg), Academy courtyard view and January 2021 field close-ups (https://12977705.tistory.com/8727097) informed the low footing, upper pedestal, short upper stories, upturned corners, replacement finial and first-story door. Two Blender renders of the reimported GLB and 19 rays checked roof bearings, eaves and door relief. Individual fractures, drip grooves, stone weathering and carving depths remain approximate or omitted. Keep unplaced until the footing center, contact grade and true bearing are verified. Focused validation passed at 535076 bytes, 9852 triangles, one draw call and zero textures or warnings. See audit/regional-landmarks/changwon-seongjusa-pagoda.md."
+}

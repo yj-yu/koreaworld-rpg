@@ -1,5 +1,6 @@
 // 인게임 스마트폰 (I 키): 왼쪽에서 꺼내는 폰과 도시 앱. 지연 로드 청크라 부팅 JS에 들어가지 않는다.
-// 정류장, 대여소, 역 위치는 실제 데이터(Overture Maps, 서울 지하철 좌표). 도착 시간과 자전거 수는 배차 간격 기반 예상치다.
+// 정류장, 대여소, 역 위치는 실제 데이터(Overture Maps, 서울 지하철 좌표). 지하철 도착은 실제 시간표, 버스 노선과 배차는 서울 BIS 실제 자료
+// (public/data/seoul-*-real.json, 없으면 OSM 노선 번호와 배차 간격 예상치). 버스 도착 시간과 자전거 수는 예상치다.
 // Vite 번들 밖 모듈(public/llm, public/interact와 같은 방식): 처음 폰을 꺼낼 때 한 번 받는다. 자전거에 쓰는 three.js 클래스 7개만 main.js가 넘겨 준다(트리셰이킹 유지).
 // 화면 문구와 요금표는 public/data/phone.json.
 const D = document, mkEl = (t, p, par) => { const e = D.createElement(t); if (p) Object.assign(e, p); par?.appendChild(e); return e; };
@@ -80,6 +81,29 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     for (const p of t) if (p.k < 2) (p.k ? bike : bus).push(p);
     return { bus, bike };
   });
+  // 서울 실제 대중교통(journey/seoul-transit-core.js, scripts/build-seoul-transit-real.mjs): 버스 노선, 배차, 첫차, 막차, 정류소 승하차와 지하철 시간표,
+  // 역 승하차. 파일이 없으면 null 이라 아래 앱은 OSM 노선 번호(버스)나 배차 간격 예상치(지하철)로 돌아간다. TC 는 코어 모듈(시각, 시간표 함수)
+  let TC = null;
+  const core = async () => (TC ||= await import(U('journey/seoul-transit-core.js')));
+  const rBus = () => need('rbus', async () => (await core()).loadBusReal(assetUrl('data/seoul-bus-real.json')));
+  const rSub = () => need('rsub', async () => (await core()).loadSubwayReal(assetUrl('data/seoul-subway-real.json')));
+  // 실제 버스 자료가 없을 때: 정류장 쉘터 글자와 같은 OSM 정류장(public/busb 4 km 타일, route_ref 실제 노선 번호). 플레이어 둘레 3x3 타일
+  const osmStops = () => {
+    const gx = F(P.x / 4000), gz = F(P.z / 4000), k = 'osmb' + gx + ',' + gz;
+    return need(k, async () => {
+      const ix = (await fetch(U('data/bus-boards.json')).then(r => r.json())).s || [], ks = [];
+      for (let i = 0; i < ix.length; i += 2) if (Math.abs(ix[i] - gx) <= 1 && Math.abs(ix[i + 1] - gz) <= 1) ks.push(ix[i] + '_' + ix[i + 1]);
+      const out = [];
+      for (const o of await Promise.all(ks.map(t => fetch(U(`busb/b_${t}.json`)).then(r => r.json(), () => ({})))))
+        for (const c in o) for (const [x, z, name, ref, rs] of o[c]) out.push({ x, z, name, ref, rs: rs ? rs.split(';') : [] });
+      return out;
+    });
+  };
+  // OSM 노선 번호의 차체 색 무리(서울 시내버스 번호 체계): 3자리 간선, 9xxx와 M 광역, 4자리와 마을버스 지선, 2자리 순환
+  const osmColor = no => /^\d{3}$/.test(no) ? 'blue' : /^(9\d{3}|M\d+)$/.test(no) ? 'red' : /^\d{2}[A-Z]?$/.test(no) ? 'yellow' : 'green';
+  const inSvc = (r, now) => { const t = now < 180 ? now + 1440 : now; return !(r.first >= 0) || !(r.last >= 0) || (t >= r.first && t <= r.last); };
+  const ymTxt = ym => (ym ? f('ymFmt', { y: String(ym).slice(0, 4), m: +String(ym).slice(4, 6) }) : T.noYm);
+  const crowdTxt = (v, q, key) => (v >= 0 && q ? f(key, { n: R(v).toLocaleString(), c: T.crowd[TC.crowdLevel(v, q)] }) : '');
   const quests = () => need('q', () => G.ensureQuests());
   const pay = (w, what) => {
     const q = data.q; if (!q) { toast(T.noWallet); quests(); return false; }
@@ -370,13 +394,24 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     () => placeRows(p => { close(); setNav(p); })],
     sub: [() => {
       const S = subway(), [[d, n] = []] = S ? near(S.list, 1) : []; if (!n) return wait;
+      const RS = rSub(); if (RS === undefined) return wait;
+      const now = TC ? TC.seoulMin() + new Date().getUTCSeconds() / 60 : 0, day = TC?.seoulDayTag();
+      // 실제 시간표: 오늘 요일 종류(토요일과 휴일이 같은 노선은 토요일 줄 하나) 방향마다 다음 열차
+      const ttRows = l => {
+        const tt = RS?.get(l, n.name)?.tt; if (!tt?.length) return '';
+        const ofDay = d0 => tt.filter(t => t.day === d0), use = ofDay(day).length ? ofDay(day) : day === 3 && ofDay(2).length ? ofDay(2) : ofDay(1);
+        return use.map(t => { const nx = TC.nextDeparture(t.times, now);
+          return arr(lnB(l, S.lines) + ' ' + esc((t.dest || (t.dir === 1 ? T.up : T.down)) + T.way), nx ? mmss(nx.wait * 60) + ' ' + m(f('trainAt', { t: TC.hhmm(nx.at) })) : `<em>${T.lastGone}</em>`); }).join('');
+      };
       const rows = n.s.lines.map(l => {
+        const real = ttRows(l); if (real) return real;
         const r = S.routes[l] || [], i = r.indexOf(n.name), ring = r[0] === r.at(-1);
         const ds = i < 0 ? [T.up, T.down] : (ring ? [r[i + 1] || r[1], r[i - 1] || r.at(-2)] : [i > 0 && r[0], i < r.length - 1 && r.at(-1)]).filter(Boolean).map((x, k) => x + T.way + (ring ? (k ? T.outer : T.inner) : ''));
         return ds.map((x, k) => arr(lnB(l, S.lines) + ' ' + esc(x), mmss(nextArr(n.name + l + k, J.lineHw[l] || 300)))).join('');
       }).join('');
-      return card(`🚇 ${esc(n.name)}${T.stnSfx} ${m(dist(d))}`, rows + (d < 80 ? note(f('inStn', { f: won(FA.sub) })) : btn(T.navTo, () => setNav(stnNav(n)))))
-        + search(T.stnPh) + note(T.subNote);
+      const cw = RS ? crowdTxt(RS.hourAt(n.s.lines, n.name, F(now / 60) % 24), RS.q, 'stnCrowd') : '';
+      return card(`🚇 ${esc(n.name)}${T.stnSfx} ${m(dist(d))}`, rows + (cw ? m(cw) : '') + (d < 80 ? note(f('inStn', { f: won(FA.sub) })) : btn(T.navTo, () => setNav(stnNav(n)))))
+        + search(T.stnPh) + note(RS ? f('subNoteReal', { ym: ymTxt(RS.ym) }) : T.subNote);
     }, () => {
       const S = data.sub; if (!S) return '';
       const qq = norm(q), [[d0, n0]] = near(S.list, 1);
@@ -390,16 +425,29 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       }).join('');
     }],
     bus: [() => {
-      const D2 = tp(); if (D2 === undefined) return wait; if (!D2) return card('🚌', m(T.noData));
-      const lines = Object.entries(ws.busLines || {}).flatMap(([c, l]) => l.map(b => ({ ...b, c: J.busC[c] || '#64748b' }))), seen = new Set();
-      const stops = near(D2.bus, 40, 900).filter(([, s]) => !seen.has(s.name) && seen.add(s.name)).slice(0, 4), lv = G.traffic.nearestBus?.(P, 700);
-      return (lv ? card(f('liveBus', { n: esc(lv.showNo ?? lv.lineNo) }), m(`${esc(lv.showName ?? lv.lineName)}, ${dist(lv.dist)}`) + btn(T.busRide, shut(() => G.traffic.toggleBusRide()), '', lv.dist > 16) + (lv.dist > 16 ? note(T.busNear) : '')) : '')
-        + (stops.map(([d, s]) => {
-          const h = hash(s.name), ls = lines.length ? [...new Set([0, 1, 2].slice(0, 2 + h % 2).map(k => lines[(h >>> (k * 5)) % lines.length]))] : [];
-          return card(`🚏 ${esc(s.name)} ${m(`${dist(d)}, ${dir(s)}${T.dirSfx}`)}`, ls.map(b => arr(`<span class=ln style="background:${b.c}">${esc(b.no)}</span> ${esc(b.name)}`, mmss(nextArr(s.name + b.no, b.headwayMin * 60)))).join('')
-            + btn(T.navTo, () => setNav(s), 'k'));
-        }).join('') || card(T.noStop, ''))
-        + note(f('busNote', { f: won(FA.bus) }));
+      const RB = rBus(); if (RB === undefined) return wait;
+      const OB = RB ? null : osmStops(); if (OB === undefined) return wait; if (!RB && !OB) return card('🚌', m(T.noData));
+      const lv = G.traffic.nearestBus?.(P, 700), now = TC ? TC.seoulMin() : 0, h = F(now / 60), seen = new Set();
+      const live = lv ? card(f('liveBus', { n: esc(lv.showNo ?? lv.lineNo) }), m(`${esc(lv.showName ?? lv.lineName)}, ${dist(lv.dist)}`) + btn(T.busRide, shut(() => G.traffic.toggleBusRide()), '', lv.dist > 16) + (lv.dist > 16 ? note(T.busNear) : '')) : '';
+      const badge = (no, c) => `<span class=ln style="background:${J.busC[c] || '#64748b'}">${esc(no)}</span>`;
+      const numSort = (a, b) => (parseInt(a.replace(/\D/g, '')) || 1e9) - (parseInt(b.replace(/\D/g, '')) || 1e9) || a.localeCompare(b);
+      const stopCard = (d, s, body) => card(`🚏 ${esc(s.name)}${s.ars ? ' ' + m(esc(s.ars)) : ''} ${m(`${dist(d)}, ${dir(s)}${T.dirSfx}`)}`, body + btn(T.navTo, () => setNav(s), 'k'));
+      let body;
+      if (RB) {
+        // 서울 BIS 실제 정류소와 그곳을 지나는 실제 노선(최대 8개), 배차 간격, 운행 시간. 도착은 배차 간격으로 계산한 예상
+        const stops = RB.near(P.x, P.z, 900).filter(([, s]) => s.routes.length && !seen.has(s.name + s.ars) && seen.add(s.name + s.ars)).slice(0, 4);
+        body = stops.map(([d, s]) => {
+          const rs = s.routes.slice().sort((a, b) => numSort(a.no, b.no)).slice(0, 8);
+          const rows = rs.map(r => arr(`${badge(r.no, r.color)} ${esc(r.kind)} ${m(esc(r.ed || r.st))}`, !inSvc(r, now) ? `<em>${T.busOff}</em>` : r.term ? mmss(nextArr(s.name + r.no, r.term * 60)) + ' ' + m(f('every', { n: r.term })) : m(T.noTerm))).join('');
+          const cw = s.on + s.off ? crowdTxt(RB.stopHour(s, h), RB.q, 'stopCrowd') : '';
+          return stopCard(d, s, rows + (s.routes.length > rs.length ? m(f('moreLines', { n: s.routes.length - rs.length })) : '') + (cw ? m(cw) : ''));
+        }).join('');
+      } else if (OB) {
+        // OSM 정류장 route_ref(실제 노선 번호). 배차 자료가 없으므로 도착 시간은 보이지 않는다
+        const stops = near(OB, 40, 900).filter(([, s]) => !seen.has(s.name) && seen.add(s.name)).slice(0, 4);
+        body = stops.map(([d, s]) => stopCard(d, s, s.rs.length ? `<div class=arr><span>${s.rs.slice().sort(numSort).slice(0, 12).map(no => badge(no, osmColor(no))).join(' ')}</span></div>` : m(T.noLines))).join('');
+      }
+      return live + (body || card(T.noStop, '')) + note(RB ? f('busNoteReal', { f: won(FA.bus), ym: ymTxt(RB.ym) }) : f('busNoteOsm', { f: won(FA.bus) }));
     }],
     bike: [() => {
       const D2 = tp(); if (D2 === undefined) return wait; if (!D2) return card(T.bike, m(T.noData));
@@ -539,7 +587,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (!cur) {
       (G.phoneApps || []).forEach(addApp);
       const w = G.weather?.liveData, Q = data.q, sm = s => `<small>${s}</small>`;
-      view.innerHTML = `<div class=ph-w><div class=big>${kst()}</div>${sm(esc($('where')?.textContent || '') + (w?.tempC != null ? `, ${R(w.tempC)}° ${esc(G.weather.label || '')}` : ''))}${Q ? sm('💳 ' + won(Q.state.won)) : ''}${nav ? sm(`🧭 ${esc(nav.name)} ${dist(dd(nav))}`) : ''}${mus ? sm(f('nowPlay', { n: esc(mus.name) })) : ''}</div><div class=ph-g>`
+      view.innerHTML = `<div class=ph-w><div class=big>${kst()}</div>${sm(esc($('where')?.textContent || '') + (w?.tempC != null ? `, ${R(w.tempC)}° ${esc(G.weather.label || '')}${w.live ? '' : ` (<span>${esc(T.wxNorm)}</span>)`}` : ''))}${Q ? sm('💳 ' + won(Q.state.won)) : ''}${nav ? sm(`🧭 ${esc(nav.name)} ${dist(dd(nav))}`) : ''}${mus ? sm(f('nowPlay', { n: esc(mus.name) })) : ''}</div><div class=ph-g>`
         + J.apps.filter(a => !J.dock.includes(a[0]) && !SIMS.includes(a[0]) && (a[0] !== 'sims' || J.apps.some(b => SIMS.includes(b[0])))).map(icon).join('') + '</div><div class=ph-dk>' + J.dock.map(id => icon(J.apps.find(a => a[0] === id))).join('') + '</div>';
       return;
     }

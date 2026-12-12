@@ -1,5 +1,5 @@
 // 실시간 기상(플레이어가 있는 곳, 전국), 미세먼지, 강우/강설 & 한강,산악 바람길(서울) 시각화 시스템
-// 실황: Open-Meteo 현재값을 플레이어 위치(0.1도 격자, 약 10 km)에서 받는다. 15분마다, 또는 25 km 넘게 옮기면 다시 받는다.
+// 실황: Open-Meteo 현재값과 미세먼지(PM2.5, PM10, 나쁨 이상이면 haze)를 플레이어 위치(0.1도 격자, 약 10 km)에서 받는다. 15분마다, 또는 25 km 넘게 옮기면 다시 받는다.
 //   전에는 서울 시청 한 점만 받아서 부산, 제주에 있어도 서울 날씨였다. 다른 모듈(계절 장면, 특보, 쌍둥이, 플레이어)이
 //   날씨를 바꿔 두었으면 실황은 그 위에 덮지 않고 값(기온, 바람)만 고친다.
 import * as THREE from './three-ns.js';
@@ -28,15 +28,29 @@ function makeSnowTex() {
 }
 
 // Open-Meteo 현재값 -> 날씨 모드 (WMO 날씨 코드)
-export function liveMode(cur, c = cur?.weather_code ?? 0, wind = cur?.wind_speed_10m ?? 0) {
+// 미세먼지 '나쁨' 이상 (환경부 예보 등급: 초미세먼지 PM2.5 36 이상, 미세먼지 PM10 81 이상, ㎍/㎥)이면 맑은 날도 뿌옇게(haze)
+export const DUST_BAD = { pm25: 36, pm10: 81 };
+export const dustBad = a => (a?.pm25 ?? -1) >= DUST_BAD.pm25 || (a?.pm10 ?? -1) >= DUST_BAD.pm10;
+export function liveMode(cur, c = cur?.weather_code ?? 0, wind = cur?.wind_speed_10m ?? 0, air = null) {
   return (cur?.snowfall || 0) > 0 || (c >= 71 && c <= 77) || c === 85 || c === 86 ? 'snow'
     : (cur?.rain || 0) > 0 || (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95 ? 'rain'
-    : c === 45 || c === 48 ? 'haze' : wind >= 8.5 ? 'wind' : 'clear';
+    : c === 45 || c === 48 || dustBad(air) ? 'haze' : wind >= 8.5 ? 'wind' : 'clear';
+}
+
+// 실황을 못 받을 때(오프라인, 막힌 망) 쓰는 기온: 기상청 서울(108) 기후평년값 1991~2020 월평균기온을 달 가운데 날끼리 이어
+// 오늘 날짜의 평년 평균을 만들고, 하루 중 기온 변화는 연평균 일교차(최고 17.4, 최저 8.9)의 반 4.2도를 15시 최고로 둔 코사인으로 더한다.
+// 계절별 일교차 차이와 그날 날씨는 넣지 않은 단순화이며 실측이 아닌 평년 추정이다.
+const SEOUL_NORMAL_C = [-1.9, .7, 6.1, 12.6, 18.2, 22.4, 25.3, 26.1, 21.6, 14.8, 7.2, .4];
+export function normalTempC(now = Date.now()) {
+  const k = new Date(now + 9 * 36e5), m = k.getUTCMonth(), d = (k.getUTCDate() - 1) / new Date(Date.UTC(k.getUTCFullYear(), m + 1, 0)).getUTCDate() - .5;
+  const a = SEOUL_NORMAL_C[m], b = SEOUL_NORMAL_C[(m + (d < 0 ? 11 : 1)) % 12], mean = a + (b - a) * Math.abs(d);
+  const h = k.getUTCHours() + k.getUTCMinutes() / 60;
+  return Math.round((mean + 4.2 * Math.cos((h - 15) / 24 * 2 * Math.PI)) * 10) / 10;
 }
 
 export function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, onToast = null, autoFetch = false }) {
   let curOrigin = origin || SEOUL_ORIGIN, modeIdx = 0, mode = WEATHER_MODES[0], elapsed = 0, wet = 0, snow = 0;
-  const liveData = { source: 'seoul-default', tempC: 15.2, windSpeedMs: 3.6, windDirDeg: 285, weatherCode: 0, updatedAt: 0 };
+  const liveData = { source: 'kma-normal', tempC: normalTempC(), windSpeedMs: 3.6, windDirDeg: 285, weatherCode: 0, updatedAt: 0 };
   const root = new THREE.Group(); root.name = 'seoul-weather-system'; scene.add(root);
 
   const lPos = new Float32Array(N * 6), lCol = new Float32Array(N * 6), pts = new Float32Array(N * 4);
@@ -101,10 +115,13 @@ export function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = n
   async function syncLiveWeather(fetchFn = globalThis.fetch, at = null) {
     if (typeof fetchFn !== 'function') fetchFn = globalThis.fetch;
     const [la0, lo0] = at || [37.5665, 126.978], la = Math.round(la0 * 10) / 10, lo = Math.round(lo0 * 10) / 10;
-    if (globalThis.navigator?.onLine === false) { liveData.source = 'seoul-offline-fallback'; return liveData; }
+    const fb = () => { liveData.source = 'seoul-offline-fallback'; if (!liveData.live) liveData.tempC = normalTempC(); };
+    if (globalThis.navigator?.onLine === false) { fb(); return liveData; }
     const ctrl = globalThis.AbortController ? new AbortController() : null;
     const tmr = ctrl ? setTimeout(() => ctrl.abort(), 3200) : null;
     try {
+      // 미세먼지도 같은 자리에서 (실패해도 날씨는 그대로)
+      const aq = fetchFn(`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${la}&longitude=${lo}&current=pm10,pm2_5`, ctrl ? { signal: ctrl.signal } : undefined).then(r => (r?.ok ? r.json() : null)).catch(() => null);
       const res = await fetchFn(`https://api.open-meteo.com/v1/forecast?latitude=${la}&longitude=${lo}&current=temperature_2m,rain,snowfall,weather_code,wind_speed_10m,wind_direction_10m&wind_speed_unit=ms`, ctrl ? { signal: ctrl.signal } : undefined);
       if (!res?.ok) throw 0;
       const cur = (await res.json())?.current;
@@ -117,9 +134,11 @@ export function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = n
       liveData.weatherCode = n(cur.weather_code, liveData.weatherCode);
       liveData.updatedAt = Date.now();
       const c = liveData.weatherCode;
-      const want = liveMode(cur, c, liveData.windSpeedMs);
+      const air = (await aq)?.current, num = v => (typeof v === 'number' ? v : null);
+      liveData.pm25 = num(air?.pm2_5); liveData.pm10 = num(air?.pm10);
+      const want = liveMode(cur, c, liveData.windSpeedMs, liveData);
       if (autoMode === null || mode === autoMode) { setWeather(want, true); autoMode = want; }
-    } catch { liveData.source = 'seoul-offline-fallback'; }
+    } catch { fb(); }
     finally { if (tmr) clearTimeout(tmr); }
     return liveData;
   }

@@ -3,6 +3,7 @@
 // 이루면: 외로운 사람은 오늘 외로움이 풀리고(psyche comfort, 상황판 집계에도 반영), 흔적 한 줄, 경험치, 신의 기록(소원을 들어준 사람 수).
 // 번들 밖 모듈. vignette.js가 새로 깃들 때만 부른다. 소원이 있는 동안만 1초에 한 번 거리를 본다(그리기 코드 없음).
 // 글: public/data/god/wishes.json (놀이용 글)
+import { isRestDay } from '../lib/kr-holidays.js';
 const D = document, U = p => new URL(p, D.baseURI).href;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const day = () => new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
@@ -88,7 +89,7 @@ function spot(w, n, npc) {
 }
 
 /** 깃든 순간 vignette.js가 부른다. 반환: 소원 한 줄(카드 머리에 넣을 글) 또는 null */
-export async function start({ n, sit, v, npc, fill, onDone }) {
+export async function start({ n, sit, v, npc, fill, onDone, hr }) {
   stop();
   J ||= await fetch(U('data/god/wishes.json')).then(r => r.json());
   const s = god().s; s.w ||= {};
@@ -108,7 +109,9 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
   SM = await import(U('god/small-wish.js')).then(m => m.mount(el.querySelector('.ws'), J, n, () => upChip())).catch(() => null);
   box.SM = SM; box.upChip = upChip;
   if (s.w[n.uuid] === day()) return smallOnly(box, npc, n); // 오늘 이 사람의 큰 소원은 이미 들어줌: 작은 소원만
-  const pool = J.w[sit] || J.w[sit === 'relief' ? 'fine' : 'ok'] || [];
+  // h: [시작, 끝) 시각이 붙은 소원은 그 사람 시계(hr)가 그 사이일 때만 (점심 약속은 점심때, 퇴근 뒤 한잔은 저녁에)
+  const rest = isRestDay(), atH = c => (c.wd == null || c.wd === +!rest) && (hr == null || !c.h || (c.h[0] <= c.h[1] ? hr >= c.h[0] && hr < c.h[1] : hr >= c.h[0] || hr < c.h[1]));
+  const pool = (J.w[sit] || J.w[sit === 'relief' ? 'fine' : 'ok'] || []).filter(atH);
   const h = (n.uuid.charCodeAt(2) || 0) + +day().slice(8);
   let w = null, at = null;
   for (let i = 0; i < pool.length && !w; i++) { const c = pool[(h + i) % pool.length], p = spot(c, n, npc); if (p) { w = c; at = p; } }

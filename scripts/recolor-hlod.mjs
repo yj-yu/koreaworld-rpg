@@ -32,7 +32,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import { decodeChunk, decodeHLOD, encodeHLOD, BFLAG_FILL, CHUNK_SIZE, rnd, procGlass } from '../src/chunk-format.js';
-import { GLASS, WALL } from '../src/worker-tables.js'; // 워커 팔레트 단일 출처(워커는 init 메시지로 받음)
+import { GLASS, WALL, ERA_WALL } from '../src/worker-tables.js'; // 워커 팔레트 단일 출처(워커는 init 메시지로 받음)
+import { decodeEraTable, eraRows, eraPalette, eraNoCurtain } from '../src/building-era.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const CD = process.argv.includes('--dir') ? path.resolve(process.argv[process.argv.indexOf('--dir') + 1]) : path.join(ROOT, 'public/chunks');
@@ -65,6 +66,10 @@ const BLDG_COL = fs.existsSync(bcPath)
     })
   : [];
 
+// 준공연도 연대,구조(public/data/bldg-era.bin, scripts/bake-building-eras.mjs): 워커와 같은 연대 팔레트로 원거리도 칠함
+const eraPath = path.join(ROOT, 'public/data/bldg-era.bin');
+const ERA_M = decodeEraTable(fs.existsSync(eraPath) ? ab(eraPath) : null);
+
 const oldBuf = ab(path.join(CD, 'hlod.bin'));
 const blocks = decodeHLOD(oldBuf);
 
@@ -75,12 +80,13 @@ function centers(tx, tz) {
   let v = cache.get(key);
   if (!v) {
     const f = path.join(CD, `c_${tx}_${tz}.bin`);
-    v = fs.existsSync(f) ? decodeChunk(ab(f)).buildings.map(o => {
+    const B = fs.existsSync(f) ? decodeChunk(ab(f)).buildings : [], E = eraRows(ERA_M, tx, tz, B.length);
+    v = B.map((o, idx) => {
       const P = o.pts, n = P.length >> 1;
       let cx = 0, cz = 0;
       for (let i = 0; i < n; i++) { cx += P[i * 2]; cz += P[i * 2 + 1]; }
-      return { o, cx: cx / n, cz: cz / n };
-    }) : [];
+      return { o, cx: cx / n, cz: cz / n, era: E ? E[idx] : 0 };
+    });
     cache.set(key, v);
     if (cache.size > 64) cache.delete(cache.keys().next().value);
   }
@@ -105,8 +111,9 @@ const out = blocks.map(b => {
     c = ov[3];
   } else {
     const r2 = rnd(Math.round(best.cz * 5), Math.round(best.cx * 2));
-    const glass = !(o.flags & BFLAG_FILL) && procGlass(o.flags, o.k, o.h, r2); // 워커 glass와 같은 판정(궁궐 문 예외는 h≥16 HLOD 대상 밖)
-    const pal = glass ? GLASS : (WALL[o.k] || WALL[0]);
+    const norm = !(o.flags & BFLAG_FILL), era = best.era;
+    const glass = norm && procGlass(o.flags, o.k, eraNoCurtain(era) ? 0 : o.h, r2); // 워커 glass와 같은 판정(궁궐 문 예외는 h≥16 HLOD 대상 밖)
+    const pal = glass ? GLASS : norm && eraPalette(ERA_WALL, era, o.k) || WALL[o.k] || WALL[0];
     const tw = (rnd(Math.round(best.cx * 17), Math.round(best.cz * 19)) - 0.5) * -0.04;
     const tv0 = 0.93 + r2 * 0.14;
     c = pal[Math.floor(rnd(Math.round(best.cx * 3), Math.round(best.cz * 3)) * pal.length)].map((v, i) => Math.min(1, Math.max(0, v * tv0 + (i - 1) * tw)));

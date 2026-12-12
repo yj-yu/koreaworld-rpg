@@ -2,7 +2,7 @@
 // 번들 밖 모듈(src/lazy-entry.js가 extMod('avatar')로 부름). 쓰는 번들 함수와 three는 __koopLib로 받는다. CSS는 src/avatar/avatar.css(번들)
 const { THREE, GLTFLoader, lruG, mkEl, ldJ, svJ, makeGeo, getSh } = globalThis.__koopLib;
 import { buildHeadAcc, buildBackAcc, critique, improve, generate } from './avatar-style.js';
-import { createMotion, PB } from './avatar-motion.js';
+import { createMotion, PB, bindAnkles, switchClip as playClip } from './avatar-motion.js';
 
 let AM, amP, SKEY, PKEY, ADIR, MPATH, PARTS, COLORS, COP, PRULES, FGEO, AVC, AVRE;
 const { max: Mx, min: Mn, abs: Ma, hypot: Mh, floor: Mf, round: Mr, random: Mrnd, sin: Ms, cos: Mc, PI } = Math;
@@ -362,6 +362,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     return out;
   }
 
+  // 코디,부품 이름은 [한국어, 영어] 쌍: 영어 화면에선 영어를 쓴다 (로마자로 바뀌어 'Jeongjang A'가 되던 문제)
+  const lbl = p => p.label?.[globalThis.__i18n?.on ? 1 : 0] || p.label?.[0] || p.id;
   const sameP = (a, b) => a && b && a.body === b.body && PARTS.every(s => a[s] === b[s]) && (hairIdOf(a) || null) === (hairIdOf(b) || null);
   const dispInst = ins => {
     if (!ins) return;
@@ -369,12 +371,6 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     dispFm(ins); dispAcc(ins); if (ins.ft) { ins.ft.rt.dispose(); for (const m of ins.ft.mats.values()) m.dispose(); ins.ft = null; }
     for (const pc of ins.pc) pc.m.skeleton?.dispose();
   };
-  const playClip = (ins, n, rate = 1) => {
-    const nx = ins?.ac[n] || ins?.ac[AVC[25]]; if (!nx) return;
-    const r = ins.ac[n] ? n : AVC[25]; nx.setEffectiveTimeScale(rate); if (ins.cl === r) return;
-    const old = ins.ac[ins.cl]; nx.reset().setEffectiveWeight(1).play(); if (old && old !== nx) old.crossFadeTo(nx, .16, false); ins.cl = r;
-  };
-
   // 머리 소품 자리: 머리 뼈 공간에서 눈 사이 중점 기준, 눈 간격 단위로 잰 윗머리(머리카락 포함)와 피부 범위
   function* headExtG(pc, s) {
     const mid = midOf(s), v = V3(), pts = [], e = { x0: 9, x1: -9, y0: 9, y1: -9, z0: 9, z1: -9, sx0: 9, sx1: -9, sz0: 9, sz1: -9 };
@@ -557,6 +553,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     // 얼굴 그리기(buildFaceMesh)가 쓰는 얼굴 깊이를 미리 재 둔다(같은 인자, 같은 캐시 열쇠). 광선 하나가 약 1 ms
     if (sp) { for (const sd of [-1, 1]) { await gap(); faceDepth(sp, sd * .5 + sd * .02, .37); await gap(); faceDepth(sp, sd * .5 + sd * .1, -.44); } await gap(); faceDepth(sp, 0, -.76); }
     const chb = byN.get('Chest'), cb = chb ? chestFrame(pc, chb) : null;
+    const pb = PB.map(n => byN.get(n)), ankles = bindAnkles(pb);
     const sh = []; model.traverse(o => { if (!o.isMesh) for (const [re, v] of PRULES) if (re.test(o.name)) { sh.push([o, v]); break; } });
     for (const [b, v] of sh) b.scale.copy(v);
     if (!meas.has(p.body)) { model.updateMatrixWorld(true); const b = await sliceG(measG(model)); meas.set(p.body, [b.max.y - b.min.y, b.min.y]); }
@@ -570,7 +567,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       const a = mx.clipAction(cl); if (k === AVC[24]) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } else if (reT(6, k)) a.setLoop(THREE.LoopOnce, 1);
       ac[k] = a;
     }
-    return { sc0: sc, minY, hx, chb, cb, sh0: sh.map(([b, v]) => [b, v.clone()]), ak: '', am: [], pb: PB.map(n => byN.get(n)), wy: w.position.y, p: { body: p.body, head: p.head, top: p.top, legs: p.legs, feet: p.feet, hair: hId }, hId: p.head, sp, hb, sh, w, m: model, mx, ac, pc, cl: null, fk: '', fm: null, lk: '' };
+    return { sc0: sc, minY, hx, chb, cb, sh0: sh.map(([b, v]) => [b, v.clone()]), ak: '', am: [], pb, ankles, wy: w.position.y, p: { body: p.body, head: p.head, top: p.top, legs: p.legs, feet: p.feet, hair: hId }, hId: p.head, sp, hb, sh, w, m: model, mx, ac, pc, cl: null, fk: '', fm: null, lk: '' };
   }
 
   function paintInst(ins, p) {
@@ -660,7 +657,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     if (!panelEl) {
       panelEl = mkEl('div', { id: AVC[7], className: 'glass', innerHTML: AU.panelHtml }, D.body);
       const $ = s => panelEl.querySelector(s); bodyEl = $(AVC[17]);
-      $(AVC[12]).onclick = $(AVC[13]).onclick = () => toggleWardrobe(false);
+      $(AVC[12]).onclick = () => toggleWardrobe(false); $(AVC[13]).onclick = () => closeW(false); // 닫기는 지금 모습을 지키고, 취소만 되돌린다
       $(AVC[14]).onclick = () => { waveT = 1.6; };
       $(AVC[15]).onclick = () => runGen();
       $(AVC[16]).onclick = async () => { if (await apply(draft, true)) { waveT = 1.6; closeW(true); onToast?.(AU.saved); } };
@@ -707,7 +704,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const fB = () => ({ face: draft.face, brow: draft.brow, mouth: draft.mouth, cheek: draft.cheek, acc: draft.acc, ht: draft.ht, hs: draft.hs, fs: draft.fs, ns: draft.ns });
     const partChips = (sl, l) => {
       const lo = parts.get(draft.legs)?.outfit, rawL = listFor(draft.body, sl), list = sl === AVC[34] && UI.lockLegs.has(draft.body + '-' + lo) ? rawL.filter(p => p.id === draft.feet) : rawL;
-      chips(l, list.map(p => [p.id, p.label?.[0] || p.id]), draft[sl], v => setD({ ...draft, preset: null, [sl]: v }));
+      chips(l, list.map(p => [p.id, lbl(p)]), draft[sl], v => setD({ ...draft, preset: null, [sl]: v }));
     };
     if (tab === 'look') {
       const g = mk('div', 'aw-gen');
@@ -716,7 +713,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       btn('aw-genb', T.gen, g, null, runGen); bodyEl.appendChild(g);
       if (genMsg) { mk('div', 'aw-genr', genMsg.line, g); for (const m of genMsg.fixed) mk('div', 'aw-done', m, g); }
       const pC = sec(T.presets);
-      for (const pr of presets.values()) btn(AVC[2], pr.label?.[0] || pr.id, pC, draft.preset === pr.id && PARTS.every(s => draft[s] === pr[s]), () => setD({ ...pr, preset: pr.id, ...fB(), colors: { ...(pr.colors || {}), hair: dc.hair || AVC[30], ...(dc.skin && { skin: dc.skin }) } }));
+      for (const pr of presets.values()) btn(AVC[2], lbl(pr), pC, draft.preset === pr.id && PARTS.every(s => draft[s] === pr[s]), () => setD({ ...pr, preset: pr.id, ...fB(), colors: { ...(pr.colors || {}), hair: dc.hair || AVC[30], ...(dc.skin && { skin: dc.skin }) } }));
       const L = ldJ(LOOKS, []), lc = sec(T.looks);
       for (let i = 0; i < 4; i++) {
         const r = mk('div', 'aw-look', null, lc), has = L[i] && typeof L[i] === 'object';
@@ -746,7 +743,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
         if (cur?.[0]) swRow(a.cl, cur[1], S.accSwatch, v => setD({ ...draft, acc: { ...draft.acc, [k]: [cur[0], v || a.items.find(it => it[0] === cur[0])[2]] } }));
       }
     } else if (tab === 'body') {
-      chips(AU.body, [...bodies].map(([id, b]) => [id, b.label?.[0] || id]), draft.body, v => v !== draft.body && setD({ body: v, ...fB(), colors: dc }));
+      chips(AU.body, [...bodies].map(([id, b]) => [id, lbl({ ...b, id })]), draft.body, v => v !== draft.body && setD({ body: v, ...fB(), colors: dc }));
       for (const [k, l] of S.shapeLabel) chips(l, S.shapeOpt.map((n, i) => [i - 2, n]), draft[k] | 0, v => setD({ ...draft, [k]: v }));
     }
   }
@@ -778,7 +775,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
 
   async function toggleWardrobe(force) {
     ensureUI(); const nx = force != null ? !!force : !wOpen; if (nx === wOpen) return wOpen;
-    if (!nx) { closeW(false); return false; }
+    // 닫기, Esc, 집이나 가게 들어가기처럼 옷장이 닫히면 보이던 새 모습을 저장한다. 예전엔 되돌려서 '들어갔다 나오니 옛날 모습'이 됐다 (취소 버튼만 되돌림)
+    if (!nx) { const ch = draft && before && JSON.stringify(normalize(draft)) !== JSON.stringify(normalize(before)); if (ch) { svJ(SKEY, normalize(draft)); svJ(PKEY, 'avatar'); onToast?.(AM.ui.saved); } closeW(true); return false; }
     D.pointerLockElement && D.exitPointerLock(); if (st.mode === 'drive') setMode?.(AVC[26]);
     prevSk = getPerson?.() === skins.suit ? 'suit' : 'avatar'; setSkinMode?.('avatar', true); wOpen = true;
     for (const id of [AVC[19], 'mini']) { const j = D.getElementById(id); if (j) j.style.display = 'none'; }
@@ -864,8 +862,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     else if (motion.mo.hitT > 0) cl = 'hit';
     else if (state.mode === 'fly' || ms.fly) { cl = AVC[27]; rt = .72; }
     else if (ms.hold) cl = AVC[25];
-    else if (spd > 5.8) { cl = AVC[27]; rt = Mn(1.45, Mx(.85, spd / 9)); }
-    else if (spd > .35) { cl = AVC[26]; rt = Mn(1.45, Mx(.75, spd / 4.2)); }
+    else if (motion.mo.running) { cl = AVC[27]; rt = Mn(1.45, Mx(.85, spd / 9)); }
+    else if (motion.mo.moving) { cl = AVC[26]; rt = Mn(1.45, Mx(.75, spd / 4.2)); }
     // 덧입힌 회전이 쌓이지 않게: 클립이 안 쓰는 뼈는 지난 프레임의 깨끗한 값으로 되돌린 뒤 믹서를 돌린다
     const pq = act.pq ||= act.pb.map(b => b?.quaternion.clone());
     act.pb.forEach((b, i) => b && b.quaternion.copy(pq[i]));
@@ -876,8 +874,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   return {
     get status() { return status; }, get ready() { return status === 'ready'; }, get wardrobeOpen() { return wOpen; },
     get profile() { return prof ? structuredClone(prof) : null; },
-    get presets() { return [...presets.values()].map(p => ({ id: p.id, body: p.body, label: p.label?.[0] || p.id })); },
-    get parts() { return order.map(id => { const p = parts.get(id); return { id, body: p.body, slot: p.slot, label: p.label?.[0] || p.id }; }); },
+    get presets() { return [...presets.values()].map(p => ({ id: p.id, body: p.body, label: lbl(p) })); },
+    get parts() { return order.map(id => { const p = parts.get(id); return { id, body: p.body, slot: p.slot, label: lbl(p) }; }); },
     get clip() { return act?.cl || null; },
     setShadowCast(v) { shCast = !!v; for (const x of act?.pc || []) x.m.castShadow = shCast; },
     ensureReady, apply, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, update, set motion(v) { motion.force = v; }, critiqueMotion: () => motion.critique(act), critiqueFace: () => act?.fm?.userData.face?.gap() ?? null, blinkNow() { bl.p = -1; bl.t = 0; bl.n = 1; }, get fidgets() { return motion.fidgets; }, sit: () => motion.sit(),
