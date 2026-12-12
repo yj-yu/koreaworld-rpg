@@ -28,7 +28,8 @@ display:grid;grid-template-columns:auto 1fr;gap:1px 12px;align-items:center;opac
 #ui-god .gd-row button{all:unset;cursor:pointer;display:grid;place-items:center;aspect-ratio:1;border-radius:10px;font-size:19px;background:#ffffff0d;border:1px solid #ffffff12;transition:transform .12s,background .14s}
 #ui-god .gd-row button:hover{transform:translateY(-1px);background:#ffffff1f}#ui-god .gd-row button.off{filter:grayscale(1);opacity:.38}
 #ui-god .gd-row button.off:hover{opacity:.7}#ui-god .gd-next{font-size:11.5px;color:#cbd5e1;word-break:keep-all}#ui-god .gd-next b{color:#fff}
-body.mb-touch #ui-god .gd-row{grid-template-columns:repeat(5,1fr)}`;
+body.mb-touch #ui-god .gd-row{grid-template-columns:repeat(5,1fr)}
+#ui-god .gd-me{display:flex;flex-wrap:wrap;gap:6px;align-items:center}#ui-god .gd-me button{all:unset;cursor:pointer;padding:5px 10px;border-radius:9px;background:#7c3aed33;border:1px solid #a78bfa55;color:#f5f3ff;font-weight:700;font-size:12px}#ui-god .gd-me button:hover{background:#7c3aed66}#ui-god .gd-me small{color:#c4b5fd}#ui-god .gd-me label{display:flex;gap:5px;align-items:center;font-size:11.5px;color:#94a3b8;cursor:pointer;margin-left:auto}`;
 
 const g = () => window.__god || { s: { a: {} } };
 let css = 0;
@@ -56,10 +57,13 @@ export function menu() {
   const a = g().s.a, pc = Object.keys(g().s.t || {}).length, n = count(), nx = POWERS.find(p => !a[p[0]]);
   box.innerHTML = `<div class="gd-hd"><b>${RANK[n]}</b><small><span>깨어난 권능</span> ${n}/${POWERS.length}${pc ? `, <span>깃들었던 사람</span> ${pc}` : ''}${g().s.wn ? `, <span>소원을 들어준 사람</span> ${g().s.wn}` : ''}</small></div>`
     + `<div class="gd-row">${POWERS.map(p => `<button type="button" data-gp="${p[0]}" class="${a[p[0]] ? '' : 'off'}" title="${esc(p[2] + ', ' + (a[p[0]] ? p[3] : p[4]))}" aria-label="${esc(p[2])}">${p[1]}</button>`).join('')}</div>`
-    + `<div class="gd-next">${nx ? `<span>다음 권능</span> <b>${nx[1]} ${esc(nx[2])}</b>, <span>${esc(nx[4])}</span>` : '<span>모든 권능이 깨어났습니다. 이제 이 세상을 조금 낫게 만들 차례입니다.</span>'}</div>`;
+    + `<div class="gd-next">${nx ? `<span>다음 권능</span> <b>${nx[1]} ${esc(nx[2])}</b>, <span>${esc(nx[4])}</span>` : '<span>모든 권능이 깨어났습니다. 이제 이 세상을 조금 낫게 만들 차례입니다.</span>'}</div>`
+    + `<div class="gd-me"><button type="button" data-gme="r">🪞 <span>나의 성향 리포트</span>${g().s.p ? ` <small>${Object.values(g().s.p).reduce((x, y) => x + y, 0)}</small>` : ''}</button>${g().s.m ? '<button type="button" data-gme="r">🧍 <span>나의 분신 있음</span></button>' : ''}<label><input type="checkbox" data-gq ${g().s.q !== 0 ? 'checked' : ''}> <span>깃든 하루 장면 질문 받기</span></label></div>`;
   if (box.dataset.on) return;
   box.dataset.on = 1;
+  box.addEventListener('change', e => { if (e.target.matches('[data-gq]')) { g().s.q = e.target.checked ? 1 : 0; g().sv?.(); } });
   box.addEventListener('click', e => {
+    if (e.target.closest('[data-gme]')) { import(new URL('god/me.js', D.baseURI).href).then(m => m.report()).catch(() => {}); return; }
     const b = e.target.closest('[data-gp]'); if (!b) return;
     const act = POWERS.find(p => p[0] === b.dataset.gp)[5], v = act.slice(2);
     if (act[0] === 'c') { D.querySelector(v)?.click(); return; }
