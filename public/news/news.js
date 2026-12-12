@@ -6,6 +6,7 @@
 //   멀리서 보이는 행사 표지, 그 안에 들어가면 '지금 여기' 카드. 화면 위 뉴스 띠와 폰 뉴스 앱으로 알린다.
 // 다른 모듈도 소식을 올릴 수 있다: __game.news.post({ e, n, b, x?, z?, k? }).
 // 규칙과 문구: public/data/news/events.json (장소, 날짜는 실제, 배율과 확률은 추정치).
+import { LUNAR, holidayOf, isRestDay } from '../lib/kr-holidays.js';
 const D = globalThis.document, { hypot, floor, min, max, sin, cos, PI, round, atan2 } = Math;
 const KEY = 'seoulworld-rpg.news';
 const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); x ^= x >>> 15; x = Math.imul(x, 2246822507); x ^= x >>> 13; return x >>> 0; };
@@ -34,8 +35,9 @@ export function dayEvents(t, J, PU, MK = [], toXZ = (la, lo) => [lo, la], KR = n
   const gu = PU.gus, gp = g => pt(gu[g].la, gu[g].lo);
   // 명절 (음력 날짜 표), 공휴일
   let hol = 0, hOff = null, hNm = '';
-  for (const [nm, tab] of [['설날', J.lunar.seollal], ['추석', J.lunar.chuseok]]) {
-    const c = tab[K.y]; if (!c) continue;
+  // 음력 날짜는 전국 공휴일 달력(lib/kr-holidays.js LUNAR)과 같은 표 하나만 쓴다
+  for (const [nm, li] of [['설날', 0], ['추석', 1]]) {
+    const c = LUNAR[K.y]?.[li]; if (!c) continue;
     const ct = Date.UTC(K.y, +c.slice(0, 2) - 1, +c.slice(2)) - KST, off = round((K.t0 - ct) / DAY);
     if (off < -3 || off > 1) continue;
     if (off >= -1 && off <= 1) hol = 1;
@@ -46,7 +48,9 @@ export function dayEvents(t, J, PU, MK = [], toXZ = (la, lo) => [lo, la], KR = n
     if (off === 1) add({ k: 'hol', e: T.holBack[0], n: fmt(T.holBack[1], { n: nm }), b: T.holBack[2], s: at(11), t: at(23), ...ex, r: 900, jam: .8, city: .7, p: 3 });
     if (off >= -3 && off <= -1) for (const mk of MK) add({ k: 'mkt', id: 'mkt:' + mk.id + ':' + K.key, e: J.market.e, n: fmt(J.market.n, { m: mk.name }), b: fmt(J.market.b, { m: mk.name }), s: at(J.market.h[0]), t: at(J.market.h[1]), ...pt(mk.c[0], mk.c[1]), r: J.market.r, crowd: J.market.crowd + .4, p: 1, minor: 1 });
   }
-  for (const [md, nm, e] of J.solar) if (md === K.md) { hol = 1; add({ k: 'hol', e, n: fmt(T.holDay[1], { n: nm }), b: fmt(T.holDay[2], { n: nm }), s: at(0), t: at(24), city: .85, p: 2 }); }
+  // 그 밖의 공휴일 (양력, 부처님오신날, 선거일, 대체공휴일): 설날, 추석 사흘은 위에서 다룬다
+  const hd = holidayOf(K.t0 + 12 * H);
+  if (hd) { hol = 1; if (!(hOff != null && hOff >= -1 && hOff <= 1) || hd.name.includes(', ')) { const nm = hd.name.split(', ').filter(n => !/^(설날|추석)/.test(n)).join(', '); const e = (J.solar.find(q => q[1] === nm) || [])[2] || (hd.sub ? '📅' : '🇰🇷'); if (nm) add({ k: 'hol', e, n: fmt(T.holDay[1], { n: nm }), b: fmt(T.holDay[2], { n: nm }), s: at(0), t: at(24), city: .85, p: 2 }); } }
   const off = hol || K.dow === 0 || K.dow === 6;
   // 축제, 행사
   for (const f of J.fest) {
@@ -424,7 +428,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
       const list = active().filter(worth).sort((a, b) => pri(b) - pri(a)).slice(0, 6);
       h += list.length ? list.map(card).join('') : ui.note(T.none);
     } else if (tb === 2) {
-      const K = kstDay(t), we = K.dow === 0 || K.dow === 6, pz = pulseAt(PU, t, we), tot = pz.reduce((s, g) => s + g.sim, 0), nt = pz.reduce((s, g) => s + g.night, 0);
+      const K = kstDay(t), we = isRestDay(t), pz = pulseAt(PU, t, we), tot = pz.reduce((s, g) => s + g.sim, 0), nt = pz.reduce((s, g) => s + g.night, 0);
       const hr = new Date(t + KST).getUTCHours(), mx = max(...pz.map(g => max(g.sim, g.obs)));
       h += `<div class=card><h4>📊 ${fmt(T.now2, { h: hr, n: round(tot / 10), p: (tot >= nt ? '+' : '') + round((tot / nt - 1) * 100) + '%' })}</h4>`
         + `<svg class=nw-sp viewBox="0 0 240 48">${[['wd', '#60a5fa'], ['we', '#f472b6']].map(([k, c]) => { const s = PU.gus.reduce((a, g) => a.map((v, i) => v + g[k][i]), Array(24).fill(0)), m2 = max(...s), m1 = min(...s); return `<polyline fill=none stroke="${c}" stroke-width=2 points="${s.map((v, i) => `${i * 10.4},${44 - (v - m1) / (m2 - m1 || 1) * 40}`).join(' ')}"/>`; }).join('')}<line x1="${hr * 10.4}" x2="${hr * 10.4}" y1=0 y2=48 stroke="#facc15" stroke-dasharray="3 2"/></svg>`
@@ -481,7 +485,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   setTimeout(hookSrc, 8000); setInterval(hookSrc, 60000);
 
   const api = {
-    get active() { return actNow(); }, today, dayEvents: t => dayEvents(t, J, PU, MK, toXZ, KR), pulse: (t = now()) => pulseAt(PU, t, [0, 6].includes(kstDay(t).dow)),
+    get active() { return actNow(); }, today, dayEvents: t => dayEvents(t, J, PU, MK, toXZ, KR), pulse: (t = now()) => pulseAt(PU, t, isRestDay(t)),
     crowd, gather, jamAt, openApp, appDef,
     // 다른 모듈(경제, 행정, 인구 시뮬레이션 등)이 소식을 올린다. x, z, r, crowd, jam을 주면 세계에도 반영된다
     post(o) {
