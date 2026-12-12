@@ -99,7 +99,9 @@ export const kday = () => { const d = new Date(Date.now() + 9 * 3600e3); return 
 export function mount(P, o = {}) {
   const day = o.day || kday, rain = o.rain || (() => false), wk = () => { const d = new Date(Date.now() + 9 * 3600e3).getUTCDay(); return d === 0 || d === 6; };
   const store = o.store || (() => { try { return globalThis.localStorage; } catch { return null; } })();
-  let R = {}; try { R = JSON.parse(store?.getItem(PK) || '{}') || {}; } catch { R = {}; }
+  let R = {}; const read = () => { try { R = JSON.parse(store?.getItem(PK) || '{}') || {}; } catch { R = {}; } }; read();
+  // 말벗 기록은 몸의 관계다 (public/god/body.js): 다른 몸으로 바뀌면 그 몸의 기록을 다시 읽는다
+  if (!o.store) globalThis.addEventListener?.('koop:body', read);
   const save = () => { const k = Object.keys(R); if (k.length > 600) for (const x of k.slice(0, k.length - 600)) delete R[x]; try { store?.setItem(PK, JSON.stringify(R)); } catch {} };
   const cache = new Map();
   const prof = n => { let p = cache.get(n.uuid); if (!p) { if (cache.size > 4000) cache.clear(); cache.set(n.uuid, p = profile(P, fromNpc(n))); } return p; };
