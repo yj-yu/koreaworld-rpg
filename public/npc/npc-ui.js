@@ -111,7 +111,7 @@ export function create(X) {
       g?.avatar?.apply(ldJ(L.ak) || { face: 1, mouth: 1 }, false); g?.setSkinMode?.(g?.st?.mode === 'fly' ? 'suit' : 'avatar', true);
       if (was.n === n || !n) { void bodyTo('me'); onToast?.(fmtTpl(L.end, [was.n.displayName])); render(); return; } }
     if (!n) { void bodyTo('me'); return; }
-    if (isKid(n) || !n.plan) return;
+    if (isKid(n) || !n.plan || String(n.uuid).includes(':fam:')) return; /* 깃든 몸의 가족(family.js)은 그 몸에 딸린 추정 인물이라 깃들 수 없다 */
     const f = n.sex === T.ch.sx[1], y = n.age < 35, off = !noOcc(n) && !/판매|음식|운전|경비|청소|건설|조작|정비/.test(n.occupation);
     g?.setSkinMode?.('avatar', true);
     g?.avatar?.apply({ body: f ? 'f' : 'm', preset: off && !y ? (f ? 'office-f' : 'office') : f ? 'casual-f' : y ? 'hoodie' : 'casual', face: hashString(n.uuid) % 3, mouth: 1, colors: { hair: n.age >= 62 ? '#b9b6b0' : n.age >= 50 ? '#4a4038' : '#221a14' } }, false);
@@ -245,6 +245,8 @@ export function create(X) {
   el(NID[6]).value = getKey();
   try { const m = localStorage[lmKey]; if (m) { el(NK[9]).value = cfg.tier = LM; el('c-model').value = cfg.model = m; } } catch {}
   // 이어하기: 저장된 시민에게 다시 깃든다. 그 시민을 못 찾거나 깃든 사람이 없으면 몸도 'me' 로 맞춘다 (몸 저장과 살아보기 저장이 어긋나지 않게)
+  /* 깃들었던 몸이 있으면 그 가족 시민(famout.js)을 처음부터 세계에 둔다 */
+  try { if (Object.keys(JSON.parse(localStorage['seoulworld-rpg.body.v1'] || '{}').by || {}).some(k => k !== 'me')) setTimeout(() => import(/* @vite-ignore */ new URL('home/famout.js', D.baseURI).href).then(m => m.start(G())).catch(() => {}), 3000); } catch {}
   LV = ui.lv.b; setTimeout(() => { try { const u = localStorage[lifeKey], c = u && S.citizens.find(c => c.uuid === u); if (c) liveAs(c, 1); else if (!life) { localStorage.removeItem(lifeKey); void bodyTo('me'); } } catch {} }, 1500);
   const lm = on => {
     if (on === void 0) return cfg.tier === LM;

@@ -169,6 +169,18 @@ export function decodeHLOD(buf) {
     const n = dv.getUint32(8, true), s = new Uint8Array(buf), t = s.slice(0, 12 + n * 24);
     for (let k = 0; k < 24; k++) for (let i = 0; i < n; i++) t[12 + i * 24 + k] = s[12 + k * n + i];
     t[3] = HLOD_MAGIC >>> 24; dv = new DataView(t.buffer);
+  } else if (dv.getUint8(3) === 51) {
+    // 'HLO3': cx, cz 4 mm 정수 차이(zigzag), w, d 4 mm 정수 3바이트, h 0.1 m 정수 2바이트, 색과 종류 4바이트. 바이트 자리마다 모아 둠
+    const n = dv.getUint32(8, true), s = new Uint8Array(buf), t = new DataView(new ArrayBuffer(12 + n * 24));
+    t.setUint32(0, HLOD_MAGIC, true); t.setUint32(4, dv.getUint32(4, true), true); t.setUint32(8, n, true);
+    let q = 12; const rd = (i, nb) => { let v = 0; for (let j = 0; j < nb; j++) v += s[q + j * n + i] * 2 ** (8 * j); return v; };
+    for (let f = 0, p = 0; f < 5; f++, p = 0) {
+      const nb = f < 2 ? 4 : f < 4 ? 3 : 2;
+      for (let i = 0; i < n; i++) { let v = rd(i, nb); if (f < 2) v = p += v % 2 ? -(v + 1) / 2 : v / 2; t.setFloat32(12 + i * 24 + f * 4, f < 4 ? v / 256 : v / 10, true); }
+      q += nb * n;
+    }
+    for (let k = 0; k < 4; k++) for (let i = 0; i < n; i++) t.setUint8(32 + i * 24 + k, s[q + k * n + i]);
+    dv = t;
   }
   if (dv.getUint32(o, true) !== HLOD_MAGIC) throw new Error('Invalid HLOD magic');
   const withYaw = !!(dv.getUint16(6, true) & HLOD_FLAG_YAW);
