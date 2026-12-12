@@ -37,7 +37,9 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const CAMERA_NEAR = .3, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, CAMERA_NEAR, 24e3);
 const zeroHitch = createZeroHitch({ renderer, scene, camera });
-addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+// 폰에서 입력칸 확대(핀치, 자동 줌) 중에 resize 가 오면 innerWidth 가 확대된 화면 크기라 캔버스가 왼쪽 위 일부로 줄어든 채 남았다. 배율을 곱해 레이아웃 크기로 맞추고 1초마다 어긋남을 다시 본다.
+const fitView = () => { const k = visualViewport?.scale || 1, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k), c = renderer.domElement; if (c.clientWidth === w && c.clientHeight === h) return; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
+addEventListener('resize', fitView); visualViewport?.addEventListener('resize', fitView); setInterval(fitView, 1e3);
 
 const sky = new Sky(); sky.scale.setScalar(5e4); scene.add(sky);
 const su = sky.material.uniforms, sunDir = V3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(50), THREE.MathUtils.degToRad(195));
