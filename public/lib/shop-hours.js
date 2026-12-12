@@ -29,10 +29,14 @@ export function hoursFor(k, J, t = Date.now(), id = '') {
   if (o && Object.prototype.hasOwnProperty.call(o, k)) return o[k];
   return J?.open?.[k];
 }
+// 점심시간: 동네 의원은 평일 13~14시에 진료를 쉰다 (흔한 안내, 추정; 토요일 오전 진료에는 없음)
+export const LUNCH = { hosp: [13, 14] };
 // 게임 시각 h(0 ~ 24)에 열려 있나
 export function isOpenAt(k, h, J, t = Date.now(), id = '') {
   const s = hoursFor(k, J, t, id);
   if (s === undefined) return true;
   if (s === null) return false;
+  const lb = LUNCH[k];
+  if (lb && dayType(t) === 'wd' && h >= lb[0] && h < lb[1]) return false;
   return (h >= s[0] && h < s[1]) || h + 24 < s[1];
 }

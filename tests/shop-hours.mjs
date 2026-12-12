@@ -43,3 +43,14 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   assert.match(fs.readFileSync('public/npc/will.js', 'utf8'), /isOpenAt\(k, h, ci, Date\.now\(\), name \+ '@'/);
   console.log('[PASS] duty pharmacies on Sundays and holidays');
 }
+// 의원 점심시간: 평일 13~14시 진료 쉼 (토요일 오전 진료, 다른 업종은 그대로), 가게 카드 문구
+{
+  const { LUNCH } = await import('../public/lib/shop-hours.js');
+  const wed = Date.parse('2027-03-03T03:00:00Z'), sat = Date.parse('2027-03-06T03:00:00Z');
+  assert.deepEqual(LUNCH.hosp, [13, 14]);
+  assert.ok(isOpenAt('hosp', 11, J, wed) && !isOpenAt('hosp', 13.5, J, wed) && isOpenAt('hosp', 14.2, J, wed));
+  assert.ok(isOpenAt('pharm', 13.5, J, wed) && isOpenAt('hosp', 12.5, J, sat));
+  assert.ok(J.t.closedLunch.includes('{a}'));
+  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /fmt\(T\.closedLunch, \{ a: lb\[0\], b: lb\[1\] \}\)/);
+  console.log('[PASS] clinic lunch break');
+}
