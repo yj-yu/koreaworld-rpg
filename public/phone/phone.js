@@ -488,7 +488,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         + '<div class=chips>' + Object.entries(S.lines).map(([l, L]) => `<span class=ln style="background:${L.color}">${esc(L.name || l)}</span>`).join('') + '</div>';
     }],
     set: [() => {
-      const tg = (on, l, fn) => row(on ? '🟢' : '⚪', l, '', on ? T.on : T.off, () => { fn(); save(); refresh(); });
+      const tg = (on, l, fn) => `<button class="row sw${on ? ' on' : ''}" role=switch aria-checked=${on} data-k=${A(() => { fn(); save(); refresh(); })}><span class=t><b>${esc(l)}</b></span><i></i></button>`;
       return h4(T.wall) + '<div class=wall>' + J.wall.map((w, i) => `<button class="${(sv.wall || 0) === i ? 'on' : ''}" style="background:${w}" data-k=${A(() => { sv.wall = i; save(); refresh(); })}></button>`).join('') + '</div>'
         + card(T.setSound, tg(!sv.dnd, T.dnd, () => { sv.dnd = !sv.dnd; }) + tg(!!sv.voice, T.voiceSet, () => { sv.voice = +!sv.voice; }) + `${m(T.vol)}<input type=range min=0 max=1 step=.05 value=${vol} id=ph-vol style="padding:0;height:24px;margin:4px 0 0">`)
         + card(T.about, arr(T.myNum, sv.num ||= '010-' + (1e3 + mh('n' + Date.now()) % 9e3) + '-' + (1e3 + mh('m' + Date.now()) % 9e3)) + arr(T.myPh, sv.shots.length) + arr(T.contacts, sv.ct.length) + arr(T.achN, `${sv.ach.length} / ${J.ach.length}`))
@@ -515,6 +515,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const camFx = () => { G.renderer.domElement.style.filter = open && cur === 'cam' && !call ? J.camF[sv.fx || 0][2].replace('none', '') : ''; };
   const icon = ([id, e, l, c]) => `<button class=ph-a data-k=${A(() => go(id))}><i style="--c:${c}">${e}${id === 'msg' && sv.unread ? `<b class=bd>${sv.unread}</b>` : id === 'music' && mus ? '<b class=bd>♪</b>' : id === 'food' && order ? '<b class=bd>🛵</b>' : ext[id]?.badge?.() ? `<b class=bd>${ext[id].badge()}</b>` : ''}</i><span>${l}</span></button>`;
   function render() {
+    view.classList.remove('in'); // 'in'이 남아 있으면 다시 그릴 때마다 등장 애니메이션(투명에서 시작)이 반복돼 깜빡인다. 앱을 열 때만 go()가 다시 붙인다
     acts = []; scr.classList.toggle('app', !!cur || !!call); camFx(); scr.style.background = cur || call ? '' : J.wall[sv.wall || 0];
     if (call) { view.innerHTML = callView(); return; }
     if (!cur) {
@@ -537,7 +538,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (!open || (view.contains(D.activeElement) && D.activeElement.tagName === 'INPUT')) return;
     const y = view.querySelector('.ph-c')?.scrollTop || 0; render(); const c = view.querySelector('.ph-c'); if (c) c.scrollTop = y;
   }
-  const go = id => { if (!open) toggle(true); if (id !== cur) chatU = null; cur = id; q = ''; render(); view.classList.remove('in'); void view.offsetWidth; view.classList.add('in'); };
+  const go = id => { if (!open) toggle(true); if (id !== cur) chatU = null; cur = id; q = ''; render(); view.classList.remove('in'); void view.offsetWidth; view.classList.add('in'); clearTimeout(go.t); go.t = setTimeout(() => view.classList.remove('in'), 260); };
   view.onclick = e => { const b = e.target.closest('[data-k]'); if (b && !b.disabled) acts[+b.dataset.k]?.(); };
   // 아래 홈 막대: 앱 안이면 홈으로, 홈이면 폰을 내린다. 폰 밖 세상을 짧게 누르면(끌어 시점 돌리기 말고) 내린다
   const hb = root.querySelector('.ph-hb'); hb.setAttribute('role', 'button'); hb.setAttribute('aria-label', T.hbar);

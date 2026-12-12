@@ -20,7 +20,7 @@ export async function createCityInteract(g) {
     const q = await g.quests();
     // 지갑(addWon, 휴대폰 결제와 공용)이 아직 없으면 무료로 둡니다
     if (q.addWon && (balance(q) < n || q.addWon(-n) === false)) { g.toast(fmt(T.poor, { n: n.toLocaleString() })); return false; }
-    sfx(n === J.fare.subway || n === J.fare.bus ? 'tap' : 'pay');
+    sfx(n === J.fare.subway || n === J.fare.bus || n === J.fare.busNight ? 'tap' : 'pay');
     if (okMsg) g.toast(okMsg);
     return true;
   };
@@ -154,7 +154,8 @@ export async function createCityInteract(g) {
     D.exitPointerLock?.();
   }
   function close() { open = false; panel.innerHTML = ''; panel.style.display = ''; closeInfo(); }
-  const hourNow = () => J.todH[g.env.tod] ?? 12;
+  // 게임 시각: 디버그 __game.hour, 시민 시계(npc simH, 생활 모드), 없으면 하늘 단계(todH). 교통과 시민이 쓰는 순서와 같다
+  const hourNow = () => { const h = +globalThis.__game?.hour; return h >= 0 ? h % 24 : g.npc?.()?.simH ?? J.todH[g.env.tod] ?? 12; };
   const isOpen = k => { const h = J.open[k]; if (!h) return true; const t = hourNow(); return (t >= h[0] && t < h[1]) || t + 24 < h[1]; };
   const buy = (k, icon) => (J.menu[k] || []).map(([name, n, fx]) => [name, n, () => pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() })).then(ok => {
     if (ok && fx) setTimeout(() => effect(fx, icon), 1500);
@@ -341,7 +342,9 @@ export async function createCityInteract(g) {
       setTimeout(() => { st.pos.set(c.x, c.top + 0.05, c.z); st.vy = 0; st.onGround = true; fade.classList.remove('on'); sfx('lift'); g.toast(fmt(T.liftGo, { n: c.n })); }, 1000);
     },
     subway(c) {
-      const s = c.s.name;
+      const s = c.s.name, h = hourNow(), [h0, h1] = J.subwayH, hm = v => String(v % 24 | 0).padStart(2, '0') + ':' + String(Math.round(v % 1 * 60)).padStart(2, '0');
+      // 서울 도시철도는 대략 05:30 첫차, 00:00~01:00 막차(노선,역마다 다름). 그 사이에는 개찰구가 닫혀 탈 수 없다
+      if (h >= h1 - 24 && h < h0) return show('🚇 ' + fmt(T.subway, { s }), fmt(T.subwayOff, { a: hm(h0), b: hm(h1) }), [atm()]);
       return show('🚇 ' + fmt(T.subway, { s }), '', [
         ['💳 ' + T.tm, J.fare.subway, () => pay(J.fare.subway, fmt(T.gate, { n: J.fare.subway.toLocaleString(), s })).then(ok => { if (ok) setTimeout(() => g.subway()?.toggleModal?.(true), 300); return ok; })],
         ['🛗 ' + T.esc, null, () => { g.subway()?.interactAtEntrance?.(st.pos); }],
@@ -356,14 +359,18 @@ export async function createCityInteract(g) {
         if (d < 900) { seen.add(ag.lineNo); rows.push([d, fmt(T.busEta, { no: ag.showNo ?? ag.lineNo, name: ag.showName ?? ag.lineName, m: Math.max(1, Math.round(d / 8 / 60)), d: Math.round(d) })]); }
       }
       rows.sort((a, b) => a[0] - b[0]);
-      const sub = rows.length ? rows.slice(0, 4).map(r => r[1]).join('\n') : T.busNone;
-      return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: J.fare.bus.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z }; g.toast(T.busWaiting); }]]);
+      // 서울 시내버스는 대략 04:00 첫차, 00:30~01:00 막차. 그 사이에는 심야버스(N, 교통카드 2,500원)만 다닌다.
+      // 단순화: 교통 시뮬은 노선을 바꾸지 않으므로 이 시간에는 도착 목록 대신 안내를 보이고 심야 요금을 받는다
+      const h = hourNow(), [n0, n1] = J.busNightH, nt = h >= n0 && h < n1, fare = nt ? J.fare.busNight : J.fare.bus;
+      const sub = nt ? T.busNight : rows.length ? rows.slice(0, 4).map(r => r[1]).join('\n') : T.busNone;
+      return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z, f: fare }; g.toast(T.busWaiting); }]]);
     },
     taxi() {
-      const p = st.pos;
-      return show(T.taxiT, '', J.taxi.map(([name, lat, lon]) => {
+      // 서울 중형택시 심야 할증(2022-12 시행): 22~23시, 02~04시 20 %, 23~02시 40 %. 100원 단위
+      const p = st.pos, h = hourNow() % 24, nk = J.fare.night.find(([a, b]) => a <= h && h < b)?.[2] || 1;
+      return show(T.taxiT, nk > 1 ? fmt(T.taxiNight, { p: Math.round(nk * 100 - 100) }) : '', J.taxi.map(([name, lat, lon]) => {
         const [x, z] = g.toXZ(lat, lon), m = Math.hypot(x - p.x, z - p.z) * 1.3;
-        const n = J.fare.taxiBase + Math.max(0, Math.ceil((m - J.fare.taxiBaseM) / J.fare.taxiStepM)) * J.fare.taxiStep;
+        const n = Math.round((J.fare.taxiBase + Math.max(0, Math.ceil((m - J.fare.taxiBaseM) / J.fare.taxiStepM)) * J.fare.taxiStep) * nk / 100) * 100;
         return ['🚕 ' + name, n, () => pay(n).then(ok => { if (ok) ride(x, z, fmt(T.taxiGo, { d: name, km: (m / 1e3).toFixed(1), n: n.toLocaleString() })); return ok; })];
       }));
     },
@@ -507,7 +514,7 @@ export async function createCityInteract(g) {
       if (waitBus) {
         const tr = g.traffic();
         if (Math.hypot(st.pos.x - waitBus.x, st.pos.z - waitBus.z) > 3 || st.mode !== 'walk') waitBus = null;
-        else if (tr?.nearestBus?.(st.pos, 16)) { waitBus = null; pay(J.fare.bus).then(ok => { if (ok && tr.toggleBusRide()) g.toast(fmt(T.busBoard, { n: J.fare.bus.toLocaleString() })); }); }
+        else if (tr?.nearestBus?.(st.pos, 16)) { const f = waitBus.f || J.fare.bus; waitBus = null; pay(f).then(ok => { if (ok && tr.toggleBusRide()) g.toast(fmt(T.busBoard, { n: f.toLocaleString() })); }); }
       }
       if (crossL) {
         const p = st.pos, L = crossL;
