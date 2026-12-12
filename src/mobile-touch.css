@@ -111,7 +111,7 @@ body.mb-port #ui-clock { display: none !important; }
 body.mb-port #seoul-metro-prompt { white-space: normal; border-radius: 14px; } /* 세로 폰: 역 안내는 두 줄까지 (동사가 잘리지 않게) */
 body.mb-touch:has(#speed[style*="block"]) #hud { display: none; }
 html body.mb-touch #speed { left: calc(66px + var(--mb-l)); top: calc(16px + var(--mb-t)); right: auto; bottom: auto; transform: none; font-size: 24px; }
-html body.mb-touch #speed-limit { left: calc(176px + var(--mb-l)) !important; top: calc(10px + var(--mb-t)) !important; right: auto !important; bottom: auto !important; }
+html body.mb-touch #speed-limit { left: calc(194px + var(--mb-l)) !important; top: calc(10px + var(--mb-t)) !important; right: auto !important; bottom: auto !important; }
 body.mb-touch #speed-limit small { display: none !important; }
 /* 5차 사용자 요청: 폰 운전, 비행 중에도 지금 있는 곳을 짧게 한 줄 ("동, 구", 좁으면 동만 말줄임). 알림 칸은 그 아래로 내린다 */
 #spd-w { display: none; }
@@ -143,3 +143,6 @@ body.mb-touch #sw-x { min-width: 40px; font-size: 0; }
 body.mb-touch #sw-x::before { content: "✕"; font-size: 16px; }
 body.mb-touch .ui-kb-only { display: none !important; }
 body.mb-touch #map-search-bar .mp-b { min-height: 40px; box-sizing: border-box; }
+/* 속도 글자: 밝은 하늘 위에서 18px 그림자와 회색 km/h가 번져 보였다 (반포 비행 화면, 2026-12-12). 아래 위치 줄과 같은 어두운 판 위에 또렷하게 */
+html body.mb-touch #speed { padding: 0 6px; border-radius: 10px; background: rgba(8, 12, 20, .55); line-height: 34px; text-shadow: none; }
+body.mb-touch #speed small { color: #d6dde8; }
