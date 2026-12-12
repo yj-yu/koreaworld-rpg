@@ -119,6 +119,30 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
     }
   }
 }
+// 도로 구조물(data/road-structures.bin, 'RSTR' -> 'RST2'): 항목 머리는 바이트 자리끼리, 점은 차이 zigzag LEB128. src/worker-init-data.js와 public/structs/tunnels.js rst1이 되돌린다
+{
+  const p = path.join(DIST, 'data', 'road-structures.bin');
+  if (fs.existsSync(p)) {
+    const raw = fs.readFileSync(p);
+    if (raw.readUInt32LE(0) === 0x52545352) {
+      const n = raw.readUInt32LE(4), hp = Buffer.alloc(4 * n), leb = [];
+      let o = 8, px = 0, pz = 0, py = 0;
+      const put = d => { let v = d < 0 ? -2 * d - 1 : 2 * d; while (v >= 128) { leb.push(v & 127 | 128); v = Math.floor(v / 128); } leb.push(v); };
+      for (let i = 0; i < n; i++) {
+        for (let k = 0; k < 4; k++) hp[k * n + i] = raw[o + k];
+        const m = raw.readUInt16LE(o + 2); o += 4;
+        let lx = px, lz = pz, ly = py;
+        for (let k = 0; k < m; k++, o += 10) { const x = raw.readInt32LE(o), z = raw.readInt32LE(o + 4), y = raw.readInt16LE(o + 8); put(x - lx); put(z - lz); put(y - ly); lx = x; lz = z; ly = y; if (!k) { px = x; pz = z; py = y; } }
+      }
+      const tail = raw.subarray(o), tl = Buffer.alloc(4); tl.writeUInt32LE(tail.length);
+      const out = Buffer.concat([raw.subarray(0, 8), hp, tl, tail, Buffer.from(leb)]); out.writeUInt32LE(0x32545352, 0);
+      const src = fs.readFileSync(path.join(import.meta.dirname, '..', 'src', 'worker-init-data.js'), 'utf8'), a = src.indexOf('const rst1'), rst1 = new Function(src.slice(a, src.indexOf('\n};\n', a) + 3) + 'return rst1;')();
+      if (!Buffer.from(rst1(ab(out))).equals(raw)) throw new Error('road structures v2 round trip mismatch');
+      fs.writeFileSync(p, out);
+      console.log(`[pack-chunks-v2] road structures gzip ${(zlib.gzipSync(raw).length / 1e3).toFixed(0)} KB -> ${(zlib.gzipSync(out).length / 1e3).toFixed(0)} KB`);
+    }
+  }
+}
 // 지도 도로선: dist manifest.json의 mapRoads를 map-roads.bin(차이 가변 정수)으로 옮긴다. src/seoul-boot.js가 받아 manifest.mapRoads로 되돌린다
 {
   const p = path.join(dir, 'manifest.json'), m = JSON.parse(fs.readFileSync(p, 'utf8'));
