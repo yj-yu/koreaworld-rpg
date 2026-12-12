@@ -10,7 +10,9 @@
 // - Cars: carsPerTrip cars (by hour; the island end gets fewer, never more than DECK) reach each quay spread evenly over a cycle, so all
 //   of them make the next sailing; they queue on the baked slots (up to SLOTS drawn), board one every BOARD s from UNLOAD s after the ferry
 //   docks (when the last car of the other quay's load has driven off) and drive off at the other end one every OFF s.
-// Draw calls: ferries 1, cars 1 (instanced, only within SHOW_R of a route).
+// - Slipways: the queue runs along a regional road up to 60 m from the quay (the bake); a concrete strip SLIP_W wide joins the quay
+//   point (and SLIP_OUT m on under the ferry's ramp) to the queue head and the exit lane, on the ground, laid once that end's terrain is in.
+// Draw calls: ferries 1, cars 1 (instanced, only within SHOW_R of a route), slipways 1 (all ends in one mesh).
 // THREE here is src/three-ns.js (picked exports): a BufferAttribute flagged as instanced is the same thing to the renderer
 const iba = (T, a, n) => { if (T.InstancedBufferAttribute) return new T.InstancedBufferAttribute(a, n); const b = new T.BufferAttribute(a, n); b.isInstancedBufferAttribute = true; b.meshPerAttribute = 1; return b; };
 const { hypot, sin, cos, atan2, floor, min, max, sqrt, PI } = Math;
@@ -18,7 +20,7 @@ const { hypot, sin, cos, atan2, floor, min, max, sqrt, PI } = Math;
 // hull half length and half width the bake checks on water (the model hull is 40 x 11 m; the thin ramps reach 23.4 m and may overhang the quay)
 export const HULL = [21, 5.8];
 export const VMAX = 6, ACC = 0.05, DWELL = 300, UNLOAD = 100, BOARD = 8, OFF = 6, CLOSE = 15, DECK = 12, SLOTS = 10, SERVICE = [6.5, 21];
-export const DECK_Y = 1.45, SHOW_R = 3500;
+export const DECK_Y = 1.45, SHOW_R = 3500, SLIP_W = 8, SLIP_OUT = 7, SLIP_SEG = 8;
 export const inService = h => Number.isFinite(h) && h >= SERVICE[0] && h < SERVICE[1];
 // cars per sailing from a quay by hour: full at the commute peaks, three quarters by day, under half early and late; island end x 0.6
 export const carsPerTrip = (h, island = false) => max(1, Math.round(DECK * (h >= 7 && h < 9.5 || h >= 16.5 && h < 19 ? 1 : h >= 9.5 && h < 16.5 ? 0.75 : 0.45) * (island ? 0.6 : 1)));
@@ -129,6 +131,12 @@ export function createFerries({ THREE, scene, assetUrl }) {
     scene.add(m); return m;
   };
   const FM = mk(carFerry(), 4, 'regional-car-ferries'), CM = mk(car(), 120, 'regional-ferry-cars');
+  // slipways: 6 ends x SLIP_SEG quads, degenerate (all at 0) until laid
+  const SV = 6 * SLIP_SEG * 6, sg = new THREE.BufferGeometry(), sPos = new Float32Array(SV * 3), sCol = new Float32Array(SV * 3);
+  for (let k = 0; k < SV; k++) sCol.set([0.56, 0.56, 0.54], k * 3);
+  sg.setAttribute('position', new THREE.BufferAttribute(sPos, 3)); sg.setAttribute('color', new THREE.BufferAttribute(sCol, 3)); sg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(SV * 3).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  const SM = new THREE.Mesh(sg, mat); SM.name = 'regional-ferry-slipways'; SM.frustumCulled = false; SM.visible = false; scene.add(SM);
+  const laid = new Set();
   CM.instanceColor = iba(THREE, new Float32Array(120 * 3).fill(1), 3);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1), Yax = new THREE.Vector3(0, 1, 0);
   const G = () => globalThis.__game;
@@ -151,6 +159,23 @@ export function createFerries({ THREE, scene, assetUrl }) {
     }
     return [pts[0][0], pts[0][1], 0];
   };
+  // slipway at end E of route r (slot j of 6): from SLIP_OUT m past the quay point towards the berth to the middle of the queue head and
+  // the exit lane head, SLIP_W wide, SLIP_SEG pieces on the ground (null until the terrain is in at both ends)
+  const lay = (r, e, j) => {
+    const E = r[e], X = e === 'a' ? r.ax : r.bx, h = [(E.q[0][0] + X[0][0]) / 2, (E.q[0][1] + X[0][1]) / 2];
+    let dx = h[0] - E.land[0], dz = h[1] - E.land[1]; const L = hypot(dx, dz) || 1; dx /= L; dz /= L;
+    const a = [E.land[0] - dx * SLIP_OUT, E.land[1] - dz * SLIP_OUT], len = L + SLIP_OUT, nx = -dz * SLIP_W / 2, nz = dx * SLIP_W / 2;
+    const ys = []; for (let k = 0; k <= SLIP_SEG; k++) { const x = a[0] + dx * len * k / SLIP_SEG, z = a[1] + dz * len * k / SLIP_SEG, y = ground(x, z); if (y == null) return false; ys.push([x, z, max(y, 0.2) + 0.05]); }
+    let o = j * SLIP_SEG * 18;
+    const v = (x, y, z) => { sPos[o++] = x; sPos[o++] = y; sPos[o++] = z; };
+    for (let k = 0; k < SLIP_SEG; k++) {
+      const [x0, z0, y0] = ys[k], [x1, z1, y1] = ys[k + 1];
+      v(x0 - nx, y0, z0 - nz); v(x0 + nx, y0, z0 + nz); v(x1 + nx, y1, z1 + nz); v(x0 - nx, y0, z0 - nz); v(x1 + nx, y1, z1 + nz); v(x1 - nx, y1, z1 - nz);
+    }
+    // face up whichever way round the strip runs
+    for (let q = j * SLIP_SEG * 18; q < o; q += 9) { const ax = sPos[q + 3] - sPos[q], az = sPos[q + 5] - sPos[q + 2], bx = sPos[q + 6] - sPos[q], bz = sPos[q + 8] - sPos[q + 2]; if (az * bx - ax * bz < 0) for (let c = 0; c < 3; c++) { const t = sPos[q + 3 + c]; sPos[q + 3 + c] = sPos[q + 6 + c]; sPos[q + 6 + c] = t; } }
+    sg.attributes.position.needsUpdate = true; sg.computeBoundingSphere(); return true;
+  };
   api.update = (dt, P) => {
     if (!R.length || !P) return;
     clock += dt; nc = 0;
@@ -160,10 +185,15 @@ export function createFerries({ THREE, scene, assetUrl }) {
       // near enough to see: any route point within SHOW_R
       let near = false; for (let k = 0; k < r.path.length && !near; k += 8) near = hypot(r.path[k] - P.x, r.path[k + 1] - P.z) < SHOW_R;
       if (!near) { queued.push(0); aboard.push(0); continue; }
+      for (const e of ['a', 'b']) { const j = r.i * 2 + (e === 'b'); if (j < 6 && !laid.has(j) && lay(r, e, j)) { laid.add(j); SM.visible = true; } }
       const st = on ? ferryState(r.T, clock, r.off) : { s: 0, at: 'a', u: 0, P: 2 * (DWELL + r.T.T), tA: 0, tB: 0 };
       const [fx, fz] = r.T.at(st.s), yaw = headingAt(r.T, st.s), bob = sin(clock * 0.5 + r.i) * 0.04;
-      const g = G(), seaOK = !g?.streamer?.hasTerrainAt?.(fx, fz) || !g.coverAt || g.coverAt(fx, fz) === 3;
-      if (seaOK && nf < 4) { Q.setFromAxisAngle(Yax, yaw); V.set(fx, bob, fz); M.compose(V, Q, S1); FM.setMatrixAt(nf++, M); }
+      // the bake keeps the route on water in both the online and the offline render; if the browser still draws land under the hull
+      // (a render the bake did not see), the ferry is hidden and so is everything on its deck (cars at deck height with no hull would float)
+      const g = G(), seaOK = !g?.streamer?.hasTerrainAt?.(fx, fz) || !g.coverAt || g.coverAt(fx, fz) === 3, shown = seaOK && nf < 4;
+      if (shown) { Q.setFromAxisAngle(Yax, yaw); V.set(fx, bob, fz); M.compose(V, Q, S1); FM.setMatrixAt(nf++, M); }
+      // a car on the deck: drawn and counted only with its ferry
+      const deckCar = (x, z, hd, seed) => { if (!shown) return 0; putCar(x, DECK_Y + bob, z, hd, seed); return 1; };
       const sy = sin(yaw), cy = cos(yaw), toW = (lx, lz) => [fx + cy * lx + sy * lz, fz - sy * lx + cy * lz];
       let nq = 0, na = 0;
       if (on) for (const e of ['a', 'b']) {
@@ -185,21 +215,21 @@ export function createFerries({ THREE, scene, assetUrl }) {
           const [lx, lz, face] = deckSlot(k, e), slot = toW(lx, lz), ramp = toW(lx, rz);
           if (tau < t0 + BOARD) {
             const [x, z, hd] = along([[E.q[0][0], E.q[0][1]], E.land, ramp, slot], (tau - t0) / BOARD), onDeck = (tau - t0) / BOARD > 0.6;
-            putCar(x, onDeck ? DECK_Y + bob : ground(x, z), z, hd, seed0 + k);
-          } else { putCar(slot[0], DECK_Y + bob, slot[1], yaw + (face > 0 ? 0 : PI), seed0 + k); na++; }
+            if (onDeck) deckCar(x, z, hd, seed0 + k); else putCar(x, ground(x, z), z, hd, seed0 + k);
+          } else na += deckCar(slot[0], slot[1], yaw + (face > 0 ? 0 : PI), seed0 + k);
         });
         // load from the other quay: on deck during the crossing towards this quay, then driving off one every OFF s
         const from = e === 'a' ? 'b' : 'a', seedO = (r.i * 7 + (from === 'a' ? 0 : 3)) * 13, exitL = e === 'a' ? r.ax : r.bx;
         const crossingHere = st.at === null && (e === 'b' ? st.u < DWELL + r.T.T : st.u >= 2 * DWELL + r.T.T);
         other.forEach((_, k) => {
           const [lx, lz, face] = deckSlot(k, from), slot = toW(lx, lz);
-          if (crossingHere) { putCar(slot[0], DECK_Y + bob, slot[1], yaw + (face > 0 ? 0 : PI), seedO + k); na++; return; }
+          if (crossingHere) { na += deckCar(slot[0], slot[1], yaw + (face > 0 ? 0 : PI), seedO + k); return; }
           if (!atHere) return;
           const sinceDock = tau - (st.P - DWELL), t0 = 10 + k * OFF;
-          if (sinceDock < t0) { putCar(slot[0], DECK_Y + bob, slot[1], yaw + (face > 0 ? 0 : PI), seedO + k); na++; return; }
+          if (sinceDock < t0) { na += deckCar(slot[0], slot[1], yaw + (face > 0 ? 0 : PI), seedO + k); return; }
           const f = (sinceDock - t0) / 14; if (f >= 1) return;
           const pts = [slot, toW(lx, rz), E.land, ...exitL.slice(0, 6)], [x, z, hd] = along(pts, f);
-          putCar(x, f < 0.25 ? DECK_Y + bob : ground(x, z), z, hd, seedO + k);
+          if (f < 0.25) deckCar(x, z, hd, seedO + k); else putCar(x, ground(x, z), z, hd, seedO + k);
         });
       }
       queued.push(nq); aboard.push(na);
@@ -208,8 +238,8 @@ export function createFerries({ THREE, scene, assetUrl }) {
     CM.count = nc; CM.instanceMatrix.needsUpdate = true; CM.instanceColor.needsUpdate = true;
     api.stats = { routes: R.length, ferries: nf, cars: nc, queued, aboard, hour: h, on };
   };
-  api.meshes = [FM, CM];
-  api.dispose = () => { disposed = true; for (const m of [FM, CM]) { scene.remove(m); m.geometry.dispose(); } mat.dispose(); };
+  api.meshes = [FM, CM, SM];
+  api.dispose = () => { disposed = true; for (const m of [FM, CM, SM]) { scene.remove(m); m.geometry.dispose(); } mat.dispose(); };
   if (globalThis.__game) globalThis.__game.ferries = api;
   return api;
 }
