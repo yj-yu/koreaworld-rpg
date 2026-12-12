@@ -8171,5 +8171,6 @@
 "☀️ 맑음": "☀️ Clear",
 "🌧️ 비 (젖은 노면)": "🌧️ Rain (wet roads)",
 "❄️ 눈 (강설)": "❄️ Snow (snowfall)",
-"🌬️ 강한 바람 (바람길)": "🌬️ Strong wind (wind corridors)"
+"🌬️ 강한 바람 (바람길)": "🌬️ Strong wind (wind corridors)",
+"🔒 오늘은 문을 열지 않는 날이에요 (평일 {a}시~{b}시)": "🔒 Closed today (weekdays {a}:00 to {b}:00)"
 }
