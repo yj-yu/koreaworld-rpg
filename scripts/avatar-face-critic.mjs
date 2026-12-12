@@ -16,7 +16,7 @@ async function loadPw() {
 const { chromium } = await loadPw();
 const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const p = await b.newPage({ viewport: { width: 480, height: 480 } });
-const errs = []; p.on('pageerror', e => errs.push(e.message));
+const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type() === 'error' || /avatar|shader/i.test(m.text())) console.log('[console]', m.text().slice(0, 300)); });
 await p.goto(url + '?touch=1&lowspec=1&lang=ko'); await p.click('#start', { timeout: 60000 });
 await p.waitForFunction(() => window.__game?.teleport, null, { timeout: 60000 });
 await p.evaluate(async () => { const g = __game; g.teleport(0, 0); await g.streamer.ensureInitial(0, 0); g.setSkinMode('avatar'); window.__AV = await g.ensureAvatar(); });
@@ -32,15 +32,18 @@ const bad = rows.filter(r => !(r[2] >= MIN));
 for (const [f, br, g] of rows) console.log(`face ${f} brow ${br}: gap ${g == null ? 'none' : g.toFixed(3)}${g == null || g >= MIN ? '' : '  <- 눈썹이 눈을 덮거나 너무 붙음'}`);
 if (shot) {
   await p.evaluate(() => {
-    const g = __game, T = g.THREE, R = g.renderer; let fm = null; g.scene.traverse(o => { if (o.userData?.face && o.visible) fm = o; });
+    const g = __game, T = g.THREE, R = g.renderer; let fm = null; g.scene.traverse(o => { if (o.userData?.face && o.parent) fm = o; });
     const c = new T.Box3().setFromObject(fm).getCenter(new T.Vector3()), up = fm.userData.blink.up.clone().transformDirection(fm.matrixWorld);
     let root = fm; while (root.parent && root.parent !== g.scene) root = root.parent;
     const fw = new T.Vector3(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new T.Quaternion()));
-    const cam = new T.PerspectiveCamera(30, 1, .01, 50); cam.position.copy(c).addScaledVector(fw, .9).addScaledVector(up, -.08); cam.up.copy(up); cam.lookAt(c);
-    const o = R.render.bind(R); R.render = s => o(s, cam);
+    const cam = new T.PerspectiveCamera(30, 1, .01, 50); cam.position.copy(c).addScaledVector(fw, .9).addScaledVector(up, -.08); cam.up.copy(up); cam.lookAt(c); cam.userData.c = c; window.__fcCam = cam;
+    const o = R.render.bind(R); R.render = (s, c) => o(s, c?.isOrthographicCamera ? c : cam);
   });
   await p.addStyleTag({ content: 'body > *:not(canvas) { visibility: hidden !important } canvas { visibility: visible !important }' });
   await p.waitForTimeout(2500); await p.screenshot({ path: shot });
+  // 옆 45도에서 한 장 더: 조각이 떠 있으면 옆에서 티가 난다
+  await p.evaluate(() => { const c = window.__fcCam; c.position.sub(c.userData.c).applyAxisAngle(c.up, .75).add(c.userData.c); c.lookAt(c.userData.c); });
+  await p.waitForTimeout(1500); await p.screenshot({ path: shot.replace(/\.png$/, '-side.png') });
 }
 await b.close();
 // 눈썹이 없는 얼굴 조합(null)은 eyeCfg가 아닌 예전 눈이라 건너뛴다. 페이지 오류가 있으면 실패
