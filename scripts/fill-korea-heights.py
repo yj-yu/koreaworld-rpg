@@ -212,7 +212,7 @@ def main():
         for i, (ob, hd, h8, cx, cz, area, pts) in enumerate(bl):
             tot += 1
             kind = hd >> 4 & 7
-            is_proc = h8 in proc_heights(kind, cx, cz)
+            is_proc = bool(hd & KB_HEST) or h8 in proc_heights(kind, cx, cz)  # rerun: flagged ones stay estimates
             proc += is_proc
             nhd, nh8 = hd & ~KB_HEST, h8
             m = best.get(i) if juso else None
