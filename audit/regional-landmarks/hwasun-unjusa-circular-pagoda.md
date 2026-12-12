@@ -1,0 +1,24 @@
+# Circular Multi-story Stone Pagoda of Unjusa Temple, Hwasun / 화순 운주사 원형 다층석탑
+
+Both tier-two candidates, Jecheon Hanbyeongnu and Namwon Gwanghallu, already have a committed hero GLB, generator and manifest. The wishlist had no assignment for Unjusa, and the open regional PR covers Beomeosa in Busan. Hwasun is already represented. This new asset covers the distinct circular pagoda, designated Treasure 798, beside the stone shrine. The existing Unjusa hero covers the nine-story entrance pagoda, Treasure 796. [Wishlist](https://github.com/yj-yu/koreaworld-rpg/issues/63) [Open regional PR](https://github.com/yj-yu/koreaworld-rpg/pull/73) [Circular pagoda designation](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123607980000) [Nine-story pagoda inventory](../../contributions/assets/hwasun-unjusa-pagoda.json)
+
+## Site and dimensions / 위치와 치수
+
+The heritage portal map control gives the provisional WGS84 origin [126.8799934, 34.9248987] in longitude, latitude order. The March 2, 2017 reverse approach shows the stone shrine directly behind the circular pagoda from that viewpoint. The mesh origin is at the center of the footing at Y=0. Local +Z faces the approach render. The footing center, immediate path grade and true bearing of the five pedestal joints still need an overhead survey or a compass-oriented field view before placement. The shrine, path and nearby markers are outside this asset. [Heritage portal locator](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123607980000) [Dated approaches](https://dapsa.kr/blog/?p=34795)
+
+The Academy publishes a height of 5.71 m, which sets the GLB height. The 2017 photo essay gives 5.8 m and supplies the visual references. The 2.80 x 2.81 m plan envelope, decagonal pedestal radius of about 0.85 m, individual course sizes, seam width, groove depth and granite color are estimates. The Academy documents two grooves on the first drum and one on each higher drum. The general heritage description groups the bands together. The mesh follows the Academy's tier-specific description, while individual weathered grooves on the upper drums remain difficult to count from ground-level views. [Academy entry](https://encykorea.aks.ac.kr/Article/E0040382) [Heritage portal](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123607980000) [2017 photo essay](https://dapsa.kr/blog/?p=34795)
+
+## Blender verification / Blender 검증
+
+- The [approach render](hwasun-unjusa-circular-pagoda-approach.jpg) matches the 2017 approach and reverse views in the tall pedestal, six round eaves and uneven decreases in eave diameter. The sculpted stone edges and surface weathering are simplified. [2017 approaches](https://dapsa.kr/blog/?p=34795)
+- The [pedestal render](hwasun-unjusa-circular-pagoda-pedestal.jpg) shows the rounded lotus cap, incised first drum and joints between visible pedestal slabs. The 2017 close-ups show these relationships, including the contrast between the rounded underside of the lotus cap and the flat underside of the first roof. The sixteen petal divisions are modeled as shallow cuts. Exact petal contours, the true orientation of the joints and stone wear remain unresolved. [2017 close-ups](https://dapsa.kr/blog/?p=34795) [Academy construction description](https://encykorea.aks.ac.kr/Article/E0040382)
+
+Blender reimport and radial ray checks verified the six roof overhangs, incised drum bands, 16 lotus divisions and ten pedestal sides. Both views are original Cycles renders of the exported GLB. Reference photos supplied no mesh or texture data. The asset passed the focused validator with zero warnings at 1,257,192 bytes, 36,100 triangles, one draw call and zero textures. Regenerate with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero_hwasun_unjusa_circular_pagoda.py -- --review`.
+
+## Next regional revision / 다음 지역 수정
+
+Keep the Gurye Hwaeomsa Gakhwangjeon stone lantern queued. The survey reports plain masonry near the north corner of the lower plinth. Confirm its extent and joints with a keyed elevation or compass-oriented close-up before revising the repeated recesses in the mesh. Compare a full courtyard view and a low plinth view. Keep the existing 6.36 m height, 224,108-byte and 8,932-triangle ceilings, one draw call, zero textures and unplaced status. [Gurye audit and survey](gurye-hwaeomsa-gakhwangjeon-lantern.md) [Prior handoff](uijeongbu-mangwolsa-hyegeo-stupa.md)
+
+## 한국어 요약
+
+화순 운주사의 원형 다층석탑은 기존 구층석탑과 다른 유산이다. 한국학중앙연구원의 높이 5.71 m를 적용하고 2017년 앞뒤 사진과 기단 사진을 바탕으로 현존하는 원형 지붕돌 여섯 장, 열 면 기단과 연꽃잎 열여섯 장을 만들었다. 가로 2.80 m, 깊이 2.81 m와 각 부재 치수, 이음과 홈의 깊이, 돌 색은 추정값이다. Blender에 GLB를 다시 불러와 지붕 돌출과 몸돌의 홈, 연꽃잎과 기단 면을 확인했다. 국가유산청 좌표는 임시 위치이며 바닥 중심, 보행로 높이와 이음의 방위를 확인할 때까지 배치를 보류한다. 다음 수정은 구례 화엄사 각황전 석등 하단석이다. 북쪽 무문석 범위와 이음을 확인한 뒤 기존 용량과 삼각형 예산 안에서 수정한다.
