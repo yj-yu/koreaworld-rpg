@@ -87,14 +87,18 @@ export async function peek() {
 /** 성격 문항 하나를 오른쪽에 작게. 15초 안에 안 고르면 그냥 사라진다. 1~5 키, 0 키는 그만 묻기.
  *  적응형: 플레이와 장면 선택으로 이미 확실한 특성은 묻지 않고, 정보가 가장 많은 문항 하나만. 플레이로 예측한 답에 표시가 있다 */
 let calm = 0;
+// 6차 비평: 창(폰, 퀘스트, 노선도, 메뉴)을 닫은 지 20초 안도 바쁜 때 (닫자마자 질문 카드가 뜨던 것). 
+const modalNow = () => D.body.classList.contains('ui-modal') || !!D.querySelector('#ph.on, #ui-menu.open');
+window.__meModal ??= -1e9; // 창이 열린 마지막 시각 (ui/menu.js가 0.3초마다 적는다)
 export async function askItem() {
   const g = god(), b = B(); if (g.s.q === 0 || D.querySelector('#ph.on') || D.getElementById('god-q') || D.getElementById('god-vg') || D.getElementById('god-me')) return;
   // 조용한 때만 (4차 비평: 놀다가 불쑥 뜸): 걷기 모드로 3초 동안 서 있고, 열린 창과 알림이 없을 때. 아니면 10초 뒤 playlog가 다시 부른다
   // 5차 비평: 변신 장면, 권능 카드, 모드를 바꾼 뒤 20초도 바쁜 때 (변신하자마자 비행 중에 뜨던 것)
   const st = G()?.st, now = () => performance.now();
-  const busy = () => D.body.classList.contains('ui-modal') || !!D.querySelector('#toast[style*="opacity: 1"], #god-wake') || now() - (st?.modeAt ?? -1e9) < 2e4 || now() - (window.__godWakeAt ?? -1e9) < 2e4;
+  const busy = () => modalNow() || now() - window.__meModal < 2e4 || !!D.querySelector('#toast[style*="opacity: 1"], #god-wake') || now() - (st?.modeAt ?? -1e9) < 2e4 || now() - (window.__godWakeAt ?? -1e9) < 2e4;
   if (!st || st.mode !== 'walk' || calm || busy()) return;
-  const x = st.pos.x, z = st.pos.z; calm = 1; await new Promise(r => setTimeout(r, 3000)); calm = 0;
+  const x = st.pos.x, z = st.pos.z; calm = 1; let seen = 0; // 가만히 서 있는 3초는 창 밖에서만 잰다
+  for (let i = 0; i < 12; i++) { await new Promise(r => setTimeout(r, 250)); if (modalNow()) { seen = 1; window.__meModal = now(); } } calm = 0; if (seen) return;
   if (Math.hypot(st.pos.x - x, st.pos.z - z) > .5 || st.mode !== 'walk' || busy() || D.getElementById('god-q')) return;
   const it = b.it ||= {}, { est } = await stats(), i = nextItem(est, it); if (i < 0) { b.qt = Date.now(); g.sv(); return; } // 더 물을 것이 없으면 4분 뒤에 다시 본다
   if (D.getElementById('god-q') || D.getElementById('god-vg')) return;

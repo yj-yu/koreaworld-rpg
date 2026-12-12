@@ -201,23 +201,18 @@ body.mb-touch #pp-win { height: 78vh !important; }
 body.mb-touch .gov-win::before, body.mb-touch .soc-win::before, body.mb-touch #pp-win::before { content: ""; position: absolute; left: 50%; top: 6px; width: 38px; height: 4px; margin-left: -19px; border-radius: 99px; background: rgba(255, 255, 255, .28); z-index: 2; }
 /* 시정, 사회실험 버튼은 메뉴 홈의 세계 시뮬레이션으로 옮겨 오른쪽 버튼 줄을 가볍게 */
 body.mb-touch #mb-gov, body.mb-touch #mb-social { display: none !important; }
-/* 폰: 뉴스 속보가 위치판을 가리지 않게 위치판 아래 왼쪽으로, 역 안내가 있으면 그 아래로 */
-body.mb-touch .nw-tk { top: calc(92px + var(--mb-t, 0px)) !important; left: calc(12px + var(--mb-l, 0px)) !important; translate: none !important; transform: none !important; max-width: calc(100vw - 96px) !important; }
-body.mb-touch:has(#seoul-metro-prompt[style*="block"]) .nw-tk { top: calc(126px + var(--mb-t, 0px)) !important; }
-/* PC: 추천 단축키 칩과 뉴스 속보가 둘 다 메뉴 막대 아래 가운데라 겹치지 않게 속보를 한 줄 아래로 */
-body:not(.mb-touch):has(#ui-tips:not([hidden])) .nw-tk { top: 92px; }
-/* 폰: 시정 알림 칩도 위치판과 겹치지 않게 */
-body.mb-touch .gov-chip { top: calc(160px + var(--mb-t, 0px)) !important; left: calc(12px + var(--mb-l, 0px)) !important; translate: none !important; max-width: calc(100vw - 96px) !important; }
 /* 나의 생활 기분 알약: 메뉴와 창 아래로, 휴대폰에서는 HUD 아래 안내 줄과 겹치지 않게 조이스틱 위로 */
 html body #life-pill { z-index: 11; }
 html body.mb-touch #life-pill { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 200px); }
 html body.mb-touch.mb-land #life-pill { bottom: calc(env(safe-area-inset-bottom, 0px) + 150px); }
-/* 미니맵 옆 작은 시계 (menu.js): 데스크톱은 미니맵 바로 위(겹치지 않게), 가로 폰은 미니맵 아래, 세로 폰은 숨김 */
+/* 미니맵 옆 작은 시계 (menu.js): 데스크톱은 미니맵 바로 위(겹치지 않게), 가로 폰은 미니맵 아래, 세로 폰은 미니맵 아래 검색 단추 왼쪽. 왼쪽에 📰 알약 (news.css) */
 #ui-clock { all: unset; position: fixed; right: 16px; bottom: 236px; z-index: 6; cursor: pointer; padding: 3px 9px; border-radius: 99px; background: rgba(8, 11, 17, .72); border: 1px solid rgba(255, 255, 255, .16); color: #f1f5f9; font: 700 12px/1.4 system-ui, -apple-system, sans-serif; font-variant-numeric: tabular-nums; box-shadow: 0 4px 12px rgba(0, 0, 0, .3); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
 #ui-clock:hover { background: rgba(30, 41, 59, .9); }
 #ui-clock[hidden] { display: none; }
+#ui-clock i { font-style: normal; }
+body.mb-port #ui-clock i { display: none; }
 @media (max-width: 1120px), (max-height: 600px) { #ui-clock { right: 10px; bottom: 176px; } }
-body.mb-touch #ui-clock { right: calc(82px + var(--mb-r)); bottom: auto; top: calc(8px + var(--mb-t)); padding: 2px 7px; font-size: 11px; }
+body.mb-touch #ui-clock { right: calc(58px + var(--mb-r)); bottom: auto; top: calc(118px + var(--mb-t)); padding: 2px 7px; font-size: 11px; } /* 세로 폰: 미니맵 아래, 검색 단추 왼쪽 (6차: 숨기지 않고 자리 정리) */
 body.mb-touch.mb-land #ui-clock { right: calc(10px + var(--mb-r)); top: calc(114px + var(--mb-t)); }
 /* 맥/PC 앱에서만 보이는 항목(최고화질 등). 웹에서는 ?app=desktop 으로도 켤 수 있다 */
 html:not(.koop-desktop) .ui-app-only { display: none !important; }
@@ -230,7 +225,19 @@ body:has(#god-wake) #toast { visibility: hidden !important; }
 /* 운전 중이 아니면 제한속도 표지도 숨긴다. 가이드가 떠 있으면 추천 단축키 줄은 쉰다 */
 body:not(:has(#speed[style*="block"])) #speed-limit, body:has(#ui-coach.open) #ui-tips { visibility: hidden !important; }
 /* 창이 열려 있으면 HUD는 숨긴다 (폰 옆으로 반쯤 비치는 택시 알약 같은 것) */
-body.ui-modal :is(#hud, #keys, #npc-pill, #seoul-metro-prompt, .ci-prompt, #god-q, #god-me-peek, .nw-here, #speed, #speed-limit, #spd-w, #ui-clock) { visibility: hidden !important; }
+body.ui-modal :is(#hud, #keys, #npc-pill, #seoul-metro-prompt, .ci-prompt, #god-q, #god-me-peek, .nw-here, #speed, #speed-limit, #spd-w, #ui-clock, #cj-prompt) { visibility: hidden !important; }
+/* 6차 비평: 밝은 하늘 위 흰 속도 숫자가 안 보임 */
+#speed { text-shadow: 0 1px 3px rgba(0, 0, 0, .85), 0 0 10px rgba(0, 0, 0, .45); }
+/* 6차 (없애기보다 정리): 폰 위치판을 누르면 4초 동안 가까운 역, 모드, 해발을 펼친다. 그동안 알림 칸은 그 아래로 */
+body.mb-touch #hud { pointer-events: auto; cursor: pointer; }
+body.mb-touch #hud.xp .sub { display: block !important; }
+body.mb-touch:has(#hud.xp) :is(#toast, #god-wake, #god-q, #seoul-metro-prompt, .nw-here, .gov-chip), body.mb-port:has(#hud.xp) #ui-coach { top: calc(104px + var(--mb-t)) !important; }
+/* 캠퍼스를 불러오는 동안 위치판 이름 옆 작은 돌림표 (알림 대신) */
+body.zl #hud::after { content: ""; position: absolute; right: 4px; top: 4px; width: 6px; height: 6px; border: 1.5px solid rgba(255, 255, 255, .3); border-top-color: #fff; border-radius: 50%; animation: zl-r 1s linear infinite; } /* 이름 글자 폭은 건드리지 않게 오른쪽 위 모서리 */
+@keyframes zl-r { to { transform: rotate(360deg); } }
+/* 폰 단추를 누르자마자 보이는 빈 폰 틀 (폰 모듈이 오기 전, main.js ph-wait) */
+body.ph-wait::after { content: ""; position: fixed; z-index: 40; left: 18px; top: 50%; translate: 0 -50%; width: min(268px, calc(100vw - 122px)); height: min(560px, calc(100vh - 24px)); border-radius: 40px; box-sizing: border-box; border: 10px solid #23262d; background: radial-gradient(circle at 50% 45%, rgba(147, 197, 253, .6) 0 5px, transparent 6px), linear-gradient(160deg, #1e3a8a, #0f1420 60%); box-shadow: 0 24px 60px rgba(0, 0, 0, .6); animation: ph-w .9s ease-in-out infinite alternate; }
+@keyframes ph-w { from { opacity: .75; } to { opacity: 1; } }
 /* 5차 비평: 가로 폰 메뉴 홈이 화면 5.8개 길이. 두 칸으로 놓고 시뮬레이션과 할 일은 네 칸으로 */
 body.mb-land #ui-menu .ui-body[data-p="quick"] { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 8px 10px; }
 body.mb-land #ui-menu .ui-body[data-p="quick"] > :is(.ui-h, #ui-god, .ui-sims, .ui-grid, .ui-acts) { grid-column: 1 / -1; }

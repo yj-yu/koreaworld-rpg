@@ -150,7 +150,15 @@ function polygonEdgesCross(pts, poly) {
 
 export function overlapsHeroLandmark(ex, cx, cz, pts, x0, z0, x1, z1) {
   if (ex.poly && (x1 < ex.x - ex.r || x0 > ex.x + ex.r || z1 < ex.z - ex.r || z0 > ex.z + ex.r)) return false;
-  return heroLandmarkHitsBuilding(ex, pts, cx, cz);
+  if (heroLandmarkHitsBuilding(ex, pts, cx, cz)) return true;
+  // 한옥마을에선 기와지붕 처마가 벽보다 0.6 m 돌출한다 (chunk-worker.js의 rect4).
+  // 벽은 비어 있는 틈에 들어가도 처마가 실제 한옥을 관통할 수 있다.
+  if (ex.poly && ex.id?.startsWith('palace-kr-hanok-')) {
+    for (let i = 0; i < pts.length; i += 2) {
+      if (edgeDistFlat(pts[i], pts[i + 1], ex.poly) <= .6) return true;
+    }
+  }
+  return false;
 }
 
 let DISTRICT_SEEDS = [];

@@ -5,7 +5,7 @@ import {
   BFLAG_FILL, RFLAG_BRIDGE, RFLAG_ONEWAY, RFLAG_BUSLANE,
   RFLAG_CONT0, RFLAG_CONT1, RFLAG_LAYER_SHIFT, RFLAG_LAYER_MASK, RFLAG_EXPLICIT,
   FACADE_PILOTI, FACADE_GABLE, FACADE_HIP,
-  unpackRoofIndex, rnd, procGlass, quadFlip, quadH,
+  unpackRoofIndex, rnd, procGlass, quadFlip, quadH, eraPalette, eraNoCurtain,
 } from './chunk-decode.js';
 import { windowBuildingSeed, windowUvOffset } from './night-windows.js';
 const { min, max, hypot, round, abs, floor: fl, ceil, sin: Msin, cos: Mcos, PI } = Math, INF = 1e9;
@@ -240,6 +240,8 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     gAt(x, z).some(s => s[8] <= mc && (skp < -1 || !s[9] && s[7] !== skp) && segDist(x, z, s[0], s[1], s[2], s[3]) < s[4] + pad);
   const coll = [], veto = [], aroof = [], DQ = [], atCh = a => ch.tx == a[0] && ch.tz == a[1];
   let bIdx = -1;
+  // 준공연도 연대,구조(public/data/bldg-era.bin을 메인이 푼 Map, 건물 순서대로 1바이트). 청크 건물 수가 다르면 쓰지 않음(src/building-era.js eraRows와 같은 규칙)
+  let ERA = I.bldgEra?.get(ch.tx + ',' + ch.tz); if (ERA?.length != ch.buildings.length) ERA = 0;
   const street = (x, z, p, skp) => onRoad(x, z, p, 4, skp);
   const [bgAdd, bgAt] = grid25(), inB = (x, z, S, H) => bgAt(x, z).some(Q => Q !== S && !(Q.h < H) && inPoly(x, z, Q));
   const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S)));
@@ -296,8 +298,9 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
     const gc = ht(cx, cz), base = gmin - 1.2, top = max(min(gsum / n, gc) + h, gmax + 2.6);
     const r = hr(3, 3), r2 = rR(cz * 5, cx * 2), norm = !palaceGate && !isFill, jt = x => .93 + x * .14;
     const ov = norm && hitC(I.bldgColors, cx, cz), os = i => ov.slice(i, i + 3);
-    const glass = ov ? ov[12] == 4 : norm && procGlass(flags, k, h, r2);
-    const pal = glass ? TB[0] : TB[2][k] || TB[2][0];
+    const era = ERA ? ERA[bIdx] : 0;
+    const glass = ov ? ov[12] == 4 : norm && procGlass(flags, k, eraNoCurtain(era) ? 0 : h, r2); // 높이 0: 절차적 유리 규칙(h ≥ 20, 40)만 끄고 데이터 유리 플래그는 그대로
+    const pal = glass ? TB[0] : norm && eraPalette(TB[18], era, k) || TB[2][k] || TB[2][0];
     const roofIdx = unpackRoofIndex(flags), rp = roofIdx && I.roofPalette[roofIdx];
     const roofIsGiwa = palaceGate || (k == 2 && KC[0] >> roofIdx & 1);
     const gA = (a1 - a0) / 2, gB = (w1 - w0) / 2, wm = w0 + gB, gw = roofIsGiwa && !palaceGate && h <= 8 && abs(s) > 6.4 * gA * gB && gA >= gB && gB <= 5 && gB >= 1.5;

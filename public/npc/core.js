@@ -454,7 +454,7 @@ export class SocialEngine {
     return mkO(8, [t || null, r, u.length, u.length ? rd(r / u.length, 4) : 0]);
   }
   stepSocialTick(o = {}) {
-    const ag = o.agents || [], now = o.now || 0, rng = (!import.meta.env?.PROD && o.rng) || this._r, maxP = o.maxPairs ?? 3, enc = [], evs = !import.meta.env?.PROD ? [] : null, busy = new Set();
+    const ag = o.agents || [], now = o.now || 0, wallNow = num(o.wallNow, now), rng = (!import.meta.env?.PROD && o.rng) || this._r, maxP = o.maxPairs ?? 3, enc = [], evs = !import.meta.env?.PROD ? [] : null, busy = new Set();
     const { _cd: cd, topics: tm, _s: s, feed, activeTopic: at } = this, todKo = todKoOf(o.todHour ?? 12.5);
     const ok = x => x && !busy.has(x.npc.uuid) && x.activity !== 'home_rest' && !(x.talkT > 0);
     for (let i = 0; i < ag.length && enc.length < maxP; i++) if (ok(ag[i])) {
@@ -473,14 +473,15 @@ export class SocialEngine {
           const p = cl(0.45 + 0.4 * ed.affinity, 0.2, 0.95);
           if (rng() < p) {
             addT(tm, pair[1], tp); diff = true; s[3]++; ed.sharedTopics.push(tp);
-            addM(o.getMemory?.(ln), 1, [pair[2], tp, pl], now, 0.9, li.lat, li.lon, ['topic', 'diffused', tp]);
+            addM(o.getMemory?.(ln), 1, [pair[2], tp, pl], wallNow, 0.9, li.lat, li.lon, ['topic', 'diffused', tp]);
             if (!import.meta.env?.PROD) evs.push(mkE(9, 1, [...pair, tp, rd(p), ed.affinity, pl]));
           }
         }
         ed.turns++; ed.lastHonorific = lvl; ed.lastTs = now; ed.affinity = rd(cl(ed.affinity + (diff || same ? 0.08 : 0.05), -1, 1));
-        for (const [x, y] of [[sp, pair[3]], [li, pair[2]]]) addM(o.getMemory?.(x.npc), 2, [y, pl, lvl, fmtA(ed.affinity), reply.slice(0, 48)], now, 0.72, x.lat, x.lon, ['social', lvl, pl]);
+        for (const [x, y] of [[sp, pair[3]], [li, pair[2]]]) addM(o.getMemory?.(x.npc), 2, [y, pl, lvl, fmtA(ed.affinity), reply.slice(0, 48)], wallNow, 0.72, x.lat, x.lon, ['social', lvl, pl]);
         const ev = mkE(10, 2, [...pair, lvl, cp.detectedLevel, cp.compliant, ed.affinity, ed.turns, tp, diff, rd(d, 2), pl, o.weather || 'clear', reply]);
         feed.unshift(ev) > 24 && feed.pop(); enc.push({ ...ev, sp, li }); if (!import.meta.env?.PROD) evs.push(ev);
+        break; // the speaker and listener are both busy until the next tick
       }
     }
     return !import.meta.env?.PROD ? mkO(23, [enc, evs]) : { encounters: enc };
@@ -502,7 +503,7 @@ if (!import.meta.env?.PROD) {
 }
 
 export function applyWorldEvents(ag = [], st = {}, soc = null, o = {}) {
-  const evs = [], now = num(st.now, 0), wNow = !import.meta.env?.PROD ? num(o.wallNow, now) : now, [rt, nt, RS, NF] = T.soc.we, weTag = T.soc.ev[7];
+  const evs = [], now = num(st.now, 0), wNow = num(o.wallNow, now), [rt, nt, RS, NF] = T.soc.we, weTag = T.soc.ev[7];
   const cp = st.carPos, kmh = rn(ab(num(st.carSpeedKmh, 0))), fast = !!cp && (!!st.raceMode || kmh > 90);
   const h = num(st.todHour, 12.5), night = h >= 20 && h <= 22 && !isRainW(st.weather);
   for (const a of ag) if (a?.npc) {
