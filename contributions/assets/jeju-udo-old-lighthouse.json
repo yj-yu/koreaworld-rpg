@@ -1,0 +1,13 @@
+{
+  "id": "jeju-udo-old-lighthouse",
+  "kind": "landmark",
+  "name": "Former Udo Lighthouse, Jeju (우도등대 구등탑)",
+  "files": ["models/heroes/jeju-udo-old-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.96579, 33.49251],
+  "notes": "Original Blender exterior of the preserved 1919 cylindrical brick tower on Udobong. The 2025 Ministry of Oceans and Fisheries nomination gives 6.9 m and documents the semicircular molding and keystone (https://heritage.iala.int/lighthouses/udo-lighthouse/). The model uses that height through the lantern cap finial and an estimated 0.57 m above it for the vane. Shaft and gallery diameters, rail spacing, glazing and trim depths are photo-based estimates. The Visit Jeju ridge overview (https://www.visitjeju.net/kr/detail/view?contentsid=CNTS_000000000020565) separates the old tower from the 2003 tower and restored beacon. Two Blender renders and eight ray checks on the reimport verified the gallery silhouette and molded entrance. Export bounds are 3.17 x 7.47 x 3.17 m in meters, Y-up with Y=0 at the shaft footing and +Z toward the door. The provisional WGS84 origin near the lower end of OSM way 1300180850 (https://www.openstreetmap.org/way/1300180850) is a site estimate. Exact footing center, grade, height datum and true entrance bearing remain open. Unplaced. See audit/regional-landmarks/jeju-udo-old-lighthouse.md."
+}
