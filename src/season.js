@@ -13,3 +13,4 @@ export function treeSeason(now = Date.now()) {
 // 철에 맞춘 활엽 수관 색 배율 (수관 꼭짓점 색과 잎 텍스처에 곱한다). 여름은 그대로, 봄은 연두, 단풍은 은행 노랑과 느티 주황 사이 금빛, 겨울은 회갈색 잔가지
 const SEASON_TINT = { summer: [1, 1, 1], spring: [1.5, 1.25, .8], autumn: [5.3, 1.25, .52], bare: [1.5, .7, 1.5] };
 export const seasonTint = s => { const t = SEASON_TINT[s.k] || SEASON_TINT.summer; if (s.k !== 'autumn') return t; const a = s.a; return t.map(v => 1 + (v - 1) * a); };
+
