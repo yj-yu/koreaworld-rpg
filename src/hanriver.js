@@ -12,6 +12,8 @@ export { HAN_RIVER_URL };
 export let HAN_RIVER_SPINE = [];
 export let HAN_BRIDGES = [];
 let _hanWater = null;
+// 한강 물 팔레트(시간대마다 update가 바꿈). 호수, 지천 물 셰이더도 같은 색을 써서 한강과 지천 경계에서 색이 튀지 않게 한다.
+export const HAN_PAL = [0x3a5f62, 0x52787a, 0xb3c8d2, 0xfff3db].map(x => new THREE.Color(x));
 export const setHanWaterShader = s => { _hanWater = s; };
 export function setHanRiverData(d) {
   HAN_RIVER_SPINE = d.spine;
@@ -92,7 +94,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
     uniforms: {
       uF: { value: new THREE.Vector3(0, 0.85, 0) },
       uL: { value: new THREE.Vector3(0.3, 0.7, 0.5).normalize() },
-      uC: { value: [0x3a5f62, 0x52787a, 0xb3c8d2, 0xfff3db].map(x => new THREE.Color(x)) },
+      uC: { value: HAN_PAL },
       uA: { value: new Float32Array(brA) }, uB: { value: new Float32Array(brB) }, uP: { value: new Float32Array(brC) },
     },
     defines: { NB: litN },

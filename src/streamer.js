@@ -9,7 +9,7 @@ import { buildSignChunkMesh, createSignChunkTask, setSignBrands } from './signs.
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
 import { disposeObject3D, dropCpu } from './zero-hitch.js';
 import { HAN_BRIDGE_PACKED, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js';
-import { HAN_RIVER_SPINE } from './hanriver.js';
+import { HAN_RIVER_SPINE, HAN_PAL } from './hanriver.js';
 import { inCgcBand, cgcFloorAt, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { createShellPool, planes, inSphere } from './shell-pool.js';
@@ -188,7 +188,7 @@ export function makeLakeGeo(pk) {
 
 const mkLakeMat = () => new THREE.ShaderMaterial({
   uniforms: {
-    uTime: _px.uTime, uNight: _px.uNight, uSkyTint: _px.uSkyTint,
+    uTime: _px.uTime, uNight: _px.uNight, uSkyTint: _px.uSkyTint, uHC: { value: HAN_PAL },
     uSunDir: { value: new THREE.Vector3(.3, .85, .4).normalize() },
     uSunCol: { value: new THREE.Color(0xfff5e4) },
     uFogCol: { value: new THREE.Color(0xc8ddf0) },
