@@ -1,5 +1,5 @@
 // 버스정류장 쉘터 배치, three.js 비의존 순수 함수.
-import { segD, key, CELL } from './streetlight-placement.js';
+import { segD, segDist, key, CELL } from './streetlight-placement.js';
 
 const { min: Mmin, max: Mmax, abs: Mabs, hypot: Mhypot, floor: Mfloor, sqrt: Msqrt, atan2: Matan2, sign: Msign } = Math;
 export const SHELTER_LEN = 7.6, SHELTER_DEPTH = 1.6, CURB_GAP = 0.55;
@@ -51,7 +51,7 @@ export function* placeBusStopsSteps({ anchors, roads, cx, cz, R, heightAt, cover
       }
     }
   }
-  const onCarriageway = (x, z) => (grid.get(key(Mfloor(x / CELL), Mfloor(z / CELL))) || []).some(s => segD(x, z, s)[0] < s.w / 2 + ROAD_PAD);
+  const onCarriageway = (x, z) => (grid.get(key(Mfloor(x / CELL), Mfloor(z / CELL))) || []).some(s => segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.w / 2 + ROAD_PAD);
   const inSidewalk = (x, z, cands) => cands.some(road => {
     const lo = road.w / 2 + 0.15, hi = road.w / 2 + SIDEWALK_W[road.c] - 0.1;
     for (const run of road.sidewalkRuns) for (let i = 1; i < run.length; i++) {
@@ -144,7 +144,7 @@ export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => 
       }
     }
   }
-  const onRoad = (x, z) => (grid.get(key(Mfloor(x / CELL), Mfloor(z / CELL))) || []).some(s => segD(x, z, s)[0] < s.w / 2 + ROAD_PAD);
+  const onRoad = (x, z) => (grid.get(key(Mfloor(x / CELL), Mfloor(z / CELL))) || []).some(s => segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.w / 2 + ROAD_PAD);
   const bad = (x, z) => onRoad(x, z) || coverAt(x, z) === 3 || isBlocked(x, z);
   const fits = (x, z, ux, uz, fp) => { const nx = -uz, nz = ux; for (const [u, v] of fp) if (bad(x + ux * u + nx * v, z + uz * u + nz * v)) return false; return true; };
   // 겹침: 이 쉘터 틀(길 방향 u, 정류장 쪽 v)에서 다른 쉘터 가운데가 길이 + 0.6, 깊이 + 0.6 안이거나 3 m 안
