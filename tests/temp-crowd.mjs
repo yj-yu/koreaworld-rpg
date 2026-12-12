@@ -1,4 +1,4 @@
-// 기온에 따른 바깥 인구 배율 (public/npc/citizen-density.js tempCrowd, 추정)과 군중 배선 (public/npc/npc.js)
+// 기온과 눈에 따른 바깥 인구 배율 (public/npc/citizen-density.js tempCrowd, npc.js outF: 눈 오는 날 0.75, 추정)과 군중 배선
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { tempCrowd } from '../public/npc/citizen-density.js';
@@ -10,7 +10,7 @@ assert.ok(tempCrowd(35, 21) > tempCrowd(35, 14), 'summer evenings fuller than mi
 assert.ok(tempCrowd(-30) >= .6 && tempCrowd(45, 14) >= .6, 'floor 0.6');
 for (let t = -20; t < 40; t++) assert.ok(tempCrowd(t) >= tempCrowd(t - 1) || t > 26, 'monotone in the cold');
 const src = fs.readFileSync('public/npc/npc.js', 'utf8');
-assert.match(src, /tempCrowd\(weather\?\.liveData\?\.tempC, h\)/);
+assert.match(src, /tempCrowd\(weather\?\.liveData\?\.tempC, h\) \* \(weather\?\.mode === 'snow' \? \.75 : 1\)/);
 assert.match(src, /\* \(rc \? rc\.f : 1\) \* tF;/);
-assert.match(src, /crowdKey = \(wKey, h\) => `[^`]*Math\.round\(tempF\(h\) \* 20\)/);
+assert.match(src, /crowdKey = \(wKey, h\) => `[^`]*Math\.round\(outF\(h\) \* 20\)/);
 console.log('[PASS] temperature crowd factor');
