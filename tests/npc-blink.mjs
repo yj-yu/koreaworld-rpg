@@ -28,6 +28,7 @@ const hp = GX.pivot(g); assert.ok(Math.abs(hp[0]) < .02 && Math.abs(hp[1]) < .02
 const sh2 = { vertexShader: '#include <common>\nvoid main(){\n#include <color_vertex>\n#include <beginnormal_vertex>\n#include <begin_vertex>\n}' };
 for (const [a, b] of T.slice(0, 4)) sh2.vertexShader = sh2.vertexShader.replace(a, b);
 GX.blink(sh2); GX.look(sh2); const v = sh2.vertexShader;
+assert.ok(v.includes("sign(_ha)*.0045") && v.indexOf("float _hq") < v.indexOf("sign(_ha)"), "eyes lead the head turn, after _ha is defined");
 assert.match(v, /uniform vec3 uHP\[16\];/);
 assert.ok(v.indexOf('_ha=_hq') < v.indexOf('objectNormal=normalize(vec3(dot(_r0.xyz'), 'normal turns before skinning');
 assert.ok(v.indexOf('if(_ha!=0.)') < v.indexOf('vec4 _p4=vec4(transformed,1.);') && v.indexOf('_b0=clamp') < v.indexOf('_ha=_hq'), 'position turns before skinning, after bone ids');
