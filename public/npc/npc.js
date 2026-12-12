@@ -5,7 +5,7 @@ import {
   MemoryStream, NemotronBridge, selectHonorificRegister, hashString, HONORIFIC_REGISTERS,
   setNpcTemplates, fmtTpl, fmtClk, fmtA, computeSpawnWeight, evalHab, sidewalkFlowMultiplier,
   expandMultiGenRoster, SocialEngine, applyWorldEvents, cl, rd, isKid, addMem, npkTrait, mkO, pickCitizenArchetype, fitLook, spkTp,
-  getArchetypeCadence, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt, getDistrictCrowdWeights, stepTrack,
+  getArchetypeCadence, realHs, realSpd, stepWalkPhase, pickCrowdArchetype, stepNeighborGreeting, planAt, getDistrictCrowdWeights, stepTrack,
 } from './core.js';
 import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
 import { weekday } from '../traffic-ext/nightlife.js';
@@ -349,16 +349,6 @@ export function createNpcManager(
   // [BLDG-B] crowd rebuild count, read by tests/perf-guard-regional.mjs (an every-frame rebuild shows as one per frame)
   let refreshN = 0;
   // 지방 말씨(npc/dialect.js): 경상,전라,충청 도시에서 가까운 어른 시민의 짧은 인사 말풍선과 대화창 인사 한 줄. 군중을 다시 짤 때 지역으로 정함
-  // 실제 키: 성인은 사이즈코리아 8차(2020~21) 성별, 나이대 평균 키, 아이와 청소년은 2017 소아청소년 성장도표 50백분위(질병관리청), 사람마다 표준편차 약 5.4cm.
-  // 값은 공개 표를 반올림한 추정이며, 모델 키(manifest heightM)로 나눠 인스턴스 배율로 쓴다
-  const HB = [96, 103, 110, 116, 122, 128, 133, 139, 145, 151, 159, 165, 169, 171, 173, 174], HG = [95, 102, 109, 115, 121, 127, 133, 139, 146, 152, 156, 158, 160, 160, 160, 161];
-  const HM = [174, 174, 172, 170, 167, 164], HF = [161, 161, 159, 157, 155, 151];
-  const realHs = (n, h0, mh) => {
-    const z = cl((((h0 >>> 4) & 255) + ((h0 >>> 12) & 255) + ((h0 >>> 20) & 255)) / 255 - 1.5, -1.5, 1.5) * 2, f = n?.sex === T.ch.sx[1];
-    if (!n) return .96 + (h0 % 8) * .01;
-    const age = cl(+n.age || 35, 3, 99), cm = age < 19 ? (f ? HG : HB)[cl(round(age) - 3, 0, 15)] * (1 + z * .025) : (f ? HF : HM)[cl(floor(age / 10) - 2, 0, 5)] + z * 5.4;
-    return cl(cm / 100 / mh, .7, 1.45);
-  };
   let curDia = null, pvX = 0, pvZ = 0;
   // 동네 소문: 플레이어가 한 일(태워다 줌 h, 말벗 j, 사람을 침 x)이 그 동네(구, 지역)에 사흘 동안 소문으로 돈다. 모르는 시민도 가끔 아는 척한다
   const repKey = KEY + '.rep', rep = ldJ(repKey, {});
@@ -372,6 +362,8 @@ export function createNpcManager(
     const G = ui.rc; if (!G) return '';
     const s = a.hs0 + (simT | 0), last = cm && [...cm].reverse().find(m => m.r)?.t, pk = L => L[s % L.length];
     if (last && s % 3 === 0) return fmtTpl(pk(G.cb), [last.length > 16 ? last.slice(0, 15) + '...' : last]);
+    // 지방 도시(경상,전라,충청)의 어른은 두 번에 한 번 그 지방 말씨로 인사 (혼잣말 말풍선과 같은 줄)
+    if (curDia && !rain && !isKid(a.npc) && s % 2 === 0) return curDia.lines[(a.hs0 >>> 3) % curDia.lines.length][0];
     const tm = rain ? G.r : h >= 21 || h < 5 ? G.n : h < 10.5 ? G.m : h < 14 ? G.l : h >= 17 ? G.e : null;
     if (tm && s % 2) return pk(tm);
     return pk(isKid(a.npc) ? G.k : +a.npc.age >= 65 ? G.o : G.t[af > .7 ? 2 : af > .4 ? 1 : 0]);
@@ -419,7 +411,7 @@ export function createNpcManager(
     const mkA = (arch, hs0, sp, ex, sm = 1) => {
       const slot = slots.get(arch), hs = realHs(ex?.npc, hs0, slot?.h || 1.68), pal = ui.pl[hs0 % ui.pl.length], [lat, lon] = toLL(sp.x, sp.z, 5);
       placed.push([sp.x, sp.z]);
-      return Object.assign({ arch, hs0, gu: ex?.gu || curGu, spd: getArchetypeCadence(arch).speed * sm * (.93 + (hs0 % 15) * .01), hM: (slot?.h || 1.68) * hs, p: (hs0 % 1e3) / 1e3, hs, c: pal[(hs0 >>> 3) % pal.length], lat, lon }, sp, ex);
+      return Object.assign({ arch, hs0, gu: ex?.gu || curGu, spd: (realSpd(ex?.npc) || getArchetypeCadence(arch).speed) * sm * (.93 + (hs0 % 15) * .01), hM: (slot?.h || 1.68) * hs, p: (hs0 % 1e3) / 1e3, hs, c: pal[(hs0 >>> 3) % pal.length], lat, lon }, sp, ex);
     };
     if (ride?.ag) { next.push(ride.ag); byId.set(ride.n.uuid, ride.ag); liveAct.set(ride.n.uuid, ride.ag); placed.push([ride.ag.x, ride.ag.z]); }
 
@@ -718,7 +710,9 @@ export function createNpcManager(
       const b = a.grW; if (!b || a.grCd !== simT || a._gk === simT) continue; a._gk = b._gk = simT;
       const ph = ((a.hs0 ^ b.hs0) >>> 0) % 100, g1 = +a.npc?.age || 35, g2 = +b.npc?.age || 35, kn = a.npc?.rel?.some(r => r[0] === b.npc?.uuid) || b.npc?.rel?.some(r => r[0] === a.npc?.uuid);
       if (!(kn || ph < 8 || (g1 >= 55 && g2 >= 55 && ph < 35) || (g1 < 13 && g2 < 13 && ph < 40))) { a.grT = b.grT = 0; a.grW = b.grW = null; continue; }
-      const L = ui.rc?.[g1 < 13 && g2 < 13 ? 'pk' : 'p'], sp = a.hs0 & 1 ? a : b; if (L) { sp.gm = simT + 2.4; sp.gl = L[ph % L.length]; }
+      // 지방 도시의 어른끼리는 두 번에 한 번 그 지방 말씨로
+      const L = ui.rc?.[g1 < 13 && g2 < 13 ? 'pk' : 'p'], sp = a.hs0 & 1 ? a : b, dl = curDia && g1 >= 13 && g2 >= 13 && ph % 2 ? curDia.lines[ph % curDia.lines.length][0] : '';
+      if (L) { sp.gm = simT + 2.4; sp.gl = dl || L[ph % L.length]; }
     }
     carFrame(); hitCd -= dt;
     for (const s of slots.values()) { s.n = s.c.k = 0; s.b.center.set(px, py + 2, pz); }
@@ -839,8 +833,9 @@ export function createNpcManager(
       if (dp < bestD) { bestD = dp; bestA = a; }
       if (!cr || a.gm > simT) {
         if (!cr && (hl || nc) && dp < talkD) { talkD = dp; talkA = a; }
-        const amb = !cr && !quietMode && ((simT + (a.hs0 & 7)) % 9) < 3.6 ? (isR && dp < 11 ? RD.rainSay[a.hs0 & 1] : !isR && isKid(a.npc) && dp < 9 ? RD.kidSay[a.hs0 & 1] : curDia && !isR && dp < 8 ? curDia.lines[(a.hs0 >>> 3) % curDia.lines.length][0] : '') : '';
-        const bt = !open && camera && (hl && dp < 15 ? a.hs2 : a.gm > simT && dp < 12 ? a.gl : walking && (nc || spc) && (bubU === a.npc.uuid || bubCd <= 0) ? a.say : amb);
+        const amb = !quietMode && ((simT + (a.hs0 & 7)) % 9) < 3.6 ? (isR && dp < 11 ? RD.rainSay[a.hs0 & 1] : !isR && isKid(a.npc) && dp < 9 ? RD.kidSay[a.hs0 & 1] : curDia && !isR && dp < 8 ? curDia.lines[(a.hs0 >>> 3) % curDia.lines.length][0] : '') : '';
+        // 군중 시민은 인사할 때(a.gm)만 말풍선, 혼잣말(amb)은 없음
+        const bt = !open && camera && (hl && dp < 15 ? a.hs2 : a.gm > simT && dp < 12 ? a.gl : walking && (nc || spc) && (bubU === a.npc.uuid || bubCd <= 0) ? a.say : cr ? '' : amb);
         if (bt && dp < (hl ? 15 : bubD) && (tmpV.set(a.x, gy + a.hM + .32, a.z).project(camera), abs(tmpV.z) < 1 && abs(tmpV.x) < .92 && abs(tmpV.y) < .92)) {
           a._bt = bt; bubA = a; bubD = hl ? dp * .7 : dp; bx = (tmpV.x * .5 + .5) * innerWidth | 0; by = (-tmpV.y * .5 + .5) * innerHeight | 0;
         }

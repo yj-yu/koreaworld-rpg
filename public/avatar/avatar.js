@@ -741,8 +741,25 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     }
   }
 
+  // 휴대폰: 아래 시트가 화면 아래쪽을 덮으니 화면 중심을 위(세로)나 왼쪽(가로)으로 옮겨 캐릭터가 시트 위에 보이게 한다.
+  // 다른 HUD는 숨기고(CSS body.aw-open), 캔버스를 끌면 캐릭터 둘레로 돌려 본다.
+  let drag = null;
+  const touchUI = () => D.body.classList.contains('mb-touch');
+  function frameCam() {
+    if (!camera?.setViewOffset) return;
+    const w = innerWidth, h = innerHeight;
+    if (!wOpen || !touchUI()) { if (camera.view?.enabled) { camera.clearViewOffset(); } return; }
+    const pan = panelEl?.getBoundingClientRect(), port = h >= w;
+    if (port) camera.setViewOffset(w, h, 0, Mx(0, (pan ? h - pan.top : h * .5) * .5), w, h);
+    else camera.setViewOffset(w, h, Mx(0, (pan ? w - pan.left : w * .45) * .5), 0, w, h);
+  }
+  const onDown = e => { if (wOpen && touchUI() && e.target?.id === 'c') drag = [e.clientX, e.clientY]; };
+  const onMove = e => { if (!drag || !wOpen) return; st.camYaw -= (e.clientX - drag[0]) * .012; st.camPitch = Mn(.7, Mx(-.25, st.camPitch + (e.clientY - drag[1]) * .006)); drag = [e.clientX, e.clientY]; st.lastMouse = performance.now(); };
+  const onUp = () => { drag = null; };
   function closeW(kept) {
     wOpen = false; if (panelEl) panelEl.style.display = 'none';
+    D.body.classList.remove('aw-open'); drag = null; frameCam(); removeEventListener('resize', frameCam);
+    removeEventListener('pointerdown', onDown, true); removeEventListener('pointermove', onMove, true); removeEventListener('pointerup', onUp, true);
     for (const id of [AVC[19], 'mini']) { const j = D.getElementById(id); if (j) j.style.display = ''; }
     if (!kept && before) { wear(before); if (prevSk === 'suit') setSkinMode?.('suit', true); }
     if (camR) { Object.assign(st, camR); camR = null; }
@@ -756,11 +773,13 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     prevSk = getPerson?.() === skins.suit ? 'suit' : 'avatar'; setSkinMode?.('avatar', true); wOpen = true;
     for (const id of [AVC[19], 'mini']) { const j = D.getElementById(id); if (j) j.style.display = 'none'; }
     panelEl.style.display = 'flex'; bodyEl.textContent = AM.ui.loading;
+    D.body.classList.add('aw-open'); addEventListener('resize', frameCam);
+    addEventListener('pointerdown', onDown, true); addEventListener('pointermove', onMove, true); addEventListener('pointerup', onUp, true);
     camR = { camYaw: st.camYaw, camPitch: st.camPitch, camDist: st.camDist };
     const hit = coll?.push(V3(st.pos.x + Ms(st.yaw) * 2.8, st.pos.y + 1, st.pos.z + Mc(st.yaw) * 2.8), .4, st.pos.y + 1);
-    st.camYaw = hit ? st.yaw + PI : st.yaw; st.camPitch = .1; st.camDist = 2.8; genMsg = critMsg = null; st.lastMouse = performance.now();
+    const tu = touchUI(); st.camYaw = hit ? st.yaw + PI : st.yaw; st.camPitch = tu ? .14 : .1; st.camDist = tu ? 2.5 : 2.8; genMsg = critMsg = null; st.lastMouse = performance.now(); frameCam();
     await ensureReady(); if (!wOpen) return false;
-    before = prof ? structuredClone(prof) : null; draft = normalize(before || {}); renderWardrobe(); return true;
+    before = prof ? structuredClone(prof) : null; draft = normalize(before || {}); renderWardrobe(); frameCam(); return true;
   }
 
   const motion = createMotion(THREE);
@@ -781,6 +800,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   }
 
   function update(dt, state, fleet, velVec) {
+    if (wOpen) st.lastMouse = performance.now(); // 꾸미는 동안 카메라가 등 뒤로 자동으로 돌아가지 않게
     if (!act || getPerson?.() !== skins.casual || !skins.casual.visible) return;
     const spd = velVec ? Mh(velVec.x, velVec.z) : 0; let cl = AVC[25], rt = 1;
     if (waveT > 0) waveT = Mx(0, waveT - dt);
