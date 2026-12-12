@@ -105,7 +105,9 @@ body.mb-touch .ui-card { position: relative; }
 body.mb-touch .ui-hd { flex-wrap: nowrap; }
 body.mb-touch .ui-tabs { order: 0; flex-basis: auto; }
 body.mb-touch .ui-tabs button { padding: 7px 10px; }
-body.mb-land #ui-coach { top: calc(10px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); width: min(340px, 38vw); padding: 8px 12px 9px; font-size: 12px; }
+/* 가로 폰: 가이드는 아래 가운데 한 칸 (위는 위치판과 버튼 차지), 그동안 같은 칸의 역 안내는 쉰다 */
+body.mb-land #ui-coach { top: auto; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translateX(-50%); width: min(400px, calc(100vw - 552px - var(--mb-r, 0px))); padding: 8px 12px 9px; font-size: 12px; }
+body.mb-land:has(#ui-coach.open) #seoul-metro-prompt { display: none !important; }
 body.mb-land #ui-coach li > b { font-size: 14px; }
 /* 폰: 처음 가이드는 화면을 가리지 않는 한 줄 카드 (단계 수, 안내, 닫기) */
 body.mb-touch #ui-coach.open { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; padding: 7px 8px 7px 10px; border-radius: 14px; font-size: 12.5px; line-height: 1.35; }
@@ -113,16 +115,18 @@ body.mb-touch .uc-top { display: contents; }
 body.mb-touch .uc-top > span { order: 0; font-size: 10.5px; padding: 2px 7px; border-radius: 99px; background: rgba(56, 189, 248, .2); color: #bae6fd; letter-spacing: 0; white-space: nowrap; }
 body.mb-touch #ui-coach ol { order: 1; min-width: 0; }
 body.mb-touch #ui-coach li > b, body.mb-touch .uc-dots { display: none; }
-body.mb-touch .uc-top button { order: 2; font-size: 0; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; border-radius: 50%; }
-body.mb-touch .uc-top button::before { content: "✕"; font-size: 13px; }
+body.mb-touch .uc-top button { order: 2; font-size: 0; width: 44px; height: 44px; margin: -8px -6px -8px 0; padding: 0; display: grid; place-items: center; border-radius: 50%; background: none; }
+body.mb-touch .uc-top button::before { content: "✕"; font-size: 13px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: rgba(255, 255, 255, .1); }
 body.mb-touch .uc-lbl { display: none; }
 .ui-favs { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .ui-favs:empty { display: none; }
 .ui-favs .ui-b { flex: none; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
 
+/* 창(메뉴, 지도, 폰, 검색)이 열려 있으면 떠 있는 안내와 알약을 숨긴다 (body.ui-modal, menu.js) */
+body.ui-modal #ui-coach, body.ui-modal #life-pill, body.ui-modal #ui-tips, body.ui-modal .gov-chip { visibility: hidden !important; }
 /* PC: 역 안내와 E 안내가 겹치지 않게, 처음 가이드가 열려 있으면 알림을 그 아래로 */
 body:not(.mb-touch):has(#seoul-metro-prompt[style*="block"]) .ci-prompt { bottom: 142px; }
-body:not(.mb-touch):has(#ui-coach.open) #toast { top: max(18%, 182px); }
+body:not(.mb-touch):has(#ui-coach.open) #toast { top: max(18%, 198px); }
 
 /* 사진 모드: 화면 위 UI를 모두 숨기고 아래 작은 막대만. 폰은 시점 끌기 영역만 남긴다 */
 #ui-photo { display: none; position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 30; gap: 6px; padding: 6px; border-radius: 999px; background: rgba(10, 13, 20, .78); border: 1px solid rgba(255, 255, 255, .16); backdrop-filter: blur(10px); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }

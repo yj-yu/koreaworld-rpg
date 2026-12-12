@@ -1,9 +1,9 @@
 {
- "generated": "2026-12-12T03:38:41.279Z",
+ "generated": "2026-12-12T05:09:29.446Z",
  "source": "public/chunks",
  "chunks": 2624,
  "buildings": 658292,
- "roads": 193066,
+ "roads": 193144,
  "signs": 386436,
  "buildingOverlap": 0,
  "buildingOnRoad": 133,
@@ -78,7 +78,7 @@
     "building": 111860,
     "chunk": "14,7",
     "roadChunk": "14,7",
-    "roadIdx": 48,
+    "roadIdx": 54,
     "cls": 0,
     "bridge": true,
     "at": [

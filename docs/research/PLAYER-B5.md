@@ -60,6 +60,14 @@
 
 아래 표의 적응형 두 줄이 그 결과입니다. 장면 30번과 기록 2시간이 있으면 평균 9.8문항으로, 문항만 쓸 때(15.0문항)보다 적게 묻고 비슷한 정확도(약 0.77)에 닿습니다.
 
+## 3.6 여러 평가를 한 번에 (새 질문 없이 환산)
+
+같은 사후분포를 다른 체계로 옮깁니다(`profiles`). 각 축 점수를 d = w . theta + sqrt(1 - w.w) e 로 두면 P(d > 0) = Phi(w.mu / sqrt(w'Sw + 1 - w.w)) 입니다.
+남은 잡음까지 넣었으므로 "그 검사를 실제로 받으면 이쪽이 나올 확률"이고, 네 글자 확률의 곱을 "네 글자가 모두 맞을 확률"로 보입니다.
+
+- MBTI식 4글자 유형: McCrae & Costa(1989)의 NEO-PI와 MBTI 연속 점수 상관(EI와 외향성, SN과 개방성은 절댓값 약 .7, TF와 친화성 약 .44, JP와 성실성 약 .49)을 씁니다. 공식 MBTI 검사가 아니라 환산 추정이라고 화면에 적습니다. 기준점은 중앙값(0)으로 둡니다.
+- 직업 흥미 RIASEC: Larson, Rottinghaus, Borgen(2002) 메타분석과 Mount 외(2005)가 보고한 범위 안의 대표값(예술형과 개방성 .48, 진취형과 외향성 .41, 사회형과 외향성 .31, 탐구형과 개방성 .28, 관습형과 성실성 .22)을 씁니다. 상관이 0.2~0.5라 약한 추정이며, 현실형은 성격과 거의 무관합니다.
+
 ## 4. 검증 (합성 플레이어)
 
 `validate.mjs`는 성격을 아는 합성 플레이어를 만들고, 추정 모형과 일부러 다른 생성 모형으로 증거를 만듭니다.
@@ -108,3 +116,6 @@
 - Tekofsky, S., Spronck, P., Plaat, A., van den Herik, J., and Broersen, J. (2013). PsyOps: Personality assessment through gaming behavior. FDG 2013.
 - Bishop, C. M. (2006). Pattern Recognition and Machine Learning, 2.3절 (가우스 조건부와 주변 분포).
 - 시민 마음 모형의 보정 출처는 docs/research/PSYCHE.md 7절.
+- McCrae, R. R., & Costa, P. T. (1989). Reinterpreting the Myers-Briggs Type Indicator from the perspective of the five-factor model of personality. Journal of Personality, 57(1), 17-40.
+- Larson, L. M., Rottinghaus, P. J., & Borgen, F. H. (2002). Meta-analyses of Big Six interests and Big Five personality factors. Journal of Vocational Behavior, 61(2), 217-239.
+- Mount, M. K., Barrick, M. R., Scullen, S. M., & Rounds, J. (2005). Higher-order dimensions of the Big Five personality traits and the Big Six vocational interest types. Personnel Psychology, 58(2), 447-478.

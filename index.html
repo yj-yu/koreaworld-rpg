@@ -107,8 +107,10 @@
 
     /* Big World Map Modal */
     #bigmap { position: fixed; inset: 0; background: rgba(6, 9, 15, .86); backdrop-filter: blur(12px); display: none; align-items: center; justify-content: center; flex-direction: column; gap: 12px; z-index: 8; }
-    #bigmap canvas { max-width: 94vw; max-height: 78vh; border-radius: 12px; border: 1px solid var(--line); cursor: crosshair; box-shadow: 0 20px 60px rgba(0, 0, 0, .7); }
+    #bigmap canvas { max-width: 94vw; max-height: min(78vh, calc(100vh - 180px)); border-radius: 12px; border: 1px solid var(--line); cursor: crosshair; box-shadow: 0 20px 60px rgba(0, 0, 0, .7); }
     #bigmap .hint { font-size: 12.5px; color: var(--ink-3); letter-spacing: .01em; }
+    #bigmap .ht, body.mb-touch #bigmap .hk { display: none; } body.mb-touch #bigmap .ht { display: inline; }
+    #bigmap .map-x { all: unset; position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; cursor: pointer; font-size: 18px; color: #f8fafc; background: rgba(15, 23, 42, .85); border: 1px solid var(--line-hi); z-index: 1; }
     #map-search-bar { display: flex; gap: 6px; align-items: center; width: min(760px, 93vw); flex-wrap: wrap; justify-content: center; }
     #map-search-bar input { flex: 1; min-width: 220px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-hi); background: rgba(12, 16, 25, .92); color: #fff; font: 600 13px Pretendard Variable, sans-serif; outline: none; transition: border-color .15s; }
     #map-search-bar input:focus { border-color: rgba(255, 255, 255, .45); }
@@ -276,7 +278,8 @@
       <a id="map-kk" class="mp-b mp-kk" target="_blank" rel="noopener noreferrer">📍 카카오맵</a>
       <div id="map-chips"></div>
     </div>
-    <canvas id="bigc"></canvas><div class="hint">서울, 수도권, 전국 어디든 누르면 실시간 스트리밍 이동, 휠 확대/축소, M / Esc 닫기</div>
+    <canvas id="bigc"></canvas><div class="hint"><span class="hk">서울, 수도권, 전국 어디든 누르면 실시간 스트리밍 이동, 휠 확대/축소, M / Esc 닫기</span><span class="ht">지도를 누르면 그곳으로 실시간 이동, 오른쪽 위 ✕로 닫기</span></div>
+    <button type="button" class="map-x" aria-label="지도 닫기">✕</button>
   </div>
   <div id="sw-srch" style="display:none" data-k="seoulworld_recent_tp_v1" data-f="subway-stations,seoul-parks,racing-circuits" data-oob="대한민국 권역(33.02~38.68°N, 124.48~131.97°E) 밖 좌표입니다" data-nom="https://nominatim.openstreetmap.org/search?format=json&limit=8&countrycodes=kr&viewbox=126.70,37.75,127.25,37.35&accept-language=ko&q="><div class="sw-card">
     <div class="sw-top"><span class="ico">🔍</span><input id="sw-inp" type="search" autocomplete="off" placeholder="서울,전국 장소,초성(ㄱㄴㅇ, ㅍㄱㅇ, ㅎㅇㄷ) 또는 네이버,카카오,구글 지도 URL / 좌표" /><button id="sw-x" type="button">Esc</button></div>
