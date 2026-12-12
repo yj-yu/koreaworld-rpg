@@ -252,7 +252,7 @@ const kH = [
   () => (R.npc?.open ? R.npc.closeDrawer() : R.interact?.use() || ensureNpc().then(n => n.interactNearest())),
   () => toggleCar(), () => traffic.toggleBusRide(), () => fleet.toggleGarage(),
   () => ensureRacing().then(r => r.toggleModal()), () => subway.toggleModal(), () => quests.toggle(),
-  () => !C.raceMode && weather.cycleWeather(), () => fleet.toggleSiren(), triggerActionG, () => map.toggleBig(st),
+  e => !e?.shiftKey && !C.raceMode && weather.cycleWeather(), () => fleet.toggleSiren(), triggerActionG, () => map.toggleBig(st),
   e => (e.shiftKey ? avatar.toggleWardrobe() : swapSkin()), () => env.cycleTod(), () => env.toggleCutaway(),
   () => env.cycleQuality(), e => { e.preventDefault(); env.togglePerf(); },
   () => { const e = $(HP[6]).style; e.display = e.display === 'none' ? '' : 'none'; }, () => closeModals(1),
