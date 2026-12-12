@@ -1,0 +1,13 @@
+{
+  "id": "uijeongbu-mangwolsa-hyegeo-stupa",
+  "kind": "landmark",
+  "name": "Stupa of Hyegeo at Mangwolsa Temple, Uijeongbu (망월사 혜거국사 부도)",
+  "files": ["models/heroes/uijeongbu-mangwolsa-hyegeo-stupa.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.0208, 37.7036],
+  "notes": "Original Blender geometry in meters, +Y up, with the base centered at Y=0. The provisional WGS84 locator is from the published mirror of the Korea National Park Service cultural resource record (https://gmt.purpleo.kr/article/378). The published overall height is 1.80 m (https://tour.dobong.go.kr/Contents.asp?code=10006265). The 1.11 m square envelope, individual course dimensions, relief and wear are estimates. The Gyeonggi heritage archive describes the rounded body, lotus relief and three roof underside steps (https://gjicp.ggcf.kr/mediaObjects/520). The archive's photographs and the 2024 field views (https://hh2953.tistory.com/7874) support the silhouette and site above the approach. The separate worship slab and bedrock are outside the mesh. Finial ornament and carved profiles are simplified. Blender reimport verified eight eave projections and three soffit steps on each face. Focused validation passed at 638064 bytes, 18160 triangles, one draw call and zero textures. Unplaced pending independent base-center, grade and bearing validation. See audit/regional-landmarks/uijeongbu-mangwolsa-hyegeo-stupa.md."
+}
