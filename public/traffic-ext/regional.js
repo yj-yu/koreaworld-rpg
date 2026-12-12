@@ -153,8 +153,21 @@ export function planRegionalBuses(graph, e0, xs) {
     // two stops make a route too (a pair across the street, or the last two near stops after the chains took the rest): out and back
     if (L.length >= 2) addRoute(`추정 ${routes.length + 1}`, L, 2);
   }
+  // [BLDG-A] V38 labels players see (showNo, showName): no '추정' / '(추정)' (gpu-a shots-1212-t C: ride toasts read 'Night estimated 2').
+  // no / name / est keep the estimate in the data. A chain (est 2) shows the lowest whole number no stop here carries as a route number
+  // (so it never shows a real line's number); a numbered route (est 1) shows its stop-data number.
+  let k = 1;
+  for (const r of routes) {
+    if (r.est === 1) r.showNo = r.no; else { while (byNo.has(String(k))) k++; r.showNo = String(k++); }
+    r.showName = r.name.replace(/ \(추정\)$/, '');
+  }
   return out;
 }
+
+// [BLDG-A] V38 player-facing label of a route (day) or its night run: { no, name } without the estimate words (routes from older plans fall back
+// to stripping them); nightLine above stays the data label
+export const routeShow = r => (r ? { no: r.showNo ?? String(r.no ?? '').replace(/^추정 ?/, ''), name: r.showName ?? String(r.name ?? '').replace(/ ?\(추정\)$/, '') } : { no: '', name: '' });
+export const nightShow = r => { const s = routeShow(r); return r ? { no: 'N' + s.no, name: '심야 ' + s.name } : s; };
 
 // [BLDG-B] Regional bus stops: dwell and doors (estimated, no real dwell data). A regional bus calling at a stop stands 8 to 14 s
 // (Seoul buses keep 3 s); busDoors draws the two kerb-side doorways (front and middle, right side in Korea's right-hand traffic) of

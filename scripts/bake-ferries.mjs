@@ -6,17 +6,23 @@
 //     crossing berth is a free stretch of quay within 600 m of that point, away from the moored boats.
 //   Water: the cover the runtime draws (scripts/lib/render-terrain.mjs runs src/korea-stream.js buildTerrain on the same keyless online
 //     sea and water polygons and DEM as the browser, cached in raw/terrain-cache and raw/terrain-cover), on a 10 m grid 8 km round the
-//     berth. Moored port boats count as land.
+//     berth. A browser that cannot reach the online map tiles builds the same tiles without the sea polygons (WorldCover water stands in,
+//     and low land by the sea turns to beach, cover 8), so a cell is water only when it is water in both renders: the bake runs itself
+//     once more with render-terrain offline (a child process, as render-terrain keeps one mode per process) to dump that grid to
+//     raw/ferry-offline/<port>.bin. Moored port boats count as land.
 //   Island end: the nearest island (a land mass inside the grid that does not reach its edge, 0.15 to 25 km2) whose quay is 1.5 to 12 km
 //     by water from the port, preferring quays within 150 m of a road (regional roads, public/korea r_ tiles via scripts/lib/korea-cells.mjs).
 //   Route: a straight 60 to 160 m run out from each berth (the ferry docks face on), then the cheapest water path between them on cells at
 //     least 10 m from land (cost rises within 80 m of land, so it keeps to mid channel), pulled straight where it stays 14 m clear,
 //     resampled and smoothed. Every 5 m of the route the hull (9 points, 21 x 5.8 m half sizes, at the runtime heading) is checked on water.
-//   Car queue: up to 10 slots 6.5 m apart along the nearest road within 150 m of each quay (on land, off buildings), else straight inland.
+//   Car queue: up to 10 slots 6.5 m apart along a regional road that comes within ROAD_R (60 m) of the quay point, on land in both renders
+//     and off buildings; ferries.js lays a concrete slipway from the quay to the road. Both ends must have one; a quay without a road is
+//     not used (the island end used to queue straight inland on grass).
 // Output: public/traffic-ext/ferries-data.js, an out-of-bundle module exporting FERRIES (format at the end), read by ferries.js.
 // Usage: node scripts/bake-ferries.mjs [--check]   (--check: exit 1 when the committed file differs; needs the terrain cache or network)
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { cellOf, segD } from './lib/korea-cells.mjs';
 import { renderTerrain } from './lib/render-terrain.mjs';
 import { HULL, headingAt, routeTable } from '../public/traffic-ext/ferries.js';
@@ -31,8 +37,23 @@ const PORTS = [
   //   Saryangdo terminal in a western inlet, over 10 km by water from any island the rendered coast has
   { id: 'tongyeong', city: '통영', en: 'Tongyeong', lat: 34.83800, lon: 128.41600 },
 ];
-const C = 10, R = 8000, N = 2 * R / C + 1, [HL, HW] = HULL;
-const RT = await renderTerrain(process.env.PB_OFFLINE === '1' ? { offline: true } : {});
+const C = 10, R = 8000, N = 2 * R / C + 1, [HL, HW] = HULL, ROAD_R = 60;
+const OFFDIR = path.join(ROOT, 'raw/ferry-offline'), DUMP = process.env.FERRY_DUMP_OFFLINE === '1';
+const gridOrigin = P => { const ax = X(P.lon), az = Z(P.lat); return [Math.round(ax / C) * C - R, Math.round(az / C) * C - R]; };
+const loadTiles = async (RT, gx0, gz0) => { for (let tx = Math.floor(gx0 / 1000); tx <= Math.floor((gx0 + 2 * R) / 1000); tx++) for (let tz = Math.floor(gz0 / 1000); tz <= Math.floor((gz0 + 2 * R) / 1000); tz++) await RT.tileOf(tx, tz); };
+if (DUMP) {
+  // child: the offline render's cover round each port, one byte per 10 m cell (255 = no tile)
+  const RT = await renderTerrain({ offline: true });
+  fs.mkdirSync(OFFDIR, { recursive: true });
+  for (const P of PORTS) {
+    const [gx0, gz0] = gridOrigin(P); await loadTiles(RT, gx0, gz0);
+    const g = Buffer.alloc(N * N); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = RT.coverNow(gx0 + i * C, gz0 + j * C); g[j * N + i] = v < 0 ? 255 : v; }
+    fs.writeFileSync(path.join(OFFDIR, P.id + '.bin'), g);
+  }
+  process.exit(0);
+}
+execFileSync(process.execPath, [import.meta.filename], { env: { ...process.env, FERRY_DUMP_OFFLINE: '1' }, stdio: 'inherit' });
+const RT = await renderTerrain({});
 
 // moored port boats (port-boats.bin): obstacles
 const PB = fs.readFileSync(path.join(ROOT, 'public/data/port-boats.bin')), boats = [];
@@ -41,12 +62,17 @@ for (let i = 0, n = PB.readUInt32LE(8); i < n; i++) { const o = 12 + i * 10; boa
 const r1 = v => Math.round(v * 10) / 10;
 const out = [], stats = {};
 for (const P of PORTS) {
-  const ax = X(P.lon), az = Z(P.lat), gx0 = Math.round(ax / C) * C - R, gz0 = Math.round(az / C) * C - R;
-  for (let tx = Math.floor(gx0 / 1000); tx <= Math.floor((gx0 + 2 * R) / 1000); tx++) for (let tz = Math.floor(gz0 / 1000); tz <= Math.floor((gz0 + 2 * R) / 1000); tz++) await RT.tileOf(tx, tz);
+  const ax = X(P.lon), az = Z(P.lat), [gx0, gz0] = gridOrigin(P);
+  await loadTiles(RT, gx0, gz0);
   const idx = (i, j) => j * N + i, wx = i => gx0 + i * C, wz = j => gz0 + j * C;
   const ci = x => Math.round((x - gx0) / C), cj = z => Math.round((z - gz0) / C);
+  const OFF = fs.readFileSync(path.join(OFFDIR, P.id + '.bin'));
+  // cover in both renders at a point: [online, offline] (offline -1 outside the grid)
+  const covOff = (x, z) => { const i = ci(x), j = cj(z); if (i < 0 || j < 0 || i >= N || j >= N) return -1; const v = OFF[idx(i, j)]; return v === 255 ? -1 : v; };
+  const water2 = (x, z) => RT.coverNow(x, z) === 3 && covOff(x, z) === 3, dry2 = (x, z) => { const a = RT.coverNow(x, z), b = covOff(x, z); return a >= 0 && a !== 3 && b >= 0 && b !== 3; };
   const land = new Uint8Array(N * N), block = new Uint8Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = RT.coverNow(wx(i), wz(j)); land[idx(i, j)] = v === 3 ? 0 : 1; }
+  let offDiff = 0;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const on = RT.coverNow(wx(i), wz(j)) === 3, off = OFF[idx(i, j)] === 3; land[idx(i, j)] = on && off ? 0 : 1; if (on !== off) offDiff++; }
   for (const [bx, bz, hl] of boats) {
     if (Math.abs(bx - ax) > R + 50 || Math.abs(bz - az) > R + 50) continue;
     const rr = Math.ceil((hl + 8) / C);
@@ -59,7 +85,7 @@ for (const P of PORTS) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = idx(i, j); let v = dL[k]; if (!v) continue; if (i) v = Math.min(v, dL[k - 1] + D1); if (j) { v = Math.min(v, dL[k - N] + D1); if (i) v = Math.min(v, dL[k - N - 1] + D2); if (i < N - 1) v = Math.min(v, dL[k - N + 1] + D2); } dL[k] = v; }
   for (let j = N - 1; j >= 0; j--) for (let i = N - 1; i >= 0; i--) { const k = idx(i, j); let v = dL[k]; if (!v) continue; if (i < N - 1) v = Math.min(v, dL[k + 1] + D1); if (j < N - 1) { v = Math.min(v, dL[k + N] + D1); if (i < N - 1) v = Math.min(v, dL[k + N + 1] + D2); if (i) v = Math.min(v, dL[k + N - 1] + D2); } dL[k] = v; }
   const dAt = (x, z) => { const i = ci(x), j = cj(z); return i < 0 || j < 0 || i >= N || j >= N ? 0 : dL[idx(i, j)]; };
-  const wet = (x, z) => RT.coverNow(x, z) === 3 && !boats.some(([bx, bz, hl]) => Math.hypot(bx - x, bz - z) < hl + 6);
+  const wet = (x, z) => water2(x, z) && !boats.some(([bx, bz, hl]) => Math.hypot(bx - x, bz - z) < hl + 6);
   const hullOK = (x, z, yaw, m = 0) => { const fx = Math.sin(yaw), fz = Math.cos(yaw); for (const a of [0, HL + m, -HL - m]) for (const s of [0, HW + m, -HW - m]) if (!wet(x + fx * a + fz * s, z + fz * a - fx * s)) return false; return true; };
   // land masses (4-neighbour)
   const comp = new Int32Array(N * N).fill(-1), comps = [];
@@ -74,9 +100,9 @@ for (const P of PORTS) {
   const inBld = (blds, x, z) => blds.some(B => { let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < B.length; i += 2) { x0 = Math.min(x0, B[i]); x1 = Math.max(x1, B[i]); z0 = Math.min(z0, B[i + 1]); z1 = Math.max(z1, B[i + 1]); } return x > x0 - 1 && x < x1 + 1 && z > z0 - 1 && z < z1 + 1; });
   // queue slots from a quay point L (n = outward normal, towards the water): along the nearest road within 150 m, else straight inland
   const queue = (Lx, Lz, nx, nz) => {
-    const { roads, blds } = near(Lx, Lz, 300), okP = (x, z) => RT.coverNow(x, z) !== 3 && RT.coverNow(x, z) >= 0 && !inBld(blds, x, z);
+    const { roads, blds } = near(Lx, Lz, 300), okP = (x, z) => dry2(x, z) && !inBld(blds, x, z);
     let best = null;
-    for (const p of roads) for (let i = 0; i + 3 < p.length; i += 2) { const d = segD(Lx, Lz, p[i], p[i + 1], p[i + 2], p[i + 3]); if (d < 150 && (!best || d < best.d)) best = { d, p, i }; }
+    for (const p of roads) for (let i = 0; i + 3 < p.length; i += 2) { const d = segD(Lx, Lz, p[i], p[i + 1], p[i + 2], p[i + 3]); if (d < ROAD_R && (!best || d < best.d)) best = { d, p, i }; }
     const q = [];
     if (best) {
       // nearest point on that segment, then walk the polyline away from the quay
@@ -91,7 +117,6 @@ for (const P of PORTS) {
         else { s += L; seg++; }
       }
     }
-    if (q.length < 4) { q.length = 0; for (let k = 0; k < 10; k++) { const x = Lx - nx * (10 + k * 6.5), z = Lz - nz * (10 + k * 6.5); if (!okP(x, z)) break; q.push([r1(x), r1(z), Math.atan2(nx, nz)]); } }
     return { q, road: !!best && q.length >= 4, rd: best ? best.d : 999 };
   };
   // berths on the quay of land mass `id` (coast cells within maxR of x, z): C = centre at the berth (HL + 9 m off the quay cell centre, so the
@@ -113,11 +138,12 @@ for (const P of PORTS) {
     }
     return res;
   };
-  const withQueue = (list, score) => { let best = null; for (const b of list.sort((p, q) => score(p) - score(q)).slice(0, 40)) { const Q = queue(b.Lx, b.Lz, b.nx, b.nz); if (Q.q.length < 4) continue; const sc = score(b) + (Q.road ? Q.rd * 2 : 400); if (!best || sc < best.sc) best = { ...b, ...Q, sc }; } return best; };
+  const why = { berths: 0, roadNear: 0, short: 0 };
+  const withQueue = (list, score) => { let best = null; why.berths += list.length; for (const b of list.sort((p, q) => score(p) - score(q)).slice(0, 200)) { const Q = queue(b.Lx, b.Lz, b.nx, b.nz); if (Q.rd < ROAD_R) why.roadNear++; if (!Q.road) { if (Q.rd < ROAD_R) why.short++; continue; } const sc = score(b) + Q.rd * 2; if (!best || sc < best.sc) best = { ...b, ...Q, sc }; } return best; };
   // port end: the land mass round the moored ferry berth
   let mainId = -1; { let bd = 1e9; for (let b = -40; b <= 40; b++) for (let a = -40; a <= 40; a++) { const i = ci(ax) + a, j = cj(az) + b, k = idx(i, j); if (land[k] && Math.hypot(a, b) < bd) { bd = Math.hypot(a, b); mainId = comp[k]; } } }
   const A = withQueue(berths(mainId, ax, az, 600), b => b.d);
-  if (!A) { console.error(`[ferries] ${P.id}: no port berth`); process.exit(1); }
+  if (!A) { console.error(`[ferries] ${P.id}: no port berth (${JSON.stringify(why)}: hull on water in both renders, a road within ${ROAD_R} m, 4 dry queue slots)`); process.exit(1); }
   // cheapest water path from A's run-out point (Dijkstra, 8 neighbours)
   const dist = new Float64Array(N * N).fill(Infinity), prev = new Int32Array(N * N).fill(-1), heap = [];
   const push = (k, d) => { heap.push([d, k]); let c = heap.length - 1; while (c) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
@@ -140,7 +166,7 @@ for (const P of PORTS) {
     if (!list.length) return;
     const b = withQueue(list, q => q.w); if (b && (!B || b.sc < B.sc)) B = { ...b, km2: c.km2 };
   });
-  if (!B) { console.error(`[ferries] ${P.id}: no island end`); process.exit(1); }
+  if (!B) { console.error(`[ferries] ${P.id}: no island end (${JSON.stringify(why)})`); process.exit(1); }
   // path: back from B's run-out to A's, then pull straight and smooth
   let cells = []; for (let k = idx(ci(B.Px), cj(B.Pz)); k >= 0; k = prev[k]) cells.push([wx(k % N), wz(Math.floor(k / N))]); cells.reverse();
   const clear = (x0, z0, x1, z1, m) => { const L = Math.hypot(x1 - x0, z1 - z0); for (let s = 0; s <= L; s += 5) if (dAt(x0 + (x1 - x0) * s / L, z0 + (z1 - z0) * s / L) < m) return false; return true; };
@@ -162,7 +188,7 @@ for (const P of PORTS) {
   let got = null;
   for (const m of [26, 22, 18, 14]) { got = build(m); if (!got.bad) break; }
   const { pts, flat, T, bad, firstBad } = got;
-  stats[P.id] = { len: Math.round(T.L), points: pts.length, clear: got.m, island_km2: +B.km2.toFixed(2), portQueue: A.q.length, portRoad: A.road, islandQueue: B.q.length, islandRoad: B.road, hullOff: bad };
+  stats[P.id] = { len: Math.round(T.L), points: pts.length, clear: got.m, island_km2: +B.km2.toFixed(2), portQueue: A.q.length, portRoad: A.road, islandQueue: B.q.length, islandRoad: B.road, portRoadM: Math.round(A.rd), islandRoadM: Math.round(B.rd), offlineDiffCells: offDiff, hullOff: bad };
   if (bad) { console.error(`[ferries] ${P.id}: hull off water at ${bad} of ${Math.floor(T.L / 5) + 1} checks, first at ${firstBad}`); process.exit(1); }
   const end = e => ({ c: [r1(e.Cx), r1(e.Cz)], land: [r1(e.Lx), r1(e.Lz)], yaw: +e.yaw.toFixed(4), q: e.q.map(([x, z, y]) => [x, z, +y.toFixed(3)]) });
   out.push({ id: P.id, city: P.city, en: P.en, a: end(A), b: end(B), path: flat });

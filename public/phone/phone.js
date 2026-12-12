@@ -531,7 +531,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const D2 = tp(); if (D2 === undefined) return wait; if (!D2) return card('🚌', m(T.noData));
       const lines = Object.entries(ws.busLines || {}).flatMap(([c, l]) => l.map(b => ({ ...b, c: J.busC[c] || '#64748b' }))), seen = new Set();
       const stops = near(D2.bus, 40, 900).filter(([, s]) => !seen.has(s.name) && seen.add(s.name)).slice(0, 4), lv = G.traffic.nearestBus?.(P, 700);
-      return (lv ? card(f('liveBus', { n: esc(lv.lineNo) }), m(`${esc(lv.lineName)}, ${dist(lv.dist)}`) + btn(T.busRide, shut(() => G.traffic.toggleBusRide()), '', lv.dist > 16) + (lv.dist > 16 ? note(T.busNear) : '')) : '')
+      return (lv ? card(f('liveBus', { n: esc(lv.showNo ?? lv.lineNo) }), m(`${esc(lv.showName ?? lv.lineName)}, ${dist(lv.dist)}`) + btn(T.busRide, shut(() => G.traffic.toggleBusRide()), '', lv.dist > 16) + (lv.dist > 16 ? note(T.busNear) : '')) : '')
         + (stops.map(([d, s]) => {
           const h = hash(s.name), ls = lines.length ? [...new Set([0, 1, 2].slice(0, 2 + h % 2).map(k => lines[(h >>> (k * 5)) % lines.length]))] : [];
           return card(`🚏 ${esc(s.name)} ${m(`${dist(d)}, ${dir(s)}${T.dirSfx}`)}`, ls.map(b => arr(`<span class=ln style="background:${b.c}">${esc(b.no)}</span> ${esc(b.name)}`, mmss(nextArr(s.name + b.no, b.headwayMin * 60)))).join('')
