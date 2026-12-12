@@ -1,4 +1,5 @@
 import { SEOUL_ORIGIN } from './districts.js';
+import { decodeEraTable } from './building-era.js';
 
 export function loadWorkerData(assetUrl) {
   const fetchWorkerJson = path => fetch(assetUrl(path)).then(r => r.ok ? r.json() : null).catch(() => null);
@@ -8,7 +9,9 @@ export function loadWorkerData(assetUrl) {
     fetchWorkerJson('data/worker-tables.json'),
     fetchWorkerJson('data/community.json'),
     fetch(assetUrl('data/road-structures.bin')).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null),
-  ]).then(([bc, tc, tables, cm, structs]) => {
+    // 준공연도 연대,구조 사이드카(src/building-era.js, scripts/bake-building-eras.mjs). 없으면 null → 용도별 팔레트
+    fetch(assetUrl('data/bldg-era.bin')).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null),
+  ]).then(([bc, tc, tables, cm, structs, bldgEra]) => {
     const hex = s => (typeof s === 'string' && s.length === 7 ? [1, 3, 5].map(o => Math.pow(parseInt(s.slice(o, o + 2), 16) / 255, 2.2)) : null);
     const sm = { panel: 1, stone: 2, brick: 3, glass: 4 }, dm = { crown: 1, band: 2, fins: 4, sign: 8 };
     const toRow = b => {
@@ -27,6 +30,6 @@ export function loadWorkerData(assetUrl) {
       let arr = commSigns.get(ck); if (!arr) commSigns.set(ck, arr = []);
       arr.push([wx, wz, 0, s[3] ?? 0, s[4]]);
     }
-    return { bldgColors, treeClear, tables: Array.isArray(tables) ? tables : null, community: cm && typeof cm === 'object' ? cm : null, commSigns, structs };
+    return { bldgColors, treeClear, tables: Array.isArray(tables) ? tables : null, community: cm && typeof cm === 'object' ? cm : null, commSigns, structs, bldgEra: bldgEra && decodeEraTable(bldgEra) };
   });
 }
