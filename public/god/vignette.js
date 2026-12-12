@@ -2,7 +2,7 @@
 // 일과(routines.json)로 짧은 장면 하나와 선택지를 보여 준다. 고른 것은 그 사람의 하루에 남는다:
 //   나의 생활 활동(koop:act), 외로운 시민의 오늘 외로움 풀기(psyche comfort, 상황판 집계에도 반영), 지갑, 그리고 흔적 한 줄.
 //   흔적은 다음에 같은 사람에게 깃들면 보이고, 일과가 바뀌면 그날 뒤에 이어지는 한 줄(f)과 두 번째 장면이 나온다.
-// 번들 밖 모듈. 새로 깃들 때만 불러온다(npc-spawn 시작 카드, 시민으로 살아보기). 깃든 동안만 15초에 한 번 npc.life를 읽는다.
+// 번들 밖 모듈. 시민으로 살아보기로 새로 깃들 때만 불러온다(게임 시작 카드에서는 부르지 않는다). 깃든 동안만 15초에 한 번 npc.life를 읽는다.
 // 글: public/data/god/vignettes.json (놀이용 글, 실제 사람이나 통계가 아님)
 const D = document, U = p => new URL(p, D.baseURI).href;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -38,16 +38,17 @@ function card(html, choices, onPick) {
   el.innerHTML = html + (choices ? `<div class="c">${choices.map((c, i) => `<button type="button" data-i="${i}"><kbd>${i + 1}</kbd><span translate="no">${esc(c)}</span></button>`).join('')}<button type="button" class="s" data-i="-1">${esc(J.ui.skip)}</button></div><div class="h">${esc(J.ui.hint)}</div>` : '');
   D.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
   let open = true;
-  const coarse = matchMedia('(pointer: coarse)').matches;
-  const close = () => { if (!open) return; open = false; removeEventListener('keydown', kd, true); el.classList.remove('on'); setTimeout(() => el.remove(), 300); if (choices && !coarse) G()?.renderer?.domElement?.requestPointerLock?.()?.catch?.(() => {}); };
+  const close = () => { if (!open) return; open = false; clearTimeout(auto); removeEventListener('keydown', kd, true); el.classList.remove('on'); setTimeout(() => el.remove(), 300); };
   const kd = e => {
     if (!choices) return;
     const i = e.code === 'Escape' ? -1 : /^Digit[1-3]$/.test(e.code) ? +e.code[5] - 1 : null;
     if (i == null || i >= choices.length) return; e.preventDefault(); e.stopImmediatePropagation(); pick(i);
   };
   const pick = i => { close(); onPick?.(i); };
-  if (choices) { D.exitPointerLock?.(); addEventListener('keydown', kd, true); el.querySelector('.c').onclick = e => { const b = e.target.closest('[data-i]'); b && pick(+b.dataset.i); }; G()?.ensureUi?.().then(u => u?.addBusy?.(() => open)).catch(() => {}); }
-  else { el.style.pointerEvents = 'none'; setTimeout(close, 7000); }
+  // 게임을 멈추지 않는다: 마우스 잠금을 풀지 않고, 고르지 않으면 20초 뒤 그냥 지켜보기로 닫힌다
+  if (choices) { addEventListener('keydown', kd, true); el.querySelector('.c').onclick = e => { const b = e.target.closest('[data-i]'); b && pick(+b.dataset.i); }; }
+  else el.style.pointerEvents = 'none';
+  const auto = setTimeout(close, choices ? 20000 : 7000);
   return close;
 }
 const G = () => window.__game;
