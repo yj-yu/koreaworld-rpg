@@ -2,7 +2,7 @@
 // 추정은 public/god/b5.js: Mini-IPIP 문항 + 깃든 하루 장면 선택(SJT) + 플레이 기록(public/god/playlog.js)을 베이즈 갱신.
 // 예측은 시민 마음 모형(public/data/npc/psyche.json)과 같은 식. 모두 모형 추정이며 진단이나 심리 검사가 아니다.
 // 기록은 이 브라우저(window.__god.s.b, playlog)에만 남는다. 번들 밖 모듈: 리포트, 문항, 분신이 필요할 때만 불러온다.
-import { T5, ITEMS, estimate, predict } from './b5.js';
+import { T5, ITEMS, SD_STOP, estimate, predict, itemPredict, nextItem, scaleScores } from './b5.js';
 const D = document, U = p => new URL(p, D.baseURI).href;
 const god = () => window.__god || { s: {}, sv() {} }, G = () => window.__game;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -41,7 +41,9 @@ export async function stats() {
   await data();
   const b = B(), log = await import(U('god/playlog.js')).then(m => m.summary()).catch(() => null);
   const sjt = (b.sjt || []).map(([id, i]) => [sceneKeys(id), i]).filter(x => x[0]);
-  const est = estimate({ items: b.it || {}, sjt, log, demo: b.demo }, P?.b5);
+  // 예측으로 확정한 문항(b.pc)은 이미 장면과 기록에서 온 정보라 다시 증거로 세지 않는다 (척도 점수에만 쓴다)
+  const items = Object.fromEntries(Object.entries(b.it || {}).filter(([i]) => !b.pc?.[i]));
+  const est = estimate({ items, sjt, log, demo: b.demo }, P?.b5);
   return { est, log, nItems: Object.keys(b.it || {}).length, nSjt: sjt.length };
 }
 
@@ -62,7 +64,7 @@ const CSS = `#god-me{position:fixed;inset:0;z-index:60;display:grid;place-items:
 #god-me-peek,#god-q{position:fixed;right:14px;top:calc(46% + 120px);z-index:45;width:min(272px,42vw);padding:9px 11px 8px;border-radius:12px;background:linear-gradient(165deg,#221a35e8,#0e131ceb);border:1px solid #fbbf2444;color:#e5e7eb;font:500 12px/1.45 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;opacity:0;transition:opacity .25s;overflow:hidden}
 #god-q{top:46%;transform:translateY(-50%);border-color:#c4b5fd2b}#god-me-peek.on,#god-q.on{opacity:1}#god-me-peek small,#god-q small{color:#fbbf24;font-weight:800;font-size:10.5px}#god-me-peek b{color:#fff}#god-me-peek p{margin:2px 0 0;color:#94a3b8;font-size:11px}
 #god-q p{margin:4px 0 6px;color:#f1f5f9;font-size:12.5px}#god-q .c{display:flex;gap:4px}#god-q button,#god-me-peek button{all:unset;cursor:pointer;padding:3px 0;flex:1;text-align:center;border-radius:7px;background:#ffffff14;color:#fff;font-weight:800;font-size:11.5px}
-#god-me-peek button{flex:none;margin-top:5px;padding:3px 9px;background:#7c3aed}#god-q button:hover{background:#ffffff2a}#god-q .lk{display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-top:3px}
+#god-me-peek button{flex:none;margin-top:5px;padding:3px 9px;background:#7c3aed}#god-q button:hover{background:#ffffff2a}#god-q button.pd{box-shadow:inset 0 0 0 1.5px #4ade80}#god-q .lk{display:flex;justify-content:space-between;font-size:10px;color:#64748b;margin-top:3px}
 #god-q .f{display:flex;justify-content:space-between;margin-top:4px;font-size:10.5px;color:#64748b}#god-q .f u{cursor:pointer;text-decoration:none;color:#94a3b8}
 #god-q .tb{position:absolute;left:0;bottom:0;height:2px;width:100%;background:#a78bfa;transform-origin:left;animation:god-q-t 15s linear forwards}@keyframes god-q-t{to{transform:scaleX(0)}}
 body.mb-touch #god-me-peek,body.mb-touch #god-q{right:calc(64px + var(--mb-r,0px));top:calc(92px + var(--mb-t,0px));transform:none}body.photo-mode #god-me-peek,body.photo-mode #god-q{display:none}`;
@@ -82,20 +84,23 @@ export async function peek() {
   el.querySelector('button').onclick = () => { clearTimeout(t); el.remove(); report(); };
 }
 
-/** 성격 문항 하나를 오른쪽에 작게. 15초 안에 안 고르면 그냥 사라진다. 1~5 키, 0 키는 그만 묻기 */
-export function askItem() {
-  const g = god(), b = B(); if (g.s.q === 0 || D.getElementById('god-q') || D.getElementById('god-vg') || D.getElementById('god-me')) return;
+/** 성격 문항 하나를 오른쪽에 작게. 15초 안에 안 고르면 그냥 사라진다. 1~5 키, 0 키는 그만 묻기.
+ *  적응형: 플레이와 장면 선택으로 이미 확실한 특성은 묻지 않고, 정보가 가장 많은 문항 하나만. 플레이로 예측한 답에 표시가 있다 */
+export async function askItem() {
+  const g = god(), b = B(); if (g.s.q === 0 || D.querySelector('#ph.on') || D.getElementById('god-q') || D.getElementById('god-vg') || D.getElementById('god-me')) return;
   const st = G()?.st; if (!st || st.mode === 'fly' || (st.mode === 'drive' && Math.abs(st.car?.speed || 0) > 3)) return;
-  const it = b.it ||= {}, i = ITEMS.findIndex((_, j) => it[j] == null); if (i < 0) return;
+  const it = b.it ||= {}, { est } = await stats(), i = nextItem(est, it); if (i < 0) { b.qt = Date.now(); g.sv(); return; } // 더 물을 것이 없으면 4분 뒤에 다시 본다
+  if (D.getElementById('god-q') || D.getElementById('god-vg')) return;
+  const pr = itemPredict(est, i);
   b.qt = Date.now(); g.sv(); style();
   const el = D.createElement('div'); el.id = 'god-q'; el.setAttribute('role', 'dialog');
-  el.innerHTML = `<small><span>나를 알아가는 질문</span> ${Object.keys(it).length + 1}/20</small><p>${esc(ITEMS[i][2])}</p>`
-    + `<div class="c">${[1, 2, 3, 4, 5].map(x => `<button type="button" data-x="${x}">${x}</button>`).join('')}</div><div class="lk"><span>전혀 아니다</span><span>매우 그렇다</span></div>`
+  el.innerHTML = `<small><span>나를 알아가는 질문</span> ${Object.keys(it).length + 1}</small><p>${esc(ITEMS[i][2])}</p>`
+    + `<div class="c">${[1, 2, 3, 4, 5].map(x => `<button type="button" data-x="${x}"${x === pr.best && pr.conf > .38 ? ' class="pd"' : ''}>${x}</button>`).join('')}</div><div class="lk"><span>전혀 아니다</span><span>매우 그렇다</span></div>`
     + `<div class="f"><span>1~5 키, 0 키는 그만 묻기</span><u data-x="0">그만 묻기</u></div><i class="tb"></i>`;
   D.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
   let open = true;
   const close = () => { if (!open) return; open = false; clearTimeout(t); removeEventListener('keydown', kd, true); el.classList.remove('on'); setTimeout(() => el.remove(), 300); };
-  const ans = x => { close(); if (x === 0) { g.s.q = 0; g.sv(); return; } it[i] = x; g.sv(); const n = Object.keys(it).length; if (n === 5 || n === 20) setTimeout(peek, 1500); };
+  const ans = x => { close(); if (x === 0) { g.s.q = 0; g.sv(); return; } it[i] = x; g.sv(); const n = Object.keys(it).length; if (n === 5 || n === 12) setTimeout(peek, 1500); };
   const kd = e => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement?.tagName || '')) return;
     const m = /^Digit([0-5])$/.exec(e.code); if (!m) return; e.preventDefault(); e.stopImmediatePropagation(); ans(+m[1]);
@@ -103,6 +108,30 @@ export function askItem() {
   addEventListener('keydown', kd, true);
   el.onclick = e => { const x = e.target.closest('[data-x]'); x && ans(+x.dataset.x); };
   const t = setTimeout(close, 15000);
+}
+
+// ---- 폰 심리검사 앱 (playlog.js가 G.phoneApps에 등록, 그리기는 여기서) ----
+let cache = null;
+const refreshCache = ui => stats().then(r => { cache = r; cache.t = Date.now(); ui?.refresh?.(); });
+export function phoneRender(ui) {
+  if (!cache) { refreshCache(ui); return ui.note('불러오는 중'); }
+  if (Date.now() - cache.t > 5000) { cache.t = Date.now(); refreshCache(ui); } // 플레이가 쌓인 만큼 예측을 다시 (5초에 한 번까지)
+  const { est, nItems } = cache, b = B(), it = b.it ||= {}, g = god(), sc = scaleScores(it);
+  const ansI = (i, x) => () => { it[i] = x; if (b.pc) delete b.pc[i]; g.sv(); refreshCache(ui); };
+  const order = ITEMS.map((_, i) => i).filter(i => it[i] == null);
+  // 정보가 많은 문항부터. 이미 확실한 특성의 문항은 뒤로 접는다
+  const need = [], known = []; for (const i of order) { const k = T5.indexOf(ITEMS[i][0]); (Math.sqrt(est.S[k][k]) < SD_STOP ? known : need).push(i); }
+  const nxt = nextItem(est, it); if (nxt >= 0) need.sort((a, c) => (a === nxt ? -1 : c === nxt ? 1 : 0));
+  const q = i => { const p = itemPredict(est, i); return `<div class=card><h4>${esc(ITEMS[i][2])}</h4><div style="display:flex;gap:4px">${[1, 2, 3, 4, 5].map(x => `<button class="btn${x === p.best && p.conf > .38 ? ' g' : ''}" style="flex:1;padding:6px 0;min-width:0" data-k=${ui.A(ansI(i, x))}>${x}</button>`).join('')}</div>${p.conf > .38 ? ui.m(`<span>초록은 플레이로 예측한 답</span> (${Math.round(p.conf * 100)}%)`) : ''}</div>`; };
+  const confirmAll = () => { for (const i of order) { const p = itemPredict(est, i); if (p.conf > .38) { it[i] = p.best; (b.pc ||= {})[i] = 1; } } g.sv(); refreshCache(ui); };
+  const nPred = order.filter(i => itemPredict(est, i).conf > .38).length;
+  const res = T5.map((k, i) => { const s = sc[k], n = ['개방성', '성실성', '외향성', '친화성', '정서 민감성'][i]; return ui.row(['🔭', '📋', '🎤', '🤝', '🌧️'][i], n, `${s ? `<span>척도 점수</span> ${s.m.toFixed(1)}/5 (${s.n}<span>문항</span>), ` : ''}<span>모형 백분위</span> ${Math.round(est.pct[i])} (${Math.round(est.lo[i])}~${Math.round(est.hi[i])})`, '', () => { ui.close?.(); report(); }); }).join('');
+  return ui.card('🧠 심리검사 (Mini-IPIP 20문항)', ui.m(`<span>답한 문항</span> ${nItems}/20. <span>게임 플레이와 장면 선택으로 이미 답이 짐작되는 문항은 뒤로 접고, 꼭 필요한 문항만 앞에 둡니다.</span>`))
+    + (need.length ? ui.h4(`꼭 필요한 문항 ${need.length}`) + need.slice(0, 6).map(q).join('') : ui.note('플레이로 이미 충분히 짐작되어 더 묻지 않아도 됩니다. 원하면 아래 문항을 답해 더 정확하게 할 수 있어요.'))
+    + (nPred ? ui.btn(`✅ 예측 답이 맞으면 한 번에 확정 (${nPred})`, confirmAll, 'k') : '')
+    + (known.length ? ui.h4(`플레이로 짐작되는 문항 ${known.length}`) + known.slice(0, 4).map(q).join('') : '')
+    + ui.h4('검사 결과') + res + ui.btn('🪞 자세한 리포트와 예측 보기', () => { ui.close?.(); report(); }, 'g')
+    + ui.note('Mini-IPIP(Donnellan 외 2006) 공개 문항의 비공식 번역입니다. 한국 규준이 없어 백분위는 모형 추정이며 진단이 아닙니다. 기록은 이 브라우저에만 남습니다.');
 }
 
 /** 나의 성격 리포트 창 */
