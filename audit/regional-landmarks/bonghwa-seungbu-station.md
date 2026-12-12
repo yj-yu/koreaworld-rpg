@@ -19,3 +19,19 @@ Reproduce with `blender -b -t 6 --python-exit-code 1 -P scripts/blender/gen_hero
 ## Next regional revision
 
 Keep the **Bonjeoksa Three-story Stone Pagoda in Taebaek** next in the regional revision queue. The May 2017 field photographs and account establish a drip groove on the first roof stone. The measured survey catalogue identifies the comparison on p. 85, underside plan on p. 121 and section on p. 123. Use those sheets or a clear low oblique to resolve the groove depth and corner returns before cutting it. Verify the full hill-backed silhouette and underside section after any supported edit. Preserve its 2.97 m reconstruction height, finial socket, unplaced status and ceilings of 341,164 bytes, 6,332 triangles, one draw call and zero textures. [Taebaek audit](taebaek-bonjeoksa-pagoda.md) [May 2017 field account](https://12977705.tistory.com/8725416) [Measured survey catalogue](https://dl.nanet.go.kr/detail/MONO12024000009701)
+
+## Trackside canopy trim
+
+The December 25, 2024 frontal view shows a continuous pale strip at the edge of the blue canopy, meeting the feet of the pale curved ribs. The oblique published in June 2022 shows the same junction in shadow. The baseline had a blue front lip. The revision colors the existing full-width lip and ribs pale cool gray, with the edge ribs marking the visible outline of the curved ends. The 57 mm lip height is a model estimate and the exact finish, fasteners and any trim behind the end ribs are unresolved. The public photographs served as visual references. [December 2024 frontal view](https://jungwa686.tistory.com/15974204) [June 2022 oblique](https://www.etoday.co.kr/news/view/2141559)
+
+The [baseline close oblique](bonghwa-seungbu-station-canopy.jpg) and [revised close oblique](bonghwa-seungbu-station-trim-revision-canopy.jpg) use the same camera and show how the ribs meet the continuous strip. The [full trackside oblique](bonghwa-seungbu-station-trim-revision-trackside.jpg) shows the same low roof, shallow sloping return and curved canopy over the right-hand bays seen in the June 2022 view. The Blender reimport checks the front lip position and vertex color at 19 points across its span, along with the roof crown, four slopes, canopy section and recessed grille.
+
+Focused validation passed at 1,444,500 bytes, 18,504 triangles, one draw call and zero textures, with zero warnings. The Y-up export is 21.36 x 3.65 x 8.60 m (X/Y/Z) with a centered Y=0 base. The OSM-derived origin remains [129.0838955, 36.99365635]. The station is unplaced pending independent validation of the wall footprint, contact grade and tentative 245-degree trackside bearing.
+
+## Next regional revision
+
+Carry forward Taebaek's Bonjeoksa Three-story Stone Pagoda for the first-roof drip groove. The May 2017 field account identifies the groove on the original first roof. Use the measured underside plan and section on pp. 121 and 123, or an unobstructed soffit photo, to resolve its depth and corner returns before editing. Verify the full silhouette and groove in Blender. Preserve the 2.97 m reconstruction height, finial socket, 341,164-byte and 6,332-triangle ceilings, one draw call, zero textures and unplaced status. [Taebaek audit](taebaek-bonjeoksa-pagoda.md) [May 2017 field account](https://12977705.tistory.com/8725416) [Measured survey catalogue](https://dl.nanet.go.kr/detail/MONO12024000009701)
+
+## 한국어 요약
+
+봉화 승부역의 2022년 사선 사진과 2024년 정면 사진을 대조해 파란 차양 앞쪽의 밝은 띠와 곡선 살대가 이어지도록 정점색을 보정했다. 띠의 높이 57 mm와 마감색은 추정치이며 끝부분의 안쪽 마감과 체결 방식은 확인되지 않았다. 블렌더에서 GLB를 다시 불러와 차양 앞쪽 19곳을 확인하고, 같은 시점에서 보정 전후와 건물 전체 윤곽을 비교했다. 배치에는 건물 외곽, 접지 높이와 방위의 독립적인 확인이 필요하다. 다음 보정 후보는 태백 본적사지 삼층석탑의 첫 지붕돌 물끊기 홈이다.
