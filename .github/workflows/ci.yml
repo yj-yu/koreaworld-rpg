@@ -8,13 +8,11 @@ on:
 permissions:
   contents: read
 
-# Many threads and the asset loop push to main every few minutes, and each run takes 30 to 45 min.
-# Without this, dozens of runs held every runner and Pages deploys waited in the queue.
-# main: one run at a time, a newer push replaces the waiting one (the running one finishes, so main still gets results).
-# PR branches: a new push cancels the older run.
+# 여러 스레드와 에셋 루프가 몇 분마다 main에 push하고 한 번에 30~45분 걸린다. main도 PR도 최신 커밋만 검사한다:
+# 새 push가 오면 진행 중인 실행을 취소한다.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: true
 
 jobs:
   verify:

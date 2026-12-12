@@ -1,0 +1,13 @@
+{
+  "id": "yeongyang-sanhaeri-stone-brick-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Brick Pagoda in Sanhae-ri, Yeongyang (영양 산해리 오층모전석탑)",
+  "files": ["models/heroes/yeongyang-sanhaeri-stone-brick-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.069496721185, 36.5848625730672],
+  "notes": "Original Blender geometry for National Treasure 187 at the riverside site in Sanhae-ri, Ibam-myeon, Yeongyang. The Korea Heritage Service portal supplies the provisional WGS84 locator and front photograph (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113701870000). The KHS digital record lists height 11.42 m and a plan depth of 6.93 m (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1113701870000&ctptUid=13898859666479200067). The model uses that depth at the lowest footing; the measurement endpoints are unconfirmed. The modeled 6.65 m transverse width, five eave spans from 4.82 to 2.75 m, 0.085 m band projection per face and 0.57 m niche recess are estimates. Academy of Korean Studies photographs and description support the five stepped roofs, doubled projecting courses and granite-framed south niche (https://encykorea.aks.ac.kr/Article/E0023788). Reimported Blender renders and rays checked the taper, roof courses, bands and recessed opening. Meters, +Y up with centered Y=0 base. Model +Z faces the documented south niche. The asset is unplaced pending independent footing-center, grade and surveyed bearing checks. Footing shape, weathering, niche interior and exact stone joints are simplified. See audit/regional-landmarks/yeongyang-sanhaeri-stone-brick-pagoda.md."
+}

@@ -1,6 +1,7 @@
 // 지방 강변,해변 산책로 소품: 물 쪽 난간, 물을 보는 의자, 땅 쪽 가로등. 절차적 추정(실측 아님: 산책로 선은 추정, 소품 위치,간격 데이터 없음)
 // 선: public/props/promenades.json(scripts/bake-regional-promenades.mjs)
 //   해변(해운대,광안리): WorldCover 모래 칸 육지 끝 + 3m, 물 쪽 water(+1 = 진행 방향 왼쪽)
+//   바닷가 산책로(해운대 동백섬,마린시티,미포, 광안리 민락,남천, 여수 종포,돌산): public/props/seafronts.json(scripts/bake-seafronts.mjs, 해안선 30 m 안 OSM 보행 길, 마린시티는 해안선 + 3.4 m), 해변 선 뒤에
 //   강변(태화강,금호강,갑천): bldg-b public/traffic-ext/bike-paths.json 둑 자전거길 그대로(복사 안 함), 물 쪽은 promenades.json rivers[].water
 // 소품(선의 호 길이 s로 정함, 청크와 무관하게 같은 자리):
 //   난간: 물 쪽 d = +2.6m에 기둥(0.06 × 1.1m) 2.5m마다, 이웃 기둥 사이 가로대 2(높이 0.5, 1.0m). 60m마다 4m 틈(물가 내려가는 곳)
@@ -22,9 +23,10 @@ export function make(L) {
   const isKr = (o, { tx, tz }) => !!o.manifest?.chunks && !o.manifest.chunks[tx + ',' + tz];
   const POST = 2.5, GAPE = 60, GAPW = 4, BENCH = 45, LAMP = 30, DR = 2.6, DB = 1.6, DL = -2.2, C0 = 500;
   // 선 목록 [{ id, kind, P: [[x, z]...], water }]
-  const linesOf = (prom, bike) => {
+  const linesOf = (prom, bike, sea) => {
     const out = [], pairs = p => { const o = []; for (let i = 0; i + 1 < p.length; i += 2) o.push([p[i], p[i + 1]]); return o; };
     for (const b of prom?.beaches || []) b.paths.forEach((p, i) => out.push({ id: b.id, kind: 'beach', P: pairs(p), water: b.water[i] }));
+    for (const f of sea?.fronts || []) f.paths.forEach((p, i) => out.push({ id: f.id, kind: 'sea', P: pairs(p), water: f.water[i] }));
     for (const r of bike?.rivers || []) { const w = prom?.rivers?.find(q => q.id === r.id)?.water; r.paths.forEach((p, i) => w && w[i] && out.push({ id: r.id, kind: 'river', P: pairs(p), water: w[i] })); }
     return out;
   };
@@ -172,9 +174,9 @@ export function make(L) {
   const create = (o, data) => {
     let inner = null, dead = false, loading = !data;
     const night = nightLayer(o);
-    const build = (prom, bike) => {
+    const build = (prom, bike, sea) => {
       if (dead || inner) return;
-      const lines = linesOf(prom, bike), samples = samplesOf(lines);
+      const lines = linesOf(prom, bike, sea), samples = samplesOf(lines);
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [450, 280], move: 60, target: 'coll', col: true,
         compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, samples, cover: o.coverAt }) : []; },
@@ -183,10 +185,10 @@ export function make(L) {
       inner.mesh.name = 'promenades';
       inner.lines = lines;
     };
-    if (data) build(data.prom, data.bike);
+    if (data) build(data.prom, data.bike, data.sea);
     else {
       const u = f => new URL(f, import.meta.url).href, get = f => fetch(u(f)).then(r => (r.ok ? r.json() : null));
-      Promise.all([get('./promenades.json'), get('../traffic-ext/bike-paths.json')]).then(([p, b]) => p && b && build(p, b)).catch(() => {}).finally(() => { loading = false; });
+      Promise.all([get('./promenades.json'), get('../traffic-ext/bike-paths.json'), get('./seafronts.json').catch(() => null)]).then(([p, b, f]) => p && b && build(p, b, f)).catch(() => {}).finally(() => { loading = false; });
     }
     return {
       get items() { return inner?.items || []; }, get busy() { return loading || !!inner?.busy; }, get mesh() { return inner?.mesh; }, get lines() { return inner?.lines || []; },

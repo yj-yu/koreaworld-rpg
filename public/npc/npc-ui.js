@@ -98,6 +98,7 @@ export function create(X) {
   let life = null, LV;
   const lifeKey = KEY + '.life', G = () => window.__game, todIdx = h => (h < 6.5 || h >= 19.5 ? 2 : h < 10 ? 3 : h < 17 ? 0 : 1);
   let lx = null, lxP = null;
+  const WT = '💳 자리 비운 사이 {n} 씨의 지갑: 월급 +{i}, 생활비 -{o} (추정)';
   // 신과 몸 (public/god/body.js): 깃들면 욕구, 지갑, 연락처, 집, 관계가 그 시민의 것으로 바뀌고, 돌아오면 나의 캐릭터('me') 것으로 돌아온다
   const BP = import(/* @vite-ignore */ new URL('god/body.js', D.baseURI).href).catch(() => null);
   const bodyTo = (id, n) => BP.then(B => B?.switchTo(id, n, { find: findNpc, toXZ: (la, lo) => [toX(lo), toZ(la)] }) || { fresh: false, away: 0 });
@@ -116,7 +117,9 @@ export function create(X) {
     try { localStorage[lifeKey] = n.uuid; } catch {}
     // 빙의: 그 시민의 마음 상태가 나의 생활 욕구의 시작값이 된다 (외로우면 친구, 스트레스면 에너지와 재미가 낮게)
     //   처음 깃든 몸이나 오래(AWAY_H) 떠나 있던 몸만 맞춘다. 금방 돌아온 몸은 떠날 때 그대로 (조용한 이어하기도 같은 규칙)
-    bodyTo(n.uuid, n).then(r => { const seed = r.fresh || r.away > 6; if (quiet && !seed) return; return syP().then(() => { if (life?.n !== n) return; const s = PY?.state(n), p = s?.p, U = SJ?.ui || {};
+    bodyTo(n.uuid, n).then(r => { const seed = r.fresh || r.away > 6, x = r.settle;
+      // 떠나 있던 사이 이 사람이 스스로 산 몫: 월급이 들어오고 생활비가 나갔다 (body.js settleWallet, 단순화)
+      if (x && !quiet && (x.inc || x.out)) { const w = v => v.toLocaleString() + (window.__i18n?.on ? ' won' : '원'); setTimeout(() => onToast?.((window.__i18n?.tr?.(WT) ?? WT).replace('{n}', n.displayName).replace('{i}', w(x.inc)).replace('{o}', w(x.out))), 4200); } if (quiet && !seed) return; return syP().then(() => { if (life?.n !== n) return; const s = PY?.state(n), p = s?.p, U = SJ?.ui || {};
       const need = seed && p ? { soc: p.lonely && !s.r.friend ? 25 : p.iso ? 45 : 70, ene: p.stress ? 40 : p.timePoor ? 50 : 75, fun: p.ls <= 5 ? 35 : p.ls >= 8 ? 80 : 60, hun: 70, hyg: 80 } : void 0;
       const tx = p ? fmtTpl(U.live, [n.displayName, SJ.sitT?.[s.r.friend ? 'relief' : s.t.sit] || '', p.ls]) : '';
       dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'possess', need, t: tx, quiet: !!quiet } })); quiet || !tx || setTimeout(() => onToast?.(tx), 2600); }); });
@@ -133,7 +136,7 @@ export function create(X) {
     const dir = (x, z) => ui.rd.dirs[round(((atan2(x - px, pz - z) * 57.3 + 360) % 360) / 45) & 7], ak = ui.ak[b[2]] || b[2];
     const pay = (xp, won, m, mt, la, lo) => {
       // 경험치는 신에게, 돈은 지금 몸의 지갑으로 (quests 모듈을 거쳐야 메모리 값과 저장값이 어긋나지 않는다)
-      g?.quests?.().then(q => q?.addXp?.(xp, won), () => {});
+      g?.ensureQuests?.().then(q => q?.addXp?.(xp, won), () => {});
       if (m) { addMem(getMem(m), mt, Date.now(), .85, la, lo, ['p']); saveMem(m); }
     };
     if (d <= 45 && !life.done.has(k)) { life.done.add(k); pay(40, 2e3, n, fmtTpl(L.mem, [an.label, ak]), an.lat, an.lon); onToast?.(fmtTpl(L.done, [ak, an.label])); }

@@ -1,0 +1,13 @@
+{
+  "id": "uiryeong-bocheonsa-stupa",
+  "kind": "landmark",
+  "name": "Stupa at Bocheonsa Temple Site, Uiryeong (의령 보천사지 승탑)",
+  "files": ["models/heroes/uiryeong-bocheonsa-stupa.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.236534260336, 35.3098896491956],
+  "notes": "Original Blender reconstruction of Treasure 472, separate from the nearby three-story pagoda. Provisional WGS84 locator from the KHS map at https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123804720000. KHS and the Academy publish the 3.35 m height used for the model (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1123804720000&ctptUid=13898859670166200374 and https://encykorea.aks.ac.kr/Article/E0023557). The 2.12 m square plinth, 1.88 m roof span before relief, roof rise, stone course heights and carved profiles are model estimates. The exported approach was compared with the official full photograph at https://www.heritage.go.kr/unisearch/images/treasure/1622679.jpg for the octagonal profile, projecting lotus cap, thick ribbed roof and missing finial. The roof close-up at https://digital.khs.go.kr/record/imageViewObjectStorageFile.do?ichDataUid=13984288439945780157&type=T shows the raised hips and floral ends. Blender renders and GLB ray checks verified eight elevated hips and projecting ornaments. Petal relief is simplified and pedestal dragon, cloud and middle support ornament details are omitted. Focused validation passed at 705920 bytes, 10224 triangles, one draw call and zero textures. Meter units, +Y up, base centered at Y=0, local +Z toward the false door. Unplaced pending independent footing center, ground contact and true bearing checks. See audit/regional-landmarks/uiryeong-bocheonsa-stupa.md."
+}

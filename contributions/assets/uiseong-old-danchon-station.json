@@ -1,0 +1,13 @@
+{
+  "id": "uiseong-old-danchon-station",
+  "kind": "landmark",
+  "name": "Former Danchon Station, Uiseong (의성 구 단촌역)",
+  "files": ["models/heroes/uiseong-old-danchon-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.6751672, 36.4217430],
+  "notes": "Unplaced original Blender station-house exterior at 29-6 Jangteo-gil, Danchon-myeon, Uiseong. The provisional WGS84 base center is [128.6751672, 36.4217430] from OpenStreetMap way 505296668 (https://www.openstreetmap.org/way/505296668). Its generalized outline gives approximate 14.2 x 9.0 m dimensions and a forecourt-facing normal near 243 degrees true, inferred from the adjacent road and approach; verify the exact center, bearing and grade before placement. No measured architectural dimensions were located. The GLB uses meters and +Y up with the wall-base center at Y=0 and the forecourt facing local +Z. Estimated total bounds are 14.87 x 5.32 x 12.38 m including eaves, rear canopy and entry ramp. Uiseong County's photograph published in January 2024 and a later forecourt photograph establish the red tile, pale walls, raised transverse gable and independent shallow metal entry hood (https://www.imaeil.com/page/view/2024011710162465511, https://www.kbsm.net/news/view.php?idx=488316). An earlier trackside oblique establishes the rear canopy and supports (https://hnlee6.tistory.com/572); current rear trim and openings remain uncertain. Forecourt, hood and trackside renders of the reimported GLB were compared against the photographs. Geometry checks verified both ridge heights, the separate hood, its two brackets, the recessed door, ramp and rear canopy. Focused validation passed at 366588 bytes, 4680 triangles, one draw call and zero textures. Profiles, glazing, colors, sign lettering layout and threshold dimensions are estimates. See audit/regional-landmarks/uiseong-old-danchon-station.md."
+}

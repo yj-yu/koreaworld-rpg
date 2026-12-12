@@ -1,10 +1,11 @@
+import { hypot } from '../lib/hyp.js';
 // NPC 장소별 일상 (번들 밖 모듈, src/npc/index.js가 준비 뒤 한 번 불러옴. 실패하면 기존 군중 그대로)
 //   mul: 출퇴근 시간 지하철역 주변, 등하교 시간 학교 주변, 밤 번화가(홍대, 이태원, 강남역, 신촌, 건대) 청크의 보행 인파 배율
 //   ar : 새로 나오는 군중의 모습 (학교 앞 아이, 학생 / 역 앞 직장인 / 공원 어르신), 확률은 places.json k
 //   seat, free: 쉬는 시민이 앉을 근처 빈 벤치 고르기, 비우기 (한 벤치 한 명)
 //   ex : 걷지 않고 서 있는 사람 (초등학교 앞 하교 마중 보호자와 아이 / 노점, 라면 가판 뒤 상인 / 벤치 앞에서 이야기하는 어르신 2~3명 / 홍대, 신촌 거리 공연자와 관객)
 // 데이터: public/data/npc/places.json (scripts/bake-npc-places.mjs). 시간대 규칙은 추정이다.
-const { hypot, floor, PI, sin, cos, atan2, max, min } = Math;
+const { floor, PI, sin, cos, atan2, max, min } = Math;
 const inW = (h, ws) => ws.some(([a, b]) => h >= a && h < b);
 const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return x >>> 0; };
 

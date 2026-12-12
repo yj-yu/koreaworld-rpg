@@ -17,7 +17,11 @@ NICHE_BOTTOM = 1.27
 NICHE_HEIGHT = 1.53
 NICHE_WIDTH = 1.16
 NICHE_DEPTH = 0.56
-NICHE_FRONT = -1.25
+BODY_BOTTOM = 1.17
+BODY_FRONT_BOTTOM = -1.33
+BODY_FRONT_TOP = -1.245
+# Small setback at the joint between the frame and the corner stones.
+FRAME_SETBACK = 0.006
 
 # Bottom elevation, overall eave span, total roof height, width at underside.
 ROOFS = (
@@ -30,6 +34,18 @@ ROOFS = (
 GRANITE = (0.36, 0.29, 0.21)
 CAP = (0.41, 0.36, 0.29)
 INTERIOR = (0.15, 0.115, 0.08)
+
+
+def body_front(z):
+    fraction = (z - BODY_BOTTOM) / (ROOFS[0][0] - BODY_BOTTOM)
+    return BODY_FRONT_BOTTOM + fraction * (BODY_FRONT_TOP - BODY_FRONT_BOTTOM)
+
+
+def frame_front(z):
+    return body_front(z) + FRAME_SETBACK
+
+
+NICHE_FRONT = frame_front(NICHE_BOTTOM + NICHE_HEIGHT / 2)
 
 
 class Masonry:
@@ -106,22 +122,27 @@ class Masonry:
         self.course(1.04, 1.17, 2.80, 3)
 
     def first_body(self):
-        bottom, top = 1.17, ROOFS[0][0]
+        bottom, top = BODY_BOTTOM, ROOFS[0][0]
         half_opening = NICHE_WIDTH / 2
         niche_back = NICHE_FRONT + NICHE_DEPTH
         self.block(bottom, top, (-1.07, 1.07, niche_back, 1.33),
                    (-1.02, 1.02, niche_back, 1.24), INTERIOR)
         # Separate corner stones frame the opening and continue along both side elevations.
-        self.block(bottom, top, (-1.33, -0.88, -1.33, 1.33),
-                   (-1.245, -0.86, -1.245, 1.24))
-        self.block(bottom, top, (0.88, 1.33, -1.33, 1.33),
-                   (0.86, 1.245, -1.245, 1.24))
-        for left, right in ((-0.89, -half_opening), (half_opening, 0.89)):
-            self.stone(NICHE_BOTTOM, NICHE_BOTTOM + NICHE_HEIGHT,
-                       (left, right, NICHE_FRONT, niche_back + 0.02), CAP)
+        self.block(bottom, top, (-1.33, -0.88, BODY_FRONT_BOTTOM, 1.33),
+                   (-1.245, -0.86, BODY_FRONT_TOP, 1.24))
+        self.block(bottom, top, (0.88, 1.33, BODY_FRONT_BOTTOM, 1.33),
+                   (0.86, 1.245, BODY_FRONT_TOP, 1.24))
+
+        def frame(low, high, left, right, color=GRANITE):
+            back = niche_back + 0.02
+            self.block(low, high, (left, right, frame_front(low), back),
+                       (left, right, frame_front(high), back), color)
+
         lintel = NICHE_BOTTOM + NICHE_HEIGHT
-        self.stone(bottom, NICHE_BOTTOM, (-0.89, 0.89, NICHE_FRONT, niche_back + 0.02))
-        self.stone(lintel, top, (-0.87, 0.87, NICHE_FRONT, niche_back + 0.02))
+        for left, right in ((-0.89, -half_opening), (half_opening, 0.89)):
+            frame(NICHE_BOTTOM, lintel, left, right, CAP)
+        frame(bottom, NICHE_BOTTOM, -0.89, 0.89)
+        frame(lintel, top, -0.88, 0.88)
         self.block(bottom, top, (-0.89, 0.89, 0.92, 1.33),
                    (-0.87, 0.87, 0.92, 1.24))
 
@@ -199,6 +220,14 @@ def verify(scene):
     assert abs(sill.z - NICHE_BOTTOM) < 0.001
     assert abs(head.z - sill.z - NICHE_HEIGHT) < 0.001
 
+    # Sample the four frame stones and their neighbors across the taper.
+    for x, z in ((0, 1.22), (-0.73, 1.40), (0.73, 1.40),
+                 (-0.73, 2.62), (0.73, 2.62), (0, 2.96)):
+        frame = hit((x, -5, z), (0, 1, 0))
+        pier = hit(((1 if x >= 0 else -1) * 1.02, -5, z), (0, 1, 0))
+        assert abs(frame.y - frame_front(z)) < 0.001
+        assert abs(frame.y - pier.y - FRAME_SETBACK) < 0.001
+
     for bottom, span, height, neck in ROOFS:
         for step in range(4):
             z = bottom + (step + 0.5) * height * 0.44 / 4
@@ -208,7 +237,8 @@ def verify(scene):
             z = bottom + height * (0.44 + (step + 0.5) * 0.56 / 5)
             expected = span - (span - neck * 0.88) * step / 5
             assert abs(hit((0.31, -5, z), (0, 1, 0)).y + expected / 2) < 0.001
-    print("Verified reimport bounds, seven niche rays and 45 roof-course samples", flush=True)
+    print("Verified reimport bounds, seven niche rays, six frame-to-pier pairs "
+          "and 45 roof-course samples", flush=True)
 
 
 def render(scene):
@@ -237,8 +267,8 @@ def render(scene):
     scene.render.resolution_y = 930
     scene.render.image_settings.file_format = "JPEG"
     for suffix, position, target, scale in (
-        ("approach", (-5, -19, 3.2), (0, 0, 4.03), 10.1),
-        ("niche-and-soffit", (-3.5, -9, 1.65), (0, -0.55, 2.55), 4.4),
+        ("frame-revision-approach", (-5, -19, 3.2), (0, 0, 4.03), 10.1),
+        ("frame-revision-detail", (-3.5, -9, 1.65), (0, -0.55, 2.55), 4.4),
     ):
         camera.location = position
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()

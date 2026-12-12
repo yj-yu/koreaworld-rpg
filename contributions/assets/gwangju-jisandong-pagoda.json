@@ -1,0 +1,13 @@
+{
+  "id": "gwangju-jisandong-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Stone Pagoda in Jisan-dong, Gwangju (광주 지산동 오층석탑)",
+  "files": ["models/heroes/gwangju-jisandong-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.9330789, 35.1489115],
+  "notes": "Original Blender exterior of the standing pagoda at Jisan-dong 448-4 in Gwangju. The Academy of Korean Studies reports a height of 7.24 m (https://encykorea.aks.ac.kr/Article/E0005244). Korea Heritage Service records two pedestal tiers, five square stories, and five roof supports on the first tier and four on each upper tier (https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=1122401100000&ctptUid=13898859667726200170). The model's 3.38 m square bounding footprint, eave spans of 2.08, 1.77, 1.63, 1.43 and 1.28 m, course heights, relief depths, roof curvature and surviving crown profile are visual estimates. Gwangju HeritageWiki supplies the provisional WGS84 locator (https://dh.aks.ac.kr/~gwangju/wiki/index.php/광주_지산동_오층석탑), and the 2026 district inventory confirms the parcel (https://www.data.go.kr/data/15010915/fileData.do). Meters, +Y up, centered Y=0 base, local +Z toward the KHS gallery front. Blender reimport verified the five eave spans and all 21 modeled soffit risers on two opposite faces. Three renders were compared with the public front and oblique photos. Focused validation passed at 356260 bytes, 5652 triangles, one draw call and zero textures. Individual masonry joints and damage are simplified. Exact footing center, grade and true bearing remain unverified. Unplaced. See audit/regional-landmarks/gwangju-jisandong-pagoda.md."
+}

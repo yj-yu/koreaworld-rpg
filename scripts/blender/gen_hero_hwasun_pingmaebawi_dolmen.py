@@ -89,25 +89,41 @@ def capstone():
         for vertex in cap.data.vertices:
             vertex.co[axis] = start + span * (vertex.co[axis] - low) / (high - low)
 
-    # Carve the outline of the later inscription. The lettering is omitted.
-    for width, height, back, radius in (
-        (.99, 1.98, -2.425, .10),
-        (.74, 1.72, -2.30, .052),
-    ):
-        front = -2.94
-        bpy.ops.mesh.primitive_cube_add(size=1, location=(.56, (front + back) / 2, 2.40))
-        cutter = bpy.context.object
-        cutter.dimensions = (width, back - front, height)
-        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
-        bevel = cutter.modifiers.new("Rounded inside edges", "BEVEL")
-        bevel.width = radius
-        bevel.segments = 3
-        apply(cutter, bevel)
-        recess = cap.modifiers.new("Inscription field", "BOOLEAN")
-        recess.object = cutter
-        recess.operation = "DIFFERENCE"
-        apply(cap, recess)
-        bpy.data.objects.remove(cutter, do_unlink=True)
+    # The published close-up shows a low pediment over a recessed field,
+    # with a projecting base ledge. Keep the profile below the modeled crown.
+    surround = [
+        (.04, 1.41), (1.05, 1.41), (1.05, 1.53), (.96, 1.55),
+        (.96, 2.83), (.83, 2.96), (.59, 3.02), (.36, 2.99),
+        (.15, 2.86), (.15, 1.55), (.04, 1.53),
+    ]
+    field = [
+        (.26, 1.58), (.83, 1.58), (.85, 1.60), (.85, 1.67),
+        (.85, 2.74), (.83, 2.77), (.59, 2.77), (.39, 2.77),
+        (.28, 2.75), (.24, 1.67), (.24, 1.60),
+    ]
+
+    frame_drop = .17
+
+    def profile(outline, depth):
+        return [(x, depth + .07 * (z - 2.2) + .06 * (x - .55), z - frame_drop) for x, z in outline]
+
+    # Use one connected cutter so the shelf and field share their edges.
+    cutter = rock("Inscription cutter", [
+        [(x, -2.85, z - frame_drop) for x, z in surround],
+        profile(surround, -2.35),
+        profile(field, -2.35),
+        profile(field, -2.22),
+    ])
+    bm = bmesh.new()
+    bm.from_mesh(cutter.data)
+    bmesh.ops.recalc_face_normals(bm, faces=list(bm.faces))
+    bm.to_mesh(cutter.data)
+    bm.free()
+    recess = cap.modifiers.new("Inscription frame and field", "BOOLEAN")
+    recess.object = cutter
+    recess.operation = "DIFFERENCE"
+    apply(cap, recess)
+    bpy.data.objects.remove(cutter, do_unlink=True)
     return cap
 
 
@@ -175,10 +191,19 @@ def review():
         assert hit and abs(location.z) < .002, location
     hit, location, *_ = scene.ray_cast(graph, (.30, -.80, .05), (0, 0, 1))
     assert hit and .28 < location.z < .46, location
-    for z in (2.05, 2.5, 2.95):
+    for z in (1.65, 2.15, 2.55):
         hit, floor, *_ = scene.ray_cast(graph, (.56, -5, z), (0, 1, 0))
         outside, rim, *_ = scene.ray_cast(graph, (-.01, -5, z), (0, 1, 0))
-        assert hit and outside and .04 < floor.y - rim.y < .27, (floor, rim)
+        assert hit and outside and .10 < floor.y - rim.y < .32, (floor, rim)
+    def face_depth(x, z):
+        hit, point, *_ = scene.ray_cast(graph, (x, -5, z), (0, 1, 0))
+        assert hit, (x, z)
+        return point.y
+
+    # High center and lower ends of the pediment, plus the wider sill.
+    assert math.isclose(face_depth(.59, 2.83), -2.292, abs_tol=.006)
+    assert face_depth(.21, 2.74) < face_depth(.59, 2.74) - .01
+    assert face_depth(.10, 1.32) > face_depth(.10, 1.40) + .02
     print(f"Verified bounds {bounds}, asymmetric crown, five feet, low void and carved panel.")
 
     scene.world = bpy.data.worlds.new("Review sky")
@@ -203,8 +228,8 @@ def review():
     scene.render.image_settings.file_format = "JPEG"
     scene.render.image_settings.quality = 90
     for name, eye, target, lens in (
-        ("inscription-approach", (0, -13.5, 1.7), (0, 0, 2.03), 46),
-        ("capstone-oblique", (8.4, -12.1, 1.45), (0, 0, 1.98), 52),
+        ("inscription-frame-approach", (0, -13.5, 1.7), (0, 0, 2.03), 46),
+        ("inscription-frame-detail", (1.2, -7.0, 2.35), (.55, -2.35, 2.07), 47),
     ):
         camera.location = eye
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()

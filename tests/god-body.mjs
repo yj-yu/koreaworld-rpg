@@ -61,3 +61,20 @@ assert.ok(walletOf({ uuid: 'z', age: 22, occupation: '대학생' }) <= 260000);
 assert.ok(walletOf({ uuid: 'z', age: 45, occupation: '사무원' }) >= 1.5e6);
 assert.deepEqual(Object.keys(skillsOf({ age: 40, occupation: '사무 보조원' })), []);
 console.log('god-body: ok');
+
+// 7) 가족(가구 유형 추정)과 떠나 있던 동안의 지갑
+const { familyOf, settleWallet } = await import('../public/god/body.js');
+const fam = (ft, age, sex = '남자') => familyOf({ family_type: ft, age, sex }).map(x => x.l).join(',');
+assert.equal(fam('혼자 거주', 30), '');
+assert.equal(fam('자녀와 거주 (한부모)', 51, '여자'), '첫째', '한부모를 부모로 읽지 않는다');
+assert.equal(fam('배우자,자녀와 거주', 41), '아내,첫째');
+assert.equal(fam('배우자와 거주', 70, '여자'), '남편');
+assert.equal(fam('부모와 동거', 26), '엄마,아빠');
+assert.equal(fam('손자녀와 거주', 77, '여자'), '손주', '손자녀를 자녀로 세지 않는다');
+const C = { uuid: 'w1', age: 45, occupation: '사무원' };
+const s0 = settleWallet(C, 0, 72);
+assert.ok(s0.w <= s0.inc && s0.out === 0 || s0.w - 0 <= s0.inc, '들어온 돈보다 지갑이 더 늘지 않는다');
+const s1 = settleWallet(C, 9e6, 24 * 60);
+assert.ok(s1.w < 9e6 && s1.out > s1.inc, '많이 들고 떠난 돈은 그 사이 쓰여 평소 수준 쪽으로');
+assert.equal(settleWallet(C, walletOf(C), 48).w, walletOf(C), '평소 수준이면 그대로');
+console.log('god-body family and wallet: ok');

@@ -1,0 +1,13 @@
+{
+  "id": "cheongyang-seojeongri-pagoda",
+  "kind": "landmark",
+  "name": "Nine-story Stone Pagoda in Seojeong-ri, Cheongyang (청양 서정리 구층석탑)",
+  "files": ["models/heroes/cheongyang-seojeongri-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.953050520418, 36.4107072262339],
+  "notes": "Original Blender geometry in meters, +Y up, with the footing centered at Y=0. Local +Z faces the principal review elevation. The origin is the provisional WGS84 map pin for Seojeong-ri 16-2 from the Korea Heritage Service (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123400180000). The Academy of Korean Studies gives the adopted 6 m height and describes nine stories over a two-tier pedestal, paired ansang recesses, a five-step first roof soffit, three steps above and loss of the finial (https://encykorea.aks.ac.kr/Article/E0050338). The modeled 2.68 m square footing, 1.97 m first eave span and 22 mm recess depth are visual estimates. Roof arc, masonry joints and weathering are simplified. The GLB reimport and approach render verify nine eaves and the abrupt reduction in body height above the first story; the pedestal render and rays verify eight recessed panels and four intact center dividers. Compared with the KHS approach photograph (https://www.heritage.go.kr/unisearch/images/treasure/1617405.jpg) and the 2013 Academy pedestal photograph. Focused validation passed at 863712 bytes, 16916 triangles, one draw call and zero textures. Unplaced pending independent footing center, grade and bearing verification. See audit/regional-landmarks/cheongyang-seojeongri-pagoda.md."
+}

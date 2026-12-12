@@ -23,7 +23,9 @@
 // 보조: pip(x, z, pts), gridIndex(items, box), hash(x, z), key(i, j), CELL(20), CS(500)
 import * as THREE from './three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-export const { max: Mmax, min: Mmin, round: Mround, abs: Mabs, hypot: Mhypot, atan2: Matan2, floor: Mfloor } = Math; // Math 별칭, 소품 번들 모듈 공용(같은 내장 함수, 번들 한 곳에서 한 번, 출력 동일)
+import { hypot as Mhypot } from './hyp.js';
+export { Mhypot };
+export const { max: Mmax, min: Mmin, round: Mround, abs: Mabs, atan2: Matan2, floor: Mfloor } = Math; // Math 별칭, 소품 번들 모듈 공용(같은 내장 함수, 번들 한 곳에서 한 번, 출력 동일)
 
 export const CELL = 20, CS = 500;
 export const key = (i, j) => i * 100003 + j;
@@ -66,7 +68,15 @@ export function* roadIndex(roads, maxC, C, pad = 0) { // pad: 조회 여유를 �
 // 지면 소품 바닥 높이: 실제 워커 road 메시(노면,보도,연석, makeGeo가 CPU 배열 유지, 추가 메모리 0) 삼각형 중 위에서 본 포함 최댓값,
 //   지형 + 3m 넘는 고가 상판 제외(경사 횡단면에서 중심선 높이로 들린 보도는 1~2m 위일 수 있음), 없으면 지형. G = 이웃 3×3 road geometry(ctx.rm), 이 청크 ±12m 삼각형만 색인
 // 반환 floor(pts): 점들 중 최저 바닥, 차가 0.25m 넘으면 NaN(경사,턱 걸침 → 생략). 이전 B17은 중심선,DEM으로 보도를 다시 추정해 교차로 절단,c3/c4에서 어긋남(4차 재리뷰 important 1)
+// 같은 청크,같은 도로 메시 목록,같은 높이 함수면 레이어(입간판, 골목 화분, 가게 앞) 사이에 색인 하나를 함께 쓴다(결과 같음, 할당만 줄임)
+const GI = new Map();
 export function* groundIndex(G, H, tx, tz) {
+  const k = tx + ',' + tz; let e = GI.get(k);
+  if (!e || e.H !== H || e.G.length !== G.length || e.G.some((g, i) => g !== G[i])) { GI.delete(k); GI.set(k, e = { G: G.slice(), H, j: groundIndexG(G, H, tx, tz), v: null }); while (GI.size > 24) GI.delete(GI.keys().next().value); }
+  while (!e.v) { const r = e.j.next(); if (r.done) e.v = r.value; else yield; }
+  return e.v;
+}
+function* groundIndexG(G, H, tx, tz) {
   const T = [], x0 = tx * CS - 12, z0 = tz * CS - 12, x1 = x0 + CS + 24, z1 = z0 + CS + 24;
   for (const g of G) { const P = g.attributes.position.array, I = g.index.array; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, bx0 = Mmin(P[a], P[b], P[c]), bz0 = Mmin(P[a + 2], P[b + 2], P[c + 2]), bx1 = Mmax(P[a], P[b], P[c]), bz1 = Mmax(P[a + 2], P[b + 2], P[c + 2]); if (bx1 > x0 && bx0 < x1 && bz1 > z0 && bz0 < z1) T.push([P, a, b, c, [bx0, bz0, bx1, bz1]]); if (i % 3000 < 3) yield; } }
   const at = yield* gridSteps(T, t => t[4], 8);

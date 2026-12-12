@@ -75,6 +75,7 @@ export function createWalking(
     }
     if (st.seat?.(dt)) return; // 벤치 등에 앉음(public/interact), 움직이면 일어남
     const [fwd, side, run] = axes(keys), sp = st.bike ? (run ? 10.5 : 6.5) : (run ? 9 : 4.2) * (st.walkMul || 1), mv = fwd || side;
+    if (st.swim?.(dt, fwd, side, run)) return; // 물에서는 헤엄(public/swim)
     velVec.set(0, 0, 0);
     if (mv) {
       const a = st.camYaw + PI - Mat(side, fwd), tx = Ms(a), tz = Mc(a), d = a - st.yaw;

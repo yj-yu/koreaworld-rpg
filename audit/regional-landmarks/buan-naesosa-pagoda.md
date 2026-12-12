@@ -57,3 +57,19 @@ The earlier audit describes the asset before placement. Runtime placement now us
 ## Next regional revision after the middle roof rim
 
 Queue Taebaek's Bonjeoksa Site Three-story Stone Pagoda for the first-roof drip groove. The May 2017 field visit identifies the groove on the original first roof, and the 2023 measured survey indexes a comparison drawing on p. 85. Obtain the drawing or an unobstructed soffit photograph to establish the groove path and section before editing. Check the low soffit and hill-backed silhouette, preserve the third-roof socket and 2.97 m reconstruction height, and stay within 341,352 bytes, 6,412 triangles, one draw call and zero textures. [Taebaek audit](taebaek-bonjeoksa-pagoda.md) [Dated field visit](https://12977705.tistory.com/8725416) [Measured survey catalogue](https://dl.nanet.go.kr/detail/MONO12024000009701)
+
+## First roof rim revision
+
+The January 2024 low courtyard view (03) and side view (07) show the lowest roof's top edge dipping slightly between thicker corners. The baseline lowest rim was nearly straight. The revised fascia and the ring just above it dip by up to 12 mm at the face centers, applied symmetrically as a visual estimate. Individual chips and asymmetric erosion remain simplified. The Academy confirms that the roof stones are heavily worn and have drip grooves. The photographs do not resolve the groove depth or corner returns. The 2004 NRICH survey's contents and coverage table on printed p. 7 do not list Naesosa. The modeled 12 mm groove depth remains a separate estimate. [January 2024 photographs](https://dapsa.kr/blog/?p=127000) [Academy description](https://encykorea.aks.ac.kr/Article/E0012490) [NRICH survey](https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=241&menuIdx=1046)
+
+- The matched [baseline courtyard](buan-naesosa-pagoda-middle-rim-courtyard.jpg) and [revised courtyard](buan-naesosa-pagoda-lower-rim-courtyard.jpg) retain the tall first body, three narrowing roofs and paired crown visible in courtyard photo 01.
+- The matched [baseline soffit oblique](buan-naesosa-pagoda-middle-rim-soffits.jpg) and [revised soffit oblique](buan-naesosa-pagoda-lower-rim-soffits.jpg) show the shallow dip above the lowest roof's stepped supports. Blender reimport checked 24 fascia centers and corners and cast 18 rays across the corbel courses and drip recesses.
+- Focused validation passed with zero warnings at 442,820 bytes, 8,588 triangles, one draw call and zero textures. Export bounds are 1.43 x 3.46 x 1.43 m with +Y up and ground at Y=0. The KHS pin [126.587016659127, 35.6174731758099] is the provisional origin. Existing runtime placement predates this revision. The stone-base center, absolute face bearing and contact grade still require independent confirmation.
+
+## Next regional revision after the first roof rim
+
+Carry forward Taebaek's Bonjeoksa pagoda. The 2017 field account identifies the groove in the original first roof stone. The 2023 measured survey indexes the underside plan as drawing 3-28 on p. 121 and the detailed section as drawing 3-32 on p. 123. Use those sheets or a dated view that shows the soffit and corner together before deciding on the groove path and profile. The catalogue lists onsite copies. Recheck the hill-backed silhouette and first-roof underside on the exported GLB. Retain the existing asset budget, height and third-roof socket. [Taebaek audit](taebaek-bonjeoksa-pagoda.md) [2017 field account](https://12977705.tistory.com/8725416) [Survey index](https://dl.nanet.go.kr/detail/MONO12024000009701)
+
+## 한국어 요약
+
+2024년 1월 사진을 바탕으로 첫 지붕돌 처마 면의 중앙을 최대 12 mm 낮췄다. 이 수치는 사진을 바탕으로 한 추정치다. 물끊기 홈의 깊이와 모서리 연결은 사진으로 확인하기 어려워 기존 형상을 유지했다. 블렌더에서 GLB를 다시 불러와 마당 쪽 전체 윤곽과 처마 밑을 비교하고, 처마 꼭짓점과 받침 및 홈을 검사했다. 높이 3.46 m와 하층 기단 너비 1.43 m를 유지했다. 기존 배치에 쓰인 국가유산청 좌표는 임시 위치이며, 기단 중심과 실제 방위, 지면 높이는 추가 확인이 필요하다. 다음 수정 대상으로 태백 본적사지 삼층석탑을 기록했다.

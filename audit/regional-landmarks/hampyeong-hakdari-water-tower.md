@@ -25,3 +25,15 @@ Focused validation passed with zero warnings at 1,423,956 bytes, 18,246 triangle
 ## Next regional revision
 
 Queue the Bonjeoksa Temple Site Three-story Stone Pagoda in Taebaek for the next revision. The May 2017 field photograph and description identify a first-roof drip groove. The measured survey catalogue points to the underside plan on p. 121 and a section on p. 123. Obtain those sheets or equivalent dated views that resolve the groove profile and corner returns before cutting the mesh. Verify the supported change with a low soffit view and the hill-backed silhouette. Keep it unplaced and within 341,164 bytes, 6,332 triangles, one draw call and zero textures, with its current 2.97 m height. [Taebaek baseline](taebaek-bonjeoksa-pagoda.md) [2017 field record](https://12977705.tistory.com/8725416) [Survey catalogue](https://dl.nanet.go.kr/detail/MONO12024000009701)
+
+## Crown collar revision
+
+The KHS overhead view shows a narrow lower band around a raised inner collar, and the aerial oblique shows the step above the projecting fascia. The prior model used a single flat top band. The revised original profile adds an estimated 0.10 m rise and 0.25 m tread while retaining the 3.74 m clear bore. The county plan and June 2026 bid results establish that conservation work was commissioned. Dated post-work photography that resolves the individual recesses, exposed metal and breaks is still needed. The model represents the regular masonry profile documented in the archive. [KHS aerial and overhead views 2 and 3](https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4413600630000&ctptUid=13898859730187705473) [County plan](https://www.hampyeong.go.kr/upload/file/work/2026/09.pdf#page=10) [June 2026 bid results](https://www.modoobid.co.kr/result/2605C01550509000/2026/cns)
+
+The [revised elevated oblique](hampyeong-hakdari-water-tower-collar-oblique.jpg) and [baseline elevated oblique](hampyeong-hakdari-water-tower-open-crown.jpg) use the same camera. The [revised full approach](hampyeong-hakdari-water-tower-collar-approach.jpg) retains the projecting fascia, tapered shaft, two window tiers and arched entrance seen in the KHS front photograph. Reimported GLB ray checks verified both crown levels at eight azimuths, the open bore, shaft taper and entry clearances. The focused check passed with 1,420,212 bytes, 18,198 triangles, one draw call, zero textures and zero warnings. Bounds remain 5.96 x 8.35 x 5.96 m with base Y=0. The model remains unplaced at the provisional locator documented above.
+
+The next revision slot remains Taebaek Bonjeoksa's first-roof drip groove review. The survey sheets or equivalent low views are still needed. Current runtime metadata already lists a provisional placement for that asset, so a future geometry revision needs a publication path that accounts for that entry.
+
+## 한국어 요약
+
+국가유산청의 항공 사선 사진과 수직 사진을 대조해 함평 구 학다리역 급수탑 상단 안쪽 테두리의 단차를 추가했다. 단차 약 0.10 m와 바깥 단 너비 0.25 m는 추정치다. 블렌더에서 GLB를 다시 불러와 여덟 방향에서 두 높이와 중앙 개구부를 확인하고, 지상 접근 시 전체 윤곽을 점검했다. 2026년 보존처리 이후의 철근 노출과 개별 파손 상태는 촬영 날짜가 확인되는 자료가 더 필요하다. 기초 중심과 높이, 실제 방위를 확인할 때까지 배치는 보류한다.

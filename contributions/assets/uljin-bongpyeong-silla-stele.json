@@ -1,0 +1,13 @@
+{
+  "id": "uljin-bongpyeong-silla-stele",
+  "kind": "landmark",
+  "name": "Bongpyeong-ri Silla Stele, Uljin (울진 봉평리 신라비)",
+  "files": ["models/heroes/uljin-bongpyeong-silla-stele.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [129.409344, 37.043701],
+  "notes": "Original Blender geometry for the granite stele displayed indoors at 15 Bonghwa-gil, Uljin. The Korea Heritage Service identifies the current exhibition hall (https://heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1113702420000). NRICH records 2.04 m total height and inscribed-face widths of 0.32 m near the top, 0.36 m at mid-height and 0.545 m at the bottom (https://portal.nrich.go.kr/kor/ksmUsrView.do?ksm_idx=2755&menuIdx=584). The 2001 front and side photographs and 2010 indoor overview were used as visual references for the tapered outline and the lower right-side loss (https://portal.nrich.go.kr/kor/stoneUserView.do?menuIdx=738&stone_idx=57). Overall width, depth, crown bevel and fracture profile are estimates. The inscription and modern mount are omitted. Blender reimport, renders and a rear-face ray check verify the ground datum, overall height and inset profile. The WGS84 origin is a provisional exhibition hall locator, with meters, +Y up, Y=0 at the stone base and the inscribed face toward local +Z. The display position, elevation and true bearing require independent confirmation before placement. See audit/regional-landmarks/uljin-bongpyeong-silla-stele.md."
+}

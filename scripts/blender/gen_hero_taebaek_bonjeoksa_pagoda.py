@@ -78,14 +78,20 @@ def build(material):
                  material, (.83, 1.35))
     block("Upper pedestal with corner and central pilasters",
           ((.39, 1.06), (1.075, 1.06)), material, 1.03, .024, True)
-    split_course("Narrow upper cap", ((1.075, 1.10), (1.10, 1.22),
+    split_course("Narrow upper cap", ((1.075, 1.10), (1.102, 1.14),
+                 (1.102, 1.20), (1.114, 1.22),
                  (1.16, 1.22), (1.19, 1.13), (1.19, .83),
                  (1.205, .83), (1.205, .75), (1.22, .75)),
                  material, (1.05, .94))
 
     for index, (bottom, soffit, body, eave, top, seat) in enumerate(STORIES):
-        block(f"Body stone {index + 1}", ((bottom, body), (soffit, body)),
-              material, (1.07, .88, 1.30)[index], .016)
+        body_rings = [square(z, body, recess=.016) for z in (bottom, soffit)]
+        if index == 2:
+            # Straight panel interiors can share fewer vertices. Keep the
+            # pilaster edges and the face midpoint.
+            body_rings = [[point for i, point in enumerate(ring)
+                           if i % 14 not in (5, 6, 8, 9)] for ring in body_rings]
+        stone(f"Body stone {index + 1}", body_rings, material, (1.07, .88, 1.30)[index])
         rings = []
         for course in range(4):
             z = soffit + course * STEP
@@ -174,6 +180,13 @@ def review():
         hit, point, *_ = scene.ray_cast(
             depsgraph, (0, 0, HEIGHT - SOCKET_DEPTH / 2), direction)
         assert hit and .045 < hypot(point.x, point.y) < .060
+    for dx, dy in ((0, 1), (-1, 0), (0, -1), (1, 0)):
+        for z, half_span in ((1.09, .5611), (1.105, .6025), (1.14, .61)):
+            hit, point, *_ = scene.ray_cast(
+                depsgraph, (.24 * dy - 3 * dx, -.24 * dx - 3 * dy, z),
+                (dx, dy, 0))
+            assert hit and abs(-(point.x * dx + point.y * dy) - half_span) < .001
+    print("GLB reimport passed: 12 upper cap ledge probes.")
     print("GLB reimport passed: bounds, 12 corbel steps, 24 lower pedestal probes, "
           "upper pedestal relief and recessed socket.")
 
@@ -199,8 +212,8 @@ def review():
     camera.data.lens = 48
     scene.camera = camera
     for label, location, target in (
-        ("pedestal-revision-approach", (-.38, -5.7, 1.54), (0, 0, 1.47)),
-        ("pedestal-revision-detail", (1.40, -3.75, .90), (0, 0, .35)),
+        ("upper-cap-approach", (-.38, -5.7, 1.54), (0, 0, 1.47)),
+        ("upper-cap-detail", (1.35, -2.95, 1.23), (0, 0, 1.08)),
     ):
         camera.location = location
         camera.rotation_euler = (Vector(target) - camera.location).to_track_quat("-Z", "Y").to_euler()

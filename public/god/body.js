@@ -10,7 +10,7 @@ export const STORE = 'seoulworld-rpg.body.v1';
 // 몸에 붙는 저장 키: '*' 는 값 전체, 배열은 그 객체의 필드만 (나머지 필드는 신 것)
 export const SCOPE = {
   'seoulworld-rpg.life.v1': '*',
-  'seoulworld-rpg.phone.v1': ['ct', 'msgs', 'unread', 'home', 'num'],
+  'seoulworld-rpg.phone.v1': ['ct', 'msgs', 'unread', 'home', 'num', 'fam'],
   'seoulworld.quests.v1': ['won'],
   'seoulsim.nim.key.mem': '*',
   'seoulsim.nim.key.seen': '*',
@@ -44,13 +44,14 @@ export const cur = ls => load(ls).cur || 'me';
  * 몸 바꾸기 (순수 로직, node 에서 시험): 지금 저장소의 몸 몫을 cur 몸 칸에 넣고, to 몸 칸(없으면 seed)을 저장소에 푼다.
  * 돌려주는 값: { prev, fresh: 처음 깃든 몸인지, away: 떠나 있던 시간(시간 단위) }
  */
-export function swap(ls, to, seed, now = Date.now()) {
+export function swap(ls, to, seed, now = Date.now(), settle = null) {
   const s = load(ls), prev = s.cur || 'me';
   if (prev === to) return { prev, fresh: false, away: 0, same: true };
   const out = {}; for (const k in SCOPE) out[k] = take(ls, k, SCOPE[k]);
   s.by[prev] = { ...(s.by[prev] || {}), t: now, d: out };
   const slot = s.by[to], fresh = !slot?.d, away = slot?.t ? (now - slot.t) / 36e5 : 0;
   const d = fresh ? (to === 'me' ? {} : seed?.() || {}) : slot.d;
+  const st = !fresh && away > 0 && settle ? settle(d, away) : null; // 떠나 있던 동안 그 몸이 스스로 산 몫 (지갑)
   for (const k in SCOPE) put(ls, k, SCOPE[k], d[k]);
   s.by[to] = { ...(slot || {}), t: now, d: null }; // 지금 깃든 몸의 진짜 값은 저장소 키들에 있다 (두 곳에 두지 않는다)
   if (fresh) s.by[to].at = now;
@@ -59,7 +60,7 @@ export function swap(ls, to, seed, now = Date.now()) {
   const old = Object.keys(s.by).filter(k => k !== 'me' && k !== to).sort((a, b) => (s.by[b].t || 0) - (s.by[a].t || 0)).slice(KEEP);
   for (const k of old) delete s.by[k];
   ls.setItem(STORE, JSON.stringify(s));
-  return { prev, fresh, away };
+  return { prev, fresh, away, settle: st };
 }
 
 // ===== 처음 깃드는 시민 몸의 시작값 (그 사람의 실제 관계, 집, 지갑, 직업 능력) =====
@@ -68,8 +69,7 @@ export const PAY = [[20, 95], [30, 271], [40, 397], [50, 469], [60, 445], [70, 2
 const NOJOB = /은퇴|무직|주부|학생|해당없음|없음/;
 /** 지갑 시작값(원, 추정): 월 소득의 2주치 안팎을 바로 쓸 수 있는 돈으로 본다. 소득 없는 사람은 용돈, 생활비 수준 */
 export function walletOf(n) {
-  const age = +n.age || 35, r = (h32('w' + n.uuid) % 1000) / 1000;
-  const pay = n.sim?.wageMan || (NOJOB.test(n.occupation || '') ? (age < 25 ? 40 : age >= 65 ? 120 : 60) : PAY.find(p => age < p[0])[1]);
+  const r = (h32('w' + n.uuid) % 1000) / 1000, pay = payOf(n);
   return Math.round(pay * 1e4 * (0.35 + 0.3 * r) / 1e3) * 1e3;
 }
 // 직업에서 오는 생활 능력 (life.json skills: cook sing game fit charm know). 경험치 80 = 3레벨, 320 = 5레벨
@@ -82,6 +82,36 @@ export function skillsOf(n) {
   if (age < 35) sk.game = Math.max(sk.game || 0, 80);
   if (age >= 50) sk.cook = Math.max(sk.cook || 0, 80); // 오래 살림한 사람 (추정)
   return sk;
+}
+/** 월 소득(만원, 추정): 일하는 사람은 연령대 평균 임금, 소득 없는 사람은 용돈, 연금 수준 (walletOf 와 같은 기준) */
+export function payOf(n) {
+  const age = +n.age || 35;
+  return n.sim?.wageMan || (NOJOB.test(n.occupation || '') ? (age < 25 ? 40 : age >= 65 ? 120 : 60) : PAY.find(p => age < p[0])[1]);
+}
+export const WALLET_TAU = 14; // 일. 떠나 있는 동안 지갑은 월급과 생활비가 오가며 평소 수준으로 돌아간다 (단순화)
+/**
+ * 떠나 있던 h 시간 동안의 지갑 정산 (단순화): 들어온 돈 = 실수령 월급(세전의 0.85)의 h/720 몫,
+ * 지갑은 평소 수준 walletOf(n) 쪽으로 exp(-일/WALLET_TAU) 만큼 돌아가고, 나머지 차이를 쓴 돈으로 본다.
+ */
+export function settleWallet(n, won, h) {
+  const w0 = walletOf(n), w = Number.isFinite(won) ? won : w0, days = h / 24;
+  const inc = Math.round(payOf(n) * 1e4 * 0.85 * Math.min(days, 90) / 30 / 100) * 100;
+  let w1 = Math.round((w0 + (w - w0) * Math.exp(-days / WALLET_TAU)) / 100) * 100;
+  if (w1 > w) w1 = Math.min(w1, w + inc); // 들어온 돈보다 더 늘 수는 없다
+  return { w0, w: w1, inc, out: Math.max(0, inc - (w1 - w)), days };
+}
+// 함께 사는 가족 (가구 유형 문자열에서, 이름 없이 폰에 저장된 호칭으로). 데이터에 가구원 개인은 없으므로 추정이다
+const FAM = [[/배우자/, 'sp'], [/자녀/, 'ch'], [/손자녀/, 'gc'], [/어머니|편부모|부모/, 'mo'], [/아버지|부모/, 'fa'], [/형제자매/, 'sb'], [/친인척/, 'rl']];
+export function familyOf(n) {
+  const ft = String(n.family_type || '').replace('(한부모)', '').replace('편부모', '어머니'), age = +n.age || 35, f = /여/.test(n.sex), out = [];
+  if (/혼자/.test(ft)) return out;
+  for (const [re, k] of FAM) if (re.test(ft) && !(k === 'ch' && /손자녀/.test(ft) && !/[^손]자녀/.test(ft))) out.push(k);
+  if (/부모와 동거/.test(ft) && !out.includes('mo')) out.push('mo', 'fa');
+  if (/기타2세대/.test(ft)) out.push(age >= 45 ? 'ch' : 'mo');
+  if (/기타3세대/.test(ft)) out.push(...(age >= 60 ? ['ch', 'gc'] : age >= 35 ? ['mo', 'ch'] : ['mo', 'gm']));
+  // 폰에 저장된 호칭: 배우자는 내 성별 따라, 부모는 엄마, 아빠 (나이 들면 어머니, 아버지)
+  const L = { sp: f ? '남편' : '아내', ch: age >= 55 ? '아들' : '첫째', gc: '손주', mo: age >= 40 ? '어머니' : '엄마', fa: age >= 40 ? '아버지' : '아빠', sb: '동생', rl: age >= 60 ? '조카' : '이모', gm: '할머니' };
+  return [...new Set(out)].map(k => ({ k, l: L[k] }));
 }
 const REL_AFF = { f: 0.55, c: 0.35, n: 0.25 }; // 시민이 이 몸을 대하는 처음 호감 (관계 강도 곱)
 const REL_L = { f: '친구', c: '직장 동료', n: '이웃' };
@@ -98,7 +128,7 @@ export function seedOf(n, ctx = {}, now = Date.now()) {
   const h = h32('num' + n.uuid);
   return {
     'seoulworld-rpg.life.v1': { sk: skillsOf(n), log: [], est: 1 },
-    'seoulworld-rpg.phone.v1': { ct, msgs: [], unread: 0, home: xz ? { name: hm.label, x: xz[0], z: xz[1], own: 1 } : undefined, num: `010-${1000 + h % 9000}-${1000 + (h >>> 14) % 9000}` },
+    'seoulworld-rpg.phone.v1': { ct, fam: familyOf(n), msgs: [], unread: 0, home: xz ? { name: hm.label, x: xz[0], z: xz[1], own: 1 } : undefined, num: `010-${1000 + h % 9000}-${1000 + (h >>> 14) % 9000}` },
     'seoulworld.quests.v1': { won: walletOf(n) },
     'seoulsim.nim.key.mem': mem,
     'seoulsim.nim.key.seen': seen,
@@ -112,7 +142,9 @@ export function switchTo(id, n = null, ctx = {}) {
   const ls = globalThis.localStorage; if (!ls) return { fresh: false, away: 0, same: true };
   if (cur(ls) === id) return { prev: id, fresh: false, away: 0, same: true };
   dispatchEvent(new CustomEvent('koop:body-save'));
-  const r = swap(ls, id, () => n && seedOf(n, ctx));
+  const r = swap(ls, id, () => n && seedOf(n, ctx), Date.now(), n && id !== 'me' ? (d, h) => {
+    if (h < 12) return null; const q = d['seoulworld.quests.v1'] ||= {}, x = settleWallet(n, q.won, h); q.won = x.w; return x;
+  } : null);
   dispatchEvent(new CustomEvent('koop:body', { detail: { id, prev: r.prev, n, fresh: r.fresh, away: r.away } }));
   return r;
 }

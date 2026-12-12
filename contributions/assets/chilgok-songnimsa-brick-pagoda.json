@@ -1,0 +1,13 @@
+{
+  "id": "chilgok-songnimsa-brick-pagoda",
+  "kind": "landmark",
+  "name": "Five-story Brick Pagoda of Songnimsa Temple, Chilgok (칠곡 송림사 오층전탑)",
+  "files": ["models/heroes/chilgok-songnimsa-brick-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.577599383772, 35.9821378028502],
+  "notes": "Original Blender geometry based on the Korea Heritage Service's 2022 site sign (https://www.heritage.go.kr/heri/cul/culGuidePostDetail.do?ccbaCpno=1123701890000&ccgbGbtype=IND&ccgbGbtypeNo=1&pageNo=1_5_0_0), its digital construction record and photos (https://digital.khs.go.kr/recommend/chilgokV02.do), and the 21 August 2026 courtyard view (https://www.yeongnam.com/web/view.php?key=20260822023353413). The modeled 16.10 m height and 7.30 m square base width follow the site sign. The digital record instead reports approximately 15.8 m and 7.4 m. Tier spans and heights, masonry joints, base panel relief and finial section are estimates. Blender renders checked the five diminishing eaves and finial silhouette, and rays probed all 73 corbel and roof-top courses across two faces of the exported GLB. Meters, +Y up, base centered on Y=0. Local +Z faces the historically south, now filled niche. The WGS84 KHS map pin is provisional and the asset is unplaced pending an independently verified pedestal center, grade and true bearing. See audit/regional-landmarks/chilgok-songnimsa-brick-pagoda.md."
+}

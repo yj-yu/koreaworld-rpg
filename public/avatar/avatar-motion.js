@@ -13,7 +13,7 @@ export function createMotion(THREE, opt = {}) {
   // 로컬 오일러 부호만 뒤집으면 한쪽 팔이 몸 안으로 파고든다. 그래서 팔, 몸통, 머리, 다리 모두 몸 기준 축으로 돌린다.
   // mo: air 공중 시간, vy 수직 속도, jv 점프 종류, lead 앞발, landS 착지 세기, still 가만히 선 시간, fid 지금 하는 잔동작
   const mo = { air: 0, vy: 0, fallW: 0, jumpW: 0, landT: 0, landD: .32, landS: 1, hitT: 0, t: 0, force: null, sitT: 0, sitW: 0, jv: 0, lead: 0,
-    still: 0, idleW: 0, fid: null, fidN: 5, fid0: '', look: [0, 0], lookC: [0, 0], lookN: 2, moveW: 0, runW: 0, yaw: null, turn: 0, sym: false };
+    still: 0, idleW: 0, swW: 0, swB: 0, swC: 0, swPh: 0, pit: 0, fid: null, fidN: 5, fid0: '', look: [0, 0], lookC: [0, 0], lookN: 2, moveW: 0, runW: 0, yaw: null, turn: 0, sym: false };
   const ease = (a, b, k) => a + (b - a) * Mn(1, k), sm = x => (x = Mn(1, Mx(0, x)), x * x * (3 - 2 * x)), cl1 = x => Mn(1, Mx(-1, x));
   const _Fw = V3(), _Rt = V3(), _Up = V3(0, 1, 0), _d = V3(), _ax = V3(), _p1 = V3(), _p2 = V3(), _tg = V3();
   // 포즈: a 팔 [바깥으로, 앞으로, 팔꿈치, 아래팔 목표 위쪽, 안쪽, 뒤쪽] (0 왼팔, 1 오른팔), to,hd [숙임, 돌림, 기울임], F 허벅지 앞, K 무릎, dy 엉덩이 높이
@@ -53,6 +53,30 @@ export function createMotion(THREE, opt = {}) {
   const startJump = (spd, v) => { mo.lead ^= 1; mo.jv = v != null ? v : spd > 4 ? 1 : Mrnd() < .3 && mo.jv !== 2 ? 2 : 0; };
   const startFid = (k, s) => { k ||= FIDK.filter(x => x !== mo.fid0)[Mf(Mrnd() * (FIDK.length - 1))]; mo.fid = { k, t: 0, s: s || (Mrnd() < .5 ? -1 : 1) }; mo.fid0 = k; };
 
+  // 헤엄 자세. 몸을 눕힌 뒤라 '앞으로 든 팔'(f)은 몸 기준 머리 위쪽이고, 몸통 숙임 축(Rt)은 그대로라 팔돌리기는 f 하나로 된다.
+  // 키프레임 [진행, 값] 사이를 부드럽게 잇는다
+  const kf = (u, K) => { for (let i = 1; i < K.length; i++) if (u <= K[i][0]) { const [u0, a] = K[i - 1], [u1, b] = K[i]; return a + (b - a) * sm((u - u0) / Mx(1e-3, u1 - u0)); } return K[K.length - 1][1]; };
+  function swimP(w, wb, wc, ph, t) {
+    // 입영(제자리에서 떠 있기): 팔은 옆으로 벌려 물을 누르듯 앞뒤로 젓고, 다리는 번갈아 자전거 페달
+    const wt = Mx(0, w - wb - wc);
+    if (wt > .01) {
+      const a = Ms(t * 4.2), l = Ms(t * 3.1);
+      addP(wt, { a: [[1.05, .25 + a * .35, .55, -.4, .2], [1.05, .25 - a * .35, .55, -.4, .2]], F: [.55 + l * .3, .55 - l * .3], K: [1.05 - l * .4, 1.05 + l * .4], hd: [-.12, 0, 0], to: [.04, 0, 0] });
+    }
+    // 평영: 0~.3 팔을 벌려 바깥으로, .3~.5 가슴 쪽으로 끌어모으고, .5~.7 앞으로 쭉 뻗으며 무릎 접기, .7~.85 발차기, 나머지는 미끄러지기
+    if (wb > .01) {
+      const f = kf(ph, [[0, 3], [.3, 2.65], [.5, 1.8], [.7, 3], [1, 3]]), o = kf(ph, [[0, .12], [.3, .85], [.5, .35], [.7, .12], [1, .12]]);
+      const e = kf(ph, [[0, 0], [.3, .45], [.5, 1.9], [.7, 0], [1, 0]]), K = kf(ph, [[0, .05], [.45, .1], [.68, 1.85], [.84, .05], [1, .05]]), F = kf(ph, [[0, 0], [.45, .05], [.68, .75], [.84, 0], [1, 0]]);
+      addP(wb, { a: both([o, f, e, -1, .9]), F: [F, F], K: [K, K], hd: [kf(ph, [[0, -.55], [.4, -.95], [.7, -.5], [1, -.55]]), 0, 0], to: [kf(ph, [[0, 0], [.45, -.22], [.7, 0], [1, 0]]), 0, 0] });
+    }
+    // 자유형: 두 팔이 반 바퀴 엇갈려 계속 돈다(물속에서 당기고, 등 위로 팔꿈치를 높여 되돌림). 몸은 당기는 팔 쪽으로 구르고, 두 번 저을 때 한 번 숨쉬기로 고개를 돌린다
+    if (wc > .01) {
+      const arm = u => { const r = u > .5 ? Ms(PI * (2 * u - 1)) : 0; return [.12 + .3 * r, PI - 2 * PI * u, .35 + 1.25 * r, -1, 0]; };
+      const kk = Ms(t * 9.5), br = Ms(PI * Mx(0, Mn(1, (ph - .1) / .35))) * (Mf(t * .625) % 2 ? 0 : 1);
+      addP(wc, { a: [arm(ph), arm((ph + .5) % 1)], F: [.22 * kk, -.22 * kk], K: [.25 + .2 * kk, .25 - .2 * kk], to: [0, 0, .38 * Ms(2 * PI * ph)], hd: [.1, 0, .9 * br] });
+    }
+  }
+
   function buildP(S) {
     clrP();
     const { fallW: fw, jumpW: jw, sitW: sw, t } = mo, lw = mo.landT > 0 ? Ms(PI * Mn(1, mo.landT / mo.landD)) : 0;
@@ -66,6 +90,7 @@ export function createMotion(THREE, opt = {}) {
     if (sw > .01) addP(sw, { F: [1.5, 1.5], K: [1.5, 1.5], a: both([.1, .45, .7]), dy: -.45 });
     // 착지: 무릎 굽혀 웅크리고 몸통 앞으로, 팔은 앞으로 내밀어 균형
     if (lw > .01) addP(lw * mo.landS, { a: both([.3, .55, .55]), F: [.7, .7], K: [1.25, 1.25], to: [.32, 0, 0], hd: [-.2, 0, 0], dy: -.2 });
+    if (mo.swW > .01) swimP(mo.swW, mo.swB, mo.swC, mo.swPh, t);
     // 걷기,달리기: 빠를수록 앞으로 기울고, 돌 때는 도는 쪽으로 몸을 눕히고 고개를 먼저 돌린다
     const tr = mo.turn * (1 - fw);
     addP(1, { to: [.03 * mo.moveW + .09 * mo.runW, .12 * tr, -.16 * tr * (.4 + mo.runW)], hd: [-.02 * mo.runW, .3 * tr, 0] });
@@ -83,6 +108,8 @@ export function createMotion(THREE, opt = {}) {
   function overlay(ins) {
     const [aL, aR, fL, fR, uL, uR, lL, lR, to, hd, ftL, ftR, wL, wR] = ins.pb;
     for (const f of [ftL, ftR]) if (f) f.matrixAutoUpdate = true;
+    // 헤엄: 발을 축으로 몸 전체를 앞으로 눕히고(평영 66도, 자유형 80도), 몸 가운데가 제자리에 오게 뒤로 민다
+    ins.w.rotation.x = mo.pit; ins.w.position.z = -.9 * Ms(mo.pit);
     ins.m.updateMatrixWorld(true);
     ins.w.getWorldDirection(_Fw); _Fw.y = 0; _Fw.normalize(); _Rt.crossVectors(_Up, _Fw).normalize();
     // 팔이 몸 어느 쪽에 붙었는지(+1 오른쪽 축, -1 반대): 좌우 대칭은 이 부호로만 만든다
@@ -135,10 +162,16 @@ export function createMotion(THREE, opt = {}) {
 
   // 상태 갱신: 공중, 착지, 앉기, 돌기, 가만히 선 시간과 잔동작. 반환 hold는 Idle 클립을 깔아야 하는지
   function step(dt, state, fleet, spd, busy) {
-    const walkAir = state.mode === 'walk' && !state.onGround && !fleet?.paraOpen, f = mo.force;
-    // 시험용 강제 모션: 'jump' 'jump:2' 'fall' 'land' 'sit' 'hit' 'fidget:watch'
+    const f = mo.force;
+    // 시험용 강제 모션: 'jump' 'jump:2' 'fall' 'land' 'sit' 'hit' 'fidget:watch' 'swim:0'(입영) 'swim:1'(평영) 'swim:2'(자유형)
     const [fm, fa] = typeof f === 'string' ? f.split(':') : [];
     mo.t += dt;
+    // 헤엄(public/swim이 st.swimP를 채운다): k 0 입영, 1 평영, 2 자유형, ph 젓기 진행 0~1
+    const sw = fm === 'swim' ? { on: true, k: +fa || 0, ph: (mo.t * [.45, .714, .625][+fa || 0]) % 1 } : state.swimP, inW = !!sw?.on;
+    mo.swW = ease(mo.swW, inW ? 1 : 0, dt * 4); mo.swB = ease(mo.swB, inW && sw.k === 1 ? 1 : 0, dt * 2.5); mo.swC = ease(mo.swC, inW && sw.k === 2 ? 1 : 0, dt * 2.5);
+    if (sw) mo.swPh = sw.ph;
+    mo.pit = mo.swW * (.08 + 1.07 * mo.swB + 1.32 * mo.swC);
+    const walkAir = state.mode === 'walk' && !state.onGround && !fleet?.paraOpen && !inW;
     if (walkAir) { if (mo.air === 0) startJump(spd); mo.air += dt; mo.vy = state.vy ?? 0; }
     else if (mo.air > 0) {
       // 짧게 뛰면 살짝, 오래 떨어질수록 깊게 웅크린다
@@ -154,7 +187,7 @@ export function createMotion(THREE, opt = {}) {
     // 돌기: 몸 방향 변화량(라디안/초)
     const yw = state.yaw ?? 0; let dy = mo.yaw == null ? 0 : yw - mo.yaw; mo.yaw = yw;
     dy = Math.atan2(Ms(dy), Mc(dy)) / Mx(dt, 1e-3);
-    const grounded = state.mode === 'walk' && !walkAir && !fleet?.paraOpen;
+    const grounded = state.mode === 'walk' && !walkAir && !fleet?.paraOpen && !inW && mo.swW < .5;
     mo.moveW = ease(mo.moveW, grounded && spd > .35 ? 1 : 0, dt * 5); mo.runW = ease(mo.runW, grounded && spd > 5.8 ? 1 : 0, dt * 4);
     mo.turn = ease(mo.turn, grounded ? cl1(dy * .25) * (.35 + .65 * mo.moveW) : 0, dt * 6);
     // 가만히 선 시간이 쌓이면 잔동작을 고르고, 움직이면 바로 풀어 준다
@@ -168,7 +201,7 @@ export function createMotion(THREE, opt = {}) {
     if ((mo.lookN -= dt) <= 0) { mo.lookN = 2.2 + Mrnd() * 4; mo.look = Mrnd() < .35 ? [0, 0] : [(Mrnd() - .5) * 1.1, (Mrnd() - .5) * .22]; }
     const lk = mo.fid ? 0 : 1; for (let i = 0; i < 2; i++) mo.lookC[i] = ease(mo.lookC[i], mo.look[i] * lk, dt * 2.2);
     mo.sym = mo.idleW < .1 && mo.moveW < .02 && Ma(mo.turn) < .05 && ((mo.jumpW > .9 && mo.jv !== 1) || mo.landT > 0 || mo.sitW > .9) && mo.fallW < .05;
-    return { hold: walkAir || falling || jumping || mo.landT > 0 || mo.sitT > 0, fly: !!fleet?.paraOpen };
+    return { hold: inW || mo.swW > .05 || walkAir || falling || jumping || mo.landT > 0 || mo.sitT > 0, fly: !!fleet?.paraOpen };
   }
   return { mo, step, overlay, critique, fidgets: FIDK, set force(v) { mo.force = v || null; }, sit() { mo.sitT = .2; } };
 }

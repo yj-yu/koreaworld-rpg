@@ -1,0 +1,13 @@
+{
+  "id": "seogwipo-marado-lighthouse",
+  "kind": "landmark",
+  "name": "Marado Lighthouse, Seogwipo (서귀포 마라도 등대)",
+  "files": ["models/heroes/seogwipo-marado-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.269389, 33.116667],
+  "notes": "Unplaced original Blender exterior of the circular concrete tower completed in June 2022. The maritime office gives 32 m height (https://busan.mof.go.kr/ko/page.do?menuIdx=4554) and publishes the provisional locator converted to decimal longitude/latitude [126.269389, 33.116667] (https://busan.mof.go.kr/ko/page.do?menuIdx=4622). The January 2023 architect's photographs, site plan and sections identify the current tower and its tapered transition into the projecting observation room (https://kiramonthly.com/894). The September 2024 aerial coverage confirms the current tower and 32 m specification (https://v.daum.net/v/ZBtcYasdxO). Estimated model dimensions are 11.26 x 32.00 x 11.26 m in X/Y/Z, including a nominal 5.34 m shaft diameter and 0.11 m observation glazing recess. The model uses ten estimated glazing groups with broad piers and two rows of four panes, and simplifies the lantern framing and finial. Scope covers the tower exterior. Meters, +Y up, centered at shaft base with Y=0. The plan identifies the coast-side approach, but the precise base point, contact grade and window alignment to true north still need confirmation. Blender renders of the reimported GLB verify the shaft and observation-room silhouette and the outward-sloping recessed glazing with a narrow horizontal mullion. Radial probes checked both pane rows, the crossbar, shaft, rim and lantern. Focused validation passed at 200412 bytes, 6656 triangles, five draw calls and zero textures. See audit/regional-landmarks/seogwipo-marado-lighthouse.md."
+}

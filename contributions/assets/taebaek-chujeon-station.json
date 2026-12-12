@@ -1,0 +1,13 @@
+{
+  "id": "taebaek-chujeon-station",
+  "kind": "landmark",
+  "name": "Chujeon Station, Taebaek (태백 추전역)",
+  "files": ["models/heroes/taebaek-chujeon-station.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.94943, 37.200085],
+  "notes": "Original Blender exterior in meters, with +Y up and the origin centered on the main wall footprint at Y=0. Local +Z faces the tracks. Taebaek City identifies the present site and supplies the provisional WGS84 visitor locator [128.94943, 37.200085] and trackside gallery (https://tour.taebaek.go.kr/tour/go/experience?cid=119&mode=read). Korea Tourism Organization reports a site elevation of 855 m (https://access.visitkorea.or.kr/ms/detail.do?cotId=09042f39-9422-4f93-bf1f-1dfe76c706a1). The February 2025 article's trackside photograph corroborates the flat roof, projecting glazed bay and canopy layout (https://www.ibtravel.co.kr/issue/29316/). The 30.00 x 7.30 m main walls, 3.44 m main roof height, 0.67 m bay projection and 0.69 m curved canopy projection are photo-based estimates. Reimported Blender renders and rays verify the flat roof hierarchy, projecting bay, paired curved door canopies and recessed openings. The rear openings, exact roof finish, colors, sign mounts and glazing details remain approximate. The long secondary board is blank. The building remains unplaced pending verification of its wall-footprint center, grade and true bearing. Focused validation passed with zero warnings at 217,140 bytes, 2,764 triangles, one draw call and zero textures. See audit/regional-landmarks/taebaek-chujeon-station.md."
+}

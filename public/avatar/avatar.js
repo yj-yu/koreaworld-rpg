@@ -180,7 +180,7 @@ function buildFaceMesh(s, fIdx, fx) {
   const q = Q4().setFromRotationMatrix(M4().makeBasis(rt.clone().negate(), u, f)).normalize();
   const tM = M4(), tP = V3(), tQ = Q4(), tS = V3(), tZ = Q4(), zA = V3(0, 0, 1), v = V3(), nr = V3(), nm = new THREE.Matrix3(), col = new THREE.Color(), tn = Q4();
   let ax = rt, af = f, qe = q;
-  const eyeR = [];
+  const eyeR = [], browR = [];
   const push = (sg, hex, c, sx, sy, sz, ox = 0, oy = 0, oz = 0, rz = 0) => {
     col.setHex(hex);
     tP.copy(c).addScaledVector(ax, ox * d).addScaledVector(u, oy * d).addScaledVector(af, (oz + .072) * d);
@@ -211,7 +211,12 @@ function buildFaceMesh(s, fIdx, fx) {
     }
     // 볼터치는 눈 블록 안에서 그려지므로 눈 범위에서 빼려고 눈 정점만 따로 센다(깜빡임은 eyeR 범위만 누른다)
     eyeR.push([e0, P.length / 3]);
-    const br = AM.brows[fx.brow]; if (br) push(FGEO[br[0]], bHex, c, br[1], br[2], br[3], sd * br[4], br[5], bz, sd * br[6]);
+    // 눈썹은 눈(속눈썹 포함) 위끝보다 확실히 위에: 큰 눈(e.h .25 이상)에서 고정 높이 .37이면 가까이서 눈썹이 윗눈꺼풀을 덮었다.
+    // 눈 위끝 = 흰자 반지름 1.02h + 속눈썹 두께, 거기서 얼굴 크기의 .07 띄운다. 아치형(arc)은 중심이 아래끝이라 반 높이를 더하지 않는다
+    const br = AM.brows[fx.brow], eT = e ? e.h * 1.02 + .04 : .3;
+    const b0 = P.length / 3;
+    if (br) { const by = Mx(br[5], eT + .07 + (br[0] === 'arc' ? 0 : br[2] / 2)); push(FGEO[br[0]], bHex, c, br[1], br[2], br[3], sd * br[4], by, by === br[5] ? bz : dz(sd * .02, by, .012), sd * br[6]); }
+    browR.push([b0, P.length / 3]);
     if (fx.cheek === 1 && !e?.blush && fIdx !== 4) disc(H.blush, .14, .075, sd * .1, -.44);
     else if (fx.cheek === 2) for (const [xo, yo] of AM.freckles) disc(H.freckle, .026, .026, sd * (.06 + xo), yo);
     else if (fx.cheek === 3 && sd > 0) disc(H.mole, .022, .022, sd * .16, -.52);
@@ -240,6 +245,8 @@ function buildFaceMesh(s, fIdx, fx) {
     eyes.push({ ctr, vs });
   }
   if (eyes.length) fm.userData.blink = { eyes, up: u.clone(), base: Float32Array.from(pa.array), k: 1 };
+  // 얼굴 크리틱용: 눈썹 아래끝과 눈 위끝 사이 간격(얼굴 크기 d 단위). 음수면 눈썹이 눈을 덮는다
+  fm.userData.face = { gap: () => { let g = 1 / 0; for (let k = 0; k < Math.min(eyes.length, browR.length); k++) { let lo = 1 / 0, hi = -1 / 0; for (let i = browR[k][0]; i < browR[k][1]; i++) lo = Mn(lo, v.fromBufferAttribute(pa, i).dot(u)); for (const i of eyes[k].vs) hi = Mx(hi, v.fromBufferAttribute(pa, i).dot(u)); if (browR[k][1] > browR[k][0]) g = Mn(g, (lo - hi) / d); } return g; } };
   return fm;
 }
 
@@ -359,7 +366,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   const dispInst = ins => {
     if (!ins) return;
     ins.mx.stopAllAction(); ins.mx.uncacheRoot(ins.m); ins.w.removeFromParent();
-    dispFm(ins); dispAcc(ins);
+    dispFm(ins); dispAcc(ins); if (ins.ft) { ins.ft.rt.dispose(); for (const m of ins.ft.mats.values()) m.dispose(); ins.ft = null; }
     for (const pc of ins.pc) pc.m.skeleton?.dispose();
   };
   const playClip = (ins, n, rate = 1) => {
@@ -568,27 +575,30 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
 
   function paintInst(ins, p) {
     dressInst(ins, p);
-    let hh = p.brow ? p.colors?.hair || '' : '';
-    if (p.brow && !hh) {
+    // 원래 눈썹(0)은 모델 눈썹이라 큰 눈(eyeCfg)과 겹친다. 그때는 눈 크기에 맞춰 올린 일자 눈썹(1)을 대신 그린다
+    const bw = p.brow || (p.face && UI.eyeCfg[p.face] ? 1 : 0);
+    let hh = bw ? p.colors?.hair || '' : '';
+    if (bw && !hh) {
       let b = null, bc = -1;
       for (const x of ins.pc) if (x.sl === AVC[32] && x.m.visible) { const m = x.src.find(s => isHair(s.name) && s.color), cnt = x.m.geometry.attributes.position.count; if (m && cnt > bc) { bc = cnt; b = m; } }
       hh = b ? '#' + b.color.getHexString() : AVC[29];
     }
-    const fk = `${p.face}|${ins.hId}|${p.brow}|${p.mouth}|${p.cheek}|${hh}`;
+    const fk = `${p.face}|${ins.hId}|${bw}|${p.mouth}|${p.cheek}|${hh}`;
     if (ins.fk !== fk) {
       ins.fk = fk; dispFm(ins);
-      if (ins.sp && ins.hb && (ins.fm = buildFaceMesh(ins.sp, p.face, { brow: p.brow, mouth: p.mouth, cheek: p.cheek, hair: hh }))) ins.hb.add(ins.fm);
-      ins.lk = '';
+      if (ins.sp && ins.hb && (ins.fm = buildFaceMesh(ins.sp, p.face, { brow: bw, mouth: p.mouth, cheek: p.cheek, hair: hh }))) ins.hb.add(ins.fm);
+      ins.lk = ''; ins.ftOn = 0;
     }
-    const lk = `${JSON.stringify(p.colors)}|${p.face}|${p.brow}`; if (ins.lk === lk) return; ins.lk = lk;
+    const lk = `${JSON.stringify(p.colors)}|${p.face}|${bw}`; if (ins.lk === lk) return; ins.lk = lk;
     const hasH = ins.pc.some(x => x.sl === AVC[32] && x.src.some(s => isHair(s.name)));
     for (const x of ins.pc) {
       const hex = p.colors[COP[x.sl]], sk = p.colors.skin || DEF_SKIN;
       const ms = x.src.map((s, i) => isSkin(s.name) ? paintFor(s, sk, reT(4, s.name))
         : (x.sl === AVC[32] ? hasH && isHair(s.name) : i === x.mn) ? paintFor(s, hex, 0)
-          : (x.sl === AVC[32] && ins.sp && ((p.face && isEye(s.name) && i !== x.mn) || (p.brow && reT(5, s.name)))) ? hideMat : s);
+          : (x.sl === AVC[32] && ins.sp && ((p.face && isEye(s.name) && i !== x.mn) || (bw && reT(5, s.name)))) ? hideMat : s);
       x.m.material = ms.length > 1 ? ms : ms[0];
     }
+    faceTex(ins);
   }
 
   async function wear(p) {
@@ -784,6 +794,51 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
 
   const motion = createMotion(THREE);
   // 눈 깜빡임: 2~6초마다 감는 데 0.05초, 뜨는 데 0.11초. 다섯 번에 한 번쯤 두 번 연달아. 눈 정점을 눈 중심 높이로 눌렀다 되돌린다
+  // 얼굴 텍스처: 눈, 눈썹, 입, 볼 조각(fm)을 얼굴 정면 직교 카메라로 512px 렌더 타깃에 그리고, 머리 피부 셰이더가 그 그림을 정면 투영으로 입힌다.
+  // 조각이 피부 앞에 떠 있지 않아 가까이, 비스듬히 봐도 눈썹과 눈이 겹치거나 떠 보이지 않는다. 그림은 얼굴이 바뀔 때와 깜빡일 때만 다시 그린다(작은 그림 1번).
+  // 렌더러가 없거나 WebGL1이면 예전처럼 조각을 그린다
+  const ftMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+  function faceTex(ins) {
+    const R = globalThis.__game?.renderer, fm = ins.fm;
+    if (!fm || !R?.capabilities?.isWebGL2 || !ins.sp || globalThis.__koopFaceDecal) { if (fm) fm.visible = true; ins.ftOn = 0; return; }
+    const sp = ins.sp, d = sp.d, mid = midOf(sp);
+    let F = ins.ft;
+    if (!F) {
+      F = ins.ft = { rt: new THREE.WebGLRenderTarget(512, 512, { samples: 4 }), sc: new THREE.Scene(), px: new THREE.Mesh(fm.geometry, ftMat), cam: new THREE.OrthographicCamera(-1.1 * d, 1.1 * d, .85 * d, -1.25 * d, 0, 8 * d), mats: new Map() };
+      F.sc.add(F.px); F.cam.position.copy(mid).addScaledVector(sp.f, 4 * d); F.cam.up.copy(sp.u); F.cam.lookAt(mid); F.cam.updateMatrixWorld(); F.cam.updateProjectionMatrix();
+      F.pv = M4().multiplyMatrices(F.cam.projectionMatrix, F.cam.matrixWorldInverse);
+    }
+    F.px.geometry = fm.geometry; fm.visible = false; ins.ftOn = 1;
+    faceSkin(ins); drawFT(ins);
+  }
+  function faceSkin(ins) {
+    const F = ins.ft, sp = ins.sp;
+    for (const x of ins.pc) {
+      if (x.sl !== AVC[32] || !x.m.isSkinnedMesh) continue;
+      const hs = headSpace(x.m); if (!hs) continue;
+      const ms = [].concat(x.m.material); let ch = 0;
+      const out = ms.map((m, i) => {
+        if (!m || m.userData.ft || !isSkin(x.src[i]?.name ?? m.name)) return m;
+        const k = m.uuid + x.m.uuid; let c = F.mats.get(k); ch = 1; if (c) return c;
+        c = m.clone(); c.userData.ft = 1; const fM = M4().multiplyMatrices(F.pv, hs), fF = sp.f.clone().transformDirection(hs.clone().invert());
+        c.onBeforeCompile = sh => {
+          Object.assign(sh.uniforms, { uFT: { value: F.rt.texture }, uFM: { value: fM }, uFF: { value: fF } });
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uFM;uniform vec3 uFF;varying vec3 vFP;varying float vFN;')
+            .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 _fp=uFM*vec4(transformed,1.);vFP=_fp.xyz/_fp.w;vFN=dot(normalize(normal),uFF);');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uFT;varying vec3 vFP;varying float vFN;')
+            .replace('#include <map_fragment>', '#include <map_fragment>\nif(vFN>.2&&abs(vFP.x)<1.&&abs(vFP.y)<1.){vec4 _ft=texture2D(uFT,vFP.xy*.5+.5);diffuseColor.rgb=mix(diffuseColor.rgb,_ft.rgb/max(_ft.a,1e-3),_ft.a);}');
+        };
+        c.customProgramCacheKey = () => 'koop-ft'; F.mats.set(k, c); return c;
+      });
+      if (ch) x.m.material = out.length > 1 ? out : out[0];
+    }
+  }
+  function drawFT(ins) {
+    const F = ins.ft, R = globalThis.__game?.renderer; if (!F || !R) return; F.dirty = 0;
+    const rt0 = R.getRenderTarget(), cc = R.getClearColor(new THREE.Color()), ca = R.getClearAlpha(), ac = R.autoClear, sm = R.shadowMap.autoUpdate;
+    R.shadowMap.autoUpdate = false; R.setRenderTarget(F.rt); R.setClearColor(0, 0); R.autoClear = true; R.clear(); R.render(F.sc, F.cam);
+    R.setRenderTarget(rt0); R.setClearColor(cc, ca); R.autoClear = ac; R.shadowMap.autoUpdate = sm;
+  }
   const bl = { t: 1.5, p: -1, n: 0 };
   function blink(dt) {
     const B = act?.fm?.userData.blink; if (!B) return;
@@ -796,7 +851,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       const j = i * 3, o = (bs[j] - ctr.x) * up.x + (bs[j + 1] - ctr.y) * up.y + (bs[j + 2] - ctr.z) * up.z, m = o * (k - 1);
       A[j] = bs[j] + up.x * m; A[j + 1] = bs[j + 1] + up.y * m; A[j + 2] = bs[j + 2] + up.z * m;
     }
-    pa.needsUpdate = true;
+    pa.needsUpdate = true; if (act.ft) act.ft.dirty = 1;
   }
 
   function update(dt, state, fleet, velVec) {
@@ -815,7 +870,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const pq = act.pq ||= act.pb.map(b => b?.quaternion.clone());
     act.pb.forEach((b, i) => b && b.quaternion.copy(pq[i]));
     playClip(act, cl, rt); act.mx.update(dt); for (const [b, v] of act.sh) b.scale.copy(v);
-    act.pb.forEach((b, i) => b && pq[i].copy(b.quaternion)); motion.overlay(act); blink(dt);
+    act.pb.forEach((b, i) => b && pq[i].copy(b.quaternion)); motion.overlay(act); blink(dt); if (act?.ft?.dirty && act.ftOn) drawFT(act);
   }
   ensureUI();
   return {
@@ -825,7 +880,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     get parts() { return order.map(id => { const p = parts.get(id); return { id, body: p.body, slot: p.slot, label: p.label?.[0] || p.id }; }); },
     get clip() { return act?.cl || null; },
     setShadowCast(v) { shCast = !!v; for (const x of act?.pc || []) x.m.castShadow = shCast; },
-    ensureReady, apply, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, update, set motion(v) { motion.force = v; }, critiqueMotion: () => motion.critique(act), blinkNow() { bl.p = -1; bl.t = 0; bl.n = 1; }, get fidgets() { return motion.fidgets; }, sit: () => motion.sit(),
+    ensureReady, apply, toggleWardrobe, wave: () => { waveT = 1.6; }, encode, update, set motion(v) { motion.force = v; }, critiqueMotion: () => motion.critique(act), critiqueFace: () => act?.fm?.userData.face?.gap() ?? null, blinkNow() { bl.p = -1; bl.t = 0; bl.n = 1; }, get fidgets() { return motion.fidgets; }, sit: () => motion.sit(),
     dispose() {
       closeW(true); dispInst(act); act = null;
       for (const l of hairC.values()) for (const it of l) it.geo.dispose(); hairC.clear();

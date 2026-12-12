@@ -1,3 +1,4 @@
+import { hypot } from '../lib/hyp.js';
 // 터널,지하차도 (Vite 번들 밖 모듈, src/lazy-entry.js가 URL로 부른다)
 // 데이터: public/data/road-structures.bin (scripts/build-road-structures.mjs)
 //   type 2 산악 터널, type 4 지하차도 덮인 구간 (전체 경로, y = 노면), type 3 지하차도 진입로(판 노면 높이), type 5 지형 구멍 자리
@@ -7,7 +8,7 @@
 // 2) 진입로: 판 자리의 땅 높이를 노면 높이로 (streamer.setHeightHook), 가까운 진입로 위 지형은 셰이더에서 구멍 (streamer.holes, 16개)
 // 3) 이름판: 가까운 입구 6곳에 이름판(캔버스 글자)
 // 4) 나들목,분기점 표지 문형: public/data/junction-gantries.json (OSM motorway_junction 실제 이름, 고속도로 차도를 가로지름), 가까운 5곳만
-const { hypot, sin, cos, atan2, abs, min, max, floor } = Math;
+const { sin, cos, atan2, abs, min, max, floor } = Math;
 const CELL = 32, NH = 16;
 
 export function createTunnels({ assetUrl, st, streamer, surfaceAt, traffic, teleport, velVec, toast, THREE, scene }) {

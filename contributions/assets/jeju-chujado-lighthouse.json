@@ -1,0 +1,13 @@
+{
+  "id": "jeju-chujado-lighthouse",
+  "kind": "landmark",
+  "name": "Chujado Lighthouse, Jeju (추자도등대)",
+  "files": ["models/heroes/jeju-chujado-lighthouse.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [126.296661, 33.955266],
+  "notes": "Original Blender exterior of the 2005 lighthouse and attached observation building at 43 Yeongheung 4-gil, Sangchujado. The Busan Regional Office of Oceans and Fisheries reports the replacement and a 20 m tower (https://busan.mof.go.kr/ko/page.do?menuIdx=4625). The model interprets that figure as grade to lantern cap because the published summary does not specify its datum. The OpenStreetMap building outline spans approximately 20.26 x 20.49 m and supplies the provisional center (https://www.openstreetmap.org/way/1298753357). Its principal axes run about 54 and 144 degrees true. The likely trail-facing normal is 324 degrees true, pending independent confirmation. The Visit Jeju locator differs from the mapped building. Geometry uses meters, Y-up, Y=0 at the building base and +Z facing the modeled trail facade. Asset remains unplaced pending verification of the footprint center, grade and bearing. The 20.26 x 21.45 x 20.50 m export bounds include an estimated aerial. Roof and floor heights, lantern and gallery diameters, window depths, and less visible facades and lower supports are estimated. The lighthouse office image, Visit Jeju roof view (https://m.visitjeju.net/en/detail/view?contentsid=CNTS_000000000019077), and May 2025 trail photos (https://lyj1749.tistory.com/714) support the offset flared tower, cantilevered block, open lower platform, circular tower window and lantern gallery. Reimported Blender renders and ray checks verify the silhouette, porthole recess and upper balcony setback. Focused check passed at 292,044 bytes, 8,352 triangles, five draw calls and zero textures. See audit/regional-landmarks/jeju-chujado-lighthouse.md."
+}
