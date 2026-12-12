@@ -732,7 +732,7 @@ function buildChunkMesh(buf, lod, skip, nbBufs, xw) {
       }
       if (runs.length) { r.s = runs; r.so = offsets; }
     } else if (isNear && c == 6 && w >= 4) ribbon(P, w, ry, rCol, 1, 0, 0, 1, 2); // 넓은 보행가(명동 등)는 아스팔트 대신 보도블록, 연석,점자 띠 없이
-    else ribbon(P, w, ry, rCol, isNear || c <= 2 ? rCode : 0);
+    else ribbon(P, w, ry, rCol, c > 6 ? min(w, 24) * .02 : isNear || c <= 2 ? rCode : 0); // 산책로: det 0 안에 폭(w*.02)을 실어 셰이더가 가장자리를 잔디에 녹임
   }
   for (const [P, ys, w, c, lowBr, wi, rCol, rCode] of elevList) {
     const openFn = (x, z, y, ux, uz, pier) => {
