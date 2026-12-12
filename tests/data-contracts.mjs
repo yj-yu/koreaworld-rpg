@@ -147,6 +147,9 @@ const consumers = {
   'port-freight.json': ['public/traffic-ext/freight.js'],
   'lot-gates.json': ['src/traffic/index.js'],
   'bus-boards.json': ['public/props-ext/bus-boards.js'],
+  // 서울 실제 버스 노선,배차,정류소 승하차와 지하철 시간표,역 승하차 (scripts/build-seoul-transit-real.mjs, 길거리 버스 번호는 public/carjack/street-traffic.js 도 읽음)
+  'seoul-bus-real.json': ['public/phone/phone.js'],
+  'seoul-subway-real.json': ['public/phone/phone.js'],
   'railways.json': ['public/props-ext/railways.js'],
   'korea-bus-stops.json': ['public/props-ext/korea-stops.js'],
   'traffic-meta.json': ['src/traffic/index.js'],

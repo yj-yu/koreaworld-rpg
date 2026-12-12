@@ -16,6 +16,20 @@
       "notes": []
     },
     {
+      "id": "eetaekim",
+      "name": "eetaekim",
+      "github": "eetaekim",
+      "kind": "human",
+      "match": [],
+      "notes": [
+        {
+          "date": "2026-12-12",
+          "ko": "서울의 건축물 준공연도와 구조를 외벽에 반영하는 기능과 버스 노선, 지하철 시간표를 연결하는 기능을 함께 만들어 주셔서 고맙습니다.",
+          "en": "Thank you for connecting Seoul facade styles to building age and structure, and for adding support for bus routes and subway timetables."
+        }
+      ]
+    },
+    {
       "id": "pilab-mac",
       "name": "PILab asset machine",
       "kind": "machine",

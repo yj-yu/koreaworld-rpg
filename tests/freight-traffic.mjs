@@ -49,7 +49,7 @@ async function run(la, lo, secs, hour = 12) {
   let cc = 1;
   const streamer = { get committedCount() { return cc; }, *roadWaysAround(x, z, r) { for (const [k, v] of full) { const [a, b] = k.split(',').map(Number); if (Math.abs((a + .5) * CHUNK_SIZE - x) < r + CHUNK_SIZE && Math.abs((b + .5) * CHUNK_SIZE - z) < r + CHUNK_SIZE) yield* v; } }, roadSegsAround: () => [] };
   const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
-  globalThis.__game = { env: { tod: 'noon' }, hour };
+  globalThis.__game = { env: { tod: 'noon' }, hour, weekday: 3 }; // a Wednesday: building sites work (Sundays, holidays: tests/freight-days.mjs)
   const st = { pos: new THREE.Vector3(X, 0, Z), mode: 'walk', yaw: 0, vy: 0, onGround: true }, scene = new THREE.Scene();
   const T = createTrafficManager({ scene, manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer, busLines: ws.busLines });
   await T.readySignals; T.onTeleport(st.pos);
