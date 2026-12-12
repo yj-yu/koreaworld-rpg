@@ -88,7 +88,9 @@ function vars(n, npc, h) {
 }
 // 장면에 h: [시작, 끝] 시각이 있으면 그 사람 시계가 그 사이일 때만 고른다 (끝이 작으면 자정을 넘긴다). 맞는 장면이 없으면 시각 없는 장면만, 그것도 없으면 고르지 않는다
 // wd: 1이면 일하는 날(평일)만, 0이면 쉬는 날(주말, 공휴일, public/lib/kr-holidays.js)만. 출근길 장면이 일요일에 뜨지 않게
-const atHour = (s, hr) => (s.wd == null || s.wd === +!REST()) && (!s.h || (s.h[0] <= s.h[1] ? hr >= s.h[0] && hr < s.h[1] : hr >= s.h[0] || hr < s.h[1]));
+// mo: [시작 달, 끝 달] (끝이 작으면 해를 넘김, 12월~1월 송년회 같은 철 장면)
+const MON = () => new Date(Date.now() + 9 * 36e5).getUTCMonth() + 1, inMo = m => { const x = MON(); return m[0] <= m[1] ? x >= m[0] && x <= m[1] : x >= m[0] || x <= m[1]; };
+const atHour = (s, hr) => (s.mo == null || inMo(s.mo)) && (s.wd == null || s.wd === +!REST()) && (!s.h || (s.h[0] <= s.h[1] ? hr >= s.h[0] && hr < s.h[1] : hr >= s.h[0] || hr < s.h[1]));
 const pickOne = (a, n, salt, hr) => { const c = hr == null ? a : a?.filter(s => atHour(s, hr)); return c?.length ? c[((n.uuid.charCodeAt(1) || 0) + salt) % c.length] : null; };
 
 // 선택 하나의 결과: 생활 활동, 외로움 풀기, 지갑, 흔적
