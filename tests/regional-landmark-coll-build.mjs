@@ -1,0 +1,75 @@
+// 배포본 랜드마크 충돌 외곽 나누기의 빌드 단계 지킴이(7d8762e2d에서 받기 코드가 빠져 배포본 59곳이 외곽 없이 기본 상자 충돌,하회 지형 맞춤 안 됨이었던 일, gpu-a shots-1213-m 1b)
+//  1. 진짜 scripts/pack-chunks-v2.mjs를 임시 dist(data/landmarks-meta.json 사본 + 빈 chunks/manifest.json)에 돌림: 나뉜 항목(collF: 1, coll 없음)과 data/lm-coll/<id>.json이 생김
+//     나뉜 수 ≥ 50, 하회 1이 들어 있음, 파일 내용 = public 원래 coll
+//  2. src/landmarks/index.js(진짜 관리자)가 임시 dist의 메타와 lm-coll을 받게 하고(fetch), 나뉜 항목마다 그 가까이(nearRadius + 1000 m, near GLB 미리 받기 밖)에서 update:
+//     모든 collF: 1 항목이 받기 요청 → collF 3, e.coll = 원래 coll, 충돌 상자 수 = coll 수, 충돌체(addExtra)에 더해짐. 처음엔 나뉜 항목 충돌 상자 0(기본 상자 없음)
+//  나누기 규칙(문턱, 경로)이 바뀌어도 실제 스크립트 결과를 쓰므로 그대로 맞는지 봄. 받기 코드가 빠지면 2에서 실패
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+
+const PUB = path.resolve('public') + '/';
+const DIST = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-coll-dist-')) + '/';
+const keep = { document: globalThis.document, fetch: globalThis.fetch, Request: globalThis.Request, ProgressEvent: globalThis.ProgressEvent, self: globalThis.self };
+// near GLB를 일부러 안 주므로 그 실패 경고는 숨김(다른 경고는 그대로)
+const warn0 = console.warn, err0 = console.error, quiet = f => (...a) => { if (!/near builder load failed/.test(String(a[0]))) f(...a); };
+console.warn = quiet(warn0); console.error = quiet(err0);
+let lm;
+try {
+  // 1
+  fs.mkdirSync(DIST + 'data'); fs.mkdirSync(DIST + 'chunks');
+  fs.copyFileSync(PUB + 'data/landmarks-meta.json', DIST + 'data/landmarks-meta.json');
+  fs.writeFileSync(DIST + 'chunks/manifest.json', '{}');
+  const log = execFileSync(process.execPath, ['scripts/pack-chunks-v2.mjs', DIST], { encoding: 'utf8' });
+  assert.match(log, /landmarks-meta: \d+ collision outlines split/, 'the meta rewrite ran');
+  const orig = new Map(JSON.parse(fs.readFileSync(PUB + 'data/landmarks-meta.json', 'utf8')).meta.map(e => [e.id, e]));
+  const packed = JSON.parse(fs.readFileSync(DIST + 'data/landmarks-meta.json', 'utf8')), split = packed.meta.filter(e => e.collF === 1);
+  assert.ok(split.length >= 50 && split.some(e => e.id === 'palace-kr-hanok-hahoe-1'), `split ${split.length} entries incl. hahoe-1`);
+  for (const e of split) {
+    assert.ok(!e.coll && orig.get(e.id)?.coll, e.id + ': outline moved out of the meta');
+    assert.equal(fs.readFileSync(`${DIST}data/lm-coll/${e.id}.json`, 'utf8'), JSON.stringify(orig.get(e.id).coll), e.id + ': lm-coll file = original outline');
+  }
+  // 2
+  globalThis.document = null;
+  globalThis.document = { baseURI: pathToFileURL(PUB).href, createElement: () => ({ getContext: () => ({ fillRect() {}, createLinearGradient: () => ({ addColorStop() {} }), drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(4) }) }), width: 0, height: 0, style: {} }), createElementNS: () => { const L = {}; return { style: {}, width: 1, height: 1, addEventListener(k, f) { (L[k] ||= []).push(f); }, removeEventListener() {}, set src(v) { setTimeout(() => (L.load || []).forEach(f => f.call(this, {})), 0); } }; } };
+  globalThis.document.baseURI = pathToFileURL(DIST).href;
+  globalThis.self ||= globalThis;
+  globalThis.ProgressEvent = class { constructor(t, o) { Object.assign(this, o); } };
+  globalThis.Request = class { constructor(u) { this.url = String(u); } };
+  const asked = new Set();
+  globalThis.fetch = async u => {
+    let s = String(u?.url || u);
+    // near GLB,지역 빌더는 받지 않음(이 테스트는 충돌 외곽만)
+    if (/\.glb$/.test(s)) return new Response(null, { status: 404 });
+    const m = /(?:^|\/)data\/(landmarks-meta\.json|lm-coll\/([\w-]+)\.json)$/.exec(s);
+    if (m) { if (m[2]) asked.add(m[2]); const f = DIST + 'data/' + m[1]; return fs.existsSync(f) ? new Response(fs.readFileSync(f)) : new Response(null, { status: 404 }); }
+    s = s.startsWith('file:') ? fileURLToPath(s) : path.join(PUB, s);
+    return fs.existsSync(s) ? new Response(fs.readFileSync(s)) : new Response(null, { status: 404 });
+  };
+  const { loadSeoulBootData } = await import('../src/seoul-boot.js');
+  await loadSeoulBootData({});
+  const extra = [], coll = { addExtra(list) { extra.push(...list); } };
+  const { createLandmarkManager } = await import('../src/landmarks/index.js');
+  lm = createLandmarkManager({ scene: { add() {}, remove() {} }, heightAt: () => 0, hasTerrainAt: () => false, coll });
+  const E = split.map(s => lm.get(s.id));
+  assert.ok(E.every(Boolean), 'every split id is a runtime entry');
+  assert.ok(E.every(e => e.collF === 1 && !e.coll && e.footprints.length === 0), 'runtime entries arrive in the production form, no fallback box');
+  const extra0 = extra.length;
+  for (const e of E) {
+    const d = e.nearRadius + 1000, pos = { x: e.x + d, y: 0, z: e.z };
+    for (let f = 0; f < 400 && e.collF !== 3; f++) { lm.update(pos, null, f / 60); await new Promise(r => setTimeout(r, 1)); }
+  }
+  const bad = E.filter(e => e.collF !== 3 || JSON.stringify(e.coll) !== JSON.stringify(orig.get(e.id).coll) || e.footprints.length !== e.coll.length);
+  assert.deepEqual(bad.map(e => `${e.id}:${e.collF}:${e.collErr || ''}`), [], 'every collF: 1 entry got its outline back through the loader');
+  assert.ok(E.every(e => asked.has(e.id)), 'each outline was fetched from data/lm-coll');
+  assert.equal(extra.length - extra0, E.reduce((s, e) => s + e.coll.length, 0), 'outline footprints added to the collider');
+  console.log(`[PASS] regional-landmark-coll-build: scripts/pack-chunks-v2.mjs split ${split.length} outlines; all came back through the landmark loader (${extra.length - extra0} footprints)`);
+} finally {
+  lm?.dispose();
+  fs.rmSync(DIST, { recursive: true, force: true });
+  console.warn = warn0; console.error = err0;
+  for (const [k, v] of Object.entries(keep)) if (v === undefined) delete globalThis[k]; else globalThis[k] = v;
+}

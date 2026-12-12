@@ -241,7 +241,7 @@ export function walker(G, wo = {}) {
     j.grid = r.grid; j.pts = r.pts.length > 1 ? r.pts : [r.pts[0], r.end || [j.x, j.z]]; j.i = 1; j.part = r.part; j.end = r.part ? j.pts[j.pts.length - 1] : r.end; j.busy = false; j.lp = [p.x, p.z]; j.st = 0; // 끝까지 못 가는 길이면 갈 수 있는 마지막 점이 끝
   }
   return {
-    get on() { return !!job; }, get job() { return job; },
+    get on() { return !!job; }, get job() { return job; }, get waiting() { return !!job?.wait; },
     go(x, z, o = {}) {
       if (job) end('stopped');
       return new Promise(done => { job = { x, z, r: o.r ?? 2, goalR: o.goalR, done, pts: null, i: 1, st: 0, stuck: 0, lp: null, busy: false, grid: null }; void replan(job); });
@@ -261,6 +261,17 @@ export function walker(G, wo = {}) {
       const [wx, wz] = j.pts[j.i], want = atan2(wx - p.x, wz - p.z) - PI;
       let dy = want - st.camYaw; dy = atan2(Math.sin(dy), Math.cos(dy));
       st.camYaw += max(-1, min(1, dy)) * min(1, dt * 7); // 사람처럼 부드럽게 돈다
+      // 보행 신호: 보도에서 찻길(횡단보도 판 포함)로 막 들어서려 할 때, 건너는 방향의 보행등이 빨강이면 연석에서 기다린다.
+      //   신호는 교통 모듈의 그 교차로 신호(시민 보행자와 같은 규칙, traffic.pedGo). 이미 건너는 중이면 깜빡여도 마저 건넌다. 신호 없는 곳은 그냥 건넌다
+      if (j.grid) {
+        const g = j.grid, here = cellOf(g, p.x, p.z), fx = -Math.sin(st.camYaw), fz = -Math.cos(st.camYaw), ahead = cellOf(g, p.x + fx * 1.4, p.z + fz * 1.4), onR = k => k === 1 || k === 3, car = id => g.kind[id] === 3 || g.kind[id] === 1 && cellCost(g, id) > 2; // 골목(값 1.35)은 신호를 보지 않는다
+        if (here >= 0 && ahead >= 0 && !onR(g.kind[here]) && car(ahead)) {
+          const dx = wx - p.x, dz = wz - p.z, L = hypot(dx, dz) || 1, mx = p.x + dx / L * min(L, 10), mz = p.z + dz / L * min(L, 10);
+          const tr = G.traffic, go = typeof tr?.pedGo !== 'function' || tr.pedGo(mx, mz, dx / L, dz / L);
+          if (!go && (j.wt = (j.wt || 0) + dt) < 75) { press(false); j.wait = 1; j.st = 0; j.lp = [p.x, p.z]; return; }
+        } else if (onR(g.kind[here] ?? 0)) j.wt = 0;
+        j.wait = 0;
+      }
       press(abs(dy) < 1.3); // 뒤로 돌 때는 멈춰서 돈다
       if ((j.st += dt) > 1.2) {
         const mv = j.lp ? hypot(p.x - j.lp[0], p.z - j.lp[1]) : 9; j.lp = [p.x, p.z]; j.st = 0;

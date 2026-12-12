@@ -48,4 +48,17 @@ for (let f = 0; f < 6000 && !res; f++) {
   if (keys.has('KeyW')) { const a = G.st.camYaw + Math.PI, nx = G.st.pos.x + Math.sin(a) * 4.2 / 30, nz = G.st.pos.z + Math.cos(a) * 4.2 / 30; if (inB(nx, nz)) wallHits++; else { G.st.pos.x = nx; G.st.pos.z = nz; } }
 }
 assert.equal(res, 'arrived'); assert.ok(wallHits < 5, `walked into the wall ${wallHits} frames`);
+
+// 5) 보행 신호: 처음 10초는 빨강. 연석(보도)에서 기다렸다가 초록이 되면 건넌다
+let tSim = 0; G.traffic = { pedGo: () => tSim > 10 };
+const W2 = walker(G, { budget: 1e9 }); G.st.pos = { x: 152, z: 30 }; G.st.camYaw = 0;
+res = null; W2.go(152, 72, { r: 2 }).then(x => { res = x; });
+let waited = 0, onRoadRed = 0;
+for (let f = 0; f < 6000 && !res; f++) {
+  await new Promise(r2 => setTimeout(r2, 0));
+  W2.step(1 / 30); tSim += 1 / 30; if (W2.waiting) waited += 1 / 30;
+  if (keys.has('KeyW')) { const a = G.st.camYaw + Math.PI; G.st.pos.x += Math.sin(a) * 4.2 / 30; G.st.pos.z += Math.cos(a) * 4.2 / 30; }
+  if (tSim < 10 && G.st.pos.z > 40.5 && G.st.pos.z < 59.5) onRoadRed++;
+}
+assert.equal(res, 'arrived'); assert.ok(waited > 4, `waited ${waited.toFixed(1)} s at the red light`); assert.equal(onRoadRed, 0, 'stepped onto the road on red');
 console.log('nav ok');
