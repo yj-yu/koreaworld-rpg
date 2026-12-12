@@ -73,6 +73,10 @@ const buildConsumers = {
   'npc/psyche.json': ['public/npc/psyche.js', 'public/whatif/whatif.js'],
   // 깃든 하루 장면과 선택 (번들 밖 public/god/vignette.js, docs/STORY.md)
   'god/vignettes.json': ['public/god/vignette.js'],
+  // 깃든 사람의 오늘 소원 (번들 밖 public/god/wish.js)
+  'god/wishes.json': ['public/god/wish.js'],
+  // 폰 피드: 시뮬레이션 세계의 창 (번들 밖 public/phone/feed.js)
+  'phone-feed.json': ['public/phone/feed.js'],
   'npc/korea-capacity.json': ['public/npc/npc-sim.js'],
   // 서울 밖 대도시 맥박: news.js가 korea.json pulses 목록으로 'data/news/pulse-' + id 를 읽는다
   'news/pulse-busan.json': ['scripts/bake-korea-pulses.mjs'],

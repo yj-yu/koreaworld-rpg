@@ -51,6 +51,7 @@ export {
   RepeatWrapping,
   SRGBColorSpace,
   Scene,
+  ShaderChunk,
   ShaderMaterial,
   Skeleton,
   SkinnedMesh,

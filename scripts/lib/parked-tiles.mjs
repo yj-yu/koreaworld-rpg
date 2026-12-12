@@ -1,11 +1,13 @@
 // public/data/parked-tiles.json: 주차, 공사장 차량 타일 목록. 런타임은 여기 있는 타일만 받는다(없는 타일 404 콘솔 에러 방지).
-// 형식: { "parking": "X_Z,X_Z,...", "parking-kr": "...", "site-veh": "...", "rest-veh": "...", "tour-veh": "...", "share-veh": "..." }
+// 형식: { "parking": "X_Z,X_Z,...", "parking-kr": "...", "site-veh": "...", "rest-veh": "...", "tour-veh": "...", "share-veh": "...", "site-big": "...", "depot-veh": "..." }
 import fs from 'node:fs';
 import path from 'node:path';
 
 // tour-veh: V32 관광버스(scripts/bake-tour-coaches.mjs)
 // share-veh: V34 역 주차장 나눔차(scripts/bake-share-cars.mjs)
-const DIRS = ['parking', 'parking-kr', 'site-veh', 'rest-veh', 'tour-veh', 'share-veh'];
+// site-big: V44 큰 공사장 레미콘,이동식 크레인(scripts/bake-site-vehicles.mjs)
+// depot-veh: V46 지방 시내버스 차고지 밤 주차 버스(scripts/bake-bus-depots.mjs)
+const DIRS = ['parking', 'parking-kr', 'site-veh', 'rest-veh', 'tour-veh', 'share-veh', 'site-big', 'depot-veh'];
 
 export function parkedTilesIndex(root = 'public/data') {
   const out = {};

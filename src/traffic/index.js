@@ -215,7 +215,7 @@ function mkEdge(id, u, v, c, w, pts, ys) {
     id, u, v, c, w, pts, ys, cumLen, L, mx: (pts[0] + pts[k - 2]) * 0.5, mz: (pts[1] + pts[k - 1]) * 0.5,
     dx0: (pts[2] - pts[0]) / l0, dz0: (pts[3] - pts[1]) / l0, dx1: (pts[k - 2] - pts[k - 4]) / l1, dz1: (pts[k - 1] - pts[k - 3]) / l1,
     b: c <= 2 && (!ys || w >= 6.5), bridge: false, el: -1, ea: 0, stopS: -1, sn: '',
-    ri: -1, sep: 0, ow: 0, crA: null, clA: null, cr: 0, cl: 0, // 나중에 붙는 필드를 미리 두어 모든 간선이 한 모양(객체 안 슬롯)을 쓴다
+    ri: -1, sep: 0, ow: 0, crA: null, clA: null, cr: 0, cl: 0, ib: false, ibL: null, ibR: 0, // 나중에 붙는 필드를 미리 두어 모든 간선이 한 모양(객체 안 슬롯)을 쓴다
   };
 }
 
@@ -612,7 +612,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // 골목 주차 차량은 같은 차종 InstancedMesh 뒤쪽 칸을 쓴다(DC 추가 없음).
   // [BLDG-A] 11 coach (V32): tour coaches parked in the coach lots of big regional sights (public/data/tour-veh, day only), generic two-tone
   // liveries. Appended after the kind order the parking and rest-veh bakes share (0..10)
-  const PK_K = ['sedan', 'sedan_l', 'suv', 'suv_mid', 'kcar_box', 'ev', 'truck', 'dump', 'excav', 'taxi', 'delivery'].concat('coach'), PK_N = lowSpec ? 3 : 10, PK_A = lowSpec ? 0 : 12, pkIM = [], pkT = new Map(), parked = [], PKE = { L: 1 };
+  // [BLDG-A] 12 mixer, 13 crane (V44): concrete mixers and mobile crane trucks at big construction sites (public/data/site-big, scripts/bake-site-vehicles.mjs)
+  // [BLDG-A] 14 blueBus (V46): city buses parked in rows at regional bus depots at night (public/data/depot-veh, scripts/bake-bus-depots.mjs)
+  const PK_K = ['sedan', 'sedan_l', 'suv', 'suv_mid', 'kcar_box', 'ev', 'truck', 'dump', 'excav', 'taxi', 'delivery'].concat('coach', 'mixer', 'crane', 'blueBus'), PK_N = lowSpec ? 3 : 10, PK_A = lowSpec ? 0 : 12, pkIM = [], pkT = new Map(), parked = [], PKE = { L: 1 };
   let pkX = NaN, pkZ = NaN, pkL, pkN, pkAV = 0, pkAN = 0, pkAP = 0;
   let busOrd = 0;
   for (const [k, model, fin, cnt, isBus, busCat, pal0, vmax] of TM.agentSpec || []) {
@@ -638,6 +640,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     for (let i = 0; i < tot; i++) im.setColorAt(i, _col.setHex(isBus ? (busCat === 'green' ? (i < 5 ? 0x249642 : 0xf0b200) : (i < 4 ? 0x1d56c4 : 0xd92b2b)) : pal ? pal[(i * 3 + k.length) % pal.length] : 0xffffff));
     // [BLDG-A] 고속,시외 코치: 일반 투톤(위 흰색, 아래 짙은 색, 추정), traffic-meta busLivery.coach
     if (k === 'coach' && TM.busLivery?.coach) for (let i = 0; i < tot; i++) packLiv(im, i, [...TM.busLivery.coach[i % TM.busLivery.coach.length], 5]);
+    // [BLDG-A] V42 kind liveries [body, stripe, pattern] per slot (traffic-meta kindLivery: parking enforcement cars, white with a blue side stripe)
+    const kL = TM.kindLivery?.[k]; if (kL) for (let i = 0; i < tot; i++) packLiv(im, i, kL[i % kL.length]);
     // [BLDG-A] parked slot colours kept to restore a slot after a share car (V34, livery packed per slot in refreshParked)
     if (pk >= 0) im.pkC = im.instanceColor.array.slice();
     im.instanceColor.needsUpdate = true; im.rIM.setColorAt(0, _col.setHex(0xffffff));
@@ -651,6 +655,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         kind: k, model, slot: i, im, isBus, bi: isBus ? busOrd - 1 : -1, lineNo: r?.no || '', lineName: r?.name || '', headwayMin: r?.headwayMin || 0, l0: r || null, edge: null,
         maxSpeed: (vmax || 13) + (isBus ? 0 : ((i * 7) % 5) * 0.6), active: false, off: i >= cap, c0: i >= cap, police: k === 'police', hw, fz: fx?.z || 0, emg: k === 'ambulance' || k === 'firetruck', len, wid,
         lane: 0, otT: 0, otL: 0, otE: null, lo: NaN, sa: 0, bp: 0, br: 0, _br: 0, pv: NaN, py: NaN, blockT: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, turn: 0, pt: 0, cv: null, brk: false,
+        jrT: 0, jrF: 0, // [BLDG-B] rush hour recycle time and queue start flag (declared here so the agents keep one shape)
       };
       Object.defineProperty(ag, 'motion', { value: motion });
       Object.defineProperties(ag, motionFields);
@@ -905,7 +910,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
 
   // [BLDG-B] regional graph helpers live outside the bundle (public/traffic-ext/regional.js, totalJS budget); loaded with the signals
-  let RX = null, FX = null, fxP = null, EM = null, emP = null, jamL = 0;
+  let RX = null, FX = null, fxP = null, EM = null, emP = null, jamL = 0, jamK = 0, jamP = false, _jamSp = 0, _jamF = 0;
   const rxUrl = typeof document < 'u' ? new URL('traffic-ext/regional.js', document.baseURI).href : new URL(['..', '..', 'public', 'traffic-ext', 'regional.js'].join('/'), import.meta.url).href;
   const readySignals = Promise.all([fetch(assetUrl('data/seoul-signals.bin'))
     .then(r => (r.ok ? r.arrayBuffer() : null))
@@ -922,6 +927,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // [BLDG-A] colour-band liveries (traffic-meta busLivery, scripts/patches/bus-livery.mjs): one per metro city by sido, provinces hash the
   // sigungu over the generic set; a third of the fleet runs the reversed variant (band colour body, body colour band). Estimated, no marks.
   const LIV = TM.busLivery || { metro: {}, generic: [[0xf2f2ee, 0x2f6fd0, 2]] };
+  // [BLDG-A] V46 the regional city's livery, also painted on the depot buses parked at night (refreshParked kind 14); null in Seoul
+  let krBL = null;
   const busCol = new Map();
   // [BLDG-A] regional taxi body colours by city (traffic-meta taxiPal, scripts/patches/taxi-colours.mjs): plain instance colours on the taxi
   // kind (moving and parked slots), the same tint path as the Seoul palette, no shader change. Generic common colours, estimated, no marks.
@@ -959,13 +966,14 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     krLiv = key;
     let h = 0; for (const ch of key) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
     const L = LIV.metro[sido] || LIV.generic[h % LIV.generic.length];
+    krBL = key ? L : null; pkX = NaN;
     for (const a of agents) if (a.isBus) {
       if (!busCol.has(a)) busCol.set(a, a.im.getColorAt(a.slot, _col).getHex());
       if (key) packLiv(a.im, a.slot, a.slot % 3 ? L : [L[1], L[0], L[2]]); else a.im.setColorAt(a.slot, _col.setHex(busCol.get(a)));
       a.im.instanceColor.needsUpdate = true;
     }
   };
-  let krB = null, krCS = [], krCo = null, krNR = null, nbOn = false, nbWas = null;
+  let krB = null, krCS = [], krJC = [], krJB = [], krCo = null, krNR = null, nbOn = false, nbWas = null;
   readySignals.then(() => { L0 = lights.length; lastLightCommit = -2; });
   const refreshRegional = (px, pz) => {
     const cc = streamer?.committedCount;
@@ -984,7 +992,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     krX = px; krZ = pz; krN = n; krW = new Set(W);
     for (let i = E0; i < edges.length; i++) Object.assign(edges[i], { dead: 1, u: N0, v: N0, el: -1, ms: null });
     for (const k of KB) { const a = edgeBuckets.get(k).filter(id => id < E0); a.length ? edgeBuckets.set(k, a) : edgeBuckets.delete(k); }
-    KB.clear(); edges.length = E0; nodes.length = N0; lights.length = L0;
+    KB.clear(); edges.length = E0; nodes.length = N0; lights.length = L0; krJC.length = krJB.length = 0;
     nodes.push([0, 0, 9, [], -1, N0]);
     if (!n) return regionalBuses();
     const [WR, WO] = RX.noderizeWays(W.map(s => [s.c, s.w, ...s.pts.flat()]), W.map(s => s.o ? '1' : 0)), g = buildRoadGraph(WR, null, null, WO), E1 = edges.length, N1 = nodes.length, by = g.lights.map(() => []), map = [];
@@ -996,12 +1004,24 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       e.id += E1; e.u += N1; e.v += N1; e.b = false; e.kr = 1; e.el = map[e.el] ?? -1;
       // [BLDG-B] rush hour congestion zone weight of this edge (traffic-ext/regional.js jamZone)
       e.jw = RX.jamZone ? RX.jamZone(e.mx, e.mz, manifest.origin) : 0;
+      e.jc = e.jw && e.el >= 0 && e.L >= 30 && RX.jamCore ? RX.jamCore(e.pts[e.pts.length - 2], e.pts[e.pts.length - 1], manifest.origin) : 0;
+      if (e.jc) krJC.push(e);
       const k = cellKey(Mfloor(e.mx / 250), Mfloor(e.mz / 250)); (edgeBuckets.get(k) || edgeBuckets.set(k, []).get(k)).push(e.id); KB.add(k); edges.push(e);
     }
     // [BLDG-B] The first regional graph after arrival is built here, after the teleport spawn already ran on an empty graph, and the
     // respawn path never places a car within 220 m in front of the camera: city streets stayed empty for many seconds (Seomyeon 0 cars
     // 5 s after arrival). Place every car like a teleport does (in view allowed), and for 6 s, while near chunks keep arriving and the graph
     // grows, fill the cars that found no edge yet the same way.
+    // [BLDG-B] busiest core approaches per junction (regional.js JAM_BUSY) and the edge a full approach spills back onto (e.jup)
+    if (krJC.length && RX.JAM_BUSY) {
+      const byJ = new Map(); for (const e of krJC) (byJ.get(e.jc) || byJ.set(e.jc, []).get(e.jc)).push(e);
+      for (const A of byJ.values()) { A.sort((a, b) => a.c - b.c || b.w - a.w || b.L - a.L); for (const e of A.slice(0, RX.JAM_BUSY)) { e.jb = 1; krJB.push(e); } }
+      for (const e of krJB) {
+        let best = null, bd = 0.5;
+        for (let i = E1; i < edges.length; i++) { const f = edges[i]; if (f.v !== e.u || f.u === e.v || f.L < 30 || f.c > 4) continue; const d = f.dx1 * e.dx0 + f.dz1 * e.dz0; if (d > bd) { bd = d; best = f; } }
+        e.jup = best;
+      }
+    }
     regionalBuses(); pkX = NaN;
     // [BLDG-B] cars on retired edges (reviewer 1211 item 1): the old edge is dead with its signal binding cleared, and a cached next edge
     // (ag.nx) could still lead into another dead edge and run the junction. Move each such car onto the new edge under it going the same
@@ -1047,6 +1067,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       if (d2 < lo2 || d2 > hi2) return false;
       return anyView || d2 > 48400 || (dx * fx + dz * fz) < 0.35 * Msqrt(d2);
     };
+    // [BLDG-B] rush hour queues: most cars that respawn near a congestion zone start in the queue of an approach into its centre that
+    // is red now (regional.js JAM_SPAWN, JAM_CORE; krJC lists those approaches, so this skips the edge scan below)
+    if (jamP && !wantBus && !hw && !zn && krJC.length && (_jamF || hashSeed(salt, 31) < jamL * RX.JAM_SPAWN)) {
+      for (const e of krJB) if (!e.dead && ok(e)) _candEdges.push(e);
+      if (!_candEdges.length) for (const e of krJC) if (!e.dead && ok(e) && signalPhaseState(lights[e.el], simTime, e.ea, _sigOut).veh >= 0.45) _candEdges.push(e);
+      if (_candEdges.length) { _jamSp = 1; return _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length)]; }
+    }
     // [BLDG-B] regional coaches start on their terminal loops (planRegionalCoaches spawn edges) when one is out of view
     if (hw && krCS.length) { for (const e of krCS) if (!e.dead && ok(e)) _candEdges.push(e); if (_candEdges.length) return _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length)]; }
     if (vEdges.length && (salt & 1)) for (const e of vEdges) if ((!wantBus || e.b) && !(hw && e.c) && (!zn || FX?.edgeOk(zn, e)) && ok(e)) _candEdges.push(e);
@@ -1154,21 +1181,39 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // at = [edge, s]: start there, standing, at the kerb for 3 s (a rank taxi pulling out, regional taxiRanks launch)
   function spawnAgent(ag, px, pz, salt, ring, tries = 4, at = null) {
     dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null; perfN.spawns++;
+    _jamF = ag.jrF; ag.jrF = 0;
     const e = at ? at[0] : ag.off ? null : pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz);
     if (!e) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     const m = ag.motion;
     if (ag.isBus) { if (e.kr) { ag.krt = krPick(e, ag); ag.kri = krR[ag.krt]?.seq?.indexOf(e) ?? -1; } busLine(ag, e); }
     ag.edge = e; ag.active = true; ag._u = !e.ys; ag.spawnN = (ag.spawnN || 0) + 1; ag.lane = pickLane(ag, e); ag.turn = ag.pt = ag.sig = 0; ag.cv = ag.hl = null; ag.sr = ag.emg && !anyView && hashSeed(salt, 7) < 0.3; ag.lo = NaN; ag.sa = ag.bp = ag.br = 0; ag.pv = ag.py = NaN; ag.blockT = ag.respawn = 0; ag.bx = -1; ag.bt = 1e9;
     m[0] = e.L * (0.15 + 0.65 * hashSeed(salt, e.id)); m[1] = ag.maxSpeed * 0.6; m[2] = 0; m[3] = 5; m[11] = NaN;
+    const jq = _jamSp && !at && e.el >= 0 && !inBox(e);
+    _jamSp = 0;
     // [BLDG-B] a coach starting on its terminal's stop edge starts short of the stop, so it pulls in and calls
     if (ag.hw && e.ts > 0) { m[0] = Mmax(0, Mmin(m[0], e.ts - 25 - (ag.slot % 3) * 15)); m[1] = 6; m[3] = 0; }
     if (at) { m[0] = at[1]; m[1] = 0; ag.kb = simTime + 3; }
     if (e.rw) RW.spawn(ag, e, m[0]);
     // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
     if (!at && e.el >= 0 && !inBox(e)) { m[0] = Mmin(m[0], Mmax(0, e.L - stopRem(e) - ag.len * 0.5 - 3)); m[1] = Mmin(m[1], Msqrt(6 * Mmax(0, e.L - stopRem(e) - m[0] - 3))); }
+    // [BLDG-B] rush hour queue start (regional.js JAM_SPAWN): standing at the tail of the queue in its lane on a signal approach (at the
+    // stop line when the lane is empty), bumper to bumper (1.6 m less JAM_GAP); the overlap check below then skips the cars of this queue
+    // a spill edge is used only out of view and 60 m or more away at its end (where its queue stands)
+    const ok2 = (f, px, pz) => { const n = f.pts.length, x = f.pts[n - 2], z = f.pts[n - 1]; return Mhypot(x - px, z - pz) > 60 && unseen(x, z, px, pz); };
+    // [BLDG-B] on a busy approach (e.jb) the shorter queue of its two outer lanes (the queue grows deep rather than wide, as a jam at the
+    // kerb lanes reads); full to its start, the queue goes on one block back (e.jup)
+    let qe = e;
+    if (jq) {
+      const tailOf = (E, ln) => { let t = (E.el >= 0 ? Mmax(0, E.L - stopRem(E) - ag.len * 0.5 - 0.5) : E.L - 1) + ag.len * 0.5 + 1.6 - RX.JAM_GAP; for (const o of agents) if (o !== ag && o.active && o.edge === E && o.lane === ln) t = Mmin(t, o.motion[0] - o.len * 0.5); return t - 1.6 + RX.JAM_GAP - ag.len * 0.5; };
+      let s0 = tailOf(e, ag.lane);
+      if (e.jb) { const n = laneCount(e); s0 = -Infinity; for (let ln = Mmax(0, n - 2); ln < n; ln++) { const t = tailOf(e, ln); if (t > s0 + 0.5) { s0 = t; ag.lane = ln; } } }
+      const up = e.jup;
+      if (s0 <= ag.len && up && !up.dead && !up.rw && !e.rw) { const ln = Mmin(ag.lane, laneCount(up) - 1), t = tailOf(up, ln); if (t > ag.len && ok2(up, px, pz)) { qe = up; s0 = t; ag.lane = ln; ag.edge = up; ag.lo = NaN; } }
+      if (s0 > ag.len) { m[0] = s0; m[1] = 0; } else if (tries) return spawnAgent(ag, px, pz, salt + 17, ring, tries - 1);
+    }
     updateAgentPose(ag, 1);
     // 다른 차와 겹치는 자리에는 나타나지 않는다.
-    for (const o of agents) if (o !== ag && o.active && o.edge && Mabs(o.motion[4] - m[4]) < 10 && Mabs(o.motion[6] - m[6]) < 10 && (!o.edge.ys && !e.ys || Mabs(o.motion[5] - m[5]) < 3.5)) {
+    for (const o of agents) if (o !== ag && o.active && o.edge && !(jq && o.edge === qe && (o.lane !== ag.lane || o.motion[0] - o.len * 0.5 > m[0])) && Mabs(o.motion[4] - m[4]) < 10 && Mabs(o.motion[6] - m[6]) < 10 && (!o.edge.ys && !e.ys || Mabs(o.motion[5] - m[5]) < 3.5)) {
       if (tries && !at) return spawnAgent(ag, px, pz, salt + 17, ring, tries - 1);
       ag.active = false; ag.edge = null; writeInstanceMatrix(ag); return false;
     }
@@ -1574,7 +1619,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
             along = Mmax(0.31, a);
           } else if (lat > lim || along > look + o.r) continue;
         } else if (lat > lim || along > look + o.r) continue;
-        const gap = along - ag.len * 0.5 - (o.kind === 0 ? o.ref.len * 0.5 : o.r) - 1.6;
+        // [BLDG-B] tighter standing gap in a congestion zone at rush hour (regional.js JAM_GAP)
+        const gap = along - ag.len * 0.5 - (o.kind === 0 ? o.ref.len * 0.5 : o.r) - 1.6 + (jamK ? jamK * RX.JAM_GAP : 0);
         const lim2 = gap <= 0 ? 0 : Mmin(sp, gap * (o.kind === 0 ? 1.15 : 0.9));
         if (lim2 < sp) {
           sp = lim2; who = o.kind; ag._wr = o.ref;
@@ -1588,7 +1634,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
 
   // 정지선: 교차로 끝 노드에서 (가장 넓은 팔 반폭 + 횡단보도 7m) 앞. 시작점부터 이미 교차로 안인 간선(큰 교차로 내부)은 서지 않는다.
   const stopRem = e => e.sr ??= nodes[e.v][3].reduce((r, id) => Mmax(r, edges[id].w * 0.5), e.w * 0.5) + 7;
-  const inBox = e => { const L = lights[e.el]; return !L || Mhypot(e.pts[0] - L[0], e.pts[1] - L[1]) < Mmax(10, L[7] * 0.6); };
+  // [BLDG-B] kept per edge (ibL, ibR: the light and its radius it was worked out for; per frame for every car near a signal before)
+  const inBox = e => { const L = lights[e.el]; if (!L) return true; if (e.ibL !== L || e.ibR !== L[7]) { e.ibL = L; e.ibR = L[7]; e.ib = Mhypot(e.pts[0] - L[0], e.pts[1] - L[1]) < Mmax(10, L[7] * 0.6); } return e.ib; };
   // d: 정지선까지 남은 거리(앞 범퍼). 빨강,노랑이면 서되, 6m/s² 넘게 밟아야 하면(딜레마 구간) 그대로 지나간다.
   // 정지 신호: 황색은 6m/s² 안에 설 수 있을 때만 서고(딜레마 구간은 지나감), 적색은 12m/s² 급제동까지 써서 선다.
   // 좌회전 화살표가 있는 교차로는 직진 신호에 좌회전 차가, 좌회전 화살표에 직진 차가 기다린다(비보호 좌회전 없음). turn -1은 회전 모름.
@@ -1671,7 +1718,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     // [BLDG-B] coaches keep their 22 m/s for expressways (c 0); on city roads (terminal loops) 14 m/s
     if (ag.hw && e.c) sp = Mmin(sp, 14);
     // [BLDG-B] rush hour congestion near the big regional junctions (jamL by hour, e.jw by place; traffic-ext/regional.js jamSpeed)
-    if (e.jw && jamL && !ag.pursuit && !ag.sr) sp = RX.jamSpeed(sp, e.jw * jamL);
+    jamK = e.jw && jamL && !ag.pursuit && !ag.sr ? e.jw * jamL : 0;
+    if (jamK) sp = RX.jamSpeed(sp, jamK);
     const sS = ag.isBus ? e.stopS : ag.hw ? e.ts : 0;
     if (sS > 0 && m[3] <= 0) {
       const s = sS - m[0];
@@ -1729,7 +1777,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (ag.ns && NS) sp = NS.speed(ag, e, m[0], sp, dt, simTime);
     if (ag !== ridingAgent) sp = aheadLimit(ag, sp);
     // 서 있던 차는 출발할 수 있게 돼도 0.5~1.1초 뒤에 움직인다(신호가 바뀌면 앞차부터 차례로 출발).
-    if (m[1] < 0.3 && sp > 1 && !ag.sr && !ag.pursuit && (ag.rw = (ag.rw || 0) + dt) < 0.5 + (ag.slot % 4) * 0.2) sp = 0; else if (m[1] >= 0.3) ag.rw = 0;
+    if (m[1] < 0.3 && sp > 1 && !ag.sr && !ag.pursuit && (ag.rw = (ag.rw || 0) + dt) < 0.5 + (ag.slot % 4) * 0.2 + (jamK && ag._who === 0 ? jamK * RX.JAM_START : 0)) sp = 0; else if (m[1] >= 0.3) ag.rw = 0;
     // 멈춰 있는 장애물(사고 차, 쓰러진 사람, 서 있는 플레이어 차)은 안쪽(중앙선 쪽)으로 비켜 지나간다.
     ag.stuckT = sp < 0.5 && ag._who >= 0 && ag._whoV < 0.8 ? (ag.stuckT || 0) + dt : 0;
     if (ag.stuckT > (ag._who === 2 ? 3 : 1.4) && ag.swT <= 0 && !ag.pursuit) {
@@ -1899,13 +1947,13 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const nearJn = (x, z) => { for (let i = 0; i < JN.length; i += 2) if ((JN[i] - x) ** 2 + (JN[i + 1] - z) ** 2 < 100) return true; return false; };
     // 타일 한 변: 골목 주차 2km, 나머지 6km(파일 수 줄임), 좌표 단위는 한 변/40000(0.05m, 0.15m)
     // [BLDG-A] share-veh (V34): car-share stalls in regional KTX station lots; the kind byte's top bit (0x80) marks a share car (generic livery)
-    for (const D of ['parking', 'parking-kr', 'site-veh', 'rest-veh', 'tour-veh', 'share-veh']) for (let T = D == 'parking' ? 2000 : 6000, q = T / 4e4, X = Mfloor((px - 200) / T); X <= Mfloor((px + 200) / T); X++) for (let Z = Mfloor((pz - 200) / T); Z <= Mfloor((pz + 200) / T); Z++) {
+    for (const D of ['parking', 'parking-kr', 'site-veh', 'rest-veh', 'tour-veh', 'share-veh', 'site-big', 'depot-veh']) for (let T = D == 'parking' ? 2000 : 6000, q = T / 4e4, X = Mfloor((px - 200) / T); X <= Mfloor((px + 200) / T); X++) for (let Z = Mfloor((pz - 200) / T); Z <= Mfloor((pz + 200) / T); Z++) {
       const k = D + X + ',' + Z, t = pkT.get(k);
       if (t === undefined && pkL[D]?.has(X + '_' + Z)) { pkT.set(k, null); fetch(assetUrl(`data/${D}/p_${X}_${Z}.bin`)).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => { pkT.set(k, b && b.byteLength >= 8 && new DataView(b).getUint32(0, true) === 0x4b504c41 && new DataView(b)); pkX = NaN; }).catch(() => {}); }
       if (!t) continue;
       for (let i = 0, n = t.getUint32(4, true); i < n; i++) {
         const o = 8 + i * 6, x = X * T + t.getUint16(o, true) * q, z = Z * T + t.getUint16(o + 2, true) * q, d = (x - px) ** 2 + (z - pz) ** 2, kb = t.getUint8(o + 5) & 127;
-        if (d < 28900 && !(D === 'parking-kr' && nearJn(x, z)) && (kb === 11 ? !pkN : pkN || kb < 10)) best[kb]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128, undefined, t.getUint8(o + 5) >> 7]);
+        if (d < 28900 && !(D === 'parking-kr' && nearJn(x, z)) && (kb === 11 ? !pkN : kb === 10 || kb === 14 ? pkN : true)) best[kb]?.push([unseen(x, z, px, pz) ? d * 4 : d, x, z, t.getUint8(o + 4) * Math.PI / 128, undefined, t.getUint8(o + 5) >> 7]);
       }
     }
     // [BLDG-A] regional apartment complex stalls (public/props/apt-grounds.js scene.userData.aptStalls, procedural estimate): a stable
@@ -1931,10 +1979,12 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         if (sh) { packLiv(im, im.pk0 + i, [...TM.shareLivery[(Mround(c[1]) + Mround(c[2])) & 1], 6]); im.instanceColor.needsUpdate = true; (im.pkS ||= new Uint8Array(lim))[i] = 1; }
         else if (was) { im.pkS[i] = 0; C[ci] = im.pkC[ci]; C[ci + 1] = im.pkC[ci + 1]; C[ci + 2] = im.pkC[ci + 2]; im.instanceColor.needsUpdate = true; }
         if (!c) { setM(im, im.pk0 + i, 0, -9999, 0, 0, 0, _zeroScale); continue; }
+        // [BLDG-A] V46 depot buses in the city's livery (a third reversed, like the running buses); the generic set before the regional plan
+        if (j === 14) { const L = krBL || LIV.generic[i % LIV.generic.length]; packLiv(im, im.pk0 + i, i % 3 ? L : [L[1], L[0], L[2]]); im.instanceColor.needsUpdate = true; }
         const [, x, z, yaw, ay] = c, r = ay === undefined ? coll?.roadAt?.(x, z, heightAt(x, z) + 1.5) : 0, y = ay ?? (r > -1e8 ? r : heightAt(x, z)), m = new Float64Array(14);
         m[4] = x; m[5] = y; m[6] = z; m[7] = Msin(yaw); m[8] = Mcos(yaw); m[9] = yaw;
         setM(im, im.pk0 + i, x, y, z, 0, yaw); if (ay !== undefined) pkAP++;
-        parked.push({ motion: m, len: j === 11 ? 12.4 : j === 7 ? 8.4 : j === 8 ? 4.6 : j === 6 ? 5.1 : j === 4 ? 3.6 : j > 9 ? 2 : 4.7, wid: j === 11 ? 2.5 : j > 9 ? 0.8 : j > 6 && j < 9 ? 2.4 : 1.85, edge: PKE, model: im.name });
+        parked.push({ motion: m, len: j === 11 || j === 14 ? 12.4 : j === 12 || j === 13 ? 9.8 : j === 7 ? 8.4 : j === 8 ? 4.6 : j === 6 ? 5.1 : j === 4 ? 3.6 : j > 9 ? 2 : 4.7, wid: j === 11 || j === 12 || j === 14 ? 2.5 : j === 13 ? 5.2 : j > 9 ? 0.8 : j > 6 && j < 9 ? 2.4 : 1.85, edge: PKE, model: im.name });
       }
       im.instanceMatrix.needsUpdate = true;
     });
@@ -2002,6 +2052,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     const dnT = krN && RX?.nightTaxi ? Mmax(dn, RX.nightTaxi(px, pz, rushH, manifest.origin)) : dn;
     // [BLDG-B] congestion level of the hour for the junction zones (advanceAgentSpeed)
     jamL = krN && RX?.jamLevel ? RX.jamLevel(rushH) : 0;
+    jamP = jamL > 0.3 && RX.jamZone(px, pz, manifest.origin) > 0;
     // [BLDG-B] riverside cyclists in regional cities (traffic-ext/cyclists.js, loaded on first use)
     if (krN && RX?.cyclists) (cyc ||= RX.cyclists({ THREE, scene, heightAt, unseen, lowSpec, graph, origin: manifest.origin })).update(dt, px, pz, rushH, simTime);
     // [BLDG-A] regional freight zones (traffic-ext/freight.js: container trucks Busan ports to the Gyeongbu, mixers and dumps near sites)
@@ -2032,6 +2083,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       // [BLDG-A] V36: a night bus still on a day line moves onto a night line when out of sight (respawn: night-line spawn edge, route pick)
       // an off bus near the player goes too (off agents otherwise leave only beyond 200 m)
       if (nbOn && ag.isBus && ag.active && ag.edge?.kr && (ag.off || !krNR.has(ag.krt)) && !ag.respawn) ag.respawn = 1;
+      // [BLDG-B] rush hour queues: with the player near a congestion zone, a car 250 m away off the zone's core approaches is sent back
+      // (when out of view) about once a JAM_RECYCLE s at full level, and starts in a queue (pickSpawnEdge, regional.js)
+      if (jamP && ag.active && !ag.respawn && !ag.isBus && !ag.hw && !ag.police && !ag.emg && !ag.fz && !ag.edge?.jc && d2 > 62500 && simTime > (ag.jrT || 0)) {
+        ag.jrT = simTime + RX.JAM_RECYCLE * 0.5; if (hashSeed(ag.slot, Mfloor(simTime)) < jamL * 0.5) ag.respawn = ag.jrF = 1;
+      }
       if (!ag.active || !ag.edge || d2 > far || (ag.off && d2 > 40000 || ag.respawn === 1) && unseen(m[4], m[6], px, pz) || ag.respawn > 1 || (ag.pursuit && !wasPursuit && d2 > 360000)) {
         if (ag !== ridingAgent) {
           // [BLDG-B] an agent whose spawn found no edge (e.g. a regional express coach far from any expressway) waits 1 s before the next
@@ -2060,6 +2116,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
           if (ag.fz === 'rural' && next.c < 4 && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           // [BLDG-A] a meal-time delivery bike leaving the restaurant streets (next road not within 400 m of a food hub) starts again near one when out of view
           if (ag.fz === 'meal' && !FX?.nearHub(next.mx, next.mz, 400) && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
+          // [BLDG-A] V42 a downtown tow truck or enforcement car about to leave the downtown streets (a c0/c1 road, or 400 m from a restaurant hub) starts again downtown when out of view
+          if (ag.fz === 'down' && (next.c < 2 || !FX?.nearHub(next.mx, next.mz, 400)) && unseen(m[4], m[6], px, pz)) { spawnAgent(ag, px, pz, i + Mfloor(simTime * 7)); continue; }
           if (ag.turn && !ag.pursuit && !ag.sr && next.v !== e.u && laneCount(e) > 1) tlS[0]++, tlS[1] += !laneFits(e, ag.turn, ag.lane, laneCount(e));
           m[0] = Mmax(0, m[0] - e.L); ag.edge = next; const pl = ag.lane; ag.lane = pickLane(ag, next, 1); if (next.rw) RW.spawn(ag, next, m[0], pl); ag.pt = ag.turn; ag.turn = 0; if (ag.cv) ag.cv[7] = 1;
         }
@@ -2192,6 +2250,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
     const m = AP.ag.motion;
     m[4] = c.pos.x; m[5] = c.pos.y; m[6] = c.pos.z; m[7] = fx; m[8] = fz; m[1] = spd; AP.ag.len = sp.length || 4.6; AP.ag.wid = sp.width || 1.9;
+    jamK = 0;
     vt = aheadLimit(AP.ag, vt);
     if (AP.dest && !apEdge(AP.k + 1) && AP.s > e.L - 20 && spd < 0.4) { c.ai = null; AP.on = false; onToast?.(lifeText('apArr')); return; }
     const err = vt - v;

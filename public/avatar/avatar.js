@@ -1,6 +1,7 @@
 // Quaternius 모듈러 아바타 매니저 & 커스터마이징 UI
 // 번들 밖 모듈(src/lazy-entry.js가 extMod('avatar')로 부름). 쓰는 번들 함수와 three는 __koopLib로 받는다. CSS는 src/avatar/avatar.css(번들)
 const { THREE, GLTFLoader, lruG, mkEl, ldJ, svJ, makeGeo, getSh } = globalThis.__koopLib;
+import { buildHeadAcc, buildBackAcc, critique, improve, generate } from './avatar-style.js';
 
 let AM, amP, SKEY, PKEY, ADIR, MPATH, PARTS, COLORS, COP, PRULES, FGEO, AVC, AVRE;
 const { max: Mx, min: Mn, abs: Ma, hypot: Mh, floor: Mf, round: Mr, random: Mrnd, sin: Ms, cos: Mc, PI } = Math;
@@ -34,6 +35,9 @@ export const loadAvatarMeta = () => (amP ||= fetch('data/avatar-meta.json').then
 }));
 
 const faceMat = new THREE.MeshToonMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -24, side: THREE.DoubleSide });
+const accMat = new THREE.MeshToonMaterial({ vertexColors: true });
+const darkHex = h => '#' + new THREE.Color(h).multiplyScalar(.68).getHexString();
+const LOOKS = 'seoulworld.avatar.looks.v1';
 const hideMat = new THREE.MeshBasicMaterial({ visible: false }), sideMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), ray = new THREE.Raycaster();
 const headSpace = src => { const hi = src.skeleton.bones.findIndex(b => b.name === AVC[23]); return hi < 0 ? null : M4().multiplyMatrices(src.skeleton.boneInverses[hi], src.bindMatrix); };
 const xfPos = (pos, m, v) => { const a = new Float32Array(pos.count * 3); for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m); a[i * 3] = v.x; a[i * 3 + 1] = v.y; a[i * 3 + 2] = v.z; } return a; };
@@ -150,7 +154,8 @@ function buildFaceMesh(s, fIdx, fx) {
 
 export function createAvatarManager({ st, camera, coll, skins, getPerson, setSkinMode, setMode, assetUrl, onToast }) {
   const loader = new GLTFLoader(), gltfC = new Map(), paintC = new Map(), eyeS = new Map(), meas = new Map(), tuck = new WeakSet(), hairC = new Map();
-  const bodies = new Map(), parts = new Map(), presets = new Map(), order = [];
+  const bodies = new Map(), parts = new Map(), presets = new Map(), order = [], origC = new Map(), origH = new Map();
+  let tab = 'look', genOpt = { vibe: '', theme: '' }, genMsg = null, critMsg = null;
   let clipN = { ...AM.clips }, act = null, prof = null, status = AVC[25], readyP = null, lGen = 0, waveT = 0;
   let shCast = true;
   let wOpen = false, draft = null, before = null, camR = null, prevSk = 'suit', panelEl = null, bodyEl = null, topBtn = null;
@@ -250,6 +255,10 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     out.hair = typeof raw.hair === 'string' && UI.hairStyles.some(h => h[0] === raw.hair) && UI.hairTargets.has(out.head) ? raw.hair : null;
     const cl = (v, a, d) => Number.isInteger(v) && v >= 0 && v < a.length ? v : d;
     out.face = cl(raw.face, UI.faces, 1); out.brow = cl(raw.brow, UI.brows, 0); out.mouth = cl(raw.mouth, UI.mouths, 1); out.cheek = cl(raw.cheek, UI.cheeks, 1);
+    const SA = AM.style.acc, hx = x => typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x);
+    out.acc = {};
+    for (const [k, v] of Object.entries(raw.acc || {})) if (SA[k] && Array.isArray(v) && SA[k].items.some(it => it[0] === v[0])) out.acc[k] = [v[0], hx(v[1]) ? v[1].toLowerCase() : SA[k].items.find(it => it[0] === v[0])[2]];
+    const ci = v => Number.isInteger(v) && v >= -2 && v <= 2 ? v : 0; out.ht = ci(raw.ht); out.hs = ci(raw.hs);
     for (const k of COLORS) { const x = raw.colors?.[k] ?? (raw.preset && base.id === raw.preset ? base.colors?.[k] : null); if (typeof x === 'string' && /^#[0-9a-f]{6}$/i.test(x)) out.colors[k] = x.toLowerCase(); }
     return out;
   }
@@ -258,7 +267,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   const dispInst = ins => {
     if (!ins) return;
     ins.mx.stopAllAction(); ins.mx.uncacheRoot(ins.m); ins.w.removeFromParent();
-    dispFm(ins);
+    dispFm(ins); dispAcc(ins);
     for (const pc of ins.pc) pc.m.skeleton?.dispose();
   };
   const playClip = (ins, n, rate = 1) => {
@@ -266,6 +275,61 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const r = ins.ac[n] ? n : AVC[25]; nx.setEffectiveTimeScale(rate); if (ins.cl === r) return;
     const old = ins.ac[ins.cl]; nx.reset().setEffectiveWeight(1).play(); if (old && old !== nx) old.crossFadeTo(nx, .16, false); ins.cl = r;
   };
+
+  // 머리 소품 자리: 머리 뼈 공간에서 눈 사이 중점 기준, 눈 간격 단위로 잰 윗머리(머리카락 포함)와 피부 범위
+  function headExt(pc, s) {
+    const mid = midOf(s), v = V3(), pts = [], e = { x0: 9, x1: -9, y0: 9, y1: -9, z0: 9, z1: -9, sx0: 9, sx1: -9, sz0: 9, sz1: -9 };
+    for (const x of pc) {
+      if (x.sl !== AVC[32] || !x.m.visible) continue;
+      const g = x.m.geometry, pos = g.attributes.position, ix = g.index, M = x.m.isSkinnedMesh ? headSpace(x.m) : null;
+      for (const gr of grps(g)) {
+        const sk = isSkin(x.src[gr.materialIndex]?.name || x.src[0]?.name);
+        for (let k = gr.start, n = Mn(gr.start + gr.count, ix ? ix.count : pos.count); k < n; k += 2) {
+          v.fromBufferAttribute(pos, ix ? ix.getX(k) : k); if (M) v.applyMatrix4(M); v.sub(mid);
+          const X = v.dot(s.rt) / s.d, Y = v.dot(s.u) / s.d, Z = v.dot(s.f) / s.d;
+          if (sk) { e.sx0 = Mn(e.sx0, X); e.sx1 = Mx(e.sx1, X); e.sz0 = Mn(e.sz0, Z); e.sz1 = Mx(e.sz1, Z); }
+          if (Y > .3 && pts.length < 4500) pts.push(X, Y, Z);
+          if (Y > -.3) { e.x0 = Mn(e.x0, X); e.x1 = Mx(e.x1, X); e.y1 = Mx(e.y1, Y); e.z0 = Mn(e.z0, Z); e.z1 = Mx(e.z1, Z); }
+        }
+      }
+    }
+    if (e.sx1 < e.sx0) return null;
+    e.pts = pts;
+    const fz = Mx(faceDepth(s, .5, 0) ?? -9, faceDepth(s, -.5, 0) ?? -9); e.fz = fz > -9 ? fz : e.sz1 * .85;
+    return e;
+  }
+  // 가방 자리: 윗옷 중 몸통 뼈(배,몸통,가슴)에 붙은 정점을 가슴 뼈 공간으로 옮겨 잰 범위
+  function chestFrame(pc, chb) {
+    const x = pc.filter(c => c.sl === 'top' && c.m.isSkinnedMesh && !c.src.every(m => isSkin(m.name))).sort((a, b) => b.m.geometry.attributes.position.count - a.m.geometry.attributes.position.count)[0];
+    if (!x) return null;
+    const sk = x.m.skeleton, ci = sk.bones.indexOf(chb); if (ci < 0) return null;
+    // 팔,손,목,머리에 주로 붙은 정점은 빼고 남는 몸통 정점만 잰다
+    const keep = new Set(sk.bones.map((b, i) => /Arm|Wrist|Index|Middle|Ring|Pinky|Thumb|Shoulder|Neck|Head|Leg|Foot|^PT/.test(b.name) ? -1 : i).filter(i => i >= 0));
+    const M = M4().multiplyMatrices(sk.boneInverses[ci], x.m.bindMatrix), g = x.m.geometry, pos = g.attributes.position, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+    const f = V3(0, 0, 1).transformDirection(M), u = V3(0, 1, 0).transformDirection(M), rt = V3().crossVectors(u, f).normalize(), v = V3();
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, n = 0;
+    for (let i = 0; i < pos.count; i++) {
+      let bi = 0, bw = -1; for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > bw) { bw = w; bi = si.getComponent(i, c); } }
+      if (!keep.has(bi)) continue;
+      v.fromBufferAttribute(pos, i).applyMatrix4(M); const X = v.dot(rt), Y = v.dot(u), Z = v.dot(f); n++;
+      x0 = Mn(x0, X); x1 = Mx(x1, X); y0 = Mn(y0, Y); y1 = Mx(y1, Y); z0 = Mn(z0, Z); z1 = Mx(z1, Z);
+    }
+    if (n < 20) return null;
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
+    return { rt, u, f, o: V3().addScaledVector(rt, cx).addScaledVector(u, cy).addScaledVector(f, cz), w: (x1 - x0) / 2, h: y1 - y0, dz: z1 - cz, back: cz - z0 };
+  }
+  const dispAcc = ins => { for (const m of ins.am) { m.removeFromParent(); m.geometry.dispose(); } ins.am = []; ins.ak = ''; };
+  function dressInst(ins, p) {
+    const k = 1 + .04 * (p.ht | 0), hk = 1 + .07 * (p.hs | 0);
+    ins.w.scale.setScalar(ins.sc0 * k); ins.w.position.y = ins.wy = -ins.minY * ins.sc0 * k;
+    ins.sh.forEach((e, i) => { e[1] = ins.sh0[i][1].clone(); if (e[0].name === AVC[23]) e[1].multiplyScalar(hk); e[0].scale.copy(e[1]); });
+    const ak = JSON.stringify(p.acc || {}); if (ins.ak === ak) return;
+    dispAcc(ins); ins.ak = ak;
+    const add = (g, par) => { if (!g || !par) return; const m = Object.assign(new THREE.Mesh(g, accMat), { name: 'avatar-acc', castShadow: shCast, frustumCulled: false }); par.add(m); ins.am.push(m); };
+    accMat.gradientMap ||= gradMap();
+    if (ins.hx) add(buildHeadAcc(ins.sp, ins.hx, p.acc || {}, darkHex), ins.hb);
+    if (ins.cb) add(buildBackAcc(ins.cb, p.acc || {}, darkHex), ins.chb);
+  }
 
   async function buildInst(p) {
     const body = bodies.get(p.body), hId = hairIdOf(p);
@@ -301,6 +365,13 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
         for (const { geo, mat } of hg) { const m = Object.assign(new THREE.Mesh(geo, mat), { name: AVC[10], castShadow: shCast }); hb.add(m); pc.push({ m, src: [mat], sl: AVC[32], mn: 0 }); }
       }
     }
+    // 원래 옷,머리 색(평가용)
+    for (const x of pc) {
+      const m0 = x.src[x.mn];
+      if (x.sl !== AVC[32] && m0?.color) origC.set(p[x.sl], '#' + m0.color.getHexString());
+      if (x.sl === AVC[32] && x.m.visible) { const hm = x.src.find(s => isHair(s.name) && s.color); if (hm) origH.set(hId || p.head, '#' + hm.color.getHexString()); }
+    }
+    const hx = sp && hb ? headExt(pc, sp) : null, chb = byN.get('Chest'), cb = chb ? chestFrame(pc, chb) : null;
     const sh = []; model.traverse(o => { if (!o.isMesh) for (const [re, v] of PRULES) if (re.test(o.name)) { sh.push([o, v]); break; } });
     for (const [b, v] of sh) b.scale.copy(v);
     if (!meas.has(p.body)) { model.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(model, true); meas.set(p.body, [b.max.y - b.min.y, b.min.y]); }
@@ -312,10 +383,11 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       const a = mx.clipAction(cl); if (k === AVC[24]) { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; } else if (reT(6, k)) a.setLoop(THREE.LoopOnce, 1);
       ac[k] = a;
     }
-    return { pb: PB.map(n => byN.get(n)), wy: w.position.y, p: { body: p.body, head: p.head, top: p.top, legs: p.legs, feet: p.feet, hair: hId }, hId: p.head, sp, hb, sh, w, m: model, mx, ac, pc, cl: null, fk: '', fm: null, lk: '' };
+    return { sc0: sc, minY, hx, chb, cb, sh0: sh.map(([b, v]) => [b, v.clone()]), ak: '', am: [], pb: PB.map(n => byN.get(n)), wy: w.position.y, p: { body: p.body, head: p.head, top: p.top, legs: p.legs, feet: p.feet, hair: hId }, hId: p.head, sp, hb, sh, w, m: model, mx, ac, pc, cl: null, fk: '', fm: null, lk: '' };
   }
 
   function paintInst(ins, p) {
+    dressInst(ins, p);
     let hh = p.brow ? p.colors?.hair || '' : '';
     if (p.brow && !hh) {
       let b = null, bc = -1;
@@ -380,57 +452,102 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       topBtn = mkEl('button', { id: AVC[11], textContent: AU.btn, title: AU.title, onclick: () => { toggleWardrobe(); topBtn.blur(); } });
       tb.insertBefore(topBtn, tb.children[1] || null);
     }
+    if (!D.getElementById('avatar-style-css')) mkEl('link', { id: 'avatar-style-css', rel: 'stylesheet', href: new URL('avatar-style.css', import.meta.url).href }, D.head);
     if (!panelEl) {
       panelEl = mkEl('div', { id: AVC[7], className: 'glass', innerHTML: AU.panelHtml }, D.body);
-      const $ = s => panelEl.querySelector(s), ri = n => Mf(Mrnd() * n), pk = a => a[ri(a.length)]; bodyEl = $(AVC[17]);
+      const $ = s => panelEl.querySelector(s); bodyEl = $(AVC[17]);
       $(AVC[12]).onclick = $(AVC[13]).onclick = () => toggleWardrobe(false);
       $(AVC[14]).onclick = () => { waveT = 1.6; };
-      $(AVC[15]).onclick = () => {
-        const b = pk([...bodies.keys()]) || 'm', raw = { body: b, colors: {} };
-        for (const s of PARTS) raw[s] = pk(listFor(b, s))?.id;
-        raw.face = ri(UI.faces.length); raw.brow = Mrnd() < .5 ? 0 : ri(UI.brows.length); raw.mouth = ri(UI.mouths.length); raw.cheek = Mrnd() < .5 ? 0 : ri(UI.cheeks.length);
-        for (const k of COLORS) if (Mrnd() < .65) raw.colors[k] = pk(UI.swatch[k]);
-        raw.colors.hair = UI.swatch.hair[ri(4)];
-        if (UI.hairTargets.has(raw.head) && Mrnd() < .7) raw.hair = pk(UI.hairStyles)[0];
-        draft = normalize(raw); wear(draft); renderWardrobe();
-      };
+      $(AVC[15]).onclick = () => runGen();
       $(AVC[16]).onclick = async () => { if (await apply(draft, true)) { waveT = 1.6; closeW(true); onToast?.(AU.saved); } };
     }
   }
 
+  const sCtx = () => ({
+    S: AM.style, part: id => parts.get(id), list: listFor, hairTargets: UI.hairTargets, hairStyles: UI.hairStyles.filter(h => parts.has(h[0])),
+    orig: id => origC.get(id) || null, origHair: p => origH.get(hairIdOf(p) || p.head) || null, defSkin: DEF_SKIN, swatch: UI.swatch,
+    nFace: UI.faces.length, nBrow: UI.brows.length, nMouth: UI.mouths.length, nCheek: UI.cheeks.length,
+  });
+  const fill = (t, ...a) => a.reduce((s, v, i) => s.replace('{' + i + '}', v), t);
+  function runGen() {
+    const r = generate(sCtx(), normalize, { vibe: genOpt.vibe, theme: genOpt.theme }), T = AM.style.txt;
+    genMsg = { line: fill(T.genRes, r.n, r.avg, r.best, r.final), fixed: r.fixed }; critMsg = null;
+    draft = r.p; tab = 'look'; wear(draft); renderWardrobe();
+  }
+
   function renderWardrobe() {
     if (!bodyEl || !draft) return; bodyEl.replaceChildren();
-    const AU = AM.ui, dc = draft.colors, mk = (t, c, tx, p = bodyEl) => mkEl(t, { ...(c && { className: c }), ...(tx != null && { textContent: tx }) }, p);
+    const AU = AM.ui, S = AM.style, T = S.txt, dc = draft.colors, mk = (t, c, tx, p = bodyEl) => mkEl(t, { ...(c && { className: c }), ...(tx != null && { textContent: tx }) }, p);
     const btn = (c, tx, p, on, fn) => { const b = mk('button', c, tx, p); b.type = 'button'; if (on != null) b.setAttribute(AVC[20], String(on)); b.onclick = fn; return b; };
-    const setD = nx => { draft = nx; wear(draft); renderWardrobe(); };
-    const step = (l, tx, fn, dis = false) => { const r = mk('div', AVC[0]); mk('b', '', l, r); const a = btn(AVC[3], '◀', r, null, () => fn(-1)); mk('span', AVC[4], tx, r); const b = btn(AVC[3], '▶', r, null, () => fn(1)); a.disabled = b.disabled = dis; };
-    const fB = () => ({ face: draft.face, brow: draft.brow, mouth: draft.mouth, cheek: draft.cheek });
-    const pC = mk('div', AVC[1]);
-    for (const pr of presets.values()) btn(AVC[2], pr.label?.[0] || pr.id, pC, draft.preset === pr.id && PARTS.every(s => draft[s] === pr[s]), () => setD(normalize({ ...pr, preset: pr.id, ...fB(), colors: { ...(pr.colors || {}), hair: dc.hair || AVC[30] } })));
-    const bR = mk('div', AVC[0]); mk('b', '', AU.body, bR); const bC = mk('div', AVC[1], null, bR);
-    for (const [id, b] of bodies) btn(AVC[2], b.label?.[0] || id, bC, draft.body === id, () => draft.body !== id && setD(normalize({ body: id, ...fB(), colors: dc })));
-    const lo = parts.get(draft.legs)?.outfit;
-    for (const sl of PARTS) {
-      const rawL = listFor(draft.body, sl), list = sl === AVC[34] && UI.lockLegs.has(draft.body + '-' + lo) ? rawL.filter(p => p.id === draft.feet) : rawL, i = Mx(0, list.findIndex(p => p.id === draft[sl]));
-      step(UI.slotLabel[sl], `${list[i]?.label?.[0] || list[i]?.id || ''} ${i + 1}/${list.length}`, d => setD(normalize({ ...draft, preset: null, [sl]: list[(i + d + list.length) % list.length].id })), list.length < 2);
-    }
-    if (UI.hairTargets.has(draft.head)) {
-      const opts = [null, ...UI.hairStyles.filter(h => parts.has(h[0]) && h[0] !== draft.head).map(h => h[0])], i = Mx(0, opts.indexOf(draft.hair || null)), h = UI.hairStyles.find(x => x[0] === opts[i]);
-      step(AU.hair, `${h ? h[1] : AU.origHair} ${i + 1}/${opts.length}`, d => setD(normalize({ ...draft, hair: opts[(i + d + opts.length) % opts.length] })));
-    }
-    const fA = { face: UI.faces, brow: UI.brows, mouth: UI.mouths, cheek: UI.cheeks };
-    for (const [k, l] of AU.faceRows) { const a = fA[k], i = draft[k] | 0; step(l, `${a[i]} ${i + 1}/${a.length}`, d => setD({ ...draft, [k]: (i + d + a.length) % a.length })); }
-    for (const k of COLORS) {
-      const r = mk('div', AVC[0]); mk('b', '', UI.colorLabel[k], r); const sw = mk('div', AVC[5], null, r);
-      btn(AVC[6], '', sw, !dc[k], () => { const c = { ...dc }; delete c[k]; setD({ ...draft, colors: c }); }).title = AU.origColor;
-      for (const hex of UI.swatch[k]) btn('', '', sw, dc[k] === hex, () => setD({ ...draft, colors: { ...dc, [k]: hex } })).style.background = hex;
-      const pk = mkEl('input', { type: 'color', value: dc[k] || AVC[31], onchange: () => setD({ ...draft, colors: { ...dc, [k]: pk.value.toLowerCase() } }) }, sw);
+    const setD = nx => { draft = normalize(nx); critMsg = null; wear(draft); renderWardrobe(); };
+    const sec = (l, p = bodyEl) => { const r = mk('div', 'aw-sec', null, p); mk('b', '', l, r); return mk('div', AVC[1], null, r); };
+    const chips = (l, opts, cur, fn) => { const c = sec(l); for (const [v, tx] of opts) btn(AVC[2], tx, c, cur === v, () => fn(v)); return c; };
+    const swRow = (l, cur, list, fn, orig) => {
+      const r = mk('div', AVC[0]); mk('b', '', l, r); const sw = mk('div', AVC[5], null, r);
+      if (orig) btn(AVC[6], '', sw, !cur, () => fn(null)).title = AU.origColor;
+      for (const hex of list) btn('', '', sw, cur === hex, () => fn(hex)).style.background = hex;
+      const pc = mkEl('input', { type: 'color', value: cur || AVC[31], onchange: () => fn(pc.value.toLowerCase()) }, sw);
+    };
+    const setC = (k, v) => { const c = { ...dc }; if (v) c[k] = v; else delete c[k]; setD({ ...draft, colors: c }); };
+    // 평가 상자
+    const cr = critique(draft, sCtx()), cb = mk('div', 'aw-crit');
+    const ch = mk('div', 'aw-crit-h', null, cb); mk('b', '', T.critic, ch); mk('span', 'aw-score', fill(T.score, cr.score), ch); mk('span', 'aw-grade', cr.grade, ch);
+    for (const g of cr.good) mk('div', 'aw-good', g, cb);
+    for (const n of cr.notes.slice(0, 3)) mk('div', 'aw-bad', n.msg, cb);
+    if (critMsg) for (const m of critMsg) mk('div', 'aw-done', m, cb);
+    if (cr.notes.length) btn('aw-fix', T.fix, cb, null, () => { const r = improve(draft, sCtx(), normalize); critMsg = r.fixed.length ? r.fixed : [T.noIssue]; draft = r.p; wear(draft); renderWardrobe(); });
+    mk('div', 'aw-fine', T.fiction, cb);
+    // 탭
+    const tb = mk('div', 'aw-tabs');
+    for (const [id, l] of S.tabs) btn('aw-tab', l, tb, tab === id, () => { tab = id; renderWardrobe(); });
+    const fB = () => ({ face: draft.face, brow: draft.brow, mouth: draft.mouth, cheek: draft.cheek, acc: draft.acc, ht: draft.ht, hs: draft.hs });
+    const partChips = (sl, l) => {
+      const lo = parts.get(draft.legs)?.outfit, rawL = listFor(draft.body, sl), list = sl === AVC[34] && UI.lockLegs.has(draft.body + '-' + lo) ? rawL.filter(p => p.id === draft.feet) : rawL;
+      chips(l, list.map(p => [p.id, p.label?.[0] || p.id]), draft[sl], v => setD({ ...draft, preset: null, [sl]: v }));
+    };
+    if (tab === 'look') {
+      const g = mk('div', 'aw-gen');
+      chips(T.genMood, S.vibeLabel, genOpt.vibe, v => { genOpt.vibe = v; renderWardrobe(); });
+      chips(T.genTheme, S.themeLabel, genOpt.theme, v => { genOpt.theme = v; renderWardrobe(); });
+      btn('aw-genb', T.gen, g, null, runGen); bodyEl.appendChild(g);
+      if (genMsg) { mk('div', 'aw-genr', genMsg.line, g); for (const m of genMsg.fixed) mk('div', 'aw-done', m, g); }
+      const pC = sec(T.presets);
+      for (const pr of presets.values()) btn(AVC[2], pr.label?.[0] || pr.id, pC, draft.preset === pr.id && PARTS.every(s => draft[s] === pr[s]), () => setD({ ...pr, preset: pr.id, ...fB(), colors: { ...(pr.colors || {}), hair: dc.hair || AVC[30], ...(dc.skin && { skin: dc.skin }) } }));
+      const L = ldJ(LOOKS, []), lc = sec(T.looks);
+      for (let i = 0; i < 4; i++) {
+        const r = mk('div', 'aw-look', null, lc), has = L[i] && typeof L[i] === 'object';
+        const lb = btn(AVC[2], has ? fill(T.lookN, i + 1) : T.empty, r, null, () => has && setD(L[i])); lb.disabled = !has;
+        btn('aw-save', T.save, r, null, () => { L[i] = structuredClone(draft); svJ(LOOKS, L); onToast?.(fill(T.savedLook, i + 1)); renderWardrobe(); });
+      }
+    } else if (tab === 'face') {
+      const fA = { face: UI.faces, brow: UI.brows, mouth: UI.mouths, cheek: UI.cheeks };
+      for (const [k, l] of AU.faceRows) chips(l, fA[k].map((n, i) => [i, n]), draft[k] | 0, v => setD({ ...draft, [k]: v }));
+      swRow(UI.colorLabel.skin, dc.skin, UI.swatch.skin, v => setC('skin', v), true);
+    } else if (tab === 'hair') {
+      partChips(AVC[32], UI.slotLabel.head);
+      if (UI.hairTargets.has(draft.head)) {
+        const opts = [[null, AU.origHair], ...UI.hairStyles.filter(h => parts.has(h[0]) && h[0] !== draft.head)];
+        chips(AU.hair, opts, draft.hair || null, v => setD({ ...draft, hair: v }));
+      }
+      swRow(UI.colorLabel.hair, dc.hair, UI.swatch.hair, v => setC('hair', v), true);
+    } else if (tab === 'outfit') {
+      for (const sl of ['top', 'legs', 'feet']) partChips(sl, UI.slotLabel[sl]);
+      for (const k of ['top', 'bottom', 'shoes']) swRow(UI.colorLabel[k], dc[k], UI.swatch[k], v => setC(k, v), true);
+    } else if (tab === 'acc') {
+      for (const [k, a] of Object.entries(S.acc)) {
+        const cur = draft.acc?.[k];
+        chips(a.label, [[null, T.none], ...a.items.map(it => [it[0], it[1]])], cur?.[0] || null, v => setD({ ...draft, acc: { ...draft.acc, [k]: v ? [v, cur?.[1] && cur[0] ? cur[1] : a.items.find(it => it[0] === v)[2]] : null } }));
+        if (cur?.[0]) swRow(a.cl, cur[1], S.accSwatch, v => setD({ ...draft, acc: { ...draft.acc, [k]: [cur[0], v || a.items.find(it => it[0] === cur[0])[2]] } }));
+      }
+    } else if (tab === 'body') {
+      chips(AU.body, [...bodies].map(([id, b]) => [id, b.label?.[0] || id]), draft.body, v => v !== draft.body && setD({ body: v, ...fB(), colors: dc }));
+      for (const [k, l] of S.shapeLabel) chips(l, S.shapeOpt.map((n, i) => [i - 2, n]), draft[k] | 0, v => setD({ ...draft, [k]: v }));
     }
   }
 
   function closeW(kept) {
     wOpen = false; if (panelEl) panelEl.style.display = 'none';
-    const j = D.getElementById(AVC[19]); if (j) j.style.display = '';
+    for (const id of [AVC[19], 'mini']) { const j = D.getElementById(id); if (j) j.style.display = ''; }
     if (!kept && before) { wear(before); if (prevSk === 'suit') setSkinMode?.('suit', true); }
     if (camR) { Object.assign(st, camR); camR = null; }
     before = null;
@@ -441,11 +558,11 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     if (!nx) { closeW(false); return false; }
     D.pointerLockElement && D.exitPointerLock(); if (st.mode === 'drive') setMode?.(AVC[26]);
     prevSk = getPerson?.() === skins.suit ? 'suit' : 'avatar'; setSkinMode?.('avatar', true); wOpen = true;
-    const j = D.getElementById(AVC[19]); if (j) j.style.display = 'none';
+    for (const id of [AVC[19], 'mini']) { const j = D.getElementById(id); if (j) j.style.display = 'none'; }
     panelEl.style.display = 'flex'; bodyEl.textContent = AM.ui.loading;
     camR = { camYaw: st.camYaw, camPitch: st.camPitch, camDist: st.camDist };
-    const hit = coll?.push(V3(st.pos.x + Ms(st.yaw) * 3.35, st.pos.y + 1, st.pos.z + Mc(st.yaw) * 3.35), .4, st.pos.y + 1);
-    st.camYaw = hit ? st.yaw + PI : st.yaw; st.camPitch = .14; st.camDist = 3.35; st.lastMouse = performance.now();
+    const hit = coll?.push(V3(st.pos.x + Ms(st.yaw) * 2.8, st.pos.y + 1, st.pos.z + Mc(st.yaw) * 2.8), .4, st.pos.y + 1);
+    st.camYaw = hit ? st.yaw + PI : st.yaw; st.camPitch = .1; st.camDist = 2.8; genMsg = critMsg = null; st.lastMouse = performance.now();
     await ensureReady(); if (!wOpen) return false;
     before = prof ? structuredClone(prof) : null; draft = normalize(before || {}); renderWardrobe(); return true;
   }

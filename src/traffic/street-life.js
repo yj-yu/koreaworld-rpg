@@ -27,7 +27,7 @@ export const wanted = {
   add(n = 1, reason = '') {
     const prev = level;
     level = Math.min(MAXW, level + n); cool = 0; heat = 0; if (reason) lastReason = reason;
-    if (level > prev) toastFn?.(lifeText('wanted', { s: stars(level), r: reason }));
+    if (level > prev) { toastFn?.(lifeText('wanted', { s: stars(level), r: reason })); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'aggro' } })); }
     paint(); return level;
   },
   clear(msg) { if (!level) return; level = 0; cool = heat = 0; lastReason = ''; if (msg) toastFn?.(msg); paint(); },

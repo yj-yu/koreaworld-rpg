@@ -23,7 +23,7 @@ export const DATA = [
   'public/phone', 'public/interact', 'public/quests', 'public/racing', 'public/life', 'public/news', 'public/god',
   'public/data/npc', 'public/data/god', 'public/data/news', 'public/data/gov', 'public/data/economy', 'public/data/twin',
   'public/data/social/seoul-social.json', 'public/data/social/korea-social.json',
-  'public/data/phone.json', 'public/data/city-interact.json', 'public/data/quests-catalog.json', 'public/data/world-static.json',
+  'public/data/phone.json', 'public/data/phone-feed.json', 'public/data/city-interact.json', 'public/data/quests-catalog.json', 'public/data/world-static.json',
   'public/data/life.json', 'public/data/life-ui.json', 'public/data/demography.json', 'public/data/korea-demography.json',
   'public/data/community.json', 'public/data/racing-meta.json', 'public/data/racing-circuits.json', 'public/data/avatar-meta.json',
   'public/data/landmarks-meta.json', 'public/data/subway-meta.json', 'public/data/fleet-meta.json',
@@ -77,6 +77,12 @@ function fromJs(code, file, add) {
   try { ast = parseAst(code, { sourceType: 'module', lang: 'js' }, file); }
   catch { try { ast = parseAst(code, { sourceType: 'script', lang: 'js' }, file); } catch (e) { console.warn('skip', path.relative(ROOT, file), e.message.split('\n')[0]); return; } }
   const seen = new Set();
+  // the slot expressions of a + chain (not its own literal and template pieces, taken whole above)
+  const inChain = n => {
+    if (n.type === 'BinaryExpression' && n.operator === '+') { inChain(n.left); inChain(n.right); }
+    else if (n.type === 'TemplateLiteral') visit(n.expressions, n);
+    else if (!(n.type === 'Literal' && typeof n.value === 'string')) visit(n, null);
+  };
   const visit = (n, parent) => {
     if (!n || typeof n !== 'object') return;
     if (Array.isArray(n)) { for (const x of n) visit(x, parent); return; }
@@ -91,7 +97,8 @@ function fromJs(code, file, add) {
         if (f && HAN.test(f.s)) {
           seen.add(n.start);
           for (const p of pieces(f.s)) add(slots(p), file);
-          if (n.type !== 'TemplateLiteral' && n.type !== 'Literal') return; // pieces of the chain were taken whole
+          // pieces of the chain were taken whole; still look inside its slots (a nested template such as `<span>도장 ${a}/${b}</span>`)
+          if (n.type !== 'TemplateLiteral' && n.type !== 'Literal') return void inChain(n);
         }
       }
     }

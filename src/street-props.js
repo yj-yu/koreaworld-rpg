@@ -68,9 +68,9 @@ export function* roadIndex(roads, maxC, C, pad = 0) { // pad: 조회 여유를 �
 // 반환 floor(pts): 점들 중 최저 바닥, 차가 0.25m 넘으면 NaN(경사,턱 걸침 → 생략). 이전 B17은 중심선,DEM으로 보도를 다시 추정해 교차로 절단,c3/c4에서 어긋남(4차 재리뷰 important 1)
 export function* groundIndex(G, H, tx, tz) {
   const T = [], x0 = tx * CS - 12, z0 = tz * CS - 12, x1 = x0 + CS + 24, z1 = z0 + CS + 24;
-  for (const g of G) { const P = g.attributes.position.array, I = g.index.array; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, B = [Mmin(P[a], P[b], P[c]), Mmin(P[a + 2], P[b + 2], P[c + 2]), Mmax(P[a], P[b], P[c]), Mmax(P[a + 2], P[b + 2], P[c + 2])]; if (B[2] > x0 && B[0] < x1 && B[3] > z0 && B[1] < z1) T.push([P, a, b, c, B]); if (i % 3000 < 3) yield; } }
+  for (const g of G) { const P = g.attributes.position.array, I = g.index.array; for (let i = 0; i < I.length; i += 3) { const a = I[i] * 3, b = I[i + 1] * 3, c = I[i + 2] * 3, bx0 = Mmin(P[a], P[b], P[c]), bz0 = Mmin(P[a + 2], P[b + 2], P[c + 2]), bx1 = Mmax(P[a], P[b], P[c]), bz1 = Mmax(P[a + 2], P[b + 2], P[c + 2]); if (bx1 > x0 && bx0 < x1 && bz1 > z0 && bz0 < z1) T.push([P, a, b, c, [bx0, bz0, bx1, bz1]]); if (i % 3000 < 3) yield; } }
   const at = yield* gridSteps(T, t => t[4], 8);
-  const g = (x, z, h = H(x, z)) => at(x, z).reduce((m, [P, a, b, c]) => { const d = (P[b + 2] - P[c + 2]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 2] - P[c + 2]), u = ((P[b + 2] - P[c + 2]) * (x - P[c]) + (P[c] - P[b]) * (z - P[c + 2])) / d, v = ((P[c + 2] - P[a + 2]) * (x - P[c]) + (P[a] - P[c]) * (z - P[c + 2])) / d, y = u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1]; return u >= 0 && v >= 0 && u + v <= 1 && y < h + 3 ? Mmax(m, y) : m; }, h);
+  const g = (x, z, h = H(x, z)) => at(x, z).reduce((m, t) => { const P = t[0], a = t[1], b = t[2], c = t[3]; const d = (P[b + 2] - P[c + 2]) * (P[a] - P[c]) + (P[c] - P[b]) * (P[a + 2] - P[c + 2]), u = ((P[b + 2] - P[c + 2]) * (x - P[c]) + (P[c] - P[b]) * (z - P[c + 2])) / d, v = ((P[c + 2] - P[a + 2]) * (x - P[c]) + (P[a] - P[c]) * (z - P[c + 2])) / d, y = u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1]; return u >= 0 && v >= 0 && u + v <= 1 && y < h + 3 ? Mmax(m, y) : m; }, h);
   return P => { const Y = P.map(([x, z]) => g(x, z)), lo = Mmin(...Y); return Mmax(...Y) - lo > 0.25 ? NaN : lo; };
 }
 // 색 부품 [geometry, rgb, x, y, z] 목록 → 지오메트리 하나(비색인 부품이 있으면 전부 비색인). fold [k, x, y, z]: k번 부품부터 정점을 한 점으로 접고 morph 0번(상대값)이 펼친 위치
@@ -165,7 +165,7 @@ export function createStreetProps({ scene, streamer, coll, isLowSpec, heightAt, 
     const sig = [shop];
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       const cx = (tx + dx) * CS + CS / 2, cz = (tz + dz) * CS + CS / 2;
-      const R = [...streamer.roadWaysAround(cx, cz, 1)];
+      const R = streamer.roadsOfChunk ? streamer.roadsOfChunk(tx + dx, tz + dz) : [...streamer.roadWaysAround(cx, cz, 1)]; // 복사 없이(같은 첫 길, 길 수)
       sig.push(R[0] || null, R.length, coll.byChunk?.get(`${tx + dx},${tz + dz}`) || null, !!streamer.hasTerrainAt(cx, cz));
     }
     sig.push(...rm);

@@ -252,7 +252,8 @@ export async function createPopulation({ G = window.__game, toast = () => {} } =
     const e = { id: 'pop-' + Date.now(), t: Date.now(), text: pair[0], body: pair[1], guName: g, e: ['👶', '💍', '📦', '🧓'][kind] };
     emit('event', e);                                         // 뉴스 모듈(public/news)이 __game.population 을 구독해 띠와 폰 뉴스에 올린다
   };
-  setTimeout(lifeEvent, 45e3); setInterval(lifeEvent, 4 * 60e3);
+  // 출생, 혼인 수 같은 숫자 소식은 뉴스에서 뺐다(재미가 덜함). lifeEvent 는 남겨 두지만 저절로 돌리지 않는다
+  void lifeEvent;
 
   const api = { data: J, open, close, toggle, on, app, yearNow, guNow, get isOpen() { return isOpen(); }, at: y => ({ pop: stock('pop', y), share65: stock('share65', y), households: stock('households', y), births: flow('births', y), deaths: flow('deaths', y) }) };
   if (G) {

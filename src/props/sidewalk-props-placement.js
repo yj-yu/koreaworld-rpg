@@ -326,6 +326,8 @@ export function* placeBoulevardTreesSteps({
   // 반경 밖 캠퍼스 다각형과 랜드마크 제외 구역은 후보 점마다 검사할 필요가 없어 미리 거른다 (결과 같음, 비행 중 한 번에 20 ms 걸리던 호출을 줄인다)
   const near = (x0, z0, x1, z1) => x1 >= cx - R && x0 <= cx + R && z1 >= cz - R && z0 <= cz + R;
   zones = zones.filter(zp => { let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity; for (let i = 0; i + 1 < zp.length; i += 2) { const x = zp[i], z = zp[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return near(x0, z0, x1, z1); });
+  // 나무 비움 원(전국 목록)도 반경에 닿는 것만(후보는 반경 R 안이라 결과 같음), 후보마다 구조 분해 없이 본다(할당 없음)
+  treeClear = treeClear.filter(c => Math.abs(c[0] - cx) <= R + c[2] && Math.abs(c[1] - cz) <= R + c[2]);
   landmarks = landmarks.filter(l => !Number.isFinite(l?.x) || !Number.isFinite(l?.r) || near(l.x - l.r - (l.margin || 0) - 3, l.z - l.r - (l.margin || 0) - 3, l.x + l.r + (l.margin || 0) + 3, l.z + l.r + (l.margin || 0) + 3));
   const addG = (g, x0, z0, x1, z1, v) => {
     for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
@@ -354,6 +356,11 @@ export function* placeBoulevardTreesSteps({
     if (b.x1 < cx - reach || b.x0 > cx + reach || b.z1 < cz - reach || b.z0 > cz + reach) continue;
     addG(bGrid, b.x0 - 2.2, b.z0 - 2.2, b.x1 + 2.2, b.z1 + 2.2, b);
   }
+  const qOk = (qx, qz, self) => {
+    const a2 = rGrid.get(key(Math.floor(qx / CELL), Math.floor(qz / CELL)));
+    if (a2) for (const s of a2) if (s.r !== self && ptSegD(qx, qz, s.ax, s.az, s.bx, s.bz) < s.w * 0.5 + 0.5) return false;
+    return true;
+  };
   const rOk = (x, z, ux, uz, self, mx, mz, ox, oz) => {
     const a = rGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
     if (a) for (const s of a) {
@@ -361,11 +368,7 @@ export function* placeBoulevardTreesSteps({
       if (s.br && d < hw + 3.5 || d < hw + 0.7) return false;
       if (s.r !== self && s.c <= 4 && Math.abs(ux * s.ux + uz * s.uz) < 0.85 && d < hw + 10.5) return false;
     }
-    for (const [qx, qz] of [[mx, mz], [ox, oz]]) {
-      const a2 = rGrid.get(key(Math.floor(qx / CELL), Math.floor(qz / CELL)));
-      if (a2) for (const s of a2) if (s.r !== self && ptSegD(qx, qz, s.ax, s.az, s.bx, s.bz) < s.w * 0.5 + 0.5) return false;
-    }
-    return true;
+    return qOk(mx, mz, self) && qOk(ox, oz, self);
   };
   const bOk = (x, z) => {
     const a = bGrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
@@ -399,7 +402,7 @@ export function* placeBoulevardTreesSteps({
           if (cv === 1 || cv === 3) continue;
           if (!rOk(x, z, ux, uz, r, px + nx * (hw + sw * 0.5), pz + nz * (hw + sw * 0.5), px + nx * (hw + sw), pz + nz * (hw + sw))) continue;
           if (!bOk(x, z)) continue;
-          if (treeClear.some(([lx, lz, lr]) => (x - lx) ** 2 + (z - lz) ** 2 < lr * lr)) continue;
+          if (treeClear.some(c => (x - c[0]) ** 2 + (z - c[1]) ** 2 < c[2] * c[2])) continue;
           if (inLandmark && landmarks.some(l => inLandmark(l, x, z, 2))) continue;
           if (pointInPoly && zones.some(zp => pointInPoly(x, z, zp))) continue;
           if (avoid.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < 33.64)) continue;
