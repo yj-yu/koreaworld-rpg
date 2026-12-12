@@ -517,6 +517,13 @@ export function jamCore(x, z, O) {
 export const jamLevel = h => Mmax(0, Mmin(1, (rushDensity(h) - 0.72) / 0.2));
 // speed cap on an edge of zone weight w at congestion level L: from free flow down to JAM_V
 export const jamSpeed = (sp, k) => (sp > JAM_V ? sp - (sp - JAM_V) * k : sp);
+// [BLDG-A] V52 regional night mix: late at night the city traffic is mostly taxis and trucks (night freight, early deliveries),
+//   few private cars. The share of a kind that runs is dn x weight, the weight blending in as the density falls from 0.3 of the peak
+//   (about 23:30) to 0.15 (about 01:00) and out again in the morning: taxi x2.5, 1 t open truck and box van x2, delivery scooters x1,
+//   other kinds (private cars) x0.6. At 02:30 that is about 70 % taxis and trucks against about 35 % by day. Weights estimated
+//   (no regional per-kind night counts).
+export const NIGHT_MIX = { taxi: 2.5, truck: 2, kcar_box: 2, delivery: 1 };
+export const nightShare = (kind, dn) => { const f = Mmax(0, Mmin(1, (0.3 - dn) / 0.15)); return Mmin(1, dn * (1 + f * ((NIGHT_MIX[kind] ?? 0.6) - 1))); };
 export function rushDensity(h) {
   if (!Number.isFinite(h)) return 1;
   const t = (((h - 0.5) % 24) + 24) % 24, i = Mfloor(t), f = t - i;
