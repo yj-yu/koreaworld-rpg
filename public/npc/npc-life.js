@@ -11,6 +11,7 @@ const D = document, MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown'
 const fill = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 // 영어 화면: 틀 글을 먼저 사전으로 바꾼 뒤 채운다 (채운 글은 사전 키와 맞지 않는다. 앞의 💭가 자리 값에 섞이던 문제)
 const L = s => globalThis.__i18n?.tr?.(s) ?? s;
+const meal = (k, h) => k === 'lunch_local' && h < 10 ? 'breakfast_local' : k === 'lunch_local' && h >= 16 ? 'dinner_local' : k; // 식사 칸 이름은 시각으로 (아침 10시 전, 저녁 16시 뒤)
 const clk = h => `${~~h}:${String(round((h % 1) * 60) % 60).padStart(2, '0')}`;
 
 export async function create({ g, ui, toast, find, active }) {
@@ -50,14 +51,14 @@ export async function create({ g, ui, toast, find, active }) {
 
   const think = c => {
     const { n, b, an, h, d, done, rain } = c, nx = n.plan.find(r => r[0] >= b[1]) || n.plan[0], rel = n.rel?.find(r => r[1] !== 'n');
-    const v = { h: n.anchors.home.label, p: an.label, o: n.occupation, g: n.districtShort, t: clk(h), a: ui.ak[nx[2]] || nx[2], nt: clk(nx[0]), r: max(1, round(b[1] - h)), f: rel && find(rel[0])?.displayName || '이웃' };
+    const v = { h: n.anchors.home.label, p: an.label, o: n.occupation, g: n.districtShort, t: clk(h), a: ui.ak[meal(nx[2], nx[0])] || nx[2], nt: clk(nx[0]), r: max(1, round(b[1] - h)), f: rel && find(rel[0])?.displayName || '이웃' };
     const C = J.c, pool = [];
     if (task?.say) return task.say;
     if (!done && d > 300 && h - b[0] > (b[1] - b[0]) * .4) pool.push(C.late, C.late);
     if (rain) pool.push(...C.rain);
     if (h >= 22 || h < 5) pool.push(...C.night);
     const fm = C.fam.find(([k]) => (n.family_type || '').includes(k)); if (fm) pool.push(fm[1]);
-    pool.push(...(J.th[b[2] === 'home_rest' && (h >= 22 || h < 6) ? 'sleep' : b[2]] || J.th.home_rest));
+    pool.push(...(J.th[b[2] === 'home_rest' && (h >= 22 || h < 6) ? 'sleep' : meal(b[2], b[0])] || J.th[b[2]] || J.th.home_rest));
     return fill(pool[pick++ % pool.length], v);
   };
 
@@ -76,11 +77,12 @@ export async function create({ g, ui, toast, find, active }) {
   async function start(q, c) {
     const p = st.pos, me = task = { q, ph: 'go', t: 0, say: null };
     const label = q.do?.shop?.name || q.do?.talk?.npc?.displayName || c.an.label;
-    me.say = fill(L(W2.why[q.why] || W2.why.plan), { s: label, a: L(ui.ak[c.b[2]] || c.b[2]), p: c.an.label, v: round(g.life?.state?.n?.[q.k] ?? 0) });
+    me.say = fill(L(W2.why[q.why] || W2.why.plan), { s: label, a: L(ui.ak[meal(c.b[2], c.b[0])] || c.b[2]), p: c.an.label, v: round(g.life?.state?.n?.[q.k] ?? 0) });
     say(me.say);
     if (!q.t) return strollStart(me, q.do?.far ? 60 : 30, q.do?.far ? 160 : 80);
     const d = hypot(q.t.x - p.x, q.t.z - p.z);
-    if (d > A.walkR) return ride(me, q, c, d);
+    // 1.2 km 안은 걷는다(서울 시민 도보 통행 대부분이 이 안). 운동, 산책, 반려견 산책 칸은 걷는 것이 그 일이라 타지 않는다
+    if (d > A.walkR && !/exercise_run|park_leisure|dog_walk/.test(c.b[2])) return ride(me, q, c, d);
     walkTo(me, q.t.x, q.t.z, q.t.r, () => doIt(me, c));
   }
   function walkTo(me, x, z, r, then) {
@@ -133,7 +135,7 @@ export async function create({ g, ui, toast, find, active }) {
     if (D0.home && D0.fx) { me.t = 15; me.say = L(W2.at[D0.fx] || W2.at.heal); say(me.say); me.fin = () => fire(D0.fx, { icon: D0.fx === 'wash' ? '🫧' : '🛋️' }); return; }
     if (D0.stroll) { if (D0.fx) me.fin = () => { fire(D0.fx, { icon: '🏃' }); if (me.q.plan) c.fin?.(); }; return strollStart(me, 25, 70); }
     // 머무르기: 일터, 집, 정류장 둘레 25m 안에서 서성이고 쉰다
-    me.ph = 'stay'; me.left = 25 + random() * 20; me.say = fill(L(W2.at.stay), { p: c.an.label, a: L(ui.ak[c.b[2]] || c.b[2]) }); say(me.say);
+    me.ph = 'stay'; me.left = 25 + random() * 20; me.say = fill(L(W2.at.stay), { p: c.an.label, a: L(ui.ak[meal(c.b[2], c.b[0])] || c.b[2]) }); say(me.say);
     me.cx = me.q.t?.x ?? st.pos.x; me.cz = me.q.t?.z ?? st.pos.z; me.t = 3 + random() * 4;
     me.next = () => { if (task !== me) return; const t = strollPt(me.cx, me.cz, 4, A.wanR || 25); me.ph = 'stay-go'; W.go(t.x, t.z, { r: 2.5 }).then(() => { if (task === me) { me.ph = 'stay'; me.t = 4 + random() * 7; } }); };
   }
@@ -146,7 +148,7 @@ export async function create({ g, ui, toast, find, active }) {
       const { n, b } = c, k = b[0] + b[2];
       // 생각 말풍선: 30초마다, 또는 일과가 바뀌면 바로. 3초 뒤 사라진다 (자동 생활 중에는 지금 하는 일의 이유)
       if ((tT -= dt) <= 0 || tk !== k) {
-        if (tk !== k) pick = (n.uuid.charCodeAt(0) + ~~b[0]) % 7;
+        if (tk !== k) { pick = (n.uuid.charCodeAt(0) + ~~b[0]) % 7; if (tk && task?.q?.plan) { W.stop(); task = null; } } // 일과가 바뀌면 지난 일과의 일은 내리고 바로 다시 고른다 (새 이유를 말풍선에)
         tk = k; tT = 30; th.textContent = '💭 ' + think(c); th.style.opacity = 1; hT = 3;
       }
       if (hT > 0 && (hT -= dt) <= 0) th.style.opacity = 0;

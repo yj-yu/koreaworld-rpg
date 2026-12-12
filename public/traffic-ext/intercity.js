@@ -12,6 +12,7 @@
 //   directions sharing one expressway add up). Service 05:30 to 23:30 (estimated), off otherwise.
 // - The traffic manager starts one of its intercity coach slots at the entry (out of view only, else the departure waits up to 60 s),
 //   and at each junction the coach takes the expressway edge heading most towards its destination city (score in chooseNextEdge).
+import { lunarPhase } from '../lib/kr-holidays.js';
 export const CITIES = {
   seoul: ['서울', 'Seoul', 37.5665, 126.978], busan: ['부산', 'Busan', 35.1796, 129.0756], daegu: ['대구', 'Daegu', 35.8714, 128.6014],
   incheon: ['인천', 'Incheon', 37.4563, 126.7052], gwangju: ['광주', 'Gwangju', 35.1595, 126.8526], daejeon: ['대전', 'Daejeon', 36.3504, 127.3845],
@@ -31,6 +32,7 @@ export const ROUTES = [
   ['seoul', 'changwon', 50], ['seoul', 'pohang', 40], ['seoul', 'jeonju', 60], ['seoul', 'gumi', 30], ['seoul', 'jinju', 40],
   ['seoul', 'cheongju', 70], ['seoul', 'gyeongju', 20], ['daejeon', 'changwon', 15], ['incheon', 'jeonju', 15],
 ];
+export const LUNAR_EXTRA = 1.1;
 export const SERVICE = [5.5, 23.5], SERVICE_S = (SERVICE[1] - SERVICE[0]) * 3600;
 const COS = 0.35, WAIT = 60, ENTRY_R = 650;
 const hs = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -74,10 +76,13 @@ export function createIntercity({ origin }) {
   const on = h => h >= SERVICE[0] && h < SERVICE[1];
   // departures since the last call for the directions with an entry here: [{ k, e, to: [x, z], name }]; a direction keeps up to two
   // waiting starts for WAIT s (the slot is busy or the entry in view)
+  // 설날, 추석 연휴 특별수송: 고속버스 운행이 평시보다 약 10% 늘어난다 (2024 설 대책 보도의 지역 터미널 예, 추정으로 전국에 씀)
+  let exT = -1e9, exV = 1;
+  const extraNow = () => { const t = Date.now(); if (Math.abs(t - exT) > 5e3) { exT = t; exV = lunarPhase(t) ? LUNAR_EXTRA : 1; } return exV; };
   function due(now, hour) {
     const out = [];
     for (let k = 0; k < D.length; k++) {
-      const d = D[k], j = Math.floor((now + d.ph) / d.H);
+      const d = D[k], j = Math.floor((now + d.ph) * extraNow() / d.H);
       if (!on(hour) || !d.entry) { d.last = j; d.wait.length = 0; continue; }
       if (d.last === d.last && j > d.last) { stats.departures++; if (d.wait.length < 2) d.wait.push(now); }
       d.last = j;

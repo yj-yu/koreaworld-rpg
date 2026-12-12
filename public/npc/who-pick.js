@@ -11,7 +11,7 @@
 const D = document, U = p => new URL(p, D.baseURI).href;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const AK = {
-  commute_transit: '출퇴근길', work_focus: '일하는 중', lunch_local: '점심 먹으러', park_leisure: '동네 산책', social_chat: '이웃 만나러',
+  commute_transit: '출퇴근길', work_focus: '일하는 중', lunch_local: '점심 먹으러', breakfast_local: '아침 먹으러', dinner_local: '저녁 먹으러', park_leisure: '동네 산책', social_chat: '이웃 만나러',
   errand_shop: '장보기, 볼일', cafe_break: '카페에서 쉬기', dog_walk: '반려견 산책', exercise_run: '운동하러', hike: '등산 가는 길',
 };
 const HARD = { lonely: '외로움', busy: '시간에 쫓김', low: '지침' }, hardOf = s => HARD[s] || (/^st_/.test(s) ? '스트레스' : '');
@@ -79,8 +79,8 @@ export async function mount() {
     const h = m ? m.h : c.bl[bi][0], hh = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`, act = J.act[c.acts[bi]];
     return `<button type="button" class="wh-c${cur ? ' on' : ''}" role="option" aria-selected="${cur}" data-u="${c.u}">`
       + `<span class="a"><i>${c.em || ''}</i><span>${esc(c.nm)}</span></span>`
-      + `<span class="o"><span>${c.age}세</span>, <span translate="no">${esc(c.occ)}</span></span>`
-      + `<span class="w"><span>${hh}</span> <span>${esc(AK[act] || '외출 중')}</span></span>`
+      + `<span class="o"><span>${c.age}세</span>, ${/^무직$|^$/.test(c.occ || '') ? '<span>동네 주민</span>' : `<span translate="no">${esc(c.occ)}</span>`}</span>`
+      + `<span class="w"><span>${hh}</span> <span>${esc(AK[act === 'lunch_local' && h < 10 ? 'breakfast_local' : act === 'lunch_local' && h >= 16 ? 'dinner_local' : act] || '외출 중')}</span></span>`
       + (c.hard ? `<span class="h">💭 <span>${esc(c.hard)}</span></span>` : `<span class="w" translate="no">${esc(c.gu)}</span>`)
       + '</button>';
   };

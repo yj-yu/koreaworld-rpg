@@ -8,7 +8,9 @@
   if (window.__i18n) return;
   const HAN = /[가-힣]/, ATTRS = ['title', 'placeholder', 'aria-label'];
   const SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, NOSCRIPT: 1, CANVAS: 1 };
-  const exact = new Map(), pats = [];
+  // dist en.json (scripts/pack-chunks-v2.mjs): 자리 없는 키는 '~h' 아래 53비트 해시(36진수)로 들어 있다. 같은 해시를 셈해 찾는다
+  const hk = s => { let a = 0xdeadbeef, b = 0x41c6ce57; for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); } a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909); return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36); };
+  const ex = new Map(), exH = new Map(), exact = { set: (k, v) => ex.set(k, v), get: k => ex.get(k) ?? (exH.size ? exH.get(hk(k)) : undefined), has: k => ex.has(k) || exH.size > 0 && exH.has(hk(k)) }, pats = [];
   const cache = new Map();
   const orig = new Map(); // Text node -> Korean source
   const outs = new WeakMap(); // Text node -> what we wrote
@@ -29,6 +31,7 @@
   const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   function compile(d) {
+    if (d['~h']) { for (const k in d['~h']) exH.set(k, d['~h'][k]); delete d['~h']; }
     for (const k of Object.keys(d)) {
       const key = sq(k), v = d[k];
       if (!/\{\w+\}/.test(key)) { exact.set(key, v); continue; }

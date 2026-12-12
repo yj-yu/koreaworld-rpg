@@ -492,7 +492,7 @@ export const WET_SPEED = { rain: 0.8, snow: 0.8 };
 export const wetSpeed = mode => WET_SPEED[mode] ?? 1;
 export const LUNAR_ROADS = { seoul: [1, 0.75, 0.55], kr: [1, 0.95, 0.8] };
 let lpT = -1e9, lpV = 0;
-export const lunarRoads = (kr, now = Date.now()) => { if (now - lpT > 5e3) { lpT = now; lpV = lunarPhase(now); } return LUNAR_ROADS[kr ? 'kr' : 'seoul'][lpV]; };
+export const lunarRoads = (kr, now = Date.now()) => { if (Math.abs(now - lpT) > 5e3) { lpT = now; lpV = lunarPhase(now); } return LUNAR_ROADS[kr ? 'kr' : 'seoul'][lpV]; };
 // [BLDG-B] Friday and Saturday nights in the regional downtowns (nightlife.js): every taxi agent runs there (the traffic's taxi
 // share is max(rushDensity, NIGHT_TAXI x night weight) at the player), and taxi ranks there take fares faster (as after a KTX train,
 // boost NIGHT_RANK x weight). nightTaxi(x, z, h, origin) is called each frame by src/traffic/index.js and keeps the hour for the ranks.

@@ -106,7 +106,7 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
     const zc = zones?.activeAt?.(x, z);
     let f = zc?.gu ? dists.find(d => d.code === Q.zoneGu[zc.id] || d.en.toLowerCase().startsWith(zc.gu)) : null;
     if (!f) { const det = Dist.detectSeoulDistrict(O.lat - z / O.kz, O.lon + x / O.kx); if (det) f = dists.find(d => d.code === det.code) || null; }
-    if (f && !state.visited[f.code]) { state.visited[f.code] = Date.now(); reward(150, 1e3); if (!window.__game?.governance?.district?.(f.name, `🗺️ 새 구 발견 (+150 XP, +1,000원, ${nK(state.visited)}/25)`, fmt(QT.district, { n: f.name, c: nK(state.visited) }))) onToast?.(fmt(QT.district, { n: f.name, c: nK(state.visited) })); if (open && tab === QI[20]) renderModal(); }
+    if (f && !state.visited[f.code]) { state.visited[f.code] = Date.now(); reward(150, 0); /* 탐험 보상은 신의 경험치만: 깃든 시민의 지갑에 돈이 생기지 않게 (7차 비평) */ if (!window.__game?.governance?.district?.(f.name, `🗺️ 새 구 발견 (+150 XP, ${nK(state.visited)}/25)`, fmt(QT.district, { n: f.name, c: nK(state.visited) }))) onToast?.(fmt(QT.district, { n: f.name, c: nK(state.visited) })); if (open && tab === QI[20]) renderModal(); }
     return f;
   }
 
