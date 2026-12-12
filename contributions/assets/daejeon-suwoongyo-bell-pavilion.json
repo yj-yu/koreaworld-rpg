@@ -1,0 +1,13 @@
+{
+  "id": "daejeon-suwoongyo-bell-pavilion",
+  "kind": "landmark",
+  "name": "Suwoongyo Bell Pavilion, Daejeon (대전 수운교 종각과 범종)",
+  "files": ["models/heroes/daejeon-suwoongyo-bell-pavilion.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [127.339547046303, 36.4195323104092],
+  "notes": "Original Blender geometry for the Suwoongyo bell pavilion in Chumok-dong, Yuseong-gu. The Korea Heritage Service register provides the provisional WGS84 locator [longitude, latitude] and lists a 1930 pavilion, 1952 bell, and 84 square meters of total registered area (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=4412503350000&pageNo=1_1_1_1 and https://digital.khs.go.kr/heri/heriDetail.do?ctptNo=4412503350000&ctptUid=13898859682599301438). The registered area was not used as the pavilion footprint. Gallery views 1 to 5 show the six-sided raised base and roof, front stair, red screens, double eaves, projecting brackets, and openwork bronze finial. Photo-based estimates are 8.31 x 7.18 x 9.85 m in GLB X/Y/Z, 1.62 m platform height, and about 1.26 m bell diameter. Blender reimport and views verified the roof silhouette, crown, platform, eleven modeled stair treads and six projecting intermediate bracket stacks. The model simplifies bracket carving, dancheong, the finial emblem and bell relief, and omits bell inscriptions. Meters, Y-up, Y=0 at the center of the hexagonal base, local +Z down the stair. Unplaced pending independent footing center, ground grade and stair bearing verification. See audit/regional-landmarks/daejeon-suwoongyo-bell-pavilion.md."
+}

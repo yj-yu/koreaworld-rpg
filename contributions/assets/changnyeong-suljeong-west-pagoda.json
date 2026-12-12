@@ -1,0 +1,13 @@
+{
+  "id": "changnyeong-suljeong-west-pagoda",
+  "kind": "landmark",
+  "name": "West Three-story Stone Pagoda in Suljeong-ri, Changnyeong (창녕 술정리 서 삼층석탑)",
+  "files": ["models/heroes/changnyeong-suljeong-west-pagoda.glb"],
+  "license": "CC0-1.0",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [128.489732, 35.540479],
+  "notes": "Original Blender geometry and granite vertex colors. The KHS map supplies the provisional WGS84 locator [128.489732, 35.540479] at 4-7 Suljeongseotap-gil (https://www.heritage.go.kr/heri/cul/culSelectDetail.do?ccbaCpno=1123805200000). The 2018 NRICH survey pp. 56 to 59 gives about 5.463 m from foundation stone to finial, a 3.246 m south foundation span, upper plinth widths of 1.983 to 2.019 m and roof span ranges of 1.827 to 1.852 m, 1.491 to 1.520 m and 1.187 to 1.239 m (https://portal.nrich.go.kr/kor/originalUsrView.do?info_idx=8440&menuIdx=1046). The Academy separately gives 5.1 m without matching measurement endpoints (https://encykorea.aks.ac.kr/Article/E0032040). The model follows the survey height and uses regularized 2.00 m plinth and 1.840 / 1.506 / 1.218 m roof spans. Joint shapes, individual transitions, foundation exposure, carving outlines and recess depths of 9 mm for the paired ansang and 6 mm for the south incision are estimates. Blender renders of the reimported GLB were compared with the survey's southeast photograph, south pedestal close-up and south elevation on pp. 66, 70 and 76. Twelve rays verified eight flanking recesses, the south incision and the three plain center faces. Focused validation passed at 673,816 bytes, 13,980 triangles, one draw call and zero textures. The 3.280 x 5.463 x 3.280 m GLB uses meters, +Y up, a centered base at Y=0 and the nominal south elevation facing +Z. The observed lean, localized breakage, cup marks, some masonry joints and bell holes are simplified or omitted. Asset is unplaced pending confirmation of footing center, terrain grade and true bearing. See audit/regional-landmarks/changnyeong-suljeong-west-pagoda.md."
+}

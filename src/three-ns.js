@@ -22,6 +22,7 @@ export {
   FrontSide,
   Frustum,
   Group,
+  OrthographicCamera,
   HemisphereLight,
   InstancedMesh,
   LineBasicMaterial,
@@ -63,5 +64,6 @@ export {
   TorusGeometry,
   Vector2,
   Vector3,
+  WebGLRenderTarget,
   WebGLRenderer,
 } from 'three';

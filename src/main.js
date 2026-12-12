@@ -235,7 +235,7 @@ const suitCine = createSuitUp();
 function startSuitCine() {
   fleet.stowParachute(true);
   suitCine.start(skins.suit, person, scene, person.position, st.yaw, () => { setMode('fly'); st.flyVel.y = 24; });
-  toast('🦾 변신! (아무 키나 누르면 건너뛰기)');
+  toast(tch() ? '🦾 변신! (화면을 누르면 건너뛰기)' : '🦾 변신! (아무 키나 누르면 건너뛰기)');
 }
 const triggerActionG = () => { if (suitCine.on) return suitCine.skip(); if (st.mode === 'walk' && !traffic.riding) return startSuitCine(); setMode(st.mode === 'fly' ? 'walk' : 'fly'); };
 const closeModals = all => {
@@ -262,6 +262,7 @@ addEventListener('keydown', e => {
   if (suitCine.on && !/^(Shift|Control|Alt|Meta)/.test(e.code)) { suitCine.skip(); return; }
   if (D.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement.tagName)) { if (e.code === 'Escape') { D.activeElement.blur(); closeModals(0); } return; }
   if ((e.key === '/' || e.code === 'Slash') && !(e.ctrlKey || e.metaKey || e.altKey)) { e.preventDefault(); openSearch(); return; }
+  if (/^Key[EFG]$/.test(e.code) && D.body.classList.contains('ui-modal') && !R.npc?.open) return; // 창이 열려 있으면 세상 행동 키(E, F, G)는 무시
   keys.add(e.code);
   if (e.code === 'KeyR' && R.racing?.handleKey(e.code)) return;
   if (e.code === 'Space' && st.mode === 'walk' && !st.onGround && walking.coyoteT <= 0 && !fleet.paraOpen && st.vy < -2) fleet.deployParachute(person);
@@ -270,6 +271,7 @@ addEventListener('keydown', e => {
   if (e.code === 'KeyZ' && st.mode === 'drive' && !fleet.isAircraft) ensureTraffic().then(t => t.autopiloting || e.shiftKey || !map.pickDest ? t.autopilot() : map.dest ? t.autopilot(true, map.dest.x, map.dest.z) : map.pickDest('자동 주행 목적지').then(d => d && t.autopilot(true, d.x, d.z)));
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
+addEventListener('pointerdown', () => suitCine.on && suitCine.skip(), true); // 화면 어디를 눌러도 변신 장면 건너뛰기 (터치)
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 
 const canvas = renderer.domElement; let drag = null;
@@ -284,8 +286,24 @@ addEventListener('mousemove', e => {
 D.addEventListener('pointerlockchange', () => { $(HP[7]).style.display = D.pointerLockElement ? 'block' : 'none'; });
 canvas.addEventListener('wheel', e => { st.camDist = Mn(st.mode === 'walk' ? 40 : 120, Mx(2.5, st.camDist * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: true });
 
-let toastT;
-function toast(msg) { const t = $(HP[8]); if (!t) return; t.textContent = msg; t.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => (t.style.opacity = 0), 1800); }
+// 알림은 줄을 서서 하나씩 약 2초 (같은 말은 한 번, 4개까지, 15초 지난 것은 버림). 폰이나 메뉴가 열려 있으면 그 안의 알림 줄에, 터치에서 지도 같은 다른 창이나 권능 카드가 떠 있으면 닫힐 때까지 기다린다
+const toastQ = []; let toastT = 0, toastCur = '', toastEl;
+function toast(msg) {
+  if (!msg || msg === toastCur || toastQ.some(q => q[0] === msg)) return;
+  toastQ.push([msg, performance.now()]); if (toastQ.length > 4) toastQ.shift();
+  if (!toastT) toastNext();
+}
+function toastNext() {
+  const b = D.body.classList, ph = D.querySelector('#ph.on .ph-nt, #ui-menu.open .ui-nt');
+  if (toastEl) toastEl.style.opacity = 0;
+  toastT = 0; toastCur = '';
+  while (toastQ.length && performance.now() - toastQ[0][1] > 15e3) toastQ.shift();
+  if (!toastQ.length) return;
+  if (!ph && (b.contains('ui-modal') && b.contains('mb-touch') || $('god-wake'))) return void (toastT = setTimeout(toastNext, 500));
+  toastEl = ph || $(HP[8]); if (!toastEl) return;
+  toastEl.textContent = toastCur = toastQ.shift()[0]; toastEl.style.opacity = 1;
+  toastT = setTimeout(toastNext, 2200);
+}
 
 const kHint = D.querySelector('#keys .k-hint'), kHint0 = kHint?.innerHTML;
 function setMode(m) {
@@ -340,7 +358,7 @@ async function teleport(x, z) {
   await ensureLandmarks(); await R.landmarks?.ensureNear?.(P);
   landmarks.update(P, camera, clock.elapsedTime); updateHud(1); map.drawMini(st, camera, true);
 }
-async function safeTeleport(x, z, label, lat, lon) {
+async function safeTeleport(x, z, label) {
   tmp.set(x, 0, z); clampW(tmp);
   const tx = tmp.x, tz = tmp.z;
   if (!inCore(tx, tz)) await streamer.ensureInitial(tx, tz);
@@ -352,8 +370,7 @@ async function safeTeleport(x, z, label, lat, lon) {
     if (coverAt(P.x, P.z) === 3 && P.y < 4.2) P.y = 4.2;
     syncP();
   }
-  const [la, lo] = toLL(P.x, P.z);
-  toast(`${HP[3]}${label || T[27]} (${(lat ?? la).toFixed(4)}, ${(lon ?? lo).toFixed(4)})`);
+  toast(HP[3] + (label || $(HP[12])?.textContent || T[27])); // 좌표 숫자는 알림에 쓰지 않는다
 }
 map.onPick = (x, z) => { safeTeleport(x, z); };
 
@@ -478,6 +495,7 @@ const stations = (manifest.places || []).filter(p => p.kind === 'station'), stSe
 const mergeSubwayStations = list => { for (const s of list || []) if (!stSeen.has(s.name)) { stSeen.add(s.name); stations.push({ name: s.name, kind: 'station', x: s.x, z: s.z }); } };
 const namedB = manifest.namedBuildings || [];
 
+let hudW = '', hudWT = 0;
 function updateHud(dt) {
   if ((hudT += dt) < .25) return; hudT = 0;
   const { x, z } = P, [lat, lon] = toLL(x, z), gu = detectSeoulDistrictStrict(lat, lon)?.name || null;
@@ -486,7 +504,8 @@ function updateHud(dt) {
   if (gu) {
     let best = null, bd = Infinity, bG = null, bdG = Infinity;
     for (const p of dong) { const d = Mh(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } if (p.gu === gu && d < bdG) { bdG = d; bG = p; } }
-    $(HP[12]).textContent = HP[0] + gu + ' ' + ((bG && bdG < 3500 ? bG : bd < 3e3 ? best : null)?.name || '');
+    const dn = (bG && bdG < 3500 ? bG : bd < 3e3 ? best : null)?.name || '';
+    $(HP[12]).textContent = tch() ? (dn ? dn + ', ' : '') + gu : HP[0] + gu + ' ' + dn; // 폰: '동, 구' (좁으면 구 끝이 잘림)
   } else {
     const krR = streamer.korea?.detectRegion(lat, lon);
     $(HP[12]).textContent = krR ? krR.label : HP[1];
@@ -494,6 +513,10 @@ function updateHud(dt) {
     if (krR?.nearPlace && krR.nearDistM < nd) { ns = { name: krR.nearPlace.name.split(',')[0].trim().replace(/역$/, ''), regional: krR.nearPlace.kind !== 's' }; nd = krR.nearDistM; }
     const ch = R.city?.hint(); if (ch && ch.d < nd) { ns = { name: ch.name, regional: 1 }; nd = ch.d; } // 지방 도시 미발견 지점(public/journey)
   }
+  // 폰 운전 중에는 위치판이 속도 칩에 자리를 내주므로, 동네가 바뀌면 알림 칸에 이름을 잠깐 띄운다 (8초에 한 번까지)
+  const wt = $(HP[12]).textContent;
+  if (st.mode !== 'drive') hudW = wt;
+  else if (wt !== hudW && tch() && performance.now() - hudWT > 8e3) { hudW = wt; hudWT = performance.now(); toast(HP[3] + wt); }
   const nearName = namedB.find(b => Ma(b[0] - x) < 28 && Ma(b[1] - z) < 28)?.[3] || '';
   let shel = '';
   if (st.mode === 'walk' && st.onGround && P.y < heightAt(x, z) + .5 && coll.push(shelV.copy(P), 1.2, P.y + .5)?.b?.pil) {
@@ -535,7 +558,7 @@ stBtn.onclick = () => {
   const pk = window.__spawnPick;
   if (pk && Number.isFinite(pk.lat) && Number.isFinite(pk.lon)) {
     const O = manifest.origin;
-    void teleport((pk.lon - O.lon) * O.kx, (O.lat - pk.lat) * O.kz).then(() => toast(HP[3] + (pk.label || `${pk.lat.toFixed(4)}, ${pk.lon.toFixed(4)}`)));
+    void teleport((pk.lon - O.lon) * O.kx, (O.lat - pk.lat) * O.kz).then(() => toast(HP[3] + (pk.label || $(HP[12])?.textContent || T[27])));
   } else if (window.__bootSpawn) void import(/* @vite-ignore */ new URL('npc/npc-spawn.js', D.baseURI).href).then(m => m.run(window.__game, window.__bootSpawn, toast)).catch(() => {});
   else { let o = 0; try { o = localStorage.getItem('seoulworld-rpg:hi25'); localStorage.setItem('seoulworld-rpg:hi25', 1); } catch {} if (!o) toast(tch() ? UI.tc[4] : T[8]); } // 환영 알림은 처음 한 번만
 };
@@ -570,7 +593,7 @@ let lastF = 0;
 const tick = (n = 1, dt = 1 / 60) => { for (let i = 0; i < n; i++) stepWorld(dt, dt, 0); zeroHitch.updateLabels(labels, camera, !!photo, 8); };
 const G = {
   get snu() { return zones.get('snu'); }, get perf() { return env.perf; },
-  streamer, env, hanRiver, map, ensureLandmarks, ensureNpc, openNpc, disposeNpc, openSearch, searchTeleport, openCommunity, ensureAll,
+  streamer, env, hanRiver, map, toast, ensureLandmarks, ensureNpc, openNpc, disposeNpc, openSearch, searchTeleport, openCommunity, ensureAll,
   startRace: (id, opts) => ensureRacing().then(r => r.startRace(id, opts)), stopRace: s => R.racing?.stopRace(s) || false,
   get ui() { return R.ui; }, ensureUi,
   setSkinMode, makePerson, phone: togglePhone, economy: ensureEcon, zeroHitch, THREE, online: univOnline, manifest, st, teleport, shot, endShot, setMode, heightAt, surfaceAt, coverAt, bounds, renderer, scene, camera, keys, tick, velVec,

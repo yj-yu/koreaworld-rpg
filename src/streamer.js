@@ -283,6 +283,17 @@ function hanSegs() {
   for (let i = 0; i + 1 < p.length; i++) a.push([p[i][0], p[i][1], p[i + 1][0], p[i + 1][1], Mx(p[i][2], p[i + 1][2])]);
   _hanS = { n: HAN_RIVER_SPINE.length, a }; return a;
 }
+// [HAN-DUNCHI] 한강 띠 안의 물 칸(cover 3)인데 5.8 m 이상인 곳은 강물(3.2 m)이 아니라 둔치 공원과 제방 비탈이다(OSM 하천 구역이 둔치까지 덮음).
+// 물로 칠하면 강 위로 비탈진 물 덩어리처럼 보이므로 잔디로, 강물에 닿는 첫 칸은 호안 돌로 바꾼다(약 3.6 km², 추정). 렌더와 coverAt 이 같은 디코드를 쓴다.
+function dryHanBank(d) {
+  const { n, cell, heights: H, cover: CV, x0, z0 } = d, ext = (n - 1) * cell; if (!HAN_RIVER_SPINE.length) return d;
+  const near = hanSegs().filter(([ax, az, bx, bz, r]) => Mx(ax, bx) + r >= x0 && Mn(ax, bx) - r <= x0 + ext && Mx(az, bz) + r >= z0 && Mn(az, bz) - r <= z0 + ext);
+  if (near.length) for (let q = 0; q < n * n; q++) if (CV[q] == 3 && H[q] >= 5.8) {
+    const x = x0 + (q % n) * cell, z = z0 + Mf(q / n) * cell;
+    for (const [ax, az, bx, bz, r] of near) if (segProj(x, z, ax, az, bx, bz)[3] < r * r) { CV[q] = [1, -1, n, -n].some(o => CV[q + o] == 3 && H[q + o] < 5.8) ? 6 : 2; break; }
+  }
+  return d;
+}
 function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ) {
   if (!HAN_RIVER_SPINE.length) return null; // 한강 스파인 전에는 한강 물가와 구분할 수 없으므로 기존 지형 물색만
   let any = 0;
@@ -328,7 +339,7 @@ function mergeWaterPk(a, b) {
 }
 
 async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = null) {
-  const { tx, tz, cell, n, halo, heights: H, cover: CV } = decodeTerrainTile(buf, 1);
+  const { tx, tz, cell, n, halo, heights: H, cover: CV } = isSeoul ? dryHanBank(decodeTerrainTile(buf, 1)) : decodeTerrainTile(buf, 1);
   const stp = Mr(TERRAIN_TILE_SIZE / cell), bX = tx * TERRAIN_TILE_SIZE, bZ = tz * TERRAIN_TILE_SIZE, v3 = (stp + 1) ** 2 * 3;
   const lyg = isSeoul ? new Float32Array(n * n).fill(-1e9) : null;
   const lk = isSeoul ? extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY, lyg) : null;
@@ -1016,7 +1027,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   function cacheTD(k, buf, force = false) {
     let d = !force && lruG(tDataC, k);
     if (d) { if (d._nk !== undefined) tDataN.set(d._nk, d); return d; }
-    d = decodeTerrainTile(buf, 1); const nk = d._nk = tKey(d.tx, d.tz);
+    d = dryHanBank(decodeTerrainTile(buf, 1)); const nk = d._nk = tKey(d.tx, d.tz);
     tDataC.set(k, d); tDataN.set(nk, d);
     if (lTx === d.tx && lTz === d.tz) lTile = d;
     if (tDataC.size > MAX_TD) for (const [ck, v] of tDataC) {
