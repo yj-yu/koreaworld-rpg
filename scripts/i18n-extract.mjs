@@ -77,6 +77,12 @@ function fromJs(code, file, add) {
   try { ast = parseAst(code, { sourceType: 'module', lang: 'js' }, file); }
   catch { try { ast = parseAst(code, { sourceType: 'script', lang: 'js' }, file); } catch (e) { console.warn('skip', path.relative(ROOT, file), e.message.split('\n')[0]); return; } }
   const seen = new Set();
+  // the slot expressions of a + chain (not its own literal and template pieces, taken whole above)
+  const inChain = n => {
+    if (n.type === 'BinaryExpression' && n.operator === '+') { inChain(n.left); inChain(n.right); }
+    else if (n.type === 'TemplateLiteral') visit(n.expressions, n);
+    else if (!(n.type === 'Literal' && typeof n.value === 'string')) visit(n, null);
+  };
   const visit = (n, parent) => {
     if (!n || typeof n !== 'object') return;
     if (Array.isArray(n)) { for (const x of n) visit(x, parent); return; }
@@ -91,7 +97,8 @@ function fromJs(code, file, add) {
         if (f && HAN.test(f.s)) {
           seen.add(n.start);
           for (const p of pieces(f.s)) add(slots(p), file);
-          if (n.type !== 'TemplateLiteral' && n.type !== 'Literal') return; // pieces of the chain were taken whole
+          // pieces of the chain were taken whole; still look inside its slots (a nested template such as `<span>도장 ${a}/${b}</span>`)
+          if (n.type !== 'TemplateLiteral' && n.type !== 'Literal') return void inChain(n);
         }
       }
     }
