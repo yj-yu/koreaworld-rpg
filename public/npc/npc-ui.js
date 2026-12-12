@@ -4,6 +4,7 @@ import { dialectHtml, DIALECT_CSS } from './dialect.js';
 import { regionText } from './regional-citizen.js';
 import { pickCitizenArchetype } from './core.js';
 import { archAvatar } from '../avatar/look.js';
+const meal = (k, h) => k === 'lunch_local' && h < 10 ? 'breakfast_local' : k === 'lunch_local' && h >= 16 ? 'dinner_local' : k; // 식사 칸 이름은 시각으로 (아침 10시 전, 저녁 16시 뒤)
 const { round, max, atan2 } = Math, D = document;
 export function create(X) {
   const {
@@ -43,7 +44,7 @@ export function create(X) {
       // 하루 일과: 생활 시뮬레이션 시민은 집, 직장 이야기(persona)와 일정표를, 이름 있는 시민은 구운 일정표(plan)를 보여준다
       // 생활 시뮬 시민: 근처에 보이는 아는 사람(가족, 동료, 학교 친구, 이웃)과 오늘 만난 횟수 (npc-sim.js tick)
       D2.ties = [...new Set([...(n.ties || []).map(([m, k]) => m + '(' + (ui.tie?.[k] || k) + ')'), ...Object.entries(n.met || {}).map(([m, v]) => m + ' ' + v + '회 만남')])].slice(0, 4).join(', ') || '-';
-      D2.routine = (n.plan || []).filter(p => p[2] !== 'home_rest').slice(0, 6).map(p => fmtClk(p[0]) + ' ' + (ui.ak[p[2]] || p[2])).join(', ') || '-';
+      D2.routine = (n.plan || []).filter(p => p[2] !== 'home_rest').slice(0, 6).map(p => fmtClk(p[0]) + ' ' + (ui.ak[meal(p[2], p[0])] || p[2])).join(', ') || '-';
       D2.bio = n.sim ? n.persona : fmtTpl(ui.bio[kd ? 0 : noOcc(n) ? 2 : 1], D2);
       for (const [k, t] of ui.tx) el(k).textContent = fmtTpl(t, D2);
       el(NK[15]).className = NID[7] + (hvr[1] ? 'warn' : 'ok');
@@ -131,13 +132,21 @@ export function create(X) {
     const hm = n.anchors.home; if (!quiet) { void g?.teleport?.(toX(hm.lon), toZ(hm.lat)); onToast?.(fmtTpl(L.go, [n.displayName, hm.label])); closeDrawer(); }
     render();
   }
+  // 한 줄 "다음": 갈 만한 소원 장소(2 km 안) > 지금 일과(위 줄에 이미 있음) > 일과를 마쳤으면 가장 낮은 욕구. 거리와 방향, 멀면 탈것 (7차 비평)
+  function nextLine(g, px, pz, slotDone, dir) {
+    const L = ui.lv, w = g?.wishAt, sp = s => `<span>${esc(s)}</span>`;
+    if (L.nx && w && Number.isFinite(w.x)) { const d = round(d2(w.x, w.z, px, pz)); if (d <= 2000) return `<br>${sp(L.nx)}: ${sp(L.nxW)} <span translate="no">${esc(w.label || '')}</span> ${d}m ${dir(w.x, w.z)}${d > 1200 ? ', ' + sp(L.nxFar) : ''}`; }
+    const N = g?.life?.state?.n; if (!L.nx || !slotDone || !N) return '';
+    const lo = Object.keys(L.nxN || {}).filter(k => N[k] < 50).sort((a, b) => N[a] - N[b])[0];
+    return lo ? `<br>${sp(L.nx)}: ${sp(L.nxN[lo])}` : '';
+  }
   function lifeStep(dt, px, pz) {
     const L = ui.lv, n = life.n, h = S.simClockH = ((S.simClockH ?? effH()) + dt / 90) % 24, b = planAt(n, h), ti = todIdx(h), g = G();
     if (env && env.tod !== L.t[ti]) env.applyTod(ti);
     if (!b) return;
     const an = n.anchors[b[3]] || n.anchors.home, tx = toX(an.lon), tz = toZ(an.lat), d = round(d2(tx, tz, px, pz)), k = b[0] + b[2];
-    if (k !== life.k) { life.k = k; if (!life.done.has(k)) onToast?.(fmtTpl(L.now, [fmtClk(h), ui.ak[b[2]] || b[2], an.label])); }
-    const dir = (x, z) => ui.rd.dirs[round(((atan2(x - px, pz - z) * 57.3 + 360) % 360) / 45) & 7], ak = ui.ak[b[2]] || b[2];
+    if (k !== life.k) { life.k = k; if (!life.done.has(k)) onToast?.(fmtTpl(L.now, [fmtClk(h), ui.ak[meal(b[2], b[0])] || b[2], an.label])); }
+    const dir = (x, z) => ui.rd.dirs[round(((atan2(x - px, pz - z) * 57.3 + 360) % 360) / 45) & 7], ak = ui.ak[meal(b[2], b[0])] || b[2];
     const pay = (xp, won, m, mt, la, lo) => {
       // 경험치는 신에게, 돈은 지금 몸의 지갑으로 (quests 모듈을 거쳐야 메모리 값과 저장값이 어긋나지 않는다)
       g?.ensureQuests?.().then(q => q?.addXp?.(xp, won), () => {});
@@ -159,7 +168,7 @@ export function create(X) {
       const m = nb.npc; life.um.add(m.uuid); pAff.set(m.uuid, cl((pAff.get(m.uuid) || 0) + .15, 0, 1)); pay(15, 0, m, L.umem); onToast?.(fmtTpl(L.um, [m.displayName]));
     }
     tickerEl.innerHTML = fmtTpl(L.tk, [esc(n.displayName), n.age, esc(occOf(n)), fmtClk(h), esc(ak), esc(an.label), life.done.has(k) ? L.ok : d + 'm ' + dir(tx, tz)])
-      + (life.q ? '<br>' + fmtTpl(L.qtk, [esc(life.q.m.displayName), esc(life.q.l), round(d2(life.q.x, life.q.z, px, pz)) + 'm ' + dir(life.q.x, life.q.z)]) : '');
+      + (life.q ? '<br>' + fmtTpl(L.qtk, [esc(life.q.m.displayName), esc(life.q.l), round(d2(life.q.x, life.q.z, px, pz)) + 'm ' + dir(life.q.x, life.q.z)]) : nextLine(g, px, pz, life.done.has(k), dir));
     cls(tickerEl, 'show', 1);
   }
 
