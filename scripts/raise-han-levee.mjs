@@ -34,7 +34,7 @@
  * Order: after fix-dem-seams and build-hangang-pools, before smooth-stream-banks (which keeps the levee) and every bake that reads
  *   terrain heights (regen-bldg-derived DEPS). Then rerun build-han-bridges (bridge ends meet the new ground) and
  *   build-road-structures (나들목 passages are cut straight through the crest lines).
- * Usage: node scripts/raise-han-levee.mjs [--check] [--rebuild [--force]] [--stats]   (--check: exit 1 if anything would change)
+ * Usage: node scripts/raise-han-levee.mjs [--check] [--rebuild [--force]] [--stats] [--protect-out=file]   (--check: exit 1 if anything would change)
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -335,6 +335,16 @@ for (const n of done) for (const [m, l, hw] of n.e) {
   if (md && nk(n.x, n.z) > nk(m.x, m.z)) continue;
   if (n.src && m.src) continue; // both ends on the crest: already covered by the levee stamp
   stamp(n.x, n.z, m.x, m.z, hw, n.v, md ? m.v : n.v - RAMP_GRADE * l, RAMP_FLAT, false); nRamp++; // last piece tapers into the ground
+}
+
+// --protect-out=f: world x,z (m) of every vertex a levee or ramp profile reaches, for grade-road-terrain (it never lowers them, so the two steps do not fight)
+const PROT = A.find(a => a.startsWith('--protect-out='))?.slice(14);
+if (PROT) {
+  const out = [];
+  for (let g = 0; g < N; g++) if (V[g] && T[g] > -Infinity) out.push(gx0 + (g % nx) * CELL, gz0 + Math.floor(g / nx) * CELL);
+  fs.writeFileSync(PROT, JSON.stringify(out));
+  console.log(`[han-levee] protect list ${out.length / 2} vertices -> ${PROT}`);
+  process.exit(0);
 }
 
 // ── apply ──
