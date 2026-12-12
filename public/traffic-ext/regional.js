@@ -230,12 +230,16 @@ export const NIGHT_BUS_H = [23, 5], NIGHT_BUS_ROUTES = 3, NIGHT_BUS_N = 4;
 // leave when out of sight, as on night service), and the line's shown headway is its planned headway over the share.
 export const FIRST_BUS = 5.5;
 export const BUS_SHARE = [0, 0, 0, 0, 0, 0.5, 0.75, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.8, 0.5, 0];
-// share of the day fleet out at hour h (0 on night service hours and before FIRST_BUS)
-export const busShare = h => { const a = ((h % 24) + 24) % 24; return a < FIRST_BUS || a >= NIGHT_BUS_H[0] ? 0 : BUS_SHARE[Math.floor(a)]; };
+// Weekend and holiday timetables: Korean city bus companies run fewer buses on Saturdays and fewer still on Sundays and public holidays
+// (the usual 'weekend reduced service', 휴일 감차). BUS_WE: the share of the weekday day service, ESTIMATED (no regional timetables
+// in the repo): Saturday 0.9, Sunday and holidays 0.8. wd: weekday (0 Sunday .. 6 Saturday, weekdayNow(); holidays come as 0 or 6).
+export const BUS_WE = { 6: 0.9, 0: 0.8 };
+// share of the day fleet out at hour h (0 on night service hours and before FIRST_BUS); without wd the weekday service, as before
+export const busShare = (h, wd) => { const a = ((h % 24) + 24) % 24; return a < FIRST_BUS || a >= NIGHT_BUS_H[0] ? 0 : BUS_SHARE[Math.floor(a)] * (BUS_WE[wd] ?? 1); };
 // day buses out of n at hour h (at least 1 while the day service runs)
-export const busesOut = (n, h) => { const s = busShare(h); return s > 0 ? Math.max(1, Math.round(n * s)) : 0; };
+export const busesOut = (n, h, wd) => { const s = busShare(h, wd); return s > 0 ? Math.max(1, Math.round(n * s)) : 0; };
 // shown headway (minutes) of a route with planned headway hw at hour h
-export const busHeadway = (hw, h) => { const s = busShare(h); return s > 0 ? Math.round(hw / s) : hw; };
+export const busHeadway = (hw, h, wd) => { const s = busShare(h, wd); return s > 0 ? Math.round(hw / s) : hw; };
 let NB = false;
 export const nightBus = h => (NB = h >= NIGHT_BUS_H[0] || h < NIGHT_BUS_H[1]);
 export function nightRoutes(routes) {

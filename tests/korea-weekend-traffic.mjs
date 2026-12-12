@@ -1,6 +1,7 @@
 // Regional road traffic on weekends and public holidays (public/traffic-ext/regional.js RUSH_SHARE_WE, rushDensity(h, wd), jamLevel):
 // no 08:00 commute jam on a Saturday, Sunday or holiday, a flatter mid afternoon plateau instead, and the traffic manager passes the
 // day (nightlife.js weekday(), which reports holidays as weekend days through lib/kr-holidays.js).
+// Also the weekend and holiday bus timetables (BUS_WE, busesOut, busHeadway with wd).
 // Run: node tests/korea-weekend-traffic.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -22,7 +23,13 @@ assert.ok(RX.jamLevel(8) > 0.9);
 // Christmas 2026 (a Friday) is a weekend day for traffic
 assert.equal(RX.jamLevel(8, lifeWeekday(Date.parse('2026-12-25T08:00:00+09:00'))), 0);
 globalThis.__game = { weekday: 6 }; assert.equal(RX.weekdayNow(), 6); delete globalThis.__game;
+// weekend and holiday bus timetables: fewer buses, longer headways, the same first and last bus
+assert.equal(RX.busesOut(12, 10, 3), 12); assert.ok(RX.busesOut(12, 10, 6) === 11 && RX.busesOut(12, 10, 0) === 10, 'Saturday 0.9, Sunday 0.8');
+assert.ok(RX.busHeadway(15, 10, 0) > RX.busHeadway(15, 10, 3) && RX.busHeadway(15, 10) === 15);
+assert.equal(RX.busesOut(12, 5.2, 0), 0); assert.equal(RX.busesOut(12, 23.5, 6), 0);
 const src = fs.readFileSync(new URL('../src/traffic/index.js', import.meta.url), 'utf8');
 assert.match(src, /RX\.rushDensity\(rushH, RX\.weekdayNow\?\.\(\)\)/);
+assert.match(src, /RX\.busesOut\(busN, rushH, RX\.weekdayNow\?\.\(\)\)/);
+assert.match(src, /RX\.busHeadway\(r\?\.headwayMin \|\| 0, rushH, RX\.weekdayNow\?\.\(\)\)/);
 assert.match(src, /RX\.jamLevel\(rushH, RX\.weekdayNow\?\.\(\)\)/);
-console.log('[PASS] weekend and holiday road traffic: no commute peaks, afternoon plateau, wired into the traffic manager');
+console.log('[PASS] weekend and holiday road traffic: no commute peaks, afternoon plateau, fewer weekend buses, wired into the traffic manager');
