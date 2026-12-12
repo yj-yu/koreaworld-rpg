@@ -699,6 +699,13 @@ export function createNpcManager(
       regShel.frame(dt, simT, h, lastRc ? shelL : [], lastRc ? globalThis.__game?.traffic?.agents || [] : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, ok: swOk, we: !!lastRc?.we });
     }
     const all = active.concat(crowd); stepNeighborGreeting(all, simT, dt);
+    // 서울에서 모르는 사람끼리는 인사하지 않는다: 관계(동료, 친구, 이웃)가 있거나, 동네 어르신끼리, 아이들끼리, 우연히 아는 사이(8%, 추정)일 때만 멈춰 목례하고 한마디
+    for (const a of all) {
+      const b = a.grW; if (!b || a.grCd !== simT || a._gk === simT) continue; a._gk = b._gk = simT;
+      const ph = ((a.hs0 ^ b.hs0) >>> 0) % 100, g1 = +a.npc?.age || 35, g2 = +b.npc?.age || 35, kn = a.npc?.rel?.some(r => r[0] === b.npc?.uuid) || b.npc?.rel?.some(r => r[0] === a.npc?.uuid);
+      if (!(kn || ph < 8 || (g1 >= 55 && g2 >= 55 && ph < 35) || (g1 < 13 && g2 < 13 && ph < 40))) { a.grT = b.grT = 0; a.grW = b.grW = null; continue; }
+      const L = ui.rc?.[g1 < 13 && g2 < 13 ? 'pk' : 'p'], sp = a.hs0 & 1 ? a : b; if (L) { sp.gm = simT + 2.4; sp.gl = L[ph % L.length]; }
+    }
     carFrame(); hitCd -= dt;
     for (const s of slots.values()) { s.n = s.c.k = 0; s.b.center.set(px, py + 2, pz); }
     let bestA = null, bestD = 1 / 0, talkA = null, talkD = 26, bubA = null, bubD = quietMode ? 11 : 18.5, bx = 0, by = 0;
@@ -736,7 +743,7 @@ export function createNpcManager(
       const dh = hy(a.x - px, a.z - pz);
       if (walking && pvS > 1.3 && dh < .62 && !(a.bkT > simT - 4) && !a.sit && !a.kdT && a.npc) {
         const k = a.wt > 99 ? 0 : .3 / max(dh, .1); a.x += (a.x - px) * k; a.z += (a.z - pz) * k; a.bkT = simT; a.wt = max(a.wt || 0, 1.1); a.ph = 0;
-        const af = pAff.get(a.npc.uuid) || 0, B = ui.rc?.b; if (B) { a.gm = simT + 2.6; a.gl = B[af > .3 ? 2 : (a.mo || 0) < 0 || a.hs0 % 3 === 0 ? 1 : 0][a.hs0 % 2]; }
+        const af = pAff.get(a.npc.uuid) || 0, B = ui.rc?.b; if (B) { a.gm = simT + 2.6; a.gl = B[af > .3 ? 2 : (a.mo || 0) < 0 || (a.b5?.[3] ?? (a.hs0 % 3 ? 1 : -1)) < -.5 ? 1 : 0][a.hs0 % 2]; }
         if (af <= .3) pAff.set(a.npc.uuid, max(0, af - .01));
       }
       // 하늘을 나는 플레이어 (게임적 허용, 40m 아래로 낮게 날 때만 시민을 그린다): 45m 안 사람 몇몇은 멈춰 올려다보고, 일부는 휴대폰으로 찍는다
@@ -773,7 +780,7 @@ export function createNpcManager(
         gy = a.y = gy == null || abs(ty - gy) > 1.8 ? ty : gy + cl(ty - gy, -dt * 4.5, dt * 4.5);
       }
       const col = acc(a), k = slot.c.k++; slot.n++;
-      o3.position.set(a.x, gy, a.z); o3.rotation.set(a.kdT > 0 ? a.kdR : gr ? .075 * sin(min(a.grT, 1.5) * 2.1) : 0, a.yaw, 0); o3.scale.setScalar(a.hs); o3.updateMatrix();
+      o3.position.set(a.x, gy, a.z); o3.rotation.set(a.kdT > 0 ? a.kdR : 0, a.yaw, 0); o3.scale.setScalar(a.hs); o3.updateMatrix();
       slot.m.setMatrixAt(k, o3.matrix);
       slot.m.setColorAt(k, col ? tmpCol.setHex(a.c).lerp(accCol.setHex(col), nc || hl ? .2 + .07 * sn6 : .16) : tmpCol.setHex(a.c));
       // 고개 돌리기: 걸어서 6.5m 안으로 지나가는 플레이어를 앞쪽에서 1.6초쯤 힐끗 보고 고개를 되돌린다(말 거는 상대면 계속 본다).
@@ -782,7 +789,7 @@ export function createNpcManager(
       if (walking && dp < 6.5 && !a.sit) {
         const r = atan2(px - a.x, pz - a.z) - a.yaw, rr = atan2(sin(r), cos(r));
         a.gzT = (a.gzT || 0) + dt;
-        if (abs(rr) < 1.9 && (hl || nc || a.gm > simT || (a.gzT < 1.6 + (a.hs0 & 3) * .3 && ((a.hs0 >>> 5) % 10) < (a.npc && isKid(a.npc) ? 8 : 6)))) ht = cl(rr, -1.05, 1.05);
+        if (abs(rr) < 1.9 && (hl || nc || a.gm > simT || (a.gzT < 1.6 + (a.hs0 & 3) * .3 && ((a.hs0 >>> 5) % 10) < (a.npc && isKid(a.npc) ? 8 : cl(6 + round((a.b5?.[2] || 0) * 1.5), 2, 9))))) ht = cl(rr, -1.05, 1.05);
       } else if (a.fr > simT - 5 || a.bkT > simT - 2) { const r = atan2(px - a.x, pz - a.z) - a.yaw; ht = cl(atan2(sin(r), cos(r)), -1.05, 1.05);
       } else {
         if (dp > 9) a.gzT = 0;
@@ -799,16 +806,18 @@ export function createNpcManager(
       // 기분 좋은 젊은 사람은 가슴을 펴고 조금 빨리 걷는다. 마음 모형이 늦게 오면 그때 한 번 다시 계산한다
       if (a.pq == null || (PY && !a.pqP)) {
         const n = a.npc, age = +n?.age || 35; let sq = cl((age - 60) / 30, 0, 1) * .8, up = 0;
-        if (PY && n && age >= 13) { try { const { p, t } = PY.state(n), v = t.pa - t.na; sq += cl(-v / 10, 0, .4) + (p.stress ? .1 : 0); if (age < 60) up = cl((v - 2.5) / 4, 0, 1); a.mo = [-.5, 0, .2, .45][t.mood] ?? 0; } catch {} a.pqP = 1; }
+        if (PY && n && age >= 13) { try { const { p, t } = PY.state(n), v = t.pa - t.na; sq += cl(-v / 10, 0, .4) + (p.stress ? .1 : 0); if (age < 60) up = cl((v - 2.5) / 4, 0, 1); a.mo = [-.5, 0, .2, .45][t.mood] ?? 0; a.b5 = p.b5; } catch {} a.pqP = 1; }
         if (n && age < 13) a.mo = .35;
         if (!n || age < 13) sq = up = 0;
         a.sq = cl(sq, 0, 1); a.up = up; a.spd0 ??= a.spd;
+        // 성격별 걸음 (추정): 성실성, 외향성, 개방성이 높을수록 빠르고 신경증이 높을수록 느리다 (보행 속도와 성격 연구의 방향만 따름, 크기는 게임 추정 +-10%)
+        if (a.b5 && !a.gP) { const [O, C, E, , N] = a.b5; a.spd0 *= cl(1 + .03 * C + .03 * E + .02 * O - .03 * N, .9, 1.1); a.gP = 1; }
       }
       // 날씨와 시간: 비에는 움츠리고 서두르고, 눈길에는 움츠리고 조심조심, 바람에는 어깨를 웅크린다. 한밤중에는 지쳐서 처지고 느려진다
-      { const sq = cl(a.sq + wxS, 0, 1), up = a.up * (wxS ? .3 : 1); a.pq = sq > up ? .5 + .49 * sq : .49 * up; a.spd = a.spd0 * (1 + .06 * up - .1 * a.sq) * wxV; }
+      { const sq = max(cl(a.sq + wxS, 0, 1), gr ? .9 * max(0, sin(min(a.grT, 1.5) * 2.1)) : 0), up = a.up * (wxS ? .3 : 1); a.pq = sq > up ? .5 + .49 * sq : .49 * up; a.spd = a.spd0 * (1 + .06 * up - .1 * a.sq) * wxV; }
       slot.r[k * 3] = (a.p - floor(a.p)) + (abs(a.hdY) > .01 ? 1 + round((cl(a.hdY, -1.2, 1.2) + 1.2) * 100) : 0); slot.r[k * 3 + 1] = mv ? 1 + (a.activity === 'exercise_run') : a.wv > 0 ? -3 : a.wt > 0 ? a.sit ? -2 : a.ph ? -1 : 0 : 0;
       // 표정(aAnim.z 소수부): 오늘 기분으로 입꼬리. 말 거는 상대나 인사할 때는 더 웃는다
-      const ms = cl((a.mo || 0) * (isR || wxS > .2 ? .4 : 1) + (hl || nc || tk || a.wv > 0 ? .5 : a.chat ? .3 : 0), -.99, .99);
+      const ms = cl((a.mo || 0) * (isR || wxS > .2 ? .4 : 1) + (hl || nc || tk || gr || a.wv > 0 ? .5 : a.chat ? .3 : 0), -.99, .99);
       slot.r[k * 3 + 1] += a.sit ? 0 : .38 * a.pq; slot.r[k * 3 + 2] = slot.i + (ms >= 0 ? .19 * ms : .19 - .19 * ms);
       if (a.st && !(a.wt > 0)) { pl?.free(a.st.k); a.st = a.sit = 0; }
       if (dp < bestD) { bestD = dp; bestA = a; }
