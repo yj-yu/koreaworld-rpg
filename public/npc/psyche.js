@@ -87,7 +87,9 @@ export function why(P, p, d, n = 2) {
   if (p.stress && care) out.push('집에서 챙길 식구가 많음');
   if (p.inc < (P.incMed?.[band5(d.age)] || 300) * 0.6) out.push('소득이 또래보다 낮은 편');
   if (p.timePoor && !(d.workH > 52)) out.push('평일에 자기 시간이 거의 없음');
-  if (!out.length && d.fz === 1) out.push('혼자 삶');
+  if (p.lonely && !p.iso && (d.ties ?? 2) <= 3) out.push('가까운 사람이 적음');
+  if ((p.lonely || p.stress) && p.b5[4] > 0.5) out.push('걱정이 많은 성격');
+  if ((p.lonely || p.stress) && p.b5[2] < -0.5) out.push('먼저 연락하는 게 어려운 성격');
   return out.slice(0, n);
 }
 
