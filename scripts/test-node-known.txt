@@ -1,3 +1,4 @@
 # Known failing node tests for scripts/test-node-all.mjs: one name per line, text after # is a note (why, since when).
 # Rewritten by `node scripts/test-node-all.mjs --update-known`; notes of tests that still fail are kept.
 photo-spots  # since 4172caa0a (photo share card added :not(#koop-share) to the ui.css hide rule); test line 91 checks the old text, the game is fine
+road-continuity  # since another session's 4f8ca1d8f (Changdong station house lifted onto piloti; the Nohae-ro underpass gap under it is real). Test line 221 should count lifted houses (data/transit/rail-station-houses.json); proposed in bldg-d report 37, awaiting the user's OK
