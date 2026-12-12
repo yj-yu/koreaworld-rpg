@@ -26,6 +26,10 @@ body.mb-touch .nw-tk { top: calc(64px + var(--mb-t, 0px)); left: 50%; max-width:
 body.mb-touch .nw-tk em, body.mb-touch .nw-tk small { display: none; }
 body.mb-touch .nw-here { bottom: auto; top: calc(100px + var(--mb-t, 0px)); width: min(300px, calc(100vw - 150px)); font-size: 11px; padding: 7px 10px; }
 body.mb-touch .nw-here span { display: none; }
+/* 띠 닫기 단추, 띠가 끼어들지 않는 때: 폰(뉴스 앱 배지로만 알림), 첫 방문 가이드나 창이 열려 있을 때 */
+.nw-tk .x { all: unset; flex: none; cursor: pointer; display: grid; place-items: center; width: 24px; height: 24px; margin: -3px -6px -3px 0; border-radius: 50%; font-size: 12px; color: #e2e8f0; }
+.nw-tk .x:hover { background: rgba(255, 255, 255, .16); }
+body.mb-touch .nw-tk, body.ui-modal .nw-tk, body:has(#ui-coach.open) .nw-tk, body.ui-modal .nw-here, body.mb-touch:has(#ui-coach.open) .nw-here { display: none !important; }
 /* 폰 뉴스 앱 */
 .nw-tabs { display: flex; gap: 4px; margin: 0 0 8px; }
 .nw-tabs button { flex: 1; padding: 6px 0; border-radius: 9px; border: 0; background: rgba(148, 163, 184, .16); color: inherit; font: 700 11.5px Pretendard Variable, system-ui, sans-serif; cursor: pointer; }

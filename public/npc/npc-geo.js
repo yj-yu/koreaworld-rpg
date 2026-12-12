@@ -35,10 +35,11 @@ export function create(THREE) {
     };
     const P = [], N = [], Cc = [], U = [], I = [];
     // 표면을 따르는 타원 데칼: 가운데 1 + 가장자리 n 정점, 법선은 앞쪽
-    const disk = (x, y, rx, ry, n, rgb, lift) => {
+    // lid: 눈(검은 눈동자,반짝임) 정점은 uv.y에 10 + 눈 높이를 적어 둔다. 셰이더(blink)가 이 높이로 눈을 위아래로 눌러 깜빡인다(uv.y는 본 가중치라 1을 넘으면 1로 잘린다)
+    const disk = (x, y, rx, ry, n, rgb, lift, lid) => {
       const c0 = surf(x, y); if (!c0) return 0;
-      const base = nv0 + P.length / 3, col0 = typeof rgb === 'function' ? rgb(c0[1]) : rgb;
-      const put = (px, py, pz) => { P.push(px, py, pz); N.push(0, 0, 1); Cc.push(...col0); U.push(5 * 256 + 5, 1); };
+      const base = nv0 + P.length / 3, col0 = typeof rgb === 'function' ? rgb(c0[1]) : rgb, wy = lid ? 10 + eyeY : 1;
+      const put = (px, py, pz) => { P.push(px, py, pz); N.push(0, 0, 1); Cc.push(...col0); U.push(5 * 256 + 5, wy); };
       put(x, y, c0[0] + lift * 1.6);
       for (let k = 0; k < n; k++) {
         const t = k / n * Math.PI * 2, px = x + Math.cos(t) * rx, py = y + Math.sin(t) * ry, s = surf(px, py);
@@ -51,8 +52,8 @@ export function create(THREE) {
     let ok = 0;
     for (const e of [-1, 1]) {
       const ex = cx + e * dx;
-      ok += disk(ex, eyeY, h * .046, h * .06, 10, ink, .0025);
-      disk(ex + h * .016, eyeY + h * .022, h * .013, h * .013, 6, shine, .0045);
+      ok += disk(ex, eyeY, h * .046, h * .06, 10, ink, .0025, 1);
+      disk(ex + h * .016, eyeY + h * .022, h * .013, h * .013, 6, shine, .0045, 1);
       disk(cx + e * (dx + h * .05), eyeY - h * .105, h * .05, h * .028, 8, blush, .0012);
     }
     if (ok < 2) return g;
@@ -83,5 +84,13 @@ export function create(THREE) {
     if (I.length) G.setIndex(new THREE.BufferAttribute(cat(I, Uint32Array), 1));
     return G;
   };
-  return { eyes, merge };
+  // 눈 깜빡임: 사람은 2~6초마다 0.1~0.15초 동안 깜빡이고, 가끔 두 번 연달아 깜빡인다. 인스턴스마다 주기와 위상을 달리한다.
+  // 본 변환 전에 눈 정점의 y를 눈 높이 쪽으로 누르고(감음), 반짝임은 감긴 눈에 묻힌다. uT 초 단위 시간 uniform
+  const blink = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT;').replace('vec4 _p4=vec4(transformed,1.);',
+      'if(uv.y>5.){float _ey=uv.y-10.,_sd=fract(sin(float(gl_InstanceID)*12.9898+aAnim.z*7.13)*43758.5453),_pr=2.6+_sd*3.4,_t=uT/_pr+_sd,_ph=fract(_t)*_pr,'
+      + '_dbl=step(.72,fract(floor(_t)*.618+_sd)),_c=max(1.-smoothstep(.0,.075,abs(_ph-.08)),_dbl*(1.-smoothstep(.0,.06,abs(_ph-.32))));'
+      + 'transformed.y=_ey+(transformed.y-_ey)*mix(1.,.08,_c);}\nvec4 _p4=vec4(transformed,1.);');
+  };
+  return { eyes, merge, blink };
 }
