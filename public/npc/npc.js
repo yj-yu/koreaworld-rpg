@@ -10,6 +10,7 @@ import {
 import { createCitizenDensity, crowdMix, isWeekend } from './citizen-density.js';
 import { weekday } from '../traffic-ext/nightlife.js';
 import { dialectFor } from './dialect.js';
+import { createRegionalCitizens } from './regional-citizen.js';
 
 const { hypot: hy, min, max, sin, cos, atan2, abs, round, floor, sqrt } = Math;
 // 병합 NPC 메시: 다른 아키타입 정점은 셰이더 첫머리에서 클립 밖 한 점으로 보내고 반환(면적 0 → 래스터 없음, 본 텍스처 조회 생략)
@@ -33,6 +34,9 @@ export function createNpcManager(
   let cMat, boneTex = null, citizens = [], active = [], crowd = [], nearest = null, sel = null, open = false, ready = false, disposed = false, curGu = '';
   let lastPX = 1e9, lastPZ = 1e9, lastKey = '', lastSig = -1, warmed = false, recheckT = 0, simT = 0, unread = 0, ride = null, trk = null, trkT = 0, hmT = 0;
   const homeIn = new Map(), atHome = (n, h) => homeIn.get(n.uuid) === planAt(n, h)?.[0];
+  // 지방 도시 시민(npc/regional-citizen.js): 서울 시민 묶음을 그 지역 이름,동네,장소로 바꾼 묶음. refreshActive 가 지역마다 정함
+  let regCur = null;
+  const regCit = createRegionalCitizens({ hash: hashString, trait: npkTrait, T: () => T });
   let dens = null, sim = null, T, ui, rainShock = false, speedMult = 1, simClockH = null, socClk = 0, socAcc = 0, evAcc = 0, modeLbl = '', bubCd = 0, bubU = '', quietMode = true;
 
   const slots = new Map(), guMap = new Map(), guC = [], subPts = [], hubPts = [], chunkNets = new Map(), liveAct = new Map(), liveCr = new Map();
@@ -52,7 +56,7 @@ export function createNpcManager(
   const el = id => drawerEl.querySelector('#ni-' + id), H = (id, s) => { const x = el(id); if (x) x.innerHTML = s; }, f = (i, v) => fmtTpl(ui.f[i], v);
   const todOf = () => env?.tod || NK[24], effW = w => (rainShock || (w ?? weather?.mode) === NK[26] ? NK[26] : NK[25]), effH = () => (+globalThis.__game?.hour >= 0 ? +globalThis.__game.hour % 24 : simClockH ?? (ui?.th[todOf()] ?? 12.5));
   const actIds = () => active.map(a => a.npc.uuid), noOcc = n => n.occupation === NID[12], occOf = n => (noOcc(n) ? ui.rd.res : n.occupation);
-  const findAg = u => active.find(a => a.npc.uuid === u), findNpc = u => findAg(u)?.npc || citizens.find(c => c.uuid === u);
+  const findAg = u => active.find(a => a.npc.uuid === u), findNpc = u => findAg(u)?.npc || citizens.find(c => c.uuid === u) || regCit.find(u);
   const bump = n => { unread = open ? 0 : min(99, unread + n); const b = D.getElementById(NID[1]); if (b && ui) b.textContent = fmtTpl(ui.rd.hud[+!!unread], [unread]); };
 
   const getMem = n => memMap.get(n.uuid) || (() => {
@@ -126,6 +130,7 @@ export function createNpcManager(
   const interactNearest = () => (!ride && nearest?.hl && st?.inCar) ? !!setNav(nearest) : openDrawer(nearest?.npc?.uuid);
 
   function poolFor(wx, wz, gu, n = 3) {
+    if (regCur) return [regCur.gu, regCur.pool];
     if (!guC.length) return [gu || NID[11], citizens];
     const near = guC.map(g => [g[0], d2(g[1], g[2], wx, wz)]).sort((a, b) => a[1] - b[1]);
     const g0 = gu || near[0][0], pool = [...new Set([g0, ...near.slice(0, n).map(x => x[0])].flatMap(g => guMap.get(g) || []))];
@@ -350,6 +355,7 @@ export function createNpcManager(
     if (d2(px, pz, lastPX, lastPZ) > 220 || key !== lastKey) { warmed = false; if (key !== lastKey) { liveAct.clear(); liveCr.clear(); } }
     const [cLat, cLon] = toLL(px, pz, 6), dGu = detectDistrict?.(cLat, cLon)?.name, krR = !dGu && streamer.korea?.detectRegion?.(cLat, cLon);
     curDia = krR ? dialectFor(krR.sido) : null;
+    regCur = krR ? regCit.poolAt(krR, citizens, streamer.korea?.regions, streamer.korea?.places) : null;
     // [BLDG-B] regional citizens by hour and five-day market crowds (npc/regional-crowd.js): rc.f scales the walking crowd, rc.cap the
     // people in view; the sidewalk zone weights and the chunk capacity are read at the curve's peak hour (12.5, as Seoul at lunch) and
     // rc.f (<= 1, 1 at the peak) scales them down at other hours, so the hour shape comes from rc alone
@@ -389,7 +395,7 @@ export function createNpcManager(
     };
     if (ride?.ag) { next.push(ride.ag); byId.set(ride.n.uuid, ride.ag); liveAct.set(ride.n.uuid, ride.ag); placed.push([ride.ag.x, ride.ag.z]); }
 
-    for (const npc of citizens) {
+    for (const npc of regCur ? regCur.pool : citizens) {
       const tk = trk?.n === npc; if (tk && trk.in || atHome(npc, h)) continue;
       const sw = swFor(npc, h, wKey, NK[27], npc.districtShort), tg = tk && trk.ex || sw.target, ax = toX(tg.lon), az = toZ(tg.lat);
       if (d2(ax, az, px, pz) > 235) continue;
@@ -496,7 +502,7 @@ export function createNpcManager(
     for (const e of pl?.ex(px, pz, h, wKey === NK[26], wkEnd) || []) {
       // 도시 뉴스 사건(nw:) 사람은 자리를 더 준다: 축제 관객, 마라톤 주자, 사고 구경꾼
       if (cr.length >= CROWD_MAX + (e.i[0] === 'n' && e.i[1] === 'w' ? 44 : 12)) break; if (!slots.has(e.a)) continue;
-      const eh = hashString(e.i), [ea, en] = liveCr.has(e.i) ? [] : fitLook(e.a, citizens[eh % citizens.length], citizens, eh >>> 3, hasA);
+      const eh = hashString(e.i), [ea, en] = liveCr.has(e.i) ? [] : fitLook(e.a, (regCur?.pool || citizens)[eh % (regCur?.pool || citizens).length], regCur?.pool || citizens, eh >>> 3, hasA);
       const ag = liveCr.get(e.i) || mkA(ea, eh, { pts: e.pts || [e.x, e.z], vi: 0, d: 1, x: e.x, z: e.z, yaw: e.y, _tv: -1 }, { _cid: e.i, npc: en, isCrowd: true, activity: e.ac, wt: e.pts ? 0 : 1e9, ph: e.ph, wv: e.wv });
       liveCr.set(e.i, ag); keptCr.add(e.i); cr.push(ag);
     }
