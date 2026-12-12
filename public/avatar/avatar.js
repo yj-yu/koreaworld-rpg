@@ -554,7 +554,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     for (const [b, v] of sh) b.scale.copy(v);
     if (!meas.has(p.body)) { model.updateMatrixWorld(true); const b = await sliceG(measG(model)); meas.set(p.body, [b.max.y - b.min.y, b.min.y]); }
     await gap();
-    const [ht, minY] = meas.get(p.body), sc = 1.76 / Mx(.8, ht), w = Object.assign(new THREE.Group(), { name: AVC[8] });
+    // 키: 사이즈코리아 8차 20~30대 평균(남 1.74 m, 여 1.61 m, 반올림 추정). 키 옵션 ht는 단계마다 4%
+    const [ht, minY] = meas.get(p.body), sc = (p.body === 'f' ? 1.61 : 1.74) / Mx(.8, ht), w = Object.assign(new THREE.Group(), { name: AVC[8] });
     w.scale.setScalar(sc); w.position.set(0, -minY * sc, 0); w.add(model);
     const mx = new THREE.AnimationMixer(model), ac = {};
     for (const [k, n] of Object.entries(clipN)) {
