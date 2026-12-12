@@ -158,9 +158,34 @@ export function lcWarp(x, z, L) {
   return (a + (b - a) * su) * (1 - sv) + (c + (d - c) * su) * sv;
 }
 // MVT land use/cover code (korea-atlas cfg lu, lc, lcs) -> terrain cover. 3 commercial, 6 industrial, 7 civic, 11 residential stay paved (0).
+const SG_COV = [0, 4, 2, 5, 0];
 const ZK_COV = { 1: 1, 2: 2, 4: 5, 8: 8, 9: 9, 10: 10, 21: 11 };
 // Shore ground: low land within 30 m of open sea (beaches) and natural grass within 10 m of rivers becomes sand (cover 8).
 // Cells within 6 m of a building footprint stay paved (ports, seawall promenades); steep coastal cells keep rock/forest.
+// River banks on the 10 m grid followed 10 m to 40 m map/WorldCover cells, so banks and bars read as stair steps from the air.
+// A majority vote over the 5x5 disk (radius 20 m) rounds them into curves: river cells (inland, not lakes) with too few river
+// neighbours go back to grass, natural land cells mostly surrounded by river join it. Urban ground and buildings never flood.
+// [BLDG-A] V57 only open ground floods (SMOOTH_FLOOD: grass, sand, bare; the stair steps sit there): forest, wetland and crop bars are
+//   WorldCover land, and the vote ate their tips (Gapcheon 36.44801,127.39029: 13 forest and 20 crop cells of a bar under the
+//   estimated riverside path, a 28 m run off the bank; tests/regional-river-parks-bank.mjs). Cells the neighbour tile also holds
+//   (index < SMOOTH_EDGE or > n - 1 - SMOOTH_EDGE: the halo 0, 1 and the shared drawn cells 2 to 4) never change, so both tiles keep
+//   the same water on their drawn shared edge (the halo inputs differ between tiles; tests/korea-offline-rivers.mjs, Gapcheon seam), and
+//   every vote reads only this tile's drawn cells.
+export const SMOOTH_FLOOD = new Set([2, 8, 12]), SMOOTH_EDGE = 5;
+export function smoothRiver(n, cover, heights, inlandW, lakeYG, bltM) {
+  const N = n * n, R = new Uint8Array(N);
+  for (let q = 0; q < N; q++) R[q] = cover[q] === 3 && inlandW[q] && lakeYG[q] < -1e8 ? 1 : 0;
+  for (let j = SMOOTH_EDGE; j < n - SMOOTH_EDGE; j++) for (let i = SMOOTH_EDGE; i < n - SMOOTH_EDGE; i++) {
+    const q = j * n + i; let c = 0, t = 0, hw = 0, hl = 0;
+    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+      if (a * a + b * b > 5) continue;
+      const p = q + b * n + a; t++;
+      if (R[p]) { c++; hw += heights[p]; } else hl += heights[p];
+    }
+    if (R[q] && c * 2 < t && c < t) { cover[q] = 2; inlandW[q] = 0; heights[q] = Math.max(heights[q], hl / (t - c)); }
+    else if (!R[q] && c * 2 > t && !bltM[q] && SMOOTH_FLOOD.has(cover[q])) { cover[q] = 3; inlandW[q] = 1; heights[q] = Math.min(heights[q], hw / c); }
+  }
+}
 export function shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW = null, R = 3) {
   const N = n * n, dS = new Uint8Array(N).fill(255), dR = new Uint8Array(N).fill(255), dW = new Uint8Array(N).fill(255), qu = new Int32Array(N);
   const bfs = (d, seed, lim) => {
@@ -253,7 +278,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
   const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz], toLL = (x, z) => [O.lat - z / O.kz, O.lon + x / O.kx];
   let kov = null, atlas = null, horizon = null, mvtTpl = null, tplP = null, gHex = 0, sCtx = null;
   let hanokXZ = [], roadR = [], poiR = [], luR = [], urls = ['', ''], roofP = [[1, 2, 6, 8, 9, 15], [1, 3, 4, 5, 10, 14]];
-  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), mC = new Map(), mI = new Map(), mSet = new Set(), rC = new Map(), rI = new Map(), rSet = new Set(), lakeC = new Map(), lakeYC = new Map(), regXZ = [], placeXZ = [], lcSet = new Set(), lcC = new Map(), lcI = new Map();
+  const demC = new Map(), demI = new Map(), mvtC = new Map(), mvtI = new Map(), chC = new Map(), chI = new Map(), mC = new Map(), mI = new Map(), mSet = new Set(), rC = new Map(), rI = new Map(), rSet = new Set(), lakeC = new Map(), lakeYC = new Map(), regXZ = [], placeXZ = [], lcSet = new Set(), lcC = new Map(), lcI = new Map(), sgSet = new Set(), sgC = new Map(), sgI = new Map();
 
   const getCtx = () => sCtx ||= typeof OffscreenCanvas < 'u'
     ? new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true })
@@ -322,6 +347,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       for (const [name, sub, kind, la, lo] of at.places || []) { const [x, z] = toXZ(la, lo); placeXZ.push({ name, sub, kind, lat: la, lon: lo, x, z }); }
       const mt = at.mTiles || []; for (let i = 0; i < mt.length; i += 2) mSet.add(`${mt[i]}_${mt[i + 1]}`);
       const lt = at.lcTiles || []; for (let i = 0; i < lt.length; i += 2) lcSet.add(`${lt[i]}_${lt[i + 1]}`);
+      const st = at.sgTiles || []; for (let i = 0; i < st.length; i += 2) sgSet.add(`${st[i]}_${st[i + 1]}`);
       const rt = at.rTiles || []; for (let i = 0; i < rt.length; i += 2) rSet.add(`${rt[i]}_${rt[i + 1]}`);
     }
     if (ovBuf) horizon = buildHorizon(kov = decodeTerrainOverview(ovBuf));
@@ -367,6 +393,17 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         const r = await fetchR(assetUrl(`korea/lc_${mk}.bin`), null, 240); if (!r.ok) return r.status === 404 ? lruS(lcC, mk, null, 12) : null;
         const u8 = new Uint8Array(await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
         return u8.length >= 8 && new DataView(u8.buffer).getUint32(0, true) === 0x434c4b53 ? lruS(lcC, mk, { gx, gz, n: u8[4] | u8[5] << 8, cell: u8[6] | u8[7] << 8, u8 }, 12) : null;
+      } catch { return null; }
+    });
+  };
+  // School and pitch ground classes read from Sentinel-2 (scripts/build-korea-school-grounds.py): 16 km tiles, 10 m points, 0 = none
+  const getSg = (gx, gz) => {
+    const mk = `${gx}_${gz}`;
+    return !sgSet.has(mk) ? Promise.resolve(null) : cached(sgC, sgI, mk, async () => {
+      try {
+        const r = await fetchR(assetUrl(`korea/sg_${mk}.bin`), null, 240); if (!r.ok) return r.status === 404 ? lruS(sgC, mk, null, 6) : null;
+        const u8 = new Uint8Array(await new Response(new Blob([await r.arrayBuffer()]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+        return u8.length >= 8 && new DataView(u8.buffer).getUint32(0, true) === 0x47534b53 ? lruS(sgC, mk, { gx, gz, n: u8[4] | u8[5] << 8, u8 }, 6) : null;
       } catch { return null; }
     });
   };
@@ -517,12 +554,14 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
     const land = !fast && hasLandChunk(tx * 2, tz * 2);
     const LM = 16e3, lcs = [];
     for (let gz = Mf((z0 - 80) / LM); gz <= Mf((z1 + 80) / LM); gz++) for (let gx = Mf((x0 - 80) / LM); gx <= Mf((x1 + 80) / LM); gx++) lcs.push(getLc(gx, gz));
-    const [dEnt, mvts, sks, rSlots, lcT] = await Promise.all([
+    const sgs = []; if (land) for (let gz = Mf(z0 / LM); gz <= Mf(z1 / LM); gz++) for (let gx = Mf(x0 / LM); gx <= Mf(x1 / LM); gx++) sgs.push(getSg(gx, gz));
+    const [dEnt, mvts, sks, rSlots, lcT, sgT] = await Promise.all([
       Promise.all(tileLoop(x0, z0, x1, z1, zm, (mx, my) => getH16(zm, mx, my, sig).then(v => [`${mx}_${my}`, v]))),
       land ? mvtBox(x0, z0, x1, z1, sig) : [],
       land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readSlot(tx * 2 + a, tz * 2 + b))) : [],
       land ? Promise.all([[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => readRoadSlot(tx * 2 + a, tz * 2 + b))) : [],
       Promise.all(lcs),
+      Promise.all(sgs),
     ]);
     // 40 m WorldCover cells drawn on the 10 m terrain grid: a nearest lookup gave stair-step blocks. Each sample now takes a
     // tent-weighted vote (radius 1.25 cells) over the 4x4 nearby cells at a gently warped point, so class edges follow smooth, organic curves.
@@ -692,8 +731,15 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
       for (const w of ws) { lakeLvl.set(w, ly); if (w.id) lruS(lakeYC, w.id, ly, 512); }
     }
 
+    const sgq = new Uint8Array(n * n); let sgOn = false;
+    for (const t of sgT || []) if (t) for (let j = 0; j < n; j++) {
+      const gj = (z0 + j * cell - t.gz * LM) / 10; if (gj < 0 || gj >= t.n) continue;
+      for (let i = 0; i < n; i++) { const gi = (x0 + i * cell - t.gx * LM) / 10; if (gi >= 0 && gi < t.n) { const v = t.u8[8 + gj * t.n + gi]; if (v) { sgq[j * n + i] = v; sgOn = true; } } }
+    }
     for (const m of mvts) {
       for (const z of m.z) { const cv = ZK_COV[z.zk] || 0; if (z.zk === 11) { /* residential land use keeps WorldCover gardens, fields and woods */ scan(z, (q, wx, wz) => { if (cover[q] !== 3 && !hasL[q] && pip(wx, wz, z.pts)) cover[q] = cv; }); continue; } scan(z, (q, wx, wz) => { if (cover[q] !== 3 && pip(wx, wz, z.pts)) cover[q] = cv; }); }
+      // Satellite ground classes win over the map's school and pitch zones: 1 masato dirt, 2 turf, 3 lawn and trees, 4 paved yard
+      if (sgOn) for (let q = 0; q < n * n; q++) if (sgq[q] && cover[q] !== 3) cover[q] = SG_COV[sgq[q]];
       for (const b of m.b) stamp(b.cx, b.cz, 1, 0, 1);
       for (const w of m.w) {
         const ly = lakeLvl.get(w);
@@ -817,6 +863,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, seoulOv, seoulT
         for (let jj = Mx(0, Mf((b.z0 - 6 - z0) / cell)); jj <= Mn(n - 1, Mc((b.z1 + 6 - z0) / cell)); jj++) for (let ii = Mx(0, Mf((b.x0 - 6 - x0) / cell)); ii <= Mn(n - 1, Mc((b.x1 + 6 - x0) / cell)); ii++) { const q = jj * n + ii; if (lcRiv[q]) dry(q); }
       }
     }
+    smoothRiver(n, cover, heights, inlandW, lakeYG, bltM);
     shoreSand(n, cover, heights, inlandW, lakeYG, bltM, lcW);
     // Build clipped flat polygonal reflective lake water mesh for this 1km terrain tile (1 Draw Call)
     const tx0 = tx * TERRAIN_TILE_SIZE, tz0 = tz * TERRAIN_TILE_SIZE, tx1 = tx0 + TERRAIN_TILE_SIZE, tz1 = tz0 + TERRAIN_TILE_SIZE;

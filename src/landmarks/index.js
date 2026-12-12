@@ -1014,9 +1014,9 @@ const shareTex = {};
 // meshopt 압축 GLB(EXT_meshopt_compression, scripts/compress-heroes.mjs): 해독기(public/lib, meshoptimizer MIT, 번들 밖)는 WASM이라 빠르고 Pages gzip 위에서 전송량이 35~70% 준다
 // 한옥 마을 GLB 집마다 런타임 지형에 앉힘(public/props/landmark-ground.js, 번들 밖, gpu-a shots-1213-i 1 하회 뜬 집)
 const FIT_ID = /^palace-kr-hanok-/;
-let groundFitP = null;
-// 받기 실패는 기억하지 않음(다음 적재 때 다시 받음)
-const groundFit = () => (groundFitP ||= Promise.resolve().then(() => import(/* @vite-ignore */ new URL('props/landmark-ground.js', document.baseURI).href)).then(m => m.make(THREE)).catch(() => (groundFitP = null)));
+let groundFitP = null, groundFitErr = '';
+// 받기 실패는 기억하지 않음(다음 시도 때 다시 받음), 까닭은 groundFitErr(항목 e.fitErr로 보임)
+const groundFit = () => (groundFitP ||= Promise.resolve().then(() => import(/* @vite-ignore */ new URL('props/landmark-ground.js', document.baseURI).href)).then(m => m.make(THREE)).catch(err => { groundFitErr = String(err?.message || err); return (groundFitP = null); }));
 const getGltfLoader = () => (gltfLoaderP ||= Promise.all([import('three/addons/loaders/GLTFLoader.js'), import(/* @vite-ignore */ new URL('lib/meshopt_decoder.js', document.baseURI).href)]).then(([{ GLTFLoader }, { MeshoptDecoder }]) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register(p => ({
   name: 'shareTex',
   loadTexture(i) {
@@ -1354,7 +1354,9 @@ export function createLandmarkManager({
     };
     entries.push(entry);
 
-    entry.footprints = buildLandmarkFootprints(entry, demY);
+    // 배포본은 큰 충돌 외곽(coll, JSON 1500자+)을 data/lm-coll/<id>.json으로 빼 두고 collF = 1을 단다(scripts/pack-chunks-v2.mjs): 가까워지면 loadColl이 받아 만든다
+    // [BLDG-D 1213-m 1b] 7d8762e2d에서 이 받기가 빠져 배포본 하회 1,2,4,5 등은 coll 없이 기본 28 m 상자 충돌 + 지형 맞춤 안 됨이었음. 받기 전에는 충돌 없음(기본 상자 안 만듦)
+    entry.footprints = meta.collF ? [] : buildLandmarkFootprints(entry, demY);
     footprints.push(...entry.footprints);
   }
 
@@ -1426,10 +1428,37 @@ export function createLandmarkManager({
     else for (const child of e.nearGroup.children) child.geometry.dispose();
     e.nearGroup.clear();
     e.fit = null;
+    e.fitMs = null;
     e.nearGroup.visible = false;
     e.nearLoaded = false;
     e.nearPromise = null;
     e.nearGen++;
+  }
+  // 한옥 GLB 지형 맞춤 준비(G.prepare). e.fitPending 동안 다시 부르지 않음
+  // 빠진 충돌 외곽 받기(collF 1 → 받는 중 2 → 다 받으면 3). 실패하면 10초 뒤 다시. 받으면 충돌 상자를 만들고, near GLB가 기다리고 있으면(e.fitMs) 맞춤 시작
+  function loadColl(e, now) {
+    e.collF = 2;
+    fetch('data/lm-coll/' + e.id + '.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }).then(c => {
+      if (disposed) return;
+      if (!Array.isArray(c)) throw new Error('lm-coll ' + e.id + ': not an array');
+      e.coll = c; e.collF = 3;
+      const f = e.footprints = buildLandmarkFootprints(e, e.y);
+      footprints.push(...f); coll?.addExtra(f);
+      if (e.fitMs && !e.fit && e.nearLoaded) tryFit(e, e.nearGen);
+    }).catch(err => { if (disposed) return; e.collF = 1; e.collRetry = now + 10000; e.collErr = String(err?.message || err); });
+  }
+  function tryFit(e, gen) {
+    if (e.fitPending) return;
+    // 충돌 외곽을 아직 받는 중이면 e.fitMs를 남겨 두고 기다림(loadColl 또는 update가 다시 부름)
+    if (!(e.coll?.length > 1)) { e.fitErr = e.collF ? 'coll loading (data/lm-coll)' : 'coll < 2'; return; }
+    e.fitPending = true;
+    groundFit().then(G => {
+      e.fitPending = false;
+      if (disposed || gen !== e.nearGen || !e.fitMs) return;
+      if (!G) { e.fitErr = 'landmark-ground.js: ' + (groundFitErr || 'load failed'); return; }
+      const ms = e.fitMs;
+      try { e.fit = G.prepare(e, ms); e.fitRuns = 0; e.fitErr = e.fit ? '' : 'prepare: no house polygons'; e.fitMs = null; } catch (err) { e.fitErr = String(err); e.fitMs = null; }
+    });
   }
   function loadNear(e) {
     if (!e.nearPromise) {
@@ -1462,7 +1491,8 @@ export function createLandmarkManager({
           e.glbMats = gMats;
           syncGlb(e);
           // e.fitRuns = 지형에 다시 앉힌 횟수(gpu-a 확인용), prepare 오류는 e.fitErr
-          if (FIT_ID.test(e.id) && e.coll?.length > 1) groundFit().then(G => { if (G && !disposed && gen === e.nearGen && e.nearLoaded) { try { e.fit = G.prepare(e, ms); e.fitRuns = 0; } catch (err) { e.fitErr = String(err); } } });
+          // [BLDG-D 1213-m] 못 맞춘 까닭도 e.fitErr에 남기고(맞춤 모듈 받기 실패, coll 없음, prepare 빈 결과), 모듈 받기 실패면 가까이 있는 동안 update가 120프레임마다 다시 시도(e.fitMs)
+          if (FIT_ID.test(e.id)) { if (e.coll?.length > 1 || e.collF) { e.fitMs = ms; tryFit(e, gen); } else e.fitErr = 'coll < 2'; }
           // 거리 히어로의 나무(meta.treePts = [x, z, 높이] 지역 좌표, meta.trees = 수종, scripts/gwanghwamun/street-trees-to-engine.mjs)는 엔진 가로수 풀에 세운다 (Draw Call 증가 없음)
           if (e.treePts?.length && pbrSource?.addTrees) {
             const n = e.treePts.length, m = new Float32Array(n * 16), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
@@ -1566,6 +1596,7 @@ export function createLandmarkManager({
       const dx = e.x - px, dz = e.z - pz;
       const distanceSquared = dx * dx + dz * dz;
       const nr = e.nearRadius * k, isNear = distanceSquared < nr * nr;
+      if (e.collF === 1 && distanceSquared < (e.nearRadius + 1500) ** 2 && !(e.collRetry > now)) loadColl(e, now);
 
       if (isNear && !e.water && !e.demSynced && heightAt) {
         if (!hasTerrainAt || hasTerrainAt(e.x, e.z)) {
@@ -1582,6 +1613,7 @@ export function createLandmarkManager({
       // 지형 타일 유무(hasTerrainAt)는 보지 않음: DEM이 없거나 안 오는 곳(gpu-a shots-1213-k 1 하회)은 타일이 끝내 안 생겨 맞춤이 한 번도 안 돌았음.
       //   개관 지형(macroHeightAt)에 먼저 앉히고 타일이 오면 표본 서명이 바뀌어 다시 앉힘
       if (e.fit && heightAt && isNear && (fitTick + i) % 30 === 0 && e.fit.conform(e, heightAt, e.nearGroup.position.y, e.footprints, e.y)) e.fitRuns++;
+      else if (e.fitMs && !e.fit && isNear && e.nearLoaded && (fitTick + i) % 120 === 0) tryFit(e, e.nearGen);
       if (e.water && isNear) {
         e.nearGroup.position.y = e.demY + Math.sin(elapsed * 1.3) * 0.06;
       }

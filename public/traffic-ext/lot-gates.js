@@ -1,0 +1,175 @@
+// [BLDG-A] V56 regional station and market parking lots: cars drive in through the lot gate, park nose in, and later back out and drive
+// off again, busiest at the station and market peak hours. ESTIMATED throughout: the lots are OpenStreetMap amenity=parking outlines
+// (ODbL) at the big KTX stations (Busan, Dongdaegu, Daejeon, Gwangju-Songjeong) and markets (Daegu Seomun; Daejeon Jungang shares
+// the Daejeon station lots next door), but the gate, aisle, stalls, kerb lanes (public/data/lot-gates.json, scripts/bake-lot-gates.mjs)
+// and every number below (visits by hour, dwell, gaps) are guesses, not counts.
+//
+// Each lot within NEAR_R of the player gets N fixed actors (CAR_KINDS, generic parked models and colours). src/traffic/index.js binds
+// every actor to one of its parked vehicle slots like the rest area actors (traffic-ext/rest-stops.js, whose way, pose and footprint
+// helpers this module uses), calls frame() every frame and puts the movers on the road into its obstacle grid, so the traffic behind
+// one slows and waits. An actor:
+//   away    hidden; arrives when its gap is over: it starts on the kerb lane upstream of the gate, at the nearest point that is out of
+//           view and START_MIN m from the player (or START_FAR m away), clear of traffic, drives along the lane, turns in at the gate,
+//           up the aisle and nose first into a free stall (its two neighbours free too)
+//   parked  stands for its dwell
+//   out     backs out into the aisle (the tail towards the far end), drives back to the gate, waits there for a gap in the traffic and
+//           turns onto the kerb lane downstream; hidden at the end, or sooner once out of view and HIDE m from the player
+// One actor moves at a time per lot (an arrival from the gate to its stall, or a departure from its stall onto the road), so moves in
+// the lot never meet. On the lane a mover holds while the front of its way over the stopping distance + 2 m would touch a traffic car.
+// Visits follow the hour (SHARE_ST stations: morning and evening rush; SHARE_MK markets: late morning and afternoon, quiet at night):
+// dwell and gap both scale with 1 / share, so the lot keeps about the same fill and moves about SHARE times as often.
+import { poseAt, foot, sat } from './rest-stops.js';
+
+const { floor: Mfloor, hypot: Mhypot, min: Mmin, max: Mmax, sqrt: Msqrt, sin: Msin, cos: Mcos, atan2: Matan2 } = Math;
+// parked kind numbers (src/traffic/index.js PK_K): 0 sedan, 1 sedan_l, 2 suv, 3 suv_mid, 4 kcar_box, 5 ev
+export const CAR_KINDS = [0, 2, 1, 3, 5, 0, 4, 2], NEAR_R = 260, START_MIN = 45, START_FAR = 160, HIDE = 90, ACTORS_PER_STALL = 3;
+// seconds at share 1 (scaled by 1 / share): dwell 2.5 to 7 min, gap 20 s to 1.5 min
+export const DWELL = [150, 420], GAP = [20, 90], SHARE_MIN = 0.03;
+// relative visits by hour (estimated): stations peak 07 to 09 and 17 to 20, markets 10 to 12 and 14 to 17 (closed at night)
+export const SHARE_ST = [0.05, 0.03, 0.03, 0.03, 0.05, 0.15, 0.45, 0.9, 1, 0.7, 0.5, 0.5, 0.55, 0.5, 0.5, 0.5, 0.65, 0.9, 1, 0.9, 0.6, 0.4, 0.25, 0.1];
+export const SHARE_MK = [0.03, 0.03, 0.03, 0.03, 0.03, 0.05, 0.1, 0.25, 0.5, 0.8, 1, 1, 0.85, 0.7, 0.9, 1, 1, 0.8, 0.5, 0.3, 0.15, 0.05, 0.03, 0.03];
+const V_ROAD = 9, V_TURN = 4, V_LOT = 3.5, V_REV = 1.3, ACC = 2;
+const rh = (a, b, c = 0) => { const s = Msin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return s - Mfloor(s); };
+export const shareAt = (kind, h) => { const T = kind === 'market' ? SHARE_MK : SHARE_ST, a = ((h % 24) + 24) % 24, i = Mfloor(a), f = a - i; return T[i] * (1 - f) + T[(i + 1) % 24] * f; };
+
+// a lot from a public/data/lot-gates.json row: gate g0, aisle direction w, its left l, stalls with side and depth, kerb lanes
+export function lotOf(row, sites) {
+  const [id, si, c, g0, w, D, S, wIn, wOut] = row, l = [-w[1], w[0]], site = sites[si];
+  const stalls = S.map(([x, z, yaw], k) => { const dx = x - g0[0], dz = z - g0[1]; return { k, x, z, yaw, d: dx * w[0] + dz * w[1], sd: Math.sign(dx * l[0] + dz * l[1]) }; });
+  return { id, site: site[0], kind: site[1], c, g0, w, l, D, stalls, wIn, wOut, cx: g0[0] + w[0] * D / 2, cz: g0[1] + w[1] * D / 2 };
+}
+// round the corners of a polyline (points rc m either side of each corner), then Chaikin-smooth it; [x, z, road flag]
+const round = (P, rc) => {
+  const Q = [P[0]];
+  for (let i = 1; i < P.length - 1; i++) {
+    const [a, b, c] = [P[i - 1], P[i], P[i + 1]], l0 = Mhypot(b[0] - a[0], b[1] - a[1]), l1 = Mhypot(c[0] - b[0], c[1] - b[1]);
+    if (l0 > 2 * rc) Q.push([b[0] + (a[0] - b[0]) * rc / l0, b[1] + (a[1] - b[1]) * rc / l0, b[2]]);
+    Q.push(b);
+    if (l1 > 2 * rc) Q.push([b[0] + (c[0] - b[0]) * rc / l1, b[1] + (c[1] - b[1]) * rc / l1, b[2]]);
+  }
+  Q.push(P.at(-1));
+  for (let k = 0; k < 3; k++) {
+    const R = [Q[0]];
+    for (let i = 0; i + 1 < Q.length; i++) { const [a, b] = [Q[i], Q[i + 1]]; R.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25, a[2] * 0.75 + b[2] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75, a[2] * 0.25 + b[2] * 0.75]); }
+    R.push(Q.at(-1)); Q.length = 0; Q.push(...R);
+  }
+  return Q;
+};
+const piece = (pts, rev = false, rc = 3) => { const P = round(pts, rc), S = [0]; for (let i = 1; i < P.length; i++) S.push(S[i - 1] + Mhypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1])); return { P, S, L: S.at(-1), rev }; };
+export const wayLen = way => way.reduce((t, w) => t + w.L, 0);
+const A = (L, k, o = 0) => [L.g0[0] + L.w[0] * k + L.l[0] * o, L.g0[1] + L.w[1] * k + L.l[1] * o, 0];
+// in: kerb lane (road flag 1) to the lane point opposite the gate, the gate, up the aisle and round into the stall; sLane: way metres
+// at the lane point opposite the gate (where it turns in)
+export function wayIn(L, st) {
+  const lane = L.wIn.map(([x, z]) => [x, z, 1]), w = [piece([...lane, A(L, 0), A(L, 2), A(L, st.d - 5.5), A(L, st.d, st.sd * 1), [st.x, st.z, 0]], false, 3.5)];
+  let sLane = 0, bd = Infinity; const [lx, lz] = L.wIn.at(-1), P = w[0].P;
+  for (let i = 0; i < P.length; i++) { const d = Mhypot(P[i][0] - lx, P[i][1] - lz); if (d < bd) { bd = d; sLane = w[0].S[i]; } }
+  w.sLane = sLane; return w;
+}
+// out: back out of the stall to the aisle 5 m deeper (nose towards the gate), drive to the gate and onto the lane downstream; sGate: way
+// metres where it reaches the lane
+export function wayOut(L, st) {
+  const back = piece([[st.x, st.z, 0], A(L, st.d, st.sd * 1), A(L, st.d + 5)], true, 2.5);
+  const fwd = piece([A(L, st.d + 5), A(L, 2), A(L, 0), ...L.wOut.map(([x, z]) => [x, z, 1])], false, 3.5);
+  const w = [back, fwd]; let bd = Infinity; const [lx, lz] = L.wOut[0];
+  for (let i = 0; i < fwd.P.length; i++) { const d = Mhypot(fwd.P[i][0] - lx, fwd.P[i][1] - lz); if (d < bd) { bd = d; w.sGate = back.L + fwd.S[i]; } }
+  return w;
+}
+
+export function createLotGates(data) {
+  const lots = new Map(), stats = { lots: 0, placed: 0, arrivals: 0, parks: 0, departures: 0, gone: 0, waits: 0, held: 0, gateWaits: 0 };
+  const rows = (data?.lots || []).map(r => lotOf(r, data.sites));
+  function addLot(lot, now, hour) {
+    const n = Mmin(CAR_KINDS.length, Mfloor(lot.stalls.length / ACTORS_PER_STALL)), A0 = [];
+    for (let k = 0; k < n; k++) A0.push({ lot, lg: true, j: CAR_KINDS[k], k, st: 'away', next: 0, way: null, s: 0, v: 0, L: 0, stall: null, x: 0, z: 0, yaw: 0, n: 0, show: false, im: null, i: -1, foot: null });
+    const Lr = { lot, A: A0, take: new Set() };
+    // steady state: parked with the chance its visits fill (dwell / (dwell + gap)), by a hash
+    const sh = Mmax(SHARE_MIN, shareAt(lot.kind, hour)), fill = (DWELL[0] + DWELL[1]) / (DWELL[0] + DWELL[1] + GAP[0] + GAP[1]);
+    for (const a of A0) {
+      if (rh(lot.id % 1e6, a.k, 3) < fill * Mmin(1, sh * 3) && park(Lr, a, now, rh(lot.id % 1e6, a.k, 4), sh)) { a.st = 'parked'; a.show = true; stats.placed++; }
+      else a.next = now + gapOf(sh, rh(lot.id % 1e6, a.k, 5));
+    }
+    lots.set(lot.id, Lr); stats.lots = lots.size;
+    return Lr;
+  }
+  const gapOf = (sh, u) => (GAP[0] + u * (GAP[1] - GAP[0])) / sh, dwellOf = (sh, u) => (DWELL[0] + u * (DWELL[1] - DWELL[0])) / sh;
+  // a free stall whose neighbours in the row (STALL_W 2.5 m on) are free too, picked by u
+  function pickStall(Lr, u) {
+    const S = Lr.lot.stalls, key = s => s.sd + ':' + Math.round(s.d * 2), has = new Map(S.map(s => [key(s), s]));
+    const free = S.filter(s => !Lr.take.has(s.k) && [-2.5, 2.5].every(o => { const nb = has.get(s.sd + ':' + Math.round((s.d + o) * 2)); return !nb || !Lr.take.has(nb.k); }));
+    if (!free.length) return null;
+    const s = free[Mfloor(u * free.length) % free.length]; Lr.take.add(s.k); return s;
+  }
+  function park(Lr, a, now, u, sh) {
+    const s = pickStall(Lr, u); if (!s) return false;
+    a.stall = s; a.x = s.x; a.z = s.z; a.yaw = s.yaw; a.n = 0; a.until = now + dwellOf(sh, rh(Lr.lot.id % 1e6, a.k + now, 6)); a.foot = null;
+    return true;
+  }
+  const busy = Lr => Lr.A.some(b => b.st === 'in' || b.st === 'out');
+  // want(px, pz, now, hour): actors of lots within NEAR_R of the player, in a fixed order (index.js binds them to parked slots)
+  function want(px, pz, now, hour) {
+    const out = [];
+    for (const Lr of lots.values()) if (Mhypot(Lr.lot.cx - px, Lr.lot.cz - pz) > 900 && !busy(Lr)) lots.delete(Lr.lot.id);
+    for (const lot of rows) {
+      if (Mhypot(lot.cx - px, lot.cz - pz) > NEAR_R) continue;
+      out.push(...(lots.get(lot.id) || addLot(lot, now, hour)).A);
+    }
+    for (const Lr of lots.values()) for (const a of Lr.A) a.im = null;
+    stats.lots = lots.size;
+    return out;
+  }
+  // a traffic car's footprint (ctx.cars: [{ x, z, yaw, len, wid }])
+  const carFoot = c => { const fx = Msin(c.yaw), fz = Mcos(c.yaw), hl = c.len / 2, hw = c.wid / 2; return [[hl, hw], [hl, -hw], [-hl, -hw], [-hl, hw]].map(([l, w]) => [c.x + fx * l + fz * w, c.z + fz * l - fx * w]); };
+  // the front of a's way over d m touches a traffic car (0.4 m clearance)
+  function trafficAhead(a, d, ctx) {
+    const C = ctx.cars?.(a.x, a.z, d + 12) || []; if (!C.length) return false;
+    const F = []; for (let t = a.s + 1; t <= Mmin(a.L, a.s + d); t += 1.5) F.push(foot(poseAt(a.way, t), a.j));
+    return C.some(c => { const Q = carFoot(c); return F.some(P => sat(P, Q, -0.4)); });
+  }
+  // the lane where a departure joins is clear: no traffic car within 35 m of the join point (behind it or on it), none within 10 m ahead
+  function laneClear(a, ctx) {
+    const p = poseAt(a.way, Mmin(a.L, a.way.sGate + 4)), C = ctx.cars?.(p[0], p[1], 40) || [];
+    return !C.some(c => { const dx = c.x - p[0], dz = c.z - p[1], al = dx * Msin(p[2]) + dz * Mcos(p[2]), lat = Math.abs(dx * Mcos(p[2]) - dz * Msin(p[2])); return lat < 5 && al > -35 && al < 10; });
+  }
+  // ctx: { unseen(x, z), dist(x, z), pose(a), cars?(x, z, r) }
+  function frame(dt, now, hour, ctx) {
+    for (const Lr of lots.values()) {
+      const lot = Lr.lot, sh = Mmax(SHARE_MIN, shareAt(lot.kind, hour));
+      for (const a of Lr.A) {
+        if (a.st === 'away') {
+          if (now < a.next || !a.im || busy(Lr)) continue;
+          const s = pickStall(Lr, rh(lot.id % 1e6 + now, a.k, 7)); if (!s) { a.next = now + 20; continue; }
+          const w = wayIn(lot, s), clear = q => !(ctx.cars?.(q[0], q[1], 14) || []).length;
+          let s0 = -1, p = null;
+          for (let t = Mmax(0, w.sLane - 30); t >= 0; t -= 10) { const q = poseAt(w, t), d = ctx.dist(q[0], q[1]); if ((ctx.unseen(q[0], q[1]) && d >= START_MIN || d >= START_FAR) && clear(q)) { s0 = t; p = q; break; } }
+          if (s0 < 0) { Lr.take.delete(s.k); a.next = now + 4; stats.waits++; continue; }
+          a.stall = s; a.way = w; a.L = wayLen(w); a.s = s0; a.v = V_ROAD; a.st = 'in'; a.show = true; a.x = p[0]; a.z = p[1]; a.yaw = p[2]; a.n = p[3]; a.foot = foot(p, a.j); stats.arrivals++;
+        } else if (a.st === 'parked') {
+          if (now < a.until || !a.im) continue;
+          if (busy(Lr)) { a.until = now + 2; stats.waits++; continue; }
+          a.way = wayOut(lot, a.stall); a.L = wayLen(a.way); a.s = 0; a.v = 0; a.st = 'out'; stats.departures++;
+        }
+        if (a.st !== 'in' && a.st !== 'out') continue;
+        const p = poseAt(a.way, a.s), k = p[4], w = a.way[k];
+        let rest = 0; for (let i = 0, t = a.s; i <= k; i++) { if (i < k) t -= a.way[i].L; else rest = a.way[i].L - t; }
+        // speed: on the lane V_ROAD, slowing to V_TURN over the 20 m before the turn in; V_LOT in the lot, V_REV backing; brake to each piece end
+        const turnIn = a.st === 'in' ? a.way.sLane - a.s : Infinity, vmax = w.rev ? V_REV : p[3] > 0.5 && turnIn > 0 ? Mmin(V_ROAD, V_TURN + Mmax(0, turnIn - 5) * 0.35) : a.st === 'out' && p[3] > 0.5 ? V_ROAD : V_LOT;
+        let vt = a.st === 'in' || k < a.way.length - 1 ? Mmin(vmax, Msqrt(2 * ACC * Mmax(0, rest)) + 0.3) : vmax;
+        // a departure waits at the gate for a gap in the traffic; on the lane a mover holds behind traffic
+        if (a.st === 'out' && a.s < a.way.sGate - 2 && a.s + 6 + a.v * a.v / (2 * ACC) >= a.way.sGate - 2 && !laneClear(a, ctx)) { vt = Mmin(vt, Mmax(0, (a.way.sGate - 4 - a.s) * 0.8)); stats.gateWaits++; }
+        if (p[3] > 0.2 && !w.rev && trafficAhead(a, 2 + a.v * a.v / (2 * ACC) + a.v * 0.5, ctx)) { vt = 0; stats.held++; }
+        a.v = vt < a.v ? Mmax(vt, a.v - ACC * 2.5 * dt) : Mmin(vt, a.v + ACC * dt);
+        a.s = Mmin(a.L, a.s + a.v * dt);
+        const q = poseAt(a.way, a.s); a.x = q[0]; a.z = q[1]; a.yaw = q[2]; a.n = q[3]; a.foot = foot(q, a.j);
+        if (a.st === 'in' && a.s >= a.L - 0.05) { a.st = 'parked'; a.until = now + dwellOf(sh, rh(lot.id % 1e6, a.k + now, 6)); a.way = null; a.v = 0; a.n = 0; a.foot = null; stats.parks++; }
+        else if (a.st === 'out' && (a.s >= a.L - 0.05 || a.s > a.way.sGate + 10 && ctx.unseen(a.x, a.z) && ctx.dist(a.x, a.z) > HIDE)) {
+          Lr.take.delete(a.stall.k); a.stall = null; a.way = null; a.foot = null; a.st = 'away'; a.show = false; a.next = now + gapOf(sh, rh(lot.id % 1e6 + now, a.k, 8)); stats.gone++;
+        }
+      }
+      for (const a of Lr.A) if (a.im) ctx.pose(a);
+    }
+  }
+  // movers on the road (index.js puts them in its obstacle grid): [x, z, yaw, j]
+  function* onRoad() { for (const Lr of lots.values()) for (const a of Lr.A) if ((a.st === 'in' || a.st === 'out') && a.show && a.n > 0.2) yield a; }
+  return { want, frame, onRoad, stats, rows, get lots() { return lots; } };
+}

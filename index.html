@@ -250,6 +250,7 @@
   </div>
   <div id="perf" class="glass"></div>
   <div id="speed"><span id="spd">0</span><small>km/h</small></div>
+  <div id="spd-w"><span class="dn"></span><span class="gu"></span></div>
   <div id="mini"><canvas id="minic" width="460" height="460"></canvas></div>
   <button type="button" id="ui-clock" hidden title="게임 속 시각, 누르면 시간대 바꾸기 (T)"></button>
   <div id="credit" hidden>지도 © OpenStreetMap 기여자 (ODbL), 고도 AWS Terrain Tiles, 토지피복 ESA WorldCover 2021 (CC BY 4.0), 재질 Poly Haven (CC0)<br />건물 바닥 보강 © Overture Maps Foundation (ODbL), 공공데이터 서울 열린데이터광장, 행정안전부, 소상공인시장진흥공단 (공공누리 제1유형), 시민 특성 NVIDIA Nemotron-Personas-Korea (CC BY 4.0), 오픈소스 MIT</div>
@@ -273,7 +274,7 @@
         <button type="button" class="mp-b mp-s" data-sc="korea" style="background:rgba(15,23,42,.78)">전국</button>
       </span>
       <input id="map-inp" type="search" placeholder="서울,수도권,전국 장소,초성(ㅍㄱㅇ, ㅎㅇㄷ), 네이버/카카오 URL 입력 후 Enter" />
-      <button id="map-sp" type="button" class="mp-b">🔍 검색 (/)</button>
+      <button id="map-sp" type="button" class="mp-b">🔍 검색<span class="hk"> (/)</span></button>
       <a id="map-nv" class="mp-b mp-nv" target="_blank" rel="noopener noreferrer">🗺️ 네이버 지도</a>
       <a id="map-kk" class="mp-b mp-kk" target="_blank" rel="noopener noreferrer">📍 카카오맵</a>
       <div id="map-chips"></div>
@@ -424,14 +425,14 @@
       <div class="ui-row"><div><b>Language, 언어</b><small>화면 문구만 바꾸고 간판과 지명은 한국어로 둡니다</small></div><div class="ui-seg ui-lang" translate="no"><button type="button" data-lang="ko">한국어</button><button type="button" data-lang="en">English</button></div></div>
       <div class="ui-row"><div><b>그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button><button type="button" data-v="ultra" class="ui-app-only">최고</button></div></div>
       <div class="ui-row"><div><b>배터리 절약</b><small>초당 30프레임으로 제한해 발열과 배터리 소모를 줄입니다</small></div><button type="button" class="ui-tog" data-g="bat"><i></i></button></div>
-      <div class="ui-row"><div><b>마우스, 터치 감도</b></div><div class="ui-ctl"><input type="range" min="0.3" max="2.5" step="0.1" data-r="sens" aria-label="감도"><output></output></div></div>
+      <div class="ui-row"><div><b><span class="uc-kb">마우스, 터치 감도</span><span class="uc-tc">화면 끌기 감도</span></b></div><div class="ui-ctl"><input type="range" min="0.3" max="2.5" step="0.1" data-r="sens" aria-label="감도"><output></output></div></div>
       <div class="ui-row"><div><b>시점 상하 반전</b></div><button type="button" class="ui-tog" data-g="inv"><i></i></button></div>
       <div class="ui-row"><div><b>화면 글자 크기</b><small>위치판, 상단 버튼, 메뉴 크기</small></div><div class="ui-seg" data-s="zoom"><button type="button" data-v="90">작게</button><button type="button" data-v="100">기본</button><button type="button" data-v="115">크게</button><button type="button" data-v="130">아주 크게</button></div></div>
       <div class="ui-row"><div><b>미니맵</b></div><button type="button" class="ui-tog" data-g="mini"><i></i></button></div>
-      <div class="ui-row"><div><b>추천 단축키</b><small>메뉴 막대 아래, 지금 상황에 맞는 키 안내</small></div><button type="button" class="ui-tog" data-g="tips"><i></i></button></div>
+      <div class="ui-row ui-kb-only"><div><b>추천 단축키</b><small>메뉴 막대 아래, 지금 상황에 맞는 키 안내</small></div><button type="button" class="ui-tog" data-g="tips"><i></i></button></div>
       <div class="ui-row"><div><b>미니맵 북쪽 고정</b><small>끄면 보는 방향이 위로 오게 돌아갑니다</small></div><button type="button" class="ui-tog" data-g="mup"><i></i></button></div>
       <div class="ui-row"><div><b>도시 거리 소리</b><small>광역시에서 시장 웅성임/갈매기/버스 소리를 작게 (녹음 없는 합성음)</small></div><button type="button" class="ui-tog" data-g="snd"><i></i></button></div>
-      <div class="ui-row"><div><b>단축키 안내 막대</b><small>왼쪽 아래, H 키로도 켜고 끔</small></div><button type="button" class="ui-tog" data-g="dock"><i></i></button></div>
+      <div class="ui-row ui-kb-only"><div><b>단축키 안내 막대</b><small>왼쪽 아래, H 키로도 켜고 끔</small></div><button type="button" class="ui-tog" data-g="dock"><i></i></button></div>
       <div class="ui-acts"><button type="button" class="ui-b" data-a="reset">기본값으로 되돌리기</button></div>
     </div>
     <div class="ui-body" data-p="help">

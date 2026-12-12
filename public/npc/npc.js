@@ -44,6 +44,7 @@ export function createNpcManager(
 
   const slots = new Map(), guMap = new Map(), guC = [], subPts = [], hubPts = [], chunkNets = new Map(), liveAct = new Map(), liveCr = new Map();
   const social = new SocialEngine(), memMap = new Map(), chatMap = new Map(), pAff = new Map(), hvr = [0, 0];
+  let guests = [];
   const o3 = new THREE.Object3D(), tmpCol = new THREE.Color(), accCol = new THREE.Color(), tmpV = new THREE.Vector3();
   o3.rotation.order = 'YXZ';
 
@@ -693,11 +694,25 @@ export function createNpcManager(
     return 0;
   }
 
+  function drawGuests(dt) {
+  for (const q of guests) {
+    if (!q.lk) { const fk = { uuid: String(q.id), age: q.kid ? 9 : q.age || 40, sex: q.sex || '여자' }, ar = pickCitizenArchetype(fk), hs0 = hashString(fk.uuid), sl = slots.get(ar), pal = ui.pl[hs0 % ui.pl.length];
+      q.lk = sl && { sl, hs: realHs(fk, hs0, sl.h || 1.68) * (q.kid ? .78 : 1), c: pal[(hs0 >>> 3) % pal.length] }; }
+    const L = q.lk; if (!L || L.sl.c.k >= L.sl.cap) continue;
+    const slot = L.sl, k = slot.c.k++; slot.n++;
+    o3.position.set(q.x, q.y, q.z); o3.rotation.set(0, q.yaw || 0, 0); o3.scale.setScalar(L.hs); o3.updateMatrix();
+    slot.m.setMatrixAt(k, o3.matrix); slot.m.setColorAt(k, tmpCol.setHex(L.c));
+    if (q.mode !== 'walk') q.p = ((q.p || 0) + dt * .45) % 1;
+    slot.r[k * 3] = (q.p || 0) - floor(q.p || 0); slot.r[k * 3 + 1] = q.mode === 'walk' ? 1 : q.mode === 'sit' ? -2 : 0; slot.r[k * 3 + 2] = slot.i + .19 + .19 * (q.smile ?? .3);
+  }
+  }
   function update(dt, playerPos, tod = NK[24], wMode = NK[25]) {
     if (disposed || !ready || !slots.size) return;
     const low = !!isLowSpec?.(), car = st?.car, kmh = abs(car?.speed || 0) * 3.6;
     if (low || (!ride && (st?.mode === 'fly' && (playerPos.y || 0) - heightAt(playerPos.x, playerPos.z) > 40 || abs(car?.speed || 0) > 24))) {
-      for (const s of slots.values()) s.m.visible = false;
+      for (const s of slots.values()) { s.n = s.c.k = 0; }
+      if (guests.length) drawGuests(dt); // 저사양이나 비행 중에도 집 안 가족은 그린다
+      for (const s of slots.values()) { s.m.count = s.c.k; if ((s.m.visible = s.c.k > 0)) for (const x of [s.m.instanceMatrix, s.m.instanceColor, s.a]) if (x) x.needsUpdate = true; }
       ringMesh.visible = false; pl?.props(); show(promptEl, 0); show(bub, 0); syncPill(false); if (!ride) cls(tickerEl, 'show', 0); return;
     }
     const sdt = dt * speedMult, walking = !st || st.mode === 'walk', RD = ui.rd;
@@ -751,7 +766,16 @@ export function createNpcManager(
       for (const a of [...active]) {
         const n = a.npc, r = !a.ab && ride?.ag !== a && trk?.n !== n && n.plan && planAt(n, h), hm = r?.[3] === 'home' && n.anchors.home;
         // 목적: 지금 일과의 장소(일터, 여가, 장보기 등)가 1.5 km 안이면 갈림길마다 그쪽 길을 고른다 (한 번만 정함, 매 프레임 비용 없음)
-        if (!hm) { const an = r?.[3] && n.anchors[r[3]]; if (an && !a._g && !a.isCrowd) { const x = toX(an.lon), z = toZ(an.lat); if (d2(x, z, a.x, a.z) < 1500) aim(a, [x, z]); } continue; }
+        // 일과가 바뀌면 목적지도 바꾼다. 실내 일과(일, 점심, 카페, 장보기)와 정류장(출근길: 버스를 탄다)은 45m 안에 닿으면 들어가서 그 행 동안 나오지 않는다.
+        //   바깥 일과(공원, 운동, 산책, 수다)는 닿으면 그 둘레를 걷는다 (목적지를 내려놓는다)
+        if (!hm) {
+          const an = r?.[3] && n.anchors[r[3]]; if (!an || a.isCrowd) continue;
+          const x = toX(an.lon), z = toZ(an.lat), d = d2(x, z, a.x, a.z), gk = r[0] + r[2];
+          if (a._gk !== gk) { a._gk = gk; a._g = null; a._at = 0; }
+          if (!a._g && !a._at && d < 1500) aim(a, [x, z]);
+          if (d < 45 && !a._at) { if (/work|lunch|cafe|errand|commute/.test(r[2])) { homeIn.set(n.uuid, r[0]); for (const k of active.filter(k => k === a || k.npc.guardianUuid === n.uuid)) { active.splice(active.indexOf(k), 1); liveAct.delete(k.npc.uuid); } } else { a._at = 1; a._g = null; } }
+          continue;
+        }
         const x = toX(hm.lon), z = toZ(hm.lat), d = d2(x, z, a.x, a.z); if (d > 220) continue;
         if (!a._g) aim(a, [x, z]);
         if (d < 45) { homeIn.set(n.uuid, r[0]); for (const k of active.filter(k => k === a || k.npc.guardianUuid === n.uuid)) { active.splice(active.indexOf(k), 1); liveAct.delete(k.npc.uuid); } }
@@ -760,9 +784,10 @@ export function createNpcManager(
 
     // [BLDG-B] regional bus riders (npc/regional-crowd.js createBusRiders): citizens board and leave dwelling regional buses; outside
     // the regions every borrowed citizen is given back
-    if (regRide && (lastRc || regRide.pool || regRide.walking)) regRide.frame(dt, simT, lastRc ? globalThis.__game?.traffic?.agents || [] : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz });
+    rcEnv.h = h; rcEnv.wkEnd = isWeekend();
+    if (regRide && (lastRc || regRide.pool || regRide.walking || regRide.homing)) regRide.frame(dt, simT, lastRc ? globalThis.__game?.traffic?.agents || [] : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz });
     // [BLDG-B] regional metro entrances: people come up the stairs and go down (npc/regional-crowd.js createMetroFlow)
-    if (regMet && (lastRc || regMet.pool || regMet.walking)) regMet.frame(dt, simT, lastRc ? scene.userData.mx : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, wkEnd: isWeekend() });
+    if (regMet && (lastRc || regMet.pool || regMet.walking || regMet.homing)) regMet.frame(dt, simT, lastRc ? scene.userData.mx : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, wkEnd: isWeekend() });
     // [BLDG-B] regional KTX stations: passengers out of the station doors after a train, travellers going in (createStationFlow)
     if (regKtx && (lastRc || regKtx.pool || regKtx.walking)) regKtx.frame(dt, simT, lastRc ? scene.userData.kx : [], lastRc ? crowd : [], { unseen: ridersUnseen, px, pz, h, now: performance.now() / 1e3 });
     // [BLDG-B] regional intercity terminals: boarding queues at the bays, people off arriving coaches (createTerminalFlow)
@@ -919,6 +944,9 @@ export function createNpcManager(
         }
       }
     }
+    // 손님 인형(guests): 다른 모듈이 거리 시민과 같은 모델로 그려 달라고 넘긴 사람들 (집 안 가족 public/home/home.js).
+    //   { x, y, z, yaw, mode: 'sit'|'walk'|'stand', p(걸음 위상), age, sex, id, kid } 를 받아 같은 인스턴스 메시에 그린다. 생각, 경로, 사회 활동은 없다.
+    drawGuests(dt);
     for (const s of slots.values()) {
       s.m.count = s.c.k;
       if ((s.m.visible = s.c.k > 0)) for (const x of [s.m.instanceMatrix, s.m.instanceColor, s.a]) if (x) x.needsUpdate = true;
@@ -959,6 +987,10 @@ export function createNpcManager(
   // 배포본 walk-bones.bin(scripts/pack-chunks-v2.mjs): 프레임(240칸) 차이를 지그재그로, 낮은 바이트 뒤에 높은 바이트
   const unz = ab => { const u = new Uint8Array(ab), n = u.length >> 1, a = new Int16Array(n); for (let i = 0; i < n; i++) { const z = u[i] | u[n + i] << 8; a[i] = (z & 1 ? -(z + 1) / 2 : z / 2) + (i >= 240 ? a[i - 240] : 0); } return a; };
   const getJ = (p, m = 'json') => fetch(p).then(r => { if (!r.ok) throw Error(p); return r[m](); });
+  // [BLDG-B] the evening walk home (regional-crowd.js homeward): hour, weekend, the regional road graph (traffic), the walkable test
+  // ok(x, z) (-2 water, -1 roof, else the collider kind: 0 open ground, 1 carriageway, 2 pavement) and lit(x, z) (a pedestrian light
+  // covers it), handed to the bus riders and the metro flow as their env
+  const rcEnv = { h: NaN, wkEnd: false, graph: () => globalThis.__game?.traffic?.graph, ok: (x, z) => (coverAt(x, z) === 3 ? -2 : rfA(x, z) > -1e8 ? -1 : coll.kindAt(x, z)), lit: (x, z) => !!globalThis.__game?.traffic?.pedLight?.(x, z) };
   // [BLDG-B] loaded on the first regional refresh (about 4 KB); the refresh after it arrives uses it
   let regC = null, regP = null, lastRc = null, regCap = null, lastDem = [], lastRej = [0, 0, 0], lastCands = 0, regRide = null, regMet = null, regKtx = null, regTerm = null, regShel = null, shelL = [], shelV = '';
   // a rider may appear or vanish only where the player does not see it: outside the view or 70 m away
@@ -973,7 +1005,7 @@ export function createNpcManager(
     .then(([m, d]) => {
       if (disposed) return;
       regC = m.createRegionalCrowd(d.MARKET_DATA, (la, lo) => [toX(lo), toZ(la)]); lastKey = '';
-      regRide = m.createBusRiders(); regMet = m.createMetroFlow(); regKtx = m.createStationFlow(); regTerm = m.createTerminalFlow?.() || null; regShel = m.createShelterWait?.() || null;
+      regRide = m.createBusRiders(); regMet = m.createMetroFlow(); regRide.env = regMet.env = rcEnv; regKtx = m.createStationFlow(); regTerm = m.createTerminalFlow?.() || null; regShel = m.createShelterWait?.() || null;
       regCap = m.createRegionalCap(p => fetch(assetUrl(p)).then(r => (r.ok ? r.arrayBuffer().then(inflate) : null)), cells => { if (dens?.addCells?.(cells)) lastKey = ''; });
     })
     .catch(e => console.warn('[npc] regional crowd off', e.message)), null);
@@ -1051,10 +1083,11 @@ export function createNpcManager(
     openDrawer, closeDrawer, interactNearest,
     setQuietMode: v => { quietMode = !!v; if (quietMode) show(bub, 0); return quietMode; },
     set pedGo(f) { pedGo = f; },
+    get guests() { return guests; }, set guests(v) { guests = Array.isArray(v) ? v : []; }, get meshes() { return [...new Set([...slots.values()].map(x => x.m))]; }, stepWalk: (p, d, ar, hs) => stepWalkPhase(p, d, ar, hs),
     who: findNpc, aff: u => pAff.get(u) || 0, chatLog: u => chatMap.get(u) || [],
     chat: async (u, t) => { const n = findNpc(u), m = chatMap.get(u); if (!n) return; sel = n; t ? await sendUtterance(t) : m?.some(x => !x.o) || await sendUtterance(ui.gr, !!m?.length); },
     lm: async o => (await uxP, ux?.lm(o)),
-    liveAs: async (n, q, h) => (await readyPromise, await uxP, ux?.liveAs(n, q, h)), get life() { return ux?.life; }, get regionalCrowd() { return lastRc; }, get walkNets() { return [...chunkNets.values()]; },
+    liveAs: async (n, q, h) => (await readyPromise, await uxP, ux?.liveAs(n, q, h)), get life() { return ux?.life; }, get regionalCrowd() { return lastRc; }, get walkNets() { return [...chunkNets.values()]; }, get rcFlows() { return { ride: regRide, metro: regMet }; },
     // [BLDG-B] console: (await __game.ensureNpc()).countInView() -> people placed, in the camera view within 120 m, and why none would show
     countInView() {
       camera.updateMatrixWorld(); const F = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)), V = new THREE.Vector3();

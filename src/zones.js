@@ -8,10 +8,10 @@ import earcut from './earcut.js';
 const { min: Mn, max: Mx, floor: Mf, round: Mr, ceil: Mc, sin: Ms, cos: Mcs, hypot: Mh, atan2: Ma, PI } = Math;
 const LOCAL_KZ = 111327.28, SOLID_U = 0.015, SOLID_V = 0.985;
 const STYLE_QUAD = { granite: [0, 0, 0xf7f5f0], brick: [1, 0, 0xf4ebe6], brick_heritage: [1, 0, 0xefe3dc], curtain: [0, 1, 0xe8f2fc], modern: [1, 1, 0xf6f6f4] };
+// 잔디, 공원, 운동장(grass, meadow, park, garden, pitch, stadium)은 판으로 덮지 않는다: 큰 earcut 삼각형이 경사에서 떠 있거나 묻히고(서울시립대 대운동장),
+// 무늬 없는 연두색 판이 지형 잔디와 색이 달랐다. 그 땅은 지형 셰이더가 피복(잔디, 위성 재분류한 인조잔디와 흙)으로 그린다.
 const AREA_PAL = {
-  water: [.16, .39, .46, .14], fountain: [.2, .46, .56, .16], grass: [.3, .48, .26, .08], meadow: [.32, .5, .27, .08],
-  park: [.29, .46, .26, .07], garden: [.31, .49, .28, .08], square: [.74, .71, .66, .12], pitch: [.28, .52, .3, .11],
-  track: [.66, .34, .27, .1], stadium: [.32, .5, .32, .1],
+  water: [.16, .39, .46, .14], fountain: [.2, .46, .56, .16], square: [.74, .71, .66, .12], track: [.66, .34, .27, .1],
 };
 const _col = new THREE.Color();
 

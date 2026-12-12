@@ -76,6 +76,10 @@ body:has(#loading:not([style*="display: none"])) #mb-root, body:has(#loading:not
 #mb-ctx .mb-act-btn b { font-size: 16px; }
 #mb-ctx .mb-act-btn small { font-size: 8.5px; }
 #mb-ctx .mb-ext { box-sizing: border-box; border-radius: 50% !important; border: 1px solid rgba(255, 255, 255, .2) !important; background: rgba(12, 16, 25, .66) !important; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 6px 16px rgba(0, 0, 0, .35); font-size: 19px !important; padding: 0 !important; text-align: center; }
+#mb-ctx .mb-ext.mb-cap { display: flex !important; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: #f8fafc; }
+#mb-ctx .mb-ext.mb-cap[style*="display: none"] { display: none !important; }
+.mb-cap b { font-size: 16px; line-height: 1; font-weight: 400; }
+.mb-cap small { font-size: 8.5px; font-weight: 800; letter-spacing: -.02em; color: rgba(241, 245, 249, .9); white-space: nowrap; }
 
 
 /* 가로 화면 */
@@ -109,6 +113,13 @@ body.mb-touch:has(#speed[style*="block"]) #hud { display: none; }
 html body.mb-touch #speed { left: calc(66px + var(--mb-l)); top: calc(16px + var(--mb-t)); right: auto; bottom: auto; transform: none; font-size: 24px; }
 html body.mb-touch #speed-limit { left: calc(176px + var(--mb-l)) !important; top: calc(10px + var(--mb-t)) !important; right: auto !important; bottom: auto !important; }
 body.mb-touch #speed-limit small { display: none !important; }
+/* 5차 사용자 요청: 폰 운전, 비행 중에도 지금 있는 곳을 짧게 한 줄 ("동, 구", 좁으면 동만 말줄임). 알림 칸은 그 아래로 내린다 */
+#spd-w { display: none; }
+body.mb-touch:has(#speed[style*="block"]) #spd-w { display: flex; position: fixed; z-index: 5; top: calc(57px + var(--mb-t)); left: calc(14px + var(--mb-l)); max-width: min(300px, calc(100vw - 136px - var(--mb-l) - var(--mb-r))); padding: 2px 8px; border-radius: 9px; background: rgba(8, 12, 20, .55); font-size: 12px; font-weight: 700; line-height: 16px; white-space: nowrap; pointer-events: none; }
+#spd-w .dn { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#spd-w .gu { flex: none; }
+#spd-w .dn:not(:empty) + .gu::before { content: ', '; white-space: pre; }
+body.mb-touch:has(#speed[style*="block"]) :is(#toast, #god-wake, #god-q, #seoul-metro-prompt, .nw-here, .gov-chip), body.mb-port:has(#speed[style*="block"]) #ui-coach { top: calc(82px + var(--mb-t)) !important; }
 body.mb-touch #toast, body.mb-touch #god-wake, body.mb-touch #god-q, body.mb-port #ui-coach, body.mb-touch #seoul-metro-prompt, body.mb-touch .nw-here, body.mb-touch .gov-chip {
   top: calc(58px + var(--mb-t)) !important; left: calc(12px + var(--mb-l)) !important; right: auto !important; bottom: auto !important; transform: none !important; translate: none !important;
   max-width: calc(100vw - 124px - var(--mb-l) - var(--mb-r)) !important; min-width: 0 !important; box-sizing: border-box; }
@@ -123,3 +134,12 @@ body.mb-port:has(#ui-coach.open) :is(#seoul-metro-prompt, .nw-here, .gov-chip),
 body.mb-touch:has(.gov-chip.on) :is(#seoul-metro-prompt, .nw-here), body.mb-touch:has(.nw-here.on) #seoul-metro-prompt { visibility: hidden !important; }
 /* 창(폰, 지도, 메뉴)이 열려 있으면 그 밑으로 비치는 버튼과 알약을 숨긴다 (폰 밖을 누르면 폰이 닫히는 영역은 남긴다) */
 body.mb-touch.ui-modal :is(#mb-stick, #mb-actions, #mb-ctx, #mb-menu, #toast) { visibility: hidden !important; }
+/* 4차 비평: 폰에서 누르는 것은 40px 이상 (메뉴 탭, 닫기, 설정 선택, 켜기 끄기, 지도 칩, 검색 탭과 칩, 성격 리포트) */
+body.mb-touch :is(.ui-tabs button, .ui-x, .ui-seg button, #map-chips button, .sw-tabs button, #sw-list > nav button, #sw-x, .gd-me button, #sw-cur button, .sw-links a) { min-height: 40px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; }
+body.mb-touch .ui-tog { width: 58px; height: 40px; border-radius: 20px; }
+body.mb-touch .ui-tog i { width: 32px; height: 32px; top: 4px; left: 4px; }
+body.mb-touch .ui-tog.on i { transform: translateX(18px); }
+body.mb-touch #sw-x { min-width: 40px; font-size: 0; }
+body.mb-touch #sw-x::before { content: "✕"; font-size: 16px; }
+body.mb-touch .ui-kb-only { display: none !important; }
+body.mb-touch #map-search-bar .mp-b { min-height: 40px; box-sizing: border-box; }
