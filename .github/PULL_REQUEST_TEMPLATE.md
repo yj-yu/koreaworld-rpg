@@ -4,6 +4,7 @@
 ## Checks
 - [ ] `npm run check` passes
 - [ ] `npm run perf:quick` passes
+- [ ] Makes the game more real, faster or clearer, with nothing worse (merged work is credited in CONTRIBUTORS.md)
 - [ ] New data or assets have a compatible license (MIT, CC0-1.0, CC-BY-4.0, ODbL-1.0) and no personal information
 
 ## Assets only
