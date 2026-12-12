@@ -222,6 +222,20 @@ export const busDwell = (ag, e) => (ag._dw = ag.hw ? 20 + ((e.id * 13 + ag.slot 
 //  - they stand 5 to 7 s at a stop (busDwell above).
 // nightBus(h) is called once a frame with the in-game hour and keeps the state busDwell reads.
 export const NIGHT_BUS_H = [23, 5], NIGHT_BUS_ROUTES = 3, NIGHT_BUS_N = 4;
+// [BLDG-B] Regional city bus service by time of day (estimated: no regional timetables in the repo; shaped like a usual Korean metro city
+// bus day: first buses about 05:30, more through 06:00, the full fleet from 07:00 to 20:59 (only 12 city bus agents run near the player,
+// so the day stays full: thinner midday service would leave stops and boarding empty), thinning from 21:00 and few after 22:00; 23:00
+// to 05:00 the night service above). BUS_SHARE[h]: share of the regional city bus agents out in hour h (the first by agent
+// order, as the night service); FIRST_BUS: no day bus before it (05:00 to 05:30 none). The traffic manager switches the rest off (they
+// leave when out of sight, as on night service), and the line's shown headway is its planned headway over the share.
+export const FIRST_BUS = 5.5;
+export const BUS_SHARE = [0, 0, 0, 0, 0, 0.5, 0.75, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0.8, 0.5, 0];
+// share of the day fleet out at hour h (0 on night service hours and before FIRST_BUS)
+export const busShare = h => { const a = ((h % 24) + 24) % 24; return a < FIRST_BUS || a >= NIGHT_BUS_H[0] ? 0 : BUS_SHARE[Math.floor(a)]; };
+// day buses out of n at hour h (at least 1 while the day service runs)
+export const busesOut = (n, h) => { const s = busShare(h); return s > 0 ? Math.max(1, Math.round(n * s)) : 0; };
+// shown headway (minutes) of a route with planned headway hw at hour h
+export const busHeadway = (hw, h) => { const s = busShare(h); return s > 0 ? Math.round(hw / s) : hw; };
 let NB = false;
 export const nightBus = h => (NB = h >= NIGHT_BUS_H[0] || h < NIGHT_BUS_H[1]);
 export function nightRoutes(routes) {
