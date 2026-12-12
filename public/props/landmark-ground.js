@@ -7,7 +7,7 @@
 //   지형 표본 합이 바뀔 때만 다시 씀(타일이 나중에 바뀌어도 따라감). 원래 위치는 Float32 사본으로 보관
 // src/landmarks/index.js가 처음 쓸 때 URL로 받음(번들 밖, totalJS 밖). 새 재질 없음, 그리기 수 그대로
 export const SINK = 0.4;
-export const FIT_ID = /^palace-kr-hanok-/;
+export const FIT_ID = /^palace-(?:kr-hanok-|hanok-bukchon-)/;
 export function make(THREE) {
   const { min: Mmin, hypot: Mhypot, cos: Mcos, sin: Msin, round: Mround } = Math;
   const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
