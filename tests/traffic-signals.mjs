@@ -134,7 +134,7 @@ globalThis.fetch = async url => {
 try {
   setTrafficMeta(trafficMeta);
   await loadFleetTrafficPack('models/traffic-pack.fmb');
-  globalThis.__game = { env: { tod: 'noon' } };
+  globalThis.__game = { env: { tod: 'noon' }, weekday: 3 }; // a Wednesday: weekday traffic density (the weekend curve thins the cars)
 
   const scene = new THREE.Scene();
   const gangnam = new THREE.Vector3(4377, 0, 7606);

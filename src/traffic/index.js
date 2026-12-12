@@ -1239,6 +1239,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     if (ag.hw && !ag.ic && e.ts > 0) { m[0] = Mmax(0, Mmin(m[0], e.ts - 25 - (ag.slot % 3) * 15)); m[1] = 6; m[3] = 0; }
     // [BLDG-B] an intercity coach comes in at its entry point (IC.entryS m along the entry edge; the edge start before), at speed
     if (ag.ic) { m[0] = Mmin(e.L - 1, Mmax(0, ag.icS ?? 2)); m[1] = ag.maxSpeed * 0.8; }
+    // [BLDG-B] a coach placed on a city road starts within the 14 m/s city cap (advanceAgentSpeed), not at 0.6 or 0.8 of its expressway
+    // speed (it showed 14.6 m/s on city roads after a respawn; on busy weekdays the cars ahead hid it)
+    if (ag.hw && e.c) m[1] = Mmin(m[1], 14);
     if (at) { m[0] = at[1]; m[1] = 0; ag.kb = simTime + 3; }
     if (e.rw) RW.spawn(ag, e, m[0]);
     // 신호 교차로 앞에 나타나면 정지선보다 앞에, 정지선 앞에서 설 수 있는 속도로 시작한다(나타나자마자 적신호를 지나치지 않게).
@@ -1738,7 +1741,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
             if (b > -ag.wid && (bt !== obt ? bt < obt : ta < tb - 0.3 || (Mabs(ta - tb) <= 0.3 && ag.slot < o.ref.slot))) continue;
             along = Mmax(0.31, a);
           } else if (lat > lim || along > look + o.r) continue;
-        } else if (lat > lim || along > look + o.r || o.kind === 3 && (aheadOfPlayer(x, z, tx, tz) || ag.blockT > 5 && lat > ag.wid * 0.5 + 1.3)) continue;
+        } else if (lat > lim || along > look + o.r || o.kind === 3 && (-Msin(st.car.yaw) * tx - Mcos(st.car.yaw) * tz < -0.5 && lat > (ag.wid + PCB.wid) * 0.5 - 0.4 || aheadOfPlayer(x, z, tx, tz) || ag.blockT > 5 && lat > ag.wid * 0.5 + 1.3)) continue;
+        // (마주 오는 플레이어 차가 옆 차로로 비켜 있으면 막힌 것으로 보지 않는다: 서서 기다리다 그쪽으로 비켜 가며 들이받았다.)
         // (플레이어 차 때문에 5초 넘게 섰는데 그 차가 내 앞길 정면이 아니라 옆으로 비켜 있으면 붙어서 지나간다. 서로 기다리는 고리를 푼다.)
         // [BLDG-B] tighter standing gap in a congestion zone at rush hour (regional.js JAM_GAP)
         const gap = along - ag.len * 0.5 - (o.kind === 0 ? o.ref.len * 0.5 : o.r) - 1.6 + (jamK ? jamK * RX.JAM_GAP : 0);
@@ -2237,6 +2241,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     chaseD = Infinity;
     // 시간대별 교통량: 밤에는 승용차 절반, 낮에는 8할, 출퇴근(아침,노을)에는 전부. 끄는 차는 멀리 있을 때만 사라진다.
     let dn = TM.todDens?.[globalThis.__game?.env?.tod] ?? 1;
+    // [BLDG-B] Seoul on Saturdays, Sundays and public holidays: the same weekend road curve as the regional cities (RX.RUSH_SHARE_WE,
+    //   estimated) over the weekday one at this hour scales the time of day density (quiet weekend mornings, fuller afternoons)
+    if (!krN && RX?.weekdayNow) { const wd = RX.weekdayNow(); if (wd === 0 || wd === 6) { const H = globalThis.__game?.hour ?? RX.TOD_HOUR?.[globalThis.__game?.env?.tod] ?? 12.5; dn *= RX.rushDensity(H, wd) / Mmax(0.05, RX.rushDensity(H)); } }
     // [BLDG-B] regional cities: density by in-game hour (traffic-ext/regional.js rushDensity): __game.hour (debug override), else the
     // citizens' life clock, else the hour of the lighting preset
     if (krN && RX?.rushDensity) { const g = globalThis.__game; rushH = g?.hour ?? npc?.simH ?? RX.TOD_HOUR[g?.env?.tod] ?? 12.5; dn = RX.rushDensity(rushH, RX.weekdayNow?.()); }
@@ -2369,9 +2376,11 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // chooseNextEdge용 가짜 차(AG)는 목적지 없이 도로를 따라 돌 때 다음 길을 고른다.
   const AG = { motion: new Float64Array(14), slot: 999, len: 4.6, wid: 1.9 };
   let APM = null, apP = null;
+  let apEid = -1e6;
   const apHP = { x: 0, y: 0, z: 0 }, apPO = { kind: 0, pk: 1, x: 0, y: 0, z: 0, ref: null };
   const apX = {
     THREE, fleetRoot: () => globalThis.__game?.fleet?.root,
+    mkEdge: (c, w, pts) => mkEdge(--apEid, -1, -1, c, w, Float32Array.from(pts)), ways: (x, z, r) => streamer?.roadWaysAround ? streamer.roadWaysAround(x, z, r) : [],
     hit: (x, z, y, r) => (apHP.x = x, apHP.z = z, !!coll?.push?.(apHP, r, y)), road: (x, z) => !coll?.kindAt || coll.kindAt(x, z) === 1,
     st, get edges() { return edges; }, get nodes() { return nodes; }, get lights() { return lights; },
     spec: id => FleetSpecs[id], tb: () => graph.tb, toast: (k, o) => onToast?.(lifeText(k, o)),

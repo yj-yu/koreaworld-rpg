@@ -1,4 +1,5 @@
 import { hypot } from '../lib/hyp.js';
+import { loadBusReal } from '../journey/seoul-transit-core.js';
 // 거리 교통 생활(번들 밖 모듈, carjack.js가 불러 매 프레임 update): 택시 승강장, 버스 정류장 승차, 배달 오토바이 상가 앞 정차.
 // 교통 매니저(src/traffic)의 기존 동작만 빌려 쓴다: ag.hl = { a: null, s } 이면 그 지점 길가에 비상등 켜고 20~40초 선다(motion[2] 정차 타이머).
 // 시민은 npc.crowd의 군중만 쓰고, 타면 a.ab = 1로 숨긴다(군중은 다시 채워진다). 실제 승강장,승차 인원 데이터는 없어 추정 동작이다.
@@ -188,7 +189,29 @@ export function createStreetTraffic() {
   const RT = {}, RTT = new Map();
   const RCAT = [[/^\d{3}$/, '간선'], [/^(9\d{3}|M\d+)$/, '광역'], [/^([1-8]\d{3}|[가-힣]+\d+[가-힣A-Z]?)$/, '지선'], [/^\d{2}[A-Z]?$/, '순환']];
   const catOf = ag => ag.kind === 'blueBus' ? (ag.slot < 4 ? 0 : 1) : ag.kind === 'greenBus' ? (ag.slot < 5 ? 2 : 3) : -1;
+  // 서울 BIS 실제 노선(public/data/seoul-bus-real.json, journey/seoul-transit-core.js)이 있으면 그것을 먼저 쓴다: 300 m(없으면 800 m) 안 정류소를
+  // 실제로 지나는 노선 중 차체 색이 맞는 것, 이름은 종류(간선, 지선 등), 배차 간격은 그 노선의 실제 배차(분). 없으면 아래 OSM route_ref 로
+  const COLC = { blue: 0, red: 1, green: 2, yellow: 3 };
+  let RB = null, rbAsk = 0;
+  function busRoutesReal(tr, P) {
+    for (const ag of tr.agents) {
+      if (!ag.isBus || !ag.active || catOf(ag) < 0 || tr.riding?.lineNo === ag.lineNo) continue;
+      const c = catOf(ag), x = ag.motion[4], z = ag.motion[6];
+      if ((x - P.x) ** 2 + (z - P.z) ** 2 > 4e6 || (x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2.25e6) continue;
+      ag._rtX = x; ag._rtZ = z;
+      for (const r of [300, 800]) {
+        const got = new Map();
+        for (const [, st] of RB.near(x, z, r)) for (const q of st.routes) if (COLC[q.color] === c) got.set(q.no, q);
+        if (!got.size) continue;
+        const a = [...got.values()].sort((p, q) => (p.no < q.no ? -1 : 1)), q = a[floor(hash(ag.slot, ag.spawnN) * a.length)];
+        ag.lineNo = q.no; ag.lineName = q.kind; if (q.term) ag.headwayMin = q.term;
+        break;
+      }
+    }
+  }
   function busRoutes(tr, P) {
+    if (!rbAsk) { rbAsk = 1; loadBusReal(new URL('data/seoul-bus-real.json', document.baseURI).href).then(b => { RB = b; }); }
+    if (RB) return busRoutesReal(tr, P);
     if (!rtAsk) { rtAsk = 1; fetch(new URL('data/bus-boards.json', document.baseURI)).then(r => r.json()).then(j => { rtIdx = j.s || []; }, () => {}); }
     if (!rtIdx) return;
     const gx = floor(P.x / 4000), gz = floor(P.z / 4000), want = new Set();
