@@ -72,14 +72,17 @@ for (const [id, x, z, TX, TZ] of SPOTS) {
       if (l < 4) continue;
       const ux = dx / l, uz = dz / l, sg = s2 < 0 ? -1 : 1, nx = uz * sg, nz = -ux * sg, mx = ax + dx / 2, mz = az + dz / 2;
       if (!TFM.isDowntownEdge(b, b.top, mx, mz, bf, sp.hash)) continue;
-      if (![1.5, 3, 4.5, 6].some(d => rd(mx + nx * d, mz + nz * d, 0, 4, 1, 1))) continue;
+      const onRoad = [1.5, 3, 4.5, 6].some(d => rd(mx + nx * d, mz + nz * d, 0, 4, 1, 1));
       if (bf.some(([fx0, fz0, fx, fz, fl]) => Math.hypot(fx0 - mx, fz0 - mz) < l / 2 + fl / 2 + 0.5 && fx * nx + fz * nz > 0.9 && Math.abs((fx0 - mx) * nx + (fz0 - mz) * nz) < 0.6)) continue;
-      const dr = [1.5, 3, 4.5, 6].find(d => rd(mx + nx * d, mz + nz * d, 0, 4, 1, 1));
-      let clear = true; for (let d = 0.5; d <= dr + 1e-9; d += 0.5) if (inO(b, mx + nx * d, mz + nz * d)) clear = false;
+      let clear = true;
+      if (onRoad) { const dr = [1.5, 3, 4.5, 6].find(d => rd(mx + nx * d, mz + nz * d, 0, 4, 1, 1)); for (let d = 0.5; d <= dr + 1e-9; d += 0.5) if (inO(b, mx + nx * d, mz + nz * d)) clear = false; }
+      // 길 없는 변은 블록 안 마당 변(town-fronts clearPlaza: 벽 앞 0.5 ~ PLAZA m 다른 건물 밖, 길 0.5 m 밖; tests/regional-downtown-fronts-plaza.mjs)
+      else for (let d = 0.5; d <= TFM.PLAZA + 1e-9; d += 0.5) { const px = mx + nx * d, pz = mz + nz * d; if (inO(b, px, pz) || rd(px, pz, 0.5, 9, 0, 1)) clear = false; }
       edges.push({ b, ax, az, ux, uz, nx, nz, l, clear });
     }
   }
-  const onEdge = it => edges.filter(e => e.clear).find(e => { const px = it.x - e.ax, pz = it.z - e.az, a = px * e.ux + pz * e.uz, d = px * e.nx + pz * e.nz; return a > -0.6 && a < e.l + 0.6 && d > -0.1 && d < 1.3; });
+  // 항목의 변 = 같은 방향(yaw = 바깥 법선)이고 벽 거리 d가 가장 작은 변(맞벽 건물이 0.7 m 앞에 같은 방향 변을 가질 수 있음)
+  const onEdge = it => { let best = null, bd = Infinity; for (const e of edges) { if (!e.clear || Math.abs(Math.sin(it.yaw) - e.nx) > 1e-3 || Math.abs(Math.cos(it.yaw) - e.nz) > 1e-3) continue; const px = it.x - e.ax, pz = it.z - e.az, a = px * e.ux + pz * e.uz, d = px * e.nx + pz * e.nz; if (a > -0.6 && a < e.l + 0.6 && d > -0.1 && d < 1.3 && d < bd) { bd = d; best = e; } } return best; };
   let vac = 0, words = 0;
   for (const it of dt) {
     const e = onEdge(it);

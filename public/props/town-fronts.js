@@ -21,7 +21,8 @@ export const WORDS = ['약국', '철물', '식당', '다방', '이용원', '미�
 //   그 면에 워커 상가 띠 없음, 변 가운데 40 m 안 워커 상가 띠 면 3개 이상(상가 거리), 변 해시 < 0.9(나머지 10 %는 로비,주차 입구 같은 맨 벽)
 //   public/props/corner-stores.js도 이 판정으로 같은 변을 건너뜀(한 변에 가게 둘 안 겹침)
 //   bf = [[x, z, 법선 x, 법선 z, 길이]](워커 상가 띠 면), H(x, z) 지반, hash = street-props hash
-export const DT_P = 0.9, DT_R = 40, DT_N = 3, DT_HMIN = 8.5, DT_HMAX = 80;
+// PLAZA: 길 없는 도심 변이 볼 마당 깊이(m)
+export const PLAZA = 12, DT_P = 0.9, DT_R = 40, DT_N = 3, DT_HMIN = 8.5, DT_HMAX = 80;
 export function isDowntownEdge(b, hh, mx, mz, bf, hash) {
   if (b.k !== 3 || b.pil || b.ridge || b.gw || !(hh > DT_HMIN && hh <= DT_HMAX)) return false;
   if (hash(mx * 1.37 + 3, mz * 1.91 - 5) >= DT_P) return false;
@@ -51,9 +52,13 @@ export function make(L) {
   // 반환 [{ t: 0 상자 / 1 글자, ph: 0 늘 / 1 밤 / 2 낮, x, y(가운데), z, yaw, p(앞으로 숙임), s, col, g(글자 칸) }]
   // 기록 placeSteps.last = { dtEdges, dtCells, dtVacant }(도심 변,칸,빈 가게 수)
   // mode: 'town'(기본, 읍내 규칙만: 예전과 같음) / 'dt'(도심 상가 거리 1층만) / 'all'(런타임 층: 둘 다 같은 메시에)
-  function* placeSteps({ coll: own, bAt, rd, H, shop, mode = 'town' }) {
+  function* placeSteps({ coll: own, bAt, rd, H, shop, mode = 'town', cover }) {
     const out = [], bf = bandFaces(shop);
     let dtEdges = 0, dtCells = 0, dtVacant = 0;
+    const clearPlaza = (b, mx, mz, nx, nz) => {
+      for (let d = 0.5; d <= PLAZA + 1e-9; d += 0.5) { const x = mx + nx * d, z = mz + nz * d; if (inO(b, x, z) || rd(x, z, 0.5, 9, 0, 1)) return false; }
+      return !cover || cover(mx + nx * PLAZA, mz + nz * PLAZA) === 0;
+    };
     const clearFront = (b, mx, mz, nx, nz) => {
       const dr = [1.5, 3, 4.5, 6].find(d => rd(mx + nx * d, mz + nz * d, 0, 4, 1, 1));
       if (dr === undefined) return false;
@@ -74,12 +79,17 @@ export function make(L) {
         if (L0 < 4) continue;
         const ux = dx / L0, uz = dz / L0, sg = s2 < 0 ? -1 : 1, nx = uz * sg, nz = -ux * sg, mx = ax + dx / 2, mz = az + dz / 2;
         if (pip(mx + nx * 0.5, mz + nz * 0.5, P) || inO(b, mx + nx * 0.5, mz + nz * 0.5)) continue;
-        if (![1.5, 3, 4.5, 6].some(d => rd(mx + nx * d, mz + nz * d, 0, 4, 1, 1))) continue;
+        // 길 앞(읍내,도심 규칙) 또는 도심만: 넓은 마당 앞(plaza, 아래 dt 판정에서 clearPlaza)
+        const onRoad = [1.5, 3, 4.5, 6].some(d => rd(mx + nx * d, mz + nz * d, 0, 4, 1, 1));
+        if (!onRoad && mode === 'town') continue;
         if (bf.some(([x, z, fx, fz, l]) => Mhypot(x - mx, z - mz) < L0 / 2 + l / 2 + 0.5 && fx * nx + fz * nz > 0.9 && Math.abs((x - mx) * nx + (z - mz) * nz) < 0.6)) continue;
         const g = Mmin(H(mx + nx * 0.6, mz + nz * 0.6), H(ax + nx * 0.6, az + nz * 0.6), H(P[j * 2] + nx * 0.6, P[j * 2 + 1] + nz * 0.6)), hh = b.top - g;
         // dt = 도심 상가 거리 높은 건물 1층(isDowntownEdge). 아니면 읍내 규칙 그대로(해시 < 0.75, 높이 2.8 ~ 8.5 m)
         // 도심 변은 앞이 트여야 함: 벽 앞 0.5 m부터 처음 길 점(1.5/3/4.5/6 m)까지 0.5 m마다 다른 건물 밖(맞붙은 건물 사이 틈을 거리로 보지 않게)
-        const dt = isDowntownEdge(b, hh, mx, mz, bf, hash) && clearFront(b, mx, mz, nx, nz);
+        // [gpu-a shots-1213-s 울산 2, 창원 3] 울산 삼산동,창원 상남동 같은 계획 도심은 큰 가구(블록) 안 길 자료가 없어 상가,사무동 1층이 길이 아니라
+        //   블록 안 넓은 포장 마당을 봄: 도심 변은 길 대신 앞 0.5 ~ PLAZA m가 다른 건물,길 밖이고 PLAZA m 끝이 포장 지면(cover 0, ctx.cover 없으면 늘)이어도 됨
+        const dt = isDowntownEdge(b, hh, mx, mz, bf, hash) && (onRoad ? clearFront(b, mx, mz, nx, nz) : clearPlaza(b, mx, mz, nx, nz));
+        if (!dt && !onRoad) continue;
         if (dt ? mode === 'town' : mode === 'dt' || hash(mx * 1.37 + 3, mz * 1.91 - 5) >= 0.75 || hh < 2.8 || hh > 8.5) continue;
         if (dt) dtEdges++;
         const yaw = Matan2(nx, nz), sb = Mmax(1, Mround(L0 / 4.5)), w = L0 / sb;
@@ -88,8 +98,8 @@ export function make(L) {
         const h = q => hash(mx * (0.61 + q * 0.17) + q, mz * (0.43 + q * 0.11) - q);
         for (let c = 0; c < sb; c++) {
           const t = (c + 0.5) * w, hc = q => hash((ax + ux * t) * (0.71 + q * 0.13) + q, (az + uz * t) * (0.53 + q * 0.07) - q);
-          // 도심: 맞벽 건물이 많아 칸 끝이 이웃 건물에 들어가면 그 칸 전체 생략(틀,유리,셔터,간판 바닥 네 모서리, 벽 뒤 0.01 ~ 앞 0.13 m)
-          if (dt && [-1, 1].some(e => [-0.01, 0.13].some(d => inO(b, ax + ux * (t + e * (w - 0.3) / 2) + nx * d, az + uz * (t + e * (w - 0.3) / 2) + nz * d)))) continue;
+          // 도심: 맞벽 건물이 많아 칸 끝이 이웃 건물에 들어가면 그 칸 전체 생략(틀,유리,셔터,간판 바닥 네 모서리, 벽 뒤 0.01, 벽 선 0(이웃 건물 변과 겹친 선), 앞 0.13 m)
+          if (dt && [-1, 1].some(e => [-0.01, 0, 0.13].some(d => inO(b, ax + ux * (t + e * (w - 0.3) / 2) + nx * d, az + uz * (t + e * (w - 0.3) / 2) + nz * d)))) continue;
           // 도심(dt): 밤에 여는 가게 45 %, 빈 가게 10 %(낮,밤 셔터, 유리,차양 없음), 차양 30 %, 낱말 = DT_WORDS
           const vac = dt && hc(5) < 0.1, open = !vac && hc(1) < (dt ? 0.45 : 0.15), word = dt ? DT_WORDS[Mround(hc(2) * (DT_WORDS.length - 1))] : Mround(hc(2) * (NW - 1)), bc = BOARD[Mround(hc(3) * 4)];
           put(0, 0, t, 0.025, g + 1.25, [w - 0.3, 2.5, 0.05], ALU);
@@ -197,7 +207,7 @@ export function make(L) {
     };
     const api = createStreetProps({
       ...o, geometry: buildGeometry(), maxCount: MAX[0], radius: [220, 140], move: 40, target: 'coll', withShop: true, col: true,
-      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, mode: 'all' }) : []; }, write: () => {}, onRebuild: draw,
+      compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, mode: 'all', cover: o.coverAt }) : []; }, write: () => {}, onRebuild: draw,
       onDispose: () => { o.scene.remove(txt); txt.dispose(); txt.geometry.dispose(); txt.material.map.dispose(); txt.material.dispose(); },
     });
     const up = api.update;
