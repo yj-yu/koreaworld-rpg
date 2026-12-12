@@ -479,10 +479,12 @@ export async function createHome(G) {
   const css = D.createElement('style'); css.textContent = `#hm-fade{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .45s;z-index:60;display:flex;align-items:center;justify-content:center;color:#fff;font:600 28px system-ui}#hm-fade.on{opacity:1}
 #hm-menu{position:fixed;left:50%;bottom:128px;transform:translateX(-50%);display:none;gap:8px;z-index:40;padding:10px;border-radius:18px;background:#111827e0;box-shadow:0 10px 30px #0006;backdrop-filter:blur(8px)}#hm-menu.on{display:flex}
 #hm-menu button{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:86px;padding:10px 8px;border:0;border-radius:12px;background:#ffffff14;color:#fff;font:600 13px system-ui;cursor:pointer}#hm-menu button:hover{background:#ffffff2e}#hm-menu button span{font-size:24px}#hm-menu button small{opacity:.65;font-weight:500}
-#hm-bar{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:220px;height:8px;border-radius:9px;background:#ffffff30;display:none;z-index:40;overflow:hidden}#hm-bar.on{display:block}#hm-bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#a78bfa);width:0}`;
+#hm-bar{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);width:220px;height:8px;border-radius:9px;background:#ffffff30;display:none;z-index:40;overflow:hidden}#hm-bar.on{display:block}#hm-bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#a78bfa);width:0}#hm-up{position:fixed;left:50%;bottom:112px;transform:translateX(-50%);display:none;z-index:41;padding:9px 18px;border:0;border-radius:20px;background:#111827e0;color:#fff;font:600 14px system-ui;cursor:pointer}#hm-up.on{display:block}`;
   D.head.appendChild(css);
   const menu = D.createElement('div'); menu.id = 'hm-menu'; D.body.appendChild(menu);
   const bar = D.createElement('div'); bar.id = 'hm-bar'; bar.innerHTML = '<i></i>'; D.body.appendChild(bar);
+  const upB = D.createElement('button'); upB.id = 'hm-up'; upB.textContent = T.up; D.body.appendChild(upB);
+  upB.addEventListener('click', e => { e.stopPropagation(); if (cur?.act) endAct(false); });
   let menuActs = null;
   menu.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) { e.stopPropagation(); pickAct(+b.dataset.i); } });
   addEventListener('keydown', e => {
@@ -641,7 +643,7 @@ export async function createHome(G) {
     const c = cur, a = T.acts[k]; if (!c) return;
     const seat = sp.seat, lie = sp.lie, stand = sp.stand;
     const startPose = (pose, at, dur, opt2 = {}) => {
-      c.act = { k, pose, at, t: 0, t0: performance.now(), dur, lock: opt2.lock, done: opt2.done, fx: opt2.fx, label: a[1] }; if (dur) bar.classList.add('on');
+      c.act = { k, pose, at, t: 0, t0: performance.now(), dur, lock: opt2.lock, done: opt2.done, fx: opt2.fx, label: a[1] }; if (dur) bar.classList.add('on'); upB.classList.toggle('on', pose !== 'stand' || !!opt2.lock);
       // 카메라: 화면을 보는 일은 어깨 뒤에서, 눕기는 위에서, 나머지는 얼굴이 보이게 비스듬히 앞에서
       const behind = /^(tv|console|pc|game|cook|dishes|wash|air|art|watch|run)$/.test(k);
       st.camYaw = at.yaw + (behind ? PI - 0.55 : 0.75); st.camPitch = pose === 'lie' ? 0.85 : behind ? 0.3 : 0.22;
@@ -691,7 +693,7 @@ export async function createHome(G) {
     const c = cur; if (!c) { st.seat = null; return false; }
     if (st.mode !== 'walk') { exit(true); return false; }
     c.t += dt; dt = dt || 1 / 60;
-    const k = G.keys, moving = MOVE.some(q => k.has(q));
+    const k = G.keys, mv = G.mobile?.axes?.(), moving = MOVE.some(q => k.has(q)) || !!(mv && (abs(mv[0]) > 0.3 || abs(mv[1]) > 0.3));
     if (c.act) {
       const a = c.act;
       if (moving && !a.lock) { endAct(false); }
@@ -720,7 +722,7 @@ export async function createHome(G) {
     st.pos.set(c.O.x + at.x, c.O.y + floorY(at.x, at.z), c.O.z + at.z); st.yaw = at.yaw; st.vy = 0; st.onGround = true;
   }
   function endAct(done) {
-    const c = cur, a = c.act; if (!a) return; c.act = null; bar.classList.remove('on'); bar.firstChild.style.width = '0';
+    const c = cur, a = c.act; if (!a) return; c.act = null; bar.classList.remove('on'); upB.classList.remove('on'); bar.firstChild.style.width = '0';
     if (a.fx === 'cook' || a.fx === 'shower' || a.fx === 'sink') { c.steam.at = null; try { snd?.stop(); } catch {} }
     if (a.fx === 'sleep') { fade.classList.remove('on'); fade.textContent = ''; }
     if (a.at && a.pose !== 'stand') { // 일어나면 가구 옆 빈자리로
@@ -730,6 +732,12 @@ export async function createHome(G) {
     if (done) a.done?.();
   }
 
+  // 실내 키 안전장치: 아바타는 실제 성인 키(남 1.74 m, 여 1.61 m)로 맞춰져 있다. 머리카락까지 잰 겉 키가 1.76 m를 넘으면(큰 머리 비율 때문에 겉으로 더 커 보임) 줄여 문(2.05 m), 천장(2.35 m)과 어울리게 한다
+  const REAL_H = 1.76, _bb = new THREE.Box3(), _bs = new THREE.Vector3();
+  function personScale(p) {
+    p.scale.setScalar(1); p.rotation.set(0, 0, 0); p.updateMatrixWorld(true); _bb.setFromObject(p); _bb.getSize(_bs);
+    return _bs.y > 1.2 && _bs.y < 3 ? min(1, REAL_H / _bs.y) : 0;
+  }
   // 그리기: 바깥 세상 → 깊이 지움 → 실내(사람 포함). 그리기 직전에 자세, 카메라, 화면, 수증기를 맞춘다
   const _v = new THREE.Vector3(), _d = new THREE.Vector3();
   function render(scene, camera) {
@@ -745,7 +753,8 @@ export async function createHome(G) {
       else if (a.pose === 'lie') { person.position.set(c.O.x + at.x, fy + (at.h ?? 0.5) + 0.13, c.O.z + at.z); person.rotation.set(0, 0, 0); person.quaternion.setFromEuler(new THREE.Euler(-PI / 2, at.yaw, 0, 'YXZ')); }
       else { person.position.set(c.O.x + at.x, fy + (at.h ?? 0), c.O.z + at.z); person.rotation.set(0, at.yaw, 0); }
       if (a.fx === 'sleep' && a.t > 0.8) { fade.classList.add('on'); fade.textContent = '💤'; }
-    } else if (person) { person.position.copy(st.pos); }
+    } else if (person) { person.position.copy(st.pos); person.rotation.set(0, st.yaw, 0); }
+    if (person) { if (!a && !(c.t - (c.pkT ?? -9) < 2)) { c.pkT = c.t; const k = personScale(person); if (k) c.pk = k; person.rotation.set(0, st.yaw, 0); } if (c.pk) person.scale.setScalar(c.pk); }
     // 효과: 수증기, 화면, 인덕션 불, 노래
     const fx = a?.fx;
     if (fx === 'cook') c.steam.at = [-0.3, 0.95, -4.12, 0.25]; else if (fx === 'shower') c.steam.at = [-3.7, 1.6, -3.95, 0.7]; else if (fx === 'sink') c.steam.at = null;
@@ -768,7 +777,7 @@ export async function createHome(G) {
     if (person) c.scene.add(person);
     origRender.call(R, scene, camera);
     R.autoClear = false; R.clearDepth(); origRender.call(R, c.scene, camera); R.autoClear = ac;
-    if (person) { G.scene.add(person); person.visible = true; }
+    if (person) { G.scene.add(person); person.visible = true; person.scale.setScalar(1); }
   }
 
   // E 키 후보: 집 안에서는 가구, 밖에서는 집 건물 앞 '들어가기'
@@ -785,7 +794,7 @@ export async function createHome(G) {
   }
   function exit(silent) {
     const c = cur; if (!c) return; if (c.act) { const a = c.act; c.act = null; if (a.fx === 'sleep') { fade.classList.remove('on'); fade.textContent = ''; } }
-    closeMenu(); bar.classList.remove('on'); try { snd?.stop(); } catch {}
+    closeMenu(); bar.classList.remove('on'); upB.classList.remove('on'); try { snd?.stop(); } catch {}
     cur = null; R.render = origRender; st.home = null; if (st.seat === control) st.seat = null;
     clearMeal(); c.scene.traverse(o => { o.geometry?.dispose?.(); if (o.material && !Object.values(MATS).includes(o.material)) o.material.dispose?.(); });
     c.sun.shadow.map?.dispose(); c.env?.dispose(); c.tvS.t.dispose(); c.pcS.t.dispose();
