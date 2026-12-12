@@ -9,7 +9,7 @@
 // --check 는 차이만 확인한다.
 import fs from 'node:fs';
 
-const MAXD = 700, H0 = 7.5, H1 = 20;
+const MAXD = 1200, H0 = 7.5, H1 = 20;
 const R = p => JSON.parse(fs.readFileSync(new URL('../' + p, import.meta.url)));
 const cit = R('public/data/npc/seoul-citizens.json').citizens, rt = R('public/data/npc/routines.json');
 const st = R('public/data/subway-stations.json').stations;
