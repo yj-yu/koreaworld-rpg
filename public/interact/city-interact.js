@@ -154,7 +154,8 @@ export async function createCityInteract(g) {
     D.exitPointerLock?.();
   }
   function close() { open = false; panel.innerHTML = ''; panel.style.display = ''; closeInfo(); }
-  const hourNow = () => J.todH[g.env.tod] ?? 12;
+  // 게임 시각: 디버그 __game.hour, 시민 시계(npc simH, 생활 모드), 없으면 하늘 단계(todH). 교통과 시민이 쓰는 순서와 같다
+  const hourNow = () => { const h = +globalThis.__game?.hour; return h >= 0 ? h % 24 : g.npc?.()?.simH ?? J.todH[g.env.tod] ?? 12; };
   const isOpen = k => { const h = J.open[k]; if (!h) return true; const t = hourNow(); return (t >= h[0] && t < h[1]) || t + 24 < h[1]; };
   const buy = (k, icon) => (J.menu[k] || []).map(([name, n, fx]) => [name, n, () => pay(n, fmt(T.paid, { i: icon, name, n: n.toLocaleString() })).then(ok => {
     if (ok && fx) setTimeout(() => effect(fx, icon), 1500);
@@ -341,7 +342,9 @@ export async function createCityInteract(g) {
       setTimeout(() => { st.pos.set(c.x, c.top + 0.05, c.z); st.vy = 0; st.onGround = true; fade.classList.remove('on'); sfx('lift'); g.toast(fmt(T.liftGo, { n: c.n })); }, 1000);
     },
     subway(c) {
-      const s = c.s.name;
+      const s = c.s.name, h = hourNow(), [h0, h1] = J.subwayH, hm = v => String(v % 24 | 0).padStart(2, '0') + ':' + String(Math.round(v % 1 * 60)).padStart(2, '0');
+      // 서울 도시철도는 대략 05:30 첫차, 00:00~01:00 막차(노선,역마다 다름). 그 사이에는 개찰구가 닫혀 탈 수 없다
+      if (h >= h1 - 24 && h < h0) return show('🚇 ' + fmt(T.subway, { s }), fmt(T.subwayOff, { a: hm(h0), b: hm(h1) }), [atm()]);
       return show('🚇 ' + fmt(T.subway, { s }), '', [
         ['💳 ' + T.tm, J.fare.subway, () => pay(J.fare.subway, fmt(T.gate, { n: J.fare.subway.toLocaleString(), s })).then(ok => { if (ok) setTimeout(() => g.subway()?.toggleModal?.(true), 300); return ok; })],
         ['🛗 ' + T.esc, null, () => { g.subway()?.interactAtEntrance?.(st.pos); }],
