@@ -8642,5 +8642,8 @@
 "더워 죽겠다. 시원한 거 먹고 싶다": "So hot. Want something cold",
 "비 온다. 어디 잠깐 들어가 있자": "It's raining. Let's duck in somewhere",
 "눈 온다! 밖에서 좀 걸어 볼까": "It's snowing! Maybe a walk outside",
-"퇴근하고 운동 한 판": "Off work. Time for a workout"
+"퇴근하고 운동 한 판": "Off work. Time for a workout",
+"한 달(추정): 실수령 {i}, 이 몸이 내는 생활비 {c}, 저축 {s}.": "Per month (estimate): take-home {i}, living costs this body pays {c}, savings {s}.",
+"맞벌이 가구라 배우자가 {v}를 벌어 생활비를 나눕니다.": "Dual-income household: the spouse earns {v} and shares the living costs.",
+"외벌이 가구라 이 몸이 생활비를 거의 다 냅니다.": "Single-income household: this body pays almost all living costs."
 }
