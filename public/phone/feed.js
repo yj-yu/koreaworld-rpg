@@ -25,11 +25,12 @@ export async function create(G) {
   function build() {
     const npc = G.npc, cs = (npc?.citizens || []).filter(c => c && +c.age >= 19 && c.anchors), out = [], now = Date.now(), b = Math.floor(now / SLOT);
     if (!cs.length) return out;
-    const pick = (a, k) => a[hs(k) % a.length];
+    // 같은 글이 한 화면에 두 번 나오지 않게: 이미 쓴 글이면 다음 것을 고른다
+    const used = new Set(), pick = (a, k) => { const o = hs(k); for (let i = 0; i < a.length; i++) { const x = a[(o + i) % a.length]; if (!used.has(x)) { used.add(x); return x; } } return a[o % a.length]; };
     // 1) 시민의 오늘: 마음 상태와 일과, 장소
     for (let i = 0; i < 10; i++) {
       const k = b - i, c = cs[hs('fd' + k) % cs.length], sit = sitOf(c), pool = J.s[sit] || J.s.ok;
-      out.push({ id: 's' + k, c, sit, at: Math.min(now - 3e4, k * SLOT + hs('t' + k) % SLOT), t: fill(pick(pool, 'p' + k), vars(c)), tag: c.anchors.leisure?.label || c.districtShort });
+      out.push({ id: 's' + k, c, sit, at: Math.min(now - 3e4, k * SLOT + hs('t' + k) % SLOT), t: fill(pick(pool, 'p' + k), vars(c)), tag: hs('g' + k) % 2 ? c.anchors.leisure?.label : '' });
     }
     // 2) 오늘의 도시 소식에 대한 시민 글
     for (const e of (G.news?.active || []).filter(e => e?.n && !e.minor).slice(0, 3)) {
@@ -40,7 +41,8 @@ export async function create(G) {
     const tr = god().t || {};
     for (const [u, v] of Object.entries(tr)) if (v?.[0] === day()) {
       const c = npc.who?.(u); if (!c) continue;
-      out.push({ id: 'a' + u, c, sit: sitOf(c), at: now - 9e4 - hs(u) % 9e5, t: fill(pick(J.a, u + day()), vars(c)), left: v[1], tag: c.districtShort });
+      const fp = god().fp?.[u];
+      out.push({ id: 'a' + u, c, sit: sitOf(c), at: now - 9e4 - hs(u) % 9e5, t: fp?.[0] === day() ? fp[1] : fill(pick(J.a, u + day()), vars(c)), was: 1, tag: c.districtShort });
     }
     const seen = new Set();
     return out.filter(p => !seen.has(p.id) && seen.add(p.id)).sort((a, b) => b.at - a.at);
@@ -50,8 +52,8 @@ export async function create(G) {
     if (sv.c[p.id]) return; sv.c[p.id] = 1; save();
     const eased = PY && NEED.has(p.sit) ? PY.comfort(p.c) : 0;
     dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'talk', u: p.c.uuid, n: p.c.displayName } })); // 나의 생활 사회 욕구, 오늘의 소원(누구하고라도 이야기)
-    ui.toast?.(fill(eased ? J.ui.toastE : J.ui.toastW, { n: p.c.displayName }));
-    cache = null; ui.refresh();
+    if (eased) ui.toast?.(fill(J.ui.toastE, { n: p.c.displayName }));
+    ui.refresh();
   }
   function possess(p, ui) { ui.close(); G.npc?.liveAs?.(p.c); }
 
@@ -66,17 +68,20 @@ export async function create(G) {
         + `<div class=fd-hp>🙏 ${esc(fill(J.ui.helped, { c: hp }))}${god().ws?.n && god().ws.d >= new Date(Date.now() + 9 * 36e5 - 864e5).toISOString().slice(0, 10) ? `<br>🔥 ${esc(fill(J.ui.streak, { s: god().ws.n }))}` : ''}${hp ? '' : `<br><small>${esc(L(J.ui.hint))}</small>`}</div>`;
       if (!list.length) return h + note(L(J.ui.empty));
       h += list.map(p => {
-        const c = p.c, m = Math.round((Date.now() - p.at) / 6e4), lk = !!sv.l[p.id], cm = !!sv.c[p.id], need = NEED.has(p.sit);
-        const likes = 2 + hs('lk' + p.id) % 38 + (lk ? 1 : 0);
-        return `<div class="fd${need ? ' need' : ''}${p.left ? ' left' : ''}"><div class=fd-h><button class=fd-au data-k=${A(() => X.profile(c.uuid))}><i>${X.face(c)}</i><b translate="no">${esc(c.displayName)}</b></button>`
-          + `<small>${m < 1 ? esc(L(J.ui.now)) : esc(fill(J.ui.ago, { m }))}</small></div>`
-          + `<div class=fd-tag translate="no">📍 ${esc(p.tag || '')}</div><p translate="no">${esc(p.t)}</p>`
-          + (p.left ? `<div class=fd-left>✨ ${esc(L(J.ui.left))}: <span translate="no">${esc(p.left)}</span></div>` : '')
-          + (need && J.mind[p.sit] ? `<div class=fd-mind>${esc(L(J.ui.mind))}: ${esc(L(J.mind[p.sit]))}</div>` : '')
-          + `<div class=fd-a><button data-k=${A(() => { lk ? delete sv.l[p.id] : (sv.l[p.id] = 1); save(); ui.refresh(); })}>${lk ? '❤️' : '🤍'} ${esc(fill(J.ui.likes, { c: likes }))}</button>`
-          + `<button${cm ? ' disabled' : ''} data-k=${A(() => warm(p, ui))}>💬 ${esc(L(cm ? J.ui.warmed : J.ui.warm))}</button>`
+        const c = p.c, m = Math.round((Date.now() - p.at) / 6e4), lk = !!sv.l[p.id], cm = !!sv.c[p.id], need = NEED.has(p.sit), r = hs('lk' + p.id) % 100;
+        // 좋아요는 대부분 적게, 가끔 많이 (실제 동네 계정처럼)
+        const likes = (r < 45 ? 0 : r < 75 ? 1 + r % 3 : r < 93 ? 3 + r % 9 : 12 + r % 40) + (lk ? 1 : 0);
+        const tm = m < 1 ? L(J.ui.now) : m < 60 ? fill(J.ui.ago, { m }) : fill(J.ui.hr, { h: Math.floor(m / 60) });
+        const tag = p.tag && !p.t.includes(p.tag) ? p.tag : '';
+        const myC = J.c[p.sit] || J.c.x, rep = J.r[need ? 'need' : 'x'];
+        return `<div class=fd><div class=fd-h><button class=fd-au data-k=${A(() => X.profile(c.uuid))}><i>${X.face(c)}</i><b translate="no">${esc(c.displayName)}</b></button>`
+          + `<small>${esc(tm)}</small></div>`
+          + (p.was ? `<div class=fd-was>${esc(L(J.ui.was))}</div>` : tag ? `<div class=fd-tag translate="no">📍 ${esc(tag)}</div>` : '')
+          + `<p translate="no">${esc(p.t)}</p>`
+          + `<div class=fd-a><button data-k=${A(() => { lk ? delete sv.l[p.id] : (sv.l[p.id] = 1); save(); ui.refresh(); })}>${lk ? '❤️' : '🤍'}${likes ? ' ' + likes : ''}</button>`
+          + `<button${cm ? ' disabled' : ''} data-k=${A(() => warm(p, ui))}>💬 ${esc(L(J.ui.warm))}${cm ? ' 1' : ''}</button>`
           + `<button class=fd-p data-k=${A(() => possess(p, ui))}>👤 ${esc(L(J.ui.possess))}</button></div>`
-          + (cm ? `<div class=fd-r translate="no">↳ ${esc(fill(J.r[hs('r' + p.id) % J.r.length], {}))}</div>` : '') + '</div>';
+          + (cm ? `<div class=fd-r><b>${esc(L(J.ui.me))}</b> <span translate="no">${esc(L(myC[hs('c' + p.id) % myC.length]))}</span><br><b translate="no">${esc(c.displayName)}</b> <span translate="no">${esc(L(rep[hs('r' + p.id) % rep.length]))}</span></div>` : '') + '</div>';
       }).join('');
       return h + note(L(J.ui.fic));
     },

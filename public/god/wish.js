@@ -59,7 +59,9 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
     for (const k of Object.keys(s.wd)) if (k !== day()) delete s.wd[k];
     const k = Object.keys(s.w); if (k.length > 300) delete s.w[k[0]];
     if (w.comfort) await import(U('npc/psyche.js')).then(m => m.load(D.baseURI)).then(P => P.comfort(n)).catch(() => {});
-    const e = fill(w.e, v), t = s.t ||= {}; t[n.uuid] = [day(), e]; god().sv();
+    const e = fill(w.e, v), t = s.t ||= {}; t[n.uuid] = [day(), e];
+    if (w.p) { const fp = s.fp ||= {}; fp[n.uuid] = [day(), fill(w.p, v)]; const k2 = Object.keys(fp); if (k2.length > 100) delete fp[k2[0]]; } // 피드에 그 사람이 쓰는 글(public/phone/feed.js)
+    god().sv();
     // 하루 목표(J.goal명): 채운 날 연속 일수(s.ws = { d: 마지막 달성일, n })에 따라 보너스
     let gl = '';
     if (s.wd[day()] === J.goal) {
