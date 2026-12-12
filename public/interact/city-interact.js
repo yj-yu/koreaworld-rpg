@@ -111,7 +111,8 @@ export async function createCityInteract(g) {
   let lastPh = null, qRef = null;
   function scan() {
     const p = st.pos, out = [];
-    if (inside) {
+    if (st.home?.active) { if (!open) st.home.near(out); } // 우리 집 3D 실내(public/home): 가구 후보만
+    else if (inside) {
       if (!open && !seatAt) inside.near(out);
       // 실내 자리에 앉으면 그 자리에서 주문(식당 밥, 카페 음료), PC 게임, 미용실 머리하기
       const rk = inside.room.kind, c = inside.c;
@@ -120,7 +121,7 @@ export async function createCityInteract(g) {
       if (!open && seatAt && !seatAt.lean && /^(rest|cafe|pc|hair)$/.test(rk)) out.push({ kind: 'shop', sk: c.sk, name: c.name, cat: c.cat, x: c.x, z: c.z, inRoom: 1, d: 0, r: 1, icon: c.icon, label: T[rk === 'pc' ? 'seatPc' : rk === 'hair' ? 'seatHair' : 'seatOrder'] });
     }
     else if (st.mode === 'drive' && !open && st.car) shopNear(st.car.pos.x, st.car.pos.z, out, 1);
-    if (!inside && st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
+    if (!inside && !st.home?.active && st.mode === 'walk' && !g.traffic()?.riding && !open && !seatAt) {
       for (const pr of providers) try { pr.near(p.x, p.z, out); } catch {}
       // 아무것도 없을 때만 길가 택시. 가장 싼 요금도 못 내거나 역 안내가 떠 있으면(같은 E 키) 띄우지 않는다
       qRef ??= (g.quests().then(q => { qRef = q; }).catch(() => {}), 0);
@@ -496,7 +497,7 @@ export async function createCityInteract(g) {
   function use() {
     if (open) { close(); return true; }
     if (seatAt && !cur) { seatAt = null; return true; }
-    if (!cur) return !!inside;
+    if (!cur) return !!inside || !!st.home?.active;
     const c = cur; cur = null; prompt.style.display = 'none'; lastPh = null;
     (c.run || act[c.kind])?.(c);
     return true;

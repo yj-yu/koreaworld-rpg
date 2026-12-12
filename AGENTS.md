@@ -42,7 +42,13 @@ The exception covers the player's powers, not the world they act on. The citizen
 - Do not add process logs, task tags or dated "asked by" notes to the repository. Comparisons with real places go in PR descriptions.
 - No API keys, tokens, private paths or personal contact details in commits, logs or bundles.
 
-## 5. Flow
+## 5. Every day: deeper, more polished, more creative
+
+- Make the game deeper and more finished every day. Polish what exists before adding more, and cut what does not earn its place.
+- Stay critical. After each change, look at it as a harsh critic would: is it real, is it fun, is it clear, is it fast? Fix what the critique finds before calling it done.
+- Push creativity as far as it goes. Look for the idea nobody has tried, then hold it to the same realism and quality bar.
+
+## 6. Flow
 
 1. Work on a branch. While working, run only the tests for what you changed.
 2. Before pushing: `npm run check`, then `npm run perf:quick` if code or assets changed, `node scripts/audit-conflicts.mjs` if buildings, roads or campuses changed, and `npm run smoke` for anything that touches boot or gameplay.
@@ -93,7 +99,13 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 - 작업 기록, 작업 태그, 날짜 붙은 요청 메모를 저장소에 넣지 않습니다. 실제 장소 비교 결과는 PR 설명에 적습니다.
 - API 키, 토큰, 개인 경로, 개인 연락처를 커밋, 로그, 번들에 넣지 않습니다.
 
-## 5. 작업 흐름
+## 5. 매일: 더 깊게, 더 완성도 있게, 더 창의적으로
+
+- 게임의 깊이와 완성도를 매일 끌어올립니다. 더하기 전에 있는 것을 다듬고, 제 몫을 못 하는 것은 덜어 냅니다.
+- 늘 비판적인 자세를 지킵니다. 바꿀 때마다 깐깐한 비평가의 눈으로 다시 봅니다. 실제와 맞는지, 재미있는지, 알기 쉬운지, 빠른지. 비평에서 나온 문제를 고친 뒤에야 끝났다고 합니다.
+- 창의성을 끝까지 밀어붙입니다. 아무도 해 보지 않은 생각을 찾고, 그것도 같은 사실성과 품질 기준으로 다듬습니다.
+
+## 6. 작업 흐름
 
 1. 브랜치에서 작업하고, 작업 중에는 바꾼 기능의 시험만 돌립니다.
 2. 푸시 전에 `npm run check`, 코드나 에셋을 바꿨다면 `npm run perf:quick`, 건물, 도로, 캠퍼스를 바꿨다면 `node scripts/audit-conflicts.mjs`, 시작이나 플레이에 닿는 변경이면 `npm run smoke`.

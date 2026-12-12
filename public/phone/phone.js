@@ -429,7 +429,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const h = sv.home, S = shops(), hd = h ? dd(h) : 0;
       const top = h ? card(`${T.myHome} ${m(`${esc(h.name)}, ${dist(hd)}`)}`, btn(T.goHome, async () => { close(); fl.style.background = '#000'; fl.style.opacity = 1; await new Promise(r => setTimeout(r, 400)); await safeTeleport(h.x, h.z, h.name); fl.style.opacity = 0; }, 'g')
         + btn(hd < 40 ? T.rest : T.restFar, () => { const ps = ws.todPresets || [], i = (ps.findIndex(t => t.id === G.env.tod) + 1) % ps.length; G.env.applyTod(i); toast(f('rested', { t: ps[i]?.label || '' })); refresh(); }, 'k', hd >= 40)
-        + btn(T.homeNav, () => setNav(h), 'k')) : card(T.myHome, m(T.noHome));
+        + btn(T.goIn, () => { close(); G.enterHome?.(); }, 'g') + btn(T.homeNav, () => setNav(h), 'k')) : card(T.myHome, m(T.noHome));
       if (S === undefined) return top + wait;
       const ag = near(S.filter(x => x.c === 4 && /공인중개|부동산/.test(x.name)), 1, 1500)[0]?.[1];
       const ls = near(allPlaces().filter(p => p.e === '🏢'), 6, 1200);

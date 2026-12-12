@@ -37,14 +37,17 @@ const xfPos = (pos, m, v) => { const a = new Float32Array(pos.count * 3); for (l
 
 // KHR_mesh_quantization GLB의 int16 정규화 위치, 법선이 interleaved로 들어오면 일부 iPhone GPU에서 정점이 뭉개져 피부와 옷이 얼룩덜룩하게 깨진다.
 // 아바타 정점은 수천 개뿐이라 처음 한 번 Float32(관절 번호는 Uint16)로 풀어 둔다.
-function floatGeo(g) {
-  if (g.userData.f32) return; g.userData.f32 = true;
+function* floatGeoG(g) {
+  if (g.userData.f32) return;
+  const done = [];
   for (const [k, a] of Object.entries(g.attributes)) {
     if (!a.isInterleavedBufferAttribute && !a.normalized && (a.array instanceof Float32Array || k === 'skinIndex')) continue;
     const n = a.count, s = a.itemSize, out = k === 'skinIndex' ? new Uint16Array(n * s) : new Float32Array(n * s), get = [a.getX, a.getY, a.getZ, a.getW];
-    for (let i = 0; i < n; i++) for (let c = 0; c < s; c++) out[i * s + c] = get[c].call(a, i);
-    g.setAttribute(k, new THREE.BufferAttribute(out, s));
+    for (let i = 0; i < n; i++) { if (!(i & 1023)) yield; for (let c = 0; c < s; c++) out[i * s + c] = get[c].call(a, i); }
+    done.push([k, out, s]);
   }
+  if (g.userData.f32) return; g.userData.f32 = true;
+  for (const [k, out, s] of done) g.setAttribute(k, new THREE.BufferAttribute(out, s));
 }
 
 // 귀여운 셀 셰이딩: 3단 명암 툰 재질. 표준 PBR보다 모바일에서 가볍고, 너무 어두운 옷색은 살짝 띄워 뭉개지지 않게 한다.
@@ -66,32 +69,41 @@ const toonOf = m => {
 };
 const toonAll = m => Array.isArray(m) ? m.map(toonOf) : toonOf(m);
 
-function smoothNormals(g) {
+// 무거운 정점 작업은 생성기로: 아바타를 만들 때는 4 ms씩 나눠 돌리고(sliceG), 그 밖에서는 한 번에(runG). 결과는 같다.
+// 완료 표시는 끝에서 세우고, 같은 지오메트리를 두 작업이 동시에 고치지 않게 진행 중 약속(once, WeakMap)을 함께 기다린다
+const runG = it => { let r; while (!(r = it.next()).done); return r.value; };
+const smoothNormals = g => runG(smoothNormalsG(g));
+function* smoothNormalsG(g) {
   // 양자화 GLB는 위치,법선이 interleaved(stride)일 수 있어 .array 직접 인덱싱 금지, getX/Y/Z로 읽는다
-  if (g.userData.smooth || !g.attributes.normal) return; g.userData.smooth = true;
+  if (g.userData.smooth || !g.attributes.normal) return;
   const pos = g.attributes.position, nor = g.attributes.normal, n = pos.count, sum = new Map(), ks = new Array(n);
   for (let i = 0; i < n; i++) {
+    if (!(i & 511)) yield;
     const k = `${Mr(pos.getX(i) * 2e3)},${Mr(pos.getY(i) * 2e3)},${Mr(pos.getZ(i) * 2e3)}`;
     ks[i] = k; const a = sum.get(k) || sum.set(k, [0, 0, 0]).get(k);
     a[0] += nor.getX(i); a[1] += nor.getY(i); a[2] += nor.getZ(i);
   }
   const out = new Float32Array(n * 3);
+  yield;
   for (let i = 0, j = 0; i < n; i++, j += 3) { const a = sum.get(ks[i]), l = Mh(a[0], a[1], a[2]) || 1; out[j] = a[0] / l; out[j + 1] = a[1] / l; out[j + 2] = a[2] / l; }
+  if (g.userData.smooth) return; g.userData.smooth = true;
   g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
 }
 
 // 머리 피부 매끈하게: 같은 자리 정점을 묶고, 삼각형을 4개로 나눈 뒤 Taubin 평활(부피가 줄지 않음)을 한다.
 // 목 경계(열린 가장자리)는 그대로 둬서 몸과 틈이 생기지 않는다. 부품마다 처음 한 번만, 피부 하나만 쓰는 메시에만.
-function beautify(g) {
-  if (g.userData.bty || !g.index || g.groups.length > 1) return; g.userData.bty = true;
+function* beautifyG(g) {
+  if (g.userData.bty || !g.index || g.groups.length > 1) return;
   const pos = g.attributes.position, nor = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
-  if (!si || !sw) return;
+  if (!si || !sw) { g.userData.bty = true; return; }
   const key = new Map(), rep = [], idOf = new Int32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
+    if (!(i & 511)) yield;
     const k = `${Mr(pos.getX(i) * 2e4)},${Mr(pos.getY(i) * 2e4)},${Mr(pos.getZ(i) * 2e4)}`;
     let id = key.get(k); if (id == null) { id = rep.length; key.set(k, id); rep.push(i); } idOf[i] = id;
   }
   const P = [], W = [];
+  yield;
   for (const i of rep) {
     P.push([pos.getX(i), pos.getY(i), pos.getZ(i)]);
     const m = new Map(); for (let c = 0; c < 4; c++) { const w = sw.getComponent(i, c); if (w > 0) m.set(si.getComponent(i, c), w); } W.push(m);
@@ -99,7 +111,8 @@ function beautify(g) {
   const ix = g.index, T = [];
   for (let t = 0; t < ix.count; t += 3) { const a = idOf[ix.getX(t)], b = idOf[ix.getX(t + 1)], c = idOf[ix.getX(t + 2)]; if (a !== b && b !== c && a !== c) T.push(a, b, c); }
   const ec = new Map(), ek = (a, b) => a < b ? a * 1e6 + b : b * 1e6 + a;
-  for (let t = 0; t < T.length; t += 3) for (const [a, b] of [[T[t], T[t + 1]], [T[t + 1], T[t + 2]], [T[t + 2], T[t]]]) ec.set(ek(a, b), (ec.get(ek(a, b)) || 0) + 1);
+  yield;
+  for (let t = 0; t < T.length; t += 3) { if (!(t % 1536)) yield; for (const [a, b] of [[T[t], T[t + 1]], [T[t + 1], T[t + 2]], [T[t + 2], T[t]]]) ec.set(ek(a, b), (ec.get(ek(a, b)) || 0) + 1); }
   const mid = new Map(), mix = (a, b) => { const m = new Map(); for (const [j, w] of W[a]) m.set(j, w / 2); for (const [j, w] of W[b]) m.set(j, (m.get(j) || 0) + w / 2); return m; };
   const fixed = new Set();
   const mp = (a, b) => {
@@ -110,14 +123,17 @@ function beautify(g) {
   for (const [k, n] of ec) if (n === 1) { fixed.add(Mf(k / 1e6)); fixed.add(k % 1e6); }
   const T2 = [];
   for (let t = 0; t < T.length; t += 3) {
+    if (!(t % 768)) yield;
     const [a, b, c] = [T[t], T[t + 1], T[t + 2]], ab = mp(a, b), bc = mp(b, c), ca = mp(c, a);
     T2.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
   }
   const nb = P.map(() => new Set());
-  for (let t = 0; t < T2.length; t += 3) for (const [a, b] of [[T2[t], T2[t + 1]], [T2[t + 1], T2[t + 2]], [T2[t + 2], T2[t]]]) { nb[a].add(b); nb[b].add(a); }
+  for (let t = 0; t < T2.length; t += 3) { if (!(t % 1536)) yield; for (const [a, b] of [[T2[t], T2[t + 1]], [T2[t + 1], T2[t + 2]], [T2[t + 2], T2[t]]]) { nb[a].add(b); nb[b].add(a); } }
   for (let it = 0; it < 6; it++) {
+    yield;
     const lam = it % 2 ? -.53 : .5, Q = P.map(p => p.slice());
     for (let i = 0; i < P.length; i++) {
+      if (!(i & 511)) yield;
       if (fixed.has(i) || !nb[i].size) continue;
       const av = [0, 0, 0]; for (const j of nb[i]) for (let c = 0; c < 3; c++) av[c] += Q[j][c] / nb[i].size;
       for (let c = 0; c < 3; c++) P[i][c] += lam * (av[c] - Q[i][c]);
@@ -125,10 +141,13 @@ function beautify(g) {
   }
   const n = P.length, pa = new Float32Array(n * 3), sa = new Uint16Array(n * 4), wa = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
+    if (!(i & 511)) yield;
     pa.set(P[i], i * 3);
     const top = [...W[i]].sort((x, y) => y[1] - x[1]).slice(0, 4), tot = top.reduce((s, x) => s + x[1], 0) || 1;
     top.forEach(([j, w], c) => { sa[i * 4 + c] = j; wa[i * 4 + c] = w / tot; });
   }
+  yield;
+  if (g.userData.bty) return; g.userData.bty = true;
   for (const k of Object.keys(g.attributes)) g.deleteAttribute(k);
   g.setAttribute('position', new THREE.BufferAttribute(pa, 3)); g.setAttribute('skinIndex', new THREE.BufferAttribute(sa, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(wa, 4));
   g.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(T2) : new Uint16Array(T2), 1)); g.clearGroups();
@@ -350,14 +369,15 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   };
 
   // 머리 소품 자리: 머리 뼈 공간에서 눈 사이 중점 기준, 눈 간격 단위로 잰 윗머리(머리카락 포함)와 피부 범위
-  function headExt(pc, s) {
+  function* headExtG(pc, s) {
     const mid = midOf(s), v = V3(), pts = [], e = { x0: 9, x1: -9, y0: 9, y1: -9, z0: 9, z1: -9, sx0: 9, sx1: -9, sz0: 9, sz1: -9 };
     for (const x of pc) {
       if (x.sl !== AVC[32] || !x.m.visible) continue;
       const g = x.m.geometry, pos = g.attributes.position, ix = g.index, M = x.m.isSkinnedMesh ? headSpace(x.m) : null;
       for (const gr of grps(g)) {
         const sk = isSkin(x.src[gr.materialIndex]?.name || x.src[0]?.name);
-        for (let k = gr.start, n = Mn(gr.start + gr.count, ix ? ix.count : pos.count); k < n; k += 2) {
+        for (let k = gr.start, n = Mn(gr.start + gr.count, ix ? ix.count : pos.count), c = 0; k < n; k += 2) {
+          if (!(++c & 511)) yield;
           v.fromBufferAttribute(pos, ix ? ix.getX(k) : k); if (M) v.applyMatrix4(M); v.sub(mid);
           const X = v.dot(s.rt) / s.d, Y = v.dot(s.u) / s.d, Z = v.dot(s.f) / s.d;
           if (sk) { e.sx0 = Mn(e.sx0, X); e.sx1 = Mx(e.sx1, X); e.sz0 = Mn(e.sz0, Z); e.sz1 = Mx(e.sz1, Z); }
@@ -368,7 +388,8 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     }
     if (e.sx1 < e.sx0) return null;
     e.pts = pts;
-    const fz = Mx(faceDepth(s, .5, 0) ?? -9, faceDepth(s, -.5, 0) ?? -9); e.fz = fz > -9 ? fz : e.sz1 * .85;
+    yield;
+    const f1 = faceDepth(s, .5, 0) ?? -9; yield; const fz = Mx(f1, faceDepth(s, -.5, 0) ?? -9); e.fz = fz > -9 ? fz : e.sz1 * .85;
     return e;
   }
   // 가방 자리: 윗옷 중 몸통 뼈(배,몸통,가슴)에 붙은 정점을 가슴 뼈 공간으로 옮겨 잰 범위
@@ -393,24 +414,28 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   }
   // 얼굴형과 코: 피부 정점만 머리 공간(눈 사이 중점, 눈 간격 단위)에서 옮긴 복제본. 드로콜, 텍스처 추가 없음
   const shapeC = new Map(), sstep = (a, b, x) => { const t = Mn(1, Mx(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  function shapedGeo(m, g0, s, fs, ns) {
+  const shapedGeo = (m, g0, s, fs, ns) => runG(shapedGeoG(m, g0, s, fs, ns));
+  function* shapedGeoG(m, g0, s, fs, ns) {
     const k = g0.uuid + '|' + fs + '|' + ns; let g = shapeC.get(k); if (g) return g;
     const F = AM.style.faceShape[fs] || [0, 0, 0, 0], N = AM.style.noseShape[ns] || 0, M = headSpace(m), Mi = M.clone().invert(), mid = midOf(s), v = V3();
     g = g0.clone(); const pos = g.attributes.position, n = pos.count, X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n);
     let chin = 0, base = 0, bn = 0, zf = -9;
     for (let i = 0; i < n; i++) {
+      if (!(i & 511)) yield;
       v.fromBufferAttribute(pos, i).applyMatrix4(M).sub(mid); X[i] = v.dot(s.rt) / s.d; Y[i] = v.dot(s.u) / s.d; Z[i] = v.dot(s.f) / s.d;
       zf = Mx(zf, Z[i]);
     }
     const bnd = g0.userData.bnd; let bY = -9;
     if (bnd) for (let i = 0; i < n; i++) if (bnd[i] && Y[i] < -.4) bY = Mx(bY, Y[i]); // 목 쪽 열린 가장자리(위쪽 가장자리는 머리카락 속)
     for (let i = 0; i < n; i++) {
+      if (!(i & 1023)) yield;
       if (Z[i] > zf - 1.2 && Y[i] > bY + .3) chin = Mn(chin, Y[i]);
       if (Ma(X[i]) > .38 && Ma(X[i]) < .55 && Y[i] < -.15 && Y[i] > -.7 && Z[i] > zf - .8) { base += Z[i]; bn++; }
     }
     base = bn ? base / bn : zf - .2;
     const [slim, round, short, egg] = F;
     for (let i = 0; i < n; i++) {
+      if (!(i & 511)) yield;
       let x = X[i], y = Y[i], z = Z[i];
       // 앞쪽(얼굴) 정점만, 눈 아래부터 턱까지 점점 세게. 목 아래와 뒤통수는 그대로
       const front = sstep(zf - 2, zf - .9, z), jw = sstep(-.2, chin, y) * front * (bY > -9 ? sstep(bY, bY + .3, y) : 1);
@@ -425,7 +450,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       v.copy(mid).addScaledVector(s.rt, x * s.d).addScaledVector(s.u, y * s.d).addScaledVector(s.f, z * s.d).applyMatrix4(Mi);
       pos.setXYZ(i, v.x, v.y, v.z);
     }
-    g.computeVertexNormals(); g.computeBoundingSphere();
+    yield; g.computeVertexNormals(); yield; g.computeBoundingSphere();
     shapeC.set(k, g);
     while (shapeC.size > 12) { const old = [...shapeC.keys()].find(q => !(act && act.pc.some(x => x.m.geometry === shapeC.get(q)))); if (!old) break; shapeC.get(old).dispose(); shapeC.delete(old); }
     return g;
@@ -451,26 +476,50 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   }
 
   const nf = () => new Promise(r => setTimeout(r, 0));
+  // 아바타 만들기 시간 예산: 4 ms를 넘으면 다음 태스크로 넘긴다(폰에서 한 번에 수백 ms 멈추던 것). 결과는 같다
+  let bT = 0;
+  const gap = async () => { if (performance.now() - bT > 4) { await nf(); bT = performance.now(); } };
+  const sliceG = async it => { for (;;) { await gap(); const r = it.next(); if (r.done) return r.value; } };
+  // 같은 지오메트리를 두 작업이 함께 고치지 않게 진행 중 약속을 나눠 기다린다
+  const inF = new WeakMap(), once = (g, k, mk) => { let m = inF.get(g); if (!m) inF.set(g, m = {}); return m[k] ||= sliceG(mk(g)); };
+  // 키 재기(Box3.setFromObject(model, true)와 같은 계산, 정점 256개마다 쉬어 감)
+  function* measG(model) {
+    const L = []; let ok = true;
+    model.traverse(o => { if (o.geometry !== undefined) { if (!o.geometry.getAttribute('position') || o.isInstancedMesh || o.isBatchedMesh) ok = false; L.push(o); } });
+    if (!ok) return new THREE.Box3().setFromObject(model, true);
+    const b = new THREE.Box3(), v = V3();
+    for (const o of L) {
+      o.updateWorldMatrix(false, false);
+      const pa = o.geometry.getAttribute('position');
+      for (let i = 0; i < pa.count; i++) { if (!(i & 255)) yield; if (o.isMesh === true) o.getVertexPosition(i, v); else v.fromBufferAttribute(pa, i); v.applyMatrix4(o.matrixWorld); b.expandByPoint(v); }
+    }
+    return b;
+  }
   async function buildInst(p) {
     const body = bodies.get(p.body), hId = hairIdOf(p);
     const [base, hGltf, ...pg] = await Promise.all([fGltf(body.url), hId ? fGltf(parts.get(hId).url) : null, ...PARTS.map(s => fGltf(parts.get(p[s]).url))]);
     // 무거운 정점 작업은 프레임을 나눠 한다(한 프레임에 몰려 멈칫하지 않게): 머리 피부 다듬기는 부품마다 처음 한 번
-    await nf();
-    let bt = false; onSk(pg[0].scene, o => { if (!o.geometry.userData.bty && !Array.isArray(o.material) && isSkin(o.material?.name)) { floatGeo(o.geometry); beautify(o.geometry); bt = true; } });
-    if (bt) await nf();
+    await nf(); bT = performance.now();
     const model = base.scene.clone(true), byN = new Map(), pc = []; let sp = null;
     model.traverse(o => { if (o.name) byN.set(o.name, o); });
-    PARTS.forEach((sl, i) => onSk(pg[i].scene, src => {
-      floatGeo(src.geometry); if (sl === AVC[32] && !Array.isArray(src.material) && isSkin(src.material?.name)) beautify(src.geometry); smoothNormals(src.geometry); src.material = toonAll(src.material);
+    for (let i = 0; i < PARTS.length; i++) {
+      const sl = PARTS[i], L = []; onSk(pg[i].scene, o => L.push(o));
+      for (const src of L) {
+        await once(src.geometry, 'f32P', floatGeoG);
+        if (sl === AVC[32] && !Array.isArray(src.material) && isSkin(src.material?.name)) await once(src.geometry, 'btyP', beautifyG);
+        await once(src.geometry, 'smP', smoothNormalsG); src.material = toonAll(src.material);
       const m = new THREE.SkinnedMesh(src.geometry, src.material); m.name = src.name; m.position.copy(src.position); m.quaternion.copy(src.quaternion); m.scale.copy(src.scale);
       (byN.get(src.parent?.name) || model).add(m);
       const bones = src.skeleton.bones.map(b => byN.get(b.name)); if (bones.some(b => !b)) throw Error(p[sl]);
       m.bind(new THREE.Skeleton(bones, src.skeleton.boneInverses), src.bindMatrix); m.castShadow = shCast; m.receiveShadow = m.frustumCulled = false;
       pc.push({ m, src: [].concat(src.material), sl, mn: mainMat(src) });
       if (sl === AVC[32]) sp ||= findEyes(p.head, src);
-    }));
+      }
+    }
+    await gap();
     if (sp) {
-      onSk(pg[0].scene, src => { if (!isSkin(src.material?.name) && !isFace(src.material?.name)) tuckBangs(src, sp); });
+      const tb = []; onSk(pg[0].scene, src => { if (!isSkin(src.material?.name) && !isFace(src.material?.name)) tb.push(src); });
+      for (const src of tb) { await gap(); tuckBangs(src, sp); }
       if (!sp.sf) {
         const list = [], v = V3();
         onSk(pg[0].scene, o => {
@@ -497,10 +546,14 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       if (x.sl !== AVC[32] && m0?.color) origC.set(p[x.sl], '#' + m0.color.getHexString());
       if (x.sl === AVC[32] && x.m.visible) { const hm = x.src.find(s => isHair(s.name) && s.color); if (hm) origH.set(hId || p.head, '#' + hm.color.getHexString()); }
     }
-    const hx = sp && hb ? headExt(pc, sp) : null, chb = byN.get('Chest'), cb = chb ? chestFrame(pc, chb) : null;
+    const hx = sp && hb ? await sliceG(headExtG(pc, sp)) : null; await gap();
+    // 얼굴 그리기(buildFaceMesh)가 쓰는 얼굴 깊이를 미리 재 둔다(같은 인자, 같은 캐시 열쇠). 광선 하나가 약 1 ms
+    if (sp) { for (const sd of [-1, 1]) { await gap(); faceDepth(sp, sd * .5 + sd * .02, .37); await gap(); faceDepth(sp, sd * .5 + sd * .1, -.44); } await gap(); faceDepth(sp, 0, -.76); }
+    const chb = byN.get('Chest'), cb = chb ? chestFrame(pc, chb) : null;
     const sh = []; model.traverse(o => { if (!o.isMesh) for (const [re, v] of PRULES) if (re.test(o.name)) { sh.push([o, v]); break; } });
     for (const [b, v] of sh) b.scale.copy(v);
-    if (!meas.has(p.body)) { model.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(model, true); meas.set(p.body, [b.max.y - b.min.y, b.min.y]); }
+    if (!meas.has(p.body)) { model.updateMatrixWorld(true); const b = await sliceG(measG(model)); meas.set(p.body, [b.max.y - b.min.y, b.min.y]); }
+    await gap();
     const [ht, minY] = meas.get(p.body), sc = 1.76 / Mx(.8, ht), w = Object.assign(new THREE.Group(), { name: AVC[8] });
     w.scale.setScalar(sc); w.position.set(0, -minY * sc, 0); w.add(model);
     const mx = new THREE.AnimationMixer(model), ac = {};
@@ -541,6 +594,12 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
     const gen = ++lGen; status = 'loading';
     try {
       const reuse = act && sameP(act.p, p), ins = reuse ? act : await buildInst(p);
+      if (!reuse) {
+        // 얼굴형 다듬기는 미리 잘게 나눠 만들어 캐시에 넣고(dressInst가 같은 열쇠로 꺼내 씀), 옷 입히기와 색칠은 따로 쉬어 가며
+        const fs = p.fs ?? 1, ns = p.ns ?? 1;
+        if (ins.sp && (fs || ns)) for (const x of ins.pc) if (x.sl === AVC[32] && x.m.isSkinnedMesh && x.src.length === 1 && isSkin(x.src[0].name) && x.m.geometry.userData.bty !== undefined || x.g0) await sliceG(shapedGeoG(x.m, x.g0 || x.m.geometry, ins.sp, fs, ns));
+        await gap(); if (gen === lGen) dressInst(ins, p); await gap();
+      }
       if (gen !== lGen) { if (!reuse) dispInst(ins); return false; }
       paintInst(ins, p);
       if (!reuse) {
