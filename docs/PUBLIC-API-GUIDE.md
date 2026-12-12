@@ -5,8 +5,8 @@
 | 키 | 발급 | 쓰는 곳 |
 |---|---|---|
 | `VWORLD_API_KEY` | https://www.vworld.kr/dev/v4api.do | GIS건물통합정보 (건물 바닥, 층수), `npm run fetch-vworld` |
-| `DATA_GO_KR_API_KEY` | https://www.data.go.kr/ (건축HUB 건축물대장, 소상공인 상가정보 활용신청) | 층수, 주용도, 1층 상호 |
-| `SEOUL_OPEN_API_KEY` | https://data.seoul.go.kr/ | 가로수, 따릉이, 버스, 지하철 같은 서울 공공데이터 |
+| `DATA_GO_KR_API_KEY` | https://www.data.go.kr/ (건축HUB 건축물대장, 소상공인 상가정보, 서울특별시 노선정보조회 활용신청) | 층수, 주용도, 1층 상호, 서울 버스 노선과 정류소 차례(`scripts/fetch-seoul-transit.mjs`) |
+| `SEOUL_OPEN_API_KEY` | https://data.seoul.go.kr/ | 가로수, 따릉이, 버스, 지하철 같은 서울 공공데이터. 지하철,버스 시간대별 승하차와 지하철 시간표는 `scripts/fetch-seoul-transit.mjs` 다음 `scripts/build-seoul-transit-real.mjs` |
 
 V-World는 해외 IP에서 느릴 수 있어 한국 안의 PC에서 받는 편이 낫습니다. 국토정보플랫폼(https://map.ngii.go.kr/)의 수치지형도와 DEM은 파일로 받습니다.
 

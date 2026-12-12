@@ -8645,5 +8645,20 @@
 "퇴근하고 운동 한 판": "Off work. Time for a workout",
 "한 달(추정): 실수령 {i}, 이 몸이 내는 생활비 {c}, 저축 {s}.": "Per month (estimate): take-home {i}, living costs this body pays {c}, savings {s}.",
 "맞벌이 가구라 배우자가 {v}를 벌어 생활비를 나눕니다.": "Dual-income household: the spouse earns {v} and shares the living costs.",
-"외벌이 가구라 이 몸이 생활비를 거의 다 냅니다.": "Single-income household: this body pays almost all living costs."
+"외벌이 가구라 이 몸이 생활비를 거의 다 냅니다.": "Single-income household: this body pays almost all living costs.",
+"{n}분 간격": "every {n} min",
+"{t} 출발": "departs {t}",
+"{y}년 {m}월": "{m}/{y}",
+"노선 {n}개 더": "{n} more routes",
+"노선 정보 없음": "No route data",
+"배차 정보 없음": "No headway data",
+"역 위치는 실제 좌표, 도착 시간은 서울 지하철 실제 시간표예요. 혼잡도는 {ym} 역별 시간대 승하차 하루 평균을 서울 전체 역과 견준 단계예요": "Station locations are real coordinates and arrivals come from the real Seoul subway timetable. Crowding compares the {ym} daily average riders per hour at this station with all Seoul stations",
+"오늘 운행 끝": "No more trains today",
+"운행 시간 아님": "Not in service now",
+"정류소, 노선, 배차 간격, 첫차와 막차는 서울 버스 정보 실제 자료예요. 도착 시간은 배차 간격으로 계산한 예상치이고, 승하차는 {ym} 하루 평균이에요 (버스 {f})": "Stops, routes, headways and first and last buses are real Seoul bus data. Arrival times are estimates from the headway, and rider counts are {ym} daily averages (bus {f})",
+"정류장과 노선 번호는 OpenStreetMap 실제 자료예요. 배차 간격 자료가 아직 없어 도착 시간은 보이지 않아요 (버스 {f})": "Stops and route numbers are real OpenStreetMap data. There is no headway data yet, so arrival times are not shown (bus {f})",
+"지금 이 역 승하차 시간당 {n}명, {c}": "This station now: {n} riders per hour, {c}",
+"지금 이 정류소 승하차 시간당 {n}명, {c}": "This stop now: {n} riders per hour, {c}",
+"마을": "Village",
+"공용": "Shared"
 }
