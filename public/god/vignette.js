@@ -82,7 +82,7 @@ function vars(n, npc, h) {
   return {
     n: n.displayName, a: n.age, o: n.occupation, g: n.districtShort || '', h: a.home?.label || '집', w: a.work?.label || a.home?.label || '일터', l: a.leisure?.label || '동네 공원',
     f: rel('f') || '오랜 친구', c: c ? c + ' 씨' : '옆자리 동료', nb: nb ? nb + ' 씨' : '옆집 이웃',
-    nx: nx ? `${Math.floor(nx[0])}:${String(Math.round(nx[0] % 1 * 60)).padStart(2, '0')} ${J.ak[nx[2]] || ''}` : J.ak.home_rest,
+    nx: nx ? `${Math.floor(nx[0])}:${String(Math.round(nx[0] % 1 * 60)).padStart(2, '0')} ${J.ak[nx[2] === 'lunch_local' && nx[0] >= 16 ? 'dinner_local' : nx[2] === 'lunch_local' && nx[0] < 10 ? 'breakfast_local' : nx[2]] || J.ak[nx[2]] || ''}` : J.ak.home_rest,
     tr: J.tr[(n.uuid.charCodeAt(0) || 0) % J.tr.length],
   };
 }
@@ -140,7 +140,7 @@ export async function start(n, h) {
     if (!me.k) { me.k = L.k; return; }
     if (D.hidden || !asking() || D.getElementById('god-vg') || me.beats >= 2 || L.k === me.k || Date.now() - me.t0 < (me.beats ? 18e4 : 9e4)) return;
     me.k = L.k;
-    const hh = parseFloat(L.k) || 12, ak = String(L.k).replace(/^[\d.]+/, ''), key = /exercise|hike|dog/.test(ak) ? 'outdoor' : ak === 'home_rest' && hh < 19 ? '' : ak;
+    const hh = parseFloat(L.k) || 12, ak = String(L.k).replace(/^[\d.]+/, ''), key = /exercise|hike|dog/.test(ak) ? 'outdoor' : ak === 'home_rest' && hh < 19 ? '' : ak === 'lunch_local' && (hh < 10 || hh >= 16) ? '' : ak; // 점심 장면은 점심때만
     const b = key && pickOne(J.beat[key], n, me.beats + 1, hh); if (!b) return;
     me.beats++; me.t0 = Date.now();
     const v2 = vars(n, npc, hh), when = `${Math.floor(hh)}:${String(Math.round(hh % 1 * 60)).padStart(2, '0')}`, kick = fill(J.ui.k1, { t: when, n: n.displayName });

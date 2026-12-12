@@ -14,7 +14,8 @@ const mix = h => { h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h
 const nextArr = (seed, h) => h - (Date.now() / 1e3 + hash(seed) % h) % h;
 const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ', cho = s => s.replace(/[가-힣]/g, c => CHO[F((c.charCodeAt(0) - 44032) / 588)]);
 const norm = s => s.toLowerCase().replace(/\s+/g, ''), match = (t, q) => !q || norm(t).includes(q) || cho(norm(t)).includes(q);
-const kst = () => new Date().toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false });
+// 폰 시계는 게임 시계(__game.clockH: 깃든 시민의 일과 시계, 미니맵 시계)와 같다. 없을 때만 실제 한국 시각. 날짜(달력, 공휴일)는 실제 날짜
+const kst = () => { const h = window.__game?.clockH?.(); if (!(h >= 0)) return new Date().toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }); const m = Math.floor(h * 60) % 1440; return String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 
 // src/transit-points.js parseTransitPoints 복제 (STPT v1, Overture Maps 정류장, 대여소 점). 번들 밖이라 직접 읽는다.
 const parseSTPT = ab => {
@@ -617,7 +618,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     open = on; root.classList.toggle('on', open); D.body.classList.toggle('ui-modal', open);
     if (open) {
       D.exitPointerLock?.(); if (G.interact?.open) G.interact.close(); // 택시, 가게 창이 열린 채 폰이 위에 겹쳐 떠서 창이 둘이 되던 것
-      if (!sv.gift) G.ensureQuests().then(Q => { if (!sv.gift && Q.addWon(FA.gift)) { sv.gift = 1; msg(T.telco, T.giftMsg); } data.q = Q; refresh(); });
+      // 통신사 가입 선물은 플레이어(신)에게 한 번만: 표시는 신 저장소(__god.s.gift)에. 몸마다 폰 저장소가 바뀌어 몸을 옮길 때마다 받던 것 (7차 비평)
+      const gd = window.__god, got = () => sv.gift || gd?.s?.gift;
+      if (!got()) G.ensureQuests().then(Q => { if (!got() && Q.addWon(FA.gift)) { sv.gift = 1; if (gd?.s) { gd.s.gift = 1; gd.sv?.(); } msg(T.telco, T.giftMsg); } data.q = Q; refresh(); });
       else quests();
       render();
     } else { if (view.contains(D.activeElement)) D.activeElement.blur(); camFx(); }
