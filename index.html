@@ -755,26 +755,42 @@
   <script type="module" src="/src/main.js"></script>
   <script>
     // 배포 도중에 열려 있던 탭: 메모리의 옛 코드가 새 형식 청크, 지형 타일을 받으면 땅과 도로가 빠진다.
-    // 청크나 지형을 못 풀었을 때(streamer가 koop:skew를 보냄), 또는 10분 넘게 숨겨졌다 돌아왔을 때 새 빌드인지 보고 지금 자리로 다시 불러온다.
+    // 청크나 지형을 못 풀었을 때(streamer가 koop:skew를 보냄)만 새 빌드인지 보고 지금 자리로 다시 불러온다.
+    // 10분 넘게 숨겨졌다 돌아왔을 때는 저절로 다시 불러오지 않는다: 배포가 몇 분마다 있어 폰에서 앱을 잠깐 바꿨다 오면
+    // 로딩이 처음부터 다시 시작됐다(2026-12-12 사용자 아이폰). 옛 해시 JS는 pages-keep-assets가 남겨 두므로 옛 탭도 계속 돈다.
+    // 대신 누르면 다시 불러오는 작은 알림만 띄운다.
     (() => {
       const cur = document.querySelector('script[type="module"][src*="assets/"]')?.getAttribute('src');
       if (!cur) return;
-      let busy = 0, hidAt = 0;
-      const check = async () => {
-        if (busy) return; busy = 1; setTimeout(() => { busy = 0; }, 6e4);
+      const busy = [0, 0]; let hidAt = 0;
+      const en = () => document.documentElement.lang === 'en';
+      const go = () => {
+        const q = new URLSearchParams(location.search), g = window.__game, P = g && g.st && g.st.pos;
+        const O = g && g.manifest && g.manifest.origin; if (P && O && isFinite(P.x)) { q.set('lat', (O.lat - P.z / O.kz).toFixed(5)); q.set('lon', (O.lon + P.x / O.kx).toFixed(5)); }
+        location.replace(location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+      };
+      // 알림 자리는 이미 있는 #toast를 빌려 쓴다(화면 겹침 0 규칙). 10초 동안만 누를 수 있다.
+      const offer = () => {
+        const tt = document.getElementById('toast'); if (!tt) return;
+        tt.textContent = en() ? 'New version available. Tap to reload' : '새 버전이 있어요. 누르면 이 자리에서 다시 불러옵니다';
+        tt.style.display = 'block'; tt.style.opacity = 1; tt.style.pointerEvents = 'auto'; tt.style.cursor = 'pointer'; tt.onclick = go;
+        setTimeout(() => { if (tt.onclick === go) { tt.onclick = null; tt.style.pointerEvents = ''; tt.style.cursor = ''; tt.style.opacity = 0; } }, 1e4);
+      };
+      const check = async force => {
+        const k = force ? 1 : 0; if (busy[k]) return; busy[k] = 1; setTimeout(() => { busy[k] = 0; }, 6e4);
         try {
           const t = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '');
           const m = t.match(/<script[^>]*type="module"[^>]*src="([^"]*assets\/[^"]+)"/), nx = m && m[1];
-          if (!nx || nx === cur || sessionStorage.getItem('koop.skew') === nx) return;
+          if (!nx || nx === cur) return;
+          if (!force) { offer(); return; }
+          if (sessionStorage.getItem('koop.skew') === nx) return;
           sessionStorage.setItem('koop.skew', nx);
-          const q = new URLSearchParams(location.search), g = window.__game, P = g && g.st && g.st.pos;
-          const O = g && g.manifest && g.manifest.origin; if (P && O && isFinite(P.x)) { q.set('lat', (O.lat - P.z / O.kz).toFixed(5)); q.set('lon', (O.lon + P.x / O.kx).toFixed(5)); }
-          const tt = document.getElementById('toast'); if (tt) { tt.textContent = document.documentElement.lang === 'en' ? 'A new version is out. Reloading here.' : '새 버전이 나와 이 자리에서 다시 불러옵니다.'; tt.style.display = 'block'; tt.style.opacity = 1; }
-          setTimeout(() => location.replace(location.pathname + (q.toString() ? '?' + q : '') + location.hash), 1200);
+          const tt = document.getElementById('toast'); if (tt) { tt.textContent = en() ? 'A new version is out. Reloading here.' : '새 버전이 나와 이 자리에서 다시 불러옵니다.'; tt.style.display = 'block'; tt.style.opacity = 1; }
+          setTimeout(go, 1200);
         } catch {}
       };
-      addEventListener('koop:skew', check);
-      document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt = Date.now(); else if (hidAt && Date.now() - hidAt > 6e5) check(); });
+      addEventListener('koop:skew', () => check(1));
+      document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt = Date.now(); else if (hidAt && Date.now() - hidAt > 6e5) { hidAt = 0; check(0); } });
     })();
   </script>
 </body>
