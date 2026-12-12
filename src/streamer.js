@@ -497,7 +497,11 @@ const pTerr = (sh, c = '', col = '', rgh = '', nrm = '') => {
   sh.vertexShader = wvV(sh.vertexShader, 'Tr');
   sh.fragmentShader = pFrag(sh.fragmentShader, [['common', T[0] + c], [gl[7], T[1] + col], [gl[8], T[2] + rgh], [gl[9], T[3] + nrm], [gl[10], gl[1]]]);
 };
-export const installTerrainDetail = m => hookM(m, 'seoul-natural-terrain-v2', s => pTerr(s));
+// 땅의 철: 풀과 숲(초록이 도는 땅색)만 겨울엔 마른 잔디와 낙엽 숲의 누런 갈색으로, 단풍철엔 조금 누렇게. 소나무 숲이 섞여 있어 다 바꾸지 않는다(겨울 75%).
+// 날짜 규칙은 treeSeason(추정). 상수로 구워 넣어 프레임 비용 없음
+const seasonGlsl = (z = treeSeason()) => { const [t, a] = z.k === 'bare' ? ['1.25,1.05,.68', .75] : z.k === 'autumn' ? ['1.35,1.,.55', .35 * z.a] : [null, 0];
+  return t && a > .01 ? `{float sgN=clamp((diffuseColor.g-max(diffuseColor.r,diffuseColor.b))/max(diffuseColor.g,1e-3)*4.,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.42,.42,.16)))*vec3(${t}),sgN*${a.toFixed(3)});}\n` : ''; };
+export const installTerrainDetail = m => { const sg = seasonGlsl(); return hookM(m, 'seoul-natural-terrain-v2' + (sg ? '-' + treeSeason().k : ''), s => { pTerr(s); if (sg) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', sg + '#include <emissivemap_fragment>'); }); };
 export function installGroundDetail(mat) {
   const pH = mat.onBeforeCompile, pK = mat.customProgramCacheKey;
   mat.onBeforeCompile = (s, r) => {
