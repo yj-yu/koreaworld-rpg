@@ -8926,5 +8926,12 @@
 "연말정산 서류 챙겨야 하는데..": "need to get my year-end tax papers together..",
 "올림픽공원": "Olympic Park",
 "🔒 점심시간이에요 ({a}시~{b}시)": "🔒 Lunch break ({a}:00 to {b}:00)",
-"🔒 브레이크 타임이에요 ({a}시~{b}시), 저녁 장사 준비 중": "🔒 Break time ({a}:00 to {b}:00), getting ready for dinner"
+"🔒 브레이크 타임이에요 ({a}시~{b}시), 저녁 장사 준비 중": "🔒 Break time ({a}:00 to {b}:00), getting ready for dinner",
+  "메뉴판 가격은 서울 평균값 예시예요. 다 먹고 계산대에서 계산해요": "Board prices are Seoul average examples. Pay at the counter after you eat",
+  "지금까지 {n}개, {w}": "{n} items so far, {w}",
+  "🧾 {s} 주문했어요. 직원이 곧 가져와요": "🧾 Ordered {s}. Staff will bring it soon",
+  "🧾 계산하기 ({n}개)": "🧾 Pay the bill ({n} items)",
+  "💳 {w} 계산했어요. 잘 먹었습니다": "💳 Paid {w}. Thanks for the meal",
+  "💸 돈이 모자라 사장님이 다음에 오면 달라고 했어요": "💸 Not enough money. The owner said to pay next time",
+  "🚪 계산하고 나가기 ({w})": "🚪 Pay and leave ({w})"
 }
