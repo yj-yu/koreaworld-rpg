@@ -8,6 +8,7 @@
 //   아스팔트 판 10 × 6m 칸(가운데,네 모서리가 건물,차도(등급 ≤ 5) 0.5m,물 밖일 때만), 칸 선 2.5m(버스 4m)마다 흰 선
 //   승용차: 칸마다 해시 < 0.4(몸통 + 어두운 유리 윗부분, 색 6가지), 버스: 4m 칸마다 해시 < 0.35, 5대까지(몸통 + 창 띠). 차체 네 모서리도 같은 검사
 // 메시 1개(DC +1): 단위 상자(Lambert + instanceColor), 이름 rest-areas. 충돌체 없음. 지방 청크(manifest에 없는 청크)만
+// [BLDG-B] 정적 차가 없는 빈 칸(버스 줄 u, 승용차 [u, 줄 n, 줄 번호 k])과 주차장 틀, 건물,물 검사 ok(x, z)를 자리마다 scene.userData.restLots(Map 자리 id -> lot)에 넘긴다(public/traffic-ext/rest-stops.js)
 // 번들 밖 모듈(public/props, totalJS 밖): src/street-props-bundle.js가 처음 쓸 때 URL로 받아 make(L).create(o); 자료는 이 모듈 URL 기준(받기 전엔 빈 층)
 export function make(L) {
   const { THREE, createStreetProps, pip, isBldg, run, mergeParts } = L;
@@ -25,7 +26,7 @@ export function make(L) {
   const byChunk = sites => { const m = new Map(); for (const s of sites) { const [x, z] = xzOf(s, 0, s.hw + 40), k = Mfloor(x / C0) + ',' + Mfloor(z / C0); if (!m.has(k)) m.set(k, []); m.get(k).push(s); } return m; };
   const area = P => { let a = 0; for (let i = 0; i < P.length; i += 2) { const j = (i + 2) % P.length; a += P[i] * P[j + 1] - P[j] * P[i + 1]; } return Mabs(a / 2); };
   // 반환 [{ x, y(가운데), z, yaw, s, col }], 기록 placeSteps.last = { sites, built, canopies, tiles, cars, buses }
-  function* placeSteps({ tx, tz, bAt, rd, H, ter, cover, chunks }) {
+  function* placeSteps({ tx, tz, bAt, rd, H, ter, cover, chunks, lots }) {
     const out = [], S = chunks.get(tx + ',' + tz) || [], stat = { sites: 0, built: 0, canopies: 0, tiles: 0, cars: 0, buses: 0 };
     const bld = (x, z) => bAt(x, z).some(o => isBldg(o) && pip(x, z, o.pts));
     const free = (x, z, pad = 0.5) => !bld(x, z) && !rd(x, z, pad, 5) && cover?.(x, z) !== 3 && (!ter || ter(x, z));
@@ -81,11 +82,14 @@ export function make(L) {
       const tileOk = (u, n) => { const t0 = lu0 + Mfloor((u - lu0) / 10) * 10, s0 = nA + Mfloor((n - nA) / 6) * 6; return t0 + 10 <= lu1 + 1e-6 && s0 + 6 <= nB + 1e-6 && rect(t0 + 5, s0 + 3, 5, 3).every(([x, z]) => free(x, z)); };
       // 버스 줄(nA ~ nA + 12)
       let buses = 0;
+      // [BLDG-B] stalls left empty by the static cars (lot for the rest area traffic, public/traffic-ext/rest-stops.js): bus [u], car [u, row n, row k]
+      const lot = { id: s.id, ox: s.ox, oz: s.oz, ux: s.ux, uz: s.uz, nx: s.nx, nz: s.nz, hw: s.hw, nA, lu0, lu1, bus: [], car: [], ok: (x, z) => !bld(x, z) && cover?.(x, z) !== 3 };
       for (let u = lu0 + 2; u + 2 <= lu1; u += 4) {
         if (!tileOk(u, nA + 1) || !tileOk(u, nA + 11)) continue;
         const g = H(...at(u, nA + 6)) + 0.1;
         box(u - 2, nA + 6, g + 0.01, [0.12, 0.02, 12], LINE);
-        if (buses >= 5 || hs(s.id, u, 3) >= 0.35 || !rect(u, nA + 6, 1.3, 5.9).every(([x, z]) => free(x, z, 0.3))) continue;
+        if (!rect(u, nA + 6, 1.3, 5.9).every(([x, z]) => free(x, z, 0.3))) continue;
+        if (buses >= 5 || hs(s.id, u, 3) >= 0.35) { lot.bus.push(u); continue; }
         const c = BUS[Mfloor(hs(s.id, u, 4) * BUS.length)];
         box(u, nA + 6, g + 0.35 + 1.5, [11.5, 3, 2.5], c, yawN);
         box(u, nA + 6, g + 2.55, [11.3, 0.9, 2.54], GLASS, yawN);
@@ -94,16 +98,18 @@ export function make(L) {
       // 승용차 줄: 5m 줄 시작 n(nA + 20부터 7m 통로 / 등 맞댐 번갈아)
       const rows = [];
       for (let n = nA + 20, k = 0; n + 5 <= nB; k++) { rows.push(n); n += 5 + (k % 2 === 0 ? 0 : 7); }
-      for (const n of rows) for (let u = lu0 + 1.25; u + 1.25 <= lu1; u += 2.5) {
+      rows.forEach((n, k) => { for (let u = lu0 + 1.25; u + 1.25 <= lu1; u += 2.5) {
         if (!tileOk(u, n + 0.5) || !tileOk(u, n + 4.5)) continue;
         const g = H(...at(u, n + 2.5)) + 0.1;
         box(u - 1.25, n + 2.5, g + 0.01, [0.12, 0.02, 5], LINE);
-        if (hs(s.id * 7 + n, u, 5) >= 0.4 || !rect(u, n + 2.5, 0.95, 2.3).every(([x, z]) => free(x, z, 0.3))) continue;
+        if (!rect(u, n + 2.5, 0.95, 2.3).every(([x, z]) => free(x, z, 0.3))) continue;
+        if (hs(s.id * 7 + n, u, 5) >= 0.4) { lot.car.push([u, n, k]); continue; }
         const c = CARS[Mfloor(hs(u, s.id + n, 6) * CARS.length)];
         box(u, n + 2.5, g + 0.68, [4.5, 0.75, 1.8], c, yawN);
         box(u, n + 2.4, g + 1.32, [2.4, 0.55, 1.6], GLASS, yawN);
         stat.cars++;
-      }
+      } });
+      if (lots) lots.set(s.id, lot);
       stat.sites++;
     }
     placeSteps.last = stat;
@@ -112,12 +118,15 @@ export function make(L) {
   const MAX = 12000;
   const create = (o, data) => {
     let inner = null, dead = false, loading = !data;
+    // [BLDG-B] lots of the placed rest areas for the traffic (public/traffic-ext/rest-stops.js), handed over like the stops (scene.userData.xs)
+    const lots = new Map();
+    if (o.scene) { o.scene.userData.restLots = lots; }
     const build = d => {
       if (dead || inner) return;
       const sites = sitesOf(d), chunks = byChunk(sites);
       inner = createStreetProps({
         ...o, geometry: mergeParts([[new THREE.BoxGeometry(1, 1, 1), [1, 1, 1]]]), maxCount: MAX, radius: [600, 360], move: 60, target: 'coll', col: true,
-        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, cover: o.coverAt, chunks }) : []; },
+        compute: function* (ctx) { return isKr(o, ctx) ? yield* placeSteps({ ...ctx, cover: o.coverAt, chunks, lots }) : []; },
       });
       inner.mesh.name = 'rest-areas';
       inner.sites = sites;

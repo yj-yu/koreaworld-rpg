@@ -620,6 +620,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   // [BLDG-A] V48 school buses and hagwon vans (refreshParked): hour band key, school-yards mesh (looked up every 2 s), hagwon hubs
   //   (public/data/hagwon-hubs.bin, scripts/bake-hagwon-hubs.mjs) in 1 km cells
   let pkKB = -1, pkYT = -1e9, pkYM = null, pkHG = null, pkHGP = null;
+  // [BLDG-B] rest area traffic (public/traffic-ext/rest-stops.js, lazy): the module, its import, the lot count it last saw
+  let RST = null, rstP = null, pkRL = -1, rsPX = 0, rsPZ = 0;
   const SCHOOL_LIV = [0xf5c400, 0x2b2e33, 1];
   const hagwonNear = (x, z) => { if (!pkHG) return false; const X = Mfloor(x / 1000), Z = Mfloor(z / 1000); for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of pkHG.get((X + a) + ',' + (Z + b)) || []) if ((h[0] - x) ** 2 + (h[1] - z) ** 2 < 22500) return true; return false; };
   let busOrd = 0;
@@ -1376,6 +1378,19 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     },
   };
   let taxiRk = null;
+  // [BLDG-B] pose a rest area actor's parked slot (hidden while away): road height on the road edge, lot asphalt top (+0.1 m) in the lot;
+  // its parked entry moves with it (player car collisions)
+  const restPose = a => {
+    const im = a.im, m = a.pk?.motion; if (!im) return;
+    if (!a.show) { setM(im, a.i, 0, -9999, 0, 0, 0, _zeroScale); if (m) m[4] = m[6] = 1e9; }
+    else {
+      const inLot = a.n >= a.lot.nA - 2, r = inLot ? -1e9 : coll?.roadAt?.(a.x, a.z, heightAt(a.x, a.z) + 1.5), y = r > -1e8 ? r : heightAt(a.x, a.z) + (inLot ? 0.1 : 0);
+      setM(im, a.i, a.x, y, a.z, 0, a.yaw);
+      if (m) { m[4] = a.x; m[5] = y; m[6] = a.z; m[7] = Msin(a.yaw); m[8] = Mcos(a.yaw); m[9] = a.yaw; }
+    }
+    im.instanceMatrix.needsUpdate = true;
+  };
+  const rsCtx = { unseen: (x, z) => unseen(x, z, rsPX, rsPZ), dist: (x, z) => Mhypot(x - rsPX, z - rsPZ), pose: restPose };
 
   // [BLDG-A] rural motorbikes (fz 'rural', public/traffic-ext/freight.js) keep to village roads (c4) like coaches keep to c0: other roads only when no c4 road goes on
   // [BLDG-B] the estimated route a regional bus runs: of the routes through edge e (e.nbs), the one with fewest buses (ties by bus slot).
@@ -1967,7 +1982,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }).catch(() => {});
     const nowT = performance.now(); if (krN && nowT - pkYT > 2000) { pkYT = nowT; pkYM = scene?.getObjectByName('school-yards') || null; }
     const eve = krN && wd >= 1 && wd <= 6 && hr >= 17 && hr < 22, sOff = krN && !(srM?.schoolTime(hr, wd) > 0), kB = (eve ? 1 : 0) + (sOff ? 2 : 0) + (pkYM?.count | 0) * 4;
-    if (!pkL || Mhypot(px - pkX, pz - pkZ) < 30 && pkN === (pkN = uNight.value > 0.5) && pkAV === (pkAV = scene?.userData?.aptStallsV | 0) && pkKB === (pkKB = kB)) return;
+    if (!pkL || Mhypot(px - pkX, pz - pkZ) < 30 && pkN === (pkN = uNight.value > 0.5) && pkAV === (pkAV = scene?.userData?.aptStallsV | 0) && pkKB === (pkKB = kB) && pkRL === (pkRL = krN && RST ? scene?.userData?.restLots?.size | 0 : -1)) return;
     pkKB = kB;
     pkX = px; pkZ = pz;
     const best = PK_K.map(() => []);
@@ -2023,6 +2038,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         }
       }
     }
+    // [BLDG-B] rest area traffic: the actors of the rest area lots within 220 m (traffic-ext/rest-stops.js) take parked slots first
+    if (krN && RST) for (const a of RST.want(scene?.userData?.restLots, px, pz, simTime, hr === hr ? hr : 12)) best[a.j]?.push([-1, a.x, a.z, a.yaw, undefined, 0, a]);
     parked.length = 0;
     best.forEach((a, j) => {
       const im = pkIM[j]; if (!im) return;
@@ -2036,6 +2053,8 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
         if (sh) { packLiv(im, im.pk0 + i, [...TM.shareLivery[(Mround(c[1]) + Mround(c[2])) & 1], 6]); im.instanceColor.needsUpdate = true; (im.pkS ||= new Uint8Array(lim))[i] = 1; }
         else if (was) { im.pkS[i] = 0; C[ci] = im.pkC[ci]; C[ci + 1] = im.pkC[ci + 1]; C[ci + 2] = im.pkC[ci + 2]; im.instanceColor.needsUpdate = true; }
         if (!c) { setM(im, im.pk0 + i, 0, -9999, 0, 0, 0, _zeroScale); continue; }
+        // [BLDG-B] a rest area actor: bound to this slot, posed every frame by restPose
+        if (c[6]) { const a = c[6]; a.im = im; a.i = im.pk0 + i; parked.push(a.pk ||= { motion: new Float64Array(14), len: j === 11 ? 12.4 : j === 7 ? 8.4 : j === 6 ? 5.1 : j === 4 ? 3.6 : 4.7, wid: j === 11 ? 2.5 : j === 7 ? 2.4 : 1.85, edge: PKE, model: im.name }); restPose(a); continue; }
         // [BLDG-A] V46 depot buses in the city's livery (a third reversed, like the running buses); the generic set before the regional plan
         // [BLDG-B] parked buses are empty: livery pattern + 16 keeps the windows dark at night; school buses + 32 blank the LED sign
         //   (scripts/patches/parked-bus-dark.mjs)
@@ -2091,6 +2110,9 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
     }
     // [BLDG-B] regional taxi ranks (traffic-ext/regional.js createTaxiRanks), after the citizens are in the grid
     if (taxiRk && krN) { rkPX = px; rkPZ = pz; taxiRk.frame(dt, simTime, rkCtx); }
+    // [BLDG-B] regional rest area traffic (traffic-ext/rest-stops.js): cars and coaches in and out of the lots, trucks overnight
+    if (krN && !rstP) rstP = import(/* @vite-ignore */ rxUrl.replace('regional.js', 'rest-stops.js')).then(m => { RST = m.createRestStops(); pkX = NaN; }, () => {});
+    if (RST && krN) { const g = globalThis.__game?.hour; rsPX = px; rsPZ = pz; RST.frame(dt, simTime, g ?? (rushH === rushH ? rushH : 12), rsCtx); }
     if (!ridingAgent) {
       if (car) addOb(playerCarPos.x, playerCarPos.y, playerCarPos.z, 2.2, 3, null);
       else if (st?.mode !== 'fly') addOb(px, py, pz, 0.5, 2, null);
@@ -2335,7 +2357,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
   }
   return {
     siren,
-    root, graph, agents, parked, wanted, update, autopilot, get autopiloting() { return AP.on; }, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
+    root, graph, agents, parked, wanted, update, get restStops() { return RST; }, autopilot, get autopiloting() { return AP.on; }, breakables, setBreakableLayers: l => breakables.setLayers(l), nearestBus, toggleBusRide, readySignals, readySignalGlb, readyBusStops, readyRoadNames, readyIntersections,
     onTeleport(pos) { ridingAgent = null; lastLightPx = NaN; refreshRegional(pos.x, pos.z); initSpawn(pos.x, pos.z); },
     // 간선 끝 신호의 차량 신호값(SIGNAL_VEH), 신호 없으면 -1, 화살표가 있으면 음수 아닌 값에 +2
     tlS,
@@ -2359,7 +2381,7 @@ export function createTrafficManager({ scene, manifest, heightAt, sampleTerrainP
       return {
         nodes: nodes.length, edges: edges.length, viaductEdges: vEdges.length, onViaduct,
         hanBridgeEdges: edges.filter(e => e.bridge).length, hanMaskedEdges: graph.maskedHanEdges,
-        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) }, cyclists: cyc?.stats || null, rush: krN && RX?.rushDensity ? { hour: rushH, density: RX.rushDensity(rushH) } : null, taxiRanks: taxiRk && { ranks: taxiRk.ranks.length, ...taxiRk.stats }, regionalCoach: krCo && { terminals: krCo.terminals, routes: krCo.routes, viaX: krCo.viaX, names: krCo.names }, intercity: IC && { ...IC.stats, here: IC.dirs.filter(d => d.entry).map(d => d.f + '-' + d.t), coaches: agents.filter(a => a.ic && a.active).length },
+        lights: lights.length, realSignalsLoaded, activeHeads: activeHeadCount, activeLights: activeHeadCount >> 1, busStops: busStops.length, realBusStops, regionalBus: krB && { routes: krR.length, numbered: krR.filter(r => r.est === 1).length, stops: krB.stops, edges: krB.edges, ms: +krB.ms.toFixed(1) }, cyclists: cyc?.stats || null, rush: krN && RX?.rushDensity ? { hour: rushH, density: RX.rushDensity(rushH) } : null, taxiRanks: taxiRk && { ranks: taxiRk.ranks.length, ...taxiRk.stats }, regionalCoach: krCo && { terminals: krCo.terminals, routes: krCo.routes, viaX: krCo.viaX, names: krCo.names }, restStops: RST && { ...RST.stats, lots: RST.lots.size, bound: [...RST.lots.values()].reduce((t, L) => t + L.A.filter(a => a.im).length, 0), shown: [...RST.lots.values()].reduce((t, L) => t + L.A.filter(a => a.im && a.show).length, 0) }, intercity: IC && { ...IC.stats, here: IC.dirs.filter(d => d.entry).map(d => d.f + '-' + d.t), coaches: agents.filter(a => a.ic && a.active).length },
         aptParking: { candidates: pkAN, placed: pkAP },
         activeBuses, activeCars, riding: !!ridingAgent, emergency: EM?.stats || null, roadworks: RW?.stats || null, schoolRuns: SR?.stats || null, nightServices: NS?.stats || null, terminals: TB?.stats || null, coachPlan: krCo && { terminals: krCo.terminals, routes: krCo.routes, viaX: krCo.viaX, names: krCo.names, miss: (krCo.miss || []).slice(0, 8) }, perf: { ...perfN },
       };

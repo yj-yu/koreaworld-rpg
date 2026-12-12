@@ -10,6 +10,10 @@ const D = globalThis.document, { hypot, floor, min, max, sin, cos, PI, round, at
 const KEY = 'seoulworld-rpg.news';
 const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); x ^= x >>> 15; x = Math.imul(x, 2246822507); x ^= x >>> 13; return x >>> 0; };
 const u01 = s => hs(s) / 4294967296;
+// 날씨 특보 정체(node 테스트용으로 내보냄): 날씨 종류(k: wxSnow 등, 없으면 null)가 바뀔 때만 gen 을 올림.
+// id 는 종류, KST 날짜, 시도, gen: 같은 날씨가 이어지는 동안은 구가 바뀌어도 같은 id(뉴스 띠는 id 마다 한 번)
+export const wxGen = (st, k) => { if (k !== st.k) { st.k = k; if (k) st.gen = (st.gen || 0) + 1; } return st.gen || 0; };
+export const wxId = (k, day, sd, gen) => `${k}:${day}:${sd}:${gen}`;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const fmt = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 const H = 36e5, DAY = 864e5, KST = 9 * H;
@@ -150,7 +154,8 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   const region = () => { const t = performance.now(); if (t - rgT > 2000) { rgT = t; let bd = Infinity; for (const r of regs) { const d = hypot(r[2] - P.x, r[3] - P.z); if (d < bd) { bd = d; rg = r; } } } return rg; };
   const mySido = () => region()[0];
   // 날씨 상태에서 나오는 특보 (켜진 순간을 기억)
-  const wx = { cur: null };
+  // 특보 한 건 = 날씨가 바뀐 한 번(gen). 걷다가 가까운 구가 바뀌어 글을 다시 만들어도 id 는 그대로라 띠,카드가 다시 뜨지 않음
+  const wx = { cur: null, k: null, gen: 0 };
   function weatherEvent() {
     const W = G.weather, mode = W?.mode, L = W?.liveData, t = now(), K = kstDay(t), h = new Date(t + KST).getUTCHours();
     const live = L?.source === 'open-meteo-seoul', c = live ? L.tempC : null;
@@ -158,13 +163,14 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     if (mode === 'rain') k = 'wxRain'; else if (mode === 'snow') k = 'wxSnow'; else if (mode === 'haze') k = 'wxHaze';
     else if ((K.m >= 6 && K.m <= 8) && h >= 12 && h < 18 && (live ? c >= 33 : u01(K.key + 'heat') < .5)) k = 'wxHeat';
     else if ((K.m === 12 || K.m <= 2) && h >= 5 && h < 10 && (live ? c <= -12 : u01(K.key + 'cold') < .35)) k = 'wxCold';
+    wx.gen = wxGen(wx, k);
     if (!k) return (wx.cur = null);
     const R0 = region(), inSeoul = R0[0] === '서울', tx = (!live && T[k + 'G']) || T[k], spots = k !== 'wxRain' && k !== 'wxSnow' ? null : !inSeoul ? [[R0[0] + ' ' + R0[1], 0, 0]] : k === 'wxRain' ? J.flood : J.icy;
     if (wx.cur?.wk === k && wx.cur.rg === R0[1]) return wx.cur;
     const sp = spots?.[hs(K.key + k) % spots.length];
     const v = { p: sp?.[0] || '', c: c != null ? round(c) : (k === 'wxHeat' ? 33 : -12) };
     const [x, z] = !sp ? [] : inSeoul ? toXZ(sp[1], sp[2]) : [R0[2], R0[3]];
-    return (wx.cur = { k: 'wx', wk: k, rg: R0[1], sd: R0[0], id: k + ':' + K.key + ':' + (sp?.[0] || ''), e: tx[0], n: fmt(tx[1], v), b: fmt(tx[2], v), s: t, t: t + 6 * H, ...(sp ? { x, z, r: 380, jam: .6 } : {}), city: k === 'wxHaze' ? .8 : k === 'wxHeat' ? .75 : k === 'wxCold' ? .8 : 1, p: 3, live: 1 });
+    return (wx.cur = { k: 'wx', wk: k, rg: R0[1], sd: R0[0], id: wxId(k, K.key, R0[0], wx.gen), e: tx[0], n: fmt(tx[1], v), b: fmt(tx[2], v), s: t, t: t + 6 * H, ...(sp ? { x, z, r: 380, jam: .6 } : {}), city: k === 'wxHaze' ? .8 : k === 'wxHeat' ? .75 : k === 'wxCold' ? .8 : 1, p: 3, live: 1 });
   }
   const active = () => { const t = now(), a = today().filter(e => e.s <= t && t < e.t), w = weatherEvent(); if (w) a.push(w); for (const p of posted) if (p.t > t && p.x != null) a.push(p); return a; };
   const posted = [], dup = new Map();
@@ -275,13 +281,16 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     }
     tk.classList.toggle('brk', !!brk); tk.classList.add('on');
   }
+  // 날씨 특보 카드는 같은 특보(id)를 세션에 한 번만(다른 사건과 1등이 바뀌거나 반경을 드나들어도 다시 안 뜸)
   let hereId = '', hereT = 0;
+  const hereWx = new Set();
   function hereCard() {
     let best = null, bs = 0;
     for (const e of act) if (e.x != null && e.r) { const d = hypot(e.x - P.x, e.z - P.z); if (d < e.r && 1 - d / e.r + (e.p || 1) > bs) { bs = 1 - d / e.r + (e.p || 1); best = e; } }
     const id = best?.id || '';
     if (id === hereId) { if (best && performance.now() - hereT > 12000) here.classList.remove('on'); return; }
     hereId = id; hereT = performance.now();
+    if (best?.k === 'wx') { if (hereWx.has(id)) { here.classList.remove('on'); return; } hereWx.add(id); }
     here.classList.toggle('on', !!best); if (!best) return;
     const tags = [best.crowd > 1.2 && `${T.crowdUp} ${best.crowd.toFixed(1)}x`, best.jam > .3 && `${T.jamUp} ${round(best.jam * 60)}%`].filter(Boolean);
     here.innerHTML = `<small>${T.here}</small><b>${best.e} ${esc(best.n)}</b><span>${esc(best.b)}</span>${tags.length ? `<div>${tags.map(s => `<em>${s}</em>`).join('')}</div>` : ''}`;
