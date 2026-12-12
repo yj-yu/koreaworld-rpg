@@ -13,6 +13,7 @@ const god = () => window.__god || { s: {}, sv() {} };
 const CSS = `#god-wish{position:fixed;left:12px;bottom:206px;z-index:11;max-width:min(330px,70vw);padding:6px 12px 6px 10px;border-radius:14px;background:#1c1530e6;border:1px solid #fbbf2455;
 color:#f1f5f9;font:600 12px/1.4 system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;box-shadow:0 4px 14px #0005;pointer-events:none;transition:opacity .3s,border-color .3s}
 #god-wish small{display:block;color:#fbbf24;font-size:10.5px;font-weight:800;letter-spacing:.04em}#god-wish em{font-style:normal;color:#c4b5fd;font-weight:700;margin-left:4px}
+#god-wish .au{pointer-events:auto;cursor:pointer;display:block;margin-top:4px;padding:3px 9px;border:0;border-radius:99px;background:#7c3aed;color:#fff;font:700 11px system-ui,sans-serif}#god-wish .au.on{background:#475569}
 #god-wish.ok{border-color:#4ade80aa}#god-wish.ok small{color:#4ade80}body.photo-mode #god-wish{display:none}
 body.mb-touch #god-wish{left:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 274px);max-width:58vw;font-size:11.5px}
 body.mb-touch.mb-land #god-wish{bottom:calc(env(safe-area-inset-bottom,0px) + 224px)}`;
@@ -51,10 +52,88 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
   cur = me;
   G()?.ensureQuests?.().then(q => { me.won0 = q.state.won; }, () => {});
   const dirOf = (x, z, p) => L(J.ui.dirs[Math.round(((Math.atan2(x - p.x, p.z - z) * 57.3 + 360) % 360) / 45) & 7]);
-  const show = sub => { el.innerHTML = `<small><span>${esc(fill(L(J.ui.k), v))}</span></small><span translate="no">${esc(text)}</span>${sub ? `<em>${sub}</em>` : ''}`; };
+  let sub0 = '';
+  const show = sub => { sub0 = sub; if (me.done) return; el.innerHTML = `<small><span>${esc(fill(L(J.ui.k), v))}</span></small><span translate="no">${esc(text)}</span>${sub ? `<em>${sub}</em>` : ''}<button type="button" class="au${me.au ? ' on' : ''}">${esc(L(me.au ? J.ui.autoOff : J.ui.auto))}</button>${me.au?.m ? `<em>${esc(me.au.m)}</em>` : me.note ? `<em>${esc(me.note)}</em>` : ''}`; };
+  const note = t => { me.note = L(t); clearTimeout(me.nt); me.nt = setTimeout(() => { me.note = ''; show(sub0); }, 4000); show(sub0); };
   show('');
+  // 알아서 하기: 누르면 소원 장소(친구, 쉬는 곳, 맞는 가게, 가까운 시민, 일터)로 걸어가고(멀면 버스, 지하철로 친다) 도착하면 그 일을 시작한다.
+  // 가게는 메뉴를 열고, 시민은 말을 건다. 사람이 방향키나 조이스틱을 쓰면 바로 멈춘다.
+  const MV = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'];
+  const xz = a => { const O = G()?.manifest?.origin; return a && O && Number.isFinite(+a.lat) ? { x: (+a.lon - O.lon) * O.kx, z: -(+a.lat - O.lat) * O.kz } : null; };
+  const pickT = () => {
+    const p = G().st.pos, a = n.anchors || {};
+    if (w.k === 'meet' || w.k === 'stay') return { x: at.x, z: at.z, r: w.k === 'meet' ? 20 : 8 };
+    if (w.k === 'earn') { const q = xz(a.work || a.home); return q && { ...q, r: 15, job: 1 }; }
+    if (w.fx.includes('talk')) { // 가까운 시민 (지금 깃든 사람 말고)
+      let best = null, bd = 400; for (const ag of npc.active || []) { if (!ag?.npc || ag.npc.uuid === n.uuid) continue; const d = Math.hypot(ag.x - p.x, ag.z - p.z); if (d < bd) { bd = d; best = ag; } }
+      return best && { ag: best, get x() { return best.x; }, get z() { return best.z; }, r: 2.5 };
+    }
+    // 이 소원에 맞는 가게: 실제 간판(signs.js signInfo) 이름을 가게 종류로 나누고, 그 종류 메뉴에 맞는 활동이 있는지 본다 (city-interact.json)
+    const CI = me.ci; if (!CI) return null;
+    const ok = new Set(Object.entries(CI.menu).filter(([, m]) => m.some(r => w.fx.includes(r[2]))).map(([k]) => k));
+    let best = null, bd = 1500;
+    for (const grp of G().streamer.root?.children || []) for (const o of grp.children) for (const sg of o.userData.signInfo || []) {
+      const d = Math.hypot(sg[0] - p.x, sg[1] - p.z); if (d >= bd || sg[2] - (G().heightAt?.(sg[0], sg[1]) ?? p.y) > 7) continue; // 위층 간판(바닥에서 7m 넘게)은 걸어 들어갈 수 없다
+      const hit = CI.re.find(([, re]) => !re || re.test(sg[3])), k = hit && (hit[1] || sg[4] === 0 ? hit[0] : 'info');
+      if (ok.has(k) || (sg[4] === 0 && w.fx.includes("eat"))) /* 간판 분류 0 = 음식점 */ { bd = d; best = { x: sg[0], z: sg[1], r: 4.5, shop: sg[3], c: { kind: 'shop', sk: k, x: sg[0], z: sg[1], d: 0, r: 5, name: sg[3], cat: sg[4], icon: hit?.[2] || '🏬', label: sg[3] + ' ' + (hit?.[3] || '') } }; }
+    }
+    if (best || me.again) return best;
+    // 근처 간판이 아직 없으면(거리 글씨는 가까운 청크만 만든다) 그 사람의 단골 장소로 먼저 가서 다시 찾는다
+    const q = xz(a.leisure || a.home); return q && { ...q, r: 25, again: 1 };
+  };
+  const kd = e => { if (me.au && e.isTrusted && MV.includes(e.code)) auStop(J.ui.autoStop); };
+  const pd = e => { if (me.au && e.target?.closest?.('#mb-stickzone,#mb-stick')) auStop(J.ui.autoStop); };
+  const auStop = msg => {
+    const A = me.au; if (!A) return; me.au = null; cancelAnimationFrame(A.raf); if (A.w) G()?.keys?.delete('KeyW');
+    removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true);
+    msg ? note(msg) : show(sub0);
+  };
+  const auStart = async () => {
+    const g = G(); if (!g?.st) return;
+    if (g.st.mode === 'drive' || g.st.mode === 'fly') g.setMode?.('walk'); // 차나 하늘에서 누르면 내려서 걷는다
+    if (g.st.mode !== 'walk') return note(J.ui.autoWait);
+    if (w.k === 'act' && !w.fx.includes('talk') && !me.ci) {
+      const cj = await fetch(U('data/city-interact.json')).then(r => r.json()).catch(() => null);
+      if (cj) me.ci = { menu: cj.menu || {}, re: cj.shop.map(([k, re, icon, verb]) => [k, re && new RegExp(re, 'i'), icon, verb]) };
+    }
+    // 간판 글씨는 청크가 들어온 뒤 조금 늦게 생기므로 몇 초 다시 찾아본다
+    let T = pickT();
+    for (let i = 0; i < (me.again ? 8 : 3) && (!T || T.again) && !me.done; i++) { await new Promise(r => setTimeout(r, 1000)); T = pickT() || T; }
+    if (!T) return note(J.ui.autoNone);
+    const A = me.au = { T, t0: performance.now(), lt: performance.now(), lp: null, st: 0, w: 0, m: T.shop || '' };
+    addEventListener('keydown', kd, true); addEventListener('pointerdown', pd, true); show(sub0);
+    const P = g.st.pos;
+    const arrive = async () => {
+      if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
+      if (T.ag) { await npc.openDrawer?.(T.ag.npc.uuid); await npc.chat?.(T.ag.npc.uuid); return auStop(); }
+      if (T.shop) { const ci = await g.ensureInteract?.(); for (let i = 0; i < 8 && ci?.current?.kind !== 'shop'; i++) await new Promise(r => setTimeout(r, 200)); ci?.current?.kind === 'shop' ? ci.use?.() : ci?.run?.(T.c); return auStop(); } // 문 앞에서 그 가게 메뉴를 연다 (E 키와 같은 창)
+      if (T.again) { me.au = null; me.again = 1; cancelAnimationFrame(A.raf); removeEventListener('keydown', kd, true); removeEventListener('pointerdown', pd, true); return auStart(); }
+            if (T.job) { (await g.phone?.())?.go?.('job'); return auStop(); }
+      if (w.k === 'stay') { A.m = L(J.ui.autoStay); show(sub0); return; } // 머무르는 동안은 그대로 둔다 (1초 점검이 시간을 센다)
+    };
+    const step = () => {
+      if (me.au !== A) return;
+      A.raf = requestAnimationFrame(step);
+      const now = performance.now(), dt = (now - A.lt) / 1e3; A.lt = now;
+      if (g.st.mode !== 'walk' || me.done) return auStop();
+      if (A.arr) return;
+      const d = Math.hypot(T.x - P.x, T.z - P.z);
+      if (d <= T.r) { A.arr = 1; return void arrive(); }
+      if (d > 350 && !A.tp) { // 멀면 버스나 지하철을 탄 것으로 치고 근처 길로 옮긴다
+        A.tp = 1; if (A.w) { g.keys.delete('KeyW'); A.w = 0; }
+        const r = g.streamer.nearestRoad?.(T.x, T.z, 60), q = r || { x: T.x, z: T.z };
+        A.m = L((d < 1500 ? J.ui.autoBus : J.ui.autoSub).replace('{m}', Math.round(d / 1000 * (d < 1500 ? 4 : 2.5) + 5))); show(sub0); // 이동 시간은 거리로 어림 (추정)
+        void g.teleport(q.x, q.z).then(() => { A.lp = null; A.st = 0; A.tp = 2; }); return;
+      }
+      if (A.tp === 1) return;
+      g.st.camYaw = Math.atan2(T.x - P.x, T.z - P.z) - Math.PI; if (!A.w) { g.keys.add('KeyW'); A.w = 1; }
+      if ((A.st += dt) > 2) { if (A.lp && Math.hypot(P.x - A.lp[0], P.z - A.lp[1]) < .8 && d < 9) { A.arr = 1; return void arrive(); } /* 벽이나 사람에 막혀도 가까우면 도착 */ if (A.lp && Math.hypot(P.x - A.lp[0], P.z - A.lp[1]) < .8) { g.keys.delete('KeyW'); A.w = 0; const q = T.ag ? { x: T.x + 1.5, z: T.z + 1.5 } : (g.streamer.nearestRoad?.(T.x, T.z, 25) || T); void g.teleport(q.x, q.z); } A.lp = [P.x, P.z]; A.st = 0; }
+    };
+    A.raf = requestAnimationFrame(step);
+  };
+  el.onclick = e => { if (!e.target.closest('.au')) return; me.au ? auStop() : void auStart(); };
   const finish = async () => {
-    if (me.done) return; me.done = true;
+    if (me.done) return; auStop(); me.done = true;
     s.w[n.uuid] = day(); s.wn = (s.wn || 0) + 1; (s.wd ||= {})[day()] = (s.wd[day()] || 0) + 1;
     for (const k of Object.keys(s.wd)) if (k !== day()) delete s.wd[k];
     const k = Object.keys(s.w); if (k.length > 300) delete s.w[k[0]];
@@ -84,7 +163,7 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
   const onAct = e => { const d = e.detail || {}; if (!me.done && w.k === 'act' && w.fx.includes(d.fx) && d.u !== n.uuid) finish(); };
   addEventListener('koop:act', onAct);
   const tm = setInterval(() => {
-    const L = npc.life; if (!L || L.n !== n) return stop();
+    const life = npc.life; if (!life || life.n !== n) return stop();
     if (me.done || D.hidden) return;
     const p = G()?.st?.pos; if (!p) return;
     if (w.k === 'earn') {
@@ -97,7 +176,7 @@ export async function start({ n, sit, v, npc, fill, onDone }) {
     if (d <= 40) { me.t++; if (me.t >= w.s) return finish(); show(esc(fill(L(J.ui.stay), { s: w.s - me.t }))); }
     else show(`${Math.round(d)}m ${dirOf(at.x, at.z, p)}`);
   }, 1000);
-  me.stop = () => { clearInterval(tm); removeEventListener('koop:act', onAct); el.remove(); };
+  me.stop = () => { auStop(); clearInterval(tm); removeEventListener('koop:act', onAct); el.remove(); };
   return text;
 }
 

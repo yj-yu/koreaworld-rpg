@@ -428,6 +428,7 @@
       <div class="ui-row"><div><b>미니맵</b></div><button type="button" class="ui-tog" data-g="mini"><i></i></button></div>
       <div class="ui-row"><div><b>추천 단축키</b><small>메뉴 막대 아래, 지금 상황에 맞는 키 안내</small></div><button type="button" class="ui-tog" data-g="tips"><i></i></button></div>
       <div class="ui-row"><div><b>미니맵 북쪽 고정</b><small>끄면 보는 방향이 위로 오게 돌아갑니다</small></div><button type="button" class="ui-tog" data-g="mup"><i></i></button></div>
+      <div class="ui-row"><div><b>도시 거리 소리</b><small>광역시에서 시장 웅성임/갈매기/버스 소리를 작게 (녹음 없는 합성음)</small></div><button type="button" class="ui-tog" data-g="snd"><i></i></button></div>
       <div class="ui-row"><div><b>단축키 안내 막대</b><small>왼쪽 아래, H 키로도 켜고 끔</small></div><button type="button" class="ui-tog" data-g="dock"><i></i></button></div>
       <div class="ui-row"><div><b>Language, 언어</b><small>화면 문구만 바꾸고 간판과 지명은 한국어로 둡니다</small></div><div class="ui-seg ui-lang" translate="no"><button type="button" data-lang="ko">한국어</button><button type="button" data-lang="en">English</button></div></div>
       <div class="ui-acts"><button type="button" class="ui-b" data-a="reset">기본값으로 되돌리기</button></div>
@@ -511,17 +512,27 @@
       // 그 장소 가까운 역 출구 앞 보도를 고른다. 자동 테스트(webdriver)와 ?spawn=default, 주소의 lat/lon은 예전처럼 서울대입구역 또는 그 좌표
       const qp0 = new URLSearchParams(location.search);
       if (!navigator.webdriver && qp0.get('spawn') !== 'default' && !qp0.get('lat')) {
-        window.__bootSpawnP = Promise.race([fetch(new URL('data/npc/spawn-pool.json', document.baseURI)).then(r => r.json()).then(P => {
+        // 풀 받기가 5초를 넘으면(느린 휴대폰 망) 부팅은 서울대입구역으로 먼저 가고, 풀이 늦게 오면 그때 시민을 골라 고르기 칸을 띄운다
+        // (main.js가 window.__bootSpawn을 시작 버튼 때 다시 읽고, npc-spawn.js가 그 사람의 역 출구로 옮긴다)
+        const poolP = fetch(new URL('data/npc/spawn-pool.json', document.baseURI)).then(r => r.json()).then(P => (window.__spawnPool = P));
+        const pickFrom = P => {
           const c = P.c[Math.floor(Math.random() * P.c.length)], b = c[1][Math.floor(Math.random() * c[1].length)], e = P.exits[b[2]];
-          window.__spawnPool = P;
           return { lat: e[0], lon: e[1], hd: e[2], stn: e[3], u: c[0], h: b[0] + Math.random() * (b[1] - b[0]), d: b[3], bi: c[1].indexOf(b) };
-        }), new Promise(ok => setTimeout(() => ok(null), 5000))]).catch(() => null);
+        };
+        // 누구에게 깃들까 (public/npc/who-pick.js): 운명 카드 3장, 마음 힘든 사람, 찾기, 나와 닮은 사람, 내 이름으로. 고른 시민은 bs를 그 자리에서 바꾼다
+        // (main.js가 같은 객체를 window.__bootSpawn으로 들고 있다가 시작할 때 npc-spawn.js에 넘긴다)
+        const who = v => {
+          window.__ldWho = { bs: v, pick: o => { manual = true; Object.assign(bs, o); setPick(bs.lat, bs.lon, '', true); }, self: () => { manual = true; window.__spawnPick || setPick(37.4812, 126.9527, '서울대입구역', false); }, lbl: () => { if (!window.__spawnPick) locEl.textContent = defLbl(); } };
+          import(new URL('npc/who-pick.js', document.baseURI).href).then(m => m.mount()).catch(() => {});
+        };
+        window.__bootSpawnP = Promise.race([poolP.then(pickFrom), new Promise(ok => setTimeout(() => ok(null), 5000))]).catch(() => null);
         window.__bootSpawnP.then(v => {
           bs = v || null; if (!manual) setPick(v ? v.lat : 37.4812, v ? v.lon : 126.9527, '', true);
-          // 누구에게 깃들까 (public/npc/who-pick.js): 운명 카드 3장, 마음 힘든 사람, 찾기, 나와 닮은 사람, 내 이름으로. 고른 시민은 bs를 그 자리에서 바꾼다
-          // (main.js가 같은 객체를 window.__bootSpawn으로 들고 있다가 시작할 때 npc-spawn.js에 넘긴다)
-          if (v) window.__ldWho = { bs: v, pick: o => { manual = true; Object.assign(bs, o); setPick(bs.lat, bs.lon, '', true); }, self: () => { manual = true; window.__spawnPick || setPick(37.4812, 126.9527, '서울대입구역', false); }, lbl: () => { if (!window.__spawnPick) locEl.textContent = defLbl(); } },
-            import(new URL('npc/who-pick.js', document.baseURI).href).then(m => m.mount()).catch(() => {});
+          if (v) return who(v);
+          poolP.then(P => {
+            if (document.getElementById('loading')?.style.display === 'none') return;
+            const w = pickFrom(P); window.__bootSpawnP = Promise.resolve(w); bs = window.__bootSpawn = w; if (!manual) setPick(w.lat, w.lon, '', true); who(w);
+          }).catch(() => {});
         });
       }
       const defLbl = () => bs ? (bs.nm ? bs.nm + ' (' + bs.stn + '역 근처)' : '랜덤 시민 (' + bs.stn + '역 근처)') : bs === undefined && window.__bootSpawnP ? '랜덤 시민 고르는 중…' : '서울대입구역 (기본)';
@@ -691,7 +702,7 @@
       // 작은 옆 카드 끌어 옮기기와 폰에서 작게(public/ui/side-dock.js)
       setTimeout(() => import(new URL('ui/side-dock.js', document.baseURI).href).then(m => m.start()).catch(() => {}), 1500);
       if (s.m) { const bt = () => (window.__game && window.__game.scene ? gm('me.js').then(m => m.boot()).catch(() => {}) : setTimeout(bt, 3000)); setTimeout(bt, 6000); }
-      addEventListener('koop:act', e => { if (e.detail?.fx === 'possess') setTimeout(() => window.__game?.ensureNpc?.().then(n => { const c = n.life?.n; return c && gm('descend.js').then(m => m.play(window.__game, c.displayName)).catch(() => {}).then(() => n.life?.n === c && gm('vignette.js').then(m => m.start(c))); }).catch(() => {}), 1200); });
+      addEventListener('koop:act', e => { if (e.detail?.fx === 'possess' && !e.detail.quiet) setTimeout(() => window.__game?.ensureNpc?.().then(n => { const c = n.life?.n; return c && gm('descend.js').then(m => m.play(window.__game, c.displayName)).catch(() => {}).then(() => n.life?.n === c && gm('vignette.js').then(m => m.start(c))); }).catch(() => {}), 1200); });
       const KM = { Slash: 'door', KeyM: 'door', KeyG: 'sky', KeyT: 'tod', KeyN: 'tod', KeyO: 'fix' }, SH = { KeyT: 'twin', KeyY: 'whatif', KeyI: 'gov', KeyU: 'social', KeyL: 'space' };
       addEventListener('keydown', e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) return; const id = (e.shiftKey ? SH : KM)[e.code]; if (id) hit(id); }, true);
       const CK = [['[data-sim="twin"]', 'twin'], ['[data-sim="whatif"]', 'whatif'], ['[data-sim="gov"],#mb-gov', 'gov'], ['[data-sim="social"],#mb-social', 'social'], ['#oss-btn', 'fix'], ['#mb-btn-fly', 'sky'], ['[data-a="door"]', 'door']];
@@ -744,26 +755,42 @@
   <script type="module" src="/src/main.js"></script>
   <script>
     // 배포 도중에 열려 있던 탭: 메모리의 옛 코드가 새 형식 청크, 지형 타일을 받으면 땅과 도로가 빠진다.
-    // 청크나 지형을 못 풀었을 때(streamer가 koop:skew를 보냄), 또는 10분 넘게 숨겨졌다 돌아왔을 때 새 빌드인지 보고 지금 자리로 다시 불러온다.
+    // 청크나 지형을 못 풀었을 때(streamer가 koop:skew를 보냄)만 새 빌드인지 보고 지금 자리로 다시 불러온다.
+    // 10분 넘게 숨겨졌다 돌아왔을 때는 저절로 다시 불러오지 않는다: 배포가 몇 분마다 있어 폰에서 앱을 잠깐 바꿨다 오면
+    // 로딩이 처음부터 다시 시작됐다(2026-12-12 사용자 아이폰). 옛 해시 JS는 pages-keep-assets가 남겨 두므로 옛 탭도 계속 돈다.
+    // 대신 누르면 다시 불러오는 작은 알림만 띄운다.
     (() => {
       const cur = document.querySelector('script[type="module"][src*="assets/"]')?.getAttribute('src');
       if (!cur) return;
-      let busy = 0, hidAt = 0;
-      const check = async () => {
-        if (busy) return; busy = 1; setTimeout(() => { busy = 0; }, 6e4);
+      const busy = [0, 0]; let hidAt = 0;
+      const en = () => document.documentElement.lang === 'en';
+      const go = () => {
+        const q = new URLSearchParams(location.search), g = window.__game, P = g && g.st && g.st.pos;
+        const O = g && g.manifest && g.manifest.origin; if (P && O && isFinite(P.x)) { q.set('lat', (O.lat - P.z / O.kz).toFixed(5)); q.set('lon', (O.lon + P.x / O.kx).toFixed(5)); }
+        location.replace(location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+      };
+      // 알림 자리는 이미 있는 #toast를 빌려 쓴다(화면 겹침 0 규칙). 10초 동안만 누를 수 있다.
+      const offer = () => {
+        const tt = document.getElementById('toast'); if (!tt) return;
+        tt.textContent = en() ? 'New version available. Tap to reload' : '새 버전이 있어요. 누르면 이 자리에서 다시 불러옵니다';
+        tt.style.display = 'block'; tt.style.opacity = 1; tt.style.pointerEvents = 'auto'; tt.style.cursor = 'pointer'; tt.onclick = go;
+        setTimeout(() => { if (tt.onclick === go) { tt.onclick = null; tt.style.pointerEvents = ''; tt.style.cursor = ''; tt.style.opacity = 0; } }, 1e4);
+      };
+      const check = async force => {
+        const k = force ? 1 : 0; if (busy[k]) return; busy[k] = 1; setTimeout(() => { busy[k] = 0; }, 6e4);
         try {
           const t = await fetch(location.pathname + '?v=' + Date.now(), { cache: 'no-store' }).then(r => r.ok ? r.text() : '');
           const m = t.match(/<script[^>]*type="module"[^>]*src="([^"]*assets\/[^"]+)"/), nx = m && m[1];
-          if (!nx || nx === cur || sessionStorage.getItem('koop.skew') === nx) return;
+          if (!nx || nx === cur) return;
+          if (!force) { offer(); return; }
+          if (sessionStorage.getItem('koop.skew') === nx) return;
           sessionStorage.setItem('koop.skew', nx);
-          const q = new URLSearchParams(location.search), g = window.__game, P = g && g.st && g.st.pos;
-          const O = g && g.manifest && g.manifest.origin; if (P && O && isFinite(P.x)) { q.set('lat', (O.lat - P.z / O.kz).toFixed(5)); q.set('lon', (O.lon + P.x / O.kx).toFixed(5)); }
-          const tt = document.getElementById('toast'); if (tt) { tt.textContent = document.documentElement.lang === 'en' ? 'A new version is out. Reloading here.' : '새 버전이 나와 이 자리에서 다시 불러옵니다.'; tt.style.display = 'block'; tt.style.opacity = 1; }
-          setTimeout(() => location.replace(location.pathname + (q.toString() ? '?' + q : '') + location.hash), 1200);
+          const tt = document.getElementById('toast'); if (tt) { tt.textContent = en() ? 'A new version is out. Reloading here.' : '새 버전이 나와 이 자리에서 다시 불러옵니다.'; tt.style.display = 'block'; tt.style.opacity = 1; }
+          setTimeout(go, 1200);
         } catch {}
       };
-      addEventListener('koop:skew', check);
-      document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt = Date.now(); else if (hidAt && Date.now() - hidAt > 6e5) check(); });
+      addEventListener('koop:skew', () => check(1));
+      document.addEventListener('visibilitychange', () => { if (document.hidden) hidAt = Date.now(); else if (hidAt && Date.now() - hidAt > 6e5) { hidAt = 0; check(0); } });
     })();
   </script>
 </body>

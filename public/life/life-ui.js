@@ -32,7 +32,10 @@ export async function mountUi(c) {
   function body() {
     if (tab === 'me') {
       const s = moodScore(), m = moodOf(s), L = mls();
-      return `<div class=lf-mood style="--mc:${m[3]}"><span>${m[1]}</span><div><small>${T.moodNow}</small><b>${m[2]}</b>${bar(s, m[3])}</div></div>`
+      // 지금 몸: 욕구, 능력, 지갑, 집, 관계는 이 몸의 것, 레벨과 권능은 신의 것 (public/god/body.js)
+      const bn = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n;
+      return `<p class=lf-note>🫀 ${bn ? fill(T.bodyNpc, { n: esc(bn.displayName), a: bn.age, j: esc(bn.occupation || '') }) : T.bodyMe} ${T.bodyNote}</p>`
+        + `<div class=lf-mood style="--mc:${m[3]}"><span>${m[1]}</span><div><small>${T.moodNow}</small><b>${m[2]}</b>${bar(s, m[3])}</div></div>`
         + `<h4>${T.needsH}</h4>` + J.needs.map(([k, i, l]) => `<div class=lf-need><span>${i} ${l}</span>${bar(sv.n[k], sv.n[k] < 20 ? '#ef4444' : sv.n[k] < 45 ? '#f59e0b' : '#22c55e')}<em>${sv.n[k].toFixed(0)}</em></div>`).join('')
         + `<h4>${T.mlH}</h4><div class=lf-mls>` + (L.map(([k, t]) => { const x = J.moodlets[k]; return `<span class="${x[2] < 0 ? 'neg' : ''}">${x[0]} ${x[1]} <b>${x[2] > 0 ? '+' : ''}${x[2]}</b><small>${max(1, round((t - Date.now()) / 6e4))}분</small></span>`; }).join('') || `<small>${T.noMl}</small>`) + '</div>'
         + `<h4>${T.hpH} <b class=lf-hp>💖 ${round(sv.hp)}</b></h4><p class=lf-note>${T.hpNote}</p>`

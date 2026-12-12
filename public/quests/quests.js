@@ -23,6 +23,9 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
   const obj = (v, fb = {}) => v && typeof v === 'object' ? v : fb, sv = obj(ldJ(SKEY));
   const state = { xp: +sv.xp || 0, won: +sv.won || 0, visited: obj(sv.visited), jobsDone: obj(sv.jobsDone, { taxi: 0, delivery: 0, bus: 0 }), photos: obj(sv.photos), gates: obj(sv.gates) };
   const thumbs = new Map(), save = () => svJ(SKEY, state);
+  // 레벨과 경험치, 탐험 기록은 신의 것이고 돈(won)은 지금 깃든 몸의 지갑이다 (public/god/body.js)
+  addEventListener('koop:body-save', save);
+  addEventListener('koop:body', () => { state.won = +obj(ldJ(SKEY)).won || 0; save(); try { upHud(true); } catch {} });
 
   function reward(xp, won = 0) {
     state.xp += xp; state.won += won; save(); dispatchEvent(new CustomEvent('koop:log', { detail: { k: 'done' } })); // 플레이 기록(public/god/playlog.js)
