@@ -227,7 +227,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const lnB = (id, L) => `<span class=ln style="background:${L[id]?.color || '#64748b'}">${esc(String(id).replace('신분당', '신'))}</span>`;
   // 영어 화면: 장소 이름은 사전이나 로마자로 (번역기는 이름처럼 보이지 않는 이름을 한국어로 둠, 4차 비평: 택시 목적지 19곳 중 7곳 한국어)
   const nm = t => (window.__i18n?.on && /[가-힣]/.test(t) ? window.__i18n.en(t) : t);
-  const placeRows = (fn, extra, pick = l => l) => pick(find(q)).map(([d, p]) => row(p.e, nm(p.name), `${esc(p.k)}<span>, </span>${dir(p)}${T.dirSfx}`, dist(d) + (extra ? '<br>' + extra(p) : ''), () => fn(p))).join('') || note(T.none);
+  const once = l => { const s = new Set(); return l.filter(([, p]) => !s.has(nm(p.name)) && s.add(nm(p.name))); }; // 이름이 같은 곳은 가까운 하나만 (5차 비평)
+  const placeRows = (fn, extra, pick = l => l) => pick(once(find(q))).map(([d, p]) => row(p.e, nm(p.name), `${esc(p.k)}<span>, </span>${dir(p)}${T.dirSfx}`, dist(d) + (extra ? '<br>' + extra(p) : ''), () => fn(p))).join('') || note(T.none);
   const search = ph => `<input id=ph-q placeholder="${ph}" value="${esc(q)}" autocomplete=off><div id=ph-l></div>`;
   const shut = fn => () => { close(); fn(); };
 

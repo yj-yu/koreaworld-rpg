@@ -35,6 +35,7 @@
 #ph .row .e { font-size: 19px; width: 26px; text-align: center; flex: none; }
 #ph .row .t { flex: 1; min-width: 0; }
 #ph .row .t b, #ph .row .t small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ph .row .t b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; } /* 이름은 두 줄까지 (5차 비평: 택시 목적지가 잘려 구별이 안 됨) */
 #ph .row .t small { color: #94a3b8; font-size: 11px; margin-top: 1px; }
 #ph .row .r { font-size: 11.5px; color: #cbd5e1; text-align: right; flex: none; font-variant-numeric: tabular-nums; }
 #ph .ln { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 10.5px; font-weight: 800; color: #fff; text-align: center; line-height: 17px; }
