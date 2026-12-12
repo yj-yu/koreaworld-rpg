@@ -6,6 +6,7 @@ import { createCityCore } from './city-core.js';
 import { FOOD_DATA } from './food-data.js';
 import { RAIL_DATA } from './rail-data.js';
 import { createRailCore } from './rail-core.js';
+import { createHopper, HOP_GOAL, HOP_REWARD, METRO_ORDER } from './hopper-core.js';
 import { PHOTO_DATA } from './photo-data.js';
 import { createPhotoCore } from './photo-core.js';
 import { createSeasonFx, kstMonth } from './season-core.js';
@@ -130,6 +131,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
   try { const tEl = D.getElementById?.('toast'); if (tEl && !tEl.getAttribute?.('aria-live')) { tEl.setAttribute('role', 'status'); tEl.setAttribute('aria-live', 'polite'); } } catch {}
   // 철도 여행 카드(순간이동이 KTX,SRT 역에 내릴 때)와 철도 여행자 도장. 도장은 같은 저장 객체의 .rail
   const rail = createRailCore(RAIL_DATA, toXZ, core.saved);
+  // 광역시 기차 순례(hopper-core.js): 하루(한국 시간 날짜) 안에 기차 여행으로 광역시 HOP_GOAL 곳, J 창 카드(hopperCard)
+  const hopper = createHopper(core.saved, rail);
   const card = Object.assign(D.createElement('div'), { id: 'rail-card' });
   card.setAttribute('aria-live', 'polite'); card.setAttribute?.('role', 'status');
   D.body.appendChild(card);
@@ -146,7 +149,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
     let t = null;
     if (tp && tp !== seenTp) { seenTp = tp; if (!(tp[2] < performance.now() - 5e3)) t = rail.trip(tp[0], tp[1], x, z); }
     const ev = rail.stamp(x, z);
-    if (t) railCard(t, ev);
+    if (t) { railCard(t, ev); hopTrip(t, tp); }
     else for (const s of ev.stamped) toast?.(`🚄 철도 여행자 도장: ${s.name} (${rail.progress().got}/${rail.progress().n}) +${R.rail[0]} XP`);
     for (const l of ev.lines) setTimeout(() => toast?.(`🚆 ${l.name} 모든 역 도장! +${R.railLine[0]} XP`), 2200);
     if (ev.complete) setTimeout(() => show(`<div class="cb-name">🏆 철도 여행자</div><div class="cb-line"></div><div class="cb-meta">KTX,SRT 주요 역 ${rail.stations.length}곳 도장 완성 +${R.railAll[0]} XP, ${R.railAll[1].toLocaleString()}원</div>`), 4400);
@@ -696,6 +699,31 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 100%}
     });
   }
   const railSummary = () => rail.progress();
+  // 기차 여행이 광역시 역에 닿으면 오늘 목록에 더하고 알림(철도 카드 6.5 초 뒤), 오늘 처음 목표면 배지 띠(처음 한 번 보상)
+  function hopTrip(t, tp, now = Date.now()) {
+    const ev = hopper.onTrip(t, tp?.[0], tp?.[1], now), R = HOP_REWARD;
+    if (!ev.counted) return ev;
+    const n = Math.min(ev.cities.length, HOP_GOAL);
+    if (ev.done) {
+      if (ev.first) { try { reward?.(R[0], R[1]); } catch {} }
+      setTimeout(() => show(`<div class="cb-name">🏅 광역시 기차 순례</div><div class="cb-line"></div><div class="cb-meta"><span>하루에 광역시 ${HOP_GOAL}곳을 기차로 다녔어요</span>${ev.first ? ` <span>+${R[0]} XP</span> <span>${R[1].toLocaleString()}원</span>` : ''}</div>`), 7000);
+    } else if (ev.added.length && n < HOP_GOAL) setTimeout(() => toast?.(`🚄 광역시 기차 순례: 오늘 ${n}/${HOP_GOAL} (${ev.added.join('/')})`), 7000);
+    save();
+    return ev;
+  }
+  // J 창 '전국 도시' 탭 카드: 오늘 간 광역시(✅/⬜), 오늘 탄 기차, 가장 많이 간 날, 배지, 다음 기차(바로 기차 여행이 되는 안 간 광역시 역)로 단추
+  function hopperCard(x, z, now = Date.now()) {
+    const s = hopper.state(now), nx = hopper.next(x, z, now);
+    const cities = METRO_ORDER.map(c => `${s.cities.includes(c) ? '✅' : '⬜'} <span>${c}</span>`).join(SEP);
+    const legs = s.legs.length ? s.legs.map(([a, b]) => `<span>${a}</span> → <span>${b}</span>`).join('<br>') : '<span>오늘 탄 기차가 아직 없어요</span>';
+    const meta = [`<span>가장 많이 간 날 ${s.best}곳</span>`, s.badge ? `<span>🏅 배지 (해낸 날 ${s.days}일)</span>` : ''].filter(Boolean).join(SEP);
+    return {
+      got: !!s.badge, title: `${s.badge ? '🏅' : '🚄'} 광역시 기차 순례 (오늘 ${s.got}/${s.goal})`,
+      desc: `${cities}<br>${legs}<br>${meta}<br><small>하루(한국 시간 날짜) 안에 KTX,SRT 로 광역시 ${HOP_GOAL}곳을 오가면 배지예요. 기차역 800 m 안으로 순간이동하면 기차 여행이에요</small>`,
+      btns: nx ? [[`🚄 다음 기차: ${nx.st.name}`, () => teleport?.(nx.st.x, nx.st.z, nx.st.name)]] : [],
+      next: nx,
+    };
+  }
 
   // 퀘스트 창 '전국 도시' 탭 맨 위 여행 요약 카드와 공유 문구(클립보드만, 네트워크 없음)
   function journeySummary() {
@@ -1518,7 +1546,7 @@ body.photo-mode #view-hint{display:none}`;
     };
   }
   const guide = () => buildGuide(guideFacts()).map(g => ({ ...g, desc: sectionHtml(g) }));
-  const api = { get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
+  const api = { hopper, hopperCard, hopTrip, get stargaze() { return stargaze; }, checkStars, get nightSky() { return nightSky; }, cine, cineArrive, mapView, todayCard, todayState, scenic, album, checkScene, frameScene, albumCard, tasting, checkTaste, tasteNow, tasteCard, guide, guideFacts, tick: amb(tick), get toastLevel() { return toastLevel; }, setToastLevel, toastCard, exportCode, importCode, openImport, closeImport, saveCard, weekly, checkWeek, weekCard, legends, checkLegend, legendCard, checkRadio, radioState, get radioLast() { return radioLast; }, sun, checkSun, sunCard, metro, checkMetro, metroCard, achieveCard, achieveCats, achieveCands, cards, foodCards, foodSummary, railCards, railSummary, checkRail, rail, photoCards, checkPhoto, photo, checkSeason, season, checkTrip, trips, checkMarket, marketCard, market, night, checkNight, checkPost, makePostcard, tour, tourCard, startTour, stopTour, checkTour, get nightStalls() { return nStalls; }, dropNight, souv, souvenirCard, fest, checkFest, festCard, checkFestStalls, checkFestPins, get festStalls() { return fStalls; }, get festPins() { return festPins; }, dropFestStalls, pass, checkPass, passCard, qz, qlog, view, checkView, viewCard, openQuiz, answer, closeQuiz, queueQuiz, quizCard, get quiz() { return quiz; }, festFor, get deco() { return deco; }, dropDeco, get stalls() { return stalls; }, dropStalls, journeySummary, summaryCard, shareText, copyShare, mark, unmark, core, hint: () => hintV, get current() { return core.current; }, summary: () => ({ cities: core.stampCount(), complete: core.completeCount(), total: core.cities.length }) };
   if (G) G.cities = api;
   return api;
 }
