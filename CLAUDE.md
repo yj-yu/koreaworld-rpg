@@ -44,3 +44,8 @@
 
 ## 6. 배포
 앱(`dist/`)은 GitHub Pages와 Cloudflare Pages, 큰 청크와 GLB는 Cloudflare R2(`VITE_ASSET_BASE_URL`)로 나눌 수 있습니다. 캐시 헤더는 `public/_headers`에 있습니다.
+
+## 7. 기여 기록
+- 기여도는 [CONTRIBUTORS.md](CONTRIBUTORS.md)에 점수, 비율, 한 일, 감사 인사로 남습니다. 점수는 `scripts/credits.mjs`가 `main`의 git 기록에서만 계산하고, 매일 `Contribution ledger` 워크플로가 `credits/ledger.jsonl`에 덧붙입니다. 규칙은 `credits/rules.json`.
+- 품질 검사를 통과해 프로젝트를 나아가게 한 변경만 셉니다. 원장, 이메일 해시 매핑, 점수를 손으로 고치지 않고, 규칙을 바꾸면 버전과 변경 기록을 올립니다. `npm run credits:check`(test:oss, CI)가 막습니다.
+- AI 커밋은 맡긴 사람 몫입니다. 메인테이너가 아닌 사람의 일이면 `Requested-by: <github-login>` 트레일러를 넣고, 남의 작업을 머지하면 `credits/people.json`에 영어와 한국어 감사 note를 더한 뒤 `node scripts/credits.mjs render`. 자세한 것은 `AGENTS.md` 7장.

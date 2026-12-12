@@ -1,5 +1,5 @@
 // 자동 주행(Z) 점검: 플레이어 차가 실제 청크 차도 안에서, 차로 가운데로, 신호를 지키고, 다른 차와 겹치지 않고 목적지까지 간다.
-// Usage: node tests/autopilot-drive.mjs   (AP_ONLY=이름 한 곳만, AP_DEBUG=1 자세히)
+// Usage: node tests/autopilot-drive.mjs   (AP_ALL=1 8곳, AP_ONLY=이름 한 곳만, AP_DEBUG=1 자세히, AP_HB=1 급제동 위치, AP_PATH=1 경로)
 // 차량 물리는 src/fleet/index.js updateGroundVehicle의 지상 주행 식을 그대로 옮겨 쓴다(경사,건물 충돌 제외).
 
 import assert from 'node:assert/strict';
@@ -126,6 +126,7 @@ try {
     // 길 위 고정 장애물: 경로 150 m, 700 m 뒤쯤 여러 차로 간선 가운데에 기둥(반지름 0.8 m)을 세운다.
     // 한 번은 차도 안 차로 중 맨 오른쪽만 남기고 모두 막고, 한 번은 맨 오른쪽만 막는다(옆 차로로 비켜 가야 한다).
     piers.length = 0;
+    if (process.env.AP_PATH) console.log(name, 'PATH', AP.path.slice(0, 14).map((e, i) => `${e.id}(${Math.round(e.L)},${Math.round(AP.off[i])},${Math.round(Math.atan2(e.dx0, e.dz0) * 57)}>${Math.round(Math.atan2(e.dx1, e.dz1) * 57)},sep${e.sep | 0},c${e.c})`).join(' '));
     { const XX = traffic.apm.X; let acc = 0, want = 150, pat = trips.indexOf(trips.find(t => t[0] === name)) % 2;
       for (let i = 1; i < AP.path.length - 1 && want < 1e9; i++) {
         const e = AP.path[i], nl = XX.laneCount(e);
@@ -155,7 +156,7 @@ try {
       { const h = stepCar(car, spec, dt); if (h && !inHit) sHits++; inHit = !!h; } st.pos.copy(car.pos); t += dt; dist += Math.hypot(car.pos.x - px, car.pos.z - pz);
       if (k % 15 === 0) loadAround(car.pos.x, car.pos.z);
       const v = car.speed, a = (v - prevV) / dt; prevV = v;
-      if (a < -6 && Math.abs(v - a * dt) > 1) { hard++; const w = AP.why, kk = pushed ? 'push' : !w || !w.length ? String(w) : w[2] === 0.6 ? 'signal' : w[2] === 0.3 ? 'dest' : w[3] ? 'lead' + (w[4] ? 'Pred' : '') + (w[3].kind ? 'P' : '') : 'other'; hb[kk] = (hb[kk] || 0) + 1; }
+      if (a < -6 && Math.abs(v - a * dt) > 1) { const w = AP.why, kk = pushed ? 'push' : !w || !w.length ? String(w) : w[2] === 0.6 ? 'signal' : w[2] === 0.3 ? 'dest' : w[3] ? 'lead' + (w[4] ? 'Pred' : '') + (w[3].kind ? 'P' : '') : 'other'; hb[kk] = (hb[kk] || 0) + 1; if (!pushed) hard++; if (process.env.AP_HB) console.log(name, "HB", kk, Math.round(car.pos.x), Math.round(car.pos.z), v.toFixed(1), a.toFixed(1), "e", AP.path[AP.k].id, Math.round(AP.s), "goalD", AP.goalD | 0, JSON.stringify(AP.why?.slice?.(0, 3)), JSON.stringify(car.ai), spec.accel, spec.brake, !!AP.rv); }
       const yr = car.steer * v / Math.max(3, spec.length * 0.85) / (1 + Math.abs(v) / 30);
       if (Math.abs(yr * v) > maxLatAcc) maxLatAcc = Math.abs(yr * v);
       jerk += Math.abs(car.steer - prevSt); prevSt = car.steer;
@@ -202,6 +203,7 @@ try {
     console.log('[autopilot-drive]', JSON.stringify(r));
   }
   traffic.dispose();
+  // 급제동은 AI 차에 받혀 밀린 프레임(push)을 빼고 센다.
   // 기준(2026-12-12 고치기 전 같은 경로): 켜면 교통 갱신이 매 프레임 오류(앞차 판단에서 ag.edge 없음), 코너 횡가속 최대 21 m/s², 신호 위반 경로당 0~4.
   // 앞 AI 차들의 신호 대기,교착 줄은 시간마다 달라 도착은 대부분(75% 이상)만 본다.
   const arrived = rows.filter(r => r.arrived).length;
