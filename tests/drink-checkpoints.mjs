@@ -78,6 +78,9 @@ const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => 0, kindA
 setTrafficMeta(JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/traffic-meta.json'), 'utf8')));
 const ws = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8'));
 await loadTrafficPack('models/traffic-pack.fmb');
+// The checkpoint site is drawn per night (roadworks.js chkNight(Date.now())), so pin the clock to one night: 2026-12-17 23:00 KST.
+// Otherwise the test checks a different arterial every day, and on some nights (2026-12-18) only one car reaches the officer in 5 min.
+{ const real = Date.now.bind(Date), t0 = real(), FIXED = Date.UTC(2026, 11, 17, 14); Date.now = () => FIXED + (real() - t0); }
 globalThis.__game = { env: { tod: 'night' }, hour: 23, weekday: 5, chk: true }; // 금요일 밤, 검문 켬(요일 고정 점검은 __game.chk)
 const st = { pos: new THREE.Vector3(X, 0, Z), mode: 'walk', yaw: 0, vy: 0, onGround: true, camYaw: 0 };
 const scene = new THREE.Scene();
