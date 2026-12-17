@@ -47,6 +47,10 @@ globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
   assert.ok(JSON.parse(fs.readFileSync('public/data/phone-feed.json', 'utf8')).sz.drinkChk?.length >= 2, '시민 글'); }
 console.log('[PASS] 1. 날짜, 요일, 시간, 밤 불빛, 폰 소식');
 
+// The site is the nearby arterial with the smallest (place, night) hash, and the night comes from Date.now(), so the scenario below used to
+//   change with the day the test ran (it broke when Korea time passed midnight into 18 December 2026). Pin the night to Friday 18 December 2026,
+//   23:00 KST; the clock still advances from there.
+{ const real = Date.now.bind(Date), t0 = real(), FRI = Date.UTC(2026, 11, 18, 14); Date.now = () => FRI + (real() - t0); }
 const ROOT = process.cwd();
 const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')), O = manifest.origin;
 globalThis.fetch = async url => {
@@ -96,7 +100,13 @@ assert.ok(mesh && mesh.geometry.attributes.position.count > 500, '라바콘, 순
 console.log(`[info] checkpoint chain c${zone.ch[0].e.c}, ${zone.lane + 1} lanes, ${zone.L | 0} m, cones ${zone.s0 | 0}..${zone.s3 | 0}`);
 // 3) 5분: 차가 서서 검사받고 지나감
 const S = a => a.edge.rw.o + a.motion[0];
-const [mx, mz] = (() => { const [e, s] = RWM.chainLoc(zone.ch, zone.s0 - 40); let i = 0; for (; i + 2 < e.cumLen.length && e.cumLen[i + 1] < s; i++); return [e.pts[i * 2], e.pts[i * 2 + 1]]; })();
+// The observer stands on the verge (half the road width + 4 m off the centre line), not on the carriageway: on the centre line a car in the
+//   inner lane stops for the person, the lane backs up before the cones, and on the nights the site hash picks such a spot under two cars get checked.
+const [mx, mz] = (() => {
+  const [e, s] = RWM.chainLoc(zone.ch, zone.s0 - 40); let i = 0; for (; i + 2 < e.cumLen.length && e.cumLen[i + 1] < s; i++);
+  const dx = e.pts[i * 2 + 2] - e.pts[i * 2], dz = e.pts[i * 2 + 3] - e.pts[i * 2 + 1], d = Math.hypot(dx, dz) || 1, off = (e.w || 12) / 2 + 4;
+  return [e.pts[i * 2] - dz / d * off, e.pts[i * 2 + 1] + dx / d * off];
+})();
 st.pos.set(mx, 0, mz);
 const viol = [];
 let stopped = 0;
