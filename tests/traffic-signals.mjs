@@ -342,7 +342,10 @@ try {
   testAgent.motion[4] = signalEdge.mx;
   testAgent.motion[6] = signalEdge.mz;
   // 서 있던 차는 출발 반응 0.5~1.1초 뒤에 움직인다(앞차부터 차례 출발), 그래서 1.8초를 본다.
+  // 발진 가속도는 승용차 2.6 m/s²(추정)까지라 1.8초에는 막 움직이기 시작했고(시속 5 km 이상), 3.3초에 시속 14 km를 넘는다.
   for (let k = 0; k < 36; k++) traffic.update(0.05, farPlayer, null);
+  assert.ok(testAgent.motion[1] > 1.5, `AI vehicle must start on Green, speed=${testAgent.motion[1].toFixed(2)}`);
+  for (let k = 0; k < 30; k++) traffic.update(0.05, farPlayer, null);
   assert.ok(testAgent.motion[1] > 4.0, `AI vehicle must accelerate on Green, speed=${testAgent.motion[1].toFixed(2)} who=${testAgent._who} act=${testAgent.active} e=${testAgent.edge?.id}/${signalEdge.id} s=${testAgent.motion[0].toFixed(1)}/${SL.toFixed(1)} dw=${testAgent.motion[2]}`);
 
   // 건대입구의 짧은 좌회전 연결로. 앞 범퍼가 정지선에 닿을 때 차는 아직 이전 간선에 있다.
@@ -388,7 +391,8 @@ try {
     for (let k = 0; k < 102; k++) traffic.update(1/30, viewer, null);
     assert.ok(testAgent.motion[0] < line && testAgent.motion[1] === 0, 'Yield to crossing traffic after stopping');
     traffic.setSimTime(offset + 19.5);
-    for (let k = 0; k < 44; k++) {
+    // 44프레임에서 60프레임으로 늘림: 출발 반응 뒤 발진 가속도 2.6 m/s²(추정)로 정지선을 1 m 넘기까지 2초쯤 걸린다.
+    for (let k = 0; k < 60; k++) {
       traffic.update(1/30, viewer, null);
       assert.ok(testAgent.motion[1] <= 4.18, 'Creep through a right turn on red');
     }

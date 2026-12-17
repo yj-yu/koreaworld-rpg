@@ -300,7 +300,8 @@ try {
   st.pos.set(-3348,0,5560);
   startOn(a,cross,0,[447.687,0,3,3,-3361.663,0,5637.214,.964,-.268],join,-2.487);
   startOn(bus,ramp,1,[125.263,7.397,0,3,-3372.64,0,5634.061,.991,.136],join,1.875);
-  for (let j=0; j<180; j++) {
+  // 9초에서 13초로 늘림: 버스 발진 가속도를 실제만큼(1.3 m/s², 추정) 낮춰 합류로에 올라서기까지 시간이 더 걸린다.
+  for (let j=0; j<260; j++) {
     traffic.update(.05,st.pos);
     const m=bus.motion, n=a.motion;
     if (j < 58) assert.ok(Math.hypot(m[4]-n[4],m[6]-n[6]) > (bus.len+a.len)/2, 'bus clipped the stopped car');
@@ -328,7 +329,8 @@ try {
   startOn(taxi,upper,0,[21.142,16.295,0,3,4995.905,0,1418.109,-.298,-.955],straight,-3.667);
   startOn(truck,reverse,2,[8.599,14.383,0,3,4982.272,0,1387.516,.268,.964],branch,8.333);
   let arrived=false;
-  for (let j=0; j<65; j++) {
+  // 3.25초에서 6.5초로 늘림: 트럭 발진 가속도 1.3 m/s²(추정)로 양보 뒤 갈림길에 올라서기까지 시간이 더 걸린다.
+  for (let j=0; j<130; j++) {
     traffic.update(.05,st.pos);
     const m=taxi.motion, n=truck.motion;
     if (taxi.edge===straight) arrived=true;
