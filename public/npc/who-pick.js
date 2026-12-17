@@ -17,21 +17,21 @@ const AK = {
 };
 const HARD = { lonely: '외로움', busy: '시간에 쫓김', low: '지침' }, hardOf = s => HARD[s] || (/^st_/.test(s) ? '스트레스' : '');
 const NK = 'seoulworld-rpg.who.v1'; // 지난번 고른 방법과 내 이름
-const CSS = `#ld-who{width:100%;max-width:420px;display:flex;flex-direction:column;gap:7px;font-size:12px;color:var(--ink-2,#cbd5e1)}
+const CSS = `#ld-who{width:100%;max-width:100%;display:flex;flex-direction:column;gap:7px;font-size:12px;color:var(--ink-2,#cbd5e1)}
 #ld-who .wh-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}#ld-who .wh-hd b{color:#fff;font-size:13px;font-weight:800}
 #ld-who button{all:unset;cursor:pointer;box-sizing:border-box}#ld-who .wh-t{display:flex;gap:6px;flex-wrap:wrap}
 #ld-who .wh-t button,#ld-who .wh-hd button{padding:3px 9px;border-radius:999px;background:#ffffff14;border:1px solid #ffffff22;font-size:11px;font-weight:700;color:#e2e8f0;white-space:nowrap}
 #ld-who .wh-t button:hover,#ld-who .wh-hd button:hover{background:#ffffff2a;color:#fff}#ld-who .wh-t button.on{background:#f8fafc;color:#0b0f16}
 #ld-who .wh-cs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding-bottom:2px;min-height:72px}
 #ld-who .wh-c{flex:0 0 calc((100% - 12px)/3);min-width:112px;padding:7px 8px;border-radius:10px;background:#ffffff0d;border:1px solid #ffffff1c;display:flex;flex-direction:column;gap:1px;text-align:left;transition:background .14s,border-color .14s}
-#ld-who .wh-c:hover{background:#ffffff1a}#ld-who .wh-c.on{border-color:#fbbf24;background:#fbbf2418;box-shadow:0 0 0 1px #fbbf24 inset}
+#ld-who .wh-c:hover{background:#ffffff1a}#ld-who .wh-c.on{border-color:#f2c078;background:#f2c07818;box-shadow:0 0 0 1px #f2c078 inset}
 #ld-who .wh-c .a{display:flex;align-items:center;gap:4px;color:#fff;font-weight:800;font-size:13px;min-width:0}#ld-who .wh-c .a i{font-style:normal;font-size:14px;flex:none}#ld-who .wh-c .a>span{font-size:13px}#ld-who .wh-c span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px}
 #ld-who .wh-c .o{color:#cbd5e1}#ld-who .wh-c .w{color:#94a3b8}#ld-who .wh-c .h{color:#fca5a5;font-weight:700}
-#ld-who .wh-me{flex:1 1 100%;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:8px 10px;border-radius:10px;border:1px solid #fbbf24;background:#fbbf2418;color:#fde68a;font-size:12px}#ld-who .wh-me b{color:#fff;font-size:14px}
+#ld-who .wh-me{flex:1 1 100%;display:flex;flex-direction:column;justify-content:center;gap:3px;padding:8px 10px;border-radius:10px;border:1px solid #f2c078;background:#f2c07818;color:#fde68a;font-size:12px}#ld-who .wh-me b{color:#fff;font-size:14px}
 #ld-who .wh-in{display:flex;gap:6px}#ld-who .wh-in input{flex:1;min-width:0;padding:6px 10px;border-radius:8px;border:1px solid #ffffff2a;background:#0b0f16cc;color:#fff;font:600 13px system-ui,sans-serif;outline:none}
-#ld-who .wh-in input:focus{border-color:#fbbf24}#ld-who .wh-in button{padding:6px 12px;border-radius:8px;background:#f8fafc;color:#0b0f16;font-weight:800;font-size:12px}
+#ld-who .wh-in input:focus{border-color:#f2c078}#ld-who .wh-in button{padding:6px 12px;border-radius:8px;background:#f8fafc;color:#0b0f16;font-weight:800;font-size:12px}
 #ld-who .wh-e{padding:16px 4px;color:#94a3b8}#ld-who [hidden]{display:none!important}
-@media (max-width:760px){#ld-who{max-width:92vw}#ld-who .wh-hd{justify-content:center}#ld-who .wh-t{justify-content:center}#ld-who .wh-c{min-width:104px}}`;
+@media (max-width:760px){#ld-who .wh-c{min-width:104px}}`;
 
 export async function mount() {
   const api = window.__ldWho, P = window.__spawnPool, info = D.querySelector('#loading .ld-info'), anchor = D.querySelector('#loading .ld-pick');

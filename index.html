@@ -128,64 +128,106 @@
     /* Fast-Travel Rail (Top-Right) */
     #jump { display: none !important; }
 
-    /* Cinematic AAA Loading / Title Screen */
-    #loading { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: radial-gradient(ellipse 62% 44% at 50% 30%, rgba(205, 46, 58, .30), transparent 70%), radial-gradient(ellipse 62% 44% at 50% 66%, rgba(0, 71, 160, .34), transparent 70%), linear-gradient(180deg, #120b12 0%, #070a12 55%, #050812 100%); z-index: 10; }
-    /* 태극: 가운데 큰 태극 문양(국기와 같은 방향, 위 빨강 아래 파랑), 빛이 천천히 숨쉰다. 국기 색 #CD2E3A, #0047A0 */
-    #ld-tg { position: absolute; left: 50%; top: 50%; width: min(86vmin, 760px); aspect-ratio: 1; translate: -50% -50%; pointer-events: none; opacity: .2; animation: ld-tg 6s ease-in-out infinite alternate; }
-    /* 후광은 고정된 그라데이션으로 그리고 태극 전체의 밝기만 바꾼다. */
-    #ld-tg::before { content: ""; position: absolute; inset: -27%; z-index: -1; background: radial-gradient(circle at 48% 42%, #cd2e3a70 21%, transparent 49%), radial-gradient(circle at 52% 58%, #0047a080 21%, transparent 49%); }
-    #ld-tg svg { width: 100%; height: 100%; display: block; }
-    @keyframes ld-tg { from { opacity: .15; } to { opacity: .24; } }
-    @media (prefers-reduced-motion: reduce) { #ld-tg { animation: none; } }
-    #loading::before { content: ""; position: absolute; inset: 24px; border: 1px solid rgba(255, 255, 255, .06); border-radius: 4px; pointer-events: none; }
-    #loading .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; color: rgba(148, 163, 184, .82); }
-    #loading h1 { margin: 0; font-size: clamp(34px, 4.8vw, 54px); font-weight: 900; letter-spacing: -.04em; line-height: 1.08; color: #f8fafc; text-shadow: 0 8px 36px rgba(0, 0, 0, .55); }
-    #loading .slogan { font-size: 14px; font-weight: 600; color: var(--ink-2); letter-spacing: -.01em; max-width: 520px; text-align: center; }
-    #ld-src { max-width: 760px; margin-top: 6px; padding: 0 32px; text-align: center; font-size: 10px; line-height: 1.45; color: rgba(148, 163, 184, .5); }
-    #loading .vision { word-break: keep-all; margin-top: -6px; font-size: 12.5px; font-weight: 500; color: rgba(148, 163, 184, .9); letter-spacing: -.01em; max-width: 520px; }
-    #loading .rule { width: 48px; height: 2px; background: rgba(255, 255, 255, .28); }
-    #loading p { margin: 0; font-size: 13px; color: var(--ink-3); font-variant-numeric: tabular-nums; letter-spacing: .01em; }
-@media (max-width: 480px) { #loading { padding: 0 36px; box-sizing: border-box; text-align: center; } #loading .eyebrow { font-size: 10px; letter-spacing: .12em; } #loading .slogan { font-size: 12.5px; } #loading .vision { font-size: 11.5px; } #ld-src { display: none; } #loading p { font-size: 12px; } } /* [UX-HUD] 세로 폰에서 문구가 테두리(24px 안쪽) 밖으로 나가던 문제 */
-
-    .ld-wrap { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(280px, 420px) minmax(250px, 310px); align-items: center; gap: clamp(24px, 4vw, 56px); max-width: min(860px, 92vw); }
-    .ld-info { display: flex; flex-direction: column; align-items: flex-start; gap: 13px; text-align: left; }
-    .ld-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 11px; border-radius: 8px; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .11); font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-    .ld-pick b { color: #fff; font-weight: 800; }
-    .ld-pick button { all: unset; cursor: pointer; padding: 2px 8px; border-radius: 5px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .14); color: var(--ink-2); font-size: 10.5px; font-weight: 700; transition: background .14s, color .14s; }
-    .ld-pick button:hover { background: rgba(255, 255, 255, .2); color: #fff; }
-    #ld-rst { display: none; }
-    #ld-gps { color: #7dd3fc; border-color: rgba(56, 189, 248, .32); background: rgba(56, 189, 248, .12); }
-    #ld-gps:hover { background: rgba(56, 189, 248, .24); color: #e0f2fe; }
-    .ld-map { position: relative; padding: 14px 14px 10px; border-radius: 14px; background: rgba(12, 17, 27, .74); border: 1px solid rgba(255, 255, 255, .12); box-shadow: 0 20px 54px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .09); display: flex; flex-direction: column; gap: 8px; }
-    .ld-map-hd { display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
-    .ld-map-hd span:last-child { color: var(--ink-2); letter-spacing: 0; text-transform: none; font-weight: 600; }
-    #kr-svg { width: 100%; height: auto; max-height: 320px; display: block; cursor: crosshair; user-select: none; }
-    #kr-svg .land { fill: rgba(248, 250, 252, .085); stroke: rgba(248, 250, 252, .34); stroke-width: 2.2; stroke-linejoin: round; transition: fill .15s; }
-    #kr-svg:hover .land { fill: rgba(248, 250, 252, .12); }
-    #kr-svg .grid { stroke: rgba(255, 255, 255, .05); stroke-width: 1; }
-    #kr-svg .pin { cursor: pointer; }
-    #kr-svg .pin circle { fill: rgba(248, 250, 252, .72); stroke: rgba(8, 11, 17, .9); stroke-width: 2; transition: r .12s, fill .12s; }
-    #kr-svg .pin:hover circle { fill: #38bdf8; }
-    #kr-svg .pin text { fill: rgba(226, 232, 240, .82); font: 700 15px Pretendard Variable, sans-serif; pointer-events: none; paint-order: stroke; stroke: rgba(8, 11, 17, .88); stroke-width: 4px; }
-    #kr-reticle circle.pulse { fill: none; stroke: #38bdf8; stroke-width: 3; opacity: .85; animation: krPulse 1.6s ease-out infinite; transform-origin: center; transform-box: fill-box; }
-    #kr-reticle circle.dot { fill: #38bdf8; stroke: #fff; stroke-width: 3; }
-    @keyframes krPulse { 0% { transform: scale(.7); opacity: .95; } 100% { transform: scale(2.3); opacity: 0; } }
-    @media (max-width: 760px) {
-      .ld-wrap { grid-template-columns: 1fr; gap: 14px; max-height: calc(100vh - 56px); overflow: auto; }
-      .ld-info { align-items: center; text-align: center; }
-      #kr-svg { max-height: 210px; }
+    /* Loading / Title Screen: 밤의 한반도 지도. 해안선은 로딩 진행(--ld-p, main.js setP)만큼 그려지고, 준비가 끝나면 .ld-ready가 붙는다.
+       움직임은 opacity와 transform만 쓴다(해안선은 진행 값이 바뀔 때만 다시 그림). 국기 색 #CD2E3A, #0047A0은 작은 태극 표식과 옅은 배경 빛에만 둔다. */
+    #loading {
+      --ld-ink: #f4f1ea; --ld-mute: #a3acba; --ld-faint: #6b7483; --ld-line: rgba(244, 241, 234, .13); --ld-gold: #f2c078;
+      position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; overflow: auto; box-sizing: border-box; color: var(--ld-ink);
+      padding: max(60px, env(safe-area-inset-top)) max(clamp(20px, 5vw, 72px), env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(clamp(20px, 5vw, 72px), env(safe-area-inset-left));
+      background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+        radial-gradient(ellipse 58% 62% at 78% 44%, rgba(0, 71, 160, .26), transparent 72%),
+        radial-gradient(ellipse 46% 40% at 4% 104%, rgba(205, 46, 58, .17), transparent 72%),
+        linear-gradient(180deg, #090b11 0%, #05070b 100%);
     }
-    #ld-status { width: 100%; min-height: 3em; max-width: 100%; font-size: 14px; line-height: 1.5; color: #f1f5f9; word-break: keep-all; }
-    #ld-status summary { min-height: 3em; cursor: pointer; font-weight: 600; }
-    #ld-status summary::marker { color: #94a3b8; font-size: .8em; }
-    #ld-status #lmsg { padding-top: 5px; overflow-wrap: anywhere; }
-    #ld-tip { min-height: 38px; max-width: 420px; font-size: 12.5px; line-height: 1.5; color: var(--ink-2); transition: opacity .35s; }
-    #ld-tip b { color: #fff; font-weight: 800; margin-right: 6px; }
-    #ld-tip kbd { font: 700 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .18); color: #f8fafc; }
-    #bar { width: min(320px, 76vw); height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .1); overflow: hidden; }
-    #bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, rgba(248, 250, 252, .45), #f8fafc); transition: width .22s ease; }
-    #start { all: unset; cursor: pointer; margin-top: 6px; padding: 13px 28px; max-width: min(460px, 82vw); text-align: center; word-break: keep-all; line-height: 1.4; border-radius: 6px; background: #f8fafc; color: #090d14; font-weight: 800; font-size: 15px; letter-spacing: -.01em; display: none; box-shadow: 0 10px 30px rgba(0, 0, 0, .45), 0 0 0 1px rgba(255, 255, 255, .4); transition: transform .16s ease, box-shadow .16s ease, background .16s ease; }
-    #start:hover { background: #fff; transform: translateY(-1px); box-shadow: 0 14px 36px rgba(0, 0, 0, .55), 0 0 24px rgba(255, 255, 255, .22); }
+    #loading p { margin: 0; font-size: 12.5px; color: var(--ld-faint); font-variant-numeric: tabular-nums; }
+    #ld-lang { all: unset; position: absolute; top: max(16px, env(safe-area-inset-top)); right: max(18px, env(safe-area-inset-right)); z-index: 2; cursor: pointer; padding: 7px 13px; border-radius: 999px; border: 1px solid var(--ld-line); color: var(--ld-mute); font-size: 12px; font-weight: 600; transition: background .16s, color .16s, border-color .16s; }
+    #ld-lang:hover { background: rgba(244, 241, 234, .08); border-color: rgba(244, 241, 234, .3); color: var(--ld-ink); }
+    #ld-lang:focus-visible, #loading button:focus-visible, #ld-status summary:focus-visible { outline: 2px solid var(--ld-gold); outline-offset: 2px; }
+
+    .ld-wrap { position: relative; margin: auto; width: 100%; max-width: 1160px; display: grid; grid-template-columns: minmax(0, 520px) minmax(0, 1fr); align-items: center; gap: clamp(28px, 6vw, 96px); }
+    .ld-info { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; text-align: left; min-width: 0; }
+    .ld-info > *, .ld-map { animation: ld-up .7s cubic-bezier(.2, .7, .2, 1) backwards; }
+    .ld-info > :nth-child(2) { animation-delay: .05s; } .ld-info > :nth-child(3) { animation-delay: .1s; } .ld-info > :nth-child(4) { animation-delay: .15s; }
+    .ld-info > :nth-child(5) { animation-delay: .2s; } .ld-info > :nth-child(n+6) { animation-delay: .25s; } .ld-map { animation-delay: .12s; }
+    html.i18n-wait #loading :is(.ld-info > *, .ld-map) { animation: none; }
+    @keyframes ld-up { from { opacity: 0; transform: translateY(10px); } }
+
+    .ld-brand { display: flex; align-items: center; gap: 11px; }
+    .ld-brand svg { width: 18px; height: 18px; flex: none; }
+    #loading .eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase; color: var(--ld-mute); }
+    #loading h1 { margin: 2px 0 0; padding-bottom: .06em; font-size: clamp(44px, 6.2vw, 86px); font-weight: 800; letter-spacing: -.045em; line-height: 1.04; color: var(--ld-ink); background: linear-gradient(180deg, #fff 35%, #b4bdcc 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; }
+    #loading .slogan { font-size: clamp(15px, 1.35vw, 18px); line-height: 1.5; font-weight: 600; letter-spacing: -.012em; color: var(--ld-ink); max-width: 30em; word-break: keep-all; }
+    #loading .vision { margin-top: -6px; font-size: 13.5px; line-height: 1.55; color: var(--ld-mute); max-width: 34em; word-break: keep-all; }
+
+    /* 진행: 칸 너비 가는 선 하나, 그 아래 왼쪽에 지금 하는 일(눌러 펼치면 자세한 단계), 오른쪽에 퍼센트 */
+    .ld-prog { position: relative; width: 100%; margin-top: 10px; display: flex; flex-direction: column; gap: 12px; }
+    #bar { order: -1; width: 100%; height: 2px; border-radius: 2px; background: var(--ld-line); overflow: hidden; }
+    #bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, rgba(244, 241, 234, .55), var(--ld-ink) 72%, var(--ld-gold)); transition: width .3s ease; }
+    #ld-pct { position: absolute; right: 0; top: 14px; font-size: 12px; font-weight: 600; letter-spacing: .04em; font-variant-numeric: tabular-nums; color: var(--ld-mute); }
+    #ld-status { width: 100%; min-height: 3em; box-sizing: border-box; padding-right: 3.6em; font-size: 14px; line-height: 1.5; color: var(--ld-ink); word-break: keep-all; }
+    #ld-status summary { cursor: pointer; font-weight: 600; list-style: none; }
+    #ld-status summary::-webkit-details-marker { display: none; }
+    #ld-status summary::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 10px 2px 1px; border-right: 1.5px solid var(--ld-faint); border-bottom: 1.5px solid var(--ld-faint); transform: rotate(-45deg); transition: transform .16s; }
+    #ld-status[open] summary::before { transform: rotate(45deg); }
+    #ld-status #lmsg { padding: 4px 0 0 16px; overflow-wrap: anywhere; }
+    #ld-tip { min-height: 38px; max-width: 100%; font-size: 12.5px; line-height: 1.5; color: var(--ld-mute); transition: opacity .35s; }
+    #ld-tip b { display: inline-block; margin-right: 8px; padding: 0 7px; border-radius: 4px; border: 1px solid var(--ld-line); color: var(--ld-ink); font-size: 10.5px; font-weight: 700; line-height: 1.6; }
+    #ld-tip kbd { font: 700 10px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 5px; border-radius: 4px; background: rgba(244, 241, 234, .08); border: 1px solid rgba(244, 241, 234, .2); color: var(--ld-ink); }
+
+    .ld-pick { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; color: var(--ld-mute); font-variant-numeric: tabular-nums; }
+    .ld-pick b { color: var(--ld-ink); font-weight: 700; }
+    .ld-pick button { all: unset; cursor: pointer; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--ld-line); color: var(--ld-mute); font-size: 11px; font-weight: 600; transition: background .14s, color .14s, border-color .14s; }
+    .ld-pick button:hover { background: rgba(244, 241, 234, .08); border-color: rgba(244, 241, 234, .3); color: var(--ld-ink); }
+    #ld-rst { display: none; }
+    /* 시작 버튼 자리는 미리 비워 두어, 준비가 끝나 버튼이 나올 때 화면이 밀리지 않는다. */
+    .ld-cta { width: 100%; min-height: 54px; margin-top: 4px; }
+    #start { all: unset; cursor: pointer; display: none; box-sizing: border-box; width: fit-content; max-width: 100%; padding: 15px 28px; border-radius: 999px; background: var(--ld-ink); color: #0a0c10; font-size: 16px; font-weight: 800; letter-spacing: -.015em; line-height: 1.5; text-align: center; word-break: keep-all; box-shadow: 0 12px 36px rgba(0, 0, 0, .5); transition: transform .18s ease, box-shadow .18s ease, background .18s ease; animation: ld-up .5s cubic-bezier(.2, .7, .2, 1) backwards; }
+    #start::after { content: "\2192"; display: inline-block; margin-left: 12px; transition: transform .18s ease; }
+    #start:hover { background: #fff; transform: translateY(-1px); box-shadow: 0 16px 44px rgba(0, 0, 0, .55), 0 0 0 5px rgba(244, 241, 234, .1); }
+    #start:hover::after { transform: translateX(4px); }
+    #start:active { transform: translateY(0) scale(.985); }
+    #start:disabled { cursor: progress; opacity: .7; } #start:disabled::after { content: none; }
+
+    /* 지도: 틀 없이 크게. 경위선은 실제 위도와 경도 자리(스폰 지도 투영과 같은 식)에 긋는다. */
+    .ld-map { position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 12px; min-width: 0; justify-self: center; width: min(100%, calc(min(70vh, 660px) * .957)); }
+    .ld-map-hd { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 10px; border-top: 1px solid var(--ld-line); font-size: 10.5px; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; color: var(--ld-faint); }
+    .ld-map-hd span:last-child { color: var(--ld-mute); letter-spacing: 0; text-transform: none; font-size: 11.5px; font-weight: 500; }
+    #kr-svg { width: 100%; height: auto; display: block; overflow: visible; cursor: crosshair; user-select: none; -webkit-tap-highlight-color: transparent; }
+    #kr-svg .grat line { stroke: rgba(244, 241, 234, .08); stroke-width: 1; stroke-dasharray: 2 7; }
+    #kr-svg .grat text { fill: var(--ld-faint); font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .04em; }
+    #kr-svg .land { fill: url(#kr-fill); stroke: none; opacity: .6; transition: opacity .8s ease; }
+    #kr-svg .halo { fill: none; stroke: rgba(96, 150, 240, .13); stroke-width: 9; stroke-linejoin: round; }
+    #kr-svg .coast { fill: none; stroke: rgba(244, 241, 234, .82); stroke-width: 1.35; stroke-linejoin: round; stroke-dasharray: .738; stroke-dashoffset: calc(.738 * (1 - var(--ld-p, 0))); transition: stroke-dashoffset .7s ease; } /* 점선은 섬마다 새로 시작한다. .738은 본토 해안선이 전체 길이에서 차지하는 몫이라, 본토가 100%에 맞춰 다 그려진다. */
+    #loading.ld-ready #kr-svg .land, #kr-svg:hover .land { opacity: 1; }
+    #kr-svg .pin { cursor: pointer; }
+    #kr-svg .pin circle { fill: var(--ld-gold); stroke: rgba(242, 192, 120, .26); stroke-width: 5; paint-order: stroke; transition: fill .14s, stroke .14s; }
+    #kr-svg .pin:hover circle { fill: #fff; stroke: rgba(255, 255, 255, .35); }
+    #kr-svg .pin text { fill: rgba(244, 241, 234, .8); font: 600 11.5px Pretendard Variable, sans-serif; letter-spacing: .01em; pointer-events: none; paint-order: stroke; stroke: rgba(6, 8, 12, .85); stroke-width: 3.5px; }
+    #kr-svg .pin:hover text { fill: #fff; }
+    #kr-reticle circle.pulse { fill: none; stroke: var(--ld-gold); stroke-width: 2; animation: krPulse 1.8s ease-out infinite; transform-origin: center; transform-box: fill-box; }
+    #kr-reticle circle.dot { fill: #fff; stroke: var(--ld-gold); stroke-width: 3; }
+    @keyframes krPulse { 0% { transform: scale(.7); opacity: .95; } 100% { transform: scale(2.6); opacity: 0; } }
+    #ld-src { flex: none; align-self: center; max-width: 880px; margin-top: 28px; text-align: center; font-size: 10px; line-height: 1.5; color: rgba(163, 172, 186, .42); }
+
+    @media (max-width: 760px) {
+      #loading { padding-top: max(64px, env(safe-area-inset-top)); }
+      .ld-wrap { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+      #loading h1 { font-size: clamp(42px, 13vw, 60px); }
+      .ld-cta { min-height: 55px; } #start { width: 100%; }
+      .ld-map { width: min(100%, 340px); }
+      #kr-svg .pin text { font-size: 15px; }
+    }
+    @media (max-width: 480px) { #ld-src { display: none; } #loading .eyebrow { font-size: 10px; letter-spacing: .14em; } }
+    /* 가로로 눕힌 폰: 두 칸을 유지하고 덜 급한 줄(지향 문구, 팁)을 접는다. 위가 잘리지 않게 전체가 스크롤된다. */
+    @media (max-height: 520px) and (min-width: 600px) {
+      #loading { padding-top: max(22px, env(safe-area-inset-top)); }
+      .ld-info { gap: 10px; } #loading h1 { font-size: clamp(32px, 5vw, 44px); }
+      #loading .vision, #ld-tip { display: none; }
+      #ld-status { min-height: 1.5em; } .ld-prog { margin-top: 4px; }
+      .ld-map { width: min(100%, 300px); } .ld-map-hd span:first-child { display: none; } #kr-svg .pin text { font-size: 16px; } #ld-src { margin-top: 14px; }
+    }
+    @media (prefers-reduced-motion: reduce) { .ld-info > *, .ld-map, #start, #kr-reticle circle.pulse { animation: none; } #kr-svg .coast, #bar i { transition: none; } }
 
     #toast { position: fixed; top: 18%; left: 50%; transform: translateX(-50%); padding: 9px 18px; font-size: 13.5px; font-weight: 700; letter-spacing: -.01em; opacity: 0; transition: opacity .22s ease; pointer-events: none; z-index: 14; }
     #credit { position: fixed; right: 16px; bottom: 236px; font-size: 9.5px; line-height: 1.32; color: rgba(226, 232, 240, .48); text-align: right; text-shadow: 0 1px 4px rgba(0, 0, 0, .85); pointer-events: none; z-index: 5; }
@@ -230,9 +272,7 @@
     #garage .g-list .nm b { font-size: 13.5px; color: #fff; }
     #garage .g-list .nm small { font-size: 11px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #cross { position: fixed; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: rgba(255, 255, 255, .75); box-shadow: 0 0 6px rgba(0, 0, 0, .8); display: none; }
-    #ld-lang { all: unset; position: absolute; top: max(14px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); z-index: 2; cursor: pointer; padding: 6px 12px; border-radius: 8px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .16); color: #e2e8f0; font-size: 12.5px; font-weight: 700; }
     html.i18n-wait #loading .ld-wrap, html.i18n-wait #loading #ld-src { visibility: hidden; }
-    #ld-lang:hover { background: rgba(255, 255, 255, .18); color: #fff; }
     .ui-lang button[aria-pressed="true"] { background: #f8fafc; color: #090d14; }
   </style>
 </head>
@@ -473,38 +513,41 @@
   </div>
   <div id="toast" class="glass"></div>
   <div id="loading">
-    <div id="ld-tg" aria-hidden="true"><svg viewBox="-52 -52 104 104"><g transform="rotate(-56.31)"><circle r="50" fill="#CD2E3A"/><path d="M0-50A25 25 0 0 0 0 0A25 25 0 0 1 0 50A50 50 0 0 1 0-50Z" fill="#0047A0"/></g><circle r="50.6" fill="none" stroke="rgba(255,255,255,.35)" stroke-width=".5"/></svg></div>
     <button type="button" id="ld-lang" translate="no" aria-label="Language">🌐 한국어</button>
     <div class="ld-wrap">
       <div class="ld-info">
-        <div class="eyebrow">KOREAN OPENWORLD OPENSOURCE PROJECT</div>
+        <div class="ld-brand"><svg viewBox="-52 -52 104 104" aria-hidden="true"><g transform="rotate(-56.31)"><circle r="50" fill="#CD2E3A"/><path d="M0-50A25 25 0 0 0 0 0A25 25 0 0 1 0 50A50 50 0 0 1 0-50Z" fill="#0047A0"/></g></svg><div class="eyebrow">KOREAN OPENWORLD OPENSOURCE PROJECT</div></div>
         <h1>KO-OP 한국</h1>
         <div class="slogan">모두가 협동(Co-op)해 한 채씩 이어 그리는 21세기 대동여지도</div>
         <div class="vision">차후에는 서버와 함께 대한민국 전체가 살아 움직이는 시뮬레이션을 지향합니다</div>
-        <div class="rule"></div>
-        <details id="ld-status">
-          <summary id="ld-scene">하루를 준비하는 중…</summary>
-          <p id="lmsg">대한민국 디지털트윈 스트리밍 월드를 불러오는 중…</p>
-        </details>
-        <div id="bar"><i></i></div>
+        <div class="ld-prog">
+          <details id="ld-status">
+            <summary id="ld-scene">하루를 준비하는 중…</summary>
+            <p id="lmsg">대한민국 디지털트윈 스트리밍 월드를 불러오는 중…</p>
+          </details>
+          <div id="bar"><i></i></div>
+          <span id="ld-pct" translate="no" aria-hidden="true">0%</span>
+        </div>
         <div id="ld-tip" aria-live="polite"></div>
         <div class="ld-pick"><span>스폰 위치:</span><b id="ld-loc">서울대입구역 (기본)</b><button type="button" id="ld-last" title="지난번에 있던 곳에서 시작">이어하기</button><button type="button" id="ld-gps" title="현재 GPS 위치로 스폰">GPS</button><button type="button" id="ld-rst">기본값</button></div>
-        <button id="start">누군가의 하루 살아보기</button>
+        <div class="ld-cta"><button id="start">누군가의 하루 살아보기</button></div>
       </div>
       <div class="ld-map">
-        <div class="ld-map-hd"><span>KOREA SPAWN MAP</span><span>클릭해 시작 위치 선택</span></div>
         <svg id="kr-svg" viewBox="0 0 550.1 575" role="img" aria-label="대한민국 스폰 위치 선택 지도">
-          <g class="grid">
-            <line x1="0" y1="145" x2="550" y2="145"/><line x1="0" y1="290" x2="550" y2="290"/><line x1="0" y1="435" x2="550" y2="435"/>
-            <line x1="138" y1="0" x2="138" y2="575"/><line x1="275" y1="0" x2="275" y2="575"/><line x1="412" y1="0" x2="412" y2="575"/>
+          <defs><linearGradient id="kr-fill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f4f1ea" stop-opacity=".13"/><stop offset="1" stop-color="#f4f1ea" stop-opacity=".04"/></linearGradient></defs>
+          <g class="grat" aria-hidden="true">
+            <line x1="0" y1="475" x2="550" y2="475"/><text x="2" y="470">34°N</text><line x1="0" y1="375" x2="550" y2="375"/><text x="2" y="370">35°N</text><line x1="0" y1="275" x2="550" y2="275"/><text x="2" y="270">36°N</text><line x1="0" y1="175" x2="550" y2="175"/><text x="2" y="170">37°N</text><line x1="0" y1="75" x2="550" y2="75"/><text x="2" y="70">38°N</text>
+            <line x1="129.4" y1="0" x2="129.4" y2="575"/><text x="134.4" y="570">126°E</text><line x1="291.2" y1="0" x2="291.2" y2="575"/><text x="296.2" y="570">128°E</text><line x1="453" y1="0" x2="453" y2="575"/><text x="458" y="570">130°E</text>
           </g>
-          <path class="land" d="M321 13L343 62L377 107L378 114L399 147L407 168L411 202L406 213L408 234L404 243L407 267L403 271L409 276L417 267L420 273L408 311L409 324L406 328L402 322L401 340L394 343L388 360L382 360L381 366L377 363L372 371L369 370L369 362L366 367L364 363L363 367L355 367L355 364L353 367L348 365L348 361L346 363L341 361L341 354L338 357L344 369L333 365L322 371L321 374L331 370L332 373L325 377L326 386L330 386L327 391L322 391L325 389L318 386L320 384L318 380L316 384L309 381L308 386L296 382L297 367L291 372L292 376L288 377L285 373L282 380L272 379L269 376L262 385L257 382L263 393L273 390L270 402L263 402L261 405L262 413L256 409L257 399L252 386L250 391L240 393L245 395L239 399L242 399L251 416L239 416L239 420L246 421L237 428L238 430L228 420L225 423L221 421L226 412L226 418L232 415L230 408L233 404L236 410L239 405L237 401L234 403L231 398L226 406L211 415L202 433L195 430L192 416L188 431L181 436L178 445L172 446L172 441L168 440L171 434L167 428L173 424L173 419L161 422L156 418L153 415L155 413L151 411L153 401L158 405L159 414L167 417L163 410L161 411L160 404L166 404L173 413L173 410L180 412L171 403L159 400L167 397L173 400L173 396L183 394L176 393L175 385L171 397L169 394L160 396L165 377L159 378L159 382L155 381L154 378L158 378L160 373L155 367L153 370L150 363L155 363L157 359L157 365L164 373L166 365L159 358L159 351L154 352L160 350L163 338L167 340L163 336L169 323L182 318L186 322L182 315L171 317L167 315L167 311L182 296L193 299L194 296L187 290L197 286L195 284L179 286L179 282L172 281L172 278L190 276L200 269L186 275L177 262L172 260L169 262L170 259L178 258L173 254L177 246L171 243L177 240L170 233L180 228L170 230L171 222L168 221L166 216L172 212L169 210L168 200L164 214L159 212L160 205L157 201L154 205L157 214L153 217L152 203L143 207L147 202L142 199L140 205L140 199L143 193L145 197L148 195L145 186L148 185L148 187L151 188L154 178L156 187L152 195L158 196L156 190L162 189L160 188L164 183L158 180L160 178L158 175L166 175L168 191L171 181L177 185L170 176L176 177L170 170L180 175L180 184L184 176L194 180L193 186L197 184L198 199L199 192L203 193L199 188L210 183L214 176L209 177L208 182L203 182L196 175L203 173L202 166L199 171L191 170L191 163L200 157L197 159L194 157L185 162L187 159L183 157L188 154L183 150L191 150L194 153L196 148L200 148L185 142L188 137L179 137L181 134L178 128L182 125L178 124L173 98L182 98L183 108L191 111L184 106L186 92L184 92L183 81L191 77L208 54L218 46L271 42L275 46L295 45L309 35L314 27L314 17L321 13ZM162 229L164 234L159 234L159 228L156 228L155 217L159 214L162 229ZM206 527L198 544L179 551L157 551L151 555L143 548L144 541L151 531L169 523L194 519L206 528ZM224 427L229 427L229 432L220 431L219 429L224 427ZM160 425L157 434L146 439L141 440L142 437L138 435L148 422L151 423L150 418L158 420L160 425ZM274 407L277 412L275 417L270 413L272 404L275 404L274 407ZM130 397L121 402L122 398L130 397ZM297 393L296 405L289 405L286 398L283 404L277 388L284 381L286 384L285 391L288 394L296 393ZM352 388L351 396L347 394L344 399L347 401L340 404L340 398L337 398L340 391L334 394L331 388L338 384L344 386L341 380L347 376L348 372L349 387L352 388ZM138 370L134 369L135 365L143 361L138 370ZM175 124L175 127L165 133L159 131L159 128L170 122L175 124ZM526 120L526 129L520 128L519 123L526 120ZM158 106L160 108L158 109L152 105L155 100L158 106ZM171 115L159 112L163 110L159 102L162 93L171 98L173 111L171 115ZM27 77L27 80L23 80L23 83L17 81L18 77L27 77ZM297 391L289 390L291 384L292 388L294 386L297 391ZM191 444L189 446L182 442L182 436L187 436L191 444ZM191 437L194 431L199 435L193 439L191 437ZM323 393L327 393L325 399L318 392L322 393ZM157 389L157 393L154 390L148 390L154 383L157 389ZM148 370L143 365L149 365L151 372L148 370Z"/>
+          <defs><path id="kr-land" pathLength="1" d="M321 13L343 62L377 107L378 114L399 147L407 168L411 202L406 213L408 234L404 243L407 267L403 271L409 276L417 267L420 273L408 311L409 324L406 328L402 322L401 340L394 343L388 360L382 360L381 366L377 363L372 371L369 370L369 362L366 367L364 363L363 367L355 367L355 364L353 367L348 365L348 361L346 363L341 361L341 354L338 357L344 369L333 365L322 371L321 374L331 370L332 373L325 377L326 386L330 386L327 391L322 391L325 389L318 386L320 384L318 380L316 384L309 381L308 386L296 382L297 367L291 372L292 376L288 377L285 373L282 380L272 379L269 376L262 385L257 382L263 393L273 390L270 402L263 402L261 405L262 413L256 409L257 399L252 386L250 391L240 393L245 395L239 399L242 399L251 416L239 416L239 420L246 421L237 428L238 430L228 420L225 423L221 421L226 412L226 418L232 415L230 408L233 404L236 410L239 405L237 401L234 403L231 398L226 406L211 415L202 433L195 430L192 416L188 431L181 436L178 445L172 446L172 441L168 440L171 434L167 428L173 424L173 419L161 422L156 418L153 415L155 413L151 411L153 401L158 405L159 414L167 417L163 410L161 411L160 404L166 404L173 413L173 410L180 412L171 403L159 400L167 397L173 400L173 396L183 394L176 393L175 385L171 397L169 394L160 396L165 377L159 378L159 382L155 381L154 378L158 378L160 373L155 367L153 370L150 363L155 363L157 359L157 365L164 373L166 365L159 358L159 351L154 352L160 350L163 338L167 340L163 336L169 323L182 318L186 322L182 315L171 317L167 315L167 311L182 296L193 299L194 296L187 290L197 286L195 284L179 286L179 282L172 281L172 278L190 276L200 269L186 275L177 262L172 260L169 262L170 259L178 258L173 254L177 246L171 243L177 240L170 233L180 228L170 230L171 222L168 221L166 216L172 212L169 210L168 200L164 214L159 212L160 205L157 201L154 205L157 214L153 217L152 203L143 207L147 202L142 199L140 205L140 199L143 193L145 197L148 195L145 186L148 185L148 187L151 188L154 178L156 187L152 195L158 196L156 190L162 189L160 188L164 183L158 180L160 178L158 175L166 175L168 191L171 181L177 185L170 176L176 177L170 170L180 175L180 184L184 176L194 180L193 186L197 184L198 199L199 192L203 193L199 188L210 183L214 176L209 177L208 182L203 182L196 175L203 173L202 166L199 171L191 170L191 163L200 157L197 159L194 157L185 162L187 159L183 157L188 154L183 150L191 150L194 153L196 148L200 148L185 142L188 137L179 137L181 134L178 128L182 125L178 124L173 98L182 98L183 108L191 111L184 106L186 92L184 92L183 81L191 77L208 54L218 46L271 42L275 46L295 45L309 35L314 27L314 17L321 13ZM162 229L164 234L159 234L159 228L156 228L155 217L159 214L162 229ZM206 527L198 544L179 551L157 551L151 555L143 548L144 541L151 531L169 523L194 519L206 528ZM224 427L229 427L229 432L220 431L219 429L224 427ZM160 425L157 434L146 439L141 440L142 437L138 435L148 422L151 423L150 418L158 420L160 425ZM274 407L277 412L275 417L270 413L272 404L275 404L274 407ZM130 397L121 402L122 398L130 397ZM297 393L296 405L289 405L286 398L283 404L277 388L284 381L286 384L285 391L288 394L296 393ZM352 388L351 396L347 394L344 399L347 401L340 404L340 398L337 398L340 391L334 394L331 388L338 384L344 386L341 380L347 376L348 372L349 387L352 388ZM138 370L134 369L135 365L143 361L138 370ZM175 124L175 127L165 133L159 131L159 128L170 122L175 124ZM526 120L526 129L520 128L519 123L526 120ZM158 106L160 108L158 109L152 105L155 100L158 106ZM171 115L159 112L163 110L159 102L162 93L171 98L173 111L171 115ZM27 77L27 80L23 80L23 83L17 81L18 77L27 77ZM297 391L289 390L291 384L292 388L294 386L297 391ZM191 444L189 446L182 442L182 436L187 436L191 444ZM191 437L194 431L199 435L193 439L191 437ZM323 393L327 393L325 399L318 392L322 393ZM157 389L157 393L154 390L148 390L154 383L157 389ZM148 370L143 365L149 365L151 372L148 370Z"/></defs>
+          <use href="#kr-land" class="land"/><use href="#kr-land" class="halo"/><use href="#kr-land" class="coast"/>
           <g id="kr-pins"></g>
           <g id="kr-reticle" transform="translate(206.5,126.9)">
             <circle class="pulse" r="11"/>
             <circle class="dot" r="5.5"/>
           </g>
         </svg>
+        <div class="ld-map-hd"><span>KOREA SPAWN MAP</span><span>클릭해 시작 위치 선택</span></div>
       </div>
     </div>
     <div id="ld-src">지도 © OpenStreetMap 기여자 (ODbL), 고도 AWS Terrain Tiles, 토지피복 ESA WorldCover 2021 (CC BY 4.0), 재질 Poly Haven (CC0), 건물 바닥 보강 © Overture Maps Foundation (ODbL), 공공데이터 서울 열린데이터광장, 행정안전부, 소상공인시장진흥공단 (공공누리 제1유형), 시민 특성 NVIDIA Nemotron-Personas-Korea (CC BY 4.0), 오픈소스 MIT</div>
@@ -577,8 +620,9 @@
       PINS.forEach(([name, lat, lon, dx, dy], i) => {
         const [x, y] = toXY(lat, lon), g = document.createElementNS(NS, 'g');
         g.setAttribute('class', 'pin'); g.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')');
-        const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', i === 0 ? '5' : '4.2');
-        const t = document.createElementNS(NS, 'text'); t.setAttribute('x', dx); t.setAttribute('y', dy); t.textContent = name;
+        const c = document.createElementNS(NS, 'circle'); c.setAttribute('r', i === 0 ? '3.6' : '3');
+        // 왼쪽 이름표는 끝을 점에 맞춰 영어 이름이 길어도 점을 덮지 않는다
+        const t = document.createElementNS(NS, 'text'); t.setAttribute('x', dx < 0 ? -9 : dx); t.setAttribute('y', dy); if (dx < 0) t.setAttribute('text-anchor', 'end'); t.textContent = name;
         g.append(c, t);
         g.addEventListener('click', e => { e.stopPropagation(); manual = true; setPick(lat, lon, name, false); });
         pinsG.appendChild(g);
