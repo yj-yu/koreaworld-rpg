@@ -3215,7 +3215,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         ag.lo = cv[7] && e.fitted ? laneOffset(e, ag.lane, ag.wid, cv[6]) : lt;
         // 급회전 도중 출구 청크가 로드되면 처음 잡은 차로 끝과 실제 연석이
         // 달라질 수 있다. 출구 쪽 절반에서 위치와 접선을 함께 보간한다.
-        if (cv[7] && (cv[6] > 9 || e.ring)) {
+        if (cv[7]) { /* 짧은 곡선도 맞춘다: 출구 차로 폭이 변하는 곳에서 곡선 끝에 0.4 m 옆으로 튀었다(홍대입구) */
           laneP(ag, e, cv[6], ag.lane);
           const dx = _lp[6] - cv[4], dz = _lp[7] - cv[5], u = 2 * t - 1;
           const f = u * u * (3 - 2 * u), df = 6 * u * (1 - u);

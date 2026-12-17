@@ -216,7 +216,8 @@ try {
     });
     const [a,b] = pair, passed = new Set();
     let step = 0, gap = Infinity;
-    for(let k=0;k<360 && passed.size<2;k++) {
+    // 12초에서 16초로 늘림: 트럭과 청소차 발진 가속도 1.3 m/s²(추정)로 둘째 차가 출구 20 m에 닿는 데 14초쯤 걸린다.
+    for(let k=0;k<480 && passed.size<2;k++) {
       const prev = pair.map(q=>[q.motion[4],q.motion[6]]);
       traffic.update(1/30,st.pos,null);
       for(const [i,q] of pair.entries()) {
@@ -313,7 +314,8 @@ try {
         const dx=q.motion[4]-p.motion[4], dz=q.motion[6]-p.motion[6];
         return Math.max(clearance(p,q,dx,dz),clearance(q,p,dx,dz));
       };
-      for (let k=0;k<60;k++) {
+      // 2초에서 3초로 늘림: 서 있던 차가 출발 반응 뒤 발진 가속도 2.6 m/s²(추정)로 갈림길을 넘는 데 2.6초쯤 걸린다.
+      for (let k=0;k<90;k++) {
         const x = c.motion[4], z = c.motion[6];
         traffic.setSimTime(351.8+k/30);
         traffic.update(1/30,st.pos,null);
@@ -407,7 +409,8 @@ try {
 
     // 막고 있던 차체가 사라진 뒤에는 직진 차량이 교차로로 나아가야 한다.
     taxi.active=false;
-    for (let k=0;k<120 && truck.edge===approach;k++) {
+    // 4초에서 8초로 늘림: 서 있던 트럭이 발진 가속도 1.3 m/s²(추정)로 교차로에 들어서기까지 시간이 더 걸린다.
+    for (let k=0;k<240 && truck.edge===approach;k++) {
       traffic.setSimTime(197+k/30);
       traffic.update(1/30,st.pos,null);
     }
@@ -486,7 +489,8 @@ try {
       });
       const passed=new Set();
       let minGap=Infinity, maxStep=0, off=0;
-      for (let k=0;k<180 && passed.size<turning.length;k++) {
+      // 6초에서 11초로 늘림: 발진 가속도를 실제만큼(승용 2.6, 버스와 트럭 1.3 m/s², 추정) 낮춰 회전 차량이 모두 빠져나가는 데 시간이 더 걸린다.
+      for (let k=0;k<330 && passed.size<turning.length;k++) {
         const prev=turning.map(q=>[q.motion[4],q.motion[6]]);
         traffic.setSimTime((hong?150:300)+((hong?161:341)+k)/30);
         traffic.update(1/30,st.pos,null);
@@ -619,7 +623,8 @@ try {
       car.stuckT=0;
       for (const a of [car,van,truck]) face(a);
       let gap=Infinity,off=0,step=0,at4;
-      for (let k=0;k<270;k++) {
+      // 9초에서 13초로 늘림: 앞 트럭이 발진 가속도 1.3 m/s²(추정)로 출발해 뒤차가 30 m를 넘는 데 시간이 더 걸린다.
+      for (let k=0;k<390;k++) {
         const before=car.lo;
         traffic.setSimTime(110+k/30);
         traffic.update(1/30,st.pos,null);
@@ -627,7 +632,8 @@ try {
         if (adjacent) gap=Math.min(gap,bodyGap(car,van));
         step=Math.max(step,Math.abs(car.lo-before));
         off+=outsideCorners(car,.5)+outsideCorners(rendered(car),.5);
-        if (k===119) { at4=car.motion[0]; assert.equal(truck.motion[0],stop); }
+        // 4초에서 4.8초로 옮김: 발진 가속도 2.6 m/s²(추정)로는 서 있는 트럭 옆을 지나기까지 조금 더 걸린다(트럭은 5초 동안 서 있다).
+        if (k===143) { at4=car.motion[0]; assert.equal(truck.motion[0],stop); }
         if (protruding && k===156) assert.ok(truck.lo>=t-.001);
       }
       console.log('Jangseungbaegi stopped truck',{kind,adjacent,protruding,gap,off,step,at4,end:car.motion[0]});
@@ -635,7 +641,8 @@ try {
       assert.ok(gap>=0 && off===0 && car.motion[0]>30 && truck.motion[0]>30);
       assert.ok(step<=1.8/30+1e-6);
       // 트럭의 정차 5초 안에 간격이 넉넉할 때만 트럭 중심을 지난다.
-      assert.ok(adjacent || protruding ? at4<stop-4 : at4>stop);
+      // 길이 비어 있으면 그때 이미 트럭 옆으로 나서 있다(청소차는 1.3 m/s²라 아직 트럭을 다 지나지는 못한다). 막혀 있으면 4 m 넘게 뒤에서 기다린다.
+      assert.ok(adjacent || protruding ? at4<stop-4 : at4>stop-4 && (kind!=='hatch' || at4>stop));
     }
 
     // 북쪽 일방 분기. 바깥 차로에서 우회전하는 버스의 뒤 모서리가
