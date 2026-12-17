@@ -526,7 +526,9 @@ async function checkElevatedJoin(b, deck) {
   const [rx,rz]=at(4,14.5);
   assert.ok(coll.push({x:rx,z:rz},1.7,end+.6),'청담대교 진출부 바깥 난간');
 }
-let hanAlignedBridges = 0, hanBadEnds = 0, hanMaxEndDive = 0;
+let hanAlignedBridges = 0, hanBadEnds = 0, hanMaxEndDive = 0, hanViaductEnds = 0;
+const HAN_VIADUCT_ENDS = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'audit/han-bridges.json'), 'utf8')).bridges
+  .flatMap((b, bi) => ['A', 'B'].filter(e => b.decks?.[0]?.['viaduct' + e]).map(e => bi + e)));
 for (const b of HAN) {
   const d0 = b.decks[0];
   for (const [sEnd, dir] of [[d0.sA, 1], [d0.sB, -1]]) {
@@ -538,6 +540,9 @@ for (const b of HAN) {
       assert.ok(endGap > 8 && footGap > 7, '동호대교 하부 도로 공간 부족 '+[sEnd,endGap,footGap]);
       if (dir === 1) await checkElevatedJoin(b, d0);
     } else if ((b.bi === 18 || b.bi === 9) && dir === -1) await checkElevatedJoin(b, d0);
+    // Ends that build-han-bridges marks as continuing onto a mapped viaduct (OSM layer evidence there) are not meant to
+    // touch the ground; tests/han-bridges.mjs checks those joins (Dongjak and Banpo south since 1f61a42d).
+    else if (HAN_VIADUCT_ENDS.has(b.bi + (dir === 1 ? 'A' : 'B'))) hanViaductEnds++;
     else if (endGap > 0.35 || footGap > 0.8) hanBadEnds++;
     if (!isRail(b.bi) && b.bi >= 2 && b.bi <= 24) hanMaxEndDive = Math.max(hanMaxEndDive, -endGap);
   }
@@ -660,6 +665,7 @@ console.log(JSON.stringify({
   droppedShortStubs: droppedStubs,
   hanRoadBridges: hanAlignedBridges,
   hanBadEnds,
+  hanViaductEnds,
   qaChunksChecked: QA_CHUNKS.length,
   elevWaysChecked,
   meanDeckCurvatureM: +meanCurv.toFixed(4),

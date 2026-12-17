@@ -145,9 +145,15 @@ for (const c of CAMPUSES) {
   assert.equal(out[0], base[0], 'non-campus tree untouched');
   assert.ok(T.length >= 40 && T.length <= RT.CAMPUS_MAX && T.every(t => t.campus === c.id), `${c.id}: ${T.length} campus trees`);
   // 생성기 판(래퍼 steps): 같은 결과, 한 걸음 최장 시간
-  let ms = 0, steps = 0, r;
-  const w = RT.wrap(() => base, tctx), g = w.steps(args);
-  for (;;) { const t0 = performance.now(); r = g.next(); ms = Math.max(ms, performance.now() - t0); if (r.done) break; steps++; }
+  // Longest step over three runs, keeping the best run: a garbage collection pause or a busy CI runner can land on any one step
+  // (19.1 ms once on CI for a 1.7 ms step), but a step that really does too much work is long in every run.
+  let ms = Infinity, steps = 0, r;
+  const w = RT.wrap(() => base, tctx);
+  for (let run = 0; run < 3 && ms >= 8; run++) {
+    const g = w.steps(args); let m = 0; steps = 0;
+    for (;;) { const t0 = performance.now(); r = g.next(); m = Math.max(m, performance.now() - t0); if (r.done) break; steps++; }
+    ms = Math.min(ms, m);
+  }
   assert.deepEqual(r.value, out, `${c.id}: steps = remap`);
   assert.ok(steps > 20 && ms < 8, `${c.id}: ${steps} steps, longest ${ms.toFixed(1)} ms`);
   const CR = c.roads.map(r => ({ w: r[0], pts: roadPts(r) }));

@@ -617,7 +617,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
 
   const api = {
     get active() { return actNow(); }, today, dayEvents: t => dayEvents(t, J, PU, MK, toXZ, KR), pulse: (t = now()) => pulseAt(PU, t, isRestDay(t)),
-    crowd, gather, jamAt, openApp, appDef,
+    crowd, gather, jamAt, openApp, appDef, now, // now: the news clock (setTime moves it), the winter market in the square follows it too
     // 다른 모듈(경제, 행정, 인구 시뮬레이션 등)이 소식을 올린다. x, z, r, crowd, jam을 주면 세계에도 반영된다
     post(o) {
       if (!o?.n) return null;

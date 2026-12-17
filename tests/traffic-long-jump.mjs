@@ -17,9 +17,20 @@ import { createTrafficManager } from '../src/traffic/index.js';
   const files = [];
   const walk = d => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.m?js$/.test(f.name)) files.push(p); } };
   walk('public');
-  const bad = files.filter(f => /\bgraph\b/.test(fs.readFileSync(f, 'utf8')) && /(edges|nodes)\.push\(|edgeBuckets\b[^;]*\b(push|set)\(/.test(fs.readFileSync(f, 'utf8')));
-  assert.deepEqual(bad, [], `out-of-bundle modules writing the traffic graph (only src/traffic refreshRegional may add regional edges): ${bad.join(', ')}`);
-  console.log('[PASS] 1. no out-of-bundle writer of the traffic graph');
+  // Since 15409c97 refreshRegional delegates its regional append to traffic-ext/regional.js createQueues().attach (moved out of the
+  // bundle). That is still the manager's own step: it runs right after the manager cut the graph back to the Seoul length, and every
+  // bucket key it fills goes into the manager's KB set, which the next refresh cleans. Any other writer stays forbidden.
+  const DELEGATE = path.join('public', 'traffic-ext', 'regional.js'), mgr = fs.readFileSync('src/traffic/index.js', 'utf8');
+  const delegated = f => {
+    if (f !== DELEGATE) return false;
+    const src = fs.readFileSync(f, 'utf8'), body = src.slice(src.indexOf('export function createQueues('));
+    if (!src.includes('export function createQueues(') || !/rush\.attach\([^)]*\bKB\b/.test(mgr)) return false;
+    const outside = src.slice(0, src.indexOf('export function createQueues(')), bucketWrites = src.split('\n').filter(l => /edgeBuckets\b[^;]*\b(push|set)\(/.test(l));
+    return !/(edges|nodes)\.push\(|edgeBuckets\b[^;]*\b(push|set)\(/.test(outside) && body.length && bucketWrites.every(l => /\bKB\.add\(/.test(l));
+  };
+  const bad = files.filter(f => /\bgraph\b/.test(fs.readFileSync(f, 'utf8')) && /(edges|nodes)\.push\(|edgeBuckets\b[^;]*\b(push|set)\(/.test(fs.readFileSync(f, 'utf8')) && !delegated(f));
+  assert.deepEqual(bad, [], `out-of-bundle modules writing the traffic graph (only refreshRegional, directly or through regional.js createQueues().attach with the manager's KB, may add regional edges): ${bad.join(', ')}`);
+  console.log('[PASS] 1. no out-of-bundle writer of the traffic graph besides the manager\'s own regional attach');
 }
 
 // 2) Teleport sequence with growing regional roads, every frame every bucket id and node edge id resolves to an edge.

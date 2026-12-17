@@ -8,14 +8,14 @@ Who built KO-OP and how much, as of 2026-12-17. Thank you all. Points come only 
 
 | # | Who | Points | Share | With AI | Commits | Recognition |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 1459.6 | 51.4% | 21.5% | 1432 | Pillar |
-| 2 | Youngjae Yu | 431.8 | 15.2% | 0.0% | 116 | Core contributor |
-| 3 | SNUPI muon | 421.5 | 14.9% | 0.0% | 322 | Core contributor |
-| 4 | SNUPI Higgs | 266.4 | 9.4% | 0.0% | 95 | Core contributor |
-| 5 | eetaekim | 144.8 | 5.1% | 0.0% | 672 | Core contributor |
-| 6 | lastdefiance20 | 51.4 | 1.8% | 0.0% | 31 | Thanks list |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (maintainer) | 1497.7 | 50.1% | 22.6% | 1458 | Pillar |
+| 2 | SNUPI muon | 533.0 | 17.8% | 0.0% | 357 | Pillar |
+| 3 | Youngjae Yu | 431.8 | 14.5% | 0.0% | 116 | Core contributor |
+| 4 | SNUPI Higgs | 266.4 | 8.9% | 0.0% | 95 | Core contributor |
+| 5 | eetaekim | 144.8 | 4.8% | 0.0% | 672 | Core contributor |
+| 6 | lastdefiance20 | 51.4 | 1.7% | 0.0% | 31 | Thanks list |
 | 7 | Parkprogrammer | 32.5 | 1.1% | 0.0% | 7 | Thanks list |
-| 8 | [eetaekim](https://github.com/eetaekim) | 29.9 | 1.1% | 100.0% | 15 | Thanks list |
+| 8 | [eetaekim](https://github.com/eetaekim) | 29.9 | 1.0% | 100.0% | 15 | Thanks list |
 
 Share is each person's points over all people's points. "With AI" is the part done through AI agents or machines working for that person. Recognition: Pillar 500+, Core contributor 100+, Thanks list 10+ points.
 
@@ -61,6 +61,16 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
   - 2026-12-12 [1a9bed4](https://github.com/yj-yu/koreaworld-rpg/commit/1a9bed484395bb30d64371aeff67d6993829a722) Realign alley centerlines to the gap between buildings (3,008 - about 660 buildings with walls in a lane)
   - 2026-12-12 [850c402](https://github.com/yj-yu/koreaworld-rpg/commit/850c40267a653189ebddac2d090cf6c92ea2729e) 위성 지표 4차: 여름 영상 우선, 주차 칸 선, 서울 인조잔디 운동장
 
+### SNUPI muon
+
+- Main areas: `tests`, `scripts/blender`, `public/data`, `scripts`
+- Biggest pieces of work:
+  - 2026-12-13 [cb76562](https://github.com/yj-yu/koreaworld-rpg/commit/cb76562457aba6ea000f0a4d0f27dd4bf80eaa79) Map surveyed road markings and traffic approaches across Korea and smooth Hangang Bridge and Noryangjin
+  - 2026-12-16 [a6b29b6](https://github.com/yj-yu/koreaworld-rpg/commit/a6b29b6315b8b5e770a2aae450c569a97976df3d) Trace Seoul station skylines, plazas and evening streets from ground photos
+  - 2026-12-15 [6a81dfb](https://github.com/yj-yu/koreaworld-rpg/commit/6a81dfbe9f087e02922cd932dcc4a0e0bb9a8071) 서울과 전국 지상도로의 차선 이음을 미리 계산하고 중앙선 단절과 교차로 잔선을 수정
+  - 2026-12-17 [32d6816](https://github.com/yj-yu/koreaworld-rpg/commit/32d6816c3a57eb61bf8f37d6fa77c6b7106d36ee) Rebuild the Namdaemun-ro streetscape and carry market orders into the next visit
+  - 2026-12-16 [d9cd690](https://github.com/yj-yu/koreaworld-rpg/commit/d9cd690047a576b90484aa7459f81d82a6d405c8) Fit Myeongdong shops, theater and street food to the walk and refine Samseong station approaches
+
 ### Youngjae Yu
 
 - Main areas: `scripts`, `tests`, `scripts/regional-landmarks`, `research/nationsim`
@@ -70,16 +80,6 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
   - 2026-12-14 [3df0209](https://github.com/yj-yu/koreaworld-rpg/commit/3df020900c99bb991bde921fdb29992e78f14fd0) Add 18 remaining regional UNESCO World Heritage bespoke landmark complexes (Wave G: Seowon, Gaya Tumuli, Baekje, Dolmen, Sansa, Bangucheon, 
   - 2026-12-15 [9c86d8d](https://github.com/yj-yu/koreaworld-rpg/commit/9c86d8d072e976be8f77d0f473202d6f05044837) Add invisible forensic 3D GLB watermark tooling and roll out CC-BY-SA-4.0 for own-work assets
   - 2026-12-15 [f23b331](https://github.com/yj-yu/koreaworld-rpg/commit/f23b331f1c8c88779e4129a43cd2e7a40a53e5a2) feat(nationsim): strict add/remove DP calibration stack, SVT cadence, DPS-RC-DT, FactorDPMRP, play_calibration wiring, and 74-test E2E suite
-
-### SNUPI muon
-
-- Main areas: `tests`, `public/data`, `scripts`, `scripts/blender`
-- Biggest pieces of work:
-  - 2026-12-13 [cb76562](https://github.com/yj-yu/koreaworld-rpg/commit/cb76562457aba6ea000f0a4d0f27dd4bf80eaa79) Map surveyed road markings and traffic approaches across Korea and smooth Hangang Bridge and Noryangjin
-  - 2026-12-15 [6a81dfb](https://github.com/yj-yu/koreaworld-rpg/commit/6a81dfbe9f087e02922cd932dcc4a0e0bb9a8071) 서울과 전국 지상도로의 차선 이음을 미리 계산하고 중앙선 단절과 교차로 잔선을 수정
-  - 2026-12-16 [87123b7](https://github.com/yj-yu/koreaworld-rpg/commit/87123b718c5441f2cb41a24dcfe0fb8aeba998c5) Bake eight shared indoor packs, fit their furniture and let readers take a seat
-  - 2026-12-16 [216dec6](https://github.com/yj-yu/koreaworld-rpg/commit/216dec6847cd7803433f65ac5bdae3e2532485b1) 보도에서 이어지는 만남과 동행, 동네 가게별 식사와 주문 기록을 시민의 일상에 연결
-  - 2026-12-16 [f9e63e6](https://github.com/yj-yu/koreaworld-rpg/commit/f9e63e6166464620c4cab8ee4c0f7350771316e9) Open the palace walk and fit Woldae, Sejong, Haechi Madang and the theater to the street
 
 ### SNUPI Higgs
 
@@ -154,14 +154,14 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 
 | # | 누구 | 점수 | 비율 | AI와 함께 | 커밋 | 인정 |
 |---:|---|---:|---:|---:|---:|---|
-| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 1459.6 | 51.4% | 21.5% | 1432 | 기둥 |
-| 2 | Youngjae Yu | 431.8 | 15.2% | 0.0% | 116 | 핵심 기여자 |
-| 3 | SNUPI muon | 421.5 | 14.9% | 0.0% | 322 | 핵심 기여자 |
-| 4 | SNUPI Higgs | 266.4 | 9.4% | 0.0% | 95 | 핵심 기여자 |
-| 5 | eetaekim | 144.8 | 5.1% | 0.0% | 672 | 핵심 기여자 |
-| 6 | lastdefiance20 | 51.4 | 1.8% | 0.0% | 31 | 감사 명단 |
+| 1 | [Youngjae Yu](https://github.com/yj-yu) (메인테이너) | 1497.7 | 50.1% | 22.6% | 1458 | 기둥 |
+| 2 | SNUPI muon | 533.0 | 17.8% | 0.0% | 357 | 기둥 |
+| 3 | Youngjae Yu | 431.8 | 14.5% | 0.0% | 116 | 핵심 기여자 |
+| 4 | SNUPI Higgs | 266.4 | 8.9% | 0.0% | 95 | 핵심 기여자 |
+| 5 | eetaekim | 144.8 | 4.8% | 0.0% | 672 | 핵심 기여자 |
+| 6 | lastdefiance20 | 51.4 | 1.7% | 0.0% | 31 | 감사 명단 |
 | 7 | Parkprogrammer | 32.5 | 1.1% | 0.0% | 7 | 감사 명단 |
-| 8 | [eetaekim](https://github.com/eetaekim) | 29.9 | 1.1% | 100.0% | 15 | 감사 명단 |
+| 8 | [eetaekim](https://github.com/eetaekim) | 29.9 | 1.0% | 100.0% | 15 | 감사 명단 |
 
 비율은 전체 점수 가운데 그 사람의 점수입니다. "AI와 함께"는 그 사람을 위해 AI 에이전트나 기기가 한 부분입니다. 인정 단계: 기둥 500+, 핵심 기여자 100+, 감사 명단 10+점.
 
@@ -207,6 +207,16 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
   - 2026-12-12 [1a9bed4](https://github.com/yj-yu/koreaworld-rpg/commit/1a9bed484395bb30d64371aeff67d6993829a722) Realign alley centerlines to the gap between buildings (3,008 - about 660 buildings with walls in a lane)
   - 2026-12-12 [850c402](https://github.com/yj-yu/koreaworld-rpg/commit/850c40267a653189ebddac2d090cf6c92ea2729e) 위성 지표 4차: 여름 영상 우선, 주차 칸 선, 서울 인조잔디 운동장
 
+### SNUPI muon
+
+- 주로 한 곳: `tests`, `scripts/blender`, `public/data`, `scripts`
+- 가장 큰 작업:
+  - 2026-12-13 [cb76562](https://github.com/yj-yu/koreaworld-rpg/commit/cb76562457aba6ea000f0a4d0f27dd4bf80eaa79) Map surveyed road markings and traffic approaches across Korea and smooth Hangang Bridge and Noryangjin
+  - 2026-12-16 [a6b29b6](https://github.com/yj-yu/koreaworld-rpg/commit/a6b29b6315b8b5e770a2aae450c569a97976df3d) Trace Seoul station skylines, plazas and evening streets from ground photos
+  - 2026-12-15 [6a81dfb](https://github.com/yj-yu/koreaworld-rpg/commit/6a81dfbe9f087e02922cd932dcc4a0e0bb9a8071) 서울과 전국 지상도로의 차선 이음을 미리 계산하고 중앙선 단절과 교차로 잔선을 수정
+  - 2026-12-17 [32d6816](https://github.com/yj-yu/koreaworld-rpg/commit/32d6816c3a57eb61bf8f37d6fa77c6b7106d36ee) Rebuild the Namdaemun-ro streetscape and carry market orders into the next visit
+  - 2026-12-16 [d9cd690](https://github.com/yj-yu/koreaworld-rpg/commit/d9cd690047a576b90484aa7459f81d82a6d405c8) Fit Myeongdong shops, theater and street food to the walk and refine Samseong station approaches
+
 ### Youngjae Yu
 
 - 주로 한 곳: `scripts`, `tests`, `scripts/regional-landmarks`, `research/nationsim`
@@ -216,16 +226,6 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
   - 2026-12-14 [3df0209](https://github.com/yj-yu/koreaworld-rpg/commit/3df020900c99bb991bde921fdb29992e78f14fd0) Add 18 remaining regional UNESCO World Heritage bespoke landmark complexes (Wave G: Seowon, Gaya Tumuli, Baekje, Dolmen, Sansa, Bangucheon, 
   - 2026-12-15 [9c86d8d](https://github.com/yj-yu/koreaworld-rpg/commit/9c86d8d072e976be8f77d0f473202d6f05044837) Add invisible forensic 3D GLB watermark tooling and roll out CC-BY-SA-4.0 for own-work assets
   - 2026-12-15 [f23b331](https://github.com/yj-yu/koreaworld-rpg/commit/f23b331f1c8c88779e4129a43cd2e7a40a53e5a2) feat(nationsim): strict add/remove DP calibration stack, SVT cadence, DPS-RC-DT, FactorDPMRP, play_calibration wiring, and 74-test E2E suite
-
-### SNUPI muon
-
-- 주로 한 곳: `tests`, `public/data`, `scripts`, `scripts/blender`
-- 가장 큰 작업:
-  - 2026-12-13 [cb76562](https://github.com/yj-yu/koreaworld-rpg/commit/cb76562457aba6ea000f0a4d0f27dd4bf80eaa79) Map surveyed road markings and traffic approaches across Korea and smooth Hangang Bridge and Noryangjin
-  - 2026-12-15 [6a81dfb](https://github.com/yj-yu/koreaworld-rpg/commit/6a81dfbe9f087e02922cd932dcc4a0e0bb9a8071) 서울과 전국 지상도로의 차선 이음을 미리 계산하고 중앙선 단절과 교차로 잔선을 수정
-  - 2026-12-16 [87123b7](https://github.com/yj-yu/koreaworld-rpg/commit/87123b718c5441f2cb41a24dcfe0fb8aeba998c5) Bake eight shared indoor packs, fit their furniture and let readers take a seat
-  - 2026-12-16 [216dec6](https://github.com/yj-yu/koreaworld-rpg/commit/216dec6847cd7803433f65ac5bdae3e2532485b1) 보도에서 이어지는 만남과 동행, 동네 가게별 식사와 주문 기록을 시민의 일상에 연결
-  - 2026-12-16 [f9e63e6](https://github.com/yj-yu/koreaworld-rpg/commit/f9e63e6166464620c4cab8ee4c0f7350771316e9) Open the palace walk and fit Woldae, Sejong, Haechi Madang and the theater to the street
 
 ### SNUPI Higgs
 
