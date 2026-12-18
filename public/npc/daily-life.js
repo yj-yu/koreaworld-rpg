@@ -8,8 +8,9 @@ export const hourSeconds = (local = SECONDS_PER_HOUR) => onlineHour() == null ? 
 // 9차 (단순화): 시계 하나(90초에 1시간)가 실제 속도의 걷기와 버스에 그대로 걸려 1 km 걷기가 몇 시간이 되던 것.
 //   깃든 몸이 걸어서 움직이는 동안은 벽시계 대신 걸은 거리로 (80 m에 1분, 도보 약 4.8 km/h),
 //   버스에 앉아 있는 동안은 간 거리 / 16 km/h(서울 시내버스 표정속도 추정, 정류장 정차 포함)와 탈 때 기다림 3분으로 흐른다.
-//   서 있거나 실내, 차, 비행은 이제까지처럼 90초에 1시간. 순간이동(한 번에 30 m 넘게)은 거리에 넣지 않는다 (지하철, 택시는 따로 advClock)
+//   서 있거나 실내, 비행은 이제까지처럼 90초에 1시간 (직접 모는 차는 아래 11차). 순간이동(한 번에 30 m 넘게)은 거리에 넣지 않는다 (지하철, 택시는 따로 advClock)
 export const WALK_M_PER_MIN = 80, BUS_KMH = 16, BUS_WAIT_MIN = 3;
+export const DRIVE_MAX_MS = 90; // 이보다 빠른 자리 바뀜(시속 324 km)은 순간이동으로 본다
 export const walkHours = m => m / WALK_M_PER_MIN / 60;
 // 걸어서 가면 일과 칸이 끝나기 전에 닿는지 (접속 중에는 현실 시각이라 1.4 m/s)
 export const walkLate = (m, hoursLeft) => onlineHour() == null ? walkHours(m) > hoursLeft : m / 1.4 > hoursLeft * 3600;
@@ -20,6 +21,9 @@ export function lifeHour(S, dt, effH, px, pz, how) {
   const p = S.lifeP, d = p && Number.isFinite(px) ? Math.hypot(px - p[0], pz - p[1]) : 0;
   if (how === 'bus') step = (d < 30 ? d / 1000 / BUS_KMH : 0) + (S.lifeHow === 'bus' ? 0 : BUS_WAIT_MIN / 60);
   else if (how === 'walk' && d < 30 && d > dt * .4) step = walkHours(d);
+  // 11차 (단순화): 직접 모는 차, 오토바이, 자전거는 게임 안 속도가 실제 속도라, 굴러가는 동안은 벽시계 그대로 (1초에 1초).
+  //   10 km를 시속 30 km로 몰면 시민 시계도 20분. 신호나 막힌 길에 서 있는 동안과 순간이동은 이제까지처럼 (90초에 1시간)
+  else if (how === 'drive' && d > dt * .4 && d < Math.max(30, dt * DRIVE_MAX_MS)) step = dt / 3600;
   S.lifeP = Number.isFinite(px) ? [px, pz] : null; S.lifeHow = how;
   return S.simClockH = ((S.simClockH ?? effH()) + step) % 24;
 }

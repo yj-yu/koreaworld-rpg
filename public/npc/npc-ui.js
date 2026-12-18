@@ -14,6 +14,7 @@ import { regionText, GIVEN, SUR } from './regional-citizen.js';
 import { citizenAvatar } from './citizen-avatar.js';
 import { canResume } from './named-citizen.js';
 import { sunPhase } from '../lib/sun-times.js';
+import { PARK_ACT, parkFor, parksReady, loadParks, shopNear, PLAN_KINDS, loadShopRules } from './leisure-places.js';
 const bondNames = {
   friendly:'반가운 이웃', trusted:'마음을 터놓는 사이',
   close:'서로 아끼는 친구', hurt:'마음이 상한 사이', cooling:'잠시 거리를 두는 중',
@@ -179,10 +180,12 @@ export function nearLeisure(n, act, a, here, memo) {
   // 75세 이상은 늘 집 둘레 (11차 비평: 집에서 먼 곳에 있으면 지금 자리를 기준으로 해 더 멀리 걷게 됨)
   const lim = n.age >= 75 ? 1000 : 2000, base = here && n.age < 75 && mll(here, h) > lim ? here : h, d = mll(base, a);
   if (d <= lim) return a;
-  const key = act + (base === h ? 'h' : 'p');
+  // 11차: 산책, 운동, 반려견 산책은 그 동네의 실제 공원으로 (leisure-places.js). 공원 자료가 오기 전이나 걸어갈 거리에 공원이 없으면 아래 동네 자리(추정)
+  const park = PARK_ACT.test(act) && parksReady(), key = act + (base === h ? 'h' : 'p') + (park ? 'P' : '');
   if (memo?.key === key && memo.src === a) return memo.a;
   const f = lim * .9 / d, lbl = base === h ? String(h.label || '').replace(/\s*\d+층.*$/, '') : '';
-  const c = { lat: base.lat + (a.lat - base.lat) * f, lon: base.lon + (a.lon - base.lon) * f, label: (lbl || here?.label) ? (lbl || here.label) + ' 동네' : '이 동네', est: 1 };
+  const c = (park && parkFor(base, lim, n.uuid || n.displayName || '', act))
+    || { lat: base.lat + (a.lat - base.lat) * f, lon: base.lon + (a.lon - base.lon) * f, label: (lbl || here?.label) ? (lbl || here.label) + ' 동네' : '이 동네', est: 1 };
   if (memo) Object.assign(memo, { key, src: a, a: c });
   return c;
 }
@@ -893,7 +896,7 @@ export function create(X) {
   }
   function lifeStep(dt, px, pz) {
     cls(tickerEl, 'show', 0);
-    const g0 = G(), tf = g0?.traffic, how = (typeof tf === 'function' ? tf() : tf)?.riding ? 'bus' : st.mode === 'walk' && !st.seat && !st.inCar ? 'walk' : '';
+    const g0 = G(), tf = g0?.traffic, how = (typeof tf === 'function' ? tf() : tf)?.riding ? 'bus' : st.mode === 'walk' && !st.seat && !st.inCar ? (st.bike ? 'drive' : 'walk') : st.mode === 'drive' && !g0?.fleet?.isAircraft ? 'drive' : '';
     const L = ui.lv, n = life.n, h = lifeHour(S, dt, effH, px, pz, how), b = planAt(n, h), ti = todIdx(h, ...toLL(px, pz)), g = G();
     const today = syncDay(life, h);
     if (life.orderSet !== today) {
@@ -905,8 +908,23 @@ export function create(X) {
     if (!life.online && env && (env.pinnedTod || env.tod !== L.t[ti])) env.applyTod(ti, true);
     if (!b) return;
     const rest = localStay(life,b,px,pz,S.curGu);
+    if (PARK_ACT.test(b[2]) && !parksReady()) loadParks();
     if (life.nlK !== b[0] + b[2]) { life.nlK = b[0] + b[2]; life.nl = {}; const [la, lo] = toLL(px, pz); life.nlP = { lat: la, lon: lo, label: S.curGu }; }
-    const an = rest || nearLeisure(n, b[2], n.anchors[b[3]], life.nlP, life.nl) || n.anchors.home, tx = rest?.x ?? toX(an.lon), tz = rest?.z ?? toZ(an.lat), d = round(d2(tx, tz, px, pz)), k = b[0] + b[2];
+    let an = rest || nearLeisure(n, b[2], n.anchors[b[3]], life.nlP, life.nl) || n.anchors.home;
+    // 11차, 12차: 카페에서 휴식, 점심 식사, 장보기는 그 자리 둘레의 실제 가게 간판으로 (leisure-places.js). 일과 칸마다 한 번 고른다. 가게 목록이 오기 전이나 열린 카페가 없으면 그대로
+    if (PLAN_KINDS[b[2]] && !rest) {
+      if (life.nl.cafe === undefined) {
+        loadShopRules();
+        const c = shopNear(toX(an.lon), toZ(an.lat), h, n.uuid || n.displayName || '', (cx, cz) => {
+          const key = cx + ',' + cz, m = S.cafeRows ||= new Map();
+          if (!m.has(key)) { m.set(key, null); Promise.resolve(g0?.streamer?.shopsAt?.(cx, cz)).then(a => m.set(key, a || []), () => m.set(key, [])); if (m.size > 48) m.delete(m.keys().next().value); }
+          return m.get(key);
+        }, PLAN_KINDS[b[2]]);
+        if (c !== undefined) { if (c) { const [la, lo] = toLL(c.x, c.z); c.lat = la; c.lon = lo; } life.nl.cafe = c; }
+      }
+      an = life.nl.cafe || an;
+    }
+    const tx = an.x ?? rest?.x ?? toX(an.lon), tz = an.z ?? rest?.z ?? toZ(an.lat), d = round(d2(tx, tz, px, pz)), k = b[0] + b[2];
     // 폰 택시 앱이 맨 위에 '지금 할 일' 자리를 둔다 (11차 비평: 택시가 시민이 가야 할 곳을 모름)
     life.goal = { name: an.label || rest?.label || '', x: tx, z: tz, act: b[2], est: an.est };
     life.atBed = life.sleeping && d <= 45;
@@ -953,7 +971,7 @@ export function create(X) {
       orders: life.orders, pendingFx, meeting: waiting, inDrawer: S.open,
       reserve: fx => { if (life?.done === today && !today.has(k) && markSlot(life, g, b, h, fx)) saveSlots(g); },
       paid: (shop, planned) => recordOrder(life, g, b, h, shop, planned), rain: effW() === NK[26], adv: m => advanceLife(S, m) });
-    if (!waiting && d <= 45 && !life.done.has(k) && meetsPlan(b[2]) && !pendingFx && !lx?.owns?.(b[2])) fin();
+    if (!waiting && d <= (an.r || 45) && !life.done.has(k) && meetsPlan(b[2]) && !pendingFx && !lx?.owns?.(b[2])) fin();
     // 작은 사건: 출근,업무 블록 절반이 지나도 멀면 직장 전화, 자유 시간엔 가까운 이웃의 심부름 부탁.
     if (dutyNow(n, b) && life.ptDay !== life.done && !life.done.has(k) && life.lw !== k && h - b[0] > (b[1] - b[0]) * .5 && d > 300) { life.lw = k; onToast?.(fmtTpl(L.late, [an.label])); }
     const q = life.q, due = !q && (life.qT = (life.qT || 0) + dt) > 100 && !/comm|work|home/.test(b[2]);

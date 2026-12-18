@@ -23,7 +23,7 @@ assert.equal(L.walkLate(1000, .5), false); assert.equal(L.walkLate(5000, .5), tr
 
 // 알바: 하루 한 번, 영업 시간에만, 근무 시간만큼 시계
 const eco = fs.readFileSync('public/economy/economy.js', 'utf8');
-assert.match(eco, /advClock\?\.\(Math\.max\(0, Math\.round\(job\.hours \* 60 - done\)\)\)/);
+assert.match(eco, /advClock\?\.\(Math\.max\(0, Math\.round\(JR\.span\(job\.hours\) \* 60 - done\)\)\)/); // 12차: 쉬는 시간 30분까지
 assert.match(eco, /if \(workedToday\(\)\) return toast/);
 assert.match(eco, /if \(!shopOpen\(o\)\) return toast/);
 

@@ -61,6 +61,8 @@ const buildConsumers = {
   'npc/who-pick.json': ['public/npc/who-pick.js'],
   'junction-gantries.json': ['public/structs/tunnels.js'],
   'npc/places.json': ['public/npc/npc-places.js'],
+  // 산책, 운동을 가는 실제 공원 (scripts/bake-npc-parks.mjs)
+  'npc/parks.json': ['public/npc/leisure-places.js'],
   'npc/life.json': ['public/npc/npc-ui.js'],
   'npc/stories.json': ['public/npc/npc-ui.js'],
   // 시정 대시보드(번들 밖, research/seoulsim/governance.mjs 가 굽는다)
