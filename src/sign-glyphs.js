@@ -66,7 +66,10 @@ function makeAtlas() {
       c.clearRect(0, 0, sw, GLYPH_CELL);
       for (let k = 0; k < n; k++) {
         c.save(); c.beginPath(); c.rect(k * GLYPH_CELL, 0, GLYPH_CELL, GLYPH_CELL); c.clip();
-        c.fillText(todo[i + k][0], k * GLYPH_CELL + GLYPH_CELL / 2, GLYPH_CELL / 2 + 2);
+        // 세 글자 이상인 키는 64칸 좌표의 SVG 경로(브랜드 간판 도형)
+        const t = todo[i + k][0];
+        if (t.length > 2) { c.translate(k * GLYPH_CELL, 0); c.fill(new Path2D(t)); }
+        else c.fillText(t, k * GLYPH_CELL + GLYPH_CELL / 2, GLYPH_CELL / 2 + 2);
         c.restore();
       }
       const img = c.getImageData(0, 0, sw, GLYPH_CELL).data;
@@ -84,6 +87,7 @@ function makeAtlas() {
     const c = ensureCanvas();
     if (!c) return 0.9;
     pend.push([ch, slot]);
+    if (ch.length > 2) return 1;
     const m = c.measureText?.(ch);
     const isWide = ch.charCodeAt(0) > 0x2e80;
     // Pen units are the 50px type size. The quad includes both gutters.
