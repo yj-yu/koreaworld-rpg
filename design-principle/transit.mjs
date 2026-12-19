@@ -1,0 +1,131 @@
+// Compare the same transport screens in the full game on two local builds.
+// npm run ui:visual -- --scenario design-principle/transit.mjs --before ... --after ... --out ...
+export const views = { pc: [1280, 720, false], mobile: [390, 844, true], landscape: [844, 390, true] };
+
+export async function run({ page, url, side, capture }) {
+  page.setDefaultTimeout(120000);
+  const before = side === 'before';
+  const target = new URL(url);
+  target.searchParams.set('lang', 'ko');
+  target.searchParams.set('lowspec', '1');
+  await page.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
+  const ready = fn => page.waitForFunction(fn, null, { timeout: 180000 });
+  async function start() {
+    await page.goto(target.href, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await ready(() => window.__game && document.getElementById('start')?.style.display === 'block');
+    await page.locator('#start').click({ timeout: 120000 });
+    await ready(() => document.body.classList.contains('explore') && window.__game?.worldFrames >= 2);
+  }
+  await start();
+  // A weekday, a fixed game hour and a running calendar clock. Use a fresh profile with no selected citizen.
+  await page.clock.setSystemTime(new Date('2026-11-23T08:00:00+09:00'));
+  await page.evaluate(async () => {
+    document.querySelector('#uc-skip')?.click();
+    const g = window.__game;
+    g.clockH = () => 8;
+    if (Object.getOwnPropertyDescriptor(g, 'hour')?.set) g.hour = 8;
+    await Promise.all([g.ensureSubway(), g.ensureTraffic(), g.ensureInteract(), g.phone()]);
+    // Keep both builds in the same stopped, no-passing-bus state.
+    // Only stop the world loop. The phone and schedule loaders still run.
+    window.__loopHook = () => {};
+    for (const a of g.traffic?.agents || []) if (a.isBus) a.active = false;
+  });
+  async function locate(x, z) {
+    await page.evaluate(([x, z]) => {
+      const g = window.__game;
+      Object.assign(g.st.pos, { x, z });
+      g.subway.update(.05, g.st.pos, 0);
+    }, [x, z]);
+  }
+  async function shot(name, selector) {
+    await page.waitForTimeout(450);
+    await capture(name, selector);
+  }
+  await locate(-644.13, 1309.21);
+  await page.evaluate(() => window.__game.subway.toggleModal(true));
+  await ready(() => document.querySelector('#sm-list .sm-row'));
+  await shot('metro', '#seoul-metro-modal');
+  if (!before) {
+    await page.locator('#sm-plan').click({ timeout: 30000 });
+    await ready(() => document.querySelector('.tp-stops select'));
+    await page.evaluate(() => {
+      const fields = document.querySelectorAll('.tp-stops select');
+      fields[1].value = 'seoul-stn';
+      fields[3].value = 'gangnam';
+      document.querySelector('.tp-times select').value = '1';
+      document.querySelector('.tp-times input').value = '08:00';
+      document.querySelector('.tp-modes button:last-child').click();
+    });
+    await ready(() => document.querySelector('.tp-summary')?.textContent.includes('08:34'));
+  }
+  // The stock map is the last available step before adding directions.
+  await shot('directions', '#seoul-metro-modal');
+  await page.evaluate(() => window.__game.subway.toggleModal(false));
+
+  async function phone(app, name) {
+    await page.evaluate(async id => (await window.__game.phone()).go(id), app);
+    await ready(() => {
+      const root = document.querySelector('#ph.on');
+      return root && root.innerText.length > 22 && !/불러오는 중|Loading/.test(root.innerText);
+    });
+    if (!before) {
+      const board = await page.locator('#ph').innerText();
+      if (name === 'rail' && (!board.includes('서울역') || board.includes('서울역역'))) throw Error('Station label');
+      if (name === 'bus' && !board.includes('02006')) throw Error('Bus platform');
+      if (name === 'busan' && (!board.includes('서면') || board.includes('복정역'))) throw Error('Busan board');
+      if (name === 'ulsan' && !board.includes('5001')) throw Error('Ulsan bus');
+    }
+    await shot(name, '#ph');
+    if (!before && name === 'busan') {
+      // The phone search must open directions with both local endpoints.
+      await page.locator('#ph-q').fill('해운대');
+      await page.locator('#ph-l button').filter({ hasText: '해운대역' }).first().click();
+      await ready(() => {
+        const fields = document.querySelectorAll('.tp-stops select');
+        return fields[1]?.value === 'kr-s2601-119' && fields[3]?.value === 'kr-s2602-203'
+          && document.querySelector('.tp-summary')?.textContent.includes('도착');
+      });
+      await page.evaluate(() => window.__game.subway.toggleModal(false));
+    }
+    await page.evaluate(async () => (await window.__game.phone()).close());
+    await page.waitForTimeout(500);
+  }
+  await phone('sub', 'rail');
+  await locate(-454, 1222.7);
+  await phone('bus', 'bus');
+  await page.evaluate(async () => {
+    const ci = await window.__game.ensureInteract();
+    await ci.run({ kind: 'bus', s: { name: '서울역버스환승센터' }, x: -454, z: 1222.7 });
+  });
+  await shot('stop', '.ci-panel');
+  if (!before && !(await page.locator('.ci-panel').innerText()).includes('예상 도착')) throw Error('Stop schedule');
+  await page.evaluate(async () => (await window.__game.ensureInteract()).close());
+  await locate((129.05917 - 126.978) * 88237.38064, (37.5665 - 35.15778) * 110950);
+  await phone('sub', 'busan');
+  await locate((129.138875 - 126.978) * 88237.38064, (37.5665 - 35.551145) * 110950);
+  await phone('bus', 'ulsan');
+
+  // Reload to restore the normal game clock. Choose the same citizen
+  // at one tenth of the morning commute in that day's routine.
+  await start();
+  const frame = await page.evaluate(async () => {
+    const g = window.__game;
+    document.querySelector('#uc-skip')?.click();
+    const npc = await g.ensureNpc();
+    await npc.readyPromise;
+    const citizen = npc.citizens.find(n => n.uuid === '13b27fa18d494da8a8d55e48028ca849');
+    const slot = citizen?.plan?.find(b => b[2] === 'commute_transit' && b[0] < 12);
+    if (!slot) throw Error('Missing morning commute');
+    await npc.liveAs(citizen, true, slot[0] + (slot[1] - slot[0]) * .1);
+    return g.worldFrames;
+  });
+  await page.waitForFunction(f => window.__game.worldFrames >= f + 20 &&
+    document.querySelector('#hud-me[data-activity="commute_transit"] .hm-a'), frame, { timeout: 120000 });
+  await ready(() => window.__game.place()[1] === '중구');
+  if (!before) await ready(() => document.querySelector('#hud-me .hm-n')?.textContent.includes('환승'));
+  if (!await page.locator('#hud.xp').count()) await page.locator('#where').click();
+  await ready(() => document.querySelector('#hud.xp #hud-me')?.innerText.includes('출퇴근길'));
+  if (!before && !(await page.locator('#hud-me').innerText()).includes('가산디지털단지')) throw Error('Commute destination');
+  await page.evaluate(() => { window.__loopHook = () => {}; });
+  await shot('commute', '#hud');
+}

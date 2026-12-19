@@ -141,6 +141,8 @@ body:not(.mb-touch):has(#seoul-metro-prompt[style*="block"]) #journey-radio { bo
   body.explore #seoul-metro-modal .sm-head .sm-btn:not(#sm-close-btn) {
     flex: 1;
     min-width: 0;
+    justify-content: center;
+    text-align: center;
     font-size: 14px;
     padding: 6px;
     white-space: normal;
