@@ -120,9 +120,33 @@ body:not(.mb-touch):has(#seoul-metro-prompt[style*="block"]) #journey-radio { bo
   .tp-info { padding: 8px; }
 }
 @media (max-width: 620px) {
-  body.explore #seoul-metro-modal .sm-head { flex-wrap: wrap; height: auto; padding-block: 6px; }
-  body.explore #seoul-metro-modal .sm-head > div:last-child { flex: 1 1 auto; max-width: 100%; justify-content: flex-end; }
-  body.explore #seoul-metro-modal .sm-head > div:first-child { display: flex; gap: 6px; align-items: baseline; }
+  /* Give the station and the action row their own width on a narrow phone. */
+  body.explore #seoul-metro-modal .sm-card .sm-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    min-height: 0;
+    height: auto;
+    padding-block: 6px;
+  }
+  body.explore #seoul-metro-modal .sm-head > div:first-child {
+    display: flex;
+    gap: 4px 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  body.explore #seoul-metro-modal .sm-head .sm-title { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  body.explore #seoul-metro-modal .sm-title + div { flex: 1 1 150px; }
+  body.explore #seoul-metro-modal .sm-head > div:last-child { max-width: 100%; justify-content: flex-end; flex-wrap: wrap; }
+  body.explore #seoul-metro-modal .sm-head .sm-btn:not(#sm-close-btn) {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    padding: 6px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  body.explore #seoul-metro-modal #sm-list .sm-acts { max-width: 100%; }
 }
 body.mb-touch #seoul-metro-modal .sm-acts button,
 body.mb-touch #seoul-metro-modal .sm-head button { min-height: var(--control-size, 44px); }
