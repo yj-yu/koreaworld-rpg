@@ -239,6 +239,12 @@ body.explore:not(.photo-mode) #life-pill { display: grid; grid-template-columns:
 .mb-touch.explore #life-pill canvas { width: 40px; height: 40px; }
 .mb-touch.explore .explore-name { font-size: 12px; }
 .mb-touch.explore #life-pill i { width: 7px; }
+/* Leave the clock and news buttons beside the radar usable with a long citizen name. */
+body.explore.mb-port #life-pill {
+  max-width: calc(100vw - var(--edge-x) - var(--end-x) - var(--radar) - 128px);
+}
+body.explore.mb-port .explore-name { line-height: 16px; overflow-wrap: anywhere; }
+body.explore.mb-port .explore-name b { display: inline-block; white-space: nowrap; }
 .explore #keys { background: none; border: 0; box-shadow: none; backdrop-filter: none; transform: none; }
 /* Only text over the street needs an outline. The shortcut panel has its own surface. */
 .explore #keys > :is(#keys-toggle,.k-hint) { text-shadow: var(--hud-edge); }
