@@ -645,11 +645,12 @@ async function checkPatrol(pw) {
 async function checkDesktopBars(p, sample) {
   await p.evaluate(() => document.exitPointerLock());
   const more = p.locator('#more-btn'), keys = p.locator('#keys-toggle');
-  if (await p.locator('#topbar button:visible').count() !== 4 ||
+  // 윗줄: 메뉴, 검색, 폰, 함께하기, 더보기 (함께하기는 찾기 쉽게 더보기 밖에 둔다)
+  if (await p.locator('#topbar button:visible').count() !== 5 || !await p.locator('#topbar > #net-btn').isVisible() ||
       await p.locator('#keys .k-hint:visible').count() !== 1 ||
       await p.locator('#ui-tips').isVisible()) throw Error('desktop bars are not collapsed');
   await more.click();
-  for (const id of ['fleet', 'race', 'quest', 'net', 'hub', 'oss']) {
+  for (const id of ['fleet', 'race', 'quest', 'hub', 'oss']) {
     if (!await p.locator('#top-extra #' + id + '-btn').isVisible()) throw Error('missing shortcut ' + id);
   }
   await sample('desktop-more');
