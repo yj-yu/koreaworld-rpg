@@ -84,20 +84,26 @@ export function make(L) {
       let buses = 0;
       // [BLDG-B] stalls left empty by the static cars (lot for the rest area traffic, public/traffic-ext/rest-stops.js): bus [u], car [u, row n, row k]
       const lot = { id: s.id, ox: s.ox, oz: s.oz, ux: s.ux, uz: s.uz, nx: s.nx, nz: s.nz, hw: s.hw, nA, lu0, lu1, bus: [], car: [], ok: (x, z) => !bld(x, z) && cover?.(x, z) !== 3 };
+      // the bus row takes the first 12 m band from the road side where stalls fit (a slip road along the lot edge can take the first one;
+      // the rebuilt regional roads draw the rest area ramps, Maesong)
+      const busFits = b => { let k = 0; for (let u = lu0 + 2; u + 2 <= lu1; u += 4) if (tileOk(u, b + 1) && tileOk(u, b + 11) && rect(u, b + 6, 1.3, 5.9).every(([x, z]) => free(x, z, 0.3))) k++; return k; };
+      let bA = nA;
+      for (const o of [0, 6, 12, 18]) if (nA + o + 12 <= nB && busFits(nA + o) >= 4) { bA = nA + o; break; }
+      lot.nA = bA;
       for (let u = lu0 + 2; u + 2 <= lu1; u += 4) {
-        if (!tileOk(u, nA + 1) || !tileOk(u, nA + 11)) continue;
-        const g = H(...at(u, nA + 6)) + 0.1;
-        box(u - 2, nA + 6, g + 0.01, [0.12, 0.02, 12], LINE);
-        if (!rect(u, nA + 6, 1.3, 5.9).every(([x, z]) => free(x, z, 0.3))) continue;
+        if (!tileOk(u, bA + 1) || !tileOk(u, bA + 11)) continue;
+        const g = H(...at(u, bA + 6)) + 0.1;
+        box(u - 2, bA + 6, g + 0.01, [0.12, 0.02, 12], LINE);
+        if (!rect(u, bA + 6, 1.3, 5.9).every(([x, z]) => free(x, z, 0.3))) continue;
         if (buses >= 5 || hs(s.id, u, 3) >= 0.35) { lot.bus.push(u); continue; }
         const c = BUS[Mfloor(hs(s.id, u, 4) * BUS.length)];
-        box(u, nA + 6, g + 0.35 + 1.5, [11.5, 3, 2.5], c, yawN);
-        box(u, nA + 6, g + 2.55, [11.3, 0.9, 2.54], GLASS, yawN);
+        box(u, bA + 6, g + 0.35 + 1.5, [11.5, 3, 2.5], c, yawN);
+        box(u, bA + 6, g + 2.55, [11.3, 0.9, 2.54], GLASS, yawN);
         buses++; stat.buses++;
       }
       // 승용차 줄: 5m 줄 시작 n(nA + 20부터 7m 통로 / 등 맞댐 번갈아)
       const rows = [];
-      for (let n = nA + 20, k = 0; n + 5 <= nB; k++) { rows.push(n); n += 5 + (k % 2 === 0 ? 0 : 7); }
+      for (let n = bA + 20, k = 0; n + 5 <= nB; k++) { rows.push(n); n += 5 + (k % 2 === 0 ? 0 : 7); }
       rows.forEach((n, k) => { for (let u = lu0 + 1.25; u + 1.25 <= lu1; u += 2.5) {
         if (!tileOk(u, n + 0.5) || !tileOk(u, n + 4.5)) continue;
         const g = H(...at(u, n + 2.5)) + 0.1;

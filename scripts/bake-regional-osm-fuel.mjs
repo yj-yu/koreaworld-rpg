@@ -16,6 +16,43 @@ import path from 'node:path';
 import { hash, inPoly, segD, near, nearRail, seoulChunk, korea, O, xz, cellOf } from './lib/korea-cells.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/osm/fuel-charging-korea.json'), OUT = path.join(ROOT, 'public/data/fuel-osm.bin'), CHECK = process.argv.includes('--check');
+// --prune-old: raw 없이도 돈다. fuel-stations.bin이나 지방 길을 다시 구운 뒤 그 자리와 30 m 안에 들거나 차도에 걸린 OSM 자리를 구운 파일에서 뺀다
+// (아래 굽기의 '이미 있는 주유소와 30 m' 규칙과 같음). raw가 있으면 그냥 다시 구우면 된다.
+if (process.argv.includes('--prune-old')) {
+  const ob = fs.readFileSync(path.join(ROOT, 'public/data/fuel-stations.bin')), op = [];
+  for (let k = 0, n = ob.readUInt32LE(8); k < n; k++) { const o = 12 + k * 11; op.push([ob.readInt32LE(o) / 10, ob.readInt32LE(o + 4) / 10]); }
+  const b = fs.readFileSync(OUT), n = b.readUInt32LE(8), keep = [];
+  // 차도(등급 <= 6) 반폭 + 0.5 m 안에 앞마당이 걸린 자리도 뺀다(새로 그린 지방 차로가 지나가는 곳). 앞마당 크기와 축: tests/regional-fuel-rail.mjs와 같음
+  const { cellOf: cell, segD: sd } = await import('./lib/korea-cells.mjs');
+  const size = v => v & 8 ? (v & 1 ? [5.5, 3.75] : [3, 3.5]) : [v & 1 ? 8 : 10, 7 - ((v >> 1) & 3)];
+  const onRoad = (x, z, yaw, v) => {
+    const [hl, hd] = size(v), th = yaw / 256 * 2 * Math.PI, ux = Math.sin(th), uz = Math.cos(th), P = [];
+    for (let a = -hl; a <= hl + 1e-6; a += 2 * hl / Math.ceil(2 * hl)) for (let d = -hd; d <= hd + 1e-6; d += 2 * hd / Math.ceil(2 * hd)) P.push([x + ux * a - uz * d, z + uz * a + ux * d]);
+    const tx = Math.floor(x / 500), tz = Math.floor(z / 500);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [hw, L, rc] of cell(tx + i, tz + j).r) { if (rc > 6) continue; for (let q = 0; q + 3 < L.length; q += 2) if (P.some(([px, pz]) => sd(px, pz, L[q], L[q + 1], L[q + 2], L[q + 3]) < hw + 0.5)) return true; }
+    return false;
+  };
+  // 앞 가장자리 2.5 m 바깥이 차도(등급 <= 5)여야 한다(길이 옮겨 가 길가가 아니게 된 자리를 뺌). 축과 크기: tests/regional-osm-fuel-ev.mjs와 같음
+  const { EV_HALF } = await import('../public/traffic-ext/fuel-stations.js');
+  const fronts = (x, z, yaw, k) => {
+    const [hl, hd] = k & 8 ? EV_HALF[k & 1 ? 3 : 2] : [k & 1 ? 8 : 10, 7 - (k >> 1 & 3)], t = yaw * Math.PI / 128, fx = Math.sin(t), fz = Math.cos(t);
+    const F = [0, hl - 1, 1 - hl].map(c => [x + fz * (hd + 2.5) + fx * c, z - fx * (hd + 2.5) + fz * c]), tx = Math.floor(x / 500), tz = Math.floor(z / 500);
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const [hw, L, rc] of cell(tx + i, tz + j).r) { if (rc > 5) continue; for (let q = 0; q + 3 < L.length; q += 2) if (F.some(([px, pz]) => sd(px, pz, L[q], L[q + 1], L[q + 2], L[q + 3]) < hw + 1)) return true; }
+    return false;
+  };
+  let nOld = 0, nRoad = 0, nFront = 0;
+  for (let k = 0; k < n; k++) {
+    const o = 12 + k * 11, x = b.readInt32LE(o) / 10, z = b.readInt32LE(o + 4) / 10;
+    if (op.some(([a, c]) => Math.abs(a - x) < 30 && Math.abs(c - z) < 30 && Math.hypot(a - x, c - z) < 30)) { nOld++; continue; }
+    if (onRoad(x, z, b[o + 8], b[o + 10])) { nRoad++; continue; }
+    if (!fronts(x, z, b[o + 8], b[o + 10])) { nFront++; continue; }
+    keep.push(b.subarray(o, o + 11));
+  }
+  const head = Buffer.from(b.subarray(0, 12)); head.writeUInt32LE(keep.length, 8);
+  if (CHECK) { if (keep.length !== n) { console.error(`[osm-fuel] ${n - keep.length} sites within 30 m of fuel-stations.bin: run --prune-old`); process.exit(1); } console.log('[osm-fuel] --prune-old --check OK'); }
+  else { fs.writeFileSync(OUT, Buffer.concat([head, ...keep])); console.log(`[osm-fuel] pruned ${nOld} sites within 30 m of fuel-stations.bin and ${nRoad} on a carriageway, ${nFront} no longer facing one, ${keep.length} of ${n} kept`); }
+  process.exit(0);
+}
 if (!fs.existsSync(RAW)) { console.log('[osm-fuel] raw/osm/fuel-charging-korea.json 없음, node scripts/fetch-osm-fuel-charging.mjs 먼저 (건너뜀)'); process.exit(0); }
 const raw = JSON.parse(fs.readFileSync(RAW, 'utf8')).elements;
 const st = { osmFuel: 0, osmCharging: 0, seoul: 0, outside: 0, haveFuel: 0, dupFuel: 0, indoor: 0, inBldg: 0, nearFuel: 0, dupEv: 0, noRoad: 0, noRoom: 0, fuel: 0, ev: 0, ev4: 0, evArterial: 0, cars: 0 };

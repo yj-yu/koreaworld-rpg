@@ -34,7 +34,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, b: !!(r.flags & 1), o: r.flags >> 1 & 1, pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 assert.ok(nRoads > 300, `real Dunsan near chunks carry city roads (${nRoads})`);
@@ -102,17 +102,17 @@ for (let k = 0; k < 60; k++) { frame(); if (k % 10 === 0) await new Promise(r =>
 const cyMesh = () => scene.getObjectByName('regional-cyclists-city');
 const inView = (x, z) => { const ca = (st.camYaw ?? st.yaw - Math.PI) + Math.PI, dx = x - X, dz = z - Z, d = Math.hypot(dx, dz); return d < 300 && dx * Math.sin(ca) + dz * Math.cos(ca) > 0.35 * d; };
 const M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();
-const res = {};
+const res = {}, late = {}, seen = new Set(); // seen carries over: a rider still riding when the clock jumps did not just appear
 const KE = T.graph.edges.filter(e => e.kr && !e.dead && e.c >= 2 && e.c <= 4);
 for (const h of [12, 23]) {
   globalThis.__game = { hour: h };
-  const seen = new Set(); let popIn = 0, sum = 0, n = 0, kerbBad = 0, kerbN = 0;
+  let popIn = 0, sum = 0, n = 0, kerbBad = 0, kerbN = 0;
   for (let k = 0; k < 90 * 30; k++) {
     frame(); if (k % 30 === 0) await new Promise(r => setTimeout(r, 1));
     const m = cyMesh(); if (!m) continue;
     for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M4); V3.setFromMatrixPosition(M4); if (V3.y > -9000) { if (!seen.has(i) && inView(V3.x, V3.z)) popIn++; seen.add(i); } else seen.delete(i); }
     if (k >= 30 * 30 && k % 15 === 0) {
-      const s = T.stats().cyclists?.city; sum += s?.street || 0; n++;
+      const s = T.stats().cyclists?.city; sum += s?.street || 0; n++; if (k >= 60 * 30) late[h] = (late[h] || 0) + (s?.street || 0);
       // every rider off the park paths sits at the kerb of a regional city street: |distance to its line - (half width - 0.7)| < 0.25
       const m2 = cyMesh();
       for (let i = 0; m2 && i < m2.count; i++) {
@@ -128,6 +128,7 @@ for (const h of [12, 23]) {
   assert.equal(popIn, 0, 'riders appear only out of view');
   assert.equal(kerbBad, 0, 'street riders at the kerb of a city street');
 }
-assert.ok(res[12] >= 2 && res[23] < 0.2, `street riders at 12:00, none at 23:00 (${JSON.stringify(res)})`);
+// a rider still in view at 23:00 finishes in view and leaves once unseen (riders never vanish in sight), so the street is empty after a minute
+assert.ok(res[12] >= 2 && res[23] < 0.5 && !late[23], `street riders at 12:00, none at 23:00 after the last ones ride out of view (${JSON.stringify(res)}, 60 to 90 s ${late[23] || 0})`);
 console.log(`[PASS] 2. Dunsan streets: ${res[12].toFixed(1)} riders at 12:00, ${res[23].toFixed(1)} at 23:00, placed out of view, at the kerb`);
 process.exit(0);

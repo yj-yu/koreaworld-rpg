@@ -44,7 +44,7 @@ const ways = new Map();
 for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) {
   const tx = TX + dx, tz = TZ + dz;
   assert.ok(!manifest.chunks[`${tx},${tz}`], 'regional chunk');
-  ways.set(tx + ',' + tz, decodeChunk((await kr.buildChunk(tx, tz)).raw).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, o: q.flags & 1 ? 1 : 0, pts }; }));
+  ways.set(tx + ',' + tz, decodeChunk((await kr.buildChunk(tx, tz)).raw).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, f: q.flags, b: !!(q.flags & 1), o: q.flags >> 1 & 1, pts }; }));
 }
 const streamerOf = k => ({
   korea: k, committedCount: 2,

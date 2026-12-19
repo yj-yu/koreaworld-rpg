@@ -755,7 +755,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     if (ud && (xe.length || ud.xsE?.length)) { ud.xsE = xe; ud.xsEV = (ud.xsEV | 0) + 1; }
     krR = o.routes; krB = { ...o, est: xe.length, ms: performance.now() - t0 };
     // [BLDG-A] V36 night lines among the planned routes (traffic-ext/regional.js nightRoutes)
-    krNR = RX?.nightRoutes ? RX.nightRoutes(krR) : null; nbWas = null;
+    krNR = RX?.nightRoutes ? RX.nightRoutes(krR, krX, krZ) : null; nbWas = null;
     // [BLDG-C] a re-plan makes new route objects in a new order, and buses kept their old index (ag.krt): they read another route's order
     // (the bus ride card lost its next stops for ~15 s) and the relabel below renamed the bus the player rode. Re-pick each regional bus's
     // route on its edge, the route with its shown name first (gpu-a shots-1213-l)
@@ -934,7 +934,9 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     }
     // [BLDG-B] urban expressway rush: a share of the respawns near on-ramps starts at the tail of an on-ramp queue (regional.js RAMP_SPAWN)
     if (jamR && !wantBus && !hw && !zn && (_jamF || hashSeed(salt, 41) < jamL * RX.RAMP_SPAWN)) {
-      for (const e of krJR) if (!e.dead && ok(e)) _candEdges.push(e);
+      // the queue starts at the merge end (tailOf), so test that point: after the carriageway rebuild some ramps run 1 km and more,
+      // and their midpoint is out of the spawn ring while their merge is in it
+      for (const e of krJR) if (!e.dead) { const n = nodes[e.v], mx = e.mx, mz = e.mz; e.mx = n[0]; e.mz = n[1]; const y = ok(e); e.mx = mx; e.mz = mz; if (y) _candEdges.push(e); }
       if (_candEdges.length) { _jamSp = 1; return _candEdges[Mfloor(hashSeed(Mround(px) + salt * 83, Mround(pz) + salt * 67) * _candEdges.length)]; }
     }
     // [BLDG-B] near an airport a share of the respawns starts on its approach roads (regional.js AIR_SPAWN x the flight level airL)
@@ -2428,7 +2430,11 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
       // 추월 시간이 끝나도 원래 차로가 차 있으면 빈틈이 생길 때까지 복귀를 미룬다.
       if (ag.swT <= 0 && ag.lane > 0 && !laneFree(ag, e, ag.lane)) ag.swT = 0.25;
       // A new lane target can be to our left. Only count actual leftward clearance.
-      const out = laneOffset(e, ag.lane, ag.wid, m[0]) - ag.lo > 1.6;
+      // The car being passed may stand off its lane centre (a hazard stop at the kerb is further out than the lane, and its lane can
+      // be narrower than the drawn road): clear its body, not only the lane centre. A school van left its lane by 1.6 m but stood
+      // 0.9 m from a sedan stopped at the kerb and drove through it at 4 m/s (korea-school-runs, divided regional roads).
+      const ob = ag._who === 0 && ag._wr?.edge === e ? ag._wr : null;
+      const out = laneOffset(e, ag.lane, ag.wid, m[0]) - ag.lo > 1.6 && (!ob || Mabs(ob.lo - ag.lo) > (ob.wid + ag.wid) * 0.5 + 0.2);
       sp = Mmin(Mmax(sp, ag._who >= 0 && (ag._whoV < 0.8 || ag.pursuit && ag._who === 0) && !(ag._who === 3 && ag._whoH) ? (out ? ag.pursuit ? 7 : 4 : 0.35) : sp), ag.pursuit ? 11 : 7);
     }
     // 차끼리는 절대 겹치지 않는다. 오래 막힌 차(교착)는 플레이어에게서 멀면 다른 곳에 다시 나타난다.
@@ -3085,7 +3091,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     if (krN && RX?.cyclists) (cyc ||= RX.cyclists({ THREE, scene, heightAt, unseen, lowSpec, graph, origin: manifest.origin })).update(dt, px, pz, rushH, simTime);
     // 서울 자전거: 한강공원 자전거길(OSM 길)과 길 자전거(서울 몫), 지방과 같은 모형과 규칙, 게임 시각 (traffic-ext/cyclists-city.js seoulCyclists)
     if (!krN && !cycSP) cycSP = trafficExt('cyclists-city.js').then(m => { if (!disposed) cycS = m.seoulCyclists({ THREE, scene, heightAt, unseen, lowSpec, graph, origin: manifest.origin }); }, () => {});
-    if (cycS) { if (krN) { if (cycS.stats.riding || cycS.stats.city.riding) cycS.update(dt, 1e9, 1e9, 12, simTime); } else cycS.update(dt, px, pz, trafficHour(npc), simTime); }
+    if (cycS) { if (krN) { if (cycS.stats.riding || cycS.stats.city.riding) cycS.update(dt, 1e9, 1e9, 12, simTime); else cycS.rest?.(); } else cycS.update(dt, px, pz, trafficHour(npc), simTime); }
     // [BLDG-A] regional freight zones (traffic-ext/freight.js: container trucks Busan ports to the Gyeongbu, mixers and dumps near sites)
     if (krN && !fxP) fxP = trafficExt('freight.js').then(m => { FX = m.createFreight({ assetUrl, origin: manifest.origin, region: (la, lo) => streamer?.korea?.detectRegion?.(la, lo) }); }, () => {});
     const siteKeys = pkL?.['site-veh'] ?? null;

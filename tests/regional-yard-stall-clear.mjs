@@ -119,7 +119,7 @@ for (const [id, pairs, bb, bt, around, benches, trees] of sum) {
   const ws = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
   const sp0 = CW.S.reduce((m, t) => Math.hypot(t.x - CW.x, t.z - CW.z) < Math.hypot(m.x - CW.x, m.z - CW.z) ? t : m), X = sp0.x, Z = sp0.z;
   const full = new Map(), cx = Math.floor(X / CHUNK_SIZE), cz = Math.floor(Z / CHUNK_SIZE);
-  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const d = decodeChunk((await krT.buildChunk(cx + dx, cz + dz)).raw); full.set((cx + dx) + ',' + (cz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; })); }
+  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const d = decodeChunk((await krT.buildChunk(cx + dx, cz + dz)).raw); full.set((cx + dx) + ',' + (cz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, b: !!(r.flags & 1), o: r.flags >> 1 & 1, pts }; })); }
   const streamer = { get committedCount() { return 1; }, *roadWaysAround(x, z, r) { for (const [k, v] of full) { const [a, b] = k.split(',').map(Number); if (Math.abs((a + .5) * CHUNK_SIZE - x) < r + CHUNK_SIZE && Math.abs((b + .5) * CHUNK_SIZE - z) < r + CHUNK_SIZE) yield* v; } }, roadSegsAround: () => [] };
   const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
   globalThis.__game = { env: { tod: 'night' }, hour: 21, weekday: 5 };
@@ -151,7 +151,7 @@ for (const [id, pairs, bb, bt, around, benches, trees] of sum) {
   // 5) Pohang, Ulsan Samsan lot, Gangneung Gyo-dong lot
   for (const [nm, PH] of Object.entries(SP5)) {
     const [PX, PZ] = toXZ(...LL[nm]), full2 = new Map(), qx = Math.floor(PX / CHUNK_SIZE), qz = Math.floor(PZ / CHUNK_SIZE);
-    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const d = decodeChunk((await krT.buildChunk(qx + dx, qz + dz)).raw); full2.set((qx + dx) + ',' + (qz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; })); }
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const d = decodeChunk((await krT.buildChunk(qx + dx, qz + dz)).raw); full2.set((qx + dx) + ',' + (qz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, b: !!(r.flags & 1), o: r.flags >> 1 & 1, pts }; })); }
     const streamer2 = { get committedCount() { return 1; }, *roadWaysAround(x, z, r) { for (const [k, v] of full2) { const [a, b] = k.split(',').map(Number); if (Math.abs((a + .5) * CHUNK_SIZE - x) < r + CHUNK_SIZE && Math.abs((b + .5) * CHUNK_SIZE - z) < r + CHUNK_SIZE) yield* v; } }, roadSegsAround: () => [] };
     const st2 = { pos: new THREE.Vector3(PX, 0, PZ), mode: 'walk', yaw: 0, vy: 0, onGround: true }, scene2 = new THREE.Scene();
     scene2.userData.aptStalls = new Map([[PH.TX + ',' + PH.TZ + '#yards', PH.S], [PH.TX + ',' + PH.TZ, PH.ag]]); scene2.userData.aptStallsV = 1;

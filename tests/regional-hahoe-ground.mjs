@@ -51,7 +51,7 @@ console.log('[PASS] 1. folkLanes: minor and service lanes inside the folk villag
   assert.ok(tFd(COVER_COL[4]) > 0.9 && tFd(COVER_COL[12]) < 0.2, `${tFd(COVER_COL[4])} ${tFd(COVER_COL[12])}`);
   const ks = rd('src/korea-stream.js');
   assert.ok(/folkGround\(n, cell, x0, z0, cover, heroEx\(\)\);\n(?:    await brk\(\);\n)?    folkYards\(n, cell, x0, z0, cover, heroEx\(\)\);/.test(ks), 'folkYards right after folkGround');
-  assert.ok(/folkLanes\(roads, heroEx\(\)\);\n(?:    if \(owner !== north[^\n]*\n)?    return lruS\(chC, `\$\{tx\},\$\{tz\}`, \{ raw: encodeChunk\(tx, tz, bCands, await nodeRoads\(roads\)\), signs \}, 96\);/.test(ks), 'folkLanes before the chunk is encoded');
+  { const a = ks.indexOf('folkLanes(roads, heroEx());'), b = ks.indexOf('encodeChunk(tx, tz, bCands,', a); assert.ok(a > 0 && b > a && b - a < 400 && !/\n  \}\);/.test(ks.slice(a, b)), 'folkLanes before the chunk is encoded'); }
 }
 console.log('[PASS] 2. folkYards: bare cells inside the folk village become packed earth (the shader draws 12 as paving, 4 as earth)');
 

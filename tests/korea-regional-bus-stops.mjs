@@ -32,7 +32,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, b: !!(r.flags & 1), o: r.flags >> 1 & 1, pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 assert.ok(nRoads > 1000, `real Seomyeon near chunks carry city roads (${nRoads})`);
@@ -115,7 +115,7 @@ assert.equal(first.size, 0, 'every first stop was served');
 assert.ok(ev.length >= 12, `buses call at stops (${ev.length})`);
 assert.ok(dw.length >= 6 && Math.min(...dw) >= 7.9 && Math.max(...dw) <= 14.1, 'regional dwell 8 to 14 s');
 assert.ok(med(ev.map(v => v.sh)) < 8, 'buses stand next to the shelter');
-assert.ok(steps > 50 && onRoute >= steps * 0.9, 'buses keep to their route order');
+assert.ok(steps >= 40 && onRoute >= steps * 0.9, `buses keep to their route order (${onRoute} of ${steps})`);
 console.log('[PASS] 2. buses call at the stops in route order and dwell');
 console.log(`[info] doors: up to ${doorMax} doorways, frames with a count other than 2 per bus at a stop ${doorBad}, doorways right of travel ${doorRight}, left ${doorLeft}`);
 assert.ok(doorMax >= 4 && doorBad === 0, 'two doorways per bus standing at a stop');

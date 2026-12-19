@@ -55,7 +55,7 @@ export function createPoliceHeli({ THREE, scene, heightAt, coll = null, spec = {
     for (const [hex, px, py, pz, k, sz] of [[0xff2a1a, 0, 2.05, -1.6, 1, 0.022], [0xff2a1a, 0, -0.05, 0.4, 1, 0.018], [0xffffff, 0, 1.4, -7.4, 2, 0.026],
       [0xff3020, 1.25, 0.9, 0.6, 0, 0.012], [0x30ff60, -1.25, 0.9, 0.6, 0, 0.012]]) {
       const mt = new THREE.SpriteMaterial({ map: tex, color: hex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: false, fog: false });
-      const sp = new THREE.Sprite(mt); sp.position.set(px, py, pz); sp.scale.setScalar(sz); sp.renderOrder = 4; sp.userData.k = k; sp.userData.sz = sz;
+      const sp = new THREE.Sprite(mt); sp.position.set(px, py, pz); sp.scale.setScalar(sz); sp.renderOrder = 4; sp.raycast = () => {}; // display-only glow: a camera-less ray throws on Sprite.raycast sp.userData.k = k; sp.userData.sz = sz;
       own.push(mt); navs.push(sp); root.add(sp);
     }
   }

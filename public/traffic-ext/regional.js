@@ -195,6 +195,23 @@ export const estRouted = (graph, stops) => stops.filter(s => { const e = graph.e
 // polylines. A point on a bent road is at most half the path length from
 // the midpoint of its endpoints. Keep the original cell and edge order
 // for equally close stops on overlapping carriageways.
+// The one edge entering e.u when e.u is a plain split node: one way in and one way on (plus their reverses), heading kept within 25 degrees.
+function passIn(e, edges, nodes, edgeBuckets, e0) {
+  const n = nodes[e.u]; if (!n) return null;
+  let f = null;
+  for (let u = Mfloor(n[0]/250)-1; u <= Mfloor(n[0]/250)+1; u++) for (let v = Mfloor(n[1]/250)-1; v <= Mfloor(n[1]/250)+1; v++) for (const i of edgeBuckets.get(cellKey(u,v)) || []) {
+    const g = edges[i];
+    if (i < e0 || g.dead || g.v !== e.u || g.u === e.v || g === f) continue;
+    if (f) return null;
+    f = g;
+  }
+  if (!f || f.c !== e.c) return null;
+  for (const i of n[3]) if (i >= e0 && i !== e.id && !edges[i].dead && edges[i].v !== f.u) return null; // a branch leaves here
+  const P = f.pts, Q = e.pts, k = P.length;
+  const ax = P[k-2]-P[k-4], az = P[k-1]-P[k-3], bx = Q[2]-Q[0], bz = Q[3]-Q[1];
+  return (ax*bx + az*bz) / (Math.hypot(ax, az) * Math.hypot(bx, bz) || 1) > Math.cos(25 * Math.PI / 180) ? f : null;
+}
+
 function snapStop(st, edges, edgeBuckets, e0) {
   const x = st.x, z = st.z, gx = Mfloor(x/250), gz = Mfloor(z/250);
   let be, bd = 400, bs;
@@ -371,8 +388,12 @@ export function planRegionalBuses(graph, e0, xs, ride) {
   const S = [];
   for (const st of xs) {
     const match = snapStop(st, edges, edgeBuckets, e0);
-    if (!match || snap.has(match[0].id)) continue;
-    const [be,bs] = match;
+    if (!match) continue;
+    let [be,bs] = match;
+    // A stop just past a plain split node (the road goes straight on, nothing joins: carriageway pieces, survey breaks) moves to the
+    // piece behind it, so the bus can stand with its front door at the shelter instead of 18 m past it (tests/korea-bus-shelters.mjs).
+    if (bs < 18) { const f = passIn(be, edges, nodes, edgeBuckets, e0); if (f && f.L >= 25) { bs += f.L; be = f; } }
+    if (snap.has(be.id)) continue;
     snap.set(be.id, 1);
     // stop point: the stop's own place along the edge, kept 18 m from the edge start (the bus fits behind it, slowing in) and 7 m from its
     // end (its front short of the junction ahead). It was clamped to 30 m from either end, so on 50 to 110 m edges the bus stood 19 to 42 m
@@ -507,8 +528,13 @@ export const busesOut = (n, h, wd, k = 1) => { const s = busShare(h, wd); return
 export const busHeadway = (hw, h, wd, k = 1) => { const s = busShare(h, wd) * k; return s > 0 ? Math.min(Math.max(hw, HW_MAX), Math.round(hw / s)) : hw; };
 let NB = false;
 export const nightBus = h => (NB = h >= NIGHT_BUS_H[0] || h < NIGHT_BUS_H[1]);
-export function nightRoutes(routes) {
-  const o = routes.map((r, i) => [i, r.est === 1 ? 1 : 0, r.n, r.seq?.length || 0]).sort((a, b) => b[1] - a[1] || b[2] - a[2] || b[3] - a[3] || a[0] - b[0]);
+// Night lines are the trunk lines through the centre the routes were planned around (x, z, the player then): a line running within
+// NIGHT_NEAR m of it comes first. Without this the three longest lines of Daegu all ran 770 m or more from Dongseong-ro once the
+// regional carriageways became one-way, beyond where a bus may start (BUS_RK), and no night bus came at 02:00 (estimate).
+export const NIGHT_NEAR = 600;
+export function nightRoutes(routes, x, z) {
+  const near = r => x == null || !r.seq ? 0 : r.seq.some(e => Math.hypot(e.mx - x, e.mz - z) < NIGHT_NEAR) ? 1 : 0;
+  const o = routes.map((r, i) => [i, r.est === 1 ? 1 : 0, r.n, r.seq?.length || 0, near(r)]).sort((a, b) => b[4] - a[4] || b[1] - a[1] || b[2] - a[2] || b[3] - a[3] || a[0] - b[0]);
   return new Set(o.slice(0, NIGHT_BUS_ROUTES).map(r => r[0]));
 }
 export const nightLine = r => (r ? { no: r.est === 1 ? 'N' + r.no : '심야 ' + r.no, name: '심야 ' + r.name } : { no: '', name: '' });
@@ -939,6 +965,16 @@ export function artCity(x, z, O) {
 // All values ESTIMATED.
 export const RAMP_W = 10, RAMP_MAIN_W = 18, RAMP_DOT = 0.5, RAMP_MIN_L = 25, RAMP_STOP = 2, RAMP_HEAD = 4, RAMP_SPAWN = 0.35, RAMP_JW = 1, RAMP_NEAR = 1200;
 // e (regional graph edge) ends where the expressway carriageway f leaves, running the same way
+// the heading of a slip road's last RAMP_TAN m: the rebuilt carriageway tiles join many ramp ends to the expressway with a short stub at a
+// sharper angle than the ramp runs, so the last segment alone reads as a side road meeting at a right angle
+export const RAMP_TAN = 30;
+export const rampEnd = e => {
+  const P = e.pts; if (!P || P.length < 6) return e;
+  const n = P.length, ex = P[n - 2], ez = P[n - 1]; let k = n - 4;
+  while (k > 0 && Math.hypot(P[k] - ex, P[k + 1] - ez) < RAMP_TAN) k -= 2;
+  const dx = ex - P[k], dz = ez - P[k + 1], l = Math.hypot(dx, dz);
+  return l > 1 ? { ...e, dx1: dx / l, dz1: dz / l } : e;
+};
 export const isOnRamp = (e, f) => e.c === 1 && e.w <= RAMP_W && e.L >= RAMP_MIN_L && f.c === 1 && f.w >= RAMP_MAIN_W && f.u === e.v && f.v !== e.u && e.dx1 * f.dx0 + e.dz1 * f.dz0 > RAMP_DOT;
 // seconds between two cars let onto the expressway from one on-ramp at congestion level L (0: no hold)
 export const rampHead = L => (L > 0.3 ? RAMP_HEAD * L : 0);
@@ -1296,7 +1332,7 @@ export function createQueues({ graph, arm, pickLane, buildRoadGraph, hashSeed, a
     // they and the expressway edges into and out of their merge node take the congestion weight RAMP_JW
     {
       const mn = new Set();
-      for (const e of g.edges) if (e.c === 1 && e.w <= RAMP_W) for (const id of nodes[e.v][3]) { const f = edges[id]; if (f && isOnRamp(e, f)) { e.jr = 1; e.jrT = 0; e.jw = Mmax(e.jw, RAMP_JW); krJR.push(e); mn.add(e.v); break; } }
+      for (const e of g.edges) if (e.c === 1 && e.w <= RAMP_W) for (const id of nodes[e.v][3]) { const f = edges[id]; if (f && isOnRamp(rampEnd(e), f)) { e.jr = 1; e.jrT = 0; e.jw = Mmax(e.jw, RAMP_JW); krJR.push(e); mn.add(e.v); break; } }
       if (mn.size) for (const f of g.edges) if (f.c === 1 && f.w >= RAMP_MAIN_W && (mn.has(f.u) || mn.has(f.v))) f.jw = Mmax(f.jw, RAMP_JW);
     }
     feeders(E1, krJC, krJB);

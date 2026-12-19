@@ -12,8 +12,8 @@
    "note": "Only weekday 14:00 was used for calibration; every row here is held out. 200,000 agents, 3 seeds, 95% intervals.",
    "rows": [
     {
-     "name": "구별 시간대 인구 (보정 안 한 칸 575개), 상관",
-     "en": "District by hour population, 575 held out cells, Pearson r",
+     "name": "구별 시간대 인구 (보정 안 한 칸 1,175개), 상관",
+     "en": "District by hour population, 1,175 held out cells, Pearson r",
      "sim": 0.993,
      "lo": 0.992,
      "hi": 0.993,
@@ -456,8 +456,8 @@
  ],
  "coverage": {
   "buildings": 660589,
-  "roads": 193158,
-  "heightEstimated": 91106,
+  "roads": 193165,
+  "heightEstimated": 91111,
   "heightSurveyedShare": 0.8621,
   "kindDefaultOrCommercial": 132307,
   "sourceBuildings": {

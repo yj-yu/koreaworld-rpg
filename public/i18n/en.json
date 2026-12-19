@@ -2819,6 +2819,7 @@
   "구별 상관": "Correlation by district",
   "구별 쉼터 사각지대": "Shelter gaps by district",
   "구별 시간대 인구 (보정 안 한 칸 575개), 상관": "Population by district and hour (575 uncalibrated cells), correlation",
+  "구별 시간대 인구 (보정 안 한 칸 1,175개), 상관": "Population by district and hour (1,175 uncalibrated cells), correlation",
   "구별 최대 불만": "Biggest complaint by district",
   "구별 출근 시간": "Commute time by district",
   "구별 평균 도착 시간": "Average arrival time by district",

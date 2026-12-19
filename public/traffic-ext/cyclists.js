@@ -142,5 +142,6 @@ export function createCyclists(data, ctx) {
     stats.riding = riding;
   }
   function dispose() { if (mesh) { ctx.scene?.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; } }
-  return { update, dispose, stats, riders, paths };
+  const rest = () => { if (mesh && !riders.some(r => r.on)) mesh.visible = false; };
+  return { update, dispose, rest, stats, riders, paths };
 }

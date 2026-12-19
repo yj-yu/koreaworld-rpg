@@ -37,7 +37,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, b: !!(r.flags & 1), o: r.flags >> 1 & 1, pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 assert.ok(nRoads > 1000, `real Seomyeon near chunks carry city roads (${nRoads})`);
@@ -115,7 +115,7 @@ function checkTurn(a) {
 // Don't reward a large queue made by a vehicle that cannot leave the junction.
 // Count only connected edge changes with the same car and spawn generation.
 const flow = new Map();
-let passed = 0, busyPassed = 0, frozen = 0, boxWait = 0, simultaneous = 0;
+let passed = 0, busyPassed = 0, frozen = 0, frozenG = 0, boxWait = 0, simultaneous = 0;
 function passage() {
   for (const a of T.agents) {
     checkTurn(a);
@@ -152,8 +152,10 @@ function passage() {
       }
     }
     v.previous = m[0];
-    if (m[1] >= 0.5 || Math.abs(m[0] - v.at) > 0.5) { v.held = 0; v.at = m[0]; }
-    else if (e.jc || e.ju) frozen = Math.max(frozen, ++v.held);
+    // standing still on a core approach: count only the frames its own light shows green (a long red alone is not a stall; a
+    // four-way junction of the rebuilt divided roads holds one approach red for over 60 s)
+    if (m[1] >= 0.5 || Math.abs(m[0] - v.at) > 0.5) { v.held = 0; v.gh = 0; v.at = m[0]; }
+    else if (e.jc || e.ju) { frozen = Math.max(frozen, ++v.held); if (T.vehOf(e) >= 0 && T.vehOf(e) % 2 < .5) frozenG = Math.max(frozenG, v.gh = (v.gh || 0) + 1); }
     const L = T.graph.lights[a.bx];
     // Inside the crossing, excluding the stop line and a vehicle waiting on the exit side.
     if (L && m[1] < 0.3 && Math.hypot(m[4] - L[0], m[6] - L[1]) < L[7] - 6) boxWait = Math.max(boxWait, ++v.blocked);
@@ -207,11 +209,13 @@ assert.equal(res[8].overlap, 0, 'no overlapping cars at 08');
 console.log(`[PASS] 3. no overlapping cars at 08:00 (13:00, no queue starts: ${res[13].overlap})`);
 assert.ok(kerbStarts > 0, 'observed kerbside queue starts');
 console.log(`[PASS] 4. ${kerbStarts} freight queue starts in the kerb lane`);
-console.log(`[info] 08:00 samples from 30 to 120 s: ${passed} through, ${busyPassed} on busiest approaches; max stationary ${(frozen/30).toFixed(1)} s, inside crossing ${(boxWait/30).toFixed(1)} s`);
+console.log(`[info] 08:00 samples from 30 to 120 s: ${passed} through, ${busyPassed} on busiest approaches; max stationary ${(frozen/30).toFixed(1)} s (${(frozenG/30).toFixed(1)} s of it on green), inside crossing ${(boxWait/30).toFixed(1)} s`);
 assert.ok(simultaneous > 0, 'observed simultaneous through-green entries');
 assert.ok(rightTurns > 0, 'observed right turns on wide roads');
 assert.ok(passed > 0 && busyPassed > 0, 'a queue must drain into actual connected exits');
-assert.ok(frozen < 60 * 30, 'waiting in place on a core approach through another full green');
+// 막힌 출구 앞에서는 초록불이어도 들어가지 않고 한 번은 기다릴 수 있다(도로교통법 제25조 5항, 교차로에 들어가 설 것 같으면 진입 금지).
+// 다만 두 번의 초록불(한 번 21 s 안팎) 내내 그 자리에 서 있지는 않는다. 빨간불만 긴 네 갈래 신호의 기다림은 세지 않는다.
+assert.ok(frozenG < 45 * 30, `waiting in place on a lit core approach through two full greens (${(frozenG / 30).toFixed(1)} s on green)`);
 assert.ok(boxWait < 6 * 30, 'a stationary car is blocking the crossing');
 console.log('=== KOREA RUSH QUEUE DEPTH TESTS PASSED ===');
 process.exit(0);

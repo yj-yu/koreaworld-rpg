@@ -7,10 +7,13 @@ import { createCityInteract } from '../public/interact/city-interact.js';
 const element = () => ({
   ownerDocument: globalThis.document, children: [], classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
   style: {}, dataset: {}, clientWidth: 360, clientHeight: 480, getContext: () => null,
-  appendChild(el) { this.children.push(el); el.parentNode = this; }, append() {}, prepend() {},
+  appendChild(el) { this.children.push(el); el.parentNode = this; }, append(...els) { for (const e of els) { e.remove?.(); this.appendChild(e); } }, prepend() {},
+  querySelectorAll(s) { const m = /^\[([\w-]+)\]$/.exec(s), out = [], walk = e => { for (const c of e.children || []) { if (m && c.attrs?.[m[1]] != null) out.push(c); walk(c); } }; walk(this); return out; },
+  // 값이 있는 줄은 고르고 나서 결제 단추로 낸다(city-interact show). 줄을 누르면 그 단추까지 누른 것으로 친다.
+  set onclick(f) { this._on = f; }, get onclick() { const f = this._on; if (!f || this.className !== 'ci-row') return f; return async (...a) => { const r = await f(...a), card = this.parentNode?.parentNode, c = card && [...card.children, ...card.children.flatMap(x => x.children || [])].find(x => x.className === 'ci-confirm'); return c && !c.hidden && c.onclick ? c.onclick() : r; }; },
   remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(e => e !== this); this.parentNode = null; },
   set innerHTML(v) { for (const el of [...this.children]) el.remove(); },
-  get firstChild() { return this.children[0]; }, addEventListener() {}, setAttribute() {},
+  get firstChild() { return this.children[0]; }, addEventListener() {}, setAttribute(k, v) { (this.attrs ||= {})[k] = String(v); }, getAttribute(k) { return this.attrs?.[k] ?? null; },
 });
 const D = globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, defaultView: globalThis, createElement: element, body: element(), head: element(), getElementById: () => null, addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, { window: globalThis, location: { search: '' }, addEventListener() {}, dispatchEvent() {}, fetch: async url => new Response(fs.readFileSync(url)), requestAnimationFrame() {}, cancelAnimationFrame() {} });
@@ -28,6 +31,11 @@ const text = () => all('ci-sub').map(e => e.textContent).join(' | ');
 const tick = n => { for (let i = 0; i < n; i++) ci.update(0.2); };
 const gate = async () => { await ci.run({ kind: 'subway', s: { name: '시청' }, x: 0, z: 0 }); const t = text(); await all('ci-row')[0].onclick(); return t; };
 const bus = async () => { await ci.run({ kind: 'bus', s: { name: '시청앞' }, x: 0, z: 0 }); const t = text(); all('ci-row')[0].onclick(); tick(1); await new Promise(r => setTimeout(r, 0)); tick(3); riding = null; tick(2); return t; };
+{ // 값이 있는 줄은 누르기만 해서는 돈이 나가지 않고, 결제 단추를 눌러야 나간다
+  await ci.run({ kind: 'subway', s: { name: '시청' }, x: 0, z: 0 }); const w0 = won, row = all('ci-row')[0]; await row._on();
+  const c = all('ci-confirm')[0]; assert.equal(won, w0, 'choosing a fare does not pay yet'); assert.ok(c && !c.hidden && /결제/.test(c.textContent), 'confirm button shows the price');
+  await c.onclick(); assert.ok(won < w0, 'confirm pays'); now += 120 * 6e4; tick(1);
+}
 const paid = async f => { const w0 = won; const t = await f(); return [w0 - won, t]; };
 
 // 1. 첫 승차는 제값, 내린 지 10분 뒤 버스는 기본운임이 더 싸서 0원, 안내가 뜬다

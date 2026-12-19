@@ -29,7 +29,7 @@ globalThis.self ||= globalThis;
 globalThis.ProgressEvent = class { constructor(t, o) { Object.assign(this, o); } };
 globalThis.Request = class { constructor(u) { this.url = String(u); } };
 globalThis.fetch = async u => {
-  let s = String(u?.url || u);
+  let s = String(u?.url || u).replace(/[?#].*$/, '');
   if (/(^|\/)data\/landmarks-meta\.json$/.test(s)) return new Response(META);
   const m = /(?:^|\/)data\/lm-coll\/([\w-]+)\.json$/.exec(s);
   if (m) { asked.push(m[1]); await gate(); return fail404.has(m[1]) || !split.has(m[1]) ? new Response(null, { status: 404 }) : new Response(split.get(m[1])); }

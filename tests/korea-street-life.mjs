@@ -112,6 +112,6 @@ console.log('[PASS] 4. Seoul graph restored after leaving the regional city');
   console.log(`[PASS] 5. regional boulevard trees: ${est.length} estimated on a 300 m arterial`);
 }
 // 6) worker passes the OSM one-way flag on near road segments (needed for regional one-way traffic)
-assert.ok(/so, o \}\) => \(\{\n\s+c, w, o, bridge/.test(fs.readFileSync('src/chunk-worker.js', 'utf8')), 'roadSegs carry o');
+assert.ok(/so, o \}\) => \(\{\n\s+c, w, (?:f, )?o, bridge/.test(fs.readFileSync('src/chunk-worker.js', 'utf8')), 'roadSegs carry o');
 console.log('[PASS] 6. roadSegs carry the one-way flag');
 T.dispose();

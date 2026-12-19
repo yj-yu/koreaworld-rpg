@@ -42,7 +42,7 @@ const load = (tx, tz) => { const gx = tx >> 5, gz = tz >> 5, u = zlib.inflateRaw
 // 2) npc.js wiring
 {
   const s = fs.readFileSync(W + 'public/npc/npc.js', 'utf8');
-  assert.match(s, /effH = \(\) => \{ const h = globalThis\.__game\?\.hour; return h != null && \+h >= 0 \? \+h % 24 :/, 'citizens follow __game.hour like traffic');
+  assert.match(s, /effH = \(\) => \{ const h = globalThis\.__game\?\.hour; (?:return |if \()h != null && \+h >= 0\)? (?:\? |return )\+h % 24/, 'citizens follow __game.hour like traffic');
   assert.match(s, /if \(rc\) n3\(\(dx, dz\) => regCap\?\.need\(tx0 \+ dx, tz0 \+ dz\)\)/, 'regional capacity tiles requested around the player');
   assert.match(s, /createRegionalCap\(p => fetch\(assetUrl\(p\)\)/, 'tiles fetched like the other korea tiles');
   assert.match(s, /fh = rc \? 12\.5 : h;/, 'regional reference at the curve peak');

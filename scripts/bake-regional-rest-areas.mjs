@@ -48,7 +48,19 @@ for (const g of cl) {
   if (!best || best.d > 220) continue;
   const l = Math.hypot(best.dx, best.dz), ux = best.dx / l, uz = best.dz / l;
   let nx = -uz, nz = ux;
-  if ((x - best.px) * nx + (z - best.pz) * nz < 0) nx = -nx, nz = -nz;
+  // 상하행이 따로 그려진 길(지방 도로 재구축 뒤): 가까운 차로 맞은편 40 m 안에 나란한 등급 0 차로가 있으면 휴게소는 그 반대쪽(바깥).
+  // 묶음 가운데(간판 점)가 차로 위나 가운데분리대 쪽에 찍혀도 바깥으로 놓는다. 맞은편 차로가 없으면 묶음 쪽.
+  let other = 0;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const [, Q, c, br] of cellOf(tx + a, tz + b).r) {
+    if (c !== 0 || br) continue;
+    for (let i = 0; i + 3 < Q.length; i += 2) {
+      const mx = (Q[i] + Q[i + 2]) / 2 - best.px, mz = (Q[i + 1] + Q[i + 3]) / 2 - best.pz, along = mx * ux + mz * uz, side = mx * nx + mz * nz;
+      const sx = Q[i + 2] - Q[i], sz = Q[i + 3] - Q[i + 1], sl = Math.hypot(sx, sz);
+      if (sl < 1 || Math.abs(along) > 60 || Math.abs(side) < best.hw + 1 || Math.abs(side) > 40 || Math.abs(sx * ux + sz * uz) / sl < 0.9) continue;
+      other += Math.sign(side);
+    }
+  }
+  if (other ? other > 0 : (x - best.px) * nx + (z - best.pz) * nz < 0) nx = -nx, nz = -nz;
   const r1 = v => Math.round(v * 10) / 10, r4 = v => Math.round(v * 1e4) / 1e4;
   sites.push({ o: [r1(best.px), r1(best.pz)], u: [r4(ux), r4(uz)], n: [r4(nx), r4(nz)], hw: r1(best.hw), d: r1(Math.max(0, best.d)) });
 }

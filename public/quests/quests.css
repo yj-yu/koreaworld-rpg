@@ -7,6 +7,8 @@
   border-radius:14px; color:var(--task-text); font:500 var(--body-type)/1.45 var(--task-font);
   text-shadow:none; word-break:keep-all; overflow-wrap:anywhere;
 }
+/* 탐험 HUD가 붙기 전(시작 화면, 모듈을 못 불렀을 때)에는 가운데 메뉴(#topbar)와 그 아래 역 안내(#seoul-metro-prompt, 낮은 화면 top 44px) 밑에 둔다. */
+body:not(.explore) #quest-hud { top:88px; }
 #quest-hud button { all:unset; box-sizing:border-box; cursor:pointer; border-radius:9px; }
 body.explore #quest-hud .qh-top {
   display:flex; align-items:center; gap:8px; width:100%; font-size:var(--task-title);

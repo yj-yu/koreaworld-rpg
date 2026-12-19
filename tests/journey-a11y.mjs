@@ -31,21 +31,35 @@ const worst = (layers, text, alpha = 1) => {
   for (const scene of [[255, 255, 255], [0, 0, 0]]) { let bg = scene; for (const [c, a] of layers) bg = over(c, a, bg); const [tc, ta] = text; w = Math.min(w, ratio(over(tc, ta * alpha, bg), bg)); }
   return Math.round(w * 100) / 100;
 };
-const glass = html.match(/--bg-glass:\s*linear-gradient\([^,]+,\s*(rgba\([^)]+\)),\s*(rgba\([^)]+\))\)/);
-const glassMin = [col(glass[1]), col(glass[2])].sort((a, b) => a[1] - b[1])[0];
-const modalBg = col(prop(qcss, '#quest-modal', 'background')), cardBg = col(prop(qcss, '#quest-modal .qcard', 'background'));
-const J = [modalBg, glassMin, cardBg];
+// 퀘스트 창은 공용 패널 스타일(src/ui/panels.css)을 쓰므로 그 위에 퀘스트 CSS가 덮는 순서대로 읽고, var(--x)는 :root와 패널 변수로 푼다.
+const pcss = fs.readFileSync(path.join(ROOT, 'src/ui/panels.css'), 'utf8');
+const vars = {};
+for (const css of [html, pcss]) for (const m of css.matchAll(/(--[\w-]+)\s*:\s*([^;}\n]+)/g)) vars[m[1]] = m[2].trim();
+const rv = v => { let g = 0; while (v && /var\(/.test(v) && g++ < 8) v = v.replace(/var\((--[\w-]+)(?:,([^)]*))?\)/g, (_, k, f) => vars[k] ?? (f || '').trim()); return v; };
+// 선택자 목록(:is 포함)이 sel 요소를 고르는 마지막 규칙의 속성 값
+const last = (cssList, sel, name, raw) => { let out = null;
+  const norm = x => x.replace(/^html body\s+/, '').replace(/\s+/g, ' ').trim();
+  for (const css of cssList) for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const sels = m[1].replace(/\/\*[\s\S]*?\*\//g, '').replace(/:where\(([^()]*)\)/g, '$1').trim(), is = /^(.*?):is\(([^)]*)\)(.*)$/.exec(sels);
+    const list = is ? is[2].split(',').map(x => norm(is[1] + x.trim() + is[3])) : sels.split(',').map(norm);
+    if (!list.includes(sel)) continue;
+    const v = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(m[2]); if (v) out = v[1].trim();
+  }
+  assert.ok(out, `${sel} ${name}`); return raw ? out : rv(out); };
+const QC = [pcss, qcss];
+const modalBg = col(last(QC, '#quest-modal', 'background')), sheetBg = col(last(QC, '#quest-modal .qpanel', 'background')), cardBg = col(last(QC, '#quest-modal .qcard', 'background'));
+const J = [modalBg, sheetBg, cardBg];
 const quizBg = col(prop(src, '#city-quiz', 'background')), bannerBg = col(prop(src, '#city-banner', 'background'));
 const radioBg = col(/#journey-radio\{[^}]*background:(rgba\([^)]+\))/.exec(src)[1]), radioTitle = col(/#journey-radio b\{[^}]*color:(#[0-9a-f]+)/.exec(src)[1]);
 const pfBg = col(prop(src, '#photo-frame .pf-t', 'background')), railBg = col(prop(src, '#rail-card', 'background')), viewBg = col(prop(src, '#view-hint', 'background'));
 const codeBg = col(/background: 'rgba\(([^)]+)\)'/.exec(src) ? 'rgba(' + /background: 'rgba\(([^)]+)\)'/.exec(src)[1] + ')' : '#000');
 const op = (css, sel) => Number(prop(css, sel, 'opacity') ?? 1);
 const rows = [
-  ['J card title', worst(J, col(prop(qcss, '#quest-modal .qcard b', 'color')))],
-  ['J card text', worst(J, col(prop(qcss, '#quest-modal .qcard small', 'color')))],
-  ['J card text (done card)', worst([modalBg, glassMin, col(prop(qcss, '#quest-modal .qcard.done', 'background'))], col(prop(qcss, '#quest-modal .qcard small', 'color')))],
-  ['J card button', worst([...J, col(prop(qcss, '#quest-modal .qcard button', 'background'))], col(prop(qcss, '#quest-modal .qcard button', 'color')))],
-  ['J tab button', worst([modalBg, glassMin, col('rgba(255,255,255,.08)')], col('#cbd5e1'))],
+  ['J card title', worst(J, col(last(QC, '#quest-modal .qcard b', 'color')))],
+  ['J card text', worst(J, col(last(QC, '#quest-modal .qcard small', 'color')))],
+  ['J card text (done card)', worst([modalBg, sheetBg, col(last(QC, '#quest-modal .qcard.done', 'background'))], col(last(QC, '#quest-modal .qcard small', 'color')))],
+  ['J card button', worst([...J, col(last(QC, '#quest-modal .qcard button', 'background'))], col(last(QC, '#quest-modal .qcard button', 'color')))],
+  ['J tab button', worst([modalBg, sheetBg], col(last(QC, '#quest-modal .qtabs button', 'color')))],
   ['quiz text', worst([quizBg], col(prop(src, '#city-quiz', 'color')))],
   ['quiz kicker', worst([quizBg], col(prop(src, '#city-quiz .qz-k', 'color')))],
   ['quiz footer, source, skip', worst([quizBg], col(prop(src, '#city-quiz .qz-f', 'color')))],
@@ -73,11 +87,12 @@ assert.ok(!/font-size:\s*11(\.5)?px/.test(qcss.match(/#quest-modal \.qcard small
 
 // 3. UI 크기(--uiz, public/ui/menu.js 의 글자,화면 크기)를 따름
 for (const sel of ['#city-banner', '#rail-card', '#city-quiz', '#view-hint', '#journey-radio', '#journey-code', '#photo-frame .pf-t', '#photo-frame .pf-h']) assert.ok(new RegExp(`body\\.ui-z ${sel.replace(/[.#]/g, m => '\\' + m)}[^{]*\\{[^}]*scale:var\\(--uiz\\)`).test(src), 'ui scale ' + sel);
-assert.ok(/body\.ui-z #quest-modal \.qpanel \{[^}]*zoom: var\(--uiz\)[^}]*width: min\(760px, calc\(94vw \/ var\(--uiz, 1\)\)\)/.test(qcss), 'J window follows the UI scale and stays inside the screen');
+assert.ok(/^var\(--uiz/.test(last(QC, '#quest-modal .qpanel', 'zoom', 1)) && /\(100vw - \d+px\) \/ var\(--uiz/.test(last(QC, '#quest-modal .qpanel', 'width', 1)) && /\/ var\(--uiz/.test(last(QC, '#quest-modal .qpanel', 'max-height', 1)), 'J window follows the UI scale and stays inside the screen');
 assert.ok(fs.readFileSync(path.join(ROOT, 'public/ui/menu.js'), 'utf8').includes("D.body.style.setProperty('--uiz', s.zoom / 100)"), 'the game sets --uiz');
 
 // 4. 키보드 초점 고리, 움직임 줄이기
-assert.ok(/#quest-modal button:focus-visible \{ outline: 2px solid #ffd36b/.test(qcss));
+const jRing = /:is\([^)]*#quest-modal[^)]*\) :focus-visible \{\s*outline: 2px solid (#[0-9a-f]{6})/.exec(pcss);
+assert.ok(jRing && worst(J, col(jRing[1])) >= 3, 'J window focus ring');
 assert.ok(src.includes('#city-quiz button:focus-visible{outline:2px solid #ffd36b') && src.includes('#journey-code button:focus-visible,#journey-code textarea:focus-visible{outline:2px solid #ffd36b'));
 assert.ok((src.match(/prefers-reduced-motion:reduce/g) || []).length >= 3 && src.includes('#view-hint .vh-a{animation:none}'));
 

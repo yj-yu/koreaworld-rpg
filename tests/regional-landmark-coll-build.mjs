@@ -41,7 +41,7 @@ try {
   globalThis.Request = class { constructor(u) { this.url = String(u); } };
   const asked = new Set();
   globalThis.fetch = async u => {
-    let s = String(u?.url || u);
+    let s = String(u?.url || u).replace(/[?#].*$/, '');
     // near GLB,지역 빌더는 받지 않음(이 테스트는 충돌 외곽만)
     if (/\.glb$/.test(s)) return new Response(null, { status: 404 });
     const m = /(?:^|\/)data\/(landmarks-meta\.json|lm-coll\/([\w-]+)\.json)$/.exec(s);

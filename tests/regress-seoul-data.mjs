@@ -19,7 +19,10 @@ assert.equal(SEOUL_DISTRICTS.length, 25);
 assert.equal(SEOUL_DONGS.length, 0);
 assert.equal(detectSeoulDistrict(...seam).name, '금천구');
 
-const shaderPath = 'data/streamer-shaders.json?paint=2';
+// 길 셰이더와 워커의 칠 비트가 함께 바뀔 때 올리는 판 번호(?paint=N)는 seoul-boot.js에서 읽는다
+const paintQ = /'data\/streamer-shaders\.json'\) \+ '(\?paint=\d+)'/.exec(readFileSync(new URL('../src/seoul-boot.js', import.meta.url), 'utf8'));
+assert.ok(paintQ, 'seoul-boot asks for the shader bundle with a paint version');
+const shaderPath = 'data/streamer-shaders.json' + paintQ[1];
 const assetPaths = ['chunks/manifest.json', shaderPath, SEOUL_DONGS_URL, WORLD_STATIC_URL, HAN_RIVER_URL, CHEONGGYE_URL, SEOUL_DISTRICT_BOUNDARIES_URL];
 async function loadBoot(failBoundaries = false) {
   const requested = [], warnings = [];

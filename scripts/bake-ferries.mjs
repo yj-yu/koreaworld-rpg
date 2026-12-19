@@ -110,6 +110,12 @@ for (const P of PORTS) {
       let cx = p[i] + ux * t, cz = p[i + 1] + uz * t;
       const fwd = Math.hypot(p[i + 2] - Lx, p[i + 3] - Lz) > Math.hypot(p[i] - Lx, p[i + 1] - Lz);
       const pts = [[cx, cz]]; if (fwd) for (let k = i + 2; k < p.length; k += 2) pts.push([p[k], p[k + 1]]); else for (let k = i; k >= 0; k -= 2) pts.push([p[k], p[k + 1]]);
+      // the rebuilt regional roads break streets into short pieces: go on along a piece that starts or ends where this one ends (up to 4)
+      for (let hop = 0, used = new Set([p]); hop < 4; hop++) {
+        const [ex, ez] = pts[pts.length - 1]; let nxt = null;
+        for (const o of roads) { if (used.has(o) || o.length < 4) continue; if (Math.hypot(o[0] - ex, o[1] - ez) < 1.5) { nxt = []; for (let k = 2; k < o.length; k += 2) nxt.push([o[k], o[k + 1]]); } else if (Math.hypot(o[o.length - 2] - ex, o[o.length - 1] - ez) < 1.5) { nxt = []; for (let k = o.length - 4; k >= 0; k -= 2) nxt.push([o[k], o[k + 1]]); } if (nxt) { used.add(o); break; } }
+        if (!nxt) break; pts.push(...nxt);
+      }
       let s = 0, want = 0, seg = 0;
       while (q.length < 10 && seg < pts.length - 1) {
         const [x0, z0] = pts[seg], [x1, z1] = pts[seg + 1], L = Math.hypot(x1 - x0, z1 - z0);
@@ -139,11 +145,15 @@ for (const P of PORTS) {
     return res;
   };
   const why = { berths: 0, roadNear: 0, short: 0 };
-  const withQueue = (list, score) => { let best = null; why.berths += list.length; for (const b of list.sort((p, q) => score(p) - score(q)).slice(0, 200)) { const Q = queue(b.Lx, b.Lz, b.nx, b.nz); if (Q.rd < ROAD_R) why.roadNear++; if (!Q.road) { if (Q.rd < ROAD_R) why.short++; continue; } const sc = score(b) + Q.rd * 2; if (!best || sc < best.sc) best = { ...b, ...Q, sc }; } return best; };
+  const withQueue = (list, score) => { let best = null; why.berths += list.length; for (const b of list.sort((p, q) => score(p) - score(q)).slice(0, 200)) { const Q = queue(b.Lx, b.Lz, b.nx, b.nz); if (Q.rd < ROAD_R) why.roadNear++; if (!Q.road) { if (Q.rd < ROAD_R) why.short++; continue; } const sc = score(b) + Q.rd * 2; const o = { ...b, ...Q, sc }; withQueue.all.push(o); if (!best || sc < best.sc) best = o; } return best; };
   // port end: the land mass round the moored ferry berth
   let mainId = -1; { let bd = 1e9; for (let b = -40; b <= 40; b++) for (let a = -40; a <= 40; a++) { const i = ci(ax) + a, j = cj(az) + b, k = idx(i, j); if (land[k] && Math.hypot(a, b) < bd) { bd = Math.hypot(a, b); mainId = comp[k]; } } }
-  const A = withQueue(berths(mainId, ax, az, 600), b => b.d);
-  if (!A) { console.error(`[ferries] ${P.id}: no port berth (${JSON.stringify(why)}: hull on water in both renders, a road within ${ROAD_R} m, 4 dry queue slots)`); process.exit(1); }
+  withQueue.all = []; const A0 = withQueue(berths(mainId, ax, az, 600), b => b.d);
+  if (!A0) { console.error(`[ferries] ${P.id}: no port berth (${JSON.stringify(why)}: hull on water in both renders, a road within ${ROAD_R} m, 4 dry queue slots)`); process.exit(1); }
+  // try the best port berths in turn: a berth whose run-out meets the channel at a tight turn can leave the hull over land
+  const Alist = withQueue.all.sort((p, q) => p.sc - q.sc).filter((b, k, L) => L.slice(0, k).every(o => Math.hypot(o.Lx - b.Lx, o.Lz - b.Lz) > 40)).slice(0, 6);
+  let got = null, A = A0, B = null;
+  for (const Ac of (A0 ? Alist : [])) { A = Ac;
   // cheapest water path from A's run-out point (Dijkstra, 8 neighbours)
   const dist = new Float64Array(N * N).fill(Infinity), prev = new Int32Array(N * N).fill(-1), heap = [];
   const push = (k, d) => { heap.push([d, k]); let c = heap.length - 1; while (c) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
@@ -156,7 +166,7 @@ for (const P of PORTS) {
     for (const [a, b, l] of NB) { const ii = i + a, jj = j + b; if (ii < 0 || jj < 0 || ii >= N || jj >= N) continue; const q = idx(ii, jj); if (dL[q] < 10) continue; const nd = d + l * C * (1 + 3 * Math.max(0, (80 - dL[q]) / 80)); if (nd < dist[q]) { dist[q] = nd; prev[q] = k; push(q, nd); } }
   }
   // island end
-  let B = null;
+  B = null;
   comps.forEach((c, id) => {
     if (c.edge || id === mainId || c.km2 < 0.15 || c.km2 > 25) return;
     // any coast cell of this island: search round its cells' centre is not enough for long islands, so scan the grid once per island
@@ -166,7 +176,7 @@ for (const P of PORTS) {
     if (!list.length) return;
     const b = withQueue(list, q => q.w); if (b && (!B || b.sc < B.sc)) B = { ...b, km2: c.km2 };
   });
-  if (!B) { console.error(`[ferries] ${P.id}: no island end (${JSON.stringify(why)})`); process.exit(1); }
+  if (!B) continue;
   // path: back from B's run-out to A's, then pull straight and smooth
   let cells = []; for (let k = idx(ci(B.Px), cj(B.Pz)); k >= 0; k = prev[k]) cells.push([wx(k % N), wz(Math.floor(k / N))]); cells.reverse();
   const clear = (x0, z0, x1, z1, m) => { const L = Math.hypot(x1 - x0, z1 - z0); for (let s = 0; s <= L; s += 5) if (dAt(x0 + (x1 - x0) * s / L, z0 + (z1 - z0) * s / L) < m) return false; return true; };
@@ -185,8 +195,25 @@ for (const P of PORTS) {
     for (let s = 0; s <= T.L; s += 5) { const [x, z] = T.at(s), yaw = headingAt(T, s); if (!hullOK(x, z, yaw)) { bad++; firstBad ||= [r1(x), r1(z), r1(s)]; } }
     return { pts, flat, T, bad, firstBad, m };
   };
-  let got = null;
   for (const m of [26, 22, 18, 14]) { got = build(m); if (!got.bad) break; }
+  // the turn off the run-out can swing the stern over the quay: run straight out further before turning (only while the straight hull stays on water)
+  if (got.bad && got.firstBad[2] < Math.hypot(A.Px - A.Cx, A.Pz - A.Cz) + 80) {
+    const run0 = Math.hypot(A.Px - A.Cx, A.Pz - A.Cz), P0 = [A.Px, A.Pz];
+    for (let extra = 20; extra <= 100 && got.bad; extra += 20) {
+      let ok = true; for (let s = run0; s <= run0 + extra && ok; s += 5) ok = hullOK(A.Cx + A.nx * s, A.Cz + A.nz * s, A.yaw, 0.5);
+      if (!ok) break;
+      A.Px = A.Cx + A.nx * (run0 + extra); A.Pz = A.Cz + A.nz * (run0 + extra);
+      // keep the water path: drop the cells up to the one nearest the new run-out point
+      let near = 0, nd = 1e9; cells.forEach(([x, z], k) => { const d = Math.hypot(x - A.Px, z - A.Pz); if (d < nd && k < cells.length / 2) { nd = d; near = k; } });
+      const keep = cells; cells = cells.slice(near);
+      for (const m of [26, 22, 18, 14]) { got = build(m); if (!got.bad) break; }
+      if (got.bad) cells = keep;
+    }
+    if (got.bad) { A.Px = P0[0]; A.Pz = P0[1]; }
+  }
+  if (!got.bad) break;
+  }
+  if (!B) { console.error(`[ferries] ${P.id}: no island end (${JSON.stringify(why)})`); process.exit(1); }
   const { pts, flat, T, bad, firstBad } = got;
   stats[P.id] = { len: Math.round(T.L), points: pts.length, clear: got.m, island_km2: +B.km2.toFixed(2), portQueue: A.q.length, portRoad: A.road, islandQueue: B.q.length, islandRoad: B.road, portRoadM: Math.round(A.rd), islandRoadM: Math.round(B.rd), offlineDiffCells: offDiff, hullOff: bad };
   if (bad) { console.error(`[ferries] ${P.id}: hull off water at ${bad} of ${Math.floor(T.L / 5) + 1} checks, first at ${firstBad}`); process.exit(1); }

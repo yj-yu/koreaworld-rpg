@@ -75,6 +75,8 @@ for (let i = sites.length - 1; i >= 0; i--) if (!coastal(sites[i].x / sites[i].n
 // 2) 자리마다 물가 칸(5 m 격자) 찾고 배 놓기
 const st = { sites: sites.length, ferrySites: 0, fishSites: 0, noWater: 0, ferries: 0, fishing: 0 }, rows = [], taken = [];
 const free = (x, z, r) => !taken.some(([a, b, q]) => Math.hypot(a - x, b - z) < r + q);
+// 지방 카페리 건너는 배 대는 자리와 뱃길(public/traffic-ext/ferries-data.js a.c, path, scripts/bake-ferries.mjs)은 비워 둔다: 매어 둔 배가 막지 않게
+{ const { FERRIES } = await import('../public/traffic-ext/ferries-data.js'); for (const r of FERRIES.routes || []) { if (r.a?.c) taken.push([r.a.c[0], r.a.c[1], 15]); const P = r.path || []; for (let i = 0; i + 1 < P.length; i += 2) taken.push([P[i], P[i + 1], 12]); } }
 for (const S of sites) {
   const cx = S.x / S.n, cz = S.z / S.n, cand = [];
   // 자리 둘레 1 km 지형 타일을 미리 만든다(경계 너머 40 m까지)

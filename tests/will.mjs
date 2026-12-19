@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 const { createWill } = await import('../public/npc/will.js');
 // 가게 정기 휴무(lib/shop-hours.js WEEKLY, 일, 월, 화)는 실제 요일 따라 바뀌므로 이 검사는 수요일로 고정
 globalThis.__game = { weekday: 3 };
+// 하루 몫은 월급날(25일)까지 남은 날로 나누므로 날짜도 고정: 2026-12-09(수) 12시, 월급날까지 16일
+Date.now = () => Date.parse('2026-12-09T12:00:00+09:00');
 const ci = { re: [['food', /식당/, '🍚'], ['cafe', /카페/, '☕'], ['conv', /편의점/, '🏪']], menu: { cafe: [['커피', 4500, 'boost']], conv: [['삼각김밥', 1500, 'eat']] }, meal: { food: ['백반', 9000] }, open: {} };
 const signs = [[100, 0, 0, '먼 식당', 1], [20, 0, 0, '가까운 식당', 1], [30, 0, 0, '편의점', 1], [25, 5, 0, '카페', 1], [60, 10, 0, '다른 식당', 1]];
 const g = { streamer: { root: { children: [{ children: [{ userData: { signInfo: signs } }] }] } }, heightAt: () => 0 };

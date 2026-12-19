@@ -18,7 +18,7 @@ globalThis.document = { baseURI: pathToFileURL(PUB).href, createElement: () => (
 globalThis.self ||= globalThis;
 globalThis.ProgressEvent = class { constructor(t, o) { Object.assign(this, o); } };
 globalThis.Request = class { constructor(u) { this.url = String(u); } };
-globalThis.fetch = async u => { let s = String(u?.url || u); s = s.startsWith('file:') ? fileURLToPath(s) : path.join(PUB, s); return fs.existsSync(s) ? new Response(fs.readFileSync(s)) : new Response(null, { status: 404 }); };
+globalThis.fetch = async u => { let s = String(u?.url || u).replace(/[?#].*$/, ''); s = s.startsWith('file:') ? fileURLToPath(s) : path.join(PUB, s); return fs.existsSync(s) ? new Response(fs.readFileSync(s)) : new Response(null, { status: 404 }); };
 let lm;
 try {
   const { loadSeoulBootData } = await import('../src/seoul-boot.js');

@@ -13,7 +13,7 @@ const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 let PT = 5e6, T = Date.parse('2026-12-13T14:00:00+09:00');
 globalThis.performance = { now: () => PT }; Date.now = () => T;
 const mkEl = () => { const cl = new Set(); return { cl, classList: { add: c => cl.add(c), remove: c => cl.delete(c), toggle: (c, v) => ((v ?? !cl.has(c)) ? cl.add(c) : cl.delete(c)), contains: c => cl.has(c) }, style: {}, innerHTML: '', setAttribute() {}, addEventListener() {}, appendChild() {}, append() {}, querySelector: () => null, querySelectorAll: () => [], getContext: () => new Proxy({}, { get: () => () => ({}) }) }; };
-globalThis.document = { baseURI: 'file://' + R + '/public/', createElement: mkEl, head: { appendChild() {} }, body: { append(...a) { this.kids = a; }, appendChild() {}, classList: { contains: () => false } }, addEventListener() {}, getElementById: () => null };
+globalThis.document = { baseURI: 'file://' + R + '/public/', createElement: mkEl, head: { appendChild() {} }, body: { kids: [], append(...a) { this.kids.push(...a); }, appendChild() {}, classList: { contains: () => false } }, addEventListener() {}, getElementById: () => null };
 globalThis.location = { search: '' };
 const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 globalThis.fetch = async u => ({ ok: true, json: async () => JSON.parse(readFileSync(new URL(u), 'utf8')) });

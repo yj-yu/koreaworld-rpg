@@ -64,7 +64,7 @@ const el = () => { const o = { classList: { s: new Set(), add(c) { this.s.add(c)
 globalThis.document = { createElement: el, getElementById: () => null, head: { appendChild() {} }, body: { appendChild() {}, classList: { toggle() {}, contains: () => false } }, documentElement: { style: { setProperty() {} } }, activeElement: null };
 const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 // 시계: 메아리 칸 다시 그리기를 잡아 둠
-const timers = []; globalThis.setTimeout = (f, ms) => (timers.push({ f, ms }), timers.length); globalThis.clearTimeout = () => {}; globalThis.setInterval = () => ({ unref() {} }); globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
+const timers = []; globalThis.setTimeout = (f, ms) => (ms === 700 ? 0 : (timers.push({ f, ms }), timers.length)); /* the journey radio's 0.7 s check loop (city-discovery radioChk, wrapped by a context helper) is not an echo redraw */ globalThis.clearTimeout = () => {}; globalThis.setInterval = () => ({ unref() {} }); globalThis.addEventListener = () => {}; globalThis.removeEventListener = () => {};
 globalThis.requestAnimationFrame = () => 0; globalThis.cancelAnimationFrame = () => {};
 // 소리: 소리 켬이면 오실레이터 시작 때와 왼쪽,오른쪽
 const started = [];

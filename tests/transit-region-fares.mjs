@@ -7,10 +7,13 @@ import { createCityInteract } from '../public/interact/city-interact.js';
 const element = () => ({
   ownerDocument: globalThis.document, children: [], classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
   style: {}, dataset: {}, clientWidth: 360, clientHeight: 480, getContext: () => null,
-  appendChild(el) { this.children.push(el); el.parentNode = this; }, append() {}, prepend() {},
+  appendChild(el) { this.children.push(el); el.parentNode = this; }, append(...els) { for (const e of els) { e.remove?.(); this.appendChild(e); } }, prepend() {},
+  querySelectorAll(s) { const m = /^\[([\w-]+)\]$/.exec(s), out = [], walk = e => { for (const c of e.children || []) { if (m && c.attrs?.[m[1]] != null) out.push(c); walk(c); } }; walk(this); return out; },
+  // 값이 있는 줄은 고르고 나서 결제 단추로 낸다(city-interact show). 줄을 누르면 그 단추까지 누른 것으로 친다.
+  set onclick(f) { this._on = f; }, get onclick() { const f = this._on; if (!f || this.className !== 'ci-row') return f; return async (...a) => { const r = await f(...a), card = this.parentNode?.parentNode, c = card && [...card.children, ...card.children.flatMap(x => x.children || [])].find(x => x.className === 'ci-confirm'); return c && !c.hidden && c.onclick ? c.onclick() : r; }; },
   remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(e => e !== this); this.parentNode = null; },
   set innerHTML(v) { for (const el of [...this.children]) el.remove(); },
-  get firstChild() { return this.children[0]; }, addEventListener() {}, setAttribute() {},
+  get firstChild() { return this.children[0]; }, addEventListener() {}, setAttribute(k, v) { (this.attrs ||= {})[k] = String(v); }, getAttribute(k) { return this.attrs?.[k] ?? null; },
 });
 const D = globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, defaultView: globalThis, createElement: element, body: element(), head: element(), getElementById: () => null, addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, { window: globalThis, location: { search: '' }, addEventListener() {}, dispatchEvent() {}, fetch: async url => new Response(fs.readFileSync(url)), requestAnimationFrame() {}, cancelAnimationFrame() {} });

@@ -88,7 +88,7 @@ export function createCityCyclists(parks, ctx) {
     if (mesh) return mesh;
     mesh = new THREE.InstancedMesh(bikeRiderGeometry(THREE), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05 }), N);
     mesh.cyclists = riders;
-    mesh.name = 'regional-cyclists-city'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = N;
+    mesh.name = ctx.name || 'regional-cyclists-city'; mesh.castShadow = true; mesh.frustumCulled = false; mesh.count = N;
     for (let i = 0; i < N; i++) { M.compose(P.set(0, -9999, 0), Q.identity(), S0); mesh.setMatrixAt(i, M); mesh.setColorAt(i, new THREE.Color(0.7 + hs(i, 4) * 0.3, 0.7 + hs(i, 6) * 0.3, 0.72 + hs(i, 8) * 0.28)); }
     ctx.scene?.add(mesh);
     return mesh;
@@ -169,7 +169,9 @@ export function createCityCyclists(parks, ctx) {
     Object.assign(stats, { riding, park, street, held });
   }
   function dispose() { if (mesh) { ctx.scene?.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); mesh = null; } }
-  return { update, dispose, stats, riders, paths, pose };
+  // parked (the other pool runs): hide the empty mesh so it costs no draw call
+  const rest = () => { if (mesh && !riders.some(r => r.on)) mesh.visible = false; };
+  return { update, dispose, rest, stats, riders, paths, pose };
 }
 
 // 서울: 한강공원 자전거길(cyclists.js, bike-paths-seoul.json)과 서울 길 자전거(이 파일: 시도 몫 서울 1.83 / 2.57, 서울 그래프는
@@ -177,9 +179,10 @@ export function createCityCyclists(parks, ctx) {
 export function seoulCyclists(ctx) {
   let A = null, gone = false;
   import('./cyclists.js').then(m => fetch(new URL('./bike-paths-seoul.json', import.meta.url).href).then(r => (r.ok ? r.json() : null)).then(d => { if (d && !gone) A = m.createCyclists(d, ctx); })).catch(() => {});
-  const B = createCityCyclists(null, { ...ctx, sido: () => '서울', okEdge: e => e && !e.kr && !e.dead && e.c >= 1 && e.c <= 2 && e.L > 8 });
+  const B = createCityCyclists(null, { ...ctx, name: 'seoul-cyclists-city', sido: () => '서울', okEdge: e => e && !e.kr && !e.dead && e.c >= 1 && e.c <= 2 && e.L > 8 });
   return {
     update: (dt, px, pz, h, now) => { A?.update(dt, px, pz, h, now); B.update(dt, px, pz, h, now); },
+    rest: () => { A?.rest?.(); B.rest(); },
     get stats() { return { ...(A?.stats || { riding: 0 }), city: B.stats }; }, get inner() { return A; }, get city() { return B; },
     dispose: () => { gone = true; A?.dispose(); B.dispose(); },
   };
