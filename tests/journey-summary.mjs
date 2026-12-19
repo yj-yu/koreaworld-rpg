@@ -28,7 +28,11 @@ let execOk = false;
 globalThis.document = { createElement: el, head: { appendChild() {} }, body: { appendChild() {}, classList: { toggle() {}, contains: () => false } }, documentElement: { style: { setProperty() {} } }, execCommand: () => execOk };
 const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 globalThis.setTimeout = fn => (timers.push(fn), timers.length); globalThis.clearTimeout = () => {};
-let poll = null; globalThis.setInterval = fn => ((poll = fn), { unref() {} });
+let poll;
+globalThis.setInterval = (fn, ms) => {
+  if (ms === 500) poll = fn;
+  return { unref() {} };
+};
 const clip = [];
 Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async t => { clip.push(t); } } }, configurable: true, writable: true });
 const O = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root), 'utf8')).origin;
