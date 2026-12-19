@@ -21,17 +21,17 @@ jobs:
       cancel-in-progress: true
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - name: Build production bundle
+          fetch-depth: 2
+          persist-credentials: false
+      # Gate this exact build before restoring any previously deployed chunks.
+      - uses: ./.github/actions/verify
+        with:
+          mode: pages
         env:
           VITE_UNIV_SERVER: ${{ vars.UNIV_SERVER }}
           VITE_ASSET_BASE_URL: ${{ vars.ASSET_BASE_URL }}
           SPLIT_R2_ASSETS: ${{ vars.SPLIT_R2_ASSETS || (vars.ASSET_BASE_URL != '' && '1' || '0') }}
-        run: npm run build
       - name: Restore hashed JS from recent deploys
         uses: actions/cache/restore@v4
         with:

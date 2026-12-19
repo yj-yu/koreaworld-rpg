@@ -172,6 +172,8 @@ for (const [id, la, lo] of STREET) {
   const r = spawnSync(process.execPath, ['tests/regional-beach-nights.mjs', String(la), String(lo)], { encoding: 'utf8', maxBuffer: 1 << 26 }), m = /^RES (.*)$/m.exec(r.stdout || '');
   assert.ok(m, `${id} crowd: ${(r.stderr || '').slice(-1500)}`);
   const R = JSON.parse(m[1]);
+  console.log(id, r.stdout.match(/^COLD .+$/m)?.[0], 'near/far ms',
+    Object.entries(R).map(([hour, v]) => hour + '=' + v.ms + '/' + v.amb).join(', '));
   for (const k of ['3 20', '5 20']) { assert.ok(R[k].in80 >= 6, `${id} ${k}: ${R[k].in80} within 80 m`); assert.ok(R[k].prom >= 8, `${id} ${k}: ${R[k].prom} on the street chains`); }
   assert.ok(R['3 14'].in80 >= 8, `${id} 14 h: ${R['3 14'].in80}`); assert.ok(R['3 23'].in80 <= 3, `${id}: quiet at 23 h`);
   for (const v of Object.values(R)) assert.ok(v.ms < 1 && !(v.amb >= .7), `${id}: ${v.ms} ms a frame (far crowd ${v.amb} ms, own budget .7)`);

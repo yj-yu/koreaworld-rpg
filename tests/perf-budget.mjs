@@ -29,7 +29,7 @@ const BUDGET = {
   targetDrawCalls: 120,
   maxMobileDrawCalls: 120,
   maxBootMs: 15000,
-  maxFlightCommitMs: 1.8,          // [SENTINEL-08b] 500 km/h 3패스 각 구간 flushCommits 최대 소요
+  maxFlightCommitMs: 1.8,          // [SENTINEL-08b] 1000 km/h 3패스 각 구간 flushCommits 최대 소요
   maxFlightUploadBytes: 1.5 * 1024 * 1024, // 프레임당 신규 GPU 업로드 상한 (단일 항목 초과분은 그 프레임 단독 커밋)
   minFlightLegMeters: 1000,
 };
@@ -322,7 +322,9 @@ launch_kwargs = {
         "--no-sandbox",
     ],
 }
-if os.path.exists("/usr/bin/google-chrome"):
+if os.environ.get("CHROMIUM_PATH"):
+    launch_kwargs["executable_path"] = os.environ["CHROMIUM_PATH"]
+elif os.path.exists("/usr/bin/google-chrome"):
     launch_kwargs["executable_path"] = "/usr/bin/google-chrome"
 
 polling = """
@@ -381,7 +383,7 @@ flight_scenario = """async () => {
           return streamingIdle(stats) && stats;
         });
         if (!start) throw new Error('Flight setup did not settle: ' + JSON.stringify(g.streamer.stats()));
-        // [SENTINEL-08b] 500 km/h(140 m/s) 3패스 연속 비행: 시청 → 동 → 북 → 서, 구간당 600프레임(10 s, 실시간 페이싱)
+        // [SENTINEL-08b] 1000 km/h(약 278 m/s) 3패스 연속 비행: 시청 → 동 → 북 → 서, 구간당 600프레임(10 s, 실시간 페이싱)
         // 지면 +210 m(비행 충돌 판정 y<200 위, Near 스트리밍 반경 900 m 안), 4프레임마다 렌더해 GPU 업로드까지 실행
         g.setMode('fly');
         g.st.camPitch = 0;
@@ -401,17 +403,19 @@ flight_scenario = """async () => {
           g.st.pos.y = g.heightAt(g.st.pos.x, g.st.pos.z) + 210;
           const c0 = g.streamer.stats().zeroHitch.totalCommitted;
           const x0 = g.st.pos.x, z0 = g.st.pos.z;
-          let maxSpeed = 0;
+          let maxSpeed = 0, shortCommits = 0;
           for (let f = 0; f < 600; f++) {
             g.tick(1, 1/60);
             // 렌더(GPU 업로드)는 별도 태스크로 분리 → 스파이크 귀속 시 틱/커밋 CPU만 집계
             if (f % 4 === 0) { await delay(0); g.renderer.render(g.scene, g.camera); }
+            // Compare a six-second sample to the full leg without ending it early.
+            if (f === 359) shortCommits = g.streamer.stats().zeroHitch.totalCommitted - c0;
             maxSpeed = Math.max(maxSpeed, g.st.flyVel.length());
             await delay(16);
           }
           const z = g.streamer.stats().zeroHitch;
           legs.push({
-            maxCommitMs: z.maxCommitMs, p95CommitMs: z.p95CommitMs, overBudgetFrames: z.overBudgetFrames,
+            shortCommits, maxCommitMs: z.maxCommitMs, p95CommitMs: z.p95CommitMs, overBudgetFrames: z.overBudgetFrames,
             commitFrames: z.commitFrames, commits: z.totalCommitted - c0, maxUploadBytes: z.maxUploadBytes,
             deferredByBytes: z.deferredByBytes, overCapMultiFrames: z.overCapMultiFrames, disposedItems: z.disposedItems, skippedFastSigns: z.skippedFastSigns,
             meters: Math.round(Math.hypot(g.st.pos.x - x0, g.st.pos.z - z0)), kmh: Math.round(maxSpeed * 3.6),
@@ -591,6 +595,15 @@ def measure_mobile(browser):
 
 with sync_playwright() as p:
     browser = p.chromium.launch(**launch_kwargs)
+    if sys.argv[2] == "flight":
+        first = measure_flight(browser)
+        flight_attempts = [first]
+        # Remeasure (fresh page) only when the trace was lost; spikes are attributed via thread CPU, not retried away.
+        if not first["traced"] and not first["traceMarks"][0]:
+            flight_attempts.append(measure_flight(browser))
+        browser.close()
+        print(json.dumps({"errors": errors, "flightAttempts": flight_attempts}))
+        sys.exit(0)
     page = open_game(browser)
 
     t0 = time.time()
@@ -967,40 +980,6 @@ with sync_playwright() as p:
         g.map?.toggleBig?.(g.st);
         const bigMapClosed = !g.map?.bigOpen;
 
-        const hudOverlaps = [];
-        {
-          const promptEl = document.getElementById('seoul-metro-prompt');
-          const speedEl = document.getElementById('speed');
-          const qHudEl = document.getElementById('quest-hud');
-          const perfEl = document.getElementById('perf');
-          const prevDisplay = [promptEl?.style.display, speedEl?.style.display, qHudEl?.style.display, perfEl?.style.display];
-          const prevPromptTxt = promptEl?.textContent || '';
-          if (promptEl) { promptEl.textContent = '🚇 시청역 (1호선,2호선), 클릭하거나 E로 지하 승강장 보기, [U] 노선도 환승'; promptEl.style.display = 'block'; }
-          if (speedEl) speedEl.style.display = 'block';
-          if (qHudEl) qHudEl.style.display = 'block';
-          if (perfEl) perfEl.style.display = 'block';
-
-          const ids = ['topbar', 'hud', 'jump', 'credit', 'mini', 'keys', 'seoul-metro-prompt', 'speed', 'quest-hud'];
-          const rects = [];
-          for (const id of ids) {
-            const el = document.getElementById(id);
-            if (!el) continue;
-            const r = el.getBoundingClientRect();
-            if (r.width > 0 && r.height > 0) rects.push({ id, r });
-          }
-          for (let i = 0; i < rects.length; i++) {
-            for (let j = i + 1; j < rects.length; j++) {
-              const a = rects[i].r, b = rects[j].r;
-              const inter = !(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5);
-              if (inter) hudOverlaps.push(rects[i].id + '<->' + rects[j].id);
-            }
-          }
-          if (promptEl) { promptEl.style.display = prevDisplay[0] || 'none'; promptEl.textContent = prevPromptTxt; }
-          if (speedEl) speedEl.style.display = prevDisplay[1] || 'none';
-          if (qHudEl) qHudEl.style.display = prevDisplay[2] || 'none';
-          if (perfEl) perfEl.style.display = prevDisplay[3] || 'none';
-        }
-
         // Warm the same route before sampling. A first visit to another district
         // can upload live geometry that a different camera has never rendered.
         window.__perfMark?.("Warm City Hall and SNU with street props, then measure two round trips");
@@ -1161,7 +1140,7 @@ with sync_playwright() as p:
             zoneIds, seoultechLoaded,
             subwayStations, nearStationName: nearStation?.station?.name || '',
             subwayRoadViolations, cityHallChunkRoadViolations,
-            whereCityHall, whereGangnam, bigMapOpened, bigMapClosed, hudOverlaps,
+            whereCityHall, whereGangnam, bigMapOpened, bigMapClosed,
             rainActive, qToggleOpen, qToggleClose, districtVisitedBefore, districtJungOrJongno,
             vehCycleVisible, mobileVehSwitched: beforeVehId !== afterVehId, mobileQuestClickOk,
             shotInfo,
@@ -1177,12 +1156,7 @@ with sync_playwright() as p:
     }""")
 
     page.close()
-    print("[perf] main tour done, flight", file=sys.stderr, flush=True)
-    first = measure_flight(browser)
-    flight_attempts = [first]
-    # Remeasure (fresh page) only when the trace was lost; spikes are attributed via thread CPU, not retried away.
-    if not first["traced"] and not first["traceMarks"][0]:
-        flight_attempts.append(measure_flight(browser))
+    print("[perf] main tour done", file=sys.stderr, flush=True)
     print("[perf] mobile", file=sys.stderr, flush=True)
     mobile = measure_mobile(browser)
     # 시작 버튼을 누른 뒤 3초 동안 플레이어,차 위치가 유한해야 한다 (carjack 내 차 충돌 상자 NaN으로 화면이 검게 되던 회귀)
@@ -1192,19 +1166,61 @@ with sync_playwright() as p:
         page.evaluate("() => document.getElementById('start').click()")
         page.wait_for_timeout(3500)
         start_pos = page.evaluate("() => { const s = window.__game.st; return { p: s.pos.toArray(), c: s.car.pos.toArray(), cj: !!window.__game.cj }; }")
+        # Exploration HUD styles and tools mount only after Start. Exercise both
+        # real states on this disposable game page, outside the memory samples.
+        page.wait_for_function("() => document.body.classList.contains('explore')", timeout=30000)
+        hud_overlaps = page.evaluate("""async () => {
+          await window.__game.ensureAll();
+          await document.fonts.ready;
+          const required = id => {
+            const el = document.getElementById(id);
+            if (!el) throw new Error('Missing HUD element: ' + id);
+            return el;
+          };
+          const metro = required('seoul-metro-prompt'), speed = required('speed');
+          const quest = required('quest-hud'), topbar = required('topbar');
+          quest.style.display = 'block';
+          const title = quest.querySelector('.qh-top');
+          title.setAttribute('aria-expanded', 'false');
+          title.firstElementChild.textContent = '서울 명소 사진 미션';
+          title.lastElementChild.textContent = '1/3';
+          const use = required('explore-use');
+          required('use-action').querySelector('span').textContent = '시청역 (1호선, 2호선)';
+          const failures = [];
+          for (const driving of [false, true]) {
+            document.body.classList.toggle('road-drive', driving);
+            document.body.classList.toggle('nearby-mode', !driving);
+            use.hidden = driving;
+            metro.style.display = driving ? 'none' : 'block';
+            if (metro.offsetWidth) throw new Error('Duplicate metro prompt in nearby mode');
+            speed.style.display = driving ? 'block' : 'none';
+            const ids = ['topbar', 'hud', 'jump', 'credit', 'mini', 'keys', 'explore-use', 'speed', 'quest-hud'];
+            const visible = ids.map(id => document.getElementById(id)).filter(el =>
+              el && el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && el.offsetWidth && el.offsetHeight);
+            for (const el of [topbar, quest, driving ? speed : use]) {
+              if (!visible.includes(el)) throw new Error('Hidden HUD fixture: ' + el.id);
+            }
+            for (const [i, el] of visible.entries()) for (const other of visible.slice(i+1)) {
+              const a = el.getBoundingClientRect(), b = other.getBoundingClientRect();
+              if (a.right > b.left + .5 && b.right > a.left + .5 && a.bottom > b.top + .5 && b.bottom > a.top + .5)
+                failures.push((driving ? 'drive ' : 'walk ') + el.id + '<->' + other.id);
+            }
+          }
+          return failures;
+        }""")
     finally:
         page.close()
     browser.close()
-    print(json.dumps({"bootMs": boot_ms, "bootJs": boot_js, "errors": errors,
-                      "flightAttempts": flight_attempts, "mobile": mobile, "startPos": start_pos, **res}))
+    print(json.dumps({"hudOverlaps": hud_overlaps, "bootMs": boot_ms, "bootJs": boot_js, "errors": errors,
+                      "mobile": mobile, "startPos": start_pos, **res}))
 `;
 
-try {
+async function measure(phase) {
   const out = await new Promise((resolve, reject) => {
     // Windows 명령줄 32K 상한(ENAMETOOLONG) 회피: 스크립트를 임시 파일로 실행
     const pyFile = path.join(os.tmpdir(), `seoulworld-perf-${process.pid}.py`);
     fs.writeFileSync(pyFile, pyScript);
-    const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), [pyFile, url], { stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3'), [pyFile, url, phase], { stdio: ['ignore', 'pipe', 'pipe'] });
     child.on('close', () => fs.rmSync(pyFile, { force: true }));
     let stdout = '', stderr = '';
     child.stdout.on('data', d => { stdout += d; });
@@ -1220,6 +1236,10 @@ try {
   }
   const report = JSON.parse(out.stdout.trim().split('\n').pop());
   assert.equal(report.errors.length, 0, 'Browser runtime errors: ' + report.errors.join('; '));
+  return report;
+}
+
+function checkScenes(report) {
   const mobile = report.mobile;
   const mobileScene = `City Hall walk, ${mobile.viewport.join('x')}, near=${mobile.near}, mid=${mobile.mid}`;
   assert.deepEqual(mobile.viewport, [844, 390], 'T50 mobile layout viewport mismatch');
@@ -1294,26 +1314,6 @@ try {
   assert.equal(report.postPreemptSnuActive, false, 'Expected SNU zone deactivated when settled at City Hall (0,0)');
   assert.ok(report.hlodSnuCheck.ok && report.hlodSnuCheck.maskedVerified > 0, `SENTINEL-03 HLOD active-chunk masking failed at SNU: ${JSON.stringify(report.hlodSnuCheck)}`);
   assert.ok(report.hlodCityCheck.ok && report.hlodCityCheck.maskedVerified > 0, `SENTINEL-03 HLOD active-chunk masking failed at City Hall: ${JSON.stringify(report.hlodCityCheck)}`);
-  const flight = report.flightAttempts.at(-1);
-  assert.ok(report.flightAttempts.every(attempt => attempt.commits > 0),
-    `SENTINEL-04 flight did not exercise streaming commits: ${JSON.stringify(report.flightAttempts)}`);
-  for (const run of report.flightAttempts) {
-    for (const leg of run.legs) for (const sp of leg.spikes) if (sp.commitCpuMs != null)
-      assert.ok(sp.attributedMs <= BUDGET.maxFlightCommitMs, `SENTINEL-08b measured CPU overrun: ${JSON.stringify(sp)}`);
-  }
-  assert.ok(flight.traced, 'SENTINEL-08b incomplete Chrome thread CPU / GC trace: '
-    + JSON.stringify({ lost: flight.traceLost, marksAndExpected: flight.traceMarks }));
-  assert.ok(flight.maxCommitCpuMs <= BUDGET.maxFlightCommitMs,
-    `SENTINEL-08b 500km/h 3-pass flight commit cost exceeded ${BUDGET.maxFlightCommitMs} ms${flight.traceLost ? ' (Chrome trace incomplete, missing spikes charged at wall time)' : ''}: ${JSON.stringify(flight.legs)}`);
-  for (const [i, leg] of flight.legs.entries()) {
-    assert.ok(leg.meters >= BUDGET.minFlightLegMeters && leg.kmh >= 495,
-      `SENTINEL-08b flight leg ${i + 1} did not fly 500km/h over ${BUDGET.minFlightLegMeters} m: ${JSON.stringify(leg)}`);
-    assert.ok(leg.commits > 0, `SENTINEL-08b flight leg ${i + 1} exercised no streaming commits: ${JSON.stringify(leg)}`);
-    assert.ok(leg.p95CommitMs <= BUDGET.maxFlightCommitMs, `SENTINEL-08b flight leg ${i + 1} p95 commit ${leg.p95CommitMs} ms > ${BUDGET.maxFlightCommitMs} ms`);
-    assert.equal(leg.overCapMultiFrames, 0,
-      `SENTINEL-08b flight leg ${i + 1} batched commits past the ${BUDGET.maxFlightUploadBytes} B/frame upload cap: ${JSON.stringify(leg)}`);
-  }
-  assert.equal(flight.pendingDisposals, 0, 'SENTINEL-08b deferred GPU disposals leaked after flight settle');
   assert.ok(report.crossShotStats.near >= 4, `Cross-district shot() dropped near chunks: got ${report.crossShotStats.near}`);
   assert.ok(report.crossShotStats.terrainLoaded >= 1, `Cross-district shot() dropped terrain DEM tiles: got ${report.crossShotStats.terrainLoaded}`);
   assert.ok(typeof report.crossShotInfo?.ground === 'number', `Cross-district shot() invalid ground height: ${report.crossShotInfo?.ground}`);
@@ -1343,10 +1343,6 @@ try {
   console.log(`  triangles:   ${report.tris.toLocaleString()} (p99=${report.perf.p99}ms, geo=${report.perf.geometries}, tex=${report.perf.textures})`);
   console.log(`  chunks:      near=${report.stats.near}, mid=${report.stats.mid}, total=${report.stats.totalLoaded}/${report.stats.totalChunks} (workers=${report.stats.workers}, signChunks=${report.signMeshes})`);
   console.log(`  hlodMasking: SNU masked=${report.hlodSnuCheck.maskedVerified} (spill ${report.hlodSnuCheck.spillMasked}, 0 violations), CityHall masked=${report.hlodCityCheck.maskedVerified} (spill ${report.hlodCityCheck.spillMasked}, 0 violations)`);
-  console.log(`  flight500:   ${report.flightAttempts.map((a, i) => `attempt ${i + 1}: ` + a.legs.map((l, j) =>
-    `leg${j + 1} ${l.meters}m@${l.kmh}km/h cpuMax=${l.maxCommitCpuMs}ms (wallMax=${l.maxCommitMs}ms, ${l.spikes.length} spikes: ` +
-    `${l.spikes.map(sp => `${sp.wallMs}->${sp.attributedMs}${sp.gcMs ? ' gc' + sp.gcMs : ''}`).join('/') || '-'}) p95=${l.p95CommitMs}ms ` +
-    `commits=${l.commits} upMax=${(l.maxUploadBytes / 1048576).toFixed(2)}MB deferred=${l.deferredByBytes} disposed=${l.disposedItems}`).join(', ')).join(' | ')}`);
   console.log(`  subwaySnap:  ${report.subwayStations} stations roadViolations=${report.subwayRoadViolations}, CityHall chunkViolations=${report.cityHallChunkRoadViolations}`);
   console.log(`  hud960x540:  0 overlaps, where=(${report.whereCityHall} / ${report.whereGangnam}), bigMap OK`);
   console.log(`  terrainDEM:  loaded=${report.stats.terrainLoaded}/${report.stats.terrainTotal} (cached=${report.stats.terrainCached}, commitQ=${report.stats.commitQueueLen})`);
@@ -1361,6 +1357,41 @@ try {
   console.log(`  T18/19/25/28: subway=${report.subwayStations} (${report.nearStationName}), rain OK, quests/25-gu OK (${report.districtJungOrJongno}), mobile touch OK`);
   console.log(`  streamedKB:  ${(report.stats.bytesFetched / 1024).toFixed(1)} KB (HLOD blocks: ${report.stats.hlodBlocks})`);
   console.log(`  S-Map env:   sunset/night/cutaway/quality OK, __game.shot OK (ground=${report.shotInfo.ground}m)`);
+}
+
+function checkFlight(report) {
+  const flight = report.flightAttempts.at(-1);
+  assert.ok(report.flightAttempts.every(attempt => attempt.commits > 0),
+    `SENTINEL-04 flight did not exercise streaming commits: ${JSON.stringify(report.flightAttempts)}`);
+  for (const run of report.flightAttempts) {
+    for (const leg of run.legs) for (const sp of leg.spikes) if (sp.commitCpuMs != null)
+      assert.ok(sp.attributedMs <= BUDGET.maxFlightCommitMs, `SENTINEL-08b measured CPU overrun: ${JSON.stringify(sp)}`);
+  }
+  assert.ok(flight.traced, 'SENTINEL-08b incomplete Chrome thread CPU / GC trace: '
+    + JSON.stringify({ lost: flight.traceLost, marksAndExpected: flight.traceMarks }));
+  assert.ok(flight.maxCommitCpuMs <= BUDGET.maxFlightCommitMs,
+    `SENTINEL-08b 1000km/h 3-pass flight commit cost exceeded ${BUDGET.maxFlightCommitMs} ms${flight.traceLost ? ' (Chrome trace incomplete, missing spikes charged at wall time)' : ''}: ${JSON.stringify(flight.legs)}`);
+  assert.equal(flight.legs.length, 3, 'Expected east, north and west flight legs');
+  for (const [i, leg] of flight.legs.entries()) {
+    assert.ok(leg.meters >= BUDGET.minFlightLegMeters && Math.abs(leg.kmh - 1000) <= 5,
+      `SENTINEL-08b flight leg ${i + 1} did not fly 1000km/h over ${BUDGET.minFlightLegMeters} m: ${JSON.stringify(leg)}`);
+    assert.ok(leg.commits > 0, `SENTINEL-08b flight leg ${i + 1} exercised no streaming commits: ${JSON.stringify(leg)}`);
+    assert.ok(leg.p95CommitMs <= BUDGET.maxFlightCommitMs, `SENTINEL-08b flight leg ${i + 1} p95 commit ${leg.p95CommitMs} ms > ${BUDGET.maxFlightCommitMs} ms`);
+    assert.equal(leg.overCapMultiFrames, 0,
+      `SENTINEL-08b flight leg ${i + 1} batched commits past the ${BUDGET.maxFlightUploadBytes} B/frame upload cap: ${JSON.stringify(leg)}`);
+  }
+  assert.equal(flight.pendingDisposals, 0, 'SENTINEL-08b deferred GPU disposals leaked after flight settle');
+  console.log(`  flight1000:   ${report.flightAttempts.map((a, i) => `attempt ${i + 1}: ` + a.legs.map((l, j) =>
+    `leg${j + 1} ${l.meters}m@${l.kmh}km/h cpuMax=${l.maxCommitCpuMs}ms (wallMax=${l.maxCommitMs}ms, ${l.spikes.length} spikes: ` +
+    `${l.spikes.map(sp => `${sp.wallMs}->${sp.attributedMs}${sp.gcMs ? ' gc' + sp.gcMs : ''}`).join('/') || '-'}) p95=${l.p95CommitMs}ms ` +
+    `commits=${l.commits} (first360=${l.shortCommits}) upMax=${(l.maxUploadBytes / 1048576).toFixed(2)}MB deferred=${l.deferredByBytes} disposed=${l.disposedItems}`).join(', ')).join(' | ')}`);
+}
+
+try {
+  const args = process.argv.slice(2);
+  assert.ok(!args.length || args.length === 1 && ['--scenes-only', '--flight-only'].includes(args[0]), 'Unknown perf phase');
+  if (!args.includes('--flight-only')) checkScenes(await measure('scenes'));
+  if (!args.includes('--scenes-only')) checkFlight(await measure('flight'));
 } finally {
   server.close();
 }

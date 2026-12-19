@@ -32,20 +32,35 @@ const pad = s => {
   for (let a = -hl; a <= hl + 1e-6; a += 2 * hl / Math.ceil(2 * hl)) for (let d = -hd; d <= hd + 1e-6; d += 2 * hd / Math.ceil(2 * hd)) P.push([s.x + ux * a - uz * d, s.z + uz * a + ux * d]);
   return { P, hl, hd, ux, uz, inside: (x, z) => { const dx = x - s.x, dz = z - s.z; return Math.abs(dx * ux + dz * uz) < hl && Math.abs(-dx * uz + dz * ux) < hd; } };
 };
+// A rotated forecourt fits inside its half-diagonal in both axes. Reject
+// distant bounding boxes before sampling every metre of the forecourt.
+function outside(line, s, reach) {
+  let left = true, right = true, above = true, below = true;
+  for (let i = 0; i < line.length; i += 2) {
+    const x = line[i] - s.x, z = line[i + 1] - s.z;
+    if (x >= -reach) left = false;
+    if (x <= reach) right = false;
+    if (z >= -reach) above = false;
+    if (z <= reach) below = false;
+    if (!(left || right || above || below)) return false;
+  }
+  return true;
+}
 const stats = {};
 for (const [name, f] of [['sign', 'public/data/fuel-stations.bin'], ['osm', 'public/data/fuel-osm.bin']]) {
   const S = read(f), bad = { rail: [], road: [], bldg: [] };
   let nearRailSites = 0;
   for (const s of S) {
     const p = pad(s), R = railNear(s.x, s.z, 30);
+    const reach = Math.ceil(Math.hypot(p.hl, p.hd));
     if (R.length) nearRailSites++;
     if (p.P.some(([x, z]) => R.some(q => segD(x, z, ...q) < 2.5))) bad.rail.push(s);
     const tx = Math.floor(s.x / 500), tz = Math.floor(s.z / 500);
     let road = false, bldg = false;
     for (let a = -1; a <= 1 && !(road && bldg); a++) for (let b = -1; b <= 1; b++) {
       const c = cellOf(tx + a, tz + b);
-      if (!road && c.r.some(([hw, L, rc]) => rc <= 6 && p.P.some(([x, z]) => { for (let i = 0; i + 3 < L.length; i += 2) if (segD(x, z, L[i], L[i + 1], L[i + 2], L[i + 3]) < hw) return true; return false; }))) road = true;
-      if (!bldg && c.b.some(B => { for (let i = 0; i < B.length; i += 2) if (p.inside(B[i], B[i + 1])) return true; return p.P.some(([x, z]) => inPoly(x, z, B)); })) bldg = true;
+      if (!road && c.r.some(([hw, L, rc]) => rc <= 6 && !outside(L, s, reach + hw) && p.P.some(([x, z]) => { for (let i = 0; i + 3 < L.length; i += 2) if (segD(x, z, L[i], L[i + 1], L[i + 2], L[i + 3]) < hw) return true; return false; }))) road = true;
+      if (!bldg && c.b.some(B => { if (outside(B, s, reach)) return false; for (let i = 0; i < B.length; i += 2) if (p.inside(B[i], B[i + 1])) return true; return p.P.some(([x, z]) => inPoly(x, z, B)); })) bldg = true;
     }
     if (road) bad.road.push(s); if (bldg) bad.bldg.push(s);
   }

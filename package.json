@@ -13,6 +13,9 @@
   },
   "scripts": {
     "dev": "vite",
+    "ci:plan": "node scripts/ci-tests.mjs plan",
+    "ci:related": "node scripts/ci-tests.mjs related",
+    "ci:full": "node scripts/ci-tests.mjs full",
     "build": "node scripts/bake-temple-bell.mjs && vite build && node scripts/asset-mark.mjs --build && node scripts/pack-chunks-v2.mjs && node scripts/meshopt-lite-glbs.mjs && node scripts/gzip-lite-glbs.mjs",
     "build:pages-r2": "SPLIT_R2_ASSETS=1 vite build && node scripts/asset-mark.mjs --build && node scripts/pack-chunks-v2.mjs && node scripts/meshopt-lite-glbs.mjs && node scripts/gzip-lite-glbs.mjs",
     "deploy:r2": "node scripts/r2-deploy.mjs",

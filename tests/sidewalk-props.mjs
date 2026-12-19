@@ -326,7 +326,7 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
       assert.ok(cleared.every(t => Math.hypot(t.x - target.x, t.z - target.z) >= 5.8), 'boulevard trees avoid bus shelters');
     }
   }
-  // 50개 지하철역 반경 200m 전수 가로수 무침범 검증
+  // 전체 지하철역 반경 200m 전수 가로수 무침범 검증
   let bv50 = 0;
   for (const st of stations) {
     const x = toX(st.lon), z = toZ(st.lat);
@@ -343,6 +343,6 @@ console.log(`[PASS] R04 sidewalk props synthetic: ${KINDS.map(k => `${k} ${got[k
     auditTrees(st.name, trees, ways, blds);
     bv50 += trees.length;
   }
-  console.log(`[PASS] Wave 24 boulevard street trees: ${bvSummary.join(', ')} | 50역 ${bv50}그루, 차도/건물/교량/광장/랜드마크 침범 0건`);
+  console.log(`[PASS] Wave 24 boulevard street trees: ${bvSummary.join(', ')} | ${stations.length}역 ${bv50}그루, 차도/건물/교량/광장/랜드마크 침범 0건`);
   console.log(`[PASS] Real street tree grid (kept/all [ginkgo,broadleaf,conifer]): ${realSummary.join(', ')}`);
 }

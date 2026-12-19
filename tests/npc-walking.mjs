@@ -4,6 +4,27 @@ import { signalPhaseState, signalFlash, SIGNAL_FLAG } from '../src/traffic/index
 import { pedestrianFlow, pedestrianLink, pedestrianRoute, retracePark } from '../public/npc/walking.js';
 import { cellOf } from '../public/nav/nav.js';
 
+// Moving proxies and parked strollers must give the same steering decisions
+// whether the inputs are concatenated or inserted separately.
+{
+  function trace(split) {
+    const flow = pedestrianFlow(() => true), dt = 1 / 30;
+    const walker = { x: 0, z: 0 }, ghost = { x: .2, z: 1.6 }, prop = { x: -.2, z: 1.6 };
+    return Array.from({ length: 40 }, (_, i) => {
+      ghost.z -= dt;
+      const ambient = i < 24 ? [ghost] : [], props = i < 12 ? [prop] : [];
+      if (split) flow.frame([walker], dt, null, 0, 0, ambient, props);
+      else flow.frame([walker, ...ambient, ...props], dt);
+      const { fx, fz, scale, yielding } = flow.steer(walker, 0, 1, 1.3, dt);
+      return [fx, fz, scale, yielding];
+    });
+  }
+  const steps = trace(true);
+  assert.deepEqual(steps, trace(false));
+  assert.ok(steps.some(([x]) => x !== 0));
+  assert.deepEqual(steps.at(-1), [0, 1, 1, false]);
+}
+
 // 강남역 주변 실제 보도 끝점 3곳의 거리와 Near 청크 1/4, 1/2, 3/4 지점 표면.
 // 1은 차도, 2는 보도, 3은 횡단보도, 0은 지면이다.
 function link(d, samples, checkRoad = true, roofAt = () => -Infinity, coverAt = () => 0) {

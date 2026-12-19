@@ -861,7 +861,16 @@ try {
   await page.evaluate(setupDrawer,{bonds:true});
   await replies.first().waitFor();
   await page.locator('#ni-close').tap();
-  await page.evaluate(() => window.bonds.messages(true));
+  await page.evaluate(async () => {
+    // Each visit jumps a full day while the real phone timer keeps ticking.
+    // Schedule unsolicited messages outside the scenario. dateTest.ring()
+    // still initiates the incoming call through the normal contact handler.
+    const key = 'seoulworld-rpg.phone.v1';
+    const saved = JSON.parse(localStorage.getItem(key) || '{}');
+    const afterVisits = window.at + 30 * 86400000;
+    localStorage.setItem(key, JSON.stringify({ ...saved, nextC: afterVisits, nextF: afterVisits }));
+    await window.bonds.messages(true);
+  });
   const offer = (h,d=40,offset=12) => page.evaluate(([h,d,offset]) => window.dateTest.call(h,d,offset),[h,d,offset]);
   const attended = () => page.evaluate(() => window.dateTest.meets());
   assert.equal(await offer(12.125),false,'workplace lunch');

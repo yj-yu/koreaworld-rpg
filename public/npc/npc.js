@@ -2390,7 +2390,7 @@ export function createNpcManager(
       p.y = a._gy ?? a.y; (p._walk ||= { x: p.x, z: p.z }).own = a._walk || p; if (p._walk.intentX === undefined) p._walk.intentX = p._walk.intentZ = 0;
       propGh.push(p);
     }
-    flow.frame(ambGh.length || propGh.length ? all.concat(ambGh, propGh) : all, dt, shopper, px-pvX, pz-pvZ);
+    flow.frame(all, dt, shopper, px-pvX, pz-pvZ, ambGh, propGh);
     carFrame(); hitCd -= dt;
     for (const s of slots.values()) { s.n = s.c.k = 0; s.b.center.set(px, py + 2, pz); }
     let passReply = false, bestA = null, bestD = 1 / 0, talkA = null, talkD = 26, bubA = null, visibleEvent, visitor, bubD = quietMode ? 11 : 18.5, bx = 0, by = 0;

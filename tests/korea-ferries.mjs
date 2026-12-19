@@ -8,6 +8,7 @@
 //    queue before it boards and boards in the window; the other quay's load has driven off before boarding starts; cars per trip by hour
 // 4) runtime: loaded by han-water.js; near Mokpo at 08:00 one ferry and its cars over a full cycle (queue at the berth, the load on deck
 //    during the crossing on deck height, cars driving off at the island), hidden when its cell is land, nothing off service, 2 meshes
+import { renderedTerrain } from './helpers/rendered-terrain.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,14 +48,9 @@ for (const r of D.routes) {
 }
 console.log('[PASS] 1. data:', JSON.stringify(info));
 
-// 2) rendered water (only with the bake's terrain cover cache)
-const COV = path.join(ROOT, 'raw/terrain-cover');
-if (fs.existsSync(COV) && fs.readdirSync(COV).length >= 200) {
-  // the online-built cover cache, as tests/port-boats-rendered.mjs: online requests are blocked, so a tile missing from the cache fails
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async (u, o) => (/^https?:/.test(String(u)) ? new Response(null, { status: 599 }) : realFetch(u, o));
-  const { renderTerrain } = await import('../scripts/lib/render-terrain.mjs');
-  const RT = await renderTerrain();
+// 2) rendered water, offline by default
+const RT = await renderedTerrain(200);
+if (RT) {
   let checks = 0, off = 0;
   for (const r of D.routes) {
     const T = F.routeTable(r.path);

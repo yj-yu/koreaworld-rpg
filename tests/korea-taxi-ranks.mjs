@@ -3,6 +3,7 @@
 // live traffic taxi and drives off, the queue moves up one place and a new taxi joins at the tail once that spot is out of view.
 // Before, rank taxis stood parked for good. Citizens here are stand-ins (the npc module is not loaded): they walk to their target at 1.4 m/s.
 // Run: node tests/korea-taxi-ranks.mjs [lat lon]
+import { observeQueue } from './helpers/taxi-queue.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -88,23 +89,30 @@ const taxisNear = () => T.agents.filter(a => a.kind === 'taxi' && a.active && Ma
 let drove = 0, lastDep = 0; const jumps = [];
 const taxiIM = scene.getObjectByName('traffic-taxi'), M = new THREE.Matrix4(), V = new THREE.Vector3();
 const slotPos = () => { const o = []; for (let i = taxiIM.pk0; i < taxiIM.count; i++) { taxiIM.getMatrixAt(i, M); V.setFromMatrixPosition(M); o.push([V.x, V.y, V.z]); } return o; };
+const queueOnly = process.argv.includes('--queue-only');
+const queue = queueOnly || process.argv.includes('--with-queue') ? observeQueue(taxiIM, trafficMeta, slotPos) : null;
 let before = slotPos();
 const prevNear = new Set();
 for (let k = 0; k < 300 * 30; k++) {
   frame(); walk(1 / 30);
   const r = T.stats().taxiRanks;
+  let gone = -1;
   if (r.departs > lastDep) {
     // the launched taxi first stands near the slot that went hidden this frame (the rank head)
-    lastDep = r.departs; const now = slotPos(), gone = before.findIndex((p, i) => p[1] > -9000 && now[i][1] < -9000);
+    lastDep = r.departs; const now = slotPos(); gone = before.findIndex((p, i) => p[1] > -9000 && now[i][1] < -9000);
     const tx = T.agents.filter(a => a.kind === 'taxi' && a.active && a.kb > 0).sort((a, b) => b.kb - a.kb)[0];
     if (gone >= 0 && tx) jumps.push(Math.hypot(tx.motion[4] - before[gone][0], tx.motion[6] - before[gone][2]));
   }
+  queue?.step(k, before, gone);
   if (k % 15 === 0) before = slotPos();
   if (k % 30 === 0) await new Promise(r => setTimeout(r, 1));
+  if (queueOnly) { if (queue.done()) break; continue; }
   for (const a of taxisNear()) if (a.kb > 0 && !prevNear.has(a)) { prevNear.add(a); a._t0 = k; a._p0 = [a.motion[4], a.motion[6]]; }
   // farthest within 10 s, not the spot at 10 s: a forecourt loop road brings the taxi back past the rank (Ulsan station)
   for (const a of prevNear) if (a.active && a._t0 <= k && k <= a._t0 + 300) { a._dm = Math.max(a._dm || 0, Math.hypot(a.motion[4] - a._p0[0], a.motion[6] - a._p0[1])); if (k === a._t0 + 300 && a._dm > 20) drove++; }
 }
+queue?.verify(T);
+if (queueOnly) process.exit(0);
 const rs = T.stats().taxiRanks;
 console.log(`[info] 300 s: ${JSON.stringify(rs)}; launched taxis seen ${prevNear.size}, of them more than 20 m away within 10 s ${drove}; distance from the rank head to the launched taxi ${jumps.map(j => j.toFixed(1)).join(', ')} m`);
 assert.ok(rs.boards >= 2 && rs.departs >= 2, 'citizens board and rank taxis leave');

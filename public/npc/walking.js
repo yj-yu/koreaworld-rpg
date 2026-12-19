@@ -28,7 +28,22 @@ export function pedestrianFlow(canStep) {
   const heads = new Array(64 * 64).fill(null), used = [];
   let prevDt = 0, cells = 0;
   const visitor = {}, leads = new Set();
-  function frame(people, dt, player, dx, dz) {
+  function insert(a, pair, limit, rate) {
+    const { x, z } = a;
+    const w = a._walk ??= { x, z, y: a.y, vx: 0, vz: 0, pair, next: null,
+      intentX: undefined, intentZ: undefined, headingX: undefined, headingZ: undefined,
+      avQ: null, passX: null, passZ: null, passSide: 0, avS: 0, blocked: 0, yielding: false,
+      fx: undefined, fz: undefined, scale: undefined };
+    const dx = x - w.x, dz = z - w.z, k = cell(floor(x / 4), floor(z / 4));
+    const inv = dx * dx + dz * dz <= limit ? rate : 0;
+    w.vx = dx * inv; w.vz = dz * inv;
+    w.x = x; w.z = z; w.y = a.y; w.pair = pair;
+    w.headingX = w.intentX; w.headingZ = w.intentZ;
+    w.intentX = w.intentZ = 0;
+    if (!heads[k]) used[cells++] = k;
+    w.next = heads[k]; heads[k] = w;
+  }
+  function frame(people, dt, player, dx, dz, ambient, props) {
     // Most cells are empty even on a busy street. Retain the scratch storage.
     for (let i = 0; i < cells; ++i) heads[used[i]] = null;
     cells = 0;
@@ -38,17 +53,12 @@ export function pedestrianFlow(canStep) {
     for (const a of people) if (a.cmp && !a.ab) leads.add(a.cmp);
     for (const a of people) {
       if (a.ab) continue;
-      const w = a._walk ??= { x: a.x, z: a.z };
-      const dx = a.x - w.x, dz = a.z - w.z, k = cell(floor(a.x / 4), floor(a.z / 4));
-      const inv = dx * dx + dz * dz <= limit ? rate : 0;
-      w.vx = dx * inv; w.vz = dz * inv;
-      w.x = a.x; w.z = a.z; w.y = a.y;
-      w.pair = !!(a.cmp || a.npc && leads.has(a.npc.uuid) || a._pairNow);
-      w.headingX = w.intentX; w.headingZ = w.intentZ;
-      w.intentX = w.intentZ = 0;
-      if (!heads[k]) used[cells++] = k;
-      w.next = heads[k]; heads[k] = w;
+      insert(a, !!(a.cmp || leads.size && a.npc && leads.has(a.npc.uuid) || a._pairNow), limit, rate);
     }
+    // Proxies never have companions. Preserve the old insertion order without
+    // copying the entire crowd into another array on every frame.
+    if (ambient) for (const a of ambient) insert(a, false, limit, rate);
+    if (props) for (const a of props) insert(a, false, limit, rate);
     // 기존 근접 탐색에 장을 보는 플레이어 한 사람의 보폭을 함께 기록한다.
     // 텔레포트와 빠른 이동은 제외한다. 별도의 군중이나 스캔을 추가하지 않는다.
     visitor.next = null; visitor.headingX = visitor.headingZ = 0;
@@ -111,6 +121,12 @@ export function pedestrianFlow(canStep) {
             a.ch?.c === 5 && !a._np && !a.xg && !a._crossWalk))
           brake = min(brake, max(0, (ahead - .62) / .95));
       }
+    }
+    if (!turn && brake === 1 && !shoulder) {
+      me.avQ = me.passX = null;
+      me.blocked = 0; me.yielding = false;
+      me.fx = fx; me.fz = fz; me.scale = 1;
+      return me;
     }
     // 유모차 앞이 서 있는 사람에 닿으면 멈춰 버리지 않고 천천히 틀어 돌아간다 (밀던 사람이 핸들을 꺾어 비켜 가듯)
     if (ext && stopped && turn) brake = max(brake, .3);

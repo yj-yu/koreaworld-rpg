@@ -1,0 +1,70 @@
+name: Check and build the game
+description: Build once and verify the same files used by the PR, full suite or Pages.
+inputs:
+  mode:
+    description: pr, full or pages
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: .node-version
+        cache: npm
+    - name: Check conflict markers
+      shell: bash
+      run: node scripts/check-conflict-markers.mjs
+    - name: Identify changed features
+      if: inputs.mode == 'pr'
+      id: plan
+      shell: bash
+      run: npm run ci:plan -- HEAD^1
+    - shell: bash
+      run: npm ci --no-audit --no-fund
+    - name: Check contributions and append-only ledger
+      shell: bash
+      run: |
+        node scripts/contrib.mjs check --sync
+        node scripts/credits.mjs check
+    - name: Validate assets and translations
+      if: steps.plan.outputs.docs != 'true'
+      shell: bash
+      run: |
+        node tests/validate-assets.mjs
+        node scripts/validate-assets.mjs --changed HEAD^1
+        node tests/i18n-coverage.mjs
+    - name: Set up Playwright
+      if: steps.plan.outputs.docs != 'true'
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/pw-venv"
+        source "$RUNNER_TEMP/pw-venv/bin/activate"
+        pip install --disable-pip-version-check playwright numpy==2.3.5
+        if [ ! -x /usr/bin/google-chrome ]; then playwright install chromium; fi
+        echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+    - name: Check build, boot and selected regressions
+      if: steps.plan.outputs.docs != 'true'
+      shell: bash
+      env:
+        CHECK_MODE: ${{ inputs.mode }}
+        GEOMETRY: ${{ steps.plan.outputs.geometry }}
+      run: |
+        if [[ "$CHECK_MODE" == pr ]]; then
+          # CPU affinity cannot isolate shared memory and runner contention.
+          # Finish the frame budgets before starting any other game workload.
+          node scripts/ci-tests.mjs related HEAD^1 isolated
+          node scripts/ci-tests.mjs related HEAD^1 world &
+          world=$!
+        fi
+        if [[ "$CHECK_MODE" != pr || "$GEOMETRY" == true ]]; then
+          # The audit reads the source map and writes only audit/conflicts.json.
+          node scripts/audit-conflicts.mjs &
+          audit_pid=$!
+        fi
+        npm run perf:quick
+        if [[ -n "${audit_pid:-}" ]]; then wait "$audit_pid"; fi
+        npm run smoke
+        if [[ "$CHECK_MODE" == pr ]]; then
+          node scripts/ci-tests.mjs related HEAD^1 remaining
+          wait "$world"
+        fi

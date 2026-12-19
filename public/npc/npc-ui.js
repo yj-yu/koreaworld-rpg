@@ -1443,7 +1443,7 @@ export function create(X) {
     session = tableReply = null;
     hadBondButton = undefined;
     S.sel = n; track(n); el(NK[7]).value = n.uuid;
-    window.__game?.screens?.friends(drawerEl, n, findNpc, selectCitizen);
+    globalThis.__game?.screens?.friends(drawerEl, n, findNpc, selectCitizen);
     if (invite && invite.friend.uuid === n.uuid) return void sendUtterance(invite.request,false,invite);
     const cm = chatMap.get(n.uuid), person = social.journal.recall(n.uuid), now = Date.now();
     const witness = sawGreeting(person,S.curGu,now) && nearbyAdult(n);
@@ -1497,7 +1497,7 @@ export function create(X) {
   drawerEl.innerHTML = fmtTpl(ui.dh, [ui.ir.map((x, i) => f(13, [i, x.label])).join(''), ui.st.map(s => f(14, [s])).join(''), esc(topics[0] || ''), topics.map(t => f(13, [esc(t), ''])).join(''), cfg.model, cfg.endpoint]);
   // Keep scrolling between conversation and neighbourhood available on small screens.
   const panes = drawerEl.querySelector?.('.npc-body');
-  if (panes) {
+  if (panes?.before) {
     const tabs = D.createElement('nav');
     tabs.className = 'npc-switch';
     tabs.innerHTML = '<button type="button" aria-pressed="true">대화</button><button type="button" aria-pressed="false">동네 상황판</button>';

@@ -50,7 +50,11 @@ with sync_playwright() as p:
           new MutationObserver(() => console.log('[boot]', label.textContent)).observe(label, {childList:true, subtree:true});
         })""")
     pg.goto(url, wait_until="domcontentloaded", timeout=20000)
-    pg.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=60000)
+    try:
+        pg.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=60000)
+    except Exception:
+        print("Errors during startup:", errors[:10], file=sys.stderr)
+        raise
     out["bootMs"] = int((time.time() - t0) * 1000)
     # The rotating story must leave real progress and diagnostics reachable.
     assert pg.evaluate("window.__game.renderer.getContext() instanceof WebGL2RenderingContext"), "missing WebGL2"

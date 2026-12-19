@@ -9,9 +9,11 @@ import { WORKER_TABLES } from '../../src/worker-tables.js';
 
 const workerUrl = new URL('../../src/chunk-worker.js', import.meta.url);
 const chunksUrl = new URL('../../public/chunks/', import.meta.url);
-const cacheDir = fileURLToPath(new URL('../../.cache/test-chunks/', import.meta.url));
+const defaultCacheDir = fileURLToPath(new URL('../../.cache/test-chunks/', import.meta.url));
 
-function sourceKey() {
+// Only the station module is part of the ordinary Near build. Message-supplied
+// URLs bypass disk reuse below. Unknown dynamic dependencies must stay uncached.
+export function chunkSourceKey(read = url => readFileSync(url, 'utf8')) {
   const hash = createHash('sha256');
   hash.update(`${process.version}/${process.platform}/${process.arch}`);
   hash.update(readFileSync(new URL(import.meta.url)));
@@ -19,8 +21,15 @@ function sourceKey() {
   function visit(url) {
     if (seen.has(url.href)) return;
     seen.add(url.href);
-    const source = readFileSync(url, 'utf8');
-    if (/\b(?:import|fetch)\s*\(/.test(source)) throw new Error(`Untracked dynamic dependency: ${url.pathname}`);
+    const source = read(url);
+    let checked = source;
+    if (url.href === workerUrl.href) {
+      checked = source.replaceAll('import(/* @vite-ignore */ m.sm)', '')
+        .replaceAll('import(/* @vite-ignore */ m.walls)', '')
+        .replaceAll("import(/* @vite-ignore */ new URL('./station-spans.js', import.meta.url))", '');
+      visit(new URL('./station-spans.js', url));
+    }
+    if (/\b(?:import|fetch)\s*\(/.test(checked)) throw new Error(`Untracked dynamic dependency: ${url.pathname}`);
     hash.update(url.href).update('\0').update(source).update('\0');
     for (const { source: dep } of parseAst(source).body) {
       if (!dep) continue;
@@ -36,7 +45,9 @@ function sourceKey() {
 function readCache(file, key) {
   try {
     const cached = deserialize(readFileSync(file));
-    return cached?.key === key ? cached.chunk : null;
+    if (cached?.key !== key) return null;
+    for (const [index, height] of cached.heights) cached.chunk.coll[index].pts.h = height;
+    return cached.chunk;
   } catch {
     return null;
   }
@@ -45,7 +56,13 @@ function readCache(file, key) {
 function writeCache(file, key, chunk) {
   const temp = `${file}.${randomUUID()}.tmp`;
   try {
-    writeFileSync(temp, serialize({ key, chunk }));
+    // V8 drops custom properties on typed arrays. The worker annotates
+    // building polygons with their height for clearance checks.
+    const heights = [];
+    chunk.coll.forEach(({ pts }, index) => {
+      if (pts && Object.hasOwn(pts, 'h')) heights.push([index, pts.h]);
+    });
+    writeFileSync(temp, serialize({ key, chunk, heights }));
     renameSync(temp, file);
   } catch {
     // A missing, full or concurrently updated cache must not affect the test.
@@ -54,12 +71,12 @@ function writeCache(file, key, chunk) {
 }
 
 // Cache the worker's Near output projection, not test assertions or placements.
-export async function createRealChunkReader({ init, variant = 'props' } = {}) {
+export async function createRealChunkReader({ init, variant = 'props', cacheDir = defaultCacheDir } = {}) {
   const initialMessage = { type: 'init', tables: WORKER_TABLES, ...init };
   let revision = null;
-  if (process.env.SEOUL_TEST_CHUNK_CACHE !== 'off') {
+  if (cacheDir && !initialMessage.sm && process.env.SEOUL_TEST_CHUNK_CACHE !== 'off') {
     try {
-      const key = sourceKey();
+      const key = chunkSourceKey();
       mkdirSync(cacheDir, { recursive: true });
       revision = createHash('sha256').update(key).update(serialize(initialMessage)).digest('hex');
     } catch { /* Fall back to the real worker if a dependency or the cache is unavailable. */ }
@@ -93,10 +110,11 @@ export async function createRealChunkReader({ init, variant = 'props' } = {}) {
   await scope.onmessage({ data: { type: 'build', lod: 'near', buffer: Uint8Array.from(station).buffer } });
   chunks.set(stationId, project());
 
-  return (tx, tz, terrain) => {
+  const stats = { hits: 0, builds: 0, memory: 0 };
+  const read = (tx, tz, terrain) => {
     const id = `${tx}_${tz}`;
     // Only the prop readers repeat a coordinate with the same request in-process.
-    if (!terrain && chunks.has(id)) return chunks.get(id);
+    if (!terrain && chunks.has(id)) { stats.memory++; return chunks.get(id); }
     let bytes;
     try {
       bytes = readFileSync(new URL(`c_${id}.bin`, chunksUrl));
@@ -106,11 +124,13 @@ export async function createRealChunkReader({ init, variant = 'props' } = {}) {
       return null;
     }
 
-    const cacheFile = path.join(cacheDir, `${variant}-${id}.bin`);
-    const key = revision && createHash('sha256').update(revision)
+    const cacheFile = revision && path.join(cacheDir, `${variant}-${id}.bin`);
+    const key = revision && !terrain?.walls && createHash('sha256').update(revision)
       .update(terrain ? serialize(terrain) : 'no-terrain').update(bytes).digest('hex');
     let chunk = key ? readCache(cacheFile, key) : null;
-    if (!chunk) {
+    if (chunk) stats.hits++;
+    else {
+      stats.builds++;
       message = null;
       const buffer = bytes.byteLength === bytes.buffer.byteLength
         ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
@@ -121,4 +141,8 @@ export async function createRealChunkReader({ init, variant = 'props' } = {}) {
     if (!terrain) chunks.set(id, chunk);
     return chunk;
   };
+  if (process.env.SEOUL_TEST_CHUNK_STATS === '1') {
+    process.once('exit', () => console.log('[chunks]', variant, stats));
+  }
+  return Object.assign(read, { stats });
 }
