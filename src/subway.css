@@ -107,6 +107,14 @@ body:not(.mb-touch):has(#seoul-metro-prompt[style*="block"]) #journey-radio { bo
   .tp-map { order: 3; margin-top: 12px; }
   .tp-steps { max-height: none; overflow: visible; }
 }
+/* Keep both travel choices reachable while reading a long route on a phone.
+   Short landscape screens need the whole height for the summary. */
+@media (max-width: 850px) and (min-height: 640px) {
+  .tp-panel:not([hidden]) { display: flex; flex-direction: column; }
+  .tp-head,.tp-actions { flex: none; }
+  .tp-content { overflow-y: auto; overscroll-behavior: contain; }
+  .tp-content > * { flex: none; }
+}
 @media (min-width: 700px) and (max-height: 580px) {
   .tp-head, .tp-actions { padding: 5px 10px; }
   .tp-content { display: grid; gap: 0 14px; padding: 8px 12px; grid-template-columns: minmax(338px, 1.2fr) minmax(0, 1fr); }

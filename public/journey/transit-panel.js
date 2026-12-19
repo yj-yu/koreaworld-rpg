@@ -275,6 +275,7 @@ export async function createPanel(host, seoul, back, close) {
       setClock();
       root.hidden = false;
       refresh();
+      root.scrollTop = body.scrollTop = route.scrollTop = 0;
       from.focus({ preventScroll: true });
     },
     hide() { root.hidden = true; },

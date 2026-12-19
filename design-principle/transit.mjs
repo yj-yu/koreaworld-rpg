@@ -57,6 +57,16 @@ export async function run({ page, url, side, capture }) {
       document.querySelector('.tp-modes button:last-child').click();
     });
     await ready(() => document.querySelector('.tp-summary')?.textContent.includes('08:34'));
+    await page.evaluate(() => {
+      if (innerWidth > 850 || innerHeight < 640) return;
+      const content = document.querySelector('.tp-content'), bar = document.querySelector('.tp-actions');
+      const bottom = bar.getBoundingClientRect();
+      if (bottom.bottom > innerHeight || !bottom.height) throw Error('Travel controls below the screen');
+      content.scrollTop = content.scrollHeight;
+      const end = document.querySelector('.tp-info').getBoundingClientRect().bottom;
+      if (end > bottom.top + 1) throw Error('Route notes below travel controls');
+      content.scrollTop = 0;
+    });
   }
   // The stock map is the last available step before adding directions.
   await shot('directions', '#seoul-metro-modal');
@@ -74,6 +84,19 @@ export async function run({ page, url, side, capture }) {
       if (name === 'bus' && !board.includes('02006')) throw Error('Bus platform');
       if (name === 'busan' && (!board.includes('서면') || board.includes('복정역'))) throw Error('Busan board');
       if (name === 'ulsan' && !board.includes('5001')) throw Error('Ulsan bus');
+      if (name === 'busan') {
+        // A bus-style row in the subway app used to put green text on green.
+        const readable = await page.locator('#ph .bus-time b').first().evaluate(eta => {
+          const lum = rgb => rgb.match(/\d+/g).slice(0, 3).reduce((sum, byte, i) => {
+            const v = +byte / 255;
+            return sum + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+          }, .05);
+          const text = lum(getComputedStyle(eta).color), card = getComputedStyle(eta.closest('.card'));
+          const colors = card.backgroundImage.match(/rgb\([^)]+\)/g) || [card.backgroundColor];
+          return colors.every(c => Math.max(text, lum(c)) / Math.min(text, lum(c)) >= 4.5);
+        });
+        if (!readable) throw Error('Low contrast on regional arrival times');
+      }
     }
     await shot(name, '#ph');
     if (!before && name === 'busan') {
@@ -98,7 +121,11 @@ export async function run({ page, url, side, capture }) {
     await ci.run({ kind: 'bus', s: { name: '서울역버스환승센터' }, x: -454, z: 1222.7 });
   });
   await shot('stop', '.ci-panel');
-  if (!before && !(await page.locator('.ci-panel').innerText()).includes('예상 도착')) throw Error('Stop schedule');
+  if (!before) {
+    const panel = await page.locator('.ci-panel').innerText();
+    if (!panel.includes('02006 예상 도착') || !panel.includes('배차 기준으로만') || panel.includes('다니는 버스가 없어요'))
+      throw Error('Distinguish scheduled arrivals from vehicles in view');
+  }
   await page.evaluate(async () => (await window.__game.ensureInteract()).close());
   await locate((129.05917 - 126.978) * 88237.38064, (37.5665 - 35.15778) * 110950);
   await phone('sub', 'busan');

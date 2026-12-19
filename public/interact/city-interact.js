@@ -1022,15 +1022,26 @@ export async function createCityInteract(g) {
       // 지방 도시는 그 시도 시내버스 카드 요금 (서울 심야 N버스, 조조할인은 수도권 제도라 뺌)
       const rf = transitFare('bus', st.pos), h = hourNow(), [n0, n1] = J.busNightH, nt = rf == null && h >= n0 && h < n1, af = ageFare(nt ? 'busNight' : 'bus'), ez = !af && !nt && rf == null && h >= n1 && h < J.earlyH, fw = flatBusAt(J.fare.age.freeBus, regionSgg(st.pos)), fb = fw === 0, xs = xferOf(fb ? 0 : fw != null ? Math.min(fw, af ? af.n : fw) : af ? af.n : nt ? J.fare.busNight : ez ? J.fare.early.bus : rf ?? J.fare.bus), fare = xs.n; /* fb: 시군 버스 전면 무료(fare.age.freeBus) */
       const sub = nt ? [T.busNight, af?.say, xferSay(xs)].filter(Boolean) : [fb && T.busFree, fw > 0 && T.busFlat?.replace('{n}', fw), xferSay(xs), !fb && af?.say, ez && T.early].filter(Boolean);
+      const I = globalThis.__i18n;
+      const label = s => I?.on ? I.place(s) : s;
       if (platform) {
-        sub.push(trTpl(T.busSchedule, { s: platform.stop.name }, ['s']));
+        // Adjacent platforms often share a name. Keep the published stop
+        // number as text so a leading zero survives English translation.
+        const { name, ars } = platform.stop;
+        const stop = ars && name === c.s.name ? ars : [label(name), ars].filter(Boolean).join(' ');
+        sub.push(fmt(I?.tr?.(T.busSchedule) ?? T.busSchedule, { s: stop }));
         const calls = platform.active.filter(row => !nt || row.route.type === 10).slice(0, 4);
         if (!calls.length) sub.push(T.busQuiet);
         for (const { route, next, wait } of calls) sub.push(trTpl(wait ? T.busScheduleLine : T.busScheduleSoon,
           { no: route.no, next: next.name, m: wait }, ['next']));
       }
-      if (!nt) sub.push(...(rows.length ? [T.busNearby, ...rows.slice(0, platform ? 2 : 4).map(r => r[1])] : [T.busNone]));
-      return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z, f: fare, xs, std: rf == null && !nt && !af && !ez && fw == null }; g.toast(T.busWaiting); }]]);
+      if (!nt) {
+        if (rows.length) sub.push(T.busNearby, ...rows.slice(0, platform ? 2 : 4).map(r => r[1]));
+        else if (platform?.active.length) sub.push(T.busScheduleOnly);
+        else sub.push(T.busNone);
+      }
+      const title = platform?.stop.ars ? label(c.s.name) : fmt(T.busStop, { s: c.s.name });
+      return show('🚏 ' + title, sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z, f: fare, xs, std: rf == null && !nt && !af && !ez && fw == null }; g.toast(T.busWaiting); }]]);
     },
     taxi() {
       // 서울 중형택시 심야 할증(2022-12 시행): 22~23시, 02~04시 20 %, 23~02시 40 %. 100원 단위
