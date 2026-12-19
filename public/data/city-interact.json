@@ -1776,7 +1776,7 @@
   "fare_child": "🧒 어린이 요금 {n}원",
   "fare_youth": "🎒 청소년 요금 {n}원",
   "busNone": "근처에 다니는 버스가 없어요",
-  "busEta": "버스 {no} {name}, 약 {m}분 뒤 도착 ({d}m)",
+  "busEta": "{no}번 {name}, 약 {m}분 뒤 도착 ({d}m)",
   "busSchedule": "{s} 정류장 예상 도착 (게임 시각)",
   "busScheduleLine": "{no} → {next}, 약 {m}분",
   "busScheduleSoon": "{no} → {next}, 곧 도착",

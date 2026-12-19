@@ -3,15 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { createCityInteract } from '../public/interact/city-interact.js';
+import { element, tapGate } from './fixtures/transit-gate.mjs';
 
-const element = () => ({
-  ownerDocument: globalThis.document, children: [], classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-  style: {}, dataset: {}, clientWidth: 360, clientHeight: 480, getContext: () => null,
-  appendChild(el) { this.children.push(el); el.parentNode = this; }, append() {}, prepend() {},
-  remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(e => e !== this); this.parentNode = null; },
-  set innerHTML(v) { for (const el of [...this.children]) el.remove(); },
-  get firstChild() { return this.children[0]; }, addEventListener() {}, setAttribute() {},
-});
 const D = globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, defaultView: globalThis, createElement: element, body: element(), head: element(), getElementById: () => null, addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, { window: globalThis, location: { search: '' }, addEventListener() {}, dispatchEvent() {}, fetch: async url => new Response(fs.readFileSync(url)), requestAnimationFrame() {}, cancelAnimationFrame() {} });
 globalThis.__game = { hour: 12, weekday: 3 };
@@ -25,7 +18,7 @@ const ci = await createCityInteract({ THREE, st, keys: new Set(), camera: new TH
 const all = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : all(cls, e));
 const text = () => all('ci-sub').map(e => e.textContent).join(' | ');
 const tick = n => { for (let i = 0; i < n; i++) ci.update(0.2); };
-const gate = async () => { await ci.run({ kind: 'subway', s: { name: '시청' }, x: 0, z: 0 }); const t = text(); await all('ci-row')[0].onclick(); return t; };
+const gate = async () => { await ci.run({ kind: 'subway', s: { name: '시청' }, x: 0, z: 0 }); const t = text(); await tapGate(all, () => won); return t; };
 const bus = async () => { await ci.run({ kind: 'bus', s: { name: '시청앞' }, x: 0, z: 0 }); const t = text(); all('ci-row')[0].onclick(); tick(1); await new Promise(r => setTimeout(r, 0)); tick(3); riding = null; tick(2); return t; };
 const paid = async f => { const w0 = won; const t = await f(); return [w0 - won, t]; };
 

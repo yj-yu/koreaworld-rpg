@@ -45,7 +45,7 @@
     "audit:assets": "node tests/asset-audit.mjs",
     "assets:check": "node scripts/validate-assets.mjs",
     "postcheck": "npm run test:transit",
-    "test:transit": "node scripts/build-seoul-subway-network.mjs --check && node tests/seoul-subway-network.mjs && node tests/seoul-transit-real.mjs && node tests/transit-router.mjs && node tests/regional-transit.mjs && node tests/bus-arrivals.mjs && node tests/bus-stop-seams.mjs && node tests/bus-hold.mjs && node tests/commute-transit.mjs && node tests/transit-audit.mjs",
+    "test:transit": "node scripts/build-seoul-subway-network.mjs --check && node tests/seoul-subway-network.mjs && node tests/seoul-transit-real.mjs && node tests/transit-router.mjs && node tests/regional-transit.mjs && node tests/bus-arrivals.mjs && node tests/bus-stop-seams.mjs && node tests/bus-hold.mjs && node tests/seoul-night-buses.mjs && node tests/transit-transfer.mjs && node tests/transit-region-fares.mjs && node tests/commute-transit.mjs && node tests/transit-audit.mjs",
     "audit:transit": "node scripts/audit-transit.mjs",
     "test:assets": "node tests/validate-assets.mjs",
     "test:han-bridges": "node tests/han-bridges.mjs",

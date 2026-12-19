@@ -534,7 +534,6 @@
   "심야버스": "Night bus",
   "서울시 노선과 배차 자료로 정류장별 도착 시각을 추정해요. 화살표는 다음 정류장이고 승하차는 {ym} 하루 평균이에요 (버스 {f})": "Estimates use Seoul routes and service intervals. Arrows point to the next stop. Ridership is the daily average for {ym} (bus {f}).",
   "{s} 정류장 예상 도착 (게임 시각)": "Estimated arrivals at {s} (game time)",
-  "버스 {no} {name}, 약 {m}분 뒤 도착 ({d}m)": "Bus {no} {name}, arriving in about {m} min ({d}m)",
   "{no} → {next}, 약 {m}분": "{no} → {next}, about {m} min",
   "{no} → {next}, 곧 도착": "{no} → {next}, arriving soon",
   "지금은 예상 도착 정보가 없어요.": "No arrival estimates at this time.",
