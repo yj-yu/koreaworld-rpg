@@ -1,0 +1,113 @@
+// Only named commutes in the Seoul area need a timetable. Population tiles
+// and actors without both endpoints keep their existing inexpensive routines.
+const seoul = p => p && p.lat >= 37.35 && p.lat <= 37.75 && p.lon >= 126.72 && p.lon <= 127.23;
+export function commuteEnds(n, b) {
+  const { home, work } = n?.anchors || {};
+  if (b?.[2] !== 'commute_transit' || !seoul(home) || !seoul(work)) return null;
+  // An explicit home/work destination also handles shifts spanning midnight.
+  const outward = b[3] === 'work' || b[3] !== 'home' && !(n.plan || []).some(r => r[2] === 'work_focus' && r[1] <= b[0] + 1e-6);
+  return outward ? { from: home, to: work } : { from: work, to: home };
+}
+
+// For an off-screen passenger, resolve a stop along the actual ordered route.
+// A person taking over midway starts on the pavement there, never on a track.
+export function commutePosition(trip, minute) {
+  if (!trip?.legs?.length) return null;
+  let elapsed = Math.max(0, minute - trip.minute);
+  for (let i = 0; i < trip.legs.length; i++) {
+    const { mode, points, wait, minutes, offsets } = trip.legs[i];
+    const first = points[0], last = points.at(-1);
+    if (elapsed < wait) return { at: first, target: first, phase: 'wait', i };
+    elapsed -= wait;
+    if (elapsed < minutes) {
+      const f = elapsed / minutes;
+      if (mode === 'walk') {
+        const at = { lat: first.lat + (last.lat - first.lat) * f, lon: first.lon + (last.lon - first.lon) * f, label: last.label };
+        return { at, target: last, phase: 'walk', i };
+      }
+      // Use the same per-stop running times as the boarded service. Only
+      // older route objects without offsets need equal segment estimates.
+      let stop = Math.round(f * (points.length - 1));
+      if (offsets?.length === points.length) {
+        stop = 0;
+        while (stop < points.length - 1 && 2 * elapsed >= offsets[stop] + offsets[stop + 1]) stop++;
+      }
+      return { at: points[stop], target: last, phase: 'ride', i };
+    }
+    elapsed -= minutes;
+  }
+  const at = trip.legs.at(-1).points.at(-1);
+  return { at, target: at, phase: 'arrived', i: trip.legs.length };
+}
+
+const location = p => ({lat: p.lat, lon: p.lon, label: p.label, id: p.id, stop: p.stop});
+const createWorker = () => new Worker(new URL('./commute-worker.js', import.meta.url), { type: 'module' });
+
+// One in-flight lookup, with the player's trip ahead of speculative background
+// work. Keep one slot per citizen. An old reply cannot replace a newer slot.
+export function createCommutes(make = typeof Worker === 'undefined' ? null : createWorker) {
+  const memo = new WeakMap(), queue = [];
+  let worker, busy, timer, disabled = !make;
+  function dispose() {
+    disabled = true;
+    clearTimeout(timer);
+    worker?.terminate();
+    busy?.resolve(null);
+    for (const job of queue) job.resolve(null);
+    queue.length = 0;
+    worker = busy = null;
+  }
+  function pump() {
+    if (busy || disabled || !queue.length) return;
+    try {
+      if (!worker) {
+        worker = make();
+        worker.onmessage = ({data}) => {
+          clearTimeout(timer);
+          busy?.resolve(data);
+          busy = null;
+          pump();
+        };
+        worker.onerror = worker.onmessageerror = dispose;
+      }
+      busy = queue.shift();
+      timer = setTimeout(dispose, 15000);
+      worker.postMessage(busy.payload);
+    } catch { dispose(); }
+  }
+  function request(from, to, minute, rain, urgent = true, owner) {
+    if (disabled) return Promise.resolve(null);
+    const payload = {from: location(from), to: location(to), minute, rain, date: Date.now()};
+    return new Promise(resolve => {
+      if (urgent) queue.unshift({payload, resolve, owner});
+      else queue.push({payload, resolve, owner});
+      pump();
+    });
+  }
+  function slot(n, b, rain, urgent = false) {
+    if (disabled || b?.[2] !== 'commute_transit') return null;
+    const cached = memo.get(n), date = Math.floor((Date.now() + 9 * 36e5) / 864e5);
+    if (cached && cached.b === b && cached.rain === rain && cached.date === date &&
+        cached.home === n.anchors?.home && cached.work === n.anchors?.work) {
+      if (urgent && !cached.ready) {
+        const index = queue.findIndex(job => job.owner === cached);
+        if (index > 0) queue.unshift(...queue.splice(index, 1));
+      }
+      return cached;
+    }
+    const ends = commuteEnds(n, b);
+    if (!ends) return null;
+    if (cached && !cached.ready) {
+      const index = queue.findIndex(job => job.owner === cached);
+      if (index >= 0) queue.splice(index, 1)[0].resolve(null);
+    }
+    const job = { ...ends, b, rain, date, home: n.anchors.home, work: n.anchors.work };
+    memo.set(n, job);
+    job.promise = request(ends.from, ends.to, b[0] * 60, rain, urgent, job).then(trip => {
+      job.ready = true; job.trip = trip;
+      return trip;
+    });
+    return job;
+  }
+  return { request, slot, dispose };
+}

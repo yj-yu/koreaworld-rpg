@@ -859,7 +859,15 @@ export function create(X) {
       dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'possess', need, t: tx, quiet: !!quiet } })); quiet || !tx || setTimeout(() => active === life && onToast?.(tx), 2600); }); });
     // 12차 비평: 깃든 몸은 그 시각 일과의 자리(일터, 집, 가게, 출퇴근길이면 그 비율만큼 간 곳) 둘레 보도에서 시작한다 (public/npc/life-spawn.js).
     //   시각을 정해 깃들 때와 서랍에서 고를 때만 옮기고, 조용한 이어하기는 지금 자리 그대로
-    const hm = n.anchors.home, sp = (!quiet || hr != null) && g?.teleport && spotAt(n, S.simClockH, nearLeisure);
+    const hm = n.anchors.home;
+    let sp = (!quiet || hr != null) && g?.teleport && spotAt(n, S.simClockH, nearLeisure);
+    const commute = sp && X.commutes?.slot(n, sp.b, effW() === NK[26], true);
+    if (commute) {
+      // A cold or unavailable timetable must not stall taking over a citizen.
+      const trip = commute.trip || await Promise.race([commute.promise, new Promise(r => setTimeout(r, 650))]);
+      if (active !== life || S.disposed) return;
+      if (trip) sp = spotAt(n, S.simClockH, nearLeisure, trip);
+    }
     if (!quiet) { if (!sp || sp.b[3] === 'home' && sp.f >= 1 || sp.f === 0 && sp.b[2] === 'commute_transit') onToast?.(trTpl(L.go, [pn(n.displayName), hm.label], [1])); closeDrawer(); }
     render();
     if (sp) {
@@ -997,7 +1005,10 @@ export function create(X) {
       } }
     const rest = localStay(life,b,px,pz,S.curGu);
     if (life.nlK !== b[0] + b[2]) { life.nlK = b[0] + b[2]; life.nl = {}; const [la, lo] = toLL(px, pz); life.nlP = { lat: la, lon: lo, label: S.curGu }; }
-    const an0 = rest || nearLeisure(n, b[2], (life.caK === b[0] + b[2] ? life.ca : (life.caK = STNS ? b[0] + b[2] : '', life.ca = commuteAt(n, b))), life.nlP, life.nl) || n.anchors.home, an = !rest && goalFor(b, an0, h, px, pz) || an0, tx = rest?.x ?? toX(an.lon), tz = rest?.z ?? toZ(an.lat), d = round(d2(tx, tz, px, pz)), k = b[0] + b[2];
+    const slot = X.commutes?.slot(n, b, effW() === NK[26], true);
+    const commute = slot && (!slot.ready || slot.trip) ? slot : null;
+    // A platform is a waypoint, not completion of the work/home journey.
+    const an0 = rest || commute?.to || nearLeisure(n, b[2], (life.caK === b[0] + b[2] ? life.ca : (life.caK = STNS ? b[0] + b[2] : '', life.ca = commuteAt(n, b))), life.nlP, life.nl) || n.anchors.home, an = !rest && goalFor(b, an0, h, px, pz) || an0, tx = rest?.x ?? toX(an.lon), tz = rest?.z ?? toZ(an.lat), d = round(d2(tx, tz, px, pz)), k = b[0] + b[2];
     // 폰 택시 앱이 맨 위에 '지금 할 일' 자리를 둔다 (11차 비평: 택시가 시민이 가야 할 곳을 모름)
     life.goal = { name: an.label || rest?.label || '', x: tx, z: tz, act: b[2], est: an.est, shop: an.shop, cat: an.cat, talk: an.talk, sx: an.sx, sz: an.sz };
     life.atBed = life.sleeping && d <= 45;
@@ -1055,7 +1066,7 @@ export function create(X) {
     const pending = life.orders?.pending;
     const pendingFx = pending && pending.slot === life.slot && typeof pending.fx === 'string' && pending.fx;
     lx?.step(dt, { ff: S.speedMult > 1 ? S.speedMult * .75 + 1 : 0, note: o => ffNote(o), n, b, an, tx, tz, d, h, pt: life.ptDay === life.done, online: life.online, sleeping: life.sleeping, done: life.done.has(k), fin,
-      orders: life.orders, pendingFx, meeting: waiting, inDrawer: S.open,
+      orders: life.orders, pendingFx, meeting: waiting, inDrawer: S.open, commute, routes: X.commutes,
       reserve: fx => { if (life?.done === today && !today.has(k) && markSlot(life, g, b, h, fx)) saveSlots(g); },
       paid: (shop, planned) => recordOrder(life, g, b, h, shop, planned), rain: effW() === NK[26], adv: m => advanceLife(S, m) });
     if (!waiting && d <= 45 && !life.done.has(k) && meetsPlan(b[2]) && !pendingFx && !lx?.owns?.(b[2])) fin();
@@ -1100,11 +1111,14 @@ export function create(X) {
     //   자동 생활이 역으로 먼저 걸어가면(목표에서 멀어짐) 거리와 방향은 그 역까지, 뒤에 '경유: 역'
     const rm = !ok && g?.interact?.room?.(), cw = rm?.counter && an.shop && rm.name === an.label && rm.counter, via = !ok && !cw && lx?.dest?.()?.via;
     const tg = cw ? { x: cw[0], z: cw[1] } : via;
+    const journey = !ok && commute && (lx?.dest?.()?.trip || commute.trip);
+    const ride = journey?.legs?.find(l => l.mode !== 'walk');
+    const routeHint = journey && `<div class="hm-n">${ride ? (ride.mode === 'bus' ? sp('버스') + ' ' : '') + sp(ride.line) : sp('도보')} ${sp(trTpl('약 {0}분, 환승 {1}회 (추정)', [round(journey.minutes), journey.transfers]))}</div>`;
     // 16차 비평: 계산대에서 E를 누를 수 있는데도 HUD가 '2m'였다. E가 계산대 주문이면 '여기'
     const cwE = cw && g?.interact?.current?.inRoom && g.interact.current.kind === 'shop';
     const go = cwE ? `${now} <span class="hm-d">${sp('여기')}</span>` : tg ? `${now} <span class="hm-d">${km(round(d2(tg.x, tg.z, px, pz)))}</span> ${rd(dir(tg.x, tg.z))}` : pdW ? `${now} ${sp('✓ 이 근무 임금은 이미 받음')}` : wk ? `${now} <span class="hm-d">${sp(fmtTpl('{0}시간, +{1}원', [wk.hrs.toFixed(1), (round(wk.hrs * hourly(n) / 10) * 10).toLocaleString()]))}</span> <span class="hm-r">~${fmtClk(b[1] % 24)}</span>` : ok ? (nr ? `<span class="hm-k">${now} ✓, </span><span class="hm-e">${HM_ICON[nt] || '👉'}</span> <span class="hm-r">${fmtClk(nr[0])}</span> ${tn(nm(nt))} <span class="hm-d">${km(nd)}</span> ${rd(dir(toX(na.lon), toZ(na.lat)))}` : now + `<span class="hm-o">, ${sp(L.ok)}</span>`) : `${now} <span class="hm-d">${km(d)}</span> ${rd(dir(tx, tz))}`;
-    const ht = `<div class="hm-a"${!ok || (nr && !wk && !pdW) ? ' data-route' : ''}>${go}<span class="hm-p">, ${cw ? sp('계산대에서 주문하기') : via ? `${sp('경유:')} <span data-pl>${esc(/역$/.test(via.label) ? via.label : via.label + '역')}</span>, ${sp('그다음')} <span ${an.shop ? 'data-ps' : 'data-pl'}>${esc(an.label)}</span>` : `${!ok && an.pre ? `<span class="hm-x">${sp(an.pre)} </span>` : ''}<span ${an.talk && !ok ? 'data-pn' : an.shop && !(nr && !wk) ? 'data-ps' : 'data-pl'}>${esc((nr && !wk ? na : an).label)}</span>`}</span><i class="hm-v" aria-hidden="true">▾</i></div>`
-      + (life.q ? `<div class="hm-n">📦 <span data-pn>${esc(life.q.m.displayName)}</span>: <span data-pl>${esc(life.q.l)}</span> ${round(d2(life.q.x, life.q.z, px, pz))}m ${sp(dir(life.q.x, life.q.z))}</div>` : nextLine(g, px, pz, ok, dir))
+    const ht = `<div class="hm-a"${!ok || (nr && !wk && !pdW) ? ' data-route' : ''}>${go}<span class="hm-p">, ${cw ? sp('계산대에서 주문하기') : via ? `${sp('경유:')} <span data-pl>${esc(via.bus || /역$/.test(via.label) ? via.label : via.label + '역')}</span>, ${sp('그다음')} <span ${an.shop ? 'data-ps' : 'data-pl'}>${esc(an.label)}</span>` : `${!ok && an.pre ? `<span class="hm-x">${sp(an.pre)} </span>` : ''}<span ${an.talk && !ok ? 'data-pn' : an.shop && !(nr && !wk) ? 'data-ps' : 'data-pl'}>${esc((nr && !wk ? na : an).label)}</span>`}</span><i class="hm-v" aria-hidden="true">▾</i></div>`
+      + (life.q ? `<div class="hm-n">📦 <span data-pn>${esc(life.q.m.displayName)}</span>: <span data-pl>${esc(life.q.l)}</span> ${round(d2(life.q.x, life.q.z, px, pz))}m ${sp(dir(life.q.x, life.q.z))}</div>` : nextLine(g, px, pz, ok, dir) || routeHint || '')
       + `<div class="hm-c"><b data-pn>${esc(n.displayName)}</b> (${sp(n.age + '세')}, ${sp(occOf(n))}) ${fmtClk(h)}</div>`;
     life.goalD = ok ? nd : d;
     const activity = (!wk && !pdW && nt) || title;

@@ -2,11 +2,12 @@
 //   자동 생활: 켜면 빙의한 시민이 스스로 할 일을 고르고(public/npc/will.js: 하루 계획, 욕구, 성격, 지갑, 영업시간)
 //     길을 찾아 걷는다(public/nav/nav.js: 건물을 돌아 보도로). 도착하면 그 일을 한다: 가게에서 사 먹고, 사람과 이야기하고,
 //     공원을 걷고, 일터와 집에서는 그 둘레에 머문다. 일을 마치면 다시 고른다 (가만히 서 있지 않는다).
-//     먼 곳(ap.walkR m 넘게)은 가까운 지하철역 출구까지 걸어가 타고, 도착역 출구에서 다시 걷는다. 역이 멀면 버스를 탄 것으로 친다.
+//     서울 출퇴근은 정류장과 시간표를 대조한다. 다른 일과나 자료가 없는 곳은 기존 거리 모형을 쓴다.
 //     이동 시간만큼 시계를 앞당긴다. 사용자가 직접 방향키를 누르거나 폰 조이스틱을 잡으면 꺼진다.
 //   생각 말풍선: 지금 활동, 다음 일정, 날씨, 가족, 친구 관계로 시민의 속마음을 30초마다 3초 동안 보여 준다.
 // 문구와 수치: public/data/npc/life.json
 import { SECONDS_PER_HOUR, hourSeconds, walkLate, walkHours } from './daily-life.js';
+import { trTpl } from './life-text.js';
 import { baseHeight, heightScale } from '../avatar/look.js';
 import { logSpend } from '../lib/spend-log.js';
 const { atan2, hypot, PI, round, max, min, sin, cos, random } = Math;
@@ -402,6 +403,15 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     if (q.do?.talk) return doIt(me, c);
     if (!q.t) return strollStart(me, q.do?.far ? 60 : 30, q.do?.far ? 160 : 80);
     const d = hypot(q.t.x - p.x, q.t.z - p.z);
+    if (q.plan && c.commute && !c.done && d > 70) {
+      const O = O0();
+      me.ph = 'lookup';
+      const from = { lat: O.lat - p.z / O.kz, lon: O.lon + p.x / O.kx };
+      const trip = await c.routes.request(from, c.commute.to, c.h * 60, c.rain);
+      if (!current(me)) return;
+      if (trip) return followCommute(me, c, trip);
+      if (last.an !== c.an) return clearTask(); // timetable failed and the goal changed
+    }
     // 1.2 km 안은 걷는다(서울 시민 도보 통행 대부분이 이 안). 운동, 산책, 반려견 산책 칸은 걷는 것이 그 일이라 타지 않는다
     const late = /commute|work/.test(c.b[2]) && d > 400 && walkLate(d, c.b[1] - c.h); // 걷는 동안 시계는 걸은 거리로 흐른다 (daily-life.js)
     // 빨리 감기: 먼 길도 역까지 걷고 타고 내리는 단계를 나누지 않고, 지하철(또는 버스) 시간이 지나면 목적지 문 앞으로 (ride와 같은 분 셈)
@@ -414,6 +424,46 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
     if (door === null) return abandon(me);
     const t = door || q.t;
     walkTo(me, t.x, t.z, t.r, () => doIt(me, c), door && 1);
+  }
+  function current(me) {
+    if (task !== me) return false;
+    if (on && st.mode === 'walk' && !st.seat && !g.traffic?.riding) return true;
+    clearTask();
+    return false;
+  }
+  function followCommute(me, c, trip) {
+    me.trip = trip;
+    if (last.ff > 1) {
+      me.ffMin = trip.minutes;
+      me.slot = tk;
+      return lastLeg(me, c);
+    }
+    const first = trip.legs.find(l => l.mode !== 'walk');
+    if (!first) return lastLeg(me, c);
+    const stop = first.points[0], board = xz(stop);
+    me.via = { ...board, label: stop.label, bus: first.mode === 'bus' };
+    me.say = trTpl('{s}에서 탈게요.', { s: stop.label }, ['s']);
+    say(me.say);
+    walkTo(me, board.x, board.z, 8, async () => {
+      if (!current(me)) return;
+      // Signals, detours and missed departures can change the service. Use
+      // the same platform and the actual game clock at the end of the walk.
+      me.ph = 'ride';
+      const next = await c.routes.request(stop, c.commute.to, last.h * 60, last.rain);
+      if (!current(me)) return;
+      me.via = null;
+      const ride = next?.legs.findLast(l => l.mode !== 'walk');
+      if (!ride) return lastLeg(me, c);
+      me.trip = next;
+      const exit = xz(ride.points.at(-1)), mins = next.minutes - next.legs.at(-1).minutes;
+      // Street walks already advance lifeHour. Only add the actual waits,
+      // vehicle rides and transfer walks, never the first or last walk.
+      c.adv(mins);
+      if (!c.note?.({})) toast?.(trTpl('약 {m}분 뒤 {s}에서 내려요. (추정)', { m: round(mins), s: ride.points.at(-1).label }, ['s']));
+      try { await g.teleport?.(exit.x, exit.z); }
+      catch { if (task === me) abandon(me); return; }
+      if (task === me) setTimeout(() => current(me) && lastLeg(me, c), 600);
+    });
   }
   function walkTo(me, x, z, r, then, goalR) {
     me.ph = 'go';
@@ -576,14 +626,15 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
         task.ph === 'go' && task.q?.plan ? 'plan' : 'pin';
       return waypoint;
     },
-    dest() { const t = on && task; return t ? { via: t.via || null, x: t.via?.x ?? t.q?.t?.x ?? t.meeting?.x, z: t.via?.z ?? t.q?.t?.z ?? t.meeting?.z, ph: t.ph, ff: t.ffGo ? +t.ffGo.need.toFixed(2) : 0 } : null; },
+    dest() { const t = on && task; return t ? { via: t.via || null, trip: t.trip, x: t.via?.x ?? t.q?.t?.x ?? t.meeting?.x, z: t.via?.z ?? t.q?.t?.z ?? t.meeting?.z, ph: t.ph, ff: t.ffGo ? +t.ffGo.need.toFixed(2) : 0 } : null; },
     manual(kind,matched) { if (matched || task?.q?.do.shop?.k === kind) go(false); },
     owns: act => !!pendingFx && last?.b[2] === act || on && /lunch_local|cafe_break|errand_shop|social_chat|exercise_run/.test(act),
     step(dt, c) {
       // 같은 근무/수면 구간에 접속하거나 나가도 남은 대기 시간의 단위를 다시 맞춘다.
       if (task?.ph === 'stay' && task.t === Infinity && last?.online !== c.online)
         task.left = max(1, (c.b[1] - c.h) * hourSeconds());
-      if (task && last?.sleeping !== c.sleeping && !task.meeting && task.ph !== 'do') clearTask();
+      const inTransit = task?.trip && (task.ffGo || task.ffBusy) && c.ff > 1;
+      if (task && last?.sleeping !== c.sleeping && !task.meeting && task.ph !== 'do' && !inTransit) clearTask();
       if (task?.order && !task.order.present(c)) abandon(task);
       last = c;
       const { n, b } = c, k = b[0] + b[2];
@@ -591,7 +642,7 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
       if (tk !== k || c.done) pendingFx = c.done ? null : c.pendingFx || null;
       // 생각 말풍선: 30초마다, 또는 일과가 바뀌면 바로. 3초 뒤 사라진다 (자동 생활 중에는 지금 하는 일의 이유)
       if ((tT -= dt) <= 0 || tk !== k) {
-        if (tk !== k) { pick = (n.uuid.charCodeAt(0) + ~~b[0]) % 7; if (tk && task && !task.meeting && task.ph !== 'do') clearTask(); } // 일과가 바뀌면 지난 일과의 일은 내리고 바로 다시 고른다 (새 이유를 말풍선에)
+        if (tk !== k) { pick = (n.uuid.charCodeAt(0) + ~~b[0]) % 7; if (tk && task && !task.meeting && task.ph !== 'do' && !inTransit) clearTask(); } // 일과가 바뀌면 지난 일과의 일은 내리고 바로 다시 고른다 (새 이유를 말풍선에)
         tk = k; tT = 30;
         if (!c.meeting) { show('💭 ' + think(c)); hT = 3; }
       }
@@ -619,9 +670,19 @@ export function create({ g, nav, data: J, ui, coll, toast, find, active, contact
         if (W.on) W.stop();
         if (f0 && !task.ffBusy && (c.h - f0.h0 + 24) % 24 >= f0.need) {
           const me = task; me.ffBusy = 1; me.ffGo = null;
-          void Promise.resolve(g.teleport?.(f0.x, f0.z)).then(() => { me.ffBusy = 0; if (task === me) f0.then(); }, () => { me.ffBusy = 0; if (task === me) abandon(me); });
+          void Promise.resolve(g.teleport?.(f0.x, f0.z)).then(() => {
+            me.ffBusy = 0;
+            if (task === me) {
+              if (me.trip && me.slot !== tk) clearTask(); // arrived late, move to the current activity
+              else f0.then();
+            }
+          }, () => { me.ffBusy = 0; if (task === me) abandon(me); });
         }
-      } else if (f0 && !task.ffBusy) { task.ffGo = null; walkTo(task, f0.x, f0.z, 3, f0.then); } // 배속을 끄면 남은 길은 다시 걷는다
+        if (inTransit) return;
+      } else if (f0 && !task.ffBusy) {
+        if (task.trip) clearTask();
+        else { task.ffGo = null; walkTo(task, f0.x, f0.z, 3, f0.then); }
+      } // 배속을 끄면 남은 길은 다시 걷는다
       W.step(dt);
       W.run(!c.meeting && WL.pace(dt, c, task, W.job, active()));
       { const ws = W.waiting ? 1 : W.yielding ? 2 : 0; if (ws !== waitS) { waitS = ws; if (ws === 1) say(L(W2.sig)); else if (ws === 2 && W2.car) say(L(W2.car)); } } // 보행 신호, 다가오는 차 기다리기

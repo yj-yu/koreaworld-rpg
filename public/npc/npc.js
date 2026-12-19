@@ -9,6 +9,7 @@ import { homeWords, apologyGreetings, apologyLine, streetIntroduction, promiseWe
 import { memoryStorage } from './memory-storage.js';
 import { exchangeNews, confideOnce, introduceNeighbour, localPair, canWaveBack, canWelcome, canThankForSeat } from './citizen-memory.js';
 import { onlineHour, advanceLife } from './daily-life.js';
+import { createCommutes, commutePosition } from './commute.js';
 import { schedulePace, streetPace, tempWalk, wxWalk } from './pace.js';
 import { idleCue, stepGait, stepPosture, writeFade, blendPoses, turnStride } from './gait.js';
 import { laugh, LAUGH_R } from './laugh-sound.js';
@@ -69,6 +70,9 @@ export function createNpcManager(
   let streetHour = -1;
   let lastBody, lastPX = 1e9, lastPZ = 1e9, lastKey = '', warmed = false, simT = 0, unread = 0, ride = null, trk = null, trkT = 0, hmT = 0;
   const homeIn = new Map(), atHome = (n, h) => homeIn.get(n.uuid) === planAt(n, h)?.[0];
+  const commutes = createCommutes();
+  const commuteNow = (n, b, h, rain) => b?.[2] === 'commute_transit'
+    ? commutePosition(commutes.slot(n, b, rain)?.trip, h * 60) : null;
   // 지방 도시 시민(npc/regional-citizen.js): 서울 시민 묶음을 그 지역 이름,동네,장소로 바꾼 묶음. refreshActive 가 지역마다 정함
   let regCur = null, inNorth = false;
   let tradMk = []; // 전통시장 가운데 (data/seoul-markets.json): 장 본 봉지, 끌개 몫에 쓴다
@@ -247,7 +251,13 @@ export function createNpcManager(
     return ride;
   };
 
-  const swFor = (n, h, w, z = 0, g = 0) => computeSpawnWeight(n, mkO(27, [h, w, z, g, social.activeTopic]));
+  const swFor = (n, h, w, z = 0, g = 0) => {
+    const base = computeSpawnWeight(n, mkO(27, [h, w, z, g, social.activeTopic]));
+    const trip = commuteNow(n, planAt(n, h), h, w === NK[26]);
+    // A cached spawn weight can be shared by multiple districts. Do not
+    // mutate its target as the traveller moves to another stop.
+    return trip ? { ...base, activity: 'commute_transit', target: trip.at, commute: trip.phase } : base;
+  };
   function stepSocialNow(maxDistM = 4.6, cooldownSec = 26) {
     if (!ready) return [];
     // Existing encounter pass, with at most four extra pedestrians. Prioritize
@@ -297,7 +307,7 @@ export function createNpcManager(
     return uxP ??= import(/* @vite-ignore */ new URL('npc/npc-ui.js', D.baseURI).href).then(m => {
       if (disposed) return;
       return ux = m.create({
-        S, T, coll, ui, social, resolveCitizen, hvr, esc, cls, d2, f, H, el, fmtTpl, fmtClk, fmtA, HONORIFIC_REGISTERS, NemotronBridge, selectHonorificRegister,
+        S, T, coll, ui, commutes, social, resolveCitizen, hvr, esc, cls, d2, f, H, el, fmtTpl, fmtClk, fmtA, HONORIFIC_REGISTERS, NemotronBridge, selectHonorificRegister,
         hashString, addMem, mkO, isKid, npkTrait, spkTp, planAt, cl, rd, ldJ, svJ, mkEl, NID, NK, NT, KEY, getKey, getMem, saveMem, chatMap, bondBook:saved,
         pAff, actIds, findAg, findNpc, noOcc, occOf, todOf, effW, effH, destFor, swFor, setNav, track, closeDrawer, setOpen, bump,
         stepSocialNow, refreshActive, poolFor, toLL, toX, toZ, atWalkingStop, drawerEl, tickerEl, promptEl, bub, st, env, onToast, show, dia: () => curDia,
@@ -1226,6 +1236,7 @@ export function createNpcManager(
       if (skipCore?.has(npc.uuid)) continue;
       const tk = trk?.n === npc; if (tk && trk.in || atHome(npc, h)) continue;
       const sw = weightAt(npc, npc.districtShort), tg = tk && trk.ex || sw.target, ax = toX(tg.lon), az = toZ(tg.lat);
+      if (!tk && (sw.commute === 'ride' || sw.commute === 'arrived')) continue;
       if (atGate && sw.activity === 'park_leisure' && !tk && !hide.has(npc.uuid) &&
           npc.uuid !== ux?.life?.n?.uuid && !byId.has(npc.uuid) && next.length < coreCap &&
           parkArtist(npc, social.journal.recall(npc.uuid)?.freeze, Date.now()) &&
@@ -1253,7 +1264,7 @@ export function createNpcManager(
       const cx = mid(net.tx), cz = mid(net.tz), [cGu, gPool] = poolFor(cx, cz, detectDistrict?.(...toLL(cx, cz, 4))?.name, 9);
       const ranked = gPool.map(n => { const sw = weightAt(n, cGu); return [n, sw, sw.weight + (hashString(`cn:${net.tx},${net.tz}:${n.uuid}`) % 1e3) * .0016]; }).sort((a, b) => b[2] - a[2]);
       for (let i = 0; i < ranked.length && i < nLoc; i++) {
-        const [npc, sw] = ranked[i]; if (candMap.has(npc.uuid) || (trk?.in && trk.n === npc) || atHome(npc, h)) continue;
+        const [npc, sw] = ranked[i]; if (sw.commute || candMap.has(npc.uuid) || (trk?.in && trk.n === npc) || atHome(npc, h)) continue;
         const hs = hashString(`cs:${net.tx},${net.tz}:${npc.uuid}`), pick = pickW(net.chs, wsP, ((hs % 1e3) / 1e3) * uP);
         candMap.set(npc.uuid, { npc, ...sw, zone: pick.zn, placeLabel: sw.target.label, _c: pick, _f: .08 + ((hs >>> 8) % 84) * .01, _p: 1 });
       }
@@ -2319,16 +2330,24 @@ export function createNpcManager(
         // 일과가 바뀌면 목적지도 바꾼다. 실내 일과(일, 점심, 카페, 장보기)와 정류장(출근길: 버스를 탄다)은 45m 안에 닿으면 들어가서 그 행 동안 나오지 않는다.
         //   바깥 일과(공원, 운동, 산책, 수다)는 닿으면 그 둘레를 걷는다 (목적지를 내려놓는다)
         if (!r) { a._rush = a._brisk = false; a._jog = null; continue; }
-        const gk = r[0] + r[2];
+        const trip = !a.isCrowd && commuteNow(n, r, h, wKey === NK[26]);
+        const gk = r[0] + r[2] + (trip ? trip.i + trip.phase : '');
         if (a._gk !== gk) { a._gk = gk; a._g = null; a._at = 0; a._nk = null; if (a._np) navDone(a); }
-        if (!hm) {
-          const an = r?.[3] && n.anchors[r[3]];
+        if (!hm || trip) {
+          const an = trip?.target || r?.[3] && n.anchors[r[3]];
           if (!an || a.isCrowd) { schedulePace(a, r, h); continue; }
           const x = toX(an.lon), z = toZ(an.lat), d = d2(x, z, a.x, a.z);
           schedulePace(a, r, h, d);
+          if (trip?.phase === 'ride') {
+            // Off the street until the exit walk. Do not mark the whole
+            // commute complete just because the commuter reached a stop.
+            for (const k of active.filter(k => k === a || k.npc.guardianUuid === n.uuid)) { active.splice(active.indexOf(k), 1); liveAct.delete(k.npc.uuid); }
+            continue;
+          }
+          if (trip && trip.phase !== 'arrived' && d < 8) { a._g = null; a.wt = Math.max(a.wt || 0, 1.1); continue; }
           if (!a._g && !a._at && d < 1500) aim(a, [x, z]);
           if (!a._at && d > 60 && d < 700 && a._nk !== gk && navAim(a, x, z)) a._nk = gk; // 가까우면 실제 길을 찾아 걷는다
-          if (d < 45 && !a._at) { if (/work|lunch|cafe|errand|commute/.test(r[2])) { homeIn.set(n.uuid, r[0]); for (const k of active.filter(k => k === a || k.npc.guardianUuid === n.uuid)) { active.splice(active.indexOf(k), 1); liveAct.delete(k.npc.uuid); } } else { a._at = 1; a._g = null; } }
+          if (d < 45 && !a._at && (!trip || trip.phase === 'arrived')) { if (/work|lunch|cafe|errand|commute/.test(r[2])) { homeIn.set(n.uuid, r[0]); for (const k of active.filter(k => k === a || k.npc.guardianUuid === n.uuid)) { active.splice(active.indexOf(k), 1); liveAct.delete(k.npc.uuid); } } else { a._at = 1; a._g = null; } }
           continue;
         }
         schedulePace(a, r, h);
@@ -3202,6 +3221,7 @@ export function createNpcManager(
   function dispose() {
     cancelUI?.();
     shade?.dispose();
+    commutes.dispose();
     busSeats?.reset();
     disposed = true; ready = false; removeEventListener('koop:act',rememberSupport); sim?.dispose(); historyStore.dispose(); removeEventListener('koop:body',changeBody); nearAv?.dispose(); pl?.dispose(); setNav(0); closeDrawer(); removeEventListener('keydown', onKey, true);
     for (const s of batches) { scene.remove(s.m); s.m.dispose(); s.g.dispose(); s.m.customDepthMaterial?.dispose(); }

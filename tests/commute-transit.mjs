@@ -1,0 +1,149 @@
+// Exercise route choice, the real Seoul timetable, in-progress possession,
+// service gaps, midnight shifts and the renderer's cancellation/cache rules.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createCommutePlanner } from '../public/npc/commute-planner.js';
+import { createCommutes, commuteEnds, commutePosition } from '../public/npc/commute.js';
+import { spotAt } from '../public/npc/life-spawn.js';
+import { readBus, readSubway } from '../public/journey/seoul-transit-core.js';
+import { createTransitRouter } from '../public/journey/transit-router.js';
+
+const data = name => JSON.parse(readFileSync(new URL('../public/data/' + name + '.json', import.meta.url), 'utf8'));
+const stations = data('subway-stations'), table = readSubway(data('seoul-subway-real'));
+const rail = createTransitRouter(stations, null, table), buses = readBus(data('seoul-bus-real'));
+const plan = createCommutePlanner(rail, buses, table);
+const people = data('npc/seoul-citizens').citizens, { plans } = data('npc/routines');
+const trips = [];
+for (const n of people) {
+  n.plan = plans[n.uuid] || [];
+  for (const b of n.plan) {
+    const ends = commuteEnds(n, b);
+    if (b[2] !== 'commute_transit') { assert.equal(ends, null); continue; }
+    const outward = !n.plan.some(r => r[2] === 'work_focus' && r[1] <= b[0]);
+    assert.equal(ends.from, n.anchors[outward ? 'home' : 'work']);
+    assert.equal(ends.to, n.anchors[outward ? 'work' : 'home']);
+    trips.push({n, b, ends});
+  }
+}
+assert.ok(trips.length >= 100);
+// Exercise every named commute in both parts of the day, including short
+// walking-only trips. A new citizen must not leave an invalid intermediate stop.
+const choices = new Set();
+for (const { ends, b } of trips) {
+  const journey = plan({ ...ends, minute: b[0] * 60, day: 1, rain: false });
+  assert.ok(journey?.legs.length && journey.minutes >= 0 && Number.isFinite(journey.minutes));
+  choices.add([...new Set(journey.legs.map(l => l.mode))].join('/'));
+  const total = journey.legs.reduce((sum, leg) => {
+    assert.ok(leg.minutes >= 0 && leg.wait >= 0);
+    assert.ok(leg.points.every(p => Number.isFinite(p.lat) && Number.isFinite(p.lon)));
+    if (leg.mode !== 'walk') {
+      assert.equal(leg.offsets.length, leg.points.length);
+      assert.ok(leg.offsets.every((v, i) => !i || v >= leg.offsets[i - 1]));
+    }
+    return sum + leg.wait + leg.minutes;
+  }, 0);
+  assert.ok(Math.abs(total - journey.minutes) < 1e-6);
+  assert.equal(commutePosition(journey, journey.minute + total + .01).phase, 'arrived');
+}
+for (const mode of ['walk', 'walk/bus', 'walk/rail', 'walk/bus/rail']) assert.ok(choices.has(mode), mode);
+const { n, b, ends } = trips[0];
+assert.equal(commuteEnds(n, [20, 21, 'commute_transit', 'work']).from, n.anchors.home);
+assert.equal(commuteEnds(n, [6, 7, 'commute_transit', 'home']).from, n.anchors.work);
+assert.equal(commuteEnds({anchors:{...n.anchors, home:{lat:35,lon:129}}}, b), null);
+assert.equal(createCommutePlanner(null, null)({ ...ends, minute: 510, day: 1 }), null);
+assert.equal(plan({ from: {lat:NaN,lon:127}, to: ends.to, minute: 480, day: 1 }), null);
+const uneven = { minute: 480, legs: [{ mode: 'rail', wait: 3, minutes: 20, offsets: [0, 2, 20], points: ['a','b','c'] }] };
+assert.equal(commutePosition(uneven, 482).phase, 'wait');
+assert.equal(commutePosition(uneven, 485).at, 'b', 'short first hop');
+assert.equal(commutePosition(uneven, 495).at, 'c', 'nearer the other end of a long hop');
+
+// Use a fixed pair of terminals with disjoint lines, then return after work.
+const byName = name => stations.stations.find(s => s.name === name);
+const a = byName('서울역'), z = byName('강남');
+const stop = s => ({ lat: s.lat, lon: s.lon, id: s.id, label: s.name });
+const trainOnly = createCommutePlanner(rail, null, table);
+for (const [from, to, minute] of [[a,z,480], [z,a,1080]]) {
+  const trip = trainOnly({ from: stop(from), to: stop(to), minute, day: 1 });
+  const rides = trip.legs.filter(l => l.mode === 'rail');
+  assert.ok(trip.estimated && rides.length >= 2 && trip.transfers === rides.length - 1);
+  assert.ok(rides[0].wait >= 0 && rides[1].wait >= 4);
+  assert.equal(rides[0].points[0].id, from.id);
+  assert.equal(rides.at(-1).points.at(-1).id, to.id);
+  assert.equal(rides[0].points.at(-1).id, rides[1].points[0].id);
+  let clock = minute;
+  for (const leg of trip.legs) {
+    clock += leg.wait;
+    if (leg.mode === 'rail') {
+      assert.equal(leg.offsets.length, leg.points.length);
+      assert.equal(leg.offsets[0], 0);
+      assert.equal(leg.offsets.at(-1), leg.minutes);
+      for (let i = 1; i < leg.points.length - 1; i++) {
+        assert.equal(commutePosition(trip, clock + leg.offsets[i]).at.id, leg.points[i].id, 'published intermediate stop');
+      }
+    }
+    clock += leg.minutes;
+  }
+  const elapsed = trip.legs.reduce((v, l) => v + l.wait + l.minutes, 0);
+  assert.ok(Math.abs(elapsed - trip.minutes) < 1e-6);
+  const now = minute + rides[0].wait + rides[0].minutes / 2;
+  const pos = commutePosition(trip, now);
+  assert.equal(pos.phase, 'ride');
+  assert.ok(rides[0].points.includes(pos.at));
+  const sample = { anchors: { home: from, work: to }, plan:[[minute / 60, minute / 60 + 2, 'commute_transit', 'work']] };
+  const spawn = spotAt(sample, now / 60, null, trip);
+  assert.equal(spawn.lat, pos.at.lat);
+  assert.equal(spawn.lon, pos.at.lon);
+  assert.equal(commutePosition(trip, minute + trip.minutes + .01).phase, 'arrived');
+}
+const after = trainOnly({from:stop(a),to:stop(z),minute:135,day:1});
+assert.deepEqual(after.legs.map(l => l.mode), ['walk'], 'no phantom ride after last train');
+
+// A bus boarding must follow seq, have a departure and use a concrete stop.
+// Check both directions and the connecting ride, not a route-number string.
+const rider = trips.filter(({n}) => n.displayName === '김승익');
+assert.equal(rider.length, 2);
+const modes = [];
+for (const {ends, b} of rider) {
+  const trip = plan({...ends, minute: b[0] * 60, day: 1});
+  assert.ok(trip && trip.minutes > 0);
+  const legs = trip.legs.filter(l => l.mode !== 'walk');
+  modes.push(legs.map(l => l.mode));
+  assert.equal(legs[0].mode, 'bus');
+  const first = legs[0], seq = first.points.map(p => p.stop);
+  const arrival = buses.arrivals(buses.stops[seq[0]], Math.ceil(trip.minute + trip.legs[0].minutes))
+    .find(r => r.wait != null && r.route.no === first.line && seq.every((s, i) => r.route.seq[r.index + i] === s));
+  assert.ok(arrival);
+  assert.equal(first.minutes, buses.rideMinutes(arrival.route, arrival.index, arrival.index + seq.length - 1));
+  assert.equal(first.offsets[0], 0);
+  assert.equal(first.offsets.at(-1), first.minutes);
+  assert.equal(first.offsets.length, seq.length);
+  assert.equal(trip.legs.at(-1).points.at(-1).lat, ends.to.lat);
+  assert.equal(trip.legs.at(-1).points.at(-1).lon, ends.to.lon);
+}
+assert.ok(modes.some(v => v.includes('rail')), 'bus to metro connection');
+
+// The worker is lazy. A selected citizen can jump the speculative queue.
+// A late reply or a new forecast does not mutate another cached slot.
+const messages = [], worker = { postMessage: m => messages.push(m), terminate() { this.done = true; } };
+const client = createCommutes(() => worker);
+assert.equal(client.slot(n, [11,12,'work_focus','work'], false), null);
+assert.equal(messages.length, 0);
+const first = client.slot(n,b,false);
+assert.equal(first, client.slot(n,b,false));
+assert.equal(messages.length, 1);
+const pending = client.slot(trips[2].n, trips[2].b, false);
+const player = client.slot(trips[4].n, trips[4].b, false);
+assert.equal(player, client.slot(trips[4].n, trips[4].b, false, true));
+worker.onmessage({data:after});
+assert.equal(await first.promise, after);
+assert.equal(messages[1].from.lat, trips[4].ends.from.lat);
+assert.ok(!('uuid' in messages[1]) && !('displayName' in messages[1]));
+const wet = client.slot(n,b,true);
+assert.notEqual(first,wet);
+client.dispose();
+assert.ok(worker.done);
+for (const job of [pending, player, wet]) assert.equal(await job.promise, null);
+const fail = createCommutes(() => { throw Error('Worker unavailable'); });
+assert.equal(await fail.slot(n,b,true).promise, null);
+assert.equal(fail.slot(n,b,true), null);
+console.log('[PASS] Seoul commute: ' + trips.length + ' duty directions, scheduled rail, feeder bus, reverse trip, off-hours and worker cache');

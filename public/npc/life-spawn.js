@@ -1,11 +1,12 @@
 // 깃든 몸을 그 시각 일과가 말하는 자리에 둔다 (12차 비평: 근무 시간에 깃들었는데 몸이 직장에서 9 ~ 14 km 떨어진 거리에 있었다).
 //   머무는 일과(일, 집에서 쉬기와 잠, 카페, 식사, 장보기, 여가): 그 일과 장소(HUD 목표와 같은 자리) 둘레의 보도.
-//   출퇴근길: 앞 일과 장소에서 이 일과 장소까지 지난 시간 비율만큼 간 곳 (직선으로 단순화, 실제 경로는 아님) 둘레의 보도.
+//   출퇴근길: 경로가 있으면 현재 이동 단계에서 가까운 정류장이나 역 출구, 자료가 없으면 두 일과 장소 사이의 보도.
 //   보도: 실제 청크 충돌의 바닥 종류가 보도(2)이고 건물에 걸리지 않으며 차로가 아닌 곳. 80 m 안에 없으면 차도와 건물만 피한 곳.
+import { commutePosition } from './commute.js';
 export const STAY = 150; // 이 거리 안이면 '그 자리에 있음'으로 본다 (비평 기준)
 
 // 시각 h의 일과 목표 (위도, 경도): lifeStep과 같은 규칙으로 여가 대체 자리(nearLeisure)를 쓴다
-export function spotAt(n, h, near) {
+export function spotAt(n, h, near, trip) {
   const plan = n?.plan || [], i = plan.findIndex(r => h >= r[0] && h < r[1]), b = plan[i] || plan[0];
   if (!b) return null;
   const A = n.anchors || {}, home = A.home, at = r => (r && (near?.(n, r[2], A[r[3]], null, null) || A[r[3]])) || home;
@@ -13,6 +14,8 @@ export function spotAt(n, h, near) {
   if (!to) return null;
   if (b[2] !== 'commute_transit') return { lat: to.lat, lon: to.lon, b, f: 1 };
   const from = at(plan[i - 1]) || home, f = Math.min(1, Math.max(0, (h - b[0]) / Math.max(.01, b[1] - b[0])));
+  const atStop = commutePosition(trip, h * 60)?.at;
+  if (atStop) return { lat: atStop.lat, lon: atStop.lon, b, f };
   return { lat: from.lat + (to.lat - from.lat) * f, lon: from.lon + (to.lon - from.lon) * f, b, f };
 }
 
