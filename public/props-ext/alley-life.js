@@ -339,10 +339,19 @@ function signTexture(THREE) {
 import { boxPool } from './box-pool.js';
 // parked car spots of one chunk (+5 m) from the 2 km parking tiles ('ALPK', u16 x, u16 z at .05 m, u8 yaw, u8 kind): [x, z, fx, fz]
 const pkTiles = new Map();
-const pkTile = (X, Z) => {
+const assetUrl = file => globalThis.__koopLib?.assetUrl?.(file) || new URL(file, document.baseURI).href;
+// A station can lie on the edge of a baked area (e.g. Ulsan). Consult the
+// same index as traffic before requesting its neighbouring parking tiles.
+let parkingKeys;
+const pkTile = async (X, Z) => {
   const k = X + '_' + Z;
+  if (!parkingKeys) {
+    parkingKeys = fetch(assetUrl('data/parked-tiles.json')).then(r => r.json()).then(j => new Set(j.parking.split(','))).catch(() => null);
+  }
+  const keys = await parkingKeys;
+  if (keys && !keys.has(k)) return null;
   if (!pkTiles.has(k)) {
-    const url = globalThis.__koopLib?.assetUrl?.(`data/parking/p_${k}.bin`) || new URL(`data/parking/p_${k}.bin`, document.baseURI).href;
+    const url = assetUrl(`data/parking/p_${k}.bin`);
     pkTiles.set(k, fetch(url).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => (b && b.byteLength >= 8 && new DataView(b).getUint32(0, true) === 0x4b504c41 ? new DataView(b) : null)).catch(() => null));
   }
   return pkTiles.get(k);

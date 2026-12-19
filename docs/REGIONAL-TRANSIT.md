@@ -1,0 +1,55 @@
+# 지역 대중교통 경로 자료 / Regional public transport routes
+
+[한국어](#한국어) | [English](#english)
+
+## 한국어
+
+경로 안내에서 서울과 함께 읽는 [지역 자료](../public/data/regional-transit.json)에는 역 374곳과 버스 정류소 294곳이 있다. 부산 1~4호선, 부산김해경전철, 동해선, 대구 1~3호선, 대경선, 대전 1호선, 광주 1호선, 인천 1~2호선이 들어 있다. 서울 1, 7호선은 온수, 공항철도는 김포공항에서 인천 방면으로 이어진다. 재사용하는 경계역 두 곳은 서울 자료에만 있다.
+
+울산 5001~5005번, 제주 101, 102, 111, 181, 182번에서 선정한 20개 방향별 운행 경로를 다룬다. 제주 102번은 하귀하나로마트 경유와 하귀초등학교 경유를 구분한다. 단축 운행, 임시 운행, 심야 추가편, 모든 지선이 포함되지는 않는다. 태화강역과 울산 5001번 정류소처럼 같은 시설 안에서도 서로 다른 승강장은 구분하고, 걸어서 갈아타는 후보는 별도 연결로 둔다. 보행 거리와 시간은 추정이며 실제 횡단 경로와 무장애 동선을 검증한 결과는 아니다.
+
+### 추정과 원자료
+
+- 철도는 아래 국가철도공단 노선표의 순서대로 잇는다. 역번호 순서와 다른 동해선 부산원동, 경인선 소사 등을 확인했다. 인천 1호선 검단 구간은 역사표와 [인천교통공사](https://www.ictr.or.kr/main/railway/intro.jsp)를 따른다. 같은 이름의 역끼리 자동 환승시키지 않는다. 동해선 동래역은 역사표 좌표가 4호선 동래역과 겹쳐 [Wikidata Q1234185](https://www.wikidata.org/wiki/Q1234185) 좌표로 바꾸고 추정으로 표시했다.
+- 일반열차의 같은 열차 내 연속 정거장 출발 시각 차이 중앙값을 양방향으로 합쳐 구간 시간으로 쓴다. 종착역은 도착 시각을 쓸 수 있다. 인천 2호선은 시각표 파일에 배차 설명만 있어 [역간 운행시간](https://www.ictr.or.kr/main/railway/intro.jsp)에 전 구간 53.8분에서 역간 운행시간 합을 뺀 나머지를 중간역 정차 시간으로 나눠 더했다. [첫차와 막차](https://www.ictr.or.kr/main/railway/guidance/timetable2_se.jsp), [대표 운행 간격](https://www.ictr.or.kr/main/railway/guidance/timetable2.jsp)을 함께 쓴다.
+- 시간표는 평일, 토요일, 휴일 세 종류다. 토요일 표가 없으면 휴일을 적용한다. 각 값은 첫 출발 분, 마지막 출발 분, 평시와 혼잡 시간의 대표 배차 분이다. 자정 이후는 1440분부터 센다. 배차는 같은 정거장과 방향에서의 간격을 모아 중앙값으로 계산한다. 오전 7시 30분부터 9시 전, 오후 6시부터 8시 전이 혼잡 시간이다. 철도 첫차와 막차는 노선 전체 범위이며 역별 탑승을 보장하지 않는다.
+- 버스는 운행 방향별 첫 정류소의 시각표를 쓴다. 제주에서는 선정한 경로의 시각표 지점을 모두 운행하는 편만 집계했다. 제주 101번 공항 출발 막편 중 성산까지만 가는 차는 남원행으로 세지 않는다. 주요 지점까지의 누적 시간 중앙값에 맞춰 중간 구간을 직선거리 비율로 나눴다. 울산은 역간 시각이 없어 0으로 기록하며 경로 엔진에서 거리로 추정한다. 실시간 도착 정보와 다를 수 있다.
+
+## English
+
+The [regional file](../public/data/regional-transit.json) adds 374 rail stations and 294 bus stops. It covers Busan lines 1 to 4, Busan-Gimhae light rail, Donghae, Daegu lines 1 to 3, Daegyeong, Daejeon 1, Gwangju 1 and Incheon 1 and 2. Three extensions use Seoul's existing stations at Onsu (1 and 7) and Gimpo Airport (AREX).
+
+The 20 directional bus patterns cover selected services on Ulsan 5001 to 5005 and Jeju 101, 102, 111, 181 and 182. Jeju 102 has two branches in each direction at Hagwi. Short turns, temporary and additional night services and other branches may be absent. Distinct platforms keep their stop IDs. Selected walking connections, including Taehwagang rail to the two Ulsan 5001 platforms, use estimated distances and times. Pedestrian crossings and step-free access have not been surveyed.
+
+### Estimates and source facts
+
+- Rail adjacency follows the route sheet, including out-of-number stops such as Busanwondong and Sosa. The station sheet and Incheon Transit supply the Geomdan extension. Explicit transfer pairs keep namesakes apart. Donghae's Dongnae station uses [Wikidata Q1234185](https://www.wikidata.org/wiki/Q1234185) with an estimated flag because the source point overlaps a different station on Busan 4.
+- Rail travel times are median consecutive departure differences on local trains, pooled by segment across directions. A terminal arrival may replace the last departure. Incheon 2 publishes intervals in the operating sheet. We use Incheon Transit's [running times](https://www.ictr.or.kr/main/railway/intro.jsp), distributing the remainder of its 53.8 minute end-to-end trip across intermediate stops as estimated dwell. [First and last departures](https://www.ictr.or.kr/main/railway/guidance/timetable2_se.jsp) and [representative intervals](https://www.ictr.or.kr/main/railway/guidance/timetable2.jsp) follow the operator.
+- Each service has weekday, Saturday and holiday profiles. A missing Saturday uses the holiday profile. The fields are first and last departures in minutes, then off-peak and peak headways in minutes. After midnight, the count continues from 1440. Headways are median gaps at each stop in each direction, pooled over normal or peak periods. Peaks run from 07:30 until 09:00 and 18:00 until 20:00. Rail operating windows span the service and may differ from a particular platform's last departure.
+- Bus profiles use the first modeled stop. Jeju aggregates include only runs serving the selected timing points, excluding short turns such as the late Jeju 101 departures ending at Seongsan. Intermediate durations interpolate by direct distance between median cumulative timing points. Ulsan has no segment schedule in this source, so zero requests a distance-based estimate. These profiles estimate journeys without a live vehicle feed.
+
+## 재생성 / Rebuilding
+
+아래 원본을 저장소 밖 또는 `raw/regional-transit/`에 표의 이름으로 저장한다. 공단 파일은 2026-06-30 배포본이며 기관별 기준일이 다르다. 정류소는 2026-11-09 수집본이다. 파일이 갱신되면 환승과 첫차, 막차, 정류소 순서를 재확인한다.
+
+Use the following filenames in `raw/regional-transit/` or a separate input directory. The KRIC release is 2026-06-30 and reference dates vary by operator. The bus stop snapshot is 2026-11-09. Check transfers, operating windows and stop order again when refreshing the originals.
+
+| 파일 / File | 원자료 / Public source | 내려받기 / Download |
+|---|---|---|
+| `kric.xlsx` | [국가철도공단 역사 / Stations](https://www.data.go.kr/data/15013205/standard.do) | [KRIC 32](https://data.kric.go.kr/rips/M_01_01/detail.do?id=32) |
+| `lines.xlsx` | [국가철도공단 노선 / Lines](https://www.data.go.kr/data/15013203/standard.do) | [KRIC 18](https://data.kric.go.kr/rips/M_01_01/detail.do?id=18) |
+| `trains.xlsx` | [국가철도공단 운행 / Train services](https://www.data.go.kr/data/15013206/standard.do) | [KRIC 900](https://data.kric.go.kr/rips/M_01_01/detail.do?id=900) |
+| `stops.csv` | [국토교통부 TAGO 정류소 / Bus stops](https://www.data.go.kr/data/15067528/fileData.do) | CSV, CP949 |
+
+공공데이터포털의 위 네 자료는 이용허락범위 제한 없음이다. Wikidata는 CC0이다. [집계한 버스 자료](../data/transit/regional-bus.json)는 아래 지자체 노선도와 시각표에서 정류소 ID 순서와 운행 시간 통계를 추린 것이다. 울산은 노선 ID, 제주는 노선과 시간표 ID로 대조한다.
+
+The public data portal marks the four datasets above as unrestricted. Wikidata uses CC0. The [curated bus inputs](../data/transit/regional-bus.json) record ordered stop IDs and timing statistics from these municipal route maps and schedules. Use the Ulsan route IDs and Jeju route and schedule IDs to cross-check each pattern.
+
+- 울산 / Ulsan [노선 / Routes](https://www.its.ulsan.kr/route/route.do), [시간표 / Timetables](https://www.its.ulsan.kr/route/timetable.do), [BIS](https://www.data.go.kr/data/15159637/openapi.do).
+- 제주 / Jeju [노선 / Routes](https://bus.jeju.go.kr/search/line), [시간표 / Timetables](https://bus.jeju.go.kr/publicTrafficInformation/generalBusSchedule).
+
+```sh
+python scripts/build-regional-transit.py --source raw/regional-transit
+python scripts/build-regional-transit.py --source raw/regional-transit --check
+node tests/regional-transit.mjs
+```
