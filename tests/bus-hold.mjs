@@ -1,6 +1,23 @@
 // node tests/bus-hold.mjs
 import assert from 'node:assert/strict';
 import { createBusRiders, createShelterWait, WAIT_HOLDBUS } from '../public/npc/regional-crowd.js';
+import { busDwell, nightBus } from '../public/traffic-ext/regional.js';
+
+// Reserve enough time to board even with no crowd nearby. A busy stop
+// gets its extra time from the passengers below, not a longer random delay.
+for (const [hour, kr, hw, min, max] of [[12, 1, 0, 8, 10], [12, 0, 0, 8, 14], [1, 1, 0, 5, 7], [1, 1, 1, 20, 30]]) {
+  nightBus(hour);
+  const calls = Array.from({ length: 22 }, (_, slot) => {
+    const bus = { hw, slot };
+    const stop = { id: 1, kr, krSeed: 37 };
+    const dwell = busDwell(bus, stop);
+    assert.equal(bus._dw, dwell);
+    assert.equal(busDwell(bus, { ...stop, id: 330 }), dwell, 'regional keys survive a graph re-index');
+    return dwell;
+  });
+  assert.deepEqual([Math.min(...calls), Math.max(...calls)], [min, max]);
+}
+nightBus(12);
 
 // Keep one person walking towards the door past departure time. Other
 // boarders at the same stop have already used some or all of the hold.

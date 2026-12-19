@@ -559,15 +559,23 @@ export function nextBusEdge(bus, edge, ok, routes, agents, rider, nights) {
   return linked && !linked.dead && (!ok || ok(linked)) ? linked : null;
 }
 
-// [BLDG-B] Regional bus stops: dwell and doors (estimated, no real dwell data). A regional bus calling at a stop stands 8 to 14 s
-// (Seoul buses too: a 3 s call is too short for anyone to get on; boarding about 2.6 s and alighting 1.4 s a
-// person, 성명언 외 2014 대한교통학회지 32(2), 106 boarding and 73 alighting groups); busDoors draws the two kerb-side doorways (front and middle, right side in Korea's right-hand traffic) of
+// [BLDG-B] Regional bus stops: dwell and doors (estimated, no real dwell data). The daytime base is 8 to 10 s
+// (8 to 14 s in Seoul). A 3 s call is too short for anyone to get on (boarding about 2.6 s and alighting 1.4 s a
+// person, 성명언 외 2014 대한교통학회지 32(2), 106 boarding and 73 alighting groups). busDoors draws the two kerb-side doorways (front and middle, right side in Korea's right-hand traffic) of
 // buses standing at a stop as dark openings that open over 0.7 s and close over the last 0.7 s. One instanced mesh, made on
 // first use; the traffic manager calls it every frame (agents null hides it).
 // a coach (ag.hw) at its terminal stands 20 to 30 s
 // [BLDG-A] V36: on night service (nightBus below) a city bus stands 5 to 7 s: few riders (the street crowd is about 4 % of its peak after 23:00,
 // regional-crowd.js PED_SHARE), and the driver still waits for anyone walking up (regional-crowd.js WAIT_HOLDBUS)
-export const busDwell = (ag, e) => (ag._dw = ag.hw ? 20 + (((e.krSeed ?? e.id) * 13 + ag.slot * 7) % 11) : NB ? 5 + (((e.krSeed ?? e.id) * 31 + ag.slot * 17) % 3) : 8 + (((e.krSeed ?? e.id) * 31 + ag.slot * 17) % 7));
+export function busDwell(ag, e) {
+  const road = e.krSeed ?? e.id;
+  if (ag.hw) return ag._dw = 20 + (road * 13 + ag.slot * 7) % 11;
+  // Regional daytime calls reserve time for roughly three boarders.
+  // A real queue adds time as needed in regional-crowd.js, once per visit.
+  // Empty shelters no longer pay the full loading time of a busy platform.
+  const seed = road * 31 + ag.slot * 17;
+  return ag._dw = NB ? 5 + seed % 3 : 8 + seed % (e.kr ? 3 : 7);
+}
 
 // [BLDG-A] V36 regional night buses (estimated: no night timetables in the repo). Many Korean cities run a few late-night city bus lines
 // (simya beoseu, often numbered N...) after the day lines stop. Here, from NIGHT_BUS_H[0] to NIGHT_BUS_H[1] (23:00 to 05:00 in-game):

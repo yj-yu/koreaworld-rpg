@@ -157,20 +157,20 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const minute = F((gameHour() ?? TC.seoulMin() / 60) * 60) % 1440;
     const day = TC.seoulDayTag(new Date(Date.now() - (minute < 180 ? 86400000 : 0)));
     const place = n => '<span data-pl data-ko>' + esc(n) + '</span>';
-    const stops = router.near(O.lat - P.z / O.kz, O.lon + P.x / O.kx, 20, radius)
+    const stops = router.near(O.lat - P.z / O.kz, O.lon + P.x / O.kx, Infinity, radius)
       .filter(({station}) => station.region && station.lines.some(l => (router.lines.get(l)?.mode === 'bus') === bus))
       .slice(0, bus ? 4 : 1);
     if (!bus) localRail = stops[0]?.station;
     return stops.map(({station, m: meters}) => {
-        const calls = router.regionalDepartures(station.id, minute, day);
-        const rows = calls.map(c => {
-          const dir = '→ ' + place(router.stations.get(c.to).name);
-          const eta = c.wait == null ? m(T.busOff) : c.wait ? f('busIn', { n: c.wait }) : T.soon;
-          return `<div class="bus-time"><span><span>${esc(router.lines.get(c.line).name)}</span><br>${m(dir)}</span><span><b>${eta}</b></span></div>`;
-        }).join('');
-        return card(place(station.name) + ' ' + m(dist(meters)), (rows ? m(T.busModel) + rows : m(T.busEnd))
-          + btn('대중교통 길찾기', () => { close(); G.ensureSubway().then(s => s.openPlanner({ from: station.id })); }));
+      const calls = router.regionalDepartures(station.id, minute, day);
+      const rows = calls.map(c => {
+        const dir = '→ ' + place(router.stations.get(c.to).name);
+        const eta = c.wait == null ? m(T.busOff) : c.wait ? f('busIn', { n: c.wait }) : T.soon;
+        return `<div class="bus-time"><span><span>${esc(router.lines.get(c.line).name)}</span><br>${m(dir)}</span><span><b>${eta}</b></span></div>`;
       }).join('');
+      return card(place(station.name) + ' ' + m(dist(meters)), (rows ? m(T.busModel) + rows : m(T.busEnd))
+        + btn('대중교통 길찾기', () => { close(); G.ensureSubway().then(s => s.openPlanner({ from: station.id })); }));
+    }).join('');
   };
   // 실제 버스 자료가 없을 때: 정류장 쉘터 글자와 같은 OSM 정류장(public/busb 4 km 타일, route_ref 실제 노선 번호). 플레이어 둘레 3x3 타일
   const osmStops = () => {
@@ -745,7 +745,14 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         (lv.dist >= 16 ? note(lv.wave ? T.busWaveHint : T.busNear) : ''), 'live-bus') : '';
       const badge = (no, c) => `<span class=ln style="background:${J.busC[c] || '#64748b'}">${esc(no)}</span>`;
       const numSort = (a, b) => (parseInt(a.replace(/\D/g, '')) || 1e9) - (parseInt(b.replace(/\D/g, '')) || 1e9) || a.localeCompare(b);
-      const stopCard = (d, s, body) => card(`🚏 <span data-pl data-ko>${esc(s.name)}</span>${s.ars ? ' ' + m(esc(s.ars)) : ''} ${m(`${dist(d)}, <span>${dir(s)}${T.dirSfx}</span>`)}`, body + btn(T.navTo, () => setNav(s), 'k'));
+      const stopCard = (d, s, body) => {
+        const label = `<span data-pl data-ko>${esc(s.name)}</span>`;
+        const code = s.ars ? m(esc(s.ars)) : '';
+        // Within a few metres the bearing flips as the player moves in the shelter.
+        const location = d < 5 ? dist(d) : `${dist(d)}, <span>${dir(s)}${T.dirSfx}</span>`;
+        return card(`🚏 <span class="bus-place">${label}${code}${m(location)}</span>`,
+          body + btn(T.navTo, () => setNav(s), 'k'));
+      };
       let body;
       if (served?.length) {
         // Display the actual next stop, including the return side of a loop.
