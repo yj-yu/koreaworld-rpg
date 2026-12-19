@@ -62,6 +62,11 @@ export async function run({ page, device, url, side, capture }) {
       const content = document.querySelector('.tp-content'), bar = document.querySelector('.tp-actions');
       const bottom = bar.getBoundingClientRect();
       if (bottom.bottom > innerHeight || !bottom.height) throw Error('Travel controls below the screen');
+      const route = document.querySelector('.tp-map svg');
+      if (innerHeight >= 840 && route.getBoundingClientRect().bottom > bottom.top + 1) throw Error('Transfer map hidden below travel controls');
+      if (!route.textContent.includes('사당')) throw Error('Missing transfer station');
+      if (document.querySelector('.tp-times input').getBoundingClientRect().width < 116) throw Error('Departure time clipped');
+      if ([...bar.querySelectorAll('button')].some(btn => parseFloat(getComputedStyle(btn).fontSize) < 14)) throw Error('Travel button text too small');
       content.scrollTop = content.scrollHeight;
       const end = document.querySelector('.tp-info').getBoundingClientRect().bottom;
       if (end > bottom.top + 1) throw Error('Route notes below travel controls');
