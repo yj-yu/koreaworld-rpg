@@ -135,7 +135,7 @@ assert.match(defaults, /\bplaces:\s*\[\]\s*(?:,|$)/);
 assert.deepEqual([...defaults.matchAll(/\bsnd:\s*([^,]+)/g)].map(m => m[1].trim()), ['0'], 'off by default');
 assert.match(menu, /Object\.assign\(s,\s*\{\s*\.\.\.DEF\b(?![^}]*\bsnd:)[^}]*\}\)/, 'reset restores the sound default');
 assert.ok(menu.includes("if (s.snd || sndP) (sndP ||= import('../journey/city-sounds.js')"), 'loaded only when switched on');
-assert.ok(html.includes('<b>도시 거리 소리</b>') && html.includes('data-g="snd"'));
+assert.ok(/<b(?: id="[\w-]+")?>도시 거리 소리<\/b>/.test(html) && html.includes('data-g="snd"')); // the row label may carry an id for aria-labelledby
 assert.equal(en['도시 거리 소리'], 'City street sounds');
 assert.ok(en['광역시에서 시장 웅성임/갈매기/버스 소리를 작게 (녹음 없는 합성음)'].includes('no recordings'));
 // 녹음,외부 소리 파일 없음

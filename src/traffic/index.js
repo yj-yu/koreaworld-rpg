@@ -1136,7 +1136,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   function spawnAgent(ag, px, pz, salt, ring, tries = 4, at = null) {
     if (ag.skid || ag.condition != null) impacts?.forget(ag);
     if (ag.isBus) { ag.doorAt = null; ag.waitUntil = 0; ag.servedStop = false; }
-    dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null; ag.pT = null; ag.rb = 0; perfN.spawns++;
+    dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null; ag.pT = null; ag.rb = ag.fr = ag.pull = 0; perfN.spawns++;
     _jamF = ag.jrF; ag.jrF = 0;
     // [BLDG-A] V53 evening parcel rounds near Busan and Daegu homes: most box vans and 1 t trucks start on a residential street (zone 'home')
     const hs = vanEve > 0 && !ag.fz && (ag.kind === 'kcar_box' || ag.kind === 'truck') && hashSeed(salt, 11) < 0.9 * vanEve;
@@ -3003,7 +3003,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     const pQuota = lvl && (lowSpec ? WS.unitsLow : WS.units)[lvl], cu2 = lvl && WS.rejoin[lvl] ** 2;
     pSpeed = WS.speed[lvl] || 23;
     ramK = lvl >= WS.ram && car && Mabs(car.speed) > 4;
-    if (lvl && !puP) puP = trafficExt('pursuit.js').then(m => { if (!disposed) PU = m.createPursuit([THREE, scene, heightAt, coll, lowSpec, WS, edges, nodes, edgeBuckets, eachNear, segProj, sampleEdgeAt, laneOffset, laneCount, pickLane, spawnAgent, freeAt, unseen, inShot, canRetire, writeInstanceMatrix, updateAgentPose, cops, PURSUIT_R, lifeText, onToast, () => simTime, () => ridingAgent]); }, () => {});
+    if (lvl && !puP) puP = trafficExt('pursuit.js').then(m => { if (!disposed) PU = m.createPursuit([THREE, scene, heightAt, coll, lowSpec, WS, edges, nodes, edgeBuckets, eachNear, segProj, sampleEdgeAt, laneOffset, laneCount, pickLane, spawnAgent, freeAt, unseen, inShot, canRetire, writeInstanceMatrix, updateAgentPose, cops, PURSUIT_R, lifeText, onToast, () => simTime, () => ridingAgent, apX.obs, impactOptions.surface]); }, () => {});
     // 지나온 길, 차단선, 헬기. 헬기가 보는 동안은 수배가 줄지 않는다(traffic-ext/police-heli.js)
     const heliSees = PU ? PU.frame(dt, px, py, pz, lvl, car, uNight.value) : false;
     settle = !!lvl && (drive ? Mabs(car.speed) < 1.6 && !car.raceMode : st?.mode === 'walk' && st.onGround !== false && !st.seat && !ridingAgent);
@@ -3195,6 +3195,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         m[1] = 0; if (!m[2]) ag.sig = 0;
         writeInstanceMatrix(ag);
       }
+      else if (ag.fr && PU) PU.drive(ag, m, dt);
       else {
         const e = edge;
         advanceAgentSpeed(ag, e, dt);
@@ -3242,7 +3243,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     for (const im of meshList) if (im.sigU) im.sigU = 0, im.geometry.attributes.aSig.needsUpdate = true;
     // [BLDG-B] regional buses at a stop: kerb-side doorways (traffic-ext/regional.js busDoors)
     RX?.busDoors(THREE, scene, agents, simTime);
-    if (wanted.tick(dt, chaseD < 120 || heliSees, stopped) && car) {
+    if (wanted.tick(dt, chaseD < 120 || heliSees || PU?.near, !car && PU?.foot ? PU.hold : stopped) && car) {
       APM?.set(false);
       car.speed = 0;
     }

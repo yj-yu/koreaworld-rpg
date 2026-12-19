@@ -12,6 +12,7 @@
 //   9. 0 blue soundwalls blocking merging elevated ramps/viaducts across all 13 QA interchange chunks
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { yeouiGrade } from '../public/structs/yeoui.js';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
@@ -357,7 +358,9 @@ for (const r of activeBridges) {
     if (nearEdge && !oppElevPeer && !hanPeer && gndPeer && cFlags[ei]) edgeCliffs++;
     if (cFlags[ei] && !oppElevPeer && !hanPeer) yForkFloatingCliffs++;
   }
-  if (r.tot < 22 && (hasElevConn[0] || hasElevConn[1]) && !cFlags[0] && !cFlags[1]) droppedStubs++;
+  // Yeouiharyu pieces get their own surveyed-plan profile at runtime (public/structs/yeoui.js yeouiGrade), not the stub drop.
+  const yeoui = () => { const Q = []; for (let i = 0; i < n; i += 2) Q.push([P[i], P[i + 1]]); return yeouiGrade(Q, Q.map(() => 0), r, () => 0, 0); };
+  if (r.tot < 22 && (hasElevConn[0] || hasElevConn[1]) && !cFlags[0] && !cFlags[1] && !yeoui()) droppedStubs++;
 }
 assert.equal(edgeCliffs, 0, `Chunk-edge mid-air cliffs meeting ground roads: ${edgeCliffs}`);
 assert.equal(yForkFloatingCliffs, 0, `Same-direction Y-fork ground-portal floating cliffs: ${yForkFloatingCliffs}`);

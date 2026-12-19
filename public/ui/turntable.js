@@ -1,5 +1,7 @@
 
 // Render on demand, sharing the main WebGL context. Never advance the simulation.
+import { readTarget } from './read-target.js';
+
 function turntable(canvas,id,dispose) {
   const {THREE:T,renderer,fleet}=window.__game;
   const scene=new T.Scene(),obj=fleet.model(id);
@@ -29,7 +31,7 @@ function turntable(canvas,id,dispose) {
       renderer.setClearColor(0,0);
       renderer.clear();
       renderer.render(scene,cam);
-      renderer.readRenderTargetPixels(target,0,0,w,h,pixels);
+      readTarget(renderer,target,w,h,pixels);
       for(let i=0;i<h;i++) image.data.set(pixels.subarray(i*w*4,(i+1)*w*4),(h-i-1)*w*4);
       ctx.putImageData(image,0,0);
       canvas.hidden=false;

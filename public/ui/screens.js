@@ -78,27 +78,45 @@ export function screens(game, ic) {
   }
 
   const faces = new Map();
+  // A still with no opaque pixel is a failed render, not a portrait. Keep it
+  // out of the cache and fall back to the initial instead of an empty disc.
+  const blank = c => {
+    const d = c.width && c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+    if (!d) return true;
+    for (let i = 3; i < d.length; i += 16) if (d[i]) return false;
+    return true;
+  };
   async function actor(host, person, thumbnail = false) {
     const canvas = document.createElement('canvas');
     canvas.className = 'world-actor';
+    // Keep the initial visible until a real still is ready.
+    canvas.hidden = true;
     host.prepend(canvas);
     const key = person?.uuid;
     try {
       const source = faces.get(key);
       if (!source || (!thumbnail && source.height < 600)) {
         const {portrait} = await import('./portrait.js');
+        // One retry covers a frame where the shared renderer was not ready.
+        for (let i = 0; i < 2 && canvas.isConnected; i++) {
+          await portrait(game, canvas, person, thumbnail);
+          if (!canvas.isConnected || !blank(canvas)) break;
+          await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        }
         if (!canvas.isConnected) return;
-        await portrait(game, canvas, person, thumbnail);
-        if (!canvas.isConnected || !key) return;
-        if (faces.size >= 8) faces.delete(faces.keys().next().value);
-        const copy = canvas.cloneNode();
-        copy.getContext('2d').drawImage(canvas,0,0);
-        faces.set(key, copy);
+        if (blank(canvas)) throw Error('empty portrait ' + (key || 'me'));
+        if (key) {
+          if (faces.size >= 8) faces.delete(faces.keys().next().value);
+          const copy = canvas.cloneNode();
+          copy.getContext('2d').drawImage(canvas,0,0);
+          faces.set(key, copy);
+        }
       } else {
         canvas.width = source.width;
         canvas.height = source.height;
         canvas.getContext('2d').drawImage(source,0,0);
       }
+      canvas.hidden = false;
     } catch (err) {
       canvas.remove();
       console.warn('[portrait]', err);
@@ -241,8 +259,9 @@ export function screens(game, ic) {
     }
     for (const n of list) {
       const b = button(rail,'', () => choose(n));
-      b.innerHTML = '<i></i><span><b></b><small></small></span>';
-      b.firstChild.textContent = n.displayName.slice(0,1);
+      b.innerHTML = '<i translate="no"></i><span><b></b><small></small></span>';
+      // The initial stays one letter: in English the romanized name's first letter.
+      b.firstChild.textContent = (window.__i18n?.person?.(n.displayName) || n.displayName).slice(0,1);
       b.querySelector('b').textContent = n.displayName;
       b.querySelector('small').textContent = n.districtShort || n.region || '';
       b.setAttribute('aria-pressed',String(n === person));

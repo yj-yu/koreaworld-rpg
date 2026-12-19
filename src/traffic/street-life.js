@@ -12,7 +12,7 @@ export const lifeText = (k, o = {}) => { const t = getTrafficMeta()?.toast?.[k];
 const MAXW = 5;
 let level = 0, cool = 0, heat = 0, hud = null, toastFn = null, lastReason = '';
 // A reward belongs to one incident, independent of carjack UI frame timing.
-let peak = 0, reward = 0, patrol = null, hold = 0, bust = 0;
+let peak = 0, reward = 0, patrol = null, hold = 0, bust = 0, pinT = 0;
 const stars = n => '★'.repeat(n) + '☆'.repeat(MAXW - n);
 function paint() {
   if (typeof document === 'undefined' || !document.body?.appendChild) return;
@@ -24,7 +24,9 @@ function paint() {
 export const wanted = {
   get level() { return level; },
   get patrol() { return patrol; },
-  get held() { return hold > 0; },
+  get held() { return hold > 0 || pinT > 0; },
+  // 붙잡히거나 테이저에 맞아 t초 움직이지 못한다(traffic-ext/police-foot.js)
+  pin(t) { pinT = Math.max(pinT, t); },
   takeEscape() { const value = reward; reward = 0; return value; },
   // 체포된 사건의 최고 ★(벌금, 견인은 public/carjack/carjack.js), 한 번만 돌려준다
   takeBust() { const value = bust; bust = 0; return value; },
@@ -39,13 +41,14 @@ export const wanted = {
   },
   clear(msg) {
     const visible = level || hold;
-    level = cool = heat = peak = hold = reward = bust = 0; patrol = null; lastReason = '';
+    level = cool = heat = peak = hold = reward = bust = pinT = 0; patrol = null; lastReason = '';
     if (visible) { if (msg) toastFn?.(msg); paint(); }
   },
   interrupt() {
     if (patrol || hold) { patrol = null; hold = heat = 0; paint(); }
   },
   tick(dt, policeNear, stopped = null) {
+    pinT = Math.max(0, pinT - dt);
     if (hold) {
       hold = Math.max(0, hold - dt);
       if (!hold) { patrol = null; paint(); }

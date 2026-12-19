@@ -6,6 +6,7 @@ import {segmentGrid} from './lib/road-reference.mjs';
 import {fitDeckGrades,inspectProfile} from './lib/deck-grades.mjs';
 import {applyRiverGrades} from './lib/han-approaches.mjs';
 import {deckKey,applyProfile} from '../public/structs/deck-profiles.js';
+import {bridgeSurfaceAt} from '../src/han-geo.js';
 
 const write=process.argv.includes('--write'),check=process.argv.includes('--check');
 if (write===check) throw Error('Choose --write or --check');
@@ -26,7 +27,20 @@ for (const {tx,tz} of Object.values(manifest.chunks)) {
     if (c>4 || !ys || !(f&128)) continue;
     const d=[0];
     for (let i=1;i<P.length;i++) d.push(d.at(-1)+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]));
+    // A crest between two samples must stay under the asphalt too (Olympic-daero at Dongjak). Lift a sample only by what
+    // the straight line from it to its neighbour misses the ground by (every metre), so flat stretches keep their fit.
     const G=P.map(([x,z])=>terrainY(x,z));
+    // not on roads that pass under a Han bridge deck: there the headroom to the deck above wins (Gangbyeonbuk-ro under Gwangjin Bridge)
+    const underHan=P.some(([x,z])=>bridgeSurfaceAt(x,z,0)!=null);
+    for(let i=1;i<P.length;i++){
+      const a=G[i-1],b=G[i];
+      if(a==null||b==null)continue;
+      const L=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]),n=Math.ceil(L);
+      let need=0;
+      for(let k=1;k<n;k++){const t=k/n,g=terrainY(P[i-1][0]+(P[i][0]-P[i-1][0])*t,P[i-1][1]+(P[i][1]-P[i-1][1])*t);if(g!=null)need=Math.max(need,g-(a+(b-a)*t));}
+      // samples keep .18 m over the ground, which covers a crest up to .1 m above the line
+      if(need>.1 && !underHan){G[i-1]=Math.max(G[i-1],a+need);G[i]=Math.max(G[i],b+need);}
+    }
     const wet=P.map(([x,z])=>water(x,z));
     const Y=Array.from(ys);
     const pinned=deckPins.has(deckKey(P,{w,f}));

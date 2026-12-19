@@ -4,7 +4,8 @@
 //     (예전: 순찰차 4대가 엇갈린 뒤 되돌지 못해 강남에서 120 m 안 35초, 광화문에서는 0초에 78초 만에 놓침)
 //  3. 차를 세우면 순찰차가 서서 체포하고 takeBust가 그 사건의 최고 ★을 한 번 돌려줌
 //  4. ★4: 앞길 300 m 쯤에 순찰차 두 대가 서서 차로를 막음
-//  5. 헬기: 들어와 플레이어를 보고, 터널(가림) 안에서는 놓치고, 수배가 내려가면 떠남
+//  4b. 걸어서 달아나기: 순찰차가 곁에 서서 경찰관 둘이 내려 뛰어서 쫓고, ★3은 테이저건을 쏘고, 손이 닿으면 체포
+//  5. 헬기: 낮게(지붕 위 wanted.heliAlt m) 플레이어가 가는 쪽 앞에 들어와 플레이어를 보고, 터널(가림) 안에서는 놓치고, 수배가 내려가면 떠남
 // 실행: node tests/wanted-pursuit.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -31,8 +32,9 @@ globalThis.dispatchEvent = () => true;
 const st = { pos: new THREE.Vector3(), mode: 'drive', yaw: 0, vy: 0, onGround: true, car: { pos: null, yaw: 0, speed: 0 } };
 st.car.pos = st.pos;
 const coll = { hasRoad: () => true, roadAt: () => 0, sidewalkAt: () => 0, kindAt: () => 1, push: () => null };
-const T = createTrafficManager({ scene: new THREE.Scene(), manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer: null, isLowSpec: () => false });
+const SC = new THREE.Scene(), T = createTrafficManager({ scene: SC, manifest, heightAt: () => 0, coverAt: () => 0, coll, st, streamer: null, isLowSpec: () => false });
 await T.readySignals;
+globalThis.__game.traffic = T;
 const { edges: E, nodes: N } = T.graph;
 const step = n => { for (let i = 0; i < n; i++) T.update(1 / 30, st.pos, st.mode === 'drive' ? st.pos : null, null); };
 const cops = T.agents.filter(a => a.police);
@@ -56,7 +58,7 @@ function drive(la, lo, L, V, secs, seed = 7) {
   st.mode = 'drive'; st.pos.set(X, 0, Z); T.onTeleport(st.pos); T.wanted.clear(); step(30);
   let e = null, bd = Infinity;
   for (const ed of E) { if (!ed.pts || ed.c > 3 || ed.dead) continue; const d = (ed.pts[0] - X) ** 2 + (ed.pts[1] - Z) ** 2; if (d < bd) { bd = d; e = ed; } }
-  let s = 0, r = seed, near = 0, lost = false;
+  let s = 0, r = seed, near = 0, lost = false, free = 0, close = 0;
   const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
   T.wanted.add(L);
   for (let f = 0; f < secs * 30; f++) {
@@ -66,14 +68,16 @@ function drive(la, lo, L, V, secs, seed = 7) {
     const t = (s - C[i - 1]) / Math.max(.01, C[i] - C[i - 1]), ax = P[i * 2 - 2], az = P[i * 2 - 1], bx = P[i * 2], bz = P[i * 2 + 1];
     st.pos.set(ax + (bx - ax) * t, 0, az + (bz - az) * t); st.car.yaw = Math.atan2(-(bx - ax), -(bz - az)); st.yaw = st.car.yaw + Math.PI; st.car.speed = V;
     T.update(1 / 30, st.pos, st.pos, null);
-    if (f % 30 === 0) { if (chasing().some(a => Math.hypot(a.motion[4] - st.pos.x, a.motion[6] - st.pos.z) < 120)) near++; if (T.wanted.level < L) lost = true; }
+    if (f % 30 === 0) { free = Math.max(free, chasing().filter(a => a.fr).length); if (chasing().some(a => Math.hypot(a.motion[4] - st.pos.x, a.motion[6] - st.pos.z) < 15)) close++; if (chasing().some(a => Math.hypot(a.motion[4] - st.pos.x, a.motion[6] - st.pos.z) < 120)) near++; if (T.wanted.level < L) lost = true; }
   }
-  return { near, lost, e, s };
+  return { near, lost, e, s, free, close };
 }
 for (const [la, lo, name] of [[37.5716, 126.9769, '광화문'], [37.4979, 127.0276, '강남']]) {
   const r = drive(la, lo, 3, 22, 90);
-  console.log(`${name} ★3 at 22 m/s: a patrol within 120 m for ${r.near}/90 s, level kept: ${!r.lost}`);
+  console.log(`${name} ★3 at 22 m/s: a patrol within 120 m for ${r.near}/90 s, within 15 m for ${r.close} s, off-lane cars up to ${r.free}, level kept: ${!r.lost}`);
   assert.ok(r.near >= 60, `${name}: ${r.near}`);
+  // 가까이 붙은 순찰차는 차로를 벗어나 직접 몬다(예전: 차로를 지키며 120 m 안에만 머물렀다)
+  assert.ok(r.free >= 1 && r.close >= 20, `${name}: off-lane ${r.free}, close ${r.close}`);
   assert.ok(!r.lost, name);
 }
 
@@ -104,6 +108,30 @@ for (const [la, lo, name] of [[37.5716, 126.9769, '광화문'], [37.4979, 127.02
   T.wanted.clear(); step(30);
 }
 
+// 4b) 걸어서 달아나기
+{
+  const [X, Z] = toXZ(37.5716, 126.9769);
+  st.mode = 'walk'; st.pos.set(X, 0, Z); T.onTeleport(st.pos); T.wanted.clear(); step(30);
+  T.wanted.add(3);
+  const officers = () => SC.children.filter(o => o.name === 'police-officer');
+  let first = -1, tased = -1, caught = -1, maxO = 0, minD = Infinity;
+  for (let f = 0; f < 120 * 30 && caught < 0; f++) {
+    if (!T.wanted.held) st.pos.x += 5 / 30; // 동쪽으로 뛴다(초속 5 m), 붙잡히거나 맞으면 선다
+    T.update(1 / 30, st.pos, null, null);
+    if (f === 10 || f === 20) await new Promise(r => setTimeout(r, 200)); // pursuit.js, police-foot.js
+    const n = officers().length; maxO = Math.max(maxO, n);
+    if (n && first < 0) first = f / 30;
+    for (const o of officers()) minD = Math.min(minD, Math.hypot(o.position.x - st.pos.x, o.position.z - st.pos.z));
+    if (T.wanted.held && tased < 0 && n) tased = f / 30;
+    if (T.wanted.level === 0) caught = f / 30;
+  }
+  console.log(`on foot: officers out at ${first} s (up to ${maxO}), first held at ${tased} s, arrested at ${caught} s, closest ${minD.toFixed(1)} m`);
+  assert.ok(first >= 0 && maxO >= 2, '경찰관이 내림');
+  assert.ok(caught > 0, '뛰어서 쫓아 체포');
+  st.mode = 'drive'; T.wanted.clear(); step(600);
+  assert.equal(officers().length, 0, '수배가 풀리면 차로 돌아감');
+}
+
 // 5) 헬기
 {
   const scene = new THREE.Scene(), H = createPoliceHeli({ THREE, scene, heightAt: () => 0, spec: WS });
@@ -111,11 +139,14 @@ for (const [la, lo, name] of [[37.5716, 126.9769, '광화문'], [37.4979, 127.02
   for (; t < 40 && !sees; t += 1 / 30) sees = H.update(1 / 30, 0, 0, 0, true, 0, false);
   console.log('heli on scene after', t.toFixed(1), 's at', H.pos && Math.round(H.pos.y), 'm');
   assert.ok(sees && t < 30);
-  assert.ok(H.pos.y > 80 && H.pos.y < 200, '높이');
-  for (let i = 0; i < 300; i++) sees = H.update(1 / 30, i * 0.6, 0, 0, true, 1, false);
+  assert.ok(H.pos.y > WS.heliAlt * 0.7 && H.pos.y < WS.heliAlt * 2, '높이');
+  for (let i = 0; i < 900; i++) sees = H.update(1 / 30, i * 0.6, 0, 0, true, 1, false);
   assert.ok(sees, '따라온다');
-  assert.equal(H.update(1 / 30, 180, 0, 0, true, 1, true), false, '가리면 놓침');
-  for (let i = 0; i < 60 * 30 && H.active; i++) H.update(1 / 30, 180, 0, 0, false, 0, false);
+  // +x로 18 m/s: 헬기는 플레이어 앞(+x)에 있어 추격 화면 위쪽에 보인다
+  console.log('heli ahead of the player by', Math.round(H.pos.x - 539.4), 'm, up', Math.round(H.pos.y), 'm');
+  assert.ok(H.pos.x - 539.4 > 50, '앞에 있음');
+  assert.equal(H.update(1 / 30, 540, 0, 0, true, 1, true), false, '가리면 놓침');
+  for (let i = 0; i < 60 * 30 && H.active; i++) H.update(1 / 30, 540, 0, 0, false, 0, false);
   assert.ok(!H.active, '떠남');
   H.dispose();
 }

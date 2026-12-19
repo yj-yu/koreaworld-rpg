@@ -5,6 +5,7 @@ import { buildCarry, buildHeadAcc, buildBackAcc, critique, improve, generate, se
 import { createMotion, PB, bindAnkles, switchClip as playClip, clipRateOf, stepCitizenMotion, restoreGrip } from './avatar-motion.js';
 import { collection, tailor, trimFor, collectionToken, readCollectionToken } from './collection.js';
 import * as LK from './look.js';
+import { readTarget } from '../ui/read-target.js';
 const { WIDTH } = LK;
 
 let AM, amP, SKEY, PKEY, ADIR, MPATH, PARTS, COLORS, COP, PRULES, FGEO, AVC, AVRE;
@@ -1920,7 +1921,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   // Render the same dressed character once, using the eye spacing to frame every head.
   let portraitProfile, portrait;
   function drawIdPhoto(canvas, renderer) {
-    if (!act?.sp || !act.hb || !renderer?.readRenderTargetPixels) return;
+    if (!act?.sp || !act.hb || !renderer?.getContext) return;
     const { w, sp, hb } = act, parent = w.parent;
     const { width, height } = canvas, ctx = canvas.getContext('2d');
     if (!parent || !ctx) return;
@@ -1950,7 +1951,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
       renderer.autoClear = true;
       renderer.render(scene, cam);
       const pixels = new Uint8Array(width * height * 4), photo = ctx.createImageData(width, height);
-      renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+      readTarget(renderer, target, width, height, pixels);
       const stride = width * 4;
       for (let y = 0; y < height; y++)
         photo.data.set(pixels.subarray(y * stride, (y + 1) * stride), (height - y - 1) * stride);

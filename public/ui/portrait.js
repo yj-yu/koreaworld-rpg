@@ -1,12 +1,13 @@
 // Render one still per selection with the game renderer so the face atlas is shared.
 import { citizenAvatar } from '../npc/citizen-avatar.js';
+import { readTarget } from './read-target.js';
 
 export async function portrait(game, canvas, citizen, thumbnail) {
   const T = game.THREE, renderer = game.renderer;
   const mgr = game.avatar?.makeDouble ? game.avatar : await game.ensureAvatar();
   const stillNeeded = () => canvas.isConnected;
   const actor = await mgr.makeDouble(citizen ? citizenAvatar(citizen) : mgr.profile, { stillNeeded });
-  if (!actor) return;
+  if (!actor) { if (stillNeeded()) throw Error('no avatar double'); return; }
   const width = canvas.width = thumbnail ? 134 : 536, height = canvas.height = thumbnail ? 200 : 800;
   const target = new T.WebGLRenderTarget(width, height, { colorSpace: T.SRGBColorSpace });
   const original = renderer.getRenderTarget(), clear = renderer.getClearColor(new T.Color());
@@ -34,7 +35,7 @@ export async function portrait(game, canvas, citizen, thumbnail) {
     renderer.clear();
     renderer.render(scene, cam);
     const pixels = new Uint8Array(width * height * 4);
-    renderer.readRenderTargetPixels(target,0,0,width,height,pixels);
+    readTarget(renderer,target,width,height,pixels);
     const ctx = canvas.getContext('2d'), image = ctx.createImageData(width,height);
     for (let i = 0; i < height; i++) {
       const offset = (height - i - 1) * width * 4;

@@ -130,6 +130,8 @@ export function createImpacts({ specs, nearby, place, lanePose, surface, blocked
         sliding.delete(ag); ag.skid = null;
         return;
       }
+      // A pursuing patrol driving off its lane (traffic-ext/pursuit.js drive) carries on from where it stopped.
+      if (ag.fr) { sliding.delete(ag); ag.skid = null; m[2] = .4; place(ag, 0, 0); return; }
       // Recover onto the same route, advancing its station by the distance
       // already travelled. Never snap a sideways skid back to the lane.
       p.target ??= lanePose(ag, (m[4] - p.x) * p.tx + (m[6] - p.z) * p.tz);
