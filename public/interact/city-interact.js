@@ -1018,9 +1018,13 @@ export async function createCityInteract(g) {
       // so the next scheduled service is not necessarily the nearest bus.
       const edge = tr?.graph?.edges?.[c.s.edgeId];
       const [, , tx, tz] = edge?.pts && edge.stopS > 0 ? pointAt(edge, edge.stopS) : [];
-      const platform = !edge?.kr && loadedBusReal()?.platform(c.x, c.z, tx, tz, hourNow() * 60);
+      // In free exploration the minimap clock advances within a sky preset.
+      // Use the same minute as the phone, including after midnight.
+      const clock = globalThis.__game?.clockH?.();
+      const h = Number.isFinite(clock) ? clock % 24 : hourNow();
+      const platform = !edge?.kr && loadedBusReal()?.platform(c.x, c.z, tx, tz, Math.floor(h * 60));
       // 지방 도시는 그 시도 시내버스 카드 요금 (서울 심야 N버스, 조조할인은 수도권 제도라 뺌)
-      const rf = transitFare('bus', st.pos), h = hourNow(), [n0, n1] = J.busNightH, nt = rf == null && h >= n0 && h < n1, af = ageFare(nt ? 'busNight' : 'bus'), ez = !af && !nt && rf == null && h >= n1 && h < J.earlyH, fw = flatBusAt(J.fare.age.freeBus, regionSgg(st.pos)), fb = fw === 0, xs = xferOf(fb ? 0 : fw != null ? Math.min(fw, af ? af.n : fw) : af ? af.n : nt ? J.fare.busNight : ez ? J.fare.early.bus : rf ?? J.fare.bus), fare = xs.n; /* fb: 시군 버스 전면 무료(fare.age.freeBus) */
+      const rf = transitFare('bus', st.pos), [n0, n1] = J.busNightH, nt = rf == null && h >= n0 && h < n1, af = ageFare(nt ? 'busNight' : 'bus'), ez = !af && !nt && rf == null && h >= n1 && h < J.earlyH, fw = flatBusAt(J.fare.age.freeBus, regionSgg(st.pos)), fb = fw === 0, xs = xferOf(fb ? 0 : fw != null ? Math.min(fw, af ? af.n : fw) : af ? af.n : nt ? J.fare.busNight : ez ? J.fare.early.bus : rf ?? J.fare.bus), fare = xs.n; /* fb: 시군 버스 전면 무료(fare.age.freeBus) */
       const sub = nt ? [T.busNight, af?.say, xferSay(xs)].filter(Boolean) : [fb && T.busFree, fw > 0 && T.busFlat?.replace('{n}', fw), xferSay(xs), !fb && af?.say, ez && T.early].filter(Boolean);
       const I = globalThis.__i18n;
       const label = s => I?.on ? I.place(s) : s;

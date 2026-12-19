@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as THREE from 'three';
 import { createCityInteract } from '../public/interact/city-interact.js';
+import { loadBusReal } from '../public/journey/seoul-transit-core.js';
 import { element, tapGate } from './fixtures/transit-gate.mjs';
 
 const D = globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, defaultView: globalThis, createElement: element, body: element(), head: element(), getElementById: () => null, addEventListener() {}, removeEventListener() {} };
@@ -78,5 +79,25 @@ assert.ok(ci.use());
 assert.equal(ci.open,false,'다음 스캔 전에 층이 바뀐 경우');
 coll.roadAt = (x,z,maxY,refY) => refY < 38 ? 35.45 : 40.05;
 assert.ok(hail(35.4),'고가 아래 실제 도로도 있는 경우');
+// The phone follows the advancing game clock. The stop must use its minute
+// even in free exploration, when there is no possessed citizen or debug hour.
+const network = await loadBusReal(new URL('../public/data/seoul-bus-real.json', import.meta.url));
+const hub = network.stops.find(s => s.ars === '02006');
+assert.ok(hub);
+for (const minute of [480, 817]) {
+  globalThis.__game = { weekday: 3, clockH: () => (minute + .1) / 60 };
+  await ci.run({ kind: 'bus', s: hub, x: hub.x, z: hub.z });
+  const scheduled = network.arrivals(hub, minute).filter(row => row.wait != null).slice(0, 4);
+  assert.equal(scheduled.length, 4);
+  const info = text();
+  assert.ok(info.includes(hub.ars) && info.includes(J.t.busScheduleOnly));
+  assert.ok(!info.includes(J.t.busNone));
+  for (const { route, next, wait } of scheduled) {
+    const template = wait ? J.t.busScheduleLine : J.t.busScheduleSoon;
+    const row = template.replace('{no}', route.no).replace('{next}', next.name).replace('{m}', String(wait));
+    assert.ok(info.includes(row), 'Phone and stop at minute ' + minute + ' should both show ' + row);
+  }
+  ci.close();
+}
 Date.now = realNow;
 console.log('transit-transfer OK');

@@ -2,7 +2,7 @@
 // npm run ui:visual -- --scenario design-principle/transit.mjs --before ... --after ... --out ...
 export const views = { pc: [1280, 720, false], mobile: [390, 844, true], landscape: [844, 390, true] };
 
-export async function run({ page, url, side, capture }) {
+export async function run({ page, device, url, side, capture }) {
   page.setDefaultTimeout(120000);
   const before = side === 'before';
   const target = new URL(url);
@@ -81,18 +81,24 @@ export async function run({ page, url, side, capture }) {
     if (!before) {
       const board = await page.locator('#ph').innerText();
       if (name === 'rail' && (!board.includes('서울역') || board.includes('서울역역'))) throw Error('Station label');
-      if (name === 'bus' && !board.includes('02006')) throw Error('Bus platform');
+      if (name === 'bus' && (!board.includes('02006') || !board.includes('103'))) throw Error('Bus platform');
       if (name === 'busan' && (!board.includes('서면') || board.includes('복정역'))) throw Error('Busan board');
       if (name === 'ulsan' && !board.includes('5001')) throw Error('Ulsan bus');
       if (name === 'busan') {
         // A bus-style row in the subway app used to put green text on green.
-        const readable = await page.locator('#ph .bus-time b').first().evaluate(eta => {
+        // The phone replaces rows on refresh. Query and measure in one browser task.
+        await ready(() => document.querySelector('#ph.on .bus-time b')?.offsetWidth > 0);
+        const readable = await page.evaluate(() => {
+          const eta = document.querySelector('#ph.on .bus-time b');
           const lum = rgb => rgb.match(/\d+/g).slice(0, 3).reduce((sum, byte, i) => {
             const v = +byte / 255;
             return sum + [.2126, .7152, .0722][i] * (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
           }, .05);
-          const text = lum(getComputedStyle(eta).color), card = getComputedStyle(eta.closest('.card'));
+          const ink = getComputedStyle(eta).color, card = getComputedStyle(eta.closest('.card'));
           const colors = card.backgroundImage.match(/rgb\([^)]+\)/g) || [card.backgroundColor];
+          if (![ink, ...colors].every(c => /^rgb\(/.test(c)))
+            throw Error('Unexpected colors for regional times ' + [ink, ...colors].join(' / '));
+          const text = lum(ink);
           return colors.every(c => Math.max(text, lum(c)) / Math.min(text, lum(c)) >= 4.5);
         });
         if (!readable) throw Error('Low contrast on regional arrival times');
@@ -123,7 +129,8 @@ export async function run({ page, url, side, capture }) {
   await shot('stop', '.ci-panel');
   if (!before) {
     const panel = await page.locator('.ci-panel').innerText();
-    if (!panel.includes('02006 예상 도착') || !panel.includes('배차 기준으로만') || panel.includes('다니는 버스가 없어요'))
+    if (!panel.includes('02006 예상 도착') || !panel.includes('103 → 숭례문') ||
+        !panel.includes('배차 기준으로만') || panel.includes('다니는 버스가 없어요'))
       throw Error('Distinguish scheduled arrivals from vehicles in view');
   }
   await page.evaluate(async () => (await window.__game.ensureInteract()).close());
@@ -150,7 +157,12 @@ export async function run({ page, url, side, capture }) {
     document.querySelector('#hud-me[data-activity="commute_transit"] .hm-a'), frame, { timeout: 120000 });
   await ready(() => window.__game.place()[1] === '중구');
   if (!before) await ready(() => document.querySelector('#hud-me .hm-n')?.textContent.includes('환승'));
-  if (!await page.locator('#hud.xp').count()) await page.locator('#where').click();
+  // Use the location button itself so the changing text can move freely.
+  if (!await page.locator('#hud.xp').count()) {
+    const hud = page.locator('#hud');
+    if (device === 'pc') await hud.press('Enter');
+    else await hud.tap();
+  }
   await ready(() => document.querySelector('#hud.xp #hud-me')?.innerText.includes('출퇴근길'));
   if (!before && !(await page.locator('#hud-me').innerText()).includes('가산디지털단지')) throw Error('Commute destination');
   await page.evaluate(() => { window.__loopHook = () => {}; });
