@@ -196,7 +196,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       await Promise.all([-1, 0, 1].flatMap(a => [-1, 0, 1].map(async b => {
         const key = `${tx + a},${tz + b}`, f = G.manifest.chunks?.[key]?.sFile; if (!f) return;
         if (!shopC.has(key)) shopC.set(key, fetch(assetUrl('chunks/' + f)).then(r => (r.ok ? r.json() : []), () => []));
-        for (const r of await shopC.get(key)) if (r[4] && r[4] !== '업소명없음') out.push({ x: r[0], z: r[1], c: r[3], name: r[4] });
+        const rows = await shopC.get(key), points = G.manifest.stationShopPoints?.[f];
+        for (const r of points ? rows.concat(points) : rows) if (r[4] && r[4] !== '업소명없음') out.push({ x: r[0], z: r[1], c: r[3], name: r[4] });
       })));
       return out;
     });

@@ -21,6 +21,7 @@ import path from 'node:path';
 import { heightAt } from './bake-props.mjs';
 import { decodeChunk, RFLAG_BRIDGE } from '../src/chunk-decode.js';
 import earcut from '../src/earcut.js';
+import { stationHalls } from './lib/station-halls.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/overture/railways.json'), OUT = path.join(ROOT, 'public/data/railways.json');
 if (!fs.existsSync(RAW)) { console.log('[railways] raw/overture/railways.json 없음, python3 scripts/fetch-overture-railways.py 먼저 (건너뜀)'); process.exit(0); }
@@ -248,7 +249,7 @@ for (const pl of J.platforms || []) {
 }
 // 7) 선로 위 역 건물: [다각형(0.1 m), 삼각형, 바닥판 밑 높이, 지붕 높이, 기둥 자리(0.1 m), 땅 높이, 높이 추정]. 바닥판은 안을 지나는 선로 중 가장 높은 곳 + 7.8 m
 //    (전차선 조가선 6.6 m 위, 추정). 지붕은 청크 높이(땅 + h), 바닥판 + 4 m보다 낮으면 올리고 추정 표시. 기둥은 긴 축 12 m 격자와 꼭짓점 안쪽, 선로 3.2 m 안은 뺀다
-const HS = {};
+const HS = stationHalls();
 for (const h of HOUSES) {
   const P = h.P, n = P.length / 2;
   let g = 0; for (let i = 0; i < n; i++) g += heightAt(P[i * 2], P[i * 2 + 1]); g /= n;
