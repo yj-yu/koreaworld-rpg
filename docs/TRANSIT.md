@@ -15,7 +15,7 @@
 - 지역 시내버스가 낮에 정류장에 서는 기본 시간은 8~10초다. 서울은 8~14초, 심야에는 5~7초다. 승객이 문까지 걷고 승차할 시간을 계산해 보행자와 정류장 대기열을 합쳐 한 번 정차할 때 최대 8초 더 기다린다. 이 값은 게임용 추정치다.
 - 서울 시민의 출퇴근 일정에는 도보, 버스, 철도, 버스에서 철도로 갈아타는 후보를 비교한다. 가까운 정류장과 역으로 후보를 제한하고 별도 워커에서 계산한다. 비와 혼잡이 선택에 영향을 줄 수 있다. 화면 밖의 이동은 구간별 경과 시간으로 정차 지점을 찾는다. 자동 생활에서는 승차 전후에 걷고 탑승 구간은 시간과 위치를 전환한다. 자료가 없거나 워커를 쓸 수 없으면 기존 일과로 돌아간다.
 
-아래 명령은 저장소 루트에서 실행한다. 원본 CSV 파일은 [출처 표](#sources)에 있는 배포판을 사용한다. 저장소에 내려받은 원본이나 인증 정보를 넣지 않는다. 전국 정류장 중복 행과 공개 시각 미상은 경고다. 잘못된 참조, 시간, 운행 방향, 통계 형식 같은 오류가 있으면 검사가 실패한다.
+아래 명령은 저장소 루트에서 실행한다. 원본 CSV 파일은 [출처 표](#sources)에 있는 배포판을 사용한다. 저장소에 내려받은 원본이나 인증 정보를 넣지 않는다. 휴대폰 결제 검사는 Playwright와 Chromium을 사용한다. 휴대폰 화면에서 경로를 미리 보고, 역 목록과 노선도에서 각각 승차해 환승과 잔액 부족을 확인한다. 게임 지갑과 이동 호출은 테스트용으로 대체한다. 전국 정류장 중복 행과 공개 시각 미상은 경고다. 잘못된 참조, 시간, 운행 방향, 통계 형식 같은 오류가 있으면 검사가 실패한다.
 
 ## English
 
@@ -49,8 +49,12 @@ node scripts/import-seoul-rail.mjs timetable.csv ridership.csv 2025-12
 python scripts/import-seoul-bus.py --fetch
 python scripts/build-regional-transit.py --source raw/regional-transit --check
 npm run test:transit
+node tests/kpass.mjs
+node tests/phone-transit.mjs
 npm run audit:transit
 node scripts/audit-transit.mjs --json
 ```
+
+The phone test uses Playwright and Chromium. It taps the station list and map to check previews, transfers and insufficient funds with a simulated wallet and recorded travel calls.
 
 The first command verifies the checked-in topology without downloading data. Omit its `--check` to rebuild links. Regional inputs are listed in [REGIONAL-TRANSIT.md](REGIONAL-TRANSIT.md). The audit reports duplicate legacy stop rows and missing service times as warnings. Invalid references, inconsistent directions, broken clocks or malformed statistics fail the audit.

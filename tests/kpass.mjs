@@ -67,7 +67,10 @@ console.log('kpass ok');
 // 폰 지하철 앱 결제도 K-패스 기록(kpRec), 두 경로 모두
 {
   const ph = fs.readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8');
-  assert.equal((ph.match(/pay\(res\.fare, T\.subway\)\) \{ kpRec\(res\.fare\);/g) || []).length, 2);
+  // The list and map now share one payment handler. phone-transit.mjs taps both.
+  assert.match(ph, /rideSub\(S, s\.s\)/, 'station list');
+  assert.match(ph, /rideSub\(S, t\)/, 'subway map');
+  assert.equal((ph.match(/pay\(res\.fare, T\.subway\)\) \{ kpRec\(res\.fare\);/g) || []).length, 1);
   assert.match(ph, /const s0 = ldJ\('seoulworld-rpg\.kpass\.v1', null\)[^\n]+\n\s+const \{ s, done \} = KP\.kpassAdd\(s0, w,/);
   console.log('kpass phone subway ok');
 }
@@ -95,8 +98,13 @@ console.log('kpass ok');
 }
 {
   const ph = fs.readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8');
-  assert.match(ph, /if \(crossed && day\.endsWith\('-01'\) && \(sv\.rent \|\|= \{\}\)\[me\.uuid\] !== day\)/);
-  assert.match(ph, /v = Math\.min\(R\(mo\.C \* mo\.housingShare \/ 100\) \* 100, data\.q\.state\?\.won \?\? 0\)/);
+  // While playing, the citizen pays a daily share at game midnight. The
+  // phone must not charge the same wallet again on the first of the month.
+  assert.doesNotMatch(ph, /sv\.rent\b/);
+  const live = fs.readFileSync(new URL('../public/npc/npc-ui.js', import.meta.url), 'utf8');
+  assert.match(live, /if \(prevDay && today !== prevDay && !life\.online\) dayEnd\(life\)/);
+  assert.match(live, /hv = Math\.min\(round\(mo\.C \* mo\.housingShare \/ 30 \/ 100\) \* 100, q\.state\?\.won \?\? 0\)/);
+  assert.match(live, /if \(!\(hv > 0\) \|\| q\.addWon\(-hv\) === false\) return/);
   const body = fs.readFileSync(new URL('../public/god/body.js', import.meta.url), 'utf8');
   assert.match(body, /\(d === 1 \? C \* housingShare : 0\)/, 'settleWallet과 같은 몫');
   console.log('rent live ok');
