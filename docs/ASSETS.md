@@ -281,22 +281,36 @@ These are examples for the simulation. Menu items, prices and portions can diffe
 
 ### Reflections on the Han River / 한강의 야경
 
-[Dangsan Railway Bridge](https://commons.wikimedia.org/wiki/File:Dangsan_Railway_Bridge_Night_View.jpg)
-shows blue light along the deck and amber light on its piers.
-[Yeouido from Dongjak Bridge](https://commons.wikimedia.org/wiki/File:Yeouido_seen_from_Dongjak_Bridge_at_night_20240115_02.jpg)
-shows how the towers break up on the water. The shader uses the game's bridge
-profiles and tower locations. Ripples break the reflected bands as the viewer
-moves. Light intensity, colour and the shadow of Nodeul Island are estimates.
-The photos stay outside the game. Rebuild with `node scripts/patches/han-water.mjs --write`
-after changing the tower shapes or moving Hangang Bridge.
+The [city's bridge photographs](https://english.seoul.go.kr/night-view-hangang-bridge/) and
+[Banpo Park at night](https://images.squarespace-cdn.com/content/v1/53146b23e4b060dc36b6746a/1569076712420-ZWIDHH5SLFT9EN1438D5/seoul-16-banpo-hangang-park.jpg)
+informed the separate reflections of deck lamps and girders. At Some Sevit the
+three glazed halls and five footbridges reflect in the inlet. [Dangsan Railway Bridge](https://commons.wikimedia.org/wiki/File:Dangsan_Railway_Bridge_Night_View.jpg)
+has blue light along the deck and amber light on its piers.
 
-[당산철교 사진](https://commons.wikimedia.org/wiki/File:Dangsan_Railway_Bridge_Night_View.jpg)에서
-상판의 푸른 조명과 교각의 호박색 조명을,
-[동작대교에서 본 여의도](https://commons.wikimedia.org/wiki/File:Yeouido_seen_from_Dongjak_Bridge_at_night_20240115_02.jpg)에서
-높은 건물의 불빛이 물결에 흩어지는 모습을 참고했습니다. 게임 속 다리와 건물의
-위치에서 관찰자가 보는 방향으로 반사를 계산합니다. 조도와 색, 노들섬이 빛을
-가리는 범위는 추정입니다. 사진 자체는 배포하지 않습니다. 타워 형태나 한강대교의
-위치를 바꾸면 위 명령으로 다시 생성합니다.
+[Yeouido from Dongjak Bridge](https://commons.wikimedia.org/wiki/File:Yeouido_seen_from_Dongjak_Bridge_at_night_20240115_02.jpg)
+and [Ttukseom Hangang Park](https://english.seoul.go.kr/ttukseom-hangang-park-j-bug/)
+informed the warmer street lights and cooler office reflections. Distant lamps
+follow selected major roads on both banks. The terrain and water share the Seoul
+night map. The shader projects light from bridge profiles, road segments and
+towers along the reflected view. Lamp heights and spacing, colour, brightness,
+spread on ripples, the inlet edge and the shadow of Nodeul Island are estimates.
+The photographs stay outside the game. Rebuild with
+`node scripts/patches/han-water.mjs --write` after changing river, road, terrain
+or landmark data.
+
+서울시의 한강 교량 사진과 반포한강공원 야경을 참고해 가로등과 교량 아래 조명이
+물에 비치는 모양을 구분했습니다. 세빛섬 앞 물가에는 유리 건물 세 동과 보행교
+다섯 곳의 불빛이 비칩니다. [당산철교 사진](https://commons.wikimedia.org/wiki/File:Dangsan_Railway_Bridge_Night_View.jpg)에서
+상판의 푸른 조명과 교각의 호박색 조명을 참고했습니다.
+
+[동작대교에서 본 여의도](https://commons.wikimedia.org/wiki/File:Yeouido_seen_from_Dongjak_Bridge_at_night_20240115_02.jpg)와
+[뚝섬한강공원](https://english.seoul.go.kr/ttukseom-hangang-park-j-bug/) 사진을 참고해
+가로등은 따뜻한 색으로, 업무시설의 반사광은 차가운 색으로 표현했습니다. 멀리 보이는
+가로등은 양쪽 강변의 주요 도로 일부를 따라 배치했습니다. 지형과 수면은 서울 야간
+조명 지도를 함께 씁니다. 게임 속 다리와 도로, 건물의 위치와 관찰자의 시선을 기준으로
+반사를 계산합니다. 가로등의 높이와 간격, 색과 밝기, 물결에 퍼지는 정도, 물가의 윤곽,
+노들섬이 빛을 가리는 범위는 추정값입니다. 사진 자체는 배포하지 않습니다. 강과 도로,
+지형, 랜드마크 자료가 바뀌면 `node scripts/patches/han-water.mjs --write`로 다시 생성합니다.
 
 ### Last light above Samseong / 삼성역의 저녁 하늘
 
