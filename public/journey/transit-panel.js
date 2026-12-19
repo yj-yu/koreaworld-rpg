@@ -1,6 +1,6 @@
 // Loaded only when the player asks for directions. Keep the existing quick travel map.
-import { createTransitRouter } from '../journey/transit-router.js';
-import { loadSubwayReal, seoulDayTag, seoulMin, hhmm } from '../journey/seoul-transit-core.js';
+import { createTransitRouter } from './transit-router.js';
+import { loadSubwayReal, seoulDayTag, seoulMin, hhmm } from './seoul-transit-core.js';
 
 const cities = { seoul: '서울', incheon: '인천', busan: '부산', daegu: '대구', daejeon: '대전', gwangju: '광주', ulsan: '울산', jeju: '제주' };
 // Pick connected stops when changing cities, independent of the UI sort language.

@@ -13,7 +13,7 @@ const appExtUrl = n => (globalThis.process?.versions?.node ? import.meta.url.rep
 // 자료(JSON) 받기는 이 파일에 둠: 본체는 J 로 받아 씀
 const J = {
   'data/subway-meta.json': () => fetch('data/subway-meta.json'),
-  planner: () => import(/* @vite-ignore */ appExtUrl('transit-panel.js')),
+  planner: () => import(/* @vite-ignore */ appExtUrl('../journey/transit-panel.js')),
 };
 let B, bP;
 const body = () => (bP ||= import(/* @vite-ignore */ appExtUrl('subway.js')).then(m => (B = m.default({ THREE, mergeGeometries, SEOUL_ORIGIN, pip, quadsOf, fmt, segProj, getSh, colGeo, mkCv, mkEl, n3, matchKorean, J }))));

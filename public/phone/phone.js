@@ -145,7 +145,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   // Regional data stays unloaded until an app opens outside local coverage.
   const regionalBoard = (bus, radius) => {
     const router = need(bus ? 'regionalBus' : 'regionalRail', async () => {
-      const [panel, routing] = await Promise.all([import(U('app-ext/transit-panel.js')), import(U('journey/transit-router.js')), core()]);
+      const [panel, routing] = await Promise.all([import(U('journey/transit-panel.js')), import(U('journey/transit-router.js')), core()]);
       const net = await panel.loadRegional();
       // Include the Seoul endpoints of the Incheon services for the return direction.
       const anchors = !bus && data.sub?.raw;

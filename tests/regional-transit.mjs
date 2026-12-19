@@ -2,12 +2,36 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createTransitRouter } from '../public/journey/transit-router.js';
+import { loadRegional } from '../public/journey/transit-panel.js';
 import { parkedIn } from '../public/props-ext/alley-life.js';
 
 const read = f => JSON.parse(fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8'));
 const data = read('public/data/regional-transit.json');
 const seoul = read('public/data/subway-stations.json');
 const bus = read('data/transit/regional-bus.json');
+// The phone and subway panel should share a single fetch on a hosted subpath.
+// A failed first attempt must not make the other entry point permanently empty.
+{
+  const { document, fetch } = globalThis;
+  const requests = [];
+  try {
+    globalThis.document = { baseURI: 'https://example.org/ko-op/' };
+    globalThis.fetch = async url => {
+      requests.push(url.href);
+      return requests.length === 1 ? new Response(null, { status: 503 }) : Response.json(data);
+    };
+    assert.equal(await loadRegional(), null);
+    const phone = loadRegional();
+    assert.equal(loadRegional(), phone);
+    assert.deepEqual(await phone, data);
+    assert.equal(await loadRegional(), await phone);
+    assert.deepEqual(requests, Array(2).fill('https://example.org/ko-op/data/regional-transit.json'));
+  } finally {
+    globalThis.fetch = fetch;
+    if (document === undefined) delete globalThis.document;
+    else globalThis.document = document;
+  }
+}
 const { stations: points, route, regionalDepartures } = createTransitRouter(seoul, data);
 const byLine = {};
 for (const [id, links] of Object.entries(data.links)) {
