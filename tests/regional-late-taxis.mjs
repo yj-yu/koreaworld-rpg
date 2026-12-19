@@ -71,7 +71,7 @@ await kr.readyP;
 const full = new Map(), ctx0 = Math.floor(BX / CHUNK_SIZE), ctz0 = Math.floor(BZ / CHUNK_SIZE);
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx0 + dx, ctz0 + dz)).raw);
-  full.set((ctx0 + dx) + ',' + (ctz0 + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx0 + dx) + ',' + (ctz0 + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
 }
 // pavement spots: 1.5 m beyond the kerb of car roads (class 5 or lower) within 300 m of the station, every 12 m
 const spots = [];

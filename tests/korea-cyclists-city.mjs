@@ -34,7 +34,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 assert.ok(nRoads > 300, `real Dunsan near chunks carry city roads (${nRoads})`);
@@ -99,19 +99,23 @@ st.pos.set(X, 0, Z); T.onTeleport(st.pos); scene.userData.xs = xs; scene.userDat
 for (const k of order) loaded.set(k, full.get(k)); cc++;
 globalThis.__game = { hour: 12 };
 for (let k = 0; k < 60; k++) { frame(); if (k % 10 === 0) await new Promise(r => setTimeout(r, 20)); }
-const cyMesh = () => scene.getObjectByName('regional-cyclists-city');
+// 서울 자전거(seoulCyclists)도 같은 이름의 메시를 만든다(지방에서는 비어 있다). 이름이 같은 메시 가운데 탄 사람이 있는 것을 본다.
+const cyMesh = () => { let hit = null, any = null; scene.traverse(o => { if (o.name === 'regional-cyclists-city') { any ||= o; if (!hit && o.cyclists?.some(r => r.on)) hit = o; } }); return hit || any; };
 const inView = (x, z) => { const ca = (st.camYaw ?? st.yaw - Math.PI) + Math.PI, dx = x - X, dz = z - Z, d = Math.hypot(dx, dz); return d < 300 && dx * Math.sin(ca) + dz * Math.cos(ca) > 0.35 * d; };
 const M4 = new THREE.Matrix4(), V3 = new THREE.Vector3();
 const res = {};
 const KE = T.graph.edges.filter(e => e.kr && !e.dead && e.c >= 2 && e.c <= 4);
+// 밤으로 바뀔 때 눈앞을 지나던 사람은 사라지지 않고 타고 나가서 SPAWN_MIN(160 m) 밖에서 빠진다(가장 느린 3.8 m/s로 42초).
+// 그래서 23시는 45초 뒤부터 재고, 이미 타고 있던 사람은 새로 나타난 것으로 세지 않는다(seen을 시간대 사이에 잇는다).
+const seen = new Set();
 for (const h of [12, 23]) {
   globalThis.__game = { hour: h };
-  const seen = new Set(); let popIn = 0, sum = 0, n = 0, kerbBad = 0, kerbN = 0;
+  const from = h === 23 ? 45 : 30; let popIn = 0, sum = 0, n = 0, kerbBad = 0, kerbN = 0;
   for (let k = 0; k < 90 * 30; k++) {
     frame(); if (k % 30 === 0) await new Promise(r => setTimeout(r, 1));
     const m = cyMesh(); if (!m) continue;
     for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, M4); V3.setFromMatrixPosition(M4); if (V3.y > -9000) { if (!seen.has(i) && inView(V3.x, V3.z)) popIn++; seen.add(i); } else seen.delete(i); }
-    if (k >= 30 * 30 && k % 15 === 0) {
+    if (k >= from * 30 && k % 15 === 0) {
       const s = T.stats().cyclists?.city; sum += s?.street || 0; n++;
       // every rider off the park paths sits at the kerb of a regional city street: |distance to its line - (half width - 0.7)| < 0.25
       const m2 = cyMesh();
@@ -124,7 +128,7 @@ for (const h of [12, 23]) {
     }
   }
   res[h] = sum / Math.max(1, n);
-  console.log(`[info] Dunsan ${h}:00: mean ${res[h].toFixed(1)} street riders (30 to 90 s), appeared in view ${popIn}, kerb checks ${kerbN} (${kerbBad} off)`);
+  console.log(`[info] Dunsan ${h}:00: mean ${res[h].toFixed(1)} street riders (${from} to 90 s), appeared in view ${popIn}, kerb checks ${kerbN} (${kerbBad} off)`);
   assert.equal(popIn, 0, 'riders appear only out of view');
   assert.equal(kerbBad, 0, 'street riders at the kerb of a city street');
 }

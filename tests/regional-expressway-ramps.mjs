@@ -34,7 +34,9 @@ if (!process.argv[2]) {
   console.log(`[PASS] 0. RAMP_W ${RX.RAMP_W}, RAMP_MAIN_W ${RX.RAMP_MAIN_W}, RAMP_HEAD ${RX.RAMP_HEAD} s, RAMP_SPAWN ${RX.RAMP_SPAWN}, RAMP_JW ${RX.RAMP_JW}`);
   const me = fileURLToPath(import.meta.url);
   let i = 0;
-  for (const [name, la, lo] of [['Daegu Sincheon-daero', 35.8630, 128.6110], ['Busan urban expressway', 35.1915, 129.1160]]) {
+  // Daegu: beside the Sincheon-daero on-ramp the rebuilt regional roads carry (543 m slip road, 320 m away). At the earlier spot
+  // (35.8630, 128.6110) the nearest slip roads are now 790 m and more away, outside the range cars run in, and no ramp car was ever seen
+  for (const [name, la, lo] of [['Daegu Sincheon-daero', 35.8546, 128.6033], ['Busan urban expressway', 35.1915, 129.1160]]) {
     i++;
     const r = spawnSync(process.execPath, [me, String(la), String(lo)], { encoding: 'utf8', maxBuffer: 1 << 26 });
     const line = (r.stdout || '').split('\n').find(l => l.startsWith('{"ramps"'));
@@ -64,7 +66,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 assert.ok(nRoads > 500, `real near chunks carry city roads (${nRoads})`);

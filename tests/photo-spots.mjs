@@ -52,7 +52,7 @@ globalThis.document = {
 };
 const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 globalThis.setTimeout = fn => (timers.push(fn), timers.length); globalThis.clearTimeout = () => {};
-let poll = null; globalThis.setInterval = fn => ((poll = fn), { unref() {} });
+let poll = null; globalThis.setInterval = fn => ((poll ||= fn), { unref() {} }); // the first interval is the position poll (a later one closes a left city's quiz and radio, cbc85999)
 const toasts = [], rewards = [], tps = [];
 const G = { st: { pos: { x: 0, z: 0 } } };
 const { createCityDiscovery, STORE_KEY, REWARD } = await import('../public/journey/city-discovery.js');

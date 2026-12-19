@@ -60,7 +60,7 @@ globalThis.setTimeout = fn => 0; globalThis.clearTimeout = () => {};
 const { createCityDiscovery, REWARD } = await import('../public/journey/city-discovery.js');
 const G = { st: { pos: { x: 0, z: 0 }, tpFrom: null } }, paid = [], tele = [];
 const cd = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G, teleport: (x, z, l) => tele.push([x, z, l]), reward: (xp, won) => paid.push([xp, won]) });
-assert.equal(polls.length, 1, 'polls position when the game state is there');
+assert.equal(polls.length, 2, 'polls position when the game state is there (polls[0]; polls[1] closes a left city\'s quiz and radio, cbc85999)');
 const card = els.find(e => e.id === 'rail-card');
 G.st.tpFrom = [0, 0, performance.now()]; G.st.pos = { x: busan.x + 50, z: busan.z };
 cd.tick(G.st.pos.x, G.st.pos.z);

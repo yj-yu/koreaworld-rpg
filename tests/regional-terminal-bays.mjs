@@ -115,7 +115,7 @@ console.log(`[PASS] 1. coach yards: ${['seobu', 'nopo', 'gwangju', 'daejeon'].ma
   // stand 60 m off the nearest bay (the teleport spot clears plain parking only; bays are not cleared, but keep the eye out of the yard)
   const X = b0.x + 60, Z = b0.z;
   const full = new Map(), cx = Math.floor(X / CHUNK_SIZE), cz = Math.floor(Z / CHUNK_SIZE);
-  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const d = decodeChunk((await krT.buildChunk(cx + dx, cz + dz)).raw); full.set((cx + dx) + ',' + (cz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; })); }
+  for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) { const d = decodeChunk((await krT.buildChunk(cx + dx, cz + dz)).raw); full.set((cx + dx) + ',' + (cz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; })); }
   const streamer = { get committedCount() { return 1; }, *roadWaysAround(x, z, rr) { for (const [k, v] of full) { const [a, b] = k.split(',').map(Number); if (Math.abs((a + .5) * CHUNK_SIZE - x) < rr + CHUNK_SIZE && Math.abs((b + .5) * CHUNK_SIZE - z) < rr + CHUNK_SIZE) yield* v; } }, roadSegsAround: () => [] };
   const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
   const near = r.B.filter(b => Math.hypot(b.x - X, b.z - Z) < 170);

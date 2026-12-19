@@ -97,7 +97,7 @@ const T = createTrafficManager({ scene, manifest, heightAt: () => 0, coverAt: ()
 await T.readySignals;
 T.onTeleport(st.pos);
 // browser stubs for the citizen manager (as scripts/bench-npc-traffic.mjs) and its bundle library (src/lazy-entry.js extMod)
-const element = () => ({ style: {}, classList: { toggle() {} }, appendChild() {}, querySelector: element, remove() {}, addEventListener() {}, blur() {} });
+const element = () => ({ style: {}, classList: { toggle() {} }, appendChild() {}, querySelector: element, remove() {}, addEventListener() {}, blur() {}, before() {}, setAttribute() {}, querySelectorAll: () => [], get children() { return [element(), element()]; } }); // before, children: 대화창의 대화/동네 상황판 전환 단추(npc-ui.js)
 globalThis.document = { body: element(), createElement: element, getElementById: () => element(), baseURI: pathToFileURL(PUB).href + '/', activeElement: null };
 globalThis.addEventListener = globalThis.removeEventListener = () => {};
 globalThis.innerWidth = 1280; globalThis.innerHeight = 720;

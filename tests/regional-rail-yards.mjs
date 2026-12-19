@@ -78,13 +78,14 @@ const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p });
 await kr.readyP;
 const chunksAt = async (X, Z, R = 3) => {
   const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), m = new Map();
-  for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw); m.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; })); }
+  for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw); m.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; })); }
   return m;
 };
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
 const yardD = (x, z) => { let m = Infinity; for (const r of YD.w) { if (Math.abs(r[1] - x) > 600 || Math.abs(r[2] - z) > 600) continue; for (let i = 1; i + 3 < r.length; i += 2) m = Math.min(m, segD(x, z, r[i], r[i + 1], r[i + 2], r[i + 3])); } return m; };
 async function run(X, Z, secs, hour, rail) {
   const full = await chunksAt(X, Z);
+  let under = 0; for (const v of full.values()) for (const r of v) if (r.f & 64 && CF.edgeYard(r.pts.flat())) under++;
   const streamer = { get committedCount() { return 1; }, *roadWaysAround(x, z, r) { for (const [k, v] of full) { const [a, b] = k.split(',').map(Number); if (Math.abs((a + .5) * CHUNK_SIZE - x) < r + CHUNK_SIZE && Math.abs((b + .5) * CHUNK_SIZE - z) < r + CHUNK_SIZE) yield* v; } }, roadSegsAround: () => [] };
   const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
   globalThis.__game = { env: { tod: hour < 6 || hour >= 20 ? 'night' : 'noon' }, hour, weekday: 3 };
@@ -114,7 +115,7 @@ async function run(X, Z, secs, hour, rail) {
       }
     });
   }
-  S.parked = T.parked.length;
+  S.parked = T.parked.length; S.under = under;
   T.dispose?.();
   return S;
 }
@@ -122,7 +123,10 @@ async function run(X, Z, secs, hour, rail) {
 {
   const S = await run(IX, IZ, 40, 8, null);
   console.log(`[info] Iksan Wed 08:00: ${S.live} live regional edges, ${S.flagged} yard edge samples flagged (${S.along} unflagged), cars on them ${S.carOnCf}, vehicles within 3 m of a yard piece off open edges ${S.nearYard} ${JSON.stringify(S.samples)}, ${S.seen} vehicle samples`);
-  assert.ok(S.flagged > 0 && S.along === 0, 'yard edges flagged');
+  // 게임처럼 도로 표시(f)를 읽으면 익산역 선로를 건너는 길은 지하차도(REGIONAL_UNDERPASS 64)로 따로 놓이고, 선로 바닥의 찻길은
+  // 그래프에 남지 않는다. 그래서 막힌 간선이 있거나(바닥 길), 선로 자리의 길이 지하차도뿐인지를 본다. 바닥에 열린 길은 여전히 0이어야 한다.
+  console.log(`[info] underpass roads on the yard: ${S.under}`);
+  assert.ok((S.flagged > 0 || S.under > 0) && S.along === 0, 'yard edges flagged, or the yard is crossed by underpasses only');
   assert.equal(S.carOnCf, 0, 'no car on a yard edge');
   assert.equal(S.nearYard, 0, 'no car on the yard road');
   assert.ok(S.live > 50 && S.seen > 20, 'traffic still runs around');

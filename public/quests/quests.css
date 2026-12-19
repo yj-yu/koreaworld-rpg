@@ -36,6 +36,9 @@ body:has(#quest-modal[style*="flex"],#ui-menu.open,#ph.on,#hud.xp,#koop-mot-hud,
 @media(max-width:1290px) {
   body.explore #quest-hud { top:calc(var(--profile-top) + 68px); right:var(--end-x); left:auto; }
 }
+/* Before the exploration HUD mounts (start screen, and the browser checks that never press Start) the classic top bar sits in the
+   middle and the subway prompt under it. Keep the mission card below both, as it was before the redesign (SENTINEL-07, 960x540). */
+body:not(.explore) #quest-hud { top:84px; left:220px; width:auto; max-width:260px; }
 body.explore.mb-port #quest-hud {
   left:var(--edge-x); right:auto; top:calc(var(--follow-y,var(--hud-top)) + 10px);
 }

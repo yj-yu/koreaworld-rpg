@@ -33,7 +33,7 @@ globalThis.fetch = async u => {
   if (/(^|\/)data\/landmarks-meta\.json$/.test(s)) return new Response(META);
   const m = /(?:^|\/)data\/lm-coll\/([\w-]+)\.json$/.exec(s);
   if (m) { asked.push(m[1]); await gate(); return fail404.has(m[1]) || !split.has(m[1]) ? new Response(null, { status: 404 }) : new Response(split.get(m[1])); }
-  s = s.startsWith('file:') ? fileURLToPath(s) : path.join(PUB, s);
+  s = s.startsWith('file:') ? fileURLToPath(s) : path.join(PUB, s.split('?')[0]);
   return fs.existsSync(s) ? new Response(fs.readFileSync(s)) : new Response(null, { status: 404 });
 };
 let lm;

@@ -32,7 +32,7 @@ const groups = [];
   const md = read('docs/research/RESULTS.md'), T = table(md, '1. Validation against the Seoul living population');
   const pick = (label, name, en) => { const r = T.find(x => x[0].startsWith(label)); if (!r) throw new Error('RESULTS row ' + label); const c = numCI(r[1]); return row({ name, en, sim: c.v, lo: c.lo, hi: c.hi, target: 1, metric: 'r', type: 'held-out', src: 'OA-15439 2025' }); };
   const rows = [
-    pick('Held out cells (575), Pearson r', '구별 시간대 인구 (보정 안 한 칸 575개), 상관', 'District by hour population, 575 held out cells, Pearson r'),
+    pick('Held out cells (1,175), Pearson r', '구별 시간대 인구 (보정 안 한 칸 1,175개), 상관', 'District by hour population, 1,175 held out cells, Pearson r'),
     pick('Held out change from 03:00', '새벽 3시 대비 변화량, 상관', 'Change from 03:00, held out, Pearson r'),
     pick('24 hour curve per district, median r, weekdays', '구별 24시간 곡선 (평일), 상관 중앙값', 'Per district 24 h curve, weekdays, median r'),
     pick('24 hour curve per district, median r, weekends', '구별 24시간 곡선 (주말), 상관 중앙값', 'Per district 24 h curve, weekends, median r'),

@@ -75,6 +75,14 @@ for (let i = sites.length - 1; i >= 0; i--) if (!coastal(sites[i].x / sites[i].n
 // 2) 자리마다 물가 칸(5 m 격자) 찾고 배 놓기
 const st = { sites: sites.length, ferrySites: 0, fishSites: 0, noWater: 0, ferries: 0, fishing: 0 }, rows = [], taken = [];
 const free = (x, z, r) => !taken.some(([a, b, q]) => Math.hypot(a - x, b - z) < r + q);
+// 차도선 선석(scripts/bake-ferries.mjs가 이 배들을 피해 고른 자리, public/traffic-ext/ferries-data.js의 양 끝)은 비워 둔다.
+// 도로가 바뀐 뒤 다시 구우면 새 배가 그 선석에 들어가 항로가 사라졌다(여수: 선석에서 25 m 안에 계류 여객선).
+// 선석 둘레 30 m에는 배를 두지 않는다. 항로를 새로 구울 때는 이 굽기 다음에 bake-ferries를 돌린다.
+try {
+  const FD = await import(new URL('../public/traffic-ext/ferries-data.js', import.meta.url).href), R = FD.FERRIES?.routes || FD.default?.routes || FD.routes || [];
+  for (const r of R) for (const e of [r.a, r.b]) if (e?.c) taken.push([e.c[0], e.c[1], 30]);
+  st.berthsKept = R.length * 2;
+} catch { st.berthsKept = 0; }
 for (const S of sites) {
   const cx = S.x / S.n, cz = S.z / S.n, cand = [];
   // 자리 둘레 1 km 지형 타일을 미리 만든다(경계 너머 40 m까지)

@@ -67,7 +67,7 @@ for (const [name, LAT, LON] of CITIES) {
   for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
     const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
     // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-    full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+    full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
   }
   const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
   const order = [...full.keys()].sort((a, b) => { const d = k => { const [x, z] = k.split(',').map(Number); return (x - ctx) ** 2 + (z - ctz) ** 2; }; return d(a) - d(b); });
@@ -108,7 +108,12 @@ for (const [name, LAT, LON] of CITIES) {
     assert.equal(city.filter(a=>!a.off).length,want,name+' scheduled departures at '+h);
     row.push(`${h}: ${out.length}/${want}`);
     assert.ok(out.length <= want, `${name} ${h}: no more buses out than the timetable (${out.length} > ${want})`);
-    if (want >= 4) assert.ok(out.length >= want * 0.6, `${name} ${h}: buses out (${out.length} of ${want})`);
+    // 심야에는 노선 3개만 다닌다(NIGHT_BUS_ROUTES). 버스는 플레이어에서 75 ~ 450 m 사이의 그 노선 위에서만 나타나므로,
+    // 심야 노선이 그 안을 지나지 않는 자리(대구 동성로: 가장 가까운 심야 노선이 545 m)에서는 보이는 버스가 없는 것이 맞다.
+    const night = h >= 23 || h < 5, nr = new Set(T.stats().regionalBus?.night || []);
+    const reach = !night || T.graph.edges.some(e => e && e.kr && !e.dead && e.b && e.L >= 22 && e.nbs && Object.keys(e.nbs).some(k => nr.has(+k)) && (d => d > 75 && d < 450)(Math.hypot(e.mx - X, e.mz - Z)));
+    if (night && !reach) { row[row.length - 1] += ' (no night line within 450 m)'; assert.ok(nr.size > 0, name + ' has night lines'); }
+    if (want >= 4 && reach) assert.ok(out.length >= want * 0.6, `${name} ${h}: buses out (${out.length} of ${want})`);
     if (h === 13 || h === 21.5) { const b = out.find(a => a.headwayMin > 0); assert.ok(b && b.headwayMin === busHeadway(15, h) && (h === 13 ? b.headwayMin === 15 : b.headwayMin > 15), `${name}: shown headway at ${h} (${b?.headwayMin})`); }
     if (h === 5.25) assert.equal(out.length, 0, `${name}: no bus before 05:30`);
   }

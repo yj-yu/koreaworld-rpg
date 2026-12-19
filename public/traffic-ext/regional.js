@@ -372,7 +372,16 @@ export function planRegionalBuses(graph, e0, xs, ride) {
   for (const st of xs) {
     const match = snapStop(st, edges, edgeBuckets, e0);
     if (!match || snap.has(match[0].id)) continue;
-    const [be,bs] = match;
+    let [be,bs] = match;
+    // A stop in the first 18 m of an edge that only continues the road behind it (no junction at its start: one way in, one way on)
+    // belongs to the end of that edge behind: the bus then stands at the shelter, not 18 m past it (Busan Seomyeon, a 28 m piece
+    // with the shelter 1.4 m in). It keeps the usual 7 m from the end: a route that turns at the next node starts its arc there.
+    if (bs < 18) {
+      const out = nodes[be.u]?.[3] || [];
+      let p = null, n = 0;
+      for (let i = e0; i < edges.length && n < 2; i++) { const q = edges[i]; if (q.v === be.u && q.u !== be.v && !q.dead) { p = q; n++; } }
+      if (n === 1 && p.L >= 25 && !snap.has(p.id) && out.every(id => id === be.id || edges[id].v === p.u) && p.dx1*be.dx0 + p.dz1*be.dz0 > .9) { bs = p.L; be = p; }
+    }
     snap.set(be.id, 1);
     // stop point: the stop's own place along the edge, kept 18 m from the edge start (the bus fits behind it, slowing in) and 7 m from its
     // end (its front short of the junction ahead). It was clamped to 30 m from either end, so on 50 to 110 m edges the bus stood 19 to 42 m
@@ -1214,6 +1223,34 @@ export function regionalWays(ways) {
     if(pins.has(k))groundPins.add(k);
   }
   const locked=pins.size?(x,z)=>pins.has(id(x,z)):undefined;
+  // A bridge or underpass piece that ends on a ground road's line without a shared vertex (the rebuilt Busan urban expressway
+  // slip roads stop 0.1 to 0.3 m off the carriageway line) touches down there: the ground road gets a vertex at that point, or the
+  // end moves onto a vertex within 0.5 m. Ends that continue in another piece, routed ways and class 0 ground are left alone.
+  if(separate.length) {
+    const cell=new Map();
+    ground.forEach((g,a)=>{ if(!g[0])return; for(let j=2;j+3<g.length;j+=2)for(let gx=Mfloor(Mmin(g[j],g[j+2])/50);gx<=Mfloor(Mmax(g[j],g[j+2])/50);gx++)for(let gz=Mfloor(Mmin(g[j+1],g[j+3])/50);gz<=Mfloor(Mmax(g[j+1],g[j+3])/50);gz++){ const k=cellKey(gx,gz); (cell.get(k)||cell.set(k,[]).get(k)).push(a); } });
+    for(const r of separate) {
+      if(r.routed)continue;
+      for(const e of [0,1]) {
+        if(tips.get(end(r,e)).length!==1)continue;
+        const i=e?r.length-2:2,x=r[i],z=r[i+1];
+        if(x%500===0 || z%500===0)continue;
+        let best=null,bd=.25;
+        for(const a of new Set(cell.get(cellKey(Mfloor(x/50),Mfloor(z/50)))||[])) {
+          const g=ground[a];
+          for(let j=2;j+3<g.length;j+=2) { const q=segProj(x,z,g[j],g[j+1],g[j+2],g[j+3]); if(q[3]<bd){ bd=q[3]; best=[g,j,q]; } }
+        }
+        if(!best)continue;
+        const [g,j,q]=best,L=Msqrt(q[4]),at=q[0]*L;
+        if(at<.5){ r[i]=g[j]; r[i+1]=g[j+1]; }
+        else if(L-at<.5){ r[i]=g[j+2]; r[i+1]=g[j+3]; }
+        else { r[i]=Mround(q[1]*10)/10; r[i+1]=Mround(q[2]*10)/10; g.splice(j+2,0,r[i],r[i+1]); }
+        const k=end(r,e);
+        if(!tips.has(k))tips.set(k,[]);
+        tips.get(k).push([r,e]);
+      }
+    }
+  }
   const [roads,ow]=noderizeWays(ground,direction,locked);
   if(locked)roads.ports={locked,connectRamps};
   const used=new Set();

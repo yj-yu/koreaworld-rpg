@@ -25,7 +25,10 @@ const col = s => { s = s.trim(); let m;
   throw new Error('color ' + s); };
 const W = [[255, 255, 255], 1];
 // 규칙에서 속성 값 하나
-const prop = (css, sel, name) => { const esc = sel.replace(/[.*+?^${}()|[\]\\#]/g, '\\$&'); const m = new RegExp(`(?:^|[}\\n\\x60'])\\s*${esc}\\s*\\{([^}]*)\\}`).exec(css); assert.ok(m, 'rule ' + sel); const v = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(m[1]); return v ? v[1].trim() : null; };
+// 같은 선택자의 규칙이 여럿이면 뒤에 온 값이 이긴다(quests.css는 배치 규칙과 색 규칙을 나눠 쓴다). var(--이름)은 src/ui/panels.css와 index.html의 정의로 푼다.
+const vars = fs.readFileSync(path.join(ROOT, 'src/ui/panels.css'), 'utf8') + html;
+const deref = v => { const m = /^var\((--[\w-]+)\)$/.exec(v || ''); if (!m) return v; const d = new RegExp(`${m[1]}\\s*:\\s*([^;}]+)`).exec(vars); assert.ok(d, 'variable ' + m[1]); return d[1].trim(); };
+const prop = (css, sel, name) => { const esc = sel.replace(/[.*+?^${}()|[\]\\#]/g, '\\$&'); const re = new RegExp(`(?:^|[}\\n\\x60'])\\s*${esc}\\s*\\{([^}]*)\\}`, 'g'); let m, n = 0, out = null; while ((m = re.exec(css))) { n++; const v = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(m[1]); if (v) out = v[1].trim(); } assert.ok(n, 'rule ' + sel); return deref(out); };
 const worst = (layers, text, alpha = 1) => {
   let w = Infinity;
   for (const scene of [[255, 255, 255], [0, 0, 0]]) { let bg = scene; for (const [c, a] of layers) bg = over(c, a, bg); const [tc, ta] = text; w = Math.min(w, ratio(over(tc, ta * alpha, bg), bg)); }
@@ -73,11 +76,13 @@ assert.ok(!/font-size:\s*11(\.5)?px/.test(qcss.match(/#quest-modal \.qcard small
 
 // 3. UI 크기(--uiz, public/ui/menu.js 의 글자,화면 크기)를 따름
 for (const sel of ['#city-banner', '#rail-card', '#city-quiz', '#view-hint', '#journey-radio', '#journey-code', '#photo-frame .pf-t', '#photo-frame .pf-h']) assert.ok(new RegExp(`body\\.ui-z ${sel.replace(/[.#]/g, m => '\\' + m)}[^{]*\\{[^}]*scale:var\\(--uiz\\)`).test(src), 'ui scale ' + sel);
-assert.ok(/body\.ui-z #quest-modal \.qpanel \{[^}]*zoom: var\(--uiz\)[^}]*width: min\(760px, calc\(94vw \/ var\(--uiz, 1\)\)\)/.test(qcss), 'J window follows the UI scale and stays inside the screen');
+// HUD 재설계(ab5e3c58a) 뒤: 확대는 .qpanel 기본 규칙에, 폭과 높이는 뒤의 규칙에서 화면 크기를 --uiz로 나눈 값 안에 둔다.
+assert.ok(/#quest-modal \.qpanel \{[^}]*zoom: var\(--uiz, ?1\)/.test(qcss) && /#quest-modal \.qpanel \{[^}]*width: min\(\d+px, ?calc\(\(100vw - \d+px\) \/ var\(--uiz, ?1\)\)\)[^}]*max-height: min\(\d+px, ?calc\(\(100dvh - \d+px\) \/ var\(--uiz, ?1\)\)\)/.test(qcss), 'J window follows the UI scale and stays inside the screen');
 assert.ok(fs.readFileSync(path.join(ROOT, 'public/ui/menu.js'), 'utf8').includes("D.body.style.setProperty('--uiz', s.zoom / 100)"), 'the game sets --uiz');
 
 // 4. 키보드 초점 고리, 움직임 줄이기
-assert.ok(/#quest-modal button:focus-visible \{ outline: 2px solid #ffd36b/.test(qcss));
+// HUD 재설계 뒤 J 창의 초점 고리는 창들이 함께 쓰는 규칙(src/ui/panels.css)에 있다: #quest-modal 안의 모든 초점에 2px 실선.
+assert.ok(/:is\([^)]*#quest-modal[^)]*\) :focus-visible \{\s*outline: 2px solid #[0-9a-f]{6}/.test(vars), 'J window focus ring');
 assert.ok(src.includes('#city-quiz button:focus-visible{outline:2px solid #ffd36b') && src.includes('#journey-code button:focus-visible,#journey-code textarea:focus-visible{outline:2px solid #ffd36b'));
 assert.ok((src.match(/prefers-reduced-motion:reduce/g) || []).length >= 3 && src.includes('#view-hint .vh-a{animation:none}'));
 

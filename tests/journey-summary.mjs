@@ -28,7 +28,7 @@ let execOk = false;
 globalThis.document = { createElement: el, head: { appendChild() {} }, body: { appendChild() {}, classList: { toggle() {}, contains: () => false } }, documentElement: { style: { setProperty() {} } }, execCommand: () => execOk };
 const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 globalThis.setTimeout = fn => (timers.push(fn), timers.length); globalThis.clearTimeout = () => {};
-let poll = null; globalThis.setInterval = fn => ((poll = fn), { unref() {} });
+let poll = null; globalThis.setInterval = fn => ((poll ||= fn), { unref() {} }); // the first interval is the position poll (a later one closes a left city's quiz and radio, cbc85999)
 const clip = [];
 Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async t => { clip.push(t); } } }, configurable: true, writable: true });
 const O = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root), 'utf8')).origin;
