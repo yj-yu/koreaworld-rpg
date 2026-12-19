@@ -764,6 +764,19 @@ export function create(X) {
   const BP = import(/* @vite-ignore */ new URL('god/body.js', D.baseURI).href).catch(() => null);
   let request = 0;
   const playable = n => n?.uuid && !isKid(n) && n.plan?.length && n.anchors?.home && !String(n.uuid).includes(':fam:');
+  // 20차 비평: 다시 불러오면 깃든 사람, 자리, 시각을 다 잃었다. 깃든 동안 5초마다, 탭을 숨기거나 닫을 때 이어하기 칸을 적는다
+  //   (index.html이 12시간 안의 칸이면 첫 단추를 '이어서 살기'로 바꾸고 npc-spawn.js가 그 시각, 그 자리로 다시 깃든다)
+  const CONT_KEY = 'seoulworld-rpg.cont.v1', NEED_KEY = 'seoulworld-rpg.needs.v1';
+  const saveCont = () => { try {
+    const p = G()?.st?.pos;
+    if (!life || life.online || !p || S.disposed || !Number.isFinite(p.x)) return;
+    const [lat, lon] = toLL(p.x, p.z);
+    svJ(CONT_KEY, { u: life.n.uuid, nm: life.n.displayName, pl: S.curGu || life.n.districtShort || '', h: +(S.simClockH ?? effH()).toFixed(3), t: Date.now(), lat: +lat.toFixed(6), lon: +lon.toFixed(6) });
+  } catch {} };
+  // T 키, 시계 누르기, 하늘 바꾸기 메뉴는 모두 env.cycleTod 를 부른다: 깃든 동안은 그 사람의 시계를 앞당긴다 (skipBand)
+  if (env && !env.__skipT) { const c0 = env.cycleTod; env.__skipT = 1; env.cycleTod = (...a) => skipBand() ?? c0.apply(env, a); }
+  let contT = 0; // lifeStep이 5초마다 부른다 (따로 타이머를 두지 않음)
+  globalThis.addEventListener?.('pagehide', saveCont); D.addEventListener?.('visibilitychange', () => { if (D.hidden) saveCont(); });
   async function liveAs(n, quiet, hr, arrival) {
     if (arrival) arrival.life = null;
     if (n && !playable(n)) return;
@@ -788,11 +801,12 @@ export function create(X) {
     const q0 = life?.wk ? await g?.ensureQuests?.()?.catch?.(() => null) : null;
     if (ticket !== request || S.disposed) return;
     if (life?.wk) { payWork(life, life.wk, q0); life.wk = null; }
+    if (life) { const nn = g?.life?.state?.n; if (nn) try { const m = ldJ(NEED_KEY, {}) || {}, t = Date.now(); m[life.n.uuid] = { t, n: { soc: nn.soc, ene: nn.ene, fun: nn.fun, hun: nn.hun, hyg: nn.hyg } }; for (const k of Object.keys(m)) if (!(t - m[k].t < 864e5)) delete m[k]; svJ(NEED_KEY, m); } catch {} }
     let r;
     try {
       const ls = globalThis.localStorage, prev = ls?.getItem(lifeKey);
       if (n) ls?.setItem(lifeKey, n.uuid);
-      else ls?.removeItem(lifeKey);
+      else { ls?.removeItem(lifeKey); ls?.removeItem(CONT_KEY); }
       try {
         r = body.switchTo(n?.uuid || 'me', n, { find: findNpc, toXZ: (la, lo) => [toX(lo), toZ(la)] });
       } catch (error) {
@@ -849,17 +863,24 @@ export function create(X) {
       // 떠나 있던 사이 이 사람이 스스로 산 몫: 월급이 들어오고 생활비가 나갔다 (body.js settleWallet, 단순화)
       if (x && !quiet && (x.inc || x.out)) { const w = v => v.toLocaleString() + (window.__i18n?.on ? ' won' : '원'), W = x.pay ? WT : WT0; setTimeout(() => active === life && onToast?.((window.__i18n?.tr?.(W) ?? W).replace('{n}', n.displayName).replace('{i}', w(x.inc)).replace('{s}', w(x.save)).replace('{o}', w(x.out)) + (x.ad > 0 ? ' ' + (window.__i18n?.tr?.(WA) ?? WA).replace('{v}', w(x.ad)) : '')), 4200); } if (quiet && !seed) return; return syP().then(() => { if (life !== active) return; const s = PY?.state(n), p = s?.p, U = SJ?.ui || {};
       const v = seed && n.sim && dailyNeeds(n, onlineHour() ?? S.simClockH ?? effH());
-      const need = seed && p ? { soc: p.lonely && !s.r.friend ? 25 : p.iso ? 45 : 70, ene: p.stress ? 40 : p.timePoor ? 50 : 75, fun: p.ls <= 5 ? 35 : p.ls >= 8 ? 80 : 60, hun: 70, hyg: 80 } : void 0;
+      // 20차 비평: 같은 사람에게 다시 깃들면 욕구가 늘 같은 70/40/60/70/80으로 돌아갔다 (몸 저장이 밀려나면 새 몸). 떠날 때 적어 둔 그 사람의 욕구(하루 안)를 먼저 쓴다
+      const rem = seed && (ldJ(NEED_KEY, {}) || {})[n.uuid], remN = rem && Date.now() - rem.t < 864e5 ? rem.n : null;
+      const need = remN ? { ...remN } : seed && p ? { soc: p.lonely && !s.r.friend ? 25 : p.iso ? 45 : 70, ene: p.stress ? 40 : p.timePoor ? 50 : 75, fun: p.ls <= 5 ? 35 : p.ls >= 8 ? 80 : 60, hun: 70, hyg: 80 } : void 0;
       // 초기 몸에만 오늘의 식사와 수면, 만남을 반영한다. 저장된 몸으로 돌아오면 그대로 이어 간다.
-      if (need && v) {
+      if (need && v && !remN) {
         need.hun = round(v.hun * 100);
         for (const k of ['ene', 'soc', 'fun']) need[k] = round(need[k] * .35 + v[k] * 65);
       }
-      const tx = p ? fmtTpl(U.live, [pn(n.displayName), SJ.sitT?.[s.r.friend ? 'relief' : s.t.sit] || '', p.ls]) : '';
-      dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'possess', need, t: tx, quiet: !!quiet } })); quiet || !tx || setTimeout(() => active === life && onToast?.(tx), 2600); }); });
+      // 20차 비평: 같은 사람에게 다시 깃들 때마다 같은 '🧠 마음' 알림이 5번 떴고, '돈 걱정이 큽니다'가 삶의 만족 7.7/10과 맞지 않았다.
+      //   만족이 7 이상이면 '걱정은 있지만 대체로 만족'으로, 알림은 사람마다 하루 한 번 (mind.v1)
+      const sk = s.r.friend ? 'relief' : s.t.sit, sk2 = p && p.ls >= 7 && SJ.sitT?.[sk + '_ok'] ? sk + '_ok' : sk;
+      const tx = p ? fmtTpl(U.live, [pn(n.displayName), SJ.sitT?.[sk2] || '', p.ls]) : '';
+      const mk = 'seoulworld-rpg.mind.v1', mm = ldJ(mk, {}) || {}, dk = new Date(Date.now() + 324e5).toISOString().slice(0, 10), seenMind = mm[n.uuid] === dk;
+      if (tx && !quiet && !seenMind) { mm[n.uuid] = dk; for (const k of Object.keys(mm)) if (mm[k] !== dk) delete mm[k]; svJ(mk, mm); }
+      dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'possess', need, t: tx, quiet: !!quiet } })); quiet || !tx || seenMind || setTimeout(() => active === life && onToast?.(tx), 2600); }); });
     // 12차 비평: 깃든 몸은 그 시각 일과의 자리(일터, 집, 가게, 출퇴근길이면 그 비율만큼 간 곳) 둘레 보도에서 시작한다 (public/npc/life-spawn.js).
     //   시각을 정해 깃들 때와 서랍에서 고를 때만 옮기고, 조용한 이어하기는 지금 자리 그대로
-    const hm = n.anchors.home, sp = (!quiet || hr != null) && g?.teleport && spotAt(n, S.simClockH, nearLeisure);
+    const hm = n.anchors.home, sp = (!quiet || hr != null) && !arrival?.keep && g?.teleport && spotAt(n, S.simClockH, nearLeisure);
     if (!quiet) { if (!sp || sp.b[3] === 'home' && sp.f >= 1 || sp.f === 0 && sp.b[2] === 'commute_transit') onToast?.(trTpl(L.go, [pn(n.displayName), hm.label], [1])); closeDrawer(); }
     render();
     if (sp) {
@@ -910,6 +931,7 @@ export function create(X) {
   let QW = null;
   const wonNow = () => { if (!QW) G()?.ensureQuests?.()?.then?.(q => { QW = q; }, () => {}); const w = QW?.state?.won; return Number.isFinite(w) ? w : undefined; };
   const HOME_MEAL = 3000; // 집에서 차린 한 끼 장보기 몫 (원, 추정)
+  const atHomeNow = (n, px, pz) => { const h = n?.anchors?.home; return !!h && d2(toX(h.lon), toZ(h.lat), px, pz) <= 80; };
   function homeMeal(l) {
     dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'eat', w: .8, slot: 1 } }));
     G()?.ensureQuests?.()?.then?.(q => { if (life !== l || !q?.addWon) return; const v = Math.min(HOME_MEAL, q.state?.won ?? 0); if (v > 0 && q.addWon(-v) !== false && !ffNote({ meal: 1 })) onToast?.(trTpl('🍚 집밥으로 한 끼 (장보기 몫, 추정) -{0}원', [v.toLocaleString()])); }, () => {});
@@ -967,15 +989,39 @@ export function create(X) {
     if (act === 'errand_shop' && an === life.n.anchors.home && life.sg.none) { const [lat, lon] = toLL(px, pz); return { lat, lon, label: '이 동네' }; }
     return null;
   }
+  // 20차 비평: 깃든 동안 T(하늘 바꾸기, 시계 누르기)는 '노을' 알림만 띄우고 하늘은 그 사람의 시계로 곧 되돌아갔다.
+  //   깃든 몸의 시계를 다음 시간대(그 자리의 실제 해 뜨고 지는 시각, todIdx) 들머리까지 15분씩 빨리 감는다. 60배속과 같은 길
+  //   (lifeStep: 일과 칸을 게임 시각으로 넘기고 놓침, 돈, 요약은 '하루 요약' 한 장으로), 하늘도 그 시각을 따른다.
+  //   깃들지 않았으면 null (env.cycleTod 그대로), 버스나 함께하기 중이면 0과 한 줄 알림
+  let skipping = 0;
+  function skipBand() {
+    const g = G(), p = g?.st?.pos;
+    if (!life || !p) return null;
+    const tf = g?.traffic, rd = (typeof tf === 'function' ? tf() : tf)?.riding;
+    if (life.online || onlineHour() != null || rd) { onToast?.(trTpl(rd ? '버스를 타는 동안은 시간을 건너뛸 수 없어요' : '함께하기에서는 한국 시간과 같은 속도로 흘러요', [])); return 0; }
+    const [la, lo] = toLL(p.x, p.z), h0 = S.simClockH ?? effH(), i0 = todIdx(h0, la, lo);
+    let n = 1; while (n < 96 && todIdx((h0 + n * .25) % 24, la, lo) === i0) n++;
+    const sm = S.speedMult; S.speedMult = Math.max(60, sm);
+    // 건너뛰는 동안 2시간마다 나던 요약은 모아 두었다가 '앞당겼어요' 다음에 한 번만 (요약이 먼저, 시각이 늦게 뜨던 순서)
+    // 지나간 시각의 일과 알림은 띄우지 않는다 (src/main.js toast가 __skipQuiet 동안 버림, 요약 한 장에 모음)
+    skipping = globalThis.__skipQuiet = 1;
+    try { for (let i = 0; i < n && life; i++) { S.lifeP = [p.x, p.z]; S.lifeHow = ''; lifeStep(22.5, p.x, p.z); } } finally { S.speedMult = sm; skipping = globalThis.__skipQuiet = 0; }
+    if (!life) return 0;
+    { const t0 = '⏩ {0} 씨의 시계를 {1}까지 앞당겼어요'; onToast?.(fmtTpl(globalThis.__i18n?.on ? globalThis.__i18n.tr(t0) : t0, [pn(life.n.displayName), fmtClk(S.simClockH)])); }
+    if (life.ffs) ffFlush(S.simClockH, true);
+    render();
+    return 1;
+  }
   function lifeStep(dt, px, pz) {
     cls(tickerEl, 'show', 0);
+    if (!skipping) { const tn = Date.now(); if (tn - contT > 5e3) { contT = tn; saveCont(); } }
     const g0 = G(), tf = g0?.traffic, how = (typeof tf === 'function' ? tf() : tf)?.riding ? 'bus' : st.mode === 'walk' && !st.seat && !st.inCar ? 'walk' : '';
     const L = ui.lv, n = life.n, h = lifeHour(S, dt, effH, px, pz, how), b = planAt(n, h), ti = todIdx(h, ...toLL(px, pz)), g = G();
     const prevDay = life.done, today = syncDay(life, h);
     if (prevDay && today !== prevDay && !life.online) dayEnd(life);
     if (!life.ffs) life.wLast = wonNow(); // 요약의 '쓴 돈'은 지갑이 줄어든 만큼 (19차)
     globalThis.__ffQuiet = ffOn(); // public/life/life.js 욕구 알림을 빨리 감는 동안 멈춘다
-    if (life.ffs) ffFlush(h, !ffOn());
+    if (life.ffs && !skipping) ffFlush(h, !ffOn());
     if (life.orderSet !== today) {
       const previous = life.orders;
       resumeOrders(life, g, h);
@@ -1006,15 +1052,20 @@ export function create(X) {
     const changed = k !== life.k;
     if (changed) {
       // 15차 비평: 장보기 칸을 놓치면 말없이 '집에서 쉬기, 도착'으로 넘어갔다. 가게 일과를 못 마쳤으면 짧게 알린다
-      const missed = life.k && life.mk && !life.done.has(life.k) && life.done === today, miss = missed ? trTpl('놓친 일과: {0}', [life.mk]) + '. ' : '';
-      if (missed && /^lunch_local/.test(life.k.replace(/^[\d.]+/, ''))) homeMeal(life); // 19차 비평: 사 먹지 못한 끼니는 집밥으로 (배고픔이 7시간 바닥에 머물지 않게)
+      // 20차 비평: 버스에 앉아 있는 동안 '놓침'과 집밥 값(-3,000원)이 떴다. 탄 동안의 놓침은 내린 뒤 한 번에 알리고,
+      //   사 먹지 못한 끼니의 집밥은 집(80 m 안)에 있을 때만 (아니면 집에 닿을 때)
+      const missed = life.k && life.mk && !life.done.has(life.k) && life.done === today, riding = how === 'bus', miss = missed && !riding ? trTpl('놓친 일과: {0}', [life.mk]) + '. ' : '';
+      if (missed && riding) (life.missQ ||= []).push(life.mk);
+      if (missed && /^lunch_local/.test(life.k.replace(/^[\d.]+/, ''))) { if (!riding && atHomeNow(n, px, pz)) homeMeal(life); else life.mealDue = 1; } // 19차 비평: 사 먹지 못한 끼니는 집밥으로 (배고픔이 7시간 바닥에 머물지 않게)
       life.k = k;
       life.slot = orderSlot(b);
       // 18차 비평: 틀과 칸(일과 이름, 장소)을 따로 옮긴다. 빨리 감기 중에는 요약에만 센다
-      if (ffNote({ miss: missed ? 1 : 0 })) ffFlush(h);
+      if (ffNote({ miss: missed && !riding ? 1 : 0 }) && !skipping) ffFlush(h);
       else if (!life.done.has(k)) onToast?.(miss + trTpl(suggestions[b[2]] || L.now, [fmtClk(h), ak, an.label], [2]));
       else if (miss) onToast?.(miss.trim());
     }
+    if (how !== 'bus' && life.missQ) { const q = life.missQ; life.missQ = null; if (!ffNote({ miss: q.length })) { const I = globalThis.__i18n, t = x => I?.on ? I.tr(x) : x; onToast?.(fmtTpl(t('놓친 일과: {0}'), [q.map(t).join(', ')])); } }
+    if (life.mealDue && how !== 'bus' && atHomeNow(n, px, pz)) { life.mealDue = 0; homeMeal(life); }
     life.mk = SHOP_KINDS[b[2]] && !life.sleeping ? ak : '';
     const dir = (x, z) => ui.rd.dirs[round(((atan2(x - px, pz - z) * 57.3 + 360) % 360) / 45) & 7];
     const pay = (xp, won, m, mt, la, lo) => {
@@ -1103,7 +1154,7 @@ export function create(X) {
     // 16차 비평: 계산대에서 E를 누를 수 있는데도 HUD가 '2m'였다. E가 계산대 주문이면 '여기'
     const cwE = cw && g?.interact?.current?.inRoom && g.interact.current.kind === 'shop';
     const go = cwE ? `${now} <span class="hm-d">${sp('여기')}</span>` : tg ? `${now} <span class="hm-d">${km(round(d2(tg.x, tg.z, px, pz)))}</span> ${rd(dir(tg.x, tg.z))}` : pdW ? `${now} ${sp('✓ 이 근무 임금은 이미 받음')}` : wk ? `${now} <span class="hm-d">${sp(fmtTpl('{0}시간, +{1}원', [wk.hrs.toFixed(1), (round(wk.hrs * hourly(n) / 10) * 10).toLocaleString()]))}</span> <span class="hm-r">~${fmtClk(b[1] % 24)}</span>` : ok ? (nr ? `<span class="hm-k">${now} ✓, </span><span class="hm-e">${HM_ICON[nt] || '👉'}</span> <span class="hm-r">${fmtClk(nr[0])}</span> ${tn(nm(nt))} <span class="hm-d">${km(nd)}</span> ${rd(dir(toX(na.lon), toZ(na.lat)))}` : now + `<span class="hm-o">, ${sp(L.ok)}</span>`) : `${now} <span class="hm-d">${km(d)}</span> ${rd(dir(tx, tz))}`;
-    const ht = `<div class="hm-a"${!ok || (nr && !wk && !pdW) ? ' data-route' : ''}>${go}<span class="hm-p">, ${cw ? sp('계산대에서 주문하기') : via ? `${sp('경유:')} <span data-pl>${esc(/역$/.test(via.label) ? via.label : via.label + '역')}</span>, ${sp('그다음')} <span ${an.shop ? 'data-ps' : 'data-pl'}>${esc(an.label)}</span>` : `${!ok && an.pre ? `<span class="hm-x">${sp(an.pre)} </span>` : ''}<span ${an.talk && !ok ? 'data-pn' : an.shop && !(nr && !wk) ? 'data-ps' : 'data-pl'}>${esc((nr && !wk ? na : an).label)}</span>`}</span><i class="hm-v" aria-hidden="true">▾</i></div>`
+    const ht = `<div class="hm-a"${!ok || (nr && !wk && !pdW) ? ' data-route' : ''}>${go}<span class="hm-p"><span class="hm-cm">, </span>${cw ? sp('계산대에서 주문하기') : via ? `${sp('경유:')} <span data-pl>${esc(/역$/.test(via.label) ? via.label : via.label + '역')}</span>, ${sp('그다음')} <span ${an.shop ? 'data-ps' : 'data-pl'}>${esc(an.label)}</span>` : `${!ok && an.pre ? `<span class="hm-x">${sp(an.pre)} </span>` : ''}<span ${an.talk && !ok ? 'data-pn' : an.shop && !(nr && !wk) ? 'data-ps' : 'data-pl'}>${esc((nr && !wk ? na : an).label)}</span>`}</span><i class="hm-v" aria-hidden="true">▾</i></div>`
       + (life.q ? `<div class="hm-n">📦 <span data-pn>${esc(life.q.m.displayName)}</span>: <span data-pl>${esc(life.q.l)}</span> ${round(d2(life.q.x, life.q.z, px, pz))}m ${sp(dir(life.q.x, life.q.z))}</div>` : nextLine(g, px, pz, ok, dir))
       + `<div class="hm-c"><b data-pn>${esc(n.displayName)}</b> (${sp(n.age + '세')}, ${sp(occOf(n))}) ${fmtClk(h)}</div>`;
     life.goalD = ok ? nd : d;
@@ -1540,5 +1591,5 @@ export function create(X) {
     el(NK[9]).value = cfg.tier = on ? LM : 'tier0'; el('c-model').value = cfg.model = ui.dc[on ? 'wm' : 'model']; lmPick(on); render(); return on;
   };
   const canMeet = a => !!a?.npc && canChat(a.npc,a) && inEarshot(a);
-  return { render, openDrawer, liveAs, lifeStep, sendUtterance, chat, meetingSpot, atMeeting, canMeet, canContact, injectTopic, lm, get hasMeeting() { return !!waiting; }, get life() { return life; } };
+  return { render, openDrawer, liveAs, lifeStep, skipBand, sendUtterance, chat, meetingSpot, atMeeting, canMeet, canContact, injectTopic, lm, get hasMeeting() { return !!waiting; }, get life() { return life; } };
 }

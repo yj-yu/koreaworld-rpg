@@ -118,7 +118,8 @@ console.log('[PASS] Seat offers use real boarding, same vehicle, one per ride, s
   const panel = ridePanel(G);
   panel.start();panel.start();
   assert.equal(timers.size,1);
-  assert.equal(classes.size,0);
+  // 20차: 자리 카드가 없을 때도 탄 동안은 노선과 다음 정류장 한 줄이 보인다
+  assert.ok(classes.has('on') && boxes[0].innerHTML.includes('🚌 <b>143</b>'));
   tickets.board(local,{uuid:'a',displayName:'Test'});
   const poll = [...timers][0];
   poll();

@@ -211,20 +211,20 @@ export function createStreetTraffic() {
   // 실제로 지나는 노선 중 차체 색이 맞는 것, 이름은 종류(간선, 지선 등), 배차 간격은 그 노선의 실제 배차(분). 없으면 아래 OSM route_ref 로
   const COLC = { blue: 0, red: 1, green: 2, yellow: 3 };
   let RB = null, rbAsk = 0;
+  const EST_BUS = '시내버스 (노선 추정)';
   function busRoutesReal(tr, P) {
     for (const ag of tr.agents) {
-      if (!ag.isBus || !ag.active || catOf(ag) < 0 || tr.riding?.lineNo === ag.lineNo) continue;
+      if (!ag.isBus || !ag.active || ag.edge?.kr || catOf(ag) < 0 || tr.busTrip?.bus === ag) continue;
       const c = catOf(ag), x = ag.motion[4], z = ag.motion[6];
-      if ((x - P.x) ** 2 + (z - P.z) ** 2 > 4e6 || (x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2.25e6) continue;
-      ag._rtX = x; ag._rtZ = z;
-      for (const r of [300, 800]) {
-        const got = new Map();
-        for (const [, st] of RB.near(x, z, r)) for (const q of st.routes) if (COLC[q.color] === c) got.set(q.no, q);
-        if (!got.size) continue;
-        const a = [...got.values()].sort((p, q) => (p.no < q.no ? -1 : 1)), q = a[floor(hash(ag.slot, ag.spawnN) * a.length)];
-        ag.lineNo = q.no; ag.lineName = q.kind; if (q.term) ag.headwayMin = q.term;
-        break;
-      }
+      // 20차: OSM 경로와 같은 규칙 (250 m 안 정류소를 지나는 노선만, 없으면 번호 없이 노선 추정)
+      if (ag._rtS === ag.spawnN && (x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2500) continue;
+      ag._rtX = x; ag._rtZ = z; ag._rtS = ag.spawnN;
+      const got = new Map();
+      for (const [, st] of RB.near(x, z, 250)) for (const q of st.routes) if (COLC[q.color] === c) got.set(q.no, q);
+      if (got.has(ag.lineNo)) continue;
+      if (!got.size) { ag.lineNo = ''; ag.lineName = EST_BUS; continue; }
+      const a = [...got.values()].sort((p, q) => (p.no < q.no ? -1 : 1)), q = a[floor(hash(ag.slot, ag.spawnN) * a.length)];
+      ag.lineNo = q.no; ag.lineName = q.kind; if (q.term) ag.headwayMin = q.term;
     }
   }
   function busRoutes(tr, P) {
@@ -236,24 +236,25 @@ export function createStreetTraffic() {
     for (let i = 0; i < rtIdx.length; i += 2) if (Math.abs(rtIdx[i] - gx) <= 1 && Math.abs(rtIdx[i + 1] - gz) <= 1) want.add(rtIdx[i] + '_' + rtIdx[i + 1]);
     for (const k of want) if (!RTT.has(k)) { RTT.set(k, null); fetch(new URL(`busb/b_${k}.json`, document.baseURI)).then(r => r.json()).then(o => { RTT.set(k, o); Object.assign(RT, o); }, () => {}); }
     for (const [k, o] of RTT) if (!want.has(k) && o) { RTT.delete(k); for (const c in o) delete RT[c]; }
+    // 20차 비평: 노선 번호가 지도와 맞지 않았다 (노원구의 740번, 홍대입구역의 5516번). 정류장 자료(OSM route_ref)에서 그 노선이 250 m 안
+    //   정류장에 서는 버스만 실제 번호를 달고, 50 m 갈 때마다(그리고 새로 나타날 때) 다시 본다 (늦어도 300 m 안). 지금 번호가 둘레 노선에 있으면 그대로,
+    //   아니면 둘레 노선 가운데 하나, 둘레에 맞는 노선이 없으면 번호 없이 '시내버스 (노선 추정)'. 플레이어가 탄 버스는 그대로
+    const ready = [...RTT.values()].every(Boolean);
     for (const ag of tr.agents) {
-      if (!ag.isBus || !ag.active || catOf(ag) < 0 || tr.riding?.lineNo === ag.lineNo) continue;
+      if (!ag.isBus || !ag.active || ag.edge?.kr || catOf(ag) < 0 || tr.busTrip?.bus === ag) continue;
       const c = catOf(ag), x = ag.motion[4], z = ag.motion[6];
-      // 마지막으로 고른 자리에서 1.5 km 안이면 그대로(다시 나타나거나 순간이동하면 새로 고른다)
-      if ((x - P.x) ** 2 + (z - P.z) ** 2 > 4e6 || (x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2.25e6) continue;
-      for (const r of [300, 800]) {
-        const got = new Set(), cx = floor(x / 1000), cz = floor(z / 1000);
-        for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const st of RT[(cx + i) + ',' + (cz + j)] || []) {
-          if (!st[4] || (st[0] - x) ** 2 + (st[1] - z) ** 2 > r * r) continue;
-          for (const q of st[4].split(';')) { const t = q.trim(); if (RCAT[c][0].test(t)) got.add(t); }
-        }
-        if (!got.size) continue;
-        const a = [...got].sort();
-        ag.lineNo = a[floor(hash(ag.slot, ag.spawnN) * a.length)]; ag.lineName = RCAT[c][1]; ag._rtX = x; ag._rtZ = z;
-        break;
+      if (ag._rtS === ag.spawnN && (x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2500) continue;
+      const got = new Set(), cx = floor(x / 1000), cz = floor(z / 1000);
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const st of RT[(cx + i) + ',' + (cz + j)] || []) {
+        if (!st[4] || (st[0] - x) ** 2 + (st[1] - z) ** 2 > 62500) continue;
+        for (const q of st[4].split(';')) { const t = q.trim(); if (RCAT[c][0].test(t)) got.add(t); }
       }
-      // 정류장 타일이 다 왔는데도 근처에 맞는 노선이 없으면 다시 찾지 않는다
-      if (ag._rtX !== x && [...RTT.values()].every(Boolean)) { ag._rtX = x; ag._rtZ = z; }
+      if (!got.size && !ready) continue; // 정류장 타일을 받는 중
+      ag._rtX = x; ag._rtZ = z; ag._rtS = ag.spawnN;
+      if (got.has(ag.lineNo)) continue;
+      const a = [...got].sort();
+      if (a.length) { ag.lineNo = a[floor(hash(ag.slot, ag.spawnN) * a.length)]; ag.lineName = RCAT[c][1]; }
+      else { ag.lineNo = ''; ag.lineName = EST_BUS; }
     }
   }
   // 회전 금지(data/turn-bans.json, OSM 회전 제한 via Overture, scripts/fetch-overture-turn-bans.py + build-turn-bans.mjs):

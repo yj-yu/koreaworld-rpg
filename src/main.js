@@ -355,8 +355,10 @@ const toastQ = []; let toastT = 0, toastCur = '', toastPri = 0, toastHud = 0, to
 const STALE = /건너뛰기/, REWARD = /XP|\d원|🎉|🏆|🗺️|🎁|💰/;
 addEventListener('pointerdown', e => { if (e.target.closest?.('button, a, input, select, label, [role=button], [data-a], [data-k]') && !e.target.closest('#mb-stickzone, #mb-look-zone, #mb-stick')) toastIn = performance.now(); }, true); // 스틱과 화면 끌기는 누른 일이 아님
 addEventListener('keydown', e => { if (!e.repeat && !/^(Key[WASDQ]|Arrow|Shift|Space|Control|Alt)/.test(e.code)) toastIn = performance.now(); }, true);
+// 20차 비평: 폰에서 같은 알림('하루를 마쳤어요', 안내, '+10 XP')이 10~15초 사이로 두 번 떴다. 다 보인 같은 말은 20초 안에 다시 띄우지 않는다
+const toastSeen = new Map();
 function toast(msg, pri) {
-  if (!msg || msg === toastCur || toastQ.some(q => q[0] === msg)) return;
+  if (!msg || globalThis.__skipQuiet || msg === toastCur || toastQ.some(q => q[0] === msg) || performance.now() - (toastSeen.get(msg) ?? -1e9) < 2e4) return;
   pri = msg.startsWith('📍') ? 2 : +(pri === true || performance.now() - toastIn < 800); // 2: 도착한 곳, 1: 누른 일의 답, 0: 보통
   toastQ.splice(pri > 1 ? 0 : pri ? toastQ.filter(q => q[2]).length : toastQ.length, 0, [msg, performance.now(), pri]);
   if (toastQ.length > 4) { const i = toastQ.findIndex(q => !q[2]); toastQ.splice(i < 0 ? 4 : i, 1); }
@@ -374,7 +376,7 @@ function toastNext(cut) {
     return void (toastT = setTimeout(toastNext, 500));
   if (!ph && (b.contains('ui-modal') && b.contains('mb-touch') || D.querySelector('#god-wake, #life-win.on, #npc-drawer.open, #quest-modal[style*="flex"], body.map-open'))) return void (toastT = setTimeout(toastNext, 500));
   toastEl = ph || $(HP[8]); if (!toastEl) return;
-  const q = toastQ.shift(); toastEl.textContent = toastCur = q[0]; toastPri = q[2]; toastHud = !ph; toastEl.style.opacity = 1; toastAt = performance.now();
+  const q = toastQ.shift(); toastSeen.set(q[0], performance.now()); if (toastSeen.size > 60) toastSeen.delete(toastSeen.keys().next().value); toastEl.textContent = toastCur = q[0]; toastPri = q[2]; toastHud = !ph; toastEl.style.opacity = 1; toastAt = performance.now();
   const rd = REWARD.test(q[0]) || q[0].length > 40 ? Mn(6500, Mx(2200, q[0].length / 14 * 1e3)) : 0; // 보상과 긴 안내: 읽을 시간
   const ms = Mx(rd, toastQ.length ? 1500 : 2200); toastEnd = toastAt + ms; toastT = setTimeout(toastNext, ms);
 }

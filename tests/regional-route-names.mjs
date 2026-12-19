@@ -121,6 +121,6 @@ for (const [no, name, tag] of [['3', nm, 'day'], ['N3', '심야 ' + nm, 'night']
     if (tag === 'night') assert.ok(/N\{\w+\}번/.test(k) && !/[가-힣]/.test(EN[k]) && /[Nn]ight/.test(EN[k]), `night key '${k}' -> '${EN[k]}'`);
   }
 }
-assert.ok(fs.readFileSync(path.join(ROOT, 'src/traffic/index.js'), 'utf8').includes('fmt(T.stop, { stop: e.sn, no: shNo(ag) })'), 'stop toast shows the clean number');
+assert.ok(fs.readFileSync(path.join(ROOT, 'src/traffic/index.js'), 'utf8').includes("fmt(bT('stop', ag), { stop: e.sn, no: shNo(ag) })"), 'stop toast shows the clean number');
 console.log(`[PASS] regional route names: ${nPlace} of ${nStop} stop names give a place name, all clean; ${nR} routes in ${nCity} cities named from places (${nFall} fallback ends); night toasts have English patterns`);
 process.exit(0);

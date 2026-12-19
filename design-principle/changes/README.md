@@ -12,4 +12,10 @@ The PR gallery compares the same screens on `main` 465bae7a6 and feature revisio
 
 The additional home and PC cafe loading screens compare `main` 7d22e698d with feature revision 6b0d9eb01.
 
+**[크리틱 20차 3장면 / Critic round 20, 3 views](critic-r20/README.md)**
+
+시작 화면 이어하기, 깃든 뒤 접힌 장소 카드, 부산 퀴즈와 성격 질문을 `main` d68a498db와 작업 브랜치 68ba11e98에서 비교했다.
+
+Start screen Continue, the collapsed place card after possessing, and the Busan quiz with the survey compare `main` d68a498db with feature revision 68ba11e98.
+
 [디자인 원칙](../README.md)　[Design principles](../README.en.md)

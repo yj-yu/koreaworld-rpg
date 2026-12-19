@@ -408,6 +408,18 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     else if (c && c.petAt == null) html = `<b>🐈 길고양이: ${c.coat.name}</b><div><small>천천히 걸어서 다가가 보세요</small> <small>${fmtD(Math.hypot(c.x - x, c.z - z))}</small></div>`;
     if (html !== ctSig) { ctSig = html; ctBox.innerHTML = html; }
     ctBox.classList[html ? 'add' : 'remove']('on');
+    dodge(ctBox);
+  }
+  // 20차 비평: 폰 제주에서 길고양이 카드가 기분 알약(#life-pill)을 72x11 덮었다. 폰에서는 왼쪽 카드들과 겹치면 가장 가까운 빈 줄(위나 아래)로 옮긴다
+  function dodge(el) {
+    el.style.top = el.style.bottom = '';
+    if (!D.body?.classList?.contains('mb-touch') || !el.classList.contains('on') || !el.getBoundingClientRect) return;
+    const ob = ['god-wish', 'life-pill', 'ui-nearby', 'npc-life-btn', 'hud', 'journey-bus', 'journey-radio', 'mb-stick'].map(i => D.getElementById(i))
+      .filter(e => e && e !== el && e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })).map(e => e.getBoundingClientRect()).filter(r => r.width > 2 && r.height > 2);
+    const hit = r => ob.some(b => Math.min(r.right, b.right) - Math.max(r.left, b.left) > 1 && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 1);
+    const r = el.getBoundingClientRect(); if (!hit(r)) return;
+    const h = r.height, ts = ob.flatMap(b => [b.top - h - 6, b.bottom + 6]).filter(t => t > 60 && t + h < innerHeight - 8).sort((a, b) => Math.abs(a - r.top) - Math.abs(b - r.top));
+    for (const t of ts) if (!hit({ left: r.left, right: r.right, top: t, bottom: t + h })) { el.style.bottom = 'auto'; el.style.top = Math.round(t) + 'px'; return; }
   }
   function checkCats(x, z, now = Date.now()) {
     const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
@@ -3562,7 +3574,8 @@ body.mb-touch #city-banner:not(.on){transition:none;visibility:hidden}`; // 도�
     if (toastLevel !== 'all') return;
     const tryOpen = n => {
       if (toastLevel !== 'all' || quiz || !qlog.due(c.id) || core.current?.id !== c.id) return;
-      if (quizCovered() || D.getElementById?.('god-vg') && n < 6) return setTimeout(() => tryOpen(n + 1), 5000);
+      // 20차 비평: 부산에서 성격 질문 카드(#god-q)와 도시 퀴즈가 겹쳐 둘 다 숫자 키를 받았다. 질문 카드가 떠 있으면 닫힌 뒤에 연다
+      if (quizCovered() || (D.getElementById?.('god-vg') || D.getElementById?.('god-q')) && n < 6) return setTimeout(() => tryOpen(n + 1), 5000);
       openQuiz(c);
     };
     setTimeout(() => tryOpen(0), 5600);
@@ -4026,7 +4039,8 @@ body.photo-mode #view-hint{display:none}`;
   radio.id = 'journey-radio';
   radio.setAttribute?.('role', 'status'); radio.setAttribute?.('aria-live', 'polite'); radio.setAttribute?.('aria-atomic', 'true');
   const rcss = D.createElement('style');
-  rcss.textContent = '#journey-radio{position:fixed;left:16px;bottom:120px;z-index:39;max-width:min(360px,80vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.82);color:#fff;font-size:13px;line-height:1.45;pointer-events:none;opacity:0;transition:opacity .4s}#journey-radio.on{opacity:1}#journey-radio b{display:block;margin-bottom:2px;color:#fde68a}body:not(.mb-touch) #journey-radio{left:104px}body.mb-touch #journey-radio{bottom:auto;top:calc(200px + var(--mb-t,0px));left:calc(12px + var(--mb-l,0px));max-width:min(300px,calc(100vw - 100px))}@media (orientation:landscape){body.mb-touch #journey-radio{top:calc(56px + var(--mb-t,0px));left:50%;transform:translateX(-50%);max-width:min(320px,40vw)}}body.cb-on #journey-radio,body:has(#city-banner.on,#city-cine.on) #journey-radio{visibility:hidden}body.ui-z #journey-radio{scale:var(--uiz);transform-origin:0 100%}';
+  /* 20차 비평: PC 부산에서 라디오 카드가 왼쪽 아래 소원 카드(#god-wish)를 덮었다(168x60). 소원 카드가 있으면 그 오른쪽에 */
+  rcss.textContent = '#journey-radio{position:fixed;left:16px;bottom:120px;z-index:39;max-width:min(360px,80vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.82);color:#fff;font-size:13px;line-height:1.45;pointer-events:none;opacity:0;transition:opacity .4s}#journey-radio.on{opacity:1}#journey-radio b{display:block;margin-bottom:2px;color:#fde68a}body:not(.mb-touch) #journey-radio{left:104px}body.mb-touch #journey-radio{bottom:auto;top:calc(200px + var(--mb-t,0px));left:calc(12px + var(--mb-l,0px));max-width:min(300px,calc(100vw - 100px))}@media (orientation:landscape){body.mb-touch #journey-radio{top:calc(56px + var(--mb-t,0px));left:50%;transform:translateX(-50%);max-width:min(320px,40vw)}}body.cb-on #journey-radio,body:has(#city-banner.on,#city-cine.on) #journey-radio{visibility:hidden}body.ui-z #journey-radio{scale:var(--uiz);transform-origin:0 100%}body:not(.mb-touch):has(#god-wish) #journey-radio{left:356px;max-width:min(360px,calc(100vw - 600px))}';
   D.head?.appendChild?.(rcss); D.body?.appendChild?.(radio);
   let radioT = 0, radioLast = null, panelOpen = false, delayed = null;
   // Give the controls priority, then resume the local broadcast only
@@ -4072,7 +4086,7 @@ body.photo-mode #view-hint{display:none}`;
   }
   // 19차 비평: 서귀포에 '부산 지역 라디오' 카드가 남았다. 그 도시를 떠나면(순간이동 포함) 바로 내린다
   let radioCity = null;
-  (setInterval(() => { const p = G?.st?.pos; if (!p) return; const here = core.cityAt(p.x, p.z)?.id; if (quiz && !quiz.done && quiz.city && here !== quiz.city) closeQuiz(); /* 떠난 도시의 퀴즈도 내린다 (묻지 않은 것으로) */ if (radio.classList?.contains?.('on') && radioCity && here !== radioCity) { clearTimeout(radioT); radio.classList.remove('on'); radio.innerHTML = ''; delayed = null; } }, 700))?.unref?.(); // 500 ms 주기는 시험이 본 순찰(poll)로 잡으므로 다른 주기
+  const radioChk = () => { setTimeout(radioChk, 700)?.unref?.(); const p = G?.st?.pos; if (!p) return; const here = core.cityAt(p.x, p.z)?.id; if (quiz && !quiz.done && quiz.city && here !== quiz.city) closeQuiz(); /* 떠난 도시의 퀴즈도 내린다 (묻지 않은 것으로) */ if (radio.classList?.contains?.('on') && radioCity && here !== radioCity) { clearTimeout(radioT); radio.classList.remove('on'); radio.innerHTML = ''; delayed = null; } }; setTimeout(radioChk, 700)?.unref?.(); // setInterval 은 시험이 순찰(poll)로 가로채므로 setTimeout 고리로 돈다
   // 오늘의 도시(today-core.js): 지금 있는 지방 도시, 서울이면 가장 가까운 도시. 날씨,장날,축제,야시장,맛은 다른 놀이의 데이터,계산 그대로
   function todayState(city, now = Date.now()) {
     const inCity = (px, pz) => core.cityAt(px, pz)?.id === city.id, K = kstYMD(now), day = 864e5;
