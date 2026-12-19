@@ -34,3 +34,23 @@ Reload the world and open the same citizen's place card one tenth into the morni
 ```sh
 npm run ui:visual -- --scenario design-principle/transit.mjs --before http://127.0.0.1:5207/ --after http://127.0.0.1:5199/ --out design-principle/changes/transit
 ```
+
+## 역 안내와 시민 이름 / Station prompt and citizen name
+
+Before `dd658badfce3586a1bb4bd6a0354b6425b621476` (main)
+
+After `a27c9f71ea97ffafa27580b5ba344a7b707b1887` (feature branch with HUD fixes)
+
+[추가 절차](../../transit-hud.mjs)는 여러 항목이 동시에 보이는 두 가지 상황을 재현한다. PC에서는 성능 검사와 같이 탐색 모드를 시작하기 전에 시청역 안내와 '서울역으로 이동' 과제를 동시에 띄운다. 과제가 상단 메뉴와 역 안내를 가리지 않는지 검사한다. 휴대폰에서는 영어로 게임을 시작하고 시민 이름을 Nam Gyeongmi, 레벨을 1, 시각을 08:59, 뉴스 개수를 1로 고정한다. 세로 화면에서는 레벨이 다음 줄로 내려가 이름과 뉴스 버튼이 겹치지 않는다. 가로 화면의 배치는 그대로다.
+
+[The additional scenario](../../transit-hud.mjs) displays the City Hall Station prompt and the task to reach Seoul Station together before exploration starts, as in the desktop performance check. The task stays below the menu and the station prompt. On phones, start in English and fix the name to Nam Gyeongmi, level to 1, clock to 08:59 and news count to 1. The level wraps in portrait to keep the name clear of the news button. Landscape remains unchanged.
+
+| 화면 / View | 전 / Before | 후 / After | 차이 / Diff |
+|---|---|---|---|
+| 시청역 / City Hall 960x540 | [before](station-hud/pc-before.png) | [after](station-hud/pc-after.png) | [diff](station-hud/pc-diff.png) |
+| 시민 / Citizen 390x664 | [before](citizen-hud/mobile-before.png) | [after](citizen-hud/mobile-after.png) | [diff](citizen-hud/mobile-diff.png) |
+| 시민 / Citizen 844x340 | [before](citizen-hud/landscape-before.png) | [after](citizen-hud/landscape-after.png) | [diff](citizen-hud/landscape-diff.png) |
+
+```sh
+npm run ui:visual -- --scenario design-principle/transit-hud.mjs --before http://127.0.0.1:5207/ --after http://127.0.0.1:5199/ --out design-principle/changes/transit
+```

@@ -1,0 +1,62 @@
+// Recreate the simultaneous controls used by the HUD and citizen checks.
+export const views = { pc: [960, 540, false], mobile: [390, 664, true], landscape: [844, 340, true] };
+
+export async function run({ page, device, url, side, capture }) {
+  const target = new URL(url);
+  target.searchParams.set('lang', device === 'pc' ? 'ko' : 'en');
+  target.searchParams.set('lowspec', '1');
+  if (device !== 'pc') target.searchParams.set('touch', '1');
+  page.setDefaultTimeout(180000);
+  await page.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ contentType: 'text/css', body: '' }));
+  await page.goto(target.href, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__game && document.getElementById('start')?.style.display === 'block');
+  if (device === 'pc') {
+    // Like the 960x540 performance probe, exercise the fallback before .explore sets --edge-y.
+    await page.evaluate(async () => {
+      document.getElementById('loading').style.display = 'none';
+      await window.__game.ensureAll();
+      const prompt = document.getElementById('seoul-metro-prompt');
+      const task = document.getElementById('quest-hud');
+      prompt.textContent = '🚇 시청역 (1호선,2호선), 클릭하거나 E로 지하 승강장 보기, [U] 노선도 환승';
+      task.textContent = '서울역으로 이동';
+      for (const el of [prompt, task, document.getElementById('speed')]) el.style.display = 'block';
+    });
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('quest-hud')).position === 'fixed');
+    const gap = await page.evaluate(() => {
+      const box = id => document.getElementById(id).getBoundingClientRect();
+      return box('quest-hud').top - Math.max(box('topbar').bottom, box('seoul-metro-prompt').bottom);
+    });
+    if (side === 'after' && gap < 0) throw Error('Task covers the station prompt or top bar');
+    await capture('station-hud', '#topbar, #seoul-metro-prompt, #quest-hud, #speed');
+    return;
+  }
+
+  await page.locator('#start').tap();
+  await page.waitForFunction(() => document.body.classList.contains('explore') && window.__game.worldFrames >= 2);
+  await page.evaluate(async () => {
+    document.querySelector('#uc-skip')?.click();
+    await window.__game.ensureAll();
+  });
+  await page.waitForFunction(() => document.querySelector('#life-pill .explore-name b') &&
+    document.querySelector('#hud-time #nw-pill'));
+  // Freeze the same name and news count on both builds, independent of the selected citizen.
+  await page.evaluate(() => {
+    window.__loopHook = () => {};
+    const name = document.querySelector('#life-pill .explore-name');
+    name.querySelector('[data-pn]').textContent = 'Nam Gyeongmi';
+    name.querySelector('b').textContent = 'Lv.1';
+    const clock = document.getElementById('ui-clock'), news = document.getElementById('nw-pill');
+    clock.hidden = news.hidden = false;
+    clock.innerHTML = '🌅 <i>08:59</i>';
+    news.innerHTML = '📰<b>1</b>';
+  });
+  await page.evaluate(() => document.fonts.ready);
+  const gap = await page.evaluate(() => {
+    const box = id => document.getElementById(id).getBoundingClientRect();
+    const left = box('hud-time'), right = box('life-pill');
+    if (!left.width || !right.width) throw Error('Missing clock or citizen');
+    return right.left - left.right;
+  });
+  if (side === 'after' && gap < 0) throw Error('Citizen name covers the news button');
+  await capture('citizen-hud', '#hud-time, #life-pill');
+}
