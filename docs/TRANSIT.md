@@ -17,7 +17,7 @@
 
 아래 명령은 저장소 루트에서 실행한다. 원본 CSV 파일은 [출처 표](#sources)에 있는 배포판을 사용한다. 저장소에 내려받은 원본이나 인증 정보를 넣지 않는다. 휴대폰 결제 검사는 Playwright와 Chromium을 사용한다. 휴대폰 화면에서 경로를 미리 보고, 역 목록과 노선도에서 각각 승차해 환승과 잔액 부족을 확인한다. 게임 지갑과 이동 호출은 테스트용으로 대체한다. 전국 정류장 중복 행과 공개 시각 미상은 경고다. 잘못된 참조, 시간, 운행 방향, 통계 형식 같은 오류가 있으면 검사가 실패한다.
 
-열차의 최단 시간과 최소 환승은 `node scripts/check-seoul-journeys.mjs`로 추가 확인할 수 있다. 몇 분 걸릴 수 있다. 11개 출발역과 세 운행일에 05:30, 08:00, 12:00, 18:01, 22:59, 23:50, 다음 날 00:05를 검사한다. 수록 시각표를 별도로 풀어 직통과 환승 2회까지의 모든 열차를 순회한다. 최단 시간 검색은 가장 빠른 후보보다 늦게 도착하면 실패한다. 최소 환승 검색은 환승이 더 많거나, 환승 횟수가 같을 때 더 늦게 도착하면 실패한다. 이 검사는 시각표에 없는 열차나 현장의 지연을 검증하지 않는다.
+열차의 최단 시간과 최소 환승은 `node scripts/check-seoul-journeys.mjs`로 추가 확인할 수 있다. 몇 분 걸릴 수 있다. 11개 출발역과 세 운행일에 05:30, 08:00, 12:00, 18:01, 22:59, 23:50, 다음 날 00:05를 검사한다. 수록 시각표를 별도로 풀어 직통과 환승 2회까지의 모든 열차를 순회한다. 최단 시간 검색은 가장 빠른 후보보다 늦게 도착하면 실패한다. 최소 환승 검색은 환승이 더 많거나, 환승 횟수가 같을 때 더 늦게 도착하면 실패한다. 두 경로의 모든 구간을 방향별로 따라가며 역 순서와 환승 보행 시간을 확인한다. 시각표가 있는 구간에서는 한 열차로 이어 타는지, 승차와 정차 시각이 기록에 있는지도 검사한다. 2호선 순환선은 한 바퀴를 돌면 열차 번호가 바뀔 수 있다. 이 검사는 시각표에 없는 열차나 현장의 지연을 검증하지 않는다.
 
 ## English
 
@@ -59,6 +59,6 @@ node scripts/audit-transit.mjs --json
 
 The phone test uses Playwright and Chromium. It taps the station list and map to check previews, transfers and insufficient funds with a simulated wallet and recorded travel calls.
 
-For a slower, independent timetable scan, run `node scripts/check-seoul-journeys.mjs`. Allow several minutes. The scan uses 11 origins, all three service days and seven departures between 05:30 and 00:05 the following morning. It decodes the published trips separately and finds the best available arrivals with zero, one or two transfers. Each search mode must meet or beat its corresponding bound. This checks the planner against the local timetable and cannot detect missing trains or real delays.
+For a slower, independent timetable scan, run `node scripts/check-seoul-journeys.mjs`. Allow several minutes. The scan uses 11 origins, all three service days and seven departures between 05:30 and 00:05 the following morning. It decodes the published trips separately and finds the best available arrivals with zero, one or two transfers. Each search mode must meet or beat its corresponding bound. The scan also replays both itineraries to check directions, stop order and transfer walks. On scheduled links it matches boarding and intermediate times to the same train, allowing a change of train number after a full circuit on Line 2. This checks the planner against the local timetable and cannot detect missing trains or real delays.
 
 The first command verifies the checked-in topology without downloading data. Omit its `--check` to rebuild links. Regional inputs are listed in [REGIONAL-TRANSIT.md](REGIONAL-TRANSIT.md). The audit reports duplicate legacy stop rows and missing service times as warnings. Invalid references, inconsistent directions, broken clocks or malformed statistics fail the audit.
