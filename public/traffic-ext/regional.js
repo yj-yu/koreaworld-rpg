@@ -191,6 +191,9 @@ export function estArterialStops(graph, e0, xs) {
 }
 export const estRouted = (graph, stops) => stops.filter(s => { const e = graph.edges[s.eid]; return !!e && e.b && e.stopS > 0; });
 
+// Leave braking room at entry and keep the nose short of the next junction.
+const STOP_IN = 18, STOP_OUT = 7;
+
 // Reject short roads and roads too far from any stop before projecting
 // polylines. A point on a bent road is at most half the path length from
 // the midpoint of its endpoints. Keep the original cell and edge order
@@ -206,7 +209,7 @@ function snapStop(st, edges, edgeBuckets, e0) {
       if (id < e0) continue;
       const e = edges[id];
       const reach = e.L*.5+20;
-      if (Mabs(x-e.mx)>reach || Mabs(z-e.mz)>reach || e.L<25 || e.dead) continue;
+      if (Mabs(x-e.mx)>reach || Mabs(z-e.mz)>reach || e.L<STOP_IN+STOP_OUT || e.dead) continue;
       const radius = Mmin(20,e.w*.5+9);
       const P = e.pts;
       for (let j=0; j+3<P.length; j+=2) {
@@ -374,11 +377,30 @@ export function planRegionalBuses(graph, e0, xs, ride) {
     if (!match || snap.has(match[0].id)) continue;
     const [be,bs] = match;
     snap.set(be.id, 1);
-    // stop point: the stop's own place along the edge, kept 18 m from the edge start (the bus fits behind it, slowing in) and 7 m from its
-    // end (its front short of the junction ahead). It was clamped to 30 m from either end, so on 50 to 110 m edges the bus stood 19 to 42 m
-    // off the shelter (tests/korea-bus-shelters.mjs).
-    be.stopS = Mmax(18, Mmin(be.L - 7, bs)); be.sn = st.name || '정류소';
-    S.push({ e: be, x: st.x, z: st.z, name: be.sn, r: st.routes ? String(st.routes).split(';').filter(Boolean) : [] });
+    be.stopS = Mmax(STOP_IN, Mmin(be.L - STOP_OUT, bs)); be.sn = st.name || '정류소';
+    S.push({ e: be, s: bs, x: st.x, z: st.z, name: be.sn, r: st.routes ? String(st.routes).split(';').filter(Boolean) : [] });
+  }
+  // A straight road can be split at a shelter (Seomyeon). For a stop s metres
+  // past the split, standing upstream is closer if s + STOP_OUT < STOP_IN - s.
+  // Reserve all direct matches first. Never cross a signal, turn or side street.
+  for (const st of S) {
+    if (st.s + STOP_OUT >= STOP_IN - st.s) continue;
+    const e = st.e, n = nodes[e.u];
+    if (!n || n[4] >= 0 || n[3]?.length > 2 || e.cumLen[1] < st.s) continue;
+    let prev, fork = false;
+    eachNear(edgeBuckets, Mfloor(st.x / 250), Mfloor(st.z / 250), id => {
+      if (id < e0 || fork) return;
+      const p = edges[id];
+      if (p.v !== e.u || p.u === e.v || p.dead) return;
+      if (prev && prev !== p) fork = true;
+      prev = p;
+    });
+    if (!prev || fork || snap.has(prev.id) || n[3]?.some(k => k !== e.id && edges[k].v !== prev.u)) continue;
+    if (prev.L < STOP_IN + STOP_OUT || prev.c !== e.c || prev.w !== e.w) continue;
+    if (!(prev.dx1 * e.dx0 + prev.dz1 * e.dz0 > .99) || prev.L - prev.cumLen[prev.cumLen.length - 2] < STOP_OUT) continue;
+    snap.set(prev.id, 1);
+    st.e = prev; prev.stopS = prev.L - STOP_OUT; prev.sn = e.sn;
+    e.stopS = -1; e.sn = '';
   }
   out.stops = S.length;
   for (const st of S) st.pn = placeName(st.name);

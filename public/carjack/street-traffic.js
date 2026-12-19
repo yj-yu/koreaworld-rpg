@@ -1,12 +1,13 @@
 import { hypot } from '../lib/hyp.js';
 import { loadBusReal } from '../journey/seoul-transit-core.js';
+import { pointAt } from '../traffic-ext/terminals.js';
 import { collectDay } from '../traffic-ext/night-services.js';
 import { dlvStop } from '../traffic-ext/freight.js';
 import { dayType } from '../lib/shop-hours.js';
 import { curveKmh, edgeRadius, wetSpeed, HARD_SPEED } from '../traffic-ext/regional.js';
 // 거리 교통 생활(번들 밖 모듈, carjack.js가 불러 매 프레임 update): 택시 승강장, 버스 정류장 승차, 배달 오토바이 상가 앞 정차.
 // 교통 매니저(src/traffic)의 기존 동작만 빌려 쓴다: ag.hl = { a: null, s } 이면 그 지점 길가에 비상등 켜고 20~40초 선다(motion[2] 정차 타이머).
-// 시민은 npc.crowd의 군중만 쓰고, 타면 a.ab = 1로 숨긴다(군중은 다시 채워진다). 실제 승강장,승차 인원 데이터는 없어 추정 동작이다.
+// 시민은 npc.crowd의 군중만 쓰고, 타면 a.ab = 1로 숨긴다(군중은 다시 채워진다). 개별 차량 배정과 승객 동작은 추정이다.
 export function createStreetTraffic() {
   const G = () => window.__game || {}, { min, max, floor, sin, cos } = Math;
   const hash = (a, b) => { let h = (Math.imul(a | 0, 73856093) ^ Math.imul(b | 0, 19349663)) >>> 0; h = Math.imul(h ^ (h >>> 16), 0x7feb352d) >>> 0; return ((h ^ (h >>> 15)) >>> 0) / 4294967296; };
@@ -212,22 +213,36 @@ export function createStreetTraffic() {
   const COLC = { blue: 0, red: 1, green: 2, yellow: 3 };
   let RB = null, rbAsk = 0;
   function busRoutesReal(tr, P) {
+    const g = G(), minute = floor((g.clockH?.() ?? g.hour ?? 12) * 60) % 1440;
     for (const ag of tr.agents) {
-      if (!ag.isBus || !ag.active || catOf(ag) < 0 || tr.riding?.lineNo === ag.lineNo) continue;
+      if (!ag.isBus || !ag.active || ag.off || ag.hw || ag.edge?.kr || catOf(ag) < 0 || tr.busTrip?.bus === ag) continue;
       const c = catOf(ag), x = ag.motion[4], z = ag.motion[6];
-      if ((x - P.x) ** 2 + (z - P.z) ** 2 > 4e6 || (x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2.25e6) continue;
-      ag._rtX = x; ag._rtZ = z;
-      for (const r of [300, 800]) {
-        const got = new Map();
-        for (const [, st] of RB.near(x, z, r)) for (const q of st.routes) if (COLC[q.color] === c) got.set(q.no, q);
-        if (!got.size) continue;
-        const a = [...got.values()].sort((p, q) => (p.no < q.no ? -1 : 1)), q = a[floor(hash(ag.slot, ag.spawnN) * a.length)];
-        ag.lineNo = q.no; ag.lineName = q.kind; if (q.term) ag.headwayMin = q.term;
-        break;
+      const d2 = (x - P.x) ** 2 + (z - P.z) ** 2;
+      if (d2 > 4e6) continue;
+      // Do not change a number in front of the player. A recycled slot
+      // starts a fresh search even if it returns to its previous block.
+      if (ag._rtN === ag.spawnN && (d2 < 10000 || Math.abs(minute - ag._rtMin) < 45 &&
+          (x - ag._rtX) ** 2 + (z - ag._rtZ) ** 2 < 2.25e6)) continue;
+      ag._rtX = x; ag._rtZ = z; ag._rtN = ag.spawnN; ag._rtMin = minute;
+      const e = ag.edge;
+      const [px, pz, tx, tz] = e?.pts && e.stopS > ag.motion[0] ? pointAt(e, e.stopS) : [x, z, ag.motion[7], ag.motion[8]];
+      const platform = RB.platform(px, pz, tx, tz, minute, 35);
+      const fits = row => row.wait != null && COLC[row.route.color] === c && row.route.type !== 1;
+      let options = platform?.active.filter(fits);
+      if (!options?.length) {
+        for (const [, stop] of RB.near(px, pz, 800).slice(0, 12)) {
+          options = RB.arrivals(stop, minute).filter(fits);
+          if (options.length) break;
+        }
+      }
+      if (options?.length) {
+        const q = options[floor(hash(ag.slot, ag.spawnN) * options.length)].route;
+        ag.lineNo = q.no; ag.lineName = q.kind; ag.headwayMin = q.term;
       }
     }
   }
   function busRoutes(tr, P) {
+    if (P.x < -52e3 || P.x > 21e3 || P.z < -32e3 || P.z > 46e3) return;
     if (!rbAsk) { rbAsk = 1; loadBusReal(new URL('data/seoul-bus-real.json', document.baseURI).href).then(b => { RB = b; }); }
     if (RB) return busRoutesReal(tr, P);
     if (!rtAsk) { rtAsk = 1; fetch(new URL('data/bus-boards.json', document.baseURI)).then(r => r.json()).then(j => { rtIdx = j.s || []; }, () => {}); }

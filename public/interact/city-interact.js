@@ -1,5 +1,8 @@
 import { loadRoom } from '../ui/room-transition.js';
 import { hypot } from '../lib/hyp.js';
+import { loadedBusReal } from '../journey/seoul-transit-core.js';
+import { trTpl } from '../npc/life-text.js';
+import { pointAt } from '../traffic-ext/terminals.js';
 import * as shopHours from '../lib/shop-hours.js';
 import { isMeal, mealBoard, mealPrice } from '../lib/meal-options.js';
 import { REGIONS, transitAt } from '../lib/kr-life-economy.js';
@@ -998,20 +1001,35 @@ export async function createCityInteract(g) {
       const tr = g.traffic(), rows = [];
       // 노선마다 이 정류장으로 다가오는 가장 가까운 버스 (지나가서 멀어지는 버스는 뺀다: 진행 방향 motion[7], [8]과 정류장 쪽의 내적. 30 m 안은 정차 중으로 봄)
       const near = new Map();
-      for (const ag of tr?.agents || []) if (ag.active && ag.isBus) {
+      for (const ag of tr?.agents || []) if (ag.active && ag.isBus && !ag.off && !(ag.respawn > 1)) {
         const M = ag.motion, dx = c.x - M[4], dz = c.z - M[6], d = hypot(dx, dz);
         if (d >= 900 || d > 30 && dx * M[7] + dz * M[8] < 0) continue;
-        const o = near.get(ag.lineNo); if (!o || d < o[0]) near.set(ag.lineNo, [d, ag]);
+        const line = ag.showNo ?? ag.lineNo;
+        const o = near.get(line); if (!o || d < o[0]) near.set(line, [d, ag]);
       }
       for (const [d, ag] of near.values()) {
-        { rows.push([d, fmt(globalThis.__i18n?.tr?.(T.busEta) ?? T.busEta, { no: ag.showNo ?? ag.lineNo, name: ag.showName ?? ag.lineName, m: busEtaMin(J.busSpeed, d, ag.showNo ?? ag.lineNo, !!regionSido(c), J.taxiSpeed), d: Math.round(d) })]); } // 틀을 먼저 번역하고 채운다. 노선 종류 평균 운행속도(J.busSpeed, lib/shop-hours busEtaMin)
+        rows.push([d, trTpl(T.busEta, {
+          no: ag.showNo ?? ag.lineNo, name: ag.showName ?? ag.lineName,
+          m: busEtaMin(J.busSpeed, d, ag.showNo ?? ag.lineNo, !!regionSido(c), J.taxiSpeed), d: Math.round(d),
+        }, ['name'])]);
       }
       rows.sort((a, b) => a[0] - b[0]);
-      // 서울 시내버스는 대략 04:00 첫차, 00:30~01:00 막차. 그 사이에는 심야버스(N, 교통카드 2,500원)만 다닌다.
-      // 단순화: 교통 시뮬은 노선을 바꾸지 않으므로 이 시간에는 도착 목록 대신 안내를 보이고 심야 요금을 받는다
+      // Show nearby traffic separately. Vehicles choose roads as they go,
+      // so the next scheduled service is not necessarily the nearest bus.
+      const edge = tr?.graph?.edges?.[c.s.edgeId];
+      const [, , tx, tz] = edge?.pts && edge.stopS > 0 ? pointAt(edge, edge.stopS) : [];
+      const platform = !edge?.kr && loadedBusReal()?.platform(c.x, c.z, tx, tz, hourNow() * 60);
       // 지방 도시는 그 시도 시내버스 카드 요금 (서울 심야 N버스, 조조할인은 수도권 제도라 뺌)
       const rf = transitFare('bus', st.pos), h = hourNow(), [n0, n1] = J.busNightH, nt = rf == null && h >= n0 && h < n1, af = ageFare(nt ? 'busNight' : 'bus'), ez = !af && !nt && rf == null && h >= n1 && h < J.earlyH, fw = flatBusAt(J.fare.age.freeBus, regionSgg(st.pos)), fb = fw === 0, xs = xferOf(fb ? 0 : fw != null ? Math.min(fw, af ? af.n : fw) : af ? af.n : nt ? J.fare.busNight : ez ? J.fare.early.bus : rf ?? J.fare.bus), fare = xs.n; /* fb: 시군 버스 전면 무료(fare.age.freeBus) */
-      const sub = nt ? [T.busNight, af?.say, xferSay(xs)].filter(Boolean) : [fb && T.busFree, fw > 0 && T.busFlat?.replace('{n}', fw), xferSay(xs), !fb && af?.say, ez && T.early, ...(rows.length ? rows.slice(0, 4).map(r => r[1]) : [T.busNone])].filter(Boolean); // 줄마다 따로
+      const sub = nt ? [T.busNight, af?.say, xferSay(xs)].filter(Boolean) : [fb && T.busFree, fw > 0 && T.busFlat?.replace('{n}', fw), xferSay(xs), !fb && af?.say, ez && T.early].filter(Boolean);
+      if (platform) {
+        sub.push(trTpl(T.busSchedule, { s: platform.stop.name }, ['s']));
+        const calls = platform.active.filter(row => !nt || row.route.type === 10).slice(0, 4);
+        if (!calls.length) sub.push(T.busQuiet);
+        for (const { route, next, wait } of calls) sub.push(trTpl(wait ? T.busScheduleLine : T.busScheduleSoon,
+          { no: route.no, next: next.name, m: wait }, ['next']));
+      }
+      if (!nt) sub.push(...(rows.length ? [T.busNearby, ...rows.slice(0, platform ? 2 : 4).map(r => r[1])] : [T.busNone]));
       return show('🚏 ' + fmt(T.busStop, { s: c.s.name }), sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z, f: fare, xs, std: rf == null && !nt && !af && !ez && fw == null }; g.toast(T.busWaiting); }]]);
     },
     taxi() {

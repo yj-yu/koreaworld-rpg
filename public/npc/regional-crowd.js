@@ -1,4 +1,5 @@
 import { busInService } from './bus-seat.js';
+import { loadedBusReal } from '../journey/seoul-transit-core.js';
 export { createBusSeats } from './bus-seat.js';
 import { treePeak } from '../lib/tree-season.js';
 import { lunarPhase, isBuddhaDay, holyDay } from '../lib/kr-holidays.js';
@@ -747,6 +748,23 @@ function backgroundWalker(crowd, ctx) {
 }
 const roster = (crowd, ctx) => crowd?.length ? ctx?.liveCrowd || new Set(crowd) : noCrowd;
 const RIDE_R = 14, RIDE_MAX = 6, RIDE_OUT = 0.7, RIDE_NEAR = 160, RIDE_WALK = 1.3, BOARD_S = 2.6, RIDE_HOLD = 25;
+// Both doors and the shelter queue share one extension per visit. A bus
+// slot can be recycled without an intervening frame with its doors shut.
+const busHolds = new WeakMap();
+function holdBus(ag, want) {
+  const m = ag.motion;
+  if (want <= m[2]) return;
+  let visit = busHolds.get(ag);
+  if (!visit || visit.spawn !== ag.spawnN || visit.at !== ag.doorAt) {
+    visit = { spawn: ag.spawnN, at: ag.doorAt, left: WAIT_HOLDBUS };
+    busHolds.set(ag, visit);
+  }
+  const extra = Math.min(visit.left, want - m[2]);
+  if (extra <= 0) return;
+  visit.left -= extra;
+  ag._dw += extra; m[2] += extra;
+  m[3] = Math.max(m[3], m[2] + 4);
+}
 // Freeze the destination when the passenger boards. Population-clock and
 // worker schedules already name the destination in transit. In the older
 // routines "shelter" is the stop, so use the visit after the ride instead.
@@ -882,22 +900,33 @@ export function createBusRiders(opt = {}) {
         const fx = m[7], fz = m[8], rx = -fz, rz = fx, fo = ag.len * 0.36, ro = -ag.len * 0.04, out = 1.25 + RIDE_OUT, h = (Math.imul((ag.slot | 0) + 1, 0x9e3779b1) ^ Math.imul((ag.edge.id | 0) + stats.calls * 131 + 7, 0x85ebca6b)) >>> 0;
         const door = [m[4] + fx * fo + rx * out, m[6] + fz * fo + rz * out], rear = [m[4] + fx * ro + rx * (1.25 + 0.3), m[6] + fz * ro + rz * (1.25 + 0.3)];
         c = { t0: now, spawn: ag.spawnN, door: ag.doorAt, board: [], alight: [], nb: 0, na: 0, near: 0, q: 0, qd: -1 };
+        // Match the kerb only at a door event. Card counts are stop-wide
+        // daily averages, so per-bus exchanges remain capped estimates.
+        const service = opt.seoul && Number.isFinite(ctx.h) ?
+          (opt.bus || loadedBusReal())?.platform(door[0], door[1], fx, fz, ctx.h * 60) : null;
+        const serving = !service || service.active.some(r => r.route.no === String(ag.showNo ?? ag.lineNo));
+        const limit = !serving ? 0 : service?.queue == null ? RIDE_MAX :
+          Math.min(RIDE_MAX, Math.floor(service.queue * 2 + (h & 255) / 256));
         // boarders: idle citizens near the front door, queue first, then nearest
         const near = (crowd || []).filter(a => !a.ab && !a.ch?.sky && !a.st && !(a.wt > 99 && a.activity !== 'commute_transit') && !a._rd && Math.hypot(a.x - door[0], a.z - door[1]) < RIDE_R)
           .sort((a, b) => (b.activity === 'commute_transit') - (a.activity === 'commute_transit') || Math.hypot(a.x - door[0], a.z - door[1]) - Math.hypot(b.x - door[0], b.z - door[1]));
         c.near = near.length; c.q = near.filter(a => a.activity === 'commute_transit').length;
         for (const q of crowd || []) if (q.activity === 'commute_transit' && !q._rd) { const d = Math.hypot(q.x - door[0], q.z - door[1]); if (c.qd < 0 || d < c.qd) c.qd = Math.round(d); }
         for (const a of near) {
-          if (c.board.length >= RIDE_MAX) break;
+          if (c.board.length >= limit) break;
           if (((h >>> 3) + Math.imul(a.hs0 | 0, 7)) % 10 >= 7) continue;
           save(a); a._rd = 1; a.st = { x: door[0], z: door[1], y: a.y, yaw: Math.atan2(-rx, -rz), s: 1, h: 1 }; a.wt = 20; c.board.push(a);
         }
         // the driver waits for the boarders: walk to the door (RIDE_WALK m/s, estimated) and about BOARD_S each to tap and step in
         //   (성명언 외 2014, 대한교통학회지 32(2): 9.75 s for 3.78 boarders a group); at most RIDE_HOLD s at a stop. The door clock (_dw) moves with it
-        if (c.board.length) { const far = Math.max(...c.board.map(a => Math.hypot(a.x - door[0], a.z - door[1]))), want = Math.min(RIDE_HOLD, far / RIDE_WALK + BOARD_S * c.board.length + 1); if (want > m[2]) { ag._dw += want - m[2]; m[2] = want; c.hold = want; } }
+        if (c.board.length) {
+          const far = Math.max(...c.board.map(a => Math.hypot(a.x - door[0], a.z - door[1])));
+          holdBus(ag, Math.min(RIDE_HOLD, far / RIDE_WALK + BOARD_S * c.board.length + 1));
+        }
         // Background demand is 0 to 3, on top of which a group can all reach their stop.
         // in the evening (homeShare) 1 to 3 riders step off, else 0 to 3
-        const na = homeShare(ctx.h) > 0.4 ? 1 + (h >>> 11) % 3 : (h >>> 11) % 4;
+        const na = service?.exits != null ? Math.min(RIDE_MAX, Math.floor(service.exits + ((h >>> 8) & 255) / 256))
+          : homeShare(ctx.h) > 0.4 ? 1 + (h >>> 11) % 3 : (h >>> 11) % 4;
         const exits = passengers(ag, na);
         for (let k = 0; k < Math.max(na, exits.length); k++) {
           const passenger = exits[k], g = passenger?.goal;
@@ -915,10 +944,7 @@ export function createBusRiders(opt = {}) {
         // Front and rear doors operate in parallel. Give the last due
         // passenger time to step down even when nobody boards.
         const last = c.alight.findLast(r => r.passenger?.goal);
-        if (last && last.at + .5 > now + m[2]) {
-          const extra = last.at + .5 - now - m[2];
-          ag._dw += extra; m[2] += extra;
-        }
+        if (last) holdBus(ag, last.at + .5 - now);
         calls.set(ag, c); stats.calls++;
       }
       if (!c) continue;
@@ -1236,7 +1262,8 @@ export function createTerminalFlow() {
 //        stop's routes (2 in 3 take this bus, by person and bus), and walks to the door one every 1.1 s while 2 s of the stop remain;
 //        the bus holds its doors up to WAIT_HOLDBUS s for anyone still walking up; whoever is still out then goes back under the shelter;
 //  give up: a waiter left WAIT_LONG s walks off 25 m along the pavement.
-// Same borrowing as the bus riders (saveRb / restoreRb). Estimated behaviour (no ridership or stop-level demand data).
+// Same borrowing as the bus riders (saveRb / restoreRb). Estimate from
+// stop-level demand where available, otherwise use the street density.
 export const WAIT_NEAR = 140, WAIT_SH = 5, WAIT_MAX = 4, WAIT_PEAK = 4, WAIT_DOOR = 16, WAIT_LONG = 240, WAIT_HOLD = 60, WAIT_HOLDBUS = 8;
 // ev: 행사 인파 배율(evCrowd, 경기 끝나고 가까운 정류장에 줄이 길어짐, 추정), 줄은 여전히 WAIT_MAX까지
 // Seoul city buses: about 4.4 million boardings a day over some 11,000 stops (Seoul bus statistics, rounded), so a stop takes on
@@ -1249,7 +1276,11 @@ export function createShelterWait(riders, opt = {}) {
   const stats = { shelters: 0, joined: 0, boarded: 0, gaveUp: 0, maxWait: 0, calls: 0, perCall: [] };
   const hash = (x, z) => (Math.imul(Math.round(x * 2), 0x9e3779b1) ^ Math.imul(Math.round(z * 2), 0x85ebca6b)) >>> 0;
   let tick = 0;
-  function release(a) { a._bus = null; restoreRb(a); }
+  function release(a) { a._bus = a._waitNo = null; restoreRb(a); }
+  function chooseLine(q, a) {
+    const rows = q.service?.active;
+    a._waitNo = rows?.length ? rows[a._wh % rows.length].route.no : null;
+  }
   function close(ag, c) {
     if (c.q) {
       for (const a of c.q.line) if (a._rd === 11 && a._bus === ag) {
@@ -1285,8 +1316,16 @@ export function createShelterWait(riders, opt = {}) {
       for (const [k, q] of S) if (!keep.has(k) && (ctx.unseen(q.x, q.z) || Math.hypot(q.x - ctx.px, q.z - ctx.pz) > 260)) { for (const a of q.line) release(a); q.line.length = 0; S.delete(k); }
       stats.shelters = keep.size;
     }
+    const data = opt.seoul && (opt.bus || loadedBusReal()), minute = Math.floor(h * 60);
     for (const q of S.values()) {
-      const want = opt.seoul ? waitTarget(h, q.hk, !!ctx.we, evCrowd(q.x, q.z), WAIT_SEOUL[0], WAIT_SEOUL[1]) : waitTarget(h, q.hk, !!ctx.we, evCrowd(q.x, q.z));
+      if (data && q.minute !== minute) {
+        q.minute = minute;
+        q.service = data.platform(q.x, q.z, q.ux, q.uz, minute);
+        for (const a of q.line) if (a._rd === 10 && !q.service?.active.some(r => r.route.no === a._waitNo)) chooseLine(q, a);
+      }
+      const ev = evCrowd(q.x, q.z);
+      const want = q.service?.queue != null ? Math.min(WAIT_SEOUL[1], Math.floor(q.service.queue * ev + (q.hk % 100) / 100))
+        : opt.seoul ? waitTarget(h, q.hk, !!ctx.we, ev, WAIT_SEOUL[0], WAIT_SEOUL[1]) : waitTarget(h, q.hk, !!ctx.we, ev);
       if ((q.t -= dt) <= 0 && q.line.length < want) {
         q.t = 5 + (q.hk + stats.joined) % 5;
         let a = (crowd || []).filter(v => idle(v) && Math.hypot(v.x - q.x, v.z - q.z) < 35).sort((u, v) => Math.hypot(u.x - q.x, u.z - q.z) - Math.hypot(v.x - q.x, v.z - q.z))[0];
@@ -1295,7 +1334,7 @@ export function createShelterWait(riders, opt = {}) {
           a = pool.shift()?.a || backgroundWalker(crowd, ctx);
           if (a) { saveRb(a); Object.assign(a, { x: sx, z: sz, y: null, ab: 0, wt: 0, _tv: -1, yaw: Math.atan2(-q.ux * sd, -q.uz * sd) }); }
         }
-        if (a) { saveRb(a); a._rd = 10; a._wt0 = now; a._wh = (Math.imul(a.hs0 | 0, 0x27d4eb2d) ^ stats.joined) >>> 0; q.line.push(a); stats.joined++; }
+        if (a) { saveRb(a); a._rd = 10; a._wt0 = now; a._wh = (Math.imul(a.hs0 | 0, 0x27d4eb2d) ^ stats.joined) >>> 0; chooseLine(q, a); q.line.push(a); stats.joined++; }
       }
       stats.maxWait = Math.max(stats.maxWait, q.line.length);
     }
@@ -1309,14 +1348,19 @@ export function createShelterWait(riders, opt = {}) {
       if (!c) {
         const fx = m[7], fz = m[8], rx = -fz, rz = fx, door = [m[4] + fx * ag.len * 0.36 + rx * 1.95, m[6] + fz * ag.len * 0.36 + rz * 1.95];
         let q = null, qd = WAIT_DOOR;
-        for (const s of S.values()) { const d = Math.hypot(s.x - door[0], s.z - door[1]); if (d < qd) { qd = d; q = s; } }
-        c = { q, door, spawn:ag.spawnN, at:ag.doorAt, yaw: Math.atan2(-rx, -rz), t: 0.6, n: 0, s: 0, h: 0, w: q ? q.line.length : 0, d: Math.round(qd), dw: Math.round(m[2]) };
+        for (const s of S.values()) {
+          if (s.ux * fx + s.uz * fz < 0) continue; // a queue never crosses the road to board
+          const d = Math.hypot(s.x - door[0], s.z - door[1]); if (d < qd) { qd = d; q = s; }
+        }
+        c = { q, door, spawn:ag.spawnN, at:ag.doorAt, yaw: Math.atan2(-rx, -rz), t: 0.6, n: 0, s: 0, w: q ? q.line.length : 0, d: Math.round(qd), dw: Math.round(m[2]) };
         calls.set(ag, c); if (q) stats.calls++;
       }
       const q = c.q;
       if (q) {
         if ((c.t -= dt) <= 0 && m[2] > 2) {
-          const a = q.line.find(v => v._rd === 10 && ((v._wh + (ag.slot | 0) * 7) >>> 0) % 3 !== 0);
+          const a = q.line.find(v => v._rd === 10 && (q.service
+            ? v._waitNo === String(ag.showNo ?? ag.lineNo)
+            : ((v._wh + (ag.slot | 0) * 7) >>> 0) % 3 !== 0));
           if (a) { c.t = 1.1; c.s++; a._rd = 11; a._bus = ag; a.st = { x: c.door[0], z: c.door[1], y: a.y, yaw: c.yaw, s: 1, h: 1 }; a.wt = 20; }
         }
         let walking = 0;
@@ -1324,14 +1368,12 @@ export function createShelterWait(riders, opt = {}) {
           const a = q.line[i];
           if (a._rd !== 11 || a._bus !== ag) continue;
           if (!a.ab) { walking++; continue; }
-          q.line.splice(i, 1); a._bus = null; c.n++; stats.boarded++;
+          q.line.splice(i, 1); a._bus = a._waitNo = null; c.n++; stats.boarded++;
           if (riders) riders.board(ag,a,now);
           else { a._rd = 12; pool.push({ a, t: now }); }
           api.onBoard?.(ag, a.npc);
         }
-        // the driver waits for someone walking up to the door, up to WAIT_HOLDBUS s (motion m[2] = stop time left, m[3] = no new stop
-        // until it runs out, kept past m[2] so the bus does not call again where it stands)
-        if (walking && m[2] < 1.5 && c.h < WAIT_HOLDBUS) { c.h += 1.5 - m[2]; m[2] = 1.5; m[3] = Math.max(m[3], m[2] + 4); }
+        if (walking && m[2] < 1.5) holdBus(ag, 1.5);
       }
     }
     // everyone waiting stands in a spot under the shelter; a long wait ends in a walk off along the pavement
@@ -1342,8 +1384,8 @@ export function createShelterWait(riders, opt = {}) {
       let k = 0;
       for (let i = q.line.length - 1; i >= 0; i--) {
         const a = q.line[i];
-        if (a._rd === 10 && now - a._wt0 > WAIT_LONG) {
-          q.line.splice(i, 1); stats.gaveUp++;
+        if (a._rd === 10 && (now - a._wt0 > WAIT_LONG || q.service?.active.length === 0)) {
+          q.line.splice(i, 1); a._waitNo = null; stats.gaveUp++;
           const sd = a._wh & 1 ? 1 : -1, x2 = a.x + q.ux * 25 * sd, z2 = a.z + q.uz * 25 * sd;
           Object.assign(a, { pts: [a.x, a.z, x2, z2], vi: 1, d: 1, _tv: -1, st: 0, wt: 0, _rd: 13 });
           walkers.push({ a, t: now, end: [x2, z2] });
