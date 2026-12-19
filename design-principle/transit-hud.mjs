@@ -43,12 +43,19 @@ export async function run({ page, device, url, side, capture }) {
   await page.evaluate(() => {
     window.__loopHook = () => {};
     const name = document.querySelector('#life-pill .explore-name');
-    name.querySelector('[data-pn]').textContent = 'Nam Gyeongmi';
-    name.querySelector('b').textContent = 'Lv.1';
+    // The clock can refresh even between measuring the layout and taking the screenshot.
+    function fix(el, html) {
+      const sync = () => { if (el.innerHTML !== html) el.innerHTML = html; };
+      sync();
+      new MutationObserver(sync).observe(el, { childList: true, characterData: true, subtree: true });
+    }
+    fix(name.querySelector('[data-pn]'), 'Nam Gyeongmi');
+    fix(name.querySelector('b'), 'Lv.1');
+    fix(document.querySelector('#life-pill .lp-m'), '😆');
     const clock = document.getElementById('ui-clock'), news = document.getElementById('nw-pill');
     clock.hidden = news.hidden = false;
-    clock.innerHTML = '🌅 <i>08:59</i>';
-    news.innerHTML = '📰<b>1</b>';
+    fix(clock, '🌅 <i>08:59</i>');
+    fix(news, '📰<b>1</b>');
   });
   await page.evaluate(() => document.fonts.ready);
   const controls = await page.evaluate(() => {
@@ -65,4 +72,5 @@ export async function run({ page, device, url, side, capture }) {
     if (device !== 'pc' && (controls.height < 44 || controls.newsGap < 6)) throw Error('Touch target size or spacing');
   }
   await capture('citizen-hud', '#hud-time, #life-pill');
+  if (await page.locator('#ui-clock i').textContent() !== '08:59') throw Error('Clock moved during capture');
 }

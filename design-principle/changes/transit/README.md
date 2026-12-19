@@ -1,14 +1,14 @@
 # 대중교통 화면 비교 / Transit screen review
 
-Before `dd658badfce3586a1bb4bd6a0354b6425b621476` (main)
+Before `5d4c283234668bbaa7ee05162f206e09fff3344d` (main)
 
-After `ceee4b55fdf0e64f438f48859dcabc7ed0c06181` (feature branch)
+After `a407c9b77cf6d871c289cc9fb4ef015a00750788` (feature branch)
 
 ## 한국어
 
 실제 게임의 배포용 빌드를 두 개의 로컬 주소에서 실행하고 [촬영 절차](../../transit.mjs)와 `npm run ui:visual`을 사용했다. PC는 키보드와 마우스, 모바일은 터치로 조작한다. 위치 카드의 상세 정보는 PC에서 해당 버튼에 초점을 두고 Enter를 누르고 모바일에서 버튼을 터치해 펼친다. 한국어, 저사양 모드, 서울 시간대, 화면 배율 1, 외부 글꼴 없는 새 브라우저에서 촬영했다. 비교 도구는 선택한 화면을 같은 배경에 놓고 RGB 중 한 값이라도 12를 초과해 변한 픽셀을 주황색으로 표시한다.
 
-2026년 11월 23일 월요일 오전 8시를 기준으로 서울역, 서울역버스환승센터 02006, 부산 서면역과 울산역을 비교했다. 지도와 휴대폰에서는 게임 시각을 고정하고 주변을 지나는 버스를 제외해 시간표 기반 안내를 확인했다. 기존 버전에는 길찾기 창이 없어 같은 출발지의 노선도를 비교 대상으로 삼았다. 세로 화면에서 경로를 스크롤해도 두 이동 버튼과 경로 설명을 사용할 수 있는지 확인한다. 휴대폰과 정류장의 02006 번호, 103번 안내와 배차 예상 문구를 확인한다. 정류장 대기와 닫기 버튼이 처음부터 완전히 보이고 닫기를 누르면 창이 닫히는지도 확인한다. 서면의 도착 안내와 배경색 사이 명암비가 4.5 이상인지 검사한다. 승차 중인 차량의 동작이나 실제 도착 시각은 이 비교로 판단할 수 없다.
+2026년 11월 23일 월요일 오전 8시를 기준으로 서울역, 서울역버스환승센터 02006, 부산 서면역과 울산역을 비교했다. 지도와 휴대폰에서는 게임 시각을 고정하고 주변을 지나는 버스를 제외해 시간표 기반 안내를 확인했다. 기존 버전에는 길찾기 창이 없어 같은 출발지의 노선도를 비교 대상으로 삼았다. 390 × 844 화면에서 사당역이 있는 경로 지도가 처음부터 보이고, 시각 입력란은 너비가 116px 이상이며 이동 버튼의 글자 크기는 14px 이상이어야 한다. 세로 화면에서 경로를 스크롤해도 두 이동 버튼과 경로 설명을 사용할 수 있는지 확인한다. 휴대폰과 정류장의 02006 번호, 103번 안내와 배차 예상 문구를 확인한다. 정류장 대기와 닫기 버튼이 처음부터 완전히 보이고 닫기를 누르면 창이 닫히는지도 확인한다. 서면의 도착 안내와 배경색 사이 명암비가 4.5 이상인지 검사한다. 승차 중인 차량의 동작이나 실제 도착 시각은 이 비교로 판단할 수 없다.
 
 시민 카드는 새로 시작한 뒤 광희동에서 가산디지털단지로 출근하는 같은 시민의 아침 일정이 10% 지난 시점에 깃들어 펼쳤다. 새 화면은 역까지의 거리 대신 직장까지의 방향과 거리, 이용할 노선, 예상 시간과 환승 횟수를 보여 준다. 두 버전의 출발 조건은 같지만 화면을 여는 동안 흐른 시각, 보행 위치, 생각 문구가 조금씩 달라질 수 있다.
 
@@ -16,7 +16,7 @@ After `ceee4b55fdf0e64f438f48859dcabc7ed0c06181` (feature branch)
 
 Run two local production builds with [the scenario](../../transit.mjs) and `npm run ui:visual`. The desktop uses keyboard and mouse. The two phone views use touch. Expand the location button with Enter on desktop and a tap on phones. Captures use Korean, low-spec mode, Asia/Seoul, scale 1, a fresh browser profile and no external fonts. The tool isolates the panel on a common background and marks changes above 12 in any RGB channel in orange.
 
-On Monday, 23 November 2026 at 08:00, compare Seoul Station, bus platform 02006, Seomyeon and Ulsan Station. The map and phone scenes hold game time and exclude passing buses to isolate scheduled estimates. The old map is the closest available step to the new directions panel. Check access to both travel actions and notes while scrolling on a portrait phone. Compare route 103 at stop 02006 on both boards and verify the schedule-only notice. Check both stop actions fit at first render and activate Close. Check arrival time contrast against both ends of the Seomyeon card gradient, with a minimum ratio of 4.5 to 1. These stills cannot verify vehicle motion or real arrivals.
+On Monday, 23 November 2026 at 08:00, compare Seoul Station, bus platform 02006, Seomyeon and Ulsan Station. The map and phone scenes hold game time and exclude passing buses to isolate scheduled estimates. The old map is the closest available step to the new directions panel. At 390 × 844, check that the complete map with Sadang is visible on opening, the time input is at least 116px wide and the travel buttons use at least 14px text. Check access to both travel actions and notes while scrolling on a portrait phone. Compare route 103 at stop 02006 on both boards and verify the schedule-only notice. Check both stop actions fit at first render and activate Close. Check arrival time contrast against both ends of the Seomyeon card gradient, with a minimum ratio of 4.5 to 1. These stills cannot verify vehicle motion or real arrivals.
 
 Reload the world and open the same citizen's place card one tenth into the morning commute from Gwanghui-dong to Gasan Digital Complex. The destination, first line, expected duration and transfer count replace a goal at the nearby platform. The clock keeps running during this scene. Small differences in time, pavement position and thought text are possible.
 
@@ -37,17 +37,14 @@ npm run ui:visual -- --scenario design-principle/transit.mjs --before http://127
 
 ## 역 안내와 시민 이름 / Station prompt and citizen name
 
-Before `dd658badfce3586a1bb4bd6a0354b6425b621476` (main)
+[추가 절차](../../transit-hud.mjs)도 위와 같은 두 빌드를 사용한다. PC에서는 성능 검사와 같이 탐색 모드를 시작하기 전에 시청역 안내와 '서울역으로 이동' 과제를 동시에 띄운다. 과제가 상단 메뉴와 역 안내를 가리지 않는지 검사한다. 새로 시작한 뒤 시민 이름을 Nam Gyeongmi, 레벨을 1, 시각을 08:59, 뉴스 개수를 1로 고정하고 같은 표정을 사용한다. PC는 한국어, 휴대폰은 영어로 시작한다. 세로 화면에서는 이름과 레벨이 줄바꿈된다. 이름과 레벨 글자 크기가 각각 14px, 12px 이상인지, 터치 화면에서 시민 버튼 높이가 44px 이상이고 시계와 뉴스 사이에 6px 이상 여백이 있는지 검사한다.
 
-After `a27c9f71ea97ffafa27580b5ba344a7b707b1887` (feature branch with HUD fixes)
-
-[추가 절차](../../transit-hud.mjs)는 여러 항목이 동시에 보이는 두 가지 상황을 재현한다. PC에서는 성능 검사와 같이 탐색 모드를 시작하기 전에 시청역 안내와 '서울역으로 이동' 과제를 동시에 띄운다. 과제가 상단 메뉴와 역 안내를 가리지 않는지 검사한다. 휴대폰에서는 영어로 게임을 시작하고 시민 이름을 Nam Gyeongmi, 레벨을 1, 시각을 08:59, 뉴스 개수를 1로 고정한다. 세로 화면에서는 레벨이 다음 줄로 내려가 이름과 뉴스 버튼이 겹치지 않는다. 가로 화면의 배치는 그대로다.
-
-[The additional scenario](../../transit-hud.mjs) displays the City Hall Station prompt and the task to reach Seoul Station together before exploration starts, as in the desktop performance check. The task stays below the menu and the station prompt. On phones, start in English and fix the name to Nam Gyeongmi, level to 1, clock to 08:59 and news count to 1. The level wraps in portrait to keep the name clear of the news button. Landscape remains unchanged.
+[The additional scenario](../../transit-hud.mjs) uses the two builds above. It shows the City Hall Station prompt and a task to reach Seoul Station together before exploration starts, as in the desktop performance check. The task must stay below both the menu and the station prompt. For the profile, start in Korean on desktop and English on touch screens. Set the name to Nam Gyeongmi, level to 1, clock to 08:59 and news count to 1. Keep the mood icon the same. The name and level wrap in portrait. Check that their type measures at least 14px and 12px respectively. The touch target must be at least 44px tall and the clock and news buttons at least 6px apart.
 
 | 화면 / View | 전 / Before | 후 / After | 차이 / Diff |
 |---|---|---|---|
 | 시청역 / City Hall 960x540 | [before](station-hud/pc-before.png) | [after](station-hud/pc-after.png) | [diff](station-hud/pc-diff.png) |
+| 시민 / Citizen 960x540 | [before](citizen-hud/pc-before.png) | [after](citizen-hud/pc-after.png) | [diff](citizen-hud/pc-diff.png) |
 | 시민 / Citizen 390x664 | [before](citizen-hud/mobile-before.png) | [after](citizen-hud/mobile-after.png) | [diff](citizen-hud/mobile-diff.png) |
 | 시민 / Citizen 844x340 | [before](citizen-hud/landscape-before.png) | [after](citizen-hud/landscape-after.png) | [diff](citizen-hud/landscape-diff.png) |
 
