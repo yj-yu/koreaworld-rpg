@@ -44,9 +44,13 @@ body.mb-port :is(#god-vg,#god-wish.framing) .sd-grip{pointer-events:auto;touch-a
 body.mb-port :is(#god-vg,#god-wish.framing) .sd-grip::after{content:"";position:absolute;inset:-3px -18px -10px}
 body.mb-port:has(#nw-pill:not([hidden])) #god-vg{--vg-head:180px;--vg-foot:324px}
 body.mb-port:has(#toast[style*="opacity: 1"]) #god-vg{--vg-tip:calc(180px + var(--mb-wanted,0px))}
+/* A jump can unlock a power before the shared exploration HUD has mounted. */
+body.mb-port:has(#god-wake) #god-vg{--vg-tip:calc(var(--mb-stack,58px) - var(--mb-t,0px) + var(--mb-nav,0px) + var(--wake-height,104px) + 8px)}
 body.mb-port:has(#god-wish.min) #god-vg{--vg-wish:346px}
 @supports (max-height:anchor-size(height)){
   body.mb-port #toast{anchor-name:--vg-toast}
+  body.mb-port #god-wake{anchor-name:--vg-wake}
+  body.mb-port #god-vg{--wake-height:anchor-size(--vg-wake height,104px)}
   body.mb-port #god-wish.min{anchor-name:--vg-chip}
   body.mb-port:has(#toast[style*="opacity: 1"]) #god-vg{--vg-tip:calc(58px + var(--mb-wanted,0px) + anchor-size(--vg-toast height,114px) + 8px)}
   body.mb-port:has(#god-wish.min) #god-vg{--vg-wish:calc(274px + anchor-size(--vg-chip height,64px) + 8px)}

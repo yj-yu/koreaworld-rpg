@@ -511,6 +511,15 @@ const {
       await preview.visit();
       assert.deepEqual(camera(),mode==='fly'?[1,.2,0]:expected);
     }
+    const visits = teleports.length;
+    mgr.rememberPoint(30, -90, 'Map pin');
+    mgr.rememberPoint(31, -91, 'Map pin');
+    mgr.rememberPoint(0, 0, '');
+    const pinHistory = JSON.parse(store.sw_test_recent);
+    assert.ok(pinHistory[0][0].includes(','));
+    assert.deepEqual(pinHistory[1], ['Map pin', '', 'p', 31, -91, '최근']);
+    assert.equal(pinHistory.filter(row => row[0] === 'Map pin').length, 1);
+    assert.equal(teleports.length, visits, 'recording a map click must not travel twice');
     console.log('[PASS] Walking photo spots, crossing cancellation and recent views');
     console.log('[PASS] Empty input, Korean composition, preview, picker, travel and recents');
 

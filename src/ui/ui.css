@@ -170,7 +170,7 @@ body.mb-touch #uc-skip { grid-column: 3; }
 body:has(#ui-coach.open) :is(#god-vg, #god-wish, #npc-life, #god-me-peek) { visibility: hidden !important; }
 body:has(#more-btn[aria-expanded=true]) #ui-coach { visibility: hidden; }
 body:has(#keys-toggle[aria-expanded=true]) :is(#npc-pill, #life-pill, #npc-life, #npc-life-btn) { visibility: hidden; }
-body:has(#ui-coach.open li:last-child:not([hidden])) :is(#mb-menu, #menu-btn) { outline: 2px solid #7dd3fc; outline-offset: 2px; }
+body:has(#ui-coach.open li:last-child:not([hidden])) #mini { display: block; outline: 2px solid #7dd3fc; outline-offset: 2px; }
 body.mb-touch:has(#ui-coach.open li:first-child:not([hidden])) #mb-stick { border-color: #7dd3fc; }
 body.map-open :is(#god-wish, #god-vg, #npc-life, #npc-life-btn, #god-q, #ui-coach, #god-wake) { visibility: hidden !important; }
 body.ui-modal :is(#god-wish, #npc-life, #npc-life-btn) { visibility: hidden !important; }

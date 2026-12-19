@@ -65,7 +65,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     ]],
     ['지도와 길 찾기', [
       ['장소 검색', '돋보기를 눌러 이름이나 초성을 입력하고 결과를 선택해요.'],
-      ['길 안내', '미니맵에서 장소를 누르고 길 안내를 선택해요. 스마트폰 지도에서 안내를 종료할 수 있어요.'],
+      ['순간이동', '미니맵을 누르고 큰 지도에서 원하는 곳을 눌러 순간이동하세요.'],
+      ['길 안내', '지도에서 길 안내 / 저장을 고른 뒤 장소를 눌러요. 스마트폰 지도에서 안내를 종료할 수 있어요.'],
       ['내 장소', '장소를 선택한 뒤 저장을 눌러요. 메뉴의 내 장소에서 다시 찾을 수 있어요.'],
       ['자동 비행, 자동 운전', '지도에서 장소를 고르고 자동 비행을 눌러요. 운전 중에는 자동 운전을 눌러 목적지를 골라요.'],
     ]],
@@ -565,7 +566,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     function next() {
       if (guideStep >= steps.length - 1) return;
       // 깃든 몸이면 걷기와 둘러보기 뒤에 바로 끝낸다: 첫 이야기와 오늘의 소원(시작 카드가 약속한 것)은 안내가 닫혀야 시작되고,
-      //   마지막 단계(메뉴 열기)는 매일 목적지라는 다른 목표로 이끌었다 (2차 매력 비평). 메뉴는 화면 위 단추로 늘 보인다
+      //   마지막 단계에서 지도로 이동하면 시민의 시작 위치를 벗어날 수 있다.
       if (guideStep === 1 && G()?.npc?.life?.n) return finishGuide();
       guideStep++;
       show();
@@ -607,6 +608,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
 
   return {
     open, close, startGuide, settings: s, photo, preview, daily, share,
+    onMapOpen() { if (guideStep === 2 && coach.classList.contains('open')) finishGuide(); },
     get isOpen() { return isOpen; },
     addHelp(title, rows) { extra.push([title, rows]); if (isOpen && tab === 'help') render(); },
     addBusy: fn => busy.push(fn),

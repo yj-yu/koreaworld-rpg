@@ -28,7 +28,7 @@ let execOk = false;
 globalThis.document = { createElement: el, head: { appendChild() {} }, body: { appendChild() {}, classList: { toggle() {}, contains: () => false } }, documentElement: { style: { setProperty() {} } }, execCommand: () => execOk };
 const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 globalThis.setTimeout = fn => (timers.push(fn), timers.length); globalThis.clearTimeout = () => {};
-let poll = null; globalThis.setInterval = fn => ((poll = fn), { unref() {} });
+let poll = null; globalThis.setInterval = fn => ((poll ||= fn), { unref() {} }); // the first interval is the position poll (a later one closes a left city's quiz and radio, cbc85999)
 const clip = [];
 Object.defineProperty(globalThis, 'navigator', { value: { clipboard: { writeText: async t => { clip.push(t); } } }, configurable: true, writable: true });
 const O = JSON.parse(readFileSync(new URL('public/chunks/manifest.json', root), 'utf8')).origin;
@@ -90,6 +90,19 @@ cd.tick(pagoda.x, pagoda.z);
 assert.ok(cd.core.saved.spots[pagoda.id]);
 assert.ok(cd.shareText().includes(`도시 2/${total}`));
 assert.equal(cd.journeySummary().cities, 2);
+
+// Only the age at the start of the lazy import matters for the first trip.
+// Neither a slow download nor a second poll should lose or duplicate it.
+for (const [ageAtRequest, legs] of [[200, 1], [6000, 0]]) {
+  mem.clear();
+  const requestedAt = performance.now() - 10000;
+  const st = { pos: { x: bx, z: bz }, tpFrom: [100, 200, requestedAt - ageAtRequest] };
+  const first = createCityDiscovery({ toast() {}, toXZ, G: { st }, requestedAt });
+  first.checkTrip(bx, bz);
+  first.checkTrip(bx, bz);
+  assert.equal(first.trips.n, legs);
+  assert.equal(first.journeySummary().km, legs ? km0 : 0);
+}
 
 // 4. 퀘스트 창 고리
 const qs = readFileSync(new URL('public/quests/quests.js', root), 'utf8');

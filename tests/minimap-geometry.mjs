@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { drawExitNumbers } from '../public/app-ext/subway.js';
 import { makeMiniBase } from '../src/map-base.js';
 import { paintStreets } from '../src/map-ink.js';
-import { initTerrainOverview, getTerrainOverview } from '../src/streamer.js';
+import { initTerrainOverview, getTerrainOverview, bounds } from '../src/streamer.js';
 import { setSeoulHeroLandmarks } from '../src/districts.js';
 import '../scripts/sync-station-anchors.mjs';
 
@@ -95,15 +95,23 @@ class Surface {
 const mini = new Surface(),
   big = new Surface();
 const elements = {
+  mini: { setAttribute(key, value) { this[key] = String(value); } },
   minic: mini,
   bigc: big,
+  'map-fast': {},
+  'map-purpose': {},
   bigmap: {
+    style: {},
+    classList: { toggle() {} },
+    showModal() { this.open = true; },
+    close() { this.open = false; },
     querySelector() {
       return {};
     },
   },
 };
 globalThis.document = {
+  exitPointerLock() { this.pointerLockElement = null; },
   createElement: () => new Surface(),
   getElementById: (id) => elements[id] || null,
   querySelectorAll: () => [],
@@ -113,6 +121,7 @@ globalThis.document = {
         return false;
       },
       remove() {},
+      toggle() {},
     },
   },
 };
@@ -158,6 +167,74 @@ for (const [mode, radius] of [
       close(dot[1], tx + dx * Math.cos(ang) - dz * Math.sin(ang));
       close(dot[2], ty + dx * Math.sin(ang) + dz * Math.cos(ang));
     }
+}
+// Test the actual painted projection. The canvas backing store, display size
+// and origin all differ, as on mobile and when switching regions.
+{
+  const dialog = elements.bigmap, picks = [];
+  assert.ok(map.mk('서울역', 'ㅅ ㅇ ㅇ'));
+  assert.ok(map.mk('서울역', '서울'));
+  assert.ok(map.mk('여의도 IFC', 'ifc'));
+  assert.ok(!map.mk('서울역', '강남'));
+  const rect = { left: 47.5, top: 96, width: 570, height: 482.625 };
+  big.getBoundingClientRect = () => rect;
+  big.clientWidth = rect.width;
+  big.clientHeight = rect.height;
+  const at = (u, v) => ({ clientX: rect.left + rect.width * u, clientY: rect.top + rect.height * v, detail: 1 });
+  function tap(p) {
+    big.onpointerdown(p);
+    big.onclick(p);
+  }
+  document.pointerLockElement = {};
+  map.onPick = (...args) => picks.push(args);
+  map.toggleBig({ pos: { x: 0, z: 0 } });
+  assert.ok(dialog.open && map.bigOpen && elements['map-fast'].checked);
+  assert.equal(document.pointerLockElement, null);
+  assert.equal(elements.mini['aria-expanded'], 'true');
+  const point = at(0.03, 0.07);
+  big.onpointerdown(at(0.5, 0.5));
+  big.onclick(point);
+  assert.equal(picks.length, 0, 'a drag must not teleport');
+  tap(point);
+  const b = bounds(), scale = 1520 / Math.max(b.x1 - b.x0, b.z1 - b.z0);
+  const [px, pz] = picks.pop();
+  close(px, b.x0 + big.width * 0.03 / scale);
+  close(pz, b.z0 + big.height * 0.07 / scale);
+  const [, playerX, playerZ] = big.events.find(([k]) => k === 'arc');
+  tap(at((playerX + 7) / big.width, playerZ / big.height));
+  const [nearX, nearZ] = picks.pop();
+  close(nearX, 7 / scale);
+  close(nearZ, 0);
+  const [, image] = big.events.find(([k]) => k === 'image');
+  const [, name, u, v] = image.events.find(([k, label]) => k === 'text' && label.includes(ifc.name.split(',')[0]));
+  const label = at((u + 18) / big.width, v / big.height);
+  map.addStation({ x: 1, z: 1, name: 'Test', kind: 'station' });
+  tap(label);
+  const [lx, lz, title] = picks.pop();
+  close(lx, x);
+  close(lz, z);
+  assert.equal(title, name);
+  window.__mapHits = [() => ({ x: 5, z: 9, label: 'pin' })];
+  tap(label);
+  assert.deepEqual(picks.pop().slice(0, 3), [5, 9, 'pin']);
+  delete window.__mapHits;
+  const route = map.pickDest('Route');
+  tap(point);
+  assert.deepEqual(await route, { x: px, z: pz, label: '' });
+  assert.ok(!dialog.open && !map.bigOpen);
+  assert.equal(elements.mini['aria-expanded'], 'false');
+  const cancel = map.pickDest('Route');
+  dialog.oncancel();
+  assert.equal(await cancel, null);
+  tap(point);
+  assert.equal(picks.length, 0, 'route selection, cancellation and stale clicks never teleport');
+  map.toggleBig({ pos: { x: 182140, z: 271972 } });
+  assert.equal(map.scope, 'korea', 'a player in Busan must be on the opened map');
+  map.setScope('seoul');
+  assert.equal(map.scope, 'seoul', 'a player can still browse another area');
+  map.locate();
+  assert.equal(map.scope, 'korea', 'locate returns to the player after browsing a distant area');
+  map.toggleBig();
 }
 map.dispose();
 

@@ -22,7 +22,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  const styles = readFileSync('index.html', 'utf8').match(/<style>([\s\S]*?)<\/style>/)[1];
+  const styles = readFileSync('index.html', 'utf8').match(/<style>([\s\S]*?)<\/style>/)[1] +
+    '\n' + readFileSync('src/ui/map.css', 'utf8');
   const base = 'http://localhost/';
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -1319,6 +1320,20 @@ try {
   await card.locator('.sd-grip').waitFor();
   const box = await card.boundingBox(), tip = await page.locator('#toast').boundingBox(), wish = await page.locator('#god-wish').boundingBox();
   assert.ok(box.y >= tip.y + tip.height && box.y + box.height <= wish.y, JSON.stringify({box,tip,wish}));
+  // A first teleport can announce a power while the citizen's opening choices are active.
+  const clearance = await page.evaluate(() => {
+    const tip = document.getElementById('toast');
+    tip.style.opacity = 0;
+    const wake = document.createElement('div');
+    wake.id = 'god-wake';
+    wake.style.cssText = 'position:fixed;height:100px';
+    document.body.appendChild(wake);
+    const gap = document.getElementById('god-vg').getBoundingClientRect().top - wake.getBoundingClientRect().bottom;
+    wake.remove();
+    tip.style.opacity = 1;
+    return gap;
+  });
+  assert.ok(clearance >= 4, 'the power notice clears the opening choices');
   const touch = await page.context().newCDPSession(page);
   for (let i = 0; i <= 6; i++) {
     await touch.send('Input.dispatchTouchEvent', { type:i ? 'touchMove' : 'touchStart',

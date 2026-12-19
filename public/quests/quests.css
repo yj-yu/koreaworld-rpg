@@ -2,7 +2,7 @@
 #quest-hud {
   position:fixed; display:none; z-index:8; box-sizing:border-box; pointer-events:auto;
   width:min(324px,100vw - var(--edge-x,12px) - var(--end-x,12px));
-  left:calc(var(--edge-x,20px) + var(--radar,152px) + 116px); top:var(--edge-y,20px);
+  left:calc(var(--edge-x,20px) + var(--radar,152px) + 116px); top:var(--edge-y,88px);
   padding:4px 12px 10px; background:var(--task-bg); border:var(--task-rule); box-shadow:var(--task-shadow);
   border-radius:14px; color:var(--task-text); font:500 var(--body-type)/1.45 var(--task-font);
   text-shadow:none; word-break:keep-all; overflow-wrap:anywhere;

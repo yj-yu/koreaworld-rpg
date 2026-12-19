@@ -1,5 +1,6 @@
 // 자동 생활 의지(public/npc/will.js) 시험: 돈(월급날까지 하루 몫), 하루 다양성, 다음 의무까지 남은 시간
 import assert from 'node:assert/strict';
+import { mock } from 'node:test';
 import { readFileSync } from 'node:fs';
 const { createWill } = await import('../public/npc/will.js');
 // 가게 정기 휴무(lib/shop-hours.js WEEKLY, 일, 월, 화)는 실제 요일 따라 바뀌므로 이 검사는 수요일로 고정
@@ -19,7 +20,10 @@ async function day(won) {
   }
   return { conv: conv / 200, varied: varied / 200 };
 }
+// 요일만 고정하면 월급날까지 남은 날은 계속 바뀐다. 수요일 낮, 월급 8일 전의 하루 5천 원과 5만 원을 비교한다.
+const payClock = mock.method(Date, 'now', () => Date.UTC(2026, 11, 16, 3));
 const poor = await day(40000), rich = await day(400000);
+payClock.mock.restore();
 assert.ok(poor.conv > .7, `thin wallet eats at the convenience store (${poor.conv})`);
 assert.ok(rich.conv < .3, `with money, lunch is at a restaurant (${rich.conv})`);
 assert.ok(rich.varied > .8, `three picks in a row differ (${rich.varied})`);

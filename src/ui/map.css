@@ -1,0 +1,43 @@
+/* Wrap the existing radar in a control without changing its HUD slot. */
+#mini { position: fixed; right: 16px; bottom: 16px; width: 212px; height: 212px; border-radius: 50%; padding: 0; background: transparent; cursor: pointer; touch-action: manipulation; border: 2px solid #ffffff40; box-shadow: 0 0 0 4px #080b11a3, 0 14px 36px #0009; z-index: 5; }
+#mini::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; box-shadow: inset 0 0 22px #080b117a; }
+#mini canvas { width: 100%; height: 100%; display: block; border-radius: 50%; }
+#mini span { position: absolute; bottom: -2px; right: -2px; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-radius: 9px; color: white; background: #091525ed; border: 1px solid #c4d8f46b; box-shadow: 0 2px 6px #0006; }
+#mini kbd { font: 750 12px system-ui; }
+#mini:is(:hover,:focus-visible,:active) { outline: 2px solid var(--task-sky,#8fdafa); }
+#mini:is(:hover,:focus-visible,:active) span { color: #071524; background: #b7e7ff; }
+#mini:active span { transform: scale(.93); }
+.mb-touch #mini kbd, .hm-in #mini span { display: none; }
+.mb-touch #mini span { padding: 4px; }
+@media (max-width: 1120px), (max-height: 600px) {
+  #mini { width: 158px; height: 158px; right: 10px; bottom: 10px; }
+}
+
+/* Keep the action and its explanation together, including before the shared HUD loads. */
+#bigmap::backdrop { background: transparent; }
+body:has(#ui-place[open]) #bigmap .map-action { visibility: hidden; }
+#bigmap .map-action {
+  margin: auto; text-align: center; width: min(324px,100%); box-sizing: border-box;
+  background: var(--task-bg,#091525f5); padding: 6px; border: var(--task-rule,1px solid #c4d8f447); border-radius: 16px;
+  box-shadow: 0 4px 16px #03132845; color: #f5f9ff;
+}
+#bigmap .map-mode { display: flex; gap: 6px; }
+#bigmap .map-mode label { position: relative; flex: 1 auto; cursor: pointer; }
+#bigmap .map-mode input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#bigmap .map-mode span {
+  display: flex; align-items: center; justify-content: center; gap: 6px; border-radius: 10px;
+  min-height: max(40px,var(--tap)); font-size: 14px; font-weight: 650; padding-inline: 6px;
+}
+#bigmap .map-mode label:hover span { background: #ffffff15; }
+#bigmap .map-mode :checked + span { color: #0b1b2a; background: var(--gold,#ffdb7d); font-weight: 850; }
+#bigmap .map-mode :focus-visible + span { outline: 2px solid var(--task-sky,#8fdafa); outline-offset: 2px; }
+#bigmap .map-mode label:active span { filter: brightness(.84); }
+#bigmap .map-action :is(p,.hint) { font-size: 13px; line-height: 1.4; color: var(--task-soft,#d2deed); margin: 6px 2px 2px; }
+#bigmap:not(.picking) .hint, #bigmap.picking :is(p,.map-mode),
+.map-action:has(#map-fast:checked) p + p, .map-action:has(#map-details:checked) p:first-of-type { display: none; }
+#map-purpose { display: block; color: white; font-size: 15px; font-weight: 750; }
+#bigmap .map-panel:not(.world) .map-action { grid-column: 1 / -1; }
+#bigmap .map-panel:not(.world) { grid-template-rows: minmax(0,1fr) auto; }
+@media (max-width:700px) and (orientation:portrait) {
+  #bigmap .map-panel:not(.world) { grid-template-rows: auto minmax(0,1fr) auto auto auto auto; }
+}
