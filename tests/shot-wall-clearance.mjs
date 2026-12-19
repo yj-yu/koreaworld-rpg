@@ -1,4 +1,4 @@
-// [BLDG-A] V69 shot eye clearance (src/lazy-entry.js shot): gpu-a shots put the camera 1 m from a wall at Suwon 37.2762,127.0180
+// [BLDG-A] V69 shot eye clearance (public/app-ext/shot.js shot): gpu-a shots put the camera 1 m from a wall at Suwon 37.2762,127.0180
 // (facing 180) and 37.2778,127.0160 (facing 90), and 1 m from a grey pillar at Gangneung 37.7560,128.8975. shotBlocked tested the eye
 // with a 0.3 m collider radius, so a spot 1 m from a wall counted as free. Now SHOT_CLR (1.2 m): a spot closer than that to a wall or a
 // prop collider taller than the eye moves out like a blocked one. On the real worker-built regional chunks around the two Suwon spots
@@ -6,17 +6,15 @@
 //  1. a spot 1.0 m and one 0.6 m from the nearest wall count as blocked (they did not with the old 0.3 m radius); 1.6 m out is free
 //  2. the shot's move-out search (rings of 2 m, as in the source) from the 1 m spot finds a free spot at least SHOT_CLR from every wall
 // Run: node tests/shot-wall-clearance.mjs
+import { correctShot, createShotChecks, createShotSearch, SHOT_CLR as R0 } from '../public/app-ext/shot.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ChunkCollider } from '../src/streamer.js';
 import { ROOF_PALETTE, CHUNK_SIZE } from '../src/chunk-format.js';
 import { createKoreaStreamer } from '../src/korea-stream.js';
-import { decodeTerrainTile } from '../src/chunk-decode.js';
-import { decodeChunk } from '../src/chunk-format.js';
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
 const O = manifest.origin, toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
 const ab = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
@@ -44,12 +42,9 @@ try {
   for (const [k, r] of raws) { last = null; self.onmessage({ data: { type: 'build', lod: 'near', buffer: r.buf.slice(0) } }); assert.equal(last?.type, 'built'); built.set(k, { ...r, coll: last.coll, roads: last.roadSegs, shop: last.shop }); }
 } finally { delete globalThis.self; globalThis.fetch = origFetch; }
 const sp = await import('../src/street-props.js');
-const L = { THREE, createStreetProps: sp.createStreetProps, pip: sp.pip, run: sp.run, mergeParts: sp.mergeParts, warm: sp.warm, isBldg: sp.isBldg, ring: sp.ring, hash: sp.hash };
 const cc = new ChunkCollider(); for (const [k, c] of built) cc.setChunk(k, c.coll);
-const SRC = fs.readFileSync('src/lazy-entry.js', 'utf8');
-const R0 = +(/const SHOT_CLR = ([\d.]+);/.exec(SRC)?.[1]), body = /const shotBlocked = (\(x, z, eye\) => \{.*?\});\n/.exec(SRC)?.[1];
-assert.ok(R0 >= 1 && body, 'shotBlocked and SHOT_CLR in src/lazy-entry.js');
-const mk = r => new Function('heightAt', 'coll', '_shotP', 'SHOT_CLR', `return ${body}`)(() => 0, cc, new THREE.Vector3(), r);
+assert.ok(R0 >= 1, 'wall clearance');
+const mk = r => createShotChecks({ heightAt: () => 0, coll: cc, point: new THREE.Vector3() }, r).shotBlocked;
 const blocked = mk(R0), blocked0 = mk(0.3);
 const segD = (px, pz, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L)); return [Math.hypot(px - ax - dx * t, pz - az - dz * t), ax + dx * t, az + dz * t]; };
 const walls = [...built.values()].flatMap(c => c.coll.filter(b => sp.isBldg(b) && !b.ledge && b.pts?.length >= 6));
@@ -62,8 +57,8 @@ for (const [id, x, z] of SPOTS) {
   const at = d => [wx + nx * d, wz + nz * d];
   const p10 = at(1.0), p06 = at(0.6), p16 = at(1.6);
   const r = { id, d0, b10: blocked(...p10, 1.7), b06: blocked(...p06, 1.7), b16: blocked(...p16, 1.7), old10: blocked0(...p10, 1.7) };
-  let free = null;
-  for (let rr = 2; rr <= 60 && !free; rr += 2) for (let i = 0, n = Math.max(8, Math.round(rr * 1.6)); i < n; i++) { const a = i / n * Math.PI * 2, px = p10[0] + Math.cos(a) * rr, pz = p10[1] + Math.sin(a) * rr; if (!blocked(px, pz, 1.7)) { free = [px, pz, rr]; break; } }
+  const pos = createShotSearch({ shotBlocked: blocked, shotClear: () => true }, 1.7, { h: 0, p: 0 }, 75).wall(...p10);
+  const free = pos && [pos.x, pos.z, Math.round(Math.hypot(pos.x - p10[0], pos.z - p10[1]))];
   r.free = free; r.freeWall = free ? wallAt(free[0], free[1])[0] : NaN;
   console.log(`[info] ${id}: nearest wall ${d0.toFixed(2)} m from the asked spot; 1.0 m out blocked ${r.b10} (old 0.3 m radius ${r.old10}), 0.6 m ${r.b06}, 1.6 m ${r.b16}; move-out from 1.0 m: ${free ? `${free[2]} m ring, ${r.freeWall.toFixed(2)} m from the nearest wall` : 'none'}`);
   res.push(r);
@@ -74,5 +69,24 @@ for (const r of res) {
   assert.ok(r.free && r.freeWall >= R0 - 0.05, `${r.id}: the move-out finds a spot ${R0} m clear (${r.freeWall})`);
 }
 console.log(`[PASS] shot clearance ${R0} m: ${res.map(r => `${r.id} wall ${r.d0.toFixed(1)} m from the asked spot, moved out to ${r.freeWall.toFixed(1)} m`).join('; ')}`);
+// A parking layer can appear after the wall pass. Recheck the new position
+// before settling again, and keep the camera and teleport coordinates in sync.
+{
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const ph = { x: 0, z: 0, h: 0, p: 0, eye: 1.7 }, events = [];
+  const result = await correctShot({
+    scene, camera, heightAt: () => 0, streamer: { nearestRoad: () => ({ x: 6, z: 0 }) },
+    coll: { push: () => null, roofAt: (x, z) => x === 0 && z === 0 ? 5 : 0 },
+    teleport: async (x, z) => events.push([x, z]),
+    syncS: () => events.push([ph.x, ph.z]),
+    settle: async () => {
+      scene.userData.aptStalls = new Map([['lot', [{ x: 2, z: 0 }]]]);
+      events.push('settle');
+      return 2;
+    },
+  }, ph, 65, 20);
+  assert.deepEqual(events, [[2, 0], [2, 0], 'settle', [6, 0], [6, 0], 'settle']);
+  assert.deepEqual(result, { x: 6, z: 0, ground: 0, insideBuilding: false, movedOut: 6, settled: true });
+}
 console.log('=== SHOT WALL CLEARANCE TESTS PASSED ===');
 process.exit(0);

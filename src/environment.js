@@ -180,7 +180,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
   // 날이 바뀌거나 위도, 경도가 0.3도(약 30 km) 넘게 바뀌면 해 방향을 다시 잡는다 (30초마다 확인)
   let sunAt = null, sunT = 0, curP = null;
   function sunCheck() {
-    let ll = null; try { ll = here?.(); } catch { return; }
+    let ll; try { ll = here?.(); } catch { return; }
     if (!ll || !sunAt || !Number.isFinite(ll[0]) || !Number.isFinite(ll[1])) return;
     if (Math.floor((Date.now() + 9 * 36e5) / 864e5) !== sunAt.day || !Number.isFinite(sunAt.lat) || !Number.isFinite(sunAt.lon) || Math.abs(ll[0] - sunAt.lat) > .3 || Math.abs(ll[1] - sunAt.lon) > .3) applyTod(todIndex);
   }

@@ -19,7 +19,7 @@ import * as THREE from './three-ns.js';
 import { softenHighlights, roadDepth } from './surface-highlights.js';
 import {
   CHUNK_SIZE, chunkCoords, chunkKey, decodeHLOD,
-  TERRAIN_TILE_SIZE, terrainTileCoords, terrainTileKey,
+  TERRAIN_TILE_SIZE, terrainTileKey,
   decodeTerrainTile, decodeTerrainOverview, COVER_COL, groundMottle, ROOF_PALETTE, rnd, quadFlip, quadH,
 } from './chunk-format.js';
 import { buildSignChunkMesh, createSignChunkTask, setSignBrands } from './signs.js';
@@ -1157,7 +1157,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const root = Object.assign(new THREE.Group(), { name: NM[1] }), tGrp = Object.assign(new THREE.Group(), { name: NM[2] });
   scene.add(root, tGrp);
   const terrainMat = mkTerrMat(), lakeMat = mkLakeMat(), seoulLakeY = new Map();
-  const cgc = buildCgcMeshes(root, lakeMat);
+  buildCgcMeshes(root, lakeMat);
   const stn = SEOUL_HERO_LANDMARKS.find(l => l.id === NM[3]), stnO = new THREE.Vector2((stn.lon - SEOUL_ORIGIN.lon) * SEOUL_ORIGIN.kx, (SEOUL_ORIGIN.lat - stn.lat) * SEOUL_ORIGIN.kz);
   // 지면은 불투명 패스에서 건물,도로 뒤(ro 1, 셸 풀 페이지가 이어받음), 원거리 개관 지형은 그 뒤(renderOrder 2)에 그려
   // 가려질 픽셀을 조기 깊이 테스트로 버린다. 결과 화면은 같고 겹쳐 그리기만 준다(강남 GPU 프레임 약 19% 감소).

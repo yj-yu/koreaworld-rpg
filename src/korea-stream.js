@@ -1115,11 +1115,6 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
       const sx = heights[j * n + Mn(n - 1, i + 1)] - heights[j * n + Mx(0, i - 1)], sz = heights[Mn(n - 1, j + 1) * n + i] - heights[Mx(0, j - 1) * n + i];
       if (heights[q] > 95 || Mh(sx, sz) / 20 > .13) cover[q] = 1;
     }
-    const scan = (b, fn) => {
-      if (!ovl(b, x0, z0, x1, z1)) return;
-      for (let j = Mx(0, Mc((b.z0 - z0) / cell)), j1 = Mn(n - 1, Mf((b.z1 - z0) / cell)); j <= j1; j++)
-        for (let i = Mx(0, Mc((b.x0 - x0) / cell)), i1 = Mn(n - 1, Mf((b.x1 - x0) / cell)); i <= i1; i++) fn(j * n + i, x0 + i * cell, z0 + j * cell);
-    };
     const stamp = (wx, wz, hr, v, keepW, minH = 0, markIn = null) => {
       const ci = Mr((wx - x0) / cell), cj = Mr((wz - z0) / cell);
       for (let dj = -hr; dj <= hr; dj++) for (let di = -hr; di <= hr; di++) {

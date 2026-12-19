@@ -352,8 +352,9 @@ assert.match(fs.readFileSync('public/npc/npc-ui.js', 'utf8'), /function liveAs\(
   for (const [u, h] of Object.entries(RT.homes)) { assert.ok(Number.isFinite(h.lat + h.lon) && /\d+층 /.test(h.label), h.label); assert.ok(HM.homes[u].moved < 1300); }
   assert.ok(LF.ap.btn.length === 2 && LF.ap.walkR > 100 && Object.keys(LF.th).length >= 10 && LF.c.fam.length > 4);
   for (const k of Object.keys(T.ib)) assert.ok(LF.th[k]?.length >= 3, 'thoughts for ' + k);
-  const src = fs.readFileSync('public/npc/npc.js', 'utf8') + fs.readFileSync('public/npc/npc-ui.js', 'utf8');
-  assert.match(src, /npc\/npc-life\.js/); assert.match(src, /rt\.homes\?\.\[c\.uuid\]/);
+  const spawn = fs.readFileSync('public/npc/life-spawn.js', 'utf8');
+  assert.match(spawn, /npc\/npc-life\.js/);
+  assert.match(fs.readFileSync('public/npc/npc.js', 'utf8'), /rt\.homes\?\.\[c\.uuid\]/);
 }
 
 // 10. 추적 NPC 1명: 계획 행이 바뀌면 목적지 앵커를 갱신하고, 실내 행 앵커에 닿으면 들어가 사라지며,

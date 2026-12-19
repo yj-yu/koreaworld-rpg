@@ -1,0 +1,101 @@
+import { Mabs, Mfloor, Mmin, Mmax, Msin, Mcos, PI } from './math.js';
+import { inCgcBand } from '../cheonggyecheon.js';
+import { hypot as Mhypot } from '../hyp.js';
+
+// Korean 4-phase signal aspect encodings (match public/data/traffic-meta.json lensFrag):
+// veh (instanceColor.r): 0.00=Green, 0.25=Green+LeftArrow, 0.50=Yellow, 0.75=Red+LeftArrow, 1.00=Red
+// ped (instanceColor.g): 0.00=PedRed, 0.50=PedGreenBlinkOff, 1.00=PedGreenOn
+export const SIGNAL_VEH = { GREEN: 0, GREEN_LEFT: 0.25, YELLOW: 0.5, RED_LEFT: 0.75, RED: 1 };
+export const SIGNAL_PED = { RED: 0, BLINK_OFF: 0.5, GREEN: 1 };
+export const SIGNAL_FLAG = { LEFT_ARROW: 1, DIAGONAL: 2, MAJOR_4WAY: 4, PED_LIGHT: 8 };
+
+export const CYCLE_STD = 42, CYCLE_DIAG = 55;
+
+// 모퉁이 인도까지 바깥으로 넓혀 찾는다(넓은 간선 교차로는 모퉁이가 중심에서 40m 넘게 떨어진다).
+const HEAD_ORD = [];
+for (let i = 0; i < 15; i++) for (let j = 0; j < 12; j++) HEAD_ORD.push([i * 3.4, j * 3.4]);
+HEAD_ORD.sort((p, q) => p[0] + p[1] - q[0] - q[1]);
+export function placeIntersectionHeads(cx, cz, ang0, spanM, major4Way, clearFn, out = []) {
+  out.length = 0;
+  const bA = Mmax(8.5, Mmin(24, spanM * 0.76)), bS = Mmax(5.8, Mmin(18, spanM * 0.48));
+  for (const ax of major4Way ? [0, 1] : [0]) for (const fl of [0, PI]) {
+    const ang = ang0 + ax * (PI * 0.5) + fl, fx = Msin(ang), fz = Mcos(ang);
+    for (const [da, ds] of HEAD_ORD) {
+      const a = bA + da, s = bS + ds, mx = cx + fx * a - fz * s, mz = cz + fz * a + fx * s;
+      if (Mhypot(a, s) > 64 || out.some(o => (o[1] - mx) ** 2 + (o[2] - mz) ** 2 < 12.25) || !clearFn(mx, mz)) continue;
+      out.push([ax, mx, mz, ang]); break;
+    }
+  }
+  return out;
+}
+
+// Authentic Korean 4-phase intersection signal controller:
+// Standard 42s cycle (Axis 0: 0..21s, Axis 1: 21..42s); Diagonal Scramble 55s cycle (+13s All-Ped Scramble 42..55s).
+// Per-axis 21s sequence:
+//   0.0..10.5s: Straight Green + Parallel Ped Green (0..7.0s steady, 7.0..10.5s 2Hz blink)
+//  10.5..14.5s: Green + Protected Left-Turn Arrow (if hasLeftArrow) + Ped Red
+//  14.5..17.0s: Red + Protected Left-Turn Arrow (if hasLeftArrow) + Ped Red
+//  17.0..19.5s: Yellow + Ped Red
+//  19.5..21.0s: All-Red Safety Clearance
+const _phaseScratch = { veh: 1, ped: 0 };
+// [BLDG-B] phaseFlash: after each signalPhaseState call, 1 while the walk light is in a flashing stretch (green and off every .25 s),
+// whichever half of the flash it is in (ped alone cannot tell a green flash from a steady walk light); 0 otherwise. Flashing stretches
+// last 2.5 s or more. Kept out of `out`, whose { veh, ped } shape the signal tests compare whole.
+export let phaseFlash = 0;
+export const signalFlash = () => phaseFlash;
+// 야간 점멸(traffic-ext/regional.js flashOn, flashLights): 켜진 동안 L.fl 교차로는 주도로 축 진행(황색 점멸), 부도로 축 정지(적색 점멸), 보행등 꺼짐
+export let nightFlash = 0;
+export function setNightFlash(active) { nightFlash = active ? 1 : 0; }
+
+export function signalPhaseState(L, t, ax, out = _phaseScratch) {
+  phaseFlash = 0;
+  if (nightFlash && L.fl) { out.veh = L.fl - 1 === ax ? SIGNAL_VEH.GREEN : SIGNAL_VEH.RED; out.ped = SIGNAL_PED.BLINK_OFF; return out; }
+  const flags = L[6] ?? (SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.MAJOR_4WAY | SIGNAL_FLAG.PED_LIGHT);
+  const hasArrow = (flags & SIGNAL_FLAG.LEFT_ARROW) !== 0;
+  const isDiag = (flags & SIGNAL_FLAG.DIAGONAL) !== 0;
+  const cyc = isDiag ? CYCLE_DIAG : CYCLE_STD;
+  const u = (((t + L[4]) % cyc) + cyc) % cyc;
+  const blinkOn = (Mfloor(t * 4) & 1) === 0;
+
+  if (isDiag && u >= 42) {
+    const w = u - 42;
+    out.veh = SIGNAL_VEH.RED;
+    out.ped = w < 7.5 ? SIGNAL_PED.GREEN : w < 11.5 ? (blinkOn ? SIGNAL_PED.GREEN : SIGNAL_PED.BLINK_OFF) : SIGNAL_PED.RED;
+    phaseFlash = w >= 7.5 && w < 11.5 ? 1 : 0;
+    return out;
+  }
+
+  const activeAx = u < 21 ? 0 : 1;
+  if (ax !== activeAx) {
+    out.veh = SIGNAL_VEH.RED;
+    out.ped = SIGNAL_PED.RED;
+    return out;
+  }
+
+  const v = activeAx === 0 ? u : u - 21;
+  if (v < 10.5) {
+    out.veh = SIGNAL_VEH.GREEN;
+    out.ped = v < 7.0 ? SIGNAL_PED.GREEN : (blinkOn ? SIGNAL_PED.GREEN : SIGNAL_PED.BLINK_OFF);
+    phaseFlash = v < 7.0 ? 0 : 1;
+  } else if (v < 14.5) {
+    if (hasArrow) { out.veh = SIGNAL_VEH.GREEN_LEFT; out.ped = SIGNAL_PED.RED; }
+    else { out.veh = SIGNAL_VEH.GREEN; out.ped = v < 12.0 ? SIGNAL_PED.GREEN : (blinkOn ? SIGNAL_PED.GREEN : SIGNAL_PED.BLINK_OFF); phaseFlash = v < 12.0 ? 0 : 1; }
+  } else if (v < 17.0) {
+    if (hasArrow) { out.veh = SIGNAL_VEH.RED_LEFT; out.ped = SIGNAL_PED.RED; }
+    else { out.veh = SIGNAL_VEH.GREEN; out.ped = blinkOn ? SIGNAL_PED.GREEN : SIGNAL_PED.BLINK_OFF; phaseFlash = 1; }
+  } else if (v < 19.5) {
+    out.veh = SIGNAL_VEH.YELLOW;
+    out.ped = SIGNAL_PED.RED;
+  } else {
+    out.veh = SIGNAL_VEH.RED;
+    out.ped = SIGNAL_PED.RED;
+  }
+  return out;
+}
+
+// At a sunken stream the same X/Z serves the lower walk and the bridge.
+// Sample the pavement beside the crossing. Never lift signs on other streets.
+export function signalFooting(x,z,ground,walk,surfaceAt) {
+  const base = walk > -1e8 && Mabs(walk-ground) < 2.2 ? walk : ground;
+  return surfaceAt && inCgcBand(x,z,.8) ? Mmax(base,surfaceAt(x,z,ground,5.6)) : base;
+}

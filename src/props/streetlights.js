@@ -1,4 +1,5 @@
 // 서울 보도 가로등 + 야간 발광, 상세 Near 간선도로 보도 스냅, 추가 Draw Call ≤ 2
+import { stepPlacement } from '../street-props.js';
 import * as THREE from '../three-ns.js';
 import { pointInPoly } from '../streamer.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, heroExclusionIndex, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
@@ -208,10 +209,8 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     stepJob(sync ? Infinity : 3);
   }
   function stepJob(ms) {
-    // the frame's shared placement deadline (src/street-props.js F): when other placement layers already used it, one step only
-    const t0 = performance.now(), F = globalThis.__koopF ||= { end: 0, tok: 0, at: 0 }, end = ms === Infinity ? Infinity : F.end || (queueMicrotask(() => { F.end = 0; }), F.end = t0 + ms);
-    let r;
-    while (!(r = job.g.next()).done) if (performance.now() > end) return;
+    const r = stepPlacement(job.g, ms);
+    if (!r.done) return;
     const { x, z } = job; job = null; apply(r.value, x, z);
   }
   function apply(lamps, x, z) {

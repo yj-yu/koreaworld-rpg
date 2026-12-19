@@ -2,7 +2,7 @@
 // bays and a grey wall. The spot is inside a drawn rail platform (public/korea rw tile, railways.js draws it 1.6 m over its track,
 // double sided, with concrete sides down to the ground): the eye stood 8 cm under its top. No collider covers it, so neither the V69 rules
 // nor the V77 deck and view rules saw it. railways.js now records its drawn platforms (slabAt), sign-extras.js passes them as
-// scene.userData.railNear.slab, and src/lazy-entry.js shotSlab moves the eye out (V83 step).
+// scene.userData.railNear.slab, and public/app-ext/shot.js shotSlab moves the eye out (V83 step).
 //  1. the real railways build at Mokpo station (terrain: korea-stream macroHeightAt, the regional ground): slabAt over ms3 is a platform top
 //     more than SHOT_SLAB m over the ground; shotSlab (source) is true there for the four shot headings
 //  2. the V83 move-out (source block, other rules stubbed clear) puts the eye within 60 m where shotSlab is false for that heading, not
@@ -14,6 +14,7 @@
 //     the spot is on the ballast bed (the V75 rail rule moves it off) and a covered platform 3 m over the ground stands within 8 m east;
 //     shotSlab is true facing it (90 degrees) and, wherever it is true, the V83 move-out finds a spot where it is false
 // Run: node tests/shot-rail-slab.mjs
+import { createShotChecks, createShotSearch, SHOT_SLAB, SHOT_VIEW } from '../public/app-ext/shot.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -49,13 +50,9 @@ assert.ok(vtx() > 0, 'railways drawn at Mokpo');
 const SE = fs.readFileSync('public/props-ext/sign-extras.js', 'utf8');
 assert.ok(/slab: \(x, z\) => rw\?\.slabAt\?\.\(x, z\) \|\| null/.test(SE), 'sign-extras passes slab');
 scene.userData.railNear = { slab: (x, z) => rw?.slabAt?.(x, z) || null };
-const SRC = fs.readFileSync('src/lazy-entry.js', 'utf8');
-const SHOT_SLAB = +(/const SHOT_SLAB = ([\d.]+);/.exec(SRC)?.[1]), SHOT_VIEW = +(/SHOT_VIEW = ([\d.]+)/.exec(SRC)?.[1]);
-const slabSrc = /const shotSlab = (\(x, z, eye, h\) => \{[\s\S]*?\n {2}\});\n/.exec(SRC)?.[1];
-const s83 = /if \(shotSlab\(x, z, eye, ph\.h\)\) \{\n {8}const PS = [^\n]*\n {8}const ok = [^\n]*\n([\s\S]*?)\n {8}if \(free\)/.exec(SRC)?.[1];
-assert.ok(SHOT_SLAB > 0 && SHOT_VIEW >= 2 && slabSrc && s83, 'shotSlab and the V83 move-out in src/lazy-entry.js');
-const { sin: Ms, cos: Mc, max: Mx, round: Mr, PI } = Math;
-const shotSlab = new Function('scene', 'heightAt', 'Ms', 'Mc', 'SHOT_SLAB', 'SHOT_VIEW', `return ${slabSrc}`)(scene, heightAt, Ms, Mc, SHOT_SLAB, SHOT_VIEW);
+assert.ok(SHOT_SLAB > 0 && SHOT_VIEW >= 2, 'platform clearances');
+const { round: Mr, PI } = Math;
+const { shotSlab } = createShotChecks({ scene, heightAt });
 const EYE = 1.7, H4 = [0, 90, 180, 270].map(d => d * PI / 180);
 
 // 1)
@@ -68,9 +65,10 @@ console.log('[PASS] 1. ms3 stands in a drawn platform and shotSlab sees it');
 // 2) the V83 ring search (other rules clear)
 const moveOut = (x, z, h) => {
   const ph = { h, p: 2 * PI / 180 }, eye = EYE, fov = 60, no = () => false, yes = () => true;
-  const run = new Function('x', 'z', 'eye', 'ph', 'fov', 'PS', 'shotSlab', 'shotNear', 'shotDeck', 'shotView', 'shotRail', 'shotStruct', 'shotFront', 'shotTrunk', 'shotLot', 'shotBlocked', 'shotClear', 'Mx', 'Mr', 'Mc', 'Ms', 'PI',
-    `const ok = (px, pz) => !shotSlab(px, pz, eye, ph.h) && !shotNear(PS, px, pz, eye, ph.h, fov) && !shotDeck(px, pz) && !shotView(px, pz, eye, ph.h) && !shotRail(px, pz) && !shotStruct(PS, px, pz) && !shotFront(PS, px, pz, ph.h) && !shotTrunk(px, pz) && !shotLot(px, pz) && !shotBlocked(px, pz, eye) && shotClear(px, pz, eye, ph.h, ph.p, fov);\n${s83}\nreturn free;`);
-  return run(x, z, eye, ph, fov, [], shotSlab, no, no, no, no, no, no, no, no, no, yes, Mx, Mr, Mc, Ms, PI);
+  return createShotSearch({
+    shotSlab, shotNear: no, shotDeck: no, shotView: no, shotRail: no, shotStruct: no,
+    shotFront: no, shotTrunk: no, shotLot: no, shotBlocked: no, shotClear: yes,
+  }, eye, ph, fov).slab(x, z, []);
 };
 for (const h of H4) {
   const f = moveOut(X, Z, h);

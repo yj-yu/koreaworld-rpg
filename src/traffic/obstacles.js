@@ -1,0 +1,54 @@
+// Local traffic occupies a small part of the road network. Keep only cells used
+// this tick, recycling their lists in insertion order when the player moves.
+export const CELL_SIZE = 10;
+
+export function createObstacleGrid() {
+  const heads = new Array(128 * 128), cells = [], pool = [];
+  let used = 0, count = 0;
+  const bucket = (x, z) => ((x & 127) << 7) | (z & 127);
+
+  function at(x, z) {
+    // Unrelated cells 1,280 m apart can share a bucket. Compare both coordinates.
+    for (let cell = heads[bucket(x, z)]; cell; cell = cell.next) {
+      if (cell.x === x && cell.z === z) return cell.items;
+    }
+  }
+
+  function add(x, y, z, r, kind, ref, vx = 0, vz = 0) {
+    const i = Math.floor(x / CELL_SIZE), j = Math.floor(z / CELL_SIZE);
+    let items = at(i, j);
+    if (!items) {
+      const key = bucket(i, j);
+      const cell = cells[used++] ??= { items: [] };
+      cell.x = i; cell.z = j; cell.next = heads[key];
+      heads[key] = cell;
+      items = cell.items;
+    }
+    const o = pool[count++] ??= { x: 0, y: 0, z: 0, r: 0, kind: 0, ref: null, vx: 0, vz: 0 };
+    o.x = x; o.y = y; o.z = z; o.r = r; o.kind = kind; o.ref = ref; o.vx = vx; o.vz = vz;
+    items.push(o);
+  }
+
+  // Broad phase only. Callers keep their own distance and vehicle filters.
+  function visit(x, z, r, fn) {
+    const x1 = Math.floor((x + r) / CELL_SIZE);
+    const z0 = Math.floor((z - r) / CELL_SIZE), z1 = Math.floor((z + r) / CELL_SIZE);
+    for (let i = Math.floor((x - r) / CELL_SIZE); i <= x1; i++) {
+      for (let j = z0; j <= z1; j++) {
+        const items = at(i, j);
+        if (items) for (const o of items) fn(o);
+      }
+    }
+  }
+
+  function clear() {
+    for (let i = 0; i < used; i++) {
+      const cell = cells[i];
+      heads[bucket(cell.x, cell.z)] = undefined;
+      cell.items.length = 0;
+    }
+    used = count = 0;
+  }
+
+  return { add, at, clear, visit };
+}

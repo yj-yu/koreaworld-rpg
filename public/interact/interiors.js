@@ -624,11 +624,6 @@ export function buildInterior(THREE, kind, name, menu, sk, opt = {}) {
     ppl.push({ x, z, yaw, y0, base: yaw, m, parts, path, ph: rnd() * 6.28, u: rnd() });
   }
   const rowSeats = (x0, z, n, yaw, col) => { for (let k = 0; k < n; k++) { const x = x0 + k * 0.6; B(boxes, x, 0.42, z, 0.5, 0.06, 0.45, col); B(boxes, x, 0.72, z + (yaw ? 0.22 : -0.22), 0.5, 0.55, 0.05, col); seats.push([x, z, yaw, .45]); } solid.push([x0 - 0.3, z - 0.3, x0 + n * 0.6 - 0.3, z + 0.3]); };
-  const wallShelf = (x, z, w, rot) => { // 벽 진열장 + 작은 상품 상자
-    const sx = rot ? 0.4 : w, sz = rot ? w : 0.4;
-    B(boxes, x, 1, z, sx, 2, sz, '#e5e7eb', 1);
-    for (let r = 0; r < 5; r++) for (let q = 0; q < Math.floor(w / 0.18); q++) { const u = -w / 2 + 0.1 + q * 0.18, h = 0.1 + rnd() * 0.1; B(boxes, rot ? x + (x < 0 ? 0.22 : -0.22) : x + u, 0.35 + r * 0.36 + h / 2, rot ? z + u : z + (z < 0 ? 0.22 : -0.22), 0.12, h, 0.12, `hsl(${Math.floor(rnd() * 360)},${40 + rnd() * 40}%,${55 + rnd() * 25}%)`); }
-  };
   if (kind === 'rest') {
     // 동네 식당: 안쪽 1.7m는 주방(배식 창구, 천 가림막 출입구), 홀에 4인 테이블 7개, 입구 오른쪽 계산대, 왼쪽 벽 셀프 물 코너, 스탠드 에어컨, 벽걸이 TV.
     //   테이블마다 수저통, 호출벨, 휴지. 고깃집은 불판과 은색 배기 덕트, 둥근 의자. 술집, 치킨집은 초록 병과 갈색 병, 유리 냉장고.

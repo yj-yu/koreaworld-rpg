@@ -10,7 +10,8 @@ import { previousCheckIn, checkInLines, homeWords, memoryLine, recallLine, promi
 import { isMeal } from '../lib/meal-options.js';
 import { trTpl, commuteAnchor } from './life-text.js';
 import { slotReward, workPay, hourly, accrue, noteAdvance, paidIv, newWageDay, NEAR_WORK } from './life-pay.js';
-import { spotAt, placeAt } from './life-spawn.js';
+import { spotAt, placeAt, nearLeisure, prepareLifeControls } from './life-spawn.js';
+export { nearLeisure, prepareLifeControls };
 import { createLifeGoals, SHOP_KINDS } from './life-goal.js';
 import { dailyNeeds, sleepPeriod, syncDay, onlineHour, hourSeconds, lifeHour, advanceLife } from './daily-life.js';
 import { dialectHtml, DIALECT_CSS } from './dialect.js';
@@ -25,17 +26,6 @@ const bondNames = {
 const meal = (k, h) => k === 'lunch_local' && h < 10 ? 'breakfast_local' : k === 'lunch_local' && h >= 16 ? 'dinner_local' : k; // 식사 칸 이름은 시각으로 (아침 10시 전, 저녁 16시 뒤)
 const { round, max, atan2 } = Math, D = globalThis.document, pn = s => globalThis.__i18n?.person?.(s) ?? s; // 사람 이름은 이름표와 같은 로마자 (19차)
 // 직접 말을 건 때와 같은 몸의 관계, 기억 저장소를 쓴다. 들은 말과 실제 위치만 남긴다.
-// A slow avatar or street tile must not hold the walking controls behind
-// another round trip. Only resources are shared, never the chosen person.
-let controls;
-export function prepareLifeControls() {
-  return controls ||= Promise.all([
-    import(/* @vite-ignore */ new URL('npc/npc-life.js', D.baseURI).href),
-    import(/* @vite-ignore */ new URL('nav/nav.js', D.baseURI).href),
-    fetch('data/npc/life.json').then(r => r.json())
-  ]).catch(error => { controls = null; throw error; });
-}
-
 export function rememberGreeting({ pAff, getMem, addMem, saveMem, toLL, st, social, S }, me, peer, line) {
   const memory = getMem(peer), [lat, lon] = toLL(st.pos.x, st.pos.z);
   const at = Date.now();
@@ -172,31 +162,8 @@ const HM_ICON = { breakfast_local: '🍳', lunch_local: '🍜', dinner_local: '�
 // 장소 카드 한 줄의 짧은 일과 이름 (public/npc/npc-spawn.js 소개 카드와 같은 말)
 // 18차 비평: 폰 장소 카드에서 일과 이름이 'Nei...'로 잘렸다. 카드 한 줄에는 짧은 이름 (이웃 수다 Chat, 장 보기 Groceries, 카페 Cafe)
 const HM_NAME = { social_chat: '이웃 수다', errand_shop: '장 보기', cafe_break: '카페', commute_transit: '출퇴근길', work_focus: '일하는 중', home_rest: '귀가,쉬는 중', park_leisure: '산책', rain_shelter: '비 피하는 중', dog_walk: '반려견 산책', exercise_run: '운동', hike: '등산 가는 길', night_fountain: '밤 산책' };
-// 10차 비평: 동네 산책, 카페, 이웃 만나기 같은 가까운 여가는 멀리 가지 않는다 (75세 이상 1 km, 그 밖 2 km, 추정 단순화).
-//   기록된 여가 장소가 더 멀면 집(집에서 멀리 나와 있으면 지금 자리)에서 그쪽으로 그 거리만큼 간 동네 자리를 그 일과 동안 쓴다
-const NEARA = /^(?:park_leisure|cafe_break|social_chat|dog_walk|night_fountain|exercise_run)$/;
-const mll = (a, b) => Math.hypot((a.lat - b.lat) * 111e3, (a.lon - b.lon) * 88.4e3);
 // 지금 일과가 정해진 시각에 가야 하는 일인가: 일하는 중, 또는 일터로 가는 출근길 (퇴근길과 여가는 아님)
 export const dutyNow = (n, b) => !!b && (b[2] === 'work_focus' || (b[2] === 'commute_transit' && b[3] !== 'home' && !(n?.plan || []).some(r => r[2] === 'work_focus' && r[1] <= b[0])));
-export function nearLeisure(n, act, a, here, memo) {
-  const h = n?.anchors?.home;
-  // 19차 비평: 일 없는 69세가 점심, 저녁마다 9.4 km 떨어진 여의도를 오갔다. 65세 이상 일 없는 사람의 끼니와 장보기도 집 둘레 1 km (추정 단순화)
-  if (!a || !h || a === h || !(NEARA.test(act) || n.age >= 65 && !n.anchors?.work && /^(?:lunch_local|errand_shop)$/.test(act))) return a;
-  // 75세 이상은 늘 집 둘레 (11차 비평: 집에서 먼 곳에 있으면 지금 자리를 기준으로 해 더 멀리 걷게 됨)
-  const lim = n.age >= 65 ? 1000 : 2000, base = here && n.age < 75 && mll(here, h) > lim ? here : h, d = mll(base, a);
-  if (d <= lim) return a;
-  const key = act + (base === h ? 'h' : 'p');
-  if (memo?.key === key && memo.src === a) return memo.a;
-  // The stand-in sits on the line toward the far place; across the Han that line runs over the river, so step back toward
-  // the base until the point is dry (cover 3 is water).
-  const g = globalThis.__game, O = g?.manifest?.origin, wet = (la, lo) => !!O && g.coverAt?.((lo - O.lon) * O.kx, (O.lat - la) * O.kz) === 3;
-  let f = lim * .9 / d;
-  for (let k = 0; k < 18 && f > 0 && wet(base.lat + (a.lat - base.lat) * f, base.lon + (a.lon - base.lon) * f); k++) f = Math.max(0, f - .05);
-  const lbl = base === h ? String(h.label || '').replace(/\s*\d+층.*$/, '') : '';
-  const c = { lat: base.lat + (a.lat - base.lat) * f, lon: base.lon + (a.lon - base.lon) * f, label: (lbl || here?.label) ? (lbl || here.label) + ' 동네' : '이 동네', est: 1 };
-  if (memo) Object.assign(memo, { key, src: a, a: c });
-  return c;
-}
 // 18차 비평: 출퇴근 칸의 목표 역 (public/npc/life-text.js commuteAnchor). 역 목록은 처음 쓸 때 받는다
 let STNS = null, stnP = null;
 const loadStn = () => void (stnP ||= fetch(new URL('data/subway-stations.json', D.baseURI)).then(r => r.json()).then(j => { STNS = j.stations.map(s => ({ lat: s.lat, lon: s.lon, label: /역$/.test(s.name) ? s.name : s.name + '역' })); }, () => { stnP = null; }));

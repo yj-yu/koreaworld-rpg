@@ -1,4 +1,4 @@
-// [BLDG-A] V81 shot eye with a wall or a prop close in front anywhere across the view (src/lazy-entry.js shotNear; gpu-a shots-1214-v
+// [BLDG-A] V81 shot eye with a wall or a prop close in front anywhere across the view (public/app-ext/shot.js shotNear; gpu-a shots-1214-v
 // Pohang yi0 36.0560,129.3780, Friday 13 h and 20 h, eye 1.7 m, pitch 2, fov 60: facing 270 a pole 1 m ahead covered the left of the
 // frame, facing 0 a dark band ran up the left edge). yi0 is inside a 29.5 m beach-front building and no road is within the 20 m snap;
 // the V69 move-out took the first ring spot SHOT_CLR m from the walls whose view is clear from 3 m out (shotClear), so a corner of the
@@ -14,6 +14,7 @@
 //     do not; with the pole the V81 move-out finds a spot without it or a wall in the frame, out of walls, view clear
 //  3. an open spot on the beach 60 m east of the building: nothing near in any heading (no move)
 // Run: node tests/shot-near-view.mjs
+import { createShotChecks, createShotSearch, SHOT_CLR, SHOT_NEAR, SHOT_FRONT, SHOT_VIEW } from '../public/app-ext/shot.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -48,27 +49,17 @@ try {
   for (const [k, r] of raws) { last = null; self.onmessage({ data: { type: 'build', lod: 'near', buffer: r.buf.slice(0) } }); assert.equal(last?.type, 'built'); cc.setChunk(k, last.coll); }
 } finally { delete globalThis.self; globalThis.fetch = origFetch; }
 
-const SRC = fs.readFileSync('src/lazy-entry.js', 'utf8');
-const num = n => +(new RegExp(`const ${n} = ([\\d.]+);`).exec(SRC)?.[1]);
-const SHOT_CLR = num('SHOT_CLR'), SHOT_NEAR = num('SHOT_NEAR'), SHOT_FRONT = num('SHOT_FRONT'), SHOT_PAD = num('SHOT_PAD');
-const blockedSrc = /const shotBlocked = (\(x, z, eye\) => \{.*?\});\n/.exec(SRC)?.[1];
-const clearSrc = /const shotClear = (\(x, z, eye, h, p = 0, fov = 65\) => \{[\s\S]*?\n  \});\n/.exec(SRC)?.[1];
-const nearSrc = /const shotNear = (\(L, x, z, eye, h, fov\) => \{[\s\S]*?\n  \});\n/.exec(SRC)?.[1];
-const structSrc = /const shotStruct = (\(L, x, z\) => .*);\n/.exec(SRC)?.[1], frontSrc = /const shotFront = (\(L, x, z, h\) => .*);\n/.exec(SRC)?.[1];
-const s69 = /if \(shotBlocked\(x, z, eye\) \|\| \(snap && !shotClear\(x, z, eye, ph\.h, ph\.p, fov\)\)\) \{\n([\s\S]*?)\n {8}if \(free\)/.exec(SRC)?.[1];
-const viewSrc = /const shotView = (\(x, z, eye, h\) => \{.*?\});\n/.exec(SRC)?.[1], SHOT_VIEW = +(/SHOT_VIEW = ([\d.]+)/.exec(SRC)?.[1]);
-const s81 = /if \(shotNear\(PN, x, z, eye, ph\.h, fov\)\) \{\n([\s\S]*?)\n {8}if \(free\)/.exec(SRC)?.[1];
-assert.ok(SHOT_CLR >= 1 && SHOT_NEAR >= 2 && SHOT_FRONT >= 2 && blockedSrc && clearSrc && nearSrc && structSrc && frontSrc && s69 && s81 && viewSrc && SHOT_VIEW >= 2, 'shotBlocked, shotClear, shotNear and the V69 and V81 move-outs in src/lazy-entry.js');
-const { min: Mn, max: Mx, round: Mr, hypot: Mh, sin: Ms, cos: Mc, tan: Mtan, atan: Matan, PI } = Math;
+assert.ok(SHOT_CLR >= 1 && SHOT_NEAR >= 2 && SHOT_FRONT >= 2 && SHOT_VIEW >= 2, 'wall and prop clearances');
+const { min: Mn, hypot: Mh, sin: Ms, cos: Mc, tan: Mtan, atan: Matan, PI } = Math;
 const heightAt = () => 0, camera = { aspect: 16 / 9 }, EYE = 1.7, FOV = 60, P2 = 2 * PI / 180;
-const shotBlocked = new Function('heightAt', 'coll', '_shotP', 'SHOT_CLR', `return ${blockedSrc}`)(heightAt, cc, new THREE.Vector3(), SHOT_CLR);
-const shotClear = new Function('heightAt', 'coll', 'camera', 'Matan', 'Mtan', 'Ms', 'Mc', 'PI', `return ${clearSrc}`)(heightAt, cc, camera, Matan, Mtan, Ms, Mc, PI);
-const shotNear = new Function('heightAt', 'coll', 'camera', 'Matan', 'Mtan', 'Ms', 'Mc', 'Mx', 'Mn', 'Mr', 'PI', 'SHOT_NEAR', `return ${nearSrc}`)(heightAt, cc, camera, Matan, Mtan, Ms, Mc, Mx, Mn, Mr, PI, SHOT_NEAR);
-const shotStruct = new Function('SHOT_PAD', `return ${structSrc}`)(SHOT_PAD), shotFront = new Function('Ms', 'Mc', 'SHOT_FRONT', `return ${frontSrc}`)(Ms, Mc, SHOT_FRONT);
+const { shotBlocked, shotClear, shotNear, shotStruct, shotFront, shotView } =
+  createShotChecks({ heightAt, camera, coll: cc, point: new THREE.Vector3() });
 const no = () => false;
-const shotView = new Function('heightAt', 'coll', 'Ms', 'Mc', 'SHOT_VIEW', `return ${viewSrc}`)(heightAt, cc, Ms, Mc, SHOT_VIEW);
-const v69 = (x, z, h) => new Function('x', 'z', 'eye', 'ph', 'fov', 'shotBlocked', 'shotClear', 'Mx', 'Mr', 'Mc', 'Ms', 'PI', `${s69}\nreturn free;`)(x, z, EYE, { h, p: P2 }, FOV, shotBlocked, shotClear, Mx, Mr, Mc, Ms, PI);
-const v81 = (x, z, h, PN) => new Function('x', 'z', 'eye', 'ph', 'fov', 'PN', 'shotNear', 'shotDeck', 'shotView', 'shotRail', 'shotStruct', 'shotFront', 'shotTrunk', 'shotLot', 'shotBlocked', 'shotClear', 'Mx', 'Mr', 'Mc', 'Ms', 'PI', `${s81}\nreturn free;`)(x, z, EYE, { h, p: P2 }, FOV, PN, shotNear, no, shotView, no, shotStruct, shotFront, no, no, shotBlocked, shotClear, Mx, Mr, Mc, Ms, PI);
+const spots = h => createShotSearch({
+  shotBlocked, shotClear, shotNear, shotView, shotStruct, shotFront, shotDeck: no, shotRail: no, shotTrunk: no, shotLot: no,
+}, EYE, { h, p: P2 }, FOV);
+const v69 = (x, z, h) => spots(h).wall(x, z);
+const v81 = (x, z, h, PN) => spots(h).near(x, z, PN);
 // nearest wall distance in the frame (for the log)
 const wallIn = (x, z, h) => { const hf = Matan(Mtan(FOV * PI / 360) * camera.aspect); let m = Infinity; for (let k = -8; k <= 8; k++) { const a = h + k * hf / 8; for (let d = .1; d <= 6; d += .1) if (cc.roofAt(x + Ms(a) * d, z - Mc(a) * d, Infinity) > EYE) { m = Mn(m, d); break; } } return m; };
 

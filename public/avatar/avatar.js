@@ -489,7 +489,7 @@ function buildFaceMesh(s, fIdx, fx) {
   if (fx.beard) {
     ax = rt; af = f; qe = q;
     const mid = midOf(s), b = fx.beard, hc = new THREE.Color(fx.hair || AVC[29]), sk = new THREE.Color(fx.skin || DEF_SKIN);
-    const mix = k => sk.clone().lerp(hc, k).getHex(), dk = hc.clone().multiplyScalar(.85).getHex();
+    const mix = k => sk.clone().lerp(hc, k).getHex();
     const at = (y, sx, sy, hex, ox = 0, oz = -.012, rz = 0) => { const fv = faceDepth(s, ox, y); push(FGEO.disc, hex, mid, sx, sy, 1, ox, y, (fv == null ? -.04 : fv - .04) + oz, rz); };
     // 크리틱(2026-12-12): 짙은 턱 원 하나는 구멍이나 입마개처럼 보였다. 턱수염은 피부와 섞은 넓은 타원 위에 짙은 가운데, 구레나룻은 턱선 띠로
     if (b === 1 || b === 4) { const k = b === 4 ? .4 : .26; at(-.95, .6, .34, mix(k)); at(-.63, .3, .07, mix(k)); if (b === 4) for (const sd of [-1, 1]) at(-.5, .09, .3, mix(k), sd * .56); }

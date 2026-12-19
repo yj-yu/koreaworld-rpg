@@ -24,7 +24,6 @@ export function make(L) {
   const MIN_FACES = 150;
   // 상자 [x, z, yaw, 반폭 a, 반깊이 c] 네 모서리
   const cornersOf = (x, z, yaw, a, c) => { const co = Mcos(yaw), si = Msin(yaw); return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([p, q]) => [x + co * p * a + si * q * c, z - si * p * a + co * q * c]); };
-  const inBox = ([x, z, yaw, a, c], px, pz) => { const dx = px - x, dz = pz - z, co = Mcos(yaw), si = Msin(yaw); return Mabs(dx * co - dz * si) < a && Mabs(dx * si + dz * co) < c; };
   // 두 상자 겹침(분리축 4개)
   const overlap = (A, B) => {
     const ca = cornersOf(...A), cb = cornersOf(...B);

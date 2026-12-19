@@ -132,6 +132,15 @@ const F = globalThis.__koopF ||= { end: 0, tok: 0, at: 0 };
 // 굶음 방지(재리뷰3 important 4): 예산이 없어 못 돈 모듈이 F.tok(차례표)을 잡으면, 다음 프레임엔 그 모듈이 돌 때까지 다른 모듈은 시작하지 않음
 //   → 호출 순서가 고정이어도 기다리는 모듈들이 차례로 첫 예산을 받음(라운드로빈). 차례 주인이 1초 넘게 update되지 않으면(해제,호출 중단) 차례표 무효
 const frameEnd = ms => F.end || (queueMicrotask(() => { F.end = 0; }), F.end = performance.now() + ms);
+// Advance at least once even if another layer has spent this frame's budget.
+export function stepPlacement(steps, ms) {
+  const end = ms === Infinity ? Infinity : frameEnd(ms);
+  let result;
+  do {
+    result = steps.next();
+  } while (!result.done && performance.now() <= end);
+  return result;
+}
 const late = () => F.end && performance.now() >= F.end;
 export const gridIndex = (items, box) => run(gridSteps(items, box));
 

@@ -44,7 +44,7 @@ export function homeGeometry(THREE, ITEMS, mat) {
   function build(opt) {
     const cloth = { duvet: [], cushion: [], dining: [] };
     const own = new Set(opt.items), parts = {}, solid = [], walls = [], spots = [], lights = [], anim = [];
-    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
+    const Q = new THREE.Quaternion(), E = new THREE.Euler(), V = new THREE.Vector3(), S = new THREE.Vector3(), C = new THREE.Color();
     function put(mk, geo, x, y, z, ry = 0, col = '#ffffff', sc, rx = 0, rz = 0) {
       // 몰딩과 검정 철물은 모두 정점색 + 거칠기 .45다. 합쳐 식탁이 별도 메시여도 호출 수를 유지한다.
       if (mk === 'trim') mk = 'black';

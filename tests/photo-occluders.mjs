@@ -97,7 +97,6 @@ tick(); pm = true; tick();
 const st = G.st;
 assert.ok(Math.abs(st.camYaw - fJ.yaw) < 1e-9, 'still faces the sight');
 assert.ok(verify(TJ, st.camYaw, st.camPitch, st.camDist, bJ) >= CLEAR_M, `Jeonju: 6 m clear after F2 (pitch ${st.camPitch.toFixed(2)}, dist ${st.camDist})`);
-const setDist = st.camDist;
 pm = false; tick();
 assert.equal(st.camDist, 7, 'camera distance restored after photo mode');
 // 사진 모드 중 휠로 바꾸면 그대로 둠
@@ -105,7 +104,7 @@ pm = true; tick(); if (st.camDist !== 7) { st.camDist = 11; pm = false; tick(); 
 // 충돌체가 없으면(시작 직후 등) 전처럼 방향만
 G.streamer.collider = null; st.camDist = 7; pm = false; tick(); pm = true; tick();
 assert.deepEqual([st.camDist, +st.camPitch.toFixed(6)], [7, +fJ.pitch.toFixed(6)]); pm = false; tick();
-assert.ok(rd('public/journey/city-discovery.js').includes('c.roofAt(x, z, Infinity) > y') && rd('src/lazy-entry.js').includes('coll.roofAt(x, z, Infinity) > y'), 'same building test as the game shot helper');
+assert.ok(rd('public/journey/city-discovery.js').includes('c.roofAt(x, z, Infinity) > y') && rd('public/app-ext/shot.js').includes('coll.roofAt(x, z, Infinity) > y'), 'same building test as the game shot helper');
 assert.ok(!/[\u00b7\u2013\u2014]/.test(rd('public/journey/scenic-core.js')));
 
 console.log(`[PASS] photo occluders: clearShot ray grid (9 across the full view x 5 up and down to half view, every 0.5 m to ${CLEAR_M} m; centre ray to the player) on the real ChunkCollider; hanok wall beside the camera (shots-1212-l) moved to pitch ${r1.pitch.toFixed(2)} dist ${r1.dist}, wall across the view, camera inside a building, hill, alley best effort; independently re-measured 6 m clear; distance restored after photo mode`);

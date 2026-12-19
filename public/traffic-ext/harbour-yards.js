@@ -5,7 +5,7 @@
 //   꼭짓점 셰이더가 한 점으로 접는다. 컨테이너 더미는 상자 하나 인스턴스(색은 인스턴스 색, 일반 빨강,파랑,초록,회색,주황,흰색).
 // 지형 타일이 받아진 곳(streamer.hasTerrainAt)만. 장비는 밤낮(yardShare), 길마다 한 대(종류는 길 번호로), 1.2 km 안 가까운 길 28대. 더미는 밤낮, 900 m 안 띠.
 import { lunarPhase } from '../lib/kr-holidays.js';
-const iba = (T, a, n) => { if (T.InstancedBufferAttribute) return new T.InstancedBufferAttribute(a, n); const b = new T.BufferAttribute(a, n); b.isInstancedBufferAttribute = true; b.meshPerAttribute = 1; return b; };
+import { iba, box } from './vehicle-geometry.js';
 const { hypot, sin, atan2, floor, min, max, PI } = Math;
 // 컨테이너 부두는 밤낮 없이 24시간 돌아간다(선석 일정에 맞춰 교대 근무): 밤에도 장비가 다니고, 밤 몫은 YARD_NIGHT(0.8, 추정).
 // 강풍: 산업안전보건기준에 관한 규칙 제37조(순간풍속 초당 20 m 초과 시 크레인 작업 중지)를 실황 10분 평균 풍속으로 어림해(돌풍 계수
@@ -19,13 +19,6 @@ export function yardShare(tod, W = globalThis.__game?.weather) {
   return tod === 'night' ? YARD_NIGHT : 1;
 }
 
-function box(G, x, y, z, sx, sy, sz, col, part) {
-  const X = [x - sx / 2, x + sx / 2], Y = [y, y + sy], Z = [z - sz / 2, z + sz / 2], v = (i, j, k) => [X[i], Y[j], Z[k]];
-  const quad = (a, b, c, d) => { G.p.push(...a, ...b, ...c, ...a, ...c, ...d); for (let k = 0; k < 6; k++) { G.c.push(...col); G.k.push(part); } };
-  quad(v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)); quad(v(1, 0, 0), v(0, 0, 0), v(0, 1, 0), v(1, 1, 0));
-  quad(v(1, 0, 1), v(1, 0, 0), v(1, 1, 0), v(1, 1, 1)); quad(v(0, 0, 0), v(0, 0, 1), v(0, 1, 1), v(0, 1, 0));
-  quad(v(0, 1, 1), v(1, 1, 1), v(1, 1, 0), v(0, 1, 0)); quad(v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1));
-}
 // 흰 꼭짓점 색(1,1,1) 부분은 인스턴스 색으로 칠하고, 다른 색 부분은 그 색에 인스턴스 색을 곱하지 않게 셰이더가 고른다(vColor.r > .99 && .g > .99)
 const W = [1, 1, 1], DK = [0.12, 0.13, 0.15], GL = [0.2, 0.26, 0.32], TY = [0.07, 0.07, 0.08], YL = [0.75, 0.55, 0.05], RD = [0.5, 0.08, 0.05];
 // 스트래들 캐리어(길이 9.5 m, 폭 5.6 m, 높이 약 14 m): 네 다리(바퀴 받침), 위 틀, 높은 운전실, 매단 40피트 컨테이너. 앞 = +z

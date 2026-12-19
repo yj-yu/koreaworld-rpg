@@ -89,7 +89,7 @@ export function step(B, st, pol, seed = 'seoul') {
   const yReal = yNom / st.cpi, rateF = 1 - P.rateDemand * dr;
   st.agg = 0.95 * st.agg + P.aggSigma * gauss(seed, wk, 'agg');
   // Demand (real), labour demand and open posts
-  let V = 0, sep = 0; const Ls = new Float64Array(GS), real = new Float64Array(GS);
+  let V = 0; const Ls = new Float64Array(GS), real = new Float64Array(GS);
   // Region wide demand shocks (national base only), shared by all sectors of a region
   const rg = B.trade ? (st.rg ||= new Float64Array(G)) : null;
   if (rg) for (let g = 0; g < G; g++) rg[g] = 0.95 * rg[g] + P.aggSigma * 1.5 * gauss(seed, wk, 'r', g);
@@ -109,7 +109,7 @@ export function step(B, st, pol, seed = 'seoul') {
     const i = g * S + s;
     st.D[i] = B.D0[i] * real[i] * st.p[s] * (B.shopSector[s] ? vatF : 1);
     Ls[i] = B.E0[i] * Math.pow(real[i], P.laborElasticity) * Math.pow(st.w[s] / st.cpi, -P.wageElasticity);
-    const si = st.E[i] * sepW; sep += si;
+    const si = st.E[i] * sepW;
     st.V[i] = Math.max(0, si + (Ls[i] - st.E[i]) * 0.25); V += st.V[i];
   }
   // Matching: efficiency set so that hires equal separations in the bake week (steady state)

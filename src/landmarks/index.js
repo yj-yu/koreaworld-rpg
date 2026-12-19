@@ -601,7 +601,6 @@ export class LandmarkAssembler {
       const rArch = Math.min(ow * 0.5, op.h * 0.42);
       const springY = y0 + op.h - rArch;
       const crownY = y0 + op.h;
-      const topY = y0 + h;
 
       // 아치 상부 인방 석축
       if (h > op.h + 0.15) {

@@ -4,7 +4,7 @@
 // 스폰 자리는 역 출구 앞 보도라서 건물 안, 차도, 물 위에 떨어지지 않는다. 카드의 한 번 누르기로 내 모습으로 돌아간다.
 import { hashString } from './core.js';
 import { introductions } from './citizen-intros.js';
-import { nearLeisure } from './npc-ui.js';
+import { nearLeisure, prepareLifeControls } from './life-spawn.js';
 const D = document, esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const AK = {
   commute_transit: '출퇴근길', work_focus: '일하는 중', lunch_local: '점심 먹으러 가는 길', breakfast_local: '아침 먹으러 가는 길', dinner_local: '저녁 먹으러 가는 길', park_leisure: '동네 산책', social_chat: '이웃 만나러 가는 길',
@@ -144,7 +144,7 @@ export async function run(G, bs, toast, onReady) {
   // the citizen models, then let liveAs bind it to the verified identity.
   const starting = bs.u && !G.npc?.life;
   if (starting) {
-    void import('./npc-ui.js').then(m => m.prepareLifeControls()).catch(() => {});
+    void prepareLifeControls().catch(() => {});
     // Load the storage module with the controls. Only liveAs can switch
     // wallets, and only after the selected identity is actually resolved.
     void import(new URL('god/body.js', D.baseURI).href).catch(() => {});

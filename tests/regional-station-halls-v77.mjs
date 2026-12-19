@@ -7,14 +7,14 @@
 //  2. buildHalls 천안아산: a solid collider (no walk-under) topped at ground + elev - UNDER_GAP, nothing drawn above the pier caps (rails - 3 m)
 //  3. forecourt stops at 평택: taxi pole and bus shelter bench outside the footprint, inside the forecourt band; none at 강릉
 //  4. block-yards at Pyeongtaek: stalls inside the 평택 forecourt band without the station-halls circles, none with them (exOf 4th source)
-//  5. shot rules from src/lazy-entry.js: shotView (a wall within SHOT_VIEW m ahead counts, facing away does not) and the V77 move-out
+//  5. shot rules from public/app-ext/shot.js: shotView (a wall within SHOT_VIEW m ahead counts, facing away does not) and the V77 move-out
 //     to a spot with a clear view; shotDeck on the drawn viaduct at Cheonan-Asan (railways.js at the real rw tiles), move-out off the deck
 // Run: node tests/regional-station-halls-v77.mjs
+import { createShotChecks, createShotSearch, SHOT_DECK as DECK, SHOT_VIEW as VIEW } from '../public/app-ext/shot.js';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { ChunkCollider } from '../src/streamer.js';
@@ -115,11 +115,11 @@ const band = (r, pad = 0) => { const f = front(r), D = Math.min(30, Math.max(...
 }
 // 4)
 {
-  const [, x, z, TX, TZ] = SPOTS[0], r = row('평택'), B = band(r);
+  const [, , , TX, TZ] = SPOTS[0], r = row('평택'), B = band(r);
   const EX2 = [...EX, ...BY.exOf([null, null, null, J])];
   assert.equal(EX2.length, EX.length + J.s.length, 'one circle per hall');
   const nb = []; for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) nb.push(built.get((TX + dx) + ',' + (TZ + dz)));
-  const c = built.get(TX + ',' + TZ), blds = nb.flatMap(n => n.coll.filter(b => !b.bx && !b.tank && !b.ledge).flatMap(b => cc.quads(b))), roads = nb.flatMap(n => n.roads);
+  const blds = nb.flatMap(n => n.coll.filter(b => !b.bx && !b.tank && !b.ledge).flatMap(b => cc.quads(b))), roads = nb.flatMap(n => n.roads);
   const rd = sp.run(sp.roadIndex(roads, 9, undefined, 0.3)), bAt = sp.gridIndex(blds, b => [b.x0 - 0.4, b.z0 - 0.4, b.x1 + 0.4, b.z1 + 0.4]);
   const PARKS = BY.parksOf((await import('../public/props/small-parks-data.js')).SMALL_PARKS);
   const inBand = ex => { let n = 0, all = 0; for (let ox = -1; ox <= 1; ox++) for (let oz = -1; oz <= 1; oz++) { const k = (TX + ox) + ',' + (TZ + oz), cc2 = built.get(k); BY.place({ tx: TX + ox, tz: TZ + oz, coll: cc2.coll, bAt, rd, H: () => 0, cover, ex, roads, parks: PARKS }); for (const s of BY.placeSteps.last.stalls) { all++; if (pipA(s.x, s.z, B)) n++; } } return [n, all]; };
@@ -131,17 +131,17 @@ const band = (r, pad = 0) => { const f = front(r), D = Math.min(30, Math.max(...
 }
 // 5)
 {
-  const SRC = fs.readFileSync('src/lazy-entry.js', 'utf8');
-  const VIEW = +/SHOT_DECK = ([\d.]+), SHOT_VIEW = ([\d.]+);/.exec(SRC)?.[2], DECK = +/SHOT_DECK = ([\d.]+)/.exec(SRC)?.[1];
-  const viewSrc = /const shotView = (\(x, z, eye, h\) => \{.*\});\n/.exec(SRC)?.[1], deckSrc = /const shotDeck = (\(x, z\) => .*);\n/.exec(SRC)?.[1];
-  const s77 = /if \(shotDeck\(x, z\) \|\| shotView\(x, z, eye, ph\.h\)\) \{\n {8}const PR = [^\n]*\n([\s\S]*?)\n {8}if \(free\)/.exec(SRC)?.[1];
-  assert.ok(VIEW >= 4 && DECK >= 6 && viewSrc && deckSrc && s77, 'V77 shot rules in src/lazy-entry.js');
+  assert.ok(VIEW >= 4 && DECK >= 6, 'viaduct and wall clearances');
   // a 20 x 20 m box building west of x = 0 (x -20..0, z -10..10), roof 30 m
   const coll = { roofAt: (x, z) => x > -20 && x < 0 && z > -10 && z < 10 ? 30 : -Infinity };
-  const shotView = new Function('heightAt', 'coll', 'SHOT_VIEW', 'Ms', 'Mc', `return ${viewSrc}`)(() => 0, coll, VIEW, Math.sin, Math.cos);
+  const { shotView } = createShotChecks({ coll, heightAt: () => 0 });
   const W = Math.PI * 1.5, E = Math.PI / 2;
   assert.ok(shotView(1, 0, 1.7, W) && shotView(5, 0, 1.7, W) && !shotView(1, 0, 1.7, E) && !shotView(8, 0, 1.7, W), 'a wall within SHOT_VIEW m ahead');
-  const mv = (x, z, h, deck) => new Function('x', 'z', 'eye', 'ph', 'fov', 'PR', 'shotDeck', 'shotView', 'shotRail', 'shotStruct', 'shotTrunk', 'shotLot', 'shotBlocked', 'shotClear', 'Mx', 'Mr', 'Mc', 'Ms', 'PI', `${s77}\nreturn free;`)(x, z, 1.7, { h, p: 0 }, 75, [], deck, shotView, () => false, () => false, () => false, () => false, (px, pz) => coll.roofAt(px, pz) > 0, () => true, Math.max, Math.round, Math.cos, Math.sin, Math.PI);
+  const no = () => false;
+  const mv = (x, z, h, deck) => createShotSearch({
+    shotDeck: deck, shotView, shotRail: no, shotStruct: no, shotTrunk: no, shotLot: no,
+    shotBlocked: (px, pz) => coll.roofAt(px, pz) > 0, shotClear: () => true,
+  }, 1.7, { h, p: 0 }, 75).deck(x, z, []);
   const f = mv(1, 0, W, () => false);
   console.log(`[info] 1 m from a wall facing it: moved to ${f.x.toFixed(1)},${f.z.toFixed(1)} (view clear ${!shotView(f.x, f.z, 1.7, W)})`);
   assert.ok(f && !shotView(f.x, f.z, 1.7, W) && coll.roofAt(f.x, f.z) < 0, 'moved to a spot with a clear view');
@@ -152,7 +152,8 @@ const band = (r, pad = 0) => { const f = front(r), D = Math.min(30, Math.max(...
   const { createRailways } = await import('../public/props-ext/railways.js'), sc = new THREE.Scene(), rw = createRailways({ THREE }, sc, () => 40);
   const [X, Z] = toXZ(36.7940, 127.1040);
   for (let k = 0, same = 0, lastS = ''; k < 1500 && same < 30; k++) { rw.update(X, Z); await new Promise(r => setTimeout(r, 5)); const s = (sc.getObjectByName('railways')?.geometry.attributes.position.count || 0) + ',' + rw.piersNear(X, Z, 2000).length; same = s !== '0,0' && s === lastS ? same + 1 : 0; lastS = s; }
-  const scene2 = { userData: { railNear: { deck: (x, z, r) => rw.deckNear(x, z, r) } } }, shotDeck = new Function('scene', 'SHOT_DECK', `return ${deckSrc}`)(scene2, DECK);
+  const scene2 = { userData: { railNear: { deck: (x, z, r) => rw.deckNear(x, z, r) } } };
+  const { shotDeck } = createShotChecks({ scene: scene2 });
   let dk = null; for (let r = 0; r <= 60 && !dk; r += 2) for (let a = 0; a < 24 && !dk; a++) { const x = X + Math.cos(a / 24 * Math.PI * 2) * r, z = Z + Math.sin(a / 24 * Math.PI * 2) * r; if (rw.deckNear(x, z, 1)) dk = [x, z]; }
   const piers = rw.piersNear(X, Z, 300).length;
   console.log(`[info] Cheonan-Asan: viaduct point ${dk ? Math.hypot(dk[0] - X, dk[1] - Z).toFixed(0) + ' m from the spot' : 'none'}, ${piers} piers within 300 m, the spot ${shotDeck(X, Z) ? 'under' : 'clear of'} the deck`);

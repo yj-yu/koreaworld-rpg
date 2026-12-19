@@ -290,7 +290,23 @@ export function createNpcManager(
   for (const [u, v] of Object.entries(saved)) { pAff.set(u, v.a || 0); chatMap.set(u, (v.c || []).map(m => ({ ...m, o: 1 }))); }
 
   // 서랍 UI와 시민으로 살아보기는 public/npc/npc-ui.js (번들 밖). 불러오기 전에는 그리지 않고, 여는 요청은 불러온 뒤 처리한다.
-  let ux = null, uxP = null;
+  let ux = null, uxP = null, cancelUI;
+  function ensureUI() {
+    if (disposed) return;
+    if (!ui) return readyPromise.then(() => ui && ensureUI());
+    return uxP ??= import(/* @vite-ignore */ new URL('npc/npc-ui.js', D.baseURI).href).then(m => {
+      if (disposed) return;
+      return ux = m.create({
+        S, T, coll, ui, social, resolveCitizen, hvr, esc, cls, d2, f, H, el, fmtTpl, fmtClk, fmtA, HONORIFIC_REGISTERS, NemotronBridge, selectHonorificRegister,
+        hashString, addMem, mkO, isKid, npkTrait, spkTp, planAt, cl, rd, ldJ, svJ, mkEl, NID, NK, NT, KEY, getKey, getMem, saveMem, chatMap, bondBook:saved,
+        pAff, actIds, findAg, findNpc, noOcc, occOf, todOf, effW, effH, destFor, swFor, setNav, track, closeDrawer, setOpen, bump,
+        stepSocialNow, refreshActive, poolFor, toLL, toX, toZ, atWalkingStop, drawerEl, tickerEl, promptEl, bub, st, env, onToast, show, dia: () => curDia,
+      });
+    }).catch(e => {
+      uxP = null;
+      console.warn('[npc-ui] off', e.message);
+    });
+  }
   const S = {
     get sel() { return sel; }, set sel(v) { sel = v; },
     get ride() { return ride; },
@@ -301,7 +317,7 @@ export function createNpcManager(
     get open() { return open; }, get active() { return active; }, get crowd() { return crowd; }, get citizens() { return citizens; }, get nearest() { return nearest; }, get curGu() { return curGu; }, get modeLbl() { return modeLbl; }, get lastPX() { return lastPX; }, get lastPZ() { return lastPZ; }, get disposed() { return disposed; },
   };
   const render = (...a) => ux?.render(...a), injectTopic = (...a) => ux?.injectTopic(...a);
-  const openDrawer = id => inNorth ? false : ux ? ux.openDrawer(id) : (uxP?.then(u => !inNorth && u?.openDrawer(id)), false), sendUtterance = async (...a) => (await uxP, ux?.sendUtterance(...a));
+  const openDrawer = id => inNorth ? false : ux ? ux.openDrawer(id) : (ensureUI()?.then(u => !disposed && !inNorth && u?.openDrawer(id)), false), sendUtterance = async (...a) => (await ensureUI(), ux?.sendUtterance(...a));
   const interactNearest = () => {
     if (offering) return apologize();
     // A key press between frames must not fall through to the first
@@ -3184,6 +3200,7 @@ export function createNpcManager(
   }
 
   function dispose() {
+    cancelUI?.();
     shade?.dispose();
     busSeats?.reset();
     disposed = true; ready = false; removeEventListener('koop:act',rememberSupport); sim?.dispose(); historyStore.dispose(); removeEventListener('koop:body',changeBody); nearAv?.dispose(); pl?.dispose(); setNav(0); closeDrawer(); removeEventListener('keydown', onKey, true);
@@ -3306,12 +3323,13 @@ export function createNpcManager(
     if (disposed) return void loaded.forEach(gs => Object.values(gs).forEach(x => x.dispose()));
     setNpcTemplates(T = tpl);
     import(/* @vite-ignore */ new URL('npc/npc-places.js', D.baseURI).href).then(m => m.create({ getJ, toX, toZ, scene, ar: T.ar, THREE, ok: (x, z, seller) => (seller ? okW(x, z) : swOk(x, z)) && !coll.push({ x, z }, .45), pg: () => manifest.playgrounds, wx: () => weather?.mode, bl: (x, z) => coll.byChunk?.get(floor(x / CS) + ',' + floor(z / CS)) })).then(x => { pl = x; lastKey = ''; }, e => console.warn('[places] off', e.message)); ui = tpl.ui;
-    uxP = import(/* @vite-ignore */ new URL('npc/npc-ui.js', D.baseURI).href).then(m => ux = m.create({
-      S, T, coll, ui, social, resolveCitizen, hvr, esc, cls, d2, f, H, el, fmtTpl, fmtClk, fmtA, HONORIFIC_REGISTERS, NemotronBridge, selectHonorificRegister,
-      hashString, addMem, mkO, isKid, npkTrait, spkTp, planAt, cl, rd, ldJ, svJ, mkEl, NID, NK, NT, KEY, getKey, getMem, saveMem, chatMap, bondBook:saved,
-      pAff, actIds, findAg, findNpc, noOcc, occOf, todOf, effW, effH, destFor, swFor, setNav, track, closeDrawer, setOpen, bump,
-      stepSocialNow, refreshActive, poolFor, toLL, toX, toZ, atWalkingStop, drawerEl, tickerEl, promptEl, bub, st, env, onToast, show, dia: () => curDia,
-    }), e => console.warn('[npc-ui] off', e.message));
+    // The start screen can warm the simulation before a citizen is chosen.
+    // Restore the saved body on entry even if no drawer is opened.
+    const start = D.getElementById('start');
+    if (start && !start.disabled && D.getElementById('loading')?.style.display !== 'none') {
+      start.addEventListener('click', ensureUI, { once: true });
+      cancelUI = () => start.removeEventListener?.('click', ensureUI);
+    } else ensureUI();
     const ba = pack.boneAnimation || {};
     fittedWalk = ba.enc === 'd240z';
     const i16 = fittedWalk ? unz(bBuf) : new Int16Array(bBuf), qs = ba.quantScale || 2048;
@@ -3411,7 +3429,7 @@ export function createNpcManager(
       guests = Array.isArray(v) ? v : [];
     }, set guestOnly(v) { guestOnly = !!v; }, get guestOnly() { return guestOnly; }, pool: (x, z) => poolFor(x, z, curGu)[1], get meshes() { return batches.map(s => s.m); }, stepWalk: (p, d, ar, hs) => stepWalkPhase(p, d, ar, hs),
     async startNamed(intent, point, profile) {
-      await readyPromise; await uxP;
+      await readyPromise; await ensureUI();
       if (disposed || !ux) throw Error('Citizen manager unavailable');
       const result = makeNamed(citizens, intent, point, profile, restOn), n = result.citizen;
       if (result.fresh) {
@@ -3460,9 +3478,9 @@ export function createNpcManager(
     },
     friendIds: () => friendIds(saved,Date.now()),
     who: findNpc, resolveCitizen, get unread() { return unread; }, aff: u => pAff.get(u) || 0, chatLog: u => chatMap.get(u) || [],
-    chat: async (u, t) => { if (!ux) await uxP; return ux?.chat(u,t); },
-    lm: async o => (await uxP, ux?.lm(o)),
-    liveAs: async (...args) => (await readyPromise, await uxP, ux?.liveAs(...args)), get life() { return ux?.life; }, get regionalCrowd() { return lastRc; }, get rcFlows() { return { ride: regRide, metro: regMet, metroSeoul: metS, rideSeoul: rideS, shelterSeoul: shelS }; },
+    chat: async (u, t) => { if (!ux) await ensureUI(); return ux?.chat(u,t); },
+    lm: async o => (await ensureUI(), ux?.lm(o)),
+    liveAs: async (...args) => (await readyPromise, await ensureUI(), ux?.liveAs(...args)), get life() { return ux?.life; }, get regionalCrowd() { return lastRc; }, get rcFlows() { return { ride: regRide, metro: regMet, metroSeoul: metS, rideSeoul: rideS, shelterSeoul: shelS }; },
     // Only report published paths. Cached neighbours can still be missing their crossings.
     get ambient() { return amb; }, get ambOb() { return amb?.ob; },
     get walkNets() { return sidewalks.active(floor(lastPX / CS), floor(lastPZ / CS)); },

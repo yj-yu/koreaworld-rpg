@@ -137,7 +137,6 @@ export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, 
   for (const { c, w, pts, bridge, sidewalkRuns, lit } of roads) {
     if (bridge || lit || c > 3 || lampCount >= maxCount) continue;
     const sp = FILL[c], off = w / 2 + CURB;
-    let s = 0;
     for (let i = 1; i < pts.length && lampCount < maxCount; i++) {
       const [ax, az] = pts[i - 1], [bx, bz] = pts[i], L = Mhypot(bx - ax, bz - az);
       if (L < 1e-3) continue;
@@ -162,7 +161,6 @@ export function* placeStreetlightsSteps({ roads, cx, cz, R, maxCount, heightAt, 
           const k = hk(x, z); (H.get(k) ?? H.set(k, []).get(k)).push(lamp);
         }
       }
-      s += L;
     }
   }
   lamps.length = lampCount;

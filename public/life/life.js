@@ -7,10 +7,9 @@
 //   API: window.__game.life = { open(tab), close, toggle, state, act(fx, detail), mood() }
 // 문구, 수치, 가구 목록: public/data/life.json (놀이용 설계값)
 import { loadRoom } from '../ui/room-transition.js';
-const D = globalThis.document, U = p => new URL(p, D.baseURI).href, $ = id => D.getElementById(id);
-const { max, min, round, floor, hypot, sqrt, random } = Math;
+const D = globalThis.document, U = p => new URL(p, D.baseURI).href;
+const { max, min, round, floor, hypot, sqrt } = Math;
 const cl = (v, a = 0, b = 100) => max(a, min(b, v));
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 const fill = (s, v) => String(s).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
 const KEY = 'seoulworld-rpg.life.v1', PKEY = 'seoulworld-rpg.phone.v1', UKEY = 'seoulworld.ui.v1';
 const ldJ = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch { return fb; } };
@@ -49,7 +48,6 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   const has = p => sv.perk.includes(p);
   const Q = () => G.ensureQuests?.().catch(() => null);
   const addWon = async w => { const q = await Q(); return q?.addWon ? q.addWon(w) : true; };
-  const wonNow = async () => (await Q())?.state?.won ?? 0;
   const home = () => ldJ(PKEY, {})?.home || null;
   const contacts = () => ldJ(PKEY, {})?.ct || [];
   const homeD = () => { const h = home(); return h && st?.pos ? hypot(h.x - st.pos.x, h.z - st.pos.z) : Infinity; };

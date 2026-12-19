@@ -79,15 +79,23 @@ async function run(la, lo, secs, hour = 12, weekday = 3) {
       const e = a.edge, L = T.graph.lights[e.el];
       if (!L?.fl || !(hour < 5)) continue;
       // 부도로 쪽(축이 주도로가 아님) 차: 정지선 앞에서 선 적이 있으면 표시, 그 뒤 간선을 바꾸면 지나간 것
-      if (L.fl - 1 !== e.ea) { const k = S.minor.get(a); if (a.motion[1] < 0.3 && e.L - a.motion[0] < 25) S.minor.set(a, { e, t: (k?.e === e ? k.t : 0) + 0.1 }); }
+      if (L.fl - 1 !== e.ea) { const k = S.minor.get(a); if (a.motion[1] < 0.3 && e.L - a.motion[0] < 25) S.minor.set(a, { e, spawn: a.spawnN, t: (k?.e === e ? k.t : 0) + 0.1 }); }
     }
-    for (const [a, k] of S.minor) if (a.edge !== k.e) { S.passed++; S.minor.delete(a); } else if (k.t > 60) S.stuck++;
+    for (const [a, k] of S.minor) {
+      if (!a.active || a.spawnN !== k.spawn || a.edge !== k.e) {
+        // A vehicle removed or spawned elsewhere did not clear the junction.
+        if (a.active && a.spawnN === k.spawn && a.edge?.u === k.e.v) S.passed++;
+        S.minor.delete(a);
+      } else if (k.t > 60) S.stuck++;
+    }
   }
   return { S, T, X, Z };
 }
 
 // 2) 대전 둔산 수요일 2시
-const D = await run(36.351, 127.385, 120, 2, 3);
+// At 02:00 a minor-road approach can see no arrivals in the first two minutes.
+// Keep the 60 s blockage limit and observe the same traffic for six minutes.
+const D = await run(36.351, 127.385, 360, 2, 3);
 const L = D.T.graph.lights, fl = L.filter(l => l.fl), wide = L.filter(l => !l.fl);
 console.log(`[info] Dunsan 2 h: lights ${L.length}, flashing ${fl.length}, normal ${wide.length}; minor-road stops passed ${D.S.passed}, stuck > 60 s ${D.S.stuck}; head states ${[...D.S.cycleSeen].sort()}`);
 assert.ok(fl.length >= 3, '점멸 교차로가 있음');

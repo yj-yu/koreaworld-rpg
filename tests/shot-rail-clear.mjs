@@ -1,4 +1,4 @@
-// [BLDG-A] V75 shot spots on rail tracks and next to viaduct piers (src/lazy-entry.js shot; gpu-a shots-1214-q: Daejeon 36.3313,127.4348
+// [BLDG-A] V75 shot spots on rail tracks and next to viaduct piers (public/app-ext/shot.js shot; gpu-a shots-1214-q: Daejeon 36.3313,127.4348
 // stood on the tracks, 36.33178,127.43411 under the piers 1 m away). public/props-ext/railways.js now records its drawn track points
 // (2.5 m apart along every drawn segment) and piers (trackNear, piersNear), sign-extras.js hands them to the shot as
 // scene.userData.railNear, and a spot within SHOT_RAIL m of either moves out in rings of 1 m. railways.js builds the real public/korea/rw_
@@ -10,6 +10,7 @@
 //     counts and moves 3+ m from the piers and off the deck line
 //  3. a spot 40 m from any track stays; the track points cover the drawn segments (no gap over 3 m along a segment near the station)
 // Run: node tests/shot-rail-clear.mjs
+import { createShotChecks, createShotSearch, SHOT_RAIL } from '../public/app-ext/shot.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -37,17 +38,13 @@ const sig = () => (scene.getObjectByName('railways')?.geometry.attributes.positi
 for (let k = 0, same = 0, last = ''; k < 1500 && same < 30; k++) { rw.update(X, Z); await sleep(5); const s = sig(); same = s !== '0,0' && s === last ? same + 1 : 0; last = s; }
 // as sign-extras.js
 scene.userData.railNear = { track: (x, z, r) => rw?.trackNear?.(x, z, r) || null, piers: (x, z, r) => rw?.piersNear?.(x, z, r) || [] };
-const SRC = fs.readFileSync('src/lazy-entry.js', 'utf8');
-const SHOT_RAIL = +(/const SHOT_RAIL = ([\d.]+);/.exec(SRC)?.[1]), railSrc = /const shotRail = (\(x, z\) => .*);\n/.exec(SRC)?.[1];
-const s75 = /if \(shotRail\(x, z\)\) \{\n {8}const PR = [^\n]*\n([\s\S]*?)\n {8}if \(free\)/.exec(SRC)?.[1];
-assert.ok(SHOT_RAIL >= 2.5 && railSrc && s75, 'shotRail and the V75 move-out in src/lazy-entry.js');
-const shotRail = new Function('scene', 'SHOT_RAIL', `return ${railSrc}`)(scene, SHOT_RAIL);
+assert.ok(SHOT_RAIL >= 2.5, 'rail clearance');
+const { shotRail } = createShotChecks({ scene });
 const minTrack = (x, z) => { for (let r = 0.5; r <= 60; r += 0.5) if (rw.trackNear(x, z, r)) return r; return Infinity; };
 const minPier = (x, z) => rw.piersNear(x, z, 60).reduce((m, p) => Math.min(m, Math.hypot(p[0] - x, p[1] - z)), Infinity);
 // 1)
 {
   const t = rw.trackNear(X, Z, 3), all = rw.piersNear(X, Z, 3000);
-  const [ox, oz] = [X + 30, Z]; let off = 30; for (const d of [30, -30]) for (const [a, b] of [[X + d, Z], [X, Z + d]]) off = Math.min(off, minTrack(a, b));
   console.log(`[info] Daejeon 36.3313,127.4348: track point ${t ? Math.hypot(t[0] - X, t[1] - Z).toFixed(1) + ' m' : 'none'}; piers drawn around the station ${all.length}`);
   assert.ok(t && Math.hypot(t[0] - X, t[1] - Z) < 3, 'the track under the spot');
 }
@@ -59,7 +56,10 @@ console.log(`[info] rail bridge 36.31407,127.45889: ${bridgePiers.length} piers 
 assert.ok(bridgePiers.length > 0, 'piers recorded on the bridge');
 console.log('[PASS] 1. trackNear and piersNear from the drawn railways');
 // 2)
-const move = (x, z) => new Function('x', 'z', 'eye', 'ph', 'fov', 'PR', 'shotRail', 'shotStruct', 'shotTrunk', 'shotLot', 'shotBlocked', 'shotClear', 'Mx', 'Mr', 'Mc', 'Ms', 'PI', `${s75}\nreturn free;`)(x, z, 2.2, { h: 0, p: 0 }, 75, [], shotRail, () => false, () => false, () => false, () => false, () => true, Math.max, Math.round, Math.cos, Math.sin, Math.PI);
+const no = () => false;
+const move = (x, z, rail = shotRail) => createShotSearch({
+  shotRail: rail, shotStruct: no, shotTrunk: no, shotLot: no, shotBlocked: no, shotClear: () => true,
+}, 2.2, { h: 0, p: 0 }, 75).rail(x, z, []);
 for (const [la, lo, what] of [[36.3313, 127.4348, 'on the tracks'], [36.33178, 127.43411, 'by the piers']]) {
   const [x, z] = xz(la, lo), mt = minTrack(x, z), mp = minPier(x, z);
   console.log(`[info] ${what} ${la},${lo}: nearest track point ${mt} m, pier ${mp.toFixed(1)} m, shotRail ${shotRail(x, z)}`);
@@ -73,8 +73,8 @@ assert.ok(shotRail(X, Z), 'the on-track spot counts');
 {
   // 1 m from a bridge pier (the gpu-a view), with the bridge railways as railNear
   const p = bridgePiers[0], s2 = { userData: { railNear: { track: (x, z, r) => rw2.trackNear(x, z, r), piers: (x, z, r) => rw2.piersNear(x, z, r) } } };
-  const sr = new Function('scene', 'SHOT_RAIL', `return ${railSrc}`)(s2, SHOT_RAIL), x = p[0] + 1, z = p[1];
-  const f = new Function('x', 'z', 'eye', 'ph', 'fov', 'PR', 'shotRail', 'shotStruct', 'shotTrunk', 'shotLot', 'shotBlocked', 'shotClear', 'Mx', 'Mr', 'Mc', 'Ms', 'PI', `${s75}\nreturn free;`)(x, z, 2.2, { h: 0, p: 0 }, 75, [], sr, () => false, () => false, () => false, () => false, () => true, Math.max, Math.round, Math.cos, Math.sin, Math.PI);
+  const { shotRail: sr } = createShotChecks({ scene: s2 }), x = p[0] + 1, z = p[1];
+  const f = move(x, z, sr);
   const dp = f && rw2.piersNear(f.x, f.z, 60).reduce((m, q) => Math.min(m, Math.hypot(q[0] - f.x, q[1] - f.z)), Infinity);
   console.log(`[info] 1 m from a bridge pier: counted ${sr(x, z)}, moved ${f ? Math.hypot(f.x - x, f.z - z).toFixed(1) : '-'} m, pier ${dp?.toFixed(1)} m, track ${f && rw2.trackNear(f.x, f.z, SHOT_RAIL) ? 'near' : 'clear'}`);
   assert.ok(sr(x, z) && f && dp >= SHOT_RAIL && !rw2.trackNear(f.x, f.z, SHOT_RAIL), 'moved away from the pier and off the deck line');

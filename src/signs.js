@@ -17,9 +17,8 @@ const CAT = ['012', '345', '65', '34', '04', '01'];
 const pharmacy = (cat, name) => cat === 2 && name.includes('약국');
 const FONT_FAM = '"Noto Sans KR","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
 
-const COLS = 8, CW = 384, CH = 96, MAX_N = 1200, VPS = 20, IPS = 30;
+const CW = 384, CH = 96, MAX_N = 1200, VPS = 20, IPS = 30;
 const clamp = (v, a, b) => Mmax(a, Mmin(b, v));
-const hash2 = (x, z) => { const s = Math.sin(x * 12.9898 + z * 78.233) * 43758.5453; return s - Mfl(s); };
 const hashStr = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 // 상호 정리(지점명 빼기, 프랜차이즈 표기)는 데이터 단계 scripts/lib/sign-names.mjs에서 끝냄(번들 절약)
 
@@ -680,6 +679,13 @@ export function countSignVerts(items) {
   return [v, i];
 }
 
+function finishQuad(B) {
+  const v = B.v;
+  const I = B.idx, o = B.i;
+  I[o] = v; I[o + 1] = v + 1; I[o + 2] = v + 2; I[o + 3] = v; I[o + 4] = v + 2; I[o + 5] = v + 3;
+  B.v += 4; B.i += 6;
+}
+
 // 사각형 1장(벽 법선 방향 평면): 중심(cx,cz), 오른쪽 r, 수평 오프셋 x0..x1, 높이 y0..y1, 깊이 d
 function quad(B, cx, cz, nx, nz, d, x0, x1, y0, y1, u, col, em) {
   const rx = nz, rz = -nx, bx = cx + nx * d, bz = cz + nz * d, v = B.v, p = v * 3, t = v * 2;
@@ -692,9 +698,7 @@ function quad(B, cx, cz, nx, nz, d, x0, x1, y0, y1, u, col, em) {
   }
   if (u.length === 4) { B.uv[t] = B.uv[t + 6] = u[0]; B.uv[t + 2] = B.uv[t + 4] = u[2]; B.uv[t + 1] = B.uv[t + 3] = u[3]; B.uv[t + 5] = B.uv[t + 7] = u[1]; }
   else for (let k = 0; k < 8; k += 2) { B.uv[t + k] = u[0]; B.uv[t + k + 1] = u[1]; }
-  const I = B.idx, o = B.i;
-  I[o] = v; I[o + 1] = v + 1; I[o + 2] = v + 2; I[o + 3] = v; I[o + 4] = v + 2; I[o + 5] = v + 3;
-  B.v += 4; B.i += 6;
+  finishQuad(B);
 }
 
 // 판넬 상자 5면(앞,위,아래,좌,우). 뒷면은 외벽에 0.02m 묻힘
@@ -714,9 +718,7 @@ function box(B, cx, cz, nx, nz, hw, yB, yT, frontD, col, side, em) {
       B.uv[v * 2 + k * 2] = _su[0]; B.uv[v * 2 + k * 2 + 1] = _su[1];
       B.em[v + k] = fi ? 0 : em;
     }
-    const I = B.idx, o = B.i;
-    I[o] = v; I[o + 1] = v + 1; I[o + 2] = v + 2; I[o + 3] = v; I[o + 4] = v + 2; I[o + 5] = v + 3;
-    B.v += 4; B.i += 6;
+    finishQuad(B);
   }
 }
 

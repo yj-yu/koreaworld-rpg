@@ -50,7 +50,9 @@ assert.ok(cnt(2) >= 40, `tunnels ${cnt(2)}`);
 // 진입로: 지하차도마다 둘, 그리고 평지 입구 터널의 열린 진입로(땅쪽 끝 = 터널 끝점, scripts/fix-tunnel-cover.mjs)
 const tEnds = new Set(items.filter(i => i.t == 2).flatMap(i => [i.P[0], i.P.at(-1)].map(p => p.join())));
 const openR = items.filter(i => i.t == 3 && tEnds.has(i.P.at(-1).join())).length;
-assert.ok(cnt(4) >= 40 && cnt(3) - openR == cnt(4) * 2, `underpasses ${cnt(4)}, ramps ${cnt(3)}, open tunnel approaches ${openR}`);
+// The Mangwon levee passage (public/structs/mangwon.js, portals through the embankment at grade) has no ramps.
+const portalU = items.filter(i => i.t == 4 && i.P[0][0] === -7207 && i.P[0][1] === 1279.4).length;
+assert.ok(cnt(4) >= 40 && cnt(3) - openR == (cnt(4) - portalU) * 2, `underpasses ${cnt(4)} (${portalU} levee portals), ramps ${cnt(3)}, open tunnel approaches ${openR}`);
 assert.ok(openR >= 100, `open tunnel approaches ${openR}`);
 assert.ok(items.filter(i => i.nm).length >= 25, 'named tunnels and underpasses');
 // 터널 덮개가 땅 위로 솟지 않는다(입구 근처 제외): scripts/fix-tunnel-cover.mjs --check

@@ -3,10 +3,9 @@
 // 데이터: public/data/farm/index.bin, f_{gx}_{gz}.bin (scripts/bake-farm-vehicles.mjs, 16km 칸). 농가와 위치, 길은 추정(estimated), 모양은 일반형.
 // Draw call 1: 트랙터와 트럭을 한 기하에 넣고(꼭짓점 aPart 0 트랙터, 1 트럭) 인스턴스 종류(iKind)와 다른 쪽은 꼭짓점 셰이더가 한 점으로 접는다.
 // 지형 타일이 받아진 곳(streamer.hasTerrainAt)만, 세운 차는 350 m 안 가까운 64대, 움직이는 트랙터는 낮에만 900 m 안 8대(3.3 m/s, 끝에서 15초 쉼).
-// THREE here is src/three-ns.js (picked exports, no InstancedBufferAttribute): a BufferAttribute flagged as instanced is the same thing to the renderer
 import { lunarPhase } from '../lib/kr-holidays.js';
-const iba = (T, a, n) => { if (T.InstancedBufferAttribute) return new T.InstancedBufferAttribute(a, n); const b = new T.BufferAttribute(a, n); b.isInstancedBufferAttribute = true; b.meshPerAttribute = 1; return b; };
-const { hypot, sin, cos, atan2, floor, min, max, PI } = Math;
+import { iba, box as bodyBox, makeWheel } from './vehicle-geometry.js';
+const { hypot, sin, atan2, floor, min, max, PI } = Math;
 // 농사철: 움직이는 트랙터 비율을 달마다(1~12월). 봄 밭갈이와 모내기(4~6월), 가을 수확(9~11월)에 가장 많고 한겨울은 드묾. 비, 눈이
 // 오면 밭일을 쉼. 추정 비율(농작업 일정의 일반적인 철, 달별 농기계 운행 자료 없음). __game.month(1~12)로 고정 가능
 export const FARM_MONTH = [0.15, 0.15, 0.5, 0.9, 1, 0.8, 0.5, 0.5, 0.8, 1, 0.8, 0.3];
@@ -31,22 +30,9 @@ const kstMonth = () => new Date(Date.now() + 9 * 3600e3).getUTCMonth() + 1;
 // 경로마다 고정된 몫(ph 0..96 황금비 섞기): 철 비율 f보다 작으면 그 경로 트랙터가 나옴
 export const farmPick = ph => (ph * 0.6180339887) % 1;
 
-// 상자(가운데 x, 바닥 y, 가운데 z, 크기, 색, 부분)
-function box(G, x, y, z, sx, sy, sz, col, part) {
-  const X = [x - sx / 2, x + sx / 2], Y = [y, y + sy], Z = [z - sz / 2, z + sz / 2], v = (i, j, k) => [X[i], Y[j], Z[k]];
-  const quad = (a, b, c, d) => { G.p.push(...a, ...b, ...c, ...a, ...c, ...d); for (let k = 0; k < 6; k++) { G.c.push(...col); G.k.push(part); } };
-  quad(v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)); quad(v(1, 0, 0), v(0, 0, 0), v(0, 1, 0), v(1, 1, 0));
-  quad(v(1, 0, 1), v(1, 0, 0), v(1, 1, 0), v(1, 1, 1)); quad(v(0, 0, 0), v(0, 0, 1), v(0, 1, 1), v(0, 1, 0));
-  quad(v(0, 1, 1), v(1, 1, 1), v(1, 1, 0), v(0, 1, 0));
-}
-// 바퀴: x축 12각 기둥(가운데 x, 축 높이 r, z, 반지름, 폭). 2026-12-19 8각은 굴러갈 때 모가 보여 12각으로
-function wheel(G, x, z, r, w, part) {
-  const T = [0.1, 0.1, 0.11], H = [0.55, 0.55, 0.5], n = 12, ring = s => Array.from({ length: n }, (_, i) => [x + s * w / 2, r + r * sin(i / n * 2 * PI), z + r * cos(i / n * 2 * PI)]);
-  const A = ring(-1), B = ring(1), tri = (a, b, c, col) => { G.p.push(...a, ...b, ...c); for (let k = 0; k < 3; k++) { G.c.push(...col); G.k.push(part); } };
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(A[i], A[j], B[j], T); tri(A[i], B[j], B[i], T); }
-  const hub = s => [x + s * (w / 2 + 0.01), r, z];
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(hub(1), B[i], B[j], H); tri(hub(-1), A[j], A[i], H); }
-}
+// Farm vehicles omit the underside.
+const box = (G, x, y, z, sx, sy, sz, col, part) => bodyBox(G, x, y, z, sx, sy, sz, col, part, false);
+const wheel = makeWheel([0.1, 0.1, 0.11], [0.55, 0.55, 0.5], 12);
 // 소형 트랙터(약 3.3 m): 흰 몸체(인스턴스 색이 빨강,주황,파랑,초록으로 칠함), 앞 보닛, 운전석과 안전 프레임 지붕, 큰 뒷바퀴, 작은 앞바퀴. 앞 = +z
 function tractor(G) {
   const W = [1, 1, 1], D = [0.16, 0.17, 0.18], S = [0.35, 0.36, 0.38];

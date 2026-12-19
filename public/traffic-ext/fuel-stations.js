@@ -5,28 +5,12 @@
 // 지형 타일이 받아진 곳(streamer.hasTerrainAt)만, 1.5 km 안 가까운 40곳, 땅 높낮이(앞마당 네 귀와 가운데) 1.6 m 넘으면 뺌. 차는 낮에만 600 m 안.
 // 모델 좌표: +z = 차 앞(길 방향, 우측 통행), +x = 길 쪽. 20 x 14 m 앞마당 기준, 인스턴스 축척으로 길이 16 m, 깊이 12, 10 m.
 // 차 자리 x는 깊이 축척을 따르고 z(±2.6 m)는 그대로(16 m 앞마당에서도 가운데 두 대가 겹치지 않게).
-// THREE here is src/three-ns.js (picked exports): a BufferAttribute flagged as instanced is the same thing to the renderer
-const iba = (T, a, n) => { if (T.InstancedBufferAttribute) return new T.InstancedBufferAttribute(a, n); const b = new T.BufferAttribute(a, n); b.isInstancedBufferAttribute = true; b.meshPerAttribute = 1; return b; };
+import { iba, box, makeWheel } from './vehicle-geometry.js';
 const { hypot, sin, cos, floor, min, max, PI } = Math;
 // [BLDG-A] V61 ground difference over the forecourt corners and middle: a new forecourt drawn up to NEW_SLOPE m, a drawn one kept up to KEEP_SLOPE m
 export const NEW_SLOPE = 1.6, KEEP_SLOPE = 2.4;
 
-// 상자(가운데 x, 바닥 y, 가운데 z, 크기, 색, 부분)
-function box(G, x, y, z, sx, sy, sz, col, part) {
-  const X = [x - sx / 2, x + sx / 2], Y = [y, y + sy], Z = [z - sz / 2, z + sz / 2], v = (i, j, k) => [X[i], Y[j], Z[k]];
-  const quad = (a, b, c, d) => { G.p.push(...a, ...b, ...c, ...a, ...c, ...d); for (let k = 0; k < 6; k++) { G.c.push(...col); G.k.push(part); } };
-  quad(v(0, 0, 1), v(1, 0, 1), v(1, 1, 1), v(0, 1, 1)); quad(v(1, 0, 0), v(0, 0, 0), v(0, 1, 0), v(1, 1, 0));
-  quad(v(1, 0, 1), v(1, 0, 0), v(1, 1, 0), v(1, 1, 1)); quad(v(0, 0, 0), v(0, 0, 1), v(0, 1, 1), v(0, 1, 0));
-  quad(v(0, 1, 1), v(1, 1, 1), v(1, 1, 0), v(0, 1, 0)); quad(v(0, 0, 0), v(1, 0, 0), v(1, 0, 1), v(0, 0, 1));
-}
-// 바퀴: x축 8각 기둥(가운데 x, 축 높이 r, z, 반지름, 폭)
-function wheel(G, x, z, r, w, part) {
-  const T = [0.05, 0.05, 0.055], H = [0.5, 0.5, 0.52], n = 8, ring = s => Array.from({ length: n }, (_, i) => [x + s * w / 2, r + r * sin(i / n * 2 * PI), z + r * cos(i / n * 2 * PI)]);
-  const A = ring(-1), B = ring(1), tri = (a, b, c, col) => { G.p.push(...a, ...b, ...c); for (let k = 0; k < 3; k++) { G.c.push(...col); G.k.push(part); } };
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(A[i], A[j], B[j], T); tri(A[i], B[j], B[i], T); }
-  const hub = s => [x + s * (w / 2 + 0.01), r, z];
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; tri(hub(1), B[i], B[j], H); tri(hub(-1), A[j], A[i], H); }
-}
+const wheel = makeWheel([0.05, 0.05, 0.055], [0.5, 0.5, 0.52]);
 // 앞마당 세트(20 x 14 m): 콘크리트 판(땅 기울기를 덮게 1.2 m 아래까지), 차선 페인트 띠, 지붕 15 x 9 m(밑면 5 m, 회색 띠 + 흰 윗면), 기둥 4,
 // 섬 2줄(x = ±2, 길이 6 m), 섬마다 주유기 2(회백 몸체, 짙은 화면, 호스 걸이)
 export const SLOT = [[-3.9, 0], [3.9, 0], [0, -2.6], [0, 2.6]];

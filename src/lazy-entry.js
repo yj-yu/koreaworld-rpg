@@ -40,126 +40,20 @@ const APP_DEPS = {
 }, appExtP = {};
 const appExt = n => (appExtP[n] ||= import(/* @vite-ignore */ new URL(`app-ext/${n}.js`, document.baseURI).href).then(m => m.default(APP_DEPS[n]())));
 
-const { min: Mn, max: Mx, abs: Ma, round: Mr, hypot: Mh, sin: Ms, cos: Mc, tan: Mtan, atan: Matan, PI } = Math;
+const { min: Mn, max: Mx, abs: Ma, hypot: Mh, PI } = Math;
 
 export function createLazy(A) {
   const [
     scene, camera, renderer, sun, manifest, st, keys, coll, map, env, streamer, zeroHitch, labels, clock, skins, R,
-    worldStatic, O, T, bridges, detectSeoulDistrictStrict, heightAt, sampleTerrainPair, coverAt, surfaceAt,
+    worldStatic, O, bridges, detectSeoulDistrictStrict, heightAt, sampleTerrainPair, coverAt, surfaceAt,
     clampW, isLow, toast, getPerson, setSkinMode, setMode, toggleCar, triggerActionG, teleport, safeTeleport,
     mergeSubwayStations, getRoofProgress, updateCamera, updateHud, fleet, traffic, avatar, weather, subway,
     quests, zones, landmarks, getOnline, ensureFleet, setStreetProps, getStreetProps,
-    assetUrl, getSubway, toXZ, WB, velVec, _shotP, setPhoto, border,
+    assetUrl, getSubway, toXZ, WB, velVec, setPhoto, border,
   ] = A;
   const base = { scene, manifest, heightAt, coverAt, streamer, coll, isLowSpec: isLow, renderer };
 
-  // [BLDG-A] V69 shot eye clearance SHOT_CLR m from walls and prop colliders taller than the eye (gpu-a shots: Suwon 37.2762,127.0180 and
-  //   37.2778,127.0160 the camera 1 m from a wall, Gangneung 37.7560,128.8975 a pillar 1 m away); closer spots move out like blocked ones
-  const SHOT_CLR = 1.2;
-  const shotBlocked = (x, z, eye) => { const y = heightAt(x, z) + eye, w = coll.push(_shotP.set(x, y, z), SHOT_CLR, y); return coll.roofAt(x, z, Infinity) > y || !!(w && !w.b?._landmark); };
-  // [BLDG-A] V73 tree trunks have no collider (gpu-a shots-1214-l Chuncheon 37.87925,127.7299: the camera stood next to a trunk). Trunk
-  //   instances of the streamer tree pools (street, forest, park and yard trees: the trunk material) within SHOT_TRUNK m of the eye
-  const SHOT_TRUNK = 2;
-  const shotTrunk = (x, z) => {
-    const tm = streamer.mats?.trunk; if (!tm) return false;
-    for (const c of streamer.root?.children || []) if (c.isInstancedMesh && c.material === tm) {
-      const A = c.instanceMatrix.array;
-      for (let i = 0; i < c.count; i++) if (Mh(A[i * 16 + 12] - x, A[i * 16 + 14] - z) < SHOT_TRUNK) return true;
-    }
-    return false;
-  };
-  // [BLDG-A] V73 an eye on a parking stall (gpu-a shots-1214-l Cheongju 36.63502,127.48869: no road within the 20 m snap, the camera stood
-  //   in a yard lot among stalls and trees): the stalls of the yards and apartment grounds handed to the traffic (scene.userData.aptStalls)
-  const SHOT_STALL = 3;
-  const shotLot = (x, z) => {
-    for (const L of scene.userData.aptStalls?.values() || []) for (const s of L) if (Mh(s.x - x, s.z - z) < SHOT_STALL) return true;
-    return false;
-  };
-  // [BLDG-A] V74 props and structures without a collider (gpu-a shots-1214-p Sokcho 38.20472,128.58883 facing 90: the eye inside a thick
-  //   pillar): world boxes [x0, y0, z0, x1, y1, z1] of the instances of every instanced mesh in the scene within R m of (x, z) that stand at
-  //   eye height (bottom under eye + 0.3, top over eye - 0.3: poles, pillars, kiosks, not bollards or benches) and are at most SHOT_BOX m across (no merged ground pads or whole blocks).
-  //   Traffic (parked slots are cleared by the traffic, V68), people, animals, tree crowns (trunks: shotTrunk) and hidden instances
-  //   (y < -1000, zero scale) are left out.
-  //   Gathered once after the shot settles; shotStruct: the eye within SHOT_PAD m of one
-  const SHOT_PAD = .5, SHOT_BOX = 12, SHOT_SKIP = /^traffic-|npc|crowd|walker|cyclist|bird|person|avatar|people|pedestrian-/i;
-  const shotProps = (x, z, y, R = 40) => {
-    const out = [], A = [0, 0, 0];
-    scene.traverse(o => {
-      if (!o.isInstancedMesh || !o.visible || !o.count || SHOT_SKIP.test(o.name || '') || o.material === streamer.mats?.tree0 || o.material === streamer.mats?.tree1) return;
-      const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); const bb = g.boundingBox; if (!bb || bb.isEmpty()) return;
-      const cx = (bb.min.x + bb.max.x) / 2, cy = (bb.min.y + bb.max.y) / 2, cz = (bb.min.z + bb.max.z) / 2, hx = (bb.max.x - bb.min.x) / 2, hy = (bb.max.y - bb.min.y) / 2, hz = (bb.max.z - bb.min.z) / 2;
-      const W = o.matrixWorld.elements, I = o.instanceMatrix.array, wId = W[0] === 1 && W[5] === 1 && W[10] === 1 && !W[12] && !W[13] && !W[14] && !W[1] && !W[2] && !W[4] && !W[6] && !W[8] && !W[9];
-      for (let i = 0; i < o.count; i++) {
-        let e = I.subarray(i * 16, i * 16 + 16);
-        if (!wId) { const m = new Array(16); for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) m[c * 4 + r] = W[r] * e[c * 4] + W[4 + r] * e[c * 4 + 1] + W[8 + r] * e[c * 4 + 2] + W[12 + r] * e[c * 4 + 3]; e = m; }
-        const px = e[12], py = e[13], pz = e[14];
-        if (py < -1000 || (px - x) ** 2 + (pz - z) ** 2 > (R + SHOT_BOX) ** 2) continue;
-        // centre and half extents of the transformed box
-        for (let r = 0; r < 3; r++) A[r] = Ma(e[r]) * hx + Ma(e[4 + r]) * hy + Ma(e[8 + r]) * hz;
-        if (A[0] + A[2] < 1e-3 || A[0] > SHOT_BOX / 2 || A[2] > SHOT_BOX / 2) continue;
-        const qx = e[0] * cx + e[4] * cy + e[8] * cz + px, qy = e[1] * cx + e[5] * cy + e[9] * cz + py, qz = e[2] * cx + e[6] * cy + e[10] * cz + pz;
-        if (qy - A[1] > y + .3 || qy + A[1] < y - .3 || (qx - x) ** 2 + (qz - z) ** 2 > R * R) continue;
-        out.push([qx - A[0], qy - A[1], qz - A[2], qx + A[0], qy + A[1], qz + A[2]]);
-      }
-    });
-    return out;
-  };
-  const shotStruct = (L, x, z) => L.some(b => x > b[0] - SHOT_PAD && x < b[3] + SHOT_PAD && z > b[2] - SHOT_PAD && z < b[5] + SHOT_PAD);
-  // a prop box on the view line (heading h, as shotClear) within SHOT_FRONT m in front of the eye
-  const SHOT_FRONT = 4;
-  const shotFront = (L, x, z, h) => { const fx = Ms(h), fz = -Mc(h); for (let d = .5; d <= SHOT_FRONT; d += .5) { const px = x + fx * d, pz = z + fz * d; if (L.some(b => px > b[0] && px < b[3] && pz > b[2] && pz < b[5])) return true; } return false; };
-  // [BLDG-A] V75 on a rail track or next to a viaduct pier (gpu-a shots-1214-q Daejeon 36.3313,127.4348 on the tracks, 36.33178,127.43411
-  //   under the piers 1 m away): drawn track points and piers of public/props-ext/railways.js (scene.userData.railNear, sign-extras.js)
-  //   within SHOT_RAIL m (a track's bed is 2.3 m to each side of its centre)
-  const SHOT_RAIL = 3;
-  const shotRail = (x, z) => { const R = scene.userData.railNear; return !!R && (!!R.track(x, z, SHOT_RAIL) || R.piers(x, z, SHOT_RAIL).length > 0); };
-  // [BLDG-A] V77 under a viaduct (gpu-a shots-1214-s Cheonan-Asan 36.7940,127.1040: piers right over the spot): within SHOT_DECK m of a
-  //   drawn bridge track point (a double-track deck and its pier caps reach about 5 m to each side); a wall in the view (Pyeongtaek
-  //   36.9910,127.0850: the spot inside the station block moved out 1 m from its wall, facing it): a building within SHOT_VIEW m ahead
-  //   at the view's middle or 20 degrees either side
-  const SHOT_DECK = 8, SHOT_VIEW = 6;
-  const shotDeck = (x, z) => !!scene.userData.railNear?.deck?.(x, z, SHOT_DECK);
-  const shotView = (x, z, eye, h) => { const y = heightAt(x, z) + eye; for (const a of [h - .35, h, h + .35]) { const fx = Ms(a), fz = -Mc(a); for (let d = .5; d <= SHOT_VIEW; d += .5) if (coll.roofAt(x + fx * d, z + fz * d, Infinity) > y) return true; } return false; };
-  // [BLDG-A] V83 a drawn rail platform over the spot or a platform side in the view (gpu-a shots-1214-y Mokpo ms3 34.7915,126.3872:
-  //   the eye 8 cm under the top of a platform drawn 1.8 m over the ground, its slab and yellow edge lines read as a car park ceiling,
-  //   its side as a grey wall): railNear.slab of public/props-ext/railways.js ([platform top, roof top] or null). Over the spot: a top more
-  //   than SHOT_SLAB m over the ground or a roof; ahead within SHOT_VIEW m: a top over the eye (the view's middle and 20 degrees either side)
-  const SHOT_SLAB = .3;
-  const shotSlab = (x, z, eye, h) => {
-    const S = scene.userData.railNear?.slab; if (!S) return false;
-    const g = heightAt(x, z), o = S(x, z); if (o && (o[0] > g + SHOT_SLAB || o[1] > 0)) return true;
-    const y = g + eye; for (const a of [h - .35, h, h + .35]) { const fx = Ms(a), fz = -Mc(a); for (let d = .5; d <= SHOT_VIEW; d += .5) { const q = S(x + fx * d, z + fz * d); if (q && q[0] > y) return true; } }
-    return false;
-  };
-  const shotClear = (x, z, eye, h, p = 0, fov = 65) => {
-    const y = heightAt(x, z) + eye, hf = Matan(Mtan(fov * PI / 360) * camera.aspect), tp = Mtan(p);
-    for (let k = -2; k <= 2; k++) {
-      const a = h + k * hf * .5, fx = Ms(a), fz = -Mc(a);
-      for (let d = 3; d <= 15; d += 3) { const px = x + fx * d, pz = z + fz * d, ry = y + d * tp; if (ry < heightAt(px, pz)) break; if (coll.roofAt(px, pz, Infinity) > ry) return false; }
-    }
-    return true;
-  };
-  // [BLDG-A] V81 a wall or a prop close in front anywhere across the view (gpu-a shots-1214-v Pohang yi0 36.0560,129.3780, inside a
-  //   29.5 m beach-front building: the move-out stopped SHOT_CLR m from its corner, which filled the left of the 270 frame as a pole 1 m
-  //   ahead and the left edge of the 0 frame as a dark band; shotClear looks from 3 m out, shotFront only along the centre line).
-  //   shotNear: a collider roof over the eye on 9 rays across the horizontal field of view (edges included) within SHOT_NEAR m, or a prop
-  //   box (shotProps) whose nearest side is within SHOT_NEAR m and whose angular span overlaps the field of view
-  const SHOT_NEAR = 2.5;
-  const shotNear = (L, x, z, eye, h, fov) => {
-    const y = heightAt(x, z) + eye, hf = Matan(Mtan(fov * PI / 360) * camera.aspect);
-    for (let k = -4; k <= 4; k++) { const a = h + k * hf * .245, fx = Ms(a), fz = -Mc(a); for (let d = .5; d <= SHOT_NEAR; d += .5) if (coll.roofAt(x + fx * d, z + fz * d, Infinity) > y) return true; }
-    for (const b of L) {
-      const dx = Mx(b[0] - x, 0, x - b[3]), dz = Mx(b[2] - z, 0, z - b[5]);
-      if (dx * dx + dz * dz > SHOT_NEAR * SHOT_NEAR) continue;
-      if (!dx && !dz) return true;
-      let lo = Infinity, hi = -Infinity;
-      for (const [cx, cz] of [[b[0], b[2]], [b[3], b[2]], [b[0], b[5]], [b[3], b[5]]]) { let d = Math.atan2(cx - x, z - cz) - h; d -= Mr(d / (2 * PI)) * 2 * PI; lo = Mn(lo, d); hi = Mx(hi, d); }
-      if (hi - lo < PI && hi > -hf && lo < hf) return true;
-    }
-    return false;
-  };
-
-  // A shot and a GPU memory sample both need the prop layers as well as the chunk queues to settle.
+  // Camera shots and GPU samples both wait for the props and chunk queues.
   const settle = async (timeout = 8e3) => {
     let settled = 0, frame = -1;
     for (const t0 = performance.now(); settled < 2 && performance.now() - t0 < timeout;) {
@@ -267,6 +161,7 @@ export function createLazy(A) {
     search: async () => (await loadSearchBody(), R.search = createSearchManager({ manifest, st, teleport: safeTeleport, onToast: toast, bridges, map, streamer })),
     community: async () => (R.community = (await extMod('community')).createCommunityManager({ manifest, st, streamer, map, teleport: safeTeleport, onToast: toast })),
     async shot(lat, lon, heading = 0, eye = 2.2, pitch = 0, fov = 75, snap = 20) {
+      const { correctShot } = await import(/* @vite-ignore */ new URL('app-ext/shot.js', document.baseURI).href);
       let [x, z] = toXZ(lat, lon);
       if (border?.needed(x,z) && !await border.travel(x,z)) return false;
       if (st.mode === 'drive') setMode('walk');
@@ -282,85 +177,7 @@ export function createLazy(A) {
       if (Ma(camera.fov - fov) > 1e-3) { camera.fov = fov; camera.updateProjectionMatrix(); }
       getPerson().visible = false; updateCamera(1 / 60); await R.landmarks?.ensureNear?.(st.pos);
       syncS(); updateHud(1); map.drawMini(st, camera, true);
-      let movedOut = 0;
-      if (shotBlocked(x, z, eye) || (snap && !shotClear(x, z, eye, ph.h, ph.p, fov))) {
-        let free = null;
-        for (let r = 2; r <= 60 && !free; r += 2) for (let i = 0, n = Mx(8, Mr(r * 1.6)); i < n; i++) {
-          const a = i / n * PI * 2, px = x + Mc(a) * r, pz = z + Ms(a) * r;
-          if (!shotBlocked(px, pz, eye) && shotClear(px, pz, eye, ph.h, ph.p, fov)) { free = { x: px, z: pz }; break; }
-        }
-        if (free) { movedOut = Mr(Mh(free.x - x, free.z - z)); x = ph.x = free.x; z = ph.z = free.z; await teleport(x, z); syncS(); }
-      }
-      // the trees are placed while the shot settles, so the trunk check runs after it (and the shot settles again after a move)
-      let settled = await settle();
-      if (shotTrunk(x, z) || shotLot(x, z)) {
-        // next to a trunk or on a stall: the nearest road within 60 m if it is clear (a lot), else rings of 2 m out to 30 m
-        const ok = (px, pz) => !shotTrunk(px, pz) && !shotLot(px, pz) && !shotBlocked(px, pz, eye) && shotClear(px, pz, eye, ph.h, ph.p, fov);
-        let free = null;
-        if (snap && shotLot(x, z)) { const r = streamer.nearestRoad(x, z, 60); if (r && ok(r.x, r.z)) free = { x: r.x, z: r.z }; }
-        for (let r = 2; r <= 30 && !free; r += 2) for (let i = 0, n = Mx(8, Mr(r * 1.6)); i < n; i++) {
-          const a = i / n * PI * 2, px = x + Mc(a) * r, pz = z + Ms(a) * r;
-          if (ok(px, pz)) { free = { x: px, z: pz }; break; }
-        }
-        if (free) { movedOut += Mr(Mh(free.x - x, free.z - z)); x = ph.x = free.x; z = ph.z = free.z; await teleport(x, z); syncS(); settled = await settle(); }
-      }
-      // [BLDG-A] V74 inside or against a prop or structure (pillar, pole, kiosk) or one filling the view within SHOT_FRONT m: rings of 1 m
-      //   out to 30 m, clear of props (and the view line), trunks, stalls and walls
-      const PL = shotProps(x, z, heightAt(x, z) + eye);
-      if (shotStruct(PL, x, z) || shotFront(PL, x, z, ph.h)) {
-        const ok = (px, pz) => !shotStruct(PL, px, pz) && !shotFront(PL, px, pz, ph.h) && !shotTrunk(px, pz) && !shotLot(px, pz) && !shotBlocked(px, pz, eye) && shotClear(px, pz, eye, ph.h, ph.p, fov);
-        let free = null;
-        for (let r = 1; r <= 30 && !free; r += 1) for (let i = 0, n = Mx(8, Mr(r * 3.2)); i < n; i++) {
-          const a = i / n * PI * 2, px = x + Mc(a) * r, pz = z + Ms(a) * r;
-          if (ok(px, pz)) { free = { x: px, z: pz }; break; }
-        }
-        if (free) { movedOut += Mr(Mh(free.x - x, free.z - z)); x = ph.x = free.x; z = ph.z = free.z; await teleport(x, z); syncS(); settled = await settle(); }
-      }
-      // [BLDG-A] V75 on a track or by a pier: rings of 1 m out to 30 m, clear of tracks, piers, props, trunks, stalls and walls
-      if (shotRail(x, z)) {
-        const PR = shotProps(x, z, heightAt(x, z) + eye);
-        const ok = (px, pz) => !shotRail(px, pz) && !shotStruct(PR, px, pz) && !shotTrunk(px, pz) && !shotLot(px, pz) && !shotBlocked(px, pz, eye) && shotClear(px, pz, eye, ph.h, ph.p, fov);
-        let free = null;
-        for (let r = 1; r <= 30 && !free; r += 1) for (let i = 0, n = Mx(8, Mr(r * 3.2)); i < n; i++) {
-          const a = i / n * PI * 2, px = x + Mc(a) * r, pz = z + Ms(a) * r;
-          if (ok(px, pz)) { free = { x: px, z: pz }; break; }
-        }
-        if (free) { movedOut += Mr(Mh(free.x - x, free.z - z)); x = ph.x = free.x; z = ph.z = free.z; await teleport(x, z); syncS(); settled = await settle(); }
-      }
-      // [BLDG-A] V77 under a viaduct deck or facing a wall within SHOT_VIEW m: rings of 1 m out to 40 m, clear of every rule above too
-      if (shotDeck(x, z) || shotView(x, z, eye, ph.h)) {
-        const PR = shotProps(x, z, heightAt(x, z) + eye);
-        const ok = (px, pz) => !shotDeck(px, pz) && !shotView(px, pz, eye, ph.h) && !shotRail(px, pz) && !shotStruct(PR, px, pz) && !shotTrunk(px, pz) && !shotLot(px, pz) && !shotBlocked(px, pz, eye) && shotClear(px, pz, eye, ph.h, ph.p, fov);
-        let free = null;
-        for (let r = 1; r <= 40 && !free; r += 1) for (let i = 0, n = Mx(8, Mr(r * 3.2)); i < n; i++) {
-          const a = i / n * PI * 2, px = x + Mc(a) * r, pz = z + Ms(a) * r;
-          if (ok(px, pz)) { free = { x: px, z: pz }; break; }
-        }
-        if (free) { movedOut += Mr(Mh(free.x - x, free.z - z)); x = ph.x = free.x; z = ph.z = free.z; await teleport(x, z); syncS(); settled = await settle(); }
-      }
-      // [BLDG-A] V81 a wall or a prop within SHOT_NEAR m across the view: rings of 1 m out to 30 m, clear of it and of all the above (V77 deck and view included)
-      const PN = shotProps(x, z, heightAt(x, z) + eye);
-      if (shotNear(PN, x, z, eye, ph.h, fov)) {
-        const ok = (px, pz) => !shotNear(PN, px, pz, eye, ph.h, fov) && !shotDeck(px, pz) && !shotView(px, pz, eye, ph.h) && !shotRail(px, pz) && !shotStruct(PN, px, pz) && !shotFront(PN, px, pz, ph.h) && !shotTrunk(px, pz) && !shotLot(px, pz) && !shotBlocked(px, pz, eye) && shotClear(px, pz, eye, ph.h, ph.p, fov);
-        let free = null;
-        for (let r = 1; r <= 30 && !free; r += 1) for (let i = 0, n = Mx(8, Mr(r * 3.2)); i < n; i++) {
-          const a = i / n * PI * 2, px = x + Mc(a) * r, pz = z + Ms(a) * r;
-          if (ok(px, pz)) { free = { x: px, z: pz }; break; }
-        }
-        if (free) { movedOut += Mr(Mh(free.x - x, free.z - z)); x = ph.x = free.x; z = ph.z = free.z; await teleport(x, z); syncS(); settled = await settle(); }
-      }
-      // [BLDG-A] V83 in, under or facing a drawn rail platform: rings of 1 m out to 60 m, clear of it and of every rule above
-      if (shotSlab(x, z, eye, ph.h)) {
-        const PS = shotProps(x, z, heightAt(x, z) + eye);
-        const ok = (px, pz) => !shotSlab(px, pz, eye, ph.h) && !shotNear(PS, px, pz, eye, ph.h, fov) && !shotDeck(px, pz) && !shotView(px, pz, eye, ph.h) && !shotRail(px, pz) && !shotStruct(PS, px, pz) && !shotFront(PS, px, pz, ph.h) && !shotTrunk(px, pz) && !shotLot(px, pz) && !shotBlocked(px, pz, eye) && shotClear(px, pz, eye, ph.h, ph.p, fov);
-        let free = null;
-        for (let r = 1; r <= 60 && !free; r += 1) for (let i = 0, n = Mx(8, Mr(r * 3.2)); i < n; i++) {
-          const a = i / n * PI * 2, px = x + Mc(a) * r, pz = z + Ms(a) * r;
-          if (ok(px, pz)) { free = { x: px, z: pz }; break; }
-        }
-        if (free) { movedOut += Mr(Mh(free.x - x, free.z - z)); x = ph.x = free.x; z = ph.z = free.z; await teleport(x, z); syncS(); settled = await settle(); }
-      }
-      return { x: Mr(x), z: Mr(z), ground: +heightAt(x, z).toFixed(1), insideBuilding: shotBlocked(x, z, eye), movedOut, settled: settled > 1 };
+      return correctShot({ scene, streamer, camera, heightAt, coll, teleport, settle, syncS }, ph, fov, snap);
     },
   };
 }

@@ -13,7 +13,7 @@ const UBO_CODE = `export function WebGLUniformsGroups() {
   let warned = false;
   return { update() { if (!warned) { warned = true; console.warn('UniformsGroup is stripped from this build (scripts/vite-no-webxr.mjs)'); } }, bind() {}, dispose() {} };
 }`;
-const CODE = `import { EventDispatcher } from '../../core/EventDispatcher.js';
+const CODE = `import { EventDispatcher } from 'three/src/core/EventDispatcher.js';
 export class WebXRManager extends EventDispatcher {
   constructor() { super(); this.enabled = false; this.isPresenting = false; this.cameraAutoUpdate = true; }
   getEnvironmentBlendMode() {}
@@ -38,8 +38,7 @@ export function noWebXRPlugin() {
     load(id) {
       if (id === UBO) return UBO_CODE;
       if (id === CLIP) return CLIP_CODE;
-      if (id === STUB) return CODE.replace("'../../core/EventDispatcher.js'", JSON.stringify(require_ed()));
+      if (id === STUB) return CODE;
     },
   };
 }
-function require_ed() { return new URL('../node_modules/three/src/core/EventDispatcher.js', import.meta.url).pathname; }

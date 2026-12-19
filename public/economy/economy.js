@@ -87,7 +87,6 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
   const regionOf = (x, z) => { const s = regionAt?.(x, z); return s && s !== '서울' ? s : null; };
 
   // Daily storefront mood per district and sector (shared by date), plus a daily news item
-  const SHOP = B.sectors.map((id, s) => (B.shopSector[s] ? id : null)).filter(Boolean);
   const dayF = (day, g, id) => 1 + 0.07 * C.gauss('day', day, g, id) + 0.03 * C.gauss('day', day, id);
   function dailyNews() {
     const { day } = kstNow(); if (sv.newsDay === day) return; sv.newsDay = day; save();
@@ -313,8 +312,8 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
   }
 
   // Loop: week rollover, daily news, district card, part-time job
-  let t = 0, tj = 0;
-  const iv = setInterval(() => { t += 1; tj += 1; if (t % 30 === 0) { sync(); dailyNews(); } tickJob(1); if (t % 5 === 0) govHook(); }, 1000);
+  let t = 0;
+  const iv = setInterval(() => { t += 1; if (t % 30 === 0) { sync(); dailyNews(); } tickJob(1); if (t % 5 === 0) govHook(); }, 1000);
   setTimeout(dailyNews, 3000); loadChunks();
 
   const api = {

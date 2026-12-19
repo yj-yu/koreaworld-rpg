@@ -4,7 +4,9 @@
 // 3) 막다른 길(이은 선 없이 지도 도로선만 쓴 그래프의 신림)에서는 유턴을 곡선으로 돈다.
 // 2026-12-17 고치기 전 값(같은 측정, 서울 6곳 3분): 제자리 유턴 298회, 옆으로 건너뜀 987회, 한 프레임 11도 넘는 회전 836회, 시속 47 km까지 0.5초.
 // Usage: node tests/traffic-smooth.mjs (TS_DEBUG=1 prints each event)
+// TRAFFIC_BENCH=1 reports update times and a replay fingerprint without timing the checks.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import * as THREE from 'three';
@@ -93,12 +95,21 @@ const DT = 1 / 30, SECS = 60, WARM = 150;
 // 한 곳을 돌리며 플레이어 300 m 안의 차를 프레임마다 앞 프레임과 견준다.
 function drive(traffic, st, name, [x, z]) {
   st.pos.set(x, 0, z); loadSpot(x, z); traffic.onTeleport?.(st.pos);
+  const replay = process.env.TRAFFIC_BENCH ? createHash('sha256') : null;
+  const times = [];
+  let activeFrames = 0;
   const npc = { active: [], crowd: [] }, S = { name, carFrames: 0, launch: 0, maxAcc: 0, jump: 0, spin: 0, uturn: 0, uturnRough: 0 };
   const log = (k, a, s) => { if (DEBUG) console.log(k, name, a.kind, s); };
   for (let k = 0; k < SECS * 30; k++) {
+    const start = replay && performance.now();
     traffic.update(DT, st.pos, null, npc);
+    if (replay && k >= WARM) times.push(performance.now() - start);
     for (const a of traffic.agents) {
       const p = a._ts, m = a.motion;
+      if (replay && a.active) {
+        replay.update(k + '/' + a.order + '/' + a.edge?.id + '/' + a.lane + '/').update(m);
+        activeFrames++;
+      }
       if (!a.active || !a.edge) { a._ts = null; continue; }
       if (!p || p.n !== a.spawnN) { a._ts = { n: a.spawnN, x: m[4], z: m[6], v: m[1], yaw: m[9], e: a.edge, turning: 0 }; continue; }
       if (k > WARM && (m[4] - x) ** 2 + (m[6] - z) ** 2 < 90000) {
@@ -119,6 +130,14 @@ function drive(traffic, st, name, [x, z]) {
       }
       p.x = m[4]; p.z = m[6]; p.v = m[1]; p.yaw = m[9]; p.e = a.edge;
     }
+  }
+  if (replay) {
+    times.sort((a, b) => a - b);
+    console.log('[traffic-bench]', JSON.stringify({
+      name, activeFrames, digest: replay.digest('hex'), samples: times.length,
+      mean: times.reduce((sum, ms) => sum + ms, 0) / times.length,
+      median: times[Math.floor(times.length * .5)], p95: times[Math.floor(times.length * .95)],
+    }));
   }
   S.cars = +(S.carFrames / (SECS * 30 - WARM)).toFixed(1); S.maxAcc = +S.maxAcc.toFixed(2);
   delete S.carFrames;

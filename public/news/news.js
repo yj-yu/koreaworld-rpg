@@ -12,7 +12,7 @@ import { bankDay, cultureDay } from '../lib/shop-hours.js';
 import { REGIONS } from '../lib/kr-life-economy.js';
 import { treePeak, bloomAt } from '../lib/tree-season.js';
 import { sunTimes } from '../lib/sun-times.js';
-const D = globalThis.document, { hypot, floor, min, max, sin, cos, PI, round, atan2 } = Math;
+const D = globalThis.document, { hypot, floor, min, max, sin, cos, round, atan2 } = Math;
 const KEY = 'seoulworld-rpg.news';
 const hs = s => { let x = 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); x ^= x >>> 15; x = Math.imul(x, 2246822507); x ^= x >>> 13; return x >>> 0; };
 const u01 = s => hs(s) / 4294967296;
@@ -33,7 +33,6 @@ export function kstDay(t) {
   const t0 = Date.UTC(y, m - 1, dd) - KST;
   return { t0, y, m, d: dd, dow: d.getUTCDay(), md: String(m).padStart(2, '0') + String(dd).padStart(2, '0'), key: y + '-' + m + '-' + dd };
 }
-const mdOf = t => kstDay(t).md;
 
 // 하루치 사건 목록 (순수 함수, 테스트에서도 쓴다). J = events.json, PU = pulse.json, MK = 시장 목록
 export function dayEvents(t, J, PU, MK = [], toXZ = (la, lo) => [lo, la], KR = null) {
@@ -403,7 +402,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
     for (const e of act) if (!sv.seen[e.id]) {
       sv.seen[e.id] = now(); if (big(e) && (!brk || pri(e) > pri(brk))) brk = e;
       if (e.live || e.k === 'post') { sv.log.unshift({ id: e.id, e: e.e, n: e.n, b: e.b, s: e.s }); sv.log.length = min(sv.log.length, 30); }
-      dirty = 1; bump++;
+      dirty = 1;
     }
     if (dirty && Object.keys(sv.seen).length > 400) { const c = now() - 2 * DAY; for (const k in sv.seen) if (sv.seen[k] < c) delete sv.seen[k]; }
     if (dirty) save();
@@ -533,7 +532,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
   }
 
   // 폰 뉴스 앱: 지금 / 도시 맥박 / 오늘 / 다가오는 날
-  let tab = 0, bump = 0, natSel = '';
+  let tab = 0, natSel = '';
   const lineBar = (v, o, mx) => `<i style="width:${min(100, v / mx * 100).toFixed(1)}%"></i><u style="left:${min(100, o / mx * 100).toFixed(1)}%"></u>`;
   function upcoming() {
     const out = [], t = now();
@@ -564,7 +563,7 @@ export async function createNews({ G, toast = () => {}, toXZ, THREE }) {
       const list = active().filter(worth).sort((a, b) => pri(b) - pri(a)).slice(0, 6);
       h += list.length ? list.map(card).join('') : ui.note(fmt(T.none, { s: mySido() || '서울' }));
     } else if (tb === 2) {
-      const K = kstDay(t), we = isRestDay(t), pz = pulseAt(PU, t, we), tot = pz.reduce((s, g) => s + g.sim, 0), nt = pz.reduce((s, g) => s + g.night, 0) || 1;
+      const we = isRestDay(t), pz = pulseAt(PU, t, we), tot = pz.reduce((s, g) => s + g.sim, 0), nt = pz.reduce((s, g) => s + g.night, 0) || 1;
       const hr = new Date(t + KST).getUTCHours(), mx = max(1, ...pz.map(g => max(g.sim, g.obs)));
       h += `<div class=card><h4>📊 ${fmt(T.now2, { h: hr, n: round(tot / 10), p: (tot >= nt ? '+' : '') + round((tot / nt - 1) * 100) + '%' })}</h4>`
         + `<svg class=nw-sp viewBox="0 0 240 48">${[['wd', '#60a5fa'], ['we', '#f472b6']].map(([k, c]) => { const s = PU.gus.reduce((a, g) => a.map((v, i) => v + g[k][i]), Array(24).fill(0)), m2 = max(...s), m1 = min(...s); return `<polyline fill=none stroke="${c}" stroke-width=2 points="${s.map((v, i) => `${i * 10.4},${44 - (v - m1) / (m2 - m1 || 1) * 40}`).join(' ')}"/>`; }).join('')}<line x1="${hr * 10.4}" x2="${hr * 10.4}" y1=0 y2=48 stroke="#facc15" stroke-dasharray="3 2"/></svg>`

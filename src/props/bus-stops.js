@@ -1,4 +1,5 @@
 // 서울 버스정류장 쉘터 + BIS 안내판, traffic busStops(실제 서울 정류장, Overture ODbL; 로드 전 역,구청 임시 53곳) 연동 보도 정렬, 추가 Draw Call ≤ 2
+import { stepPlacement } from '../street-props.js';
 import * as THREE from '../three-ns.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SHELTER_LEN, SHELTER_DEPTH, SIGN_DX, SIGN_DV, SIDEWALK_LIFT, stopAnchors, placeBusStops, placeBusStopsSteps, fitFixedStops } from './bus-stop-placement.js';
@@ -75,10 +76,8 @@ export function createBusStops({ scene, manifest, graph, heightAt, coverAt, stre
     stepJob(sync ? Infinity : 3);
   }
   function stepJob(ms) {
-    // the frame's shared placement deadline (src/street-props.js F): when other placement layers already used it, one step only
-    const t0 = performance.now(), F = globalThis.__koopF ||= { end: 0, tok: 0, at: 0 }, end = ms === Infinity ? Infinity : F.end || (queueMicrotask(() => { F.end = 0; }), F.end = t0 + ms);
-    let r;
-    while (!(r = job.g.next()).done) if (performance.now() > end) return;
+    const r = stepPlacement(job.g, ms);
+    if (!r.done) return;
     const { x, z, lowSpec, roads } = job; job = null;
     apply(r.value, x, z, lowSpec, roads);
   }

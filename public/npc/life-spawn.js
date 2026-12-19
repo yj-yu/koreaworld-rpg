@@ -50,3 +50,38 @@ export async function placeAt(g, x, z) {
   if (s && (s.r > .5)) await g.teleport(s.x, s.z);
   return s || { x, z, r: 0, kind: col?.kindAt?.(x, z, true) ?? -1 };
 }
+
+// A slow avatar or street tile must not hold the walking controls behind
+// another round trip. Only resources are shared, never the chosen person.
+let controls;
+export function prepareLifeControls() {
+  return controls ||= Promise.all([
+    import(/* @vite-ignore */ new URL('npc/npc-life.js', globalThis.document.baseURI).href),
+    import(/* @vite-ignore */ new URL('nav/nav.js', globalThis.document.baseURI).href),
+    fetch('data/npc/life.json').then(r => r.json())
+  ]).catch(error => { controls = null; throw error; });
+}
+
+// 10차 비평: 동네 산책, 카페, 이웃 만나기 같은 가까운 여가는 멀리 가지 않는다 (75세 이상 1 km, 그 밖 2 km, 추정 단순화).
+//   기록된 여가 장소가 더 멀면 집(집에서 멀리 나와 있으면 지금 자리)에서 그쪽으로 그 거리만큼 간 동네 자리를 그 일과 동안 쓴다
+const NEARA = /^(?:park_leisure|cafe_break|social_chat|dog_walk|night_fountain|exercise_run)$/;
+const mll = (a, b) => Math.hypot((a.lat - b.lat) * 111e3, (a.lon - b.lon) * 88.4e3);
+export function nearLeisure(n, act, a, here, memo) {
+  const h = n?.anchors?.home;
+  // 19차 비평: 일 없는 69세가 점심, 저녁마다 9.4 km 떨어진 여의도를 오갔다. 65세 이상 일 없는 사람의 끼니와 장보기도 집 둘레 1 km (추정 단순화)
+  if (!a || !h || a === h || !(NEARA.test(act) || n.age >= 65 && !n.anchors?.work && /^(?:lunch_local|errand_shop)$/.test(act))) return a;
+  // 75세 이상은 늘 집 둘레 (11차 비평: 집에서 먼 곳에 있으면 지금 자리를 기준으로 해 더 멀리 걷게 됨)
+  const lim = n.age >= 65 ? 1000 : 2000, base = here && n.age < 75 && mll(here, h) > lim ? here : h, d = mll(base, a);
+  if (d <= lim) return a;
+  const key = act + (base === h ? 'h' : 'p');
+  if (memo?.key === key && memo.src === a) return memo.a;
+  // The stand-in sits on the line toward the far place; across the Han that line runs over the river, so step back toward
+  // the base until the point is dry (cover 3 is water).
+  const g = globalThis.__game, O = g?.manifest?.origin, wet = (la, lo) => !!O && g.coverAt?.((lo - O.lon) * O.kx, (O.lat - la) * O.kz) === 3;
+  let f = lim * .9 / d;
+  for (let k = 0; k < 18 && f > 0 && wet(base.lat + (a.lat - base.lat) * f, base.lon + (a.lon - base.lon) * f); k++) f = Math.max(0, f - .05);
+  const lbl = base === h ? String(h.label || '').replace(/\s*\d+층.*$/, '') : '';
+  const c = { lat: base.lat + (a.lat - base.lat) * f, lon: base.lon + (a.lon - base.lon) * f, label: (lbl || here?.label) ? (lbl || here.label) + ' 동네' : '이 동네', est: 1 };
+  if (memo) Object.assign(memo, { key, src: a, a: c });
+  return c;
+}

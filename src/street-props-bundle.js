@@ -7,7 +7,8 @@ import { createProjectingSigns } from './projecting-signs.js'; //
 import { createWallUnits } from './wall-units.js'; //
 import { createRooftopProps } from './rooftop-props.js'; // 옥상 화분,대야,평상
 import { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage, CanvasTexture, BufferAttribute } from './three-ns.js';
-import { createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex } from './street-props.js';
+import { regionalPreload, regionalLayers } from './regional-props.js';
+import { CS, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex } from './street-props.js';
 import { facesFromShop } from './projecting-signs.js';
 import { placeBoardsSteps } from './sidewalk-boards.js';
 import { rnd, insideWithMargin, lin } from './rooftop-props.js';
@@ -16,9 +17,24 @@ import { rnd, insideWithMargin, lin } from './rooftop-props.js';
 const L = { THREE: { BoxGeometry, CylinderGeometry, PlaneGeometry, CircleGeometry, SphereGeometry, InstancedMesh, MeshLambertMaterial, Matrix4, Quaternion, Vector3, Color, DoubleSide, FrontSide, DynamicDrawUsage, CanvasTexture, BufferAttribute }, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, groundIndex, facesFromShop, placeBoardsSteps, rnd, insideWithMargin, lin };
 const ext = (o, f) => {
   const u = globalThis.document?.baseURI;
-  let b, dead, ld = !!u;
-  ld && import(/* @vite-ignore */ new URL('props/' + f, u).href).then(m => { dead || (b = m.make(L).create(o)); }).finally(() => { ld = false; }).catch(() => {});
-  return { get items() { return b?.items || []; }, get busy() { return ld || b?.busy; }, update(t, p) { b?.update(t, p); }, dispose() { dead = 1; b?.dispose(); } };
+  let layer, dead = false, loading = false, pending = !!u;
+  function load() {
+    if (!pending || dead) return;
+    pending = false;
+    loading = true;
+    import(/* @vite-ignore */ new URL('props/' + f, u).href)
+      .then(m => { if (!dead) layer = m.make(L).create(o); })
+      .catch(e => console.warn('[props]', f, e.message))
+      .finally(() => { loading = false; });
+  }
+  if (regionalLayers.has(f)) o.deferred.set(f, load);
+  else load();
+  return {
+    get items() { return layer?.items || []; },
+    get busy() { return loading || layer?.busy; },
+    update(t, p) { if (pending) o.preload(p); layer?.update(t, p); },
+    dispose() { dead = true; layer?.dispose(); },
+  };
 };
 // 옥상 층 = 화분 층 + 옥상 살림 층(public/props/roof-life.js)
 // 층 둘 묶기: update,busy,dispose는 둘 다, items,mesh는 앞 층(목록 길이,__game 이름 그대로), 뒤 층은 .life
@@ -77,4 +93,11 @@ const ALL = [['streetPoles', o => both(createStreetPoles(o), both(ext(o, 'rural-
 //   .life × 6 = 지방 빈 포장 광장,노천 주차장,공원 길 밤 가로등과 빛 웅덩이(public/props/open-lamps.js, 추정; 마당은 그대로 .life × 5 항목)
 // alleyPots.life = 지방 산비탈,숲 바닥 덤불,바위,풀 포기(public/props/hill-cover.js, 추정; 화분 층 items,mesh 그대로: traffic 부서지는 층은 mesh,items만 씀)
 // o = { scene, manifest, heightAt, streamer, coll, isLowSpec } (모듈마다 필요한 것만 씀), game = window.__game(이름별 속성으로 붙임)
-export const createAllStreetProps = (o, game) => ALL.map(([k, f]) => game[k] = f(o));
+export function createAllStreetProps(o, game) {
+  const deferred = new Map(), preload = regionalPreload(o.manifest?.chunks, CS, deferred);
+  const options = { ...o, deferred, preload };
+  const layers = ALL.map(([k, f]) => game[k] = f(options));
+  layers.preload = preload;
+  preload(game.st?.pos);
+  return layers;
+}

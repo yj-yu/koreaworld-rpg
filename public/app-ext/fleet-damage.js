@@ -4,7 +4,7 @@
 export default function make(__lib) {
 const { THREE, lifeText } = __lib;
 
-const { min, max, random, sin, cos, PI, abs } = Math;
+const { max, random, sin, cos, abs } = Math;
 const N = 72;
 
 function createCarDamage({ scene, st, onToast, onWreck }) {

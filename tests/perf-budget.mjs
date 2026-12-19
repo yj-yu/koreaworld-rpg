@@ -210,8 +210,11 @@ const entryGzip = gzipMap[entryJs];
 const workerSharedGzip = jsFiles.filter(f => /^chunk-shared-.*\.js$/.test(f))
   .reduce((sum, f) => sum + gzipMap[f], 0);
 const workerGzip = gzipMap[workerJs] + workerSharedGzip;
+// Count Vite's static dependencies even when chunk names or grouping change.
+const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
+const preloaded = new Set(Array.from(html.matchAll(/<link [^>]*rel="modulepreload"[^>]*href="[^"]*\/assets\/([^"]+\.js)"/g), m => m[1]));
 const bootCoreGzip = jsFiles
-  .filter(f => /^(index|vendor-three|zero-hitch|districts|BufferGeometryUtils|chunk-worker|chunk-shared)-/.test(f))
+  .filter(f => preloaded.has(f) || /^(index|vendor-three|zero-hitch|districts|BufferGeometryUtils|chunk-worker|chunk-shared)-/.test(f))
   .reduce((s, f) => s + gzipMap[f], 0);
 assert.ok(
   entryGzip < 60 * 1024,
@@ -264,6 +267,12 @@ console.log(
   `worker=${(workerGzip / 1024).toFixed(1)} KB (< 16.3 KB), bootJS=${(bootCoreGzip / 1024).toFixed(1)} KB (< 300 KB), ` +
   `totalJS=${(totalJsGzip / 1024).toFixed(1)} KB (< ${TOTAL_JS_GUARD_KB} KB)${vendorJs.length ? ' [' + vendorJs.join(', ') + ']' : ''}, no dist/data/world.json`
 );
+
+// Inventory only. Most public scripts are fetched on demand, not on every boot.
+const publicScripts = fs.readdirSync(DIST, { recursive: true })
+  .filter(f => f.endsWith('.js') && !f.startsWith('assets' + path.sep));
+const publicGzip = publicScripts.reduce((sum, f) => sum + zlib.gzipSync(fs.readFileSync(path.join(DIST, f))).length, 0);
+console.log(`[INFO] Public JS gzip ${(publicGzip / 1024).toFixed(1)} KiB across ${publicScripts.length} files outside dist/assets`);
 
 if (process.argv.includes('--static-only')) {
   console.log('[PASS] Quick pre-push performance checks (no browser run)');
