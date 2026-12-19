@@ -95,16 +95,19 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     const matches = db
       .filter(i => (c === 'a' || i[2] === c) && (map.mk(i[0] + ' ' + i[1], q) || ql && (rmAll(i).includes(ql) || enOf(i).includes(ql))))
       .sort((x, y) => rankSearchMatch(x, q, dist(x), ql ? enOf(x) : '') - rankSearchMatch(y, q, dist(y), ql ? enOf(y) : ''));
+    return uniqueNearby(matches, 14);
+  };
+  function uniqueNearby(matches, limit = Infinity) {
     const results = [];
     for (const i of matches) {
       // 자료마다 띄어쓰기만 다른 가까운 장소는 한 번만 보여 준다.
       const name = i[0].replace(/\s+/g, '');
       if (results.some(r => r[0].replace(/\s+/g, '') === name && Math.hypot(i[3] - r[3], i[4] - r[4]) < 400)) continue;
       results.push(i);
-      if (results.length === 14) break;
+      if (results.length === limit) break;
     }
     return results;
-  };
+  }
   let guide;
   // 17차: 영어 화면의 이름은 사전이나 로마자로, 로마자로만 읽은 이름은 '(한국어)'를 함께 (사용자 규칙). 이미 옮긴 글은 다시 옮기지 않게 translate=no
   const enN = (s, sub) => { const x = I(); if (!x?.on || !x.name || !/[가-힣]/.test(s || '')) return esc(s); return `<span translate="no">${esc(sub ? String(s).split(/\s*,\s*/).filter(Boolean).map(p => x.name(p, 'place')).join(', ') : x.name(s, 'place'))}</span>`; };
@@ -123,6 +126,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     const recent = !q && tab === 'a' ? stg() : [];
     vw = e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon), e.source]] : [])
       : [...recent, ...find(q, tab).filter(i => !recent.some(r => r[0] === i[0] && Math.hypot(r[3] - i[3], r[4] - i[4]) < 5)), ...(q[1] ? nom : [])];
+    if (q[1] && nom.length && !e) vw = uniqueNearby(vw);
     if (ai >= vw.length) ai = 0;
     const nav = (a, k, h, cls = '', end = '') => `<nav${cls}><b>${h}</b>${a.map((j, i) => `<button data-${k}=${i}>${enN(j[0])}</button>`).join('')}${end}</nav>`; // 머리글은 글자로 (CSS content는 영어로 바뀌지 않음)
     ls.innerHTML = (q || tab !== 'a' ? '' : '<button data-g=1>내 위치로 가기</button>' + nav(QUICK_JUMPS, 'q', '서울 명소') + nav(KOREA_QUICK_JUMPS, 'k', '수도권, 전국', ' class=kr') + nav(NORTH_JUMPS, 'n', '북한', ' class=kr', '<button data-tour=open>명소 더보기</button>' + (hereNorth() ? '<button data-tour=gallery>입체 전시</button>' : '')))

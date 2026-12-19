@@ -9,6 +9,7 @@ const ROOT = process.cwd();
 const O = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).origin;
 const toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
 const src = fs.readFileSync(path.join(ROOT, 'public/journey/city-discovery.js'), 'utf8');
+const panels = fs.readFileSync(path.join(ROOT, 'src/ui/panels.css'), 'utf8');
 const qcss = fs.readFileSync(path.join(ROOT, 'public/quests/quests.css'), 'utf8');
 const qjs = fs.readFileSync(path.join(ROOT, 'public/quests/quests.js'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -18,23 +19,49 @@ const lin = c => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.
 const lum = ([r, g, b]) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 const over = (top, a, bot) => top.map((v, i) => v * a + bot[i] * (1 - a));
 const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-const col = s => { s = s.trim(); let m;
+const col = s => {
+  assert.ok(s, 'missing CSS color');
+  const token = /^var\((--[\w-]+)\)$/.exec(s.trim());
+  if (token) {
+    const value = new RegExp(token[1] + ':\\s*([^;]+);').exec(panels + html);
+    assert.ok(value, 'missing panel color ' + token[1]);
+    return col(value[1]);
+  }
+  s = s.trim(); let m;
   if ((m = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(s))) return [[0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)), m[2] ? parseInt(m[2], 16) / 255 : 1];
   if ((m = /^#([0-9a-f]{3})$/i.exec(s))) return [[...m[1]].map(h => parseInt(h + h, 16)), 1];
   if ((m = /^rgba?\(([^)]+)\)$/.exec(s))) { const p = m[1].split(',').map(Number); return [p.slice(0, 3), p[3] ?? 1]; }
   throw new Error('color ' + s); };
 const W = [[255, 255, 255], 1];
 // 규칙에서 속성 값 하나
-const prop = (css, sel, name) => { const esc = sel.replace(/[.*+?^${}()|[\]\\#]/g, '\\$&'); const m = new RegExp(`(?:^|[}\\n\\x60'])\\s*${esc}\\s*\\{([^}]*)\\}`).exec(css); assert.ok(m, 'rule ' + sel); const v = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(m[1]); return v ? v[1].trim() : null; };
+const prop = (css, sel, name) => {
+  const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rules = css.matchAll(new RegExp(`(?:^|[}\\n\\x60'])\\s*${esc}\\s*\\{([^}]*)\\}`, 'g'));
+  let value;
+  for (const [, body] of rules) {
+    const match = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(body);
+    if (match) value = match[1].trim();
+  }
+  return value;
+};
 const worst = (layers, text, alpha = 1) => {
   let w = Infinity;
   for (const scene of [[255, 255, 255], [0, 0, 0]]) { let bg = scene; for (const [c, a] of layers) bg = over(c, a, bg); const [tc, ta] = text; w = Math.min(w, ratio(over(tc, ta * alpha, bg), bg)); }
   return Math.round(w * 100) / 100;
 };
-const glass = html.match(/--bg-glass:\s*linear-gradient\([^,]+,\s*(rgba\([^)]+\)),\s*(rgba\([^)]+\))\)/);
-const glassMin = [col(glass[1]), col(glass[2])].sort((a, b) => a[1] - b[1])[0];
+// Quest panels share their surface, tabs and keyboard focus with other HUD panels.
+const shared = (target, suffix, name) => {
+  const selector = panels.split(/[{}]/).map(s => s.trim()).find(s => {
+    const group = /^html body :is\((.+)\)(.*)$/.exec(s);
+    return group && group[2] === suffix && group[1].split(/,\s*/).includes(target);
+  });
+  assert.ok(selector, target + suffix);
+  return prop(panels, selector, name);
+};
+const sheet = col(shared('#quest-modal .qpanel', '', 'background'));
 const modalBg = col(prop(qcss, '#quest-modal', 'background')), cardBg = col(prop(qcss, '#quest-modal .qcard', 'background'));
-const J = [modalBg, glassMin, cardBg];
+const J = [modalBg, sheet, cardBg];
+const tab = (suffix, name) => col(shared('#quest-modal .qtabs', ' button' + suffix, name));
 const quizBg = col(prop(src, '#city-quiz', 'background')), bannerBg = col(prop(src, '#city-banner', 'background'));
 const radioBg = col(/#journey-radio\{[^}]*background:(rgba\([^)]+\))/.exec(src)[1]), radioTitle = col(/#journey-radio b\{[^}]*color:(#[0-9a-f]+)/.exec(src)[1]);
 const pfBg = col(prop(src, '#photo-frame .pf-t', 'background')), railBg = col(prop(src, '#rail-card', 'background')), viewBg = col(prop(src, '#view-hint', 'background'));
@@ -43,9 +70,10 @@ const op = (css, sel) => Number(prop(css, sel, 'opacity') ?? 1);
 const rows = [
   ['J card title', worst(J, col(prop(qcss, '#quest-modal .qcard b', 'color')))],
   ['J card text', worst(J, col(prop(qcss, '#quest-modal .qcard small', 'color')))],
-  ['J card text (done card)', worst([modalBg, glassMin, col(prop(qcss, '#quest-modal .qcard.done', 'background'))], col(prop(qcss, '#quest-modal .qcard small', 'color')))],
+  ['J card text (done card)', worst([modalBg, sheet, col(prop(qcss, '#quest-modal .qcard.done', 'background'))], col(prop(qcss, '#quest-modal .qcard small', 'color')))],
   ['J card button', worst([...J, col(prop(qcss, '#quest-modal .qcard button', 'background'))], col(prop(qcss, '#quest-modal .qcard button', 'color')))],
-  ['J tab button', worst([modalBg, glassMin, col('rgba(255,255,255,.08)')], col('#cbd5e1'))],
+  ['J tab button', worst([modalBg, sheet, tab(':hover', 'background')], tab('', 'color'))],
+  ['J active tab', worst([modalBg, sheet, tab('[aria-pressed=true]', 'background')], tab('[aria-pressed=true]', 'color'))],
   ['quiz text', worst([quizBg], col(prop(src, '#city-quiz', 'color')))],
   ['quiz kicker', worst([quizBg], col(prop(src, '#city-quiz .qz-k', 'color')))],
   ['quiz footer, source, skip', worst([quizBg], col(prop(src, '#city-quiz .qz-f', 'color')))],
@@ -61,9 +89,12 @@ const rows = [
 ];
 const fails = rows.filter(([, v]) => v < 4.5);
 assert.deepEqual(fails, [], 'every journey text >= 4.5:1 on the worst backdrop');
-// 초점 고리 #ffd36b: 둘레 배경과 3:1 이상
+// 초점 고리: 둘레 배경과 3:1 이상
 const ring = col('#ffd36b');
-for (const [n, l] of [['J window', J], ['quiz', [quizBg]], ['code box', [codeBg]]]) assert.ok(worst(l, ring) >= 3, `focus ring on ${n}: ${worst(l, ring)}`);
+const outline = shared('#quest-modal', ' :focus-visible', 'outline');
+assert.match(outline, /^2px solid /);
+assert.ok(worst(J, col(outline.slice('2px solid '.length))) >= 3, 'J window focus contrast');
+for (const [n, l] of [['quiz', [quizBg]], ['code box', [codeBg]]]) assert.ok(worst(l, ring) >= 3, `focus ring on ${n}: ${worst(l, ring)}`);
 
 // 2. 글자 크기: 여정 화면 글자 12px 이상(도시 이름 등 큰 글자 포함)
 const jcss = [...src.matchAll(/(?:css|qcss|vcss|acss|rcss)\.textContent = [`']([^`']*)[`']/g)].map(m => m[1]).join('\n') + /cs\.textContent = '([^']*)'/.exec(src)[1];
@@ -73,11 +104,14 @@ assert.ok(!/font-size:\s*11(\.5)?px/.test(qcss.match(/#quest-modal \.qcard small
 
 // 3. UI 크기(--uiz, public/ui/menu.js 의 글자,화면 크기)를 따름
 for (const sel of ['#city-banner', '#rail-card', '#city-quiz', '#view-hint', '#journey-radio', '#journey-code', '#photo-frame .pf-t', '#photo-frame .pf-h']) assert.ok(new RegExp(`body\\.ui-z ${sel.replace(/[.#]/g, m => '\\' + m)}[^{]*\\{[^}]*scale:var\\(--uiz\\)`).test(src), 'ui scale ' + sel);
-assert.ok(/body\.ui-z #quest-modal \.qpanel \{[^}]*zoom: var\(--uiz\)[^}]*width: min\(760px, calc\(94vw \/ var\(--uiz, 1\)\)\)/.test(qcss), 'J window follows the UI scale and stays inside the screen');
+assert.match(prop(qcss, '#quest-modal .qpanel', 'zoom'), /^var\(--uiz,\s*1\)$/);
+for (const [size, viewport] of [['width', '100vw'], ['max-height', '100dvh']]) {
+  const rule = prop(qcss, 'html body #quest-modal .qpanel', size).replace(/\s/g, '');
+  assert.ok(rule.startsWith('min(') && rule.endsWith(`calc((${viewport}-24px)/var(--uiz,1)))`), 'J panel scales within ' + size);
+}
 assert.ok(fs.readFileSync(path.join(ROOT, 'public/ui/menu.js'), 'utf8').includes("D.body.style.setProperty('--uiz', s.zoom / 100)"), 'the game sets --uiz');
 
 // 4. 키보드 초점 고리, 움직임 줄이기
-assert.ok(/#quest-modal button:focus-visible \{ outline: 2px solid #ffd36b/.test(qcss));
 assert.ok(src.includes('#city-quiz button:focus-visible{outline:2px solid #ffd36b') && src.includes('#journey-code button:focus-visible,#journey-code textarea:focus-visible{outline:2px solid #ffd36b'));
 assert.ok((src.match(/prefers-reduced-motion:reduce/g) || []).length >= 3 && src.includes('#view-hint .vh-a{animation:none}'));
 

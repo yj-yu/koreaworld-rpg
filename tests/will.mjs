@@ -19,7 +19,17 @@ async function day(won) {
   }
   return { conv: conv / 200, varied: varied / 200 };
 }
-const poor = await day(40000), rich = await day(400000);
+// weekday만 고정하면 월급날까지 남은 날짜에 따라 하루 예산이 달라진다.
+// 2026-12-09 수요일 정오(KST), 12월 24일 급여일까지 15일 남은 상황을 비교한다.
+const realNow = Date.now;
+let poor, rich;
+try {
+  Date.now = () => Date.UTC(2026, 11, 9, 3);
+  poor = await day(40000);
+  rich = await day(400000);
+} finally {
+  Date.now = realNow;
+}
 assert.ok(poor.conv > .7, `thin wallet eats at the convenience store (${poor.conv})`);
 assert.ok(rich.conv < .3, `with money, lunch is at a restaurant (${rich.conv})`);
 assert.ok(rich.varied > .8, `three picks in a row differ (${rich.varied})`);

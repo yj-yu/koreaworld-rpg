@@ -2,13 +2,14 @@
   "version": 1,
   "repo": "https://github.com/yj-yu/koreaworld-rpg",
   "stats": {
-    "total": 9,
-    "places": 8,
+    "total": 10,
+    "places": 9,
     "buildings": 9,
     "zones": 4,
-    "contributors": 1
+    "contributors": 2
   },
   "contributors": [
+    "eetaekim",
     "yj-yu"
   ],
   "places": [
@@ -50,6 +51,18 @@
       "sCat": 0,
       "wall": "#dfd7ca",
       "desc": "동해 수평선을 마주 본 해안도로를 따라 로스터리 카페들이 늘어선 강릉 명소"
+    },
+    {
+      "id": "jeju-stone-park",
+      "n": "제주돌문화공원",
+      "reg": "제주 제주시 조천읍",
+      "cat": "p",
+      "lat": 33.448,
+      "lon": 126.658,
+      "by": "eetaekim",
+      "sign": "제주돌문화공원",
+      "sCat": 5,
+      "desc": "돌하르방과 전통 돌집을 따라 제주의 돌 문화와 설문대할망 설화를 만나는 공원"
     },
     {
       "id": "jeonju-gyeonggijeon-gil",
@@ -273,6 +286,13 @@
       128.94726,
       0,
       "안목 커피거리"
+    ],
+    [
+      "jeju-stone-park",
+      33.448,
+      126.658,
+      5,
+      "제주돌문화공원"
     ],
     [
       "jeonju-gyeonggijeon-gil",
