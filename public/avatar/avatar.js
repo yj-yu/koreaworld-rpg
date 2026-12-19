@@ -135,6 +135,8 @@ const xfPos = (pos, m, v) => { const a = new Float32Array(pos.count * 3); for (l
 // 아바타 정점은 수천 개뿐이라 처음 한 번 Float32(관절 번호는 Uint16)로 풀어 둔다.
 // 긴소매: 윗옷 부품의 맨살 메쉬에서 위팔, 아래팔 본이 주인인 삼각형을 뒤쪽 그룹(재질 1)으로 모은다. 손과 목은 그룹 0.
 // 재질이 하나뿐인 메쉬는 그룹을 무시하고 전체를 그리므로 반팔로 보던 사람은 그대로다
+// 위팔, 아래팔 본 번호 4개 (없으면 -1). 긴소매 부풀림 셰이더가 정점의 팔 가중치를 잰다
+const armBones = m => { const r = m.skeleton.bones.flatMap((b, i) => /^(UpperArm|LowerArm)/.test(b.name) ? [i] : []); while (r.length < 4) r.push(-1); return r.slice(0, 4); };
 function* sleeveG(g, names) {
   const ix = g.index, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
   if (!ix || !si || !sw || si.itemSize !== 4 || si.isInterleavedBufferAttribute || sw.isInterleavedBufferAttribute || g.groups.length) return;
@@ -142,7 +144,9 @@ function* sleeveG(g, names) {
   for (let i = 0; i < n; i++) { let b = 0, w = -1; for (let k = 0; k < 4; k++) if (W[i * 4 + k] > w) { w = W[i * 4 + k]; b = I[i * 4 + k]; } isArm[i] = arm[b] ? 1 : 0; if (!(i & 2047)) yield; }
   const a = ix.array, H = [], A = [];
   for (let f = 0; f < a.length; f += 3) (isArm[a[f]] + isArm[a[f + 1]] + isArm[a[f + 2]] >= 2 ? A : H).push(a[f], a[f + 1], a[f + 2]);
-  if (!A.length) return;
+  // 긴소매 윗옷(정장, 모험가, 중세, 왕, 특수복)에도 소매 끝에 팔 본 맨살 띠가 16~34개 남는다. 그 띠를 윗옷 색으로 칠하고 부풀리면
+  // 소매 끝에서 조각이 삐져나와 손이 깨져 보였다. 반팔 윗옷은 144개 이상이라, 100개 미만은 소매로 보지 않는다
+  if (A.length / 3 < 100) return;
   a.set(H, 0); a.set(A, H.length); ix.needsUpdate = true;
   g.addGroup(0, H.length, 0); g.addGroup(H.length, A.length, 1); g.userData.slv = A.length / 3;
 }
@@ -178,12 +182,14 @@ function surface(m) {
   const prev = m.onBeforeCompile, key = m.customProgramCacheKey();
   const hair = isHair(m.name), skin = isSkin(m.name);
   const finish = V3(skin ? .024 : hair ? .046 : .012, skin ? .034 : hair ? .042 : .029, skin ? 1 : 0);
-  const padU = m.userData.padU; // 겨울옷 부피 (거리 시민 윗옷만, 미터 uniform: npc walk-style PAD)
-  m.customProgramCacheKey = () => 'koop-surface-' + (padU ? 'pad-' : '') + key;
+  const padU = m.userData.padU, padArm = padU && m.userData.padArm; // 겨울옷 부피 (거리 시민 윗옷만, 미터 uniform: npc walk-style PAD)
+  m.customProgramCacheKey = () => 'koop-surface-' + (padArm ? 'pad-arm-' : padU ? 'pad-' : '') + key;
   m.onBeforeCompile = sh => {
     prev.call(m,sh);
     sh.uniforms.uFinish = {value:finish};
-    if (padU) { sh.uniforms.uPad = padU; sh.vertexShader = 'uniform float uPad;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * uPad;'); }
+    // 긴소매로 칠한 팔 맨살은 팔 본 가중치만큼만 부풀린다. 손, 손목과 같은 정점을 나눠 쓰는 이음매가 그대로 있어야 조각이 생기지 않는다
+    if (padArm) { sh.uniforms.uPad = padU; sh.uniforms.uArm = { value: padArm }; sh.vertexShader = 'uniform float uPad;uniform float uArm[4];\nfloat koopArm(float i){vec4 d=abs(vec4(i)-vec4(uArm[0],uArm[1],uArm[2],uArm[3]));return step(min(min(d.x,d.y),min(d.z,d.w)),.5);}\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_SKINNING\ntransformed += normal * uPad * dot(skinWeight, vec4(koopArm(skinIndex.x), koopArm(skinIndex.y), koopArm(skinIndex.z), koopArm(skinIndex.w)));\n#endif'); }
+    else if (padU) { sh.uniforms.uPad = padU; sh.vertexShader = 'uniform float uPad;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed += normal * uPad;'); }
     sh.fragmentShader = 'uniform vec3 uFinish;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
       vec3 v = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
       #if NUM_DIR_LIGHTS > 0
@@ -537,11 +543,11 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
   // A street or shop can see thousands of different outfits. Only keep
   // their dyes while a cached double owns them. The wardrobe is separate.
   const doubleC = new Map();
-  const dye = (owner, src, hex, dk, trim = '', padU = null) => {
+  const dye = (owner, src, hex, dk, trim = '', padU = null, padArm = null) => {
     const dyes = owner.dyes, cache = dyes ? doubleC : paintC;
-    const k = `${src.uuid}|${hex || ''}${dk ? 'd' : ''}|${trim}${padU ? '|p' : ''}`;
+    const k = `${src.uuid}|${hex || ''}${dk ? 'd' : ''}|${trim}${padU ? '|p' + (padArm || '') : ''}`;
     let m = cache.get(k);
-    if (!m) { m = src.clone(); if (padU) m.userData.padU = padU; if (hex && m.color) { m.color.set(hex); if (dk) m.color.multiplyScalar(.72); } if (trim) tailor(m, trim); nightOf(m); cache.set(k, m); }
+    if (!m) { m = src.clone(); if (padU) { m.userData.padU = padU; if (padArm) m.userData.padArm = padArm; } if (hex && m.color) { m.color.set(hex); if (dk) m.color.multiplyScalar(.72); } if (trim) tailor(m, trim); nightOf(m); cache.set(k, m); }
     if (dyes) { dyes.push(k); m.dyeUsers = (m.dyeUsers || 0)+1; }
     return m;
   };
@@ -1007,7 +1013,7 @@ export function createAvatarManager({ st, camera, coll, skins, getPerson, setSki
         : (x.sl === AVC[32] ? hasH && isHair(s.name) : i === x.mn || field && s.name === 'Brown') ? paintFor(s, field ? fieldColors[s.name] || hex : hex, 0, x.sl === 'top' && !field ? p.trim : '', x.sl === 'top' ? ins.padU : null)
           : (x.sl === AVC[32] && ins.sp && ((p.face && isEye(s.name) && i !== x.mn) || (bw && reT(5, s.name)))) ? hideMat : s);
       x.m.material = ms.length > 1 ? ms : ms[0];
-      if (x.sl === 'top' && x.m.geometry.userData.slv && ms.length === 1 && isSkin(x.src[0].name) && p.sleeve) x.m.material = [ms[0], paintFor(x.src[0], hex, 0, '', ins.padU)];
+      if (x.sl === 'top' && x.m.geometry.userData.slv && ms.length === 1 && isSkin(x.src[0].name) && p.sleeve) x.m.material = [ms[0], paintFor(x.src[0], hex, 0, '', ins.padU, ins.padU && armBones(x.m))];
     }
     if (!deferFace) faceTex(ins);
   }
