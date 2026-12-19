@@ -230,6 +230,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     }
     sun.intensity = B.sun * (1 - .8 * o) * (1 - .35 * d); hemi.intensity = B.hemi * (1 + .5 * o);
     scene.environmentIntensity = B.env * (1 + .6 * o); renderer.toneMappingExposure = B.exp * (1 - .12 * o);
+    streamer?.setSkyCover?.(o); // 유리와 물이 비추는 하늘색도 흐린 하늘을 따라가게
     const l = B.fog.r * .3 + B.fog.g * .59 + B.fog.b * .11;
     scene.fog.color.copy(B.fog).lerp(_fg.setRGB(l, l * 1.01, l * 1.03), .75 * o);
     if (d > 0) scene.fog.color.lerp(y ? _fg.setRGB(l * 1.2, l * 1.02, l * .68) : _fg.setRGB(l * 1.05, l, l * .9), .6 * d);
