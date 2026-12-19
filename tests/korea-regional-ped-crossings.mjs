@@ -90,8 +90,14 @@ T.onTeleport(st.pos);
 // browser stubs for the citizen manager (as scripts/bench-npc-traffic.mjs) and its bundle library (src/lazy-entry.js extMod)
 const controls = new Map();
 const control = selector => controls.get(selector) || controls.set(selector, element()).get(selector);
-const element = () => ({ style: {}, classList: { toggle() {} }, appendChild() {}, querySelector: control, remove() {}, addEventListener() {}, blur() {} });
-globalThis.document = { body: element(), createElement: element, getElementById: () => element(), baseURI: pathToFileURL(PUB).href + '/', activeElement: null };
+// Already playing. The citizen drawer loads on entry and adds chat and town tabs.
+const element = tag => ({
+  style: {}, classList: { toggle() {} }, children: tag === 'nav' ? [{}, {}] : [],
+  appendChild() {}, before() {}, setAttribute() {}, querySelectorAll: () => [], querySelector: control,
+  remove() {}, addEventListener() {}, blur() {},
+});
+globalThis.window = globalThis;
+globalThis.document = { body: element(), createElement: element, getElementById: id => id === 'start' ? null : element(), baseURI: pathToFileURL(PUB).href + '/', activeElement: null };
 const events = new EventTarget();
 for (const k of ['addEventListener', 'removeEventListener', 'dispatchEvent']) globalThis[k] = events[k].bind(events);
 globalThis.innerWidth = 1280; globalThis.innerHeight = 720;

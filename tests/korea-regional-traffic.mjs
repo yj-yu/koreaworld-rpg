@@ -49,7 +49,8 @@ const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinit
 const trafficMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/traffic-meta.json'), 'utf8')), ws = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8'));
 setTrafficMeta(trafficMeta);
 await loadTrafficPack('models/traffic-pack.fmb');
-globalThis.__game = { env: { tod: 'noon' } };
+// The minimum active counts are for a weekday. korea-bus-day.mjs also exercises Saturday and Sunday.
+globalThis.__game = { weekday: 3, env: { tod: 'noon' } };
 const st = { pos: new THREE.Vector3(0, 0, 0), mode: 'walk', yaw: 0, vy: 0, onGround: true };
 // regional stops as public/props-ext/korea-stops.js hands them over (scene.userData.xs within 1.5 km, real public/korea/bs_*.json tiles)
 const scene = new THREE.Scene(), xs = [];

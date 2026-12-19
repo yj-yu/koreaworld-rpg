@@ -55,7 +55,9 @@ const mem = new Map(), toasts = [], els = [];
 const el = () => { const e = { classList: { on: false, add() { this.on = true; }, remove() {} }, setAttribute() {}, style: {}, innerHTML: '' }; els.push(e); return e; };
 globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 globalThis.document = { createElement: el, head: { appendChild() {} }, body: { appendChild() {} } };
-const polls = []; globalThis.setInterval = fn => (polls.push(fn), { unref() {} });
+// Track position checks, independent of the 700 ms radio and quiz cleanup.
+const polls = [];
+globalThis.setInterval = (fn, ms) => { if (ms === 500) polls.push(fn); return { unref() {} }; };
 globalThis.setTimeout = fn => 0; globalThis.clearTimeout = () => {};
 const { createCityDiscovery, REWARD } = await import('../public/journey/city-discovery.js');
 const G = { st: { pos: { x: 0, z: 0 }, tpFrom: null } }, paid = [], tele = [];
