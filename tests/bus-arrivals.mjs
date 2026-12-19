@@ -1,0 +1,102 @@
+// Direction, turnbacks, last bus, real stop profiles and the actual shelter queue.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { readBus, encProfile } from '../public/journey/seoul-transit-core.js';
+import { createShelterWait, createBusRiders } from '../public/npc/regional-crowd.js';
+
+const stops = [
+  [0, 0, 'A', '00001', '0'],
+  [0, 100, 'B', '00002', '0'],
+  [0, 200, 'C', '00003', '0'],
+  [0, 0, 'D', '00004', '0'],
+];
+const service = (no, first, last, term = 10) => readBus({
+  routes: [[no, 3, term, first, last, 'A', 'C', '0,1,2,1,3', 40]], stops
+});
+const bus = service('150', 23 * 60, 60);
+const calls = (s, m) => bus.arrivals(bus.stops[s], m);
+assert.equal(calls(0, 1379)[0].status, 'closed');
+assert.equal(calls(0, 1380)[0].wait, 0);
+assert.equal(calls(0, 1438)[0].following, 12);
+assert.equal(calls(0, 53)[0].status, 'last');
+assert.equal(calls(0, 53)[0].following, null);
+assert.equal(calls(0, 61)[0].wait, null);
+assert.deepEqual(calls(1, 61).map(r => [r.next.name, r.offset, r.wait]), [['C', 10, 9], ['D', 30, 9]]);
+assert.equal(calls(1, 71)[0].next.name, 'D', 'the return side still runs');
+assert.deepEqual(calls(3, 20), [], 'no boarding a terminating service');
+assert.deepEqual(bus.platform(0, 100, 0, -1, 15).active.map(r => r.next.name), ['D']);
+assert.deepEqual(bus.platform(0, 100, 0, 1, 15).active.map(r => r.next.name), ['C']);
+assert.equal(bus.platform(0, 700, 0, 1, 15), null);
+assert.equal(bus.rideMinutes(bus.routes[0], 1, 3), 20);
+for (const pair of [[0, 0], [3, 1], [-1, 1], [0, 10], [.5, 1]]) {
+  assert.equal(bus.rideMinutes(bus.routes[0], ...pair), null);
+}
+const night = service('N26', 0, 205, 23);
+assert.equal(night.rideMinutes(night.routes[0], 1, 2), 10);
+assert.equal(night.rideMinutes(night.routes[0], 1, 3), null);
+assert.equal(night.rideMinutes(night.routes[0], 2, 4), 20);
+assert.equal(night.arrivals(night.stops[2], 0)[0].wait, 0);
+assert.equal(night.arrivals(night.stops[0], 204)[0].wait, 1);
+const single = service('E', 210, 210, 0);
+assert.equal(single.arrivals(single.stops[0], 210)[0].status, 'last');
+assert.equal(single.arrivals(single.stops[0], 211)[0].wait, null);
+const unknown = service('X', null, null, 0);
+assert.equal(unknown.arrivals(unknown.stops[0], 500)[0].status, 'unknown');
+
+// A quiet street, one published service at this stop, a morning peak in
+// card boardings and a different distribution of alightings.
+const profile = encProfile(Array.from({length: 24}, (_, h) => +(h === 8)));
+const local = readBus({
+  routes: [['101', 3, 10, 360, 1200, 'A', 'B', '0,1', 6]],
+  stops: [[-2, 4, 'A', '00001', '0', 84, 12, profile, profile], [-2, 304, 'B', '00002', '0']]
+});
+const platform = local.platform(-2, 4, 0, 1, 480);
+assert.equal(platform.queue, 7);
+assert.equal(platform.exits, 2);
+assert.equal(local.platform(-2, 4, 0, 1, 540).queue, 0);
+assert.equal(local.platform(-2, 4, 0, 1, 60).queue, 0);
+const opt = { seoul: 1, bus: local };
+const riders = createBusRiders(opt), wait = createShelterWait(riders, opt);
+riders.env = { h: 8 };
+const crowd = Array.from({length: 10}, (_, i) => ({ x:-3, z:4+i, hs0:i, npc:{uuid:'q'+i} }));
+const vehicle = (no, fz = 1) => ({ isBus:true, active:true, spawnN:1, slot:2, lineNo:no, len:11,
+  edge:{ id:1 }, motion:[0,0,9,0,0,0,0,0,fz], doorAt:1, _dw:9 });
+const ctx = { px:0, pz:0, unseen:()=>true };
+const frame = (t, agents, h = 8) => wait.frame(1, t, h, [{x:-2,z:4,tx:0,tz:1}], agents, crowd, ctx);
+for (let t = 0; t < 80; t++) frame(t, []);
+assert.deepEqual(wait.waiting, [7]);
+assert.ok(crowd.filter(a => a._rd === 10).every(a => a._waitNo === '101'));
+frame(80, [vehicle('101', -1)]);
+frame(81, [vehicle('202')]);
+assert.ok(!crowd.some(a => a._rd === 11), 'wrong direction and wrong service both rejected');
+const match = vehicle('101');
+frame(82, [match]);
+const chosen = crowd.find(a => a._rd === 11);
+assert.equal(chosen._bus, match);
+chosen.ab = 1;
+frame(83, [match]);
+assert.equal(riders.pool, 1);
+assert.equal(wait.stats.boarded, 1);
+assert.equal(chosen._waitNo, null);
+frame(84, [], 22);
+assert.deepEqual(wait.waiting, [0], 'waiting ends when service closes');
+
+// Exercise every published route at opening, at midnight and after the
+// service boundary. Missing data must never look like a midnight departure.
+const release = readBus(JSON.parse(readFileSync(new URL('../public/data/seoul-bus-real.json', import.meta.url))));
+assert.ok(release.routes.length > 600 && release.stops.length > 11000);
+assert.ok(release.stops.filter(s => s.pOn || s.pOff).length > 10000);
+assert.ok(!release.stops.some(s => s.name.includes('(가상)')));
+assert.ok(!release.routes.some(r => r.no.startsWith('한강버스(')));
+for (const r of release.routes) {
+  assert.ok(r.seq.length > 1);
+  const first = release.stops[r.seq[0]];
+  for (const at of [0, r.first ?? 720, (r.last ?? 720) + 1]) {
+    const row = release.arrivals(first, at).find(a => a.route === r && a.index === 0);
+    assert.ok(row, r.no);
+    if (at === r.first) assert.equal(row.wait, 0, r.no);
+    if (at === r.last + 1 || r.first == null) assert.equal(row.wait, null, r.no);
+    if (row.following != null) assert.ok(row.following > row.wait, r.no);
+  }
+}
+console.log('[PASS] Seoul stop arrivals, service windows, queue and demand', release.routes.length, release.stops.length);

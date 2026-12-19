@@ -33,6 +33,8 @@ const pick = (row, ...re) => { for (const r of re) for (const k of Object.keys(r
 
 // ---------- 지하철 ----------
 function subway() {
+  // A bus-only import must not replace an existing timetable with an empty file.
+  if (!has('subway-hourly.json') && !has('subway-stations.json')) return null;
   const game = JSON.parse(fs.readFileSync(STN, 'utf8')).stations, want = new Set();
   for (const s of game) for (const l of s.lines) want.add(l + '|' + stnKey(s.name));
   const st = {}, ent = k => (st[k] ||= {});
@@ -68,7 +70,7 @@ function subway() {
   }
   const vals = []; for (const e of Object.values(st)) if (e.on) for (let h = 5; h < 24; h++) vals.push(e.on[h] + e.off[h]);
   const out = { src: '서울 열린데이터광장 CardSubwayTime(역별 시간대 승하차, 하루 평균), SearchSTNTimeTableByIDService(열차 시간표). 공공누리 제1유형', ym, q: quantiles(vals), st };
-  fs.writeFileSync(path.join(OUT, 'seoul-subway-real.json'), JSON.stringify(out));
+  if (nR || nT) fs.writeFileSync(path.join(OUT, 'seoul-subway-real.json'), JSON.stringify(out));
   console.log(`[subway] 게임 역 노선 ${want.size} 가운데 승하차 ${nR}, 시간표 ${nT}줄 (${ym || '승하차 없음'})`);
   return { nR, nT };
 }
@@ -76,27 +78,36 @@ function subway() {
 // ---------- 버스 ----------
 function bus() {
   if (!has('bus-routes.json')) { console.log('[bus] raw bus-routes.json 없음, 건너뜀'); return null; }
-  const R = rj('bus-routes.json').routes, stops = new Map(), routes = [];
+  const { routes: R, source, fullSequence } = rj('bus-routes.json'), stops = new Map(), routes = [];
   const inSeoul = (la, lo) => la > 37.41 && la < 37.72 && lo > 126.75 && lo < 127.2;
   for (const r of R) {
     const f = `bus-route/${r.busRouteId}.json`; if (!has(f)) continue;
     const seq = [];
     for (const s of rj(f).sort((a, b) => +a.seq - +b.seq)) {
-      const la = +s.gpsY, lo = +s.gpsX; if (!inSeoul(la, lo)) continue;
-      const id = s.arsId && s.arsId !== '0' && s.arsId !== '~' ? s.arsId : 'n' + s.station;
+      const la = +s.gpsY, lo = +s.gpsX;
+      // The monthly release covers entire routes. Removing their suburban
+      // sections would join distant stops and lose the real direction.
+      if (fullSequence ? !(la > 37 && la < 38 && lo > 126 && lo < 128) : !inSeoul(la, lo)) continue;
+      const id = !fullSequence && s.arsId && s.arsId !== '0' && s.arsId !== '~' ? s.arsId : 'n' + s.station;
       let e = stops.get(id);
       if (!e) stops.set(id, e = { i: stops.size, x: r1((lo - O.lon) * O.kx), z: r1(-(la - O.lat) * O.kz), name: String(s.stationNm || '').trim(), ars: s.arsId && /^\d+$/.test(s.arsId) ? s.arsId : '', rs: new Set(), on: null, off: null });
       e.rs.add(routes.length); if (seq.at(-1) !== e.i) seq.push(e.i);
     }
     if (!seq.length) continue;
-    routes.push([String(r.busRouteNm), +r.routeType || 0, +r.term || 0, toMin(r.firstBusTm, false), toMin(r.lastBusTm), String(r.stStationNm || ''), String(r.edStationNm || ''), seq.join(',')]);
+    // Night services can start at midnight or run past 03:00.
+    const first = toMin(r.firstBusTm, false), last = toMin(r.lastBusTm, false);
+    const unknown = first === 0 && last === 0 && !+r.term;
+    routes.push([String(r.busRouteNm), +r.routeType || 0, +r.term || 0, unknown ? null : first,
+      unknown ? null : last < first ? last + 1440 : last, String(r.stStationNm || ''), String(r.edStationNm || ''), seq.join(','), +r.duration || 0]);
   }
+  if (!routes.length) return null;
   let ym = '', nH = 0;
   if (has('bus-hourly.json')) {
     const j = rj('bus-hourly.json'), D = days(j.ym), byArs = new Map(); ym = j.ym;
     for (const s of stops.values()) if (s.ars) byArs.set(s.ars, s);
     for (const row of j.rows) {
-      const s = byArs.get(pick(row, /ARS/i).replace(/\D/g, '').padStart(5, '0')) || byArs.get(pick(row, /ARS/i)), h = hourly(row);
+      const s = fullSequence ? stops.get('n' + row.station) : byArs.get(pick(row, /ARS/i).replace(/\D/g, '').padStart(5, '0')) || byArs.get(pick(row, /ARS/i));
+      const h = fullSequence ? row : hourly(row);
       if (!s || !h) continue;
       s.on ||= new Array(24).fill(0); s.off ||= new Array(24).fill(0);
       for (let i = 0; i < 24; i++) { s.on[i] += h.on[i] / D; s.off[i] += h.off[i] / D; }
@@ -105,7 +116,7 @@ function bus() {
   const vals = [], S = [...stops.values()];
   for (const s of S) if (s.on) { nH++; for (let h = 5; h < 24; h++) vals.push(s.on[h] + s.off[h]); }
   const out = {
-    src: '서울특별시 노선정보조회(버스 노선, 배차, 정류소 차례), 서울 열린데이터광장 CardBusTimeNew(정류소별 시간대 승하차, 하루 평균). 공공누리 제1유형', ym, q: quantiles(vals),
+    src: source || '서울특별시 노선정보조회(버스 노선, 배차, 정류소 차례), 서울 열린데이터광장 CardBusTimeNew(정류소별 시간대 승하차, 하루 평균). 공공누리 제1유형', ym, q: quantiles(vals),
     routes,
     stops: S.map(s => [s.x, s.z, s.name, s.ars, [...s.rs].join(','), s.on ? Math.round(s.on.reduce((a, b) => a + b, 0)) : 0, s.off ? Math.round(s.off.reduce((a, b) => a + b, 0)) : 0, s.on ? encProfile(s.on) : '', s.off ? encProfile(s.off) : '']),
   };
