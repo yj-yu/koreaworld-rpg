@@ -28,10 +28,10 @@ export async function run({ page, device, url, side, capture }) {
     });
     if (side === 'after' && gap < 0) throw Error('Task covers the station prompt or top bar');
     await capture('station-hud', '#topbar, #seoul-metro-prompt, #quest-hud, #speed');
-    return;
-  }
-
-  await page.locator('#start').tap();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => window.__game && document.getElementById('start')?.style.display === 'block');
+    await page.locator('#start').click();
+  } else await page.locator('#start').tap();
   await page.waitForFunction(() => document.body.classList.contains('explore') && window.__game.worldFrames >= 2);
   await page.evaluate(async () => {
     document.querySelector('#uc-skip')?.click();
@@ -51,12 +51,18 @@ export async function run({ page, device, url, side, capture }) {
     news.innerHTML = '📰<b>1</b>';
   });
   await page.evaluate(() => document.fonts.ready);
-  const gap = await page.evaluate(() => {
+  const controls = await page.evaluate(() => {
     const box = id => document.getElementById(id).getBoundingClientRect();
     const left = box('hud-time'), right = box('life-pill');
     if (!left.width || !right.width) throw Error('Missing clock or citizen');
-    return right.left - left.right;
+    const name = document.querySelector('#life-pill .explore-name');
+    return { gap: right.left - left.right, height: right.height, font: parseFloat(getComputedStyle(name).fontSize),
+      level: parseFloat(getComputedStyle(name.querySelector('b')).fontSize),
+      newsGap: box('nw-pill').left - box('ui-clock').right };
   });
-  if (side === 'after' && gap < 0) throw Error('Citizen name covers the news button');
+  if (side === 'after') {
+    if (controls.gap < 6 || controls.font < 14 || controls.level < 12) throw Error('Citizen name spacing or type');
+    if (device !== 'pc' && (controls.height < 44 || controls.newsGap < 6)) throw Error('Touch target size or spacing');
+  }
   await capture('citizen-hud', '#hud-time, #life-pill');
 }

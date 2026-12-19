@@ -222,6 +222,7 @@ body.explore.mb-touch #hud:not(.xp) #hud-me .hm-a { font-size: 12px; }
 
 html body.explore #life-pill {
   inset: var(--profile-top) var(--end-x) auto auto; padding: 0; border-radius: 0;
+  min-height: var(--control-size); font-size: var(--control-type);
   background: transparent; backdrop-filter: none; box-shadow: none; text-shadow: var(--hud-edge);
   color: white; z-index: 6;
 }
@@ -231,17 +232,19 @@ body.explore:not(.photo-mode) #life-pill { display: grid; grid-template-columns:
   border: 2px solid white; background: #bbcbd7; box-shadow: 0 1px 7px #0009;
 }
 .explore-name { grid-area: 1 / 1; text-align: right; font: 800 14px/20px system-ui; }
-.explore-name b { margin-left: 6px; color: #ffda76; font-size: 11px; }
+.explore-name b { margin-left: 6px; color: #ffda76; font-size: var(--detail-type); }
 .explore .life-meters { grid-area: 2 / 1; display: flex; align-items: center; gap: 3px; justify-content: flex-end; }
 .explore #life-pill .lp-m { font-size: 15px; line-height: 18px; }
 .explore #life-pill i { width: 10px; height: 5px; transform: skewX(-15deg); border-radius: 1px;
   background: linear-gradient(to right,var(--c) var(--v),#ffffff52 var(--v)); box-shadow: 0 1px 3px #000b; }
 .mb-touch.explore #life-pill canvas { width: 40px; height: 40px; }
-.mb-touch.explore .explore-name { font-size: 12px; }
+.mb-touch.explore .explore-name { letter-spacing: -.02em; }
+.mb-touch.explore .explore-name b { margin-left: 4px; }
 .mb-touch.explore #life-pill i { width: 7px; }
 /* Leave the clock and news buttons beside the radar usable with a long citizen name. */
 body.explore.mb-port #life-pill {
-  max-width: calc(100vw - var(--edge-x) - var(--end-x) - var(--radar) - 128px);
+  column-gap: var(--control-gap);
+  max-width: calc(100vw - var(--edge-x) - var(--end-x) - var(--radar) - 126px);
 }
 body.explore.mb-port .explore-name { line-height: 16px; overflow-wrap: anywhere; }
 body.explore.mb-port .explore-name b { display: inline-block; white-space: nowrap; }
@@ -659,8 +662,10 @@ html body.explore #hud-time :is(#ui-clock,#nw-pill) {
 }
 html body.explore.mb-touch #hud-time {
   position:fixed; z-index:6; top:calc(var(--edge-y) + 44px); left:calc(var(--edge-x) + var(--radar) + 6px);
-  display:flex; align-items:center; gap:4px; pointer-events:none;
+  display:flex; align-items:center; gap:var(--control-gap); pointer-events:none;
 }
+/* The button already has a full touch target here. */
+html body.explore.mb-touch #hud-time #nw-pill::before { inset:0; }
 html body.explore.mb-touch #hud-time :is(#ui-clock,#nw-pill) {
   position:relative; inset:auto; pointer-events:auto; white-space:nowrap; padding-inline:4px;
 }
