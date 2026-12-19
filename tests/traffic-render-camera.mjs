@@ -34,7 +34,7 @@ await kr.readyP;
 // gpu-a 자리: 동성로 35.8690, 128.5960
 const X = (128.5960 - O.lon) * O.kx, Z = (O.lat - 35.8690) * O.kz, full = new Map();
 const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE);
-for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) { const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw); full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; })); }
+for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) { const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw); full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, b: !!(r.flags & 1), o: r.flags >> 1 & 1, pts }; })); }
 const streamer = { get committedCount() { return 1; }, *roadWaysAround(x, z, r) { for (const [k, v] of full) { const [a, b] = k.split(',').map(Number); if (Math.abs((a + .5) * CHUNK_SIZE - x) < r + CHUNK_SIZE && Math.abs((b + .5) * CHUNK_SIZE - z) < r + CHUNK_SIZE) yield* v; } }, roadSegsAround: () => [] };
 const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
 const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.5, 4000);

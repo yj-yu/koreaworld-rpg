@@ -101,7 +101,7 @@ const pub = p => path.join(ROOT, 'public', String(p).replace(/^\.?\//, ''));
 globalThis.fetch = async url => { const fp = pub(url); if (!String(url).includes('://') && fs.existsSync(fp)) { const b = fs.readFileSync(fp); return { ok: true, status: 200, json: async () => JSON.parse(b), arrayBuffer: async () => ab(b) }; } return { ok: false, status: 404 }; };
 const TM = JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8')), ws = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
 setTrafficMeta(TM); await loadTrafficPack('models/traffic-pack.fmb');
-const roads = new Map(raws.map(r => [r.tx + ',' + r.tz, decodeChunk(r.buf).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, o: q.flags & 1 ? 1 : 0, pts }; })]));
+const roads = new Map(raws.map(r => [r.tx + ',' + r.tz, decodeChunk(r.buf).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, f: q.flags, b: !!(q.flags & 1), o: q.flags >> 1 & 1, pts }; })]));
 let cc2 = 1;
 const strm = { get committedCount() { return cc2; }, *roadWaysAround(x, z, r) { for (const [k, v] of roads) { const [a, b] = k.split(',').map(Number); if (Math.abs((a + .5) * CHUNK_SIZE - x) < r + CHUNK_SIZE && Math.abs((b + .5) * CHUNK_SIZE - z) < r + CHUNK_SIZE) yield* v; } }, roadSegsAround: () => [] };
 const coll = { hasRoad: () => false, roadAt: () => -1e9, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
