@@ -11,6 +11,7 @@ export const setTodPresets = l => (TOD_PRESETS = Array.isArray(l) ? l : []);
 export const setSkyFrag = s => { if (s) SKY_FRAG = s; };
 
 const QO = ['high', 'med', 'low', 'ultra'], QL = { high: '고화질', med: '중화질', low: '저화질', ultra: '최고화질' };
+const DAY_GAIN = 2.9, CLOUD_GAIN = 1.55;
 const G = {
   noon: [0, 2.46, 0xb8d9ff, 0, .64, .28, 0xc0d4e8, 0, 0, .08],
   sunset: [0xffb476, 2.65, 0xa6b8dc, 0x81716a, .9, .44, 0xb88989, .56, .004, .26],
@@ -131,6 +132,10 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     su.sunPosition.value.copy(sunDir);
     if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, d2r(p.lightPhi), d2r(p.lightTheta ?? p.theta));
     esu.sunPosition.value.copy(su.sunPosition.value);
+    // 정오 프리셋의 반사용 하늘에는 해 원반을 그리지 않는다. 원반은 값이 6만까지 올라가는데 128칸 큐브에서는 한 칸보다 작아,
+    // 해 위치에 따라 칸에 걸렸다 빠졌다 하면서 바닥 환경광이 며칠 사이에도 6배까지 튀었다(3월 시청 앞 보도 0.05 ~ 0.33).
+    // 햇빛은 방향광이 이미 맡는다. 아침과 노을은 이 원반 빛까지 넣어 맞춘 값이라 그대로 둔다(그쪽도 같은 흔들림이 남아 있음).
+    if (esu.showSunDisc) esu.showSunDisc.value = +(p0.id !== 'noon');
     if (su.cloudCoverage) esu.cloudCoverage.value = su.cloudCoverage.value = ({ noon: .32, sunset: .42, night: .25, morning: .3 })[p.id] ?? .4;
     for (const [k, v] of [['turbidity', p.turbidity], ['rayleigh', p.rayleigh], ['mieCoefficient', g[8] || p.mie], ['mieDirectionalG', p.mieG ?? defMieG]]) esu[k].value = su[k].value = v;
     skyglow.value = +(p.nightFactor === 1) && glowAt();
@@ -157,6 +162,12 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     const nf = p.nightFactor || 0, lk = nf < .3 ? 1 + .6 * (1 - dk) : nf < .6 ? 1.35 : 1; // 노을(nightFactor .3~.6): 그늘진 거리가 검갈색으로 가라앉아 1.35배
     hemi.intensity *= (1 - .45 * dk) * lk; scene.environmentIntensity *= (1 - .45 * dk) * lk;
     sun.intensity *= 1 + .1 * dk; renderer.toneMappingExposure *= 1 + .15 * dk;
+    // 낮 빛 세기(추정): 정오 프리셋에서 해 든 땅이 하늘에 비해 사진보다 약 3배 어두웠다. 2026-12 시청 앞에서 화면값이
+    // 아스팔트 30, 화강석 보도 103, 북쪽 하늘 (62,111,171)이었고, 맑은 날 사진은 대략 아스팔트 90 ~ 110, 보도 170 ~ 190이다.
+    // 재질 반사율(아스팔트 0.10, 보도 0.44, 차선 0.46)과 하늘 밝기는 맞으므로 햇빛, 하늘 채움광, 환경광만 같은 배수로 올린다.
+    // 그늘과 양지의 비율은 그대로다. 배수는 사진 어림에서 잡은 추정값이다.
+    // 흐린 날은 하늘이 고르게 밝아 땅 밝기가 반사율 x 하늘 밝기로 정해진다. 그 관계로 잰 배수는 1.55여서 setOvercast가 흐릴수록 그쪽으로 옮긴다.
+    if (p0.id === 'noon') { sun.intensity *= DAY_GAIN; hemi.intensity *= DAY_GAIN; scene.environmentIntensity *= DAY_GAIN; }
 
     const gf = p.groundFill ?? 0;
     streamer?.setGroundFill?.(gf);
@@ -171,7 +182,7 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     curP = p; streamer?.setTod?.(p); landmarks?.setTod?.(p);
     moon.set(p0.id === 'night' ? mn : null, 1 - ocv);
     if (mn) starLoad(); starSet();
-    B = { sun: sun.intensity, hemi: hemi.intensity, env: scene.environmentIntensity, exp: renderer.toneMappingExposure, fog: scene.fog.color.clone(),
+    B = { sun: sun.intensity, hemi: hemi.intensity, env: scene.environmentIntensity, exp: renderer.toneMappingExposure, fog: scene.fog.color.clone(), dg: p0.id === 'noon',
       cc: su.cloudCoverage?.value ?? 0, tb: su.turbidity.value, rl: su.rayleigh.value };
     // 시간대가 바뀌면 날씨까지 반영한 하늘로 한 번만 굽는다.
     setOvercast(ocv, true);
@@ -228,8 +239,9 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
       if (u.cloudDensity) u.cloudDensity.value = mx(clearDensity, .9);
       u.turbidity.value = Math.min(20, mx(B.tb, 12) + 8 * d); u.rayleigh.value = mx(B.rl, .6) * (1 - .5 * d);
     }
-    sun.intensity = B.sun * (1 - .8 * o) * (1 - .35 * d); hemi.intensity = B.hemi * (1 + .5 * o);
-    scene.environmentIntensity = B.env * (1 + .6 * o); renderer.toneMappingExposure = B.exp * (1 - .12 * o);
+    const dg = B.dg ? 1 - (1 - CLOUD_GAIN / DAY_GAIN) * o : 1; // 낮 빛 세기 배수를 흐린 날 값으로
+    sun.intensity = B.sun * (1 - .8 * o) * (1 - .35 * d) * dg; hemi.intensity = B.hemi * (1 + .5 * o) * dg;
+    scene.environmentIntensity = B.env * (1 + .6 * o) * dg; renderer.toneMappingExposure = B.exp * (1 - .12 * o);
     const l = B.fog.r * .3 + B.fog.g * .59 + B.fog.b * .11;
     scene.fog.color.copy(B.fog).lerp(_fg.setRGB(l, l * 1.01, l * 1.03), .75 * o);
     if (d > 0) scene.fog.color.lerp(y ? _fg.setRGB(l * 1.2, l * 1.02, l * .68) : _fg.setRGB(l * 1.05, l, l * .9), .6 * d);
