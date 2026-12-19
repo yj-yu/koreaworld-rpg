@@ -193,23 +193,47 @@ function laneTable(e, list, deck) {
   for (let i = 0; i < n; i++) ref[i] /= m;
   // A deck or expressway table must sit on its own carriageway.
   if (deck && (n > 6 || ref.some(v => abs(v) > e.w*.5+1.5))) return null;
-  // Lane i keeps its place across the edge: in every bin it takes the
-  // surveyed centre nearest to its mean offset. Counting from the left in
-  // each bin renumbered the lanes wherever a turn pocket opened on the
-  // left, so cars slid a whole lane sideways without looking.
-  // The surveyed links step by 0.1 to 0.5 m between bins. Fill the gaps,
-  // smooth over 25 m and read between bin centres, or every car follows
-  // the steps with a little sideways twitch (traffic-natural slip).
+  // Lane i keeps its place across the edge by following the lane itself:
+  // starting from a typical bin with exactly n lanes, each next bin (both ways)
+  // gives a surveyed centre to the lane it continues, within 1.5 m of where
+  // that lane was. Matching every bin to the edge's mean offsets broke where
+  // the map line runs at a slant to the lanes (a lane drifts more than a lane
+  // width along the edge, 광화문 658): the lanes swapped places mid-edge,
+  // and where a lane was missing for a few bins two lanes took one centre,
+  // so lanes ran 1 m apart and a car in either sat on the line (종로 175, 190,
+  // 226). A lane with no centre in a bin moves with the others (their mean
+  // drift), so it stays a lane width from its neighbours.
   const K = bins.length, P = Array.from({length:n}, () => new Float32Array(K).fill(NaN));
-  for (let k = 0; k < K; k++) {
-    const b = bins[k];
-    if (!b) continue;
-    for (let i = 0; i < n; i++) {
-      let best = b[0];
-      for (let j = 1; j < b.length; j++) if (abs(b[j]-ref[i]) < abs(best-ref[i])) best = b[j];
-      P[i][k] = best;
-    }
+  // Seed from the n-lane bin nearest the mean offsets (a lone odd bin at the
+  // edge start, such as a right-turn lane with one through lane, misnamed
+  // the lanes for the whole edge, 종로 229).
+  let k0 = -1, kd = Infinity;
+  for (let k = 0; k < K; k++) if (bins[k] && bins[k].length === n) {
+    let d = 0;
+    for (let i = 0; i < n; i++) d += abs(bins[k][i]-ref[i]);
+    if (d < kd) { kd = d; k0 = k; }
   }
+  const tr = new Float64Array(n), got = new Int8Array(n), used = new Int8Array(8);
+  const walk = (from, to, dir) => {
+    for (let i = 0; i < n; i++) tr[i] = P[i][k0];
+    for (let k = from; k !== to; k += dir) {
+      const b = bins[k];
+      if (!b) continue;
+      got.fill(0); used.fill(0);
+      let drift = 0, m = 0;
+      for (;;) {
+        let bi = -1, bj = -1, bd = 1.5;
+        for (let i = 0; i < n; i++) if (!got[i]) for (let j = 0; j < b.length && j < 8; j++) if (!used[j] && abs(b[j]-tr[i]) < bd) { bd = abs(b[j]-tr[i]); bi = i; bj = j; }
+        if (bi < 0) break;
+        got[bi] = 1; used[bj] = 1; drift += b[bj]-tr[bi]; m++;
+        tr[bi] = P[bi][k] = b[bj];
+      }
+      drift = m ? drift/m : 0;
+      for (let i = 0; i < n; i++) if (!got[i]) { tr[i] += drift; P[i][k] = tr[i]; }
+    }
+  };
+  for (let i = 0; i < n; i++) P[i][k0] = bins[k0][i];
+  walk(k0+1, K, 1); walk(k0-1, -1, -1);
   const W = [1,2,3,2,1];
   for (const row of P) {
     let last = -1;
