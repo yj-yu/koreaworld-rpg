@@ -2,7 +2,7 @@
 // Northbound Seomyeon has a shelter 1.4 m after a 71 m road splits into
 // a new 28 m edge. Rotate that layout eastbound with the kerb on the right.
 import assert from 'node:assert/strict';
-import { planRegionalBuses } from '../public/traffic-ext/regional.js';
+import { planRegionalBuses, nextBusEdge, pickBusRoute, rebindBus } from '../public/traffic-ext/regional.js';
 
 const shelter = { name: 'Platform', x: 72.4, z: 14.5 };
 function street() {
@@ -59,4 +59,30 @@ for (const order of [[first, shelter], [shelter, first]]) {
   assert.equal(g.edges[0].sn, first.name, 'direct matches keep their platform in either input order');
   assert.equal(g.edges[1].sn, shelter.name);
 }
-console.log('[PASS] Regional buses align to split roads without losing other platforms');
+// A rebuild may swap route indices. Keep the night service and the second
+// occurrence of a shared approach instead of repeating the first half of its loop.
+{
+  const turn = {}, exit = {}, edge = { kr: true, nbs: { 0: turn, 1: exit } };
+  const routes = [
+    { no: '3', name: 'Bay', seq: [edge, turn] },
+    { no: '7', name: 'Bay', seq: [edge, turn, edge, exit], loop: 2 }
+  ];
+  const bus = { isBus: true, edge, slot: 0, showNo: 'N7', showName: '심야 Bay',
+    kri: 2, kro: { seq: [edge, turn, edge, exit] } };
+  const nights = new Set([1]);
+  assert.equal(pickBusRoute(edge, bus, [], nights), 1);
+  rebindBus(bus, routes, [], bus, new Set([0, 1]));
+  assert.equal(bus.krt, 1);
+  assert.equal(bus.kro, routes[1]);
+  assert.equal(bus.kri, 2, 'route reordering keeps the second pass on a loop');
+  const next = (road, allowed) => nextBusEdge(bus, road, allowed, routes, [], bus, nights);
+  assert.equal(next(edge), exit);
+  assert.equal(next(exit), edge);
+  assert.equal(bus.kri, 2, 'looking ahead does not advance the live bus');
+  assert.equal(next(edge, e => e !== exit), null);
+  exit.dead = true;
+  assert.equal(next(edge), null);
+  const other = { isBus: true, active: true, edge, krt: 0 };
+  assert.equal(pickBusRoute(edge, bus, [other], null), 1, 'balance daytime service');
+}
+console.log('[PASS] Split road platforms, night bus continuity and loop order');

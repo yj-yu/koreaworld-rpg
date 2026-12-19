@@ -16,7 +16,6 @@ import { bridgeSurfaceAt } from '../han-geo.js';
 import { loadGlbGeometries } from '../glb-lite.js';
 import { warmHidden } from '../zero-hitch.js';
 import { assetUrl, fmt, segProj } from '../streamer.js';
-import { loadTransitPoints, TRANSIT_KIND } from '../transit-points.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { parseRoadNames, pickRoadName, pickRoadAhead, signNumbers } from './road-names.js';
 import { CHUNK_SIZE } from '../chunk-format.js';
@@ -691,7 +690,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     e.szV = szV; e.sz = n > 0 && k / n > 0.3; if (e.sz) szN++; return e.sz;
   }
   // Pages can still serve a previous traffic module during an update. 실제 신호, 버스정류장 합치기(fuseSignals, fuseBusStops)도 이 모듈에 있다 (번들 밖)
-  const rxM = trafficExt('regional.js').then(m => m.fuseBusStops ? m : trafficExt('regional.js?q=1'));
+  const rxM = trafficExt('regional.js').then(m => m.loadTransitPoints && m.nextBusEdge ? m : trafficExt('regional.js?q=2'));
   const readySignals = Promise.all([Promise.all([fetch(assetUrl('data/seoul-signals.bin'))
     .then(r => (r.ok ? r.arrayBuffer() : null)), rxM])
     .then(([ab, m]) => {
@@ -852,8 +851,11 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     }
   };
   let realBusStops = 0;
-  const readyBusStops = Promise.all([loadTransitPoints(assetUrl('data/seoul-transit-points.bin')), rxM])
-    .then(([p, m]) => (disposed ? 0 : (realBusStops = m.fuseBusStops(graph, p, TRANSIT_KIND.BUS))))
+  const readyBusStops = rxM
+    .then(async m => {
+      const p = await m.loadTransitPoints(assetUrl('data/seoul-transit-points.bin'));
+      return disposed ? 0 : (realBusStops = m.fuseBusStops(graph, p, m.TRANSIT_KIND.BUS));
+    })
     .catch(() => 0);
 
   // 오픈월드식 스폰 고리: 승용차는 플레이어 60~420m(버스 700m) 안의 도로에만 둔다. 카메라 앞 220m 안에는 새로 나타나지 않게 한다.
@@ -973,7 +975,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
       scan(e => (!wantBus || e.b) && !(hw && e.c) && (!zn || (FX ? FX.edgeOk(zn, e) : zn === 'sweep')) && e.L >= 22 && ok(e) && (e.bridge || coverAt?.(e.mx, e.mz) !== 3));
       if (!_candEdges.length && wantBus) scan(e => e.c <= 3 && !e.kr && e.L >= 20 && ok(e));
     }
-    // [BLDG-B] a regional city bus starts on the route with fewest buses among those in reach (krPick then takes it), so every estimated
+    // [BLDG-B] a regional city bus starts on the route with fewest buses among those in reach (pickBusRoute then takes it), so every estimated
     // route runs (the 12 buses had gone to the routes with the most edges in reach)
     // [BLDG-A] V36 night service: a bus starts only on a night line's edge
     if (wantBus && nbOn) { let w = 0; for (const e of _candEdges) if (e.nbs && Object.keys(e.nbs).some(k => krNR.has(+k))) _candEdges[w++] = e; _candEdges.length = w; }
@@ -1148,7 +1150,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     if (tries && !at && (tries>2 && single || e.forkFrom != null && e.el >= 0 && edges[e.forkFrom].el === e.el || noHw(ag, e) || tries > 2 && (ag.police || ag.emg) && e.kr && !e.c))
       return spawnAgent(ag, px, pz, salt + 17, ring, tries - 1);
     const m = ag.motion;
-    if (ag.isBus) { if (e.kr) { ag.krt = krPick(e, ag); ag.kri = krR[ag.krt]?.seq?.indexOf(e) ?? -1; } busLine(ag, e); }
+    if (ag.isBus) { if (e.kr) { ag.krt = RX.pickBusRoute(e, ag, agents, nbOn && krNR); ag.kri = krR[ag.krt]?.seq?.indexOf(e) ?? -1; } busLine(ag, e); }
     // [BLDG-A] V51 container truck trip from where it is placed, the way its road points
     if (ag.fz === 'port') { const k = e.pts.length; FX?.portTrip?.(ag, e.mx, e.mz, e.pts[k - 2] - e.pts[0], e.pts[k - 1] - e.pts[1]); }
     // [BLDG-B] a private car respawning in a rental-car zone (regional.js rentalShare) takes a rental body colour, given back when it
@@ -1452,48 +1454,9 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     const sh = e.kr && RX?.routeShow ? (nl !== r ? RX.nightShow(r) : RX.routeShow(r)) : null; ag.showNo = sh?.no; ag.showName = sh?.name;
   }
   const shNo = ag => ag.showNo ?? ag.lineNo, shName = ag => ag.showName ?? ag.lineName;
-  // route on edge e with the bus's shown number and name (after a re-plan the same line is a new object at another index), else null
-  function krSame(e, ag) {
-    if (!e.nbs || !RX?.routeShow) return null;
-    const no = shNo(ag), nm = shName(ag);
-    for (const k of Object.keys(e.nbs)) { const r = krR[+k], s = r && RX.routeShow(r); if (s && s.no === no && s.name === nm) return +k; }
-    for (const k of Object.keys(e.nbs)) { const r = krR[+k], s = r && RX.routeShow(r); if (s && s.name === nm) return +k; }
-    return null;
-  }
-  // A stop-only re-plan can retain the boarded sequence. After a graph rebuild the old
-  // edge objects are retired, so resolve the route only after moving to the new road.
-  function rebindBus(a) {
-    const k = krSame(a.edge, a);
-    a.krt = k ?? krPick(a.edge, a);
-    const route = krR[a.krt];
-    a.kri = route?.seq?.indexOf(a.edge) ?? -1;
-    if (a !== ridingAgent || !a.kro) return;
-    if (a.kri >= 0 && (k != null || a.kro.seq?.[0]?.dead)) a.kro = route;
-    else a.kri = a.kro.seq?.indexOf(a.edge) ?? -1;
-  }
-  function krPick(e, ag) {
-    // [BLDG-A] V36: on night service only the night lines of this edge (it starts on one, see pickSpawnEdge)
-    let ks = e.nbs ? Object.keys(e.nbs) : [];
-    if (nbOn && ks.some(k => krNR.has(+k))) ks = ks.filter(k => krNR.has(+k));
-    if (ks.length < 2) return ks.length ? +ks[0] : e.rt;
-    let best = e.rt, bn = Infinity;
-    for (let i = 0; i < ks.length; i++) {
-      const k = +ks[(i + ag.slot) % ks.length];
-      let n = 0; for (const a of agents) if (a !== ag && a.isBus && a.active && a.edge?.kr && a.krt === k) n++;
-      if (n < bn) { bn = n; best = k; }
-    }
-    return best;
-  }
-  function routeSuccessor(route, ag, cur, ok) {
-    const seq = route?.seq;
-    if (!seq) return;
-    let i = seq[ag.kri] === cur ? ag.kri : seq.indexOf(cur, Mmax(0, ag.kri ?? 0));
-    if (i < 0) i = seq.indexOf(cur);
-    if (i < 0) return;
-    if (cur === ag.edge) ag.kri = i;
-    const next = seq[i + 1 < seq.length ? i + 1 : route.loop | 0];
-    if (next && !next.dead && (!ok || ok(next))) return next;
-  }
+  // A regional graph only exists after RX loads. Its planner also tracks
+  // repeated edges and a passenger's current line across route changes.
+  const rebindBus = bus => RX.rebindBus(bus, krR, agents, ridingAgent, nbOn && krNR);
   function chooseNextEdge(ag, cur, ok) {
     // 쫓는 순찰차: 플레이어가 그 갈림길에서 간 길
     if (ag.pursuit && PU) { const t = PU.next(cur); if (t && (!ok || ok(t))) return t; }
@@ -1501,20 +1464,9 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     if (ag.ns && NS) { const nx = NS.next(ag, cur, (nodes[cur.v]?.[3] || []).map(id => edges[id])); if (nx && (!ok || ok(nx))) return nx; }
     // [BLDG-B] regional bus: next edge of its estimated route (planRegionalBuses e.nbs), so it calls at the route's stops in order
     if (ag.hw && !ag.ic && cur.hn && !cur.hn.dead && (!ok || ok(cur.hn))) return cur.hn;
-    // the ridden bus on the route it boarded (kept through a re-plan, see regionalBuses), back on the planned routes once one with its label covers cur
-    if (ag.isBus && ag.kro && ag === ridingAgent) {
-      const k = krSame(cur, ag);
-      if (k != null && krR[k] !== ag.kro && krR[k].seq?.includes(cur)) { ag.kro = krR[k]; ag.krt = k; ag.kri = -1; }
-      const planned = routeSuccessor(ag.kro, ag, cur, ok);
-      if (planned) return planned;
-    }
-    if (ag.isBus && cur.nbs) {
-      if (!(ag.krt in cur.nbs)) { ag.krt = krSame(cur, ag) ?? krPick(cur, ag); ag.kri = -1; }
-      // the route's own order (planRegionalBuses seq): the next place of cur in it from where the bus is (ag.kri, its current edge),
-      // then the edge after it; after the last edge the route goes on at its loop start
-      const planned = routeSuccessor(krR[ag.krt], ag, cur, ok);
-      if (planned) return planned;
-      const nx = cur.nbs[ag.krt]; if (nx && !nx.dead && (!ok || ok(nx))) return nx;
+    if (ag.isBus && (ag.kro || cur.nbs) && RX) {
+      const next = RX.nextBusEdge(ag, cur, ok, krR, agents, ridingAgent, nbOn && krNR);
+      if (next) return next;
     }
     const m = ag.motion, n = cur.pts.length, ex = cur.pts[n - 2], ez = cur.pts[n - 1], ey = cur.ys ? cur.ys[cur.ys.length - 1] : m[5];
     let best = null, bs = -Infinity;

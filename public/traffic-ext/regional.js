@@ -2,6 +2,7 @@ import { createNightlife, NIGHT_TAXI, NIGHT_RANK, weekday } from './nightlife.js
 import { lunarPhase, suneungNow, summerPeak, holidayOf } from '../lib/kr-holidays.js';
 import { createTaxiDemand } from './taxi-demand.js';
 import { connectRamps } from './ramp-traffic.js';
+export { loadTransitPoints, TRANSIT_KIND } from './transit-points.js';
 // Regional (non-Seoul) street graph helpers for src/traffic/index.js, outside the main bundle (totalJS budget): the traffic manager loads this
 // module next to seoul-signals.bin (readySignals waits for both) and regional graphs wait for it. Self-contained (no imports from src).
 // [BLDG-B] 2026-12-11: noderizeWays (regional ways joined at crossings and T junctions), planRegionalBuses (estimated routes through stops).
@@ -475,6 +476,88 @@ export function planRegionalBuses(graph, e0, xs, ride) {
 // to stripping them); nightLine above stays the data label
 export const routeShow = r => (r ? { no: r.showNo ?? String(r.no ?? '').replace(/^추정 ?/, ''), name: r.showName ?? String(r.name ?? '').replace(/ ?\(추정\)$/, '') } : { no: '', name: '' });
 export const nightShow = r => { const s = routeShow(r); return r ? { no: 'N' + s.no, name: '심야 ' + s.name } : s; };
+
+// Re-planning can reorder routes. Match a passenger's line by its displayed
+// identity before falling back to another service passing the same road.
+function sameRoute(edge, bus, routes) {
+  if (!edge.nbs) return null;
+  const number = bus.showNo ?? bus.lineNo, name = bus.showName ?? bus.lineName;
+  let sameName = null;
+  for (const k of Object.keys(edge.nbs)) {
+    const route = routes[k];
+    if (!route) continue;
+    const shown = routeShow(route);
+    if (shown.name === name) {
+      if (shown.no === number) return +k;
+      sameName ??= +k;
+    } else if (number?.[0] === 'N') {
+      const night = nightShow(route);
+      if (night.name === name && night.no === number) return +k;
+    }
+  }
+  return sameName;
+}
+
+// Spread new buses across eligible lines. Break ties by the vehicle slot.
+export function pickBusRoute(edge, bus, agents, nights) {
+  let keys = edge.nbs ? Object.keys(edge.nbs) : [];
+  if (nights && keys.some(k => nights.has(+k))) keys = keys.filter(k => nights.has(+k));
+  if (keys.length < 2) return keys.length ? +keys[0] : edge.rt;
+  let best = edge.rt, fewest = Infinity;
+  for (let i = 0; i < keys.length; i++) {
+    const k = +keys[(i + bus.slot) % keys.length];
+    let count = 0;
+    for (const a of agents) if (a !== bus && a.isBus && a.active && a.edge?.kr && a.krt === k) count++;
+    if (count < fewest) { fewest = count; best = k; }
+  }
+  return best;
+}
+
+// Keep the boarded sequence across stop updates. When a graph rebuild
+// retires its edges, rebind only after the bus moves to a new road.
+export function rebindBus(bus, routes, agents, rider, nights) {
+  const previous = bus.kri;
+  const k = sameRoute(bus.edge, bus, routes);
+  bus.krt = k ?? pickBusRoute(bus.edge, bus, agents, nights);
+  const route = routes[bus.krt];
+  bus.kri = k != null && route?.seq?.[previous] === bus.edge ? previous : route?.seq?.indexOf(bus.edge) ?? -1;
+  if (bus !== rider || !bus.kro) return;
+  if (bus.kri >= 0 && (k != null || bus.kro.seq?.[0]?.dead)) bus.kro = route;
+  else bus.kri = bus.kro.seq?.[previous] === bus.edge ? previous : bus.kro.seq?.indexOf(bus.edge) ?? -1;
+}
+
+function nextInSequence(route, bus, edge, ok) {
+  const seq = route?.seq;
+  if (!seq) return null;
+  // A loop may use the same road twice. Looking ahead must not change
+  // the current index until the vehicle itself reaches that road.
+  let i = seq[bus.kri] === edge ? bus.kri : seq.indexOf(edge, Mmax(0, bus.kri ?? 0));
+  if (i < 0) i = seq.indexOf(edge);
+  if (i < 0) return null;
+  if (edge === bus.edge) bus.kri = i;
+  const next = i + 1 < seq.length ? seq[i + 1] : seq[route.loop | 0];
+  return next && !next.dead && (!ok || ok(next)) ? next : null;
+}
+
+export function nextBusEdge(bus, edge, ok, routes, agents, rider, nights) {
+  if (bus.kro && bus === rider) {
+    const k = sameRoute(edge, bus, routes);
+    if (k != null && routes[k] !== bus.kro && routes[k].seq?.includes(edge)) {
+      bus.kro = routes[k]; bus.krt = k; bus.kri = -1;
+    }
+    const next = nextInSequence(bus.kro, bus, edge, ok);
+    if (next) return next;
+  }
+  if (!edge.nbs) return null;
+  if (!(bus.krt in edge.nbs)) {
+    bus.krt = sameRoute(edge, bus, routes) ?? pickBusRoute(edge, bus, agents, nights);
+    bus.kri = -1;
+  }
+  const next = nextInSequence(routes[bus.krt], bus, edge, ok);
+  if (next) return next;
+  const linked = edge.nbs[bus.krt];
+  return linked && !linked.dead && (!ok || ok(linked)) ? linked : null;
+}
 
 // [BLDG-B] Regional bus stops: dwell and doors (estimated, no real dwell data). A regional bus calling at a stop stands 8 to 14 s
 // (Seoul buses too: a 3 s call is too short for anyone to get on; boarding about 2.6 s and alighting 1.4 s a

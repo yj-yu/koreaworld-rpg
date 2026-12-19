@@ -33,25 +33,6 @@ const norm = s => s.toLowerCase().replace(/\s+/g, ''), match = (t, q) => !q || n
 // 폰 시계는 게임 시계(__game.clockH: 깃든 시민의 일과 시계, 미니맵 시계)와 같다. 없을 때만 실제 한국 시각. 날짜(달력, 공휴일)는 실제 날짜
 const kst = () => { const h = window.__game?.clockH?.(); if (!(h >= 0)) return new Date().toLocaleTimeString('ko-KR', { timeZone: 'Asia/Seoul', hour: '2-digit', minute: '2-digit', hour12: false }); const m = Math.floor(h * 60) % 1440; return String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 
-// src/transit-points.js parseTransitPoints 복제 (STPT v1, Overture Maps 정류장, 대여소 점). 번들 밖이라 직접 읽는다.
-// STPT v2 (빌드가 dist에서 바꿈, scripts/pack-chunks-v2.mjs): x, z, 이름 번호를 앞 점과의 차이(int16 감김, zigzag)로, 아래 바이트 줄과 위 바이트 줄로 나눠 둔다. v1 배치로 되돌린다
-const stpt1 = (ab, o0 = 0, len = ab.byteLength) => {
-  const s = new Uint8Array(ab, o0, len), t = s.slice(), n = new DataView(t.buffer).getUint32(8, true), oN = 16 + n * 5 + (n & 1);
-  t[4] = 1; t[5] = 0;
-  for (const o of [16, 16 + n * 2, oN]) for (let i = 0, p = 0; i < n; i++) { const z = s[o + i] | s[o + n + i] << 8; p = (p + (z & 1 ? -(z + 1) / 2 : z / 2)) & 65535; t[o + i * 2] = p & 255; t[o + i * 2 + 1] = p >> 8; }
-  return t.buffer;
-};
-const parseSTPT = ab => {
-  if (ab.byteLength > 16 && new Uint8Array(ab)[4] === 2) ab = stpt1(ab);
-  const dv = new DataView(ab); if (ab.byteLength < 16 || dv.getUint32(0, true) !== 0x54505453 || dv.getUint16(4, true) !== 1) return null;
-  const step = dv.getUint16(6, true) / 1000, count = dv.getUint32(8, true), nb = dv.getUint32(12, true);
-  const oZ = 16 + count * 2, oK = oZ + count * 2, oN = oK + count + (count & 1), oS = oN + count * 2;
-  if (!count || ab.byteLength < oS + nb) return null;
-  const names = new TextDecoder().decode(new Uint8Array(ab, oS, nb)).split('\n'), pts = [];
-  for (let i = 0; i < count; i++) pts.push({ k: dv.getUint8(oK + i), x: dv.getInt16(16 + i * 2, true) * step, z: dv.getInt16(oZ + i * 2, true) * step, name: names[dv.getUint16(oN + i * 2, true)] || '' });
-  return pts;
-};
-
 export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport, toggleCar, ws = {} }) {
   const style = new Promise((onload, onerror) => mkEl('link', { rel: 'stylesheet', href: U('phone/phone.css'), onload, onerror }, D.head));
   const [J, { colors, art, extra }, { streetMap, portraits }] = await Promise.all([
@@ -144,11 +125,15 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const [s, j] = await Promise.all([G.ensureSubway(), fetch(U('data/subway-stations.json')).then(r => r.json())]);
     return { list: s.stations.map(t => ({ s: t, name: t.name, x: t.exitX ?? t.x, z: t.exitZ ?? t.z })), lines: j.lines || {}, routes: j.routes || {}, links: j.links || {}, raw: (j.stations || []).map(t => { const [x, z] = toXZ(t.lat, t.lon); return { ...t, x, z }; }), rideTo: t => s.rideTo(t), plan: () => { close(); s.openPlanner(mSel); } };
   });
-  const tp = () => need('tp', async () => {
-    const t = parseSTPT(await fetch(assetUrl('data/seoul-transit-points.bin')).then(r => r.arrayBuffer())); if (!t) return null;
-    const bus = [], bike = [];
-    for (const p of t) if (p.k < 2) (p.k ? bike : bus).push(p);
-    return { bus, bike };
+  const bikeDocks = () => need('tp', async () => {
+    // Share STPT v1/v2 validation, coordinates and the in-flight request with street traffic.
+    const { loadTransitPoints, TRANSIT_KIND } = await import(U('traffic-ext/transit-points.js'));
+    const t = await loadTransitPoints(assetUrl('data/seoul-transit-points.bin'));
+    if (!t) return null;
+    const bike = [];
+    for (let i = 0; i < t.count; i++) if (t.kinds[i] === TRANSIT_KIND.BIKE)
+      bike.push({ x: t.xs[i], z: t.zs[i], name: t.nameOf(i) });
+    return bike;
   });
   // 서울 실제 대중교통(journey/seoul-transit-core.js, scripts/build-seoul-transit-real.mjs): 버스 노선, 배차, 첫차, 막차, 정류소 승하차와 지하철 시간표,
   // 역 승하차. 파일이 없으면 null 이라 아래 앱은 OSM 노선 번호(버스)나 배차 간격 예상치(지하철)로 돌아간다. TC 는 코어 모듈(시각, 시간표 함수)
@@ -778,8 +763,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       return live + (body || card(T.noStop, '')) + note(served?.length ? f('busNoteReal', { f: won(busBase), ym: ymTxt(RB.ym) }) : f('busNoteOsm', { f: won(busBase) }));
     }],
     bike: [() => {
-      const D2 = tp(); if (D2 === undefined) return wait; if (!D2) return card(T.bike, m(T.noData));
-      const ns = near(D2.bike, 5, 2e3), [d0, s0] = ns[0] || [Infinity], at = d0 < 30;
+      const docks = bikeDocks(); if (docks === undefined) return wait; if (!docks) return card(T.bike, m(T.noData));
+      const ns = near(docks, 5, 2e3), [d0, s0] = ns[0] || [Infinity], at = d0 < 30;
       let top;
       if (sv.bike) {
         const mn = (Date.now() - sv.bike) / 6e4, over = X(0, ceil((mn - 60) / 5)) * 200;

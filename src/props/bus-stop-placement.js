@@ -49,14 +49,12 @@ const runBox = run => {
   return B;
 };
 
-export function* placeBusStopsSteps({ anchors, roads, cx, cz, R, heightAt, coverAt, isBlocked, avoid = [], stats = null }) {
-  const localAnchors = anchors.filter(a => (a.x - cx) ** 2 + (a.z - cz) ** 2 <= R * R);
-  if (!localAnchors.length) return [];
-  const grid = new Map(), reach = R + 60, near = Array.from(roads).filter(r => r.c <= 7);
-  let nY = 0;
-  for (const r of near) {
-    if (!(++nY & 31)) yield; // 차도 격자도 나눠 만든다(넓은 반경의 도로 수백 개를 한 프레임에 칸에 넣으면 10 ms 넘게 멈췄다)
-    if (r.c > 5) continue;
+// Share the road clearance and geometry index between Seoul and fixed regional shelters.
+// Keep adding one road at a time so the Seoul generator can yield on long frames.
+function carriageways(cx, cz, reach) {
+  const grid = new Map();
+  function add(r) {
+    if (!(r.c <= 5) || !r.pts) return;
     const m = r.w / 2 + 1;
     for (let i = 1; i < r.pts.length; i++) {
       const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
@@ -69,7 +67,19 @@ export function* placeBusStopsSteps({ anchors, roads, cx, cz, R, heightAt, cover
       }
     }
   }
-  const onCarriageway = (x, z) => (grid.get(key(Mfloor(x / CELL), Mfloor(z / CELL))) || []).some(s => segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.w / 2 + ROAD_PAD);
+  const onRoad = (x, z) => (grid.get(key(Mfloor(x / CELL), Mfloor(z / CELL))) || []).some(s => segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.w / 2 + ROAD_PAD);
+  return { add, onRoad };
+}
+
+export function* placeBusStopsSteps({ anchors, roads, cx, cz, R, heightAt, coverAt, isBlocked, avoid = [], stats = null }) {
+  const localAnchors = anchors.filter(a => (a.x - cx) ** 2 + (a.z - cz) ** 2 <= R * R);
+  if (!localAnchors.length) return [];
+  const { add, onRoad } = carriageways(cx, cz, R + 60), near = Array.from(roads).filter(r => r.c <= 7);
+  let nY = 0;
+  for (const r of near) {
+    if (!(++nY & 31)) yield; // 차도 격자도 나눠 만든다(넓은 반경의 도로 수백 개를 한 프레임에 칸에 넣으면 10 ms 넘게 멈췄다)
+    add(r);
+  }
   const inSidewalk = (x, z, cands) => cands.some(road => {
     const lo = road.w / 2 + 0.15, hi = road.w / 2 + SIDEWALK_W[road.c] - 0.1;
     // 16-segment blocks whose box (grown by hi) misses the point are skipped: a hit needs the foot of the perpendicular on the segment
@@ -123,7 +133,7 @@ export function* placeBusStopsSteps({ anchors, roads, cx, cz, R, heightAt, cover
       let why;
       for (const [u, v] of FOOTPRINT) {
         const sx = x + ux * u + nx * v, sz = z + uz * u + nz * v;
-        why = !inSidewalk(sx, sz, cands) ? 'sidewalk' : onCarriageway(sx, sz) ? 'road' : coverAt(sx, sz) === 3 ? 'water' : isBlocked(sx, sz) ? 'blocked' : '';
+        why = !inSidewalk(sx, sz, cands) ? 'sidewalk' : onRoad(sx, sz) ? 'road' : coverAt(sx, sz) === 3 ? 'water' : isBlocked(sx, sz) ? 'blocked' : '';
         if (why) break;
       }
       if (why) { if (stats) stats[why] = (stats[why] || 0) + 1; continue; }
@@ -156,21 +166,8 @@ for (const v of [-0.95, -0.85]) COMPACT_FP.push([-2.3, v]);
 export function fitFixedStops(fixed, { cx, cz, R, roads = [], isBlocked = () => false, coverAt = () => 0, taken = [], ready = () => true }) {
   // 반경 안에 맞출 정류장이 없으면(서울 안은 늘 그렇다) 차도 격자를 만들지 않는다: 반경 480 m 도로를 칸에 넣는 데 수 ms 걸렸다. 결과는 같다(빈 목록)
   if (!fixed.some(f => !f.v && (f.x - cx) ** 2 + (f.z - cz) ** 2 < R * R)) return { placed: [], compact: [] };
-  const grid = new Map();
-  for (const r of roads) {
-    if (!(r.c <= 5) || !r.pts) continue;
-    const m = r.w / 2 + 1;
-    for (let i = 1; i < r.pts.length; i++) {
-      const [ax, az] = r.pts[i - 1], [bx, bz] = r.pts[i];
-      if (Mmax(ax, bx) + m < cx - R - 20 || Mmin(ax, bx) - m > cx + R + 20 || Mmax(az, bz) + m < cz - R - 20 || Mmin(az, bz) - m > cz + R + 20) continue;
-      const s = { w: r.w, ax, az, bx, bz };
-      for (let gi = Mfloor((Mmin(ax, bx) - m) / CELL); gi <= Mfloor((Mmax(ax, bx) + m) / CELL); gi++) for (let gj = Mfloor((Mmin(az, bz) - m) / CELL); gj <= Mfloor((Mmax(az, bz) + m) / CELL); gj++) {
-        const k = key(gi, gj), b = grid.get(k);
-        if (b) b.push(s); else grid.set(k, [s]);
-      }
-    }
-  }
-  const onRoad = (x, z) => (grid.get(key(Mfloor(x / CELL), Mfloor(z / CELL))) || []).some(s => segDist(x, z, s.ax, s.az, s.bx, s.bz) < s.w / 2 + ROAD_PAD);
+  const { add, onRoad } = carriageways(cx, cz, R + 20);
+  for (const r of roads) add(r);
   const bad = (x, z) => onRoad(x, z) || coverAt(x, z) === 3 || isBlocked(x, z);
   const fits = (x, z, ux, uz, fp) => { const nx = -uz, nz = ux; for (const [u, v] of fp) if (bad(x + ux * u + nx * v, z + uz * u + nz * v)) return false; return true; };
   // 겹침: 이 쉘터 틀(길 방향 u, 정류장 쪽 v)에서 다른 쉘터 가운데가 길이 + 0.6, 깊이 + 0.6 안이거나 3 m 안

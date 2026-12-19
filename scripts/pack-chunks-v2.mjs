@@ -106,7 +106,7 @@ if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) {
     }
   }
 }
-// 대중교통 점(data/seoul-transit-points.bin, STPT v1 -> v2): x, z, 이름 번호를 차이 zigzag 두 바이트 줄로. src/transit-points.js와 public/phone/phone.js가 되돌린다
+// 대중교통 점(data/seoul-transit-points.bin, STPT v1 -> v2): x, z, 이름 번호를 차이 zigzag 두 바이트 줄로. public/traffic-ext/transit-points.js에서 공통으로 되돌린다
 {
   const p = path.join(DIST, 'data', 'seoul-transit-points.bin');
   if (fs.existsSync(p)) {

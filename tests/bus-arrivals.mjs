@@ -3,6 +3,29 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readBus, encProfile } from '../public/journey/seoul-transit-core.js';
 import { createShelterWait, createBusRiders } from '../public/npc/regional-crowd.js';
+import { loadTransitPoints, TRANSIT_KIND } from '../public/traffic-ext/transit-points.js';
+
+// Street traffic and the phone use the same request, including when opened together.
+// A failed load must not leave the other consumer with a permanent empty result.
+{
+  const original = globalThis.fetch;
+  const url = new URL('../public/data/seoul-transit-points.bin', import.meta.url);
+  let requests = 0;
+  try {
+    globalThis.fetch = async () => ++requests === 1
+      ? new Response(null, { status: 503 })
+      : new Response(readFileSync(url));
+    assert.equal(await loadTransitPoints(url), null);
+    const traffic = loadTransitPoints(url), phone = loadTransitPoints(url.href);
+    assert.equal(traffic, phone);
+    const points = await traffic;
+    assert.ok(points.kinds.includes(TRANSIT_KIND.BUS) && points.kinds.includes(TRANSIT_KIND.BIKE));
+    assert.equal(await loadTransitPoints(url), points);
+    assert.equal(requests, 2);
+  } finally {
+    globalThis.fetch = original;
+  }
+}
 
 const stops = [
   [0, 0, 'A', '00001', '0'],
