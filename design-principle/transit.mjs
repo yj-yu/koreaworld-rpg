@@ -134,15 +134,21 @@ export async function run({ page, device, url, side, capture }) {
       throw Error('Distinguish scheduled arrivals from vehicles in view');
     // The action and close button should fit before scrolling, even when
     // a short landscape screen can only show part of the timetable.
-    const accessible = await page.locator('.ci-panel .ci-card').evaluate(card => {
+    const problem = await page.locator('.ci-panel .ci-card').evaluate((card, touch) => {
       const box = card.getBoundingClientRect();
-      return ['.ci-row', '.ci-x'].every(selector => {
-        const r = card.querySelector(selector).getBoundingClientRect();
-        return r.height >= 44 && r.top >= Math.max(box.top, 0) && r.bottom <= Math.min(box.bottom, innerHeight)
-          && r.left >= Math.max(box.left, 0) && r.right <= Math.min(box.right, innerWidth);
-      });
-    });
-    if (!accessible) throw Error('Bus stop actions clipped');
+      const wait = card.querySelector('.ci-row').getBoundingClientRect();
+      const close = card.querySelector('.ci-x').getBoundingClientRect();
+      // Shared control sizes in design-principle/README.en.md.
+      if (wait.height < (touch ? 44 : 40) || Math.min(close.width, close.height) < (touch ? 44 : 36))
+        return 'Bus stop action size';
+      if (close.top - wait.bottom < 6) return 'Bus stop action spacing';
+      for (const r of [wait, close]) {
+        if (r.top < Math.max(box.top, 0) || r.bottom > Math.min(box.bottom, innerHeight)
+          || r.left < Math.max(box.left, 0) || r.right > Math.min(box.right, innerWidth))
+          return 'Bus stop actions clipped';
+      }
+    }, views[device][2]);
+    if (problem) throw Error(problem);
     const quit = page.locator('.ci-panel .ci-x');
     if (device === 'pc') await quit.click();
     else await quit.tap();
