@@ -507,8 +507,13 @@ export const busesOut = (n, h, wd, k = 1) => { const s = busShare(h, wd); return
 export const busHeadway = (hw, h, wd, k = 1) => { const s = busShare(h, wd) * k; return s > 0 ? Math.min(Math.max(hw, HW_MAX), Math.round(hw / s)) : hw; };
 let NB = false;
 export const nightBus = h => (NB = h >= NIGHT_BUS_H[0] || h < NIGHT_BUS_H[1]);
-export function nightRoutes(routes) {
-  const o = routes.map((r, i) => [i, r.est === 1 ? 1 : 0, r.n, r.seq?.length || 0]).sort((a, b) => b[1] - a[1] || b[2] - a[2] || b[3] - a[3] || a[0] - b[0]);
+// Night lines are the trunk lines through the centre the routes were planned around (x, z, the player then): a line running within
+// NIGHT_NEAR m of it comes first. Without this the three longest lines of Daegu all ran 770 m or more from Dongseong-ro once the
+// regional carriageways became one-way, beyond where a bus may start (BUS_RK), and no night bus came at 02:00 (estimate).
+export const NIGHT_NEAR = 600;
+export function nightRoutes(routes, x, z) {
+  const near = r => x == null || !r.seq ? 0 : r.seq.some(e => Math.hypot(e.mx - x, e.mz - z) < NIGHT_NEAR) ? 1 : 0;
+  const o = routes.map((r, i) => [i, r.est === 1 ? 1 : 0, r.n, r.seq?.length || 0, near(r)]).sort((a, b) => b[4] - a[4] || b[1] - a[1] || b[2] - a[2] || b[3] - a[3] || a[0] - b[0]);
   return new Set(o.slice(0, NIGHT_BUS_ROUTES).map(r => r[0]));
 }
 export const nightLine = r => (r ? { no: r.est === 1 ? 'N' + r.no : '심야 ' + r.no, name: '심야 ' + r.name } : { no: '', name: '' });
