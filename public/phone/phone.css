@@ -42,6 +42,7 @@
 #ph .bus-place .m { white-space:nowrap; }
 #ph .bus-time { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:start; gap:2px 8px; padding:7px 0; border-bottom:1px solid var(--line); font-variant-numeric:tabular-nums; }
 #ph .bus-time > span { overflow-wrap:anywhere; }
+#ph .bus-time .ln { font-size:12px; }
 #ph .bus-time > span:nth-child(2) { text-align:right; max-width:105px; }
 #ph [data-page=bus] .bus-time b { color:var(--primary); }
 #ph .bus-time > small { grid-column:1/-1; color:var(--dim); font-size:12px; }

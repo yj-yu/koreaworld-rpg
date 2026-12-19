@@ -350,13 +350,20 @@ export async function createCityInteract(g) {
 
   // 공용 패널: 제목, 부제, 버튼 목록, 링크
   let openAt = null; // 창을 연 자리: 순간이동이나 탈것으로 멀리(40 m) 가면 창을 닫는다 (택시 목록이 다른 동네까지 따라오던 것)
-  async function show(title, sub, rows, link) {
+  async function show(title, sub, rows, link, detailClass) {
     open = true; openAt = [st.pos.x, st.pos.z]; panel.innerHTML = '';
     const card = el('div', 'ci-card', null, panel), hd = el('div', 'ci-hd', null, card);
     el('b', null, title, hd);
     const bal = el('span', 'ci-bal', '', hd);
     g.quests().then(q => { bal.textContent = fmt(T.bal, { n: balance(q).toLocaleString() }); });
-    if (sub) for (const t of [].concat(sub)) el('p', 'ci-sub', t, card); // 여러 줄은 배열로: 줄마다 따로 번역된다
+    // For long departure boards scroll just the information, never the actions.
+    const details = detailClass ? el('div', detailClass, null, card) : card;
+    if (detailClass) {
+      details.tabIndex = 0;
+      details.setAttribute('role', 'group');
+      details.setAttribute('aria-label', title);
+    }
+    if (sub) for (const t of [].concat(sub)) el('p', 'ci-sub', t, details); // 여러 줄은 배열로: 줄마다 따로 번역된다
     const list = el('div', 'ci-list', null, card);
     // A priced choice can be reviewed before paying. Free actions still run immediately.
     const confirm = el('button', 'ci-confirm', '', card);
@@ -371,7 +378,7 @@ export async function createCityInteract(g) {
         busy = true;
         try {
           const ok = await fn();
-          if (card.parentNode) { if (ok !== false) close(); else show(title, sub, rows, link); }
+          if (card.parentNode) { if (ok !== false) close(); else show(title, sub, rows, link, detailClass); }
         } finally { busy = false; }
       };
       if (typeof price === 'number' && price > 0) {
@@ -1045,7 +1052,7 @@ export async function createCityInteract(g) {
         else sub.push(T.busNone);
       }
       const title = platform?.stop.ars ? label(c.s.name) : fmt(T.busStop, { s: c.s.name });
-      return show('🚏 ' + title, sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z, f: fare, xs, std: rf == null && !nt && !af && !ez && fw == null }; g.toast(T.busWaiting); }]]);
+      return show('🚏 ' + title, sub, [['🚌 ' + fmt(T.busWait, { n: fare.toLocaleString() }), null, () => { waitBus = { x: st.pos.x, z: st.pos.z, f: fare, xs, std: rf == null && !nt && !af && !ez && fw == null }; g.toast(T.busWaiting); }]], null, 'ci-arrivals');
     },
     taxi() {
       // 서울 중형택시 심야 할증(2022-12 시행): 22~23시, 02~04시 20 %, 23~02시 40 %. 100원 단위

@@ -23,6 +23,15 @@ body.mb-land .ci-store span { max-width:min(270px, 100vw - 338px); }
 .ci-row em { font-style: normal; color: #fde68a; white-space: nowrap; }
 .ci-ft { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px 14px; }
 .ci-ft a { color: #4ade80; font-size: 13px; }
+.ci-arrivals { overflow-y: auto; min-height: 0; scrollbar-width: thin; overscroll-behavior: contain; overflow-wrap: anywhere; }
+.ci-arrivals:focus-visible { outline: 2px solid #93d4ff; outline-offset: -2px; }
+.ci-panel .ci-arrivals ~ .ci-list, .ci-panel .ci-arrivals ~ .ci-ft { flex: none; min-height: 0; }
+@media (max-height: 500px) {
+  .ci-panel .ci-card:has(> .ci-arrivals) .ci-hd { padding-block: 10px 8px; }
+  .ci-panel .ci-arrivals .ci-sub { line-height: 1.4; margin-bottom: 4px; }
+  .ci-panel .ci-arrivals ~ .ci-list { padding-block: 2px; }
+  .ci-panel .ci-arrivals ~ .ci-ft { padding-block: 4px 8px; }
+}
 .ci-x { margin-left: auto; padding: 6px 14px; border-radius: 8px; border: 0; background: #334155; color: #fff; font: inherit; cursor: pointer; }
 .ci-fade { position: fixed; inset: 0; z-index: 20; background: #000; opacity: 0; pointer-events: none; transition: opacity .8s; }
 .ci-fade.on { opacity: 1; }

@@ -132,8 +132,22 @@ export async function run({ page, device, url, side, capture }) {
     if (!panel.includes('02006 예상 도착') || !panel.includes('103 → 숭례문') ||
         !panel.includes('배차 기준으로만') || panel.includes('다니는 버스가 없어요'))
       throw Error('Distinguish scheduled arrivals from vehicles in view');
-  }
-  await page.evaluate(async () => (await window.__game.ensureInteract()).close());
+    // The action and close button should fit before scrolling, even when
+    // a short landscape screen can only show part of the timetable.
+    const accessible = await page.locator('.ci-panel .ci-card').evaluate(card => {
+      const box = card.getBoundingClientRect();
+      return ['.ci-row', '.ci-x'].every(selector => {
+        const r = card.querySelector(selector).getBoundingClientRect();
+        return r.height >= 44 && r.top >= Math.max(box.top, 0) && r.bottom <= Math.min(box.bottom, innerHeight)
+          && r.left >= Math.max(box.left, 0) && r.right <= Math.min(box.right, innerWidth);
+      });
+    });
+    if (!accessible) throw Error('Bus stop actions clipped');
+    const quit = page.locator('.ci-panel .ci-x');
+    if (device === 'pc') await quit.click();
+    else await quit.tap();
+    await ready(() => !document.querySelector('.ci-panel .ci-card'));
+  } else await page.evaluate(async () => (await window.__game.ensureInteract()).close());
   await locate((129.05917 - 126.978) * 88237.38064, (37.5665 - 35.15778) * 110950);
   await phone('sub', 'busan');
   await locate((129.138875 - 126.978) * 88237.38064, (37.5665 - 35.551145) * 110950);

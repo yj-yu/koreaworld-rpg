@@ -5,6 +5,20 @@ import { readBus, encProfile } from '../public/journey/seoul-transit-core.js';
 import { createShelterWait, createBusRiders } from '../public/npc/regional-crowd.js';
 import { loadTransitPoints, TRANSIT_KIND } from '../public/traffic-ext/transit-points.js';
 
+// Route numbers use white text, including when a branch or circular line
+// appears first at the platform. Check every bus type, even on an empty board.
+const palette = JSON.parse(readFileSync(new URL('../public/data/phone.json', import.meta.url))).busC;
+for (const key of ['blue', 'green', 'red', 'yellow']) {
+  const rgb = palette[key];
+  assert.match(rgb, /^#[0-9a-f]{6}$/i);
+  const channels = rgb.slice(1).match(/../g).map(hex => {
+    const c = parseInt(hex, 16) / 255;
+    return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+  });
+  const luminance = channels.reduce((l, c, i) => l + [.2126, .7152, .0722][i] * c, 0);
+  assert.ok(1.05 / (.05 + luminance) >= 4.5, 'White bus numbers on ' + key);
+}
+
 // Street traffic and the phone use the same request, including when opened together.
 // A failed load must not leave the other consumer with a permanent empty result.
 {
