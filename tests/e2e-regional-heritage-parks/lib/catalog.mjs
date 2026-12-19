@@ -479,6 +479,7 @@ export const PUBLIC_DATA_JSON_ALLOWLIST = [
   'bus-boards.json',
   'seoul-bus-real.json',
   'seoul-subway-real.json',
+  'regional-transit.json',
   'railways.json',
   'korea-bus-stops.json',
   'traffic-meta.json',

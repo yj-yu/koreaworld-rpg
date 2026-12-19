@@ -11,7 +11,10 @@ import './subway.css';
 // 본체 주소: 게임(브라우저)은 페이지 기준 URL, node(테스트,bake)는 저장소의 public/app-ext 파일(일부 node 테스트가 document.baseURI 를 http 로 두므로 process 로 가름)
 const appExtUrl = n => (globalThis.process?.versions?.node ? import.meta.url.replace(/\/src\/.*$/, '/public/app-ext/') + n : new URL('app-ext/' + n, document.baseURI).href);
 // 자료(JSON) 받기는 이 파일에 둠: 본체는 J 로 받아 씀
-const J = { 'data/subway-meta.json': () => fetch('data/subway-meta.json') };
+const J = {
+  'data/subway-meta.json': () => fetch('data/subway-meta.json'),
+  planner: () => import(/* @vite-ignore */ appExtUrl('transit-panel.js')),
+};
 let B, bP;
 const body = () => (bP ||= import(/* @vite-ignore */ appExtUrl('subway.js')).then(m => (B = m.default({ THREE, mergeGeometries, SEOUL_ORIGIN, pip, quadsOf, fmt, segProj, getSh, colGeo, mkCv, mkEl, n3, matchKorean, J }))));
 export let SEOUL_METRO_LINES = {};

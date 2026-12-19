@@ -167,12 +167,13 @@ const consumers = {
   // 서울 실제 버스 노선,배차,정류소 승하차와 지하철 시간표,역 승하차 (scripts/build-seoul-transit-real.mjs, 길거리 버스 번호는 public/carjack/street-traffic.js 도 읽음)
   'seoul-bus-real.json': ['public/phone/phone.js'],
   'seoul-subway-real.json': ['public/phone/phone.js'],
+  'regional-transit.json': ['public/app-ext/transit-panel.js'],
   'railways.json': ['public/props-ext/railways.js'],
   'korea-bus-stops.json': ['public/props-ext/korea-stops.js'],
   'traffic-meta.json': ['src/traffic/index.js'],
   // 길거리,빼앗은 순찰차 무늬 판과 교통 차 운전석 문 (scripts/bake-fleet-models.mjs)
   'traffic-parts.json': ['public/carjack/parts.js'],
-  'parked-tiles.json': ['src/traffic/index.js'],
+  'parked-tiles.json': ['public/props-ext/alley-life.js', 'src/traffic/index.js'],
   'worker-tables.json': ['src/worker-init-data.js'],
   'world-static.json': ['src/seoul-boot.js'],
   'world.json': ['src/world.js'],
@@ -182,6 +183,8 @@ const consumers = {
 const sources = [...files('src', /\.(?:js|mjs)$/), 'public/carjack/parts.js', 'public/phone/phone.js', 'public/npc/npc.js', 'public/avatar/avatar.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/life/life-ui.js', 'public/props-ext/sign-extras.js', 'public/props-ext/power-lines.js', 'public/traffic-ext/freight.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/props-ext/market-gates-seoul.js', 'public/props-ext/small-parks-seoul.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js', 'public/structs/road-structs.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
+sources.push(['public/app-ext/transit-panel.js', read('public/app-ext/transit-panel.js').toString()]);
+sources.push(['public/props-ext/alley-life.js', read('public/props-ext/alley-life.js').toString()]);
 const urls = new Map();
 for (const [, source] of sources) {
   for (const [, name, file] of source.matchAll(/\bconst\s+(\w+)\s*=\s*['"]data\/([^'"]+\.json)['"]/g)) urls.set(name, file);

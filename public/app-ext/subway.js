@@ -89,6 +89,7 @@ function createSubwaySystem({ scene, isDriving, origin = SEOUL_ORIGIN, heightAt,
   let O = origin || SEOUL_ORIGIN;
   const SUB = getSh().ui.sub, SI = SUB.id, M = META, { geo: MG, sh: SH, banner: MB } = M, hAt = (x, z, fb = 0) => (heightAt ? heightAt(x, z) : fb);
   const root = Object.assign(new THREE.Group(), { name: SI[13] }); scene.add(root);
+  const network = stationsRaw;
   if (!Array.isArray(stationsRaw)) { SEOUL_METRO_LINES = stationsRaw.lines || {}; LINE_ROUTES = stationsRaw.routes || {}; LINE_LINKS = stationsRaw.links || {}; stationsRaw = stationsRaw.stations || []; }
   // Templates add 역. Keep the official name and ID for route lookup.
   const stations = stationsRaw.map((s, i) => ({ ...s,
@@ -472,6 +473,37 @@ function createSubwaySystem({ scene, isDriving, origin = SEOUL_ORIGIN, heightAt,
     mkEl('kbd', { textContent: 'U' }, map);
     mkEl('span', { textContent: local('노선도') }, map);
   }
+  const planButton = $('#sm-plan'), card = $('.sm-card');
+  let panel, request = 0;
+  async function openPlanner(target) {
+    if (!J.planner || !planButton) return;
+    if (!mOpen) toggleModal(true);
+    const key = ++request;
+    planButton.disabled = true;
+    planButton.textContent = '불러오는 중';
+    const back = () => {
+      card.style.display = '';
+      panel?.hide();
+      planButton.focus?.();
+    };
+    try {
+      const mod = await J.planner();
+      if (key !== request) return;
+      if (!panel) {
+        const view = await mod.createPanel(mEl, network, back, () => toggleModal(false));
+        if (key !== request) { view.remove(); return; }
+        panel = view;
+      }
+      panel.show(target, O, stations);
+      card.style.display = 'none';
+    } catch (err) {
+      console.warn('Transit planner', err);
+      onToast?.('경로를 불러오지 못했습니다. 다시 시도하세요.');
+    } finally {
+      if (key === request) { planButton.disabled = false; planButton.textContent = '대중교통 길찾기'; }
+    }
+  }
+  if (planButton) planButton.onclick = () => openPlanner();
   mEl.onclick = e => { if (e.target === mEl) toggleModal(false); };
   const sInp = mkEl('input', { className: SI[7], placeholder: M.searchPh, oninput: () => { sQ = sInp.value; renderM(); } });
   const stByN = n => stations.find(s => s.name === n || s.id === n);
@@ -528,7 +560,19 @@ function createSubwaySystem({ scene, isDriving, origin = SEOUL_ORIGIN, heightAt,
       const pts = ns.map(stByN).filter(Boolean).map(s => `${sx(s.lon).toFixed(1)},${sy(s.lat).toFixed(1)}`);
       if (pts.length >= 2) svg += fmt(M.svgLine, { pts: pts.join(' '), c: lCol(lid, '#fff'), w: selL === lid ? 4.2 : 2.6 });
     }
-    const flt = stations.filter(s => (selL === 'ALL' || s.lines.includes(selL)) && matchKorean(`${s.labelName}역 ${s.gu} ${s.lines.join(' ')}`, sQ)), fSet = new Set(flt.map(s => s.id));
+    const q = sQ.trim().toLowerCase(), rank = new Map();
+    const flt = stations.filter(s => {
+      if (selL !== 'ALL' && !s.lines.includes(selL)) return false;
+      if (!q) return true;
+      const en = globalThis.__i18n?.on ? globalThis.__i18n.name?.(s.name)?.toLowerCase() : '';
+      const exact = q === s.labelName || q === s.labelName + '역' || q === en;
+      const station = exact || matchKorean(s.labelName + '역', q) || en?.includes(q);
+      rank.set(s, exact ? 0 : station ? 1 : 2);
+      return station || matchKorean(`${s.labelName}역 ${s.gu} ${s.lines.join(' ')}`, q);
+    });
+    // An exact station match comes before the district with the same name.
+    if (q) flt.sort((a, b) => rank.get(a) - rank.get(b));
+    const fSet = new Set(flt.map(s => s.id));
     for (const s of stations) {
       const a = fSet.has(s.id), cx = sx(s.lon).toFixed(1), cy = sy(s.lat).toFixed(1);
       if (nearSt?.id === s.id) svg += fmt(M.svgRing, { cx, cy });
@@ -551,6 +595,7 @@ function createSubwaySystem({ scene, isDriving, origin = SEOUL_ORIGIN, heightAt,
       name.onkeydown = e => { if (e.key==='Enter' || e.key===' ') { e.preventDefault(); highlight(s,false); } };
       r.onclick = e => { if (!e.target.closest('button')) highlight(s,false); };
       r.querySelector(SI[11]).onclick = () => rideTo(s, true); r.querySelector(SI[12]).onclick = () => rideTo(s, false);
+      if (planButton) mkEl('button', { className: 'sm-btn sub', textContent: '길찾기', onclick: () => openPlanner(s.id) }, r.querySelector('.sm-acts'));
     }
     highlight(flt.includes(chosen) ? chosen : flt[0], true);
   }
@@ -570,6 +615,11 @@ function createSubwaySystem({ scene, isDriving, origin = SEOUL_ORIGIN, heightAt,
       chosen = nearSt; zoom = 1;
       pills();
       renderM();
+    } else {
+      request++;
+      panel?.hide();
+      if (card) card.style.display = '';
+      if (planButton) { planButton.disabled = false; planButton.textContent = '대중교통 길찾기'; }
     }
     return mOpen;
   };
@@ -615,8 +665,8 @@ function createSubwaySystem({ scene, isDriving, origin = SEOUL_ORIGIN, heightAt,
     get modalOpen() { return mOpen; }, get cutawayOpen() { return cutOn; }, get activeStation() { return actSt; }, get nearestStation() { return nearSt; }, get nearestDist() { return nearD; },
     setOrigin: projectAll, refreshHeights, getNearestStation,
     interactAtEntrance: pos => { const n = getNearestStation(pos.x, pos.z, 45); return n ? (toggleCutawayPlatform(cutOn ? false : n.station), true) : false; },
-    toggleCutawayPlatform, toggleModal, rideTo, update,
-    dispose: () => { detach(); scene.remove(root); [...insts, canG, canFar, canM, glG, glM, totG, totM, bdgG, bdgT, bdgM, fascT, noT, pG, pM, tG, tM, bG, bTex, bM].forEach(o => o.dispose()); prEl.remove(); mEl.remove(); },
+    toggleCutawayPlatform, toggleModal, rideTo, update, openPlanner,
+    dispose: () => { request++; panel?.remove(); detach(); scene.remove(root); [...insts, canG, canFar, canM, glG, glM, totG, totM, bdgG, bdgT, bdgM, fascT, noT, pG, pM, tG, tM, bG, bTex, bM].forEach(o => o.dispose()); prEl.remove(); mEl.remove(); },
   };
 }
 return { SEOUL_METRO_LINES, loadSubwayMeta, createSubwaySystem };

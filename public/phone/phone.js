@@ -142,7 +142,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   };
   const subway = () => need('sub', async () => {
     const [s, j] = await Promise.all([G.ensureSubway(), fetch(U('data/subway-stations.json')).then(r => r.json())]);
-    return { list: s.stations.map(t => ({ s: t, name: t.name, x: t.exitX ?? t.x, z: t.exitZ ?? t.z })), lines: j.lines || {}, routes: j.routes || {}, links: j.links || {}, raw: (j.stations || []).map(t => { const [x, z] = toXZ(t.lat, t.lon); return { ...t, x, z }; }), rideTo: t => s.rideTo(t) };
+    return { list: s.stations.map(t => ({ s: t, name: t.name, x: t.exitX ?? t.x, z: t.exitZ ?? t.z })), lines: j.lines || {}, routes: j.routes || {}, links: j.links || {}, raw: (j.stations || []).map(t => { const [x, z] = toXZ(t.lat, t.lon); return { ...t, x, z }; }), rideTo: t => s.rideTo(t), plan: () => { close(); s.openPlanner(mSel); } };
   });
   const tp = () => need('tp', async () => {
     const t = parseSTPT(await fetch(assetUrl('data/seoul-transit-points.bin')).then(r => r.arrayBuffer())); if (!t) return null;
@@ -156,6 +156,34 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const core = async () => (TC ||= await import(U('journey/seoul-transit-core.js')));
   const rBus = () => need('rbus', async () => (await core()).loadBusReal(assetUrl('data/seoul-bus-real.json')));
   const rSub = () => need('rsub', async () => (await core()).loadSubwayReal(assetUrl('data/seoul-subway-real.json')));
+  // Never show a Seoul departure board hundreds of kilometres from the player.
+  // Regional data stays unloaded until an app opens outside local coverage.
+  const regionalBoard = (bus, radius) => {
+    const router = need(bus ? 'regionalBus' : 'regionalRail', async () => {
+      const [panel, routing] = await Promise.all([import(U('app-ext/transit-panel.js')), import(U('journey/transit-router.js')), core()]);
+      const net = await panel.loadRegional();
+      // Include the Seoul endpoints of the Incheon services for the return direction.
+      const anchors = !bus && data.sub?.raw;
+      return net && routing.createTransitRouter(anchors ? { stations: anchors, lines: {}, links: {} } : null, net);
+    });
+    if (router === undefined) return wait;
+    if (!router) return '';
+    const minute = F((gameHour() ?? TC.seoulMin() / 60) * 60) % 1440;
+    const day = TC.seoulDayTag(new Date(Date.now() - (minute < 180 ? 86400000 : 0)));
+    const place = n => '<span data-pl data-ko>' + esc(n) + '</span>';
+    return router.near(O.lat - P.z / O.kz, O.lon + P.x / O.kx, 20, radius)
+      .filter(({station}) => station.region && station.lines.some(l => (router.lines.get(l)?.mode === 'bus') === bus))
+      .slice(0, bus ? 4 : 1).map(({station, m: meters}) => {
+        const calls = router.regionalDepartures(station.id, minute, day);
+        const rows = calls.map(c => {
+          const dir = '→ ' + place(router.stations.get(c.to).name);
+          const eta = c.wait == null ? m(T.busOff) : c.wait ? f('busIn', { n: c.wait }) : T.soon;
+          return `<div class="bus-time"><span><span>${esc(router.lines.get(c.line).name)}</span><br>${m(dir)}</span><span><b>${eta}</b></span></div>`;
+        }).join('');
+        return card(place(station.name) + ' ' + m(dist(meters)), (rows ? m(T.busModel) + rows : m(T.busEnd))
+          + btn('대중교통 길찾기', () => { close(); G.ensureSubway().then(s => s.openPlanner({ from: station.id })); }));
+      }).join('');
+  };
   // 실제 버스 자료가 없을 때: 정류장 쉘터 글자와 같은 OSM 정류장(public/busb 4 km 타일, route_ref 실제 노선 번호). 플레이어 둘레 3x3 타일
   const osmStops = () => {
     const gx = F(P.x / 4000), gz = F(P.z / 4000), k = 'osmb' + gx + ',' + gz;
@@ -170,7 +198,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   };
   // OSM 노선 번호의 차체 색 무리(서울 시내버스 번호 체계): 3자리 간선, 9xxx와 M 광역, 4자리와 마을버스 지선, 2자리 순환
   const osmColor = no => /^\d{3}$/.test(no) ? 'blue' : /^(9\d{3}|M\d+)$/.test(no) ? 'red' : /^\d{2}[A-Z]?$/.test(no) ? 'yellow' : 'green';
-  const inSvc = (r, now) => { const t = now < 180 ? now + 1440 : now; return !(r.first >= 0) || !(r.last >= 0) || (t >= r.first && t <= r.last); };
+  const expandedStops = new Set();
   const ymTxt = ym => (ym ? f('ymFmt', { y: String(ym).slice(0, 4), m: +String(ym).slice(4, 6) }) : T.noYm);
   const crowdTxt = (v, q, key) => (v >= 0 && q ? f(key, { n: R(v).toLocaleString(), c: T.crowd[TC.crowdLevel(v, q)] }) : '');
   const quests = () => need('q', () => G.ensureQuests());
@@ -666,8 +694,13 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
           + btn(T.smRide, ride) + btn(T.navTo, () => setNav(stnNav(s)), 'k'))
           + btn(app('smap')[2], () => go('smap'), 'k');
       }
+      if (d > 2000 || P.x < -13000) {
+        const board = regionalBoard(false, Math.min(d, 20000));
+        if (board || d > 30000) return (board || card(T.subway, m(T.noRailNearby) + btn('대중교통 길찾기', S.plan))) + search(T.stnPh);
+      }
       const RS = rSub(); if (RS === undefined) return wait;
-      const now = TC ? TC.seoulMin() + new Date().getUTCSeconds() / 60 : 0, day = TC?.seoulDayTag();
+      const h = gameHour(), now = h == null ? TC.seoulMin() + new Date().getUTCSeconds() / 60 : (h * 60) % 1440;
+      const day = TC.seoulDayTag(new Date(Date.now() - (now < 180 ? 86400000 : 0)));
       // 실제 시간표: 오늘 요일 종류(토요일과 휴일이 같은 노선은 토요일 줄 하나) 방향마다 다음 열차
       const ttRows = l => {
         const tt = RS?.get(l, n.name)?.tt; if (!tt?.length) return '';
@@ -684,6 +717,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const cw = RS ? crowdTxt(RS.hourAt(n.s.lines, n.name, F(now / 60) % 24), RS.q, 'stnCrowd') : '';
       const subBase = curReg()?.transit?.sub ?? FA.sub;
       return card(`🚇 ${esc(n.name)}${T.stnSfx} ${m(dist(d))}`, rows + (cw ? m(cw) : '') + (d < 80 ? note(f('inStn', { f: won(subBase) })) : btn(T.navTo, () => setNav(stnNav(n)))))
+        + btn('대중교통 길찾기', S.plan)
         + btn(app('smap')[2], () => go('smap'), 'k') + search(T.stnPh) + note(RS ? f('subNoteReal', { ym: ymTxt(RS.ym) }) : T.subNote);
     }, () => {
       const S = data.sub; if (!S) return '';
@@ -698,9 +732,12 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       }).join('');
     }],
     bus: [() => {
-      const RB = rBus(); if (RB === undefined) return wait;
-      const OB = RB ? null : osmStops(); if (OB === undefined) return wait; if (!RB && !OB) return card('🚌', m(T.noData));
-      const lv = G.traffic.nearestBus?.(P, 700), now = TC ? TC.seoulMin() : 0, h = F(now / 60), seen = new Set();
+      const RB = P.x < -52e3 || P.x > 21e3 || P.z < -32e3 || P.z > 46e3 ? null : rBus();
+      if (RB === undefined) return wait;
+      const served = RB?.near(P.x, P.z, 900).filter(([, s]) => s.routes.length).slice(0, 4);
+      const OB = served?.length ? null : osmStops();
+      if (OB === undefined) return wait;
+      const lv = G.traffic.nearestBus?.(P, 700), now = F(((gameHour() ?? (TC?.seoulMin() ?? 0) / 60) % 24) * 60), h = F(now / 60), seen = new Set();
       const live = lv ? card(`<img class=job-car alt="" src="${U('ui/vehicles/shuttle.webp')}">` + f('liveBus', { n: esc(lv.showNo ?? lv.lineNo) }), m(`${esc(lv.showName ?? lv.lineName)}, ${dist(lv.dist)}`) +
         (lv.wave ? btn(T.busWave, shut(lv.wave)) : btn(T.busRide, shut(() => G.traffic.toggleBusRide()), '', lv.dist >= 16)) +
         (lv.dist >= 16 ? note(lv.wave ? T.busWaveHint : T.busNear) : ''), 'live-bus') : '';
@@ -708,22 +745,37 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const numSort = (a, b) => (parseInt(a.replace(/\D/g, '')) || 1e9) - (parseInt(b.replace(/\D/g, '')) || 1e9) || a.localeCompare(b);
       const stopCard = (d, s, body) => card(`🚏 <span data-pl data-ko>${esc(s.name)}</span>${s.ars ? ' ' + m(esc(s.ars)) : ''} ${m(`${dist(d)}, <span>${dir(s)}${T.dirSfx}</span>`)}`, body + btn(T.navTo, () => setNav(s), 'k'));
       let body;
-      if (RB) {
-        // 서울 BIS 실제 정류소와 그곳을 지나는 실제 노선(최대 8개), 배차 간격, 운행 시간. 도착은 배차 간격으로 계산한 예상
-        const stops = RB.near(P.x, P.z, 900).filter(([, s]) => s.routes.length && !seen.has(s.name + s.ars) && seen.add(s.name + s.ars)).slice(0, 4);
-        body = stops.map(([d, s]) => {
-          const rs = s.routes.slice().sort((a, b) => numSort(a.no, b.no)).slice(0, 8);
-          const rows = rs.map(r => arr(`${badge(r.no, r.color)} ${esc(r.kind)} ${m(esc(r.ed || r.st))}`, !inSvc(r, now) ? `<em>${T.busOff}</em>` : r.term ? mmss(nextArr(s.name + r.no, r.term * 60)) + ' ' + m(f('every', { n: r.term })) : m(T.noTerm))).join('');
+      if (served?.length) {
+        // Display the actual next stop, including the return side of a loop.
+        // Keep separate platforms even if they share a name or ARS number.
+        body = served.map(([d, s]) => {
+          const expanded = expandedStops.has(s.i), calls = RB.arrivals(s, now);
+          const rows = (expanded ? calls : calls.slice(0, 5)).map(({ route: r, next, wait, following, first, last, status }) => {
+            const direction = `→ <span data-pl data-ko>${esc(next.name)}</span>`;
+            const eta = wait == null ? m(status === 'closed' ? T.busOff : T.noTerm)
+              : `<b>${wait ? f('busIn', { n: wait }) : T.soon}</b><br>${m(following == null ? T.busFinal : f('busNext', { n: following }))}`;
+            const hours = first == null ? '' : `${TC.hhmm(first)} ~ ${TC.hhmm(last)}`;
+            const ends = [r.st, r.ed].filter(Boolean).map(t => `<span data-pl data-ko>${esc(t)}</span>`).join(' ↔ ');
+            const detail = expanded ? `<small>${ends}<br>${hours} <span>${r.term ? f('every', { n: r.term }) : ''}</span></small>` : '';
+            return `<div class="bus-time"><span>${badge(r.no, r.color)} <span>${esc(r.kind)}</span><br>${m(direction)}</span><span>${eta}</span>${detail}</div>`;
+          }).join('');
           const cw = s.on + s.off ? crowdTxt(RB.stopHour(s, h), RB.q, 'stopCrowd') : '';
-          return stopCard(d, s, rows + (s.routes.length > rs.length ? m(f('moreLines', { n: s.routes.length - rs.length })) : '') + (cw ? m(cw) : ''));
+          const more = calls.length > 5 ? f('moreLines', { n: calls.length - 5 }) : T.busShow;
+          const toggle = rows ? btn(expanded ? T.busHide : more, () => {
+            if (expanded) expandedStops.delete(s.i); else expandedStops.add(s.i);
+            refresh();
+          }, 'k') : '';
+          return stopCard(d, s, (rows ? m(T.busModel) + rows : m(T.busEnd)) + (cw ? m(cw) : '') + toggle);
         }).join('');
-      } else if (OB) {
+      } else {
+        const board = regionalBoard(true, 900);
+        if (board) return live + board;
         // OSM 정류장 route_ref(실제 노선 번호). 배차 자료가 없으므로 도착 시간은 보이지 않는다
-        const stops = near(OB, 40, 900).filter(([, s]) => !seen.has(s.name) && seen.add(s.name)).slice(0, 4);
+        const stops = near(OB || [], 40, 900).filter(([, s]) => !seen.has(s.name) && seen.add(s.name)).slice(0, 4);
         body = stops.map(([d, s]) => stopCard(d, s, s.rs.length ? `<div class=arr><span>${s.rs.slice().sort(numSort).slice(0, 12).map(no => badge(no, osmColor(no))).join(' ')}</span></div>` : m(T.noLines))).join('');
       }
       const busBase = curReg()?.transit?.bus ?? FA.bus;
-      return live + (body || card(T.noStop, '')) + note(RB ? f('busNoteReal', { f: won(busBase), ym: ymTxt(RB.ym) }) : f('busNoteOsm', { f: won(busBase) }));
+      return live + (body || card(T.noStop, '')) + note(served?.length ? f('busNoteReal', { f: won(busBase), ym: ymTxt(RB.ym) }) : f('busNoteOsm', { f: won(busBase) }));
     }],
     bike: [() => {
       const D2 = tp(); if (D2 === undefined) return wait; if (!D2) return card(T.bike, m(T.noData));
