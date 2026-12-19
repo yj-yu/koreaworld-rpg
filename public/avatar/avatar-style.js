@@ -154,6 +154,13 @@ export function buildHeadAcc(sp, e, acc, dark, field) {
     c.add(geo('box'), B, [0, -.5, fz + .2], [Mx(.9, hw * .7), .025, .04], 0, dark(mc));
     for (const s of [-1, 1]) c.add(geo('box'), B, [s * hw * .93, -.45, (fz + ez) / 2 - .1], [.03, .03, Mx(.2, fz - ez)], [.35, 0, 0], dark(mc));
   }
+  // 목도리 (겨울 거리 시민만, npc-avatars가 정한다; 꾸미기 화면에는 없다): 목을 한 바퀴 감은 고리와 가슴 앞으로 내린 끝 한 가닥
+  const sf = acc.scarf;
+  if (sf?.[0]) {
+    const [, fc] = sf, w = Mx(.98, hw * .95);
+    c.add(geo('tor', .36), B, [0, -1.3, ez + .06], [w, .96, .8], [PI / 2, 0, 0], fc);
+    c.add(geo('box'), B, [w * .4, -1.95, ez + 1.02], [.34, 1.05, .12], [.1, 0, .05], dark(fc));
+  }
   if (ear?.[0]) {
     const [id, ec] = ear;
     if (id === 'phones') {

@@ -2,7 +2,8 @@
 // 실내에서는 손님과 직원 모두 같은 골격을 쓴다. 가까운 얼굴만 고해상도 텍스처로 바꾼다.
 import { citizenAvatar } from './citizen-avatar.js';
 import { batchOutfit } from '../avatar/outfit-batch.js';
-import { longSleeve, masked, PAD } from './walk-style.js';
+import { longSleeve, masked, beanieOf, scarfOf, PAD, PUFF } from './walk-style.js';
+import { TIGHTS } from '../avatar/look.js';
 
 export function createNearAvatars({ scene, low, THREE, slots, camera }) {
   const cache = new Map(), hidden = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -59,7 +60,8 @@ export function createNearAvatars({ scene, low, THREE, slots, camera }) {
       if (!stillNeeded()) return;
       if (!mgr?.makeDouble) throw new Error('no avatar');
       // 겨울에는 반팔 윗옷 위에 긴소매 (군중과 같은 해시, walk-style.js longSleeve)
-      const d = await mgr.makeDouble(a.avatar ?? citizenAvatar(a.npc, a.arch, a.hs0, a.hM), { sleeve: longSleeve(a.lk), pad: PAD, mask: masked(a.lk) ? '#eef0f1' : null, stillNeeded, carry: a.carry, batchOutfit, deferFace: !!camera });
+      const av = a.avatar ?? citizenAvatar(a.npc, a.arch, a.hs0, a.hM);
+      const d = await mgr.makeDouble(av, { sleeve: longSleeve(a.lk), pad: av.trim === 'puffer' ? PUFF : PAD, tights: PAD.value >= .022 ? TIGHTS : null, mask: masked(a.lk) ? '#eef0f1' : null, hat: beanieOf(a.lk), scarf: low ? null : scarfOf(a.lk), stillNeeded, carry: a.carry, batchOutfit, deferFace: !!camera });
       if (!d) return;
       if (!stillNeeded()) { d.dispose(); return; }
       // dressInst가 이미 키, 체형 너비와 발바닥 높이를 맞췄다. 등방 배율로 다시 덮지 않는다.

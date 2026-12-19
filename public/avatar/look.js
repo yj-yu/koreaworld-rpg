@@ -97,6 +97,17 @@ const layers = {
 };
 const trousers = swatches('212329 303b50 554840 5a626c 393b40 3d5773 314369 626546 726453 7e8ea2 687c94 dfe0db 9b9fa3');
 const twoPiece = swatches('1c2537 333c4d 423c42 4b535c 393a34 5e4741 3f5454 4f4a63');
+// 겨울 겉옷 (추정): 체감 8도 아래 거리에서는 윗옷 색이 아니라 패딩, 코트 색이 보인다. 서울 겨울 거리는 검정 겉옷이 절반쯤이고
+// 나머지도 회색, 남색, 베이지, 아이보리, 카키가 대부분이다 (공개 통계가 없어 거리 관찰에 맞춘 추정값, 실측 아님).
+// 한 색(hex)이 화면을 덮지 않게 검정은 네 가지 농도로 나눈다. [색, 비중]
+const PUFF = [['#17181b', 13], ['#1f2023', 13], ['#121316', 11], ['#25272c', 11], ['#3a3d43', 7], ['#1c2740', 7], ['#eceae6', 8], ['#9a917f', 5], ['#4d4f3c', 7], ['#8d9095', 6], ['#d6d8d6', 3], ['#5d2c33', 2], ['#3f5f8e', 2], ['#a9b7c6', 3]];
+const COAT = [['#18191c', 12], ['#202124', 12], ['#26282d', 11], ['#33363c', 11], ['#1c2740', 11], ['#8a7557', 11], ['#9b927f', 7], ['#6c6f75', 8], ['#4f3b2e', 6], ['#e8e7e3', 5], ['#4a4b3a', 3], ['#5d2c33', 2]];
+// 패딩 몫 (추정): 아이와 청년 75%, 어르신과 현장 일 60%. 제 색 옷을 그대로 입는 사람 8%.
+// 단순화: 직장인 체형은 윗옷 꼴이 정장 재킷뿐이라 패딩을 입히지 않고 모두 코트 색으로 둔다 (실제로는 정장 위 패딩도 흔하다)
+const PUFF_P = { child: .75, youth: .75, office: 0, senior: .6, worker: .6 }, OWN_P = .08;
+// 치마 아래 스타킹, 레깅스 색 (추정: 겨울 맨다리는 드물다고 보고 모두 검정 계열 한 색)
+export const TIGHTS = '#1d1d21';
+export const isDark = hex => { const n = parseInt(String(hex).slice(1), 16); return (n >> 16 & 255) * .21 + (n >> 8 & 255) * .72 + (n & 255) * .07 < 70; };
 function dress(look, id, group, season) {
   const r = rng(hashOf('closet:' + id)), pick = a => a[Math.floor(r()*a.length)];
   const office = group === 'office', young = group === 'youth' || group === 'child';
@@ -114,6 +125,12 @@ function dress(look, id, group, season) {
   else if (group !== 'worker') {
     const varsity = young && look.sex === 'm' && !light && season !== 's';
     trim = pick(['','','',light ? 'stripe' : 'track', varsity ? 'varsity' : 'argyle', varsity ? 'varsity' : '']);
+  }
+  if (season === 'w') {
+    // 옷장과 다른 난수 줄기: 봄가을, 여름 옷과 얼굴은 그대로다
+    const c = rng(hashOf('coat:' + id)), own = c() < OWN_P, puff = c() < (PUFF_P[group] ?? .6), outer = own ? top : pickW(c, puff ? PUFF : COAT);
+    // 패딩은 누빔 무늬, 코트는 직장인과 어르신의 체크만 남긴다 (트랙 줄, 아가일, 배색 점퍼는 겉옷 아래에 가려진다)
+    return { ...look, top: outer, bottom, formal: false, trim: puff ? 'puffer' : trim === 'check' || trim === 'pin' ? trim : '', outer: puff ? 'puffer' : 'coat' };
   }
   return { ...look, top, bottom, formal:full, trim };
 }

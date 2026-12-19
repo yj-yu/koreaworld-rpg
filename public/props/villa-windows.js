@@ -8,8 +8,10 @@
 // 생략: 창 앞 돌출선(난간 0.1, 화분대 0.35, 발코니 0.55m)의 양끝,가운데가 차도,골목(c ≤ 5, 교량 제외) 위이거나 다른 건물(그 높이까지) 안
 // 메시: 2개(DC +2). 각 메시는 앞(z > 0) 부품 + 벽 뒤로 접은 부품(geometry z 반전), 인스턴스 z 크기 −1(거울)이면 뒤 부품이 앞으로 나오고 앞 부품은 벽 속(wall-units 방범창과 같은 방식)
 //   메시 0: 창호 난간 / 방범창(거울), 메시 1: 화분대 / 발코니(거울). 크기 s = [창 폭, 층고, ±1], y는 층고 비율, 색은 instanceColor(건물마다 난간색)
+import { bareAt } from '../lib/tree-season.js';
 export function make({ THREE, createStreetProps, pip, hash, run, ring, edge, mergeParts, warm, isBldg, rnd, lin }) {
   const { max: Mmax, round: Mround, abs: Mabs, atan2: Matan2, min: Mmin } = Math;
+  const ONE = [1, 1, 1];
   const RAIL_COL = [[0.78, 0.79, 0.8], [0.92, 0.92, 0.9], [0.25, 0.2, 0.17], [0.13, 0.13, 0.14]].map(lin); // 스테인리스, 흰, 고동, 검정
 
   // 반환 [{ t: 메시 0/1, x, y: 층 바닥, z, yaw, s: [창 폭, 층고, ±1], col }], 로컬 +Z = 외벽 바깥
@@ -56,7 +58,7 @@ export function make({ THREE, createStreetProps, pip, hash, run, ring, edge, mer
             const d = [0.1, 0.08, 0.35, 0.55][v], hw = ww / 2 + (v === 3 ? 0.15 : 0);
             if (v && ac.some(u => Mabs(u - t) < hw + 0.47)) continue;
             if ([0, -hw, hw].some(e => { const qx = x + nx * d + ux * e, qz = z + nz * d + uz * e; return roadAt(qx, qz, 0, 5) || inOther(qx, qz, y + fh * 0.6, b); })) continue;
-            out.push({ t: v >> 1, x, y, z, yaw, s: [ww, fh, v & 1 ? -1 : 1], col });
+            out.push({ t: v >> 1, x, y, z, yaw, s: [ww, fh, v & 1 ? -1 : 1], col: v === 2 ? ONE : col }); // 화분대는 난간색으로 물들이지 않는다(화분과 풀이 검게 보였음)
           }
         }
       }
@@ -70,14 +72,15 @@ export function make({ THREE, createStreetProps, pip, hash, run, ring, edge, mer
   const pl = (w, h, x, y, z) => new THREE.PlaneGeometry(w, h).translate(x, y + h / 2, z);
   const mirror = parts => parts.map(([g, c]) => [g.scale(1, 1, -1), c]);
   function buildGeometries() {
-    const W = [1, 1, 1], pot = lin([0.62, 0.33, 0.2]), leaf = lin([0.24, 0.45, 0.18]), slab = lin([0.7, 0.69, 0.66]);
+    const W = [1, 1, 1], pot = lin([0.62, 0.33, 0.2]), dry = bareAt(), leaf = lin([0.24, 0.45, 0.18]), dead = lin([0.34, 0.27, 0.15]), slab = lin([0.7, 0.69, 0.66]), steel = lin([0.62, 0.63, 0.64]); // steel: 화분대 선반(아연 도금 철, 추정)
     // 창호 난간: 창턱(0.275, 층고 2.4m에서도 실외기 윗면 0.65m 위) 위 가로대 2개 + 세로 살 11개(0.27~0.44), 벽에서 0.07m
     const rail = [[bx(1.04, 0.012, 0.04, 0, 0.44, 0.07), W], [bx(1.04, 0.01, 0.03, 0, 0.275, 0.07), W], ...[...Array(11)].map((_, i) => [pl(0.012, 0.165, i / 10 - 0.5, 0.275, 0.07), W]), ...[-0.52, 0.52].map(x => [bx(0.02, 0.012, 0.07, x, 0.44, 0.035), W])];
     // 방범창: 세로 살 12개 + 가로 띠 3개(0.26~0.77), 벽에서 0.06m
     const bars = [...[...Array(12)].map((_, i) => [pl(0.01, 0.51, i / 11 - 0.5, 0.26, 0.06), W]), ...[0.26, 0.51, 0.76].map(y => [pl(1.02, 0.012, 0, y, 0.065), W])];
+    // 겨울(bareAt)에는 양쪽 화분이 마른 갈색, 가운데는 사철 푸른 것으로 둔다(추정)
     // 화분대: 선반(창턱 아래 0.25, 깊이 0.3m) + 앞 턱 + 받침 2개 + 화분 3개(잎 윗면)
-    const rack = [[bx(1, 0.008, 0.3, 0, 0.25, 0.16), W], [bx(1, 0.03, 0.015, 0, 0.25, 0.31), W], ...[-0.45, 0.45].map(x => [bx(0.015, 0.03, 0.28, x, 0.22, 0.15), W]),
-      ...[-0.3, 0, 0.3].flatMap(x => [[bx(0.1, 0.06, 0.18, x, 0.258, 0.16), pot], [bx(0.12, 0.03, 0.2, x, 0.318, 0.16), leaf]])];
+    const rack = [[bx(1, 0.008, 0.3, 0, 0.25, 0.16), steel], [bx(1, 0.03, 0.015, 0, 0.25, 0.31), steel], ...[-0.45, 0.45].map(x => [bx(0.015, 0.03, 0.28, x, 0.22, 0.15), steel]),
+      ...[-0.3, 0, 0.3].flatMap(x => [[bx(0.1, 0.06, 0.18, x, 0.258, 0.16), pot], [bx(0.12, 0.03, 0.2, x, 0.318, 0.16), dry && x ? dead : leaf]])];
     // 얕은 발코니: 판(창 폭 1.3배, 깊이 0.5m, 창턱 0.22~0.26) + 앞,옆 난간(0.26~0.6, 살 13개)
     const balc = [[bx(1.3, 0.04, 0.5, 0, 0.22, 0.25), slab], [bx(1.3, 0.012, 0.04, 0, 0.6, 0.48), W], ...[...Array(13)].map((_, i) => [pl(0.012, 0.34, i / 12 * 1.26 - 0.63, 0.26, 0.48), W]),
       ...[-0.64, 0.64].flatMap(x => [[bx(0.012, 0.012, 0.48, x, 0.6, 0.25), W], [bx(0.012, 0.34, 0.012, x, 0.26, 0.02), W]])];

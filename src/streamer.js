@@ -620,13 +620,14 @@ const pTerr = (sh, c = '', col = '', rgh = '', nrm = '') => {
   sh.fragmentShader = pFrag(sh.fragmentShader, [['common', T[0] + c], [gl[7], T[1] + col], [gl[8], T[2] + rgh], [gl[9], T[3] + nrm], [gl[10], gl[1]]]);
 };
 // 땅의 철: 풀과 숲(초록이 도는 땅색)만 겨울엔 마른 잔디와 낙엽 숲의 누런 갈색으로, 단풍철엔 조금 누렇게. 소나무 숲이 섞여 있어 다 바꾸지 않는다(겨울 75%).
+// 겨울 색은 밝기도 올린다 (추정): 마른 한국잔디와 낙엽 진 숲 바닥은 여름 초록보다 두 배쯤 밝다 (볏짚색 #bfa972 대 잔디 초록 #4f7a2a의 휘도 약 2.5배). 2026-12-19 전에는 밝기가 여름 그대로라 12월 잔디가 어두운 올리브색이었다.
 // 날짜 규칙은 treeSeason(추정). 철 색과 세기는 공용 유니폼(SG_U)이라 플레이어가 남북으로 옮겨 가면 그 위도의 철로 바뀐다(streamer 2초 갱신, sgSync)
 export const SG_U = { uSgT: { value: new THREE.Vector3(1, 1, 1) }, uSgA: { value: 0 }, uSnowL: { value: new THREE.Vector2(9999, 0) } };
 // 높은 산 겨울 눈(uSnowL: 눈 덮인 해발 m, 세기): weather.snowLine(그날 평년 기온이 높이 따라 -4~-2도 아래인 해발, 추정)부터 150 m에 걸쳐 하얗게.
 //   지형 셰이더의 쌓인 눈(trSn, 평평한 곳만)과 같은 식에 max로 더함. 나무는 그대로(추정 단순화)
 export const SNOW_LINE_K = .85;
 export const snowLineSync = (y = globalThis.__game?.weather?.snowLine?.()) => { iceSync(globalThis.__game?.weather); SG_U.uSnowL.value.set(Number.isFinite(y) ? y : 9999, Number.isFinite(y) && y < 3000 ? SNOW_LINE_K : 0); return SG_U.uSnowL.value; };
-export const sgSync = (z = treeSeason()) => { const [t, a] = z.k === 'bare' ? [[1.25, 1.05, .68], .75] : z.k === 'autumn' ? [[1.35, 1, .55], .35 * z.a] : [[1, 1, 1], 0]; SG_U.uSgT.value.set(t[0], t[1], t[2]); SG_U.uSgA.value = a; return a; };
+export const sgSync = (z = treeSeason()) => { const [t, a] = z.k === 'bare' ? [[2.3, 1.75, .85], .75] : z.k === 'autumn' ? [[1.35, 1, .55], .35 * z.a] : [[1, 1, 1], 0]; SG_U.uSgT.value.set(t[0], t[1], t[2]); SG_U.uSgA.value = a; return a; };
 sgSync();
 const SG_GLSL = '{float sgN=clamp((diffuseColor.g-max(diffuseColor.r,diffuseColor.b))/max(diffuseColor.g,1e-3)*4.,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.42,.42,.16)))*uSgT,sgN*uSgA);}\n';
 // 유니폼 선언은 main 바로 앞에(빌드가 GLSL 문자열 끝 줄바꿈을 지워 맨 앞 선언 뒤 #define이 붙어 버림)

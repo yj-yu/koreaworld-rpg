@@ -155,14 +155,21 @@ export function createCarjack(g) {
         for (const [u0, v0, u1, v1, r] of segs) { const [ax, az] = W(u0, v0), [bx, bz] = W(u1, v1); addOb({ ax, az, bx, bz, r, y0: y - 0.5, y1: y + 2.6 }); }
       }
     });
+    // 주차된 차: 행인(근거리 시민, 플레이어 45 m 안 원경 군중)이 차 몸을 뚫고 걷지 않고 돌아간다. 차 길이 방향 선분 + 반 폭 (캡슐, 단순화).
+    // pk 표시: 플레이어 밀어내기(pushProps 기본)는 건너뛴다(차 충돌과 타기는 따로 처리)
+    for (const q of G().traffic?.parked || []) {
+      const m = q.motion, x = m?.[4], z = m?.[6]; if (!(abs(x - P.x) < R && abs(z - P.z) < R)) continue;
+      const w = (q.wid || 1.85) / 2, h = max(0, (q.len || 4.7) / 2 - w), s = Math.sin(m[9]), c = Math.cos(m[9]);
+      addOb({ ax: x - s * h, az: z - c * h, bx: x + s * h, bz: z + c * h, r: w, y0: m[5] - 0.5, y1: m[5] + 1.8, pk: 1 });
+    }
   }
-  // 한 점(원 반지름 rr)을 물체 밖으로 밀어낸다. 밀었으면 [nx, nz] 반환
+  // 한 점(원 반지름 rr)을 물체 밖으로 밀어낸다. 밀었으면 [nx, nz] 반환. cars: 주차된 차(pk)도 포함
   const _n = [0, 0];
-  function pushProps(p, rr, y) {
+  function pushProps(p, rr, y, cars) {
     const list = grid.get(cellK(p.x, p.z)); if (!list) return null;
     let hit = null;
     for (const o of list) {
-      if (y < o.y0 - 1.6 || y > o.y1) continue;
+      if (y < o.y0 - 1.6 || y > o.y1 || o.pk && !cars) continue;
       const ex = o.bx - o.ax, ez = o.bz - o.az, L2 = ex * ex + ez * ez, t = L2 ? clamp(((p.x - o.ax) * ex + (p.z - o.az) * ez) / L2, 0, 1) : 0;
       const qx = o.ax + ex * t, qz = o.az + ez * t; let dx = p.x - qx, dz = p.z - qz; const d = hypot(dx, dz), need = o.r + rr;
       if (d >= need) continue;
@@ -202,7 +209,7 @@ export function createCarjack(g) {
         if ((a._st = (a._st || 0) + dt) > 1) { if (hypot(a.x - (a._sx ?? a.x + 9), a.z - (a._sz ?? 0)) < 0.35 && !a._esc) { a._esc = 1.5; a._ed = a._sd || (random() < 0.5 ? 1 : -1); a._ex = -fz; a._ez = fx; } a._st = 0; a._sx = a.x; a._sz = a.z; }
         if (a._esc > 0) { a._esc -= dt; const k = 1.3 * dt; a.x += a._ex * a._ed * k - fx * 0.4 * k; a.z += a._ez * a._ed * k - fz * 0.4 * k; if (a._esc <= 0) a._esc = 0; }
       }
-      pushProps(a, 0.3, a.y ?? P.y);
+      pushProps(a, 0.3, a.y ?? P.y, 1);
       if (st.mode === 'walk') { const dx = a.x - P.x, dz = a.z - P.z, d = hypot(dx, dz); if (d < 0.62 && d > 1e-3 && abs((a.y ?? P.y) - P.y) < 1.5) { a.x += dx / d * (0.62 - d); a.z += dz / d * (0.62 - d); } }
       a._cx = a.x; a._cz = a.z;
     }

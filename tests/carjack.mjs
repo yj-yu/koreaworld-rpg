@@ -35,6 +35,24 @@ assert.ok(Math.abs(st.pos.z) >= 0.92 + 0.35 || Math.abs(st.pos.x - 3) >= 2.3, `w
 st.pos.x = NaN; st.onWalk(person, false);
 assert.ok(Number.isFinite(st.pos.x), 'NaN guard must restore position');
 assert.ok(cj.obstacles.length >= 1, 'streetlight obstacle indexed');
+// 주차된 차는 행인이 돌아가는 물체다 (거리 사실감 19차): 차 몸 안으로 걸어 들어가지 않고, 플레이어 밀어내기(pushProps 기본)는 그대로다
+{
+  const m = new Float64Array(14); m[4] = 20; m[6] = 20; m[7] = 0; m[8] = 1; m[9] = 0;
+  window.__game.traffic.parked = [{ parked: true, motion: m, len: 4.7, wid: 1.85 }];
+  st.pos.set(18, 0, 14); cj.update(0.5);
+  const pk = cj.obstacles.filter(o => o.pk);
+  assert.equal(pk.length, 1, 'parked car indexed as a walker obstacle');
+  const inside = a => Math.abs(a.x - 20) < 0.85 && Math.abs(a.z - 20) < 2.25;
+  for (const x0 of [19.6, 20, 20.5]) {
+    const a = { x: x0, y: 0, z: 15 }; let worst = false;
+    for (let i = 0; i < 400; i++) { a.z += 1.3 / 30; cj.avoid(a, 1 / 30); worst ||= inside(a); }
+    assert.ok(!worst, `walker from x ${x0} walked through the parked car`);
+    assert.ok(a.z > 22.4, `walker from x ${x0} got past the parked car (z ${a.z.toFixed(1)})`);
+  }
+  const p = { x: 20.6, z: 20 };
+  assert.equal(cj.pushProps(p, 0.36, 0), null, 'player push ignores parked car capsules');
+  assert.ok(cj.pushProps(p, 0.3, 0, 1), 'walker push includes parked car capsules');
+}
 console.log(`[PASS] carjack: finite positions with spec-less car, car blocks walking, NaN guard, ${cj.obstacles.length} prop obstacles`);
 
 

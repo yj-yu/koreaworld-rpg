@@ -271,7 +271,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
   const [bgAdd, bgAt] = grid25(), inB = (x, z, S, H) => bgAt(x, z).some(Q => Q !== S && !(Q.h < H) && inPoly(x, z, Q));
   const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S)));
   if (isNear) for (const { pts: Q, h } of ch.buildings) { Q.h = h; bgAdd(...polyBB(Q), Q); }
-  const ST = PROFILE[6], PG0 = PROFILE[7], TR0 = PROFILE[8], RP = PROFILE[15];
+  const ST = PROFILE[6], PG0 = PROFILE[7], TR0 = PROFILE[8];
   for (const b of ch.buildings) {
     bIdx++;
     const { h, k, flags, pts: P } = b, isFill = !!(flags & BFLAG_FILL), n = P.length >> 1;
@@ -535,14 +535,6 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
       if (hr(23, 29) < .35) {
         const [qx, qz] = tv(fl(hr(31, 37) * n), .7);
         if (inP(qx, qz, .8) && !inR(qx, qz, .45, P) && fr(qx, qz, .6)) dbox(qx, top, qz, .9, .65, .45, TB[15]);
-      }
-      const g = hr(41, 43);
-      if (k == 2 && g < .2) {
-        const e = fl(g * 5 * n), f = (e + 1) % n, ax = P[e * 2], az = P[e * 2 + 1], [ux, uz, L] = sdir(ax, az, P[f * 2], P[f * 2 + 1]);
-        const D = s < 0 ? -1 : 1, ok = (t, d, r) => (t = [ax + ux * t - uz * D * d, az + uz * t + ux * D * d], inP(...t, r + .25) && !inR(...t, r, P) && fr(...t, r)) && t;
-        for (let t = 1, i = 0, q; t < min(L - .6, 6); t += 1.1, i++) if (q = ok(t, .9, .5)) dbox(q[0], top, q[1], ...RP[i % 4 > 2 ? 0 : 1], ux, uz);
-        const q = g < .1 && ok(L / 2, 2.4, 1.1);
-        if (q) dbox(q[0], top, q[1], ...RP[2], ux, uz);
       }
     }
 

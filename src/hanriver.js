@@ -128,6 +128,16 @@ function mkBuf(hasUv, hasN) {
   }];
 }
 
+// 반포 달빛무지개분수 가동: 3월 15일 ~ 10월 31일, 12:00, 19:30, 20:00, 20:30, 21:00부터 20분씩 (6 ~ 9월은 21:30 추가), 비나 눈이 오면 쉰다
+//   (서울시 미래한강본부 "반포 달빛무지개분수 소개", 2026-12 확인). 바람 7 m/s 이상, 탁도 15 NTU 이상 중지는 반영하지 않았다 (단순화).
+//   1 가동, 0 쉼, -1 철 안인데 게임 시각을 모름 (예전처럼 해 질 녘과 밤에 켠다)
+export function fountainOn(now, hour, wet) {
+  const k = new Date(now + 324e5), m = k.getUTCMonth() + 1, mn = hour * 60;
+  if (wet || m < 3 || m > 10 || m === 3 && k.getUTCDate() < 15) return 0;
+  if (!Number.isFinite(mn)) return -1;
+  for (const t of [720, 1170, 1200, 1230, 1260, m > 5 && m < 10 ? 1290 : -99]) if (mn >= t && mn < t + 20) return 1;
+  return 0;
+}
 export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   const group = new THREE.Group(); group.name = 'han-river-system';
   const beams = _hanWater?.beam;
@@ -595,7 +605,10 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
       const u = waterMat.uniforms, night = todId === 'night', dusk = todId === 'sunset', lv = lowSpec && !beams ? 0 : night ? 1 : dusk ? 0.55 : 0;
       u.uF.value.set(t, dusk ? 1.85 : night ? 0.6 : 1.05, lv); fountainMat.uniforms.uT.value = t;
       if (lightMesh) { lightMesh.visible = lv > 0; lightMat.color?.setScalar(night ? 1 : 0.72); }
-      if (fountainMesh) { fountainMesh.visible = !lowSpec && lv > 0; fountainMat.uniforms.uA.value = night ? 0.86 : 0.56; }
+      if (fountainMesh) {
+        const G = globalThis.__game, on = fountainOn(Date.now(), G?.hour ?? G?.clockH?.(), /rain|snow/.test(G?.weather?.mode));
+        fountainMesh.visible = !lowSpec && (on < 0 ? lv > 0 : on > 0); fountainMat.uniforms.uA.value = night ? 0.86 : 0.56;
+      }
       if (sunDir) u.uL.value.copy(sunDir);
       const pal = night ? [0x071324, 0x102542, 0x1c365c, 0x8ab2eb, 0.14] : dusk ? [0x2c3644, 0x41505f, 0xa9b0bc, 0xffd280, 0.08] : [0x3a5f62, 0x52787a, 0xb3c8d2, 0xfff7e2, 0]; // 낮: 실제 한강처럼 탁한 청회녹색(예전 남색은 바다 같았음)
       for (let i = 0; i < 4; i++) u.uC.value[i].setHex(pal[i]);

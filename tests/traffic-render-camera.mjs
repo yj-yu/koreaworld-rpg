@@ -52,7 +52,8 @@ for (let f = 0; f < 1500 && !ag; f++) { T.update(0.1, st.pos, null, null); if (f
 assert.ok(ag, 'an emergency run starts near Dongseongno');
 for (let f = 0; f < 30; f++) T.update(0.1, st.pos, null, null);
 const m = ag.motion, dP = Math.hypot(m[4] - X, m[6] - Z);
-const drawn = a => { const r = a.im.rIM; for (let i = 0; i < r.count; i++) if (Math.floor(r.sigA[i] / 32) === a.slot) return true; return false; };
+// 플레이어 가까이의 차는 고정밀 몫(hiIM)으로 그려진다. 두 목록 가운데 하나에 있으면 그려진 것이다 (차가 늘어 가까운 차가 생기면 rIM만 보던 검사가 틀렸다).
+const drawn = a => { for (const r of [a.im.rIM, a.im.hiIM]) if (r?.visible !== false && r) for (let i = 0; i < r.count; i++) if (Math.floor(r.sigA[i] / 32) === a.slot) return true; return false; };
 
 // 1) 플레이어가 구급차 반대쪽을 볼 때(update가 쓰는 카메라)
 playerCam([2 * X - m[4], 2 * Z - m[6]]);
@@ -67,7 +68,7 @@ scene.onBeforeRender(null, scene, cam, null);
 const after = drawn(ag);
 console.log(`[info] camera 15 m behind the ambulance, at render: drawn ${after}`);
 assert.equal(after, true, 'the emergency vehicle is drawn for the camera that renders');
-// 모든 차: 절두체 안이면 그리고, 밖이면 안 그림(syncHi와 같은 구), 가까운 고정밀 몫이 없는 Node에서는 모두 rIM
+// 모든 차: 절두체 안이면 그리고, 밖이면 안 그림(syncHi와 같은 구), 가까운 차는 hiIM, 나머지는 rIM
 const fr = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)), sp = new THREE.Sphere();
 let inF = 0, bad = 0;
 for (const a of T.agents) {

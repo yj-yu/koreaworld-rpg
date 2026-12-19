@@ -43,7 +43,9 @@ const zeroHitch = createZeroHitch({ renderer, scene, camera });
 const fitView = () => { const k = visualViewport?.scale || 1, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k), c = renderer.domElement; if (c.clientWidth === w && c.clientHeight === h) return; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
 addEventListener('resize', fitView); visualViewport?.addEventListener('resize', fitView); setInterval(fitView, 1e3);
 
-const sky = new Sky(); sky.scale.setScalar(5e4); sky.renderOrder = 1000; scene.add(sky);
+// 하늘 상자를 어긋나게 돌려 둔다. 수평 시선이 정확히 45도 방향이면 상자 모서리의 w가 0이 되어
+// 하늘이 단색 삼각형으로 깨진다 (하늘색은 세계 방향으로만 계산하므로 돌려도 모습은 같다).
+const sky = new Sky(); sky.scale.setScalar(5e4); sky.rotation.y = .4; sky.renderOrder = 1000; scene.add(sky);
 const su = sky.material.uniforms, sunDir = V3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(50), THREE.MathUtils.degToRad(195));
 su.turbidity.value = 3.8; su.rayleigh.value = 1.35; su.mieCoefficient.value = .004; su.mieDirectionalG.value = .8; su.sunPosition.value.copy(sunDir);
 scene.fog = new THREE.Fog(0xb7c7d6, 950, 11500);

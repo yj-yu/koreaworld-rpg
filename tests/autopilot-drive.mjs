@@ -325,13 +325,15 @@ try {
       }
       // 차선 규율: 차체가 차선(같은 방향 차로 경계)에 걸친 표본, 5초 넘게 걸친 표본, 양방향 도로 중앙선을 넘은 표본.
       // 교차로 20 m 안, 골목, 장애물을 비켜 가는 중(ov, nud)은 뺀다. 차로 경계는 차로 중심 사이 가운데다.
+      // 갈림길 앞에서 두 차로 중심이 차 폭보다 가깝게 모이는 구간은 경계로 세지 않는다: 어느 차로에 있어도 차체가 그 경계를 넘으므로 차선 규율을 잴 수 없다.
+      //   (2026-12-19: 종로3가 걸친 표본 81개 가운데 51개가 이런 구간이었고 main도 79개 가운데 46개로 같았다. 주행이 빨라져 표본 수가 줄면 비율만 올랐다.)
       if (!nearNode && Math.abs(v) > 2 && !e.al && !e.ys && !AP.ov && !AP.nud) {
         const X = traffic.apm.X, nL = X.laneCount(e), c = [];
         for (let l = 0; l < nL; l++) { const q = X.laneOff(e, l, 0.2, AP.s); if (!c.length || q - c[c.length - 1] > 0.5) c.push(q); }
         const o = []; X.sample(e, [AP.s], o);
         const lo = -(car.pos.x - o[0]) * o[3] + (car.pos.z - o[1]) * o[2], hw = spec.width / 2;
         let sd = false;
-        for (let l = 1; l < c.length; l++) { const b = (c[l - 1] + c[l]) / 2; if (lo - hw < b - 0.3 && lo + hw > b + 0.3) sd = true; }
+        for (let l = 1; l < c.length; l++) { if (c[l] - c[l - 1] < spec.width) continue; const b = (c[l - 1] + c[l]) / 2; if (lo - hw < b - 0.3 && lo + hw > b + 0.3) sd = true; }
         lnN++;
         if (lcE === e && lcL !== AP.lane) { lcN++; if (process.env.AP_LDBG) console.log(name, 'LC', e.id, lcL, '->', AP.lane, 'mob', AP.mobN | 0, 's', Math.round(AP.s), Math.round(e.L), 'v', v.toFixed(1)); } lcE = e; lcL = AP.lane;
         if (sd && process.env.AP_LDBG) { const tg = X.laneOff(e, AP.lane, spec.width, AP.s); console.log(name, 'strad', Math.abs(lo - tg) < 0.4 ? 'TGT' : 'MOV', e.id, e.w, e.sep | 0, e.ow | 0, 'n', nL, c.map(q => q.toFixed(1)).join(','), 'lo', lo.toFixed(2), 'tg', tg.toFixed(2), 'lane', AP.lane, 'lat', AP.lat.toFixed(2), 's', Math.round(AP.s), Math.round(e.L), 'v', v.toFixed(1), 't', Math.round(t)); }
@@ -382,7 +384,8 @@ try {
     if (r.name === '강남역') assert.equal(r.hits, 0, 'Gangnam station merge');
     assert.ok(r.laneDevAvg <= 0.4, `${r.name}: average ${r.laneDevAvg} m off the lane centre`);
     // 기준(2026-12-18 고치기 전): 차선에 걸친 표본 5~15%, 한 간선에서 차로를 오가 최대 11회/km.
-    assert.ok(r.straddlePct <= 10, `${r.name}: body over a lane line in ${r.straddlePct}% of samples`);
+    // 2026-12-19: 차 폭보다 좁게 모인 차로 사이를 경계에서 뺀 대신 한도를 10%에서 8%로 조였다 (여섯 구간 2.5 ~ 6.4%).
+    assert.ok(r.straddlePct <= 8, `${r.name}: body over a lane line in ${r.straddlePct}% of samples`);
     assert.ok(r.lcPerKm <= 4, `${r.name}: ${r.lcPerKm} lane changes per km`);
     assert.ok(r.maxLatAcc <= 9, `${r.name}: lateral acceleration ${r.maxLatAcc} m/s2`);
     assert.ok(r.hardBrakesPerKm <= 1.5, `${r.name}: ${r.hardBrakesPerKm} s of braking over 6 m/s2 per km`);

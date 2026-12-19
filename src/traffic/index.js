@@ -861,6 +861,13 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   // over 12 estimated routes and a 700 m ring passed a given downtown shelter once in 6 min or less (Daejeon Dunsan 1, Gwangju 0;
   // tests/korea-bus-shelters.mjs); started nearer, 5 to 7 pass. (Sending them back beyond 450 m too gave more, but every return is an
   // edge change off the route order that tests/korea-regional-bus-stops.mjs counts.)
+  // 서울 가까운 자리 (추정, 단순화): 서울 승용차가 다시 나타날 때 NEAR_P 몫은 고리 안쪽 NEAR_R m까지만 고르고, 화면 밖에서
+  //   FAR_SEOUL(m 제곱) 넘게 멀어지면 되돌린다 (지방과 북쪽은 FAR_KR). 차 수와 고리(60 ~ 420 m)는 그대로다.
+  //   예전에는 차의 절반이 300 ~ 550 m 밖 신호에 서 있어, 강남대로 한낮 200 m 안에 8대뿐이었다 (tests/seoul-near-ring.mjs에 잰 값).
+  //   화면 안의 차는 되돌리지 않고(inShot), 카메라 앞 220 m 안에는 새로 나타나지 않는 규칙은 그대로다
+  //   nearSp: 달리던 차가 되돌아올 때만 켠다. 도착(순간이동, spawnAll)은 예전처럼 온 고리에서 골라 먼 큰길에도 차가 선다
+  const NEAR_P = .6, NEAR_R = 300, FAR_SEOUL = 470 ** 2, FAR_KR = 302500;
+  let nearSp = 0;
   const SPAWN_R = [60, 420], BUS_R = [75, 700], BUS_RK = [75, 450], PURSUIT_R = [150, 360];
   let anyView = true;
   // A long road can have its midpoint beside the cones while its approach is out of sight.
@@ -901,11 +908,11 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   };
   function pickSpawnEdge(px, pz, wantBus, salt, ring = wantBus ? (krN && krR.length ? BUS_RK : BUS_R) : SPAWN_R, hw, zn) {
     _candEdges.length = 0;
-    const lo2 = ring[0] ** 2, hi2 = ring[1] ** 2, ca = (st?.camYaw ?? (st?.yaw ?? 0) - PI) + PI, fx = Msin(ca), fz = Mcos(ca);
+    const local = !krN && !wantBus && !hw && !zn && ring === SPAWN_R;
+    const lo2 = ring[0] ** 2, hi2 = (local && nearSp && hashSeed(salt, 47) < NEAR_P ? NEAR_R : ring[1]) ** 2, ca = (st?.camYaw ?? (st?.yaw ?? 0) - PI) + PI, fx = Msin(ca), fz = Mcos(ca);
     // A long arterial can extend into the ring even when its midpoint is outside.
     // Use the same seeded chainage as placement. Half the arc length bounds
     // distance to the midpoint of the chord, even for a winding polyline.
-    const local = !krN && !wantBus && !hw && !zn && ring === SPAWN_R;
     let d2, inside = 0, mass = 0, inner;
     const ok = e => {
       let dx = e.mx - px, dz = e.mz - pz;
@@ -3126,7 +3133,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
       ag.honkCd -= dt;
       const wasPursuit = ag.pursuit;
       ag.pursuit = ag.police && lvl > 0 && ag.ci >= 0 && ag.ci < pQuota;
-      const far = ag.isBus || ag.hw ? 490000 : ag.pursuit || ag.run ? 810000 : 302500;
+      const far = ag.isBus || ag.hw ? 490000 : ag.pursuit || ag.run ? 810000 : !north && !krN ? FAR_SEOUL : FAR_KR;
       // Only visual traffic in KP. No KR fleet, service timetables or district densities.
       ag.off = north ? ag.c0 || ag.hw || ag.isBus || ag.ic || ag.fz || ag.emg || ag.police && !ag.pursuit ||
         (!ag.pursuit && ag.densityRoll > (ag.kind === 'taxi' ? dnT : dn))
@@ -3177,7 +3184,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
           // [BLDG-B] an agent whose spawn found no edge (e.g. a regional express coach far from any expressway) waits 1 s before the next
           // try: it retried every frame, each try a spawn edge search, and used up the frame's respawn budget (perf guard 1212)
           if (!ag.active && ag.spT > simTime) continue;
-          if (respawnBudget-- > 0) { if (ag.pursuit && PU) PU.spawn(ag, px, pz, i + 1 + Mfloor(simTime)); else spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime), ag.pursuit ? PURSUIT_R : undefined); if (!ag.active) ag.spT = simTime + (ag.fz ? 6 : 1); }
+          if (respawnBudget-- > 0) { nearSp = ag.spawnN > 0 ? 1 : 0; if (ag.pursuit && PU) PU.spawn(ag, px, pz, i + 1 + Mfloor(simTime)); else spawnAgent(ag, px, pz, i + 1 + Mfloor(simTime), ag.pursuit ? PURSUIT_R : undefined); nearSp = 0; if (!ag.active) ag.spT = simTime + (ag.fz ? 6 : 1); }
           else if (ag.active) { dropHail(ag); ag.active = false; ag.edge = null; writeInstanceMatrix(ag); }
           continue;
         }

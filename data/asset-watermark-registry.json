@@ -11438,8 +11438,8 @@
     {
       "path": "models/heroes/gwangjang-street.glb",
       "watermarkId": "models/heroes/gwangjang-street.glb",
-      "sha256": "b674e3c2c936234c172cc17e8638ff47c8ff0ef23e6db5abaa0fd08f0e7bf111",
-      "bytes": 245496,
+      "sha256": "a093bb9f54ae172e749a0995d7917e4bc840fc36ab4d97ea761f2c8258413310",
+      "bytes": 245532,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,
@@ -17256,8 +17256,8 @@
     {
       "path": "models/heroes/mangwon-street.glb",
       "watermarkId": "models/heroes/mangwon-street.glb",
-      "sha256": "4c67ef4b8d9f587b57674099e6913136c6c1ec4957c4c7a3fdee928dd6d8a010",
-      "bytes": 138428,
+      "sha256": "248dc2903b552b83f2ab1bbc14c8ad3edfd8544c476dc067380ab0ba83ec0272",
+      "bytes": 138432,
       "license": "CC-BY-SA-4.0",
       "mode": "layer1+layer2",
       "geomStep": 1,

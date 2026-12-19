@@ -20,6 +20,7 @@ export const collection = [
 ];
 
 export function trimFor(top, trim) {
+  if (trim === 'puffer') return top?.includes('-suit-') ? '' : trim; // 겨울 패딩 누빔 (look.js dress). 정장 윗옷 꼴에는 누비지 않는다
   if (top === 'm-worker-top' && (trim === 'work' || trim === 'check')) return trim;
   if ((trim === 'pin' || trim === 'check') && (top === 'f-suit-top' || top === 'm-suit-top')) return trim;
   if (top === 'm-casualhoodie-top' && trim === 'varsity') return trim;
@@ -29,6 +30,18 @@ export function trimFor(top, trim) {
 
 // The quantized GLBs store the garment in normalized bind coordinates.
 // Stitch before skinning so cuffs and ribbing move with the arms. No extra mesh.
+// 패딩 누빔 (조각 셰이더 토막: x = abs(vCloth.x), y = vCloth.y, diffuseColor를 읽고 ivory, ink를 낸다). 묶어 그리는 옷(outfit-batch.js)도 같은 토막을 쓴다
+export const PUFFER = `
+    // 가로 누빔: 몸통은 위아래로, 소매는 팔 길이를 따라 칸을 나눈다. 솔기는 어둡게, 칸 가운데는 조금 밝게 (부푼 칸의 그늘과 윤기).
+    // 밝은 옷은 솔기 그늘이 옅고, 검은 옷은 그늘이 안 보이므로 칸의 윤기를 더한다. 멀어져 칸이 화소보다 작아지면 사라진다
+    float q=mix(y,x,step(.163,x))*13.;
+    float aa=clamp(fwidth(q),.01,.5);
+    float cell=abs(fract(q)-.5)*2.;
+    float fadeq=1.-smoothstep(.2,.5,aa);
+    float lum=dot(diffuseColor.rgb,vec3(.21,.72,.07));
+    float ivory=(1.-smoothstep(.0,.1+aa,1.-cell))*mix(.5,.26,smoothstep(.05,.4,lum))*fadeq;
+    diffuseColor.rgb+=(.05*lum+.012)*(1.-cell*cell)*fadeq;
+    vec3 ink=diffuseColor.rgb*.25;`;
 export function tailor(material, trim) {
   const panel = trim === 'varsity' ? `
     float band=abs(y+.294);
@@ -58,6 +71,7 @@ export function tailor(material, trim) {
     float thread=1.-smoothstep(.01,.024+aa,abs(d-.56));
     float ivory=(.84*knit+.72*thread)*step(abs(st.y),1.0)*(1.-smoothstep(.15,.28,aa));
     vec3 ink=mix(vec3(.04,.086,.125),vec3(.94,.87,.73),max(step(0.,st.y),thread));`
+    : trim === 'puffer' ? PUFFER
     : trim === 'stripe' ? `
     float ivory=step(abs(fract(y*17.)-.5),.14)*step(y,.126);
     vec3 ink=vec3(.021,.042,.083);`

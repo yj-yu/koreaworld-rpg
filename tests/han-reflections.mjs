@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Scene, Vector3, AdditiveBlending } from 'three';
-import { buildHanRiverSystem, setHanRiverData, setHanWaterShader } from '../src/hanriver.js';
+import { buildHanRiverSystem, fountainOn, setHanRiverData, setHanWaterShader } from '../src/hanriver.js';
 import { decodeTerrainTile } from '../src/chunk-format.js';
 import { sampleTri } from '../src/streamer.js';
 import { hanWater, range, island } from '../scripts/patches/han-water.mjs';
@@ -48,7 +48,8 @@ for(const low of [false,true]) {
   for(const [tod,k] of [['night',1],['sunset',.55],['noon',0]]) {
     han.update(43.25,null,tod,low);
     assert.equal(light.visible,k>0);
-    assert.equal(fountain.visible,k>0 && !low);
+    // 분수는 가동 철(3월 15일 ~ 10월 31일)에만 켜진다. 게임 시각이 없는 여기서는 철 안이면 예전처럼 해 질 녘과 밤 (tests/banpo-fountain-season.mjs)
+    assert.equal(fountain.visible,fountainOn(Date.now(),undefined,false)<0 && k>0 && !low);
     assert.equal(u.uF.value.z,k);
     assert.equal(u.uF.value.x,43.25);
   }
