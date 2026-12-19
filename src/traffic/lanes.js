@@ -24,16 +24,17 @@ const laneSpan = (e, s, L = laneLeft(e, s), right) => {
 export const laneCount = e => (e.hd?.ln ? Mmin(6, e.hd.ln.n) : e.krLanes || (e.ys && !e.ow && !e.kr ? 1 : Mmax(1, Mmin(e.nl || 4, 4, Mround((laneRight(e) - laneSpan(e)) / 3.4)))));
 export const laneMin = (e, wid, s) => (e.sep || e.ys || e.ow ? laneSpan(e, s) : -laneLeft(e, s)) + wid * 0.5 + 0.3;
 export const laneOffset = (e, lane, wid = 1.9, s = -1) => {
-  // 조사된 차로들이 그려진 차도 밖으로 0.6 m 넘게 나가면(지도와 차도가 몇 m 어긋난 간선) 간격은 그대로 두고 넘친 만큼 통째로 차도 안으로 옮긴다.
-  // 예전에는 차도 가장자리 한계에 두 차로가 함께 눌려 한 줄로 겹쳤다(올림픽대로 서쪽 11288, 버스가 서 있는 줄 위로 들어감).
+  // Translate the ordered centres together. If the kerbs are closer,
+  // reserve the minimum separation and scale only the extra spacing.
   if (s >= 0 && e.hd?.ln) {
-    const L = e.hd.ln, v = L.at(s, lane);
+    const L = e.hd.ln, n = L.n, i = Mmax(0,Mmin(lane|0,n-1)), v = L.at(s,i);
     if (v != null) {
-      const first = lane === 0 ? v : L.at(s, 0);
-      const last = lane === L.n - 1 ? v : L.n === 1 ? first : L.at(s, L.n - 1);
-      const a = first - laneMin(e, wid, s) + 0.6;
-      const b = last - laneRight(e, s) + wid * 0.5 - 0.3;
-      return v - (a < 0 && b < 0 ? Mmax(a, b) : b > 0 && a > 0 ? Mmin(a, b) : 0);
+      const first = i ? L.at(s,0) : v, last = i < n-1 ? L.at(s,n-1) : v;
+      const lo = laneMin(e,wid,s)-.24, hi = laneRight(e,s)-wid*.5-.06;
+      if (last-first <= hi-lo) return v + Mmax(lo-first,Mmin(0,hi-last));
+      const step = 2.4, reserve = step*(n-1);
+      if (hi-lo <= reserve) return .5*(lo+hi) + (i-.5*(n-1))*step;
+      return lo+i*step + (v-first-i*step)*(hi-lo-reserve)/(last-first-reserve);
     }
   }
   if(e.krLanes) {

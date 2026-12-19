@@ -15,9 +15,9 @@ const {values:{seoul,stride:step,out,list}}=parseArgs({options:{
 const stride=Number(step);
 if(!Number.isSafeInteger(stride) || stride<1)throw Error('Invalid stride');
 const input=list ? JSON.parse(fs.readFileSync(list,'utf8')) : null;
-const summary=()=>({triangles:0,area:0,samples:0,buried:0,inverted:0,min:Infinity,max:-Infinity});
+const summary=()=>({triangles:0,area:0,samples:0,buried:0,carriagewayBuried:0,inverted:0,min:Infinity,max:-Infinity});
 const report={scope:seoul?'seoul':'regional',stride,tiles:0,withGround:0,before:summary(),after:summary(),issues:[]};
-let tx,tz,seen=0,example;
+let tx,tz,seen=0,example,visible;
 function inspect({pos:p,idx,detail},ranges,ht,done,end,tiles) {
   if(!ranges.length || !tiles.length)return;
   if(done)report.withGround++;
@@ -27,7 +27,7 @@ function inspect({pos:p,idx,detail},ranges,ht,done,end,tiles) {
   if(done)surface.fill(1,end);
   let low,high,xMin,zMin;
   function probe(x,y,z) {
-    const gap=y-ht(x,z);
+    const gap=y-(visible?max(ht(x,z),visible(x,z)):ht(x,z));
     if(!Number.isFinite(gap))throw Error('Non-finite sample at '+[tx,tz,x,z]);
     if(gap<low){low=gap;xMin=x;zMin=z;}
     high=max(high,gap);
@@ -67,7 +67,10 @@ function inspect({pos:p,idx,detail},ranges,ht,done,end,tiles) {
     stats.triangles++;
     stats.min=min(stats.min,low);stats.max=max(stats.max,high);
     if(det>0)stats.inverted++;
-    if(low<0)stats.buried++;
+    if(low<0) {
+      stats.buried++;
+      if(detail[i]>=10)stats.carriagewayBuried++;
+    }
     if(done && (low<0 || det>0) && (!example || low<example.gap))
       example={tx,tz,gap:low,x:xMin,z:zMin,area:-det*.5,detail:detail[i]};
   }
@@ -87,6 +90,8 @@ async function run(chunk,build) {
 }
 if(seoul) {
   const {roadWorker,manifest}=await import('./lib/seoul-road-worker.mjs');
+  const {displayedGround}=await import('./lib/displayed-ground.mjs');
+  visible=await displayedGround(manifest.terrain.tiles);
   const root=new URL('../public/',import.meta.url);
   globalThis.fetch=async url=>{
     const file=new URL(url,root);

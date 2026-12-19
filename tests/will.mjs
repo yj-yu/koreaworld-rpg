@@ -19,7 +19,12 @@ async function day(won) {
   }
   return { conv: conv / 200, varied: varied / 200 };
 }
+// The weekday alone does not fix the daily allowance. Use a Wednesday
+// eight days before payday for both wallets, even when CI runs on payday.
+const realNow = Date.now, lunch = Date.parse('2026-12-16T12:00:00+09:00');
+Date.now = () => lunch;
 const poor = await day(40000), rich = await day(400000);
+Date.now = realNow;
 assert.ok(poor.conv > .7, `thin wallet eats at the convenience store (${poor.conv})`);
 assert.ok(rich.conv < .3, `with money, lunch is at a restaurant (${rich.conv})`);
 assert.ok(rich.varied > .8, `three picks in a row differ (${rich.varied})`);

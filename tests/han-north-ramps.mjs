@@ -8,7 +8,7 @@ import { HAN_BRIDGE_PROFILES as bridges, deckYAt, offsetAt, pushBridgeWalls } fr
 
 const { abs, hypot, max, min }=Math;
 const build=await roadWorker(), grid=segmentGrid(52), rows=[];
-for (const [tx,tz] of [[14,7],[-16,1],[-16,0],[-13,4],[-15,2],[-15,1]]) {
+for (const [tx,tz] of [[14,7],[-16,1],[-16,0],[-13,4],[-15,2],[-15,1],[17,13],[17,14],[16,14],[16,13]]) {
   const { roads, roadSegs }=build(tx,tz,true);
   for (const r of roads) if (!(r.flags&1) && r.c<=4) grid.add(r);
   for (const {pts:P,ys,w,c} of roadSegs) {
@@ -21,7 +21,7 @@ for (const [tx,tz] of [[14,7],[-16,1],[-16,0],[-13,4],[-15,2],[-15,1]]) {
   }
 }
 const fitted=rows.map(r=>({...r}));
-assert.equal(applyRiverGrades(fitted),35);
+assert.equal(applyRiverGrades(fitted),46);
 
 function height(s,t,x,z) {
   const y=s.r.Y, i=s.k>>1;
@@ -72,7 +72,7 @@ for (const [j,r] of rows.entries()) {
     });
   }
 }
-assert.ok(checks>=62 && probes>10000);
+assert.ok(checks>=72 && probes>12000);
 
 let openings=0, joints=0;
 for (const id of [3,4,5,17]) {
@@ -102,4 +102,4 @@ for (const id of [3,4,5,17]) {
   }
 }
 assert.equal(openings,7);
-console.log('Han north bank',joints,'joints',openings,'openings',checks,'crossing directions',probes,'samples',smallest.toFixed(2),'m minimum');
+console.log('Han north bank and Tancheon',joints,'joints',openings,'openings',checks,'crossing directions',probes,'samples',smallest.toFixed(2),'m minimum');

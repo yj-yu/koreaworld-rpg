@@ -1022,10 +1022,12 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
       const x = _cp[0], z = _cp[1], tx = _cp[2], tz = _cp[3];
       if (!coll.hasRoad(Mfloor(x / 500), Mfloor(z / 500)) || coll.roadReady?.(x, z, e.w * 0.5 + 40) === false) return;
       // 가로로 0.5m씩 훑어 보도가 아닌 도로면(차도) 구간을 찾고, 선에 가장 가까운 구간의 양 끝을 연석으로 본다.
-      const W = e.w * 0.5 + 10;
+      // Sample the pavement of this approach. A sidewalk under a deck
+      // and a ramp crossing overhead are on other levels.
+      const W = e.w * 0.5 + 10, level = surfY(e, x, z, Infinity, tx, tz);
       let best = null, bd = 1e9, a0 = NaN, near2 = -1, bR = null, bL = 0, onC = 0;
       for (let o = -W; o <= W + 1e-6; o += 0.5) {
-        const px = x - tz * o, pz = z + tx * o, kd = coll.kindAt(px, pz, e.bridge), sw = kd > 1, cw = kd === 1;
+        const px = x - tz * o, pz = z + tx * o, kd = coll.kindAt(px, pz, e.bridge, level), sw = kd > 1, cw = kd === 1;
         if ((sw || cw) && o > -2 && o < 2) near2 = 1;
         if (cw && o > -0.6 && o < 0.6) onC = 1;
         if (cw && a0 !== a0) a0 = o;
@@ -1080,6 +1082,23 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     if (e.w >= 16 && e.ow) for (let k = 2; k + 1 < N; k++) {
       if (Lf[k] > 5 && Lf[k] < e.w * .5 && Lf[k-1] - Lf[k] >= 4 && Lf[k+1] - Lf[k] >= 4 &&
           Mabs(R[k] - R[k+1]) < 1 && Mabs(R[k] - R[k-1]) < 1) Lf[k-1] = Lf[k+1] = Lf[k];
+    }
+    // A kerb on a parallel carriageway can be closer to a sample than
+    // its own kerb, especially beside a traffic island. Repair invalid
+    // cross sections as a pair, using both sides of the same neighbours.
+    // Only a separately mapped direction is expected to straddle its axis.
+    for (let i = 0, a = -1; i <= R.length; i++) {
+      if (i < R.length && (R[i]+Lf[i] < 2.45 || (e.ow || e.sep) &&
+          (R[i] < -.5 || Lf[i] < -.5 || R[i]+Lf[i] < Mmin(e.w*.55, 7)))) continue;
+      if (i > a+1) {
+        const b = i < R.length ? i : a, p = a < 0 ? b : a;
+        for (let k = a+1; k < i; k++) {
+          const t = (k-a)/(i-a);
+          R[k] = b < 0 ? e.w*.5 : R[p]*(1-t)+R[b]*t;
+          Lf[k] = b < 0 ? e.w*.5 : Lf[p]*(1-t)+Lf[b]*t;
+        }
+      }
+      a = i;
     }
     curbBudget -= N;
     const med = a => Array.from(a).sort((p, q) => p - q)[a.length >> 1];
