@@ -1632,3 +1632,27 @@ export function fuseSignals(parsed, { lights, edges, nodes, edgeBuckets, corrido
     return count;
 }
 
+
+// 기기 성능에 맞춘 교통량(단순화, 실제 교통량이 아님): 평균 프레임 시간이 길게 이어지면 도로의 일반 차를 10%씩 줄이고(최대 50%),
+//   여유가 오래 이어지면 10%씩 되돌린다. 끄는 차는 멀리 있을 때만 사라진다(traffic off 판정에 곱함). 버스, 경찰, 구급차는 그대로.
+//   저사양(휴대폰)은 30 fps, 나머지는 45 fps 아래를 느리다고 본다. 자동화 브라우저(시험)는 늘 100% (node 시험도 100%, globalThis.__koopDevTraffic = 1 이면 켬, 0과 1 사이 값이면 그 몫으로 고정)
+export function devTraffic(toast) {
+  let last = 0, ema = 0, k = 1, slow = 0, fast = 0, told = 1, tT = -1e9;
+  return (now, low) => {
+    const d = last ? now - last : 0; last = now;
+    const F = globalThis.__koopDevTraffic;
+    if (F > 0 && F < 1) return (k = F); // 시험용 고정 몫
+    if (F !== 1 && (!globalThis.document || globalThis.navigator?.webdriver || F === 0)) return (k = 1);
+    if (!(d > 0) || d > 250) return k; // 숨긴 탭, 순간이동 끊김은 빼고 잰다
+    ema = ema ? ema + (d - ema) * .03 : d;
+    const hi = low ? 36 : 23, lo = low ? 27 : 15;
+    slow = ema > hi ? slow + d : 0; fast = ema < lo ? fast + d : 0;
+    if (slow > 4000 && k > .5) { k = Math.round(k * 10 - 1) / 10; slow = 0; }
+    else if (fast > 15000 && k < 1) { k = Math.round(k * 10 + 1) / 10; fast = 0; }
+    if (k !== told && now - tT > 60000) {
+      tT = now; told = k;
+      toast(k < 1 ? '기기 성능에 맞춰 도로의 차를 {0}% 줄였어요.'.replace('{0}', Math.round((1 - k) * 100)) : '기기에 여유가 생겨 도로의 차를 다시 모두 보여 줘요.');
+    }
+    return k;
+  };
+}

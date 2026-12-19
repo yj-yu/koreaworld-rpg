@@ -15014,5 +15014,7 @@
   "추천 시간대 적용": "Use recommended time",
   "항공기": "Aircraft",
   "항공기 선택": "Choose aircraft",
-  "현재 차량": "Current vehicle"
+  "현재 차량": "Current vehicle",
+  "기기 성능에 맞춰 도로의 차를 {0}% 줄였어요.": "Fewer cars on the road ({0}% fewer) to keep this device smooth.",
+  "기기에 여유가 생겨 도로의 차를 다시 모두 보여 줘요.": "This device has room again, so all cars are back on the road."
 }

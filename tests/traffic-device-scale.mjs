@@ -1,0 +1,20 @@
+// 기기 성능에 맞춘 교통량(public/traffic-ext/regional.js devTraffic): 느린 프레임이 이어질 때만 10%씩, 최대 50%, 여유가 오래 가면 되돌림
+import assert from 'node:assert/strict';
+import { devTraffic } from '../public/traffic-ext/regional.js';
+globalThis.__koopDevTraffic = 1;
+const toasts = [], f = devTraffic(m => toasts.push(m));
+let t = 0, k = 1;
+const run = (ms, frame, low = false) => { for (const end = t + ms; t < end; t += frame) k = f(t, low); return k; };
+assert.equal(run(20000, 16.7), 1, '60 fps keeps every car');
+assert.equal(run(3000, 30), 1, 'a short slow spell changes nothing');
+assert.equal(run(2000, 1000), 1, 'hitches over 250 ms are ignored');
+assert.equal(run(4500, 30), .9, 'slow for 4 s: 10% fewer');
+assert.equal(run(60000, 30), .5, 'never below half');
+assert.equal(toasts.length, 2, 'notices at most once a minute');
+assert.match(toasts[0], /10% 줄였어요/);
+assert.equal(run(16000, 10), .6, 'room again: 10% back after 15 s');
+assert.equal(run(200000, 10), 1, 'back to full');
+assert.equal(devTraffic(() => {})(0, true) && run(10000, 30, true), 1, 'phones: 33 fps is fine');
+globalThis.__koopDevTraffic = .7; assert.equal(f(t + 16, false), .7, 'fixed share for tests');
+globalThis.__koopDevTraffic = 0; assert.equal(f(t + 32, false), 1, 'off');
+console.log('traffic device scale ok', toasts.length);
