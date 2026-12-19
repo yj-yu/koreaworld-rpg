@@ -1323,9 +1323,15 @@ export function createShelterWait(riders, opt = {}) {
         q.service = data.platform(q.x, q.z, q.ux, q.uz, minute);
         for (const a of q.line) if (a._rd === 10 && !q.service?.active.some(r => r.route.no === a._waitNo)) chooseLine(q, a);
       }
-      const ev = evCrowd(q.x, q.z);
-      const want = q.service?.queue != null ? Math.min(WAIT_SEOUL[1], Math.floor(q.service.queue * ev + (q.hk % 100) / 100))
-        : opt.seoul ? waitTarget(h, q.hk, !!ctx.we, ev, WAIT_SEOUL[0], WAIT_SEOUL[1]) : waitTarget(h, q.hk, !!ctx.we, ev);
+      let want;
+      if (opt.seoul) {
+        const ev = evCrowd(q.x, q.z);
+        want = q.service?.queue != null
+          ? Math.min(WAIT_SEOUL[1], Math.floor(q.service.queue * ev + (q.hk % 100) / 100))
+          : waitTarget(h, q.hk, !!ctx.we, ev, WAIT_SEOUL[0], WAIT_SEOUL[1]);
+      } else {
+        want = waitTarget(h, q.hk, !!ctx.we, evCrowd(q.x, q.z));
+      }
       if ((q.t -= dt) <= 0 && q.line.length < want) {
         q.t = 5 + (q.hk + stats.joined) % 5;
         let a = (crowd || []).filter(v => idle(v) && Math.hypot(v.x - q.x, v.z - q.z) < 35).sort((u, v) => Math.hypot(u.x - q.x, u.z - q.z) - Math.hypot(v.x - q.x, v.z - q.z))[0];
