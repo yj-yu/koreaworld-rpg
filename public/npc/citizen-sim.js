@@ -155,16 +155,17 @@ export const WEEKEND = { work: 0.249, shopWork: 0.661, acad: 0.292, o1: [0.768, 
 const farMemo = new WeakMap();
 function farDest(P, anchor, r) {
   let F = farMemo.get(P.zStart);
-  if (!F || F.decay !== WEEKEND.farDecay) {
+  if (!F || F.decay !== WEEKEND.farDecay || F.fv !== (P.farV | 0)) {
     const Z = P.zStart.length - 1, cx = new Float64Array(Z), cz = new Float64Array(Z), wt = new Float64Array(Z), at = new Float64Array(P.cap.n);
+    const fw = P.farW; // 연구 층의 구별 주말 끌림 보정 (없으면 1, research/seoulsim/engine.mjs calibrateWeekend)
     for (let z = 0; z < Z; z++) {
       const s = P.zStart[z], e = P.zStart[z + 1]; let n = 0;
-      for (let k = s; k < e; k++) { const c = P.zChunks[k]; cx[z] += P.cap.tx[c]; cz[z] += P.cap.tz[c]; n++; at[k] = (k > s ? at[k - 1] : 0) + P.cap.retail[c] + P.cap.leisure[c]; }
+      for (let k = s; k < e; k++) { const c = P.zChunks[k]; cx[z] += P.cap.tx[c]; cz[z] += P.cap.tz[c]; n++; at[k] = (k > s ? at[k - 1] : 0) + (P.cap.retail[c] + P.cap.leisure[c]) * (fw ? fw[c] : 1); }
       if (n) { cx[z] /= n; cz[z] /= n; } wt[z] = e > s ? at[e - 1] : 0;
     }
     const od = new Float64Array(Z * Z);
     for (let a = 0; a < Z; a++) { let t = 0; for (let b = 0; b < Z; b++) od[a * Z + b] = t += wt[b] * Math.exp(-Math.hypot(cx[a] - cx[b], cz[a] - cz[b]) / WEEKEND.farDecay); }
-    F = { Z, od, at, decay: WEEKEND.farDecay }; farMemo.set(P.zStart, F);
+    F = { Z, od, at, decay: WEEKEND.farDecay, fv: P.farV | 0 }; farMemo.set(P.zStart, F);
   }
   const a = P.zOf[anchor], b = pick(F.od, r(), a * F.Z, a * F.Z + F.Z) - a * F.Z, s = P.zStart[b], e = P.zStart[b + 1];
   return e > s && F.at[e - 1] > 0 ? P.zChunks[pick(F.at, r(), s, e)] : anchor;
@@ -174,6 +175,7 @@ function farDest(P, anchor, r) {
 // 학생(STUDENT)은 대학생과 고등학생이 섞여 있어 사람마다 반은 대학 달력(추정: 재학생 수가 비슷함, 대학 약 290만, 중고 약 260만).
 let TERM = null;
 export const setTerm = fn => { TERM = typeof fn === 'function' ? fn : null; };
+const WORK_SD = [1.5, 2.2];
 export function daySchedule(P, i, day, weekend, seg) {
   const r = mulberry32(hash2(P.seeds[i], day)), h = P.home[i], w = P.work[i], ro = P.role[i];
   // 방학인 날의 학생, 아이는 집 중심 일과 (학생 일부는 방학 특강 학원)
@@ -202,8 +204,12 @@ export function daySchedule(P, i, day, weekend, seg) {
   }
   if (commuter) {
     const kid = ro === ROLE.CHILD, stu = ro === ROLE.STUDENT, shop = ro === ROLE.SHOPKEEPER;
-    const leave = shop ? gauss(r, 9.4, 0.5) : kid ? gauss(r, 8.25, 0.2) : stu ? gauss(r, 7.6, 0.4) : gauss(r, 7.9, 0.6);
-    const end = shop ? gauss(r, 21.3, 0.6) : kid ? gauss(r, 14.3, 0.5) : stu ? gauss(r, 16.6, 1.2) : gauss(r, 18.7, 0.8);
+    // 직장인 출퇴근 시각의 퍼짐 (WORK_SD): 전에는 집 나서기 표준편차 0.6시간, 퇴근 0.8시간이라 도심 구 생활인구가 7시에 실제보다 25% 적고
+    //   8 ~ 9시에 10% 많고, 18시에 22% 많고 20 ~ 22시에 18% 적었다 (서울 생활인구 OA-15439, 중구). 짝수 번째 구 13곳의 평일 곡선에 맞춰
+    //   1.5, 2.2시간으로 넓혔고, 맞추지 않은 홀수 번째 구 12곳에서도 평일 NRMSE가 0.044에서 0.029로 줄었다. 한 정규분포가 유연근무, 교대,
+    //   시간제, 야근, 퇴근 뒤 저녁 자리를 뭉뚱그려 대신하는 값이라 개인의 근무 시간 분포로 읽으면 안 된다 (추정, docs/research/frontiers).
+    const leave = shop ? gauss(r, 9.4, 0.5) : kid ? gauss(r, 8.25, 0.2) : stu ? gauss(r, 7.6, 0.4) : gauss(r, 7.9, WORK_SD[0]);
+    const end = shop ? gauss(r, 21.3, 0.6) : kid ? gauss(r, 14.3, 0.5) : stu ? gauss(r, 16.6, 1.2) : gauss(r, 18.7, WORK_SD[1]);
     push(leave, ACT.HOME, h);
     go(w, kid || stu ? ACT.SCHOOL : ACT.WORK, Math.max(leave + 1, 11.8 + r() * 0.4));
     if (!kid && !shop && r() < (stu ? 0.5 : 0.72)) { const l = nearbyRetail(P, w, r), s0 = t; go(l, ACT.OUT, s0 + 0.35 + r() * 0.5); go(w, kid || stu ? ACT.SCHOOL : ACT.WORK, Math.max(t + 0.5, end)); }

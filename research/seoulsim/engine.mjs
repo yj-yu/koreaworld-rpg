@@ -206,7 +206,7 @@ export function formGroups(W, P, targets) {
 
 // Schedule adapter: the game's closed-form daySchedule needs a P-like object with zone tables
 function schedView(W, P) {
-  return { cap: W.cap, zOf: W.zOf, zStart: W.zStart, zChunks: W.zChunks, zRetail: W.zRetail, zLeis: W.zLeis, home: P.home, work: P.work, role: P.role, seeds: P.seeds };
+  return { cap: W.cap, zOf: W.zOf, zStart: W.zStart, zChunks: W.zChunks, zRetail: W.zRetail, zLeis: W.zLeis, home: P.home, work: P.work, role: P.role, seeds: P.seeds, farW: P.farW, farV: P.farV };
 }
 
 // Location of agent at hour midpoint from a segment buffer: [chunk, act]
@@ -273,9 +273,35 @@ class PairTable {
   }
 }
 
+// Weekend attraction: district factors B_g on the far outing destination weights so simulated weekend 14:00 presence
+// matches observed (the weekend twin of calibrate; every other weekend hour stays held out).
+export function calibrateWeekend(W, P, inputs, opt = {}) {
+  const iters = opt.iters ?? 8, gain = opt.gain ?? 3, obs = inputs.living.gus.map(g => inputs.living.tot[g].we[14]), B = new Float64Array(W.G).fill(1), log = [];
+  const away = opt.weekendAway ?? WEEKEND_AWAY;
+  P.farW = new Float64Array(W.cap.n).fill(1); P.farV = (P.farV | 0) + 1;
+  for (let it = 0; it <= iters; it++) {
+    const sim = presenceAt(W, P, 14, true, 5).map(v => v * (1 - away));
+    const err = Math.sqrt(sim.reduce((s, v, g) => s + (v - obs[g]) ** 2, 0) / W.G) / (obs.reduce((a, b) => a + b, 0) / W.G);
+    log.push({ iter: it, nrmse14: +err.toFixed(5) });
+    if (it === iters) break;
+    for (let g = 0; g < W.G; g++) if (sim[g] > 0) B[g] = Math.min(8, Math.max(0.125, B[g] * Math.pow(obs[g] / sim[g], gain)));
+    for (let c = 0; c < W.cap.n; c++) P.farW[c] = W.gu[c] >= 0 ? B[W.gu[c]] : 1;
+    P.farV++;
+  }
+  P.B = B;
+  return log;
+}
+
 // 4. Simulation -------------------------------------------------------------------------------------
+// Residents away from Seoul for a whole weekend (trips, family visits). Without it the weekend living population was 2.2 to
+// 4.5% too high at every hour, 03:00 included, because the resident level comes from weekdays. 0.03 is fitted to the weekend
+// cells of the 13 even index districts (estimate, no published share used); the 12 held out districts improve too
+// (docs/research/frontiers/findings/2026-12-20-weekend-away.md). Simplification: only district presence leaves; the agent's
+// trips, time use and contacts for that weekend are still counted.
+export const WEEKEND_AWAY = 0.03;
+const awayWeekend = (P, i, week, share) => share > 0 && !P.ext[i] && h32(P.seeds[i], week, 91) / 4294967296 < share;
 export function simulate(W, P, inputs, opt = {}) {
-  const days = opt.days ?? 7, startDow = opt.startDow ?? 0, wfh = opt.wfh ?? 0, ct = inputs.targets.contacts, N = P.N, B = AGE_BANDS.length, G = W.G, L = LAYERS.length;
+  const days = opt.days ?? 7, startDow = opt.startDow ?? 0, wfh = opt.wfh ?? 0, away = opt.weekendAway ?? WEEKEND_AWAY, ct = inputs.targets.contacts, N = P.N, B = AGE_BANDS.length, G = W.G, L = LAYERS.length;
   const SV = schedView(W, P), seg = new Float32Array(SEG * MAX_SEG), out = [0, 0];
   const loc = new Uint16Array(24 * N), act = new Uint8Array(24 * N);
   // accumulators
@@ -309,7 +335,8 @@ export function simulate(W, P, inputs, opt = {}) {
     // optional observer: hourly chunk (loc) and activity (act) of every agent for this day, read only (research/seoulsim/social.mjs)
     opt.onDay?.(d, weekend, loc, act);
     // presence per district (inbound commuters count only while inside Seoul)
-    for (let h = 0; h < 24; h++) for (let i = 0; i < N; i++) { const a = act[h * N + i]; if (P.ext[i] && a === ACT.HOME) continue; const g = W.gu[loc[h * N + i]]; if (g >= 0) presence[dt][g][h] += P.scale; }
+    const wk = Math.floor((startDow + d) / 7);
+    for (let h = 0; h < 24; h++) for (let i = 0; i < N; i++) { const a = act[h * N + i]; if (P.ext[i] && a === ACT.HOME) continue; if (weekend && awayWeekend(P, i, wk, away)) continue; const g = W.gu[loc[h * N + i]]; if (g >= 0) presence[dt][g][h] += P.scale; }
     // household layer: co-present at home while awake (07 to 23) at least one hour
     for (let hId = 0; hId + 1 < P.hhStart.length; hId++) {
       const s = P.hhStart[hId], e = P.hhStart[hId + 1];
@@ -422,7 +449,7 @@ export function metrics(W, P, S, inputs, E) {
       for (let g = 0; g < G; g++) {
         const sim = S.presence[dt][g][h] / nd, obs = lp.tot[lp.gus[g]][dt][h];
         rows.push({ gu: lp.gus[g], name: W.guName[g], day: dt, hour: h, sim: Math.round(sim), obs });
-        (dt === 'wd' && h === 14 ? cal : hold).s.push(sim); (dt === 'wd' && h === 14 ? cal : hold).o.push(obs);
+        { const c = h === 14 && (dt === 'wd' || !!P.B) ? cal : hold; c.s.push(sim); c.o.push(obs); }
         mn += Math.min(sim, obs); sm += sim; so += obs;
       }
       hourCpc.push({ day: dt, hour: h, cpc: r4(2 * mn / (sm + so)) });
@@ -437,7 +464,7 @@ export function metrics(W, P, S, inputs, E) {
   for (const dt of ['wd', 'we']) { if (!S.dayCount[dt]) continue; for (let g = 0; g < G; g++) { const s = Array.from(S.presence[dt][g]), o = lp.tot[lp.gus[g]][dt], v = pearson(s, o); shapeR.push(v); shapeBy[dt].push(v); } }
   // change relative to 03:00 in held out cells: tests the daily dynamics, not the resident level that is an input
   const dl = { s: [], o: [] };
-  for (const dt of ['wd', 'we']) { const nd = S.dayCount[dt]; if (!nd) continue; for (let g = 0; g < G; g++) for (let h = 0; h < 24; h++) { if (h === 3 || (dt === 'wd' && h === 14)) continue; dl.s.push((S.presence[dt][g][h] - S.presence[dt][g][3]) / nd); dl.o.push(lp.tot[lp.gus[g]][dt][h] - lp.tot[lp.gus[g]][dt][3]); } }
+  for (const dt of ['wd', 'we']) { const nd = S.dayCount[dt]; if (!nd) continue; for (let g = 0; g < G; g++) for (let h = 0; h < 24; h++) { if (h === 3 || (h === 14 && (dt === 'wd' || !!P.B))) continue; dl.s.push((S.presence[dt][g][h] - S.presence[dt][g][3]) / nd); dl.o.push(lp.tot[lp.gus[g]][dt][h] - lp.tot[lp.gus[g]][dt][3]); } }
   // contacts
   const days = S.days, mat = {};
   LAYERS.forEach((ly, l) => { mat[ly] = []; for (let a = 0; a < B; a++) { const row = []; for (let b = 0; b < B; b++) row.push(r4(S.contactMat[(l * B + a) * B + b] / Math.max(1, S.bandCount[a] * days))); mat[ly].push(row); } });
@@ -472,12 +499,13 @@ export function metrics(W, P, S, inputs, E) {
 export function run(opt = {}, inputs = loadInputs()) {
   const t0 = Date.now(), W = world(inputs), P = synthesize(W, inputs, opt), timing = {};
   timing.synthesizeMs = Date.now() - t0;
-  let calLog = [];
+  let calLog = [], calLogWe = [];
   if (opt.calibrate !== false) calLog = calibrate(W, P, inputs, opt); else assignDestinations(W, P, opt);
+  if (opt.calibrate !== false && opt.calibrateWeekend !== false) calLogWe = calibrateWeekend(W, P, inputs, opt.weekendCal);
   timing.calibrateMs = Date.now() - t0 - timing.synthesizeMs;
   formGroups(W, P, inputs.targets);
   const t1 = Date.now(), S = simulate(W, P, inputs, opt); timing.simulateMs = Date.now() - t1;
   const E = buildNetwork(P, S, opt), net = networkStats(W, P, E, opt), M = metrics(W, P, S, inputs, E);
   timing.totalMs = Date.now() - t0;
-  return { W, P, S, E, M: { ...M, network: net, calibration: { log: calLog, attraction: Object.fromEntries(W.guName.map((n, g) => [n, r4(P.A[g])])) } }, timing };
+  return { W, P, S, E, M: { ...M, network: net, calibration: { log: calLog, attraction: Object.fromEntries(W.guName.map((n, g) => [n, r4(P.A[g])])), weekendLog: calLogWe, weekendAttraction: P.B ? Object.fromEntries(W.guName.map((n, g) => [n, r4(P.B[g])])) : null } }, timing };
 }

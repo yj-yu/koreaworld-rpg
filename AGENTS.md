@@ -52,6 +52,7 @@ The exception covers the player's powers, not the world they act on. The citizen
 - Make the game deeper and more finished every day. Polish what exists before adding more, and cut what does not earn its place.
 - Stay critical. After each change, look at it as a harsh critic would: is it real, is it fun, is it clear, is it fast? Fix what the critique finds before calling it done.
 - Push creativity as far as it goes. Look for the idea nobody has tried, then hold it to the same realism and quality bar.
+- Research questions and findings worth more than a game fix (urban design, sociology, economics, policy, Korean studies, history, music, computational social science, agent-based modelling, social world models and more) go in [docs/research/frontiers](docs/research/frontiers/README.md): pick an open question, add one file per finding, and grade it honestly.
 
 ## 6. Flow
 
@@ -136,6 +137,7 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 - 게임의 깊이와 완성도를 매일 끌어올립니다. 더하기 전에 있는 것을 다듬고, 제 몫을 못 하는 것은 덜어 냅니다.
 - 늘 비판적인 자세를 지킵니다. 바꿀 때마다 깐깐한 비평가의 눈으로 다시 봅니다. 실제와 맞는지, 재미있는지, 알기 쉬운지, 빠른지. 비평에서 나온 문제를 고친 뒤에야 끝났다고 합니다.
 - 창의성을 끝까지 밀어붙입니다. 아무도 해 보지 않은 생각을 찾고, 그것도 같은 사실성과 품질 기준으로 다듬습니다.
+- 게임 개선을 넘어 학문적으로 값진 질문과 결과(도시 설계, 사회학, 경제학, 정책, 한국학, 국사, 음악, computational social science, Agent-Based Modeling, social world model 등)는 [docs/research/frontiers](docs/research/frontiers/README.md)에 남깁니다. 열린 질문을 고르고, 결과 하나에 파일 하나를 더하고, 등급을 정직하게 매깁니다.
 
 ## 6. 작업 흐름
 

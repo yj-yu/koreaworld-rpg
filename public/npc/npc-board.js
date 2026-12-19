@@ -4,7 +4,7 @@ import { districtContext } from '../ui/district-context.js';
 // 서울 전체가 지금 집, 일터, 이동, 외출에 몇 퍼센트씩 있는지와 하루 흐름, 거리에서 본 만남 통계를 함께 보여 준다.
 // 찾아가기: 그 사람이 있는 곳으로 순간 이동(밖에 있으면 군중 속에 그 사람을 세우고 바로 옆으로), 이 사람으로 살기: 빙의.
 // 욕구, 기분, 생각은 일과에서 계산한 추정치다(실측 아님).
-import { dailyNeeds } from './daily-life.js';
+import { dailyNeeds, bedHour } from './daily-life.js';
 import { isRestDay } from '../lib/kr-holidays.js';
 import { ACT, ROLE, NO_CHUNK, visibleChunk } from './citizen-sim.js';
 
@@ -63,7 +63,7 @@ export function create(S) {
     const md = S.minds?.get(n.uuid)?.thought; if (md) return md; // 마음 층 서버가 준 생각(기억, 성찰에서)
     const T = J().th, a = st[0], kid = n.age < 20, ps = !kid && PY?.state(n), pt = ps && J().psy?.[ps.r.friend ? 'friend' : ps.t.sit];
     if (pt && /^(lonely|relief|st_|busy|low|good)/.test(ps.t.sit) && (Math.floor(h * 2) + n.uuid.length) % 3) return pt[n.displayName.charCodeAt(1) % pt.length]; // 마음 상태가 두드러지면 그 생각
-    const k = a === ACT.HOME ? (h >= 23 || h < 6 ? 'sleep' : 'home') : a === ACT.TRANSIT ? 'move' : a === ACT.OUT ? 'out' : kid ? 'school' : 'work';
+    const bed = bedHour(n), k = a === ACT.HOME ? (h >= bed || h < 6 && h >= bed - 24 ? 'sleep' : 'home') : a === ACT.TRANSIT ? 'move' : a === ACT.OUT ? 'out' : kid ? 'school' : 'work';
     const arr = T[k]; return arr[(n.uuid.length + Math.floor(h * 2) + n.displayName.charCodeAt(1)) % arr.length];
   }
 

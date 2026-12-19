@@ -28,11 +28,28 @@ export function advanceLife(S, minutes) {
   if (onlineHour() == null && Number.isFinite(S.simClockH) && minutes > 0) S.simClockH = (S.simClockH + minutes / 60) % 24;
 }
 
+// 잠드는 시각. 전에는 모든 시민이 23시 정각에 잠들었다 (밤잠이 평일 7.9시간으로 실제보다 30분쯤 길고, 온 도시가 같은 순간에 잠드는 것).
+//   평균은 통계청 2024년 생활시간조사의 10세 이상 평균 취침 시각 23시 28분(2025-07-28 발표)에 맞춘다.
+//   나이대별 차이(BED_AGE)와 사람마다의 흩어짐(앞뒤 54분, 삼각 분포)은 공표값이 없어 추정이다: 같은 조사의 나이대별 수면 시간
+//   (20대 8시간 26분, 50대 7시간 40분, 60세 이상 7시간 58분)과 젊을수록 늦게 자는 경향만 따랐다. 요일 차이는 넣지 않았다 (단순화).
+//   BED_BASE는 10세 이상 나이 구성(추정: 10대 10%, 20대 13%, 30대 14%, 40대 17%, 50대 18%, 60세 이상 28%)에서 평균이 23시 28분이 되게 둔 값.
+const BED_BASE = 23.62, BED_AGE = [-.3, -.3, .55, .3, .05, -.15, -.75];
+const bedHash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
+export function bedHour(n) {
+  if (n._bed != null) return n._bed;
+  const h = bedHash(String(n.uuid ?? n.name ?? '') + ':bed'), tri = ((h & 65535) + (h >>> 16)) / 65535 - 1;
+  const bed = BED_BASE + BED_AGE[Math.min(6, Math.floor((n.age ?? 40) / 10))] + tri * .9;
+  try { Object.defineProperty(n, '_bed', { value: bed, enumerable: false }); } catch { /* 얼린 객체 */ }
+  return bed; // 24를 넘으면 자정 뒤 (24.5 = 0시 30분)
+}
+
 // 미리 만든 일과는 수면 이유가 따로 있다. 도시 모형은 야간 근무자의 낮잠 시간도 고려한다.
 export function sleepPeriod(n, row, h) {
   if (row[2] !== 'home_rest') return false;
+  const night = n.plan?.[0]?.[2] === 'work_focus', bed = night ? 0 : bedHour(n);
+  if (!night && h < 7 && h < bed - 24) return false; // 자정을 넘겨 자는 사람
   if (row[6] === 'sleep') return true;
-  return n.plan?.[0]?.[2] === 'work_focus' ? h >= 7 && h < 15 : h >= 23 || h < 7;
+  return night ? h >= 7 && h < 15 : h >= bed || h < 7;
 }
 
 // 일과 완료는 하루 동안 유효하다. 자정을 넘긴 뒤 끝난 작업은 새 날의 같은 일정을 완료시키지 않는다.

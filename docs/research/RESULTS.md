@@ -6,6 +6,8 @@ Values are means over seeds with 95% t intervals in brackets. Methods: [SEOULSIM
 
 ## 1. Validation against the Seoul living population (OA-15439, 2025)
 
+Note 2026-12-19: the tables below predate the wider commute time spread in `daySchedule`. With it (200,000 agents, seeds 1,2,3) the held out NRMSE is 0.039, the change from 03:00 r 0.978 and the weekday curve median r 0.974; see [frontiers/findings/2026-12-19-commute-spread.md](frontiers/findings/2026-12-19-commute-spread.md). With the weekend away share added on 2026-12-20 the held out NRMSE is 0.033 ([finding](frontiers/findings/2026-12-20-weekend-away.md)). With district weekend attraction factors fitted to weekend 14:00 (that cell then leaves the held out set) it is 0.026 ([finding](frontiers/findings/2026-12-20-weekend-attraction.md)). Rerun `experiments.mjs` to refresh every table.
+
 Calibration uses the 25 weekday observations at 14:00. The holdout combines 575 other weekday observations and all 600 weekend observations across the 25 districts.
 
 서울 25개 구의 평일 14시 생활인구로 모형을 보정했다. 평일의 다른 시간대 575개와 주말 600개를 합한 1,175개 관측값으로 모형을 평가했다.
