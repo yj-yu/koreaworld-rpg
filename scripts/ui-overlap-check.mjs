@@ -537,7 +537,7 @@ async function runPoss(pw, vp, lang) {
       if (process.env.CI) await p.evaluate(() => { window.__game.st.fpsCap = 8; });
       await checkJourney(p, touch, sample);
       if (!touch) await checkClockAndNews(p);
-    } else await walkWithCitizen(p, touch, sample, setTag, selected, res);
+    } else await walkWithCitizen(p, touch, sample, setTag, selected, res, log);
     const r = await p.evaluate(() => ({ ov: [...window.__uo.seen.values()], off: [...window.__uo.off.values()], notes: [...window.__uo.notes.values()], cut: [...window.__uo.cut.values()] }));
     res.overlaps = r.ov; res.off = r.off; res.cut = r.cut; res.notes = r.notes;
   } catch (e) { res.error = String(e.stack || e).slice(0, 620); }
@@ -547,7 +547,7 @@ async function runPoss(pw, vp, lang) {
   return res;
 }
 
-async function walkWithCitizen(p, touch, sample, setTag, selected, res) {
+async function walkWithCitizen(p, touch, sample, setTag, selected, res, log) {
     await p.waitForTimeout(6000);
     await p.evaluate(() => { window.__uo.shown('#npc-life-btn'); window.__uo.shown('#hud'); });
     await sample('poss');
