@@ -37,6 +37,8 @@ assert.ok(!sd.some(e => e.k === 'jam' && /출근/.test(e.n)), 'no commute jams o
 assert.ok(ev('2027-02-04T12:00').some(e => e.k === 'mkt'), 'markets busy before holiday');
 // 추석 2027-09-15, 다음날 귀경
 assert.ok(ev('2027-09-16T15:00').some(e => /귀경/.test(e.n)), 'chuseok return');
+assert.ok(ev('2033-09-08T12:00').some(e => e.k === 'hol' && e.city === .55), 'Chuseok in a leap eleventh month year');
+assert.ok(ev('2046-02-05T10:00').some(e => e.k === 'hol' && /귀성/.test(e.n)), 'Seollal at the end of the replay window');
 
 // 축제: 2026-10-03(토, 첫째 토요일) 불꽃 축제와 개천절, 4월 벚꽃, 12월 31일 제야의 종
 const oct3 = ev('2026-10-03T19:00');

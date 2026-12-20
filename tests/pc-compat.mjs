@@ -1,13 +1,15 @@
 // This file is included by the existing CI sweep of tests/*.mjs.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { encodeTexture, texturePack } from '../tools/pc/ue-textures.mjs';
 import { NodeIO } from '@gltf-transform/core';
 import { surfaceAt, shoreChannels } from '../tools/pc/surface.mjs';
-import { throwStone } from '../tools/pc/stone.mjs';
+import { stageRules } from '../tools/pc/runtime.mjs';
+import { checkShore, throwStone } from '../tools/pc/stone.mjs';
 import { catalog, inspect, resolveAsset } from '../tools/pc/catalog.mjs';
 import { authoredVariant, encodeMesh, toUE } from '../tools/pc/unreal.mjs';
 import { toEditor, fromEditor } from '../tools/pc/layout.mjs';
@@ -33,7 +35,8 @@ assert.throws(() => snapshot({ ...input, timeline: [{ week: 1, patch: { minWage:
 assert.throws(() => snapshot({ ...input, timeline: [null] }), /timeline/);
 assert.throws(() => snapshot({ ...input, tile: [1000, 1000] }), /outside/);
 const area = { anchor: [5000, 0, -8000], origin: JSON.parse(read('public/chunks/manifest.json')).origin };
-const weekday = simulateDay(input, area);
+const metadata = { ...area, world: input.world, schema: 1, tile: [5, -8] };
+const weekday = simulateDay(input, metadata);
 assert.equal(weekday.samples.length, 48);
 assert.equal(weekday.sun.track.length, 48);
 assert.ok(weekday.sun.track[0].sun.alt < 0 && weekday.sun.track[25].sun.alt > 25 &&
@@ -49,6 +52,58 @@ assert.equal(newYear.samples[47].kst.hour, 23.5);
 assert.equal(newYear.alternativeEconomy.minWage, 11500);
 assert.deepEqual(newYear.residents.map(r => r.id), weekday.residents.map(r => r.id));
 assert.throws(() => simulateDay(input, area, 0.25), /invalid/);
+assert.throws(() => simulateDay({ ...input, utcMs: String(input.utcMs) }, area), /invalid utcMs/);
+assert.throws(() => simulateDay({ ...input, tile: [11, -14] }, metadata), /tile/);
+for (const patch of [
+  { world: 'other' }, { schema: 2 }, { tile: [5, -7] }, { tile: ['5', -8] },
+  { anchor: [5000, 0] }, { anchor: [5000, 0, -7000] },
+  { origin: { ...area.origin, kx: 0 } }, { origin: { ...area.origin, kz: 1 } },
+  { origin: { ...area.origin, lat: null } },
+]) assert.throws(() => simulateDay(input, { ...metadata, ...patch }), /world|terrain/);
+
+// Only the assumed wage should change, even when a later policy combines
+// a wage and a tax change. Week zero precedes the experiment.
+{
+  const timeline = [
+    { week: 0, patch: { minWage: 10500, baseRate: 4.25, vat: .12 } },
+    { week: 1, patch: { smallBizSubsidy: 25000, minWage: 10990 } },
+    { week: 1, patch: { basicPension: 360000 } },
+    { week: 2, patch: { minWage: 11010, vat: .115 } },
+    { week: 3, patch: { minWage: 11050 } },
+  ];
+  const custom = { ...input, timeline };
+  const before = structuredClone(custom);
+  const run = simulateDay(custom, area, 17, 12050);
+  const replay = patchList => snapshot({ ...input, utcMs: run.samples[0].utcMs, timeline: patchList });
+  assert.deepEqual(run.samples[0], replay(timeline));
+  assert.equal(run.alternativeEconomy.rate, run.samples[0].economy.rate);
+  assert.equal(run.alternativeEconomy.minWage, 12050);
+  assert.deepEqual(run.alternativeEconomy, replay([
+    timeline[0],
+    { week: 1, patch: { smallBizSubsidy: 25000, minWage: 12050 } },
+    timeline[2],
+    { week: 2, patch: { vat: .115 } },
+  ]).economy);
+  assert.deepEqual(custom, before);
+  assert.deepEqual(run.residents, newYear.residents);
+  assert.deepEqual(run.sun, newYear.sun);
+  const early = simulateDay({ ...input, utcMs: Date.parse(noon.bakedAt + 'T00:00:00+09:00'), timeline }, area);
+  assert.deepEqual(early.alternativeEconomy, early.samples[0].economy);
+}
+
+// The browser records real switches and clears caps with null. Numeric
+// switch values from older PC snapshots are accepted only as zero or one.
+for (const patch of [{ autoRate: 5 }, { autoRate: null }, { baseRate: null }, { vat: false }, { unknown: 1 }]) {
+  assert.throws(() => snapshot({ ...input, timeline: [{ week: 0, patch }] }), /timeline/);
+}
+const ratePath = autoRate => snapshot({ ...input, timeline: [
+  { week: 0, patch: { autoRate, rentCapPct: 2, commRentCapPct: 1 } },
+  { week: 1, patch: { rentCapPct: null, commRentCapPct: null } },
+] }).economy;
+assert.deepEqual(ratePath(true), ratePath(1));
+assert.deepEqual(ratePath(false), ratePath(0));
+assert.notEqual(ratePath(true).rate, ratePath(false).rate);
+
 const stamps = {
   cities: { seoul: input.utcMs }, quiz: { river: 1 },
   tour: {
@@ -117,6 +172,16 @@ for (const [i, [t, x, y, z]] of launch.points.entries()) {
 for (const invalid of [[6001, 0, 1, 0], [-1, 0, 0, 0], [500, 1e6, 2, 0], [1, 0, 13, 0], [0, 0, 0, 1.1]])
   assert.throws(() => throwStone(profile, ...invalid), /invalid local throw/);
 
+const bank = { ...profile, spacing: .25, surface: Array(209).fill(30), period: 1.2, limit: 6, maximum: 12 };
+assert.deepEqual(throwStone(bank, 600, 999999, 4, 2), launch);
+for (const patch of [
+  { direction: [-1] }, { direction: [2, 0, -1] }, { direction: [0, 1, 0] },
+  { origin: [318, null, 410] }, { spacing: 0 }, { surface: profile.surface.with(12, null) },
+]) assert.throws(() => throwStone({ ...profile, ...patch }, 600, 999999, 4, 2), /profile/);
+assert.throws(() => throwStone({ ...profile, surface: [30, 30] }, 600, 999999, 4, 2), /stream/);
+for (const patch of [{ period: 0 }, { maximum: 1 }, { surface: bank.surface.slice(0, 65) }])
+  assert.throws(() => checkShore({ ...bank, ...patch }, true), /profile/);
+
 const rows = JSON.parse(read('public/chunks/bake_5_-8.json'));
 const layout = toEditor(rows, 5, -8);
 const back = instances => fromEditor(rows, 5, -8, { ...layout, instances });
@@ -136,6 +201,20 @@ assert.throws(() => back(rest), /missing/);
 
 const dir = mkdtempSync(join(tmpdir(), 'koop-pc-'));
 try {
+  // Execute only the shipped modules, from a path different from their
+  // real path. An argv path comparison used to exit successfully with no data.
+  stageRules(dir, { ...metadata, shore: bank });
+  const alias = join(dir, '서울 #1');
+  symlinkSync(join(dir, 'simulation'), alias, process.platform === 'win32' ? 'junction' : 'dir');
+  try {
+    const command = (name, args, data) => JSON.parse(execFileSync(process.execPath,
+      [join(alias, 'tools/pc', name + '.mjs'), ...args], { cwd: dir, input: JSON.stringify(data) }));
+    assert.deepEqual(command('bridge', ['snapshot'], input), noon);
+    assert.deepEqual(command('day', ['17', '11500']), JSON.parse(JSON.stringify(newYear)));
+    assert.deepEqual(command('throw', ['600', '999999', '4', '2']), launch);
+  } finally {
+    unlinkSync(alias);
+  }
   const base = join(dir, 'public'), packs = join(dir, 'pc');
   const id = 'models/seoul-stream-path-light-illustrative-aperture-hood';
   const bytes = read('public/' + id + '.glb');

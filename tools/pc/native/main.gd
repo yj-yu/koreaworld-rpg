@@ -425,7 +425,51 @@ func _capture(key: String, pair := false) -> void:
 	if pair:
 		_action("lang")
 
+# Exercise the installed data and process boundary without editing a pack.
+func _check_replay() -> bool:
+	var changed: Dictionary = pack.replay[1].duplicate(true)
+	if not pack.valid_day(changed):
+		return false
+	changed.offset += 1
+	if pack.valid_day(changed):
+		return false
+	changed.offset -= 1
+	var last: Dictionary = changed.samples[47]
+	last.kst.hour = 24
+	if pack.valid_day(changed):
+		return false
+	last.kst.hour = 23.5
+	last.economy.unemployment = []
+	if pack.valid_day(changed):
+		return false
+	last.economy.unemployment = pack.replay[1].samples[47].economy.unemployment
+	changed.residents[0].activity[47] = null
+	return not pack.valid_day(changed)
+
+func _check_previous_throw() -> bool:
+	var saved := stone.outcome
+	var bad := saved.duplicate(true)
+	bad.prev = stone.best
+	bad.throws = stone.throws + 1
+	bad.rec = false
+	if not Pack.Replay.valid_throw(bad, stone.shore, stone.best, stone.throws):
+		return false
+	bad.points[2][0] = bad.points[1][0]
+	if stone.accept_result(bad):
+		return false
+	bad.points[2][0] = saved.points[2][0]
+	bad.points[1][2] += 1.0
+	if stone.accept_result(bad):
+		return false
+	bad.points[1][2] = saved.points[1][2]
+	bad.erase("best")
+	return not stone.accept_result(bad) and is_same(saved, stone.outcome) \
+			and stone.best == saved.best and stone.throws == saved.throws
+
 func _verify() -> void:
+	if not _check_replay():
+		_fail("Invalid replay accepted or valid replay rejected")
+		return
 	var home := focus
 	var link := pack.link_for(home)
 	var point = pack.read_link(link)
@@ -485,6 +529,9 @@ func _verify() -> void:
 			_fail("Skip result and presentation")
 			return
 		await _capture("throw")
+		if not _check_previous_throw():
+			_fail("Damaged throw replaced last result")
+			return
 		_action("replay")
 		stone.animate(9.0)
 		_follow_throw()

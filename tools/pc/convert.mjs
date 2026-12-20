@@ -1,6 +1,6 @@
 // Offline GLB staging only. No files in public/ are modified.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -45,7 +45,7 @@ export async function webCandidate(bytes) {
   return result;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [target, id, tier = 'ultra'] = process.argv.slice(2);
   if (!['pc', 'web'].includes(target) || !/^[\w-]+(?:\/[\w-]+)*$/.test(id || ''))
     throw Error('usage: node tools/pc/convert.mjs pc|web models/name [base|detail|ultra]');

@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TERRAIN_TILE_SIZE } from '../../src/chunk-format.js';
 import { resolveAsset, tiers } from './catalog.mjs';
@@ -61,7 +61,7 @@ export function fromEditor(rows, tx, tz, draft) {
   return result;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [target, sx, sz, tier = 'ultra'] = process.argv.slice(2), tx = Number(sx), tz = Number(sz);
   if (!['web', 'pc'].includes(target) || ![tx, tz].every(Number.isSafeInteger) || !tiers.includes(tier))
     throw Error('usage: node tools/pc/layout.mjs pc|web tx tz [base|detail|ultra]');

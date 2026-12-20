@@ -399,6 +399,9 @@ if (plaza) {
   const views=[[-110,-783],[-99,-687],[-104,-981]], counts=[];
   for(const [x,z] of views){
     st.pos.set(x,hAt(x,z),z);
+    // The camera stands with the player and looks south, as in play: the citizens' out-of-view moves
+    // (a family member brought to walk alongside, npc-sim.js) happen only away from it
+    camera.position.set(x,st.pos.y+1.7,z); camera.lookAt(x,st.pos.y+1.7,z-10); camera.updateMatrixWorld();
     let seen=0;
     for(const hour of [8.5,12.5,18.5]){
       globalThis.__game.hour=hour;
@@ -415,6 +418,7 @@ if (plaza) {
   plazaLow=false;
   globalThis.__game.hour=18;
   st.pos.set(X,hAt(X,Z),Z);
+  camera.position.set(X,st.pos.y+1.7,Z); camera.lookAt(X,st.pos.y+1.7,Z-10); camera.updateMatrixWorld();
   for(let i=0;i<6;i++)npc.update(1/30,st.pos,'day','rain');
   const starts = [[-123.876,-566.033,.478],[-130.152,-568.271,.478],[-131.61,-566.08,.478],
     [-93.09,-545.87,.13],[-112.6,-559,.13],[-117,-1013,2.287],[-104.65,-1020,1.557],[-118.9,-572,.13]];

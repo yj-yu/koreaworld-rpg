@@ -85,6 +85,22 @@ assert.deepEqual(bakedN.E0, NB.E0, 'national bake matches the code (rerun: node 
 assert.ok(fs.statSync('public/data/economy/national.json').size < 60e3, 'national bake stays small');
 const na = core.runTo(NB, 12, [], 12, 'korea');
 for (const e of na.events) { assert.ok(!hasAiPunct(e.text) && e.text.endsWith('.')); assert.ok(e.type !== 'shop-close' && e.type !== 'shop-open', 'no shop events from estimated province shop counts'); }
+// A chart needs only the trailing weeks. Verify against the old separate
+// simulation, including the bake instant and the first week dropped.
+for (const [base, seed, weeks, keep] of [[baked, 'seoul', 0, 6], [baked, 'seoul', 27, 6], [bakedN, 'korea', 3, 0]]) {
+  const timeline = [{ week: 1, patch: { minWage: 12100 } }, { week: 2, patch: { vat: .12 } }];
+  const epoch = Date.parse(base.bakedAt + 'T00:00:00+09:00');
+  const plain = core.runTo(base, weeks, timeline, keep, seed, epoch);
+  const { hist, ...replay } = core.runTo(base, weeks, timeline, keep, seed, epoch, 26);
+  assert.deepEqual(replay, plain, 'chart collection preserves the state and dated events');
+  const reference = core.initState(base), rows = [];
+  if (!weeks) rows.push(core.indicators(base, reference));
+  for (let w = 0; w < weeks; w++) {
+    core.step(base, reference, core.policyAt(base, timeline, w), seed);
+    rows.push(core.indicators(base, reference));
+  }
+  assert.deepEqual(hist, rows.slice(-26), seed + ' week ' + weeks);
+}
 const seoulOnly = core.runTo(B, 10); assert.ok(!seoulOnly.st.rg, 'Seoul base runs without the trade block');
 console.log('[PASS] economy national: 17 provinces, trade shares, measured commuting, Seoul income target, scenarios, bake');
 console.log('[PASS] economy: census industries, household budgets, storefront sales, weekly loop, policy responses, bake');

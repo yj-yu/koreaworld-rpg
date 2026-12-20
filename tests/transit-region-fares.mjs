@@ -95,9 +95,20 @@ npcNow = null; globalThis.__game.hour = 12;
 {
   const { REGIONS } = await import('../public/lib/kr-life-economy.js');
   const price = async (sd, sk, name) => { tr.regional = sd !== '서울'; sido = sd; await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk, name, cat: 4, icon: '✂️', inRoom: true }); return all('ci-row').map(r => r.children[1]?.textContent).filter(Boolean); };
-  const cut = J.menu.hair[0][1], r = REGIONS.jeonnam.mealIdx / REGIONS.seoul.mealIdx;
+  // 시도 표(참가격 개인서비스요금 2026-07): 남자 커트는 이용료 비(전남 15,556 / 서울 13,231), 세종은 표에 없어 외식 물가 비
+  const cut = J.menu.hair[0][1], B = J.svcRegion.by, r = B['전남'][2] / B['서울'][2]; assert.match(J.menu.hair[0][0], /남자/); assert.ok(r > 1.1, '전남 이발은 서울보다 비쌈');
+  const { svcRatio } = await import('../public/interact/city-interact.js');
+  assert.equal(svcRatio(B, '전남', 'hair', '여자 커트'), B['전남'][3] / B['서울'][3]); assert.equal(svcRatio(B, '제주', 'laundry'), 13500 / 11692); assert.equal(svcRatio(B, '부산', 'stay'), 56000 / 53000);
+  assert.equal(svcRatio(B, '경기', 'jjim'), 10552 / 11000); assert.ok(J.svcRegion.kinds.includes('jjim'));
+  assert.equal(svcRatio(B, '세종', 'hair'), null); assert.equal(svcRatio(B, '서울', 'bath'), null); assert.ok(Math.abs(svcRatio(B, '광주', 'kara') - Math.exp((Math.log(9200 / 11692) + Math.log(15200 / 13231) + Math.log(17800 / 24462) + Math.log(8100 / 11000)) / 4)) < 1e-12);
   const sp = await price('서울', 'hair', 'OO헤어'); assert.ok(sp[0].includes(cut.toLocaleString()), sp[0]);
   const jn = await price('전남', 'hair', 'OO헤어'); assert.ok(jn[0].includes((Math.round(cut * r / 100) * 100).toLocaleString()), jn[0] + ' ' + r);
+  // 종량제 봉투 20 L 10장: 시도 값(참가격 공공요금 2026-07) x 10, 외식이나 개인서비스 비는 안 곱함
+  assert.ok((await price('전남', 'conv', 'OO편의점')).some(t => t.includes('3,580')), '전남 358 x 10'); assert.ok((await price('부산', 'conv', 'OO편의점')).some(t => t.includes('7,730')));
+  assert.ok((await price('서울', 'conv', 'OO편의점')).some(t => t.includes('4,900'))); assert.equal(Object.keys(J.bagRegion.by).length, 17);
+  // 여관 간판은 참가격 여관 값(서울 53,000, 전남 46,111 -> 46,100), 다른 숙박은 70,000 어림
+  assert.ok((await price('서울', 'stay', 'OO여관'))[0].includes('53,000')); assert.ok((await price('전남', 'stay', '행복여인숙'))[0].includes('46,100'));
+  assert.ok((await price('서울', 'stay', 'OO모텔'))[0].includes('70,000'));
   const ph = await price('전남', 'pharm', 'OO약국'); assert.ok(ph[0].includes(J.menu.pharm[0][1].toLocaleString()), '약 값은 전국 같음 ' + ph[0]);
   tr.regional = false;
 }

@@ -4,6 +4,7 @@ import { inflateRawSync } from 'node:zlib';
 import * as T from 'three';
 import { utilityBike, stride, rim } from '../public/app-ext/north-utility-bike.js';
 import { cyclePath, cyclists } from '../public/app-ext/north-cycles.js';
+import { plazaTrips, plazaCyclists } from '../public/app-ext/north-plaza.js';
 
 const file=name=>readFileSync(new URL('../public/north/'+name+'.bin',import.meta.url));
 const data=file('cycles'),rows=JSON.parse(inflateRawSync(data));
@@ -90,7 +91,50 @@ try {
   bikes.dispose();
   assert.equal(scene.children.length,0);
   assert.equal(released,2*count);
+
+  // Opposite directions have different radii. Neither rider should pop
+  // out of view as they pass in front of the pictures.
+  const site={x:248676.145,z:-468267.138,y:2.2,angle:-23.22};
+  const trips=plazaTrips(site),lead=trips[0],pass=lead.path.sample(55);
+  for(const {path,dir} of trips)for(let i=1;i<path.length-1;i+=.25){
+    const a=path.sample(i),b=path.sample(i+.01*dir);
+    assert(Math.abs(a.dx-(b.x-a.x)*100)<.001);
+    assert(Math.abs(a.dz-(b.z-a.z)*100)<.001);
+    assert(Math.abs(Math.hypot(a.dx,a.dz)-1)<1e-6);
+  }
+  const plaza=plazaCyclists({T,scene,site});
+  const riders=scene.getObjectByName('KP plaza cyclists');
+  g.mobile.lowSpecActive=false;
+  g.heightAt=()=>assert.fail('Use the plaza mesh height');
+  const step=()=>plaza.frame(now+=40,pass);
+  step();
+  const leader=riders.children[0];
+  let distance=Infinity,disposals=0;
+  for(let i=0;i<159;i++){
+    const {x,z}=leader.position;
+    step();
+    const d=Math.hypot(x-leader.position.x,z-leader.position.z);
+    assert(d>.11&&d<.15);
+    assert(leader.visible);
+    assert(Math.abs(leader.position.y-2.107)<1e-6);
+    distance=Math.min(distance,Math.hypot(x-pass.x,z-pass.z));
+    if(i>5)assert.equal(riders.children.filter(m=>m.visible).length,5);
+  }
+  assert(distance>.72&&distance<1,'Ride around a stationary player');
+  const contacts=scene.getObjectByName('KP bicycle contacts');
+  assert(contacts.visible);
+  assert(contacts.geometry.drawRange.count<=30);
+  assert(contacts.geometry.attributes.position.array.every(n=>Math.abs(n)<61));
+  for(const v of [contacts.geometry,contacts.material,contacts.material.map])
+    v.addEventListener('dispose',()=>disposals++);
+  g.mobile.lowSpecActive=true;step();
+  assert.equal(riders.children.filter(m=>m.visible).length,2);
+  weather.mode='storm';step();
+  assert(!contacts.visible&&!riders.children.some(m=>m.visible));
+  plaza.dispose();
+  assert.equal(scene.children.length,0);
+  assert.equal(disposals,3);
 } finally {
   if(original)globalThis.__game=original;else delete globalThis.__game;
 }
-console.log('[PASS] KP cycleways',rows.length,'segments',Math.round(total),'m, four rider fits, camber, travel, hours, cleanup');
+console.log('[PASS] KP cycleways',rows.length,'segments',Math.round(total),'m, four rider fits, camber, travel, plaza, clearance, hours, cleanup');

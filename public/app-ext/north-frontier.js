@@ -1,7 +1,7 @@
-// Four hand drawn outdoor finishes, oxidised sheet metal and field stone.
+// Hand-drawn masonry, weathered metal, timber and a wetland field guide.
 // All cells are authored at 256 px. The posts are disused and stay unlit.
 export function paintHeritage(g,cell,lamps) {
-  if (cell<7 || cell>15) return false;
+  if (cell<5 || cell>15) return false;
   if (lamps) return true;
   let n=19331+cell;
   const rand=()=>((n=Math.imul(n,1664525)+1013904223)>>>0)/4294967296;
@@ -26,7 +26,109 @@ export function paintHeritage(g,cell,lamps) {
       rect(rand()*256,rand()*256,b,b*.81,pick(['#fff3d136','#4e422846','#452e142c']));
     }
   };
-  if(cell===7) {
+  if(cell===5) {
+    // Irregular fieldstone under limewash. The plinth holds damp,
+    // the pale mortar softens towards the overhanging floor slab.
+    rect(0,0,256,256,'#8d9089');
+    for(let row=0;row<20;row++){
+      const y=row*13;
+      for(let x=-rand()*15;x<256;) {
+        const w=10+rand()*16, t=y+rand(), b=y+12.45;
+        poly(pick(['#c6c6bb','#b6b9b0','#a6a89d','#c7c8c0','#cccbc6','#acafa9']),
+          [x+.6,t+3,x+3,t,x+w*.64,t+.5,x+w-2,t,x+w-.4,t+5,x+w-2,b-1,x+w*.48,b,x+2,b-.3,x-.6,b-5]);
+        poly('#fdfcf381',[x+.6,t+3,x+3,t,x+w*.76,t+.4,x+5,t+2.1,x+1.9,t+6]);
+        poly('#5c584c70',[x+3,b-2,x+w*.59,b-1,x+w-1,b-5,x+w-2,b,x+3,b+.2]);
+        x+=w;
+      }
+    }
+    for(let i=0;i<124;i++) {
+      patch(rand()*256,255-26*rand()**3,3+rand()*16,6+rand()*12,pick(['#61633c37','#6253333a','#6e715842']));
+      patch(rand()*256,rand()*225,1+rand()*7,2+rand()*6,'#efede629');
+    }
+    for(let i=0;i<36;i++)rect(rand()*256,0,1+rand()*6,2+rand()**2*67,'#4841381c');
+  } else if(cell===6){
+    // A paper field plate for the abandoned post. Draw both birds
+    // on the same waterline, with their two flight profiles above.
+    const ink='#303a3b', chalk='#fffbea';
+    rect(0,0,256,256,'#e9dfc5');
+    rect(9,10,238,235,'#8e8060');
+    rect(10,11,236,233,'#eee7d1');
+    rect(14,15,228,224,'#a2bcba');
+    const sky=g.createLinearGradient(0,15,0,166);
+    sky.addColorStop(0,'#a2bcba');sky.addColorStop(1,'#f2ebd0');
+    rect(14,15,228,151,sky);
+    rect(14,166,228,73,'#7e9d96');
+    for(let i=0;i<183;i++)rect(15+rand()*200,166+rand()*71,2+rand()*24,rand()*2,pick(['#355c644b','#fff7bf74','#72919375']));
+    poly('#758f89',[14,141,38,132,73,145,97,125,125,133,155,114,191,131,221,126,242,136,242,162,14,162]);
+    poly('#525f4f',[14,139,41,151,92,156,143,145,194,148,242,134,242,169,14,169]);
+    for(let i=0;i<96;i++){
+      const x=16+222*rand(),y=164+rand()*5;
+      poly(pick(['#87905b','#b8a462','#716638']),[x,y,x-2,y-22*rand(),x+1,y]);
+    }
+    for(const x of [69,180]){
+      for(let i=0;i<21;i++)rect(x-31+49*rand(),197+29*rand(),6+16*rand(),1.53,pick(['#273f445c','#fff1c677']));
+    }
+    const oval=(x,y,a,b,t,c)=>{
+      g.fillStyle=c;g.beginPath();g.ellipse(x,y,a,b,t,0,2*Math.PI);g.fill();
+    };
+    const arc=(x,y,u,v,r,s,w,c)=>{
+      g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x,y);
+      g.quadraticCurveTo(u,v,r,s);g.stroke();
+    };
+    g.lineCap='round';
+    // Long, straight black legs and a white stripe behind the neck.
+    for(const x of [63,77]){
+      const f=x===63?59:81;
+      arc(x,137,x-4,167,f,201,2.3,ink);
+      oval(x-3,170,2.1,2.8,0,ink);
+    }
+    oval(67,129,33,20,-.12,'#dfdfca');
+    oval(69,124,34,18,-.14,chalk);
+    arc(91,124,71,95,86,80,12,chalk);
+    arc(94,122,77,96,88,80,9,ink);
+    oval(90,79,9,6,-.12,ink);
+    oval(89,74,6.1,2.5,-.15,'#b32f21');
+    poly('#a67b41',[97,77,122,84,97,82]);
+    oval(94,78,1.3,1.3,0,'#fdcf86');
+    poly(ink,[57,118,43,120,34,127,29,143,33,141,30,152,36,147,37,155,44,143,46,146,58,131]);
+    oval(64,123,22,11,-.47,'#e5e3cf');
+    for(let i=0;i<4;i++)oval(56+6*i,123+i*2,15,4,-.61,chalk);
+    // A heron folds its neck. The pale face carries a dark crest and
+    // the narrow breast streaks stop where the grey wing begins.
+    for(const x of [174,188])arc(x,155,x+3,179,x-4,203,2.2,'#856335');
+    oval(183,148,31,16,.27,'#eee9d8');
+    poly('#303e46',[170,144,199,144,220,165,208,162,208,166,184,159]);
+    oval(189,147,26,11,.38,'#75848c');
+    for(let i=0;i<5;i++)oval(183+5*i,147+i*.4,10,3,.66,'#adbbbf');
+    oval(171,145,6,10,.5,'#344351');
+    arc(164,151,148,145,164,134,12,chalk);
+    arc(164,134,182,114,157,116,9,chalk);
+    oval(157,115,11,5,-.08,chalk);
+    poly(ink,[151,114,160,110,168,111,184,120,167,115,158,113]);
+    arc(165,112,177,116,182,122,1.4,ink);
+    poly('#c7832e',[150,114,126,122,150,119]);
+    oval(154,115,1.5,1.5,0,'#dea641');
+    oval(154,115,.8,.8,0,ink);
+    for(let i=0;i<3;i++)oval(155+3*i,143+i*4,.85,4,-.18,ink);
+    // The crane extends the neck. The shorter profile has a tucked
+    // neck and broader grey primaries. Both trail the feet behind.
+    arc(41,53,69,48,98,50,2.1,ink);
+    oval(68,52,16,4.5,-.1,chalk);
+    poly(ink,[62,51,41,35,53,35,72,48,60,59,48,62]);
+    poly(chalk,[63,50,51,36,51,31,53,33,54,30,70,37,75,49,70,52,60,64,47,68,54,59]);
+    oval(98,49,3,2,0,ink);
+    poly('#a67645',[100,48,109,51,100,50]);
+    arc(170,56,186,55,209,60,2,ink);
+    oval(179,54,15,5,.04,'#697783');
+    oval(164,56,6,4,.17,chalk);
+    poly('#ac7534',[162,55,146,57,161,58]);
+    poly('#3d464b',[172,51,188,34,201,33,191,51,181,55,193,71,183,69,169,57]);
+    poly('#78888b',[170,52,183,34,192,32,181,52,189,66,175,62]);
+    for(const i of [16,240])for(const j of [17,237]){
+      oval(i,j,3.45,3.45,0,'#78553c');
+      oval(i-1,j-1,1.4,1.4,0,'#d1be85');
+    }
+  } else if(cell===7) {
     rect(0,0,256,256,'#59574b');
     for(let i=0;i<15;i++) {
       const y=i*18;

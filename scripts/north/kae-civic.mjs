@@ -315,8 +315,10 @@ function gateFlight(m) {
 
 // The lighter cut faces sit just proud of the mortar joints. The central
 // keystone spans the crown and the courses turn through the full tunnel.
+const arcSteps=26, ivyDepth=.136;
+const leafRadius=(j,A,s)=>A-.208-.136*sin(j*1.58+s);
 function vault(m,Y,R,A) {
-  const n=m.near?26:9, arc=(i,r,z)=>[r*cos(i*PI/n),Y+r*sin(i*PI/n),z];
+  const n=m.near?arcSteps:9, arc=(i,r,z)=>[r*cos(i*PI/n),Y+r*sin(i*PI/n),z];
   const top=(x,z)=>[x,deck,z];
   for(let i=0;i<n;i++){
     const l=arc(i,R,gateDepth),u=arc(i+1,R,gateDepth);
@@ -351,43 +353,113 @@ function vault(m,Y,R,A) {
         m.face(g,h,arc(b,A,z),arc(a,A,z),ash);
         if(!(i%2))m.face(arc(a,R-.031,z),v,g,arc(a,A,z),shade);
       }
-      const ivyZ=z+s*.136;
+      const ivyZ=z+s*ivyDepth;
       m.foliage(()=>{
         if(!m.near)m.face([t[0],t[1],ivyZ],[u[0],u[1],ivyZ],top(u[0],ivyZ),top(t[0],ivyZ),0x46512f);
         else{
-          const end=j=>arc(j,A-.208-.136*sin(j*1.58+s),ivyZ);
-          patch(m,end(i),end(i+1),top(u[0],ivyZ),top(t[0],ivyZ),'ivy',0xb8bda4);
+          const end=j=>arc(j,leafRadius(j,A,s),ivyZ);
+          ivy(m,[end(i),end(i+1),top(u[0],ivyZ),top(t[0],ivyZ)],
+            x=>64+x*59/A,0xc2c6b0);
         }
       });
     }
   }
 }
 
-// Long bare runners remain tied to the blocks behind the leaf clusters
-// when the seasonal draw range hides the deciduous canopy.
-function archVines(m,s) {
-  const z=gateDepth*s;
-  for(let i=-27;i<=27;i++){
-    const x=.405*i,seed=5*i+s*1.38;
-    const low=Math.abs(x)<2.75?.89+Math.sqrt(7.68-x*x):.44+.16*sin(seed);
-    const high=deck-.13;
-    const pt=j=>[x+.096*sin(seed+j*2.41),low+(high-low)*j*.25,
-      z+s*(Math.abs(x)<3?.155:.107)];
-    for(let j=0;j<4;j++){
-      const a=pt(j),b=pt(j+1);
-      const d=[a[0]+.036,a[1],a[2]+.024*s],c=[b[0]+.036,b[1],b[2]+.024*s];
-      if(!(i%3))m.face(a,b,c,d,0x594d36);
-      m.foliage(()=>{
-        const w=.164+.048*cos(j*7+seed),h=.156+.082*sin(i*7-j);
-        for(const f of sides){
-          const p=[a[0]+w*f,a[1]+h*.39,a[2]+.116*s];
-          const q=[a[0]+w*.64*f,a[1]-h*.84,a[2]+.047*s];
-          const r=[a[0]+w*.31*f,a[1]+h*.23,a[2]+.083*s];
-          const col=(i+j)%7===0?0x6e6239:(j%2?0x486136:0x3e512c);
-          m.face(a,r,p,q,tint(col,.937+.201*sin(i*73+j*7+f)));
-        }
-      });
+// Only green matter belongs in the seasonal range. Project a continuous
+// crop of the leaf bed onto each bay, including the narrow arch segments.
+function ivy(m,surface,uvX,col) {
+  const coords=surface.map(([x,y])=>uv(uvX(x),4+26*(deck-y)));
+  m.face(...surface,col,TEX.clock,coords);
+}
+
+// The foliage reaches further down one shoulder. Use asymmetric folds
+// along the bottom edge, and let individual runners cross that edge.
+function sideIvy(m,side,s,A,Y) {
+  const length=half-A, count=48, seed=s*5.6+side*2.3;
+  const x=i=>s*(A+length*i/count);
+  const low=i=>{
+    const u=i/count;
+    const base=side*s>0 ? .81+.47*sin(u*6.6+.4) : 1.6+.21*cos(u*9.2);
+    return Math.max(.28,base+.16*sin(i*.82+seed)+.076*sin(i*3.85)
+      +.35*cos(i*.21+seed)+.05*sin(i*6.42));
+  };
+  // The first strip shares both edge positions with the arch.
+  const edge=s*leafRadius(s<0?arcSteps:0,A,side);
+  const bottom=i=>i
+    ? [x(i),low(i),side*(gateDepth+.083+.024*sin(.52*i+seed))]
+    : [edge,Y,side*(gateDepth+ivyDepth)];
+  const top=i=>i
+    ? [x(i),deck-.065,side*(gateDepth+.123+.037*cos(.49*i+seed))]
+    : [x(0),deck,side*(gateDepth+ivyDepth)];
+  m.foliage(()=>{
+    for(let i=0;i<count;i++){
+      const x0=x(i-i%16),a=bottom(i),b=bottom(i+1);
+      ivy(m,[a,b,top(i+1),top(i)], v=>4+120*Math.max(0,(v-x0)*s*3/length),
+        tint(0xcccdbd,.95+.083*sin(i*.47+seed)));
+      // The tucked edge falls into shade where it touches the wall.
+      const tip=mix(a,b,.46+.21*sin(i*4.64));
+      tip[1]-=.067+.047*sin(i*7.59);
+      tip[2]+=side*.046;
+      m.tri(a,b,tip,0x384729);
+      const [u,y,z]=mix(a,b,i%3?.28:.82),f=i%2?1:-1;
+      const p=[u-.039,y+.032,z+side*.023],q=[u+.065,y+.047,z+side*.045];
+      m.tri(p,q,[u+f*.043,y-.088-.052*cos(i*6.1),z+side*.053],
+        i%2?0x425532:0x39462c);
     }
+  });
+  for(let i=1;i<count;i+=4) {
+    const y=low(i),k=seed+i*4.27;
+    runner(m,side,x(i)+.13*sin(k),Math.max(.18,y-.18-.26*(1+cos(k))),Math.min(deck-.13,y+.62),k,.115);
+  }
+}
+
+// Short side shoots and an irregular leader emerge from a woody
+// runner. Each joint remains attached to the wall in the winter view.
+function runner(m,s,x,y,h,k,depth) {
+  const point=t=>[x+.141*sin(k*4.48+t*4.71)+.07*cos(k*2.93+t*8.6),y+(h-y)*t,
+    s*(gateDepth+depth+.02*sin(k+t*4)-.066*t*t)];
+  function stem(a,b,w) {
+    const edge=p=>[p[0]+w,p[1],p[2]+.013*s];
+    m.face(a,b,edge(b),edge(a),0x514732);
+  }
+  const root=point(1),anchor=[x+.37*sin(k*6.7),deck-.04,s*(gateDepth+.021)];
+  const mid=mix(anchor,root,.37+.25*sin(k));
+  mid[0]+=.19*sin(k*12);
+  stem(root,mid,.026);
+  stem(mid,anchor,.033);
+  for(let j=0;j<3;j++){
+    const a=point(j/3),b=point((j+1)/3);
+    stem(a,b,.022);
+    if(j===1 || j===2 && sin(k)<0){
+      const f=j===1?1:-1;
+      const q=[a[0]+f*(.112+.132*cos(k*1.8)),a[1]-.06,s*(gateDepth+depth)];
+      stem(a,q,.021);
+      m.tri(q,[q[0]+.025,q[1],q[2]+.02*s],
+        [q[0]+f*.12,q[1]-.11-.102*sin(k),q[2]-.04*s],0x584c38);
+    }
+    m.foliage(()=>{
+      for(const f of sides){
+        const phase=k*9.6+j*14.6+f;
+        const w=.083+.032*cos(phase),l=.109+.042*sin(phase*2.72);
+        const p=mix(a,b,f<0?.22:.63);
+        const q=(u,v,z)=>[p[0]+w*f*u,p[1]+l*v,p[2]+s*z];
+        const tip=q(.63+.34*sin(k),-.91,.051);
+        const c=[0x415437,0x506537,0x384631,0x425330][Math.abs(Math.round(phase))%4];
+        const lobe=q(1.12,.19,.026);
+        m.tri(p,lobe,tip,c);
+        m.tri(tip,q(-.19,-.41,.034),p,tint(c,.72));
+      }
+    });
+  }
+}
+
+function archVines(m,s) {
+  for(let i=-9;i<=9;i++) {
+    const x=.286*i,k=5*i+s*1.38;
+    const edge=.83+Math.sqrt(7.51-x*x);
+    const h=Math.min(deck-.081,edge+.63);
+    runner(m,s,x,edge-.092+.117*cos(k),h,k,.176);
   }
 }
 function baseGate(m){
@@ -396,7 +468,8 @@ function baseGate(m){
   if(m.near)for(const s of sides)archVines(m,s);
   for(const s of sides){
     const x=s*(half+A)/2;
-    m.box(x,0,half-A,gateDepth*2,-.35,deck,ash,m.near?TEX.stone:0,1,.42,stone);
+    // In the culture atlas, cell 10 contains only weathered stone.
+    m.box(x,0,half-A,gateDepth*2,-.35,deck,m.near?0xa8a299:ash,m.near?TEX.ivy:0,1.05,.532,stone);
     if(m.near) {
       // Courses of dressed stone run from the springing to each portal.
       m.box(s*(R+.081),0,.321,gateDepth*2+.185,Y-.129,Y+.055,0xaa9981);
@@ -416,17 +489,11 @@ function baseGate(m){
     m.tread(s*(half+R)/2,0,half-R,gateDepth*2,deck);
     for(const side of sides){
       const z=side*gateDepth,face=z+side*.04;
-      for(let i=0;i<2;i++){
-        const u=s*(A+i*(half-A)/2),v=s*(A+(i+1)*(half-A)/2);
-        m.foliage(()=>{
-          if(m.near)patch(m,[u,.04,face],[v,.04,face],[v,3.8,face],[u,3.8,face],'ivy',i?0xebead4:0xdddcca);
-          else m.face([u,.02,face],[v,.02,face],[v,3.8,face],[u,3.8,face],0x46522f);
-        });
-      }
-      if(m.near)for(let j=0;j<9;j++){
-        const u=s*(3.14+j*.96),sy=2.42+.77*sin(j*21+side);
-        m.foliage(()=>crown(m,u,face+side*.025,sy-.4,.26+.12*sin(j*13),3.86-sy,0x46532f,j));
-      }
+      if(m.near)sideIvy(m,side,s,A,Y);
+      else m.foliage(()=>{
+        const y=side*s>0?.84:1.52;
+        m.face([s*A,y,face],[s*half,y-.21,face],[s*half,3.8,face],[s*A,3.8,face],0x46522f);
+      });
       m.box(s*(half+2.6)/2,z-side*.121,half-2.658,.231,deck-.079,deck+.49,ash,m.near?TEX.stone:0,.9,.245);
       m.box(s*(half+2.6)/2,z-side*.121,half-2.58,.287,deck+.448,deck+.58,stone);
       m.rect(s*(half+2.6)/2,z-side*.121,half-2.6,.254,deck+.78);

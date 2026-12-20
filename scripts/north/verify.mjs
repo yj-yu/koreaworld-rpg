@@ -8,6 +8,7 @@ import { treeSeason, seasonTint } from '../../src/season.js';
 import * as runtimeThree from '../../src/three-ns.js';
 import { ambRand, classWeight, createAmbientSim } from '../../public/npc/ambient-crowd.js';
 import * as land from '../../public/app-ext/north-land.js';
+import { shallows } from '../../public/dmz/heron.js';
 import { lookouts } from '../../public/app-ext/north-guide.js';
 import { verifyShelters } from './verify-stops.mjs';
 import { paintedCrossings } from '../../public/npc/crosswalk.js';
@@ -18,6 +19,7 @@ import { verifyTrolley } from './verify-trolley.mjs';
 import { facade, verifyCounters } from './verify-fronts.mjs';
 import { loadNorth, unpackDetail, vectorSlots, unpackField } from '../../public/app-ext/north-world.js';
 import { detailPlanes, Model } from './model-kit.mjs';
+import { plazaTrips } from '../../public/app-ext/north-plaza.js';
 import { parkedCabs, stationTaxis } from './station-taxis.mjs';
 import { service } from '../../public/app-ext/north-transit.js';
 import { locate, crossing } from '../../public/app-ext/crossing.js';
@@ -450,10 +452,12 @@ const local = await loadNorth({ toXZ:xy, scene, land,
   loadTransit:()=>import('../../public/app-ext/north-transit.js'),
   loadStops:()=>import('../../public/app-ext/north-stops.js'),
   loadHeritage:async name=>{
+    if(name==='north-plaza.js')return import('../../public/app-ext/north-plaza.js');
     if(name==='north-cycles.js')return import('../../public/app-ext/north-cycles.js');
     if(name==='north-signals.js')return import('../../public/app-ext/north-signals.js');
     if(name==='north-fair.js')return import('../../public/app-ext/north-fair.js');
     if(name==='north-anglers.js')return import('../../public/app-ext/north-anglers.js');
+    if(name==='north-forecourt.js')return import('../../public/app-ext/north-forecourt.js');
     if(name==='north-park.js')return import('../../public/app-ext/north-park.js');
     if(name==='north-waiting.js')return import('../../public/app-ext/north-waiting.js');
     if(name==='north-trolley.js')return import('../../public/app-ext/north-trolley.js');
@@ -518,6 +522,7 @@ assert.equal(requests.includes('north/stops.bin'),false,'Mountain approach must 
 assert(!requests.includes('north/stop-passengers.bin'));
 assert(!requests.includes('north/fair-stall.bin'));
 assert(!requests.includes('north/okryu-signal.bin'));
+assert(!requests.includes('north/hamhung-pair.bin'));
 for (const id of ['kaesimTemple','namdae','station','square','walkway','wonsan','friendship','kwaksan','goeup','ryugyong']) {
   const p=sites[id], city=p.city || '평양';
   if(id==='walkway')displayHour=23;
@@ -1071,6 +1076,37 @@ function checkSeasons(p,x,z,obj) {
         game.weather=before;
       }
     }
+    if(p.key==='reedGP'){
+      assert.ok(turf>0 && leaves>turf,'The wall vine needs its own seasonal range');
+      const shader={uniforms:{},vertexShader:THREE.ShaderLib.lambert.vertexShader};
+      obj.material.onBeforeCompile(shader);
+      assert.equal(shader.uniforms.kpFirstGrass.value,turf);
+      assert.equal(shader.uniforms.kpEndGrass.value,leaves);
+    }
+    if(p.key==='namdae') {
+      // Cell 10 holds the dressed blocks. In cell 9 only the ivy swatch
+      // on the two portal faces should follow the seasonal colour.
+      const {position,uv}=obj.geometry.attributes;
+      let blocks=0,low=Infinity,high=-Infinity;
+      const arch=new Set();
+      for(let i=0;i<position.count;i++) {
+        const u=uv.getX(i)*1024, v=(1-uv.getY(i))*1024;
+        if(u>=512&&u<768&&v>=512&&v<768) {
+          assert.ok(i<cut,'Gate masonry must stay visible through winter');
+          blocks++;
+        }
+        const x=Math.abs(position.getX(i)),z=Math.abs(position.getZ(i));
+        if(u<259||u>381||v<515||v>619||z<5.47||z>5.7||x>11.25)continue;
+        assert.ok(i>=cut,'Gate ivy must drop its leaves');
+        if(x<2.9)arch.add(Math.round(u));
+        if(x>3.2 && position.getY(i)<3.8){
+          low=Math.min(low,position.getY(i));
+          high=Math.max(high,position.getY(i));
+        }
+      }
+      assert.ok(blocks>0 && arch.size>20,'Use one continuous pattern across the arch');
+      assert.ok(low>.2 && low<.8 && high>1.4 && high<3.5,'Expose irregular courses below the ivy');
+    }
     if(leaves)assert.ok(gold[cut*3]>original[cut*3]);
     assert.deepEqual(show().attributes.color.array,original);
   }
@@ -1215,6 +1251,7 @@ for(const p of Object.values(sites).filter(s=>!s.pack)){
   await checkApproach(p,x,z,y,yaw,pitch);
 }
 for(const p of heritage) {
+  const start=requests.length;
   const [x,z,yaw,pitch]=local.view(p.name,p.x,p.z);
   await local.prime(x,z,collider);
   local.update({x,z},new Map(),collider);
@@ -1234,6 +1271,43 @@ for(const p of heritage) {
   }
   nearby.addExtra(boxes);
   assert(!nearby.push({x,z},.35,y+.5),'blocked view '+[p.key,x,z,y]);
+  if(p.key==='pohangPlaza'){
+    const name='KP plaza cyclists',pos={x,z};
+    for(let i=0;i<80&&!scene.getObjectByName(name);i++)
+      await new Promise(done=>setTimeout(done,10));
+    const group=scene.getObjectByName(name);
+    assert(group);
+    for(let i=0;i<6;i++)local.vehicles.frame(i*45,pos);
+    assert.equal(group.children.filter(m=>m.visible).length,5);
+    assert.equal(requests.slice(start).some(v=>v.endsWith('/cycles.bin')),false);
+    // Cast onto the decoded plaza floor. The near mesh includes the
+    // exhibition stands, light poles and two rows of low paving blocks.
+    const ray=new THREE.Raycaster();
+    ray.ray.direction.set(0,-1,0);
+    obj.updateWorldMatrix(true,false);
+    const paths=new Set(plazaTrips(p).map(t=>t.path));
+    for(const path of paths)for(let i=2;i<=path.length-2;i+=1.5)for(const offset of [-.77,0,.96]){
+      const q=path.sample(i);
+      q.x-=offset*q.dz;q.z+=offset*q.dx;
+      const h=p.y-.10;
+      ray.ray.origin.set(q.x,h+2,q.z);
+      const hit=ray.intersectObject(obj,false)[0];
+      assert(hit&&Math.abs(hit.point.y-h)<.026,'Off plaza floor '+[q.x,q.z,hit?.point.y]);
+      assert(!nearby.push(q,.46,h+.44),'Blocked plaza crossing');
+      assert(!nearby.push(q,.38,h+.05),'Paving block in bicycle path');
+    }
+    displayHour=19;
+    local.update(pos,new Map(),collider);
+    assert(!scene.getObjectByName(name));
+    assert(!scene.getObjectByName('KP bicycle contacts'));
+    displayHour=12;
+    globalThis.__game.weather={mode:'rain'};
+    local.update(pos,new Map(),collider);
+    await new Promise(done=>setImmediate(done));
+    assert(!scene.getObjectByName(name));
+    delete globalThis.__game.weather;
+    local.update(pos,new Map(),collider);
+  }
   if(p.key==='electronicsHall'){
     const name='KP exhibition kiosk';
     for(let k=0;k<80&&!scene.getObjectByName(name);k++){
@@ -1265,6 +1339,43 @@ for(const p of heritage) {
     displayHour=12;
     local.update({x,z},new Map(),collider);
     assert(stall.visible&&solid());
+  }
+  if(p.key==='hamhungRail'){
+    const name='KP Hamhung travellers',pos={x,z};
+    for(let i=0;i<80&&!scene.getObjectByName(name);i++){
+      await new Promise(done=>setTimeout(done,10));
+      local.update(pos,new Map(),collider);
+    }
+    const group=scene.getObjectByName(name);
+    const [gx,gz]=world(p,-1.65,26.2);
+    assert(group?.visible&&requests.includes('north/hamhung-pair.bin'));
+    assert(Math.hypot(group.position.x-gx,group.position.z-gz)<.001);
+    const apron=await streetSampler(w,manifest,[[gx,gz]],local);
+    const h=group.position.y;
+    // Front tyre, rider and visitor. Verify that all three obstacles
+    // leave with the people, even if the station itself stays loaded.
+    function occupied(on){
+      const test=new ChunkCollider();
+      test.addExtra(boxes);
+      for(const [u,v] of [[-.54,.158],[.114,-.448],[-1.395,-.135]]){
+        const [x,z]=world(p,-1.65+u,26.2+v);
+        assert.equal(!!test.push({x,z},.18,h+.55),on);
+      }
+    }
+    occupied(true);
+    displayHour=21;
+    local.update(pos,new Map(),collider);
+    assert(!group.visible);
+    occupied(false);
+    for(let i=-35;i<=22;i++)for(let j=-15;j<=11;j++){
+      const [u,v]=world(p,-1.65+i*.05,26.2+j*.05);
+      assert(Math.abs(apron.surfaceAt(u,v)-h)<.02,'Uneven station paving');
+      assert.notEqual(apron.collider.kindAt(u,v),1,'Keep the station lane free');
+    }
+    displayHour=12;
+    local.update(pos,new Map(),collider);
+    assert(group.visible);
+    occupied(true);
   }
   if(p.key==='okryugwan'){
     // Sample the rendered pavement, not the map centreline. The officer
@@ -1400,9 +1511,26 @@ for(const p of heritage) {
   }
   // From the end of the worn trail to each landing and back. In the
   // middle exhibit the path must also clear both leaves of the gate.
-  if(p.key==='reedGP')await crossSite(p,nearby,[
-    [-3.8,39.5,-.1],[-6.1,33.3,-.1],[-5.7,25.48,-.1],[-4.4,19,-.1],
-    [-2.12,14,-.1],[0,9.08,-.1],[0,5.8,-.1],[0,3.92,.56],[-.81,3.39,.56]]);
+  if(p.key==='reedGP'){
+    await crossSite(p,nearby,[
+      [-3.8,39.5,-.1],[-6.1,33.3,-.1],[-5.7,25.48,-.1],[-4.4,19,-.1],
+      [-2.12,14,-.1],[0,9.08,-.1],[0,5.8,-.1],[0,3.92,.56],[-.81,3.39,.56],
+      [-.81,1.98,.56],[-.81,-.9,.56],[.52,-.9,.56],[.52,.07,.56],[.52,1.92,.56]]);
+    // An open window offers a view of the summer pool but the sill,
+    // bench and sketch table are solid. Check the rendered near model.
+    for(const [u,v] of [[1.34,2.56],[-1.83,-1.08],[1.96,-.26]]){
+      const [x,z]=world(p,u,v);
+      assert(nearby.push({x,z},.35,p.y+1.06),'Missing reed room obstacle '+[u,v]);
+    }
+    obj.updateWorldMatrix(true,false);
+    const [a,b]=world(p,shallows.x,shallows.z);
+    for(const [u,v] of [[.52,.07],[.52,1.92]]){
+      const [x,z]=world(p,u,v),eye=new THREE.Vector3(x,p.y+2.18,z);
+      const delta=new THREE.Vector3(a-x,.55-2.18,b-z);
+      const ray=new THREE.Raycaster(eye,delta.clone().normalize(),0,delta.length());
+      assert.equal(ray.intersectObject(obj).length,0,'Obstructed view of shallows '+[u,v]);
+    }
+  }
   if(p.key==='hillGP')await crossSite(p,nearby,[
     [4.5,40,.53],[5.1,36.9,.30],[5.6,34.3,.11],[6.25,31,-.07],
     [5.8,27.7,-.1],[4.1,22.3,-.1],[2.39,17.8,-.1],[1.8,13.4,-.1],

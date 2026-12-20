@@ -12,6 +12,25 @@ const { floor, ceil, min, max, abs, hypot, sqrt, atan2, PI, SQRT2 } = Math;
 const CS = 500, NOW = () => performance.now();
 const tick = () => new Promise(r => (globalThis.requestAnimationFrame || setTimeout)(r));
 
+// Large routes can span many unloaded chunks. Limit iteration to the
+// smaller of the requested rectangle and the streamed building index.
+function buildings(col, x0, z0, x1, z1, visit) {
+  const chunks = col?.byChunk;
+  if (!chunks?.size) return;
+  const l = floor(x0 / CS) - 1, r = floor(x1 / CS) + 1, t = floor(z0 / CS) - 1, b = floor(z1 / CS) + 1;
+  if ((r - l + 1) * (b - t + 1) > chunks.size) {
+    for (const [key, list] of chunks) {
+      const split = key.indexOf(','), x = +key.slice(0, split), z = +key.slice(split + 1);
+      if (x >= l && x <= r && z >= t && z <= b) visit(key, list);
+    }
+    return;
+  }
+  for (let x = l; x <= r; x++) for (let z = t; z <= b; z++) {
+    const key = x + ',' + z, list = chunks.get(key);
+    if (list) visit(key, list);
+  }
+}
+
 // 막힘 칸을 그린다: 건물 다각형(지상), 랜드마크(extra), 옥상 소품은 빼고, 물. 비용: 도로 삼각형(보도 2, 차도 1)
 //   lazy: 땅 높이와 물은 A*가 그 칸을 볼 때 잰다(hAt). bg: 뒤에서 미리 그리는 중이라 길 찾기가 돌면 매번 양보한다
 async function buildGrid(G, x0, z0, x1, z1, C, budget, lazy = false, bg = false) {
@@ -23,7 +42,7 @@ async function buildGrid(G, x0, z0, x1, z1, C, budget, lazy = false, bg = false)
   const tA = NOW();
   // 1) 건물: 칸 중심이 다각형 안이거나 변에서 R 안이면 막힘
   const lists = [];
-  for (let tx = floor(x0 / CS) - 1; tx <= floor(x1 / CS) + 1; tx++) for (let tz = floor(z0 / CS) - 1; tz <= floor(z1 / CS) + 1; tz++) { const l = col?.byChunk?.get(`${tx},${tz}`); if (l) lists.push(l); } // 옆 청크 건물이 경계를 넘어올 수 있다
+  buildings(col, x0, z0, x1, z1, (_, list) => lists.push(list));
   if (col?.extra?.length) lists.push(col.extra);
   for (const l of lists) {
     for (const b0 of l) {
@@ -131,13 +150,13 @@ const KC = [1.25, 4.5, 1, 1.05]; // 땅, 차도, 보도, 횡단보도 판
 const cellCost = (g, id) => g.cost ? g.cost[id] * .05 : KC[g.kind[id]];
 // 늦게 재는 땅 높이와 물: 처음 볼 때 heightAt, coverAt을 부르고 물이면 막는다
 function hAt(g, id) {
-  let h = g.hgt[id];
-  if (h !== h) {
-    const i = id % g.nx, x = g.x0 + i * g.C, z = g.z0 + (id - i) / g.nx * g.C, G = g.G;
-    h = g.hgt[id] = G?.heightAt ? G.heightAt(x, z) : 0;
-    if (!g.kind[id] && G?.coverAt && G.coverAt(x, z) === 3) g.blk[id] = 1;
-  }
-  return h;
+  const h = g.hgt[id];
+  if (h === h) return h;
+  const i = id % g.nx, x = g.x0 + i * g.C, z = g.z0 + (id - i) / g.nx * g.C, G = g.G;
+  g.hgt[id] = G?.heightAt ? G.heightAt(x, z) : 0;
+  if (!g.kind[id] && G?.coverAt && G.coverAt(x, z) === 3) g.blk[id] = 1;
+  // Use the same stored precision for the first search and every replan.
+  return g.hgt[id];
 }
 // 횡단보도와 교차로 자료 (한 번만 받는다. 서울 25개구 범위 안에서만 적용)
 const SEOUL_NAV_R = 26000;
@@ -177,6 +196,14 @@ function chamfer2(g, kind) {
 }
 async function costLayer(g, painted) {
   const { nx, nz, C, kind } = g, N = nx * nz, cost = new Uint8Array(N), KQ = KC.map(v => Math.round(v * 20));
+  // Distance to a kerb and the legacy crossing data only affect asphalt.
+  // Avoid two full distance fields on empty land and pedestrian-only maps.
+  if (!kind.includes(1)) {
+    if (!kind.includes(2) && !kind.includes(3)) cost.fill(KQ[0]);
+    else for (let i = 0; i < N; i++) cost[i] = KQ[kind[i]];
+    g.cost = cost;
+    return;
+  }
   const [dNon, dSw] = chamfer2(g, kind), q1 = 3.2 * 5 / C, q2 = 8 * 5 / C;
   for (let i = 0; i < N; i++) cost[i] = kind[i] === 1 ? (dNon[i] <= q1 && dSw[i] > q2 ? 27 : KQ[1]) : KQ[kind[i]];
   g.cost = cost;
@@ -220,6 +247,9 @@ export function nearestFree(g, id, maxR = 40) {
 //   비용 1인 보도를 기준으로 한 어림이라 차도, 땅 칸이 섞인 도시에서는 그대로 두면 너무 넓게 퍼진다. 끈 당기기가 남은 굽이를 편다)
 let POOL = null, POOLB = false, PLANNING = 0;
 const DI = [1, -1, 0, 0, 1, 1, -1, -1], DJ = [0, 0, 1, -1, 1, -1, 1, -1];
+// Road surfaces may connect over steps. Use the same limit when smoothing
+// a route, including the walker's shortcut to the next bend.
+const cliff = (kind, u, v, dh, length) => dh > .7 * length + .1 && !(kind[v] && kind[u]);
 async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
   if (!g.cost) { g.cost = new Uint8Array(g.nx * g.nz); for (let i = 0; i < g.cost.length; i++) g.cost[i] = Math.round(KC[g.kind[i]] * 20); } // 집 안 칸 지도처럼 값 없이 온 것
   const N = g.nx * g.nz, nx = g.nx, nz = g.nz, C = g.C, blk = g.blk, kind = g.kind, hgt = g.hgt, cost = g.cost, C2 = C * .025, CD = C2 * SQRT2;
@@ -228,7 +258,11 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
   else P = { gs: new Float32Array(N), came: new Int32Array(N), shut: new Uint8Array(N), hi: new Int32Array(65536), hf: new Float64Array(65536) };
   try {
     const gs = P.gs, came = P.came, shut = P.shut; let hi = P.hi, hf = P.hf, hn = 0;
-    gs.fill(Infinity, 0, N); came.fill(-1, 0, N); shut.fill(0, 0, N);
+    // A second plan can borrow this pool before the caller resumes after
+    // await. Finish smoothing while the route still owns its cost array.
+    const finish = (id, ok) => ({ path: pull(g, back(came, id), gs), ok });
+    // Every discovered cell gets a parent before it enters the heap.
+    gs.fill(Infinity, 0, N); came[s] = -1; shut.fill(0, 0, N);
     const tI = t % nx, tJ = (t - tI) / nx, WC = W * C, K = SQRT2 - 2;
     const push = (id, f) => {
       if (hn === hi.length) { const a = new Int32Array(hn * 2), b = new Float64Array(hn * 2); a.set(hi); b.set(hf); hi = P.hi = a; hf = P.hf = b; }
@@ -248,7 +282,7 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
     let best = s, bh = Infinity, n = 0, t0 = NOW();
     while (hn) {
       const u = pop(); if (shut[u]) continue; shut[u] = 1;
-      if (u === t) return { path: back(came, t), ok: true, gs };
+      if (u === t) return finish(t, true);
       const ui = u % nx, uj = (u - ui) / nx, hu = hOf(ui, uj); if (hu < bh) { bh = hu; best = u; }
       if (++n > maxExp) break;
       if (!(n & 1023) && NOW() - t0 > budget) { await tick(); t0 = NOW(); }
@@ -262,7 +296,7 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
           if (blk[a] || blk[b]) continue;
         }
         const dg = d > 3, L = dg ? SQRT2 * C : C, dh = abs(hv - hu0);
-        if (dh > .7 * L + .1 && !(kind[v] && kind[u])) continue; // 옹벽, 절벽 (도로면끼리는 계단, 경사로로 이어져 있다고 본다)
+        if (cliff(kind, u, v, dh, L)) continue; // 옹벽, 절벽 (도로면끼리는 계단, 경사로로 이어져 있다고 본다)
         let c = (cu + cost[v]) * (dg ? CD : C2); // 두 칸 값의 평균 x 길이 (값은 x20 정수)
         if (dh) c *= 1 + 2.5 * min(1, dh / L);
         if (cost[v] >= 44 && cu < 44) c += UNMARKED;
@@ -270,7 +304,7 @@ async function astar(g, s, t, budget, maxExp = 450000, W = 1.3) {
         if (c < gs[v]) { gs[v] = c; came[v] = u; push(v, c + hOf(i, j)); }
       }
     }
-    return { path: back(came, best), ok: false, gs };
+    return finish(best, false);
   } finally { if (mine) POOLB = false; }
 }
 function back(came, t) { const out = [t]; for (let u = came[t]; u >= 0; u = came[u]) out.push(u); return out.reverse(); }
@@ -280,11 +314,21 @@ function back(came, t) { const out = [t]; for (let u = came[t]; u >= 0; u = came
 export function los(g, a, b, lim) {
   const nx = g.nx, ai = a % nx, aj = (a - ai) / nx, bi = b % nx, bj = (b - bi) / nx, cm = max(cellCost(g, a), cellCost(g, b));
   const n = max(abs(bi - ai), abs(bj - aj)) * 2; if (!n) return true;
-  const step = hypot(bi - ai, bj - aj) * g.C / n; let sum = 0, prev = cellCost(g, a);
-  for (let k = 1; k < n; k++) {
-    const fi = ai + (bi - ai) * k / n, fj = aj + (bj - aj) * k / n, id0 = Math.round(fj) * nx + Math.round(fi);
-    for (const id of [id0, floor(fj) * nx + floor(fi), ceil(fj) * nx + ceil(fi)]) { hAt(g, id); if (g.blk[id]) return false; }
-    const c = cellCost(g, id0); sum += c * step;
+  const step = hypot(bi - ai, bj - aj) * g.C / n;
+  let sum = 0, prev = cellCost(g, a), last = a, lastI = ai, lastH = hAt(g, a);
+  for (let k = 1; k <= n; k++) {
+    const fi = ai + (bi - ai) * k / n, fj = aj + (bj - aj) * k / n;
+    const i = Math.round(fi), id = Math.round(fj) * nx + i;
+    if (!free(g, floor(fj) * nx + floor(fi)) || !free(g, ceil(fj) * nx + ceil(fi))) return false;
+    if (id !== last) {
+      const h = hAt(g, id), di = i - lastI, diagonal = di && id - last !== di;
+      if (g.blk[id] || cliff(g.kind, last, id, abs(h - lastH), diagonal ? g.C * SQRT2 : g.C)) return false;
+      // Rounding two increasing coordinates can skip both neighbours at
+      // exactly the corner where A* required them to be walkable.
+      if (diagonal && (!free(g, last + di) || !free(g, id - di))) return false;
+      last = id; lastI = i; lastH = h;
+    }
+    const c = cellCost(g, id); sum += (prev + c) * .5 * step;
     // A shortcut must pay the same entry cost as the original search.
     if (c >= 2.2 && prev < 2.2) sum += UNMARKED;
     prev = c;
@@ -296,7 +340,7 @@ export function los(g, a, b, lim) {
 function pull(g, P, gs) {
   if (P.length < 3) return P;
   const out = [P[0]]; let a = 0;
-  while (a < P.length - 1) { let b = P.length - 1; while (b > a + 1 && !los(g, P[a], P[b], gs ? (gs[P[b]] - gs[P[a]]) * 1.03 + .5 : void 0)) b--; out.push(P[b]); a = b; }
+  while (a < P.length - 1) { let b = P.length - 1; while (b > a + 1 && !los(g, P[a], P[b], (gs[P[b]] - gs[P[a]]) * 1.03 + .5)) b--; out.push(P[b]); a = b; }
   return out;
 }
 const xzOf = (g, id) => { const i = id % g.nx; return [g.x0 + i * g.C, g.z0 + (id - i) / g.nx * g.C]; };
@@ -307,17 +351,33 @@ const xzOf = (g, id) => { const i = id % g.nx; return [g.x0 + i * g.C, g.z0 + (i
 const TILES = new Map(), TQ = [], AP = 12, TMAX = 6;
 let pumping = false;
 const tkey = (tx, tz) => tx * 65536 + tz;
+// Landmarks and other extra footprints may exist before their chunks do.
+// Adding one in another part of the country should not evict a local route.
+function extras(col, x0, z0, x1, z1) {
+  let ids = '';
+  if (col?.extra) for (const b of col.extra) {
+    if (b.bx !== undefined || b.ledge || b.x1 < x0 || b.x0 > x1 || b.z1 < z0 || b.z0 > z1) continue;
+    ids += stamp(b) + ',';
+  }
+  return ids;
+}
+const tileExtras = (col, tx, tz) => extras(col, tx * CS - AP, tz * CS - AP, (tx + 1) * CS + AP, (tz + 1) * CS + AP);
 function depsOf(G, tx, tz) {
-  const col = G.streamer?.collider, d = [];
-  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) d.push(col?.byChunk?.get(`${tx + a},${tz + b}`) || null, col?._p?.get(tkey(tx + a, tz + b)) || null);
+  const col = G.streamer?.collider, d = [stamp(G), tileExtras(col, tx, tz)];
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) d.push(stamp(col?.byChunk?.get(`${tx + a},${tz + b}`)), stamp(col?._p?.get(tkey(tx + a, tz + b))));
   return d;
 }
 // 이 청크나 이웃 청크에 실린 자료가 있나 (이웃 건물이 경계를 넘어올 수 있다)
-const loaded = (G, tx, tz) => { const col = G.streamer?.collider; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (col?._p?.get(tkey(tx + a, tz + b)) || col?.byChunk?.get(`${tx + a},${tz + b}`)) return true; return false; };
+function loaded(G, tx, tz) {
+  const col = G.streamer?.collider;
+  for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+    if (col?._p?.get(tkey(tx + a, tz + b)) || col?.byChunk?.get(`${tx + a},${tz + b}`)) return true;
+  return !!tileExtras(col, tx, tz);
+}
 function tileOk(G, T) {
   if (!T) return false;
   const d = depsOf(G, T.tx, T.tz);
-  for (let i = 0; i < d.length; i++) if (d[i] && d[i] !== T.deps[i]) return false; // 새로 실렸거나 바뀌었다 (없어진 건 괜찮다)
+  for (let i = 0; i < d.length; i++) if ((i < 2 || d[i]) && d[i] !== T.deps[i]) return false; // 새로 실렸거나 바뀌었다 (없어진 건 괜찮다)
   return true;
 }
 async function buildTile(G, tx, tz) {
@@ -327,11 +387,11 @@ async function buildTile(G, tx, tz) {
   for (let j = 0; j < CS; j++) { const o = (j + AP) * g.nx + AP, e = o + CS, d = j * CS; blk.set(g.blk.subarray(o, e), d); kind.set(g.kind.subarray(o, e), d); cost.set(g.cost.subarray(o, e), d); hgt.set(g.hgt.subarray(o, e), d); }
   return { tx, tz, deps, blk, kind, cost, hgt, t: NOW() };
 }
-async function pump(G) {
+async function pump() {
   if (pumping) return; pumping = true;
   try {
     while (TQ.length) {
-      const [tx, tz] = TQ.shift(), k = tkey(tx, tz);
+      const [G, tx, tz] = TQ.shift(), k = tkey(tx, tz);
       if (tileOk(G, TILES.get(k)) || !loaded(G, tx, tz)) continue;
       const t0 = NOW(), T = await buildTile(G, tx, tz).catch(e => { console.warn('[nv] tile', e); return null; }); if (!T) continue;
       if (globalThis.__navDbg) console.log('[nv] tile', tx, tz, Math.round(NOW() - t0));
@@ -342,10 +402,11 @@ async function pump(G) {
 }
 /** 이 범위를 덮는 청크 칸 지도를 뒤에서 미리 그린다 */
 export function warm(G, x0, z0, x1 = x0, z1 = z0) {
+  if (![x0, z0, x1, z1].every(Number.isFinite)) return;
   for (let tx = floor(x0 / CS); tx <= floor(x1 / CS); tx++) for (let tz = floor(z0 / CS); tz <= floor(z1 / CS); tz++) {
-    if (!tileOk(G, TILES.get(tkey(tx, tz))) && loaded(G, tx, tz) && !TQ.some(q => q[0] === tx && q[1] === tz)) TQ.push([tx, tz]);
+    if (!tileOk(G, TILES.get(tkey(tx, tz))) && loaded(G, tx, tz) && !TQ.some(q => q[0] === G && q[1] === tx && q[2] === tz)) TQ.push([G, tx, tz]);
   }
-  if (TQ.length) void pump(G);
+  if (TQ.length) void pump();
 }
 let E0 = null;
 const EMPTY = () => E0 ||= { blk: new Uint8Array(CS * CS), kind: new Uint8Array(CS * CS), cost: new Uint8Array(CS * CS).fill(25), hgt: new Float32Array(CS * CS).fill(NaN) };
@@ -401,23 +462,46 @@ function props(G, g) {
   }
 }
 
-// 칸 지도를 그릴 때 실려 있던 청크 표시: 먼 청크는 길을 찾은 뒤에야 건물, 도로가 실린다. 새로 실린 청크가 있으면 지도를 다시 그린다
-//   (없던 건물을 모르고 곧게 걸어 벽에 붙던 것: 디지털미디어시티역까지 1km 길)
-function sigOf(G, x0, z0, x1, z1) {
-  const col = G.streamer?.collider; let s = '';
-  for (let tx = floor(x0 / CS); tx <= floor(x1 / CS); tx++) for (let tz = floor(z0 / CS); tz <= floor(z1 / CS); tz++) s += (col?.byChunk?.get(`${tx},${tz}`) ? 1 : 0) + (col?._p?.get(tkey(tx, tz)) ? 2 : 0);
-  return s;
+// A replacement may add a wall or move a crossing without changing which
+// chunks are present. Keep identity stamps instead of pinning discarded meshes.
+const stamps = new WeakMap();
+let nextStamp = 0;
+function stamp(value) {
+  if (!value) return 0;
+  let id = stamps.get(value);
+  if (!id) stamps.set(value, id = ++nextStamp);
+  return id;
 }
-/** 지도를 그린 뒤 새로 실린 청크가 있나 (내려간 청크는 그대로 둔다) */
+function sigOf(G, x0, z0, x1, z1) {
+  const col = G.streamer?.collider, sig = new Map();
+  buildings(col, x0, z0, x1, z1, (key, list) => sig.set(key, stamp(list)));
+  if (col?._p) for (const [key, mesh] of col._p) {
+    const x = Math.round(key / 65536), z = key - x * 65536;
+    if ((x + 1) * CS >= x0 && x * CS <= x1 && (z + 1) * CS >= z0 && z * CS <= z1) sig.set(key, stamp(mesh));
+  }
+  sig.set('extra', extras(col, x0, z0, x1, z1));
+  return sig;
+}
+// Keep the last known geometry when a chunk is merely unloaded.
 export function stale(G, g) {
   if (!g?.sig) return false;
-  const n = sigOf(G, ...g.sb);
-  for (let i = 0; i < n.length; i++) if ((+n[i] & ~+g.sig[i]) !== 0) return true;
+  if (g.G !== G) return true;
+  for (const [key, id] of sigOf(G, ...g.sb)) if (id !== g.sig.get(key)) return true;
   return false;
+}
+
+// Count both endpoints, including the rounding used by cached metre tiles.
+const MAX_CELLS = 700000;
+function gridSpacing(w, h) {
+  if ((w + 1) * (h + 1) <= MAX_CELLS) return 1;
+  const cols = max(2, min(MAX_CELLS / 2, floor(sqrt(MAX_CELLS * w / h))));
+  const rows = floor(MAX_CELLS / cols);
+  return max(w / (cols - 1), h / (rows - 1)) * (1 + 1e-12);
 }
 
 /** 길 찾기. o.grid가 이 구간을 덮으면 다시 쓰고(막힘 표시가 남아 있다), 아니면 캐시에서 붙이거나 새로 그린다. */
 export async function plan(G, sx, sz, tx, tz, o = {}) {
+  if (![sx, sz, tx, tz].every(Number.isFinite)) throw Error('invalid walking coordinates');
   PLANNING++;
   try { return await plan0(G, sx, sz, tx, tz, o); } finally { PLANNING--; }
 }
@@ -428,12 +512,13 @@ async function plan0(G, sx, sz, tx, tz, o) {
   const T0 = NOW(), ST = o.stats;
   if (!covers) {
     const x0 = min(sx, tx) - M, z0 = min(sz, tz) - M, x1 = max(sx, tx) + M, z1 = max(sz, tz) + M, sig = sigOf(G, x0, z0, x1, z1); // 그리기 전에 (그리는 동안 실린 청크는 다음에 다시)
-    g = o.cache === false ? null : assemble(G, x0, z0, x1, z1);
+    const C = gridSpacing(ceil(x1) - floor(x0), ceil(z1) - floor(z0));
+    const useTiles = C === 1 && o.cache !== false;
+    g = useTiles ? assemble(G, x0, z0, x1, z1) : null;
     if (!g) {
       // 캐시가 없으면 이번 구간만 바로 그린다(높이는 A*가 볼 때 잰다). 1m 칸을 70만 칸까지(대각 700m 길) 지키고, 그 위로만 칸을 키운다
-      const C = max(1, sqrt((x1 - x0) * (z1 - z0) / 700000));
       g = await buildGrid(G, x0, z0, x1, z1, C, o.budget ?? 4, true);
-      if (o.cache !== false) warm(G, x0, z0, x1, z1);
+      if (useTiles) warm(G, x0, z0, x1, z1);
     }
     g.sig = sig; g.sb = [x0, z0, x1, z1];
   }
@@ -444,7 +529,7 @@ async function plan0(G, sx, sz, tx, tz, o) {
   if (ST) { ST.grid = NOW() - T0; ST.cached = !!g.tiles; }
   const T1 = NOW(), r = await astar(g, s, t, o.budget ?? 4, o.maxExp, o.w);
   if (ST) { ST.astar = NOW() - T1; ST.cells = g.nx * g.nz; ST.C = g.C; }
-  const pts = pull(g, r.path, r.gs).map(id => xzOf(g, id));
+  const pts = r.path.map(id => xzOf(g, id));
   pts[0] = [sx, sz];
   return { pts, ok: r.ok, part: !r.ok, grid: g, end: xzOf(g, t) };
 }
@@ -513,10 +598,18 @@ export function walker(G, wo = {}) {
   async function replan(j) {
     j.busy = true; j.canRun = false;
     press(false);
-    const p = st.pos, r = await plan(G, p.x, p.z, j.x, j.z, { grid: j.grid, goalR: j.goalR, budget: wo.budget });
+    const p = st.pos;
+    let r;
+    try {
+      r = await plan(G, p.x, p.z, j.x, j.z, { grid: j.grid, goalR: j.goalR, budget: wo.budget });
+    } catch (error) {
+      if (job === j) { console.warn('[nv] route', error); end('failed'); }
+      return;
+    }
     if (job !== j) return;
     // A partial route is not a safe place to wait for a conversation.
-    if (j.settle && r.part) return end('failed');
+    // With no reachable step, never steer straight at the blocked target.
+    if (r.part && (j.settle || r.pts.length < 2)) return end('failed');
     j.grid = r.grid; j.pts = r.pts.length > 1 ? r.pts : [r.pts[0], r.end || [j.x, j.z]]; j.i = 1; j.part = r.part; j.end = r.part ? j.pts[j.pts.length - 1] : r.end; j.busy = false; j.lp = [p.x, p.z]; j.st = 0; j.wi = -1; // 끝까지 못 가는 길이면 갈 수 있는 마지막 점이 끝
     // 미리 각 꺾임점에서 끝까지의 길이를 합산한다. 직선 단축과 재탐색 뒤에도 남은 길은 O(1).
     if (wo.pace) {

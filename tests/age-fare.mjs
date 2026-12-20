@@ -34,3 +34,8 @@ console.log('age-fare ok');
   assert.equal(freeBusAt(FB, '수원시', Date.parse('2027-01-02T03:00Z')), false); assert.equal(freeBusAt(FB, null), false); for (const k of Object.keys(FB)) if (k !== 'note') assert.ok(U.some(u => u.name === k), k);
   const src = (await import('node:fs')).readFileSync(new URL('../public/interact/city-interact.js', import.meta.url), 'utf8'); assert.match(src, /fw = flatBusAt\(J\.fare\.age\.freeBus, regionSgg\(st\.pos\)\), fb = fw === 0/); /* 한 가지 요금 단계: 인제 1,000원 뒤 2027 무료, 하동 100원 */ assert.equal(flatBusAt(FB, '인제군', Date.parse('2026-12-20T03:00Z')), 1000); assert.equal(flatBusAt(FB, '인제군', Date.parse('2027-01-02T03:00Z')), 0); assert.equal(flatBusAt(FB, '하동군', Date.parse('2024-06-20T03:00Z')), null); assert.equal(flatBusAt(FB, '하동군', Date.parse('2026-12-20T03:00Z')), 100); assert.equal(freeBusAt(FB, '하동군'), false); assert.equal(flatBusAt(FB, '청송군'), 0); assert.equal(sggOf(U, 35.067, 127.751), '하동군');
   const CJ = JSON.parse((await import('node:fs')).readFileSync(new URL('../public/data/city-interact.json', import.meta.url), 'utf8')), EN = JSON.parse((await import('node:fs')).readFileSync(new URL('../public/i18n/en.json', import.meta.url), 'utf8')); assert.ok(CJ.t.busFlat.includes('{n}') && EN[CJ.t.busFlat]); console.log('free bus counties OK'); }
+// 제주, 충남: 만 6~18세 버스 무료(youthFree), 지하철 표나 다른 시도 청소년은 그대로
+{ const A = JSON.parse(fs.readFileSync('public/data/city-interact.json', 'utf8')).fare.age;
+  assert.equal(ageFareOf(A, 'bus', 15, '제주')?.cat, 'free'); assert.equal(ageFareOf(A, 'bus', 9, '충남')?.n, 0); assert.equal(ageFareOf(A, 'bus', 18, '충남')?.cat, 'free');
+  assert.equal(ageFareOf(A, 'bus', 15, '전북')?.cat, 'youth'); assert.equal(ageFareOf(A, 'bus', 19, '제주'), null);
+  console.log('youth free bus OK'); }

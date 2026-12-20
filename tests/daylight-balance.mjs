@@ -1,4 +1,4 @@
-// Noon daylight: lit ground against the sky, and a steady reflection probe.
+// Lit ground against the sky, and a steady reflection probe throughout the day.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Scene, Fog, Vector3, PerspectiveCamera, HemisphereLight, DirectionalLight } from 'three';
@@ -55,17 +55,34 @@ try {
   assert.equal(bakes.at(-1), 0, 'noon reflection probe has no sun disc');
   assert.equal(sky.material.uniforms.showSunDisc.value, 1, 'the visible sky keeps its sun');
 
-  // Morning, sunset and night keep the light they were tuned with.
+  // The low sun still lights the street directly. Its disc belongs in the
+  // visible sky only, even when weather or a preset switch rebuilds the cube.
   for (const id of ['sunset', 'night', 'morning']) {
     env.applyTod(at(id));
     assert.equal(sun.shadow.intensity, 1, id + ' shadow reset');
     const first = light();
-    assert.equal(bakes.at(-1), 1, id + ' probe unchanged');
+    const disc = +(id === 'night');
+    assert.equal(bakes.at(-1), disc, id + ' probe');
+    assert.equal(sky.material.uniforms.showSunDisc.value, 1, id + ' visible sky');
+    if (id === 'night') {
+      assert.deepEqual(first, [.72, .76, .58, .42], 'night lighting is independent of daylight');
+    } else {
+      // Keep shaded lanes legible without adding a second specular sun.
+      assert.ok(hemi.intensity > 1.35 && hemi.intensity < 2, id + ' low sun sky fill');
+      assert.ok(scene.environmentIntensity < .6, id + ' reflection gain');
+      const morningContrast = (17 - 15) / 25 * (1 - .15);
+      near(renderer.toneMappingExposure, id === 'morning' ? .46 * (1 + .15 * morningContrast) : .56, id + ' exposure');
+    }
+    const beforeWeather = bakes.length;
+    env.setOvercast(.8);
+    env.setOvercast(0);
+    assert.deepEqual(bakes.slice(beforeWeather), [disc, disc], id + ' weather probes');
+    assert.deepEqual(light(), first, id + ' light after clearing');
     env.applyTod(at('noon'));
     assert.deepEqual(light(), noon, 'noon is the same after ' + id);
     env.applyTod(at(id));
     assert.deepEqual(light(), first, id + ' is the same after noon');
-    assert.equal(bakes.at(-1), 1, id + ' probe unchanged after noon');
+    assert.equal(bakes.at(-1), disc, id + ' probe after noon');
   }
 
   // Under a uniform overcast sky the ground is albedo times sky luminance.
@@ -113,4 +130,4 @@ try {
   delete SkyProbe.prototype.fromScene;
   if (doc) globalThis.document = doc; else delete globalThis.document;
 }
-console.log('[PASS] daylight balance: noon gain ' + gain + ' clear, ' + cloudy + ' overcast, cloud-aware sky fill, probe without the sun disc');
+console.log('[PASS] daylight balance: noon gain ' + gain + ' clear, ' + cloudy + ' overcast, stable morning and sunset probes, night preserved');

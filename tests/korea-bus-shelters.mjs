@@ -154,17 +154,31 @@ const W = npc.shelterWait; assert.ok(W, 'shelter wait flow loaded');
 const fleet = T.agents.filter(a => a.isBus && !a.c0);
 assert.equal(T.cityBuses.length, fleet.length);
 assert.ok(fleet.every((a,i) => a === T.cityBuses[i]), 'the bus list uses the actual traffic slots');
-const calls = [], shortCalls = [], seen = new Map(), held = new Map();
+const calls = [], shortCalls = [], held = new Map(), over = [];
 let inRoad = 0, waitSeen = 0, tSim = 0;
 const ran = new Set(), reach = new Set();
 for (const e of E) if (e.kr && !e.dead && e.nbs && Math.hypot(e.mx - st.pos.x, e.mz - st.pos.z) < 450) for (const k in e.nbs) reach.add(+k);
-const simTimeOf = () => tSim;
 for (let k = 0; k < 30 * 360; k++) {
   step(); tSim = (k + 1) / 30; if (k % 30 === 29) await new Promise(r => setTimeout(r, 1));
   for (const a of T.agents) {
-    const m = a.motion; if (!a.isBus || !a.active || !a.edge?.kr) continue;
-    const standing = m[2] > 0 && a._dw > 0;
-    if (standing && !seen.get(a)) { const dx = m[4] + m[7] * a.len * 0.36 - m[8] * 1.95, dz = m[6] + m[8] * a.len * 0.36 + m[7] * 1.95; let bd = 1e9; for (const s of sh) bd = Math.min(bd, Math.hypot(s.x - dx, s.z - dz)); if (Math.hypot(m[4] - sv.x, m[6] - sv.z) < 140) {
+    const m = a.motion;
+    if (!a.isBus || !a.active || !a.edge?.kr || m[2] <= 0 || !(a._dw > 0)) {
+      held.delete(a);
+      continue;
+    }
+    // Boarding and rear-door exits can extend both _dw and the countdown
+    // after arrival. Only waiting for the shelter queue extends m[2] alone.
+    const call = held.get(a);
+    if (call && call.spawn === a.spawnN && call.door === a.doorAt) {
+      over[call.index] = Math.max(over[call.index], tSim - call.start + m[2] - a._dw);
+      continue;
+    }
+    held.set(a, { spawn: a.spawnN, door: a.doorAt, start: tSim, index: over.length });
+    over.push(0);
+    const dx = m[4] + m[7] * a.len * 0.36 - m[8] * 1.95, dz = m[6] + m[8] * a.len * 0.36 + m[7] * 1.95;
+    let bd = 1e9;
+    for (const s of sh) bd = Math.min(bd, Math.hypot(s.x - dx, s.z - dz));
+    if (Math.hypot(m[4] - sv.x, m[6] - sv.z) < 140) {
       const e = a.edge;
       if (servedEdges.has(e.id)) calls.push(Math.round(bd));
       else {
@@ -174,15 +188,12 @@ for (let k = 0; k < 30 * 360; k++) {
         assert.ok(Math.abs(m[0] - e.stopS) <= 3 && bd <= 18 + 8, 'short-edge call stays at the assigned stop');
         shortCalls.push(Math.round(bd));
       }
-    } held.set(a, [simTimeOf(), a._dw]); }
-    if (!standing && seen.get(a) && held.has(a)) { const [t0, dw] = held.get(a); held.delete(a); a._stood = (a._stood || []).concat(simTimeOf() - t0 - dw); }
-    seen.set(a, standing);
+    }
   }
   if (k % 300 === 0) for (const a of T.agents) if (a.isBus && a.active && a.edge?.kr) ran.add(a.krt);
   if (k % 30 === 0) for (const q of W.spots) for (const a of q.line) if (a._rd === 10 && Math.hypot(a.x - a.st.x, a.z - a.st.z) < 0.5) { waitSeen = Math.max(waitSeen, q.line.length); if (roadD(a.x, a.z) < 0.3) inRoad++; }
 }
 const S3 = npc.countInView().shelters, R3 = npc.countInView().busRiders;
-const over = T.agents.flatMap(a => a._stood || []);
 console.log(`[info] 6 min by the shelter: served calls ${calls.length}, clamped ${JSON.stringify(shortCalls)} (door to shelter ${JSON.stringify(calls.sort((a, b) => a - b))}); waiting ${JSON.stringify({ joined: S3.joined, boarded: S3.boarded, gaveUp: S3.gaveUp, maxWait: S3.maxWait, calls: S3.calls, perCall: S3.perCall })}; passers-by ${JSON.stringify({ calls: R3.calls, board: R3.board, alight: R3.alight })}`);
 assert.ok(calls.length >= 2, `buses call at the shelters here (${calls.length})`);
 // (a stop by an edge under 25 m snaps to the next edge, 18 m in: its bus stands past the shelter, Gwangju 예술의거리입구 31 m)

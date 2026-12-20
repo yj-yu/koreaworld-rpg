@@ -119,7 +119,7 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
     assert.deepEqual(streetStallHours(x,z,summer), fallback);
     assert.ok(streetStallOpen(x,z,9.5,winter) && !streetStallOpen(x,z,21.5,winter));
   }
-  for (const t of [at('2026-02-17'), at('2026-09-25')]) {
+  for (const t of [at('2026-02-17'), at('2026-09-25'), CHU_GAE]) {
     assert.equal(streetStallHours(592,426,t), null);
     assert.ok(!streetStallOpen(592,426,18,t) && !streetStallOpen(-120,500,18,t));
   }
@@ -171,7 +171,7 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   const P = J.agePrice, names = J.menu.hosp.map(r => r[0]);
   for (const n of Object.keys(P)) if (n !== 'note') assert.ok(names.includes(n), n);
   assert.deepEqual(P['진료 받기 (본인부담금)'], { baby: 3500, elder: 1700 }); assert.equal(P['예방주사'].child, 0);
-  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /\[name, svcWon\(k, agePrice\(name, dayPrice\(name, n0\)\)\), fx\]/);
+  assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /\[name, svcWon\(k, agePrice\(name, dayPrice\(name, bagWon\(name, n0\)\)\), name\), fx\]/);
   console.log('[PASS] prices by age');
 }
 // 청소년보호법: 만 19세 미만은 술을 사지 못하고, PC방, 노래방은 22시~9시 출입 금지, 술집은 못 들어감 (J.minor, 깃든 시민의 나이)
@@ -243,6 +243,8 @@ console.log('ok: 은행, 의원, 약국의 요일별 영업, 가게 카드와 �
   const D = s => Date.parse(s + 'T11:00:00+09:00');
   assert.ok(lunarEve(D('2027-02-04')) && lunarEve(D('2027-02-06')) && !lunarEve(D('2027-02-03')) && !lunarEve(D('2027-02-07')), 'seollal eve');
   assert.ok(lunarEve(D('2026-09-24')) && !lunarEve(D('2026-09-25')), 'chuseok 2026-09-25');
+  assert.equal(crowdDayMul('bakery', C, D('2028-09-30')), C.lunarEve.bakery, 'three days before the shared holiday');
+  assert.equal(crowdDayMul('bakery', C, D('2028-10-03')), 1, 'no advance shopping on Chuseok itself');
   assert.ok(!lunarEve(D('2027-02-05'), 3), 'fixed weekday tests off');
   assert.equal(crowdDayMul('bakery', C, D('2027-02-05')), C.lunarEve.bakery, 'bakery before seollal');
   assert.equal(crowdDayMul('bakery', C, D('2027-02-12')), 1);

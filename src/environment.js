@@ -144,10 +144,10 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     su.sunPosition.value.copy(sunDir);
     if (p.lightPhi !== undefined) sunDir.setFromSphericalCoords(1, d2r(p.lightPhi), d2r(p.lightTheta ?? p.theta));
     esu.sunPosition.value.copy(su.sunPosition.value);
-    // 정오 프리셋의 반사용 하늘에는 해 원반을 그리지 않는다. 원반은 값이 6만까지 올라가는데 128칸 큐브에서는 한 칸보다 작아,
-    // 해 위치에 따라 칸에 걸렸다 빠졌다 하면서 바닥 환경광이 며칠 사이에도 6배까지 튀었다(3월 시청 앞 보도 0.05 ~ 0.33).
-    // 햇빛은 방향광이 이미 맡는다. 아침과 노을은 이 원반 빛까지 넣어 맞춘 값이라 그대로 둔다(그쪽도 같은 흔들림이 남아 있음).
-    if (esu.showSunDisc) esu.showSunDisc.value = +!balanced(p0);
+    // The 0.5 degree solar disc jumps between texels in the 128 px probe.
+    // Keep it on screen and let the directional light supply its reflection.
+    // Preserve the night dome and the development panel's original noon view.
+    if (esu.showSunDisc) esu.showSunDisc.value = +(p.id === 'night' || (p.id === 'noon' && !balanced(p0)));
     if (su.cloudCoverage) esu.cloudCoverage.value = su.cloudCoverage.value = ({ noon: .32, sunset: .42, night: .25, morning: .3 })[p.id] ?? .4;
     for (const [k, v] of [['turbidity', p.turbidity], ['rayleigh', p.rayleigh], ['mieCoefficient', g[8] || p.mie], ['mieDirectionalG', p.mieG ?? defMieG]]) esu[k].value = su[k].value = v;
     skyglow.value = +(p.nightFactor === 1) && glowAt();
@@ -170,9 +170,14 @@ export function createEnvironment({ renderer, scene, camera, sky, sun, sunDir, h
     // 해가 높을 때(고도 15~40도 이상)만 주변광을 줄이고 햇빛,노출을 올려 맑은 날 서울처럼 그늘이 또렷하게(약 0.35).
     // 아침,노을은 해가 낮아 길 전체가 그늘이라 그대로 둔다(줄이면 거리가 검게 가라앉음).
     const dk = dkOf(p); dkNow = dk;
-    // 반대로 낮은 해의 아침엔 길이 통째로 그늘이라 하늘 채움광을 1.6배로(그늘진 아스팔트가 검갈색으로 가라앉지 않게). 노을,밤 제외.
-    const nf = p.nightFactor || 0, lk = nf < .3 ? 1 + .6 * (1 - dk) : nf < .6 ? 1.35 : 1; // 노을(nightFactor .3~.6): 그늘진 거리가 검갈색으로 가라앉아 1.35배
+    const nf = p.nightFactor || 0, lk = nf < .3 ? 1 + .6 * (1 - dk) : nf < .6 ? 1.35 : 1;
     hemi.intensity *= (1 - .45 * dk) * lk; scene.environmentIntensity *= (1 - .45 * dk) * lk;
+    // Estimated diffuse sky fill for streets shaded by tall buildings. Fade
+    // the morning lift as the sun rises, without amplifying glossy surfaces.
+    if (p.id === 'morning') {
+      hemi.color.setHex(0xf3f5ff);
+      hemi.intensity *= 1 + .85 * (1 - dk);
+    } else if (p.id === 'sunset') hemi.intensity *= 1.38;
     sun.intensity *= 1 + .1 * dk; renderer.toneMappingExposure *= 1 + .15 * dk;
     const gf = p.groundFill ?? 0;
     streamer?.setGroundFill?.(gf);

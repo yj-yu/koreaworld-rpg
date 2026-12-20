@@ -17,9 +17,18 @@ assert.equal(housingBenAt(1, Date.parse('2026-06-01T03:00Z')), 369000); assert.e
   assert.ok(Math.abs(payOf(r) - (livelihoodAt() + housingBenAt(1)) / 1e4) < .06, String(payOf(r))); assert.ok(payOf(j) < payOf(r)); assert.ok(Math.abs(payOf({ ...r, housing_type: '자가' }) - livelihoodAt() / 1e4) < .06); }
 // 급여 지급일 20일, 쉬는 날이면 전 평일(2026-12-20 일요일 -> 18일 금요일)
 { const { benefitDay, isBenefitDay } = await import('../public/lib/kr-holidays.js'); assert.equal(benefitDay(2026, 12), 18); assert.equal(benefitDay(2027, 1), 20);
-  assert.ok(isBenefitDay(Date.parse('2026-12-18T03:00Z')) && !isBenefitDay(Date.parse('2026-12-20T03:00Z'))); assert.ok(ph.includes('BD.onLivelihood?.(me) && HD.isBenefitDay ? HD.isBenefitDay() : HD.isPayDay()')); }
+  assert.ok(isBenefitDay(Date.parse('2026-12-18T03:00Z')) && !isBenefitDay(Date.parse('2026-12-20T03:00Z'))); assert.ok(ph.includes('(BD.pays20 ?? BD.onLivelihood)?.(me) && HD.isBenefitDay ? HD.isBenefitDay() : HD.isPayDay()')); }
 // 돌아온 몸 정산(settleWallet)도 20일에 들어옴: 2027-01-19 ~ 01-21 사흘에 한 번, 2027-01-25만 지나면 없음
 { const { settleWallet } = await import('../public/god/body.js'), { daysSinceBenefit } = await import('../public/lib/kr-holidays.js'), p = { ...one, uuid: 'liv1' };
   assert.equal(daysSinceBenefit(Date.parse('2027-01-22T03:00Z')), 2); assert.equal(daysSinceBenefit(Date.parse('2027-01-05T03:00Z')), 18, '12-18부터');
   assert.equal(settleWallet(p, 1e5, 60, Date.parse('2027-01-21T03:00Z')).pay, 1); assert.equal(settleWallet(p, 1e5, 60, Date.parse('2027-01-26T03:00Z')).pay, 0, '25일 월급날은 안 받음'); }
 console.log('livelihood OK');
+// 공무원 보수도 20일(공무원보수규정 20조): 공공행정 업종 시민은 2027-01-20에 받고 25일엔 안 받음, 회사원은 25일
+{ const { settleWallet, pays20, CIVIL } = await import('../public/god/body.js');
+  const gov = { name: '공', uuid: 'gov1', age: 41, occupation: '공공행정 사무', family_type: '부부', district: '대전 서구' }, co = { ...gov, uuid: 'co1', occupation: '제조 사무' };
+  assert.ok(pays20(gov) && !pays20(co) && CIVIL.test('소방공무원') && !CIVIL.test('교육 전문가'));
+  assert.equal(settleWallet(gov, 1e5, 60, Date.parse('2027-01-20T03:00Z')).pay, 1); assert.equal(settleWallet(gov, 1e5, 60, Date.parse('2027-01-26T03:00Z')).pay, 0);
+  assert.equal(settleWallet(co, 1e5, 60, Date.parse('2027-01-26T03:00Z')).pay, 1);
+  { const fs = await import('node:fs'), ph = fs.readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8'), PJ = JSON.parse(fs.readFileSync(new URL('../public/data/phone.json', import.meta.url), 'utf8'));
+    assert.ok(/BD\.CIVIL\?\.test\(me\.occupation/.test(ph) && /'civIn'/.test(ph) && PJ.t.civFrom && /20일/.test(PJ.t.civIn), '공무원 보수 문자'); }
+  console.log('civil payday OK'); }

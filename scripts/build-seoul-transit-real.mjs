@@ -33,8 +33,10 @@ const pick = (row, ...re) => { for (const r of re) for (const k of Object.keys(r
 
 // ---------- 지하철 ----------
 function subway() {
-  // A bus-only import must not replace an existing timetable with an empty file.
-  if (!has('subway-hourly.json') && !has('subway-stations.json')) return null;
+  if (!has('subway-hourly.json') && !has('subway-stations.json')) {
+    console.log('[subway] 지하철 원자료 없음, 건너뜀');
+    return null;
+  }
   const game = JSON.parse(fs.readFileSync(STN, 'utf8')).stations, want = new Set();
   for (const s of game) for (const l of s.lines) want.add(l + '|' + stnKey(s.name));
   const st = {}, ent = k => (st[k] ||= {});
@@ -62,20 +64,37 @@ function subway() {
         }
         if (!mins.length) continue;
         const dest = [...cnt].sort((a, b) => b[1] - a[1])[0]?.[0] || '', e = ent(k), tt = (e.tt ||= []), enc = encTimes(mins);
-        // 토요일과 휴일 시간표가 같은 노선이 많다: 같은 방향 같은 시간표면 한 줄만(요일 종류 3 은 2 를 따름)
-        if (w === 3 && tt.some(t => t[3] === d && t[2] === 2 && t[1] === enc)) continue;
-        tt.push([dest, enc, w, d]); nT++;
+        tt.push([dest, enc, w, d]);
       }
     }
   }
+  // The phone falls back to Saturday for a whole station and line. Removing
+  // just one matching direction would hide it when the opposite one differs.
+  for (const row of Object.values(st)) {
+    const tt = row.tt;
+    if (!tt) continue;
+    const sat = tt.filter(t => t[2] === 2), sun = tt.filter(t => t[2] === 3);
+    if (sun.length && sat.length === sun.length && sun.every(([dest, times, , dir], i) =>
+      sat[i][0] === dest && sat[i][1] === times && sat[i][3] === dir)) {
+      row.tt = tt.filter(t => t[2] !== 3);
+    }
+    nT += row.tt.length;
+  }
+  if (!nT && !nR) {
+    console.log('[subway] 일치하는 시간표나 승하차 자료 없음, 건너뜀');
+    return null;
+  }
   const vals = []; for (const e of Object.values(st)) if (e.on) for (let h = 5; h < 24; h++) vals.push(e.on[h] + e.off[h]);
   const out = { src: '서울 열린데이터광장 CardSubwayTime(역별 시간대 승하차, 하루 평균), SearchSTNTimeTableByIDService(열차 시간표). 공공누리 제1유형', ym, q: quantiles(vals), st };
-  if (nR || nT) fs.writeFileSync(path.join(OUT, 'seoul-subway-real.json'), JSON.stringify(out));
-  console.log(`[subway] 게임 역 노선 ${want.size} 가운데 승하차 ${nR}, 시간표 ${nT}줄 (${ym || '승하차 없음'})`);
-  return { nR, nT };
+  return { data: out, summary: `[subway] 게임 역 노선 ${want.size} 가운데 승하차 ${nR}, 시간표 ${nT}줄 (${ym || '승하차 없음'})` };
 }
 
 // ---------- 버스 ----------
+// The same stop can arrive as 1001, "01001" or "01-001".
+function arsCode(value) {
+  const digits = String(value ?? '').trim().replace(/^(\d{2})-(\d{3})$/, '$1$2');
+  return /^\d{1,5}$/.test(digits) && +digits ? digits.padStart(5, '0') : '';
+}
 function bus() {
   if (!has('bus-routes.json')) { console.log('[bus] raw bus-routes.json 없음, 건너뜀'); return null; }
   const { routes: R, source, fullSequence } = rj('bus-routes.json'), stops = new Map(), routes = [];
@@ -88,9 +107,11 @@ function bus() {
       // The monthly release covers entire routes. Removing their suburban
       // sections would join distant stops and lose the real direction.
       if (fullSequence ? !(la > 37 && la < 38 && lo > 126 && lo < 128) : !inSeoul(la, lo)) continue;
-      const id = !fullSequence && s.arsId && s.arsId !== '0' && s.arsId !== '~' ? s.arsId : 'n' + s.station;
+      // The monthly stop IDs distinguish platforms even when ARS codes repeat.
+      const ars = arsCode(s.arsId);
+      const id = (!fullSequence && ars) || (s.station ? 'n' + s.station : 'r' + r.busRouteId + ':' + seq.length);
       let e = stops.get(id);
-      if (!e) stops.set(id, e = { i: stops.size, x: r1((lo - O.lon) * O.kx), z: r1(-(la - O.lat) * O.kz), name: String(s.stationNm || '').trim(), ars: s.arsId && /^\d+$/.test(s.arsId) ? s.arsId : '', rs: new Set(), on: null, off: null });
+      if (!e) stops.set(id, e = { i: stops.size, x: r1((lo - O.lon) * O.kx), z: r1(-(la - O.lat) * O.kz), name: String(s.stationNm || '').trim(), ars, rs: new Set(), on: null, off: null });
       e.rs.add(routes.length); if (seq.at(-1) !== e.i) seq.push(e.i);
     }
     if (!seq.length) continue;
@@ -100,13 +121,16 @@ function bus() {
     routes.push([String(r.busRouteNm), +r.routeType || 0, +r.term || 0, unknown ? null : first,
       unknown ? null : last < first ? last + 1440 : last, String(r.stStationNm || ''), String(r.edStationNm || ''), seq.join(','), +r.duration || 0]);
   }
-  if (!routes.length) return null;
+  if (!routes.length) {
+    console.log('[bus] 정류소가 있는 노선 없음, 건너뜀');
+    return null;
+  }
   let ym = '', nH = 0;
   if (has('bus-hourly.json')) {
     const j = rj('bus-hourly.json'), D = days(j.ym), byArs = new Map(); ym = j.ym;
     for (const s of stops.values()) if (s.ars) byArs.set(s.ars, s);
     for (const row of j.rows) {
-      const s = fullSequence ? stops.get('n' + row.station) : byArs.get(pick(row, /ARS/i).replace(/\D/g, '').padStart(5, '0')) || byArs.get(pick(row, /ARS/i));
+      const s = fullSequence ? stops.get('n' + row.station) : byArs.get(arsCode(pick(row, /ARS/i)));
       const h = fullSequence ? row : hourly(row);
       if (!s || !h) continue;
       s.on ||= new Array(24).fill(0); s.off ||= new Array(24).fill(0);
@@ -120,11 +144,29 @@ function bus() {
     routes,
     stops: S.map(s => [s.x, s.z, s.name, s.ars, [...s.rs].join(','), s.on ? Math.round(s.on.reduce((a, b) => a + b, 0)) : 0, s.off ? Math.round(s.off.reduce((a, b) => a + b, 0)) : 0, s.on ? encProfile(s.on) : '', s.off ? encProfile(s.off) : '']),
   };
-  fs.writeFileSync(path.join(OUT, 'seoul-bus-real.json'), JSON.stringify(out));
-  console.log(`[bus] 노선 ${routes.length}, 정류소 ${S.length} (승하차 있음 ${nH}, ${ym || '승하차 없음'})`);
-  return { routes: routes.length, stops: S.length, nH };
+  return { data: out, summary: `[bus] 노선 ${routes.length}, 정류소 ${S.length} (승하차 있음 ${nH}, ${ym || '승하차 없음'})` };
 }
 
-fs.mkdirSync(OUT, { recursive: true });
 if (!fs.existsSync(IN)) { console.log(`[seoul-transit] ${IN} 없음: node scripts/fetch-seoul-transit.mjs 먼저 (건너뜀)`); process.exit(0); }
-subway(); bus();
+// Parse both inputs first. A broken second download must not leave a new
+// subway timetable beside the previous bus data.
+const feeds = { subway: subway(), bus: bus() };
+const pending = [];
+try {
+  for (const [mode, result] of Object.entries(feeds)) {
+    if (!result) continue;
+    fs.mkdirSync(OUT, { recursive: true });
+    const file = path.join(OUT, 'seoul-' + mode + '-real.json');
+    const temp = file + '.' + process.pid + '.tmp';
+    const fd = fs.openSync(temp, 'wx');
+    pending.push({ file, temp, summary: result.summary });
+    try { fs.writeFileSync(fd, JSON.stringify(result.data)); }
+    finally { fs.closeSync(fd); }
+  }
+  for (const { temp, file, summary } of pending) {
+    fs.renameSync(temp, file);
+    console.log(summary);
+  }
+} finally {
+  for (const { temp } of pending) fs.rmSync(temp, { force: true });
+}

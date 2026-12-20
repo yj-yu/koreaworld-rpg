@@ -48,8 +48,73 @@ export const EVENT_BUSY = { FOOD: .5, TRADE: .3, ARTS: .2 };
 export const eventBusy = (id, v) => Number.isFinite(v) && v > 1 && EVENT_BUSY[id] ? 1 + (v - 1) * EVENT_BUSY[id] : 1;
 const ICON = { FOOD: '🍜', TRADE: '🛍️', HEALTH: '💊', EDU: '📚', ARTS: '🎳', PERS: '💇', RE: '🏠', FIN: '🏦', PRO: '💼', CON: '🔨', BIZ: '🧹', ICT: '💻', TRANS: '🚚', MFG: '🏭', PUB: '🏛️', UTIL: '⚡' };
 
+// Read a complete bake before publishing it to shop and regional callers.
+async function readBase(response, seoul) {
+  if (!response.ok) throw Error('Economy response ' + response.status);
+  const b = await response.json();
+  const g = b?.gus?.length, s = b?.sectors?.length;
+  const numbers = (a, length) => Array.isArray(a) && a.length === length && a.every(Number.isFinite);
+  if (b?.v !== C.CORE_VERSION || !g || !s || !Array.isArray(b.gus) || !Array.isArray(b.sectors) ||
+      b.gu?.length !== g || b.guNames?.length !== g || b.ratio?.length !== s ||
+      ![b.E0, b.D0, b.O0].every(a => numbers(a, g * s)) || !numbers(b.w0, s))
+    throw Error('Invalid economy base');
+  if (seoul && (b.bakedAt !== seoul.bakedAt || s !== seoul.sectors.length ||
+      !b.sectors.every((name, i) => name === seoul.sectors[i]) ||
+      ![b.trade, b.commute, b.tradeFlowsEok].every(a => numbers(a, g * g))))
+    throw Error('Incompatible national economy');
+  return b;
+}
+
+// Match bakeChunks in research/seoulsim/economy.mjs. A failed read must
+// discard the whole table, including any rows decoded before a short read.
+async function readChunks(response, B) {
+  const dv = new DataView(await response.arrayBuffer()), S = B.sectors.length;
+  if (dv.byteLength < 12 || dv.getUint32(0, true) !== 0x4e4f4345 ||
+      dv.getUint16(4, true) !== 1 || dv.getUint16(6, true) !== S)
+    throw Error('Invalid ECON header');
+  const n = dv.getUint32(8, true), rows = new Map(), seen = new Uint8Array(S);
+  if (!n || n * 11 > dv.byteLength - 12) throw Error('Invalid ECON count');
+  let o = 12;
+  for (let i = 0; i < n; i++) {
+    const key = dv.getInt16(o, true) + ',' + dv.getInt16(o + 2, true);
+    const g = dv.getUint8(o + 4), count = dv.getUint8(o + 5);
+    o += 6;
+    if (g >= B.gus.length || !count || count > S || rows.has(key)) throw Error('Invalid ECON row');
+    const u = new Float64Array(S);
+    seen.fill(0);
+    for (let j = 0; j < count; j++, o += 5) {
+      const sector = dv.getUint8(o), unit = dv.getFloat32(o + 1, true);
+      if (sector >= S || seen[sector] || !Number.isFinite(unit) || unit < 0) throw Error('Invalid ECON unit');
+      seen[sector] = 1;
+      u[sector] = unit;
+    }
+    rows.set(key, { g, u });
+  }
+  if (o !== dv.byteLength) throw Error('Unexpected ECON data');
+  return rows;
+}
+
 export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, region: regionAt }) {
-  const B = await fetch(U('data/economy/base.json')).then(r => r.json());
+  const B = await readBase(await fetch(U('data/economy/base.json')));
+  const tables = new Map(), controller = new AbortController();
+  // Both synchronous readers (shops) and asynchronous callers (korea)
+  // share an in-flight request. Retry failures on demand after a short pause.
+  function table(path, decode, fallback, optional = false) {
+    const previous = tables.get(path);
+    if (previous && (!previous.retryAt || performance.now() < previous.retryAt)) return previous;
+    if (controller.signal.aborted) return { value: fallback, promise: Promise.resolve(fallback) };
+    const entry = { value: null };
+    tables.set(path, entry);
+    entry.promise = fetch(U(path), { signal: controller.signal }).then(r => {
+      if (optional && r.status === 404) return fallback;
+      if (!r.ok) throw Error('Economy response ' + r.status);
+      return decode(r);
+    }).then(data => entry.value = data, () => {
+      entry.retryAt = performance.now() + 5000;
+      return entry.value = fallback;
+    });
+    return entry;
+  }
   const S = B.sectors.length, SX = Object.fromEntries(B.sectors.map((k, i) => [k, i])), gIx = new Map(B.gus.map((c, i) => [c, i]));
   const sv = ldJ(KEY, {}); sv.tl ||= []; sv.seen ||= {}; sv.work ||= { n: 0, won: 0 }; sv.toast ??= 1;
   const save = () => svJ(KEY, sv);
@@ -59,24 +124,26 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
   let wk = -1, st = null, hist = [];
   function sync() {
     const w = weekNow(); if (w === wk) return;
-    wk = w;
-    const r = C.runTo(B, w, sv.tl, 6, 'seoul', EPOCH);
-    st = r.st; r.events.sort((a, b) => a.t - b.t).forEach(emit);
-    // history for sparklines: replay cheaply (same deterministic path) keeping the last 26 weeks of indicators
-    const s2 = C.initState(B); hist = [];
-    for (let k = 0; k < w; k++) { C.step(B, s2, C.policyAt(B, sv.tl, k)); if (k >= w - 26) hist.push(C.indicators(B, s2)); }
-    if (!hist.length) hist.push(C.indicators(B, st));
+    const r = C.runTo(B, w, sv.tl, 6, 'seoul', EPOCH, 26);
+    wk = w; st = r.st; hist = r.hist;
+    r.events.sort((a, b) => a.t - b.t).forEach(emit);
   }
   sync();
 
   // National economy (17 provinces, lazy): same weekly loop on the province base, shared national policy timeline
-  let NB = null, nst = null, nwk = -1, nhist = [], nP = null, nSel = -1;
-  const loadNat = () => nP ||= fetch(U('data/economy/national.json')).then(r => r.json()).then(b => { NB = b; syncNat(); refreshUi(); return b; }, () => null);
-  function syncNat() {
-    if (!NB || nwk === wk) return; nwk = wk;
-    const s2 = C.initState(NB); nhist = [];
-    for (let k = 0; k < wk; k++) { C.step(NB, s2, C.policyAt(NB, sv.tl, k), 'korea'); if (k >= wk - 26) nhist.push(C.indicators(NB, s2)); }
-    nst = s2; if (!nhist.length) nhist.push(C.indicators(NB, nst));
+  let NB = null, nst = null, nwk = -1, nhist = [], nSel = -1;
+  const loadNat = () => table('data/economy/national.json', async response => {
+    const b = await readBase(response, B);
+    if (controller.signal.aborted) return null;
+    syncNat(b);
+    refreshUi();
+    return b;
+  }, null).promise;
+  function syncNat(b = NB) {
+    if (!b || nwk === wk) return;
+    const r = C.runTo(b, wk, sv.tl, 0, 'korea', EPOCH, 26);
+    if (!Object.values(r.hist.at(-1)).every(Number.isFinite)) throw Error('Invalid national indicators');
+    NB = b; nst = r.st; nhist = r.hist; nwk = wk;
   }
   const rIx = id => (NB ? NB.gus.indexOf(id) : -1);
   function regionView(r) {
@@ -103,13 +170,8 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
   }
 
   // Chunk table (lazy): revenue per unit of shop pull for each storefront sector
-  let chunks = null;
-  const loadChunks = () => chunks ||= fetch(U('data/economy/chunks.bin')).then(r => r.arrayBuffer()).then(ab => {
-    const dv = new DataView(ab), n = dv.getUint32(8, true), m = new Map(); let o = 12;
-    for (let k = 0; k < n; k++) { const tx = dv.getInt16(o, true), tz = dv.getInt16(o + 2, true), g = dv.getUint8(o + 4), e = dv.getUint8(o + 5); o += 6; const u = new Float64Array(S); for (let j = 0; j < e; j++) { u[dv.getUint8(o)] = dv.getFloat32(o + 1, true); o += 5; } m.set(tx + ',' + tz, { g, u }); }
-    return (chunks = m);
-  }, () => (chunks = new Map()));
-  const ready = () => (chunks instanceof Map ? chunks : (loadChunks(), null));
+  const emptyChunks = new Map(), decodeChunks = response => readChunks(response, B);
+  const ready = () => table('data/economy/chunks.bin', decodeChunks, emptyChunks).value;
 
   const wx = () => { const m = G.weather?.mode || ''; return /rain|storm|snow/.test(m) ? 'rain' : ''; };
   function busy(id, g, px, pz) {
@@ -154,8 +216,16 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
   const project = (patch, weeks = 52) => C.project(B, st, sv.tl, patch, weeks);
 
   // Part-time jobs at real storefronts near the player
-  let job = null, shopsCache = new Map();
-  const loadShops = (tx, tz) => { const k = tx + ',' + tz; if (!shopsCache.has(k)) shopsCache.set(k, fetch(U(`chunks/s_${tx}_${tz}.json`)).then(r => (r.ok ? r.json() : []), () => []).then(a => (shopsCache.set(k, a), a))); const v = shopsCache.get(k); return Array.isArray(v) ? v : null; };
+  let job = null;
+  const noShops = [];
+  async function readShops(response) {
+    const rows = await response.json();
+    if (!Array.isArray(rows) || !rows.every(r => Array.isArray(r) && Number.isFinite(r[0]) &&
+        Number.isFinite(r[1]) && Number.isInteger(r[3]) && typeof r[4] === 'string'))
+      throw Error('Invalid shop tile');
+    return rows;
+  }
+  const loadShops = (tx, tz) => table(`chunks/s_${tx}_${tz}.json`, readShops, noShops, true).value;
   function offers() {
     const P = G.st.pos, tx = Math.floor(P.x / 500), tz = Math.floor(P.z / 500), rows = [];
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) { const a = loadShops(tx + dx, tz + dz); if (a) rows.push(...a); }
@@ -358,14 +428,16 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
   // Loop: week rollover, daily news, district card, part-time job
   let t = 0;
   const iv = setInterval(() => { t += 1; if (t % 30 === 0) { sync(); dailyNews(); } tickJob(1); if (t % 5 === 0) govHook(); }, 1000);
-  setTimeout(dailyNews, 3000); loadChunks();
+  const newsTimer = setTimeout(dailyNews, 3000);
+  ready();
 
   const api = {
     B, now, gu: code => { const g = gIx.get(String(code)); return g == null ? null : guView(g); }, guAt: (x, z) => { const g = guOf(x, z); return g < 0 ? null : guView(g); },
     shop, shopLine, px, offers, takeJob, setPolicy, policy: () => now().policy, project,
     korea: () => loadNat().then(() => (NB ? { B: NB, now: () => (syncNat(), { ...C.indicators(NB, nst), week: wk, hist: nhist }), region: id => regionView(rIx(id)), regionAt: (x, z) => { const id = regionOf(x, z) || (guOf(x, z) >= 0 ? '서울' : null); return id ? regionView(rIx(id)) : null; } } : null)),
     on: (k, f) => { if (k === 'event') listeners.add(f); return () => listeners.delete(f); }, events: () => evs.slice(), render, app,
-    setToast: on => { sv.toast = on ? 1 : 0; save(); }, dispose: () => clearInterval(iv),
+    setToast: on => { sv.toast = on ? 1 : 0; save(); },
+    dispose() { clearInterval(iv); clearTimeout(newsTimer); controller.abort(); tables.clear(); },
   };
   G.econ = api;
   return api;

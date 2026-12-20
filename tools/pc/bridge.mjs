@@ -1,7 +1,5 @@
 // Offline process boundary for the PC prototype. Reuse game rules and codecs.
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { seoulHour } from '../../src/session-time.js';
 import { kstDate, isRestDay, isSchoolBreak, dayOfYearMs } from '../../public/lib/kr-holidays.js';
 import { createPopulation, decodeCapacity, queryLocal, setTerm, stateAt, ACT, ROLE } from '../../public/npc/citizen-sim.js';
@@ -9,13 +7,32 @@ import { sunTimes } from '../../public/lib/sun-times.js';
 import { sunPosition, moonPosition, moonFraction } from '../../src/sun-pos.js';
 import { CORE_VERSION, WEEK_MS, runTo, indicators } from '../../public/economy/econ-core.js';
 import { validate, encode, decode } from '../../public/journey/save-code.js';
+import { checkHeader, checkTile, replaySite, version, worldId } from './site.mjs';
 
 const read = path => readFileSync(new URL('../../' + path, import.meta.url));
-const world = JSON.parse(read('world.json'));
-const version = 1;
 
-function checkHeader(input) {
-  if (input?.schema !== version || input.world !== world.id) throw Error('unknown world or schema');
+function checkTime(ms) {
+  if (!Number.isSafeInteger(ms) || !Number.isFinite(new Date(ms).getTime())) throw Error('invalid utcMs');
+}
+
+function validSetting(policy, key, value) {
+  if (!Object.hasOwn(policy, key)) return false;
+  if (key === 'autoRate') return typeof value === 'boolean' || value === 0 || value === 1;
+  if (value === null) return key === 'rentCapPct' || key === 'commRentCapPct';
+  return Number.isFinite(value);
+}
+
+// The experiment starts in week 1. Keep week zero and every later change
+// except a competing minimum wage, including other fields in the same patch.
+function wageTimeline(timeline, wage) {
+  const changes = timeline.filter(entry => entry.week === 0);
+  changes.push({ week: 1, patch: { minWage: wage } });
+  for (const entry of timeline) {
+    if (entry.week === 0) continue;
+    const { minWage, ...patch } = entry.patch;
+    if (Object.keys(patch).length) changes.push({ week: entry.week, patch });
+  }
+  return changes;
 }
 
 // Development only. Reconstruct a KST instant, independent of presentation
@@ -23,9 +40,8 @@ function checkHeader(input) {
 function session(input) {
   checkHeader(input);
   const { utcMs, tile, timeline = [] } = input;
-  const date = new Date(utcMs);
-  if (!Number.isSafeInteger(utcMs) || !Number.isFinite(date.getTime())) throw Error('invalid utcMs');
-  if (!Array.isArray(tile) || tile.length !== 2 || !tile.every(Number.isSafeInteger)) throw Error('invalid 500 m tile');
+  checkTime(utcMs);
+  checkTile(tile);
   const base = JSON.parse(read('public/data/economy/national.json'));
   const epoch = Date.parse(base.bakedAt + 'T00:00:00+09:00');
   const week = Math.floor((utcMs - epoch) / WEEK_MS);
@@ -35,7 +51,7 @@ function session(input) {
     const { week, patch } = entry;
     return !Number.isInteger(week) || week < 0 || week > 1040 || (i && week < timeline[i - 1].week) ||
       !patch || Array.isArray(patch) || typeof patch !== 'object' ||
-      Object.entries(patch).some(([k, v]) => !Object.hasOwn(base.policy0, k) || !Number.isFinite(v));
+      Object.entries(patch).some(([k, v]) => !validSetting(base.policy0, k, v));
   }))
     throw Error('invalid policy timeline');
   const data = read('public/data/citizens/capacity.bin');
@@ -51,9 +67,14 @@ function session(input) {
   }
   if (!nearby.length) throw Error('outside Seoul sample');
   setTerm((day, uni) => isSchoolBreak(dayOfYearMs(day, y), uni));
-  const { st } = runTo(base, week, timeline, 0, 'korea', epoch);
-  const economy = indicators(base, st);
-  if (!Object.values(economy).every(Number.isFinite)) throw Error('invalid economic indicators');
+  function replay(changes) {
+    const { st } = runTo(base, week, changes, 0, 'korea', epoch);
+    const values = indicators(base, st);
+    if (!Object.values(values).every(Number.isFinite)) throw Error('invalid economic indicators');
+    return values;
+  }
+  const economy = replay(timeline);
+  const compareWage = wage => replay(wageTimeline(timeline, wage));
   const names = Object.fromEntries(Object.entries(ACT).map(([name, id]) => [id, name]));
   function sample(utcMs) {
     if (kstDate(utcMs).key !== key) throw Error('a daily sample cannot cross KST midnight');
@@ -62,10 +83,10 @@ function session(input) {
     const citizens = local.sample.map(({ i, chunk, act, role, frac }) => ({
       id: 'sample:' + seed + ':' + i, tile: [cap.tx[chunk], cap.tz[chunk]], activity: names[act], role, progress: frac,
     })).sort((a, b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-    return { schema: version, world: world.id, estimated: true, utcMs, kst: { date: key, hour },
+    return { schema: version, world: worldId, estimated: true, utcMs, kst: { date: key, hour },
       tile, population: { seed, count }, citizens, economyVersion: CORE_VERSION, bakedAt: base.bakedAt, economy };
   }
-  return { sample, population, day, rest, names };
+  return { sample, population, day, rest, names, compareWage };
 }
 
 export function snapshot(input) {
@@ -76,14 +97,13 @@ export function snapshot(input) {
 // web client. Only one national policy path changes. It has no effect on NPCs.
 export function simulateDay(input, area, offset = 0, wage = 12000) {
   if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(wage) || wage <= 0) throw Error('invalid day or wage');
+  const { lat, lon } = replaySite(input, area);
+  checkTime(input.utcMs);
   const start = input.utcMs - Math.round(seoulHour(input.utcMs) * 3600000) + offset * 86400000;
   const config = { ...input, utcMs: start };
-  const { sample, population, day, rest, names } = session(config);
+  const { sample, population, day, rest, names, compareWage } = session(config);
   const samples = Array.from({ length: 48 }, (_, i) => sample(start + i * 1800000));
-  const alternativeEconomy = snapshot({ ...config, timeline: [{ week: 1, patch: { minWage: wage } }] }).economy;
-  const { anchor, origin } = area;
-  const lat = origin.lat - (anchor[2] + 500) / origin.kz;
-  const lon = origin.lon + (anchor[0] + 500) / origin.kx;
+  const alternativeEconomy = compareWage(wage);
   const residents = [];
   const roles = Object.keys(ROLE);
   const home = population.idx.get(input.tile.join(','));
@@ -110,7 +130,7 @@ function known({ data, dropped }) {
 }
 
 export async function importJourney(code) {
-  return { schema: version, world: world.id, journey: known(await decode(code)) };
+  return { schema: version, world: worldId, journey: known(await decode(code)) };
 }
 
 export async function exportJourney(input) {
@@ -125,7 +145,7 @@ export async function exportJourney(input) {
   return code;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const mode = process.argv[2], raw = readFileSync(0, 'utf8');
   if (mode === 'snapshot') console.log(JSON.stringify(snapshot(JSON.parse(raw))));
   else if (mode === 'import-journey') console.log(JSON.stringify(await importJourney(raw)));

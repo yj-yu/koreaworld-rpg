@@ -102,7 +102,8 @@ These additional Wikimedia Commons files informed garment shapes and colours. Th
 | --- | --- |
 | 평양 거리, 어두운 상의와 작은 옷깃 장식 / Dark jackets and lapel details | [1](https://commons.wikimedia.org/?curid=47776479), [2](https://commons.wikimedia.org/?curid=47776484), [3](https://commons.wikimedia.org/?curid=47776491) |
 | 지하철역 주변, 셔츠와 바지 / Shirts and trousers near metro stations | [1](https://commons.wikimedia.org/?curid=115319135), [2](https://commons.wikimedia.org/?curid=32145604), [3](https://commons.wikimedia.org/?curid=22754970) |
-| 겨울 겉옷과 세운 옷깃 / Winter outerwear and standing collars | [1](https://commons.wikimedia.org/?curid=31632870), [2](https://commons.wikimedia.org/?curid=57298526), [3](https://commons.wikimedia.org/?curid=57298501) |
+| 창전거리와 평양 시내의 겨울 외투, 장갑, 어린이 털모자 / Winter coats, gloves and children's knit hats on Changjon Street and elsewhere in Pyongyang | [2013](https://commons.wikimedia.org/?curid=31632870), [2014](https://commons.wikimedia.org/?curid=31721110), [2014](https://commons.wikimedia.org/?curid=31721108) |
+| 봄철 재킷의 세운 옷깃과 주머니 / Standing collars and pockets on spring jackets | [1](https://commons.wikimedia.org/?curid=57298526), [2](https://commons.wikimedia.org/?curid=57298501) |
 | 재킷과 치마, 가방, 개성 거리 / Jackets, skirts, bags and Kaesong street clothing | [1](https://commons.wikimedia.org/?curid=21196557), [2](https://commons.wikimedia.org/?curid=10551414), [3](https://commons.wikimedia.org/?curid=12143770), [4](https://commons.wikimedia.org/?curid=21478502) |
 | 학생의 셔츠와 목수건 / School shirts and neckerchiefs | [1](https://commons.wikimedia.org/?curid=31723165), [2](https://commons.wikimedia.org/?curid=31723169), [3](https://commons.wikimedia.org/?curid=31723175) |
 
@@ -137,6 +138,10 @@ The preserved Goseong post informed the worn concrete and gate. The 1998 photogr
 | 산양의 목덜미와 앞다리 무늬, 뿔과 귀 / Coat markings, horns and ears on a long-tailed goral | [1](https://commons.wikimedia.org/?curid=70048693), [2](https://commons.wikimedia.org/?curid=70048692), [3](https://commons.wikimedia.org/?curid=70048694) |
 | 산양의 풀 뜯는 자세 / Lowered neck while browsing | [1](https://commons.wikimedia.org/?curid=1285959) |
 
+[1998년 사진](https://commons.wikimedia.org/?curid=12118897)에서 밝게 칠한 모서리, 돌벽을 가로지르는 띠와 위층의 낮은 창, 벽을 타는 덩굴을 살폈다. 게임 속 서부 초소는 그 특징을 빌려 만든 가상의 건물이다. 내부의 탁자와 보온병, 수첩은 상상해서 배치했다. 위 표의 새 사진을 보며 두루미의 붉은 정수리와 흰 뒷목, 왜가리의 검은 눈썹깃과 가슴 무늬를 그렸다. 그림과 수첩에는 게임에서 직접 그린 같은 도안을 쓴다.
+
+The [1998 photograph](https://commons.wikimedia.org/?curid=12118897) shows whitewashed corners, a pale band across the stonework, short upper windows and a climbing vine. These details informed the fictional western building. The desk, flask and notebook are invented. Photographs in the table guided the crane's red crown and white nape, and the heron's dark crest and breast markings. The wall chart and notebook share an original illustration drawn in the game.
+
 왜가리는 부산의 연못과 안산 갈대습지 등 한반도 여러 물가에서 찍은 사진을 참고했다. 이 사진들은 새의 생김새와 자세를 보여 준다. 서부 초소의 작은 물웅덩이와 새의 출현은 게임에서 만든 장면이다.
 
 Photographs taken at ponds and streams, including a pond in Busan and reed wetlands in Ansan, guide the bird's shape and posture. The pool at the fictional western post and the visit of this bird are illustrative. The photographs do not document a sighting there.
@@ -160,6 +165,8 @@ We compared handlebar and rack heights, garment and luggage colours, and the sha
 | 평양의 자전거 이용자와 복장 / Riders and clothing in Pyongyang | [1 (2018)](https://commons.wikimedia.org/?curid=99457425), [2 (2018)](https://commons.wikimedia.org/?curid=99457428) |
 | 일상용 자전거의 안장, 짐받이와 바구니 / Saddles, luggage racks and baskets | [1 (2015)](https://commons.wikimedia.org/?curid=48833975), [2 (2008)](https://commons.wikimedia.org/?curid=47897333) |
 | 생활 도로의 옷차림과 짐 / Street clothes and cargo | [1 (2012)](https://commons.wikimedia.org/?curid=21202026), [2 (2012)](https://commons.wikimedia.org/?curid=21202016), [3 (2012)](https://commons.wikimedia.org/?curid=21202021), [4 (2014)](https://commons.wikimedia.org/?curid=39854399) |
+| 청진의 넓은 포장면, 낮은 경계석, 바구니와 짐 / Paving, low dividers, baskets and loads in Chongjin | [1 (2015)](https://commons.wikimedia.org/?curid=202369383) |
+| 함흥의 청록색 차대와 철망 바구니, 개성의 짐받이 / Teal frame and wire baskets in Hamhung, carriers in Kaesong | [1 (2012)](https://commons.wikimedia.org/?curid=21770688), [2 (2014)](https://commons.wikimedia.org/?curid=38335342), [3 (2015)](https://commons.wikimedia.org/?curid=47778017) |
 | 평양의 공용 자전거와 파란 차양, 매점 / Shared bicycles, arched blue canopies and booths in Pyongyang | [1 (2019)](https://commons.wikimedia.org/?curid=141031235), [2 (2019)](https://commons.wikimedia.org/?curid=141031240) |
 
 [광복거리 서쪽](https://www.openstreetmap.org/way/718479165)과 [동쪽](https://www.openstreetmap.org/way/718479170) 임대소의 지붕과 단층 매점은 지도에서 위치를 확인할 수 있다. 사진 속 임대소와 이 두 곳의 일치 여부는 확인하지 못했다. [광복다리 북쪽 보관소](https://www.openstreetmap.org/way/718479171)는 외곽선과 용도를 알고 있다. 차양의 굴곡, 지지대와 창문, 거치대의 수와 배치는 추정이다. 게임에서 자전거를 빌릴 수는 없다.
@@ -219,6 +226,13 @@ The 2017 photograph outside the restaurant shows a white jacket, dark trousers, 
 사진은 3대혁명전시관에서 열린 제10차 평양가을철국제상품전람회 당시 모습이다. 사진에 나온 매대의 정확한 위치는 확인되지 않았다. 게임에서는 [전자공업관](https://www.openstreetmap.org/way/42416733) 앞뜰의 계단과 경사로, 보행로를 피해 배치했다. 색과 포장, 동작은 직접 만들었다.
 
 These photographs show the tenth autumn trade fair at the Three Revolutions Exhibition. The exact location of the counter is unknown. The game places it on the [Electronics Hall](https://www.openstreetmap.org/way/42416733) forecourt, clear of the stairs, ramps and footpaths. Colours, packaging and gestures are original interpretations.
+
+<a id="hamhung-forecourt"></a>
+### 함흥역과 짐을 실은 자전거 / A loaded bicycle at Hamhung Station
+
+[함흥역 사진](https://namu.wiki/w/함흥역)에 광장을 사이에 두고 역 건물 앞의 흰 승합차와 짐을 얹은 자전거가 보인다. [함흥의 자전거](https://commons.wikimedia.org/?curid=21770688)에서 철망 바구니와 차대를, [정류장 사진](https://commons.wikimedia.org/?curid=75726647)에서 기다리는 사람들의 옷 색을 참고했다. 정류장 사진은 역전과 다른 장소다. 정차 위치와 사람들 사이의 거리는 추정이다.
+
+A [view of Hamhung Station](https://namu.wiki/w/함흥역) shows a white coach by the station building and a loaded bicycle across the square. A [Hamhung cyclist](https://commons.wikimedia.org/?curid=21770688) informed the frame and wire basket. Clothing colours draw on a [bus stop elsewhere in the city](https://commons.wikimedia.org/?curid=75726647). The positions of the vehicles and the spacing of the people are estimates.
 
 <a id="wonsan-fishing"></a>
 ### 원산 방파제와 낚시 / Wonsan causeway and angling

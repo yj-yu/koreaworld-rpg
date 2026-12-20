@@ -104,3 +104,17 @@ console.log('road-grip OK', rate(1).toFixed(3), rate(.2).toFixed(3));
     for (const m of [HOME_EV_MSG.done, HOME_EV_MSG.poor, HOME_EV_MSG.spend]) assert.ok(en[m], m);
     assert.match(fs.readFileSync('public/home/home.js', 'utf8'), /finish\(T\.done\.sleep\); evNight\(cur\?\.pl\);/); }
   console.log('ev battery OK'); }
+// 쉬지 않고 2시간 운전하면 알림(한국도로공사 권고), 그 뒤 30분마다, 15분 넘게 쉬면 처음부터, 휴게소 쉬어 가기도 처음부터
+{ const { DRIVE_REST, DRIVE_REST_MSG, driveRest, DRIVE_S } = await import('../public/app-ext/fleet.js'), en = JSON.parse(fs.readFileSync('public/i18n/en.json', 'utf8'));
+  const S = {}; let now = 1e12, hit = [];
+  for (let i = 0; i < 7200 * 2; i++) { now += 500; const r = driveRest(S, .5, true, now); if (r) hit.push(r); }
+  assert.deepEqual(hit, [7200]); assert.ok(en[DRIVE_REST_MSG]);
+  for (let i = 0; i < 3600 * 2; i++) { now += 500; const r = driveRest(S, .5, i % 2 === 0, now); if (r) hit.push(r); } // 서다 가다: 움직인 시간만
+  assert.deepEqual(hit, [7200, 9000]);
+  now += 10 * 60e3; assert.equal(driveRest(S, .5, true, now), 0); assert.ok(S.t > 9000, '10분 쉼은 이어짐');
+  now += DRIVE_REST.reset * 1000 + 1; driveRest(S, .5, true, now); assert.equal(S.t, .5, '15분 넘게 쉬면 처음부터');
+  DRIVE_S.t = 9999; globalThis.dispatchEvent?.(new CustomEvent('koop:act', { detail: { fx: 'reststop' } }));
+  assert.match(fs.readFileSync('public/app-ext/fleet.js', 'utf8'), /fx === 'reststop'\) \{ DRIVE_S\.t = 0/);
+  assert.match(fs.readFileSync('public/app-ext/fleet.js', 'utf8'), /if \(!parked && !c\.raceMode && !c\.raceLock\) \{ const dh = driveRest\(DRIVE_S, dt, abs\(c\.speed\) > 1\)/);
+  assert.match(fs.readFileSync('public/phone/phone.js', 'utf8'), /dm >= 30 \? note\(\(dm >= 120 \? '😴 ' : ''\) \+ f\('driveFor'/); assert.ok(JSON.parse(fs.readFileSync('public/data/phone.json', 'utf8')).t.driveFor.includes('{h}'));
+  console.log('drive rest OK'); }

@@ -1,5 +1,7 @@
 extends Node3D
 
+const Replay = preload("res://replay.gd")
+
 # Presentation of a throw computed by the web game's skip-core.js.
 # Only interpolate the flight and splash. The renderer awards no points.
 var shore: Dictionary
@@ -106,9 +108,10 @@ func press(now: int, roll: int) -> bool:
 func resolve() -> bool:
 	var data = simulation.finish()
 	waiting = false
-	if not data is Dictionary or data.get("place") != shore.place or not data.get("points") is Array \
-			or data.n < 0 or data.n > shore.maximum or data.points.size() != data.n + 2 \
-			or data.throws != throws + 1 or data.prev != best:
+	return accept_result(data)
+
+func accept_result(data: Variant) -> bool:
+	if not Replay.valid_throw(data, shore, best, throws):
 		return false
 	outcome = data
 	best = int(data.best)

@@ -12,8 +12,8 @@ const cards = `
   }
 `;
 const post = `
-  if (gl_VertexID >= kpFirstGrass) {
-    // Dirt and the base of each plant share the same turf range.
+  if (gl_VertexID >= kpFirstGrass && gl_VertexID < kpEndGrass) {
+    // Only the reeds bend. Leaves on the wall follow the turf range.
     if (position.y > .16) transformed += kpBend(position, position.y-.16);
   } else if (uv.x > .25 && uv.x < .5 && uv.y < .25) {
     // Cell 13 in dmz-scenery.mjs, inset .009 on each side. The hoist
@@ -32,7 +32,7 @@ const post = `
 // frequency multiples meet continuously when time wraps at 20*pi.
 const gust = `
   uniform vec2 kpWind;
-  uniform int kpFirstGrass;
+  uniform int kpFirstGrass, kpEndGrass;
   vec3 kpBend(vec3 p, float h) {
     vec2 dir = vec2(.894427,.447214);
     vec2 at = (modelMatrix*vec4(p,1.)).xz;
@@ -44,7 +44,7 @@ const gust = `
   }
 `;
 
-export function fieldWind(mat, firstGrass, base, phase=new Float32Array(2)) {
+export function fieldWind(mat, firstGrass, base, phase=new Float32Array(2), endGrass) {
   const atPost = firstGrass !== undefined;
   const motion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const wind = { value:phase };
@@ -52,6 +52,7 @@ export function fieldWind(mat, firstGrass, base, phase=new Float32Array(2)) {
   mat.onBeforeCompile = shader => {
     shader.uniforms.kpWind = wind;
     shader.uniforms.kpFirstGrass = { value:firstGrass || 0 };
+    shader.uniforms.kpEndGrass = { value:endGrass ?? 0x7fffffff };
     shader.vertexShader = gust + shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n' + (atPost ? post : cards));
   };
@@ -66,15 +67,15 @@ export function fieldWind(mat, firstGrass, base, phase=new Float32Array(2)) {
 
 // A post shares its stone and lamp textures with its static version. Use
 // the renderer's own depth format for its shadows when shadows are enabled.
-export function postWind(mesh, firstGrass) {
+export function postWind(mesh, firstGrass, firstLeaf) {
   const phase=new Float32Array(2);
-  mesh.material = fieldWind(mesh.material.clone(), firstGrass, mesh.material, phase);
+  mesh.material = fieldWind(mesh.material.clone(), firstGrass, mesh.material, phase, firstLeaf);
   // The baked stream is unindexed and already flat shaded. Derive
   // each face normal from the moving surface, including folds on the flag.
   mesh.material.flatShading = true;
   mesh.onBeforeShadow = (renderer, obj, camera, light, geometry, depth) => {
     mesh.material.onBeforeRender();
     if (depth?.isMeshDepthMaterial && !mesh.customDepthMaterial)
-      mesh.customDepthMaterial = fieldWind(depth.clone(), firstGrass, null, phase);
+      mesh.customDepthMaterial = fieldWind(depth.clone(), firstGrass, null, phase, firstLeaf);
   };
 }

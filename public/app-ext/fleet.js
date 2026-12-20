@@ -32,6 +32,20 @@ export const NO_FUEL = new Set(['police_ev', 'roadster', 'roadster_open', 'shutt
 export const EV = new Set(['roadster', 'roadster_open', 'shuttle', 'suv_ev', 'pickup_ev', 'cab_2s']);
 export const BATT = { kWh: 80, kmK: 5.5, cold: .2, hot: .2, fast: .8, key: 'seoulworld-rpg.batt.v1', keyBy: 'seoulworld-rpg.batt-by.v1' };
 export const BATT_MSG = { low: '🔋 배터리가 10 % 아래예요. 남은 전기로 약 {km} km, 가까운 전기차 충전소에 들르세요(폰 지도에서 보여요)', empty: '🔋 배터리가 다 닳았어요. 보험 긴급출동이 약 {km} km 갈 만큼 충전해 줬어요(추정), 가까운 충전소로 가세요' };
+// 쉬지 않고 오래 운전: 한국도로공사는 2시간마다 휴게소나 졸음쉼터에서 쉬라고 권한다(2023~2025 7월 고속도로 사망자 83 %가 졸음, 전방 주시 태만, 뉴시스 2026-07-07).
+//   차가 움직인 시간을 더해 DRIVE_REST.warn초가 되면 알리고 그 뒤 again초마다 다시. 운전을 DRIVE_REST.reset초 넘게 쉬었거나(차에서 내림 포함)
+//   휴게소에서 쉬어 가기(생활 행동 reststop)를 하면 처음부터. 시간은 실제 시각(게임 시계가 실제 한국 시각을 따름)
+export const DRIVE_REST = { warn: 7200, again: 1800, reset: 900 };
+export const DRIVE_REST_MSG = '😴 쉬지 않고 {h}시간 넘게 몰았어요. 졸음운전은 크게 위험해요. 가까운 휴게소나 졸음쉼터에서 쉬어 가세요(폰 지도에서 보여요)';
+/** 운전 시간 상태 S {t, last, next}를 dt초 움직임으로 늘리고, 알릴 때면 지난 시간(초)을 돌려줌 */
+export function driveRest(S, dt, moving, now = Date.now()) {
+  if (!(now - (S.last ?? -Infinity) <= DRIVE_REST.reset * 1000)) { S.t = 0; S.next = DRIVE_REST.warn; }
+  S.last = now; if (moving) S.t += dt;
+  if (S.t < S.next) return 0;
+  S.next += DRIVE_REST.again; return S.t;
+}
+export const DRIVE_S = { t: 0, next: DRIVE_REST.warn };
+globalThis.addEventListener?.('koop:act', e => { if (e?.detail?.fx === 'reststop') { DRIVE_S.t = 0; DRIVE_S.next = DRIVE_REST.warn; } });
 // 다 닳으면 긴급출동 충전(자동차보험 특약 어림, 추정): BATT_SOS km 갈 만큼만
 export const BATT_SOS = 10;
 export const evColdK = T => { if (!Number.isFinite(T)) return 1; const [a, b] = FUEL_COLD.t, c = Math.max(0, Math.min(1, (a - T) / (a - b))); return 1 / (1 - BATT.cold * c); };
@@ -289,6 +303,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       c.yaw += c.spin * dt;
       c.spin = abs(c.spin) < .01 ? 0 : c.spin * Math.exp(-3 * gk * dt);
     }
+    if (!parked && !c.raceMode && !c.raceLock) { const dh = driveRest(DRIVE_S, dt, abs(c.speed) > 1); if (globalThis.__game) globalThis.__game.driveRest = DRIVE_S; if (dh) onToast?.((globalThis.__i18n?.tr?.(DRIVE_REST_MSG) ?? DRIVE_REST_MSG).replace('{h}', Math.floor(dh / 3600))); }
     if (fuelOn && !c.speed && !c.wrecked && c.fuel > 0) c.fuel = max(0, c.fuel - idleUse(dt, currentId));
     if (fuelOn && c.speed) { const f0 = c.fuel; c.fuel = max(0, f0 - fuelUse(c.speed * dt, globalThis.__game?.weather?.liveData?.tempC, currentId, c.speed)); if (f0 > c.tank * FUEL.warn && c.fuel <= c.tank * FUEL.warn) onToast?.((globalThis.__i18n?.tr?.(FUEL_MSG.low) ?? FUEL_MSG.low).replace('{km}', Math.round(c.fuel / fuelUse(1000, globalThis.__game?.weather?.liveData?.tempC, currentId, c.speed)))); if (f0 > 0 && c.fuel <= 0) onToast?.(FUEL_MSG.empty);
       if ((c._fs = (c._fs || 0) + dt) > 5) { c._fs = 0; fuelSaveBy(currentId, c.fuel); } }

@@ -1,5 +1,6 @@
 // Offline site survey for the Beon preview, in the same surface the player sees.
 import { nearWater, PERIOD, WIND_MAX_S, MAX_SKIPS } from '../../public/journey/skip-core.js';
+import { STREAM_LENGTH, STREAM_SPACING } from './stone.mjs';
 import { surfaceAt } from './surface.mjs';
 
 export function beonShore(tile, { cover, n, halo, cell }, anchor) {
@@ -12,8 +13,8 @@ export function beonShore(tile, { cover, n, halo, cell }, anchor) {
     if (y === null) throw Error('site outside stream geometry');
     return y;
   };
-  const spacing = .25, surface = [];
-  for (let i = 0; i <= 52 / spacing; i++) {
+  const spacing = STREAM_SPACING, surface = [];
+  for (let i = 0; i <= STREAM_LENGTH / spacing; i++) {
     const d = i * spacing, level = at(river, d);
     if (!Number.isFinite(level) || (d >= 9 && (!water(x + dx*d, z + dz*d) || level <= at(ground, d))))
       throw Error('throw would leave the Ui Stream surface at ' + d);

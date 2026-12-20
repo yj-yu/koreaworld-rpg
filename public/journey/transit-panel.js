@@ -38,7 +38,7 @@ function button(parent, label, action, cls = '') {
 function serviceNow() {
   const h = globalThis.__game?.clockH?.();
   const minute = Number.isFinite(h) ? Math.floor(h * 60) % 1440 : seoulMin();
-  return { minute, day: seoulDayTag(new Date(Date.now() - (minute < 180 ? 86400000 : 0))) };
+  return { minute, day: seoulDayTag(new Date(), minute) };
 }
 
 function drawRoute(svg, router, result) {

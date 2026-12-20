@@ -3413,7 +3413,7 @@ export function createNpcManager(
   Promise.all([getJ('data/citizens/capacity.bin', 'arrayBuffer'), getJ('data/citizens/curves.json')])
     .then(([b, c]) => { if (!disposed) { dens = createCitizenDensity(b, c); lastKey = ''; } return import(/* @vite-ignore */ new URL('npc/npc-sim.js', D.baseURI).href).then(m => { if (!disposed) { sim = m.create(b, {
         reunionPicker:weekend => social.journal.reunionPicker(curGu,Date.now(),weekend,saved),
-        shareNews:(a,b) => { const at = Date.now(); introduceNeighbour(social.journal,a,b,curGu,at); exchangeNews(social.journal,a,b,at); }, dongs: SEOUL_DONGS, toLL, cam: camera, ok: swOk, coll, hr: effH, ux: () => ux, ts: onToast }); lastKey = ''; } }); })
+        shareNews:(a,b) => { const at = Date.now(); introduceNeighbour(social.journal,a,b,curGu,at); exchangeNews(social.journal,a,b,at); }, dongs: SEOUL_DONGS, toLL, cam: camera, unseen: (x, z, feet) => ridersUnseen(x, z, feet), ok: swOk, coll, hr: effH, ux: () => ux, ts: onToast }); lastKey = ''; } }); })
     .catch(e => console.warn('[CIT-1] citizen density off:', e.message));
   let pl = null;
   const readyPromise = Promise.all([

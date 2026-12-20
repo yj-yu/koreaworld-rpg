@@ -17,6 +17,28 @@ const T = [331, 338, 345, 352, 400, 460, 1439, 1441, 1470];
 assert.deepEqual(decTimes(encTimes(T)), T);
 assert.deepEqual(decTimes(encTimes([5, 5, 1])), [1, 5]);
 assert.equal(toMin('05:31:00'), 331); assert.equal(toMin('00:12:00'), 1452); assert.equal(toMin('20231106043000', false), 270); assert.equal(hhmm(1452), '00:12');
+assert.equal(toMin('5:31:00'), 331);
+assert.equal(toMin('24:12:00'), 1452);
+assert.equal(toMin('20261225243000'), 1470);
+assert.equal(toMin('2026-12-25 00:30:00'), 1470);
+for (const invalid of ['12:60:00', '00:12:60', '99:20', '12:3', 'x04h30']) assert.ok(Number.isNaN(toMin(invalid)));
+// Service continues after midnight. A holiday starts at 03:00 for the
+// timetable, while station traffic still uses the wall clock.
+for (const [date, previous, today] of [
+  ['2026-12-25', 1, 3], ['2026-12-26', 3, 2], ['2026-12-27', 2, 3], ['2026-12-28', 3, 1],
+]) {
+  const end = new Date(date + 'T02:59:59.999+09:00'), start = new Date(+end + 1);
+  assert.equal(seoulDayTag(end), previous);
+  assert.equal(seoulDayTag(start), today);
+  // Game time and wall time can be on opposite sides of the cutoff.
+  for (const wall of [end, start]) {
+    for (const game of [0, 179.999]) assert.equal(seoulDayTag(wall, game), previous);
+    for (const game of [180, 1439]) assert.equal(seoulDayTag(wall, game), today);
+  }
+  assert.equal(seoulMin(end), 179);
+  assert.equal(nextDeparture([1619], 179).wait, 0);
+  assert.equal(nextDeparture([330], seoulMin(start)).wait, 150);
+}
 assert.deepEqual(nextDeparture(T, 340), { wait: 5, at: 345 });
 assert.deepEqual(nextDeparture(T, 10), { wait: 20, at: 1470 }); // 새벽 0시 10분은 전날 운행일 1450분
 assert.equal(nextDeparture(T, 1471 - 1440 + 1), null);
@@ -46,7 +68,15 @@ w('subway-hourly.json', { ym: '202511', rows: [
   { USE_MON: '202511', LINE_NUM: '2호선', SUB_STA_NM: '시청', ...old(8, 15000) },
   { USE_MM: '202511', SBWY_ROUT_LN_NM: '3호선', STTN: '안국', ...hr({ 8: 999 }, {}) }, // 게임 역 아님
 ] });
-w('subway-stations.json', { rows: [{ STATION_CD: '0150', STATION_NM: '서울역', LINE_NUM: '01호선' }] });
+w('subway-stations.json', { rows: [
+  { STATION_CD: '0150', STATION_NM: '서울역', LINE_NUM: '01호선' },
+  { STATION_CD: '0201', STATION_NM: '시청', LINE_NUM: '02호선' },
+] });
+// Saturday and Sunday share one direction, but the other one runs later.
+for (const day of [2, 3]) {
+  w('subway-tt/0201_' + day + '_1.json', [{ LEFTTIME: '05:40:00', SUBWAYENAME: '신촌' }]);
+  w('subway-tt/0201_' + day + '_2.json', [{ LEFTTIME: day === 2 ? '06:00:00' : '06:30:00', SUBWAYENAME: '을지로입구' }]);
+}
 w('subway-tt/0150_1_1.json', [{ LEFTTIME: '05:30:00', SUBWAYENAME: '소요산' }, { LEFTTIME: '05:45:00', SUBWAYENAME: '소요산' }, { LEFTTIME: '00:00:00', ARRIVETIME: '00:40:00', SUBWAYENAME: '광운대' }]);
 w('subway-tt/0150_2_1.json', [{ LEFTTIME: '06:00:00', SUBWAYENAME: '소요산' }]);
 w('subway-tt/0150_3_1.json', [{ LEFTTIME: '06:00:00', SUBWAYENAME: '소요산' }]); // 토요일과 같으면 빠짐
@@ -55,10 +85,11 @@ w('bus-routes.json', { routes: [
   { busRouteId: '100100002', busRouteNm: '5511', routeType: '4', term: '6', firstBusTm: '20251101050000', lastBusTm: '20251101010000', stStationNm: '서울대', edStationNm: '중앙대' },
 ] });
 w('bus-route/100100001.json', [{ seq: '2', arsId: '02001', station: '1', stationNm: '서울역버스환승센터', gpsX: '126.9726', gpsY: '37.5537' }, { seq: '1', arsId: '01001', station: '2', stationNm: '시청앞', gpsX: '126.9769', gpsY: '37.5660' }, { seq: '3', arsId: '99999', station: '3', stationNm: '먼곳', gpsX: '129.0', gpsY: '35.1' }]);
-w('bus-route/100100002.json', [{ seq: '1', arsId: '01001', station: '2', stationNm: '시청앞', gpsX: '126.9769', gpsY: '37.5660' }]);
-w('bus-hourly.json', { ym: '202511', rows: [{ USE_YM: '202511', RTE_NO: '150', STOPS_ARS_NO: '1001', ...hr({ 8: 3000 }, { 8: 1500, 18: 600 }) }] });
-const outS = execFileSync(process.execPath, ['scripts/build-seoul-transit-real.mjs', `--in=${IN}`, `--out=${OUT}`, `--stations=${path.join(tmp, 'stations.json')}`], { encoding: 'utf8' });
+w('bus-route/100100002.json', [{ seq: '1', arsId: 1001, station: '2', stationNm: '시청앞', gpsX: '126.9769', gpsY: '37.5660' }]);
+w('bus-hourly.json', { ym: '202511', rows: [{ USE_YM: '202511', RTE_NO: '150', STOPS_ARS_NO: '01-001', ...hr({ 8: 3000 }, { 8: 1500, 18: 600 }) }] });
+const build = (input = IN) => execFileSync(process.execPath, ['scripts/build-seoul-transit-real.mjs', `--in=${input}`, `--out=${OUT}`, `--stations=${path.join(tmp, 'stations.json')}`], { encoding: 'utf8', stdio: 'pipe' });
 
+const outS = build();
 const S = readSubway(JSON.parse(fs.readFileSync(path.join(OUT, 'seoul-subway-real.json'), 'utf8')));
 assert.equal(S.ym, '202511'); assert.equal(S.size, 2, outS);
 assert.equal(S.get('1', '서울역').on[8], 1000); assert.equal(S.get('1', '서울').off[8], 2000);
@@ -68,6 +99,8 @@ assert.equal(S.hourAt(['1', '4'], '서울역', 8), 3000); assert.equal(S.hourAt(
 const tt = S.get('1', '서울역').tt;
 assert.deepEqual(tt.map(t => [t.dest, t.day, t.dir]), [['소요산', 1, 1], ['소요산', 2, 1]], '휴일이 토요일과 같으면 한 줄');
 assert.deepEqual(tt[0].times, [330, 345, 1480]);
+const weekend = S.get('2', '시청').tt;
+assert.deepEqual(weekend.filter(t => t.day === 3).map(t => [t.dir, t.times]), [[1, [340]], [2, [390]]]);
 
 const B = readBus(JSON.parse(fs.readFileSync(path.join(OUT, 'seoul-bus-real.json'), 'utf8')));
 assert.equal(B.routes.length, 2); assert.equal(B.stops.length, 2, '서울 밖 정류소는 뺀다');
@@ -81,6 +114,48 @@ assert.deepEqual(cityHall.routes.map(r => r.no).sort(), ['150', '5511']);
 assert.equal(cityHall.on, 100); assert.equal(cityHall.off, 70);
 assert.ok(Math.abs(B.stopHour(cityHall, 8) - 150) <= 3, 'stopHour 8 ' + B.stopHour(cityHall, 8));
 assert.ok(Math.abs(B.stopHour(cityHall, 18) - 20) <= 2);
+// The times can also match for trains with different terminals.
+w('subway-tt/0150_3_1.json', [{ LEFTTIME: '06:00:00', SUBWAYENAME: '광운대' }]);
+build();
+const output = mode => fs.readFileSync(path.join(OUT, 'seoul-' + mode + '-real.json'));
+const beforeSubway = output('subway'), beforeBus = output('bus');
+const stations = readSubway(JSON.parse(beforeSubway));
+assert.equal(stations.get('1', '서울역').tt.find(t => t.day === 3).dest, '광운대');
+// An empty or partial download cannot replace either last usable file.
+fs.mkdirSync(path.join(IN, 'partial'));
+w('partial/bus-routes.json', { routes: [{ busRouteId: 'missing' }] });
+build(path.join(IN, 'partial'));
+assert.deepEqual(output('subway'), beforeSubway);
+assert.deepEqual(output('bus'), beforeBus);
+w('partial/subway-hourly.json', { ym: '202611', rows: [] });
+build(path.join(IN, 'partial'));
+assert.deepEqual(output('subway'), beforeSubway);
+w('subway-tt/0150_3_1.json', [{ LEFTTIME: '06:15:00', SUBWAYENAME: '광운대' }]);
+fs.writeFileSync(path.join(IN, 'bus-routes.json'), '{"routes":[');
+assert.throws(() => build(), /SyntaxError/);
+assert.deepEqual(output('subway'), beforeSubway);
+assert.deepEqual(output('bus'), beforeBus);
+assert.deepEqual(fs.readdirSync(OUT).sort(), ['seoul-bus-real.json', 'seoul-subway-real.json']);
+// Monthly data covers the entire route. Match ridership by station ID,
+// including separate suburban platforms that share the same ARS number.
+fs.mkdirSync(path.join(IN, 'monthly', 'bus-route'), { recursive: true });
+w('monthly/bus-routes.json', { fullSequence: true, routes: [
+  { busRouteId: 'M', busRouteNm: 'N', firstBusTm: '2300', lastBusTm: '0340', term: 20, duration: 45 },
+] });
+w('monthly/bus-route/M.json', [
+  { seq: 2, station: 'b', arsId: '01001', gpsX: 126.95, gpsY: 37.5 },
+  { seq: 1, station: 'a', arsId: 1001, gpsX: 126.9, gpsY: 37.4 },
+]);
+w('monthly/bus-hourly.json', { ym: '202611', rows: [
+  { station: 'b', on: Array(24).fill(60), off: Array(24).fill(30) },
+  { station: 'a', on: Array(24).fill(30), off: Array(24).fill(0) },
+] });
+build(path.join(IN, 'monthly'));
+assert.deepEqual(output('subway'), beforeSubway);
+const monthly = readBus(JSON.parse(output('bus')));
+assert.deepEqual(monthly.stops.map(s => [s.ars, s.on, s.off]), [['01001', 24, 0], ['01001', 48, 24]]);
+const night = monthly.byNo.get('N');
+assert.deepEqual([night.first, night.last, night.duration, night.seq], [1380, 1660, 45, [0, 1]]);
 fs.rmSync(tmp, { recursive: true, force: true });
 
 // 런타임 연결: 폰과 길거리 버스는 실제 자료가 있으면 그것을, 없으면 예전 경로(OSM 노선 번호, 배차 예상)를 쓴다

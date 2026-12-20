@@ -2,7 +2,7 @@
 // are needed to generate the pack. All float records are little endian.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -149,5 +149,5 @@ export async function exportUnreal(out, art = JSON.parse(readFileSync(new URL('u
   return product;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+if (import.meta.main)
   await exportUnreal(join(root, 'out/pc-ue'));

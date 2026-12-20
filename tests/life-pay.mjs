@@ -93,3 +93,45 @@ for (let i = 1; i <= 3600; i++) accrue(tiny, 9 + i / 3600, 2);
 assert.ok(Math.abs(tiny.hrs - 1) < 1e-6, 'ordinary one-second ticks keep earning');
 newWageDay(ls); assert.equal(paidIv(slot, ls).length, 0, 'a new game day clears the ledger');
 console.log(`[PASS] life-pay: 6 h service shift ${shift.won.toLocaleString()} won (${hourly(server).toLocaleString()}/h), office ${hourly(office).toLocaleString()}/h, chat 0, cafe -${cafe}, lunch -${lunch}, errand -${errand}, payday advance deducted, leave pays the citizen, repeat pays only unpaid hours`);
+// 최저임금은 한국 날짜로 바뀜: 2026-12-31 10,320원, 2027-01-01 0시(한국) 10,700원
+{ const { minWageAt } = await import('../public/npc/life-pay.js');
+  assert.equal(minWageAt(Date.parse('2026-12-31T23:59:00+09:00')), 10320); assert.equal(minWageAt(Date.parse('2027-01-01T00:00:00+09:00')), 10700);
+  const LAW = (await import('../public/economy/econ-core.js')).LAW; assert.equal(LAW.find(l => l.date === '2027-01-01').patch.minWage, 10700);
+  console.log('min wage by date OK'); }
+// 산업 이름이 앞에 오는 직업('정보통신 사무'): 직업 비는 뒤 낱말만 보고, 산업 낱말('음식숙박')로 한 번 더 깎지 않음
+{ const { payOf } = await import('../public/god/body.js');
+  const a = { age: 45, occupation: '음식숙박 사무', district: '마포구' }, b = { age: 45, occupation: '정보통신 사무', district: '마포구' };
+  assert.equal(hourly(a), Math.max(10320, Math.round(payOf(a) * 1e4 / 209 * 1.1 / 10) * 10), '음식숙박 사무는 사무 비 1.1');
+  assert.ok(hourly(b) > hourly(a), 'industry ratio carries into hourly');
+  console.log('industry hourly OK'); }
+// 야간근로 가산(근로기준법 56조): 22~6시 일한 시간 50 % 더
+{ const { nightHours } = await import('../public/npc/life-pay.js');
+  assert.equal(nightHours([[20, 24]]), 2); assert.equal(nightHours([[23, 26.5]]), 3.5); assert.equal(nightHours([[1, 3], [9, 18]]), 2); assert.equal(nightHours([[9, 18]]), 0);
+  const n = { uuid: 'x2', age: 41, occupation: '총무 사무원', district: '서울-강남구' }, day = workPay(n, 4, [[9, 13]]), night = workPay(n, 4, [[22, 26]]);
+  assert.equal(day.nh, 0); assert.equal(night.nh, 4); assert.equal(night.won, Math.round(4 * 1.5 * night.rate / 10) * 10); assert.ok(/50 %/.test(night.t) && !/50 %/.test(day.t));
+  assert.equal(workPay(n, 4).won, day.won, 'iv 없으면 가산 없음');
+  console.log('night pay OK'); }
+// 휴일근로 가산(근로기준법 56조 2항): 공휴일 8시간까지 50 %, 넘으면 100 %
+{ const n = { uuid: 'x2', age: 41, occupation: '총무 사무원', district: '서울-강남구' };
+  const a = workPay(n, 4, [[9, 13]], false), b = workPay(n, 4, [[9, 13]], true), c = workPay(n, 10, [[9, 19]], true), d = workPay(n, 4, [[22, 26]], true);
+  assert.equal(b.won, Math.round(4 * 1.5 * b.rate / 10) * 10); assert.equal(c.won, Math.round((10 + 4 + 2) * c.rate / 10) * 10); assert.equal(d.won, Math.round((4 + 2 + 2) * d.rate / 10) * 10);
+  assert.ok(b.hol && !a.hol && /공휴일/.test(b.t) && /공휴일/.test(d.t) && /\{5\}/.test(d.t));
+  const { holidayOf } = await import('../public/lib/kr-holidays.js');
+  globalThis.__game = { weekday: 3 }; assert.equal(workPay(n, 4, [[9, 13]]).hol, false, '요일 고정 판은 공휴일 아님'); delete globalThis.__game;
+  assert.equal(workPay(n, 4, [[9, 13]]).hol, !!holidayOf());
+  console.log('holiday pay OK'); }
+// 연장근로 가산(56조 1항): 오늘 이미 받은 시간까지 더해 하루 8시간 넘긴 몫 50 %
+{ const { dayPaidH, newWageDay: nwd, noteAdvance: na } = await import('../public/npc/life-pay.js');
+  const n = { uuid: 'x2', age: 41, occupation: '총무 사무원', district: '서울-강남구' };
+  const a = workPay(n, 5, [[13, 18]], false, 4), b = workPay(n, 10, [[8, 18]], false), c = workPay(n, 4, [[9, 13]], false, 0), d = workPay(n, 4, [[14, 18]], true, 6);
+  assert.equal(a.ot, 1); assert.equal(a.won, Math.round((5 + .5) * a.rate / 10) * 10); assert.equal(b.ot, 2); assert.equal(c.ot, 0);
+  assert.equal(d.ot, 0); assert.equal(d.won, Math.round((4 + .5 * 2 + 1 * 2) * d.rate / 10) * 10, '공휴일은 8시간까지 50, 넘으면 100');
+  assert.ok(/8시간 넘긴/.test(a.t) && /\{6\}/.test(a.t));
+  const mem = new Map(), ls = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  na(1000, ls, 'w1', [[9, 12]]); na(1000, ls, 'w2', [[13, 15.5]]); assert.equal(dayPaidH(ls), 5.5); nwd(ls); assert.equal(dayPaidH(ls), 0);
+  console.log('overtime pay OK'); }
+// ko-personas KSCO-9 이름('운수 장치조작')도 직업 비에 걸림
+{ const { payOf } = await import('../public/god/body.js');
+  const n = { age: 45, occupation: '제조 장치조작', district: '마포구' };
+  assert.equal(hourly(n), Math.max(10320, Math.round(payOf(n) * 1e4 / 209 * .9 / 10) * 10), '장치조작 .9');
+  console.log('ksco names OK'); }

@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Replay = preload("res://replay.gd")
+
 # The installed data folder is separate from the executable. Only read
 # explicitly catalogued files inside it, with the expected byte digest.
 var folder := preload("res://paths.gd").install_root().path_join("data")
@@ -13,48 +15,38 @@ var last_eye := Vector3.INF
 
 func load_data() -> bool:
 	var config = JSON.parse_string(FileAccess.get_file_as_string(folder.path_join("scene.json")))
-	if not config is Dictionary or config.get("schema") != 1 or config.get("world") != "seoulworld-rpg":
+	if not config is Dictionary or not Replay.matches(config.get("schema"), 1) \
+			or not Replay.matches(config.get("world"), "seoulworld-rpg") or not config.get("metadata") is Dictionary \
+			or not config.metadata.get("tile") is Array or not config.metadata.get("anchor") is Array \
+			or not Replay.valid_shore(config.metadata.get("shore")):
 		error = "Expected a staged KO-OP scene"
 		return false
-	manifest = config
-	var days = JSON.parse_string(bytes(config.replay).get_string_from_utf8())
-	var rows = JSON.parse_string(bytes(config.props).get_string_from_utf8())
-	if not days is Array or days.size() != 2 or not rows is Dictionary or rows.get("schema") != 1 \
-			or rows.get("world") != config.world or rows.tile != config.metadata.tile \
-			or rows.anchorMetres != config.metadata.anchor or rows.units != "cm" \
-			or rows.axes != ["north", "east", "up"] or rows.yawUnits != "degrees":
+	var days = JSON.parse_string(bytes(config.get("replay")).get_string_from_utf8())
+	var rows = JSON.parse_string(bytes(config.get("props")).get_string_from_utf8())
+	if not days is Array or days.size() != 2 or not rows is Dictionary or not Replay.matches(rows.get("schema"), 1) \
+			or not Replay.matches(rows.get("world"), config.world) or not Replay.matches(rows.get("tile"), config.metadata.tile) \
+			or not Replay.matches(rows.get("anchorMetres"), config.metadata.anchor) or not Replay.matches(rows.get("units"), "cm") \
+			or not Replay.matches(rows.get("axes"), ["north", "east", "up"]) or not Replay.matches(rows.get("yawUnits"), "degrees"):
 		error = "Invalid layout or replay"
 		return false
+	var reference := {}
 	for day in days:
-		if not valid_day(day):
+		if not Replay.valid_day(day, config.world, rows.tile, reference):
 			error = "Unsupported day or snapshot"
 			return false
+		reference = day
+	manifest = config
 	replay = days
 	layout = rows
+	error = ""
 	return true
 
 func valid_day(day: Variant) -> bool:
-	if not day is Dictionary or not day.get("samples") is Array or day.samples.size() != 48 \
-			or not day.get("residents") is Array or day.residents.is_empty() \
-			or not day.has_all(["sun", "offset", "wage", "alternativeEconomy"]):
-		return false
-	if not day.sun.get("track") is Array or day.sun.track.size() != 48:
-		return false
-	for sky in day.sun.track:
-		if not sky is Dictionary or not sky.has_all(["sun", "moon", "phase"]):
-			return false
-		for body in [sky.sun, sky.moon]:
-			if not body is Dictionary or not body.has_all(["az", "alt"]):
-				return false
-	for resident in day.residents:
-		if resident.activity.size() != 48:
-			return false
-	for frame in day.samples:
-		if frame.schema != 1 or frame.world != manifest.world:
-			return false
-	return true
+	return Replay.valid_day(day, manifest.world, layout.tile, replay[0])
 
-func bytes(entry: Dictionary) -> PackedByteArray:
+func bytes(entry: Variant) -> PackedByteArray:
+	if not entry is Dictionary or not entry.get("path") is String or not entry.get("sha256") is String:
+		return PackedByteArray()
 	var path: String = entry.path
 	if path.is_absolute_path() or path.simplify_path() != path or ".." in path or ":" in path:
 		return PackedByteArray()

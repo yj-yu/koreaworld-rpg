@@ -14,6 +14,6 @@ const ready = Promise.all([
 
 self.onmessage = async ({ data }) => {
   const plan = await ready;
-  const day = seoulDayTag(new Date(data.date - (data.minute < 180 ? 86400000 : 0)));
+  const day = seoulDayTag(new Date(data.date), data.minute);
   self.postMessage(plan?.({ ...data, day }) || null);
 };

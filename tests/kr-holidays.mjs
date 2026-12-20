@@ -5,6 +5,20 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { yearHolidays, holidayOf, isRestDay, lifeWeekday, upcoming } from '../public/lib/kr-holidays.js';
 
+// Civil dates and the last trains' 06:00 service boundary are distinct.
+{
+  const { LUNAR, lunarPhase, lunarEve, lunarLate } = await import('../public/lib/kr-holidays.js');
+  const day = 86400000, six = 6 * 3600000;
+  for (const [year, dates] of Object.entries(LUNAR)) for (const md of dates.slice(0, 2)) {
+    const start = Date.UTC(+year, +md.slice(0, 2) - 1, +md.slice(2), -9);
+    const before = [-3 * day - 1, -3 * day, -2 * day, -day, -1, 0];
+    assert.deepEqual(before.map(dt => lunarEve(start + dt)), [false, true, true, true, true, false], year + md);
+    assert.deepEqual([-1, 0, day - 1, day].map(dt => lunarPhase(start + dt)), [1, 2, 2, 1], year + md);
+    assert.deepEqual([-1, 0, 2 * day - 1, 2 * day].map(dt => lunarLate(start + six + dt)),
+      [false, true, true, false], year + md);
+  }
+}
+
 // 평일, 주말 구분 없이 그해 쉬는 공휴일 전부 (MMDD), 대체공휴일은 *
 const WANT = {
   2026: '0101 0216 0217 0218 0301 0302* 0501 0505 0524 0525* 0603 0606 0717 0815 0817* 0924 0925 0926 1003 1005* 1009 1225',
@@ -117,6 +131,31 @@ console.log('ok 5: 학교 방학 (시민 일과, 등하교, 대학가)');
   for (const [y, a] of Object.entries(LUNAR)) { assert.deepEqual(lunarDate(md(y, a[0])), { m: 1, d: 1, leap: false }); assert.deepEqual(lunarDate(md(y, a[1])), { m: 8, d: 15, leap: false }, 'chuseok ' + y); assert.deepEqual(lunarDate(md(y, a[2])), { m: 4, d: 8, leap: false }, 'buddha ' + y); }
   assert.deepEqual(lunarDate(at('2025-07-25')), { m: 6, d: 1, leap: true }, '2025 leap 6th month'); assert.deepEqual(lunarDate(at('2026-12-17')), { m: 11, d: 9, leap: false }); assert.deepEqual(lunarDate(at('2026-12-08')), { m: 10, d: 30, leap: false });
   assert.deepEqual(lunarDate(at('2027-02-06')), { m: 12, d: 30, leap: false }, 'eve of seollal 2027'); console.log('lunar date ok'); }
+// First days of each leap month in the replay window, from KASI's
+// 음양력변환계산 > 특정 음력일 찾기 (윤달, day 1). A leap month repeats its number.
+{
+  const { lunarDate } = await import('../public/lib/kr-holidays.js');
+  for (const [day, m] of [
+    ['2025-07-25', 6], ['2028-06-23', 5], ['2031-04-22', 3], ['2033-12-22', 11],
+    ['2036-07-23', 6], ['2039-06-22', 5], ['2042-03-22', 2], ['2044-08-23', 7],
+  ]) {
+    const midnight = Date.parse(day + 'T00:00:00+09:00');
+    const prev = lunarDate(midnight - 1);
+    assert.equal(prev.m, m, day);
+    assert.ok(!prev.leap && (prev.d === 29 || prev.d === 30), day);
+    assert.deepEqual(lunarDate(midnight), { m, d: 1, leap: true }, day);
+  }
+  assert.deepEqual(lunarDate(at('2025-01-01')), { m: 12, d: 2, leap: false });
+  assert.deepEqual(lunarDate(at('2033-08-25')), { m: 8, d: 1, leap: false });
+  assert.deepEqual(lunarDate(at('2034-01-01')), { m: 11, d: 11, leap: true });
+  assert.deepEqual(lunarDate(at('2034-01-20')), { m: 12, d: 1, leap: false });
+  assert.equal(holidayOf(at('2033-09-08')).name, '추석');
+  assert.equal(holidayOf(at('2044-05-05')).name, '어린이날, 부처님오신날');
+  assert.ok(isRestDay(at('2046-02-06')));
+  assert.deepEqual(lunarDate(at('2047-01-25')), { m: 12, d: 30, leap: false });
+  assert.equal(lunarDate(at('2047-01-26')).m, null);
+  assert.equal(lunarDate(at('2024-12-30')).m, null);
+}
 // 물때: 서해 7물때식, 동해 남해 8물때식(음력 날짜). 음력 8, 23일 조금, 서해는 그다음 날 무시; 휴대폰 날씨 카드 물때 줄
 { const { mulTtae, tideWest, lunarDay } = await import('../public/lib/kr-holidays.js'), at = s => Date.parse(s + 'T12:00:00+09:00');
   const byLd = ld => { let t = at('2026-12-09'); while (lunarDay(t) !== ld) t += 864e5; return t; };

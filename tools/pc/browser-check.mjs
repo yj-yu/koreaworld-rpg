@@ -8,6 +8,20 @@ import { throwStone } from './stone.mjs';
 import { snapshot, importJourney, exportJourney, simulateDay } from './bridge.mjs';
 
 const sample = JSON.parse(readFileSync(new URL('beon.json', import.meta.url)));
+// After hundreds of weeks, log, exp and cos in different JS engines can
+// differ in the last digits. Keep week, wage and whole won exact. Only
+// these long projections allow floating point drift in estimated indicators.
+function checkProjection(web, pc) {
+  assert.deepEqual(Object.keys(web).sort(), Object.keys(pc).sort());
+  for (const key of Object.keys(pc)) {
+    const a = web[key], b = pc[key];
+    assert.ok(Number.isFinite(a) && Number.isFinite(b), key);
+    if (key === 'week' || key === 'minWage') assert.equal(a, b, key);
+    else assert.ok(Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(b)), key + ' diverged at week ' + pc.week);
+  }
+  assert.equal(Math.round(web.meanWageMonth), Math.round(pc.meanWageMonth));
+}
+
 const files = new Set(['/npc/citizen-sim.js', '/lib/kr-holidays.js', '/lib/sun-times.js', '/lib/shop-hours.js',
   '/economy/job-rules.js', '/economy/job-shift.js', '/npc/leisure-places.js', '/lib/meal-options.js', '/data/city-interact.json',
   '/journey/skip-core.js', '/journey/save-code.js', '/journey/save-activities.js', '/economy/econ-core.js', '/economy/economy.js', '/data/citizens/capacity.bin',
@@ -26,7 +40,19 @@ try {
     return route.fulfill({ path: fileURLToPath(new URL('../../public' + url.pathname, import.meta.url)) });
   });
   await page.goto(origin);
-  for (const [hours, timeline] of [[-6, []], [-4, []], [0, []], [6, []], [240, []], [0, [{ week: 1, patch: { minWage: 12000 } }]]]) {
+  const { origin: geo } = JSON.parse(readFileSync(new URL('../../public/chunks/manifest.json', import.meta.url)));
+  const area = { anchor: [5000, 0, -8000], origin: geo };
+  const mixed = [
+    { week: 0, patch: { vat: .115, autoRate: true, rentCapPct: 2, commRentCapPct: 1 } },
+    { week: 1, patch: { minWage: 12000, rentCapPct: null, commRentCapPct: null } },
+    { week: 2, patch: { autoRate: false, baseRate: 4.25 } },
+  ];
+  const hoursTo1230 = date => (Date.parse(date + 'T12:30:00+09:00') - sample.utcMs) / 3600000;
+  for (const [hours, timeline, checkEconomy = assert.deepEqual] of [
+    [-6, []], [-4, []], [0, []], [6, []], [240, []],
+    [0, [{ week: 1, patch: { minWage: 12000 } }]], [240, mixed],
+    [hoursTo1230('2033-09-08'), [], checkProjection], [hoursTo1230('2046-02-06'), structuredClone(mixed), checkProjection],
+  ]) {
     const input = { ...sample, utcMs: sample.utcMs + hours * 3600000, timeline };
     const pc = snapshot(input);
     await page.clock.setFixedTime(new Date(input.utcMs));
@@ -59,11 +85,19 @@ try {
         app.dispose();
       }
     }, input);
-    assert.deepEqual(web, { kst: pc.kst, economy: pc.economy, citizens: pc.citizens });
+    const { economy, ...local } = web;
+    assert.deepEqual(local, { kst: pc.kst, citizens: pc.citizens });
+    checkEconomy(economy, pc.economy);
+    if (timeline === mixed) {
+      const baseline = structuredClone(input);
+      baseline.timeline[1].patch.minWage = 11000;
+      const day = simulateDay(baseline, area, 0, 12000);
+      assert.equal(day.samples[25].economy.minWage, 11000);
+      assert.deepEqual(day.alternativeEconomy, web.economy);
+      assert.deepEqual(day.samples[25].citizens, web.citizens);
+    }
     console.log('[PASS]', web.kst.date, web.kst.hour, 'KST, citizens', web.citizens.length, 'minimum wage', web.economy.minWage);
   }
-  const { origin: geo } = JSON.parse(readFileSync(new URL('../../public/chunks/manifest.json', import.meta.url)));
-  const area = { anchor: [5000, 0, -8000], origin: geo };
   for (const offset of [0, 182]) {
     const { samples, sun } = simulateDay(sample, area, offset);
     const web = await page.evaluate(async ({ times, lat, lon }) => {

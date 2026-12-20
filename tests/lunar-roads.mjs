@@ -7,6 +7,10 @@ import { lunarRoads, LUNAR_ROADS } from '../public/traffic-ext/regional.js';
 const at = d => Date.parse(d + 'T03:00:00Z');
 assert.deepEqual(['2027-02-06', '2027-02-07', '2027-02-08', '2027-02-09', '2027-02-10'].map(d => lunarPhase(at(d))), [1, 2, 1, 1, 0], '2027 Seollal with its substitute day');
 assert.deepEqual(['2027-09-14', '2027-09-15', '2027-09-16', '2027-10-03'].map(d => lunarPhase(at(d))), [1, 2, 1, 0], 'Chuseok, not other holidays');
+// The 2028 Chuseok date also carries the National Foundation Day label.
+assert.deepEqual(['2028-10-02', '2028-10-03', '2028-10-04', '2028-10-05'].map(d => lunarPhase(at(d))), [1, 2, 1, 0]);
+assert.equal(lunarRoads(false, at('2028-10-03')), LUNAR_ROADS.seoul[2]);
+assert.equal(lunarRoads(true, at('2028-10-03')), LUNAR_ROADS.kr[2]);
 assert.equal(lunarRoads(false, at('2027-02-07')), LUNAR_ROADS.seoul[2]);
 assert.equal(lunarRoads(true, at('2027-02-07') + 6e3), LUNAR_ROADS.kr[2]);
 assert.equal(lunarRoads(false, at('2027-03-02')), 1);

@@ -541,7 +541,9 @@ export function create(capBuf, o = {}) {
     for (const a of all) if (a.isCrowd && a.npc?.sim && !a.ab) { L.push(a); a.npc.ties = []; }
     // 함께 걷기: 새로 나타난 시민이 가족(또는 같은 팀, 같은 반)과 같이 나왔으면, 플레이어 눈에 띄지 않는 거리(J.hideR m 밖)에서
     // 한 사람을 다른 사람 옆으로 옮겨 같은 길을 나란히 걷게 한다. 나란히 걷는 짝은 가끔 짧게 이야기한다.
-    const cp = o.cam?.position, far = a => !cp || (a.x - cp.x) ** 2 + (a.z - cp.z) ** 2 > (J.hideR || 35) ** 2;
+    // 거리만 보면 카메라 35 m 앞, 눈에 보이는 사람도 가족 옆으로 순간이동했다: 시야 확인(o.unseen, npc.js ridersUnseen)도 함께 본다
+    const cp = o.cam?.position, far = a => (!cp || (a.x - cp.x) ** 2 + (a.z - cp.z) ** 2 > (J.hideR || 35) ** 2) &&
+      (!o.unseen || o.unseen(a.x, a.z, Number.isFinite(a.y) ? a.y : undefined));
     for (const a of L) {
       if (a._sj) continue; a._sj = 1;
       if (!free(a, so.t) || !far(a)) continue;

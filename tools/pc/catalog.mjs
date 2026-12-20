@@ -1,7 +1,7 @@
 // Offline only. Keep PC files and even the variant lookup out of the web build.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getBounds, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -92,7 +92,7 @@ export function resolveAsset(asset, tier, read = file => readFileSync(join(root,
   throw Error('missing or corrupt base and no usable variant');
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const data = await catalog();
   mkdirSync(join(root, 'out/pc'), { recursive: true });
   writeFileSync(join(root, 'out/pc/catalog.json'), JSON.stringify(data, null, 2) + '\n');

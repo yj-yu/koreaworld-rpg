@@ -23,7 +23,7 @@ for (const f of files) {
   readers.push(f);
   if (f === path.join('src', 'korea-stream.js')) continue;
   if (f === path.join('src', 'streamer.js')) { assert.ok(/krMod\.buildChunk\(meta\.tx, meta\.tz, s\)\); buf = o\.raw; (?:meta\.reach = o\.reach; )?signC\.set\(k, krMod\.krSigns/.test(s) && /krMod\.krSigns \? krMod\.krSigns\(s0\)/.test(s), 'streamer sign cache filters with krSigns'); continue; }
-  assert.ok(f.startsWith('public/props'), `${f}: only prop layers read regional sign names besides the streamer`);
+  assert.equal(path.dirname(f), path.join('public', 'props'), `${f}: only prop layers read regional sign names besides the streamer`);
   assert.ok(!/korea-stream\.js/.test(s), `${f}: reads sign names through streamer.korea, never the raw korea-stream module`);
   assert.ok(/streamer\??\.korea/.test(s), `${f}: takes kr from streamer.korea`);
 }

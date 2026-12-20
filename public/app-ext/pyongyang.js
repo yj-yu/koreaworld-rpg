@@ -827,7 +827,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
         if(flowing)finish=waterfall(material,p.spec.flow);
         const range=high?[0,fine.count]:p.spec[level];
         const mesh=p.mesh=new T.Mesh(geo(range,shine,high?data:null),finish);
-        if(postWind && turf && level==='near')postWind(mesh,turf);
+        if(postWind && turf && level==='near')postWind(mesh,turf,leaves);
         if(moving){
           p.tick=animate(T,mesh,p.spec.motion);
           p.tick();

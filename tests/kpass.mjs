@@ -92,7 +92,7 @@ console.log('kpass ok');
 {
   const ph = fs.readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8');
   assert.match(ph, /const crossed = !!lastPay && !!me\?\.uuid && lastPay\.u === me\.uuid && lastPay\.day !== day;/);
-  assert.match(ph, /if \(crossed && \(BD\.onLivelihood\?\.\(me\) && HD\.isBenefitDay \? HD\.isBenefitDay\(\) : HD\.isPayDay\(\)\) && \(sv\.paid \|\|= \{\}\)\[me\.uuid\] !== day\)/); // 생계급여 시민은 20일
+  assert.match(ph, /if \(crossed && \(\(BD\.pays20 \?\? BD\.onLivelihood\)\?\.\(me\) && HD\.isBenefitDay \? HD\.isBenefitDay\(\) : HD\.isPayDay\(\)\) && \(sv\.paid \|\|= \{\}\)\[me\.uuid\] !== day\)/); // 생계급여 시민은 20일
   assert.match(ph, /const v = R\(\(mo\.net - mo\.save \+ \(mo\.ye \|\| 0\) \+ \(mo\.hi \|\| 0\) \+ \(mo\.hb \|\| 0\) \+ \(mo\.ei \|\| 0\) \+ \(mo\.pt \|\| 0\) \+ \(mo\.rt \|\| 0\) \+ \(mo\.ca \|\| 0\)\) \/ 100\) \* 100, pen = !\(mo\.gross > 0\) && \(\+me\.age >= 65 \|\| !!mo\.np\);/);
   console.log('payday live ok');
 }

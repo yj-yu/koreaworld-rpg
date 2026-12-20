@@ -100,6 +100,11 @@ export function swap(ls, to, seed, now = Date.now(), settle = null) {
 // ===== 처음 깃드는 시민 몸의 시작값 (그 사람의 실제 관계, 집, 지갑, 직업 능력) =====
 // 2024 임금근로 일자리 월평균 소득(만원, 국가데이터처 2026-02 발표): 19세 이하 95, 20대 271, 30대 397, 40대 469, 50대 445, 60대 293, 70대 이상 165
 export const PAY = [[20, 95], [30, 271], [40, 397], [50, 469], [60, 445], [70, 293], [999, 165]];
+// 같은 자료의 성별, 연령대별 평균(만원): [나이 상한, 남자, 여자]. 성별을 아는 시민은 이 표로(남 442, 여 289; 산업 비와 따로 곱하는 단순화, 추정)
+export const PAY_SX = [[20, 103, 88], [30, 286, 255], [40, 428, 354], [50, 544, 363], [60, 548, 306], [70, 362, 200], [999, 234, 95]];
+/** 연령대 평균 임금(만원): 성별을 알면 PAY_SX, 모르면 PAY. fem: true 여자, false 남자, null 모름 */
+export const payBand = (age, fem = null) => { const r = PAY_SX.find(p => age < p[0]); return fem == null ? PAY.find(p => age < p[0])[1] : r[fem ? 2 : 1]; };
+const femOf = n => /여/.test(n?.sex || '') ? true : /남/.test(n?.sex || '') ? false : null;
 const NOJOB = /은퇴|무직|주부|학생|해당없음|없음/;
 // 직업에서 오는 생활 능력 (life.json skills: cook sing game fit charm know). 경험치 80 = 3레벨, 320 = 5레벨
 const SKJ = [[/조리|요리|음식|제과|제빵|바리스타/, 'cook', 320], [/운동|체육|건설|배달|운전|택배|경비|청소|농|어업/, 'fit', 180], [/교사|교수|연구|강사|의사|약사|변호|회계|공학|개발|기술자/, 'know', 320],
@@ -113,11 +118,22 @@ export function skillsOf(n) {
   return sk;
 }
 /** 월 소득(만원, 추정): 일하는 사람은 연령대 평균 임금 x 사는 시도의 임금 비(kr-paycheck wageK), 소득 없는 사람은 용돈, 연금 수준 (walletOf 와 같은 기준) */
+// 산업별 월평균 소득(만원): 국가데이터처 2024 임금근로일자리 소득(2026-02-23) 산업 대분류 평균, 전체 375. 시민 직업이 KSIC-16 짧은 이름
+//   ('제조 사무' 같은 ko-personas 꼴)으로 시작하면 연령대 임금에 (산업 평균 / 375)를 곱한다(연령과 산업을 따로 곱하는 단순화, 추정).
+//   기반산업은 농림어업 244, 광업 524, 전기가스 699, 수도하수 411이 섞인 묶음이라 수도하수 값으로 둠(추정)
+export const IND_PAY = { 기반산업: 411, 제조: 488, 건설: 324, 도소매: 328, 운수: 355, 음식숙박: 188, 정보통신: 517, 금융: 777, 부동산: 299, 전문서비스: 447, 사업지원: 252, 공공행정: 430, 교육: 418, 보건복지: 276, 여가: 295, 개인서비스: 229 };
+export const IND_ALL = 375;
+export const indPayK = n => { const k = String(n?.occupation || '').split(' ')[0]; return IND_PAY[k] ? IND_PAY[k] / IND_ALL : 1; };
 export const placeOf = n => n.district || n.districtShort || n.sido || n.anchors?.home?.label || '';
 // 혼자 사는 일 없는 25~64세(연금 전)는 가족 용돈 대신 기초생활보장 생계급여 1인 가구 최대액(기준 중위소득 32 %; 2026 820,556원, 2027 875,533원,
 //   보건복지부 중앙생활보장위원회). 소득, 재산이 없다고 보고 모두 받는다고 단순화(추정: 실제 수급은 신청과 재산 기준을 거침)
 export const LIVELIHOOD = [['2026-01', 820556], ['2027-01', 875533]];
 export const livelihoodAt = (t = Date.now()) => { const ym = new Date(t + 9 * 36e5).toISOString().slice(0, 7); return [...LIVELIHOOD].reverse().find(r => ym >= r[0])?.[1] ?? LIVELIHOOD[0][1]; };
+// 공무원 보수 지급일: 매월 20일, 토요일, 공휴일이면 그 전날(공무원보수규정 20조). 시민 직업이 공공행정 업종(ko-personas '공공행정 …', 국방 행정 포함)이거나
+//   이름에 공무원, 경찰, 소방이 들어가면 20일(kr-holidays benefitDay와 같은 날짜 규칙, 추정: 국공립 교원은 업종 '교육'에 사교육과 섞여 있어 뺌)
+export const CIVIL = /^공공행정 |공무원|경찰|소방/;
+/** 20일에 돈이 들어오는 시민(생계급여 또는 공무원) */
+export const pays20 = n => onLivelihood(n) || CIVIL.test(n?.occupation || '');
 export const onLivelihood = n => { const age = +n.age || 35; return /무직|^없음$|해당없음/.test(n.occupation || '') && /혼자/.test(n.family_type || '') && age >= 25 && age < 65 && !npOn(age); };
 // 주거급여(국토교통부, 기준 중위소득 48 % 이하): 생계급여 받는 사람이 월세면 그 급지 1인 기준임대료를 더 받음(월세가 기준임대료 이상이라고 단순화, 추정).
 //   급지: 1 서울, 2 경기, 인천, 3 광역시, 세종, 수도권 밖 특례시(창원), 4 그 밖. 1인 기준임대료 2026 36.9만, 30만, 24.7만, 21.2만, 2027 38.1만, 31.3만, 25.9만, 23.4만 원
@@ -126,7 +142,7 @@ export const rentTier = (regId, place = '') => /^(seoul|gangnam)$/.test(regId) ?
 export const housingBenAt = (tier, t = Date.now()) => { const ym = new Date(t + 9 * 36e5).toISOString().slice(0, 7); return ([...HOUSING_BEN].reverse().find(r => ym >= r[0]) ?? HOUSING_BEN[0])[1][tier - 1]; };
 export function payOf(n) {
   const age = +n.age || 35;
-  return n.sim?.wageMan || (NOJOB.test(n.occupation || '') ? (age < 25 ? 40 : age >= 65 ? 120 : npOn(age) ? NP_AVG_MAN : onLivelihood(n) ? Math.round((livelihoodAt() + (/월세/.test(n.housing_type || '') ? housingBenAt(rentTier(detectRegion(placeOf(n)).id, placeOf(n))) : 0)) / 1e3) / 10 : 60) : Math.round(PAY.find(p => age < p[0])[1] * wageK(detectRegion(placeOf(n)).id))); /* 63, 64세는 출생 연도에 따라 국민연금만(기초연금은 65세부터) */
+  return n.sim?.wageMan || (NOJOB.test(n.occupation || '') ? (age < 25 ? 40 : age >= 65 ? 120 : npOn(age) ? NP_AVG_MAN : onLivelihood(n) ? Math.round((livelihoodAt() + (/월세/.test(n.housing_type || '') ? housingBenAt(rentTier(detectRegion(placeOf(n)).id, placeOf(n))) : 0)) / 1e3) / 10 : 60) : Math.round(payBand(age, femOf(n)) * wageK(detectRegion(placeOf(n)).id) * indPayK(n))); /* 산업 임금 비(indPayK). 63, 64세는 출생 연도에 따라 국민연금만(기초연금은 65세부터) */
 }
 // ===== 지갑: 월급날과 고정 지출 (단순화, 추정) =====
 // 2024 가계동향: 가구 월평균 소비지출 289만원, 평균소비성향 약 69% (2024 4분기 69.0%). 실수령은 lib/kr-paycheck.js netPay
@@ -141,13 +157,13 @@ export const hhSpend = fz => 289 * (Math.max(1, fz) / 2.3) ** 0.65 * 1e4;
 //   2025 하반기 전체 48.6%. 29세 이하와 60세 이상은 발표 기사에 없어 전체 평균에 맞춘 추정(50, 33%)
 export const DUAL = [[30, 0.50], [40, 0.615], [50, 0.592], [60, 0.58], [999, 0.33]];
 const earns = n => !NOJOB.test(n.occupation || '') || !!n.sim?.wageMan;
-/** 배우자 (추정): 일하는지(시민마다 고정된 운으로 DUAL 확률), 일하면 같은 연령대 평균 임금의 0.8 (가구 안 둘째 소득, 단순화) */
+/** 배우자 (추정): 일하는지(시민마다 고정된 운으로 DUAL 확률), 일하면 다른 성별의 같은 연령대 평균 임금(PAY_SX), 성별을 모르면 평균의 0.8 (가구 안 둘째 소득, 단순화) */
 export function spouseOf(n, fam = familyOf(n)) {
   if (!fam.some(f => f.k === 'sp')) return null;
   const age = +n.age || 35, p = DUAL.find(d => age < d[0])[1], me = earns(n);
   /* 내가 일하지 않으면 배우자는 거의 일한다(외벌이 가구의 벌이), 내가 일하면 맞벌이 확률 */
   const work = me ? (h32('dual' + (n.uuid || n.name || age)) % 1000) / 1000 < p : true;
-  return { work, net: work ? netPay(PAY.find(q => age < q[0])[1] * wageK(detectRegion(placeOf(n)).id) * 1e4 * (me ? 0.8 : 1), undefined, age) : 0 }; /* 같은 시도 임금 비 */
+  return { work, net: work ? netPay((femOf(n) == null ? PAY.find(q => age < q[0])[1] * (me ? 0.8 : 1) : payBand(age, !femOf(n))) * wageK(detectRegion(placeOf(n)).id) * 1e4, undefined, age) : 0 }; /* 같은 시도 임금 비 */
 }
 /** 이 몸이 생활비를 대는 몫 (추정): 혼자면 다, 부모와 사는 젊은 사람은 조금,
  *  배우자가 있으면 두 사람 벌이의 비율로 (외벌이면 버는 사람이 거의 다, 벌지 않는 쪽은 용돈만큼) */
@@ -189,7 +205,7 @@ const caOf = (n, fam, regId, t) => { const k = kd(t); return childAllow(childAge
 const eitcOf = (gross, sp, job, month) => job && month === EITC.m ? eitc((gross + (sp?.work ? sp.net / 0.9 : 0)) * 12 / 1e4, sp ? sp.work ? 'dual' : 'one' : 'single') : 0;
 /** 지갑 시작값(원, 추정): 월급날에서 며칠 지났는지에 따라 이번 달 생활비가 얼마나 남았는지 */
 export function walletOf(n, now = Date.now()) {
-  const { C } = monthOf(n, now), t = kd(now), since = Math.min(31, onLivelihood(n) ? daysSinceBenefit(now) : daysSincePay(now)), /* 생계급여는 20일에 들어옴 */ r = (h32('w' + n.uuid) % 1000) / 1000;
+  const { C } = monthOf(n, now), t = kd(now), since = Math.min(31, pays20(n) ? daysSinceBenefit(now) : daysSincePay(now)), /* 생계급여와 공무원 보수는 20일에 들어옴 */ r = (h32('w' + n.uuid) % 1000) / 1000;
   return Math.max(1e4, Math.round(C * (0.2 + 0.8 * (1 - since / 31)) * (0.85 + 0.3 * r) / 1e3) * 1e3);
 }
 /**
@@ -198,7 +214,7 @@ export function walletOf(n, now = Date.now()) {
  */
 export function settleWallet(n, won, h, now = Date.now(), adv = 0) {
   const { net, C, save, housingShare, gross, sp, rentIdx, regId, head } = monthOf(n, now), w0 = Number.isFinite(won) ? won : walletOf(n, now);
-  let w = w0, inc = 0, sav = 0, out = 0, pay = 0, ye = 0; const liv = onLivelihood(n); /* ye: 연말정산과 명절 상여를 합친 월급 외 몫 */
+  let w = w0, inc = 0, sav = 0, out = 0, pay = 0, ye = 0; const liv = pays20(n); /* ye: 연말정산과 명절 상여를 합친 월급 외 몫 */
   const start = now - Math.min(h, 92 * 24) * 36e5;
   for (let t = Math.ceil((start + 9 * 36e5) / 864e5) * 864e5 - 9 * 36e5; t <= now; t += 864e5) { // KST 자정마다
     const d = kd(t).d;

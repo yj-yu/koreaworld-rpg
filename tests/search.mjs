@@ -143,7 +143,7 @@ const {
       manifest,
       st,
       streamer,
-      teleport: async (x, z, label, lat, lon) => { if (cancelled) return false; teleports.push({ x, z, label, lat, lon }); st.pos.x = x; st.pos.z = z; },
+      teleport: async (x, z, label, lat, lon, options) => { if (cancelled) return false; teleports.push({ x, z, label, lat, lon, options }); st.pos.x = x; st.pos.z = z; },
       onToast: msg => toasts.push(msg),
       bridges: [],
       map: Object.assign(map, {
@@ -430,6 +430,7 @@ const {
     assert.equal(mgr.open, false, 'Quick-jump click must close modal');
     assert.equal(teleports.length, 1);
     assert.equal(teleports[0].label, '상암 DMC');
+    assert.equal(teleports[0].options.search, true, 'the movement records a search on arrival');
     assert.ok(Math.abs(teleports[0].lat - 37.581) < 1e-4 && Math.abs(teleports[0].lon - 126.890) < 1e-4);
 
     // Keyboard ArrowDown + Enter still works cleanly

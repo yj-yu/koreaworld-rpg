@@ -41,19 +41,22 @@ export function decTimes(s) {
   return out;
 }
 // 'HH:MM:SS', 'HHMM', 'YYYYMMDDHHMMSS' 를 분으로. 새벽 0~3시는 운행일 기준으로 1440 을 더한다(막차가 자정 넘어 감)
+const SERVICE_START = 3 * 60;
 export function toMin(t, late = true) {
-  const s = String(t ?? '').replace(/\D/g, '');
-  const hm = s.length >= 14 ? s.slice(8, 12) : s.length >= 4 ? s.slice(0, 4) : '';
-  if (!hm) return NaN;
-  let m = +hm.slice(0, 2) * 60 + +hm.slice(2, 4);
-  if (late && m < 180) m += 1440;
-  return m;
+  let s = String(t ?? '').trim();
+  if (/^\d{12}(?:\d{2})?$/.test(s)) s = s.slice(8);
+  else s = s.replace(/^\d{4}-\d{2}-\d{2}[T ]/, '');
+  const time = /^(\d{1,2}):([0-5]\d)(?::[0-5]\d)?$/.exec(s) || /^(\d{2})([0-5]\d)(?:[0-5]\d)?$/.exec(s);
+  if (!time) return NaN;
+  const m = +time[1] * 60 + +time[2];
+  if (m >= 1440 + SERVICE_START) return NaN;
+  return late && m < SERVICE_START ? m + 1440 : m;
 }
 export const hhmm = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 // 지금(서울 시각, 분) 다음 출발: { wait(분), at(분) } 또는 null(오늘 운행 끝). 새벽 0~3시는 전날 운행일의 1440 뒤로 본다
 export function nextDeparture(times, nowMin) {
   if (!times?.length) return null;
-  const now = nowMin < 180 ? nowMin + 1440 : nowMin;
+  const now = nowMin < SERVICE_START ? nowMin + 1440 : nowMin;
   for (const t of times) if (t >= now) return { wait: t - now, at: t };
   return null;
 }
@@ -63,8 +66,14 @@ export function seoulMin(d = new Date()) {
   return u % 1440;
 }
 export const seoulHour = d => Math.floor(seoulMin(d) / 60);
-// 시간표 요일 종류: 1 평일, 2 토요일, 3 휴일(일요일과 공휴일, 대체공휴일: lib/kr-holidays.js). 토요일인 공휴일도 휴일 시간표
-export function seoulDayTag(d = new Date()) { const k = new Date(d.getTime() + 9 * 3600e3).getUTCDay(); return k === 0 || holidayOf(d.getTime()) ? 3 : k === 6 ? 2 : 1; }
+// 시간표 요일 종류: 1 평일, 2 토요일, 3 휴일. 막차는 nextDeparture와 같은 운행일을 쓴다.
+// 승하차 통계는 실제 시각인 seoulHour를 그대로 쓴다.
+// Apply the 03:00 cutoff once, using the game clock if it differs from Seoul time.
+export function seoulDayTag(d = new Date(), minute = seoulMin(d)) {
+  const service = d.getTime() - (minute < SERVICE_START ? 86400000 : 0);
+  const day = new Date(service + 9 * 3600e3).getUTCDay();
+  return day === 0 || holidayOf(service) ? 3 : day === 6 ? 2 : 1;
+}
 
 // 24시간 모양 압축(버스 정류소): 그 정류소 최대 시간 값 대비 0~35 를 한 글자씩. 값은 mx 와 곱해 되살림(반올림 오차 약 3%)
 export function encProfile(v24) {

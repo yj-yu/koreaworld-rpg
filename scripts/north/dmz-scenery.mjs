@@ -449,22 +449,209 @@ function annex(m,x,z,a,w,d,col,roofColor) {
   });
 }
 
+// The lower floor is a fictional stop on the nature trail. Keep the
+// threshold and window openings in the coarse mesh while detail streams.
+function marshHouse(m) {
+  function streak(x,z,w,b,t) {
+    const l=x-w/2,r=x+w/2,u=x>0?.36:.66;
+    m.face([l,b,z],[r,b,z],[r,t,z],[l,t,z],0xfffff8,lime,[[u,.085],[u+.07,.085],[u+.07,.99],[u,.99]]);
+  }
+  const plaster=0xdcd8c6, sill=0x978f7c, pine=0x615643;
+  const thickness=.34, floor=.56, ceiling=4.23;
+  sideFaces(m,5.36,5.38,(w,z,j)=>{
+    const face=z-thickness/2, back=z-thickness, end=w/2;
+    // Cut both sides of the masonry from one drawing so the stone
+    // courses and plaster joints continue around the windows and door.
+    function pier(l,r,b,h) {
+      m.rect((l+r)/2,face,r-l,thickness,h,b>floor?b:undefined);
+      const u=x=>.5+x/w, v=y=>(y-floor)/(ceiling-floor);
+      const uv=[[u(l),v(b)],[u(r),v(b)],[u(r),v(h)],[u(l),v(h)]];
+      m.face([l,b,z],[r,b,z],[r,h,z],[l,h,z],m.near?0xf1eee5:0xbdb9a9,m.near?5:0,uv);
+      m.face([l,b,back],[r,b,back],[r,h,back],[l,h,back],m.near?0xd8d0b8:0x9d988a,m.near?lime:0,uv);
+    }
+    function opening(l,r,b,h) {
+      pier(l,r,b+h,ceiling);
+      // Only the returns facing the opening need a surface.
+      for(const x of [l,r])m.face([x,b,z],[x,b,back],[x,b+h,back],[x,b+h,z],0xa29a88);
+      m.face([l,b+h,z],[r,b+h,z],[r,b+h,back],[l,b+h,back],0x79786a);
+      if(b===floor)return;
+      const x=(l+r)/2,d=r-l;
+      pier(l,r,floor,b);
+      if(!m.near){
+        m.face([l,b,z],[r,b,z],[r,b,back],[l,b,back],sill);
+        return;
+      }
+      m.box(x,face,d+.19,thickness+.21,b-.12,b+.02,sill);
+      m.box(x,face,d+.24,thickness+.12,b+h,b+h+.105,0x706e5d);
+      for(const s of pair){
+        const jamb=x+s*(d/2-.041);
+        m.beam([jamb,b,z-.16],[jamb,b+h,z-.16],.092,pine);
+        m.box(x+s*(d/2+.078),z+.05,.12,.08,b-.064,b+h+.127,0xcac2ac);
+      }
+      m.box(x,face,d,.102,b+h-.103,b+h,pine);
+    }
+    if(j===0){
+      pier(-end,-1.56,floor,ceiling);
+      opening(-1.56,-.06,floor,2.369);
+      pier(-.06,.46,floor,ceiling);
+      opening(.46,2.28,1.55,1.13);
+      pier(2.28,end,floor,ceiling);
+      // Keep the hardware outside the doorway and the leaf wide enough
+      // to cover the opening when closed.
+      const left=-2.305;
+      m.box(left,z+.215,1.459,.119,.607,2.851,0x52473c);
+      if(m.near) {
+        strip(m,left,z+.297,1.39,.641,2.164,0xdac099,boards);
+        for(const y of [.85,2.41]){
+          m.box(left,z+.305,1.452,.081,y,y+.108,0x715944);
+          m.box(-1.787,z+.362,.55,.054,y+.017,y+.078,0x3e3832);
+        }
+        m.beam([-2.916,.97,z+.32],[-1.73,2.41,z+.32],.079,0x735641);
+        m.box(-2.845,z+.404,.057,.074,1.45,1.69,steel);
+        for(const x of [-1.545,-.08])m.box(x,z+.055,.12,.265,floor,3.016,0xc9c3ae);
+        m.box(-.81,z+.17,2,.59,2.91,3.035,0x89867a);
+        for(const x of [-1.68,.06])m.beam([x,2.51,z+.04],[x,2.916,z+.42],.075,0x5a574a);
+      }
+    }else if(j!==2) {
+      pier(-end,-1.64,floor,ceiling);
+      opening(-1.64,-.155,2.05,.79);
+      pier(-.155,.19,floor,ceiling);
+      opening(.19,1.64,2.05,.79);
+      pier(1.64,end,floor,ceiling);
+    }else pier(-end,end,floor,ceiling);
+    if(m.near){
+      m.box(0,z-.045,w+.11,.19,4.027,4.23,0xa4a090);
+      for(const s of pair)streak(s*(w/2-.105),z+.124,.401,.86,4.219);
+    }
+  });
+  // Thin overhangs shelter the dark upper windows. The limewash runs
+  // over the stone in one horizontal band and up the square piers.
+  m.box(0,0,6.2,6.18,ceiling,4.5,0xaca997);
+  m.box(0,0,5.76,5.68,4.5,6.08,0xb4b1a8);
+  m.rect(0,0,6.2,6.18,7.475,ceiling);
+  m.box(0,0,5.05,5,6.08,7.12,0x302e2b);
+  m.box(0,0,6.68,6.59,7.12,7.41,0xaba79b);
+  if(m.near)m.box(0,0,6.83,6.74,7.38,7.468,0xcecab9);
+  for(const i of pair)for(const j of pair){
+    m.beam([i*2.575,.54,j*2.585],[i*2.575,4.23,j*2.585],.429,plaster);
+    if(m.near)m.box(i*2.575,j*2.585,.49,.49,.54,.855,0x9a9481);
+    m.beam([i*2.736,4.46,j*2.696],[i*2.736,7.143,j*2.696],.515,plaster);
+  }
+  sideFaces(m,5.76,5.68,(w,z,j)=>{
+    m.box(0,z-.074,.409,.331,4.46,7.143,plaster);
+    if(!m.near){
+      strip(m,0,z+.04,w,5.04,.18,plaster,0);
+      return;
+    }
+    for(const s of pair)streak(s*(w/2-.144),z+.135,.485,4.51,7.11);
+    streak(0,z+.115,.394,4.51,7.11);
+    m.box(0,z-.087,w,.292,6.824,7.14,plaster);
+    m.box(0,z-.038,w+.06,.28,6.04,6.139,0xb4ab96);
+    strip(m,0,z+.024,w,4.51,1.54,0xf4f1eb,5);
+    m.box(0,z+.015,w,.133,5.04,5.22,plaster);
+    m.box(0,z+.386,w+.81,.081,7.183,7.25,0x69675e);
+    for(const x of [-w*.233,w*.233]){
+      const a=z-.221;
+      strip(m,x,a,w*.385,6.091,.784,j===2?0x39403f:0x2b3130,0);
+      m.box(x-.66,a+.05,.072,.101,6.075,6.91,0x595347);
+    }
+    for(let i=-2;i<=2;i++)m.beam([i*1.141,6.926,z],[i*1.141,7.114,z+.365],.084,0x646356);
+  });
+  marshInterior(m);
+  if(m.near)marshIvy(m);
+}
+
+function marshInterior(m) {
+  const oak=0x70513b, faded=0xb18b60;
+  // A low bench looking out over the trail. Both this and the field
+  // table have a solid top even during the transition to the near mesh.
+  for(const [x,z,w,d,h] of [[1.96,-.26,.55,2.08,1.102],[-1.83,-1.08,.82,1.94,1.34]]){
+    m.rect(x,z,w,d,h);
+    m.box(x,z,w,d,h-.095,h,oak,0,1,1,faded);
+    for(const u of pair)for(const v of pair){
+      const a=x+u*(w/2-.099),b=z+v*(d/2-.1);
+      m.beam([a,.56,b],[a,h-.09,b],.09,0x604835);
+    }
+    if(!m.near)continue;
+    for(const v of pair)m.box(x,z+v*(d/2-.115),w-.08,.08,.78,.88,oak);
+    m.box(x,z,.06,d-.14,.785,.873,0x583c30);
+    const a=x-w/2+.018,b=x+w/2-.018,e=z+d/2-.014,c=z-d/2+.014;
+    m.face([a,h+.023,e],[b,h+.023,e],[b,h+.023,c],[a,h+.023,c],0xe6cea4,boards);
+  }
+  m.box(.56,-2.274,1.895,.085,1.112,3.02,oak);
+  if(!m.near)return;
+  strip(m,.56,-2.203,1.76,1.181,1.76,0xfffffa,6);
+  for(const y of [1.128,2.957])m.box(.56,-2.216,1.945,.12,y,y+.062,faded);
+  // Open sketchbook. Reuse part of the wall chart on the left leaf.
+  m.frame(-1.72,-.884,-PI/2,()=>{
+    m.box(0,0,.638,.445,1.36,1.405,0x4b4935);
+    for(const s of pair)m.box(.154*s,0,.277,.423,1.4,1.445,0xf3ebd0);
+    m.face([-.265,1.46,.172],[-.035,1.46,.172],[-.035,1.46,-.173],[-.265,1.46,-.173],
+      0xfffbee,6,[[.069,.123],[.487,.123],[.487,.738],[.069,.738]]);
+    for(let i=0;i<8;i++){
+      const z=-.14+.04*i;
+      m.face([.04,1.46,z],[.251,1.46,z],[.251,1.46,z+.02],[.04,1.46,z+.02],0xd5c9b1);
+    }
+    m.beam([.134,1.48,-.04],[.244,1.48,.12],.021,0xb13523);
+    m.tri([.119,1.485,-.04],[.148,1.485,-.046],[.114,1.485,-.083],0x835332);
+  });
+  // Flask with a metal neck and a dark rim around the enamel cup.
+  m.ring(-1.953,-1.73,.108,.108,1.36,.108,.108,1.71,0x497066,10,null);
+  m.ring(-1.953,-1.73,.11,.11,1.71,.078,.078,1.736,0xb5b4a2,10,null);
+  m.disc(-1.953,-1.73,.078,1.736,1.825,0x414946,10);
+  m.ring(-1.68,-1.53,.067,.067,1.36,.092,.092,1.495,ivory,10,null);
+  m.ring(-1.68,-1.53,.092,.092,1.495,.092,.092,1.518,0x364b54,10,null);
+  m.ring(-1.68,-1.53,.072,.072,1.51,.057,.057,1.42,0x9b9686,10,null);
+  m.disc(-1.68,-1.53,.066,1.4,1.421,0x775135,10);
+  for(const h of [1.4,1.47])m.beam([-1.609,h,-1.53],[-1.54,h,-1.53],.022,ivory);
+  m.beam([-1.54,1.39,-1.53],[-1.54,1.483,-1.53],.025,ivory);
+}
+
+// Tendrils on the jamb and across the blank back wall. Keep the
+// woody stems through winter and shed only the outer leaf clusters.
+function marshIvy(m) {
+  const next=random(38113);
+  function vine(points,z) {
+    for(let i=1;i<points.length;i++){
+      const [a,h,w=z]=points[i-1],[x,y,k=z]=points[i];
+      const len=Math.hypot(x-a,y-h),u=(y-h)*.022/len,v=(a-x)*.022/len;
+      m.face([a-u,h-v,w],[a+u,h+v,w],[x+u,y+v,k],[x-u,y-v,k],0x57422f);
+      if(y<1.24)continue;
+      m.foliage(()=>{
+        for(let j=0;j<4;j++){
+          const t=.22+.23*j,angle=.84+next()*1.45+(j%2)*PI;
+          const b=mix([a,h,w],[x,y,k],t),r=.14+next()*.155;
+          const d=r*sin(angle),e=r*cos(angle);
+          const tip=[b[0]+d,b[1]+e,b[2]+.071+next()*.07];
+          const p=[b[0]+.38*d-.35*e,b[1]+.38*e+.35*d,b[2]+.057+next()*.03];
+          const q=[p[0]+.7*e,p[1]-.7*d,b[2]+.035];
+          const col=tint(0x638044,.72+.51*next());
+          m.tri(b,p,tip,col);
+          m.tri(b,q,tip,tint(col,.83));
+        }
+      });
+    }
+  }
+  const edge=[2.297,2.99,2.752],bend=[2.31,1.684,2.84];
+  vine([[2.16,.56],[2.28,1.01,2.77],bend,[2.30,2.35,2.841],edge,[2.02,3.29],[1.64,3.52],[1.13,3.76]],2.721);
+  vine([edge,[1.96,3.13],[1.49,3.02],[1.08,3.17],[.62,3.021]],2.721);
+  vine([bend,[1.914,1.311,2.78],[1.492,1.295],[1.23,1.044]],2.727);
+  m.frame(0,0,PI,()=>{
+    const fork=[-.924,2.002],arm=[.177,2.885];
+    vine([[-1.73,.56],[-1.61,1.213],[-1.29,1.36],fork,[-.305,2.452],arm,
+      [.43,3.296],[.972,3.273],[1.387,3.712],[1.72,3.69]],2.717);
+    vine([fork,[-1.48,2.56],[-1.72,2.95],[-2.117,3.09],[-2.28,3.616]],2.723);
+    vine([arm,[-.53,3.02],[-.81,3.469],[-.784,3.763]],2.721);
+  });
+}
+
 // Riverine lowland. The 1998 photograph informs the white corner posts,
 // mottled stone, deep lintel and short eaves of the two-level silhouette.
 export function reedGP(m) {
   const r=random(27637);
   pad(m,0,.42,8.45,8.1,.56,0xb2aa96);
   flight(m,0,4.47,2.85,.56,3,.41);
-  block(m,0,0,5.36,5.38,.56,4.31,0xe9e6dc,stone,base);
-  for(const s of pair)for(const j of pair)
-    m.box(s*2.61,j*2.62,.29,.28,.48,4.47,0xaba696);
-  door(m,-.81,2.69,.56,1.14,0xcbbc97);
-  sideFaces(m,5.36,5.38,(_,z,j)=>{
-    const n=j===0?1:3;
-    m.frame(j===0?1.24:0,0,0,()=>windowBand(m,j===0?1.51:3.94,z+.046,3.08,.63,n,0x534c40));
-    if(m.near)m.box(0,z+.18,5.8,.41,4.04,4.2,0x8b8b80);
-  });
-  gallery(m,5.76,5.68,4.47,2.77,3,0xe8e1ce,stone,.56);
+  marshHouse(m);
   pole(m,1.96,-1.78,7.45,8.52);
   annex(m,-10.37,-2.13,.085,7.43,4.65,0xd0cdae,0x926e56);
   sideWall(m,r,11.24,-1.07,11.72,1.36,true);

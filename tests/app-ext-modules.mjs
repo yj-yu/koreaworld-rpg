@@ -85,8 +85,13 @@ for (const f of walk('public/app-ext')) {
     // Both the optional map and its road worker share the bridge grades.
     assert.deepEqual(imps, ['./north-spans.js']);
     assert.ok(fs.existsSync(new URL('../public/app-ext/' + imps[0], import.meta.url)));
+  } else if (f === 'public/app-ext/north-plaza.js') {
+    // Chongjin borrows the rider pool. Keep its paths local to the square.
+    assert.deepEqual(imps, ['./north-cycles.js']);
+    assert.equal(typeof (await import('../public/app-ext/north-cycles.js')).cyclists, 'function');
+    assert.equal(typeof (await import('../public/app-ext/north-plaza.js')).plazaCyclists, 'function');
   } else if (f === 'public/app-ext/north-cycles.js') {
-    // Only the optional cycleways load the rider geometry and pedal rig.
+    // The optional cycle paths and plaza share the rider geometry and rig.
     assert.deepEqual(imps, ['./north-utility-bike.js']);
     const bike = await import('../public/app-ext/north-utility-bike.js');
     assert.equal(typeof bike.utilityBike, 'function');

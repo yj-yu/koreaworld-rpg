@@ -25,7 +25,7 @@ KOOP_NODE="$(command -v node)" /Applications/Godot.app/Contents/MacOS/Godot --pa
 ### 해볼 일
 
 1. **도시 탐사**에서 좌클릭 드래그로 회전하고 휠로 확대한다. WASD로 중심을 이동하고 Q와 E로 높이를 조절한다. Shift는 가속, R은 시점 복원, F1은 화면 표시, Esc는 탐사로 돌아가기다.
-2. **시민과 경제**에서 다른 시민을 골라 시간 막대와 다음 일정을 본다. 평일과 공휴일을 바꾸고 30분 단위로 이동한다. 아래 실험에서 날짜와 가정 임금을 바꿔 계산한다. 대안 시급은 전국 경제 모형에만 들어가며 개별 시민의 일정과 임금은 바꾸지 않는다. 표시한 수와 일정은 모형 표본과 추정이다.
+2. **시민과 경제**에서 다른 시민을 골라 시간 막대와 다음 일정을 본다. 평일과 공휴일을 바꾸고 30분 단위로 이동한다. 아래 실험에서 날짜와 가정 임금을 바꿔 계산한다. 대안 시급은 전국 경제 모형의 1주차부터 적용한다. 시작 주(0주차)와 다른 정책의 변경 이력은 그대로 유지한다. 개별 시민의 일정과 임금은 바꾸지 않는다. 표시한 수와 일정은 모형 표본과 추정이다.
 3. **물수제비**에서 스페이스나 단추를 한 번 눌러 힘을 모은다. 막대가 다 찰 때 다시 누른다. 카메라가 돌을 따라가며 수면과 만나는 지점을 보여 준다. 다시 보기로 점수를 추가할 수 없다. 기록은 실행 중에만 남고 본게임 경험치와 세이브에는 반영하지 않는다.
 4. **모델 비교**에서 보행등과 공동현관을 바꾸고 기본형과 설치된 최상위 모델을 비교한다. 도시에서는 거리마다 다른 단계를 사용한다. 종료한 뒤 `data/ultra/`를 임시로 폴더 밖에 옮기고 다시 열면 중간 모델이 나온다. `data/detail/`도 옮기면 기본형으로 돌아간다. 복원 후 다시 실행한다. 지형, 소품 배치와 시뮬레이션은 유지된다.
 5. **웹 위치 복사**는 바라보는 중심의 좌표 링크를 만든다. **위치 붙여넣기**는 번동 중심 구역 안의 좌표만 읽는다. 클립보드는 직접 요청할 때만 접근한다. 링크를 자동으로 열지 않으며 시간, 계정, 지갑이나 세이브는 전송하지 않는다.
@@ -45,7 +45,7 @@ If macOS blocks the development binary, use a trusted [Godot editor](https://god
 ### Try it
 
 1. Drag to orbit and scroll to zoom. WASD moves the centre, Q/E adjusts height and Shift increases speed. R resets, F1 toggles the interface and Esc returns to exploration.
-2. Choose a resident and step through half-hour intervals. Compare the weekday and holiday. Set a different date and wage and simulate the day. The alternative wage affects the national estimate only. A resident's schedule and pay are independent. Activity counts are samples.
+2. Choose a resident and step through half-hour intervals. Compare the weekday and holiday. Set a different date and wage and simulate the day. The alternative wage applies from week 1 of the national model. Week 0 and the history of every other policy stay the same. A resident's schedule and pay are independent. Activity counts are samples.
 3. Choose Skip stones. Press Space or the button once to wind up, then press at peak power to release. Replay a throw without scoring twice. Practice results last only for the session and do not affect web saves or rewards.
 4. Compare a path light and a shared entrance. In town the camera distance controls each placement. To exercise fallback, close the app and move `data/ultra` out of the folder, then `data/detail`. Reopen after each step. Put them back to restore detail.
 5. Copy the view centre as a web link or paste coordinates in the central kilometre. Only the two buttons access the clipboard. Links are never opened automatically. Time, identity, wallet and saves are separate.

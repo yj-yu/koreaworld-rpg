@@ -1,5 +1,6 @@
 // The PR checkout is a synthetic merge. HEAD^1 is its base, even for a
 // multi-commit PR. Disable rename detection to include both old and new owners.
+import { isDeepStrictEqual } from 'node:util';
 import { availableParallelism } from 'node:os';
 import { createInterface } from 'node:readline';
 import { execFileSync, spawn } from 'node:child_process';
@@ -81,9 +82,9 @@ const shared = new Map(Object.entries({
   'src/chunk-format.js': ['data-contracts', 'worker-geometry-check'],
   'src/chunk-decode.js': ['data-contracts', 'worker-geometry-check'],
   'src/traffic/index.js': ['traffic-drive', 'traffic-signals', 'night-flash'],
-  'src/fleet/models.js': ['fleet-lamps', 'fleet-wheels', 'traffic-vehicle-lod'],
+  'src/fleet/models.js': ['fleet-lamps', 'car-exterior', 'fleet-wheels', 'traffic-vehicle-lod'],
   'src/props/streetlights.js': ['traffic-signals', 'korea-c3-lamps'],
-  'src/korea-stream.js': ['korea-stream', 'terrain-mesh-reuse'],
+  'src/korea-stream.js': ['korea-stream', 'terrain-mesh-reuse', 'fast-terrain-sea'],
   'src/street-props.js': ['sidewalk-props'],
   'src/districts.js': ['landmark-anchors', 'i18n-place-names'],
   'public/data/korea-atlas.json': ['korea-stream'],
@@ -103,6 +104,8 @@ const shared = new Map(Object.entries({
 // Runtime-loaded scripts, baked output and shared entry points have no
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
+  [/^(?:scripts\/(?:lib\/fleet-bake\/|bake-fleet-models\.mjs$)|public\/models\/fleet-pack\.fmb$)/, ['fleet-lamps', 'car-exterior']],
+  [/^public\/app-ext\/fleet\.js$/, ['online-taxi-live']],
   [/^public\/dmz\/(?:heron|border)\.js$/, ['dmz-heron']],
   [/^public\/(?:app-ext\/north-fair\.js|north\/fair-stall\.bin)$/, ['north-fair']],
   // Streamed map pages and baked landmark models are addressed by
@@ -133,7 +136,18 @@ const owners = [
   [/^(?:src\/(?:chunk-|streamer|worker-init)|public\/data\/worker-tables)/, ['data-contracts']],
 ];
 
-export function plan(files, tests = suite, read = name => readFileSync('tests/' + name, 'utf8')) {
+// PC helper commands do not change the web build. Keep every other package
+// field (including lifecycle hooks) and package-lock.json on the full path.
+function pcCommandsOnly(before, after) {
+  if (!before?.scripts || !after?.scripts) return false;
+  const web = pkg => ({
+    ...pkg,
+    scripts: Object.fromEntries(Object.entries(pkg.scripts).filter(([name]) => !/^(?:pc:|test:pc-)/.test(name))),
+  });
+  return !isDeepStrictEqual(before.scripts, after.scripts) && isDeepStrictEqual(web(before), web(after));
+}
+
+export function plan(files, tests = suite, read = name => readFileSync('tests/' + name, 'utf8'), manifests) {
   const changes = new Set(files.filter(f => !docs.test(f)));
   const available = new Set(tests);
   const selected = new Map();
@@ -162,22 +176,29 @@ export function plan(files, tests = suite, read = name => readFileSync('tests/' 
     }
   }
   const geometry = [...changes].some(f => /^(?:src\/(?:chunk-|worker-|streamer|districts|landmarks)|public\/(?:chunks\/|korea\/|zones\/|snu\/|structs\/|models\/|data\/(?:landmarks|world-static|road))|scripts\/(?:build-|audit-conflicts))/.test(f));
-  const areas = uiScope(changes);
+  const browserFiles = new Set(changes);
+  if (changes.has('package.json') && pcCommandsOnly(manifests?.before, manifests?.after)) {
+    browserFiles.delete('package.json');
+    add('pc-compat.mjs', 'package.json');
+  }
+  const areas = uiScope(browserFiles);
   // Test-only edits still run their selected checks, including any which
   // read dist. Skip the game launch when no deployed files changed.
   const testsOnly = changes.size > 0 && [...changes].every(f => f.startsWith('tests/') && !standalone.has(basename(f)));
-  return { ...browserChecks(changes), docsOnly: !changes.size, geometry, testsOnly, ui: !!areas, areas, selected };
+  return { ...browserChecks(browserFiles), docsOnly: !changes.size, geometry, testsOnly, ui: !!areas, areas, selected };
 }
 
 function changedFiles(base) {
   const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\0').filter(Boolean);
-  if (process.env.GITHUB_ACTIONS === 'true') {
-    return git('diff', '--name-only', '--no-renames', '-z', base, 'HEAD', '--');
-  }
-  // Local worktrees may not have integrated the latest target branch yet.
-  const fork = git('merge-base', base, 'HEAD')[0].trim();
-  return [...git('diff', '--name-only', '--no-renames', '-z', fork, '--'),
-    ...git('ls-files', '--others', '--exclude-standard', '-z')];
+  const hosted = process.env.GITHUB_ACTIONS === 'true';
+  const fork = hosted ? base : git('merge-base', base, 'HEAD')[0].trim();
+  const files = git('diff', '--name-only', '--no-renames', '-z', fork, ...(hosted ? ['HEAD'] : []), '--');
+  if (!hosted) files.push(...git('ls-files', '--others', '--exclude-standard', '-z'));
+  const manifests = files.includes('package.json') ? {
+    before: JSON.parse(git('show', fork + ':package.json')[0]),
+    after: JSON.parse(hosted ? git('show', 'HEAD:package.json')[0] : readFileSync('package.json', 'utf8')),
+  } : undefined;
+  return { files, manifests };
 }
 
 // Run the near/far pedestrian frame budget on an otherwise idle runner.
@@ -316,7 +337,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     const names = mode === 'terrain' ? terrain : blender;
     await run(names.map(name => ({ name, args: ['--require-' + mode] })), { strict: true });
   } else if (mode === 'plan' || mode === 'related') {
-    const { docsOnly, geometry, testsOnly, ui, areas, render, flight, selected } = plan(changedFiles(base));
+    const { files, manifests } = changedFiles(base);
+    const { docsOnly, geometry, testsOnly, ui, areas, render, flight, selected } = plan(files, suite, undefined, manifests);
     if (!phase) {
       console.log(docsOnly ? 'Documentation only' : 'Related tests: ' + selected.size);
       if (render) console.log('Browser: renderer, GPU memory and mobile');

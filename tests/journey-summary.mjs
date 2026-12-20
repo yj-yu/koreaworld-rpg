@@ -21,6 +21,23 @@ T.step(0, 0, 'seoul'); assert.equal(T.n, 2);
 S = { trips: 'bad' }; T = createTripLog(S); assert.deepEqual(S.trips, { km: 0, n: 0, at: null }, 'corrupt save reset');
 T.seed(1, 2, 'seoul'); T.seed(9, 9, 'x'); assert.deepEqual(S.trips.at, [1, 2, 'seoul'], 'seed only once');
 
+// An old or partial travel log can have distance but no trip count. Do not
+// poison the next save or lose valid totals when a position is unavailable.
+{
+  const prior = { trips: { km: 24.6, at: ['old', 0, 'seoul'], extra: 9 } };
+  const t = createTripLog(prior);
+  assert.deepEqual(prior.trips, { km: 24.6, n: 0, at: null, extra: 9 });
+  t.seed(NaN, 1, 'seoul');
+  assert.equal(t.saved.at, null);
+  t.seed(0, 0, 'seoul');
+  for (const [x, z, ctx] of [[NaN, 0, 'seoul'], [10000, Infinity, '부산'], [11000, 0, undefined]]) {
+    assert.equal(t.step(x, z, ctx), null);
+  }
+  assert.deepEqual(t.saved.at, [0, 0, 'seoul']);
+  assert.deepEqual(t.step(12000, 0, '인천'), { km: 12 });
+  assert.deepEqual(JSON.parse(JSON.stringify(prior)).trips, { km: 36.6, n: 1, at: [12000, 0, '인천'], extra: 9 });
+}
+
 // 2. 화면: DOM, 시계, 클립보드 흉내
 const els = [], timers = [];
 const el = () => { const e = { classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } }, setAttribute() {}, style: {}, innerHTML: '', remove() {}, select() {} }; els.push(e); return e; };
@@ -104,6 +121,81 @@ for (const [ageAtRequest, legs] of [[200, 1], [6000, 0]]) {
   first.checkTrip(bx, bz);
   assert.equal(first.trips.n, legs);
   assert.equal(first.journeySummary().km, legs ? km0 : 0);
+}
+
+// A journey code moves the log, not the player. An unrelated origin must
+// neither finish a leg on the first poll nor survive a save and reload.
+{
+  const { encode, decode } = await import('../public/journey/save-code.js');
+  const trip = { km: 42.3, n: 2, at: [bx, bz, '부산'] };
+  const code = await encode({ trips: trip });
+  assert.deepEqual((await decode(code)).data.trips, trip, 'the transfer format retains its origin');
+  for (const mode of ['startup', 'merge', 'replace']) {
+    mem.clear();
+    if (mode === 'startup') mem.set(STORE_KEY, JSON.stringify({ trips: trip }));
+    const st = { pos: { x: 0, z: 0 } };
+    const next = createCityDiscovery({ toast() {}, toXZ, G: { st } });
+    if (mode !== 'startup') {
+      assert.ok((await next.importCode(code, mode)).ok);
+      assert.equal(JSON.parse(mem.get(STORE_KEY)).trips.at, null);
+    }
+    const week = next.weekly.state;
+    week.ids = ['trips', 'market', 'post'];
+    week.base.trips = trip.km;
+    for (let i = 0; i < 2; i++) assert.equal(next.checkTrip(0, 0), null, mode);
+    next.checkWeek(0, 0);
+    assert.equal(week.val.trips, 0);
+    assert.ok(!week.done.trips, 'importing cannot finish the weekly distance task');
+    assert.deepEqual(next.trips.saved, { ...trip, at: [0, 0, 'seoul'] });
+    const leg = next.checkTrip(bx, bz);
+    assert.equal(leg.km, Math.hypot(bx, bz) / 1000);
+    assert.equal(next.checkTrip(bx, bz), null);
+    assert.equal(next.trips.n, 3);
+    next.checkWeek(bx, bz);
+    assert.ok(week.done.trips, 'the real trip still qualifies');
+    assert.equal(next.trips.km, Math.round((trip.km + leg.km) * 10) / 10);
+    const reload = createCityDiscovery({ toast() {}, toXZ, G: { st } });
+    assert.equal(reload.checkTrip(0, 0), null);
+    assert.equal(reload.trips.km, next.trips.km);
+    assert.equal(reload.trips.n, 3);
+  }
+
+  // A recent, real departure in this session takes precedence over a
+  // different point stored last time, even when the latter is the destination.
+  mem.set(STORE_KEY, JSON.stringify({ trips: trip }));
+  const st = { pos: { x: bx, z: bz }, tpFrom: [100, 200, performance.now()] };
+  const current = createCityDiscovery({ toast() {}, toXZ, G: { st } });
+  assert.equal(Math.round(current.checkTrip(bx, bz).km), km0);
+  assert.equal(current.trips.n, 3);
+  assert.equal(current.checkTrip(bx, bz), null);
+  assert.ok((await current.importCode(await encode({ trips: { ...trip, at: [0, 0, 'seoul'] } }), 'merge')).ok);
+  assert.deepEqual(current.trips.saved.at, [bx, bz, '부산'], 'keep the last actual local position');
+  assert.equal(current.checkTrip(bx, bz), null);
+  assert.equal(current.trips.n, 3);
+}
+
+// Slow searches can span several position polls. The origin is invalidated
+// on arrival, even when a second jump has the same coarse clock reading.
+for (const kind of ['search', 'spawn']) {
+  mem.clear();
+  const st = { pos: { x: 0, z: 0 } };
+  const now = performance.now();
+  const current = createCityDiscovery({ toast() {}, toXZ, G: { st } });
+  current.checkTrip(0, 0);
+  current.checkTrip(0, 0);
+  st.tpFrom = [0, 0, now, kind];
+  assert.equal(current.checkTrip(bx, bz), null);
+  assert.equal(current.checkTrip(bx, bz), null);
+  assert.equal(current.trips.km, 0);
+  st.tpFrom = [bx, bz, now, 'travel'];
+  assert.ok(current.checkTrip(0, 0));
+  assert.equal(current.trips.n, 1);
+  st.tpFrom = [0, 0, now, kind];
+  assert.equal(current.checkTrip(bx, bz), null);
+  assert.equal(current.trips.n, 1);
+  const lazy = createCityDiscovery({ toast() {}, toXZ, G: { st } });
+  assert.equal(lazy.checkTrip(bx, bz), null);
+  assert.equal(lazy.trips.n, 1);
 }
 
 // 4. 퀘스트 창 고리

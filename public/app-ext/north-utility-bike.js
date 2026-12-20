@@ -21,7 +21,7 @@ export function utilityBike(T,style,cold=false) {
   const coat=(cold?[0x283246,0x522d37,0x383c40,0x425061]:
     [0x39475a,0x9da8ac,0x737569,0xe2e3dc])[style];
   const pants=[0x24272e,0x313544,0x353a3c,0x41414d][style];
-  const frame=[0x26544e,0x62343a,0x263243,0x42483d][style];
+  const frame=[0x26544e,0x19867f,0x263243,0x42483d][style];
   const skin=[0xdb9c75,0xe8b697,0xc78c68,0xdca681][style];
   const pos=[],colors=[],idx=[],cache=new Map();
   function point(x,y,z,c) {
@@ -152,11 +152,37 @@ export function utilityBike(T,style,cold=false) {
   }
   if(style!==2)loft(0,style?0x695040:0x3f4d58,[[.74,.13,.088,.582],
     [.883,.15,.10,.582],[.912,.117,.071,.575]],6);
+  // A reflector on the carrier, headlamp fixed to the basket's centre wire.
   tube([0,.774,-.789],[0,.754,-.848],.032,0xac3527,7);
-  tube([0,.665,.51],[0,.672,.591],.038,0xe1dba9,7);
+  tube([0,.869,.704],[0,.869,.752],.031,iron,7,.042);
+  tube([0,.869,.751],[0,.869,.761],.038,0xede8d7,7);
   if(style===2){
-    loft(0,0xaf996d,[[.785,.135,.197,-.556],[.868,.141,.203,-.556],[.96,.116,.174,-.556]],8);
-    for(const s of [-1,1])tube([s*.074,.95,-.703],[s*.074,.95,-.397],.009,iron);
+    // A cloth parcel pulled down at both ends by cords hooked to the rack.
+    loft(0,0xb19b72,[[.785,.141,.192,-.556,0x8f7658],[.85,.18,.213,-.556],
+      [.936,.174,.197,-.556,0xc0ab85],[.985,.129,.144,-.556,0xcdb992]]);
+    function cord(...path){
+      for(let i=1;i<path.length;i++)tube(path[i-1],path[i],.008,iron,4);
+    }
+    for(const d of [-1,1]){
+      const x=d*.07;
+      for(const k of [-1,1])cord([x,.774,-.556+k*.206],[x,.941,-.556+k*.172],
+        [x,.989,-.556+k*.119],[x,.989,-.556]);
+      cord([d*.08,.776,-.556],[d*.148,.786,-.556],[d*.184,.849,-.556],
+        [d*.179,.938,-.556],[d*.136,.99,-.556],[0,.99,-.556]);
+    }
+  }else if(style===1){
+    // Low canvas panniers and a leather flap leave room for the heels.
+    for(const d of [-1,1]){
+      const x=.166*d;
+      loft(x,0x55584a,[[.458,.055,.126,-.61],[.487,.078,.151,-.61],
+        [.712,.084,.17,-.607],[.779,.071,.154,-.607],[.804,.044,.131,-.607]],8);
+      loft(x,0x78624c,[[.676,.092,.162,-.607],[.779,.079,.168,-.607],[.809,.047,.132,-.607]]);
+      for(const z of [-.69,-.53]){
+        tube([d*.073,.774,z],[d*.159,.796,z],.015,iron,4);
+        tube([d*.227,.588,z],[d*.244,.724,z],.011,0x4c3c33,4);
+        tube([d*.231,.662,z],[d*.246,.662,z],.017,brass,4);
+      }
+    }
   }
   // Slight forward lean with wrists over the swept handlebars.
   const pad=cold?.018:0;
@@ -171,8 +197,8 @@ export function utilityBike(T,style,cold=false) {
     tube([.232*d,1.195,.01],[.244*d,1.098,.164],.061+pad,coat,7,.045+pad);
     tube([.245*d,1.118,.146],[.249*d,1.082,.212],.041,cold?rubber:skin,7,.033);
     tube([d*.238,1.07,.192],[d*.276,1.09,.184],.023,cold?rubber:skin);
-    tube([d*.094,1.459,.066],[d*.037,1.328,.089+pad],.016,style===3?chrome:iron,4,.008);
-    if(style!==3)tube([d*.097,1.218,.073+pad],[d*.119,1.202,.07+pad],.005,iron);
+    tube([d*.094,1.459,.095+pad],[d*.037,1.328,.091+pad],.016,style===3?chrome:iron,4,.008);
+    if(style!==3)tube([d*.064,1.218,.034+pad],[d*.117,1.218,.013+pad],.006,iron);
   }
   if(style===0||style===3){
     for(let k=0;k<3;k++)tube([0,1.328-.089*k,.079-k*.021+pad],[0,1.326-.089*k,.09-k*.021+pad],.009,brass);
@@ -180,15 +206,20 @@ export function utilityBike(T,style,cold=false) {
   loft(0,skin,[[1.482,.049,.048,.092],[1.528,.081,.081,.064],[1.619,.093,.101,.059],
     [1.694,.082,.088,.053],[1.715,.054,.065,.05]],10);
   const hair=style===2?0x494342:0x231e20;
+  const capped=style===0||style===2;
+  // Cut back the crown under a cap. A full hairstyle can break through
+  // the facets of the cloth above the temples.
   loft(0,hair,[[1.539,.081,.057,.019],[1.588,.101,.083,.032],
-    [1.66,.105,.115,.047],[1.716,.092,.094,.043],[1.742,.046,.058,.043]],10);
+    ...(capped?[[1.628,.102,.099,.043],[1.652,.095,.106,.05]]:
+      [[1.66,.105,.115,.047],[1.716,.092,.094,.043],[1.742,.046,.058,.043]])],10);
   loft(0,skin,[[1.564,.019,.012,.15],[1.578,.017,.016,.159],[1.61,.01,.012,.148]],6);
   for(const d of [-1,1]){
     tube([d*.083,1.56,.048],[d*.091,1.603,.048],.018,skin,6);
     tube([d*.025,1.604,.156],[d*.051,1.606,.144],.0047,hair,5);
   }
-  if(style===0||style===2){
-    loft(0,style?0x6c6758:0x343842,[[1.634,.106,.124,.052],[1.699,.109,.126,.047],[1.746,.061,.077,.038]],9);
+  tube([-.021,1.537,.143],[.021,1.537,.143],.0035,0x935349,4);
+  if(capped){
+    loft(0,style?0x6c6758:0x343842,[[1.629,.112,.129,.052],[1.699,.111,.128,.047],[1.749,.063,.079,.043]],10);
     loft(0,style?0x59574c:0x2d333d,[[1.625,.095,.081,.163],[1.636,.094,.077,.159]],8);
   }else if(style===1)loft(0,hair,[[1.544,.046,.04,-.081],[1.609,.077,.068,-.071],[1.657,.047,.042,-.066]]);
   const g=new T.BufferGeometry();

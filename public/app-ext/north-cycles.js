@@ -1,4 +1,4 @@
-// Anonymous ambient traffic on actual mapped paths. No trip or person is
+// Anonymous ambient traffic on mapped paths or a local square. No trip or person is
 // added to the population simulation. Distances are in world metres.
 import {utilityBike,axle} from './north-utility-bike.js';
 const {abs,atan2,min,max,hypot,floor}=Math;
@@ -44,11 +44,63 @@ export function cyclePath([one,...line],id) {
   return {length,one,id,nearest,sample};
 }
 
-export function cyclists({T,scene,collider,rows}) {
-  const network=rows.map(cyclePath),group=new T.Group(),pool=[],rides=[];
-  group.name='KP cycleways';scene.add(group);
-  let last,elapsed=0;
+// One transparent strip per nearby bicycle, batched even on devices
+// without shadow maps. Wheel patches sit below the two points of contact.
+function contacts(T,scene) {
+  const w=.6,l=1.16,pixels=new Uint8Array(32*64*4).fill(255);
+  for(let i=0;i<32*64;i++){
+    const x=((i%32+.5)/16-1)*w,z=((floor(i/32)+.5)/32-1)*l;
+    const body=max(0,1-(x/w)**2-(z/l)**2);
+    const tyre=max(0,1-(x/.14)**2-((abs(z)-axle)/.30)**2);
+    pixels[4*i+3]=40*body*body+121*tyre*tyre;
+  }
+  const map=new T.DataTexture(pixels,32,64);
+  map.magFilter=map.minFilter=T.LinearFilter;
+  map.needsUpdate=true;
+  const g=new T.BufferGeometry(),idx=[],uv=[];
+  const point=new T.BufferAttribute(new Float32Array(60),3).setUsage(T.DynamicDrawUsage);
+  const tint=new T.BufferAttribute(new Uint8Array(80).fill(255),4,true).setUsage(T.DynamicDrawUsage);
+  for(let i=0;i<20;i+=4){
+    idx.push(i,i+2,i+1,i+1,i+2,i+3);
+    uv.push(0,0,1,0,0,1,1,1);
+  }
+  g.setIndex(idx);
+  g.setAttribute('position',point);g.setAttribute('color',tint);
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  const mat=new T.MeshBasicMaterial({color:0x111727,map,transparent:true,vertexColors:true,
+    depthWrite:false,toneMapped:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  const mesh=new T.Mesh(g,mat);
+  mesh.name='KP bicycle contacts';mesh.visible=mesh.frustumCulled=false;
+  scene.add(mesh);
+  let n=0;
+  return {
+    clear(){n=0;mesh.visible=false;},
+    place(p,front,rear,a){
+      // Keep millimetre precision hundreds of kilometres from the origin.
+      if(!n)mesh.position.set(p.x,0,p.z);
+      const x=p.x-mesh.position.x,z=p.z-mesh.position.z,k=1/hypot(p.dx,p.dz);
+      for(let j=0;j<4;j++){
+        const u=j&1?w:-w,v=j&2?l:-l;
+        const h=(front+rear)*.5+.012+v*(front-rear)/(2*axle);
+        point.setXYZ(n,x+(u*p.dz+v*p.dx)*k,h,z+(v*p.dz-u*p.dx)*k);
+        tint.array[n++*4+3]=Math.round(255*a);
+      }
+    },
+    draw(){
+      if(!n)return;
+      mesh.visible=true;g.setDrawRange(0,n*1.5);
+      point.needsUpdate=tint.needsUpdate=true;
+    },
+    dispose(){scene.remove(mesh);map.dispose();g.dispose();mat.dispose();}
+  };
+}
+
+export function cyclists({T,scene,collider,rows=[],trips=[],steer,name='KP cycleways'}) {
+  const network=rows.map(cyclePath),group=new T.Group(),pool=[],rides=trips.slice();
+  group.name=name;scene.add(group);
+  let last,shadows,elapsed=0;
   function rebuild(x,z) {
+    if(!network.length)return;
     rides.length=0;
     for(const path of network){
       const {s,d2}=path.nearest(x,z);
@@ -100,6 +152,7 @@ export function cyclists({T,scene,collider,rows}) {
   // paving as the walker. Interpolate between probes instead of scanning
   // every sidewalk triangle twice on every animation frame.
   function surface(trip,s,game) {
+    if(trip.path.deck!=null)return trip.path.deck;
     const i=floor(s*2),f=s*2-i;
     const cache=trip.heights??=new Array(8);
     function height(j){
@@ -122,9 +175,10 @@ export function cyclists({T,scene,collider,rows}) {
     const dt=last==null?0:clamp((now-last)*.001,0,.18);
     last=now;elapsed+=dt;
     for(const q of pool){q.mesh.visible=false;q.keep=false;}
+    shadows?.clear();
     if(!rides.length)return;
     const game=globalThis.__game;
-    if(!game?.heightAt)return;
+    if(!game||(network.length&&!game.heightAt))return;
     const wx=game.weather,hour=skyHour??game.clockH?.()??12;
     if(hour<5.5||hour>20.5||wx?.mode==='storm'||wx?.mode==='snow')return;
     const low=game.mobile?.lowSpecActive,limit=low?2:5,range=low?88:132;
@@ -145,10 +199,10 @@ export function cyclists({T,scene,collider,rows}) {
     for(const v of visible){
       const {trip,p}=v;
       if(count===limit)break;
-      // Respect a second public way crossing the first. Opposing travellers
-      // on the same two-way path already have their own side.
+      // Only mapped paths can intersect. The two lanes around the
+      // gallery have different arc lengths and pass side by side.
       let clear=true;
-      for(let i=0;i<count;i++){
+      if(network.length)for(let i=0;i<count;i++){
         const q=visible[i];
         if(q.trip.path!==trip.path&&(q.p.x-p.x)**2+(q.p.z-p.z)**2<3.2**2){clear=false;break;}
       }
@@ -171,6 +225,7 @@ export function cyclists({T,scene,collider,rows}) {
       item.keep=true;mesh.visible=true;
       const d=Math.sqrt(d2),near=d<42;
       mesh.castShadow=near;
+      if(steer&&near)steer(trip,p,s,dt,elapsed,pos,game);
       mesh.position.set(p.x,(front+rear)*.5+.007,p.z);
       const before=path.sample(s-dir*1.45,dir),after=path.sample(s+dir*1.45,dir);
       const curvature=(before.dx*after.dz-before.dz*after.dx)/2.9;
@@ -179,13 +234,16 @@ export function cyclists({T,scene,collider,rows}) {
       // Fade at survey gaps instead of jumping a river or making a U-turn.
       const alpha=min(1,(s-2)/7,(path.length-s-2)/7,(range-d)/14);
       mesh.material.opacity=alpha;
+      if(d<30)(shadows??=contacts(T,scene)).place(p,front,rear,alpha*min(1,(30-d)/9));
       if(elapsed>=item.nextPedal){
         item.pedal(s*dir);
         item.nextPedal=elapsed+(near?0:d<83?.036:.075);
       }
     }
+    shadows?.draw();
   }
   function dispose(){
+    shadows?.dispose();
     scene.remove(group);
     for(const {mesh} of pool){mesh.geometry.dispose();mesh.material.dispose();}
     pool.length=rides.length=visible.length=0;

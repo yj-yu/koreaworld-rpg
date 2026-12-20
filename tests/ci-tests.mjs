@@ -54,6 +54,26 @@ assert.equal(plan(['tests/phone.mjs', 'src/main.js']).testsOnly, false);
 assert.equal(plan(['tests/perf-budget.mjs']).testsOnly, false);
 
 const names = files => [...plan(files).selected.keys()];
+for (const file of ['scripts/lib/fleet-bake/models.js', 'scripts/bake-fleet-models.mjs', 'public/models/fleet-pack.fmb', 'src/fleet/models.js']) {
+  const picked = names([file]);
+  for (const test of ['fleet-lamps.mjs', 'car-exterior.mjs']) assert.ok(picked.includes(test), file + ' needs ' + test);
+}
+assert.ok(names(['public/app-ext/fleet.js']).includes('online-taxi-live.mjs'));
+assert.ok(names(['src/korea-stream.js']).includes('fast-terrain-sea.mjs'));
+
+const before = { scripts: { build: 'vite build' } };
+const pc = { scripts: { ...before.scripts, 'pc:play': 'node tools/pc/play.mjs', 'test:pc-native': 'node tools/pc/play.mjs --verify' } };
+const withPackage = (after, ...paths) => plan(['package.json', ...paths], undefined, undefined, { before, after });
+const helpers = withPackage(pc);
+assert.ok(helpers.selected.has('pc-compat.mjs') && !helpers.docsOnly && !helpers.testsOnly);
+assert.ok(!helpers.render && !helpers.flight && !helpers.ui);
+const combined = withPackage(pc, 'src/streamer.js', 'public/phone/phone.js');
+assert.ok(combined.flight && !combined.render && combined.areas === 'phone');
+for (const check of [plan(['package.json']), withPackage(pc, 'package-lock.json'),
+  withPackage({ ...pc, dependencies: { three: 'changed' } }),
+  withPackage({ scripts: { ...pc.scripts, build: 'changed' } })]) {
+  assert.ok(check.render && check.flight && check.areas === 'all');
+}
 assert.equal(plan(['README.md', 'docs/guide.md']).docsOnly, true);
 assert.equal(plan(['public/new.js']).docsOnly, false);
 assert.ok(names(['public/npc/npc.js']).includes('npc-sim.mjs'));

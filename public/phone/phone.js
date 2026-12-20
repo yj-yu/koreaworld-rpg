@@ -156,7 +156,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (router === undefined) return wait;
     if (!router) return '';
     const minute = F((gameHour() ?? TC.seoulMin() / 60) * 60) % 1440;
-    const day = TC.seoulDayTag(new Date(Date.now() - (minute < 180 ? 86400000 : 0)));
+    const day = TC.seoulDayTag(new Date(), minute);
     const place = n => '<span data-pl data-ko>' + esc(n) + '</span>';
     const stops = router.near(O.lat - P.z / O.kz, O.lon + P.x / O.kx, Infinity, radius)
       .filter(({station}) => station.region && station.lines.some(l => (router.lines.get(l)?.mode === 'bus') === bus))
@@ -703,7 +703,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const restCard = () => {
     if (st.mode !== 'drive' || !st.car || !EVC?.restSites) return '';
     const b = EVC.restNearest(EVC.restSites(), P.x, P.z, 30000); if (!b) return '';
-    return card('🛣️ ' + T.restNear, row('🅿️', T.restArea, `<span>${dir(b)}${T.dirSfx}</span>`, dist(dd(b)), () => G.map.preview({ label: T.restArea, x: b.x, z: b.z, detail: T.restDetail }, close)));
+    // 쉬지 않고 30분 넘게 몰았으면 운전 시간도(app-ext/fleet.js driveRest, 2시간마다 쉬기 권고)
+    const dS = G.driveRest, dm = dS && Date.now() - dS.last < 900e3 ? Math.floor(dS.t / 60) : 0;
+    return card('🛣️ ' + T.restNear, row('🅿️', T.restArea, `<span>${dir(b)}${T.dirSfx}</span>`, dist(dd(b)), () => G.map.preview({ label: T.restArea, x: b.x, z: b.z, detail: T.restDetail }, close)) + (dm >= 30 ? note((dm >= 120 ? '😴 ' : '') + f('driveFor', { h: Math.floor(dm / 60), m: dm % 60 })) : ''));
   };
   const APPS = {
     // 휴대폰을 열면 바로 보인다. 플레이 기록 타이머와 게임 시작 순서에 의존하지 않는다.
@@ -738,7 +740,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       }
       const RS = rSub(); if (RS === undefined) return wait;
       const h = gameHour(), now = h == null ? TC.seoulMin() + new Date().getUTCSeconds() / 60 : (h * 60) % 1440;
-      const day = TC.seoulDayTag(new Date(Date.now() - (now < 180 ? 86400000 : 0)));
+      const day = TC.seoulDayTag(new Date(), now);
       // 실제 시간표: 오늘 요일 종류(토요일과 휴일이 같은 노선은 토요일 줄 하나) 방향마다 다음 열차
       const ttRows = l => {
         const tt = RS?.get(l, n.name)?.tt; if (!tt?.length) return '';
@@ -992,6 +994,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         + (gift ? card('개통 지원금', arr(T.telco, '+' + won(FA.gift))) : '')
         + card(T.rec, arr(T.gu, s.visitedDistricts + ' / 25') + arr(T.photos, s.photosTaken) + arr(T.jobN, Object.values(s.jobsDone).reduce((a, b) => a + b, 0) + T.times))
         + (() => { const k = KP && ldJ('seoulworld-rpg.kpass.v1', null), npc = typeof G.npc === 'function' ? G.npc() : G.npc; if (!k || k.m !== KP.monthKey()) return ''; const c = KP.kpassCat(+npc?.life?.n?.age, k), r = KP.kpassRefund(k, c); return card(T.kpT, arr(T.kpN, k.trips.length + T.times) + arr(T.kpW, won(k.won)) + arr(T.kpR, c ? won(r.won) : T.kpNo) + m(T.kpNote)); })()
+        + (() => { const M = SL?.monthSpend?.(); const E = M ? Object.entries(M.by).filter(e => e[1] > 0).sort((a, b) => b[1] - a[1]) : []; const P = M?.prev; if (!E.length && !P) return ''; /* 이번 달 쓴 돈: 아이콘별 합계, 많은 차례로 6개, 지난달 합계 */ return card(f('spendM', { m: +M.m.slice(5, 7) }), arr(T.spendSum, won(E.reduce((a, e) => a + e[1], 0)) + ' ' + m(f('spendN', { n: M.n }))) + E.slice(0, 6).map(([i, w]) => arr(esc(i), won(w))).join('') + (P ? arr(f('spendPrev', { m: +P.m.slice(5, 7) }), won(P.won) + ' ' + m(f('spendN', { n: P.n }))) : '')); })()
         + (() => { const L = SL?.recentSpend(8) || []; return L.length ? card(T.spendT, L.map(([t, i, n, w]) => arr(esc(i + ' ' + (globalThis.__i18n?.tr?.(n) ?? n)), '-' + won(w) + ' ' + m(((d, k) => d.slice(0, 10) === k ? d.slice(11, 16) : +d.slice(5, 7) + '/' + +d.slice(8, 10))(new Date(t + 9 * 36e5).toISOString(), new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10)))) /* 오늘이면 시각, 아니면 월/일(한국 시각) */).join('')) : ''; })()
         + btn(T.questOpen, shut(() => G.quests.toggle(true)), 'k') + note(f('fares', { s: won(tr?.sub ?? FA.sub), b: won(tr?.bus ?? FA.bus), k: won(FA.bike), t: won(tr?.taxiBase ?? FA.taxi) }));
     }],
@@ -1586,7 +1589,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n, day = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
       const crossed = !!lastPay && !!me?.uuid && lastPay.u === me.uuid && lastPay.day !== day; lastPay = me?.uuid ? { u: me.uuid, day } : null; /* 깃든 채로 자정을 넘긴 그 순간만 (새로 깃든 몸, 돌아온 몸은 walletOf, settleWallet이 이미 셈) */
       /* 19차 비평: 주거비는 실제 달력 1일이 아니라 게임 자정마다 하루 몫으로 낸다 (npc-ui.js dayEnd) */
-      if (crossed && (BD.onLivelihood?.(me) && HD.isBenefitDay ? HD.isBenefitDay() : HD.isPayDay()) && (sv.paid ||= {})[me.uuid] !== day) { /* 생계, 주거급여는 20일(kr-holidays benefitDay), 그 밖은 월급날 */ const mo = BD.monthOf(me, Date.now()); sv.paid[me.uuid] = day; save(); { const v = R((mo.net - mo.save + (mo.ye || 0) + (mo.hi || 0) + (mo.hb || 0) + (mo.ei || 0) + (mo.pt || 0) + (mo.rt || 0) + (mo.ca || 0)) / 100) * 100, pen = !(mo.gross > 0) && (+me.age >= 65 || !!mo.np); /* 일하지 않는 65세 이상은 연금(국민연금, 기초연금도 25일), 그 밖은 가족이 주는 생활비, 용돈 */ const wg = wageOf(), ad = Math.min(Math.max(0, v), wg.adv || 0); /* 13차: 깃들어 일하며 먼저 받은 임금(public/npc/life-pay.js)은 이 월급에서 뺀다 */ if (v > 0 && (v - ad <= 0 || data.q.addWon(v - ad) !== false)) { if (ad) { wg.adv -= ad; wageSet(wg); } msg(mo.gross > 0 ? T.payFrom : pen ? T.penFrom : BD.onLivelihood?.(me) ? T.livFrom : T.allowFrom, f(mo.gross > 0 ? 'payIn' : 'allowIn', { v: won(v - ad), n: won(R(mo.net / 100) * 100), s: won(R(mo.save / 100) * 100) })); if (ad) msg(T.payFrom, f('payAdv', { v: won(ad) })); for (const [k, t] of [['ye', 'payYe'], ['hi', 'payHi'], ['hb', mo.hbKind === '설날' ? 'payHbSeol' : 'payHbChu'], ['ei', 'payEi'], ['pt', 'payPt'], ['rt', 'payRt'], ['ca', 'payCa']]) if (mo[k]) msg(T.payFrom, f(mo[k] > 0 || k === 'pt' || k === 'rt' ? t : k === 'hi' ? 'payHiOut' : 'payYeOut', { v: won(Math.abs(R(mo[k] / 100) * 100)) })); /* 월급 밖 몫은 따로 한 줄씩(번역이 문장 단위) */ toast(mo.gross > 0 ? T.payT : T.allowT); } } }
+      if (crossed && ((BD.pays20 ?? BD.onLivelihood)?.(me) && HD.isBenefitDay ? HD.isBenefitDay() : HD.isPayDay()) && (sv.paid ||= {})[me.uuid] !== day) { /* 생계, 주거급여와 공무원 보수는 20일(kr-holidays benefitDay), 그 밖은 월급날 */ const mo = BD.monthOf(me, Date.now()); sv.paid[me.uuid] = day; save(); { const v = R((mo.net - mo.save + (mo.ye || 0) + (mo.hi || 0) + (mo.hb || 0) + (mo.ei || 0) + (mo.pt || 0) + (mo.rt || 0) + (mo.ca || 0)) / 100) * 100, pen = !(mo.gross > 0) && (+me.age >= 65 || !!mo.np); /* 일하지 않는 65세 이상은 연금(국민연금, 기초연금도 25일), 그 밖은 가족이 주는 생활비, 용돈 */ const wg = wageOf(), ad = Math.min(Math.max(0, v), wg.adv || 0); /* 13차: 깃들어 일하며 먼저 받은 임금(public/npc/life-pay.js)은 이 월급에서 뺀다 */ if (v > 0 && (v - ad <= 0 || data.q.addWon(v - ad) !== false)) { if (ad) { wg.adv -= ad; wageSet(wg); } const civ = mo.gross > 0 && !!BD.CIVIL?.test(me.occupation || ''); /* 공무원은 보수(공무원보수규정) 말로 */ msg(civ && T.civFrom ? T.civFrom : mo.gross > 0 ? T.payFrom : pen ? T.penFrom : BD.onLivelihood?.(me) ? T.livFrom : T.allowFrom, f(civ && T.civIn ? 'civIn' : mo.gross > 0 ? 'payIn' : 'allowIn', { v: won(v - ad), n: won(R(mo.net / 100) * 100), s: won(R(mo.save / 100) * 100) })); if (ad) msg(T.payFrom, f('payAdv', { v: won(ad) })); for (const [k, t] of [['ye', 'payYe'], ['hi', 'payHi'], ['hb', mo.hbKind === '설날' ? 'payHbSeol' : 'payHbChu'], ['ei', 'payEi'], ['pt', 'payPt'], ['rt', 'payRt'], ['ca', 'payCa']]) if (mo[k]) msg(T.payFrom, f(mo[k] > 0 || k === 'pt' || k === 'rt' ? t : k === 'hi' ? 'payHiOut' : 'payYeOut', { v: won(Math.abs(R(mo[k] / 100) * 100)) })); /* 월급 밖 몫은 따로 한 줄씩(번역이 문장 단위) */ toast(mo.gross > 0 ? T.payT : T.allowT); } } }
     }
     if (tk % 300 === 50) { /* 12월인데 올해 국가건강검진(city-interact J.checkup, 병원 메뉴)을 안 받은 대상자면 안내 문자 한 번 (연말 검진 몰림) */
       const me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n, d = new Date(Date.now() + 9 * 36e5), y = d.getUTCFullYear(), a = +me?.age, ck = ldJ('seoulworld-rpg.checkup.v1', {}) || {};

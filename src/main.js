@@ -218,7 +218,12 @@ const ensureInteract = once(() => import(/* @vite-ignore */ new URL('interact/ci
 // 차량 충돌, 탈취, 1인칭(C), 라디오(R): 번들 밖 모듈(public/carjack)
 const ensureCj = once(() => import(/* @vite-ignore */ new URL('carjack/carjack.js', D.baseURI).href).then(m => (R.cj = m.createCarjack({ THREE, st, keys, camera, velVec, toast, getPerson, setMode, surfaceAt, coll }))));
 // 서울 경제 시뮬레이션(산업, 임금, 가계, 실제 상점 매출, 물가): 번들 밖 모듈(public/economy)
-const ensureEcon = once(() => import(/* @vite-ignore */ new URL('economy/economy.js', D.baseURI).href).then(m => m.createEconomy({ G: window.__game, toast, toLL, gu: (x, z) => detectSeoulDistrictStrict(...toLL(x, z)), region: (x, z) => streamer?.korea?.detectRegion?.(...toLL(x, z))?.sido })));
+// A later request can recover if the first economy download was interrupted.
+let econRequest;
+const ensureEcon = () => econRequest ||= import(/* @vite-ignore */ new URL('economy/economy.js', D.baseURI).href).then(m => m.createEconomy({ G: window.__game, toast, toLL, gu: (x, z) => detectSeoulDistrictStrict(...toLL(x, z)), region: (x, z) => streamer?.korea?.detectRegion?.(...toLL(x, z))?.sido })).catch(() => {
+  econRequest = null;
+  return null;
+});
 
 // 지방 도시 도착 배너,발견 목록,도장: 번들 밖 모듈(public/journey), 서울 밖에 처음 나갔을 때 한 번 받음
 const ensureCity = once(() => {
@@ -467,7 +472,7 @@ const border = regionTravel(streamer, () => {
 }, toast);
 // Terrain for an earlier choice can arrive after the player picked another place.
 let changingWorld = false, travelId = 0;
-async function teleport(x, z, prepared = false) {
+async function teleport(x, z, prepared = false, options) {
   if (prepared !== true) {
     if (border.busy || changingWorld) return false;
     travelId++;
@@ -477,7 +482,7 @@ async function teleport(x, z, prepared = false) {
   trip.stop();
   if (autoFly.on) stopAF();
   st.flyVel.set(0, 0, 0);
-  st.tpFrom = [P.x, P.z, performance.now()]; // 출발점: public/journey 철도 여행 카드
+  st.tpFrom = [P.x, P.z, performance.now(), options?.search ? 'search' : options?.spawn ? 'spawn' : 'travel'];
   if (st.mode === 'drive') setMode('walk');
   fleet.stowParachute(true);
   if (Mh(x - P.x, z - P.z) > 1800) { warmFrames.rearm(6); streamer.preempt(x, z); }
@@ -519,7 +524,7 @@ async function safeTeleport(x, z, label, lat, lon, options) {
     if (!inCore(tx, tz) && !(transition && streamer.korea?.north && tx === x && tz === z))
       await streamer.ensureInitial(tx, tz);
     if (id !== travelId) return false;
-    await teleport(tx, tz, true);
+    await teleport(tx, tz, true, options);
     if (id !== travelId) return false;
   } finally {
     if (id === travelId) changingWorld = false;

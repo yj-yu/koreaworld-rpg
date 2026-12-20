@@ -9,6 +9,8 @@ for (let m = 1; m <= 12; m++) for (const y of [2026, 2027]) if (seeds.some(s => 
 assert.deepEqual([...months].sort(), [202601, 202609, 202701, 202708], 'months ' + [...months]);
 assert.equal(seeds.map(s => holBonus(4e6, s, 2026, 9).kind).find(Boolean), '추석');
 assert.equal(seeds.map(s => holBonus(4e6, s, 2027, 1).kind).find(Boolean), '설날');
+assert.equal(seeds.map(s => holBonus(4e6, s, 2033, 8).kind).find(Boolean), '추석', 'last payday before September 8');
+assert.equal(seeds.map(s => holBonus(4e6, s, 2046, 1).kind).find(Boolean), '설날', 'last payday before February 6');
 // 비율과 금액
 const got = seeds.map(s => holBonus(4e6, s, 2026, 9).won).filter(v => v > 0);
 const share = got.length / seeds.length;

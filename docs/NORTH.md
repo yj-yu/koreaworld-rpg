@@ -88,9 +88,9 @@ The streams at Pakyon Falls, Kuryong Falls, Okryu Valley, Ryongyon Falls, Ullim 
 
 ### 평양과 다른 지역의 옷차림 / Street clothes in Pyongyang and beyond
 
-평양역과 시내에서는 짙은 양복, 얇은 셔츠, 색이 다른 재킷과 치마를 볼 수 있다. 다른 시도에서는 회녹색과 흙빛 옷, 덮개 주머니가 달린 상의를 더 자주 입는다. 학생의 목수건, 어르신의 챙 달린 모자, 겨울의 두꺼운 옷과 스타킹도 가까이서 볼 수 있다. 행인의 차림과 등장 빈도는 [거리 사진](NORTH_PHOTOS.md#street-clothes)을 참고해 만든 연출이다. 사람들의 직업이나 인구 비중을 추정하는 자료로 쓰지 않는다.
+평양역과 시내에서는 짙은 양복, 얇은 셔츠, 색이 다른 재킷과 치마를 볼 수 있다. 다른 시도에서는 회녹색과 흙빛 옷, 덮개 주머니가 달린 상의를 더 자주 입는다. 학생의 목수건과 어르신의 챙 달린 모자는 가까이서 볼 수 있다. 추운 날에는 두꺼운 외투와 스타킹, 짙은 장갑을 낀 행인도 보인다. 아이들은 자주색과 주황색 등 여러 빛깔의 겨울 외투에 줄무늬 털모자를 쓴다. 행인의 차림과 등장 빈도는 [거리 사진](NORTH_PHOTOS.md#street-clothes)을 참고해 만든 연출이다. 사람들의 직업이나 인구 비중을 추정하는 자료로 쓰지 않는다.
 
-The anonymous walkers around Pyongyang Station and in the capital wear dark suits, shirts, jackets and skirts. Other regions favour more grey greens, earth tones and flap pockets. Look for school scarves, flat caps and the thicker coats and dark stockings in cold weather. Street photos inform these combinations. Clothing and frequency are illustrative. The characters have no individual records or employment data.
+The anonymous walkers around Pyongyang Station and in the capital wear dark suits, shirts, jackets and skirts. Other regions favour more grey greens, earth tones and flap pockets. Look for school scarves and flat caps. In cold weather, the walkers wear thicker coats and dark stockings. Some wear gloves. Children wear striped knit caps with winter jackets in colours including plum and orange. Street photos inform these combinations. Clothing and frequency are illustrative. The characters have no individual records or employment data.
 
 북한의 첫 군중을 그릴 때만 `npc/north-wardrobe.js`를 요청한다. 기존 시민 아홉 종류의 뼈대에 맞춰 옷깃과 주머니를 붙인다. 남한에 돌아오면 전용 메시를 해제한다. 실황이나 기후 자료로 체감온도를 알 수 없으면 게임의 기존 월별 옷차림 기준을 따른다.
 
@@ -111,6 +111,16 @@ Search for `Okryu Restaurant` and follow the pavement in front of the entrance t
 [당시 거리 사진](NORTH_PHOTOS.md#okryu-traffic)을 참고해 창작한 익명 인물이다. 사진에 나온 차도에서 보도로 자리를 옮겼다. 위치와 등장 시간, 동작 순서는 연출이다. 실제 근무 현황을 나타내지 않으며 차의 주행이나 신호 체계를 바꾸지 않는다. 남한 주민 정보나 통계에 등록되지 않는다.
 
 The anonymous figure is based on [period street photographs](NORTH_PHOTOS.md#okryu-traffic). The game moves the officer from the roadway to the pavement. The location, schedule and sequence are illustrative. They convey no current staffing information and have no effect on driving, traffic lights or South Korean population records.
+
+### 함흥역 앞의 약도 / Directions at Hamhung Station
+
+`함흥역`을 검색하고 시계탑 아래로 걸어가면 승합차 오른쪽에 자전거가 서 있다. 짐표를 단 가방을 든 여행객이 약도를 올려 보이면 자전거를 잡은 사람이 차 쪽을 가리킨다. 두 사람은 비와 눈, 폭풍이 없는 날 오전 7시부터 오후 6시 30분 전까지 보인다. 동작 줄이기를 켜면 가만히 서 있다.
+
+Search for `Hamhung Station` and approach the clock tower. Look for the bicycle to the right of the coach. A traveller carrying a tagged case holds up a folded sketch and the person at the handlebars gestures toward the coach. They appear in dry weather from 7 am to 6:30 pm and hold a still pose with reduced motion.
+
+[역전 사진](NORTH_PHOTOS.md#hamhung-forecourt)을 바탕으로 만든 장면이다. 두 사람과 몸짓, 짐, 약도는 창작이다. 실제 열차나 버스의 운행 정보를 나타내지 않는다. 주민 통계에 들어가지 않으며 차에 타는 기능은 없다.
+
+The [forecourt photographs](NORTH_PHOTOS.md#hamhung-forecourt) informed the scene. The travellers, gestures, luggage and sketch are fictional. They provide no actual service information or boarding option and do not enter population statistics.
 
 ### 만수대분수공원의 기념사진 / A wedding portrait in Mansudae Fountain Park
 
@@ -142,9 +152,13 @@ Look for cyclists on the paths around Pyongyang and Tokchon, for example near 39
 
 The sample covers 174 sections, about 41.7 km, of public OSM cycleways. It omits road and rail crossings, buildings, tunnels, bridges, wet ground and steep terrain. Coverage is incomplete. Rider counts, hours, speeds, seasonal clothes and intervals are estimates for the scene. These anonymous riders do not measure population or traffic volume or enter the South Korean simulation.
 
-북한에 들어온 뒤 근처에 해당 구간이 있을 때만 `north/cycles.bin`과 자전거 모델 코드를 불러온다. 화면 주위에 최대 다섯 명, 저사양 설정에서는 두 명까지 그리며 구역을 벗어나면 해제한다.
+청진을 고르면 포항광장의 야외 그림 전시대 옆으로 자전거가 지나간다. 정원 쪽의 낮은 경계석 두 줄 사이에서도 볼 수 있다. [청진 거리 사진](https://commons.wikimedia.org/?curid=202369383)에서 짐을 싣고 넓은 포장면을 건너는 모습을 참고했다. 사진을 찍은 광장의 위치는 확인하지 못했다. 두 동선과 비나 눈이 오지 않는 날의 오전 6시 30분부터 오후 7시까지라는 시간은 추정이다. 위의 자전거길 길이에는 포함하지 않았다.
 
-After entry in the north, only nearby paths trigger `north/cycles.bin` and the rider code. Up to five riders appear nearby, or two on low-spec devices. Leaving the area releases their meshes.
+Choose Chongjin to see cyclists beside the outdoor paintings at Pohang Plaza. A second route passes between the two rows of low dividers near the gardens. A [street scene in Chongjin](https://commons.wikimedia.org/?curid=202369383) shows people riding with luggage across a paved area. Its exact location is unknown. Both routes and the dry weather hours of 6:30 am to 7 pm are estimates. They are excluded from the mapped distance above.
+
+북한에서 자전거길이나 이 광장에 접근했을 때만 자전거 모델을 불러온다. `north/cycles.bin`은 지도에 기록된 길에서만 받는다. 화면 주위에 최대 다섯 명, 저사양 설정에서는 두 명까지 그리며 구역을 벗어나면 해제한다.
+
+Only an approach to the cycleways or this square in the north loads the bicycle model. Only mapped paths request `north/cycles.bin`. Up to five riders appear nearby, or two on low-spec devices. Leaving the area releases their meshes.
 
 지도에서 `자전거 임대소`나 `자전거 보관소`를 검색하면 광복거리와 광복다리 일대의 세 곳을 찾아갈 수 있다. 외관과 정차한 자전거를 볼 수 있다. 대여 기능은 없다.
 
@@ -177,6 +191,10 @@ Near the posts, look for swaying reed heads and folds moving along the flags. Gr
 서부와 중부의 겨울 들판에서는 목을 숙여 먹이를 찾는 두루미와 재두루미를 볼 수 있다. 가까이 가면 고개를 들고 한 쌍이 차례로 떠오른다. 장소와 마릿수, 행동은 연출이다. [사진과 자연사 자료](NORTH_PHOTOS.md#dmz)에는 깃털과 날개 동작을 그릴 때 살펴본 종별 자료가 있다.
 
 Red-crowned and white-naped cranes forage in the western and central fields in winter. As the player approaches they look up and take off a moment apart. Locations, numbers and behaviour are illustrative. See the [photographs and field guides](NORTH_PHOTOS.md#dmz) for plumage and wing references.
+
+서부 초소의 돌계단 위에는 나무문이 열려 있다. 1층 벽에 걸린 [새 그림](NORTH_PHOTOS.md#dmz)에서 목을 길게 뻗은 두루미와 목을 접은 왜가리의 날갯짓을 비교해 보자. 책상 옆에서 몸을 돌리면 문 옆 창으로 갈대밭의 얕은 물이 보인다. 가을에는 돌벽의 덩굴이 물들고 겨울에는 가지만 남는다. 이 방과 가구는 산책 중에 쉬어 갈 수 있도록 상상해서 꾸몄다.
+
+At the western post, climb the stone steps and enter through the open wooden door. On the [field plate](NORTH_PHOTOS.md#dmz), compare the crane's outstretched neck with the heron's folded neck in flight. Turn from the field desk to look through the window by the door towards the shallows in the reeds. The vine on the stone wall changes colour in autumn and drops its leaves in winter. The room and furniture are an imagined stop along the trail.
 
 여름에는 서부 초소 입구에서 오른쪽 갈대밭을 살펴보자. 오전 5시 30분부터 오후 7시 30분 전까지 폭풍이 없으면 [왜가리](NORTH_PHOTOS.md#dmz) 한 마리가 얕은 물에서 먹이를 찾는다. 부리가 물에 닿으면 파문이 번진다. 가까이 다가가면 목을 펴서 살핀 뒤 날아오른다. 기기의 움직임 줄이기 설정을 켜면 새와 물결이 멈춘다. 풀과 물웅덩이는 가상의 풍경이다.
 
@@ -234,9 +252,9 @@ In KP the game first loads silhouettes, collision boundaries and walking surface
 
 Each near vertex occupies 13 bytes. The encoder groups bytes by position and stores the difference from the preceding vertex before compression. The build decodes every file with the game function and compares all bytes with the original. The atlas uses `detailPlanes` for this format. The loader also reads older `detail` indexes.
 
-정류소 승객, 만수대분수공원의 일행, 옥류관 앞 교통보안원, 원산 산책로의 낚시꾼은 각 장소에 가까워져야 불러온다. 파일에는 삼각형을 이루는 정점 번호와 각 축의 밀리미터 좌표를 앞 값과의 차이로 저장한다. 게임이 원래 값을 한 번 복원하고 나면 같은 메모리에서 옷 색과 동작을 읽는다. 남한의 인물 파일과 분리돼 있다.
+정류소 승객, 만수대분수공원의 일행, 옥류관 앞 교통보안원, 원산 산책로의 낚시꾼, 함흥역의 여행객은 각 장소에 가까워져야 불러온다. 파일에는 삼각형을 이루는 정점 번호와 각 축의 밀리미터 좌표를 앞 값과의 차이로 저장한다. 게임이 원래 값을 한 번 복원하고 나면 같은 메모리에서 옷 색과 동작을 읽는다. 남한의 인물 파일과 분리돼 있다.
 
-The waiting passengers, wedding party, traffic officer and anglers load only near their respective stops, park, junction and sea walk. Each file stores differences between consecutive vertex indices and millimetre positions along each axis. The game reconstructs them once in the same buffer used for clothing and movement. These files are separate from South Korean character data.
+The waiting passengers, wedding party, traffic officer, anglers and travellers load only near their respective stops, park, junction, sea walk and station. Each file stores differences between consecutive vertex indices and millimetre positions along each axis. The game reconstructs them once in the same buffer used for clothing and movement. These files are separate from South Korean character data.
 
 지도는 16km 구역을 묶어 전송한다. 지형 높이 차이는 부호가 다른 작은 값도 가깝게 모아 압축한다. 건물과 도로는 첫 꼭짓점과 다음 점까지의 차이를 저장한다. 사각 건물은 네 번째 모서리가 평행사변형에서 얼마나 벗어나는지도 기록한다. 내려받은 구역 안에서 500m 단위로 필요한 부분의 좌표만 복원한다. 지형 파일의 크기가 10% 넘게 줄지 않으면 기존 형식을 쓴다. 철길은 그대로 둔다.
 

@@ -1,0 +1,9 @@
+{
+  "note": "Arguments used to build each file with scripts/share-ngii-layer.mjs. Source files live in the owner's Google Drive folder 'antigravity project/road'. sha256 is of the Drive file as downloaded.",
+  "files": [
+    {"out": "tunnels-n3a-a0110020.geojson.gz", "drive": "N3A_A0110020.zip", "sha256": "6dce53c6220f71019b296fc4412a9163308e07f30c5fe15f11c89067e7fee0b3", "args": "--drop=FMTA"},
+    {"out": "seoul-a055-turn-arrows.geojson.gz", "drive": "A055_P_방향표시_20260910.zip", "sha256": "641432b09b0c4a7ae38909873287bee3e553b5c4f2cc0cd5394e03e7c36ccbad", "args": "--drop=OD_PE_CDE,NW_PE_CDE,WORK_CDE,VIEW_CDE,TFC_BSS_CD,SIXID,HISID,CTK_MGRNU,DN_IE_MGRN,FRM_CDE,MNG_AGEN,CAE_YMD,LINE_MGRNU", "prep": "the zip stores A055_P.dbf.dbf; rename to A055_P.dbf and re-zip before converting"},
+    {"out": "seoul-a058-bus-lanes-20260213.geojson.gz", "drive": "A058_L_20260213.zip", "sha256": "949a712fcb04f4f9c2bba70cf9b0f6af2cdc5189b7d4031b1855dc059fb8a23a", "args": "--drop=OD_PE_CDE,NW_PE_CDE,WORK_CDE,VIEW_CDE,TFC_BSS_CD,SIXID,HISID,CTK_MGRNU,DN_IE_MGRN,FRM_CDE,MNG_AGEN,CAE_YMD,LINE_MGRNU"},
+    {"out": "seoul-crosswalks-20260824.geojson.gz", "drive": "서울시 교차로 및 횡단보도 시설,위치정보_20260824.xlsx", "sha256": "1a5db9ea7a1cd58e2d7f2b4246baf099a3e4d5278f2867a1b87f3d50d21541be", "args": "--drop=연번"}
+  ]
+}

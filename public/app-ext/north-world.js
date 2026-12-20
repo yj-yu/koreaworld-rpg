@@ -424,6 +424,7 @@ export function restoreFigure(bytes){
   }else if(id===0x4b505732)row(8,u16(4),u16(6)*3); // KPW2, wedding portrait
   else if(id===0x4b505432)row(12+u16(10)*4,u16(4),u16(6)); // KPT2, signal
   else if(id===0x4b504632)row(16+u16(12)*4,u16(4),u16(6)); // KPF2, anglers
+  else if(id===0x4b504832)row(36+u16(10)*4,u16(4),u16(6)); // KPH2, station forecourt
   else throw Error('Unknown northern figure layout');
   d.setUint8(3,49);
   return bytes;
@@ -755,16 +756,17 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
         if(actor||pending)clear();
         return;
       }
-      if(actor)return actor.update(pos,light);
+      if(actor?.update)return actor.update(pos,light);
       const game=globalThis.__game,h=light??game?.clockH?.()??12,wx=game?.weather?.mode;
       if(h<open||h>=close||wx==='storm'||(dry&&(wx==='rain'||wx==='snow'))){
-        if(pending)clear();
+        if(pending||actor)clear();
         return;
       }
-      if(pending || sharedFile?.loading || !game?.THREE || d2>95**2 || Date.now()<retryAt)return;
+      if(actor||pending || sharedFile?.loading || !game?.THREE || d2>95**2 || Date.now()<retryAt)return;
       const job=pending=new AbortController();
       if(sharedFile)sharedFile.loading=job;
-      Promise.all([loadHeritage(moduleName),sharedFile?.bytes??file(fileName,job.signal).then(restoreFigure)])
+      const data=sharedFile?.bytes??(fileName&&file(fileName,job.signal).then(restoreFigure));
+      Promise.all([loadHeritage(moduleName),data])
         .then(([module,bytes])=>{
           if(job!==pending || signal.aborted)return;
           actor=module[make]({T:game.THREE,scene,site,collider,bytes,x,z,spot});
@@ -779,12 +781,18 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
           if(pending===job)pending=null;
         });
     }
-    return {watch,clear};
+    return {watch,clear,get frame(){return actor?.frame;}};
   }
+  const plaza=streetFigure('pohangPlaza',p=>[p.x,p.z],
+    'north-plaza.js',null,'plazaCyclists',6.5,19,true);
   const fair=streetFigure('electronicsHall',p=>{
     const a=p.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     return [p.x+15*c-43.5*s,p.z+15*s+43.5*c];
   },'north-fair.js','fair-stall','exhibition',9,17.5,true);
+  const coach=streetFigure('hamhungRail',p=>{
+    const a=p.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+    return [p.x-1.65*c-26.2*s,p.z-1.65*s+26.2*c];
+  },'north-forecourt.js','hamhung-pair','forecourt',7,18.5,true);
   const garden=streetFigure('mansuFountainPark',p=>{
     const a=p.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     return [p.x-40.521346*c-26.476198*s,p.z-40.521346*s+26.476198*c];
@@ -863,6 +871,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     vehicles?.frame(now,pos,light);
     bus?.frame(now,pos,light);
     cycles?.frame(now,pos,light);
+    plaza?.frame?.(now,pos,light);
   }};
   // A trip can put several independently loaded districts in sight. Wait for
   // all of them at spawn, reuse neighbouring paints and release old geometry,
@@ -951,7 +960,9 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       river?.dispose();
       panel?.then(bitmap => bitmap?.close());
       vehicles?.dispose();
+      plaza?.clear();
       fair?.clear();
+      coach?.clear();
       garden?.clear();
       corner?.clear();
       for(const person of anglers)person?.clear();
@@ -980,7 +991,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       }
     },
     tramTracks,
-    get vehicles() { return bus||cycles?fleet:vehicles; },
+    get vehicles() { return bus||cycles||plaza?.frame?fleet:vehicles; },
     ...surf, regions, places, sites, routes: meta.roads, relief, detect, view, water,
     async warm(x,z) {
       // Stage the destination page before leaving the previous position.
@@ -1020,7 +1031,9 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       else shelters?.rebuild(pos.x,pos.z);
       const light=lightHour();
       shelters?.watch(pos,light);
+      plaza?.watch(pos,light,collider);
       fair?.watch(pos,light,collider);
+      coach?.watch(pos,light,collider);
       garden?.watch(pos,light,collider);
       corner?.watch(pos,light,collider);
       for(const person of anglers)person?.watch(pos,light,collider);

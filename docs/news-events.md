@@ -7,7 +7,7 @@
 | 사건 | 근거 | 세계 반영 |
 |---|---|---|
 | 출퇴근 정체, 휴일 나들이 정체 | 시민 시뮬레이션(SeoulSim) 출발 시각 분포와 평일 자치구 간 이동 상위 쌍 (`public/data/news/pulse.json`) | 구간 안 차량 최고 속도를 낮춤 (경찰, 구급, 소방차 제외) |
-| 설날, 추석 귀성,귀경 | 음력 명절 날짜 표 (2026~2030, `events.json` lunar) | 서초 나들목 일대 정체, 시내 보행 인파 0.55~0.75배 |
+| 설날, 추석 귀성, 귀경 | 공통 음력 명절 표 (`public/lib/kr-holidays.js`의 `LUNAR`) | 서초 나들목 일대 정체, 시내 보행 인파 0.55~0.75배 |
 | 공휴일 | 양력 공휴일 표 | 시내 인파 0.85배 |
 | 축제, 행사 | 실제 장소 좌표와 해마다 열리는 시기, 일반 명칭 | 행사장 인파 배율, 관객이 무대 쪽을 보고 섬 (`npc-places.js` ex), 주변 정체 |
 | 장날 | `seoul-markets.json` 시장마다 주 1회, 명절 앞 3일은 매일 | 시장 주변 인파, 손님 |
@@ -15,6 +15,10 @@
 | 게임 날씨 소식 (큰비, 많은 눈, 뿌연 공기, 무더위, 강추위) | 현재 날씨 상태(비, 눈, 연무)와 실시간 기온, 계절 | 침수,결빙 지점 정체, 시내 인파 감소 |
 
 같은 KST 날짜와 시각이면 누구에게나 같은 사건이 나옵니다 (문자열 해시 결정적). 배율과 확률은 모두 추정치(`est: true`)입니다. 실존 정치인, 기업, 상표는 쓰지 않습니다.
+
+설날과 추석, 부처님오신날은 [한국천문연구원 음양력변환계산](https://astro.kasi.re.kr/kor/life/pageView/8)의 평달 1월 1일, 8월 15일, 4월 8일을 따릅니다. 표는 2025년부터 2046년까지입니다. 미래의 휴일은 현행 규칙을 적용한 추정이며 임시공휴일을 미리 정하지 않습니다.
+
+Seollal, Chuseok and Buddha's Birthday use days 1/1, 8/15 and 4/8 of regular lunar months in the [Korea Astronomy and Space Science Institute calendar](https://astro.kasi.re.kr/kor/life/pageView/8). The table covers 2025 through 2046. Future holidays are projections under current rules. The simulation does not predict one-off holidays.
 
 ## 전국 (서울 밖)
 

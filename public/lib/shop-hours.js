@@ -65,7 +65,7 @@ export function dateMul(k, C, t = Date.now()) {
   return R.find(([a, b]) => md >= a && md <= b)?.[2] ?? 1;
 }
 // 설날, 추석 당일(전날, 다음 날은 아님): 동네 식당, 가게 대부분이 문을 닫는 날. openDay.lunar가 rest 위에 더 닫는다 (추정)
-export const lunarDay = (t = Date.now()) => !Number.isInteger(globalThis.__game?.weekday) && /(^|, )(설날|추석)(,|$)/.test(holidayOf(t)?.name || '');
+export const lunarDay = (t = Date.now()) => lunarPhase(t) === 2;
 
 // 당번 약국 (휴일지킴이 약국): 일요일과 공휴일에 약국 열 곳 가운데 한두 곳꼴로 돌아가며 연다. 가게 열쇠(id: 이름과 자리)와 날짜로
 // 고른다 (몫 DUTY.share, 시간 DUTY.h; 실제 당번표가 아닌 추정)

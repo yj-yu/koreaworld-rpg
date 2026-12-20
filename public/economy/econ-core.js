@@ -242,13 +242,17 @@ export function policyAt(B, timeline, week) {
 }
 
 // Run from the bake week to `week`, collecting events of the last `keep` weeks.
-export function runTo(B, week, timeline = [], keep = 8, seed = 'seoul', t0 = 0) {
-  const st = initState(B), ev = [];
+// Optionally collect indicators in the same pass, without retaining each state.
+export function runTo(B, week, timeline = [], keep = 8, seed = 'seoul', t0 = 0, historyWeeks = 0) {
+  const st = initState(B), ev = [], hist = historyWeeks > 0 ? [] : null;
   for (let k = 0; k < week; k++) {
     step(B, st, policyAt(B, timeline, k), seed);
     if (k >= week - keep) ev.push(...weekEvents(B, st, t0 + st.week * WEEK_MS));
+    if (hist && k >= week - historyWeeks) hist.push(indicators(B, st));
   }
-  return { st, events: ev };
+  if (!hist) return { st, events: ev };
+  if (!hist.length) hist.push(indicators(B, st));
+  return { st, events: ev, hist };
 }
 
 // What if: run `weeks` ahead from a state copy under a policy patch, return indicator paths

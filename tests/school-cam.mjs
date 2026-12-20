@@ -1,4 +1,4 @@
-// 어린이보호구역 단속 카메라(traffic-ext/school-cam.js): 30 + 11 km/h 넘으면 한 번, 과태료(도로교통법 시행령 별표 6), 카메라 몫 0.68(추정)
+// 어린이보호구역 단속 카메라(traffic-ext/school-cam.js): 30 + 11 km/h 넘으면 한 번, 과태료(도로교통법 시행령 별표 6), 카메라 몫 0.73(전국 2024)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { SCAM, SCAM_EXEMPT, SCAM_MSG, camOn, fineFor, edgeHere, createSchoolCam } from '../public/traffic-ext/school-cam.js';

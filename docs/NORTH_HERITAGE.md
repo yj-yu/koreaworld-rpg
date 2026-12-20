@@ -318,6 +318,10 @@ The pools have 24 mapped nozzles. A night photograph shows water spilling from a
 
 The [measured drawing](https://whc.unesco.org/uploads/nominations/1278rev.pdf#page=68) gives a gate height of 12.848 m and an arch span of 5.064 m. The [Yonboksa Bell](https://encykorea.aks.ac.kr/Article/E0036787) in the west bay stands 3.24 m high and measures 1.88 m across. Worn inscriptions, the far sides of the dragons and relief depth are inferred. The pavilion and the passage below have separate walking surfaces.
 
+[2010년 남대문 사진](https://commons.wikimedia.org/?curid=48327799)에서 담쟁이가 홍예 양쪽으로 늘어진 모습과 드러난 돌의 높이를 참고했다. [가을 거리](https://commons.wikimedia.org/?curid=26360174)와 [옆 계단](https://commons.wikimedia.org/?curid=374294)도 대조했다. 넝쿨의 길이와 색, 겨울에 남는 가지는 추정이다. 게임에서는 잎이 지면 돌 틈과 줄기가 드러난다.
+
+A [2010 view of the gate](https://commons.wikimedia.org/?curid=48327799) shows uneven trails of ivy and exposed masonry on either side of the arch. An [autumn street view](https://commons.wikimedia.org/?curid=26360174) and a [side view of the stairs](https://commons.wikimedia.org/?curid=374294) informed the shape. Vine lengths, colours and winter branches are estimates. The game exposes the joints and runners when the leaves fall.
+
 숭양서원 [외삼문 계단 양옆](https://www.hansbiz.co.kr/news/articleView.html?idxno=857531)에 말에 오르내리던 돌을 놓았다. 두 마리의 개를 서로 다른 자세로 새기고, 닳은 앞면과 사진에 보이지 않는 뒷면은 추정했다. [숭양서원 입구](https://commons.wikimedia.org/?curid=37874798)에서 보이는 나무와 능선, 겨울철 Sentinel-2 영상의 그림자를 대조했다. 비탈의 두 건물은 지도 외곽선을 따르고 높이는 각각 9.5m와 7.5m로 추정했다. 10m 해상도에서는 수관과 건물 그림자를 구분하거나 층수를 판독하기 어렵다.
 
 Two mounting blocks flank the [outer stair](https://www.hansbiz.co.kr/news/articleView.html?idxno=857531) at Sungyang. The dogs are carved in different poses. Worn areas and hidden faces are inferred. The [gate view at Sungyang](https://commons.wikimedia.org/?curid=37874798) and winter Sentinel-2 shadows informed the skyline. Both buildings on the slope retain their mapped outlines. Their heights of 9.5 and 7.5 m are estimates. The 10 m grid cannot reliably separate tree and building shadows or resolve floor counts.

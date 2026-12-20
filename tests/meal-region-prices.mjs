@@ -13,8 +13,8 @@ const won = (sd, n) => mealPrice(n, MEAL_BY[sd] ?? 1);
 assert.equal(MEAL_BY['서울'], 1); assert.equal(MEAL_BY['서울 강남권'], undefined);
 // 1. 휴대폰 생활비(scaleMealPrice)와 같은 값: 서울 9,000원 메뉴가 시도마다
 for (const r of Object.values(REGIONS)) if (r.id !== 'national' && r.id !== 'gangnam') assert.equal(won(r.label, 9000), scaleMealPrice(9000, r), r.label);
-// 2. 부산, 광주, 전북은 서울보다 싸거나 같다 (제주는 관광지라 더 비쌈)
-for (const sd of ['부산', '광주', '전북']) assert.ok(won(sd, 9000) <= 9000, sd);
+// 2. 지방 시도는 모두 서울보다 싸거나 같다 (참가격 2026-08 8개 메뉴 기하평균)
+for (const sd of ['부산', '광주', '전북', '제주', '충북']) assert.ok(won(sd, 9000) <= 9000, sd);
 // 3. 서울 모드(시도 없음)는 그대로, 메뉴판 안내도 서울 문구
 assert.equal(won(null, 9000), 9000);
 assert.match(src, /\[mk === 1 \? T\.boardSub : T\.boardSubKr,/); assert.ok(J.t.boardSubKr.includes('추정'));
