@@ -6,7 +6,7 @@
 //   돈 흐름: 일한 몫은 근무가 끝날 때 지갑에 들어오고, 다음 월급날 실수령에서 먼저 받은 몫으로 빠진다
 //     (god/body.js settleWallet adv, 저장 칸 seoulworld-rpg.wage.v1). 그래서 월급을 두 번 받지 않는다.
 //   여가, 이웃 만남, 출퇴근, 집에서 쉬기: 경험치만, 돈 0원. 식사, 카페, 장보기: 가게에서 낸 값 그대로(결제 때 이미 지갑에서 나감).
-import { payOf, IND_PAY } from '../god/body.js';
+import { payOf, IND_PAY, SELF } from '../god/body.js';
 import { holidayOf } from '../lib/kr-holidays.js';
 
 export const MIN_WAGE = 10320, MONTH_H = 209, NEAR_WORK = 150;
@@ -94,8 +94,10 @@ const holNow = () => !Number.isInteger(globalThis.__game?.weekday) && !!holidayO
 // 연장근로 가산(56조 1항): 하루 8시간을 넘긴 시간은 50 % 더. prevH는 이 게임 하루에 이미 받은 근무 시간(dayPaidH, 점심으로 나뉜 근무를 이어 셈).
 //   공휴일에 8시간을 넘긴 몫은 휴일 가산 100 %가 이미 연장을 품어 따로 더하지 않음. 5인 미만 사업장 제외는 단순화로 뺌
 export const OT_PAY = { day: 8, add: .5 };
+// 가게 사장(자영업자)은 근로기준법의 근로자가 아니라 야간, 휴일, 연장 가산이 없다(가게에서 번 몫을 시간으로 나눈 어림만)
 export function workPay(n, hrs, iv, hol = holNow(), prevH = 0) {
-  const r = hourly(n), h = Math.round(hrs * 4) / 4, nh = Math.min(h, Math.round(nightHours(iv) * 4) / 4), p0 = Math.max(0, +prevH || 0);
+  const own = SELF.test(n?.occupation || ''); if (own) { hol = false; iv = []; prevH = -1e9; }
+  const r = hourly(n), h = Math.round(hrs * 4) / 4, nh = Math.min(h, Math.round(nightHours(iv) * 4) / 4), p0 = own ? -1e9 : Math.max(0, +prevH || 0);
   const hx = hol ? HOL_PAY.add * Math.min(h, Math.max(0, HOL_PAY.upTo - p0)) + HOL_PAY.over * Math.min(h, Math.max(0, p0 + h - HOL_PAY.upTo)) : 0;
   const ot = hol ? 0 : Math.min(h, Math.max(0, p0 + h - OT_PAY.day)), won = Math.round((h + NIGHT_PAY.add * nh + hx + OT_PAY.add * ot) * r / 10) * 10;
   const t = ot > 0 ? (nh > 0 ? '💼 근무 {0}시간 끝, {1}: +{2}원, +{3} XP (시급 {4}원, 하루 8시간 넘긴 {6}시간과 밤 10시~아침 6시 {5}시간 가산, 모형 추정)' : '💼 근무 {0}시간 끝, {1}: +{2}원, +{3} XP (시급 {4}원, 하루 8시간 넘긴 {6}시간은 50 % 더, 모형 추정)')

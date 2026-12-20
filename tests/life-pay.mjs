@@ -135,3 +135,7 @@ console.log(`[PASS] life-pay: 6 h service shift ${shift.won.toLocaleString()} wo
   const n = { age: 45, occupation: '제조 장치조작', district: '마포구' };
   assert.equal(hourly(n), Math.max(10320, Math.round(payOf(n) * 1e4 / 209 * .9 / 10) * 10), '장치조작 .9');
   console.log('ksco names OK'); }
+// 가게 사장(자영업자)은 근로자가 아니라 가산 없음
+{ const own = { uuid: 'o1', age: 50, occupation: '도소매 가게 사장', district: '마포구' }, r = workPay(own, 10, [[20, 30]], true, 4);
+  assert.equal(r.won, Math.round(10 * r.rate / 10) * 10); assert.equal(r.nh, 0); assert.equal(r.ot, 0); assert.equal(r.hol, false); assert.ok(!/50 %|가산/.test(r.t));
+  console.log('shop owner no premium OK'); }

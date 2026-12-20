@@ -15560,5 +15560,8 @@
 "🏛️ 보수": "🏛️ Civil service pay",
 "오늘 공무원 보수 지급일(20일)이에요. 실수령 {n} 가운데 저축 {s}를 빼고 {v}이 생활비 통장에 들어왔어요.": "Today is civil service payday (the 20th). Of {n} take-home pay, {s} went to savings and {v} landed in your living-expenses account.",
 "설날 명절휴가비 {v}도 함께예요.": "Your Seollal holiday allowance of {v} came with it.",
-"추석 명절휴가비 {v}도 함께예요.": "Your Chuseok holiday allowance of {v} came with it."
+"추석 명절휴가비 {v}도 함께예요.": "Your Chuseok holiday allowance of {v} came with it.",
+"🏪 가게 수입": "🏪 Shop income",
+"🏪 이번 달 가게 수입을 정리했어요": "🏪 This month's shop income is settled",
+"이번 달 가게에서 남은 돈(보험료, 세금 뗀 어림) {n} 가운데 저축 {s}를 빼고 {v}을 생활비 통장으로 옮겼어요.": "Of this month's shop earnings ({n} after rough insurance and tax), {s} went to savings and {v} moved to your living-expenses account."
 }

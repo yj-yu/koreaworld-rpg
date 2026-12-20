@@ -51,4 +51,6 @@ console.log('holiday-bonus ok', share.toFixed(2), got.length);
   for (const s of seeds) { const emp = monthOf({ ...base, uuid: s, occupation: '도소매 판매' }, Date.UTC(2027, 1, 10, 3)), own = monthOf({ ...base, uuid: s, occupation: '도소매 가게 사장' }, Date.UTC(2027, 1, 10, 3)), own9 = monthOf({ ...base, uuid: s, occupation: '도소매 가게 사장' }, Date.UTC(2026, 8, 10, 3)), emp9 = monthOf({ ...base, uuid: s, occupation: '도소매 판매' }, Date.UTC(2026, 8, 10, 3));
     assert.equal(own.ye, 0); assert.equal(own9.hb, 0); assert.equal(own.hi, 0); if (emp9.hb) hbN++; if (emp.ye) yeN++; }
   assert.ok(hbN > 0 && yeN > 0, 'employees still get them ' + hbN + ' ' + yeN);
+  const fs = await import('node:fs'), ph = fs.readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8'), PJ = JSON.parse(fs.readFileSync(new URL('../public/data/phone.json', import.meta.url), 'utf8'));
+  assert.ok(/BD\.SELF\?\.test\(me\.occupation/.test(ph) && /'ownIn'/.test(ph) && PJ.t.ownFrom && PJ.t.ownT && /\{v\}/.test(PJ.t.ownIn), 'shop income message');
   console.log('self-employed extras OK'); }

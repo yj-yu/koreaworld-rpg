@@ -62,4 +62,6 @@ console.log('paycheck OK');
   assert.ok(s.net < e.net && s.ins > e.ins * 1.8 && s.ins < e.ins * 2.1, 'self ins ' + e.ins + ' ' + s.ins); assert.equal(s.tax, e.tax);
   const { monthOf } = await import('../public/god/body.js'), b = { uuid: 'p1', age: 45, district: '마포구', household_type: '1인 가구' };
   assert.ok(monthOf({ ...b, occupation: '도소매 가게 사장' }, t).net < monthOf({ ...b, occupation: '도소매 판매' }, t).net);
+  const o = th(3e6, t, 66), y = th(3e6, t, 64);
+  assert.ok(o.ins < y.ins, '65세 이상 고용보험료 없음 ' + o.ins + ' ' + y.ins);
   console.log('self-employed insurance OK'); }
