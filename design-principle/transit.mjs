@@ -16,9 +16,10 @@ export async function run({ page, device, url, side, capture }) {
     await page.locator('#start').click({ timeout: 120000 });
     await ready(() => document.body.classList.contains('explore') && window.__game?.worldFrames >= 2);
   }
-  await start();
-  // A weekday, a fixed game hour and a running calendar clock. Use a fresh profile with no selected citizen.
+  // Set the weekday before boot. Switching the performance clock after
+  // boot can give the HUD a negative frame interval and a stale address.
   await page.clock.setSystemTime(new Date('2026-11-23T08:00:00+09:00'));
+  await start();
   await page.evaluate(async () => {
     document.querySelector('#uc-skip')?.click();
     const g = window.__game;
@@ -28,11 +29,16 @@ export async function run({ page, device, url, side, capture }) {
     // Keep both builds in the same stopped, no-passing-bus state.
     // Only stop the world loop. The phone and schedule loaders still run.
     window.__loopHook = () => {};
-    for (const a of g.traffic?.agents || []) if (a.isBus) a.active = false;
+    await g.streamer.korea?.readyP;
   });
   async function locate(x, z) {
-    await page.evaluate(([x, z]) => {
+    await page.evaluate(async ([x, z]) => {
       const g = window.__game;
+      // The paused world won't refresh the phone's location line on its
+      // own. Use normal travel to update the HUD, then sample the exact
+      // platform point even if collision handling nudged the player.
+      if (await g.teleport(x, z) === false) throw Error('Location change failed');
+      for (const a of g.traffic?.agents || []) if (a.isBus) a.active = false;
       Object.assign(g.st.pos, { x, z });
       g.subway.update(.05, g.st.pos, 0);
     }, [x, z]);
@@ -83,6 +89,9 @@ export async function run({ page, device, url, side, capture }) {
       const root = document.querySelector('#ph.on');
       return root && root.innerText.length > 22 && !/불러오는 중|Loading/.test(root.innerText);
     });
+    const city = name === 'busan' ? /부산/ : name === 'ulsan' ? /울산/ : /(중구|용산구).*서울/;
+    const label = await page.locator('#ph .ph-pl').textContent();
+    if (!city.test(label)) throw Error(`Unexpected place for ${name}: ${label}`);
     if (!before) {
       const board = await page.locator('#ph').innerText();
       if (name === 'rail' && (!board.includes('서울역') || board.includes('서울역역'))) throw Error('Station label');

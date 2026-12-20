@@ -63,6 +63,19 @@ try {
     await page.evaluate(() => window.phone.go('sub'));
     if (!await ride.isVisible()) await choose();
   };
+  // The English timetable is translated after each refresh. The browser
+  // must not also anchor the translated rows after we restore scrollTop.
+  await page.evaluate(async () => { await import('/i18n/i18n.js'); await window.__i18n.enable(); });
+  const board = page.locator('#ph .ph-c');
+  const english = page.getByRole('button', { name: 'Transit directions', exact: true }).first();
+  await english.waitFor();
+  await board.evaluate(c => { c.scrollTop = 300; });
+  const y = await board.evaluate(c => c.scrollTop);
+  assert.ok(y > 0);
+  await page.clock.runFor(2200);
+  assert.equal(await board.evaluate(c => c.scrollTop), y, 'English departures scrolled on refresh');
+  await page.evaluate(() => window.__i18n.disable());
+  await board.evaluate(c => { c.scrollTop = 0; });
   await choose();
   await plan.tap();
   // The phone rebuilds its departure board every second. Keep the same

@@ -16,6 +16,9 @@ body.mb-touch #ph .ph-pl:not(:empty) { display: block; flex: none; padding: 0 18
 #ph .ph-h b { font-size: 19px; letter-spacing: -.03em; flex: 1; }
 #ph .ph-h button { all: unset; cursor: pointer; font-size: 13px; color: #93c5fd; font-weight: 700; padding: 4px 2px; }
 #ph .ph-c { flex: 1; overflow: auto; padding: 4px 12px 14px; scrollbar-width: none; }
+/* refresh() restores the scroll offset. Don't shift it a second time
+   as the English labels wrap on the rebuilt timetable. */
+#ph :is([data-page=sub], [data-page=bus]) .ph-c { overflow-anchor: none; }
 #ph .ph-c::-webkit-scrollbar { display: none; }
 #ph .ph-g { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px 6px; padding: 26px 14px 10px; }
 #ph .ph-a { all: unset; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; font-size: 10.5px; font-weight: 600; color: #e2e8f0; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
