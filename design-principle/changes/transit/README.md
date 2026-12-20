@@ -1,8 +1,8 @@
 # 대중교통 화면 비교 / Transit screen review
 
-Before `176e82d8c9f5ea6ada66a1b560e79bdad7be3b25` (main)
+Before `93fba71358cd250757831bbd4b91c3afb658bea5` (main)
 
-After `2645a90b6b9a28cb7d7b0968be6383505dc2212f` (feature branch)
+After `223c258225c4a0409d277009b5577cf152949547` (feature branch)
 
 ## 한국어
 
