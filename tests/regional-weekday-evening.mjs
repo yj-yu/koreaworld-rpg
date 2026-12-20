@@ -27,7 +27,10 @@ if (!process.argv[2]) {
   }
   delete globalThis.__game;
   const out = {};
-  for (const [name, la, lo] of [['Samsan-dong', 35.5380, 129.3395], ['Sangnam-dong', 35.2240, 128.6795]]) {
+  // both stand 26 m east of the first spots (129.3395, 128.6795): the rebuilt regional roads (2026-12-19) put the nearest pavements
+  // 28 and 45 m (Samsan-dong) and 38 and 47 m (Sangnam-dong) from those instead of 46 and 57 m and 50 and 55 m, inside the 38 m ring
+  // where no new walker may appear beside a standing player
+  for (const [name, la, lo] of [['Samsan-dong', 35.5380, 129.3398], ['Sangnam-dong', 35.2240, 128.6798]]) {
     const r = spawnSync(process.execPath, [new URL(import.meta.url).pathname, String(la), String(lo)], { encoding: 'utf8', timeout: 900000 });
     const line = (r.stdout || '').split('\n').find(l => l.startsWith('RES '));
     assert.ok(line, `${name}: ran (${(r.stderr || '').slice(-400)})`);
