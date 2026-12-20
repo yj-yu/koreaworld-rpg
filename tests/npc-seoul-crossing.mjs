@@ -348,7 +348,10 @@ if (plaza) {
   Object.assign(globalThis,{fetch,document});
   const {pickY} = await import('../src/streamer.js');
   coll.surfaceAt = (x,z,h=Infinity,s=1.6)=>pickY(hAt(x,z),coll.roadAt(x,z,h+s,h),h);
-  for (let i=0;i<900 && npc.walkNets.length<built.length;i++) npc.update(1/30,st.pos,'day','rain');
+  // Each sidewalk job has a real-time budget. Let both tiles finish
+  // before advancing the walkers so slower builds start the same scene.
+  // Keep the six settling frames and all timed observations below.
+  for (let i=0;i<900 && npc.walkNets.length<built.length;i++) npc.update(0,st.pos,'day','rain');
   assert.equal(npc.walkNets.length,built.length);
   for (let i=0;i<6;i++) npc.update(1/30,st.pos,'day','rain');
   // Use generated chains, including both links to the real eastern
