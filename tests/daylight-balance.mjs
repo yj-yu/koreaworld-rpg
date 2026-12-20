@@ -1,0 +1,91 @@
+// Noon daylight: lit ground against the sky, and a steady reflection probe.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { Scene, Fog, Vector3, PerspectiveCamera, HemisphereLight, DirectionalLight } from 'three';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { SkyProbe } from '../src/sky-probe.js';
+import { createEnvironment, setTodPresets, setSkyFrag } from '../src/environment.js';
+
+const source = readFileSync('src/environment.js', 'utf8');
+const [gain, cloudy] = /const DAY_GAIN = ([\d.]+), CLOUD_GAIN = ([\d.]+);/.exec(source).slice(1).map(Number);
+// The multiplier is an estimate from photographs. Keep it inside the range
+// where sunlit asphalt (albedo about 0.10) lands between a quarter and the
+// full brightness of the clear north sky.
+assert.ok(gain >= 2 && gain <= 4, 'daylight gain ' + gain);
+
+const presets = JSON.parse(readFileSync('public/data/world-static.json')).todPresets;
+const at = id => presets.findIndex(p => p.id === id);
+setTodPresets(presets);
+setSkyFrag(JSON.parse(readFileSync('public/data/streamer-shaders.json')).skyFrag);
+
+const sky = new Sky(), scene = new Scene(), bakes = [];
+scene.fog = new Fog();
+assert.ok('showSunDisc' in sky.material.uniforms, 'Three Sky still has the sun disc switch');
+const doc = globalThis.document;
+globalThis.document = { getElementById: () => null };
+SkyProbe.prototype.fromScene = function (envScene) {
+  bakes.push(envScene.children.find(o => o.isSky).material.uniforms.showSunDisc.value);
+  return { texture: {}, dispose() {} };
+};
+try {
+  const hemi = new HemisphereLight(), sun = new DirectionalLight(), renderer = {};
+  const env = createEnvironment({ scene, sky, camera: new PerspectiveCamera(), renderer, sunDir: new Vector3(), hemi, sun });
+  const light = () => [sun.intensity, hemi.intensity, scene.environmentIntensity, renderer.toneMappingExposure];
+  const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9 * Math.max(1, Math.abs(b)), what + ': ' + a + ' vs ' + b);
+
+  // Without a position the preset sun is used: 44 degrees high, full shadow contrast.
+  env.applyTod(at('noon'));
+  const noon = light();
+  near(noon[0], 2.46 * 1.1 * gain, 'noon sunlight');
+  near(noon[1], .64 * .55 * gain, 'noon sky fill');
+  near(noon[2], .28 * .55 * gain, 'noon environment');
+  // Sun, sky fill and environment rise together, so the share of light that
+  // reaches a shaded pavement is the one the presets were tuned for.
+  near(noon[1] / noon[0], .64 * .55 / (2.46 * 1.1), 'shade to sun ratio');
+  near(noon[2] / noon[1], .28 / .64, 'environment to sky fill ratio');
+  // Exposure is shared with the sky, shop interiors, the home and space.
+  near(noon[3], .46 * 1.15, 'noon exposure');
+  // The 0.5 degree disc is smaller than one texel of the 128 px cube. Baked
+  // into the probe it made ground light jump with the sun position.
+  assert.equal(bakes.at(-1), 0, 'noon reflection probe has no sun disc');
+  assert.equal(sky.material.uniforms.showSunDisc.value, 1, 'the visible sky keeps its sun');
+
+  // Morning, sunset and night keep the light they were tuned with.
+  for (const id of ['sunset', 'night', 'morning']) {
+    env.applyTod(at(id));
+    const first = light();
+    assert.equal(bakes.at(-1), 1, id + ' probe unchanged');
+    env.applyTod(at('noon'));
+    assert.deepEqual(light(), noon, 'noon is the same after ' + id);
+    env.applyTod(at(id));
+    assert.deepEqual(light(), first, id + ' is the same after noon');
+    assert.equal(bakes.at(-1), 1, id + ' probe unchanged after noon');
+  }
+
+  // Under a uniform overcast sky the ground is albedo times sky luminance.
+  // Measured that way the gain is lower, and it is reached in step with the clouds.
+  assert.ok(cloudy > 1 && cloudy < gain, 'overcast gain ' + cloudy);
+  env.applyTod(at('noon'));
+  for (const o of [1, .5]) {
+    env.setOvercast(o);
+    const k = (gain + (cloudy - gain) * o) / gain;
+    near(sun.intensity, noon[0] * (1 - .8 * o) * k, 'sunlight at overcast ' + o);
+    near(hemi.intensity, noon[1] * (1 + .5 * o) * k, 'sky fill at overcast ' + o);
+    near(scene.environmentIntensity, noon[2] * (1 + .6 * o) * k, 'environment at overcast ' + o);
+    near(renderer.toneMappingExposure, noon[3] * (1 - .12 * o), 'exposure at overcast ' + o);
+  }
+  env.setOvercast(0);
+  assert.deepEqual(light(), noon, 'clearing restores noon');
+  // Other presets keep their overcast response.
+  env.applyTod(at('sunset'));
+  const dusk = light();
+  env.setOvercast(1);
+  near(sun.intensity, dusk[0] * .2, 'overcast sunset sunlight');
+  near(hemi.intensity, dusk[1] * 1.5, 'overcast sunset sky fill');
+  env.setOvercast(0);
+  env.dispose();
+} finally {
+  delete SkyProbe.prototype.fromScene;
+  if (doc) globalThis.document = doc; else delete globalThis.document;
+}
+console.log('[PASS] daylight balance: noon gain ' + gain + ' clear, ' + cloudy + ' overcast, shade ratio kept, probe without the sun disc');

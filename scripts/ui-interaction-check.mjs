@@ -131,3 +131,104 @@ export async function checkHome(page, touch, sample) {
   await page.locator('body.hm-in').waitFor({ state: 'detached', timeout: 15000 });
   await checkWalk(page, touch);
 }
+
+// PR path. Keep one world per device and language, sampling on state changes.
+export async function checkJourney(page, touch, sample) {
+  const press = (sel, timeout = 15000) => touch ? page.locator(sel).tap({ timeout }) : page.locator(sel).click({ timeout });
+  const areas = (process.env.UI_AREAS || 'all').split(',');
+  const all = areas.includes('all');
+  const wants = area => all || areas.includes(area);
+  for (const area of areas) assert.ok(['all', 'home', 'phone', 'screens', 'map', 'drive'].includes(area), 'Unknown UI area ' + area);
+  const menu = touch ? '#mb-menu' : '#menu-btn';
+  await press('#ui-coach.open #uc-skip');
+  await checkWalk(page, touch);
+  await page.locator('#life-pill .explore-name [data-pn]').waitFor({ timeout: 20000 });
+  await page.locator('#hud-time #nw-pill').waitFor({ state: 'attached', timeout: 15000 });
+  // Force one unread item even when the live feed happens to be empty.
+  const news = page.locator('#nw-pill');
+  const original = await news.evaluate(el => {
+    const state = { hidden: el.hidden, html: el.innerHTML };
+    el.hidden = false;
+    el.innerHTML = '📰<b>1</b>';
+    return state;
+  });
+  try {
+    await page.locator('#ui-clock').waitFor({ timeout: 10000 });
+    await news.waitFor({ timeout: 10000 });
+    await sample('walk');
+  } finally {
+    await news.evaluate((el, state) => {
+      el.hidden = state.hidden;
+      el.innerHTML = state.html;
+    }, original);
+  }
+  if (touch) {
+    const portrait = page.viewportSize();
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.locator('body.mb-land').waitFor({ timeout: 10000 });
+    await checkWalk(page, true);
+    await sample('landscape');
+    await page.setViewportSize(portrait);
+    await page.locator('body.mb-port').waitFor({ timeout: 10000 });
+    await checkWalk(page, true);
+  }
+  if (wants('drive')) await checkStation(page, false);
+  if (wants('home')) {
+    await page.waitForFunction(() => typeof window.__game.enterHome === 'function', null, { timeout: 20000 });
+    await checkHome(page, touch, sample);
+  }
+  if (wants('phone')) {
+    await press(touch ? '#mb-phone' : '#phone-btn');
+    const messages = page.locator('#ph.on .ph-dk [data-app=msg]');
+    await messages.click({ trial: true, timeout: 15000 });
+    await sample('phone');
+    await press('#ph.on .ph-dk [data-app=msg]');
+    await page.locator('#ph.on [data-page=msg]').waitFor({ timeout: 10000 });
+    await sample('messages');
+    await press('#ph.on .ph-hb');
+    await messages.waitFor({ timeout: 10000 });
+    await press('#ph.on .ph-hb');
+    await checkWalk(page, touch);
+  }
+  if (all) {
+    await press(menu);
+    for (const tab of ['quick', 'places', 'set', 'help']) {
+      await press('#ui-menu [data-t="' + tab + '"]');
+      await page.locator('#ui-menu.open [data-p="' + tab + '"]:not([hidden])').waitFor({ timeout: 10000 });
+      await sample('menu-' + tab);
+    }
+    await press('#ui-menu .ui-x');
+    await checkWalk(page, touch);
+  }
+  if (wants('map')) {
+    await press('#mini');
+    await page.locator('#bigmap').waitFor({ timeout: 15000 });
+    await sample('map');
+    // A newly opened map may still be drawing its first tiles. Use the same
+    // real click/tap and stability checks as the other full-screen panels.
+    await press('#bigmap .map-x', 45000);
+    await checkWalk(page, touch);
+  }
+  if (wants('screens')) await checkScreens(page, touch, sample);
+  if (wants('drive')) {
+    await press(menu);
+    await press('#ui-menu [data-t=quick]');
+    if (!await page.locator('#ui-travel').evaluate(e => e.open)) await press('#ui-travel summary');
+    await press('#ui-travel [data-a=vehicle]');
+    await page.waitForFunction(() => window.__game.st.mode === 'drive', null, { timeout: 15000 });
+    await checkDriving(page, touch, false);
+    await checkStation(page, true);
+    await sample('drive');
+    await checkRace(page, touch, sample);
+    if (touch) await press('#mb-btn-car');
+    else await page.keyboard.press('KeyF');
+    await checkWalk(page, touch);
+  }
+  if (!touch) {
+    await page.keyboard.down('KeyW');
+    try {
+      await page.waitForFunction(() => window.__game.keys.has('KeyW'), null, { timeout: 5000 });
+    } finally { await page.keyboard.up('KeyW'); }
+  }
+  await sample('walk-restored');
+}

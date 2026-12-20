@@ -33,7 +33,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -4; dz <= 4; dz++) for (let dx = -4; dx <= 4; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 assert.ok(nRoads > 1000, `real Seomyeon near chunks carry city roads (${nRoads})`);
@@ -99,6 +99,8 @@ console.log(`[PASS] 0. Seomyeon settled: ${before.length} regional edges, ${onKr
 // 2) turnover in place (no movement): the gate must notice the road set changed
 const nW = () => [...streamer.roadWaysAround(X, Z, 1200)].filter(s => s.c <= 4 && !s.ys && s.pts.length > 1).length, n0 = nW();
 const oldE = new Set(before);
+const signalApproaches = before.filter(e => e.jc);
+assert.ok(signalApproaches.length, 'Seomyeon contains junction queues before the rebuild');
 setCols(outCol[0]);
 const n1 = nW();
 console.log(`[info] ways in the 1,200 m radius: ${n0} before, ${n1} after (old gate rebuilt only above ${Math.round(n0 * 1.15 + 4)})`);
@@ -111,6 +113,7 @@ const fresh = after.filter(e => colOf(e) === inCol[0]).length, stale = after.fil
 console.log(`[info] after turnover: ${after.length} regional edges, ${fresh} in the new column, ${stale} wholly in the unloaded column, rebuild frame ${ms.toFixed(1)} ms`);
 assert.ok(!after.some(e => oldE.has(e)), 'regional graph rebuilt on road turnover with an equal or smaller road count');
 assert.ok(fresh > 20 && stale === 0, 'new streets are in the graph, unloaded streets are gone');
+assert.ok(signalApproaches.every(e => e.dead && e.el === -1 && !e.jc), 'a car still leaving a retired approach cannot queue against a removed signal');
 console.log('[PASS] 2. turnover within 900 m with no count growth rebuilds the graph');
 
 // 1) cars on retired edges after the rebuild: moved onto the new edge under them (or marked for respawn), cached next edge dropped

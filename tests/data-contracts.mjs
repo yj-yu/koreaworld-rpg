@@ -62,6 +62,8 @@ const buildConsumers = {
   'npc/who-pick.json': ['public/npc/who-pick.js'],
   'junction-gantries.json': ['public/structs/tunnels.js'],
   'npc/places.json': ['public/npc/npc-places.js'],
+  // 산책, 운동을 가는 실제 공원 (scripts/bake-npc-parks.mjs)
+  'npc/parks.json': ['public/npc/leisure-places.js'],
   'npc/life.json': ['public/npc/life-spawn.js'],
   'npc/stories.json': ['public/npc/npc-ui.js'],
   // 시정 대시보드(번들 밖, research/seoulsim/governance.mjs 가 굽는다)
@@ -107,7 +109,7 @@ const consumers = {
   'avatar-meta.json': ['public/avatar/avatar.js'],
   'building-archetypes.json': ['src/arch-instancing.js'],
   'building-colors.json': ['src/worker-init-data.js'],
-  'cheonggyecheon.json': ['src/seoul-boot.js'],
+  'cheonggyecheon.json': ['public/npc/npc.js', 'src/seoul-boot.js'], // npc.js: far crowd lines on the stream walkways (stream-walks.js)
   'citizens/curves.json': ['public/npc/npc.js'],
   'tunnel-roads.json': ['src/lazy-entry.js'],
   'road-links.json': ['src/lazy-entry.js'],

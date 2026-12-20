@@ -97,8 +97,13 @@ body.mb-touch #rc-info {
 body.mb-touch #rc-info svg { filter:drop-shadow(0 1px 2px #07121f); }
 body.mb-touch #rc-clock { grid-column:1/-1; border:0; padding:0; }
 body.mb-touch #rc-options { top:calc(var(--race-tools-y) + 52px); }
-@media(max-width:365px) {
+/* Seven 44px tools fit beneath the radar when they cannot fit beside it. */
+@media(max-width:425px) {
   body.explore.mb-port:has(#rc-hud[style*="block"]) { --race-tools-y:calc(var(--radar) + 8px); }
+  html body.explore.mb-port:has(#rc-hud[style*="block"]) #mb-top {
+    right:max(var(--mb-r),min(var(--end-x),calc((100vw - 308px) / 2)));
+  }
+  html body.explore.mb-port:has(#rc-hud[style*="block"]) #mb-top > #mb-net.explore-tool { position:relative; inset:auto!important; }
 }
 @media(min-width:580px) {
   body.explore.mb-land:has(#rc-hud[style*="block"]) #mb-top { top:var(--edge-y); right:calc(var(--end-x) + 52px); }

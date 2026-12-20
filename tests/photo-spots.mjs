@@ -52,6 +52,7 @@ globalThis.document = {
 };
 const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 globalThis.setTimeout = fn => (timers.push(fn), timers.length); globalThis.clearTimeout = () => {};
+// The 500 ms journey poll observes the photo frame. The quiz timer is independent.
 let poll = null;
 globalThis.setInterval = (fn, ms) => { if (ms === 500) poll = fn; return { unref() {} }; };
 const toasts = [], rewards = [], tps = [];

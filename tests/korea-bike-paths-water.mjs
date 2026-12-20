@@ -6,6 +6,7 @@
 //     5 m from the OSM river park paths (river-parks.json, e 0), as tests/regional-river-parks (rails on the moved bends: tests/regional-promenades)
 //  2. rendered (only with the bake's terrain cover cache raw/terrain-cover): rider positions (0.9 m either side, every 2 m) over rendered
 //     water (cover 3) under 1 % (before the fix 10 %); the two reported spots are over 15 m from every taehwa line
+import { renderedTerrain } from './helpers/rendered-terrain.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,19 +33,15 @@ assert.ok(km > 10, `taehwa keeps its bank paths (${km.toFixed(1)} km)`);
 assert.ok(minMid > 5, `OSM park paths stay over 5 m from the taehwa lines (${minMid.toFixed(2)} m)`);
 console.log('[PASS] 1. data: fix applied, clear of the OSM park paths');
 
-// 2) rendered water (only with the bake's terrain cover cache)
-const COV = path.join(ROOT, 'raw/terrain-cover');
-if (fs.existsSync(COV) && fs.readdirSync(COV).length >= 200) {
-  const realFetch = globalThis.fetch;
-  globalThis.fetch = async (u, o) => (/^https?:/.test(String(u)) ? new Response(null, { status: 599 }) : realFetch(u, o));
-  const { renderTerrain } = await import('../scripts/lib/render-terrain.mjs');
-  const RT = await renderTerrain();
-  const tiles = new Set(); for (const p of P) for (let i = 0; i < p.length; i += 2) tiles.add(Math.floor(p[i] / 1000) + ',' + Math.floor(p[i + 1] / 1000));
-  for (const k of tiles) { const [tx, tz] = k.split(',').map(Number); await RT.tileOf(tx, tz); }
+// 2) rendered water, offline by default
+const RT = await renderedTerrain(200);
+if (RT) {
   let n = 0, w = 0;
   for (const p of P) for (let i = 2; i < p.length; i += 2) {
     const ax = p[i - 2], az = p[i - 1], bx = p[i], bz = p[i + 1], L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L, nz = (bx - ax) / L;
-    for (let s = 0; s < L; s += 2) for (const o of [0.9, -0.9]) { n++; const t = s / L; if (RT.coverNow(ax + (bx - ax) * t + nx * o, az + (bz - az) * t + nz * o) === 3) w++; }
+    for (let s = 0; s < L; s += 2) for (const o of [0.9, -0.9]) { n++; const t = s / L; const cover = await RT.coverAt(ax + (bx - ax) * t + nx * o, az + (bz - az) * t + nz * o);
+      assert.ok(cover >= 0, 'missing terrain under rider');
+      if (cover === 3) w++; }
   }
   const spots = [[35.55367, 129.30575], [35.55368, 129.30593]].map(([la, lo]) => { const x = (lo - O.lon) * O.kx, z = (O.lat - la) * O.kz; let b = Infinity; for (const p of P) for (let j = 0; j + 3 < p.length; j += 2) b = Math.min(b, segD(x, z, p[j], p[j + 1], p[j + 2], p[j + 3])); return b; });
   console.log(`[info] rider positions over rendered water ${w} of ${n} (${(100 * w / n).toFixed(2)} %), reported spots ${spots.map(d => d.toFixed(1) + ' m').join(', ')} from the lines`);

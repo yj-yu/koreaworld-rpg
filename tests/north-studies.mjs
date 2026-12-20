@@ -8,7 +8,7 @@ import * as T from '../src/three-ns.js';
 const url=name=>new URL('../public/app-ext/'+name,import.meta.url);
 const guide=readFileSync(url('north-guide.js'),'utf8');
 const names=[...guide.matchAll(/'((?:north-[a-z]+)-study\.js)'/g)].map(r=>r[1]);
-assert.ok(names.length>=10);
+assert.ok(names.length>=16);
 assert.equal(new Set(names).size,names.length);
 const en=JSON.parse(readFileSync(new URL('../public/i18n/en.json',import.meta.url)));
 const prior=globalThis.document;

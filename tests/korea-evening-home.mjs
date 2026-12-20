@@ -1,3 +1,4 @@
+import { sampled } from './helpers/coverage.mjs';
 // The evening walk home (public/npc/regional-crowd.js HOME_SHARE, homePath, homeOn, homeward, metroUpRate; npc.js rcEnv): people
 // who come up from a metro exit or step off a regional bus walk on along the roads to a lane and go in out of view.
 // Real regional scene (worker-built chunks, real ChunkCollider, regional stops and shelters, metro canopies), real traffic and citizen
@@ -69,8 +70,8 @@ try {
 const coll = new ChunkCollider();
 for (const c of built) { coll.setChunk(`${c.tx},${c.tz}`, c.coll); coll.setRoad(`${c.tx},${c.tz}`, c.road); }
 const ways = new Map();
-for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) === 2 || Math.abs(dz) === 2) { const tx = TX + dx, tz = TZ + dz; ways.set(tx + ',' + tz, decodeChunk((await kr.buildChunk(tx, tz)).raw).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, o: q.flags & 1 ? 1 : 0, pts }; })); }
-for (const r of raws) ways.set(r.tx + ',' + r.tz, decodeChunk(r.buf).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, o: q.flags & 1 ? 1 : 0, pts }; }));
+for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) === 2 || Math.abs(dz) === 2) { const tx = TX + dx, tz = TZ + dz; ways.set(tx + ',' + tz, decodeChunk((await kr.buildChunk(tx, tz)).raw).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, f: q.flags, o: q.flags >> 1 & 1, bridge: !!(q.flags & 1), pts }; })); }
+for (const r of raws) ways.set(r.tx + ',' + r.tz, decodeChunk(r.buf).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, f: q.flags, o: q.flags >> 1 & 1, bridge: !!(q.flags & 1), pts }; }));
 let cc = 2;
 const streamer = {
   korea: kr, get committedCount() { return cc; },
@@ -200,6 +201,14 @@ const run = async (h, sec) => {
     }
     for (const a of prev) if (!cur.has(a)) { done.add(a); sumD += lastD.get(a) || 0; if (a.ab && inView(a)) pop++; }
     prev = cur;
+    // End the peak sample only after actual arrivals. Keep proportional
+    // off-peak windows so fewer evening trips cannot pass on a tiny sample.
+    if (sampled && h === 19 && k % 30 === 29 && done.size >= 3 && seenF >= 600 &&
+        tot().home - t0.home >= 6 && tot().homeIn - t0.homeIn >= 0.6 * done.size &&
+        sumD >= 60 * done.size) {
+      sec = (k + 1) / 30;
+      break;
+    }
   }
   const t1 = tot(), n = t1.home - t0.home, fin = t1.homeIn - t0.homeIn, uT = upT.slice().sort((a, b) => a - b), upAvg = uT.reduce((a, b) => a + b, 0) / uT.length, upP99 = uT[Math.floor(uT.length * 0.99)];
   // every way home, sampled every 1 m: under a roof at most 3 m running; off the lanes (class 4 surfaces) on the carriageway only in runs
@@ -208,12 +217,13 @@ const run = async (h, sec) => {
   const LS = []; for (const e of T.graph.edges) if (e.kr && !e.dead && e.c >= 4 && Math.hypot(e.mx - st.pos.x, e.mz - st.pos.z) < 700) for (let i = 0; i + 3 < e.pts.length; i += 2) LS.push([e.pts[i], e.pts[i + 1], e.pts[i + 2], e.pts[i + 3], e.w / 2 + 0.5]);
   const onLane = (x, z) => LS.some(([ax, az, bx, bz, r]) => { const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); return Math.hypot(ax + dx * t - x, az + dz * t - z) <= r; });
   for (const P of ways) for (let i = 2; i < P.length; i += 2) { const L = Math.hypot(P[i] - P[i - 2], P[i + 1] - P[i - 1]); len += L; for (let t = 0; t < L; t += 1) { const x = P[i - 2] + (P[i] - P[i - 2]) * t / L, z = P[i - 1] + (P[i + 1] - P[i - 1]) * t / L; smp++; if (coll.roofAt(x, z, 1 / 0) > -1e8) { rr++; roof = Math.max(roof, rr); } else rr = 0; if (coll.kindAt(x, z) === 1 && !(coll.sidewalkAt(x, z, 2) > -1e8) && !onLane(x, z)) { off++; run++; runMax = Math.max(runMax, run); if (T.pedLight(x, z)) litRun++; } else run = 0; } }
-  const r = { h, n, fin, done: done.size,  mean: done.size ? sumD / done.size : 0, maxD, seen: seenF / 30, pop, upAvg, upP99, off: smp ? off / smp : 0, roof, runMax, litRun, wayLen: ways.size ? len / ways.size : 0, up: t1.up - t0.up, alight: t1.alight - t0.alight };
-  console.log(`[info] ${PLACE} ${h}:00 ${sec / 60} min: up from the exits ${r.up}, off the buses ${r.alight}; walked home ${n} (finished ${r.done}, at the lane goal ${fin}), ways ${r.wayLen.toFixed(0)} m long on average (${(r.off * 100).toFixed(1)} % on the carriageway, longest run ${runMax} m, ${litRun} m of it under a light; longest under a roof ${roof} m), mean ${r.mean.toFixed(0)} m from the start when hidden, furthest ${maxD.toFixed(0)} m, seen walking home ${r.seen.toFixed(0)} s, hidden in view ${pop}; citizens update ${upAvg.toFixed(2)} ms a frame (p99 ${upP99.toFixed(2)}), longest search slice ${(Math.max(F.metro.stats.homeMsMax || 0, F.ride.stats.homeMsMax || 0)).toFixed(2)} ms`);
+  const r = { h, sec, n, fin, done: done.size,  mean: done.size ? sumD / done.size : 0, maxD, seen: seenF / 30, pop, upAvg, upP99, off: smp ? off / smp : 0, roof, runMax, litRun, wayLen: ways.size ? len / ways.size : 0, up: t1.up - t0.up, alight: t1.alight - t0.alight };
+  console.log(`[info] ${PLACE} ${h}:00 ${sec} s: up from the exits ${r.up}, off the buses ${r.alight}; walked home ${n} (finished ${r.done}, at the lane goal ${fin}), ways ${r.wayLen.toFixed(0)} m long on average (${(r.off * 100).toFixed(1)} % on the carriageway, longest run ${runMax} m, ${litRun} m of it under a light; longest under a roof ${roof} m), mean ${r.mean.toFixed(0)} m from the start when hidden, furthest ${maxD.toFixed(0)} m, seen walking home ${r.seen.toFixed(0)} s, hidden in view ${pop}; citizens update ${upAvg.toFixed(2)} ms a frame (p99 ${upP99.toFixed(2)}), longest search slice ${(Math.max(F.metro.stats.homeMsMax || 0, F.ride.stats.homeMsMax || 0)).toFixed(2)} ms`);
   return r;
 };
 for (let i = 0; i < 10; i++) { for (let k = 0; k < 30; k++) step(); await new Promise(r => setTimeout(r, 20)); }
-const e = await run(19, 480), n = await run(23, 360), d = await run(13, 240);
+const e = await run(19, 480);
+const n = await run(23, Math.ceil(e.sec * 0.75)), d = await run(13, Math.ceil(e.sec / 2));
 assert.ok(e.n >= 6, `${PLACE} 19:00: people walk home (${e.n})`);
 assert.ok(e.done >= 3 && e.fin >= 0.6 * e.done, `${PLACE} 19:00: most reach the lane (${e.fin} of ${e.done} done)`);
 assert.ok(e.mean >= 60, `${PLACE} 19:00: they walk on (mean ${e.mean.toFixed(0)} m)`);
@@ -225,7 +235,7 @@ for (const r of [e, n, d]) { assert.equal(r.pop, 0, `${PLACE} ${r.h}:00: nobody 
 const slice = Math.max(F.metro.stats.homeMsMax || 0, F.ride.stats.homeMsMax || 0);
 assert.ok(slice < 8, `${PLACE}: the longest search slice ${slice.toFixed(2)} ms`);
 console.log(`[PASS] 2. ${PLACE}: evening walk home from the metro exit and the bus stops`);
-if (!process.argv[2]) {
+if (!sampled && !process.argv[2]) {
   const { execFileSync } = await import('node:child_process');
   const o = execFileSync(process.execPath, [process.argv[1], '35.8569', '128.5927'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
   process.stdout.write(o.split('\n').filter(l => /^\[(info|PASS) [2i]|^\[info\]/.test(l)).join('\n') + '\n');

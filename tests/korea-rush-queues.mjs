@@ -35,7 +35,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 assert.ok(nRoads > 1000, `real Seomyeon near chunks carry city roads (${nRoads})`);
@@ -90,7 +90,13 @@ for (const h of [13, 8]) {
     if (k % 15) continue;
     samples++;
     const byEdge = new Map();
-    for (const a of T.agents) if (inZone(a) && a.edge.el >= 0 && a.motion[1] < 0.5) { const e = a.edge, rem = e.L - a.motion[0]; if (rem < 60) line++; (byEdge.get(e) || byEdge.set(e, []).get(e)).push(a); }
+    // the rebuilt regional roads end an edge at every side street, so the last 60 m before a stop line often span two edges: a car on the
+    // piece before the signal approach counts with the length of the approach it is about to enter
+    for (const a of T.agents) if (inZone(a) && a.motion[1] < 0.5) {
+      const e = a.edge, n = a.nx;
+      if (e.el >= 0) { if (e.L - a.motion[0] < 60) line++; (byEdge.get(e) || byEdge.set(e, []).get(e)).push(a); }
+      else if (n?.kr && n.el >= 0 && n.u === e.v && e.L - a.motion[0] + n.L < 60) line++;
+    }
     for (const [e, arr] of byEdge) {
       if (arr.filter(a => e.L - a.motion[0] < 45).length >= 3) bunch++;
       if (arr.length < 2) continue;

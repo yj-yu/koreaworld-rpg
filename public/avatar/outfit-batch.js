@@ -1,3 +1,4 @@
+import { PUFFER } from './collection.js';
 // Only fixed NPC outfits reach this path. Share vertices between wearers,
 // keep one dye palette per body and leave all skin, prints and props alone.
 const shared = new Map();
@@ -48,15 +49,17 @@ function* join(T, meshes, mapped) {
     o+=count(src);
   }
   g.setIndex(new T.BufferAttribute(index,1));
+  g.userData.tx=transforms; // 부품별 본 공간 변환 (패딩 누빔이 부품 원래 좌표를 되찾는 데 쓴다)
   return g;
 }
 
 export function* batchOutfit(T,ins,nightOf,p) {
   const parts=[];
-  let map=null;
+  let map=null, top=null;
   for (const {sl,m} of ins.pc) {
     const u=m.material;
-    if (sl==='head' || sl==='top' && p.trim && p.trim!=='work') continue;
+    if (sl==='head' || sl==='top' && p.trim && p.trim!=='work' && p.trim!=='puffer') continue;
+    if (sl==='top' && !Array.isArray(u) && u.isMeshToonMaterial) top=m;
     if (u.alphaTest || !m.isSkinnedMesh || !m.visible || !u.isMeshToonMaterial || !u.visible ||
         /^skin/i.test(u.name) || u.vertexColors || u.transparent || u.side!==T.DoubleSide || u.opacity!==1) continue;
     if (u.map) {
@@ -86,7 +89,10 @@ export function* batchOutfit(T,ins,nightOf,p) {
   // 겨울옷 부피: 거리 시민 윗옷(재질 userData.padU, avatar.js dye)만 법선 쪽으로 부풀린다
   const padU=parts.find(m=>m.material.userData.padU)?.material.userData.padU, padS=new Float32Array(8);
   parts.forEach((m,i)=>{ padS[i]=m.material.userData.padU ? 1 : 0; });
-  mat.customProgramCacheKey=()=> padU ? 'koop-outfit-pad' : 'koop-outfit';
+  // 패딩 누빔: 윗옷 부품의 원래(양자화된) 본 좌표에서 칸을 나눈다. collection.js tailor와 같은 무늬라 묶이든 아니든 같게 보인다
+  const qi=p.trim==='puffer' && top ? parts.indexOf(top) : -1, qS=new Float32Array(8), qM=qi>=0 && entry.g.userData.tx?.[qi] ? entry.g.userData.tx[qi].clone().invert() : null;
+  if (qM) qS[qi]=1;
+  mat.customProgramCacheKey=()=> (padU ? 'koop-outfit-pad' : 'koop-outfit')+(qM ? '-q' : '');
   mat.onBeforeCompile=sh=>{
     finish(sh);
     sh.uniforms.uDye={value:colour};
@@ -96,6 +102,16 @@ export function* batchOutfit(T,ins,nightOf,p) {
       if (vMapUv.x>=0.) {
         #include <map_fragment>
       }`);
+    if (qM) {
+      sh.uniforms.uQM={value:qM}; sh.uniforms.uQS={value:qS};
+      sh.vertexShader='uniform mat4 uQM;uniform float uQS[8];varying vec4 vCloth;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vCloth=vec4((uQM*vec4(position,1.)).xyz,uQS[int(color.x)]);');
+      sh.fragmentShader='varying vec4 vCloth;\n'+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      if (vCloth.w>.5) {
+        float x=abs(vCloth.x),y=vCloth.y;
+        ${PUFFER}
+        diffuseColor.rgb=mix(diffuseColor.rgb,ink,ivory);
+      }`);
+    }
     sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','totalEmissiveRadiance *= diffuseColor.rgb;');
   };
   const batch=new T.SkinnedMesh(entry.g,mat);

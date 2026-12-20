@@ -358,6 +358,20 @@ export function panmungak(m) {
     slab(m,0,26.94,37.64,7.28,.16,-.67,0xc9c1b3,TEX.paving,1.18);
     slab(m,0,39.99,28.27,18.82,.16,-.84,0xb2a796,TEX.paving,1.21);
     for(const j of [-1,0,1])blueRoom(m,j*10.57,40,.98-.024*j);
+    // The low concrete threshold is visible only between the three
+    // conference huts. Its ends meet the plinths. It never closes a path.
+    for(const s of signs) {
+      const x=s*5.285;
+      m.box(x,40,4.91,.43,.137,.23,0x8b887f,0,1,1,0xd7d3c9);
+      m.tread(x,40,4.91,.43,.23);
+      if(!m.near)continue;
+      for(const side of signs) {
+        flat(m,x,40+.281*side,4.88,.093,.186,0x565a58);
+        for(let j=-19;j<=19;j++)
+          flat(m,x+j*.122,40+.281*side,.064,.088,.199,0x94938b);
+      }
+      for(let i=-1;i<=1;i++) flat(m,x+1.21*i,40,.027,.39,.248,0x8c867f);
+    }
     if(m.near) {
       for(const s of signs) {
         flat(m,s*7.66,26.97,.117,6.93,.208,stone);

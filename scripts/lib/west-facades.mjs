@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 
 const models = {
   hapjeong: {
+    court: ['hapjeong-mecenat-court'],
     mecenat: ['mecenatpolis-hapjeong'],
     mecres: ['hapjeong-mecenat-homes'],
     seah: ['hapjeong-seah-tower'],

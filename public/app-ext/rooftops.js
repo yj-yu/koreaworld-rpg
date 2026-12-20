@@ -210,9 +210,59 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
   // 명동8길 매대는 이미 거리 GLB 안에 있다. v의 월드 [x,z,yaw]를 기존 노점과
   // 같은 행렬 형식으로만 공유하고 그리기 목록이나 충돌체에는 두 번 넣지 않는다.
   let stallSource;
+  // 명동 노점 불빛 (거리 사실감 23차): 수레, 가로등, 바닥 빛이 거리 GLB의 재질 둘에 함께 들어 있어 밤새 켜져 있었다.
+  //   수레(seoul-markets.json all의 [x,z,yaw], 2.2 x 1.16 m)에 든 정점만 aStall(수레마다 해시 .25~1, 아니면 0)로 표시하고,
+  //   영업 시간(lib/shop-hours.js streetStallHours) 밖에는 그 정점의 발광만 끈다. 마감 40분 전부터 수레마다 다른 때에 꺼진다(추정).
+  //   가로등과 그 바닥 빛은 그대로다. 그리기 호출, 번들 크기 변화 없음. GLB를 다시 내보내도 같은 규칙이 적용된다.
+  let stallAll = null, stallHours = null, stallT = 9, stallGroup = null;
+  const uStallF = { value: 1 };
+  function stallMask(mesh) {
+    const g = mesh.geometry, P = g?.attributes?.position;
+    if (!P || g.attributes.aStall) return;
+    const a = new Float32Array(P.count), e = mesh.matrixWorld.elements, pad = mesh.material?.transparent ? 1.6 : .55;
+    const S = stallAll.map(([x, z, yaw], i) => [x, z, Math.cos(yaw), Math.sin(yaw), .25 + .75 * ((Math.imul(i + 7, 2654435761) >>> 8) % 1000) / 1000]);
+    for (let i = 0; i < P.count; i++) {
+      const lx = P.getX(i), ly = P.getY(i), lz = P.getZ(i), wx = e[0] * lx + e[4] * ly + e[8] * lz + e[12], wz = e[2] * lx + e[6] * ly + e[10] * lz + e[14];
+      for (const s of S) {
+        const dx = wx - s[0], dz = wz - s[1];
+        if (dx * dx + dz * dz > 9) continue;
+        // fit-myeongdong-stalls.mjs rect: u = dx cos - dz sin (반 폭 1.1), v = dx sin + dz cos (반 깊이 .58)
+        if (Mabs(dx * s[2] - dz * s[3]) < 1.1 + pad && Mabs(dx * s[3] + dz * s[2]) < .58 + pad) { a[i] = s[4]; break; }
+      }
+    }
+    g.setAttribute('aStall', new THREE.BufferAttribute(a, 1));
+    for (const m of [].concat(mesh.material)) {
+      if (!m || m.userData.stallLit) continue;
+      m.userData.stallLit = 1;
+      const prev = m.onBeforeCompile, pk = m.customProgramCacheKey;
+      m.onBeforeCompile = (sh, r) => {
+        prev?.call(m, sh, r);
+        sh.uniforms.uStallF = uStallF;
+        sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aStall;\nuniform float uStallF;\nvarying float vStallOn;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvStallOn = aStall > 0. && (aStall - .25) / .75 >= uStallF ? 0. : 1.;');
+        sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vStallOn;')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vStallOn;');
+      };
+      m.customProgramCacheKey = () => (pk ? pk.call(m) : '') + 'stallLit';
+      m.needsUpdate = true;
+    }
+  }
+  // 켜진 수레 몫(0~1): 영업 중 1, 마감 40분 전부터 줄어 마감에 0, 영업 밖 0
+  const stallLit = (h, hours) => !hours || !(h >= hours[0] && h < hours[1]) ? 0 : Mmin(1, (hours[1] - h) / .67);
+  function stallLights(dt, p) {
+    stallHours ||= globalThis.__koopStallHours; // lib/shop-hours.js가 올려 둔다 (이 파일은 아무것도 import하지 않는다)
+    if (!stallAll || !stallHours || (stallT += dt) < .5 || Mabs(p.x - 592) > 560 || Mabs(p.z - 421) > 560) return;
+    stallT = 0;
+    const G = globalThis.__game, h = G?.hour ?? G?.clockH?.();
+    uStallF.value = Number.isFinite(h) ? stallLit(h, stallHours(592, 421)) : 1;
+    const root = scene.children.find(g => g.name === 'seoul-hero-landmarks');
+    stallGroup = root?.children.find(g => g.name === 'lm-near-myeongdong-street') || null;
+    if (stallGroup) for (const m of stallGroup.children) if (m.isMesh && !m.geometry?.attributes?.aStall) { m.updateMatrixWorld(true); stallMask(m); }
+  }
   function market(row) {
     [row.a, row.m, row.s].forEach((a, gi) => a.forEach(([la, lo, y]) => streams.push([40 + gi, toX(lo), toZ(la), y])));
     if (row.id !== 'myeongdong-central' || !Array.isArray(row.v) || stallSource) return;
+    if (Array.isArray(row.all)) stallAll = row.all.filter(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite));
     const rows = row.v.filter(p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite));
     if (!rows.length) return;
     let root, group, marker, dem;
@@ -503,6 +553,7 @@ function createRooftopProps({ scene, manifest, heightAt, streamer, coll, isLowSp
     update(dt, p, tod) {
       if (disposed || !p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return;
       const sdt = Number.isFinite(dt) && dt > 0 ? Mmin(dt, .25) : 0;
+      stallLights(sdt, p);
       // 플레이어 ±500m 상자가 걸치는 1km 타일(항상 2×2)을 처음 한 번만 받음(ix에서 지움, 색인에 없는 빈 타일은 요청 0).
       // 500m: put 반경 400m를 덮음(옛 런타임 소품 간격 판정 far(bikes) 440m는 빌드 단계 scripts/bake-street-props.mjs로)
       // gpu-a b76: 요청이 rebuild(0.75초 간격 제한) 안에 있어 순간이동,로딩 뒤 요청이 늦고, 도착 뒤에도 다시 0.75초를 기다려 운동장 판,시계탑,소화전,봉투가

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../src/three-ns.js';
-import { buildHanRiverSystem, HAN_RIVER_URL, setHanRiverData } from '../src/hanriver.js';
+import { buildHanRiverSystem, fountainOn, HAN_RIVER_URL, setHanRiverData } from '../src/hanriver.js';
 import { offsetAt, deckYAt, bridgeSurfaceAt, HAN_BRIDGE_PROFILES } from '../src/han-geo.js';
 import { SEOUL_ORIGIN } from '../src/districts.js';
 
@@ -50,7 +50,8 @@ river.update(0, null, 'noon');
 assert.equal(countVisible(), 3);
 for (let i = 0; i < 4; i++) {
   river.update(i, null, 'night');
-  assert.equal(countVisible(), 5);
+  // 다리 조명 하나 + 분수 하나. 분수는 가동 철(3월 15일 ~ 10월 31일) 밖에서는 꺼져 있다 (tests/banpo-fountain-season.mjs)
+  assert.equal(countVisible(), fountainOn(Date.now(), undefined, false) < 0 ? 5 : 4);
   river.update(i, null, 'night', true);
   assert.equal(countVisible(), 3);
 }

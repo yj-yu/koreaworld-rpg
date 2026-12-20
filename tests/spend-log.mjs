@@ -13,7 +13,7 @@ mem.set(SPEND.key, '{bad'); assert.deepEqual(recentSpend(5, L), [], '깨진 저�
 const src = f => fs.readFileSync(f, 'utf8');
 assert.match(src('public/interact/city-interact.js'), /if \(q\.addWon\) \{ const c = inside\?\.c \|\| cur; logSpend\(/);
 assert.match(src('public/traffic-ext/toll-plazas.js'), /if\(ok\)logSpend\('🛣️',nm,w\);/);
-assert.match(src('public/traffic-ext/school-cam.js'), /if \(ok\) \{ logSpend\('📸', SCAM_MSG\.spend, p\);/);
+assert.match(src('public/traffic-ext/school-cam.js'), /if \(ok\) \{ logSpend\(ic, spend, p\);/); assert.match(src('public/traffic-ext/school-cam.js'), /pay\(w, msg, ctx, '📸', SCAM_MSG\.spend\)/);
 const ph = src('public/phone/phone.js'); assert.match(ph, /SL\?\.logSpend\('📱', what, w\); return true;/); assert.match(ph, /SL\?\.recentSpend\(8\)/);
 const en = JSON.parse(src('public/i18n/en.json')), PJ = JSON.parse(src('public/data/phone.json')), CJ = JSON.parse(src('public/data/city-interact.json'));
 assert.ok(en[PJ.t?.spendT ?? PJ.spendT] && en[CJ.t.spendTransit] && en['어린이보호구역 과태료']);

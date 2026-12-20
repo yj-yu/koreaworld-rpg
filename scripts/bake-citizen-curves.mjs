@@ -14,14 +14,23 @@ const BUCKETS = 48, N = +(process.env.CIT_N || 200000), SEED = 2026;
 const raw = fs.readFileSync(path.join(ROOT, 'public/data/citizens/capacity.bin'));
 const cap = decodeCapacity(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
 const t0 = Date.now();
-const P = createPopulation(cap, { count: N, seed: SEED });
+const P = createPopulation(cap, { count: N, seed: SEED }), RES = P;
+// 서울 밖에 살며 서울로 출근하는 사람(평일만): 집이 서울 가장자리 청크인 직장인으로 흉내 내고, 집 청크에 있는 동안은 세지 않는다.
+// 몫은 관측된 평일 14시 생활인구 합계 / 03시 합계 - 1 (서울 열린데이터광장 OA-15439, 약 7.9%). 들어오는 방향과 일터는 추정이다
+// (가장자리 청크의 거주 가중치, 주민과 같은 거리 감쇠). docs/research/frontiers/findings/2026-12-20-inbound-commuters-game.md
+const { loadInputs, world } = await import('../research/seoulsim/engine.mjs');
+const inp = loadInputs(), Wd = world(inp);
+const EXT_SHARE = process.env.CIT_EXT === '0' ? 0 : inp.living.gus.reduce((s, g) => s + inp.living.tot[g].wd[14], 0) / inp.living.gus.reduce((s, g) => s + inp.living.tot[g].wd[3], 0) - 1;
+const edgeRes = new Float64Array(cap.n); for (let i = 0; i < cap.n; i++) if (Wd.edge[i]) edgeRes[i] = cap.res[i] + 1;
+const PX = EXT_SHARE > 0 ? createPopulation({ ...cap, res: edgeRes }, { count: Math.round(N * EXT_SHARE), seed: SEED + 1, roleMix: [1, 0, 0, 0, 0, 0, 0] }) : null;
 
-function countOutdoor(day, weekend) {
+const RPA = P.realPerAgent; // 바깥 통근자도 주민과 같은 배율(한 에이전트가 대표하는 실제 인원)
+function countOutdoor(day, weekend, P = RES, ext = false) {
   const Y = Array.from({ length: BUCKETS }, () => new Float64Array(cap.n));
   const G = GROUPS.map(() => Array.from({ length: BUCKETS }, () => new Float64Array(cap.n))); // 묶음별
   const F = { out: new Float64Array(BUCKETS), transit: new Float64Array(BUCKETS), toWork: new Float64Array(BUCKETS), toHome: new Float64Array(BUCKETS) }; // 지상 이동 방향
   const seg = new Float32Array(5 * 14), st = [0, 0, 0, 0];
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < P.N; i++) {
     const n = daySchedule(P, i, day, weekend, seg), Gi = G[groupOf(P, i)];
     let k = 0;
     for (let b = 0; b < BUCKETS; b++) {
@@ -31,8 +40,8 @@ function countOutdoor(day, weekend) {
       if (seg[o + 2] !== ACT.OUT && seg[o + 2] !== ACT.TRANSIT) continue;
       st[0] = seg[o + 2]; st[1] = seg[o + 3]; st[2] = seg[o + 4]; st[3] = (h - seg[o]) / Math.max(1e-6, seg[o + 1] - seg[o]);
       const c = visibleChunk(P, st, h);
-      if (c >= 0) {
-        Y[b][c] += P.realPerAgent; Gi[b][c] += P.realPerAgent; // 추정 실제 인원 단위
+      if (c >= 0 && !(ext && c === P.home[i])) {
+        Y[b][c] += RPA; Gi[b][c] += RPA; // 추정 실제 인원 단위
         F.out[b]++;
         if (st[0] === ACT.TRANSIT) { F.transit[b]++; if (st[2] === P.work[i]) F.toWork[b]++; else if (st[2] === P.home[i]) F.toHome[b]++; }
       }
@@ -79,12 +88,21 @@ function flowOf(F) {
   return { transit: out.map((o, b) => +(o > 0 ? tr[b] / o : 0).toFixed(3)), toWork: tr.map((t, b) => +(t > 0 ? (w[b] - hm[b]) / t : 0).toFixed(3)) };
 }
 const cWd = countOutdoor(100, false), cWe = countOutdoor(101, true);
-const wd = fit(smooth(cWd.Y)), we = fit(smooth(cWe.Y));
+// 바깥 통근자는 따로 맞춰 가중치를 더한다. 한꺼번에 맞추면 주민 몫의 가중치가 일자리 쪽으로 옮겨 가 일자리가 적은 곳(지방 해변 등)의 인파가 줄어든다.
+const cX = PX ? countOutdoor(100, false, PX, true) : null;
+const addFit = (a, b, Ya, Yb) => {
+  const W = a.W.map((w, t) => w.map((v, k) => +(v + b.W[t][k]).toPrecision(4)));
+  const R2 = Ya.map((ya, t) => { let m = 0, ssr = 0, sst = 0; const y = ya.map((v, c) => v + Yb[t][c]); for (const v of y) m += v; m /= y.length; for (let c = 0; c < y.length; c++) { let q = 0; for (let k = 0; k < FEATURES.length; k++) q += W[t][k] * X[c][k]; ssr += (y[c] - q) ** 2; sst += (y[c] - m) ** 2; } return +(sst ? 1 - ssr / sst : 1).toFixed(3); });
+  return { W, R2 };
+};
+const fitWd = (Ya, Yb) => { const A = smooth(Ya), f = fit(A); if (!Yb) return f; const B = smooth(Yb); return addFit(f, fit(B), A, B); };
+const wd = fitWd(cWd.Y, cX?.Y), we = fit(smooth(cWe.Y));
+// 이동 방향 곡선(flow)은 주민만으로 둔다(단순화): 지방 군중도 이 곡선을 쓰는데 서울로 들어오는 통근 흐름은 서울에만 해당한다.
 // 묶음별 곡선(같은 평활, 같은 비음수 최소제곱), 런타임은 청크 묶음 비율로 군중 아키타입 묶음을 고름
-const gWd = cWd.G.map(Y => fit(smooth(Y))), gWe = cWe.G.map(Y => fit(smooth(Y)));
+const gWd = cWd.G.map((Y, g) => fitWd(Y, cX?.G[g])), gWe = cWe.G.map(Y => fit(smooth(Y)));
 const out = {
   version: 1, estimated: true,
-  source: `scripts/bake-citizen-curves.mjs, offline agent simulation (scripts/lib/citizen-sim.mjs, ${N} agents, seed ${SEED}) over public/data/citizens/capacity.bin; behavioural schedule assumptions, not measured living-population data`,
+  source: `scripts/bake-citizen-curves.mjs, offline agent simulation (scripts/lib/citizen-sim.mjs, ${N} agents${PX ? ' + ' + PX.N + ' weekday inbound commuters' : ''}, seed ${SEED}) over public/data/citizens/capacity.bin; behavioural schedule assumptions, not measured living-population data`,
   features: FEATURES, bucketHours: 0.5,
   weekday: wd.W, weekend: we.W, fitR2: { weekday: wd.R2, weekend: we.R2 },
   groups: { names: GROUPS, weekday: gWd.map(g => g.W), weekend: gWe.map(g => g.W) },

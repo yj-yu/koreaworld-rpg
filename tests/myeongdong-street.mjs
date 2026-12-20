@@ -27,6 +27,15 @@ assert.equal(meta.treePts.length,plan.trees.length);
 assert.deepEqual(json('seoul-markets').find(a => a.id==='myeongdong-central').v,
   plan.openCounters.map(i => plan.stalls[i]));
 assert.equal(new Set(plan.openCounters).size,19);
+// lights out after trading hours (street realism round 23): every cart is listed for the runtime mask, and only cart vertices are switched
+assert.deepEqual(json('seoul-markets').find(a => a.id==='myeongdong-central').all,plan.stalls);
+{
+  const src = String(read('app-ext/rooftops.js'));
+  assert.ok(src.includes("totalEmissiveRadiance *= vStallOn;") && src.includes('stallHours(592, 421)'),'cart lamps follow streetStallHours');
+  const lit = new Function('Mmin','return '+src.match(/const stallLit = ([^\n]+);/)[1])(Math.min);
+  assert.equal(lit(3,[15,22]),0); assert.equal(lit(22,[15,22]),0); assert.equal(lit(20,[15,22]),1); assert.equal(lit(12,null),0);
+  assert.ok(lit(21.7,[15,22]) > .3 && lit(21.7,[15,22]) < .6);
+}
 const stats = inspectGlb(read(meta.glb));
 assert.deepEqual(stats.textures.map(t => [t.w,t.h]),[[1024,1024]]);
 assert.ok(stats.bytes<790*1024 && stats.tris<35100);

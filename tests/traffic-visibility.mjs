@@ -398,6 +398,42 @@ try {
   }
   assert.ok(choices.has(exit) && [...choices].some(n=>n?.ring), 'cars always ignore one of the two ways out');
   console.log('[PASS] ground circle below a parallel deck and clear outer lane');
+
+  // Mapo Bridge spans several chunks. Two cars request the same edge
+  // while the far bank is missing, then while its collision grid warms.
+  clearCars();
+  const mapo=street(-3260,3318,-4156,4021);
+  assert.ok(mapo.bridge && !mapo.cr);
+  st.pos.set(-3330,20,3380);
+  for (const [car,d] of [[a,45],[taxi,90]]) {
+    startOn(car,mapo,0,[d,8,0,3,-3260+d*mapo.dx0,20,3318+d*mapo.dz0,mapo.dx0,mapo.dz0]);
+  }
+  let loaded=false, ready=false, deferrals=0, scans=0;
+  const farChunk=Math.floor(mapo.pts.at(-2)/500);
+  const defer=()=>{ deferrals++; return false; };
+  coll.hasRoad=tx=>tx!==farChunk || loaded || defer();
+  coll.roadReady=x=>Math.floor(x/500)!==farChunk || ready || defer();
+  coll.kindAt=(_x,_z,bridge)=>{ if(bridge) scans++; return 1; };
+  for (const stage of ['missing road','cold grid']) {
+    deferrals=0;
+    traffic.update(1/30,st.pos);
+    assert.equal(scans,0,stage+' must not scan even the loaded end');
+    assert.equal(deferrals,1,stage+' must defer both cars together');
+    assert.equal(mapo.crA,null);
+    loaded=true;
+  }
+  ready=true;
+  traffic.update(1/30,st.pos);
+  const sections=Math.ceil(mapo.L/15)+1;
+  const probes=sections*((mapo.w+20)/.5+1); // 10 m beyond each side, both endpoints included
+  assert.equal(mapo.crA.length,sections);
+  assert.ok(mapo.crA.every(width=>width===mapo.w/2+1) && mapo.clA.every(width=>width===mapo.w/2+1));
+  assert.equal(scans,probes);
+  const measured=mapo.crA;
+  traffic.update(1/30,st.pos);
+  assert.equal(mapo.crA,measured);
+  assert.equal(scans,probes);
+  console.log('[PASS] Mapo Bridge defers incomplete curb scans and retries once road data is ready');
 } finally {
   traffic.dispose();
   globalThis.fetch = fetch0;

@@ -22,7 +22,8 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  const styles = readFileSync('index.html', 'utf8').match(/<style>([\s\S]*?)<\/style>/)[1];
+  const styles = readFileSync('index.html', 'utf8').match(/<style>([\s\S]*?)<\/style>/)[1] +
+    '\n' + readFileSync('src/ui/map.css', 'utf8');
   const base = 'http://localhost/';
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -861,7 +862,16 @@ try {
   await page.evaluate(setupDrawer,{bonds:true});
   await replies.first().waitFor();
   await page.locator('#ni-close').tap();
-  await page.evaluate(() => window.bonds.messages(true));
+  await page.evaluate(async () => {
+    // Each visit jumps a full day while the real phone timer keeps ticking.
+    // Schedule unsolicited messages outside the scenario. dateTest.ring()
+    // still initiates the incoming call through the normal contact handler.
+    const key = 'seoulworld-rpg.phone.v1';
+    const saved = JSON.parse(localStorage.getItem(key) || '{}');
+    const afterVisits = window.at + 30 * 86400000;
+    localStorage.setItem(key, JSON.stringify({ ...saved, nextC: afterVisits, nextF: afterVisits }));
+    await window.bonds.messages(true);
+  });
   const offer = (h,d=40,offset=12) => page.evaluate(([h,d,offset]) => window.dateTest.call(h,d,offset),[h,d,offset]);
   const attended = () => page.evaluate(() => window.dateTest.meets());
   assert.equal(await offer(12.125),false,'workplace lunch');
@@ -1319,13 +1329,33 @@ try {
   await card.locator('.sd-grip').waitFor();
   const box = await card.boundingBox(), tip = await page.locator('#toast').boundingBox(), wish = await page.locator('#god-wish').boundingBox();
   assert.ok(box.y >= tip.y + tip.height && box.y + box.height <= wish.y, JSON.stringify({box,tip,wish}));
+  // A first teleport can announce a power while the citizen's opening choices are active.
+  const clearance = await page.evaluate(() => {
+    const tip = document.getElementById('toast');
+    tip.style.opacity = 0;
+    const wake = document.createElement('div');
+    wake.id = 'god-wake';
+    wake.style.cssText = 'position:fixed;height:100px';
+    document.body.appendChild(wake);
+    const gap = document.getElementById('god-vg').getBoundingClientRect().top - wake.getBoundingClientRect().bottom;
+    wake.remove();
+    tip.style.opacity = 1;
+    return gap;
+  });
+  assert.ok(clearance >= 4, 'the power notice clears the opening choices');
   const touch = await page.context().newCDPSession(page);
+  // Listen before swiping. During momentum scrolling the next tap can
+  // stop the fling instead of activating the button.
+  await card.evaluate(el => {
+    el.addEventListener('scrollend', () => { el.dataset.swipeDone = '1'; }, { once: true });
+  });
   for (let i = 0; i <= 6; i++) {
     await touch.send('Input.dispatchTouchEvent', { type:i ? 'touchMove' : 'touchStart',
       touchPoints:[{x:box.x + 40,y:box.y + box.height - 10 - i * 16}] });
   }
   await touch.send('Input.dispatchTouchEvent', {type:'touchEnd',touchPoints:[]});
-  await page.waitForFunction(() => document.querySelector('#god-vg')?.scrollTop > 0,null,{timeout:2000});
+  await page.locator('#god-vg[data-swipe-done]').waitFor({ timeout: 3000 });
+  assert.ok(await card.evaluate(el => el.scrollTop > 0), 'the swipe scrolled the choices');
   assert.equal((await card.boundingBox()).y,box.y,'scrolling moved the card');
   await card.locator('button.s').tap({ timeout:3000 });
   await card.waitFor({ state:'hidden',timeout:2000 });

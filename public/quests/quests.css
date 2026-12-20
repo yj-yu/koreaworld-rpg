@@ -8,6 +8,8 @@
   border-radius:14px; color:var(--task-text); font:500 var(--body-type)/1.45 var(--task-font);
   text-shadow:none; word-break:keep-all; overflow-wrap:anywhere;
 }
+/* 탐험 HUD가 붙기 전(시작 화면, 모듈을 못 불렀을 때)에는 가운데 메뉴(#topbar)와 그 아래 역 안내(#seoul-metro-prompt, 낮은 화면 top 44px) 밑에 둔다. */
+body:not(.explore) #quest-hud { top:88px; }
 #quest-hud button { all:unset; box-sizing:border-box; cursor:pointer; border-radius:9px; }
 body.explore #quest-hud .qh-top {
   display:flex; align-items:center; gap:8px; width:100%; font-size:var(--task-title);
@@ -45,6 +47,16 @@ body.explore.mb-port.road-drive #quest-hud { top:calc(var(--hud-top) + 42px); }
 body.explore.mb-land #quest-hud {
   right:auto; left:50%; transform:translateX(-50%); top:calc(var(--edge-y) + 46px);
   max-height:calc(100dvh - 150px); overflow:auto;
+}
+/* At a short desktop height the right-side quest card and station prompt
+   can both grow into the toolbar or each other. Keep them in separate bands. */
+@media (min-width:661px) and (max-height:600px) {
+  body.explore:not(.mb-touch) #quest-hud {
+    top:calc(var(--edge-y) + 64px); max-height:calc(100dvh - 260px); overflow:auto;
+  }
+  body.explore:not(.mb-touch) #seoul-metro-prompt {
+    inset:auto 12% 84px auto !important; max-width:min(360px,45vw);
+  }
 }
 #quest-modal { position: fixed; inset: 0; background: rgba(8,10,14,.78); display: none; align-items: center; justify-content: center; z-index: 9; }
 #quest-modal .qpanel { display: flex; flex-direction: column; zoom: var(--uiz,1); }

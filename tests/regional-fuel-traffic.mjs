@@ -1,3 +1,4 @@
+import { sampled } from './helpers/coverage.mjs';
 // [BLDG-A] V58 cars pulling in to the pumps of regional fuel stations and leaving (public/traffic-ext/lot-gates.js fuel lots, setFuel; the
 //   forecourts public/traffic-ext/fuel-stations.js draws: generic white canopy, no brand marks; estimated stations, visits and dwell):
 //  1. standing cars: staticSlots(cb) is the slot rule fuel-stations.js update() draws (its car instances, all stations of both files, by day)
@@ -179,7 +180,7 @@ async function runtime(LAT, LON) {
   const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full = new Map();
   for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
     const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
-    full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+    full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
   }
   const loaded = new Map(); let cc = 1;
   const streamer = {
@@ -210,7 +211,9 @@ async function runtime(LAT, LON) {
   for (const k of full.keys()) loaded.set(k, full.get(k)); cc++;
   const M = new THREE.Matrix4(), V = new THREE.Vector3();
   let hit = 0, onRoad = 0, slotOff = 0, outside = 0, lot = null;
+  let frames = 0;
   for (let k = 0; k < 360 * 30; k++) {
+    frames++;
     T.update(1 / 30, st.pos, null, null);
     if (k % 30 === 29) { for (const a of FA) a.update(1, st.pos, 'noon'); await new Promise(r => setTimeout(r, 1)); }
     const G = T.lotGates; if (!G || k % 3) continue;
@@ -226,13 +229,18 @@ async function runtime(LAT, LON) {
       const F = foot([a.x, a.z, a.yaw], a.j);
       for (const g of T.agents) if (g.active && g.edge && Math.hypot(g.motion[4] - a.x, g.motion[6] - a.z) < 12 && sat(F, foot([g.motion[4], g.motion[6], Math.atan2(g.motion[7], g.motion[8])], 0), 0.2)) hit++;
     }
+    if (sampled && onRoad && k % 30 === 0) {
+      const s = T.stats().lotGates;
+      if (s.parks >= 1 && s.gone >= 1) break;
+    }
   }
   const S = T.stats().lotGates;
   console.log(`[info] ${JSON.stringify(S)}; lanes ${L0.stalls.length}, ${onRoad} mover samples on the road, ${hit} overlapping traffic, ${outside} lot samples off the forecourt, ${slotOff} slots off`);
   assert.ok(lot?.lot.wIn, 'kerb lanes traced');
   assert.ok(S.parks >= 1 && S.gone >= 1, 'cars pull in and leave');
   assert.equal(slotOff, 0, 'every shown actor drawn at its place');
+  assert.ok(onRoad > 0, 'observed moving cars on the road');
   assert.equal(hit, 0, 'no traffic car overlaps a mover on the road');
   assert.equal(outside, 0, 'the lot part of every way on the forecourt or its driveway');
-  console.log(`[result] ${LAT.toFixed(5)},${LON.toFixed(5)} ${L0.stalls.length} lanes: ${S.arrivals} in, ${S.parks} filled, ${S.departures} out, ${S.gone} gone in 6 min, ${onRoad} road samples, 0 overlapping traffic`);
+  console.log(`[result] ${LAT.toFixed(5)},${LON.toFixed(5)} ${L0.stalls.length} lanes: ${S.arrivals} in, ${S.parks} filled, ${S.departures} out, ${S.gone} gone in ${Math.ceil(frames / 30)} s, ${onRoad} road samples, 0 overlapping traffic`);
 }

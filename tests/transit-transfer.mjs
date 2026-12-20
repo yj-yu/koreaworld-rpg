@@ -17,7 +17,13 @@ const wallet = { stats: () => ({ won }), addWon(n) { won += n; } };
 const tr = { agents: [], get riding() { return riding; }, nearestBus: () => ({ agent: {} }), toggleBusRide: () => { riding = { lineNo: 1 }; return true; } };
 const streamer = { nearestRoad: () => null }, coll = { roofAt: () => -Infinity };
 const ci = await createCityInteract({ THREE, st, keys: new Set(), camera: new THREE.PerspectiveCamera(), scene: new THREE.Scene(), velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => null, toast() {}, toLL: () => [37.5, 127], quests: async () => wallet, traffic: () => tr, streamer, coll, subway: () => ({ toggleModal() {} }) });
-const all = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : all(cls, e));
+const find = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : find(cls, e));
+// a priced row is picked first and paid with the confirm button (city-interact.js show): one press here does both
+const all = (cls, el = D.body) => {
+  const r = find(cls, el);
+  if (cls === 'ci-row') for (const b of r) if (b.attrs && 'aria-pressed' in b.attrs && !b.twoStep) { const pick = b.onclick; b.twoStep = true; b.onclick = () => { pick(); return find('ci-confirm').at(-1).onclick(); }; }
+  return r;
+};
 const text = () => all('ci-sub').map(e => e.textContent).join(' | ');
 const tick = n => { for (let i = 0; i < n; i++) ci.update(0.2); };
 const gate = async () => { await ci.run({ kind: 'subway', s: { name: '시청' }, x: 0, z: 0 }); const t = text(); await tapGate(all, () => won); return t; };

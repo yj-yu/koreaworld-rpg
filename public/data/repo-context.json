@@ -42,7 +42,7 @@
       }
     ],
     "architecture": {
-      "clientBundle": "src/ (Vite bundle, strict bootJS < 300 KB, totalJS < 400 KB)",
+      "clientBundle": "src/ (Vite bundle, strict bootJS < 300 KB, totalJS < 450 KB)",
       "lazyModules": "public/ (phone, gov, economy, population, social, whatif, twin, god, npc, traffic-ext, nationsim)",
       "gpuServerBackbone": "research/nationsim/backbone.py (single RTX 5080 16 GB VRAM, HTTP+WS /healthz, /api/stats, /api/world, /api/chat, /api/context, /api/oracle)",
       "aiConnector": "public/phone/ai.js + window.__koopAgent (Claude, GPT, Gemini, OpenAI-compatible, RTX 5080 backbone, offline fallback)"
@@ -51,10 +51,10 @@
   "digitalTwin": {
     "measured": {
       "buildings": 660589,
-      "roads": 193158,
+      "roads": 193165,
       "heightSurveyedSharePct": 86.21,
-      "heightEstimatedCount": 91106,
-      "landmarksRegistered": 1472,
+      "heightEstimatedCount": 91111,
+      "landmarksRegistered": 1476,
       "publicDataSourcesCount": 18,
       "validationGroups": [
         "생활인구: 시민 시뮬레이션 vs 서울 생활인구",

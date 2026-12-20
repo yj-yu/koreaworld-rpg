@@ -1,3 +1,4 @@
+import { sampled } from './helpers/coverage.mjs';
 // 자동 주행(Z) 점검: 플레이어 차가 실제 청크 차도 안에서, 차로 가운데로, 신호를 지키고, 다른 차와 겹치지 않고 목적지까지 간다.
 // Usage: node tests/autopilot-drive.mjs   (AP_ALL=1 10곳, AP_ONLY=이름(쉼표로 여러 곳), AP_DEBUG=1 자세히, AP_HB=1 급제동 위치, AP_PATH=1 경로)
 // 차량 물리는 src/fleet/index.js updateGroundVehicle의 지상 주행 식을 그대로 옮겨 쓴다(경사,건물 충돌 제외).
@@ -164,12 +165,16 @@ try {
   await traffic.readySignals;
   const G = traffic.graph;
   const spec = FleetSpecs.sedan_c;
-  // 출발지 이름, 목적지 방향(m). CI는 앞 6곳, AP_ALL=1이면 10곳.
+  // 출발지 이름, 목적지 방향(m). PR과 야간은 큰길과 골목 진입,출발, 기본 6곳, AP_ALL=1이면 10곳.
   // 다섯째 값 'in'은 목적지가 골목 안(큰길에서 50 m 넘게), 'out'은 골목 안에서 출발.
   const all = [['강남역', [4377, 7606], 1200, 1500], ['신촌', 1300, -700], ['종로3가', 1800, 300], ['광화문', -900, 1700], ['골목 도착', [4377, 7606], 900, 700, 'in'], ['골목 출발', 'place:신촌', 900, -400, 'out'],
     ['서울대입구', 1400, -900], ['여의도', 1500, 900], ['잠실', -1600, 600], ['사당', -1200, -1100]]
     .map(t => t.length === 3 ? [t[0], place(t[0]), t[1], t[2]] : typeof t[1] === 'string' ? [t[0], place(t[1].slice(6)), ...t.slice(2)] : t);
-  const trips = all.filter(t => process.env.AP_ONLY ? process.env.AP_ONLY.split(',').includes(t[0]) : process.env.AP_ALL || all.indexOf(t) < 6);
+  const only = process.env.AP_ONLY?.split(',');
+  const sample = !only && !process.env.AP_ALL && sampled;
+  const trips = all.filter((t, i) => only ? only.includes(t[0]) :
+    sample ? i === 0 || t[4] === 'in' || t[4] === 'out' : process.env.AP_ALL || i < 6);
+  if (sample) assert.equal(trips.length, 3, 'main road and both alley directions');
   // 큰길(교통 그래프 c0..2)에서 minD..minD+80 m 떨어진 골목(c3,c4) 꼭짓점 중 (cx, cz)에 가장 가까운 것: [x, z, 방향x, 방향z]
   const alleyPoint = (cx, cz, minD) => {
     const X = traffic.apm.X, C = [];
@@ -325,13 +330,15 @@ try {
       }
       // 차선 규율: 차체가 차선(같은 방향 차로 경계)에 걸친 표본, 5초 넘게 걸친 표본, 양방향 도로 중앙선을 넘은 표본.
       // 교차로 20 m 안, 골목, 장애물을 비켜 가는 중(ov, nud)은 뺀다. 차로 경계는 차로 중심 사이 가운데다.
+      // 갈림길 앞에서 두 차로 중심이 차 폭보다 가깝게 모이는 구간은 경계로 세지 않는다: 어느 차로에 있어도 차체가 그 경계를 넘으므로 차선 규율을 잴 수 없다.
+      //   (2026-12-19: 종로3가 걸친 표본 81개 가운데 51개가 이런 구간이었고 main도 79개 가운데 46개로 같았다. 주행이 빨라져 표본 수가 줄면 비율만 올랐다.)
       if (!nearNode && Math.abs(v) > 2 && !e.al && !e.ys && !AP.ov && !AP.nud) {
         const X = traffic.apm.X, nL = X.laneCount(e), c = [];
         for (let l = 0; l < nL; l++) { const q = X.laneOff(e, l, 0.2, AP.s); if (!c.length || q - c[c.length - 1] > 0.5) c.push(q); }
         const o = []; X.sample(e, [AP.s], o);
         const lo = -(car.pos.x - o[0]) * o[3] + (car.pos.z - o[1]) * o[2], hw = spec.width / 2;
         let sd = false;
-        for (let l = 1; l < c.length; l++) { const b = (c[l - 1] + c[l]) / 2; if (lo - hw < b - 0.3 && lo + hw > b + 0.3) sd = true; }
+        for (let l = 1; l < c.length; l++) { if (c[l] - c[l - 1] < spec.width) continue; const b = (c[l - 1] + c[l]) / 2; if (lo - hw < b - 0.3 && lo + hw > b + 0.3) sd = true; }
         lnN++;
         if (lcE === e && lcL !== AP.lane) { lcN++; if (process.env.AP_LDBG) console.log(name, 'LC', e.id, lcL, '->', AP.lane, 'mob', AP.mobN | 0, 's', Math.round(AP.s), Math.round(e.L), 'v', v.toFixed(1)); } lcE = e; lcL = AP.lane;
         if (sd && process.env.AP_LDBG) { const tg = X.laneOff(e, AP.lane, spec.width, AP.s); console.log(name, 'strad', Math.abs(lo - tg) < 0.4 ? 'TGT' : 'MOV', e.id, e.w, e.sep | 0, e.ow | 0, 'n', nL, c.map(q => q.toFixed(1)).join(','), 'lo', lo.toFixed(2), 'tg', tg.toFixed(2), 'lane', AP.lane, 'lat', AP.lat.toFixed(2), 's', Math.round(AP.s), Math.round(e.L), 'v', v.toFixed(1), 't', Math.round(t)); }
@@ -382,7 +389,8 @@ try {
     if (r.name === '강남역') assert.equal(r.hits, 0, 'Gangnam station merge');
     assert.ok(r.laneDevAvg <= 0.4, `${r.name}: average ${r.laneDevAvg} m off the lane centre`);
     // 기준(2026-12-18 고치기 전): 차선에 걸친 표본 5~15%, 한 간선에서 차로를 오가 최대 11회/km.
-    assert.ok(r.straddlePct <= 10, `${r.name}: body over a lane line in ${r.straddlePct}% of samples`);
+    // 2026-12-19: 차 폭보다 좁게 모인 차로 사이를 경계에서 뺀 대신 한도를 10%에서 8%로 조였다 (여섯 구간 2.5 ~ 6.4%).
+    assert.ok(r.straddlePct <= 8, `${r.name}: body over a lane line in ${r.straddlePct}% of samples`);
     assert.ok(r.lcPerKm <= 4, `${r.name}: ${r.lcPerKm} lane changes per km`);
     assert.ok(r.maxLatAcc <= 9, `${r.name}: lateral acceleration ${r.maxLatAcc} m/s2`);
     assert.ok(r.hardBrakesPerKm <= 1.5, `${r.name}: ${r.hardBrakesPerKm} s of braking over 6 m/s2 per km`);

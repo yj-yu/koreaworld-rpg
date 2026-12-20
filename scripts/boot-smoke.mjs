@@ -1,5 +1,5 @@
 // 부트 스모크 검사: main에 푸시하기 전에 빌드된 dist/로 게임을 실제로 켜고 몇 초 굴려 본다.
-// 확인: 시작 버튼이 뜬다, 시작 후 6초 동안 플레이어,카메라 좌표가 유한하다, 걷기 입력 후에도 유한하다,
+// 확인: 시작 버튼이 뜬다, 시작과 이동 입력 전후에 플레이어와 카메라 좌표가 유한하다,
 // 콘솔 에러와 페이지 예외가 0건이다. 전체 성능 게이트(npm run perf)보다 훨씬 빨라 병합마다 돌린다.
 // 사용: npm run build 후 node scripts/boot-smoke.mjs (Python Playwright 필요, PYTHON 환경변수로 경로 지정 가능)
 import fs from 'node:fs';
@@ -38,9 +38,11 @@ probe = """() => { const g = window.__game, p = g?.st?.pos, c = g?.camera?.posit
 out = {"errors": errors, "samples": []}
 with sync_playwright() as p:
     b = p.chromium.launch(**kw)
-    pg = b.new_page(viewport={"width": 960, "height": 540})
+    pg = b.new_page(viewport={"width": 960, "height": 540}, reduced_motion="reduce")
     pg.route("https://cdn.jsdelivr.net/**", lambda r: r.fulfill(status=200, body="", content_type="text/css"))
     pg.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+    pg.on("request", lambda req: errors.append("Unexpected PC asset request: " + req.url)
+          if any(s in req.url for s in ("/tools/pc/", "/apps/unreal/", "/pc-ue/", "/out/pc/", "/pc-staging/", "/web-staging/", "/pc-native/", "/pc-export/")) else None)
     pg.on("console", lambda m: errors.append("console.error: " + m.text) if m.type == "error" else None)
     t0 = time.time()
     if os.environ.get("BOOT_TRACE"):
@@ -50,7 +52,11 @@ with sync_playwright() as p:
           new MutationObserver(() => console.log('[boot]', label.textContent)).observe(label, {childList:true, subtree:true});
         })""")
     pg.goto(url, wait_until="domcontentloaded", timeout=20000)
-    pg.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=60000)
+    try:
+        pg.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=60000)
+    except Exception:
+        print("Errors during startup:", errors[:10], file=sys.stderr)
+        raise
     out["bootMs"] = int((time.time() - t0) * 1000)
     # The rotating story must leave real progress and diagnostics reachable.
     assert pg.evaluate("window.__game.renderer.getContext() instanceof WebGL2RenderingContext"), "missing WebGL2"
@@ -67,14 +73,25 @@ with sync_playwright() as p:
     pg.click("#ld-scene")
     assert not pg.is_visible("#lmsg") and pg.inner_text("#ld-scene").strip()
     assert pg.evaluate("window.__game.renderer.info.render.frame") == before, "3D world running behind start screen"
+    # Smoke tests need real WebGL output, not a full-resolution benchmark.
+    # Keep the CSS viewport and camera aspect; measure full resolution in perf.
+    pg.evaluate("window.__game.renderer.setPixelRatio(0.25)")
     pg.click("#start")
-    for i in range(6):
-        pg.wait_for_timeout(1000)
-        out["samples"].append(pg.evaluate(probe))
-        if os.environ.get("BOOT_TRACE"):
-            print("world frames", pg.evaluate("window.__game.worldFrames"), file=sys.stderr, flush=True)
-    pg.keyboard.down("KeyW"); pg.wait_for_timeout(1500); pg.keyboard.up("KeyW")
+    # Wait for observed world frames, including one with W held and another
+    # after release. A wall-clock sleep cannot guarantee either on SwiftShader.
+    pg.wait_for_function("() => window.__game.worldFrames >= 2 && getComputedStyle(document.getElementById('loading')).display === 'none'", timeout=45000)
     out["samples"].append(pg.evaluate(probe))
+    pg.keyboard.down("KeyW")
+    try:
+        frame = pg.evaluate("window.__game.worldFrames")
+        pg.wait_for_function("f => window.__game.worldFrames > f && window.__game.keys.has('KeyW')", arg=frame, timeout=20000)
+        out["samples"].append(pg.evaluate(probe))
+    finally:
+        pg.keyboard.up("KeyW")
+    frame = pg.evaluate("window.__game.worldFrames")
+    pg.wait_for_function("f => window.__game.worldFrames > f && !window.__game.keys.has('KeyW')", arg=frame, timeout=20000)
+    out["samples"].append(pg.evaluate(probe))
+    out["frames"] = pg.evaluate("window.__game.worldFrames")
     assert pg.evaluate("window.__game.renderer.info.render.frame") > before, "3D world failed to start"
     assert pg.evaluate("window.__game.worldFrames > 0"), "no City frame rendered"
     b.close()
@@ -98,4 +115,4 @@ const fails = [];
 if (bad >= 0) fails.push(`플레이어,카메라 좌표가 유한하지 않음 (샘플 ${bad}): ${JSON.stringify(r.samples[bad])}`);
 if (r.errors.length) fails.push(`콘솔 에러 ${r.errors.length}건:\n  ` + r.errors.slice(0, 10).join('\n  '));
 if (fails.length) { console.error('[FAIL] boot smoke\n' + fails.join('\n')); process.exit(1); }
-console.log(`[PASS] boot smoke: boot ${r.bootMs} ms, 7.5 s 진행 후 좌표 유한 ${JSON.stringify(r.samples.at(-1).v)}, 콘솔 에러 0건`);
+console.log(`[PASS] boot smoke: boot ${r.bootMs} ms, ${r.frames} frames, W 입력 전후 좌표 유한 ${JSON.stringify(r.samples.at(-1).v)}, 콘솔 에러 0건`);

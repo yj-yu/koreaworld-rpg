@@ -1,8 +1,7 @@
 // Capture the first indoor module fetch, before any room content can render.
 export const views = { pc: [1280, 720, false], mobile: [390, 844, true], landscape: [844, 390, true] };
 
-export async function run({ page, url, side, capture }) {
-  await page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
+export async function prepareCitizen(page) {
   await page.route('**/data/npc/spawn-pool.json', async route => {
     const response = await route.fetch();
     const data = await response.json();
@@ -11,6 +10,11 @@ export async function run({ page, url, side, capture }) {
     data.c[0][1][0].splice(0, 2, 11.067, 11.08);
     await route.fulfill({ json: data });
   });
+}
+
+export async function run({ page, url, side, capture }) {
+  await page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { get: () => false }));
+  await prepareCitizen(page);
   const target = new URL(url);
   target.searchParams.set('lang', 'ko');
   await page.goto(target.href, { waitUntil: 'domcontentloaded' });

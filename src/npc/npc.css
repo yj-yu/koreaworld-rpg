@@ -293,6 +293,15 @@ body.mb-touch #hud:not(.xp) #hud-me .hm-k { display: none; }
 /* 16차 비평: 'Ho…   , Arrived ✓, Yeongd…'. 이름 칸이 최소 폭(3.2em)까지 눌리고 말줄임이 한 글자를 못 넣어 빈칸이 남았다.
    도착한 칸의 목적지는 지금 서 있는 곳이라 접힌 카드에서는 빼고(펼치면 보임) 이름을 살린다 */
 body.mb-touch #hud:not(.xp) #hud-me .hm-a > .hm-o ~ .hm-p { display: none; }
+/* 20차 비평: 폰 시작 화면에서 목적지(.hm-p)가 13 px까지 눌려 '0m ↑,...'만 보이고 일과 이름도 'Walking th...'로 잘렸다.
+   접힌 카드에서는 목적지를 둘째 줄로 내린다 (앞 쉼표 .hm-cm 없이). 한 줄이 더 생기는 대신 일과 이름과 목적지가 다 보인다 */
+body.mb-touch #hud:not(.xp) #hud-me .hm-a { flex-wrap: wrap; row-gap: 0; }
+body.mb-touch #hud:not(.xp) #hud-me .hm-a > .hm-p { flex: 1 0 100%; min-width: 0; margin-left: 0; }
+body.mb-touch #hud:not(.xp) #hud-me .hm-cm { display: none; }
+/* 가로 폰(높이 340 px 안팎)은 둘째 줄이 소원, 힘 카드와 겹친다 (ui:overlap sland). 접힌 카드는 한 줄로 두고 목적지는 펼칠 때 (눌러서 펼침).
+   탐험 HUD(body.explore, src/ui/exploration.css)는 일과 이름 아래 줄에 거리를 두므로 한 줄로 묶지 않는다 (묶으면 거리가 ▾ 오른쪽으로 떨어졌다, ui:visual 20차) */
+body.mb-touch.mb-land:not(.explore) #hud:not(.xp) #hud-me .hm-a { flex-wrap: nowrap; }
+body.mb-touch.mb-land #hud:not(.xp) #hud-me .hm-a > .hm-p { display: none; }
 body.mb-touch #hud.xp #hud-me > div { white-space: normal; }
 /* 펼친 장소 카드가 길어지면 그 자리의 안내 카드와 말풍선은 잠시 숨기고(9초), 알림은 카드 바로 아래로 (--hudb: src/main.js) */
 body.mb-touch:has(#hud.xp #hud-me:not([hidden])) :is(#ui-coach, #god-vg, #npc-life, #god-wish:not(.min)) { visibility: hidden !important; }

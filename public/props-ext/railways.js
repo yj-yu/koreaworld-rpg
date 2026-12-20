@@ -701,6 +701,8 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
     trackNear(x, z, r) { return gridNear(tG, x, z, r); },
     // [BLDG-A] V77 a drawn bridge (viaduct) track point within r m (at most 20) of (x, z), or null
     deckNear(x, z, r) { return gridNear(tG, x, z, r, 1); },
+    // drawn bridge (viaduct) track points [x, z, rail y, 1] with a 20 m cell in the box (x0, z0) to (x1, z1) (viaduct-lights.js)
+    decks(x0, z0, x1, z1) { const out = []; for (let gx = Math.floor(x0 / 20); gx <= Math.floor(x1 / 20); gx++) for (let gz = Math.floor(z0 / 20); gz <= Math.floor(z1 / 20); gz++) for (const s of tG.get(gx + ',' + gz) || []) if (s[3]) out.push(s); return out; },
     // [BLDG-A] V80 ground track segments [ax, az, bx, bz] (world x, z; states 0 and 2, no bridges) with a 20 m cell in the box (x0, z0)
     //   to (x1, z1); version: a new number each time the near track is rebuilt (the player moved on), for layers that cache by it
     segs(x0, z0, x1, z1) { const out = new Set(); for (let gx = Math.floor(x0 / 20); gx <= Math.floor(x1 / 20); gx++) for (let gz = Math.floor(z0 / 20); gz <= Math.floor(z1 / 20); gz++) for (const s of sG.get(gx + ',' + gz) || []) out.add(s); return [...out]; },

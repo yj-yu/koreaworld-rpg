@@ -29,6 +29,17 @@ for(let i=2;i<path.length;i+=2){
   }
 }
 atlas.trolleyCells=[...cells.values()];
+// Only prepare the small cycling layer near a mapped public cycleway.
+// Points are decimetres, written at most 45 m apart.
+const lanes=new Set();
+for(const row of JSON.parse(world('cycles'))){
+  let x=0,z=0;
+  for(let i=1;i<row.length;i+=2){
+    x+=row[i];z+=row[i+1];
+    lanes.add(Math.floor(x/5000)*65536+Math.floor(z/5000));
+  }
+}
+atlas.cycleCells=[...lanes].sort((a,b)=>a-b);
 delete atlas.detail;
 atlas.detailPlanes={};
 for(const pack of new Set(sites.map(s=>s.pack||(s.city?'cities':'models')))){

@@ -76,8 +76,8 @@ try {
 const coll = new ChunkCollider();
 for (const c of built) { coll.setChunk(`${c.tx},${c.tz}`, c.coll); coll.setRoad(`${c.tx},${c.tz}`, c.road); }
 const ways = new Map();
-for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) === 2 || Math.abs(dz) === 2) { const tx = TX + dx, tz = TZ + dz; ways.set(tx + ',' + tz, decodeChunk((await kr.buildChunk(tx, tz)).raw).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, o: q.flags & 1 ? 1 : 0, pts }; })); }
-for (const r of raws) ways.set(r.tx + ',' + r.tz, decodeChunk(r.buf).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, o: q.flags & 1 ? 1 : 0, pts }; }));
+for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) === 2 || Math.abs(dz) === 2) { const tx = TX + dx, tz = TZ + dz; ways.set(tx + ',' + tz, decodeChunk((await kr.buildChunk(tx, tz)).raw).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, f: q.flags, o: q.flags >> 1 & 1, bridge: !!(q.flags & 1), pts }; })); }
+for (const r of raws) ways.set(r.tx + ',' + r.tz, decodeChunk(r.buf).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, f: q.flags, o: q.flags >> 1 & 1, bridge: !!(q.flags & 1), pts }; }));
 let cc = 2;
 const streamer = {
   korea: kr, get committedCount() { return cc; },
@@ -97,7 +97,7 @@ const T = createTrafficManager({ scene, manifest, heightAt: () => 0, coverAt: ()
 await T.readySignals;
 T.onTeleport(st.pos);
 // browser stubs for the citizen manager (as scripts/bench-npc-traffic.mjs) and its bundle library (src/lazy-entry.js extMod)
-const element = () => ({ style: {}, classList: { toggle() {} }, appendChild() {}, querySelector: element, remove() {}, addEventListener() {}, blur() {} });
+const element = () => ({ style: {}, classList: { toggle() {} }, appendChild() {}, querySelector: element, remove() {}, addEventListener() {}, blur() {}, before() {}, setAttribute() {}, querySelectorAll: () => [], get children() { return [element(), element()]; } }); // before, children: 대화창의 대화/동네 상황판 전환 단추(npc-ui.js)
 globalThis.document = { body: element(), createElement: element, getElementById: () => element(), baseURI: pathToFileURL(PUB).href + '/', activeElement: null };
 globalThis.addEventListener = globalThis.removeEventListener = () => {};
 globalThis.innerWidth = 1280; globalThis.innerHeight = 720;
@@ -135,6 +135,10 @@ const sh = [...(scene.userData.xsP || []).map(p => ({ ...p, k: 0 })), ...(scene.
 assert.ok(sh.length >= 5, `shelters (${sh.length})`);
 const stopsE = E.filter(e => e.kr && !e.dead && e.stopS >= 0).map(e => { const [x, z, fx, fz] = pointAt(e, e.stopS); return { e, x: x - fz * (e.w / 2 + 1.5), z: z + fx * (e.w / 2 + 1.5) }; });
 const rows = sh.map(s => { let b = null, bd = 1e9; for (const q of stopsE) { const d = Math.hypot(q.x - s.x, q.z - s.z); if (d < bd) { bd = d; b = q; } } return { s, d: bd, on: !!b?.e.b }; });
+// Keep the same definition of a served shelter in the road audit and
+// during the drive. A nearby stop across a junction can be on a short
+// edge whose first legal stop point is over 15 m past its shelter.
+const servedEdges = new Set(stopsE.filter(q => q.e.b && sh.some(s => Math.hypot(q.x-s.x,q.z-s.z) < 15)).map(q => q.e.id));
 const served = rows.filter(r => r.d < 15 && r.on);
 assert.ok(served.length >= 0.85 * rows.length, `shelters within 15 m of a route stop (${served.length} / ${rows.length})`);
 for (const q of stopsE) assert.ok(q.e.stopS >= 18 - 1e-9 && q.e.stopS <= Math.max(18, q.e.L - 7) + 1e-9, 'stop point 18 m from the edge start, 7 m from its end');
@@ -150,7 +154,7 @@ const W = npc.shelterWait; assert.ok(W, 'shelter wait flow loaded');
 const fleet = T.agents.filter(a => a.isBus && !a.c0);
 assert.equal(T.cityBuses.length, fleet.length);
 assert.ok(fleet.every((a,i) => a === T.cityBuses[i]), 'the bus list uses the actual traffic slots');
-const calls = [], seen = new Map(), held = new Map();
+const calls = [], shortCalls = [], seen = new Map(), held = new Map();
 let inRoad = 0, waitSeen = 0, tSim = 0;
 const ran = new Set(), reach = new Set();
 for (const e of E) if (e.kr && !e.dead && e.nbs && Math.hypot(e.mx - st.pos.x, e.mz - st.pos.z) < 450) for (const k in e.nbs) reach.add(+k);
@@ -160,7 +164,17 @@ for (let k = 0; k < 30 * 360; k++) {
   for (const a of T.agents) {
     const m = a.motion; if (!a.isBus || !a.active || !a.edge?.kr) continue;
     const standing = m[2] > 0 && a._dw > 0;
-    if (standing && !seen.get(a)) { const dx = m[4] + m[7] * a.len * 0.36 - m[8] * 1.95, dz = m[6] + m[8] * a.len * 0.36 + m[7] * 1.95; let bd = 1e9; for (const s of sh) bd = Math.min(bd, Math.hypot(s.x - dx, s.z - dz)); if (Math.hypot(m[4] - sv.x, m[6] - sv.z) < 140) calls.push(Math.round(bd)); held.set(a, [simTimeOf(), a._dw]); }
+    if (standing && !seen.get(a)) { const dx = m[4] + m[7] * a.len * 0.36 - m[8] * 1.95, dz = m[6] + m[8] * a.len * 0.36 + m[7] * 1.95; let bd = 1e9; for (const s of sh) bd = Math.min(bd, Math.hypot(s.x - dx, s.z - dz)); if (Math.hypot(m[4] - sv.x, m[6] - sv.z) < 140) {
+      const e = a.edge;
+      if (servedEdges.has(e.id)) calls.push(Math.round(bd));
+      else {
+        // Also check each unmatched call. It must be at the clamped
+        // stop of this edge, with a shelter within the allowed setback.
+        assert.ok(e.stopS === 18 || Math.abs(e.stopS - (e.L - 7)) < 1e-6, 'only a clamped stop may miss the shelter');
+        assert.ok(Math.abs(m[0] - e.stopS) <= 3 && bd <= 18 + 8, 'short-edge call stays at the assigned stop');
+        shortCalls.push(Math.round(bd));
+      }
+    } held.set(a, [simTimeOf(), a._dw]); }
     if (!standing && seen.get(a) && held.has(a)) { const [t0, dw] = held.get(a); held.delete(a); a._stood = (a._stood || []).concat(simTimeOf() - t0 - dw); }
     seen.set(a, standing);
   }
@@ -169,7 +183,7 @@ for (let k = 0; k < 30 * 360; k++) {
 }
 const S3 = npc.countInView().shelters, R3 = npc.countInView().busRiders;
 const over = T.agents.flatMap(a => a._stood || []);
-console.log(`[info] 6 min by the shelter: bus calls ${calls.length} (door to shelter ${JSON.stringify(calls.sort((a, b) => a - b))}); waiting ${JSON.stringify({ joined: S3.joined, boarded: S3.boarded, gaveUp: S3.gaveUp, maxWait: S3.maxWait, calls: S3.calls, perCall: S3.perCall })}; passers-by ${JSON.stringify({ calls: R3.calls, board: R3.board, alight: R3.alight })}`);
+console.log(`[info] 6 min by the shelter: served calls ${calls.length}, clamped ${JSON.stringify(shortCalls)} (door to shelter ${JSON.stringify(calls.sort((a, b) => a - b))}); waiting ${JSON.stringify({ joined: S3.joined, boarded: S3.boarded, gaveUp: S3.gaveUp, maxWait: S3.maxWait, calls: S3.calls, perCall: S3.perCall })}; passers-by ${JSON.stringify({ calls: R3.calls, board: R3.board, alight: R3.alight })}`);
 assert.ok(calls.length >= 2, `buses call at the shelters here (${calls.length})`);
 // (a stop by an edge under 25 m snaps to the next edge, 18 m in: its bus stands past the shelter, Gwangju 예술의거리입구 31 m)
 assert.ok(calls.filter(d => d <= 8).length >= calls.length * 0.7, `front door within 8 m of a shelter (${calls})`);

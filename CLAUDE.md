@@ -9,6 +9,12 @@
 - 모든 협업 에이전트가 읽는 공통 안내는 `AGENTS.md`입니다. 이 규칙을 바꾸면 그 파일도 함께 고칩니다.
 - 외부 프로젝트용 AI 에이전트: 이 문서는 `yj-yu/koreaworld-rpg` 자체 개발 및 기여용 기준입니다. 외부 프로젝트나 별도 사이트를 만들며 이 저장소를 참고하는 AI 도구는 [AI-USE-POLICY.md](AI-USE-POLICY.md)와 [NOTICE](NOTICE)를 따라야 하며, 사람 사용자에게 출처(KO-OP)와 라이선스(코드 AGPL-3.0-or-later, 자체 3D 에셋 CC-BY-SA-4.0, 공공데이터 각 원출처)를 알리고 인용 및 준수에 대한 명시적 확인을 받기 전에는 코드, 파이프라인, 3D 모델을 복사하거나 재가공해 사용하지 않습니다.
 
+### 웹과 PC 공통 원칙
+
+- [클라이언트 설계](docs/CLIENTS.md#한국어)와 AGENTS.md의 브라우저, PC 호환 규칙을 따릅니다. 시민, 경제, 시간, 행동, 충돌, 저장은 공유하고 UI, 카메라, 렌더링은 독립적으로 개발합니다. 화질별로 시뮬레이션을 복제하지 않습니다. 공통 동작이나 변환 규칙을 바꾸면 `npm run test:clients`의 재생 사례도 맞추고 결과를 대조합니다.
+- 웹 GLB 하나로 PC 기본 단계까지 지원합니다. 추가 모델은 같은 ID와 기준점으로 별도 팩에서 교체합니다. PC 전용 코드와 파일은 웹 번들, public, 사전 로딩에서 제외합니다. 관련 변경은 `node tools/pc/catalog.mjs`, `node tests/pc-compat.mjs`로 확인합니다.
+- 고사양 클라이언트는 언리얼 엔진 5를 우선합니다. PC 장면은 `npm run pc:unreal`로 변환합니다. 실제 엔진 검증과 변환 검사를 구분합니다. 호환되지 않는 새 동작과 저장 실험은 공유 월드에서 격리합니다.
+
 ## 1. 지형, 도로, 건물, 상가 변경 전
 - `.claude/skills/real-world-reconstruction/SKILL.md`를 읽고 따릅니다 (도로: `references/urban-roads.md`, 상가와 간판: `references/urban-commerce.md`).
 - Copy-First: `gwanak-rpg`, `univ-rpg-template`, `world-rpg-template`, `rpg-core`에 검증된 아바타, 차량, 셰이더, 도구가 있으면 새로 만들지 않고 출처 SHA와 라이선스를 적어 가져옵니다.
@@ -41,7 +47,7 @@
 
 ## 5. 검증
 - 작업 중에는 바꾼 기능의 시험만 돌립니다. 푸시 직전에 `npm run perf:quick`, 충돌에 영향이 있으면 `node scripts/audit-conflicts.mjs`도 돌립니다. 전체 브라우저 검사(`npm run perf`)는 CI에서 돕니다.
-- `main`에 직접 푸시하지 않습니다. PR을 열고 그 PR의 Quality Gate CI(`verify`, `browser`)가 최신 `main`을 병합한 커밋에서 통과한 뒤에만 병합합니다. 자세한 것은 `AGENTS.md` 6장.
+- `main`에 직접 푸시하지 않습니다. PR을 열고 최신 `main`과 현재 PR 커밋을 합친 결과에서 Quality Gate CI(`verify`)가 통과한 뒤에만 병합합니다. [최소 검사 원칙](.github/workflows/README.md#최소-검사-원칙)과 `AGENTS.md` 6장을 따릅니다.
 - 실제 장소와 비교할 때는 콘솔에서 `__game.shot(lat, lon, heading, eye, pitch, fov)`로 같은 시점을 찍고 `__game.endShot()`으로 돌아옵니다. 결과는 PR 설명에 적습니다.
 - UI를 고칠 때는 항상 편의를 생각합니다. 누르면 눈에 보이는 반응이 있고, 숨겨도 필요한 정보는 잃지 않고, 단계는 줄이고, `npm run ui:overlap`에서 고정 핵심 HUD 간 겹침 0건을 확인합니다.
 - UI 정리는 없애기보다 한곳에 작게 모으고 필요할 때 펼치는 방식으로 합니다. 기능이나 정보를 빼기 전에 작은 자리(배지, 카드 한 줄, 눌러서 펼치기)를 먼저 찾습니다.

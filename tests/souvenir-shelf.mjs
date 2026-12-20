@@ -41,7 +41,9 @@ const mem = new Map(), toasts = [], paid = [];
 const mkEl = () => ({ classList: { add() {}, remove() {}, toggle() {}, contains: () => false }, setAttribute() {}, getAttribute: () => null, style: {}, dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [], appendChild() {} });
 globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 globalThis.document = { createElement: mkEl, getElementById: () => null, head: { appendChild() {} }, body: { appendChild() {}, classList: { toggle() {}, contains: () => false } }, documentElement: { style: { setProperty() {} } } };
-globalThis.setInterval = () => ({ unref() {} }); globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
+let pollCity;
+globalThis.setInterval = (fn, ms) => { if (ms === 500) pollCity = fn; return { unref() {} }; };
+globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
 // 이미 대구 도장 5개(도착 + 숨은 명소 4)가 저장돼 있음: 시작할 때 조용히 선반에
 const dg = CITY_DATA.cities.find(c => c.id === '대구');
 mem.set('koreaCityStamps', JSON.stringify({ cities: { 대구: 1 }, spots: Object.fromEntries(dg.spots.slice(0, 4).map(s => [`대구/${s[0]}`, 1])), food: {} }));
@@ -83,7 +85,6 @@ assert.ok(paid.slice(pBefore).some(([x, w]) => x === SHELF_REWARD[0] && w === SH
 { const s = nextSpot(); cd.tick(s.x, s.z); } assert.equal(bsGot(), SHELF_GOAL + 1); assert.deepEqual(cd.checkShelf(), []);
 assert.equal(paid.filter(([x, w]) => x === SHELF_REWARD[0] && w === SHELF_REWARD[1]).length, 1, 'reward once');
 assert.ok(JSON.parse(mem.get('koreaCityStamps')).shelf.부산 > 0, 'saved');
-assert.ok(rd('public/journey/city-discovery.js').includes('setInterval(() => { safe.checkShelf(); safe.checkScene('), 'polled first: the souvenir notice comes the poll after the stamp that earned it');
 // 3. 저장 코드: 인천 도장 5개가 든 코드를 들이면 선반에 조용히(다른 기기에서 받은 것은 다시 보상하지 않음)
 const ic = cd.core.cities.find(c => c.id === '인천');
 const other = { cities: { 인천: 1 }, spots: Object.fromEntries(ic.spots.slice(0, 4).map(s => [s.id, 1])), food: {} };
@@ -115,5 +116,22 @@ assert.ok(!/[가-힣]/.test(tr(tmsg)), tr(tmsg));
 for (const s of [`광역시에서 그 도시 도장 ${SHELF_GOAL}개를 모으면 선반에 기념품 하나 (상표 없는 놀이용)`, '도장 종류: 도착/숨은 명소/맛 지도/사진 명소/전망/동네 이야기/해돋이 해넘이/기차역', `도장 3/${SHELF_GOAL}`])
   assert.ok(!/[가-힣]/.test(tr(s)), s + ' > ' + tr(s));
 assert.ok(!/[\u00b7\u2013\u2014]/.test(rd('public/journey/shelf-core.js')));
+
+// 기념품은 마지막 도장을 받은 다음 주기에 한 번만 알린다.
+const station = cd.rail.stations.find(s => s.name === '대전역');
+delete cd.rail.saved[station.name];
+cd.core.saved.cities.대전 = 1;
+cd.core.saved.spots[dj.spots[0].id] = 1;
+assert.equal(djN(), SHELF_GOAL - 1);
+G.st.pos = { x: station.x, z: station.z };
+const notices = () => toasts.filter(t => t.includes('대전 기념품 선반')).length;
+pollCity();
+assert.ok(cd.rail.saved[station.name], 'station stamped on arrival');
+assert.ok(djN() >= SHELF_GOAL);
+assert.equal(notices(), 0, 'stamp and souvenir notices stay separate');
+pollCity();
+assert.equal(notices(), 1, 'souvenir awarded on the following poll');
+pollCity();
+assert.equal(notices(), 1, 'no duplicate souvenir notice');
 
 console.log(`[PASS] souvenir shelf: 6 metro cities, each a generic souvenir (not the arrival-box one) when ${SHELF_GOAL} of its stamps are in (10 to 25 per city; arrival, hidden spots, food, photo, views, legends, sun, KTX station; other cities' stamps and metro-line stations not counted); notice and +${SHELF_REWARD[0]} XP once on the 5th stamp, quiet at start and after a save code import; J shelf card (6 slots, lock and count); English`);

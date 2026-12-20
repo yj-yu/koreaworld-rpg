@@ -145,7 +145,7 @@ const which = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['glsl
 if (which.status === 0) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'r03-')), f = path.join(tmp, 'h.frag');
   const body = preprocess(SH.ground[0] + '\n' + SH.terrain[0]);
-  fs.writeFileSync(f, `#version 300 es\nprecision highp float;\n#define varying in\n${body}\nout vec4 o;void main(){vec2 l=vTrL.xz+vGdW;o=vec4(trFL(l,.18,vec2(31.7)),trH2L(l,.36,vec2(.25,0.)),trWvL(l,uTime),gdN(r03(l,7.,1024.))+trN(r03(l,1./vec2(3.,1.5),1024.)));}\n`);
+  fs.writeFileSync(f, `#version 300 es\nprecision highp float;\nuniform vec3 cameraPosition;\n#define varying in\n${body}\nout vec4 o;void main(){vec2 l=vTrL.xz+vGdW;o=vec4(trFL(l,.18,vec2(31.7)),trH2L(l,.36,vec2(.25,0.)),trWvL(l,uTime),gdN(r03(l,7.,1024.))+trN(r03(l,1./vec2(3.,1.5),1024.)));}\n`);
   const r = spawnSync(which.stdout.trim().split('\n')[0], [f], { encoding: 'utf8' });
   assert.equal(r.status, 0, `glslangValidator: ${r.stdout}${r.stderr}`); console.log('glslangValidator: helper block compiles (ES 3.0 fragment)');
 } else console.log('SKIP glslangValidator not on PATH: GLSL compile of the helper block not run (static checks above still apply)');

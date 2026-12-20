@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { browserChecks, executionPlan, plan, phaseFor, regressionGroups } from '../scripts/ci-tests.mjs';
+import { representativeStations, sampled, spread } from './helpers/coverage.mjs';
+
+for (const path of ['src/environment.js', 'src/camera.js', 'src/renderer.js', 'src/shaders/fog.frag']) {
+  assert.deepEqual(browserChecks([path]), { render: true, flight: false }, path);
+}
+for (const path of ['src/streamer.js', 'src/zero-hitch.js', 'src/gpu-upload.js', 'src/chunk-worker.js', 'public/chunks/c_1_2.bin']) {
+  assert.deepEqual(browserChecks([path]), { render: false, flight: true }, path);
+}
+for (const paths of [['src/main.js'], ['tests/perf-budget.mjs'], ['src/streamer.js', 'src/environment.js']]) {
+  assert.deepEqual(browserChecks(paths), { render: true, flight: true });
+}
+for (const path of ['README.md', 'public/npc/npc.js', 'public/phone/phone.js', 'public/i18n/en.json', 'public/korea/bs_1_2.json', 'src/ui/menu.css']) {
+  assert.deepEqual(browserChecks([path]), { render: false, flight: false }, path);
+}
+const mixed = plan(['src/streamer.js', 'public/phone/phone.js']);
+assert.ok(mixed.flight && !mixed.render && mixed.areas === 'phone');
+const sites = ['서울역', '강남', '성수', '여의도', '시청'].map(name => ({ name }));
+assert.equal(representativeStations(sites).length, sampled ? 4 : 5);
+assert.deepEqual(spread([0, 1, 2, 3, 4], 3), sampled ? [0, 2, 4] : [0, 1, 2, 3, 4]);
+const probes = executionPlan(['autopilot-drive.mjs', 'regional-beach-nights.mjs', 'new-test.mjs']);
+assert.deepEqual(regressionGroups(probes, true), [probes.slice(0, 1), probes.slice(1)]);
+assert.deepEqual(regressionGroups(probes, false), [[], probes]);
+assert.equal(phaseFor('korea-evening-home.mjs'), 'isolated');
+assert.equal(phaseFor('regional-daejeon-eunhaeng.mjs'), 'isolated');
+for (const t of ['korea-crowd-time', 'regional-beach-walkers', 'regional-night-crowd', 'regional-weekday-evening']) assert.equal(phaseFor(t + '.mjs'), 'isolated', t + ' has a ms a frame budget');
+assert.equal(phaseFor('autopilot-drive.mjs'), 'world');
+assert.equal(phaseFor('sidewalk-props.mjs'), 'world');
+assert.equal(phaseFor('regional-fuel-traffic.mjs'), 'remaining');
+assert.equal(phaseFor('citizen-drawer.mjs'), 'remaining');
+
+for (const path of ['index.html', 'public/ui/menu.js', 'src/mobile-touch.css', 'public/npc/npc-ui.js',
+  'public/phone/phone.js', 'public/i18n/en.json', 'public/racing/race.js', 'scripts/ui-design-check.mjs']) {
+  assert.equal(plan([path]).ui, true, path);
+}
+assert.equal(plan(['README.md', 'design-principle/changes/hud/mobile.png'], []).ui, false);
+assert.equal(plan(['src/streamer.js', 'public/chunks/manifest.json']).ui, false);
+
+assert.equal(plan(['public/phone/phone.js']).areas, 'phone');
+assert.equal(plan(['public/phone/phone.js', 'public/racing/racing.css']).areas, 'drive,phone');
+assert.equal(plan(['public/phone/phone.js', 'public/i18n/en.json']).areas, 'all');
+assert.equal(plan(['src/ui/exploration.css']).areas, 'all');
+assert.equal(plan(['tests/phone.mjs']).testsOnly, true);
+assert.equal(plan(['tests/phone.mjs', 'src/main.js']).testsOnly, false);
+assert.equal(plan(['tests/perf-budget.mjs']).testsOnly, false);
+
+const names = files => [...plan(files).selected.keys()];
+assert.equal(plan(['README.md', 'docs/guide.md']).docsOnly, true);
+assert.equal(plan(['public/new.js']).docsOnly, false);
+assert.ok(names(['public/npc/npc.js']).includes('npc-sim.mjs'));
+assert.ok(names(['public/racing/racing.css']).includes('kr-racing-walking-realism.mjs'));
+assert.deepEqual(names(['tests/phone.mjs', 'AGENTS.md']), ['phone.mjs']);
+assert.ok(names(['public/npc/npc-ui.js']).includes('citizen-drawer.mjs'));
+assert.ok(names(['public/data/farm/f_11_14.bin']).includes('farm-vehicles.mjs'));
+assert.ok(names(['.github/workflows/full.yml']).includes('ci-tests.mjs'));
+assert.ok(!names(['src/startup.js']).includes('autopilot-drive.mjs'));
+
+assert.equal(plan(['src/streamer.js']).geometry, true);
+assert.equal(plan(['public/ui/screens.js']).geometry, false);
+assert.ok(names(['src/streamer.js']).includes('stream-collision-grid.mjs'));
+assert.ok(names(['src/streamer.js']).includes('seoul-stream-water.mjs'));
+assert.ok(names(['apps/unreal/KOOPWorld.uproject']).includes('pc-compat.mjs'));
+assert.ok(names(['tools/pc/variants.json']).includes('pc-compat.mjs'));
+assert.ok(!names(['src/streamer.js']).includes('aloft-footway.mjs'));
+assert.deepEqual(names(['public/i18n/en.json']).sort(), ['i18n-names-en.mjs', 'i18n-no-romanised-ui.mjs']);
+assert.ok(names(['tests/helpers/real-chunks.mjs']).includes('real-chunks-cache.mjs'));
+const taxi = 'regional-taxi-stands.mjs', queue = 'regional-ktx-taxi-queue.mjs';
+assert.equal(phaseFor(taxi), 'world');
+assert.equal(phaseFor(queue), phaseFor(taxi));
+assert.deepEqual(executionPlan([taxi, queue]), [{ name: taxi, args: ['--with-queue'] }]);
+for (const name of [taxi, queue, 'crowd-grip.mjs', 'north-pages.mjs']) {
+  assert.deepEqual(executionPlan([name]), [{ name, args: [] }]);
+}
+assert(plan(['public/north/dmz-pines.bin']).selected.has('north-map.mjs'));
+const imported = ['north-homes.mjs', 'north-studies.mjs', 'north-pages.mjs', 'crowd-grip.mjs',
+  'north-wardrobe.mjs', 'north-cycles.mjs', 'north-park.mjs', 'north-waiting.mjs', 'north-signals.mjs', 'dmz-border.mjs', 'dmz-cranes.mjs', 'dmz-goral.mjs'];
+const parents = ['north-map.mjs', 'npc-gait.mjs'];
+assert.deepEqual(executionPlan([...parents, ...imported]).map(t => t.name), parents);
+const dedicated = ['validate-assets', 'i18n-coverage', 'indoor-furnishings', 'korea-bike-paths-water',
+  'korea-ferries', 'port-boats-rendered', 'asset-watermark'].map(name => name + '.mjs');
+assert.equal(executionPlan(dedicated).length, dedicated.length);
+assert.deepEqual(executionPlan([...dedicated, 'phone.mjs'], true).map(t => t.name), ['phone.mjs']);
+
+const sources = {
+  'direct.mjs': "import { a } from '../src/old.js'",
+  'dynamic.mjs': "await import('../src/new.js')",
+  'asset.mjs': "read('public/data/place.json')",
+  'unrelated.mjs': "import '../src/other.js'",
+};
+const selected = plan(['src/old.js', 'src/new.js', 'public/data/place.json', 'tests/asset.mjs'],
+  Object.keys(sources), name => sources[name]).selected;
+assert.deepEqual([...selected.keys()].sort(), ['asset.mjs', 'direct.mjs', 'dynamic.mjs']);
+assert.throws(() => plan(['src/startup.js'], []), /Unknown test/);
+console.log('[PASS] PR test selection, assets, renamed files, docs, deduplication and stale rules');

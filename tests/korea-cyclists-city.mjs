@@ -34,7 +34,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 assert.ok(nRoads > 300, `real Dunsan near chunks carry city roads (${nRoads})`);
@@ -106,6 +106,17 @@ const res = {};
 const KE = T.graph.edges.filter(e => e.kr && !e.dead && e.c >= 2 && e.c <= 4);
 for (const h of [12, 23]) {
   globalThis.__game = { hour: h };
+  // A clock jump leaves the daytime riders on screen until they can
+  // exit out of view. Allow the same transition as on the park paths.
+  if (h === 23) {
+    for (let k = 0; k < 120 * 30; k++) {
+      frame();
+      if (k % 30 === 0) {
+        assert.equal(T.stats().cyclists.city.want, 0, 'no new riders at night');
+        await new Promise(r => setTimeout(r, 1));
+      }
+    }
+  }
   const seen = new Set(); let popIn = 0, sum = 0, n = 0, kerbBad = 0, kerbN = 0;
   for (let k = 0; k < 90 * 30; k++) {
     frame(); if (k % 30 === 0) await new Promise(r => setTimeout(r, 1));
@@ -128,6 +139,6 @@ for (const h of [12, 23]) {
   assert.equal(popIn, 0, 'riders appear only out of view');
   assert.equal(kerbBad, 0, 'street riders at the kerb of a city street');
 }
-assert.ok(res[12] >= 2 && res[23] < 0.2, `street riders at 12:00, none at 23:00 (${JSON.stringify(res)})`);
+assert.ok(res[12] >= 2 && res[23] === 0, `street riders at 12:00, none at 23:00 (${JSON.stringify(res)})`);
 console.log(`[PASS] 2. Dunsan streets: ${res[12].toFixed(1)} riders at 12:00, ${res[23].toFixed(1)} at 23:00, placed out of view, at the kerb`);
 process.exit(0);

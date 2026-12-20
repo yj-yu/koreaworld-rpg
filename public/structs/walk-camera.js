@@ -139,20 +139,38 @@ function wallLimit(p, dx, dy, dz, d, walls, reach) {
   return max(.4, reach);
 }
 
-export function createWalkCamera(coll) {
+// 21차 비평: 벽에 붙으면 카메라가 머리 뒤통수 안으로 들어가 머리카락과 모자 챙이 화면의 40 %를 덮었다.
+//   붐이 2.5 m 아래로 줄면 머리 위로 들어 올려(1.6 m에서 1 m, 위가 막히면 올리지 않음) 내려다보고,
+//   1.6 m 아래면 아바타를 잠깐 숨기고 높이를 머리로 되돌려 앞을 본다(1인칭에 가까운 시점, 1.8 m를 넘으면 다시 보인다).
+//   이 함수가 불리지 않는 모드로 바뀌면 곧 다시 보인다.
+export function createWalkCamera(coll, getPerson) {
   const nearby = nearbyWalls(coll);
-  let last = Infinity, x = NaN, y, z;
+  let last = Infinity, x = NaN, y, z, hid = null, seen = 0;
+  const show = () => { if (hid) hid.visible = true; hid = null; };
+  const watch = () => { if (!hid) return; if (performance.now() - seen > 200) show(); else requestAnimationFrame(watch); };
   return function fit(eye, p, dt, stops) {
     const dx = eye.x - p.x, dy = eye.y - p.y, dz = eye.z - p.z;
     const d = sqrt(dx * dx + dy * dy + dz * dz);
     if (!(d > .4)) return;
+    const walls = nearby(p, d);
     let reach = d * shelterLimit(p, dx, dy, dz, d, stops);
-    reach = wallLimit(p, dx, dy, dz, d, nearby(p, d), reach);
+    reach = wallLimit(p, dx, dy, dz, d, walls, reach);
     // Clear obstacles immediately. Let the boom extend gently on the
     // way out. Discard spring history on teleport.
     if ((p.x-x)**2 + (p.y-y)**2 + (p.z-z)**2 < 16 && reach > last)
       reach = min(reach, last + (reach - last + .05) * (1 - Math.exp(-7 * dt)));
     x = p.x; y = p.y; z = p.z; last = reach < d ? reach : Infinity;
     if (reach < d) eye.lerp(p, 1 - reach / d);
+    const k = reach < d ? max(0, min(1, (2.5 - reach) / .9, (reach - 1) / .6)) : 0;
+    if (k > 0) {
+      // 시선을 위로 틀면 원래 가려지지 않았던 처마나 정류장 지붕에 닿을 수 있다.
+      const ux = eye.x - p.x, uz = eye.z - p.z, uy = eye.y - p.y + k, ud = sqrt(ux * ux + uy * uy + uz * uz);
+      const r2 = wallLimit(p, ux, uy, uz, ud, walls, ud);
+      if (r2 >= ud && shelterLimit(p, ux, uy, uz, ud, stops) >= 1) eye.y += k;
+    }
+    const pr = getPerson?.();
+    seen = performance.now();
+    if (pr && reach < 1.6 && d > 2) { if (!hid && pr.visible) { hid = pr; pr.visible = false; requestAnimationFrame(watch); } }
+    else if (reach > 1.8 || !pr) show();
   };
 }

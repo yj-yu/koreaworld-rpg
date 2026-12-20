@@ -261,6 +261,8 @@ assert.ok(freezing.f('rub') + freezing.f('warm') > .3 && mild.f('rub') + mild.f(
   const sh = { uniforms: {}, vertexShader: '#include <common>\nvoid bM(int b,int y0){}\nint _k=int(aCls+.5);bc=_k==1?_lk(aLk.x):x;\n#include <begin_vertex>\ntransformed=vec3(dot(_r0,_p4),dot(_r1,_p4),dot(_r2,_p4));', fragmentShader: '' };
   walkStyleShader(sh, { value: null, image: {} }, 9);
   assert.ok(sh.uniforms.uSlv === SLEEVE && sh.vertexShader.includes('mod(abs(aLk.z),997.)') && sh.vertexShader.includes('uniform float uSlv;uniform float uPad;') && sh.uniforms.uPad === PAD && sh.vertexShader.includes('transformed+=normal*uPad'), 'sleeve shader patch');
+  // 손목 고리(손 본이 주인, 둘째가 아래팔)까지 소매: 반팔 원형 3, 4, 6, 7, 8번만. 정장과 후드(0, 1, 2, 5번)는 손이 옷 색으로 물들면 안 된다
+  assert.ok(sh.vertexShader.includes('(_b0==9||_b0==13)&&_b1==_b0-1&&(_ar==3||_ar==4||_ar>5)') && sh.vertexShader.includes('int _ar=int(aAnim.z+.25);'), 'sleeve reaches the wrist ring');
   assert.ok(sh.uniforms.uMsk === MASK && sh.vertexShader.includes('if(_k==8&&!_msk||'), 'mask shader patch');
   assert.ok(sh.vertexShader.includes(`_k==9&&_sty()!=${STY.call}&&_sty()!=${STY.screen})transformed=vec3(0.,1.2,0.)`), 'phone shown only for call and screen walkers');
   assert.ok(maskShare(-2, 12) === .1 && maskShare(25, 7) === .05 && Math.abs(maskShare(-2, 12, 2) - .3) < 1e-9 && Math.abs(maskShare(-2, 12, 3) - .45) < 1e-9, "mask share");

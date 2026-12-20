@@ -1,6 +1,6 @@
 // Mansudae Art Theatre, fountain gardens and Assembly Hall, Pyongyang.
 // Each local +z faces the forecourt. Setbacks and ponds are simplified
-// from OSM r8356671, w425990807 and w178775905-10. Heights are estimates.
+// from OSM r8356671, w425990807, w594304308 and w178775905-10. Heights are estimates.
 // All sculpture, mosaic work and ornament below are original geometry.
 import { ShapeUtils, Vector2 } from 'three';
 import { PI, TAU, TEX, abs, cos, max, min, mix, round, sin, tint } from './model-kit.mjs';
@@ -642,23 +642,153 @@ function gardenLamp(m,x,z,y) {
     }
   }
 }
-function grotto(m,x,z,n) {
+// Crops in the same hand-painted atlas as the east-coast cascades.
+// This pack uses the normal grade, with no new image or material pass.
+function patchAt(x,y,w,h){
+  const at=(a,b)=>[(a/256-.009)/.982,1-(b/256-.009)/.982];
+  return [at(x,y+h),at(x+w,y+h),at(x+w,y),at(x,y)];
+}
+const drop=[TEX.dorm,102,132,31,120];
+const flow=patchAt(...drop.slice(1)),quartz=patchAt(4,132,92,120),pool=patchAt(186,132,66,42);
+const noise=t=>sin(t*12.127+sin(17.373*t)*9.371);
+function cascadeStone(m,x,z,w,d,top,col,id,flat=false) {
+  const n=m.near?9:6;
+  // Irregular terraces, overhangs and angled cleavage planes. Leave the
+  // centre of the flat shelf level for the feet of the wedding guests.
+  const ring=(r,h,phase)=>{
+    const a=[];
+    for(let j=0;j<n;j++){
+      const t=TAU*j/n+id*1.77+.061*phase;
+      const k=r*(1+.12*noise(j+id)+.068*noise(1.4*id+j+phase));
+      const y=h<0?h:h*top*(1+(flat?0:.068*noise(id+j*3))*sin(phase));
+      a.push([x+w*(k*cos(t)+.031*phase),y,z+d*k*sin(t)]);
+    }
+    return a;
+  };
+  const tiers=[ring(1,-.12,0)];
+  if(m.near)tiers.push(ring(1.02,.36,1),ring(.86,.52,2),ring(.9,.81,3));
+  const rim=ring(flat?.82:.53,1,4);
+  tiers.push(rim);
+  for(let j=0;j<n;j++){
+    const k=(j+1)%n,brightness=1+.13*noise(j+id*2);
+    for(let i=1;i<tiers.length;i++){
+      const a=tiers[i-1],b=tiers[i];
+      const shade=brightness*(m.near?[0,.65,1.02,.89,1.08][i]:.87);
+      m.face(a[k],a[j],b[j],b[k],tint(col,shade),m.near?TEX.dorm:0,quartz);
+    }
+    m.tri(rim[k],rim[j],[x,top,z],tint(col,flat?1.03:1.1),m.near?TEX.dorm:0,quartz);
+  }
+}
+function curtain(m,x,z,width,y,level,seed){
+  // Broken curtains drop over a dark sill. Each narrow thread has its
+  // own lateral offset, thickness and impact ripple.
+  m.box(x+.26,z,.51,width+.21,level,y-.06,0x494236);
+  m.box(x+.19,z,.54,width+.27,y-.22,y-.021,0x675c49);
+  const n=m.near?Math.ceil(width*6.6):4;
+  if(m.near)m.jet=drop;
   for(let i=0;i<n;i++){
-    const u=x+1.21*cos(3.13*i),v=z+2.84*i;
-    const h=3.94+sin(i*1.66)*1.11+1.47*cos(i*.71);
-    const c=[0x8d8980,0x665f58,0xa69e91,0x868584][i%4];
-    m.ring(u,v,2.71,2.45,-.26,1.63,1.44,h*.78,c,5,null,i);
-    m.ring(u,v,1.63,1.44,h*.78,.64,.44,h,c,5,tint(c,1.14),i);
-    m.rect(u,v,3.89,3.7,h);
-    if(!m.near||i%3!==1)continue;
-    const X=x-3.21;
-    m.box(X,v,.43,3.52,.16,2.82,0x5d5c50);
-    for(let k=-4;k<=4;k++){
-      const a=v+.38*k;
-      m.face([X-.48,.1,a-.08],[X-.53,.1,a+.17],[X-.24,2.88,a+.06],[X-.19,2.88,a-.06],k%2?0xb4d3d7:0x8da8aa);
+    const k=seed+1.93*i,a=noise(k);
+    const r=width/n*(.26+.19*a);
+    const u=z-width*.5+width*(i+.5)/n;
+    const base=x-.07-.032*noise(k+1);
+    let last;
+    for(const [t,v,s] of [[-.014,0,.93],[.057,-.133,1.23],[.58,-.294,.89],[1,-.451,1.17]]){
+      const b=base+v+t*.097*a,h=y-(y-level)*t;
+      const e=s*r,mid=u+.04*t*noise(3*k);
+      const pair=[[b,h,mid-e],[b,h,mid+e]];
+      if(last)m.face(pair[0],pair[1],last[1],last[0],a<0?0xc0ded9:0xe9f5f2,
+        m.near?TEX.dorm:0,flow);
+      last=pair;
+    }
+    if(!m.near)continue;
+    const q=last[0];
+    m.tri([q[0]-.24,level+.031,u-.1],[q[0],level+.08,u+.19],[q[0]+.07,level+.035,u-.13],0xc9d8c6);
+    for(let j=0;j<3;j++){
+      const X=q[0]-.29*abs(noise(k+j)),Y=level+.09+.18*abs(noise(j*2+k)),Z=u+.16*noise(j+k+6);
+      m.tri([X,Y,Z-.018],[X+.03,Y-.05,Z+.018],[X+.05,Y+.042,Z],0xe5f5ec);
     }
   }
 }
+function grotto(m,x,z,n) {
+  const edge=-51.32;
+  // Keep both the walk between the lamp standards and the camera lane
+  // clear. The shallow lower basin sits above the old grading slab.
+  m.rect(-48.17,224.95,6.18,47.65,.94);
+  m.box(edge,224.95,.27,47.7,.128,.39,0x918a78);
+  for(const end of [201.16,248.74])m.box(-48.2,end,6.3,.27,.128,.39,0x918a78);
+  for(let j=0;j<16;j++){
+    const a=201.16+j*2.974,b=a+2.976;
+    m.face([edge,.191,b],[-44.94,.191,b],[-44.94,.191,a],[edge,.191,a],
+      j%2?0x667862:0x627967,m.near?TEX.dorm:0,pool);
+    if(!m.near)continue;
+    m.box(edge,(a+b)/2,.333,b-a-.026,.348,.45,0xb7af95,TEX.stone);
+    for(let i=0;i<14;i++){
+      const u=-50.94+2.62*abs(noise(j*11+i)),v=a+.12+2.67*abs(noise(j*4.6+i));
+      m.tri([u,.212,v-.101],[u+.24,.21,v+.074],[u+.148,.21,v-.094],i%3?0x73836d:0x9fa89a);
+    }
+  }
+  for(let i=0;i<n;i++){
+    const u=x+.79*cos(3.13*i),v=z+2.84*i;
+    const h=3.94+sin(i*1.66)*1.11+1.47*cos(i*.71);
+    const c=[0xa49b87,0x8d7966,0xb6a991,0x968d81][i%4];
+    cascadeStone(m,u,v,2.69,2.67,h,c,i+17);
+    m.rect(u,v,3.89,3.7,h);
+    if(i%3===1){
+      curtain(m,-47.65,v,3.29,i===4?2.94:2.03+.42*cos(i),i===4?.81:.239,3.6*i);
+      if(!m.near)continue;
+      if(i===4)curtain(m,-48.14,v+.16,1.97,.81,.23,20);
+      continue;
+    }
+    if(!m.near)continue;
+    cascadeStone(m,x-2.28,v,1.64,1.27,h*.83,c,i+41);
+    const side=i%2?-1:1;
+    for(let k=0;k<3;k++){
+      const a=v+side*(k-.92)*.74,b=-48.9+.45*noise(i*.39+k);
+      const y=.43+.18*k+.36*abs(noise(i+2*k));
+      cascadeStone(m,b,a,.96,.78,y,c,k*5+i);
+    }
+    // Rounded foliage, trailing stems and narrow leaves confined to the
+    // wet bank, away from the front of the picture.
+    const j=i*4+11;
+    for(let k=0;k<4;k++){
+      const a=v+.76*noise(j+k),b=-47.68-.57*abs(noise(k+j*3));
+      const h0=.93+1.31*abs(noise(j*.85+k));
+      const leaf=[0x445f33,0x627633,0x4c6a41,0x364d2c][k];
+      shrub(m,b,a,.61+.37*abs(noise(i+j+k)),h0,leaf);
+      for(let l=0;l<10;l++){
+        const c=b-.53-.17*noise(l+j),d=a+.72*noise(k+1.8*l);
+        const t=h0*(.72+.23*noise(i+l));
+        m.tri([c,t,d-.062],[c,t,d+.08],[c-.43,t-.21-.48*abs(noise(l+3*k)),d+.21*noise(j+l)],tint(leaf,1.17));
+      }
+    }
+  }
+}
+// Rocks framing the small waterfall used for souvenir portraits. The
+// lower promenade stays open all the way between the lamp standards.
+function poolEdge(m) {
+  const x=-49.72,z=216.28;
+  cascadeStone(m,x,z,1.51,2.16,.58,0xafa694,81,true);
+  m.rect(x,z,3.03,4.41,.81);
+  if(!m.near)return;
+  const slate=[0x8c8676,0x938f83,0x6a635e,0xb1a998];
+  for(const side of both)for(let j=0;j<7;j++){
+    const u=x+.24+.38*cos(j*2.92+side),v=z+side*(2.08+j*.53);
+    const r=.71+.19*cos(j*1.74),h=.48+.16*sin(j*2.45+side);
+    cascadeStone(m,u,v,r,.72,h,slate[(j+1)%4],j+11*side);
+  }
+  for(let j=0;j<4;j++){
+    const v=z-1.56+.96*j,u=x-1.081+.099*cos(7*j);
+    cascadeStone(m,u,v,.43,.638,.34+.06*sin(5*j),slate[j],j+119);
+  }
+  // The shallow sill leaves a dark line of wet stone under the white water.
+  m.ring(-48.01,z,.52,2.29,.15,.43,1.99,.79,0x544e45,9,0x675e50);
+  for(let j=0;j<16;j++){
+    const a=TAU*j/16;
+    const u=-48.36-.44*cos(a),v=z+1.73*sin(a);
+    m.ring(u,v,.11,.16,.76,.12,.09,.81+.08*sin(11*a),0xacc6c4,5,0xc9dad4);
+  }
+}
+
 function bridge(m) {
   floor(m,3.6,171.16,44.8,3.49,2.65,marble,1.99);
   for(const s of both){
@@ -710,6 +840,7 @@ function fountains(m) {
   m.frame(-56.7,173.41,0,()=>dancers(m));
   bridge(m);
   grotto(m,-44.48,204.92,16);
+  poolEdge(m);
   spray(m,6,211,2.04,y,26.72,m.near?21:6);
   if(!m.near)return;
   parapet(m,-20.96,-3.47,144.12,deck);
@@ -761,8 +892,8 @@ function fountains(m) {
     if(i%2)tree(m,x-2.03,132.68,6.54+sin(i),0x4e663f);
     shrub(m,x,139.64+3*sin(i),2.4,3.22+cos(i),0x4c6337);
   }
-  for(const s of both)for(let i=0;i<3;i++){
-    const x=-56.32+9.38*s,z=220.34+i*12.31;
+  for(let i=0;i<3;i++){
+    const x=-65.7,z=220.34+i*12.31;
     stone(m,x,z,.82,3.64,.42,.57,marble);
     for(const t of both)m.box(x,z+t*1.18,.72,.26,.12,.43,grey);
     m.rect(x,z,.82,3.64,.64);
@@ -770,5 +901,11 @@ function fountains(m) {
 }
 export function mansuArt(m) {
   theatre(m);
-  fountains(m);
+}
+
+// The theatre and park share an axis and one pair of grading pads. Give
+// the park its own mapped centre and lower promenade approach while
+// retaining the historic alignment of the five pools with the stage.
+export function mansuFountainPark(m) {
+  m.frame(9.198654,-189.803802,0,()=>fountains(m));
 }

@@ -1,8 +1,8 @@
 # 북한 거리 사진 자료 / North Korean street references
 
-지역과 관찰 대상을 기준으로 나눈 위키미디어 공용의 사진과 영상 자료 링크 398개다. 괄호 안 연도는 원본 설명에서 확인되는 촬영 연도다. 사진마다 촬영 시기와 구도가 다르므로 가로수나 도색이 지금도 그대로라는 뜻은 아니다. 개인, 초상화, 구호는 모델링 대상에서 제외했다. 사진 파일은 게임에 들어가지 않는다. 지도와 위성 자료 및 추정 방법은 [북한 지도](NORTH.md)에서 확인할 수 있다.
+지역과 관찰 대상을 기준으로 나눈 위키미디어 공용의 사진과 영상 자료다. 괄호 안 연도는 원본 설명에서 확인되는 촬영 연도다. 사진마다 촬영 시기와 구도가 다르므로 가로수나 도색이 지금도 그대로라는 뜻은 아니다. 개인, 초상화, 구호는 모델링 대상에서 제외했다. 사진 파일은 게임에 들어가지 않는다. 지도와 위성 자료 및 추정 방법은 [북한 지도](NORTH.md)에서 확인할 수 있다.
 
-These 398 links to Wikimedia Commons are grouped by place and visual detail. Years in parentheses come from capture metadata when available. Each file page gives the creator and terms. Conditions vary by date and viewpoint. These are visual references for architecture and public spaces. People, portraits and slogans are outside the modelling scope. No photographs ship with the game. [Map sources and estimation methods](NORTH.md) cover the geographic data.
+These links to Wikimedia Commons are grouped by place and visual detail. Years in parentheses come from capture metadata when available. Each file page gives the creator and terms. Conditions vary by date and viewpoint. These are visual references for architecture and public spaces. People, portraits and slogans are outside the modelling scope. No photographs ship with the game. [Map sources and estimation methods](NORTH.md) cover the geographic data.
 
 | 장소 / Place | 관찰 항목 / Features | 원본 / Files |
 | --- | --- | --- |
@@ -85,3 +85,98 @@ The footprint and mast have separate centres. A Sentinel-2 scene helped check th
 [건물의 윤곽과 지붕 개구부](https://www.openstreetmap.org/relation/6365399), [축구장](https://www.openstreetmap.org/way/1286327185), [육상 트랙](https://www.openstreetmap.org/relation/17633282), [외부 계단](https://www.openstreetmap.org/way/1208042484)의 위치는 지도에 맞췄다. [정면](https://commons.wikimedia.org/?curid=141029930)과 [회랑](https://commons.wikimedia.org/?curid=99395226)에서 보이는 목란 모양의 흰 아치 16개 아래에 주황색 장식과 체육 종목 부조를 두었다. [관중석](https://commons.wikimedia.org/?curid=99395488)의 색 배치와 [야간 조명](https://commons.wikimedia.org/?curid=99395227)을 참고했다. 아치 단면과 통로, 개별 좌석과 부조의 순서는 추정했다.
 
 The outer shell, roof opening, pitch, track and exterior stair locations follow map geometry. Sixteen white arches form a magnolia-shaped canopy over orange galleries and round sports reliefs. From inside the ring road walkers can take the outer stairs to the upper gallery. The photographs guide the seating colours and lighting. Truss sections, circulation spaces, individual seating and the sequence of sports reliefs are estimates.
+
+<a id="street-clothes"></a>
+
+### 일상복을 그릴 때 추가로 본 자료 / Additional street clothing references
+
+사진 속 사람을 특정하지 않고 옷의 형태와 색 조합만 참고했다. 사진은 게임 파일에 포함하지 않는다. 각 링크에서 촬영자와 이용 조건을 볼 수 있다.
+
+These additional Wikimedia Commons files informed garment shapes and colours. The game distributes original geometry. Each file page identifies the photographer and licence.
+
+| 장소와 관찰 항목 / Places and details | 참고 사진 / References |
+| --- | --- |
+| 평양 거리, 어두운 상의와 작은 옷깃 장식 / Dark jackets and lapel details | [1](https://commons.wikimedia.org/?curid=47776479), [2](https://commons.wikimedia.org/?curid=47776484), [3](https://commons.wikimedia.org/?curid=47776491) |
+| 지하철역 주변, 셔츠와 바지 / Shirts and trousers near metro stations | [1](https://commons.wikimedia.org/?curid=115319135), [2](https://commons.wikimedia.org/?curid=32145604), [3](https://commons.wikimedia.org/?curid=22754970) |
+| 겨울 겉옷과 세운 옷깃 / Winter outerwear and standing collars | [1](https://commons.wikimedia.org/?curid=31632870), [2](https://commons.wikimedia.org/?curid=57298526), [3](https://commons.wikimedia.org/?curid=57298501) |
+| 재킷과 치마, 가방, 개성 거리 / Jackets, skirts, bags and Kaesong street clothing | [1](https://commons.wikimedia.org/?curid=21196557), [2](https://commons.wikimedia.org/?curid=10551414), [3](https://commons.wikimedia.org/?curid=12143770), [4](https://commons.wikimedia.org/?curid=21478502) |
+| 학생의 셔츠와 목수건 / School shirts and neckerchiefs | [1](https://commons.wikimedia.org/?curid=31723165), [2](https://commons.wikimedia.org/?curid=31723169), [3](https://commons.wikimedia.org/?curid=31723175) |
+
+<a id="dmz"></a>
+### 비무장지대의 경관과 야생동물 / Landscapes and wildlife of the DMZ
+
+[공개된 옛 고성 초소](https://www.heritage.go.kr/heri/cul/culSelectDetail.do?VdkVgwKey=79,07520000,32)의 벽과 철문, [1998년의 북쪽 초소 사진](https://commons.wikimedia.org/?curid=12118897)의 돌쌓기와 창 비례를 참고했다. 세 초소의 형태와 주변은 게임을 위해 새로 구성했다. [유네스코 연천 임진강 생물권보전지역](https://www.unesco.org/en/mab/yeoncheon-imjin-river)과 국제두루미재단의 [두루미](https://savingcranes.org/learn/species-field-guide/red-crowned-crane/), [재두루미](https://savingcranes.org/learn/species-field-guide/white-naped-crane/) 설명을 참고했다.
+
+The preserved Goseong post informed the worn concrete and gate. The 1998 photograph informed the stonework and window proportions. The three posts and landscapes are fictional. UNESCO describes the Imjin River landscape. The International Crane Foundation gives adult height, field marks and winter ranges. Photos taken elsewhere in East Asia helped with the anatomy of each species.
+
+| 관찰한 특징 / Detail | 원본 자료 / Sources |
+| --- | --- |
+| 철망과 경고판, 임진각 부근의 초소 / Mesh, warning sign and booth near Imjingak | [1](https://commons.wikimedia.org/?curid=56335749), [2](https://commons.wikimedia.org/?curid=24521572) |
+| 마른 갈대와 산비탈의 수풀 / Dry reeds and hillside vegetation | [1](https://commons.wikimedia.org/?curid=36997233), [2](https://commons.wikimedia.org/?curid=150323188), [3](https://commons.wikimedia.org/?curid=150324504) |
+| 갈대 이삭의 휨과 작은 가지 사이의 틈, 식물 형태 참고 / Curved reed panicles and gaps between branches, botanical references only | [1](https://commons.wikimedia.org/?curid=39094537), [2](https://commons.wikimedia.org/?curid=57140087), [3](https://commons.wikimedia.org/?curid=73640694) |
+| 두루미의 검은 목과 흰 뒷목, 먹이 찾는 자세 / Black throat, white nape and foraging | [1](https://commons.wikimedia.org/?curid=88964465), [2](https://commons.wikimedia.org/?curid=144209821), [3](https://commons.wikimedia.org/?curid=63266486), [4](https://commons.wikimedia.org/?curid=19059007), [5](https://commons.wikimedia.org/?curid=109826775), [6](https://commons.wikimedia.org/?curid=109826777) |
+| 두루미의 날개깃과 비행 중 뻗은 다리 / White primaries, dark secondaries and trailing legs | [1](https://commons.wikimedia.org/?curid=157261866), [2](https://commons.wikimedia.org/?curid=157261297), [3](https://commons.wikimedia.org/?curid=157259558) |
+| 재두루미의 연회색 날개와 붉은 얼굴 / Silvery wing coverts and red facial patch | [1](https://commons.wikimedia.org/?curid=117866459), [2](https://commons.wikimedia.org/?curid=177431379), [3](https://commons.wikimedia.org/?curid=44289635) |
+| 산양의 목덜미와 앞다리 무늬, 뿔과 귀 / Coat markings, horns and ears on a long-tailed goral | [1](https://commons.wikimedia.org/?curid=70048693), [2](https://commons.wikimedia.org/?curid=70048692), [3](https://commons.wikimedia.org/?curid=70048694) |
+| 산양의 풀 뜯는 자세 / Lowered neck while browsing | [1](https://commons.wikimedia.org/?curid=1285959) |
+
+[유네스코 강원생태평화 생물권보전지역](https://www.unesco.org/en/mab/gangwon-eco-peace)의 동부 산악 지형 설명을 참고했다. 산양은 [동물다양성정보망](https://animaldiversity.org/accounts/Naemorhedus_caudatus/)이 소개한 어깨높이 55~80cm 범위에서 약 73cm로 그렸다. 국립생태원에서 찍은 사진에서는 뿔의 마디와 목의 흰 털, 발굽 위의 밝은 털을 살폈다. 바위와 산양이 고개를 돌리는 거리는 연출이다.
+
+UNESCO describes the transition from plains to mountains toward the east. The goral stands about 73 cm at the shoulder, within the 55 to 80 cm range in Animal Diversity Web. Photographs taken at the National Institute of Ecology in Korea informed the horn ridges, white throat and light fur above the hooves. The ledge and reaction distances are artistic choices.
+
+### 자전거와 짐받이 / Bicycles in everyday use
+
+사진 속 인물의 얼굴은 재현하지 않았다. 손잡이와 짐받이 높이, 옷과 소지품의 색, 바구니 모양을 비교했다.
+
+We compared handlebar and rack heights, garment and luggage colours, and the shape of the baskets. Riders are fictional.
+
+| 관찰 / Observation | 자료 / Photographs |
+| --- | --- |
+| 평양의 자전거 이용자와 복장 / Riders and clothing in Pyongyang | [1 (2018)](https://commons.wikimedia.org/?curid=99457425), [2 (2018)](https://commons.wikimedia.org/?curid=99457428) |
+| 일상용 자전거의 안장, 짐받이와 바구니 / Saddles, luggage racks and baskets | [1 (2015)](https://commons.wikimedia.org/?curid=48833975), [2 (2008)](https://commons.wikimedia.org/?curid=47897333) |
+| 생활 도로의 옷차림과 짐 / Street clothes and cargo | [1 (2012)](https://commons.wikimedia.org/?curid=21202026), [2 (2012)](https://commons.wikimedia.org/?curid=21202016), [3 (2012)](https://commons.wikimedia.org/?curid=21202021), [4 (2014)](https://commons.wikimedia.org/?curid=39854399) |
+| 평양의 공용 자전거와 파란 차양, 매점 / Shared bicycles, arched blue canopies and booths in Pyongyang | [1 (2019)](https://commons.wikimedia.org/?curid=141031235), [2 (2019)](https://commons.wikimedia.org/?curid=141031240) |
+
+[광복거리 서쪽](https://www.openstreetmap.org/way/718479165)과 [동쪽](https://www.openstreetmap.org/way/718479170) 임대소의 지붕과 단층 매점은 지도에서 위치를 확인할 수 있다. 사진 속 임대소와 이 두 곳의 일치 여부는 확인하지 못했다. [광복다리 북쪽 보관소](https://www.openstreetmap.org/way/718479171)는 외곽선과 용도를 알고 있다. 차양의 굴곡, 지지대와 창문, 거치대의 수와 배치는 추정이다. 게임에서 자전거를 빌릴 수는 없다.
+
+The [western](https://www.openstreetmap.org/way/718479165) and [eastern](https://www.openstreetmap.org/way/718479170) Kwangbok Street bays have mapped roofs and single-storey kiosks. The photographs cannot be securely matched to these two bays. The map records the extent and use of the [larger parking area north of Kwangbok Bridge](https://www.openstreetmap.org/way/718479171). The canopy profiles, braces, windows and dock layouts are estimates. These are scenery with no rental service in the game.
+
+<a id="park-portrait"></a>
+
+### 만수대분수공원과 예복 / The fountain park and wedding clothes
+
+[공원 경계](https://www.openstreetmap.org/way/594304308)와 다섯 수조의 위치는 OpenStreetMap에서 가져왔다. 극장과 공원의 축은 유지하고, 산책로에서 바위로 이어지는 낮은 단은 사진을 보고 추정했다. 인물과 예복 무늬는 새로 그렸다. 실제 예식 일정과 빈도, 방문객 수를 나타내지 않는다.
+
+OpenStreetMap supplies the [park outline](https://www.openstreetmap.org/way/594304308) and the five basin locations. The theatre and park retain their common axis. The rock shelf by the path is an estimate from photographs. The people and embroidery are original designs. The scene represents no actual schedule or visitor count.
+
+| 관찰한 부분 / Observations | 참고 사진 / Sources |
+| --- | --- |
+| 석폭포 옆 예복 색과 소매 / Wedding colours and sleeves beside the cascade | [2013](https://commons.wikimedia.org/?curid=39855446) |
+| 만수대의 예복과 양복 / Formalwear at Mansu Hill | [1](https://commons.wikimedia.org/?curid=95096859), [2](https://commons.wikimedia.org/?curid=71700840) |
+| 치맛단, 고름과 옆모습 / Skirt hems, ribbons and side profiles | [2010](https://commons.wikimedia.org/?curid=31637572) |
+| 수조 높이, 폭포와 다리 / Pool levels, cascade and bridge | [1](https://commons.wikimedia.org/?curid=141032921), [2](https://commons.wikimedia.org/?curid=141032918), [3](https://commons.wikimedia.org/?curid=99262740) |
+| 구형 분수와 군상 / Globe spray and sculpted group | [1](https://commons.wikimedia.org/?curid=21287021), [2](https://commons.wikimedia.org/?curid=99262742) |
+
+<a id="stop-passengers"></a>
+### 정류소에서 기다리는 사람들 / Waiting at public stops
+
+[2010년의 대기줄](https://commons.wikimedia.org/?curid=31638692)과 [2011년 높은 곳에서 본 줄](https://commons.wikimedia.org/?curid=24690197)을 대조했다. 사람들이 길을 따라 서 있는 모습, 밝은 셔츠와 짙은 하의, 가방을 참고했다. [전차 옆 보행자](https://commons.wikimedia.org/?curid=10423510)와 [차창에 비친 복장](https://commons.wikimedia.org/?curid=25169939)도 보았다. 차양의 풍경화와 기둥은 [정면](https://commons.wikimedia.org/?curid=31721003)과 [모퉁이](https://commons.wikimedia.org/?curid=179205627) 사진을 참고했다. 긴 줄은 통행에 지장이 없도록 정류소 한 곳에 두세 명으로 줄였다. 신문과 소포, 손동작과 겨울옷은 창작했다. 신문에는 실제 기사가 없다.
+
+The two views of bus queues show people lined up along the kerb, light shirts, darker trousers and skirts, and bags. The two tram photographs provide additional views of clothing. The final two photographs show the landscape panels and canopy posts. Two or three fictional passengers stand in for a longer line so that the path stays open. The paper, parcel, gestures and cold weather variants are original. The newspaper carries no real text.
+
+<a id="okryu-traffic"></a>
+
+### 옥류관 앞의 수신호 / Hand signals outside Okryu Restaurant
+
+2017년 옥류관 앞 사진에서 흰 상의와 긴 남색 바지, 모자, 어깨 장식과 신호봉을 확인했다. 다른 사진에서는 푸른 제복과 겨울 외투, 장갑과 신호 동작을 참고했다. [옥류거리](https://www.openstreetmap.org/way/23715226)와 [골목](https://www.openstreetmap.org/way/1105574676)이 만나는 곳 옆의 게임 보도에 세웠다.
+
+The 2017 photograph outside the restaurant shows a white jacket, dark trousers, a peaked cap, shoulder boards and a red baton. Other photographs inform the cold weather clothing and gestures. The exact pavement position at the junction is an estimate. The game uses an original figure with a plain cap disk and no identifying marks.
+
+| 관찰 항목 / Observation | 사진 / Photograph |
+| --- | --- |
+| 옥류관 옆 흰 제복과 모자, 선글라스와 대각선 가죽띠 / White jacket and cap, sunglasses and cross belt at Okryu Restaurant | [Commons 62530931](https://commons.wikimedia.org/?curid=62530931) |
+| 푸른 제복과 어깨 장식, 완장 / Blue uniform, shoulder boards and armband | [Commons 47776346](https://commons.wikimedia.org/?curid=47776346) |
+| 겨울 옷깃과 소매 / Winter collar and cuffs | [Commons 31721005](https://commons.wikimedia.org/?curid=31721005) |
+| 신호봉을 들어 올린 자세 / Raised baton | [Commons 57298497](https://commons.wikimedia.org/?curid=57298497) |
+| 팔을 뻗은 자세 / Extended arm | [Commons 57298493](https://commons.wikimedia.org/?curid=57298493) |
+| 도로 가장자리 보도에서의 자세 / Posture on the pavement beside a road | [Commons 21298460](https://commons.wikimedia.org/?curid=21298460) |

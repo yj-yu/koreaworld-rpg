@@ -1,3 +1,4 @@
+import { spread } from './helpers/coverage.mjs';
 // 버스정류장 쉘터 배치 회귀 테스트, 보도 안착, 차도/건물 침범 0건, 우측 보도, 가로등 이격, dispose
 // 사용: node tests/bus-stops.mjs
 import assert from 'node:assert/strict';
@@ -204,7 +205,7 @@ async function checkRealAnchors(all, label, minRatio) {
   const all = stopAnchors(graph);
   assert.equal(all.length, graph.busStops.length);
   assert.equal(all.length, 53, `expected 53 traffic bus stops, got ${all.length}`);
-  await checkRealAnchors(all, '역,구청 임시', 0.6);
+  await checkRealAnchors(spread(all, 8), '역,구청 임시', 0.6);
 
   // 실제 서울 버스정류장(Overture ODbL, public/data/seoul-transit-points.bin) 융합: 우측 진행 엣지, 엣지당 1곳
   const pts = parseTransitPoints(fs.readFileSync('public/data/seoul-transit-points.bin'));
@@ -219,5 +220,5 @@ async function checkRealAnchors(all, label, minRatio) {
   const rightSide = graph.busStops.filter(s => { const a = stopAnchors({ busStops: [s], edges: graph.edges })[0]; return (s.x - a.x) * -a.tz + (s.z - a.z) * a.tx > 0; }).length;
   assert.ok(rightSide >= fused * 0.95, `right-hand side ${rightSide}/${fused}`);
   const realAnchors = stopAnchors(graph), sample = realAnchors.filter((_, i) => i % 25 === 0);
-  await checkRealAnchors(sample, `실제 ${fused}곳 중 표본`, 0.45);
+  await checkRealAnchors(spread(sample, 16), `실제 ${fused}곳 중 표본`, 0.45);
 }

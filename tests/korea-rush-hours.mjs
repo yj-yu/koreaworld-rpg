@@ -32,7 +32,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 assert.ok(nRoads > 1000, `real Seomyeon near chunks carry city roads (${nRoads})`);
@@ -107,11 +107,14 @@ console.log('[PASS] 1. regional car density follows the in-game hour (peaks at 0
 const offAtNight = new Set(T.agents.filter(a => a.off));
 globalThis.__game.hour = 18;
 for (let k = 0; k < 180; k++) frame();
-const candidate = T.agents.find(a => {
+const distant = () => T.agents.find(a => {
   const d = Math.hypot(a.motion[4] - X, a.motion[6] - Z);
   return a.active && !a.off && offAtNight.has(a) && !a.isBus && !a.fz && a.edge?.kr && d > 160 && d < 200;
 });
-assert.ok(candidate);
+// which car is in the 160 to 200 m ring at one given frame is chance: keep driving (up to a minute) until one is
+let candidate = distant();
+for (let k = 0; k < 1800 && !candidate; k++) { frame(); candidate = distant(); }
+assert.ok(candidate, 'a night shift car 160 to 200 m away at 18:00');
 const cam = new THREE.PerspectiveCamera(55, 1, .5, 1000);
 cam.position.set(X, 2, Z);
 const m = candidate.motion, birth = candidate.spawnN;

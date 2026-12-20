@@ -6,7 +6,8 @@ import {
   encodeChunk, decodeChunk, encodeTerrainTile, decodeTerrainOverview,
   RFLAG_BRIDGE, RFLAG_ONEWAY, REGIONAL_ROUTED, BFLAG_GLASS, packRoofFlags, nearestRoofPaletteIndex,
 } from './chunk-format.js';
-import { pointInPoly as pip, segProj, sampleTri, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS } from './streamer.js';
+import { nearDMZ } from './dmz-range.js';
+import { pointInPoly as pip, segProj, sampleTri, heightAt, coverAt, getCachedT, lruG, lruCap, buildOvMesh, ovSeg, mkCv, KOREA_WORLD_BOUNDS } from './streamer.js';
 import { detectSeoulDistrictStrict, SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, overlapsHeroLandmark } from './districts.js';
 import { decodeDemPatches, patchHeight } from './dem-patches.js';
 // [BLDG-A] V90 mountain sites (public/props/mountain-sites-drop.js, scripts/bake-mountain-sites.mjs: OSM points, 0.6 KB): pavilion boxes left out
@@ -656,6 +657,29 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
   // Keep public feature modules independent. The city renderer is requested
   // only on approach, with the same base URL as the map in Node and browsers.
   const northPart = name => import(/* @vite-ignore */ new URL(name, northURL).href);
+  // The armistice landscape is local to the border. Approaching from KR
+  // must never activate the KP provider or open a country data request.
+  let zone, borderFactory, loadingBorder = false, retryBorder = 0;
+  function scenery(pos, loaded, collider, season, tint, THREE, low) {
+    north?.update(pos, loaded, collider, season, tint);
+    if (!nearDMZ(pos.x, pos.z)) {
+      if (zone) { zone.dispose(); zone = null; }
+      return;
+    }
+    if (!borderFactory) {
+      if (!loadingBorder && Date.now() >= retryBorder) {
+        loadingBorder = true;
+        northPart('../dmz/border.js').then(m => { borderFactory = m.createBorder; })
+          .catch(() => { retryBorder = Date.now()+60000; })
+          .finally(() => { loadingBorder = false; });
+      }
+      return;
+    }
+    // An import finishing after a teleport has no side effects. Only the
+    // live update can add geometry, using the current terrain and provider.
+    zone ??= borderFactory({ THREE, scene, loaded, collider, heightAt, coverAt, terrain:getCachedT });
+    zone.update(pos, north, season().k, low);
+  }
   const readyP = Promise.all([
     fetch(assetUrl(KOREA_OVERVIEW_URL)).then(r => (r.ok ? r.arrayBuffer() : null)).catch(() => null),
     fetch(assetUrl(KOREA_ATLAS_URL)).then(r => (r.ok ? r.json() : null)).catch(() => null),
@@ -680,39 +704,21 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     return { kov, atlas };
   });
 
-  // Only a confirmed trip can attach a second world. Keep the KR grid intact
-  // so returning needs no network and leaves no extra terrain draw calls.
-  function switchWorld(next) {
-    const base = next && southern ? next.merge(southern) : southern;
-    const old = horizon, rebuilt = buildHorizon(base), kp = next || north;
-    onWorldChange?.(kp);
-    north?.dispose();
-    for (const cache of [chC, chI, lakeC]) for (const k of cache.keys()) {
-      if ((cache === lakeC ? kp.terrainAt : kp.owns)(...k.split(',').map(Number))) cache.delete(k);
-    }
-    north = next;
-    kov = base;
-    horizon = rebuilt;
-    if (!old) return;
-    scene.remove(old.mesh);
-    old.mesh.geometry.dispose();
-    old.mat.dispose();
-    for (const k of old.mT) {
-      const tx = Mr(k / 65536);
-      setTileMasked(tx, k - tx * 65536, true);
-    }
-  }
+  // Only the northern provider ever needs to replace or restore the
+  // overview. Keep the southern grid and all the lifecycle hooks local.
   function enableNorth() {
     if (north) return Promise.resolve(north);
     return northPending ||= Promise.all([northPart('north-world.js'), northPart('north-land.js'), readyP])
-      .then(([m, land]) => m.loadNorth({ toXZ, scene, land, lakeMat, loadScenery: () => northPart('pyongyang.js'),
-        loadTransit: () => northPart('north-transit.js'), loadStops: () => northPart('north-stops.js'), loadHeritage: northPart,
-        horizon: () => horizon, hook: terrainDetailInstaller, build: buildOvMesh, segment: ovSeg }))
-      .then(kp => { switchWorld(kp); return kp; })
-      .finally(() => { northPending = null; });
+      .then(([m,land]) => m.attachNorth({
+        toXZ, scene, land, lakeMat, loadHeritage:northPart,
+        horizon: () => horizon, hook: terrainDetailInstaller, build: buildOvMesh, segment: ovSeg
+      }, {
+        southern, buildHorizon, onWorldChange, chC, chI, lakeC, setTileMasked,
+        replace(provider,base,mesh) { north=provider; kov=base; horizon=mesh; }
+      })).finally(() => { northPending = null; });
   }
   function disableNorth() {
-    if (north) switchWorld(null);
+    north?.leave();
   }
   const inside=(t,x,z)=>t?Mn(x-t.x0,z-t.z0,t.x0+(t.nx-1)*t.cell-x,t.z0+(t.nz-1)*t.cell-z):-1;
   const height=(t,x,z)=>sampleTri(t.heights,t.nx,t.nz,t.x0,t.z0,t.cell,x,z);
@@ -1634,11 +1640,11 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     for (const r of regXZ) { const d = Mh(x - r.x, z - r.z); if (d < bd) { bd = d; best = r; } }
     if (!best) return null;
     for (const p of placeXZ) { const d = Mh(x - p.x, z - p.z); if (d < pd) { pd = d; nearP = p; } }
-    return { sido: best.sido, sigungu: best.sigungu, label: `${best.sido} ${best.sigungu}`, nearPlace: nearP, nearDistM: pd };
+    return { sido: best.sido, sigungu: best.sigungu, label: `${best.sido} ${best.sigungu}`, place: [...best.sigungu.split(' ').reverse().map(t => t.replace(/,/g, ' ')), best.sido].join(', '), nearPlace: nearP, nearDistM: pd };
   }
 
   return {
-    readyP, enableNorth, disableNorth, get north() { return north; }, get kov() { return kov; }, get atlas() { return atlas; }, get places() { return placeXZ; }, get regions() { return regXZ; },
+    readyP, enableNorth, disableNorth, scenery, get north() { return north; }, get kov() { return kov; }, get atlas() { return atlas; }, get places() { return placeXZ; }, get regions() { return regXZ; },
     macroHeightAt, macroCoverAt, inKoreaTile, hasLandChunk, setTileMasked,
     setGroundFill: hex => { gHex = hex; horizon?.mat?.emissive.setHex(hex); north?.relief?.light(hex); },
     buildTerrain, buildChunk, krSigns, krPublic, patchChunk, detectRegion,

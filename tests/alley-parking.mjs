@@ -6,6 +6,9 @@ import { decodeChunk } from '../src/chunk-decode.js';
 
 const D = 'public/data/parking', files = fs.readdirSync(D).filter(f => /^p_-?\d+_-?\d+\.bin$/.test(f));
 assert.ok(files.length >= 150, `parking tiles: ${files.length}`);
+const { chunks } = JSON.parse(fs.readFileSync('public/chunks/manifest.json'));
+const tiles = Object.keys(chunks).map(k => 'p_' + k.split(',').map(i => Math.floor(i / 4)).join('_') + '.bin');
+assert.deepEqual(new Set(tiles), new Set(files), 'parking fetches can use the existing chunk index at tile boundaries');
 const cars = [];
 for (const f of files) {
   const [, X, Z] = f.match(/^p_(-?\d+)_(-?\d+)\.bin$/).map(Number), b = fs.readFileSync(`${D}/${f}`);

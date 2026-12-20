@@ -1,0 +1,99 @@
+name: Check and build the game
+description: Build once and verify the same files used by the PR, full suite or Pages.
+inputs:
+  mode:
+    description: pr, full or pages
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: .node-version
+        cache: npm
+    - name: Check conflict markers
+      shell: bash
+      run: node scripts/check-conflict-markers.mjs
+    - name: Identify changed features
+      if: inputs.mode == 'pr'
+      id: plan
+      shell: bash
+      run: npm run ci:plan -- HEAD^1
+    - shell: bash
+      run: npm ci --no-audit --no-fund
+    - name: Check contributions and append-only ledger
+      shell: bash
+      run: |
+        node scripts/contrib.mjs check --sync
+        node scripts/credits.mjs check
+    - name: Validate assets and translations
+      if: steps.plan.outputs.docs != 'true'
+      shell: bash
+      run: |
+        node tests/validate-assets.mjs
+        node scripts/validate-assets.mjs --changed HEAD^1
+        node tests/i18n-coverage.mjs
+    - name: Set up Playwright
+      if: steps.plan.outputs.docs != 'true'
+      shell: bash
+      run: |
+        python3 -m venv "$RUNNER_TEMP/pw-venv"
+        source "$RUNNER_TEMP/pw-venv/bin/activate"
+        pip install --disable-pip-version-check playwright numpy==2.3.5
+        if [ ! -x /usr/bin/google-chrome ]; then playwright install chromium; fi
+        echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+    - name: Check build, boot and selected regressions
+      if: steps.plan.outputs.docs != 'true'
+      shell: bash
+      env:
+        CHECK_MODE: ${{ inputs.mode }}
+        TESTS_ONLY: ${{ steps.plan.outputs.testsOnly }}
+        GEOMETRY: ${{ steps.plan.outputs.geometry }}
+      run: |
+        if [[ "$CHECK_MODE" == pr ]]; then
+          # CPU affinity cannot isolate shared memory and runner contention.
+          # Finish the frame budgets before starting any other game workload.
+          node scripts/ci-tests.mjs related HEAD^1 isolated
+          node scripts/ci-tests.mjs related HEAD^1 world &
+          world=$!
+        fi
+        if [[ "$CHECK_MODE" != pr || "$GEOMETRY" == true ]]; then
+          # The audit reads the source map and writes only audit/conflicts.json.
+          node scripts/audit-conflicts.mjs &
+          audit_pid=$!
+        fi
+        npm run perf:quick
+        if [[ -n "${audit_pid:-}" ]]; then wait "$audit_pid"; fi
+        if [[ "$TESTS_ONLY" != true ]]; then npm run smoke; fi
+        if [[ "$CHECK_MODE" == pr ]]; then
+          node scripts/ci-tests.mjs related HEAD^1 remaining
+          wait "$world"
+        fi
+    # Timing probes need an idle runner, after all Node workers have exited.
+    - name: Check affected rendering, GPU memory and mobile budgets
+      if: inputs.mode == 'pr' && steps.plan.outputs.render == 'true'
+      shell: bash
+      run: npm run perf -- --render-only
+    - name: Check affected flight streaming and GPU uploads
+      if: inputs.mode == 'pr' && steps.plan.outputs.flight == 'true'
+      shell: bash
+      run: npm run perf -- --flight-only
+    # Heavy map simulations can starve Chromium of animation frames on
+    # two-core runners. Keep one job, but give UI input its own step.
+    - name: Verify HUD layout, design and interaction (ko, en)
+      if: inputs.mode == 'full' || steps.plan.outputs.ui == 'true'
+      shell: bash
+      env:
+        SWIFTSHADER_WEBGL_ONLY: '1'
+        UI_AREAS: ${{ steps.plan.outputs.areas }}
+      run: |
+        if [[ -z "$(fc-list :lang=ko)" ]]; then
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+        fi
+        if [[ -x /usr/bin/google-chrome ]]; then
+          export CHROMIUM_PATH=/usr/bin/google-chrome
+        else
+          npx playwright install chromium --only-shell
+        fi
+        npm run ui:verify

@@ -16,6 +16,12 @@ export function foliageAt(t, lat = 37.5665) {
   if (d >= 335 + s || d < 288 + s) return 0;
   return Math.min(1, (d - (288 + s)) / 21);
 }
+// 활엽수 잎이 없는 철인가(서울 12/1~4/4, src/season.js treeSeason의 'bare'와 같은 날짜, 높이 보정은 뺌). 화분, 텃밭 같은 소품용. 확인용 ?season=bare
+export function bareAt(t = Date.now(), lat = 37.5665) {
+  const q = typeof location < 'u' ? new URLSearchParams(location.search).get('season') : null; if (q) return q === 'bare';
+  const d = Math.floor(doy(t)), s = Number.isFinite(lat) ? Math.max(-6, Math.min(14, Math.round((37.5665 - lat) * 3))) : 0;
+  return d >= 335 + s || d < 95 - s;
+}
 // 그날 그 위도 벚꽃 만개(첫날부터 사흘 안) 또는 단풍 절정(짙기 1이 된 날부터 열흘)인가: 'bloom' | 'foliage' | null
 export function treePeak(t, lat, lon = NaN) {
   const s0 = (Number.isFinite(lat) ? Math.max(-6, Math.min(17, (37.5665 - lat) * BLOOM_LAT)) : 0) + bloomRes(lat, lon), x = Math.floor(doy(t)) - (BLOOM_DOY - s0);

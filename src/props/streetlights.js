@@ -1,7 +1,7 @@
 // 서울 보도 가로등 + 야간 발광, 상세 Near 간선도로 보도 스냅, 추가 Draw Call ≤ 2
 import { stepPlacement } from '../street-props.js';
 import * as THREE from '../three-ns.js';
-import { pointInPoly } from '../streamer.js';
+import { pointInPoly, treeLamps } from '../streamer.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, heroExclusionIndex, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createStreetlightPlacementScratch, placeStreetlights, placeStreetlightsSteps } from './streetlight-placement.js';
@@ -133,6 +133,34 @@ export function poolOverlapDims(pools) {
   return out;
 }
 
+// Street trees in a light pool: the lamp heads nearest the player go to the tree shader (streamer.js treeLamps, 16 slots of
+// x, y, z of the LED and weight x strength; scripts/patches/tree-lamps.mjs). Sorted nearest first, so slot 0 is 0 only when the
+// list is empty. The cutoff is the distance of the first lamp that did not fit (TREE_LAMP_R at most) and a lamp fades to 0 before
+// it reaches the cutoff, so a slot is never reused while its lamp still lights a tree. TREE_LAMP_K is a fit: a trunk in a pool
+// reads about as bright as the lit paving at its foot (estimate, not a photometric value).
+export const TREE_LAMP_R = 100, TREE_LAMP_K = 80, LED_Y = 9.91;
+const _tlD = new Float64Array(17), _tlP = [];
+export function treeLampList(lamps, x, z, k, out, limit = 16) {
+  let n = 0, cut = TREE_LAMP_R;
+  if (k > 0) for (const p of lamps) {
+    const d = Mhypot((p.tee ? p.x : p.hx) - x, (p.tee ? p.z : p.hz) - z);
+    if (d >= cut) continue;
+    let i = Mmin(n, limit);
+    for (; i && _tlD[i - 1] > d; i--) { _tlD[i] = _tlD[i - 1]; _tlP[i] = _tlP[i - 1]; }
+    _tlD[i] = d; _tlP[i] = p;
+    if (n < limit) n++; else cut = _tlD[limit];
+  }
+  const soft = Mmax(8, cut * 0.2);
+  out.fill(0);
+  for (let i = 0; i < n; i++) {
+    const p = _tlP[i], t = Mmin(1, (cut - _tlD[i]) / soft), w = t * t * (3 - 2 * t) * k * (p.dim || 1);
+    if (w <= 0) break;
+    out[i * 4] = p.tee ? p.x : p.hx; out[i * 4 + 1] = p.y + LED_Y; out[i * 4 + 2] = p.tee ? p.z : p.hz; out[i * 4 + 3] = w;
+  }
+  _tlP.length = 0;
+  return n;
+}
+
 export function stepTodGlow(uGlow, tod, dt) {
   const t = TOD_GLOW[tod] || 0;
   uGlow.value += (t - uGlow.value) * (1 - Mexp(-1.5 * dt));
@@ -199,7 +227,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   const isBlocked = createPropBlocker({ manifest, streamer, coll }), tiltPool = createTiltPool({ streamer, heightAt, coverAt });
   // [BLDG-B] pavement at a lamp foot (collider kind 2), for c3 roads with no sidewalk ribbon (streetlight-placement.js pavedAt)
   const pavedAt = coll?.kindAt ? (x, z) => coll.kindAt(x, z) === 2 : null;
-  let bx, bz, lastCommit, lastLit, sinceRebuild = Infinity, disposed = false, radius = 0, placedLamps = [], version = 0;
+  let bx, bz, lastCommit, lastLit, sinceRebuild = Infinity, disposed = false, radius = 0, placedLamps = [], version = 0, tlV, tlG, tlX, tlZ;
 
   // 다시 놓기는 여러 프레임(프레임당 3 ms)에 나눠 계산하고 다 되면 한 프레임에 바꿔 단다(차 속도로 달리면 0.5 초마다 40 ms쯤 멈췄다).
   // requestAnimationFrame이 없거나(node 시험) 처음이면 바로 끝낸다
@@ -234,7 +262,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
       if (pm && poolCount < maxCount) {
         // The light is above the pole's foundation. A tilted pool is at the
         // road elevation under the arm. A shared T pool has no central LED.
-        head.array[poolCount] = p.tee ? 0 : p.y + 9.91 - pm.elements[13];
+        head.array[poolCount] = p.tee ? 0 : p.y + LED_Y - pm.elements[13];
         pole.poolSlots[slot] = poolCount;
         pools.setMatrixAt(poolCount++, pm);
       }
@@ -255,6 +283,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
       lastCommit = commit; lastLit = zones?.litVersion; sinceRebuild = 0; radius = nextRadius; rebuild(p.x, p.z, typeof requestAnimationFrame === 'undefined' || bx === undefined);
     }
     stepTodGlow(uGlow, tod, dt);
+    { const g = uGlow.value * uGlow.value; if (tlV !== version || tlG !== g || tlX !== p.x || tlZ !== p.z) { tlV = version; tlG = g; tlX = p.x; tlZ = p.z; treeLampList(placedLamps, p.x, p.z, g * TREE_LAMP_K, treeLamps.value, isLowSpec() ? 8 : 16); } }
     poles.visible = poles.count > 0;
     pools.visible = pools.count > 0 && uGlow.value > 0.01;
     const it = getPoles?.();
@@ -273,7 +302,7 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
       if (tees) { scene.remove(tees); tees.dispose(); teeGeo.dispose(); }
       for (const o of [poles, pools, geo, poolGeo, mat, poolMat]) o.dispose();
       poles.count = pools.count = 0; poles.visible = pools.visible = false;
-      placedLamps = []; version++;
+      placedLamps = []; version++; treeLamps.value.fill(0);
     },
   };
 }

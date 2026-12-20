@@ -40,6 +40,7 @@ export function streetStallHours(x, z, t = Date.now()) {
   const m = globalThis.__game?.month ?? kstDate(t).m, winter = m <= 2 || m >= 11;
   return [dayType(t) !== 'wd' ? 14 : winter ? 15 : 16, winter ? 22 : 23];
 }
+globalThis.__koopStallHours = streetStallHours; // app-ext/rooftops.js(import 없는 파일)가 명동 수레 불빛을 끌 때 읽는다
 export function streetStallOpen(x, z, h, t = Date.now()) {
   const hours = streetStallHours(x, z, t);
   return !!hours && h >= hours[0] && h < hours[1];

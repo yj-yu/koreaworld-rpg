@@ -9,10 +9,15 @@ import { atMealDoor, tableCompanion } from '../public/npc/bond-greeting.js';
 const element = () => ({
   ownerDocument: globalThis.document, children: [], classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
   style: {}, dataset: {}, clientWidth: 360, clientHeight: 480, getContext: () => null,
-  appendChild(el) { this.children.push(el); el.parentNode = this; }, append() {}, prepend() {},
+  appendChild(el) { this.children.push(el); el.parentNode = this; }, append(...items) { for (const item of items) { item.remove(); this.appendChild(item); } }, prepend() {},
   remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(e => e !== this); this.parentNode = null; },
   set innerHTML(v) { for (const el of [...this.children]) el.remove(); },
-  get firstChild() { return this.children[0]; }, addEventListener() {}, setAttribute() {},
+  get firstChild() { return this.children[0]; }, addEventListener() {},
+  setAttribute(key, value) { this[key] = value; },
+  querySelectorAll(selector) {
+    assert.equal(selector, '[aria-pressed]');
+    return this.children.filter(row => 'aria-pressed' in row);
+  },
 });
 const D = globalThis.document = { baseURI: new URL('../public/', import.meta.url).href, defaultView: globalThis, createElement: element, body: element(), head: element(), getElementById: () => null, addEventListener() {}, removeEventListener() {} };
 Object.assign(globalThis, { window: globalThis, innerWidth: 360, innerHeight: 480, location: { search: '' }, addEventListener() {}, dispatchEvent() {}, fetch: async url => new Response(fs.readFileSync(url)), requestAnimationFrame() {}, cancelAnimationFrame() {} });
@@ -26,7 +31,16 @@ let wxNow = { mode: 'clear' };
 const openPanel = (sido = null, keys = new Set(), scene = new THREE.Scene()) => createCityInteract({ THREE, st, keys, camera: new THREE.PerspectiveCamera(), scene, velVec: new THREE.Vector3(), getPerson: () => new THREE.Group(), heightAt: () => 0, env: { tod: 'noon' }, npc: () => worker, toast: t => toasts.push(t), toLL: () => [37.5, 127], guAt: () => gu, quests: async () => wallet, traffic: () => ({ agents: [], regional: !!sido }), streamer: { nearestRoad: () => null, korea: { detectRegion: () => ({ sido }) } }, subway: () => ({ toggleModal() {} }), weather: () => wxNow });
 const keys = new Set(), ci = await openPanel(null, keys);
 const all = (cls, el = D.body) => el.children.flatMap(e => e.className === cls ? [e] : all(cls, e));
-const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, ...c }); const rows = all('ci-row'); assert.ok(rows.length, 'rows ' + c.name); await rows[0].onclick(); return toasts.at(-1); };
+// A paid row selects an item. Only the footer button commits the purchase.
+function pay(row) {
+  const card = row.parentNode.parentNode;
+  const [confirm] = all('ci-confirm', card);
+  row.onclick();
+  assert.equal(row['aria-pressed'], 'true');
+  assert.equal(confirm.hidden, false);
+  return confirm.onclick();
+}
+const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, ...c }); const rows = all('ci-row'); assert.ok(rows.length, 'rows ' + c.name); await ('aria-pressed' in rows[0] ? pay(rows[0]) : rows[0].onclick()); return toasts.at(-1); };
 // 영업 시각, 배치, 지갑의 비동기 결과를 실제 E 키 경로로 함께 확인한다.
 {
   const scene = new THREE.Scene(), old = wallet.addWon, paid = [], receipts = [];
@@ -47,7 +61,7 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
     assert.ok(all('ci-sub').some(p => p.textContent.includes('16:00') && p.textContent.includes('23:00')));
     const row = all('ci-row')[0];
     assert.equal(row.children[0].textContent, '떡볶이');
-    const pending = [row.onclick(),row.onclick()];
+    const pending = [pay(row),pay(row)];
     if (change === 'close') __game.hour = 23;
     if (change === 'hide') stall.visible = false;
     if (change === 'leave') st.pos.x += 10;
@@ -123,7 +137,7 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
     wallet.addWon = n => paid.push(n);
     assert.deepEqual(visit(),['떡볶이','어묵 꼬치','찐 옥수수']);
     const skew = all('ci-row')[1];
-    await Promise.all([skew.onclick(),skew.onclick()]);
+    await Promise.all([pay(skew),pay(skew)]);
     assert.deepEqual(paid,[-1000]); assert.equal(panel.beforeBody(),false);
     const { recentSpend } = await import('../public/lib/spend-log.js');
     assert.deepEqual(recentSpend().map(r => r.slice(2)),[['명동8길 어묵 꼬치',1000]]);
@@ -182,22 +196,22 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
       const options = visit(), hours = all('ci-sub')[1].textContent;
       let funds = 1000;
       wallet.stats = () => ({won:funds});
-      await all('ci-row')[1].onclick();
+      await pay(all('ci-row')[1]);
       assert.deepEqual(all('ci-sub').map(p=>p.textContent), [(3000).toLocaleString()+'원이 더 필요해요. 어묵 꼬치 어떠세요?', hours]);
       assert.deepEqual(all('ci-row').map(r=>r.children[0].textContent), options);
       funds = 0;
-      await all('ci-row')[0].onclick();
+      await pay(all('ci-row')[0]);
       assert.deepEqual(all('ci-sub').map(p=>p.textContent), ['이 주문에는 '+(1000).toLocaleString()+'원이 더 필요해요.', hours]);
       assert.deepEqual(paid, balanceBefore);
       assert.equal(serve.length,0);
       assert.equal(state.stallOrders[0][1],'어묵 꼬치');
     } finally { wallet.stats = stats; panel.close(); }
-    visit(); wallet.addWon = () => false; await all('ci-row')[1].onclick(); panel.close();
+    visit(); wallet.addWon = () => false; await pay(all('ci-row')[1]); panel.close();
     assert.ok(!serve.length); assert.equal(state.stallOrders[0][1],'어묵 꼬치');
     wallet.addWon = n => paid.push(n);
-    visit(); await all('ci-row')[1].onclick(); worker.life = other; serve.shift()(); worker.life = owner;
+    visit(); await pay(all('ci-row')[1]); worker.life = other; serve.shift()(); worker.life = owner;
     assert.equal(state.stallOrders[0][1],'어묵 꼬치');
-    visit(); await all('ci-row')[2].onclick(); serve.shift()();
+    visit(); await pay(all('ci-row')[2]); serve.shift()();
     assert.equal(state.stallOrders.length,1); assert.equal(state.stallOrders[0][1],'찐 옥수수');
     assert.match(approach(),/찐 옥수수 먹던 노점/);
     now = Date.UTC(2026,11,16,11); __game.month = 12; __game.weekday = 3;
@@ -245,7 +259,7 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
     assert.equal(row.children[0].textContent, dish);
     assert.equal(row.children[1].textContent, price.toLocaleString() + '원');
     assert.ok(all('ci-sub').some(el => el.textContent.includes('추정')));
-    await Promise.all([row.onclick(), row.onclick()]);
+    await Promise.all([pay(row), pay(row)]);
     assert.deepEqual(paid.splice(0), [-price]);
     assert.deepEqual(receipts.splice(0), [['food', [dish], name]]);
   }
@@ -277,13 +291,13 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
     await ci.run({ ...c, inRoom: true });
     const order = all('ci-row')[1];
     assert.equal(order.children[0].textContent, '생크림 와플');
-    await order.onclick();
+    await pay(order);
     assert.equal(paid.length, 0);
     let pending;
     if (counter) {
       keys.add('KeyW'); st.seat(1 / 60); keys.clear();
       await ci.run({ ...c, inRoom: true });
-      pending = all('ci-row')[0].onclick();
+      pending = pay(all('ci-row')[0]);
     }
     ci.exitRoom(); ci.exitRoom();
     await pending;
@@ -310,7 +324,7 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
     ci.run({ kind: 'seat', x: ox + sx, z: oz + sz, yaw, y, seatHeight });
     await ci.run({ ...cafe, inRoom: true });
     globalThis.setTimeout = (f, ms) => ms === 1500 ? (serve = f) : queueMicrotask(f);
-    await all('ci-row')[0].onclick();
+    await pay(all('ci-row')[0]);
     assert.deepEqual(paid.splice(0), [-3500]); assert.equal(savedSeat, undefined);
     if (!receive) { keys.add('KeyW'); st.seat(1 / 60); keys.clear(); }
     assert.equal(ci.beforeBody(), false, 'give the drink to the payer first');
@@ -334,7 +348,7 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   const [ox, y, oz] = ci.people().o;
   ci.run({ kind: 'seat', x: ox - 3.25, z: oz + 4.1, yaw: Math.PI, y, seatHeight: .47 });
   worker.life.manual = (...args) => receipts.push(args.slice(0, 3));
-  await ci.run({ ...c, inRoom: true }); await all('ci-row')[1].onclick();
+  await ci.run({ ...c, inRoom: true }); await pay(all('ci-row')[1]);
   assert.equal(ci.beforeBody(), false); assert.equal(toasts.at(-1), J.t.waitMeal);
   for (let i = 0; i < 350; i++) { st.seat(.2); if (i % 5 === 0) await new Promise(r => setImmediate(r)); }
   assert.equal(JSON.parse(savedSeat).dining.length, 1);
@@ -393,16 +407,16 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   assert.equal(usual[0].children[1].textContent,'3,800원');
   assert.ok(all('ci-sub')[0].textContent.includes('생크림 와플'));
   wallet.stats = () => ({ won: 3500 });
-  await usual[0].onclick();
+  await pay(usual[0]);
   assert.ok(ci.open, 'unaffordable order stays at the menu');
   assert.equal(ci.beforeBody(), undefined);
   assert.match(toasts.at(-1), /3,800/);
-  await all('ci-row').find(row => row.children[0].textContent === '사과잼 와플').onclick();
+  await pay(all('ci-row').find(row => row.children[0].textContent === '사과잼 와플'));
   wallet.stats = () => ({ won: 6000 });
   const more = await menu();
   assert.equal(more[0].children[0].textContent,'생크림 와플');
   assert.ok(!all('ci-sub').some(row => row.textContent.includes('생크림 와플')));
-  await more[0].onclick();
+  await pay(more[0]);
   assert.match(toasts.at(-1), /7,000/, 'include the first order when checking funds');
   wallet.stats = priorStats;
   ci.exitRoom();
@@ -413,9 +427,9 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
   await ci.run(c);
   ci.run({kind:'seat',x:ox-3.25,z:oz+4.1,yaw:Math.PI,y,seatHeight:.47});
   const order = (await menu()).find(row => row.children[0].textContent === '사과잼 와플');
-  await Promise.all([order.onclick(), order.onclick()]);
+  await Promise.all([pay(order), pay(order)]);
   for (let i=0; i<350; i++) { st.seat(.2); if (!(i%5)) await new Promise(r=>setImmediate(r)); }
-  await (await menu()).find(row => row.children[0].textContent === '생크림 와플').onclick();
+  await pay((await menu()).find(row => row.children[0].textContent === '생크림 와플'));
   ci.exitRoom();
   await ci.beforeBody();
   assert.deepEqual(paid.splice(0),[-3200]);
@@ -444,7 +458,7 @@ const press = async c => { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, 
       assert.equal(rows[0].children[1].textContent,'23,000원');
       assert.ok(all('ci-sub')[0].textContent.includes('양념게장 정식'));
     } else {
-      await rows[1].onclick();
+      await pay(rows[1]);
       for (let i=0; i<350; i++) { st.seat(.2); if (!(i%5)) await new Promise(r=>setImmediate(r)); }
     }
     ci.exitRoom();
@@ -514,7 +528,7 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
   const r0 = all('ci-row'); assert.match(r0[0].children[0].textContent, /당첨 확인 \(1게임\)/);
   await r0[0].onclick(); assert.match(toasts.at(-1), /꽝|당첨/);
   assert.equal(JSON.parse(mem['seoulworld-rpg.lotto.v1']).length, 0);
-  await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, ...lot }); await all('ci-row')[0].onclick();
+  await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, ...lot }); await pay(all('ci-row')[0]);
   assert.equal(toasts.at(-1), J.t.lottoStop);
   Date.now = realNow; delete globalThis.localStorage;
 }
@@ -531,7 +545,7 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
   globalThis.setTimeout0 = globalThis.setTimeout; const later = []; globalThis.setTimeout = (f, ms) => (ms === 1500 ? later.push(f) : globalThis.setTimeout0(f, ms), 0);
   st.car = { hp: 100, fuel: 10, tank: 50 }; // 연료통 10 L(app-ext/fleet.js FUEL): 5만 원어치가 다 들어감
   await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'fuel', inRoom: true, name: 'OO주유소', cat: 4, icon: '⛽' });
-  await all('ci-row').find(r => r.children.some(c => c.textContent.includes('주유 5만원어치'))).onclick(); later.forEach(f => f()); globalThis.setTimeout = globalThis.setTimeout0;
+  await pay(all('ci-row').find(r => r.children.some(c => c.textContent.includes('주유 5만원어치')))); later.forEach(f => f()); globalThis.setTimeout = globalThis.setTimeout0;
   const l = (J.menu.fuel[0][1] / (J.fuelPrice.region['서울'] + Math.round(J.fuelPrice.self.gap * J.fuelPrice.self.share))).toFixed(1); // OO주유소는 이름 해시로 직원 주유
   assert.ok(toasts.some(t => t.includes(l + ' L') && t.includes('서울 시세') && t.startsWith('⛽ 직원이')), toasts.slice(-3).join(' | '));
   assert.ok(J.fuelPrice.region['대구'] < J.fuelPrice.region['서울'] && Object.keys(J.fuelPrice.region).length === 17);
@@ -549,7 +563,7 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
   wallet.addWon = n => { ledger.push(n); };
   st.car = { hp: 100, fuel: 10, tank: 50, vid: 'sedan_mid' }; globalThis.setTimeout = (f, ms) => (ms === 1500 ? later.push(f) : globalThis.setTimeout0(f, ms), 0); later.length = 0;
   await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'fuel', inRoom: true, name: 'OO주유소', cat: 4, icon: '⛽' });
-  await all('ci-row').find(r => r.children.some(c => c.textContent.includes('주유 5만원어치'))).onclick(); later.forEach(f => f()); globalThis.setTimeout = globalThis.setTimeout0;
+  await pay(all('ci-row').find(r => r.children.some(c => c.textContent.includes('주유 5만원어치')))); later.forEach(f => f()); globalThis.setTimeout = globalThis.setTimeout0;
   assert.ok(toasts.at(-1).includes('LPG 약') && toasts.at(-1).includes('1,238원') && st.car.fuel === 50 && toasts.at(-1).includes('돌려받'), toasts.at(-1)); await new Promise(r => setTimeout(r, 0)); // 돌려받는 돈(비동기)이 다음 블록 지갑에 섞이지 않게. 5만 원 / 1,238원 = 40.4 L > 남은 40 L
   assert.deepEqual(ledger, [-50000, 480]); // 40 L at 1,238 won per litre
   ledger.length = 0;
@@ -558,10 +572,26 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
   await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'fuel', inRoom: true, name: 'OO주유소', cat: 4, icon: '⛽' });
   const rw = all('ci-row'), dp = fuelOf(J.fuelPrice, 'truck_1t', '서울', 'OO주유소').p, fw = Math.round(35 * dp);
   assert.ok(rw[0].children.map(c => c.textContent).join(' ').includes('가득 넣기 (약 35 L)') && rw[0].children.map(c => c.textContent).join(' ').includes(fw.toLocaleString()), rw[0].children.map(c => c.textContent).join(' '));
-  await rw[0].onclick(); later.forEach(f => f()); globalThis.setTimeout = globalThis.setTimeout0;
+  await pay(rw[0]); later.forEach(f => f()); globalThis.setTimeout = globalThis.setTimeout0;
   assert.ok(Math.abs(st.car.fuel - 50) < .01 && toasts.at(-1).includes('경유 약 35.0 L') && !toasts.at(-1).includes('돌려받'), st.car.fuel + ' ' + toasts.at(-1));
   await new Promise(r => setTimeout(r, 0));
   assert.deepEqual(ledger, [-fw]);
+  // 전기차 급속충전(J.evCharge): 몰고 충전소 12 m 안이면 E 안내, 4칸 지붕형은 100 kW 347.2원, 80 %까지만. 주유소에서는 기름을 안 팖
+  { ledger.length = 0; const mode0 = st.mode; st.mode = 'drive'; st.car = { hp: 100, ev: true, cap: 80, batt: 20, pos: { x: 0, z: 0 } }; globalThis.__game.fuelStationsOsm = { evNear: (x, z, r) => r >= 12 ? { x: 3, z: 0, d: 3, bays: 3 } : null };
+    ci.update(0.2); assert.equal(ci.current?.kind, 'ev'); assert.ok(ci.current.label.includes('100 kW'), ci.current.label);
+    ci.use(); await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+    assert.ok(Math.abs(st.car.batt - 64) < 1e-9, 'batt ' + st.car.batt); assert.deepEqual(ledger, [-15280]); // 44 kWh x 347.2
+    assert.ok(toasts.at(-1).includes('44.0 kWh') && toasts.at(-1).includes('약 26분') && toasts.at(-1).includes('80 %'), toasts.at(-1));
+    ledger.length = 0; ci.update(0.2); ci.use(); await new Promise(r => setTimeout(r, 0));
+    assert.ok(toasts.at(-1).includes('이미 80 %'), toasts.at(-1)); assert.deepEqual(ledger, []);
+    globalThis.__game.fuelStationsOsm.evNear = () => ({ x: 3, z: 0, d: 3, bays: 2 }); st.car.batt = 30; ci.update(0.2); assert.ok(ci.current.label.includes('50 kW'));
+    { const { restEv } = await import('../public/interact/city-interact.js'), L = new Map([[1, { ox: 1000, oz: 0, ux: 1, uz: 0, nx: 0, nz: 1, lu0: 0, lu1: 60, nA: 0 }]]);
+      const r = restEv(L, 1030, 15); assert.ok(r && r.rest && r.bays === 3 && r.d < 1, JSON.stringify(r)); assert.equal(restEv(L, 1030, 80), null); assert.equal(restEv(undefined, 0, 0), null); assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /evNear\?\.\(x, z, 12\) \|\| restEv\(g\.scene\?\.userData\?\.restLots, x, z\)/); }
+    st.car.ev = false; ci.update(0.2); assert.notEqual(ci.current?.kind, 'ev', '내연기관 차는 충전 안내 없음');
+    st.car = { hp: 100, ev: true, cap: 80, batt: 30 };
+    await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'fuel', inRoom: true, name: 'OO주유소', cat: 4, icon: '⛽' });
+    const er = all('ci-row'); assert.equal(er.length, 1); assert.ok(er[0].children.map(c => c.textContent).join(' ').includes('전기차는 기름을 넣지 않아요'));
+    ci.close(); delete globalThis.__game.fuelStationsOsm; st.mode = mode0; st.car = null; ledger.length = 0; }
   wallet.addWon = addWon;
 }
 // 인력사무소(J.dayLabor): 낮에는 안내만, 새벽 6시면 현장에 나가 노임 - 수수료 10 % - 고용보험 0.9 %를 받음
@@ -693,7 +723,7 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
 // 술 마신 뒤 운전 경고(J.dui): 캔맥주를 사고 차를 몰면 2초 안에 한 번 알림
 { await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'ramen', name: 'OO라면', cat: 0, icon: '🍜', inRoom: true });
   const row = all('ci-row').find(r => r.children[0]?.textContent === '캔맥주'); assert.ok(row, 'beer row: ' + all('ci-row').map(r => r.children[0]?.textContent).join('|'));
-  await row.onclick(); st.mode = 'drive'; await new Promise(r => setTimeout(r, 2300)); assert.ok(toasts.includes(J.t.duiWarn), 'drink-drive warning');
+  await pay(row); st.mode = 'drive'; await new Promise(r => setTimeout(r, 2300)); assert.ok(toasts.includes(J.t.duiWarn), 'drink-drive warning');
   const n = toasts.filter(t => t === J.t.duiWarn).length; await new Promise(r => setTimeout(r, 2100)); assert.equal(toasts.filter(t => t === J.t.duiWarn).length, n, 'once'); st.mode = 'walk'; }
 // Walk from the north face of a café to the next shop (3.65 m between signs).
 // Both are still in range. Do not keep the first action by name.

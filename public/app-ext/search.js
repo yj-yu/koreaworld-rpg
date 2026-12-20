@@ -16,6 +16,11 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   };
   const add = (n, s, c, a, o) => pushDb([n, s, c, ...xz(a, o)]);
   const stg = v => (v ? svJ(ds.k, v) : ldJ(ds.k, []));
+  function remember(i, angle) {
+    const previous = stg().filter(r => r[0] !== i[0] || Math.hypot(r[3] - i[3], r[4] - i[4]) >= 5);
+    stg([[...i.slice(0, 5), '최근', ...(angle ? [angle] : [])], ...previous].slice(0, 6));
+  }
+  const rememberPoint = (x, z, label) => remember([label || fx(...ll(x, z)), '', 'p', x, z]);
   const syncPool = () => { map.syncCommunity?.(); for (const p of map.pool) pushDb(Object.assign([p.n, p.s, p.c, p.x, p.z], { en: ltn(p.en?.normalize('NFD') || '') || undefined })); };
 
   const init = () => {
@@ -74,6 +79,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
         st.camPitch = view[3] ?? -.04; st.yaw = st.camYaw - Math.PI;
       }
     }
+    st.tpSearch = performance.now(); // 21차 비평: 검색 순간이동은 주간 도전 '도시 사이 50 km 이동'에 세지 않는다 (public/journey/city-discovery.js checkTrip)
     const ok = await teleport(x, z, i[0], a, o, { approach: (!src || src === 'offline') && i[2] !== 'e' && i[2] !== 'o' });
     if (ok === false) return { ok:false, cancelled:true };
     // A guide angle belongs to its walking spot, including in recents.
@@ -83,24 +89,32 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
       [st.camYaw, st.camPitch] = angle;
       st.yaw = st.camYaw - Math.PI;
     }
-    ns || stg([[...i.slice(0, 5), '최근', ...(angle ? [angle] : [])], ...stg().filter(r => r[0] !== i[0] || Math.hypot(r[3] - i[3], r[4] - i[4]) >= 5)].slice(0, 6));
+    if (!ns) remember(i, angle);
     return { ok: true, lat: a, lon: o, label: i[0], source: src };
   };
   // 영어로 찾기 ("Gyeongbokgung", "Busan", "Haeundae"): 로마자 표기(즉시)와 en.json 번역(불러온 뒤)을 함께 비교한다
   const I = () => globalThis.window?.__i18n || void (doc?.head && doc.baseURI && (ldI ||= doc.head.appendChild(Object.assign(doc.createElement('script'), { src: new URL('i18n/i18n.js', doc.baseURI).href, onload: () => op && draw() }))));
   const enOf = i => i.en ?? (I()?.en ? i.en = ltn(I().en(i[0]) || '') || '' : '');
   const rmAll = i => (i.rma ??= ltn(romanizeKo((i[0] || '') + ' ' + (i[1] || ''))) || '');
+  // 자료마다 띄어쓰기만 다른 가까운 장소는 먼저 나온 결과를 남긴다.
+  function appendUnique(results, place) {
+    const name = place[0].replace(/\s+/g, '');
+    if (!results.some(r => r[0].replace(/\s+/g, '') === name && Math.hypot(place[3] - r[3], place[4] - r[4]) < 400))
+      results.push(place);
+  }
   const find = (q, c = tab) => {
     init(); const ql = ltn(q);
-    const matches = db
-      .filter(i => (c === 'a' || i[2] === c) && (map.mk(i[0] + ' ' + i[1], q) || ql && (rmAll(i).includes(ql) || enOf(i).includes(ql))))
-      .sort((x, y) => rankSearchMatch(x, q, dist(x), ql ? enOf(x) : '') - rankSearchMatch(y, q, dist(y), ql ? enOf(y) : ''));
+    // Search runs on each keystroke. Compute each distance and score once per query.
+    const matches = [];
+    for (const i of db) {
+      if (c !== 'a' && i[2] !== c) continue;
+      if (map.mk(i[0] + ' ' + i[1], q) || ql && (rmAll(i).includes(ql) || enOf(i).includes(ql)))
+        matches.push({ row: i, score: rankSearchMatch(i, q, dist(i), ql ? enOf(i) : '') });
+    }
+    matches.sort((a, b) => a.score - b.score);
     const results = [];
-    for (const i of matches) {
-      // 자료마다 띄어쓰기만 다른 가까운 장소는 한 번만 보여 준다.
-      const name = i[0].replace(/\s+/g, '');
-      if (results.some(r => r[0].replace(/\s+/g, '') === name && Math.hypot(i[3] - r[3], i[4] - r[4]) < 400)) continue;
-      results.push(i);
+    for (const { row: i } of matches) {
+      appendUnique(results, i);
       if (results.length === 14) break;
     }
     return results;
@@ -122,7 +136,8 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     const e = parseExternalMapInput(q);
     const recent = !q && tab === 'a' ? stg() : [];
     vw = e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon), e.source]] : [])
-      : [...recent, ...find(q, tab).filter(i => !recent.some(r => r[0] === i[0] && Math.hypot(r[3] - i[3], r[4] - i[4]) < 5)), ...(q[1] ? nom : [])];
+      : [...recent, ...find(q, tab).filter(i => !recent.some(r => r[0] === i[0] && Math.hypot(r[3] - i[3], r[4] - i[4]) < 5))];
+    if (!e && q[1]) for (const place of nom) appendUnique(vw, place);
     if (ai >= vw.length) ai = 0;
     const nav = (a, k, h, cls = '', end = '') => `<nav${cls}><b>${h}</b>${a.map((j, i) => `<button data-${k}=${i}>${enN(j[0])}</button>`).join('')}${end}</nav>`; // 머리글은 글자로 (CSS content는 영어로 바뀌지 않음)
     ls.innerHTML = (q || tab !== 'a' ? '' : '<button data-g=1>내 위치로 가기</button>' + nav(QUICK_JUMPS, 'q', '서울 명소') + nav(KOREA_QUICK_JUMPS, 'k', '수도권, 전국', ' class=kr') + nav(NORTH_JUMPS, 'n', '북한', ' class=kr', '<button data-tour=open>명소 더보기</button>' + (hereNorth() ? '<button data-tour=gallery>입체 전시</button>' : '')))
@@ -245,7 +260,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     const e = parseExternalMapInput(q);
     return e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon)]] : []) : find(q, 'a');
   };
-  return { suggest, visit: go, get open() { return op; }, openModal: (q, select) => {
+  return { suggest, visit: go, rememberPoint, get open() { return op; }, openModal: (q, select) => {
     if (q != null) selectTab(t0);
     set(1, q, select);
   }, close: () => set(0), teleportByInput };

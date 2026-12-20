@@ -5,7 +5,21 @@
 //  3. a mirror stands at the corner of the alley mouth, off every road surface, facing back up the alley; none when the corner is not free
 // Run: node tests/alley-life.mjs
 import assert from 'node:assert/strict';
-import { riser, wallKit, mirrorSpot, cctvSpot, binSpots, keepSpots, segGrid, pip } from '../public/props-ext/alley-life.js';
+import { readFileSync, statSync } from 'node:fs';
+import { parkedIn, riser, wallKit, mirrorSpot, cctvSpot, binSpots, keepSpots, segGrid, pip } from '../public/props-ext/alley-life.js';
+
+// Keep the coarse rejection in pkTile in sync with the actual alley
+// catalogue. An empty tile consists of just the eight byte header.
+const catalog = JSON.parse(readFileSync(new URL('../public/data/parked-tiles.json',import.meta.url)));
+for (const k of catalog.parking.split(',')) {
+  const [x,z] = k.split('_').map(Number);
+  if (Math.abs(x)>10 || Math.abs(z)>8) {
+    assert.equal(statSync(new URL('../public/data/parking/p_'+k+'.bin',import.meta.url)).size, 8, k);
+  }
+}
+// Node has neither a browser asset resolver nor a base URL. An attempted
+// fetch at this regional chunk would fail before pkTile could catch it.
+assert.deepEqual(await parkedIn(47,-165), []);
 
 // a 10 x 12 m villa, alley (class 5, 4 m wide) along its south wall at z = 14, local street (class 4) along x = -3
 const P = [0, 0, 10, 0, 10, 12, 0, 12];

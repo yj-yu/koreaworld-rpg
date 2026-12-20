@@ -52,7 +52,8 @@ export function createQuizCore({ cities, rail, food, quiz, toXZ }) {
       wrong = rail.lines.filter(L => !st.some(i => L[2].includes(i))).map(L => L[1]);
       const sn = rail.stations[si][0]; q = `이 도시 ${sn}${sn.endsWith('역') ? '' : '역'}에 서는 열차 노선은?`; src = '철도 노선 지도 (정차역, 추정)';
     }
-    const opts = shuffle([a, ...pickN(wrong, N_OPT - 1, rnd)], rnd);
+    // 21차 비평: 순위 보기가 '1 #1, 2 #3, 3 #2'로 섞여 2를 누르면 3위였다. 순위는 작은 것부터
+    const opts = shuffle([a, ...pickN(wrong, N_OPT - 1, rnd)], rnd); if (kind === 'pop') opts.sort((x, y) => parseInt(x) - parseInt(y));
     return { city: c.id, name: c.name, kind, q, opts, ans: opts.indexOf(a), src };
   }
   return { kinds, make, provOf, railOf };

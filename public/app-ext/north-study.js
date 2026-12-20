@@ -271,6 +271,9 @@ export async function openStudy(doc,T,file,title,trigger){
   const hold=()=>{};
   const resume=()=>{if(host.__loopHook===hold)host.__loopHook=null;};
   const close=()=>dialog.close();
+  // A close event is queued. A quick change of exhibit can reopen the
+  // same place dialog with a new trigger before the old event arrives.
+  const parentClosed=()=>{if(!parent.open||!trigger.isConnected)close();};
   const unmount=()=>{
     observer?.disconnect();
     renderer?.domElement.removeEventListener('webglcontextlost',fail);
@@ -289,7 +292,7 @@ export async function openStudy(doc,T,file,title,trigger){
   };
   dialog.onclose=()=>{
     resume();
-    parent?.removeEventListener('close',close);
+    parent?.removeEventListener('close',parentClosed);
     unmount();
     dialog.remove();
     if(trigger.isConnected&&parent?.open)trigger.focus({preventScroll:true});
@@ -302,7 +305,7 @@ export async function openStudy(doc,T,file,title,trigger){
   };
   doc.body.append(dialog);
   try{dialog.showModal();}catch(e){dialog.remove();throw e;}
-  parent?.addEventListener('close',close);
+  parent?.addEventListener('close',parentClosed);
   try{
     if(!host.__loopHook&&host.__game?.online?.status?.()?.state==='offline')host.__loopHook=hold;
     const module=await import(new URL(file,import.meta.url).href);

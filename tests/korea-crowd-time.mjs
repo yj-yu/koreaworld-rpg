@@ -67,8 +67,8 @@ try {
 const coll = new ChunkCollider();
 for (const c of built) { coll.setChunk(`${c.tx},${c.tz}`, c.coll); coll.setRoad(`${c.tx},${c.tz}`, c.road); }
 const ways = new Map();
-for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) === 2 || Math.abs(dz) === 2) { const tx = TX + dx, tz = TZ + dz; ways.set(tx + ',' + tz, decodeChunk((await kr.buildChunk(tx, tz)).raw).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, o: q.flags & 1 ? 1 : 0, pts }; })); }
-for (const r of raws) ways.set(r.tx + ',' + r.tz, decodeChunk(r.buf).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, o: q.flags & 1 ? 1 : 0, pts }; }));
+for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) === 2 || Math.abs(dz) === 2) { const tx = TX + dx, tz = TZ + dz; ways.set(tx + ',' + tz, decodeChunk((await kr.buildChunk(tx, tz)).raw).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, f: q.flags, o: q.flags >> 1 & 1, bridge: !!(q.flags & 1), pts }; })); }
+for (const r of raws) ways.set(r.tx + ',' + r.tz, decodeChunk(r.buf).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, f: q.flags, o: q.flags >> 1 & 1, bridge: !!(q.flags & 1), pts }; }));
 let cc = 2;
 const streamer = {
   korea: kr, get committedCount() { return cc; },
@@ -102,6 +102,15 @@ let lowSpec = process.env.NPC_LOW_BOOT === '1';
 const npc = createNpcManager(scene, camera, () => null, manifest, () => 0, () => 0, streamer, coll, st, env, { mode: 'clear' }, () => lowSpec, () => {});
 await npc.readyPromise;
 
+// Check the same clock override traffic uses, before the simulation starts advancing.
+{
+  const game = globalThis.__game;
+  globalThis.__game = { ...game, hour: 24, clockH: () => 9.5 };
+  assert.equal(npc.countInView().hour, 0, 'hour override wraps to midnight and takes priority over the map clock');
+  globalThis.__game.hour = -1;
+  assert.equal(npc.countInView().hour, 9.5, 'disabling the override restores the map clock');
+  globalThis.__game = game;
+}
 
 import * as RC from '../public/npc/regional-crowd.js';
 import { MARKET_DATA } from '../public/journey/market-data.js';

@@ -75,7 +75,7 @@ for (const [city, LAT, LON] of CITIES) {
   for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
     const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
     // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-    full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+    full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
   }
   const xs = [];
   for (const f of fs.readdirSync(path.join(ROOT, 'public/korea')).filter(f => STOP_RE.test(f))) {
@@ -121,6 +121,6 @@ for (const [no, name, tag] of [['3', nm, 'day'], ['N3', '심야 ' + nm, 'night']
     if (tag === 'night') assert.ok(/N\{\w+\}번/.test(k) && !/[가-힣]/.test(EN[k]) && /[Nn]ight/.test(EN[k]), `night key '${k}' -> '${EN[k]}'`);
   }
 }
-assert.ok(fs.readFileSync(path.join(ROOT, 'src/traffic/index.js'), 'utf8').includes('fmt(T.stop, { stop: e.sn, no: shNo(ag) })'), 'stop toast shows the clean number');
+assert.ok(fs.readFileSync(path.join(ROOT, 'src/traffic/index.js'), 'utf8').includes("fmt(bT('stop', ag), { stop: e.sn, no: shNo(ag) })"), 'stop toast shows the clean number');
 console.log(`[PASS] regional route names: ${nPlace} of ${nStop} stop names give a place name, all clean; ${nR} routes in ${nCity} cities named from places (${nFall} fallback ends); night toasts have English patterns`);
 process.exit(0);

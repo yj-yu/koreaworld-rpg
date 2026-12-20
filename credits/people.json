@@ -148,6 +148,21 @@
           "date": "2026-12-16",
           "en": "Thank you for modelling the glass halls at Yeongdeungpo and Cheongnyangni stations, the paving in their plazas and the storefronts around Sinchon and Hongdae.",
           "ko": "영등포역과 청량리역의 유리 입면부터 광장 바닥, 신촌과 홍대에서 마주치는 가게 외벽까지 다듬어 주셔서 감사합니다."
+        },
+        {
+          "date": "2026-12-20",
+          "ko": "저장한 시민의 하루를 이어 살고 시간을 앞당길 수 있게 하고 버스 노선과 다음 정류장 안내를 개선해 주셨습니다.",
+          "en": "Added the option to resume a citizen’s day, advance the clock and see better bus route and next stop information."
+        },
+        {
+          "date": "2026-12-20",
+          "ko": "고속도로의 차량 구성과 화물차 경로를 다듬고 새 도로망에 맞춰 심야 버스와 카페리 운항을 개선해 주셨습니다.",
+          "en": "Improved expressway traffic, freight routes, night bus coverage and ferry access on the rebuilt road network."
+        },
+        {
+          "date": "2026-12-20",
+          "ko": "겨울옷을 입은 거리 시민의 손목에서 소매 조각이 튀어나오던 문제를 고쳐 주셨습니다.",
+          "en": "Fixed sleeve fragments protruding from the wrists of street avatars in winter."
         }
       ]
     },
@@ -161,6 +176,11 @@
           "date": "2026-12-16",
           "en": "Thank you for tracking down the shader stall on first entry and keeping browser measurements complete during long flights.",
           "ko": "첫 입장 때 셰이더가 화면을 멈추던 원인을 찾고 긴 비행 중에도 브라우저 측정 기록이 빠지지 않게 해 주셔서 감사합니다."
+        },
+        {
+          "date": "2026-12-20",
+          "ko": "밤길 가로등 아래 나무의 줄기와 잎에 빛이 닿도록 하고 저사양 기기에서도 조명 계산량을 제한했습니다.",
+          "en": "Street trees now catch the light from nearby lamps at night, with fewer lights to process on low-end devices."
         }
       ],
       "github": "Parkprogrammer"
@@ -176,6 +196,21 @@
           "date": "2026-12-12",
           "ko": "서울의 건축물 준공연도와 구조를 외벽에 반영하는 기능과 버스 노선, 지하철 시간표를 연결하는 기능을 함께 만들어 주셔서 고맙습니다.",
           "en": "Thank you for connecting Seoul facade styles to building age and structure, and for adding support for bus routes and subway timetables."
+        },
+        {
+          "date": "2026-12-20",
+          "ko": "미니맵과 큰 지도에서 원하는 곳으로 바로 이동하고 마우스 잠금을 직접 선택할 수 있게 해 주셔서 고맙습니다.",
+          "en": "Thank you for making map travel accessible from the minimap and giving players control over mouse capture."
+        },
+        {
+          "date": "2026-12-20",
+          "ko": "제주돌문화공원을 지도에 추가하고 외부 지도에서 찾은 같은 장소가 검색 결과에 한 번만 나오도록 개선해 주셔서 고맙습니다.",
+          "en": "Thank you for adding Jeju Stone Park and removing duplicate places when search results include external map data."
+        },
+        {
+          "date": "2026-12-20",
+          "ko": "영어 시작 화면에서 터치와 마우스 모두에 맞게 위치 선택 방법을 안내하고 GPS 권한 문구를 다듬어 주셔서 고맙습니다.",
+          "en": "Thank you for clarifying GPS permissions and making the English starting location instructions work for both touch and mouse users."
         }
       ]
     },

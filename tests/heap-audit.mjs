@@ -31,6 +31,7 @@ const ctx2d = new Proxy({}, {
 const mkCanvas = () => ({ width: 1, height: 1, style: {}, getContext: () => ctx2d, toDataURL: () => '', addEventListener() {}, appendChild() {} });
 // baseURI: 번들 밖 모듈(public/structs 등) URL을 만들 기준 (브라우저에서는 페이지 주소)
 globalThis.document ||= { createElement: () => mkCanvas(), body: { appendChild() {} }, baseURI: new URL('../public/', import.meta.url).href };
+globalThis.Path2D ||= class { constructor(svg) { this.svg = svg; } };
 globalThis.Image ||= class { set src(_) { setTimeout(() => this.onerror?.(new Error('no image in node')), 0); } };
 if (!globalThis.localStorage?.getItem) Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null, setItem() {} }, configurable: true });
 globalThis.location ||= { search: '' };

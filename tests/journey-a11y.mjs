@@ -25,16 +25,38 @@ const col = s => { s = s.trim(); let m;
   throw new Error('color ' + s); };
 const W = [[255, 255, 255], 1];
 // 규칙에서 속성 값 하나
-const prop = (css, sel, name) => { const esc = sel.replace(/[.*+?^${}()|[\]\\#]/g, '\\$&'); const m = new RegExp(`(?:^|[}\\n\\x60'])\\s*${esc}\\s*\\{([^}]*)\\}`).exec(css); assert.ok(m, 'rule ' + sel); const v = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(m[1]); return v ? v[1].trim() : null; };
+const shared = fs.readFileSync(path.join(ROOT, 'src/ui/panels.css'), 'utf8');
+const token = key => {
+  const match = new RegExp(key + ':\\s*([^;]+);').exec(shared + '\n' + html);
+  assert.ok(match, 'missing CSS token ' + key);
+  return match[1].trim();
+};
+// Structure and colour can be defined in separate rules with the same selector.
+const prop = (css, sel, name) => {
+  const esc = sel.replace(/[.*+?^${}()|[\]\\#]/g, '\\$&');
+  const rules = [...css.matchAll(new RegExp(`(?:^|[}\\n\\x60'])\\s*${esc}\\s*\\{([^}]*)\\}`, 'g'))];
+  assert.ok(rules.length, 'rule ' + sel);
+  for (const [, body] of rules.reverse()) {
+    const value = new RegExp(`(?:^|;)\\s*${name}\\s*:\\s*([^;]+)`).exec(body);
+    if (value) return value[1].trim().replace(/^var\((--[\w-]+)\)$/, (_, key) => token(key));
+  }
+  return null;
+};
 const worst = (layers, text, alpha = 1) => {
   let w = Infinity;
   for (const scene of [[255, 255, 255], [0, 0, 0]]) { let bg = scene; for (const [c, a] of layers) bg = over(c, a, bg); const [tc, ta] = text; w = Math.min(w, ratio(over(tc, ta * alpha, bg), bg)); }
   return Math.round(w * 100) / 100;
 };
-const glass = html.match(/--bg-glass:\s*linear-gradient\([^,]+,\s*(rgba\([^)]+\)),\s*(rgba\([^)]+\))\)/);
-const glassMin = [col(glass[1]), col(glass[2])].sort((a, b) => a[1] - b[1])[0];
+// The modal uses the shared sheet surface and focus outline.
+assert.match(shared, /:is\([^)]*#quest-modal \.qpanel[^)]*\)\s*\{[^}]*background:\s*var\(--sheet\)/);
+const sheet = col(token('--sheet'));
+const tab = shared.match(/^(html body :is\([^)]*#quest-modal \.qtabs[^\n{]*\) button) \{/m)?.[1];
+assert.ok(tab);
+assert.equal(prop(shared, tab, 'background'), 'transparent');
+const tabInk = col(prop(shared, tab, 'color'));
+const activeTab = tab+'[aria-pressed=true]';
 const modalBg = col(prop(qcss, '#quest-modal', 'background')), cardBg = col(prop(qcss, '#quest-modal .qcard', 'background'));
-const J = [modalBg, glassMin, cardBg];
+const J = [modalBg, sheet, cardBg];
 const quizBg = col(prop(src, '#city-quiz', 'background')), bannerBg = col(prop(src, '#city-banner', 'background'));
 const radioBg = col(/#journey-radio\{[^}]*background:(rgba\([^)]+\))/.exec(src)[1]), radioTitle = col(/#journey-radio b\{[^}]*color:(#[0-9a-f]+)/.exec(src)[1]);
 const pfBg = col(prop(src, '#photo-frame .pf-t', 'background')), railBg = col(prop(src, '#rail-card', 'background')), viewBg = col(prop(src, '#view-hint', 'background'));
@@ -43,9 +65,11 @@ const op = (css, sel) => Number(prop(css, sel, 'opacity') ?? 1);
 const rows = [
   ['J card title', worst(J, col(prop(qcss, '#quest-modal .qcard b', 'color')))],
   ['J card text', worst(J, col(prop(qcss, '#quest-modal .qcard small', 'color')))],
-  ['J card text (done card)', worst([modalBg, glassMin, col(prop(qcss, '#quest-modal .qcard.done', 'background'))], col(prop(qcss, '#quest-modal .qcard small', 'color')))],
+  ['J card text (done card)', worst([modalBg, sheet, col(prop(qcss, '#quest-modal .qcard.done', 'background'))], col(prop(qcss, '#quest-modal .qcard small', 'color')))],
   ['J card button', worst([...J, col(prop(qcss, '#quest-modal .qcard button', 'background'))], col(prop(qcss, '#quest-modal .qcard button', 'color')))],
-  ['J tab button', worst([modalBg, glassMin, col('rgba(255,255,255,.08)')], col('#cbd5e1'))],
+  ['J tab button', worst([modalBg, sheet], tabInk)],
+  ['J tab hover', worst([modalBg, sheet, col(prop(shared, tab+':hover', 'background'))], tabInk)],
+  ['J tab selected', worst([col(prop(shared, activeTab, 'background'))], col(prop(shared, activeTab, 'color')))],
   ['quiz text', worst([quizBg], col(prop(src, '#city-quiz', 'color')))],
   ['quiz kicker', worst([quizBg], col(prop(src, '#city-quiz .qz-k', 'color')))],
   ['quiz footer, source, skip', worst([quizBg], col(prop(src, '#city-quiz .qz-f', 'color')))],
@@ -61,9 +85,13 @@ const rows = [
 ];
 const fails = rows.filter(([, v]) => v < 4.5);
 assert.deepEqual(fails, [], 'every journey text >= 4.5:1 on the worst backdrop');
-// 초점 고리 #ffd36b: 둘레 배경과 3:1 이상
-const ring = col('#ffd36b');
-for (const [n, l] of [['J window', J], ['quiz', [quizBg]], ['code box', [codeBg]]]) assert.ok(worst(l, ring) >= 3, `focus ring on ${n}: ${worst(l, ring)}`);
+// Every focus ring needs at least 3:1 against its own background.
+const outline = shared.match(/:is\([^)]*#quest-modal[^)]*\) :focus-visible\s*\{[^}]*outline:\s*2px solid (#[\da-f]+)/i);
+assert.ok(outline, 'keyboard focus inside quest modal');
+for (const [n, l, color] of [['J window', J, outline[1]], ['quiz', [quizBg], '#ffd36b'], ['code box', [codeBg], '#ffd36b']]) {
+  const contrast = worst(l, col(color));
+  assert.ok(contrast >= 3, `focus ring on ${n}: ${contrast}`);
+}
 
 // 2. 글자 크기: 여정 화면 글자 12px 이상(도시 이름 등 큰 글자 포함)
 const jcss = [...src.matchAll(/(?:css|qcss|vcss|acss|rcss)\.textContent = [`']([^`']*)[`']/g)].map(m => m[1]).join('\n') + /cs\.textContent = '([^']*)'/.exec(src)[1];
@@ -73,11 +101,12 @@ assert.ok(!/font-size:\s*11(\.5)?px/.test(qcss.match(/#quest-modal \.qcard small
 
 // 3. UI 크기(--uiz, public/ui/menu.js 의 글자,화면 크기)를 따름
 for (const sel of ['#city-banner', '#rail-card', '#city-quiz', '#view-hint', '#journey-radio', '#journey-code', '#photo-frame .pf-t', '#photo-frame .pf-h']) assert.ok(new RegExp(`body\\.ui-z ${sel.replace(/[.#]/g, m => '\\' + m)}[^{]*\\{[^}]*scale:var\\(--uiz\\)`).test(src), 'ui scale ' + sel);
-assert.ok(/body\.ui-z #quest-modal \.qpanel \{[^}]*zoom: var\(--uiz\)[^}]*width: min\(760px, calc\(94vw \/ var\(--uiz, 1\)\)\)/.test(qcss), 'J window follows the UI scale and stays inside the screen');
+assert.equal(prop(qcss, '#quest-modal .qpanel', 'zoom'), 'var(--uiz,1)');
+assert.equal(prop(qcss, 'html body #quest-modal .qpanel', 'width'), 'min(820px,calc((100vw - 24px) / var(--uiz,1)))');
+assert.equal(prop(qcss, 'html body #quest-modal .qpanel', 'max-height'), 'min(680px,calc((100dvh - 24px) / var(--uiz,1)))');
 assert.ok(fs.readFileSync(path.join(ROOT, 'public/ui/menu.js'), 'utf8').includes("D.body.style.setProperty('--uiz', s.zoom / 100)"), 'the game sets --uiz');
 
 // 4. 키보드 초점 고리, 움직임 줄이기
-assert.ok(/#quest-modal button:focus-visible \{ outline: 2px solid #ffd36b/.test(qcss));
 assert.ok(src.includes('#city-quiz button:focus-visible{outline:2px solid #ffd36b') && src.includes('#journey-code button:focus-visible,#journey-code textarea:focus-visible{outline:2px solid #ffd36b'));
 assert.ok((src.match(/prefers-reduced-motion:reduce/g) || []).length >= 3 && src.includes('#view-hint .vh-a{animation:none}'));
 

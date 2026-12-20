@@ -339,19 +339,25 @@ function signTexture(THREE) {
 import { boxPool } from './box-pool.js';
 // parked car spots of one chunk (+5 m) from the 2 km parking tiles ('ALPK', u16 x, u16 z at .05 m, u8 yaw, u8 kind): [x, z, fx, fz]
 const pkTiles = new Map();
-const assetUrl = file => globalThis.__koopLib?.assetUrl?.(file) || new URL(file, document.baseURI).href;
-// A station can lie on the edge of a baked area (e.g. Ulsan). Consult the
-// same index as traffic before requesting its neighbouring parking tiles.
-let parkingKeys;
-const pkTile = async (X, Z) => {
+// bake-alley-parking emits exactly one tile per occupied 4x4 chunk group.
+// The 5 m margin often crosses the edge of Seoul after a map jump.
+function hasParkingTile(X, Z) {
+  const chunks = globalThis.__game?.manifest?.chunks;
+  if (!chunks) return true;
+  for (let x = X * 4; x < X * 4 + 4; x++)
+    for (let z = Z * 4; z < Z * 4 + 4; z++)
+      if (chunks[x + ',' + z]) return true;
+  return false;
+}
+const pkTile = (X, Z) => {
+  // The alley survey covers Seoul. Regional shoulders have a different
+  // catalogue. In particular a DMZ arrival must not probe Seoul tiles.
+  if (Math.abs(X) > 10 || Math.abs(Z) > 8) return Promise.resolve(null);
   const k = X + '_' + Z;
-  if (!parkingKeys) {
-    parkingKeys = fetch(assetUrl('data/parked-tiles.json')).then(r => r.json()).then(j => new Set(j.parking.split(','))).catch(() => null);
-  }
-  const keys = await parkingKeys;
-  if (keys && !keys.has(k)) return null;
-  if (!pkTiles.has(k)) {
-    const url = assetUrl(`data/parking/p_${k}.bin`);
+  if (pkTiles.has(k)) return pkTiles.get(k);
+  if (!hasParkingTile(X, Z)) pkTiles.set(k, Promise.resolve(null));
+  else {
+    const url = globalThis.__koopLib?.assetUrl?.(`data/parking/p_${k}.bin`) || new URL(`data/parking/p_${k}.bin`, document.baseURI).href;
     pkTiles.set(k, fetch(url).then(r => (r.ok ? r.arrayBuffer() : null)).then(b => (b && b.byteLength >= 8 && new DataView(b).getUint32(0, true) === 0x4b504c41 ? new DataView(b) : null)).catch(() => null));
   }
   return pkTiles.get(k);

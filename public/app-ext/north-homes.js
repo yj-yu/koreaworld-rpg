@@ -1,3 +1,4 @@
+import { span } from './north-spans.js';
 // Rough facade colours from street photographs. The RGB swatches use the same
 // building class numbers and sRGB space as the worker. No KR tables are modified.
 const walls = {
@@ -11,7 +12,7 @@ const walls = {
   7: [[.83,.80,.74],[.72,.79,.80]],
 };
 
-export default Object.assign(draw,walls);
+export default Object.assign(draw,walls,{span});
 
 const { min, max, abs, hypot, floor, round, fround, cos, sin, PI } = Math;
 const tint = (c, f) => [c[0]*f,c[1]*f,c[2]*f];

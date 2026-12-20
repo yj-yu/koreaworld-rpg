@@ -51,6 +51,10 @@ def check(page, url):
         ctx = canvas.evaluate_handle("c=>c.getContext('webgl2')")
         frame = page.evaluate('__game.worldFrames')
         if not i:
+            # Reopening the details dialog while its previous close event
+            # is queued must keep the newly opened exhibit in the foreground.
+            trigger.evaluate("b=>b.closest('dialog').dispatchEvent(new Event('close'))")
+            assert page.locator('#kr-exhibit').evaluate('d=>d.open')
             before = canvas.screenshot()
             canvas.press('ArrowRight')
             assert canvas.screenshot() != before

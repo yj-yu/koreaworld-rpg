@@ -3,6 +3,7 @@
 //   출퇴근길: 경로가 있으면 현재 이동 단계에서 가까운 정류장이나 역 출구, 자료가 없으면 두 일과 장소 사이의 보도.
 //   보도: 실제 청크 충돌의 바닥 종류가 보도(2)이고 건물에 걸리지 않으며 차로가 아닌 곳. 80 m 안에 없으면 차도와 건물만 피한 곳.
 import { commutePosition } from './commute.js';
+import { PARK_ACT, parkFor, parksReady } from './leisure-places.js';
 export const STAY = 150; // 이 거리 안이면 '그 자리에 있음'으로 본다 (비평 기준)
 
 // 시각 h의 일과 목표 (위도, 경도): lifeStep과 같은 규칙으로 여가 대체 자리(nearLeisure)를 쓴다
@@ -76,8 +77,16 @@ export function nearLeisure(n, act, a, here, memo) {
   // 75세 이상은 늘 집 둘레 (11차 비평: 집에서 먼 곳에 있으면 지금 자리를 기준으로 해 더 멀리 걷게 됨)
   const lim = n.age >= 65 ? 1000 : 2000, base = here && n.age < 75 && mll(here, h) > lim ? here : h, d = mll(base, a);
   if (d <= lim) return a;
-  const key = act + (base === h ? 'h' : 'p');
+  const park = PARK_ACT.test(act) && parksReady();
+  const key = act + (base === h ? 'h' : 'p') + (park ? 'P' : '');
   if (memo?.key === key && memo.src === a) return memo.a;
+  if (park) {
+    const place = parkFor(base, lim, n.uuid || n.displayName || '', act);
+    if (place) {
+      if (memo) Object.assign(memo, { key, src: a, a: place });
+      return place;
+    }
+  }
   // The stand-in sits on the line toward the far place; across the Han that line runs over the river, so step back toward
   // the base until the point is dry (cover 3 is water).
   const g = globalThis.__game, O = g?.manifest?.origin, wet = (la, lo) => !!O && g.coverAt?.((lo - O.lon) * O.kx, (O.lat - la) * O.kz) === 3;

@@ -95,8 +95,8 @@ function quad(B, V, nx, ny, nz, c, d) {
   const I = V.map(([x, y, z, u, w]) => B.v(x, y, z, nx, ny, nz, c, d, u, w));
   (V[3] ? B.q : B.t)(...I);
 }
-const wq = (B, xa, za, xb, zb, y0, y1, nx, nz, c, d, u1, v0, v1 = v0, u0) =>
-  quad(B, [[xa, y0, za, u0, v0], [xb, y0, zb, u1, v0], [xb, y1, zb, u1, v1], [xa, y1, za, u0, v1]], nx, 0, nz, c, d);
+const wq = (B, xa, za, xb, zb, y0, y1, nx, nz, c, d, u1, v0, v1 = v0, u0, ny = 0) =>
+  quad(B, [[xa, y0, za, u0, v0], [xb, y0, zb, u1, v0], [xb, y1, zb, u1, v1], [xa, y1, za, u0, v1]], nx, ny, nz, c, d);
 
 function box(B, cx, y, cz, w, h, d, c, ux = 1, uz = 0, det, closed = det < 0) {
   const C = rect4(cx, cz, w / 2, d / 2, ux, uz), N = [-uz, ux, ux, uz, uz, -ux, -ux, -uz], y1 = y + h;
@@ -271,7 +271,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
   const [bgAdd, bgAt] = grid25(), inB = (x, z, S, H) => bgAt(x, z).some(Q => Q !== S && !(Q.h < H) && inPoly(x, z, Q));
   const inR = (x, z, r, S) => [-r, 0, r].some(a => [-r, 0, r].some(b => inB(x + a, z + b, S)));
   if (isNear) for (const { pts: Q, h } of ch.buildings) { Q.h = h; bgAdd(...polyBB(Q), Q); }
-  const ST = PROFILE[6], PG0 = PROFILE[7], TR0 = PROFILE[8], RP = PROFILE[15];
+  const ST = PROFILE[6], PG0 = PROFILE[7], TR0 = PROFILE[8];
   for (const b of ch.buildings) {
     bIdx++;
     const { h, k, flags, pts: P } = b, isFill = !!(flags & BFLAG_FILL), n = P.length >> 1;
@@ -379,7 +379,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
             eq(wallB, base, st - 1.1, PALETTE[7]); eq(wallB, st - 1.1, st, PALETTE[8]);
             for (let f = 1; f < sb; f++) edgeQuad(wallB, f / sb - .18 / L, f / sb + .18 / L, .03, base, st - 1.1, PALETTE[9]);
           } else {
-            quad(shopB, [[xi, b0, zi, u0, lightV], [xj, b0, zj, u0 + sb, lightV], [xj, st, zj, u0 + sb, 1 + lightV], [xi, st, zi, u0, 1 + lightV]], nx, L / sb / 500, nz, lin(TB[1][fl(rR(mx, mz) * 7)]));
+            eq(shopB, b0, st, lin(TB[1][fl(rR(mx, mz) * 7)]), undefined, u0 + sb, lightV, 1 + lightV, u0, L / sb / 500);
             const sa = max(1.6 / L, .5 - 6 / L);
             // 지방 벽돌 상가(scripts/patches/regional-walls.mjs r12Rg: 서울 상자 밖, 회청색 rb < −.075, 씨앗 해시 t45Sample(sd,−29,−31) < .6 = 씨앗 비트표 0x6578bc8,
             //   k=3은 lightV >> 10 = 씨앗 + 1이라 한 칸 민 표 0xcaf1790)로 셰이더가 벽돌로 바꾸는 건물엔 금속 층띠 생략
@@ -535,14 +535,6 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
       if (hr(23, 29) < .35) {
         const [qx, qz] = tv(fl(hr(31, 37) * n), .7);
         if (inP(qx, qz, .8) && !inR(qx, qz, .45, P) && fr(qx, qz, .6)) dbox(qx, top, qz, .9, .65, .45, TB[15]);
-      }
-      const g = hr(41, 43);
-      if (k == 2 && g < .2) {
-        const e = fl(g * 5 * n), f = (e + 1) % n, ax = P[e * 2], az = P[e * 2 + 1], [ux, uz, L] = sdir(ax, az, P[f * 2], P[f * 2 + 1]);
-        const D = s < 0 ? -1 : 1, ok = (t, d, r) => (t = [ax + ux * t - uz * D * d, az + uz * t + ux * D * d], inP(...t, r + .25) && !inR(...t, r, P) && fr(...t, r)) && t;
-        for (let t = 1, i = 0, q; t < min(L - .6, 6); t += 1.1, i++) if (q = ok(t, .9, .5)) dbox(q[0], top, q[1], ...RP[i % 4 > 2 ? 0 : 1], ux, uz);
-        const q = g < .1 && ok(L / 2, 2.4, 1.1);
-        if (q) dbox(q[0], top, q[1], ...RP[2], ux, uz);
       }
     }
 
@@ -706,7 +698,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
       E[e] = cap ?? SM?.e(k) ?? PROFILE[17]?.[k];
       return [cap!=null ? cap>0 : exp ? hy != null || E[e] !== 0 && !!(r.f & RFLAG_CONT0 << e) : fromCenter(p) > 228 || joint?.[0] > 1, hy, joint?.[1]];
     });
-    const c0 = endC[0][0], c1 = endC[1][0], isLow = exp ? tier == 3 && !c0 && !c1 : c && !(c0 && c1) && tot <= 45 && !grade?.some(Boolean);
+    const [[c0],[c1]] = endC, isLow = exp ? tier == 3 && !c0 && !c1 : c && !(c0 && c1) && tot <= 45 && !grade?.some(Boolean);
     if (c0 || c1 || tot >= (exp ? isLow ? 6 : 4 : 22)) {
       // 서울 개략 지형은 경계 밖의 전국 지형과 수십 m 다를 수 있다.
       // 전국 교량도 차량과 같이 소유 타일의 지표를 기준으로 삼는다.
@@ -732,6 +724,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
       // 갈라지기 전 차로 폭이 겹친 곳은 같은 높이 표본을 차량과 충돌 면에 함께 쓴다.
       if (tot) smoothDeck(ys, dist, tot, isLow, PROFILE[17]?.[sk(P[0], 1) + '/' + sk(P[last], 1)]);
       SM?.h(P,ys,r,crossing);
+      walls?.span?.(crossing,P,ys,r,endC,ribbon,TB[6]);
       return [ys, endC, isLow];
     }
   }
@@ -748,7 +741,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
   for (let wi = 0; wi < ways.length; wi++) {
     const r = ways[wi];
     if (!isNear && r.c > 3 && r.c != 8) continue;
-    const c = r.c, w = r.w, pts = r.pts, P = [pts[0]];
+    const {c, w, pts} = r, P = [pts[0]];
     for (let i = 1; i < pts.length; i++) {
       const a = pts[i - 1], b = pts[i], segL = dst(a, b), m = max(1, ceil(segL / (r.t ? 2.2 : roadStep)));
       if (r.t && m > 1) {
@@ -844,7 +837,7 @@ function buildChunkMesh({ch, structures, lod, roofParts, arch:skip, nbBufs, xw, 
     const hw = w * .5, bw = hw * .64, d1 = lowBr ? -.58 : -1.38;
     extrude(P, ys, [[hw, 0], [hw, -.48], [bw, d1], [-bw, d1], [-hw, -.48], [-hw, 0]], ways[wi].g || TB[8]);
     // 난간,방음벽은 그리지 않는다 (차로를 막거나 꼬이는 버그가 잦아 빼기로 함)
-    if (!isNear || lowBr) continue;
+    if (!isNear || lowBr || ways[wi].piers) continue;
     SM?.piers(roadB, P, ys, w, wi, eAt, maskHan && hanHit, street); // 교각: 입체 구조물 모듈(public/structs)
   }
 

@@ -3307,11 +3307,11 @@
     },
     {
       "id": "seoul-arts-center",
-      "name": "예술의전당 오페라하우스, 음악당",
+      "name": "예술의전당 음악당, 서울서예박물관",
       "gu": "서초구",
       "lat": 37.478695,
       "lon": 127.011852,
-      "h": 46,
+      "h": 32.12,
       "exclusionRadius": 270,
       "exclusionOutline": [
         [
@@ -3321,6 +3321,18 @@
         [
           38,
           -105
+        ],
+        [
+          44,
+          -84
+        ],
+        [
+          51,
+          -86
+        ],
+        [
+          64,
+          -48
         ],
         [
           62,
@@ -44344,7 +44356,11 @@
     "gangnam-central": 28.157213293161806,
     "gangnam-teheran": 32.31051528222055,
     "gangnam-kb": 37.27420916604369,
-    "gangnam-gukgiwon": 37.939884114153365
+    "gangnam-gukgiwon": 37.939884114153365,
+    "seoul-arts-opera": 75.66,
+    "hangaram-design-museum": 62.69,
+    "hangaram-art-museum": 55.86,
+    "hapjeong-mecenat-court": 20.377
   },
   "jumpSpots": [
     [

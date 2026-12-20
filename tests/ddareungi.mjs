@@ -1,3 +1,4 @@
+import { spread } from './helpers/coverage.mjs';
 import { createRealChunkReader } from './helpers/real-chunks.mjs';
 import { buildingQuery, roadQuery } from './helpers/prop-spatial.mjs';
 // 따릉이 대여소 회귀 테스트, 보도 안착, 차도/건물 침범 0건, 소품/기존 시설 이격, Draw Call 2, TOD, dispose
@@ -129,7 +130,8 @@ console.log(`[PASS] R06 ddareungi synthetic: ${got.stations} stations, docks ${g
 // 실데이터: 50개 지하철역 + 11개 한강공원 진입로 주변 3×3 Near 청크(OSM ODbL) 도로,건물, 차도,건물 침범 0건
 {
   const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
-  const stations = JSON.parse(fs.readFileSync('public/data/subway-stations.json', 'utf8')).stations;
+  // Keep the original 30 successful placements and all distinct river entrances.
+  const stations = spread(JSON.parse(fs.readFileSync('public/data/subway-stations.json', 'utf8')).stations, 48);
   const { lat, lon, kx, kz } = manifest.origin;
   const chunk = await createRealChunkReader();
   const totals = { docks: 0, bikes: 0, signs: 0 };

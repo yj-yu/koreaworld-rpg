@@ -89,3 +89,37 @@ export function confirmCrossing(load) {
     d.showModal();
   });
 }
+
+// Resolve the exact frontier once, only after the player reaches its
+// coarse envelope. A declined crossing leaves both the world and its
+// provider untouched. Warm-up failures must release a partial world.
+export async function crossing(streamer, pause, possible, prompt=confirmCrossing, lookup=locate) {
+  const inside = await lookup();
+  function needed(x,z,moving) {
+    // A small margin lets someone circle an island or walk out onto a pier.
+    if (streamer.korea?.north) return z>-130000 && !inside(x,z,moving ? 3 : 0);
+    return possible(x,z) && inside(x,z);
+  }
+  async function travel(x,z,spawn) {
+    if (streamer.korea?.north) {
+      streamer.korea.disableNorth();
+      return true;
+    }
+    if (!inside(x,z)) return true;
+    async function enter() {
+      const kr = await streamer.enableKorea();
+      await kr.enableNorth();
+      try {
+        await kr.north.warm(x,z);
+        await streamer.ensureInitial(x,z);
+      } catch (e) {
+        kr.disableNorth();
+        throw e;
+      }
+    }
+    if (spawn) { await enter(); return true; }
+    pause();
+    return prompt(enter);
+  }
+  return { needed, travel };
+}

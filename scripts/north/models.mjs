@@ -148,7 +148,30 @@ import * as estuary from './estuary.mjs';
 import * as ridge22 from './ridge22.mjs';
 import * as miraeScience from './mirae-science.mjs';
 import * as tokwonAcademy from './tokwon-academy.mjs';
+import * as unpyong from './unpyong.mjs';
+import * as westCoast from './west-coast.mjs';
+import * as oldMuseum from './old-museum.mjs';
+import * as hungnamStation from './hungnam-station.mjs';
+import * as songdoPavilion from './songdo-pavilion.mjs';
+import * as ansimStupas from './ansim-stupas.mjs';
+import * as riverBridges from './river-bridges.mjs';
+import * as seopohang from './seopohang.mjs';
+import * as amnokTheatre from './amnok-theatre.mjs';
+import * as electronicsHall from './electronics-hall.mjs';
+import * as habiro from './habiro.mjs';
+import * as chongjinGallery from './chongjin-gallery.mjs';
+import * as mokchong from './mokchong.mjs';
+import * as frontier from './dmz-scenery.mjs';
+import * as kwangbok from './kwangbok-cycles.mjs';
 const heritage = {
+  ...kwangbok,
+  ...frontier,
+  ...habiro, ...chongjinGallery, ...mokchong,
+  ...seopohang, ...amnokTheatre, ...electronicsHall,
+  ...riverBridges,
+  ...ansimStupas,
+  ...hungnamStation, ...songdoPavilion,
+  ...unpyong, ...westCoast, ...oldMuseum,
   ...tokwonAcademy,
   ...miraeScience,
   ...seacoast, ...estuary, ...ridge22,

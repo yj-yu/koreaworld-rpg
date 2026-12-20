@@ -26,6 +26,7 @@ import { claimed } from './key-claims.js';
 import './ui/ui.css';
 import './ui/exploration.css';
 import './ui/panels.css';
+import './ui/map.css';
 
 const D = document, $ = id => D.getElementById(id), V3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const bar = $('bar').firstElementChild, ldEl = $('loading'), ldPct = $('ld-pct');
@@ -43,7 +44,9 @@ const zeroHitch = createZeroHitch({ renderer, scene, camera });
 const fitView = () => { const k = visualViewport?.scale || 1, w = Math.round(innerWidth * k), h = Math.round(innerHeight * k), c = renderer.domElement; if (c.clientWidth === w && c.clientHeight === h) return; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); };
 addEventListener('resize', fitView); visualViewport?.addEventListener('resize', fitView); setInterval(fitView, 1e3);
 
-const sky = new Sky(); sky.scale.setScalar(5e4); sky.renderOrder = 1000; scene.add(sky);
+// 하늘 상자를 어긋나게 돌려 둔다. 수평 시선이 정확히 45도 방향이면 상자 모서리의 w가 0이 되어
+// 하늘이 단색 삼각형으로 깨진다 (하늘색은 세계 방향으로만 계산하므로 돌려도 모습은 같다).
+const sky = new Sky(); sky.scale.setScalar(5e4); sky.rotation.y = .4; sky.renderOrder = 1000; scene.add(sky);
 const su = sky.material.uniforms, sunDir = V3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(50), THREE.MathUtils.degToRad(195));
 su.turbidity.value = 3.8; su.rayleigh.value = 1.35; su.mieCoefficient.value = .004; su.mieDirectionalG.value = .8; su.sunPosition.value.copy(sunDir);
 scene.fog = new THREE.Fog(0xb7c7d6, 950, 11500);
@@ -80,7 +83,7 @@ try {
   const terrainOverview = buildTerrainOverview(scene);
   hanRiver = buildHanRiverSystem(scene, manifest.origin);
   await step(UI.st[1], .6);
-  streamer = createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch);
+  streamer = createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch, renderer.getContextAttributes().antialias);
   coll = streamer.collider;
   for (const z of manifest.zones || []) {
     coll.addExtra((z.b || []).map(a => {
@@ -214,7 +217,13 @@ const ensureCj = once(() => import(/* @vite-ignore */ new URL('carjack/carjack.j
 const ensureEcon = once(() => import(/* @vite-ignore */ new URL('economy/economy.js', D.baseURI).href).then(m => m.createEconomy({ G: window.__game, toast, toLL, gu: (x, z) => detectSeoulDistrictStrict(...toLL(x, z)), region: (x, z) => streamer?.korea?.detectRegion?.(...toLL(x, z))?.sido })));
 
 // 지방 도시 도착 배너,발견 목록,도장: 번들 밖 모듈(public/journey), 서울 밖에 처음 나갔을 때 한 번 받음
-const ensureCity = once(() => import(/* @vite-ignore */ new URL('journey/city-discovery.js', D.baseURI).href).then(m => (R.city = m.createCityDiscovery({ toast, toXZ, teleport: safeTeleport, G: window.__game, reward: (xp, won) => ensureQuests().then(q => q.addXp?.(xp, won)) }))).catch(() => {}));
+const ensureCity = once(() => {
+  const requestedAt = performance.now();
+  return import(/* @vite-ignore */ new URL('journey/city-discovery.js', D.baseURI).href).then(m => (R.city = m.createCityDiscovery({
+    toast, toXZ, teleport: safeTeleport, G: window.__game, requestedAt,
+    reward: (xp, won) => ensureQuests().then(q => q.addXp?.(xp, won)),
+  }))).catch(() => {});
+});
 
 // 도시 뉴스,이벤트(축제, 명절, 정체, 사고, 특보): 번들 밖 모듈(public/news), G.news를 스스로 단다
 const ensureNews = once(() => import(/* @vite-ignore */ new URL('news/news.js', D.baseURI).href).then(m => m.createNews({ G: window.__game, toast, toXZ, THREE })));
@@ -271,9 +280,10 @@ if (typeof ResizeObserver !== 'undefined') new ResizeObserver(hudBottom).observe
 map.onSearch = (q, pick) => ensureSearch().then(s => s.openModal(q, pick), () => pick?.(null));
 $('menu-btn').onclick = $('mb-menu').onclick = e => { ensureUi().then(u => u.open()); e.currentTarget.blur(); };
 $('mb-search').onclick = () => openSearch(); $('mb-phone').onclick = () => $('phone-btn')?.click();
-$('mini').onclick = () => st.home?.active ? $('hud').click() : map.toggleBig(st);
-$('mini').onkeydown = e => {
-  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); $('mini').click(); }
+$('mini').onclick = e => {
+  if (e.detail) e.currentTarget.blur();
+  if (st.home?.active) $('hud').click();
+  else map.toggleBig(st);
 };
 [openSearch, () => fleet.toggleGarage(), () => ensureRacing().then(r => r.toggleModal()), () => quests.toggle(), openNpc, () => openCommunity(), phoneT].forEach((fn, i) => { const b = $(UI.mBtn[i]); if (b) b.onclick = () => { fn(); b.blur(); }; });
 
@@ -301,7 +311,7 @@ const closeModals = all => {
 };
 const kH = [
   () => (R.npc?.open ? R.npc.closeDrawer() : R.interact?.use() || ensureNpc().then(n => n.interactNearest())),
-  () => { if (!exploration?.useNearby()) toggleCar(); }, () => traffic.toggleBusRide(), () => fleet.toggleGarage(),
+  () => { if (!(R.cj?.nearCar && R.cj.f()) && !exploration?.useNearby()) toggleCar(); } /* 차 빼앗기 안내가 떠 있으면 그것이 먼저 */, () => traffic.toggleBusRide(), () => fleet.toggleGarage(),
   () => ensureRacing().then(r => r.toggleModal()), () => subway.toggleModal(), () => quests.toggle(),
   e => !e?.shiftKey && !C.raceMode && weather.cycleWeather(), () => fleet.toggleSiren(), triggerActionG, e => !e?.shiftKey && map.toggleBig(st),
   e => (e.shiftKey ? avatar.toggleWardrobe() : swapSkin()), () => env.cycleTod(), () => env.toggleCutaway(),
@@ -316,6 +326,12 @@ addEventListener('keydown', e => {
   if (e.repeat || border.busy) return;
   // 여정 모듈이 지금 맡은 키(물가의 Shift+K 등)는 본 게임 키로 쓰지 않음(src/key-claims.js)
   if (claimed(e)) return;
+  // Some browsers deliver Escape to the game instead of releasing pointer lock themselves.
+  if (e.code === 'Escape' && D.pointerLockElement === canvas) {
+    e.stopImmediatePropagation();
+    D.exitPointerLock();
+    return;
+  }
   if (suitCine.on && !/^(Shift|Control|Alt|Meta)/.test(e.code)) { suitCine.skip(); return; }
   if (D.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement.tagName)) { if (e.code === 'Escape') { D.activeElement.blur(); closeModals(0); } return; }
   if ((e.key === '/' || e.code === 'Slash') && !(e.ctrlKey || e.metaKey || e.altKey)) { e.preventDefault(); map.bigOpen ? map.searchPlaces('') : openSearch(); return; }
@@ -332,18 +348,30 @@ addEventListener('keydown', e => {
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 addEventListener('pointerdown', () => suitCine.on && suitCine.skip(), true); // 화면 어디를 눌러도 변신 장면 건너뛰기 (터치)
-addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
+addEventListener('keyup', e => keys.delete(e.code));
 
 const canvas = renderer.domElement; let drag = null;
-canvas.addEventListener('click', () => { if (suitCine.on) return suitCine.skip(); if (!tch() && !D.pointerLockElement && !R.community?.open && !R.search?.open && !avatar.wardrobeOpen && !subway.modalOpen && !quests?.open && !R.racing?.modalOpen && !R.npc?.open) canvas.requestPointerLock?.()?.catch?.(() => {}); });
-canvas.addEventListener('mousedown', e => { drag = [e.clientX, e.clientY]; }); addEventListener('mouseup', () => { drag = null; });
+map.onOpen = () => { drag = null; keys.clear(); R.mobile?.clearVirtualInputs(); R.ui?.onMapOpen?.(); };
+addEventListener('blur', () => { drag = null; keys.clear(); });
+// Keep HUD controls reachable. Only a deliberate right click captures the cursor.
+canvas.oncontextmenu = e => e.preventDefault();
+canvas.onmousedown = e => {
+  if (!e.button) drag = e;
+  if (e.button !== 2 || tch() || anyOpen()) return;
+  if (D.pointerLockElement) D.exitPointerLock();
+  else canvas.requestPointerLock?.()?.catch?.(() => toast('화면을 드래그해서 둘러보세요.'));
+};
+addEventListener('mouseup', () => { drag = null; });
 addEventListener('mousemove', e => {
-  const [dx, dy] = D.pointerLockElement === canvas ? [e.movementX, e.movementY] : drag ? [e.clientX - drag[0], e.clientY - drag[1]] : [0, 0];
-  if (drag && D.pointerLockElement !== canvas) drag = [e.clientX, e.clientY];
+  let dx = e.movementX, dy = e.movementY;
+  if (D.pointerLockElement !== canvas) {
+    if (!drag || !(e.buttons & 1)) return;
+    dx = e.clientX - drag.clientX; dy = e.clientY - drag.clientY; drag = e;
+  }
   if (!dx && !dy) return;
   const k = .0025 * (st.sens || 1); st.camYaw -= dx * k; st.camPitch = Mn(1.45, Mx(-.6, st.camPitch + dy * k * (st.invY ? -1 : 1))); st.lastMouse = performance.now();
 });
-D.addEventListener('pointerlockchange', () => { $(HP[7]).style.display = D.pointerLockElement ? 'block' : 'none'; });
+D.addEventListener('pointerlockchange', () => { drag = null; $(HP[7]).style.display = D.pointerLockElement ? 'block' : 'none'; });
 canvas.addEventListener('wheel', e => { st.camDist = Mn(st.mode === 'walk' ? 40 : 120, Mx(2.5, st.camDist * (e.deltaY > 0 ? 1.12 : .89))); }, { passive: true });
 
 // 알림은 줄을 서서 하나씩 (같은 말은 한 번, 4개까지, 15초 지난 것은 버림). 기다리는 알림이 있으면 1.5초, 없으면 2.2초.
@@ -351,12 +379,15 @@ canvas.addEventListener('wheel', e => { st.camDist = Mn(st.mode === 'walk' ? 40 
 // 보상과 긴 안내는 길이만큼 읽을 시간 (2.2초 이상, 14자에 1초, 5차 비평: 67자가 1.5초).
 // 폰이나 메뉴가 열려 있으면 그 안의 알림 줄에, 터치에서 지도 같은 다른 창이나 권능 카드가 떠 있으면 닫힐 때까지 기다린다.
 // 권능 카드에 가린 알림은 보상과 답만 다시 줄 맨 앞에 (지난 상태 안내 "변신! 건너뛰기"는 버림, 5차 비평)
-const toastQ = []; let toastT = 0, toastCur = '', toastPri = 0, toastHud = 0, toastEl, toastIn = 0, toastAt = 0, toastEnd = 0;
+const toastQ = []; let toastT = 0, toastCur = '', toastPri = 0, toastRq = 0, toastHud = 0, toastEl, toastIn = 0, toastAt = 0, toastEnd = 0;
 const STALE = /건너뛰기/, REWARD = /XP|\d원|🎉|🏆|🗺️|🎁|💰/;
 addEventListener('pointerdown', e => { if (e.target.closest?.('button, a, input, select, label, [role=button], [data-a], [data-k]') && !e.target.closest('#mb-stickzone, #mb-look-zone, #mb-stick')) toastIn = performance.now(); }, true); // 스틱과 화면 끌기는 누른 일이 아님
 addEventListener('keydown', e => { if (!e.repeat && !/^(Key[WASDQ]|Arrow|Shift|Space|Control|Alt)/.test(e.code)) toastIn = performance.now(); }, true);
+// 20차 비평: 폰에서 같은 알림('하루를 마쳤어요', 안내, '+10 XP')이 10~15초 사이로 두 번 떴다. 다 보인 같은 말은 20초 안에 다시 띄우지 않는다
+const toastSeen = new Map();
 function toast(msg, pri) {
-  if (!msg || msg === toastCur || toastQ.some(q => q[0] === msg)) return;
+  if (!msg || globalThis.__skipQuiet || msg === toastCur || toastQ.some(q => q[0] === msg) || performance.now() - (toastSeen.get(msg) ?? -1e9) < 2e4) return;
+  if (msg[0] === '⏩') for (let i = toastQ.length; i--;) if (toastQ[i][0][0] === '⏩') toastQ.splice(i, 1); // 21차: 시계를 또 앞당기면 앞의 요약은 지난 것
   pri = msg.startsWith('📍') ? 2 : +(pri === true || performance.now() - toastIn < 800); // 2: 도착한 곳, 1: 누른 일의 답, 0: 보통
   toastQ.splice(pri > 1 ? 0 : pri ? toastQ.filter(q => q[2]).length : toastQ.length, 0, [msg, performance.now(), pri]);
   if (toastQ.length > 4) { const i = toastQ.findIndex(q => !q[2]); toastQ.splice(i < 0 ? 4 : i, 1); }
@@ -365,8 +396,8 @@ function toast(msg, pri) {
 }
 function toastNext(cut) {
   const b = D.body.classList, ph = D.querySelector('#ph.on .ph-nt, #ui-menu.open .ui-nt, #sw-srch.open .sw-notice');
-  if (toastCur && toastHud && !cut && $('god-wake') && (toastPri || REWARD.test(toastCur)) && !STALE.test(toastCur)) toastQ.unshift([toastCur, performance.now(), toastPri]);
-  if (toastEl) toastEl.style.opacity = 0;
+  if (toastCur && toastHud && !cut && !toastRq && $('god-wake')?.classList.contains('on') && performance.now() - Mx(toastAt, window.__godWakeAt || 0) > (toastEnd - toastAt) / 2 && (toastPri || REWARD.test(toastCur)) && !STALE.test(toastCur)) toastQ.unshift([toastCur, performance.now(), toastPri, 1]); // 21차: 카드가 정말 떠서 읽을 시간 절반 넘게 가렸을 때만, 한 번만 다시
+  if (toastEl) { const e = toastEl; e.style.opacity = 0; setTimeout(() => e.style.opacity < 1 && (e.textContent = ''), 450); } // 21차: 숨은 알림에 지난 글이 남아 다시 보이지 않게
   toastT = 0; toastCur = '';
   for (let i = toastQ.length; i--;) if (performance.now() - toastQ[i][1] > 15e3 || !suitCine.on && STALE.test(toastQ[i][0])) toastQ.splice(i, 1);
   if (!toastQ.length) return;
@@ -374,7 +405,7 @@ function toastNext(cut) {
     return void (toastT = setTimeout(toastNext, 500));
   if (!ph && (b.contains('ui-modal') && b.contains('mb-touch') || D.querySelector('#god-wake, #life-win.on, #npc-drawer.open, #quest-modal[style*="flex"], body.map-open'))) return void (toastT = setTimeout(toastNext, 500));
   toastEl = ph || $(HP[8]); if (!toastEl) return;
-  const q = toastQ.shift(); toastEl.textContent = toastCur = q[0]; toastPri = q[2]; toastHud = !ph; toastEl.style.opacity = 1; toastAt = performance.now();
+  const q = toastQ.shift(); toastSeen.set(q[0], performance.now()); if (toastSeen.size > 60) toastSeen.delete(toastSeen.keys().next().value); toastEl.textContent = toastCur = q[0]; toastPri = q[2]; toastRq = q[3]; toastHud = !ph; toastEl.style.opacity = 1; toastAt = performance.now();
   const rd = REWARD.test(q[0]) || q[0].length > 40 ? Mn(6500, Mx(2200, q[0].length / 14 * 1e3)) : 0; // 보상과 긴 안내: 읽을 시간
   const ms = Mx(rd, toastQ.length ? 1500 : 2200); toastEnd = toastAt + ms; toastT = setTimeout(toastNext, ms);
 }
@@ -430,8 +461,18 @@ const syncP = () => { person.position.copy(P); updateCamera(1 / 60); };
 const border = regionTravel(streamer, () => {
   keys.clear(); velVec.set(0, 0, 0); st.flyVel.set(0, 0, 0); C.speed = 0;
 }, toast);
+// Terrain for an earlier choice can arrive after the player picked another place.
+let changingWorld = false, travelId = 0;
 async function teleport(x, z, prepared = false) {
-  if (prepared !== true && border.needed(x,z) && !await border.travel(x,z)) return false;
+  if (prepared !== true) {
+    if (border.busy || changingWorld) return false;
+    travelId++;
+    if (border.needed(x,z) && !await border.travel(x,z)) return false;
+  }
+  const id = travelId;
+  trip.stop();
+  if (autoFly.on) stopAF();
+  st.flyVel.set(0, 0, 0);
   st.tpFrom = [P.x, P.z, performance.now()]; // 출발점: public/journey 철도 여행 카드
   if (st.mode === 'drive') setMode('walk');
   fleet.stowParachute(true);
@@ -441,13 +482,18 @@ async function teleport(x, z, prepared = false) {
   streamer.update(P, null, true, camera); zones.update(P); traffic.onTeleport(P, 1); quests?.onTeleport?.(P); subway.refreshHeights?.(P);
   snapY(); syncP(); updateHud(1);
   await ensureZones();
-  if (zones?.ensureAt && zones?.activeAt?.(x, z)) { await zones.ensureAt(x, z); P.y = surfaceAt(P.x, P.z) + (st.mode === 'fly' ? 40 : 0); syncP(); }
+  if (id !== travelId) return false;
+  if (zones?.ensureAt && zones?.activeAt?.(x, z)) {
+    await zones.ensureAt(x, z);
+    if (id !== travelId) return false;
+    P.y = surfaceAt(P.x, P.z) + (st.mode === 'fly' ? 40 : 0); syncP();
+  }
   await ensureLandmarks(); await R.landmarks?.ensureNear?.(P);
   landmarks.update(P, camera, clock.elapsedTime); updateHud(1); map.drawMini(st, camera, true);
 }
-let changingWorld = false;
 async function safeTeleport(x, z, label, lat, lon, options) {
   if (border.busy || changingWorld) return false;
+  const id = ++travelId;
   tmp.set(x, 0, z); clampW(tmp);
   streetProps.preload?.(tmp); // Fetch regional layers alongside destination terrain.
   let tx = tmp.x, tz = tmp.z;
@@ -468,9 +514,11 @@ async function safeTeleport(x, z, label, lat, lon, options) {
     // still have moved the landing point to a different street.
     if (!inCore(tx, tz) && !(transition && streamer.korea?.north && tx === x && tz === z))
       await streamer.ensureInitial(tx, tz);
+    if (id !== travelId) return false;
     await teleport(tx, tz, true);
+    if (id !== travelId) return false;
   } finally {
-    changingWorld = false;
+    if (id === travelId) changingWorld = false;
   }
   if (st.mode !== 'fly') {
     const g = surfaceAt(P.x, P.z), roof = coll.roofAt(P.x, P.z, Infinity);
@@ -483,13 +531,26 @@ async function safeTeleport(x, z, label, lat, lon, options) {
 }
 map.suggest = q => ensureSearch().then(s => s.suggest(q)).catch(() => []);
 map.preview = (...args) => ensureUi().then(ui => ui.preview(...args));
-map.onPick = (x, z, label, row) => map.preview({ x, z, label, detail: row?.[1] }, () => map.toggleBig(),
-  row && (() => ensureSearch().then(s => s.visit(row))));
+map.onPick = async (x, z, label, row) => {
+  // Suggestion rows come from the already loaded search manager.
+  const visit = row && (() => R.search.visit(row));
+  if ($('map-details').checked) return map.preview({ x, z, label, detail: row?.[1] }, () => map.toggleBig(), visit);
+  map.toggleBig();
+  try {
+    if (visit) return await visit();
+    // A canvas click moves first. Loading recents must never delay arrival.
+    if (await safeTeleport(x, z, label) !== false)
+      ensureSearch().then(s => s.rememberPoint(x, z, label)).catch(() => {});
+  } catch {
+    toast('순간이동에 실패했어요. 다시 시도해 주세요.', true);
+  }
+};
 
 // 예전 오른쪽 위 '서울 전역 바로 가기' 목록은 화면에서 뺐다(기획 결정). 같은 곳은 검색(/)과 지도에서 찾는다
+map.regionSpots = UI.krJ.map(([label, lat, lon]) => [label, ...toXZ(lat, lon)]);
 window.__jumpSpots = [
   ...(boot.worldStatic.jumpSpots || []).map(([label, name, lon, lat, ...view]) => { const p = name ? manifest.places.find(q => q.name === name) : null; return name && !p ? null : [label, ...(p ? [p.x, p.z] : toXZ(lat, lon)), ...view]; }).filter(Boolean),
-  ...UI.krJ.map(([label, lat, lon]) => [label, ...toXZ(lat, lon)]),
+  ...map.regionSpots,
 ];
 
 // 자동 비행(Z): 공용 목적지 선택(큰 지도)으로 고른 곳까지 이륙, 순항, 착륙. 다시 Z나 수동 조작으로 해제.
@@ -604,8 +665,8 @@ function updateCamera(dt) {
   if (vistaT > 0) { vistaT = UI.mvK.some(k => keys.has(k)) ? 0 : vistaT - dt; st.camYaw += dt * PI / 3; }
   const tgt = tmp.copy(P), rawY = P.y + (st.mode === 'drive' ? 1.8 : st.seat?.focusY ?? suitCine.focusY);
   tgt.y = camSY = drv && Number.isFinite(camSY) && Ma(rawY - camSY) < 12 ? camSY + (rawY - camSY) * Mn(1, dt * 11) : rawY;
-  const d = suitCine.distance(st, dt), cp = Mc(st.camPitch);
-  camera.position.set(tgt.x + Ms(st.camYaw) * cp * d, tgt.y + Ms(st.camPitch) * d, tgt.z + Mc(st.camYaw) * cp * d);
+  const rd = traffic.riding, pt = rd ? Mx(st.camPitch, .4) : st.camPitch, d = rd ? Mx(st.camDist, 15) : suitCine.distance(st, dt), cp = Mc(pt); // 21차: 버스에 탄 동안은 지붕 위 뒤에서
+  camera.position.set(tgt.x + Ms(st.camYaw) * cp * d, tgt.y + Ms(pt) * d, tgt.z + Mc(st.camYaw) * cp * d);
   camera.position.y = Mx(camera.position.y, surfaceAt(camera.position.x, camera.position.z, P.y, 1.5) + .8, st.camFloor ?? -1e9);
   if (drv) R.tunnels?.fitCamera?.(camera.position, tgt, sampleTerrainPair);
   else if (st.mode === 'walk' && !traffic.riding && !suitCine.on) R.walkCam?.(camera.position, tgt, dt, R.busStops?.stops);
@@ -642,11 +703,11 @@ function updateHud(dt) {
     let best = null, bd = Infinity, bG = null, bdG = Infinity;
     for (const p of dong) { const d = Mh(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } if (p.gu === gu && d < bdG) { bdG = d; bG = p; } }
     const dn = (bG && bdG < 3500 ? bG : bd < 3e3 ? best : null)?.name || '';
-    const pl = (dn ? dn + ', ' : '') + gu; $(HP[12]).textContent = tch() ? pl : pl + ', ' + HP[0].trim(); // 한 가지 순서 '동, 구' (PC는 ', 서울'까지, 6차 비평)
+    const pl = (dn ? dn + ', ' : '') + gu; $(HP[12]).textContent = pl + ', ' + HP[0].trim(); // 한 가지 순서 '동, 구, 시' (21차: 폰도 지방과 같은 꼴)
     spdW(dn, gu);
   } else {
     const krR = streamer.korea?.detectRegion(lat, lon);
-    $(HP[12]).textContent = krR ? krR.label : HP[1]; spdW('', $(HP[12]).textContent);
+    $(HP[12]).textContent = krR ? krR.place : HP[1]; spdW('', $(HP[12]).textContent);
     if (krR) R.city ? R.city.tick(x, z) : ensureCity();
     if (krR?.nearPlace && krR.nearDistM < nd) { ns = { name: krR.nearPlace.name.split(',')[0].trim().replace(/역$/, ''), regional: krR.nearPlace.kind !== 's' }; nd = krR.nearDistM; }
     const ch = R.city?.hint(); if (ch && ch.d < nd) { ns = { name: ch.name, regional: 1 }; nd = ch.d; } // 지방 도시 미발견 지점(public/journey)
@@ -688,7 +749,6 @@ stBtn.onclick = () => {
   if (stBtn.disabled) return;
   stBtn.disabled = loading.inert = true;
   stBtn.textContent = '하루를 준비하는 중…';
-  if (!tch()) canvas.requestPointerLock?.()?.catch?.(() => {});
   const pk = window.__spawnPick, bs = window.__bootSpawn, named = window.__namedSpawn;
   afterStartPaint(() => enterCity(pk, bs, named, loading));
 };

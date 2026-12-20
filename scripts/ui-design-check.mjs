@@ -39,8 +39,23 @@ export function measureDesign(touch) {
     const primary = target.matches('.ui-b.pri,#koop-me .y,.qh-primary,[data-primary]');
     const min = tokens['control-size'];
     const h = target.matches('.ui-group > summary') ? 48 : primary ? tokens['primary-size'] : min;
-    if (r.width < min - .5 || r.height < h - .5)
-      warnings.add(label(target) + ' target ' + Math.round(r.width) + 'x' + Math.round(r.height) + ', minimum ' + min + 'x' + h);
+    // A small visible handle can have a larger pointer area via ::before.
+    // Count only contiguous pixels which route to the same control.
+    const extent = (axis, length, limit) => {
+      if (length >= limit - .5 || !['::before', '::after'].some(p => getComputedStyle(target, p).position === 'absolute')) return length;
+      const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+      for (const sign of [-1, 1]) {
+        for (let d = axis === 'x' ? r.width / 2 : r.height / 2; length < limit - .5; d++) {
+          const px = sign * (d + (sign < 0 ? 1 : 0));
+          if (!target.contains(document.elementFromPoint(cx + (axis === 'x' ? px : 0), cy + (axis === 'y' ? px : 0)))) break;
+          length++;
+        }
+      }
+      return length;
+    };
+    const width = extent('x', r.width, min), height = extent('y', r.height, h);
+    if (width < min - .5 || height < h - .5)
+      warnings.add(label(target) + ' target ' + Math.round(width) + 'x' + Math.round(height) + ', minimum ' + min + 'x' + h);
     const size = parseFloat(getComputedStyle(target).fontSize);
     if (size > 0 && size < 14 && /[가-힣a-z]{2}/i.test(target.innerText))
       warnings.add(label(target) + ' button font ' + size + 'px below 14px');

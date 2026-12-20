@@ -49,7 +49,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       b.classList.toggle('on', chosen); b.setAttribute('aria-pressed', chosen);
     }
   }
-  new MutationObserver(showSky).observe($('net-btn'), { childList: true });
+  new MutationObserver(showSky).observe($('net-btn'), { childList: true, attributeFilter: ['data-st'] });
 
   const helpFind = $('ui-help-find'), helpSwitch = $('ui-help-switch');
   let keyboard = false;
@@ -65,7 +65,8 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     ]],
     ['지도와 길 찾기', [
       ['장소 검색', '돋보기를 눌러 이름이나 초성을 입력하고 결과를 선택해요.'],
-      ['길 안내', '미니맵에서 장소를 누르고 길 안내를 선택해요. 스마트폰 지도에서 안내를 종료할 수 있어요.'],
+      ['순간이동', '미니맵을 열고 갈 곳을 누르면 순간이동해요.'],
+      ['길 안내', '지도에서 길 안내 / 저장을 고른 뒤 장소를 눌러요. 스마트폰 지도에서 안내를 종료할 수 있어요.'],
       ['내 장소', '장소를 선택한 뒤 저장을 눌러요. 메뉴의 내 장소에서 다시 찾을 수 있어요.'],
       ['자동 비행, 자동 운전', '지도에서 장소를 고르고 자동 비행을 눌러요. 운전 중에는 자동 운전을 눌러 목적지를 골라요.'],
     ]],
@@ -413,6 +414,9 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   // F1은 도움말. Esc는 마우스가 풀려 있고 다른 창이 없을 때 메뉴를 연다. 메뉴가 열린 동안 게임 키는 막는다.
   addEventListener('keydown', e => {
     if ($('crossing')?.open) return;
+    if (!isOpen && e.code === 'Escape' && $('mp-panel')?.hidden === false) {
+      e.preventDefault(); e.stopImmediatePropagation(); $('mp-panel').querySelector('.x').click(); return;
+    }
     if (place.open) {
       // Let a dialog opened from the preview receive its own keys and Esc.
       const top = e.target?.closest?.('dialog[open]');
@@ -490,27 +494,47 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   // 9차: 깃든 시민이 75세 이상이거나 다음 목적지가 1 km 안이면 차를 권하지 않고 걷기와 대중교통을 안내한다 (94세에게 운전 안내)
   const npcOf = () => { const g = G(); return typeof g?.npc === 'function' ? g.npc() : g?.npc; };
   const noCar = () => { const l = npcOf()?.life; return !!l && (+l.n?.age >= 75 || Number.isFinite(l.goalD) && l.goalD < 1000); };
-  // 펼친 단축키 목록의 추천은 걷기, 운전, 비행, 역 근처에서 달라진다.
+  // 접힌 막대에는 지금 바로 쓸 수 있는 동작 하나, 펼치면 나머지도 안내한다.
+  const quickTip = $('key-suggestion');
+  const showMap = ['M', '전국 지도', 'KeyM'];
   const tipEl = $('ui-tips'), TIPS = {
-    walk: [['G', '슈트 변신 후 비행', 'KeyG'], ['F', '상호작용', 'KeyF'], ['/', '장소 검색', 'Slash']],
+    walk: [['/', '장소 검색', 'Slash'], ['G', '슈트 변신 후 비행', 'KeyG'], ['F', '상호작용', 'KeyF']],
     walkN: [['I', '지하철, 버스 앱', 'KeyI'], ['/', '장소 검색', 'Slash'], ['G', '슈트 변신 후 비행', 'KeyG']],
-    st: [['F', '상호작용', 'KeyF'], ['U', '지하철 노선도', 'KeyU'], ['G', '슈트 변신 후 비행', 'KeyG']],
+    st: [['U', '지하철 노선도', 'KeyU'], ['F', '상호작용', 'KeyF'], ['G', '슈트 변신 후 비행', 'KeyG']],
+    talk: [['F', '말 걸기', 'KeyF'], ['/', '장소 검색', 'Slash'], showMap],
     drive: [['Z', '자동 주행', 'KeyZ'], ['Shift', '부스트'], ['F', '내리기', 'KeyF']],
-    air: [['Shift', '가속'], ['F', '내리기', 'KeyF']],
-    ride: [['B', '내리기', 'KeyB']],
+    air: [showMap, ['Shift', '가속'], ['F', '내리기', 'KeyF']],
+    ride: [showMap, ['B', '내리기', 'KeyB']],
     fly: [['Z', '자동 비행', 'KeyZ'], ['Shift', '최고 1000km/h'], ['G', '착지', 'KeyG']],
   };
   let tipK = '';
-  setInterval(() => {
+  function currentTip() {
+    if (!s.tips || !s.guide || isOpen || pm() || coach.classList.contains('open') ||
+        D.body.matches('.mb-touch,.hm-in,.ci-inside') || st.car?.raceMode || map.bigOpen || isBusy()) return '';
     const mode = $('keys').dataset.mode;
-    const k = !s.tips || !s.guide || isOpen || pm() || coach.classList.contains('open') || D.body.classList.contains('mb-touch') || map.bigOpen || anyOpen() ? ''
-      : mode === 'walk' && $('seoul-metro-prompt')?.style.display === 'block' ? 'st' : mode === 'walk' && noCar() ? 'walkN' : TIPS[mode] ? mode : 'walk';
-    if (k === tipK) return; tipK = k; tipEl.hidden = !k; if (!k) return;
+    if (mode !== 'walk') return TIPS[mode] ? mode : '';
+    if ($('seoul-metro-prompt')?.style.display === 'block') return 'st';
+    // F handles a nearby vehicle first, even when the nearest action is a citizen.
+    if ($('use-action')?.dataset?.action === 'npc' && !G()?.cj?.nearCar) return 'talk';
+    return noCar() ? 'walkN' : 'walk';
+  }
+  setInterval(() => {
+    const k = currentTip();
+    if (k === tipK) return;
+    tipK = k;
+    tipEl.hidden = quickTip.hidden = !k;
+    if (!k) return;
+    const [key, label] = TIPS[k][0];
+    quickTip.innerHTML = `<b>${key}</b>${label}`;
     tipEl.innerHTML = '<span>추천</span>' + TIPS[k].map(([kb, t, c]) => `<button type="button"${c ? ` data-k="${c}"` : ' disabled'}><kbd>${kb}</kbd>${t}</button>`).join('') + '<button type="button" class="x" aria-label="추천 단축키 끄기">✕</button>';
   }, 400);
+  quickTip.addEventListener('click', () => {
+    quickTip.blur();
+    if (tipK && currentTip() === tipK) press(TIPS[tipK][0][2]);
+  });
   tipEl.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return; b.blur();
-    if (b.classList.contains('x')) { s.tips = 0; tipK = ''; tipEl.hidden = true; save(); render(); return toast('추천 단축키를 껐습니다. 메뉴, 설정에서 다시 켤 수 있어요'); }
+    if (b.classList.contains('x')) { s.tips = 0; tipK = ''; tipEl.hidden = quickTip.hidden = true; save(); render(); return toast('추천 단축키를 껐습니다. 메뉴, 설정에서 다시 켤 수 있어요'); }
     if (b.dataset.k) press(b.dataset.k);
   });
 
@@ -565,7 +589,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     function next() {
       if (guideStep >= steps.length - 1) return;
       // 깃든 몸이면 걷기와 둘러보기 뒤에 바로 끝낸다: 첫 이야기와 오늘의 소원(시작 카드가 약속한 것)은 안내가 닫혀야 시작되고,
-      //   마지막 단계(메뉴 열기)는 매일 목적지라는 다른 목표로 이끌었다 (2차 매력 비평). 메뉴는 화면 위 단추로 늘 보인다
+      //   마지막 단계에서 지도로 이동하면 시민의 시작 위치를 벗어날 수 있다.
       if (guideStep === 1 && G()?.npc?.life?.n) return finishGuide();
       guideStep++;
       show();
@@ -607,6 +631,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
 
   return {
     open, close, startGuide, settings: s, photo, preview, daily, share,
+    onMapOpen() { if (guideStep === 2 && coach.classList.contains('open')) finishGuide(); },
     get isOpen() { return isOpen; },
     addHelp(title, rows) { extra.push([title, rows]); if (isOpen && tab === 'help') render(); },
     addBusy: fn => busy.push(fn),

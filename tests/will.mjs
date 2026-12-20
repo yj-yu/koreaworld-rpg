@@ -1,9 +1,13 @@
 // 자동 생활 의지(public/npc/will.js) 시험: 돈(월급날까지 하루 몫), 하루 다양성, 다음 의무까지 남은 시간
 import assert from 'node:assert/strict';
-import { mock } from 'node:test';
 import { readFileSync } from 'node:fs';
 const { createWill } = await import('../public/npc/will.js');
-// 가게 정기 휴무(lib/shop-hours.js WEEKLY, 일, 월, 화)는 실제 요일 따라 바뀌므로 이 검사는 수요일로 고정
+// Opening hours use the weekday. The daily budget also uses the actual
+// number of days to payday, including the holiday adjustment on Dec 25.
+// Compare the two wallets at the same point in the pay cycle (KST noon).
+const lunch = d => Date.UTC(2026, 11, d, 3);
+let today = lunch(9);
+Date.now = () => today;
 globalThis.__game = { weekday: 3 };
 const ci = { re: [['food', /식당/, '🍚'], ['cafe', /카페/, '☕'], ['conv', /편의점/, '🏪']], menu: { cafe: [['커피', 4500, 'boost']], conv: [['삼각김밥', 1500, 'eat']] }, meal: { food: ['백반', 9000] }, open: {} };
 const signs = [[100, 0, 0, '먼 식당', 1], [20, 0, 0, '가까운 식당', 1], [30, 0, 0, '편의점', 1], [25, 5, 0, '카페', 1], [60, 10, 0, '다른 식당', 1]];
@@ -20,17 +24,14 @@ async function day(won) {
   }
   return { conv: conv / 200, varied: varied / 200 };
 }
-// Both dates are Wednesdays. Pin the actual budget horizon too, since
-// __game.weekday affects shop closures but daysToPay reads the KST date.
-const clock = mock.method(Date, 'now', () => Date.parse('2026-12-16T12:00:00+09:00'));
 const poor = await day(40000), rich = await day(400000);
-clock.mock.mockImplementation(() => Date.parse('2026-12-23T12:00:00+09:00'));
-const nearPay = await day(40000);
-clock.mock.restore();
-assert.ok(nearPay.conv < poor.conv, 'the same wallet has more daily room just before payday');
 assert.ok(poor.conv > .7, `thin wallet eats at the convenience store (${poor.conv})`);
 assert.ok(rich.conv < .3, `with money, lunch is at a restaurant (${rich.conv})`);
 assert.ok(rich.varied > .8, `three picks in a row differ (${rich.varied})`);
+today = lunch(23);
+const eve = await day(40000);
+assert.ok(eve.conv < poor.conv, 'the same wallet stretches further one day before payday');
+today = lunch(9);
 const W = await createWill({ g, n: { uuid: 'x' }, ci });
 assert.equal(W.choose(ctx(12.97), st(400000))?.do?.shop, undefined, 'no shop trip 2 minutes before work');
 // The chunk's shop list arrives between picking lunch and the next 8-second decision.

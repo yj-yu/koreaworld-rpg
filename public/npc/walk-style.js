@@ -370,11 +370,13 @@ export function walkStyleShader(sh, styleTex, archCount) {
   if (!styleTex || !sh.vertexShader.includes('void bM(int b')) return;
   sh.uniforms.uW = styleTex; sh.uniforms.uSw = SWAY;
   // 긴소매: 반팔 원형(작업복, 캐주얼 윗옷)의 팔 맨살(피부 분류이면서 팔 본 7, 8, 11, 12)을 윗옷 색으로 칠한다. uSlv = 지금 긴소매 몫(sleeveShare), 사람마다 해시
+  // 손목 둘레(손 본 9, 13이 주인이고 둘째가 아래팔인 정점)도 함께 칠한다: 반팔 원형(3, 4, 6, 7, 8번)은 아래팔 고리가 둘뿐이라 손목 고리를 빼면 소매가 팔뚝 가운데서 끝나 가까이서 맨팔로 보였다. 정장과 후드(0, 1, 2, 5번)는 손목 고리가 소매 끝동과 겹쳐 그대로 둔다
   const SK = 'bc=_k==1?_lk(aLk.x):', KK = 'int _k=int(aCls+.5);';
   if (sh.vertexShader.includes(SK) && sh.vertexShader.includes(KK)) {
     sh.uniforms.uSlv = SLEEVE; sh.uniforms.uPad = PAD; sh.uniforms.uMsk = MASK;
-    sh.vertexShader = sh.vertexShader.replace(KK, KK + 'bool _slv=_k==1&&(_b0==7||_b0==8||_b0==11||_b0==12)&&fract(mod(abs(aLk.z),997.)*.0137+mod(abs(aLk.x),991.)*.0071)<uSlv;bool _msk=fract(mod(abs(aLk.x),983.)*.0113+mod(abs(aLk.y),977.)*.0097)<uMsk;')
-      .replace(SK, 'bc=_k==1?(_slv?(aLk.y<0.?vec3(.94,.86,.68):instanceColor.rgb):_lk(aLk.x)):')
+    sh.vertexShader = sh.vertexShader.replace(KK, KK + 'int _ar=int(aAnim.z+.25);bool _slv=_k==1&&(_b0==7||_b0==8||_b0==11||_b0==12||(_b0==9||_b0==13)&&_b1==_b0-1&&(_ar==3||_ar==4||_ar>5))&&fract(mod(abs(aLk.z),997.)*.0137+mod(abs(aLk.x),991.)*.0071)<uSlv;bool _tgt=_k==1&&(_b0==14||_b0==15||_b0==17||_b0==18)&&uPad>.02;bool _msk=fract(mod(abs(aLk.x),983.)*.0113+mod(abs(aLk.y),977.)*.0097)<uMsk;')
+      .replace(SK, 'bc=_k==1?(_slv?(aLk.y<0.?vec3(.94,.86,.68):instanceColor.rgb):_tgt?vec3(.012,.012,.015):_lk(aLk.x)):')
+      // 겨울 스타킹: 다리 본(14, 15, 17, 18)의 맨살은 겨울옷 철(uPad .022 이상)에 검정 계열 (look.js TIGHTS, 근거리 아바타와 같은 색, 추정)
       // 휴대폰(분류 9, npc-geo): 통화와 화면 보기 걸음일 때만 왼손에 보인다
       // 겨울옷 부피: 윗옷과 긴소매를 본 공간 법선 쪽으로 uPad(m)만큼 부풀린다 (PAD, 추정)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nif(_k==3||_slv)transformed+=normal*uPad;if(_k==8&&!_msk||_k==9&&_sty()!=${STY.call}&&_sty()!=${STY.screen})transformed=vec3(0.,1.2,0.);`)
@@ -427,11 +429,27 @@ export const SLEEVE = { value: 1 };
 // 겨울옷 부피 (추정): 체감 8도 아래는 패딩, 코트로 윗옷이 2.2 cm 두껍게, 간절기 .6 cm, 여름 0. 군중 셰이더와 근거리 아바타(outfit-batch PAD)가 같은 값을 쓴다
 export const padOf = (t, mo) => { const s = sleeveShare(t, mo); return s >= 1 ? .022 : s > .5 ? .006 : 0; };
 export const PAD = { value: .022 };
+// 패딩(look.js dress의 trim 'puffer')은 가까운 아바타에서 4 cm (추정: 솜, 오리털 칸 두께). 먼 군중은 PAD 그대로라 20 m 밖에서는 1.8 cm 얇지만 눈에 띄지 않는다
+export const puffOf = (t, mo) => { const p = padOf(t, mo); return p >= .022 ? .04 : p; };
+export const PUFF = { value: .04, k: 'f' };
 // 마스크 (추정): 거리에서 마스크 쓴 몫. 겨울(긴소매 철) 10%, 그 밖 5%, 미세먼지 나쁨이면 +20%p, 매우 나쁨 +35%p (환경부 행동요령에 따르는 사람이 는다고 본 추정)
 export const maskShare = (t, mo, air = 0) => Math.min(.6, (sleeveShare(t, mo) >= 1 ? .1 : .05) + (air >= 3 ? .35 : air >= 2 ? .2 : 0));
 export const MASK = { value: .1 };
 // 셰이더 _msk와 같은 해시: 20 m에서 근거리 아바타로 바뀌어도 마스크가 같다
 export const masked = lk => !!lk && ((Math.abs(lk[0]) % 983) * .0113 + (Math.abs(lk[1]) % 977) * .0097) % 1 < MASK.value;
+// 털모자 (추정: 거리 관찰 통계 없음): 체감 5도 아래에서 거리 사람의 8%, 영하 5도 아래 14%. 체감온도가 없으면 12~2월에 8%.
+//   가까운 아바타(20 m 안)만 쓴다. 먼 군중은 머리카락 색 그대로다 (단순화: 모자 색을 어두운 쪽으로 두어 바뀌는 순간이 덜 보이게 했다). 이미 모자를 쓴 사람은 그대로
+export const beanieShare = (t, mo) => !Number.isFinite(t) ? (mo === 12 || mo <= 2 ? .08 : 0) : t < -5 ? .14 : t < 5 ? .08 : 0;
+export const BEANIE = { value: 0 };
+const BEANIES = ['#1b1c20', '#1b1c20', '#2a2d36', '#3b3f47', '#22304a', '#6b6f76', '#5a2a2e', '#d8d2c4'];
+// 쓰는 사람이면 모자 색, 아니면 null. 마스크, 긴소매와 다른 해시라 서로 묶이지 않는다
+export const beanieOf = lk => { if (!lk) return null; const h = ((Math.abs(lk[0]) % 941) * .0171 + (Math.abs(lk[2]) % 967) * .0083) % 1; return h < BEANIE.value ? BEANIES[Math.floor(Math.abs(lk[0]) * .618 + Math.abs(lk[2]) * .414) % 8] : null; };
+// 목도리 (추정: 거리 관찰 통계 없음): 체감 5도 아래 12%, 영하 5도 아래 20%, 체감온도가 없으면 12~2월 12%. 털모자와 같은 단순화(가까운 아바타만)에 더해
+//   머리뼈에 붙어 고개를 숙이면 함께 기운다. 저사양(모바일)에서는 그리기 호출 예산 때문에 뺀다 (단순화)
+export const scarfShare = (t, mo) => !Number.isFinite(t) ? (mo === 12 || mo <= 2 ? .12 : 0) : t < -5 ? .2 : t < 5 ? .12 : 0;
+export const SCARF = { value: 0 };
+const SCARVES = ['#3b3f47', '#8a8d92', '#c9b79a', '#7a2a2e', '#22304a', '#1b1c20', '#5b6b4a', '#b9a48a'];
+export const scarfOf = lk => { if (!lk) return null; const h = ((Math.abs(lk[0]) % 953) * .0149 + (Math.abs(lk[2]) % 947) * .0067) % 1; return h < SCARF.value ? SCARVES[Math.floor(Math.abs(lk[0]) * .382 + Math.abs(lk[2]) * .236) % 8] : null; };
 // 이 사람(군중 aLk 세 값)이 지금 긴소매인가: 셰이더와 같은 해시라 20 m에서 근거리 아바타로 바뀌어도 같다
 export const longSleeve = lk => !!lk && ((Math.abs(lk[2]) % 997) * .0137 + (Math.abs(lk[0]) % 991) * .0071) % 1 < SLEEVE.value;
 

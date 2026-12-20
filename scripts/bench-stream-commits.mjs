@@ -28,7 +28,10 @@ const ctx2d = new Proxy({}, {
   set(t, k, v) { t[k] = v; return true; },
 });
 const mkCanvas = () => ({ width: 1, height: 1, style: {}, getContext: () => ctx2d, toDataURL: () => '', addEventListener() {}, appendChild() {} });
-globalThis.document ||= { createElement: () => mkCanvas(), body: { appendChild() {} } };
+globalThis.document ||= { baseURI: new URL('public/', root).href, createElement: () => mkCanvas(), body: { appendChild() {} } };
+// Like the canvas shim above, this supplies no pixels. The real glyph path
+// still runs through the browser render tests.
+globalThis.Path2D ||= class {};
 globalThis.Image ||= class { set src(_) { setTimeout(() => this.onerror?.(new Error('no image in node')), 0); } };
 if (!globalThis.localStorage?.getItem) Object.defineProperty(globalThis, 'localStorage', { value: { getItem: () => null, setItem() {} }, configurable: true });
 globalThis.location ||= { search: '' };
@@ -41,8 +44,9 @@ globalThis.fetch = async (u, opt) => {
   return { ok, status: ok ? 200 : 404, json: async () => JSON.parse(readFileSync(f, 'utf8')), arrayBuffer: async () => buf(), text: async () => readFileSync(f, 'utf8') };
 };
 
-// 실제 청크 워커를 같은 스레드에서: 모듈 싱글턴 self.onmessage는 동기 처리 → 호출 중인 모의 Worker로 응답을 돌려준다.
-let replyTo = null;
+// Initializing the road module uses dynamic import. Keep the single worker's
+// reply target until that promise resolves, including for parallel init messages.
+let replyTo = null, dispatched = Promise.resolve();
 const buildCache = new Map();
 globalThis.self = { location: { href: 'file:///src/chunk-worker.js' }, postMessage: m => replyTo?._emit(m) };
 globalThis.postMessage = m => globalThis.self.postMessage(m);
@@ -54,13 +58,14 @@ globalThis.Worker = class {
   removeEventListener(t, f) { this.ls.delete(f); }
   _emit(m) { setImmediate(() => { for (const f of [...this.ls]) f({ data: m }); }); }
   postMessage(m) {
-    setImmediate(() => {
+    const run = async () => {
       // 같은 (청크, LOD) 빌드는 첫 실제 워커 출력을 구조 복제로 재생(새 ArrayBuffer, 전송과 같은 소유권). 실제 빌드 2,000회는 수 분이라 회귀 테스트로 과함
       const ck = m.type === 'build' && `${m.key}|${m.lod}`, hit = ck && buildCache.get(ck);
       if (hit) return this._emit({ ...structuredClone(hit), id: m.id });
       replyTo = ck ? { _emit: r => { if (r.type === 'built') buildCache.set(ck, structuredClone(r)); this._emit(r); } } : this;
-      try { workerOnMessage({ data: m }); } finally { replyTo = null; }
-    });
+      try { await workerOnMessage({ data: m }); } finally { replyTo = null; }
+    };
+    setImmediate(() => { dispatched = dispatched.then(run); });
   }
   terminate() {}
 };

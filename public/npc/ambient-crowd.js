@@ -157,28 +157,30 @@ export function yardChains(net, A, budgetMs = Infinity) {
     return best;
   };
   const zoneOf = (x, z) => { let best = null, bd = 90; for (const c of net.chs) { if (!c.u || c.plaza) continue; const dd = hypot(c.x - x, c.z - z); if (dd < bd) { bd = dd; best = c; } } return best; };
-  const mk = (pts, ys, c5) => {
+  const mk = (pts, ys, c5, fwy) => { const low = fwy?.low;
     const u = [0]; for (let k = 2; k < pts.length; k += 2) u.push(u.at(-1) + hypot(pts[k] - pts[k - 2], pts[k + 1] - pts[k - 1]));
-    const mx = pts[pts.length >> 2 << 1], mz = pts[(pts.length >> 2 << 1) + 1], b = zoneOf(mx, mz) || (A.park?.(mx, mz) ? { zn: 'park', v: .4 } : null); if (!b) { if (A.why) A.why.nozone = (A.why.nozone || 0) + 1; return; }
+    const mx = pts[pts.length >> 2 << 1], mz = pts[(pts.length >> 2 << 1) + 1], b = zoneOf(mx, mz) || (fwy?.low || A.park?.(mx, mz) ? { zn: 'park', v: .4 } : null); if (!b) { if (A.why) A.why.nozone = (A.why.nozone || 0) + 1; return; }
     const w = c5 ? 1 : .9;
-    L.push({ p: Float32Array.from(pts), u, l: u.at(-1), c: c5 ? 5 : 7, v: +((b.v || .5) * .6).toFixed(3), zn: b.zn === 'campus' ? 'campus' : b.zn === 'park' || A.park?.(mx, mz) ? 'park' : 'residential',
-      tx: net.tx, tz: net.tz, x: mx, z: mz, y0: ys[0], y1: ys.at(-1), n0: [], n1: [], yd: 1, _wr: w, _wl: w, _pv: false });
+    L.push({ p: Float32Array.from(pts), u, l: u.at(-1), c: c5 ? 5 : 7, v: +((b.v || .5) * .6).toFixed(3), zn: low ? 'park' : b.zn === 'campus' ? 'campus' : b.zn === 'park' || A.park?.(mx, mz) ? 'park' : 'residential',
+      tx: net.tx, tz: net.tz, x: mx, z: mz, y0: ys[0], y1: ys.at(-1), n0: [], n1: [], yd: 1, _wr: w, _wl: w, _pv: false, ...(low ? { low: 1, pkK: fwy.pk || 1 } : null) }); // low: a stream walkway (a linear park, its own visitor floor pkK x the park path floor)
   };
   for (net._ydI ||= 0; net._ydI < fw.length; net._ydI++) {
     if (performance.now() > tEnd) { out.more = true; return out; }
     const w = fw[net._ydI], P = w.pts, c5 = w.c === 5, hw = (w.w || (c5 ? 4 : 2.4)) * .5; if (!c5 && hw < .6) continue; // too narrow to meet anyone on
     for (const off of c5 ? [hw + .7, -hw - .7] : [0]) {
       let pts = [], ys = [], run = 0, lx = 0, lz = 0, ly = 0, keep = 0;
-      const flush = () => { if (run >= 20 && pts.length >= 4) mk(pts, ys, c5); else if (A.why && pts.length) A.why.short = (A.why.short || 0) + 1; pts = []; ys = []; run = 0; };
+      const flush = () => { if (run >= 20 && pts.length >= 4) mk(pts, ys, c5, w); else if (A.why && pts.length) A.why.short = (A.why.short || 0) + 1; pts = []; ys = []; run = 0; };
       for (let i = 0; i + 1 < P.length; i++) {
         const [x0, z0] = P[i], [x1, z1] = P[i + 1], sl = hypot(x1 - x0, z1 - z0); if (sl < .3) continue;
         const ux = (x1 - x0) / sl, uz = (z1 - z0) / sl, n = max(1, round(sl / 2));
         for (let j = i && pts.length ? 1 : 0; j <= n; j++) {
           const x = x0 + (x1 - x0) * j / n - uz * off, z = z0 + (z1 - z0) * j / n + ux * off;
-          const why = x < X0 || x >= X0 + CS || z < Z0 || z >= Z0 + CS ? 'out' : !A.foot(x, z) ? 'foot' : near(x, z, c5 ? 2.5 : 4.5) ? 'pave' : ''; // footways mapped beside a street (OSM sidewalks) are that pavement again
+          // low: a walkway below street level (stream-walks.js) is not the pavement above it, and the land cover grid calls it water, so its own
+          // height decides: the ground must be the walkway (w.ys), not a bridge deck over it
+          const why = x < X0 || x >= X0 + CS || z < Z0 || z >= Z0 + CS ? 'out' : (w.low ? abs((A.groundLow || A.ground)(x, z) - (w.ys[i] + (w.ys[i + 1] - w.ys[i]) * j / n)) > .6 : !A.foot(x, z)) ? 'foot' : !w.low && near(x, z, c5 ? 2.5 : 4.5) ? 'pave' : ''; // footways mapped beside a street (OSM sidewalks) are that pavement again
           if (A.why) A.why[why || 'ok'] = (A.why[why || 'ok'] || 0) + 1;
           if (why) { flush(); continue; }
-          const y = A.ground(x, z);
+          const y = (w.low && A.groundLow || A.ground)(x, z);
           if (pts.length) { const dd = hypot(x - lx, z - lz); if (dd < .5) continue; if (dd > 6 || abs(y - ly) / dd > .14) { if (A.why) A.why.steep = (A.why.steep || 0) + 1; flush(); } }
           // a vertex every 4 m or where the line bends
           if (!pts.length || ++keep % 2 === 0 || j === n) { if (pts.length) run += hypot(x - pts.at(-2), z - pts.at(-1)); pts.push(x, z); ys.push(y); }
@@ -197,7 +199,7 @@ export function yardChains(net, A, budgetMs = Infinity) {
     for (let gx = floor(x / 3) - 1; gx <= floor(x / 3) + 1; gx++) for (let gz = floor(z / 3) - 1; gz <= floor(z / 3) + 1; gz++) {
       const a = ends.get(gx * 65536 + gz); if (a) for (let q = 0; q < a.length; q += 4) if (a[q] !== c && hypot(a[q + 2] - x, a[q + 3] - z) < 3) to.push([a[q], a[q + 1]]);
     }
-    const b = near(x, z, 6);
+    const b = !c.low && near(x, z, 6); // no hop from a sunken walkway up the wall
     if (b) { c[e ? 'hp1' : 'hp0'] = [b[0], 0, false, b[1]]; (b[0]._pz ||= []).push({ t: b[1], P: c, e, p: c.zn === 'park' ? .07 : .05 }); }
   }
   out.push(...L); net._ydL = null; net._ydG = null;
@@ -227,6 +229,9 @@ export const zoneCap = c => c.zn === 'residential' ? AMB.cap.residential : c.c >
 // (start point, velocity, start time), with no avoiding, stopping or crossing: a few pixels tall, nobody can tell, and each costs a
 // few multiplications a frame instead of the full step. They take the outer streets' share of the density, so the full walkers
 // (capped by time, capN) are all spent inside 130 m; at the boundary they are handed over both ways with the same look.
+// Ground under a walker: the pavement surface, except on a walkway below street level (chain.low, stream-walks.js), where a street
+// pavement can overhang the channel and the terrain itself is the walkway (E.groundLow).
+const gAt = (E, c, x, z) => c && c.low && E.groundLow ? E.groundLow(x, z) : E.ground(x, z);
 export function createAmbientSim(N, rand = Math.random, TN = 0) {
   const ch = new Array(N).fill(null), pv = new Array(N).fill(null), path = new Array(N).fill(null), nx = new Array(N).fill(null), px = new Array(N).fill(null);
   const F = () => new Float32Array(N);
@@ -294,7 +299,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     // right of travel for d = +1 is (-tz, tx)
     x[i] = P.x - P.tz * lat[i]; z[i] = P.z + P.tx * lat[i];
     yaw[i] = atan2(P.tx * dir, P.tz * dir);
-    const g = E.ground(x[i], z[i]); y[i] = yG[i] = Number.isFinite(g) ? g : (dir > 0 ? c.y0 : c.y1) ?? 0;
+    const g = gAt(E, c, x[i], z[i]); y[i] = yG[i] = Number.isFinite(g) ? g : (dir > 0 ? c.y0 : c.y1) ?? 0;
     yT[i] = rand() * (c.groundDelay ?? .35); st[i] = WALK; v[i] = v0[i];
     ev[i] = 5 + rand() * 40; hd[i] = hdA[i] = 0; hdT[i] = 2 + rand() * 6; sd[i] = 0; sdT[i] = 0;
     if (px[i]) { const o = px[i]; o._cx = o._cz = o._sd = o._sdT = o._st = o._esc = undefined; }
@@ -658,11 +663,11 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       return;
     }
     const s0 = tsB[b], g = tg[b] = at(c, min(c.l, max(0, s0 + dir * 1e-3)), tg[b]);
-    if (fresh) { tAx[b] = P.x - P.tz * tl[b]; tAz[b] = P.z + P.tx * tl[b]; const y0 = E.ground(tAx[b], tAz[b]); tAy[b] = Number.isFinite(y0) ? y0 : c.y0 ?? 0; }
+    if (fresh) { tAx[b] = P.x - P.tz * tl[b]; tAz[b] = P.z + P.tx * tl[b]; const y0 = gAt(E, c, tAx[b], tAz[b]); tAy[b] = Number.isFinite(y0) ? y0 : c.y0 ?? 0; }
     else { tAx[b] = tx[b]; tAy[b] = ty[b]; tAz[b] = tz[b]; }
     const sE = dir > 0 ? c.u[g + 1] : c.u[g], s1 = dir > 0 ? min(sE, s0 + 12) : max(sE, s0 - 12);
     at(c, s1, g);
-    const bx = P.x - P.tz * tl[b], bz = P.z + P.tx * tl[b], gy = E.ground(bx, bz), by = Number.isFinite(gy) ? gy : tAy[b];
+    const bx = P.x - P.tz * tl[b], bz = P.z + P.tx * tl[b], gy = gAt(E, c, bx, bz), by = Number.isFinite(gy) ? gy : tAy[b];
     const dx = bx - tAx[b], dz = bz - tAz[b], len = hypot(dx, dz), dur = max(.05, len / tv[b]);
     tVx[b] = dx / dur; tVy[b] = max(-.5, min(.5, (by - tAy[b]) / dur)); tVz[b] = dz / dur;
     if (len > .05) tyaw[b] = atan2(dx, dz);
@@ -825,9 +830,11 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
     // spawn toward the target: everyone at the first fill, the whole cap within about 2.5 s while the place is fresh (so a slow
     // frame rate fills it just as fast), else a few per frame out of sight
     let budget = first ? N : fresh ? max(12, ceil(N * dt / 2.5)) : 4;
+    const arrival = (first || newView) && !live && target >= 3 && E.arrival?.(cands, E, rand);
     if (cands.length) for (let i = 0; i < N && live < target && budget > 0; i++) {
       if (ch[i] || st[i] !== FREE) continue;
-      const c = pickChain(), t = spawnPoint(c, E, fresh); if (t < 0) { budget--; continue; }
+      const lead = !live && arrival;
+      const c = lead ? lead.ch : pickChain(), t = lead ? lead.t : spawnPoint(c, E, fresh); if (t < 0) { budget--; continue; }
       spawn(i, c, t, pickDir(c, E), E, !first, E.look); budget--;
       // young children are not out alone away from the school gates: a parent or grandparent walks with them, at the child's pace
       const esc = !!E.escort?.(i); if (E.escort && !esc && E.kidAt?.(i)) stats.kidsFree = (stats.kidsFree || 0) + 1;
@@ -866,7 +873,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       if (fall) {
         fall.t += dt;
         x[i] += fall.vx*dt; z[i] += fall.vz*dt;
-        const ground = E.ground(x[i],z[i]);
+        const ground = gAt(E, ch[i], x[i], z[i]);
         if (Number.isFinite(ground)) yG[i] = ground;
         fall.vy -= 9.81*dt;
         y[i] = max(yG[i],y[i]+fall.vy*dt);
@@ -933,7 +940,8 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
             const mx = o.x - x[i], mz = o.z - z[i];
             x[i] = o.x; z[i] = o.z;
             const dl = -mx * P.tz + mz * P.tx, c2 = ch[i];
-            lat[i] = max(-latMax(c2, -1) - .4, min(latMax(c2, 1) + .4, lat[i] + dl)); latT[i] = clampLat(c2, lat[i]);
+            const mg = o._pk ? 2.3 : .4; // 주차된 차를 돌아갈 때는 차 폭만큼 더 벗어날 수 있다 (carjack avoid가 표시)
+            lat[i] = max(-latMax(c2, -1) - mg, min(latMax(c2, 1) + mg, lat[i] + dl)); latT[i] = clampLat(c2, lat[i]);
           }
         }
         const mx = x[i] - ox, mz = z[i] - oz, ml = hypot(mx, mz);
@@ -994,7 +1002,7 @@ export function createAmbientSim(N, rand = Math.random, TN = 0) {
       if (yT[i] <= 0 && gN < 32) {
         gN++;
         yT[i] = delay;
-        const g = E.ground(x[i], z[i]);
+        const g = gAt(E, ch[i], x[i], z[i]);
         if (Number.isFinite(g)) yG[i] = g;
       }
       y[i] += max(-2 * dl, min(2 * dl, yG[i] - y[i])); if (abs(yG[i] - y[i]) > 1.5) y[i] = yG[i];
@@ -1040,10 +1048,11 @@ export function createAmbientCrowd(o) {
   const amat = mat.clone();
   amat.onBeforeCompile = sh => {
     mat.onBeforeCompile(sh);
+    o.fabric?.(sh);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aAmb;\nvarying float vAmb;').replace(/void\s+main\s*\(\s*\)\s*\{/, 'void main(){vAmb=aAmb;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAmb;').replace(/void\s+main\s*\(\s*\)\s*\{/, 'void main(){if(vAmb<.999&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>vAmb)discard;');
   };
-  amat.customProgramCacheKey = () => 'koop-amb';
+  amat.customProgramCacheKey = () => o.fabric ? 'koop-amb-kp' : 'koop-amb';
   amat.userData = mat.userData;
   const cap = N + TN;
   if (N) archs.forEach((a, k) => {

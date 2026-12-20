@@ -360,3 +360,31 @@ body.explore :is(#gov-win,#pp-win,#soc-win,#wi-win,#tw-win,#god-me) :is(.gv-note
 body.explore :is(#gov-win,#pp-win,#soc-win,#wi-win,#tw-win,#god-me) :is(.wi-go,.tw-go,.bt button.y) {
   min-height:var(--primary-size);background:#f6f9fe;color:#102133;border:0;border-radius:22px
 }
+
+/* Together: keep the link selectable when the platform cannot share or copy. */
+body.explore #mp-panel .inv:not([hidden]) {display:flex;margin-block:8px}
+body.explore #mp-panel .actions {display:grid;grid-template-columns:1fr auto auto}
+body.explore #mp-panel .actions .go {display:inline-flex;align-items:center;justify-content:center;gap:7px}
+body.explore #mp-panel .actions .go::before {
+  content:"";width:16px;height:16px;background:currentColor;mask:var(--icon-share) center/contain no-repeat
+}
+body.explore #mp-panel .actions .b:not(.go) {padding-inline:14px}
+body.explore #mp-panel .actions .b {min-height:44px}
+body.explore #mp-panel .row:last-of-type button:not([hidden]) {flex:1}
+@media (max-width:359px) {
+  body.explore #mp-panel .actions .b:not(.go) {padding-inline:7px}
+  body.explore #mp-panel .actions .go::before {display:none}
+}
+body.explore #mp-panel .b {font-size:14px}
+body.explore #mp-panel .emo button {font-size:18px}
+body.explore #mp-panel .sub {font-size:12px}
+body.explore #mp-panel button:disabled {opacity:.55;cursor:default}
+body.explore #mp-panel .x {padding:0;min-width:var(--control-size);font-size:18px}
+body.explore.mb-touch #mp-panel {
+  inset:auto var(--end-x) var(--edge-y) auto; width:min(420px,calc(100vw - var(--edge-x) - var(--end-x)));
+  max-height:calc(100dvh - var(--edge-y) - var(--mb-b) - 20px);
+  bottom:calc(10px + var(--mb-b)); padding:14px;
+}
+body.explore.mb-port #mp-panel {left:var(--edge-x);margin:auto}
+body.explore.mb-touch #mp-panel :is(input,button) {min-height:44px}
+body.explore.mb-touch #mp-panel input {font-size:16px}

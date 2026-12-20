@@ -347,9 +347,7 @@ function extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY, lyg) {
   return { pos: new Float32Array(lPos), idx: new Uint32Array(lIdx), bs: [cx, cy, cz, r2 ** .5] };
 }
 
-// [STREAM-BANKS] 소하천 수면: 물 정점(cover 3, 호수,한강 제외)에 whOf 높이 + 0.25 m 수면 삼각형을 호수 메시에 합쳐 그린다(추가 Draw Call 0~1).
-// 둑 높이는 scripts/smooth-stream-banks.mjs가 가장자리 거리로 미리 다듬어 두었으므로 수면과 지형의 교선(물가선)이 격자 계단 대신 매끈하다.
-// 물 정점 색은 둑 지면을 어둡게(젖은 바닥) 칠해 지형 셰이더의 파란 물 판정이 계단 모양으로 번지지 않게 한다.
+// [STREAM-BANKS] 소하천은 기존 호수 메시와 합치고 물 아래 바닥은 젖은 둑 색으로 그린다.
 const STREAM_DY = .25;
 let _hanS = null;
 function hanSegs() {
@@ -414,22 +412,68 @@ function streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ, H) {
   return cnt ? m : null;
 }
 const streamBankCv = (CV, q, n) => { for (const o of [-1, 1, -n, n, -n - 1, -n + 1, n - 1, n + 1]) { const c = CV[q + o]; if (c !== undefined && c != 3) return c; } return 0; };
-// 물가 쪽 꼭짓점(물 아닌 칸)은 그 땅보다 15 cm 아래까지만: 예전엔 물 높이 평균으로 평평히 뻗어 물보다 낮은 둑길,횡단보도를 10 m 띠로 덮었다 (대림역 도림천, 2026-12-12)
-function buildStreamWater(H, CV, sw, n, halo, stp, cell, bX, bZ) {
-  // 둑 위 DEM 때문에 물 칸이 옆 땅보다 높으면 물판이 잔디 위에 떠 네모 타일처럼 보인다(양재천 둔치): 물높이를 옆 땅보다 높지 않게
-  const tY = q => whOf(CV, H, q), pos = [], idx = [], vm = new Map(), wy = q => [1, -1, n, -n].reduce((y, o) => sw[q + o] === 0 ? Mn(y, tY(q + o) + .05) : y, tY(q) + STREAM_DY);
+// Draw the same diagonals as the ground. One height per grid point keeps the
+// shoreline continuous across faces and the shared halo keeps tile edges equal.
+function buildStreamWater(H, CV, sw, bed, n, halo, stp, cell, bX, bZ) {
+  const pos = [], idx = [], vm = new Uint16Array(n * n);
+  const kernel = [1, 5, 8, 5, 1];
+  const vertex = q => {
+    if (vm[q]) return vm[q] - 1;
+    const wet = sw[q] === 1, x = q % n, z = Mf(q / n);
+    // Smooth the 10 m mask over the shared two-cell halo. Keep the sign
+    // even on one-cell channels. Never cover a path on a low bank.
+    let weight = 0, sum = 0, dx = 0, dz = 0, bank = Infinity;
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+      const p = q + j * n + i;
+      if (sw[p] === 1) {
+        const w = kernel[i + 2] * kernel[j + 2];
+        sum += whOf(CV, H, p) * w;
+        weight += w; dx += i * w; dz += j * w;
+      } else if (i * i + j * j <= 2) bank = Mn(bank, H[p]);
+    }
+    // Use both coverage and its first moment. A thin centreline and a bank
+    // can have the same coverage, but only the bank is strongly one-sided.
+    const shift = Mh(dx, dz), y = whOf(CV, H, q);
+    // Estimated signed depths in metres, fitted to narrow skew channels.
+    const depth = wet ? (weight - .5 * shift) / 180 - .78 : (weight - .75 * shift) / 114 - .53;
+    const mean = sum / weight + STREAM_DY;
+    // A low outlier on a steep hillside must not cut a deep pit under
+    // the walking surface. Limit the estimated drop to one metre.
+    const level = wet ? Mx(y - 1, Mn(mean, bank - .15, y + STREAM_DY)) : Mn(mean + .7, y + Mn(-.15, depth));
+    // The DEM can include the bridge or embankment. Lower only the visual
+    // bed under water, never the shared DEM used by roads and collision.
+    if (wet) bed[q] = level - Mx(.15, Mn(.75, depth));
+    vm[q] = pos.length / 3 + 1;
+    pos.push(bX + (x - halo) * cell, level, bZ + (z - halo) * cell);
+    return vm[q] - 1;
+  };
+  const ground = q => sw[q] === 1 ? bed[q] : sw[q] === 2 ? Mn(H[q], 3.2) : whOf(CV, H, q);
+  // Work in the ground's diagonal order (a,d). If it cuts across a
+  // corner, split that edge at its midpoint. Interpolate depth along
+  // the bank instead. Keep the original faces on steep outliers, where
+  // following the bank would introduce a spike in the water surface.
+  const quad = (a, b, c, d) => {
+    const A = sw[a] === 1, B = sw[b] === 1, C = sw[c] === 1, D = sw[d] === 1;
+    if (B === C && (A !== D || (B && !A))) {
+      const u = vertex(b), v = vertex(c);
+      const left = A || B ? vertex(a) : -1, right = D || B ? vertex(d) : -1;
+      const delta = (ground(a) + ground(d) - ground(b) - ground(c)) * .5;
+      if (Math.abs(delta) <= 1) {
+        const m = pos.length / 3;
+        for (let i = 0; i < 3; i++) pos.push((pos[3 * u + i] + pos[3 * v + i]) * .5 + (i === 1 ? delta : 0));
+        if (left >= 0) idx.push(left, v, m, left, m, u);
+        if (right >= 0) idx.push(u, m, right, m, v, right);
+        return;
+      }
+    }
+    if (A || C || D) idx.push(vertex(a), vertex(c), vertex(d));
+    if (A || B || D) idx.push(vertex(a), vertex(d), vertex(b));
+  };
   for (let j = 0; j < stp; j++) for (let i = 0; i < stp; i++) {
-    const q00 = (j + halo) * n + i + halo, qs = [q00, q00 + 1, q00 + n, q00 + n + 1];
-    let s = 0, c = 0;
-    for (const q of qs) if (sw[q]) { s += wy(q); c++; }
-    if (!c) continue;
-    const yl = s / c, vi = qs.map((q, e) => {
-      const key = sw[q] ? q : -(q * 4 + e) - 1;
-      let v = vm.get(key);
-      if (v === undefined) { v = pos.length / 3; vm.set(key, v); pos.push(bX + (i + (e & 1)) * cell, sw[q] ? wy(q) : Mn(yl, whOf(CV, H, q) - .15), bZ + (j + (e >> 1)) * cell); }
-      return v;
-    });
-    idx.push(vi[0], vi[2], vi[1], vi[1], vi[2], vi[3]);
+    const a = (j + halo) * n + i + halo, b = a + 1, c = a + n, d = c + 1;
+    if (!((sw[a] | sw[b] | sw[c] | sw[d]) & 1)) continue;
+    if (quadFlip(H, CV, a, n)) quad(a, b, c, d);
+    else quad(b, d, a, c);
   }
   return idx.length ? { pos, idx } : null;
 }
@@ -462,14 +506,16 @@ export async function buildTerrainTileMesh(buf, imm, isSeoul = false, edgeY = nu
   const lyg = isSeoul ? new Float32Array(n * n).fill(-1e9) : null;
   const lk = isSeoul ? extractSeoulLakes(H, CV, n, halo, stp, cell, bX, bZ, edgeY, lyg) : null;
   const sw = isSeoul ? streamWaterMask(CV, lyg, n, halo, stp, cell, bX, bZ, H) : null;
-  const lake = sw ? mergeWaterPk(lk, buildStreamWater(H, CV, sw.map(v => v & 1), n, halo, stp, cell, bX, bZ)) : lk;
+  // Reuse the lake scratch grid for stream beds after classification.
+  const lake = sw ? mergeWaterPk(lk, buildStreamWater(H, CV, sw, lyg, n, halo, stp, cell, bX, bZ)) : lk;
   const pos = new Float32Array(v3), norm = new Float32Array(v3), col = new Float32Array(v3), gc = [0, 0, 0];
+  // Sample normals from the uncarved DEM so both sides of a seam see the same halo.
   const yq = q => sw?.[q] == 2 ? Mn(H[q], 3.2) : whOf(CV, H, q), hc = (x, y) => yq(Mx(0, Mn(n - 1, y)) * n + Mx(0, Mn(n - 1, x)));
   let k = 0, x0 = 1e9, y0 = 1e9, z0 = 1e9, x1 = -1e9, y1 = -1e9, z1 = -1e9;
   for (let j = 0; j <= stp; j++) {
     const lj = j + halo, z = bZ + j * cell, gj = Mr(z / cell);
     for (let i = 0; i <= stp; i++, k += 3) {
-      const li = i + halo, x = bX + i * cell, q = lj * n + li, y = yq(q);
+      const li = i + halo, x = bX + i * cell, q = lj * n + li, y = sw?.[q] == 1 ? lyg[q] : yq(q);
       pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
       x0 = Mn(x0, x); x1 = Mx(x1, x); y0 = Mn(y0, y); y1 = Mx(y1, y); z0 = Mn(z0, z); z1 = Mx(z1, z);
       const dx = (hc(li + 1, lj) - hc(li - 1, lj)) / (2 * cell), dz = (hc(li, lj + 1) - hc(li, lj - 1)) / (2 * cell), inv = 1 / Mh(-dx, 1, -dz);
@@ -597,8 +643,18 @@ const _px = { ...street, tSeoulNight: { value: null }, uTime: { value: 0 }, uNig
 const cl01 = v => (v > 0 ? (v < 1 ? v : 1) : 0);
 export const setParallaxNight = v => { _px.uNight.value = cl01(v); };
 export const nightUniform = _px.uNight; // 0(낮)~1(밤). 밤에만 켜지는 소품이 같은 값을 읽는다.
+export const treeLamps = { value: new Float32Array(64) }; // lamp heads that light the street trees at night (props/streetlights.js)
 // 날씨가 땅 젖음, 눈을 넘길 때(지방 모드에서도 매 프레임) 높은 산 눈 높이도 5초마다(서울 streamer update는 지방에서 안 돌 수 있음)
 let snT = 0;
+// 반사에 쓰는 하늘색: 시간대마다 맑은 하늘색 하나로 고정돼 있어, 흐린 날에도 유리가 파란 하늘을 비췄다.
+// 흐린 하늘은 무채색이고 밝기는 하늘 셰이더에서 잰 값이다(2026-12, 북쪽 고도 48도, 톤매핑 이전 선형 밝기:
+// 정오 1.20, 아침 0.54, 노을 0.21, 밤 0.14). 맑은 정오의 하늘색 대 하늘 밝기 비(0.415 / 0.28 = 1.48)를 곱해 같은 반사율이 되게 한다.
+// 정오는 1.78이 나오지만 1에서 자른다. 이 색은 눈 색과 유리 바탕색에도 섞여 들어가므로 1을 넘으면 반사율이 1을 넘는다.
+export const SKY_OVC = { noon: 1, morning: .8, sunset: .31, night: .21 };
+const _skyG = new THREE.Color();
+export const skyTint = (tod, o, out) => { out.setHex(SH.ui.tod[tod] ?? 0x7bb2e2); return o > 0 ? out.lerp(_skyG.setScalar(SKY_OVC[tod] ?? SKY_OVC.noon), cl01(o)) : out; };
+let skyTod, skyO = 0;
+const skySync = () => skyTint(skyTod, skyO, _px.uSkyTint.value);
 export const setWeatherPbr = (w, s) => { _px.uWet.value = cl01(w); _px.uSnow.value = cl01(s); const t = Date.now(); if (Math.abs(t - snT) > 5e3) { snT = t; snowLineSync(); } };
 export function setStreamerShaders(d) { SH = d; }
 if (!import.meta.env?.PROD) {
@@ -620,13 +676,14 @@ const pTerr = (sh, c = '', col = '', rgh = '', nrm = '') => {
   sh.fragmentShader = pFrag(sh.fragmentShader, [['common', T[0] + c], [gl[7], T[1] + col], [gl[8], T[2] + rgh], [gl[9], T[3] + nrm], [gl[10], gl[1]]]);
 };
 // 땅의 철: 풀과 숲(초록이 도는 땅색)만 겨울엔 마른 잔디와 낙엽 숲의 누런 갈색으로, 단풍철엔 조금 누렇게. 소나무 숲이 섞여 있어 다 바꾸지 않는다(겨울 75%).
+// 겨울 색은 밝기도 올린다 (추정): 마른 한국잔디와 낙엽 진 숲 바닥은 여름 초록보다 두 배쯤 밝다 (볏짚색 #bfa972 대 잔디 초록 #4f7a2a의 휘도 약 2.5배). 2026-12-19 전에는 밝기가 여름 그대로라 12월 잔디가 어두운 올리브색이었다.
 // 날짜 규칙은 treeSeason(추정). 철 색과 세기는 공용 유니폼(SG_U)이라 플레이어가 남북으로 옮겨 가면 그 위도의 철로 바뀐다(streamer 2초 갱신, sgSync)
 export const SG_U = { uSgT: { value: new THREE.Vector3(1, 1, 1) }, uSgA: { value: 0 }, uSnowL: { value: new THREE.Vector2(9999, 0) } };
 // 높은 산 겨울 눈(uSnowL: 눈 덮인 해발 m, 세기): weather.snowLine(그날 평년 기온이 높이 따라 -4~-2도 아래인 해발, 추정)부터 150 m에 걸쳐 하얗게.
 //   지형 셰이더의 쌓인 눈(trSn, 평평한 곳만)과 같은 식에 max로 더함. 나무는 그대로(추정 단순화)
 export const SNOW_LINE_K = .85;
 export const snowLineSync = (y = globalThis.__game?.weather?.snowLine?.()) => { iceSync(globalThis.__game?.weather); SG_U.uSnowL.value.set(Number.isFinite(y) ? y : 9999, Number.isFinite(y) && y < 3000 ? SNOW_LINE_K : 0); return SG_U.uSnowL.value; };
-export const sgSync = (z = treeSeason()) => { const [t, a] = z.k === 'bare' ? [[1.25, 1.05, .68], .75] : z.k === 'autumn' ? [[1.35, 1, .55], .35 * z.a] : [[1, 1, 1], 0]; SG_U.uSgT.value.set(t[0], t[1], t[2]); SG_U.uSgA.value = a; return a; };
+export const sgSync = (z = treeSeason()) => { const [t, a] = z.k === 'bare' ? [[2.3, 1.75, .85], .75] : z.k === 'autumn' ? [[1.35, 1, .55], .35 * z.a] : [[1, 1, 1], 0]; SG_U.uSgT.value.set(t[0], t[1], t[2]); SG_U.uSgA.value = a; return a; };
 sgSync();
 const SG_GLSL = '{float sgN=clamp((diffuseColor.g-max(diffuseColor.r,diffuseColor.b))/max(diffuseColor.g,1e-3)*4.,0.,1.);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.42,.42,.16)))*uSgT,sgN*uSgA);}\n';
 // 유니폼 선언은 main 바로 앞에(빌드가 GLSL 문자열 끝 줄바꿈을 지워 맨 앞 선언 뒤 #define이 붙어 버림)
@@ -685,13 +742,25 @@ function slopeTop(b, x, z) {
   if (!b.gw) return b.top - r[4] * e;
   return b.top - (r[4] + .18) * e + .3 * (end > perp ? perp : (qx * uz - qz * ux) * (a - h) < 0 ? Mn(u / U, perp) : Mx(0, u - h * (1 - perp)) / U) + (perp * r[5] < .15 && a > -.15 && a < L + .15 ? .3 : 0);
 }
-function triHitY(P, a, b, c, x, z) {
+export function triHitY(P, a, b, c, x, z) {
   const ax = P[a], az = P[a + 2], bx = P[b], bz = P[b + 2], cx = P[c], cz = P[c + 2], d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
   if (Ma(d) < 1e-8) return NaN;
   const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d;
   if (u < -1e-3 || u > 1.001) return NaN;
   const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d;
   return v < -1e-3 || u + v > 1.001 ? NaN : u * P[a + 1] + v * P[b + 1] + (1 - u - v) * P[c + 1];
+}
+
+// 삼각형마다 x, z 범위(x0, x1, z0, z1)를 칸에 한 번 만들어 둔다. triHitY는 무게중심 좌표를 -0.001 ~ 1.001까지 받으므로
+// 삼각형 밖으로 변 길이의 0.2%까지 맞는다: 범위를 0.25% + 1 mm 넓혀 두면 범위 밖 점은 triHitY가 반드시 NaN이라 건너뛰어도 결과가 같다.
+export function triBounds(P, S) {
+  const B = new Float64Array(S.length / 3 * 4);
+  for (let i = 0, j = 0; i < S.length; i += 3, j += 4) {
+    const a = S[i], b = S[i + 1], c = S[i + 2], x0 = Mn(P[a], P[b], P[c]), x1 = Mx(P[a], P[b], P[c]), z0 = Mn(P[a + 2], P[b + 2], P[c + 2]), z1 = Mx(P[a + 2], P[b + 2], P[c + 2]);
+    const mx = (x1 - x0) * .0025 + .001, mz = (z1 - z0) * .0025 + .001;
+    B[j] = x0 - mx; B[j + 1] = x1 + mx; B[j + 2] = z0 - mz; B[j + 3] = z1 + mz;
+  }
+  return B;
 }
 
 export const pickY = (b, y, c = Infinity) => {
@@ -856,9 +925,13 @@ export class ChunkCollider {
   _sc(x, z, fn) { for (const cl of this._rc(x, z)) for (let i = 0, P = cl.p, S = cl.s; i < S.length; i += 3) { const y = triHitY(P, S[i], S[i + 1], S[i + 2], x, z); if (y === y) fn(y, cl, S[i]); } }
   roadAt(x, z, maxY = Infinity, refY = Infinity) {
     let best = bridgeSurfaceAt(x, z, 1.5, maxY) ?? -Infinity;
-    for (const { p, s } of this._rc(x, z)) for (let i = 0; i < s.length; i += 3) {
-      const y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z);
-      if (y <= maxY) best = pickY(best, y, refY);
+    for (const cl of this._rc(x, z)) {
+      const { p, s } = cl, B = cl.bb?.length * 3 === s.length * 4 ? cl.bb : cl.bb = triBounds(p, s);
+      for (let i = 0, j = 0; i < s.length; i += 3, j += 4) {
+        if (x < B[j] || x > B[j + 1] || z < B[j + 2] || z > B[j + 3]) continue;
+        const y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z);
+        if (y <= maxY) best = pickY(best, y, refY);
+      }
     }
     return best;
   }
@@ -880,10 +953,11 @@ export class ChunkCollider {
     let best = -Infinity;
     if (maxD <= 2) {
       for (const cell of this._rc(x, z)) {
-        const {p, s} = cell, runs = cell.walk ??= this._walkRuns(cell);
+        const {p, s} = cell, runs = cell.walk ??= this._walkRuns(cell), B = cell.bb?.length * 3 === s.length * 4 ? cell.bb : cell.bb = triBounds(p, s);
         for (let j = 0; j < runs.length; j += 3) {
           if (runs[j + 2] > maxD) continue;
-          for (let i = runs[j]; i < runs[j + 1]; i += 3) {
+          for (let i = runs[j], q = i / 3 * 4; i < runs[j + 1]; i += 3, q += 4) {
+            if (x < B[q] || x > B[q + 1] || z < B[q + 2] || z > B[q + 3]) continue;
             const y = triHitY(p, s[i], s[i + 1], s[i + 2], x, z);
             if (y > best) best = y;
           }
@@ -1152,7 +1226,7 @@ export function createDeckSampler(loaded, committedCount) {
   };
 }
 
-export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null) {
+export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch = null, msaa = false) {
   const UI = SH.ui, SS = UI.stS, NM = SS.nm;
   const root = Object.assign(new THREE.Group(), { name: NM[1] }), tGrp = Object.assign(new THREE.Group(), { name: NM[2] });
   scene.add(root, tGrp);
@@ -1165,7 +1239,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   const plazaMat = terrainMat.clone();
   installTerrainHooks(terrainMat);
 
-  const pTex = folTex(1), lTex = folTex(0), fT = [pTex, lTex];
+  const szn = treeSeason(), pTex = folTex(1, szn), lTex = folTex(0, szn), fT = [pTex, lTex];
   const mats = Object.fromEntries(Object.entries(UI.mats).map(([k, d]) => [k, new THREE.MeshStandardMaterial({
     vertexColors: true, roughness: d.r, metalness: d.mt, envMapIntensity: d.ev,
     ...(d.m && { map: recipeTex(d.m) }), ...(d.em && { emissiveMap: recipeTex(d.em), emissive: new THREE.Color(d.e), emissiveIntensity: d.ei }),
@@ -1185,7 +1259,12 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
   // 잎 덩어리는 바람에 휘고 흔들린다 (tree-wind.js, uWind는 2초마다 실황 바람에서)
   const swayV = (s, bl) => { Object.assign(s.uniforms, SWAY_U, { uSnow: _px.uSnow }); s.vertexShader = pFrag(s.vertexShader, [['common', SWAY_HEAD + 'varying float vSnUp;' + (bl ? 'varying float vCh;' : '')], ['begin_vertex', SWAY_GLSL + '\n' + SNOW_V + (bl ? '\n' + BLOOM_V : '')]]); s.fragmentShader = pFrag(s.fragmentShader, [['common', 'uniform float uSnow;varying float vSnUp;' + (bl ? 'uniform float uBloom,uChShare,uAut;varying float vCh;' : '')], ['color_fragment', SNOW_F + (bl ? BLOOM_F : '')]]); s.uniforms.uSnowL = SG_U.uSnowL; snowLineTrees(s); }; // 바람에 휨 + 눈 덮임 + 벚꽃(활엽만)
   SWAY_U.uChShare.value = CHERRY_SHARE;
-  [mats.tree0, mats.tree1].forEach((m, i) => hookM(m, UI.hk2[0] + (i ? '-sway-bl' : '-sway'), s => { s.uniforms.uNight = _px.uNight; s.fragmentShader = pFrag(s.fragmentShader, SH?.misc?.fol); swayV(s, i === 1); }));
+  const lampV = s => { s.uniforms.uLamp = treeLamps; s.vertexShader = pFrag(s.vertexShader, SH?.misc?.lamp?.[0]); s.fragmentShader = pFrag(s.fragmentShader, SH?.misc?.lamp?.[1]); };
+  [mats.tree0, mats.tree1].forEach((m, i) => hookM(m, UI.hk2[0] + (i ? '-sway-bl' : '-sway'), s => { s.uniforms.uNight = _px.uNight; s.fragmentShader = pFrag(s.fragmentShader, SH?.misc?.fol); swayV(s, i === 1); lampV(s); }));
+  hookM(mats.trunk, 'tree-trunk-lamp', lampV); if (szn.k === 'bare') mats.tree1.defines.LAMP_K = '2.5';
+  // 겨울 잔가지: 알파 테스트는 밉에서 옅어진 1 px 가지를 통째로 버려, 잎 진 가로수의 잔가지가 점으로 끊겨 보였다.
+  // 화면에 MSAA가 있으면 알파를 덮는 비율로 써서(alpha to coverage) 옅은 가지도 이어지게 그린다. 잎 달린 철과 소나무, MSAA 없는 화면은 예전 그대로.
+  if (msaa && szn.k === 'bare') { const m = mats.tree1, sway = m.onBeforeCompile; m.alphaToCoverage = true; hookM(m, UI.hk2[0] + '-sway-bl-twig', s => { sway(s); s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', 'diffuseColor.a=clamp((diffuseColor.a-.04)*2.4,0.,1.);if(diffuseColor.a<=0.)discard;'); }); }
   hookM(plazaMat, UI.hk2[1], s => { Object.assign(s.uniforms, r01R, _px, { uPlazaOrigin: { value: stnO } }); pTerr(s, ...(SH?.plaza || [])); });
   [mats.wall, mats.shop, mats.road, mats.glass, mats.tree0, mats.tree1, plazaMat].forEach(keepHook);
 
@@ -1852,7 +1931,7 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     if (due && fast && !cmtNx) cmtNx = true;
     else { cmtNx = false; flushCommits(1.8); if (due && fast) return; }
     if (!due) return;
-    krMod?.north?.update(pos, loaded, collider, treeSeason, seasonTint);
+    krMod?.scenery(pos, loaded, collider, treeSeason, seasonTint, THREE, lodCfg === UI.lods.low);
     lUpT = now; const wu = ++upSer;
     if (fwdCam?.isCamera) { fwdCam.getWorldDirection(_cDir); fwd = _cDir; }
     if (zeroHitch && lCam) { zeroHitch.updateFrustum(lCam); zeroHitch.cullChunkDetails(loaded, lCam, 520, isFast()); }
@@ -2021,13 +2100,15 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     holes: _px.uHo.value, setHeightHook: f => { hOv = f; },
     setQuality: lv => { lodCfg = UI.lods[lv] || UI.lods.high; shEn = lv !== 'low'; for (const e of tLoaded.values()) e.mesh.receiveShadow = shEn; },
     setSignGlow: v => { sgI = v; root.traverse(o => { if (o.isMesh && o.userData.isSign && o.material) o.material.emissiveIntensity = v; }); },
+    // 유리, 창, 상가 유리, 호수, 젖은 노면이 비추는 하늘색(uSkyTint)을 흐린 정도(0~1)에 맞춘다.
+    setSkyCover: o => { o = cl01(o); if (Math.abs(o - skyO) > 2e-3 || (o !== skyO && (o === 0 || o === 1))) { skyO = o; skySync(); } },
     setGroundFill: hex => { lGFill = hex; [mats.road, terrainMat, plazaMat].forEach(m => m.emissive.setHex(hex)); krMod?.setGroundFill(hex); },
     setTod: p => {
       // One asynchronous fetch at dusk. The unbound sampler is black while loading.
       if (p?.nightFactor > .3) nightMap ??= loadPbr('textures/seoul-night.webp', false, 1).then(t => {
         if (t) { t.anisotropy = 1; _px.tSeoulNight.value = t; pbrTexs.push(t); zeroHitch?.initTexture?.(t); }
       });
-      setParallaxNight(p?.nightFactor ?? 0); { const r = WINDOW_LIGHT_RATES[p?.id] ?? WINDOW_LIGHT_RATES.noon; _px.uWindowRates.value = restDayNow() ? restRates(r) : r; } _px.uFacadeFill.value = p?.facadeFill ?? 0; _px.uSkyTint.value.setHex(UI.tod[p?.id] ?? 0x7bb2e2);
+      setParallaxNight(p?.nightFactor ?? 0); { const r = WINDOW_LIGHT_RATES[p?.id] ?? WINDOW_LIGHT_RATES.noon; _px.uWindowRates.value = restDayNow() ? restRates(r) : r; } _px.uFacadeFill.value = p?.facadeFill ?? 0; skyTod = p?.id; skySync();
       const u = lakeMat.uniforms;
       if (p?.phi != null && p?.theta != null) { const ph = p.phi * MPI / 180, th = p.theta * MPI / 180, sp = Ms(ph); u.uSunDir.value.set(sp * Ms(th), Mco(ph), sp * Mco(th)).normalize(); }
       if (p?.sunColor != null) u.uSunCol.value.setHex(p.sunColor);

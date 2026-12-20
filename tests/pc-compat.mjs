@@ -1,0 +1,177 @@
+// This file is included by the existing CI sweep of tests/*.mjs.
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { encodeTexture, texturePack } from '../tools/pc/ue-textures.mjs';
+import { NodeIO } from '@gltf-transform/core';
+import { throwStone } from '../tools/pc/stone.mjs';
+import { catalog, inspect, resolveAsset } from '../tools/pc/catalog.mjs';
+import { authoredVariant, encodeMesh, toUE } from '../tools/pc/unreal.mjs';
+import { toEditor, fromEditor } from '../tools/pc/layout.mjs';
+import { webCandidate } from '../tools/pc/convert.mjs';
+import { exportJourney, importJourney, snapshot, simulateDay } from '../tools/pc/bridge.mjs';
+import { decode, encode } from '../public/journey/save-code.js';
+
+const read = path => readFileSync(new URL('../' + path, import.meta.url));
+const input = JSON.parse(read('tools/pc/beon.json'));
+const noon = snapshot(input);
+assert.equal(noon.kst.hour, 12.5);
+assert.ok(noon.citizens.length && noon.estimated);
+assert.equal(new Set(noon.citizens.map(c => c.id)).size, noon.citizens.length);
+const change = { week: 1, patch: { minWage: 12000 } };
+const whatIf = snapshot({ ...input, timeline: [change] });
+assert.equal(whatIf.economy.minWage, 12000);
+assert.notEqual(whatIf.economy.meanWageMonth, noon.economy.meanWageMonth);
+assert.deepEqual(snapshot(JSON.parse(JSON.stringify(input))), noon);
+assert.throws(() => snapshot({ ...input, schema: 2 }), /schema/);
+assert.throws(() => snapshot({ ...input, world: 'unknown' }), /world/);
+assert.throws(() => snapshot({ ...input, timeline: [{ week: 1, patch: { minWage: NaN } }] }), /timeline/);
+assert.throws(() => snapshot({ ...input, timeline: [null] }), /timeline/);
+assert.throws(() => snapshot({ ...input, tile: [1000, 1000] }), /outside/);
+const area = { anchor: [5000, 0, -8000], origin: JSON.parse(read('public/chunks/manifest.json')).origin };
+const weekday = simulateDay(input, area);
+assert.equal(weekday.samples.length, 48);
+assert.equal(weekday.sun.track.length, 48);
+assert.ok(weekday.sun.track[0].sun.alt < 0 && weekday.sun.track[25].sun.alt > 25 &&
+  weekday.sun.track[25].sun.alt < 32 && Math.abs(weekday.sun.track[25].sun.az - 180) < 4);
+assert.ok(weekday.sun.track.every(({ moon, phase }) =>
+  moon.az >= 0 && moon.az < 360 && Math.abs(moon.alt) <= 90 && phase >= 0 && phase <= 1));
+assert.deepEqual(weekday.samples[25], noon);
+assert.deepEqual(weekday.alternativeEconomy, whatIf.economy);
+assert.ok(weekday.residents.length && weekday.residents.every(r => r.activity.length === 48 && r.activity.every(Boolean)));
+const newYear = simulateDay(input, area, 17, 11500);
+assert.equal(newYear.samples[0].kst.date, '2027-01-01');
+assert.equal(newYear.samples[47].kst.hour, 23.5);
+assert.equal(newYear.alternativeEconomy.minWage, 11500);
+assert.deepEqual(newYear.residents.map(r => r.id), weekday.residents.map(r => r.id));
+assert.throws(() => simulateDay(input, area, 0.25), /invalid/);
+const stamps = { cities: { seoul: input.utcMs }, quiz: { river: 1 } };
+for (const compress of [true, false]) {
+  const imported = await importJourney(await encode(stamps, { compress }));
+  assert.deepEqual(imported.journey, stamps);
+  imported.journey.spots = { ui: input.utcMs };
+  assert.deepEqual((await decode(await exportJourney(imported))).data, imported.journey);
+  await assert.rejects(exportJourney({ ...imported, journey: { future: {} } }), /unsupported/);
+  await assert.rejects(exportJourney({ ...imported, future: 1 }), /unsupported/);
+  await assert.rejects(exportJourney({ ...imported, journey: { trips: { km: 2, n: 1, future: 1 } } }), /unsupported/);
+}
+await assert.rejects(importJourney('SWJ3j.e30.00000000'), /version/);
+
+const profile = { place: 'seoul', origin: [318, 30, 410], direction: [0, 0, -1], spacing: 1, surface: Array(55).fill(30) };
+const launch = throwStone(profile, 600, 999999, 4, 2);
+assert.equal(launch.best, 12);
+assert.equal(launch.throws, 3);
+for (const [i, [t, x, y, z]] of launch.points.entries()) {
+  if (!i) continue;
+  const last = launch.points[i-1];
+  assert.ok(t > last[0] && z < last[3] && z > 358 && x === 318 && y === 30);
+}
+for (const invalid of [[6001, 0, 1, 0], [-1, 0, 0, 0], [500, 1e6, 2, 0], [1, 0, 13, 0], [0, 0, 0, 1.1]])
+  assert.throws(() => throwStone(profile, ...invalid), /invalid local throw/);
+
+const rows = JSON.parse(read('public/chunks/bake_5_-8.json'));
+const layout = toEditor(rows, 5, -8);
+const back = instances => fromEditor(rows, 5, -8, { ...layout, instances });
+assert.deepEqual(back(JSON.parse(JSON.stringify(layout.instances)).reverse()), rows);
+const axes = toEditor([[4, 5020, 3, -7970, Math.PI / 2, .5, 2, 3]], 5, -8).instances[0];
+assert.deepEqual(axes.location, [-3000, 2000, 300]);
+assert.equal(axes.yaw, -90);
+assert.deepEqual(axes.scale, [3, .5, 2]);
+const [first, ...rest] = layout.instances;
+const moved = back([{ ...first, location: [-2000, 1000, 350], scale: [2, 3, 4], yaw: 90 }, ...rest]);
+assert.deepEqual(moved[0], [rows[0][0], 5010, 3.5, -7980, -Math.PI / 2, 3, 4, 2]);
+assert.deepEqual(moved.slice(1), rows.slice(1));
+for (const bad of [{ row: 1 }, { asset: 'missing' }, { location: [100, 0, 0] }, { yaw: Infinity },
+  { scale: [-1, 1, 1] }, { pitch: 2 }]) assert.throws(() => back([{ ...first, ...bad }, ...rest]));
+assert.throws(() => fromEditor(moved, 5, -8, layout), /stale/);
+assert.throws(() => back(rest), /missing/);
+
+const dir = mkdtempSync(join(tmpdir(), 'koop-pc-'));
+try {
+  const base = join(dir, 'public'), packs = join(dir, 'pc');
+  const id = 'models/seoul-stream-path-light-illustrative-aperture-hood';
+  const bytes = read('public/' + id + '.glb');
+  const file = join(packs, 'detail', id + '.glb');
+  mkdirSync(join(base, 'models'), { recursive: true });
+  mkdirSync(join(packs, 'detail/models'), { recursive: true });
+  writeFileSync(join(base, id + '.glb'), bytes);
+  const load = file => readFileSync(join(dir, file.replace('out/', '')));
+  const fallback = (await catalog(base, packs)).assets[id];
+  assert.equal(resolveAsset(fallback, 'ultra', load).tier, 'base');
+  const io = new NodeIO(), doc = await io.readBinary(bytes);
+  const node = doc.getRoot().listScenes()[0].listChildren()[0];
+  node.setTranslation([1, 0, 0]);
+  writeFileSync(file, await io.writeBinary(doc));
+  assert.match((await catalog(base, packs)).rejected[0].reason, /pivot/);
+  writeFileSync(file, bytes);
+  assert.equal((await catalog(base, packs, {})).rejected.length, 1);
+  const good = await catalog(base, packs);
+  assert.deepEqual(good.rejected, []);
+  const asset = good.assets[id];
+  assert.equal(resolveAsset(asset, 'ultra', load).tier, 'detail');
+  assert.equal(resolveAsset(asset, 'base', load).tier, 'base');
+  writeFileSync(file, 'broken');
+  assert.equal(resolveAsset(asset, 'ultra', load).tier, 'base');
+  assert.equal((await catalog(base, packs)).rejected.length, 1);
+  assert.throws(() => resolveAsset(asset, 'detail', () => Buffer.from('bad')), /corrupt/);
+  assert.deepEqual(load(asset.base.file), bytes);
+  await assert.rejects(webCandidate(bytes), /vertex colours/);
+  node.setTranslation([0, 0, 0]);
+  const part = node.getMesh().listPrimitives()[0];
+  const encoded = encodeMesh(node, part);
+  assert.equal(encoded.toString('ascii', 0, 4), 'KWM1');
+  const n = encoded.readUInt32LE(4);
+  assert.equal(n, part.getAttribute('POSITION').getCount());
+  assert.equal(encoded.length, 16 + n*56 + encoded.readUInt32LE(8)*4);
+  const v = part.getAttribute('POSITION').getElement(0, []);
+  assert.deepEqual([16, 20, 24].map(i => encoded.readFloatLE(i)), toUE(...v).map(Math.fround));
+  assert.deepEqual(toUE(20, 3, 30), axes.location);
+  node.setScale([-1, 1, 1]);
+  const mirrored = encodeMesh(node, part), start = 16 + n*56;
+  assert.equal(mirrored.readUInt32LE(start + 4), encoded.readUInt32LE(start + 8));
+  node.setScale([1, 1, 1]);
+  const rule = { baseSha256: asset.base.sha256, package: '/Game/KOOP/Art/Alley/SM_Light',
+    credit: 'KO-OP', license: 'CC-BY-SA-4.0' };
+  const custom = await authoredVariant(rule, 'ultra', bytes);
+  assert.equal(custom.sourceHash, asset.base.sha256);
+  assert.ok(Math.abs(custom.max[2] - 84) < .002 && custom.min[0] < custom.max[0]);
+  for (const bad of [{ baseSha256: 'stale' }, { credit: '' }, { package: '/Game/KOOP/Art/../Oops' },
+    { package: 'https://example.org/SM' }])
+    await assert.rejects(authoredVariant({ ...rule, ...bad }, 'ultra', bytes), /invalid or stale/);
+  await assert.rejects(authoredVariant(rule, 'base', bytes), /invalid or stale/);
+  part.setAttribute('COLOR_0', null);
+  const plain = await io.writeBinary(doc);
+  const converted = await webCandidate(plain);
+  assert.ok((await inspect(converted)).triangles > 0);
+  assert.ok((await io.readBinary(converted)).getRoot().listMeshes()[0].listPrimitives()[0].getAttribute('COLOR_0'));
+  // Deterministic, two pixels. Normal Y is inverted only for tangent data.
+  const pixels = Buffer.from([26, 156, 244, 255, 65, 82, 233, 255]);
+  const png = await sharp(pixels, { raw: { width: 2, height: 1, channels: 4 } }).png().toBuffer();
+  const packed = await encodeTexture(png, 2, 33071, 33648);
+  assert.equal(packed.toString('ascii', 0, 4), 'KWT1');
+  assert.deepEqual([4, 8, 12, 16, 20].map(i => packed.readUInt32LE(i)), [2, 1, 2, 1, 2]);
+  assert.deepEqual([...packed.subarray(24)], [244, 99, 26, 255, 233, 173, 65, 255]);
+  await assert.rejects(encodeTexture(png, 3, 33071, 33648), /encoding/);
+  const map = doc.createTexture().setMimeType('image/png').setImage(png);
+  const material = doc.createMaterial().setBaseColorTexture(map).setMetallicRoughnessTexture(map)
+    .setNormalTexture(map).setOcclusionTexture(map).setEmissiveTexture(map);
+  const makeSurface = texturePack(dir);
+  const primitive = doc.createPrimitive().setMaterial(material);
+  await assert.rejects(makeSurface(primitive), /TEXCOORD/);
+  const coord = doc.createAccessor().setType('VEC2').setArray(new Float32Array([0, 0, 0, 1, 1, 0]));
+  primitive.setAttribute('TEXCOORD_0', coord).setAttribute('TEXCOORD_1', coord);
+  const pbr = await makeSurface(primitive);
+  assert.equal(pbr.maps.albedo.name, pbr.maps.glow.name);
+  assert.equal(pbr.maps.ao.name, pbr.maps.orm.name);
+  assert.equal(new Set(Object.values(pbr.maps).map(m => m.name)).size, 3);
+  assert.deepEqual([...readFileSync(join(dir, 'Textures', pbr.maps.orm.name + '.kwt')).subarray(24, 28)], [244, 156, 26, 255]);
+  material.getBaseColorTextureInfo().setTexCoord(1);
+  assert.notEqual((await makeSurface(primitive)).surfaceKey, pbr.surfaceKey);
+  material.getNormalTextureInfo().setTexCoord(1);
+  await assert.rejects(makeSurface(primitive), /tangent normal/);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+console.log('[PASS] PC asset fallback, PBR conversion,', rows.length, 'placements, KST replay, policy change and journey round-trip');

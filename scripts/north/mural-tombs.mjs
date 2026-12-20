@@ -243,46 +243,424 @@ function earthen(m,x,z,levels,rx,rz,h,power,color,growth,rough,bushes=[]) {
   });
 }
 
-// Twin Column Tomb. The historic photograph shows a low grassy rise with
-// brush on the crown. At its southeast corner the field meets the mapped
-// road, so the southern edge narrows before the bend (OSM w1119965123).
-export function ssangyong(m) {
-  lawn(m,-3.72,-4.65,29.4,29.08,meadow);
-  lawn(m,-5.88,13.94,19.92,8.1,meadow,[2]);
-  lawn(m,-3,21.02,10,6.06,meadow,[2]);
-  const rings=[[1,-.046],[.94,.064],[.84,.185],[.746,.348],[.624,.51],
-    [.517,.691],[.413,.808],[.298,.89],[.2,.953],[.1,.989]];
-  const edge=earthen(m,-1.66,-3.2,rings,11.36,11.66,3.25,2.27,0x969e52,
-    m.near?1.93:0,.91,[[3,.123,.74],[5,.201,1.01],[7,.31,.93],[8,.249,1.33],
-      [8,.405,.8],[5,.361,.66],[7,.76,.75],[2,.645,.93],[4,.91,.83]]);
-  m.block(edge,3.25);
-  path(m,[[1.7,23.54,.62],[-.11,21.03,1.37],[-1.79,18.31,1.53],
-    [-2.08,15.24,1.57],[-2.63,12.37,1.69],[-3.84,11.13,1.36],[-5.7,10.5,.92],
-    [-8.6,9.64,.86],[-10.2,8.4,.63],[-11.8,6.73,.3]],0xb5a276);
-  for(const [x,z,d,seed] of [[-14.1,14.22,1.21,1.3],[-12.29,15.08,.82,1.04],
-    [-16.37,6.19,1.13,3],[4.5,8.66,.69,4],[8.7,5.33,.84,5],
-    [6.8,-16.26,1.21,9],[-9.6,-17.51,.95,8.45]])
-    shrub(m,x,z,0,d,seed);
-  tree(m,-16.9,-10.65,0,5.44,2.714,false);
-  tree(m,9.24,-15.97,0,6.38,.47,true);
-  tree(m,-13.3,16.2,0,4.53,4.2,false);
+// Twin Column Tomb. The entrance in the NAHF colour photograph differs
+// from the early brick restoration. The turf joins the outer faces of both
+// sloping cheeks. The short forecourt stops at a closed outer door.
+function twinBank(m) {
+  // Radius, height, half-span at the notch and forward limit. Once above
+  // the cap, each tier also spans the notch instead of crossing the door.
+  const levels=[
+    [1.035,-.16,2.284,9.857],[.978,.11,2.275,9.43],[.919,.42,2.192,9.043],
+    [.861,.761,2.038,8.614],[.791,1.192,1.86,8.095],[.714,1.64,1.672,7.633],
+    [.654,2.055,1.478,7.21],[.63,2.176,1.432,7.12],
+    [.566,2.495,1.312,6.064],[.495,2.893,1.132,5.126],
+    [.408,3.345,.923,3.744],[.33,3.764,.731,2.27],
+    [.244,4.056,.549,.589],[.168,4.251,.397,-.662],[.09,4.393,.302,-1.745],
+  ];
+  const n=m.near?52:20,c=0x8d9d51;
+  const rings=levels.map(([r,y,w,Z],j)=>list(n+1,i=>{
+    const a=i*TAU/n,u=sin(a),v=cos(a),f=max(0,v);
+    const d=i<=n/2?-1:1,k=min(1,i/4,(n-i)/4);
+    const delta=j>1?r*k*(.075*sin(5*a)+.079*sin(7*a+.2*j)):0;
+    return [-u*(11.36*r+delta)+d*w*(v>0?1-abs(u):0),
+      y+.046*delta, -3.2+(11.66*r+delta)*min(0,v)+(Z+3.2)*f];
+  }));
+  m.turf(()=>{
+    for(let j=1;j<rings.length;j++){
+      const a=rings[j-1],b=rings[j],color=tint(c,.987+.023*sin(.244*j)+.018*cos(j*.6));
+      for(let i=0;i<n;i++){
+        const k=i<2 || i>n-3;
+        const quad=[a[i+1],a[i],b[i],b[i+1]];
+        surface(m,quad,k&&j<7?tint(c,.973):color,i,j,k?0:.47);
+        if(m.near&&j>=2&&j<12&&j!==7&&min(i,n-i-1)<6)twinDry(m,quad,i,j,n);
+      }
+      if(j>=8)surface(m,[a[0],a[n],b[n],b[0]],color,n,j,.12);
+    }
+    seal(m,rings.at(-1),[0,4.45,-2.75],tint(c,.996));
+  });
+  // Clip the old barrier back to the recessed door and leave the court
+  // walkable. Convex sides fill out the toe on each side of the sill.
+  const w=rings[0].map((p,i)=>{
+    const [x,,z]=blend(p,rings[1][i],.16/.27);
+    return [x,z];
+  });
+  const j=w.findIndex(p=>p[1]<=7.25);
+  const x=w[j-1],z=w[j],q=blend(x,z,(7.25-x[1])/(z[1]-x[1]));
+  m.block([q,...w.slice(j,n+1-j),[-q[0],q[1]]],4.45);
+  for(const s of sides){
+    const edge=w.slice(0,j).map(([x,z])=>[-x*s,z]);
+    m.block([[s*1.226,7.25],[s*2.013,9.623],...edge,[-q[0]*s,7.25]],2.31);
+  }
+}
+
+// Small, broken patches of warmer soil are visible on both shoulders
+// in the colour plate. Lay them on one triangle at a time so each patch
+// follows the turf through changes in slope. They also receive snow.
+function twinDry(m,quad,i,j,n) {
+  const edge=min(i,n-i-1),r=noise(i,j),a=noise(j,i+.3);
+  if(edge>0&&r<.28+.082*edge)return;
+  const [A,B,C,D]=quad;
+  const [p,q,t]=a<.5?[A,B,D]:[C,D,B];
+  const pos=(u,v)=>{
+    const [x,y,z]=blend(blend(p,q,u/(1-v)),t,v);
+    return [x,y+.028,z];
+  };
+  const col=tint(edge>1?0xa89853:0xb28e4c,.93+.116*noise(i,j-1));
+  const k=.112+.273*a,d=.187+.321*r;
+  const u=.061+.106*noise(j+1,i),v=.067+.16*noise(i,j+2);
+  const x=pos(u,v+.29*d),y=pos(u+.247*k,v);
+  const b=pos(u+.89*k,v+.055*d),c=pos(u+.52*k,v+.564*d);
+  const e=pos(u+.173*k,v+.793*d);
+  m.face(x,y,b,c,col);
+  m.tri(x,c,e,tint(col,.957));
+  m.tri(pos(.112,.62),pos(.078,.703),pos(.174,.604),0x9b9253);
+  const [X,Y,Z]=b;
+  tufts(m,X,Y-.034,Z,.122+.053*a,moss,4);
+}
+
+// One long cap, bowed opening and ochre render, as in the published
+// front view. Keep the dark door solid even when looking into the reveal.
+function twinGate(m) {
+  const z=7.486,c=0xd17f48,stone=0xe9e4d8,w=.813;
+  const face=(l,r,b,t,d,tone,part=granite)=>
+    skin(m,[[l,b,d],[r,b,d],[r,t,d],[l,t,d]],tone,part);
+  const arch=u=>1.472+.125*(1-u*u);
+  for(const s of sides){
+    const a=s>0?w:-1.57,b=s>0?1.57:-w;
+    face(a,b,.017,2.087,z,tint(c,1.02+.027*s),granite);
+    skin(m,[[s*w,0,z],[s*w,0,7.224],[s*w,1.475,7.224],[s*w,1.475,z]],0x826047,granite);
+  }
+  const n=m.near?16:6;
+  for(let i=0;i<n;i++){
+    const u=2*i/n-1,v=2*(i+1)/n-1;
+    const x=w*u,X=w*v,y=arch(u),Y=arch(v);
+    skin(m,[[x,y,z],[X,Y,z],[X,2.087,z],[x,2.087,z]],c,granite,(u+1)/2,1,(v+1)/2,0);
+    m.face([x,y,z],[X,Y,z],[X,Y,7.214],[x,y,7.214],tint(0x765339,.87+.133*noise(i,22)));
+  }
+  face(-w,w,.018,1.626,7.232,0x4c392e);
+  face(-.604,.604,.062,1.443,7.253,0x27302c);
+  m.box(0,7.162,3.528,.868,2.075,2.342,stone,TEX.stone,2,2,0xe6e1d6);
+  m.turf(()=>skin(m,rect(0,7.162,3.516,.864,2.364),0xe8e4da,granite));
   if(!m.near)return;
-  for(const [x,z,k] of [[-7.74,7.51,.38],[-8.57,7.74,.55],[-9.36,7.15,.26],
-    [-12.1,11.87,.4],[7.26,6.93,.53],[6.77,7.93,.26],[-13.58,-12.01,.59]]){
-    lump(m,x,z,-.06,k,k*.64,k*.63,tint(rock,.82+noise(k,x)*.28),z,true);
-    tufts(m,x+k,.013,z,.36,pale,6);
+  face(-.532,.532,.136,1.326,7.272,0x354844);
+  face(-.48,.48,.224,1.255,7.293,0x33403c);
+  for(const s of sides){
+    m.box(s*.568,7.27,.068,.077,.066,1.43,0x232725);
+    m.box(s*.503,7.281,.025,.051,.114,1.326,0x474839);
+    for(const y of [.32,.72,1.19])m.box(s*.512,7.328,.095,.037,y,y+.062,0x403930);
+    // The edges are chipped down to a darker layer. Let the wear run
+    // to the threshold, with the larger loss on the left of the photo.
+    const h=s<0?.74:1.23;
+    let prev;
+    for(let i=0;i<=10;i++){
+      const u=i/10,v=.071+(h-.071)*u,r=.081*(1-u)+.056*noise(s,i);
+      const q=[[s*.817,v,z+.018],[s*(.849+r),v,z+.018]];
+      if(prev)m.face(prev[0],prev[1],q[1],q[0],tint(0x94552f,.8+.32*noise(i,16*s)));
+      prev=q;
+    }
+    m.tri([s*.822,h,z+.022],[s*.878,h,z+.022],[s*.839,h+.135,z+.022],0x92512c);
   }
-  worn(m,-1.8,18.11,3.74,9.2,sand);
-  worn(m,-5.37,10.86,3.56,1.68,sand);
-  for(let i=0;i<168;i++){
-    const x=-17.99+28.5*noise(i,1),z=-18.7+28.1*noise(i,2);
-    if(hypot(x+1.66,z+3.2)<11.9)continue;
-    tufts(m,x,0,z,.27+.41*noise(x,z),noise(i,z)>.72?pale:pine,7);
+  for(const h of [.116,1.331])m.box(0,7.307,1.056,.036,h,h+.062,0x252d27);
+  m.box(0,7.347,1.618,.195,.038,.123,0x66594a);
+  for(let i=0;i<31;i++){
+    const x=-.397+.764*noise(i,11),y=.23+.904*noise(i,13);
+    const k=.039+.062*noise(i,7);
+    const a=[x,y,7.315],b=[x+k*.76,y+.023,7.315],c=[x+.028,y+k,7.315];
+    const tone=tint(i%4?0x495047:0x494336,.818+.261*noise(i,5));
+    m.tri(a,b,c,tone);
+    if(i%2)m.tri(a,c,[x-.031,y+.033,7.315],tint(tone,.957));
   }
-  for(let i=0;i<28;i++){
-    const a=i*TAU/28,x=-1.66+11.88*cos(a),z=-3.2+12.28*sin(a);
-    fronds(m,x,0,z,.27+.253*noise(i,8),i%3?larch:pine);
+  face(-1.307,1.306,1.983,2.074,z+.021,0x9b5633);
+  m.block([[-.813,7.25],[.813,7.25],[.813,7.445],[-.813,7.445]],1.595);
+  m.rect(0,7.412,3.57,.39,2.369,1.594);
+}
+
+function twinRubble(m,x,z,y,w,d,h,seed) {
+  const angle=2.619*seed,edge=[[-.79,-1],[-1,-.62],[-.99,.8],[-.64,1],[.87,.93],[1,.65],[.96,-.68],[.71,-.97]];
+  const ring=(k,t)=>edge.map(([u,v],i)=>{
+    const a=k*w*u+.023*noise(seed,i),b=k*d*v-.026*noise(i,seed);
+    return [x+a*cos(angle)-b*sin(angle),y+h*t+.033*u-.024*v,z+b*cos(angle)+a*sin(angle)];
+  });
+  const lo=ring(.91,-.03),hi=ring(.91,.83),top=ring(.734,.98),tone=tint(0xaf7044,.781+.362*noise(x,z));
+  for(let i=0;i<8;i++){
+    const j=(i+1)%8;
+    skin(m,[lo[i],lo[j],hi[j],hi[i]],tint(tone,.82+noise(i,seed)*.247),granite);
+    skin(m,[hi[i],hi[j],top[j],top[i]],tint(tone,.985),granite);
+    m.turf(()=>m.tri(top[i],top[j],[x,y+h,z],tint(tone,1.127)));
   }
+}
+
+// Staggered joints and coping stones along the two wings.
+function twinCheek(m,s){
+  const p=(t,x,y)=>[s*(1.246+.759*t+x),y,7.468+2.152*t];
+  const height=t=>2.031-1.313*t;
+  const layer=(j,t)=>.035+(height(t)-.237)*j/4;
+  const point=(j,t,x=0)=>p(t,x,layer(j,t));
+  const tone=0xd4cbbd;
+  const quad=(a,b,c,d,k)=>skin(m,[a,b,c,d],k,granite);
+  quad(point(0,0,.04),point(0,1,.04),point(4,1,.04),point(4,0,.04),0x776b59);
+  for(let j=0;j<4;j++){
+    if(m.near&&j>0){
+      const a=point(j,0,-.025),b=point(j,1,-.025);
+      quad(a,b,[b[0],b[1]-.023,b[2]],[a[0],a[1]-.023,a[2]],0x978972);
+    }
+    const cuts=m.near?j%2?[0,.192,.508,.802,1]:[0,.316,.673,1]:[0,1];
+    for(let i=1;i<cuts.length;i++){
+      const a=cuts[i-1]+(i>1?.006:0),b=cuts[i]-(i<cuts.length-1?.006:0);
+      const t=(i,j)=>{const q=point(j,i);q[1]+=.012;return q;};
+      const A=t(a,j),B=t(b,j),C=point(j+1,b),D=point(j+1,a);
+      const k=tint(tone,.898+.136*noise(i+9*s,j+2));
+      quad(A,B,C,D,k);
+      if(!m.near)continue;
+      if(i<cuts.length-1){
+        quad(B,point(j,b,.042),point(j+1,b,.042),C,tint(k,.69));
+        quad(point(j,b,-.022),point(j,b+.012,-.022),point(j+1,b+.012,-.022),point(j+1,b,-.022),0x92846e);
+      }
+      quad(C,D,point(j+1,a,.043),point(j+1,b,.043),tint(k,.88));
+    }
+  }
+  const n=m.near?4:1;
+  for(let i=0;i<n;i++){
+    const a=i/n,b=(i+1)/n,lo=t=>height(t)-.201,hi=t=>height(t);
+    const u=(t,x)=>p(t,x,hi(t)),v=(t,x)=>p(t,x,lo(t));
+    const k=tint(0xddd2b8,.958+.068*noise(i,s));
+    quad(v(a,-.034),v(b,-.034),u(b,-.034),u(a,-.034),k);
+    quad(v(b,.439),v(a,.439),u(a,.439),u(b,.439),tint(k,.85));
+    quad(v(a,-.034),v(a,.439),v(b,.439),v(b,-.034),tint(k,.78));
+    const d=a+(i>0?.013:0);
+    m.turf(()=>quad(u(d,-.034),u(b,-.034),u(b,.439),u(d,.439),tint(k,1.04)));
+    if(m.near){
+      if(i>0)quad(u(a,-.034),u(d,-.034),u(d,.439),u(a,.439),0x9d8e78);
+      if(i>0)quad(v(a,-.056),v(d,-.056),u(d,-.056),u(a,-.056),0x9f9076);
+    }
+  }
+  quad(point(0,0,.4),point(0,1,.4),point(4,1,.4),point(4,0,.4),0xbbad8f);
+  quad(p(1,-.034,.014),p(1,.439,.014),p(1,.439,.718),p(1,-.034,.718),0xcfc6ad);
+  if(!m.near)return;
+  // Loose blocks are visible on both sides of the doorway in the photograph.
+  const stones=s>0?[[1.188,7.91,.034,.33,.27,.31],[1.321,8.31,.044,.34,.26,.314],
+    [1.433,8.58,.031,.207,.189,.261],[1.254,8.206,.299,.282,.23,.257],
+    [1.122,7.821,.333,.27,.242,.235],[1.323,8.221,.49,.231,.212,.143]]:
+    [[1.39,8.33,.037,.223,.234,.222],[1.113,7.786,.034,.226,.241,.303],
+     [1.182,8.123,.032,.272,.238,.398],[1.169,7.818,.289,.202,.203,.164],
+     [1.169,7.797,.434,.116,.147,.125]];
+  for(const [x,z,h,r,t,l] of stones)
+    twinRubble(m,x*s,z,h,r,t,l,x+3*z);
+  for(let i=0;i<13;i++){
+    const a=noise(i,s),k=.04+.057*noise(s,i),b=7.588+.893*a;
+    const x=s*(.729+.224*a+.207*noise(i+s,13));
+    const p=[x-k,.054,b-.67*k],q=[x-.7*k,.053,b+.92*k];
+    const r=[x+k,.055,b+.248*k],u=[x+.647*k,.053,b-.901*k];
+    const y=.079+(.147+.668*noise(i,18*s))*k;
+    const t=[x-k*.468,y,b-.173*k],v=[x+.667*k,y+.02,b-.051*k];
+    const c=tint(i%3?0xab6b38:0x926349,.71+.602*noise(i,6*s));
+    m.tri(p,q,t,c);m.face(t,q,r,v,tint(c,.794));
+    m.tri(v,r,u,tint(c,.84));m.face(t,v,u,p,tint(c,1.094));
+  }
+  m.block([[s*.891,7.397],[s*1.28,7.398],[s*1.706,8.657],[s*1.113,8.607],[s*.89,8.158]],.67);
+}
+
+// The marker is left of the path in the published photograph. Its offset,
+// dimensions and rotation relative to the approach are estimates. Letter
+// strokes use the 2 cm vertex grid, so no other atlas panel is repainted.
+function twinMarker(m){
+  const x=-4.738,z=15.494;
+  m.rect(x,z,.472,.442,1.758);
+  m.box(x,z,.551,.508,-.069,.078,0xcfc4ac,TEX.stone);
+  m.box(x,z,.316,.281,.079,1.665,0xd9dcd7,TEX.stone);
+  const edges=rect(x,z,.323,.285,1.662);
+  m.turf(()=>{
+    for(let i=0;i<4;i++)m.tri(edges[i],edges[(i+1)%4],[x,1.757,z],0xe3e2d9);
+  });
+  if(!m.near)return;
+  m.turf(()=>skin(m,rect(x,z,.55,.511,.096),0xcfc5ae,granite));
+  skin(m,[[x-.157,.087,z+.158],[x+.157,.087,z+.158],
+    [x+.157,1.663,z+.158],[x-.157,1.663,z+.158]],0xe1e3dc,granite);
+  // On the left 제39호, on the right 국보유적. The larger letters below
+  // read 쌍기둥무덤. Keep the brush shape legible on the packed 2 cm grid.
+  const red=0x9b3426;
+  const at=(u,v)=>[x+.02*u,.02*v,z+.181];
+  const mark=(a,b,c,d,k=red)=>m.face(at(...a),at(...b),at(...c),at(...d),k);
+  const bar=(a,b,c,d,k)=>mark([a,b],[c,b],[c,d],[a,d],k);
+  const flick=(a,b,c)=>m.tri(at(...a),at(...b),at(...c),red);
+  const round=(u,v)=>{
+    mark([u-1,v],[u+1,v],[u+1,v-1],[u-1,v-1]);
+    mark([u+1,v],[u+2,v-1],[u+1,v-2],[u+1,v-1]);
+    mark([u-1,v],[u-1,v-1],[u-1,v-2],[u-2,v-1]);
+    mark([u-2,v-1],[u-1,v-2],[u-1,v-3],[u-2,v-2]);
+    mark([u+2,v-1],[u+2,v-2],[u+1,v-3],[u+1,v-2]);
+    bar(u-1,v-2,u+1,v-3);
+  };
+  const left=(u,v)=>{
+    bar(u,v,u+3,v-1);
+    mark([u+1,v-1],[u+2,v-1],[u+1,v-3],[u,v-3]);
+    flick([u+2,v-1],[u+3,v-3],[u+2,v-3]);
+  };
+  const digit=(v,data)=>data.split('/').forEach((row,j)=>{
+    for(const run of row.matchAll(/1+/g)){
+      const a=-4+run.index;
+      bar(a,v-j,a+run[0].length,v-j-1,0x973327);
+    }
+  });
+  left(-6,75);bar(-3,75,-2,71);bar(-1,75,0,70);bar(-4,73,-3,72);
+  digit(69,'111/001/011/001/111');
+  digit(63,'111/101/111/001/111');
+  bar(-3,57,-2,56);bar(-5,56,0,55);round(-3,55);
+  bar(-3,52,-2,51);bar(-5,51,0,50);
+  bar(2,75,6,74);bar(5,74,6,73);bar(1,73,6,72);bar(3,72,4,71);bar(2,71,6,70);bar(5,70,6,69);
+  bar(2,68,3,64);bar(5,68,6,64);bar(3,67,5,66);bar(3,65,5,64);
+  bar(3,64,4,63);bar(1,63,6,62);
+  round(4,61);bar(1,58,6,57);bar(2,57,3,55);bar(4,57,5,55);
+  left(1,54);bar(5,54,6,51);bar(4,53,5,52);bar(2,51,6,50);bar(5,50,6,49);
+  for(const a of [-3,0]){
+    mark([a,47],[a+1,47],[a,44],[a-1,44]);
+    flick([a+1,47],[a+2,44],[a+1,44]);
+  }
+  bar(2,47,3,43);bar(3,46,4,45);round(0,43);
+  mark([-2,39],[1,39],[1,38],[-2,38]);
+  mark([0,38],[1,38],[-2,35],[-3,35]);bar(2,39,3,34);
+  bar(-2,33,2,32);bar(-2,32,-1,31);bar(-2,31,2,30);
+  mark([-3,29],[3,30],[3,29],[-3,28]);bar(0,29,1,28);round(0,28);
+  bar(-2,24,2,23);bar(-2,23,-1,22);bar(1,23,2,22);bar(-2,22,2,21);
+  mark([-3,20],[3,21],[3,20],[-3,19]);bar(0,20,1,18);
+  bar(-3,17,0,16);bar(-3,16,-2,15);bar(-3,15,0,14);
+  bar(2,17,3,14);bar(0,16,2,15);
+  bar(-2,13,2,12);bar(-2,12,-1,11);bar(1,12,2,11);bar(-2,11,2,10);
+  m.turf(()=>{
+    for(let i=0;i<13;i++){
+      const a=TAU*i/13;
+      tufts(m,x+.397*cos(a),0,z+.344*sin(a),.126,moss,5);
+    }
+  });
+}
+
+// Small flagstones on the axial approach meet the former earth path near
+// the south bend. Keep the unpaved branch along the west side of the tomb.
+function twinApron(m) {
+  const base=7.405,end=9.744,x=-1.66;
+  const quad=(q,c)=>skin(m,q,c,granite);
+  m.frame(x,0,0,()=>{
+    m.tread(0,(base+end)/2,4.064,end-base,.061);
+    m.tread(0,(end+18.88)/2,.842,18.88-end,.058);
+    m.turf(()=>{
+      quad(rect(0,(base+end)/2,4.04,end-base,.021),0x94633e);
+      quad(rect(0,(end+18.88)/2,.882,18.88-end,.022),0x996135);
+      if(!m.near){
+        quad(rect(0,(base+end)/2,4.005,end-base,.064),0xcfa06c);
+        quad(rect(0,(end+18.88)/2,.82,18.88-end,.061),0xc59968);
+        return;
+      }
+      for(let i=0;i<5;i++){
+        const a=base+(end-base)*i/5,b=base+(end-base)*(i+1)/5;
+        const u=1.222+i*.165,v=u+.165,n=i<2?3:4;
+        for(let j=0;j<n;j++){
+          const p=(j/n-.5)*2,q=((j+1)/n-.5)*2;
+          quad([[p*v+.013,.065,b-.013],[q*v-.013,.065,b-.013],
+            [q*u-.013,.065,a+.013],[p*u+.013,.065,a+.013]],tint(0xd8b081,.92+.113*noise(j,i)));
+        }
+      }
+      const step=(18.88-end)/16;
+      for(let i=0;i<16;i++){
+        const t=end+step*(i+.5);
+        quad(rect(0,t,.82+.029*noise(i,5),step-.022,.061),tint(0xdaa975,.947+.095*noise(i,2)));
+        if(i%3===0) {
+          const v=.43*(i%2?1:-1);
+          m.tri([v,.057,t-.07],[v,.057,t+.073],[v*.729,.069,t+.093],0x9a7449);
+        }
+        for(const s of sides){
+          const a=s*(.497+noise(i,s)*.154);
+          tufts(m,a,.006,t,.068+noise(s,i)*.079,i%3?moss:pale,4);
+        }
+      }
+    });
+  });
+  m.turf(()=>{
+    path(m,[[1.7,23.54,.62],[-.11,21.03,1.37],[-1.66,18.714,1.036]],0xb59a6c,true);
+    path(m,[[-2.039,12.102,.809],[-3.84,11.13,1.114],[-5.7,10.5,.827],
+      [-8.6,9.64,.781],[-10.2,8.4,.63],[-11.8,6.73,.3]],0xb8a073,true);
+    if(m.near) {
+      // A bare patch east of the stones breaks into grass at the path.
+      for(let i=0;i<41;i++){
+        const q=i*2.39,r=Math.sqrt((i+.63)/41);
+        const x0=.53+1.414*r*sin(q)+.35*sin(3*q),z0=13.45+2.678*r*cos(q);
+        const w=.272+.442*(1-r),d=.244+.492*(1-r);
+        scatter(m,x0,z0,.023,w,d,0xb68d59);
+        scatter(m,x0+.046,z0-.037,.046,w*.733,d*.763,0xb98953);
+        if(i%2)tufts(m,x0+w*.55,.035,z0,.155,i%3?moss:pale,6);
+      }
+      for(let i=0;i<10;i++) {
+        const x0=-2.38-.432*noise(i,21),z0=12.6+.547*i;
+        scatter(m,x0,z0,.023,.094+.237*noise(i,13),.118+.263*noise(i,1),0x9d9054);
+      }
+      worn(m,-.68,21.327,2.748,3.68,sand);
+    }
+  });
+}
+
+function twinTree(m,x,z,h,seed) {
+  const p=[x,-.476,z],u=[x+.023*h,h*.46,z+.008*h],v=[x-.019*h,h*.904,z+.018*h];
+  m.rect(x,z,h*.045,h*.045,h*.762);
+  m.beam(p,u,h*.037,bark,m.near?7:4);
+  m.beam(u,v,h*.0204,bark,m.near?5:3);
+  if(!m.near){
+    m.foliage(()=>lump(m,v[0],v[2],h*.455,.174*h,.161*h,.534*h,0x667e40,seed));
+    return;
+  }
+  for(let i=0;i<9;i++){
+    const f=i/9,a=seed+i*2.398;
+    const k=h*(.128+.086*noise(i,seed))*(1-.45*f);
+    const start=blend(u,v,f*.862),q=point(start[0],start[2],.51*k,start[1]+h*.116,a);
+    const tip=point(q[0],q[2],.488*k,q[1]+h*.067,a+.43);
+    m.beam(start,q,.054,bark,4);m.beam(q,tip,.037,tint(bark,1.13),3);
+    const w=h*(.082-.018*f);
+    m.foliage(()=>lump(m,tip[0],tip[2],tip[1]-.088*h,w,w*.93,w*1.695,tint(0x667f44,.89+.347*f),seed+i));
+  }
+}
+
+// Keep the original level and approach. Step the grassy skirt inward
+// beside the outside shoulder of the curved road, including in the far LOD.
+function twinLawn(m) {
+  lawn(m,-3.72,-7.115,29.4,24.15,meadow,[0,1]);
+  lawn(m,-4.55,7.425,27.74,4.93,meadow,[0,1,2]);
+  lawn(m,-5.88,13.94,19.92,8.1,meadow,[0,1,2]);
+  lawn(m,-3,21.02,10,6.06,meadow,[0,1,2]);
+  const skirt=rows=>{
+    for(let j=1;j<rows.length;j++){
+      const [a,b]=rows.slice(j-1,j+1).map(([x,z,u,v])=>[[x,0,z],[x+u,-.322,z+v]]);
+      const n=m.near?Math.ceil(hypot(a[0][0]-b[0][0],a[0][2]-b[0][2])/3.63):1;
+      for(let i=0;i<n;i++){
+        const p=slot=>blend(a[slot],b[slot],i/n),q=slot=>blend(a[slot],b[slot],(i+1)/n);
+        skin(m,[p(0),q(0),q(1),p(1)],tint(meadow,.939));
+      }
+    }
+  };
+  skirt([[10.98,-19.19,.63,-.63],[10.98,4.96,.62,.62],[9.32,4.96,.37,.62],
+    [9.32,9.89,.263,.323],[4.08,9.89,.64,.323],[4.08,17.99,.64,.61],
+    [2,17.99,.45,.61],[2,24.05,.18,.18],[-8,24.05,-.63,.63]]);
+  skirt([[-15.84,9.89,-.63,.63],[-18.42,9.89,-.63,.63]]);
+  skirt([[-8,17.99,-.63,.63],[-15.84,17.99,-.63,.63]]);
+}
+
+export function ssangyong(m) {
+  m.turf(()=>twinLawn(m));
+  m.frame(-1.66,0,0,()=>{
+    twinBank(m);
+    twinGate(m);
+    for(const s of sides)twinCheek(m,s);
+  });
+  twinApron(m);
+  twinMarker(m);
+  for(const [x,z,h,k]of [[-16.9,-10.65,5.94,2.714],[9.24,-15.97,5.47,.47],
+    [-13.3,16.2,4.53,4.2],[-9.61,-14.79,6.88,.917],[-12.273,-13.901,8.93,.763],
+    [-6.023,-15.343,6.64,3.27],[9.22,-8.66,7.077,.119]])twinTree(m,x,z,h,k);
+  if(!m.near)return;
+  m.turf(()=>{
+    for(let i=0;i<128;i++){
+      const x=-17.99+28.5*noise(i,1),z=-18.7+28.1*noise(i,2);
+      if(hypot(x+1.66,z+3.2)<12.93||abs(x+1.66)<4.4)continue;
+      tufts(m,x,0,z,.108+.115*noise(x,z),noise(i,z)>.72?pale:pine,6);
+    }
+  });
 }
 
 // Uneven, partially buried facing stones at Honam-ri. Heights vary along

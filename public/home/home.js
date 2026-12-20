@@ -1,4 +1,5 @@
 import { loadRoom } from '../ui/room-transition.js';
+import { logSpend } from '../lib/spend-log.js';
 // 우리 집 3D 실내 (Vite 번들 밖 모듈). 폰 🏠 집 앱으로 계약한 건물 안, 실제 층 높이에 아파트 한 채를 만들어 걸어 다니고 가구를 쓴다.
 //   평면: 수도권 아파트에 흔한 전용 84㎡ 안팎 3베이 판상형을 단순화한 예시(추정). 남향 거실과 발코니, 북쪽 주방, 현관 단차, 욕실, 안방, 작은방, 서재.
 //     층고(바닥에서 천장) 2.35m, 층간 2.9m, 방문 폭 0.92~1.16m, 높이 2.05m, 강마루 판 0.19 x 1.2m 같은 치수는 국내 공동주택 일반값이며 특정 단지의 실측이 아니다.
@@ -18,6 +19,16 @@ const H = 2.35, X0 = -6, X1 = 6, Z0 = -4.5, Z1 = 4.5, ET = 0.24, IT = 0.12, FLOO
 
 const rnd = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 
+// 집에서 자는 동안 전기차 완속 충전: 아파트, 오피스텔(주차 50면 넘는 공동주택은 충전시설 의무, 환경친화적 자동차법)이고 차를 집 건물 HOME_EV.r m 안에
+//   세워 뒀으면 아침에 100 %. 값은 공공 완속(30 kW 미만) 294.3원/kWh(2026-08 개편)로 둠(단지마다 다른 사업자 값, 추정). 빌라, 주택은 충전기 없다고 봄(단순화)
+export const HOME_EV = { p: 294.3, r: 150, types: /^(apt|studio)/, key: 'seoulworld-rpg.batt.v1' };
+export const HOME_EV_MSG = { done: '🔌 자는 동안 주차장 완속 충전기로 {k} kWh를 채웠어요 (kWh당 {p}원, {w}원, 배터리 100 %)', poor: '🔌 지갑이 모자라 밤새 전기차를 충전하지 못했어요', spend: '아파트 완속 충전' };
+/** 밤새 넣을 전기: { need kWh, w 원 } 또는 null. car는 st.car(ev, pos, batt, cap), pl은 placeHome 결과(cx, cz, type) */
+export function homeEvCharge(car, pl) {
+  if (!car?.ev || !car.pos || !pl || !HOME_EV.types.test(pl.type || '') || hypot(car.pos.x - pl.cx, car.pos.z - pl.cz) > HOME_EV.r) return null;
+  const cap = car.cap ?? 80, b = Number.isFinite(car.batt) ? car.batt : cap * 0.8, need = cap - b;
+  return need < 1 ? null : { need, w: round(need * HOME_EV.p / 10) * 10 };
+}
 export function homeGeometry(THREE, ITEMS, mat) {
   // ---------- 모서리가 둥근 상자 (상자를 홀수 칸으로 나눈 뒤 꼭짓점을 안쪽 상자 + 반지름 방향으로 민다) ----------
   const GC = new Map();
@@ -948,6 +959,17 @@ export function homeBook(THREE) {
 export async function createHome(G) {
   if (G.home) return G.home;
   const THREE = G.THREE, st = G.st;
+  const evNight = async pl => {
+    const o = homeEvCharge(st.car, pl); if (!o) return;
+    const q = await G.ensureQuests?.().catch(() => null), tr = s => globalThis.__i18n?.tr?.(s) ?? s;
+    const ok = !q?.addWon || ((q.stats?.().won ?? Infinity) >= o.w && q.addWon(-o.w) !== false);
+    setTimeout(() => {
+      if (!ok) return G.toast?.(tr(HOME_EV_MSG.poor));
+      st.car.batt = st.car.cap ?? 80; try { localStorage.setItem(HOME_EV.key, st.car.batt.toFixed(2)); } catch {}
+      if (q?.addWon) logSpend('🔌', HOME_EV_MSG.spend, o.w);
+      G.toast?.(tr(HOME_EV_MSG.done).replace('{k}', o.need.toFixed(1)).replace('{p}', HOME_EV.p.toLocaleString()).replace('{w}', o.w.toLocaleString()));
+    }, 2500);
+  };
   const LU = await fetch(U('data/life-ui.json')).then(r => r.json());
   const T = LU.home.t, USES = { ...LU.uses, ...LU.home.uses }, ITEMS = Object.fromEntries(LU.items.map(a => [a[0], a]));
   let cur = null; // 지금 들어와 있는 집
@@ -1507,7 +1529,7 @@ body.hm-in.mb-touch #hm-up{width:100%;min-height:44px;padding:6px 9px;font-size:
       case 'rest': startPose('sit', seat, 6, { done: () => { apply('rest', a[0] + ' ' + a[1]); finish(T.done.rest); } }); return;
       case 'tv': case 'console': startPose('sit', seat, 8, { fx: k === 'console' ? 'tvgame' : 'tv', done: () => { apply(k, a[0] + ' ' + a[1]); finish(T.done[k]); } }); return;
       case 'pc': case 'game': startPose('sit', seat, 8, { fx: k === 'game' ? 'pcgame' : 'pc', done: () => { apply(k === 'game' ? 'console' : 'pc', a[0] + ' ' + a[1]); finish(T.done[k]); } }); return;
-      case 'sleep': startPose('lie', lie, 3.2, { lock: 1, fx: 'sleep', done: () => { G.env?.applyTod?.(3); apply('sleep', a[0] + ' ' + a[1]); setLights(false); envMap(); finish(T.done.sleep); } }); return;
+      case 'sleep': startPose('lie', lie, 3.2, { lock: 1, fx: 'sleep', done: () => { G.env?.applyTod?.(3); apply('sleep', a[0] + ' ' + a[1]); setLights(false); envMap(); finish(T.done.sleep); evNight(cur?.pl); } }); return;
       case 'nap': startPose('lie', lie, 5, { done: () => { apply('nap', a[0] + ' ' + a[1]); finish(T.done.nap); } }); return;
       case 'read':
         startPose(seat || lie ? 'sit' : 'stand', homeReadingAt(sp), 6, { fx: 'read', done: () => { apply('read', a[0] + ' ' + a[1]); finish(T.done.read); } });

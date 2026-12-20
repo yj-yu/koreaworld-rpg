@@ -67,8 +67,8 @@ try {
 const coll = new ChunkCollider();
 for (const c of built) { coll.setChunk(`${c.tx},${c.tz}`, c.coll); coll.setRoad(`${c.tx},${c.tz}`, c.road); }
 const ways = new Map();
-for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) === 2 || Math.abs(dz) === 2) { const tx = TX + dx, tz = TZ + dz; ways.set(tx + ',' + tz, decodeChunk((await kr.buildChunk(tx, tz)).raw).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, o: q.flags & 1 ? 1 : 0, pts }; })); }
-for (const r of raws) ways.set(r.tx + ',' + r.tz, decodeChunk(r.buf).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, o: q.flags & 1 ? 1 : 0, pts }; }));
+for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (Math.abs(dx) === 2 || Math.abs(dz) === 2) { const tx = TX + dx, tz = TZ + dz; ways.set(tx + ',' + tz, decodeChunk((await kr.buildChunk(tx, tz)).raw).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, f: q.flags, o: q.flags >> 1 & 1, bridge: !!(q.flags & 1), pts }; })); }
+for (const r of raws) ways.set(r.tx + ',' + r.tz, decodeChunk(r.buf).roads.map(q => { const pts = []; for (let i = 0; i < q.pts.length; i += 2) pts.push([q.pts[i], q.pts[i + 1]]); return { c: q.c, w: q.w, f: q.flags, o: q.flags >> 1 & 1, bridge: !!(q.flags & 1), pts }; }));
 let cc = 2;
 const streamer = {
   korea: kr, get committedCount() { return cc; },
@@ -90,14 +90,13 @@ T.onTeleport(st.pos);
 // browser stubs for the citizen manager (as scripts/bench-npc-traffic.mjs) and its bundle library (src/lazy-entry.js extMod)
 const controls = new Map();
 const control = selector => controls.get(selector) || controls.set(selector, element()).get(selector);
-// Already playing. The citizen drawer loads on entry and adds chat and town tabs.
 const element = tag => ({
-  style: {}, classList: { toggle() {} }, children: tag === 'nav' ? [{}, {}] : [],
-  appendChild() {}, before() {}, setAttribute() {}, querySelectorAll: () => [], querySelector: control,
-  remove() {}, addEventListener() {}, blur() {},
+  style: {}, classList: { toggle() {}, add() {}, remove() {} }, appendChild() {}, before() {},
+  querySelector: control, querySelectorAll: () => [], remove() {}, addEventListener() {}, blur() {},
+  setAttribute() {}, children: tag === 'nav' ? [element(),element()] : []
 });
-globalThis.window = globalThis;
-globalThis.document = { body: element(), createElement: element, getElementById: id => id === 'start' ? null : element(), baseURI: pathToFileURL(PUB).href + '/', activeElement: null };
+const startButton = new EventTarget();
+globalThis.document = { body: element(), createElement: element, getElementById: id => id === 'start' ? startButton : element(), baseURI: pathToFileURL(PUB).href + '/', activeElement: null };
 const events = new EventTarget();
 for (const k of ['addEventListener', 'removeEventListener', 'dispatchEvent']) globalThis[k] = events[k].bind(events);
 globalThis.innerWidth = 1280; globalThis.innerHeight = 720;
@@ -109,6 +108,11 @@ const { createNpcManager } = await import('../public/npc/npc.js');
 const camera = new THREE.PerspectiveCamera(70, 16 / 9, 0.3, 3000); camera.position.set(st.pos.x, 1.7, st.pos.z); camera.lookAt(st.pos.x, 1.7, st.pos.z - 10); camera.updateMatrixWorld();
 const npc = createNpcManager(scene, camera, () => null, manifest, () => 0, () => 0, streamer, coll, st, env, { mode: 'clear' }, () => false, () => {});
 await npc.readyPromise;
+// The start screen now defers the drawer module until the entry click.
+globalThis.window = globalThis;
+startButton.dispatchEvent(new Event('click'));
+await import('../public/npc/npc-ui.js');
+await new Promise(resolve => setImmediate(resolve));
 
 globalThis.__game.traffic = T;
 globalThis.__game.hour = 18;

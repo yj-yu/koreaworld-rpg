@@ -35,7 +35,7 @@ export const matchKorean = (t, q) => {
 export const rankSearchMatch = (item, q, distKm = 0, enText = '') => {
   const qn = (q || '').toLowerCase().replace(/\s+/g, ''), ql = ltn(q);
   const n0 = (item[0] || '').toLowerCase().replace(/\s+/g, ''), st = item[2] === 's';
-  const rn = item.rm ?? (item.rm = ltn(romanizeKo(item[0] || '')) || ''), et = enText ? ltn(enText) || '' : '';
+  const rn = ql && (item.rm ??= ltn(romanizeKo(item[0] || '')) || ''), et = enText ? ltn(enText) || '' : '';
   if (n0 === qn || item[2] === 'a' && n0 === qn + '시' || (ql && (rn === ql || et === ql))) return distKm;
   // '광화문, 경복궁'처럼 묶인 명소도 각 이름이 일치하면 건물의 접두사보다 앞에 둔다.
   if (qn && n0.includes(',') && n0.split(',').includes(qn))

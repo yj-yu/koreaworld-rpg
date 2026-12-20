@@ -18,6 +18,7 @@
 //   색 = 시골,지방 도시 칼라 강판(파랑 30%, 청록 10%, 빨강 20%, 고동 10%, 초록 30%), 추정(지붕 재질,색 데이터 없음). 이 집엔 다른 옥상 살림을 두지 않음
 // 번들 밖 모듈(public/props, totalJS 밖): 런타임은 src/street-props-bundle.js가 처음 쓸 때 URL로 한 번 받아 make(L)에 공용부를 넘김, 노드 검사는 src/roof-life.js가 같은 L로 묶음
 // L = { THREE(쓰는 클래스만), createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, insideWithMargin, lin }
+import { bareAt } from '../lib/tree-season.js';
 export function make({ THREE, createStreetProps, pip, run, ring, edge, mergeParts, warm, rnd, insideWithMargin, lin }) {
   const { hypot: Mhypot, atan2: Matan2, floor: Mfloor, abs: Mabs, min: Mmin, max: Mmax, round: Mround } = Math;
 
@@ -235,11 +236,13 @@ export function make({ THREE, createStreetProps, pip, run, ring, edge, mergePart
       [box(0.04, 1.05, 0.04, -0.48), rc],
     ]);
     // 텃밭 화단: 나무 틀 1×0.4×1 + 흙,풀 윗면 + 낮은 덤불 3개
-    const wood = lin([0.45, 0.32, 0.2]), leaf = lin([0.22, 0.42, 0.17]);
+    // 겨울(가로수 잎 없는 철, public/lib/tree-season.js bareAt)에는 흙과 마른 줄기만 남는다(추정)
+    const dry = bareAt(), v = dry ? 0.5 : 1;
+    const wood = lin([0.45, 0.32, 0.2]), leaf = lin(dry ? [0.34, 0.27, 0.15] : [0.22, 0.42, 0.17]);
     const bed = mergeParts([
       [box(1, 0.4, 1), wood],
-      [new THREE.PlaneGeometry(0.94, 0.94).rotateX(-Math.PI / 2).translate(0, 0.405, 0), lin([0.3, 0.36, 0.18])],
-      ...[-0.3, 0, 0.3].map(x => [new THREE.SphereGeometry(0.2, 5, 3).scale(1, 0.8, 1.6).translate(x, 0.5, 0), leaf]),
+      [new THREE.PlaneGeometry(0.94, 0.94).rotateX(-Math.PI / 2).translate(0, 0.405, 0), lin(dry ? [0.22, 0.17, 0.12] : [0.3, 0.36, 0.18])],
+      ...[-0.3, 0, 0.3].map(x => [new THREE.SphereGeometry(0.2, 5, 3).scale(v, 0.8 * v, 1.6).translate(x, 0.5 - 0.08 * (1 - v) * 2, 0), leaf]),
     ]);
     return [tank, stair, ac, dish, rail, bed];
   }

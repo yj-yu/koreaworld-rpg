@@ -1,3 +1,4 @@
+import { sampled } from './helpers/coverage.mjs';
 // [BLDG-B] City buses in the mid-size regional cities (lead request; public/traffic-ext/regional.js estArterialStops + EST_*, used by
 // src/traffic/index.js regionalBuses; drawn by public/props/rural-stops.js from scene.userData.xsE). Real regional tiles, offline (harness of
 // tests/korea-rush-queues.mjs; each place in a child run of this file), Wednesday 13:00 and 20:00:
@@ -29,6 +30,8 @@ if (!process.argv[2]) {
   const me = fileURLToPath(import.meta.url);
   let i = 0;
   for (const [name, la, lo, minShare] of [['Andong', 36.5647, 128.7265, 0.3], ['Gimhae', 35.2320, 128.8810, 0.3], ['Jeonju', 35.8200, 127.1455, 0], ['Jinju', 35.1941, 128.0816, 0]]) {
+    // Sparse and dense stop data exercise different fallback behaviour.
+    if (sampled && !['Andong', 'Jinju'].includes(name)) continue;
     i++;
     const r = spawnSync(process.execPath, [me, String(la), String(lo)], { encoding: 'utf8', maxBuffer: 1 << 26 });
     const line = (r.stdout || '').split('\n').find(l => l.startsWith('{') && l.includes('"gapData"'));
@@ -46,6 +49,7 @@ if (!process.argv[2]) {
     else assert.ok(d.est >= 5, `${name}: estimated stops fill the gaps (${d.est})`);
     console.log(`[PASS] ${i}. ${name}`);
   }
+  assert.equal(i, sampled ? 2 : 4, 'expected city bus scenarios');
   process.exit(0);
 }
 const ROOT = process.cwd();
@@ -63,7 +67,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 

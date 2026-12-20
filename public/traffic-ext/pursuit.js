@@ -13,7 +13,25 @@ const { min: Mmin, max: Mmax, abs: Mabs, floor: Mfloor, sin: Msin, cos: Mcos, at
 export function createPursuit(ctx) {
   const [THREE, scene, heightAt, coll, lowSpec, WS, edges, nodes, edgeBuckets, eachNear, segProj, sampleEdgeAt, laneOffset, laneCount, pickLane,
     spawnAgent, freeAt, unseen, inShot, canRetire, writeInstanceMatrix, updateAgentPose, cops, PURSUIT_R, lifeText, onToast, T, R, obs, surf] = ctx;
-  const NEAR_R = [70, 170], FREE_IN = WS.freeIn ?? 70, FREE_OUT = WS.freeOut ?? 130, probe = { x: 0, z: 0 };
+  const NEAR_R = [70, 170], FREE_IN = WS.freeIn ?? 70, FREE_OUT = WS.freeOut ?? 130, SEE_R = WS.seeR ?? 1000, probe = { x: 0, z: 0 };
+  // 순찰차가 플레이어를 보는가(수배가 식지 않음): SEE_R m 안에서 건물에 가리지 않으면(10 m 간격 탐침, 최대 60개) 본다. 0.5초마다,
+  //   가까운 차부터 하나라도 보면 그만. 터널, 고가 아래(hid)에서는 보지 못한다. 거리는 사용자 요청 1 km(추정, 실제 시야와 무전 공조를 합친 값)
+  let sees = false, seeT = 0;
+  function clearLine(x0, z0, x1, z1, y) {
+    if (!coll?.push) return true;
+    const d = Mhypot(x1 - x0, z1 - z0), n = Mmin(60, Mfloor(d / 10));
+    for (let i = 1; i < n; i++) { probe.x = x0 + (x1 - x0) * i / n; probe.z = z0 + (z1 - z0) * i / n; if (coll.push(probe, 0.3, y)) return false; }
+    return true;
+  }
+  const seeList = [];
+  function lookFor(px, py, pz, lvl, hid) {
+    sees = false;
+    if (!lvl || hid) return;
+    seeList.length = 0;
+    for (const a of cops) { const m = a.motion; if (!a.active || !a.pursuit || Mabs(m[5] - py) > 40) continue; const d = Mhypot(m[4] - px, m[6] - pz); if (d < SEE_R) seeList.push([d, m]); }
+    seeList.sort((a, b) => a[0] - b[0]);
+    for (const [d, m] of seeList) if (d < 30 || clearLine(m[4], m[6], px, pz, Mmax(m[5], py) + 1.5)) { sees = true; return; }
+  }
   let pvx = 0, pvz = 0, plX = NaN, plY = 0, plZ = 0, pfx = 0, pfz = 1, lvlNow = 0, carNow = null, freeOk = false;
   let FT = null, FTp = null, HE = null, heliSaw = false, pSpeed = 23, rbSaid = 0, tE = null, tS = 0, tX = NaN, tZ = NaN, tHx = 0, tHz = 0, tT = 0, rbT = 0;
   const trail = [], trailNx = new Map(), _lp = new Float64Array(8);
@@ -256,6 +274,7 @@ export function createPursuit(ctx) {
     if (car) { pfx = -Msin(car.yaw); pfz = -Mcos(car.yaw); } else if (Mhypot(pvx, pvz) > 1) { const v = Mhypot(pvx, pvz); pfx = pvx / v; pfz = pvz / v; }
     // 터널, 고가나 다리 아래, 땅 밑에서는 헬기가 보지 못하고 순찰차도 차로 밖으로 나오지 않는다
     const hid = tE?.tun?.(px, pz) != null || (coll?.roadCeilAt?.(px, pz, py, py + 60) ?? Infinity) < py + 60 || py < heightAt(px, pz) - 4;
+    if ((seeT -= dt) <= 0) { seeT = 0.5; lookFor(px, py, pz, lvl, hid); }
     freeOk = lvl >= (WS.free ?? 1) && !hid && Mabs((surf ? surf(px, pz, py) : heightAt(px, pz)) - py) < 2.5;
     if (lvl >= (WS.block ?? 9) && car && Mabs(car.speed) > 8 && rbT < T()) {
       rbT = T() + (roadblock(px, pz) ? 30 : 4);
@@ -284,6 +303,8 @@ export function createPursuit(ctx) {
     get foot() { return !!FT && !carNow; },
     get hold() { return FT?.hold || null; },
     get near() { return !!FT?.near; },
+    // 순찰차나 걸어서 쫓는 경찰관이 플레이어를 보는가(src/traffic/index.js wanted.tick)
+    get sees() { return sees || !!FT?.near; },
     get officers() { return FT?.officers || []; },
     dispose() { HE?.dispose(); HE = null; FT?.dispose(); FT = null; trailReset(); },
   };

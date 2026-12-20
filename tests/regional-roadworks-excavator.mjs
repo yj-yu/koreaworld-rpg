@@ -1,3 +1,4 @@
+import { sampled } from './helpers/coverage.mjs';
 // [BLDG-A] V55 regional road works with a small excavator (public/traffic-ext/roadworks.js, built by bldg-b, tests/korea-roadworks.mjs
 //   covers the cones, arrow board, flagger, merging and hours). This test checks the V55 excavator and the four metro cities: in Busan,
 //   Daegu, Daejeon and Gwangju a road works zone forms by day at an estimated place (a construction site with works near an arterial;
@@ -28,6 +29,7 @@ const CITIES = {
 if (process.argv.length < 4) {
   const res = [];
   for (const [city, cands] of Object.entries(CITIES)) {
+    if (sampled && city !== 'busan') continue;
     let line = null;
     for (const [la, lo] of cands) {
       const r = spawnSync(process.execPath, [new URL(import.meta.url).pathname, String(la), String(lo)], { encoding: 'utf8', maxBuffer: 1 << 24 });
@@ -38,7 +40,8 @@ if (process.argv.length < 4) {
     assert.ok(line, `${city}: road works with an excavator at one of ${cands.length} candidate sites`);
     console.log(`[info] ${city}: ${line}`); res.push(`${city} ${line}`);
   }
-  console.log(`[PASS] regional road works with an excavator in the four metro cities: ${res.join('; ')}`);
+  assert.equal(res.length, sampled ? 1 : Object.keys(CITIES).length, 'expected excavator sites');
+  console.log(`[PASS] regional road works with an excavator at tested sites: ${res.join('; ')}`);
   process.exit(0);
 }
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a);
@@ -102,7 +105,7 @@ await kr.readyP;
 const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full = new Map();
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
 }
 const loaded = new Map();
 let cc = 1;

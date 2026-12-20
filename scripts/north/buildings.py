@@ -24,6 +24,9 @@ for site in HERITAGE:
 # Square perimeter, reviewing terrace, two museums and Kwaksan's signal tower.
 EXCLUDE.update(('w119268977','w594258033','w594289526','r2637289','r6150373','w1571869391',
                 'w594260893','w594260895','w594323369','w594323370'))
+# The two secondary footprints cover the open sidewalk in front of
+# the museums. See the west and square views in NORTH_HERITAGE.md.
+EXCLUDE.update(('a47baba5-d674-44de-b717-1e79b985b566', '0a4b1492-1fed-4ca7-b631-027efc79f7d5'))
 # Raised gallery at the Sci-Tech Complex and two roofs with surveyed outlines.
 EXCLUDE.update(('r10861491', 'r10861492', 'w940418225'))
 # Each pair of Ryomyong towers shares a single mapped shopping podium.

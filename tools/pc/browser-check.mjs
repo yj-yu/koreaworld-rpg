@@ -1,0 +1,110 @@
+// Exercise the browser modules in Chromium, independent of the PC adapter.
+// Only these local resources exist in this test. No server or live game needed.
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import { throwStone } from './stone.mjs';
+import { snapshot, importJourney, exportJourney, simulateDay } from './bridge.mjs';
+
+const sample = JSON.parse(readFileSync(new URL('beon.json', import.meta.url)));
+const files = new Set(['/npc/citizen-sim.js', '/lib/kr-holidays.js', '/lib/sun-times.js', '/lib/shop-hours.js',
+  '/economy/job-rules.js', '/economy/job-shift.js', '/npc/leisure-places.js', '/lib/meal-options.js', '/data/city-interact.json',
+  '/journey/skip-core.js', '/journey/save-code.js', '/economy/econ-core.js', '/economy/economy.js', '/data/citizens/capacity.bin',
+  '/data/economy/base.json', '/data/economy/national.json', '/data/economy/chunks.bin']);
+const origin = 'https://ko-op.test';
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
+try {
+  const page = await browser.newPage({ timezoneId: 'America/Los_Angeles' });
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/src/sun-pos.js')
+      return route.fulfill({ path: fileURLToPath(new URL('../../src/sun-pos.js', import.meta.url)) });
+    if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<title>KO-OP</title>' });
+    if (!files.has(url.pathname)) return route.abort();
+    return route.fulfill({ path: fileURLToPath(new URL('../../public' + url.pathname, import.meta.url)) });
+  });
+  await page.goto(origin);
+  for (const [hours, timeline] of [[-6, []], [-4, []], [0, []], [6, []], [240, []], [0, [{ week: 1, patch: { minWage: 12000 } }]]]) {
+    const input = { ...sample, utcMs: sample.utcMs + hours * 3600000, timeline };
+    const pc = snapshot(input);
+    await page.clock.setFixedTime(new Date(input.utcMs));
+    const web = await page.evaluate(async ({ utcMs, tile, timeline }) => {
+      const pop = await import('/npc/citizen-sim.js'), { createEconomy } = await import('/economy/economy.js');
+      const cal = await import('/lib/kr-holidays.js');
+      const cap = pop.decodeCapacity(await (await fetch('/data/citizens/capacity.bin')).arrayBuffer());
+      const { y, m, d, key } = cal.kstDate(utcMs);
+      const day = (Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 864e5;
+      const hour = (utcMs / 3600000 + 9) % 24;
+      pop.setTerm((day, uni) => cal.isSchoolBreak(cal.dayOfYearMs(day, y), uni));
+      const people = pop.createPopulation(cap, { count: 60000, seed: 2026 });
+      const chunks = [];
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const q = people.idx.get((tile[0] + dx) + ',' + (tile[1] + dz));
+        if (q !== undefined) chunks.push(q);
+      }
+      const local = pop.queryLocal(people, chunks, day, cal.isRestDay(utcMs), hour, { sampleMax: 4096 });
+      const citizens = local.sample.map(c => ({
+        id: 'sample:2026:' + c.i, tile: [cap.tx[c.chunk], cap.tz[c.chunk]], progress: c.frac,
+        activity: Object.keys(pop.ACT).find(k => pop.ACT[k] === c.act), role: c.role,
+      })).sort((a, b) => a.id.localeCompare(b.id));
+      // Exercise the same persisted policy and calendar as the in-game phone.
+      localStorage.setItem('seoulworld-rpg.econ.v1', JSON.stringify({ tl: timeline, toast: 0 }));
+      const app = await createEconomy({ G: {} });
+      try {
+        const { hist, ...economy } = (await app.korea()).now();
+        return { kst: { date: key, hour }, economy, citizens };
+      } finally {
+        app.dispose();
+      }
+    }, input);
+    assert.deepEqual(web, { kst: pc.kst, economy: pc.economy, citizens: pc.citizens });
+    console.log('[PASS]', web.kst.date, web.kst.hour, 'KST, citizens', web.citizens.length, 'minimum wage', web.economy.minWage);
+  }
+  const { origin: geo } = JSON.parse(readFileSync(new URL('../../public/chunks/manifest.json', import.meta.url)));
+  const area = { anchor: [5000, 0, -8000], origin: geo };
+  for (const offset of [0, 182]) {
+    const { samples, sun } = simulateDay(sample, area, offset);
+    const web = await page.evaluate(async ({ times, lat, lon }) => {
+      const sky = await import('/src/sun-pos.js');
+      return times.map(t => ({
+        sun: sky.sunPosition(t, lat, lon), moon: sky.moonPosition(t, lat, lon), phase: sky.moonFraction(t),
+      }));
+    }, { times: samples.map(s => s.utcMs), lat: sun.lat, lon: sun.lon });
+    for (const [i, sample] of web.entries()) {
+      for (const item of ['sun', 'moon']) for (const angle of ['az', 'alt'])
+        assert.ok(Math.abs(sun.track[i][item][angle] - sample[item][angle]) < 1e-7, 'sky direction');
+      assert.ok(Math.abs(sun.track[i].phase - sample.phase) < 1e-8, 'lunar illumination');
+    }
+  }
+  console.log('[PASS] Sun, moon and phase across 96 KST instants in two seasons');
+  const shore = { place: 'seoul', origin: [318, 30, 410], direction: [0, 0, -1], spacing: 1, surface: Array(55).fill(30) };
+  const inputs = [[0, 0, 0, 0, 0], [600, 999999, 5, 6, 0], [600, 999999, 12, 6, 1],
+    [1199, 409812, 11, 6, 0], [2390, 250000, 2, 3, 0], [6000, 77915, 4, 31, 1]];
+  const observed = await page.evaluate(async inputs => {
+    const { createSkips } = await import('/journey/skip-core.js');
+    return inputs.map(([elapsed, roll, best, throws, rough]) => {
+      const saved = { skips: { best: { seoul: best }, throws } };
+      const rule = createSkips(saved, () => roll / 1000000);
+      rule.press('seoul', 0);
+      return { ...rule.press('seoul', elapsed, rough), throws: rule.throws };
+    });
+  }, inputs);
+  for (const [i, input] of inputs.entries()) {
+    const { points, gravity, ...result } = throwStone(shore, ...input);
+    assert.deepEqual(result, observed[i]);
+    assert.equal(points.length, result.n + 2);
+    assert.equal(gravity, 9.81);
+  }
+  console.log('[PASS] Chromium and PC,', inputs.length, 'stone throws including rough water and records');
+  const code = await page.evaluate(async ts => (await import('/journey/save-code.js')).encode({ cities: { seoul: ts } }), sample.utcMs);
+  const record = await importJourney(code);
+  record.journey.spots = { ui: sample.utcMs };
+  const back = await page.evaluate(async code => (await import('/journey/save-code.js')).decode(code), await exportJourney(record));
+  assert.deepEqual(back.data, record.journey);
+  assert.deepEqual(back.dropped, []);
+  console.log('[PASS] Chromium to PC to Chromium journey stamps');
+} finally {
+  await browser.close();
+}

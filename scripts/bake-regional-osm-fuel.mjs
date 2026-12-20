@@ -16,6 +16,32 @@ import path from 'node:path';
 import { hash, inPoly, segD, near, nearRail, seoulChunk, korea, O, xz, cellOf } from './lib/korea-cells.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..'), RAW = path.join(ROOT, 'raw/osm/fuel-charging-korea.json'), OUT = path.join(ROOT, 'public/data/fuel-osm.bin'), CHECK = process.argv.includes('--check');
+// --prune: raw 없이 도는 뒷정리. 간판 주유소(fuel-stations.bin)나 지방 도로를 다시 구워 자리가 달라지면, 이미 구운 자리 가운데 이제 맞지 않는 곳만 뺀다:
+// 간판 주유소 30 m 안(아래 굽기의 fuelG.near와 같은 기준), 앞마당이 차도(c <= 6)에 걸침, 앞 가장자리 2.5 m 밖에 차도(c <= 5)가 없음, 건물에 걸침
+// (tests/regional-osm-fuel-ev.mjs 2번과 같은 잣대). 나머지 자리와 순서는 그대로 둔다. 옮겨 앉히는 전체 다시 굽기는 raw/osm이 있는 곳에서 한다.
+if (process.argv.includes('--prune')) {
+  const { EV_HALF } = await import('../public/traffic-ext/fuel-stations.js');
+  const b = fs.readFileSync(OUT), n = b.readUInt32LE(8), f = fs.readFileSync(path.join(ROOT, 'public/data/fuel-stations.bin')), keep = [], why = { signed: 0, road: 0, noRoad: 0, building: 0 };
+  const signed = []; for (let k = 0, m = f.readUInt32LE(8); k < m; k++) { const o = 12 + k * 11; signed.push([f.readInt32LE(o) / 10, f.readInt32LE(o + 4) / 10]); }
+  for (let k = 0; k < n; k++) {
+    const o = 12 + k * 11, x = b.readInt32LE(o) / 10, z = b.readInt32LE(o + 4) / 10, yaw = b[o + 8] * Math.PI / 128, kd = b[o + 10];
+    const [hl, hd] = kd & 8 ? EV_HALF[kd & 1 ? 3 : 2] : [kd & 1 ? 8 : 10, 7 - (kd >> 1 & 3)], fx = Math.sin(yaw), fz = Math.cos(yaw), W = (a, c) => [x + fz * a + fx * c, z - fx * a + fz * c];
+    const inPad = (px, pz) => { const dx = px - x, dz = pz - z; return Math.abs(dx * fz - dz * fx) <= hd && Math.abs(dx * fx + dz * fz) <= hl; };
+    const P = []; for (let a = -hd; a <= hd + 1e-6; a += hd / 3) for (let c = -hl; c <= hl + 1e-6; c += hl / 4) P.push(W(a, c));
+    let bl = false, rd = false, nr = false;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const c = cellOf(Math.floor(x / 500) + i, Math.floor(z / 500) + j);
+      for (const B of c.b) { for (let q = 0; q < B.length; q += 2) if (inPad(B[q], B[q + 1])) bl = true; if (P.some(([px, pz]) => inPoly(px, pz, B))) bl = true; }
+      for (const [hw, R, rc] of c.r) { if (rc > 6) continue; for (let q = 0; q + 3 < R.length; q += 2) { if (P.some(([px, pz]) => segD(px, pz, R[q], R[q + 1], R[q + 2], R[q + 3]) < hw + 0.5)) rd = true; if (rc <= 5 && [0, hl - 1, 1 - hl].some(cc => { const [px, pz] = W(hd + 2.5, cc); return segD(px, pz, R[q], R[q + 1], R[q + 2], R[q + 3]) < hw + 1; })) nr = true; } }
+    }
+    const r = signed.some(s => Math.hypot(s[0] - x, s[1] - z) < 30) ? 'signed' : rd ? 'road' : !nr ? 'noRoad' : bl ? 'building' : '';
+    if (r) why[r]++; else keep.push(b.subarray(o, o + 11));
+  }
+  const out = Buffer.concat([b.subarray(0, 12), ...keep]); out.writeUInt32LE(keep.length, 8);
+  if (keep.length !== n) fs.writeFileSync(OUT, out);
+  console.log(`[osm-fuel] --prune: ${n} sites, ${n - keep.length} removed ${JSON.stringify(why)}`);
+  process.exit(0);
+}
 if (!fs.existsSync(RAW)) { console.log('[osm-fuel] raw/osm/fuel-charging-korea.json 없음, node scripts/fetch-osm-fuel-charging.mjs 먼저 (건너뜀)'); process.exit(0); }
 const raw = JSON.parse(fs.readFileSync(RAW, 'utf8')).elements;
 const st = { osmFuel: 0, osmCharging: 0, seoul: 0, outside: 0, haveFuel: 0, dupFuel: 0, indoor: 0, inBldg: 0, nearFuel: 0, dupEv: 0, noRoad: 0, noRoom: 0, fuel: 0, ev: 0, ev4: 0, evArterial: 0, cars: 0 };

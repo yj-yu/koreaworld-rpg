@@ -185,14 +185,19 @@ export function createRoadCovers({ THREE }, scene) {
     }
     return out;
   }
+  // Night ground fill: the road, terrain and plaza materials get a flat emissive lift after dark (environment.js groundFill through
+  //   streamer.setGroundFill). Without the same lift a repair patch was a quarter as bright as the asphalt around it at night and read as
+  //   a black hole in the alley. The lift is scaled by the cover's own shade against the asphalt (.17, estimate), never above the road's.
+  const uFill = { value: new THREE.Color(0) };
   function make() {
     const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 });
     mat.onBeforeCompile = s => {
+      s.uniforms.uFill = uFill;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;')
         .replace('#include <uv_vertex>', '#include <uv_vertex>\nvQ = uv;\nvK = floor(length(instanceMatrix[1].xyz) - .5);\nvS = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz));');
       // q: metres from the centre; iron base with a lighter worn top, darker gaps, a little rust toward the rim
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;\nfloat h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vQ;\nvarying float vK;\nvarying vec2 vS;\nuniform vec3 uFill;\nfloat h2(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }')
         .replace('#include <color_fragment>', `#include <color_fragment>
 vec2 q = (vQ - .5) * vS;
 vec3 iron = vec3(.17, .165, .16), top = vec3(.33, .31, .29), gap = vec3(.03, .03, .03), rust = vec3(.32, .19, .1);
@@ -246,9 +251,10 @@ if (vK < .5) {
   c = frame > .5 ? top * .9 : mix(iron, top, .3 + .35 * chk * step(max(g.x, g.y), .38));
 }
 c *= .9 + .2 * n;
-diffuseColor.rgb = c;`);
+diffuseColor.rgb = c;
+totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));`);
     };
-    mat.customProgramCacheKey = () => 'road-covers-v2';
+    mat.customProgramCacheKey = () => 'road-covers-v3';
     mesh = new THREE.InstancedMesh(geo, mat, MAX); mesh.name = 'road-covers'; mesh.frustumCulled = false; mesh.receiveShadow = true;
   }
   function rebuild(px, pz) {
@@ -273,6 +279,7 @@ diffuseColor.rgb = c;`);
   const tick = setInterval(() => {
     if (dead) return;
     const g = G(), P = g?.st?.pos, sr = g?.streamer;
+    if (sr?.mats?.road?.emissive) uFill.value.copy(sr.mats.road.emissive);
     if (!P || !sr?.roadsOfChunk || !sr.collider?.roadAt) return;
     for (const k of per.keys()) { const [a, b] = k.split(',').map(Number); if (!sr.isChunkLoaded?.(a, b)) per.delete(k); }
     const k = Math.round(P.x / 50) + ',' + Math.round(P.z / 50) + ',' + (sr.committedCount >> 3);

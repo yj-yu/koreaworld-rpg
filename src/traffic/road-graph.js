@@ -321,8 +321,11 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
       continue;
     }
     if (c.ow && d < -0.75 && sn < -0.18) {
-      e.forkEnd = Mmin(e.forkEnd ?? 1, -sn);
-      c.forkStart = Mmin(c.forkStart ?? 1, -sn);
+      // 급각으로 갈라지는 두 일방로는 각 이등분선까지만 쓴다 (거리 s에서 폭 s tan(각도/2)).
+      // 두 축 사이 거리 전체(sin)를 양쪽이 다 쓰면 왕십리에서 정지선 대기 차와 나가는 차가 겹쳤다.
+      const half = -sn / (1 - d);
+      e.forkEnd = Mmin(e.forkEnd ?? 1, half);
+      c.forkStart = Mmin(c.forkStart ?? 1, half);
     }
     // 강남역 동쪽처럼 일방 진입로와 분리 진출로가 한 점에서 갈라지면
     // 두 안쪽 차로가 같은 공간을 쓴다. 두 도로 축의 각 이등분선까지만

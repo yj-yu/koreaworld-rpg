@@ -4,7 +4,7 @@
 // reference, and citizens ignored __game.hour (the debug hour traffic follows). This test checks the parts node can run:
 //  1. regional capacity tiles (public/korea/cp_*.bin) decode into the citizen density model: Dongseong-ro and Seomyeon chunks get
 //     outdoor people and a crowd multiplier like Seoul streets, and Seoul cells are never overwritten;
-//  2. npc.js wiring: __game.hour override, regional capacity loading, peak-hour reference, regional per-chunk ceiling, countInView().
+//  2. npc.js wiring: regional capacity loading, peak-hour reference, regional per-chunk ceiling, countInView().
 // Run: node tests/korea-regional-citizens.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -42,8 +42,7 @@ const load = (tx, tz) => { const gx = tx >> 5, gz = tz >> 5, u = zlib.inflateRaw
 // 2) npc.js wiring
 {
   const s = fs.readFileSync(W + 'public/npc/npc.js', 'utf8');
-  assert.match(s, /effH = \(\) => \{ const h = globalThis\.__game\?\.hour; if \(h != null && \+h >= 0\) return \+h % 24;/, 'citizens follow __game.hour like traffic');
-  assert.match(s, /if \(simClockH != null\) return simClockH; const c = globalThis\.__game\?\.clockH\?\.\(\); return c >= 0 \? \+c % 24 :/, 'simulation and game clocks precede the time-of-day preset');
+  // korea-crowd-time.mjs checks the hour override against the running NPC manager.
   assert.match(s, /if \(rc\) n3\(\(dx, dz\) => regCap\?\.need\(tx0 \+ dx, tz0 \+ dz\)\)/, 'regional capacity tiles requested around the player');
   assert.match(s, /createRegionalCap\(p => fetch\(assetUrl\(p\)\)/, 'tiles fetched like the other korea tiles');
   assert.match(s, /fh = rc \? 12\.5 : h;/, 'regional reference at the curve peak');
@@ -51,6 +50,6 @@ const load = (tx, tz) => { const gx = tx >> 5, gz = tz >> 5, u = zlib.inflateRaw
   assert.match(s, /nCr = min\(\(rc \? 64 : 32\) \*/, 'regional per-chunk ceiling');
   assert.match(s, /countInView\(\) \{/, 'console count');
   for (const k of ['inView', 'active', 'crowd', 'hour', 'hidden', 'walkChains', 'crowdWanted', 'rejected']) assert.ok(s.includes(k + ':'), `countInView reports ${k}`);
-  console.log('[PASS] 2. npc.js: hour override, regional capacity, peak reference, ceiling, countInView()');
+  console.log('[PASS] 2. npc.js: regional capacity, peak reference, ceiling, countInView()');
 }
 console.log('=== KOREA REGIONAL CITIZENS TESTS PASSED ===');

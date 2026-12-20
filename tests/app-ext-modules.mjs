@@ -74,6 +74,16 @@ for (const f of walk('public/app-ext')) {
     // building renderer and its lookup table. Both are public siblings.
     assert.deepEqual(imps, ['./north-homes.js', './north-shops.js']);
     for (const p of imps) assert.ok(fs.existsSync(new URL('../public/app-ext/' + p, import.meta.url)));
+  } else if (f === 'public/app-ext/north-world.js' || f === 'public/app-ext/north-homes.js') {
+    // Both the optional map and its road worker share the bridge grades.
+    assert.deepEqual(imps, ['./north-spans.js']);
+    assert.ok(fs.existsSync(new URL('../public/app-ext/' + imps[0], import.meta.url)));
+  } else if (f === 'public/app-ext/north-cycles.js') {
+    // Only the optional cycleways load the rider geometry and pedal rig.
+    assert.deepEqual(imps, ['./north-utility-bike.js']);
+    const bike = await import('../public/app-ext/north-utility-bike.js');
+    assert.equal(typeof bike.utilityBike, 'function');
+    assert.ok(Number.isFinite(bike.axle) && bike.axle > 0);
   } else if (f === 'public/app-ext/north-trolley.js') {
     // The road and rail vehicles share the route sampler and window paint.
     assert.deepEqual(imps, ['./north-transit.js']);

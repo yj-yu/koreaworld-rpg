@@ -1,15 +1,11 @@
 name: Quality Gate CI
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
 
 permissions:
   contents: read
 
-# 여러 스레드와 에셋 루프가 몇 분마다 main에 push하고 한 번에 30~45분 걸린다. main도 PR도 최신 커밋만 검사한다:
-# 새 push가 오면 진행 중인 실행을 취소한다.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -17,86 +13,16 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    # Node 시험(870여 개)만 한 시간 넘게 걸려, 브라우저 게이트는 아래 browser 작업에서 동시에 돈다. 멈추면 기본 6시간 동안 CI가 막힌다.
-    timeout-minutes: 110
+    # Target 5 minutes. Large multi-feature PRs must finish their selected
+    # tests even when the hosted runner is slow.
+    timeout-minutes: 15
     env:
       NODE_OPTIONS: --max-old-space-size=2048
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 2 # HEAD^1 = base of the PR merge commit (or the previous main commit) for the asset check
-      - uses: actions/setup-node@v4
+          fetch-depth: 2
+      - uses: ./.github/actions/verify
         with:
-          node-version: 22
-          cache: npm
-      - name: No committed git conflict markers
-        run: node scripts/check-conflict-markers.mjs
-      - run: npm ci --no-audit --no-fund
-      - name: Validate open-source community contributions & sync
-        run: node scripts/contrib.mjs check --sync
-      - name: Contribution ledger is append-only and matches CONTRIBUTORS.md
-        run: node scripts/credits.mjs check
-      - name: Validate contributed assets (GLB, textures; docs/CONTRIBUTING-ASSETS.md)
-        run: node tests/validate-assets.mjs && node scripts/validate-assets.mjs --changed HEAD^1
-      - name: English for every Korean UI string (public/i18n/en.json)
-        run: node tests/i18n-coverage.mjs
-      - name: Audit zero conflicts across 25-gu chunks
-        run: node scripts/audit-conflicts.mjs
-      - name: Build production bundle & verify gzip budgets
-        run: npm run perf:quick
-      - name: Setup Playwright for boot smoke
-        run: |
-          python3 -m venv /tmp/pw-venv
-          # The phone oracle E2E starts the NumPy backbone with this same Python.
-          /tmp/pw-venv/bin/pip install --no-cache-dir playwright numpy==2.3.5
-          if [ ! -x /usr/bin/google-chrome ]; then
-            /tmp/pw-venv/bin/playwright install chromium
-          fi
-          echo "/tmp/pw-venv/bin" >> "$GITHUB_PATH"
-      - name: Boot smoke (start game, 7 s, finite position, zero console errors)
-        run: npm run smoke
-      - name: Run Node regression tests in order
-        shell: bash
-        run: |
-          for test in tests/*.mjs; do
-            case "$test" in
-              tests/asset-audit.mjs|tests/perf-budget.mjs) continue ;;
-            esac
-            printf 'Running %s\n' "$test"
-            # 공유 러너에서 시간 측정(ms 상한) 시험이 가끔 넘는다. 한 번 더 돌려 두 번 다 실패할 때만 실패로 본다 (진짜 회귀는 두 번 다 실패).
-            if ! node "$test"; then
-              printf 'Retrying %s once\n' "$test"
-              node "$test"
-              echo "::warning file=$test::flaky: failed once, passed on retry"
-            fi
-          done
-
-  browser:
-    runs-on: ubuntu-latest
-    # swiftshader에서 비행 계측이 길어(고도 210 m 장면 약 460만 삼각형) 게이트 정상 실행이 45~70분.
-    timeout-minutes: 95
-    env:
-      NODE_OPTIONS: --max-old-space-size=2048
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --no-audit --no-fund
-      - name: Build production bundle
-        run: npm run build
-      - name: Setup Playwright for browser performance gate
-        run: |
-          python3 -m venv /tmp/pw-venv
-          /tmp/pw-venv/bin/pip install --no-cache-dir playwright
-          if [ ! -x /usr/bin/google-chrome ]; then
-            /tmp/pw-venv/bin/playwright install chromium
-          fi
-          echo "/tmp/pw-venv/bin" >> "$GITHUB_PATH"
-      - name: Run browser performance & Zero-Hitch gate
-        timeout-minutes: 85
-        run: npm run perf
+          mode: pr

@@ -55,14 +55,12 @@ const mem = new Map(), toasts = [], els = [];
 const el = () => { const e = { classList: { on: false, add() { this.on = true; }, remove() {} }, setAttribute() {}, style: {}, innerHTML: '' }; els.push(e); return e; };
 globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
 globalThis.document = { createElement: el, head: { appendChild() {} }, body: { appendChild() {} } };
-// Track position checks, independent of the 700 ms radio and quiz cleanup.
-const polls = [];
-globalThis.setInterval = (fn, ms) => { if (ms === 500) polls.push(fn); return { unref() {} }; };
+const polls = []; globalThis.setInterval = fn => (polls.push(fn), { unref() {} });
 globalThis.setTimeout = fn => 0; globalThis.clearTimeout = () => {};
 const { createCityDiscovery, REWARD } = await import('../public/journey/city-discovery.js');
 const G = { st: { pos: { x: 0, z: 0 }, tpFrom: null } }, paid = [], tele = [];
 const cd = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G, teleport: (x, z, l) => tele.push([x, z, l]), reward: (xp, won) => paid.push([xp, won]) });
-assert.equal(polls.length, 1, 'polls position when the game state is there');
+assert.equal(polls.length, 1, 'rail stamps, quizzes and radio share a single city position poll');
 const card = els.find(e => e.id === 'rail-card');
 G.st.tpFrom = [0, 0, performance.now()]; G.st.pos = { x: busan.x + 50, z: busan.z };
 cd.tick(G.st.pos.x, G.st.pos.z);

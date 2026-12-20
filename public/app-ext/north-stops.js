@@ -146,8 +146,14 @@ function frame(T,type) {
   for(const x of twin?[-1.225,1.225]:[0]) {
     const w=twin?1.056:3.33,h=twin?1.61:1.37,y=2.22-h*.5;
     const art=twin?(x<0?[sunset,ridge]:[ridge,sunset]):bench?[sky,lake]:[lake,sky];
-    box(x,y,.54,w,.03+h,.095,metal);
-    box(x,y,.54,w-.092,h-.085,.113,steel,art);
+    // At these world coordinates a 9 mm separation can round to zero.
+    // Leave the centre open on both sides of the landscape panel.
+    const pw=w-.092,ph=h-.085;
+    for(const side of [-1,1]){
+      box(x+side*(w-.046)*.5,y,.54,.046,h+.03,.095,metal);
+      box(x,y+side*(ph+.0575)*.5,.54,pw,.0575,.095,metal);
+    }
+    box(x,y,.54,pw,ph,.113,steel,art);
     box(x,2.235,.54,w+.015,.053,.148,edge);
     box(x,2.202-h,.54,w+.015,.044,.144,dark);
     hits.push([x,.54,w,.144,0,2.25]);
@@ -186,7 +192,7 @@ function obstacle(x,y,z,c,s,[u,v,w,d,lo,hi]) {
 // Rows are [x cm, z cm, surface y cm, hundredths of a degree, flags].
 // Reuse meshes while travelling. Even immediately before the next refresh
 // the farthest displayed anchor is within 292+108 m of the observer.
-export function shelters({T,scene,collider,rows}) {
+export function shelters({T,scene,collider,rows,capitalAt,loadWaiting}) {
   const groups=[],matrix=new T.Matrix4();
   let px=Infinity,pz=Infinity,active=[],boxes=[],material,closed=false;
   function make(type) {
@@ -228,8 +234,34 @@ export function shelters({T,scene,collider,rows}) {
     }
     if(boxes.length)collider?.addExtra(boxes);
   }
+  let people,job,retryAt=0;
+  function leave(){
+    job?.abort();job=null;
+    people?.dispose();people=null;
+  }
+  // The transit crowd never blocks streaming the shelter or entering KP.
+  function watch(pos,light){
+    if(!loadWaiting||closed)return;
+    const game=globalThis.__game,h=light??game?.clockH?.()??12;
+    const limit=people||job?97:76;
+    if(h<6||h>=20.5||!active.some(r=>(r[0]/100-pos.x)**2+(r[1]/100-pos.z)**2<limit**2)){
+      if(people||job)leave();
+      return;
+    }
+    if(people)return people.update(pos,active,h,game);
+    if(job||Date.now()<retryAt)return;
+    const request=job=new AbortController();
+    return loadWaiting(request.signal).then(([m,bytes])=>{
+      if(request===job&&!closed)people=m.waiting({T,scene,collider,capitalAt,bytes});
+    }).catch(error=>{
+      if(request!==job||closed)return;
+      retryAt=Date.now()+30000;
+      console.warn('KP passengers unavailable',error);
+    }).finally(()=>{if(request===job)job=null;});
+  }
   function dispose() {
     if(closed)return;
+    leave();
     closed=true;
     clear();
     for(const group of groups)if(group) {
@@ -239,5 +271,5 @@ export function shelters({T,scene,collider,rows}) {
     if(material){material.map?.dispose();material.dispose();}
     active=[];groups.length=0;
   }
-  return {rebuild,dispose};
+  return {rebuild,watch,dispose};
 }

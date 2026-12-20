@@ -19,21 +19,32 @@ export const FUEL_MSG = { low: '⛽ 연료 경고등이 켜졌어요. 남은 연
 // 추위: 영하 6.7도(20 F)에서 시내 연비가 25도(77 F)보다 약 15 % 낮다(미국 에너지부 fueleconomy.gov 추운 날씨 연비). 그 사이는 곧게, 더 추우면 그대로(추정)
 export const FUEL_COLD = { t: [25, -6.7], drop: .15 };
 export const coldK = T => { if (!Number.isFinite(T)) return 1; const [a, b] = FUEL_COLD.t, c = Math.max(0, Math.min(1, (a - T) / (a - b))); return 1 / (1 - FUEL_COLD.drop * c); };
-// 차마다: 전기차(배터리, 충전은 단순화로 뺌)와 긴급차(공무)는 연료 없음, 연비는 차종 어림(추정: 125cc 스쿠터 40, 1톤 경유 탑차 9, 경차 13, LPG 중형 택시 10 km/L: LPG는 휘발유보다 L당 덜 감). 연료통은 차 하나로 같이 씀(단순화)
+// 차마다: 전기차(배터리는 BATT)와 긴급차(공무)는 연료 없음, 연비는 차종 어림(추정: 125cc 스쿠터 40, 1톤 경유 탑차 9, 경차 13, LPG 중형 택시 10 km/L: LPG는 휘발유보다 L당 덜 감). 연료통은 차 하나로 같이 씀(단순화)
 export const NO_FUEL = new Set(['police_ev', 'roadster', 'roadster_open', 'shuttle', 'suv_ev', 'pickup_ev', 'cab_2s', 'ambulance', 'firetruck']);
+// 전기차 배터리(긴급차 빼고): 80 kWh, 상온 5.5 km/kWh(중형 전기 SUV 인증 어림, 추정). 영하 7도 저온 인증 주행거리는 상온보다 약 19~25 % 짧아
+//   (기후에너지환경부 무공해차 누리집 인증값, 보도) 20 %로 둠, 그 사이는 연료와 같은 꼴. 공공 급속충전기는 80 %까지(BATT.fast)
+export const EV = new Set(['roadster', 'roadster_open', 'shuttle', 'suv_ev', 'pickup_ev', 'cab_2s']);
+export const BATT = { kWh: 80, kmK: 5.5, cold: .2, fast: .8, key: 'seoulworld-rpg.batt.v1' };
+export const BATT_MSG = { low: '🔋 배터리가 10 % 아래예요. 남은 전기로 약 {km} km, 가까운 전기차 충전소에 들르세요', empty: '🔋 배터리가 다 닳았어요. 보험 긴급출동이 약 {km} km 갈 만큼 충전해 줬어요(추정), 가까운 충전소로 가세요' };
+// 다 닳으면 긴급출동 충전(자동차보험 특약 어림, 추정): BATT_SOS km 갈 만큼만
+export const BATT_SOS = 10;
+export const evColdK = T => { if (!Number.isFinite(T)) return 1; const [a, b] = FUEL_COLD.t, c = Math.max(0, Math.min(1, (a - T) / (a - b))); return 1 / (1 - BATT.cold * c); };
+/** 달린 거리 m만큼 쓴 전기(kWh) */
+export const battUse = (m, T) => Math.abs(m) / 1000 / BATT.kmK * evColdK(T);
 export const KML = { scooter_125: 40, truck_1t: 9, kcar_box: 13, sedan_mid: 10 };
 /** 달린 거리 m만큼 쓴 연료(L), T는 기온(도, 없으면 추위 없음), id는 차 */
 export const fuelUse = (m, T, id) => Math.abs(m) / 1000 / (KML[id] ?? FUEL.kmL) * coldK(T);
 // 속도계(#speed) 옆 작은 연료 눈금: 연료를 쓰는 차를 몰 때만, 남은 양 %(10 % 아래면 빨강). 바뀔 때만 글자를 고침
 let fgEl = null;
-export function fuelGauge(on, f, tank, D = globalThis.document) {
+export function fuelGauge(on, f, tank, D = globalThis.document, ic = '⛽') {
   if (!D) return null;
   if (!fgEl || !fgEl.isConnected) { const sp = D.getElementById('speed'); if (!sp) return null; fgEl = D.getElementById('spd-fuel') || D.createElement('small'); fgEl.id = 'spd-fuel'; fgEl.style.cssText = 'margin-left:8px;letter-spacing:0;text-transform:none'; sp.appendChild(fgEl); }
   if (!on || !(tank > 0)) { fgEl.style.display = 'none'; return fgEl; }
   const p = Math.round(Math.max(0, f) / tank * 100);
-  if (fgEl._p !== p) { fgEl._p = p; fgEl.textContent = '⛽ ' + p + '%'; fgEl.style.color = p <= FUEL.warn * 100 ? '#f87171' : ''; }
+  if (fgEl._p !== ic + p) { fgEl._p = ic + p; fgEl.textContent = ic + ' ' + p + '%'; fgEl.style.color = p <= FUEL.warn * 100 ? '#f87171' : ''; }
   fgEl.style.display = ''; return fgEl;
 }
+const battLoad = () => { try { const L = globalThis.localStorage, r = L?.getItem(BATT.key), v = +r; return r != null && Number.isFinite(v) && v >= 0 ? Math.min(BATT.kWh, v) : BATT.kWh * BATT.fast; } catch { return BATT.kWh * BATT.fast; } };
 const fuelLoad = () => { try { const v = +globalThis.localStorage?.getItem(FUEL.key); return Number.isFinite(v) && v >= 0 && globalThis.localStorage.getItem(FUEL.key) !== null ? Math.min(FUEL.tank, v) : FUEL.tank; } catch { return FUEL.tank; } };
 export default function make(__lib) {
 const { THREE, FleetSpecs, FLEET_ORDER, setFleetSpecs, steerRoad, fleetBrake, fleetNight, FleetModels, disposeObject3D, getSh, axes, fmt } = __lib;
@@ -180,6 +191,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     const weak = (c.hp ?? 100) < 30 ? .62 : 1, ai = c.ai, gk = ai ? 1 : roadGrip();
     if (gk < .5 && c._gw !== gk && abs(c.speed) > 3) { c._gw = gk; onToast?.(GRIP_MSG[gk <= GRIP.ice ? 'ice' : 'snow']); }
     c.vid = currentId; const fuelOn = !c.raceMode && !c.raceLock && !NO_FUEL.has(currentId); if (fuelOn) { c.tank ??= FUEL.tank; if (!Number.isFinite(c.fuel)) c.fuel = fuelLoad(); }
+    const evOn = c.ev = !c.raceMode && !c.raceLock && EV.has(currentId); if (evOn) { c.cap ??= BATT.kWh; if (!Number.isFinite(c.batt)) c.batt = battLoad(); }
     // 자동 주행(traffic autopilot): 조향,가속,제동을 아날로그 값으로 넣는다. 방향키를 누르면 즉시 수동으로 돌아간다.
     if (ai) { if (acc || brk || side || hand) { c.ai = null; c.onTakeover?.(); } else { steerIn = ai.st / spec.steer; acc = ai.a; brk = ai.b; } }
     if (!c.wrecked && (hand || brk && !touch?.reverse && c.speed >= 0)) fleetBrake.value = 1;
@@ -188,7 +200,7 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     const fx = -sin(c.yaw), fz = -cos(c.yaw), halfL = max(1, spec.length * .38), halfW = max(.4, spec.width * .45), cy = c.pos.y;
     const hSf = sAt(c.pos.x + fx * 2, c.pos.z + fz * 2, cy), hSb = sAt(c.pos.x - fx * 2, c.pos.z - fz * 2, cy), slope = abs(hSf - hSb) < 3.5 ? (hSf - hSb) / 4 : 0;
     // 최고속에 가까울수록 가속이 줄고, 발을 떼면 엔진 브레이크와 구름 저항으로 서서히 준다.
-    if (fuelOn && c.fuel <= 0 && acc > 0 && c.speed >= 0) acc = 0;
+    if ((fuelOn && c.fuel <= 0 || evOn && c.batt <= 0) && acc > 0 && c.speed >= 0) acc = 0;
     if (acc) c.speed += spec.accel * acc * min(1, 2 * gk) * (boost ? 1.98 : 1) * (c.speed > 0 ? 1 - .55 * min(1, c.speed / spec.maxSpeed) ** 2 : 1) * dt;
     if (brk) c.speed -= (c.speed > .3 ? spec.brake * 1.4 * gk : ai ? 0 : spec.accel * .65) * brk * dt;
     if (!acc && !brk || ai && !acc) c.speed = abs(c.speed) < .3 ? 0 : c.speed * pow(.78, dt) - Math.sign(c.speed) * .35 * dt;
@@ -220,7 +232,10 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
     }
     if (fuelOn && c.speed) { const f0 = c.fuel; c.fuel = max(0, f0 - fuelUse(c.speed * dt, globalThis.__game?.weather?.liveData?.tempC, currentId)); if (f0 > c.tank * FUEL.warn && c.fuel <= c.tank * FUEL.warn) onToast?.((globalThis.__i18n?.tr?.(FUEL_MSG.low) ?? FUEL_MSG.low).replace('{km}', Math.round(c.fuel * (KML[currentId] ?? FUEL.kmL) / coldK(globalThis.__game?.weather?.liveData?.tempC)))); if (f0 > 0 && c.fuel <= 0) onToast?.(FUEL_MSG.empty);
       if ((c._fs = (c._fs || 0) + dt) > 5) { c._fs = 0; try { globalThis.localStorage?.setItem(FUEL.key, c.fuel.toFixed(2)); } catch {} } }
-    if (!ai && ((c._fg = (c._fg || 0) + dt) > .5 || c._fgOn !== fuelOn)) { c._fg = 0; c._fgOn = fuelOn; fuelGauge(fuelOn, c.fuel, c.tank); }
+    if (evOn && c.speed) { const b0 = c.batt, T = globalThis.__game?.weather?.liveData?.tempC; c.batt = max(0, b0 - battUse(c.speed * dt, T)); const tr = m => globalThis.__i18n?.tr?.(m) ?? m;
+      if (b0 > c.cap * FUEL.warn && c.batt <= c.cap * FUEL.warn) onToast?.(tr(BATT_MSG.low).replace('{km}', Math.round(c.batt * BATT.kmK / evColdK(T)))); if (b0 > 0 && c.batt <= 0) { c.batt = BATT_SOS / BATT.kmK; onToast?.(tr(BATT_MSG.empty).replace('{km}', BATT_SOS)); }
+      if ((c._bs = (c._bs || 0) + dt) > 5) { c._bs = 0; try { globalThis.localStorage?.setItem(BATT.key, c.batt.toFixed(2)); } catch {} } }
+    { const gk = fuelOn ? 1 : evOn ? 2 : 0; if (!ai && ((c._fg = (c._fg || 0) + dt) > .5 || c._fgOn !== gk)) { c._fg = 0; c._fgOn = gk; fuelGauge(gk > 0, evOn ? c.batt : c.fuel, evOn ? c.cap : c.tank, undefined, evOn ? '🔋' : '⛽'); } }
     const hit = coll.push(c.pos, clamp(spec.width * .88, 1.1, 2.6), c.pos.y + .6);
     if (hit) {
       const closing = -(vx * hit.nx + vz * hit.nz);

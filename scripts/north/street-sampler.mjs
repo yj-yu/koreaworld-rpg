@@ -8,7 +8,7 @@ import { WORKER_TABLES } from '../../src/worker-tables.js';
 import { ROOF_PALETTE } from '../../src/chunk-format.js';
 
 let runWorker;
-export async function streetSampler(w,manifest,points,land=w.north){
+export async function streetSampler(w,manifest,points,land=w.north,onRoad){
   const collider=new ChunkCollider(), trees=[], keys=new Set();
   const chunks=new Map(),tiles=new Map(),active=new Map();
   for(const [x,z] of points) {
@@ -51,11 +51,13 @@ export async function streetSampler(w,manifest,points,land=w.north){
       for(const a of [dx,dx+(tx&1?1:-1)])for(const b of [dz,dz+(tz&1?1:-1)])
         if(a!==dx || b!==dz)extraDemBufs.push(await tile(a,b));
       result=null;
-      await runWorker({data:{type:'build',lod:'near',buffer:await chunk(tx,tz),nbBufs,demBuf,extraDemBufs}});
+      await runWorker({data:{type:'build',lod:'near',buffer:await chunk(tx,tz),nbBufs,demBuf,extraDemBufs,
+        crossing:w.north.crossing?.(tx,tz),walls:w.north.walls(tx,tz)}});
       assert.equal(result?.type,'built',result?.message);
       w.north.clearTrees(result);
       collider.setChunk(key,result.coll);
       collider.setRoad(key,result.road,result.roadSegs);
+      onRoad?.(result.road);
       active.set(key,{tx,tz,lod:'near',rs:result.roadSegs});
       for(const m of [result.trees0Mats,result.trees1Mats])if(m)
         for(let i=0;i<m.length;i+=16)trees.push([m[i+12],m[i+14]]);

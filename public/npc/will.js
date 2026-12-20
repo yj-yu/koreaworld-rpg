@@ -259,7 +259,7 @@ export async function createWill({ g, n, ci, b5 = [0, 0, 0, 0, 0], active = () =
   function pickShop(m, F, meal) {
     const { day, h, tb, p, area } = m;
     const base = new Map(), fresh = .25 * (1 + O * .5);
-    const cost = max(0, .35 + .12 * C) / max(4000, day * .5);
+    const cost = max(0, .45 + .12 * C) / max(4000, day * .5);
     const order = (k, board) => {
       const key = board || k;
       if (!m.orders.has(key)) m.orders.set(key, priceOf(k, F.fx, m, board));

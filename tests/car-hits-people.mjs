@@ -1,0 +1,189 @@
+// 차에 치이는 사람: 걸어가는 플레이어(교통 차에 치여 날아가 쓰러졌다 일어남, 못 본 운전자는 서지 않음),
+// 끌려 나온 운전자(플레이어 차에 치임), 뛰어 쫓는 경찰관(거리 시민과 같은 아바타).
+import assert from 'node:assert/strict';
+import * as THREE from '../src/three-ns.js';
+
+const el = () => ({ style: {}, firstChild: {}, lastChild: {}, classList: { contains: () => false }, append() {}, appendChild() {}, blur() {}, set textContent(v) {}, get textContent() { return ''; } });
+globalThis.document = { createElement: el, body: el(), activeElement: null, baseURI: 'http://x/', head: el() };
+globalThis.addEventListener = () => {};
+globalThis.dispatchEvent = () => {};
+globalThis.localStorage = { getItem: () => null, setItem() {} };
+globalThis.fetch = () => Promise.reject(new Error('offline'));
+const tick = () => new Promise(r => setImmediate(r));
+
+// 아바타 관리자 흉내: 거리 시민 한 벌(머리 뼈 하나)
+const made = [];
+const avatar = { makeDouble: async profile => {
+  const obj = new THREE.Group(), head = new THREE.Group(); head.name = 'Head'; head.position.y = 1.5; obj.add(head);
+  const d = { obj, profile, poses: [], step(dt, speed, key, pose) { d.poses.push({ speed, ...pose }); }, dispose() { d.gone = true; } };
+  made.push(d); return d;
+} };
+
+const scene = new THREE.Scene();
+const agent = { active: true, edge: {}, model: 'avante', len: 4.7, wid: 1.85, isBus: false, slot: 1, motion: new Float64Array(14) };
+const bus = { active: true, edge: {}, model: 'bus', len: 11, wid: 2.5, isBus: true, slot: 2, motion: new Float64Array(14) };
+bus.motion.set([0, 0, 0, 0, 40, 0, 40, 0, 1, 0], 0);
+const added = [];
+const wanted = { level: 0, add(n, why) { added.push([n, why]); }, tick() {}, clear() {} };
+const fleet = { currentSpec: null, currentId: 'avante', specs: { avante: { mass: 1.3 } }, root: new THREE.Group(), selectVehicle(id) { fleet.currentId = id; } };
+globalThis.window = globalThis;
+globalThis.__game = { traffic: { agents: [agent, bus], wanted }, fleet, scene, avatar, manifest: { origin: { lat: 37.5, lon: 127, kx: 88000, kz: 111000 } } };
+const st = { mode: 'walk', pos: new THREE.Vector3(), vy: 0, yaw: 0, onGround: true, camYaw: 0, camPitch: 0.3, car: { pos: new THREE.Vector3(60, 0, 60), yaw: 0, speed: 0 } };
+const person = new THREE.Group();
+person.userData = { la: new THREE.Group(), ra: new THREE.Group(), ll: new THREE.Group(), rl: new THREE.Group() };
+const { createCarjack } = await import('../public/carjack/carjack.js');
+const camera = new THREE.PerspectiveCamera(65, 16 / 9, .3, 24000);
+const cj = createCarjack({ THREE, st, keys: new Set(), camera, velVec: new THREE.Vector3(), toast() {}, getPerson: () => person, setMode: m => { st.mode = m; }, surfaceAt: () => 0, coll: { push: () => null } });
+await tick(); await tick();
+const dt = 1 / 60;
+// walking.js updateWalk: 앉은 자리(st.seat)가 있으면 걷기를 건너뛴다
+const walk = () => { if (!st.seat?.(dt)) st.onWalk(person, false); };
+
+// 1. 못 보고 오는 차: 60 m 안에 처음 들어올 때 한 번 정하고(약 12 %), 멀어지면 잊는다. 버스는 늘 선다
+agent.motion.set([0, 12, 0, 0, 0, 0, -50, 0, 1, 0], 0);
+let reck = 0, flips = 0;
+for (let i = 0; i < 2000; i++) {
+  agent.motion[6] = -50; walk(); const r = agent.reck; walk();
+  if (agent.reck !== r) flips++;
+  reck += r ? 1 : 0;
+  agent.motion[6] = -90; walk();
+  assert.equal(agent.reck, false, 'forgotten once far away');
+}
+console.log(`reckless share ${(reck / 20).toFixed(1)} %`);
+assert.ok(reck > 2000 * 0.07 && reck < 2000 * 0.18, 'about one car in eight does not see the player');
+assert.equal(flips, 0, 'decided once per approach');
+assert.equal(bus.reck, false, 'buses always stop');
+console.log('[PASS] reckless driver roll (once per approach, not buses)');
+
+// 2. 시속 43 km 차에 치인 플레이어: 날아가 구르고 쓰러졌다가 일어난다. 보통 운전자는 선다
+st.pos.set(0, 0, 0);
+agent.motion.set([0, 12, 0, 0, 0, 0, -4, 0, 1, 0], 0);
+walk(); agent.reck = false; // 다가올 때 한 번 정한 값을 이 시험에서는 '본 운전자'로 둔다
+let lying = 0, peak = 0, maxD = 0, upAt = 0;
+for (let i = 0; i < 60 * 12; i++) {
+  const m = agent.motion; if (!(m[2] > 0)) m[6] += m[1] * dt;
+  cj.update(dt); walk();
+  peak = Math.max(peak, st.pos.y); maxD = Math.max(maxD, st.pos.z);
+  if (person.rotation.x < -1.3) lying++;
+  if (lying && !st.seat && !upAt) upAt = i * dt;
+  assert.ok([st.pos.x, st.pos.y, st.pos.z].every(Number.isFinite));
+}
+console.log(`player hit at 12 m/s: thrown ${maxD.toFixed(1)} m, up to ${peak.toFixed(2)} m high, lay ${(lying * dt).toFixed(1)} s, up at ${upAt.toFixed(1)} s`);
+assert.ok(maxD > 4 && peak > 0.5, 'thrown by the bumper');
+assert.ok(lying * dt > 1.5, 'lies on the ground');
+assert.ok(upAt > 0 && Math.abs(person.rotation.x) < 1e-6 && !st.seat, 'gets up and walks again');
+assert.ok(agent.motion[2] > 0, 'a driver who saw the player stops');
+// 못 본 운전자는 치고 그대로 지나간다
+st.pos.set(0, 0, 0); agent.reck = true;
+agent.motion.set([0, 12, 0, 0, 0, 0, -4, 0, 1, 0], 0);
+let hitRun = 0;
+for (let i = 0; i < 60 * 8; i++) { agent.motion[6] += 12 * dt; cj.update(dt); walk(); if (st.seat) hitRun = 1; }
+assert.ok(hitRun && agent.motion[2] === 0 && !st.seat, 'hit and run, player back on foot');
+agent.reck = false;
+console.log('[PASS] player knocked down by traffic');
+
+// 3. 끌려 나온 운전자가 플레이어 차에 치인다
+agent.motion.set([0, 0, 0, 0, 3, 0, 0, 1, 0, Math.PI / 2], 0); agent.respawn = 0; agent.reck = false;
+fleet.currentSpec = { kind: 'car', length: 4.6, width: 1.85, height: 1.45, mass: 1.3 };
+st.pos.set(3, 0, -1.55);
+// 빼앗기 안내가 뜬 차의 운전자(순찰차면 경찰관)는 미리 받아 두고, 끌어낼 때 그 몸을 쓴다
+agent.police = true;
+const m0 = made.length;
+for (let i = 0; i < 30; i++) cj.update(dt);
+await tick(); await tick();
+assert.equal(made.length, m0 + 1, 'driver warmed while the prompt shows');
+assert.equal(made.at(-1).profile.colors.top, '#283e60', 'patrol car driver is an officer');
+assert.ok(cj.f(), 'carjack starts');
+await tick(); await tick();
+assert.equal(made.length, m0 + 1, 'the warmed officer is the one pulled out');
+const warmed = made.at(-1);
+for (let i = 0; i < 80 && st.mode !== 'drive'; i++) cj.update(.05);
+assert.equal(st.mode, 'drive');
+for (let i = 0; i < 40; i++) cj.update(.05); // 일어나서 쫓아온다
+const drv = scene.getObjectByName('carjack-driver');
+assert.ok(drv?.children.includes(warmed.obj), 'the officer pulled out has the warmed citizen avatar');
+const D = drv.position, fx = 1, fz = 0, C = st.car;
+C.yaw = Math.atan2(fx, fz) - Math.PI; C.pos.set(D.x - fx * 6, 0, D.z - fz * 6); C.speed = 11; C.kickX = C.kickZ = 0;
+const before = added.length; let flew = 0;
+for (let i = 0; i < 60 && !flew; i++) {
+  C.pos.x += fx * C.speed * dt; C.pos.z += fz * C.speed * dt;
+  cj.update(dt);
+  if (scene.getObjectByName('carjack-driver')?.rotation.x < -0.6) flew = 1;
+}
+assert.ok(flew, 'pulled-out driver knocked over by the player car');
+assert.ok(added.length > before && added.at(-1)[0] >= 1, 'wanted rises for hitting a person');
+console.log('[PASS] pulled-out driver can be run over');
+
+// 4. 뛰어 쫓는 경찰관은 거리 시민 아바타를 입는다
+const { createPoliceFoot } = await import('../public/traffic-ext/police-foot.js');
+const pscene = new THREE.Scene();
+const cop = { fr: 1, active: true, pursuit: 1, slot: 7, wid: 1.9, motion: new Float64Array(14) };
+cop.motion.set([0, 0, 0, 0, 10, 0, 0, 0, 1, 0], 0);
+globalThis.__game.st = { mode: 'walk' };
+const pf = createPoliceFoot({ THREE, scene: pscene, heightAt: () => 0, coll: null, cops: [cop], T: () => 1, lifeText: k => k, onToast() {}, WS: {}, unseen: () => true });
+const n0 = made.length;
+pf.frame(dt, 14, 0, 0, 1, null);
+await tick(); await tick();
+for (let i = 0; i < 30; i++) pf.frame(dt, 14, 0, 0, 1, null);
+const ofc = pscene.children.filter(o => o.name === 'police-officer');
+assert.equal(ofc.length, 2);
+const doubles = made.slice(n0);
+assert.equal(doubles.length, 2);
+for (const d of doubles) {
+  assert.equal(d.profile.colors.top, '#283e60', 'same uniform as the patrol officer');
+  assert.ok(ofc.some(o => o.children.includes(d.obj)), 'avatar attached');
+  assert.ok(d.poses.some(p => p.speed > 1), 'runs with the citizen walk cycle');
+}
+assert.ok(!ofc.some(o => o.children.some(c => c.isMesh)), 'no primitive body when the avatar loads');
+pf.dispose();
+assert.ok(doubles.every(d => d.gone), 'avatars released');
+console.log('[PASS] officers on foot wear the citizen avatar');
+
+// 5. 과속: 제한속도보다 20 km/h 넘게 달리는 것을 70 m 안의 순찰차가 보면 수배 +1 (30초에 한 번)
+{
+  const sig = (2166136261).toString(36) + ':0';
+  globalThis.innerWidth = 1280;
+  globalThis.fetch = async () => ({ json: async () => ({ n: 0, sig, v: [], s: '' }) });
+  const edge = { id: 0, vl: 50 / 3.6, vo: true, pts: [-40, 0, 0, 0, 40, 0], u: 0, v: 1, L: 400, dx1: 1, dz1: 0 };
+  const pc = { police: true, active: true, edge, motion: new Float64Array(14) };
+  const got = [];
+  const tr = { agents: [pc], graph: { edges: [edge], nodes: [] }, wanted: { add: (n, r) => got.push([n, r]) } };
+  const car = { pos: new THREE.Vector3(), speed: 0 };
+  const g0 = globalThis.__game;
+  globalThis.__game = { traffic: tr, st: { mode: 'drive', pos: car.pos, car }, fleet: { currentSpec: { kind: 'car' } }, manifest: { mapRoads: [] } };
+  const { createStreetTraffic } = await import('../public/carjack/street-traffic.js');
+  const ST = createStreetTraffic();
+  const run = async s => { for (let i = 0; i < 10 * s; i++) { ST.update(0.1); if (i % 10 === 0) await tick(); } };
+  pc.motion[4] = 40;
+  car.speed = 65 / 3.6; await run(2);
+  assert.equal(got.length, 0, '65 in a 50 zone is under the threshold');
+  car.speed = 80 / 3.6; await run(2);
+  assert.equal(got.length, 1, '80 in a 50 zone seen by police: +1');
+  await run(10);
+  assert.equal(got.length, 1, 'once per 30 s');
+  pc.motion[4] = 120; await run(30);
+  assert.equal(got.length, 1, 'no police within 70 m, no star');
+  pc.motion[4] = 40; await run(2);
+  assert.equal(got.length, 2);
+  globalThis.__game = g0;
+  console.log('[PASS] speeding seen by police raises the wanted level');
+}
+
+// 6. 순찰차는 1 km 안에서 건물에 가리지 않으면 플레이어를 본다(수배가 식지 않음). 가리면 못 본다
+{
+  const { createPursuit } = await import('../public/traffic-ext/pursuit.js');
+  const wall = { push: p => (p.x > 400 && p.x < 420 ? { nx: 1, nz: 0 } : null) }; // x 400 ~ 420 m에 건물 하나
+  const pc = { police: true, active: true, pursuit: true, motion: new Float64Array(14) };
+  const WS = { seeR: 1000, heli: 9, free: 9, speed: [0, 19] };
+  const noop = () => {};
+  const ctx = [THREE, new THREE.Scene(), () => 0, wall, false, WS, [], [], new Map(), noop, noop, noop, noop, noop, noop,
+    noop, () => true, () => true, () => false, () => true, noop, noop, [pc], [150, 360], k => k, noop, () => 1, () => null, noop, null];
+  const PU = createPursuit(ctx);
+  const see = (x, z) => { pc.motion[4] = x; pc.motion[6] = z; PU.frame(0.6, 0, 0, 0, 1, { yaw: 0, speed: 0 }); return PU.sees; };
+  assert.equal(see(0, 900), true, 'a patrol car 900 m down an open road sees the player');
+  assert.equal(see(0, 1100), false, 'not beyond 1 km');
+  assert.equal(see(800, 0), false, 'a building in between hides the player');
+  assert.equal(see(300, 0), true);
+  PU.dispose();
+  console.log('[PASS] patrol cars see the player up to 1 km unless a building is in between');
+}

@@ -83,10 +83,11 @@ export const moveDay = (t = Date.now()) => {
   return (mvV = Math.min(1, (sonEomneun(t) ? MOVE_DAY.son : 0) + (wd === 6 ? MOVE_DAY.sat : wd === 0 ? MOVE_DAY.sun : 0) + (k.getUTCDate() > last - 3 ? MOVE_DAY.end : 0)));
 };
 // 항만 밖 고속도로 화물: 컨테이너 트레일러('port' 차)는 항만 근처가 아니면 지방 고속도로(c 0)만 달리는 장거리 화물차가 된다. 고속도로 차종은
-//   승용차뿐이라 화물이 거의 없었다(전국 차종 구성 화물 25 %, 국토교통부 도로교통량 통계 2025). 낮(6~22시)은 모두, 밤과 쉬는 날은 칸 셋 중 하나만
-//   (추정: 고속도로 화물차 시간대 자료 없음), 명절 당일은 쉼. HAUL_PORT_R m 안이면 항만 왕복(portTrip)을 그대로.
+//   승용차뿐이라 화물이 거의 없었다(전국 차종 구성 화물 25 %, 국토교통부 도로교통량 통계 2025). 낮(6~22시)은 칸 둘 중 하나, 밤과 쉬는 날은
+//   칸 여섯 중 하나만(추정: 고속도로 화물차 시간대 자료 없음; 여섯 대가 모두 달리면 천안 부근 경부선 차의 20 %가 트레일러였다. 트랙터 트레일러는
+//   화물차 가운데 일부일 뿐이다), 명절 당일은 쉼. HAUL_PORT_R m 안이면 항만 왕복(portTrip)을 그대로.
 export const HAUL_PORT_R = 5000;
-export const haulOn = (h, slot = 0) => lunarPhase() !== 2 && (h >= 6 && h < 22 && !restDay() || slot % 3 === 0);
+export const haulOn = (h, slot = 0) => lunarPhase() !== 2 && (h >= 6 && h < 22 && !restDay() ? slot % 2 === 0 : slot % 6 === 0);
 export const restDay = () => { const w = globalThis.__game?.weekday, n = Date.now(); if (n - rdT > 5000 || w !== rdW) { rdT = n; rdW = w; rdD = dayType(); rdV = rdD === 'rest'; } return rdV; };
 // 평일(토요일도 아님): 우편 집배
 export const workDay = () => (restDay(), rdD === 'wd');

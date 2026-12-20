@@ -13,9 +13,9 @@ TOWERS = [
 ]
 
 # Edges of the glazed arcade and of the terraced roof behind it.
-SOUTH = [(-35.4, -19.7, 1.6, 11.8, 16), (-19.7, 14.8, 1.6, 11.8, 20),
-         (14.8, 29.6, 1.6, 11.8, 16)]
-CENTER = [(-10.5, 5.1, -7.7, 1.6, 20), (-10.5, 5.1, -16.9, -7.7, 16)]
+SOUTH = [(-35.4, -19.7, 1.6, 11.8, 16.06), (-19.7, 14.8, 1.6, 11.8, 20.06),
+         (14.8, 29.6, 1.6, 11.8, 16.06)]
+CENTER = [(-10.5, 5.1, -7.7, 1.6, 20.06), (-10.5, 5.1, -16.9, -7.7, 16.06)]
 WIDTH, DEPTH = 3.14, 3.08
 
 
@@ -33,7 +33,11 @@ def terraces():
 def boxes():
     for inner, front, steps in TOWERS:
         for i, (outer, back) in enumerate(steps):
-            yield min(inner,outer), max(inner,outer), back, front, 144-4*i
+            # Match the stepped roof and service deck in gen_a66. The
+            # highest red obstruction lights remain at 144 m on the first
+            # section; the local roof surface below them is 142.62 m.
+            top = [144, 135.47, 131.38, 127.29, 123.20, 119.11][i]
+            yield min(inner,outer), max(inner,outer), back, front, top
             inner = outer
     yield from SOUTH
     yield from CENTER

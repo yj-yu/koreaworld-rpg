@@ -20,6 +20,8 @@
 
 ### 세상을 이해하기
 
+같은 시민의 하루를 웹과 PC에서 이어 가는 [클라이언트 개발 계획](CLIENTS.md#한국어)이 있습니다. 시간, 행동과 결과는 공유하고 기기마다 다른 조작과 화면으로 그 세계를 보여 줍니다.
+
 지도만 있는 디지털 트윈은 텅 빈 무대입니다. KO-OP의 한국은 그 무대 위에서 계속 살아 있으려고 합니다.
 
 - 지형, 도로, 건물, 간판은 전국 17개 시도가 하나의 세계로 이어져 있고, 지금은 서울이 가장 자세합니다. 나머지 지역도 같은 수준까지 채워 가는 중입니다.
@@ -92,6 +94,8 @@ Browsers and phones have hardware limits, of course. Finding and proposing ways 
 The exception is game allowance. The god's powers (possessing citizens, the Sky Suit, changing the sky and time, the what-if time machine, the rocket) and conveniences such as teleporting or quests are play. The world those powers act on, the simulation of citizens, traffic, the economy, population and public services, is built with the mindset of building the real world.
 
 ### Understanding the world
+
+The [client plan](CLIENTS.md#english) follows a citizen's day across web and PC. The clients share time, actions and outcomes while each has its own controls and presentation.
 
 A digital twin that is only a map is an empty stage. KO-OP's Korea tries to stay alive on that stage.
 

@@ -31,14 +31,57 @@ export function edgeHere(ctx, x, z) {
   }
   return be;
 }
+// 주정차 위반(플레이어가 세워 두고 내린 차만): 주민신고 6대 구역 중 놀이에서 아는 곳(어린이보호구역 길, 버스정류소 10 m, 신호 교차로 모퉁이와
+//   횡단보도: 신호 반폭 + 5 m)에 차를 세우고 20 m 넘게 떨어져 있으면, 신고가 1분 간격 사진 2장으로 들어오는 데 PARK.wait초 걸린다고 보고(추정)
+//   한 번 과태료(승용, 도로교통법 시행령 별표 6, 행정안전부 2023-08 주민신고제 1분 통일): 어린이보호구역 8~20시 12만, 그 밖 4만 원. 사전 납부 20 % 감경.
+//   소화전, 인도는 자리 자료가 없어 뺌. 일반 길가 주차(고정 CCTV, 단속 요원)는 놀이에서 차를 아무 데나 내리므로 넣지 않음(단순화)
+//   전기차 충전구역(지방 충전소 칸, traffic-ext/fuel-stations.js evNear PARK.ev m 안): 일반차를 세우면, 전기차라도 급속 1시간을 넘기면 과태료 10만 원
+//   (환경친화적 자동차법, 서울시 미디어허브 2025 안내). 전기차 1시간은 세워 둔 시간(떨어져 있지 않아도) 기준
+export const PARK = { wait: 300, away: 20, bus: 10, corner: 5, sz: 120000, gen: 40000, moved: 1, ev: 5, evFine: 100000, evHour: 3600 };
+export const PARK_MSG = { sz: '🚫 어린이보호구역에 세운 차가 주민신고로 단속됐어요. 과태료 {w}원', bus: '🚫 버스정류소 앞에 세운 차가 주민신고로 단속됐어요. 과태료 {w}원', cross: '🚫 교차로 모퉁이, 횡단보도에 세운 차가 주민신고로 단속됐어요. 과태료 {w}원', evBay: '🔌 전기차 충전구역에 일반차를 세워 과태료 {w}원이 나왔어요', evLong: '🔌 급속충전 구역에 1시간 넘게 세워 둬 과태료 {w}원이 나왔어요', spend: '주정차 위반 과태료' };
+/** 차가 선 자리의 주민신고 구역: 'sz' | 'bus' | 'cross' | null. G는 교통 그래프(busStops [{x, z}], lights [[x, z, ..., 폭]]) */
+export function parkZone(ctx, G, x, z) {
+  const e = edgeHere(ctx, x, z); if (!e) return null;
+  if (e.szR || e.sz) return 'sz';
+  for (const b of G?.busStops || []) if (Math.hypot(b.x - x, b.z - z) < PARK.bus) return 'bus';
+  for (const L of G?.lights || []) if (Math.hypot(L[0] - x, L[1] - z) < (L[7] || 12) / 2 + PARK.corner) return 'cross';
+  return null;
+}
+export const parkFine = (k, h) => { const hh = ((h % 24) + 24) % 24; return k === 'sz' && hh >= SCAM.day[0] && hh < SCAM.day[1] ? PARK.sz : PARK.gen; };
 export function createSchoolCam() {
-  let acc = 0, px0 = NaN, pz0 = NaN, t = 0;
+  let acc = 0, px0 = NaN, pz0 = NaN, t = 0, pk = null;
   const seen = new Map(), stats = { checks: 0, inZone: 0, shots: 0, won: 0 };
+  const pay = (w, msg, ctx, ic, spend) => Promise.resolve().then(() => globalThis.__game?.ensureQuests?.()).then(q => {
+    const tr = s => globalThis.__i18n?.tr?.(s) ?? s, p = earlyPay(w), bal = q?.stats?.().won ?? 0, ok = q?.addWon && bal >= p && q.addWon(-p) !== false;
+    if (ok) { logSpend(ic, spend, p); stats.paid = (stats.paid || 0) + p; }
+    ctx.toast?.(msg + (ok ? tr(SCAM_MSG.early).replace('{p}', p.toLocaleString()) : q?.addWon ? tr(SCAM_MSG.short) : ''));
+  }, () => ctx.toast?.(msg));
+  // 세워 둔 차: 같은 자리(PARK.moved m 안)에 있는 동안 떨어져 있던 시간을 모은다. 자리를 옮기면 처음부터, 한 자리에서 한 번만
+  function park(span, x, z, h, ctx) {
+    const c = globalThis.__game?.st?.car, mode = globalThis.__game?.st?.mode;
+    if (ctx?.drive?.() || !c?.pos || mode !== 'walk' || SCAM_EXEMPT.has(c.vid)) { if (ctx?.drive?.()) pk = null; return; }
+    const cx = c.pos.x, cz = c.pos.z;
+    if (!pk || Math.hypot(cx - pk.x, cz - pk.z) > PARK.moved) pk = { x: cx, z: cz, t: 0, all: 0, done: false, bay: !!globalThis.__game?.fuelStationsOsm?.evNear?.(cx, cz, PARK.ev) };
+    if (pk.done) return;
+    if (pk.bay && c.ev && (pk.all += span) >= PARK.evHour) { pk.done = true; return fineMsg('evLong', PARK.evFine, ctx); }
+    if (Math.hypot(x - cx, z - cz) < PARK.away) return;
+    if ((pk.t += span) < PARK.wait) return;
+    stats.parkChecks = (stats.parkChecks || 0) + 1;
+    if (pk.bay && !c.ev) { pk.done = true; return fineMsg('evBay', PARK.evFine, ctx); }
+    if (pk.bay) return; // 전기차는 1시간까지 충전구역에 세워도 됨
+    pk.done = true; const k = parkZone(ctx, globalThis.__game?.traffic?.graph, cx, cz); if (!k) return;
+    fineMsg(k, parkFine(k, h), ctx);
+  }
+  function fineMsg(k, w, ctx) {
+    const tr = s => globalThis.__i18n?.tr?.(s) ?? s; stats.parked = (stats.parked || 0) + 1; stats.won += w;
+    pay(w, tr(PARK_MSG[k]).replace('{w}', w.toLocaleString()), ctx, k.startsWith('ev') ? '🔌' : '🚫', PARK_MSG.spend);
+  }
   return {
     stats,
     update(dt, x, z, h, ctx) {
       t += dt; acc += dt; if (acc < SCAM.every) return; const span = acc; acc = 0;
       const pv = Number.isFinite(px0) ? Math.hypot(x - px0, z - pz0) / span : 0; px0 = x; pz0 = z;
+      park(span, x, z, h, ctx);
       if (!ctx?.drive?.() || pv > 40 /* 순간이동 */ || SCAM_EXEMPT.has(globalThis.__game?.st?.car?.vid)) return;
       stats.checks++;
       const e = edgeHere(ctx, x, z); if (!e || !(e.szR || e.sz)) return;
@@ -48,11 +91,7 @@ export function createSchoolCam() {
       seen.set(e, t); stats.shots++; stats.won += w;
       const day = SCAM.sz.some(r => r[1] === w) && (((h % 24) + 24) % 24) >= SCAM.day[0] && (((h % 24) + 24) % 24) < SCAM.day[1], tr = s => globalThis.__i18n?.tr?.(s) ?? s;
       const msg = tr(day ? SCAM_MSG.day : SCAM_MSG.night).replace('{v}', kmh).replace('{w}', w.toLocaleString());
-      Promise.resolve().then(() => globalThis.__game?.ensureQuests?.()).then(q => {
-        const p = earlyPay(w), bal = q?.stats?.().won ?? 0, ok = q?.addWon && bal >= p && q.addWon(-p) !== false;
-        if (ok) { logSpend('📸', SCAM_MSG.spend, p); stats.paid = (stats.paid || 0) + p; }
-        ctx.toast?.(msg + (ok ? tr(SCAM_MSG.early).replace('{p}', p.toLocaleString()) : q?.addWon ? tr(SCAM_MSG.short) : ''));
-      }, () => ctx.toast?.(msg));
+      pay(w, msg, ctx, '📸', SCAM_MSG.spend);
     },
   };
 }

@@ -152,7 +152,17 @@ Suspend gameplay movement while a dialog is open. Contain focus and restore it o
 2. For substantial changes to layout, hierarchy, navigation, interaction or style, capture the existing screen before editing. Repeat under matching conditions, commit the images and bilingual README on the branch and link them from the PR following [AGENTS.md §6.1](../AGENTS.md#61-required-uiux-review). Include any existing flow substantially changed by a new feature. For [PR comparisons](changes/main-review/README.md), use the latest `origin/main` fetched before submission for Before and the feature branch for After. Record both commit IDs.
 3. **Request review from at least one Main Contributor and obtain explicit approval from at least one Main Contributor before merging through the PR.** If the Main Contributor requesting the work personally reviews and explicitly approves it, only the separate reviewer request is optional. Record that approval on the PR. The original request does not count as approval.
 
-### Local UI checks
+### UI checks in CI and locally
+
+`npm run ci:plan` reports UI coverage for changes to screens, HUD, menus, translations, checks and their configuration. The existing PR `verify` job and nightly or manual full runs reuse the build for `npm run ui:verify`. Documentation-only and unrelated terrain PRs skip this check.
+
+PRs check desktop and mobile in sequence for Korean and English. Every UI run checks the shared HUD and narrow desktop layout. It then opens the affected screens. For example, a phone-only change exercises messages and verifies that controls return after closing the phone. Changes to shared HUD, translations, shared styles or check configuration exercise all screens, as do nightly and manual full runs. To reproduce phone coverage locally, build first, then run `UI_AREAS=phone npm run ui:verify`.
+
+- Korean and English use the same citizen on desktop at 1280 × 720 and touch at 390 × 664. Walking also rotates to 844 × 390. Desktop clock and news targets are checked at ten widths from 320 to 1280px.
+- The route covers the citizen ID, walking, home interior, phone launcher and messages, menus, map, life, people, quests, search, driving, racing and restored controls. Game updates and browser layout run with 3D drawing suppressed for this check. The separate boot check exercises WebGL.
+- Fixed HUD collisions, screen overflow and failed actions block the job. World bubbles and transient prompts are excluded from collision checks. Design findings including touch targets under 44 × 44px and desktop secondary buttons under 36 × 36px are warnings. See the Actions summary for totals by language and the log for individual measurements. Visual review remains manual.
+
+### Full local UI checks
 
 Run the checks locally for affected screens. Install dependencies and prepare the game with `npm ci`, `npx playwright install chromium --only-shell` and `npm run build`.
 

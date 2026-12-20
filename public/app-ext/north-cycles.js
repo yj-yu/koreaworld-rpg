@@ -1,0 +1,195 @@
+// Anonymous ambient traffic on actual mapped paths. No trip or person is
+// added to the population simulation. Distances are in world metres.
+import {utilityBike,axle} from './north-utility-bike.js';
+const {abs,atan2,min,max,hypot,floor}=Math;
+const clamp=(x,a,b)=>max(a,min(x,b));
+
+export function cyclePath([one,...line],id) {
+  const points=[];
+  let x=0,z=0,length=0;
+  for(let i=0;i<line.length;i+=2){
+    const dx=line[i]*.1,dz=line[i+1]*.1;
+    if(i&&!dx&&!dz)continue;
+    if(i)length+=hypot(dx,dz);
+    x+=dx;z+=dz;
+    points.push({x,z,s:length});
+  }
+  // Local binary search keeps even the longest riverside path inexpensive.
+  function point(s) {
+    let lo=0,hi=points.length-1;
+    while(lo+1<hi){
+      const i=(lo+hi)>>1;
+      if(points[i].s<s)lo=i;else hi=i;
+    }
+    const a=points[lo],b=points[hi],t=clamp((s-a.s)/(b.s-a.s),0,1);
+    return {x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t};
+  }
+  function sample(s,dir) {
+    const a=point(s-1.5*dir),b=point(s+1.5*dir),c=point(s);
+    const l=hypot(b.x-a.x,b.z-a.z),dx=(b.x-a.x)/l,dz=(b.z-a.z)/l;
+    // In X east / Z south the right-hand side of a southbound bike is west.
+    const offset=one?0:.51;
+    return {x:(a.x+b.x+4*c.x)/6-dz*offset,z:(a.z+b.z+4*c.z)/6+dx*offset,dx,dz};
+  }
+  function nearest(px,pz) {
+    let d2=Infinity,s=0;
+    for(let i=1;i<points.length;i++){
+      const a=points[i-1],b=points[i],u=b.x-a.x,v=b.z-a.z;
+      const t=clamp(((px-a.x)*u+(pz-a.z)*v)/(u*u+v*v),0,1);
+      const q=(a.x+t*u-px)**2+(a.z+t*v-pz)**2;
+      if(q<d2){d2=q;s=a.s+t*(b.s-a.s);}
+    }
+    return {d2,s};
+  }
+  return {length,one,id,nearest,sample};
+}
+
+export function cyclists({T,scene,collider,rows}) {
+  const network=rows.map(cyclePath),group=new T.Group(),pool=[],rides=[];
+  group.name='KP cycleways';scene.add(group);
+  let last,elapsed=0;
+  function rebuild(x,z) {
+    rides.length=0;
+    for(const path of network){
+      const {s,d2}=path.nearest(x,z);
+      if(d2>238**2)continue;
+      // Stagger the first pass by direction and path. Keep its original
+      // phase when crossing a streaming boundary or pausing the game.
+      const {length,id,one}=path;
+      const count=max(1,Math.round(length/(one?132:204)));
+      if(!path.trips){
+        path.trips=[];
+        for(const dir of one?[1]:[1,-1]){
+          const speed=3.16+(id*7+dir*9+11)%14*.084;
+          const spacing=length/count;
+          const start=clamp(s+((id*53)%31-15)*dir-(dir<0?39:0),14,length-14);
+          for(let i=0;i<count;i++){
+            const seed=(id*73+31*i+(dir>0?0:62))>>>0;
+            path.trips.push({dir,speed,seed,path,phase:start+i*spacing-dir*elapsed*speed});
+          }
+        }
+      }
+      rides.push(...path.trips);
+    }
+  }
+  // A visible rider owns one mesh. Each model has deforming geometry,
+  // so never share its vertex buffer between two people at different phases.
+  function assign(trip,cold) {
+    let item=pool.find(q=>q.trip===trip&&q.cold===cold);
+    if(item)return item;
+    const style=trip.seed%4;
+    item=pool.find(q=>!q.keep&&q.style===style&&q.cold===cold);
+    if(!item){
+      if(pool.length>=5){
+        const old=pool.find(q=>!q.keep);
+        if(!old)return;
+        group.remove(old.mesh);old.mesh.geometry.dispose();old.mesh.material.dispose();
+        pool.splice(pool.indexOf(old),1);
+      }
+      const {geometry,pedal}=utilityBike(T,style,cold);
+      const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,alphaHash:true});
+      const mesh=new T.Mesh(geometry,material);
+      mesh.name='KP cyclist';mesh.receiveShadow=true;group.add(mesh);
+      item={mesh,pedal,cold,style};pool.push(item);
+    }
+    item.trip=trip;item.nextPedal=0;
+    return item;
+  }
+
+  // Sample a short regular profile on the same streamed terrain and raised
+  // paving as the walker. Interpolate between probes instead of scanning
+  // every sidewalk triangle twice on every animation frame.
+  function surface(trip,s,game) {
+    const i=floor(s*2),f=s*2-i;
+    const cache=trip.heights??=new Array(8);
+    function height(j){
+      const known=cache[j&7];
+      if(known?.j===j && known.until>elapsed)return known.y;
+      const {x,z}=trip.path.sample(j*.5,trip.dir);
+      if(game.streamer?.hasTerrainAt?.(x,z)===false)return NaN;
+      const ground=game.heightAt(x,z);
+      // A cycleway is a class 6 paved strip, not a pedestrian sidewalk.
+      // Probe the highest nearby solid surface, never the viaduct above it.
+      const path=collider?.roadAt?.(x,z,ground+.48)??-Infinity;
+      const y=path>ground&&path-ground<.48?path:ground;
+      cache[j&7]={j,y,until:elapsed+.9};
+      return y;
+    }
+    return height(i)*(1-f)+height(i+1)*f;
+  }
+  const visible=[];
+  function frame(now,pos,skyHour){
+    const dt=last==null?0:clamp((now-last)*.001,0,.18);
+    last=now;elapsed+=dt;
+    for(const q of pool){q.mesh.visible=false;q.keep=false;}
+    if(!rides.length)return;
+    const game=globalThis.__game;
+    if(!game?.heightAt)return;
+    const wx=game.weather,hour=skyHour??game.clockH?.()??12;
+    if(hour<5.5||hour>20.5||wx?.mode==='storm'||wx?.mode==='snow')return;
+    const low=game.mobile?.lowSpecActive,limit=low?2:5,range=low?88:132;
+    const cold=wx?.feelsC!=null?wx.feelsC<9:[11,0,1].includes(new Date().getUTCMonth());
+    visible.length=0;
+    for(const trip of rides){
+      if((hour<6.5||hour>19||wx?.mode==='rain') && trip.seed%3)continue;
+      const {dir,phase,speed,path}=trip;
+      const arc=phase+dir*speed*elapsed;
+      const s=arc-floor(arc/path.length)*path.length;
+      if(s<2||s>path.length-2)continue;
+      const p=path.sample(s,dir),d2=(p.x-pos.x)**2+(p.z-pos.z)**2;
+      if(d2>range*range)continue;
+      visible.push({trip,s,p,d2});
+    }
+    visible.sort((a,b)=>a.d2-b.d2);
+    let count=0;
+    for(const v of visible){
+      const {trip,p}=v;
+      if(count===limit)break;
+      // Respect a second public way crossing the first. Opposing travellers
+      // on the same two-way path already have their own side.
+      let clear=true;
+      for(let i=0;i<count;i++){
+        const q=visible[i];
+        if(q.trip.path!==trip.path&&(q.p.x-p.x)**2+(q.p.z-p.z)**2<3.2**2){clear=false;break;}
+      }
+      if(!clear)continue;
+      visible[count++]=v;
+      const item=pool.find(q=>q.trip===trip&&q.cold===cold);
+      if(item)item.keep=true;
+    }
+    let made=false;
+    for(let i=0;i<count;i++){
+      const {trip,s,p,d2}=visible[i],{path,dir,speed}=trip;
+      const front=surface(trip,s+dir*axle,game),rear=surface(trip,s-dir*axle,game);
+      if(!Number.isFinite(front+rear)||abs(front-rear)>.23)continue;
+      const existing=pool.find(q=>q.trip===trip&&q.cold===cold);
+      if(!existing&&made)continue;
+      const item=existing||assign(trip,cold);
+      if(!item)continue;
+      if(!existing)made=true;
+      const {mesh}=item;
+      item.keep=true;mesh.visible=true;
+      const d=Math.sqrt(d2),near=d<42;
+      mesh.castShadow=near;
+      mesh.position.set(p.x,(front+rear)*.5+.007,p.z);
+      const before=path.sample(s-dir*1.45,dir),after=path.sample(s+dir*1.45,dir);
+      const curvature=(before.dx*after.dz-before.dz*after.dx)/2.9;
+      const lean=clamp(atan2(speed*speed*curvature,9.81),-.13,.13);
+      mesh.rotation.set(-atan2(front-rear,2*axle),atan2(p.dx,p.dz),lean,'YXZ');
+      // Fade at survey gaps instead of jumping a river or making a U-turn.
+      const alpha=min(1,(s-2)/7,(path.length-s-2)/7,(range-d)/14);
+      mesh.material.opacity=alpha;
+      if(elapsed>=item.nextPedal){
+        item.pedal(s*dir);
+        item.nextPedal=elapsed+(near?0:d<83?.036:.075);
+      }
+    }
+  }
+  function dispose(){
+    scene.remove(group);
+    for(const {mesh} of pool){mesh.geometry.dispose();mesh.material.dispose();}
+    pool.length=rides.length=visible.length=0;
+    group.clear();
+  }
+  return {rebuild,frame,dispose};
+}

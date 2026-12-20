@@ -2,8 +2,8 @@
 <!-- A place, building color, campus, asset or code change. Coordinates or a screenshot help review. -->
 
 ## Checks
-- [ ] `npm run check` passes
-- [ ] `npm run perf:quick` passes
+- [ ] Reviewed `npm run ci:plan` and ran `npm run ci:related` for the changed features
+- [ ] Build, budget and boot checks pass for code or asset changes
 - [ ] Makes the game more real, faster or clearer, with nothing worse (merged work is credited in CONTRIBUTORS.md)
 - [ ] New data or assets have a compatible license (MIT, CC0-1.0, CC-BY-4.0, ODbL-1.0) and no personal information
 

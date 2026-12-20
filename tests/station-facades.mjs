@@ -37,18 +37,23 @@ async function load(id) {
 }
 
 const lg = await load('lg-twin-towers');
-for (const [left,right,back,front,top] of lg.site.coll.slice(0,17)) {
-  close(lg.cast((left+right)/2,210,(back+front)/2)[0].point.y, top, .16);
+for (const [i,[left,right,back,front,top]] of lg.site.coll.slice(0,17).entries()) {
+  const roofSurface = i === 0 || i === 6 ? 142.62 : top;
+  close(lg.cast((left+right)/2,210,(back+front)/2)[0].point.y, roofSurface, .16);
 }
 for (const i of [0,6]) {
-  assert.deepEqual(lg.site.coll.slice(i,i+6).map(box => box[4]), [144,140,136,132,128,124]);
+  assert.deepEqual(lg.site.coll.slice(i,i+6).map(box => box[4]), [144,135.47,131.38,127.29,123.2,119.11]);
+}
+for (const [x,z] of [[-38.9,-19.1],[-38.9,10.1],[-71.4,-19.1],[-71.4,10.1],
+                     [33.2,1.8],[33.2,30.8],[65.7,1.8],[65.7,30.8]]) {
+  close(lg.cast(x,210,z)[0].point.y, 144, .16); // Corner obstruction lights
 }
 const fki = await load('fki-tower');
-close(fki.cast(0,300,18.36)[0].point.y,245.47); // Parapet
-close(fki.cast(0,300,0)[0].point.y,245.26); // Drainage gap between racks
-close(fki.cast(37,40,3)[0].point.y,11.35,.25); // Raised link
+close(fki.cast(0,300,18.36)[0].point.y,244.83); // Edge rail on the curved crown
+close(fki.cast(0,300,0)[0].point.y,245.47); // Crown roof between the service racks
+close(fki.cast(37,40,3)[0].point.y,14.31,.25); // Raised glass bridge, roof line
 assert.equal(fki.cast(38,5,0,[0,0,1]).length,0);
-close(fki.cast(61,40,3)[0].point.y,16,.25);
+close(fki.cast(61,40,3)[0].point.y,28.07,.25); // Southeast tower wing above the arcade
 assert.ok(fki.cast(61,10,90,[0,0,-1])[0].distance < 34);
 const west = await load('galleria-west');
 const discs = west.byName('Pearl glazing').geometry;

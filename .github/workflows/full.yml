@@ -1,0 +1,92 @@
+name: Full regression
+on:
+  schedule:
+    - cron: '17 17 * * *' # 02:17 KST
+  workflow_dispatch:
+    inputs:
+      mode:
+        type: choice
+        description: Nightly sample, exhaustive suite, scenes, diagnostics, or long flight
+        default: full
+        options:
+          - nightly
+          - full
+          - scenes
+          - diagnostic
+          - flight-stress
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_OPTIONS: --max-old-space-size=2048
+
+jobs:
+  verify:
+    if: inputs.mode != 'scenes' && inputs.mode != 'flight-stress'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: ./.github/actions/verify
+        id: common
+        with:
+          mode: full
+      - name: Check every feature with representative locations
+        if: github.event_name == 'schedule' || inputs.mode == 'nightly'
+        run: npm run ci:nightly -- --hosted
+      - name: Check all locations and full simulations
+        if: inputs.mode == 'full' || inputs.mode == 'diagnostic'
+        run: npm run ci:full -- --hosted
+      - name: Check rendered terrain for bike paths, ferries and boats
+        if: ${{ !cancelled() && steps.common.outcome == 'success' }}
+        env:
+          TERRAIN_SCOPE: ${{ (github.event_name == 'schedule' || inputs.mode == 'nightly') && 'nightly' || 'full' }}
+        run: node scripts/ci-tests.mjs terrain "$TERRAIN_SCOPE"
+      - name: Check asset watermarks with Blender
+        if: ${{ !cancelled() && steps.common.outcome == 'success' }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends blender
+          node scripts/ci-tests.mjs blender
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 110
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Set up Playwright
+        run: |
+          python3 -m venv "$RUNNER_TEMP/pw-venv"
+          source "$RUNNER_TEMP/pw-venv/bin/activate"
+          pip install --disable-pip-version-check playwright
+          if [ ! -x /usr/bin/google-chrome ]; then playwright install chromium; fi
+          echo "$VIRTUAL_ENV/bin" >> "$GITHUB_PATH"
+      - name: Browser scenes, mobile and memory
+        if: inputs.mode != 'flight-stress'
+        id: scenes
+        run: npm run perf -- --scenes-only
+      - name: Sample flight streaming and GPU upload budgets
+        if: >-
+          !cancelled() &&
+          (github.event_name == 'schedule' || inputs.mode == 'nightly' || inputs.mode == 'diagnostic') &&
+          (steps.scenes.outcome == 'success' || (inputs.mode == 'diagnostic' && steps.scenes.outcome == 'failure'))
+        run: npm run perf -- --flight-only
+      - name: Long flight stress test
+        if: inputs.mode == 'flight-stress' || (inputs.mode == 'full' && steps.scenes.outcome == 'success')
+        run: npm run perf -- --flight-stress

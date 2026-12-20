@@ -36,6 +36,10 @@ OpenStreetMap에서 지붕이 표시된 승강장 319곳 중 보도와 지형을
 
 Of 319 explicitly roofed platforms on OpenStreetMap, 207 had room for shelters on the sampled ground. Of these, 119 carry a trolleybus tag and 88 a bus tag. Five have a mapped bench. The linked images inform the two frame styles. The paintings are original. The layout and materials are estimates and give no indication of current service. Geometry and artwork load only near relevant cells.
 
+평양 중앙광장 중심에서 북쪽으로 약 80m 걸어가면 차양 밑에서 신문을 읽거나 차를 기다리는 사람을 볼 수 있다. 옥류관과 보통문 근처에도 정류소가 있다. [거리 사진](NORTH_PHOTOS.md#stop-passengers)의 차림과 줄 서는 방향을 참고했다. 게임 시각 오전 6시부터 오후 8시 30분 전까지 정류소 76m 안에 들어가면 승객 모형을 읽는다. 의자가 표시된 다섯 곳에서만 사람이 앉는다. 승객은 별도 인구 기록이 없는 가상의 성인이다. 인원과 대기 시간은 연출이며 탑승 기능은 없다.
+
+Walk about 80 metres north from the centre of Pyongyang’s central square to see people waiting under the canopy and reading a newspaper. There are also shelters near Okryu Restaurant and Pothong Gate. [Street photographs](NORTH_PHOTOS.md#stop-passengers) informed their clothes and the direction of the queue. The figures load within 76 metres of a shelter from 06:00 until 20:30 in game time. Only the five stops with recorded benches have seated readers. These are fictional adults without population records. Crowd sizes and waiting times are illustrative. Boarding is unavailable.
+
 장소 검색에서 **곽산역**, **고읍역**을 고르면 승강장 쪽에서 역사를 바라본다. 곽산의 본관과 신호 건물은 OSM 외곽선을 따른다. 고읍은 선로 위의 역 지점만 있어서 2025년 6월과 9월, 2026년 5월 Sentinel-2 51SXD 영상의 밝은 띠와 선로 방향으로 본관의 중심과 길이를 추정했다. 지도에 `footprintEstimated`를 기록한다.
 
 Search for **Kwaksan Station** or **Koup Station** for a platform view. The two buildings at Kwaksan follow mapped outlines. At Koup, only the track node is mapped. The position and extent of the hall are estimated from the alignment of the tracks and a light strip in Sentinel-2 tile 51SXD in June and September 2025 and May 2026. The atlas marks this with `footprintEstimated`.
@@ -82,7 +86,81 @@ The [reference list](NORTH_REFERENCES.csv) groups maps, photographs and survey r
 
 The streams at Pakyon Falls, Kuryong Falls, Okryu Valley, Ryongyon Falls, Ullim Falls, Suyang Falls, Rimyongsu Falls and Pibong Falls move at close range. Photographs guide the shape of the rocks and channels. Flow speed and volume are estimates. Enabling reduced motion on the device keeps the water still.
 
+### 평양과 다른 지역의 옷차림 / Street clothes in Pyongyang and beyond
+
+평양역과 시내에서는 짙은 양복, 얇은 셔츠, 색이 다른 재킷과 치마를 볼 수 있다. 다른 시도에서는 회녹색과 흙빛 옷, 덮개 주머니가 달린 상의를 더 자주 입는다. 학생의 목수건, 어르신의 챙 달린 모자, 겨울의 두꺼운 옷과 스타킹도 가까이서 볼 수 있다. 행인의 차림과 등장 빈도는 [거리 사진](NORTH_PHOTOS.md#street-clothes)을 참고해 만든 연출이다. 사람들의 직업이나 인구 비중을 추정하는 자료로 쓰지 않는다.
+
+The anonymous walkers around Pyongyang Station and in the capital wear dark suits, shirts, jackets and skirts. Other regions favour more grey greens, earth tones and flap pockets. Look for school scarves, flat caps and the thicker coats and dark stockings in cold weather. Street photos inform these combinations. Clothing and frequency are illustrative. The characters have no individual records or employment data.
+
+북한의 첫 군중을 그릴 때만 `npc/north-wardrobe.js`를 요청한다. 기존 시민 아홉 종류의 뼈대에 맞춰 옷깃과 주머니를 붙인다. 남한에 돌아오면 전용 메시를 해제한다. 실황이나 기후 자료로 체감온도를 알 수 없으면 게임의 기존 월별 옷차림 기준을 따른다.
+
+Only the first northern crowd requests `npc/north-wardrobe.js`. Collars and pockets follow the bones on the nine shared citizen models. Each body keeps one draw range. Returning south releases the fitted meshes. Missing weather falls back to the same monthly clothing rules used elsewhere.
+
+### 옥류관 앞 교통보안원 / The traffic officer by Okryu Restaurant
+
+`옥류관`을 검색한 뒤 정문 앞의 옥류거리와 골목이 만나는 모퉁이로 걸어간다. 오전 7시부터 오후 6시 30분 전까지 폭풍이 없을 때 수신호를 하는 교통보안원이 보인다. 흰 제복과 짙은 푸른 제복, 두꺼운 깃이 달린 겨울 외투는 체감온도에 따라 바뀐다. 움직임 줄이기 설정을 켜면 신호봉을 내리고 선다.
+
+Search for `Okryu Restaurant` and follow the pavement in front of the entrance to the side road on Okryu Street. The officer gestures between 07:00 and 18:30 game time unless there is a storm. Perceived temperature selects a white jacket, a blue jacket or a winter coat with a heavy collar. With reduced motion enabled the baton stays lowered.
+
+[당시 거리 사진](NORTH_PHOTOS.md#okryu-traffic)을 참고해 창작한 익명 인물이다. 사진에 나온 차도에서 보도로 자리를 옮겼다. 위치와 등장 시간, 동작 순서는 연출이다. 실제 근무 현황을 나타내지 않으며 차의 주행이나 신호 체계를 바꾸지 않는다. 남한 주민 정보나 통계에 등록되지 않는다.
+
+The anonymous figure is based on [period street photographs](NORTH_PHOTOS.md#okryu-traffic). The game moves the officer from the roadway to the pavement. The location, schedule and sequence are illustrative. They convey no current staffing information and have no effect on driving, traffic lights or South Korean population records.
+
+### 만수대분수공원의 기념사진 / A wedding portrait in Mansudae Fountain Park
+
+`만수대분수공원`을 검색하면 만수대예술극장 앞의 낮은 산책로에서 시작한다. 비나 눈이 오지 않는 낮에는 석폭포 앞에서 기념사진을 찍는 신혼부부와 하객이 보인다. 신부의 연두색 저고리와 진분홍 치마, 고름과 치맛단을 가까이서 볼 수 있다. 사진사가 카메라를 내릴 때 사람들이 잠시 옆을 본다. 동작 줄이기를 켜면 촬영 자세를 유지한다.
+
+Search for `Mansudae Fountain Park` to start on the lower walk outside the theatre. On dry days a guest joins the newlyweds by the cascade. Look for a light green jeogori jacket, its ribbon ties and the folds in the bride's pink skirt. The group exchange glances when the photographer lowers the camera. With reduced motion they hold their pose.
+
+[공원과 결혼사진](NORTH_PHOTOS.md#park-portrait)을 참고해 만든 가상의 성인 네 명이다. 촬영 시간과 장소, 행동은 연출이다. 이 인물들에게는 시민 기록이나 통계가 없다. 게임 시각으로 오전 8시부터 오후 5시 30분 전까지 공원에 접근하면 별도 파일을 요청한다.
+
+The [photographs of weddings and the park](NORTH_PHOTOS.md#park-portrait) informed four fictional adult figures. The location within the park, hours and actions are illustrative. These figures have no citizen records and contribute no statistics. The game requests their separate file on approach between 08:00 and 17:30 game time.
+
+### 자전거로 오가는 사람들 / Everyday cyclists
+
+평양과 덕천 일대에서는 자전거를 타고 가는 익명의 행인을 볼 수 있다. 예를 들어 평양의 39.05331° N, 125.74451° E 부근이다. [공개 사진](NORTH_PHOTOS.md)에서 본 바구니와 짐받이, 옷차림을 참고해 직접 모델링했다. 앞뒤 바퀴가 놓인 노면의 높이를 따로 읽고 이동 거리에 맞춰 페달과 발, 바퀴를 움직인다.
+
+Look for cyclists on the paths around Pyongyang and Tokchon, for example near 39.05331° N, 125.74451° E in the capital. Baskets, racks and clothing are original models informed by [street photos](NORTH_PHOTOS.md). The two wheels follow the surface independently. Distance travelled drives the pedals, feet and spokes.
+
+공개 통행이 가능한 OSM 자전거길 중 차도, 건물, 철길, 지하도, 다리, 물가와 급경사 등을 피한 174개 구간 약 41.7km를 사용한다. 지도에 기록된 길에는 빈 곳이 있다. 인원과 시간, 속도, 계절별 복장, 운행 간격은 연출을 위한 추정이다. 북한의 인구나 교통량을 나타내지 않으며 남한 주민의 통계나 행동에 영향을 주지 않는다.
+
+The sample covers 174 sections, about 41.7 km, of public OSM cycleways. It omits road and rail crossings, buildings, tunnels, bridges, wet ground and steep terrain. Coverage is incomplete. Rider counts, hours, speeds, seasonal clothes and intervals are estimates for the scene. These anonymous riders do not measure population or traffic volume or enter the South Korean simulation.
+
+북한에 들어온 뒤 근처에 해당 구간이 있을 때만 `north/cycles.bin`과 자전거 모델 코드를 불러온다. 화면 주위에 최대 다섯 명, 저사양 설정에서는 두 명까지 그리며 구역을 벗어나면 해제한다.
+
+After entry in the north, only nearby paths trigger `north/cycles.bin` and the rider code. Up to five riders appear nearby, or two on low-spec devices. Leaving the area releases their meshes.
+
+지도에서 `자전거 임대소`나 `자전거 보관소`를 검색하면 광복거리와 광복다리 일대의 세 곳을 찾아갈 수 있다. 외관과 정차한 자전거를 볼 수 있다. 대여 기능은 없다.
+
+Search for `bicycle rental` or `bicycle parking` to visit the three sites around Kwangbok Street and Kwangbok Bridge. The models show the exterior and the parked bicycles. Rentals are unavailable.
+
+### 비무장지대 둘러보기 / The demilitarized zone
+
+지도에서 `비무장지대`로 검색하면 가상의 경관 세 곳으로 갈 수 있다. 서부의 갈대밭을 지나 돌벽 초소로 가거나, 중부의 철문을 지나 오래된 석축을 살펴보거나, 동부 산길의 소나무 사이로 계단을 오를 수 있다. 판문점 회담장 사이에는 걸어서 지나는 낮은 경계턱이 있다.
+
+Search for `DMZ` to visit three fictional scenes. Walk past the western reeds to a stone watch house, inspect the weathered gate and old masonry on the central plain, or take the eastern mountain steps among the pines. A low sill runs between the meeting rooms at Panmunjom.
+
+[정전협정 제1조](https://www.archives.gov/milestone-documents/armistice-agreement-restoration-south-korean-state)의 양쪽 2 km를 참고했다. 게임의 행정 경계를 단순화한 약 244 km의 선을 따라 노란 표지판을 세우고 양쪽에 철책을 그린다. 표지판 간격과 철책의 열린 부분은 게임용 설정이다. 세 초소의 위치와 배치도 창작했다. 실제 시설이나 출입 경로를 안내하는 자료로 쓸 수 없다.
+
+The game follows Article I of the armistice for the approximate 2 km on each side. A simplified line about 244 km long through the game's administrative map guides the yellow markers and two fence lines. Marker intervals, gaps, guard posts and layouts are invented for play. This depiction cannot identify real installations or routes.
+
+서부와 중부의 겨울 들판에서는 목을 숙여 먹이를 찾는 두루미와 재두루미를 볼 수 있다. 가까이 가면 고개를 들고 한 쌍이 차례로 떠오른다. 장소와 마릿수, 행동은 연출이다. [사진과 자연사 자료](NORTH_PHOTOS.md#dmz)에는 깃털과 날개 동작을 그릴 때 살펴본 종별 자료가 있다.
+
+Red-crowned and white-naped cranes forage in the western and central fields in winter. As the player approaches they look up and take off a moment apart. Locations, numbers and behaviour are illustrative. See the [photographs and field guides](NORTH_PHOTOS.md#dmz) for plumage and wing references.
+
+동부 초소의 앞 계단에서 왼쪽으로 돌아 바깥 계단을 오르면 전망실이 있다. 긴 나무 의자 사이에서 소나무 숲을 바라보거나, 안쪽 책상에 놓인 관찰 수첩과 보온병을 찾아보자. 계단과 실내는 게임을 위해 창작했다.
+
+Turn left on the first terrace of the eastern post and follow the outside stairs to the viewing room. Look out over the pines from between the wooden benches, or find the notebook and flask on the desk. The stairs and interior were invented for the game.
+
+동부 산길의 낮은 바위에는 산양이 한 마리 있다. 바위에서 풀을 뜯다가 사람이 다가오면 고개를 들고 귀를 움직인다. 동부의 가상 초소에 가까워져야 모델을 불러온다. 이 장면은 실제 관측지나 개체 수를 나타내지 않는다.
+
+On the eastern path a long-tailed goral browses on a ledge. Approach and watch it raise its head, turn and flick its ears. Its model loads only near the fictional eastern post. The encounter is illustrative and gives no information about real sightings or population size.
+
 ## 휴전선과 메모리 / Crossing and memory
+
+경계 가까이에서만 `dmz/`의 경관을 받는다. 철책은 지면의 높이를 따르며 길과 수면을 비운다. 북한 전용 지도와 초소는 기존 진입 동의를 거친다. 북쪽을 불러오기 전에는 북측 철책을 그리지 않는다. 화면에서 멀어진 경관은 지오메트리와 충돌 영역을 회수하고, 지대를 벗어나면 공용 무늬와 새의 동작 자료도 해제한다.
+
+Only the approach to the border requests the `dmz/` scenery. Fences follow the ground and leave roads and water clear. The existing confirmation controls access to KP maps and guard posts. The northern fence appears only while the KP provider is active. Distant geometry and collision shapes are released as the player moves. Leaving the area also releases the shared texture and bird pose data.
 
 남한에서 시작할 때 북쪽 지형, 시설, 교통 자료를 받지 않는다. 전국 지도와 지명 검색에는 외곽선과 이름을 담은 작은 목록을 쓴다. 경계에 접근하면 250 m 간격의 분류표로 이동할 지역을 판단한다. 게임 경계는 행정구역 자료를 바탕으로 그린 근삿값이다. 실제 휴전선이나 통행 가능 구간을 안내하지 않는다.
 
@@ -112,9 +190,9 @@ Walking views are sampled at 25 cm intervals along the 7 m camera arm. The playe
 
 The walking camera moves closer when a landmark wall would obscure the character. Loaded districts keep a local index of walls in 64 m cells and release it on departure. The camera checks the vertical limits of raised galleries and bridge spans so it can still look underneath.
 
-북한의 행인은 이름, 가구나 인구 통계 없이 주변 보도와 광장을 걷는 배경 인물이다. 광장의 동선은 건물과 계단의 배치를 따라 추정했다. 차도 가장자리와 보행로 중심선 사이에 1.1m 이상을 두고, 보행 폭 안에서 단차와 충돌을 검사한다. 두만강역 앞 93호선은 폭 표기가 없어 사진의 계단과 도로 배치를 기준으로 왕복 6m로 추정했다. 보행자 수는 시간대와 화면 성능에 따라 달라지며 실제 유동 인구를 나타내지 않는다. 남한 주민에게 적용하는 생활 계획과 집계에는 포함하지 않는다.
+북한의 행인은 이름, 가구나 인구 통계 없이 주변 보도와 광장을 걷는 배경 인물이다. 광장의 동선은 건물과 계단의 배치를 따라 추정했다. 평양역과 중앙광장에서는 차도 사이로 이어지는 보행 공간에도 길을 냈다. 낮에 도착하면 기존 행인 중 한 명이 가까운 보행로에서 출발한다. 차도 가장자리와 보행로 중심선 사이에 1.1m 이상을 두고, 보행 폭 안에서 단차와 충돌을 검사한다. 두만강역 앞 93호선은 폭 표기가 없어 사진의 계단과 도로 배치를 기준으로 왕복 6m로 추정했다. 보행자 수는 시간대와 화면 성능에 따라 달라지며 실제 유동 인구를 나타내지 않는다. 남한 주민에게 적용하는 생활 계획과 집계에는 포함하지 않는다.
 
-Anonymous walkers in KP follow sidewalks and estimated paths through plazas. Checks allow at least 1.1 m between the plaza paths' centre lines and the edges of driving lanes. They also sample steps and obstacles across the walking strip. The unmarked stretch of Route 93 at Tumangang station has an estimated width of 6 m based on the entrance apron and steps. The number of walkers varies with the time of day and the performance setting. They represent no census count. They have no name or household and stay outside KR residents' schedules and statistics.
+Anonymous walkers in KP follow sidewalks and estimated paths through plazas. At Pyongyang Station and Central Square, the routes include paved areas between lanes. On daytime arrivals one of the expected walkers starts on a nearby path. Checks allow at least 1.1 m between the plaza paths' centre lines and the edges of driving lanes. They also sample steps and obstacles across the walking strip. The unmarked stretch of Route 93 at Tumangang station has an estimated width of 6 m based on the entrance apron and steps. The number of walkers varies with the time of day and the performance setting. They represent no census count. They have no name or household and stay outside KR residents' schedules and statistics.
 
 입체 전시는 고른 전시 한 건의 모듈만 따로 읽고 화면을 조작할 때만 다시 그린다. 혼자 플레이할 때는 그동안 야외 장면의 진행을 멈춘다. 창을 닫으면 전시용 렌더러와 텍스처를 해제하고 야외 장면을 이어서 그린다.
 
@@ -156,9 +234,9 @@ The combined OSM and Overture derived vector database is available under ODbL 1.
 
 Six lanes are mapped on Ponghwa Street. One supplementary footprint extending about 8.5 m into the estimated carriageway is omitted. The 10 m satellite pixels cannot resolve the exact kerb line.
 
-건물 외곽선에서 만든 입체 1,252,199개에는 한 건물의 여러 부분도 포함된다. 지붕색은 지도에 기록된 값을 우선한다. 평양 주변의 계절별 분광 자료로 82,450개를, Sentinel-2 영상 23장의 원래 10 m 격자로 504,587개를 분류했다. 두 번째 방식은 구름, 그림자, 물, 눈 등을 거르고 65 m² 이상인 건물에서 화소 중심이 원래 외곽선과 잘라낸 부분 안에 함께 들어가야 한다. 10 m 화소 안에 지붕 두 개나 마당이 섞일 수 있다. 개성 구시가지 일부는 사진에 맞춰 회색 계열을 짙은 기와색으로 보정했다.
+건물 외곽선에서 만든 입체 1,252,197개에는 한 건물의 여러 부분도 포함된다. 지붕색은 지도에 기록된 값을 우선한다. 평양 주변의 계절별 분광 자료로 82,450개를, Sentinel-2 영상 23장의 원래 10 m 격자로 504,587개를 분류했다. 두 번째 방식은 구름, 그림자, 물, 눈 등을 거르고 65 m² 이상인 건물에서 화소 중심이 원래 외곽선과 잘라낸 부분 안에 함께 들어가야 한다. 10 m 화소 안에 지붕 두 개나 마당이 섞일 수 있다. 개성 구시가지 일부는 사진에 맞춰 회색 계열을 짙은 기와색으로 보정했다.
 
-The 1,252,199 volumes include separate parts of larger buildings. Tagged roof colours take precedence. Seasonal spectral data around Pyongyang supplied 82,450 classifications. Native 10 m pixels from 23 Sentinel-2 scenes supplied 504,587 more. The second method masks clouds, shadow, water and snow and requires at least 65 m² of roof with the pixel centre inside both the source outline and the clipped part. A pixel can still include two roofs or a yard. Some grey roofs in old Kaesong receive a darker tile colour based on street photographs.
+The 1,252,197 volumes include separate parts of larger buildings. Tagged roof colours take precedence. Seasonal spectral data around Pyongyang supplied 82,450 classifications. Native 10 m pixels from 23 Sentinel-2 scenes supplied 504,587 more. The second method masks clouds, shadow, water and snow and requires at least 65 m² of roof with the pixel centre inside both the source outline and the clipped part. A pixel can still include two roofs or a yard. Some grey roofs in old Kaesong receive a darker tile colour based on street photographs.
 
 태천 양화사 연못가와 백마산성 현충사의 비탈은 같은 표면을 계절별로 다르게 그린다. 위도와 높이에 따라 가을에는 풀이 누렇게 변한다. 눈이 쌓이면 날씨 모형이 추정한 설선 위로 150m에 걸쳐 완만한 지면부터 밝아진다. 목재, 기와와 석축의 색은 그대로 둔다. 실제 눈의 깊이를 측정한 값은 아니다.
 
@@ -208,8 +286,13 @@ python "$tools/calibrate.py"
 python "$tools/buildings.py" --jobs 2
 python "$tools/fronts.py"
 python "$tools/atlas.py"
+python "$tools/dmz.py"
 python "$tools/shelters.py"
+python "$tools/cycles.py"
 node "$tools/models.mjs"
+node "$tools/park-portrait.mjs"
+node "$tools/stop-passengers.mjs"
+node "$tools/okryu-signal.mjs"
 python "$tools/transit.py"
 node "$tools/transit-models.mjs"
 node "$tools/trolley-model.mjs"

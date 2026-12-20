@@ -32,7 +32,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 assert.ok(nRoads > 1000, `real Seomyeon near chunks carry city roads (${nRoads})`);
@@ -82,8 +82,11 @@ globalThis.__game = { hour: 13, weekday: 3 };
 for (let k = 0; k < 120; k++) { frame(); if (k % 10 === 0) await new Promise(r => setTimeout(r, 5)); }
 // 1) the regional graph's edges round the junction carry the zone weight
 const KE = T.graph.edges.filter(e => e.kr && !e.dead), inZ = KE.filter(e => e.jw >= 0.99), outZ = KE.filter(e => Math.hypot(e.mx - X, e.mz - Z) > 1200);
-assert.ok(inZ.length >= 20 && outZ.length && outZ.every(e => !e.jw), `zone edges ${inZ.length}, none far away`);
-console.log(`[PASS] 1. ${inZ.length} regional edges in the Seomyeon zone, ${outZ.length} beyond 1.2 km unflagged`);
+// Ramp merges carry their own weight even beyond the junction zone.
+const merges = new Set(KE.filter(e => e.jr).map(e => e.v));
+const rampWeight = e => e.jw === RX.RAMP_JW && (e.jr || e.c === 1 && e.w >= RX.RAMP_MAIN_W && (merges.has(e.u) || merges.has(e.v)));
+assert.ok(inZ.length >= 20 && outZ.length && outZ.every(e => !e.jw || rampWeight(e)), 'no junction congestion leaks beyond the zone');
+console.log('[PASS] 1. Seomyeon congestion stays local apart from weighted ramps and merges');
 // 2) traffic in the zone by hour: mean speed of cars on full-zone edges, cars standing (queues), and the fastest car there
 const inside = a => a.active && !a.isBus && !a.hw && !a.police && !a.emg && a.edge?.jw >= 0.99;
 const res = {};

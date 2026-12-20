@@ -523,11 +523,13 @@ export function* planSignsGen(shops, ctx) {
     if (!scored.length) continue;
     // 업종 6 = 건물 이름(Overture): 꼭대기가 아니라 1층 출입구 위 작은 금속 명판으로(벽 간판 다음에 배치)
     if (cat === 6) { plq.push([scored, name]); continue; }
-    const hwR = clamp(name.length * .2 + .55, 1.1, 2.4);
+    // 브랜드 간판의 실제 폭은 worker가 만든 1층 상가 벽에서만. 랜드마크 GLB 등 다른 벽은 기둥, 문을 가릴 수 있어 기존 폭
+    const hw0 = clamp(name.length * .2 + .55, 1.1, 2.4), hwB = BRAND_STYLE[name]?.[2]?.w || hw0, hwOf = f => f[12] ? hwB : hw0;
     let sl = 0;
     // Keep one extra fallback face for tenants displaced by the host preference.
-    for (let k = 0; k < Mmin(7, scored.length) && !sl; k++) sl = tryPlace(scored[k][1], scored[k][2], hwR, .76, 1, .3) || (k < 2 && scored[k][1][12] && tryPlace(scored[k][1], scored[k][2], hwR, .72, 2, .3));
-    if (sl ||= !scored[0][1][12] && tryPlace(scored[0][1], scored[0][2], hwR, .72, 2, .3) || tryPlace(scored[0][1], scored[0][2], hwR, .70, 3, .3)) {
+    for (let k = 0; k < Mmin(7, scored.length) && !sl; k++) { const f = scored[k][1]; sl = tryPlace(f, scored[k][2], hwOf(f), .76, 1, .3) || (k < 2 && f[12] && tryPlace(f, scored[k][2], hwB, .72, 2, .3)); }
+    const f0 = scored[0][1];
+    if (sl ||= !f0[12] && tryPlace(f0, scored[0][2], hw0, .72, 2, .3) || tryPlace(f0, scored[0][2], hwOf(f0), .70, 3, .3)) {
       sl.push(cat, name, 1);
       placed.push(sl);
       if (uv && sl[6] === 1 && sl[0][12]) packed = putRoom(packed, posA.length, uv, sl[0], sl[1], cat, name);
@@ -634,10 +636,22 @@ function writeSignBox(cx, cz, nx, nz, hw, yB, yT, frontD, ox, oy, W, H, idx, pos
 const _c = new THREE.Color(), _uv = [0, 0, 0, 0], _su = [0, 0];
 const lin = (hex, k = 1) => { _c.set(hex); return [_c.r * k, _c.g * k, _c.b * k]; };
 
-// 프랜차이즈 간판 바탕,글자색(브랜드 대표색만, 로고 도형은 그리지 않음)
-// 프랜차이즈 대표색(판, 글자)은 public/data/sign-brands.json, streamer가 받아 setSignBrands로 넣음(번들 절약). 받기 전 간판은 기본 색
+// 프랜차이즈 공용 간판: 판과 글자 대표색, 실제 간판의 표기(영문 워드마크면 영문), 글자 묶음별 색, 가로 색 띠.
+// 심벌 도형도 글자와 같은 아틀라스에 그린다. streamer가 public/data/sign-brands.json을 받아 setSignBrands로 넣기 전에는 기본 색을 쓴다.
+// 값: [판, 글자, { t: 표기 또는 [[글자, 색], ...], s: [[아래, 위, 색], ...](판 높이 비율), w: 반폭 m, k: 글자 높이 비율, y: 글자 올림 비율, g: [[64칸 SVG 경로, 색], ...] 글자 앞 도형(겹쳐 그림) }] 또는 같은 브랜드의 다른 이름(문자열)
 let BRAND_STYLE = {};
-export const setSignBrands = o => { BRAND_STYLE = o || {}; };
+export const setSignBrands = o => {
+  BRAND_STYLE = {};
+  for (const k in o) {
+    const b = typeof o[k] === 'string' ? o[o[k]] : o[k], d = b?.[2];
+    if (!b) continue;
+    if (d?.t && !d.ch) {
+      d.ch = []; d.co = [];
+      for (const r of typeof d.t === 'string' ? [[d.t]] : d.t) for (const c of r[0]) { d.ch.push(c); d.co.push(r[1] || b[1]); }
+    }
+    BRAND_STYLE[k] = b;
+  }
+};
 
 const WIN_C = ['#fbf8f2', '#ffd43b', '#ff6b6b', '#fbf8f2', '#74c0fc', '#fbf8f2'];
 const NEON = /(노래|코인|PC|피씨|호프|포차|주점|모텔|클럽|펍|게임|당구|비어|맥주|BAR|Bar)/;
@@ -652,7 +666,7 @@ function signStyle(it) {
   // 건물 명판: 짙은 석재,금속 판에 황동 글자, 밤에도 거의 안 빛남
   if (fl === 7) return { style: 'halo', bg: '#45484d', face: '#ead7a0', lt: false, accent: '#45484d', aspect: 1 };
   if (fl === 6) return { style: 'bar', bg: '#202630', face: br ? (parseInt(br[0].slice(1, 3), 16) > 200 ? br[1] : br[0]) : '#f8f6f0', lt: false, accent: '#d4a359', aspect: 1 };
-  if (br) { const lt = parseInt(br[0].slice(1, 3), 16) > 200; return { style: 'panel', bg: br[0], face: br[1], lt, accent: br[1], aspect: (hw * 2) / Mmax(.3, yT - yB) }; }
+  if (br) { const lt = parseInt(br[0].slice(1, 3), 16) > 200; return { style: 'panel', bg: br[0], face: br[1], lt, accent: br[1], aspect: (hw * 2) / Mmax(.3, yT - yB), sp: br[2] }; }
   const h = hashStr(name), sm = h % 12, cleanWall = !f[12] || fl >= 2;
   const style = cleanWall ? (sm < 9 ? 'bar' : sm < 11 ? 'halo' : 'panel') : (sm < 8 ? 'panel' : 'halo');
   // 추정 외장. 같은 업종에서 간판 형태와 판 색깔이 같이 반복되지 않도록 다른 비트를 쓴다.
@@ -671,9 +685,10 @@ export function countSignVerts(items) {
     let n = 0;
     for (const ch of it[8]) if (ch !== ' ') n++;
     if (it[6] === 5) { v += 24 + n * 8; i += 36 + n * 12; continue; }
-    const { style } = signStyle(it);
+    const { style, sp } = signStyle(it);
     if (style === 'win') { v += 4 + n * 4; i += 6 + n * 6; continue; }
-    const quads = (style === 'bar' ? 2 : 6) + n * 3 + (pharmacy(it[7], it[8]) ? 2 : 0);
+    if (sp?.ch) { n = 0; for (const ch of sp.ch) if (ch !== ' ') n++; }
+    const quads = (style === 'bar' ? 2 : sp ? 5 + (sp.s?.length || 0) + (sp.g?.length || 0) : 6) + n * 3 + (pharmacy(it[7], it[8]) ? 2 : 0);
     v += quads * 4; i += quads * 6;
   }
   return [v, i];
@@ -773,7 +788,7 @@ function bakeWindow(B, it, atlas, S, mount) {
 
 export function bakeGlyphSign(B, it, atlas) {
   if (it[6] === 5) return bakeVertical(B, it, atlas);
-  const [f, t, hw, , yB, yT, , cat, name] = it, S = signStyle(it), nx = f[6], nz = f[7];
+  const [f, t, hw, , yB, yT, , cat, name] = it, S = signStyle(it), nx = f[6], nz = f[7], sp = S.sp;
   const mount = f[it[6] === 1 || it[6] === 7 ? 20 : 19] || 0;
   if (S.style === 'win') return bakeWindow(B, it, atlas, S, mount);
   const cx = f[0] + f[8] * t, cz = f[1] + f[9] * t, h = yT - yB, ym = (yB + yT) * .5;
@@ -788,8 +803,9 @@ export function bakeGlyphSign(B, it, atlas) {
     quad(B, cx, cz, nx, nz, mount + .03, -hw * .92, hw * .92, ym + h * .3 - .025, ym + h * .3 + .025, _su, rail, 0);
   } else {
     box(B, cx, cz, nx, nz, hw, yB, yT, frontD, bgC, lin(S.bg, .45), halo ? .12 : .45); // 밤엔 아크릴 판 전체가 뒤에서 켜진 듯(halo는 글자 뒤 후광만)
-    // 하단 포인트 띠
-    quad(B, cx, cz, nx, nz, frontD + .004, -hw * .86, hw * .86, yB + h * .1, yB + h * .14, _su, lin(S.accent), .3);
+    // 브랜드 간판은 실제 간판의 가로 색 띠, 그 밖에는 하단 포인트 띠
+    if (sp) for (const [a, b, c] of sp.s || []) quad(B, cx, cz, nx, nz, frontD + .004, -hw, hw, yB + h * a, yB + h * b, _su, lin(c), .45);
+    else quad(B, cx, cz, nx, nz, frontD + .004, -hw * .86, hw * .86, yB + h * .1, yB + h * .14, _su, lin(S.accent), .3);
   }
   // 2) 약국 십자
   let x0 = -hw * .88, x1 = hw * .88;
@@ -800,15 +816,22 @@ export function bakeGlyphSign(B, it, atlas) {
     x0 += cs * 1.25;
   }
   // 3) 글자(앞면 + 측면 2겹)
-  const chars = [...name], slots = chars.map(ch => atlas.glyph(ch));
-  let lh = h * (bar ? .74 : .6), adv = 0;
+  const chars = sp?.ch || [...name], slots = chars.map(ch => atlas.glyph(ch));
+  let lh = h * (bar ? .74 : sp?.k || .6), adv = 0;
   for (const s of slots) adv += atlas.adv(s);
   if (!chars.length || !(adv > 0)) return;
-  const avail = x1 - x0;
+  const gs = sp?.g ? h * .76 : 0, gw = gs * 1.12, avail = x1 - x0 - gw;
   let sx = 1;
   if (adv * lh > avail) { sx = Mmax(.62, avail / (adv * lh)); if (adv * lh * sx > avail) lh = avail / (adv * sx); }
   const q = lh / .78, lw = lh * sx;
-  let pen = (x0 + x1) * .5 - adv * lw * .5;
+  let pen = (x0 + x1) * .5 - adv * lw * .5 + gw * .5;
+  const yo = bar ? 0 : h * (sp?.y ?? .04);
+  for (let i = 0; gs && i < sp.g.length; i++) {
+    const s = atlas.glyph(sp.g[i][0]), gx = pen - gw;
+    if (!s) continue;
+    atlas.uv(s, _uv);
+    quad(B, cx, cz, nx, nz, frontD + .02 + i * .003, gx, gx + gs, ym + yo - gs * .5, ym + yo + gs * .5, _uv, lin(sp.g[i][1]), .8);
+  }
   const fD = bar ? frontD : frontD + .045, layers = bar ? [fD, fD - .04, fD - .09] : [fD, fD - .016, fD - .032];
   const em = halo ? .3 : NEON.test(name) ? 2 : 1;
   for (let k = 0; k < chars.length; k++) {
@@ -816,10 +839,11 @@ export function bakeGlyphSign(B, it, atlas) {
     pen += a * lw;
     if (!s || chars[k] === ' ') continue;
     atlas.uv(s, _uv);
-    const qx0 = cxk - q * sx * .5, qx1 = cxk + q * sx * .5, qy0 = ym - q * .5 + (bar ? 0 : h * .04), qy1 = qy0 + q;
-    quad(B, cx, cz, nx, nz, layers[0], qx0, qx1, qy0, qy1, _uv, faceC, em);
-    quad(B, cx, cz, nx, nz, layers[1], qx0, qx1, qy0, qy1, _uv, sideC, 0);
-    quad(B, cx, cz, nx, nz, layers[2], qx0, qx1, qy0, qy1, _uv, sideC, 0);
+    const qx0 = cxk - q * sx * .5, qx1 = cxk + q * sx * .5, qy0 = ym - q * .5 + yo, qy1 = qy0 + q;
+    const fc = sp?.co ? lin(sp.co[k]) : faceC, sc = sp?.co ? lin(sp.co[k], .28) : sideC;
+    quad(B, cx, cz, nx, nz, layers[0], qx0, qx1, qy0, qy1, _uv, fc, em);
+    quad(B, cx, cz, nx, nz, layers[1], qx0, qx1, qy0, qy1, _uv, sc, 0);
+    quad(B, cx, cz, nx, nz, layers[2], qx0, qx1, qy0, qy1, _uv, sc, 0);
   }
 }
 

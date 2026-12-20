@@ -206,6 +206,12 @@
     "exclude": ["736d3c35-697c-4d5b-a49b-1d2de504a8ab"]
   },
   {
+    "key": "mansuFountainPark", "id": "w594304308", "name": "만수대분수공원", "en": "Mansudae Fountain Park",
+    "lat": 39.02360765, "lon": 125.75010715, "h": 29.1, "y": 21, "angle": -75.407, "city": "평양시", "pack": "py-culture",
+    "view": [39.02310421, 125.75030299, 311, 0.079], "near": 334,
+    "pads": []
+  },
+  {
     "key": "assembly", "id": "w425990807", "name": "만수대의사당", "en": "Mansudae Assembly Hall",
     "lat": 39.02882695, "lon": 125.74959045, "h": 40.6, "y": 30.5, "angle": -77.01, "city": "평양시", "pack": "py-culture",
     "view": [39.0283954, 125.7516402, 288.0, -0.145], "near": 435,
@@ -530,7 +536,7 @@
   },
   {
     "key": "ssangyong", "id": "w427836888", "name": "쌍영총", "en": "Twin Column Tomb",
-    "lat": 38.8637165, "lon": 125.4187317, "h": 3.25, "y": 34.68, "angle": 8.5, "city": "남포시 룡강군", "pack": "ssangyong",
+    "lat": 38.8637165, "lon": 125.4187317, "h": 4.45, "y": 34.68, "angle": 8.5, "city": "남포시 룡강군", "pack": "ssangyong",
     "view": [38.8636046, 125.4186859, 11.634, -0.034], "near": 205,
     "pads": [[-2.2, 0.85, 49, 58, 34.53, 14]],
     "finish": "culture"
@@ -2668,5 +2674,165 @@
     "exclude": ["r10557112"],
     "grassEstimated": [0, 1, 2, 3, 4, 5],
     "finish": "legacyEast"
+  },
+  {
+    "key": "unpyongCairns", "id": "nrich-4681", "name": "초산 운평리 고구려 고분군 (위치 추정)", "en": "Unpyong-ri Koguryo Tombs, Chosan (approx. location)",
+    "lat": 40.880515322, "lon": 125.76898859, "h": 2.38, "y": 125, "angle": 0, "city": "초산군", "pack": "unpyong",
+    "view": [40.8806593, 125.7691868, 229.214, 0.157], "near": 205,
+    "pads": [[0, 0, 40.4, 60.4, 125, 24, 90, 0.07]],
+    "clear": [[19, -29, 12, 21]],
+    "grassEstimated": [0],
+    "finish": "keepsakes"
+  },
+  {
+    "key": "songchonGate", "id": "aks-E0071269", "name": "성천객사 방선문 (위치 추정)", "en": "Pangson Gate of Songchon Guesthouse (estimated location)",
+    "lat": 39.2534068, "lon": 126.2214237, "h": 10.74, "y": 65.2, "angle": 72, "city": "성천군", "pack": "west-coast",
+    "view": [39.253425856, 126.221263827, 98.632, -0.167], "near": 238,
+    "pads": [[1.6, 0, 36, 34, 65.2, 6.4]],
+    "grassEstimated": [0],
+    "finish": "keepsakes"
+  },
+  {
+    "key": "exhibitHouse", "id": "w116110751", "name": "당창건사적관", "en": "Party Founding Museum",
+    "lat": 39.0121589, "lon": 125.7431012, "h": 28.22, "y": 17.08, "angle": -2.925, "city": "평양시", "pack": "exhibition-house",
+    "view": [39.0118998491, 125.7434111852, 318.075, -0.24], "near": 335,
+    "pads": [[-2, -3, 34, 81, 18.47, 11, 90, -0.075], [-2, -13.7, 76, 20, 19.46, 9], [-2, 17.8, 80, 23.6, 17.08, 8], [28.6, 8, 21, 14, 18.361, 6, 90, -0.097], [-30.2, 8, 21, 17, 18.361, 6, 90, -0.097]],
+    "clear": [[-2, 33.6, 78, 16, null], [-2, -19, 78, 5, null]],
+    "finish": "keepsakes"
+  },
+  {
+    "key": "hungnamRail", "id": "w1574333771", "name": "함흥 흥남역 여객 청사", "en": "Hungnam Railway Station, Hamhung",
+    "lat": 39.84266649, "lon": 127.63542862, "h": 14.44, "y": 4.6, "angle": 34.513, "city": "함흥시", "pack": "hungnam-station",
+    "view": [39.84239516, 127.63532978, 20.358, -0.151], "near": 372,
+    "pads": [[0, 0.72, 76.47, 39.78, 4.6, 9.5], [19.5, 19.8, 27.4, 28.8, 4.6, 7.7]],
+    "clear": [[0, 0.7, 73, 36], [19.4, 23.5, 29.3, 25.8]],
+    "exclude": ["w1574333771"],
+    "finish": "legacyEast"
+  },
+  {
+    "key": "kwandok", "id": "cybernk-DR010200053419", "name": "개성 자남산 관덕정 (위치 추정)", "en": "Kwandok Pavilion on Mount Janam, Kaesong (estimated location)",
+    "lat": 37.97580024, "lon": 126.55738895, "h": 5.46, "y": 72.3, "angle": -121.8, "city": "개성시", "pack": "songdo-pavilion",
+    "view": [37.97580848, 126.55745813, 265.608, -0.115], "near": 245,
+    "pads": [[0, 1, 36, 34, 72.3, 12]],
+    "clear": [[16.1, -17.8, 10, 23, null, 0, 34.78]],
+    "finish": "legacyEast"
+  },
+  {
+    "key": "ansimStupas", "id": "geonames-2054695", "name": "묘향산 안심사터 부도군 (위치 추정)", "en": "Stupas at the Ansim Temple site, Mt Myohyang (approximate location)",
+    "lat": 40.011674412, "lon": 126.23181265, "h": 2.31, "y": 182.58, "angle": -32, "city": "향산군", "pack": "ansim-stupas",
+    "view": [40.011567108, 126.231769336, 19.3, 0.119], "near": 235,
+    "pads": [[0, 0, 54, 36, 182.58, 16, 0, 0.052], [-41, 9.3, 26, 9, 177.094, 9, 0, 0.31], [47.5, 6.7, 41, 16, 191.84, 9, 0, 0.392]],
+    "grassEstimated": [0, 1, 2],
+    "finish": "hillShrines"
+  },
+  {
+    "key": "okryuSpan", "id": "w1029890976", "name": "대동강 옥류교", "en": "Okryu Bridge over the Taedong River",
+    "lat": 39.02508855, "lon": 125.7613313, "h": 13, "y": 10, "angle": 12.1725204, "city": "평양시", "pack": "river-bridges",
+    "view": [39.025903575, 125.757290856, 102.122, -0.061], "near": 885,
+    "clear": [[0, 0, 729.14, 34]],
+    "finish": "river",
+    "pads": [[-335.25, 0, 21, 38, 5.04, 7.5, 1.59], [-334.14, -39.985, 42, 21, 6.905, 7.5, 91.59, -0.08881], [-336.36, 39.985, 42, 21, 7.205, 7.5, 91.59, 0.1031]]
+  },
+  {
+    "key": "taedongSpan", "id": "w1418119034", "name": "대동강 대동교", "en": "Taedong Bridge over the Taedong River",
+    "lat": 39.01213295, "lon": 125.7574902, "h": 10.6, "y": 10, "angle": 12.532029, "city": "평양시", "pack": "river-bridges",
+    "view": [39.012700531, 125.753820926, 94.703, -0.07], "near": 885,
+    "clear": [[0, 0, 631.44, 15]],
+    "finish": "river",
+    "pads": [[-290.4, 0, 18, 21, 3.12, 6.1, -1.49], [-291.128, -27.991, 35, 18, 3.97, 6.1, 88.51, -0.04857], [-289.672, 27.991, 35, 18, 4.39, 6.1, 88.51, 0.07257], [286.45, 0, 16, 21, 5.77, 9, 1.45], [287.171, -28.491, 36, 16, 7.655, 9, 91.45, -0.10472], [285.729, 28.491, 36, 16, 7.415, 9, 91.45, 0.09139], [260.6, 1.6, 39, 15, 5.31, 9, 1.1, 0.028], [260.8, -22.3, 39, 15, 6.04, 9, 1.98, 0.061], [237.35, -51, 17.8, 234, 4.62, 6.2, 2.35]]
+  },
+  {
+    "key": "seopohang", "id": "nrich-11412", "name": "라선 굴포리 서포항유적 (발굴 당시 모습, 위치 추정)", "en": "Seopohang, Kulpho-ri, Rason (excavated features, approximate location)",
+    "lat": 42.312601848, "lon": 130.599027706, "h": 6.23, "y": 6.6, "angle": -45, "city": "라선시", "pack": "seopohang",
+    "view": [42.3124882, 130.5989367, 26.85, 0.579], "near": 214,
+    "pads": [[0, 0, 29, 65, 6.47, 17, 90, 0.072], [0, 0, 29, 14.3, 5.32, 6.6]],
+    "grassEstimated": [0, 1],
+    "finish": "foyers"
+  },
+  {
+    "key": "sinuijuTheatre", "id": "w207106560", "name": "신의주 평안북도예술극장", "en": "North Phyongan Provincial Art Theatre, Sinuiju",
+    "lat": 40.09742595, "lon": 124.3902525, "h": 30, "y": 7, "angle": -136.3, "city": "신의주시", "pack": "amnok-theatre",
+    "view": [40.0979069, 124.3908398, 224.911, -0.214], "near": 278,
+    "pads": [[0, 55.42, 70, 47.52, 7, 5.22]],
+    "clear": [[0, 0, 75, 106], [0, 62, 72, 38]],
+    "exclude": ["e0d3751d-51ec-45f6-b7b7-9ea23a1c9bb7"],
+    "finish": "foyers"
+  },
+  {
+    "key": "electronicsHall", "id": "w42416733", "name": "3대혁명전시관 전자공업관", "en": "Electronics Hall, Three Revolutions Exhibition",
+    "lat": 39.0785562, "lon": 125.755007, "h": 53.84, "y": 21.8, "angle": -95.31, "city": "평양시", "pack": "electronics-hall",
+    "view": [39.0787641973, 125.7556411354, 237.89, -0.236], "near": 374,
+    "pads": [[-10.6, 42.0, 103.2, 44, 21.8, 15], [84.4, 57.7, 86.4, 25.8, 21.8, 9], [-23.0, 91.8, 226.4, 35.4, 20.72, 6, 0, 0.0092]],
+    "clear": [[-10, 0, 125, 74, null], [61, 0, 23, 39, null]],
+    "finish": "foyers"
+  },
+  {
+    "key": "habiro", "id": "w401759081", "name": "묘향산 하비로암", "en": "Habiro Hermitage, Mt Myohyang",
+    "lat": 40.0027321, "lon": 126.2890817, "h": 10.66, "y": 539.0, "angle": -21.8, "city": "향산군", "pack": "habiro",
+    "view": [40.002582472, 126.289134981, 336.6, -0.018], "near": 258,
+    "pads": [[-1.9, -0.6, 40, 22.8, 537.35, 9], [-1.6, -18, 36, 10.4, 541.06, 10, -1], [0, 29, 50, 16.6, 534.07, 8, -14, 0.035], [-1.8, 44.1, 17.2, 8.8, 537.96, 8, 0]],
+    "clear": [[-8.46, 18.92, 4.3, 4.1]],
+    "grassEstimated": [0, 1, 2, 3],
+    "finish": "courtyards"
+  },
+  {
+    "key": "chongjinGallery", "id": "w388491296", "name": "청진 함경북도미술전람관 앞길", "en": "North Hamgyong Art Gallery and Shops, Chongjin",
+    "lat": 41.788257, "lon": 129.79780335, "h": 8.8, "y": 2.6, "angle": -18, "city": "청진시", "pack": "chongjin-gallery",
+    "view": [41.78802429, 129.79672419, 116.633, -0.126], "near": 450,
+    "pads": [[-93.25, 27, 30.5, 83, 2.62, 10], [-42, -4.5, 72, 27, 3.54, 9, 0, 0.025555556], [10, -3, 32, 24, 4.46, 8]],
+    "clear": [[-90, 27, 19, 80], [-27, -3, 110, 19]],
+    "exclude": ["w388491296"],
+    "finish": "courtyards"
+  },
+  {
+    "key": "mokchong", "id": "nrich-gaesong-4", "name": "개성 목청전과 비각", "en": "Mokchong Shrine and Stele Pavilion, Kaesong",
+    "lat": 37.98093166, "lon": 126.58293539, "h": 6.6, "y": 38.24, "angle": -6.684, "city": "개성시", "pack": "mokchong",
+    "view": [37.98090007, 126.58290798, 17.876, -0.108], "near": 286,
+    "pads": [[0, -4, 41, 33, 37.85, 9, 90, -0.017], [0, 28, 35, 14, 36.88, 10]],
+    "finish": "courtyards"
+  },
+  {
+    "key": "reedGP", "id": "illustration-reedGP", "name": "비무장지대 서부 GP와 갈대밭 (가상)", "en": "DMZ Western guard post and reed beds (fictional)",
+    "lat": 38.06762663, "lon": 126.84540314, "h": 8.64, "y": 25, "angle": -12, "city": "개성시", "pack": "dmz-reeds",
+    "view": [38.06738664, 126.84540066, 0.47, -0.082], "near": 360,
+    "pads": [[0, 4, 54, 54, 24.94, 17]],
+    "grassEstimated": [0],
+    "finish": "frontier"
+  },
+  {
+    "key": "hillGP", "id": "illustration-hillGP", "name": "비무장지대 중부 GP와 옛 철문 (가상)", "en": "DMZ Central guard post and old gate (fictional)",
+    "lat": 38.34162393, "lon": 127.25792671, "h": 9.2, "y": 304, "angle": 27, "city": "강원도", "pack": "dmz-field",
+    "view": [38.3413424, 127.25782266, 16.38, -0.084], "near": 360,
+    "pads": [[0, 4, 54, 54, 303.94, 17]],
+    "grassEstimated": [0],
+    "finish": "frontier"
+  },
+  {
+    "key": "pineGP", "id": "illustration-pineGP", "name": "비무장지대 동부 GP와 산길 (가상)", "en": "DMZ Eastern guard post and forest path (fictional)",
+    "lat": 38.41192587, "lon": 128.22917041, "h": 10.36, "y": 205, "angle": -40, "city": "강원도", "pack": "dmz-pines",
+    "view": [38.41170116, 128.2292921, 336.699, -0.118], "near": 360,
+    "pads": [[0, 4, 54, 54, 204.94, 17]],
+    "grassEstimated": [0],
+    "finish": "frontier"
+  },
+  {
+    "key": "kwangbokWest", "id": "w718479165", "name": "평양 광복거리 서쪽 자전거 임대소", "en": "Kwangbok Street west bicycle rental, Pyongyang",
+    "lat": 39.02884775, "lon": 125.68425468, "h": 3.3, "y": 20.41, "angle": -31.48, "city": "평양시", "pack": "kwangbok-bikes",
+    "view": [39.02892065,125.68431084,211.496,-0.077], "near": 152,
+    "pads": [[0,0,13.65,5.7,20.2,14]],
+    "exclude": ["w718479166"]
+  },
+  {
+    "key": "kwangbokEast", "id": "w718479170", "name": "평양 광복거리 동쪽 자전거 임대소", "en": "Kwangbok Street east bicycle rental, Pyongyang",
+    "lat": 39.03322195, "lon": 125.69208965, "h": 3.3, "y": 16.09, "angle": 149.04, "city": "평양시", "pack": "kwangbok-bikes",
+    "view": [39.03314946,125.69203266,32.016,-0.077], "near": 152,
+    "pads": [[0,0,13.65,5.7,16,3]],
+    "exclude": ["w718479167"]
+  },
+  {
+    "key": "kwangbokPark", "id": "w718479171", "name": "평양 광복다리 북쪽 자전거 보관소", "en": "Bicycle parking north of Kwangbok Bridge, Pyongyang",
+    "lat": 39.035676, "lon": 125.7006335, "h": 3.3, "y": 11.15, "angle": 36.57, "city": "평양시", "pack": "kwangbok-bikes",
+    "view": [39.03562533,125.70058623,36.57,-0.065], "near": 174,
+    "pads": [[0,0,25.5,10.65,11.03,14]]
   }
 ]

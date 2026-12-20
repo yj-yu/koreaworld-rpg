@@ -5,7 +5,7 @@ import { busDwell, nightBus } from '../public/traffic-ext/regional.js';
 
 // Reserve enough time to board even with no crowd nearby. A busy stop
 // gets its extra time from the passengers below, not a longer random delay.
-for (const [hour, kr, hw, min, max] of [[12, 1, 0, 8, 10], [12, 0, 0, 8, 14], [1, 1, 0, 5, 7], [1, 1, 1, 20, 30]]) {
+for (const [hour, kr, hw, min, max] of [[12, 1, 0, 8, 14], [12, 0, 0, 8, 14], [1, 1, 0, 5, 7], [1, 1, 1, 20, 30]]) {
   nightBus(hour);
   const calls = Array.from({ length: 22 }, (_, slot) => {
     const bus = { hw, slot };

@@ -4,6 +4,7 @@
 // the in-game phone AI app and external AI agents (Claude, GPT, Gemini, local LLM).
 // Never includes secrets, personal data, real politician names, or commercial brands.
 import fs from 'node:fs';
+import { TOTAL_JS_GUARD_KB } from './lib/js-budget.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -164,7 +165,7 @@ export function buildRepoContext() {
         { id: 'fix', name: '세상 고치기', shortcut: 'O', role: '건물, 간판, 도로 등 실제와 다른 점을 오픈소스 저장소에 제보' },
       ],
       architecture: {
-        clientBundle: 'src/ (Vite bundle, strict bootJS < 300 KB, totalJS < 400 KB)',
+        clientBundle: `src/ (Vite bundle, strict bootJS < 300 KB, totalJS < ${TOTAL_JS_GUARD_KB} KB)`,
         lazyModules: 'public/ (phone, gov, economy, population, social, whatif, twin, god, npc, traffic-ext, nationsim)',
         gpuServerBackbone: 'research/nationsim/backbone.py (single RTX 5080 16 GB VRAM, HTTP+WS /healthz, /api/stats, /api/world, /api/chat, /api/context, /api/oracle)',
         aiConnector: 'public/phone/ai.js + window.__koopAgent (Claude, GPT, Gemini, OpenAI-compatible, RTX 5080 backbone, offline fallback)',

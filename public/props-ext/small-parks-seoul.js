@@ -10,6 +10,8 @@
 //   Out of the main bundle (public/props-ext, loaded by sign-extras.js).
 import { hash, isBldg, pip } from './alley-life.js';
 import { boxPool } from './box-pool.js';
+// not neighbourhood parks: an open lawn with its own plaza model (no trees, pergola or exercise yard on it)
+export const OPEN_LAWN = new Set(['서울광장']);
 const R = 380, MAXB = 9000;
 const lin = c => c.map(v => v ** 2.2);
 const TIMBER = lin([.5, .32, .2]), WOOD = lin([.55, .38, .22]), IRON = lin([.18, .18, .2]), DIRT = lin([.56, .47, .36]);
@@ -170,6 +172,7 @@ export function createSmallParksSeoul({ THREE }, scene) {
     let cold = false, n = 0;
     const T = [], ids = [];
     for (const pk of PK) {
+      if (OPEN_LAWN.has(pk.nm)) continue;
       if (Math.max(pk.x0 - px, px - pk.x1, 0) ** 2 + Math.max(pk.z0 - pz, pz - pk.z1, 0) ** 2 > R * R) continue;
       const it = items(pk);
       if (!it) { cold = true; continue; }

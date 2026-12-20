@@ -63,6 +63,8 @@ export function ridePanel(G, toast) {
     }
     @media(max-height:540px){#journey-bus{bottom:clamp(12px,100dvh - 306px,220px)}}
     @media(max-height:420px){#journey-bus{left:30%;top:26%;bottom:auto;font-size:12px;line-height:1.3;padding:6px 10px}}
+    body.mb-port #journey-bus.route-line {top:auto; bottom:clamp(164px,36dvh,340px); left:var(--edge-x,12px)}
+    body.mb-land #journey-bus.route-line {left:calc(var(--edge-x,12px) + 30vw + 6px); max-width:calc(70vw - 186px); top:calc(var(--edge-y,12px) + 48px); bottom:auto}
   `;
   D.head?.appendChild?.(bcss); D.body?.appendChild?.(busBox);
   let busView, busSeat, drop, picks = 0;
@@ -82,6 +84,29 @@ export function ridePanel(G, toast) {
     else if (busSeat?.offer || drop) busBox.querySelector('button')?.click();
     else toast?.('지금은 자리를 양보할 수 없어요.');
   }
+  // 탄 버스의 다음 정류장: 지금 가장자리에서 버스가 고른 다음 가장자리, 그 뒤는 가장 곧게 이어지는 길을 따라 3 km 안 (서울 버스는 노선 차례가 없어 추정).
+  //   지방 노선(seq)이 있으면 그 차례대로, 남은 정류장 수는 노선 끝까지
+  let lineOn = 0, lineHtml = '';
+  function aheadStop(rd, tr) {
+    const ag = tr?.busTrip?.bus, E = tr?.graph?.edges, N = tr?.graph?.nodes, s0 = +rd.s || 0;
+    let e = rd.e, acc = -s0;
+    for (let k = 0; e && k < 16 && acc < 3000; k++) {
+      if (e.stopS >= 0 && e.sn && !(k === 0 && e.stopS <= s0 + 2)) return { name: e.sn, d: Math.max(0, Math.round(acc + e.stopS)) };
+      acc += e.L || 0;
+      let nx = k === 0 && ag?.nf === e ? ag.nx : null;
+      if (!nx) { let bd = -2; for (const id of N?.[e.v]?.[3] || []) { const o = E?.[id]; if (!o || o.v === e.u) continue; const c = o.dx0 * e.dx1 + o.dz0 * e.dz1; if (c > bd) { bd = c; nx = o; } } }
+      e = nx;
+    }
+    return null;
+  }
+  function rideLine(rd, tr) {
+    const no = rd.showNo ?? rd.lineNo, seq = rd.seq ? nextStops(rd, 99) : null, nx = seq ? seq[0] : aheadStop(rd, tr), passed = tr?.busTrip?.stops | 0;
+    const html = `🚌 <b>${no ? esc(no) : '<span>' + esc(rd.showName ?? rd.lineName ?? '시내버스 (노선 추정)') + '</span>'}</b> → `
+      + (nx ? `<span>다음</span>: <span data-pl>${esc(nx.name)}</span> <small>${fmtD(nx.d)}</small>` : '<span>다음 정류장 찾는 중</span>')
+      + (seq ? `, <span>남은 정류장</span> ${seq.length}` : passed ? `, <span>지나온 정류장</span> ${passed}` : '');
+    if (html !== lineHtml) { lineHtml = html; busBox.innerHTML = html; }
+    busBox.classList.add('on');
+  }
   function checkBus(x, z, now = Date.now()) {
     let traffic, rd = null; try { traffic = trafficNow(); rd = traffic?.riding || null; } catch {}
     const regional = journey?.step(rd,x,z,now);
@@ -94,15 +119,20 @@ export function ridePanel(G, toast) {
     const local = !regional && rd?.e && !rd.e.kr && !rd.seq && seat?.ride &&
       seat.ride === traffic?.busTrip && !!(seat.offer || seat.atStop === seat.ride.stops || (seat === busSeat && drop?.next));
     const ride = regional || (local && seat.ride);
-    if (!ride || (journey ? journey.hidden() : muted)) {
+    // 20차 비평: 서울 버스를 타는 동안 노선, 다음 정류장, 남은 정류장 줄이 없었다. 카드가 없는 탄 동안은 한 줄로
+    const hidden = journey ? journey.hidden() : muted;
+    if (!ride || hidden) {
       if (busView) {
         journey?.onPanel?.(false);
         globalThis.__keyClaims?.delete(seatClaim);
         globalThis.removeEventListener?.('keydown',seatKeyDown,true);
         busView = busSeat = drop = null; picks = 0; busBox.classList.remove('on'); busBox.innerHTML = '';
       }
-      return null;
+      // Release seat shortcuts before switching to the passive route line.
+      if (rd && !hidden) { if (!lineOn) busBox.classList.add('route-line'); lineOn = 1; rideLine(rd, traffic); return null; }
     }
+    if (lineOn) { busBox.classList.remove('route-line'); lineOn = 0; lineHtml = ''; busBox.classList.remove('on'); busBox.innerHTML = ''; }
+    if (!ride || hidden) return null;
     if (!busView) {
       (globalThis.__keyClaims ||= new Set()).add(seatClaim);
       globalThis.addEventListener?.('keydown',seatKeyDown,true);

@@ -1,3 +1,4 @@
+import { sampled } from './helpers/coverage.mjs';
 // [BLDG-B] Daejeon Eunhaeng-dong (lead request 2026-12-13): the pedestrian streets with evening crowds and no through traffic, as Cheongju
 // Seongan-gil, and the Jungang-ro underground mall exits
 //   node tests/regional-daejeon-eunhaeng.mjs
@@ -133,7 +134,7 @@ const kr = createKoreaStreamer({ scene: null, manifest, assetUrl: p => p });
 await kr.readyP;
 const chunksAt = async (X, Z, R = 3) => {
   const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), m = new Map();
-  for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw); m.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; })); }
+  for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw); m.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; })); }
   return m;
 };
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
@@ -168,10 +169,14 @@ console.log(`[PASS] 5. traffic: ${res.map(([h, S]) => `${h} h ${S.edgesCf}/${S.e
 for (const [, S] of res) S.T.dispose?.();
 // 6
 const crowd = [];
-for (const [id, la, lo] of STREET) {
+// The geometry checks above still visit both ends of the same street.
+const sites = sampled ? STREET.slice(0, 1) : STREET;
+for (const [id, la, lo] of sites) {
   const r = spawnSync(process.execPath, ['tests/regional-beach-nights.mjs', String(la), String(lo)], { encoding: 'utf8', maxBuffer: 1 << 26 }), m = /^RES (.*)$/m.exec(r.stdout || '');
   assert.ok(m, `${id} crowd: ${(r.stderr || '').slice(-1500)}`);
   const R = JSON.parse(m[1]);
+  console.log(id, r.stdout.match(/^COLD .+$/m)?.[0], 'near/far ms',
+    Object.entries(R).map(([hour, v]) => hour + '=' + v.ms + '/' + v.amb).join(', '));
   for (const k of ['3 20', '5 20']) { assert.ok(R[k].in80 >= 6, `${id} ${k}: ${R[k].in80} within 80 m`); assert.ok(R[k].prom >= 8, `${id} ${k}: ${R[k].prom} on the street chains`); }
   assert.ok(R['3 14'].in80 >= 8, `${id} 14 h: ${R['3 14'].in80}`); assert.ok(R['3 23'].in80 <= 3, `${id}: quiet at 23 h`);
   for (const v of Object.values(R)) assert.ok(v.ms < 1 && !(v.amb >= .7), `${id}: ${v.ms} ms a frame (far crowd ${v.amb} ms, own budget .7)`);

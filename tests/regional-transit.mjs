@@ -133,10 +133,13 @@ try {
   const x = Math.floor((ulsan.lon - 126.978) * 88237.38064 / 500);
   const z = Math.floor((37.5665 - ulsan.lat) * 110950 / 500);
   await Promise.all([parkedIn(x, z), parkedIn(x, z + 1), parkedIn(x, z - 1)]);
+  assert.deepEqual(requests, [], 'Ulsan should not request Seoul parking tiles');
   assert.ok((await parkedIn(0, 0)).length > 0, 'still loads available parking in Seoul');
   const listed = new Set(read('public/data/parked-tiles.json').parking.split(','));
-  assert.equal(requests.filter(f => f.endsWith('.json')).length, 1);
-  for (const path of requests.filter(f => f.endsWith('.bin'))) {
+  assert.equal(requests.length, 4);
+  assert.equal(new Set(requests).size, 4);
+  for (const path of requests) {
+    assert.ok(path.endsWith('.bin'), path);
     assert.ok(listed.has(path.split('/p_')[1].slice(0, -4)), path);
   }
 } finally {

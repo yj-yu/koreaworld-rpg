@@ -590,3 +590,13 @@ before watermarking. The bake keeps the street outlines and follows the terrain 
 | Satellites around Earth in the space scene | International Space Station: Wikidata Q25271 (apsides, inclination, period). Arirang 3, 3A, 5 and Cheollian 2A, 2B: altitude, inclination, period, local time of ascending node and geostationary longitude as published by KARI and summarized in the ESA eoPortal mission pages. Position along each orbit and the station's orbital plane are estimated (no tracking data), and the game says so on screen | CC0-1.0, public facts |
 
 Real business and institution names appear as written in public data. Trademarks belong to their owners. Sign colors of chain stores are approximate and no logos are drawn. Values the data does not give (heights, colors, shapes, exit positions and the like) are estimates and flagged `est` in the data files where possible.
+
+### Seoul cultural and office buildings / 서울 문화시설과 업무용 건물
+
+The Hangaram museums are original Blender models. The [Seoul Arts Center site plan](https://www.sac.or.kr/site/main/content/spaceGuideMap), [Art Museum](https://www.sac.or.kr/site/main/content/hangaramGallery) and [Design Museum](https://www.sac.or.kr/site/main/content/hangaramDesign) describe the halls. OpenStreetMap footprints [Art Museum](https://www.openstreetmap.org/way/261206138), [Design Museum](https://www.openstreetmap.org/way/261206139) and the [public stair](https://www.openstreetmap.org/way/485799012) set the mapped approach. Building heights are estimated from Seoul's building register records 1023114147 and 1023114149. Which record belongs to each museum is an estimate. The glass entrances are closed and the stair treads are game geometry fitted to the mapped walk.
+
+한가람미술관과 한가람디자인미술관은 직접 만든 블렌더 모델입니다. 예술의전당 배치도와 각 미술관 안내를 참고했고, 오픈스트리트맵 건물 외곽과 계단 중심선을 보행 동선의 기준으로 사용했습니다. 건축물대장 두 건의 높이는 23.3m이며 어느 건물에 해당하는지는 추정입니다. 유리 현관 안으로는 들어갈 수 없고 계단 단의 높이도 추정했습니다.
+
+The separate Opera House uses the [Seoul Arts Center building guide](https://www.sac.or.kr/site/main/welcome/welcome), the [mapped footprint](https://www.openstreetmap.org/relation/8439129) and [plaza photograph](https://commons.wikimedia.org/wiki/File:Seoul_Arts_Center_08.JPG). The Mecenatpolis plaza uses the [JERDE project page](https://www.jerde.com/projects/7849/mecenatpolis) and [GS E&C project page](https://www.gsenc.com/Business/ResultView.aspx?CompositionNo=575). Office facades, rooftop lighting, plaza heights and decorative details remain estimates where the sources do not specify them.
+
+오페라하우스는 예술의전당 안내 자료와 오픈스트리트맵 건물 외곽, 공개 광장 사진을 바탕으로 음악당과 따로 만들었습니다. 메세나폴리스 광장은 JERDE와 GS건설 공개 자료를 참고했습니다. 자료에 없는 외벽 세부, 옥상 조명과 광장 높이는 추정입니다.

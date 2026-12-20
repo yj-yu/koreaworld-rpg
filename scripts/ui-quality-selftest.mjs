@@ -5,7 +5,7 @@ import { chromium } from 'playwright';
 import { measureDesign } from './ui-design-check.mjs';
 import { checkStation, checkWalk } from './ui-interaction-check.mjs';
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
   await page.setContent(`<!doctype html><body class="mb-touch">
@@ -20,12 +20,31 @@ try {
   await page.addStyleTag({ path: 'public/ui/controls.css' });
   const audit = () => page.evaluate(measureDesign, true);
   assert.deepEqual(await audit(), { count: 1, warnings: [] });
+  const desktop = await browser.newPage({ viewport: { width: 641, height: 729 } });
+  await desktop.setContent('<button style="width:35px;height:36px">X</button>');
+  await desktop.addStyleTag({ path: 'public/ui/controls.css' });
+  assert.ok((await desktop.evaluate(measureDesign, false)).warnings.some(w => w.includes('minimum 36x36')));
+  await desktop.locator('button').evaluate(b => b.style.width = '36px');
+  assert.deepEqual(await desktop.evaluate(measureDesign, false), { count: 1, warnings: [] });
+  await desktop.addStyleTag({ content: 'button {position:relative; height:6px!important} button::before { content:""; position:absolute; inset:0 0 -32px }' });
+  assert.deepEqual(await desktop.evaluate(measureDesign, false), { count: 1, warnings: [] });
+  await desktop.close();
   await page.addStyleTag({ content: '#ui-menu button { height: 40px; font-size: 11px } body { --task-sky: red }' });
   await page.locator('button').evaluate(b => b.className = '');
   const { warnings } = await audit();
   for (const issue of ['44x44', 'font 11px', '--task-sky', 'shared menu control'])
     assert.ok(warnings.some(w => w.includes(issue)), issue + JSON.stringify(warnings));
 
+  await page.evaluate(() => {
+    const task = document.createElement('div');
+    task.id = 'god-q';
+    task.style.cssText = 'padding:8px; border-radius:4px';
+    task.textContent = 'Task';
+    document.body.append(task);
+  });
+  const task = await audit();
+  for (const rule of ['padding below 12px', 'radius should be 14px'])
+    assert.ok(task.warnings.some(w => w.includes(rule)), rule);
   await page.evaluate(() => {
     window.__uo = { shown: sel => document.querySelector(sel) };
     window.__game = { st: { mode: 'walk' }, subway: {

@@ -30,6 +30,7 @@ assert.deepEqual(byName.get('신촌').lines, ['2']);
 assert.deepEqual(byName.get('신촌(경의중앙)').lines, ['경의중앙']);
 for (const name of ['광명사거리', '철산', '신촌(경의중앙)']) {
   const station = byName.get(name);
+  assert.ok(station.signEn, name + ' needs an English station sign');
   assert.ok(station.depthEst && station.exits?.length && station.exits.every(e => e[3]), name + ' needs actual entrances');
 }
 

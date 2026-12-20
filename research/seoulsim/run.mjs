@@ -38,6 +38,7 @@ export function parseArgs(argv) {
     else if (k === '--start-dow') a.startDow = +v, i++;
     else if (k === '--no-calibrate') a.calibrate = false;
     else if (k === '--no-external') a.external = false;
+    else if (k === '--out-share') a.outShare = +v, i++;
     else if (k === '--export-network') a.exportNetwork = true;
     else if (k === '--live') a.live = +v, i++;
     else if (k === '--brain') a.brain = v, i++;

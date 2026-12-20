@@ -36,7 +36,8 @@ assert.equal(response.type, 'built', response.message);
 coll.setChunk('-12,3', response.coll);
 coll.setRoad('-12,3', response.road);
 models.meta = models.meta.filter(m => m.id.startsWith('hapjeong-') || m.id === 'mecenatpolis-hapjeong');
-assert.equal(models.meta.length, 6);
+assert.equal(models.meta.length, 7);
+assert.ok(models.meta.some(m => m.id === 'hapjeong-mecenat-court'), 'new Mecenat Court block is part of the streamed Hapjeong cluster');
 const { fetch, document } = globalThis;
 globalThis.fetch = async () => Response.json(models);
 globalThis.document = { createElement: () => ({ getContext: () => ({

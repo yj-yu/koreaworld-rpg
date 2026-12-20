@@ -395,6 +395,29 @@ for (const face of [1, 2, 8, 9, 10, 11, 14, 15]) for (let brow = 0; brow < ui.br
   if (gap != null) assert.ok(gap >= .015, 'eye and brow clearance ' + [face, brow, gap]);
 }
 console.log('[PASS] shared head proportions, manual adjustments and eye clearance');
+// A jacket already covers the arms. Only a short-sleeved top needs a painted winter sleeve.
+for (const [top, painted] of [['f-suit-top', false], ['f-casual-top', true]]) {
+  const pad = { value: .04, k: 'f' };
+  const p = citizenAvatar({ uuid: 'winter-cuff', age: 30, sex: '여자' }, 'kr-office-f');
+  let skin;
+  function* inspect(...args) {
+    skin = args[1].pc.find(x => x.sl === 'top' && x.src[0].name === 'Skin').m;
+    yield* batchOutfit(...args);
+  }
+  const d = await mgr.makeDouble({ ...p, top, trim: 'puffer' }, { sleeve: true, pad, batchOutfit: inspect });
+  assert.equal(Array.isArray(skin.material), painted, top);
+  if (painted) {
+    const [hand, sleeve] = skin.material;
+    assert.ok(!hand.userData.padU && sleeve.userData.cloth);
+    const sh = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '' };
+    sleeve.onBeforeCompile(sh);
+    assert.equal(sh.uniforms.uPad, pad);
+    assert.deepEqual(sh.uniforms.uArm.value, skin.skeleton.bones.flatMap((b,i) => /^(UpperArm|LowerArm)/.test(b.name) ? [i] : []));
+    assert.match(sh.vertexShader, /dot\(skinWeight, arm\)/);
+  } else assert.ok(!skin.material.userData.padU);
+  d.dispose();
+}
+
 for (const [arch, [sex]] of Object.entries(ARCH)) {
   const n = { uuid: 'test-' + arch, age: arch.includes('child') ? 9 : 50, sex: sex === 'f' ? '여자' : '남자' };
   const p = citizenAvatar(n, arch), d = await mgr.makeDouble(p);

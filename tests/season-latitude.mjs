@@ -12,6 +12,8 @@ assert.deepEqual(SG_U.uSgT.value.toArray(), [1, 1, 1]);
 const a = sgSync(treeSeason(at(10, 25), 37.57));
 assert.ok(a > .1 && a < .35, 'Seoul autumn tint is on its way: ' + a);
 assert.deepEqual(SG_U.uSgT.value.toArray(), [1.35, 1, .55]);
+// 겨울 땅: 마른 잔디와 낙엽 숲 바닥은 여름 초록보다 밝고 누렇다 (회색 기준 휘도 1.5배 이상, 빨강 > 초록 > 파랑)
+{ const k = sgSync(treeSeason(at(1, 15), 37.57)), t = SG_U.uSgT.value.toArray(); assert.equal(k, .75); assert.ok(t[0] > t[1] && t[1] > t[2] && .2126 * t[0] + .7152 * t[1] + .0722 * t[2] > 1.5, 'winter ground is lighter and straw coloured'); sgSync(treeSeason(at(10, 25), 37.57)); }
 // 12월 5일: 서울은 잎이 진 겨울 땅, 제주는 아직 단풍
 assert.equal(sgSync(treeSeason(at(12, 5), 37.57)), .75);
 assert.ok(sgSync(treeSeason(at(12, 5), 33.5)) < .75);

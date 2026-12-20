@@ -136,7 +136,7 @@ export function createTowerNames(deps, scene, heightAt) {
   // [BLDG-B] regional KTX station arrivals (ktx-stations.js) watch the regional trains that railways.js runs
   scene.userData.trainsApi = () => rw?.trains;
   // [BLDG-A] V75 drawn track and pier spots for the shot spawn clearance (src/lazy-entry.js)
-  scene.userData.railNear = { track: (x, z, r) => rw?.trackNear?.(x, z, r) || null, piers: (x, z, r) => rw?.piersNear?.(x, z, r) || [], deck: (x, z, r) => rw?.deckNear?.(x, z, r) || null, slab: (x, z) => rw?.slabAt?.(x, z) || null, segs: (x0, z0, x1, z1) => rw?.segs?.(x0, z0, x1, z1) || [], get version() { return rw?.version || 0; } };
+  scene.userData.railNear = { track: (x, z, r) => rw?.trackNear?.(x, z, r) || null, piers: (x, z, r) => rw?.piersNear?.(x, z, r) || [], deck: (x, z, r) => rw?.deckNear?.(x, z, r) || null, slab: (x, z) => rw?.slabAt?.(x, z) || null, segs: (x0, z0, x1, z1) => rw?.segs?.(x0, z0, x1, z1) || [], decks: (x0, z0, x1, z1) => rw?.decks?.(x0, z0, x1, z1) || [], get version() { return rw?.version || 0; } };
   // [BLDG-A] V75 regional KTX station halls (station-halls.js, station-halls.json; it follows the player by itself)
   let sh = null;
   import('./station-halls.js').then(m => { if (!dead) sh = m.createStationHalls(deps, scene, heightAt); }, () => {});
@@ -195,6 +195,18 @@ export function createTowerNames(deps, scene, heightAt) {
   // winter LED strings on shopping street trees in the evening (tree-lights.js)
   let tlt = null;
   import('./tree-lights.js').then(m => { if (!dead) tlt = m.createTreeLights(deps, scene); }, () => {});
+  // Seoul Plaza winter skating rink on the lawn, in its season and opening hours (plaza-rink.js)
+  let prk = null;
+  import('./plaza-rink.js').then(m => { if (!dead) prk = m.createPlazaRink(deps, scene, heightAt); }, () => {});
+  // Cheonggyecheon lantern festival: lantern pieces in the stream in the festival window, lit in its hours (cheonggye-lanterns.js)
+  let cgl = null;
+  import('./cheonggye-lanterns.js').then(m => { if (!dead) cgl = m.createCheonggyeLanterns(deps, scene); }, () => {});
+  // plaza planters follow the season: no flowers or potted tree leaves in the bare months (plaza-season.js)
+  let pzs = null;
+  import('./plaza-season.js').then(m => { if (!dead) pzs = m.createPlazaSeason(deps, scene); }, () => {});
+  // lamps under elevated rail viaducts lighting the street below at night (viaduct-lights.js)
+  let vdl = null;
+  import('./viaduct-lights.js').then(m => { if (!dead) vdl = m.createViaductLights(deps, scene); }, () => {});
   // 소품 재배치 한 번에 다섯 모듈을 다 돌리면 한 프레임이 길어지므로 한 프레임에 하나씩 차례로 돌린다
   let q = [], raf = 0;
   const step = () => { raf = 0; const f = q.shift(); if (dead) return; f?.(); if (q.length) raf = requestAnimationFrame(step); };
@@ -202,7 +214,7 @@ export function createTowerNames(deps, scene, heightAt) {
     a.update(px, pz);
     q = [() => pw?.update(px, pz), () => bb?.update(px, pz), () => rw?.update(px, pz), () => ks?.update(px, pz), () => ex?.update(px, pz), () => rs?.update(px, pz), () => hb?.update(px, pz), () => ss?.update(px, pz), () => lg?.update(px, pz), () => pe?.update(px, pz), () => me?.update(px, pz)];
     if (!raf) raf = requestAnimationFrame(step);
-  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; a.dispose(); sh?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); mp?.dispose(); nt?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); sp?.dispose(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bnb?.dispose(); wst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); scene.userData.trainsApi = null; } };
+  }, dispose() { cancelAnimationFrame(raf); q = []; dead = 1; pzs?.dispose(); prk?.dispose(); cgl?.dispose(); a.dispose(); sh?.dispose(); wf?.dispose(); delete scene.userData.railNear; pw?.dispose(); bb?.dispose(); rw?.dispose(); ks?.dispose(); ex?.dispose(); rs?.dispose(); hb?.dispose(); ss?.dispose(); lg?.dispose(); pe?.dispose(); me?.dispose(); kt?.dispose(); mp?.dispose(); nt?.dispose(); gb?.dispose(); sc?.dispose(); al?.dispose(); sz?.dispose(); kb?.dispose(); mg?.dispose(); sp?.dispose(); acu?.dispose(); cvt?.dispose(); shp?.dispose(); bnb?.dispose(); wst?.dispose(); rcv?.dispose(); ssg?.dispose(); tlt?.dispose(); vdl?.dispose(); scene.userData.trainsApi = null; } };
 }
 function towerNames({ atlas, line, legendMesh }, scene, heightAt) {
   let D = [], mesh = null, key = '', raf = 0;

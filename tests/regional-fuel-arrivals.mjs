@@ -1,3 +1,4 @@
+import { sampled } from './helpers/coverage.mjs';
 // [BLDG-A] V61 fuel station arrivals with the player looking at the forecourt (gpu-a shots-1213-q 1: at Busan Seomyeon
 //   fuel-stations-osm:1367 and Dongdaegu osm:1203 no car came in 5 min while the player looked at the station: the traced upstream kerb
 //   lane was 55 to 112 m, and an arrival starts only on it at a point out of view (and START_MIN m away) or START_FAR m away, so looking
@@ -116,7 +117,7 @@ async function runtime(LAT, LON) {
   const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full = new Map();
   for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
     const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
-    full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+    full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
   }
   const loaded = new Map(); let cc = 1;
   const streamer = {
@@ -147,7 +148,9 @@ async function runtime(LAT, LON) {
   for (const k of full.keys()) loaded.set(k, full.get(k)); cc++;
   const M = new THREE.Matrix4(), V = new THREE.Vector3();
   let hit = 0, onRoad = 0, slotOff = 0, outside = 0, lot = null, seenPop = 0; const shown = new Map();
+  let frames = 0;
   for (let k = 0; k < 360 * 30; k++) {
+    frames++;
     T.update(1 / 30, st.pos, null, null);
     if (k % 30 === 29) { for (const a of FA) a.update(1, st.pos, 'noon'); await new Promise(r => setTimeout(r, 1)); }
     const G = T.lotGates; if (!G || k % 3) continue;
@@ -165,6 +168,10 @@ async function runtime(LAT, LON) {
       const F = foot([a.x, a.z, a.yaw], a.j);
       for (const g of T.agents) if (g.active && g.edge && Math.hypot(g.motion[4] - a.x, g.motion[6] - a.z) < 12 && sat(F, foot([g.motion[4], g.motion[6], Math.atan2(g.motion[7], g.motion[8])], 0), 0.2)) hit++;
     }
+    if (sampled && onRoad && k % 30 === 0) {
+      const s = T.stats().lotGates;
+      if (s.arrivals >= 2 && s.parks >= 2) break;
+    }
   }
   const wl = P => { let t = 0; for (let i = 1; i < (P?.length || 0); i++) t += Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]); return t; };
   const S = T.stats().lotGates;
@@ -173,6 +180,7 @@ async function runtime(LAT, LON) {
   assert.ok(S.arrivals >= 2 && S.parks >= 2, `cars come in while the player looks at the forecourt (${S.arrivals} in, ${S.parks} filled)`);
   assert.equal(seenPop, 0, 'no arrival appears in view within START_FAR');
   assert.equal(slotOff, 0, 'every shown actor drawn at its place');
+  assert.ok(onRoad > 0, 'observed moving cars on the road');
   assert.equal(hit, 0, 'no traffic car overlaps a mover on the road');
-  console.log(`[result] ${LAT.toFixed(5)},${LON.toFixed(5)} ${S0.key}: lane ${wl(lot.lot.wIn).toFixed(0)} m, ${S.arrivals} in, ${S.parks} filled, ${S.gone} gone in 6 min, waits ${S.waits}`);
+  console.log(`[result] ${LAT.toFixed(5)},${LON.toFixed(5)} ${S0.key}: lane ${wl(lot.lot.wIn).toFixed(0)} m, ${S.arrivals} in, ${S.parks} filled, ${S.gone} gone in ${Math.ceil(frames / 30)} s, waits ${S.waits}`);
 }

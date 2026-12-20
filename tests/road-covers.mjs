@@ -49,4 +49,10 @@ assert.ok(csx / cs > .25 && csx / cs < .45, 'share across ' + csx / cs);
   assert.equal(tactileEnd(bar, 1, () => null), null, 'no pavement, no pad');
   assert.equal(tactileEnd(bar, 1, paved, () => false).length, 1, 'no guide strip into an obstacle');
 }
+// night ground fill (street realism round 20): covers take the same after-dark lift as the road, scaled by their own shade and never above it
+{
+  const src = (await import('node:fs')).readFileSync(new URL('../public/props-ext/road-covers.js', import.meta.url), 'utf8');
+  assert.ok(src.includes('totalEmissiveRadiance += uFill * min(c / .17, vec3(1.));'), 'covers get the ground fill');
+  assert.ok(src.includes('uFill.value.copy(sr.mats.road.emissive)'), 'fill follows the road material');
+}
 console.log('road-covers: PASS', { grates: gr, manholes: mh, vaults: vt });

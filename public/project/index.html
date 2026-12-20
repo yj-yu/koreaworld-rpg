@@ -138,7 +138,7 @@
   <div class="wrap chapter">
     <div class="kicker"><span>02</span> <span lang="ko">랜드마크 도감</span><span lang="en">Landmark atlas</span></div>
     <div class="heading">
-      <h2><span lang="ko">랜드마크 <span data-atlas-count>1472</span>곳</span><span lang="en"><span data-atlas-count>1472</span> landmark sites</span></h2>
+      <h2><span lang="ko">랜드마크 <span data-atlas-count>1476</span>곳</span><span lang="en"><span data-atlas-count>1476</span> landmark sites</span></h2>
       <a class="more" href="#north"><span lang="ko">북한의 랜드마크</span><span lang="en">North Korean landmarks</span><svg class="ic" aria-hidden="true"><use href="#ic-right"/></svg></a>
     </div>
     <div class="atlas">
@@ -148,7 +148,7 @@
           <label for="find"><span lang="ko">도감에서 찾기</span><span lang="en">Search the atlas</span></label>
           <div class="field"><svg class="ic" aria-hidden="true"><use href="#ic-search"/></svg><input type="search" id="find" autocomplete="off" spellcheck="false" placeholder="Gwanghwamun" data-ko="광화문, 수원, 부산역" data-en="Gwanghwamun, Suwon, Busan"></div>
           <div class="browse">
-            <output for="find" id="matches"><span data-atlas-count>1472</span></output>
+            <output for="find" id="matches"><span data-atlas-count>1476</span></output>
             <div>
               <button type="button" data-site="-1" data-ko="이전 장소" data-en="Previous site"><svg class="ic" aria-hidden="true"><use href="#ic-back"/></svg></button>
               <button type="button" data-site="1" data-ko="다음 장소" data-en="Next site"><svg class="ic" aria-hidden="true"><use href="#ic-right"/></svg></button>
@@ -250,7 +250,7 @@
 <section class="wrap chapter" id="seoulsim">
   <div class="kicker"><span>04</span> <span lang="ko">실험과 검증</span><span lang="en">Experiments</span></div>
   <h2><span lang="ko">서울의 하루를 데이터로 비교하기</span><span lang="en">Measuring daily movement in Seoul</span></h2>
-  <p class="summary"><span lang="ko">서울의 가상 거주자 20만 명과 외부 통근자의 일주일을 모의했습니다. 자치구마다 평일 오후 2시의 생활인구를 기준으로 일자리 분포를 보정한 뒤, 다른 시간대의 추정치를 2025년 서울시 자료와 비교했습니다.</span><span lang="en">We simulated a week for 200,000 Seoul residents and additional inbound commuters. After calibrating job locations to weekday population counts at 2 pm, we compared the other hours with Seoul’s 2025 data.</span></p>
+  <p class="summary"><span lang="ko">서울의 가상 거주자 20만 명과 외부 통근자의 일주일을 모의했습니다. 자치구마다 평일 오후 2시의 생활인구로 일자리 분포를, 주말 오후 2시의 생활인구로 주말 나들이 목적지를 보정한 뒤, 다른 시간대의 추정치를 2025년 서울시 자료와 비교했습니다.</span><span lang="en">We simulated a week for 200,000 Seoul residents and additional inbound commuters. After calibrating job locations to weekday population counts at 2 pm and weekend outing destinations to weekend counts at 2 pm, we compared the other hours with Seoul’s 2025 data.</span></p>
 
   <figure class="study">
     <div class="plot" id="plot" hidden>
@@ -287,18 +287,18 @@
   <div class="study-grid">
     <article>
       <h3><span lang="ko">보정 전후의 차이</span><span lang="en">Validation before and after calibration</span></h3>
-      <p><span lang="ko">보정에 쓰지 않은 평일 575개와 주말 600개, 총 1,175개 구별 시간대를 평가했습니다. 거주 인구가 모형에 입력되므로 이동을 평가할 때는 새벽 3시 대비 증감도 함께 봅니다.</span><span lang="en">The holdout includes 575 weekday and 600 weekend observations across districts, 1,175 in total. Since resident counts are an input, we also test changes relative to 3 am.</span></p>
+      <p><span lang="ko">보정에 쓰지 않은 평일 575개와 주말 575개, 총 1,150개 구별 시간대를 평가했습니다. 거주 인구가 모형에 입력되므로 이동을 평가할 때는 새벽 3시 대비 증감도 함께 봅니다.</span><span lang="en">The holdout includes 575 weekday and 575 weekend observations across districts, 1,150 in total. Since resident counts are an input, we also test changes relative to 3 am.</span></p>
       <table class="metrics">
         <thead><tr><th scope="col"><span lang="ko">피어슨 상관계수</span><span lang="en">Pearson r</span></th><th scope="col"><span lang="ko">보정 전</span><span lang="en">Before</span></th><th scope="col"><span lang="ko">보정 후</span><span lang="en">After</span></th></tr></thead>
         <tbody>
-          <tr><th scope="row"><span lang="ko">생활인구</span><span lang="en">Population present</span></th><td>0.983</td><td>0.993</td></tr>
-          <tr><th scope="row"><span lang="ko">새벽 3시 대비 증감</span><span lang="en">Change from 3 am</span></th><td>0.909</td><td>0.965</td></tr>
+          <tr><th scope="row"><span lang="ko">생활인구</span><span lang="en">Population present</span></th><td>0.988</td><td>0.998</td></tr>
+          <tr><th scope="row"><span lang="ko">새벽 3시 대비 증감</span><span lang="en">Change from 3 am</span></th><td>0.927</td><td>0.986</td></tr>
         </tbody>
       </table>
       <details id="validation">
         <summary><span lang="ko">표본 수와 오차 해석</span><span lang="en">Sample size and error</span></summary>
-        <p><span lang="ko">표의 상관계수는 세 번의 실험에서 각각 계산한 값의 평균입니다. 증감 비교에서는 기준 시각인 새벽 3시 관측값 50개를 뺀 1,125개를 사용했습니다.</span><span lang="en">The table averages correlations computed separately for each of three runs. For the change from 3 am, excluding the 50 baseline observations leaves 1,125 comparisons.</span></p>
-        <p><span lang="ko">상관계수가 높아도 실제 인원과 추정 인원은 다를 수 있습니다. 오차 제곱의 평균에 제곱근을 취해 관측 인구의 평균으로 나누면 보정 전 6.9%, 보정 후 4.8%입니다.</span><span lang="en">Closely correlated counts can still differ in magnitude. Root mean square error divided by mean observed population fell from 6.9% to 4.8% after calibration.</span></p>
+        <p><span lang="ko">표의 상관계수는 세 번의 실험에서 각각 계산한 값의 평균입니다. 증감 비교에서는 기준 시각인 새벽 3시 관측값 50개를 뺀 1,100개를 사용했습니다. 보정 전 값에는 주말 오후 2시 25개가 더 들어갑니다.</span><span lang="en">The table averages correlations computed separately for each of three runs. For the change from 3 am, excluding the 50 baseline observations leaves 1,100 comparisons. The values before calibration also include the 25 weekend 2 pm observations.</span></p>
+        <p><span lang="ko">상관계수가 높아도 실제 인원과 추정 인원은 다를 수 있습니다. 오차 제곱의 평균에 제곱근을 취해 관측 인구의 평균으로 나누면 보정 전 5.8%, 보정 후 2.5%입니다.</span><span lang="en">Closely correlated counts can still differ in magnitude. Root mean square error divided by mean observed population fell from 5.8% to 2.5% after calibration.</span></p>
         <a class="more" href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/research/SEOULSIM-ODD.md"><span lang="ko">모형 설계와 가정</span><span lang="en">Model design and assumptions</span><svg class="ic" aria-hidden="true"><use href="#ic-out"/></svg></a>
       </details>
       <div class="refs"><a class="more" href="https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/research/RESULTS.md"><span lang="ko">오차 범위와 실험 결과</span><span lang="en">Results and uncertainty</span><svg class="ic" aria-hidden="true"><use href="#ic-out"/></svg></a><a class="more" href="https://github.com/yj-yu/koreaworld-rpg/blob/main/scripts/project-presence.mjs"><span lang="ko">그래프 재현</span><span lang="en">Reproduce the figure</span><svg class="ic" aria-hidden="true"><use href="#ic-out"/></svg></a></div>
@@ -425,7 +425,7 @@
     </div>
   </div>
 </dialog>
-<script defer src="atlas.js?v=f94d9cbceccc"></script>
+<script defer src="atlas.js?v=12ec71e6b15f"></script>
 <script defer src="project.js"></script>
 <!-- /i18n:skip -->
 </body>

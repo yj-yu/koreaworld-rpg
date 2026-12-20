@@ -80,19 +80,22 @@ propensity to consume is the survey propensity times the consumption ratio over 
 
 | Scenario | CPI y/y | Unemployment | Mean pay a month | Rent index | Shop vacancy |
 |---|---|---|---|---|---|
-| Baseline | 2.17% | 3.79% | 4.88 million | 102.2 | 4.72% |
-| Minimum wage +10% | 2.73% | 3.95% | 4.93 million | 102.6 | 4.83% |
-| Base rate -1.0 point | 2.39% | 3.56% | 4.88 million | 102.9 | 4.66% |
-| Base rate +1.0 point | 1.96% | 4.02% | 4.87 million | 101.6 | 4.78% |
-| Rent cap 2% a year | 2.15% | 3.79% | 4.88 million | 102.0 | 4.72% |
-| Shop subsidy 300,000 won a month | 2.17% | 3.79% | 4.88 million | 102.2 | 4.12% |
+| Baseline | 2.34% | 3.85% | 4.90 million | 102.4 | 4.76% |
+| Minimum wage +10% | 2.71% | 3.95% | 4.93 million | 102.6 | 4.83% |
+| Base rate -1.0 point | 2.46% | 3.73% | 4.90 million | 102.9 | 4.73% |
+| Base rate +1.0 point | 2.22% | 3.97% | 4.89 million | 101.8 | 4.79% |
+| Rent cap 2% a year | 2.31% | 3.86% | 4.90 million | 102.0 | 4.76% |
+| Shop subsidy 300,000 won a month | 2.34% | 3.85% | 4.90 million | 102.4 | 4.16% |
+
+(Table rerun 2026-12-19: 200,000 agents, seed 1, 52 weeks.)
 
 Signs are tested (`tests/economy.mjs`); magnitudes depend on the assumed elasticities and are not fitted to Korean
 episodes. One magnitude was checked in the 2026-12-11 audit ([AUDIT-2026-12.md](AUDIT-2026-12.md)): the Bank of Korea
 estimates that a 0.25 point cut raises GDP by about 0.05% and consumer prices by about 0.03% in the same year
 (Bank of Korea estimate reported 2015-09-17), so 1 point moves prices by about 0.12 points. The loop gave 0.74 points
-before the audit and gives 0.22 points now (rate sensitivity of demand 0.015 lowered to 0.005), still about twice the
-Bank of Korea figure. Shop closure and entry rates now follow the Statistics Korea 2024 Business Demography death
+before the audit, 0.22 points after it (rate sensitivity of demand 0.015 lowered to 0.005) and 0.12 points since
+2026-12-19 (sensitivity 0.0025, fitted to this one figure; about a quarter of the response runs through rents, see
+[frontiers/findings/2026-12-19-rate-passthrough.md](frontiers/findings/2026-12-19-rate-passthrough.md)). Shop closure and entry rates now follow the Statistics Korea 2024 Business Demography death
 rates (food and lodging 14.7%, retail 13.0%, arts 13.5%, other 10.5% a year) and the wage slope is 0.4 (inside the
 Gali and Gambetti 2019 range). Rents now move toward a target level instead of growing faster forever after a rate change.
 

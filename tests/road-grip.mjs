@@ -38,7 +38,7 @@ console.log('road-grip OK', rate(1).toFixed(3), rate(.2).toFixed(3));
 { const { FUEL, FUEL_MSG, fuelUse, coldK, NO_FUEL, KML } = await import('../public/app-ext/fleet.js'); const en = JSON.parse(fs.readFileSync('public/i18n/en.json'));
   assert.deepEqual([FUEL.tank, FUEL.kmL, FUEL.warn], [50, 12, .1]); assert.equal(fuelUse(12000), 1); assert.equal(fuelUse(-600000), 50);
   for (const k of ['low', 'empty']) assert.ok(en[FUEL_MSG[k]], k);
-  assert.match(src, /if \(fuelOn && c\.fuel <= 0 && acc > 0 && c\.speed >= 0\) acc = 0;/);
+  assert.match(src, /if \(\(fuelOn && c\.fuel <= 0 \|\| evOn && c\.batt <= 0\) && acc > 0 && c\.speed >= 0\) acc = 0;/);
     const ci = fs.readFileSync('public/interact/city-interact.js', 'utf8');
   assert.match(ci, /const fw = fx === 'fuel' && Number\.isFinite\(track\) \? track : J\.menu\.fuel\[0\]\[1\];/);
   assert.match(ci, /l = Math\.max\(0, Math\.min\(fw \/ fp, tk - f0\)\), back = Math\.floor\(\(fw - l \* fp\) \/ 10\) \* 10;/);
@@ -58,4 +58,23 @@ console.log('road-grip OK', rate(1).toFixed(3), rate(.2).toFixed(3));
   const el = fuelGauge(true, 32, 50, D); assert.equal(sp.children.length, 1); assert.equal(el.textContent, '⛽ 64%'); assert.equal(el.style.color, '');
   fuelGauge(true, 4, 50, D); assert.equal(el.textContent, '⛽ 8%'); assert.equal(el.style.color, '#f87171'); assert.equal(sp.children.length, 1, '한 번만 붙임');
   fuelGauge(false, 4, 50, D); assert.equal(el.style.display, 'none'); fuelGauge(true, 50, 50, D); assert.equal(el.style.display, ''); assert.equal(el.textContent, '⛽ 100%');
+  fuelGauge(true, 40, 80, D, '🔋'); assert.equal(el.textContent, '🔋 50%');
   console.log('fuel gauge OK'); }
+// 전기차 배터리(BATT): 5.5 km/kWh, 영하 6.7도에서 20 % 더 씀, 긴급차는 빼고, 차에 c.ev 표시, 충전소(fuel-stations evNear)
+{ const { EV, BATT, BATT_MSG, BATT_SOS, battUse, evColdK, NO_FUEL } = await import('../public/app-ext/fleet.js'); const en = JSON.parse(fs.readFileSync('public/i18n/en.json'));
+  assert.ok(Math.abs(battUse(5500, 25) - 1) < 1e-9); assert.ok(Math.abs(evColdK(-6.7) - 1.25) < 1e-9); assert.equal(evColdK(NaN), 1); assert.ok(Math.abs(battUse(-5500, 20)) > 0);
+  assert.ok(!EV.has('ambulance') && !EV.has('police_ev') && EV.has('suv_ev') && [...EV].every(v => NO_FUEL.has(v)));
+  assert.ok(BATT.kWh * BATT.kmK > 400 && BATT.kWh * BATT.kmK < 500, '상온 주행거리 인증 어림'); assert.ok(BATT_SOS > 0);
+  for (const m of Object.values(BATT_MSG)) assert.ok(en[m], m);
+  const src = fs.readFileSync('public/app-ext/fleet.js', 'utf8'); assert.match(src, /const evOn = c\.ev = !c\.raceMode && !c\.raceLock && EV\.has\(currentId\)/); 
+  assert.match(fs.readFileSync('public/traffic-ext/fuel-stations.js', 'utf8'), /api\.evNear = \(x, z, r\) =>/);
+  // 집(아파트, 오피스텔)에서 자면 집 150 m 안에 세운 전기차를 완속 294.3원으로 100 %까지(home/home.js)
+  { const { homeEvCharge, HOME_EV, HOME_EV_MSG } = await import('../public/home/home.js'), pl = { cx: 0, cz: 0, type: 'apt84' };
+    assert.deepEqual(homeEvCharge({ ev: true, cap: 80, batt: 30, pos: { x: 50, z: 0 } }, pl), { need: 50, w: Math.round(50 * HOME_EV.p / 10) * 10 });
+    assert.equal(homeEvCharge({ ev: true, cap: 80, batt: 30, pos: { x: 500, z: 0 } }, pl), null, '멀리 세움');
+    assert.equal(homeEvCharge({ ev: true, cap: 80, batt: 30, pos: { x: 5, z: 0 } }, { ...pl, type: 'villa' }), null, '빌라 충전기 없음');
+    assert.equal(homeEvCharge({ ev: false, pos: { x: 5, z: 0 } }, pl), null); assert.equal(homeEvCharge({ ev: true, cap: 80, batt: 79.5, pos: { x: 5, z: 0 } }, pl), null, '거의 참');
+    assert.ok(homeEvCharge({ ev: true, cap: 80, batt: 30, pos: { x: 5, z: 0 } }, { ...pl, type: 'studio' }));
+    for (const m of [HOME_EV_MSG.done, HOME_EV_MSG.poor, HOME_EV_MSG.spend]) assert.ok(en[m], m);
+    assert.match(fs.readFileSync('public/home/home.js', 'utf8'), /finish\(T\.done\.sleep\); evNight\(cur\?\.pl\);/); }
+  console.log('ev battery OK'); }

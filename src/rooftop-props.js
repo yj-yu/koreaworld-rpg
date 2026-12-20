@@ -12,9 +12,11 @@ import * as THREE from './three-ns.js';
 import { createStreetProps, pip, run, ring, edge, segD, Mhypot, Matan2, Mfloor, Mabs, Mmin, Mround } from './street-props.js';
 
 export const lin = c => c.map(v => Math.pow(v, 2.2)); // civic-props와 공용
-const POT = [0.45, 0.45, 0.45, lin([0.25, 0.5, 0.2])], TUB = [0.7, 0.3, 0.7, lin([0.55, 0.1, 0.08])], BENCH = [1.8, 0.45, 1.2, lin([0.6, 0.42, 0.25])];
+// 겨울(가로수 잎 없는 철, season.js)에는 옥상 화분의 채소가 걷혀 흙 담긴 낮은 화분만 남는다(POT_W, 추정)
+const POT = [0.45, 0.45, 0.45, lin([0.25, 0.5, 0.2])], POT_W = [0.45, 0.3, 0.45, lin([0.4, 0.29, 0.2])], TUB = [0.7, 0.3, 0.7, lin([0.55, 0.1, 0.08])], BENCH = [1.8, 0.45, 1.2, lin([0.6, 0.42, 0.25])];
 const CR = lin([0.76, 0.75, 0.72]); // 크라운 색
 // 워커 rnd와 같은 정수 해시
+import { treeSeason } from './season.js';
 import { rnd } from './streamer.js'; export { rnd }; // streamer rnd와 같은 함수(본문 동일), 중복 제거
 // 워커 insideWithMargin: 다각형 안이고 모든 변에서 m 이상
 export const insideWithMargin = (P, n, x, z, m) => [...Array(n)].every((_, i) => segD(x, z, P[i * 2], P[i * 2 + 1], P[(i || n) * 2 - 2], P[(i || n) * 2 - 1]) >= m) && pip(x, z, P); // 공용 segD로
@@ -26,6 +28,7 @@ export const insideWithMargin = (P, n, x, z, m) => [...Array(n)].every((_, i) =>
 export const placeRooftop = o => run(placeRooftopSteps(o));
 // 인자 이름 = 공용 compute ctx 이름(coll,blds,H*ter) → compute에 함수 그대로
 export function* placeRooftopSteps({ coll: list, bAt, H: heightAt, hk }) {
+  const pot = treeSeason().k === 'bare' ? POT_W : POT;
   const parts = new Map();
   for (const b of list) if (b.bx !== undefined) { const k = b.bx + ',' + b.bz; (parts.get(k) || parts.set(k, []).get(k)).push(b); }
   const out = [];
@@ -62,7 +65,7 @@ export function* placeRooftopSteps({ coll: list, bAt, H: heightAt, hk }) {
     const ok = (t, d, r) => { const x = ax + ux * t - uz * D * d, z = az + uz * t + ux * D * d; return insideWithMargin(P, n, x, z, r + 0.25) && !inR(x, z, r) && fr(x, z, r) && [x, z]; };
     // 화분,대야,평상 공용 push(q = ok 결과 또는 false)
     const put = (q, [w, h, d, col]) => q && out.push({ x: q[0], y: top, z: q[1], yaw, s: [w, h, d], col });
-    for (let t = 1, i = 0; t < Mmin(L - 0.6, 6); t += 1.1, i++) put(ok(t, 0.9, 0.5), i === 3 ? TUB : POT);
+    for (let t = 1, i = 0; t < Mmin(L - 0.6, 6); t += 1.1, i++) put(ok(t, 0.9, 0.5), i === 3 ? TUB : pot);
     put(g < 0.1 && ok(L / 2, 2.4, 1.1), BENCH);
   }
   return out;

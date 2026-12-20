@@ -159,7 +159,7 @@ const inStall = (x, z) => TRUCK.some(s0 => { const dx = x - s0.x, dz = z - s0.z,
   const run = async (X, Z, stalls, hour) => {
     globalThis.__game = { env: { tod: hour < 6 || hour >= 20 ? 'night' : 'noon' }, hour, weekday: 3 };
     const full = new Map(), cx = Math.floor(X / CHUNK_SIZE), cz = Math.floor(Z / CHUNK_SIZE);
-    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const d = decodeChunk((await krT.buildChunk(cx + dx, cz + dz)).raw); full.set((cx + dx) + ',' + (cz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; })); }
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const d = decodeChunk((await krT.buildChunk(cx + dx, cz + dz)).raw); full.set((cx + dx) + ',' + (cz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; })); }
     const streamer = { get committedCount() { return 1; }, *roadWaysAround(x, z, rr) { for (const [k, v] of full) { const [a, b] = k.split(',').map(Number); if (Math.abs((a + .5) * CHUNK_SIZE - x) < rr + CHUNK_SIZE && Math.abs((b + .5) * CHUNK_SIZE - z) < rr + CHUNK_SIZE) yield* v; } }, roadSegsAround: () => [] };
     const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinity, kindAt: () => 1, push: () => null };
     const st = { pos: new THREE.Vector3(X, 0, Z), mode: 'walk', yaw: 0, vy: 0, onGround: true }, scene = new THREE.Scene();
@@ -208,7 +208,7 @@ const inStall = (x, z) => TRUCK.some(s0 => { const dx = x - s0.x, dz = z - s0.z,
   for (const u of used) assert.ok(members.has(u), `L.THREE.${u} is in the bundle subset`);
   assert.match(bsrc, /ext\(o, 'terminal-bays\.js'\)\), ext\(o, 'mountain-sites\.js'\)\), ext\(o, 'jeju-harbour\.js'\)\)/);
   assert.match(tsrc, /const STALL_Q = \{ 6: FERRY_Q, 9: TAXI_Q, 10: FERRY_Q, 11: TERM_BAY \};/);
-  assert.match(tsrc, /const sq = STALL_Q\[s\.k\];/);
+  assert.match(fs.readFileSync('public/traffic-ext/parked-spots.js', 'utf8'), /const sq = STALL_Q\[s\.k\];/); // 20차: 주차 자리 모으기는 parked-spots.js
   console.log(`[PASS] 5. bundle: ${used.join(', ')} from L.THREE; chained after mountain-sites; traffic STALL_Q`);
 }
 console.log('=== REGIONAL JEJU HARBOUR TESTS PASSED ===');

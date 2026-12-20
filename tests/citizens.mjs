@@ -103,7 +103,12 @@ assert.deepEqual(curves.groups.names, ['office', 'youth', 'worker', 'child', 'se
 const gm8 = dens.groupMixAt(bx, bz, 8, false), gm65 = dens.groupMixAt(bx, bz, 6.5, false);
 assert.ok(gm8 && Math.abs(gm8.reduce((a, b) => a + b, 0) - 1) < 1e-9, 'group shares sum to 1');
 assert.equal(gm8.indexOf(Math.max(...gm8)), 0, `08:00 job hub led by office workers: ${gm8.map(v => v.toFixed(2))}`);
-assert.ok(gm65[4] > gm65[0], `06:30 early walkers skew senior: ${gm65.map(v => v.toFixed(2))}`);
+// 06:30: 일자리 중심에는 이미 이른 출근자가 있다(출근 시각 폭을 실제에 가깝게 넓힌 뒤, findings/2026-12-19-commute-spread.md).
+// 이른 산책이 노년 위주라는 것은 주거지에서 확인한다(거주가 가장 많고 일자리가 그 5분의 1 아래인 청크).
+let home = -1; for (let i = 0; i < cap.n; i++) if (cap.jobs[i] < cap.res[i] / 5 && (home < 0 || cap.res[i] > cap.res[home])) home = i;
+const hm65 = dens.groupMixAt(cap.tx[home], cap.tz[home], 6.5, false);
+assert.ok(hm65[4] > hm65[0], `06:30 early walkers in a housing area skew senior: ${hm65.map(v => v.toFixed(2))}`);
+assert.ok(gm65[4] > .15, `06:30 job hub still has seniors out: ${gm65.map(v => v.toFixed(2))}`);
 assert.equal(dens.groupMixAt(9999, 9999, 8, false), null, 'unknown chunk → null');
 
 // 보행 흐름: 업무 비중 경사가 뚜렷한 주거 청크에서 아침은 업무지구 쪽(+), 저녁은 주거지 쪽(-)

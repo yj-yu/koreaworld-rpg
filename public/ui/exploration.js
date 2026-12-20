@@ -5,6 +5,7 @@ import { instruments } from './instruments.js';
 import { screens } from './screens.js';
 
 const draw = {
+net:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20Z',
 grid:'M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18',
 share:'M12 16V2M7 7l5-5 5 5M5 11H3v10h18V11h-2',
 dismiss:'M5 5l14 14M5 19L19 5',
@@ -48,6 +49,7 @@ auto:'M21 3 3 11l8 2 2 8Z',
 menu:'M4 6h16M4 12h16M4 18h16',
 pin:'M19 10q0 5-7 12-7-7-7-12a7 7 0 1 1 14 0ZM14.5 10a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0',
 route:'M21 3 3 11l8 2 2 8Z',
+directions:'M6 15a3 3 0 1 0 0 6 3 3 0 1 0 0-6ZM18 3a3 3 0 1 0 0 6 3 3 0 1 0 0-6ZM15 6H7a3 3 0 0 0 0 6h10a3 3 0 0 1 0 6H9',
 search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0M16 16l5 5',
 phone:'M7 2h10q2 0 2 2v16q0 2-2 2H7q-2 0-2-2V4q0-2 2-2ZM10 18.5h4',
 life:'M2 10.5 12 2l10 8.5M5 9v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M9 21v-7h6v7',
@@ -89,6 +91,7 @@ export function mount(game, ensureLife) {
     ['quests', '퀘스트, 도감', 'J', () => $('quest-btn').click()],
     ['search', '장소 검색', '/'],
     ['phone', '스마트폰', 'I'],
+    ['net', '함께하기', ''],
     ['menu', '메뉴', 'Esc'],
     ['more', '더보기', ''],
   ];
@@ -98,13 +101,23 @@ export function mount(game, ensureLife) {
     const buttons = document.createDocumentFragment();
     for (const [icon, name, key, activate] of actions) {
       if (touch && icon === 'more') continue;
-      const b = activate ? document.createElement('button') : $(touch ? 'mb-' + icon : icon + '-btn');
+      const mobileNet = touch && icon === 'net';
+      const b = mobileNet || activate ? document.createElement('button') : $(touch ? 'mb-' + icon : icon + '-btn');
+      if (mobileNet) {
+        b.id = 'mb-net';
+        b.onclick = () => { b.blur(); $('net-btn').click(); };
+        const net = $('net-btn');
+        if (net.dataset.st) b.dataset.st = net.dataset.st;
+        if (net.dataset.n) b.dataset.n = net.dataset.n;
+      }
       b.type = 'button';
       b.classList.add('explore-tool');
       b.setAttribute('aria-label', name);
       b.title ||= name;
       b.innerHTML = ic(icon, touch ? 22 : 24) + (key && !touch ? '<kbd>' + key + '</kbd>' : '');
       if (icon === 'people') {
+        // 21차 비평: 폰의 친구 아이콘은 숫자 배지만 있어 무엇인지 몰랐다. 아이콘 아래 작은 이름 (깃들기, 대화가 여기서 열린다)
+        if (touch) { b.classList.add('et-lbl'); b.insertAdjacentHTML('beforeend', '<small>사람들</small>'); }
         const badge = document.createElement('span');
         badge.className = 'citizen-count';
         b.append(badge);

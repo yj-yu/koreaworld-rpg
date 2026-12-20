@@ -19,6 +19,13 @@ FRAME = 0x574F46
 BRASS = 0xBB9970
 
 
+# Shared by the assembled campus study and the individual entrance models.
+MUSIC_SQUARE = [(-45,72,-6,27), (72,141,-15,27), (72,141,27,51),
+                (72,120,-33,-15), (120,141,-33,-15), (24,72,27,45),
+                (159,198,-117,-39)]
+SQUARE_LIGHTS = [(76,19),(96,19),(116,19),(133,19),(112,-10)]
+
+
 def _lantern(granite, bronze, glow, x, y, z):
     """Paired square diffusion boxes on four alternating crossbars."""
     granite.box(x, y, z, .55, .18, .55, JOINT)
@@ -31,7 +38,7 @@ def _lantern(granite, bronze, glow, x, y, z):
         for side in (-.51, .51):
             u, v = x + side * dx, z + side * dz
             bronze.box(u, base, v, .47, .09, .47, FRAME, cap_bot=True)
-            glow.box(u, base + .09, v, .40, .38, .40, 0xDCCFB0, cap_top=False)
+            glow.box(u, base + .09, v, .40, .38, .40, 0xDCCFB0)
             bronze.box(u, base + .47, v, .49, .07, .49, FRAME, cap_bot=True)
 
 

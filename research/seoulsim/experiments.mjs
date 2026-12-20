@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { main, parseArgs } from './run.mjs';
-import { loadInputs, world, synthesize, calibrate } from './engine.mjs';
+import { loadInputs, world, synthesize, calibrate, calibrateWeekend } from './engine.mjs';
 import { weekendFit } from './fit-weekend.mjs';
 
 const argv = process.argv.slice(2), get = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
@@ -18,7 +18,7 @@ const noMedia = await go('society-no-media', ['--society', '300', '--society-day
 const uncal = await go('uncalibrated', ['--no-calibrate']);
 const wfh = await go('remote-work-30', ['--wfh', '0.3']);
 // weekend schedule fit: even index districts fitted, odd index districts held out (research/seoulsim/fit-weekend.mjs)
-const inW = loadInputs(), WW = world(inW), PW = synthesize(WW, inW, { agents: N, seed: 1 }); calibrate(WW, PW, inW);
+const inW = loadInputs(), WW = world(inW), PW = synthesize(WW, inW, { agents: N, seed: 1 }); calibrate(WW, PW, inW); calibrateWeekend(WW, PW, inW);
 const wf = weekendFit(WW, PW, inW.living);
 const scale = [];
 for (const n of [50000, 200000, 1000000]) {
@@ -38,9 +38,9 @@ Values are means over seeds with 95% t intervals in brackets. Methods: [SEOULSIM
 
 ## 1. Validation against the Seoul living population (OA-15439, 2025)
 
-Calibration uses the 25 weekday observations at 14:00. The holdout combines 575 other weekday observations and all 600 weekend observations across the 25 districts.
+Calibration uses the 25 weekday observations at 14:00 (district job attraction) and the 25 weekend observations at 14:00 (district weekend attraction). The holdout is the other 575 weekday and 575 weekend observations across the 25 districts. The uncalibrated column uses neither, so its holdout also contains the weekend 14:00 cells.
 
-서울 25개 구의 평일 14시 생활인구로 모형을 보정했다. 평일의 다른 시간대 575개와 주말 600개를 합한 1,175개 관측값으로 모형을 평가했다.
+서울 25개 구의 평일 14시(구별 일자리 끌림)와 주말 14시(구별 주말 끌림) 생활인구로 모형을 보정했다. 나머지 평일 575개와 주말 575개를 합한 1,150개 관측값으로 모형을 평가했다. 보정하지 않은 열은 둘 다 쓰지 않으므로 주말 14시 칸도 평가에 들어간다.
 
 | Metric | Calibrated | Uncalibrated (all A = 1) |
 |---|---|---|
@@ -61,6 +61,9 @@ Weekend schedules have tunable parameters (weekend work shares, midday and eveni
 outings) fitted by \`research/seoulsim/fit-weekend.mjs\` to the weekend curves of the 13 even index districts only.
 On the 12 held out odd index districts (seed 1, ${N.toLocaleString('en')} agents): weekend curve median r ${wf.test.shapeMedian}, NRMSE ${wf.test.nrmse}
 (fitted districts: r ${wf.fit.shapeMedian}, NRMSE ${wf.fit.nrmse}). Before fitting, rule based weekend schedules gave a median r of about 0.54.
+These figures include the weekend away share and the district weekend attraction B, which is fitted at 14:00 in all 25
+districts, so for the odd districts 23 of the 24 hours are out of sample. The schedule parameters themselves date from before
+those two additions; a refit moved the held out NRMSE by about 5% and was not adopted (see frontiers/findings/2026-12-20-weekend-refit.md).
 
 ## 2. Population synthesis
 

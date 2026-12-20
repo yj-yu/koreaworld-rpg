@@ -1,0 +1,167 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { inflateRawSync } from 'node:zlib';
+import * as T from '../src/three-ns.js';
+import { ChunkCollider } from '../src/streamer.js';
+import { bakePassengers } from '../scripts/north/stop-passengers.mjs';
+import { shelters } from '../public/app-ext/north-stops.js';
+import * as crowd from '../public/app-ext/north-waiting.js';
+
+const unpack=key=>inflateRawSync(readFileSync(new URL('../public/north/'+key+'.bin',import.meta.url)));
+const data=unpack('stop-passengers'),bytes=data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);
+assert.deepEqual(inflateRawSync(bakePassengers()),data);
+assert.throws(()=>crowd.parsePassengers(bytes.slice(0,-8)));
+const parts=crowd.parsePassengers(bytes);
+assert.equal(parts.length,5);
+assert.equal(crowd.season(25,1),2);
+assert.equal(crowd.season(4,7),0);
+assert.equal(crowd.season(undefined,5),1);
+assert.equal(crowd.season(null,12),0);
+for(const [type,part] of parts.entries()){
+  const g=crowd.passengerGeometry(T,part,type,true,2),p=g.attributes.position;
+  const winter=crowd.passengerGeometry(T,part,type,true,0),other=crowd.passengerGeometry(T,part,type,false,2);
+  assert.notDeepEqual(winter.attributes.color.array,g.attributes.color.array);
+  assert.notDeepEqual(other.attributes.color.array,g.attributes.color.array);
+  assert(g.index.array.every(i=>i<p.count));
+  assert(g.index.count/3<3400);
+  const mesh=new T.Mesh(g);
+  let feet=0,moving=0;
+  for(let i=0;i<p.count;i++){
+    const q=new T.Vector3().fromBufferAttribute(p,i);
+    if(q.y<=5)feet++;
+    for(const a of g.morphAttributes.position){
+      const motion=new T.Vector3().fromBufferAttribute(a,i);
+      if(q.y<950)assert.equal(motion.lengthSq(),0);
+      if(motion.lengthSq()>10)moving++;
+      assert(g.boundingSphere.containsPoint(motion.add(q)));
+    }
+  }
+  assert(feet>4&&moving>150);
+  crowd.glance(mesh,type,7,false);
+  assert.equal(mesh.morphTargetInfluences[1],1);
+  crowd.glance(mesh,type,7,true);
+  const still=mesh.morphTargetInfluences.slice();
+  crowd.glance(mesh,type,11,true);
+  assert.deepEqual(mesh.morphTargetInfluences,still);
+  if(type===4)assert(still[0]>.9);
+  g.dispose();winter.dispose();other.dispose();mesh.material.dispose();
+}
+
+// Test the actual projected vertices and collider on both the joined
+// and the two-panel frames, including each of the five recorded benches.
+const rows=JSON.parse(unpack('stops')),scene=new T.Scene(),collider=new ChunkCollider();
+const game={weather:{feelsC:24}};
+// A second metal face behind a mural used to hide wedges of the image
+// when position precision ran out near large world coordinates.
+const checked=new Set();
+function mural(mesh,flags){
+  if(checked.has(flags))return;
+  checked.add(flags);
+  const g=mesh.geometry,{position:p,uv}=g.attributes;
+  for(const x of flags&3?[0]:[-1.225,1.225]){
+    let surfaces=0;
+    for(let i=0;i<p.count;i+=4){
+      const indices=[i,i+1,i+2,i+3],xs=indices.map(k=>p.getX(k)),ys=indices.map(k=>p.getY(k));
+      if(Math.min(...xs)>=x||Math.max(...xs)<=x||Math.min(...ys)>=1.51||Math.max(...ys)<=1.51)continue;
+      const us=indices.map(k=>uv.getX(k));
+      assert(Math.max(...us)-Math.min(...us)>.25,'Metal backing interferes with landscape painting');
+      surfaces++;
+    }
+    assert.equal(surfaces,2);
+  }
+}
+let people=0,reading=0;
+for(const row of rows){
+  const [X,Z,H,angle,flags]=row,x=X/100,z=Z/100;
+  const r=angle*Math.PI/18000,c=Math.cos(r),s=Math.sin(r);
+  const passenger=crowd.waiting({T,scene,collider,bytes,capitalAt:()=>true});
+  const renderer=shelters({T,scene,collider,rows:[row]});
+  const pos={x:x+6,z:z+2};
+  renderer.rebuild(x,z);passenger.update(pos,[row],8,game,1);
+  mural(scene.getObjectByName('KP street shelter'),flags);
+  const candidates=crowd.positions(row,true);
+  assert.equal(scene.children.length,1+candidates.length);
+  for(const a of candidates){
+    people++;
+    if(a.type===4){
+      reading++;assert(flags&2);
+      assert.equal(scene.getObjectByName('KP seated reader').position.y,H/100);
+    }else assert(collider.push({x:a.x,z:a.z},.3,H/100+.47));
+    const u=c*(a.x-x)+s*(a.z-z),v=c*(a.z-z)-s*(a.x-x);
+    const C=Math.cos(a.yaw+r)*a.k*.001,S=Math.sin(a.yaw+r)*a.k*.001;
+    const {n,mm}=parts[a.type];
+    for(let i=0;i<n*3;i+=3){
+      const du=Math.abs(u+C*mm[i]+S*mm[i+2]),dv=v+C*mm[i+2]-S*mm[i];
+      assert(du<2.1 && dv>-.75 && dv<.45,'Outside surveyed pad or through mural');
+      if(!(flags&3))assert(du>.6,'Narrowed centre opening');
+      if((flags&2) && a.type!==4 && mm[i+1]<475)assert(du>1.49||dv<-.01,'Standing on a seat');
+    }
+  }
+  for(let j=-24;j<=24;j++){
+    const hit=(u,v)=>!!collider.push({x:x+u*c-v*s,z:z+u*s+v*c},.35,H/100+.44);
+    assert(!hit(j*.1,-1.02)&&!hit(j*.1,1.2));
+    if(!(flags&3))assert(!hit(0,j*.054));
+  }
+  passenger.dispose();renderer.dispose();
+  assert(!scene.children.length&&!collider.extra.length);
+}
+assert.equal(checked.size,4);
+assert.equal(reading,5);
+assert(people>rows.length*2);
+console.log('[PASS] KP stops',rows.length,'shelters,',people,'poses,',reading,'readers, clear aisles');
+
+// The extra file is independent of the stop murals. Exercise an aborted
+// stream, retry, nightfall, player avoidance, reduced crowd, and disposal.
+const row=rows.find(r=>r[4]===5),x=row[0]/100,z=row[1]/100;
+const here={x:x+7,z},away={x:x+132,z};
+const requests=[];
+let finish;
+const owner=shelters({T,scene,collider,rows:[row],capitalAt:()=>true,
+  loadWaiting:signal=>new Promise(resolve=>{
+    requests.push(signal);finish=()=>resolve([crowd,bytes]);
+  })});
+owner.rebuild(x,z);
+const empty=collider.extra.length;
+assert(empty>0);
+owner.watch(away,10);
+owner.watch(here,5);
+owner.watch(here,20.5);
+assert.equal(requests.length,0);
+const job=owner.watch(here,12);
+owner.watch(away,12);
+assert(requests[0].aborted);
+finish();await job;
+assert.equal(scene.children.length,1);
+const next=owner.watch(here,12);
+finish();await next;
+assert.equal(requests.length,2);
+const onTop=crowd.positions(row,true)[0];
+owner.watch(onTop,8);
+assert.equal(scene.children.length,3,'No new arrival inside player');
+owner.watch(here,8);
+assert.equal(scene.children.length,4);
+assert(collider.extra.length>empty);
+owner.watch(here,22);
+assert.equal(collider.extra.length,empty);
+assert.equal(scene.children.length,1);
+const last=owner.watch(here,8);
+owner.dispose();finish();await last;
+assert(requests[2].aborted);
+assert(!scene.children.length&&!collider.extra.length);
+
+const runtime=crowd.waiting({T,scene,collider,bytes,capitalAt:()=>false});
+runtime.update(here,[row],8,{mobile:{lowSpecActive:true}},1);
+assert.equal(scene.children.length,2);
+runtime.update(here,[row],8,game,2);
+assert.equal(scene.children.length,3);
+runtime.update(here,[row],12,game,3);
+assert.equal(scene.children.length,2);
+const first=scene.children[0];
+let freed=false;
+first.geometry.addEventListener('dispose',()=>{freed=true;});
+runtime.update(here,[row],12,{weather:{feelsC:1}},4);
+assert(freed&&scene.children.length===2&&!scene.children.includes(first));
+runtime.update(away,[row],12,game,5);
+assert(!scene.children.length&&!collider.extra.length);
+runtime.dispose();
+console.log('[PASS] KP passengers, cold clothing, low detail, lazy load, cancellation and disposal');

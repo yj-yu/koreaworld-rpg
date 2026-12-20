@@ -299,8 +299,9 @@ function kwangbokSquare(m) {
     m.beam([x,7.817,z],[x+.041,9.163,z+1.529],.12,white);
     m.box(x,55.443,.286,.874,9.042,9.254,steel);
   }
-  shelter(m,-70.113,8.797,3,7);
-  shelter(m,-59.317,4.169,2,4);
+  // The eastern shelter is part of the mapped rental site w718479170.
+  // Leave a gap between the old three-bay stand and the rental rail.
+  shelter(m,-70.911,8.797,3,7);
 }
 export function kwangbokStore(m) {
   kwangbokBody(m);

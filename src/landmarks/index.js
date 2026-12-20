@@ -1839,7 +1839,13 @@ export function createLandmarkManager({
           if ((az > lz) !== (bz > lz) && lx < (bx - ax) * (lz - az) / (bz - az) + ax) inside = !inside;
         }
         if (!inside) continue;
-        const y = d != null ? heightAt(x, z) + d : (e.water ? e.nearGroup.position.y : e.y) + (s ? s[0] + s[1] * (lz + s[2]) + (s[3] || 0) * lx : h);
+        let y;
+        if (d != null) y = heightAt(x, z) + d;
+        else if (s) {
+          let rise = s[1] * (lz + s[2]) + (s[3] || 0) * (lx + (s[4] || 0));
+          if (s[5]) rise = s[5] * Math.floor(rise / s[5]);
+          y = (e.water ? e.nearGroup.position.y : e.y) + s[0] + rise;
+        } else y = (e.water ? e.nearGroup.position.y : e.y) + h;
         if (y <= curY + step && y > best) best = y;
       }
     }

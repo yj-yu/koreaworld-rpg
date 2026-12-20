@@ -55,6 +55,8 @@ edit('seoul-markets', data => {
   const row = data.filter(a => a.id === market);
   assert.equal(row.length,1);
   row[0].v = layout.openCounters.map(i => layout.stalls[i]);
+  // every cart of the street model (not only the 19 staffed counters): app-ext/rooftops.js switches their lamps off after trading hours
+  row[0].all = layout.stalls;
 });
 if (process.argv.includes('--write')) {
   for (const [p,b] of changes) writeFileSync(p,b);

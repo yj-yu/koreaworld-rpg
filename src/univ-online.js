@@ -76,7 +76,7 @@ export function createUnivOnline({ scene, st, onToast, deps = {} }) {
     if (status().state === 'online') { u.searchParams.set('room', status().room); u.searchParams.set('autojoin', '1'); }
     window.open(u.toString(), '_blank', 'noopener');
   };
-  if (btn) { btn.textContent = '🌐 함께하기'; btn.title = '함께하기 켜기: 누르면 바로 채널에 들어갑니다'; btn.onclick = () => { btn.blur(); load().then(l => l.button()).catch(() => {}); }; }
+  if (btn) { if (!btn.classList.contains('explore-tool')) btn.textContent = '🌐 함께하기'; btn.title = '함께하기 켜기: 누르면 바로 채널에 들어갑니다'; btn.onclick = () => { btn.blur(); load().then(l => l.button()).catch(() => {}); }; }
   if (hubBtn) hubBtn.onclick = () => { openHub(); hubBtn.blur(); };
   // 혼자하기가 기본입니다(네트워크와 원격 아바타 비용 0). 초대 링크(?autojoin=1&room=)로 들어온 경우에만 바로 붙습니다
   const auto = q.get('autojoin') === '1' && q.get('room') ? q.get('room') : null;

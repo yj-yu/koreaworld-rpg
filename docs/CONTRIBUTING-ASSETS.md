@@ -36,6 +36,8 @@ You do not need to write any code. Placing a prop across the city, adding collis
 
 ## Model spec
 
+One web GLB also serves as the baseline for the PC prototypes. Keep the source and preserve the pivot and scale. See [optional PC detail packs](CLIENTS.md#models) for higher-detail versions and conversion checks.
+
 - **Format**: binary glTF 2.0 (`.glb`), one file per asset. Blender: File > Export > glTF 2.0, format "glTF Binary", "+Y Up" on, "Apply Modifiers" on.
 - **Units**: 1 unit = 1 meter. A bench is about 1.8 m long, a door 2.1 m tall, a floor about 3 m.
 - **Axes**: +Y is up. In the world, +X points east and -Z points north. Model the front of a prop facing +Z; landmarks get their exact bearing from the `ry` value, so any facing is fine if you tell us which side is the front.
@@ -215,6 +217,8 @@ https://yj-yu.github.io/koreaworld-rpg/contribute/ 에 모델(GLB, glTF, OBJ와 
 - 간판, 외벽색, 명소 데이터: 3D 파일 없이 `contributions/places/`, `contributions/buildings/` JSON 하나로 기여합니다 ([CONTRIBUTING.md](../CONTRIBUTING.md) Track 1, 2).
 
 ## 모델 규격
+
+웹 GLB 하나가 PC 검증판의 기본 모델로도 쓰입니다. 원본을 보관하고 원점과 축척을 유지해 주세요. [선택형 PC 모델](CLIENTS.md#models)에 고디테일 버전과 변환 검사 방법이 있습니다.
 
 - glTF 2.0 바이너리(`.glb`), 1 단위 = 1 m, +Y 위쪽, 세계에서 +X 동쪽, -Z 북쪽.
 - 소품 원점은 바닥 가운데(y = 0). 랜드마크와 구역은 `origin` [경도, 위도] 지점. 경사를 가리는 아래쪽 스커트는 괜찮습니다(소품 -2 m, 랜드마크 -20 m까지).

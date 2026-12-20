@@ -149,6 +149,8 @@ export function createFuelStations({ THREE, scene, assetUrl, url = 'data/fuel-st
   //   [{ key, x, z, yaw, sl, sd, cb, y }], pump stations only (EV bays left out)
   api.drawn = () => (data ? near.filter(([, i]) => !data.s[i * D + 6]).map(([, i, y]) => ({ key: name + ':' + i, x: data.s[i * D], z: data.s[i * D + 1], yaw: data.s[i * D + 2], sl: data.s[i * D + 4], sd: data.s[i * D + 5], cb: data.s[i * D + 3], y })) : []);
   api.dispose = () => { disposed = true; scene.remove(mesh); geo.dispose(); mat.dispose(); };
+  // 가장 가까운 전기차 충전소(r m 안, 그려진 것만): { x, z, d, bays } (bays 2 = 2칸, 3 = 4칸 지붕형). interact/city-interact.js 충전
+  api.evNear = (x, z, r) => { let b = null; if (data) for (const [, i] of near) { if (!data.s[i * D + 6]) continue; const d = hypot(data.s[i * D] - x, data.s[i * D + 1] - z); if (d < (b ? b.d : r)) b = { x: data.s[i * D], z: data.s[i * D + 1], d, bays: data.s[i * D + 6] }; } return b; };
   if (globalThis.__game) globalThis.__game[key] = api;
   return api;
 }

@@ -1,0 +1,21 @@
+{
+  "models/seoul-stream-path-light-illustrative-aperture-hood": {
+    "detail": {
+      "baseSha256": "a2d62ebd13510c133d8982f9b89bbdbf6103b3ebb3204c164ac5513fb8eba8de",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  },
+  "models/villa-stair-entry": {
+    "detail": {
+      "baseSha256": "dcedb618bffed54cbbd2a239ed0b11861dfdb912cbd80261e9ca8041e9270aa3",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    },
+    "ultra": {
+      "baseSha256": "dcedb618bffed54cbbd2a239ed0b11861dfdb912cbd80261e9ca8041e9270aa3",
+      "license": "CC-BY-SA-4.0",
+      "credit": "KO-OP (yj-yu/koreaworld-rpg)"
+    }
+  }
+}

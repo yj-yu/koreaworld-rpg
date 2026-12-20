@@ -1,0 +1,37 @@
+// Street trees pick up the light of the streetlights beside them (public/data/streamer-shaders.json misc.lamp).
+//   At night only the ground had a light pool: a tree standing in the pool stayed a black silhouette, about ten times darker than
+//   the paving at its foot (Jongno 37.57005,126.98235, night, 2026-12-20: trunk 0.04 against 0.27 to 0.39 scene-linear on the road).
+//   The tree materials (crown cards and trunk) now add, per vertex, the light of up to 16 lamp heads near the player (uLamp, xyz =
+//   LED position, w = weight x strength; props/streetlights.js treeLampList): a lamp that shines downward (cosine of the angle from
+//   straight down) with an inverse-square falloff softened at 3 m. No texture sample, no new draw call; by day uLamp[0].w is 0 and
+//   the loop is skipped. Trees further than 230 m from the nearest listed lamp skip it too (the list reaches 100 m at most).
+//   The strength is a fit to the existing light pools, not a photometric measurement.
+//   LAMP_K (a material define, 1 unless set) lifts the albedo of a card drawn darker than bark: the bare twig cards read about
+//   0.1 where bark is about 0.3 (estimate), so streamer.js sets 2.5 for them. The lifted albedo stops at 0.9, so snow on the
+//   twigs is not lit past white.
+// Use: node scripts/patches/tree-lamps.mjs (idempotent)
+import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+export const LAMPS = 16;
+export const lampPatch = led => [
+  [['common', `uniform vec4 uLamp[${LAMPS}];varying float vLamp;`],
+    ['project_vertex', `vLamp=0.;if(uLamp[0].w>0.){vec4 lw=vec4(transformed,1.);
+#ifdef USE_INSTANCING
+lw=instanceMatrix*lw;
+#endif
+lw=modelMatrix*lw;vec2 lo=lw.xz-uLamp[0].xz;if(dot(lo,lo)<52900.)for(int i=0;i<${LAMPS};i++){vec4 l=uLamp[i];if(l.w<=0.)break;vec3 d=l.xyz-lw.xyz;float q=dot(d,d);vLamp+=l.w*max(d.y,0.)/((q+9.)*sqrt(q+.01));}}`]],
+  [['common', `varying float vLamp;
+#ifndef LAMP_K
+#define LAMP_K 1.
+#endif`],
+    ['lights_fragment_end', `reflectedLight.indirectDiffuse+=min(diffuseColor.rgb*LAMP_K,vec3(.9))*vec3(${led.map(v => v.toFixed(2).replace(/^0/, '').replace(/0+$/, '')).join(',')})*vLamp;`]],
+];
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
+  const P = 'public/data/streamer-shaders.json', raw = fs.readFileSync(P, 'utf8'), J = JSON.parse(raw);
+  if (raw !== JSON.stringify(J)) throw new Error('streamer-shaders.json is not in JSON.stringify form');
+  const want = lampPatch(JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8')).led);
+  if (JSON.stringify(J.misc.lamp) === JSON.stringify(want)) console.log('tree-lamps: already applied');
+  else { J.misc.lamp = want; fs.writeFileSync(P, JSON.stringify(J)); console.log('tree-lamps: misc.lamp written'); }
+}

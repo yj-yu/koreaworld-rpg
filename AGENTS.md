@@ -26,6 +26,16 @@ Game allowances are fine where they are clearly play, not the simulation:
 
 The exception covers the player's powers, not the world they act on. The citizens, traffic, economy, population and public services underneath stay true to real data, and what a power shows (for example a what-if result) is still a model estimate on real inputs.
 
+### One simulation, independent clients
+
+Read [the client plan](docs/CLIENTS.md#english) for simulation, UI, graphics, save and asset changes. Unreal Engine 5 is the target for high-end development. Keep engine trials independent of the web build.
+
+- Write rules once. Keep world and entity IDs, KST time, seeds, commands, collision, interactions and save semantics independent of renderer, frame rate and quality. Exercise changes with the same input and compare state after reload. Extend the replay fixture for new shared outcomes and run `npm run test:clients` when changing the adapter or the rules it covers.
+- Design PC controls, panels, camera and graphics independently. Keep PC code, manifests, SDKs and optional packs outside `src/`, `public/` and the web build graph. Check web boot bytes, requests and frame cost.
+- Ordinary web GLBs are the PC fallback. No second model is required. Preserve the logical ID, metre scale, axes, pivot, bounds and anchors. Validate optional packs with `node tools/pc/catalog.mjs` and `node tests/pc-compat.mjs`. Check rights per asset before distribution.
+- A simulation change includes its replay, migrations and parity checks. Preserve opaque future fields or fail before writing. An optional native feature with gameplay effects must have a shared command and result or stay in an explicitly isolated experiment. Keep artistic detail and PC performance settings out of saves.
+- Stage PC input with `npm run pc:unreal`. Exercise base-only, missing optional art, mixed detail and full art. Report engine tests separately from data checks. Never auto-publish assets or copy output into the live web client.
+
 ## 2. Honest claims
 
 - Measured and estimated values never mix. Unverified heights, facades, shop names and statistics carry an estimated flag.
@@ -35,7 +45,8 @@ The exception covers the player's powers, not the world they act on. The citizen
 
 ## 3. Korean and English
 
-- New or changed on-screen Korean text needs its English in `public/i18n/en.json` in the same change (key is the Korean, value the English). Check with `node scripts/i18n-extract.mjs --missing`; CI fails on gaps.
+- New or changed web UI text in Korean needs its English in `public/i18n/en.json` in the same change (key is the Korean, value the English). Check with `node scripts/i18n-extract.mjs --missing`; CI fails on gaps.
+- For native-only UI, pair every Korean string with English in the client and test both languages on the same views. Keep native-only copy out of the web download. Shared web views still use the web dictionary.
 - Docs aimed at people (README, VISION, guides) have both a Korean and an English version.
 - 3D signs and street signs stay in Korean, as in the real country.
 - In English mode no Korean appears on screen, or at least only in parentheses after English (`Paik's Coffee (빽다방)`). This covers 2D UI, screen-space labels and canvas text; only 3D signs and street signs are exempt. Test: `node tests/i18n-names-en.mjs`.
@@ -52,12 +63,18 @@ The exception covers the player's powers, not the world they act on. The citizen
 - Make the game deeper and more finished every day. Polish what exists before adding more, and cut what does not earn its place.
 - Stay critical. After each change, look at it as a harsh critic would: is it real, is it fun, is it clear, is it fast? Fix what the critique finds before calling it done.
 - Push creativity as far as it goes. Look for the idea nobody has tried, then hold it to the same realism and quality bar.
+- Research questions and findings worth more than a game fix (urban design, sociology, economics, policy, Korean studies, history, music, computational social science, agent-based modelling, social world models and more) go in [docs/research/frontiers](docs/research/frontiers/README.md): pick an open question, add one file per finding, and grade it honestly.
 
 ## 6. Flow
 
+Follow the **[minimum CI coverage rules](.github/workflows/README.md#minimum-ci-coverage)** when adding or expanding CI. Identify the regression first. Reuse existing checks and builds. Run only affected paths, representative cases and essential boundaries on PRs. Sample each feature nightly and reserve exhaustive simulations for manual runs. Preserve pass criteria and the merge gate below.
+
+Ordinary PRs target five minutes. Use `npm run ci:plan` to check whether the shared build needs `npm run perf -- --render-only`, `npm run perf -- --flight-only` or both. Add rules for dynamic features in `scripts/ci-tests.mjs` and run missing checks locally. Pages verifies the deployment build. At 02:17 KST, Full regression checks all features with representative simulations, online terrain, Blender, browser scenes and a short flight. Use the [manual modes](.github/workflows/README.md#when-checks-run) for exhaustive locations and long flights.
+
 1. Work on a branch. While working, run only the tests for what you changed.
-2. Before pushing: `npm run check`, then `npm run perf:quick` if code or assets changed, `node scripts/audit-conflicts.mjs` if buildings, roads or campuses changed, and `npm run smoke` for anything that touches boot or gameplay.
-3. Never push to `main` directly. Open a pull request and merge it only after its Quality Gate CI (`verify` and `browser`) has passed on the current head, merged with the latest `main`. UI/UX work also requires approval under section 6.1. If a check fails, fix it first; never skip or disable a test to get green. The scheduled workflows (contribution ledger, asset sync) are the only direct writers.
+2. Before pushing, review `npm run ci:plan` and run `npm run ci:related`, then `npm run perf:quick` if code or assets changed, `node scripts/audit-conflicts.mjs` if buildings, roads or campuses changed, and `npm run smoke` for anything that touches boot or gameplay.
+   Stop sampled simulations when all required events occur. Fail if the limit is reached first. Keep the original coverage for direct test runs and the manual full suite.
+3. Never push to `main` directly. Open a pull request and merge it only after its Quality Gate CI (`verify`) has passed on the current head, merged with the latest `main`. UI/UX work also requires approval under section 6.1. If a check fails, fix it first; never skip or disable a test to get green. The scheduled workflows (contribution ledger, asset sync) are the only direct writers.
 4. Visual or content quality must never drop for the sake of speed, and speed must not drop for new features. If you cannot keep both, say so and propose a way.
 5. UI changes always think of convenience: every tap gets visible feedback, hiding something never loses information the player needs, fewer steps, and `npm run ui:overlap` shows no collisions between essential fixed HUD controls.
 6. Tidying the UI means gathering things into one small place that opens when needed, not deleting them. Before removing a feature or a piece of information, find a compact spot for it (a badge, one line in a card, a tap to expand).
@@ -65,6 +82,7 @@ The exception covers the player's powers, not the world they act on. The citizen
 ### 6.1. Required UI/UX review
 
 - For every UI/UX PR, run the manual visual comparison in [the design principles](design-principle/README.en.md) (`npm run ui:visual`). Embed Before (latest `origin/main`), After (branch) and Diff images in the PR body for each affected view, with both commit IDs and matching conditions. CI does not run this comparison.
+- When `npm run ci:plan` selects UI checks, run `npm run ui:verify` after building. Review Korean and English layout, design warnings and interaction results in the existing `verify` job.
 - Every UI/UX change, including additions, must follow the [KO-OP design principles](design-principle/README.en.md). Reuse shared controls. Keep proposals marked for review separate from agreed rules.
 - **Open a PR from a feature branch for every UI/UX improvement or addition**, including small fixes, new controls and entirely new screens. Never push or merge directly into `main`. This overrides §6 step 3 even when all checks pass.
 - Request a review from **at least one Main Contributor** on the PR. Merge through the PR only after at least one Main Contributor has explicitly approved the change. A review request or passing checks alone do not grant approval.
@@ -110,6 +128,16 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 
 예외는 플레이어의 힘에만 해당하고, 그 힘이 닿는 세상에는 해당하지 않습니다. 그 아래의 시민, 교통, 경제, 인구, 공공 서비스는 실제 데이터를 따르고, 권능이 보여 주는 것(예: 만약에 결과)도 실제 입력에 기반한 모형 추정입니다.
 
+### 하나의 시뮬레이션, 독립적인 클라이언트
+
+시뮬레이션, UI, 그래픽, 저장, 에셋 작업은 [클라이언트 설계](docs/CLIENTS.md#한국어)를 먼저 봅니다. 고사양 개발 대상은 언리얼 엔진 5입니다. 엔진 실험은 웹 빌드와 분리합니다.
+
+- 규칙은 한 곳에 구현합니다. 월드와 개체 ID, 한국 시각, 시드, 명령, 충돌, 상호작용, 저장 의미는 렌더러, 프레임률, 화질에 의존하지 않습니다. 같은 입력을 재생하고 다시 불러온 상태를 비교합니다. 공통 동작이나 변환 규칙을 바꾸면 재생 사례를 보완하고 `npm run test:clients`로 확인합니다.
+- PC 조작, 패널, 카메라와 그래픽은 독립적으로 설계합니다. PC 코드, 목록, SDK, 선택 팩은 `src/`, `public/`과 웹 빌드 의존성 밖에 둡니다. 웹 시작 용량, 요청, 프레임 비용을 확인합니다.
+- 웹 GLB가 PC 기본 모델입니다. 두 벌을 만들 필요가 없습니다. 논리 ID, 미터 단위, 축, 원점, 외곽, 연결점을 유지합니다. 선택 팩은 `node tools/pc/catalog.mjs`와 `node tests/pc-compat.mjs`로 검증합니다. 배포 전에 에셋별 권리를 확인합니다.
+- 시뮬레이션 변경에는 재생 사례, 이전 절차, 양쪽 결과 대조를 포함합니다. 미래 형식은 보존하거나 쓰기 전에 중단합니다. PC에서 먼저 만든 기능이 게임 결과에 영향을 주면 공유 명령과 결과를 구현하거나 별도 실험으로 격리합니다. 에셋 단계와 PC 성능 설정은 세이브와 분리합니다.
+- PC 장면은 `npm run pc:unreal`로 변환합니다. 기본형, 선택 팩 누락, 일부와 전체 적용을 검사합니다. 실제 엔진 검증과 데이터 검사를 구분합니다. 에셋을 자동 배포하거나 웹 원본에 덮어쓰지 않습니다.
+
 ## 2. 정직한 주장
 
 - 실측과 추정을 섞지 않습니다. 확인되지 않은 높이, 외벽, 상호, 통계에는 추정 표시를 답니다.
@@ -119,7 +147,8 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 
 ## 3. 한국어와 영어
 
-- 화면에 보이는 한국어 문구를 새로 만들거나 고치면 같은 변경에서 `public/i18n/en.json`에 영어를 넣습니다. `node scripts/i18n-extract.mjs --missing`으로 확인하고, 빠지면 CI가 실패합니다.
+- 웹 화면에 보이는 한국어 문구를 새로 만들거나 고치면 같은 변경에서 `public/i18n/en.json`에 영어를 넣습니다. `node scripts/i18n-extract.mjs --missing`으로 확인하고, 빠지면 CI가 실패합니다.
+- 네이티브 전용 UI는 해당 클라이언트에서 한국어와 영어를 함께 작성하고 같은 화면에서 두 언어를 검증합니다. 네이티브 전용 문구는 웹에 내려보내지 않습니다. 웹과 공용인 화면은 웹 사전 규칙을 따릅니다.
 - 사람이 읽는 문서(README, VISION, 안내서)는 한국어와 영어를 함께 둡니다.
 - 3D 간판과 표지판은 실제처럼 한국어로 둡니다.
 - 영어 화면에는 한국어가 뜨지 않거나, 최소한 영어 뒤 괄호로만 함께 씁니다 (`Paik's Coffee (빽다방)`). 2D UI와 화면 위 이름표, 캔버스 글자 모두 해당하고 3D 간판과 표지판만 예외입니다. 시험: `node tests/i18n-names-en.mjs`.
@@ -136,12 +165,18 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 - 게임의 깊이와 완성도를 매일 끌어올립니다. 더하기 전에 있는 것을 다듬고, 제 몫을 못 하는 것은 덜어 냅니다.
 - 늘 비판적인 자세를 지킵니다. 바꿀 때마다 깐깐한 비평가의 눈으로 다시 봅니다. 실제와 맞는지, 재미있는지, 알기 쉬운지, 빠른지. 비평에서 나온 문제를 고친 뒤에야 끝났다고 합니다.
 - 창의성을 끝까지 밀어붙입니다. 아무도 해 보지 않은 생각을 찾고, 그것도 같은 사실성과 품질 기준으로 다듬습니다.
+- 게임 개선을 넘어 학문적으로 값진 질문과 결과(도시 설계, 사회학, 경제학, 정책, 한국학, 국사, 음악, computational social science, Agent-Based Modeling, social world model 등)는 [docs/research/frontiers](docs/research/frontiers/README.md)에 남깁니다. 열린 질문을 고르고, 결과 하나에 파일 하나를 더하고, 등급을 정직하게 매깁니다.
 
 ## 6. 작업 흐름
 
+CI를 추가하거나 확대할 때는 **[최소 검사 원칙](.github/workflows/README.md#최소-검사-원칙)**을 따릅니다. 먼저 잡아야 할 오류를 정하고 기존 검사와 빌드를 재사용합니다. PR에서는 영향받는 경로의 대표 사례와 필수 경계값만 검사합니다. 야간에는 기능별 대표 사례를 확인하고 전수 시뮬레이션은 수동 실행에 둡니다. 합격 기준과 아래 머지 조건은 유지합니다.
+
+일반 PR은 5분 이내가 목표입니다. `npm run ci:plan`으로 공통 빌드에서 `npm run perf -- --render-only`와 `npm run perf -- --flight-only` 중 어떤 검사를 실행할지 확인합니다. 동적 로딩 등으로 누락된 기능은 `scripts/ci-tests.mjs`에 연결하고 로컬에서 검사합니다. Pages는 배포할 빌드를 검사합니다. 매일 한국 시각 02시 17분에 Full regression이 모든 기능의 대표 사례, 온라인 지형, Blender, 브라우저 장면과 짧은 비행을 확인합니다. 지역 전수 검사와 장거리 비행은 [수동 실행](.github/workflows/README.md#실행-범위)을 사용합니다.
+
 1. 브랜치에서 작업하고, 작업 중에는 바꾼 기능의 시험만 돌립니다.
-2. 푸시 전에 `npm run check`, 코드나 에셋을 바꿨다면 `npm run perf:quick`, 건물, 도로, 캠퍼스를 바꿨다면 `node scripts/audit-conflicts.mjs`, 시작이나 플레이에 닿는 변경이면 `npm run smoke`.
-3. `main`에 직접 푸시하지 않습니다. PR을 열고, 최신 `main`을 병합한 현재 커밋에서 Quality Gate CI(`verify`와 `browser`)가 통과한 뒤에만 병합합니다. UI/UX 작업은 6.1절에 따른 승인도 받습니다 (관리자의 요청, 2026년 12월 18일: 직접 푸시로 하루에 `main`이 아홉 번 깨졌습니다). 실패하면 먼저 고칩니다. 통과시키려고 시험을 건너뛰거나 끄지 않습니다. 예약 워크플로(기여 원장, 에셋 동기화)만 직접 씁니다.
+2. 푸시 전에 `npm run ci:plan`으로 대상을 확인하고 `npm run ci:related`로 변경한 기능을 검사합니다. 코드나 에셋을 바꿨다면 `npm run perf:quick`, 건물, 도로, 캠퍼스를 바꿨다면 `node scripts/audit-conflicts.mjs`, 시작이나 플레이에 닿는 변경이면 `npm run smoke`.
+   표본 시뮬레이션은 필수 동작을 모두 관측하면 종료하고 상한까지 확인하지 못하면 실패합니다. 개별 테스트 직접 실행과 수동 전체 검사에서는 기존 범위를 유지합니다.
+3. `main`에 직접 푸시하지 않습니다. PR을 열고, 최신 `main`을 병합한 현재 커밋에서 Quality Gate CI(`verify`)가 통과한 뒤에만 병합합니다. UI/UX 작업은 6.1절에 따른 승인도 받습니다 (관리자의 요청, 2026년 12월 18일: 직접 푸시로 하루에 `main`이 아홉 번 깨졌습니다). 실패하면 먼저 고칩니다. 통과시키려고 시험을 건너뛰거나 끄지 않습니다. 예약 워크플로(기여 원장, 에셋 동기화)만 직접 씁니다.
 4. 속도를 위해 화질이나 콘텐츠 품질을 낮추지 않고, 새 기능 때문에 속도를 낮추지도 않습니다. 둘 다 지킬 수 없으면 그렇다고 말하고 방법을 제안합니다.
 5. UI를 고칠 때는 항상 편의를 생각합니다. 누르면 눈에 보이는 반응이 있고, 숨겨도 필요한 정보는 잃지 않고, 단계는 줄이고, `npm run ui:overlap`에서 고정 핵심 HUD 간 겹침 0건을 확인합니다.
 6. UI 정리는 없애기보다 한곳에 작게 모으고 필요할 때 펼치는 방식으로 합니다. 기능이나 정보를 빼기 전에 작은 자리(배지, 카드 한 줄, 눌러서 펼치기)를 먼저 찾습니다.
@@ -149,6 +184,7 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 ### 6.1. UI/UX 변경 필수 지침
 
 - 모든 UI/UX PR 작성자는 [디자인 원칙](design-principle/README.md)의 시각 비교(`npm run ui:visual`)를 직접 실행합니다. 변경 화면마다 최신 `origin/main`의 Before, 브랜치의 After, Diff 이미지를 PR 본문에 올리고 두 커밋과 동일하게 맞춘 촬영 조건을 기록합니다. 이 비교는 CI에서 실행하지 않습니다.
+- `npm run ci:plan`에서 UI 검사가 선택되면 빌드 후 `npm run ui:verify`를 실행합니다. 기존 `verify` 작업에서 한국어와 영어 레이아웃, 디자인 경고, 조작 결과를 확인합니다.
 - 기능 추가를 포함한 모든 UI/UX 작업은 [KO-OP 디자인 원칙](design-principle/README.md)을 반드시 따릅니다. 공통 컴포넌트를 재사용하고, 검토 중인 제안과 확정 규칙을 구분합니다.
 - **모든 UI/UX 개선과 추가는 작업 브랜치에서 PR을 엽니다.** 작은 수정, 버튼 추가, 새 화면도 포함합니다. 검사를 통과해도 `main`에 직접 푸시하거나 머지하지 않습니다. 이 규칙이 6절 3번보다 우선합니다.
 - PR에 **Main Contributor 최소 1명을 리뷰어로 지정**합니다. Main Contributor 1명 이상이 변경 내용을 명시적으로 승인한 뒤에만 PR을 통해 머지합니다. 리뷰 요청이나 검사 통과만으로 승인된 것으로 간주하지 않습니다.

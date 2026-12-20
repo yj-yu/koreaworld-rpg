@@ -1,0 +1,18 @@
+[
+  "public/journey/skip-core.js",
+  "tools/pc/stone.mjs",
+  "tools/pc/throw.mjs",
+  "world.json",
+  "tools/pc/beon.json",
+  "tools/pc/bridge.mjs",
+  "tools/pc/day.mjs",
+  "src/session-time.js",
+  "src/sun-pos.js",
+  "public/lib/kr-holidays.js",
+  "public/lib/sun-times.js",
+  "public/npc/citizen-sim.js",
+  "public/economy/econ-core.js",
+  "public/journey/save-code.js",
+  "public/data/citizens/capacity.bin",
+  "public/data/economy/national.json"
+]

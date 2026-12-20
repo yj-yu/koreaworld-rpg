@@ -71,7 +71,9 @@ export function screens(game, ic) {
     const foot = document.createElement('div');
     foot.className = 'world-foot';
     const where = document.createElement('span');
-    where.textContent = [$('ui-clock')?.textContent, ...game.place()].filter(Boolean).join('   ');
+    // 21차: 장소는 HUD처럼 쉼표로 ('Yeouido-dong, Yeongdeungpo-gu'), 시계는 창이 열린 동안 1초마다 맞춘다 (열 때 시각에 멈춰 있었다)
+    const put = () => { const t = [$('ui-clock')?.textContent, game.place().filter(Boolean).join(', ')].filter(Boolean).join('   '); if (where.textContent !== t) where.textContent = t; };
+    put(); const iv = setInterval(() => foot.isConnected ? put() : clearInterval(iv), 1000);
     foot.append(where);
     shell.append(foot);
     return foot;
@@ -136,7 +138,7 @@ export function screens(game, ic) {
     hero.innerHTML = '<div class="orbit"></div><div class="lf-caption"><small></small><strong></strong><span></span></div>';
     const [level,name,detail] = hero.lastChild.children;
     level.textContent = $('life-pill')?.querySelector('.explore-name b')?.textContent || 'Lv.1';
-    name.textContent = person?.displayName || '나';
+    name.textContent = person?.displayName || '나'; if (person) name.dataset.pn = '';
     detail.textContent = person ? [person.age + '세', person.districtShort || person.region, person.occupation].filter(Boolean).join('   |   ') : '';
     main.before(hero);
     actor(hero,person);
@@ -262,7 +264,7 @@ export function screens(game, ic) {
       b.innerHTML = '<i translate="no"></i><span><b></b><small></small></span>';
       // The initial stays one letter: in English the romanized name's first letter.
       b.firstChild.textContent = (window.__i18n?.person?.(n.displayName) || n.displayName).slice(0,1);
-      b.querySelector('b').textContent = n.displayName;
+      b.querySelector('b').textContent = n.displayName; b.querySelector('b').dataset.pn = ''; // 21차: 사람 이름은 사람 로마자 규칙으로 ('구재구'가 'Gujae-gu'로 읽혔다)
       b.querySelector('small').textContent = n.districtShort || n.region || '';
       b.setAttribute('aria-pressed',String(n === person));
     }
@@ -295,15 +297,28 @@ export function screens(game, ic) {
   let zoom = 1;
   function centerMap(step = 0) {
     const canvas = $('bigc'), view = canvas.parentElement;
+    const w = view.clientWidth, h = view.clientHeight;
+    if (!w || !h) return;
     const {x,z} = pos();
-    const point = game.map.mapPoint(x,z);
-    const cx = step ? (view.scrollLeft + view.clientWidth/2) / canvas.clientWidth : point[0];
-    const cy = step ? (view.scrollTop + view.clientHeight/2) / canvas.clientHeight : point[1];
+    // Account for the room around the canvas. Even the edges can be dragged
+    // out from under the search tools, the header and the action switch.
+    const [cx,cy] = step
+      ? [(view.scrollLeft + w/2 - canvas.offsetLeft) / canvas.clientWidth,
+        (view.scrollTop + h/2 - canvas.offsetTop) / canvas.clientHeight]
+      : game.map.mapPoint(x,z);
+    // Browsing Seoul from Busan should show the city, not the far corner of the canvas.
+    const outside = !step && (cx < 0 || cx > 1 || cy < 0 || cy > 1);
     zoom = step ? Math.max(.25, Math.min(4, zoom * 1.4 ** step)) : 1;
-    const scale = Math.max(view.clientWidth / canvas.width, view.clientHeight / canvas.height, .9) * zoom;
+    const scale = Math.max(w / canvas.width, h / canvas.height, .9) * zoom;
     canvas.style.width = Math.round(scale * canvas.width) + 'px';
-    view.scrollLeft = cx * canvas.clientWidth - view.clientWidth/2;
-    view.scrollTop = cy * canvas.clientHeight - view.clientHeight/2;
+    // Keep drag room around edge labels, but do not show that padding on open or recenter.
+    const offset = (point, size, viewport) => {
+      const range = size - viewport;
+      if (outside || range <= 0) return range / 2;
+      return Math.max(0, Math.min(range, point * size - viewport / 2));
+    };
+    view.scrollLeft = canvas.offsetLeft + offset(cx, canvas.clientWidth, w);
+    view.scrollTop = canvas.offsetTop + offset(cy, canvas.clientHeight, h);
   }
   function markPlace(x,z) {
     if (!game.map.bigOpen) return;
@@ -324,18 +339,22 @@ export function screens(game, ic) {
   function mapScreen() {
     const shell = $('bigmap').querySelector('.map-panel');
     if (shell.classList.contains('world')) {
-      $('map-chips').hidden = true;
+      shell.querySelector('.map-results').hidden = true;
       shell.querySelector('.map-shortcuts').setAttribute('aria-expanded','false');
       return;
     }
     header(shell,5);
-    mapTools(shell,centerMap);
+    mapTools(shell,step => step ? centerMap(step) : game.map.locate());
     const bar = $('map-search-bar'), chips = $('map-chips');
+    const results = document.createElement('div');
+    results.className = 'map-results';
+    bar.append(results);
+    results.append(chips, bar.querySelector('.map-links'));
     const show = on => {
-      chips.hidden = !on;
+      results.hidden = !on;
       shortcuts.setAttribute('aria-expanded',String(on));
     };
-    const shortcuts = button(bar,'주요 명소', () => show(chips.hidden),ic('pin',16));
+    const shortcuts = button(bar,'명소와 링크', () => show(results.hidden),ic('pin',16));
     shortcuts.className = 'map-shortcuts';
     show(false);
     $('map-inp').addEventListener('input', () => show(true));
@@ -343,9 +362,10 @@ export function screens(game, ic) {
     const canvas = $('bigc'), view = canvas.parentElement;
     let start, moved;
     canvas.addEventListener('pointerdown', e => {
+      // Dismiss the open list with one tap without also travelling through it.
+      moved = !results.hidden;
       show(false);
-      moved = false;
-      if (e.pointerType !== 'mouse') return;
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
       start = { x:e.clientX, y:e.clientY, left:view.scrollLeft, top:view.scrollTop };
       canvas.setPointerCapture(e.pointerId);
     });

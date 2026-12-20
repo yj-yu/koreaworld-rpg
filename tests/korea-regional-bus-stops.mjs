@@ -32,7 +32,7 @@ const ctx = Math.floor(X / CHUNK_SIZE), ctz = Math.floor(Z / CHUNK_SIZE), full =
 for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {
   const d = decodeChunk((await kr.buildChunk(ctx + dx, ctz + dz)).raw);
   // streamer roadSegs shape: { c, w, o, pts: [[x, z], ...] }
-  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, o: r.flags & 1 ? 1 : 0, pts }; }));
+  full.set((ctx + dx) + ',' + (ctz + dz), d.roads.map(r => { const pts = []; for (let i = 0; i < r.pts.length; i += 2) pts.push([r.pts[i], r.pts[i + 1]]); return { c: r.c, w: r.w, f: r.flags, o: r.flags >> 1 & 1, bridge: !!(r.flags & 1), pts }; }));
 }
 const nRoads = [...full.values()].reduce((s, a) => s + a.filter(r => r.c <= 4).length, 0);
 assert.ok(nRoads > 1000, `real Seomyeon near chunks carry city roads (${nRoads})`);
@@ -49,7 +49,8 @@ const coll = { hasRoad: () => false, roadAt: () => 0, sidewalkAt: () => -Infinit
 const trafficMeta = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/traffic-meta.json'), 'utf8')), ws = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/world-static.json'), 'utf8'));
 setTrafficMeta(trafficMeta);
 await loadTrafficPack('models/traffic-pack.fmb');
-globalThis.__game = { env: { tod: 'noon' } };
+// 일요일 감차(BUS_WE 0.8)에서는 일산 버스가 6대에 못 미친다. 실제 요일을 타지 않게 수요일로 고정한다.
+globalThis.__game = { env: { tod: 'noon' }, weekday: 3 };
 const st = { pos: new THREE.Vector3(0, 0, 0), mode: 'walk', yaw: 0, vy: 0, onGround: true };
 // regional stops as public/props-ext/korea-stops.js hands them over (scene.userData.xs within 1.5 km, real public/korea/bs_*.json tiles)
 const scene = new THREE.Scene(), xs = [];
@@ -81,7 +82,7 @@ const first = new Map(buses().filter(a => a.edge.stopS > 0).map(a => [a, a.edge]
 assert.ok(first.size >= 2, 'sample includes buses starting on stop edges');
 for (const [a, e] of first) assert.ok(a.motion[0] <= e.stopS, 'first stop already behind the bus');
 let steps = 0, onRoute = 0, doorBad = 0, doorRight = 0, doorLeft = 0, doorMax = 0;
-for (let k = 0; k < 90 * 30; k++) {
+for (let k = 0; k < 120 * 30; k++) {
   frame();
   const D = scene.getObjectByName('regional-bus-doors'), A = D?.instanceMatrix.array;
   const opening = buses().filter(a => a.motion[2] > 0 && a._dw && Math.min(1, (a._dw - a.motion[2]) / 0.7, a.motion[2] / 0.7) > 0.02);
@@ -110,7 +111,7 @@ for (let k = 0; k < 90 * 30; k++) {
   }
 }
 const med = A => [...A].sort((p, q) => p - q)[A.length >> 1];
-console.log(`[info] 90 s, ${buses().length} buses: ${ev.length} stop calls, dwell median ${med(dw)?.toFixed(1)} s (min ${Math.min(...dw).toFixed(1)}, max ${Math.max(...dw).toFixed(1)}), bus centre to nearest shelter median ${med(ev.map(v => v.sh))?.toFixed(1)} m; edge changes on the route order ${onRoute} of ${steps}`);
+console.log(`[info] 120 s, ${buses().length} buses: ${ev.length} stop calls, dwell median ${med(dw)?.toFixed(1)} s (min ${Math.min(...dw).toFixed(1)}, max ${Math.max(...dw).toFixed(1)}), bus centre to nearest shelter median ${med(ev.map(v => v.sh))?.toFixed(1)} m; edge changes on the route order ${onRoute} of ${steps}`);
 assert.equal(first.size, 0, 'every first stop was served');
 assert.ok(ev.length >= 12, `buses call at stops (${ev.length})`);
 assert.ok(dw.length >= 6 && Math.min(...dw) >= 7.9 && Math.max(...dw) <= 14.1, 'regional dwell 8 to 14 s');
