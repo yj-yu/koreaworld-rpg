@@ -12,7 +12,7 @@
 - 서울 1~9호선 일반열차는 같은 열차 번호의 정차 순서와 출발 시각을 사용한다. 급행과 임시 운행은 제외한다. 현지 03시 전에는 전날 운행일을 쓴다. 환승 보행은 4분으로 추정한다. 예측 도착 시각에는 정차와 대기가 들어가며 실제 운행 변경은 알 수 없다.
 - [지역 노선과 자료 출처](REGIONAL-TRANSIT.md)에는 부산, 대구, 대전, 광주, 인천 철도와 울산, 제주 버스의 범위가 적혀 있다. 지역 배차 값은 대표 간격이다. 시간표가 없는 구간은 표준 운행시간 또는 거리로 추정한다. 서로 다른 승강장 사이의 도보 연결도 추정이다.
 - 서울 버스 712개 노선, 12,767개 정류소의 기점 출발 시각, 배차 간격, 순서와 거리를 사용해 도착 시간을 추정한다. 버스 앱에서 다음 정류장, 후속 차량, 첫차와 막차를 확인한다. 현장 차량 위치와 시각표 기반 예상은 다르다. 8772번은 시각 자료가 빠져 있어 도착을 추정하지 않는다.
-- 서울과 지역 시내버스가 정류장에 서는 기본 시간은 낮에 8~14초, 심야에는 5~7초다. 승객이 문까지 걷고 승차할 시간을 계산해 보행자와 정류장 대기열을 합쳐 한 번 정차할 때 최대 8초 더 기다린다. 이 값은 게임용 추정치다.
+- 서울과 지역 시내버스가 정류장에 서는 기본 시간은 낮에 8~14초, 심야에는 5~7초다. 승객이 문까지 걷고 승차할 시간을 계산해 보행자와 정류장 대기열을 합쳐 한 번 정차할 때 최대 8초 더 기다린다. 남은 시간에 문까지 갈 수 없는 대기자는 줄을 유지한다. 이 값은 게임용 추정치다.
 - 서울 시민의 출퇴근 일정에는 도보, 버스, 철도, 버스에서 철도로 갈아타는 후보를 비교한다. 가까운 정류장과 역으로 후보를 제한하고 별도 워커에서 계산한다. 비와 혼잡이 선택에 영향을 줄 수 있다. 화면 밖의 이동은 구간별 경과 시간으로 정차 지점을 찾는다. 자동 생활에서는 승차 전후에 걷고 탑승 구간은 시간과 위치를 전환한다. 자료가 없거나 워커를 쓸 수 없으면 기존 일과로 돌아간다.
 
 아래 명령은 저장소 루트에서 실행한다. 원본 CSV 파일은 [출처 표](#sources)에 있는 배포판을 사용한다. 저장소에 내려받은 원본이나 인증 정보를 넣지 않는다. 휴대폰 결제 검사는 Playwright와 Chromium을 사용한다. 휴대폰 화면에서 경로를 미리 보고, 역 목록과 노선도에서 각각 승차해 환승과 잔액 부족을 확인한다. 게임 지갑과 이동 호출은 테스트용으로 대체한다. 전국 정류장 중복 행과 공개 시각 미상은 경고다. 잘못된 참조, 시간, 운행 방향, 통계 형식 같은 오류가 있으면 검사가 실패한다.
@@ -29,7 +29,7 @@ Near the origin, travelling the route advances the possessed citizen's clock by 
 - Seoul Lines 1 to 9 use local train runs grouped by service day and stop sequence. Express and temporary services are excluded. Times before 03:00 belong to the preceding service day. The model allows four minutes for a station transfer. Journey times include waits and dwell. There is no live service feed.
 - [Regional coverage and sources](REGIONAL-TRANSIT.md) describe rail around Busan, Daegu, Daejeon, Gwangju and Incheon and selected Ulsan and Jeju buses. Regional headways are representative. Other running times use standard intervals or distance estimates. Walking connections between platforms are estimates.
 - Seoul bus estimates use the origin service window, headway, stop order and distance across 712 routes and 12,767 stops. The phone lists the next stop and following bus, with service hours in the expanded view. Simulated vehicles and estimated arrivals are separate. Route 8772 has no published times in the input.
-- Estimated base dwell is 8 to 14 seconds on daytime city buses in Seoul and other regions and 5 to 7 seconds at night. Walk-up riders and the shelter queue share up to eight extra seconds per stop for walking to the door and boarding.
+- Estimated base dwell is 8 to 14 seconds on daytime city buses in Seoul and other regions and 5 to 7 seconds at night. Walk-up riders and the shelter queue share up to eight extra seconds per stop for walking to the door and boarding. Riders who cannot reach the door in the remaining time keep their place.
 - Named Seoul commuters compare walking, a bus, rail or a bus feeding rail. A worker limits candidates to nearby platforms and considers rain and crowding. Off-screen journeys use elapsed time at successive stops. Automatic life walks to and from transit and advances position and time during the ride. Missing data or unavailable workers fall back to existing routines.
 
 ### Sources

@@ -19,6 +19,25 @@ for (const [hour, kr, hw, min, max] of [[12, 1, 0, 8, 14], [12, 0, 0, 8, 14], [1
 }
 nightBus(12);
 
+// A person who has just joined from a distance cannot catch the bus,
+// even if it uses its entire hold. They keep walking to the shelter.
+// At the same distance, the time that other riders used also matters.
+for (const [x, otherRiders, eligible] of [[-26, 0, false], [-14, 0, true], [-14, 8, false], [-4, 8, true]]) {
+  const riders = createBusRiders(), wait = createShelterWait(riders);
+  const bus = { slot: 2, active: true, isBus: true, len: 11, spawnN: 1, doorAt: 7, _dw: 8,
+    edge: { kr: true, id: 7 }, motion: [0, 0, 8, 12, 0, 0, 0, 0, 1] };
+  const ctx = { px: 0, pz: 0, unseen: () => false };
+  const stop = [{ x: -2, z: 4, tx: 0, tz: 1 }], person = { x, z: 4, hs0: 0, spd: 1 };
+  for (let t = 1; t <= 6; t++) wait.frame(1, t, 18, stop, [], [person], ctx);
+  const crowd = Array.from({ length: otherRiders }, (_, i) => ({ x: -10, z: 4 + i, hs0: 3 }));
+  riders.frame(.1, 7, [bus], crowd, ctx);
+  // Same remaining dwell in both cases, but the second has used its hold.
+  bus.motion[2] = 8;
+  wait.frame(1, 8, 18, stop, [bus], [person, ...crowd], ctx);
+  assert.equal(person._rd, eligible ? 11 : 10);
+  if (!eligible) assert.ok(person.st.qk && !person._bus, 'still heads to the shelter');
+}
+
 // Keep one person walking towards the door past departure time. Other
 // boarders at the same stop have already used some or all of the hold.
 for (const seoul of [false, true]) for (const count of [0, 1, 8]) {

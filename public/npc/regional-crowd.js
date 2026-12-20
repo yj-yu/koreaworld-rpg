@@ -751,14 +751,18 @@ const RIDE_R = 14, RIDE_MAX = 6, RIDE_OUT = 0.7, RIDE_NEAR = 160, RIDE_WALK = 1.
 // Both doors and the shelter queue share one extension per visit. A bus
 // slot can be recycled without an intervening frame with its doors shut.
 const busHolds = new WeakMap();
-function holdBus(ag, want) {
-  const m = ag.motion;
-  if (want <= m[2]) return;
+function busVisit(ag) {
   let visit = busHolds.get(ag);
   if (!visit || visit.spawn !== ag.spawnN || visit.at !== ag.doorAt) {
     visit = { spawn: ag.spawnN, at: ag.doorAt, left: WAIT_HOLDBUS };
     busHolds.set(ag, visit);
   }
+  return visit;
+}
+function holdBus(ag, want) {
+  const m = ag.motion;
+  if (want <= m[2]) return;
+  const visit = busVisit(ag);
   const extra = Math.min(visit.left, want - m[2]);
   if (extra <= 0) return;
   visit.left -= extra;
@@ -1363,10 +1367,15 @@ export function createShelterWait(riders, opt = {}) {
       }
       const q = c.q;
       if (q) {
-        if ((c.t -= dt) <= 0 && m[2] > 2) {
+        if ((c.t -= dt) <= 0 && m[2] > 2 && q.line.length) {
+          // A new walker can still be 35 m from the shelter. Keep their
+          // place if even the remaining hold cannot get them to the door
+          // before its 0.7 s closing animation. A closer rider can board.
+          const walkTime = m[2] + busVisit(ag).left - .7;
           const a = q.line.find(v => v._rd === 10 && (q.service
             ? v._waitNo === String(ag.showNo ?? ag.lineNo)
-            : ((v._wh + (ag.slot | 0) * 7) >>> 0) % 3 !== 0));
+            : ((v._wh + (ag.slot | 0) * 7) >>> 0) % 3 !== 0)
+            && Math.hypot(v.x - c.door[0], v.z - c.door[1]) <= (v.spd ?? RIDE_WALK) * walkTime);
           if (a) { c.t = 1.1; c.s++; a._rd = 11; a._bus = ag; a.st = { x: c.door[0], z: c.door[1], y: a.y, yaw: c.yaw, s: 1, h: 1 }; a.wt = 20; }
         }
         let walking = 0;
