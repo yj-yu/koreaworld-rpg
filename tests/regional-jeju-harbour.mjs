@@ -208,7 +208,7 @@ const inStall = (x, z) => TRUCK.some(s0 => { const dx = x - s0.x, dz = z - s0.z,
   for (const u of used) assert.ok(members.has(u), `L.THREE.${u} is in the bundle subset`);
   assert.match(bsrc, /ext\(o, 'terminal-bays\.js'\)\), ext\(o, 'mountain-sites\.js'\)\), ext\(o, 'jeju-harbour\.js'\)\)/);
   assert.match(tsrc, /const STALL_Q = \{ 6: FERRY_Q, 9: TAXI_Q, 10: FERRY_Q, 11: TERM_BAY \};/);
-  assert.match(tsrc, /const sq = STALL_Q\[s\.k\];/);
+  assert.match(fs.readFileSync('public/traffic-ext/parked-spots.js', 'utf8'), /const sq = STALL_Q\[s\.k\];/); // 20차: 주차 자리 모으기는 parked-spots.js
   console.log(`[PASS] 5. bundle: ${used.join(', ')} from L.THREE; chained after mountain-sites; traffic STALL_Q`);
 }
 console.log('=== REGIONAL JEJU HARBOUR TESTS PASSED ===');

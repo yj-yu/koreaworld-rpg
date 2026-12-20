@@ -1412,6 +1412,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   // 0.1초마다 길안내 화살표, 1초마다 시계와 실시간 앱(도착 시간) 갱신.
   let tk = 0;
   setInterval(() => {
+    // 21차 비평: 폰이 닫혀 있고 길안내, 약속, 주문, 따릉이 대여가 없으면 0.1초 일은 건너뛰고 1초 일만 한다
+    if (!open && !nav && !appointment && !trip && !order) { if (++tk % 10) return; if (bikeM && st.mode !== 'walk') bikeM.visible = false; return sec(); }
     if (appointment && !(tk % 10) && expired()) {
       setNav(null); toast('일정이 바뀌었어요. 다음에 만나요.'); refresh();
     }
@@ -1447,6 +1449,9 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (open && (G.map?.bigOpen || D.querySelector('#ui-menu.open, #sw-srch.open'))) close(); // 메뉴, 큰 지도, 검색이 열리면 폰은 닫는다 (창 둘이 겹치지 않게)
     if (order && performance.now() > order.t) { toast(f('foodDone', { s: order.s, m: order.m })); msg(T.food, f('foodMsg', { s: order.s, m: order.m, p: won(order.p) })); cnt('food'); order = null; refresh(); }
     if (++tk % 10) return;
+    sec();
+  }, 100);
+  function sec() {
     tm.textContent = kst();
     const clock = open && !cur && view.querySelector('.ph-local strong');
     if (clock) clock.textContent = tm.textContent;
@@ -1474,7 +1479,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       for (const k of ks) { al.k.push(k); msg(sd ? f('alFrom', { s: sd }) : T.alFromN, T['al_' + k]); toast(T.alT); }
       if (ks.length) { save(); refresh(); }
     }
-  }, 100);
+  }
   tm.textContent = kst();
 
   // inbox(from, 글, uuid): 다른 모듈이 깃든 몸의 메시지함에 한 통 넣는다 (소원을 들어준 뒤 친구의 답장, god/wish.js)

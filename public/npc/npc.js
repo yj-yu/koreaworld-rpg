@@ -3503,6 +3503,8 @@ export function createNpcManager(
     whereNow(n) { if (!n?.plan) return null; const h = effH(); if (atHome(n, h)) return null; const t = swFor(n, h, effW(), NK[27], n.districtShort)?.target; return t && Number.isFinite(+t.lat) ? { lat: +t.lat, lon: +t.lon, label: t.label, home: planAt(n, h)?.[3] === 'home' } : null; },
     // 탈것(택시 등)이 걸린 시간만큼 깃든 시민의 일과 시계를 앞당긴다 (분). 깃들지 않았으면 아무것도 안 한다
     advClock(m) { if (ux?.life) advanceLife(S, m); },
+    // 20차: 깃든 동안 T, 시계 누르기는 그 사람의 시계를 다음 시간대로 (npc-ui skipBand). 깃들지 않았으면 null
+    skipBand() { return ux?.life ? ux.skipBand?.() ?? null : null; },
     startRide: x => setNav(x, 0), startSpot: x => setNav(x, 1), sendUtterance, injectTopic, stepSocialNow, update, dispose,
   };
 }

@@ -116,6 +116,8 @@ export function mount(game, ensureLife) {
       b.title ||= name;
       b.innerHTML = ic(icon, touch ? 22 : 24) + (key && !touch ? '<kbd>' + key + '</kbd>' : '');
       if (icon === 'people') {
+        // 21차 비평: 폰의 친구 아이콘은 숫자 배지만 있어 무엇인지 몰랐다. 아이콘 아래 작은 이름 (깃들기, 대화가 여기서 열린다)
+        if (touch) { b.classList.add('et-lbl'); b.insertAdjacentHTML('beforeend', '<small>사람들</small>'); }
         const badge = document.createElement('span');
         badge.className = 'citizen-count';
         b.append(badge);

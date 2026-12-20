@@ -379,12 +379,15 @@ canvas.addEventListener('wheel', e => { st.camDist = Mn(st.mode === 'walk' ? 40 
 // 보상과 긴 안내는 길이만큼 읽을 시간 (2.2초 이상, 14자에 1초, 5차 비평: 67자가 1.5초).
 // 폰이나 메뉴가 열려 있으면 그 안의 알림 줄에, 터치에서 지도 같은 다른 창이나 권능 카드가 떠 있으면 닫힐 때까지 기다린다.
 // 권능 카드에 가린 알림은 보상과 답만 다시 줄 맨 앞에 (지난 상태 안내 "변신! 건너뛰기"는 버림, 5차 비평)
-const toastQ = []; let toastT = 0, toastCur = '', toastPri = 0, toastHud = 0, toastEl, toastIn = 0, toastAt = 0, toastEnd = 0;
+const toastQ = []; let toastT = 0, toastCur = '', toastPri = 0, toastRq = 0, toastHud = 0, toastEl, toastIn = 0, toastAt = 0, toastEnd = 0;
 const STALE = /건너뛰기/, REWARD = /XP|\d원|🎉|🏆|🗺️|🎁|💰/;
 addEventListener('pointerdown', e => { if (e.target.closest?.('button, a, input, select, label, [role=button], [data-a], [data-k]') && !e.target.closest('#mb-stickzone, #mb-look-zone, #mb-stick')) toastIn = performance.now(); }, true); // 스틱과 화면 끌기는 누른 일이 아님
 addEventListener('keydown', e => { if (!e.repeat && !/^(Key[WASDQ]|Arrow|Shift|Space|Control|Alt)/.test(e.code)) toastIn = performance.now(); }, true);
+// 20차 비평: 폰에서 같은 알림('하루를 마쳤어요', 안내, '+10 XP')이 10~15초 사이로 두 번 떴다. 다 보인 같은 말은 20초 안에 다시 띄우지 않는다
+const toastSeen = new Map();
 function toast(msg, pri) {
-  if (!msg || msg === toastCur || toastQ.some(q => q[0] === msg)) return;
+  if (!msg || globalThis.__skipQuiet || msg === toastCur || toastQ.some(q => q[0] === msg) || performance.now() - (toastSeen.get(msg) ?? -1e9) < 2e4) return;
+  if (msg[0] === '⏩') for (let i = toastQ.length; i--;) if (toastQ[i][0][0] === '⏩') toastQ.splice(i, 1); // 21차: 시계를 또 앞당기면 앞의 요약은 지난 것
   pri = msg.startsWith('📍') ? 2 : +(pri === true || performance.now() - toastIn < 800); // 2: 도착한 곳, 1: 누른 일의 답, 0: 보통
   toastQ.splice(pri > 1 ? 0 : pri ? toastQ.filter(q => q[2]).length : toastQ.length, 0, [msg, performance.now(), pri]);
   if (toastQ.length > 4) { const i = toastQ.findIndex(q => !q[2]); toastQ.splice(i < 0 ? 4 : i, 1); }
@@ -393,8 +396,8 @@ function toast(msg, pri) {
 }
 function toastNext(cut) {
   const b = D.body.classList, ph = D.querySelector('#ph.on .ph-nt, #ui-menu.open .ui-nt, #sw-srch.open .sw-notice');
-  if (toastCur && toastHud && !cut && $('god-wake') && (toastPri || REWARD.test(toastCur)) && !STALE.test(toastCur)) toastQ.unshift([toastCur, performance.now(), toastPri]);
-  if (toastEl) toastEl.style.opacity = 0;
+  if (toastCur && toastHud && !cut && !toastRq && $('god-wake')?.classList.contains('on') && performance.now() - Mx(toastAt, window.__godWakeAt || 0) > (toastEnd - toastAt) / 2 && (toastPri || REWARD.test(toastCur)) && !STALE.test(toastCur)) toastQ.unshift([toastCur, performance.now(), toastPri, 1]); // 21차: 카드가 정말 떠서 읽을 시간 절반 넘게 가렸을 때만, 한 번만 다시
+  if (toastEl) { const e = toastEl; e.style.opacity = 0; setTimeout(() => e.style.opacity < 1 && (e.textContent = ''), 450); } // 21차: 숨은 알림에 지난 글이 남아 다시 보이지 않게
   toastT = 0; toastCur = '';
   for (let i = toastQ.length; i--;) if (performance.now() - toastQ[i][1] > 15e3 || !suitCine.on && STALE.test(toastQ[i][0])) toastQ.splice(i, 1);
   if (!toastQ.length) return;
@@ -402,7 +405,7 @@ function toastNext(cut) {
     return void (toastT = setTimeout(toastNext, 500));
   if (!ph && (b.contains('ui-modal') && b.contains('mb-touch') || D.querySelector('#god-wake, #life-win.on, #npc-drawer.open, #quest-modal[style*="flex"], body.map-open'))) return void (toastT = setTimeout(toastNext, 500));
   toastEl = ph || $(HP[8]); if (!toastEl) return;
-  const q = toastQ.shift(); toastEl.textContent = toastCur = q[0]; toastPri = q[2]; toastHud = !ph; toastEl.style.opacity = 1; toastAt = performance.now();
+  const q = toastQ.shift(); toastSeen.set(q[0], performance.now()); if (toastSeen.size > 60) toastSeen.delete(toastSeen.keys().next().value); toastEl.textContent = toastCur = q[0]; toastPri = q[2]; toastRq = q[3]; toastHud = !ph; toastEl.style.opacity = 1; toastAt = performance.now();
   const rd = REWARD.test(q[0]) || q[0].length > 40 ? Mn(6500, Mx(2200, q[0].length / 14 * 1e3)) : 0; // 보상과 긴 안내: 읽을 시간
   const ms = Mx(rd, toastQ.length ? 1500 : 2200); toastEnd = toastAt + ms; toastT = setTimeout(toastNext, ms);
 }
@@ -662,8 +665,8 @@ function updateCamera(dt) {
   if (vistaT > 0) { vistaT = UI.mvK.some(k => keys.has(k)) ? 0 : vistaT - dt; st.camYaw += dt * PI / 3; }
   const tgt = tmp.copy(P), rawY = P.y + (st.mode === 'drive' ? 1.8 : st.seat?.focusY ?? suitCine.focusY);
   tgt.y = camSY = drv && Number.isFinite(camSY) && Ma(rawY - camSY) < 12 ? camSY + (rawY - camSY) * Mn(1, dt * 11) : rawY;
-  const d = suitCine.distance(st, dt), cp = Mc(st.camPitch);
-  camera.position.set(tgt.x + Ms(st.camYaw) * cp * d, tgt.y + Ms(st.camPitch) * d, tgt.z + Mc(st.camYaw) * cp * d);
+  const rd = traffic.riding, pt = rd ? Mx(st.camPitch, .4) : st.camPitch, d = rd ? Mx(st.camDist, 15) : suitCine.distance(st, dt), cp = Mc(pt); // 21차: 버스에 탄 동안은 지붕 위 뒤에서
+  camera.position.set(tgt.x + Ms(st.camYaw) * cp * d, tgt.y + Ms(pt) * d, tgt.z + Mc(st.camYaw) * cp * d);
   camera.position.y = Mx(camera.position.y, surfaceAt(camera.position.x, camera.position.z, P.y, 1.5) + .8, st.camFloor ?? -1e9);
   if (drv) R.tunnels?.fitCamera?.(camera.position, tgt, sampleTerrainPair);
   else if (st.mode === 'walk' && !traffic.riding && !suitCine.on) R.walkCam?.(camera.position, tgt, dt, R.busStops?.stops);
@@ -700,11 +703,11 @@ function updateHud(dt) {
     let best = null, bd = Infinity, bG = null, bdG = Infinity;
     for (const p of dong) { const d = Mh(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } if (p.gu === gu && d < bdG) { bdG = d; bG = p; } }
     const dn = (bG && bdG < 3500 ? bG : bd < 3e3 ? best : null)?.name || '';
-    const pl = (dn ? dn + ', ' : '') + gu; $(HP[12]).textContent = tch() ? pl : pl + ', ' + HP[0].trim(); // 한 가지 순서 '동, 구' (PC는 ', 서울'까지, 6차 비평)
+    const pl = (dn ? dn + ', ' : '') + gu; $(HP[12]).textContent = pl + ', ' + HP[0].trim(); // 한 가지 순서 '동, 구, 시' (21차: 폰도 지방과 같은 꼴)
     spdW(dn, gu);
   } else {
     const krR = streamer.korea?.detectRegion(lat, lon);
-    $(HP[12]).textContent = krR ? krR.label : HP[1]; spdW('', $(HP[12]).textContent);
+    $(HP[12]).textContent = krR ? krR.place : HP[1]; spdW('', $(HP[12]).textContent);
     if (krR) R.city ? R.city.tick(x, z) : ensureCity();
     if (krR?.nearPlace && krR.nearDistM < nd) { ns = { name: krR.nearPlace.name.split(',')[0].trim().replace(/역$/, ''), regional: krR.nearPlace.kind !== 's' }; nd = krR.nearDistM; }
     const ch = R.city?.hint(); if (ch && ch.d < nd) { ns = { name: ch.name, regional: 1 }; nd = ch.d; } // 지방 도시 미발견 지점(public/journey)

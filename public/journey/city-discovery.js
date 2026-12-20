@@ -262,9 +262,12 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   // 여행 돌아보기(review-core.js)용 기차 거리: 기차 여행 한 번마다 출발역과 도착역 사이 직선 거리
   const railLog = createRailLog(core.saved);
   // A slow first download should not erase the trip that requested it.
-  { const tp = G?.st?.tpFrom; if (tp && tp[2] >= requestedAt - 5e3) trips.seed(tp[0], tp[1], ctxAt(tp[0], tp[1])); }
+  { const tp = G?.st?.tpFrom; if (tp && tp[2] >= requestedAt - 5e3 && !(G.st.tpSearch > requestedAt - 6e4)) trips.seed(tp[0], tp[1], ctxAt(tp[0], tp[1])); }
+  let tpSeen = 0;
   function checkTrip(x, z) {
-    const place = ctxAt(x, z);
+    const place = ctxAt(x, z), ts = G?.st?.tpSearch;
+    // 검색으로 순간이동했으면 출발점을 버린다 (열차, 지하철, 비행, 운전으로 간 거리만 센다)
+    if (ts > tpSeen) { tpSeen = ts; trips.saved.at = null; }
     // The regional HUD tick stops in Seoul. Release the previous city's
     // visit and borrowed pin on return, without granting any new stamps.
     if (place === 'seoul' && (core.current || mealStop)) {
@@ -409,6 +412,18 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     else if (c && c.petAt == null) html = `<b>🐈 길고양이: ${c.coat.name}</b><div><small>천천히 걸어서 다가가 보세요</small> <small>${fmtD(Math.hypot(c.x - x, c.z - z))}</small></div>`;
     if (html !== ctSig) { ctSig = html; ctBox.innerHTML = html; }
     ctBox.classList[html ? 'add' : 'remove']('on');
+    dodge(ctBox);
+  }
+  // 20차 비평: 폰 제주에서 길고양이 카드가 기분 알약(#life-pill)을 72x11 덮었다. 폰에서는 왼쪽 카드들과 겹치면 가장 가까운 빈 줄(위나 아래)로 옮긴다
+  function dodge(el) {
+    el.style.top = el.style.bottom = '';
+    if (!D.body?.classList?.contains('mb-touch') || !el.classList.contains('on') || !el.getBoundingClientRect) return;
+    const ob = ['god-wish', 'life-pill', 'ui-nearby', 'npc-life-btn', 'hud', 'journey-bus', 'journey-radio', 'mb-stick'].map(i => D.getElementById(i))
+      .filter(e => e && e !== el && e.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })).map(e => e.getBoundingClientRect()).filter(r => r.width > 2 && r.height > 2);
+    const hit = r => ob.some(b => Math.min(r.right, b.right) - Math.max(r.left, b.left) > 1 && Math.min(r.bottom, b.bottom) - Math.max(r.top, b.top) > 1);
+    const r = el.getBoundingClientRect(); if (!hit(r)) return;
+    const h = r.height, ts = ob.flatMap(b => [b.top - h - 6, b.bottom + 6]).filter(t => t > 60 && t + h < innerHeight - 8).sort((a, b) => Math.abs(a - r.top) - Math.abs(b - r.top));
+    for (const t of ts) if (!hit({ left: r.left, right: r.right, top: t, bottom: t + h })) { el.style.bottom = 'auto'; el.style.top = Math.round(t) + 'px'; return; }
   }
   function checkCats(x, z, now = Date.now()) {
     const st = G?.st; let rd = null; try { rd = trafficNow()?.riding || null; } catch {}
@@ -3212,7 +3227,8 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
   const pollChecks = { checkBell, checkPuddle, checkStone, checkBubble, checkPlane, checkEcho, checkFire, checkSnow, checkPicnic, checkBusk, checkFish, checkKite, checkPigeons, checkJegi, checkYut, checkBoat, checkErrand, checkCats, checkSkip, checkFinds, checkBus, checkMail, checkWx, checkBites, checkReview, checkHero, checkScene, checkTaste, checkHaggle, checkWeek, checkLegend, checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkTour, checkView, checkFest, checkFestStalls, checkFestPins, checkStars, checkShelf, checkPass, checkTop, checkPinwheel, checkTuho, checkMeteor };
   const safe = Object.fromEntries(Object.entries(pollChecks).map(([k, f]) => [k, guard(k, amb(f))]));
   // 아래 이름들은 감싼 것(safe)으로 가림
-  if (G?.st?.pos) { const iv = setInterval(() => { safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); safe.checkJegi(G.st.pos.x, G.st.pos.z); safe.checkPigeons(G.st.pos.x, G.st.pos.z); safe.checkKite(G.st.pos.x, G.st.pos.z); safe.checkFish(G.st.pos.x, G.st.pos.z); safe.checkBusk(G.st.pos.x, G.st.pos.z); safe.checkPicnic(G.st.pos.x, G.st.pos.z); safe.checkSnow(G.st.pos.x, G.st.pos.z); safe.checkFire(G.st.pos.x, G.st.pos.z); safe.checkStone(G.st.pos.x, G.st.pos.z); safe.checkPuddle(G.st.pos.x, G.st.pos.z); safe.checkBubble(G.st.pos.x, G.st.pos.z); safe.checkPlane(G.st.pos.x, G.st.pos.z); safe.checkEcho(G.st.pos.x, G.st.pos.z); safe.checkYut(G.st.pos.x, G.st.pos.z); safe.checkBoat(G.st.pos.x, G.st.pos.z); safe.checkTop(G.st.pos.x, G.st.pos.z); safe.checkPinwheel(G.st.pos.x, G.st.pos.z); safe.checkTuho(G.st.pos.x, G.st.pos.z); safe.checkMeteor(G.st.pos.x, G.st.pos.z); safe.checkBell(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
+  let radioChkRef = null; // 19차: 떠난 도시의 라디오와 퀴즈를 내리는 점검 (아래에서 채움)
+  if (G?.st?.pos) { const iv = setInterval(() => { try { radioChkRef?.(); } catch {} safe.checkShelf(); safe.checkScene(G.st.pos.x, G.st.pos.z); safe.checkHero(G.st.pos.x, G.st.pos.z); safe.checkReview(); safe.checkBites(G.st.pos.x, G.st.pos.z); safe.checkWx(G.st.pos.x, G.st.pos.z); safe.checkMail(G.st.pos.x, G.st.pos.z); safe.checkTaste(G.st.pos.x, G.st.pos.z); safe.checkHaggle(G.st.pos.x, G.st.pos.z); safe.checkBus(G.st.pos.x, G.st.pos.z); safe.checkLegend(G.st.pos.x, G.st.pos.z); safe.checkFinds(G.st.pos.x, G.st.pos.z); safe.checkWeek(G.st.pos.x, G.st.pos.z); safe.checkFestStalls(G.st.pos.x, G.st.pos.z); safe.checkStars(); safe.checkFestPins(G.st.pos.x, G.st.pos.z); safe.checkSkip(G.st.pos.x, G.st.pos.z); safe.checkCats(G.st.pos.x, G.st.pos.z); safe.checkErrand(G.st.pos.x, G.st.pos.z); safe.checkJegi(G.st.pos.x, G.st.pos.z); safe.checkPigeons(G.st.pos.x, G.st.pos.z); safe.checkKite(G.st.pos.x, G.st.pos.z); safe.checkFish(G.st.pos.x, G.st.pos.z); safe.checkBusk(G.st.pos.x, G.st.pos.z); safe.checkPicnic(G.st.pos.x, G.st.pos.z); safe.checkSnow(G.st.pos.x, G.st.pos.z); safe.checkFire(G.st.pos.x, G.st.pos.z); safe.checkStone(G.st.pos.x, G.st.pos.z); safe.checkPuddle(G.st.pos.x, G.st.pos.z); safe.checkBubble(G.st.pos.x, G.st.pos.z); safe.checkPlane(G.st.pos.x, G.st.pos.z); safe.checkEcho(G.st.pos.x, G.st.pos.z); safe.checkYut(G.st.pos.x, G.st.pos.z); safe.checkBoat(G.st.pos.x, G.st.pos.z); safe.checkTop(G.st.pos.x, G.st.pos.z); safe.checkPinwheel(G.st.pos.x, G.st.pos.z); safe.checkTuho(G.st.pos.x, G.st.pos.z); safe.checkMeteor(G.st.pos.x, G.st.pos.z); safe.checkBell(G.st.pos.x, G.st.pos.z); const p = G.st.pos, { checkRadio, checkRail, checkSun, checkPhoto, checkPost, checkSeason, checkMetro, checkTrip, checkMarket, checkNight, checkBites, checkTour, checkView, checkFest, checkPass } = safe; checkRadio(p.x, p.z); checkRail(p.x, p.z); checkSun(p.x, p.z); checkPhoto(p.x, p.z); checkPost(p.x, p.z); checkSeason(p.x, p.z); checkMetro(p.x, p.z); checkTrip(p.x, p.z); checkTour(p.x, p.z); checkMarket(p.x, p.z); checkNight(p.x, p.z); checkView(p.x, p.z); checkFest(p.x, p.z); checkPass(p.x, p.z); }, 500); iv.unref?.(); }
   let hideT = 0, lastX = 0, lastZ = 0, markD = null, prevD = null, hintV = null;
   // 지도 목적지(G.map.dest, 미니맵 가장자리 방향 점, 차에서 Z 자동 주행)를 다음 미발견 지점에 빌려 씀. 다른 모듈처럼 앞 목적지를 기억했다 돌려줌
   const map = () => G?.map;
@@ -3352,6 +3368,7 @@ body.ui-z #city-cine .cc-box{scale:var(--uiz);transform-origin:50% 0}
     const gift = ev.first && ev.arrive ? souv.grant(ev.arrive.id) : null;
     const fe = ev.arrive ? festFor(ev.arrive.id) : null;
     if (ev.arrive) banner(ev.arrive, ev.first, [...ev.found, ...ev.foodFound], xp - nC * R.complete[0] - nFC * R.foodComplete[0], gift, fe);
+    if (quiz && c && c.id !== quiz.city) closeQuiz(); // 21차 비평: 부산에서 제주로 옮겨도 '부산 퀴즈'가 남았다
     if (ev.arrive) { cineArrive(ev.arrive); queueQuiz(ev.arrive); }
     else {
       for (const s of ev.found) { const { got, n } = core.progress(c); toast?.(`${KIND_ICON[s.kind] || '📍'} ${c.name} 발견: ${s.name} (${got}/${n}) +${R.spot[0]} XP`); }
@@ -3503,7 +3520,9 @@ body.mb-touch #city-quiz .qz-h{display:none}
 body.mb-touch:has(#city-quiz.on) #ui-nearby:not([open]){visibility:hidden!important}
 body.mb-touch:has(#city-quiz.on,#journey-radio.on,#city-banner.on) #god-wish{visibility:hidden!important}
 body.mb-touch:has(#city-banner.on) :is(#ui-nearby:not([open]),#toast){visibility:hidden!important}
-body.mb-touch #city-banner:not(.on){transition:none;visibility:hidden}`; // 도착 배너(5초)가 도착 알림('📍 제주')과 같은 말을 하므로 그동안 알림과 칩을 숨긴다 // 19차 비평: 폰에서 반쯤 비치는 퀴즈 카드 밑으로 '주변 활동' 칩이 보였다. 퀴즈가 떠 있는 동안(15초까지) 숨긴다
+body.mb-touch #city-banner:not(.on){transition:none;visibility:hidden}
+body:has(#city-banner.on) #gov-chip{visibility:hidden}
+body.mb-touch.mb-land:has(#city-quiz.on) #journey-radio{box-sizing:border-box;left:calc(var(--edge-x,12px) + 30vw + 6px);transform:none;translate:none;max-width:calc(20vw - var(--edge-x,12px) - 14px);font-size:12px}`; // 21차 비평: 도착 배너(5초) 위에 구정 칩이 겹쳐 깜박였고, 가로 폰에서 퀴즈와 라디오가 160x26 겹쳤다. 배너 동안 칩을 미루고, 퀴즈가 떠 있으면 라디오를 장소 카드와 퀴즈 사이 빈자리에 둔다 // 도착 배너(5초)가 도착 알림('📍 제주')과 같은 말을 하므로 그동안 알림과 칩을 숨긴다 // 19차 비평: 폰에서 반쯤 비치는 퀴즈 카드 밑으로 '주변 활동' 칩이 보였다. 퀴즈가 떠 있는 동안(15초까지) 숨긴다
   D.head.appendChild(qcss);
   const qel = Object.assign(D.createElement('div'), { id: 'city-quiz' });
   // 화면 읽기: 저절로 뜨는 문제라 초점을 뺏지 않는 이름 있는 영역 + 정중한 알림(문제와 결과를 읽어 줌). 보기 단추는 Tab 으로 닿고 1~3 키도 그대로
@@ -3563,7 +3582,8 @@ body.mb-touch #city-banner:not(.on){transition:none;visibility:hidden}`; // 도�
     if (toastLevel !== 'all') return;
     const tryOpen = n => {
       if (toastLevel !== 'all' || quiz || !qlog.due(c.id) || core.current?.id !== c.id) return;
-      if (quizCovered() || D.getElementById?.('god-vg') && n < 6) return setTimeout(() => tryOpen(n + 1), 5000);
+      // 20차 비평: 부산에서 성격 질문 카드(#god-q)와 도시 퀴즈가 겹쳐 둘 다 숫자 키를 받았다. 질문 카드가 떠 있으면 닫힌 뒤에 연다
+      if (quizCovered() || (D.getElementById?.('god-vg') || D.getElementById?.('god-q')) && n < 6) return setTimeout(() => tryOpen(n + 1), 5000);
       openQuiz(c);
     };
     setTimeout(() => tryOpen(0), 5600);
@@ -4027,7 +4047,8 @@ body.photo-mode #view-hint{display:none}`;
   radio.id = 'journey-radio';
   radio.setAttribute?.('role', 'status'); radio.setAttribute?.('aria-live', 'polite'); radio.setAttribute?.('aria-atomic', 'true');
   const rcss = D.createElement('style');
-  rcss.textContent = '#journey-radio{position:fixed;left:16px;bottom:120px;z-index:39;max-width:min(360px,80vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.82);color:#fff;font-size:13px;line-height:1.45;pointer-events:none;opacity:0;transition:opacity .4s}#journey-radio.on{opacity:1}#journey-radio b{display:block;margin-bottom:2px;color:#fde68a}body:not(.mb-touch) #journey-radio{left:104px}body.mb-touch #journey-radio{bottom:auto;top:calc(200px + var(--mb-t,0px));left:calc(12px + var(--mb-l,0px));max-width:min(300px,calc(100vw - 100px))}@media (orientation:landscape){body.mb-touch #journey-radio{top:calc(56px + var(--mb-t,0px));left:50%;transform:translateX(-50%);max-width:min(320px,40vw)}}body.cb-on #journey-radio,body:has(#city-banner.on,#city-cine.on) #journey-radio{visibility:hidden}body.ui-z #journey-radio{scale:var(--uiz);transform-origin:0 100%}';
+  /* 20차 비평: PC 부산에서 라디오 카드가 왼쪽 아래 소원 카드(#god-wish)를 덮었다(168x60). 소원 카드가 있으면 그 오른쪽에 */
+  rcss.textContent = '#journey-radio{position:fixed;left:16px;bottom:120px;z-index:39;max-width:min(360px,80vw);padding:8px 12px;border-radius:10px;background:rgba(20,24,32,.82);color:#fff;font-size:13px;line-height:1.45;pointer-events:none;opacity:0;transition:opacity .4s}#journey-radio.on{opacity:1}#journey-radio b{display:block;margin-bottom:2px;color:#fde68a}body:not(.mb-touch) #journey-radio{left:104px}body.mb-touch #journey-radio{bottom:auto;top:calc(200px + var(--mb-t,0px));left:calc(12px + var(--mb-l,0px));max-width:min(300px,calc(100vw - 100px))}@media (orientation:landscape){body.mb-touch #journey-radio{top:calc(56px + var(--mb-t,0px));left:50%;transform:translateX(-50%);max-width:min(320px,40vw)}}body.cb-on #journey-radio,body:has(#city-banner.on,#city-cine.on) #journey-radio{visibility:hidden}body.ui-z #journey-radio{scale:var(--uiz);transform-origin:0 100%}body:not(.mb-touch):has(#god-wish) #journey-radio{left:356px;max-width:min(360px,calc(100vw - 600px))}';
   D.head?.appendChild?.(rcss); D.body?.appendChild?.(radio);
   let radioT = 0, radioLast = null, panelOpen = false, delayed = null;
   // Give the controls priority, then resume the local broadcast only
@@ -4073,7 +4094,7 @@ body.photo-mode #view-hint{display:none}`;
   }
   // 19차 비평: 서귀포에 '부산 지역 라디오' 카드가 남았다. 그 도시를 떠나면(순간이동 포함) 바로 내린다
   let radioCity = null;
-  (setInterval(() => { const p = G?.st?.pos; if (!p) return; const here = core.cityAt(p.x, p.z)?.id; if (quiz && !quiz.done && quiz.city && here !== quiz.city) closeQuiz(); /* 떠난 도시의 퀴즈도 내린다 (묻지 않은 것으로) */ if (radio.classList?.contains?.('on') && radioCity && here !== radioCity) { clearTimeout(radioT); radio.classList.remove('on'); radio.innerHTML = ''; delayed = null; } }, 700))?.unref?.(); // 500 ms 주기는 시험이 본 순찰(poll)로 잡으므로 다른 주기
+  radioChkRef = () => { /* 도시 순찰(setInterval 하나)에서 부른다. 따로 타이머를 돌리면 시험의 타이머 흉내가 끝나지 않는다 */ const p = G?.st?.pos; if (!p) return; const here = core.cityAt(p.x, p.z)?.id; if (quiz && !quiz.done && quiz.city && here !== quiz.city) closeQuiz(); /* 떠난 도시의 퀴즈도 내린다 (묻지 않은 것으로) */ if (radio.classList?.contains?.('on') && radioCity && here !== radioCity) { clearTimeout(radioT); radio.classList.remove('on'); radio.innerHTML = ''; delayed = null; } };
   // 오늘의 도시(today-core.js): 지금 있는 지방 도시, 서울이면 가장 가까운 도시. 날씨,장날,축제,야시장,맛은 다른 놀이의 데이터,계산 그대로
   function todayState(city, now = Date.now()) {
     const inCity = (px, pz) => core.cityAt(px, pz)?.id === city.id, K = kstYMD(now), day = 864e5;

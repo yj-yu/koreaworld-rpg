@@ -70,7 +70,8 @@ body.explore #city-quiz .qz-o { gap:var(--control-gap); }
 body.explore #city-quiz .qz-o button { justify-content:flex-start; }
 body.explore #city-quiz .qz-o kbd { background:#e9f4ff; color:#122238; border:0; text-shadow:none; }
 body.explore #city-quiz .qz-q { padding-right:24px; }
-body.explore #city-quiz { max-height:min(65dvh,440px); overflow:auto; top:55%; touch-action:pan-y; }
+/* The legacy bottom offset must not squeeze the quiz between two fixed edges. */
+body.explore #city-quiz { top:clamp(146px,35dvh,100dvh - 330px); bottom:auto; max-height:min(440px,65dvh,100dvh - 166px); overflow:auto; touch-action:pan-y; }
 body.explore #koop-mot-hud { width:min(388px,100vw - 24px); top:var(--edge-y); z-index:20; }
 body.explore #koop-mot-hud b { font-size:var(--task-title); }
 body.explore #koop-mot-hud .tm { color:var(--task-accent); }

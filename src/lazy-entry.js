@@ -1,6 +1,5 @@
-import { FLEET_ORDER, setFleetSpecs } from './fleet/specs.js';
+import { FLEET_ORDER, setFleetSpecs, FleetSpecs } from './fleet/specs.js';
 import * as FleetModels from './fleet/models.js';
-import { loadFleetPack, loadFleetFull } from './fleet/models.js';
 import { steerRoad } from './fleet/handling.js';
 import { fleetBrake, fleetNight } from './fleet/exterior.js';
 import { createRooftopProps, loadRooftopProps } from './props/rooftop-props.js';
@@ -9,7 +8,6 @@ import { createSubwaySystem, loadSubwayMeta } from './subway.js';
 import './npc/npc.css';
 import { DataTexture, RGBAFormat, FloatType, NearestFilter, MeshDepthMaterial } from 'three';
 import { wanted, lifeText } from './traffic/street-life.js';
-import { FleetSpecs } from './fleet/specs.js';
 import './mobile-touch.css';
 import './avatar/avatar.css';
 import { GLTFLoader } from './gltf-lazy.js';
@@ -81,10 +79,10 @@ export function createLazy(A) {
   return {
     settle,
     fleet: async () => {
-      setFleetSpecs(worldStatic.fleetSpecs); const [{ createFleetManager }] = await Promise.all([appExt('fleet'), loadFleetPack(assetUrl('models/fleet-pack.fmb'))]);
+      setFleetSpecs(worldStatic.fleetSpecs); const [{ createFleetManager }] = await Promise.all([appExt('fleet'), FleetModels.loadFleetPack(assetUrl('models/fleet-pack.fmb'))]);
       const f = R.fleet = createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld: clampW, onToast: toast, onModeChange: a => { if (a === 'summon') toggleCar(true); else if (a === 'wreck') setMode('walk'); } });
       f.root.position.copy(st.car.pos); f.root.rotation.y = st.car.yaw;
-      if (!isLow()) setTimeout(() => loadFleetFull().catch(() => {}), 45e3); // 데스크톱은 첫 화면이 다 받힌 뒤 다른 차들을 미리 받아 둔다(폰은 필요할 때)
+      if (!isLow()) setTimeout(() => FleetModels.loadFleetFull().catch(() => {}), 45e3); // 데스크톱은 첫 화면이 다 받힌 뒤 다른 차들을 미리 받아 둔다(폰은 필요할 때)
       return f;
     },
     avatar: async () => {
@@ -114,7 +112,7 @@ export function createLazy(A) {
       R.traffic.setBreakableLayers([window.__game.alleyPots, window.__game.boards]);
       R.busStops = createBusStops({ ...base, graph: R.traffic.graph, streetlights: R.streetlights });
       // 보행 카메라 보정은 주변 정류장과 건물이 준비된 뒤에만 적용한다.
-      import(/* @vite-ignore */ new URL('structs/walk-camera.js', document.baseURI).href).then(m => { R.walkCam = m.createWalkCamera(coll); }).catch(() => {});
+      import(/* @vite-ignore */ new URL('structs/walk-camera.js', document.baseURI).href).then(m => { R.walkCam = m.createWalkCamera(coll, getPerson); }).catch(() => {});
       // 터널,지하차도 통과와 이름판, 진입로 땅 파기: 번들 밖 모듈(public/structs)
       import(/* @vite-ignore */ new URL('structs/tunnels.js', document.baseURI).href).then(m => (R.tunnels = m.createTunnels({ assetUrl, st, streamer, surfaceAt, traffic: R.traffic, teleport, velVec, toast, THREE, scene }))).catch(() => {});
       // 한강 선착장 부잔교와 한강버스,유람선 운항: 번들 밖 모듈(public/hanriver)

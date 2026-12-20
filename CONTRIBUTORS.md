@@ -59,6 +59,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-16: Thank you for studying survey drawings and photographs to shape the two roofs, plaque, lower posts and stair wing of Hanbyeongnu Pavilion in Jecheon. The openwork railings, pond frontage and stepped roof of the rear stairs bring Gwanghallu in Namwon into focus from both sides.
 - 2026-12-16: Thank you for connecting the national simulation to the in-game phone and keeping the live feed running when a player reconnects.
 - 2026-12-16: Thank you for modelling the glass halls at Yeongdeungpo and Cheongnyangni stations, the paving in their plazas and the storefronts around Sinchon and Hongdae.
+- 2026-12-20: Added the option to resume a citizen’s day, advance the clock and see better bus route and next stop information.
 
 - Founding work before the ledger began: 989.3 points, the whole project as it stood then, spread over 7 founding days.
 - Main areas: `tests`, `scripts/north`, `public/data`, `scripts/blender`
@@ -86,6 +87,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-12: Thank you for connecting Seoul facade styles to building age and structure, and for adding support for bus routes and subway timetables.
 - 2026-12-20: Thank you for making map travel accessible from the minimap and giving players control over mouse capture.
 - 2026-12-20: Thank you for adding Jeju Stone Park and removing duplicate places when search results include external map data.
+- 2026-12-20: Thank you for clarifying GPS permissions and making the English starting location instructions work for both touch and mouse users.
 
 - Main areas: `tests`, `public/data`, `public/traffic-ext`, `scripts`
 - Biggest pieces of work:
@@ -188,6 +190,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-16: 조사 도면과 사진을 대조해 제천 청풍 한벽루의 본루와 익랑 처마, 현판, 마루 아래 장선과 기둥을 다듬어 주셔서 감사합니다. 남원 광한루는 연못에서 보이는 투각 난간과 뒤편 월랑의 층진 지붕이 살아났습니다.
 - 2026-12-16: 국가 시뮬레이션의 지표를 게임 속 휴대전화로 읽을 수 있게 하고, 연결이 끊긴 뒤에도 시민의 이동을 다시 받아오게 해 주셔서 감사합니다.
 - 2026-12-16: 영등포역과 청량리역의 유리 입면부터 광장 바닥, 신촌과 홍대에서 마주치는 가게 외벽까지 다듬어 주셔서 감사합니다.
+- 2026-12-20: 저장한 시민의 하루를 이어 살고 시간을 앞당길 수 있게 하고 버스 노선과 다음 정류장 안내를 개선해 주셨습니다.
 
 - 기록을 시작하기 전의 창업 작업: 989.3점. 그때까지 만든 프로젝트 전체를 창업 기간 7일에 나누어 계산했습니다.
 - 주로 한 곳: `tests`, `scripts/north`, `public/data`, `scripts/blender`
@@ -215,6 +218,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-12: 서울의 건축물 준공연도와 구조를 외벽에 반영하는 기능과 버스 노선, 지하철 시간표를 연결하는 기능을 함께 만들어 주셔서 고맙습니다.
 - 2026-12-20: 미니맵과 큰 지도에서 원하는 곳으로 바로 이동하고 마우스 잠금을 직접 선택할 수 있게 해 주셔서 고맙습니다.
 - 2026-12-20: 제주돌문화공원을 지도에 추가하고 외부 지도에서 찾은 같은 장소가 검색 결과에 한 번만 나오도록 개선해 주셔서 고맙습니다.
+- 2026-12-20: 영어 시작 화면에서 터치와 마우스 모두에 맞게 위치 선택 방법을 안내하고 GPS 권한 문구를 다듬어 주셔서 고맙습니다.
 
 - 주로 한 곳: `tests`, `public/data`, `public/traffic-ext`, `scripts`
 - 가장 큰 작업:

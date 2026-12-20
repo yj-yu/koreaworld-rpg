@@ -165,7 +165,8 @@ export async function run(G, bs, toast, onReady) {
   // 12차 비평: 몸은 역 출구가 아니라 그 시각 일과의 자리 둘레 보도에서 시작한다. liveAs가 옮긴다 (public/npc/life-spawn.js)
   //   (부팅은 그 자리에서 가까운 역 출구 앞에서 하므로 옮기는 거리는 1.2 km 안팎)
   if (npc.life) return;
-  const arrival = {}, st = G.st;
+  // 20차: 이어서 살기(bs.cont)는 저장한 자리(부팅 자리)와 시각 그대로. 일과 자리로 옮기지 않고 소개 카드와 강림도 건너뛴다
+  const arrival = { keep: !!bs.cont }, st = G.st;
   await npc.liveAs(n, 1, bs.h, arrival);
   const life = 'life' in arrival ? arrival.life : npc.life;
   const current = () => npc.life === life;
@@ -175,6 +176,7 @@ export async function run(G, bs, toast, onReady) {
   const ready = () => { if (current()) onReady?.(); };
   if (arrival.appearance?.then) arrival.appearance.then(ready, e => { console.warn('[avatar]', e); ready(); });
   else ready();
+  if (bs.cont) { const tr = globalThis.__i18n?.tr?.('▶ {0} 씨의 하루를 이어서 살아요') ?? '▶ {0} 씨의 하루를 이어서 살아요'; toast?.(tr.replace('{0}', globalThis.__i18n?.person?.(n.displayName) ?? n.displayName)); return; }
   const left = () => Math.hypot(st.pos.x - x, st.pos.z - z) > 30 ||
     D.body.classList.contains('hm-in') || D.body.classList.contains('ci-inside');
   const busy = () => st.mode && st.mode !== 'walk' || D.body.classList.contains('ui-modal') ||

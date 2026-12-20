@@ -1616,7 +1616,7 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     for (const r of regXZ) { const d = Mh(x - r.x, z - r.z); if (d < bd) { bd = d; best = r; } }
     if (!best) return null;
     for (const p of placeXZ) { const d = Mh(x - p.x, z - p.z); if (d < pd) { pd = d; nearP = p; } }
-    return { sido: best.sido, sigungu: best.sigungu, label: `${best.sido} ${best.sigungu}`, nearPlace: nearP, nearDistM: pd };
+    return { sido: best.sido, sigungu: best.sigungu, label: `${best.sido} ${best.sigungu}`, place: [...best.sigungu.split(' ').reverse().map(t => t.replace(/,/g, ' ')), best.sido].join(', '), nearPlace: nearP, nearDistM: pd };
   }
 
   return {

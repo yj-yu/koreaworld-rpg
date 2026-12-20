@@ -104,7 +104,7 @@ assert.deepEqual(RX.routeShow({ est: 2, no: '추정 3', name: 'A ~ B (추정)' }
 assert.deepEqual(RX.nightShow({ est: 1, no: '102', name: 'A ~ B (추정)', showNo: '102', showName: 'A ~ B' }), { no: 'N102', name: '심야 A ~ B' });
 assert.equal(RX.nightLine({ est: 2, no: '추정 1', name: 'x' }).no, '심야 추정 1');
 // display sites read the shown label
-for (const [f, s] of [['src/traffic/index.js', 'fmt(T.board, { no: shNo(ridingAgent)'], ['public/quests/quests.js', 'traffic.riding.showNo'], ['public/interact/city-interact.js', 'no: ag.showNo ?? ag.lineNo'], ['public/phone/phone.js', 'lv.showNo ?? lv.lineNo']]) assert.ok(fs.readFileSync(path.join(ROOT, f), 'utf8').includes(s), `${f} shows the clean label`);
+for (const [f, s] of [['src/traffic/index.js', "fmt(bT('board', ridingAgent), { no: shNo(ridingAgent)"], ['public/quests/quests.js', 'traffic.riding.showNo'], ['public/interact/city-interact.js', 'no: ag.showNo ?? ag.lineNo'], ['public/phone/phone.js', 'lv.showNo ?? lv.lineNo']]) assert.ok(fs.readFileSync(path.join(ROOT, f), 'utf8').includes(s), `${f} shows the clean label`);
 console.log(`[info] noon ${day.length} buses, labels ${dayL}; 23:30 ${night.length}, ${[...new Set(night.map(a => a.showNo))].join(' ')}; toasts ${JSON.stringify([dt[1], nt[1]])}`);
 console.log(`[PASS] regional route labels: day and night buses, riding, near / board / alight toasts show numbers and names without 추정; the data labels keep it`);
 process.exit(0);

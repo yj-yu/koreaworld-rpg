@@ -110,20 +110,24 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
   // 실제 시간 흐름: 1초마다 욕구 감소와 주변 상황
   const lastWarn = {}, P0 = { x: 0, z: 0 }; let lastSh = NaN, hpT = 0, lastMood = null, moodT = 0, gT = 0, saveT = 0;
   const RATE = { hun: has => has('belly') ? 0.7 : 1, ene: has => has('iron') ? 0.6 : 1, hyg: has => has('clean') ? 0.6 : 1 };
+  // 21차 비평: 빨리 감기(npc-ui skipBand)가 한 칸(15분)마다 불러 욕구가 일과 사이사이 줄고 찬다 (한꺼번에 6시간을 빼면 식사로 채운 몫이 100에서 잘렸다)
+  const needStep = (moving = false) => {
+      const N = G.npc, sh = N?.simH, lk = N?.life?.k || '', inSlot = N?.life?.done?.has?.(lk), slp = inSlot && (N.life.atBed || /sleep/.test(lk)), rest = inSlot && /home_rest/.test(lk);
+      let gh = 0; if (Number.isFinite(sh)) { if (Number.isFinite(lastSh)) gh = (sh - lastSh + 24) % 24; lastSh = sh; if (gh > 12) gh = 0; } else lastSh = NaN;
+      for (const [k, , , sec, , hr] of J.needs) {
+        const f = (RATE[k]?.(has) ?? 1) * (moving && (k === 'ene' || k === 'hyg') ? 1.3 : 1);
+        if (!Number.isFinite(sh) || !hr) { sv.n[k] = cl(sv.n[k] - 100 / sec * f); continue; }
+        // 19차 비평: 저녁 내내 집에서 쉬는데 재미가 0에 머물렀다. 집에서 쉬는 칸에는 TV, 가족과 지내며 재미가 조금 차고 친구 욕구는 절반만 준다 (단순화)
+        sv.n[k] = cl(sv.n[k] + (k === 'ene' && slp ? 100 / 7 : k === 'ene' && rest ? 4 : k === 'fun' && rest ? 3 : -100 / hr * f * (slp ? (k === 'hun' ? .4 : k === 'ene' ? 0 : .3) : rest && k === 'soc' ? .5 : 1)) * gh);
+      }
+  };
   setInterval(() => {
     if (D.hidden || !st?.pos) return;
     const p = st.pos, mv = hypot(p.x - P0.x, p.z - P0.z); P0.x = p.x; P0.z = p.z;
     const moving = st.mode === 'walk' && mv > 0.5 && mv < 40, here = atHome();
     // 깃든 동안은 그 시민의 일과 시계(게임 시각)로 줄고 찬다: 배고픔 100 -> 0 약 6시간, 에너지 깨어 있는 약 16시간 (life.json needs 6번째 값, 단순화).
     //   잠(sleep) 칸에 집에 닿아 있으면 에너지가 약 7시간에 다 차고, 집에서 쉬기(home_rest)는 에너지가 줄지 않고 조금 찬다. 신(깃들지 않음)은 예전처럼 실제 초.
-    const N = G.npc, sh = N?.simH, lk = N?.life?.k || '', inSlot = N?.life?.done?.has?.(lk), slp = inSlot && (N.life.atBed || /sleep/.test(lk)), rest = inSlot && /home_rest/.test(lk);
-    let gh = 0; if (Number.isFinite(sh)) { if (Number.isFinite(lastSh)) gh = (sh - lastSh + 24) % 24; lastSh = sh; if (gh > 12) gh = 0; } else lastSh = NaN;
-    for (const [k, , , sec, , hr] of J.needs) {
-      const f = (RATE[k]?.(has) ?? 1) * (moving && (k === 'ene' || k === 'hyg') ? 1.3 : 1);
-      if (!Number.isFinite(sh) || !hr) { sv.n[k] = cl(sv.n[k] - 100 / sec * f); continue; }
-      // 19차 비평: 저녁 내내 집에서 쉬는데 재미가 0에 머물렀다. 집에서 쉬는 칸에는 TV, 가족과 지내며 재미가 조금 차고 친구 욕구는 절반만 준다 (단순화)
-      sv.n[k] = cl(sv.n[k] + (k === 'ene' && slp ? 100 / 7 : k === 'ene' && rest ? 4 : k === 'fun' && rest ? 3 : -100 / hr * f * (slp ? (k === 'hun' ? .4 : k === 'ene' ? 0 : .3) : rest && k === 'soc' ? .5 : 1)) * gh);
-    }
+    needStep(moving);
     if (st.mode === 'fly') { sv.n.fun = cl(sv.n.fun + 0.15); if (!sv.ml.sky) addMl('sky'); }
     else if (st.mode === 'drive') { sv.n.fun = cl(sv.n.fun + 0.05); if (!sv.ml.drive) addMl('drive'); }
     if (typeof st.seat === 'function') sv.n.ene = cl(sv.n.ene + 0.3);
@@ -211,5 +215,5 @@ export async function createLife({ G = window.__game, toast = t => G?.toast?.(t)
     const h = home(); if (!h || G.home?.active || st.mode !== 'walk') return;
     const d = hypot(h.x - x, h.z - z); if (d < 30) out.push({ kind: 'home', d, r: 30, low: 1, icon: '🏠', label: T.homeIn, run: () => G.enterHome() });
   } }), () => {});
-  return (G.life = { open: show, close, toggle, act, apply, enterHome: () => G.enterHome(), state: sv, save, mood: () => ({ score: moodScore(), label: (t => window.__i18n?.on ? window.__i18n.tr(t) : t)(moodOf(moodScore())[2]) }), get isOpen() { return !!ui?.isOpen; } });
+  return (G.life = { needStep, open: show, close, toggle, act, apply, enterHome: () => G.enterHome(), state: sv, save, mood: () => ({ score: moodScore(), label: (t => window.__i18n?.on ? window.__i18n.tr(t) : t)(moodOf(moodScore())[2]) }), get isOpen() { return !!ui?.isOpen; } });
 }

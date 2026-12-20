@@ -119,7 +119,7 @@ export async function askItem() {
   const st = G()?.st, now = () => performance.now();
   // 역에 도착해 승차할 때는 다음 한가한 순간을 기다린다.
   const atAction = () => D.body.classList.contains('mb-touch') && !!D.querySelector('.ci-prompt[style*="block"], #hud.xp');
-  const busy = () => modalNow() || atAction() || now() - window.__meModal < 2e4 || !!D.querySelector('#toast[style*="opacity: 1"], #god-wake') || now() - (st?.modeAt ?? -1e9) < 2e4 || now() - (window.__godWakeAt ?? -1e9) < 2e4;
+  const busy = () => modalNow() || atAction() || now() - window.__meModal < 2e4 || !!D.querySelector('#toast[style*="opacity: 1"], #god-wake, #city-quiz.on') /* 20차: 도시 퀴즈가 떠 있으면 기다린다 (숫자 키는 한 카드만) */ || now() - (st?.modeAt ?? -1e9) < 2e4 || now() - (window.__godWakeAt ?? -1e9) < 2e4;
   if (!st || st.mode !== 'walk' || calm || busy()) return;
   const x = st.pos.x, z = st.pos.z; calm = 1; let seen = 0; // 가만히 서 있는 3초는 창 밖에서만 잰다
   for (let i = 0; i < 12; i++) { await new Promise(r => setTimeout(r, 250)); if (modalNow()) { seen = 1; window.__meModal = now(); } } calm = 0; if (seen) return;

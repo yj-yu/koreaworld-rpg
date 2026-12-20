@@ -71,7 +71,9 @@ export function screens(game, ic) {
     const foot = document.createElement('div');
     foot.className = 'world-foot';
     const where = document.createElement('span');
-    where.textContent = [$('ui-clock')?.textContent, ...game.place()].filter(Boolean).join('   ');
+    // 21차: 장소는 HUD처럼 쉼표로 ('Yeouido-dong, Yeongdeungpo-gu'), 시계는 창이 열린 동안 1초마다 맞춘다 (열 때 시각에 멈춰 있었다)
+    const put = () => { const t = [$('ui-clock')?.textContent, game.place().filter(Boolean).join(', ')].filter(Boolean).join('   '); if (where.textContent !== t) where.textContent = t; };
+    put(); const iv = setInterval(() => foot.isConnected ? put() : clearInterval(iv), 1000);
     foot.append(where);
     shell.append(foot);
     return foot;
@@ -136,7 +138,7 @@ export function screens(game, ic) {
     hero.innerHTML = '<div class="orbit"></div><div class="lf-caption"><small></small><strong></strong><span></span></div>';
     const [level,name,detail] = hero.lastChild.children;
     level.textContent = $('life-pill')?.querySelector('.explore-name b')?.textContent || 'Lv.1';
-    name.textContent = person?.displayName || '나';
+    name.textContent = person?.displayName || '나'; if (person) name.dataset.pn = '';
     detail.textContent = person ? [person.age + '세', person.districtShort || person.region, person.occupation].filter(Boolean).join('   |   ') : '';
     main.before(hero);
     actor(hero,person);
@@ -262,7 +264,7 @@ export function screens(game, ic) {
       b.innerHTML = '<i translate="no"></i><span><b></b><small></small></span>';
       // The initial stays one letter: in English the romanized name's first letter.
       b.firstChild.textContent = (window.__i18n?.person?.(n.displayName) || n.displayName).slice(0,1);
-      b.querySelector('b').textContent = n.displayName;
+      b.querySelector('b').textContent = n.displayName; b.querySelector('b').dataset.pn = ''; // 21차: 사람 이름은 사람 로마자 규칙으로 ('구재구'가 'Gujae-gu'로 읽혔다)
       b.querySelector('small').textContent = n.districtShort || n.region || '';
       b.setAttribute('aria-pressed',String(n === person));
     }

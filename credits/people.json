@@ -148,6 +148,11 @@
           "date": "2026-12-16",
           "en": "Thank you for modelling the glass halls at Yeongdeungpo and Cheongnyangni stations, the paving in their plazas and the storefronts around Sinchon and Hongdae.",
           "ko": "영등포역과 청량리역의 유리 입면부터 광장 바닥, 신촌과 홍대에서 마주치는 가게 외벽까지 다듬어 주셔서 감사합니다."
+        },
+        {
+          "date": "2026-12-20",
+          "ko": "저장한 시민의 하루를 이어 살고 시간을 앞당길 수 있게 하고 버스 노선과 다음 정류장 안내를 개선해 주셨습니다.",
+          "en": "Added the option to resume a citizen’s day, advance the clock and see better bus route and next stop information."
         }
       ]
     },
@@ -186,6 +191,11 @@
           "date": "2026-12-20",
           "ko": "제주돌문화공원을 지도에 추가하고 외부 지도에서 찾은 같은 장소가 검색 결과에 한 번만 나오도록 개선해 주셔서 고맙습니다.",
           "en": "Thank you for adding Jeju Stone Park and removing duplicate places when search results include external map data."
+        },
+        {
+          "date": "2026-12-20",
+          "ko": "영어 시작 화면에서 터치와 마우스 모두에 맞게 위치 선택 방법을 안내하고 GPS 권한 문구를 다듬어 주셔서 고맙습니다.",
+          "en": "Thank you for clarifying GPS permissions and making the English starting location instructions work for both touch and mouse users."
         }
       ]
     },
