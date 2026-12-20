@@ -88,8 +88,12 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   // 연락처, 메시지, 집, 전화번호는 지금 깃든 몸의 것이다 (public/god/body.js). 사진, 소리, 배경 같은 설정은 신(플레이어)의 것으로 남는다
   addEventListener('koop:body-save', event => { if (save() === false) event.preventDefault(); });
   let owner = 0, chatU = null, typing = null;
-  addEventListener('koop:body', () => {
+  const payDate = (at = Date.now()) => new Date(at + 9 * 36e5).toISOString().slice(0, 10);
+  addEventListener('koop:body', event => {
     ++owner;
+    // 다음 확인 전에 몸을 다시 바꿔도 정산이 끝난 시각 이후의 자정만 센다.
+    const { id, at } = event.detail || {};
+    lastPay = id && id !== 'me' ? { u: id, day: payDate(at) } : null;
     chatU = typing = subTarget = destination = pick = null;
     mealIndex = 0;
     const o = ldJ(KEY, {});
@@ -1515,7 +1519,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     if (tk % 100 === 0) achCheck();
     if (tk % 300 === 50) kpRec(0); /* 지난달 K-패스 환급: 다음 달에 타지 않아도 들어온다 */
     if (tk % 300 === 50 && BD && HD && data.q) { /* 깃든 채로 월급날(lib/kr-holidays.js isPayDay)을 맞으면 그날 한 번 월급(실수령에서 저축 몫 뺀 것, 2월은 연말정산 포함)이 지갑에. 떠나 있던 사이는 body.js settleWallet이 맡음 */
-      const me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n, day = new Date(Date.now() + 9 * 36e5).toISOString().slice(0, 10);
+      const me = (typeof G.npc === 'function' ? G.npc() : G.npc)?.life?.n, day = payDate();
       const crossed = !!lastPay && !!me?.uuid && lastPay.u === me.uuid && lastPay.day !== day; lastPay = me?.uuid ? { u: me.uuid, day } : null; /* 깃든 채로 자정을 넘긴 그 순간만 (새로 깃든 몸, 돌아온 몸은 walletOf, settleWallet이 이미 셈) */
       /* 19차 비평: 주거비는 실제 달력 1일이 아니라 게임 자정마다 하루 몫으로 낸다 (npc-ui.js dayEnd) */
       if (crossed && ((BD.pays20 ?? BD.onLivelihood)?.(me) && HD.isBenefitDay ? HD.isBenefitDay() : HD.isPayDay()) && (sv.paid ||= {})[me.uuid] !== day) { /* 생계, 주거급여와 공무원 보수는 20일(kr-holidays benefitDay), 그 밖은 월급날 */ const mo = BD.monthOf(me, Date.now()); sv.paid[me.uuid] = day; save(); { const v = R((mo.net - mo.save + (mo.ye || 0) + (mo.hi || 0) + (mo.hb || 0) + (mo.ei || 0) + (mo.pt || 0) + (mo.rt || 0) + (mo.ca || 0)) / 100) * 100, pen = !(mo.gross > 0) && (+me.age >= 65 || !!mo.np); /* 일하지 않는 65세 이상은 연금(국민연금, 기초연금도 25일), 그 밖은 가족이 주는 생활비, 용돈 */ const wg = wageOf(), ad = Math.min(Math.max(0, v), wg.adv || 0); /* 13차: 깃들어 일하며 먼저 받은 임금(public/npc/life-pay.js)은 이 월급에서 뺀다 */ if (v > 0 && (v - ad <= 0 || data.q.addWon(v - ad) !== false)) { if (ad) { wg.adv -= ad; wageSet(wg); } const civ = mo.gross > 0 && !!BD.CIVIL?.test(me.occupation || ''), own = mo.gross > 0 && !civ && !!BD.SELF?.test(me.occupation || '') && !!T.ownIn; /* 공무원은 보수(공무원보수규정) 말로, 가게 사장은 가게 수입 */ msg(civ && T.civFrom ? T.civFrom : own ? T.ownFrom : mo.gross > 0 ? T.payFrom : pen ? T.penFrom : BD.onLivelihood?.(me) ? T.livFrom : T.allowFrom, f(civ && T.civIn ? 'civIn' : own ? 'ownIn' : mo.gross > 0 ? 'payIn' : 'allowIn', { v: won(v - ad), n: won(R(mo.net / 100) * 100), s: won(R(mo.save / 100) * 100) })); if (ad) msg(T.payFrom, f('payAdv', { v: won(ad) })); for (const [k, t] of [['ye', 'payYe'], ['hi', 'payHi'], ['hb', (civ && T.payHbCivSeol ? 'payHbCiv' : 'payHb') + (mo.hbKind === '설날' ? 'Seol' : 'Chu')], ['ei', 'payEi'], ['pt', 'payPt'], ['rt', 'payRt'], ['ca', 'payCa']]) if (mo[k]) msg(T.payFrom, f(mo[k] > 0 || k === 'pt' || k === 'rt' ? t : k === 'hi' ? 'payHiOut' : 'payYeOut', { v: won(Math.abs(R(mo[k] / 100) * 100)) })); /* 월급 밖 몫은 따로 한 줄씩(번역이 문장 단위) */ toast(own ? T.ownT : mo.gross > 0 ? T.payT : T.allowT); } } }

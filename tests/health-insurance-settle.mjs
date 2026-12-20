@@ -14,6 +14,23 @@ assert.ok(Math.abs(ex / 4000 - .62) < .03 && Math.abs(rf / 4000 - .21) < .03, `s
 { let seed = 0; while (!(hiSettle(G, 'r' + seed, 2027, 4) > 0)) seed++; assert.equal(hiSettle(G, 'r' + seed, 2027, 5), 0, 'refund once in April'); }
 assert.equal(hiSettle(0, 'x', 2027, 4), 0); assert.equal(HI_SETTLE.split, 10);
 const body = fs.readFileSync('public/god/body.js', 'utf8'), ph = fs.readFileSync('public/phone/phone.js', 'utf8');
-assert.match(body, /const hi = wj && month \? hiSettle\(/); assert.match(body, /\+ hiSettle\(gross, n\.uuid \|\| n\.name \|\| '', kd\(t\)\.y, kd\(t\)\.m \+ 1\)/);
+assert.match(body, /const hi = wj && month \? hiSettle\(/); assert.match(body, /mo = monthOf\(n, t\)/); assert.match(body, /\+ mo\.hi \+/);
+const { monthOf, settleWallet } = await import('../public/god/body.js');
+const { payDay } = await import('../public/lib/kr-holidays.js');
+for (const sign of [-1, 1]) {
+  const n = { age: 40, occupation: '회사원', sim: { wageMan: G / 1e4 } };
+  n.uuid = Array.from({ length: 100 }, (_, i) => 'adjustment' + i)
+    .find(id => Math.sign(hiSettle(G, id, 2027, 4)) === sign);
+  assert.ok(n.uuid, 'both charges and refunds have a fixture');
+  const t = Date.UTC(2027, 3, payDay(2027, 4), -9);
+  const expected = hiSettle(G, n.uuid, 2027, 4);
+  assert.equal(monthOf(n, t).hi, expected);
+  assert.equal(settleWallet(n, 1e6, 1, t).ye, expected, 'include the April adjustment once');
+  const owner = { ...n, occupation: '도소매 가게 사장' };
+  const budget = monthOf(owner, t), away = settleWallet(owner, 1e6, 1, t);
+  assert.equal(budget.hi, 0);
+  assert.equal(away.ye, 0);
+  assert.equal(away.inc, Math.round(budget.net / 100) * 100, 'no employee adjustment for a shop owner');
+}
 assert.match(ph, /\['hi', 'payHi'\]/); assert.match(ph, /k === 'hi' \? 'payHiOut'/);
 console.log('[PASS] health insurance settlement: April refunds and ten installments');

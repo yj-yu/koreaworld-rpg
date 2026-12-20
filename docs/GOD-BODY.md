@@ -62,7 +62,7 @@
 같은 몸에 다시 깃들면 떠날 때 그대로입니다. 다만 떠나 있던 동안 그 사람은 스스로 살았습니다.
 
 - 6시간 넘게 떠나 있었다면 욕구를 그 사람의 마음 상태로 다시 맞춥니다.
-- `settleWallet`은 떠나 있던 동안의 생활비, 1일 주거비, 지급일의 급여와 저축, 추가 정산액을 추정합니다. 잔액을 넘겨 쓰지 않습니다.
+- `settleWallet`은 떠난 시각 이후부터 돌아온 시각까지 지난 한국 시각 자정을 최대 92일치 셉니다. 자정을 넘기지 않으면 잔액을 그대로 둡니다. 해당 월의 생활비, 1일 주거비, 지급일의 급여와 저축, 추가 정산액을 추정하고 미리 받은 임금을 차감합니다. 잔액을 넘겨 쓰지 않습니다.
 
 ## 지켜야 할 것
 
@@ -125,7 +125,7 @@ On first entry, `seedOf` uses the home anchor and the relationship graph in `rou
 
 [family.js](../public/god/family.js) recreates family members for remembered citizens. Adults borrow suitable schedules and children use estimated school and study hours. Nearby routes use [famout.js](../public/home/famout.js) for walking to and from home. The indoor and street scenes share the schedule and character meshes to avoid showing someone twice. A family member at home can sit, talk or join dinner. Hunger and energy follow the routine and meals. The shared meal memory lasts for this session.
 
-The wallet is a model estimate. `monthOf` combines pay, deductions, household size, the citizen's share, regional costs and seasonal utilities. A working spouse can change the share but has no separate wallet. `walletOf` estimates the starting balance using time since payday. When a citizen returns, `settleWallet` models daily costs, housing on the first, payday, savings and adjustments. Cash limits spending. After a long absence, needs are estimated again. Your own character pauses while you are away.
+The wallet is a model estimate. `monthOf` combines pay, deductions, household size, the citizen's share, regional costs and seasonal utilities. A working spouse can change the share but has no separate wallet. `walletOf` estimates the starting balance using time since payday. When a citizen returns, `settleWallet` counts KST midnights after departure through the instant of return, up to the last 92 days. Without a midnight crossing the balance stays unchanged. Each month uses its own daily costs, housing on the first, pay, savings and adjustments. Payday also accounts for advance wages. Cash limits spending. After a long absence, needs are estimated again. Your own character pauses while you are away.
 
 Family schedules, school locations, interiors and finances are estimates. The model does not track card debt or loans. Evicted households are forgotten. The district goal uses shared exploration and the economy history still follows the player.
 

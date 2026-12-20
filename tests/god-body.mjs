@@ -115,6 +115,60 @@ assert.equal(pay.pay, 1, '25일을 지나면 월급이 한 번'); assert.ok(pay.
 const broke = settleWallet(C, 1000, 24 * 10, day(10, 12));
 assert.equal(broke.w, 0, '바닥나면 더 쓰지 않는다'); assert.ok(broke.out <= 1000 + 1);
 assert.ok(walletOf(C, day(10, 26)) > walletOf(C, day(10, 23)), '월급 직후 지갑이 월급 직전보다 두둑하다');
+// A payday at the start belongs to the previous interval. The return instant
+// belongs to this one, even if the player only went away for a minute.
+{
+  const { monthOf, payOf, onLivelihood, spouseOf, pays20 } = await import('../public/god/body.js');
+  const { netPay } = await import('../public/lib/kr-paycheck.js');
+  const midnight = (y, m, d) => Date.UTC(y, m - 1, d, -9);
+  const t = midnight(2026, 11, 25);
+  const round = n => Math.round(n / 100) * 100;
+  for (const h of [0, 0.5, 23.5, 24, 48]) {
+    const r = settleWallet(C, 500037, h, t + h * 36e5, 43000);
+    assert.equal(r.pay, 0);
+    assert.equal(r.adv, 43000);
+    if (h < 24) assert.equal(r.w, 500037, 'no rounding between midnights');
+  }
+  assert.equal(settleWallet(C, 1e6, 1 / 36e5, t).pay, 1, 'one millisecond crossing');
+  assert.equal(settleWallet(C, 1e6, 24, t - 1).pay, 0);
+  const capped = settleWallet(C, 1e7, 92 * 24, t + 92 * 864e5);
+  assert.equal(capped.pay, 3, 'exclude the payday exactly 92 days ago');
+  const longer = settleWallet(C, 1e7, 365 * 24, t + 92 * 864e5);
+  assert.equal(longer.w, capped.w);
+  assert.equal(longer.inc, capped.inc);
+
+  const solo = { age: 44, occupation: '무직', family_type: '혼자 거주', district: '서울 마포구', housing_type: '월세' };
+  const dec = midnight(2026, 12, 18), jan = midnight(2027, 1, 20);
+  assert.equal(payOf(solo, dec), 119);
+  assert.equal(payOf(solo, jan), 125.7);
+  const r = settleWallet(solo, 1e7, (jan - dec) / 36e5 + 0.25, jan);
+  assert.equal(r.pay, 2, 'the December benefit moved to Friday, January pays on the 20th');
+  assert.equal(r.inc, 1190000 + 1257000, 'both years use their own benefit amount');
+  const a = monthOf(solo, dec), b = monthOf(solo, jan);
+  const living = (m, days) => m.C * (1 - m.housingShare) / 30 * days;
+  assert.equal(r.out, round(living(a, 14) + living(b, 20) + b.C * b.housingShare), 'rent once on the first');
+  const older = { ...solo, age: 63 };
+  for (const fn of [pays20, onLivelihood]) {
+    assert.equal(fn(older, midnight(2027, 12, 31)), false);
+    assert.equal(fn(older, midnight(2028, 1, 1)), true);
+  }
+
+  const spouse = { age: 44, family_type: '배우자와 거주', occupation: '주부', district: '서울 마포구' };
+  const family = familyOf(spouse);
+  assert.notEqual(spouseOf(spouse, family, dec).net, spouseOf(spouse, family, jan).net);
+  for (const date of [dec, jan]) {
+    assert.deepEqual(monthOf(spouse, date).sp, spouseOf(spouse, family, date));
+    const p = monthOf(C, date);
+    assert.equal(p.net, netPay(p.gross, date, C.age));
+  }
+  const civil = { ...C, occupation: '경찰공무원' };
+  const mo = monthOf(civil, jan);
+  assert.ok(mo.hb > 0);
+  const cs = settleWallet(civil, 1e6, 0.25, jan);
+  assert.equal(cs.pay, 1);
+  assert.equal(cs.ye, round(mo.hi + mo.hb));
+  assert.equal(cs.inc, round(mo.net + mo.hi + mo.hb));
+}
 console.log('god-body family and wallet: ok');
 
 // 8) 가족 시민 (family.js): 이름, 일과, 집에 있는 시간이 한 가지 일과에서
@@ -242,6 +296,30 @@ console.log('god-body family and wallet: ok');
     assert.equal(db.getItem(ctx.lifeKey), null);
     assert.equal(db.getItem(ctx.contKey), null);
     assert.equal(load(db).cur, 'me');
+
+    const realNow = Date.now;
+    const wage = 'seoulworld-rpg.wage.v1', midnight = Date.UTC(2026, 10, 25, -9);
+    let now = midnight - 10 * 60000;
+    try {
+      Date.now = () => now;
+      switchTo(C.uuid, C, ctx);
+      db.setItem(QK, JSON.stringify({ won: 523431 }));
+      db.setItem(wage, JSON.stringify({ adv: 41000, paid: { slot: [[9, 10]] } }));
+      switchTo('me', null, ctx);
+      now += 25 * 60000;
+      let switchedAt;
+      events.addEventListener('koop:body', e => { switchedAt = e.detail.at; }, { once: true });
+      const back = switchTo(C.uuid, C, ctx);
+      assert.equal(switchedAt, now);
+      assert.equal(back.settle.pay, 1, '23:50 to 00:15 crosses payday');
+      assert.equal(back.settle.ad, 41000);
+      assert.deepEqual(J(db, wage), { adv: 0, paid: { slot: [[9, 10]] } });
+      const balance = J(db, QK).won;
+      switchTo('me', null, ctx);
+      now += 3 * 36e5;
+      assert.equal(switchTo(C.uuid, C, ctx).settle, null);
+      assert.equal(J(db, QK).won, balance, 'no second settlement or rounding');
+    } finally { Date.now = realNow; }
   } finally {
     for (const [key, descriptor] of originals) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
