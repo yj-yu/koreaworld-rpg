@@ -1,6 +1,6 @@
 // 검색 창(/ 키, 🔎) 본체: 번들 밖 모듈 (번들 줄이기 2026-12-18). src/search/index.js(번들 안, 작음)가 의존성을 넘겨 make 를 부른다
 export default function make(__lib) {
-const { getSh, fmt, ldJ, svJ, romanizeKo, parseExternalMapInput, rankSearchMatch, inKorea, QUICK_JUMPS, KOREA_QUICK_JUMPS, NORTH_JUMPS, loadGuide } = __lib;
+const { getSh, fmt, ldJ, svJ, romanizeKo, matchTok, toChoseong, parseExternalMapInput, rankSearchMatch, inKorea, QUICK_JUMPS, KOREA_QUICK_JUMPS, NORTH_JUMPS, loadGuide } = __lib;
 const _SR = getSh().ui.srch;
 const ltn = q => /[a-z]/i.test(q) && q.toLowerCase().replace(/[^a-z0-9]/g, '');
 function createSearchManager({ manifest, st, teleport, onToast, bridges, map, streamer }) {
@@ -102,14 +102,32 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     if (!results.some(r => r[0].replace(/\s+/g, '') === name && Math.hypot(place[3] - r[3], place[4] - r[4]) < 400))
       results.push(place);
   }
+  // Search rows are append-only. Cache text on the row, never distance or a
+  // missing translation: the player can move and the dictionary can load later.
+  const compact = s => s.toLowerCase().replace(/\s+/g, '');
+  function prepareQuery(q, latin) {
+    const whole = compact(q);
+    const tokens = q.trim().toLowerCase().split(/\s+/);
+    const parts = tokens.map(t => [t, !/[가-힣ㄱ-ㅎ]/.test(t) && ltn(t)]);
+    const mixed = latin && /[가-힣ㄱ-ㅎ]/.test(q);
+    const initials = /[ㄱ-ㅎ]/.test(q);
+    return i => {
+      const text = i.key ??= compact(i[0] + ' ' + i[1]);
+      const cho = initials ? (i.cho ??= toChoseong(text)) : '';
+      if (matchTok(text, cho, whole)) return true;
+      if (latin && !mixed && (rmAll(i).includes(latin) || enOf(i).includes(latin))) return true;
+      return parts.length > 1 && parts.every(([word, en]) =>
+        matchTok(text, cho, word) ||
+        en && (rmAll(i).includes(en) || enOf(i).includes(en)));
+    };
+  }
   const find = (q, c = tab) => {
-    init(); const ql = ltn(q);
-    // Search runs on each keystroke. Compute each distance and score once per query.
-    const matches = [];
+    init();
+    const matches = [], latin = ltn(q), accepts = prepareQuery(q, latin);
     for (const i of db) {
       if (c !== 'a' && i[2] !== c) continue;
-      if (map.mk(i[0] + ' ' + i[1], q) || ql && (rmAll(i).includes(ql) || enOf(i).includes(ql)))
-        matches.push({ row: i, score: rankSearchMatch(i, q, dist(i), ql ? enOf(i) : '') });
+      if (!q || accepts(i))
+        matches.push({ row: i, score: rankSearchMatch(i, q, dist(i), latin ? enOf(i) : '') });
     }
     matches.sort((a, b) => a.score - b.score);
     const results = [];

@@ -31,6 +31,7 @@ export function browserChecks(files) {
 const uiPaths = [
   /^(?:index\.html|package(?:-lock)?\.json|(?:src|public)\/.*\.css)$/,
   /^src\/(?:main|startup|seoul-boot|lazy-entry|map|minimap|search|mobile|ui\/|subway|metro|traffic\/wanted-hud)/,
+  /^public\/app-ext\/search\.js$/,
   /^public\/(?:ui|mobile|phone|life|home|interact|racing|news|quests|god|npc|journey|social|i18n)\//,
   /^public\/data\/(?:phone|npc\/spawn-pool|ui|racing|quests)/,
   /^(?:scripts\/(?:ui-|ci-tests\.mjs)|design-principle\/indoor-entry\.mjs|\.github\/(?:actions\/verify\/|workflows\/ci\.yml))/,
@@ -43,7 +44,7 @@ const uiFeatures = [
   [/^public\/(?:home|interact)\//, ['home']],
   [/^public\/(?:racing\/|data\/racing)|^src\/(?:subway|metro|traffic\/wanted-hud)/, ['drive']],
   [/^src\/(?:map|minimap)/, ['map']],
-  [/^src\/search\/|^public\/(?:quests\/|data\/quests|social\/)/, ['screens']],
+  [/^src\/search\/|^public\/(?:app-ext\/search\.js|quests\/|data\/quests|social\/)/, ['screens']],
   [/^public\/life\//, ['screens', 'home']],
 ];
 function uiScope(files) {
@@ -105,7 +106,7 @@ const owners = [
   [/^(?:src\/(?:ui|npc)\/.*\.css|src\/mobile-touch\.css|public\/(?:npc\/npc-ui|ui\/menu)\.js)/, ['citizen-drawer']],
   [/^public\/(?:journey\/city-sounds|ui\/menu)/, ['city-sounds']],
   [/^(?:public\/(?:phone\/|ui\/phone)|src\/phone)/, ['phone']],
-  [/^(?:src\/search\/|public\/journey\/search)/, ['search', 'search-teleport']],
+  [/^(?:src\/search\/|public\/(?:app-ext|journey)\/search)/, ['search', 'search-teleport']],
   [/^src\/(?:map-|minimap)/, ['minimap-geometry']],
   [/^src\/(?:subway|metro)/, ['metro-view']],
   [/^(?:src\/avatar\/|public\/avatar)/, ['avatar-motion']],

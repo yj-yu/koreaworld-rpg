@@ -158,6 +158,26 @@ const {
       }),
     });
 
+    // Match the English name and romanized district in either order, even
+    // when the nationwide directory arrives after the first query.
+    const names = async q => (await mgr.suggest(q)).map(row => row[0]);
+    assert.deepEqual(await names('Busan Beach'), []);
+    map.pool.push(
+      { n: '해운대해수욕장', s: '부산광역시', en: 'Haeundae Beach', c: 'p', x: 320000, z: 120000 },
+      { n: '경포해수욕장', s: '강릉시', en: 'Gyeongpo Beach', c: 'p', x: 210000, z: 40000 },
+    );
+    map.onExtend();
+    for (const query of ['Busan Beach', 'beach  BUSAN', '부산 Beach', 'ㅂㅅ 해운대해수욕장', '해ㅇ대해수욕장 부산']) {
+      assert.deepEqual(await names(query), ['해운대해수욕장'], query);
+    }
+    assert.deepEqual(await names('서울 Beach'), []);
+    assert.deepEqual(await names('Beach'), ['경포해수욕장', '해운대해수욕장']);
+    st.pos.x = 320000; st.pos.z = 120000;
+    assert.deepEqual(await names('Beach'), ['해운대해수욕장', '경포해수욕장']);
+    st.pos.x = 0; st.pos.z = 0;
+    assert.equal(teleports.length, 0);
+    assert.deepEqual(await names('종로구 광화문'), ['광화문']);
+
     // Open modal with empty input -> quick-jump <nav> inside #sw-list & copy button inside #sw-cur
     mgr.openModal();
     assert.equal(mgr.open, true);

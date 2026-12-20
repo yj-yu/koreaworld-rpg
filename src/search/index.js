@@ -76,6 +76,6 @@ export const formatShareLocation = (n, a, o) => `${n || 'SeoulWorld'} (${a.toFix
 const appExtUrl = n => (globalThis.process?.versions?.node ? import.meta.url.replace(/\/src\/.*$/, '/public/app-ext/') + n : new URL('app-ext/' + n, document.baseURI).href);
 const loadGuide = () => import(/* @vite-ignore */ appExtUrl('north-guide.js'));
 let B, bP;
-export const loadSearchBody = () => (bP ||= import(/* @vite-ignore */ appExtUrl('search.js')).then(m => (B = m.default({ getSh, fmt, ldJ, svJ, romanizeKo, parseExternalMapInput, rankSearchMatch, inKorea, QUICK_JUMPS, KOREA_QUICK_JUMPS, NORTH_JUMPS, loadGuide }))));
+export const loadSearchBody = () => (bP ||= import(/* @vite-ignore */ appExtUrl('search.js')).then(m => (B = m.default({ getSh, fmt, ldJ, svJ, romanizeKo, matchTok, toChoseong, parseExternalMapInput, rankSearchMatch, inKorea, QUICK_JUMPS, KOREA_QUICK_JUMPS, NORTH_JUMPS, loadGuide }))));
 if (!import.meta.env?.PROD) await loadSearchBody();
 export function createSearchManager(o) { return B.createSearchManager(o); }

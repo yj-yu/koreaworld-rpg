@@ -32,7 +32,7 @@ assert.ok(has('부산역', 'KTX 경부선')[1].includes('SRT 경부선'), 'lines
 assert.equal(has('원주역', '도시 도장')[2], 's'); assert.ok(by.get('원주역')[1].includes('KTX 중앙선'), 'city spot + rail merged');
 assert.equal(has('신포시장', '인천 🍜 맛 지도')[2], 'l');
 
-// 2. 검색 맞춤: src/search/index.js find() 는 map.mk(이름 + 부제, q). map.mk 는 공백,대소문자 무시 포함 맞춤(초성 포함)
+// 2. 이름과 부제를 이어 검색할 수 있는지 확인한다. 실제 검색과 초성 처리는 tests/search.mjs에서 검증한다.
 const mk = (s, q) => s.toLowerCase().replace(/\s+/g, '').includes(q.toLowerCase().replace(/\s+/g, ''));
 const q = s => rows.filter(r => mk(r[0] + r[1], s)).map(r => r[0]);
 assert.ok(q('태화강전망대').includes('태화강전망대'));

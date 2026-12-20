@@ -14,6 +14,9 @@ for (const paths of [['src/main.js'], ['tests/perf-budget.mjs'], ['src/streamer.
 for (const path of ['README.md', 'public/npc/npc.js', 'public/phone/phone.js', 'public/i18n/en.json', 'public/korea/bs_1_2.json', 'src/ui/menu.css']) {
   assert.deepEqual(browserChecks([path]), { render: false, flight: false }, path);
 }
+const searchBody = plan(['public/app-ext/search.js']);
+assert.equal(searchBody.areas, 'screens');
+assert.ok(searchBody.ui && searchBody.selected.has('search.mjs') && searchBody.selected.has('search-teleport.mjs'));
 const mixed = plan(['src/streamer.js', 'public/phone/phone.js']);
 assert.ok(mixed.flight && !mixed.render && mixed.areas === 'phone');
 const sites = ['서울역', '강남', '성수', '여의도', '시청'].map(name => ({ name }));
