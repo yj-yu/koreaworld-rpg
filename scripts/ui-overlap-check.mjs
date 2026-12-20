@@ -634,6 +634,7 @@ async function checkPatrol(pw) {
     await page.setContent(html.match(/<style>[\s\S]*?<\/style>/)[0] +
       html.slice(html.indexOf('<div id="hud"'), html.indexOf('<div id="hud-time"')) +
       '<div id="toast" class="glass" style="opacity: 1">Traffic notification</div>');
+    await page.addStyleTag({ path: 'src/ui/map.css' });
     await page.addStyleTag({ path: 'src/mobile-touch.css' });
     await page.evaluate(PAGE);
     await page.evaluate(checkHudPolicy);
@@ -701,13 +702,14 @@ async function checkClockAndNews(p) {
 async function checkDesktopBars(p, sample) {
   await p.evaluate(() => document.exitPointerLock());
   const more = p.locator('#more-btn'), keys = p.locator('#keys-toggle');
-  // Six shared tools and the desktop More button. Secondary shortcuts stay collapsed.
-  if (await p.locator('#topbar > .explore-tool:visible').count() !== 7 ||
+  // Seven shared tools and the desktop More button. Secondary shortcuts stay collapsed.
+  if (await p.locator('#topbar > .explore-tool:visible').count() !== 8 ||
+      !await p.locator('#topbar > #net-btn').isVisible() ||
       await p.locator('#top-extra').isVisible() ||
       await p.locator('#keys .k-hint:visible').count() !== 1 ||
       await p.locator('#ui-tips').isVisible()) throw Error('desktop bars are not collapsed');
   await more.click();
-  for (const id of ['fleet', 'race', 'quest', 'net', 'hub', 'oss']) {
+  for (const id of ['fleet', 'race', 'quest', 'hub', 'oss']) {
     if (!await p.locator('#top-extra #' + id + '-btn').isVisible()) throw Error('missing shortcut ' + id);
   }
   await sample('desktop-more');
@@ -723,6 +725,72 @@ async function checkDesktopBars(p, sample) {
   await p.keyboard.press('Escape');
   if (await p.locator('#ui-menu').isVisible() || await p.locator('#keys-pop').isVisible())
     throw Error('Escape did not dismiss just the shortcuts');
+}
+
+// A programmatic click can pass even when the cursor is captured or the HUD
+// covers the minimap. Exercise both live hit areas before leaving Seoul.
+async function checkMapTravel(p, touch) {
+  const activate = selector => touch ? p.locator(selector).tap() : p.locator(selector).click();
+  const from = await p.evaluate(() => {
+    if (document.pointerLockElement) throw Error('Cursor captured without a request');
+    const {x, z} = window.__game.st.pos;
+    return {x, z};
+  });
+  await activate('#mini');
+  await p.locator('#bigmap[open] #bigc').waitFor({state: 'visible'});
+  if (!await p.locator('#map-fast').isChecked()) throw Error('Minimap should open in teleport mode');
+  if (quality) {
+    await activate('label:has(#map-details)');
+    await activate('#bigmap .map-shortcuts');
+    await activate('#map-chips button:first-child');
+    await p.locator('#ui-place[open] #up-route').waitFor();
+    const modes = p.locator('#bigmap .map-action');
+    if (await modes.isVisible()) throw Error('Map instructions under the place card');
+    await activate('#up-close');
+    if (!await modes.isVisible() || !await p.locator('#map-details').isChecked())
+      throw Error('Lost the directions and save mode');
+    await activate('#bigmap .map-x');
+    await activate('#mini');
+    if (!await p.locator('#map-fast').isChecked()) throw Error('Reopening should reset to teleport');
+  }
+  // The new map centres on the player. Pick an unobscured spot away from that marker.
+  const pt = await p.locator('#bigc').evaluate(canvas => {
+    for (const a of [.64, .36, .55]) {
+      const x = Math.round(innerWidth * a), y = Math.round(innerHeight * .55);
+      if (document.elementFromPoint(x,y) === canvas) return {x,y};
+    }
+  });
+  if (!pt) throw Error('No reachable destination on the map');
+  // Hold only the first destination's terrain. A real click on a second
+  // location must not wait for it or jump back when its tiles finally arrive.
+  const previous = quality && await p.evaluateHandle(() => {
+    const {streamer, safeTeleport, manifest: {origin}} = window.__game;
+    const load = streamer.ensureInitial;
+    let release;
+    streamer.ensureInitial = () => new Promise(done => { release = done; });
+    try {
+      const trip = safeTeleport((129.0596 - origin.lon) * origin.kx, (origin.lat - 35.1577) * origin.kz);
+      if (!release) throw Error('Expected to load terrain outside Seoul');
+      return async () => { release(); return trip; };
+    } finally {
+      streamer.ensureInitial = load;
+    }
+  });
+  if (touch) await p.touchscreen.tap(pt.x, pt.y);
+  else await p.mouse.click(pt.x, pt.y);
+  await p.waitForFunction(({x, z}) => {
+    const {st, map} = window.__game;
+    return !map.bigOpen && !document.pointerLockElement && !document.getElementById('ui-place').open &&
+      Math.hypot(st.pos.x - x, st.pos.z - z) > 1;
+  }, from, {timeout: 30000});
+  if (previous) {
+    const kept = await previous.evaluate(async finish => {
+      const {st} = window.__game, arrival = st.tpFrom;
+      return await finish() === false && st.tpFrom === arrival;
+    });
+    await previous.dispose();
+    if (!kept) throw Error('Late terrain replaced the last map choice');
+  }
 }
 
 async function runVp(pw, vp, lang) {
@@ -831,6 +899,7 @@ async function runVp(pw, vp, lang) {
     if (touch) await p.evaluate(() => document.getElementById('mb-btn-car')?.click()); else await p.keyboard.press('KeyF');
     await p.waitForTimeout(2000); await setTag('car-out'); await sample('car-out');
     if (quality) await checkWalk(p, touch);
+    await setTag('map-travel'); await checkMapTravel(p, touch);
     // 18차 비평: 부산으로 옮기면 도시 퀴즈 카드가 PC 미니맵을 덮고, 폰에서는 지역 라디오 카드와 겹쳤다. 부산에서 두 카드를 띄워 잰다
     await setTag('busan');
     const inBusan = await p.evaluate(async () => { const g = window.__game, O = g.manifest.origin, x = (129.0596 - O.lon) * O.kx, z = -(35.1577 - O.lat) * O.kz; await g.safeTeleport(x, z, '부산'); return Math.hypot(g.st.pos.x - x, g.st.pos.z - z) < 3000; }).catch(() => false);

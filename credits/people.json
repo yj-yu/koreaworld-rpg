@@ -176,6 +176,11 @@
           "date": "2026-12-12",
           "ko": "서울의 건축물 준공연도와 구조를 외벽에 반영하는 기능과 버스 노선, 지하철 시간표를 연결하는 기능을 함께 만들어 주셔서 고맙습니다.",
           "en": "Thank you for connecting Seoul facade styles to building age and structure, and for adding support for bus routes and subway timetables."
+        },
+        {
+          "date": "2026-12-20",
+          "ko": "미니맵과 큰 지도에서 원하는 곳으로 바로 이동하고 마우스 잠금을 직접 선택할 수 있게 해 주셔서 고맙습니다.",
+          "en": "Thank you for making map travel accessible from the minimap and giving players control over mouse capture."
         }
       ]
     },

@@ -827,7 +827,8 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     const k0 = krN;
     perfN.graph++;
     krX = px; krZ = pz; krN = n; krW = new Set(W); plT = 0;
-    for (let i = E0; i < edges.length; i++) Object.assign(edges[i], { dead: 1, u: N0, v: N0, el: -1, ms: null });
+    // A car can finish a retired edge. Drop its queue flag with the signal so rush.note never reads lights[-1].
+    for (let i = E0; i < edges.length; i++) Object.assign(edges[i], { dead: 1, u: N0, v: N0, el: -1, jc: 0, ms: null });
     for (const k of KB) { const a = edgeBuckets.get(k).filter(id => id < E0); a.length ? edgeBuckets.set(k, a) : edgeBuckets.delete(k); }
     KB.clear(); edges.length = E0; nodes.length = N0; lights.length = L0; krJC.length = krJB.length = krJA.length = krJR.length = krAP.length = 0;
     nodes.push([0, 0, 9, [], -1, N0]);

@@ -267,7 +267,7 @@ export async function run(G, bs, toast, onReady) {
     if (!current()) return close(true);
     el.classList.add('on'); bd.classList.add('on');
   });
-  const close = (keep, lock = true) => {
+  const close = keep => {
     if (!open) return; open = false; el.classList.remove('on'); setTimeout(() => { bd.remove(); s.remove(); }, 300); // 카드가 사라지는 0.3초 동안도 뒤를 덮어 둔다 (반쯤 보이는 카드가 버튼과 겹쳐 보이지 않게)
     removeEventListener('keydown', kd, true);
     clearInterval(mv);
@@ -286,8 +286,6 @@ export async function run(G, bs, toast, onReady) {
       };
       setTimeout(story, 4000);
     }
-    if (lock && G.ui?.settings?.guide && !matchMedia('(pointer: coarse)').matches)
-      G.renderer?.domElement?.requestPointerLock?.()?.catch?.(() => {});
   };
   // 고르지 않고 움직이거나(30 m) 순간이동, 집,가게에 들어가면 이미 깃든 상태 그대로 받아들인 것으로 보고 닫는다. 예전엔 카드가 수영, 비행, 집 안까지 화면 아래를 계속 가렸다
   const mv = setInterval(() => { if (!current() || left()) close(true); }, 500);
@@ -295,7 +293,7 @@ export async function run(G, bs, toast, onReady) {
   // 모달 아래의 검색, 이동, 메뉴 단축키를 막는다. 시민을 떠나는 선택은 두 번째 버튼뿐이다.
   const kd = e => {
     e.stopImmediatePropagation();
-    if (e.key === 'Escape') { e.preventDefault(); close(true, false); }
+    if (e.key === 'Escape') { e.preventDefault(); close(true); }
     if (e.key === 'Tab') {
       const sheet = el.querySelector('.sheet');
       const order = sheet.scrollHeight > sheet.clientHeight ? [sheet, yes, no] : [yes, no];
@@ -304,7 +302,7 @@ export async function run(G, bs, toast, onReady) {
     }
   };
   addEventListener('keydown', kd, true);
-  bd.oncancel = e => { e.preventDefault(); close(true, false); };
+  bd.oncancel = e => { e.preventDefault(); close(true); };
   yes.onclick = () => close(true); no.onclick = () => close(false);
   bd.onclick = e => { if (e.target === bd) close(true); };
 }

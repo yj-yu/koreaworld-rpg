@@ -27,9 +27,10 @@ if (fs.existsSync(RD)) for (const f of fs.readdirSync(RD)) for (const L of Objec
   let x = 0, z = 0, s = 0;
   for (let i = 0; i < a.length; i += 3) { x += a[i]; z += a[i + 1]; s += a[i + 2]; if ((s & 3) === 0 || (s & 3) === 2) rail.push([x / 10, z / 10]); }
 }
-const onRail = e => { const h = e[2] * Math.PI / 180, x = (e[1] - 126.978) * 88237.38064104556 + Math.sin(h) * 3.2, z = -(e[0] - 37.5665) * 110950 - Math.cos(h) * 3.2; return rail.some(p => Math.abs(p[0] - x) < 4 && Math.abs(p[1] - z) < 4 && Math.hypot(p[0] - x, p[1] - z) < 4); };
+const onRail = e => { const h = e[2] * Math.PI / 180, x = (e[1] - 126.978) * 88237.38064104556 - Math.sin(h) * 3.2, z = -(e[0] - 37.5665) * 110950 - Math.cos(h) * 3.2; return rail.some(p => Math.abs(p[0] - x) < 4 && Math.abs(p[1] - z) < 4 && Math.hypot(p[0] - x, p[1] - z) < 4); };
 const exits = [];
 for (const s of st) for (const e of s.exits || []) {
+  if (e[4] === 0) continue; // No street stairs for a building link.
   const x = [+e[0].toFixed(6), +e[1].toFixed(6), +e[2].toFixed(1), s.name];
   if ((!ok.size || ok.get(x[0] + ',' + x[1])) && !onRail(x)) exits.push(x);
 }

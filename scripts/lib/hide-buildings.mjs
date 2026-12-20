@@ -7,8 +7,9 @@ import { createHash } from 'node:crypto';
 import { chunkOrigin, QUANT } from '../../src/chunk-decode.js';
 import { decodeHLOD, encodeHLOD } from '../../src/chunk-format.js';
 import { isHiddenFootprint } from './carriageway-buildings.mjs';
+import { updateArchStorefrontCoverage } from './arch-storefronts.mjs';
 
-export function hideBuildings({ ROOT, manifest, manTxt, chunks, targets, tag = 'hide' }) {
+export function hideBuildings({ ROOT, manifest, manTxt, chunks, targets, tag = 'hide', keepSigns = false }) {
   const DIR = path.join(ROOT, 'public/chunks'), MAN = path.join(DIR, 'manifest.json'), INST = path.join(ROOT, 'public/data/arch-inst');
   const ARCH = path.join(ROOT, 'public/data/arch-map/index.json'), CAT = path.join(ROOT, 'public/data/building-archetypes.json');
   const edgeD = (x, z, P) => {
@@ -26,7 +27,7 @@ export function hideBuildings({ ROOT, manifest, manTxt, chunks, targets, tag = '
   const archTxt = fs.existsSync(ARCH) ? fs.readFileSync(ARCH, 'utf8') : '', archMap = archTxt ? JSON.parse(archTxt) : null;
   const catTxt = fs.readFileSync(CAT, 'utf8'), cat = JSON.parse(catTxt);
   let instDropped = 0, instBytes = 0;
-  const residual = new Map(cat.archetypes.filter(a => a.activatedAdditional > 0).map(a => [a.id, a]));
+  const counts = new Map(cat.archetypes.map(a => [a.id, a.activatedAdditional]));
   for (const [ck, list] of byCk) {
     const c = chunks.get(ck), buf = c.buf, dv = new DataView(buf.buffer, buf.byteOffset, buf.length);
     const tx = dv.getInt16(6, true), tz = dv.getInt16(8, true), [ox, oz] = chunkOrigin(tx, tz);
@@ -48,13 +49,7 @@ export function hideBuildings({ ROOT, manifest, manTxt, chunks, targets, tag = '
         const o = 48 + k * 28, id = ib.readUInt16LE(o + 24), bi = ib.readUInt16LE(o + 26);
         if (want.has(bi)) {
           instDropped++; instBytes += 28;
-          // 잔여 아키타입 기록은 activatedAdditional 로 세므로 같이 줄인다
-          //   (활성 합계: 21~30 activation.additional, 31~38 tallCoverage.activated, 39~ compoundCoverage.activated, 31~ safetyAccepted)
-          if (residual.has(id)) {
-            const a = residual.get(id); a.activatedAdditional--;
-            if (a.safetyAccepted) a.safetyAccepted--;
-            if (id <= 30) cat.activation.additional--; else if (id <= 38) cat.tallCoverage.activated--; else cat.compoundCoverage.activated--;
-          }
+          if (id >= 21) counts.set(id, counts.get(id) - 1);
           continue;
         }
         keep.push(ib.subarray(o, o + 28));
@@ -69,15 +64,15 @@ export function hideBuildings({ ROOT, manifest, manTxt, chunks, targets, tag = '
   if (archMap) fs.writeFileSync(ARCH, JSON.stringify(archMap, null, archTxt.startsWith('{\n') ? 2 : 0) + (archTxt.endsWith('\n') ? '\n' : ''));
   console.log(`[${tag}] chunks changed ${byCk.size}, arch instances dropped ${instDropped}`);
   if (instDropped) {
-    cat.instanceData.records -= instDropped;
-    cat.instanceData.bytes -= instBytes;
+    const { records, files, bytes } = cat.instanceData;
+    updateArchStorefrontCoverage(cat, counts, {}, records-instDropped, files, bytes-instBytes);
     fs.writeFileSync(CAT, JSON.stringify(cat, null, catTxt.startsWith('{\n') ? 2 : 0) + (catTxt.endsWith('\n') ? '\n' : ''));
   }
 
   // 3. 간판
   const G = 30, gk = (i, j) => i * 100003 + j, bGrid = new Map();
   const tSet = new Set(targets.map(t => `${t.ck}#${t.bi}`)), near = new Set();
-  for (const c of chunks.values()) c.dec.buildings.forEach((b, bi) => {
+  if (!keepSigns) for (const c of chunks.values()) c.dec.buildings.forEach((b, bi) => {
     if (isHiddenFootprint(b.pts)) return;
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
     for (let k = 0; k < b.pts.length; k += 2) { x0 = Math.min(x0, b.pts[k]); x1 = Math.max(x1, b.pts[k]); z0 = Math.min(z0, b.pts[k + 1]); z1 = Math.max(z1, b.pts[k + 1]); }
@@ -88,7 +83,7 @@ export function hideBuildings({ ROOT, manifest, manTxt, chunks, targets, tag = '
     }
   });
   let signsDropped = 0;
-  for (const c of chunks.values()) {
+  if (!keepSigns) for (const c of chunks.values()) {
     if (!c.meta.sFile) continue;
     const sp = path.join(DIR, c.meta.sFile); if (!fs.existsSync(sp)) continue;
     const arr = JSON.parse(fs.readFileSync(sp, 'utf8'));

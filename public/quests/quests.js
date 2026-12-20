@@ -200,7 +200,8 @@ export function createQuestManager({ scene, manifest, st, fleet, traffic, zones,
       const r = await fetch(assetUrl('chunks/' + file));
       if (r.ok) {
         const rows = await r.json();
-        if (Array.isArray(rows)) return rows;
+        const points = manifest.stationShopPoints?.[file];
+        if (Array.isArray(rows)) return points ? rows.concat(points) : rows;
       }
     } catch {}
   }

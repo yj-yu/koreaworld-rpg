@@ -14,6 +14,20 @@ export function publicModulesPlugin() {
     configResolved({ build, publicDir: dir }) {
       publicDir = build.copyPublicDir && build.minify && !build.ssr && dir;
     },
+    // The HUD registers classic scripts in order, before the main module.
+    // Keep that order without adding a request or processing arbitrary scripts.
+    transformIndexHtml(html) {
+      if (!publicDir) return;
+      return html.replace(/<script data-minify>([\s\S]*?)<\/script>/g, (_, text) => {
+        const { code, errors } = minifySync('hud.js', text, {
+          module: false, compress: false, mangle: { keepNames: true },
+          codegen: { legalComments: 'inline' },
+        });
+        if (errors.length) throw new Error(errors[0].message);
+        if (/<\/script/i.test(code)) throw new Error('Unsafe inline script delimiter');
+        return '<script>' + code + '</script>';
+      });
+    },
     writeBundle({ dir }) {
       if (!publicDir || !dir || !fs.existsSync(publicDir)) return;
       const source = fs.realpathSync(publicDir), output = fs.realpathSync(dir);

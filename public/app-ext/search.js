@@ -16,6 +16,11 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   };
   const add = (n, s, c, a, o) => pushDb([n, s, c, ...xz(a, o)]);
   const stg = v => (v ? svJ(ds.k, v) : ldJ(ds.k, []));
+  function remember(i, angle) {
+    const previous = stg().filter(r => r[0] !== i[0] || Math.hypot(r[3] - i[3], r[4] - i[4]) >= 5);
+    stg([[...i.slice(0, 5), '최근', ...(angle ? [angle] : [])], ...previous].slice(0, 6));
+  }
+  const rememberPoint = (x, z, label) => remember([label || fx(...ll(x, z)), '', 'p', x, z]);
   const syncPool = () => { map.syncCommunity?.(); for (const p of map.pool) pushDb(Object.assign([p.n, p.s, p.c, p.x, p.z], { en: ltn(p.en?.normalize('NFD') || '') || undefined })); };
 
   const init = () => {
@@ -83,7 +88,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
       [st.camYaw, st.camPitch] = angle;
       st.yaw = st.camYaw - Math.PI;
     }
-    ns || stg([[...i.slice(0, 5), '최근', ...(angle ? [angle] : [])], ...stg().filter(r => r[0] !== i[0] || Math.hypot(r[3] - i[3], r[4] - i[4]) >= 5)].slice(0, 6));
+    if (!ns) remember(i, angle);
     return { ok: true, lat: a, lon: o, label: i[0], source: src };
   };
   // 영어로 찾기 ("Gyeongbokgung", "Busan", "Haeundae"): 로마자 표기(즉시)와 en.json 번역(불러온 뒤)을 함께 비교한다
@@ -92,11 +97,16 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
   const rmAll = i => (i.rma ??= ltn(romanizeKo((i[0] || '') + ' ' + (i[1] || ''))) || '');
   const find = (q, c = tab) => {
     init(); const ql = ltn(q);
-    const matches = db
-      .filter(i => (c === 'a' || i[2] === c) && (map.mk(i[0] + ' ' + i[1], q) || ql && (rmAll(i).includes(ql) || enOf(i).includes(ql))))
-      .sort((x, y) => rankSearchMatch(x, q, dist(x), ql ? enOf(x) : '') - rankSearchMatch(y, q, dist(y), ql ? enOf(y) : ''));
+    // Search runs on each keystroke. Compute each distance and score once per query.
+    const matches = [];
+    for (const i of db) {
+      if (c !== 'a' && i[2] !== c) continue;
+      if (map.mk(i[0] + ' ' + i[1], q) || ql && (rmAll(i).includes(ql) || enOf(i).includes(ql)))
+        matches.push({ row: i, score: rankSearchMatch(i, q, dist(i), ql ? enOf(i) : '') });
+    }
+    matches.sort((a, b) => a.score - b.score);
     const results = [];
-    for (const i of matches) {
+    for (const { row: i } of matches) {
       // 자료마다 띄어쓰기만 다른 가까운 장소는 한 번만 보여 준다.
       const name = i[0].replace(/\s+/g, '');
       if (results.some(r => r[0].replace(/\s+/g, '') === name && Math.hypot(i[3] - r[3], i[4] - r[4]) < 400)) continue;
@@ -245,7 +255,7 @@ function createSearchManager({ manifest, st, teleport, onToast, bridges, map, st
     const e = parseExternalMapInput(q);
     return e ? (e.ok ? [[e.label, fx(e.lat, e.lon), 'e', ...xz(e.lat, e.lon)]] : []) : find(q, 'a');
   };
-  return { suggest, visit: go, get open() { return op; }, openModal: (q, select) => {
+  return { suggest, visit: go, rememberPoint, get open() { return op; }, openModal: (q, select) => {
     if (q != null) selectTab(t0);
     set(1, q, select);
   }, close: () => set(0), teleportByInput };

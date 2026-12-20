@@ -52,17 +52,18 @@ console.log('ok: stable DPR, burst filtering, overload, restoration, preset and 
 
 // Run the actual menu callback. No frame statistics or sorted percentile buffers are needed.
 const el = { addEventListener() {}, querySelectorAll: () => [], classList: { toggle() {} }, style: { setProperty() {} } };
-let poll, onNetworkChange, menuKey;
+let poll, onNetworkChange, menuKey, suggest;
 const network = {}, sky = { querySelectorAll: () => [] };
+const suggestion = { addEventListener(type, fn) { this[type] = fn; }, blur() {}, hidden: true };
 Object.assign(globalThis, {
-  document: { body: el, getElementById: id => id === 'net-btn' ? network : id === 'ui-sky' ? sky : el },
+  document: { body: el, getElementById: id => id === 'net-btn' ? network : id === 'ui-sky' ? sky : id === 'key-suggestion' ? suggestion : el },
   window: { __fps: 20 },
   MutationObserver: class {
     constructor(callback) { this.callback = callback; }
     observe(target, options) { if (target === network && options.childList) onNetworkChange = this.callback; }
   },
   addEventListener(type, fn, capture) { if (type === 'keydown' && capture === true) menuKey = fn; },
-  setInterval(fn, ms) { if (ms === 2000) poll ??= fn; },
+  setInterval(fn, ms) { if (ms === 2000) poll ??= fn; if (ms === 400) suggest ??= fn; },
 });
 const { createUi } = await import('../public/ui/menu.js');
 const gpu = rig(1.5), st = {}, presets = [];
@@ -71,7 +72,7 @@ const env = {
   get perf() { throw Error('unexpected percentile sort'); },
   setQuality(q, automatic) { assert.equal(automatic, true); presets.push(q); gpu.set(1.15, automatic); },
 };
-const ui = createUi({ env, st, toast() {} });
+const ui = createUi({ env, st, map: {}, toast() {} });
 for (const [obj, key, value] of [[document, 'hidden', true], [ui.settings, 'q', 'high'], [st, 'fpsCap', 30]]) {
   poll(); obj[key] = value; poll(); poll(); obj[key] = 0;
 }
@@ -98,6 +99,44 @@ assert.equal(env.pinnedTod, '');
 assert.deepEqual(presets, ['med']);
 assert.deepEqual(gpu.changes, [1.5 * .85, 1.15]);
 console.log('ok: network transitions release the sky override and preserve display quality');
+
+// The collapsed keyboard bar must still offer one action after onboarding.
+const keys = { dataset: { mode: 'walk' } }, station = { style: {} }, npc = { dataset: {} };
+const controls = { keys, 'seoul-metro-prompt': station, 'use-action': npc };
+document.getElementById = id => controls[id] || el;
+el.classList.contains = () => false;
+el.matches = () => false;
+ui.settings.guide = 1;
+for (const [mode, near, talk, key] of [
+  ['walk',false,false,'/'], ['walk',false,true,'F'], ['walk',true,true,'U'],
+  ['drive',true,false,'Z'], ['fly',false,false,'Z'], ['ride',false,false,'M'], ['air',false,false,'M'],
+]) {
+  keys.dataset.mode = mode;
+  station.style.display = near ? 'block' : 'none';
+  npc.dataset.action = talk ? 'npc' : '';
+  suggest();
+  assert.equal(suggestion.hidden, false);
+  assert.ok(suggestion.innerHTML.includes('<b>'+key+'</b>'), mode+' '+key);
+}
+keys.dataset.mode = 'drive';
+suggest();
+st.car = { raceMode: true };
+suggestion.click(); // A stale recommendation must not send Z after the race starts.
+suggest();
+assert.equal(suggestion.hidden, true);
+st.car.raceMode = false;
+for (const cls of ['.mb-touch', '.hm-in', '.ci-inside']) {
+  el.matches = selector => selector.split(',').includes(cls);
+  suggest();
+  assert.equal(suggestion.hidden, true, cls);
+}
+el.matches = () => false;
+suggest();
+assert.equal(suggestion.hidden, false);
+ui.settings.tips = 0;
+suggest();
+assert.equal(suggestion.hidden, true);
+console.log('ok: contextual keyboard action and opt-out');
 
 // The window capture handler runs before a modal dialog can stop propagation.
 document.getElementById = id => id === 'crossing' ? { open: true } : null;

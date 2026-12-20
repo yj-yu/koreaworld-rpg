@@ -1,0 +1,51 @@
+/* Wrap the existing radar in a control without changing its HUD slot. */
+#mini { position: fixed; right: 16px; bottom: 16px; width: 212px; height: 212px; border-radius: 50%; padding: 0; background: transparent; cursor: pointer; touch-action: manipulation; border: 2px solid #ffffff40; box-shadow: 0 0 0 4px #080b11a3, 0 14px 36px #0009; z-index: 5; }
+#mini::after { content: ""; position: absolute; inset: 0; border-radius: 50%; pointer-events: none; box-shadow: inset 0 0 22px #080b117a; }
+#mini canvas { width: 100%; height: 100%; display: block; border-radius: 50%; }
+#mini span { position: absolute; bottom: -2px; right: -2px; z-index: 1; display: flex; align-items: center; gap: 6px; padding: 5px 7px; border-radius: 9px; color: white; background: #091525ed; border: 1px solid #c4d8f46b; box-shadow: 0 2px 6px #0006; }
+#mini kbd { font: 750 12px system-ui; }
+#mini:is(:hover,:focus-visible,:active) { outline: 2px solid var(--task-sky,#8fdafa); }
+#mini:is(:hover,:focus-visible,:active) span { color: #071524; background: #b7e7ff; }
+#mini:active span { transform: scale(.93); }
+.mb-touch #mini kbd, .hm-in #mini span { display: none; }
+.mb-touch #mini span { padding: 4px; }
+@media (max-width: 1120px), (max-height: 600px) {
+  #mini { width: 158px; height: 158px; right: 10px; bottom: 10px; }
+}
+
+/* The two map modes float over the canvas. Only destination picking needs a caption. */
+#bigmap::backdrop { background: transparent; }
+body:has(#ui-place[open]) #bigmap .map-action { visibility: hidden; }
+#bigmap .map-action { margin: auto; width: max-content; max-width: calc(100% - 24px); }
+#bigmap .map-mode { display: flex; gap: 8px; }
+#bigmap .map-mode label { position: relative; cursor: pointer; }
+#bigmap .map-mode input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+#bigmap .map-mode span {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  box-sizing: border-box; min-height: var(--primary-size,max(40px,var(--tap))); padding-inline: 16px;
+  border: 1px solid #d1e6ff42; border-radius: 24px; background: #091525f0;
+  box-shadow: 0 3px 13px #02091545; color: var(--task-text,#f6f9fd);
+  font-size: var(--control-type,14px); font-weight: 700; line-height: 1.2;
+}
+#bigmap .world .map-mode span::before {
+  content: ''; width: 18px; height: 18px; flex: none; background: currentColor;
+  mask: var(--icon-route) center / contain no-repeat;
+}
+#bigmap .world #map-details + span::before { mask-image: var(--icon-directions); }
+#bigmap .map-mode label:hover span { background: #18334e; }
+#bigmap .map-mode :checked + span { color: #091525; background: var(--gold,#ffdb7d); border-color: transparent; font-weight: 800; }
+#bigmap .map-mode :focus-visible + span { outline: 2px solid var(--task-sky,#8fdafa); outline-offset: 2px; }
+#bigmap .map-mode label:active span { filter: brightness(.84); }
+#bigmap:not(.picking) .hint, #bigmap.picking .map-mode { display: none; }
+#bigmap.picking .map-action {
+  width: min(324px,100% - 24px); text-align: center; box-sizing: border-box;
+  background: var(--task-bg,#091525f5); padding: 10px; border: var(--task-rule,1px solid #c4d8f447);
+  border-radius: 16px; box-shadow: 0 4px 16px #03132845;
+}
+#bigmap .map-action .hint { font-size: 13px; line-height: 1.4; color: var(--task-soft,#d2deed); }
+#map-purpose { display: block; color: white; font-size: 15px; font-weight: 750; }
+#bigmap .map-panel:not(.world) .map-action { grid-column: 1 / -1; }
+#bigmap .map-panel:not(.world) { grid-template-rows: minmax(0,1fr) auto; }
+@media (max-width:700px) and (orientation:portrait) {
+  #bigmap .map-panel:not(.world) { grid-template-rows: auto minmax(0,1fr) auto auto auto auto; }
+}

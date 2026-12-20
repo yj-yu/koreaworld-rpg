@@ -19,7 +19,9 @@ export const safeMercator = (la, lo) => {
 
 export function makeMap(manifest, streamer = null, cfg) {
   const { cov: COV, road: ROAD, cho: CHO, c: C, ext: EU, mb: METRO_B, ord: ORDER, font: FONT, pri: PRI, kc: KC, ico: ICO, kIco: KICO, kKind: KKIND, s: S } = cfg;
-  const mk = (t, q) => !(q = (q || '').toLowerCase().replace(/\s+/g, '')) || (t = (t || '').toLowerCase().replace(/\s+/g, '')).includes(q) || t.replace(/[가-힣]/g, c => CHO[(c.charCodeAt(0) - 44032) / 588 | 0]).includes(q);
+  const mk = (t, q) => !(q = (q || '').toLowerCase().replace(/\s+/g, '')) ||
+    (t = (t || '').toLowerCase().replace(/\s+/g, '')).includes(q) ||
+    /[ㄱ-ㅎ]/.test(q) && t.replace(/[가-힣]/g, c => CHO[(c.charCodeAt(0) - 44032) / 588 | 0]).includes(q);
 
   const B = bounds(), SCOPES = { [S[21]]: B, [S[22]]: METRO_B, [S[23]]: KOREA_WORLD_BOUNDS };
   let scope = S[21], curSt = null, kovLc = null, krAttached = false, krRoads = [], krPlaces = [], krRegions = [];
@@ -56,6 +58,7 @@ export function makeMap(manifest, streamer = null, cfg) {
 
   const seoulLc = mkCov(getTerrainOverview?.(), B);
   const inBox = (b, x, z) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1, inB = (x, z) => inBox(B, x, z);
+  const scopeAt = (x, z) => inB(x, z) ? S[21] : inBox(METRO_B, x, z) ? S[22] : S[23];
   let roads = manifest.mapRoads || [];
   const O = manifest.origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
   const merged = [], seenD = new Set();
@@ -118,7 +121,7 @@ export function makeMap(manifest, streamer = null, cfg) {
   function refresh() {
     bigBases.delete(S[22]); bigBases.delete(S[23]);
     api.onExtend?.();
-    if (api.bigOpen) { bigX = undefined; api.drawBig(curSt, true); searchUI?.renderChips(); }
+    if (api.bigOpen) { api.drawBig(curSt, true); if (inp?.value) renderChips(); }
   }
   function indexNames(places, regions) {
     for (const p of places) {
@@ -165,10 +168,21 @@ export function makeMap(manifest, streamer = null, cfg) {
   // Night atlas shared by the full map and search. Retain the radar's land colours.
   const atlas = ['#1b2a3e','#245579','#172337','#172337','#ffc961','#61819b','#122035','#17273a','#6e8ca7','#091728','#0b182b','#b7dfff','#bfe3c6','#92acc2','#cedff1','#ffe195','#ffda83','#bfdbfe','#bbf7d0','#c3d6e8'];
   const streets = ['#698ba6','#567790','#475f78','#39516b','#30445b','#30445b','#30445b','#30445b','#4982ac'];
-  function ensureBigBase(sc = scope) {
+  // Keep clicks tied to the visible image even while newly streamed stations
+  // invalidate the cached base for the next draw.
+  let displayed;
+  const markers = [];
+  function marker(x, y, r, color, here) {
+    markers.push({ x, y, r, here });
+    dot(bg, x, y, r, color);
+  }
+  function ensureBigBase(sc) {
     const C = atlas, ROAD = streets;
-    const hit = bigBases.get(sc), en = !!globalThis.window?.__i18n?.on; if (hit?.en === en) return hit; if (hit) hit.cv.width = 0;
-    const dm = dimsOf(SCOPES[sc] || B), { b: MB, s: scS, w: W, h: H } = dm, X = x => (x - MB.x0) * scS, Z = z => (z - MB.z0) * scS, isKr = sc === S[23], isSe = sc === S[21];
+    const hit = bigBases.get(sc), en = !!globalThis.window?.__i18n?.on;
+    const dm = hit || dimsOf(SCOPES[sc]), { b: MB, s: scS, w: W, h: H } = dm;
+    if (hit?.en === en) return hit;
+    if (hit) hit.cv.width = 0;
+    const X = x => (x - MB.x0) * scS, Z = z => (z - MB.z0) * scS, isKr = sc === S[23], isSe = sc === S[21];
     const [cv, g] = mkCv(W, H, { alpha: false });
     g.fillStyle = C[isSe ? 0 : 1]; g.fillRect(0, 0, W, H);
     const drawLc = lc => g.drawImage(lc.night, 0, 0, lc.cw, lc.ch, X(lc.x0), Z(lc.z0), lc.cw * lc.step * scS, lc.ch * lc.step * scS);
@@ -181,7 +195,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       g.fillStyle = "#1f3f3c"; g.fill(new Path2D(pins));
       g.restore();
     }
-    const network = routes ? krRoads.concat(routes) : krRoads;
+    const network = !isSe && routes ? krRoads.concat(routes) : krRoads;
     drawLc(seoulLc);
     g.lineCap = 'butt'; g.lineJoin = 'bevel';
     if (!isSe && network.length)
@@ -189,14 +203,16 @@ export function makeMap(manifest, streamer = null, cfg) {
         const lw = c === 0 ? (isKr ? 1.8 : 2.6) : c === 1 ? (isKr ? 1.15 : 1.8) : 1.2;
         strokeR(g, network.filter(r => r[0] === c && r.length >= 6), X, Z, C[c ? 3 : 2], lw + .9, C[c ? 5 : 4], lw);
       }
-    if (!isKr)
-      for (const c of isSe ? [8, 4, 3, 2, 1, 0] : [2, 1, 0]) {
-        const bk = new Map();
-        for (const r of roads) if (r[0] === c && r.length >= 6) pushG(bk, Mx(.65, +(Mr(Mx(.65, r[1] * scS) * 2) / 2).toFixed(1)), r);
-        for (const [lw, list] of bk) strokeR(g, list, X, Z, C[c <= 1 ? 6 : 7], lw + 1, ROAD[c], lw);
-      }
+    if (!isKr) {
+      // Bucket each road just once. The half-pixel width is already exact.
+      const widths = [];
+      for (const r of roads) if (r.length >= 6 && (isSe || r[0] <= 2))
+        pushG(widths[r[0]] ??= new Map(), Mx(.65, Mr(r[1] * scS * 2) / 2), r);
+      for (const c of isSe ? [8, 4, 3, 2, 1, 0] : [2, 1, 0])
+        for (const [lw, list] of widths[c] || []) strokeR(g, list, X, Z, C[c <= 1 ? 6 : 7], lw + 1, ROAD[c], lw);
+    }
     if (manifest.boundary?.length >= 4) {
-      g.strokeStyle = C[8]; g.lineWidth = Mx(1.5, (isKr ? 2.2 : 3) * px); g.setLineDash(isKr ? [] : [8, 5]); g.beginPath();
+      g.strokeStyle = C[8]; g.lineWidth = Mx(1.5, (isKr ? 2.2 : 3) * dm.px); g.setLineDash(isKr ? [] : [8, 5]); g.beginPath();
       for (let i = 0; i < manifest.boundary.length; i += 2) i ? g.lineTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1])) : g.moveTo(X(manifest.boundary[i]), Z(manifest.boundary[i + 1]));
       g.closePath(); g.stroke(); g.setLineDash([]);
     }
@@ -210,7 +226,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       const w = g.measureText(t).width / 2 + 5 * scale, h = size / 2 + 4 * scale;
       if (tx < w || tx > W - w || tz < h || tz > H - h ||
           placed.some(q => Ma(q.x - tx) < q.w + w && Ma(q.y - tz) < q.h + h)) return;
-      placed.push({ x: tx, y: tz, w, h });
+      placed.push({ x: tx, y: tz, w, h, label: t });
       txt(g, t, tx, tz, font, 3 * scale, bgC, col);
     };
     if (isSe) {
@@ -230,7 +246,7 @@ export function makeMap(manifest, streamer = null, cfg) {
       for (const r of krRegions) if (inBox(MB, r.x, r.z))
         tryL(X(r.x), Z(r.z), isKr ? r.sigungu.split(' ')[0] : r.sigungu, C[19], C[9], isKr ? 10.5 : 11.5, 700);
     }
-    const entry = { cv, en, ...dm, viewW: big.clientWidth, viewH: big.clientHeight }; bigBases.set(sc, entry); return entry;
+    const entry = { ...dm, cv, en, placed, scale, viewW: big.clientWidth, viewH: big.clientHeight }; bigBases.set(sc, entry); return entry;
   }
 
   const scBtns = [...D.querySelectorAll(S[3])];
@@ -238,48 +254,55 @@ export function makeMap(manifest, streamer = null, cfg) {
     if (!SCOPES[next]) return;
     scope = next;
     if (scope === S[23]) destinations();
-    for (const b of scBtns) { const on = b.dataset.sc === scope; b.setAttribute('aria-pressed', String(on)); }
-    if (scope !== S[21] && !krAttached && streamer?.enableKorea) streamer.enableKorea().then(extendKorea);
-    if (api.bigOpen) { const dm = dimsOf(SCOPES[scope]); big.width = dm.w; big.height = dm.h; bigX = undefined; api.drawBig(st, true); window.__game?.screens?.centerMap(); }
+    for (const b of scBtns) b.setAttribute('aria-pressed', b.dataset.sc === scope);
+    if (scope !== S[21]) loadKorea();
+    if (api.bigOpen) {
+      if (renderChips && !inp.value.trim() && chipScope !== scope) renderChips();
+      // Put the complete dialog on screen before the first canvas draw.
+      if (!wrap.open) wrap.showModal();
+      const dm = dimsOf(SCOPES[scope]);
+      if (big.width !== dm.w || big.height !== dm.h) { big.width = dm.w; big.height = dm.h; }
+      window.__game?.screens?.centerMap();
+      api.drawBig(st, true);
+    }
   }
-  for (const b of scBtns) b.onclick = e => { e.stopPropagation(); setScope(b.dataset.sc); };
+  function loadKorea() {
+    if (!krAttached && streamer?.enableKorea) streamer.enableKorea().then(extendKorea);
+  }
+  for (const b of scBtns) b.onclick = () => setScope(b.dataset.sc);
 
   const inp = $(S[4]), chips = $(S[5]), nv = $(S[6]), kk = $(S[7]);
   const ext = (la, lo, nm = S[9]) => {
     const [mx, my, cLa, cLo] = safeMercator(la, lo);
     return [`${EU[0]}${mx.toFixed(2)},${my.toFixed(2)}${EU[1]}`, `${EU[2]}${encodeURIComponent(nm)},${cLa.toFixed(6)},${cLo.toFixed(6)}`];
   };
-  const syncExt = st => { if (nv && st && Number.isFinite(st.pos?.x) && Number.isFinite(st.pos?.z)) [nv.href, kk.href] = ext(O.lat - st.pos.z / O.kz, O.lon + st.pos.x / O.kx); };
-  let searchUI = null;
+  let renderChips, chipScope;
   if (inp && chips) {
-    $(S[8]).onclick = () => api.searchPlaces(inp.value.trim());
+    inp.form.onsubmit = e => { e.preventDefault(); api.searchPlaces(inp.value.trim()); };
     let revision = 0;
-    const renderChips = async () => {
+    renderChips = async () => {
       const q = inp.value.trim(), id = ++revision;
       chips.replaceChildren();
       const show = (label, x, z, row) => mkEl('button', { type: 'button', textContent: label, onclick: () => emit(x, z, label, row) }, chips);
-      if (!q) return pool.slice(0, 8).forEach(m => show(m.n, m.x, m.z));
+      chipScope = q ? null : scope;
+      if (!q) {
+        if (scope === S[21]) return pool.slice(0, 8).forEach(m => show(m.n, m.x, m.z));
+        // Use the same places and coordinates as search, without loading it.
+        for (const [name, x, z] of api.regionSpots)
+          if (inBox(METRO_B, x, z) === (scope === S[22])) show(name, x, z);
+        return;
+      }
       const rows = await api.suggest(q);
       if (revision === id && api.bigOpen) for (const row of rows.slice(0, 8)) show(row[0], row[3], row[4], row);
     };
-    inp.onkeydown = e => {
-      e.stopPropagation();
-      if (e.isComposing || e.keyCode === 229) return;
-      if (e.key === 'Escape') api.toggleBig();
-      else if (e.key === 'Enter') {
-        e.preventDefault();
-        const q = inp.value.trim();
-        if (q) api.searchPlaces(q);
-      }
-    };
-    inp.onkeyup = e => e.stopPropagation(); inp.oninput = () => { destinations(inp.value.trim()); renderChips(); };
-    inp.onfocus = () => { if (!krAttached && streamer?.enableKorea) streamer.enableKorea().then(extendKorea); };
-    searchUI = { inp, renderChips };
+    inp.oninput = () => { destinations(inp.value.trim()); renderChips(); };
+    inp.onfocus = loadKorea;
   }
 
   // 목적지 선택 공용 모드(자동 비행, 자동 주행): pickDest(제목) 동안 큰 지도 클릭, 검색 칩, Enter가 순간이동 대신 목적지를 돌려준다.
-  let mapOpener, pickRes = null; const hintEl = wrap.querySelector('.hint'), hint0 = hintEl?.innerHTML;
+  let pickRes = null;
   const emit = (x, z, label = '', row) => {
+    if (!api.bigOpen || !Number.isFinite(x + z)) return;
     if (!pickRes) return api.onPick?.(x, z, label, row);
     const resolve = pickRes;
     pickRes = null; api.toggleBig();
@@ -291,9 +314,10 @@ export function makeMap(manifest, streamer = null, cfg) {
   let lastP = 0, lastX = NaN, lastZ = NaN, lastY = NaN, lastCY = NaN, lastM = '', fanG = null, lastUp, bigX, bigZ, bigCX, bigCZ;
   const api = {
     // Same projection as big.onclick, in both directions.
-    atlas(x,z) {
-      const sc = inB(x,z) ? S[21] : inBox(METRO_B,x,z) ? S[22] : S[23];
-      return ensureBigBase(sc);
+    atlas(x,z) { return ensureBigBase(scopeAt(x,z)); },
+    locate(st = curSt) {
+      const p = st?.mode === 'drive' ? st.car.pos : st?.pos;
+      setScope(p && !inBox(SCOPES[scope], p.x, p.z) ? scopeAt(p.x, p.z) : scope, st);
     },
     mapPoint(x,z) {
       const {b,s,w,h} = dimsOf(SCOPES[scope]);
@@ -313,18 +337,11 @@ export function makeMap(manifest, streamer = null, cfg) {
     },
     pickDest(title) {
       if (api.bigOpen) api.toggleBig();
-      return new Promise(r => {
-        pickRes = r; api.toggleBig();
-        if (hintEl) {
-          const action = D.createElement('span');
-          action.textContent = title;
-          hintEl.replaceChildren(action, D.body.classList.contains('mb-touch')
-            ? ' / 지도에서 선택하거나 검색하세요. ✕로 취소' : ' / 지도에서 선택하거나 검색하세요. Esc로 취소');
-        }
-      });
+      $('map-purpose').textContent = title;
+      return new Promise(r => { pickRes = r; api.toggleBig(); });
     },
     bigOpen: false, onPick: null, onSearch: null, onExtend: null, pool, ext, mk, extendKorea, destinations, syncCommunity, setScope,
-    places,
+    places, regionSpots: [],
     addStation(p) {
       if(!inB(p.x,p.z))return;
       merged.push(p); addPlace(p);
@@ -337,14 +354,14 @@ export function makeMap(manifest, streamer = null, cfg) {
       roads = roads.concat(links);
       base.index(links,2);
       bigBases.delete(S[21]); bigBases.delete(S[22]);
-      if (api.bigOpen) { bigX = undefined; api.drawBig(curSt, true); }
+      if (api.bigOpen) api.drawBig(curSt, true);
     },
     get scope() { return scope; },
     drawMini(st, _cam = null, force = false) {
       if (!st?.pos || !Number.isFinite(st.pos.x) || !Number.isFinite(st.pos.z)) return false;
       curSt = st;
       if (streamer?.korea && (!krAttached || overview !== streamer.korea.kov)) extendKorea(streamer.korea);
-      if (api.bigOpen) api.drawBig(st, force);
+      if (api.bigOpen) return api.drawBig(st, force);
       const R = mini?.width || 0;
       if (R <= 0 || !mg) return false;
       const yaw = Number.isFinite(st.yaw) ? st.yaw : 0, camYaw = Number.isFinite(st.camYaw) ? st.camYaw : 0;
@@ -466,40 +483,49 @@ export function makeMap(manifest, streamer = null, cfg) {
     },
     toggleBig(st = curSt) {
       if (st) curSt = st;
-      api.bigOpen = !api.bigOpen; wrap.style.display = api.bigOpen ? 'flex' : 'none';
-      D.body.classList.toggle('map-open', api.bigOpen);
-      if (api.bigOpen) {
-        mapOpener = D.activeElement;
-        scBtns.find(b => b.dataset.sc === scope)?.focus?.({ preventScroll: true });
-      } else mapOpener?.focus?.({ preventScroll: true });
-      if (!api.bigOpen) { if (hintEl) hintEl.innerHTML = hint0; if (pickRes) { const r = pickRes; pickRes = null; r(null); } }
-      if (api.bigOpen) {
-        window.__game?.screens?.mapScreen();
-        syncCommunity();
-        D.pointerLockElement && D.exitPointerLock();
-        if (curSt && !inB(curSt.pos.x, curSt.pos.z) && scope === S[21]) setScope(inBox(METRO_B, curSt.pos.x, curSt.pos.z) ? S[22] : S[23], curSt);
-        else { const dm = dimsOf(SCOPES[scope]); big.width = dm.w; big.height = dm.h; bigX = undefined; if (curSt) { syncExt(curSt); api.drawBig(curSt, true); } }
-        window.__game?.screens?.centerMap();
-        if (searchUI) { searchUI.inp.value = ''; searchUI.renderChips(); }
+      const open = api.bigOpen = !api.bigOpen;
+      D.body.classList.toggle('map-open', open);
+      $('mini').setAttribute('aria-expanded', open);
+      wrap.style.display = open ? 'flex' : 'none';
+      if (!open) {
+        displayed = null;
+        wrap.close();
+        lastP = 0;
+        const cancel = pickRes;
+        pickRes = null;
+        cancel?.(null);
+        return;
       }
+      api.onOpen?.();
+      window.__game?.screens?.mapScreen();
+      if (D.pointerLockElement) D.exitPointerLock();
+      wrap.classList.toggle('picking', !!pickRes);
+      $('map-fast').checked = true;
+      syncCommunity();
+      if (inp) inp.value = '';
+      api.locate(st);
+      scBtns.find(b => b.dataset.sc === scope)?.focus?.({ preventScroll: true });
     },
     drawBig(st = curSt, force = false) {
-      const list = goals(), pins = list.map(([g,c])=>[c,Mr(g.x),Mr(g.z)]).join();
+      const list = goals();
+      let pins = '';
+      for (const [g, c] of list) pins += c + Mr(g.x) + ',' + Mr(g.z);
       if (st) {
         if (!st.pos || !Number.isFinite(st.pos.x) || !Number.isFinite(st.pos.z)) return;
         curSt = st; const { x, z } = st.pos, { x: cx, z: cz } = st.car?.pos || st.pos;
-        if (!force && pins === bigGoals && x === bigX && z === bigZ && cx === bigCX && cz === bigCZ) return;
-        bigGoals = pins; bigX = x; bigZ = z; bigCX = cx; bigCZ = cz; syncExt(st);
+        if (!force && bigBases.has(scope) && pins === bigGoals && x === bigX && z === bigZ && cx === bigCX && cz === bigCZ) return;
+        bigGoals = pins; bigX = x; bigZ = z; bigCX = cx; bigCZ = cz;
+        if (nv) [nv.href, kk.href] = ext(O.lat - z / O.kz, O.lon + x / O.kx);
       } else bigX = undefined;
-      const base = ensureBigBase(scope);
-      if (big.width !== base.w || big.height !== base.h) { big.width = base.w; big.height = base.h; }
+      const base = displayed = ensureBigBase(scope);
       bg.drawImage(base.cv, 0, 0);
+      markers.length = 0;
       if (!st) return;
       const X = x => (x - base.b.x0) * base.s, Z = z => (z - base.b.z0) * base.s;
       for (const f of window.__mapLayers || []) try { f(bg, X, Z, scope); } catch {} // 번들 밖 층 (public/god/ripple.js 마음의 빛)
-      for (const [col, r, p] of [[C[21], scope === S[23] ? 6 : 9, st.car?.pos], ['#519dff', scope === S[23] ? 10 : 15, st.pos]]) {
+      for (const [col, r, p] of [[C[21], 6, st.car?.pos], ['#519dff', 8, st.pos]]) {
         if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.z)) continue;
-        bg.fillStyle = col; bg.strokeStyle = '#fff'; bg.lineWidth = 4; bg.beginPath(); bg.arc(X(p.x), Z(p.z), r, 0, 7); bg.fill(); bg.stroke();
+        marker(X(p.x), Z(p.z), r * base.scale, col, p === st.pos);
       }
       // Concentric markers keep both colours when two goals share a street.
       const dots = [], size = scope === S[23] ? 8 : 13;
@@ -510,35 +536,46 @@ export function makeMap(manifest, streamer = null, cfg) {
         else dots.push({ x,y,colors:[color] });
       }
       for (const {x,y,colors} of dots) {
-        for (let i=colors.length-1;i>=0;i--) dot(bg,x,y,size*(1+i*.72),colors[i]);
+        for (let i=colors.length-1;i>=0;i--) marker(x,y,size*(1+i*.72),colors[i]);
       }
     },
     dispose() {
-      D.body.classList.remove('map-open');
+      if (api.bigOpen) api.toggleBig();
       resize?.disconnect();
       big.removeEventListener('wheel', onWheel);
       for (const e of bigBases.values()) { e.cv.width = 0; e.cv.height = 0; }
       bigBases.clear(); base.dispose(); lGrid.clear(); fanG = null;
-      if (pickRes) { const r = pickRes; pickRes = null; r(null); }
     },
   };
   // 기기 회전이나 검색 결과로 지도의 표시 크기가 달라지면 현재 축척만 다시 계산한다.
   const resize = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => {
-    const b = bigBases.get(scope);
+    const b = displayed;
     if (!api.bigOpen || !b || b.viewW === big.clientWidth && b.viewH === big.clientHeight) return;
     bigBases.delete(scope); api.drawBig(curSt, true);
   }) : null;
   resize?.observe(big);
-  wrap.querySelector('.map-x').onclick = () => api.bigOpen && api.toggleBig();
+  wrap.oncancel = wrap.querySelector('.map-x').onclick = () => api.bigOpen && api.toggleBig();
+  let down;
+  big.onpointerdown = e => { down = e; };
   big.onclick = e => {
     if (e.defaultPrevented) return;
+    if (e.detail && down && Mh(e.clientX - down.clientX, e.clientY - down.clientY) > 8) return;
     const r = big.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return;
-    const dm = dimsOf(SCOPES[scope]);
-    const x = (e.clientX - r.left) / r.width * dm.w / dm.s + dm.b.x0, z = (e.clientY - r.top) / r.height * dm.h / dm.s + dm.b.z0;
+    const dm = displayed;
+    if (!dm) return;
+    const u = (e.clientX - r.left) / r.width * dm.w, v = (e.clientY - r.top) / r.height * dm.h;
+    const x = u / dm.s + dm.b.x0, z = v / dm.s + dm.b.z0;
     for (const f of window.__mapHits || []) { const h = f(x, z, dm.w / dm.s / r.width); if (h) return emit(h.x, h.z, h.label); } // 번들 밖 층의 점 누르기 (public/god/heart.js)
-    emit(x, z);
+    // A name can span many kilometres. Only snap to labels actually painted at this scale.
+    const hit = markers.findLast(p => Mh(u - p.x, v - p.y) <= p.r) ||
+      dm.placed.find(p => Ma(u - p.x) < p.w - 4 * dm.scale && Ma(v - p.y) < p.h - 3 * dm.scale);
+    // The player marker covers nearby streets. Keep the exact aim under it.
+    if (hit && !hit.here) emit(hit.x / dm.s + dm.b.x0, hit.y / dm.s + dm.b.z0, hit.label);
+    else emit(x, z);
   };
-  function dot(g, x, y, r, color) { g.fillStyle = color; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r * .35, 0, 7); g.fill(); }
+  function dot(g, x, y, r, color) {
+    g.fillStyle = color; g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r * .35, 0, 7); g.fill();
+  }
   const onWheel = e => {
     if (!api.bigOpen) return;
     e.preventDefault();

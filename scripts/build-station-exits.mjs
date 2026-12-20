@@ -12,8 +12,8 @@
  *   2. 기록된 상자 건물은 꼭짓점 4개를 중심 한 점으로 모아 보이지 않게 한다(건물 순번,개수,청크 바이트 수 그대로, 워커는 넓이 0이라 그리지 않음).
  *      arch-inst 머리와 arch-map 색인의 청크 SHA를 같이 맞춘다.
  *   3. 상자가 없는 역은 역 둘레 보도 빈자리에 출구를 4개까지 추정 배치(exitsEst: 1, 실제 출구 번호,위치 아님).
- *   4. public/data/subway-stations.json 역마다 exits: [[lat, lon, yawDeg], ...] (역 중심에 가까운 순, 첫째가 주 출구)를 넣는다.
- *      src/subway.js 가 주 출구는 상호작용 출구로, 나머지는 캐노피만 세운다.
+ *   4. OSM 출구가 있으면 번호와 위치를 우선 사용한다. 검토한 역 시설 윤곽만 통합하고 남은 벽과 차도를 피해 배치한다.
+ *      exits: [[lat, lon, yawDeg, ref?, scale?], ...] 첫째는 도착 출구, 평면 배율 0은 건물 연결 추정. 영문명은 OSM 역 표기다.
  * 사용: node scripts/build-station-exits.mjs [--detect] [--check] [--stats]
  */
 import fs from 'node:fs';
@@ -21,6 +21,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { decodeChunk, chunkOrigin, QUANT } from '../src/chunk-decode.js';
+import { stationFootprints, fitEntrance } from './lib/station-entrances.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), DIR = path.join(ROOT, 'public/chunks');
 const BOX = path.join(ROOT, 'data/transit/station-exit-boxes.json'), ST = path.join(ROOT, 'public/data/subway-stations.json');
@@ -200,19 +201,40 @@ function osmExits(s) {
   rest.sort((a, b) => num(a.ref) - num(b.ref));
   return [m, ...rest];
 }
+// Reviewed station-only footprints are independent of the old clustered-box
+// heuristic. Re-read any changed chunks before fitting the entrances.
+const axes = stationFootprints(ROOT, stations, arg('--check'));
+cache.clear();
+const probes = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/subway-meta.json'))).rPts;
+const { mapRoads } = JSON.parse(fs.readFileSync(path.join(DIR, 'manifest.json')));
+const stats = { contacts: 0, moved: 0, compact: 0, linked: [] };
+const names = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/transit/station-names-osm.json'))).stations;
 // 4. 역 출구 목록
 let withEx = 0, nEst = 0, nOsm = 0, stDirty = false;
 for (const s of stations) {
+  const signEn = names[s.name]?.[1];
+  if (!signEn) throw Error('Review station sign: ' + s.name);
+  if (s.signEn !== signEn) { s.signEn = signEn; stDirty = true; }
   const osm = osmExits(s); if (osm) nOsm += osm.length;
   if (!osm && !rec.stations[s.id]) { const e = estExits(...xz(s)); if (e.length) { rec.stations[s.id] = e; nEst += e.length; } }
   // 캐노피 입구는 모델의 -z 쪽(역명판 아래). 차도 방향 yaw는 부호가 임의라 입구가 역 중심 반대쪽을 보도록 뒤집는다
   // (계단이 역 쪽으로 내려감, 같은 보도의 두 출구는 서로 등짐: 사용자 확인 2026-12-11, 서울대입구). 출구별 실제 방향은 추정치.
   const [sx, sz] = xz(s), face = b => { const r = b.yaw * Math.PI / 180; return Math.sin(r) * (b.cx - sx) + Math.cos(r) * (b.cz - sz) > 0 ? (b.yaw + 180) % 360 : b.yaw; };
-  const a = osm || rec.stations[s.id], ex = a ? a.map(b => { const e = [+(O.lat - b.cz / O.kz).toFixed(7), +(O.lon + b.cx / O.kx).toFixed(7), +face(b).toFixed(1)]; if (b.ref) e.push(b.ref); return e; }) : undefined;
+  const a = osm || rec.stations[s.id], ex = a?.map((b, i) => {
+    b.yaw = face(b);
+    fitEntrance(s, b, axes.get(s.id + '/' + b.ref), chunk, probes, stats, i ? null : mapRoads, a.slice(0,i));
+    const e = [+(O.lat - b.cz / O.kz).toFixed(7), +(O.lon + b.cx / O.kx).toFixed(7), +b.yaw.toFixed(1)];
+    if (b.ref || b.scale != null) e.push(b.ref || null);
+    if (b.scale != null) e.push(b.scale);
+    return e;
+  });
   if (ex) withEx++;
   if (JSON.stringify(s.exits) !== JSON.stringify(ex)) { stDirty = true; if (ex) s.exits = ex; else delete s.exits; }
   const est = !osm && a?.[0]?.est ? 1 : undefined; if (s.exitsEst !== est) { stDirty = true; if (est) s.exitsEst = 1; else delete s.exitsEst; }
 }
+console.log('[station-entrances]', axes.size, stats);
+const note = 'OSM entrance refs, estimated canopy centres, bearings and plan scale (exit[4], 0 = assumed building link without freestanding stairs)';
+if (stDoc.exitsSource !== note) { stDoc.exitsSource = note; stDirty = true; }
 if (stDirty && !arg('--check')) fs.writeFileSync(ST, JSON.stringify(stDoc));
 console.log(`[station-exits] 출구 상자 ${hidden}개(못 찾음 ${lost})를 역 출입구로 대체, OSM 출구 ${nOsm}개, 추정 출구 ${nEst}개, 출구 있는 역 ${withEx}곳, 바뀐 청크 ${dirty}개${stDirty ? ', 역 목록 갱신' : ''}`);
 if (arg('--check') && (dirty || stDirty)) { console.error('[station-exits] 청크나 역 목록이 기록과 다릅니다. node scripts/build-station-exits.mjs 를 실행하세요.'); process.exit(1); }

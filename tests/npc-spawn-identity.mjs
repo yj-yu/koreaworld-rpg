@@ -166,6 +166,19 @@ for (const valid of [false, true]) {
   assert.equal(cards.length, 0);
 }
 
+// A returning player must still be able to click the minimap after the card.
+{
+  const f = setup(selected), media = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: false });
+  f.game.ui = { settings: { guide: 1 } };
+  f.game.renderer = { domElement: { requestPointerLock: () => assert.fail('unexpected mouse capture') } };
+  try {
+    await f.start();
+    cards.pop().buttons[1].onclick();
+  } finally {
+    globalThis.matchMedia = media;
+  }
+}
 for (const next of [other, selected, null]) {
   const f = setup(selected);
   await f.start();

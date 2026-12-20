@@ -1,4 +1,4 @@
-/* Exploration HUD. Keep the same six commands in both input modes. */
+/* Exploration HUD. Keep the same seven commands in both input modes. */
 body.explore {
   --edge-x: calc(20px + env(safe-area-inset-left, 0px));
   --edge-y: calc(20px + env(safe-area-inset-top, 0px));
@@ -678,3 +678,28 @@ html body.explore.mb-touch #hud-time :is(#ui-clock,#nw-pill) {
 html body.explore.mb-port {--hud-top:calc(var(--edge-y) + max(92px,var(--radar) + 4px))}
 html body.explore.mb-land {--hud-top:calc(var(--edge-y) + max(84px,var(--radar) + 4px))}
 html body.explore.mb-land #hud-time {top:var(--edge-y); left:calc(var(--edge-x) + max(80px,var(--radar)) + 8px)}
+
+/* Together shares one slot for joining, the channel count and the players panel. */
+.explore :is(#net-btn,#mb-net)[data-st=conn] svg { color:#ffda84; stroke-dasharray:4 3; }
+.explore :is(#net-btn,#mb-net)[data-n]::after {
+  content:attr(data-n); position:absolute; top:0; right:0; border-radius:9px;
+  background:#94efd0; color:#102a40; padding:0 4px; font:750 10px/15px system-ui; box-shadow:0 1px 3px #0006;
+}
+@media (max-width: 430px) {
+  body.explore.mb-port { --radar:clamp(44px, calc(100vw - 330px),94px); }
+  body.explore.mb-port #mb-top > button.explore-tool { width:44px; }
+  body.explore:not(.mb-touch) #topbar > button.explore-tool { width:clamp(36px,calc((100vw - 108px)/8),40px); }
+}
+@media (max-width: 373px) {
+  html body.explore.mb-port #mb-top > #mb-net.explore-tool,
+  body.explore:not(.mb-touch) #topbar > #net-btn.explore-tool {
+    position:absolute; inset:100% 0 auto auto !important;
+  }
+  body.explore #life-pill { margin-right:44px; }
+  /* The clock fits below the compact map when Together wraps below Menu. */
+  body.explore.mb-port { --radar:44px; --edge-x:calc(5px + var(--mb-l)); }
+  html body.explore.mb-port #hud-time { left:var(--edge-x); }
+  body.explore.mb-port .explore-name { max-width:calc(100vw - 246px); }
+  body.explore:not(.mb-touch) { --radar:50px; }
+  body.explore:not(.mb-touch) #hud-time { left:var(--edge-x); top:62px; flex-direction:row; gap:2px; }
+}

@@ -295,15 +295,28 @@ export function screens(game, ic) {
   let zoom = 1;
   function centerMap(step = 0) {
     const canvas = $('bigc'), view = canvas.parentElement;
+    const w = view.clientWidth, h = view.clientHeight;
+    if (!w || !h) return;
     const {x,z} = pos();
-    const point = game.map.mapPoint(x,z);
-    const cx = step ? (view.scrollLeft + view.clientWidth/2) / canvas.clientWidth : point[0];
-    const cy = step ? (view.scrollTop + view.clientHeight/2) / canvas.clientHeight : point[1];
+    // Account for the room around the canvas. Even the edges can be dragged
+    // out from under the search tools, the header and the action switch.
+    const [cx,cy] = step
+      ? [(view.scrollLeft + w/2 - canvas.offsetLeft) / canvas.clientWidth,
+        (view.scrollTop + h/2 - canvas.offsetTop) / canvas.clientHeight]
+      : game.map.mapPoint(x,z);
+    // Browsing Seoul from Busan should show the city, not the far corner of the canvas.
+    const outside = !step && (cx < 0 || cx > 1 || cy < 0 || cy > 1);
     zoom = step ? Math.max(.25, Math.min(4, zoom * 1.4 ** step)) : 1;
-    const scale = Math.max(view.clientWidth / canvas.width, view.clientHeight / canvas.height, .9) * zoom;
+    const scale = Math.max(w / canvas.width, h / canvas.height, .9) * zoom;
     canvas.style.width = Math.round(scale * canvas.width) + 'px';
-    view.scrollLeft = cx * canvas.clientWidth - view.clientWidth/2;
-    view.scrollTop = cy * canvas.clientHeight - view.clientHeight/2;
+    // Keep drag room around edge labels, but do not show that padding on open or recenter.
+    const offset = (point, size, viewport) => {
+      const range = size - viewport;
+      if (outside || range <= 0) return range / 2;
+      return Math.max(0, Math.min(range, point * size - viewport / 2));
+    };
+    view.scrollLeft = canvas.offsetLeft + offset(cx, canvas.clientWidth, w);
+    view.scrollTop = canvas.offsetTop + offset(cy, canvas.clientHeight, h);
   }
   function markPlace(x,z) {
     if (!game.map.bigOpen) return;
@@ -324,18 +337,22 @@ export function screens(game, ic) {
   function mapScreen() {
     const shell = $('bigmap').querySelector('.map-panel');
     if (shell.classList.contains('world')) {
-      $('map-chips').hidden = true;
+      shell.querySelector('.map-results').hidden = true;
       shell.querySelector('.map-shortcuts').setAttribute('aria-expanded','false');
       return;
     }
     header(shell,5);
-    mapTools(shell,centerMap);
+    mapTools(shell,step => step ? centerMap(step) : game.map.locate());
     const bar = $('map-search-bar'), chips = $('map-chips');
+    const results = document.createElement('div');
+    results.className = 'map-results';
+    bar.append(results);
+    results.append(chips, bar.querySelector('.map-links'));
     const show = on => {
-      chips.hidden = !on;
+      results.hidden = !on;
       shortcuts.setAttribute('aria-expanded',String(on));
     };
-    const shortcuts = button(bar,'주요 명소', () => show(chips.hidden),ic('pin',16));
+    const shortcuts = button(bar,'명소와 링크', () => show(results.hidden),ic('pin',16));
     shortcuts.className = 'map-shortcuts';
     show(false);
     $('map-inp').addEventListener('input', () => show(true));
@@ -343,9 +360,10 @@ export function screens(game, ic) {
     const canvas = $('bigc'), view = canvas.parentElement;
     let start, moved;
     canvas.addEventListener('pointerdown', e => {
+      // Dismiss the open list with one tap without also travelling through it.
+      moved = !results.hidden;
       show(false);
-      moved = false;
-      if (e.pointerType !== 'mouse') return;
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
       start = { x:e.clientX, y:e.clientY, left:view.scrollLeft, top:view.scrollTop };
       canvas.setPointerCapture(e.pointerId);
     });

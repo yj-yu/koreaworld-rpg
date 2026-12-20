@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
+import { runInNewContext } from 'node:vm';
 import { publicModulesPlugin } from '../scripts/vite-public-modules.mjs';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'public-modules-'));
@@ -29,7 +30,9 @@ const untouched = {
 };
 
 try {
-  write('index.html', '<!doctype html><title>Test</title>');
+  const classic = '<script>var gameMode = "demo";</script>';
+  const hud = '<script data-minify>(() => { const longLabel = "지도"; window.action = gameMode + longLabel; })();</script>';
+  write('index.html', '<!doctype html><title>Test</title>' + classic + hud);
   write('package.json', '{"type":"module"}');
   write('public/game/main.js', source);
   write('public/game/label.js', 'export const label = "서울 ";');
@@ -38,6 +41,14 @@ try {
     plugins: [publicModulesPlugin()], build: options });
   await run({});
   assert.equal(read('public/game/main.js'), source);
+  const html = read('dist/index.html');
+  assert.ok(html.includes(classic));
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.equal(scripts.length, 2);
+  assert.ok(scripts[1][1].length < hud.length - '<script data-minify></script>'.length);
+  const window = {};
+  runInNewContext(scripts.map(s => s[1]).join('\n'), { window });
+  assert.equal(window.action, 'demo지도');
   const packed = read('dist/game/main.js');
   assert.ok(packed.length < source.length);
   assert.ok(packed.includes('/*! license */'));
@@ -46,6 +57,7 @@ try {
   assert.equal(displayName.name, 'displayName');
   assert.equal(displayName('  시청 '), '서울 시청');
   await run({ minify: false });
+  assert.ok(read('dist/index.html').includes(hud));
   assert.equal(read('dist/game/main.js'), source);
   await run({ copyPublicDir: false });
   assert.ok(!fs.existsSync(path.join(root, 'dist/game/main.js')));
