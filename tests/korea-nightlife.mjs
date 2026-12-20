@@ -120,7 +120,7 @@ T.dispose?.();
 {
   const ix = fs.readFileSync(path.join(ROOT, 'src/traffic/index.js'), 'utf8'), npc = fs.readFileSync(path.join(ROOT, 'public/npc/npc.js'), 'utf8');
   assert.match(ix, /const dnT = (?:north \? dn \* \.3 : )?\(krN && RX\?\.nightTaxi \? Mmax\(dn, RX\.nightTaxi\(px, pz, rushH, manifest\.origin\)\) : dn\) \* \(RX\?\.taxiWx \? RX\.taxiWx\(wd\)\.s : 1\)( \* \(krN && RX\?\.taxiSido[^;]*\))?;/);
-  assert.match(ix, /% 1 > \(ag\.kind === 'taxi' \? dnT : dn\)( \* \([^;]*plK\))?[; ]/);
+  assert.match(ix, /% 1(?: >|,) \(ag\.kind === 'taxi' \? dnT : dn\)( \* \([^;]*plK\))?[; ]/);
   assert.match(npc, /night: rc\.night, nightW: rc\.nightW/);
   assert.match(npc, /getUTCDate\(\), weekday\(\)[,)]/, 'citizens pass the real weekday');
   assert.match(npc, /sim\?\.gen \| 0\}:\$\{weekday\(\)\}[:`]/, 'a weekday change re-plans the crowd');

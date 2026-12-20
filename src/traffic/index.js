@@ -386,7 +386,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         maxSpeed: NaN, active: false, off: i >= cap, c0: i >= cap && i < cnt, police: k === 'police', hw, fz: fx?.z || 0, emg: k === 'ambulance' || k === 'firetruck', len: NaN, wid: NaN,
         lane: 0, otT: 0, otL: 0, otE: null, shiftE: null, rampExit: null, lo: NaN, sa: 0, bp: 0, br: 0, _br: 0, pv: NaN, py: NaN, blockT: 0, blockRecycle: 0, honkCd: 0, pursuit: false, swT: 0, stuckT: 0, sig: 0, sigT: 0, rtW: 0, rtH: null, turn: 0, pt: 0, cv: null, jq: null, brk: false,
         rsv: i >= cnt ? 1 : 0, ci: -1, cuT: 0, uT: 0, rb: 0, // 수배: 예비 순찰차, 추격 차례, 다시 합류할 수 있는 시각, 차단선에 서 있을 시각
-        jrT: 0, jrF: 0, // [BLDG-B] rush hour recycle time and queue start flag (declared here so the agents keep one shape)
+        jrT: 0, jrF: 0, thru: 0, thN: 0, // [BLDG-B] rush hour recycle time and queue start flag (declared here so the agents keep one shape)
         // [BLDG-B] intercity express coach (traffic-ext/intercity.js): coach slots 4 and up run only the estimated routes between the metro
         //   cities on the expressways; icK route direction, icX / icZ its destination city (steering at junctions)
         ic: hw && i >= 4, icK: -1, icX: 0, icZ: 0,
@@ -680,7 +680,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
   // [BLDG-B] regional graph helpers live outside the bundle (public/traffic-ext/regional.js, totalJS budget); loaded with the signals
   // [BLDG-A] V64 CF: car-free downtown streets (traffic-ext/car-free.js): their regional edges are flagged e.cf (no car spawns on one or
   //   turns into one; buses keep their routes), no parked cars on them. The graph itself is built as before (same edges and ids)
-  let plK = 1, plT = 0; /* 지방 자리 몫(regional.js placeK) */
+  let plK = 1, plT = 0, thK = 0; /* 지방 자리 몫(regional.js placeK) */
   let devK = 1, devF = null; /* 기기 성능 몫(regional.js devTraffic, 단순화) */
   let rush, RX = null, CF = null, FX = null, fxP = null, EM = null, emP = null, EMs = null, emsP = null, wetK = 1, brK = 1, hdK = 1, hbK = 1, jamL = 0, jamK = 0, jamP = false, jamA = false, jamR = false, _jamSp = 0, _jamF = 0, airL = 0;
   let beams, beamsP;
@@ -918,7 +918,17 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     if (upper) eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), i => street += mass(edges[i]), Mceil(SPAWN_R[1] / 250));
     return share = upper ? upper / (street + upper) : 0;
   };
-  function pickSpawnEdge(px, pz, wantBus, salt, ring = wantBus ? (krN && krR.length ? BUS_RK : BUS_R) : SPAWN_R, hw, zn) {
+  // 지방 자리 몫(plK)으로 쉬게 될 차 가운데 고속도로 통과 몫(thK, regional.js thruK)까지는 고속도로 간선에서만 나오는 통과 차(ag.thru)로 달린다:
+  //   고속도로를 지나는 차는 둘레 마을의 크기와 무관한데, 시골 구간에서는 승용차만 자리 몫으로 줄고 고속버스와 컨테이너 차는 그대로여서
+  //   천안 근처 경부고속도로 차의 27 %가 고속버스였다(실제 4.7 %). 이미 달리는 차는 몫이 바뀌어도 그대로 두고(ag.thN을 다시 나올 때 ag.thru로 옮김)
+  //   쉬는 차는 예전처럼 200 m 밖에서 빠진다
+  function thruOff(ag, r, lv) {
+    if (ag.hw || ag.fz && ag.fz !== 'rural') return r > lv;
+    if (r <= lv * plK) { ag.thN = 0; return false; }
+    if (thK > plK && !ag.fz && r <= lv * thK) { ag.thN = 1; return false; }
+    return true;
+  }
+  function pickSpawnEdge(px, pz, wantBus, salt, ring = wantBus ? (krN && krR.length ? BUS_RK : BUS_R) : SPAWN_R, hw, zn, th) {
     _candEdges.length = 0;
     const local = !krN && !wantBus && !hw && !zn && ring === SPAWN_R;
     const lo2 = ring[0] ** 2, hi2 = (local && nearSp && hashSeed(salt, 47) < NEAR_P ? NEAR_R : ring[1]) ** 2, ca = (st?.camYaw ?? (st?.yaw ?? 0) - PI) + PI, fx = Msin(ca), fz = Mcos(ca);
@@ -941,23 +951,23 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     };
     // [BLDG-B] rush hour queues: most cars that respawn near a congestion zone start in the queue of an approach into its centre that
     // is red now (regional.js JAM_SPAWN, JAM_CORE; krJC lists those approaches, so this skips the edge scan below)
-    if (jamP && !wantBus && !hw && !zn && krJC.length && (_jamF || hashSeed(salt, 31) < jamL * RX.JAM_SPAWN)) {
+    if (jamP && !wantBus && !hw && !zn && !th && krJC.length && (_jamF || hashSeed(salt, 31) < jamL * RX.JAM_SPAWN)) {
       rush.approaches(simTime, krJB, krJC, ok, _candEdges);
       if (_candEdges.length) { _jamSp = 1; return _candEdges[Mfloor(hashSeed(Mround(px) + salt * 97, Mround(pz) + salt * 53) * _candEdges.length)]; }
     }
     // [BLDG-B] evening and morning rush on the big arterials of the ARTS cities: a share of the respawns starts in the queue of an
     // arterial signal approach that is red now (regional.js ART_SPAWN)
-    if (jamA && !wantBus && !hw && !zn && krJA.length && (_jamF || hashSeed(salt, 37) < jamL * RX.ART_SPAWN)) {
+    if (jamA && !wantBus && !hw && !zn && !th && krJA.length && (_jamF || hashSeed(salt, 37) < jamL * RX.ART_SPAWN)) {
       for (const e of krJA) if (!e.dead && ok(e) && signalPhaseState(lights[e.el], simTime, e.ea, _sigOut).veh >= 0.45) _candEdges.push(e);
       if (_candEdges.length) { _jamSp = 1; return _candEdges[Mfloor(hashSeed(Mround(px) + salt * 89, Mround(pz) + salt * 61) * _candEdges.length)]; }
     }
     // [BLDG-B] urban expressway rush: a share of the respawns near on-ramps starts at the tail of an on-ramp queue (regional.js RAMP_SPAWN)
-    if (jamR && !wantBus && !hw && !zn && (_jamF || hashSeed(salt, 41) < jamL * RX.RAMP_SPAWN)) {
+    if (jamR && !wantBus && !hw && !zn && !th && (_jamF || hashSeed(salt, 41) < jamL * RX.RAMP_SPAWN)) {
       for (const e of krJR) if (!e.dead && ok(e)) _candEdges.push(e);
       if (_candEdges.length) { _jamSp = 1; return _candEdges[Mfloor(hashSeed(Mround(px) + salt * 83, Mround(pz) + salt * 67) * _candEdges.length)]; }
     }
     // [BLDG-B] near an airport a share of the respawns starts on its approach roads (regional.js AIR_SPAWN x the flight level airL)
-    if (airL > 0 && !wantBus && !hw && !zn && krAP.length && hashSeed(salt, 43) < airL * RX.AIR_SPAWN) {
+    if (airL > 0 && !wantBus && !hw && !zn && !th && krAP.length && hashSeed(salt, 43) < airL * RX.AIR_SPAWN) {
       for (const e of krAP) if (!e.dead && ok(e)) _candEdges.push(e);
       if (_candEdges.length) return _candEdges[Mfloor(hashSeed(Mround(px) + salt * 79, Mround(pz) + salt * 71) * _candEdges.length)];
     }
@@ -989,7 +999,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
         }
         while (k--) _candEdges.push(e);
       }, r);
-      scan(e => (!wantBus || e.b) && !(hw && e.c) && (!zn || (FX ? FX.edgeOk(zn, e) : zn === 'sweep')) && e.L >= 22 && ok(e) && (e.bridge || coverAt?.(e.mx, e.mz) !== 3));
+      scan(e => (!wantBus || e.b) && !((hw || th) && (e.c || th && !e.kr)) && (!zn || (FX ? FX.edgeOk(zn, e) : zn === 'sweep')) && e.L >= 22 && ok(e) && (e.bridge || coverAt?.(e.mx, e.mz) !== 3));
       if (!_candEdges.length && wantBus) scan(e => e.c <= 3 && !e.kr && e.L >= 20 && ok(e));
     }
     // [BLDG-B] a regional city bus starts on the route with fewest buses among those in reach (krPick then takes it), so every estimated
@@ -1156,10 +1166,10 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     if (ag.skid || ag.condition != null) impacts?.forget(ag);
     if (ag.isBus) { ag.doorAt = null; ag.waitUntil = 0; ag.servedStop = false; }
     dropHail(ag); ag.run = null; ag.sch = null; ag.ns = null; ag.pT = null; ag.rb = ag.fr = ag.pull = 0; perfN.spawns++;
-    _jamF = ag.jrF; ag.jrF = 0;
+    _jamF = ag.jrF; ag.jrF = 0; ag.thru = ag.thN;
     // [BLDG-A] V53 evening parcel rounds near Busan and Daegu homes: most box vans and 1 t trucks start on a residential street (zone 'home')
     const hs = vanEve > 0 && !ag.fz && (ag.kind === 'kcar_box' || ag.kind === 'truck') && hashSeed(salt, 11) < 0.9 * vanEve;
-    const e = at ? at[0] : ag.off ? null : ag.ic ? icStart(ag, px, pz) : (hs && pickSpawnEdge(px, pz, false, salt, ring, false, 'home')) || pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz);
+    const e = at ? at[0] : ag.off ? null : ag.ic ? icStart(ag, px, pz) : (hs && pickSpawnEdge(px, pz, false, salt, ring, false, 'home')) || pickSpawnEdge(px, pz, ag.isBus, salt, ring, ag.hw, ag.fz, ag.thru);
     if (!e || !tries && noHw(ag, e)) { ag.active = false; ag.edge = null; return writeInstanceMatrix(ag); }
     // A through truck should not start in a two-way alley too narrow for a
     // passing car. Keep home delivery rounds and the rural fallback.
@@ -3161,7 +3171,8 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
     // 일 없이 다니는 순찰차는 절반, 구급차, 소방차는 4분의 1만(예전: 늘 다 다녀 도심 500 m 안 61대 가운데 경찰차 4대, 6.5 %; 실제 순찰차는
     //   도로 위 차의 1 % 아래, 추정. 순찰차는 단속 놀이 때문에 절반 남김). 쫓는 경찰차와 출동 중인 차는 그대로
     // 지방 자리 몫: 길이 적은 시골일수록 차가 적다 (regional.js placeK, 2초마다). 시간표 고속버스와 구역 차(fz)는 빼고, 시골 오토바이는 차와 같이(차 가운데 몫은 그대로)
-    if (north || !krN) plK = 1; else if (RX?.placeK && (plT -= dt) <= 0) { plT = 2; plK = RX.placeK(edges, px, pz, manifest.origin); }
+    if (north || !krN) plK = 1; else if (RX?.placeK && (plT -= dt) <= 0) { plT = 2; plK = RX.placeK(edges, px, pz, manifest.origin); thK = RX.thruK ? RX.thruK(edges, px, pz) : 0; }
+    if (north || !krN) thK = 0;
     const sBus = !krN && RX?.seoulBusShare ? RX.seoulBusShare(sH) : 1;
     for (let i = 0; i < agents.length; i++) {
       const ag = agents[i], m = ag.motion, d2 = (m[4] - px) ** 2 + (m[6] - pz) ** 2;
@@ -3185,7 +3196,7 @@ export function createTrafficManager({ scene, manifest, heightAt, surfaceAt, sam
           ag.isBus && krN > 0 && !krR.length ||
           ag.isBus && nbOn && ag.bi >= RX.NIGHT_BUS_N ||
           ag.isBus && dayLimit >= 0 && ag.dayOff ||
-          !ag.isBus && !ag.ic && !ag.police && !ag.emg && !(krN > 0 && (ag.kind === 'garbage' || ag.fz === 'sweep')) && Mmin(0.9999, ag.densityRoll / densityWeight(ag.kind)) % 1 > (ag.kind === 'taxi' ? dnT : dn) * devK * (ag.hw || ag.fz && ag.fz !== 'rural' ? 1 : plK) ||
+          !ag.isBus && !ag.ic && !ag.police && !ag.emg && !(krN > 0 && (ag.kind === 'garbage' || ag.fz === 'sweep')) && thruOff(ag, Mmin(0.9999, ag.densityRoll / densityWeight(ag.kind)) % 1, (ag.kind === 'taxi' ? dnT : dn) * devK) ||
           (ag.police && !ag.pursuit || ag.emg && !ag.sr) && ag.serviceRoll > plK * (ag.police ? 0.5 : 0.25);
       // [BLDG-B] intercity coaches: not thinned by the traffic level (!ag.ic above: the timetable sets them; gpu-a shots-1213-j 1 by Daejeon,
       // slot 5 was off by the level hash all day). One that turns back (heading against its heading when it came in: a U-turn where the

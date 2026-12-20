@@ -1135,6 +1135,16 @@ export function edgeLimits(edges, from = 0) {
 //   (점검: 경부 천안 근처 고속도로 0.87대/km, 고속버스가 고속도로 차의 34 %). 하루 교통량(국토교통부 도로교통량 통계 2025): 고속국도 52,888,
 //   지방도 5,910대/일, 전국 차종은 승용 73 %, 화물 25 %, 버스 1.8 %. 고속도로 간선은 km당 HW_SPAWN번 후보에 넣는다(추정, 천안에서 맞춤: 경부고속도로 2015 차종 승용 69, 버스 4.7, 화물 26 %에 가깝게 고속버스 13 %).
 export const HW_SPAWN = 28;
+// 고속도로 통과 차: 자리 몫(placeK)은 둘레 길과 인구로 차를 줄이는데, 고속도로를 지나는 차는 그 마을 차가 아니다. 반경 THRU_R m 안에 고속도로
+//   간선(c 0)이 THRU_KM km 넘게 있으면, 자리 몫으로 쉬던 차 가운데 HW_THRU 몫까지는(1: 자리 몫과 무관하게 모두) 고속도로에서만 나오는 통과 차로 달린다
+//   (src/traffic/index.js thruOff). 값은 추정(노선별 교통량 자료 없음: 고속국도 평균 52,888대/일은 100 km/h에서 km당 22대, 기기 차 수 한계
+//   안에서 차종 비율을 맞추는 수준으로 둠)
+export const HW_THRU = 1, THRU_R = 700, THRU_KM = 0.5;
+export function thruK(edges, px, pz) {
+  let km = 0;
+  for (const e of edges) if (e && e.kr && !e.c && !e.dead && Math.abs(e.mx - px) < THRU_R && Math.abs(e.mz - pz) < THRU_R && Math.hypot(e.mx - px, e.mz - pz) < THRU_R) { km += e.L / 1000; if (km >= THRU_KM) return HW_THRU; }
+  return 0;
+}
 // 고속도로 앞차 간격: 도로용량편람(국토교통부) 고속도로 기본구간 용량 2,200 승용차/시/차로면 차두시간 3600/2200 = 1.64 s이고,
 // 차 길이 약 5 m를 100 km/h에서 빼면 앞차 꽁무니까지 약 1.45 s. 따라오는 차는 간격 1 m마다 HW_GAP_K m/s까지만 낸다(1 / 1.45, 추정 단순화).
 // 시내 길은 그대로(index.js 1.15).
