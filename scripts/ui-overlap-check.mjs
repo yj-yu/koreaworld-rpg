@@ -547,7 +547,7 @@ async function runPoss(pw, vp, lang) {
   return res;
 }
 
-async function walkWithCitizen(p, touch, sample, setTag, selected, res, log) {
+async function walkWithCitizen(p, touch, sample, setTag, selected, res, log = console.log) {
     await p.waitForTimeout(6000);
     await p.evaluate(() => { window.__uo.shown('#npc-life-btn'); window.__uo.shown('#hud'); });
     await sample('poss');

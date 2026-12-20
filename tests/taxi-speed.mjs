@@ -22,11 +22,11 @@ assert.match(src, /const t = Math\.round\(4 \+ m \/ 1e3 \/ taxiKmh\(h, inCore\(J
 const t = (k, m = 1e4) => Math.round(4 + m / 1e3 / k * 60);
 assert.equal(t(19.9), 34); assert.equal(t(24.1), 29);
 console.log('taxi-speed OK');
-// 휴대폰 택시 앱도 같은 속도표로 걸린 분만큼 깃든 시민 시계를 앞당긴다
+// 싱글플레이 휴대폰 택시만 같은 속도표로 걸린 분만큼 깃든 시민 시계를 앞당긴다
 {
   const ph = (await import('node:fs')).readFileSync(new URL('../public/phone/phone.js', import.meta.url), 'utf8');
   assert.match(ph, /const S = CIJ\?\.taxiSpeed, h = gameHour\(\) \?\? 12, kmh = !S \? 22 : SH\?\.roadKmh \? SH\.roadKmh\(S, h, Date\.now\(\), !!SH\.inCore && /);
-  assert.match(ph, /if \(min\) \(typeof G\.npc === 'function' \? G\.npc\(\) : G\.npc\)\?\.advClock\?\.\(min\)/);
+  assert.match(ph, /if \(hop && min && G\.online\?\.hour == null\) \(typeof G\.npc === 'function' \? G\.npc\(\) : G\.npc\)\?\.advClock\?\.\(min\)/);
   console.log('taxi-speed phone ok');
 }
 // 월요일 아침은 더 느림(0.94), 명절 연휴 앞 평일은 하루 내내 0.86 (서울시 2014)

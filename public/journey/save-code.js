@@ -1,6 +1,8 @@
 // 여정 저장 코드 (DOM 없음, node 테스트 가능): localStorage 'koreaCityStamps'(도장 저장 객체)를 짧은 글자 코드로 바꿔 다른 브라우저로 옮김. 네트워크 없음.
 // 코드: 'SWJ' + 판(1) + 방식('z' deflate-raw 압축, 'j' 압축 없음) + '.' + base64url(바이트) + '.' + CRC-32(원래 JSON, 16진 8자리)
 // 읽기: 모양, 판(더 새 판이면 거절), 크기, CRC(글자 하나만 틀려도 거절), JSON, 칸마다 모양 검사. 모르는 칸은 버리고 알려 줌(더 새 게임의 기록)
+import { activityFields } from './save-activities.js';
+
 export const VERSION = 1, PREFIX = 'SWJ', MAX_CODE = 300000, MAX_JSON = 1000000, MAX_ENTRIES = 5000, MAX_STR = 160;
 
 const crcT = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
@@ -16,16 +18,22 @@ async function pipe(bytes, Stream, limit = Infinity) {
 }
 export class SaveCodeError extends Error { constructor(code, detail = '') { super(`${code}${detail ? ': ' + detail : ''}`); this.code = code; } }
 
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const okKey = k => typeof k === 'string' && k.length > 0 && k.length <= MAX_STR && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
+const okStr = v => typeof v === 'string' && v.length <= MAX_STR;
+const num = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const activities = activityFields({
+  maxEntries: MAX_ENTRIES, validKey: okKey, validString: okStr,
+  invalid(path) { throw new SaveCodeError('schema', path); },
+});
+
 // 칸 모양: stamp(이름 → 시각 수), count(이름 → 0 이상 수), quiz(이름 → -1|0|1), pass(이름 → [시각, 노선 글]), day(이름 → 날짜 글),
 // trips, tour, week, flag(1)
 export const SCHEMA = {
   cities: 'stamp', spots: 'stamp', food: 'stamp', photo: 'stamp', rail: 'stamp', view: 'stamp', sun: 'stamp', legend: 'stamp', metro: 'stamp', souv: 'stamp',
   post: 'count', quiz: 'quiz', pass: 'pass', mktv: 'day', festv: 'day', trips: 'trips', tour: 'tour', week: 'week', quizOff: 'flag',
+  ...Object.fromEntries(Object.keys(activities).map(k => [k, 'activity'])),
 };
-const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
-const okKey = k => typeof k === 'string' && k.length > 0 && k.length <= MAX_STR && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
-const okStr = v => typeof v === 'string' && v.length <= MAX_STR;
-const num = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
 function mapOf(v, ok, path) {
   if (!isObj(v)) throw new SaveCodeError('schema', path);
   const ks = Object.keys(v); if (ks.length > MAX_ENTRIES) throw new SaveCodeError('schema', path + ' too many');
@@ -90,7 +98,7 @@ export function validate(obj) {
   const data = {}, dropped = [];
   for (const k of Object.keys(obj)) {
     if (!Object.hasOwn(SCHEMA, k)) { dropped.push(k); continue; }
-    data[k] = CHECK[SCHEMA[k]](obj[k], k);
+    data[k] = SCHEMA[k] === 'activity' ? activities[k].read(obj[k], k) : CHECK[SCHEMA[k]](obj[k], k);
   }
   return { data, dropped };
 }
@@ -132,7 +140,8 @@ export function merge(local, inc) {
   for (const k of Object.keys(I)) {
     const kind = SCHEMA[k], a = out[k], b = I[k];
     if (a == null) { out[k] = b; continue; }
-    if (kind === 'stamp') out[k] = minMap(a, b);
+    if (kind === 'activity') out[k] = activities[k].merge(a, b);
+    else if (kind === 'stamp') out[k] = minMap(a, b);
     else if (kind === 'count' || kind === 'quiz') out[k] = maxMap(a, b);
     else if (kind === 'pass') { const o = { ...a }; for (const c in b) if (!Object.hasOwn(o, c) || b[c][0] < o[c][0]) o[c] = b[c]; out[k] = o; }
     else if (kind === 'day') out[k] = { ...b, ...a };
@@ -149,7 +158,9 @@ export function merge(local, inc) {
 export function applyInPlace(saved, next) {
   for (const k of Object.keys(SCHEMA)) {
     const a = saved[k], b = next[k];
-    if (a === b) continue;
+    // Original v1 exports had no activity fields. Their absence cannot
+    // wipe newer progress or empty the maps held by a running minigame.
+    if (a === b || (b === undefined && SCHEMA[k] === 'activity')) continue;
     if (b === undefined) { if (isObj(a)) { for (const x of Object.keys(a)) delete a[x]; } else delete saved[k]; continue; }
     if (isObj(a) && isObj(b)) { for (const x of Object.keys(a)) delete a[x]; Object.assign(a, b); }
     else saved[k] = b;

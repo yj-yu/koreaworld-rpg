@@ -1,5 +1,5 @@
 // 국립중앙박물관 ([JS-DIET-8] 스펙 테이블 이관)
-import { NMK_SPEC, localFrame, WATER_UV } from '../index.js';
+import { NMK_SPEC, localFrame, museumPlatforms, WATER_UV } from '../index.js';
 
 export function buildNationalMuseum(A) {
   const o = NMK_SPEC, { V, box, boxes, stairs } = localFrame(A, o.ry), SK = o.skirt;
@@ -10,7 +10,8 @@ export function buildNationalMuseum(A) {
   for (const w of [o.east, o.west]) {
     const cx = (w.x0 + w.x1) * 0.5, cz = (w.z0 + w.z1) * 0.5, W = w.x1 - w.x0, D = w.z1 - w.z0, H = w.h, mainTop = H - 5.5;
     box('stone', cx, SK, cz, W + 4, 2.2 - SK, D + 4, 0xc4bdb0);
-    box('stone', cx, 2.05, cz, W + 4.6, 0.28, D + 4.6, 0xdad4c8);
+    const [landing, ...steps] = museumPlatforms(w);
+    box(...landing);
     box('glass', cx, 2.2, cz, W - 4, 8.8, D - 7, 0x8ea9be, 4, 4.4);
     const nPier = Math.max(4, Math.round(W / 12));
     for (let i = 0; i <= nPier; i++) {
@@ -26,8 +27,7 @@ export function buildNationalMuseum(A) {
     box('glass', cx, mainTop, cz, W - 12, 3.4, D - 12, 0x9db8cc, 4.2, 3.4);
     box('stone', cx, mainTop + 3.4, cz, W - 6, 1.5, D - 6, 0xe0dad0);
     box('dark', cx, mainTop + 4.9, cz, W - 26, 0.6, D - 26, 0x3a3e44);
-    const innerX = w.dir > 0 ? w.x0 - 2 : w.x1 + 2;
-    for (let s = 0; s < 5; s++) box('stone', innerX - w.dir * (s * 0.75 + 0.4), -0.4, cz, 0.8, 2.2 - s * 0.42 + 0.4, 34, s % 2 ? 0xd0cabd : 0xdad4c8);
+    boxes(steps);
     box('glow', cx, 2.35, w.z1 - 0.1, W - 4, 0.36, 0.36, 0xffd58e);
     box('glow', cx, 2.35, w.z0 + 0.1, W - 4, 0.32, 0.32, 0xffd58e);
     box('glow', cx, 10.85, w.z1 + 0.65, W - 6, 0.34, 0.28, 0xffe2ad);

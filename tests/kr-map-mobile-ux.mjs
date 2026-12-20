@@ -112,7 +112,45 @@ assert.ok(Number.isFinite(ny) && ny >= 4);
 const [fx, fy] = clampDockPos(NaN, Infinity, 100, 100, 0, 0);
 assert.ok(Number.isFinite(fx) && Number.isFinite(fy));
 
-// 5) 계약 검사: map.js dispose/ARIA, side-dock blur/visibilitychange, menu.js ARIA/Escape, 금지 문장부호
+// 5) 세로 화면의 지도 가장자리에서 확대해도 내 위치를 잃지 않는다.
+{
+  const { screens } = await import('../public/ui/screens.js');
+  const view = { clientWidth: 390, clientHeight: 844 };
+  const canvas = {
+    parentElement: view, style: {}, width: 1500, height: 1000, offsetLeft: 76, offsetTop: 220,
+    get clientWidth() { return parseFloat(this.style.width); },
+    get clientHeight() { return Math.round(this.clientWidth * this.height / this.width); },
+  };
+  const scopes = { getBoundingClientRect: () => ({ bottom: 154 }) };
+  const previous = document.getElementById;
+  document.getElementById = id => ({ bigc: canvas, 'map-scopes': scopes })[id] ?? previous(id);
+  const { centerMap } = screens({ st: { pos: {} }, map: { mapPoint: () => [.45, .69] } });
+  const markerY = () => canvas.offsetTop + .69 * canvas.clientHeight - view.scrollTop;
+  centerMap();
+  assert.equal(view.scrollTop, canvas.offsetTop + canvas.clientHeight - view.clientHeight, 'no bottom padding');
+  // The player can pull a label out from below the bottom controls. A full
+  // zoom cycle must return to that view, including the extra drag room.
+  view.scrollTop += 60;
+  const edge = view.scrollTop;
+  centerMap(1);
+  centerMap(-1);
+  assert.ok(Math.abs(view.scrollTop - edge) < 1, 'keep the dragged edge after zooming out');
+  centerMap();
+  for (let i = 0; i < 3; ++i) centerMap(1);
+  assert.ok(Math.abs(markerY() - 422) < 1, 'zoom follows the pin after the edge clears');
+  view.scrollTop -= 100;
+  const focus = () => (view.scrollTop + 422 - canvas.offsetTop) / canvas.clientHeight;
+  const dragged = focus();
+  centerMap(1);
+  assert.ok(Math.abs(focus() - dragged) < .001, 'drag changes the focus');
+  Object.assign(view, { clientWidth: 480, clientHeight: 300 });
+  centerMap();
+  for (let i = 0; i < 5; ++i) centerMap(1);
+  assert.ok(markerY() - 35 > 154 && markerY() + 35 < 248, 'ring clears both rows and the travel buttons');
+  document.getElementById = previous;
+}
+
+// 6) 계약 검사: map.js dispose/ARIA, side-dock blur/visibilitychange, menu.js ARIA/Escape, 금지 문장부호
 const mapSrc = fs.readFileSync('src/map.js', 'utf8');
 assert.ok(mapSrc.includes('dispose()'), 'map.js must expose dispose()');
 assert.ok(mapSrc.includes("setAttribute('aria-pressed'"), 'map.js scope buttons must set aria-pressed');
@@ -133,4 +171,4 @@ for (const f of [
   assert.ok(!/[\u2014\u2013\u00B7]/.test(s), `${f} must not contain banned punctuation`);
 }
 
-console.log('[PASS] kr-map-mobile-ux: nationwide map scale/bounds, mobile touch cancellation/ARIA, dock clamp, menu accessibility');
+console.log('[PASS] kr-map-mobile-ux: nationwide map scale/bounds, map zoom and drag, mobile touch cancellation/ARIA, dock clamp, menu accessibility');

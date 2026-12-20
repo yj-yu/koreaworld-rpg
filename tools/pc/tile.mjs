@@ -8,6 +8,7 @@ import { setHanRiverData } from '../../src/hanriver.js';
 import { ROOF_PALETTE, TERRAIN_TILE_SIZE, decodeTerrainOverview } from '../../src/chunk-format.js';
 import { WORKER_TABLES } from '../../src/worker-tables.js';
 
+import { shoreChannels } from './surface.mjs';
 import { bankArt } from './banks.mjs';
 import { beonShore } from './shore.mjs';
 import { horizon } from './horizon.mjs';
@@ -36,7 +37,7 @@ const doc = new Document(), buffer = doc.createBuffer(), scene = doc.createScene
 doc.getRoot().setDefaultScene(scene);
 const attr = (type, array) => doc.createAccessor().setType(type).setBuffer(buffer).setArray(array);
 const materials = new Map();
-function add(name, group, part) {
+function add(name, group, part, shore = null) {
   if (!part?.idx.length) return;
   const { pos, idx, col, norm, detail } = part;
   const local = pos.map((v, i) => v - anchor[i % 3]);
@@ -62,6 +63,7 @@ function add(name, group, part) {
     }
     prim.setAttribute('COLOR_0', attr('VEC3', rgb));
   }
+  if (shore) prim.setAttribute('TEXCOORD_0', attr('VEC2', shore));
   if (norm) prim.setAttribute('NORMAL', attr('VEC3', norm));
   if (!materials.has(group)) {
     const mat = doc.createMaterial(group).setMetallicFactor(0).setRoughnessFactor(.8);
@@ -101,8 +103,9 @@ for (let cx = tx - 1; cx <= tx + 1; cx++) for (let cz = tz - 1; cz <= tz + 1; cz
     meta.shore = beonShore(terrain, decodeSurfaceTile(source), anchor);
     scene.setExtras(meta);
   }
-  add('terrain' + suffix, 'terrain', terrain);
-  add('water' + suffix, 'water', terrain.lake);
+  const { land, stream } = shoreChannels(terrain);
+  add('terrain' + suffix, 'terrain', terrain, land);
+  add('water' + suffix, 'water', terrain.lake, stream);
   for (const x of [cx * 2, cx * 2 + 1]) for (const z of [cz * 2, cz * 2 + 1]) {
     const key = x + ',' + z, cell = manifest.chunks[key];
     if (!cell) continue;

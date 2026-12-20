@@ -13,6 +13,7 @@
   "public/npc/citizen-sim.js",
   "public/economy/econ-core.js",
   "public/journey/save-code.js",
+  "public/journey/save-activities.js",
   "public/data/citizens/capacity.bin",
   "public/data/economy/national.json"
 ]

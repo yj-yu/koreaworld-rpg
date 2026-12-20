@@ -698,9 +698,21 @@ function waterfall(stone,[left,bottom,width,height,crest]) {
 // A single colour range carries exposed banks. Use the same 150 m
 // transition and 85 percent maximum as the surrounding terrain. Only
 // the marked vertices change, leaving stone, wood and evergreens alone.
-function turfWeather(geometry,start,end,altitude,season,lat,lon) {
+function turfWeather(geometry,start,end,altitude,season,lat,lon,reeds) {
   const {color,position,normal}=geometry.attributes;
   const first=start*3,last=end*3,original=color.array.slice(first,last);
+  // The frontier ranges are straw-coloured in the source mesh. Tint
+  // their leaves in the growing season while keeping the high panicles
+  // paler. Leave burial mounds and other grass ranges in their own palette.
+  if(reeds && (season.k==='spring'||season.k==='summer')){
+    const spring=season.k==='spring';
+    for(let j=0;j<original.length;j+=3){
+      const head=Math.max(0,Math.min(1,(position.array[first+j+1]-.66)*1.61));
+      original[j]*=(spring?.63:.39)+head*.42;
+      original[j+1]*=spring?1.14:1.03;
+      original[j+2]*=spring?.71:.53+head*.3;
+    }
+  }
   const dry=season.k==='bare'?.75:season.k==='autumn'?.35*season.a:0;
   const tint=season.k==='bare'?[1.25,1.05,.68]:[1.35,1,.55];
   const snow=[.84,.89,.96];
@@ -822,7 +834,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
         }
         const s=(leaves || turf) && treeSeason?.(Date.now(),p.lat,p.y);
         if(turf && s) {
-          p.turfWeather=turfWeather(mesh.geometry,turf,leaves||range[1],p.y,s,p.lat,p.lon);
+          p.turfWeather=turfWeather(mesh.geometry,turf,leaves||range[1],p.y,s,p.lat,p.lon,!!postWind);
           p.turfWeather();
         }
         if(leaves && s){

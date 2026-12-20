@@ -3,30 +3,10 @@
 // authority over the shared surface, paths, collision, or throw results.
 import { Document, NodeIO } from '@gltf-transform/core';
 import { Vector3 } from 'three';
-
-function sampler({ pos, idx }) {
-  const cells = new Map();
-  for (let i = 0; i < idx.length; i += 3) {
-    const points = [0, 1, 2].map(k => new Vector3().fromArray(pos, idx[i+k]*3));
-    const [a, b, c] = points;
-    const x = Math.floor((a.x + b.x + c.x) / 30), z = Math.floor((a.z + b.z + c.z) / 30);
-    const id = x + ',' + z;
-    if (!cells.has(id)) cells.set(id, []);
-    cells.get(id).push(points);
-  }
-  return (x, z) => {
-    const key = Math.floor(x/10) + ',' + Math.floor(z/10);
-    for (const [a, b, c] of cells.get(key) || []) {
-      const u = b.x-a.x, v = c.x-a.x, w = b.z-a.z, l = c.z-a.z, d = u*l-v*w;
-      const f = ((x-a.x)*l - (z-a.z)*v)/d, k = ((z-a.z)*u - (x-a.x)*w)/d;
-      if (f >= -1e-5 && k >= -1e-5 && f+k <= 1.00001) return a.y*(1-f-k) + b.y*f + c.y*k;
-    }
-    return null;
-  };
-}
+import { surfaceAt } from './surface.mjs';
 
 export async function bankArt(tile, anchor, roads) {
-  const { pos, idx } = tile.lake, ground = sampler(tile), water = sampler(tile.lake);
+  const { pos, idx } = tile.lake, ground = surfaceAt(tile), water = surfaceAt(tile.lake);
   let seed = 192425;
   const rnd = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
   const vertex = id => new Vector3().fromArray(pos, 3*id);

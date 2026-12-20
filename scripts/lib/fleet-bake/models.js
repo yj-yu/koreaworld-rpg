@@ -357,7 +357,24 @@ function shell(id,g,finish,spec){
     const row=(x,y,scale,dz)=>[x*w*scale,y,longitudinal(end,x)+end*dz];
     for(let i=1;i<sections.length;i++){
       const a=sections[i-1],b=sections[i],rows=[[rocker,.913,0],[rocker+(h-rocker)*.4,.944,0],[rocker+(h-rocker)*.66,.965,.001],[h-.11,.990,.002],[h,.947,0]];
-      for(let k=1;k<rows.length;k++)quad(s,k===1?trim:col,row(a,...rows[k-1]),row(b,...rows[k-1]),row(b,...rows[k]),row(a,...rows[k]));
+      for(let k=1;k<rows.length;k++){
+        if(id==="sedan_mid" && end===1 && k===4){
+          // Cut the taxi light strip into the bumper itself. Its housing and
+          // lens share edges with the paint, including the swept corners.
+          const strip=(x,dy)=>{
+            const low=row(x,...rows[k-1]), high=row(x,...rows[k]);
+            const t=(.032+.046*x*x+dy)/.11;
+            return low.map((p,i)=>p+(high[i]-p)*t);
+          };
+          let left=row(a,...rows[k-1]),right=row(b,...rows[k-1]);
+          for(const [color,dy] of [[col,-.019],[windowEdge,-.009],[0xe5f4fd,.009],[windowEdge,.019]]){
+            const l=strip(a,dy),r=strip(b,dy);
+            quad(s,color,left,right,r,l);
+            left=l;right=r;
+          }
+          quad(s,col,left,right,row(b,...rows[k]),row(a,...rows[k]));
+        }else quad(s,k===1?trim:col,row(a,...rows[k-1]),row(b,...rows[k-1]),row(b,...rows[k]),row(a,...rows[k]));
+      }
     }
   }
   box(s,trim,0,rocker+.035,(frontDoor+rearDoor)*L/2,W*1.80,.07,(frontDoor-rearDoor+.12)*L);
@@ -528,8 +545,6 @@ function koreanFascia(id,s,W,L,h,t,paint,design){
     trace(ice,[[-.86,.912],[-.61,.866],[0,.858],[.61,.866],[.86,.912]],.021,.038);
     plate(.51);
   }else if(id==="sedan_mid"){
-    trace(windowEdge,[[-.91,.97],[-.71,.91],[0,.873],[.71,.91],[.91,.97]],.037,.023);
-    trace(ice,[[-.91,.97],[-.71,.91],[0,.873],[.71,.91],[.91,.97]],.018,.043);
     grille(.77,.29,.79,"vanes");
     mirrored(k=>{
       flank(k,0x293038,[[.55,.78],[.78,.841],[.88,.77],[.86,.52],[.74,.48]],.042);

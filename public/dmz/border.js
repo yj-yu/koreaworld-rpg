@@ -158,6 +158,24 @@ export function createBorder(env) {
   const active=new Map();
   let mat, lastOwner, lastSeason, detail, visitors, makeVisitors, checking=false;
   let goat,makeGoat,trail,retry=0;
+  let reeds,heron,makeHeron,tryPool=0;
+  function shallows(pos) {
+    // Only the fictional western post hosts the warm-season visitor.
+    // A late download cannot create a bird after a return to the south.
+    if(!reeds || (pos.x-reeds.x)**2+(pos.z-reeds.z)**2>104*104) {
+      if(heron){heron.dispose();heron=null;}
+      return;
+    }
+    if(!makeHeron) {
+      if(Date.now()>tryPool){
+        tryPool=Date.now()+60000;
+        import('./heron.js').then(m=>{makeHeron=m.reedVisitor;}).catch(()=>{});
+      }
+      return;
+    }
+    heron??=makeHeron(env,reeds);
+    heron.update(pos);
+  }
   function forest(pos) {
     if(!trail || (pos.x-trail.x)**2+(pos.z-trail.z)**2>105*105) {
       if(goat){goat.dispose();goat=null;}
@@ -204,19 +222,22 @@ export function createBorder(env) {
     if (mat) { mat.map.dispose();mat.dispose();mat=null; }
     if(visitors) {visitors.dispose();visitors=null;}
     if(goat){goat.dispose();goat=null;}
-    lastOwner=trail=null;
+    if(heron){heron.dispose();heron=null;}
+    lastOwner=trail=reeds=null;
   }
   function update(pos,north,season,low) {
     if (lastOwner!==north || lastSeason!==season || detail!==low) {
       dispose();
       lastOwner=north;lastSeason=season;detail=low;
       trail=north?.sites?.find(p=>p.key==='pineGP');
+      if(season==='summer')reeds=north?.sites?.find(p=>p.key==='reedGP');
     }
     const {x,z}=pos;
     const visible=nearby(x,z,low ? 183 : 342);
     meadows(visible,x,z,low);
     winter(pos,north,season,visible);
     forest(pos);
+    shallows(pos);
     const stale=[],pending=[],keep=new Set();
     for (const run of visible.runs) {
       if (run.q?.kind===2 && !north) continue;

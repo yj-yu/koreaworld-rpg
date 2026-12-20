@@ -294,31 +294,39 @@ export function screens(game, ic) {
   }
 
   const pos = () => game.st.mode === 'drive' ? game.st.car.pos : game.st.pos;
-  let zoom = 1;
+  let zoom = 1, anchor, panned, lastLeft, lastTop;
   function centerMap(step = 0) {
     const canvas = $('bigc'), view = canvas.parentElement;
     const w = view.clientWidth, h = view.clientHeight;
     if (!w || !h) return;
-    const {x,z} = pos();
-    // Account for the room around the canvas. Even the edges can be dragged
-    // out from under the search tools, the header and the action switch.
-    const [cx,cy] = step
-      ? [(view.scrollLeft + w/2 - canvas.offsetLeft) / canvas.clientWidth,
-        (view.scrollTop + h/2 - canvas.offsetTop) / canvas.clientHeight]
-      : game.map.mapPoint(x,z);
-    // Browsing Seoul from Busan should show the city, not the far corner of the canvas.
-    const outside = !step && (cx < 0 || cx > 1 || cy < 0 || cy > 1);
+    // A short landscape window can have two rows of search controls. Leave
+    // space for the whole location ring (35px radius at maximum zoom).
+    const midY = h < 400 ? Math.max(h / 2, $('map-scopes').getBoundingClientRect().bottom + 40) : h / 2;
+    if (!step || !anchor) {
+      const { x, z } = pos();
+      panned = false;
+      anchor = game.map.mapPoint(x, z);
+      if (anchor.some(n => n < 0 || n > 1)) anchor = [.5, .5];
+    } else if (view.scrollLeft !== lastLeft || view.scrollTop !== lastTop) {
+      // A drag chooses a new focus. Otherwise keep the same map point even
+      // when the previous zoom had to stop at the edge of the canvas.
+      panned = true;
+      anchor = [(view.scrollLeft + w / 2 - canvas.offsetLeft) / canvas.clientWidth,
+        (view.scrollTop + midY - canvas.offsetTop) / canvas.clientHeight];
+    }
     zoom = step ? Math.max(.25, Math.min(4, zoom * 1.4 ** step)) : 1;
     const scale = Math.max(w / canvas.width, h / canvas.height, .9) * zoom;
     canvas.style.width = Math.round(scale * canvas.width) + 'px';
-    // Keep drag room around edge labels, but do not show that padding on open or recenter.
-    const offset = (point, size, viewport) => {
+    const offset = (point, size, viewport, center) => {
       const range = size - viewport;
-      if (outside || range <= 0) return range / 2;
-      return Math.max(0, Math.min(range, point * size - viewport / 2));
+      if (range <= 0) return range / 2;
+      const delta = point * size - center;
+      return panned ? delta : Math.max(0, Math.min(range, delta));
     };
-    view.scrollLeft = canvas.offsetLeft + offset(cx, canvas.clientWidth, w);
-    view.scrollTop = canvas.offsetTop + offset(cy, canvas.clientHeight, h);
+    view.scrollLeft = canvas.offsetLeft + offset(anchor[0], canvas.clientWidth, w, w / 2);
+    view.scrollTop = canvas.offsetTop + offset(anchor[1], canvas.clientHeight, h, midY);
+    lastLeft = view.scrollLeft;
+    lastTop = view.scrollTop;
   }
   function markPlace(x,z) {
     if (!game.map.bigOpen) return;

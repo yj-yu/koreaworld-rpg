@@ -733,6 +733,16 @@ if (BOSINGAK_SPEC?.roof1 && !BOSINGAK_SPEC.roof) {
   b.c2z = b.c1z;
 }
 
+// The National Museum map pin sits on the middle step of the east wing.
+// Use the same stone boxes for walking and drawing, even before the near mesh loads.
+export function museumPlatforms({ x0, x1, z0, z1, dir }) {
+  const z = (z0 + z1) / 2, edge = dir > 0 ? x0 - 2 : x1 + 2;
+  const slabs = [['stone', (x0 + x1) / 2, 2.05, z, x1 - x0 + 4.6, .28, z1 - z0 + 4.6, 0xdad4c8]];
+  for (let i = 0; i < 5; ++i)
+    slabs.push(['stone', edge - dir * (i * .75 + .4), -.4, z, .8, 2.2 - i * .42 + .4, 34, i % 2 ? 0xd0cabd : 0xdad4c8]);
+  return slabs;
+}
+
 export function peaceGateBlockPts(s, inset = 0) {
   const o = PEACE_GATE_SPEC, hd = o.halfD - inset, x0 = o.passHW + inset;
   const pts = [[s * x0, -hd]];
@@ -1397,6 +1407,12 @@ export function createLandmarkManager({
       entry.plat = Array.from({length:count}, (_, i) => {
         const z = baseD / 2 + .2 + i * run;
         return { pts: R([[-half,z],[half,z],[half,z+run],[-half,z+run]]), h: D - i * rise };
+      });
+    } else if (meta.id === 'national-museum') {
+      const { east, west, ry } = NMK_SPEC, { R } = localFrame(null, ry);
+      entry.plat = [east, west].flatMap(museumPlatforms).map(([, x, y, z, w, h, d]) => {
+        const l = x - w / 2, r = x + w / 2, a = z - d / 2, b = z + d / 2;
+        return { pts: R([[l,a],[r,a],[r,b],[l,b]]), h: y + h };
       });
     }
     entries.push(entry);

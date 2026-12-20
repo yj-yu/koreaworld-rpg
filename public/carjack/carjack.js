@@ -1243,7 +1243,7 @@ export function createCarjack(g) {
     taxi = null; if (beacon) beacon.visible = false; if (msg) toast(msg); taxiT = 6;
   }
   function stepTaxi(dt) {
-    const isTaxi = st.mode === 'drive' && fl()?.currentId === 'sedan_mid' && !C.raceMode;
+    const isTaxi = st.mode === 'drive' && fl()?.currentId === 'sedan_mid' && !fl().phoneTaxi && !C.raceMode;
     if (!isTaxi) { if (taxi) taxiEnd(taxi.onboard ? '🚕 손님이 화를 내며 내렸습니다' : ''); return; }
     const spd = abs(C.speed);
     if (!taxi) {

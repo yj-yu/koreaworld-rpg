@@ -8,7 +8,7 @@
 
 번동에서 시민 한 명이 다리를 건너 점심을 산다. 휴대폰에서는 지도를 열고 그 사람을 따라간다. PC에서는 창문 너머로 식당 주방이 보이고, 지나가는 버스의 물보라가 인도에 닿는다. 옆 모니터에는 동네의 상권과 가계 지출이 함께 보인다. 두 화면에서 누가 어느 가게에서 얼마를 썼는지, 언제 다리를 건넜는지, 주인과의 관계가 어떻게 변했는지는 같다. 이것이 두 판의 출시 기준이다.
 
-지금은 [웹 게임과 기존 앱](../apps/README.md), [PC 제작 도구](#tools)에서 같은 데이터와 규칙을 확인한다. 시민의 하루, 경제와 물수제비 판정은 기존 JS가 담당한다. 현재 옮길 수 있는 진행 데이터는 여정 도장이다. 독립 클라이언트, 전체 저장, 실시간 동기화와 Steam 출시는 아래 계획에 포함한다.
+**오늘 실행할 수 있는 범위**는 [웹 게임과 기존 앱](../apps/README.md), 번동을 불러오는 [Godot 검증판](../tools/pc/README.md)와 [제작 도구](#tools)다. Godot에서는 도시 탐사, 날짜와 임금 실험, 모델 비교, 위치 교환을 확인할 수 있다. 언리얼은 동일 장면의 메시, 재질과 배치 입력을 준비한다. 시민의 하루와 경제 계산은 기존 JS가 담당한다. 현재 옮길 수 있는 진행 데이터는 여정 도장이다. 전체 저장, 실시간 동기화, 상점 구매, 운전과 Steam 출시는 아래 단계에서 다룬다.
 
 ### 기능을 추가하는 사람의 판단 기준
 
@@ -62,7 +62,7 @@ PC 품질 목표는 확장 가능하게 둔다. 초기 제안은 고급 사양 1
 
 A citizen crosses the Ui stream for lunch in Beon-dong. Follow them on a phone map. On PC, see into the kitchen, watch a bus spray the pavement and compare household spending with shop income on another monitor. Identity, time of crossing, the purchase amount, the receipt and the relationship with the shopkeeper must agree.
 
-The [existing desktop shell](../apps/README.md) runs the web client. The [PC tools](#tools) prepare a Beon scene and run the original JS rules for citizens, the national economy and stone skipping. Progress transfer currently covers journey stamps. Independent clients, full saves, synchronization and Steam release are milestones below.
+**Current scope.** The [existing desktop shell](../apps/README.md) runs the web client. The [Godot preview](../tools/pc/README.md) loads Beon, compares models, exchanges locations and supports day and wage experiments. Unreal staging produces a matching scene with meshes, materials and placements. The [tools](#tools) stage one scene and reuse the original JS rules for citizens and the national economy. Only journey stamps can currently be transferred as progress. Full saves, real-time synchronization, purchases, driving and Steam release are milestones below.
 
 ### Decide where a change belongs
 
@@ -124,14 +124,29 @@ npm run test:clients
 - 겨울과 여름의 96개 시점에서 같은 위도와 경도의 태양과 달의 방위각, 고도, 달의 밝은 면 비율을 브라우저와 비교한다. PC는 `src/sun-pos.js`의 값을 읽고 광원과 노출은 각 엔진에서 표현한다.
 - For 96 winter and summer instants, compare solar and lunar azimuth, altitude and illuminated fraction to the browser at the same location. PC tools use `src/sun-pos.js`. Lighting and exposure are renderer choices.
 
-### Engine data / 엔진 입력
+### Native development / 네이티브 개발
 
 ```sh
+# UE5 inputs / 언리얼 입력
 npm run pc:unreal
+
+# Godot development client / Godot 검증판
+npm run pc:native
+npm run test:pc-native
+npm run pc:play
 ```
 
-- 번동 중심 구역과 주변 8개 타일, 먼 지형, 서울 원경, 소품과 시간대별 표본을 `out/pc-ue/`에 변환한다. 엔진을 설치하지 않아도 실행할 수 있다. 이 단계는 입력 데이터만 준비한다.
-- Convert the central Beon tile and its eight neighbors, terrain, skyline, props and time samples to `out/pc-ue/`. The command prepares inputs without an engine installation.
+- 강변에서는 같은 `public/journey/skip-core.js`로 던지기 시점과 난수, 이전 최고 기록, 수면 상태를 판정한다. 물과 만나는 위치를 지형에서 구해 화면마다 포물선과 잔물결을 그린다. 로컬 실험은 실제 계정에 보상을 지급하지 않는다.
+- Practice uses the same `public/journey/skip-core.js` with release timing, random draw, previous best and water state. Each client draws arcs and ripples between contacts on the sampled surface. The offline experiment awards no account rewards.
+- `npm run pc:export -- macOS` 후 `npm run pc:archive -- macOS`로 개발용 ZIP을 만든다. `Windows`와 `Linux`도 각각 만들 수 있다. 공증, 코드 서명, 재배포 허가는 별도로 확인한다. 폴더 전체를 풀고 동봉한 설명서를 따른다.
+- After `npm run pc:export -- macOS`, run `npm run pc:archive -- macOS` to create a local review ZIP. Substitute `Windows` or `Linux` for other targets. Check signing, notarization and redistribution separately. Extract the entire directory and follow its README.
+
+- `stage.mjs`가 번동의 중심 1 km 정사각형, 주변 8개 타일, 서울 원경 지형과 건물, 나무와 소품을 같은 기준점에서 준비한다. 외곽의 10 m 지형 모서리를 100 m 지형에 직접 연결한다. 주변과 원경은 먼 곳을 바라볼 때의 배경이다. 도로와 하천, 창문에는 엔진별 재질을 쓴다. 배치의 ID, 각도, 크기와 법선, 색, 횡단보도 속성은 변환기에서 전달한다.
+- `stage.mjs` stages one square kilometre of Beon, eight neighboring tiles, distant Seoul relief and skyline, trees and props around the same anchor. The 10 m terrain edge connects directly to the 100 m overview. Surroundings serve as a backdrop. Engine materials interpret the same placement IDs, transforms, normals, colours and crosswalk tags.
+- PC판은 별도 서버나 네트워크 없이 평일과 공휴일의 30분 간격 표본 96개를 읽는다. 로컬 계산기는 JS 모듈을 그대로 실행한다. 입력은 날짜와 시급 정수만 허용한다. 임금 변경은 전국 경제 계산에만 반영한다. 시민의 이동, 소득 또는 실제 상점 매출로 해석하지 않는다. 미리 계산한 날짜는 로컬 계산기 없이도 볼 수 있다.
+- The preview can display 96 half-hour samples for a weekday and a holiday offline. The optional local process runs the same JS modules with two integer arguments. The alternative minimum wage affects only the national estimate. The data does not imply changed individual trips, earnings or actual store sales. The two bundled days remain available without the process.
+- Godot 검증에는 4.7.2와 일치하는 실행 파일, 내보내기에는 같은 버전의 템플릿을 쓴다.
+- Use Godot 4.7.2 with matching export templates for the preview.
 
 ### Models
 
@@ -159,8 +174,8 @@ node tests/pc-compat.mjs
 - `entry-materials.mjs`는 공동현관의 벽돌, 화강석과 금속에 각각 기본색, 법선, ORM 맵을 만든다. ORM의 빨강은 주변광 차폐, 초록은 거칠기, 파랑은 금속성이다. 언리얼 변환기는 불투명 정적 GLB에 내장된 PNG, JPEG, WebP를 읽는다. UV 변환을 먼저 굽고 UV0 또는 UV1을 쓴다. 접선 공간 법선은 UV0에 두고 초록 채널 반전은 언리얼 변환 시 한 번만 한다. 원본은 유지한다.
 - `entry-materials.mjs` makes base colour, normal and ORM maps for brick, granite and metal on the entrance. ORM stores occlusion in red, roughness in green and metalness in blue. The UE converter reads embedded PNG, JPEG and WebP in opaque static GLBs. Bake texture transforms into UV0 or UV1 first. Use UV0 for tangent-space normals. Conversion flips normal green once for UE and leaves the originals intact.
 
-- 보행등은 `detail`, 공동현관은 `detail`과 `ultra`의 예시다. 기둥과 캐노피, 디지털 로비폰, 우편함은 예시 디자인이다. 실주소, 주민 정보와 연결하지 않는다. 상위 단계가 없으면 모델별로 남은 단계로 표시한다.
-- The path light has a detail variant. The shared entrance has detail and ultra variants. Clay pillars, canopy, interphone and mailboxes are illustrative. They carry no address or resident data. Missing levels fall back individually.
+- 보행등은 `detail`, 공동현관은 `detail`과 `ultra`의 예시다. 기둥과 캐노피, 디지털 로비폰, 우편함은 예시 디자인이다. 실주소, 주민 정보와 연결하지 않는다. 근접 시 기본 교체 거리는 40 m와 110 m, 멀어질 때는 47 m와 120 m다. 모델별로 상위 단계가 없으면 남은 단계로 표시한다. 언리얼 전용 아트는 [별도 등록](../apps/unreal/README.md#art)한다.
+- The path light has a detail variant. The shared entrance has detail and ultra variants. Clay pillars, canopy, interphone and mailboxes are illustrative. They carry no address or resident data. Initial transitions use 40 and 110 m on approach and 47 and 120 m on departure. Missing levels fall back individually. Register [UE-specific art](../apps/unreal/README.md#art) separately.
 
 ### Placements
 

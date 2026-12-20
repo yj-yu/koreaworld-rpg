@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { journeyActivities } from './helpers/journey-activities.mjs';
 
 const ROOT = process.cwd();
 const O = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).origin;
@@ -24,7 +25,7 @@ const full = {
   tour: { active: { id: '부산', got: [0, 2] }, done: { 대구: T0 } }, quizOff: 1,
   week: { key: '2026-W50', ids: ['bus', 'trips', 'post'], city: '인천', base: { trips: 10 }, keys: { bus: ['인천'] }, val: { trips: 3 }, done: { bus: T0 }, all: 0, sub: { bus: { pass: { 인천: [T0, '9'] } } } },
 };
-assert.deepEqual(Object.keys(SCHEMA).sort(), Object.keys(full).sort(), 'test covers every schema field');
+assert.deepEqual(Object.keys(SCHEMA).sort(), Object.keys({ ...full, ...journeyActivities(T0) }).sort(), 'test covers every schema field');
 const cz = await encode(full), cj = await encode(full, { compress: false });
 assert.ok(cz.startsWith(`SWJ${VERSION}z.`) && cj.startsWith(`SWJ${VERSION}j.`)); assert.match(cz, /^[A-Za-z0-9._-]+$/, 'clipboard-safe characters');
 assert.ok(cz.length < cj.length * 0.8, `compressed ${cz.length} < plain ${cj.length}`);
@@ -152,6 +153,35 @@ const toasts = [];
 const { createCityDiscovery } = await import('../public/journey/city-discovery.js');
 const cd = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G });
 const sunRef = cd.sun.saved;
+// Export records made through the live game and resume on another device.
+// The shelf is a derived display, rebuilt by the shelf core.
+{
+  cd.skip.press('부산', T0);
+  cd.skip.press('부산', T0 + 600);
+  cd.haggle.haggle('구포시장', '2026-12-10');
+  cd.album.add('beach', '해운대', '📮', T0);
+  cd.railLog.add(37.5);
+  assert.deepEqual(validate(cd.core.saved).dropped, ['shelf']);
+  const recorded = await cd.exportCode();
+  const original = mem.get('koreaCityStamps');
+  mem.delete('koreaCityStamps');
+  const fresh = createCityDiscovery({ toast: m => toasts.push(m), toXZ, G });
+  const live = fresh.railLog.saved;
+  const restored = await fresh.importCode(recorded, 'replace');
+  assert.ok(restored.ok, restored.msg);
+  assert.equal(fresh.railLog.saved, live);
+  assert.equal(fresh.railLog.km, 37.5);
+  assert.equal(fresh.skip.throws, 1);
+  assert.ok(fresh.haggle.haggle('구포시장', '2026-12-10').again);
+  assert.ok(fresh.album.has('beach'));
+  const persisted = JSON.parse(mem.get('koreaCityStamps'));
+  for (const field of ['skips', 'hag', 'hagLog', 'album', 'railKm']) {
+    assert.deepEqual(persisted[field], cd.core.saved[field]);
+  }
+  fresh.railLog.add(1.1);
+  assert.equal((await decode(await fresh.exportCode())).data.railKm.km, 38.6);
+  mem.set('koreaCityStamps', original);
+}
 // 복사
 const code = await cd.exportCode();
 assert.equal(clip, code); assert.ok(toasts.at(-1).startsWith(`📤 여정 코드를 복사했어요 (${code.length}자)`));

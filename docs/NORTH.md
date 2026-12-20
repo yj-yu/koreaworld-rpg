@@ -122,6 +122,16 @@ Search for `Mansudae Fountain Park` to start on the lower walk outside the theat
 
 The [photographs of weddings and the park](NORTH_PHOTOS.md#park-portrait) informed four fictional adult figures. The location within the park, hours and actions are illustrative. These figures have no citizen records and contribute no statistics. The game requests their separate file on approach between 08:00 and 17:30 game time.
 
+### 전자공업관 앞의 간식 매대 / A snack stall at the Electronics Hall
+
+`3대혁명전시관 전자공업관`을 검색해 앞뜰로 가자. 계단 오른쪽에 끝을 둥글게 자른 하늘색 차양과 유리 진열장 세 칸이 있다. 흰 블라우스에 검은 조끼를 입은 판매원은 빵에 집게를 뻗고, 옆 사람은 뒤쪽 선반을 정리한다. 옆에는 철제 손수레와 물통이 있다.
+
+Search for `Electronics Hall` and look to the right of the steps. A pale blue scalloped awning shades three glass cases. The attendant in a black waistcoat reaches towards a tray of bread with tongs. Her colleague tends the shelves. Look for a wire shopping trolley and a water container beside the stall.
+
+[2014년 가을 전람회 사진](NORTH_PHOTOS.md#exhibition-stall)을 바탕으로 한 장면이다. 게임에서는 오전 9시부터 오후 5시 30분 전까지 비와 눈, 폭풍이 없을 때 볼 수 있다. 매대의 자리, 시간, 익명의 성인 두 명과 진열 상품은 연출이다. 실제 행사 일정이나 매점 영업 정보를 나타내지 않는다. 상품을 살 수는 없다.
+
+[Photos of the 2014 autumn fair](NORTH_PHOTOS.md#exhibition-stall) informed this scene. It appears in the game from 09:00 to 17:30 outside rain, snow and storms. The position, hours, two fictional adult figures and goods are illustrative. This scene has no sales, operating schedule or connection to a current business.
+
 ### 자전거로 오가는 사람들 / Everyday cyclists
 
 평양과 덕천 일대에서는 자전거를 타고 가는 익명의 행인을 볼 수 있다. 예를 들어 평양의 39.05331° N, 125.74451° E 부근이다. [공개 사진](NORTH_PHOTOS.md)에서 본 바구니와 짐받이, 옷차림을 참고해 직접 모델링했다. 앞뒤 바퀴가 놓인 노면의 높이를 따로 읽고 이동 거리에 맞춰 페달과 발, 바퀴를 움직인다.
@@ -167,6 +177,10 @@ Near the posts, look for swaying reed heads and folds moving along the flags. Gr
 서부와 중부의 겨울 들판에서는 목을 숙여 먹이를 찾는 두루미와 재두루미를 볼 수 있다. 가까이 가면 고개를 들고 한 쌍이 차례로 떠오른다. 장소와 마릿수, 행동은 연출이다. [사진과 자연사 자료](NORTH_PHOTOS.md#dmz)에는 깃털과 날개 동작을 그릴 때 살펴본 종별 자료가 있다.
 
 Red-crowned and white-naped cranes forage in the western and central fields in winter. As the player approaches they look up and take off a moment apart. Locations, numbers and behaviour are illustrative. See the [photographs and field guides](NORTH_PHOTOS.md#dmz) for plumage and wing references.
+
+여름에는 서부 초소 입구에서 오른쪽 갈대밭을 살펴보자. 오전 5시 30분부터 오후 7시 30분 전까지 폭풍이 없으면 [왜가리](NORTH_PHOTOS.md#dmz) 한 마리가 얕은 물에서 먹이를 찾는다. 부리가 물에 닿으면 파문이 번진다. 가까이 다가가면 목을 펴서 살핀 뒤 날아오른다. 기기의 움직임 줄이기 설정을 켜면 새와 물결이 멈춘다. 풀과 물웅덩이는 가상의 풍경이다.
+
+In summer, look among the reeds to the right of the path approaching the western post. A grey heron fishes in the shallows from 05:30 until 19:30 outside storms. Rings spread where its bill touches the surface. Come closer and the bird straightens its neck, then lifts off. Reduced motion keeps the bird and water still. The summer scene loads only near this fictional exhibit.
 
 동부 초소의 앞 계단에서 왼쪽으로 돌아 바깥 계단을 오르면 전망실이 있다. 긴 나무 의자 사이에서 소나무 숲을 바라보거나, 안쪽 책상에 놓인 관찰 수첩과 보온병을 찾아보자. 계단과 실내는 게임을 위해 창작했다.
 
@@ -332,6 +346,7 @@ node "$tools/park-portrait.mjs"
 node "$tools/stop-passengers.mjs"
 node "$tools/okryu-signal.mjs"
 node "$tools/shore-fishing.mjs"
+node "$tools/fair-stall.mjs"
 python "$tools/transit.py"
 node "$tools/transit-models.mjs"
 node "$tools/trolley-model.mjs"

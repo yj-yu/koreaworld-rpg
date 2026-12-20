@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { encodeTexture, texturePack } from '../tools/pc/ue-textures.mjs';
 import { NodeIO } from '@gltf-transform/core';
+import { surfaceAt, shoreChannels } from '../tools/pc/surface.mjs';
 import { throwStone } from '../tools/pc/stone.mjs';
 import { catalog, inspect, resolveAsset } from '../tools/pc/catalog.mjs';
 import { authoredVariant, encodeMesh, toUE } from '../tools/pc/unreal.mjs';
@@ -71,6 +72,22 @@ for (const compress of [true, false]) {
   await assert.rejects(exportJourney({ ...imported, journey: { trips: { km: 2, n: 1, future: 1 } } }), /unsupported/);
 }
 await assert.rejects(importJourney('SWJ3j.e30.00000000'), /version/);
+
+// The grade break is on the a-d diagonal. At a negative tile boundary
+// the last point must remain valid. Outside the actual triangles stays dry.
+const slope = { pos: [0,0,-10, 10,5,-10, 0,3,0, 10,0,0], idx: [0,2,3, 0,3,1] };
+const at = surfaceAt(slope);
+assert.equal(at(10, 0), 0);
+assert.equal(at(5, -5), 0);
+assert.equal(at(5, 0), 1.5);
+assert.equal(at(10, -5), 2.5);
+assert.equal(at(10.01, 0), null);
+const lake = { pos: [0,1,-10, 10,1,-10, 5,1,-5], idx: [0,2,1] };
+const projected = shoreChannels({ ...slope, lake });
+assert.deepEqual([...projected.land], [1,1, -4,1, -2,0, -2,0]);
+assert.deepEqual([...projected.stream], [1,1, -4,1, 1,1]);
+assert.deepEqual(shoreChannels(slope), {});
+assert.throws(() => surfaceAt({ pos: [0,0,0], idx: [0,1,2] }), /triangle/);
 
 const profile = { place: 'seoul', origin: [318, 30, 410], direction: [0, 0, -1], spacing: 1, surface: Array(55).fill(30) };
 const launch = throwStone(profile, 600, 999999, 4, 2);

@@ -128,8 +128,15 @@ The preserved Goseong post informed the worn concrete and gate. The 1998 photogr
 | 두루미의 검은 목과 흰 뒷목, 먹이 찾는 자세 / Black throat, white nape and foraging | [1](https://commons.wikimedia.org/?curid=88964465), [2](https://commons.wikimedia.org/?curid=144209821), [3](https://commons.wikimedia.org/?curid=63266486), [4](https://commons.wikimedia.org/?curid=19059007), [5](https://commons.wikimedia.org/?curid=109826775), [6](https://commons.wikimedia.org/?curid=109826777) |
 | 두루미의 날개깃과 비행 중 뻗은 다리 / White primaries, dark secondaries and trailing legs | [1](https://commons.wikimedia.org/?curid=157261866), [2](https://commons.wikimedia.org/?curid=157261297), [3](https://commons.wikimedia.org/?curid=157259558) |
 | 재두루미의 연회색 날개와 붉은 얼굴 / Silvery wing coverts and red facial patch | [1](https://commons.wikimedia.org/?curid=117866459), [2](https://commons.wikimedia.org/?curid=177431379), [3](https://commons.wikimedia.org/?curid=44289635) |
+| 왜가리의 옆모습, 검은 눈썹깃과 가슴 줄무늬 / Grey heron profile, black crest and breast streaks | [1](https://commons.wikimedia.org/?curid=155288122), [2](https://commons.wikimedia.org/?curid=141431141), [3](https://commons.wikimedia.org/?curid=71587902) |
+| 얕은 물에서의 자세와 돌, 물가의 풀 / Shallows, stones, bank plants and stance | [1](https://commons.wikimedia.org/?curid=155193419), [2](https://commons.wikimedia.org/?curid=42534541), [3](https://commons.wikimedia.org/?curid=108112611) |
+| 왜가리 날개의 회색 덮깃과 검은 깃 끝, 비행 자세 / Grey coverts, dark flight feathers and flight posture | [1](https://commons.wikimedia.org/?curid=51995455), [2](https://commons.wikimedia.org/?curid=51912164), [3](https://commons.wikimedia.org/?curid=73792044) |
 | 산양의 목덜미와 앞다리 무늬, 뿔과 귀 / Coat markings, horns and ears on a long-tailed goral | [1](https://commons.wikimedia.org/?curid=70048693), [2](https://commons.wikimedia.org/?curid=70048692), [3](https://commons.wikimedia.org/?curid=70048694) |
 | 산양의 풀 뜯는 자세 / Lowered neck while browsing | [1](https://commons.wikimedia.org/?curid=1285959) |
+
+왜가리는 부산의 연못과 안산 갈대습지 등 한반도 여러 물가에서 찍은 사진을 참고했다. 이 사진들은 새의 생김새와 자세를 보여 준다. 서부 초소의 작은 물웅덩이와 새의 출현은 게임에서 만든 장면이다.
+
+Photographs taken at ponds and streams, including a pond in Busan and reed wetlands in Ansan, guide the bird's shape and posture. The pool at the fictional western post and the visit of this bird are illustrative. The photographs do not document a sighting there.
 
 [유네스코 강원생태평화 생물권보전지역](https://www.unesco.org/en/mab/gangwon-eco-peace)의 동부 산악 지형 설명을 참고했다. 산양은 [동물다양성정보망](https://animaldiversity.org/accounts/Naemorhedus_caudatus/)이 소개한 어깨높이 55~80cm 범위에서 약 73cm로 그렸다. 국립생태원에서 찍은 사진에서는 뿔의 마디와 목의 흰 털, 발굽 위의 밝은 털을 살폈다. 바위와 산양이 고개를 돌리는 거리는 연출이다.
 
@@ -191,6 +198,20 @@ The 2017 photograph outside the restaurant shows a white jacket, dark trousers, 
 | 신호봉을 들어 올린 자세 / Raised baton | [Commons 57298497](https://commons.wikimedia.org/?curid=57298497) |
 | 팔을 뻗은 자세 / Extended arm | [Commons 57298493](https://commons.wikimedia.org/?curid=57298493) |
 | 도로 가장자리 보도에서의 자세 / Posture on the pavement beside a road | [Commons 21298460](https://commons.wikimedia.org/?curid=21298460) |
+
+<a id="exhibition-stall"></a>
+
+### 평양 전람회장의 간식 매대 / Pyongyang trade fair stalls
+
+| 관찰한 부분 / Features | 2014년 9월 사진 / September 2014 photographs |
+| --- | --- |
+| 천막 끝단, 세 칸 진열장과 뒤 선반, 두 판매원의 차림, 오른쪽 손수레 / Scalloped edge, cases, shelves, clothing and trolley | [매대 / Counter](https://commons.wikimedia.org/?curid=36440020) |
+| 이동식 천막, 탁자와 컵 / Temporary canopies, tables and cups | [1](https://commons.wikimedia.org/?curid=36440024), [2](https://commons.wikimedia.org/?curid=36440008) |
+| 전시관과 앞뜰, 은빛 구가 있는 전자공업관과 야외 전시의 관계 / Grounds, outdoor displays and the silver sphere | [1](https://commons.wikimedia.org/?curid=36440022), [2](https://commons.wikimedia.org/?curid=36440023), [3](https://commons.wikimedia.org/?curid=36440026) |
+
+사진은 3대혁명전시관에서 열린 제10차 평양가을철국제상품전람회 당시 모습이다. 사진에 나온 매대의 정확한 위치는 확인되지 않았다. 게임에서는 [전자공업관](https://www.openstreetmap.org/way/42416733) 앞뜰의 계단과 경사로, 보행로를 피해 배치했다. 색과 포장, 동작은 직접 만들었다.
+
+These photographs show the tenth autumn trade fair at the Three Revolutions Exhibition. The exact location of the counter is unknown. The game places it on the [Electronics Hall](https://www.openstreetmap.org/way/42416733) forecourt, clear of the stairs, ramps and footpaths. Colours, packaging and gestures are original interpretations.
 
 <a id="wonsan-fishing"></a>
 ### 원산 방파제와 낚시 / Wonsan causeway and angling

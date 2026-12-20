@@ -91,6 +91,8 @@ const shared = new Map(Object.entries({
 // Runtime-loaded scripts, baked output and shared entry points have no
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
+  [/^public\/dmz\/(?:heron|border)\.js$/, ['dmz-heron']],
+  [/^public\/(?:app-ext\/north-fair\.js|north\/fair-stall\.bin)$/, ['north-fair']],
   // Streamed map pages and baked landmark models are addressed by
   // short pack names or hashes in the northern atlas.
   [/^(?:public\/north\/|scripts\/north\/|public\/app-ext\/north-world\.js)/, ['north-map']],
@@ -184,7 +186,7 @@ const terrain = ['korea-bike-paths-water.mjs', 'korea-ferries.mjs', 'port-boats-
 const blender = ['asset-watermark.mjs'];
 const imports = {
   'north-map.mjs': ['north-homes.mjs', 'north-pages.mjs', 'north-studies.mjs',
-    'north-wardrobe.mjs', 'north-cycles.mjs', 'north-park.mjs', 'north-waiting.mjs', 'north-signals.mjs', 'north-pier.mjs', 'dmz-border.mjs', 'dmz-cranes.mjs', 'dmz-goral.mjs'],
+    'north-wardrobe.mjs', 'north-cycles.mjs', 'north-park.mjs', 'north-waiting.mjs', 'north-signals.mjs', 'north-pier.mjs', 'north-fair.mjs', 'dmz-border.mjs', 'dmz-cranes.mjs', 'dmz-heron.mjs', 'dmz-goral.mjs'],
   'npc-gait.mjs': ['crowd-grip.mjs'],
 };
 // Only independent read-only simulations go in the two-worker lane. Timed

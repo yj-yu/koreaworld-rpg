@@ -639,9 +639,18 @@ export function createAutopilot(X) {
     const bOld = b ? idm(b[1], f ? f[1] : b[1], b[0] + (f ? f[0] + sp.length : 1e9), b[2].maxSpeed || v0) : 0;
     return aNew - aOld + POLITE * (bNew - bOld) > A_TH;
   }
-  // 방향지시등: 내 차 모형 네 귀퉁이에 호박색 등(차 모형에는 등 부품이 없다). 모형 뼈대(fleet root) 자식 순서는 건드리지 않게 장면에 따로 두고 행렬만 따라간다.
+  // 택시는 기존 렌즈를 직접 밝힌다. 나머지 차종은 차체 모서리의 보조등을 쓴다.
   let LB = null;
   function lamps(sig, t) {
+    const on = sig && (t * 3) % 2 < 1.2;
+    if (X.fleetTurn) {
+      const taxi = X.st.car.id === 'sedan_mid';
+      X.fleetTurn.value = taxi && on ? sig : 0;
+      if (taxi) {
+        if (LB) LB.g.visible = false;
+        return;
+      }
+    }
     const R = X.fleetRoot?.(), T = X.THREE;
     if (!R || !R.parent || !T) return;
     const m = R.children[R.children.length - 1];
@@ -656,7 +665,6 @@ export function createAutopilot(X) {
       for (const [x, z, a] of [[cx - hx, bb.min.z + 0.02, L], [cx - hx, bb.max.z - 0.02, L], [cx + hx, bb.min.z + 0.02, Rr], [cx + hx, bb.max.z - 0.02, Rr]]) { const k = new T.Mesh(geo, mat); k.position.set(x, y, z); g.add(k); a.push(k); }
       g.matrixAutoUpdate = false; R.parent.add(g); LB = { g, m, L, R: Rr };
     }
-    const on = sig && (t * 3) % 2 < 1.2;
     LB.g.visible = !!(R.visible && on);
     if (LB.g.visible) { LB.g.matrix.copy(R.matrixWorld); for (const k of LB.L) k.visible = sig !== 2; for (const k of LB.R) k.visible = sig !== 1; }
   }
@@ -1061,5 +1069,5 @@ export function createAutopilot(X) {
     signal(e, rem, spd, dt);
     c.ai.st = steer; c.ai.a = min(1, acc); c.ai.b = brk;
   }
-  return { set, update, nbrs, X, laneRange, busOf, idle() { if (LB?.g.visible) LB.g.visible = false; AP.sig = 0; }, get on() { return AP.on; }, AP };
+  return { set, update, nbrs, X, laneRange, busOf, idle() { if (X.fleetTurn) X.fleetTurn.value = 0; if (LB?.g.visible) LB.g.visible = false; AP.sig = 0; }, get on() { return AP.on; }, AP };
 }

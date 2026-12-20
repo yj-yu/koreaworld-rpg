@@ -3,7 +3,7 @@ import { BufferAttribute } from '../three-ns.js';
 
 const cars = /^(?:traffic-)?(?:sedan(?:_[cl]|_mid)?|suv(?:_c|_mid|_ev)?|kcar_box|pickup_ev|roadster(?:_open)?|cab_2s|hatch|taxi|ev)$/;
 // 플레이어 차량의 기존 후미등 표면만 제동 때 밝힌다. 교통 차량은 aSig를 쓴다.
-export const fleetBrake = { value: 0 }, fleetNight = { value: 0 };
+export const fleetBrake = { value: 0 }, fleetNight = { value: 0 }, fleetTurn = { value: 0 };
 const fleetMaterials = new WeakMap();
 export function finishCar(m, g, id, part) {
   const car = cars.test(id);
@@ -37,13 +37,14 @@ export function finishCar(m, g, id, part) {
   m.onBeforeCompile = shader => {
     prev(shader);
     shader.uniforms.fleetNight = fleetNight;
+    shader.uniforms.fleetTurn = fleetTurn;
     shader.uniforms.fleetBrake = part ? fleetBrake : { value: 0 };
     // #include를 기준으로 선언을 넣는다. 빌드에서 독립 문자열 양끝의 줄바꿈은 사라진다.
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aCoat; flat varying float vCoat; varying vec2 vLamp;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCoat=aCoat;vLamp=position.xy;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float fleetBrake,fleetNight; flat varying float vCoat; varying vec2 vLamp;')
+      .replace('#include <common>', '#include <common>\nuniform float fleetBrake,fleetNight,fleetTurn; flat varying float vCoat; varying vec2 vLamp;')
       .replace('#include <lights_physical_fragment>', finish);
   };
   return m;
@@ -71,7 +72,11 @@ if(vCoat>.5){
       if(edge<1.)diffuseColor.rgb=vec3(.016);
       led*=float(edge<.84&&(q.y>.54||x>1.07||front&&q.y<.27&&abs(fract(x*12.)-.5)<.31));
     }
-    totalEmissiveRadiance+=led*(front?vec3(.78,.91,1.)*(.44+2.8*fleetNight):
+    // The fleet model is rotated by pi relative to its root. Positive local X is left.
+    if(x>.54 && (fleetTurn==3. || fleetTurn==(vLamp.x>0.?1.:2.))){
+      diffuseColor.rgb=vec3(.93,.22,.006);
+      totalEmissiveRadiance+=led*vec3(1.65,.42,.006);
+    }else totalEmissiveRadiance+=led*(front?vec3(.78,.91,1.)*(.44+2.8*fleetNight):
       vec3(.10,.001,.003)+vec3(.28,.002,.005)*fleetNight+vec3(1.28,.003,.021)*fleetBrake);
   }
 #endif

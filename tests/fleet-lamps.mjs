@@ -30,6 +30,14 @@ for (const id of Object.keys(pack.models)) {
   const body = fleet.root.getObjectByName('body');
   assert.equal(body.material.defines.FLEET_LED, 1);
   const { position, aCoat } = body.geometry.attributes;
+  if (id === 'sedan_mid') {
+    // The taxi lens must meet its dark trim along the entire swept strip.
+    const vertex = i => [position.getX(i), position.getY(i), position.getZ(i)].join(',');
+    const trim = new Set();
+    for (let i = 0; i < position.count; i++) if (!aCoat.getX(i)) trim.add(vertex(i));
+    for (let i = 0; i < position.count; i++) if (aCoat.getX(i) === 3)
+      assert.ok(trim.has(vertex(i)), 'taxi headlight separated from fascia at ' + vertex(i));
+  }
   const sides = new Set();
   for (let i = 0; i < position.count; i++) {
     const lens = aCoat.getX(i);

@@ -602,7 +602,7 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
   { const { restNearest } = await import('../public/lib/ev-charge.js'), S = [{ id: 0, x: 1000, z: 0 }, { id: 1, x: 0, z: 5000 }, { id: 2, x: 40000, z: 0 }];
     assert.equal(restNearest(S, 0, 0, 30000).id, 0); assert.equal(restNearest(S, 0, 4000, 30000).id, 1); assert.equal(restNearest(S, 90000, 0, 30000), null); assert.equal(restNearest([], 0, 0, 1), null);
     const RJ = JSON.parse(fs.readFileSync('public/props/rest-areas.json', 'utf8')); assert.ok(RJ.sites.length > 100 && RJ.sites.every(q => q.o.length === 2 && q.n.length === 2 && Number.isFinite(q.d)));
-    const PJ = fs.readFileSync('public/phone/phone.js', 'utf8'); assert.match(PJ, /roadView\(\) \+ evCard\(\) \+ restCard\(\) \+/); assert.match(PJ, /st\.mode !== 'drive'/); }
+    const PJ = fs.readFileSync('public/phone/phone.js', 'utf8'); assert.match(PJ, /roadView\(\) \+ evCard\(\) \+ fuelCard\(\) \+ restCard\(\) \+/); assert.match(PJ, /for \(const k of \['fuelStations', 'fuelStationsOsm'\]\) for \(const q of G\[k\]\?\.drawn\?\.\(\) \|\| \[\]\)/); const PH = JSON.parse(fs.readFileSync('public/data/phone.json', 'utf8')); assert.ok(PH.t?.fuelLeft || PH.fuelLeft || JSON.stringify(PH).includes('\"fuelLeft\"')); assert.match(PJ, /st\.mode !== 'drive'/); }
   // 휴게소 건물 앞 차양 아래를 걸으면 먹거리 매장(J.menu.restFood, 전국 평균 값)
   { const p0 = { x: st.pos.x, z: st.pos.z }, { restFront } = await import('../public/lib/ev-charge.js');
     const L = new Map([[1, { ox: 0, oz: -15, ux: 1, uz: 0, nx: 0, nz: 1, lu0: -30, lu1: 30, nA: 0, fu: 0, fn: 20, fw: 40 }]]);

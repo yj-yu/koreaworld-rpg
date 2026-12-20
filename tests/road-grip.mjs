@@ -56,9 +56,13 @@ console.log('road-grip OK', rate(1).toFixed(3), rate(.2).toFixed(3));
   { const { idleUse, IDLE } = await import('../public/app-ext/fleet.js'); assert.equal(IDLE.Lh, .9); const l10 = idleUse(600, 'sedan_c'); assert.ok(l10 >= .13 && l10 <= .17, String(l10));
     assert.ok(idleUse(600, 'scooter_125') < l10 / 3 && idleUse(600, 'truck_1t') > l10); assert.equal(idleUse(-1, 'sedan_c'), 0);
     assert.match(src, /if \(fuelOn && !c\.speed && !c\.wrecked && c\.fuel > 0\) c\.fuel = max\(0, c\.fuel - idleUse\(dt, currentId\)\);/); }
+  // 더위(fueleconomy.gov: 아주 더운 날 에어컨 연비 25 % 넘게 감소): 25도 그대로, 30도 10 %, 35도 이상 20 %, 전기차도
+  { const { hotK, FUEL_HOT, battUse: bu } = await import('../public/app-ext/fleet.js'); assert.equal(hotK(25), 1); assert.equal(hotK(NaN), 1); assert.equal(hotK(-5), 1);
+    assert.ok(Math.abs(hotK(30) - 1 / .9) < 1e-9 && Math.abs(hotK(40) - 1.25) < 1e-9 && Math.abs(hotK(36, 1) - 1.25) < 1e-9); assert.deepEqual(FUEL_HOT.t, [25, 35]);
+    assert.ok(Math.abs(fuelUse(12000, 35) - 1.25) < 1e-9); assert.ok(Math.abs(bu(5500, 35) - 1.25) < 1e-9); }
   assert.equal(fuelUse(40000, 25, 'scooter_125'), 1); assert.equal(fuelUse(12000, 25, 'sedan_c'), 1); assert.ok(NO_FUEL.has('suv_ev') && NO_FUEL.has('ambulance') && !NO_FUEL.has('sedan_c'));
   const specs = JSON.parse(fs.readFileSync('public/data/world-static.json')).fleetSpecs.map(r => r[0]); for (const k of [...NO_FUEL, ...Object.keys(KML)]) assert.ok(specs.includes(k), k);
-  assert.match(src, /c\.vid = currentId; const fuelOn = !c\.raceMode && !c\.raceLock && !NO_FUEL\.has\(currentId\);/);
+  assert.match(src, /c\.vid = currentId; const fuelOn = !parked && !c\.raceMode && !c\.raceLock && !NO_FUEL\.has\(currentId\);/);
   console.log('fuel OK'); }
 // 연료 눈금: 속도계 안 작은 글자, 연료 차만, 10 % 이하 빨강, 안 쓰는 차면 숨김
 { const { fuelGauge } = await import('../public/app-ext/fleet.js');

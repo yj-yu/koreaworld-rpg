@@ -1,0 +1,128 @@
+"""Create offline review archives from known inputs. No deployment or signing."""
+import argparse
+import hashlib
+import json
+import plistlib
+import stat
+import tempfile
+import zipfile
+from pathlib import Path, PurePosixPath
+
+ROOT = Path(__file__).resolve().parents[2]
+OUT = ROOT / "out"
+APP = "KO-OP-Beon"
+TARGETS = {"macOS": "Mac", "Windows": "Windows", "Linux": "Linux"}
+
+
+def check(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+class Archive:
+    def __init__(self, z, folder):
+        self.z = z
+        self.folder = folder
+        self.digests = {}
+
+    def put(self, path, data, executable=False):
+        path = str(path)
+        name = PurePosixPath(path)
+        check(path and not name.is_absolute() and ".." not in name.parts and "\\" not in path and ":" not in path
+              and name.as_posix() == path and path not in self.digests, "Invalid or duplicate entry " + path)
+        check(not any(p.startswith(".") and p != ".gdignore" for p in name.parts), "Hidden file " + path)
+        info = zipfile.ZipInfo(self.folder + "/" + path, (2020, 1, 1, 0, 0, 0))
+        info.create_system = 3
+        info.external_attr = (stat.S_IFREG | (0o755 if executable else 0o644)) << 16
+        self.z.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
+        self.digests[path] = hashlib.sha256(data).hexdigest()
+
+    def add(self, folder, path, dest=None, executable=False, expected=None):
+        file = folder / path
+        check(file.is_file() and not file.is_symlink() and file.resolve().is_relative_to(folder.resolve()),
+              "Missing or invalid input " + path)
+        data = file.read_bytes()
+        if expected is not None:
+            check(hashlib.sha256(data).hexdigest() == expected, "Changed input " + path)
+        self.put(dest or path, data, executable)
+
+    def checksums(self):
+        self.put("SHA256SUMS", "".join(f"{digest}  {name}\n" for name, digest in sorted(self.digests.items())).encode())
+
+
+def app_bundle(bundle, arc):
+    # Keep authorities and signatures from the Godot export. Place extra
+    # packages beside the app instead of changing anything in Contents.
+    prefix = APP + ".app/Contents/"
+    with zipfile.ZipFile(bundle) as z:
+        plist = plistlib.loads(z.read(prefix + "Info.plist"))
+        check(plist["CFBundleExecutable"] == APP, "Incorrect executable name")
+        exe = prefix + "MacOS/" + APP
+        check(exe in z.namelist() and prefix + "Resources/" + APP + ".pck" in z.namelist(),
+              "Incomplete app bundle")
+        for info in z.infolist():
+            if info.is_dir():
+                continue
+            check(info.filename.startswith(prefix) and not stat.S_ISLNK(info.external_attr >> 16), "Invalid Mac entry")
+            arc.put(info.filename, z.read(info), info.filename == exe)
+
+
+def rules(source, arc, prefix):
+    # The staging command copies only these shared modules. No user records,
+    # shell environment, credentials or local tools are part of an archive.
+    files = json.loads((ROOT / "tools/pc/runtime-files.json").read_bytes())
+    for item in [*files, "package.json", ".gdignore", "tools/pc/area.json"]:
+        path = "simulation/" + item
+        arc.add(source, path, prefix + path)
+
+
+def preview(target, arc):
+    source = OUT / "pc-export" / target
+    if target == "macOS":
+        app_bundle(source / (APP + ".zip"), arc)
+    else:
+        arc.add(source, APP + (".exe" if target == "Windows" else ".x86_64"), executable=True)
+        arc.add(source, APP + ".pck")
+    for path in ("README.md", "data/scene.json", "data/.gdignore", "licenses/Godot.txt"):
+        arc.add(source, path)
+    for file in sorted((source / "source").iterdir()):
+        if file.suffix in {".gd", ".gdshader", ".tscn", ".godot"} or file.name == "export_presets.cfg":
+            arc.add(source, "source/" + file.name)
+    scene = json.loads((source / "data/scene.json").read_bytes())
+    entries = [scene[k] for k in ("tile", "context", "banks", "props", "replay")]
+    entries.extend(asset for variants in scene["assets"].values() for asset in variants.values())
+    for item in entries:
+        arc.add(source / "data", item["path"], "data/" + item["path"], expected=item["sha256"])
+    rules(source, arc, "")
+    runtime = "simulation/" + ("node.exe" if target == "Windows" else "node")
+    if (source / runtime).exists():
+        arc.add(source, runtime, executable=True)
+        arc.add(source, "licenses/Node.txt")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("target", choices=TARGETS.keys())
+    args = parser.parse_args()
+    label = TARGETS[args.target]
+    folder = APP + "-" + label
+    directory = OUT / "pc-export"
+    directory.mkdir(parents=True, exist_ok=True)
+    final = directory / (folder + ".zip")
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        output = Path(tmp) / final.name
+        with zipfile.ZipFile(output, "w") as z:
+            arc = Archive(z, folder)
+            preview(args.target, arc)
+            for name in ("LICENSE", "LICENSE-DATA.md", "NOTICE", "docs/ASSETS.md"):
+                arc.add(ROOT, name, "licenses/" + name)
+            arc.add(ROOT, "docs/CLIENTS.md")
+            arc.checksums()
+        with zipfile.ZipFile(output) as z:
+            check(z.testzip() is None, "Invalid ZIP")
+        output.replace(final)
+    print("Verified", final.name, final.stat().st_size, "bytes")
+
+
+if __name__ == "__main__":
+    main()

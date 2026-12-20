@@ -2596,6 +2596,7 @@
   "{p} 벤치에 앉아서 책 읽는 오후 📚": "An afternoon reading on a bench at {p} 📚",
   "{p} 쪽에서 {a}이야. 이따 {x} 일정 있어.": "I'm {a} around {p}. I have {x} later.",
   "{p} 하차 완료, {n}까지 {f} 결제했어요. 좋은 하루 되세요!": "{p} drop off done, paid {f} to {n}. Have a nice day!",
+  "{p} 중간 하차, {n}까지 {d} 남았어요": "{p} got out early, {d} left to {n}",
   "{p}까지 몇 정거장이더라.": "How many stops to {p} again?",
   "{p}에서 만나기로 했어요.": "Agreed to meet at {p}.",
   "{p}에서 잠깐 쉬는 중. 오늘 하늘 좋다 #서울 #{d}": "Taking a short break at {p}. Nice sky today #Seoul #{d}",
@@ -15542,5 +15543,7 @@
 "돈가스": "Pork cutlet",
 "가까운 휴게소": "Nearest rest area",
 "고속도로 휴게소": "Expressway rest area",
-"주유, 충전, 먹거리": "Fuel, charging, food"
+"주유, 충전, 먹거리": "Fuel, charging, food",
+"연료 {p} %": "Fuel {p} %",
+"3 km 안에 보이는 주유소가 없어요. 큰길가 주유소 간판을 찾거나 지도에서 주유소를 검색해 보세요": "No gas station in sight within 3 km. Look for a station sign on a main road or search the map for one"
 }

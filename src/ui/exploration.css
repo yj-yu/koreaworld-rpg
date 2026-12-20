@@ -87,7 +87,7 @@ html body.explore #hud:not(.xp)::before, html body.explore #hud:not(.xp) :is(.t,
 html body.explore #hud:not(.xp) #where {
   box-sizing: border-box; margin: 0; width: fit-content; max-width: 100%; border-radius: 12px;
   padding: 3px 8px; font-size: 12px; font-weight: 650; color: #fff; background: #0a1421ca;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
 }
 .explore #where::before, .explore #npc-life-btn::before {
   content: ''; display: inline-block; width: 1.12em; height: 1.12em; vertical-align: -.15em;
@@ -130,7 +130,8 @@ html body.explore #npc-life-btn {
 }
 .explore #hud-me .hm-a[data-route] .hm-d { anchor-name: --route-distance; }
 html body.explore:has(#hud-me:not([hidden]) .hm-a[data-route]) #npc-life-btn {
-  top: calc(var(--hud-top) + 54px) !important;
+  /* Keep Follow on the distance row when the district wraps above it. */
+  top: max(var(--hud-top) + 54px, var(--follow-y, 0px) - 27px) !important;
   left: calc(var(--edge-x) + 135px) !important;
   left: calc(anchor(--route-distance right, calc(var(--edge-x) + 125px)) + 10px) !important;
 }
@@ -219,7 +220,6 @@ body.explore:has(#hud.xp) :is(#npc-life-btn,#god-vg) { visibility: hidden; }
 html body.explore.mb-land #hud.xp {
   width: min(300px, 100vw - 234px); max-height: calc(100dvh - var(--hud-top) - 140px);
 }
-html body.explore.mb-touch #hud:not(.xp) #where { white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
 body.explore.mb-touch #hud:not(.xp) #hud-me .hm-a { font-size: 12px; }
 
 html body.explore #life-pill {
