@@ -18,7 +18,9 @@ import { createKoreaStreamer } from '../src/korea-stream.js';
 
 const manifest = JSON.parse(fs.readFileSync('public/chunks/manifest.json', 'utf8'));
 const O = manifest.origin, toXZ = (lat, lon) => [(lon - O.lon) * O.kx, -(lat - O.lat) * O.kz];
-const SITES = [['taehwa', 35.51426, 129.33943], ['geumho', 35.91175, 128.63424], ['yeongsan', 35.16268, 126.85181], ['gapcheon', 36.37256, 127.39347]].map(([id, la, lo]) => {
+// taehwa: the 316 m, 22 m wide Taehwa river bridge. The first spot (35.51426, 129.33943, 4 km south) was no river bridge: the old packs
+//   flagged 21 roads of that chunk, alleys included, as bridges, and the refit to the surveyed bridge outlines (2026-12-19) cleared them
+const SITES = [['taehwa', 35.55127, 129.32339], ['geumho', 35.91175, 128.63424], ['yeongsan', 35.16268, 126.85181], ['gapcheon', 36.37256, 127.39347]].map(([id, la, lo]) => {
   const [x, z] = toXZ(la, lo);
   return { id, x, z, TX: Math.floor(x / CHUNK_SIZE), TZ: Math.floor(z / CHUNK_SIZE), raws: [] };
 });
