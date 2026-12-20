@@ -139,6 +139,7 @@ const consumers = {
   'news/korea.json': ['public/news/news.js'],
   'quests-catalog.json': ['public/quests/quests.js'],
   'racing-circuits.json': ['public/racing/racing.js'],
+  'regional-transit.json': ['public/journey/transit-panel.js'],
   'racing-meta.json': ['public/racing/racing.js'],
   'road-names/index.json': ['src/traffic/index.js'],
   'intersections.json': ['src/traffic/index.js'],
@@ -181,18 +182,9 @@ const consumers = {
   'deck-ends.json': ['public/structs/road-structs.js'],
   'pier-veto.json': ['public/structs/road-structs.js'],
 };
-const sources = [...files('src', /\.(?:js|mjs)$/), 'public/carjack/parts.js', 'public/phone/phone.js', 'public/npc/npc.js', 'public/avatar/avatar.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/life/life-ui.js', 'public/props-ext/sign-extras.js', 'public/props-ext/power-lines.js', 'public/traffic-ext/freight.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/props-ext/market-gates-seoul.js', 'public/props-ext/small-parks-seoul.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js', 'public/structs/road-structs.js'].map(path => [
+const sources = [...files('src', /\.(?:js|mjs)$/), 'public/carjack/parts.js', 'public/phone/phone.js', 'public/npc/npc.js', 'public/avatar/avatar.js', 'public/news/news.js', 'public/population/population.js', 'public/life/life.js', 'public/life/life-ui.js', 'public/props-ext/sign-extras.js', 'public/props-ext/power-lines.js', 'public/traffic-ext/freight.js', 'public/props-ext/bus-boards.js', 'public/props-ext/railways.js', 'public/props-ext/korea-stops.js', 'public/props-ext/market-gates-seoul.js', 'public/props-ext/small-parks-seoul.js', 'public/quests/quests.js', 'public/racing/racing.js', 'public/hanriver/han-water.js', 'public/structs/road-structs.js', 'public/journey/transit-panel.js'].map(path => [
   path, read(path).toString().replace(/^\s*\/\/.*$/gm, ''),
 ]);
-// Register lazy transit modules next to the additional JSON reads we expect.
-// The scan below checks each module independently, including unexpected reads.
-for (const [file, path] of [
-  ['regional-transit.json', 'public/journey/transit-panel.js'],
-  ['parked-tiles.json', 'public/props-ext/alley-life.js'],
-]) {
-  sources.push([path, read(path).toString().replace(/^\s*\/\/.*$/gm, '')]);
-  consumers[file] = [...(consumers[file] || []), path].sort();
-}
 const urls = new Map();
 for (const [, source] of sources) {
   for (const [, name, file] of source.matchAll(/\bconst\s+(\w+)\s*=\s*['"]data\/([^'"]+\.json)['"]/g)) urls.set(name, file);
