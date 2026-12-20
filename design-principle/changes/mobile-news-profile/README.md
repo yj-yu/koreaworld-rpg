@@ -2,7 +2,7 @@
 
 ## 모바일 / Mobile
 
-| Before · main `5d4c28323` | After · `ffe79d3fc` | Diff |
+| Before, main `5d4c28323` | After, `ffe79d3fc` | Diff |
 | --- | --- | --- |
 | ![Before](mobile-before.png) | ![After](mobile-after.png) | ![Diff](mobile-diff.png) |
 
@@ -12,7 +12,7 @@ English, touch 390 × 664, Jung Sangguk, 11:08 in game, one unread news item. Bo
 
 ## 좁은 PC 창 / Narrow desktop
 
-| Before · main `5d4c28323` | After · `f45980a9b` | Diff |
+| Before, main `5d4c28323` | After, `f45980a9b` | Diff |
 | --- | --- | --- |
 | ![Before](pc-before.png) | ![After](pc-after.png) | ![Diff](pc-diff.png) |
 

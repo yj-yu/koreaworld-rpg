@@ -1,6 +1,6 @@
 # KO-OP CI
 
-[한국어](#최소-검사-원칙) · [English](#minimum-ci-coverage)
+[한국어](#최소-검사-원칙), [English](#minimum-ci-coverage)
 
 ## 최소 검사 원칙
 
@@ -19,14 +19,14 @@
 
 | 변경 또는 실행 방식 | 추가 검사 |
 |---|---|
-| UI, 번역, NPC 등 | 해당 기능을 검사하고 UI 관련 변경이면 한영 PC·모바일 조작도 검사 |
-| 렌더러, 카메라, 셰이더 | `npm run perf -- --render-only`로 PC·모바일 그리기 비용, 카메라, 시간대·차량 교체 시 GPU 메모리 확인 |
+| UI, 번역, NPC 등 | 해당 기능을 검사하고 UI 관련 변경이면 한영 PC,모바일 조작도 검사 |
+| 렌더러, 카메라, 셰이더 | `npm run perf -- --render-only`로 PC,모바일 그리기 비용, 카메라, 시간대,차량 교체 시 GPU 메모리 확인 |
 | 청크, 스트리밍, GPU 업로드 | `npm run perf -- --flight-only`로 세 방향의 짧은 비행 확인 |
 | 공통 엔진, 성능 검사 코드 또는 두 영역을 모두 변경 | 두 검사 각 1회 |
-| 매일 02:17 KST 또는 수동 `nightly` | 모든 기능의 대표 사례, UI 전체, 온라인 지형 표본, Blender, 장면·모바일·메모리 검사와 통과 후 짧은 비행 |
+| 매일 02:17 KST 또는 수동 `nightly` | 모든 기능의 대표 사례, UI 전체, 온라인 지형 표본, Blender, 장면,모바일,메모리 검사와 통과 후 짧은 비행 |
 | 수동 `full` | 원래 지역과 시뮬레이션 범위, 전체 지형, Blender, UI 전체, 장면 통과 후 방향별 600틱 장거리 비행 |
 
-[Full regression](full.yml)의 `scenes`는 장면·모바일·메모리만, `flight-stress`는 장거리 비행만 실행합니다. `diagnostic`은 전체 Node 검사와 장면 검사를 실행하고 장면 실패 시에도 짧은 비행을 시도합니다. 로컬 Node 검사는 `npm run ci:nightly`와 `npm run ci:full`로 비교합니다. 온라인 지형을 별도로 재현하려면 `node scripts/ci-tests.mjs terrain nightly` 또는 `node scripts/ci-tests.mjs terrain full`을 실행합니다.
+[Full regression](full.yml)의 `scenes`는 장면,모바일,메모리만, `flight-stress`는 장거리 비행만 실행합니다. `diagnostic`은 전체 Node 검사와 장면 검사를 실행하고 장면 실패 시에도 짧은 비행을 시도합니다. 로컬 Node 검사는 `npm run ci:nightly`와 `npm run ci:full`로 비교합니다. 온라인 지형을 별도로 재현하려면 `node scripts/ci-tests.mjs terrain nightly` 또는 `node scripts/ci-tests.mjs terrain full`을 실행합니다.
 
 **머지 조건**은 그대로입니다. 최신 `main`과 현재 PR 커밋을 합친 결과에서 Quality Gate CI의 `verify`가 통과한 뒤에만 머지합니다. 새 커밋을 올리면 그 결과를 다시 확인합니다. UI/UX 변경에는 [AGENTS.md 6.1절](../../AGENTS.md#61-uiux-변경-필수-지침)의 승인도 필요합니다.
 
