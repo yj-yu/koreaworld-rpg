@@ -7,6 +7,8 @@
 //     (god/body.js settleWallet adv, 저장 칸 seoulworld-rpg.wage.v1). 그래서 월급을 두 번 받지 않는다.
 //   여가, 이웃 만남, 출퇴근, 집에서 쉬기: 경험치만, 돈 0원. 식사, 카페, 장보기: 가게에서 낸 값 그대로(결제 때 이미 지갑에서 나감).
 import { payOf, IND_PAY, SELF } from '../god/body.js';
+import { earns } from '../lib/kr-occupation.js';
+export { NOJOB } from '../lib/kr-occupation.js';
 import { holidayOf } from '../lib/kr-holidays.js';
 
 export const MIN_WAGE = 10320, MONTH_H = 209, NEAR_WORK = 150;
@@ -17,9 +19,9 @@ export const minWageAt = (t = Date.now()) => { const d = new Date(t + 9 * 36e5).
 const OCC = [[/관리자|임원|대표이사/, 1.9], [/판매|영업|계산원|점원|모집인|설계사|텔레마케터/, .8], [/단순|경비|청소|포장|배달|운반|가사|돌봄|주차/, .6],
   [/음식|조리|서빙|바텐더|바리스타|미용|숙박|여행|서비스/, .65], [/변호사|의사|약사|회계사|교수|교사|연구원|개발|프로그래머|기술자|전문가|엔지니어|관제사|컨설턴트|보안/, 1.3],
   [/사무|비서|경리|총무|상담원|접수|행정|부사관|공무원/, 1.1], [/운전|조작원|장치조작|조립|기계|정비|설치/, .9], [/기능|기사|용접|건설/, .95]];
-export const NOJOB = /무직|은퇴|구직|주부|학생|해당없음|^없음$/;
 export function hourly(n) {
   const mw = minWageAt(); if (!n) return mw;
+  if (!earns(n)) return 0;
   /* '음식숙박 서비스'처럼 산업 이름이 앞에 오면 월급에 이미 산업 비가 있어서 직업 비는 뒤의 직업 대분류만 본다(산업 낱말로 두 번 깎지 않게) */
   const o = String(n.occupation || ''), w = o.split(' '), job = IND_PAY[w[0]] && w.length > 1 ? w.slice(1).join(' ') : o;
   const k = OCC.find(([re]) => re.test(job))?.[1] ?? 1;

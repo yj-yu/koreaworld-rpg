@@ -4,6 +4,7 @@
 //   생산, 기능, 운전직은 7:30 ~ 8:30 출근, 그중 약 12 %는 밤 근무(22:00 ~ 6:00), 판매, 음식, 서비스는 10:00 ~ 13:00에 시작하는
 //   교대(21:00 무렵까지), 사무직은 8:30 ~ 9:30에 사람마다 20분 안팎을 더한다. 일하는 길이(점심 포함)는 구운 일과의 길이를 지킨다.
 //   퇴근해 집에 온 뒤의 저녁은 집에서, 60세 이상은 일하는 날 밤 카페에 들르지 않는다.
+import { NO_WORKPLACE } from '../lib/kr-occupation.js';
 const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const u01 = (s, k) => (hash(s + ':' + k) % 10007) / 10007;
 const r5 = h => Math.round(h * 12) / 12; // 5분 단위
@@ -39,12 +40,11 @@ function night(n, ev) {
 // 12차 비평: 일이 없는 사람(무직, 은퇴, 구직 중)에게도 직장 앵커와 '직장에서 점심'이 있었고(택시 앱이 '직장'을 꽂음),
 //   장보기 43칸이 모두 자기 집을 가리켰다. 직장 앵커를 지우고 그 칸은 집 가까운 역 둘레(1.5 km 안, 역 앞 상가, 단순화)나 집으로,
 //   장보기는 집 가까운 역 둘레 상가로 옮긴다 (실제 가게 하나를 고른 것은 아님, 추정)
-const NOJOB = /무직|은퇴|구직/;
 const mll = (a, b) => Math.hypot((a.lat - b.lat) * 111e3, (a.lon - b.lon) * 88.4e3);
 export function roleDay(plan, n) {
   const A = n?.anchors;
   if (!Array.isArray(plan) || !A?.home) return plan;
-  const near = A.shelter && mll(A.home, A.shelter) <= 1500 ? 'shelter' : 'home', idle = NOJOB.test(n.occupation || '');
+  const near = A.shelter && mll(A.home, A.shelter) <= 1500 ? 'shelter' : 'home', idle = !n.sim?.wageMan && NO_WORKPLACE.test(n.occupation || '');
   if (idle) delete A.work;
   if (!idle && !plan.some(r => r[2] === 'errand_shop' && r[3] === 'home')) return plan;
   return plan.map(r => {

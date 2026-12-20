@@ -29,10 +29,10 @@ export function createDirectory({ areas, origin }, tables, { citizens }, routine
       const point = i => xy(area.stops[(seed + i) % area.stops.length]);
       const n = regionalize(base, { sido: area.sido, sigungu: area.district, ...point(0) },
         [], {}, hashString, [], names);
-      // 직업별 출근 시각과 사람마다의 차이 (work-day.js, 생활시간조사 기반 단순화): 이 지역 직업과 id로
-      const planW = varyDay(routines.plans[base.uuid], { uuid, age: base.age, occupation: traits.occupation });
       const { home, work, leisure, shelter } = n.anchors;
       for (const [i, anchor] of [home, work, leisure, shelter].entries()) Object.assign(anchor, point(i));
+      // 이 지역의 집과 정류장을 배치한 뒤 일과를 맞춘다. 일하지 않는 사람은 직장에서 점심을 먹지 않는다.
+      const planW = varyDay(routines.plans[base.uuid], { uuid, age: base.age, occupation: traits.occupation, anchors: n.anchors });
       // Keep the local cast ID for this area only. Saves keep their original key.
       return Object.assign(n, { streetId: n.uuid, uuid, planW, planR, plan: rest ? planR : planW,
         occupation: traits.occupation, hobbies_and_interests: traits.hobbies.join(', '),

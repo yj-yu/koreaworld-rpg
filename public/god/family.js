@@ -5,12 +5,12 @@
 //   - 하루: 어른은 같은 성별, 비슷한 나이, 같은 일 여부의 실제 시민 일과(routines.json)를 빌리고 집은 이 몸의 집으로 바꾼다.
 //     아이는 학교급별 등하교, 학원 시간표(추정)로 만든다. 거리 시민 체계(npc.js)가 이 일과대로 회사, 학교, 동네에 세운다.
 //   - 집에 있는 시간(famHomeAt)과 출근, 등교 길(famout.js)과 집 안(home.js)이 모두 이 일과 한 가지를 읽는다.
+import { earns } from '../lib/kr-occupation.js';
 import { familyOf, famPerson, spouseOf } from './body.js';
 
 const h32 = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
 const KID = { 남자: ['민준', '서준', '도윤', '예준', '시우', '하준', '주원', '지호', '지후', '준우', '건우', '현우', '유준', '우진', '선우'],
   여자: ['서연', '서윤', '지우', '서현', '민서', '하은', '하윤', '윤서', '지유', '지민', '채원', '수아', '지아', '지윤', '은서'] };
-const NOJOB = /은퇴|무직|주부|학생|해당없음|없음|구직/;
 const real = L => L.filter(c => !String(c.uuid).includes(':fam:')); /* 가족 시민 자신은 이름, 일과 재료에서 뺀다 (몇 번 불러도 같은 답) */
 const isHome = b => b?.[3] === 'home';
 export const planAt = (c, h) => c?.plan?.find(r => h >= r[0] && h < r[1]);
@@ -56,7 +56,7 @@ export function famCitizens(n, pool = [], o = {}) {
     }
     // 어른: 같은 성별, 비슷한 나이, 같은 일 여부의 실제 시민 일과를 빌린다
     const works = m.k === 'sp' ? !!sp?.work : !((m.k === 'mo' || m.k === 'fa' || m.k === 'gm') && (+n.age || 40) >= 40) && P.age < 65;
-    const cand = pool.filter(c => c.plan && c.uuid !== n.uuid && c.sex === P.sex && NOJOB.test(c.occupation || '') !== works)
+    const cand = pool.filter(c => c.plan && c.uuid !== n.uuid && c.sex === P.sex && earns(c) === works)
       .map(c => [Math.abs((+c.age || 40) - P.age), c]).sort((a, b) => a[0] - b[0]).slice(0, 6);
     const t = cand.length ? cand[h32(uuid) % cand.length][1] : null;
     /* 일하지 않는 사람의 'work' 일과(장보기, 점심)는 동네(가까운 역 둘레)에서. 빌린 시민의 회사로 가지 않는다 */

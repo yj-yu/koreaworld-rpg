@@ -3,6 +3,7 @@
 // advanced by the real calendar week so every player sees the same economy. Micro: revenue of each real storefront
 // from the baked chunk table, busy-ness by hour, day and weather. All shop figures are simulation estimates.
 import * as C from './econ-core.js';
+import { earns } from '../lib/kr-occupation.js';
 import { bokOf, isRestDay, lunarPhase } from '../lib/kr-holidays.js';
 import { dayType } from '../lib/shop-hours.js';
 import * as JR from './job-rules.js';
@@ -251,7 +252,7 @@ export async function createEconomy({ G, toast = () => {}, toLL, gu: guAt, regio
   const markWorked = () => { const l = lifeNow(); if (l?.done) jobDays.add(l.done); else try { localStorage.setItem(jobKey, String(kstNow().day)); } catch {} };
   const shopOpen = o => { const p = HOURS[o.id] || HOURS.TRADE, h = Math.floor(clk()); return p[h % 24] >= .1 && p[Math.floor(clk() + JR.span(o.hours) - .01) % 24] >= .1; };
   // 10차 비평: 일하는 사람이 근무 시간(지금부터 4시간 안에 일이나 출근길)에 알바를 잡지 않는다. 무직, 학생, 은퇴, 구직중은 된다
-  const freeJob = n => !n || /무직|학생|은퇴|구직|없음/.test(n.occupation || '') || n.age < 19;
+  const freeJob = n => !n || !earns(n) || n.age < 19;
   const dutyEnd = (n, h, hours) => {
     const rs = (n?.plan || []).filter(r => r[2] === 'work_focus' || (r[2] === 'commute_transit' && r[3] !== 'home' && !n.plan.some(q => q[2] === 'work_focus' && q[1] <= r[0])));
     const hit = rs.filter(r => [h, h + 24, h - 24].some(x => r[0] < x + hours && r[1] > x));

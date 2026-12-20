@@ -62,6 +62,7 @@
 같은 몸에 다시 깃들면 떠날 때 그대로입니다. 다만 떠나 있던 동안 그 사람은 스스로 살았습니다.
 
 - 6시간 넘게 떠나 있었다면 욕구를 그 사람의 마음 상태로 다시 맞춥니다.
+- 직업란의 `가사`는 집안일을 전담하는 역할입니다. 가사 도우미, 사무직과 연구직은 일하는 직업으로 셉니다. 구직 중인 시민과 가사 전담자에게는 직장 급여나 근무 수당이 붙지 않습니다. 학생은 학교 목적지를 그대로 사용합니다.
 - `settleWallet`은 떠난 시각 이후부터 돌아온 시각까지 지난 한국 시각 자정을 최대 92일치 셉니다. 자정을 넘기지 않으면 잔액을 그대로 둡니다. 해당 월의 생활비, 1일 주거비, 지급일의 급여와 저축, 추가 정산액을 추정하고 미리 받은 임금을 차감합니다. 잔액을 넘겨 쓰지 않습니다.
 
 ## 지켜야 할 것
@@ -124,6 +125,8 @@ Storage can reject a write at any time. This rollback handles synchronous failur
 On first entry, `seedOf` uses the home anchor and the relationship graph in `routines.json`. Friends, neighbors and coworkers recognize the new owner. Occupation and education inform skills. The psyche model informs needs. Family members are generated estimates based on the household type, with plausible names, ages and routines. They can send messages and share activities. You cannot possess them.
 
 [family.js](../public/god/family.js) recreates family members for remembered citizens. Adults borrow suitable schedules and children use estimated school and study hours. Nearby routes use [famout.js](../public/home/famout.js) for walking to and from home. The indoor and street scenes share the schedule and character meshes to avoid showing someone twice. A family member at home can sit, talk or join dinner. Hunger and energy follow the routine and meals. The shared meal memory lasts for this session.
+
+The occupation label `가사` describes a homemaker. Paid domestic help, office staff and researchers count as workers. Job seekers and homemakers receive no employment wages or shift advances. Students keep their school destination.
 
 The wallet is a model estimate. `monthOf` combines pay, deductions, household size, the citizen's share, regional costs and seasonal utilities. A working spouse can change the share but has no separate wallet. `walletOf` estimates the starting balance using time since payday. When a citizen returns, `settleWallet` counts KST midnights after departure through the instant of return, up to the last 92 days. Without a midnight crossing the balance stays unchanged. Each month uses its own daily costs, housing on the first, pay, savings and adjustments. Payday also accounts for advance wages. Cash limits spending. After a long absence, needs are estimated again. Your own character pauses while you are away.
 

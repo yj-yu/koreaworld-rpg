@@ -2,14 +2,14 @@
 // 저절로 생기는 작은 바람 몇 개. 하지 않아도 아무 일 없고(선택), 해 주면 작은 경험치가 붙는다.
 // 판정은 실제 놀이로만: 가게, 시민 대화가 보내는 koop:act 활동, 지갑이 늘어난 만큼, 집 근처에 머문 시간, 걸은 거리.
 // 20초에 한 번 목록을 다시 보고, 1초 점검은 소원 상자(wish.js)의 것을 같이 쓴다. 그리기 코드 없음.
+import { noWork } from '../lib/kr-occupation.js';
+export { noWork };
 const D = document;
 const G = () => window.__game;
 const L = s => window.__i18n?.tr?.(s) ?? s;
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
 // 화면 시계(미니맵 옆)와 같은 시각: __game.clockH, 없으면 깃든 시민의 일과 시계, 그것도 없으면 실제 한국 시각
 const hourKST = () => { const c = G()?.clockH?.(), s = G()?.npc?.simH; return c >= 0 ? c : Number.isFinite(s) ? s % 24 : (new Date().getUTCHours() + 9) % 24; }; // 하나의 게임 시계 (ui/menu.js clockH)
-// 일하는 사람인가: 직업이 없거나(무직) 65세 이상, 20세 미만이면 퇴근, 회사 소원(w: 1)을 내지 않는다
-export const noWork = n => !n?.occupation || /무직/.test(n.occupation) || n.age >= 65 || n.age < 20;
 const seen = new Map(); // `${uuid}:${id}` -> 이룬 시각 (30분 동안 같은 소원은 다시 내지 않는다)
 
 /** box: 붙일 자리(div), J: wishes.json, n: 깃든 시민. 반환 { tick(p, steps), stop(), count() } */
