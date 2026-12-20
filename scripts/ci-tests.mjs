@@ -163,7 +163,9 @@ function changedFiles(base) {
 
 // Run the near/far pedestrian frame budget on an otherwise idle runner.
 export function phaseFor(name) {
-  if (['regional-beach-nights.mjs', 'regional-daejeon-eunhaeng.mjs', 'regional-hwaseong-walls.mjs', 'korea-evening-home.mjs'].includes(name)) return 'isolated';
+  // Every test that asserts a citizen budget in ms a frame belongs here: beside a second worker the same code measured 1.2 to 2.2 ms.
+  if (['regional-beach-nights.mjs', 'regional-daejeon-eunhaeng.mjs', 'regional-hwaseong-walls.mjs', 'korea-evening-home.mjs',
+    'korea-crowd-time.mjs', 'regional-beach-walkers.mjs', 'regional-night-crowd.mjs', 'regional-weekday-evening.mjs'].includes(name)) return 'isolated';
   // These read-only simulations can overlap the build once timing is over.
   if (['autopilot-drive.mjs', 'sidewalk-props.mjs', 'regional-taxi-stands.mjs',
     'regional-ktx-taxi-queue.mjs'].includes(name)) return 'world';

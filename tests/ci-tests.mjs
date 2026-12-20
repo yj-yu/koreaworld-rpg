@@ -24,6 +24,7 @@ assert.deepEqual(regressionGroups(probes, true), [probes.slice(0, 1), probes.sli
 assert.deepEqual(regressionGroups(probes, false), [[], probes]);
 assert.equal(phaseFor('korea-evening-home.mjs'), 'isolated');
 assert.equal(phaseFor('regional-daejeon-eunhaeng.mjs'), 'isolated');
+for (const t of ['korea-crowd-time', 'regional-beach-walkers', 'regional-night-crowd', 'regional-weekday-evening']) assert.equal(phaseFor(t + '.mjs'), 'isolated', t + ' has a ms a frame budget');
 assert.equal(phaseFor('autopilot-drive.mjs'), 'world');
 assert.equal(phaseFor('sidewalk-props.mjs'), 'world');
 assert.equal(phaseFor('regional-fuel-traffic.mjs'), 'remaining');
