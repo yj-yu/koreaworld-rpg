@@ -586,7 +586,9 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
     assert.ok(toasts.at(-1).includes('이미 80 %'), toasts.at(-1)); assert.deepEqual(ledger, []);
     globalThis.__game.fuelStationsOsm.evNear = () => ({ x: 3, z: 0, d: 3, bays: 2 }); st.car.batt = 30; ci.update(0.2); assert.ok(ci.current.label.includes('50 kW'));
     { const { restEv } = await import('../public/interact/city-interact.js'), L = new Map([[1, { ox: 1000, oz: 0, ux: 1, uz: 0, nx: 0, nz: 1, lu0: 0, lu1: 60, nA: 0 }]]);
-      const r = restEv(L, 1030, 15); assert.ok(r && r.rest && r.bays === 3 && r.d < 1, JSON.stringify(r)); assert.equal(restEv(L, 1030, 80), null); assert.equal(restEv(undefined, 0, 0), null); assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /evNear\?\.\(x, z, 12\) \|\| restEv\(g\.scene\?\.userData\?\.restLots, x, z\)/); }
+      const r = restEv(L, 1030, 15); assert.ok(r && r.rest && r.bays === 3 && r.d < 1, JSON.stringify(r)); assert.equal(restEv(L, 1030, 80), null); assert.equal(restEv(undefined, 0, 0), null); const { evNearest } = await import('../public/lib/ev-charge.js'), Gx = { fuelStationsOsm: { evNear: (x, z, r) => r >= 900 ? { x: 1900, z: 0, d: 870, bays: 2 } : null }, scene: { userData: { restLots: L } } };
+      assert.equal(evNearest(Gx, 1030, 15, 3000).rest, true, '휴게소가 더 가까움'); assert.equal(evNearest(Gx, 2700, 15, 3000).bays, 2, '충전소가 더 가까움'); assert.equal(evNearest({}, 0, 0, 3000), null);
+      assert.match(fs.readFileSync('public/phone/phone.js', 'utf8'), /map: \[\(\) => roadView\(\) \+ evCard\(\) \+/); assert.match(fs.readFileSync('public/interact/city-interact.js', 'utf8'), /evNear\?\.\(x, z, 12\) \|\| restEv\(g\.scene\?\.userData\?\.restLots, x, z\)/); }
     st.car.ev = false; ci.update(0.2); assert.notEqual(ci.current?.kind, 'ev', '내연기관 차는 충전 안내 없음');
     st.car = { hp: 100, ev: true, cap: 80, batt: 30 };
     await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'fuel', inRoom: true, name: 'OO주유소', cat: 4, icon: '⛽' });

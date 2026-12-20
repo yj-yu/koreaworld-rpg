@@ -15528,5 +15528,9 @@
 "🔌 급속충전 구역에 1시간 넘게 세워 둬 과태료 {w}원이 나왔어요": "🔌 You left the car in a fast-charging bay over an hour: fine {w} won",
 "🔌 자는 동안 주차장 완속 충전기로 {k} kWh를 채웠어요 (kWh당 {p}원, {w}원, 배터리 100 %)": "🔌 While you slept, the parking lot slow charger added {k} kWh ({p} won per kWh, {w} won, battery 100 %)",
 "🔌 지갑이 모자라 밤새 전기차를 충전하지 못했어요": "🔌 Not enough money in the wallet to charge the EV overnight",
-"아파트 완속 충전": "Apartment slow charging"
+"아파트 완속 충전": "Apartment slow charging",
+"전기차 배터리 {p} %": "EV battery {p} %",
+"전기차 충전": "EV charging",
+"고속도로 휴게소 충전기": "Expressway rest area charger",
+"3 km 안에 보이는 충전소가 없어요. 지방 충전소와 고속도로 휴게소에 있고, 아파트나 오피스텔 집에서 자면 밤새 채워져요": "No charger in sight within 3 km. Chargers stand at regional charging stations and expressway rest areas, and sleeping at an apartment or officetel home charges overnight"
 }

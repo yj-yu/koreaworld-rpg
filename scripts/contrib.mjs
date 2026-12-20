@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 오픈소스 월드 기여 검증,컴파일,스캐폴딩 CLI (contributions/** -> public/data/community.json)
+import { reviewPlace } from './lib/place-review.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -302,6 +303,11 @@ function detectRegionAuto(lat, lon) {
 
 export function scaffoldContribution(args) {
   const type = args.type || 'place';
+  if (!['place', 'building'].includes(type)) throw new Error('--type must be place or building');
+  const plain = args['place-only'];
+  if (plain && (type !== 'place' || ['wall', 'roof', 'accent', 'style', 'detail', 'r'].some(k => args[k] !== undefined))) {
+    throw new Error('--place-only is for places without building details');
+  }
   let lat = args.lat !== undefined ? +args.lat : NaN;
   let lon = args.lon !== undefined ? +args.lon : NaN;
   if (args.url) {
@@ -318,6 +324,7 @@ export function scaffoldContribution(args) {
   const region = String(args.region || detectRegionAuto(lat, lon)).trim();
   const contributor = String(args.contributor || 'community').replace(/^@/, '');
 
+  const sign = args.sign ? String(args.sign).trim() : plain ? null : name.slice(0, 11);
   const doc = type === 'building'
     ? {
         type: 'building',
@@ -344,13 +351,15 @@ export function scaffoldContribution(args) {
         category: args.category || 'landmark',
         lat: +lat.toFixed(6),
         lon: +lon.toFixed(6),
-        ...(args.sign ? { sign: String(args.sign).trim() } : { sign: name.slice(0, 11) }),
-        building: {
-          r: +(args.r || 20),
-          wall: (args.wall || '#c86a4b').toLowerCase(),
-          style: args.style || 'panel',
-          detail: args.detail ? String(args.detail).split(',').filter(Boolean) : ['crown', 'band', 'sign'],
-        },
+        ...(sign && { sign }),
+        ...(!plain && {
+          building: {
+            r: +(args.r || 20),
+            wall: (args.wall || '#c86a4b').toLowerCase(),
+            style: args.style || 'panel',
+            detail: args.detail ? String(args.detail).split(',').filter(Boolean) : ['crown', 'band', 'sign'],
+          },
+        }),
         ...(args.desc ? { description: String(args.desc).trim() } : {}),
         contributor,
         license: args.license || 'CC0-1.0',
@@ -361,15 +370,27 @@ export function scaffoldContribution(args) {
   return doc;
 }
 
+const flags = new Set(['dry-run', 'place-only', 'force', 'sync']);
+
 function parseCliArgs(argv) {
   const out = { _: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
-      const k = a.slice(2);
+      // Do not silently treat --dry-run=true or --place-only=true as unrelated
+      // option names: that could write a file or attach an unintended building.
+      const k = a.slice(2).split('=', 1)[0];
       const next = argv[i + 1];
-      if (!next || next.startsWith('--')) out[k] = true;
-      else { out[k] = next; i++; }
+      if (flags.has(k)) {
+        if (a.includes('=') || (next !== undefined && !next.startsWith('--'))) {
+          throw new Error('--' + k + ' takes no value');
+        }
+        out[k] = true;
+      } else {
+        if (a.includes('=') || !next || next.startsWith('--')) throw new Error('Expected --' + k + ' VALUE');
+        out[k] = next;
+        i++;
+      }
     } else out._.push(a);
   }
   return out;
@@ -383,11 +404,31 @@ function runCli() {
     const doc = scaffoldContribution(args);
     const folder = doc.type === 'building' ? 'buildings' : doc.type === 'zone' ? 'zones' : 'places';
     const target = path.join(CONTRIB_DIR, folder, `${doc.id}.json`);
-    if (fs.existsSync(target) && !args.force) {
+    const dry = args['dry-run'];
+    if (fs.existsSync(target) && !args.force && !dry) {
       throw new Error(`이미 존재하는 파일입니다: contributions/${folder}/${doc.id}.json (--force 로 덮어쓰기)`);
     }
+    for (const dir of ['places', 'buildings', 'zones']) {
+      const rel = dir + '/' + doc.id + '.json';
+      if (dir !== folder && fs.existsSync(path.join(CONTRIB_DIR, rel))) throw new Error('ID already used by ' + rel);
+    }
+    if (dry) {
+      if (fs.existsSync(target)) console.warn('[ID] ' + folder + '/' + doc.id + '.json');
+      if (doc.type === 'place') {
+        const { items, errors } = loadAllContributions();
+        if (errors.length) throw new Error(errors.join('\n'));
+        const read = file => JSON.parse(fs.readFileSync(path.join(PUBLIC_DIR, file), 'utf8'));
+        const { matches, missing } = reviewPlace(doc, items, read('data/world-static.json'), read('i18n/en.json'));
+        for (const m of matches) {
+          console.warn(m.sameName ? '[Same name]' : '[Nearby]', m.name, Math.round(m.meters) + ' m', m.source);
+        }
+        if (missing.length) console.warn('[public/i18n/en.json]', JSON.stringify(missing));
+      }
+      console.log(JSON.stringify(doc, null, 2));
+      return;
+    }
     fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, JSON.stringify(doc, null, 2) + '\n');
+    fs.writeFileSync(target, JSON.stringify(doc, null, 2) + '\n', { flag: args.force ? 'w' : 'wx' });
     console.log(`[NEW] contributions/${folder}/${doc.id}.json 생성 완료 (${doc.region}, ${doc.lat}, ${doc.lon})`);
     return;
   }

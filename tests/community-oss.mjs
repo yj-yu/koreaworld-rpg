@@ -1,5 +1,8 @@
 // Verification tests for Open-Source Governance Skeleton, 1-File Contribution Pipeline, Safety Lints & Map URL Scaffolding
 import assert from 'node:assert/strict';
+import { tmpdir } from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { reviewPlace } from '../scripts/lib/place-review.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -142,6 +145,82 @@ const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   });
   assert.equal(seoulDoc.region, '서울 관악구');
   console.log('[PASS] 4. Map URL scaffolder parses KakaoMap & Naver EPSG:3857 URLs and auto-detects Seoul/regional districts');
+}
+
+// A map entry should not paint or label nearby buildings without local evidence.
+{
+  const args = {
+    id: 'preview-park', name: '동네 공원', region: '서울 중구', contributor: 'park-helper',
+    lat: 37.5665, lon: 126.978, category: 'park', 'place-only': true,
+  };
+  const park = scaffoldContribution(args);
+  const compile = doc => compileCommunityRegistry([{ doc }]).registry;
+  assert.equal(compile(park).places[0].cat, 'p');
+  assert.deepEqual(compile(park).buildings, []);
+  assert.deepEqual(compile(park).signs, []);
+  const signed = compile(scaffoldContribution({ ...args, sign: '공원 정문' }));
+  assert.deepEqual(signed.signs, [[park.id, park.lat, park.lon, 5, '공원 정문']]);
+  assert.deepEqual(signed.buildings, []);
+  assert.throws(() => scaffoldContribution({ ...args, wall: '#112233' }), /place-only/);
+  assert.throws(() => scaffoldContribution({ ...args, type: 'building' }), /place-only/);
+  assert.throws(() => scaffoldContribution({ ...args, type: 'zone' }), /type/);
+  assert.throws(() => scaffoldContribution({ ...args, sign: 'www.example.org' }), /sign/);
+
+  const world = {
+    heroLandmarks: [{ ...park, id: 'landmark', name: '동네공원', lat: park.lat + .00359 }],
+    photoSpots: [{ ...park, id: 'photo', name: '전망대', lat: park.lat + .0001 }],
+    jumpSpots: [['동네공원', null, park.lon, park.lat + .00361]],
+    koreaJumpSpots: [['다른 장소', park.lat + .0002, park.lon]],
+  };
+  const items = [
+    { doc: park },
+    { doc: { ...park, id: 'neighbor', name: park.name.normalize('NFD'), lon: park.lon + .0001 } },
+  ];
+  const review = reviewPlace({ ...park, description: '공원 안내' }, items, world, { '동네 공원': 'Local park' });
+  assert.deepEqual(review.matches.map(m => m.source), ['places/neighbor.json', 'heroLandmarks/landmark', 'photoSpots/photo']);
+  assert.deepEqual(review.missing, ['서울 중구', '공원 안내']);
+  world.jumpSpots[0][3] = park.lat;
+  world.koreaJumpSpots[0][1] = park.lat;
+  assert.deepEqual(reviewPlace(park, [], world, {}).matches.map(m => m.source),
+    ['jumpSpots', 'heroLandmarks/landmark', 'koreaJumpSpots', 'photoSpots/photo']);
+
+  // Use an existing ID and --force in a disposable fixture, never in the checkout.
+  const tmp = fs.mkdtempSync(path.join(tmpdir(), 'place-preview-'));
+  try {
+    for (const file of ['scripts/contrib.mjs', 'scripts/lib/ai-punct.mjs', 'scripts/lib/place-review.mjs', 'src/districts.js']) {
+      fs.mkdirSync(path.dirname(path.join(tmp, file)), { recursive: true });
+      fs.copyFileSync(path.join(ROOT, file), path.join(tmp, file));
+    }
+    const write = (file, data) => {
+      fs.mkdirSync(path.dirname(path.join(tmp, file)), { recursive: true });
+      fs.writeFileSync(path.join(tmp, file), JSON.stringify(data));
+    };
+    write('public/data/world-static.json', world);
+    write('public/i18n/en.json', {});
+    const target = 'contributions/places/preview-park.json';
+    write(target, park);
+    const cli = (...flags) => spawnSync(process.execPath, [
+      'scripts/contrib.mjs', 'new', '--id', park.id, '--name', '동네공원', '--region', park.region,
+      '--lat', String(park.lat), '--lon', String(park.lon), '--place-only', ...flags,
+    ], { cwd: tmp, encoding: 'utf8' });
+    const preview = cli('--dry-run', '--force');
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.equal(JSON.parse(preview.stdout).name, '동네공원');
+    assert.match(preview.stderr, /heroLandmarks\/landmark/);
+    assert.match(preview.stderr, /public\/i18n\/en.json/);
+    assert.equal(fs.readFileSync(path.join(tmp, target), 'utf8'), JSON.stringify(park));
+    assert.notEqual(cli().status, 0);
+    assert.notEqual(cli('--force', '--dry-run=true').status, 0);
+    assert.notEqual(cli('--force', '--sign').status, 0);
+    assert.equal(fs.readFileSync(path.join(tmp, target), 'utf8'), JSON.stringify(park));
+    assert.equal(cli('--force').status, 0);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(tmp, target))), JSON.parse(preview.stdout));
+    write('contributions/buildings/preview-park.json', {});
+    assert.match(cli('--force').stderr, /ID already used/);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+  console.log('[PASS] Place preview, nearby names, translations and safe writes');
 }
 
 // 5. Repository-Wide No-AI-Punctuation Regression Guard (U+00B7 middle dot, U+2014 em dash, U+2013 en dash)

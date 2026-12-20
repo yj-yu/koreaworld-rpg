@@ -1,0 +1,18 @@
+// 전기차 충전 자리 찾기(번들 밖, interact/city-interact.js 충전 안내와 phone 지도 앱이 같이 씀)
+//   지방 충전소 칸: traffic-ext/fuel-stations.js evNear(그려진 것만, 1.5 km 안 40곳), bays 2 = 2칸(50 kW), 3 = 4칸 지붕형(100 kW)
+//   고속도로 휴게소 주차장(props/rest-areas.js scene.userData.restLots: 틀 o, u, n, 승용 칸 nA + 20부터)에도 급속충전기: 휴게소마다 있음(한국도로공사, 추정 배치).
+//   주차장 가운데에서 반폭 + 10 m(적어도 25 m) 안이면 4칸 지붕형(100 kW)으로 본다
+export const restEv = (lots, x, z, r = 0) => {
+  let b = null;
+  for (const L of lots?.values?.() || []) {
+    const u = (L.lu0 + L.lu1) / 2, n = L.nA + 15, cx = L.ox + L.ux * u + L.nx * n, cz = L.oz + L.uz * u + L.nz * n, d = Math.hypot(cx - x, cz - z);
+    if (d < Math.max(25, (L.lu1 - L.lu0) / 2 + 10, r) && (!b || d < b.d)) b = { x: cx, z: cz, d, bays: 3, rest: true };
+  }
+  return b;
+};
+/** r m 안 가장 가까운 충전 자리 { x, z, d, bays, rest? } 또는 null. G는 __game */
+export function evNearest(G, x, z, r) {
+  const a = G?.fuelStationsOsm?.evNear?.(x, z, r) || null, b = restEv(G?.scene?.userData?.restLots, x, z, r);
+  const c = b && b.d <= Math.max(r, 25) ? b : null;
+  return a && c ? (a.d <= c.d ? a : c) : a || c;
+}
