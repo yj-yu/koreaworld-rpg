@@ -13,9 +13,9 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    # Target 5 minutes. Large multi-feature PRs must finish their selected
-    # tests even when the hosted runner is slow.
-    timeout-minutes: 15
+    # Target 5 minutes. A cross-feature run can spend 12 minutes on the
+    # build and simulations before the serial render, flight and UI checks.
+    timeout-minutes: 25
     env:
       NODE_OPTIONS: --max-old-space-size=2048
     steps:
