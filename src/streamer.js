@@ -1990,7 +1990,9 @@ export function createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroH
     }
     const cp = !m.kr && krMod ? await krMod.patchChunk(m.tx, m.tz, raw) : raw.slice(0), dc = dr ? dr.slice(0) : null, ex = tiles.filter(Boolean).map(x => x.slice(0)), xf = dc ? [cp, dc, ...ex] : [cp, ...ex];
     if (am) xf.push(am.mask.buffer);
-    const nb = nbP ? (await nbP).filter(Boolean).map(x => x.slice(0)) : [], xa = nbP && (await xwP).get(m.tx + ',' + m.tz), xw = xa && Float32Array.from(xa);
+    const nb = nbP ? (await nbP).filter(Boolean).map(x => x.slice(0)) : [], xa = nbP && (await xwP).get(m.tx + ',' + m.tz);
+    const regionalXw = m.kr && lod === 'near' && krMod?.crossings ? await krMod.crossings(m.tx, m.tz) : null;
+    const xw = xa?.length || regionalXw?.length ? Float32Array.from([...(xa || []), ...(regionalXw || [])]) : null;
     if (!i && !cCur(k, lod, tk)) return;
     xf.push(...nb);
     const paint = await hd;

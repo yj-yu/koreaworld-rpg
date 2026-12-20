@@ -53,6 +53,21 @@ Python 3.11 이상에서 실행한다. 같은 폴더에 서울 지형 격자와 
 - 진행 방향과 거의 나란한 흰 점선이 차로 경계에서 35cm 넘게 어긋나면 도로 폭과 차로 수로 계산한 점선을 사용한다. 합류처럼 비스듬히 이동하는 선에는 이 기준을 적용하지 않는다.
 - `joins`는 연결한 지점 수다. `multiLaneJoins`는 그중 한 방향에 두 차로 이상인 곳이다. 차로 구분선이 없는 좁은 길도 중앙선과 도로 가장자리를 맞추기 위해 검사한다.
 
+## Regional mapped mid-block crossings
+
+For the national mid-block crossing layer, use the dated Geofabrik extract `south-korea-261219.osm.pbf` (MD5 `d6d4e5786537953f0e382d0fca807181`, SHA-256 `e9b02d34bc32b630b376d31db79497f076a26e643d40c32fa193b98b0b2b68b6`) and `osmium==4.4.0`. The PBF is an OpenStreetMap contributors extract under ODbL-1.0. `scripts/extract-korea-crossings.py` writes only `highway=crossing` nodes and their `crossing` and `crossing:markings` tags to an ignored raw JSONL gzip file. `scripts/build-korea-crossings.mjs` matches them to the public regional road packs. This snapshot had 81,281 mapped nodes; 32,684 were retained after filtering (3,045 unmarked or prohibited, 24,153 too far from a road, 2,431 near an intersection, 5,954 duplicates and 13,014 in Seoul-covered chunks). The output is 271 regional macro tiles and 298,171 compressed bytes. These positions are mapped features fitted to simplified road geometry, not surveyed paint or signal positions. Width and class come from the existing road pack and the rendered crosswalk is illustrative.
+
+```sh
+mkdir -p raw/osm/2026-12-19
+curl -fL https://download.geofabrik.de/asia/south-korea/south-korea-261219.osm.pbf -o raw/osm/2026-12-19/south-korea.osm.pbf
+echo 'e9b02d34bc32b630b376d31db79497f076a26e643d40c32fa193b98b0b2b68b6  raw/osm/2026-12-19/south-korea.osm.pbf' | sha256sum -c -
+python3 -m pip install osmium==4.4.0
+python3 scripts/extract-korea-crossings.py raw/osm/2026-12-19/south-korea.osm.pbf
+node scripts/build-korea-crossings.mjs
+```
+
+The build writes only macro tiles with retained crossings as `public/korea/xw_{x}_{z}.bin`, updates `xwTiles` in `public/data/korea-atlas.json`, and can be repeated from the same source and road packs. Runtime requests each 16 km tile only when a regional 500 m chunk needs a crossing. The source, coverage counts and generated files are distinct from field validation; unmapped or unmarked crossings remain absent.
+
 ## Checking road markings
 
 Run `node scripts/build-road-paint.mjs --seoul` first. Append `--near=37.60868,126.95533,80` to inspect joins within 80 m. Each example reports the width, lane count source and dash phase error. The phase compares two pieces of the rendered road. It cannot establish survey accuracy.

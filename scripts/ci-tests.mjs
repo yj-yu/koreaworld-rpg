@@ -79,7 +79,7 @@ function uiScope(files) {
 const shared = new Map(Object.entries({
   'public/npc/npc.js': ['npc-sim', 'npc-daily-life', 'npc-spawn-identity', 'npc-seoul-crossing', 'citizen-drawer'],
   'tests/helpers/real-chunks.mjs': ['real-chunks-cache', 'station-artium', 'traffic-fork-clearance'],
-  'src/streamer.js': ['stream-collision-grid', 'stream-shell-prepare', 'zero-hitch-skip', 'seoul-stream-water'],
+  'src/streamer.js': ['stream-collision-grid', 'stream-shell-prepare', 'zero-hitch-skip', 'seoul-stream-water', 'korea-crossings'],
   'src/chunk-worker.js': ['worker-geometry-check', 'worker-commercial-trim'],
   'src/worker-tables.js': ['worker-geometry-check', 'worker-commercial-trim'],
   'src/chunk-format.js': ['data-contracts', 'worker-geometry-check'],
@@ -87,7 +87,7 @@ const shared = new Map(Object.entries({
   'src/traffic/index.js': ['traffic-drive', 'traffic-signals', 'night-flash'],
   'src/fleet/models.js': ['fleet-lamps', 'car-exterior', 'fleet-wheels', 'traffic-vehicle-lod'],
   'src/props/streetlights.js': ['traffic-signals', 'korea-c3-lamps'],
-  'src/korea-stream.js': ['korea-stream', 'terrain-mesh-reuse', 'fast-terrain-sea'],
+  'src/korea-stream.js': ['korea-stream', 'terrain-mesh-reuse', 'fast-terrain-sea', 'korea-crossings'],
   'src/street-props.js': ['sidewalk-props'],
   'src/districts.js': ['landmark-anchors', 'i18n-place-names'],
   'public/data/korea-atlas.json': ['korea-stream'],
@@ -119,6 +119,9 @@ const northPacks = new Map(Object.entries({
 // Runtime-loaded scripts, baked output and shared entry points have no
 // reliable import edge. List the feature's integration tests explicitly.
 const owners = [
+  [/^scripts\/(?:build-korea-crossings\.mjs|lib\/korea-crossings\.mjs|extract-korea-crossings\.py)$/, ['korea-crossings']],
+  [/^public\/korea\/xw_-?\d+_-?\d+\.bin$/, ['korea-crossings']],
+  [/^public\/data\/korea-atlas\.json$/, ['korea-stream', 'korea-crossings']],
   [/^(?:scripts\/(?:lib\/fleet-bake\/|bake-fleet-models\.mjs$)|public\/models\/fleet-pack\.fmb$)/, ['fleet-lamps', 'car-exterior']],
   [/^public\/app-ext\/fleet\.js$/, ['online-taxi-live']],
   [/^public\/dmz\/(?:heron|border)\.js$/, ['dmz-heron']],
