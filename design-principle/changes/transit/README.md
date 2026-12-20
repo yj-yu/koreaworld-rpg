@@ -1,8 +1,8 @@
 # 대중교통 화면 비교 / Transit screen review
 
-Before `5d4c283234668bbaa7ee05162f206e09fff3344d` (main)
+Before `3c6ea0a43397d6f34f7b427b5463850b2e0a813c` (main)
 
-After `a407c9b77cf6d871c289cc9fb4ef015a00750788` (feature branch)
+After `240f812a318a24d728125b09a5adb16a777143b9` (feature branch)
 
 ## 한국어
 
@@ -36,6 +36,10 @@ npm run ui:visual -- --scenario design-principle/transit.mjs --before http://127
 ```
 
 ## 역 안내와 시민 이름 / Station prompt and citizen name
+
+시청역 장면은 기존 과제 배치가 유지되는지 확인하는 대조 화면이다.
+
+The City Hall scene checks that the station prompt and task still have their original positions.
 
 [추가 절차](../../transit-hud.mjs)도 위와 같은 두 빌드를 사용한다. PC에서는 성능 검사와 같이 탐색 모드를 시작하기 전에 시청역 안내와 '서울역으로 이동' 과제를 동시에 띄운다. 과제가 상단 메뉴와 역 안내를 가리지 않는지 검사한다. 새로 시작한 뒤 시민 이름을 Nam Gyeongmi, 레벨을 1, 시각을 08:59, 뉴스 개수를 1로 고정하고 같은 표정을 사용한다. PC는 한국어, 휴대폰은 영어로 시작한다. 세로 화면에서는 이름과 레벨이 줄바꿈된다. 이름과 레벨 글자 크기가 각각 14px, 12px 이상인지, 터치 화면에서 시민 버튼 높이가 44px 이상이고 시계와 뉴스 사이에 6px 이상 여백이 있는지 검사한다.
 
