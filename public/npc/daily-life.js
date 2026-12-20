@@ -88,7 +88,10 @@ function advance(v, night, a, b, act, bed = 23) {
   // 집과 일터에서 먹는 끼니도 반영한다. 실제 외출 식사와 겹치면 1에서 포화된다.
   let meal = act === 'lunch_local' ? awake : 0;
   if (home || work) {
-    for (const h of night ? [1, 6.5, 15, 20] : [7, 12.5, 18.5]) meal += overlap(a, b, h, h + .5);
+    for (const h of night ? [1, 6.5, 15, 20] : [7, 12.5]) meal += overlap(a, b, h, h + .5);
+    // 저녁은 18시 30분에서 20시 사이에 집이나 일터에 있는 첫 30분에 먹는다. 전에는 18시 30분 정각의 30분뿐이라
+    // 19시 넘어 퇴근한 사람은 저녁을 거른 것으로 계산됐다 (일과 굽기 scripts/bake-npc-routines.mjs의 HOME_MEAL 저녁 시간대와 같게 둠, 모형 가정).
+    if (!night) meal += Math.min(.5, overlap(a, b, 18.5, 20));
   }
   v.ene = clamp(v.ene + sleep * .105 + awake * (run ? -.17 : act === 'cafe_break' ? .12 : home ? -.018 : -.058));
   v.hun = clamp(v.hun + meal * 1.8 - awake * (run ? .2 : .135) - sleep * .035);

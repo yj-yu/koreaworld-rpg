@@ -6,8 +6,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const W = new URL('..', import.meta.url).pathname;
+const W = fileURLToPath(new URL('..', import.meta.url));
 const { createKoreaStreamer } = await import('../src/korea-stream.js');
 const { decodeTerrainTile } = await import('../src/chunk-decode.js');
 const manifest = JSON.parse(fs.readFileSync(path.join(W, 'public/chunks/manifest.json'), 'utf8'));
@@ -28,6 +29,10 @@ const at = async (x, z, fast) => { const t = await tile(Math.floor(x / 1000), Ma
   const [x, z] = toXZ(38.2010, 128.5930);
   assert.deepEqual(await at(x, z, true), [3, 0], 'Sokcho channel is sea on the fast tile');
   assert.deepEqual(await at(x, z, false), [3, 0], 'and on the full tile');
+  // The Incheon lock cuts the inner basin off from the open sea in
+  // WorldCover. Sample inside the basin, away from the reclaimed quays.
+  for (const fast of [true, false])
+    assert.deepEqual(await at(...toXZ(37.46501, 126.61058), fast), [3, 0], 'Incheon inner harbour');
   const [gx, gz] = toXZ(35.15252, 129.11850), F = [], U = [];
   for (let d = 0; d <= 300; d += 30) { F.push(await at(gx, gz + d, true)); U.push(await at(gx, gz + d, false)); }
   assert.deepEqual(F, U, 'Gwangalli facing south: the fast tile shows the same beach and sea as the full tile');

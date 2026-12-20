@@ -92,6 +92,60 @@ for (const [x,z,regional] of [[0,0,false],[175000,267000,true]]) {
   hd.dispose();
 }
 
+// Survey gaps in just one lane cannot move a second traffic stream onto
+// its neighbour. Use an incomplete middle and a brief extra turn lane.
+{
+  const g=junction(0,0,false), e=g.edges.find(e=>e.el===0&&e.dx1===1);
+  const links=[];
+  for(let x=-100;x<0;x+=5) {
+    links.push([x,1.55,x+5,1.55,1,0]);
+    if(x< -65||x>=-35)links.push([x,4.65,x+5,4.65,2,0]);
+    if(x>=-20)links.push([x,-1.55,x+5,-1.55,1,0]);
+  }
+  const hd=hdTraffic(g,estimate,()=>{},async()=>({links}));
+  await hd.update(0,0,0);
+  const ln=e.hd?.ln;
+  const {laneOffset}=await import('../src/traffic/lanes.js');
+  // Yeouido, three surveyed lanes on a narrow one-way carriageway.
+  // Between kerb samples the leftmost car used to clip the pavement.
+  const narrow = { w:9, ow:true, cl:4.75, cr:4.75,
+    hd:{ ln:{ n:3, at:(_,i)=>[-3.76,-.81,2.14][i] } } };
+  const centres = [0,1,2].map(i=>laneOffset(narrow,i,1.85,145));
+  assert.ok(centres[0] - 1.85/2 >= -4 - 1e-6);
+  assert.ok(centres[1]-centres[0] >= 2.4 && centres[2]-centres[1] >= 2.4);
+  assert.equal(ln?.n,2);
+  let prior;
+  for(let s=0;s<=e.L;s+=.25) {
+    close(ln.at(s,0),1.55);
+    close(ln.at(s,1),4.65);
+    const lo=.95,hi=3.37+Math.abs(50-s)*.06;
+    const edge={hd:e.hd,w:12,ow:true,cl:1.01-lo,cr:hi+1.01};
+    const left=laneOffset(edge,0,1.9,s),right=laneOffset(edge,1,1.9,s);
+    assert.ok(left>=lo-1e-6 && right<=hi+1e-6 && right-left>=2.39999);
+    if(prior)assert.ok(Math.max(Math.abs(prior[0]-left),Math.abs(prior[1]-right))<.02);
+    prior=[left,right];
+  }
+  hd.dispose();
+}
+
+// The lower pavement remains available to pedestrians while a vehicle
+// above it follows the through deck, independent of triangle order.
+{
+  const {ChunkCollider}=await import('../src/streamer.js');
+  for(const reverse of [false,true]) {
+    const world=new ChunkCollider();
+    const pos=[3,2,3,3,2,18,18,2,3,3,8,3,3,8,18,18,8,3];
+    const norm=Array.from({length:18},(_,i)=>+(i%3===1));
+    const idx=reverse?[3,4,5,0,1,2]:[0,1,2,3,4,5];
+    world.setRoad('0,0',{pos,norm,idx,detail:[1,1,1,210,210,210]},[]);
+    assert.equal(world.kindAt(6,6),2);
+    assert.equal(world.kindAt(6,6,false,2),2);
+    assert.equal(world.kindAt(6,6,false,8),1);
+    assert.equal(world.kindAt(6,6,false,40),2);
+    assert.equal(world.kindAt(19,19,false,8),0);
+  }
+}
+
 // Surveyed lanes and a left-turn pocket. Eastbound two-way approach (the
 // lane offset is right of the centre line): through lanes at 3.2 and 6.5 m, a
 // pocket opening left of lane 0 (on the old centre line) with a taper from

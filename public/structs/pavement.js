@@ -1,3 +1,51 @@
+import patches from './bank-heights.js';
+
+// The game keeps lake-bed edits out of its simulation DEM. Only ground
+// ribbons need the higher envelope of the two meshes at a cut bank.
+function bankSurface(road,ranges,tiles,base,flip) {
+  let wet;
+  for(const t of tiles) {
+    const key=t.tx*65536+t.tz,patch=patches[key];
+    if(!patch || t.n!==105 || t.cell!==10)continue;
+    const [rise,crease]=patch;
+    const heights=t.heights.slice(),axis=new Int8Array(heights.length);
+    // Delta indices are in terrain vertex order, including the halo.
+    let q=0;
+    for(let i=0;i<rise.length;i++) {
+      const d=rise[i];
+      q+=abs(d);
+      heights[q]+=d>0?.25:rise[++i]*.01;
+    }
+    q=0;
+    for(const c of crease)axis[q+=abs(c)]=c>0?1:-1;
+    (wet ||= new Map()).set(key,{t,axis,heights});
+  }
+  if(!wet)return;
+  const sample=(x,z)=>{
+    const b=wet.get(floor(x/1000)*65536+floor(z/1000));
+    if(!b)return base(x,z);
+    const {t,axis,heights:h}=b;
+    const X=(x-t.x0)/10,Z=(z-t.z0)/10,i=floor(X),j=floor(Z),q=j*105+i,u=X-i,v=Z-j;
+    const ad=axis[q]?axis[q]>0:flip(t.heights,t.cover,q,105);
+    const a=h[q],c=h[q+105],d=h[q+106],e=h[q+1];
+    if(ad)return u>v?a+(e-a)*u+(d-e)*v:a+(d-c)*u+(c-a)*v;
+    return u+v<=1?a+(e-a)*u+(c-a)*v:d+(c-d)*(1-u)+(e-d)*(1-v);
+  };
+  const {pos:p,bs}=road;
+  let radius=bs[3]**2;
+  for(let i=0;i<ranges.length;i+=3)for(let k=3*ranges[i];k<3*ranges[i+1];k+=3) {
+    const x=p[k],z=p[k+2];
+    if(!wet.has(floor(x/1000)*65536+floor(z/1000)))continue;
+    const y=sample(x,z)-base(x,z);
+    if(y>0) {
+      p[k+1]+=y;
+      radius=max(radius,(x-bs[0])**2+(p[k+1]-bs[1])**2+(z-bs[2])**2);
+    }
+  }
+  bs[3]=Math.sqrt(radius);
+  return {sample,direction(t,q){return wet.get(t.tx*65536+t.tz)?.axis[q];}};
+}
+
 // The terrain and the road are separate piecewise linear meshes. When a
 // ground triangle spans a crest or a dip, match the relevant grid edges.
 // Keep original vertex indices for sidewalks, road paint and deck sampling.
@@ -7,7 +55,9 @@ const axes=[[1,0],[0,1],[1,1],[1,-1]];
 export function fitPavement(road,ranges,cell,ht,tiles=[],flip) {
   if (!cell || !ranges.length) return;
   const {pos,idx,detail,col,uv,bs}=road, base=detail.length;
-  const shore=tiles.some(t=>t.cover.includes(3)),planes=shore ? 4 : 3;
+  const bank=bankSurface(road,ranges,tiles,ht,flip);
+  if(bank)ht=bank.sample;
+  const shore=!!bank || tiles.some(t=>t.cover.includes(3)),planes=shore ? 4 : 3;
   const tail=[],newIdx=[],shared=new Map(),slices=[];
   // A strip row contains at most five vertices. One bit per forward
   // neighbour caches shared edges whose endpoint heights were sufficient.
@@ -20,7 +70,7 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip) {
     for(const t of tiles){
       const i=floor((x-t.x0)/cell),j=floor((z-t.z0)/cell);
       if(i>=t.halo && j>=t.halo && i<t.n-1-t.halo && j<t.n-1-t.halo)
-        return flip(t.heights,t.cover,j*t.n+i,t.n) ? 3 : 2;
+        return (bank?.direction(t,j*t.n+i) || (flip(t.heights,t.cover,j*t.n+i,t.n)?1:-1))>0 ? 3 : 2;
     }
     return -1;
   }
@@ -59,7 +109,17 @@ export function fitPavement(road,ranges,cell,ht,tiles=[],flip) {
   }
   const point=i=>({x:pos[3*i],z:pos[3*i+2],y:pos[3*i+1],id:i,a:i,b:i,t:0});
   function elevation(x,z,old) {
-    const h=ht(x,z)+dy;
+    let ground=ht(x,z);
+    // Adjacent tiles carve stream beds from different bank samples.
+    // At a shared cut, clear both one-sided limits of the rendered DEM.
+    if (shore && tiles.length>1) {
+      const X=fround(x),Z=fround(z);
+      const west=X%1000===0,north=Z%1000===0;
+      if (west) ground=max(ground,ht(X-1e-6,Z),ht(X,Z));
+      if (north) ground=max(ground,ht(X,Z-1e-6),ht(X,Z));
+      if (west && north) ground=max(ground,ht(X-1e-6,Z-1e-6));
+    }
+    const h=ground+dy;
     // Preserve the grade of the original strip. A hard switch back to h
     // creates a step where adjacent edges just cross the clearance limit.
     return min(h+.12,max(h-limit,old));

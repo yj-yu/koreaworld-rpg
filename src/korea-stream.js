@@ -990,8 +990,14 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     const brk = kBrk;
     // 40 m WorldCover cells drawn on the 10 m terrain grid: a nearest lookup gave stair-step blocks. Each sample now takes a
     // tent-weighted vote (radius 1.25 cells) over the 4x4 nearby cells at a gently warped point, so class edges follow smooth, organic curves.
+    // Class 14 marks connected sea in the optional WorldCover bitmap.
+    // Vote all water as one surface, including at a river mouth.
+    const lcValue=(t,k)=>{
+      const c=t.u8[8+k];
+      return c===13 && (t.u8[8+t.n*t.n+(k>>3)]&(1<<(k&7))) ? 14 : c;
+    };
     const lcRaw = (gi, gj) => {
-      for (const t of lcT) if (t) { const i = gi - t.gx * t.n, j = gj - t.gz * t.n; if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.u8[8 + j * t.n + i]; }
+      for (const t of lcT) if (t) { const i = gi - t.gx * t.n, j = gj - t.gz * t.n; if (i >= 0 && j >= 0 && i < t.n && j < t.n) return lcValue(t,j*t.n+i); }
       return 255;
     };
     const lcCell = lcT.find(Boolean)?.cell || 40, lcV = new Float32Array(16);
@@ -1001,8 +1007,15 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
       const i0 = Mf(u), j0 = Mf(v); lcV.fill(0); let best = 255, bw = 0;
       for (let dj = -1; dj <= 2; dj++) { const wz_ = 1 - Ma(j0 + dj - v) / 1.25; if (wz_ <= 0) continue;
         for (let di = -1; di <= 2; di++) { const wx_ = 1 - Ma(i0 + di - u) / 1.25; if (wx_ <= 0) continue;
-          const c = lcRaw(i0 + di, j0 + dj); if (c > 13) continue; const w = lcV[c] += wx_ * wz_; if (w > bw) { bw = w; best = c; } } }
-      return best;
+          let c=lcRaw(i0+di,j0+dj);
+          if(c>14)continue;
+          const weight=wx_*wz_;
+          if(c===14){lcV[14]+=weight;c=13;}
+          const w=lcV[c]+=weight;
+          if(w>bw){bw=w;best=c;}
+        }
+      }
+      return best===13&&lcV[14]*2>bw ? 14:best;
     };
     const hasL = new Uint8Array(n * n), lcW = new Uint8Array(n * n);
     // a tile that already missed its DEM (blocked network, not one failed request: that usually recovers on the DEM_RETRY_MS rebuild)
@@ -1013,15 +1026,14 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     // No DEM sample on a tile that missed before: a baked hill patch where there is one (feathered into the overview at its edge), else the overview
     const pats = missedBefore && dEnt.some(([, v]) => !v) ? await demPatches() : null;
     const fbW = (x, z) => { const m = macroHeightAt(x, z), p = pats?.length ? patchHeight(pats, x, z) : null; return p ? [p[0] * p[1] + m * (1 - p[1]), p[1]] : [m, 0]; };
-    // Without a DEM sample the height is the 2 km overview mean (about 50 to 90 m at Busan Jagalchi), which says nothing about a harbour:
-    // there a 2 km sea cell within 4 km lets WorldCover water stand in for the sea instead of the h < 4 test.
+    // A coarse DEM can put a harbour on a hillside. Use the precomputed
+    // sea connection, independent of which terrain tile loads first.
     const noDem = new Uint8Array(n * n); let anyNoDem = false;
-    const seaN = new Map(), seaNear = (wx, wz) => { const k = Mr(wx / 2000) * 4096 + Mr(wz / 2000); let v = seaN.get(k); if (v === undefined) { v = false; for (let b = -2; b <= 2 && !v; b++) for (let a = -2; a <= 2; a++) if (macroCoverAt(wx + a * 2000, wz + b * 2000) === 3) { v = true; break; } seaN.set(k, v); } return v; };
     for (let j = 0; j < n; j++) { if ((j & 15) === 15) await brk(); for (let i = 0, wz = z0 + j * cell; i < n; i++) {
       const wx = x0 + i * cell, q = j * n + i, [la, lo] = toLL(wx, wz), dh = sampleH16(dMap, zm, la, lo), fw = dh === null ? fbW(wx, wz) : null, h = dh ?? fw[0], mc = macroCoverAt(wx, wz);
       // a cell fully inside a hill patch counts as DEM ground (the offline coast easing below must not pull it down to the shore)
       if (dh === null && fw[1] < 1) { noDem[q] = 1; anyNoDem = true; }
-      if (h <= .12 && mc === 3) cover[q] = 3; else { heights[q] = Mx(0, h); /* no OSM map tiles (offline, blocked): WorldCover water near sea level stands in for the sea */ const l = lcAt(wx, wz); if (l === 13) { lcW[q] = 1; if (!mvts.length && seaFb && (h < 4 || dh === null && seaNear(wx, wz))) { cover[q] = 3; heights[q] = 0; continue; } } cover[q] = l < 13 ? (hasL[q] = 1, l) : mc === 3 ? 2 : mc; }
+      if (h <= .12 && mc === 3) cover[q] = 3; else { heights[q] = Mx(0, h); /* no OSM map tiles (offline, blocked): WorldCover water near sea level stands in for the sea */ const l = lcAt(wx, wz); if (l === 13 || l === 14) { lcW[q] = 1; if (!mvts.length && seaFb && (h < 4 || dh === null && l === 14)) { cover[q] = 3; heights[q] = 0; continue; } } cover[q] = l < 13 ? (hasL[q] = 1, l) : mc === 3 ? 2 : mc; }
     } }
     await brk();
     // [BLDG-C] Building bumps (gpu-a shots-1215-k: Daegu Dongseongno ds1 63.3 m against 48 to 53 m around, 36 m within 60 m; Gwangju Chungjang-ro
@@ -1075,9 +1087,9 @@ export function createKoreaStreamer({ scene, manifest, assetUrl, lakeMat, seoulO
     if (anyNoDem && !mvts.length && seaFb) {
       const R = 800, g0 = Mf((x0 - R - 80) / 40), h0 = Mf((z0 - R - 80) / 40), gn = Mc((x1 + R + 80) / 40) - g0 + 1, hn = Mc((z1 + R + 80) / 40) - h0 + 1, ext = [];
       for (let gz = Mf(h0 * 40 / LM); gz <= Mf((h0 + hn) * 40 / LM); gz++) for (let gx = Mf(g0 * 40 / LM); gx <= Mf((g0 + gn) * 40 / LM); gx++) ext.push(getLc(gx, gz));
-      const lcE = (await Promise.all(ext)).filter(Boolean), raw = (gi, gj) => { for (const t of lcE) { const i = gi - t.gx * t.n, j = gj - t.gz * t.n; if (i >= 0 && j >= 0 && i < t.n && j < t.n) return t.u8[8 + j * t.n + i]; } return 255; };
+      const lcE = (await Promise.all(ext)).filter(Boolean), raw = (gi, gj) => { for (const t of lcE) { const i = gi - t.gx * t.n, j = gj - t.gz * t.n; if (i >= 0 && j >= 0 && i < t.n && j < t.n) return lcValue(t,j*t.n+i); } return 255; };
       const D = new Float32Array(gn * hn).fill(1e9), dg = 56.57;
-      for (let b = 0; b < hn; b++) for (let a = 0; a < gn; a++) if (raw(g0 + a, h0 + b) === 13 && seaNear((g0 + a + .5) * 40, (h0 + b + .5) * 40)) D[b * gn + a] = 0;
+      for (let b = 0; b < hn; b++) for (let a = 0; a < gn; a++) if (raw(g0 + a, h0 + b) === 14) D[b * gn + a] = 0;
       for (let b = 0; b < hn; b++) for (let a = 0; a < gn; a++) { const q = b * gn + a; if (a) D[q] = Mn(D[q], D[q - 1] + 40); if (b) { D[q] = Mn(D[q], D[q - gn] + 40); if (a) D[q] = Mn(D[q], D[q - gn - 1] + dg); if (a < gn - 1) D[q] = Mn(D[q], D[q - gn + 1] + dg); } }
       for (let b = hn - 1; b >= 0; b--) for (let a = gn - 1; a >= 0; a--) { const q = b * gn + a; if (a < gn - 1) D[q] = Mn(D[q], D[q + 1] + 40); if (b < hn - 1) { D[q] = Mn(D[q], D[q + gn] + 40); if (a < gn - 1) D[q] = Mn(D[q], D[q + gn + 1] + dg); if (a) D[q] = Mn(D[q], D[q + gn - 1] + dg); } }
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {

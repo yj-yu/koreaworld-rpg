@@ -53,9 +53,12 @@ async function slot(b, tx, tz) {
 }
 
 // 16 km macros north to south, then west to east. Keep one inflated macro.
-export async function* regionalChunks() {
+export async function* regionalChunks(part=1,parts=1) {
+  if(!Number.isSafeInteger(part)||!Number.isSafeInteger(parts)||part<1||part>parts)
+    throw Error('Invalid regional partition');
   const order = [...macros.entries()].sort(([, a], [, b]) => a[1] - b[1] || a[0] - b[0]);
-  for (const [key, [gx, gz]] of order) {
+  for (let k=part-1;k<order.length;k+=parts) {
+    const [key,[gx,gz]]=order[k];
     const b = load(key);
     for (let s = 0; s < 1024; s++) {
       const chunk = await slot(b, gx * 32 + (s & 31), gz * 32 + (s >> 5));

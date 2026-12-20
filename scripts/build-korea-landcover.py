@@ -4,6 +4,8 @@
 Output: public/korea/lc_{gx}_{gz}.bin (deflate-raw), 8 B header u32 magic 'SKLC', u16 n (400), u16 cell (40 m),
 then n*n u8 cover ids in game classes (255 = no data, keep the macro cover). gx, gz follow the 16 km SKRB macro grid
 (500 m chunk index >> 5). Also writes the tile list to korea-atlas.json as lcTiles [gx, gz, ...].
+build-korea-sea.mjs appends an optional n*n/8 byte bitmap on coastal tiles.
+Only class 13 uses the bitmap, with the least significant bit first.
 
 Class map (WorldCover -> game cover): 10 tree -> 1 forest, 20 shrub / 30 grass / 100 moss -> 2 grass,
 40 cropland -> 11 farmland, 50 built -> 0 urban ground, 60 bare -> 12 bare soil (beach sand where it touches sea),
@@ -12,7 +14,7 @@ Class map (WorldCover -> game cover): 10 tree -> 1 forest, 20 shrub / 30 grass /
 Reads the COG overview at factor 4 (about 30 to 37 m) straight from the public AWS bucket, no API key.
 Usage: python3 scripts/build-korea-landcover.py [--cache /tmp/wcd]
 """
-import json, os, sys, zlib, struct
+import json, os, sys, zlib, struct, subprocess
 import numpy as np
 import rasterio
 from rasterio.enums import Resampling
@@ -72,4 +74,5 @@ for gx, gz in macros:
     total += len(buf)
 atlas['lcTiles'] = lc_list
 json.dump(atlas, open(atlas_p, 'w'), ensure_ascii=False, separators=(',', ':'))
-print(f'[lc] wrote {len(lc_list) // 2} tiles, {total / 1e6:.2f} MB', file=sys.stderr)
+print(f'[lc] wrote {len(lc_list) // 2} tiles, {total / 1e6:.2f} MB before sea masks', file=sys.stderr)
+subprocess.run(['node', 'scripts/build-korea-sea.mjs', '--write'], cwd=ROOT, check=True)

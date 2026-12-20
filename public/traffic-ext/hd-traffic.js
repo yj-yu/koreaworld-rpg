@@ -19,15 +19,15 @@ const elevated = new Set([
   8919785,18957101,20306901,29419140,37496564,59335921,60630859,60889473,71545731,86476160,
   90730409,101675999,123487872,125691165,134500331,153119621,172884969,193774595,203570663,222150913,
   226774450,241675515,242824540,247165899,284327966,286641937,292723717,295088029,312188880,312234780,
-  312432753,314062519,332455567,349299542,351301077,382753822,392860797,412399279,423565797,443143957,
-  445578233,456617932,460116284,461119715,469683982,481331210,481494697,492676533,504755075,530581634,
-  548251563,571284108,573866595,584745323,597976348,620478334,621072978,648801464,704338891,708519568,
-  710627915,710670570,722620157,733425031,772640328,798972099,804951673,845814624,858110745,858132040,
-  880941532,900924697,904043023,914188207,969390284,971292039,985400513,1017219792,1023303583,1042288230,
-  1045305020,1047981678,1072407123,1089881673,1091293251,1096581807,1102253111,1104901854,1107663959,1122698111,
-  1125720056,1126418186,1179898014,1189204515,1238535059,1273190833,1281567707,1290853639,1310283284,1327302409,
-  1337155085,1343640976,1350888034,1363182771,1372520048,1386384422,1394257513,1440408758,1442793022,1451755107,
-  1457504313,1469513203,1480254296,1491880469,1492176786,1495719378,1501444633,1502371179,1524626134,1526395228,
+  312432753,314062519,332455567,334171143,349299542,351301077,382753822,392860797,412399279,423565797,
+  443143957,445578233,456617932,460116284,461119715,469683982,481331210,481494697,492676533,504755075,
+  530581634,548251563,571284108,573866595,584745323,597976348,620478334,621072978,648801464,704338891,
+  708519568,710627915,710670570,722620157,733425031,772640328,798972099,804951673,845814624,858110745,
+  858132040,880941532,900924697,904043023,914188207,969390284,971292039,985400513,1017219792,1023303583,
+  1042288230,1045305020,1047981678,1072407123,1089881673,1091293251,1096581807,1102253111,1104901854,1107663959,
+  1122698111,1125720056,1126418186,1179898014,1189204515,1238535059,1273190833,1281567707,1290853639,1310283284,
+  1327302409,1337155085,1343640976,1350888034,1363182771,1372520048,1386384422,1394257513,1440408758,1442793022,
+  1451755107,1457504313,1469513203,1480254296,1491880469,1492176786,1495719378,1501444633,1502371179,1526395228,
   1532022249,1576020872,1580555489,1589167274,1599230761,1619166112,1623309355,1636433411,1640633572,1655137777,
   1667064254,1686828565,1723279832,1741553263,1770829411,1778477909,1780495283,1858399339,1880598102,1881767773,
   1888779320,1901599338,1932394132,1975483248,1988853452,1993581113,1998896254,2002512898,2003171741,2005159828,
@@ -193,47 +193,28 @@ function laneTable(e, list, deck) {
   for (let i = 0; i < n; i++) ref[i] /= m;
   // A deck or expressway table must sit on its own carriageway.
   if (deck && (n > 6 || ref.some(v => abs(v) > e.w*.5+1.5))) return null;
-  // Lane i keeps its place across the edge by following the lane itself:
-  // starting from a typical bin with exactly n lanes, each next bin (both ways)
-  // gives a surveyed centre to the lane it continues, within 1.5 m of where
-  // that lane was. Matching every bin to the edge's mean offsets broke where
-  // the map line runs at a slant to the lanes (a lane drifts more than a lane
-  // width along the edge, 광화문 658): the lanes swapped places mid-edge,
-  // and where a lane was missing for a few bins two lanes took one centre,
-  // so lanes ran 1 m apart and a car in either sat on the line (종로 175, 190,
-  // 226). A lane with no centre in a bin moves with the others (their mean
-  // drift), so it stays a lane width from its neighbours.
+  // Follow the ordered group even when it drifts more than a lane width
+  // across the edge. Use the mean offsets only to distinguish extra
+  // turn pockets from the through lanes.
+  // The surveyed links step by 0.1 to 0.5 m between bins. Fill the gaps,
+  // smooth over 25 m and read between bin centres, or every car follows
+  // the steps with a little sideways twitch (traffic-natural slip).
   const K = bins.length, P = Array.from({length:n}, () => new Float32Array(K).fill(NaN));
-  // Seed from the n-lane bin nearest the mean offsets (a lone odd bin at the
-  // edge start, such as a right-turn lane with one through lane, misnamed
-  // the lanes for the whole edge, 종로 229).
-  let k0 = -1, kd = Infinity;
-  for (let k = 0; k < K; k++) if (bins[k] && bins[k].length === n) {
-    let d = 0;
-    for (let i = 0; i < n; i++) d += abs(bins[k][i]-ref[i]);
-    if (d < kd) { kd = d; k0 = k; }
-  }
-  const tr = new Float64Array(n), got = new Int8Array(n), used = new Int8Array(8);
-  const walk = (from, to, dir) => {
-    for (let i = 0; i < n; i++) tr[i] = P[i][k0];
-    for (let k = from; k !== to; k += dir) {
-      const b = bins[k];
-      if (!b) continue;
-      got.fill(0); used.fill(0);
-      let drift = 0, m = 0;
-      for (;;) {
-        let bi = -1, bj = -1, bd = 1.5;
-        for (let i = 0; i < n; i++) if (!got[i]) for (let j = 0; j < b.length && j < 8; j++) if (!used[j] && abs(b[j]-tr[i]) < bd) { bd = abs(b[j]-tr[i]); bi = i; bj = j; }
-        if (bi < 0) break;
-        got[bi] = 1; used[bj] = 1; drift += b[bj]-tr[bi]; m++;
-        tr[bi] = P[bi][k] = b[bj];
-      }
-      drift = m ? drift/m : 0;
-      for (let i = 0; i < n; i++) if (!got[i]) { tr[i] += drift; P[i][k] = tr[i]; }
+  for (let k = 0; k < K; k++) {
+    const b = bins[k];
+    // A missing centre is a gap in the survey, never a second logical
+    // lane on the closest remaining path. Fit an ordered run of n lanes.
+    // Extra lanes at a turn pocket may enter at either edge. All lanes
+    // share the same valid stations and interpolation weights.
+    if (!b || b.length < n) continue;
+    let first = 0, cost = Infinity;
+    for (let j = 0; j <= b.length - n; j++) {
+      let error = 0;
+      for (let i = 0; i < n; i++) error += abs(b[j+i]-ref[i]);
+      if (error < cost) { first = j; cost = error; }
     }
-  };
-  for (let i = 0; i < n; i++) P[i][k0] = bins[k0][i];
-  walk(k0+1, K, 1); walk(k0-1, -1, -1);
+    for (let i = 0; i < n; i++) P[i][k] = b[first+i];
+  }
   const W = [1,2,3,2,1];
   for (const row of P) {
     let last = -1;
@@ -248,6 +229,17 @@ function laneTable(e, list, deck) {
       let sum = 0, wt = 0;
       for (let d = -2; d <= 2; d++) if (k+d >= 0 && k+d < K) { sum += src[k+d]*W[d+2]; wt += W[d+2]; }
       row[k] = sum/wt;
+    }
+    // A nearest-lane switch beside a ramp can be several metres in one
+    // 5 m bin. Limit the change from both travel directions. Applying
+    // the same bounds to all lanes preserves their lateral order.
+    const d = deck ? .55 : .85;
+    let back=row[K-1];
+    src[0]=row[0];
+    for(let k=1;k<K;k++)src[k]=max(src[k-1]-d,min(src[k-1]+d,row[k]));
+    for(let k=K-1;k>=0;k--) {
+      back=max(back-d,min(back+d,row[k]));
+      row[k]=.5*(src[k]+back);
     }
   }
   const pk = deck ? null : pocket(e, raw, P[0]);

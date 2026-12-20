@@ -1,8 +1,25 @@
-// Estimated north-bank elevation controls in metres. OSM layer and
+// Estimated river elevation controls in metres. OSM layer and
 // shared nodes establish the order of the crossings. Absolute heights
 // depend on the current terrain and ramp lengths. Identify each road by
 // its directed ends, independently of chunk ordering.
 const controls = new Map([
+  // Dogok-ro, Tancheon. Keep the underpass below the two elevated
+  // alignments and leave the merging lanes on the same ground.
+  ['8620.2,6944,8553.9,6993.3',[null,21.17,[[18,17.8],[54,19.95],[71,20.81]]]],
+  ['8560.4,7001.8,8624,6955.8',[21.08,null,[[17,20.76],[38,19.67],[65,17.70]]]],
+  // Maintain a continuous grade over the channel. The riverbed is
+  // several metres below both banks and does not define the deck crest.
+  ['8553.9,6993.3,8504.6,7015.4',[21.17,22.21,[[19,21.61],[37,21.96]]]],
+  ['8515.7,7023.9,8560.4,7001.8',[22.16,21.08,[[16,21.91],[34,21.54]]]],
+  ['8504.6,7015.4,8009.7,7221',[22.21,null,[[78,22.85],[185,23.13],[320,23.27],[373,23.14],[483,21.66]]]],
+  ['8009.7,7221,8515.7,7023.9',[null,22.16,[[54,21.63],[164,23.13],[217,23.27],[352,23.13],[459,22.85]]]],
+  // OSM 46709843 and 59228755, layer 3. The approach and fork of
+  // Bundang-Suseo-ro must both clear Dogok-ro at layer 1.
+  ['8080.2,7010.6,8468.4,7239',[null,null,[[128,29.57],[188,29.94],[222,29.55],[370,24.15]]]],
+  ['8483.3,7230.1,8203.7,7117.1',[null,29.72,[[87,23.25],[201,27.51],[250,29.67],[281,29.82]]]],
+  ['8203.7,7117.1,8091.9,7004.8',[29.72,null,[[46,29.21],[128,27.25]]]],
+  ['8203.7,7117.1,8099.7,6972.4',[29.72,21.85,[[43,29.25],[66,28.25],[155,23.12]]]],
+  ['8099.7,6972.4,7997,6715.4',[21.85,null,[[57,18.96],[95,17.71],[149,17.77],[223,18.44]]]],
   // Yeongdong. OSM 47072611 crosses both decks of Dongil-ro, then returns to 47072617.
   ['7118.9,3508.8,7406.2,3776.4',[null,null,[[122,29.2],[184,33],[227,35.5],[283,35.45],[451,22],[495,18.6]]]],
   ['6984.1,3622.9,7099.1,3757.7',[null,null,[[63,25.13],[105,25.28],[162,26.16],[185,26.02],[200,25.53]]]],
