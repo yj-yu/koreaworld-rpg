@@ -1,9 +1,12 @@
 // Only named commutes in the Seoul area need a timetable. Population tiles
 // and actors without both endpoints keep their existing inexpensive routines.
 const seoul = p => p && p.lat >= 37.35 && p.lat <= 37.75 && p.lon >= 126.72 && p.lon <= 127.23;
+// Regional schedules keep the same activity code for walking and driving.
+// Respect their mode even inside the Seoul timetable area and on cache hits.
+const canRoute = (n, b) => b?.[2] === 'commute_transit' && (n?.commute == null || n.commute === 'transit');
 export function commuteEnds(n, b) {
   const { home, work } = n?.anchors || {};
-  if (b?.[2] !== 'commute_transit' || !seoul(home) || !seoul(work)) return null;
+  if (!canRoute(n, b) || !seoul(home) || !seoul(work)) return null;
   // An explicit home/work destination also handles shifts spanning midnight.
   const outward = b[3] === 'work' || b[3] !== 'home' && !(n.plan || []).some(r => r[2] === 'work_focus' && r[1] <= b[0] + 1e-6);
   return outward ? { from: home, to: work } : { from: work, to: home };
@@ -85,7 +88,7 @@ export function createCommutes(make = typeof Worker === 'undefined' ? null : cre
     });
   }
   function slot(n, b, rain, urgent = false) {
-    if (disabled || b?.[2] !== 'commute_transit') return null;
+    if (disabled || !canRoute(n, b)) return null;
     const cached = memo.get(n), date = Math.floor((Date.now() + 9 * 36e5) / 864e5);
     if (cached && cached.b === b && cached.rain === rain && cached.date === date &&
         cached.home === n.anchors?.home && cached.work === n.anchors?.work) {

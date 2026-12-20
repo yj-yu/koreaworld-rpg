@@ -14,6 +14,7 @@
 - 서울 버스 712개 노선, 12,767개 정류소의 기점 출발 시각, 배차 간격, 순서와 거리를 사용해 도착 시간을 추정한다. 버스 앱에서 다음 정류장, 후속 차량, 첫차와 막차를 확인한다. 현장 차량 위치와 시각표 기반 예상은 다르다. 8772번은 시각 자료가 빠져 있어 도착을 추정하지 않는다.
 - 서울과 지역 시내버스가 정류장에 서는 기본 시간은 낮에 8~14초, 심야에는 5~7초다. 승객이 문까지 걷고 승차할 시간을 계산해 보행자와 정류장 대기열을 합쳐 한 번 정차할 때 최대 8초 더 기다린다. 남은 시간에 문까지 갈 수 없는 대기자는 줄을 유지한다. 이 값은 게임용 추정치다.
 - 서울 시민의 출퇴근 일정에는 도보, 버스, 철도, 버스에서 철도로 갈아타는 후보를 비교한다. 가까운 정류장과 역으로 후보를 제한하고 별도 워커에서 계산한다. 비와 혼잡이 선택에 영향을 줄 수 있다. 화면 밖의 이동은 구간별 경과 시간으로 정차 지점을 찾는다. 자동 생활에서는 승차 전후에 걷고 탑승 구간은 시간과 위치를 전환한다. 자료가 없거나 워커를 쓸 수 없으면 기존 일과로 돌아간다.
+- 경기와 인천 등에서 서울 시간표 범위에 들어오는 지역 시민도 도보나 자가용으로 지정된 출퇴근 일과를 그대로 따른다. 대중교통으로 지정된 경우에만 이 범위에서 경로를 계산한다.
 
 아래 명령은 저장소 루트에서 실행한다. 원본 CSV 파일은 [출처 표](#sources)에 있는 배포판을 사용한다. 저장소에 내려받은 원본이나 인증 정보를 넣지 않는다. 휴대폰 결제 검사는 Playwright와 Chromium을 사용한다. 휴대폰 화면에서 경로를 미리 보고, 역 목록과 노선도에서 각각 승차해 환승과 잔액 부족을 확인한다. 게임 지갑과 이동 호출은 테스트용으로 대체한다. 전국 정류장 중복 행과 공개 시각 미상은 경고다. 잘못된 참조, 시간, 운행 방향, 통계 형식 같은 오류가 있으면 검사가 실패한다.
 
@@ -31,6 +32,7 @@ Near the origin, travelling the route advances the possessed citizen's clock by 
 - Seoul bus estimates use the origin service window, headway, stop order and distance across 712 routes and 12,767 stops. The phone lists the next stop and following bus, with service hours in the expanded view. Simulated vehicles and estimated arrivals are separate. Route 8772 has no published times in the input.
 - Estimated base dwell is 8 to 14 seconds on daytime city buses in Seoul and other regions and 5 to 7 seconds at night. Walk-up riders and the shelter queue share up to eight extra seconds per stop for walking to the door and boarding. Riders who cannot reach the door in the remaining time keep their place.
 - Named Seoul commuters compare walking, a bus, rail or a bus feeding rail. A worker limits candidates to nearby platforms and considers rain and crowding. Off-screen journeys use elapsed time at successive stops. Automatic life walks to and from transit and advances position and time during the ride. Missing data or unavailable workers fall back to existing routines.
+- Regional residents inside the Seoul timetable area, including parts of Gyeonggi and Incheon, keep their local walking and driving routines. Only regional commuters assigned to transit use the planner.
 
 ### Sources
 

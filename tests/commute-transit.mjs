@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createCommutePlanner } from '../public/npc/commute-planner.js';
+import { modeCommute } from '../public/npc/commute-time.js';
 import { createCommutes, commuteEnds, commutePosition } from '../public/npc/commute.js';
 import { spotAt } from '../public/npc/life-spawn.js';
 import { readBus, readSubway } from '../public/journey/seoul-transit-core.js';
@@ -127,9 +128,27 @@ assert.ok(modes.some(v => v.includes('rail')), 'bus to metro connection');
 const messages = [], worker = { postMessage: m => messages.push(m), terminate() { this.done = true; } };
 const client = createCommutes(() => worker);
 assert.equal(client.slot(n, [11,12,'work_focus','work'], false), null);
+// The Seoul timetable also covers nearby regional residents. The activity
+// remains commute_transit even when their local routine specifies a car or walk.
+const local = [[7,8,'commute_transit','shelter'], [8,17,'work_focus','work'], [17,18,'commute_transit','shelter']];
+for (const commute of ['walk','car','transit']) {
+  const citizen = { ...n, commute, plan: modeCommute(local, commute) };
+  for (const i of [0,2]) {
+    const block = citizen.plan[i];
+    if (commute === 'transit') {
+      assert.equal(commuteEnds(citizen, block).to, n.anchors[i ? 'home' : 'work']);
+    } else {
+      assert.equal(commuteEnds(citizen, block), null, commute);
+      assert.equal(client.slot(citizen, block, false, true), null, commute);
+    }
+  }
+}
 assert.equal(messages.length, 0);
 const first = client.slot(n,b,false);
 assert.equal(first, client.slot(n,b,false));
+n.commute = 'car';
+assert.equal(client.slot(n,b,false), null, 'do not reuse a transit route for a driver');
+delete n.commute;
 assert.equal(messages.length, 1);
 const pending = client.slot(trips[2].n, trips[2].b, false);
 const player = client.slot(trips[4].n, trips[4].b, false);
