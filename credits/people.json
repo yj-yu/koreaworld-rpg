@@ -163,6 +163,11 @@
           "date": "2026-12-20",
           "ko": "겨울옷을 입은 거리 시민의 손목에서 소매 조각이 튀어나오던 문제를 고쳐 주셨습니다.",
           "en": "Fixed sleeve fragments protruding from the wrists of street avatars in winter."
+        },
+        {
+          "date": "2026-12-20",
+          "ko": "한강 양안의 도로와 여의도, 잠실, 남산의 야간 조명이 물결에 비치도록 개선했습니다.",
+          "en": "Added night reflections from both banks of the Han River and the illuminated towers of Yeouido, Jamsil and Namsan."
         }
       ]
     },

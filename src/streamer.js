@@ -26,7 +26,7 @@ import { buildSignChunkMesh, createSignChunkTask, setSignBrands } from './signs.
 import { SEOUL_HERO_LANDMARKS, SEOUL_ORIGIN, heroLandmarkExclusion, inHeroLandmarkExclusion } from './districts.js';
 import { disposeObject3D, dropCpu } from './zero-hitch.js';
 import { getWorkerBridges, bridgeSurfaceAt, bridgeCeilAt, pushBridgeWalls } from './han-geo.js';
-import { HAN_RIVER_SPINE, HAN_PAL } from './hanriver.js';
+import { HAN_RIVER_SPINE, HAN_PAL, tSeoulNight } from './hanriver.js';
 import { inCgcBand, cgcFloorAt, cgcBBox, buildCgcMeshes } from './cheonggyecheon.js';
 import { loadGlbGeometries } from './glb-lite.js';
 import { createTilePresentation, isTilePresented } from './tile-presentation.js';
@@ -637,7 +637,7 @@ const street = {
   tExterior: { value: null }, uExterior: { value: 0 },
   tStreetWear: { value: null }, uStreetWear: { value: 0 }
 };
-const _px = { ...street, tSeoulNight: { value: null }, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: { value: 0 }, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: { value: WINDOW_LIGHT_RATES.noon }, uWet: { value: 0 }, uSnow: SNOW_U, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
+const _px = { ...street, tSeoulNight, uTime: { value: 0 }, uNight: { value: 0 }, uFacadeFill: { value: 0 }, uSkyTint: { value: new THREE.Color(0x7bb2e2) }, uWindowRates: { value: WINDOW_LIGHT_RATES.noon }, uWet: { value: 0 }, uSnow: SNOW_U, uHo: { value: new Float32Array(128) }, uSZ: { value: new Float32Array(96) }, uR01O: { value: new THREE.Vector3() } };
 // uR01O: 8192 m grid anchor near the camera. Fine world-space detail (wall, roof, road, terrain, ground, shop) reads world position minus this
 // (vR01L, v*L in wvV, vGdW) with an exact anchor phase (r03 in data/streamer-shaders.json), so float precision holds 300 km from the Seoul origin.
 const cl01 = v => (v > 0 ? (v < 1 ? v : 1) : 0);

@@ -62,6 +62,7 @@ Started KO-OP and built everything up to December 12, 2026 alone, directing AI a
 - 2026-12-20: Added the option to resume a citizen’s day, advance the clock and see better bus route and next stop information.
 - 2026-12-20: Improved expressway traffic, freight routes, night bus coverage and ferry access on the rebuilt road network.
 - 2026-12-20: Fixed sleeve fragments protruding from the wrists of street avatars in winter.
+- 2026-12-20: Added night reflections from both banks of the Han River and the illuminated towers of Yeouido, Jamsil and Namsan.
 
 - Founding work before the ledger began: 989.3 points, the whole project as it stood then, spread over 7 founding days.
 - Main areas: `tests`, `scripts/north`, `public/data`, `scripts/blender`
@@ -196,6 +197,7 @@ KO-OP를 시작하고 2026년 12월 12일까지 모든 것을 혼자 만들었�
 - 2026-12-20: 저장한 시민의 하루를 이어 살고 시간을 앞당길 수 있게 하고 버스 노선과 다음 정류장 안내를 개선해 주셨습니다.
 - 2026-12-20: 고속도로의 차량 구성과 화물차 경로를 다듬고 새 도로망에 맞춰 심야 버스와 카페리 운항을 개선해 주셨습니다.
 - 2026-12-20: 겨울옷을 입은 거리 시민의 손목에서 소매 조각이 튀어나오던 문제를 고쳐 주셨습니다.
+- 2026-12-20: 한강 양안의 도로와 여의도, 잠실, 남산의 야간 조명이 물결에 비치도록 개선했습니다.
 
 - 기록을 시작하기 전의 창업 작업: 989.3점. 그때까지 만든 프로젝트 전체를 창업 기간 7일에 나누어 계산했습니다.
 - 주로 한 곳: `tests`, `scripts/north`, `public/data`, `scripts/blender`

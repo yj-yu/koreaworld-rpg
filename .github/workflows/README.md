@@ -28,7 +28,7 @@
 
 [Full regression](full.yml)의 `scenes`는 장면,모바일,메모리만, `flight-stress`는 장거리 비행만 실행합니다. `diagnostic`은 전체 Node 검사와 장면 검사를 실행하고 장면 실패 시에도 짧은 비행을 시도합니다. 로컬 Node 검사는 `npm run ci:nightly`와 `npm run ci:full`로 비교합니다. 온라인 지형을 별도로 재현하려면 `node scripts/ci-tests.mjs terrain nightly` 또는 `node scripts/ci-tests.mjs terrain full`을 실행합니다.
 
-**머지 조건**은 그대로입니다. 최신 `main`과 현재 PR 커밋을 합친 결과에서 Quality Gate CI의 `verify`가 통과한 뒤에만 머지합니다. 새 커밋을 올리면 그 결과를 다시 확인합니다. UI/UX 변경에는 [AGENTS.md 6.1절](../../AGENTS.md#61-uiux-변경-필수-지침)의 승인도 필요합니다.
+**작업이 끝난 일반 PR만 머지합니다.** Draft는 `verify`가 통과해도 머지하지 않습니다. 최신 `main`과 현재 PR 커밋을 합친 결과에서 Quality Gate CI의 `verify`가 통과한 뒤에만 머지합니다. 새 커밋을 올리면 그 결과를 다시 확인합니다. UI/UX 변경에는 [AGENTS.md 6.1절](../../AGENTS.md#61-uiux-변경-필수-지침)의 승인도 필요합니다.
 
 ## Minimum CI coverage
 
@@ -56,4 +56,4 @@ The [PR verify job](ci.yml) reuses the [shared build](../actions/verify/action.y
 
 [Full regression](full.yml) also offers `scenes` for scenes, mobile and memory, `flight-stress` for long flights alone and `diagnostic` for full Node coverage and a short flight even after scene failure. Compare the local Node suites with `npm run ci:nightly` and `npm run ci:full`. Run online terrain separately with `node scripts/ci-tests.mjs terrain nightly` or `node scripts/ci-tests.mjs terrain full`.
 
-**Merge only after Quality Gate CI’s `verify` passes** on the current PR head combined with the latest `main`. Check the new result after each push. UI/UX changes also require approval under [AGENTS.md §6.1](../../AGENTS.md#61-required-uiux-review).
+**Never merge a draft**, even if `verify` passes. Once the author marks the PR ready for review, merge only after Quality Gate CI’s `verify` passes on the current PR head combined with the latest `main`. Check the new result after each push. UI/UX changes also require approval under [AGENTS.md §6.1](../../AGENTS.md#61-required-uiux-review).

@@ -1,7 +1,11 @@
+<!-- 작업 중이면 Draft로 열고, 완료하면 Ready for review를 선택하세요. 추가 작업이 필요하면 Convert to draft로 되돌리세요. -->
+<!-- Open unfinished work as a draft. Select Ready for review when finished. Convert to draft if more work is needed. -->
+
 ## What changed
 <!-- A place, building color, campus, asset or code change. Coordinates or a screenshot help review. -->
 
 ## Checks
+- [ ] 작업을 마쳤고 이 PR은 일반 PR 상태입니다. / Work is complete and this PR is ready for review.
 - [ ] Reviewed `npm run ci:plan` and ran `npm run ci:related` for the changed features
 - [ ] Build, budget and boot checks pass for code or asset changes
 - [ ] Makes the game more real, faster or clearer, with nothing worse (merged work is credited in CONTRIBUTORS.md)

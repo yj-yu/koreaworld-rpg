@@ -11,6 +11,7 @@ import {
   loadAllContributions,
   compileCommunityRegistry,
   scaffoldContribution,
+  parseExternalMapInput,
 } from '../scripts/contrib.mjs';
 import { fixAiPunct, hasAiPunct, AI_PUNCT_NAMES } from '../scripts/lib/ai-punct.mjs';
 import { TEXT_EXTS, SKIP_DIRS } from '../scripts/lib/text-files.mjs';
@@ -187,7 +188,7 @@ const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
   // Use an existing ID and --force in a disposable fixture, never in the checkout.
   const tmp = fs.mkdtempSync(path.join(tmpdir(), 'place-preview-'));
   try {
-    for (const file of ['scripts/contrib.mjs', 'scripts/lib/ai-punct.mjs', 'scripts/lib/place-review.mjs', 'src/districts.js']) {
+    for (const file of ['scripts/contrib.mjs', 'scripts/lib/ai-punct.mjs', 'scripts/lib/place-review.mjs', 'src/districts.js', 'src/search/map-pin.js']) {
       fs.mkdirSync(path.dirname(path.join(tmp, file)), { recursive: true });
       fs.copyFileSync(path.join(ROOT, file), path.join(tmp, file));
     }
@@ -203,6 +204,16 @@ const rd = rel => fs.readFileSync(path.join(ROOT, rel), 'utf8');
       'scripts/contrib.mjs', 'new', '--id', park.id, '--name', '동네공원', '--region', park.region,
       '--lat', String(park.lat), '--lon', String(park.lon), '--place-only', ...flags,
     ], { cwd: tmp, encoding: 'utf8' });
+    const center = 'https://map.naver.com/p/?c=14132242.10,4506360.50,16';
+    for (const params of ['lat=35.1796&lng=129.0756', 'lng=129.0756&lat=35.1796']) {
+      assert.deepEqual(parseExternalMapInput(center + '&' + params), { lat: 35.1796, lon: 129.0756 });
+    }
+    assert.equal(parseExternalMapInput(center + '&lat=35.1'), null);
+    assert.equal(parseExternalMapInput(center + '&lat=35.6762&lng=139.6503').oob, true);
+    const linked = cli('--dry-run', '--url', 'https://www.google.com/maps/place/Busan/@37.5665,126.978,14z/data=!8m2!3d35.1796!4d129.0756');
+    assert.equal(linked.status, 0, linked.stderr);
+    const { lat, lon } = JSON.parse(linked.stdout);
+    assert.deepEqual([lat, lon], [35.1796, 129.0756]);
     const preview = cli('--dry-run', '--force');
     assert.equal(preview.status, 0, preview.stderr);
     assert.equal(JSON.parse(preview.stdout).name, '동네공원');

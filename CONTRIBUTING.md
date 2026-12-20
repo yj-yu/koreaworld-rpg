@@ -29,6 +29,12 @@ Please keep signs and descriptions free of phone numbers, emails, ads, private h
 
 Code is AGPL-3.0-or-later ([LICENSE](LICENSE)). Own-work 3D models are CC-BY-SA-4.0, and map data and third-party assets keep the license of their source, listed in [LICENSE-DATA.md](LICENSE-DATA.md) and [docs/ASSETS.md](docs/ASSETS.md).
 
+## Pull request status
+
+Open a **Draft PR** if work is still in progress. Drafts must stay unmerged even when CI passes. When your work is complete, select **Ready for review** or open a regular PR directly. If more work is needed, select **Convert to draft**.
+
+A regular PR is ready to merge once [`verify` passes on the latest changes](.github/workflows/README.md) and any required [UI/UX approval](AGENTS.md#61-required-uiux-review) is recorded. AI agents need the author's explicit permission to mark another person's draft ready or merge it.
+
 ## Credit
 
 Every contribution merged into `main` is counted in [CONTRIBUTORS.md](CONTRIBUTORS.md): your points, your share of the whole project in percent, what you did and a thank you. Points grow with steady, real work that passes the quality checks; splitting commits or padding lines does not help, and reverted work counts zero. Reach 10 points to join the thanks list, 100 to become a core contributor. There is a weekly board too, so you can top it in your first week. Use the same email in your commits (GitHub's private noreply address links to your account automatically), add `Co-authored-by:` when you pair, and `Requested-by: your-login` if an AI agent commits for you. The whole system, with worked examples: [docs/OPEN-SOURCE-CREDITS.md](docs/OPEN-SOURCE-CREDITS.md).
@@ -52,6 +58,12 @@ Every contribution merged into `main` is counted in [CONTRIBUTORS.md](CONTRIBUTO
 PR 전에는 `npm run check`와 `npm run perf:quick`을 돌려 주세요. 간판과 설명에 전화번호, 이메일, 광고, 개인 주택, 비방을 넣지 말아 주세요. 에셋은 직접 만든 것이거나 CC0, CC BY, MIT여야 하고, 로고나 브랜드 디자인은 넣지 않습니다.
 
 코드는 AGPL-3.0 이상([LICENSE](LICENSE)), 자체 제작 3D 모델은 CC-BY-SA-4.0을 따르며, 지도 데이터와 외부 에셋은 [LICENSE-DATA.md](LICENSE-DATA.md)와 [docs/ASSETS.md](docs/ASSETS.md)에 적힌 각 원출처 라이선스를 유지합니다.
+
+### PR 상태
+
+작업 중이면 **Draft PR**로 열어 주세요. Draft는 CI가 통과해도 머지하지 않습니다. 작업을 마치면 작성자가 **Ready for review**로 전환하거나 처음부터 일반 PR로 엽니다. 추가 작업이 필요하면 **Convert to draft**로 되돌려 주세요.
+
+일반 PR은 [최신 변경에 대한 `verify` 검사](.github/workflows/README.md)를 통과하고 필요한 [UI/UX 승인](AGENTS.md#61-uiux-변경-필수-지침)을 기록한 뒤 머지할 수 있습니다. AI 에이전트가 다른 사람의 Draft를 해제하거나 해당 PR을 머지하려면 작성자의 명시적 허락이 필요합니다.
 
 ### 기여 기록
 

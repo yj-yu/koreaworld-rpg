@@ -11,6 +11,8 @@ import { SWAY_U, waveHan } from './tree-wind.js';
 // 원천은 노드 전용 src/han-bridges-src.js), main.js가 매니페스트와 병렬로 받아 setHanRiverData()로 주입
 export { HAN_RIVER_URL };
 export let HAN_RIVER_SPINE = [];
+// The terrain loader binds this once at dusk. Black until the map arrives.
+export const tSeoulNight = { value: null };
 export let HAN_BRIDGES = [];
 let _hanWater = null, railSpans, hangang;
 // 한강 물 팔레트(시간대마다 update가 바꿈). 호수, 지천 물 셰이더도 같은 색을 써서 한강과 지천 경계에서 색이 튀지 않게 한다.
@@ -25,7 +27,7 @@ export function setHanRiverData(d) {
 }
 
 // 교량 인덱스별 야간 경관 조명 색 (상,하위 12-bit RGB 쌍, 철교 1,10,20 제외, 13 반포=무지개)
-const BL = { 0: 0xf846df, 2: 0x39f7cf, 3: 0xfff8cf, 4: 0xfc78ed, 7: 0xf55fba, 8: 0xeff9cf, 11: 0xfc6fea, 12: 0xfb5fd9, 13: 1, 15: 0xfa4feb, 16: 0xb6f3df, 17: 0xf6afcd, 18: 0x5eacfe, 19: 0xf85fda, 21: 0xfd7ffd, 24: 0xdeffff };
+const BL = { 0: 0xf846df, 2: 0x39f7cf, 3: 0xfff8cf, 4: 0xb97654, 7: 0xf55fba, 8: 0xeff9cf, 11: 0xfc6fea, 12: 0xfb5fd9, 13: 1, 15: 0xfa4feb, 16: 0xb6f3df, 17: 0xf6afcd, 18: 0x5eacfe, 19: 0xf85fda, 21: 0xfd7ffd, 24: 0xdeffff };
 const c12 = h => ((h & 0xf00) * 0x1100) | ((h & 0xf0) * 0x110) | ((h & 0xf) * 0x11);
 const S = [1, -1], _lc = new THREE.Color(), _lc2 = new THREE.Color();
 const brCol = (bi, s, l) => {
@@ -35,9 +37,9 @@ const brCol = (bi, s, l) => {
 };
 const X = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const NV = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
-const mkGeo = (p, ix, n, c, u) => {
+const mkGeo = (p, ix, n, c, u, tangent = false) => {
   const g = new THREE.BufferGeometry();
-  for (const [k, v, s] of [['position', p, 3], ['normal', n, 3], ['color', c, 3], ['uv', u, 2]]) {
+  for (const [k, v, s] of [['position', p, 3], [tangent ? 'axis' : 'normal', n, 3], ['color', c, 3], ['uv', u, 2]]) {
     if (v) g.setAttribute(k, new THREE.BufferAttribute(v instanceof Float32Array ? v : new Float32Array(v), s));
   }
   g.setIndex(ArrayBuffer.isView(ix) ? new THREE.BufferAttribute(ix, 1) : ix);
@@ -121,7 +123,7 @@ function mkBuf(hasUv, hasN) {
       ix[j++] = i; ix[j++] = i + 1; ix[j++] = i + 2;
       ix[j++] = i; ix[j++] = i + 2; ix[j++] = i + 3;
     }
-    const geo = mkGeo(packed('p'), ix, hasN && packed('n'), packed('c'), hasUv && packed('u', 2));
+    const geo = mkGeo(packed('p'), ix, hasN && packed('n'), packed('c'), hasUv && packed('u', 2), hasN < 0);
     pages.length = count = 0;
     p = n = c = u = null;
     return geo;
@@ -165,11 +167,19 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
     rUv.push(0, i, 1, i);
     if (i > 0) { const k = i * 2; rIdx.push(k - 2, k, k - 1, k - 1, k, k + 1); }
   }
+  // Cover the inlet in the same batch. Negative u keeps the existing
+  // daylight fade, the night shader extends it only inside Banpo Park.
+  if (_hanWater?.bank) {
+    const [k,x,z] = _hanWater.bank;
+    rIdx.push(k, rPos.length/3, k+2);
+    rPos.push(x,waterY,z);
+    rUv.push(-.1,k/2);
+  }
   const waterMat = new THREE.ShaderMaterial({
     uniforms: {
-      uF: { value: new THREE.Vector3(0, 0.85, 0) }, uWave: SWAY_U.uWave, // 바람 따라 물결 (tree-wind.js waveK)
+      uF: { value: new THREE.Vector3(0, 0.85, 0) }, tSeoulNight, uWave: SWAY_U.uWave, // 바람 따라 물결 (tree-wind.js waveK)
       uL: { value: new THREE.Vector3(0.3, 0.7, 0.5).normalize() },
-      uC: { value: HAN_PAL },
+      uC: { value: HAN_PAL }, uRows: { value: _hanWater?.rows },
       uA: { value: new Float32Array(brA) }, uB: { value: new Float32Array(brB) }, uP: { value: new Float32Array(brC) },
     },
     defines: { NB: litN },
@@ -188,6 +198,8 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
     Gq(a,b,b,a,c,0,[-size,0,-size,1,size,1,size,0]);
   };
   const as = (A, B, s, c) => Ap(A, B, s, s, c), gs = (A, B, s, c) => Gp(A, B, s, s, c);
+  // The beam shader expands the 1 cm marker into separate distant lamps.
+  for (const [a,b] of _hanWater?.shore || []) gs(a,b,.01,0xffc67c);
   const gl = (A, B, dy, c) => gs([A[0], A[1] + dy, A[2]], [B[0], B[1] + dy, B[2]], 0.25, c);
   const oct = (pr, x, z, y0, y1, r, c) => { const s = r * 1.84; pr([x, y0, z], [x, y1, z], s, s, c, 1, [1, 0, 0]); pr([x, y0, z], [x, y1, z], s, s, c, 1, [0.7, 0, 0.7]); };
   const run = (a, z, sp, fn) => { for (let s = a; s < z; s += sp) fn(s); };
@@ -508,7 +520,17 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
         for (const sg of S) for (let i = 0; i < 12; i++) {
           const t0 = i / 12, t1 = (i + 1) / 12, sa = s0 + 120 * t0, sb = s0 + 120 * t1, lt = sg * (hw - 1.2), p0 = 4 * t0 * (1 - t0), p1 = 4 * t1 * (1 - t1);
           const L0 = pt(sa, lt, yl(p0)), L1 = pt(sb, lt, yl(p1)), U0 = pt(sa, lt, yu(p0)), U1 = pt(sb, lt, yu(p1));
-          Ap(L0, L1, 1, 1.1, W); Ap(U0, U1, 0.65, 0.7, W); as(L0, pt(sa, lt, dBot), 0.4, W); as(i & 1 ? U0 : L0, i & 1 ? L1 : U1, 0.35, W); gl(L0, L1, -0.55, lc((sa + sb) * 0.5));
+          Ap(L0, L1, 1, 1.1, W); Ap(U0, U1, 0.65, 0.7, W); as(L0, pt(sa, lt, dBot), 0.4, W); as(i & 1 ? U0 : L0, i & 1 ? L1 : U1, 0.35, W);
+          // Estimated amber wash on the ribs and their adjoining braces.
+          const edge = lt + sg * .56, l = pt(sa,edge,yl(p0)), r = pt(sb,edge,yl(p1));
+          const u = pt(sa,edge,yu(p0)), v = pt(sb,edge,yu(p1));
+          gs(l,r,.72,0x953518);
+          gs(u,v,.5,0xb35011);
+          if (i<4 || i>7) {
+            gs(l,pt(sa,edge,dBot),.33,0xd7650c);
+            gs(i&1 ? u : l,i&1 ? r : v,.3,0xeb7419);
+          }
+          if (i === 2 || i === 10) vp(Gp, sa, edge, yu(p0)-.23, yu(p0)+.23, .42, .42, 0xffd389);
         }
       });
     } else if (bi === 7) arch(sm - 78, sm + 78, 34, 0xbd262f, 16, 2.8, 1);
@@ -583,9 +605,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   const addM = (g, m, o) => { if (!g) return null; const x = Object.assign(new THREE.Mesh(g, m), o); group.add(x); return x; };
   addM(Dg(), deckMat, { receiveShadow: true });
   addM(Ag(), accentMat);
-  const ribbons = Gg();
-  if (beams && ribbons) ribbons.setAttribute('axis',ribbons.attributes.normal).deleteAttribute('normal');
-  const lightMesh = addM(ribbons, lightMat, { name: 'han-bridge-lights', visible: false, renderOrder: 2 });
+  const lightMesh = addM(Gg(), lightMat, { name: 'han-bridge-lights', visible: false, renderOrder: 2 });
   const fountainMesh = addM(fountainGeo, fountainMat, { name: 'banpo-rainbow-fountain', visible: false, renderOrder: 2 });
   scene.add(group); warmHidden(lightMesh); warmHidden(fountainMesh);
 

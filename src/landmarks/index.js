@@ -1288,6 +1288,7 @@ export function createLandmarkManager({
     farMat.onBeforeCompile = shader => {
       shade(shader);
       shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', LM.skyline.lights);
+      if (LM.skyline.haze) shader.fragmentShader = shader.fragmentShader.replace('#include <fog_fragment>', LM.skyline.haze);
     };
   }
   const allMats = [...Object.values(mats), farMat];
@@ -1421,7 +1422,8 @@ export function createLandmarkManager({
   // 원거리 실루엣(전부 farMat,비인덱스,같은 속성)을 멀티 드로우 메시 1개로: DC 17~21 → 1(보이는 실루엣 0이면 0).
   // 렌더러 isBatchedMesh 경로, 실루엣 i의 행렬 = 이동(farMesh.position), 그리기 목록 = update()가 정한 farMesh.visible(기존 거리,절두체 규칙 그대로).
   const fars = entries.filter(e => e.farMesh);
-  let farBatch = null;
+  const sources=[];
+  let farBatch = null, trimMesh;
   if (fars.length) {
     const n = fars.length, G = new THREE.BufferGeometry(), S = [], C = [];
     let nv = 0;
@@ -1451,6 +1453,38 @@ export function createLandmarkManager({
         fb._multiDrawCount = k; mT.needsUpdate = idT.needsUpdate = true;
       },
     }));
+    // Selected rooftop lamps and facade ribs share the far batch's live
+    // translations, including DEM corrections, through both levels of detail.
+    const trim = LM.skyline?.trim;
+    if (trim) {
+      const pos=[], axis=[], uv=[], rgb=[], ix=[];
+      for (const [i,e] of fars.entries()) {
+        const lines=trim.lines[e.id];
+        if (!lines) continue;
+        sources.push(e);
+        for (const [x,y,z,X,Y,Z,c,r] of lines) {
+          const k=pos.length/3;
+          ix.push(k,k+1,k+2,k,k+2,k+3);
+          for (let j=0;j<4;j++) {
+            const end=j===1||j===2;
+            pos.push(end?X:x,end?Y:y,end?Z:z);
+            axis.push(X-x,Y-y,Z-z);
+            uv.push(j<2?-r:r,i*2+Number(end));
+            rgb.push(c>>16,c>>8&255,c&255);
+          }
+        }
+      }
+      const g=new THREE.BufferGeometry();
+      for (const [key,a] of Object.entries({position:pos,normal:axis,uv,color:rgb}))
+        g.setAttribute(key,new THREE.BufferAttribute(new Float32Array(a),key==='uv'?2:3));
+      g.setIndex(ix);
+      trimMesh=new THREE.Mesh(g,new THREE.ShaderMaterial({
+        vertexShader:trim.v,fragmentShader:trim.f,vertexColors:true,
+        uniforms:{anchors:{value:mT},gain:{value:farMat.emissive}},
+        side:THREE.DoubleSide,forceSinglePass:true,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending
+      }));
+      root.add(Object.assign(trimMesh,{name:'lm-roof-lights',visible:false,frustumCulled:false,renderOrder:2,raycast(){}}));
+    }
   }
 
   // 부팅/지연 로드 시 반투명 Cutaway 셰이더 변형 사전 예열 (런타임 토글 히치 0)
@@ -1471,7 +1505,7 @@ export function createLandmarkManager({
     if (!e.glbMats) return;
     const k = lastTodId === 'night' ? 1 : lastTodId === 'sunset' ? 0.55 : e.emissiveDay || 0;
     for (const m of e.glbMats) {
-      if (m._em) m.emissiveIntensity = m._em * k;
+      if (m._em) m.emissiveIntensity = m._em * k * (farMat.emissive.r && LM.skyline?.gain?.[e.id] || 1);
       const tr = cutaway || !!m._oTr;
       if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; }
       m.opacity = cutaway ? 0.34 : (m._oOp ?? 1);
@@ -1658,6 +1692,10 @@ export function createLandmarkManager({
     return Promise.all(jobs);
   }
 
+  function showTrim() {
+    if (trimMesh) trimMesh.visible=!cutaway && farMat.emissive.r>0 && sources.some(e=>e.nearGroup.visible || e.farMesh.visible);
+  }
+
   function setTod(preset) {
     if (!preset) return;
     lastTodId = preset.id || 'noon';
@@ -1671,12 +1709,14 @@ export function createLandmarkManager({
     blueRoofMaterial.emissiveIntensity = lastTodId === 'night' ? 0.32 : lastTodId === 'sunset' ? 0.14 : 0;
     mats.glow.emissiveIntensity = lastTodId === 'night' ? 1.85 : lastTodId === 'sunset' ? 1.15 : lastTodId === 'morning' ? 0.35 : 0.18;
     for (const e of entries) syncGlb(e);
+    showTrim();
   }
 
   function setCutaway(on) {
     const next = !!on;
     if (cutaway === next) return cutaway;
     cutaway = next;
+    showTrim();
     for (const m of allMats) {
       if (m.transparent !== cutaway) {
         m.transparent = cutaway;
@@ -1787,6 +1827,7 @@ export function createLandmarkManager({
         e.farMesh.visible = isFar && inView;
       }
     }
+    showTrim();
   }
 
   function stats() {
@@ -1808,6 +1849,7 @@ export function createLandmarkManager({
       clearNear(e);
       if (e.farMesh) e.farMesh.geometry?.dispose?.();
     }
+    if (trimMesh) { trimMesh.geometry.dispose(); trimMesh.material.dispose(); }
     if (farBatch) for (const r of [farBatch.geometry, farBatch._matricesTexture, farBatch._indirectTexture]) r.dispose();
     root.clear();
     // 공유 차용한 streamer PBR 텍스처는 소유권이 streamer에 있으므로 슬롯만 분리(dispose 금지)

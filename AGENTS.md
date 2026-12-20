@@ -79,6 +79,12 @@ Ordinary PRs target five minutes. Use `npm run ci:plan` to check whether the sha
 5. UI changes always think of convenience: every tap gets visible feedback, hiding something never loses information the player needs, fewer steps, and `npm run ui:overlap` shows no collisions between essential fixed HUD controls.
 6. Tidying the UI means gathering things into one small place that opens when needed, not deleting them. Before removing a feature or a piece of information, find a compact spot for it (a badge, one line in a card, a tap to expand).
 
+**PR status**
+
+- Open unfinished work as a **Draft PR**. Never merge a draft, even if `verify` passes.
+- When the work is complete, the author opens a regular PR or selects **Ready for review** on the draft. If more work is needed, the author selects **Convert to draft**. Only regular PRs that satisfy the merge requirements above and any applicable UI/UX requirements may be merged.
+- An AI agent needs the author's explicit permission to mark someone else's draft ready or merge it. Permission to change the status alone does not authorize a merge. Passing checks and inactivity do not imply permission.
+
 ### 6.1. Required UI/UX review
 
 - For every UI/UX PR, run the manual visual comparison in [the design principles](design-principle/README.en.md) (`npm run ui:visual`). Embed Before (latest `origin/main`), After (branch) and Diff images in the PR body for each affected view, with both commit IDs and matching conditions. CI does not run this comparison.
@@ -180,6 +186,12 @@ CI를 추가하거나 확대할 때는 **[최소 검사 원칙](.github/workflow
 4. 속도를 위해 화질이나 콘텐츠 품질을 낮추지 않고, 새 기능 때문에 속도를 낮추지도 않습니다. 둘 다 지킬 수 없으면 그렇다고 말하고 방법을 제안합니다.
 5. UI를 고칠 때는 항상 편의를 생각합니다. 누르면 눈에 보이는 반응이 있고, 숨겨도 필요한 정보는 잃지 않고, 단계는 줄이고, `npm run ui:overlap`에서 고정 핵심 HUD 간 겹침 0건을 확인합니다.
 6. UI 정리는 없애기보다 한곳에 작게 모으고 필요할 때 펼치는 방식으로 합니다. 기능이나 정보를 빼기 전에 작은 자리(배지, 카드 한 줄, 눌러서 펼치기)를 먼저 찾습니다.
+
+**PR 상태**
+
+- 작업이 끝나지 않았으면 **Draft PR**로 엽니다. Draft 상태에서는 `verify`가 통과해도 머지하지 않습니다.
+- 작업이 끝나면 작성자가 일반 PR로 열거나 기존 Draft에서 **Ready for review**를 선택합니다. 추가 작업이 필요해지면 작성자가 **Convert to draft**로 되돌립니다. 일반 PR은 위의 머지 조건과 해당하는 UI/UX 승인 조건을 충족하면 머지할 수 있습니다.
+- AI 에이전트가 다른 사람의 Draft를 해제하거나 해당 PR을 머지하려면 작성자의 명시적 허락이 필요합니다. 상태 전환만 허락받았다면 머지하지 않습니다. 검사 통과나 커밋이 없는 기간을 허락으로 간주하지 않습니다.
 
 ### 6.1. UI/UX 변경 필수 지침
 

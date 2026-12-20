@@ -21,6 +21,27 @@ const {
   parseExternalMapInput,
 } = await import('../src/search/index.js');
 
+// Panning the map must not change where the selected place takes the player.
+{
+  const place = 'https://www.google.com/maps/place/Busan+City/@37.5665,126.978,14z/data=';
+  const pin = '!8m2!3d35.1796123!4d129.0756123!16sabc';
+  for (const url of [
+    place + pin,
+    place + pin.replaceAll('!', '%21'),
+    'https://maps.google.com/?ll=37.5665,126.978&q=35.1796123%2C129.0756123',
+    'https://www.google.co.kr/maps/search/?api=1&query=35.1796123%2C+129.0756123',
+    'https://map.naver.com/p/?c=14132242.10,4506360.50,16&lng=129.0756123&lat=35.1796123',
+  ]) {
+    const result = parseExternalMapInput(url);
+    assert.deepEqual([result.lat, result.lon], [35.1796123, 129.0756123], url);
+    assert.equal(result.inSeoul, false);
+  }
+  assert.equal(parseExternalMapInput(place + pin).label, 'Busan City');
+  assert.equal(parseExternalMapInput(place + '!3d35.6762!4d139.6503').outOfBounds, true);
+  assert.equal(parseExternalMapInput(place + '!3d35.1!4dinvalid'), null);
+  assert.equal(parseExternalMapInput(place + '!3d129!4d35'), null);
+}
+
 const haversineM = (la1, lo1, la2, lo2) => {
   const R = 6371000, r = Math.PI / 180;
   const dLa = (la2 - la1) * r, dLo = (lo2 - lo1) * r;

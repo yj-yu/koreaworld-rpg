@@ -2,18 +2,23 @@
 // Metadata order follows farShapes. 0 preserves the surface. 1 office, 2 hotel,
 // 3 red steel, 4 stair, 5 upper lattice, 6 mall, 7 amber bevel, 8 glass shaft,
 // 9 atrium, 10 vertical fins, 11 concourse, 12 open office, 13 busy hotel,
-// 14 cool office bands under a pale roof edge.
+// 14 cool office bands under a pale roof edge, 15 gold curtain wall,
+// 16 observation tower, 17 IFC glass, 18 open floors on the Han.
 // Negative tags share levels across adjacent solids.
 // Run with node tests/landmark-skyline.mjs.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Scene, ShaderLib } from 'three';
 import '../scripts/lib/world-static.mjs';
+import { nightTowers } from '../scripts/patches/han-towers.mjs';
 
 const data = JSON.parse(readFileSync(new URL('../public/data/landmarks-meta.json', import.meta.url)));
 const { skyline, ...legacy } = data;
 assert.ok(skyline?.lights, 'Missing skyline finishes');
 const { walls } = skyline;
+assert.deepEqual(nightTowers(data), skyline, 'Rebuild the river skyline');
+const extra = { '63-building': 15, 'namsan-tower': 16, 'ifc-parc1': 17, parc1: 18, 'lg-twin-towers': 18 };
+for (const [id, tag] of Object.entries(extra)) assert.ok(walls[id].flat().some(t => Math.abs(t) === tag), id);
 for (const id of ['parc1', 'ifc-parc1', 'yongsan-station', 'amorepacific-hq', 'lotte-tower']) {
   assert.ok(walls[id]?.some(Boolean), id);
 }
@@ -38,14 +43,42 @@ async function sample(doc, version) {
   const lm = createLandmarkManager({ scene, nearScale: () => .6 });
   const batch = scene.getObjectByName('lm-far-batch');
   assert.ok(batch?.isBatchedMesh);
-  return { lm, batch, LandmarkAssembler };
+  return { lm, batch, LandmarkAssembler, scene };
 }
 
-let old, now;
+let old, now, disposed = 0;
 try {
   old = await sample(legacy, 'cached');
   now = await sample(data, 'live');
   const { lm, batch } = now;
+  const trim = now.scene.getObjectByName('lm-roof-lights');
+  assert.equal(old.scene.getObjectByName('lm-roof-lights'), undefined);
+  assert.equal(trim.material.uniforms.anchors.value, batch._matricesTexture);
+  assert.equal(trim.material.uniforms.gain.value, batch.material.emissive);
+  assert.ok(trim.material.forceSinglePass && !trim.material.depthWrite);
+  for (const res of [trim.geometry, trim.material]) res.addEventListener('dispose', () => disposed++);
+  const { position, uv, normal } = trim.geometry.attributes;
+  let count = 0;
+  const far = lm.entries.filter(e => e.farMesh);
+  for (const [i, entry] of far.entries()) {
+    for (const line of skyline.trim.lines[entry.id] || []) {
+      assert.ok(line.every(Number.isFinite) && line[7] > 0);
+      const j = count++ * 4;
+      for (let k = 0; k < 4; k++) {
+        const tip = k === 1 || k === 2 ? 1 : 0;
+        assert.equal(uv.getY(j + k), i * 2 + tip);
+        assert.equal(uv.getX(j + k), Math.fround(k < 2 ? -line[7] : line[7]));
+        for (let axis = 0; axis < 3; axis++) {
+          assert.equal(position.getComponent(j + k, axis), Math.fround(line[3 * tip + axis]));
+          assert.equal(normal.getComponent(j + k, axis), Math.fround(line[axis + 3] - line[axis]));
+        }
+      }
+    }
+  }
+  assert.equal(count, Object.values(skyline.trim.lines).flat().length);
+  assert.equal(trim.geometry.index.count, count * 6);
+  assert.ok(count > 0 && count * 2 < 800);
+  assert.deepEqual(Object.keys(skyline.trim.lines).sort(), [...Object.keys(extra), 'lotte-tower'].sort());
   const a = old.batch.geometry.attributes, b = batch.geometry.attributes;
   assert.deepEqual(Object.keys(a), Object.keys(b));
   for (const key of ['position', 'color', 'normal']) assert.deepEqual(a[key].array, b[key].array);
@@ -78,7 +111,7 @@ try {
         }
       }
       assert.equal(parts.at(-1).to, end, id + ' shape allocation');
-      assert.ok(tags.every(t => Number.isInteger(t) && Math.abs(t) <= 14));
+      assert.ok(tags.every(t => Number.isInteger(t) && (Math.abs(t) <= 14 || Math.abs(t) === extra[id])));
     }
     const actual = new Set();
     for (let start = offset; start < end; start += 3) {
@@ -122,17 +155,26 @@ try {
   m.onBeforeCompile(shader);
   const base = { fragmentShader: ShaderLib.standard.fragmentShader };
   old.batch.material.onBeforeCompile(base);
-  assert.equal(shader.fragmentShader, base.fragmentShader.replace('#include <emissivemap_fragment>', skyline.lights));
+  assert.equal(shader.fragmentShader, base.fragmentShader.replace('#include <emissivemap_fragment>', skyline.lights)
+    .replace('#include <fog_fragment>', skyline.haze));
   for (const [id, value] of [['night', 1], ['sunset', .35], ['noon', 0], ['morning', 0]]) {
     lm.setTod({ id });
     old.lm.setTod({ id });
     assert.equal(m.emissive.r, value);
+    assert.equal(trim.visible, value > 0);
     assert.equal(m.version, version, 'Time change rebuilt the batch shader');
     assert.equal(old.batch.material.emissive.r, 0, 'Cached metadata must stay unlit');
   }
-  console.log('[PASS] Landmark skyline', { lit: marked.length, vertices: offset });
+  // Cutaway changes transparency and intentionally invalidates the shader.
+  lm.setTod({ id: 'night' });
+  lm.setCutaway(true);
+  assert.equal(trim.visible, false);
+  lm.setCutaway(false);
+  assert.equal(trim.visible, true);
+  console.log('[PASS] Landmark skyline', { lit: marked.length, vertices: offset, lights: count });
 } finally {
   now?.lm.dispose();
   old?.lm.dispose();
   Object.assign(globalThis, { document, fetch });
 }
+assert.equal(disposed, 2);

@@ -37,6 +37,7 @@ assert.match(readFileSync(new URL('../public/traffic-ext/roadworks.js', import.m
   let EE = [road]; const cx = { edgesNear: () => EE, drive: () => false, toast: m => toasts.push(m) };
   assert.equal(parkZone(cx, G, 100, 2), null); assert.equal(parkZone(cx, G, 52, 2), 'bus'); assert.equal(parkZone(cx, G, 138, 2), 'cross'); assert.equal(parkZone(cx, G, 100, 20), null, '길 밖');
   EE = [zone]; assert.equal(parkZone(cx, G, 100, 2), 'sz'); EE = [road];
+  assert.equal(parkZone(cx, G, 100, 20, () => 2), 'walk', '인도'); assert.equal(parkZone(cx, G, 100, 2, () => 1), null, '차도'); assert.equal(parkFine('walk', 10), 40000);
   assert.equal(parkFine('sz', 10), 120000); assert.equal(parkFine('sz', 21), 40000); assert.equal(parkFine('bus', 10), 40000);
   won = 100000; globalThis.__game = { ensureQuests: async () => ({ stats: () => ({ won }), addWon: d => { won += d; } }), traffic: { graph: G }, st: { mode: 'walk', car: { pos: { x: 52, z: 2 }, vid: 'suv_c' } } };
   const walk = (secs, px, C = createSchoolCam(), pz = 40) => { for (let t = 0; t < secs; t += .25) C.update(.25, px, pz, 10, cx); return C; };

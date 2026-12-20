@@ -1,4 +1,5 @@
 import './search.css';
+import { mapPin } from './map-pin.js';
 import { getSh, fmt, ldJ, svJ } from '../streamer.js';
 import { romanizeKo } from '../road-name-roman.js';
 
@@ -49,13 +50,16 @@ export function parseExternalMapInput(raw) {
   const t = (raw || '').trim(); if (!t) return null;
   let a, o, lb, m; const M = r => (m = t.match(r));
   const src = _SR.src[M(/naver/i) ? 0 : M(/kakao/i) ? 1 : M(/google/i) ? 2 : 3];
-  if (M(_RE[0])) [, lb, a, o] = m;
+  const pin = mapPin(t);
+  if (pin === null) return null;
+  if (pin) [a, o] = pin;
+  else if (M(_RE[0])) [, lb, a, o] = m;
   else if (M(_RE[1])) o = 127 + (m[1] - 5e5) / 220594, a = 38 + (m[2] - 125e4) / 277475;
   else if (M(_RE[2])) [, a, o] = m;
   else if (M(_RE[3]) && (a = m[1], M(_RE[4]))) o = m[1];
   else return null;
   a = +a; o = +o; lb ||= M(_RE[5])?.[1];
-  if (a > 1e3) ({ lat: a, lon: o } = mercToWgs(a, o));
+  if (!pin && a > 1e3) ({ lat: a, lon: o } = mercToWgs(a, o));
   else if (a > 120 && o <= KOREA_BOUNDS.latMax) [a, o] = [o, a];
   try { lb &&= decodeURIComponent(lb.replace(/\+/g, ' ')); } catch {}
   const ok = inKorea(a, o);

@@ -2,8 +2,8 @@
 // bridge profiles, including the low graphics path and the legacy fallback.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Scene, Vector3, AdditiveBlending } from 'three';
-import { buildHanRiverSystem, fountainOn, setHanRiverData, setHanWaterShader } from '../src/hanriver.js';
+import { Scene, Vector3, AdditiveBlending, Raycaster } from 'three';
+import { tSeoulNight, buildHanRiverSystem, fountainOn, setHanRiverData, setHanWaterShader } from '../src/hanriver.js';
 import { decodeTerrainTile } from '../src/chunk-format.js';
 import { sampleTri } from '../src/streamer.js';
 import { hanWater, range, island } from '../scripts/patches/han-water.mjs';
@@ -29,6 +29,20 @@ assert.equal((material.fragmentShader.match(/skyline\(col,/g)||[]).length,7);
 assert.equal(light.material.uniforms.uF,u.uF);
 assert.ok(light.material.forceSinglePass && !light.material.depthWrite);
 assert.equal(light.material.blending,AdditiveBlending);
+// The old ribbon ended in the water between the park and Gavit. Cast
+// into the inlet from above, including the shared edge and both sides of it.
+const site=json('data/world-static.json').heroLandmarks.find(m=>m.id==='sebit');
+const cx=(site.lon-origin.lon)*origin.kx, cz=(origin.lat-site.lat)*origin.kz;
+const probe=new Raycaster(new Vector3(),new Vector3(0,-1,0));
+for (const [x,z] of [[45,89],[20,101],[5,109],[-16,118],[30,64],[15,60]]) {
+  probe.ray.origin.set(cx+x,50,cz+z);
+  const hits=probe.intersectObject(water);
+  assert.equal(hits.length,1,'overlap or missing Banpo water '+[x,z]);
+  assert.ok(Math.abs(hits[0].point.y-han.waterY)<.001);
+  assert.ok(hits[0].uv.x>-.052,'bank fade reaches the park approach');
+}
+assert.equal((shader.f.match(/shine\+=walkway\(/g)||[]).length,5);
+assert.equal((shader.f.match(/sevit\(shine,nearest,/g)||[]).length,3);
 const {axis,uv,position}=light.geometry.attributes;
 const triangles=light.geometry.index.count/3;
 assert.ok(triangles<10000 && triangles===position.count/2);
@@ -44,6 +58,29 @@ for(let i=0;i<position.count;i+=4) {
     assert.ok(Math.sign(uv.getX(j))===(j-i<2?-1:1) && Math.abs(uv.getX(j))<=1.61);
   }
 }
+// The same coordinates drive both distant lamp quads and reflected rays.
+// WebGL2 has at least 224 fragment uniform vectors. Reserve 16 for the
+// palette, sun, camera, wind, texture and time in addition to the crossings.
+assert.equal(u.tSeoulNight,tSeoulNight);
+assert.ok(shader.shore.length+3*n+16<=224);
+assert.equal(u.uRows.value.length,shader.shore.length*4);
+const banks=new Set();
+let lampRows=0;
+for(let i=0;i<position.count;i+=4) {
+  if(Math.abs(uv.getX(i))>=.02) continue;
+  const a=vec(position,i),b=vec(position,i+1);
+  assert.deepEqual([a.toArray(),b.toArray()],shader.shore[lampRows]);
+  assert.deepEqual(u.uRows.value.slice(4*lampRows,4*lampRows+4),[a.x,a.z,b.x,b.z]);
+  const metres=Math.hypot(b.x-a.x,b.z-a.z);
+  assert.ok(metres>=80 && metres<=720);
+  assert.ok(a.y>=12 && b.y>=12 && a.y<=38 && b.y<=38);
+  for(const [x,z] of [[-4350,3260],[1606,5625],[8515,4782]]) {
+    if(Math.abs(a.x-x)<600) banks.add(x+','+Math.sign(a.z-z));
+  }
+  lampRows++;
+}
+assert.equal(lampRows,shader.shore.length);
+assert.equal(banks.size,6,'both banks at Yeouido, Banpo and Ttukseom');
 for(const low of [false,true]) {
   for(const [tod,k] of [['night',1],['sunset',.55],['noon',0]]) {
     han.update(43.25,null,tod,low);
@@ -65,6 +102,23 @@ const spans=Array.from({length:n},(_,i)=>{
   assert.ok(Math.abs(Math.hypot(ux,uz)-1)<1e-5 && b>a && w && Math.abs(h)>1);
   return {x,z,ux,uz,a,b,w,h,mid:x+ux*(a+b)*.5};
 });
+// Two lamps on each side of each arch, 20 metres from the springings.
+const seong=spans.find(s=>Math.abs(s.x-raw.packed[raw.bridges.findIndex(b=>b[0]==='성산대교')][2])<.01);
+assert.ok(seong && shader.f.includes('abs(o.x-('+seong.x.toFixed(2)+'))'));
+const spots=[];
+for(let i=0;i<position.count;i+=4) {
+  const p=vec(position,i), q=vec(position,i+1);
+  if(Math.abs(q.y-p.y-.46)>.002 || Math.abs(p.x-seong.x)>600) continue;
+  const x=p.x-seong.x, z=p.z-seong.z;
+  const s=x*seong.ux+z*seong.uz;
+  const side=z*seong.ux-x*seong.uz;
+  if(s>=seong.a && s<=seong.b && Math.abs(side)<seong.w+1) spots.push({s,side});
+}
+assert.equal(spots.length,28);
+for(let s=seong.a+24;s<seong.b-132;s+=120) {
+  for(const delta of [20,100]) for(const sign of [-1,1])
+    assert.ok(spots.some(p=>Math.abs(p.s-s-delta)<.05 && Math.sign(p.side)===sign));
+}
 assert.equal(spans.filter(r=>r.h<0).length,1);
 assert.equal(spans.filter(r=>r.w<0).length,1);
 // Isolated pin lights used to disappear at an oblique angle, even in

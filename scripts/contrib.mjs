@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // 오픈소스 월드 기여 검증,컴파일,스캐폴딩 CLI (contributions/** -> public/data/community.json)
+import { mapPin } from '../src/search/map-pin.js';
 import { reviewPlace } from './lib/place-review.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +14,8 @@ export function parseExternalMapInput(raw) {
   const s = String(raw || '').trim();
   if (!s) return null;
   const chk = (a, o) => (!Number.isFinite(a) || !Number.isFinite(o) ? null : inKorea(a, o) ? { lat: a, lon: o } : inKorea(o, a) ? { lat: o, lon: a } : { lat: a, lon: o, oob: true });
+  const pin = mapPin(s);
+  if (pin !== undefined) return pin && chk(+pin[0], +pin[1]);
   let m;
   if (/map\.naver\.com/i.test(s)) {
     if ((m = s.match(/[?&]c=([-\d.]+),([-\d.]+)/))) {
