@@ -170,7 +170,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         return `<div class="bus-time"><span><span>${esc(router.lines.get(c.line).name)}</span><br>${m(dir)}</span><span><b>${eta}</b></span></div>`;
       }).join('');
       return card(place(station.name) + ' ' + m(dist(meters)), (rows ? m(T.busModel) + rows : m(T.busEnd))
-        + btn('대중교통 길찾기', () => { close(); G.ensureSubway().then(s => s.openPlanner({ from: station.id })); }));
+        + planBtn(() => { close(); G.ensureSubway().then(s => s.openPlanner({ from: station.id })); }, station.id));
     }).join('');
   };
   // 실제 버스 자료가 없을 때: 정류장 쉘터 글자와 같은 OSM 정류장(public/busb 4 km 타일, route_ref 실제 노선 번호). 플레이어 둘레 3x3 타일
@@ -434,7 +434,8 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   const plEl = root.querySelector('.ph-pl'), placeLine = () => { if (!plEl) return; const t = (D.getElementById('where')?.textContent || '').replace(/\s+/g, ' ').trim(); if (plEl.textContent !== t) plEl.textContent = t; };
   let open = false, cur = null, acts = [], q = '';
   const A = fn => (acts.push(fn), acts.length - 1);
-  const btn = (l, fn, c = '', dis) => `<button class="btn ${c}" data-k=${A(fn)}${dis ? ' disabled' : ''}>${l}</button>`;
+  const btn = (l, fn, c = '', dis, key) => `<button class="btn ${c}" data-k=${A(fn)}${key ? ` data-ph-key="${esc(key)}"` : ''}${dis ? ' disabled' : ''}>${l}</button>`;
+  const planBtn = (fn, from, to) => btn('대중교통 길찾기', fn, '', false, JSON.stringify([from, to]));
   const row = (e, t, s, r, fn, pl) => `<button class=row data-k=${A(fn)}><span class=e>${e}</span><span class=t><b${pl ? ' ' + (pl === true || pl === 1 ? 'data-pl' : pl) : ''}>${esc(t)}</b>${s ? `<small>${s}</small>` : ''}</span><span class=r>${r || ''}</span></button>`;
   const card = (h, b, cls = '') => `<div class="card ${cls}"><h4>${h}</h4>${b}</div>`, m = s => `<span class=m>${s}</span>`, note = s => `<div class=note>${s}</div>`;
   const arr = (a, b) => `<div class=arr><span>${a}</span><span>${b}</span></div>`, h4 = s => `<h4 style="margin:12px 2px 6px">${s}</h4>`;
@@ -727,13 +728,13 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
           + arr(s.s.lines.map(l => lnB(l, S.lines)).join(''), esc(stationTitle(s))))
           + card('', arr(T.subway, won(res.fare)) + arr(T.bal, data.q ? won(data.q.state.won) : '-')
           + btn(T.smRide, ride) + btn(T.navTo, () => setNav(stnNav(s)), 'k'))
-          + btn('대중교통 길찾기', () => S.plan({ from: n.s.id, to: s.s.id }))
+          + planBtn(() => S.plan({ from: n.s.id, to: s.s.id }), n.s.id, s.s.id)
           + btn(app('smap')[2], () => go('smap'), 'k');
       }
       if (d > 2000 || P.x < -13000) {
         const board = regionalBoard(false, Math.min(d, 20000));
         if (board) return board + (localRail ? search(T.stnPh) : '');
-        if (d > 30000) return card(T.subway, m(T.noRailNearby) + btn('대중교통 길찾기', S.plan));
+        if (d > 30000) return card(T.subway, m(T.noRailNearby) + planBtn(S.plan));
       }
       const RS = rSub(); if (RS === undefined) return wait;
       const h = gameHour(), now = h == null ? TC.seoulMin() + new Date().getUTCSeconds() / 60 : (h * 60) % 1440;
@@ -754,7 +755,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
       const cw = RS ? crowdTxt(RS.hourAt(n.s.lines, n.name, F(now / 60) % 24), RS.q, 'stnCrowd') : '';
       const subBase = curReg()?.transit?.sub ?? FA.sub;
       return card(`🚇 ${esc(stationTitle(n))} ${m(dist(d))}`, rows + (cw ? m(cw) : '') + (d < 80 ? note(f('inStn', { f: won(subBase) })) : btn(T.navTo, () => setNav(stnNav(n)))))
-        + btn('대중교통 길찾기', S.plan)
+        + planBtn(S.plan, n.s.id)
         + btn(app('smap')[2], () => go('smap'), 'k') + search(T.stnPh) + note(RS ? f('subNoteReal', { ym: ymTxt(RS.ym) }) : T.subNote);
     }, () => {
       const S = data.sub; if (!S) return '';
@@ -1281,10 +1282,19 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   }
   function refresh(force) {
     if (call || !open || (!force && view.contains(D.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(D.activeElement.tagName))) return;
+    // The one-second timetable refresh replaces the buttons. Finish a press
+    // first. Keep keyboard focus on the same journey even if stops reorder.
+    const transit = cur === 'sub' || cur === 'bus';
+    if (transit && !force && view.querySelector('button:active')) return;
+    const key = transit && view.contains(D.activeElement) && D.activeElement.dataset?.phKey;
     const area = cur ? '.ph-c' : '.ph-g';
     const y = view.querySelector(area)?.scrollTop || 0;
     render();
     const c = view.querySelector(area); if (c) c.scrollTop = y;
+    if (key) {
+      const next = [...view.querySelectorAll('button[data-ph-key]')].find(b => b.dataset.phKey === key);
+      next?.focus({ preventScroll: true });
+    }
   }
   const go = id => {
     if (unavailable(id) || (id && !APPS[id])) return;

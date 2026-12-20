@@ -20,6 +20,7 @@ try {
     return file.startsWith(root + path.sep) ? route.fulfill({ path: file }) : route.abort();
   });
   await page.goto('http://localhost/');
+  await page.clock.install();
   const at = h => page.clock.setFixedTime(new Date(Date.UTC(2026, 10, 23, h - 9)));
   await at(12);
   const marker = await page.evaluate(async () => {
@@ -56,10 +57,28 @@ try {
   };
   const snapshot = () => page.evaluate(() => ({ ...window.record, kp: JSON.parse(localStorage.getItem('seoulworld-rpg.kpass.v1')) }));
   const ride = page.getByRole('button', { name: t.smRide, exact: true });
+  const plan = page.getByRole('button', { name: '대중교통 길찾기', exact: true });
+  const reopen = async () => {
+    await page.waitForFunction(() => !document.querySelector('#ph.stowing, #ph.pending'));
+    await page.evaluate(() => window.phone.go('sub'));
+    if (!await ride.isVisible()) await choose();
+  };
   await choose();
-  await page.getByRole('button', { name: '대중교통 길찾기', exact: true }).tap();
+  await plan.tap();
+  // The phone rebuilds its departure board every second. Keep the same
+  // endpoints through a keyboard pause and a press that crosses a refresh.
+  await reopen();
+  await plan.focus();
+  await page.clock.runFor(1100);
+  assert.ok(await plan.evaluate(el => el === document.activeElement), 'directions lost focus on refresh');
+  await page.keyboard.press('Enter');
+  await reopen();
+  await plan.hover();
+  await page.mouse.down();
+  await page.clock.runFor(1100);
+  await page.mouse.up();
   const preview = await snapshot();
-  assert.deepEqual(preview.plans, [{ from: 'seoul-stn', to: 'ov-113' }]);
+  assert.deepEqual(preview.plans, Array(3).fill({ from: 'seoul-stn', to: 'ov-113' }));
   assert.equal(preview.kp, null);
   assert.deepEqual(preview.debits, []);
   assert.deepEqual(preview.ridden, []);
