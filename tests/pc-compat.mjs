@@ -47,10 +47,23 @@ assert.equal(newYear.samples[47].kst.hour, 23.5);
 assert.equal(newYear.alternativeEconomy.minWage, 11500);
 assert.deepEqual(newYear.residents.map(r => r.id), weekday.residents.map(r => r.id));
 assert.throws(() => simulateDay(input, area, 0.25), /invalid/);
-const stamps = { cities: { seoul: input.utcMs }, quiz: { river: 1 } };
+const stamps = {
+  cities: { seoul: input.utcMs }, quiz: { river: 1 },
+  tour: {
+    active: { id: '광주', got: [2, 0], order: ['사직공원', '대인시장', '말바우시장'] },
+    done: { 대구: input.utcMs },
+  },
+};
 for (const compress of [true, false]) {
   const imported = await importJourney(await encode(stamps, { compress }));
   assert.deepEqual(imported.journey, stamps);
+  const route = imported.journey.tour.active;
+  await assert.rejects(exportJourney({
+    ...imported, journey: { tour: { active: { ...route, future: true } } },
+  }), /unsupported/);
+  await assert.rejects(exportJourney({
+    ...imported, journey: { tour: { active: { ...route, order: ['사직공원'] } } },
+  }), /schema/);
   imported.journey.spots = { ui: input.utcMs };
   assert.deepEqual((await decode(await exportJourney(imported))).data, imported.journey);
   await assert.rejects(exportJourney({ ...imported, journey: { future: {} } }), /unsupported/);

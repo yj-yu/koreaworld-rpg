@@ -17,7 +17,8 @@ import { checkCrossings } from './verify-crossings.mjs';
 import { verifyTrolley } from './verify-trolley.mjs';
 import { facade, verifyCounters } from './verify-fronts.mjs';
 import { loadNorth, unpackDetail, vectorSlots, unpackField } from '../../public/app-ext/north-world.js';
-import { detailPlanes } from './model-kit.mjs';
+import { detailPlanes, Model } from './model-kit.mjs';
+import { parkedCabs, stationTaxis } from './station-taxis.mjs';
 import { service } from '../../public/app-ext/north-transit.js';
 import { locate, crossing } from '../../public/app-ext/crossing.js';
 import { possible, regionTravel } from '../../src/region-travel.js';
@@ -204,6 +205,19 @@ for (const [key,wanted] of streams) {
     for(const i of entry.lofts || []) {
       assert.ok(entry.colliders[i].length===10 && entry.colliders[i][1]!=null);
       assert.ok(!entry.treads?.includes(i),'An elevated floor cannot seal its passage');
+    }
+    if(entry.key==='station'){
+      // The forecourt travels with the station detail file. A rebuild
+      // must update the parked bodies and their collision rings together.
+      const cabs=new Model({key:'station'},true);
+      stationTaxis(cabs);
+      const body=cabs.finish();
+      assert.equal(cabs.obstacles.length,3);
+      assert.ok(body.length>0 && body.equals(extra.subarray(0,body.length)));
+      assert.deepEqual(entry.colliders.slice(0,3),cabs.obstacles);
+      const far=new Model({key:'station'},false);
+      stationTaxis(far);
+      assert.equal(far.data.length,0);
     }
     if(entry.key==='jongbang')assert.equal(entry.lofts?.length,3);
     if(entry.key==='hoemunStones'){
@@ -1065,6 +1079,29 @@ for(const p of Object.values(sites).filter(s=>!s.pack)){
   assert.ok(Number.isFinite(y) && !nearby.push({x,z},.35,y+.5),'Blocked view at '+p.key);
   checkKerb(p,lanes,x,z,yaw,pitch);
   checkSeasons(p,x,z,scene.getObjectByName(p.name));
+  if(p.key==='station') {
+    const apron=await streetSampler(w,manifest,parkedCabs.map(([u,v])=>world(p,u,v)));
+    for(const [u,v,angle] of parkedCabs) {
+      const [cx,cz]=world(p,u,v),a=angle*Math.PI/180;
+      assert.ok(nearby.push({x:cx,z:cz},.35,p.y+.5),'Missing parked cab');
+      // Sample both ends, the two axles and the mirrors. Roads include
+      // a margin for the sideways motion of passing traffic.
+      for(const w of [-1.02,1.02])for(const d of [-2.12,-1.33,.76,1.28,2.19]){
+        const [x,z]=world(p,u+w*Math.cos(a)-d*Math.sin(a),v+w*Math.sin(a)+d*Math.cos(a));
+        const floor=apron.surfaceAt(x,z);
+        assert.ok(Math.abs(floor-p.y)<.04,'Cab off level ground '+[u,v,w,d,floor]);
+        assert.notEqual(apron.collider.kindAt(x,z),1,'Cab on roadway');
+        for(const r of lanes) {
+          if(x<r.x0||x>r.x1||z<r.z0||z>r.z1)continue;
+          const i=x-r.u,j=z-r.v;
+          const t=r.len2?Math.min(1,Math.max(0,(i*r.dx+j*r.dz)/r.len2)):0;
+          assert.ok((i-t*r.dx)**2+(j-t*r.dz)**2>=r.r2,'Parked cab in traffic');
+        }
+      }
+    }
+    await crossSite(p,nearby,[[24,-20,0],[24,0,0],[29,0,0]]);
+    await crossSite(p,nearby,[[24,20,0],[24,0,0],[22.53,0,0]]);
+  }
   if(central.has(p.key)) {
     await checkSurface(p);
     assert.ok(details.has(p.key) && counts.get(p.key)[1]>counts.get(p.key)[0]*2,p.key);

@@ -111,3 +111,52 @@ border.dispose();
 assert.equal(scene.children.length,0);
 assert.deepEqual(collider.extra,[sentinel]);
 console.log('[PASS] DMZ guides, regional loading, graded fences, road and water gaps, LOD and collision cleanup');
+
+// Exercise both shader paths against the installed Three chunks. The
+// cutout sheet reserves one row for the tops of all three kinds of grass.
+const {fieldWind,postWind}=await import('../public/dmz/wind.js');
+const {reeds,sedge,brush,plain,boundary,warning,mesh,loops}=await import('../public/dmz/paint.js');
+for(const [,v] of [brush,sedge]) assert.equal(v,reeds[1]);
+for(const [,v,,h] of [plain,boundary,warning,mesh,loops]) {
+  assert.notEqual(v,reeds[1]);assert.notEqual(v+h,reeds[1]);
+}
+function program(material,lib='lambert') {
+  const shader={uniforms:{}, vertexShader:THREE.ShaderLib[lib].vertexShader};
+  material.onBeforeCompile(shader);
+  assert.ok(shader.vertexShader.includes('transformed += kpBend(position,'));
+  return shader;
+}
+const oldMedia=globalThis.matchMedia, media={matches:false};
+globalThis.matchMedia=()=>media;
+const matDry=new THREE.MeshLambertMaterial({emissiveIntensity:.43});
+const field=fieldWind(matDry.clone());
+const cutout=program(field);
+field.onBeforeRender();
+const {value:wind}=cutout.uniforms.kpWind;
+assert.ok(wind[0]>=0 && wind[0]<20*Math.PI && wind[1]>0);
+assert.ok(!cutout.vertexShader.includes('gl_VertexID'));
+const house=new THREE.Mesh(new THREE.BufferGeometry(),matDry);
+postWind(house,51732);
+assert.notEqual(house.material,matDry);
+const post=program(house.material);
+assert.equal(post.uniforms.kpFirstGrass.value,51732);
+assert.ok(post.vertexShader.includes('gl_VertexID >= kpFirstGrass'));
+const depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking});
+const before=()=>house.onBeforeShadow(null,house,null,null,house.geometry,depth);
+before();
+const copy=house.customDepthMaterial;
+assert.notEqual(copy,depth);
+assert.equal(copy.depthPacking,depth.depthPacking);
+const silhouette=program(copy,'depth');
+assert.equal(silhouette.uniforms.kpWind.value,post.uniforms.kpWind.value);
+media.matches=true;
+matDry.emissiveIntensity=.27;
+before();field.onBeforeRender();
+assert.equal(house.customDepthMaterial,copy);
+assert.equal(house.material.emissiveIntensity,.27);
+assert.equal(post.uniforms.kpWind.value[1],0);
+assert.equal(wind[1],0);
+for (const res of [matDry,field,house.material,house.geometry,depth,copy]) res.dispose();
+if(oldMedia)globalThis.matchMedia=oldMedia;
+else delete globalThis.matchMedia;
+console.log('[PASS] DMZ cutout tips, post and flag shader, reduced motion and linked shadow phase');

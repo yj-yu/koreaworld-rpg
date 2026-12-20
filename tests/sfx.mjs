@@ -1,6 +1,6 @@
 // 효과음: 걸음 박자, 기어와 회전수, 전기차 경고음, 빗소리 세기, 충돌 세기 계산과, 가짜 WebAudio 로 돌린 재생기(발소리, 엔진, 비, 충돌, 끄기)
 import assert from 'node:assert/strict';
-import { stepsBetween, gearRpm, engineKind, engineMix, rainLevel, crashLevel, AVAS_MS, groundSurface, windLevel, thunderAt, distGain, impactSound } from '../public/sfx/sfx-core.js';
+import { stepsBetween, gearRpm, engineKind, engineMix, rainLevel, rainShelter, crashLevel, AVAS_MS, groundSurface, windLevel, thunderAt, distGain, impactSound } from '../public/sfx/sfx-core.js';
 import { createSfx } from '../public/sfx/sfx.js';
 
 // 걸음: 반 바퀴(π)마다 한 발, 긴 프레임에도 두 발까지
@@ -32,6 +32,7 @@ assert.ok(engineMix('diesel', 5, 28).rate < engineMix('moto', 5, 30).rate, 'dies
 // 비: 날씨가 비일 때만, 강수량이 많을수록 크게(1 이하)
 assert.equal(rainLevel('clear', 5), 0); assert.equal(rainLevel('snow', 5), 0); assert.equal(rainLevel('rain'), .6);
 assert.ok(rainLevel('rain', 0.5) < rainLevel('rain', 10) && rainLevel('rain', 100) === 1);
+assert.equal(rainShelter(), 1); assert.equal(rainShelter({ roofed: true }), .45); assert.equal(rainShelter({ indoor: true, roofed: true }), .25); assert.equal(rainShelter({ driving: true, roofed: true }), .7);
 
 // 충돌: 살짝 스침은 조용, 7 m/s 이상은 큰 충돌
 assert.equal(crashLevel(1), null); assert.equal(crashLevel(4).big, false); assert.equal(crashLevel(9).big, true); assert.ok(crashLevel(40).gain <= 1);
@@ -113,7 +114,16 @@ S.walkPhase += 4; await run4(); assert.ok(asked.includes('step_grass'), 'park gr
 g4.weather.snowCover = .9; S.walkPhase += 4; await run4(); assert.ok(asked.includes('step_snow'));
 g4.weather.snowCover = 0; body.classList.has.add('ci-inside'); g4.weather.mode = 'rain'; S.walkPhase += 4; await run4(); assert.ok(asked.includes('step_indoor'));
 assert.ok(Math.abs(sfx4.loops.rain.g.gain.value - rainLevel('rain') * .25 * .5) < 1e-9, 'rain muffled indoors');
-body.classList.has.clear(); g4.weather.mode = 'clear';
+const roofMarker = {}; let roofTop = 4, deckBottom = Infinity;
+const collider = { lastRoof: roofMarker,
+  roofAt(_x, _z, y, step = .6) { this.lastRoof = { top: roofTop }; return roofTop <= y + step ? roofTop : -Infinity; },
+  roadCeilAt: () => deckBottom };
+body.classList.has.clear(); g4.weather.mode = 'rain'; g4.streamer = { collider }; await run4();
+assert.ok(Math.abs(sfx4.loops.rain.g.gain.value - rainLevel('rain') * .45 * .5) < 1e-9, 'rain muffled below an overhead roof');
+assert.equal(collider.lastRoof, roofMarker, 'roof check preserves the movement collider scratch value');
+roofTop = -Infinity; deckBottom = 4; S.pos.x = 6; await run4(); assert.ok(Math.abs(sfx4.loops.rain.g.gain.value - rainLevel('rain') * .45 * .5) < 1e-9, 'rain muffled under an elevated road deck');
+deckBottom = Infinity; S.pos.x = 9; await run4(); assert.ok(Math.abs(sfx4.loops.rain.g.gain.value - rainLevel('rain') * .5) < 1e-9, 'rain returns to outdoor level after leaving cover');
+g4.weather.mode = 'clear';
 g4.weather.liveData.windSpeedMs = 12; await run4(); assert.ok(sfx4.loops.wind.g.gain.value > 0, 'wind loop'); g4.weather.liveData.windSpeedMs = 2; await run4(); assert.equal(sfx4.loops.wind.g.gain.value, 0);
 g4.weather.flash = .8; await run4(); assert.ok(asked.includes('thunder')); await run4(); const s4 = started; await run4(2); assert.equal(started, s4, 'one thunder per flash, none while it stays lit'); g4.weather.flash = 0; await run4();
 S.mode = 'drive'; g4.velVec = { x: 0, y: 0, z: 0 }; await run4(); assert.ok(asked.includes('door_close') && asked.includes('engine_start'), 'door then ignition');

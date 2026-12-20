@@ -96,6 +96,12 @@ The anonymous walkers around Pyongyang Station and in the capital wear dark suit
 
 Only the first northern crowd requests `npc/north-wardrobe.js`. Collars and pockets follow the bones on the nine shared citizen models. Each body keeps one draw range. Returning south releases the fitted meshes. Missing weather falls back to the same monthly clothing rules used elsewhere.
 
+### 평양역 앞 택시 / Taxis outside Pyongyang Station
+
+역 광장 양쪽에 초록색 택시 두 대와 흰색 택시 한 대가 서 있다. [사진을 참고한 차체](NORTH_PHOTOS.md#평양역--pyongyang-station)는 역에 가까워질 때 받는 건물 파일에 들어 있다. 세 대는 외관 연출용이며 탑승이나 호출 기능은 없다. 중앙 계단으로 이어지는 길은 비워 뒀다.
+
+Two green taxis and a white checker cab flank the station entrance. The detailed station file includes all three cars. They are parked scenery with no hail or ride service. The path to the central steps stays open.
+
 ### 옥류관 앞 교통보안원 / The traffic officer by Okryu Restaurant
 
 `옥류관`을 검색한 뒤 정문 앞의 옥류거리와 골목이 만나는 모퉁이로 걸어간다. 오전 7시부터 오후 6시 30분 전까지 폭풍이 없을 때 수신호를 하는 교통보안원이 보인다. 흰 제복과 짙은 푸른 제복, 두꺼운 깃이 달린 겨울 외투는 체감온도에 따라 바뀐다. 움직임 줄이기 설정을 켜면 신호봉을 내리고 선다.
@@ -154,6 +160,10 @@ Search for `DMZ` to visit three fictional scenes. Walk past the western reeds to
 
 The game follows Article I of the armistice for the approximate 2 km on each side. A simplified line about 244 km long through the game's administrative map guides the yellow markers and two fence lines. Marker intervals, gaps, guard posts and layouts are invented for play. This depiction cannot identify real installations or routes.
 
+초소 가까이에서는 갈대 잎과 이삭이 흔들리고 지붕 위 깃발의 주름이 움직인다. 주변 들판의 풀도 같은 방향으로 기운다. 눈이 오면 흔들림이 약해지고 폭풍 때는 커진다. 기기의 동작 줄이기 설정을 켜면 멈춘다. 낮은 그래픽 품질에서는 주변 들판을 정지 상태로 그린다.
+
+Near the posts, look for swaying reed heads and folds moving along the flags. Grass in the surrounding fields bends in the same direction. The effect eases in snow and intensifies in storms. The device's reduced motion setting stops both effects. At low graphics quality the outlying fields stay still.
+
 서부와 중부의 겨울 들판에서는 목을 숙여 먹이를 찾는 두루미와 재두루미를 볼 수 있다. 가까이 가면 고개를 들고 한 쌍이 차례로 떠오른다. 장소와 마릿수, 행동은 연출이다. [사진과 자연사 자료](NORTH_PHOTOS.md#dmz)에는 깃털과 날개 동작을 그릴 때 살펴본 종별 자료가 있다.
 
 Red-crowned and white-naped cranes forage in the western and central fields in winter. As the player approaches they look up and take off a moment apart. Locations, numbers and behaviour are illustrative. See the [photographs and field guides](NORTH_PHOTOS.md#dmz) for plumage and wing references.
@@ -165,6 +175,24 @@ Turn left on the first terrace of the eastern post and follow the outside stairs
 동부 산길의 낮은 바위에는 산양이 한 마리 있다. 바위에서 풀을 뜯다가 사람이 다가오면 고개를 들고 귀를 움직인다. 동부의 가상 초소에 가까워져야 모델을 불러온다. 이 장면은 실제 관측지나 개체 수를 나타내지 않는다.
 
 On the eastern path a long-tailed goral browses on a ledge. Approach and watch it raise its head, turn and flick its ears. Its model loads only near the fictional eastern post. The encounter is illustrative and gives no information about real sightings or population size.
+
+### 다섯 가지 환경음 / Five soundscapes
+
+설정에서 `도시 거리 소리`를 켜고 걸어 보자. 기본값은 꺼짐이다.
+
+* 평양역, 중앙광장, 옥류관 근처에서는 멀리 차가 지나가고 여러 목소리가 섞인다. 밤이 되면 거리가 조용해진다.
+* 만수대분수공원 석폭포 앞에서 시선을 좌우로 돌리면 물소리가 나는 쪽이 바뀐다. 원산 해상산책로에서는 길이 휘어지는 곳에서도 가까운 방파제 쪽에서 파도가 부서진다.
+* 서부와 중부의 가상 초소 주변에는 갈대가 스치는 소리가 난다. 동부 초소에 가면 소나무 사이로 바람이 분다. 눈이 오면 바람 소리가 작아진다.
+
+Switch on `City street sounds` in Settings. It is off by default.
+
+* Walk near Pyongyang Station, the central square or Okryu Restaurant for distant traffic and a murmur of voices. The streets quiet down at night.
+* Turn by the stone cascade in Mansudae Fountain Park to hear the water change sides. Follow the curved sea walk in Wonsan to hear waves break against the nearby seawall.
+* At the fictional western and central posts, wind rustles the reeds. At the eastern post it passes through the pines. The wind dies down in snow.
+
+현장 녹음이나 음성 대사 없이 게임에서 만든 합성음이다. 음색, 위치와 세기는 경관에 맞춘 연출이다. 인구나 통행량을 추정하는 데 쓰지 않는다. 남한 도시 목록과 분리해 북한을 방문하고 소리 설정을 켰을 때만 북한용 모듈을 불러온다. 한 번에 두 겹을 재생하고 장소를 떠나면 소리를 줄인 뒤 버퍼와의 연결을 끊는다.
+
+All sounds are synthesized, with no field recordings or dialogue. Timbre, placement and levels are artistic choices, independent of population or traffic estimates. The northern module loads only on a northern visit with sound enabled. It uses a separate set of sites, outside the South Korean city list. Two loops play together. They fade out and disconnect when you leave the area.
 
 ## 휴전선과 메모리 / Crossing and memory
 

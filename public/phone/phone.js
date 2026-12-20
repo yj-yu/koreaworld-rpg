@@ -16,7 +16,7 @@ let pollenLevel = null, aqGrade = null, uvGrade = null, rainSoon = null, daySwin
 let sunT = null, sunTerm = null; import(/* @vite-ignore */ U('lib/sun-times.js')).then(m => { sunT = m.sunTimes; sunTerm = m.solarTerm; }, () => {});
 // K-패스 이달 기록과 지금까지로 셈한 환급(lib/kpass.js, 개찰과 승차 때 city-interact가 seoulworld-rpg.kpass.v1에 적음)
 let KP = null; import(/* @vite-ignore */ U('lib/kpass.js')).then(m => { KP = m; }, () => {});
-let EVC = null; import(/* @vite-ignore */ U('lib/ev-charge.js')).then(m => { EVC = m; }, () => {}); // 전기차 충전 자리(지도 앱)
+let EVC = null; import(/* @vite-ignore */ U('lib/ev-charge.js')).then(m => { EVC = m; m.restSites?.(); }, () => {}); // 전기차 충전 자리(지도 앱)
 // 최근 결제 내역(lib/spend-log.js): 지갑 앱에 보이고, 폰 앱 결제도 적음
 let SL = null; import(/* @vite-ignore */ U('lib/spend-log.js')).then(m => { SL = m; }, () => {});
 // 안전안내문자(lib/safety-alerts.js): 실황이 폭염, 한파, 대설, 초미세먼지 기준을 넘으면 그 시도 이름으로 하루 한 번씩
@@ -667,6 +667,12 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     const b = EVC.evNearest(G, P.x, P.z, 3000), pct = Math.round(Math.max(0, c.batt ?? 0) / (c.cap || 80) * 100);
     return card('🔋 ' + f('evBatt', { p: pct }), b ? row('🔌', b.rest ? T.evRest : T.evSpot, `<span>${dir(b)}${T.dirSfx}</span> ${b.bays >= 3 ? '100 kW' : '50 kW'}`, dist(dd(b)), () => G.map.preview({ label: b.rest ? T.evRest : T.evSpot, x: b.x, z: b.z, detail: T.evBattShort }, close)) : note(T.evNone));
   };
+  // 운전 중: 30 km 안 가장 가까운 고속도로 휴게소(전국, lib/ev-charge.js restSites). 누르면 지도에서 보기
+  const restCard = () => {
+    if (st.mode !== 'drive' || !st.car || !EVC?.restSites) return '';
+    const b = EVC.restNearest(EVC.restSites(), P.x, P.z, 30000); if (!b) return '';
+    return card('🛣️ ' + T.restNear, row('🅿️', T.restArea, `<span>${dir(b)}${T.dirSfx}</span>`, dist(dd(b)), () => G.map.preview({ label: T.restArea, x: b.x, z: b.z, detail: T.restDetail }, close)));
+  };
   const APPS = {
     // 휴대폰을 열면 바로 보인다. 플레이 기록 타이머와 게임 시작 순서에 의존하지 않는다.
     psy: [() => {
@@ -676,7 +682,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
         .finally(() => { loadingPsy = null; if (cur === 'psy') refresh(); });
       return note(T.loading);
     }],
-    map: [() => roadView() + evCard() + (lifePin() ? (lp => card(T.pinGoal, row('📍', lp.label, `<span>${dir(lp)}${T.dirSfx}</span>`, dist(dd(lp)), () => G.map.preview({ label: lp.label, x: lp.x, z: lp.z, detail: T.pinGoal }, close), lp.shop ? 'data-ps' : lp.talk ? 'data-pn' : 'data-pl')))(lifePin()) : '') + '<div class=ph-map-actions>' + btn(T.bigMap, shut(() => G.map.toggleBig(st)), 'k') + btn(sv.voice ? T.voiceOn : T.voiceOff, () => { sv.voice = +!sv.voice; save(); speak(T.voiceTest); refresh(); }, 'k') + '</div>' + (nav ? card('🧭 ' + esc(nav.name), m(f('navLeft', { d: dist(dd(nav)), r: dir(nav) })) + btn(T.navEnd, () => { setNav(null); refresh(); }, 'k')) : '')
+    map: [() => roadView() + evCard() + restCard() + (lifePin() ? (lp => card(T.pinGoal, row('📍', lp.label, `<span>${dir(lp)}${T.dirSfx}</span>`, dist(dd(lp)), () => G.map.preview({ label: lp.label, x: lp.x, z: lp.z, detail: T.pinGoal }, close), lp.shop ? 'data-ps' : lp.talk ? 'data-pn' : 'data-pl')))(lifePin()) : '') + '<div class=ph-map-actions>' + btn(T.bigMap, shut(() => G.map.toggleBig(st)), 'k') + btn(sv.voice ? T.voiceOn : T.voiceOff, () => { sv.voice = +!sv.voice; save(); speak(T.voiceTest); refresh(); }, 'k') + '</div>' + (nav ? card('🧭 ' + esc(nav.name), m(f('navLeft', { d: dist(dd(nav)), r: dir(nav) })) + btn(T.navEnd, () => { setNav(null); refresh(); }, 'k')) : '')
       + search(T.mapPh),
     () => placeRows(p => G.map.preview({ label: p.name, x: p.x, z: p.z, detail: p.k }, close))],
     sub: [() => {

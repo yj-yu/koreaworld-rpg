@@ -871,6 +871,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
           scene, name:d.name, sites:d.sites, collider, models, detail:d.detail, blocks:buf && JSON.parse(td.decode(buf)),
           art, registerTread:b=>registerTread(b,d), station:station?.name.slice(0,-1),
           shared:d.pack && (palette ? (panel?palette.panel:palette.plain) : shared), ink:paint?.paintHeritage, animate:paint?.animateRides, fountains:paint?.createFountains,
+          postWind:paint?.postWind,
         });
       }).catch(e=>{
         if(d.task===task) {

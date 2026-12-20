@@ -37,15 +37,23 @@ export function pickWeek(key, pool = POOL, n = 3) {
 export function createWeekly(saved, pool = POOL) {
   const P = new Map(pool.map(p => [p[0], { id: p[0], icon: p[1], goal: p[2], kind: p[3] }]));
   let W = saved.week && typeof saved.week === 'object' && !Array.isArray(saved.week) ? saved.week : null;
-  // 주가 바뀌었으면 새로. 돌려줌 true = 새 주
+  // 주가 바뀌었으면 새로. 돌려줌 true = 새 주 또는 빠진 기록 칸 복구
   function sync(now = Date.now()) {
     const wk = isoWeek(now);
-    if (W && W.key === wk.key && Array.isArray(W.ids)) return false;
+    if (W && W.key === wk.key && Array.isArray(W.ids)) {
+      // Older codes can omit empty progress maps. Keep the selected tasks
+      // and completed stamps while making the next mark/report safe.
+      let changed = false;
+      for (const key of ['base', 'keys', 'val', 'done', 'sub']) {
+        if (W[key] == null) { W[key] = {}; changed = true; }
+      }
+      return changed;
+    }
     const pk = pickWeek(wk.key, pool);
     W = saved.week = { key: wk.key, ids: pk.ids, city: pk.city, base: {}, keys: {}, val: {}, done: {}, all: 0, sub: {} };
     return true;
   }
-  const active = id => !!W && W.ids.includes(id);
+  const active = id => !!W && P.has(id) && W.ids.includes(id);
   const count = id => { const t = P.get(id); if (!t || !W) return 0; return t.kind === 'keys' ? (W.keys[id] || []).length : t.kind === 'delta' ? W.val[id] ?? 0 : W.val[id] ?? 0; };
   // 과제 하나를 진행하고, 이번에 끝난 것이면 { task, all } 돌려줌
   function finish(id, now) {
@@ -70,7 +78,7 @@ export function createWeekly(saved, pool = POOL) {
     else return null;
     return finish(id, now);
   }
-  const tasks = () => (W ? W.ids.map(id => ({ ...P.get(id), got: Math.min(count(id), P.get(id).goal), done: !!W.done[id] })) : []);
+  const tasks = () => (W ? W.ids.filter(id => P.has(id)).map(id => ({ ...P.get(id), got: Math.min(count(id), P.get(id).goal), done: !!W.done[id] })) : []);
   const sub = k => (W.sub[k] && typeof W.sub[k] === 'object' ? W.sub[k] : (W.sub[k] = {}));
   return { sync, active, mark, report, tasks, sub, get state() { return W; }, get saved() { return saved; } };
 }

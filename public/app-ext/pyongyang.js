@@ -730,7 +730,7 @@ function turfWeather(geometry,start,end,altitude,season,lat,lon) {
   };
 }
 
-export function createPyongyang({ scene, sites, collider, blocks, models, detail, name = '평양', art, station, registerTread, shared, ink, animate, fountains }) {
+export function createPyongyang({ scene, sites, collider, blocks, models, detail, name = '평양', art, station, registerTread, shared, ink, animate, fountains, postWind }) {
   const T=globalThis.__game.THREE, group=new T.Group();
   group.name=name;
   const { directory, geo }=decoder(T,models);
@@ -764,6 +764,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
       collider.removeExtra?.(shapes);
       group.traverse(item=>{
         item.geometry?.dispose();
+        item.customDepthMaterial?.dispose();
         if(item.material && item.material!==material && !Array.isArray(item.material))item.material.dispose();
         if(item.isInstancedMesh)item.dispose();
       });
@@ -802,7 +803,9 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
           group.remove(p.mesh);
           p.mesh.geometry.dispose();
           for(const part of p.mesh.children)part.geometry?.dispose();
-          if(p.spec.flow && p.mesh.material!==material)p.mesh.material.dispose();
+          p.mesh.customDepthMaterial?.dispose();
+          if((p.spec.flow || postWind) && p.mesh.material!==material && !Array.isArray(p.mesh.material))
+            p.mesh.material.dispose();
           p.mesh=null;
         }
         if(!level)continue;
@@ -812,6 +815,7 @@ export function createPyongyang({ scene, sites, collider, blocks, models, detail
         if(flowing)finish=waterfall(material,p.spec.flow);
         const range=high?[0,fine.count]:p.spec[level];
         const mesh=p.mesh=new T.Mesh(geo(range,shine,high?data:null),finish);
+        if(postWind && turf && level==='near')postWind(mesh,turf);
         if(moving){
           p.tick=animate(T,mesh,p.spec.motion);
           p.tick();

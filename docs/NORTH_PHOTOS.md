@@ -62,6 +62,10 @@ The Encyclopedia of Korean Culture gives a height of 60 m, a 50 by 36.1 m base, 
 
 The mapped main building and neighbouring parts anchor two rows of nine columns and a four-faced clock on a 41 m tower. Side, platform, rooftop and night views show the pediments, hall windows, steel canopy and station lettering. Step heights, rear doors, roof member spacing and light intensity are estimates.
 
+[2014년 역 앞](https://commons.wikimedia.org/?curid=31721114)과 [2018년 역 앞](https://commons.wikimedia.org/?curid=99548530)을 보고 초록 차체의 주황 띠, 흰 지붕등과 앞 범퍼를 그렸다. [고려항공 사무소 앞](https://commons.wikimedia.org/?curid=31720921)에서도 밝은 차체 옆면의 바둑판 무늬와 두 가지 색으로 칠한 택시를 함께 볼 수 있다. 차종, 글씨와 광장에 세운 세 대의 위치는 추정했다. 지도에서 승강장 위치를 확인하지 못해 보행로와 차도 사이를 골랐다.
+
+Views of the forecourt in 2014 and 2018 show the orange belt and front bumper on green cars with white roof signs. A street view outside the Air Koryo office also shows a pale checker cab alongside the two-tone cars. The body shapes, lettering and positions of the three parked cars are estimates. No mapped taxi rank was available here, so the cars occupy the space between the footpath and the road.
+
 ### 인민대학습당 / Grand People's Study House
 
 [한국민족문화대백과사전](https://encykorea.aks.ac.kr/Article/E0046889)에 기록된 길이 190.4m, 너비 150.8m, 높이 63.6m와 [건물 외곽](https://www.openstreetmap.org/way/594224301)을 기준으로 했다. [정면](https://commons.wikimedia.org/?curid=31660383), [분수공원 쪽](https://commons.wikimedia.org/?curid=42597235), [높은 시점](https://commons.wikimedia.org/?curid=131748949), [계단](https://commons.wikimedia.org/?curid=99516253), [현관과 익랑](https://commons.wikimedia.org/?curid=99516254), [야경](https://commons.wikimedia.org/?curid=57298542)에서 녹색 지붕의 단차, 주랑과 좌우 시계를 대조했다. 서쪽 출입구와 지붕 접합부, 계단 폭과 단차는 추정했다.

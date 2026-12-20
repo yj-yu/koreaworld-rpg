@@ -98,8 +98,20 @@ try {
     assert.equal(gravity, 9.81);
   }
   console.log('[PASS] Chromium and PC,', inputs.length, 'stone throws including rough water and records');
-  const code = await page.evaluate(async ts => (await import('/journey/save-code.js')).encode({ cities: { seoul: ts } }), sample.utcMs);
+  const journey = {
+    cities: { seoul: sample.utcMs },
+    tour: {
+      active: { id: '대구', order: ['칠성시장', '서문시장', '두류공원'], got: [2, 0] },
+      done: {},
+    },
+    trips: { n: 2, km: 85.3, at: [120, -300, '대구'] },
+  };
+  const code = await page.evaluate(async data => {
+    const { encode } = await import('/journey/save-code.js');
+    return encode(data);
+  }, journey);
   const record = await importJourney(code);
+  assert.deepEqual(record.journey, journey);
   record.journey.spots = { ui: sample.utcMs };
   const back = await page.evaluate(async code => (await import('/journey/save-code.js')).decode(code), await exportJourney(record));
   assert.deepEqual(back.data, record.journey);

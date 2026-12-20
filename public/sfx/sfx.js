@@ -4,7 +4,7 @@
 // 메뉴 설정 '효과음'(ui/menu.js fx, 기본 켜짐)을 켤 때만 불러온다. 계산은 sfx-core.js, 문맥은 경적,거리 소리와 같은 globalThis.__koopAC.
 // 표본은 sfx/manifest.json 에 적힌 것만 처음 들릴 때 받는다(초기 전송량 0). 표본이 없거나 못 받으면 그 소리는 그 자리에서 합성한다.
 // 화면마다 한 번 상태를 읽어 목표가 바뀔 때만 음량을 예약한다. 탭이 숨거나 끄면 소리를 줄이고 고리를 멈춘다.
-import { stepsBetween, engineKind, engineMix, rainLevel, crashLevel, groundSurface, windLevel, thunderAt, distGain, impactSound } from './sfx-core.js';
+import { stepsBetween, engineKind, engineMix, rainLevel, rainShelter, crashLevel, groundSurface, windLevel, thunderAt, distGain, impactSound } from './sfx-core.js';
 
 const TAU = .12, MASTER = .55;
 // 다른 모듈이 자기 합성음 대신 부르는 짧은 표본: 켤 때 미리 받아 둔다(첫 소리부터 녹음으로)
@@ -14,7 +14,7 @@ export const CUES = ['horn', 'kiosk_tap', 'card_pay', 'shop_chime', 'lift_ding',
 export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioContext || globalThis.webkitAudioContext, doc = globalThis.document, base = doc?.baseURI, fetchFn = globalThis.fetch?.bind(globalThis), raf = globalThis.requestAnimationFrame?.bind(globalThis) } = {}) {
   let ctx = null, master = null, on = false, frame = 0, manifest = null, noise = null;
   const bufs = new Map(), loading = new Map(), loops = {}, targets = new WeakMap();
-  let lastPhase = NaN, lastT = 0, airT = 0, lastMode = '', lastAir = false, lastFlash = 0, lastSwim = false, lastStroke = 0, lastVy = 0, lastWreck = false, jets = [], lastImpact = {}, lastRide = false, lastChute = false, heliObj = null, heliLook = 0, lastDoor = -1e9, siren = null, nearT = 0, near = null, wasGround = true, lastCrash = -Infinity, lastSpeed = 0, stepI = 0;
+  let lastPhase = NaN, lastT = 0, airT = 0, lastMode = '', lastAir = false, lastFlash = 0, lastSwim = false, lastStroke = 0, lastVy = 0, lastWreck = false, jets = [], lastImpact = {}, lastRide = false, lastChute = false, heliObj = null, heliLook = 0, lastDoor = -1e9, siren = null, nearT = 0, near = null, wasGround = true, lastCrash = -Infinity, lastSpeed = 0, stepI = 0, roofT = 0, roofed = false, roofX = NaN, roofZ = NaN;
 
   const ensure = () => {
     if (!AC) return null;
@@ -149,9 +149,22 @@ export function createSfx({ G = () => globalThis.__game, AC = globalThis.AudioCo
     if (walk && !st.onGround) airT += dt; else { if (walk && !wasGround && airT > .35) shot('step_land', .7, (o, t) => synthStep(o, t, true)); airT = 0; }
     wasGround = !!st.onGround;
 
-    // 비: 밖에서는 그대로, 차 안에서는 지붕에 떨어지는 소리처럼 조금 작게
-    // 실내에서는 창 너머로 작게(우리 집, 가게 안)
-    const flying = mode === 'drive' && !!fleet?.isAircraft, shelter = indoor ? .25 : driving ? .7 : flying || mode === 'fly' ? .4 : 1;
+    // 비: 지붕, 고가 아래에서는 빗방울이 직접 들리지 않아 조금 작게, 실내와 차량은 더 차폐
+    const flying = mode === 'drive' && !!fleet?.isAircraft, coll = g.streamer?.collider, raining = W?.mode === 'rain';
+    if (raining && !indoor && !driving && !flying && mode !== 'fly' && (coll?.roofAt || coll?.roadCeilAt)) {
+      if (now >= roofT || Math.hypot(P.x - roofX, P.z - roofZ) > 2) {
+        roofT = now + 250; roofX = P.x; roofZ = P.z;
+        const py = P.y || 0, y1 = py + 8;
+        let roofTop = -Infinity;
+        if (coll.roofAt) {
+          const lastRoof = coll.lastRoof;
+          try { roofTop = coll.roofAt(P.x, P.z, y1 - .6); } finally { coll.lastRoof = lastRoof; }
+        }
+        const deckBottom = coll.roadCeilAt?.(P.x, P.z, py + 1.6, y1) ?? Infinity;
+        roofed = roofTop > py + 1.6 && roofTop <= y1 || deckBottom > py + 1.6 && deckBottom < y1;
+      }
+    } else { roofed = false; roofT = 0; }
+    const shelter = rainShelter({ indoor, roofed: !!roofed, driving, flying: flying || mode === 'fly' });
     const rain = rainLevel(W?.mode, W?.liveData?.precipMm) * shelter;
     if (rain > 0) ramp(loop('rain', synthRain).g.gain, rain * .5, .8); else quiet('rain');
     // 바람: 실제(또는 평년) 풍속. 슈트 비행은 flight-fx 가 바람 소리를 낸다

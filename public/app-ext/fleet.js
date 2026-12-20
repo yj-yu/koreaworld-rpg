@@ -29,11 +29,22 @@ export const BATT_MSG = { low: '🔋 배터리가 10 % 아래예요. 남은 전�
 // 다 닳으면 긴급출동 충전(자동차보험 특약 어림, 추정): BATT_SOS km 갈 만큼만
 export const BATT_SOS = 10;
 export const evColdK = T => { if (!Number.isFinite(T)) return 1; const [a, b] = FUEL_COLD.t, c = Math.max(0, Math.min(1, (a - T) / (a - b))); return 1 / (1 - BATT.cold * c); };
-/** 달린 거리 m만큼 쓴 전기(kWh) */
-export const battUse = (m, T) => Math.abs(m) / 1000 / BATT.kmK * evColdK(T);
+// 빠르기: 시속 80~90 km에서 100~110 km로 올리면 휘발유 차 연비가 12~18 % 떨어진다(교통안전공단 실험, 서울시 미디어허브 2012 인용).
+//   시속 FAST.v0 km 위로 1 km/h마다 FAST.k씩 더 씀(가운데 값 15 %를 25 km/h로 나눈 기울기 + 곧은 선으로 늘림, 추정). 그 아래는 그대로.
+//   전기차도 같은 기울기로 둠(공기 저항이 커지는 것은 같음, 추정)
+export const FAST = { v0: 80, k: .0072 };
+/** 속도 v(m/s)에서 연료, 전기를 더 쓰는 배율(1 이상) */
+export const speedK = v => 1 + FAST.k * Math.max(0, Math.abs(+v || 0) * 3.6 - FAST.v0);
+/** 달린 거리 m만큼 쓴 전기(kWh), v는 속도(m/s, 없으면 빠르기 없음) */
+export const battUse = (m, T, v) => Math.abs(m) / 1000 / BATT.kmK * evColdK(T) * speedK(v);
 export const KML = { scooter_125: 40, truck_1t: 9, kcar_box: 13, sedan_mid: 10 };
-/** 달린 거리 m만큼 쓴 연료(L), T는 기온(도, 없으면 추위 없음), id는 차 */
-export const fuelUse = (m, T, id) => Math.abs(m) / 1000 / (KML[id] ?? FUEL.kmL) * coldK(T);
+/** 달린 거리 m만큼 쓴 연료(L), T는 기온(도, 없으면 추위 없음), id는 차, v는 속도(m/s) */
+export const fuelUse = (m, T, id, v) => Math.abs(m) / 1000 / (KML[id] ?? FUEL.kmL) * coldK(T) * speedK(v);
+// 공회전: 서 있어도 시동이 걸려 있으면 휘발유 승용차는 10분에 130~170 cc를 쓴다(교통안전공단 에코 드라이브 10계명, 이투데이 2026 인용) -> 시간당 0.9 L.
+//   다른 차는 연비 비율로 늘이고 줄임(스쿠터는 적게, 1톤 트럭은 많게, 추정). 전기차는 공회전 없음(냉난방은 뺌, 단순화)
+export const IDLE = { Lh: .9 };
+/** 서 있던 dt초 동안 공회전으로 쓴 연료(L) */
+export const idleUse = (dt, id) => Math.max(0, +dt || 0) * IDLE.Lh / 3600 * FUEL.kmL / (KML[id] ?? FUEL.kmL);
 // 속도계(#speed) 옆 작은 연료 눈금: 연료를 쓰는 차를 몰 때만, 남은 양 %(10 % 아래면 빨강). 바뀔 때만 글자를 고침
 let fgEl = null;
 export function fuelGauge(on, f, tank, D = globalThis.document, ic = '⛽') {
@@ -230,9 +241,10 @@ function createFleetManager({ scene, st, coll, heightAt, surfaceAt, clampWorld, 
       c.yaw += c.spin * dt;
       c.spin = abs(c.spin) < .01 ? 0 : c.spin * Math.exp(-3 * gk * dt);
     }
-    if (fuelOn && c.speed) { const f0 = c.fuel; c.fuel = max(0, f0 - fuelUse(c.speed * dt, globalThis.__game?.weather?.liveData?.tempC, currentId)); if (f0 > c.tank * FUEL.warn && c.fuel <= c.tank * FUEL.warn) onToast?.((globalThis.__i18n?.tr?.(FUEL_MSG.low) ?? FUEL_MSG.low).replace('{km}', Math.round(c.fuel * (KML[currentId] ?? FUEL.kmL) / coldK(globalThis.__game?.weather?.liveData?.tempC)))); if (f0 > 0 && c.fuel <= 0) onToast?.(FUEL_MSG.empty);
+    if (fuelOn && !c.speed && !c.wrecked && c.fuel > 0) c.fuel = max(0, c.fuel - idleUse(dt, currentId));
+    if (fuelOn && c.speed) { const f0 = c.fuel; c.fuel = max(0, f0 - fuelUse(c.speed * dt, globalThis.__game?.weather?.liveData?.tempC, currentId, c.speed)); if (f0 > c.tank * FUEL.warn && c.fuel <= c.tank * FUEL.warn) onToast?.((globalThis.__i18n?.tr?.(FUEL_MSG.low) ?? FUEL_MSG.low).replace('{km}', Math.round(c.fuel * (KML[currentId] ?? FUEL.kmL) / coldK(globalThis.__game?.weather?.liveData?.tempC)))); if (f0 > 0 && c.fuel <= 0) onToast?.(FUEL_MSG.empty);
       if ((c._fs = (c._fs || 0) + dt) > 5) { c._fs = 0; try { globalThis.localStorage?.setItem(FUEL.key, c.fuel.toFixed(2)); } catch {} } }
-    if (evOn && c.speed) { const b0 = c.batt, T = globalThis.__game?.weather?.liveData?.tempC; c.batt = max(0, b0 - battUse(c.speed * dt, T)); const tr = m => globalThis.__i18n?.tr?.(m) ?? m;
+    if (evOn && c.speed) { const b0 = c.batt, T = globalThis.__game?.weather?.liveData?.tempC; c.batt = max(0, b0 - battUse(c.speed * dt, T, c.speed)); const tr = m => globalThis.__i18n?.tr?.(m) ?? m;
       if (b0 > c.cap * FUEL.warn && c.batt <= c.cap * FUEL.warn) onToast?.(tr(BATT_MSG.low).replace('{km}', Math.round(c.batt * BATT.kmK / evColdK(T)))); if (b0 > 0 && c.batt <= 0) { c.batt = BATT_SOS / BATT.kmK; onToast?.(tr(BATT_MSG.empty).replace('{km}', BATT_SOS)); }
       if ((c._bs = (c._bs || 0) + dt) > 5) { c._bs = 0; try { globalThis.localStorage?.setItem(BATT.key, c.batt.toFixed(2)); } catch {} } }
     { const gk = fuelOn ? 1 : evOn ? 2 : 0; if (!ai && ((c._fg = (c._fg || 0) + dt) > .5 || c._fgOn !== gk)) { c._fg = 0; c._fgOn = gk; fuelGauge(gk > 0, evOn ? c.batt : c.fuel, evOn ? c.cap : c.tank, undefined, evOn ? '🔋' : '⛽'); } }

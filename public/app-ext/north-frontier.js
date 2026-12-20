@@ -137,3 +137,6 @@ export function paintHeritage(g,cell,lamps) {
   dust();
   return true;
 }
+
+// Only this finish has the post's cloth and reed ranges.
+export { postWind } from '../dmz/wind.js';

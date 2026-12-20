@@ -1,10 +1,11 @@
 // 지방 도시 도착,발견,도장(public/journey) 검사: 굽기 일치, 데이터 모양, 도착/발견/완성/저장 판정, DOM 흉내로 UI 모듈 한 바퀴
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const root = new URL('../', import.meta.url);
-execFileSync(process.execPath, [new URL('scripts/bake-city-discovery.mjs', root).pathname, '--check'], { stdio: 'pipe' });
+execFileSync(process.execPath, [fileURLToPath(new URL('scripts/bake-city-discovery.mjs', root)), '--check'], { stdio: 'pipe' });
 
 const { CITY_DATA } = await import('../public/journey/city-data.js');
 const { FOOD_DATA } = await import('../public/journey/food-data.js');

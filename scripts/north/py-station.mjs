@@ -4,6 +4,7 @@
 // columns. Glazing, mouldings, step levels and rear bays are estimates.
 import { sin, cos, PI, TAU, DEG, abs, max, min, round, sqrt, tint, TEX } from './model-kit.mjs';
 import { nameboard, pictures } from './stations.mjs';
+import { stationTaxis } from './station-taxis.mjs';
 
 const pair=[-1,1], ivory=0xf8f6ec, cream=0xeee7da, ash=0xc3b7a3;
 const stoneGrey=0xb1aba2;
@@ -700,6 +701,7 @@ function shed(m) {
 }
 
 export function station(m) {
+  stationTaxis(m);
   m.frame(0,0,-PI/2,()=>{
     hall(m);
     clockTower(m);

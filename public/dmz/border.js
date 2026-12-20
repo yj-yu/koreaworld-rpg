@@ -3,6 +3,7 @@
 import { nearby, offset } from './traces.js';
 import { paint, random, warning, boundary, mesh, loops } from './paint.js';
 import { meadow, meadows, vegetation } from './meadow.js';
+import { fieldWind } from './wind.js';
 import { batch } from './batch.js';
 
 const { abs, min, max, hypot, floor, sin, cos, PI }=Math;
@@ -246,6 +247,7 @@ export function createBorder(env) {
             vertexColors:true, side:T.DoubleSide, alphaTest:.21,
             map:env.texture?.() || paint(T)
           });
+          if (!low) fieldWind(mat);
         }
         obj=g.finish(mat,run.q ? ['DMZ boundary markers','DMZ south fence','DMZ north fence'][run.q.kind] : 'DMZ meadow');
       }

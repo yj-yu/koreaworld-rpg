@@ -66,7 +66,7 @@ export function mixAt(map, city, x, z, { mode = 'walk', tod = 'noon', wx = 'clea
 }
 
 // RBJ 2차 필터 (대역 통과, 높은 통과, 낮은 통과) 한 줄
-function biquad(type, f, q, sr) {
+export function biquad(type, f, q, sr) {
   const w = 2 * Math.PI * f / sr, cs = Math.cos(w), al = Math.sin(w) / (2 * q);
   let b0, b1, b2;
   if (type === 'bp') { b0 = al; b1 = 0; b2 = -al; } else if (type === 'hp') { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = b0; } else { b0 = (1 - cs) / 2; b1 = 1 - cs; b2 = b0; }
@@ -127,6 +127,10 @@ export function renderLayer(kind, city, sr = SND_SR) {
       raw[i] = hp(nz()) * hiss * .9 + lp(nz()) * 3 * (.6 + .4 * Math.sin(2 * Math.PI * t * 1.5 / LOOP_S * 2));
     }
   } else throw new Error('unknown layer ' + kind);
+  return closeLoop(raw, N, F);
+}
+
+export function closeLoop(raw, N, F) {
   // 이음매: 끝 F 표본을 앞 F 표본에 겹쳐 섞음(같은 세기 교차)
   const out = new Float32Array(N);
   for (let i = 0; i < N; i++) out[i] = raw[i];

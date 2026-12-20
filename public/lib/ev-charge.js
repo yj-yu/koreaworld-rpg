@@ -28,3 +28,17 @@ export const restFront = (lots, x, z) => {
   }
   return b;
 };
+// 고속도로 휴게소 자리(props/rest-areas.json 전체, 그려졌는지와 상관없이 전국): 묶음 점 c = o + n x d. 처음 부를 때 한 번 받아 오고, 오기 전에는 빈 배열
+let RS = null;
+export const restSites = () => {
+  if (RS) return RS;
+  RS = [];
+  if (typeof fetch === 'function') fetch(new URL('../props/rest-areas.json', import.meta.url).href).then(r => (r.ok ? r.json() : null)).then(j => { for (const s of j?.sites || []) RS.push({ id: s.id, x: s.o[0] + s.n[0] * s.d, z: s.o[1] + s.n[1] * s.d }); }).catch(() => {});
+  return RS;
+};
+/** r m 안 가장 가까운 휴게소 { id, x, z, d } 또는 null. 상행, 하행 휴게소가 따로 있는 곳은 건너편이 잡힐 수 있다(단순화: 진행 방향은 따지지 않음) */
+export const restNearest = (S, x, z, r) => {
+  let b = null;
+  for (const s of S || []) { const d = Math.hypot(s.x - x, s.z - z); if (d < r && (!b || d < b.d)) b = { ...s, d }; }
+  return b;
+};

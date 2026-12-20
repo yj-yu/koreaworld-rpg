@@ -4418,18 +4418,29 @@ body.photo-mode #view-hint{display:none}`;
     return ok;
   }
   async function exportCode() {
-    const code = await saveEncode(core.saved), ok = await copyText(code);
+    let code;
+    try { code = await saveEncode(core.saved); }
+    catch (e) { toast?.(codeErr(e)); return null; }
+    const ok = await copyText(code);
     toast?.(ok ? `📤 여정 코드를 복사했어요 (${code.length}자). 다른 브라우저의 J 창에서 붙여 넣으세요` : '📤 복사하지 못했어요. 붙여 넣기 창에 코드를 띄웠어요');
     if (!ok) openImport(code, true);
     return code;
   }
   // mode: 'merge' 합치기(잃는 것 없음) | 'replace' 덮어쓰기. 돌려줌 { ok, msg, sum, dropped }
   async function importCode(code, mode = 'merge') {
-    let d;
-    try { d = await saveDecode(code); } catch (e) { return { ok: false, msg: codeErr(e) }; }
-    const next = mode === 'replace' ? d.data : saveMerge(core.saved, d.data);
+    let d, next;
+    try {
+      d = await saveDecode(code);
+      next = mode === 'replace' ? d.data : saveMerge(core.saved, d.data);
+    } catch (e) { return { ok: false, msg: codeErr(e) }; }
+    // Replacing with an older save must leave live counters usable.
+    next.trips ??= { km: 0, n: 0, at: null };
+    next.tour ??= { active: null, done: {} };
+    const hadTourDestination = tourD && map()?.dest === tourD;
     for (const k of ['cities', 'spots', 'food']) if (!next[k]) next[k] = {};
     applyInPlace(core.saved, next);
+    tour.restore();
+    if (hadTourDestination || !map()?.dest) tourDest();
     Object.keys(core.saved.cities).forEach(id => souv.grant(id));
     shelf?.sync(true);
     weekly.sync();

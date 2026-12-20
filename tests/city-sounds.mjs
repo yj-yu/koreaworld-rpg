@@ -140,9 +140,147 @@ assert.ok(soundLabel && html.match(/<button [^>]*data-g="snd"[^>]*>/)?.[0].inclu
 assert.equal(en['도시 거리 소리'], 'City street sounds');
 assert.ok(en['광역시에서 시장 웅성임/갈매기/버스 소리를 작게 (녹음 없는 합성음)'].includes('no recordings'));
 // 녹음,외부 소리 파일 없음
-for (const f of ['public/journey/city-sounds.js', 'public/journey/city-sounds-core.js']) {
+for (const f of ['public/journey/city-sounds.js', 'public/journey/city-sounds-core.js',
+  'public/journey/city-sounds-north.js', 'public/journey/city-sounds-north-worker.js']) {
   const s = rd(f); assert.ok(!/\.(mp3|ogg|wav|m4a|flac)\b|fetch\(|decodeAudioData/.test(s), f); assert.ok(!/[\u00b7\u2013\u2014]/.test(s));
 }
 assert.ok(C.MAX_VOL <= .06, 'low volume');
 
 console.log(`[PASS] city sounds: 6 metro cities, synthesized ${C.LOOP_S} s loops (street, market murmur, gull-like calls, bus hiss), places only from data (markets, stations; gulls only at Haeundae beach and Yeonan pier, not the airport, none guessed for Ulsan); market fades within ${C.MARKET_R} m, quiet at night and in rain, low in a car, gone above 40 m; engine with a fake AudioContext builds one layer per tick, swaps loops between cities, stops outside metros, off by default and stops its clock when switched off`);
+
+// Northern scenes are opt-in and do not enter the South Korean city list.
+// Start in Busan, then visit the real game coordinates and cross back.
+const { inflateRawSync } = await import('node:zlib');
+const index = JSON.parse(inflateRawSync(readFileSync(new URL('../public/north/atlas.bin',import.meta.url))));
+const keys = ['station','square','okryugwan','mansuFountainPark','walkway','reedGP','hillGP','pineGP'];
+const sites = keys.map(key => {
+  const s = index.sites.find(p => p.key === key);
+  const [x,z] = toXZ(s.lat,s.lon);
+  return { key, x, z, angle:s.angle };
+});
+const [rail,square,corner,garden,walk,west,plain,east] = sites;
+const { createAmbience } = await import('../public/journey/city-sounds-north.js');
+const { seaWalk } = await import('../public/app-ext/north-land.js');
+const A = createAmbience(sites);
+const view = { matrixWorld:{ elements:[1,0,0] } };
+function move(p, dx=0, dz=0) { P.x=p.x+dx; P.z=p.z+dz; }
+assert.equal(A.mix({ x:0,z:0 }),null);
+for (const q of [rail,square,corner]) {
+  const day = A.mix(q);
+  assert.equal(day.city,'KP street');
+  assert.ok(A.mix(q,{tod:'night'}).gains.murmur < day.gains.murmur);
+}
+assert.equal(A.mix(west).city,'KP meadow');
+assert.equal(A.mix(plain).city,'KP meadow');
+assert.equal(A.mix(east).city,'KP pines');
+assert.ok(A.mix(east,{wx:'snow'}).gains.wind < A.mix(east).gains.wind);
+assert.equal(A.mix(garden).city,'KP cascade');
+assert.ok(A.mix(garden,{mode:'drive'}).level < 1);
+assert.equal(A.mix(west,{mode:'fly',alt:47}).level,0);
+for (const [x,z] of seaWalk) {
+  const near = A.mix({x:walk.x+x,z:walk.z+z});
+  assert.equal(near.city,'KP coast'); assert.ok(near.gains.wash>.25);
+}
+assert.equal(A.mix({x:walk.x,z:walk.z-175}),null);
+const here = { x:walk.x-281,z:walk.z+36 };
+assert.ok(A.mix(here,{wx:'storm'}).gains.surf > A.mix(here).gains.surf);
+for(const p of [rail,garden,here,west,east]) {
+  const {city,gains} = A.mix(p);
+  let length = 0;
+  for(const key of Object.keys(gains)) {
+    const a = A.render(key,city);
+    assert.deepEqual(a,A.render(key,city),'reproducible '+key);
+    let peak=0, energy=0, maxStep=0;
+    for(let i=0;i<a.length;i++){
+      peak=Math.max(peak,Math.abs(a[i]));
+      energy+=a[i]*a[i];
+      if(i)maxStep=Math.max(maxStep,Math.abs(a[i]-a[i-1]));
+    }
+    assert.ok(peak<=.901 && energy/a.length>.0002,'finite audible loop '+key);
+    assert.ok(Math.abs(a[0]-a.at(-1))<=maxStep,'seam '+key);
+    length+=a.length;
+  }
+  assert.ok(length<4*N);
+}
+
+const gps = { north:null }, panNodes = [];
+const context = globalThis.__koopAC;
+context.state='running';
+context.createStereoPanner=()=>{
+  const n={pan:param(0),connect(){},disconnect(){this.removed=true;}};
+  panNodes.push(n);
+  return n;
+};
+const trip = createCitySounds({P,st,toXZ,doc,AC:FakeAC,
+  game:()=>({...game(),camera:view,streamer:{korea:gps}})});
+move({x:hx,z:hz}); trip.set(true); ticks(6);
+assert.equal(trip.state().city,'부산');
+gps.north = { sites };
+const angle = garden.angle*Math.PI/180;
+move(garden,-40.52*Math.cos(angle)-26.48*Math.sin(angle)-4,
+  -40.52*Math.sin(angle)+26.48*Math.cos(angle));
+ticks(2);
+for (let i=0;i<20 && !trip.state().city;i++) {
+  await new Promise(resolve=>setImmediate(resolve)); ticks(4);
+}
+assert.equal(trip.state().city,'KP cascade');
+const firstPan=panNodes.at(-1).pan.value;
+assert.ok(firstPan>.2);
+view.matrixWorld.elements[0]=-1;
+ticks(1); assert.equal(panNodes.at(-1).pan.value,-firstPan);
+const fades=ramps.length;
+ticks(12);assert.equal(ramps.length,fades,'still camera does not enqueue new fades');
+move(here);ticks(6);
+assert.equal(trip.state().city,'KP coast');
+assert.ok(panNodes[0].removed);
+doc.hidden=true;ticks(1);assert.equal(ramps.at(-1),0);
+doc.hidden=false;ticks(1);assert.equal(ramps.at(-1),C.MAX_VOL);
+move(west);ticks(6);assert.equal(trip.state().city,'KP meadow');
+assert.ok(panNodes.every(n=>n.removed));
+move(east);ticks(6);assert.equal(trip.state().city,'KP pines');
+gps.north=null;move({x:hx,z:hz});ticks(8);
+assert.equal(trip.state().city,'부산');
+trip.set(false);ticks(9);
+assert.equal(tmr,null);assert.equal(stopped.length,made.length);
+assert.equal(context,globalThis.__koopAC);
+console.log('[PASS] Northern street, cascade, stone pier, meadows and pines, pan, seam and crossing cleanup');
+
+// Slow or unavailable module workers must not start the previous area's
+// audio in a different scene. The per-tick path still works if a job fails.
+const savedWorker = globalThis.Worker, jobs = [];
+globalThis.Worker = class {
+  constructor(url, options) {
+    assert.equal(options.type,'module');
+    assert.ok(url.pathname.endsWith('/city-sounds-north-worker.js'));
+    jobs.push(this);
+  }
+  postMessage(m) { this.msg = structuredClone(m); }
+  terminate() { this.terminated = true; }
+};
+gps.north={sites};move(here);trip.set(true);ticks(3);
+assert.equal(jobs.length,1);
+assert.equal(trip.state().building,2);
+const before=made.length;
+move(east);ticks(2);
+assert.ok(jobs[0].terminated);
+assert.equal(jobs[1].msg.city,'KP pines');
+assert.equal(made.length,before);
+jobs[0].onmessage({data:{}});
+ticks(1);assert.equal(made.length,before);
+const workerLayers = {wind:new Float32Array(42),needles:new Float32Array(81)};
+jobs[1].onmessage({data:workerLayers});
+ticks(3);
+assert.ok(jobs[1].terminated);
+assert.deepEqual(made.slice(-2).map(s => s.buffer.length), [42,81]);
+move(west);ticks(3);
+jobs[2].onerror({preventDefault(){}});
+ticks(3);
+assert.equal(trip.state().city,'KP meadow');
+assert.equal(made.at(-1).buffer.length,A.render('reeds','KP meadow').length);
+move(garden);ticks(3);
+trip.set(false);assert.ok(jobs[3].terminated);
+ticks(10);assert.equal(stopped.length,made.length);
+assert.equal(tmr,null);
+if(savedWorker)globalThis.Worker=savedWorker;
+else delete globalThis.Worker;
+console.log('[PASS] Worker transfer, late response, failure fallback and cancellation on mute');

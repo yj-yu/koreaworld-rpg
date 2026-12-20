@@ -57,6 +57,14 @@ export function rainLevel(mode, precipMm) {
   return Number.isFinite(mm) && mm >= 0 ? Math.min(1, .3 + .7 * Math.log1p(mm) / Math.log(16)) : .6;
 }
 
+// 지붕 아래 감쇠율 .45는 효과음 혼합을 위한 추정값이다. 실내와 차량은 별도 차폐 수준을 쓴다.
+export function rainShelter({ indoor = false, roofed = false, driving = false, flying = false } = {}) {
+  if (indoor) return .25;
+  if (driving) return .7;
+  if (flying) return .4;
+  return roofed ? .45 : 1;
+}
+
 // 충돌: fleet-damage 의 세기(m/s)를 소리 크기 0..1 로. 1.5 m/s 아래는 소리 없음(살짝 스침). 7 m/s 이상은 큰 충돌 표본
 export const CRASH_MIN = 1.5, CRASH_BIG = 7;
 export function crashLevel(imp) {

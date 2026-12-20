@@ -73,7 +73,13 @@ export function createTourCore(tours, saved) {
   const S = saved.tour;
   if (!S.done || typeof S.done !== 'object') S.done = {};
   const byId = id => tours.find(t => t.id === id) || null;
-  let act = S.active = resume(byId(S.active?.id), S.active, saved);
+  let act;
+  // Import replaces the fields of S while the running game keeps this core.
+  function restore() {
+    S.done ??= {};
+    act = S.active = resume(byId(S.active?.id), S.active, saved);
+  }
+  restore();
   const active = () => (act ? byId(act.id) : null);
   function start(id) {
     const t = byId(id); if (!t) return null;
@@ -98,5 +104,5 @@ export function createTourCore(tours, saved) {
     if (done) { S.done[t.id] = now; act = S.active = null; }
     return { tour: t, stop: t.stops[i], i, n: done ? t.stops.length : act.got.length, total: t.stops.length, next: done ? null : next(), done };
   }
-  return { tours, byId, start, stop, step, next, get active() { return active(); }, get got() { return act ? act.got.slice() : []; }, get saved() { return S; } };
+  return { tours, byId, start, stop, step, next, restore, get active() { return active(); }, get got() { return act ? act.got.slice() : []; }, get saved() { return S; } };
 }

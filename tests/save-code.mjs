@@ -76,6 +76,61 @@ assert.equal(({}).polluted, undefined, 'no prototype pollution');
   assert.equal(saved.week, refW); assert.equal(refW.key, '2026-W51'); assert.equal(saved.quizOff, 1);
 }
 
+// Route names keep visited stops stable across changes in the route data.
+{
+  const active = { id: '부산', order: ['시장', '역', '공원'], got: [2, 0] };
+  const saved = { tour: { active, done: {} } };
+  for (const compress of [true, false]) {
+    const result = await decode(await encode(saved, { compress }));
+    assert.deepEqual(result.data, saved);
+  }
+  const copy = validate(saved).data;
+  copy.tour.active.order.reverse();
+  assert.equal(active.order[0], '시장');
+  for (const order of [null, '시장', [], ['역', '역', '공원'], ['역', '시장'],
+    ['시장', 1, '공원'], ['시장', '', '공원'], ['시장', '역', 'x'.repeat(SC.MAX_STR + 1)],
+    Array.from({ length: 21 }, (_, i) => String(i))]) {
+    await rej(plain(JSON.stringify({ tour: { active: { ...active, order } } })), 'schema');
+  }
+}
+
+// The plain transport can exceed the clipboard cap well before MAX_JSON.
+{
+  const cities = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => ['x'.repeat(120) + i, i]));
+  await assert.rejects(encode({ cities }, { compress: false }), { code: 'size' });
+  const compressed = await encode({ cities });
+  assert.deepEqual((await decode(compressed)).data.cities, cities);
+}
+
+// A union must still be exportable. Neither input should change on failure.
+{
+  const cities = Object.fromEntries(Array.from({ length: SC.MAX_ENTRIES }, (_, i) => ['c' + i, i]));
+  const local = { cities }, incoming = { cities: { extra: 1 } };
+  assert.throws(() => merge(local, incoming), { code: 'schema' });
+  assert.equal(Object.keys(cities).length, SC.MAX_ENTRIES);
+  assert.deepEqual(incoming.cities, { extra: 1 });
+  const overlap = merge(local, { cities: { c1: 0 } });
+  assert.equal(overlap.cities.c1, 0);
+  assert.equal(cities.c1, 1);
+}
+
+{
+  const input = { cities: { toString: 2 }, post: { valueOf: 5 }, pass: { hasOwnProperty: [3, 'bus'] } };
+  const merged = merge({ cities: {}, post: {}, pass: {} }, input);
+  assert.deepEqual(merged, input);
+  merged.pass.hasOwnProperty[0] = 10;
+  assert.equal(input.pass.hasOwnProperty[0], 3);
+  applyInPlace(input, input);
+  assert.equal(input.cities.toString, 2);
+}
+
+// A valid outer object alone is insufficient for a playable weekly record.
+for (const bad of [{ keys: { metro: 1 } }, { keys: { bus: [{}] } },
+  { val: { trips: -1 } }, { base: { post: 'two' } }, { done: { market: [] } },
+  { key: ['2026-W50'] }, { city: {} }]) {
+  await rej(plain(JSON.stringify({ week: { ...full.week, ...bad } })), 'schema');
+}
+
 // 5. 게임
 const listeners = {}, made = [];
 const el = tag => {
@@ -124,6 +179,112 @@ await click('replace');
 assert.deepEqual(Object.keys(JSON.parse(mem.get('koreaCityStamps')).cities), ['광주'], 'replaced'); assert.ok(box.removed, 'box closed');
 assert.ok(toasts.at(-1).startsWith('📥 여정을 덮어썼어요: 도시 1곳'));
 assert.deepEqual(sunRef, {}, 'replaced in place: sun stamps gone from the same object');
+// A minimal v1 replacement should be playable and exportable immediately.
+assert.deepEqual(cd.trips.saved, { km: 0, n: 0, at: null });
+assert.deepEqual(cd.tour.saved, { active: null, done: {} });
+assert.equal(cd.tour.active, null);
+cd.trips.seed(0, 0, '서울');
+assert.deepEqual(cd.trips.step(6000, 0, '인천'), { km: 6 });
+const resumed = (await decode(await encode(cd.core.saved))).data;
+assert.deepEqual(resumed.trips, { km: 6, n: 1, at: [6000, 0, '인천'] });
+
+// Import into a running game, then compare with loading the persisted state.
+{
+  const { createTourCore } = await import('../public/journey/tour-core.js');
+  const [a, b] = cd.tour.tours;
+  const previous = { x: 10, z: 20, label: 'home' };
+  G.map.dest = previous;
+  cd.startTour(a.id);
+  const ref = cd.tour.saved;
+  const order = b.stops.map(stop => stop.name).reverse();
+  const active = { id: b.id, order, got: [0] };
+  const replacement = await encode({ tour: { active, done: { [a.id]: T0 } } });
+  assert.ok((await cd.importCode(replacement, 'replace')).ok);
+  assert.equal(cd.tour.saved, ref);
+  assert.equal(cd.tour.active, b);
+  assert.deepEqual(cd.tour.got, [b.stops.length - 1]);
+  assert.equal(G.map.dest.label, b.stops[0].name);
+  const reload = createTourCore(cd.tour.tours, JSON.parse(mem.get('koreaCityStamps')));
+  assert.deepEqual(cd.tour.saved, reload.saved);
+  assert.deepEqual(cd.tour.next(), reload.next());
+  const exported = (await decode(await encode(cd.core.saved))).data;
+  assert.deepEqual(exported.tour, reload.saved);
+
+  // A merge keeps the local tour. Continuing it must update the live save.
+  const otherTour = { id: a.id, got: [1] };
+  const legacy = await encode({ tour: { active: otherTour, done: {} } });
+  assert.ok((await cd.importCode(legacy)).ok);
+  assert.equal(cd.tour.active, b);
+  const stop = cd.tour.next().stop;
+  cd.tour.step(stop.x, stop.z, T0 + 1);
+  assert.deepEqual(cd.tour.saved.active.got, cd.tour.got);
+  assert.ok(cd.tour.got.includes(0));
+
+  assert.ok((await cd.importCode(clip, 'replace')).ok);
+  assert.equal(cd.tour.active, null);
+  assert.equal(cd.tour.next(), null);
+  assert.equal(G.map.dest, previous);
+  assert.ok((await cd.importCode(legacy)).ok);
+  assert.equal(cd.tour.active, a);
+  assert.equal(G.map.dest, previous, 'keep an unrelated destination');
+  assert.deepEqual(cd.tour.saved.active.order, a.stops.map(s => s.name));
+}
+
+// Completing a newly started tour after a sparse replace needs a writable
+// completion map, even if the imported game had never started a tour.
+{
+  assert.ok((await cd.importCode(clip, 'replace')).ok);
+  const t = cd.tour.tours[0];
+  cd.tour.start(t.id);
+  for (const stop of t.stops) cd.tour.step(stop.x, stop.z, T0);
+  assert.equal(cd.tour.active, null);
+  assert.equal(cd.tour.saved.done[t.id], T0);
+  const saved = await decode(await encode(cd.core.saved));
+  assert.equal(saved.data.tour.done[t.id], T0);
+}
+
+// Reject a combined map over the limit before mutating memory or storage.
+{
+  const post = Object.fromEntries(Array.from({ length: SC.MAX_ENTRIES }, (_, i) => ['p' + i, i]));
+  assert.ok((await cd.importCode(await encode({ post }), 'replace')).ok);
+  const persisted = mem.get('koreaCityStamps');
+  const before = JSON.stringify(cd.core.saved);
+  const result = await cd.importCode(await encode({ post: { overflow: 1 } }));
+  assert.equal(result.ok, false);
+  assert.equal(mem.get('koreaCityStamps'), persisted);
+  assert.equal(JSON.stringify(cd.core.saved), before);
+}
+
+// Sparse same-week records need defaults before new progress is reported.
+{
+  const week = { key: cd.weekly.state.key, ids: ['market', 'trips'], done: {} };
+  assert.ok((await cd.importCode(await encode({ week }), 'replace')).ok);
+  cd.weekly.mark('market', 'first');
+  cd.weekly.report('trips', 10);
+  cd.weekly.report('trips', 15);
+  assert.deepEqual(cd.weekly.tasks().map(t => t.got), [1, 5]);
+  assert.deepEqual(cd.weekly.sub('metro'), {});
+  const roundTrip = await decode(await encode(cd.core.saved));
+  assert.deepEqual(roundTrip.data.week, cd.weekly.state);
+}
+
+// Keep unrecognized weekly tasks opaque during a same-week transfer.
+{
+  const week = {
+    key: cd.weekly.state.key, ids: ['market', 'futureTask'],
+    done: { futureTask: T0 }, keys: { market: ['first'] },
+  };
+  const incoming = await encode({ week });
+  assert.ok((await cd.importCode(incoming, 'replace')).ok);
+  assert.deepEqual(cd.weekly.tasks().map(t => t.id), ['market']);
+  assert.equal(cd.weekly.active('futureTask'), false);
+  assert.equal(cd.weekly.mark('futureTask', 'x'), null);
+  assert.equal(cd.weekly.tasks()[0].got, 1);
+  const exported = (await decode(await encode(cd.core.saved))).data;
+  assert.deepEqual(exported.week.ids, week.ids);
+  assert.deepEqual(exported.week.done, week.done);
+}
+
 // 붙여 넣기 창 틀린 코드는 창에 알림
 listeners.click = []; const box2 = cd.openImport('엉뚱한 글'); await click('merge');
 assert.equal(box2.querySelector('.jc-msg').textContent, '❌ 저장 코드 모양이 아니에요'); assert.ok(!box2.removed);
