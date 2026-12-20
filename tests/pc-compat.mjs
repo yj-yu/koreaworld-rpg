@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { encodeTexture, texturePack } from '../tools/pc/ue-textures.mjs';
 import { NodeIO } from '@gltf-transform/core';
+import { writeCurrents } from '../tools/pc/current.mjs';
 import { surfaceAt, shoreChannels } from '../tools/pc/surface.mjs';
 import { stageRules } from '../tools/pc/runtime.mjs';
 import { checkShore, throwStone } from '../tools/pc/stone.mjs';
@@ -17,6 +18,60 @@ import { webCandidate } from '../tools/pc/convert.mjs';
 import { exportJourney, importJourney, snapshot, simulateDay } from '../tools/pc/bridge.mjs';
 import { deflateRawSync } from 'node:zlib';
 import { crc32, decode, encode } from '../public/journey/save-code.js';
+
+// Each 150 m piece alone is too short to infer a current. Together the
+// duplicate bank vertices form one reach. Only water UV1 may change.
+{
+  function channel(start, fall) {
+    const n = 16, vertices = n*2, indices = (n-1)*6;
+    const data = Buffer.alloc(16 + vertices*56 + indices*4);
+    data.write('KWM1');
+    [vertices, indices, 14].forEach((v,i) => data.writeUInt32LE(v, 4+4*i));
+    let next = 16+vertices*56;
+    for (let i = 0; i < n; i++) {
+      const d = start + i*10;
+      for (let j = 0; j < 2; j++) {
+        const at = 16+(2*i+j)*56;
+        data.writeFloatLE(-100*d, at);
+        data.writeFloatLE(1000*j+10*d, at+4);
+        data.writeFloatLE(3000-d*fall, at+8);
+        data.writeFloatLE(.45, at+24);
+      }
+      if (i+1 < n) for (const k of [0,1,2,1,3,2]) {
+        data.writeUInt32LE(i*2+k, next);
+        next += 4;
+      }
+    }
+    return data;
+  }
+  const a = channel(0, 1), b = channel(150, 1);
+  const start = Buffer.from(a), end = Buffer.from(b);
+  assert.deepEqual(writeCurrents([a]), []);
+  assert.deepEqual(a, start);
+  const [main] = writeCurrents([a,b]);
+  assert.equal(main.moving, 62);
+  assert.equal(main.seams, 2);
+  const drift = (data,i) => [0,4].map(k => data.readFloatLE(16+56*i+32+k));
+  assert.deepEqual(drift(a,30), drift(b,0));
+  assert.deepEqual(drift(a,31), drift(b,1));
+  for (const data of [a,b]) for (let i = 0; i < 32; i++) {
+    const [x,z] = drift(data,i);
+    assert.ok(z > .34 && x > 0 && x < .15);
+  }
+  writeCurrents([end,start]);
+  assert.deepEqual([start,end],[a,b]);
+  assert.throws(() => writeCurrents([a,b]), /occupied/);
+  const upstream = channel(0,-1);
+  writeCurrents([upstream,channel(150,-1)]);
+  assert.ok(drift(upstream,15)[1] < 0);
+  const pool = [channel(0,0),channel(150,0)];
+  assert.deepEqual(writeCurrents(pool),[]);
+  assert.deepEqual(drift(pool[0],15),[0,0]);
+  const bad = channel(150,1);
+  bad.writeFloatLE(6000,24);
+  assert.throws(() => writeCurrents([channel(0,1),bad]), /seam/);
+  console.log('[PASS] Connected, reversed, reordered and still water, including two tile seams');
+}
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url));
 const input = JSON.parse(read('tools/pc/beon.json'));

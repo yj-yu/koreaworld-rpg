@@ -81,7 +81,10 @@ for (const [tx,tz] of [[0,0],[-8,11],[19,-1]]) {
 for (const [tx,tz] of [[-7,5],[-5,8],[-5,9]]) load(tx,tz);
 const roads = [...loaded.values()].flatMap(c=>c.rs).filter(r=>r.ys);
 const matches = (p,x,z) => Math.hypot(p[0]-x,p[1]-z)<.1;
-for (const [x,z,count,target] of [[-2173.4,4511,2,15.85],[-3468.3,2930.6,3,18.63]]) {
+// The Ichon joint now continues the five-lane Wonhyo approach. At
+// 15.85 the next span cut into the crossing below. A2 gives about
+// 18.4 m there and the game surface holds 18.55 through the split.
+for (const [x,z,count,target] of [[-2173.4,4511,2,18.55],[-3468.3,2930.6,3,18.63]]) {
   const adjacent=roads.filter(r=>matches(r.pts[0],x,z)||matches(r.pts.at(-1),x,z));
   assert.equal(adjacent.length,count);
   let grade=0, branch=0, deviation=0, seam=0, blocked=0, samples=0, drift=0;

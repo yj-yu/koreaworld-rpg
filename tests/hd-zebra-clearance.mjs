@@ -7,7 +7,7 @@ import { applyHdPaint } from '../public/traffic-ext/hd-paint.js';
 import { forkEdges } from '../public/structs/road-paint.js';
 import { hdChunk } from '../public/traffic-ext/hd-roads.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
-import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
+import { decodeChunk, encodeChunk, decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { getWorkerBridges, setHanBridgePacked } from '../src/han-geo.js';
 
 function sample({idx,pos,detail,uv,col},x,z,accept=d=>d>=10,layers) {
@@ -243,11 +243,11 @@ await self.onmessage({data:{type:'init',grid:manifest.grid,tables:WORKER_TABLES,
   overview:decodeTerrainOverview(ab(manifest.terrain.overview)),hanBridges:getWorkerBridges(),
   roofPalette:ROOF_PALETTE,structs:ab('data/road-structures.bin'),sm:url('structs/road-structs.js').href}});
 assert.equal(msg.type,'ready');
-async function near(tx,tz) {
+async function near(tx,tz,buffer) {
   const chunk=(i,j)=>ab('chunks/'+manifest.chunks[i+','+j].file);
   const nbBufs=[],hd=await hdChunk({tx,tz});
   for (let i=-1;i<=1;i++) for (let j=-1;j<=1;j++) if (i||j) nbBufs.push(chunk(tx+i,tz+j));
-  self.onmessage({data:{type:'build',lod:'near',buffer:chunk(tx,tz),nbBufs,hd,
+  self.onmessage({data:{type:'build',lod:'near',buffer:buffer??chunk(tx,tz),nbBufs,hd,
     demBuf:ab('chunks/height_'+(tx>>1)+'_'+(tz>>1)+'.bin')}});
   assert.equal(msg.type,'built',msg.message);
   return msg.road;
@@ -348,10 +348,44 @@ for(const [x,z] of [[-2244.436,9462.24],[-2201.302,9442.13]])
   assert.ok(sample(snu,x,z,d=>d===2).ink>=.5,'keep the clear stop bar and unrelated approach');
 console.log('[PASS] Actual Jongno white and blue stripes and Seoul Natl Univ station double yellow');
 
-// Sadang, 37.47656 126.98154 and 37.47654 126.98177. Two opposite
-// approaches produce mirrored local U coordinates on each crossing.
-// Every visible layer must agree. A future single surface is fine too.
-const sadang=await near(0,19);
+// Sadang. The B3 survey has two adjacent crossings at each outer
+// approach and none inside the junction. Sample near triangles on both
+// sides of the chunk seam, even if they were built independently.
+const strips=[await near(0,19),await near(0,20)];
+for (const [x,z,ux,uz,w] of [
+  [326.7,9954.3,-.044,.999,18.3],[326.3,9950,-.043,.999,18.2],
+  [324.1,10002.3,.055,-.998,17.2],[324.7,10006.7,.054,-.999,16.5]
+]) {
+  let ink=0;
+  for (let i=-84;i<=84;i++) {
+    const t=i*.1,layers=[];
+    for (const road of strips) sample(road,x+t*uz,z-t*ux,d=>d===2,layers);
+    const a=layers[0];
+    assert.ok(a && Math.abs(a.hw-w)<.01 && Math.abs(a.v-1.8)<.02,'measured zebra missing at '+[x,z,t]);
+    const d=phase(a.u,a.hw);
+    for (const b of layers) {
+      assert.ok(Math.abs(d-phase(b.u,b.hw))<.001,'another active pad under the measured stripe');
+    }
+    ink+=d<.24;
+  }
+  assert.ok(ink>=70 && ink<=92,'keep the white stripes and clear gaps at '+z);
+}
+for (const [x,z,r] of [[312.74,9978.875,.02766],[332.68,9981.02,.06289]]) {
+  for (let i=-84;i<=84;i++) for (const road of strips)
+    assert.equal(sample(road,x+i*.1*Math.cos(r),z+i*.1*Math.sin(r),d=>d===2),
+      undefined,'spurious crossing inside Sadang '+[x,z,i]);
+}
+console.log('[PASS] Sadang measured crossings and clear junction under the flyover');
+
+// Recreate the two original short links to keep the mirrored phase
+// regression. Directions, lengths and widths are from the previous bake.
+const original=decodeChunk(ab('chunks/c_0_19.bin'));
+for (const [x,z,u,v,w] of [[313.1,9965.9,312.4,9991.2,19],[331.9,9993.4,333.5,9968,19.4]]) {
+  const links=original.roads.filter(r=>r.c===1 && r.flags===6 && Math.hypot(r.pts[0]-x,r.pts[1]-z)<.05);
+  assert.equal(links.length,1);
+  Object.assign(links[0],{pts:[x,z,u,v],w});
+}
+const sadang=await near(0,19,encodeChunk(0,19,original.buildings,original.roads));
 sadang.idx=sadang.idx.filter(i=>sadang.detail[i]===2);
 assert.equal(sadang.idx.length%3,0);
 for(const [x,z,w,r] of [[312.74,9978.875,9.5,.02766],[332.68,9981.02,9.7,.06289]]) {

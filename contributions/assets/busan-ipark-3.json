@@ -1,0 +1,19 @@
+{
+  "id": "busan-ipark-3",
+  "kind": "landmark",
+  "name": "Haeundae I Park Tower 3 (해운대 아이파크 3동)",
+  "files": [
+    "models/heroes/busan-ipark-3.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1424002,
+    35.1552247
+  ],
+  "notes": "Original procedural facade and lighting by scripts/gen-marine-city.mjs. Building outline from OpenStreetMap contributors (ODbL). Heights and levels from https://ko.wikipedia.org/wiki/해운대_아이파크. Estimated silhouette, materials and room lighting. No logos or photo pixels."
+}

@@ -21,7 +21,7 @@ export function bridgeStationGaps(pieces, stations = RAIL_STATIONS, regional = t
   }
   const C14 = Math.cos(14 * Math.PI / 180), C10 = Math.cos(10 * Math.PI / 180), cand = [];
   for (let i = 0; i < ends.length; i++) for (let j = i + 1; j < ends.length; j++) {
-    const A = ends[i], B = ends[j]; if (A.p === B.p) continue;
+    const A = ends[i], B = ends[j]; if (A.p === B.p || A.p.kpTrack || B.p.kpTrack) continue;
     const dx = B.a[0] - A.a[0], dz = B.a[1] - A.a[1], g = Math.hypot(dx, dz); if (g < 100 || g > 450) continue;
     const ca = (A.tx * dx + A.tz * dz) / g, cb = -(B.tx * dx + B.tz * dz) / g, cab = -(A.tx * B.tx + A.tz * B.tz);
     if (ca < C14 || cb < C14 || cab < C10) continue;
@@ -310,6 +310,9 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
   };
   let activeRail;
   const northRail = () => window.__game?.streamer?.korea?.north;
+  // A raised platform can overlap a ballast shoulder. Sample natural
+  // ground at the centre there, keeping the rail below the lip.
+  const northSide = (x, z, y) => northRail()?.railPlatform?.(x, z) == null ? gnd(x, z, y) : y;
   const ktiles = (px, pz) => {
     const kp = northRail(), tiles = near(D.k, 16000, px, pz);
     if (kp) for (const key of near(kp.railTiles, 16000, px, pz)) tiles.push('kp:' + key);
@@ -334,7 +337,10 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
         const q = tileApproach(cls,p);
         if (q.length > 1) {
           q.kr = 1;
-          if (cls === 1 && k.startsWith('kp:')) q.kpTram = true;
+          if (k.startsWith('kp:')) {
+            if (cls === 1) q.kpTram = true;
+            if (cls === 0) q.kpTrack = a;
+          }
           out.push([cls,q]);
         }
       }
@@ -364,6 +370,7 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
   function* buildGen(px, pz) {
     // 첫 조각을 만들기 전 도착한 타일은 아래 tracksOf에 이미 반영된다.
     dirty = 0;
+    let northTracks;
     const newProbes = [], newTrk = [], newPlat = [], newCross = [], newTrams = []; kG.clear();
     const nTG = new Map(), nPier = [], nSG = new Map(), nSlab = [];
     const P = [], N = [], C = [], A = [], I = [], W = [];
@@ -417,14 +424,14 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
       }
       if (p.kr) {
         // 서울 밖: 지상은 땅 높이를 앞뒤 3점 평균으로 다듬고, 고가는 양 끝 지상 높이 직선과 땅 + c 중 높은 쪽
-        const g = S.map(s => s[2]);
+        const g = S.map(s => s[2]), sideY = p.kpTrack ? northSide : gnd;
         for (let i = 0; i < S.length; i++) if (S[i][3] != 1) { let t = 0, n = 0; for (let j = Math.max(0, i - 3); j <= Math.min(S.length - 1, i + 3); j++) if (S[j][3] != 1) { t += g[j]; n++; } S[i][2] = t / n; }
         // [BLDG-A] V72 raised bed: a ground point's base is KR_LIFT over the highest ground at the centre and 2.3 m either side
         //   (the smoothed centre alone left the bed sunk where the ground rises beside the track, e.g. station yards)
         for (let i = 0; i < S.length; i++) {
           const s = S[i]; if (s[3] == 1) continue;
           const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, nx = (b[1] - a[1]) / L, nz = -(b[0] - a[0]) / L;
-          const gl = gnd(s[0] - nx * 2.3, s[1] - nz * 2.3, s[2]), gr = gnd(s[0] + nx * 2.3, s[1] + nz * 2.3, s[2]);
+          const gl = sideY(s[0] - nx * 2.3, s[1] - nz * 2.3, s[2]), gr = sideY(s[0] + nx * 2.3, s[1] + nz * 2.3, s[2]);
           s[6] = gl; s[7] = gr; s[2] = Math.max(s[2], g[i], gl, gr) + KR_LIFT;
         }
         for (let i = 0; i < S.length; i++) if (S[i][3] == 1) {
@@ -441,7 +448,8 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
           newTrams.push(S);
         }
         for (const s of S) { const kk = Math.floor(s[0] / 20) + ',' + Math.floor(s[1] / 20); (kG.get(kk) || kG.set(kk, []).get(kk)).push(s); }
-        if (cls === 0) newTrk.push(airportRun(S).map(s => [s[0], s[1], s[2]]));
+        if (p.kpTrack) (northTracks ||= []).push([p.kpTrack, S]);
+        else if (cls === 0) newTrk.push(airportRun(S).map(s => [s[0], s[1], s[2]]));
       }
       if (p[0][3] != 1) newProbes.push([p[0][0], p[0][1], gnd(p[0][0], p[0][1], 0)]);
       let lastPier = -99;
@@ -667,8 +675,14 @@ else if(vR.y>12. || vR.y< -16.) finishHall(diffuseColor.rgb,totalEmissiveRadianc
     yield;
     clear(); probes = newProbes; tG = nTG; pierL = nPier; sG = nSG; slabL = nSlab; gridVer++;
     northRail()?.tramTracks?.(newTrams, px, pz);
-    if (newTrk.length && !trP) trP = import('./trains.js').then(m => { if (D) TR = m.createTrains({ THREE, scene }); }, () => {});
-    trP?.then(() => { TR?.setPlayer(px, pz); TR?.setTracks(newTrk, newPlat); TR?.setCrossings?.(newCross); });
+    if ((newTrk.length || northTracks) && !trP) trP = import('./trains.js').then(m => { if (D) TR = m.createTrains({ THREE, scene }); }, () => {});
+    const source = northTracks && northRail();
+    trP?.then(() => {
+      if (!TR || dead) return;
+      TR.setPlayer(px, pz);
+      TR.setTracks(newTrk, newPlat, source && source === northRail() ? source.railTraffic?.(northTracks) : null);
+      TR.setCrossings(newCross);
+    });
     if (I.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(fP, 3)); g.setAttribute('normal', new THREE.BufferAttribute(fN, 3));

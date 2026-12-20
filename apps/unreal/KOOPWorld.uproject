@@ -1,0 +1,9 @@
+{
+  "FileVersion": 3,
+  "Category": "Games",
+  "Description": "KO-OP, Korea world simulation client",
+  "Modules": [
+    { "Name": "KOOPWorld", "Type": "Runtime", "LoadingPhase": "Default" },
+    { "Name": "KOOPWorldEditor", "Type": "Editor", "LoadingPhase": "Default" }
+  ]
+}

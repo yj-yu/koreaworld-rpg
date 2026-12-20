@@ -1,4 +1,4 @@
-// Small posed figures for covered public stops. +z points along the gaze
+// Small posed figures for stops and station platforms. +z points along the gaze
 // in bind pose. No names, boarding data or links to the household simulator.
 import * as T from 'three';
 import { writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ const cloth=1,fold=2,cuff=3,forearm=4,hem=5,pants=6,sock=7,scarf=8,flesh=9;
 export function commuter(type) {
   const pigments=[];
   const lady=type===1||type===3,reader=type===4,older=type===2,parcel=type===3;
-  const {place,bead,shape,stem,panel,shoes,face,data}=portraitParts(false,paint=>{
+  const {place,bead,shape,stem,panel,shoes,face,data,rings,vertex}=portraitParts(false,paint=>{
     pigments.push(paint<=9?paint:older && paint===hair?10:0);
   });
   function box(x,y,z,w,h,d,c) {
@@ -40,6 +40,29 @@ export function commuter(type) {
       stem([x,y-.107,z+v*.096],[x,y,z+v*.056],.012,.012,c,5);
     }
     stem([x,y,z-.057],[x,y,z+.057],.013,.013,c,6);
+  }
+
+  // Joint and exposed arm share one set of rings. Sweep a continuous
+  // normal around the outside of the bend, leaving a shorter inside fold.
+  function arm(mid,elbow,wrist) {
+    const unit=p=>{const len=Math.hypot(...p);return p.map(v=>v/len);};
+    const cross=([x,y,z],[a,b,c])=>[y*c-z*b,z*a-x*c,x*b-y*a];
+    const shift=(p,u,d)=>p.map((v,i)=>v+u[i]*d);
+    const u=unit(elbow.map((v,i)=>v-mid[i])),v=unit(wrist.map((x,i)=>x-elbow[i]));
+    const side=unit(cross(u,v)),inward=cross(side,u);
+    const angle=Math.acos(Math.min(1,u.reduce((n,x,i)=>n+x*v[i],0)));
+    const bend=Math.min(.18,.062/Math.tan(angle/2)),reach=bend*Math.tan(angle/2);
+    const start=shift(elbow,u,-reach),centre=shift(start,inward,bend);
+    // Round the outside over three arcs. The inside fold narrows when
+    // the card is brought up close to the chest.
+    rings(10,7,(j,a)=>{
+      const t=angle*Math.max(0,Math.min(3,j-1))/3;
+      const dir=inward.map((x,i)=>x*cos(t)-u[i]*sin(t));
+      const p=j===0?mid:j===6?wrist:j===5?shift(elbow,v,.102):shift(centre,dir,-bend);
+      const r=j===0?.054:j===6?.035:j===5?.051:.049;
+      const radius=sin(a)>0&&j>0&&j<5?Math.min(bend-.006,r):r;
+      vertex(shift(shift(p,side,r*cos(a)),dir,radius*sin(a)),forearm);
+    });
   }
 
   // Shoes touch the pavement. The reader's seat is at .4715 m and his
@@ -92,17 +115,23 @@ export function commuter(type) {
         [0,1.15,.172],[-.019,1.195,.172]);
     }
     for(const s of both){
-      panel(fold,[s*.071,1.402,.092],[s*.143,1.34,.104],[s*.096,1.303,.141],
-        [s*.124,1.273,.141],[s*.007,1.121,.15]);
-      panel(cuff,[s*.074,1.407,.105],[s*.05,1.32,.155],[0,1.367,.141]);
+      // Two convex leaves meet at the lapel notch. Fanning a single
+      // concave polygon from the neck folded the fabric back on itself.
+      const inside=[s*.05,1.302,.156],notch=[s*.096,1.303,.129];
+      panel(fold,[s*.071,1.402,.092],[s*.143,1.34,.094],notch,inside);
+      panel(fold,inside,notch,[s*.119,1.28,.126],[s*.076,1.218,.15],[s*.008,1.12,.153]);
+      panel(cuff,[s*.074,1.407,.105],[s*.05,1.32,.159],[0,1.367,.144]);
       stem([.067*s,.97,.135],[.151*s,.97,.089],.005,.008,fold,5);
     }
     for(const y of [.918,1.006,1.09])bead([.006,y,.141],.007,.007,.004,fold,5,2);
   }
   // A small enamel pin, with no face or legible inscription.
-  bead([.11,1.272,.147],.014,.009,.004,gold,7,3);
-  bead([.11,1.272,.149],.011,.007,.004,0xb52432,7,3);
-  face(lady,false,reader||older,{skin:flesh,pose:[1.437,reader?.39:.097,reader?-.34:lady?-.48:.52],detail(){
+  const badge=parcel||older ? .119 : .137,relief=[-.014,0,.002];
+  rings(8,3,(j,a)=>{
+    const k=j===2?.78:1,x=.014*k*cos(a),y=.009*k*sin(a);
+    vertex([.11+x,1.272+y,badge+relief[j]-.5*x-.16*y],j===2?0xb52432:gold);
+  });
+  face(lady,false,reader||older,{skin:flesh,pose:[1.437,reader?.38:.097,reader?-.34:lady?-.48:.52],detail(){
     if(older){
       shape([[1.545,.101,.114],[1.597,.115,.131],[1.649,.09,.096],[1.656,.04,.041]],0x464444,11);
       bead([0,1.554,.106],.102,.012,.082,0x39393c,10,3);
@@ -114,15 +143,16 @@ export function commuter(type) {
     const shoulder=[s*.189*w,1.314,.004];
     const elbow=reader?[s*.234,1.081,.166]:[s*.237*w,1.052,parcel?.113:older?.105:.057];
     const wrist=reader?[s*.165,1.17,.37]:parcel?[s*.079,1.117,.213]:
-      older&&s<0?[s*.169,.936,.217]:lady&&s>0?[s*.116,1.22,.156]:
+      older&&s<0?[s*.169,.936,.217]:lady&&s>0?[s*.123,1.173,.193]:
       [s*.258*w,.831,s<0?.058:.085];
     const mid=elbow.map((v,i)=>.26*shoulder[i]+.74*v);
     const palm=wrist.map((v,i)=>v+(v-elbow[i])*.205);
     bead(shoulder,.073,.068,.075,cloth,8,4);
-    stem(shoulder,mid,.072,.067,cloth,8);
-    stem(mid,elbow,.056,.052,forearm,8);
-    bead(elbow,.057,.056,.054,forearm,8,4);
-    stem(elbow,wrist,.055,.038,forearm,8);
+    const edge=mid.map((v,i)=>.08*shoulder[i]+.92*v);
+    stem(shoulder,mid,.072,.065,cloth,8);
+    stem(edge,mid,.067,.068,fold,8);
+    arm(mid,elbow,wrist);
+    stem(wrist,palm,.034,.031,flesh,7);
     bead(palm,.038,.054,.04,flesh,7,4);
     bead([palm[0]-.021*s,palm[1]+.01,palm[2]+.021],.014,.029,.023,flesh,6,3);
     if(type===1&&s===1) {
@@ -154,6 +184,7 @@ export function commuter(type) {
   }
   if(parcel){
     // Wrapped parcel with paper tape and a string handle.
+    stem([-.035,1.136,.227],[.035,1.136,.227],.006,.006,bronze,6);
     box(0,.97,.229,.302,.205,.146,straw);
     box(0,1.027,.229,.307,.037,.15,0xb3936e);
     for(const s of both) {

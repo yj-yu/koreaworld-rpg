@@ -170,26 +170,26 @@ assert.equal(hook(mid[0], mid[1], ym + 80), ym + 80, 'mountain surface again onc
     tiles.set(gx,decodeTerrainTile(demBuf,true));
     self.onmessage({data:{type:'build',id:tx,key,lod:'near',buffer:ab(path.join(CH,`c_${tx}_10.bin`)),demBuf,extraDemBufs}});
     assert.equal(lastMsg.type,'built');
-    collider.setRoad(key,lastMsg.road);
+    collider.setRoad(key,lastMsg.road,lastMsg.roadSegs);
     collider.setChunk(key,lastMsg.coll);
-    ramps.push(...lastMsg.roadSegs.filter(r=>r.c===0 && r.ys && (r.w===5.6 || r.w===8)));
+    ramps.push(...lastMsg.roadSegs.filter(r=>r.c===0 && r.ys && (r.w===5 || r.w===8.6)));
   }
-  assert.equal(graph.edges.find(e=>e.ri===1341).w,5.6);
+  assert.equal(graph.edges.find(e=>e.ri===1341).w,5);
   assert.ok(graph.restored.some(r=>r[2]===-957 && r.at(-2)===-1077));
   let headroom=Infinity;
-  for (const w of [5.6,8]) {
-    const parts=ramps.filter(r=>r.w===w).sort((a,b)=>(w===8?-1:1)*(a.pts[0][0]-b.pts[0][0]));
+  for (const w of [5,8.6]) {
+    const parts=ramps.filter(r=>r.w===w).sort((a,b)=>(w===8.6?-1:1)*(a.pts[0][0]-b.pts[0][0]));
     assert.equal(parts.length,2,'이촌동 상하부 연결');
     assert.ok(Math.abs(parts[0].ys.at(-1)-parts[1].ys[0])<.03);
     for (const {pts,ys} of parts) for(let i=1;i<pts.length;i++) {
       const [a,b]=pts[i-1],dx=pts[i][0]-a,dz=pts[i][1]-b,L=Math.hypot(dx,dz);
       assert.ok(Math.abs(ys[i]-ys[i-1])<=.08*L,'이촌 경사');
-      for(const off of w===8?[-1.8,0,1.8]:[0]) for(let k=0;k<L;k+=.5){
+      for(const off of w===8.6?[-1.8,0,1.8]:[0]) for(let k=0;k<L;k+=.5){
         const x=a+(k*dx-off*dz)/L, z=b+(k*dz+off*dx)/L;
         const y=ys[i-1]+(ys[i]-ys[i-1])*k/L;
         assert.ok(Math.abs(collider.roadAt(x,z,y+2.8,y)-y)<.25,'이촌 노면 '+[x,z,y]);
         assert.ok(!collider.push({x,z},1.606,y+.6),'이촌 램프 난간 '+[x,z,off]);
-        if(w===8) headroom=Math.min(headroom,collider.roadCeilAt(x,z,y,y+10)-y);
+        if(w===8.6) headroom=Math.min(headroom,collider.roadCeilAt(x,z,y,y+10)-y);
       }
     }
   }
@@ -220,6 +220,49 @@ assert.equal(hook(mid[0], mid[1], ym + 80), ym + 80, 'mountain surface again onc
     assert.ok(!tun.inside,'이촌 서쪽 출구 누락');
   }
   console.log('PASS 이촌 지하차도와 이촌동 진출로 최대 단차',peak.toFixed(3),'m');
+}
+// OSM 412420687 runs under the motorway. Walk both ways down the
+// approaches and make sure all nine crossing lanes stay on their road.
+{
+  const bore=items.find(r=>r.t===8 && polyNear(r.P,-740,5278));
+  assert.ok(bore && !bore.nm);
+  const ramps=tun.portals.filter(p=>p.t===8 && p.tu.P.some(([x,z])=>Math.hypot(x+740,z-5278)<1));
+  assert.equal(ramps.length,2);
+  const [a,b]=ramps;
+  const dx=b.x-a.x, dz=b.z-a.z, L=Math.hypot(dx,dz);
+  assert.ok(L>55 && L<57);
+  st.mode='walk';
+  for (const dir of [1,-1]) for (const off of [-.75,0,.75]) {
+    const pts=bore.P.slice();
+    if (dir<0) pts.reverse();
+    let prev,inside=0;
+    for (let j=1;j<pts.length;j++) {
+      const [x,z]=pts[j-1], vx=pts[j][0]-x, vz=pts[j][1]-z;
+      const n=Math.ceil(Math.hypot(vx,vz)*5);
+      for (let k=0;k<=n;k++) {
+        const X=x+vx*k/n-dz*off/L, Z=z+vz*k/n+dx*off/L, g=terrainHeightAt(X,Z);
+        P.set(X,prev??g,Z);
+        tun.update(.04,P);
+        const h=hook(X,Z,g);
+        assert.ok(prev==null || Math.abs(h-prev)<.16,'Ichon passage step '+[X,Z,h,prev]);
+        prev=h;
+        if (tun.inside) {
+          assert.ok(tun.inside===a.tu && g-h>2.6 && !collider.push({x:X,z:Z},.34,h+.7));
+          inside++;
+        }
+      }
+    }
+    assert.ok(inside>270 && !tun.inside,'walked through Ichon passage '+[dir,off,inside]);
+  }
+  st.mode='drive';
+  // Intersections of OSM's bore with A2 578, 577, 590, 589, 050 and 395..398.
+  for (const s of [8.03,11.85,19,22.68,32.76,39.38,43.01,46.58,50.14]) {
+    const x=a.x+dx*s/L, z=a.z+dz*s/L;
+    const y=collider.roadAt(x,z), floor=a.y+(b.y-a.y)*s/L;
+    assert.ok(y-floor>3.3,'Ichon cover '+[s,x,z,y,floor]);
+    walkTo(x,z,y);
+    assert.ok(!tun.inside && hook(x,z,y)===y,'upper road entered foot tunnel');
+  }
 }
 // 보행 지하보도: 계단 자리는 땅보다 낮고, 덮인 통로 입구로 들어가면 안, 통로 가운데 바닥 높이
 {

@@ -8,7 +8,9 @@ import { HAN_BRIDGE_PROFILES as bridges, deckYAt, offsetAt, pushBridgeWalls } fr
 
 const { abs, hypot, max, min }=Math;
 const build=await roadWorker(), grid=segmentGrid(52), rows=[];
-for (const [tx,tz] of [[14,7],[-16,1],[-16,0],[-13,4],[-15,2],[-15,1],[17,13],[17,14],[16,14],[16,13]]) {
+for (const [tx,tz] of [
+  [-5,7],[-5,8],[-5,9],[-4,9],[-3,10],[-2,10],
+  [14,7],[-16,1],[-16,0],[-13,4],[-15,2],[-15,1],[17,13],[17,14],[16,14],[16,13]]) {
   const { roads, roadSegs }=build(tx,tz,true);
   for (const r of roads) if (!(r.flags&1) && r.c<=4) grid.add(r);
   for (const {pts:P,ys,w,c} of roadSegs) {
@@ -21,7 +23,7 @@ for (const [tx,tz] of [[14,7],[-16,1],[-16,0],[-13,4],[-15,2],[-15,1],[17,13],[1
   }
 }
 const fitted=rows.map(r=>({...r}));
-assert.equal(applyRiverGrades(fitted),46);
+assert.equal(applyRiverGrades(fitted),54);
 
 function height(s,t,x,z) {
   const y=s.r.Y, i=s.k>>1;

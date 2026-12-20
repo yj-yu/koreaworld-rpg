@@ -1,0 +1,19 @@
+{
+  "id": "busan-zenith-101",
+  "kind": "landmark",
+  "name": "Haeundae Doosan We’ve the Zenith 101 (해운대 두산위브더제니스 101동)",
+  "files": [
+    "models/heroes/busan-zenith-101.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    129.1460494,
+    35.156847
+  ],
+  "notes": "Original procedural facade and lighting by scripts/gen-marine-city.mjs. Building outline from OpenStreetMap contributors (ODbL). Heights and levels from https://ko.wikipedia.org/wiki/해운대_두산위브더제니스. Estimated silhouette, materials and room lighting. No logos or photo pixels."
+}

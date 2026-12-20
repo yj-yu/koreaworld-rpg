@@ -20,6 +20,7 @@ import {
   RFLAG_BRIDGE, RFLAG_CONT0, RFLAG_CONT1, RFLAG_LAYER_SHIFT, RFLAG_LAYER_MASK, RFLAG_EXPLICIT,
   ROOF_PALETTE,
 } from '../src/chunk-format.js';
+import { forkContacts, lanesMeet } from '../scripts/lib/deck-forks.mjs';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { HAN_BRIDGES } from '../src/han-bridges-src.js';
 import { setHanBridgePacked, HAN_BRIDGE_PROFILES, getWorkerBridges, deckYAt } from '../src/han-geo.js';
@@ -338,6 +339,26 @@ for (const a of activeBridges) {
 assert.equal(sameHeightCollisions, 0, `Same-height viaduct crossing collisions (<5.5m tier clearance): ${sameHeightCollisions}/${crossingTotal}`);
 
 // 5 & 6) Chunk-edge mid-air bridge cliffs meeting ground roads (0), Y-fork floating ground portals (0) & dropped short stubs (0)
+// A lane splitting off a five-lane deck has an offset centreline.
+// Disallow any gap or incorrect vertical order at those four contacts.
+const {self:previousWorker,postMessage:post}=globalThis;
+const forks = await forkContacts(manifest,activeBridges);
+globalThis.self=previousWorker;
+globalThis.postMessage=post;
+assert.equal(forks.count,4,'two incoming and two outgoing deck contacts');
+{
+  const strip=(x,z,y,w,n)=>({pts:[[x,z],[x,z+10]],ys:[y,y],w,n});
+  const a=strip(0,0,18,20,5), b=strip(8,9,18,4,1);
+  assert.ok(lanesMeet(a,b,0,0));
+  const turn=strip(0,10,18,20,5);
+  turn.pts[1]=[.8,10+Math.sqrt(100-.8*.8)];
+  assert.ok(!lanesMeet(a,turn,4,4),'outside lane gap at a turn');
+  assert.ok(lanesMeet(a,turn,0,0),'inside lane still overlaps');
+  assert.ok(!lanesMeet(a,b,1,0)); // Wrong lane.
+  assert.ok(!lanesMeet(a,strip(8,10.1,18,4,1),0,0)); // Open end.
+  assert.ok(!lanesMeet(a,strip(8,9,18.6,4,1),0,0)); // Step.
+  assert.ok(!lanesMeet(a,strip(10,9,18,4,1),0,0)); // Too little overlap.
+}
 let edgeCliffs = 0, droppedStubs = 0, yForkFloatingCliffs = 0;
 for (const r of activeBridges) {
   if (r.tier === 3) continue;
@@ -351,7 +372,7 @@ for (const r of activeBridges) {
     const nearEdge = Math.abs(ex - hcx0 - 250) > 228 || Math.abs(ez - hcz0 - 250) > 228;
     const peers = nearEnds(ex, ez, 2.5).filter(o => o.r.id !== r.id);
     const elevPeers = peers.filter(o => (o.r.flags & RFLAG_BRIDGE) && o.r.c <= 5 && ((o.r.flags & RFLAG_LAYER_MASK) >>> RFLAG_LAYER_SHIFT) !== 3);
-    const oppElevPeer = elevPeers.some(o => ux * o.ux + uz * o.uz <= 0.35);
+    const oppElevPeer = elevPeers.some(o => ux * o.ux + uz * o.uz <= 0.35) || forks.has(r,ei);
     const gndPeer = peers.some(o => !(o.r.flags & RFLAG_BRIDGE) && o.r.c <= 5);
     const hanPeer = !!touchesHanDeck(ex, ez);
     hasElevConn[ei] = oppElevPeer || hanPeer;
@@ -560,7 +581,7 @@ assert.equal(hanBadEnds, 0, `Han River bridge floating/ungrounded ends: ${hanBad
 
 let lastMsg = null;
 globalThis.self = { postMessage: m => { lastMsg = m; }, location: { href: pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href } };
-await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href);
+await import(pathToFileURL(path.join(ROOT, 'src/chunk-worker.js')).href+'?road-continuity');
 const send = m => { lastMsg = null; self.onmessage({ data: m }); return lastMsg; };
 send({ type: 'init', grid: manifest.grid, overview: OV, hanBridges, roofPalette: ROOF_PALETTE, tables: WORKER_TABLES });
 

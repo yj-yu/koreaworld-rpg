@@ -6,8 +6,9 @@ import fs from 'node:fs';
 import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 import { nodeulOffset, bridgeSurfaceAt, setHanBridgePacked, HAN_BRIDGE_PROFILES, getWorkerBridges } from '../src/han-geo.js';
-import { ChunkCollider, initTerrainOverview, pickY } from '../src/streamer.js';
+import { roadCells, ChunkCollider, initTerrainOverview, pickY, chunkTerrainOffsets, createDeckSampler } from '../src/streamer.js';
 import { hdChunk } from '../public/traffic-ext/hd-roads.js';
+import { through } from './helpers/approach-lanes.mjs';
 import { heightAt } from '../scripts/bake-props.mjs';
 const read = name => fs.readFileSync(new URL('../public/' + name, import.meta.url));
 const ab = name => new Uint8Array(read(name)).buffer;
@@ -166,6 +167,16 @@ for (const [way,station,dir] of specs) for (const side of [0,-1,1]) {
 }
 assert.deepEqual(failures,[]);
 
+// The actual outer lanes run closer to the abutments than the centre
+// and two flanks checked above. Include the short fifth lane at the merge.
+let surveyed=0;
+for (const name of ['northEast','northWest','northMerge','southEastInner','southEastOuter','southWest']) {
+  surveyed+=through(coll,name,-100,60,(l,s)=>at(s,l),name.startsWith('north') ?
+    (x,z)=>heightAt(x,z)+.1 : ()=>11.75);
+}
+assert.ok(surveyed>=18*320);
+console.log('Han surveyed lower lanes',surveyed);
+
 // A low camera looking north saw 10 m poles sticking through the deck.
 // Isolate the real lower-road fill pass from unrelated pavement exclusions.
 const lampsAt = (ways, ground) => placeStreetlights({
@@ -208,6 +219,85 @@ for (const side of [-1,1]) {
   }
   assert.ok(step<=.2 && worst<=.1 && blocks===0,JSON.stringify({side,n,worst,step,blocks}));
   console.log('Hangang main deck',side,n,'samples, peak step',step.toFixed(2),'m');
+}
+
+// The owner of the road can lie beyond the usual 40 m collision reach.
+// Load the same neighbouring DEM pages as the renderer. Exercise the two
+// through directions and remove the owner while the adjacent road remains.
+{
+  const parts = new Map();
+  for (const [tx,tz] of [[-5,7],[-5,8],[-5,9],[-4,9],[-3,9],[-3,10],[-2,10],[-1,10]]) {
+    const key=tx+','+tz;
+    const [demBuf,...extraDemBufs]=chunkTerrainOffsets(tx,tz).map(([i,j])=>
+      ab('chunks/height_'+((tx>>1)+i)+'_'+((tz>>1)+j)+'.bin'));
+    self.onmessage({data:{type:'build',id:2,key,lod:'near',
+      buffer:ab('chunks/c_'+tx+'_'+tz+'.bin'),demBuf,extraDemBufs}});
+    assert.equal(res.type,'built');
+    const staged=roadCells(tx,tz,res.roadSegs,true);
+    let step=staged.next();
+    while (!step.done) step=staged.next();
+    assert.deepEqual(step.value,roadCells(tx,tz,res.roadSegs,false).next().value,'same road index across frames');
+    coll.setRoad(key,res.road,res.roadSegs,step.value);
+    coll.setChunk(key,res.coll);
+    parts.set(key,{tx,tz,lod:'near',rs:res.roadSegs,road:res.road});
+  }
+  const project=(l,s)=>at(s,l), ground=(x,z)=>heightAt(x,z)+.11;
+  let n=through(coll,'northEast',400,460,project,ground);
+  n+=through(coll,'northWest',-600,-520,project,ground);
+  const key='-2,10', owner=parts.get(key);
+  const check=()=>coll.roadAt(-1081,5164,ground(-1081,5164)+2.8,ground(-1081,5164));
+  assert.ok(Number.isFinite(check()),'missing Ichon road');
+  // Dense tiles must yield before publishing. Dropping a replacement
+  // part way through cannot make the old road disappear.
+  const pending=roadCells(owner.tx,owner.tz,Array(65).fill({c:1,w:9,pts:[[-1120,5160],[-860,5160]]}),true);
+  assert.equal(pending.next().done,false);
+  pending.return();
+  assert.ok(Number.isFinite(check()),'replacement visible before commit');
+  coll.setRoad(key,null);
+  assert.equal(check(),-Infinity,'stale road after eviction');
+  coll.setRoad(key,owner.road,owner.rs);
+  assert.ok(Number.isFinite(check()),'road not restored');
+  const deck=createDeckSampler(parts,()=>parts.size);
+  const above=(x,z,dx,dz)=>deck(x,z,Infinity,2.8,dx,dz,0);
+  for (const name of ['northForkInner','northForkOuter']) {
+    let covered=0;
+    n+=through(coll,name,-800,-620,project,(x,z)=>{
+      const base=ground(x,z), top=deck(x,z,Infinity,2.8);
+      if (Number.isFinite(top)) {
+        assert.ok(top-base>5.8,'low ramp '+[name,x,z,base,top]);
+        covered++;
+      }
+      return base;
+    });
+    assert.ok(covered>30,'missing ramp over '+name);
+  }
+  // At Wonhyo the high ramp crosses the bank, then takes the inside
+  // lane. Check all four lanes underneath and all five after the join.
+  const across=(z,x)=>({x,z});
+  n+=through(coll,'wonhyoMain',3860,4340,across,above);
+  n+=through(coll,'wonhyoArm',4120,4400,across,above);
+  n+=through(coll,'wonhyoAfter',4360,4400,across,above);
+  n+=through(coll,'northApproach',-909,-869,project,above);
+  n+=through(coll,'northFly',-900,-680,project,above);
+  n+=through(coll,'northEast',-840,-600,project,above);
+  // Verify the two underpass lanes independently of the ramp height.
+  // A2 050 crosses 587 and 588 with a measured difference near 6.5 m.
+  let under=0;
+  n+=through(coll,'northUnder',506,586,project,(x,z)=>{
+    const y=coll.roadAt(x,z,22.8,20.5);
+    const ceiling=coll.roadCeilAt(x,z,y,y+10);
+    if (Number.isFinite(ceiling)) {
+      assert.ok(ceiling-y>5,'Ichon underpass clearance '+[x,z,ceiling-y]);
+      under++;
+    }
+    return 20.5;
+  });
+  assert.ok(under>25,'Ichon underpass did not pass beneath ramp');
+  n+=through(coll,'northEntry',420,800,project,above);
+  n+=through(coll,'northEntry',820,920,project,ground);
+  n+=through(coll,'northEast',820,920,project,ground);
+  n+=through(coll,'northJoined',940,1120,project,ground);
+  console.log('Ichon cross section and ownership samples',n);
 }
 
 // A flight over Dohwa-dong used to show a 10 m staircase of black water

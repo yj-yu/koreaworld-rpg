@@ -43,6 +43,28 @@ c.setRoad(tile,null);
 assert.equal(c.sidewalkAt(x,z,2), -Infinity);
 assert.equal(c.kindAt(x,z), 0);
 
+// Read one carriageway at its own level. A second surface with a
+// different width at the same height does not identify a divider.
+{
+  const road = region(x,z,[[0,0],[6,0]]);
+  road.detail = Float32Array.of(1120,1120,1120,1120,1408,1408,1408,1408);
+  c.setRoad(tile,road);
+  for (const [level,expected] of [[0,1120],[6,1408]]) {
+    const paint = {code:0};
+    assert.equal(c.kindAt(x,z,false,level,paint),1);
+    assert.equal(paint.code,expected);
+  }
+  for (let i=4;i<8;i++) road.pos[i*3+1] = 0;
+  const paint = {code:0};
+  assert.equal(c.kindAt(x,z,false,0,paint),1);
+  assert.equal(paint.code,-1);
+  road.detail.fill(1,4);
+  paint.code=0;
+  assert.equal(c.kindAt(x,z,false,0,paint),2);
+  assert.equal(paint.code,-1);
+  c.setRoad(tile,null);
+}
+
 // A remote ramp comes and goes while the observer is stationary.
 c.setRoad(tile,region(x,z,[[2,1]]));
 assert.equal(c.sidewalkAt(x,z),2);

@@ -1,4 +1,13 @@
 [
+  "public/god/body.js",
+  "public/lib/kr-occupation.js",
+  "public/lib/kr-paycheck.js",
+  "public/lib/kr-life-economy.js",
+  "public/lib/spend-log.js",
+  "public/npc/life-pay.js",
+  "public/share/share.js",
+  "tools/pc/life-state.mjs",
+  "tools/pc/life.mjs",
   "public/journey/skip-core.js",
   "tools/pc/stone.mjs",
   "tools/pc/throw.mjs",

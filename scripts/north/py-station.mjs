@@ -607,6 +607,68 @@ function clockTower(m) {
   }
 }
 
+// Reference levels from the rendered Pyongui Line. The surveyed line
+// drifts 44 cm across this apron. Keep 1.85 m to the nearest rail axis,
+// including at the ends. The five risers and the 31 cm height above
+// rail are estimates from the doors and the people on the platform.
+function platforms(m){
+  const grey=0xaca99e,stone=0xd4cec1,rim=0xe4dfcb;
+  const left=-82.13,right=79.87,x=(left+right)/2,w=right-left;
+  const access=-47.19,edge=-59.323,step=.414,base=.148,level=1.028;
+  const island=[-80.577,-72.649];
+  if(!m.near){
+    m.face([left,level,edge],[right,level,edge],[right,level,access],[left,level,access],grey);
+    m.face([left,level,island[0]],[right,level,island[0]],[right,level,island[1]],[left,level,island[1]],grey);
+    return;
+  }
+  // Paved approach from the old station hall. Full-width stairs leave
+  // the centre and both ends accessible on foot.
+  const b=-22.618;
+  m.box(x,(access+b)/2,w,b-access,-.31,base-.04,0x968f84);
+  m.wall([left,base,b],[right,base,b],[left,base,access],[right,base,access],0xb5b2aa,TEX.paving,95,15);
+  m.tread(x,(access+b)/2,w,b-access,base);
+  for(let j=0;j<5;j++){
+    const top=base+(level-base)*(j+1)/5,z=access-step*(j+.5);
+    m.box(x,z,w,step,-.31,top,j%2?grey:0xbab7ae);
+    m.tread(x,z,w,step,top);
+    m.box(x,z+.145,w,.094,top-.023,top+.017,stone);
+  }
+  function slab(a,b,edges){
+    const z=(a+b)/2;
+    m.box(x,z,w,b-a,-.77,level-.053,0x827e73);
+    m.wall([left,level,b],[right,level,b],[left,level,a],[right,level,a],
+      0xbab9b1,TEX.paving,41,Math.round((b-a)*.5));
+    m.tread(x,z,w,b-a,level);
+    for(const d of edges){
+      const u=d>0?b:a;
+      m.box(x,u-d*.254,w,.518,level-.25,level+.013,stone);
+      m.box(x,u-d*.626,w,.079,level,level+.019,rim);
+      for(let i=1;i<27;i++){
+        const h=left+i*6;
+        m.face([h,level+.032,u],[h+.038,level+.032,u],
+          [h+.038,level+.032,u-d*.52],[h,level+.032,u-d*.52],0x857b6c);
+      }
+    }
+    // Broad shallow landings at each end of the raised platform.
+    for(const s of pair)for(let j=0;j<5;j++){
+      const h=level-.176*(j+1),l=x+s*(w/2+(j+.5)*step);
+      m.box(l,z,step,b-a,-1.25,h,grey);
+      m.tread(l,z,step,b-a,h);
+    }
+  }
+  slab(edge,access-step*5,[-1]);
+  slab(island[0],island[1],pair);
+  // The square column plinths reappear above the raised floor.
+  for(let i=0;i<25;i++){
+    const u=-181.93+13.5*i;
+    if(u<left||u>right)continue;
+    for(const z of [-56.431,-74.315,-78.427]){
+      m.box(u,z,.757,.747,level-.015,level+.782,0x948f84);
+      m.box(u,z,.781,.779,level+.772,level+.844,stone);
+    }
+  }
+}
+
 // The long surveyed roof is w448165311. The platform photographs show
 // two different levels, a light trussed train shed and a lower concrete
 // island canopy. Both remain open over the mapped rails.
@@ -629,6 +691,7 @@ function shed(m) {
   m.box(x,-65.262,w,.418,12.162,12.877,steel);
   m.rect(x,middle,w,39.794,top,11.254);
   const island=-73.379;
+  platforms(m);
   m.box(-16.595,island,335.77,14.71,5.678,6.07,0xc3beb0,0,1,1,0x939790);
   m.rect(-16.595,island,335.77,14.71,6.07,5.678);
   for(let i=0;i<25;i++){
@@ -675,7 +738,7 @@ function shed(m) {
     }
   }
   if(!m.near){
-    m.face([-82.13,.148,-58.287],[79.87,.148,-58.287],
+    m.face([-82.13,.148,-47.19],[79.87,.148,-47.19],
       [79.87,.148,-22.618],[-82.13,.148,-22.618],0xb5b2aa);
     return;
   }
@@ -684,13 +747,6 @@ function shed(m) {
     const z=-64.821+2.748*i,h=14.641-abs(middle-z)*.097;
     m.box(x,z,w,.207,h-.163,h,steel);
   }
-  // A shallow paved apron at the station entrance. Beyond the central
-  // section the platforms follow the sampled slopes of the terrain.
-  const l=-82.13,r=79.87,a=-58.287,b=-22.618,t=.148;
-  m.box((l+r)/2,(a+b)/2,r-l,b-a,-.31,t-.04,0x968f84);
-  m.wall([l,t,b],[r,t,b],[l,t,a],[r,t,a],0xb5b2aa,TEX.paving,95,22);
-  m.tread((l+r)/2,(a+b)/2,r-l,b-a,t);
-  m.box((l+r)/2,a+.241,r-l,.463,t-.01,t+.035,0xd8cfbc);
   for(const u of [-60.43,61.07]){
     at(m,u,-42.684,-90,()=>{
       for(const s of pair)m.box(1.461*s,0,.057,.058,8.8,11.768,steel);

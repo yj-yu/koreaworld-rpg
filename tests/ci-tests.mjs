@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { splitChecks, browserChecks, executionPlan, plan, phaseFor, regressionGroups } from '../scripts/ci-tests.mjs';
 import { representativeStations, sampled, spread } from './helpers/coverage.mjs';
 
-for (const path of ['src/environment.js', 'src/camera.js', 'src/renderer.js', 'src/shaders/fog.frag', 'public/app-ext/street-ao.js', 'public/app-ext/skyline-light.js']) {
+for (const path of ['src/environment.js', 'src/camera.js', 'src/renderer.js', 'scripts/vite-glsl-minify.mjs', 'src/shaders/fog.frag', 'public/app-ext/street-ao.js', 'public/app-ext/skyline-light.js']) {
   assert.deepEqual(browserChecks([path]), { render: true, flight: false }, path);
 }
 for (const path of ['src/streamer.js', 'src/facade-grid.js', 'src/zero-hitch.js', 'src/gpu-upload.js', 'src/chunk-worker.js', 'public/chunks/c_1_2.bin']) {
@@ -59,6 +59,10 @@ assert.equal(plan(['tests/phone.mjs', 'src/main.js']).testsOnly, false);
 assert.equal(plan(['tests/perf-budget.mjs']).testsOnly, false);
 
 const names = files => [...plan(files).selected.keys()];
+assert.ok(names(['public/data/world-static.json']).includes('regional-station-halls-v77.mjs'));
+for (const file of ['scripts/vite-glsl-minify.mjs', 'src/surface-highlights.js']) {
+  assert.ok(names([file]).includes('vite-glsl-minify.mjs'), file);
+}
 for (const file of ['scripts/lib/fleet-bake/models.js', 'scripts/bake-fleet-models.mjs', 'public/models/fleet-pack.fmb', 'src/fleet/models.js']) {
   const picked = names([file]);
   for (const test of ['fleet-lamps.mjs', 'car-exterior.mjs']) assert.ok(picked.includes(test), file + ' needs ' + test);
@@ -119,6 +123,14 @@ assert.equal(plan(['public/ui/screens.js']).geometry, false);
 assert.ok(names(['src/streamer.js']).includes('stream-collision-grid.mjs'));
 assert.ok(names(['src/streamer.js']).includes('seoul-stream-water.mjs'));
 assert.ok(names(['apps/unreal/KOOPWorld.uproject']).includes('pc-compat.mjs'));
+assert.ok(names(['apps/unreal/Source/KOOPWorld/KoopOverlay.h']).includes('pc-unreal.mjs'));
+assert.ok(names(['public/journey/skip-core.js']).includes('pc-unreal.mjs'));
+assert.ok(!names(['src/sky-clouds.js']).includes('pc-unreal.mjs'));
+assert.ok(names(['tools/pc/life.mjs']).includes('pc-life.mjs'));
+assert.ok(names(['public/god/body.js']).includes('pc-life.mjs'));
+assert.ok(names(['public/god/body.js']).includes('pc-offline.mjs'));
+assert.ok(names(['tools/pc/runtime-index.mjs']).includes('pc-offline.mjs'));
+assert.ok(names(['public/share/share.js']).includes('pc-life.mjs'));
 assert.ok(names(['tools/pc/variants.json']).includes('pc-compat.mjs'));
 assert.ok(!names(['src/streamer.js']).includes('aloft-footway.mjs'));
 assert.deepEqual(names(['public/i18n/en.json']).sort(), ['i18n-names-en.mjs', 'i18n-no-romanised-ui.mjs']);

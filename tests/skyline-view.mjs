@@ -68,11 +68,41 @@ check(137, 730, 400, 2.33, -.52, 1.76);
 check(-8000, 1530, -2432, -2.52, -1.18);
 for (let tx = -2; tx < 3; tx++) for (let tz = -5; tz < 2; tz++) setChunkMasked(tx, tz, false);
 assert.deepEqual(initial, a);
+// Return and reuse storage in different orders, including buildings that
+// stay partly masked through each pass. Preserve the exact float matrices.
+for (const dir of [1, -1]) {
+  for (let tx = -5; tx < 5; tx++) for (let tz = -3; tz < 4; tz++) {
+    setChunkMasked(tx * dir, tz, true);
+    setChunkMasked((tx - 3) * dir, tz, false);
+  }
+  check(0, 280, 0, dir * 1.2, -.12);
+  for (let tz = 3; tz >= -3; tz--) for (let tx = 4; tx >= 2; tx--)
+    setChunkMasked(tx * dir, tz, false);
+  assert.deepEqual(initial, a);
+}
 check(0, 280, 0, 0, -.1);
 scene.onBeforeRender(null, scene, new T.ArrayCamera());
 assert.equal(draw.count, mesh.count);
 assert.deepEqual(b, a);
 assert.deepEqual(palette, colors);
+
+// Several pages of hidden blocks, followed by non-LIFO reuse. Exercise
+// rotated bases in both halves of each page through the actual skyline draw.
+const dense = new T.Scene(), towers = Array.from({length:810}, (_,i) => ({
+  cx:(i % 3)*500+15+(i%19)*24, cz:20+(i%17)*25, w:9, d:12, h:40+i%34,
+  yaw:(i%27-13)*.09, r:120, g:140, b:166, kind:i%7
+}));
+const district = buildHLODMesh(dense, encodeHLOD(towers)), start = district.mesh.instanceMatrix.array.slice();
+for (const [tx, hide] of [[0,true],[1,true],[2,true],[1,false],[0,false],[1,true],[2,false],[0,true],[0,false],[1,false]]) {
+  district.setChunkMasked(tx,0,hide);
+  dense.onBeforeRender(null,dense,new T.ArrayCamera());
+  const mat = dense.children[0].instanceMatrix.array;
+  for (let i=0; i<towers.length; i++) for (const k of [0,2,5,8,10]) {
+    const j=i*16+k;
+    assert.equal(mat[j], district.isMasked(i%3,0)?0:start[j]);
+  }
+}
+assert.deepEqual(district.mesh.instanceMatrix.array, start);
 
 // A rotated tower spans the tile boundary. Clearing one of the two tiles
 // must not expose the duplicate in a slot that survived a camera turn.

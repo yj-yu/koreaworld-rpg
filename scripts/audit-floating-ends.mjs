@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { forkContacts } from './lib/deck-forks.mjs';
 import { decodeChunk, RFLAG_BRIDGE, RFLAG_EXPLICIT, RFLAG_CONT0, RFLAG_CONT1, RFLAG_LAYER_MASK, RFLAG_LAYER_SHIFT } from '../src/chunk-decode.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), CH = path.join(ROOT, 'public/chunks');
@@ -44,6 +45,11 @@ roads.forEach((r, ri) => {
   }
 });
 const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)); return Math.hypot(x - ax - dx * t, z - az - dz * t); };
+// A split can share a complete driving lane without sharing the centre
+// of the wider deck. Require a verified worker contact for these ends.
+const forks=await forkContacts(manifest,roads.filter(r=>r.exp && r.c===0).map(r=>({
+  ...r,pts:r.P,tx:+r.chunk.split(',')[0],tz:+r.chunk.split(',')[1]
+})));
 const out = [];
 let ends = 0;
 roads.forEach((r, ri) => {
@@ -59,7 +65,7 @@ roads.forEach((r, ri) => {
       const o = roads[rj], d = segD(x, z, o.P[i - 2], o.P[i - 1], o.P[i], o.P[i + 1]);
       if (d < best) best = d, bc = o.c, bexp = o.exp;
     }
-    if (best <= 2) continue;
+    if (best <= 2 || forks.has({pts:r.P,w:r.w,flags:r.fl},e)) continue;
     out.push({ ll: toLL(x, z), x: Math.round(x), z: Math.round(z), c: r.c, w: r.w, tier: r.tier, chunk: r.chunk, nearest: +Math.min(best, 999).toFixed(1), nearC: bc, nearExp: bexp });
   }
 });

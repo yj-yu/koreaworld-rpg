@@ -1,6 +1,16 @@
 // 강남역 합류에서 연달아 두 차로를 옮길 때 중간 차로의 차량도 간격 계산에 포함한다.
 import assert from 'node:assert/strict';
-import { laneNeighbors, mergeFrontGap, passBeforeTurn } from '../public/traffic-ext/autopilot.js';
+import { canRejoinRoad, laneNeighbors, mergeFrontGap, passBeforeTurn } from '../public/traffic-ext/autopilot.js';
+
+// Northbound near Gwanghwamun, an eastbound road passed the distance
+// check at a stopped queue. The measured tangent points across the car.
+const yaw = Math.atan2(.0132, .9999);
+assert.equal(canRejoinRoad(18, 84.79, yaw, [.9691, -.2468]), false);
+assert.equal(canRejoinRoad(18, 84.79, yaw, [0, -1]), true);
+assert.equal(canRejoinRoad(18, 0, yaw, [0, 1]), false);
+assert.equal(canRejoinRoad(12, 100, -Math.PI / 2, [.8, .6]), true);
+assert.equal(canRejoinRoad(12, 100.01, -Math.PI / 2, [1, 0]), false);
+assert.equal(canRejoinRoad(12, 0, -Math.PI / 2, [.6, .8]), false);
 
 const car = { width: 1.8, length: 4.6 };
 

@@ -6,10 +6,10 @@ import fs from 'node:fs';
 import './lib/han-river.mjs';
 import { decodeChunk, RFLAG_BRIDGE, RFLAG_EXPLICIT, RFLAG_LAYER_MASK } from '../src/chunk-decode.js';
 import { buildRoadGraph } from '../src/traffic/index.js';
-import { deckKey } from '../public/traffic-ext/hd-traffic.js';
+import { deckKey } from '../public/traffic-ext/ramp-traffic.js';
 
 const dir = new URL('../public/chunks/',import.meta.url);
-const target = new URL('../public/traffic-ext/hd-traffic.js',import.meta.url);
+const target = new URL('../public/traffic-ext/ramp-traffic.js',import.meta.url);
 const m = JSON.parse(fs.readFileSync(new URL('manifest.json',dir)));
 const cells = new Map(), cell = x => Math.floor(x/25), key = (i,j) => i*100003+j;
 // mapRoads is simplified and rounded to metres, chunk positions to 0.1 m.

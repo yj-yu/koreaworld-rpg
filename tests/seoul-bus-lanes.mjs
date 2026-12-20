@@ -1,6 +1,13 @@
 // Run this file directly to include the Seoul survey and all map roads.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { readPacks } from '../scripts/lib/regional-packs.mjs';
+import { nodeRoads } from '../src/korea-stream.js';
+import { buildRoadGraph, hashSeed, turnOf } from '../src/traffic/road-graph.js';
+import { laneCount, laneOffset } from '../src/traffic/lanes.js';
+import { createQueues } from '../public/traffic-ext/regional.js';
+import { createAutopilot } from '../public/traffic-ext/autopilot.js';
 import { gunzipSync } from 'node:zlib';
 import { busLaneCoverage, decodeBusLanes, enoughLane } from '../scripts/lib/seoul-bus-lanes.mjs';
 import { busLaneRoads, roadSig } from '../scripts/lib/map-road-data.mjs';
@@ -59,20 +66,46 @@ for (const bad of [null, { ...table, order: undefined }, { ...table, n: '2' }, {
 }
 
 const data = read('data/roads/seoul-bus-lanes-oa22396.bin');
-const roads = JSON.parse(read('public/chunks/manifest.json')).mapRoads;
+const { mapRoads: roads, origin, mapOW, mapW } = JSON.parse(read('public/chunks/manifest.json'));
 const stored = JSON.parse(read('public/data/bus-lane-roads.json'));
-assert.ok(matchingBusLanes(roads, stored) === stored.v);
+assert.ok(matchingBusLanes(roads, stored, mapOW, mapW) === stored.v);
 // lazy-entry appends unindexed tunnel roads and traffic connections.
 const extras = JSON.parse(read('public/data/tunnel-roads.json')).concat(
   ...['road-links', 'side-roads', 'turn-links'].map(id => JSON.parse(read('public/data/' + id + '.json')).roads));
-const extended = roads.concat(extras);
+const extended = roads.concat(extras), extendedOW = mapOW + '0'.repeat(extras.length);
 assert.ok(extended.length > roads.length);
-assert.equal(matchingBusLanes(extended, stored), stored.v);
-assert.equal(matchingBusLanes(extended, stored)[roads.length], undefined);
-assert.equal(matchingBusLanes(roads.slice(1), stored), null);
-assert.equal(matchingBusLanes([extras[0], ...extended], stored), null);
+assert.equal(matchingBusLanes(extended, stored, extendedOW, mapW), stored.v);
+assert.equal(matchingBusLanes(extended, stored, extendedOW, mapW)[roads.length], undefined);
+assert.equal(matchingBusLanes(roads.slice(1), stored, mapOW.slice(1), mapW), null);
+assert.equal(matchingBusLanes([extras[0], ...extended], stored, '0' + extendedOW, mapW), null);
+// Regional indices start at zero again. A multi-lane road by Janganmun
+// can share its index with a Seoul median bus lane. Check both load orders.
+const packs = readPacks(fileURLToPath(new URL('../public/korea/', import.meta.url)), [0, 1]);
+const local = packs.get('6,61').roads.map(({ c, w10, fl, pts }) => ({ c, w: w10 / 10, flags: fl, pts }));
+const ways = (await nodeRoads(local)).filter(r => r.c <= 4)
+  .map(({ c, w, flags, pts }) => ({ c, w, f: flags, o: flags >> 1 & 1, bridge: !!(flags & 1), pts }));
+const fetch0 = globalThis.fetch;
+try {
+  globalThis.fetch = async () => ({ ok: true, json: async () => stored });
+  const auto = createAutopilot({ busLanes: data => matchingBusLanes(extended, data, extendedOW, mapW) });
+  await new Promise(setImmediate);
+  let twin;
+  for (const batch of [ways, ways.toReversed()]) {
+    const graph = { nodes: [], edges: [], lights: [], edgeBuckets: new Map() };
+    createQueues({ graph, buildRoadGraph, hashSeed, turnOf, laneCount, laneOffset })
+      .attach(batch, origin, null, new Set(), [], [], [], []);
+    twin ||= graph.edges.find(e => laneCount(e) > 1 && (stored.v[e.ri] & 1));
+    assert.ok(graph.edges.every(e => e.kr && !auto.busOf(e)), 'Suwon inherited Seoul bus lanes');
+  }
+  assert.ok(twin && (auto.busOf({ ri: twin.ri }) & 1), 'Seoul median lane remains active');
+} finally {
+  globalThis.fetch = fetch0;
+}
+
 const sample = spread(roads, 128);
-const baseline = busLaneRoads(sample, data).v;
+const directions = spread([...mapOW], 128).join('');
+const widths = spread(roads.map((_, i) => mapW[i]), 128);
+const baseline = busLaneRoads(sample, data, directions, widths).v;
 if (!sampled) assert.ok(baseline === stored.v, 'rebuild the bus lane table');
 function subdivide(r, t) {
   const out = r.slice(0, 4);
@@ -87,8 +120,75 @@ const reverse = r => {
   for (let i = r.length - 2; i >= 2; i -= 2) out.push(r[i], r[i + 1]);
   return out;
 };
+// Reversing geometry and its one-way bit together preserves physical travel.
+const reversed = directions.replace(/[12]/g, d => d === '1' ? '2' : '1');
+const undirected = busLaneRoads(sample, data, undefined, widths).v;
 for (const transform of [reverse, r => subdivide(r, .1), r => subdivide(r, .5)]) {
-  assert.ok(busLaneRoads(sample.map(transform), data).v === baseline, 'direction and redundant vertices');
+  const transformed = sample.map(transform);
+  assert.ok(busLaneRoads(transformed, data, undefined, widths).v === undirected);
+  assert.ok(busLaneRoads(transformed, data, transform === reverse ? reversed : directions, widths).v === baseline);
+}
+for (let i = 0; i < sample.length; i++) {
+  if (undirected[i] === baseline[i]) continue;
+  assert.ok(directions[i] !== '0' && undirected[i] - baseline[i] === 2, 'only one-way kerb flags may drop');
+}
+
+// A line 4 m left of an eastbound road is on the right going west.
+// Its own drawing order must not matter. A two-way road keeps the match.
+const curb = Uint8Array.of(6, 2, 0, 7, 100, 0);
+const back = Uint8Array.of(6, 2, 100, 7, 99, 0);
+for (const stripe of [curb, back]) {
+  const triple = [straight, straight, straight], flags = busLaneRoads(triple, stripe, '120');
+  assert.equal(flags.v, '022');
+  assert.equal(matchingBusLanes(triple, flags, '120'), '022');
+  assert.equal(matchingBusLanes(triple, flags, '210'), null);
+}
+// Keep the median, ambiguous offsets and mixed evidence.
+assert.deepEqual(measure([0, 0, 100, 0], 5, 0, 1), { ...hit, curb: 0 });
+assert.deepEqual(measure([0, 0, 100, 0], 5, 0, -1), hit);
+const mixed = busLaneCoverage([{ code: 6, pts: [0, -4, 45, -4] }, { code: 6, pts: [55, 3, 100, 3] }]);
+assert.equal(mixed([0, 0, 100, 0], 5, 0, 1).curb, 97);
+assert.ok(measure([0, -1.5, 100, -1.5], 5, 0, 1).curb > 0);
+assert.equal(measure([0, -1.49, 100, -1.49], 5, 0, 1).curb, 0);
+
+// Jongno eastbound. The road class suggests 18 m. Both near chunks
+// carry the same 7.5 m one-way ribbon. The median survey is farther
+// left and covers less than 40% at the actual carriageway width.
+{
+  const i = roads.findIndex(r => r[2] === 1771 && r[3] === -465 && r.at(-2) === 2113 && r.at(-1) === -490);
+  assert.equal(mapOW[i], '1');
+  assert.equal(mapW[i], 7.5);
+  assert.equal(busLaneRoads([roads[i]], data, mapOW[i]).v, '1');
+  assert.equal(busLaneRoads([roads[i]], data, mapOW[i], [mapW[i]]).v, '0');
+  assert.equal(stored.v[i], '0');
+  assert.equal(matchingBusLanes(roads, stored, mapOW, { ...mapW, [i]: 7.6 }), null);
+}
+
+// At these two partial medians a class-wide match reaches the
+// carriageway itself. A width override must not erase that evidence.
+{
+  const coverage = busLaneCoverage(decodeBusLanes(data));
+  for (const [x,z] of [[-310,758],[-5621,7761]]) {
+    const i = roads.findIndex((r,j) => r[2] === x && r[3] === z && mapOW[j] === '1');
+    const road = roads[i], width = mapW[i];
+    const { median, total } = coverage(road, width / 2 + 4, 2);
+    assert.ok(!enoughLane(median, total, .4));
+    assert.ok(coverage(road, width / 2, 2).median > 0);
+    assert.ok(busLaneRoads([road], data, mapOW[i], [width]).v[0] & 1);
+    assert.ok(stored.v[i] & 1);
+  }
+  // Direct contact alone does not qualify a short stripe.
+  const short = Uint8Array.of(3, 2, 0, 0, 40, 0);
+  assert.equal(busLaneRoads([[1,18,0,0,100,0]], short, '1', [7.5]).v, '0');
+}
+
+// Both westbound links matched only the left side, one via an end disc.
+for (const [x, z] of [[-4263, 9123], [13331, 3274]]) {
+  const i = roads.findIndex((r, j) => r[2] === x && r[3] === z && mapOW[j] === '1');
+  assert.ok(i >= 0);
+  assert.ok(busLaneRoads([roads[i]], data).v[0] & 2);
+  assert.equal(busLaneRoads([roads[i]], data, mapOW[i]).v[0] & 2, 0);
+  assert.equal(stored.v[i] & 2, 0);
 }
 
 // Match each simplified line to a different feature in the shared survey.

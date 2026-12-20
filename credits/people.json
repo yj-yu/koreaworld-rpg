@@ -216,6 +216,11 @@
           "date": "2026-12-20",
           "ko": "영어 시작 화면에서 터치와 마우스 모두에 맞게 위치 선택 방법을 안내하고 GPS 권한 문구를 다듬어 주셔서 고맙습니다.",
           "en": "Thank you for clarifying GPS permissions and making the English starting location instructions work for both touch and mouse users."
+        },
+        {
+          "date": "2026-12-21",
+          "ko": "사당역 정지선과 분기에서 차례를 지키도록 하고 실측선이 도로와 나란히 이어지는 길이로 버스전용차로를 판별해 주셔서 고맙습니다.",
+          "en": "Thank you for keeping cars in line at Sadang stops and forks and measuring how far surveyed bus lanes follow each street."
         }
       ]
     },

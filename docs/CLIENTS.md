@@ -8,9 +8,11 @@
 
 번동에서 시민 한 명이 다리를 건너 점심을 산다. 휴대폰에서는 지도를 열고 그 사람을 따라간다. PC에서는 창문 너머로 식당 주방이 보이고, 지나가는 버스의 물보라가 인도에 닿는다. 옆 모니터에는 동네의 상권과 가계 지출이 함께 보인다. 두 화면에서 누가 어느 가게에서 얼마를 썼는지, 언제 다리를 건넜는지, 주인과의 관계가 어떻게 변했는지는 같다. 이것이 두 판의 출시 기준이다.
 
-**오늘 실행할 수 있는 범위**는 [웹 게임과 기존 앱](../apps/README.md), 번동을 불러오는 [Godot 검증판](../tools/pc/README.md)와 [제작 도구](#tools)다. Godot에서는 도시 탐사, 날짜와 임금 실험, 모델 비교, 위치 교환을 확인할 수 있다. 언리얼은 동일 장면의 메시, 재질과 배치 입력을 준비한다. 시민의 하루와 경제 계산은 기존 JS가 담당한다. 현재 옮길 수 있는 진행 데이터는 여정 도장이다. 전체 저장, 실시간 동기화, 상점 구매, 운전과 Steam 출시는 아래 단계에서 다룬다.
+**오늘 실행할 수 있는 범위**는 [웹 게임과 기존 앱](../apps/README.md), 번동을 불러오는 [Godot 검증판](../tools/pc/README.md), 같은 장면과 규칙을 쓰는 [언리얼 5 C++ 프로젝트](../apps/unreal/README.md)와 [제작 도구](#tools)다. Godot에서는 도시 탐사, 날짜와 임금 실험, 모델 비교, 위치 교환을 확인할 수 있다. 언리얼은 현지 엔진으로 빌드하고 검증할 소스 단계다. 시민의 하루와 경제 계산은 기존 JS가 담당한다. 웹에서는 여정 도장을 옮길 수 있다. 개발 도구는 별도로 제공한 오프라인 [인물 상태](#life)도 변환한다. 전체 저장, 실시간 동기화, 상점 구매, 운전과 Steam 출시는 아래 단계에서 다룬다.
 
 ### 기능을 추가하는 사람의 판단 기준
+
+**전환 대상은 게임 전체다.** 번동 한 구역은 같은 입력을 비교할 고정 시험 장소다. 서울과 다른 지역, 이동 수단, 시민 생활, 경제와 행정, 집과 소지품, 관계, 여행과 도전, 온라인 기능을 모두 전환 대상에 둔다. 장소 한 곳이나 미니게임 하나가 작동해도 전체 기능 호환으로 집계하지 않는다. 기능마다 원래 규칙과 필요한 데이터, 저장 소유자, 실제로 동작하는 클라이언트를 구분해 확인한다.
 
 | 변경 | 공통으로 구현할 것 | 판마다 자유롭게 만들 것 |
 |---|---|---|
@@ -29,7 +31,7 @@
 - 공통 시뮬레이션은 기존 JS 모듈에서 시작한다. 웹의 로컬 실행을 유지한다. PC에서는 독립 프로세스로 먼저 시험하고 온라인에서는 같은 규칙을 서버에서 실행한다. 클라이언트는 관심 지역의 스냅샷을 받고 이후 순서가 붙은 변경만 구독한다. 매 프레임 전국을 전송하지 않는다. 기존 [NationSim](research/NATION-SIM-GPU.md) 피드의 활동 코드와 시간 축은 별도 변환기로 연결한다.
 - 명령에는 월드, 행위자, 고유 요청 ID, 예상 리비전, 종류와 인자를 둔다. 권한과 거리, 잔액은 공통 실행기가 확인한다. 한 번의 구매를 재전송해도 한 번만 차감한다. 결과에는 확정 틱, 새 리비전, 변경 개체와 이벤트를 담는다. 중간 순번이 비면 마지막 확인 지점부터 다시 받고, 이력이 없으면 전체 관심 구역을 다시 읽는다. 카메라 이동, 렌더링 프레임이나 화질 선택이 난수 소비와 경제 틱을 바꾸지 않는다.
 - 시각은 UTC 밀리초와 게임 시계의 대응을 저장한다. 일정, 공휴일, 급여일은 한국 시각으로 판정한다. 금액은 원 단위 정수로 결제한다. 모형 추정 지표는 표시할 때만 반올림한다. 온라인의 민감한 거래는 서버가 확정한다. 오프라인 분기는 명시적으로 선택하고 동시 수정한 지갑을 합산하지 않는다.
-- 저장에는 스키마, 규칙 버전, 데이터 리비전, 시드, 틱, 개체 ID와 미처리 명령을 보존한다. 새 판은 이전 판을 복사해 이관한 뒤 검증하고 원본은 복구용으로 보관한다. 모르는 필수 필드는 덮어쓰지 않는다. 그래픽 선택과 창 배치는 기기 설정에 둔다. Steam Cloud는 전달 수단이다. 충돌 시 양쪽 시각과 진행 상황을 보여 주고 원본 두 개를 남긴다. 현재 변환기는 `koreaCityStamps` 여정만 다룬다.
+- 저장에는 스키마, 규칙 버전, 데이터 리비전, 시드, 틱, 개체 ID와 미처리 명령을 보존한다. 새 판은 이전 판을 복사해 이관한 뒤 검증하고 원본은 복구용으로 보관한다. 모르는 필수 필드는 덮어쓰지 않는다. 그래픽 선택과 창 배치는 기기 설정에 둔다. Steam Cloud는 전달 수단이다. 충돌 시 양쪽 시각과 진행 상황을 보여 주고 원본 두 개를 남긴다. 기존 여정 코드는 `koreaCityStamps`를 다룬다. 개발용 인물 변환기는 독립 파일을 쓴다.
 - 지리 기준은 `public/chunks/manifest.json`의 원점, 미터 단위 동쪽 X, 위 Y, 남쪽 Z다. 지형 1 km, 월드 청크 500 m를 구분한다. PC 타일은 기준점에 대한 지역 좌표로 저장한다. 북쪽을 Unreal +X로 잡으면 지역 좌표는 cm 단위 `(-z, x, y) * 100`이다. glTF 가져오기가 이미 축과 단위를 바꿨다면 중복 변환을 피하고 북쪽, 동쪽, 수직 표본과 면 방향으로 확인한다.
 
 ### 에셋을 한 벌씩 높이는 방법
@@ -62,9 +64,11 @@ PC 품질 목표는 확장 가능하게 둔다. 초기 제안은 고급 사양 1
 
 A citizen crosses the Ui stream for lunch in Beon-dong. Follow them on a phone map. On PC, see into the kitchen, watch a bus spray the pavement and compare household spending with shop income on another monitor. Identity, time of crossing, the purchase amount, the receipt and the relationship with the shopkeeper must agree.
 
-**Current scope.** The [existing desktop shell](../apps/README.md) runs the web client. The [Godot preview](../tools/pc/README.md) loads Beon, compares models, exchanges locations and supports day and wage experiments. Unreal staging produces a matching scene with meshes, materials and placements. The [tools](#tools) stage one scene and reuse the original JS rules for citizens and the national economy. Only journey stamps can currently be transferred as progress. Full saves, real-time synchronization, purchases, driving and Steam release are milestones below.
+**Current scope.** The [existing desktop shell](../apps/README.md) runs the web client. The [Godot preview](../tools/pc/README.md) loads Beon, compares models, exchanges locations and supports day and wage experiments. The [Unreal 5 project](../apps/unreal/README.md) is source to build and validate with a local engine. The [tools](#tools) stage one scene and reuse the original JS rules for citizens and the national economy. The web game exports journey stamps. A developer tool can also stage separately supplied [offline body records](#life). Full saves, real-time synchronization, purchases, driving and Steam release are milestones below.
 
 ### Decide where a change belongs
+
+**The whole game is in scope.** Beon is a repeatable test location. Track Seoul and other regions, transport, daily life, the economy and government, homes and inventory, relationships, travel and challenges, and online services. For each feature identify its original rules, data, save owner and working clients. One working scene or activity does not establish game-wide support.
 
 | Change | Shared rules and data | Independent presentation |
 |---|---|---|
@@ -83,7 +87,7 @@ A citizen crosses the Ui stream for lunch in Beon-dong. Follow them on a phone m
 - Start with the existing JS modules, local execution on web and a separate process prototype on PC. Run the same rules on a server for shared sessions. Subscribe to a regional snapshot followed by ordered changes. Adapt the activity codes and time scale of the [NationSim feed](research/NATION-SIM-GPU.md) explicitly.
 - Each command carries world, actor, request ID, expected revision, action and arguments. Check permissions, distance and balance at the authority. Retrying a purchase must debit once. Return the committed tick, revision, changed entities and events. Replay missing sequence numbers or resubscribe to the region. Camera updates, frame rate and quality never advance random streams or economic time.
 - Store the mapping from UTC milliseconds to simulation time. Evaluate calendars and paydays in KST. Settle transactions in integer won and round estimates only for display. The server confirms sensitive online changes. Keep offline branches explicit and never add conflicting wallet balances.
-- Version the save schema, rules and data separately. Persist seed, tick, IDs and pending commands. Migrate a copy, verify it, retain the original and refuse unknown required fields. Display settings stay local. Treat Steam Cloud as transport. Preserve both originals on conflict and offer a choice with time and progress. The current bridge handles only `koreaCityStamps`.
+- Version the save schema, rules and data separately. Persist seed, tick, IDs and pending commands. Migrate a copy, verify it, retain the original and refuse unknown required fields. Display settings stay local. Treat Steam Cloud as transport. Preserve both originals on conflict and offer a choice with time and progress. Journey codes carry `koreaCityStamps`. Offline body records use a separate format.
 - Use the origin in `public/chunks/manifest.json` and metres east X, up Y, south Z. Distinguish 1 km terrain tiles from 500 m chunks. Subtract the tile anchor before rendering. For Unreal +X north, local centimetres are `(-z, x, y) * 100`. Check cardinal directions, vertical scale and winding. Apply conversions only once if the importer already changes axes or units.
 
 ### Progressive art
@@ -127,8 +131,11 @@ npm run test:clients
 ### Native development / 네이티브 개발
 
 ```sh
-# UE5 inputs / 언리얼 입력
+# UE5 project / 언리얼 프로젝트
 npm run pc:unreal
+npm run test:unreal
+npm run ue:doctor
+npm run pc:archive -- Unreal
 
 # Godot development client / Godot 검증판
 npm run pc:native
@@ -144,9 +151,41 @@ npm run pc:play
 - `stage.mjs`가 번동의 중심 1 km 정사각형, 주변 8개 타일, 서울 원경 지형과 건물, 나무와 소품을 같은 기준점에서 준비한다. 외곽의 10 m 지형 모서리를 100 m 지형에 직접 연결한다. 주변과 원경은 먼 곳을 바라볼 때의 배경이다. 도로와 하천, 창문에는 엔진별 재질을 쓴다. 배치의 ID, 각도, 크기와 법선, 색, 횡단보도 속성은 변환기에서 전달한다.
 - `stage.mjs` stages one square kilometre of Beon, eight neighboring tiles, distant Seoul relief and skyline, trees and props around the same anchor. The 10 m terrain edge connects directly to the 100 m overview. Surroundings serve as a backdrop. Engine materials interpret the same placement IDs, transforms, normals, colours and crosswalk tags.
 - PC판은 별도 서버나 네트워크 없이 평일과 공휴일의 30분 간격 표본 96개를 읽는다. 로컬 계산기는 JS 모듈을 그대로 실행한다. 입력은 날짜와 시급 정수만 허용한다. 임금 변경은 전국 경제 계산에만 반영한다. 시민의 이동, 소득 또는 실제 상점 매출로 해석하지 않는다. 미리 계산한 날짜는 로컬 계산기 없이도 볼 수 있다.
-- The preview can display 96 half-hour samples for a weekday and a holiday offline. The optional local process runs the same JS modules with two integer arguments. The alternative minimum wage affects only the national estimate. The data does not imply changed individual trips, earnings or actual store sales. The two bundled days remain available without the process.
-- Godot 검증에는 4.7.2와 일치하는 실행 파일, 내보내기에는 같은 버전의 템플릿을 쓴다.
-- Use Godot 4.7.2 with matching export templates for the preview.
+- Both clients can display 96 half-hour samples for a weekday and a holiday offline. The optional local process runs the same JS modules with two integer arguments. The alternative minimum wage affects only the national estimate. The data does not imply changed individual trips, earnings or actual store sales. The two bundled days remain available without the process.
+- `npm run test:unreal`은 에디터 입력, 축, 시간 순서, 해시, 인덱스와 독립 C++ 판독기를 확인한다. C++ 컴파일러가 없으면 해당 부분은 건너뛴다고 표시한다. 엔진 빌드와 실제 화면 시험은 [언리얼 문서](../apps/unreal/README.md)를 따른다. Godot 검증에는 4.7.2와 일치하는 실행 파일, 내보내기에는 같은 버전의 템플릿을 쓴다.
+- `npm run test:unreal` checks the pack, axes, timestamps, hashes, indices and, when a compiler is present, the C++ reader. Follow the [Unreal guide](../apps/unreal/README.md) for the actual engine build and render tests. Use Godot 4.7.2 with matching export templates for the preview.
+
+### Life
+
+웹 생활 규칙이 다른 모듈을 사용하게 되면 새 상대 경로를 원본에만 작성한다. `node tools/pc/runtime-index.mjs`는 `runtime-files.json`의 시작점과 데이터에서 출발해 `src`와 `public`의 정적 가져오기, 다시 내보내기, 문자열이 확정된 동적 가져오기를 추적한다. 독립 검증판의 준비, 브라우저 대조와 압축이 같은 목록을 읽는다. 데이터나 PC 도구를 더할 때는 배포할 파일만 명시한다. 계산식 경로나 링크는 검사에서 차단한다. `node tests/pc-offline.mjs`로 원본 폴더 밖에서 실제 인물 기록 모듈을 불러오는지 확인한다.
+
+Add a new relative import once at its source. `node tools/pc/runtime-index.mjs` starts at the reviewed entries and data in `runtime-files.json`. It follows static imports, re-exports and literal dynamic imports into `src` and `public`. Staging, the isolated browser comparison and the offline archive share this list. Declare additional data and PC tools explicitly. Computed paths and symlinks are rejected. Run `node tests/pc-offline.mjs` to load the staged life rules outside the checkout.
+
+**한국어**
+
+- 웹에서 기존 여정 코드를 그대로 쓴다. 아래 개발 도구는 별도로 입력받은 인물 저장 사본을 읽는다. 브라우저 전체 저장소, API 키, 실계정 정보는 넣지 않는다. 게임 안의 내보내기 버튼과 온라인 동기화는 후속 작업이다.
+- [신과 몸](GOD-BODY.md)의 `SCOPE`와 몸 목록, 현재 시민 키, 이어하기 기록을 함께 확인한다. 지갑과 임금, 영수증, 연락처와 관계는 몸을 따라간다. 경험치, 둘러본 장소, 휴대폰의 사진과 배경은 대상에 남는다. 웹의 정산과 몸 전환 규칙을 그대로 호출해 양방향 검사를 한다. 미완료 거래와 서버 상태는 다루지 않는다.
+- 웹 모듈이 저장을 마친 뒤 같은 시점의 원문 문자열 사본을 준비한다. 테스트의 `sampleStorage`는 명시적으로 건넨 저장소에서 등록한 키만 읽는다. 파일에는 메시지와 위치가 들어갈 수 있다. 암호화하지 않으므로 개인 기록은 로컬에만 보관한다. 출력은 새 파일에 저장한다.
+- `check`는 형식, 버전과 무결성을 확인하고 데이터 내용은 출력하지 않는다. `location`은 이어하기 좌표의 웹 링크만 출력한다. 번동 안이면 검증판에 붙여넣을 수 있다. 자동으로 열거나 실제 저장을 변경하지 않는다.
+
+**English**
+
+- This developer adapter stages an explicit, offline copy of body records. The in-game journey code stays separate. A production export button, server state, open transactions and online synchronization are future work.
+- Read only a complete, flushed snapshot of the registered keys. `sampleStorage` takes an explicit storage object in tests. Never supply an entire browser profile, credentials or unrelated data. The plain files can contain conversations and coordinates. Keep them private and write to new paths.
+- The web [body contract](GOD-BODY.md) determines ownership. Actor, balance, wage advances, receipts, messages and relationships follow the body. Existing experience, visited places, pictures and device settings remain at the destination. The tool refuses newer schemas, mismatched actor IDs, incompatible scopes and divergent saves.
+- `check` prints only metadata. `location` prints only a continuation link. Paste a location within the central tile into the preview. The tool never opens it or writes to real browser storage.
+
+```sh
+node tools/pc/life.mjs pack < local-records.json > new-checkpoint.json
+node tools/pc/life.mjs check < new-checkpoint.json
+node tools/pc/life.mjs location < new-checkpoint.json
+node tools/pc/life.mjs unpack < new-checkpoint.json > new-records.json
+node tools/pc/life.mjs stage < merge-input.json > reviewed-copy.json
+```
+
+- `pack` 입력은 키마다 웹 저장 원문을 문자열로 넣은 JSON 객체다. `unpack`은 빈 대상에 넣을 사본을 만든다. `stage` 입력의 `incoming`은 새 체크포인트, `local`은 대상의 원문 사본, `expected`는 **양쪽이 마지막으로 공유한** revision이다. 새 대상은 null이다. 현재 지갑이 다르면 양쪽 원본을 보관한다. 해시는 손상과 충돌 검사에만 쓴다. 영수증의 진위를 증명하지 않는다.
+- `pack` expects an object of raw storage strings. `unpack` stages an empty destination. For `stage`, supply `incoming` as the checkpoint, `local` as the destination record map, and `expected` as the revision from the **last shared copy**, or null for an empty target. Preserve both originals on conflict. Digests check for damage and overlapping edits. Never use them as evidence of payment.
+- 테스트 / Tests. `npm run test:clients`, [Node](../tests/pc-life.mjs), [Chromium](../tools/pc/browser-check.mjs).
 
 ### Models
 

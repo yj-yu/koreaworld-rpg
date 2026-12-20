@@ -13,10 +13,10 @@ const HANGUL_RE = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/;
 const PRIVATE_PATH_RE = new RegExp(['', 'home', ''].join('/') + '|' + ['', 'Users', ''].join('/') + '|[A-Za-z]:\\\\Users\\\\');
 
 const EXPECTED_SITES = [
-  { id: 'hamyang-namgyeseowon', gu: '경남 함양군', enGu: 'Hamyang, Gyeongnam', maxSkirtY: -6.2, yOff: -0.25 },
-  { id: 'gyeongju-oksanseowon', gu: '경북 경주시', enGu: 'Gyeongju, Gyeongbuk', maxSkirtY: -6.0, yOff: -0.20 },
-  { id: 'jangseong-piramseowon', gu: '전남 장성군', enGu: 'Jangseong, Jeonnam', maxSkirtY: -6.0, yOff: -0.20 },
-  { id: 'jeongeup-museongseowon', gu: '전북 정읍시', enGu: 'Jeongeup, Jeonbuk', maxSkirtY: -6.0, yOff: -0.25 },
+  { id: 'hamyang-namgyeseowon', gu: '경남 함양군', enGu: 'Hamyang, Gyeongnam', maxSkirtY: -6.2, yOff: 0.025, ry: 0 },
+  { id: 'gyeongju-oksanseowon', gu: '경북 경주시', enGu: 'Gyeongju, Gyeongbuk', maxSkirtY: -6.0, yOff: 0.025, ry: -1.345 },
+  { id: 'jangseong-piramseowon', gu: '전남 장성군', enGu: 'Jangseong, Jeonnam', maxSkirtY: -6.0, yOff: 0.025, ry: 0 },
+  { id: 'jeongeup-museongseowon', gu: '전북 정읍시', enGu: 'Jeongeup, Jeonbuk', maxSkirtY: -6.0, yOff: 0.025, ry: 0.644 },
 ];
 const SPEC_BY_ID = new Map(EXPECTED_SITES.map(s => [s.id, s]));
 
@@ -62,6 +62,7 @@ assert.deepEqual(batch.landmarks.map(l => l.hero.id), EXPECTED_SITES.map(s => s.
 
 const worldStatic = JSON.parse(readFileSync('public/data/world-static.json', 'utf8'));
 const landmarksMeta = JSON.parse(readFileSync('public/data/landmarks-meta.json', 'utf8')).meta;
+const pads = JSON.parse(readFileSync('public/data/korea-atlas.json','utf8')).cfg.pads;
 const treeClear = JSON.parse(readFileSync('public/data/landmark-tree-clear.json', 'utf8')).circles;
 const enJson = JSON.parse(readFileSync('public/i18n/en.json', 'utf8'));
 const chunksManifest = JSON.parse(readFileSync('public/chunks/manifest.json', 'utf8'));
@@ -207,7 +208,26 @@ for (let i = 0; i < batch.landmarks.length; i++) {
     assert.equal(landmarksMeta.filter(m => m.id === id).length, 0, `${id}: already in landmarks-meta.json`);
   } else {
     assert.equal(worldStatic.heroLandmarks.filter(h => h.id === id).length, 1, `${id}: missing from world-static.json`);
-    assert.equal(typeof worldStatic.landmarkDemY[id], 'number', `${id}: missing landmarkDemY`);
+    assert.equal(worldStatic.landmarkDemY[id],demY);
+    assert.deepEqual(worldStatic.heroLandmarks.find(h=>h.id===id),hero);
+    assert.deepEqual(landmarksMeta.find(m=>m.id===id),meta);
+    assert.equal(meta.ry,spec.ry);
+    const tx=Math.floor(sx/1000),tz=Math.floor(sz/1000);
+    const u=(sx-tx*1000)/10+2,v=(sz-tz*1000)/10+2;
+    const anchor=Math.round(u)+105*Math.round(v);
+    const pad=pads.find(([x,z,k])=>x===tx && z===tz && k===anchor);
+    assert.ok(pad,id+' courtyard pad');
+    const level = new Set([anchor,...pad[3].filter(c=>!c[1]).map(c=>anchor+c[0])]);
+    const c=Math.cos(meta.ry),s=Math.sin(meta.ry);
+    for(const x of [-16,16]) for(const z of [-18,18]) {
+      const a=u+(x*c+z*s)/10,b=v+(z*c-x*s)/10;
+      for(const dx of [0,1]) for(const dz of [0,1])
+        assert.ok(level.has(Math.floor(a)+dx+105*(Math.floor(b)+dz)),id+' exposed courtyard');
+    }
+    if(id==='jeongeup-museongseowon'){
+      const blocked=(x,z)=>meta.coll.some(([l,r,a,b])=>l<=x && x<=r && a<=z && z<=b);
+      assert.ok(blocked(0,12) && blocked(0,2) && !blocked(4,12) && !blocked(-4,12));
+    }
     assert.equal(landmarksMeta.filter(m => m.id === id).length, 1, `${id}: missing from landmarks-meta.json`);
     assert.ok(
       treeClear.some(c => Math.abs(c[0] - hero.lat) < 0.001 && Math.abs(c[1] - hero.lon) < 0.001 && c[2] >= Math.floor(halfDiag)),

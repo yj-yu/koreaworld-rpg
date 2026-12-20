@@ -4,6 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { runtimeFiles } from './runtime-index.mjs';
+import { captureLife, stageLife, ACTIVE, RESUME, QUEST } from './life-state.mjs';
+import { swap } from '../../public/god/body.js';
+import { recentSpend } from '../../public/lib/spend-log.js';
+import { paidIv } from '../../public/npc/life-pay.js';
 import { throwStone } from './stone.mjs';
 import { snapshot, importJourney, exportJourney, simulateDay } from './bridge.mjs';
 
@@ -27,14 +32,15 @@ const files = new Set(['/npc/citizen-sim.js', '/lib/kr-holidays.js', '/lib/kr-oc
   '/journey/skip-core.js', '/journey/save-code.js', '/journey/save-activities.js', '/economy/econ-core.js', '/economy/economy.js', '/data/citizens/capacity.bin',
   '/data/economy/base.json', '/data/economy/national.json', '/data/economy/chunks.bin']);
 const origin = 'https://ko-op.test';
+const rules = new Set(runtimeFiles().filter(f=>/\.m?js$/.test(f)).map(f=>'/'+f));
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
 try {
   const page = await browser.newPage({ timezoneId: 'America/Los_Angeles' });
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.origin !== origin) return route.abort();
-    if (url.pathname === '/src/sun-pos.js')
-      return route.fulfill({ path: fileURLToPath(new URL('../../src/sun-pos.js', import.meta.url)) });
+    if (rules.has(url.pathname))
+      return route.fulfill({ path: fileURLToPath(new URL('../..' + url.pathname, import.meta.url)), contentType: 'text/javascript' });
     if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', body: '<title>KO-OP</title>' });
     if (!files.has(url.pathname)) return route.abort();
     return route.fulfill({ path: fileURLToPath(new URL('../../public' + url.pathname, import.meta.url)) });
@@ -154,6 +160,57 @@ try {
   assert.deepEqual(back.data, record.journey);
   assert.deepEqual(back.dropped, []);
   console.log('[PASS] Chromium to PC to Chromium journey stamps');
+  // A standalone origin with synthetic people, no game cookies or account.
+  const fixture = { uuid: 'preview-a', displayName: 'A', age: 36, occupation: '사무직', district: '강북구' };
+  const first = await page.evaluate(async ({ fixture, now }) => {
+    const { ACTIVE, RESUME, PHONE, QUEST, sampleStorage, captureLife } = await import('/tools/pc/life-state.mjs');
+    const body = await import('/public/god/body.js');
+    const { noteAdvance } = await import('/public/npc/life-pay.js');
+    const { logSpend } = await import('/public/lib/spend-log.js');
+    localStorage.setItem(PHONE, JSON.stringify({ wall: 11, shots: ['browser-only'], ct: [] }));
+    localStorage.setItem(QUEST, JSON.stringify({ won: 61000, xp: 700 }));
+    localStorage.setItem(ACTIVE, fixture.uuid);
+    body.switchTo(fixture.uuid, fixture);
+    localStorage.setItem(RESUME, JSON.stringify({ u: fixture.uuid, t: now, h: 12.5, lat: 37.63410, lon: 127.03827 }));
+    noteAdvance(10320, localStorage, 'work-1', [[8, 9]]);
+    logSpend('☕', '시험 상점', 2500, now);
+    const rows = sampleStorage(localStorage);
+    return { file: await captureLife(rows), rows, value: JSON.parse(rows[QUEST]).won };
+  }, { fixture, now: sample.utcMs });
+  assert.deepEqual(first.file, await captureLife(first.rows));
+  const records = await stageLife(first.file);
+  const pc = {
+    getItem(k) { return records[k] ?? null; },
+    setItem(k, v) { records[k] = String(v); },
+    removeItem(k) { delete records[k]; },
+  };
+  assert.equal(JSON.parse(pc.getItem(QUEST)).won, first.value);
+  assert.deepEqual(paidIv('work-1', pc), [[8, 9]]);
+  assert.deepEqual(recentSpend(3, pc), [[sample.utcMs, '☕', '시험 상점', 2500]]);
+  assert.equal(JSON.stringify(records).includes('browser-only'), false);
+  swap(pc, 'me', null, sample.utcMs + 30000);
+  pc.removeItem(ACTIVE);
+  pc.removeItem(RESUME);
+  const second = await captureLife(records);
+  const returned = await page.evaluate(async ({ incoming, expected }) => {
+    const { sampleStorage, stageLife } = await import('/tools/pc/life-state.mjs');
+    const next = await stageLife(incoming, sampleStorage(localStorage), expected);
+    // Replace only the test origin's scoped fixture for the reload check.
+    for (const k of Object.keys(sampleStorage(localStorage))) localStorage.removeItem(k);
+    for (const [k, v] of Object.entries(next)) localStorage.setItem(k, v);
+    return next;
+  }, { incoming: second, expected: first.file.revision });
+  assert.equal((await captureLife(returned)).revision, second.revision);
+  await page.reload();
+  const resumed = await page.evaluate(async () => {
+    const { cur } = await import('/public/god/body.js');
+    const { PHONE, QUEST, sampleStorage, captureLife } = await import('/tools/pc/life-state.mjs');
+    const rows = sampleStorage(localStorage);
+    return { who: cur(localStorage), wallet: JSON.parse(rows[QUEST]), shots: JSON.parse(rows[PHONE]).shots,
+      file: await captureLife(rows) };
+  });
+  assert.deepEqual(resumed, { who: 'me', wallet: { won: 61000, xp: 700 }, shots: ['browser-only'], file: second });
+  console.log('[PASS] Chromium, Node and Chromium reload agree on actor, wallet, wage, receipt and phone scope');
 } finally {
   await browser.close();
 }

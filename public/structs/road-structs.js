@@ -181,6 +181,7 @@ export function mk(I, b, h) {
     const before=I.deckPins && Y.slice();
     localOverpass(P,Y,r,crossing);
     if (r.f & 128) {
+      if (r.c===0 && P[0][0]<-1990 && P[0][0]>-2582) noryangWest(P,Y);
       if (before && before.some((h,i)=>h!==Y[i])) I.deckPins.add(deckKey(P,r));
       const p=profiles[deckKey(P,r)];
       if (p) applyProfile(P,Y,p);
@@ -208,12 +209,34 @@ function olympicDeck(P,Y,joint) {
     const d = east ? l-50 : -133-l;
     return d < 20 ? max(0,d+20)**2 / 80 : d;
   };
-  const D = distance(P[end]), deck = 12.45;
+  // NGII A2 surface differences at the crossing have a median near 7.5 m.
+  // Fit that separation to the existing bridge crest in the game datum.
+  const D = distance(P[end]), deck = 11.75;
   if (D < 200) return;
   const k = (Y[end]-deck-.056*D)/(D*D);
   for (let i=0;i<P.length;i++) {
     const d = distance(P[i]);
     Y[i] = deck + d*(.056+k*d);
+  }
+}
+
+// Westbound Olympic Expressway passes beneath all six Hangang railway tracks.
+// NGII A2 A223AD000971, 973, 975, 977, 979 are ground links falling about
+// 0.35 m eastward here. Estimate absolute levels in the game datum, leaving
+// the rail deck, adjoining ramps and the main bridge crossing unchanged.
+function noryangWest(P,Y) {
+  const a=P[0], b=P.at(-1);
+  if (!(near(a,-2581.7,5498.4) && near(b,-2819.2,5417.8) ||
+        near(a,-2514.4,5544.9) && near(b,-2581.7,5498.4) ||
+        near(a,-1990.6,5754.9) && near(b,-2514.4,5544.9))) return;
+  // Parabolic transitions bound the climb across the coarse riverbank DEM.
+  const ramp=(s,L)=>s<=0?0:s<L?s*s/(2*L):s-L/2;
+  for (let i=0;i<P.length;i++) {
+    const [x,z]=P[i], t=(x+1916.5)*.88602 + (z-5854.8)*.46365, d=t+680;
+    if (t<=-900 || t>=-460) continue;
+    const y=18.11-.0031*d+.0611*ramp(d+5,22)-.085*ramp(d-138,52);
+    const u=min(1,(t+900)/40,(-460-t)/20);
+    Y[i]+=(y-Y[i])*u*u*(3-2*u);
   }
 }
 
@@ -348,8 +371,8 @@ function bankGrade(P,Y) {
   const north=near(a,-2201.3,4357.3) && near(b,-2173.4,4511);
   if (!(west || feeder || split && near(b,-3415.8,3000.8) ||
         north || near(a,-2173.4,4511) && near(b,-2163.6,4535.9))) return false;
-  const joint=west || split ? 18.63 : 15.85;
-  const start=west || north ? Y[0] : joint, end=west || north ? joint : Y.at(-1);
+  const joint=west || split ? 18.63 : 18.55;
+  const start=west ? Y[0] : joint, end=split ? Y.at(-1) : joint;
   const d=[0];
   for(let i=1;i<P.length;i++) d.push(d[i-1]+dir(P[i-1],P[i])[2]);
   for(let i=0;i<P.length;i++) {
@@ -539,15 +562,11 @@ function ichonFork(ways) {
 }
 // 이촌동. NGII A2 A2238C800050은 587/588 위로 약 6.5 m 높게
 // 건넌다. 청크 이음점과 양끝은 게임 지형 기준, 사이 종단은 추정.
-const ichonUpper = p => near(p,-1076.7,5100) || near(p,-1002.6,5165.8);
+const ichonUpper = p => near(p,-1076.7,5100) || near(p,-1003.4,5167.3);
 function ichonLevels(ways) {
   for (const r of ways) {
     if (r.c!==0) continue;
     const a=r.pts[0];
-    if (r.w===10 && ichonUpper(a)) {
-      r.b=true;
-      r.w=5.6;
-    }
     if (near(a,-664.6,5335.7) && r.w===13.5) r.w=12.5;
     if (near(a,-746.5,5297.5)) {
       r.w=8.6;
@@ -555,12 +574,11 @@ function ichonLevels(ways) {
     }
     // 587/588의 빠진 길을 두 차로로 잇고, 지형이 함몰된 곳은 낮은 상판으로 건넌다.
     if (near(a,-903.5,5228) || near(a,-1006.4,5182.8)) {
-      if (near(a,-903.5,5228)) r.pts.push([-973,5198.8],[-1006.4,5182.8]);
-      else {
+      if (near(a,-1006.4,5182.8)) {
         r.pts=[a,[-1095.2,5141.4],[-1103.7,5137.4]];
         ways.push({c:0,w:8.6,o:1,pts:[r.pts.at(-1),[-1120,5129.8],[-1150,5113.6],[-1210,5083.5]]});
       }
-      Object.assign(r,{w:8,b:true,x:true,l:3});
+      Object.assign(r,{w:8.6,b:true,x:true,l:3});
     }
     if (near(a,-1000,5185.8) || near(a,-993.2,5188.8) || near(a,-963.22,5185.35) || near(a,-1032.9,5155.7)) {
       // Retire only the duplicated stubs. Preserve the other way indices
@@ -574,15 +592,6 @@ function ichonGrade(P,Y) {
     const east=near(P[0],-903.5,5228), a=east ? 20.92 : 20.05;
     for (let i=0;i<P.length;i++) Y[i]=a+(P[i][0]-P[0][0])*(east ? .00845 : .008);
     return;
-  }
-  if (!ichonUpper(P[0])) return;
-  // 노선 시작부터 두 청크에 걸친 거리, 처음과 마루에 36 m 완화곡선.
-  let s=near(P[0],-1076.7,5100)?0:99.75;
-  for(let i=0;i<P.length;i++) {
-    if(i) s+=dir(P[i-1],P[i])[2];
-    const t=max(0,min(1,(s-175)/208)), q=s<36?s*s/72:s<98?s-18:98-max(0,134-s)**2/72;
-    Y[i]=s<=175 ? 19.22+7.63*q/98 : 26.85-4.50*t*t*(3-2*t);
-    if(s>380) Y[i]=max(Y[i],ht(...P[i])+.12);
   }
 }
 // The 3 m southern sidewalk of the westbound road projects 65 to 69 cm
@@ -1147,16 +1156,16 @@ function deckAt(x, z, pad, ax, az, bx, bz, ya, yb, hw) {
   const t = max(0,min(1, ((x-ax)*dx + (z-az)*dz)/(dx*dx+dz*dz || 1)));
   if (hypot(x-ax-t*dx,z-az-t*dz) < hw + pad) return ya + t*(yb-ya);
 }
-// 이촌 진입 고가. 원래 지상 도로가 교각 배제 목록에 남아 있어
-// 지하차도와 반대편 차도 양쪽의 여유 공간에만 교각을 놓는다.
+// 이촌 진입 고가. A2 050 너비와 선형은 청크에서, 높이는 구운 종단에서 읽는다.
 function ichonRails(B,P,Y) {
   const end=P.findIndex(p=>p[0]>-770), last=end<0?P.length:end;
   const q=P.slice(0,last), y=Y.slice(0,last), col=TB[15];
   for (const o of [-2.3,2.3]) extrude(B,q,y,[[o-.07,.022],[o+.07,.022]],[.78,.78,.74]);
   const first=q.findIndex(p=>p[0]>-1058), path=q.slice(first), height=y.slice(first);
-  // A2 050은 시내측에서 OSM 중심선보다 우측으로 최대 약 1.9 m 치우친다.
-  extrude(B,path,height,[[-2.98,-.38],[-2.98,.84],[-2.78,.84],[-2.78,-.38]],col);
-  extrude(B,path,height,[[2.79,0],[3.72,0],[3.72,.84],[3.92,.84],[3.92,-.38],[2.79,-.38]],col);
+  for (const side of [-1,1]) {
+    const rim=2.5*side, edge=2.7*side;
+    extrude(B,path,height,[[rim,-.38],[rim,.84],[edge,.84],[edge,-.38]],col);
+  }
   for (const at of [-1024,-960,-926,-890]) {
     const i=q.findIndex(p=>p[0]>=at);
     if(i<1) continue;
@@ -1166,7 +1175,7 @@ function ichonRails(B,P,Y) {
   }
 }
 function buildPiers(B, P, ys, w, wi, eAt, hanHit, onGround) {
-  if (w===5.6 && (ichonUpper(P[0]) || ichonUpper(P[1]))) return ichonRails(B,P,ys);
+  if (w===5 && (ichonUpper(P[0]) || ichonUpper(P[1]))) return ichonRails(B,P,ys);
   piers(B, P, ys, w, (x, z, y, ux, uz) => {
     for (const s of eAt(x,z)) if (s[7] !== wi) {
       const h = deckAt(x,z,1.6,...s);

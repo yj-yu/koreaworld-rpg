@@ -14,7 +14,7 @@ import { alignTables } from '../scripts/lib/map-road-data.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // the signature the game computes (public/carjack/street-traffic.js, scripts/build-road-paint.mjs)
 const roadSig = rs => { let h = 2166136261; for (const r of rs) for (let i = 0; i < r.length; i += 7) h = Math.imul(h ^ Math.round(r[i] * 10), 16777619); return (h >>> 0).toString(36) + ':' + rs.length; };
-const roads = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8')).mapRoads;
+const { mapRoads: roads, mapOW, mapW } = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/chunks/manifest.json'), 'utf8'));
 assert.ok(Array.isArray(roads) && roads.length > 1000, 'manifest.mapRoads');
 const sig = roadSig(roads);
 
@@ -36,7 +36,7 @@ const bad = [];
 for (const { f, w, b } of files) {
   const j = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
   seen.add(f);
-  if (f === 'bus-lane-roads.json') assert.ok(matchingBusLanes(roads, j) === j.v, 'autopilot rejected the current bus lanes');
+  if (f === 'bus-lane-roads.json') assert.ok(matchingBusLanes(roads, j, mapOW, mapW) === j.v, 'autopilot rejected the current bus lanes');
   if (j.sig !== sig) bad.push(`${f} (sig ${j.sig}, map roads ${sig}): rerun ${b}`);
   else if (w && j.v.length !== roads.length * w) bad.push(`${f}: ${j.v.length} values for ${roads.length} roads x ${w}`);
   if (j.n !== undefined) assert.equal(j.n, roads.length, `${f}: n`);
@@ -52,6 +52,7 @@ assert.deepEqual(bad, [], 'per-map-road data built for other map roads');
   const lanes = {sig,v:'4020'}, speed = {n:2,sig,v:'65',s:'oe'};
   const align = (target, limits=speed) => alignTables(m,target,lanes,limits,Uint8Array.of(1,2,36,0,0,180,1));
   assert.equal(align(m).tables[2].v,'00');
+  assert.equal(align({...m,mapW:{0:28}}).tables[2].v,'10','width-only edit rematches bus lanes');
   const {changed,tables} = align(moved);
   assert.deepEqual(changed,[0]);
   assert.ok(tables.every(t => t.sig===roadSig(moved.mapRoads) && t.sig!==sig));

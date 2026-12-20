@@ -57,7 +57,7 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
   function makeOfficer(id) {
     const g = new THREE.Group(), lim = [], n = { o: g, pose: { gesture: 'none', yaw: 0 } };
     g.name = 'police-officer'; scene.add(g);
-    const o = { g, lim, n };
+    const o = { g, lim, n, path: new Float32Array(TRAIL * 2), head: 0, tail: 0, returnMode: '' };
     if (!G().avatar?.makeDouble && !G().ensureAvatar) plainBody(g, lim); // 아바타 관리자가 없는 판(시험, 저사양 대체)
     else loadCitizen(n, id, POLICE_TOP).then(() => { if (n.failed && !n.closed && !lim.length) plainBody(g, lim); });
     return o;
@@ -75,6 +75,17 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
     let bk = tn - 1, bd = Infinity;
     for (let k = max(0, tn - 80); k < tn; k++) { const d = (tX[at(k)] - x) ** 2 + (tZ[at(k)] - z) ** 2; if (d < bd) { bd = d; bk = k; } }
     return bk;
+  }
+
+  // 직선 복귀 도중 추격을 다시 시작하면 이미 돌아온 구간을 뺀다.
+  // 높은 벽에 막혀 되짚을 때는 벽의 이쪽에서 가장 가까운 자기 발자국을 고른다.
+  function trimPath(o, x, z, nx = 0, nz = 0) {
+    let end = o.tail, best = Infinity;
+    for (let k = o.tail - 1; k >= o.head; k--) {
+      const i = at(k) * 2, dx = o.path[i] - x, dz = o.path[i + 1] - z, d = dx * dx + dz * dz;
+      if (d < best && dx * nx + dz * nz >= 0) { best = d; end = k + 1; }
+    }
+    o.tail = end;
   }
 
   function dismount(ag, px, pz) {
@@ -159,6 +170,15 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
       const chase = lvl && onFoot && ag.pursuit;
       let gx, gz, spd = RUN, dP = hypot(px - o.x, pz - o.z);
       if (chase) {
+        // 플레이어가 돌아간 뒤에도 이 경찰관이 직접 통과한 길은 남긴다(1.5 m마다).
+        if (o.returnMode === 'direct') trimPath(o, o.x, o.z);
+        o.returnMode = '';
+        const i = at(o.tail - 1) * 2;
+        if (o.head === o.tail || (o.x - o.path[i]) ** 2 + (o.z - o.path[i + 1]) ** 2 >= 2.25) {
+          const j = at(o.tail++) * 2;
+          o.path[j] = o.x; o.path[j + 1] = o.z;
+          o.head = max(o.head, o.tail - TRAIL);
+        }
         if ((o.losT -= dt) <= 0) {
           o.losT = 0.25;
           const s = dP < (WS.seeR ?? 1000) && abs(py - o.y) < 3 && los(o.x, o.z, px, pz, o.y);
@@ -181,9 +201,18 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
           o.v = 0;
         }
       } else if (carOk) {
-        // 순찰차로 돌아가 탄다
-        gx = cm[4]; gz = cm[6]; spd = lvl ? RUN : WALK * 1.5;
-        if (hypot(gx - o.x, gz - o.z) < (ag.wid || 1.9) / 2 + 0.9) { remove(o); continue; }
+        // 긴 추격 뒤 멀리 주차한 순찰차까지 뛰어간다. 수배가 풀리면
+        // 마지막 8 m는 걷도록 차에 가까워지면서 속도를 줄인다.
+        gx = cm[4]; gz = cm[6];
+        const distance = hypot(gx - o.x, gz - o.z);
+        if (distance < (ag.wid || 1.9) / 2 + 0.9) { remove(o); continue; }
+        spd = lvl ? RUN : min(RUN, WALK * 1.5 + max(0, distance - 8) * .4);
+        o.returnMode ||= 'direct';
+        while (o.returnMode === 'path' && o.tail > o.head) {
+          const i = at(o.tail - 1) * 2, x = o.path[i], z = o.path[i + 1];
+          if ((x - o.x) ** 2 + (z - o.z) ** 2 > 1.44) { gx = x; gz = z; break; }
+          o.tail--;
+        }
       } else {
         // 탈 차가 없으면 걸어서 물러나고 보이지 않을 때 사라진다
         gx = o.x + sin(o.yaw) * 10; gz = o.z + cos(o.yaw) * 10; spd = WALK;
@@ -202,7 +231,13 @@ export function createPoliceFoot({ THREE, scene, heightAt, coll, cops, T, lifeTe
       let up = 0;
       if (coll?.push?.(probe, 0.32, o.y + 0.5)) {
         const bx = probe.x, bz = probe.z; probe.x = fx; probe.z = fz;
-        if (!coll.push(probe, 0.32, o.y + 1.9) && hypot(fx - o.x, fz - o.z) > 1e-3) up = 1; else { probe.x = bx; probe.z = bz; }
+        if (!coll.push(probe, 0.32, o.y + 1.9) && hypot(fx - o.x, fz - o.z) > 1e-3) up = 1; else {
+          probe.x = bx; probe.z = bz;
+          if (!chase && carOk && o.returnMode === 'direct') {
+            trimPath(o, bx, bz, bx - fx, bz - fz);
+            o.returnMode = 'path';
+          }
+        }
       }
       o.x = probe.x; o.z = probe.z;
       const gy = surf(o.x, o.z, o.y + (up ? 1.9 : 0)); o.y += abs(gy - o.y) < (up ? 2 : 1.4) ? (gy - o.y) * min(1, dt * (up ? 6 : 14)) : 0;

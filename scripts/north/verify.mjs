@@ -489,6 +489,7 @@ const local = await loadNorth({ toXZ:xy, scene, land,
     if(name==='north-forecourt.js')return import('../../public/app-ext/north-forecourt.js');
     if(name==='north-park.js')return import('../../public/app-ext/north-park.js');
     if(name==='north-waiting.js')return import('../../public/app-ext/north-waiting.js');
+    if(name==='north-trains.js')return import('../../public/app-ext/north-trains.js');
     if(name==='north-trolley.js')return import('../../public/app-ext/north-trolley.js');
     const {paintHeritage,animateRides,createFountains,postWind}=await import('../../public/app-ext/'+name);
     return {animateRides,createFountains,postWind,paintHeritage(g,cell,lamps,art) {
@@ -1373,6 +1374,109 @@ for(const p of heritage) {
       [15.26,28.97,.6],[17.81,28.97,.045]]);
   }
 
+  if(p.pack==='sports-village'){
+    assert.ok(details.has(p.key)&&p.estimated);
+    assert.ok(counts.get(p.key)[0]<=700*3 && counts.get(p.key)[1]<=15000*3);
+    assert.ok(p.walks.length>=5);
+    const entries={
+      swimmingHall:[67.52,58.63,3.056,[-4.19,0,4.19]],
+      badmintonHall:[43.6,33.17,2.88,[-5.06,0,5.06]],
+      combatHall:[41.07,33.97,1.456,[-4.57,0,4.57]],
+      weightsHall:[55.91,49.071,3.06,[-6.89,-1.635,3.62]]
+    };
+    const [start,end,h,doors]=entries[p.key];
+    const [a,b,roofHeight]={
+      swimmingHall:[7,2,18.04],
+      badmintonHall:[-6,6,18.01],
+      combatHall:[6.36,6,18.39],
+      weightsHall:[-4,8,21.249]
+    }[p.key];
+    const [rx,rz]=world(p,a,b);
+    const roof=nearby.roofAt(rx,rz,p.y+roofHeight+1);
+    assert.ok(Math.abs(roof-p.y-roofHeight)<.06,'Missing roof '+[p.key,roof]);
+    assert.ok(!nearby.push({x:rx,z:rz},.4,roof+.5),'Blocked roof '+p.key);
+    // No anonymous shell behind the new wall. Enter from the pavement
+    // and descend the same stairs again, including the first riser.
+    for(const [u,v] of p.key==='weightsHall'?[[0,10],[1,-41]]:[[0,0]]){
+      const [a,b]=world(p,u,v);
+      const raw=await w.buildChunk(Math.floor(a/500),Math.floor(b/500));
+      assert.ok(!decodeChunk(raw.raw).buildings.some(o=>pointInPoly(a,b,o.pts)));
+      assert.ok(nearby.push({x:a,z:b},.35,p.y+.68));
+    }
+    for(const u of doors)await crossSite(p,nearby,[[u,start,0],[u,end,h]]);
+    if(p.key==='combatHall'){
+      // Keep the round marker on the verge, past the service road.
+      const [a,b]=world(p,12.61,53.74);
+      assert.ok(nearby.push({x:a,z:b},.35,p.y+1.72));
+      const [u,v]=world(p,12.61,60.74);
+      checkKerb(p,traffic,a,b,Math.atan2(u-a,v-b),0);
+    }
+    if(p.key==='weightsHall'){
+      // The approach bends back towards the steps on their east end.
+      const [a,b]=world(p,14.1,55.21),[u,v]=world(p,7.1,55.21);
+      checkKerb(p,traffic,a,b,Math.atan2(u-a,v-b),0);
+      await crossSite(p,nearby,[[40.15,10.192,.66],[32.26,10.192,3.06]]);
+    }
+  }
+  if(p.pack==='chongchun'){
+    assert.ok(details.has(p.key) && p.estimated && grassRanges.has(p.key));
+    const youth=p.key==='chongnyonHotel';
+    const axis=(x,z,degrees)=>(u,v,h=0)=>{
+      const a=degrees*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+      return [x+c*u-s*v,z+s*u+c*v,h];
+    };
+    const enter=youth?axis(-14.365,26.685,46.81):axis(-8.83,-33.42,-173);
+    // A replacement must displace the anonymous extrusion, including
+    // its collision wall, even when the tower is far from the door.
+    for(const [a,b] of youth?[[-19,-14],[13,39]]:[[-9,0],[-43,-21]]){
+      const [u,v]=world(p,a,b);
+      const raw=await w.buildChunk(Math.floor(u/500),Math.floor(v/500));
+      assert.ok(!decodeChunk(raw.raw).buildings.some(o=>pointInPoly(u,v,o.pts)));
+      assert.ok(nearby.push({x:u,z:v},.35,p.y+.65));
+    }
+    // Sample the upper walls as well as the ground floor. Only the
+    // authored flat roof areas should stop a descending player.
+    for(const [a,b,h] of youth?[[-19.5,-10,107],[1.82,-5.39,109],[-40.8,-22.58,109]]
+      :[[-9,4,103],[-13,-5,97]]){
+      const [u,v]=world(p,a,b);
+      assert.ok(nearby.push({x:u,z:v},.6,p.y+65),'Missing high wall '+p.key);
+      assert.ok(!nearby.push({x:u,z:v},.6,p.y+h+1),'Obstructed landing '+p.key);
+      assert.equal(nearby.roofAt(u,v,p.y+h+2),p.y+h);
+    }
+    if(youth){
+      assert.equal(p.walks.length,6);
+      await crossSite(p,nearby,[enter(0,12),enter(0,1.73,.93)]);
+    }else{
+      assert.equal(p.walks.length,2);
+      assert.ok(p.grassEstimated.includes(0) && crowns.has(p.key));
+      await crossSite(p,nearby,[enter(-2.58,3.2),enter(-2.58,.94,.64)]);
+      // Room for a car under the hotel canopy and a walker between
+      // both rows of benches along the sloping garden trellis.
+      for(const v of [2.51,4.1,5.49])await crossSite(p,nearby,[enter(-13,v),enter(13,v)]);
+      const garden=axis(32,-96.18,3.85);
+      for(const z of [-.75,0,.75]){
+        await crossSite(p,nearby,[garden(-16.5,z,-3.031),garden(16.5,z,-4.549)]);
+      }
+    }
+  }
+  if(p.key==='chongsanHomes'){
+    assert.ok(p.estimated && details.has(p.key));
+    assert.equal(p.walks.length,15);
+    assert.ok(grassRanges.has(p.key) && crowns.has(p.key));
+    // Check both wings and both unbuilt corners, then walk between
+    // each door and the lane through the open gates in both directions.
+    for(const [x,z,y,end,low]of [
+      [0,0,.46,14.8,-.905],[40.94,2.06,-1.72,54.65,-2.605],
+      [-34.42,-1.22,2.075,-20.2,.735],[-33.61,-28.34,.61,-20.2,-.101],
+      [1.22,-27.58,-.07,14.8,-.87],
+    ]){
+      for(const [a,b,blocked]of [[-5,4,true],[5,-3,true],[6,3,false],[-5,-5,false]]){
+        const [u,v]=world(p,x+a,z+b);
+        assert.equal(!!nearby.push({x:u,z:v},.35,p.y+y+.51),blocked,'Farm outline '+[x,z,a,b]);
+      }
+      await crossSite(p,nearby,[[x+4.97,z+1.77,y],[end,z+1.77,low]]);
+    }
+  }
   if(p.key==='sunan'){
     const floor=await streetSampler(w,manifest,[world(p,-32,53),world(p,64,53)],local);
     // Walk along each level, sample both edges of the road and measure
@@ -2610,6 +2714,90 @@ await verifyTrolley(local,scene,collider,JSON.parse(inflate('trolley')),requests
   view(24,300);
   assert(!near());
   delete collider.byChunk;
+}
+// Reuse the actual railway renderer, KP page, station deck, crossing
+// controller and optional fleet. A raised kerb once lifted the entire
+// train when the shoulder samples landed on the platform.
+{
+  assert(!requests.includes('north/rail-lines.bin'));
+  assert(!requests.includes('north/rail-cars.bin'));
+  const {createRailways}=await import('../../public/props-ext/railways.js');
+  const p=sites.station,[x,z]=world(p,-52,0);
+  await local.prime(x,z,collider);
+  const arrivals=()=>scene.children.filter(o=>o.name==='KP platform passenger');
+  const visits=()=>requests.filter(v=>v==='north/stop-passengers.bin').length;
+  const initial=visits();
+  local.update(p,new Map(),collider);
+  assert.equal(visits(),initial);
+  displayHour=22;
+  local.update({x,z},new Map(),collider);
+  assert.equal(visits(),initial);
+  displayHour=12;
+  for(let j=0;j<75&&!arrivals().length;j++){
+    local.update({x,z},new Map(),collider);
+    await new Promise(done=>setTimeout(done,8));
+  }
+  assert.equal(visits(),initial+1);
+  assert.equal(arrivals().length,8);
+  for(const {position:q} of arrivals())assert.equal(q.y,local.deck(q.x,q.z));
+  displayHour=22;
+  local.update({x,z},new Map(),collider);
+  assert.equal(arrivals().length,0);
+  displayHour=12;
+  local.update({x,z},new Map(),collider);
+  const platform=local.deck(x,z);
+  assert.ok(Math.abs(platform-p.y-1.028)<.004);
+  const oldWindow=globalThis.window,oldFrame=globalThis.requestAnimationFrame,oldCancel=globalThis.cancelAnimationFrame;
+  globalThis.window=globalThis;
+  globalThis.requestAnimationFrame=()=>0;
+  globalThis.cancelAnimationFrame=()=>{};
+  const current=globalThis.__game.streamer;
+  globalThis.__game.streamer={korea:{north:local}};
+  const rail=createRailways({THREE},scene,(a,b)=>local.deck(a,b)??p.y);
+  const vehicle=key=>scene.getObjectByName('KP regional trains')?.children.find(o=>o.name===key+' near'&&o.visible);
+  try{
+    for(let k=0;k<450&&!vehicle('coach');k++){
+      rail.update(x,z);
+      rail.trains?.tick(0);
+      if(!vehicle('coach'))await new Promise(resolve=>setTimeout(resolve,8));
+    }
+    assert.equal(requests.filter(q=>q==='north/rail-cars.bin').length,1);
+    assert.equal(vehicle('coach')?.count,4);
+    assert.equal(vehicle('electric')?.count,1);
+    const tr=rail.trains,matrix=new THREE.Matrix4();
+    assert.equal(tr.runs.length,0,'A northern line entered the southern train pool');
+    for(const [key,n] of [['six',2],['four',8]]){
+      const trucks=vehicle(key);
+      assert.equal(trucks.count,n);
+      for(let i=0;i<n;i++){
+        trucks.getMatrixAt(i,matrix);
+        const [a,y,b]=matrix.elements.slice(12,15),bed=rail.trackNear(a,b,1.4);
+        assert.ok(bed && Math.abs(bed[2]+.47-y)<.018);
+        assert.ok(platform-y>.29 && platform-y<.33);
+      }
+    }
+    // The existing crossing controller must see the local consist.
+    vehicle('electric').getMatrixAt(0,matrix);
+    const [a,y,b]=matrix.elements.slice(12,15);
+    tr.setCrossings([{x:a,z:b,p:[[a,y,b]],posts:[]}]);
+    tr.tick(.1);
+    assert.equal(tr.shut().length,1);
+    for(let i=0;i<1500&&!vehicle('gondola');i++)tr.tick(.1);
+    assert.ok(vehicle('gondola'));
+    assert.equal(tr.mesh.count,0);
+    tr.setTracks([],[]);
+    assert.equal(scene.getObjectByName('KP regional trains').visible,false);
+    // A late fleet promise cannot replace the empty track set.
+    tr.setTracks([],[],Promise.resolve(()=>assert.fail('Late rail attachment')));
+    tr.setTracks([],[]);
+    await Promise.resolve();
+  }finally{
+    rail.dispose();
+    globalThis.window=oldWindow;
+    globalThis.requestAnimationFrame=oldFrame;
+    globalThis.cancelAnimationFrame=oldCancel;
+    globalThis.__game.streamer=current;
+  }
 }
 local.dispose();
 await Promise.resolve();

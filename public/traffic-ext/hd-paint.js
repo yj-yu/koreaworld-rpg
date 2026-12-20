@@ -190,6 +190,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
   const vertices = new Map(), ring = new Int32Array(8), touched = [];
   const out = { pos:[], norm:[], col:[], uv:[], detail:[], idx:[] };
   let serial = 0, phase = 0, adjust = 0;
+  let displaced=false, edgeTaper=false;
   const outgoing=new Map();
   // Interpolate the signed road UV at the clipped polygon's centroid. A
   // taper can traverse multiple dividers, and survey direction is arbitrary.
@@ -203,10 +204,14 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     const span=one ? max(2.8,2*half-1) : max(2.2,half-.5);
     const count=(code-floor(code))*32 || max(1,floor(span/(one?3.2:3.15)+.35));
     const across=one ? ac+half-.5 : abs(ac), nr=Math.round(across*count/span);
-    // A displaced survey can put two parallel broken lines in the same
-    // lane. Keep the road's own evenly spaced dashes for that entire
-    // marking. Tapers can legitimately travel between lanes.
-    if(parallelDash && (nr<1 || nr>=count || abs(across-nr*span/count)>.35))return -1;
+    // Always reject misplaced parallel lines. On a two-way road with
+    // a single divider per side, defer skewed dashes until all clipped
+    // faces have been checked for a taper through the edge stripe.
+    const singleSlot=n && !(code&15) && count===2;
+    if ((parallelDash || singleSlot) && (nr<1 || nr>=count || abs(across-nr*span/count)>.35)) {
+      if (parallelDash || nr<1) return -1;
+      displaced=true;
+    }
     // A skewed white survey can cross a fixed edge or bus stripe even
     // when its midpoint is inside the road. Restrict the test to painted
     // parts of the clipped centreline. Preserve gaps and interior tapers.
@@ -223,13 +228,17 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
       const gx=du*fz-dv*bz, gz=dv*bx-du*fx, rate=(gx*ux+gz*uz)/(1+adjust);
       const u0=5*uv[2*a]+(x-ax)*gx+(z-az)*gz-rate*(phase+hdp*(1+adjust));
       const from=phase+(lo+hdp)*(1+adjust), to=phase+(hi+hdp)*(1+adjust);
+      // A crossing can lie on just one face of a long stroke. Any
+      // painted overlap still rejects the entire stroke below.
+      const edge=half-.52;
+      if (singleSlot && from<to && (abs(u0+from*rate)<edge)!==(abs(u0+to*rate)<edge)) edgeTaper=true;
       for (let k=floor(from/8)*8; k<to; k+=8) {
         const start=max(from,k), end=min(to,k+3);
         if (end-start<1e-6) continue;
         const u=u0+start*rate, v=u0+end*rate;
         const left=u*v<=0 ? 0 : min(abs(u),abs(v)), right=max(abs(u),abs(v));
         // Shader half widths plus the single white stripe's .08 m.
-        if (right>half-.52-.165 && left<half-.52+.165) return -1;
+        if (right>edge-.165 && left<edge+.165) return -1;
         if ((code&2) && !(code&8) && count>=2 && ((code&4) || half>=6.5)) {
           const curb=code&4, bus=curb ? span-span/count : span/count, width=curb?.155:.265;
           if ((one ? min(u,v)+half-.5 : left)<bus+width &&
@@ -324,6 +333,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
     const stop=detail===3 && !mask;
     const start = out.detail.length, startI=out.idx.length;
     vertices.clear(); touched.length=0;
+    displaced=edgeTaper=false;
     let area=0, lo=Infinity, hi=-Infinity, invalid=false;
     const local = (j,k) => {
       const dx = p[3*j]-x, dz = p[3*j+2]-z;
@@ -424,6 +434,7 @@ export function applyHdPaint(road, hd, deckStart, bridges=[], remove=new Set(), 
         }
       }
     }
+    if (displaced && !edgeTaper) invalid=true;
     const ratio = area/(4*hw*hdp);
     if (mask && !invalid && abs(ratio-1)<1e-6 && out.detail.length>start+4)
       planarStripe(start,startI,x,z,ux,uz,hw,hdp);

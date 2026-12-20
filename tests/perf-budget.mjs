@@ -525,7 +525,7 @@ def attribute_spikes(res, evs, complete):
             gc_ms = union_ms(gc.get(thread, []), start, end)
             attributed = min(wall, max(0.0, cpu - gc_ms))
         # Missing or ambiguous thread time is always charged at full wall cost.
-        res["legs"][li]["spikes"].append({"wallMs": round(wall, 3), "commitCpuMs": cpu,
+        res["legs"][li]["spikes"].append({"invocation": name, "wallMs": round(wall, 3), "commitCpuMs": cpu,
                                           "gcMs": gc_ms, "attributedMs": round(attributed, 3)})
     for leg in res["legs"]:
         maximum = leg["maxCommitMs"]
@@ -540,7 +540,7 @@ def check_spike_matching():
     # shorter real CPU overrun must still fail even when its trace is partial.
     events, measures = [], []
     for seq, (wall, cpu) in enumerate(((3.3, 260), (2.4, 2200), (2, 1900))):
-        name = "commit-spike-0:" + str(seq)
+        name = "commit-spike-0:" + ("swap" if seq == 1 else "") + str(seq)
         t = 1000 + seq * 4000
         measures.append([name, wall])
         events.extend([dict(pid=1, tid=2, name=name + "/start", ts=t + 130, tts=t),
@@ -548,6 +548,7 @@ def check_spike_matching():
     def check(evs, complete=True):
         result = {"legs": [{"maxCommitMs": 3.3}], "measures": measures, "markCount": 6}
         attribute_spikes(result, evs, complete)
+        assert result["legs"][0]["spikes"][1]["invocation"] == "commit-spike-0:swap1"
         return result["traced"], [s["attributedMs"] for s in result["legs"][0]["spikes"]]
     assert check(events) == (True, [0.26, 2.2, 1.9])
     assert check(events[:2] + events[4:]) == (False, [0.26, 2.4, 1.9])

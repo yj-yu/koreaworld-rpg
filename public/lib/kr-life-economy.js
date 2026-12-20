@@ -4,6 +4,9 @@
 // 외식 물가 mealIdx(서울 1): 한국소비자원 참가격 외식비(국가데이터처 조사) 2026년 8월분 시도별 8개 메뉴(냉면, 비빔밥, 김치찌개 백반,
 //   삼겹살 200 g 환산, 자장면, 삼계탕, 칼국수, 김밥)를 서울 값으로 나눈 기하평균(소수 둘째 자리). 세종은 조사에 없어 대전, 충남 평균(추정),
 //   강남권은 조사에 없음(추정). 조사 업소가 시도마다 달라 단순 비교에 한계가 있다고 소비자원이 밝힘
+// 생활비 배율 costIdx(전국 1, 가구 소비지출 hhSpend에 곱함): 2024 지역소득(잠정, 국가데이터처 2025-12) 시도별 민간소비(가계 및
+//   가계봉사 비영리단체, 명목)를 추계인구로 나눈 1인당 민간소비의 전국 대비(소수 둘째 자리). 서울 287만 원, 전국 240만 원, 전남 211만 원.
+//   지역 안에서 쓴 돈 기준이라 관광객이 쓴 돈이 섞인다(제주, 서울이 조금 높게 나옴). 강남권은 조사에 없어 어림(추정)
 export const REGIONS = {
   gangnam: {
     id: 'gangnam', label: '서울 강남권', platePrefix: '서울',
@@ -13,31 +16,31 @@ export const REGIONS = {
   },
   seoul: {
     id: 'seoul', label: '서울', platePrefix: '서울',
-    costIdx: 1.16, mealIdx: 1.00, rentIdx: 1.00, housingShare: 0.18, climate: 'cold',
+    costIdx: 1.20, mealIdx: 1.00, rentIdx: 1.00, housingShare: 0.18, climate: 'cold',
     transit: { distSub: true, sub: 1550, bus: 1500, earlyPct: 0.2, taxiBase: 4800, taxiBaseM: 1600, taxiStepM: 131, taxiStep: 100, nightPeak: 1.4 },
     lat: 37.5665, lon: 126.978,
   },
   gyeonggi: {
     id: 'gyeonggi', label: '경기', platePrefix: '경기',
-    costIdx: 1.02, mealIdx: 0.93, rentIdx: 0.78, housingShare: 0.15, climate: 'cold',
+    costIdx: 0.99, mealIdx: 0.93, rentIdx: 0.78, housingShare: 0.15, climate: 'cold',
     transit: { distSub: true, sub: 1550, bus: 1650, earlyPct: 0.2, taxiBase: 4800, taxiBaseM: 1600, taxiStepM: 131, taxiStep: 100, nightPeak: 1.2, night: [[23, 24, 1.3], [0, 4, 1.3]] },
     lat: 37.4574, lon: 127.0585,
   },
   incheon: {
     id: 'incheon', label: '인천', platePrefix: '인천',
-    costIdx: 0.96, mealIdx: 0.90, rentIdx: 0.72, housingShare: 0.14, climate: 'cold',
+    costIdx: 0.92, mealIdx: 0.90, rentIdx: 0.72, housingShare: 0.14, climate: 'cold',
     transit: { distSub: true, sub: 1550, bus: 1500, earlyPct: 0.2, taxiBase: 4800, taxiBaseM: 1600, taxiStepM: 135, taxiStep: 100, nightPeak: 1.2, night: [[22, 23, 1.2], [23, 24, 1.4], [0, 2, 1.4], [2, 4, 1.2]] },
     lat: 37.5081, lon: 126.6346,
   },
   busan: {
     id: 'busan', label: '부산', platePrefix: '부산',
-    costIdx: 0.99, mealIdx: 0.90, rentIdx: 0.70, housingShare: 0.13, climate: 'warm',
+    costIdx: 1.00, mealIdx: 0.90, rentIdx: 0.70, housingShare: 0.13, climate: 'warm',
     transit: { sub: 1600, bus: 1550, earlyPct: 0, taxiBase: 4800, taxiBaseM: 2000, taxiStepM: 132, taxiStep: 100, nightPeak: 1.2, night: [[23, 24, 1.2], [0, 2, 1.3], [2, 4, 1.2]] },
     lat: 35.1427, lon: 129.0597,
   },
   daegu: {
     id: 'daegu', label: '대구', platePrefix: '대구',
-    costIdx: 0.98, mealIdx: 0.89, rentIdx: 0.68, housingShare: 0.125, climate: 'mild',
+    costIdx: 0.95, mealIdx: 0.89, rentIdx: 0.68, housingShare: 0.125, climate: 'mild',
     transit: { sub: 1500, bus: 1500, earlyPct: 0, taxiBase: 4500, taxiBaseM: 1700, taxiStepM: 125, taxiStep: 100, nightPeak: 1.2, night: [[23, 24, 1.2], [0, 2, 1.3], [2, 4, 1.2]] },
     lat: 35.869, lon: 128.6181,
   },
@@ -55,26 +58,26 @@ export const REGIONS = {
   },
   ulsan: {
     id: 'ulsan', label: '울산', platePrefix: '울산',
-    costIdx: 1.07, mealIdx: 0.91, rentIdx: 0.76, housingShare: 0.13, climate: 'warm',
+    costIdx: 1.01, mealIdx: 0.91, rentIdx: 0.76, housingShare: 0.13, climate: 'warm',
     transit: { sub: 1500, bus: 1500, earlyPct: 0, taxiBase: 4500, taxiBaseM: 2000, taxiStepM: 125, taxiStep: 100, nightPeak: 1.2, night: [[22, 24, 1.2], [0, 4, 1.2]] },
     lat: 35.5216, lon: 129.3821,
   },
   sejong: {
     id: 'sejong', label: '세종', platePrefix: '세종',
-    costIdx: 1.03, mealIdx: 0.91, rentIdx: 0.80, housingShare: 0.145, climate: 'mild',
+    costIdx: 1.04, mealIdx: 0.91, rentIdx: 0.80, housingShare: 0.145, climate: 'mild',
     // 중형택시 4,000원, 97 m당 100원(2024-08-01, KPI뉴스 2024-07-26; 참가격 2026-07 세종 4,000원과 같음). 기본거리는 기사에 없어 그대로(추정)
     transit: { sub: 1500, bus: 1400, earlyPct: 0, taxiBase: 4000, taxiBaseM: 1800, taxiStepM: 97, taxiStep: 100, nightPeak: 1.2 },
     lat: 36.4801, lon: 127.289,
   },
   gangwon: {
     id: 'gangwon', label: '강원', platePrefix: '강원',
-    costIdx: 0.86, mealIdx: 0.89, rentIdx: 0.62, housingShare: 0.105, climate: 'cold',
+    costIdx: 0.92, mealIdx: 0.89, rentIdx: 0.62, housingShare: 0.105, climate: 'cold',
     transit: { sub: 1500, bus: 1400, earlyPct: 0, taxiBase: 4600, taxiBaseM: 2000, taxiStepM: 131, taxiStep: 100, nightPeak: 1.2 },
     lat: 37.7025, lon: 128.5468,
   },
   chungbuk: {
     id: 'chungbuk', label: '충북', platePrefix: '충북',
-    costIdx: 0.84, mealIdx: 0.85, rentIdx: 0.62, housingShare: 0.105, climate: 'cold',
+    costIdx: 0.92, mealIdx: 0.85, rentIdx: 0.62, housingShare: 0.105, climate: 'cold',
     // next: 바뀌는 요금(from 한국 날짜부터 덮어씀). 충북 중형택시 4,000 -> 4,700원, 거리 단위 127 -> 125 m (아이뉴스24 2026-11-24, 12월 19일쯤 시행 예정이라 날짜는 추정)
     // 시내, 농어촌버스 일반형 현금 1,500 -> 1,700원, 카드 할인 100 -> 50원(2024-11-23 예정 보도, KPI뉴스 2024-10-25)이라 카드 1,650원(추정)
     transit: { sub: 1500, bus: 1650, earlyPct: 0, taxiBase: 4000, taxiBaseM: 1800, taxiStepM: 127, taxiStep: 100, nightPeak: 1.2, next: { from: '2026-12-19', taxiBase: 4700, taxiStepM: 125 } },
@@ -82,13 +85,13 @@ export const REGIONS = {
   },
   chungnam: {
     id: 'chungnam', label: '충남', platePrefix: '충남',
-    costIdx: 0.86, mealIdx: 0.89, rentIdx: 0.63, housingShare: 0.105, climate: 'mild',
+    costIdx: 0.90, mealIdx: 0.89, rentIdx: 0.63, housingShare: 0.105, climate: 'mild',
     transit: { sub: 1550, bus: 1400, earlyPct: 0, taxiBase: 4000, taxiBaseM: 1400, taxiStepM: 131, taxiStep: 100, nightPeak: 1.2 },
     lat: 36.5853, lon: 126.8056,
   },
   jeonbuk: {
     id: 'jeonbuk', label: '전북', platePrefix: '전북',
-    costIdx: 0.83, mealIdx: 0.92, rentIdx: 0.60, housingShare: 0.10, climate: 'mild',
+    costIdx: 0.88, mealIdx: 0.92, rentIdx: 0.60, housingShare: 0.10, climate: 'mild',
     // 시내버스 어른 카드 1,650원: 전주 현금 1,500 -> 1,700원(2025-08-01, 세계일보 2025-07-31), 카드 50원 할인. 도 소비자정책위 결정이라 다른 시군도 같게 봄(추정)
     // 중형택시 4,300원 2 km, 134 m당 100원(2023-08-01, 쿠키뉴스 2023-07-25)
     transit: { sub: 1500, bus: 1650, earlyPct: 0, taxiBase: 4300, taxiBaseM: 2000, taxiStepM: 134, taxiStep: 100, nightPeak: 1.2 },
@@ -96,21 +99,21 @@ export const REGIONS = {
   },
   jeonnam: {
     id: 'jeonnam', label: '전남', platePrefix: '전남',
-    costIdx: 0.83, mealIdx: 0.86, rentIdx: 0.60, housingShare: 0.10, climate: 'warm',
+    costIdx: 0.88, mealIdx: 0.86, rentIdx: 0.60, housingShare: 0.10, climate: 'warm',
     // 시내버스: 목포, 여수, 순천, 광양 약 1,600원, 나주 1,450원, 군 지역은 950원부터 무료까지(아시아경제 2026-07-08). 도시 값 1,600원(추정)
     transit: { sub: 1500, bus: 1600, earlyPct: 0, taxiBase: 4300, taxiBaseM: 2000, taxiStepM: 130, taxiStep: 100, nightPeak: 1.2 },
     lat: 34.8356, lon: 127.0363,
   },
   gyeongbuk: {
     id: 'gyeongbuk', label: '경북', platePrefix: '경북',
-    costIdx: 0.82, mealIdx: 0.87, rentIdx: 0.58, housingShare: 0.10, climate: 'cold',
+    costIdx: 0.92, mealIdx: 0.87, rentIdx: 0.58, housingShare: 0.10, climate: 'cold',
     // 중형택시 4,500원 1.7 km, 128 m당 100원(2025-12-10 시행, 경북매일 2025-12-04)
     transit: { sub: 1500, bus: 1400, earlyPct: 0, taxiBase: 4500, taxiBaseM: 1700, taxiStepM: 128, taxiStep: 100, nightPeak: 1.2 },
     lat: 36.5376, lon: 129.2621,
   },
   gyeongnam: {
     id: 'gyeongnam', label: '경남', platePrefix: '경남',
-    costIdx: 0.92, mealIdx: 0.90, rentIdx: 0.62, housingShare: 0.11, climate: 'warm',
+    costIdx: 0.94, mealIdx: 0.90, rentIdx: 0.62, housingShare: 0.11, climate: 'warm',
     // 시내버스: 창원 2025-08-01부터 200원 올라(아시아경제 2025-07-10) 카드 1,450 -> 1,650원으로 봄(추정, 다른 시군도 같게)
     // 중형택시 4,600원, 128 m당 100원(창원 등 7개 시 2026-07-01, 도 상한 4,600원, 서울신문 2026-06-29; 군 지역은 단순화로 같게, 기본거리는 그대로 추정)
     transit: { sub: 1500, bus: 1650, earlyPct: 0, taxiBase: 4600, taxiBaseM: 2000, taxiStepM: 128, taxiStep: 100, nightPeak: 1.2 },
@@ -118,7 +121,7 @@ export const REGIONS = {
   },
   jeju: {
     id: 'jeju', label: '제주', platePrefix: '제주',
-    costIdx: 0.96, mealIdx: 0.94, rentIdx: 0.72, housingShare: 0.13, climate: 'warm',
+    costIdx: 1.02, mealIdx: 0.94, rentIdx: 0.72, housingShare: 0.13, climate: 'warm',
     transit: { sub: 1500, bus: 1150, earlyPct: 0, taxiBase: 4300, taxiBaseM: 2000, taxiStepM: 126, taxiStep: 100, nightPeak: 1.2, night: [[23, 24, 1.2], [0, 4, 1.2]] },
     lat: 33.4094, lon: 126.5657,
   },

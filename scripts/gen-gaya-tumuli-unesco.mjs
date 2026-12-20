@@ -1,3 +1,5 @@
+import { addGayaRidge } from './lib/gaya-ridges.mjs';
+import { markHeritageGlb } from './lib/heritage-watermark.mjs';
 // Procedural GLB + CC-BY-SA-4.0 manifest + batch generator for Wave G Batch G2:
 // Gaya Tumuli UNESCO World Heritage Parks (5 sites, completes 7/7 Gaya Tumuli UNESCO):
 // 1. gimhae-daeseongdong-tumuli (Gimhae Daeseong-dong Tumuli Park)
@@ -7,15 +9,13 @@
 // 5. changnyeong-gyodong-tumuli (Changnyeong Gyo-dong & Songhyeon-dong Tumuli Park)
 //
 // Zero runtime JS overhead: strictly 2 draw calls (*_panel + *_glow), 0 textures,
-// < 100 KB quantized GLB (Float32 POSITION, Int8 NORMAL, Uint8 COLOR_0, KHRMeshQuantization),
+// < 100 KB quantized GLB (Int16 POSITION, Int8 NORMAL, Uint8 COLOR_0, KHRMeshQuantization),
 // deep closed hillside skirts (minY <= -6.0 m), fl2 = 0, >= 22 mm Z-fighting separation.
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { NodeIO } from '@gltf-transform/core';
-import { KHRMeshQuantization } from '@gltf-transform/extensions';
 import {
   BUCKET,
   PALETTE,
@@ -27,7 +27,6 @@ import {
   addStrut,
   addPolyFrustum,
   addBlob,
-  addTumulusMound,
   addTerrainPlinthSkirt,
   latLonToXZ,
   sampleDemPoints,
@@ -79,60 +78,8 @@ const GAYA_PAL = Object.freeze({
 });
 
 // ============================================================================
-// 1. Lean Quantization Packer & Shared Watertight 3D Architectural Helpers
+// 1. Shared Watertight 3D Architectural Helpers
 // ============================================================================
-
-async function packLeanGlb(outPath) {
-  const io = new NodeIO().registerExtensions([KHRMeshQuantization]);
-  const doc = await io.read(outPath);
-  doc.createExtension(KHRMeshQuantization).setRequired(true);
-  for (const mesh of doc.getRoot().listMeshes()) {
-    for (const prim of mesh.listPrimitives()) {
-      const posAcc = prim.getAttribute('POSITION');
-      const normAcc = prim.getAttribute('NORMAL');
-      const colAcc = prim.getAttribute('COLOR_0');
-      const idxAcc = prim.getIndices();
-      const pos = posAcc.getArray();
-      const norm = normAcc.getArray();
-      const col = colAcc.getArray();
-      const idx = idxAcc.getArray();
-      const vMap = new Map();
-      const newPos = [];
-      const newNorm = [];
-      const newCol = [];
-      const newIdx = [];
-      for (let i = 0; i < idx.length; i++) {
-        const vi = idx[i] * 3;
-        const px = pos[vi];
-        const py = pos[vi + 1];
-        const pz = pos[vi + 2];
-        const nx = Math.max(-127, Math.min(127, Math.round(norm[vi] * 127)));
-        const ny = Math.max(-127, Math.min(127, Math.round(norm[vi + 1] * 127)));
-        const nz = Math.max(-127, Math.min(127, Math.round(norm[vi + 2] * 127)));
-        const cr = Math.round(Math.min(1, Math.max(0, col[vi])) * 255);
-        const cg = Math.round(Math.min(1, Math.max(0, col[vi + 1])) * 255);
-        const cb = Math.round(Math.min(1, Math.max(0, col[vi + 2])) * 255);
-        const key = `${px.toFixed(4)},${py.toFixed(4)},${pz.toFixed(4)}|${nx},${ny},${nz}|${cr},${cg},${cb}`;
-        let ni = vMap.get(key);
-        if (ni === undefined) {
-          ni = newPos.length / 3;
-          vMap.set(key, ni);
-          newPos.push(px, py, pz);
-          newNorm.push(nx, ny, nz);
-          newCol.push(cr, cg, cb);
-        }
-        newIdx.push(ni);
-      }
-      posAcc.setArray(new Float32Array(newPos));
-      normAcc.setArray(new Int8Array(newNorm)).setNormalized(true);
-      colAcc.setArray(new Uint8Array(newCol)).setNormalized(true);
-      const IndexArr = newPos.length / 3 > 65535 ? Uint32Array : Uint16Array;
-      idxAcc.setArray(new IndexArr(newIdx));
-    }
-  }
-  await io.write(outPath, doc);
-  return fs.statSync(outPath).size;
-}
 
 function makeXf(cx, cz, ry = 0) {
   const c = Math.cos(ry);
@@ -843,7 +790,7 @@ function addGroundedBroadleaf(b, {
     x, y: crownY + 0.20 * s, z,
     rx: 2.10 * s, ry: 1.24 * s, rz: 1.98 * s,
     shadeHex: cShade, midHex: cMid, sunHex: cSun,
-    jit: 0.12, sub: 0, flattenBottom: 0.70, seed: seed + 17,
+    jit: 0.29, sub: 1, flattenBottom: 0.68, seed: seed + 17,
   });
 
   const a0 = rng() * 0.7;
@@ -864,7 +811,7 @@ function addGroundedBroadleaf(b, {
       x: tip[0], y: tip[1] + 0.12 * s, z: tip[2],
       rx: lb.rx * s, ry: lb.ry * s, rz: lb.rz * s,
       shadeHex: cShade, midHex: cMid, sunHex: cSun,
-      jit: 0.12, sub: 0, flattenBottom: 0.70, seed: seed + 43 + i * 31,
+      jit: 0.31, sub: 1, flattenBottom: 0.65, seed: seed + 43 + i * 31,
     });
   }
 }
@@ -962,7 +909,7 @@ function addPaljakParkShelter(b, {
 async function buildGimhaeDaeseongdong() {
   const b = createHeritageBuilder({
     matteOpts: { rough: 0.74, metal: 0.06 },
-    emissive: [0.95, 0.80, 0.46],
+    emissive: [0.46, 0.31, 0.13],
     seed: 7201,
   });
 
@@ -974,31 +921,7 @@ async function buildGimhaeDaeseongdong() {
     batter: 0.60, courses: 3, topSurface: true,
   });
 
-  // 2) 4 Overlapping Geumgwan Gaya Royal Tumuli along Emerald Ridge
-  // Overlapping Mound B omits baseCurb to guarantee 0 curb Z-fighting!
-  addTumulusMound(b, {
-    x: -5.4, z: -6.0, y: 0.0, rx: 7.4, rz: 6.7, h: 6.2,
-    exponent: 0.74, segs: 16, rings: 5, baseCurb: true, curbH: 0.44,
-    grassHex: GAYA_PAL.turfRichMid, sunHex: GAYA_PAL.turfRichSun, shadeHex: GAYA_PAL.turfRichShade,
-    curbHex: GAYA_PAL.graniteMid, seed: 7211,
-  });
-  addTumulusMound(b, {
-    x: 4.0, z: -6.8, y: 0.0, rx: 6.2, rz: 5.7, h: 5.3,
-    exponent: 0.75, segs: 16, rings: 5, baseCurb: false,
-    grassHex: '#59773b', sunHex: '#73914a', shadeHex: '#3d5628', seed: 7212,
-  });
-  addTumulusMound(b, {
-    x: -11.4, z: 1.0, y: 0.0, rx: 4.4, rz: 4.1, h: 3.8,
-    exponent: 0.76, segs: 14, rings: 5, baseCurb: true, curbH: 0.36,
-    grassHex: GAYA_PAL.turfRichMid, sunHex: GAYA_PAL.turfRichSun, shadeHex: GAYA_PAL.turfRichShade,
-    curbHex: GAYA_PAL.graniteLight, seed: 7213,
-  });
-  addTumulusMound(b, {
-    x: 11.4, z: -3.8, y: 0.0, rx: 4.5, rz: 4.2, h: 4.0,
-    exponent: 0.76, segs: 14, rings: 5, baseCurb: true, curbH: 0.38,
-    grassHex: '#4f6c36', sunHex: '#6c8a47', shadeHex: '#364d24',
-    curbHex: GAYA_PAL.graniteMid, seed: 7214,
-  });
+  addGayaRidge(b, 'daeseongdong');
 
   // 3) Glass-and-Stone Excavation Exhibition Pavilion (Tomb No. 29/88 Display Hall)
   const exCx = 8.0, exCz = 6.8, exHX = 5.4, exHZ = 3.2;
@@ -1033,12 +956,12 @@ async function buildGimhaeDaeseongdong() {
   // Solid 3D glass curtain wall + warm recessed exhibition glow boxes on south (+Z) & west (-X)
   addSolidCurtainWall(b, {
     u0: exCx - exHX + 0.70, u1: exCx + exHX - 0.70, y0: 0.65, y1: 3.75,
-    wallCoord: exCz + exHZ - 0.20, face: '+z', bays: 4, floors: 1,
+    wallCoord: exCz + exHZ - 0.20, face: "+z", bays: 7, floors: 2, litMask: (f,i) => f===0 ? i===2 || i===4 : i%2===1,
     mullionHex: GAYA_PAL.bronzeDark, glassHex: GAYA_PAL.glassCool, glowHex: GAYA_PAL.glowExhibit,
   });
   addSolidCurtainWall(b, {
     u0: exCz - exHZ + 0.65, u1: exCz + exHZ - 0.65, y0: 0.75, y1: 3.75,
-    wallCoord: exCx - exHX + 0.25, face: '-x', bays: 2, floors: 1,
+    wallCoord: exCx - exHX + 0.25, face: "-x", bays: 3, floors: 2, litMask: (f,i) => f===0 && i===1,
     mullionHex: GAYA_PAL.bronzeDark, glassHex: GAYA_PAL.glassCool, glowHex: GAYA_PAL.glowExhibit,
   });
 
@@ -1079,8 +1002,9 @@ async function buildGimhaeDaeseongdong() {
   addGroundedPine(b, { x: 0.8, z: -13.6, y: 0.0, scale: 1.18, leanX: 0.30, leanZ: -0.25, seed: 7235 });
 
   const outPath = path.join(REPO_ROOT, 'public/models/heroes/gimhae-daeseongdong-tumuli.glb');
-  const stats = await exportHeritageGlb(b, { prefix: 'gimhae_daeseongdong', outPath });
-  stats.bytes = await packLeanGlb(outPath);
+  const stats = await exportHeritageGlb(b, { prefix: 'gimhae_daeseongdong', outPath, millimetres: true });
+  stats.bytes = markHeritageGlb('gimhae-daeseongdong-tumuli', outPath);
+
   return stats;
 }
 
@@ -1091,7 +1015,7 @@ async function buildGimhaeDaeseongdong() {
 async function buildHapcheonOkjeon() {
   const b = createHeritageBuilder({
     matteOpts: { rough: 0.74, metal: 0.06 },
-    emissive: [0.95, 0.80, 0.46],
+    emissive: [0.46, 0.31, 0.13],
     seed: 7301,
   });
 
@@ -1107,37 +1031,7 @@ async function buildHapcheonOkjeon() {
   addBox(b, -17.0, 16.4, 0.0, 0.56, -13.6, -1.6, GAYA_PAL.graniteMid, BUCKET.MATTE);
   addBox(b, -16.8, 16.2, 0.56, 0.62, -13.4, -1.8, GAYA_PAL.plinthLawn, BUCKET.MATTE);
 
-  // Linear chain of 4 prominent ridge tumuli + 1 south-west spur mound (5 total, distinct curbs, zero overlap)
-  addTumulusMound(b, {
-    x: -12.6, z: -7.8, y: 0.62, rx: 3.9, rz: 3.8, h: 4.1,
-    exponent: 0.74, segs: 12, rings: 4, baseCurb: false,
-    grassHex: GAYA_PAL.turfRichMid, sunHex: GAYA_PAL.turfRichSun, shadeHex: GAYA_PAL.turfRichShade,
-    seed: 7311,
-  });
-  addTumulusMound(b, {
-    x: -4.8, z: -7.4, y: 0.62, rx: 4.8, rz: 4.6, h: 5.5,
-    exponent: 0.72, segs: 14, rings: 4, baseCurb: true, curbH: 0.42,
-    grassHex: '#56743a', sunHex: '#719049', shadeHex: '#3a5327',
-    curbHex: GAYA_PAL.graniteMid, seed: 7312,
-  });
-  addTumulusMound(b, {
-    x: 4.4, z: -7.6, y: 0.62, rx: 4.5, rz: 4.4, h: 5.1,
-    exponent: 0.73, segs: 14, rings: 4, baseCurb: true, curbH: 0.36,
-    grassHex: GAYA_PAL.turfRichMid, sunHex: GAYA_PAL.turfRichSun, shadeHex: GAYA_PAL.turfRichShade,
-    curbHex: GAYA_PAL.graniteLight, seed: 7313,
-  });
-  addTumulusMound(b, {
-    x: 12.2, z: -7.8, y: 0.62, rx: 3.7, rz: 3.6, h: 3.9,
-    exponent: 0.75, segs: 12, rings: 4, baseCurb: false,
-    grassHex: '#4f6d36', sunHex: '#6a8945', shadeHex: '#374e24',
-    seed: 7314,
-  });
-  addTumulusMound(b, {
-    x: -11.4, z: 5.2, y: 0.0, rx: 4.4, rz: 4.1, h: 4.0,
-    exponent: 0.75, segs: 12, rings: 4, baseCurb: true, curbH: 0.36,
-    grassHex: GAYA_PAL.turfRichMid, sunHex: GAYA_PAL.turfRichSun, shadeHex: GAYA_PAL.turfRichShade,
-    curbHex: GAYA_PAL.graniteLight, seed: 7315,
-  });
+  addGayaRidge(b, 'okjeon');
 
   // 3) Octagonal Wooden Hilltop Jeongja Lookout Pavilion on Elevated Granite Overlook (SE)
   addBox(b, 5.0, 14.2, 0.0, 0.56, 1.8, 10.6, GAYA_PAL.graniteDark, BUCKET.MATTE);
@@ -1186,8 +1080,9 @@ async function buildHapcheonOkjeon() {
   addGroundedPine(b, { x: 15.4, z: 11.4, y: 0.0, scale: 1.30, leanX: -0.45, leanZ: -0.20, seed: 7334 });
 
   const outPath = path.join(REPO_ROOT, 'public/models/heroes/hapcheon-okjeon-tumuli.glb');
-  const stats = await exportHeritageGlb(b, { prefix: 'hapcheon_okjeon', outPath });
-  stats.bytes = await packLeanGlb(outPath);
+  const stats = await exportHeritageGlb(b, { prefix: 'hapcheon_okjeon', outPath, millimetres: true });
+  stats.bytes = markHeritageGlb('hapcheon-okjeon-tumuli', outPath);
+
   return stats;
 }
 
@@ -1198,7 +1093,7 @@ async function buildHapcheonOkjeon() {
 async function buildGoseongSonghakdong() {
   const b = createHeritageBuilder({
     matteOpts: { rough: 0.74, metal: 0.06 },
-    emissive: [0.95, 0.80, 0.46],
+    emissive: [0.46, 0.31, 0.13],
     seed: 7401,
   });
 
@@ -1211,43 +1106,10 @@ async function buildGoseongSonghakdong() {
   });
 
   // 2) Iconic Tomb No. 1 Three-Lobed Coalesced Mega-Mound on Unified Dressed Granite Terrace
-  // All 3 coalesced lobes use baseCurb: false so there is ZERO curb Z-fighting!
   addBox(b, -15.2, 6.8, 0.0, 0.36, -13.4, 2.0, GAYA_PAL.graniteMid, BUCKET.MATTE);
   addBox(b, -15.0, 6.6, 0.36, 0.42, -13.2, 1.8, GAYA_PAL.plinthLawn, BUCKET.MATTE);
 
-  // Central main dome of Tomb No. 1
-  addTumulusMound(b, {
-    x: -4.0, z: -6.2, y: 0.42, rx: 7.0, rz: 6.4, h: 6.5,
-    exponent: 0.72, segs: 16, rings: 5, baseCurb: false,
-    grassHex: GAYA_PAL.turfCoastalMid, sunHex: GAYA_PAL.turfCoastalSun, shadeHex: GAYA_PAL.turfCoastalShade,
-    seed: 7411,
-  });
-  // West-south projecting keyhole-like lobe of Tomb No. 1
-  addTumulusMound(b, {
-    x: -10.0, z: -2.6, y: 0.42, rx: 4.8, rz: 4.4, h: 4.3,
-    exponent: 0.75, segs: 14, rings: 5, baseCurb: false,
-    grassHex: '#567540', sunHex: '#709152', shadeHex: '#3a542d', seed: 7412,
-  });
-  // East-north shoulder lobe of Tomb No. 1
-  addTumulusMound(b, {
-    x: 2.0, z: -8.0, y: 0.42, rx: 4.5, rz: 4.3, h: 4.2,
-    exponent: 0.75, segs: 14, rings: 5, baseCurb: false,
-    grassHex: '#4b6837', sunHex: '#658448', shadeHex: '#334b27', seed: 7413,
-  });
-
-  // 3) Two Satellite Mounds (Tomb No. 2 and Tomb No. 3) with clean granite curbs
-  addTumulusMound(b, {
-    x: 11.8, z: -6.6, y: 0.0, rx: 4.4, rz: 4.2, h: 4.1,
-    exponent: 0.74, segs: 14, rings: 5, baseCurb: true, curbH: 0.38,
-    grassHex: GAYA_PAL.turfCoastalMid, sunHex: GAYA_PAL.turfCoastalSun, shadeHex: GAYA_PAL.turfCoastalShade,
-    curbHex: GAYA_PAL.graniteMid, seed: 7414,
-  });
-  addTumulusMound(b, {
-    x: 11.8, z: 4.2, y: 0.0, rx: 4.1, rz: 3.9, h: 3.7,
-    exponent: 0.75, segs: 14, rings: 5, baseCurb: true, curbH: 0.34,
-    grassHex: '#52703d', sunHex: '#6c8c4e', shadeHex: '#37502a',
-    curbHex: GAYA_PAL.graniteLight, seed: 7415,
-  });
+  addGayaRidge(b, 'songhakdong');
 
   // 4) Traditional Stone-and-Timber Exhibition Gate Shelter (with closed paljak roof & backlit display panels)
   addPaljakParkShelter(b, {
@@ -1278,8 +1140,9 @@ async function buildGoseongSonghakdong() {
   addGroundedPine(b, { x: 7.6, z: -13.4, y: 0.0, scale: 1.20, leanX: 0.25, leanZ: 0.25, seed: 7435 });
 
   const outPath = path.join(REPO_ROOT, 'public/models/heroes/goseong-songhakdong-tumuli.glb');
-  const stats = await exportHeritageGlb(b, { prefix: 'goseong_songhakdong', outPath });
-  stats.bytes = await packLeanGlb(outPath);
+  const stats = await exportHeritageGlb(b, { prefix: 'goseong_songhakdong', outPath, millimetres: true });
+  stats.bytes = markHeritageGlb('goseong-songhakdong-tumuli', outPath);
+
   return stats;
 }
 
@@ -1290,7 +1153,7 @@ async function buildGoseongSonghakdong() {
 async function buildNamwonYugokDurak() {
   const b = createHeritageBuilder({
     matteOpts: { rough: 0.76, metal: 0.05 },
-    emissive: [0.95, 0.80, 0.46],
+    emissive: [0.46, 0.31, 0.13],
     seed: 7501,
   });
 
@@ -1302,31 +1165,7 @@ async function buildNamwonYugokDurak() {
     batter: 0.65, courses: 3, topSurface: true,
   });
 
-  // 2) 4 Densely Clustered Upland Tumuli (Tomb No. 32 Royal Mound + 3 Ridge Mounds)
-  addTumulusMound(b, {
-    x: -5.4, z: -5.8, y: 0.0, rx: 6.8, rz: 6.4, h: 5.9,
-    exponent: 0.73, segs: 16, rings: 5, baseCurb: true, curbH: 0.44,
-    grassHex: GAYA_PAL.turfUplandMid, sunHex: GAYA_PAL.turfUplandSun, shadeHex: GAYA_PAL.turfUplandShade,
-    curbHex: GAYA_PAL.graniteMid, seed: 7511,
-  });
-  addTumulusMound(b, {
-    x: 6.4, z: -7.6, y: 0.0, rx: 4.9, rz: 4.6, h: 4.5,
-    exponent: 0.74, segs: 14, rings: 5, baseCurb: true, curbH: 0.36,
-    grassHex: '#5e763a', sunHex: '#7b944c', shadeHex: '#415527',
-    curbHex: GAYA_PAL.graniteLight, seed: 7512,
-  });
-  addTumulusMound(b, {
-    x: -11.4, z: 3.4, y: 0.0, rx: 4.3, rz: 4.0, h: 3.8,
-    exponent: 0.75, segs: 14, rings: 5, baseCurb: true, curbH: 0.34,
-    grassHex: GAYA_PAL.turfUplandMid, sunHex: GAYA_PAL.turfUplandSun, shadeHex: GAYA_PAL.turfUplandShade,
-    curbHex: GAYA_PAL.graniteMid, seed: 7513,
-  });
-  addTumulusMound(b, {
-    x: 12.6, z: -1.2, y: 0.0, rx: 3.8, rz: 3.6, h: 3.3,
-    exponent: 0.76, segs: 14, rings: 5, baseCurb: true, curbH: 0.32,
-    grassHex: '#556d34', sunHex: '#738b46', shadeHex: '#3a4e23',
-    curbHex: GAYA_PAL.graniteDark, seed: 7514,
-  });
+  addGayaRidge(b, 'yugok');
 
   // 3) Timber Mountain Ridge Rest Pavilion (closed paljak roof, pine balustrades, warm lantern glow)
   addPaljakParkShelter(b, {
@@ -1366,8 +1205,9 @@ async function buildNamwonYugokDurak() {
   addGroundedPine(b, { x: -15.4, z: -3.2, y: 0.0, scale: 1.14, leanX: 0.36, leanZ: 0.20, seed: 7536 });
 
   const outPath = path.join(REPO_ROOT, 'public/models/heroes/namwon-yugok-durak-tumuli.glb');
-  const stats = await exportHeritageGlb(b, { prefix: 'namwon_yugok_durak', outPath });
-  stats.bytes = await packLeanGlb(outPath);
+  const stats = await exportHeritageGlb(b, { prefix: 'namwon_yugok_durak', outPath, millimetres: true });
+  stats.bytes = markHeritageGlb('namwon-yugok-durak-tumuli', outPath);
+
   return stats;
 }
 
@@ -1378,7 +1218,7 @@ async function buildNamwonYugokDurak() {
 async function buildChangnyeongGyodong() {
   const b = createHeritageBuilder({
     matteOpts: { rough: 0.74, metal: 0.06 },
-    emissive: [0.95, 0.80, 0.46],
+    emissive: [0.46, 0.31, 0.13],
     seed: 7601,
   });
 
@@ -1390,38 +1230,7 @@ async function buildChangnyeongGyodong() {
     batter: 0.60, courses: 3, topSurface: true,
   });
 
-  // 2) Grand Central Pair of Steep-Crowned Bihwa Gaya Royal Tumuli (Tomb No. 7 & No. 11 scale)
-  addTumulusMound(b, {
-    x: -6.8, z: -5.2, y: 0.0, rx: 6.4, rz: 6.2, h: 7.3,
-    exponent: 0.67, segs: 16, rings: 5, baseCurb: true, curbH: 0.46,
-    grassHex: GAYA_PAL.turfRichMid, sunHex: GAYA_PAL.turfRichSun, shadeHex: GAYA_PAL.turfRichShade,
-    curbHex: GAYA_PAL.graniteMid, seed: 7611,
-  });
-  addTumulusMound(b, {
-    x: 6.8, z: -5.2, y: 0.0, rx: 6.0, rz: 5.8, h: 6.8,
-    exponent: 0.68, segs: 16, rings: 5, baseCurb: true, curbH: 0.40,
-    grassHex: '#56753b', sunHex: '#71914b', shadeHex: '#3a5328',
-    curbHex: GAYA_PAL.graniteLight, seed: 7612,
-  });
-
-  // 3 Smaller Clustered Amphitheater Mounds (rear crown & far flanks)
-  addTumulusMound(b, {
-    x: 0.0, z: -11.4, y: 0.0, rx: 3.9, rz: 3.7, h: 3.8,
-    exponent: 0.74, segs: 14, rings: 5, baseCurb: false,
-    grassHex: '#4f6d36', sunHex: '#6c8a46', shadeHex: '#374e24', seed: 7613,
-  });
-  addTumulusMound(b, {
-    x: -14.0, z: 2.0, y: 0.0, rx: 3.7, rz: 3.5, h: 3.5,
-    exponent: 0.75, segs: 14, rings: 5, baseCurb: true, curbH: 0.34,
-    grassHex: GAYA_PAL.turfRichMid, sunHex: GAYA_PAL.turfRichSun, shadeHex: GAYA_PAL.turfRichShade,
-    curbHex: GAYA_PAL.graniteMid, seed: 7614,
-  });
-  addTumulusMound(b, {
-    x: 14.0, z: 2.0, y: 0.0, rx: 3.7, rz: 3.5, h: 3.6,
-    exponent: 0.75, segs: 14, rings: 5, baseCurb: true, curbH: 0.34,
-    grassHex: GAYA_PAL.turfRichMid, sunHex: GAYA_PAL.turfRichSun, shadeHex: GAYA_PAL.turfRichShade,
-    curbHex: GAYA_PAL.graniteMid, seed: 7615,
-  });
+  addGayaRidge(b, 'gyodong');
 
   // 3) Stone-Stepped Front Memorial Plaza with Granite Bollards (solid 3D slabs seated flush at y = 0.0)
   addBox(b, -4.6, 4.6, 0.0, 0.055, 6.2, 15.4, GAYA_PAL.graniteLight, BUCKET.MATTE);
@@ -1481,8 +1290,9 @@ async function buildChangnyeongGyodong() {
   addGroundedBroadleaf(b, { x: 15.2, z: 12.6, y: 0.0, scale: 1.18, seed: 7634, kind: 'zelkova' });
 
   const outPath = path.join(REPO_ROOT, 'public/models/heroes/changnyeong-gyodong-tumuli.glb');
-  const stats = await exportHeritageGlb(b, { prefix: 'changnyeong_gyodong', outPath });
-  stats.bytes = await packLeanGlb(outPath);
+  const stats = await exportHeritageGlb(b, { prefix: 'changnyeong_gyodong', outPath, millimetres: true });
+  stats.bytes = markHeritageGlb('changnyeong-gyodong-tumuli', outPath);
+
   return stats;
 }
 
@@ -1514,18 +1324,18 @@ async function main() {
       lon: 128.87239,
       hx: 18.0,
       hz: 16.0,
-      yOff: -0.20,
+      yOff: 0.025,
       minSkirtY: -6.0,
       exclusionRadius: 29,
       metaR: 28,
       tcR: 30,
       coll: [
-        [-12.6, 10.0, -12.6, 0.5, 6.2],
-        [-15.6, -7.2, -3.0, 5.0, 3.8],
-        [7.0, 15.8, -7.8, 0.2, 4.0],
+        [-12.6, 10.0, -12.6, 0.5, 3.24],
+        [-15.6, -7.2, -3.0, 5.0, 1.58],
+        [7.0, 15.8, -7.8, 0.2, 1.94],
         [2.2, 13.8, 3.2, 10.4, 6.0],
       ],
-      notes: 'Original procedural GLB exterior of Gimhae Daeseong-dong Tumuli Park (UNESCO World Heritage Gaya Tumuli, Historic Site No. 341) in Gimhae, Gyeongnam, generated by scripts/gen-gaya-tumuli-unesco.mjs. Sculpted Geumgwan Gaya royal burial ridge with 4 overlapping grass tumuli, stone-and-glass excavation exhibition pavilion with warm museum display glow, solid flagstone S-curve promenade, timber lookout railing, heritage monument stele, stone lanterns, park benches, Korean red pines and cherry trees, and deep closed terrain skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
+      notes: 'Broad low grass ridge. Original park-scale model generated by scripts/gen-gaya-tumuli-unesco.mjs and scripts/lib/gaya-ridges.mjs. Relief informed by Wikimedia Commons 김해_대성동_고분군Ancient_Tombs_in_Daeseong-dong,_Gimhae_01.JPG. No photo pixels used. Layout, dimensions, landscaping, visitor structures and path lighting are estimates (est, approxFacade, approxDims).',
       build: buildGimhaeDaeseongdong,
     },
     {
@@ -1538,18 +1348,18 @@ async function main() {
       lon: 128.27917,
       hx: 18.5,
       hz: 15.5,
-      yOff: -0.20,
+      yOff: 0.025,
       minSkirtY: -6.0,
       exclusionRadius: 29,
       metaR: 28,
       tcR: 30,
       coll: [
-        [-16.4, -0.2, -12.2, -2.8, 6.1],
-        [0.0, 15.8, -12.0, -3.0, 5.7],
-        [-15.6, -7.2, 1.2, 9.2, 4.0],
+        [-16.4, -0.2, -12.2, -2.8, 3.74],
+        [0.0, 15.8, -12.0, -3.0, 3.47],
+        [-15.6, -7.2, 1.2, 9.2, 2.45],
         [5.2, 14.0, 2.0, 10.4, 7.6],
       ],
-      notes: 'Original procedural GLB exterior of Hapcheon Okjeon Tumuli Park (UNESCO World Heritage Gaya Tumuli, Historic Site No. 326) in Hapcheon, Gyeongnam, generated by scripts/gen-gaya-tumuli-unesco.mjs. Dara-guk high-ridge linear chain of 5 hemispherical grass tumuli along a terraced granite spine, watertight octagonal wooden jeongja lookout pavilion with warm hanging lantern glow, stepped timber boardwalk stairs, heritage stele, stone lanterns, benches, wind-sculpted Korean pines and autumn zelkova trees, and deep closed hillside skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
+      notes: 'Two rows of different sized mounds. Original park-scale model generated by scripts/gen-gaya-tumuli-unesco.mjs and scripts/lib/gaya-ridges.mjs. Relief informed by Wikimedia Commons 합천_옥전_고분군.jpg. No photo pixels used. Layout, dimensions, landscaping, visitor structures and path lighting are estimates (est, approxFacade, approxDims).',
       build: buildHapcheonOkjeon,
     },
     {
@@ -1562,19 +1372,19 @@ async function main() {
       lon: 128.32028,
       hx: 18.0,
       hz: 16.0,
-      yOff: -0.20,
+      yOff: 0.025,
       minSkirtY: -6.0,
       exclusionRadius: 29,
       metaR: 28,
       tcR: 30,
       coll: [
-        [-11.0, 6.4, -12.8, 0.2, 6.9],
-        [-14.8, -5.2, -7.0, 1.8, 4.7],
-        [7.4, 16.2, -10.8, -2.4, 4.1],
-        [7.8, 15.8, 0.4, 8.0, 3.7],
+        [-11.0, 6.4, -12.8, 0.2, 4.55],
+        [-14.8, -5.2, -7.0, 1.8, 3.38],
+        [7.4, 16.2, -10.8, -2.4, 2.56],
+        [7.8, 15.8, 0.4, 8.0, 2.37],
         [-9.2, -1.6, 6.2, 11.0, 6.0],
       ],
-      notes: 'Original procedural GLB exterior of Goseong Songhak-dong Tumuli Park (UNESCO World Heritage Gaya Tumuli, Historic Site No. 119) in Goseong, Gyeongnam, generated by scripts/gen-gaya-tumuli-unesco.mjs. Sogaya maritime royal cemetery featuring the iconic three-lobed coalesced Tomb No. 1 mega-mound on a dressed granite terrace, twin satellite mounds, traditional paljak-roofed stone-and-timber exhibition gate shelter with backlit interpretive panels and warm lantern glow, stone-edged walkways, heritage stele, benches, lanterns, coastal pines and spring cherry trees, and deep closed terrain skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
+      notes: 'Continuous three-lobed relief with low rope boundary. Original park-scale model generated by scripts/gen-gaya-tumuli-unesco.mjs and scripts/lib/gaya-ridges.mjs. Relief informed by Wikimedia Commons Goseong_Seonghak_Tomb_01.JPG. No photo pixels used. Layout, dimensions, landscaping, visitor structures and path lighting are estimates (est, approxFacade, approxDims).',
       build: buildGoseongSonghakdong,
     },
     {
@@ -1587,18 +1397,19 @@ async function main() {
       lon: 127.62022,
       hx: 18.0,
       hz: 16.0,
-      yOff: -0.25,
+      yOff: 0.025,
       minSkirtY: -6.2,
       exclusionRadius: 29,
       metaR: 28,
       tcR: 30,
       coll: [
-        [-12.0, 1.2, -12.0, 0.4, 5.9],
-        [1.6, 11.2, -12.0, -3.0, 4.5],
-        [-15.6, -7.2, -0.6, 7.2, 3.8],
+        [-12.0, 1.2, -12.0, 0.4, 4.02],
+        [1.6, 11.2, -12.0, -3.0, 3.18],
+        [-15.6, -7.2, -0.6, 7.2, 2.89],
         [3.4, 10.2, 4.8, 10.0, 6.0],
+        [9.3, 16, -4.5, 2.1, 2.41],
       ],
-      notes: 'Original procedural GLB exterior of Namwon Yugok-ri & Durak-ri Tumuli Park (UNESCO World Heritage Gaya Tumuli, Historic Site No. 542) in Namwon, Jeonbuk, generated by scripts/gen-gaya-tumuli-unesco.mjs. Unbong Plateau highland Gaya frontier necropolis featuring 4 densely clustered upland tumuli including Tomb No. 32 with granite curb skirt, timber mountain ridge rest pavilion with closed paljak roof and warm lantern glow, dense mountain Korean red pines, granite boundary markers, timber trail posts, stone benches, lanterns, and deep closed -6.2 m hillside skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
+      notes: 'Four upland mounds. Original park-scale model generated by scripts/gen-gaya-tumuli-unesco.mjs and scripts/lib/gaya-ridges.mjs. Relief informed by Wikimedia Commons 남원_유곡리와_두락리_고분군.jpg. No photo pixels used. Layout, dimensions, landscaping, visitor structures and path lighting are estimates (est, approxFacade, approxDims).',
       build: buildNamwonYugokDurak,
     },
     {
@@ -1611,19 +1422,20 @@ async function main() {
       lon: 128.50333,
       hx: 18.5,
       hz: 16.0,
-      yOff: -0.25,
+      yOff: 0.025,
       minSkirtY: -6.0,
       exclusionRadius: 29,
       metaR: 28,
       tcR: 30,
       coll: [
-        [-13.0, -0.6, -11.4, 0.8, 7.3],
-        [0.8, 12.8, -11.0, 0.6, 6.8],
-        [-17.6, -10.4, -1.4, 5.4, 3.5],
-        [10.4, 17.6, -1.4, 5.4, 3.6],
+        [-13.0, -0.6, -11.4, 0.8, 5.18],
+        [0.8, 12.8, -11.0, 0.6, 4.66],
+        [-17.6, -10.4, -1.4, 5.4, 2.49],
+        [10.4, 17.6, -1.4, 5.4, 2.56],
         [4.8, 13.6, 7.8, 13.0, 4.6],
+        [-3.5, 3.5, -14.8, -8.1, 2.54],
       ],
-      notes: 'Original procedural GLB exterior of Changnyeong Gyo-dong & Songhyeon-dong Tumuli Park (UNESCO World Heritage Gaya Tumuli, Historic Site No. 514) in Changnyeong, Gyeongnam, generated by scripts/gen-gaya-tumuli-unesco.mjs. Bihwa Gaya monumental tumulus field featuring a steep-crowned royal twin mound pair flanked by 3 clustered amphitheater mounds, stone-stepped front memorial plaza with granite bollards, low-slung Bihwa Gaya interpretive shelter with glowing 3D display panels and unblocked soffit lighting, heritage stele, stone lanterns, benches, pines and zelkova trees, and deep closed hillside skirt are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
+      notes: 'Stone-faced twin mounds with a rope boundary. Original park-scale model generated by scripts/gen-gaya-tumuli-unesco.mjs and scripts/lib/gaya-ridges.mjs. Relief informed by Wikimedia Commons Changnyeong_royal_graves.JPG. No photo pixels used. Layout, dimensions, landscaping, visitor structures and path lighting are estimates (est, approxFacade, approxDims).',
       build: buildChangnyeongGyodong,
     },
   ];
@@ -1739,4 +1551,7 @@ async function main() {
   console.log(`[OK] Wrote batch manifest: ${path.relative(REPO_ROOT, batchPath)}`);
 }
 
-await main();
+if (process.argv.includes('--models-only')) {
+  for (const build of [buildGimhaeDaeseongdong, buildHapcheonOkjeon, buildGoseongSonghakdong,
+    buildNamwonYugokDurak, buildChangnyeongGyodong]) console.log(await build());
+} else await main();

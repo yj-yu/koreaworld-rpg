@@ -1,7 +1,7 @@
 import { createNightlife, NIGHT_TAXI, NIGHT_RANK, weekday } from './nightlife.js';
 import { lunarPhase, suneungNow, summerPeak, holidayOf } from '../lib/kr-holidays.js';
 import { createTaxiDemand } from './taxi-demand.js';
-import { connectRamps } from './ramp-traffic.js';
+import { connectRamps, trafficDeck } from './ramp-traffic.js';
 export { loadTransitPoints, TRANSIT_KIND } from './transit-points.js';
 // Regional (non-Seoul) street graph helpers for src/traffic/index.js, outside the main bundle (totalJS budget): the traffic manager loads this
 // module next to seoul-signals.bin (readySignals waits for both) and regional graphs wait for it. Self-contained (no imports from src).
@@ -1667,7 +1667,7 @@ export function parseSeoulSignals(buf) {
   if (dv.getUint8(0) !== 83 || dv.getUint8(1) !== 83 || dv.getUint8(2) !== 73 || dv.getUint8(3) !== 71) return null;
   if (dv.getUint16(4, true) !== 1) return null;
   const stepM = dv.getUint16(6, true) / 1000, count = dv.getUint32(8, true);
-  if (!count || dv.byteLength < 16 + count * 6) return null;
+  if (!stepM || !count || dv.getUint32(12, true) > count || dv.byteLength !== 16 + count * 6) return null;
   const offX = 16, offZ = offX + count * 2, offF = offZ + count * 2, offY = offF + count;
   const xs = new Float32Array(count), zs = new Float32Array(count), flags = new Uint8Array(count), yaws = new Float32Array(count);
   const kAng = Math.PI / 256;
@@ -1728,13 +1728,36 @@ export function fuseBusStops(graph, pts, BUS) {
   return busStops.length;
 }
 
-export function fuseSignals(parsed, { lights, edges, nodes, edgeBuckets, corridorOffset, SIGNAL_FLAG }) {
+function bindMidStop(e, lid, L, lim) {
+  const x = L[0], z = L[1], P = e.pts;
+  // Test the end guards at the closest point on the entire road.
+  // Stopping at the first segment in range depends on vertex spacing.
+  let best = lim, s = -1, axis;
+  for (let j = 0; j + 3 < P.length; j += 2) {
+    const ax = P[j], az = P[j+1], dx = P[j+2] - ax, dz = P[j+3] - az;
+    const len2 = dx * dx + dz * dz;
+    if (!len2) continue;
+    const t = Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / len2));
+    const dist = (x - (ax + dx * t)) ** 2 + (z - (az + dz * t)) ** 2;
+    if (dist >= best) continue;
+    best = dist;
+    const len = Msqrt(len2);
+    s = e.cumLen[j >> 1] + t * len;
+    axis = Mabs(dx * L[2] + dz * L[3]) >= .65 * len ? 0 : 1;
+  }
+  if (s > 12 && s < e.L - 4 && !e.ms?.some(q => q[1] === lid)) (e.ms ||= []).push([s, lid, axis]);
+}
+
+export function fuseSignals(parsed, { lights, edges, nodes, corridorOffset, SIGNAL_FLAG }) {
     if (!parsed?.count) return 0;
     const CELL = 50, grid = new Map();
-    const put = (x, z, lid) => { const k = cellKey(Mfloor(x / CELL), Mfloor(z / CELL)); let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(lid); };
+    function put(x, z, lid, cell = CELL) {
+      const k = cellKey(Mfloor(x / cell), Mfloor(z / cell));
+      const list = grid.get(k);
+      if (list) list.push(lid); else grid.set(k, [lid]);
+    }
     for (let i = 0; i < lights.length; i++) put(lights[i][0], lights[i][1], i);
     const { count, xs, zs, flags, yaws } = parsed;
-    let added = 0;
     for (let i = 0; i < count; i++) {
       const rx = xs[i], rz = zs[i], fl = flags[i], yaw = yaws[i], spanM = 6 + (fl >> 4) * 2;
       let match = -1, bestD2 = 1024;
@@ -1744,7 +1767,10 @@ export function fuseSignals(parsed, { lights, edges, nodes, edgeBuckets, corrido
       });
       if (match >= 0) {
         const L = lights[match];
-        L[6] = (L[6] & ~(SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.DIAGONAL)) | (fl & (SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.DIAGONAL | SIGNAL_FLAG.MAJOR_4WAY | SIGNAL_FLAG.PED_LIGHT));
+        // Replace estimated movements once. Two records can then share
+        // this controller, including separate diagonal and arrow surveys.
+        const observed = L.real ? L[6] : L[6] & ~(SIGNAL_FLAG.LEFT_ARROW | SIGNAL_FLAG.DIAGONAL);
+        L[6] = observed | (fl & 15);
         L[4] = corridorOffset(L[0], L[1], L[6]);
         L[7] = Mmax(L[7] || 10, spanM);
         L[8] = -2; L.real = 1;
@@ -1753,16 +1779,23 @@ export function fuseSignals(parsed, { lights, edges, nodes, edgeBuckets, corrido
         const f = fl & 15;
         lights.push(Object.assign([rx, rz, Math.sin(yaw), Math.cos(yaw), corridorOffset(rx, rz, f), null, f, spanM, -2], { real: 1 }));
         put(rx, rz, lid);
-        added++;
       }
     }
     // 실데이터와 짝이 없는 추정 신호(큰 교차로의 군더더기)는 80m 안 실제 신호로 합친다.
-    for (const L of lights) if (!L.real) eachNear(grid, Mfloor(L[0] / CELL), Mfloor(L[1] / CELL), lid => { const R = lights[lid]; if (R.real && !(L.dup >= 0) && (R[0] - L[0]) ** 2 + (R[1] - L[1]) ** 2 < 6400) L.dup = lid; }, 2);
-    // Bind unlinked road edges ending near newly fused real intersections so AI obeys them
-    if (added && edges.length) {
-      const bound = new Set();
+    for (const L of lights) if (!L.real) {
+      let best = 80 * 80;
+      eachNear(grid, Mfloor(L[0] / CELL), Mfloor(L[1] / CELL), lid => {
+        const R = lights[lid];
+        if (!R.real) return;
+        const d2 = (R[0] - L[0]) ** 2 + (R[1] - L[1]) ** 2;
+        if (d2 < best) { best = d2; L.dup = lid; }
+      }, 2);
+    }
+    // A survey can confirm an existing light without adding a new one.
+    if (edges.length) {
+      const bound = new Uint8Array(lights.length);
       for (const e of edges) {
-        if (e.el >= 0 && !(lights[e.el].dup >= 0)) { bound.add(e.el); continue; }
+        if (e.el >= 0 && !(lights[e.el].dup >= 0)) { bound[e.el] = 1; continue; }
         const v = nodes[e.v];
         if (!v) continue;
         let match = e.el >= 0 ? lights[e.el].dup : -1, bestD2 = 784;
@@ -1770,26 +1803,33 @@ export function fuseSignals(parsed, { lights, edges, nodes, edgeBuckets, corrido
           const L = lights[lid], d2 = (L[0] - v[0]) ** 2 + (L[1] - v[1]) ** 2;
           if (d2 < bestD2) { bestD2 = d2; match = L.dup >= 0 ? L.dup : lid; }
         });
-        if (match >= 0) { const L = lights[match]; e.el = match; e.ea = Mabs(e.dx1 * L[2] + e.dz1 * L[3]) >= 0.65 ? 0 : 1; bound.add(match); }
+        if (match >= 0) { const L = lights[match]; e.el = match; e.ea = Mabs(e.dx1 * L[2] + e.dz1 * L[3]) >= 0.65 ? 0 : 1; bound[match] = 1; }
       }
-      // 교차로가 아닌 길 중간 횡단보도 신호: 지나가는 엣지에 정지 지점(e.ms)을 단다.
+      // The traffic index stores only an edge midpoint. A long road can
+      // have a crossing several cells away from it. Search the signal grid
+      // over the full bounds of each surface road instead.
+      const span = 150;
+      grid.clear();
       for (let lid = 0; lid < lights.length; lid++) {
         const L = lights[lid];
-        if (!L.real || bound.has(lid)) continue;
-        const x = L[0], z = L[1];
-        eachNear(edgeBuckets, Mfloor(x / 250), Mfloor(z / 250), eid => {
-          const e = edges[eid], P = e.pts;
-          if (e.ys) return;
-          // every point of the edge lies in its box, so a light farther than the reach from the box matches no segment (same answer, no scan)
-          const lim = (e.w * 0.5 + 9) ** 2, bb = edgeBox(e), ox = x < bb[0] ? bb[0] - x : x > bb[2] ? x - bb[2] : 0, oz = z < bb[1] ? bb[1] - z : z > bb[3] ? z - bb[3] : 0;
-          if (ox * ox + oz * oz > lim) return;
-          for (let j = 0; j + 3 < P.length; j += 2) {
-            // segProj inline (same arithmetic, no array per segment)
-            const ax = P[j], az = P[j + 1], dx = P[j + 2] - ax, dz = P[j + 3] - az, Ls = dx * dx + dz * dz, t = Ls ? Mmax(0, Mmin(1, ((x - ax) * dx + (z - az) * dz) / Ls)) : 0, px = ax + dx * t, pz = az + dz * t;
-            const s = e.cumLen[j >> 1] + t * Msqrt(Ls);
-            if ((x - px) ** 2 + (z - pz) ** 2 < lim && s > 12 && s < e.L - 4) { (e.ms ||= []).push([s, lid, Mabs(dx * L[2] + dz * L[3]) >= 0.65 * Msqrt(Ls) ? 0 : 1]); break; }
+        if (L.real && !bound[lid]) put(L[0], L[1], lid, span);
+      }
+      for (const e of edges) {
+        if (trafficDeck(e)) continue;
+        const [x0,z0,x1,z1] = edgeBox(e), reach = e.w * .5 + 9;
+        const u1 = Mfloor((x1 + reach) / span), v1 = Mfloor((z1 + reach) / span);
+        for (let u = Mfloor((x0 - reach) / span); u <= u1; u++) {
+          for (let v = Mfloor((z0 - reach) / span); v <= v1; v++) {
+            const ids = grid.get(cellKey(u, v));
+            if (!ids) continue;
+            for (const lid of ids) {
+              const L = lights[lid];
+              if (L[0] < x0 - reach || L[0] > x1 + reach ||
+                  L[1] < z0 - reach || L[1] > z1 + reach) continue;
+              bindMidStop(e, lid, L, reach * reach);
+            }
           }
-        });
+        }
       }
     }
     return count;

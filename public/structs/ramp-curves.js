@@ -101,6 +101,14 @@ const west = P => at(P[0],3966.5,3669.2) && at(P.at(-1),4027.9,3810.1);
 export const donghoArm = P => east(P) || west(P);
 
 export function prepareRamp(r,P,near,d) {
+  // Mapo north. Fit the through road between A2238C800705 and
+  // A2238C800707, and its fork to A2238C800139. Preserve all four ends.
+  if (!r.c && r.flags===2 && P[0]?.[0]<-3048 && P[0][0]>-3074) {
+    const key=signature(2,P);
+    if (key===0xea843c5) P.splice(1,5,[-3076.2,3420.9],[-3081.9,3409.9],[-3089.8,3395.6],
+      P[3],[-3176.9,3237.5],[-3200.9,3194.1],[-3226.4,3148.1],[-3246,3113.2]);
+    if (key===0x91e62ded) P.splice(1,1,[-3064.7,3421.1],[-3070.6,3404.6]);
+  }
   if (curveRamp(r,P,near) && d) {
     // 맨 끝 106 m만 상판 중복이다. 앞의 21 m를 지우면 바깥 차로가 끊긴다.
     P.pop();

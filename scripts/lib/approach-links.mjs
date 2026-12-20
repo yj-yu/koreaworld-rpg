@@ -5,7 +5,7 @@ const dir=new URL('../../public/data/hd/',import.meta.url);
 const {floor,abs,min,max,hypot}=Math;
 const key=(i,j)=>i*131072+j;
 
-export function laneSurvey() {
+export function laneSurvey({ withStops = false } = {}) {
   const ids=JSON.parse(readFileSync(new URL('index.json',dir)));
   const cache=new Map();
   return function at(x,z) {
@@ -17,12 +17,13 @@ export function laneSurvey() {
     let o=28;
     for(const [k,n] of [4,3,5,5].entries())o+=b.readUInt32LE(4+k*4)*n*2;
     const num=b.readUInt32LE(20),grid=new Map();
-    for(let t=0;t<num;t++,o+=12) {
+    function add(o, stop) {
       const x=i*2000+b.readInt16LE(o)/10,z=j*2000+b.readInt16LE(o+2)/10;
       const X=i*2000+b.readInt16LE(o+4)/10,Z=j*2000+b.readInt16LE(o+6)/10;
       const d=hypot(X-x,Z-z);
-      if(d<.5)continue;
-      const s={x,z,X,Z,ux:(X-x)/d,uz:(Z-z)/d,d,lane:b.readInt16LE(o+8)};
+      if(d<.5 || stop && d<2)return;
+      const s={x,z,X,Z,ux:(X-x)/d,uz:(Z-z)/d,d,lane:stop ? 0 : b.readInt16LE(o+8)};
+      if(stop)s.stop=true;
       for(let a=floor((min(x,X)-8)/24);a<=floor((max(x,X)+8)/24);a++)
         for(let h=floor((min(z,Z)-8)/24);h<=floor((max(z,Z)+8)/24);h++) {
           const k=key(a,h);
@@ -30,10 +31,31 @@ export function laneSurvey() {
           grid.get(k).push(s);
         }
     }
+    for(let t=0;t<num;t++,o+=12)add(o,false);
+    if(withStops)for(let t=0;t<b.readUInt32LE(4);t++)add(28+t*8,true);
     cache.set(id,grid);
     if(cache.size>16)cache.delete(cache.keys().next().value);
     return grid;
   };
+}
+
+// HDR1 assigns each link (up to 40 m) and stop line (52 m) by its midpoint.
+// A search disk near a seam can intersect links from multiple tiles.
+export function linksAround(survey, x, z, radius) {
+  const links = new Set(), reach = radius + 27;
+  for (let i = floor((x-reach)/2000); i <= floor((x+reach)/2000); i++) {
+    for (let j = floor((z-reach)/2000); j <= floor((z+reach)/2000); j++) {
+      const grid = survey(i*2000, j*2000);
+      if (!grid) continue;
+      for (let a = floor((x-radius)/24); a <= floor((x+radius)/24); a++) {
+        for (let b = floor((z-radius)/24); b <= floor((z+radius)/24); b++) {
+          const list = grid.get(key(a,b));
+          if (list) for (const link of list) links.add(link);
+        }
+      }
+    }
+  }
+  return links;
 }
 
 // Follow only an uninterrupted, single-lane chain. Stop on a fork, a

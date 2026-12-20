@@ -1,6 +1,6 @@
 // 주요 지방 KTX 역사 랜드마크 2종 (부산역 KTX 역사, 대전역 철도기관사옥).
 // 부산역 KTX 역사: 부산 동구 중앙대로 206, 높이 약 28m (물결형 아치 지붕, 전면 유리 대합실 커튼월, 광장 캐노피).
-// 대전역 철도기관사옥: 대전 동구 중앙로 240, 지상 28층, 높이 약 150m (쌍둥이 곡면 유리 타워, 공중 연결브리지, 크라운).
+// 대전역 철도기관사옥: 대전 동구 중앙로 240, 지상 28층, 높이 약 150m (쌍둥이 곡면 유리 타워, 저층부, 크라운).
 // 외벽 패널 분할, 아치 곡률, 야간 조명, 치수는 공개 건축 정보에 맞춘 추정(est, approxFacade, approxDims).
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -39,7 +39,7 @@ async function exportBuckets(buckets, names, emissive, outPath, prefix, matOpts 
       }
     }
     const attr = (array, type = 'VEC3') => doc.createAccessor().setBuffer(buffer).setType(type).setArray(array);
-    const mat = doc.createMaterial()
+    const mat = doc.createMaterial(prefix.startsWith('daejeon-') ? names[lit] : '')
       .setRoughnessFactor(lit ? 0.34 : (matOpts.rough ?? 0.38))
       .setMetallicFactor(lit ? 0.08 : (matOpts.metal ?? 0.28))
       .setDoubleSided(true);
@@ -152,138 +152,68 @@ async function buildBusanStationKtx() {
   console.log('Generated public/models/heroes/busan-station-ktx.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
 }
 
-// 2. 대전역 철도기관사옥 (150m, 쌍둥이 곡면 유리 타워 + 공중 연결브리지 + 야간 크라운)
+// Railway headquarters. Roof 136 m, structure 150 m and 28 storeys:
+// https://ko.wikipedia.org/wiki/철도기관_공동사옥
+// Commons Korea_Railroad_Corporation.jpg and Q20919_Daejeon_Station_A01.jpg.
+// The eastern plant core and two blade fins rise past the curved blue glazing.
 async function buildDaejeonKorailTowers() {
   const buckets = [[], []];
-  const pushQuad = (a, b, c, d, hex, lit = 0) => {
-    buckets[lit].push([[a, b, c, d], null, new Color(hex).toArray()]);
-  };
-  const pushTri = (a, b, c, hex, lit = 0) => {
-    buckets[lit].push([[a, b, c], null, new Color(hex).toArray()]);
-  };
-
-  const glass = ['#336885', '#3d7694', '#2c5c76', '#4682a1'];
-  const silver = '#dde3ea';
-  const darkBand = '#20323f';
-
-  // 1) 두 타워를 잇는 공통 저층부 포디엄 (0 ~ 20m, 폭 76m x 깊이 28m)
-  addBox(buckets, -14.0, 14.0, 0, 20.0, -38.0, 38.0, '#c8ced4', 0);
-  addBox(buckets, -14.3, 14.3, 18.6, 20.4, -38.3, 38.3, silver, 0);
-  // 포디엄 로비 유리와 야간 조명 띠
-  pushQuad([-14.15, 3.0, -36.0], [-14.15, 16.5, -36.0], [-14.15, 16.5, 36.0], [-14.15, 3.0, 36.0], '#2c566d', 0);
-  pushQuad([14.15, 3.0, 36.0], [14.15, 16.5, 36.0], [14.15, 16.5, -36.0], [14.15, 3.0, -36.0], '#2c566d', 0);
-  pushQuad([-14.38, 19.0, -37.5], [-14.38, 19.8, -37.5], [-14.38, 19.8, 37.5], [-14.38, 19.0, 37.5], '#f2dfb8', 1);
-  pushQuad([14.38, 19.0, 37.5], [14.38, 19.8, 37.5], [14.38, 19.8, -37.5], [14.38, 19.0, -37.5], '#f2dfb8', 1);
-
-  // 2) 공중 연결 스카이브리지 (64m ~ 74m, 두 타워 사이)
-  addBox(buckets, -9.5, 9.5, 64.0, 74.0, -10.5, 10.5, '#3b7391', 0);
-  addBox(buckets, -9.8, 9.8, 63.4, 64.5, -10.5, 10.5, silver, 0);
-  addBox(buckets, -9.8, 9.8, 73.5, 74.6, -10.5, 10.5, silver, 0);
-  pushQuad([-9.65, 65.5, -9.8], [-9.65, 72.2, -9.8], [-9.65, 72.2, 9.8], [-9.65, 65.5, 9.8], '#e8f4fc', 1);
-  pushQuad([9.65, 65.5, 9.8], [9.65, 72.2, 9.8], [9.65, 72.2, -9.8], [9.65, 65.5, -9.8], '#e8f4fc', 1);
-
-  // 3) 쌍둥이 곡면 날개 타워 2동 (북동 z = -22, 남동 z = +22, 20m ~ 150m)
-  const wingSegs = 8;
-  const towerRing = (cz, y, sideSign) => {
-    const t = Math.max(0, Math.min(1, (y - 20) / 130));
-    const rx = 12.8 * (1 - 0.14 * t);
-    const rz = 13.5 * (1 - 0.10 * t);
-    const pts = [];
-    for (let i = 0; i < wingSegs; i++) {
-      const a = (i / wingSegs) * Math.PI * 2;
-      // 바깥쪽 날개가 살짝 길게 뻗는 곡면 단면
-      const stretch = Math.sin(a) * sideSign > 0 ? 1.15 : 0.92;
-      pts.push([Math.cos(a) * rx, y, cz + Math.sin(a) * rz * stretch]);
-    }
-    return pts;
-  };
-
-  const tiers = [
-    [20, 76, 0],
-    [76, 82, 1], // 중간 기계실 루버 대역
-    [82, 138, 2],
-    [138, 150, 3], // 최상부 경사 유리 크라운
-  ];
-
-  for (const [tiTower, cz, sideSign] of [[0, -22.5, -1], [1, 22.5, 1]]) {
-    for (const [y0, y1, ti] of tiers) {
-      const r0 = towerRing(cz, y0, sideSign);
-      const r1 = towerRing(cz, y1, sideSign);
-      const isMech = ti === 1;
-      const isCrown = ti === 3;
-
-      for (let i = 0; i < wingSegs; i++) {
-        const j = (i + 1) % wingSegs;
-        // 최상층 크라운은 바깥쪽 날개가 더 높게 솟는 비대칭 경사
-        const liftI = isCrown ? (Math.sin((i / wingSegs) * Math.PI * 2) * sideSign > 0 ? 0 : -4.5) : 0;
-        const liftJ = isCrown ? (Math.sin((j / wingSegs) * Math.PI * 2) * sideSign > 0 ? 0 : -4.5) : 0;
-        const a0 = r0[i], b0 = r0[j];
-        const a1 = [r1[i][0], r1[i][1] + liftI, r1[i][2]];
-        const b1 = [r1[j][0], r1[j][1] + liftJ, r1[j][2]];
-
-        const hex = isMech ? darkBand : isCrown ? '#437d9c' : glass[(i + tiTower) % glass.length];
-        pushQuad(a0, a1, b1, b0, hex, 0);
-
-        const lerp3 = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t];
-        const out = (p, d) => {
-          const dx = p[0], dz = p[2] - cz, l = Math.hypot(dx, dz) || 1;
-          return [p[0] + (dx / l) * d, p[1], p[2] + (dz / l) * d];
-        };
-
-        // 수직 은색 핀
-        if (i % 2 === 0) {
-          const oa0 = out(a0, 0.25), oa1 = out(a1, 0.25);
-          pushQuad(oa0, oa1, lerp3(oa1, out(b1, 0.25), 0.08), lerp3(oa0, out(b0, 0.25), 0.08), silver, 0);
-        }
-
-        // 기준층 수평 스팬드럴과 야간 사무실 불빛
-        if (!isMech && !isCrown) {
-          const steps = 4;
-          for (let s = 1; s < steps; s++) {
-            const t0 = s / steps, t1 = t0 + 0.025;
-            const l0 = out(lerp3(a0, a1, t0), 0.2), r0p = out(lerp3(b0, b1, t0), 0.2);
-            const l1 = out(lerp3(a0, a1, t1), 0.2), r1p = out(lerp3(b0, b1, t1), 0.2);
-            pushQuad(l0, l1, r1p, r0p, '#ccd5de', 0);
-
-            const hash = (i * 7 + ti * 11 + s * 5 + tiTower * 3) % 9;
-            if (hash < 3) {
-              const yb0 = t0 + 0.04, yb1 = t0 + 0.14;
-              const g0 = out(lerp3(a0, a1, yb0), 0.16), g1 = out(lerp3(b0, b1, yb0), 0.16);
-              const g2 = out(lerp3(b0, b1, yb1), 0.16), g3 = out(lerp3(a0, a1, yb1), 0.16);
-              pushQuad(g0, g3, g2, g1, hash === 0 ? '#d8eef9' : '#f1dfb8', 1);
-            }
-          }
-        }
-
-        if (isCrown) {
-          // 최상층 발광 크라운 라인
-          const c0 = out(lerp3(a0, a1, 0.72), 0.22), c1 = out(lerp3(b0, b1, 0.72), 0.22);
-          const c2 = out(lerp3(b0, b1, 0.90), 0.22), c3 = out(lerp3(a0, a1, 0.90), 0.22);
-          pushQuad(c0, c3, c2, c1, '#d8eefc', 1);
-        }
+  const face = (pts, hex, lit = 0) => buckets[lit].push([pts,null,new Color(hex).toArray()]);
+  const box = (...args) => addBox(buckets,...args);
+  const steel = 0xb6c6d0, slate = 0x3d586b;
+  const section = [[-11,-20],[-7,-16],[-5,-10],[-4,-4],[-4,4],[-5,10],[-7,16],[-11,20],
+    [6,20],[13,14],[15,0],[13,-14],[6,-20]];
+  // The convex west facade faces the station square.
+  for (const side of [-1,1]) {
+    const cz=side*67; // OSM 470130745 and 470130746, estimated centre spacing
+    const point = (i,y,extra=0) => {
+      const [x,z]=section[i%section.length];
+      const u=x<0 ? -19-(11+x)*.6 : x;
+      return [u*(1+extra), y, cz+z*(1+extra)];
+    };
+    // Continuous panes. The material resolves the 28 storeys in local metres.
+    for(let i=0;i<section.length;i++){
+      const tone=i<7?0x407493:0x37607c;
+      face([point(i,0),point(i+1,0),point(i+1,136),point(i,136)],tone);
+      for(let j=4;j<28;j+=4){
+        const y=j*136/28;
+        face([point(i,y-.42,.004),point(i+1,y-.42,.004),point(i+1,y,.004),point(i,y,.004)],steel);
       }
     }
-
-    // 타워 지붕 캡
-    const topR = towerRing(cz, 150, sideSign).map((p, i) => [
-      p[0], p[1] + (Math.sin((i / wingSegs) * Math.PI * 2) * sideSign > 0 ? 0 : -4.5), p[2]
-    ]);
-    const capC = [0, 147.8, cz];
-    for (let i = 0; i < wingSegs; i++) {
-      pushTri(capC, topR[i], topR[(i + 1) % wingSegs], '#a4b2be', 0);
+    for(let i=0;i<section.length;i++){
+      face([point(i,136),point(i+1,136),[0,136,cz]],slate);
+      face([point(i,0),point(i+1,0),point(i+1,-6),point(i,-6)],slate);
+      if(i<8){
+        face([point(i,135.3,.01),point(i+1,135.3,.01),point(i+1,136,.01),point(i,136,.01)],0xfff9e3,1);
+      }
+    }
+    for(const s of [-1,1]){
+      const z=cz+s*18.6;
+      box(-14,-10,-5,150,z-1.05,z+1.05,slate);
+      box(-14.16,-13.94,8,149.6,z-.17,z+.17,steel);
+      box(-14.15,-10,149.55,150,z-1.08,z+1.08,0xebf5ff,1);
+      box(6.2,10.2,-4,144,z-1.4,z+1.4,steel);
+    }
+    box(-7,12,136,141,cz-13,cz+13,slate);
+    for(let j=-3;j<=3;j++)box(-7.5,12.5,141,141.8,cz+j*3.5-.55,cz+j*3.5+.55,steel);
+    // Curved screen conceals mechanical equipment.
+    for(let i=0;i<12;i++){
+      const screen=(k,y)=>[-8-3*Math.sin(Math.PI*k/12),y,cz-15+k*2.5];
+      const h=k=>141+5*Math.sin(Math.PI*k/12);
+      face([screen(i,136),screen(i+1,136),screen(i+1,h(i+1)),screen(i,h(i))],steel);
     }
   }
-
-  await exportBuckets(
-    buckets,
-    ['DaejeonKorailTowers_panel', 'DaejeonKorailTowers_glow'],
-    [0.62, 0.66, 0.62],
-    'public/models/heroes/daejeon-korail-towers.glb',
-    'daejeon-korail-towers-',
-    { rough: 0.34, metal: 0.30 }
-  );
-  console.log('Generated public/models/heroes/daejeon-korail-towers.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
+  box(-17,15,-6,12,-49,49,0x466679);
+  for(let j=0;j<3;j++)box(-19,16,4*j+3.4,4*j+4,-49,49,steel);
+  for(let i=-6;i<=6;i++)box(-17.4,-17,0,11.5,i*7.8-.16,i*7.8+.16,steel);
+  box(-22,-16,4.4,5.1,-10,10,steel);
+  box(-22.1,-22,4.5,4.9,-9.8,9.8,0xf4ca88,1);
+  const out='public/models/heroes/daejeon-korail-towers.glb';
+  await exportBuckets(buckets,['DaejeonKorailTowers_panel','DaejeonKorailTowers_glow'],
+    [.54,.47,.31],out,'daejeon-korail-towers-',{ rough:.29, metal:.26 });
+  const {markHeritageGlb}=await import('./lib/heritage-watermark.mjs');
+  console.log('Daejeon towers',markHeritageGlb('daejeon-korail-towers',out));
 }
 
-await buildBusanStationKtx();
+if (!process.argv.includes('--daejeon-only')) await buildBusanStationKtx();
 await buildDaejeonKorailTowers();

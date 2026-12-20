@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { fittedBank } from '../scripts/lib/approach-grade.mjs';
 import { decodeTerrainTile, terrainTileCoords } from '../src/chunk-format.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -17,6 +18,18 @@ const ab = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffs
 
 const r = spawnSync(process.execPath, [path.join(ROOT, 'scripts/raise-han-levee.mjs'), '--check'], { encoding: 'utf8' });
 assert.equal(r.status, 0, `raise-han-levee --check: ${r.stdout}${r.stderr}`);
+
+// The crest used to restamp 866 fitted vertices, raising Cheonho by
+// 10.6 m. The protected beds must still satisfy their OWN grade checks.
+// Adjacent ramp feet and the opposite bank retain the levee constraints.
+for (const file of ['fit-approach-lanes','grade-river-lanes']) {
+  const fit=spawnSync(process.execPath,[path.join(ROOT,'scripts',file+'.mjs'),'--check'],{cwd:ROOT,encoding:'utf8'});
+  assert.equal(fit.status,0,file+' --check '+fit.stdout+fit.stderr);
+}
+for (const [x,z] of [[12330,2820],[-2090,4550],[-2450,5600],[-1410,5050],[-3130,3300]])
+  assert.ok(fittedBank(x,z),'lost fitted road '+[x,z]);
+for (const [x,z] of [[-3310,5520],[-3010,5450],[12330,2500],[-3130,3000]])
+  assert.ok(!fittedBank(x,z),'overbroad protection '+[x,z]);
 
 // A clean levee must also preserve the independently graded Banpo south
 // rotary and the three Jamsu approach sections below the expressway.

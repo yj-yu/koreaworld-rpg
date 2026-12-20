@@ -36,6 +36,7 @@
  *   build-road-structures (나들목 passages are cut straight through the crest lines).
  * Usage: node scripts/raise-han-levee.mjs [--check] [--rebuild [--force]] [--stats] [--protect-out=file]   (--check: exit 1 if anything would change)
  */
+import { fittedBank } from './lib/approach-grade.mjs';
 import { banpoGrade } from './lib/banpo-grade.mjs';
 import { crossingCeiling } from './lib/han-crossing.mjs';
 import fs from 'node:fs';
@@ -156,7 +157,7 @@ for (const { p: Q } of JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/h
 // Interchanges fitted to the surveyed road plan cut their own ground through the levee: scripts/fit-yeoui-interchange.mjs
 // (Yeouiharyu split, merge and portals) and scripts/fit-mangwon-underpass.mjs (Mangwon passage, rings). Leave those cuts as fitted.
 const FIT_CUTS = [[-6250, -5880, 3560, 3930], [-7430, -7070, 910, 1370]];
-const fitCut = g => { const x = gx0 + (g % nx) * CELL, z = gz0 + Math.floor(g / nx) * CELL; return FIT_CUTS.some(([a, b, c, d]) => x >= a && x <= b && z >= c && z <= d); };
+const fitCut = g => { const x = gx0 + (g % nx) * CELL, z = gz0 + Math.floor(g / nx) * CELL; return fittedBank(x,z) || FIT_CUTS.some(([a, b, c, d]) => x >= a && x <= b && z >= c && z <= d); };
 // ── elevated roads: no levee under a viaduct deck (the deck height follows the ground around it in the worker, so raising the
 //   ground under it would only eat the headroom). Kept clear: bridge road points farther than LANDING m from every point where a
 //   bridge piece meets a ground road (its landings, where the deck is low and meets the raised road), out to the deck edge + 6 m.

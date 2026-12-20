@@ -718,6 +718,9 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     landscape:{file:'north-landscape.js',plain:{},panel:{}},
     cooperative:{file:'north-cooperative.js',plain:{},panel:{}},
     village:{file:'north-village.js',plain:{},panel:{}},
+    sportvillage:{file:'north-sport-village.js',plain:{},panel:{}},
+    chongchun:{file:'north-chongchun.js',plain:{},panel:{}},
+    farmhomes:{file:'north-farmhomes.js',plain:{},panel:{}},
     changjon:{file:'north-changjon.js',plain:{},panel:{}},
     aviation:{file:'north-aviation.js',plain:{},panel:{}},
     frontier:{file:'north-frontier.js',plain:{},panel:{}},
@@ -833,7 +836,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
   const cycleCells=new Set(meta.cycleCells);
   // These vignettes use independent requests. Traversing the rest of the
   // city should never allocate their meshes or keep an old collider alive.
-  function streetFigure(key,offset,moduleName,fileName,make,open,close,dry,sharedFile){
+  function streetFigure(key,offset,moduleName,fileName,make,open,close,dry,sharedFile,enter=95,leave=126){
     const site=sites.find(p=>p.key===key);
     if(!site || !scene || !loadHeritage)return;
     const [x,z,spot]=offset(site);
@@ -848,7 +851,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     function watch(pos,light,collider){
       if(signal.aborted)return;
       const d2=(pos.x-x)**2+(pos.z-z)**2;
-      if(d2>126**2){
+      if(d2>leave**2){
         if(actor||pending)clear();
         return;
       }
@@ -858,7 +861,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
         if(pending||actor)clear();
         return;
       }
-      if(actor||pending || sharedFile?.loading || !game?.THREE || d2>95**2 || Date.now()<retryAt)return;
+      if(actor||pending || sharedFile?.loading || !game?.THREE || d2>enter**2 || Date.now()<retryAt)return;
       const job=pending=new AbortController();
       if(sharedFile)sharedFile.loading=job;
       const data=sharedFile?.bytes??(fileName&&file(fileName,job.signal).then(restoreFigure));
@@ -889,6 +892,12 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     const a=p.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     return [p.x-1.65*c-26.2*s,p.z-1.65*s+26.2*c];
   },'north-forecourt.js','hamhung-pair','forecourt',7,18.5,true);
+  // A short radius keeps the station forecourt and the city approach
+  // independent of these figures. Only the two raised decks can host them.
+  const passengers=streetFigure('station',p=>{
+    const a=p.angle*Math.PI/180;
+    return [p.x-56*Math.cos(a),p.z-56*Math.sin(a),footing];
+  },'north-waiting.js','stop-passengers','platformGroup',6,20.5,false,null,46,65);
   const garden=streetFigure('mansuFountainPark',p=>{
     const a=p.angle*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
     return [p.x-40.521346*c-26.476198*s,p.z-40.521346*s+26.476198*c];
@@ -1026,6 +1035,24 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     }
     return Promise.all(work);
   }
+  // Preserve provenance through the common track mesh. The traffic
+  // controller activates the newest rebuild only after these files load.
+  let regional, preparingRail;
+  function railTraffic(sections) {
+    if(!scene || !loadHeritage || !sections?.length || signal.aborted)return;
+    preparingRail ||= Promise.all([loadScenery(),loadHeritage('north-trains.js'),file('rail-lines'),file('rail-cars')])
+      .then(([models,routes,data,cars])=>{
+        if(signal.aborted)return;
+        regional=routes.railFleet({T:globalThis.__game.THREE,scene,decode:models.decoder,
+          service:JSON.parse(td.decode(data)),cars:unpackCars(cars)});
+        return regional;
+      }).catch(error=>{
+        preparingRail=null;
+        if(!signal.aborted)console.warn('KP rail',error);
+      });
+    return preparingRail.then(fleet=>fleet && !signal.aborted
+      ? (join,x,z)=>fleet.rebuild(sections,join,x,z) : null);
+  }
   // Do not load vehicle meshes in a city until the railway renderer
   // publishes an actual surface tram track. Keep the last request if the
   // player moves again before the modules arrive.
@@ -1056,10 +1083,12 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       river?.dispose();
       panel?.then(bitmap => bitmap?.close());
       vehicles?.dispose();
+      regional?.dispose();
       plaza?.clear();
       fair?.clear();
       clearFilm();
       coach?.clear();
+      passengers?.clear();
       garden?.clear();
       corner?.clear();
       for(const person of anglers)person?.clear();
@@ -1122,7 +1151,12 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
     blocked,clearTrees,filterProps,
     deck(x,z) { return bank.deck(x,z) ?? pier(x,z) ?? footing(x,z); },
     railTiles: meta.tiles.rw,
-    rail: async key => JSON.parse(td.decode(await fetchTile('rw', key))),
+    railTraffic, railPlatform:footing,
+    async rail(key) {
+      const tile=JSON.parse(td.decode(await fetchTile('rw',key)));
+      tile.t.forEach(([cls,path],slot)=>{if(cls===0){path.tile=key;path.slot=slot;}});
+      return tile;
+    },
     update(pos, loaded, collider, treeSeason, seasonTint) {
       relief?.update(pos.x,pos.z);
       if((pos.x-lastX)**2+(pos.z-lastZ)**2>90**2)primeCity(pos.x,pos.z,collider);
@@ -1132,6 +1166,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       plaza?.watch(pos,light,collider);
       fair?.watch(pos,light,collider);
       coach?.watch(pos,light,collider);
+      passengers?.watch(pos,light,collider);
       covers(pos,collider);
       garden?.watch(pos,light,collider);
       corner?.watch(pos,light,collider);

@@ -110,6 +110,16 @@ Only the first northern crowd requests `npc/north-wardrobe.js`. Collars and pock
 
 Two green taxis and a white checker cab flank the station entrance. The detailed station file includes all three cars. They are parked scenery with no hail or ride service. The path to the central steps stays open.
 
+### 평양역 승강장과 전기기관차 / Platforms and electric trains
+
+**평양역**을 검색해 시계탑 건물을 옆으로 돌아가면 철골 지붕이 보인다. 마당에서 넓은 다섯 계단을 오르면 [평의선 옆 승강장](NORTH_PHOTOS.md#rail-fleet)에 닿는다. 가까운 정차 지점에서 시작하면 하늘색과 짙은 녹색의 전기기관차 뒤에 객차 네 량이 서 있다. 32초 뒤 출발하고 빈 화차와 짐을 실은 화차 여섯 량을 단 열차가 반대편에서 온다. 이 열차는 거리 풍경용이다. 승차 기능은 없다. 객차 수와 순서, 정차 시간, 운행 방향은 연출이다.
+
+Search for **Pyongyang Station** and walk around the clock tower building to the steel roof. Five broad steps lead up to the [platform by the Pyongui Line](NORTH_PHOTOS.md#rail-fleet). Start near a usable stop to see the blue and green electric with four passenger coaches. After a 32 second pause it departs. Six empty and loaded wagons later pass in the opposite direction. The trains are scenery. There is no boarding. The consist, sequence, dwell and direction are illustrative.
+
+북한 일반선이 화면에 들어올 때만 별도 차량과 운행 자료를 요청한다. OSM에서 표준궤와 전철화가 모두 확인되는 일반선 5,565구간을 선별하고 지상역 528곳의 가까운 선로에 정차 후보를 두었다. 역과 선로 사이가 72m를 넘거나 측선, 차량기지, 지하철, 경전철인 곳은 제외했다. 이 중 근처에 600m 이상 이어진 선로와 열차가 설 공간이 있어야 실제로 정차한다. 지형이 바뀌면 대차별 바퀴 위치를 다시 맞춘다. 지역별로 다른 운행 경로를 사용하고 기존 건널목 경보에 열차 위치를 전달한다.
+
+Only a visible northern conventional railway requests the fleet and service files. The index identifies 5,565 sections mapped with both standard gauge and electrification, with 528 candidate stop positions along nearby surface tracks. It excludes sidings, yards, subway and light rail stations and those over 72 m from a qualifying line. A train stops only where the nearby loaded track continues for at least 600 m and the whole train fits. Each bogie follows the track as terrain updates. The two regions have independent routes and pass positions to the existing level crossing warnings.
+
 ### 옥류관 앞 교통보안원 / The traffic officer by Okryu Restaurant
 
 `옥류관`을 검색한 뒤 정문 앞의 옥류거리와 골목이 만나는 모퉁이로 걸어간다. 오전 7시부터 오후 6시 30분 전까지 폭풍이 없을 때 수신호를 하는 교통보안원이 보인다. 흰 제복과 짙은 푸른 제복, 두꺼운 깃이 달린 겨울 외투는 체감온도에 따라 바뀐다. 움직임 줄이기 설정을 켜면 신호봉을 내리고 선다.
@@ -136,6 +146,18 @@ The [forecourt photographs](NORTH_PHOTOS.md#hamhung-forecourt) informed the scen
 
 Search for `Changjon Street` in Pyongyang to look up from the junction at the Mansudae Apartments. The two 45-storey towers light up below their round crowns at night. Seven buildings step down to the west. A third view takes in the blue stairwells opposite the People's Theatre. A restaurant sign and three bays follow the street curve at block 5. The map identifies the use and building. The floor, lettering and door position are estimates. The models cover the exteriors of all 17 buildings. [Photos and estimates](NORTH_PHOTOS.md#changjon)
 
+### 청춘거리 경기관 / Chongchun Street sports halls
+
+평양에서 `수영경기관`을 검색해 청록색 유리벽을 찾는다. 길을 따라 남쪽으로 가면 `바드민톤관`의 파란 차양과 `중경기관`의 둥근 표지판을 볼 수 있다. 길 건너 `력기경기관`의 넓은 계단 앞에서는 둥근 벽 위쪽의 바벨 장식이 보인다. 네 경기관 모두 현관까지 걸어갈 수 있다. 내부는 닫혀 있다. [사진과 추정한 부분](NORTH_PHOTOS.md#chongchun-gyms)
+
+Search for `Indoor Swimming Pool Complex` in Pyongyang and find its green glass facade. Head south along the street past the blue canopies of the `Badminton Gymnasium` to the circular sign at the `Combat Sports Gymnasium`. Across the road, look up from the steps of the `Weightlifting Gymnasium` for a barbell above the curved wall. You can walk up to the entrances of all four halls. The interiors are closed. [Photographs and estimates](NORTH_PHOTOS.md#chongchun-gyms)
+
+### 청년호텔과 서산호텔 / Chongnyon and Sosan Hotels
+
+평양에서 `청년호텔`을 검색해 광복거리의 녹색 건물을 찾아보자. 넓은 돌계단에서 흰 현관 차양과 원통형 계단실이 보인다. `서산호텔`에서는 세 면의 발코니와 꼭대기의 둥근 창을 살펴볼 수 있다. 차양 아래로 차가 다니는 길을 지나 맞은편 공원으로 가면 흰 아치 사이로 산책로가 이어진다. 해가 지면 아치 안쪽에 세 가지 색의 불이 켜진다. 두 곳 모두 [사진과 지도를 참고한 외관](NORTH_PHOTOS.md#chongchun-hotels)이다. 객실과 로비는 닫혀 있다.
+
+Search for `Chongnyon Hotel` in Pyongyang. Climb the stone steps of the green building on Kwangbok Street to see its white canopy and cylindrical stair towers. At `Sosan Hotel`, look for balconies on three faces and curved windows near the roof. Beyond the covered driveway, the path in the park runs through a series of white arches. Lights in three colours trace their curves after sunset. Both [exteriors follow photographs and maps](NORTH_PHOTOS.md#chongchun-hotels). The lobbies and guest rooms are closed.
+
 ### 청산리 / Chongsan-ri
 
 북한 지도에서 `청산리혁명사적관`을 검색하면 남포시의 넓은 마당에 도착한다. 잔디 사이로 난 길을 따라 두 차례 계단을 오르면 세 쌍의 나무문과 꽃무늬 부조가 보인다. 서쪽으로는 낮은 별관과 깃대가 있다. [사진과 지도](NORTH_PHOTOS.md#chongsan)에서 확인한 정면을 중심으로 만들었다. 계단 높이와 보행자의 동선은 추정이다. 문 안으로는 들어갈 수 없다.
@@ -145,6 +167,10 @@ Search the northern map for `Chongsan-ri Revolutionary Museum` in Nampo. Cross t
 북한 지도에서 `청산리 마을회관`을 찾으면 맞은편 밭에서 높이가 다른 세 지붕을 볼 수 있다. 길 양쪽을 살피고 건너면 마당과 처마 밑 세 문까지 걸어갈 수 있다. 밭가에 세워 둔 트랙터와 짐칸은 탈 수 없다. 건물 이름은 지도 분류를 따라 붙였다. [정면과 농기계 사진](NORTH_PHOTOS.md#chongsan-hall)에 보이지 않는 면과 배치는 추정이다.
 
 Search for `Chongsan-ri Community Hall` on the northern map to see the three roofs from the field. Check both directions before crossing to the steps. Walk across the court to the three doors under the eaves. The parked tractor and trailer are scenery. The hall has a descriptive name based on its map category. Unseen elevations and placement are estimated from [views of the front and farm equipment](NORTH_PHOTOS.md#chongsan-hall).
+
+회관 서쪽의 `청산리 살림집`에는 다섯 채가 비탈을 따라 서 있다. 파란 대문으로 들어가 현관 계단을 오른 뒤 골목을 따라 텃밭 사이로 걸어 보자. [현지 사진과 지도](NORTH_PHOTOS.md#farm-homes)를 참고했다. 농촌을 대표하는 외관으로 복원했고 내부와 실제 거주자는 다루지 않았다.
+
+Search for `Chongsan-ri Farm Homes` west of the hall. Step through the blue gate to the front steps and follow the lane between the kitchen gardens. These five exteriors represent local housing, based on [photographs and mapped outlines](NORTH_PHOTOS.md#farm-homes). Interiors and actual residents are outside the reconstruction.
 
 ### 순안공항 / Sunan Airport
 
@@ -345,9 +371,9 @@ The combined OSM and Overture derived vector database is available under ODbL 1.
 
 Six lanes are mapped on Ponghwa Street. One supplementary footprint extending about 8.5 m into the estimated carriageway is omitted. The 10 m satellite pixels cannot resolve the exact kerb line.
 
-게임에 실린 건물 입체 1,252,164개에는 한 건물의 여러 부분도 포함된다. 지붕색은 지도에 기록된 값을 우선한다. 평양 주변의 계절별 분광 자료로 약 8만 2천 개를, Sentinel-2 영상 23장의 원래 10 m 격자로 약 50만 5천 개를 분류했다. 두 번째 방식은 구름, 그림자, 물, 눈 등을 거르고 65 m² 이상인 건물에서 화소 중심이 원래 외곽선과 잘라낸 부분 안에 함께 들어가야 한다. 10 m 화소 안에 지붕 두 개나 마당이 섞일 수 있다. 개성 구시가지 일부는 사진에 맞춰 회색 계열을 짙은 기와색으로 보정했다.
+게임에 실린 건물 입체 1,252,159개에는 한 건물의 여러 부분도 포함된다. 지붕색은 지도에 기록된 값을 우선한다. 평양 주변의 계절별 분광 자료로 약 8만 2천 개를, Sentinel-2 영상 23장의 원래 10 m 격자로 약 50만 5천 개를 분류했다. 두 번째 방식은 구름, 그림자, 물, 눈 등을 거르고 65 m² 이상인 건물에서 화소 중심이 원래 외곽선과 잘라낸 부분 안에 함께 들어가야 한다. 10 m 화소 안에 지붕 두 개나 마당이 섞일 수 있다. 개성 구시가지 일부는 사진에 맞춰 회색 계열을 짙은 기와색으로 보정했다.
 
-The 1,252,164 volumes in the game include separate parts of larger buildings. Tagged roof colours take precedence. Seasonal spectral data around Pyongyang supplied about 82,000 classifications. Native 10 m pixels from 23 Sentinel-2 scenes supplied about 505,000 more. The second method masks clouds, shadow, water and snow and requires at least 65 m² of roof with the pixel centre inside both the source outline and the clipped part. A pixel can still include two roofs or a yard. Some grey roofs in old Kaesong receive a darker tile colour based on street photographs.
+The 1,252,159 volumes in the game include separate parts of larger buildings. Tagged roof colours take precedence. Seasonal spectral data around Pyongyang supplied about 82,000 classifications. Native 10 m pixels from 23 Sentinel-2 scenes supplied about 505,000 more. The second method masks clouds, shadow, water and snow and requires at least 65 m² of roof with the pixel centre inside both the source outline and the clipped part. A pixel can still include two roofs or a yard. Some grey roofs in old Kaesong receive a darker tile colour based on street photographs.
 
 태천 양화사 연못가와 백마산성 현충사의 비탈은 같은 표면을 계절별로 다르게 그린다. 위도와 높이에 따라 가을에는 풀이 누렇게 변한다. 눈이 쌓이면 날씨 모형이 추정한 설선 위로 150m에 걸쳐 완만한 지면부터 밝아진다. 목재, 기와와 석축의 색은 그대로 둔다. 실제 눈의 깊이를 측정한 값은 아니다.
 
@@ -394,6 +420,7 @@ export OPENBLAS_NUM_THREADS=1
 python "$tools/sources.py"
 python "$tools/heights.py"
 python "$tools/streets.py"
+python "$tools/rail_service.py"
 python "$tools/trolley.py"
 python "$tools/terrain.py" --jobs 2
 python "$tools/regional_roofs.py"
@@ -414,6 +441,7 @@ python "$tools/transit.py"
 # 새 전차는 tram-cars.bin을 사용한다. cars.bin은 이전 탭용이다.
 # New game sessions use tram-cars.bin. Keep cars.bin for older open tabs.
 node "$tools/transit-models.mjs"
+node "$tools/rail-cars.mjs"
 node "$tools/trolley-model.mjs"
 node "$tools/trolley-profile.mjs"
 node "$tools/navigation.mjs"

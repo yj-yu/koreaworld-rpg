@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import '../scripts/lib/han-river.mjs';
 import makeRoadArrows from '../public/app-ext/road-arrows.js';
 import { MEDIANS } from '../public/structs/road-paint.js';
-import { buildRoadGraph, signalPhaseState } from '../src/traffic/index.js';
+import { buildRoadGraph, signalPhaseState, viaductEdges, turnOf } from '../src/traffic/index.js';
 import { parseSeoulSignals } from '../public/traffic-ext/regional.js';
 import { hdNear } from '../public/traffic-ext/hd-roads.js';
 import { hdTraffic } from '../public/traffic-ext/hd-traffic.js';
@@ -89,6 +89,80 @@ for (const [x,z,regional] of [[0,0,false],[175000,267000,true]]) {
   close(speed(forward,48),15);
   for (let i=0;i<20;i++) await hd.update(x+200,z,1);
   assert.equal(requests,3);
+  hd.dispose();
+}
+
+// A2 numbers identify links, not counts. On an offset road lane 2
+// must be to the right of lane 1 in each direction of travel.
+for (const mode of ['both','partial','narrow','reverse','pocket','swap','neighbour','deck','one-way','ambiguous','permuted']) {
+  const g=junction(0,0,false), a=g.edges.find(e=>e.el===0&&e.dx1===1), b=g.edges.find(e=>e.v===a.u);
+  a.w=b.w=mode==='narrow'?9:12;
+  const links=[[-100,-1.1,mode==='partial'?-75:0,-1.1,1,0],[-100,1.8,0,1.8,2,0],
+    [0,-4.1,-100,-4.1,1,0],[0,-7.3,-100,-7.3,2,0]];
+  if (mode==='reverse') links[0]=[0,-1.1,-100,-1.1,1,0];
+  if (mode==='pocket') links[0][4]=91;
+  if (mode==='swap') { links[2][4]=2; links[3][4]=1; }
+  if (mode==='deck') a.bridge=true;
+  if (mode==='one-way') b.ow=1;
+  if (mode==='ambiguous' || mode==='permuted') {
+    links.push([-100,-2.1,0,-2.1,1,0]);
+    if (mode==='permuted') links.reverse();
+  }
+  if (mode==='neighbour') {
+    const id=g.edges.length;
+    g.edges.push({...a,id,ow:1,w:2,pts:[-100,-1.1,0,-1.1]});
+    for (const ids of g.edgeBuckets.values()) if (ids.includes(a.id)) ids.push(id);
+  }
+  const hd=hdTraffic(g,estimate,()=>{},async()=>({links}));
+  await hd.update(0,0,0);
+  for (const e of [a,b]) assert.equal(!!e.hd?.ln?.estimatedMedian,mode==='both',mode);
+  if (mode==='both') {
+    const {laneOffset}=await import('../src/traffic/lanes.js');
+    assert.deepEqual([a.hd.ln.n,b.hd.ln.n],[2,2]);
+    close(laneOffset(a,0,1.9,50),1.5);
+    close(laneOffset(b,0,1.9,50),1.5);
+    // Kerbs arrive after binding. Sample the reverse array in road
+    // order. A driveway can also push just the unfiltered left side out.
+    a.crA=Float32Array.of(6,6.25,6,6); a.clA=Float32Array.of(6,9,6,6);
+    b.crA=Float32Array.of(6,6,5.75,6); b.clA=Float32Array.of(6,6,6.25,6);
+    close(laneOffset(a,0,1.9,a.L/3),1.75);
+    close(laneOffset(b,0,1.9,b.L*2/3),1.25);
+    // Same two through lanes beside a wider mouth. Both car centres
+    // must stay a half body width plus the double line away from zero.
+    a.crA[1]=7.25;
+    for (const [e,s] of [[a,a.L/3],[b,b.L*2/3]]) {
+      assert.ok(laneOffset(e,0,1.825,s) > 1.825/2+.22);
+      assert.ok(laneOffset(e,1,1.825,s)-laneOffset(e,0,1.825,s) >= 2.4);
+    }
+    // Where the rendered road has two wide lanes, A2 lane 2 can
+    // otherwise sit directly on its only white line.
+    a.crA=b.crA=a.clA=b.clA=Float32Array.of(8.75,8.75);
+    a.hdDivider=4.15;
+    for (const w of [1.825,2.5]) {
+      close(laneOffset(a,0,w,50),1.5);
+      close(laneOffset(a,1,w,50),5.7);
+    }
+    // A large surveyed median can press the inside car onto a
+    // narrower painted divider. Keep the opposing clearance as well.
+    const wide = {...a,hdDivider:3.25,hd:{ln:{...a.hd.ln,aligned:(_,i)=>i?5.4:2.3}}};
+    close(laneOffset(wide,0,1.825,50),1.85);
+    close(laneOffset(wide,1,1.825,50),5.4);
+    a.hdDivider=0;
+    close(laneOffset(a,1,1.825,50),4.4);
+    // A bend loses one half-metre sample to the driveway filter.
+    // Restore it only while the paired kerbs fit the painted width.
+    a.hdDivider=b.hdDivider=3.25;
+    a.crA=b.crA=a.clA=Float32Array.of(6.75,6.75);
+    a.crRaw=b.clA=Float32Array.of(7.25,7.25);
+    close(laneOffset(a,0,1.9,50),1.75);
+    close(laneOffset(b,0,1.9,50),1.25);
+    a.crA=b.crA=a.clA=b.clA=Float32Array.of(7.25,7.25);
+    a.crRaw=Float32Array.of(10.75,10.75);
+    close(laneOffset(a,0,1.9,50),1.5);
+    close(laneOffset(b,0,1.9,50),1.5);
+    a.hd.ln.facing={n:1};
+    assert.ok(Number.isFinite(laneOffset(a,0,1.9,50)));
+  }
   hd.dispose();
 }
 
@@ -273,7 +347,7 @@ for (const [x,z,regional] of [[0,0,false],[175000,267000,true]]) {
 // Use the deployed HD tiles and both directions of the real road graph.
 {
   const m = JSON.parse(readFileSync(new URL('../public/chunks/manifest.json',import.meta.url)));
-  const g = buildRoadGraph(m.mapRoads,m.places,m.zones,m.mapOW,m.mapW);
+  const g = buildRoadGraph(m.mapRoads,m.places,m.zones,m.mapOW,m.mapW,m);
   const edge = (x,z,X,Z) => {
     const e = g.edges.find(({pts:p}) => p[0]===x && p[1]===z && p.at(-2)===X && p.at(-1)===Z);
     assert.ok(e, 'missing approach '+[x,z,X,Z]);
@@ -302,13 +376,17 @@ for (const [x,z,regional] of [[0,0,false],[175000,267000,true]]) {
     for (const [x,z,X,Z,cr,cl,n,m] of [
       [-2089,7871,-1683,7932,6.75,7.25,2,2],
       [-1628,7942,-1513,7958,7.25,6.75,3,2],
-      [22,9146,78,9124,6.75,7.25,4,3]
+      [-1085,8547,-994,8750,7.25,6.75,2,2],
+      [22,9146,78,9124,6.75,7.25,4,3],
+      [-994,8750,-903,8843,6.75,7.25,2,2],
+      [-903,8843,-857,8890,7.25,6.75,2,2],
+      [-1505,7960,-1300,8217,6.75,7.25,2,2]
     ]) {
       await hd.update((x+X)/2,(z+Z)/2,0);
       const f = {...edge(x,z,X,Z),cr,cl}, r = {...edge(X,Z,x,z),cr:cl,cl:cr};
       assert.equal(f.hd?.ln?.n, n);
       assert.equal(r.hd?.ln?.n, m);
-      if (n === 2) assert.ok(f.hd.ln.at(209,0) + r.hd.ln.at(f.L-209,0) < 1);
+      if (x === -2089) assert.ok(f.hd.ln.at(209,0) + r.hd.ln.at(f.L-209,0) < 1);
       const fit = cr + cl >= 2.5 + (n + m - 1) * 2.4;
       for (let s = 0; s <= f.L; s += .25) {
         const at = (e,t) => {
@@ -319,8 +397,28 @@ for (const [x,z,regional] of [[0,0,false],[175000,267000,true]]) {
           return a[0];
         };
         assert.ok(at(f,s) + at(r,f.L-s) >= 2.4 - 1e-6, 'opposing cars at ' + s);
+        // At the 14 m two-way approach the road shader draws a yellow
+        // pair around U=0 and the first white divider at 3.25 m.
+        if (x === -994) for (const [e,t] of [[f,s],[r,f.L-s]]) {
+          const inner=laneOffset(e,0,1.825,t), outer=laneOffset(e,1,1.825,t);
+          assert.ok(inner>1.3 && inner<2.2 && outer>4.3,'keep both lanes clear of the paint');
+        }
+        if (fit) for (const [u,v] of [[1.825,2.5],[2.5,1.825],[2.5,2.5]]) {
+          const gap = laneOffset(f,0,u,s) + laneOffset(r,0,v,f.L-s);
+          assert.ok(gap >= 2.5, 'bus clearance at '+[x,z,s,u,v,gap]);
+        }
       }
     }
+    // A five-metre street still fits two ordinary cars.
+    const narrow = {L:60,w:5,hd:{ln:{n:1,at:()=>1.25,facing:{n:1,at:()=>1.25}}}};
+    close(laneOffset(narrow,0,1.9,30),1.25);
+    // At a short link only one side has both bins. Its survey centre
+    // used to pass within 0.63 m of the other direction's estimate.
+    await hd.update(-1510,7960,0);
+    const f = {...edge(-1513,7958,-1505,7960),cr:7.25,cl:11.75};
+    const r = {...edge(-1505,7960,-1513,7958),cr:11.75,cl:7.25};
+    for (let s=0; s<f.L; s+=.25)
+      assert.ok(laneOffset(f,0,1.9,s)+laneOffset(r,0,1.9,r.L-s)>=2.4);
     // Express Bus Terminal. The viaduct in c_4_13 and c_3_13 used to
     // inherit the B3 crossings of the one-way streets on either side.
     await hd.update(2030,6810,0);
@@ -340,6 +438,84 @@ for (const [x,z,regional] of [[0,0,false],[175000,267000,true]]) {
       assert.equal(m.mapOW[i],'1','Preserve the one-way route '+i);
       assert.equal(edges.length,1,'Expected one directed edge for '+i);
       return edges[0];
+    }
+    // No connection at Sadang's former shared 4 m graph cells. The
+    // approach leading onto the flyover must not inflate the street below.
+    {
+      const {laneCount,laneOffset}=await import('../src/traffic/lanes.js');
+      // Ichon, north bank of the Hangang Bridge. A2 394 splits from
+      // the inside. Link 050 adds a new inside lane further east.
+      // Compare the same directed lanes before and after the HD tiles load.
+      for (const [x,z,flows] of [
+        [-2201,4357,[
+          [1220,[[1225,1],[1225,2],[1225,3],[1225,4]]],
+          [1228,[[1225,0]]]
+        ]],
+        [-2120,4570,[
+          [1225,[[1222,0],[1257,0],[1257,1],[1257,2],[1257,3]]],
+          [1255,[[1224,0],[1224,1],[1223,0],[1223,1]]]
+        ]],
+        [-637,5373,[
+          [1341,[[1339,0]]],
+          [1343,[[1339,1],[1339,2],[1339,3],[1339,4]]],
+          [1339,[[1337,0],[1337,1],[1337,2],[1337,3],[1337,4]]]
+        ]]
+      ]) {
+        const checkPaths=()=>{
+          const used=new Set();
+          for (const [i,paths] of flows) {
+            const e=directed(i);
+            assert.equal(laneCount(e),paths.length,'approach '+i);
+            for (const [lane,[j,out]] of paths.entries()) {
+              const [next,target]=e.laneRoutes[lane];
+              assert.equal(next.ri,j);
+              assert.equal(e.v,next.u);
+              assert.equal(target,out);
+              assert.equal(turnOf(e,next),0,'through lane '+[i,lane]);
+              assert.ok(target<laneCount(next));
+              assert.ok(!used.has(j+':'+out),'two cars into one lane '+[i,j,out]);
+              used.add(j+':'+out);
+              if (target) assert.ok(laneOffset(next,target,1.825,20) -
+                laneOffset(next,target-1,1.825,20)>3,'lane spacing '+[j,out]);
+            }
+          }
+        };
+        checkPaths();
+        await hd.update(x,z,0);
+        checkPaths();
+      }
+      // The same deck must not spawn a second set of agents on the
+      // temporary chunk route. Other decks remain independently routable.
+      const owners=new Set();
+      for (const [key,ri] of Object.entries(m.routedDecks)) {
+        const [x,z,X,Z]=key.split(',').map(Number);
+        const e=directed(ri);
+        const road={o:1,c:0,w:e.w,pts:[[x,z],[X,Z]],ys:[19,19]};
+        assert.equal(viaductEdges(road,-1,m.deckSections)[0].deckLanes,laneCount(e));
+        assert.equal(viaductEdges(road,-1,m.deckSections,m.routedDecks).length,0);
+        owners.add(ri);
+      }
+      for (const i of [1220,1222,1225,1228,1257,1341]) assert.ok(owners.has(i));
+      for (const [x,z,roads] of [[324,9977,[[10711,3],[11314,3]]],
+          [-1920,5800,[[10806,5],[10809,2],[10810,2]]]]) {
+        await hd.update(x,z,0);
+        for (const [i,count] of roads) {
+          const e=directed(i);
+          assert.equal(e.deckLanes,count);
+          assert.equal(laneCount(e),count);
+          assert.ok(noControl(e) && !e.hd?.ln,'ground projection on '+i);
+          for (let j=0; j<count; j++) {
+            const d=laneOffset(e,j,1.825,e.L/2);
+            assert.ok(Math.abs(d) < e.w/2-1);
+            if (j) assert.ok(d-laneOffset(e,j-1,1.825,e.L/2)>3);
+          }
+        }
+        if (x===324) {
+          for (const i of [11539,11541,11546,11548,11549]) assert.equal(directed(i).deckLanes,0);
+          assert.equal(laneCount(directed(11548)),3);
+          assert.equal(laneCount(directed(11549)),3);
+        }
+      }
     }
     // Yeongdong-daero, ASEM Tower to GBC. Keep the real SSIG controller
     // found by fuseRealSignals on the southbound edge, which projects its

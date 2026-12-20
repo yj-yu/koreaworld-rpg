@@ -95,10 +95,10 @@ const profile = [
 // Both endpoints identify a segment, including the pieces outside c_0_19.
 // Do not match the north-south road below, or a ramp sharing only one end.
 const sadang = [
-  [-26,9978.5,12.6,9974.5], [12.6,9974.5,432.7,10001.4],
-  [432.7,10001.4,526.2,10020.9], [526.2,10020.9,730.1,10082.9],
-  [734.1,10068.8,526,10010.9], [526,10010.9,432.5,9991.5],
-  [432.5,9991.5,-10.1,9962.4]
+  [-26,9978.5,12.6,9974.5], [12.6,9974.5,432.7,9999.8],
+  [432.7,9999.8,526.2,10018.2], [526.2,10018.2,730.1,10082.9],
+  [734.1,10068.8,526,10007.7], [526,10007.7,432.5,9989.4],
+  [432.5,9989.4,-10.1,9962.4]
 ];
 // Teal steel fascia in the 2018 street photo, approximate linear RGB.
 // commons.wikimedia.org/wiki/File:Seoul-metro-Sadang-station-entrance-01-20181121-131842.jpg

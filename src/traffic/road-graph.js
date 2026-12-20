@@ -57,7 +57,7 @@ const fArr = n => {
   return fPool.subarray(fAt, fAt += n);
 };
 // 청크의 일방통행 방향은 점 순서다. 양방향 상판만 역방향 경로를 만든다.
-export function viaductEdges(s, id = -1) {
+export function viaductEdges(s, id = -1, sections, routed) {
   const out = [], n = s.pts.length;
   for (let rev = 0; rev < (s.o ? 1 : 2); rev++) {
     const pts = new Float32Array(n * 2), ys = new Float32Array(n);
@@ -66,7 +66,17 @@ export function viaductEdges(s, id = -1) {
       pts[i * 2] = s.pts[k][0]; pts[i * 2 + 1] = s.pts[k][1]; ys[i] = s.ys[k];
     }
     const e = mkEdge(id - out.length, -1, -1, s.c, s.w, pts, ys);
-    if (e) { e.ow = +!!s.o; out.push(e); }
+    if (e) {
+      e.ow = +!!s.o;
+      if (sections && e.ow && s.c <= 1) {
+        const key = [Mround(pts[0]),Mround(pts[1]),Mround(pts.at(-2)),Mround(pts.at(-1))];
+        // A map edge already follows this deck. A second, tile-local
+        // edge would duplicate the cars and end before the real junction.
+        if (routed?.[key]) continue;
+        e.deckLanes = sections[key];
+      }
+      out.push(e);
+    }
   }
   return out;
 }
@@ -76,6 +86,7 @@ export const forkLane = e => e.taperEnd || e.forkEnd || e.forkStart;
 // 횡가속도 2 m/s²를 가정한 추정 속도, 최대 30 km/h.
 export const ringSpeed = e => Mmin(8.33, Msqrt(2 * e.ring));
 export function turnOf(e, n) {
+  if (n && e.laneRoutes?.some(([next]) => next === n)) return 0;
   if (n && (e.krExit===n || e.krMerge===n)) return 2;
   if (e.slipRight != null && n?.id === e.slipRight) return 2;
   if (e.ring && n) return n.ring ? 0 : 2;
@@ -196,8 +207,6 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
     // The two one-lane U-turns on Nodeul Island inherit the 18 m
     // carriageway width in mapRoads. Match their start coordinates, not IDs.
     if (h && arr.length>=10 && (arr[0]===-1670 && arr[1]===5366 || arr[0]===-1708 && arr[1]===5491)) w = 3.8;
-    // The one-lane elevated exit at Ichon crosses the two westbound lanes.
-    if (ri===1341 && arr[0]===-1077 && arr[1]===5100) w=5.6;
     if (ri===1338 && arr[0]===-665 && arr[1]===5336) w=12.5;
     // Wonhyo A2 has two lanes per direction. The 11 m generic road
     // width would paint a third lane into the opposite carriageway.
@@ -226,8 +235,13 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
       // Where viaducts or ramps overlap ground roads, a top-down collider
       // cannot identify which lane is usable. Prefer a surveyed side fit.
       const sides = opt?.laneBounds?.[ri];
-      if (ow && sides) { [e.cl,e.cr] = sides; e.fitted = 1; }
+      if (ow && sides) { [e.cl,e.cr] = sides; e.fitted = 1; if (sides[2]) e.fitLanes = sides[2]; }
       e.bridge = h === 1; e.ri = ri; if (ow) ow[1] ? e.sep = ow[1] : e.ow = 1;
+      // Fitted one-way decks have no common median with the street below.
+      if (opt?.deckLanes?.[ri] != null) {
+        e.deckLanes = opt.deckLanes[ri];
+        if (ow && e.deckLanes) { e.sep = 0; e.ow = 1; }
+      }
       edges.push(e); nodes[e.u][3].push(e.id);
     }
   };
@@ -410,6 +424,13 @@ export function buildRoadGraph(mapRoads, places, zones, mapOW, mapW, opt) {
   }
   const BUCKET = 250, edgeBuckets = new Map(), busStops = [];
   for (const e of edges) {
+    // Resolve only directed neighbours of this exact junction. A changed
+    // map or a split road cannot create a link across an unrelated level.
+    const lanes = opt?.laneRoutes?.[e.ri];
+    if (lanes) {
+      const paths = lanes.map(([ri, lane]) => [edges[nodes[e.v][3].find(id => edges[id].ri === ri)], lane]);
+      if (paths.every(([next]) => next)) e.laneRoutes = paths;
+    }
     const lid = nodes[e.v][4];
     if (lid >= 0) { const L = lights[lid]; e.el = lid; e.ea = Mabs(e.dx1 * L[2] + e.dz1 * L[3]) >= (inL ? Math.SQRT1_2 : 0.65) ? 0 : 1; }
     pushMap(edgeBuckets, kF(e.mx, e.mz, BUCKET), e.id);

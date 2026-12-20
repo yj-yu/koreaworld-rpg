@@ -97,6 +97,27 @@ assert.equal(applyHdPaint(shifted,{lanes:[
   [95.6,100,95.6,140,503,212], [92.5,100,92.5,140,503,212]
 ]}).lanes,0);
 assert.deepEqual(shifted,original);
+// Skewed B2 dashes on a 14 m two-way ribbon crossed the two traffic
+// lanes near Gwanak. A rejected stroke must not mask a shader divider.
+for (const line of [[102.3,100,102.8,108],[95.5,108,96.7,100]]) {
+  const m=build(), original=structuredClone(m);
+  assert.equal(applyHdPaint(m,{lanes:[[...line,503,212]]}).lanes,0);
+  assert.deepEqual(m,original);
+}
+checkDividers(14,[[103.04,100,103.46,108,503,212]],[[103.25,104,4,true]]);
+// The same taper reaches the edge in paint or in a gap depending
+// on its incoming phase. The lead is outside the usable divider area.
+for (const side of [-1,1]) {
+  const x=100+side*6.8;
+  const taper=[x,100,100+side*4.2,115,503,212];
+  const lead=[x,97,x,100,503,212];
+  const hit=build(), before=structuredClone(hit);
+  assert.equal(applyHdPaint(hit,{lanes:[taper]}).lanes,0);
+  assert.deepEqual(hit,before);
+  const gap=build();
+  assert.equal(applyHdPaint(gap,{lanes:[taper,lead]}).lanes,1);
+  assert.ok(gap.detail.includes(4));
+}
 // A shallow taper crosses two slots. Assign the clipped portion on each
 // triangle, independent of survey direction or the whole stripe's midpoint.
 checkDividers(22,[[106.3,140,104.2,100,503,212]],[

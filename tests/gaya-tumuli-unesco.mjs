@@ -1,3 +1,9 @@
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Raycaster, ShaderLib, Vector3 } from 'three';
+import { prepareLandmarkMaterial } from '../src/surface-highlights.js';
+import { terracePads } from '../src/korea-stream.js';
+import { sampleTri } from '../src/streamer.js';
+import { verifyGlbBuffer } from '../scripts/lib/glb-watermark.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -13,11 +19,11 @@ const HANGUL_RE = /[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]/;
 const PRIVATE_PATH_RE = new RegExp(['', 'home', ''].join('/') + '|' + ['', 'Users', ''].join('/') + '|[A-Za-z]:\\\\Users\\\\');
 
 const EXPECTED_SPECS = [
-  { id: 'gimhae-daeseongdong-tumuli', gu: '경남 김해시', enGu: 'Gimhae, Gyeongnam', maxSkirtY: -6.0, yOff: -0.20 },
-  { id: 'hapcheon-okjeon-tumuli', gu: '경남 합천군', enGu: 'Hapcheon, Gyeongnam', maxSkirtY: -6.0, yOff: -0.20 },
-  { id: 'goseong-songhakdong-tumuli', gu: '경남 고성군', enGu: 'Goseong, Gyeongnam', maxSkirtY: -6.0, yOff: -0.20 },
-  { id: 'namwon-yugok-durak-tumuli', gu: '전북 남원시', enGu: 'Namwon, Jeonbuk', maxSkirtY: -6.2, yOff: -0.25 },
-  { id: 'changnyeong-gyodong-tumuli', gu: '경남 창녕군', enGu: 'Changnyeong, Gyeongnam', maxSkirtY: -6.0, yOff: -0.25 },
+  { id: 'gimhae-daeseongdong-tumuli', gu: '경남 김해시', enGu: 'Gimhae, Gyeongnam', maxSkirtY: -6.0, yOff: 0.025 },
+  { id: 'hapcheon-okjeon-tumuli', gu: '경남 합천군', enGu: 'Hapcheon, Gyeongnam', maxSkirtY: -6.0, yOff: 0.025 },
+  { id: 'goseong-songhakdong-tumuli', gu: '경남 고성군', enGu: 'Goseong, Gyeongnam', maxSkirtY: -6.0, yOff: 0.025 },
+  { id: 'namwon-yugok-durak-tumuli', gu: '전북 남원시', enGu: 'Namwon, Jeonbuk', maxSkirtY: -6.2, yOff: 0.025 },
+  { id: 'changnyeong-gyodong-tumuli', gu: '경남 창녕군', enGu: 'Changnyeong, Gyeongnam', maxSkirtY: -6.0, yOff: 0.025 },
 ];
 const SPEC_BY_ID = new Map(EXPECTED_SPECS.map(s => [s.id, s]));
 
@@ -221,6 +227,61 @@ for (let i = 0; i < batch.landmarks.length; i++) {
     collPct: +(collRatio * 100).toFixed(1),
     y: `${minY.toFixed(2)}..${maxY.toFixed(2)}m`,
   });
+}
+
+if (!preIntegration) {
+  const { pads } = JSON.parse(readFileSync('public/data/korea-atlas.json')).cfg;
+  const { assets } = JSON.parse(readFileSync('data/asset-watermark-registry.json'));
+  const sites = [...batch.landmarks, ...JSON.parse(readFileSync(
+    'scripts/regional-landmarks/batches/yeongnam-heritage-parks.json'
+  )).landmarks.filter(e => e.hero.id.endsWith('-tumuli'))];
+  assert.equal(sites.length, 7);
+  for (const { hero, meta } of sites) {
+    const id = hero.id;
+    const live = landmarksMeta.find(t => t.id === id);
+    assert.deepEqual(live.coll, meta.coll, id);
+    assert.equal(live.yOff, .025, id);
+    const [x,z] = latLonToXZ(hero.lat, hero.lon);
+    const tx = Math.floor(x/1000), tz = Math.floor(z/1000);
+    const ground = new Float32Array(105*105), cover = new Uint8Array(ground.length);
+    for (let i=0; i<ground.length; i++) ground[i] = (i%105)*3 - Math.floor(i/105)*2;
+    terracePads(tx,tz,ground,cover,cover,pads);
+    const height = (u,v) => sampleTri(ground,105,105,tx*1000-20,tz*1000-20,10,x+u,z+v,cover);
+    for (const u of [-17,0,17]) for (const v of [-12,0,12])
+      assert.ok(Math.abs(height(u,v)-height(0,0)) < .001, id+' exposed paths');
+
+    const glb = readFileSync('public/'+meta.glb);
+    const credit = verifyGlbBuffer(glb);
+    assert.ok(credit.passed, id);
+    assert.equal(assets.find(a=>a.path===meta.glb)?.sha256, credit.sha256, id);
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(glb).buffer, '');
+    scene.updateMatrixWorld(true);
+    const panel = scene.children.find(o=>o.material.name.endsWith('_panel'));
+    const glow = scene.children.find(o=>o.material.name.endsWith('_glow'));
+    const light = glow.material.emissive.clone();
+    for (const obj of [panel,glow]) prepareLandmarkMaterial(obj.material,false,null,null,id);
+    assert.ok(light.equals(glow.material.emissive), id);
+    const shader = { ...ShaderLib.standard, uniforms:{} };
+    panel.material.onBeforeCompile(shader);
+    assert.equal(shader.uniforms.uRidgeLamps.value.length, 8, id);
+    assert.match(shader.fragmentShader, /totalEmissiveRadiance \*= diffuseColor.rgb/, id);
+    const top = (a,b) => 15 - new Raycaster(new Vector3(a,15,b),new Vector3(0,-1,0)).intersectObject(panel)[0].distance;
+    // Sample the mound itself. Tree canopies can overhang its outer edges.
+    const [cx,cz] = {
+      'gimhae-daeseongdong-tumuli': [-1,-6],
+      'hapcheon-okjeon-tumuli': [-4.8,-7.4],
+      'goseong-songhakdong-tumuli': [-4,-6.2],
+      'namwon-yugok-durak-tumuli': [-5.4,-5.8],
+      'changnyeong-gyodong-tumuli': [-6.8,-5.2],
+      'goryeong-jisan-tumuli': [-2.2,-4.2],
+      'haman-marisan-tumuli': [-10.6,-3.6],
+    }[id];
+    const high = top(cx,cz), h = live.coll[0][4];
+    assert.ok(Math.abs(high-h)<.2, id+' crown '+high+' vs '+h);
+    if (id==='goseong-songhakdong-tumuli') {
+      for (const [u,v] of [[-7,-4.4],[-1,-7.1]]) assert.ok(top(u,v)>2,'continuous saddle');
+    }
+  }
 }
 
 console.log(`[PASS] Wave G Batch G2 Gaya Tumuli UNESCO (${preIntegration ? 'pre-integration' : 'integrated'})`, summary);

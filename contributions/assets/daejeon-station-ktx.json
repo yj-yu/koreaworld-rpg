@@ -1,0 +1,19 @@
+{
+  "id": "daejeon-station-ktx",
+  "kind": "landmark",
+  "name": "Daejeon KTX Station (대전역 KTX 역사)",
+  "files": [
+    "models/heroes/daejeon-station-ktx.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    127.4345185,
+    36.3322422
+  ],
+  "notes": "Original procedural railway station by scripts/gen-daejeon-ktx.mjs. Station outline from OpenStreetMap contributors (ODbL), way 254986473. Commons reference photos listed in generator, no image pixels used. Exterior heights, openings, supports, lighting and canopy estimated."
+}

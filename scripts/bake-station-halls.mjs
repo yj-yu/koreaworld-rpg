@@ -26,7 +26,7 @@
 //   EXTRA: major regional stations off the KTX and SRT lines (평택, Gyeongbu line)
 //   landmark: a hall whose footprint a regional hero landmark (public/data/world-static.json heroLandmarks kr, exclusion circle + 5 m)
 //     reaches keeps its row with that landmark's id (r[14]); station-halls.js leaves it out while the game has that landmark (부산역 KTX
-//     역사, 대전역 철도기관사옥, 동대구역 and 광주송정역 KTX 역사 draw those stations)
+//     역사, 대전역 KTX 역사, 동대구역 and 광주송정역 KTX 역사 draw those stations)
 //   elev: the tracks over the footprint are on a viaduct (half or more of the drawn track points inside are bridge points): the least
 //     bridge clearance c there (m; railways.js keeps the rails at ground + c or higher); 0 otherwise. Such a hall is not 'over' (no raised
 //     concourse): station-halls.js draws its concourse under the viaduct (top = ground + elev - UNDER_GAP)

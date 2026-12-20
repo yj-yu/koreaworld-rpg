@@ -3,6 +3,21 @@
 // depend on the current terrain and ramp lengths. Identify each road by
 // its directed ends, independently of chunk ordering.
 const controls = new Map([
+  // North bank at Ichon, A2 388..398. Four lanes continue along
+  // the high bank, one crosses the four lower westbound lanes.
+  // Carry the shared approach level until the two diverge.
+  ['-2166.5,4536,-2095.5,4636.7',[18.55,17.85,[[35,18.55],[76,18.49]]]],
+  ['-2095.5,4636.7,-1987,4738.7',[17.85,null,[[28,17.16],[84,15.44],[122,14.94]]]],
+  ['-2159.5,4528,-2033.7,4638.2',[18.55,null,[[78,18.55],[108,18.35]]]],
+  // Ichon on-ramp 050 beside 395. Fit their difference in A2 heights
+  // to the existing ground at the two junctions.
+  ['-1076.7,5100,-1003.4,5167.3',[null,25.34,[[10,19.18],[15,19.24],[41,21.10],[77,23.68]]]],
+  ['-1003.4,5167.3,-714.4,5326.3',[25.34,null,[[35,27.35],[85,27.10],[150,26.12],[250,24.34],[304,22.75]]]],
+  // A2 374..377 dip about 8 m below 372 at the Wonhyo crossing.
+  // Absorb the offset from the game bridge datum on the way to 382.
+  ['-2566.5,3827.1,-2418.5,3997.4',[null,21.57,[[38,24.23],[125,23.22],[182,22.42]]]],
+  ['-2418.5,3997.4,-2202.7,4359',[21.57,18.55,[[69,20.48],[107,20.56],[156,20.83],[217,20.64],[300,19.25],[372,18.61]]]],
+  ['-2346.6,4059.5,-2191.4,4359',[null,18.55,[[24,28.07],[50,26.85],[136,21.64],[171,20.12],[208,19.56],[251,19.31],[309,18.80],[366,18.55]]]],
   // Dogok-ro, Tancheon. Keep the underpass below the two elevated
   // alignments and leave the merging lanes on the same ground.
   ['8620.2,6944,8553.9,6993.3',[null,21.17,[[18,17.8],[54,19.95],[71,20.81]]]],

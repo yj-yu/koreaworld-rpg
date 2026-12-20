@@ -233,7 +233,7 @@ if (process.argv.includes('--check')) {
   assert.equal(roads.length,initial,'Run node scripts/align-munseong-traffic.mjs');
 } else if (roads.length!==initial) {
   const bytes=readFileSync(new URL('../data/roads/seoul-bus-lanes-oa22396.bin',root));
-  Object.assign(bus,busLaneRoads(roads,bytes));
+  Object.assign(bus,busLaneRoads(roads,bytes,map.mapOW,map.mapW));
   speed.n=roads.length;
   speed.sig=lanes.sig=bus.sig;
   files.forEach((p,i)=>assert.equal(readFileSync(p,'utf8'),raw[i],'Input changed during alignment'));

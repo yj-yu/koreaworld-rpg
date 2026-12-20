@@ -185,7 +185,7 @@ const band = (r, pad = 0) => { const f = front(r), D = Math.min(30, Math.max(...
     assert.ok(live.triangles && live.colliders, name + ' retains the mapped hall under the compact model');
     assert.deepEqual(live,await cnt({},name));
   }
-  for (const name of ['대전역', '울산']) {
+  for (const name of ['대전역', '울산', '광명']) {
     assert.deepEqual(await cnt(WS, name), {triangles:0,colliders:0}, name + ' left to its landmark');
     assert.ok((await cnt({}, name)).triangles > 0, name + ' drawn without landmark data');
   }

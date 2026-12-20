@@ -37,13 +37,14 @@ export function enoughLane(length, total, share, minimum = 0) {
 // For a road parameterized by distance s, the nearest point on a lane lies
 // either on its interior or at an endpoint. Intersect the road with the
 // lane's parallel strip and both end discs, clipping to [0, length].
-function overlap(ranges, lane, x, z, ux, uz, length, radius) {
+function overlap(ranges, lane, x, z, ux, uz, length, radius, travel) {
   const dot = ux * lane.vx + uz * lane.vz;
   if (Math.abs(dot) < 0.9 - 1e-12) return;
   const dx = x - lane.ax, dz = z - lane.az;
   const along = dx * lane.vx + dz * lane.vz;
   const across = dx * lane.vz - dz * lane.vx;
   const slope = ux * lane.vz - uz * lane.vx;
+  const start = ranges.length;
   const a = -along / dot, b = (lane.length - along) / dot;
   let lo = Math.max(0, Math.min(a, b)), hi = Math.min(length, Math.max(a, b));
   if (Math.abs(slope) < 1e-12) {
@@ -63,6 +64,19 @@ function overlap(ranges, lane, x, z, ux, uz, length, radius) {
     lo = Math.max(0, center - half);
     hi = Math.min(length, center + half);
     if (hi > lo) ranges.push([lo, hi]);
+  }
+
+  // Direction refers to the road, never to the digitizing order of a stripe.
+  // The nearest point moves monotonically along the stripe (including the
+  // end discs), so its rightmost position is at an end of a covered interval.
+  if (!travel) return;
+  const rightmost = travel * dot * slope >= 0 ? 1 : 0;
+  for (let i = start; i < ranges.length; i++) {
+    const s = ranges[i][rightmost];
+    const t = Math.max(0, Math.min(lane.length, along + s * dot));
+    const right = travel * (uz * dx - ux * dz + slope * t);
+    // Allow 2.5 m for two paths rounded to metres plus 1 m simplification.
+    if (right >= -2.5 - 1e-9) return true;
   }
 }
 
@@ -98,9 +112,9 @@ export function busLaneCoverage(lines) {
     }
   }
   let visit = 0;
-  return function measure(points, radius, start = 0) {
+  return function measure(points, radius, start = 0, travel = 0) {
     if (!Number.isFinite(radius) || radius < 0) throw new Error('Invalid bus lane matching radius');
-    let total = 0, median = 0, curb = 0;
+    let total = 0, median = 0, curb = 0, keepCurb = !travel;
     const medianRanges = [], curbRanges = [];
     for (let k = start + 2; k + 1 < points.length; k += 2) {
       const ax = points[k - 2], az = points[k - 1], bx = points[k], bz = points[k + 1];
@@ -118,13 +132,16 @@ export function busLaneCoverage(lines) {
           for (const lane of local) {
             if (lane.seen === visit) continue;
             lane.seen = visit;
-            overlap(lane.median ? medianRanges : curbRanges, lane, ax, az, ux, uz, length, radius);
+            if (lane.median) overlap(medianRanges, lane, ax, az, ux, uz, length, radius, 0);
+            else if (overlap(curbRanges, lane, ax, az, ux, uz, length, radius, keepCurb ? 0 : travel)) keepCurb = true;
           }
         }
       }
       median += covered(medianRanges);
       curb += covered(curbRanges);
     }
-    return { total, median, curb };
+    // A map entry describes the whole road. Drop only unambiguous left-side
+    // matches. Mixed evidence keeps the existing length and threshold.
+    return { total, median, curb: keepCurb ? curb : 0 };
   };
 }

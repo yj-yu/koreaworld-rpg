@@ -1,6 +1,7 @@
-import { createTilePresentation, isTilePresented } from '../src/tile-presentation.js';
+import { createTilePresentation, attachTrees, detachTrees, isTilePresented } from '../src/tile-presentation.js';
 import assert from 'node:assert/strict';
 import { Group, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, Scene } from 'three';
+import { treeInstances, treePacker } from '../src/tree-shadows.js';
 import { createShellPool } from '../src/shell-pool.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -142,10 +143,102 @@ pool.free(terr1);
 pool.free(terrStep.value);
 console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 terrain widening and visibility');
 
+// A tile can leave and return between the tick and draw. Compare actual
+// projection and view matrices, even when Three reuses the camera object.
+{
+  const cam = new PerspectiveCamera(60, 1, .1, 1200);
+  const im = treeInstances(undefined, material, 24576);
+  assert.equal(im.count, 0);
+  assert.equal(im.instanceMatrix.count, 24576);
+  assert.equal(im.instanceMatrix.array.at(-1), 0);
+  const p = { im, hs: new Set() }, fill = treePacker([p]);
+  function add(x, z) {
+    const a = new Float32Array(16);
+    a[0] = a[5] = a[10] = a[15] = 1;
+    a[12] = x; a[14] = z;
+    const h = { p, a, b: [x, 0, z, .1], on: false };
+    attachTrees(h);
+    return h;
+  }
+  const front = add(0, -30), back = add(0, 30);
+  fill(cam, true);
+  assert.deepEqual([im.count, im.instanceMatrix.array[14], p.near], [1, -30, 1]);
+  const v = im.instanceMatrix.version;
+  fill(cam, true);
+  detachTrees(back);
+  const side = add(50, -40);
+  fill(cam, true);
+  assert.equal(im.instanceMatrix.version, v, 'offscreen replacement should not upload');
+  detachTrees(side);
+  add(0, -180);
+  fill(cam, true);
+  assert.deepEqual([im.count, im.instanceMatrix.array[30], p.near], [2, -180, 1]);
+  detachTrees(front);
+  fill(cam, true);
+  assert.deepEqual([im.count, im.instanceMatrix.array[14], p.near], [1, -180, 0]);
+  add(50, -40);
+  fill(cam, true);
+  assert.equal(im.count, 1);
+  cam.fov = 120;
+  cam.updateProjectionMatrix();
+  fill(cam, true);
+  assert.deepEqual([im.count, im.instanceMatrix.array[14], p.near], [2, -40, 1]);
+  fill(cam, false);
+  assert.deepEqual([im.count, im.castShadow, p.near], [2, false, 0]);
+  cam.rotation.y = Math.PI;
+  cam.updateMatrixWorld();
+  fill(cam, false);
+  assert.equal(im.count, 0);
+  assert.deepEqual(im.instanceMatrix.updateRanges, []);
+  im.geometry.dispose();
+  im.dispose();
+}
+
+// Interleaved cancellations create gaps of different sizes in the vertex
+// and index buffers. Verify first-fit offsets and full coalescing in both.
+{
+  const isolated = createShellPool(new Group(), new Scene());
+  const slot = i => isolated.prepare('wall', material, true, true, {
+    ...pack(3 * (1 + i % 9)), pos: new Float32Array(3 * (3 + i % 7))
+  }, new Object3D(), false).next().value;
+  const ranges = Array.from({length: 97}, (_, i) => slot(i));
+  const { page } = ranges[0];
+  const end = list => list.at(-1)[0] + list.at(-1)[1];
+  const v = end(page.vf), x = end(page.xf);
+  const gaps = (offset, size, capacity) => {
+    const out = [];
+    let last = 0;
+    for (const h of [...page.ranges].sort((a, b) => a[offset] - b[offset])) {
+      assert.ok(h[offset] >= last);
+      if (h[offset] > last) out.push([last, h[offset] - last]);
+      last = h[offset] + h[size];
+    }
+    if (last < capacity) out.push([last, capacity - last]);
+    return out;
+  };
+  for (let i = 0; i < ranges.length; i++) {
+    const h = ranges[i * 41 % ranges.length];
+    assert.equal(h.page, page);
+    isolated.free(h);
+    assert.deepEqual(page.vf, gaps('vs', 'nv', v));
+    assert.deepEqual(page.xf, gaps('is', 'ni', x));
+    if (i % 6 === 0) {
+      const a = page.vf.find(f => f[1] >= h.nv)[0], b = page.xf.find(f => f[1] >= h.ni)[0];
+      const j = slot(i * 41 % ranges.length);
+      assert.deepEqual([j.vs, j.is], [a, b]);
+      isolated.free(j);
+    }
+  }
+  assert.deepEqual(page.vf, [[0, v]]);
+  assert.deepEqual(page.xf, [[0, x]]);
+  assert.equal(isolated.pending, 0);
+}
+
 // Charge GL bytes across both passes and all materials. A partial stream or
 // rebased index tail never contributes a draw, even if its slot is reused.
 {
-  const scene = new Scene(), root = new Group(), pool = createShellPool(root, scene);
+  let fast = false;
+  const scene = new Scene(), root = new Group(), pool = createShellPool(root, scene, undefined, () => fast);
   const cap = 6 << 20, uploaded = new Set(), writes = [];
   let bytes = 0;
   const r = { ...renderer, info: { render: { frame: 0 } } };
@@ -215,7 +308,7 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
 
   const masks = new Set(), disposed = new Set(), map = new Group();
   const visual = createTilePresentation(scene, pool, node => {
-    for (const h of node.userData.shell || []) h.p ? h.p.hs.delete(h) : pool.free(h);
+    for (const h of node.userData.shell || []) h.p ? detachTrees(h) : pool.free(h);
   }, object => {
     if (!object) return;
     assert.ok(!disposed.has(object), 'disposed a visual twice');
@@ -243,8 +336,12 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   assert.ok(!far.group.visible && !farTree.p.hs.size);
   assert.deepEqual(draw(), [1, 2]);
   assert.ok(far.group.visible && farTree.p.hs.has(farTree));
+  assert.ok(!farTree.p.d, 'no forest upload for an unrevealed or culled patch');
+  farTree.on = true; // becomes visible during treeFill
   assert.deepEqual([...masks], [0, 6]);
   visual.evict(far);
+  assert.equal(farTree.p.d, 1, 'eviction unpacks a visible patch');
+  assert.ok(!farTree.on && !farTree.p.hs.has(farTree));
 
   // Double replacement: partial B never appears, A remains until all of C is
   // ready. Only C lives under the CPU query root during that transition.
@@ -274,6 +371,36 @@ console.log('[PASS] Shell preparation slices, cancellation, Uint16->Uint32 vs=0 
   assert.ok(bytes > 0 && bytes < cap && isTilePresented(still));
   assert.equal(pool.pending, 0);
   visual.evict(still);
+
+  // A burst of small tiles must not all change the skyline in a single
+  // fast frame. Old generations remain visible, with no lost jobs.
+  const burst = [1,2,3,4,5,6,7].map(tx => stage(tx, [add('wall', 3, 3)]));
+  draw();
+  assert.ok(burst.every(isTilePresented));
+  const nextBurst = burst.map(b => stage(b.tx, [add('wall', 3, 3), tree()], b));
+  fast = true;
+  draw();
+  assert.equal(nextBurst.filter(b => !b.waiting).length, 3);
+  for (const e of nextBurst) {
+    assert.ok(isTilePresented(e));
+    assert.equal(e.group.visible, !e.waiting);
+    assert.equal(!!e.back, !!e.waiting);
+  }
+  // A second pass with the same frame id cannot spend the cap again.
+  --r.info.render.frame;
+  draw();
+  assert.equal(pool.pending, 4);
+  const cancel = nextBurst.find(b => b.waiting);
+  visual.evict(cancel);
+  assert.ok(!cancel.group.userData.shell[1].p.d, 'cancelled trees never reach the GPU');
+  assert.ok(!masks.has(cancel.tx));
+  draw();
+  assert.equal(pool.pending, 0);
+  for (const e of nextBurst) if (e !== cancel) {
+    assert.ok(e.group.visible && !e.back);
+    visual.evict(e);
+  }
+  fast = false;
 
   // Terrain and its lake transition together. Eviction must free both the
   // waiting generation and the one being drawn, including unuploaded bytes.

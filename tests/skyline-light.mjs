@@ -142,6 +142,14 @@ console.log('[PASS] Linear HDR, atlas dimensions, view axes, atomic panorama, ca
   assert.equal(build({...gap,box:[-5000,0,-5000,5000,0,5000]}),undefined,'bound memory on large spans');
   const long={...pane,idx:Array(4100).fill(pane.idx).flat()};
   assert.deepEqual(build(long,true), build(pane));
+  // A second curtain wall can sit wholly inside the previous rectangle.
+  // Its neighbour exactly on the high edge belongs to a new cell.
+  const cells=build({
+    box:[-16,0,-8,0,3,0],
+    pos:[-16,0,-8, -1,1,-8, -1,0,-1, -8,0,-3, -2,1,-3, -1,3,-1, 0,0,-1, -8,0,0],
+    idx:[0,1,2, 3,4,5, 3,4,6, 3,4,7]
+  });
+  assert.deepEqual([...cells.cells], [1,1,1, 0,1,0], 'subsets and exact cell edges');
   const pack={...pane,idx:Array(300).fill(pane.idx).flat()};
   const batches=facadeGrid([pack,null,pack,pack,pack],true);
   assert.equal(batches.next().done,false,'small packs share a slice budget');

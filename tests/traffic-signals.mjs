@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import * as THREE from 'three';
 import { setTrafficMeta } from '../src/props/streetlights.js';
-import { parseSeoulSignals } from '../public/traffic-ext/regional.js';
+import { trafficDeck } from '../public/traffic-ext/ramp-traffic.js';
+import { fuseSignals, parseSeoulSignals } from '../public/traffic-ext/regional.js';
 import { loadTrafficPack as loadFleetTrafficPack } from '../src/fleet/models.js';
 import {
   createTrafficManager,
@@ -17,6 +18,63 @@ import {
   SIGNAL_FLAG,
 } from '../src/traffic/index.js';
 import { epsg5186ToWgs84 } from '../scripts/build-seoul-signals.mjs';
+
+// Give the same mid-block signal coarse, split and reversed centrelines.
+// The first vertex inside the search radius can be 12 m short of the stop.
+{
+  function fuse(xs, flags, edges = [], lights = [], nodes = []) {
+    const n = xs.length;
+    const parsed = { count:n, xs, zs:Array(n).fill(1), flags, yaws:Array(n).fill(0) };
+    const edgeBuckets = new Map([[0,edges.map((_,i) => i)]]);
+    assert.equal(fuseSignals(parsed, { lights, edges, nodes, edgeBuckets,
+      corridorOffset: () => 0, SIGNAL_FLAG }),n);
+    return lights;
+  }
+  const { PED_LIGHT:ped, DIAGONAL:diag, LEFT_ARROW:arrow } = SIGNAL_FLAG;
+  const makeEdge = xs => ({ v:0, el:-1, w:8, L:100, dx1:1, dz1:0,
+    pts:xs.flatMap(x => [x,0]), cumLen:xs.map(x => Math.abs(x-xs[0])) });
+  for (const xs of [[0,100], [0,40,50,50,60,100], [100,60,50,40,0]]) {
+    const e = makeEdge(xs), raised = { ...makeEdge(xs), ys:[3,3] };
+    const lights = fuse([52],[ped],[e,raised]);
+    assert.deepEqual(e.ms,[[xs[0] ? 48 : 52,0,1]]);
+    assert.equal(raised.ms,undefined);
+    fuse([52],[ped],[e,raised],lights);
+    assert.equal(e.ms.length,1,'refresh must not duplicate the stop');
+  }
+  // The centre of this road is two traffic buckets from the signal.
+  // A bridge, a motorway, a raised ramp and a surveyed deck cross above it.
+  const long = { ...makeEdge([0,1100]), L:1100, c:2, mx:550, mz:0 };
+  const above = [{...long, c:0}, {...long, bridge:true}, {...long, ys:[7,7]}, {...long, deckLanes:[[]]}];
+  const parallel = { ...long, pts:[0,14,1100,14] };
+  const graph = { lights:[], edges:[long, ...above, parallel], nodes:[], SIGNAL_FLAG,
+    edgeBuckets:new Map([[200006,[0,1,2,3,4,5]]]), corridorOffset:() => 0 };
+  fuseSignals({ count:1, xs:[51], zs:[1], flags:[ped], yaws:[0] },graph);
+  assert.deepEqual(long.ms,[[51,0,1]]);
+  assert.ok(above.every(e => !e.ms));
+  assert.equal(parallel.ms,undefined,'strict distance limit on the next street');
+  // An end guard must not be defeated by adding an earlier vertex.
+  for (const x of [12,96]) {
+    const e = makeEdge([0,17,89,100]);
+    fuse([x],[ped],[e]);
+    assert.equal(e.ms,undefined);
+  }
+  // No new controller is needed. A previously unbound approach still
+  // has to obey the signal that was confirmed by the survey.
+  const known = () => [52,1,0,1,0,[],0,10,-1];
+  const e = makeEdge([0,100]);
+  fuse([52],[ped],[e],[known()],[[52,1]]);
+  assert.equal(e.el,0);
+  assert.equal(e.ea,1);
+  assert.equal(e.ms,undefined);
+  for (const flags of [[ped|arrow,ped|diag],[ped|diag,ped|arrow]]) {
+    const lights = fuse([52,58],flags,[],[known()]);
+    assert.equal(lights.length,1);
+    assert.equal(lights[0][6],ped|arrow|diag,'preserve both observed movements');
+  }
+  const estimate = known();
+  const lights = fuse([-18,95],[ped,ped],[],[estimate]);
+  assert.equal(lights[estimate.dup][0],95,'prefer the nearer survey across the grid boundary');
+}
 
 const trafficMeta = JSON.parse(fs.readFileSync('public/data/traffic-meta.json', 'utf8'));
 const worldStatic = JSON.parse(fs.readFileSync('public/data/world-static.json', 'utf8'));
@@ -241,6 +299,12 @@ try {
   for (let k = 0; k < 12; k++) traffic.update(0.3, gangnam, null);
   // 길 중간 횡단보도 신호에 정지 지점, 실제 신호와 겹치는 추정 신호는 숨김, 보행자 NPC 보행등 판정
   const g = traffic.graph, midStops = g.edges.filter(e => e.ms).length, dups = g.lights.filter(L => L.dup >= 0).length;
+  assert.ok(g.edges.every(e => !e.ms?.length || !trafficDeck(e)), 'ground crossing on a deck');
+  const bound = new Set(g.edges.filter(e => e.el >= 0).map(e => e.el));
+  const stops = g.edges.flatMap(e => e.ms || []);
+  const ids = new Set(stops.map(stop => stop[1]));
+  const unbound = g.lights.filter((l,i) => l.real && !bound.has(i) && !ids.has(i)).length;
+  console.log('[info] Mid-block stops',stops.length,'controllers',ids.size,'unbound survey controllers',unbound);
   assert.ok(midStops >= 500, `Expected >= 500 edges with mid-block signal stops, got ${midStops}`);
   assert.ok(dups >= 20, `Expected >= 20 synthetic lights folded into real ones, got ${dups}`);
   const fakeNpc = {};

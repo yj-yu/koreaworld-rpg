@@ -1,0 +1,60 @@
+// Run the portable part of the Unreal client before opening an editor.
+// The fixture comes from the checked-in web model, in a fresh directory.
+// Never load or execute a sidecar found next to a user-supplied scene.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { NodeIO } from '@gltf-transform/core';
+import { encodeMesh } from '../tools/pc/unreal.mjs';
+import { cookSkips } from '../tools/pc/skip-table.mjs';
+import { stageRules } from '../tools/pc/runtime.mjs';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const tools = join(root, 'apps/unreal/BuildTools');
+const python = process.env.PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+const run = (cmd, args, cwd = root) => execFileSync(cmd, args, {cwd, stdio:'inherit', timeout:90000});
+for (const script of ['tests.py', 'shaders.py']) run(python, ['-B', join(tools, script)]);
+const dir = mkdtempSync(join(tmpdir(), 'KO-OP build '));
+try {
+  const out = join(dir, 'Unreal');
+  mkdirSync(out);
+  const shore = { place:'seoul', origin:[318,30,410], direction:[0,0,-1],
+    spacing:.25, surface:Array(209).fill(30), period:1.2, limit:6, maximum:12 };
+  stageRules(dir, {shore});
+  writeFileSync(join(out, 'World.json'), JSON.stringify({metadata:{shore}}));
+  writeFileSync(join(out, 'Skips.kws'), cookSkips(shore));
+  const doc = await new NodeIO().read(join(root, 'public/models/seoul-stream-path-light-illustrative-aperture-hood.glb'));
+  const node = doc.getRoot().listScenes()[0].listChildren()[0];
+  const part = node.getMesh().listPrimitives()[0];
+  const material = part.getMaterial();
+  assert.ok(material.getDoubleSided());
+  const mesh = encodeMesh(node, part);
+  material.setDoubleSided(false);
+  const single = encodeMesh(node, part);
+  const first = 16 + mesh.readUInt32LE(4) * mesh.readUInt32LE(12) * 4;
+  assert.deepEqual(single.subarray(0,first), mesh.subarray(0,first));
+  for (let i=first;i<mesh.length;i+=12) {
+    const tri = (bytes,k) => bytes.readUInt32LE(i+4*k);
+    const indices = [0,1,2].map(k=>tri(single,k));
+    assert.deepEqual(indices,[0,1,2].map(k=>part.getIndices().getScalar((i-first)/4+k)));
+    if (tri(mesh,1)!==indices[1]) [indices[1],indices[2]]=[indices[2],indices[1]];
+    assert.deepEqual([0,1,2].map(k=>tri(mesh,k)),indices);
+  }
+  material.setDoubleSided(true);
+  writeFileSync(join(out, 'light.kwm'), mesh);
+  node.setScale([-1,1,1]);
+  writeFileSync(join(out, 'mirror.kwm'), encodeMesh(node,part));
+  const cxx = process.env.CXX || 'c++';
+  const exe = join(dir, process.platform === 'win32' ? 'verify.exe' : 'verify');
+  for (const probe of ['check', 'overlay', 'skips']) {
+    run(cxx, ['-std=c++17','-Wall','-Wextra','-Werror',join(tools,probe+'.cpp'),'-o',exe]);
+    run(exe, probe==='skips' ? ['shots.bin'] : probe==='check' ? ['light.kwm','mirror.kwm'] : [], out);
+  }
+  run(process.execPath, [join(tools, 'skips.mjs'), 'shots.bin'], out);
+  console.log('[PASS] Unreal pack helpers, portable material expressions, geometry, bilingual controls and scoring');
+} finally {
+  rmSync(dir, {recursive:true,force:true});
+}

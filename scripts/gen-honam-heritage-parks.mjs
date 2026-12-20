@@ -272,6 +272,95 @@ function addDolmen(b, { x, z, y, ry, capW, capD, capH, supportH, style, seed }) 
 // ============================================================================
 // Site 1: Suncheon Seonamsa Seungseongyo Bridge & Valley Park
 // ============================================================================
+// Dimensions from 순천 선암사 승선교 (ko.wikipedia.org). Masonry, pendant and
+// bank grades estimated from Commons Seonamsa_Seungseongyo_11-06765.JPG.
+// The 14 m span excludes the two trail approaches.
+function buildSeungseongyo(b) {
+  const plat = [];
+  const rng = mulberry32(400);
+  const stone = () => ['#938778','#a59d8f','#857e73','#b1a797','#978f80'][Math.floor(rng()*5)];
+  const round = n => +n.toFixed(3);
+  function tread(a, z, h, left = -3.5, right = .5) {
+    plat.push({pts:[[left,a],[right,a],[right,z],[left,z]],h:round(h+.03)});
+  }
+  const polar = (x,r,t) => [x,.32+r*Math.sin(t),r*Math.cos(t)];
+  // Radial joints run into the soffit, staggered between the five rings.
+  for (let row=0; row<5; row++) {
+    const x = -3.5+row*.8, n = 33+2*(row%2);
+    for (let i=0; i<n; i++) {
+      const a = Math.PI*i/n, c = Math.PI*(i+1)/n;
+      const p = (angle,r) => polar(x,r,angle);
+      const q = (angle,r) => polar(x+.8,r,angle);
+      addQuad(b,p(a,3.5),p(c,3.5),q(c,3.5),q(a,3.5),row===0||row===4?stone():'#645b50');
+      for (const side of [-1,1]) {
+        if (side<0 ? row!==0 : row!==4) continue;
+        const sx = -1.5+side*2;
+        const ring = (lo,hi,color,offset) => {
+          const face = [[a,lo],[c,lo],[c,hi],[a,hi]].map(([t,r])=>polar(sx+side*offset,r,t));
+          if (side>0) face.reverse();
+          addQuad(b,...face,color);
+        };
+        ring(3.5,4.07,stone(),0);
+        const joint = [[a,3.5],[a+.005,3.5],[a+.005,4.07],[a,4.07]].map(([t,r])=>polar(sx+side*.003,r,t));
+        if (side>0) joint.reverse();
+        addQuad(b,...joint,'#4c453e');
+      }
+    }
+  }
+  for (const sign of [-1,1]) {
+    const ordered = (a,c) => sign>0 ? [a,c] : [-c,-a];
+    addBox(b,-3.5,.5,0,.32,...ordered(3.5,7),'#766d61');
+    for (let i=0;i<28;i++) {
+      const [a,c] = ordered(i*.25,(i+1)*.25);
+      const h = round(4.7-.6*(i/27)**2);
+      const start = z => .32+Math.sqrt(Math.max(0,4.04**2-z*z));
+      const u=start(a), v=start(c);
+      addQuad(b,[-3.5,u,a],[-3.5,v,c],[-3.5,h,c],[-3.5,h,a],'#62594d');
+      addQuad(b,[.5,u,a],[.5,h,a],[.5,h,c],[.5,v,c],'#62594d');
+      addBox(b,-3.5,.5,h-.14,h,a,c,i%3?'#99886e':'#a18f75');
+      tread(a,c,h);
+    }
+    // Irregular dry stone courses, clipped against the outside of the arch.
+    for (let j=0;j<15;j++) {
+      const y=.32+j*.28;
+      const edge = Math.sqrt(Math.max(0,4.07**2-(y-.32)**2));
+      for (let z=edge;z<6.98;) {
+        const end=Math.min(7,z+.38+rng()*.64);
+        const top=Math.min(y+.255,4.53-.6*(end/7)**2);
+        if (top>y+.05) for (const x of [-3.5,.5]) {
+          const depth=.02+rng()*.055;
+          addBox(b,x-depth,x+depth,y,top,...ordered(z,end-.016),stone());
+        }
+        z=end;
+      }
+    }
+    addBox(b,-3.5,.5,0,4.1,...ordered(6.9,7),'#887e70');
+    for (let i=0;i<20;i++) {
+      const h=round(4.1*(20-i)/21);
+      const [a,c]=ordered(round(7+i*.33),round(7.33+i*.33));
+      addBox(b,-3.25,.25,0,h,a,c,stone());
+      tread(a,c,h,-3.25,.25);
+      // Recessed spandrels behind the treads hide the tall riser ends.
+      if (i%2===0) for (const edge of [-3.25,.25]) {
+        const [lo,hi]=ordered(7+i*.33,7.66+i*.33);
+        for (let j=0; j<=18-i; j+=2) {
+          const depth=.12+rng()*.12;
+          addBox(b,edge-depth,edge+depth,j*.195,(j+2)*.195-.014,lo,hi-.014,stone());
+        }
+      }
+    }
+  }
+  // Carved pendant hangs below the crown, with brow, eyes, muzzle and chin.
+  addPolyFrustum(b,{cx:-1.5,cz:0,y0:3.45,y1:3.84,r0:.12,r1:.22,sides:8,hex:'#8e8272'});
+  addBox(b,-1.8,-1.45,3.49,3.62,-.12,.12,'#ad9e87');
+  addBox(b,-1.77,-1.47,3.41,3.47,-.095,.095,'#776857');
+  for (const z of [-.12,.12]) {
+    addBox(b,-1.73,-1.55,3.68,3.74,z-.06,z+.06,'#b5aa98');
+    addBox(b,-1.72,-1.69,3.63,3.67,z-.03,z+.03,'#382e27');
+  }
+  return plat;
+}
+
 function buildSuncheonSeonamsa(dem) {
   const b = createHeritageBuilder({
     matteOpts: { rough: 0.72, metal: 0.04 },
@@ -340,30 +429,14 @@ function buildSuncheonSeonamsa(dem) {
     addBoulder(b, { x, y, z, rx, ry, rz, mossy: true, seed: 4100 + idx * 23 });
   });
 
-  // 3) Seungseongyo Rainbow Granite Arch Bridge (Treasure No. 400) spanning N-S at x = -1.5.
-  addArchedBridge(b, {
-    x: -1.5,
-    z: 0,
-    y: 0.04,
-    span: 11.4,
-    width: 3.6,
-    archRise: 2.65,
-    ry: Math.PI / 2,
-    style: 'honggyo',
-    segs: 14,
-  });
-  // Carved granite dragon-head keystone pendant (yongmeori) projecting under the arch crown.
-  addBox(b, -1.78, -1.22, 2.25, 2.75, -0.32, 0.32, '#b9b3a7', 0);
-  addPolyFrustum(b, { cx: -1.5, cz: 0, y0: 2.02, y1: 2.28, r0: 0.14, r1: 0.26, sides: 6, hex: '#c4beb2' });
-  // Stepped granite bridge approach ramps on South (+Z) and North (-Z) ends.
-  for (const sz of [-1, 1]) {
-    for (let s = 0; s < 3; s++) {
-      const d0 = 5.75 + s * 0.55;
-      const d1 = d0 + 0.55;
-      const sy = 0.58 - s * 0.17;
-      const za = sz > 0 ? d0 : -d1;
-      const zb = sz > 0 ? d1 : -d0;
-      addBox(b, -3.3, 0.3, 0, sy, za, zb, s % 2 === 0 ? '#b2aca0' : '#a49e92', 0);
+  const plat = buildSeungseongyo(b);
+  const bankRng = mulberry32(431);
+  for (const side of [-1,1]) {
+    for (let i=0;i<48;i++) {
+      const x=bankRng()*33-16.5;
+      if (x>-3.8 && x<.8) continue;
+      addBoulder(b,{ x, y:.12, z:side*(2.9+bankRng()*1.35),
+        rx:.2+bankRng()*.6, ry:.15+bankRng()*.48, rz:.22+bankRng()*.5, seed:5200+side*i });
     }
   }
 
@@ -503,7 +576,7 @@ function buildSuncheonSeonamsa(dem) {
     [4.0, 5.6, 9.8, 11.4, 3.0],     // Memorial stele
   ];
 
-  return { b, coll, yOff: -0.35 };
+  return { b, coll, plat, yOff: .03 };
 }
 
 // ============================================================================
@@ -551,22 +624,22 @@ function buildHaenamDaeheungsa(dem) {
     y0: 0,
     height: 1.6,
     skirtDepth: 0.4,
-    stairs: [
-      { side: 'S', offset: 0, width: 2.8, steps: 6, run: 1.7 },
-      { side: 'S', offset: -5.4, width: 1.7, steps: 6, run: 1.5 },
-      { side: 'S', offset: 5.4, width: 1.7, steps: 6, run: 1.5 },
-    ],
-    addGlow: true,
+    stairs: [{side:'S',offset:0,width:3.8,steps:8,run:2.1}],
+    addGlow:false,
   });
-
-  // 5x3-bay Joseon sanctuary hall body.
+  const plat = [{pts:[[-9.34,-2.53],[9.34,-2.53],[9.34,-1.4],[-9.34,-1.4]],h:1.6}];
+  for(let i=0;i<8;i++){
+    const a=-1.4+i*2.1/8, c=-1.4+(i+1)*2.1/8;
+    plat.push({pts:[[-1.9,a],[1.9,a],[1.9,c],[-1.9,c]],h:(8-i)/5});
+  }
+  // 5x4-bay Joseon sanctuary hall body.
   const hallHX = 7.8;
   const hallHZ = 4.6;
   const colTop = podTop + 4.05;
 
   // Perimeter granite chuseok bases & tapered crimson entasis pillars.
   const colXs = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5];
-  const colZs = [-4.3, -1.45, 1.45, 4.3];
+  const colZs = [-4.3, -2.15, 0, 2.15, 4.3];
   for (const lx of colXs) {
     for (const lz of colZs) {
       if (Math.abs(lx) < 7.4 && Math.abs(lz) < 4.2) continue;
@@ -575,29 +648,63 @@ function buildHaenamDaeheungsa(dem) {
     }
   }
 
-  // Warm sanctuary lime-plaster core walls + carved timber skirting.
-  addBox(b, -hallHX + 0.22, hallHX - 0.22, podTop, podTop + 0.55, dz - hallHZ + 0.22, dz + hallHZ - 0.22, '#6c4930', 0);
-  addBox(b, -hallHX + 0.22, hallHX - 0.22, podTop + 0.55, colTop, dz - hallHZ + 0.22, dz + hallHZ - 0.22, PALETTE.plaster, 0);
-
-  // Floral lattice doors (kkotsalmun) across South facade with warm sanctuary interior glow.
-  const doorCenters = [-6.0, -3.0, 0.0, 3.0, 6.0];
-  for (const dx of doorCenters) {
-    const dw = dx === 0 ? 1.05 : 0.88;
-    addBox(b, dx - dw - 0.08, dx + dw + 0.08, podTop + 0.35, colTop - 0.45, dz + hallHZ - 0.16, dz + hallHZ - 0.04, '#5a3824', 0);
-    addQuad(b, [dx - dw, podTop + 0.85, dz + hallHZ - 0.03], [dx + dw, podTop + 0.85, dz + hallHZ - 0.03], [dx + dw, colTop - 0.58, dz + hallHZ - 0.03], [dx - dw, colTop - 0.58, dz + hallHZ - 0.03], PALETTE.glowWarm, BUCKET.GLOW);
-    // Lattice mullions across glowing hanji panel.
-    addPillar(b, dx - 0.04, dx + 0.04, podTop + 0.85, colTop - 0.58, dz + hallHZ - 0.02, dz + hallHZ + 0.02, '#5a3824', 0);
+  // Main facade: Commons Daeheungsa_11-03921&2.JPG. Recessed lattice,
+  // folded white doors in three bays and an open view towards the altar.
+  const front = dz + hallHZ;
+  const red = '#79352c', teal = '#356456', ink = '#392724';
+  addBox(b,-7.55,7.55,podTop,colTop,dz-4.38,dz-4.15,'#a88457');
+  addBox(b,-7.55,7.55,podTop,podTop+.14,dz-4.16,front-.16,'#9b673f');
+  for(const side of [-1,1]){
+    const x = 7.48*side;
+    addBox(b,x-.1,x+.1,podTop,colTop,dz-4.3,front-.22,'#c9b391');
+    for(const y of [2.3,4.93]) addBox(b,x-.15,x+.15,y,y+.13,dz-4.3,front-.22,red);
   }
-  // Glowing side windows on East and West gables.
-  for (const sx of [-1, 1]) {
-    const wx = sx * (hallHX - 0.20);
-    if (sx > 0) {
-      addQuad(b, [wx, podTop + 1.4, dz + 1.1], [wx, podTop + 1.4, dz - 1.1], [wx, colTop - 0.9, dz - 1.1], [wx, colTop - 0.9, dz + 1.1], PALETTE.glowSoft, BUCKET.GLOW);
-    } else {
-      addQuad(b, [wx, podTop + 1.4, dz - 1.1], [wx, podTop + 1.4, dz + 1.1], [wx, colTop - 0.9, dz + 1.1], [wx, colTop - 0.9, dz - 1.1], PALETTE.glowSoft, BUCKET.GLOW);
+  addBox(b,-7.6,7.6,colTop-.28,colTop,front-.4,front,teal);
+  for(const x of [-6,-3,0,3,6]){
+    const closed = Math.abs(x)===6;
+    for(const side of [-1,1]){
+      const edge=x+side*1.26;
+      addBox(b,edge-.06,edge+.06,1.7,5.36,front-.34,front-.02,ink);
+      if (!closed) {
+        const leaf=edge-side*.15;
+        addBox(b,leaf-.15,leaf+.15,1.76,5.33,front-.35,front+.41,'#ccc6b6');
+        addBox(b,leaf-.16,leaf+.16,1.76,2.29,front-.36,front+.42,'#74432d');
+        for(const y of [2.27,5.26]) addBox(b,leaf-.17,leaf+.17,y,y+.07,front-.36,front+.43,ink);
+      }
+    }
+    if (closed) {
+      addBox(b,x-1.23,x+1.23,1.7,2.44,front-.22,front-.05,'#91664c');
+      for (let j=0;j<4;j++){
+        const ax=x-1.2+j*.6;
+        addQuad(b,[ax,2.44,front-.12],[ax+.6,2.44,front-.12],[ax+.6,5.34,front-.12],[ax,5.34,front-.12],'#ffffff',BUCKET.GLOW);
+        addBox(b,ax-.033,ax+.033,1.71,5.36,front-.16,front-.025,ink);
+      }
     }
   }
-
+  // Red lacquer altar, stepped gilt seats and three figures in the sanctuary.
+  addBox(b,-3.2,3.2,1.74,2.65,dz-2.7,dz-.9,red);
+  for(const y of [2.04,2.57]) addBox(b,-3.25,3.25,y,y+.11,dz-2.8,dz-.85,'#c59244');
+  for(const cx of [-1.8,0,1.8]){
+    const gold='#da9f44';
+    const oval=(x,y,z,rx,ry,rz,hex,sub=0)=>addBlob(b,{x:x+cx,y,z:dz-1.8+z,
+      rx,ry,rz,hex,sub,flattenBottom:1,jit:0});
+    addPolyFrustum(b,{cx,cz:dz-1.8,y0:2.65,y1:2.89,r0:.58,r1:.69,sides:12,hex:gold});
+    oval(0,3,0,.64,.22,.42,gold,1);
+    oval(0,3.45,0,.42,.55,.35,gold,1);
+    oval(0,4.08,0,.262,.31,.26,gold,1);
+    oval(0,4.29,0,.259,.19,.256,'#352a26',1);
+    oval(0,4.459,0,.105,.078,.1,ink);
+    oval(0,4.05,.25,.031,.061,.039,'#fac66c');
+    for(const k of [-1,1]){
+      oval(k*.253,4.02,0,.05,.142,.062,gold);
+      addStrut(b,[cx+k*.05,4.1,dz-1.543],[cx+k*.15,4.12,dz-1.581],.014,ink);
+      addStrut(b,[cx+k*.33,3.69,dz-1.8],[cx+k*.46,3.22,dz-1.57],.124,gold);
+      addStrut(b,[cx+k*.46,3.22,dz-1.57],[cx+k*.08,3.17,dz-1.42],.095,gold);
+      oval(k*.08,3.17,.39,.135,.068,.09,'#ffc86f');
+    }
+  }
+  for(let i=0;i<4;i++) addBox(b,-3.3-i*.14,3.3+i*.14,4.89+i*.15,5.04+i*.15,
+    dz-2.95-i*.08,dz-.55+i*.08,[red,teal,'#c49b54',red][i]);
   // Ornate multi-bracket dapo dancheong frieze + glowing Daeungbojeon signboard plaque.
   const friezeTop = addDancheongBand(b, {
     cx: 0,
@@ -608,50 +715,49 @@ function buildHaenamDaeheungsa(dem) {
     height: 1.08,
     dapoCountX: 9,
     dapoCountZ: 5,
-    plaque: { side: 'S', width: 2.1, height: 0.78, y0: colTop - 0.16, lit: true },
   });
-
-  // Lower skirt roof (chayang) accent + grand upper paljak roof rising to ~13.35 m.
-  addSkirtRoof(b, {
-    cx: 0,
-    cz: dz,
-    eaveX: 10.6,
-    eaveZ: 7.0,
-    topX: 8.6,
-    topZ: 5.3,
-    eaveH: friezeTop - 0.22,
-    topH: friezeTop + 1.25,
-    eaveLift: 0.56,
-    segsX: 6,
-    segsZ: 3,
-    addGlow: true,
-  });
-  addDancheongBand(b, {
-    cx: 0,
-    cz: dz,
-    halfX: 7.4,
-    halfZ: 4.3,
-    y0: friezeTop + 1.15,
-    height: 0.65,
-    dapoCountX: 7,
-    dapoCountZ: 4,
-  });
+  // One paljak roof. Match the raised tile seams to the same four slope
+  // samples as the underlying roof so the hips stay closed at the corners.
+  const eave = friezeTop+.24;
   addPaljakRoof(b, {
-    cx: 0,
-    cz: dz,
-    eaveX: 9.8,
-    eaveZ: 6.4,
-    ridgeX: 5.8,
-    eaveH: friezeTop + 1.72,
-    ridgeH: 12.25,
-    topH: 13.35,
-    eaveLift: 0.68,
-    ridgeLift: 0.34,
-    xSegs: 6,
-    zSegs: 3,
-    addGlow: true,
+    cz:dz, eaveX:10.6, eaveZ:6.9, ridgeX:6.2, eaveH:eave,
+    ridgeH:9.65, topH:10.26, eaveLift:.76, ridgeLift:.28,
+    xSegs:16, zSegs:4, gableSplit:.5, addGlow:false,
+    tileHexA:'#3d4146', tileHexB:'#414448',
   });
-
+  for(let i=-37;i<=37;i++){
+    const u=i/38;
+    for(const side of [-1,1]){
+      const point=t=>{
+        const x=u*(6.2+Math.max(0,2*t-1)*4.4);
+        const h=eave+.76*(x/10.6)**2;
+        const ridge=9.65+.28*Math.min(1,Math.abs(x)/6.2)**2;
+        return [x,h+(ridge-h)*(1-t)**1.44+.027,dz+side*6.9*t];
+      };
+      for(let j=0;j<4;j++){
+        const a=point(j/4), c=point((j+1)/4);
+        for(const k of [-1,1]){
+          const edge=([x,y,z])=>[x+k*.062,y-.022,z];
+          const peak=([x,y,z])=>[x,y+.049,z];
+          addQuad(b,edge(a),edge(c),peak(c),peak(a),k===side?'#5e6063':'#282c32');
+        }
+      }
+      const [x,y,z]=point(1);
+      addStrut(b,[x,y-.31,z],[x*.79,friezeTop-.06,dz+side*4.7],.063,i%2?teal:'#973d31');
+    }
+  }
+  // Stacked bracket arms carry the eave beyond the pillars.
+  for(let i=-8;i<=8;i++){
+    const x=i*.94;
+    for(let j=0;j<3;j++){
+      const y=colTop+.11+j*.285, z=front+.48+j*.32;
+      addBox(b,x-.105,x+.105,y,y+.19,front,z,teal);
+      addBox(b,x-.24,x+.24,y+.15,y+.26,z-.22,z+.03,j===1?'#b78341':red);
+      addBox(b,x-.068,x+.068,y+.024,y+.13,z,z+.028,'#ddbc76');
+    }
+  }
+  addBox(b,-1,1,5.07,6.58,front+1.18,front+1.39,ink);
+  addQuad(b,[-.94,5.13,-1.38],[.94,5.13,-1.38],[.94,6.52,-1.38],[-.94,6.52,-1.38],'#ffffff',BUCKET.GLOW);
   // 3) Courtyard Axis: Flagstone ceremonial walkway, octagonal Stone Lantern, 3-Story Pagoda, Bigak Stele.
   addFlagstoneWalkway(b, { x0: 0, z0: 17.2, x1: 0, z1: 0.4, width: 3.4, y: 0, seed: 3202 });
   addFlagstoneWalkway(b, { x0: -13.6, z0: 3.2, x1: 13.6, z1: 3.2, width: 2.2, y: 0, seed: 3203 });
@@ -712,19 +818,39 @@ function buildHaenamDaeheungsa(dem) {
     dapoCountZ: 3,
     plaque: { side: 'S', width: 1.8, height: 0.65, y0: cColTop - 0.14, lit: true },
   });
-  addPaljakRoof(b, {
-    cx: 0,
-    cz,
-    eaveX: 7.9,
-    eaveZ: 3.5,
-    ridgeX: 5.0,
-    eaveH: cFriezeTop - 0.06,
-    ridgeH: 8.65,
-    topH: 9.25,
-    xSegs: 4,
-    zSegs: 2,
-    addGlow: true,
-  });
+  // Commons Daeheungsa_11-03927&8.JPG. Gabled roof and drum bay.
+  addMatbaeRoof(b,{cz,ridgeHalf:7.9,slopeHalf:3.5,eaveH:cFriezeTop-.06,ridgeH:8.65,
+    topH:9.25,rSegs:8,sSegs:4,tileHexA:'#414448',tileHexB:'#414448',addGlow:false,addJapsang:false,gableHex:'#844638'});
+  for(let i=-26;i<=26;i++){
+    const x=i*.29;
+    const point=j=>{
+      const t=j/4, u=(x/7.9)**2;
+      const h=cFriezeTop-.06+.24*u;
+      return [x,h+(8.65+.18*u-h)*(1-t)**1.38+.028,cz+t*3.5];
+    };
+    for(let j=0;j<4;j++){
+      const a=point(j), c=point(j+1);
+      addQuad(b,a,c,[c[0]+.088,c[1]+.032,c[2]],[a[0]+.088,a[1]+.032,a[2]],'#696967');
+    }
+  }
+  for(const side of [-1,1]){
+    const x=side*4.65;
+    addBox(b,x-1.4,x+1.4,3.3,5.65,cz+1.6,cz+1.82,teal);
+    for(let i=-5;i<=5;i++) addBox(b,x+i*.24-.025,x+i*.24+.025,3.3,5.65,cz+1.81,cz+1.87,red);
+    for(let i=0;i<=18;i++){
+      const u=side*i*.33;
+      addBox(b,u-.04,u+.04,3.3,4.03,cz+1.8,cz+1.91,red);
+    }
+  }
+  for (let j=0;j<24;j++){
+    const rim=(k,z,r)=>[-1.55+r*Math.cos(k*Math.PI/12),4.42+r*Math.sin(k*Math.PI/12),cz+z];
+    addQuad(b,rim(j,1.53,.94),rim(j+1,1.53,.94),rim(j+1,-.2,.94),rim(j,-.2,.94),j%2?red:ink);
+    addQuad(b,rim(j,1.53,.94),rim(j+1,1.53,.94),rim(j+1,1.56,.85),rim(j,1.56,.85),'#bf9a55');
+    const [x,y,z]=rim(j,1.56,.89);
+    addBox(b,x-.025,x+.025,y-.025,y+.025,z,z+.036,'#5e4428');
+    b.pushTri(0,rim(j,1.56,.85),rim(j+1,1.56,.85),rim(0,1.56,0),'#ba9060');
+  }
+  addBox(b,-2.36,-.74,3.3,3.63,cz-.21,cz+1.58,red);
 
   // 5) Hanok tiled temple enclosure walls with generous open side gateways.
   addStoneWall(b, { x0: -14.4, z0: -14.6, x1: 14.4, z1: -14.6, y: 0, height: 1.9, thick: 0.50, style: 'hanok' });
@@ -772,7 +898,7 @@ function buildHaenamDaeheungsa(dem) {
   addStoneLantern(b, { x: 11.4, z: -2.2, y: 0, scale: 0.95, glow: true, style: 'park' });
 
   const coll = [
-    [-9.5, 9.5, -13.6, -1.2, 13.4],  // Daeungbojeon main hall
+    [-9.5, 9.5, -13.6, -2.53, 10.26],  // Daeungbojeon main hall
     [-7.0, -2.5, 9.1, 13.7, 9.2],    // Chimkyeru west pier wing (central x=-2.5..2.5 open!)
     [2.5, 7.0, 9.1, 13.7, 9.2],      // Chimkyeru east pier wing
     [5.4, 9.0, 0.8, 4.4, 6.8],       // 3-story granite pagoda
@@ -783,7 +909,7 @@ function buildHaenamDaeheungsa(dem) {
     [14.0, 14.8, -14.6, 1.4, 2.0],    // East wall north
   ];
 
-  return { b, coll, yOff: 0.0 };
+  return { b, coll, plat, yOff: 0.0 };
 }
 
 // ============================================================================
@@ -1214,7 +1340,7 @@ const SITES = [
     hx: 18,
     hz: 15,
     build: buildSuncheonSeonamsa,
-    notes: 'Original procedural GLB exterior of Suncheon Seonamsa Seungseongyo Bridge (Treasure No. 400, UNESCO Sansa), Gangseollu two-story valley pavilion, rocky mountain stream with glossy water bucket, autumn crimson maples, Korean red pines, stone lanterns, and terrain plinth skirt generated by scripts/gen-honam-heritage-parks.mjs. Dimensions, facade details, and surrounding valley park layout are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
+    notes: 'Original procedural GLB exterior of Suncheon Seonamsa Seungseongyo Bridge (Treasure No. 400, UNESCO Sansa), Gangseollu two-story valley pavilion, rocky mountain stream with glossy water bucket, autumn crimson maples, Korean red pines, stone lanterns, and terrain plinth skirt generated by scripts/gen-honam-heritage-parks.mjs. Bridge dimensions 14 x 4 x 4.7 m from ko.wikipedia.org/wiki/순천_선암사_승선교. Masonry and pendant based on Wikimedia Commons Seonamsa_Seungseongyo_11-06765.JPG, no photo pixels used. Individual stones, pavilion, approaches, bank lighting and terrain are estimates.',
   },
   {
     id: 'haenam-daeheungsa-daeungbojeon',
@@ -1228,7 +1354,7 @@ const SITES = [
     hx: 20,
     hz: 18,
     build: buildHaenamDaeheungsa,
-    notes: 'Original procedural GLB exterior of Haenam Daeheungsa Daeungbojeon Hall (UNESCO Sansa, Historic Site No. 508), Chimkyeru entrance gate pavilion, courtyard octagonal stone lantern, three-story granite pagoda, memorial stele pavilion, hanok temple walls, Duryunsan camellia and Korean red pine forest, and sloped terrain plinth skirt generated by scripts/gen-honam-heritage-parks.mjs. Dimensions, facade details, and surrounding temple forest layout are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
+    notes: 'Original procedural GLB exterior of Haenam Daeheungsa Daeungbojeon Hall (UNESCO Sansa, Historic Site No. 508), Chimgyeru gabled pavilion with drum, courtyard octagonal stone lantern, three-story granite pagoda, memorial stele pavilion, hanok temple walls, Duryunsan camellia and Korean red pine forest, and sloped terrain plinth skirt generated by scripts/gen-honam-heritage-parks.mjs. Single hip and gable roof, open doors and plaques based on Wikimedia Commons Daeheungsa_11-03921&2.JPG and Daeheungsa_11-03927&8.JPG. No photo pixels used. Dimensions, altar, lighting, lettering and site plan are estimated from public cultural heritage descriptions (est, approxFacade, approxDims).',
   },
   {
     id: 'damyang-soswaewon',
@@ -1260,11 +1386,43 @@ const SITES = [
   },
 ];
 
+// Keep both inscriptions and the hanji lattice in the existing glow draw.
+// The bottom right swatch is reserved for the small courtyard lights.
+async function hallDetails(file) {
+  const { NodeIO } = await import('@gltf-transform/core');
+  const { KHRMeshQuantization } = await import('@gltf-transform/extensions');
+  const { default: sharp } = await import('sharp');
+  const io = new NodeIO().registerExtensions([KHRMeshQuantization]);
+  const doc = await io.read(file);
+  const glow = doc.getRoot().listMeshes().find(m=>m.getName()==='daeheungsa_glow').listPrimitives()[0];
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512">'+
+    '<defs><pattern id="wood" width="24" height="40" patternUnits="userSpaceOnUse">'+
+    '<rect width="24" height="40" fill="#aa8e6b"/><path d="M0 0L24 40M0 40L24 0M12 0V40" stroke="#39241f" stroke-width="3"/></pattern></defs>'+
+    '<rect width="512" height="512" fill="#281a15"/><rect x="6" y="6" width="314" height="244" fill="none" stroke="#a46533" stroke-width="6"/>'+
+    '<g font-family="Noto Serif CJK KR" font-size="108" font-weight="bold" text-anchor="middle" fill="#f0d6ad">'+
+    '<text x="163" y="112">寶大</text><text x="163" y="226">殿雄</text><text x="225" y="394">樓溪枕</text></g>'+
+    '<rect x="344" width="168" height="292" fill="url(#wood)"/><rect y="424" width="512" height="88" fill="#efc481"/></svg>';
+  const tex=doc.createTexture('Daeungbojeon and Chimgyeru').setImage(await sharp(Buffer.from(svg)).png().toBuffer()).setMimeType('image/png');
+  const uv=[], pos=glow.getAttribute('POSITION');
+  for(let i=0;i<pos.getCount();i++){
+    const [x,y,z]=pos.getElement(i,[]);
+    if(z===-1380) uv.push(x<0?4:322,y<5800?252:4);
+    else if(z===-2920) uv.push(356+144*(Math.round(Math.abs(x)/600)%2),y<3000?288:4);
+    else if(z===13790) uv.push(x<0?9:438,y<5800?414:286);
+    else uv.push(256,468);
+  }
+  glow.setAttribute('TEXCOORD_0',doc.createAccessor().setType('VEC2').setBuffer(doc.getRoot().listBuffers()[0])
+    .setArray(Float32Array.from(uv,v=>v/512)));
+  glow.getMaterial().setBaseColorTexture(tex).setEmissiveTexture(tex).setEmissiveFactor([.5,.39,.27]);
+  await io.write(file,doc);
+}
+
 async function exportPark(site, b) {
   const outPath = path.join(REPO_ROOT, 'public/models/heroes', `${site.id}.glb`);
-  const gochang = site.id === 'gochang-dolmen-park';
-  const stats = await exportHeritageGlb(b, { prefix: site.prefix, outPath, millimetres: gochang });
-  if (gochang) stats.bytes = markHeritageGlb(site.id, outPath);
+  const detail = ['haenam-daeheungsa-daeungbojeon','gochang-dolmen-park','suncheon-seonamsa-seungseongyo'].includes(site.id);
+  const stats = await exportHeritageGlb(b, { prefix: site.prefix, outPath, millimetres: detail });
+  if (site.prefix === 'daeheungsa') await hallDetails(outPath);
+  if (detail) stats.bytes = markHeritageGlb(site.id, outPath);
   return stats;
 }
 
@@ -1290,7 +1448,7 @@ async function main() {
       rise: Math.max(0, maxCorner - centerY),
     };
 
-    const { b, coll, yOff } = site.build(dem);
+    const { b, coll, yOff, plat } = site.build(dem);
     const stats = await exportPark(site, b);
 
     const halfDiag = Math.hypot(stats.spanX, stats.spanZ) / 2;
@@ -1344,6 +1502,7 @@ async function main() {
         glb: `models/heroes/${site.id}.glb`,
         ry: 0,
         coll,
+        plat,
         yOff,
       },
       treeClear: [site.lat, site.lon, treeClearRadius, `지방 랜드마크 ${site.name}`],
@@ -1371,7 +1530,15 @@ async function main() {
   console.log(`[gen-honam] Wrote batch manifest: ${path.relative(REPO_ROOT, batchPath)}`);
 }
 
-if (process.argv.includes('--gochang-only')) {
+if (process.argv.includes('--daeheungsa-only')) {
+  const site = SITES[1];
+  const { b } = site.build({ drop: 4 });
+  console.log(await exportPark(site, b));
+} else if (process.argv.includes('--seonamsa-only')) {
+  const site = SITES[0];
+  const { b } = site.build({ drop: 4 });
+  console.log(await exportPark(site, b));
+} else if (process.argv.includes('--gochang-only')) {
   // The current DEM at Gochang uses the minimum 2.6 m skirt.
   const site = SITES.find(s => s.id === 'gochang-dolmen-park');
   const { b } = site.build({ drop: 0 });

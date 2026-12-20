@@ -7,14 +7,15 @@ from rasterio.windows import Window
 
 from sources import FILES, KX, KZ
 
-# Sites with documented open ground. Exclude urban squares, building
-# platforms, roofed courtyards, shore work and the stone pyramid at Tangun.
+# Documented open ground, including the park opposite Sosan Hotel. Exclude
+# urban squares, building platforms, roofed courtyards, shore work and the
+# stone pyramid at Tangun.
 OPEN_GROUND = set("""
 sunchonDongam kangso anhakTombs anhak yurung somunWall roamdol ryongdong
 tokhwa anak anak1 anak2 ryongdaechong yaksu jinpa jerung hyonjong taejo
 tongmyong ssangyong tokhung honam susan chillung myongrung manwoldae
 suyangWall taebaekGate kuwall hangnim kwangjo paeyop oryong
-kyongrung hwangryongWall jongjuWall palocham pukchongKwangje tongam
+kyongrung hwangryongWall jongjuWall palocham pukchongKwangje tongam sosanHotel
 """.split())
 
 

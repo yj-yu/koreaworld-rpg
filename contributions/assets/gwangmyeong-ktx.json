@@ -1,0 +1,19 @@
+{
+  "id": "gwangmyeong-ktx",
+  "kind": "landmark",
+  "name": "Gwangmyeong KTX Station (광명역 KTX 역사)",
+  "files": [
+    "models/heroes/gwangmyeong-ktx.glb"
+  ],
+  "license": "CC-BY-SA-4.0",
+  "attribution": "KO-OP (yj-yu/koreaworld-rpg)",
+  "author": "yj-yu",
+  "ownWork": true,
+  "noBrands": true,
+  "aiAssisted": true,
+  "origin": [
+    126.8847629,
+    37.4163963
+  ],
+  "notes": "Original procedural railway station by scripts/gen-gwangmyeong-ktx.mjs. References listed in the generator. Placement from OpenStreetMap contributors (ODbL), estimated dimensions, exterior and lighting. No logos."
+}

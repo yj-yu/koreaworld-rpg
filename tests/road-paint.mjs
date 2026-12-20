@@ -13,9 +13,9 @@ import { MEDIANS,forkEdges,deckPaint,setPaint } from '../public/structs/road-pai
 import { supportSpan } from '../public/structs/overpass-grades.js';
 import { hdChunk,hdNear } from '../public/traffic-ext/hd-roads.js';
 import { paintKey } from '../public/traffic-ext/paint-key.js';
-import { ChunkCollider, sampleTri } from '../src/streamer.js';
+import { ChunkCollider, sampleTri, triHitY, initTerrainOverview } from '../src/streamer.js';
 import { cellOf, plan } from '../public/nav/nav.js';
-import { decodeTerrainTile,decodeChunk,decodeTerrainOverview, encodeChunk, ROOF_PALETTE } from '../src/chunk-format.js';
+import { encodeTerrainOverview,decodeTerrainTile,decodeChunk,decodeTerrainOverview, encodeChunk, ROOF_PALETTE } from '../src/chunk-format.js';
 import { getWorkerBridges, setHanBridgePacked } from '../src/han-geo.js';
 import { WORKER_TABLES } from '../src/worker-tables.js';
 
@@ -822,4 +822,70 @@ function section({pos,uv,col},ids,x,axis) {
     }
   }
 }
+// Mapo north and Cheonho south. Trace each B2 divider and adjacent A2
+// lane offsets under the real decks. A fallback stripe alone cannot pass.
+for(const [tx,tz,ax,az,bx,bz,rise,offsets] of [
+  [-7,6,-3129.5,3320.5,-3146.7,3289.4,-.443,[-14.43,-2.28,0,1.70,5.15]],
+  [24,5,12347,2820.6,12334.3,2834.8,.45,[-23.83,-20.20,-2.12,0,1.73,5.27,8.66]]
+]){
+  const key=tx+','+tz, hd=await hdChunk({tx,tz});
+  assert.ok(hd.lanes.some(([x,z,a,b,k,t])=>x===ax&&z===az&&a===bx&&b===bz&&k===503&&t===212),key);
+  const tile=decodeTerrainTile(ab('chunks/height_'+(tx>>1)+'_'+(tz>>1)+'.bin'),1);
+  // The collider's ceiling lookup also needs the loaded local terrain.
+  initTerrainOverview(manifest.grid,encodeTerrainOverview({...tile,nx:tile.n,nz:tile.n}));
+  const mesh=await build(tx,tz), collider=new ChunkCollider(), {pos,idx,detail}=mesh;
+  collider.setRoad(key,mesh,msg.roadSegs);
+  collider.setChunk(key,msg.coll,msg.bounds);
+  // Both local forks must also arrive above the rendered terrain.
+  const ramp=msg.roadSegs.find(r=>r.ys&&(tx===-7
+    ? r.f===139&&Math.hypot(r.pts.at(-1)[0]+3137.6,r.pts.at(-1)[1]-3271.6)<.1
+    : r.f===147&&Math.hypot(r.pts[0][0]-12269.2,r.pts[0][1]-2903.1)<.1));
+  assert.ok(ramp,'missing fork '+key);
+  for(let i=1;i<ramp.pts.length;i++){
+    const [x,z]=ramp.pts[i-1],[a,b]=ramp.pts[i], n=Math.ceil(Math.hypot(a-x,b-z)/.5);
+    for(let j=0;j<=n;j++){
+      const t=j/n, y=ramp.ys[i-1]*(1-t)+ramp.ys[i]*t;
+      const h=sampleTri(tile.heights,tile.n,tile.n,tile.x0,tile.z0,tile.cell,x+t*(a-x),z+t*(b-z),tile.cover);
+      assert.ok(y>=h,'buried fork '+[key,i,j,y,h]);
+    }
+  }
+  const stripes=[], len=Math.hypot(bx-ax,bz-az), dx=(bx-ax)/len, dz=(bz-az)/len;
+  for(let i=0;i<idx.length;i+=3)if(detail[idx[i]]===4)
+    stripes.push([3*idx[i],3*idx[i+1],3*idx[i+2]]);
+  const x0=(ax+bx)/2,z0=(az+bz)/2, {links}=await hdNear(x0,z0,tx===-7?240:140);
+  const local=(x,z)=>[(x-x0)*dx+(z-z0)*dz,(x-x0)*dz-(z-z0)*dx];
+  const tracks=links.map(([x,z,a,b])=>[...local(x,z),...local(a,b)]);
+  for(const u of offsets){
+    const heights=[];
+    let previous, roof=Infinity, marked=0, grade=0;
+    // Include the Mapo split where the old barrier crossed lane 3.
+    const through=tx===-7&&u!==0&&Math.abs(u)<6;
+    for(let s=through?-120:-65;s<=(through?210:65);s+=.5){
+      let v=0;
+      if(u!==0){
+        const [a,h,b,k]=tracks.find(([a,h,b,k])=>s>=a&&s<b&&Math.abs(h-u)<2.25&&Math.abs(k-u)<2.25);
+        v=h+(k-h)*(s-a)/(b-a);
+      }
+      const x=x0+s*dx+v*dz,z=z0+s*dz-v*dx;
+      const ref=previous??sampleTri(tile.heights,tile.n,tile.n,tile.x0,tile.z0,tile.cell,x,z,tile.cover);
+      const y=collider.roadAt(x,z,ref+2.8,ref);
+      assert.ok(Number.isFinite(y),'missing road '+[key,u,s]);
+      if(previous!==undefined&&Math.abs(s)<=65)grade=Math.max(grade,2*Math.abs(y-previous));
+      previous=y;
+      roof=Math.min(roof,collider.roadCeilAt(x,z,y,y+20)-y);
+      assert.ok(!collider.push({x,z},1.606,y+.6),'lane blocked '+[key,u,s]);
+      if(u===0&&Math.abs(s)<=len/2){
+        heights.push(y);
+        if(stripes.some(([a,b,c])=>Math.abs(triHitY(pos,a,b,c,x,z)-y-.022)<.006))marked++;
+      }
+    }
+    assert.ok(grade<.11&&roof>=4.5&&isFinite(roof),'grade/clearance '+[key,u,grade,roof]);
+    if(u===0){
+      assert.equal(marked,heights.length,'survey ribbon dropouts at '+key);
+      assert.ok(Math.abs(heights.at(-1)-heights[0]-rise)<.09,'wrong sign or grade '+key);
+      assert.ok(Math.max(...heights)-Math.min(...heights)<.55,'bump under lane '+key);
+    }
+  }
+}
+initTerrainOverview(manifest.grid,ab(manifest.terrain.overview));
 console.log('[PASS] Seoul, Daegu and Busan counts, dash phase, joins and centred survey paint');

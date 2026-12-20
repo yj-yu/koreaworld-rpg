@@ -8,15 +8,26 @@ import { readFileSync, writeFileSync } from 'node:fs';
 export const roadSig = rs => { let h = 2166136261; for (const r of rs) for (let i = 0; i < r.length; i += 7) h = Math.imul(h ^ Math.round(r[i] * 10), 16777619); return (h >>> 0).toString(36) + ':' + rs.length; };
 
 // OA-22396 segment index. Keep in sync with the builder's documented thresholds.
-export function busLaneRoads(roads, b) {
+export function busLaneRoads(roads, b, mapOW, mapW) {
+  if (mapOW != null) assert.ok(typeof mapOW === 'string' && mapOW.length === roads.length && /^[012]*$/.test(mapOW), 'road directions');
   const measure = busLaneCoverage(decodeBusLanes(b));
-  const v = roads.map(r => {
+  const v = roads.map((r, i) => {
     if (r[0] > 3 || r.length < 6) return '0';
-    const { total, median, curb } = measure(r, (r[1] || 14) / 2 + 4, 2);
+    const travel = mapOW?.[i] === '1' ? 1 : mapOW?.[i] === '2' ? -1 : 0;
+    // Match the same carriageway width as buildRoadGraph. A class
+    // default can span the bus lane on a separate parallel roadway.
+    const base = r[1] || 14, width = mapW?.[i] || base;
+    const { total, median, curb } = measure(r, width / 2 + 4, 2, travel);
     if (!total) return '0';
-    return String((enoughLane(median, total, .4) ? 1 : 0) | (enoughLane(curb, total, .4) ? 2 : 0));
+    // A single map width can describe both a broad approach and a
+    // narrow merge. Retain a qualifying median only where the survey
+    // also reaches the narrower carriageway without the 4 m allowance.
+    const central = enoughLane(median, total, .4) ||
+      (width < base && median > 0 && measure(r, width / 2, 2).median > 0 &&
+       enoughLane(measure(r, base / 2 + 4, 2).median, total, .4));
+    return String((central ? 1 : 0) | (enoughLane(curb, total, .4) ? 2 : 0));
   }).join('');
-  return { n: roads.length, sig: roadSig(roads), order: roadOrder(roads), v };
+  return { n: roads.length, sig: roadSig(roads), order: roadOrder(roads, roads.length, mapOW, mapW), v };
 }
 
 // An alignment can refine intermediate control points and effective widths.
@@ -49,7 +60,7 @@ export function alignTables(before, after, lanes, speed, busBytes) {
     }
     changed.push(i);
   }
-  const bus = busLaneRoads(after.mapRoads, busBytes);
+  const bus = busLaneRoads(after.mapRoads, busBytes, after.mapOW, after.mapW);
   return { changed, tables: [{...lanes, sig:bus.sig}, {...speed, sig:bus.sig}, bus] };
 }
 

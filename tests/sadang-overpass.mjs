@@ -1,6 +1,8 @@
 // Real road triangles, drive surface and traffic profile, including both chunk seams.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { heightAt } from '../scripts/bake-props.mjs';
+import { through, lowerTurns } from './helpers/approach-lanes.mjs';
 import '../scripts/lib/han-river.mjs';
 import { getWorkerBridges } from '../src/han-geo.js';
 import { decodeTerrainOverview, ROOF_PALETTE } from '../src/chunk-format.js';
@@ -9,7 +11,7 @@ import { ChunkCollider, createDeckSampler, initTerrainOverview } from '../src/st
 import { viaductEdges } from '../src/traffic/index.js';
 
 const read = file => new Uint8Array(fs.readFileSync(new URL('../public/' + file, import.meta.url))).buffer;
-const { grid, terrain } = JSON.parse(fs.readFileSync(new URL('../public/chunks/manifest.json', import.meta.url)));
+const { grid, terrain, deckSections } = JSON.parse(fs.readFileSync(new URL('../public/chunks/manifest.json', import.meta.url)));
 const ov = read(terrain.overview);
 initTerrainOverview(grid, ov);
 let msg;
@@ -67,12 +69,13 @@ for (const [x,z,ground] of [[-12824.4,8300,23.6],[-646.24,3302.90,16.91],[-6620.
   assert.ok(Math.abs(y-ground)<.2 && Number.isFinite(h) && h-y-1.38>4.5,'low deck '+[x,z,h,y]);
 }
 
-const pieces = [...loaded.values()].flatMap(e=>e.rs).filter(r=>r.bridge && r.ys && r.c===1 && r.w===11 &&
+const pieces = [...loaded.values()].flatMap(e=>e.rs).filter(r=>r.bridge && r.ys && r.c===1 && r.w===10 &&
   r.pts.every(([x,z])=>x>=-27 && x<=735 && z>9960 && z<10085));
 assert.equal(pieces.length,7);
 let samples=0, maxGrade=0, joints=0;
 for (const r of pieces) {
-  const edges = viaductEdges(r);
+  const edges = viaductEdges(r, -1, deckSections);
+  assert.equal(edges[0]?.deckLanes, 3);
   assert.equal(edges.length,1,'unexpected reverse lane');
   const [edge] = edges;
   const p=r.pts, [x1,z1]=p.at(-1);
@@ -98,7 +101,11 @@ for (const r of pieces) {
 }
 assert.equal(joints,5);
 assert.ok(samples>1500 && maxGrade<.07,'steep approach '+maxGrade);
-console.log('Sadang overpass', {samples,joints,maxGrade,clearances});
+let upperLanes=0;
+for (const name of ['sadangEast','sadangWest'])
+  upperLanes+=through(coll,name,120,600,(x,z)=>({x,z}),(x,z,dx,dz)=>deck(x,z,Infinity,2.8,dx,dz));
+const ground=lowerTurns(coll,(x,z)=>heightAt(x,z)+.1);
+console.log('Sadang overpass', {samples,joints,maxGrade,clearances,upperLanes,ground});
 
 // Two riverside approaches with 14.19% and 12.74% peak grades in the old
 // near meshes. Hold both connections fixed even on the shared fork at -7037.

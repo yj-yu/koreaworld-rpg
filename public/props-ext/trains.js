@@ -338,6 +338,18 @@ export function createTrains({ THREE, scene }) {
   scene.add(mesh);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), EU = new THREE.Euler(0, 0, 0, 'YXZ'), ONE = new THREE.Vector3(1, 1, 1);
   let arrivals = [], runs = [], trains = [], px = NaN, pz = NaN, nextT = 0, now = 0, nSp = 0, raf = 0, last = 0, dead = false;
+  // Optional rolling stock owns its own routes and graphics. Only the
+  // level crossing arms share both lists. Ignore late tile loads.
+  let local=null, allRuns=[], revision=0;
+  function attach(ready) {
+    const current=++revision;
+    local?.hide();local=null;allRuns=runs;
+    ready?.then(rebuild=>{
+      if(dead || current!==revision || !rebuild)return;
+      local=rebuild(buildRuns,px,pz);
+      if(local?.runs.length){allRuns=runs.concat(local.runs);kick();}
+    });
+  }
   const CX = createCrossings({ THREE, scene }); // 건널목 차단기, 경보등(level-crossings.js)
   const stats = { arrivals: 0, stops: 0, runs: 0, ktxRuns: 0, hsRuns: 0, spawned: { ktx: 0, mugunghwa: 0, freight: 0, emu: 0 }, active: 0, cars: 0 };
   // run 위 거리 s의 점 [x, y(레일 윗면), z]
@@ -399,24 +411,27 @@ export function createTrains({ THREE, scene }) {
         kindA.array[n] = c.part; const cl = c.col || [1, 1, 1]; mesh.instanceColor.array.set(cl, n * 3); n++;
       }
     }
-    CX.update(dt, trains, runs);
+    if(local){
+      local.tick(dt,px,pz);
+      CX.update(dt,trains.length?trains.concat(local.trains):local.trains,allRuns);
+    }else CX.update(dt, trains, runs);
     mesh.count = n; stats.active = trains.length; stats.cars = n;
     mesh.instanceMatrix.needsUpdate = true; kindA.needsUpdate = true; mesh.instanceColor.needsUpdate = true;
   };
-  const loop = ts => { raf = 0; if (dead) return; const dt = last ? min(.1, (ts - last) / 1000) : 0; last = ts; tick(dt); if (runs.length || trains.length) raf = requestAnimationFrame(loop); else last = 0; };
+  const loop = ts => { raf = 0; if (dead) return; const dt = last ? min(.1, (ts - last) / 1000) : 0; last = ts; tick(dt); if (runs.length || trains.length || local?.runs.length) raf = requestAnimationFrame(loop); else last = 0; };
   const kick = () => { if (!raf && !dead && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(loop); };
   const api = {
     stats, mesh, tick, get trains() { return trains; }, get runs() { return runs; }, get arrivals() { return arrivals; }, onArrive: null,
     // 서 있는 열차: [{ kind, x, z, k, left 남은 초 }]
     get dwelling() { return trains.filter(t => t.dwell > 0).map(t => { const q = t.plan[t.pi].q; return { kind: t.kind, x: q.x, z: q.z, k: q.k, left: t.dwell }; }); },
     // railways.js가 지방 선로를 다시 만들 때: 각 조각 [[x, z, 노반 높이], ...]
-    setTracks(segs, plats) { runs = findStops(buildRuns(segs), plats); stats.stops = runs.reduce((n, r) => n + r.stops.length, 0); stats.runs = runs.length; stats.hsRuns = runs.filter(r => r.hs).length; stats.ktxRuns = runs.filter(r => r.ktx).length; kick(); },
+    setTracks(segs, plats, extension) { runs = findStops(buildRuns(segs), plats); attach(extension); stats.stops = runs.reduce((n, r) => n + r.stops.length, 0); stats.runs = runs.length; stats.hsRuns = runs.filter(r => r.hs).length; stats.ktxRuns = runs.filter(r => r.ktx).length; kick(); },
     setPlayer(x, z) { px = x; pz = z; kick(); },
     // railways.js가 찾은 건널목(level-crossings.js set), 교통이 서야 할 찻길 위 점(경보 중)
     setCrossings(cs) { CX.set(cs || []); kick(); }, shut: () => CX.shut(), open: () => CX.open(), crossings: CX,
     // 열차와 시계를 처음으로(시험: 실제 시간으로 돈 rAF 몫을 지움)
-    reset() { trains = []; arrivals = []; stats.arrivals = 0; now = 0; nSp = 0; nextT = 0; last = 0; mesh.count = 0; },
-    dispose() { dead = true; if (raf) cancelAnimationFrame(raf); CX.dispose(); mesh.removeFromParent(); geo.dispose(); mat.dispose(); },
+    reset() { local?.reset(); trains = []; arrivals = []; stats.arrivals = 0; now = 0; nSp = 0; nextT = 0; last = 0; mesh.count = 0; },
+    dispose() { dead = true; attach(); if (raf) cancelAnimationFrame(raf); CX.dispose(); mesh.removeFromParent(); geo.dispose(); mat.dispose(); },
   };
   return api;
 }

@@ -1,6 +1,6 @@
-// Anonymous adults at covered KP stops. Metres in the shelter's own
-// coordinate frame, with the road in -z. All waiting takes place inside
-// the 4.2 x 1.5 m space already checked against paths, tracks and roads.
+// Anonymous adults waiting at KP shelters and on the Pyongyang platforms.
+// Shelters keep an open aisle inside the 4.2 x 1.5 m checked footprint.
+// Station clusters use the steel shed's own frame and the walkable deck.
 const {sin,cos,PI,min,max,abs,imul}=Math;
 const summer=[0xedece2,0xaac5d4,0xb4bcb3,0xe2c7c5,0xcbd5db];
 const summerElse=[0xc9ccc1,0xbeb8ac,0x9bafa8,0xc9b0bb,0xd0d4d6];
@@ -106,7 +106,7 @@ export function glance(mesh,type,seconds,reduced){
 // Fixed standing positions get a small footprint. Seated readers stay on
 // the existing bench collider. Keeping movement clear takes priority over
 // the desired number of people, including when a player first teleports.
-export function waiting({T,scene,collider,capitalAt,bytes}){
+export function waiting({T,scene,collider,capitalAt,bytes,platform}){
   const parts=parsePassengers(bytes);
   const reduced=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
@@ -125,6 +125,11 @@ export function waiting({T,scene,collider,capitalAt,bytes}){
   function floor(p,row,game){
     if(game?.streamer?.hasTerrainAt?.(p.x,p.z)===false)return;
     const y=row[2]/100;
+    if(platform){
+      const tread=platform(p.x,p.z);
+      if(abs(tread-y)<.025)return tread;
+      return;
+    }
     if(p.type===4)return y;
     const base=game?.heightAt?.(p.x,p.z)??y;
     const walk=collider?.sidewalkAt?.(p.x,p.z,2)??-Infinity;
@@ -136,7 +141,7 @@ export function waiting({T,scene,collider,capitalAt,bytes}){
     const id=type+(capital?5:0)+(p.alternate?10:0);
     if(!geometry.has(id))geometry.set(id,passengerGeometry(T,parts[type],type,capital,weather,p.alternate));
     const mesh=new T.Mesh(geometry.get(id),mat);
-    mesh.name=type===4?'KP seated reader':'KP waiting passenger';
+    mesh.name=platform?'KP platform passenger':type===4?'KP seated reader':'KP waiting passenger';
     mesh.scale.setScalar(.001*k);
     mesh.position.set(x,y,z);
     mesh.rotation.y=yaw;
@@ -166,10 +171,12 @@ export function waiting({T,scene,collider,capitalAt,bytes}){
       }
       near.sort((a,b)=>a.d-b.d);
       const keep=new Set();
-      const limit=low?2:5;
+      const limit=platform?(low?3:10):(low?2:5);
       for(const {row} of near){
         if(keep.size===limit)break;
-        for(const p of positions(row,busy)){
+        const candidates=platform?row[3]:positions(row,busy);
+        for(const p of candidates){
+          if(p.peak&&!busy)continue;
           if(keep.size===limit)break;
           const key=row[0]+','+row[1]+'/'+p.type;
           const old=active.get(key),y=floor(p,row,game);
@@ -185,5 +192,38 @@ export function waiting({T,scene,collider,capitalAt,bytes}){
     }
     for(const item of active.values())glance(item.mesh,item.type,seconds+item.phase,reduced?.matches);
   }
-  return {update,dispose(){empty();mat.dispose();}};
+  return {update,clear(){empty();next=0;},dispose(){empty();mat.dispose();}};
+}
+
+// Body types 0 to 3 already carry a briefcase, handbag, shoulder bag or
+// wrapped parcel. Keep the two main paths, the stairs and the train doors
+// clear. The island pair look back towards the same track.
+export function platformGroup({T,scene,collider,bytes,site,spot:deck}){
+  const group=waiting({T,scene,collider,bytes,capitalAt:()=>true,platform:deck});
+  const a=(site.angle-90-.344)*PI/180,c=cos(a),s=sin(a);
+  const rows=[];
+  function person(type,u,v,turn,alternate=false,peak=false){
+    const x=site.x+u*c-v*s,z=site.z+u*s+v*c;
+    const p={type,x,z,yaw:PI-a+turn,k:sizes[type],alternate,peak,phase:rows.length*4.37};
+    rows.push([100*x,100*z,100*(site.y+1.028),[p]]);
+  }
+  person(3,18.22,-56.27,-.68);
+  person(0,19.34,-56.84,1.06);
+  person(2,18.73,-55.34,-.39,true,true);
+  person(2,-4.87,-56.32,.27);
+  person(1,-5.48,-55.26,-.46,true);
+  person(0,-21.46,-56.77,-.32,true);
+  person(1,36.91,-55.95,-.58);
+  person(3,38.08,-56.42,1.18,true,true);
+  person(3,9.23,-74.79,PI-.53,true);
+  person(2,10.37,-74.22,PI+.66,true);
+  let lit=false;
+  function update(pos,light){
+    const game=globalThis.__game,h=light??game?.clockH?.()??12;
+    const open=h>=6&&h<20.5&&game?.weather?.mode!=='storm';
+    if(open)group.update(pos,rows,h,game);
+    else if(lit)group.clear();
+    lit=open;
+  }
+  return {update,dispose:group.dispose};
 }

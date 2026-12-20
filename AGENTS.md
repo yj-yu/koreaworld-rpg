@@ -30,13 +30,14 @@ The exception covers the player's powers, not the world they act on. The citizen
 
 ### One simulation, independent clients
 
-Read [the client plan](docs/CLIENTS.md#english) for simulation, UI, graphics, save and asset changes. Unreal Engine 5 is the target for high-end development. Keep engine trials independent of the web build.
+Read [the client plan](docs/CLIENTS.md#english) for simulation, UI, graphics, save and asset changes. The [Unreal project](apps/unreal/README.md) is the high-end development target. The [Godot preview](tools/pc/README.md) checks the same inputs in an independent client. Both are prototypes.
 
 - Write rules once. Keep world and entity IDs, KST time, seeds, commands, collision, interactions and save semantics independent of renderer, frame rate and quality. Exercise changes with the same input and compare state after reload. Extend the replay fixture for new shared outcomes and run `npm run test:clients` when changing the adapter or the rules it covers.
 - Design PC controls, panels, camera and graphics independently. Keep PC code, manifests, SDKs and optional packs outside `src/`, `public/` and the web build graph. Check web boot bytes, requests and frame cost.
 - Ordinary web GLBs are the PC fallback. No second model is required. Preserve the logical ID, metre scale, axes, pivot, bounds and anchors. Validate optional packs with `node tools/pc/catalog.mjs` and `node tests/pc-compat.mjs`. Check rights per asset before distribution.
 - A simulation change includes its replay, migrations and parity checks. Preserve opaque future fields or fail before writing. An optional native feature with gameplay effects must have a shared command and result or stay in an explicitly isolated experiment. Keep artistic detail and PC performance settings out of saves.
-- Stage PC input with `npm run pc:unreal`. Exercise base-only, missing optional art, mixed detail and full art. Report engine tests separately from data checks. Never auto-publish assets or copy output into the live web client.
+- For life and save work, follow [body ownership](docs/GOD-BODY.md) and the [offline checks](docs/CLIENTS.md#life). Test the same actor before and after a switch, reload and conflicting edit. Use synthetic data. Keep private player records out of builds and commits.
+- For PC scene changes, stage both clients from source. Run `npm run pc:unreal` and `npm run test:unreal` for the pack and reader. Test the actual editor separately. For the preview use `npm run pc:native` and `npm run test:pc-native`. Exercise base-only, missing optional art, mixed detail and full art. Report which engines and platforms actually ran. Never auto-publish assets or copy output into the live web client.
 
 ## 2. Honest claims
 
@@ -140,13 +141,14 @@ KO-OP는 나를 이해하고 세상을 이해하게 되는 시뮬레이터를 �
 
 ### 하나의 시뮬레이션, 독립적인 클라이언트
 
-시뮬레이션, UI, 그래픽, 저장, 에셋 작업은 [클라이언트 설계](docs/CLIENTS.md#한국어)를 먼저 봅니다. 고사양 개발 대상은 언리얼 엔진 5입니다. 엔진 실험은 웹 빌드와 분리합니다.
+시뮬레이션, UI, 그래픽, 저장, 에셋 작업은 [클라이언트 설계](docs/CLIENTS.md#한국어)를 먼저 봅니다. 고사양 PC 개발 기준은 [언리얼 프로젝트](apps/unreal/README.md)입니다. [Godot 검증판](tools/pc/README.md)은 같은 입력을 독립적으로 검증합니다. 두 판 모두 개발 중입니다.
 
 - 규칙은 한 곳에 구현합니다. 월드와 개체 ID, 한국 시각, 시드, 명령, 충돌, 상호작용, 저장 의미는 렌더러, 프레임률, 화질에 의존하지 않습니다. 같은 입력을 재생하고 다시 불러온 상태를 비교합니다. 공통 동작이나 변환 규칙을 바꾸면 재생 사례를 보완하고 `npm run test:clients`로 확인합니다.
 - PC 조작, 패널, 카메라와 그래픽은 독립적으로 설계합니다. PC 코드, 목록, SDK, 선택 팩은 `src/`, `public/`과 웹 빌드 의존성 밖에 둡니다. 웹 시작 용량, 요청, 프레임 비용을 확인합니다.
 - 웹 GLB가 PC 기본 모델입니다. 두 벌을 만들 필요가 없습니다. 논리 ID, 미터 단위, 축, 원점, 외곽, 연결점을 유지합니다. 선택 팩은 `node tools/pc/catalog.mjs`와 `node tests/pc-compat.mjs`로 검증합니다. 배포 전에 에셋별 권리를 확인합니다.
 - 시뮬레이션 변경에는 재생 사례, 이전 절차, 양쪽 결과 대조를 포함합니다. 미래 형식은 보존하거나 쓰기 전에 중단합니다. PC에서 먼저 만든 기능이 게임 결과에 영향을 주면 공유 명령과 결과를 구현하거나 별도 실험으로 격리합니다. 에셋 단계와 PC 성능 설정은 세이브와 분리합니다.
-- PC 장면은 `npm run pc:unreal`로 변환합니다. 기본형, 선택 팩 누락, 일부와 전체 적용을 검사합니다. 실제 엔진 검증과 데이터 검사를 구분합니다. 에셋을 자동 배포하거나 웹 원본에 덮어쓰지 않습니다.
+- 생활과 저장 작업은 [인물별 소유 범위](docs/GOD-BODY.md)와 [오프라인 변환 검사](docs/CLIENTS.md#life)를 따릅니다. 가상 자료로 인물 전환, 새로고침과 동시 변경을 확인합니다. 개인 저장 기록은 빌드와 커밋에 넣지 않습니다.
+- PC 장면을 바꾸면 원본에서 양쪽을 다시 준비합니다. `npm run pc:unreal`, `npm run test:unreal`로 팩과 판독기를 확인하고 실제 언리얼 에디터는 따로 검증합니다. 검증판은 `npm run pc:native`, `npm run test:pc-native`로 확인합니다. 기본만 설치, 선택 파일 누락, 일부 교체, 전체 교체를 시험합니다. 실행한 엔진과 운영체제를 구분해 기록합니다. 생성물을 운영 웹판에 자동 반영하지 않습니다.
 
 ## 2. 정직한 주장
 

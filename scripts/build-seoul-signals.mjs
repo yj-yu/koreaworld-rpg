@@ -1,17 +1,19 @@
 // Seoul Real Traffic Signal Table Builder (EPSG:5186 -> WGS84 -> Seoul World -> compact binary SSIG v1)
 // Source: Seoul Open Data Plaza dataset "서울시 교차로 및 횡단보도 시설 위치정보_20260824.xlsx"
 // License / Provenance: Public data from Seoul Metropolitan Government (서울특별시 교통정보과 / 공공누리)
-// Usage: node scripts/build-seoul-signals.mjs [path/to/seoul_intersections.xlsx], then node scripts/build-osm-signal-gaps.mjs (OSM gap fill)
+// For a combined update run build-osm-signal-gaps.mjs --xlsx <workbook>.
+// For a city-only copy use build-seoul-signals.mjs <workbook> --out <path>.
 
 import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { parseArgs } from 'node:util';
+import { laneSurvey } from './lib/approach-links.mjs';
+import { DEFAULT_BIN, citySignals, encodeSignals, publishSignals, signalByte } from './lib/seoul-signals.mjs';
 
 const DEFAULT_XLSX = '.cache/seoul-gis-cache/seoul_intersections.xlsx';
-const XLSX_PATH = process.argv[2] || DEFAULT_XLSX;
 const MANIFEST_PATH = path.resolve('public/chunks/manifest.json');
-const OUT_BIN = path.resolve('public/data/seoul-signals.bin');
 
 // Minimal pure-Node ZIP reader (supports stored=0 and deflate=8 entries)
 function readZipEntries(buf) {
@@ -26,7 +28,8 @@ function readZipEntries(buf) {
   for (let i = 0; i < cdCount; i++) {
     if (buf.readUInt32LE(pos) !== 0x02014b50) throw new Error('Invalid ZIP central directory header');
     const method = buf.readUInt16LE(pos + 10);
-    const compSize = buf.readUInt32LE(pos + 20);
+    if (method !== 0 && method !== 8) throw Error('Unsupported ZIP compression');
+    const compSize = buf.readUInt32LE(pos + 20), size = buf.readUInt32LE(pos + 24);
     const nameLen = buf.readUInt16LE(pos + 28);
     const extraLen = buf.readUInt16LE(pos + 30);
     const commLen = buf.readUInt16LE(pos + 32);
@@ -37,7 +40,11 @@ function readZipEntries(buf) {
     const lExtraLen = buf.readUInt16LE(lfhOff + 28);
     const dataOff = lfhOff + 30 + lNameLen + lExtraLen;
     const slice = buf.subarray(dataOff, dataOff + compSize);
-    entries.set(name, () => (method === 0 ? slice : zlib.inflateRawSync(slice)));
+    entries.set(name, () => {
+      const data = method === 0 ? slice : zlib.inflateRawSync(slice);
+      if (data.length !== size) throw Error('Truncated ZIP entry ' + name);
+      return data;
+    });
   }
   return entries;
 }
@@ -78,7 +85,7 @@ function colIndex(ref) {
 function parseSheetRows(xml, sharedStrings) {
   const rows = [];
   const rowRe = /<row\b[^>]*>([\s\S]*?)<\/row>/g;
-  const cellRe = /<c\b([^>]*)>([\s\S]*?)<\/c>/g;
+  const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
   let rm;
   while ((rm = rowRe.exec(xml))) {
     const vals = new Array(9).fill(null);
@@ -151,43 +158,52 @@ function haversineM(lat1, lon1, lat2, lon2) {
   return 2 * R * Math.asin(Math.sqrt(a));
 }
 
+// One index for the 48 m road match and the 18 m junction estimate.
+// Expanding only 45 m skipped valid matches across 100 m cell boundaries.
 export function buildRoadGrid(mapRoads) {
-  const grid = new Map();
-  const CELL = 100;
-  const key = (gx, gz) => ((gx + 2048) << 12) | (gz + 2048);
-  for (const r of mapRoads || []) {
-    const cls = r[0], w = r[1];
-    if (cls > 4 || r.length < 6) continue;
-    for (let i = 2; i + 3 < r.length; i += 2) {
-      const ax = r[i], az = r[i + 1], bx = r[i + 2], bz = r[i + 3];
-      const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
-      if (len < 2) continue;
-      const ang = Math.atan2(dx, dz);
-      const gx0 = Math.floor((Math.min(ax, bx) - 45) / CELL), gx1 = Math.floor((Math.max(ax, bx) + 45) / CELL);
-      const gz0 = Math.floor((Math.min(az, bz) - 45) / CELL), gz1 = Math.floor((Math.max(az, bz) + 45) / CELL);
-      const seg = [ax, az, bx, bz, cls, w, ang];
-      for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
-        const k = key(gx, gz);
-        let arr = grid.get(k);
-        if (!arr) grid.set(k, arr = []);
-        arr.push(seg);
+  const grid = new Map(), cell = x => Math.floor(x / 100), key = (i,j) => i * 65536 + j;
+  const radius = 48;
+  for (const [cls, w, ...pts] of mapRoads) {
+    for (let i = 0; i+3 < pts.length; i+=2) {
+      const x = pts[i], z = pts[i+1], X = pts[i+2], Z = pts[i+3];
+      const dx = X-x, dz = Z-z, len2 = dx*dx + dz*dz;
+      if (!len2) continue;
+      const seg = { x, z, dx, dz, len2, cls, w, ang: Math.atan2(dx, dz) };
+      for (let a = cell(Math.min(x,X)-radius); a <= cell(Math.max(x,X)+radius); a++) {
+        for (let b = cell(Math.min(z,Z)-radius); b <= cell(Math.max(z,Z)+radius); b++) {
+          const k = key(a,b);
+          if (!grid.has(k)) grid.set(k, []);
+          grid.get(k).push(seg);
+        }
       }
     }
   }
-  return (x, z) => {
-    const arr = grid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
-    if (!arr) return null;
-    let bestScore = Infinity, bestAng = null, bestW = 0;
-    for (const [ax, az, bx, bz, cls, w, ang] of arr) {
-      const dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-      const d = Math.hypot(x - (ax + dx * t), z - (az + dz * t));
-      if (d > 48) continue;
-      const score = d + cls * 4.5 - Math.min(w, 28) * 0.35;
-      if (score < bestScore) { bestScore = score; bestAng = ang; bestW = w; }
-    }
-    return bestAng === null ? null : { ang: bestAng, w: bestW };
+  const distance = (x,z,r) => {
+    const t = Math.max(0, Math.min(1, ((x-r.x)*r.dx + (z-r.z)*r.dz) / r.len2));
+    return Math.hypot(x - (r.x + r.dx*t), z - (r.z + r.dz*t));
   };
+  function nearest(x,z) {
+    let best = Infinity, match = null;
+    for (const r of grid.get(key(cell(x),cell(z))) || []) {
+      if (r.cls > 4 || r.len2 < 4) continue;
+      const d = distance(x,z,r);
+      if (d > radius) continue;
+      const score = d + r.cls * 4.5 - Math.min(r.w, 28) * 0.35;
+      if (score < best) { best = score; match = { ang: r.ang, w: r.w }; }
+    }
+    return match;
+  }
+  // Two distinct road bearings more than 40 degrees apart, modulo reversal.
+  nearest.crossing = (x,z) => {
+    const angles = [];
+    for (const r of grid.get(key(cell(x),cell(z))) || []) {
+      if (distance(x,z,r) >= 18) continue;
+      if (angles.some(a => Math.abs(Math.cos(a - r.ang)) < Math.cos(.7))) return true;
+      angles.push(r.ang);
+    }
+    return false;
+  };
+  return nearest;
 }
 
 export function normPi(a) {
@@ -195,7 +211,7 @@ export function normPi(a) {
   return ((a % PI) + PI) % PI;
 }
 
-function build() {
+export function buildCity(XLSX_PATH = DEFAULT_XLSX, survey) {
   if (!fs.existsSync(XLSX_PATH)) throw new Error(`Missing source xlsx: ${XLSX_PATH}`);
   const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
   const { lat: lat0, lon: lon0, kx, kz } = manifest.origin;
@@ -205,7 +221,10 @@ function build() {
   const entries = readZipEntries(fs.readFileSync(XLSX_PATH));
   const sharedStrings = parseSharedStrings(entries.get('xl/sharedStrings.xml')().toString('utf8'));
   const rows = parseSheetRows(entries.get('xl/worksheets/sheet1.xml')().toString('utf8'), sharedStrings);
+  const fields = ['교차로관리번호', '횡단보도종류', '보행등유무', '교차로명', 'X좌표', 'Y좌표'];
+  if (!rows.length || fields.some((key, i) => rows[0][i+3] !== key)) throw Error('Unexpected Seoul crosswalk columns');
   const dataRows = rows.slice(1);
+  survey ??= laneSurvey({ withStops: true });
   console.log(`[build-seoul-signals] Parsed ${dataRows.length} crosswalk rows from ${path.basename(XLSX_PATH)}`);
 
   // Group by intersection ID (교차로관리번호, col 3)
@@ -213,11 +232,14 @@ function build() {
   let skippedXY = 0;
   for (const r of dataRows) {
     const id = r[3];
+    if (!id || (r[5] !== '유' && r[5] !== '무')) throw Error('Missing intersection ID or invalid pedestrian signal');
     const x5186 = Number(r[7]), y5186 = Number(r[8]);
-    if (!id || !Number.isFinite(x5186) || !Number.isFinite(y5186) || x5186 < 150000 || y5186 < 500000) {
+    if (!r[7] && !r[8]) {
       skippedXY++;
       continue;
     }
+    if (!Number.isFinite(x5186) || !Number.isFinite(y5186) || x5186 < 150000 || y5186 < 500000)
+      throw Error('Invalid EPSG:5186 coordinates for ' + id);
     const [lat, lon] = epsg5186ToWgs84(x5186, y5186);
     const wx = toX(lon), wz = toZ(lat);
     let g = groups.get(id);
@@ -297,50 +319,39 @@ function build() {
     if (major4Way) { flags |= 4; majorCount++; }
     flags |= (spanCode << 4);
 
-    const yawByte = Math.round((ang / Math.PI) * 256) & 255;
-    records.push({ cx, cz, flags, yawByte });
+    const yawByte = signalByte(survey, cx, cz, ang, manifest.oneWayLinks);
+    records.push({ x: cx, z: cz, flags, yawByte });
   }
 
   // Sort spatially by 500m grid cell for strong gzip locality
   records.sort((a, b) => {
-    const ax = Math.floor(a.cx / 500), bx = Math.floor(b.cx / 500);
+    const ax = Math.floor(a.x / 500), bx = Math.floor(b.x / 500);
     if (ax !== bx) return ax - bx;
-    const az = Math.floor(a.cz / 500), bz = Math.floor(b.cz / 500);
+    const az = Math.floor(a.z / 500), bz = Math.floor(b.z / 500);
     if (az !== bz) return az - bz;
-    return a.cx - b.cx || a.cz - b.cz;
+    return a.x - b.x || a.z - b.z;
   });
 
-  // Pack SSIG v1 binary (struct-of-arrays for maximal gzip ratio):
-  // Header (16B): 'SSIG'(4), version=1(u16), stepMm=600(u16), count(u32), reserved=0(u32)
-  // Body: Int16LE xs[N], Int16LE zs[N], Uint8 flags[N], Uint8 yaws[N] (6 bytes/intersection, +-0.3m precision)
-  const STEP_MM = 600, STEP_M = STEP_MM / 1000;
-  const N = records.length;
-  const buf = Buffer.alloc(16 + N * 6);
-  buf.write('SSIG', 0, 'ascii');
-  buf.writeUInt16LE(1, 4);
-  buf.writeUInt16LE(STEP_MM, 6);
-  buf.writeUInt32LE(N, 8);
-  buf.writeUInt32LE(0, 12);
-  const offX = 16, offZ = offX + N * 2, offF = offZ + N * 2, offY = offF + N;
-  for (let i = 0; i < N; i++) {
-    const r = records[i];
-    const qx = Math.round(r.cx / STEP_M), qz = Math.round(r.cz / STEP_M);
-    if (qx < -32768 || qx > 32767 || qz < -32768 || qz > 32767) throw new Error(`Coord overflow: ${r.cx}, ${r.cz}`);
-    buf.writeInt16LE(qx, offX + i * 2);
-    buf.writeInt16LE(qz, offZ + i * 2);
-    buf.writeUInt8(r.flags, offF + i);
-    buf.writeUInt8(r.yawByte, offY + i);
-  }
-
-  fs.mkdirSync(path.dirname(OUT_BIN), { recursive: true });
-  fs.writeFileSync(OUT_BIN, buf);
-  const gz = zlib.gzipSync(buf, { level: 9 });
+  const buf = encodeSignals(records);
   console.log(
-    `[build-seoul-signals] Wrote ${OUT_BIN}: ${N} signalized intersections ` +
+    `[build-seoul-signals] ${records.length} signalized intersections ` +
     `(from ${groups.size} unique, skippedXY=${skippedXY}, roadMatched=${roadMatched}, ` +
-    `hasArrow=${arrowCount}, isDiag=${diagCount}, major4Way=${majorCount}) | ` +
-    `raw=${(buf.length / 1024).toFixed(1)} KB, gzip=${(gz.length / 1024).toFixed(1)} KB`
+    `hasArrow=${arrowCount}, isDiag=${diagCount}, major4Way=${majorCount})`
   );
+  return buf;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) build();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { values, positionals } = parseArgs({
+    allowPositionals: true,
+    options: { out: { type: 'string', default: DEFAULT_BIN }, check: { type: 'boolean' } },
+  });
+  if (positionals.length > 1) throw Error('Expected one source workbook');
+  const buf = buildCity(positionals[0]);
+  if (!values.check && fs.existsSync(values.out)) {
+    const { total, records } = citySignals(fs.readFileSync(values.out));
+    if (records.length < total) throw Error('Output contains OSM signals. Use --out for a city-only file or build-osm-signal-gaps.mjs --xlsx to refresh both.');
+  }
+  publishSignals(values.out, buf, values.check);
+  console.log(values.check ? 'Checked' : 'Wrote', values.out);
+}

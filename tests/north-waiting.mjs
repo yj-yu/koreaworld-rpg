@@ -30,6 +30,18 @@ for(const [type,part] of parts.entries()){
   assert(g.index.array.every(i=>i<p.count));
   assert(g.index.count/3<3400);
   const mesh=new T.Mesh(g);
+  // Check the millimetre-quantised poses, including the small badge.
+  const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3();
+  for(const [nod,turn] of [[0,0],[1,0],[0,1]]){
+    mesh.morphTargetInfluences[0]=nod;
+    mesh.morphTargetInfluences[1]=turn;
+    for(let i=0;i<g.index.count;i+=3){
+      mesh.getVertexPosition(g.index.getX(i),a);
+      mesh.getVertexPosition(g.index.getX(i+1),b);
+      mesh.getVertexPosition(g.index.getX(i+2),c);
+      assert(b.sub(a).cross(c.sub(a)).lengthSq()>0,'Collapsed passenger triangle');
+    }
+  }
   let feet=0,moving=0;
   for(let i=0;i<p.count;i++){
     const q=new T.Vector3().fromBufferAttribute(p,i);
@@ -52,8 +64,6 @@ for(const [type,part] of parts.entries()){
   g.dispose();winter.dispose();other.dispose();mesh.material.dispose();
 }
 
-// Test the actual projected vertices and collider on both the joined
-// and the two-panel frames, including each of the five recorded benches.
 const rows=JSON.parse(unpack('stops')),scene=new T.Scene(),collider=new ChunkCollider();
 const game={weather:{feelsC:24}};
 // A second metal face behind a mural used to hide wedges of the image
@@ -75,6 +85,78 @@ function mural(mesh,flags){
     assert.equal(surfaces,2);
   }
 }
+// Compare every waiting traveller with the real raised deck in north-map.
+// Here use the same local frame to sample the footings and the two paths.
+{
+  const site={x:235,z:-618,y:11,angle:238.18},a=(site.angle-90-.344)*Math.PI/180;
+  const c=Math.cos(a),s=Math.sin(a),top=12.028;
+  const project=(u,v)=>({x:site.x+c*u-s*v,z:site.z+s*u+c*v});
+  const local=(x,z)=>[c*(x-site.x)+s*(z-site.z),c*(z-site.z)-s*(x-site.x)];
+  const old=globalThis.__game,player=project(0,-52);
+  const g=globalThis.__game={weather:{feelsC:26},mobile:{}};
+  let ready=false;
+  const group=crowd.platformGroup({T,scene,collider,bytes,site,spot:()=>ready?top:null});
+  try{
+    group.update(player,12);
+    assert.equal(scene.children.length,0);
+    ready=true;
+    group.update(player,8);
+    assert.equal(scene.children.length,10);
+    let island=0;
+    const colours=[];
+    for(const p of scene.children){
+      assert.equal(p.name,'KP platform passenger');
+      const {x,y,z}=p.position,[u,v]=local(x,z);
+      assert.equal(y,top);
+      colours.push(p.geometry.attributes.color);
+      assert(collider.push({x,z},.3,top+.35));
+      if(v<-70)island++;
+      const m=new T.Vector3();
+      p.updateMatrixWorld();
+      for(const time of [0,7]){
+        crowd.glance(p,0,time,false);
+        for(let i=0;i<p.geometry.attributes.position.count;i++){
+          p.getVertexPosition(i,m).applyMatrix4(p.matrixWorld);
+          const [l,d]=local(m.x,m.z);
+          assert(m.y>=top-.005);
+          assert(d<-54.4&&d>-57.67||d<-73.49&&d>-75.52);
+          assert(Math.abs(l)>2.6);
+          const dx=l+181.93-13.5*Math.round((l+181.93)/13.5);
+          assert(Math.abs(dx)>.46||Math.abs(d+(v<-70?74.315:56.431))>.46);
+        }
+      }
+    }
+    assert.equal(island,2);
+    for(const z of [-50,-52,-54,-58.3,-76.33]){
+      for(let i=-350;i<=350;i++)assert(!collider.push(project(i*.15,z),.35,top+.35));
+    }
+    group.update(player,12);
+    assert.equal(scene.children.length,8);
+    g.weather.feelsC=1;group.update(player,12);
+    assert(scene.children.every(p=>!colours.includes(p.geometry.attributes.color)));
+    g.mobile.lowSpecActive=true;group.update(player,12);
+    assert.equal(scene.children.length,3);
+    g.weather.mode='storm';group.update(player,12);
+    assert.equal(scene.children.length,0);
+    assert.equal(collider.extra.length,0);
+    g.weather.mode='rain';group.update(player,12);
+    assert.equal(scene.children.length,3);
+    group.update(player,21);
+    assert.equal(scene.children.length,0);
+    g.mobile.lowSpecActive=false;
+    const spawn=project(18.22,-56.27);
+    group.update(spawn,12);
+    assert(!collider.push(spawn,.35,top+.35));
+  }finally{
+    group.dispose();globalThis.__game=old;
+  }
+  assert.equal(collider.extra.length,0);
+  assert.equal(scene.children.length,0);
+  console.log('[PASS] Pyongyang station passengers, column clearance, open aisles, day and storm');
+}
+
+// Test the projected vertices and collider on the joined and two-panel
+// frames, including each of the five recorded benches.
 let people=0,reading=0;
 for(const row of rows){
   const [X,Z,H,angle,flags]=row,x=X/100,z=Z/100;

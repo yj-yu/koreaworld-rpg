@@ -1,7 +1,10 @@
 // 경북, 충남 지역 대표 문화유산 랜드마크 2종 (안동 병산서원 만대루, 서산 해미읍성 진남문).
-// 안동 병산서원 만대루: 경북 안동시, 보물 제2104호, 폭 약 24m x 7.5m, 높이 약 8.4m (자연석 초석, 자연 목재를 살린 휘어진 누하주, 정면 7칸 측면 2칸 2층 누각, 탁 트인 우물마루와 간결한 평난간, 단청 없는 소박한 소나무 누상주와 가구, 길고 유려한 팔작 기와지붕과 야간 처마 은은한 등롱 조명).
+// 안동 병산서원 만대루: 경북 안동시, 보물 제2104호, 폭 약 24m x 7.5m, 높이 약 8.4m (자연석 초석, 자연 목재를 살린 휘어진 누하주, 정면 7칸 측면 2칸 2층 누각, 탁 트인 우물마루와 간결한 평난간, 단청 없는 소박한 소나무 누상주와 가구, 길고 유려한 팔작 기와지붕과 야간 목재 간접 조명).
 // 서산 해미읍성 진남문: 충남 서산시, 사적 제116호, 폭 약 18m x 11m, 높이 약 11.5m (안쪽으로 기울어진 자연석, 화강암 석축 성벽, 중앙 홍예문 석조 아치와 이중 목조 성문, 양측 석조 여장, 정면 3칸 측면 2칸 붉은 기둥 문루와 단청 처마, 진남문 현판, 유려한 팔작 기와지붕과 야간 은은한 조명).
 // 치수, 외벽 비례, 석축, 공포와 야간 조명은 공개 문화재 정보에 맞춘 추정(est, approxFacade, approxDims).
+import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { markHeritageGlb } from './lib/heritage-watermark.mjs';
 import { Document, NodeIO } from '@gltf-transform/core';
 import { Color, Vector3 } from 'three';
 
@@ -47,6 +50,7 @@ async function exportBuckets(buckets, names, emissive, outPath, matOpts = {}) {
     }
     scene.addChild(doc.createNode(names[lit]).setMesh(doc.createMesh().addPrimitive(prim)));
   }
+  if (matOpts.compact) return doc;
   await new NodeIO().write(outPath, doc);
 }
 
@@ -80,27 +84,6 @@ function addTaperedBox(buckets, bx0, bx1, bz0, bz1, tx0, tx1, tz0, tz1, y0, y1, 
   if (topCap) q([tx0, y1, tz1], [tx0, y1, tz0], [tx1, y1, tz0], [tx1, y1, tz1]);
 }
 
-// 자연 목재를 살린 휘어진 누하주 (만대루 하부 기둥)
-function addCurvedLogPillar(buckets, cx, cz, y0, y1, rBase, rTop, bendX, bendZ, hex) {
-  const c = new Color(hex).toArray();
-  const ym = y0 + (y1 - y0) * 0.52;
-  const rm = (rBase + rTop) * 0.52;
-  const ring = (x, y, z, r) => [
-    [x - r, y, z + r],
-    [x + r, y, z + r],
-    [x + r, y, z - r],
-    [x - r, y, z - r],
-  ];
-  const r0 = ring(cx, y0, cz, rBase);
-  const r1 = ring(cx + bendX, ym, cz + bendZ, rm);
-  const r2 = ring(cx, y1, cz, rTop);
-  for (let i = 0; i < 4; i++) {
-    const j = (i + 1) % 4;
-    buckets[0].push([[r0[i], r1[i], r1[j], r0[j]], null, c]);
-    buckets[0].push([[r1[i], r2[i], r2[j], r1[j]], null, c]);
-  }
-}
-
 function addStrut(buckets, p0, p1, r, hex, lit = 0) {
   const c = new Color(hex).toArray();
   const dir = new Vector3(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
@@ -127,7 +110,7 @@ function addStrut(buckets, p0, p1, r, hex, lit = 0) {
 function addPaljakRoof(buckets, {
   cx = 0, cz = 0, eaveX, eaveZ, ridgeX, eaveH, ridgeH, topH,
   eaveLift = 0.50, ridgeLift = 0.22, xSegs = 4, zSegs = 2,
-  gableSplit = 0.44, glowHex = '#f5d285', addGlow = true,
+  mandaeru = false, gableSplit = 0.44, glowHex = '#f5d285', addGlow = true,
   gableHex = '#dfd9cb',
 }) {
   const pushQuad = (a, b, c, d, hex, lit = 0) => {
@@ -157,7 +140,14 @@ function addPaljakRoof(buckets, {
       const x01 = u0 * hs1, x11 = u1 * hs1;
       const y00 = roofY(x00, z0), y10 = roofY(x10, z0);
       const y01 = roofY(x01, z1), y11 = roofY(x11, z1);
-      const tileHex = (ix + iz) % 2 === 0 ? '#353b43' : '#3f464f';
+      // Meet the third roof course exactly along the outer purlin.
+      if (mandaeru && iz===3) for (const side of [-1,1]) {
+        const a = Math.max(-10.12,x00), b = Math.min(10.12,x10);
+        const rise = x => y00+(y10-y00)*(x-x00)/(x10-x00);
+        pushQuad([a,6.22,side*2.55],[b,6.22,side*2.55],
+          [b,rise(b),side*z0],[a,rise(a),side*z0],'#735139');
+      }
+      const tileHex = mandaeru ? '#39404a' : (ix + iz) % 2 === 0 ? '#353b43' : '#3f464f';
       pushQuad([cx + x01, y01, cz + z1], [cx + x00, y00, cz + z0], [cx + x10, y10, cz + z0], [cx + x11, y11, cz + z1], tileHex, 0);
       pushQuad([cx + x11, y11, cz - z1], [cx + x10, y10, cz - z0], [cx + x00, y00, cz - z0], [cx + x01, y01, cz - z1], tileHex, 0);
     }
@@ -228,121 +218,133 @@ function addPaljakRoof(buckets, {
   }
 }
 
-// 1. 안동 병산서원 만대루 (보물 제2104호, 폭 24.0m x 7.5m, 높이 8.4m, 정면 7칸 측면 2칸 개방형 누각)
+// KR 277,227 building 12. Compare Commons 병산서원-1.jpg, 병산서원-2.jpg,
+// 병산서원_만대루_현판.jpg and 병산서원_만대루-1.jpg (2026-12-20).
+// Original drawing, no photo pixels. Dimensions, colour and illumination estimated.
 async function buildByeongsanseowonMandaeru() {
-  const buckets = [[], []];
-
-  // 1) 낮은 자연석 지대석 기단 (y: 0 ~ 0.34m) 및 8x3 열 화강암 초석 (덤벙주초)
-  addBox(buckets, -10.85, 10.85, 0.0, 0.34, -3.15, 3.15, '#9d978c', 0);
-
-  const colXs = [-9.8, -7.0, -4.2, -1.4, 1.4, 4.2, 7.0, 9.8];
-  const colZs = [-2.45, 0.0, 2.45];
-
-  for (let ix = 0; ix < colXs.length; ix++) {
-    for (let iz = 0; iz < colZs.length; iz++) {
-      const cx = colXs[ix];
-      const cz = colZs[iz];
-      const isPerimeter = ix === 0 || ix === colXs.length - 1 || iz === 0 || iz === colZs.length - 1;
-      if (!isPerimeter && ix !== 2 && ix !== 5) continue;
-      const woodHex = (ix + iz) % 2 === 0 ? '#674c36' : '#5c432f';
-      if (isPerimeter) {
-        // 자연석 덤벙주초 (위치별 미세 높이/폭 변화로 자연스러움 표현)
-        const hOff = ((ix * 7 + iz * 13) % 5) * 0.025;
-        const sw = 0.34 + ((ix + iz) % 2) * 0.05;
-        addPillar(buckets, cx - sw, cx + sw, 0.34, 0.68 + hOff, cz - sw, cz + sw, (ix + iz) % 2 === 0 ? '#aba599' : '#969084', 0);
+  const id = 'andong-byeongsanseowon-mandaeru';
+  const buckets = [[], []], coll = [];
+  const box = (...p) => addBox(buckets, ...p);
+  const face = (pts, hex) => buckets[0].push([pts, null, new Color(hex).toArray()]);
+  const timber = '#805a3c', beam = '#573621';
+  const xs = Array.from({length:8}, (_,i)=>(i-3.5)*2.8);
+  const zs = [-2.45,0,2.45];
+  const origin = JSON.parse(readFileSync('public/chunks/manifest.json')).origin;
+  const x = 138949.2, z = 113844.6, ry = Math.atan2(11.3,21.1);
+  const c = Math.cos(ry), s = Math.sin(ry);
+  const ll = (u,v) => [
+    +(origin.lat-(z-u*s+v*c)/origin.kz).toFixed(7),
+    +(origin.lon+(x+u*c+v*s)/origin.kx).toFixed(7)
+  ];
+  const points = xs.flatMap(u=>zs.map(v=>[x+u*c+v*s,z-u*s+v*c]));
+  const [base,...heights] = JSON.parse(execFileSync(process.execPath,['scripts/palaces/sample-dem.mjs'],
+    {input:JSON.stringify([[x,z],...points])}));
+  // Y=0 sits 0.8 m below centre grade. Taper each plinth up to the local ground.
+  for (const [i,u] of xs.entries()) {
+    for (const [j,v] of zs.entries()) {
+      const k = 3*i+j, h = heights[k]-base+1.02;
+      const r = .38+.03*(k%3);
+      addTaperedBox(buckets,u-r,u+r,v-r,v+r,u-.33,u+.33,v-.32,v+.32,0,h,
+        ['#ada693','#968973','#bdb297'][k%3]);
+      coll.push([u-r,u+r,v-r,v+r,3.28].map(n=>+n.toFixed(2)));
+      const log = (y,rad,bend) => Array.from({length:6},(_,n)=>{
+        const t = n*Math.PI/3+k*.27;
+        return [u+rad*Math.cos(t)+bend*Math.sin(4*k),y,v+rad*Math.sin(t)+bend*Math.cos(k)];
+      });
+      const rings = [log(h,.235,0),log((h+3.35)/2,.207,.135),log(3.35,.182,0)];
+      const wood = ['#886444','#6f4d36','#997655','#795638'][k%4];
+      for (let a=0;a<2;a++) for(let n=0;n<6;n++) {
+        const b=(n+1)%6, lo=rings[a], hi=rings[a+1];
+        face([lo[n],hi[n],hi[b],lo[b]],wood);
       }
-      // 2) 만대루의 상징: 휘어진 자연목 누하주 (y: 0.64 ~ 2.96m)
-      if (iz === 2) {
-        const bendX = (((ix * 3 + iz * 5) % 7) - 3) * 0.045;
-        const bendZ = (((ix * 5 + iz * 2) % 5) - 2) * 0.036;
-        addCurvedLogPillar(buckets, cx, cz, 0.64, 2.96, 0.19, 0.17, bendX, bendZ, woodHex);
-      } else {
-        const tilt = (((ix * 3 + iz * 5) % 5) - 2) * 0.032;
-        addTaperedBox(buckets, cx - 0.18, cx + 0.18, cz - 0.18, cz + 0.18, cx - 0.16 + tilt, cx + 0.16 + tilt, cz - 0.16, cz + 0.16, isPerimeter ? 0.64 : 0.34, 2.96, woodHex, false);
+      if (j!==1 || i===0 || i===7) {
+        const lo=log(3.66,.182,0), hi=log(6.23,.157,0);
+        for(let n=0;n<6;n++) face([lo[n],hi[n],hi[(n+1)%6],lo[(n+1)%6]],wood);
       }
     }
+    box(u-.13,u+.13,3.21,3.49,-2.82,2.82,beam);
+    box(u-.115,u+.115,6.08,6.31,-2.93,2.93,timber);
+    addPillar(buckets,u-.12,u+.12,6.29,Math.abs(u)>9?7.42:8.76,-.11,.11,beam);
   }
+  box(-10.08,10.08,3.48,3.69,-2.79,2.79,timber);
+  face([[-10.08,3.48,-2.79],[10.08,3.48,-2.79],[10.08,3.48,2.79],[-10.08,3.48,2.79]],beam);
+  for(const v of zs) box(-10.12,10.12,3.28,3.55,v-.14,v+.14,'#69472c');
+  // A single masked atlas carries the pierced railing panels and right-to-left tablet.
+  function panel(l,r,b,t,v,sign=false) {
+    buckets[1].push([[[l,b,v],[r,b,v],[r,t,v],[l,t,v]],null,[1,1,1],sign]);
+  }
+  for(const sign of [-1,1]) {
+    const v=sign*2.76;
+    box(-10.12,10.12,5.95,6.24,sign*2.45-.17,sign*2.45+.17,beam);
 
-  // 하부 통나무 계단 (후면 -Z 중앙, 마루로 올라가는 3단 목조 계단)
-  for (let s = 0; s < 3; s++) {
-    const sy0 = 0.34 + (s / 3) * 2.30;
-    const sy1 = sy0 + 0.20;
-    const sz0 = -3.65 + s * 0.40;
-    const sz1 = sz0 + 0.42;
-    addBox(buckets, -0.78, 0.78, sy0, sy1, sz0, sz1, s % 2 === 0 ? '#73553c' : '#654933', 0);
-  }
-
-  // 3) 누하주 상단 귀틀/멍에 보 및 탁 트인 2층 우물마루 바닥 (y: 2.74 ~ 3.26m)
-  for (const cz of [-2.45, 2.45]) {
-    addPillar(buckets, -10.30, 10.30, 2.72, 2.98, cz - 0.16, cz + 0.16, '#5a412d', 0);
-  }
-  for (const cx of [-9.8, 9.8]) {
-    addPillar(buckets, cx - 0.14, cx + 0.14, 2.80, 3.04, -2.80, 2.80, '#624732', 0);
-  }
-  // 넓은 마루 바닥판 (전면 낙동강과 병산을 액자처럼 담는 개방형 대청)
-  addBox(buckets, -10.38, 10.38, 3.02, 3.26, -2.86, 2.86, '#87684a', 0);
-
-  // 4) 간결한 소나무 평난간 (y: 3.26 ~ 3.86m)
-  const railY = 3.80;
-  addBox(buckets, -10.32, 10.32, railY, railY + 0.08, 2.72, 2.86, '#6d5038', 0);
-  addPillar(buckets, -10.32, -1.05, railY, railY + 0.08, -2.86, -2.72, '#6d5038', 0);
-  addPillar(buckets, 1.05, 10.32, railY, railY + 0.08, -2.86, -2.72, '#6d5038', 0);
-  addPillar(buckets, 10.22, 10.36, railY, railY + 0.08, -2.84, 2.84, '#6d5038', 0);
-  addPillar(buckets, -10.36, -10.22, railY, railY + 0.08, -2.84, 2.84, '#6d5038', 0);
-  // 전면 간결한 난간 동자주
-  for (let i = 0; i < 7; i += 2) {
-    const mx = (colXs[i] + colXs[i + 1]) * 0.5;
-    addPillar(buckets, mx - 0.06, mx + 0.06, 3.26, railY, 2.73, 2.85, '#604530');
-  }
-
-  // 5) 단청 없는 소박한 소나무 누상주 (백골집, y: 3.26 ~ 5.52m) 및 상부 가구
-  for (let ix = 0; ix < colXs.length; ix++) {
-    for (let iz = 0; iz < colZs.length; iz++) {
-      const isPerimeter = ix === 0 || ix === colXs.length - 1 || iz === 0 || iz === colZs.length - 1;
-      if (!isPerimeter) continue;
-      const cx = colXs[ix];
-      const cz = colZs[iz];
-      addPillar(buckets, cx - 0.16, cx + 0.16, 3.26, 5.48, cz - 0.16, cz + 0.16, '#75563c');
+    for(let i=0;i<7;i++) {
+      if(sign<0 && i===3) continue;
+      panel(xs[i],xs[i+1],3.55,4.34,v);
     }
+    const rails = sign>0 ? [[-9.8,9.8]] : [[-9.8,-1.4],[1.4,9.8]];
+    for(const [l,r] of rails) box(l,r,4.28,4.36,v-.05,v+.05,timber);
+    const u=sign*9.83;
+    box(u-.05,u+.05,4.28,4.36,-2.78,2.78,timber);
+    for(let k=-2;k<=2;k++) addPillar(buckets,u-.04,u+.04,3.68,4.3,k*1.22-.04,k*1.22+.04,timber);
   }
-  // 처마 창방, 대들보 및 도리 (단청을 배제한 고졸한 목재 톤)
-  addPillar(buckets, -10.32, 10.32, 5.34, 5.54, 2.30, 2.60, '#624631', 0);
-  addPillar(buckets, -10.32, 10.32, 5.34, 5.54, -2.60, -2.30, '#624631', 0);
-  for (const cx of [-9.8, 9.8]) {
-    addPillar(buckets, cx - 0.14, cx + 0.14, 5.42, 5.66, -2.68, 2.68, '#593f2b', 0);
+  face([[-1.02,5.23,2.68],[-1.02,5.99,2.68],[1.02,5.99,2.68],[1.02,5.23,2.68]],beam);
+  panel(-1.02,1.02,5.23,5.99,2.71,true);
+  // Treads meet both stringers at the rear opening.
+  for(const u of [-.65,.65]) addStrut(buckets,[u,.94,-5.5],[u,3.57,-2.66],.13,beam);
+  for(let i=0;i<11;i++) {
+    const y=1.19+.24*i, v=-5.37+.254*i;
+    box(-.76,.76,y-.1,y,v-.14,v+.14,timber);
   }
-  addBox(buckets, -10.62, 10.62, 5.52, 5.72, -2.82, 2.82, '#513927', 0);
-
-  // 마루 천장 은은한 한지 등롱 3개 (야간 개방형 누각의 온화한 불빛)
-  for (const lx of [-5.6, 0.0, 5.6]) {
-    addPillar(buckets, lx - 0.18, lx + 0.18, 4.78, 5.18, -0.18, 0.18, '#f6d68e', 1);
+  coll.push([-.76,.76,-5.52,-2.65,3.59]);
+  addPaljakRoof(buckets,{eaveX:12,eaveZ:3.75,ridgeX:9.25,eaveH:6.55,ridgeH:8.76,
+    topH:9.2,eaveLift:.47,ridgeLift:.23,mandaeru:true,xSegs:6,zSegs:4,gableSplit:.5,addGlow:false});
+  const out='public/models/heroes/'+id+'.glb';
+  const {KHRMeshQuantization}=await import('@gltf-transform/extensions');
+  const {weldPrimitive}=await import('@gltf-transform/functions');
+  const {default:sharp}=await import('sharp');
+  const doc=await exportBuckets(buckets,['mandaeru_panel','mandaeru_glow'],[.32,.21,.12],out,{compact:true});
+  doc.createExtension(KHRMeshQuantization).setRequired(true);
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">
+    <rect width="256" height="96" fill="#374437"/><rect x="6" y="6" width="244" height="84" fill="#201e18"/>
+    <text x="128" y="72" font-family="Noto Serif CJK KR" font-weight="bold" font-size="70" text-anchor="middle" fill="#eaca87">樓對晩</text>
+    <defs><mask id="cut"><rect width="256" height="192" fill="white"/>
+    ${[32,96,160,224].map(u=>[-7,0,7].map(a=>'<ellipse cx="'+(u+a)+'" cy="165" rx="6" ry="4.3"/>').join('')).join('')}</mask></defs>
+    <path d="M0 151H256V192H0Z" fill="#805637" mask="url(#cut)"/>
+    <path d="M0 181H256M0 152H256" stroke="#c0986d" stroke-width="3"/>
+    <path d="M0 110H256M0 146H256M0 110V192M64 110V192M128 110V192M192 110V192M256 110V192" stroke="#715033" stroke-width="7"/></svg>`;
+  const png=await sharp(Buffer.from(svg)).png({palette:true,colours:48}).toBuffer();
+  const atlas=doc.createTexture('Mandaeru').setImage(png).setMimeType('image/png');
+  for(const node of doc.getRoot().listNodes()){
+    const p=node.getMesh().listPrimitives()[0], mat=p.getMaterial().setName(node.getName());
+    if(node.getName().endsWith('_glow')){
+      mat.setAlphaMode('MASK').setAlphaCutoff(.38).setBaseColorTexture(atlas).setEmissiveTexture(atlas);
+      const uv=buckets[1].flatMap(([,,,sign])=>{
+        const b=sign ? .49 : .995, t=sign ? .005 : .55;
+        return [0,b*.75,1,b*.75,1,t*.75,0,t*.75];
+      });
+      p.setAttribute('TEXCOORD_0',doc.createAccessor().setBuffer(doc.getRoot().listBuffers()[0]).setType('VEC2').setArray(new Float32Array(uv)));
+    }
+    const pos=p.getAttribute('POSITION'), n=p.getAttribute('NORMAL'), tint=p.getAttribute('COLOR_0');
+    pos.setArray(Int16Array.from(pos.getArray(),v=>Math.round(v*1000)));
+    n.setArray(Int8Array.from(n.getArray(),v=>Math.round(v*127))).setNormalized(true);
+    tint.setArray(Uint8Array.from(tint.getArray(),v=>Math.round(v*255))).setNormalized(true);
+    node.setScale([.001,.001,.001]);
+    weldPrimitive(p,{overwrite:true});
   }
-
-  // 6) 길고 유려한 팔작 기와지붕 (폭 24.0m x 7.5m, 높이 8.40m)
-  addPaljakRoof(buckets, {
-    eaveX: 12.0,
-    eaveZ: 3.75,
-    ridgeX: 8.65,
-    eaveH: 5.64,
-    ridgeH: 8.04,
-    topH: 8.40,
-    eaveLift: 0.42,
-    ridgeLift: 0.18,
-    xSegs: 4,
-    zSegs: 2,
-    gableSplit: 0.44,
-    glowHex: '#f5d184',
-    gableHex: '#d9d2c3',
-  });
-
-  await exportBuckets(
-    buckets,
-    ['AndongByeongsanseowonMandaeru_panel', 'AndongByeongsanseowonMandaeru_glow'],
-    [0.70, 0.54, 0.26],
-    'public/models/heroes/andong-byeongsanseowon-mandaeru.glb',
-    { rough: 0.72, metal: 0.04 }
-  );
-  console.log('Generated public/models/heroes/andong-byeongsanseowon-mandaeru.glb', buckets[0].length * 2, '+', buckets[1].length * 2, 'tris');
+  await new NodeIO().registerExtensions([KHRMeshQuantization]).write(out,doc);
+  markHeritageGlb(id,out);
+  const [lat,lon]=ll(0,0);
+  const world=JSON.parse(readFileSync('public/data/world-static.json'));
+  Object.assign(world.heroLandmarks.find(e=>e.id===id),{lat,lon,exclusionPoly:[ll(-12,-3.8),ll(12,-3.8),ll(12,3.8),ll(-12,3.8)]});
+  world.landmarkDemY[id]=base;
+  const meta=JSON.parse(readFileSync('public/data/landmarks-meta.json'));
+  Object.assign(meta.meta.find(e=>e.id===id),{ry,yOff:-.8,coll,emissiveNight:.86});
+  const file='contributions/assets/'+id+'.json', manifest=JSON.parse(readFileSync(file));
+  manifest.origin=[lon,lat];
+  manifest.notes='Original 7 by 2 bay timber pavilion generated by scripts/gen-byeongsanseowon-haemi-landmarks.mjs. KR tile 277,227 feature 12 and Commons photos listed in the generator. Recreated plaque and balustrade. Dimensions, surface colours, night lighting and steps estimated.';
+  writeFileSync(file,JSON.stringify(manifest,null,2)+'\n');
+  writeFileSync('public/data/world-static.json',JSON.stringify(world,null,2)+'\n');
+  writeFileSync('public/data/landmarks-meta.json',JSON.stringify(meta,(_,v)=>Object.is(v,-0)?'__NEG_ZERO__':v).replaceAll('"__NEG_ZERO__"','-0'));
 }
 
 // 2. 서산 해미읍성 진남문 (사적 제116호, 폭 18.0m x 11.0m, 높이 11.5m, 석축 성벽, 홍예문 아치, 여장, 정면 3칸 문루, 팔작지붕)
@@ -510,4 +512,4 @@ async function buildHaemieupseongJinnammun() {
 }
 
 await buildByeongsanseowonMandaeru();
-await buildHaemieupseongJinnammun();
+if (!process.argv.includes('--mandaeru-only')) await buildHaemieupseongJinnammun();

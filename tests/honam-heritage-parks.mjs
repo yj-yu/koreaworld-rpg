@@ -1,3 +1,5 @@
+import { prepareLandmarkMaterial } from '../src/surface-highlights.js';
+import { terracePads } from '../src/korea-stream.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Raycaster, Vector3 } from 'three';
 import assert from 'node:assert/strict';
@@ -84,6 +86,44 @@ for (const entry of batch.landmarks) {
   assert.equal(report.issues.numWarnings, 0, `${id}: gltf-validator warnings`);
 
   const st = inspectGlb(glbBuf);
+  if (id === 'suncheon-seonamsa-seungseongyo') {
+    const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(glbBuf).buffer, '');
+    scene.updateMatrixWorld(true);
+    const live = lm.meta.find(m => m.id === id);
+    assert.deepEqual(live.plat, meta.plat);
+    assert.equal(live.yOff, .03);
+    const credit = verifyGlbBuffer(glbBuf);
+    assert.ok(credit.passed);
+    const registry = JSON.parse(readFileSync('data/asset-watermark-registry.json', 'utf8'));
+    assert.equal(registry.assets.find(a => a.path === meta.glb)?.sha256, credit.sha256);
+    assert.equal(live.plat.length, 96);
+    assert.equal(live.plat.filter(({pts}) => pts[0][1] >= -7 && pts[2][1] <= 7).length, 56);
+    const stone = scene.children.find(o => o.material?.name === 'seonamsa_panel');
+    prepareLandmarkMaterial(stone.material, false, null, null, id);
+    assert.equal(stone.material.defines.SEUNGSEONGYO, 1);
+    const down = z => new Raycaster(new Vector3(-1.5, 8, z), new Vector3(0,-1,0))
+      .intersectObject(stone)[0].point.y;
+    const steps = [...live.plat].sort((a,b) => a.pts[0][1]-b.pts[0][1]);
+    let prev = 0, end = -13.6;
+    for (const {pts,h} of steps) {
+      const a=pts[0][1], b=pts[2][1];
+      assert.equal(a,end);
+      assert.ok(Math.abs(h-prev)<.23);
+      assert.ok(Math.abs(h-live.yOff-down((a+b)/2))<.002);
+      if (Math.abs((a+b)/2)<7) assert.equal(pts[1][0]-pts[0][0],4);
+      prev=h;
+      end=b;
+    }
+    assert.equal(end,13.6);
+    assert.ok(Math.abs(down(0)-4.7)<.002);
+    const clear = new Raycaster(new Vector3(-5,3,0),new Vector3(1,0,0),0,7);
+    assert.equal(clear.intersectObject(stone).length,0,'open arch under the pendant');
+    const {pads}=JSON.parse(readFileSync('public/data/korea-atlas.json')).cfg;
+    const heights=new Float32Array(105*105).fill(160), cover=new Uint8Array(105*105);
+    heights[68*105+41]=154;
+    terracePads(32,285,heights,cover,cover,pads);
+    for(let i=66;i<=70;i++) for(let j=39;j<=43;j++) assert.equal(heights[i*105+j],154);
+  }
   if (id === 'gochang-dolmen-park') {
     const { scene } = await new GLTFLoader().parseAsync(Uint8Array.from(glbBuf).buffer, '');
     scene.updateMatrixWorld(true);
@@ -118,6 +158,26 @@ for (const entry of batch.landmarks) {
   assert.ok(meta.r >= Math.ceil(halfDiag), `${id}: meta.r=${meta.r} < ${Math.ceil(halfDiag)}`);
 
   const json = JSON.parse(glbBuf.toString('utf8', 20, 20 + glbBuf.readUInt32LE(12)));
+  if (id === 'haenam-daeheungsa-daeungbojeon') {
+    const live = lm.meta.find(m => m.id === id);
+    const credit = verifyGlbBuffer(glbBuf);
+    const registry = JSON.parse(readFileSync('data/asset-watermark-registry.json', 'utf8'));
+    assert.ok(credit.passed);
+    assert.equal(registry.assets.find(a => a.path === meta.glb)?.sha256, credit.sha256);
+    assert.equal(ws.heroLandmarks.find(e => e.id === id).h, 10.26);
+    assert.deepEqual(live.coll, meta.coll);
+    assert.deepEqual(live.plat, meta.plat);
+    assert.equal(live.plat.length, 9);
+    for (const [i, step] of live.plat.slice(1).entries()) {
+      assert.equal(step.h, (8-i)/5);
+      assert.equal(step.pts[0][1], live.plat[i].pts[2][1]);
+      assert.ok(live.coll.every(([l,r,a,b]) => l>0 || r<0 || b<=step.pts[0][1] || a>=step.pts[2][1]));
+    }
+    const glow = json.materials.find(m => m.name === 'daeheungsa_glow');
+    assert.equal(glow.emissiveTexture.index, glow.pbrMetallicRoughness.baseColorTexture.index);
+    assert.equal(json.textures.length, 1);
+    assert.equal(json.images[json.textures[0].source].name, 'Daeungbojeon and Chimgyeru');
+  }
   const mats = json.materials || [];
   const hasWater = WATER_IDS.has(id);
   assert.equal(st.drawCalls, hasWater ? 3 : 2, `${id}: expected ${hasWater ? 3 : 2} draw calls`);

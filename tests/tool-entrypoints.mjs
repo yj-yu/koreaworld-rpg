@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { encodeSignals } from '../scripts/lib/seoul-signals.mjs';
 
 const base = path.resolve(import.meta.dirname, '..');
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'KO-OP 길 #1 '));
@@ -13,7 +14,8 @@ const parked = 'scripts/lib/parked-tiles.mjs';
 const intake = 'scripts/asset-intake.mjs';
 const signals = 'scripts/build-seoul-signals.mjs';
 const personas = 'scripts/bake-korea-personas.mjs';
-const commands = [parked, intake, signals, personas];
+const gaps = 'scripts/build-osm-signal-gaps.mjs';
+const commands = [parked, intake, signals, gaps, personas];
 
 function run(args, expected = 0) {
   const r = spawnSync(process.execPath, args, { cwd: scratch, encoding: 'utf8', timeout: 30000 });
@@ -26,6 +28,7 @@ try {
   // Copy just these self-contained modules. No symlinks or shell quoting,
   // no production writes and no network access are needed.
   for (const file of [...commands, 'public/contribute/asset-checks.mjs',
+    'scripts/lib/approach-links.mjs', 'scripts/lib/seoul-signals.mjs',
     'scripts/import-nemotron-personas.mjs', 'public/npc/core.js',
     'public/npc/citizen-ties.js', 'src/districts.js']) {
     const dst = path.join(scratch, file);
@@ -55,6 +58,35 @@ try {
 
   assert.match(run([signals, 'missing.xlsx'], 1), /Missing source xlsx: missing\.xlsx/);
   assert.match(run([personas, '--check'], 2), /usage: --input/);
+
+
+  // A malformed OSM refresh cannot replace a working combined table.
+  fs.mkdirSync(path.join(dir, 'hd'));
+  fs.writeFileSync(path.join(dir, 'hd/index.json'), '{}');
+  fs.mkdirSync(path.join(scratch, 'public/chunks'));
+  fs.writeFileSync(path.join(scratch, 'public/chunks/manifest.json'), JSON.stringify({
+    origin: { lat: 37, lon: 127, kx: 80000, kz: 100000 }, mapRoads: [],
+  }));
+  const city = '서울시 #1.bin', source = '보완 자료.json', out = '신호등.bin';
+  const write = (name, data) => fs.writeFileSync(path.join(scratch, name), data);
+  const read = name => fs.readFileSync(path.join(scratch, name));
+  const data = { cols: ['isSignalNode','lat','lon'], rows: [[1,37.001,127]] };
+  write(city, encodeSignals([{ x: 1, z: 2, flags: 8, yawByte: 0 }]));
+  write(source, JSON.stringify(data));
+  const build = [gaps, '--input', city, '--source', source, '--out', out];
+  run(build);
+  const combined = read(out);
+  assert.equal(combined.readUInt32LE(8), 2);
+  assert.equal(combined.readUInt32LE(12), 1);
+  run([gaps, '--input', out, '--source', source, '--out', out, '--check']);
+  data.rows.push([1,37,127.002]);
+  write(source, JSON.stringify(data));
+  assert.match(run([...build, '--check'], 1), /Stale SSIG/);
+  assert.deepEqual(read(out), combined);
+  write(source, JSON.stringify({ ...data, rows: [] }));
+  assert.match(run(build, 1), /Invalid Overture/);
+  assert.deepEqual(read(out), combined);
+  assert.ok(!fs.existsSync(path.join(dir, 'seoul-signals.bin')));
 
   const bench = path.join(base, 'research/seoulsim/mind-bench.mjs');
   const sample = JSON.parse(run([bench, '--population', '100', '--players', '2', '--view', '3', '--hours', '1']));

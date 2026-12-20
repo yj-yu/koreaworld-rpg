@@ -225,6 +225,16 @@ To replace the runtime packs, use `--write` in place of both `--check` flags in 
 
 ### 서울 접속부와 지하차도
 
+사당역 고가도로와 한강대교 양안은 [저장한 차로 단면](../data/roads/approach-sections.json)을 씁니다. A2의 진행 방향과 연결 노드를 따라 20m마다 차로 위치를 읽고, 사당역 아래의 회전 동선은 4m 간격으로 읽습니다. 한강대교 본선 아래로 강변북로와 올림픽대로가 지나갑니다. 원효대교 쪽 진입로는 강변북로를 위로 건넌 뒤 다섯 차로 중 1차로가 됩니다. 이촌동에서는 분기 차로와 직진 차로를 따로 잇습니다. 상대 높이는 참고값입니다. 상판 두께, 절대 표고, 갓길 폭과 접속 경사는 게임 지형에 맞춘 추정입니다.
+
+[이촌로64길 끝의 통로](https://www.openstreetmap.org/way/412420687)는 OSM의 지하 구간입니다. 강변북로 아홉 차로와 평면으로 만나던 조각을 빼고 공원 쪽까지 걸어서 지나갈 수 있게 했습니다. 남단에서 이어지는 차도와 차량 통행 허용 여부는 확인되지 않았습니다. 입구 경사, 바닥 높이와 통로 폭은 추정값입니다.
+
+작업자는 `git fetch origin data-hdmap` 뒤 `node scripts/sample-approach-lanes.mjs --check`로 고정된 원본 버전과 비교할 수 있습니다. 기준을 바꿀 때는 새 출처와 노드 순서를 검토한 다음 `--write`로 단면을 생성합니다. 게임과 일반 CI는 가공된 단면만 읽습니다. 마포대교 북단과 천호대교 남단은 B2의 상대 경사로 지형을 맞춥니다. 아래 두 보정기는 `--check`로 재생성 차이를 확인할 수 있습니다.
+
+사당역은 교차로 바깥의 B3 3229, 3230, 3250, 3251 네 구간을 사용합니다. 교차로 안의 짧은 연결로 양끝에 횡단보도를 추정해 넣지 마세요. 제방과 하부도로를 다시 만들 때는 `scripts/lib/approach-grade.mjs`에서 같은 단면을 참조합니다. 제방 검사에서 보호한 위치는 하부도로 보정기로 다시 검사합니다.
+
+서울대입구처럼 지도 축과 주행 궤적이 어긋난 일반도로는 정방향과 역방향의 도형을 먼저 대조합니다. 누락된 A2 1차로와 2차로를 복원하려면 같은 단면에서 양쪽 번호와 진행 방향이 맞고 전체 길이의 절반 이상이 확인돼야 합니다. 차로 사이 거리는 실측에서, 게임의 중앙선 위치는 양쪽 연석에서 추정합니다. 한쪽에 두 개 이상의 점선 자리가 있는 구간, 버스전용차로와 고가도로에 같은 기준을 일괄 적용하지 마세요. `node tests/hd-traffic.mjs`와 `node tests/hd-paint.mjs`가 각각 주행과 화면 표시를 확인합니다.
+
 한강 북단의 월드컵대교, 성산대교, 양화대교, 영동대교는 지형과 진입로 길이, OpenStreetMap의 교차 순서와 접속점을 사용합니다. 높이와 경사, 구조물 치수는 추정입니다. 망원나들목 표지의 3.0m는 차량 제한 높이입니다. 상하부 도로의 노면 간격으로 실제 통과 높이를 알 수는 없습니다.
 
 지형과 도로를 바꾼 뒤에는 아래 영문 절의 순서로 굽습니다. 보행 통로와 차량 통로는 구분합니다. 차선 자료나 측량 높이가 새로 들어오면 접속부를 다시 검사합니다.
@@ -235,6 +245,16 @@ To replace the runtime packs, use `--write` in place of both `--check` flags in 
 
 ### Seoul boundaries and underpasses
 
+At Sadang and on both banks of Hangang Bridge, the road fit uses [A2 cross sections](../data/roads/approach-sections.json) every 20 m and 4 m samples along the turning paths under Sadang. Both expressways run below Hangang Bridge. At Wonhyo the ramp crosses above Gangbyeonbuk-ro, then becomes the inside lane of five. The Ichon exit and through lanes have separate connections. The survey provides relative elevation evidence. Deck thickness, absolute heights, shoulders and tie-in slopes are game estimates.
+
+[The passage at the end of Ichon-ro 64-gil](https://www.openstreetmap.org/way/412420687) is mapped as a tunnel in OpenStreetMap. Its walkable floor passes under nine motorway lanes. A vehicle connection at the park end and vehicle access are unverified. Entrance slopes, floor level and width are estimated.
+
+After `git fetch origin data-hdmap`, use `node scripts/sample-approach-lanes.mjs --check` to compare with the pinned revision. Review changed link IDs, directions and joins before refreshing with `--write`. Normal builds and CI use the committed sections. At Mapo north and Cheonho south, the terrain fit uses B2 relative grades. Both fitters below also accept `--check`.
+
+At Sadang the two pairs of B3 crosswalks (3229, 3230, 3250 and 3251) sit outside the junction. Keep the short connectors inside the box free of estimated crossings. The levee generator uses the same fitted ground profiles as the lower roads in `scripts/lib/approach-grade.mjs`. The levee test also checks both fitters.
+
+Around Seoul National University Station, a shifted map axis can hide an outer A2 lane. Match reversed road shapes first. To recover a pair, the two directions must agree on lane numbers 1 and 2 at the same sections over at least half the road length. The survey sets lane spacing. The game estimates the centre from the kerbs. Use `node tests/hd-traffic.mjs` for vehicle paths and `node tests/hd-paint.mjs` for the markings. The single divider rule applies to ordinary streets with two lanes each way. Extra divider slots, bus lanes and raised decks need their own checks.
+
 The north approaches of World Cup, Seongsan, Yanghwa and Yeongdong bridges use the terrain, ramp lengths, OpenStreetMap crossing order and shared nodes. Elevations, grades and structural dimensions are estimates. The observed 3.0 m limit at Mangwon applies to vehicles. Surface separation does not establish real headroom. Keep the pedestrian and vehicle bores separate. Recheck connections when new lane or elevation surveys arrive.
 
 ```sh
@@ -243,12 +263,26 @@ node scripts/fit-seongsan-approach.mjs --write
 node scripts/fit-mangwon-underpass.mjs --write
 node scripts/build-side-roads.mjs
 node scripts/build-roundabouts.mjs
+node scripts/fit-approach-lanes.mjs --write
+node scripts/grade-river-lanes.mjs --write
+node scripts/build-hd-elevated.mjs
 node scripts/build-deck-ends.mjs
 node scripts/build-deck-profiles.mjs --write
 node scripts/build-pier-veto.mjs
 node scripts/build-road-paint.mjs --write
 node tests/han-north-ramps.mjs
 node tests/mangwon.mjs
+node tests/sadang-overpass.mjs
+node tests/hd-zebra-clearance.mjs
+node tests/han-levee.mjs
+node tests/han-bank-clearance.mjs
+node tests/noryang-rail-crossing.mjs
+node tests/deck-seams.mjs
+node tests/road-structures.mjs
+node tests/road-continuity.mjs
+node tests/autopilot-drive.mjs
+node tests/hd-traffic.mjs
+node tests/road-paint.mjs
 ```
 
 Finish the Seoul chunks and terrain before fitting regional roads. For Yeouiharyu IC run `node scripts/fit-yeoui-interchange.mjs --write`, `node scripts/link-map-road-gaps.mjs`, `node scripts/build-deck-ends.mjs` and `node scripts/build-pier-veto.mjs` in order. Headroom and pillar spacing are estimates. Run `node tests/yeoui-interchange.mjs` to check the clearance between the A2 lane envelopes and the modelled structures.

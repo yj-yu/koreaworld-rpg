@@ -3,13 +3,13 @@
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import files from './runtime-files.json' with { type: 'json' };
+import { runtimeFiles } from './runtime-index.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 export function stageRules(out, metadata) {
   const folder = join(out, 'simulation');
-  for (const path of files) {
+  for (const path of runtimeFiles(root)) {
     const dest = join(folder, path);
     mkdirSync(dirname(dest), { recursive: true });
     copyFileSync(join(root, path), dest);

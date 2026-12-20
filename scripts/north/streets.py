@@ -113,7 +113,19 @@ def approaches(line, ranges):
     return parts[0] if len(parts) == 1 else geom.MultiLineString(parts)
 
 
-def lines(db):
+def rail_parts(line, t):
+    br = t.get('bridge', 'no') not in ('no', 'abandoned')
+    c = int(t.get('railway') in ('tram', 'light_rail'))
+    state = 1 + (65 << 2) if br else 0
+    pts = np.rint(geom.get_coordinates(line.simplify(.3).segmentize(75)) * 10).astype(int).tolist()
+    for tile, p, _, _ in split(pts, MACRO):
+        buf = [*p[0], state]
+        for (ax, az), (bx, bz) in zip(p, p[1:]):
+            buf.extend((bx-ax, bz-az, 0))
+        yield tile, [c, buf]
+
+
+def lines(db, rail_only=False):
     bounds = project(country())
     geom.prepare(bounds)
     # These one-way roads meet in the open ground-level vault under the
@@ -125,6 +137,8 @@ def lines(db):
         authored.update(site.get('ways', []))
         trimmed.update(site.get('trim', {}))
     for fid, kind, tag, data in db.execute("SELECT id,kind,tags,shape FROM features WHERE kind IN ('road','rail')"):
+        if rail_only and kind != 'rail':
+            continue
         # Authored decks and paths replace the overlapping generic surface.
         if fid in authored:
             continue
@@ -156,18 +170,12 @@ def main():
     totals = Counter()
     db = sqlite3.connect('north.sqlite')
     for fid, kind, line, t in lines(db):
-        br = int(t.get('bridge', 'no') != 'no' and t.get('bridge') != 'abandoned')
         if kind == 'rail':
-            c = int(t.get('railway') in ('tram', 'light_rail'))
-            state = 1 + (65 << 2) if br else 0
-            pts = np.rint(geom.get_coordinates(line.simplify(.3).segmentize(75)) * 10).astype(int).tolist()
-            for tile, p, _, _ in split(pts, MACRO):
-                buf = [*p[0], state]
-                for (ax, az), (bx, bz) in zip(p, p[1:]):
-                    buf.extend((bx-ax, bz-az, 0))
-                rails[tile].append([c, buf])
+            for tile, record in rail_parts(line, t):
+                rails[tile].append(record)
             totals['railWays'] += 1
             continue
+        br = int(t.get('bridge', 'no') != 'no' and t.get('bridge') != 'abandoned')
         spec = road_spec(t, fid)
         if spec is None:
             continue
