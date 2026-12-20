@@ -22,12 +22,28 @@ const defOf = (txt, id) => { const m = new RegExp(`(?:^|[^\\w.])${id}=([^;]*)`).
 let sampled = 0;
 for (const sec of ['wall', 'road', 'plaza', 'shop', 'px', 'terrain', 'ground']) {
   const txt = secText(sec);
-  for (const m of txt.matchAll(/texture(?:Grad|Lod)?\((tR01\w+),([^,()]+)/g)) {
+  for (const m of txt.matchAll(/(?:texture(?:Grad|Lod)?|surfaceRead)\((tR01\w+),(?:vec3\()?([^,()]+)/g)) {
     const [, smp, uv] = m; assert.ok(samplers.includes(smp), `${smp} is a public/textures sampler`); sampled++;
     const id = uv.trim();
     if (/^(u|m|o\+clamp)/.test(id)) continue; // wall atlas helper parameters, call sites checked below
-    const def = defOf(txt, id); assert.ok(def, `${sec}: uv ${id} defined`);
-    UV_DEF[`${sec}:${smp}`] = def;
+    const def = defOf(txt, id);
+    if (id === 'coord') {
+      assert.equal(smp, 'tR01At');
+      assert.match(def, /fract\(uv\)/);
+      continue;
+    }
+    if (id === 'probeUV') {
+      assert.ok(txt.includes('projected=r03(vR01L.xz,wT.xz,112.)'));
+      assert.match(def, /^\(hit\+/);
+      continue;
+    }
+    if (id === 'vMapUv') {
+      assert.equal(smp,'tR01Data');
+      assert.ok(SH.misc.t45v[1][1].includes('vMapUv.y-=vT45;'));
+      continue;
+    }
+    assert.ok(def, `${sec}: uv ${id} defined`);
+    UV_DEF[`${sec}:${smp}:${id}`] = def;
     assert.match(def, /v(R01|Tr)L/, `${sec}: ${smp} uv ${id} built from the local position: ${def}`);
     assert.doesNotMatch(def.replace(/v(R01|Tr)W\.y/g, ''), /v(R01|Tr)W/, `${sec}: ${smp} uv ${id} has no absolute x/z: ${def}`);
   }
@@ -80,7 +96,7 @@ assert.ok(r03Calls.length >= 50, `phased lookups: ${r03Calls.length}`);
 // horizontal photo tiles carry the exact phase; the wall granite plinth runs along the wall tangent (any angle), so it is local without a
 // phase and shifts once when the anchor moves (documented in the patch header)
 for (const [k, v] of Object.entries(UV_DEF)) {
-  if (k === 'wall:tR01GranA' || k === 'wall:tR01GranN') { assert.match(v, /^vec2\(dot\(vR01L,wT\),vR01W\.y\)\/1\.80/, k); continue; }
+  if (k === 'wall:tR01Colour:wlU' || k === 'wall:tR01Data:wlU') { assert.match(v, /^vec2\(dot\(vR01L,wT\),vR01W\.y\)\/1\.80/, k); continue; }
   assert.match(v, /r03\(v(R01|Tr)L\.xz,1\.\/(3\.|2\.3),1\.\)\*vec2\(1\.,-1\.\)/, `${k}: photo tile on the anchor phase`);
 }
 for (const k of [1.0625, .625, .48828125, .390625]) assert.ok(Number.isInteger(8192 * k), `plain local facade scale ${k} divides 8192 m`);
@@ -145,9 +161,24 @@ const which = spawnSync(process.platform === 'win32' ? 'where' : 'which', ['glsl
 if (which.status === 0) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'r03-')), f = path.join(tmp, 'h.frag');
   const body = preprocess(SH.ground[0] + '\n' + SH.terrain[0]);
-  fs.writeFileSync(f, `#version 300 es\nprecision highp float;\nuniform vec3 cameraPosition;\n#define varying in\n${body}\nout vec4 o;void main(){vec2 l=vTrL.xz+vGdW;o=vec4(trFL(l,.18,vec2(31.7)),trH2L(l,.36,vec2(.25,0.)),trWvL(l,uTime),gdN(r03(l,7.,1024.))+trN(r03(l,1./vec2(3.,1.5),1024.)));}\n`);
-  const r = spawnSync(which.stdout.trim().split('\n')[0], [f], { encoding: 'utf8' });
-  assert.equal(r.status, 0, `glslangValidator: ${r.stdout}${r.stderr}`); console.log('glslangValidator: helper block compiles (ES 3.0 fragment)');
+  // Supply the built-ins injected by Three for both sets of shader helpers.
+  function compile(chunk, expression) {
+    fs.writeFileSync(f, `#version 300 es
+precision highp float;
+uniform vec3 cameraPosition;
+uniform mat4 viewMatrix;
+#define varying in
+${chunk}
+out vec4 o;
+void main(){${expression}}
+`);
+    const r = spawnSync(which.stdout.trim().split('\n')[0], [f], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `glslangValidator: ${r.stdout}${r.stderr}`);
+  }
+  compile(body, 'vec2 l=vTrL.xz+vGdW;o=vec4(trFL(l,.18,vec2(31.7)),trH2L(l,.36,vec2(.25,0.)),trWvL(l,uTime),gdN(r03(l,7.,1024.))+trN(r03(l,1./vec2(3.,1.5),1024.)));');
+  compile(hook('road', 'common'), 'vec3 ray=normalize(vR01W-cameraPosition);o=vec4(rainSlope(vR01L.xz,uTime,.01),wetBlock(ray,.72,.45,.08),wetShop(ray).x);');
+  fs.rmSync(tmp, { recursive:true });
+  console.log('glslangValidator: terrain and wet pavement helpers compile (ES 3.0 fragment)');
 } else console.log('SKIP glslangValidator not on PATH: GLSL compile of the helper block not run (static checks above still apply)');
 
 console.log(`[PASS] local anchor textures: ${sampled} photo texture reads local, ${r03Calls.length} phased lookups, exact phase error ${maxExact.toExponential(1)}, water ${maxWv.toExponential(1)}`);

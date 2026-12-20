@@ -289,6 +289,20 @@ function party(lower=false) {
   return data;
 }
 
+// Work backwards so that both neighbours still hold the original index
+// or coordinate. Wrap exactly as an unsigned 16-bit view on the client.
+export function packFigureRow(out,at,n,count){
+  if(!n||!count||count%3||at+2*(count+n*3)>out.length)throw Error('Bad figure extent');
+  const delta=(start,size,step)=>{
+    for(let i=size-1;i>=step;i--){
+      const end=start+2*i;
+      out.writeUInt16LE((out.readUInt16LE(end)-out.readUInt16LE(end-2*step))&65535,end);
+    }
+  };
+  delta(at,count,1);
+  delta(at+2*count,n*3,3);
+}
+
 // Store positions in millimetres and the change for each articulated
 // pose separately. Smooth normals are prepared offline for each movement.
 export function compileParty(){
@@ -298,7 +312,7 @@ export function compileParty(){
   const down=alt.pos.map((v,i)=>v-pos[i]);
   const poses=[pos,down,nod,turn],size=pos.length;
   const out=Buffer.alloc(8+tri.length*2+size*13);
-  let at=out.write('KPW1');
+  let at=out.write('KPW2');
   at=out.writeUInt16LE(size/3,at);
   at=out.writeUInt16LE(tri.length/3,at);
   for(const v of tri)at=out.writeUInt16LE(v,at);
@@ -322,6 +336,7 @@ export function compileParty(){
     g.dispose();
   }
   if(at!==out.length)throw Error('Bad park stream length');
+  packFigureRow(out,8,size/3,tri.length);
   return deflateRawSync(out,{level:9});
 }
 

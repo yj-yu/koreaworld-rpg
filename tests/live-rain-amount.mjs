@@ -20,6 +20,23 @@ assert.equal(W.mode, 'rain');
 const drizzle = drawn(line, 2); assert.ok(drizzle > .25 && drizzle < .4, 'drizzle ' + drizzle);
 await set({ rain: 3, precipitation: 3 }); const mid = drawn(line, 2); assert.ok(mid > .6 && mid < .7, '3 mm/h ' + mid);
 await set({ rain: 20, precipitation: 20 }); assert.equal(drawn(line, 2), 1, 'heavy rain');
+// A sideways camera step should leave the rain in world space. A drop
+// crossing the seam can wrap by exactly one full near or far volume.
+const pos = line.geometry.attributes.position, color = line.geometry.attributes.color;
+const point = new THREE.Vector3(0,20,0);
+W.update(0, point);
+const first = pos.array.slice();
+W.update(0, point.set(1,20,0));
+assert.equal(color.itemSize, 4);
+for (let i=0; i<N; i++) {
+  const x = pos.getX(i*2), delta = Math.abs(x - first[6*i]), radius = i%3 ? 14 : 48;
+  assert.ok(Math.abs(x - 1) <= radius);
+  assert.ok(delta < 1e-4 || Math.abs(delta - 2*radius) < 1e-4);
+  assert.equal(color.getW(2*i+1), 0);
+  assert.ok(pos.getY(i*2) < pos.getY(i*2+1));
+}
+W.update(0, point.set(20000,80,-9000));
+for (let i=0; i<N; i++) assert.ok(Math.abs(pos.getX(i*2)-point.x)<=48 && Math.abs(pos.getZ(i*2)-point.z)<=48);
 // 플레이어가 고른 비는 다
 await set({ rain: .1, precipitation: .1 }); W.setWeather('wind', true); W.setWeather('rain', true);
 assert.ok(drawn(line, 2) < .4, 'same mode as live counts as live');

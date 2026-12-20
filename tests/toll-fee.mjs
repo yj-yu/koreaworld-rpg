@@ -44,5 +44,9 @@ assert.equal(tollCommute(12, false, 15), 0); assert.equal(tollCommute(6, true, 1
   globalThis.__game.weekday = 0; const p1 = T2.tollStats.won; drive2(10300, 9700); drive2(300, -300); await new Promise(r => setTimeout(r, 10));
   assert.equal(T2.tollStats.won - p1, tollFee(10000), '일요일은 할인 없음'); assert.doesNotMatch(toasts.at(-1), /출퇴근/);
   globalThis.__game.weekday = 2; globalThis.__game.st.car = { vid: 'ambulance' }; drive2(-300, 300); drive2(9700, 10300); await new Promise(r => setTimeout(r, 10));
-  assert.match(toasts.at(-1), /통행료 면제 차량/); globalThis.__game.st.car = null; delete globalThis.__game.clockH; delete globalThis.__game.weekday; Date.now = R; }
+  assert.match(toasts.at(-1), /통행료 면제 차량/);
+  // 이륜차: 고속도로 통행 금지(도로교통법 63조) 경고, 통행료 없음
+  { const w0 = T2.tollStats.won; globalThis.__game.st.car = { vid: 'scooter_125' }; drive2(-300, 300); drive2(9700, 10300); await new Promise(r => setTimeout(r, 10));
+    assert.equal(T2.tollStats.won, w0); assert.match(toasts.at(-1), /이륜차는 고속도로에 들어갈 수 없어요/); assert.ok(T2.tollStats.bike >= 2); }
+  globalThis.__game.st.car = null; delete globalThis.__game.clockH; delete globalThis.__game.weekday; Date.now = R; }
 console.log('toll-fee OK');

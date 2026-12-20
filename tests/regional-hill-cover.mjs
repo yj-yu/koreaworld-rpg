@@ -4,7 +4,7 @@
 //     with slope, shrubs gather in the cluster noise; nothing on roads and paths, in buildings, on water; the jittered points fill their cells (no lattice)
 //  2. Yudalsan with offline data (baked DEM patch heights, offline terrain cover): every kind present, rocks denser on steep forest than on gentle forest
 //  3. create() with three: three instanced meshes (shrubs = the layer mesh, rocks, tufts), no shadows, filled from placed items, disposed cleanly;
-//     Seoul chunks place nothing
+//     Seoul forest slopes only, extra ground contact batch
 //  4. wiring: src/street-props-bundle.js alleyPots.life, the worker's tree jitter ±7 m (a forest no longer reads as a 10 m grid)
 // Run: node tests/regional-hill-cover.mjs
 import assert from 'node:assert/strict';
@@ -59,6 +59,24 @@ const kinds = a => [0, 1, 2].map(t => a.filter(i => i.t === t).length);
 }
 console.log('[PASS] 1. placeSteps: shrubs, rocks and tufts by cover, rocks grow with slope, shrubs in clusters, no lattice, clear of paths, buildings and water');
 
+// Keep Seoul lawns, flat woods and lowland sites clear. A hiking trail cuts
+// through the forest, with a building and a stream next to the trail.
+{
+  const seoul = { seoul: true };
+  assert.deepEqual(run(0, 1, seoul), []);
+  assert.deepEqual(run(.6, 2, seoul), []);
+  assert.deepEqual(run(.6, 1, { ...seoul, H: x => 20 + 2 * Math.sin(x) }), []);
+  const rd = (x, z, pad, hi) => hi === 9 && Math.abs(z - Z0 - 240) < 4 + pad;
+  const bAt = () => [{ pts: [X0, Z0, X0+150, Z0, X0+150, Z0+500, X0, Z0+500] }];
+  const hill = run(.45, (x, z) => z < Z0 + 100 ? 3 : 1, { ...seoul, rd, bAt });
+  assert.ok(kinds(hill).every(n => n > 100));
+  assert.ok(hill.some(it => it.grass === 31));
+  for (const it of hill) {
+    assert.ok(it.z >= Z0 + 100 && it.x >= X0 + 150);
+    assert.ok(!rd(it.x, it.z, .8, 9));
+  }
+}
+
 // 2. Yudalsan with offline data
 {
   const man = JSON.parse(rd('public/chunks/manifest.json')), O = man.origin, xz = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
@@ -93,9 +111,19 @@ console.log('[PASS] 1. placeSteps: shrubs, rocks and tufts by cover, rocks grow 
   assert.ok(api.meshes.every(m => m.isInstancedMesh && !m.castShadow && m.instanceColor), 'instanced, coloured, no shadows');
   assert.deepEqual([api.meshes[1].instanceMatrix.count, api.meshes[2].instanceMatrix.count], [MAX[1], MAX[2]]);
   assert.equal(api.meshes[2].material.side, THREE.DoubleSide);
+  for (const mesh of api.meshes) {
+    const shader = { fragmentShader: '#include <lights_fragment_end>' };
+    mesh.material.onBeforeCompile(shader);
+    assert.equal(shader.fragmentShader.includes('sunPower'), mesh.name !== 'hill-rocks');
+  }
+  assert.ok(added.some(m => m.name === 'hill-contact' && !m.material.depthWrite));
+  for (const mesh of added) {
+    for (const attr of ['position', 'normal', 'color'])
+      assert.ok(mesh.geometry.attributes[attr].array.every(Number.isFinite));
+  }
   // onRebuild path through the module: place a synthetic chunk and fill the meshes as the layer would
   const items = run(0.8, 1);
-  const before = added.length; api.dispose?.(); assert.ok(added.length < before, 'extra meshes removed on dispose');
+  const before = added.length; api.dispose?.(); assert.equal(before, 4); assert.equal(added.length, 0, 'all meshes removed on dispose');
   assert.ok(items.length > 0);
 }
 console.log('[PASS] 3. create: three instanced meshes (shrubs, rocks, double-sided tufts), coloured, no shadows, removed on dispose');

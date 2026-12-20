@@ -51,7 +51,7 @@ for (const start of [.72, .85, .9]) {
 console.log('ok: stable DPR, burst filtering, overload, restoration, preset and low-resolution limits');
 
 // Run the actual menu callback. No frame statistics or sorted percentile buffers are needed.
-const el = { addEventListener() {}, querySelectorAll: () => [], classList: { toggle() {} }, style: { setProperty() {} } };
+const el = { addEventListener() {}, querySelectorAll: () => [], classList: { toggle() {}, contains: () => false }, style: { setProperty() {} } };
 let poll, onNetworkChange, menuKey, suggest;
 const network = {}, sky = { querySelectorAll: () => [] };
 const suggestion = { addEventListener(type, fn) { this[type] = fn; }, blur() {}, hidden: true };
@@ -147,3 +147,28 @@ for (const code of ['Escape', 'F1', 'F2', 'F4']) {
   assert.equal(ui.isOpen, false);
 }
 console.log('ok: the crossing dialog owns its keys');
+
+// Cinematic requires an explicit choice on a non-touch device.
+document.getElementById = () => el;
+for (const [device, expected] of [
+  ['web', ['high', 'med', 'low', 'cinematic']],
+  ['desktop', ['high', 'med', 'low', 'ultra', 'cinematic']],
+  ['touch', ['high', 'med', 'low']],
+]) {
+  window.__koopApp = device;
+  el.classList.contains = name => name === 'mb-touch' && device === 'touch';
+  let saved = { q: 'cinematic' }, applied = '';
+  globalThis.localStorage = {
+    getItem: () => JSON.stringify(saved),
+    setItem: (_, value) => { saved = JSON.parse(value); },
+  };
+  const menu = createUi({ st: {}, env: {
+    setQuality(q) { applied = q; },
+    cycleQuality(levels) { assert.deepEqual(levels, expected); return 'med'; },
+  } });
+  assert.equal(applied, device === 'touch' ? '' : 'cinematic');
+  assert.equal(menu.settings.q, applied);
+  menu.cycleQuality();
+  assert.equal(saved.q, 'med');
+}
+console.log('ok: cinematic preference and quality shortcut respect device support');

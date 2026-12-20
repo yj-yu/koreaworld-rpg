@@ -7,17 +7,34 @@ import { tSeoulNight, buildHanRiverSystem, fountainOn, setHanRiverData, setHanWa
 import { decodeTerrainTile } from '../src/chunk-format.js';
 import { sampleTri } from '../src/streamer.js';
 import { hanWater, range, island } from '../scripts/patches/han-water.mjs';
+import { lakeRipples, ripples, riverRipples } from '../scripts/patches/water-ripples.mjs';
+import { waveLake } from '../src/tree-wind.js';
 
 const json = f => JSON.parse(readFileSync(new URL('../public/' + f, import.meta.url)));
 const {origin} = json('chunks/manifest.json');
-const {hanWater:shader} = json('data/streamer-shaders.json');
+const {hanWater:shader, lake} = json('data/streamer-shaders.json');
 for(const [key,fresh] of Object.entries(hanWater())) assert.equal(JSON.stringify(shader[key]),JSON.stringify(fresh));
+// Rebaking the shared waves must leave the local bridge, ice and
+// atmospheric depth injections intact, including on a second pass.
+assert.equal(lakeRipples(lake[1]), lake[1]);
+assert.ok(waveLake(lake[1]).includes('uWave*(1.-ic)'));
+assert.ok(!shader.f.includes('phaseLong') && lake[1].includes('phaseLong'));
+for(const [code,waves] of [[shader.f,riverRipples],[lake[1],ripples]]) {
+  assert.equal(code.split(waves).length,2);
+  assert.equal(code.split('windRipples(vW.xz,').length,2);
+  assert.equal(code.split('waterGlint(nh,').length,2);
+  assert.ok(code.includes('fwidth(vW.xz)'));
+}
 const raw=json('data/han-river.json');
 setHanRiverData(raw);
 setHanWaterShader(shader);
 const scene=new Scene(), han=buildHanRiverSystem(scene,origin);
 const water=han.group.getObjectByName('han-water');
 const {material,geometry}=water, {uniforms:u}=material;
+assert.equal(material.fog,true);
+assert.ok(u.fogColor.value.isColor && u.fogNear && u.fogFar);
+assert.match(material.vertexShader, /#include <fog_vertex>/);
+assert.match(material.fragmentShader, /#include <fog_fragment>/);
 const {lightMesh:light, fountainMesh:fountain,litBridgeCount:n}=han;
 assert.equal(n,material.defines.NB);
 assert.equal(n,24);
@@ -27,6 +44,24 @@ assert.equal(u.uP.value.length,n*3);
 assert.match(material.fragmentShader,/\.16\*uWave/);
 assert.equal((material.fragmentShader.match(/skyline\(col,/g)||[]).length,7);
 assert.equal(light.material.uniforms.uF,u.uF);
+// Check the rendered Mapo pier caps, not only the generated GLSL.
+{
+  const concrete=han.group.children.find(m=>m.material.customProgramCacheKey()==='cast-concrete');
+  const pass={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <color_fragment>'};
+  concrete.material.onBeforeCompile(pass);
+  assert.equal(pass.uniforms.riverClock,u.uF);
+  assert.equal(pass.uniforms.riverLevel.value,han.waterY);
+  const {position:p,normal:n,uv}=concrete.geometry.attributes;
+  let cap=0;
+  for(let i=0;i<p.count;i++){
+    if(Math.hypot(p.getX(i)+3685,p.getZ(i)-3675)>32 || n.getY(i)<.99) continue;
+    if(Math.abs(p.getY(i)-han.waterY-1.8)<.001) {
+      assert.equal(uv.getX(i),0,'missing horizontal concrete tag');
+      cap++;
+    }
+  }
+  assert.equal(cap,4);
+}
 assert.ok(light.material.forceSinglePass && !light.material.depthWrite);
 assert.equal(light.material.blending,AdditiveBlending);
 // The old ribbon ended in the water between the park and Gavit. Cast
@@ -91,6 +126,25 @@ for(const low of [false,true]) {
     assert.equal(u.uF.value.x,43.25);
   }
 }
+
+// The sky probe can be replaced between frames. A dry sky must not
+// inherit the previous rain mask, including on the low graphics path.
+const sky = { isPMREMTexture: true, isCubeTexture: true };
+scene.environment = sky;
+han.update(2, null, 'noon', false, { wet: .65, cloudO: .81 });
+assert.equal(u.uRiverSky.value, sky);
+assert.deepEqual(u.uRiverLight.value.toArray(), [1, .65, .81]);
+const sunlight = u.uF.value.y;
+scene.environment = { ...sky };
+han.update(3, null, 'noon', true, { wet: .52 }, .7);
+assert.equal(u.uRiverSky.value, scene.environment);
+assert.deepEqual(u.uRiverLight.value.toArray(), [1, 0, .52]);
+assert.ok(u.uF.value.y < sunlight);
+scene.environment = null;
+han.update(4, null, 'noon');
+assert.equal(u.uRiverSky.value, null);
+assert.deepEqual(u.uRiverLight.value.toArray(), [0, 0, 0]);
+assert.equal(u.uF.value.y, sunlight);
 
 // The three-candidate fragment loop must cover every span that could
 // contribute to a reflection. vIndex is linear over each water triangle.
@@ -194,6 +248,46 @@ for(let k=0;k<n;k++) {
 }
 han.dispose();
 assert.equal(scene.children.length,0);
+// A lost context invalidates the cached corners. Restore the exact target
+// or fall back to procedural noise when a float attachment fails.
+{
+  assert.equal(material.defines.RIVER_LATTICE,undefined);
+  const canvas=new EventTarget(), previous={};
+  let bound=previous, complete=true, draws=0, released=0;
+  const renderer={
+    domElement:canvas, extensions:{has:key=>key==='EXT_color_buffer_float'},
+    getRenderTarget:()=>bound, setRenderTarget:t=>{bound=t;},
+    getContext:()=>({FRAMEBUFFER_COMPLETE:1, checkFramebufferStatus:()=>+complete}),
+    render(mesh) {
+      assert.equal(mesh.material.fragmentShader,shader.lattice);
+      assert.deepEqual([bound.width,bound.height],[289,289]);
+      if(!draws) bound.addEventListener('dispose',()=>released++);
+      draws++;
+    },
+  };
+  const cached=buildHanRiverSystem(scene,origin,3.55,renderer);
+  const m=cached.group.getObjectByName('han-water').material;
+  assert.equal(m.defines.RIVER_LATTICE,1);
+  assert.equal(bound,previous);
+  for(let i=0;i<5;i++)cached.update(i,null,'noon');
+  assert.equal(draws,1);
+  const restore=()=>canvas.dispatchEvent(new Event('webglcontextrestored'));
+  restore();
+  assert.equal(draws,2);
+  complete=false;
+  restore();
+  assert.equal(m.defines.RIVER_LATTICE,undefined);
+  assert.equal(bound,previous);
+  assert.ok(released);
+  complete=true;
+  restore();
+  assert.equal(m.defines.RIVER_LATTICE,1);
+  const before=released;
+  cached.dispose();
+  assert.equal(released,before+1);
+  restore();
+  assert.equal(draws,3);
+}
 setHanWaterShader({ff:shader.ff});
 const fallback=buildHanRiverSystem(scene,origin);
 fallback.update(5,null,'night',true);

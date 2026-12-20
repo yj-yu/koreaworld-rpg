@@ -3,7 +3,7 @@
 // 보상은 그대로 받음(알림만 숨김). 저장: localStorage 'koreaJourneyToasts'(여정 기록과 따로, 저장 코드에 안 들어감)
 export const TOAST_KEY = 'koreaJourneyToasts', LEVELS = ['all', 'quiet', 'off'];
 // 도장,보상 알림: '+15 XP' 같은 보상 표시가 있거나 완성 표(🏆 🏅 🥇)로 시작, 또는 보상 표시 없는 진행 도장 세 가지(역 수집, 시티 투어 정류장 도착, 광역시 기차 순례 오늘 진행)
-export const isReward = m => /\+\d[\d,]* XP/.test(m) || /^(🏆|🏅|🥇)/u.test(m) || /^🚇 역 수집: /u.test(m) || /^🚄 광역시 기차 순례: /u.test(m) || /^🚌 .+ 시티 투어 \d+\/\d+: /u.test(m);
+export const isReward = m => /\+\d[\d,]* XP/.test(m) || /^(🏆|🏅|🥇)/u.test(m) || /^🚇 역 수집: /u.test(m) || /^🚄 광역시 기차 순례: /u.test(m) || /^🚌 .+ 시티 투어 \d+\/\d+: /u.test(m) || /^🎁 (기념품|Souvenir): /u.test(m); // 22차: 순간이동 뒤 미뤄 받은 첫 도착 기념품
 export function allow(level, msg, ambient) {
   if (!ambient || level === 'all') return true;
   if (level === 'quiet') return isReward(String(msg));

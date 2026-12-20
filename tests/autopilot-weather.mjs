@@ -16,4 +16,6 @@ const AP = await import('../public/traffic-ext/autopilot.js'); assert.ok(Math.ab
   zn.told = 0; zn.chk = 0; assert.equal(AP.chkStop(Z, rx, rz, 6, 2.5), null, '공사 구역');
   assert.equal(AP.chkStop(undefined, rx, rz, 6, 2.5), null);
   assert.match(src, /chkStop\(globalThis\.__game\?\.traffic\?\.roadworks\?\.zones, rx, rz, ns, STEP\)/); }
+// 이륜차 자동 주행은 고속도로(등급 0) 간선으로 길을 찾지 않는다(도로교통법 63조)
+assert.match(src, /const NO_MW = new Set\(\['scooter_125'\]\)/); assert.match(src, /noMw && c\.c === 0 && c !== e0/); assert.match(src, /const noMw = NO_MW\.has\(globalThis\.__game\?\.st\?\.car\?\.vid\)/);
 console.log('[PASS] autopilot-weather');

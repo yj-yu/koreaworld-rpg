@@ -417,7 +417,7 @@ export function* placeBoulevardTreesSteps({
           const rc = realTrees ? realTrees.at(x, z) : -1;
           if (!rc) continue;
           const rnd = hash(x, z);
-          const it = { x, y: heightAt(x, z) + lift, z, c: r.c, k: rc < 0 ? kind : rc - 1, h: (rc === 3 ? 7.5 : 8.8) + rnd * 2.2, rot: rnd * 6.283 };
+          const it = { x, y: heightAt(x, z) + lift, z, yaw: Math.atan2(-uz, ux), c: r.c, k: rc < 0 ? kind : rc - 1, h: (rc === 3 ? 7.5 : 8.8) + rnd * 2.2, rot: rnd * 6.283 };
           out.push(it);
           const tk = key(gi, gj), ta = tGrid.get(tk);
           if (ta) ta.push(it); else tGrid.set(tk, [it]);

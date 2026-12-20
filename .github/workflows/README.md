@@ -15,7 +15,9 @@
 
 ### 실행 범위
 
-[PR의 verify](ci.yml)는 [공통 작업](../actions/verify/action.yml)에서 한 번 빌드합니다. `npm run ci:plan`에 표시된 브라우저 성능 검사는 다른 시뮬레이션이 끝나면 같은 빌드로 차례로 실행합니다. 일반 PR은 5분, 엔진 PR은 5~10분, 야간은 15~20분이 목표입니다. 실제 소요 시간은 변경 범위와 러너에 따라 다릅니다.
+[PR의 verify](ci.yml)는 [공통 작업](../actions/verify/action.yml)에서 한 번 빌드합니다. 브라우저 검사 종류가 두 개 이상이거나 브라우저 검사와 관련 테스트 100개 이상이 함께 선택되면, 빌드 결과를 공유하고 렌더링, 비행, UI, 남은 테스트를 별도 러너에서 동시에 검사합니다. 작은 변경은 한 러너에서 순서대로 검사합니다. 선택한 검사가 모두 성공해야 verify가 통과합니다. 일반 PR은 5분, 엔진 PR은 5~10분, 야간은 15~20분이 목표입니다. 실제 소요 시간은 변경 범위와 러너에 따라 다릅니다.
+
+GitHub Actions에서 게임 화면을 여는 검사는 최저화질과 그림자 끄기로 시작합니다. PC는 `touch=0&lowspec=1`, 터치는 `touch=1&lowspec=1`을 사용합니다. 화질 전환은 GPU가 없는 단위 검사에서 확인하며, 로컬 브라우저의 화질 전환 검사와 성능 비교는 그대로 유지합니다.
 
 | 변경 또는 실행 방식 | 추가 검사 |
 |---|---|
@@ -43,7 +45,9 @@ For example, the flight check advances only after at least ten map updates in th
 
 ### When checks run
 
-The [PR verify job](ci.yml) reuses the [shared build](../actions/verify/action.yml). The performance checks listed by `npm run ci:plan` run sequentially after other simulations finish. Targets are five minutes for ordinary PRs, five to ten for engine PRs and fifteen to twenty for nightly runs. Actual times depend on the runner and changes.
+The [PR verify job](ci.yml) reuses the [shared build](../actions/verify/action.yml). When two or more browser suites are selected, or a browser suite runs alongside 100 or more related tests, separate runners reuse the build for rendering, flight, UI and remaining tests in parallel. Smaller changes run sequentially on one runner. The verify gate requires every selected check to pass. Targets are five minutes for ordinary PRs, five to ten for engine PRs and fifteen to twenty for nightly runs. Actual times depend on the runner and changes.
+
+Game sessions in GitHub Actions use Low with shadows disabled. Desktop uses `touch=0&lowspec=1` and touch uses `touch=1&lowspec=1`. A renderer stub checks preset transitions. Local browser tours still exercise quality changes and support high quality comparisons.
 
 | Change or mode | Coverage |
 |---|---|

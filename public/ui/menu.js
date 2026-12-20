@@ -27,7 +27,13 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     if (s.fx || fxP) (fxP ||= import('../sfx/sfx.js').then(m => m.createSfx())).then(c => c.set(!!s.fx)).catch(() => {});
   }
   // 맥/PC 앱은 따로 고르지 않았으면 최고화질로 시작하고, 끊기면 아래 자동 규칙이 한 단계씩 낮춘다
-  if (s.q) env.setQuality(s.q); else if (window.__koopApp === 'desktop') env.setQuality('ultra');
+  const touch = D.body.classList.contains('mb-touch'), desktop = window.__koopApp === 'desktop';
+  const levels = ['high', 'med', 'low'];
+  if (desktop) levels.push('ultra');
+  if (!touch) levels.push('cinematic');
+  const defaultQuality = touch ? 'low' : desktop ? 'ultra' : 'high';
+  if (!levels.includes(s.q)) s.q = '';
+  if (s.q || desktop) env.setQuality(s.q || defaultQuality);
   // 자동에서만 해상도를 먼저 낮춘다. 10초 이상 여유가 있으면 원래 해상도로 복귀.
   let slowSaid = 0;
   setInterval(() => {
@@ -133,6 +139,9 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     $('ui-pl').innerHTML = s.places.map((q, i) => `<div class="ui-li"><div><b>${esc(q.n)}</b><small>${q.lat.toFixed(4)}, ${q.lon.toFixed(4)}</small></div><button type="button" class="ui-b pri" data-go="${i}">이동</button><button type="button" class="ui-b" data-rn="${i}">이름</button><button type="button" class="ui-b" data-del="${i}">삭제</button></div>`).join('');
     root.querySelector('.ui-empty').hidden = !!s.places.length;
     for (const g of root.querySelectorAll('.ui-seg[data-s]')) for (const b of g.children) { const on = b.dataset.v === String(s[g.dataset.s]); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+    const hint = $('cinema-hint');
+    hint.hidden = s.q !== 'cinematic';
+    hint.previousElementSibling.hidden = !hint.hidden;
     $('ui-favs').innerHTML = s.places.slice(0, 6).map((q, i) => `<button type="button" class="ui-b" data-go="${i}">⭐ ${esc(q.n)}</button>`).join('');
     for (const b of root.querySelectorAll('[data-g]')) { b.classList.toggle('on', !!s[b.dataset.g]); b.setAttribute('aria-pressed', !!s[b.dataset.g]); }
     const r = root.querySelector('[data-r]'); r.value = s.sens; r.nextElementSibling.textContent = s.sens.toFixed(1);
@@ -343,7 +352,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
     immerse() { close(); immersive(true); },
     ossJoin() { window.open('https://github.com/yj-yu/koreaworld-rpg/blob/main/docs/OPEN-SOURCE-CREDITS.md', '_blank', 'noopener'); },
     ossAll() { window.open(new URL('../project/#leaderboard', import.meta.url).href, '_blank', 'noopener'); },
-    reset() { env.pinTod(''); Object.assign(s, { ...DEF, places: s.places, guide: 1, hideGoal: false }); save(); env.setQuality(D.body.classList.contains('mb-touch') ? 'low' : 'high'); apply(); render(); },
+    reset() { env.pinTod(''); Object.assign(s, { ...DEF, places: s.places, guide: 1, hideGoal: false }); save(); env.setQuality(defaultQuality); apply(); render(); },
   };
 
   root.addEventListener('click', e => {
@@ -368,7 +377,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
       return;
     }
     if (d.g) { s[d.g] = s[d.g] ? 0 : 1; save(); apply(); return render(); }
-    if (g) { s[g] = g === 'zoom' ? +d.v : d.v; save(); if (g === 'q' && d.v) env.setQuality(d.v); apply(); return render(); }
+    if (g) { s[g] = g === 'zoom' ? +d.v : d.v; save(); if (g === 'q') env.setQuality(d.v || defaultQuality); apply(); return render(); }
     if (d.rn) {
       const q = s.places[+d.rn], inp = D.createElement('input'); inp.className = 'ui-in'; inp.value = q.n; inp.maxLength = 30;
       b.parentElement.firstElementChild.replaceWith(inp); inp.focus(); inp.select();
@@ -630,6 +639,7 @@ export function createUi({ st, keys, env, map, toast, safeTeleport, nearestRoad,
   }
 
   return {
+    cycleQuality() { s.q = env.cycleQuality(levels); save(); },
     open, close, startGuide, settings: s, photo, preview, daily, share,
     onMapOpen() { if (guideStep === 2 && coach.classList.contains('open')) finishGuide(); },
     get isOpen() { return isOpen; },

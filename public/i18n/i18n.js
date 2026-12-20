@@ -49,14 +49,19 @@
       if (!HAN.test(lits.join(''))) continue; // a pattern with no Korean anchor would match anything
       // Short one-slot keys such as "{0}명" only take a number or one word, so they can't swallow a sentence.
       const strict = names.length === 1 && lits.join('').replace(/\s/g, '').length <= 2;
-      pats.push({ re: new RegExp('^' + re + '$'), names, mult, strict, v, lit, n: lits.join('').length, h: (lits.join('').match(/[가-힣]/g) || []).length });
+      // '{3}명{4}': 숫자 단위 바로 뒤 자리가 한글로 시작하면 단위가 아니라 낱말의 첫 글자다 ('07:28 명동'이 'peopleDong', 22차 비평)
+      const gi = bits.findIndex((b, i) => i >= 2 && /^\{\w+\}$/.test(b) && bits[i - 1].length === 1 && NUMU.includes(bits[i - 1]) && /^\{\w+\}$/.test(bits[i - 2] || ''));
+      const glue = gi >= 0 ? names.indexOf(bits[gi].slice(1, -1)) : -1;
+      pats.push({ re: new RegExp('^' + re + '$'), names, mult, strict, v, lit, glue, n: lits.join('').length, h: (lits.join('').match(/[가-힣]/g) || []).length });
     }
     pats.sort((a, b) => b.n - a.n);
   }
   // A slot's runtime value: translate it if known, else it is a name (person, place, shop) and gets romanized.
   // A route name "A ~ B" (regional bus: first and last stop) is two names: each side translated or romanized on its own (gpu-a shots-1213-l)
   const route = (t, f) => / ~ /.test(t) && t.split(' ~ ').length === 2 ? t.split(' ~ ').map(p => exact.get(p) ?? find(p) ?? f(p)).join(' ~ ') : null;
-  const part = x => { const t = sq(x), pm = /^([^\p{L}\p{N}]+)([가-힣][\s\S]*)$/u.exec(t); let e = exact.get(t) ?? (pm && exact.get(pm[2]) != null ? pm[1] + exact.get(pm[2]) : units(t)); if (HAN.test(e) && !window.__i18nStrict) { const ws = e.match(/[가-힣]+/g); e = route(e, p => romanize(p, 1)) ?? (!nameLike(e) && ws.some(w => COMMONW.test(w) || NOTNAME.test(w)) ? e.replace(/[가-힣][가-힣\d]*/g, wordKo).replace(/\s{2,}/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '') : romanize(e, 1)); if (HAN.test(e) && keepKo(e)) e = placeEn(e); } e = flr(e); return e !== t ? x.replace(t, e) : x; };
+  const part = x => { const t = sq(x), pm = /^([^\p{L}\p{N}]+)([가-힣][\s\S]*)$/u.exec(t); let e = exact.get(t) ?? (pm && exact.get(pm[2]) != null ? pm[1] + exact.get(pm[2]) : null) ?? slotPat(t) ?? units(t); if (HAN.test(e) && !window.__i18nStrict) { const ws = e.match(/[가-힣]+/g); e = route(e, p => romanize(p, 1)) ?? (!nameLike(e) && ws.some(w => COMMONW.test(w) || NOTNAME.test(w)) ? e.replace(/[가-힣][가-힣\d]*/g, wordKo).replace(/\s{2,}/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '') : romanize(e, 1)); if (HAN.test(e) && keepKo(e)) e = placeEn(e); } e = flr(e); return e !== t ? x.replace(t, e) : x; };
+  // 22차: 자리 값 자체가 짧은 틀 문장일 때('배우자, 자녀랑 같이') 그 틀로 옮긴다. 틀의 한국어가 두 글자 이상이고 결과에 한글이 없을 때만
+  const slotPat = t => { if (t.length > 30 || !/[가-힣]{2}/.test(t) || !/[가-힣]$/.test(t)) return null; const k = lastP, r = look(t, 2); lastP = k; return r != null && !HAN.test(r) ? r : null; };
   // '망원동 floor 12 Apartment' -> '망원동 Apartment, floor 12' (집 이름 '망원동 12층 아파트': 층은 끝에 한 번, 10차 비평)
   const flr = s => s.replace(/\bfloor (\d+) ([^,?!.]+?)(?=$|[,?!.])/, '$2, floor $1');
   // hmin: only patterns whose own Korean is at least this many syllables (a key written for the whole text, not a short "🏆 {0}!")
@@ -71,12 +76,13 @@
       if (!m) continue;
       if (p.lit === '역' && NOSTN.test(m[1] + '역') && !exact.has(sq(m[1]))) continue; // '상업지역'은 역 이름이 아니다
       if (p.names[0] === 'i' && p.re.source.startsWith('^(') && HAN.test(m[1])) continue; // 18차: '{i} {n}'의 {i}는 그림 글자 ('🚙 준중형 세단'이 i='준중형', 'Junjunghyeong Sedan')
+      if (p.glue >= 0 && /^[가-힣]/.test(m[p.glue + 1])) continue;
       if (m.slice(1).some((c, i) => (p.mult[p.names[i]] && !NUM.test(c)) || (p.strict && /\S\s+\S/.test(c.trim()) && !NUM.test(c)))) continue;
       let v = p.v;
       // 직업({o})이 문장 가운데 오면 소문자로 ('Can I finish the small shop owner work today?', 11차 비평). 고유명사처럼 보이는 것(대문자 둘 이상)은 그대로
-      p.names.forEach((n, i) => { const c = m[i + 1]; let x = p.mult[n] > 0 ? big(c, p.mult[n]) : part(c); if ((n === 'o' && v.indexOf('{o}') > 0 || n === 'a' && /\bI(?:'m| was) \{a\}/.test(v)) && exact.has(sq(c)) && /^[A-Z][a-z]+(?: [a-z&]+)*$/.test(x)) x = x[0].toLowerCase() + x.slice(1); v = v.split('{' + n + '}').join(x); });
+      p.names.forEach((n, i) => { const c = m[i + 1]; let x = p.mult[n] > 0 ? big(c, p.mult[n]) : part(c); if ((n === 'o' && v.indexOf('{o}') > 0 || (n === 'hh' || n === 'mode' || n === 'x' || n === 'ind' || /^r\d$/.test(n) || v === 'with my {0}') && v.indexOf('{' + n + '}') > 0 || n === 'a' && /\bI(?:'m| was) \{a\}/.test(v)) && exact.has(sq(c)) && /^[A-Z][a-z]+(?: [a-z&]+)*$/.test(x)) x = x[0].toLowerCase() + x.slice(1); v = v.split('{' + n + '}').join(x); });
       lastP = p; // 자리 채우기(part)가 안에서 look을 다시 불러 lastP를 바꾸므로 끝에 둔다 ('🌇 해넘이 도장: {0}..'가 그림 글자 떼기로 빠지던 것)
-      return v.replace(/ {2,}/g, ' ').replace(/ ([,.)])/g, '$1').replace(/\s?\(\)/g, '').replace(/^[:,]\s*/, '').trim();
+      return v.replace(/ {2,}/g, ' ').replace(/\ba (?=[aeio]|u(?!ni|s[aeu]))/g, 'an ').replace(/(?<!\.)\.\.(?!\.)/g, '.').replace(/ ([,.)])/g, '$1').replace(/\s?\(\)/g, '').replace(/^[:,]\s*/, '').trim();
     }
     return null;
   }
@@ -88,7 +94,7 @@
     .replace(/(\d[\d,.]*)\s?개월(?![가-힣])/g, (_, n) => n + (n === '1' ? ' month' : ' months'))
     .replace(/(^|[^\d])(\d{1,2})월(?![가-힣])/g, (m, p, a) => MON[+a] ? p + MON[+a] : m)
     .replace(/(\d[\d,.]*)\s?일(?![가-힣])/g, (_, n) => n + (n === '1' ? ' day' : ' days'))
-    .replace(/(오전|오후|새벽|밤|저녁|아침)?\s?(\d{1,2})시\s?(?:(\d{1,2})분)?(?=[^가-힣]|$|부터|까지|에|쯤|경|반)/g, (m, ap, h, mi) => { let x = +h; if ((ap === '오후' || ap === '밤' || ap === '저녁') && x < 12) x += 12; return (m.startsWith(' ') ? ' ' : '') + x + ':' + String(mi || 0).padStart(2, '0'); })
+    .replace(/(오전|오후|새벽|밤|저녁|아침|낮)?\s?(\d{1,2})시\s?(?:(\d{1,2})분|(반))?(?=[^가-힣]|$|부터|까지|에|쯤|경|반)/g, (m, ap, h, mi, half) => { if (half) mi = 30; if (ap === '새벽' && +h === 12) h = 0; let x = +h; if ((ap === '오후' || ap === '밤' || ap === '저녁') && x < 12) x += 12; return (m.startsWith(' ') ? ' ' : '') + x + ':' + String(mi || 0).padStart(2, '0'); })
     .replace(/(\d[\d,.]*)\s?(조|억|만|천)(\s?원)?(?=\s?(?:명|개|가구|곳|건|쌍)|$|[\s),.])/g, (_, n, u, w) => big(n, BIG[u]) + (w ? ' won' : ''))
     .replace(/(\d[\d,.]*)\s?원/g, '$1 won')
     .replace(/(\d[\d,.]*)\s?명(?![가-힣])/g, '$1 people')
@@ -501,11 +507,14 @@
     if (typeof s !== 'string' || !HAN.test(s)) return s;
     const c = cache.get(s);
     if (c !== undefined) return c;
+    // 22차 비평: 시민 이야기(npc-story.js)는 고른 문장 묶음 사이를 빈칸 둘로 잇는다. 묶음마다 따로 옮겨야 두 문장 키가 맞는다 ('Juro ... Jinaeyo' 없이)
+    if (/[가-힣.?!요] {2,}\S/.test(s)) { const ps = s.trim().split(/ {2,}/); if (ps.length > 1) { const r = ps.map(tr).join(' '); cache.set(s, r); return r; } }
     const t0 = sq(s), t = t0.replace(/(\d+)\s?번\s?출구/g, 'Exit $1'); // 역 출구 번호는 패턴 키보다 먼저 ('10번 출구'가 '10Beon Exit'으로 나뉘던 것)
     let r = find(t) ?? core(t) ?? t;
     if (HAN.test(r)) { const pp = paren(t) ?? (t.includes(', ') ? soft(t) : null); if (pp != null) r = pp; }
     // Whole text left over: romanize only when it reads as a name; other Korean stays visible (and is logged) rather than turned into nonsense.
     if (HAN.test(r) && !window.__i18nStrict) { const rr = route(r, p => (nameLike(p) ? romanize(p) : p)); if (rr && !HAN.test(rr)) r = rr; else if (nameLike(r)) r = romanize(r); if (HAN.test(r)) { (window.__i18nLeft ||= new Set()).add(t); if (!window.__i18nNoLast) r = lastKo(r); } }
+    if (!/\.\./.test(t0)) r = r.replace(/(?<!\.)\.\.(?!\.)/g, '.'); // 'Hongik Univ..' (약자 끝 점 + 문장 끝 점)
     r = r === t0 ? s : (/^\s*/.exec(s)[0] + r + /\s*$/.exec(s)[0]);
     if (cache.size > 6000) cache.clear();
     cache.set(s, r);

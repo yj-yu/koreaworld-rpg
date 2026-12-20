@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
-import { ShaderChunk, ShaderLib } from 'three';
+import { MeshStandardMaterial, ShaderChunk, ShaderLib, Texture } from 'three';
+import { prepareLandmarkMaterial, tracePass } from '../src/surface-highlights.js';
 import { applyShopRooms } from '../scripts/patches/shop-rooms.mjs';
 import { applyStreetFacades } from '../scripts/patches/street-facades.mjs';
 
@@ -81,13 +82,80 @@ assert.match(ShaderChunk.roughnessmap_fragment,/texelRoughness\s*=\s*texture2D\(
 assert.ok(px[0][1].includes('#ifdef USE_ROUGHNESSMAP') && px[0][1].includes('vec2 glassUV('));
 assert.ok(px[1][1].includes('#define vRoughnessMapUv gProbeUV') && px[1][1].includes('gProbeUV=glassUV(gEye'));
 assert.ok(px[2][1].includes('#undef vRoughnessMapUv') && px[2][1].includes('skyGlass(texelRoughness.rb,'));
-for (const [,body] of px) assert.doesNotMatch(body,/\btexture\w*\s*\(/, 'reuse the standard roughness sample');
+for (const [,body] of px) assert.doesNotMatch(body.replace('textureLod(panorama,uv,0.)',''),/\btexture\w*\s*\(/, 'reuse the standard roughness sample');
 assert.ok(px[1][1].includes('#else\ngReflect=skyGlass(gEye'), 'textureless glass retains the analytic sky');
 assert.ok(px[4][1].includes('if(tgd&&pRow==0&&d2<19600.)'), 'entrance detail only at street level nearby');
 for (const hook of [px,wall]) {
   assert.ok(hook[0][1].includes('vec3 skyGlass('));
   assert.ok(hook[1][1].includes('skyGlass('));
-  assert.ok(hook.at(-1)[1].includes('/* dayReflection */'));
+  assert.ok(hook.find(([k]) => k === 'emissivemap_fragment')[1].includes('/* dayReflection */'));
+}
+// Separating the frame from the glass must also exclude masonry and light.
+assert.match(wall[1][1], /wWm\*=1\.-\.985\*wTrim/);
+assert.match(wall[1][1], /stMix=.*\(1\.-wTrim\)/);
+assert.ok(px[1][1].includes('gPm*=1.-.95*visible;'));
+// The sill profile must survive the masonry pass and the live panorama
+// must follow the pane tilt, without moving the actual window grid.
+const colour=wall[1][1];
+assert.ok(colour.indexOf('/* sillEdge */')>colour.indexOf('/* /masonry */'));
+assert.ok(colour.includes('wTrim=max(wTrim,cap*clear)'));
+assert.ok(wall[2][1].includes('sillProfile.x'));
+assert.ok(px[1][1].includes('paneTilt=bow') && px[2][1].includes('vPxW,paneN,'));
+
+// The four directions share one image. Check that the projected road gap
+// remains open and each strip has both buildings and sky after compression.
+const frontage = read('textures/gangnam_frontage.webp');
+assert.ok(frontage.length < 96 * 1024);
+const elevations = await sharp(frontage).greyscale().raw().toBuffer({resolveWithObject:true});
+assert.deepEqual([elevations.info.width,elevations.info.height], [1024,1024]);
+for (let i=0; i<4; i++) {
+  const side = elevations.data.subarray(i*256*1024,(i+1)*256*1024);
+  assert.ok(side[140*1024+512] > 220);
+  const occupied = side.filter(v => v < 200).length;
+  assert.ok(occupied > 20000 && occupied < side.length/2);
+}
+const map = new Texture();
+for (const [name, texture, enabled] of [
+  ['Sky glazing',map,true], ['Sky glazing',null,false], ['Station screens',map,false],
+]) {
+  const material = new MeshStandardMaterial({name});
+  prepareLandmarkMaterial(material,undefined,undefined,texture);
+  const pass = {...ShaderLib.standard,uniforms:{}};
+  material.onBeforeCompile(pass);
+  assert.equal(pass.fragmentShader.includes('#define STREET_GLASS'),enabled);
+  assert.equal(pass.uniforms.uFrontage?.value,enabled ? map : undefined);
+  if (enabled) {
+    assert.ok(pass.fragmentShader.includes('float centre = sampledDiffuseColor.g;'));
+    assert.ok(pass.fragmentShader.includes('texture2D(map,vMapUv-dx)'));
+    assert.ok(pass.fragmentShader.includes('texture2D(map,vMapUv+dy)'));
+    const { origin } = JSON.parse(read('chunks/manifest.json'));
+    const site = JSON.parse(read('data/landmarks-meta.json')).meta.find(m=>m.id==='gangnam-crossing');
+    const anchor = pass.fragmentShader.match(/at -= vec3\(([.\d,]+)\)/)[1].split(',').map(Number);
+    assert.ok(Math.abs(anchor[0] - (site.lon-origin.lon)*origin.kx) < .01);
+    assert.ok(Math.abs(anchor[2] - (origin.lat-site.lat)*origin.kz) < .01);
+    assert.ok(Math.abs(anchor[1] - JSON.parse(read('data/world-static.json')).landmarkDemY[site.id]) < .01);
+    assert.ok(pass.fragmentShader.includes(Math.cos(site.ry).toFixed(6).slice(1)));
+  }
+}
+// Only this atlas uses station_gangnam_crossing.windows. The exported
+// V coordinate starts at the ceiling, unlike the two street shaders.
+for (const id of ['gangnam-crossing', 'meritz-tower']) {
+  const glass = new MeshStandardMaterial({name:'Sky glazing', map});
+  prepareLandmarkMaterial(glass,undefined,undefined,map,id);
+  const pass = {...ShaderLib.standard, uniforms:{}};
+  glass.onBeforeCompile(pass);
+  assert.equal(pass.uniforms.uTrace,tracePass);
+  assert.equal(pass.uniforms.uCrossingAtlas.value,id==='gangnam-crossing');
+  assert.ok(pass.fragmentShader.includes('uvRoom.y=1.-uvRoom.y;'));
+  const source = readFileSync(new URL('../scripts/blender/station_gangnam_crossing.py',import.meta.url),'utf8');
+  const strips = source.split('GLASS = {')[1].split('}')[0];
+  const grid = [...strips.matchAll(/\), (\d+), (\d+), \d+\),/g)].map(([,rows,bays])=>`vec2(${bays},${rows})`);
+  assert.equal(grid.length,7);
+  assert.ok(pass.fragmentShader.replace(/\s/g,'').includes(grid.join(',')));
+}
+for (const hook of [wall,px]) {
+  assert.equal(hook[0][1].split('vec3 officeInterior(').length,2);
+  assert.ok(hook[1][1].includes('officeInterior('));
 }
 const repeat=structuredClone(state);
 applyShopRooms(repeat);

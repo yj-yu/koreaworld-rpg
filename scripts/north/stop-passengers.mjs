@@ -4,7 +4,7 @@ import * as T from 'three';
 import { writeFileSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
-import { portraitParts } from './park-portrait.mjs';
+import { portraitParts, packFigureRow } from './park-portrait.mjs';
 
 const {cos,sin,PI}=Math,both=[-1,1];
 const coal=0x252630,hair=0x251f26,straw=0xceb58d,gold=0xb78c52,latte=0x926148;
@@ -188,12 +188,13 @@ export function commuter(type) {
 export function bakePassengers(){
   const rows=[0,1,2,3,4].map(commuter);
   const out=Buffer.alloc(4+rows.reduce((sum,r)=>sum+4+r.tri.length*2+r.pos.length*9+r.pigments.length*4+(r.pigments.length&1),0));
-  let at=out.write('KPS1');
+  let at=out.write('KPS2');
   for(const {pos,tri,rgb,nod,turn,pigments} of rows){
     const n=pos.length/3;
     if(!n||n>65535||tri.length>65535||pigments.length!==n)throw Error('Bad passenger topology');
     at=out.writeUInt16LE(n,at);
     at=out.writeUInt16LE(tri.length,at);
+    const start=at;
     for(const t of tri)at=out.writeUInt16LE(t,at);
     const poses=[pos,nod,turn];
     for(const p of poses)for(const a of p) {
@@ -216,6 +217,7 @@ export function bakePassengers(){
       base??=buf;
       g.dispose();
     }
+    packFigureRow(out,start,n,tri.length);
     at+=n&1;
   }
   if(at!==out.length)throw Error('Bad passenger record size');

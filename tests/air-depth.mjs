@@ -53,6 +53,18 @@ const numbers = pattern => {
   assert.ok(match, 'review twilight shader, '+pattern);
   return match.slice(1).map(Number);
 };
+// The view ray integral must be continuous at the horizon, including a
+// perfectly horizontal view. Check against numerical integration both ways.
+const [height] = numbers(/density=exp2\(-max\(cameraPosition.y,0.\)\/([.\d]+)\)/);
+const [limit,taylor,log2] = numbers(/column=abs\(h\)<([.\d]+)\?1.-([.\d]+)\*h:\(1.-exp2\(-h\)\)\/\(([.\d]+)\*h\)/);
+assert.ok(fogFragment.includes('amount=smoothstep(55.,340.,vFogDepth)'));
+for (const dy of [-950,-330,-3,0,3,330,950]) {
+  const h = dy / height;
+  const integral = Math.abs(h)<limit ? 1-taylor*h : (1-2**(-h))/(log2*h);
+  let expected = 0;
+  for (let i=0; i<512; ++i) expected += 2**(-h*(i+.5)/512)/512;
+  assert.ok(Math.abs(integral-expected)<.00001, 'aerosol density at '+dy);
+}
 const [start,end,roll,peak] = numbers(/uNight>([.\d]+)&&uNight<([.\d]+)\)\{\s*float fade=1\.-([.\d]+)\*abs\(uNight-([.\d]+)\)/);
 const [lo,hi] = numbers(/level=smoothstep\(([.\d]+),([.\d]+),h\)\*\(1\.-wM\)/);
 const [bottom,top] = numbers(/slope=smoothstep\((-?[.\d]+),(-?[.\d]+),rise\)/);

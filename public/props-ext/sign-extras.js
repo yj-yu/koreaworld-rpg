@@ -146,7 +146,7 @@ export function createTowerNames(deps, scene, heightAt) {
   import('./ktx-stations.js').then(m => { if (!dead) kt = m.createKtxStations(deps, scene, heightAt); }, () => {});
   // Gangnam-daero media pole screens (media-poles.js, it finds the landmark by itself): moving full colour content on the landmark's own material
   let mp = null;
-  import('./media-poles.js').then(m => { if (!dead) mp = m.createMediaPoles(scene); }, () => {});
+  import('./media-poles.js').then(m => { if (!dead) mp = m.createMediaPoles(scene, deps.THREE); }, () => {});
   // rubbish bags, cardboard and food bins at shop fronts between evening and the overnight collection (night-trash.js)
   let nt = null;
   import('./night-trash.js').then(m => { if (!dead) nt = m.createNightTrash(deps, scene); }, () => {});

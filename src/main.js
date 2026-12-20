@@ -4,7 +4,7 @@ import { taskTravel } from './task-travel.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import {
   assetUrl, initTerrainOverview, heightAt, sampleTerrainPair, coverAt, buildTerrainOverview,
-  createChunkStreamer, bounds, KOREA_WORLD_BOUNDS, fmt, ldJ, axes, pickY,
+  createChunkStreamer, tracePass, cityLight, loadPbr, bounds, KOREA_WORLD_BOUNDS, fmt, ldJ, axes, pickY,
 } from './streamer.js';
 import { SEOUL_DONGS, SEOUL_HERO_LANDMARKS, detectSeoulDistrictStrict } from './districts.js';
 import { afterStartPaint, firstFrames, hideStandIn, startWhenReady } from './startup.js';
@@ -34,8 +34,9 @@ const bar = $('bar').firstElementChild, ldEl = $('loading'), ldPct = $('ld-pct')
 const setP = v => { const n = Mn(100, Mr(v * 100)) + '%'; bar.style.width = n; if (ldPct) ldPct.textContent = n; ldEl?.style.setProperty('--ld-p', Mn(1, v).toFixed(3)); };
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
 
+const qP = new URLSearchParams(location.search), forceLow = qP.get('lowspec') === '1';
 const renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Mn(devicePixelRatio, 1.5)); renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Mn(devicePixelRatio, forceLow ? .85 : 1.5)); renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .56;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; // PCFSoftShadowMap was removed in three r18x (it fell back to PCF with a warning)
 const CAMERA_NEAR = .3, scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(65, innerWidth / innerHeight, CAMERA_NEAR, 24e3);
@@ -81,7 +82,7 @@ try {
   initTerrainOverview(manifest.grid, overviewBuf);
   await step(UI.st[0], .5);
   const terrainOverview = buildTerrainOverview(scene);
-  hanRiver = buildHanRiverSystem(scene, manifest.origin);
+  hanRiver = buildHanRiverSystem(scene, manifest.origin, undefined, renderer);
   await step(UI.st[1], .6);
   streamer = createChunkStreamer(scene, manifest, overviewBuf, hlodBuf, zeroHitch, renderer.getContextAttributes().antialias);
   coll = streamer.collider;
@@ -108,6 +109,9 @@ try {
     renderer, scene, camera, sky, sun, sunDir, hemi, streamer, overviewMaterial: terrainOverview?.mat,
     landmarks: { setTod: p => R.landmarks?.setTod?.(p), setCutaway: on => R.landmarks?.setCutaway?.(on) }, onToast: toast, here: () => toLL(P.x, P.z),
   });
+  // Apply the requested preset before shader warm-up, even on desktop
+  // where the touch module remains lazy.
+  if (forceLow) env.setQuality('low');
 } catch (e) { $('ld-status').open = true; $('ld-scene').textContent = '불러오지 못했습니다'; $('lmsg').textContent = (boot.ui?.st[8] || '') + e.message; console.error(e); throw e; }
 
 const O = manifest.origin, toXZ = (la, lo) => [(lo - O.lon) * O.kx, -(la - O.lat) * O.kz];
@@ -165,7 +169,7 @@ const C = st.car;
 P.y = heightAt(P.x, P.z); C.pos.y = heightAt(C.pos.x, C.pos.z);
 
 const keys = new Set(); let streetProps = [], univOnline, npcP = null;
-const qP = new URLSearchParams(location.search), isLow = () => qP.get('lowspec') === '1' || !!R.mobile?.lowSpecActive;
+const isLow = () => forceLow || !!R.mobile?.lowSpecActive;
 const noop = () => {}, noF = () => false, noN = () => null, once = fn => { let p; return () => (p ||= fn()); };
 const mkP = ([k, def, af, nf, ff, nn, ef, s0, ep], ens) => {
   const S = s => new Set(s ? s.split(',') : []), A = S(af), N = S(nf), F = S(ff), U = S(nn), E = S(ef), t = { ...def };
@@ -287,7 +291,7 @@ $('mini').onclick = e => {
 };
 [openSearch, () => fleet.toggleGarage(), () => ensureRacing().then(r => r.toggleModal()), () => quests.toggle(), openNpc, () => openCommunity(), phoneT].forEach((fn, i) => { const b = $(UI.mBtn[i]); if (b) b.onclick = () => { fn(); b.blur(); }; });
 
-const isCL = qP.get('touch') === '1' || qP.get('lowspec') === '1' || (qP.get('touch') !== '0' && typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches);
+const isCL = qP.get('touch') === '1' || (qP.get('touch') !== '0' && (forceLow || typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches));
 // 터치 모듈이 늦게 와도 첫 화면부터 폰 배치(PC 메뉴 막대, 키 안내 숨김)로 (mobile.js가 다시 맞춘다)
 if (isCL) D.body.classList.add('mb-touch', innerWidth > innerHeight && innerHeight <= 560 ? 'mb-land' : 'mb-port');
 if (qP.get('npc') === '1') void ensureNpc(); else if (!isCL && qP.get('npc') !== '0') setTimeout(() => void ensureNpc(), 1500);
@@ -315,7 +319,7 @@ const kH = [
   () => ensureRacing().then(r => r.toggleModal()), () => subway.toggleModal(), () => quests.toggle(),
   e => !e?.shiftKey && !C.raceMode && weather.cycleWeather(), () => fleet.toggleSiren(), triggerActionG, e => !e?.shiftKey && map.toggleBig(st),
   e => (e.shiftKey ? avatar.toggleWardrobe() : swapSkin()), () => env.cycleTod(), () => env.toggleCutaway(),
-  () => env.cycleQuality(), e => { e.preventDefault(); env.togglePerf(); },
+  () => ensureUi().then(ui => ui.cycleQuality()), e => { e.preventDefault(); env.togglePerf(); },
   () => { const e = $(HP[6]).style; e.display = e.display === 'none' ? '' : 'none'; }, () => closeModals(1),
   () => { if (st.mode !== 'walk') return; if (fleet.paraOpen) fleet.stowParachute(); else ensureFleet().then(f => { if (!f.deployParachute(person)) toast(T[2]); }); },
   () => (R.community?.open ? R.community.close() : openCommunity()), phoneT,
@@ -834,7 +838,7 @@ function stepWorld(dt, fdt, live) {
   if (live && st.mode === 'drive') $(HP[15]).textContent = Ma(Mr(C.speed * 3.6));
   if (flightFx.update(dt, st.mode === 'fly', P, st.flyVel, skimY, FLY_MAX, env.tod === 'night')) toast('💥 소닉붐! 베이퍼 콘 (마하 0.82)');
   updateCamera(dt); flightFx.shakeCam(camera); streamer.update(P, velVec, false, camera); zones.update(P); landmarks.update(P, camera, clock.elapsedTime);
-  if (live) hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, isLow());
+  if (live) hanRiver?.update(clock.elapsedTime, su.sunPosition.value, env.tod, isLow(), weather, env.sunShade);
   for (const s of [R.streetlights, R.busStops, R.rooftops, R.mountainDecks, R.tunnels, R.hw, subway, weather, R.interact, R.cj]) s?.update(dt, P, env.tod);
   env.setOvercast(Mx(weather.wet || 0, (weather.snow || 0) * .95, weather.cloudO || 0), false, weather.dust || 0, weather.dustY);
   { const f = weather.flash || 0; if (hemi.intensity !== flashI) flashB = hemi.intensity; flashI = hemi.intensity = flashB * (1 + 3 * f); } // 번개: 환경이 바꾼 값(flashB)에 곱해 다시 둠 // 비,눈: 흐린 하늘,부드러운 빛. 비 없이 구름만 낀 날도 실황 전운량만큼 (app-ext/weather.js cloudO)
@@ -852,6 +856,25 @@ function resumeFrames(n) {
 D.addEventListener('visibilitychange', () => { if (!D.hidden) resumeFrames(3); });
 canvas.addEventListener('webglcontextlost', () => { contextLost = true; warmFrames.contextLost(); });
 canvas.addEventListener('webglcontextrestored', () => { contextLost = false; resumeFrames(12); });
+// Desktop high, ultra and cinematic share the depth resolve. ?ao=0 keeps the direct renderer.
+const aoMode = qP.get('ao');
+let streetAO, createAO, loadingAO;
+function drawWorld() {
+  if (!isCL && !isLow() && aoMode !== '0' && (env.quality === 'ultra' || env.quality === 'high' || env.quality === 'cinematic')) {
+    loadingAO ||= import(/* @vite-ignore */ new URL('app-ext/street-ao.js', D.baseURI).href)
+      .then(m => { createAO = m.createStreetAO; }).catch(e => console.warn('Street AO', e));
+    if (createAO) {
+      streetAO ||= createAO(THREE, renderer, camera, tracePass, { scene, env, facadeTiles:streamer.facadeTiles, coverAt, heightAt:streamer.terrainHeightAt, coll, lake: streamer.lakeUniforms, cityLight, loadPbr, sunPosition: su.sunPosition, weather });
+      if (streetAO.render(zeroHitch.renderFrame)) return;
+      streetAO.dispose();
+      streetAO = createAO = null;
+    }
+  } else if (streetAO) {
+    streetAO.dispose();
+    streetAO = null;
+  }
+  zeroHitch.renderFrame();
+}
 function loop(now) {
   requestAnimationFrame(loop);
   if (D.hidden || contextLost || !warmFrames.ready()) return;
@@ -859,7 +882,7 @@ function loop(now) {
   const raw = clock.getDelta(), dt = Mn(raw, .05), fdt = Mn(raw, 1);
   if (toastCur && now - toastEnd > 400) { clearTimeout(toastT); toastNext(); } // 6차 비평: 타이머가 늦게 와도 알림이 오래 남지 않게 (프레임에서 시각 확인)
   if (window.__loopHook) return window.__loopHook(dt); // 우주(public/space) 같은 번들 밖 장면이 프레임을 넘겨받는다
-  stepWorld(dt, fdt, 1); updateHud(dt); map.drawMini(st, camera); zeroHitch.renderFrame();
+  stepWorld(dt, fdt, 1); updateHud(dt); map.drawMini(st, camera); drawWorld();
   G.phonePreview?.(renderer.domElement);
   exploration?.frame(dt); worldFrames++; warmFrames.submitted(); env.recordFrame(fdt);
   frames++; if ((fpsT += fdt) > 1) { window.__fps = frames / fpsT; frames = fpsT = 0; }

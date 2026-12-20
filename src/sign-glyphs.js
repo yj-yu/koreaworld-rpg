@@ -175,13 +175,10 @@ export function disposeSignAtlas() {
   if (sharedMat) { sharedMat.dispose(); sharedMat = null; }
 }
 
-const SG_VERT = ['#include <common>\nattribute float aSgEm;\nvarying float vSgEm,vSgPh;\nuniform float uSgVScale;', '#include <begin_vertex>\nvSgEm=aSgEm;vSgPh=fract(sin(dot(floor(position.xz*.25),vec2(12.9898,78.233)))*43758.5453);', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.y*=uSgVScale;\n#endif'];
-const SG_FRAG = [
-  '#include <common>\nvarying float vSgEm,vSgPh;\nuniform float uSgT;',
-  '#ifdef USE_MAP\ndiffuseColor.a*=texture2D(map,vMapUv).r;\n#endif',
-  // aSgEm > 1.5: 네온,LED 깜빡임 간판(노래방,호프,모텔 등), 4m 칸마다 위상이 달라 동시에 깜빡이지 않음
-  '#include <emissivemap_fragment>\nfloat sgE=vSgEm;if(sgE>1.5)sgE=(sgE-1.)*(.3+.7*step(.28,fract(uSgT*.55+vSgPh)));totalEmissiveRadiance=vColor.rgb*sgE*emissive.r*1.8;',
-];
+let finish;
+export const setSignFinish = data => { finish = data; };
+const SG_VERT = ['#include <common>\nattribute float aSgEm;\nvarying float vSgEm,vSgPh;varying vec2 vSgAt;\nuniform float uSgVScale;', '#include <begin_vertex>\nvSgAt=vec2(dot(position.xz,vec2(normal.z,-normal.x)),position.y);vSgEm=aSgEm;vSgPh=fract(sin(dot(floor(position.xz*.25),vec2(12.9898,78.233)))*43758.5453);', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv.y*=uSgVScale;\n#endif'];
+const SG_FRAG = '#include <common>\nvarying float vSgEm,vSgPh;varying vec2 vSgAt;\nuniform float uSgT;';
 
 let sharedMat = null;
 // 서울 전체 간판 공용 재질 (setSignGlow 로 emissiveIntensity만 바꿉니다)
@@ -204,12 +201,13 @@ export function getSignMaterial(em = .08) {
     s.uniforms.uSgVScale = uSgVScale; s.uniforms.uSgT = uSgT;
     s.vertexShader = s.vertexShader.replace('#include <common>', SG_VERT[0]).replace('#include <begin_vertex>', SG_VERT[1]).replace('#include <uv_vertex>', SG_VERT[2]);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', SG_FRAG[0])
-      .replace('#include <map_fragment>', SG_FRAG[1])
+      .replace('#include <common>', SG_FRAG + (finish?.[0] || ''))
+      .replace('#include <map_fragment>', finish?.[1] || 'diffuseColor.a*=texture2D(map,vMapUv).r;')
+      .replace('#include <color_fragment>', finish ? '' : '#include <color_fragment>')
       .replace('#include <alphatest_fragment>', '#ifdef ALPHA_TO_COVERAGE\ndiffuseColor.a=smoothstep(.085,.865,diffuseColor.a);if(diffuseColor.a==0.)discard;\n#else\n#include <alphatest_fragment>\n#endif')
-      .replace('#include <emissivemap_fragment>', SG_FRAG[2]);
+      .replace('#include <emissivemap_fragment>', finish?.[2] || 'totalEmissiveRadiance=vColor.rgb*vSgEm*emissive.r;');
   };
-  mat.customProgramCacheKey = () => 'sgGlyph4';
+  mat.customProgramCacheKey = () => 'sgGlyph5';
   // A road legend can be the only sign in view. Flush on this material
   // so these signs never depend on a shop mesh being on screen.
   mat.onBeforeRender = tickSignTime;

@@ -377,6 +377,7 @@ export function createAutopilot(X) {
     return [bs, bl, bd];
   }
   // 고정 장애물로 모든 차로가 막힌 간선: 5분 동안 경로에서 뺀다.
+  const NO_MW = new Set(['scooter_125']);
   const BAN = new Map(), banned = e => { const t = BAN.get(e.id); return t !== undefined && performance.now() - t < 3e5; };
   function nearestEdge(x, z, fx, fz) {
     let best = null, bd = 1600, bs = 0;
@@ -406,13 +407,15 @@ export function createAutopilot(X) {
     cost[e0.id] = 0; offA[e0.id] = s0; hp(hd(e0.id) * 0.75, e0.id);
     let bestId = e0.id, bestH = hd(e0.id), found = -1;
     const tb = X.tb();
+    // 이륜차(125cc 스쿠터)는 고속도로(도로 등급 0)에 들어가지 않는다(도로교통법 63조). 이미 고속도로 위에서 시작하면 그 간선만 허용
+    const noMw = NO_MW.has(globalThis.__game?.st?.car?.vid);
     for (let it = 0; H.length && it < 300000; it++) {
       const [f, id] = pop(), e = edges[id];
       if (f > cost[id] + hd(id) * 0.75 + 1e-6) continue;
       if (goals.has(id) && goals.get(id)[0] >= offA[id] + (id === e0.id ? 8 : 0)) { found = id; break; }
       const h = hd(id); if (h < bestH) { bestH = h; bestId = id; }
       for (const [c, s] of nbrs(e)) {
-        if (c.dead || banned(c) || tb?.has(e.id * 1048576 + c.id)) continue;
+        if (c.dead || banned(c) || noMw && c.c === 0 && c !== e0 || tb?.has(e.id * 1048576 + c.id)) continue;
         const d = dirAt(c, s), t = turnK(e, d[0], d[1]), dot = e.dx1 * d[0] + e.dz1 * d[1];
         // 도로 등급(큰길 선호), 교차로마다 6(신호 대기 몫), 회전 각도, 좌회전은 더(신호가 길다), 유턴 크게
         // 짧은 간선(교차로 안 연결)을 끼고 두 번 꺾어 되돌아가는 것도 유턴으로 본다(반대 차로로 들어가 마주 오는 차와 맞선다).

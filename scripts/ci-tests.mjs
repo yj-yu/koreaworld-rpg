@@ -15,16 +15,28 @@ const docs = /^(?:docs\/|design-principle\/changes\/|\.github\/(?:ISSUE_TEMPLATE
 // Seoul and cannot validate a regional bus stop or distant map data.
 const engine = /^(?:src\/(?:main|startup|seoul-boot|lazy-entry|world|three-ns)\.js|tests\/perf-budget\.mjs|package(?:-lock)?\.json|vite\.config\.[^/]+)$/;
 const rendering = /^src\/(?:render|camera|shad|environment|pbr-|sky-|night-window|flight-fx|surface-highlights|tree-wind|weather|arch-instancing|glb-|gltf-|fleet\/models)/;
-const streaming = /^(?:src\/(?:streamer|streaming|zero-hitch|gpu-upload|chunk-|worker-|korea-stream|tile-presentation|shell-pool|autofly|dem-patches)|public\/(?:chunks\/|data\/worker-tables)|scripts\/(?:pack-chunks|build-chunks))/;
+const streaming = /^(?:src\/(?:streamer|streaming|zero-hitch|gpu-upload|chunk-|worker-|korea-stream|tile-presentation|shell-pool|facade-grid|autofly|dem-patches)|public\/(?:chunks\/|data\/worker-tables)|scripts\/(?:pack-chunks|build-chunks))/;
 
 export function browserChecks(files) {
   let render = false, flight = false;
   for (const f of files) {
     if (engine.test(f)) return { render: true, flight: true };
-    if (rendering.test(f) || /\.(?:glsl|vert|frag)$/.test(f)) render = true;
+    if (rendering.test(f) || /^public\/app-ext\/(?:street-ao|skyline-light|temporal-light|cinematic-glow|meadow)\.js$/.test(f) || /\.(?:glsl|vert|frag)$/.test(f)) render = true;
     if (streaming.test(f)) flight = true;
   }
   return { render, flight };
+}
+
+// Keep small changes on one runner. Large combinations would otherwise
+// serialize two SwiftShader tours, UI and all Node tests on the same CPU.
+export function splitChecks({ render, flight, ui, selected }) {
+  const jobs = [];
+  if (render) jobs.push('render');
+  if (flight) jobs.push('flight');
+  if (ui) jobs.push('ui');
+  if (!jobs.length || (jobs.length === 1 && selected.size < 100)) return [];
+  if ([...selected.keys()].some(name => phaseFor(name) === 'remaining')) jobs.push('remaining');
+  return jobs;
 }
 
 // Include lazy-loaded screens, HUD entry points and the checks themselves.
@@ -317,7 +329,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       }
     }
     if (mode === 'plan' && process.env.GITHUB_OUTPUT) {
-      const outputs = { docs: docsOnly, geometry, testsOnly, ui, areas, render, flight };
+      const jobs = splitChecks({ render, flight, ui, selected });
+      const outputs = { docs: docsOnly, geometry, testsOnly, ui, areas, render, flight, jobs: JSON.stringify(jobs) };
       appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(outputs).map(([k, v]) => k + '=' + v + '\n').join(''));
     }
     if (mode === 'related') {

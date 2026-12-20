@@ -417,7 +417,7 @@ body:is(.ui-modal, :has(#ui-menu.open, #ph.on, #ui-place[open])) :is(#ui-nearby,
 #ui-nearby[open] > div { display: flex; flex-direction: column; gap: 6px; margin-top: 5px; width: min(275px, 70vw); max-height: min(50dvh, calc(70dvh - 92px)); overflow: auto; overscroll-behavior: contain; border-radius: 14px; }
 #ui-nearby > div > [id].on { position: static !important; flex: none; transform: none !important; width: 100% !important; max-width: 100% !important; box-sizing: border-box; background: #101b2bf5; border: 1px solid #ffffff30; }
 #ui-nearby > div > [id] button { min-height: 36px; }
-body.mb-land #ui-nearby { top: 28%; }
+body.mb-land #ui-nearby { top: 46%; } /* 22차 비평: 가로 폰에서 장소 카드 둘째 줄(일정 멈춤 등)과 178x43 겹쳤다. 카드 아래, 조이스틱 위 */
 body.mb-land #ui-nearby[open] { top: calc(54px + var(--mb-t)); }
 body.mb-touch #ui-nearby summary { font-size: 12px; min-height: 40px; box-sizing: border-box; }
 body:has(#journey-yut-board.on) #ui-nearby { visibility: hidden; }

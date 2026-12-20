@@ -60,5 +60,36 @@ assert.ok(Math.abs(w2.hrs - 1) < .02, 'only unpaid hours ' + w2.hrs);
 const w3 = { k: slot, h: null, hrs: 0, iv: [], pd: [[9, 16]] };
 for (let h = 16; h <= 20; h += .5) accrue(w3, h, 8);
 assert.ok(Math.abs(w3.hrs - 1) < 1e-6, 'cap ' + w3.hrs);
+// 저장 전후와 예전 소수 셋째 자리 기록. 9시 10분, 9시 20분은 반올림 방향이 다르다.
+for (const start of [9 + 10 / 60, 9 + 20 / 60]) {
+  const box = mem(), at = t => +t.toFixed(3);
+  const first = accrue({ h: start, hrs: 0 }, start + 1, 3);
+  noteAdvance(workPay(server, first.hrs).won, box, slot, first.iv);
+  assert.deepEqual(paidIv(slot, box), [[start, start + 1]]);
+  for (const pd of [paidIv(slot, box), [[at(start), at(start + 1)]]]) {
+    const replay = accrue({ h: start, hrs: 0, pd }, start + 1, 3);
+    assert.equal(replay.hrs, 0);
+    assert.equal(workPay(server, replay.hrs).won, 0);
+    accrue(replay, start + 1.5, 3);
+    assert.ok(Math.abs(replay.hrs - .5) < .000501);
+  }
+}
+// 잘게 나눠 저장했던 지급 내역을 시각순으로 묶고 앞, 사이, 뒤의 시간만 인정한다.
+const old = mem();
+old.setItem(WAGE_KEY, JSON.stringify({ adv: 10000, paid: { [slot]: [[10.5, 11], [9.25, 9.75], [9.5, 10]] } }));
+const spans = paidIv(slot, old);
+assert.deepEqual(spans, [[9.25, 10], [10.5, 11]]);
+const crossing = accrue({ h: 9, hrs: 0, pd: spans }, 11.5, 3);
+assert.equal(crossing.hrs, 1.25);
+assert.deepEqual(crossing.iv, [[9, 9.25], [10, 10.5], [11, 11.5]]);
+accrue(crossing, 10, 3);
+accrue(crossing, 12, 3);
+assert.equal(crossing.hrs, 1.75);
+noteAdvance(20000, old, slot, crossing.iv);
+assert.deepEqual(paidIv(slot, old), [[9, 12]]);
+assert.equal(JSON.parse(old.getItem(WAGE_KEY)).adv, 30000);
+const tiny = { h: 9, hrs: 0, pd: [[8, 9]] };
+for (let i = 1; i <= 3600; i++) accrue(tiny, 9 + i / 3600, 2);
+assert.ok(Math.abs(tiny.hrs - 1) < 1e-6, 'ordinary one-second ticks keep earning');
 newWageDay(ls); assert.equal(paidIv(slot, ls).length, 0, 'a new game day clears the ledger');
 console.log(`[PASS] life-pay: 6 h service shift ${shift.won.toLocaleString()} won (${hourly(server).toLocaleString()}/h), office ${hourly(office).toLocaleString()}/h, chat 0, cafe -${cafe}, lunch -${lunch}, errand -${errand}, payday advance deducted, leave pays the citizen, repeat pays only unpaid hours`);

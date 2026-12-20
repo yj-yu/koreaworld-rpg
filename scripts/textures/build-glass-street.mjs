@@ -91,3 +91,18 @@ for(let x=0;x<w;x++) {
 const bytes=await sharp(buf,{raw:{width:w,height:h,channels:3}}).webp({lossless:true,effort:6}).toBuffer();
 writeFileSync(process.argv[2] || 'public/textures/glass_rough.webp',bytes);
 console.log('Jongno glass reflection',w,h,bytes.length);
+
+// Opaque walls and their inset panes share a material. Retain every sample
+// of the original green roughness channel and pack the same probe alongside.
+if (!process.argv[2]) {
+  const file = 'public/textures/wall_rough.webp';
+  const wall = await sharp(file).raw().toBuffer();
+  if (wall.length !== w*w*3) throw Error('Unexpected wall roughness dimensions');
+  for (let y=0;y<w;y++) for (let x=0;x<w;x++) {
+    const i=(y*w+x)*3, j=((y>>1)*w+x)*3;
+    wall[i]=buf[j];
+    wall[i+2]=buf[j+2];
+  }
+  const packed = await sharp(wall,{raw:{width:w,height:w,channels:3}}).webp({lossless:true,effort:6}).toBuffer();
+  writeFileSync(file, packed);
+}

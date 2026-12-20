@@ -30,24 +30,40 @@ def paint(tex):
         for x in range(day.width):
             sky = mix((17,69,141),(47,142,191),y/440)
             day.putpixel((x,y),mix(sky,day.getpixel((x,y)),.217))
-    d = ImageDraw.Draw(day)
+    # Rasterise whole reflected floors before filtering down to the atlas.
+    # Rounding each column and displacing 5x24 crops independently made
+    # every straight sill look like a cracked staircase from the pavement.
+    ss = 6
+    sky = day.resize((day.width*ss, day.height*ss), Image.Resampling.BICUBIC)
+    d = ImageDraw.Draw(sky)
     for x,y,w,h in [(0,267,24,172),(28,212,43,227),(73,149,15,290),(86,239,21,200),(119,294,20,145)]:
         for k in range(w):
-            t = y+round(k*.242)
-            col = (27,59,93) if k<w*.74 else (49,89,115)
-            if k in (0,1,round(w*.74)):
-                col = (154,178,193)
-            d.line((x+k,t,x+k,h+y),scale(col,rng.uniform(.84,1.16)))
-            for j in range(t+1,y+h-1,15):
-                d.line((x+k,j,x+k,j+1),scale(col,1.7))
-    pane0 = tex.crop((2,2,142,442))
-    # A small displacement at each gasket breaks a perfect mirror.
+            col = (30,60,88) if k<w*.74 else (53,83,103)
+            tint = scale(col,rng.uniform(.91,1.09))
+            for u in range(ss):
+                left = (x+k)*ss+u
+                top = y*ss+round((k*ss+u)*.242)
+                d.line((left,top,left,(y+h)*ss),tint)
+        def strip(a,b,colour):
+            d.polygon([(ss*x,ss*(y+a)),(ss*(x+w),round(ss*(y+a+w*.242))),
+                       (ss*(x+w),round(ss*(y+b+w*.242))),(ss*x,ss*(y+b))],colour)
+        strip(0,1.1,(115,143,161))
+        for j in range(3,h-12,15):
+            strip(j,j+1.05,(78,102,118))
+            strip(j+1.3,j+1.8,(25,49,70))
+        for u in (0,w*.74):
+            left = round((x+u)*ss)
+            top = round((y+u*.242)*ss)
+            d.line((left,top,left,(y+h)*ss),(121,148,163),ss)
+    # Slight differences in transmission belong to the panes. They must
+    # not change the position of a reflected building or the night mask.
+    day = sky.resize(day.size, Image.Resampling.LANCZOS)
     for y in range(0,440,24):
         for x in range(0,140,5):
-            ox = max(0,min(135,x+rng.choice([0,0,0,-1,1])))
-            oy = max(0,min(416,y+rng.randrange(-2,3)))
-            day.paste(day.crop((ox,oy,ox+5,oy+24)),(x,y))
-    tex.paste(Image.blend(pane0,day,.86),(2,2))
+            gain = 1+.019*rng.choice([0,0,0,-1,1])+.012*rng.randrange(-2,3)
+            tile = day.crop((x,y,x+5,min(y+24,440)))
+            day.paste(tile.point(lambda c: c*gain),(x,y))
+    tex.paste(Image.blend(tex.crop((2,2,142,442)),day,.86),(2,2))
 
     # A coloured ribbon seen through two storeys of retail glass.
     for i in range(2):

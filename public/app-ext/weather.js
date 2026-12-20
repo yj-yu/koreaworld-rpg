@@ -390,7 +390,8 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
   // 무지개 세기 목표(0~1): 해 고도 sinAlt, 땅 물기 wc(비 그친 뒤 .8에서 줄어듦), 구름 덮임 co, 지금 날씨 모드
   const rainbowOn = (sinAlt, wc, co, m) => m !== 'rain' && m !== 'snow' && m !== 'haze' && wc > .5 && co < .45 && sinAlt > .035 && sinAlt < Math.sin(RB_OUT * Math.PI / 180) ? 1 : 0;
 
-  const lPos = new Float32Array(N * 6), lCol = new Float32Array(N * 6), pts = new Float32Array(N * 4);
+  let rainX = 0, rainY = 0, rainZ = 0;
+  const lPos = new Float32Array(N * 6), lCol = new Float32Array(N * 8), pts = new Float32Array(N * 4);
   const sPos = new Float32Array(N * 3), sSeed = new Float32Array(N);
   for (let i = 0; i < N; i++) {
     const o = i * 4, k = i * 3;
@@ -398,7 +399,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     sPos[k] = rnd(180); sPos[k + 1] = Math.random() * 75; sPos[k + 2] = rnd(180); sSeed[i] = Math.random() * 6.2832;
   }
   const mkAttr = arr => new THREE.BufferAttribute(arr, 3).setUsage(THREE.DynamicDrawUsage);
-  const lPA = mkAttr(lPos), lCA = mkAttr(lCol), sPA = mkAttr(sPos);
+  const lPA = mkAttr(lPos), lCA = new THREE.BufferAttribute(lCol, 4).setUsage(THREE.DynamicDrawUsage), sPA = mkAttr(sPos);
   const lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute('position', lPA); lineGeo.setAttribute('color', lCA);
   const lineMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .72, depthWrite: false });
   const lineMesh = new THREE.LineSegments(lineGeo, lineMat);
@@ -412,7 +413,7 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
     const mv = (v, t) => Math.abs(v - t) < 1e-3 ? t : v + (t - v) * k;
     wet = mv(wet, tW); snow = mv(snow, tS);
     const gw = Math.max(wet, wetCover); // 땅은 비 그친 뒤 마르는 중인 물기도 (하늘, 교통 감속은 내리는 비만)
-    streamer?.setWeatherPbr?.(gw, Math.max(snow, snowCover, frost)); // 땅의 눈은 쌓인 눈도 (하늘은 내리는 눈만 흐리게, main.js)
+    streamer?.setWeatherPbr?.(gw, Math.max(snow, snowCover, frost), wet); // 땅의 눈은 쌓인 눈도 (하늘은 내리는 눈만 흐리게, main.js)
   };
 
   function getWindVector(x, y, z, out = _sw) {
@@ -567,19 +568,32 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
       if (rbMesh.visible) { rbMesh.position.set(cx - _rbS.x * RB_D, cy - _rbS.y * RB_D, cz - _rbS.z * RB_D); rbMesh.lookAt(cx, cy, cz); rbMat.uniforms.uA.value = rbK; rbMat.uniforms.uY.value = cy - 2; }
     }
     if (mode === 'rain' || mode === 'wind') {
-      const rain = mode === 'rain', span = rain ? 85 : 190;
-      lineMat.opacity = rain ? (todId === 'night' ? .38 : .62) : .85;
+      const rain = mode === 'rain', span = 190;
+      const mx = cx - rainX, my = cy - rainY, mz = cz - rainZ;
+      rainX = cx; rainY = cy; rainZ = cz;
+      lineMat.opacity = rain ? (todId === 'night' ? .31 : .47) : .85;
       if (rain) getWindVector(cx, cy + 20, cz, _cw);
       for (let i = 0; i < N; i++) {
         const p = i * 4, v = i * 6;
         let ox = pts[p], oy = pts[p + 1], oz = pts[p + 2], x0, y0, z0, dx, dy, dz;
         if (rain) {
-          const vx = _cw.x * 1.4, vy = -30, vz = _cw.z * 1.4;
-          ox += vx * dt; oy += vy * dt; oz += vz * dt;
-          if (oy < -8) { oy += 72; ox = rnd(span * 2); oz = rnd(span * 2); }
-          ox = wrap(ox, span); oz = wrap(oz, span);
-          x0 = cx + ox; y0 = cy + oy; z0 = cz + oz; dx = vx * .055; dy = vy * .055; dz = vz * .055;
-          lCol[v] = .68; lCol[v + 1] = .8; lCol[v + 2] = .96; lCol[v + 3] = .42; lCol[v + 4] = .56; lCol[v + 5] = .78;
+          // Two nested volumes share the original drop count. Subtract focus
+          // motion before wrapping so drops stay in the world while driving.
+          const seed = pts[p + 3], near = i % 3 !== 0, radius = near ? 14 : 48, height = near ? 10 : 27;
+          const vx = _cw.x * .72, vy = -6.5 - seed * 3.6, vz = _cw.z * .72;
+          ox += vx * dt - mx; oy += vy * dt - my; oz += vz * dt - mz;
+          ox -= 2 * radius * Math.round(ox / (2 * radius));
+          oz -= 2 * radius * Math.round(oz / (2 * radius));
+          if (oy < -height || oy > height) {
+            oy -= 2 * height * Math.round(oy / (2 * height));
+            ox = rnd(radius * 2); oz = rnd(radius * 2);
+          }
+          const exposure = (.018 + .016 * seed) * (near ? 1 : 1.48);
+          x0 = cx + ox; y0 = cy + oy; z0 = cz + oz;
+          dx = vx * exposure; dy = vy * exposure; dz = vz * exposure;
+          const c = i * 8, fade = Math.min(1, (ox * ox + oz * oz) * .20);
+          lCol[c] = .71; lCol[c + 1] = .82; lCol[c + 2] = .95; lCol[c + 3] = fade * (.56 + .44 * seed);
+          lCol[c + 4] = .42; lCol[c + 5] = .56; lCol[c + 6] = .78; lCol[c + 7] = 0;
         } else {
           getWindVector(cx + ox, Math.max(4, cy + oy - 12), cz + oz, _cw);
           const spd = Math.hypot(_cw.x, _cw.z) || 1, ts = 1.65 + Math.min(2.2, spd * .22), w = Math.min(1, spd / 9.5);
@@ -587,7 +601,9 @@ function createWeatherSystem({ scene, origin = SEOUL_ORIGIN, streamer = null, on
           oy += (_cw.y + Math.sin(elapsed * 1.6 + pts[p + 3] * 6.28) * .35) * dt;
           if (oy > 105) oy = 6; else if (oy < 4) oy = 100;
           x0 = cx + ox; y0 = Math.max(3, cy + oy - 12); z0 = cz + oz; dx = _cw.x * ts; dy = _cw.y * ts; dz = _cw.z * ts;
-          lCol[v] = .2 + (1 - w) * .25; lCol[v + 1] = .85 + w * .15; lCol[v + 2] = .98; lCol[v + 3] = .08; lCol[v + 4] = .45 + w * .3; lCol[v + 5] = .75;
+          const c = i * 8;
+          lCol[c] = .2 + (1 - w) * .25; lCol[c + 1] = .85 + w * .15; lCol[c + 2] = .98; lCol[c + 3] = 1;
+          lCol[c + 4] = .08; lCol[c + 5] = .45 + w * .3; lCol[c + 6] = .75; lCol[c + 7] = 1;
         }
         lPos[v] = x0; lPos[v + 1] = y0; lPos[v + 2] = z0; lPos[v + 3] = x0 - dx; lPos[v + 4] = y0 - dy; lPos[v + 5] = z0 - dz;
         pts[p] = ox; pts[p + 1] = oy; pts[p + 2] = oz;

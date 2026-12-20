@@ -265,14 +265,26 @@ elif AREA in ('insadong', 'itaewon', 'hongdae', 'garosugil', 'seongsu', 'apgujeo
             box(STONE, x + 0.9 * sa, z - 0.9 * ca, 0.5, 0.35, y, y + 0.3, 0x1e6a3a, yaw=yaw); box(STONE, x + 0.9 * sa, z - 0.9 * ca, 0.5, 0.35, y + 0.3, y + 0.6, 0x1e6a3a, yaw=yaw)
     def terrace(x, z, yaw, k):
         """카페 바깥 자리: 둥근 탁자, 의자 둘, 파라솔 (모양과 위치 추정)."""
-        y = H(x, z) + 0.06
-        cyl(STONE, x, z, 0.04, 0.04, y, y + 0.72, 0x2a2a2a, n=5, top=False)
+        # At the Gangnam crossing this terrace straddles a raised road
+        # triangle and a lower pavement. Local planes fitted to the game
+        # mesh (metres), with a 14 mm inset. Keep the seats level.
+        crossing = AREA == 'gangnam-alley' and math.hypot(x - 4424.7, z - 7552.48) < .2
+        y = 28.27 - DEMY if crossing else H(x, z) + 0.06
+        def foot(px, pz):
+            if not crossing:
+                return y
+            dx, dz = px - 4424.7, pz - 7552.48
+            h = 28.27 + .082 * dx - .057 * dz if dz < .25 else 28.20 + .077 * dx - .05 * dz
+            return h - DEMY - .014
+        cyl(STONE, x, z, 0.04, 0.04, foot(x, z), y + 0.72, 0x2a2a2a, n=5, top=False)
         cyl(STONE, x, z, 0.4, 0.4, y + 0.72, y + 0.76, [0xe8e4dc, 0x3a3634, 0xa07850][k % 3], n=10)
         for sgn in (-1, 1):   # 의자: 앉음판과 가운데 다리 하나 (다리 넷)
             cx, cz = x + math.cos(yaw) * 0.65 * sgn, z + math.sin(yaw) * 0.65 * sgn
             box(STONE, cx, cz, 0.42, 0.42, y + 0.42, y + 0.46, 0x2e2c2a, yaw=yaw)
             for u, v in ((-0.18, -0.18), (0.18, -0.18), (-0.18, 0.18), (0.18, 0.18)):   # 다리 넷 (가까이서 보이는 품질 유지)
-                box(STONE, cx + u * math.cos(yaw) - v * math.sin(yaw), cz + u * math.sin(yaw) + v * math.cos(yaw), 0.04, 0.04, y, y + 0.42, 0x2e2c2a, yaw=yaw, top=False)
+                px = cx + u * math.cos(yaw) - v * math.sin(yaw)
+                pz = cz + u * math.sin(yaw) + v * math.cos(yaw)
+                box(STONE, px, pz, 0.04, 0.04, foot(px, pz), y + 0.42, 0x2e2c2a, yaw=yaw, top=False)
         if k % 2 == 0:
             cyl(STONE, x, z, 0.025, 0.025, y + 0.76, y + 2.3, 0xd8d4cc, n=4, top=False)
             cyl(STONE, x, z, 1.25, 0.05, y + 2.0, y + 2.45, [0xf0ece2, 0x2f4a3a, 0x7a2a22][(k // 2) % 3], n=6)

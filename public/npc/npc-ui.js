@@ -866,7 +866,7 @@ export function create(X) {
       const hh = onlineHour() ?? S.simClockH ?? effH(), v = seed && n.plan?.length && dailyNeeds(n, hh); // 21차 비평: 새 몸이 늘 80/80/80/80/80 '신나요'였다 (n.sim이 없는 몸은 하루 일정을 건너뛰었다)
       // 20차 비평: 같은 사람에게 다시 깃들면 욕구가 늘 같은 70/40/60/70/80으로 돌아갔다 (몸 저장이 밀려나면 새 몸). 떠날 때 적어 둔 그 사람의 욕구(하루 안)를 먼저 쓴다
       const rem = seed && (ldJ(NEED_KEY, {}) || {})[n.uuid], remN = rem && Date.now() - rem.t < 864e5 ? rem.n : null;
-      const need = remN ? { ...remN } : seed && p ? { soc: p.lonely && !s.r.friend ? 25 : p.iso ? 45 : 70, ene: p.stress ? 40 : p.timePoor ? 50 : 75, fun: p.ls <= 5 ? 35 : p.ls >= 8 ? 80 : 60, hun: 70, hyg: 80 } : void 0;
+      const need = remN ? { ...remN } : seed && p ? { soc: p.lonely && !s.r.friend ? 25 : p.iso ? 45 : 70, ene: p.stress ? 40 : p.timePoor ? 50 : 75, fun: p.ls <= 5 ? 35 : p.ls >= 8 ? 80 : 60, hun: 70, hyg: 80 } : seed ? { soc: 60, ene: 70, fun: 60, hun: 70, hyg: 80 } : void 0; // 22차 비평: 마음 모형이 없는 몸(고르기 카드 길)도 기본 80 대신 일정과 시각으로
       // 초기 몸에만 오늘의 식사와 수면, 만남을 반영한다. 저장된 몸으로 돌아오면 그대로 이어 간다.
       if (need && v && !remN) {
         need.hun = round(v.hun * 100);
@@ -875,8 +875,13 @@ export function create(X) {
       }
       // 20차 비평: 같은 사람에게 다시 깃들 때마다 같은 '🧠 마음' 알림이 5번 떴고, '돈 걱정이 큽니다'가 삶의 만족 7.7/10과 맞지 않았다.
       //   만족이 7 이상이면 '걱정은 있지만 대체로 만족'으로, 알림은 사람마다 하루 한 번 (mind.v1)
-      const sk = s.r.friend ? 'relief' : s.t.sit, sk2 = p && p.ls >= 7 && SJ.sitT?.[sk + '_ok'] ? sk + '_ok' : sk;
-      const tx = p ? fmtTpl(U.live, [pn(n.displayName), SJ.sitT?.[sk2] || '', p.ls]) : '';
+      // A missing optional psychology bundle must not cancel the body handoff.
+      let tx = '';
+      if (p) {
+        const sk = s.r.friend ? 'relief' : s.t.sit;
+        const sk2 = p.ls >= 7 && SJ.sitT?.[sk + '_ok'] ? sk + '_ok' : sk;
+        tx = fmtTpl(U.live, [pn(n.displayName), SJ.sitT?.[sk2] || '', p.ls]);
+      }
       const mk = 'seoulworld-rpg.mind.v1', mm = ldJ(mk, {}) || {}, dk = new Date(Date.now() + 324e5).toISOString().slice(0, 10), seenMind = mm[n.uuid] === dk;
       if (tx && !quiet && !seenMind) { mm[n.uuid] = dk; for (const k of Object.keys(mm)) if (mm[k] !== dk) delete mm[k]; svJ(mk, mm); }
       { const go = (k = 0) => active === life && (G()?.life || k > 30 ? dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'possess', need, t: tx, quiet: !!quiet } })) : setTimeout(go, 1e3, k + 1)); go(); } /* 시작 때는 생활 모듈이 아직 없어 욕구가 기본값 80에 머물렀다 */ quiet || !tx || seenMind || setTimeout(() => active === life && onToast?.(tx), 2600); }); });
@@ -1021,10 +1026,14 @@ export function create(X) {
     // 건너뛰는 동안 2시간마다 나던 요약은 모아 두었다가 '앞당겼어요' 다음에 한 번만 (요약이 먼저, 시각이 늦게 뜨던 순서)
     // 지나간 시각의 일과 알림은 띄우지 않는다 (src/main.js toast가 __skipQuiet 동안 버림, 요약 한 장에 모음)
     skipping = globalThis.__skipQuiet = 1;
+    // 22차 비평: 저녁에 누르면 밤을 굶고 'Worn out'으로 깼다. 누르기 45분 전 끼니때도 세고(18:45에 누르면 18:30 저녁), 깨어날 때 아침을 먹는다
+    life.ph = (h0 - .75 + 24) % 24; life.wasSlp = life.sleeping;
     let i = 0;
     try { S.lifeP = [p.x, p.z]; lifeStep(0, p.x, p.z); } catch {} // 누른 때 하던 일과도 화면 밖에서 마친 것으로 (첫 칸이 바뀌며 '놓침'으로 세지 않게)
     const end = () => {
-      S.speedMult = sm; skipping = globalThis.__skipQuiet = 0;
+      // 아침에 끝났는데 밤 사이 먹은 끼니가 없으면(일어난 시각을 못 지나쳤어도) 아침 한 끼를 집밥으로 (22차 비평: 07:28에 배고픔 0)
+      { const he = S.simClockH; if (life === l0 && he >= 5 && he < 10.5 && !((he - (life.ate ?? -99) + 24) % 24 < 8)) { life.ate = he; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: 'offmeal', w: 1, slot: 1 } })); const v = Math.min(HOME_MEAL, QW?.state?.won ?? 0); if (v > 0 && QW.addWon?.(-v) !== false) ffNote({ meal: 1, done: '아침 식사' }); } }
+      S.speedMult = sm; skipping = globalThis.__skipQuiet = 0; globalThis.__needQuietTo = performance.now() + 2e4; // 끝난 뒤 20초는 욕구 알림을 묶는다 (요약 한 장이 먼저, 22차 비평)
       if (life !== l0) return;
       const sp = g.teleport && spotAt(life.n, S.simClockH, nearLeisure), sx = sp && toX(sp.lon), sz = sp && toZ(sp.lat), sd = sp ? d2(sx, sz, p.x, p.z) : 0;
       if (sd > 60 && sd < 450) placeAt(g, sx, sz).catch(() => {}); // 깃들 때와 같은 자리(그 시각 일과의 자리 둘레 보도). 450 m 밖이면 새 청크를 한꺼번에 읽어 화면이 몇 초 멈추므로 그대로 두고 장소 카드가 길을 알린다
@@ -1156,7 +1165,13 @@ export function create(X) {
     if (!waiting && d <= (an.r || 45) && !life.done.has(k) && meetsPlan(b[2]) && !pendingFx && !lx?.owns?.(b[2])) fin();
     else if (skipping && !waiting && !life.done.has(k)) offDone(b[2], fin, an.label || S.curGu || ak);
     // 끼니때(8시, 12시 반, 18시 반)를 지나는데 3시간 안에 먹은 끼니가 없으면 집이나 근처에서 먹은 것으로 (집밥 장보기 몫, 추정). 15시 반은 오후 간식 (2,000원, 추정)
-    if (skipping && !life.sleeping) { const ph = life.ph ?? h; life.ph = h; for (const t of [8, 12.5, 15.5, 18.5]) if ((t - ph + 24) % 24 < (h - ph + 24) % 24 && !((h - (life.ate ?? -99) + 24) % 24 < 3)) { const sn = t === 15.5; if (!sn) life.ate = h; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: sn ? 'eat' : 'offmeal', w: sn ? .6 : 1, slot: 1 } })); const v = Math.min(sn ? 2000 : HOME_MEAL, QW?.state?.won ?? 0); if (v > 0 && QW.addWon?.(-v) !== false && !sn) ffNote({ meal: 1 }); } } else life.ph = null;
+    //   22차: 요약에 끼니 이름(아침, 점심, 저녁)을 남기고, 잠에서 깨면 3시간 안에 먹은 끼니가 없을 때 아침을 먹는다 (집밥, 같은 지갑 길)
+    if (skipping) {
+      const ph = life.ph ?? h, woke = life.wasSlp && !life.sleeping, fed = () => (h - (life.ate ?? -99) + 24) % 24 < 3; life.ph = h; life.wasSlp = life.sleeping;
+      const eat = (t, sn) => { if (!sn) life.ate = h; dispatchEvent(new CustomEvent('koop:act', { detail: { fx: sn ? 'eat' : 'offmeal', w: sn ? .6 : 1, slot: 1 } })); const v = Math.min(sn ? 2000 : HOME_MEAL, QW?.state?.won ?? 0); if (v > 0 && QW.addWon?.(-v) !== false && !sn) ffNote({ meal: 1, done: t < 10.5 ? '아침 식사' : t < 16 ? '점심 식사' : '저녁 식사' }); };
+      if (woke && !fed()) eat(h < 10.5 ? 8 : h);
+      if (!life.sleeping) for (const t of [8, 12.5, 15.5, 18.5]) if ((t - ph + 24) % 24 < (h - ph + 24) % 24 && !fed()) eat(t, t === 15.5);
+    } else life.ph = null;
     // 작은 사건: 출근,업무 블록 절반이 지나도 멀면 직장 전화, 자유 시간엔 가까운 이웃의 심부름 부탁.
     if (dutyNow(n, b) && life.ptDay !== life.done && !life.done.has(k) && life.lw !== k && h - b[0] > (b[1] - b[0]) * .5 && d > 300) { life.lw = k; if (!ffOn()) onToast?.(trTpl(L.late, [an.label], [0])); }
     const q = life.q, due = !q && (life.qT = (life.qT || 0) + dt) > 100 && !/comm|work|home/.test(b[2]);
@@ -1476,10 +1491,10 @@ const enPlace = (h, I = globalThis.__i18n) => { if (!I?.on || !h) return h; cons
       }, ms.retrieve(mkO(31, [text, Date.now(), c.lat, c.lon, 4])).filter(m => tr === 'tier0' || !m.memory.tags.includes('p')), text]));
     if (S.disposed || journal !== social.journal || needsSpace(book[n.uuid]?.bond,Date.now())) return;
     const { honorific: h, compliance: cp } = res;
-    if (res.tierUsed === 'tier0' && !res.injectionDetected) res.reply = (globalThis.__i18n?.on && (si === 'day' || si === 'all' || si === 'recent') && dayFacts(n, c, si)) || (si ? sy.tell(n, sc, si, h.level) : vary(n, c, koOf(text), h.level, res.reply, peer?.table));
+    if (res.tierUsed === 'tier0' && !res.injectionDetected) res.reply = (globalThis.__i18n?.on && (si === 'day' || si === 'all') && (sy.brief?.(n, sc, si, h.level) || dayFacts(n, c, si))) || (si ? sy.tell(n, sc, si, h.level) : vary(n, c, koOf(text), h.level, res.reply, peer?.table));
     else if (sy?.pol(res.reply)) res.reply = sy.tell(n, sc, 'day', h.level);
     const thanks = !turn && text !== ui.gr && sy && !res.injectionDetected && si !== 'pol' ? comfort(n, h.level) : null;
-    if (thanks) res.reply += ' ' + thanks;
+    if (thanks) res.reply += '  ' + thanks;
     // 지방 시민이면 대답 속 '서울' 을 그 도시로(regional-citizen.js), 기억에도 그대로
     const recall = !res.injectionDetected && si !== 'pol' && answer;
     let reply = recall;

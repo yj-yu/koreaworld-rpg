@@ -120,8 +120,9 @@ function fromHtml(code, file, add) {
 
 function fromJson(v, file, add, key) {
   if (typeof v === 'string') {
-    if (!HAN.test(v) || HIDDEN_KEY.test(key || '') || looksRegex(v)) return;
+    // A role tag such as 'w|' or 'f1|' (npc-story.js) is not a regex: strip it before the regex test (22차 비평: tagged lines were skipped, so 36 story lines had no English)
     const a = v.replace(/^[a-zN0-9]+\|(?=\S)/, '');
+    if (!HAN.test(v) || HIDDEN_KEY.test(key || '') || looksRegex(a)) return;
     const forms = new Set([a.replace(/\{(\w+)\|([^}]*)\}/g, '{$1}$2'), a.replace(/\{(\w+)\|([^}]*)\}/g, (_, k, j) => '{' + k + '}' + (JO[j] ?? j))]);
     for (const f of forms) for (const p of pieces(f)) add(p.replace(/\{(\w+)\}/g, '{$1}'), file);
     return;

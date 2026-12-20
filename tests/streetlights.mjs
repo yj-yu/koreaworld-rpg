@@ -70,6 +70,9 @@ const lights = createStreetlights({
 });
 lights.update(1, { x: 0, z: 0 }, 'day');
 assert.equal(lights.poles.count, 2);
+const bolts = traffic.poleFoot.filter(([c,r,,,s])=>c && s===6 && r<.03);
+assert.equal(bolts.length,6);
+assert.ok(bolts.every(b=>Math.abs(Math.hypot(b[5],b[7])-.244)<.001));
 assert.equal(lights.pools.count, 2);
 assert.equal(lights.pools.visible, false);
 lights.update(1, { x: 0, z: 0 }, 'night');

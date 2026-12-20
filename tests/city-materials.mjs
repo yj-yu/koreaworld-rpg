@@ -1,4 +1,6 @@
 // Fragment hook costs are source-level bounds, not counts of machine instructions.
+import '../scripts/patches/wet-pavement.mjs';
+import '../scripts/patches/vegetation.mjs';
 import { prepareLandmarkMaterial, softenHighlights } from '../src/surface-highlights.js';
 import { MeshStandardMaterial, ShaderLib } from 'three';
 import assert from 'node:assert/strict';
@@ -6,7 +8,10 @@ import { readFileSync } from 'node:fs';
 const sh = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url)));
 const src = ['wall', 'px', 'hlod', 'road'].map(k => JSON.stringify(sh[k])).join('\n');
 const count = re => src.match(re)?.length || 0;
-assert.ok(count(/\btexture(?:Grad|Lod)?\(/g) <= 8);
+// Each window shader has one conditional lookup into the live panorama.
+const localReads = count(/\btextureLod\(panorama,/g);
+assert.equal(localReads, 2);
+assert.ok(count(/\btexture(?:Grad|Lod)?\(/g) - localReads <= 8);
 assert.ok(count(/\b(?:pow|exp)\(/g) <= 3);
 assert.ok(count(/\bfwidth\(/g) <= 11);
 
@@ -51,12 +56,47 @@ const variance = values => { const m = mean(values); return mean(values.map(x =>
   assert.ok(walk.includes('if(isWalk>.5)rdPud*=') && walk.includes('walkHeight='));
   assert.ok(walk.includes('float rdDrain=gtr*(.26+.08*mac)'));
   assert.ok(walk.includes('S(.50,.70,mac+rdPud)'));
+  // Co-located road ends can carry unrelated station coordinates.
+  // Near lights must agree there, and a drain must end inside the ribbon.
+  const roadField = name => walk.match(new RegExp('float '+name+'=([^;]+);'))[1];
+  const blend = new Function('S','uTrace','distanceToEye','return '+roadField('stationMix'));
+  const drain = new Function('S','inset','return '+roadField('trough'));
+  assert.ok(walk.includes('rdSpill=mix(ambient,estimate,stationMix);'));
+  assert.equal(blend(smooth,2,10),0);
+  assert.equal(blend(smooth,2,100),1);
+  assert.equal(blend(smooth,1,10),1);
+  assert.equal(drain(smooth,0),0);
+  assert.equal(drain(smooth,.17),1);
+  assert.equal(drain(smooth,.5),0);
   const roadPool = (macro, wheel, gutter) => smooth(.50, .70,
     macro + wheel * .23 + gutter * (.26 + .08 * macro));
   assert.equal(roadPool(.42, 0, 0), 0, 'the road crown keeps a textured rain film');
   assert.ok(roadPool(.42, 1, 0) > .8, 'wheel depressions retain standing water');
   assert.equal(roadPool(.42, 0, 1), 1, 'curb gutters retain standing water');
   assert.ok(sh.road[3][1].includes('dFdx(stHeight)'));
+}
+
+// Embedded lane masks and independent crosswalk meshes should wear alike.
+// Keep road signs legible even at a fully chipped sample. Fade before minification.
+{
+  const code = sh.road[1][1];
+  assert.ok(code.includes('lanePaint=anyP;stRoad*=1.-anyP;'));
+  assert.ok(code.includes('pathEdge=pe-(pn*.9-.12);if(pathEdge<0.)discard;'));
+  assert.ok(code.includes('edge*(1.-rdSn)*(1.-S(.05,.13,rdFw))'));
+  const coatingStart = code.indexOf('if(uTrace>1.5',code.indexOf('float coat=0.'));
+  assert.ok(coatingStart>0);
+  const extract = name => code.slice(coatingStart).match(new RegExp('(?:^| )'+name+'=([^;]+);','m'))[1];
+  const coating = new Function('S','max','lanePaint','decal','rdSn','rdFw','return '+extract('coat'));
+  const chips = new Function('S','mix','pits','fade','return '+extract('chips'));
+  for (const [lane,crossing] of [[1,0],[0,1]]) {
+    assert.equal(coating(smooth,Math.max,lane,crossing,0,.004),1);
+    assert.equal(coating(smooth,Math.max,lane,crossing,1,.004),0);
+    assert.equal(coating(smooth,Math.max,lane,crossing,0,.14),0);
+  }
+  assert.equal(coating(smooth,Math.max,0,0,0,.004),0);
+  assert.equal(chips(smooth,mix,.5,1),0);
+  assert.ok(chips(smooth,mix,.9,1)<.81);
+  assert.ok(chips(smooth,mix,.9,0)<chips(smooth,mix,.9,1));
 }
 
 // Sample the baked response, including the boundaries between puddles,
@@ -67,6 +107,16 @@ const variance = values => { const m = mean(values); return mean(values.map(x =>
   const paving = Number(rough.match(/mix\(([.\d]+),rdFilm,stRoad\),uWet\)/)?.[1]);
   assert.ok(film && paving >= .55 && paving < .82);
   const wet = Number(film[1]), pool = Number(film[2]);
+  // Evaluate the baked Fresnel term at both ends of the roughness range.
+  const response = sh.road[3][1].match(/rdFresnel=(\.02037[^;]+);/)[1];
+  const water = new Function('g', 'roughnessFactor', 'return ' + response);
+  assert.ok(Math.abs(water(0, pool) - ((1.333 - 1) / (1.333 + 1)) ** 2) < .0001);
+  for (let i = 0; i < 128; i++) {
+    const g = i / 128, next = (i + 1) / 128;
+    assert.ok(water(g, pool) <= water(next, pool) && water(next, pool) <= 1);
+    assert.ok(water(g, wet) <= water(g, pool) && water(g, wet) > 0);
+  }
+  assert.ok(sh.road[6][1].includes('rdWater*rdFresnel') && sh.road[5][1].includes('rdWater*rdFresnel'));
   assert.ok(pool >= .25 && pool < wet && wet < paving);
   assert.ok(wet >= .58, 'ordinary wet asphalt must not become a mirror');
   assert.ok(sh.ui.mats.glass.mt <= .05 && sh.ui.mats.glass.r >= .28);

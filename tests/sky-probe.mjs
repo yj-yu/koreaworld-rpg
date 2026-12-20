@@ -118,7 +118,9 @@ assert.match(blueHour, /smoothstep\(\.035,\.12,vSunDirection.y\)\)\*\(1\.-uOvc\)
   const fragments = Array.from(skin.matchAll(/threeShaderData\[(\d+)\]/g), m=>assets[0][+m[1]]);
   const expected = Array.from(raw.matchAll(/\/\* glsl \*\/\s*\x60([^\x60]*)\x60/g),
     ([, text])=>'\n'+minifyGLSL(text,false)+'\n');
-  assert.equal(expected.length,10);
+  assert.equal(expected.length,12);
+  assert.equal(fragments.filter(s=>s.includes('textureLod(map,vMapUv')).length,1,'one baked skyline filter');
+  assert.equal(fragments.filter(s=>s.includes('textureLod(uStreetLight')).length,1);
   assert.deepEqual(fragments,expected);
   assert.ok(fragments.some(s=>s.startsWith('\n#if NUM_HEMI_LIGHTS')));
   const slot = name => assets[0][Number(packed.match(new RegExp(name + String.raw`: threeShaderData\[(\d+)\]`))[1])];
@@ -161,7 +163,7 @@ const sky = new Sky(), scene = new Scene(), samples = [];
 scene.fog = new Fog();
 const state = u => [u.cloudDensity.value, u.cloudCoverage.value, u.uHa.value, u.uOvc.value, u.time.value];
 const clearDensity = sky.material.uniforms.cloudDensity.value;
-const doc = globalThis.document;
+const doc = globalThis.document, win = globalThis.window;
 globalThis.document = { getElementById: () => null };
 SkyProbe.prototype.fromScene = function (envScene) {
   const reflected = envScene.children.find(o => o.isSky).material;
@@ -211,11 +213,20 @@ try {
 
   // Production also minifies Three's source before the sky patch is applied at runtime.
   sky.material.fragmentShader = minifyGLSL(raw);
-  const built = createEnvironment({ scene, sky, renderer: {}, sunDir: new Vector3(), hemi: new HemisphereLight(), sun: new DirectionalLight() });
+  globalThis.window = { devicePixelRatio:2 };
+  const renderer = { shadowMap: {}, setPixelRatio(r) { this.ratio=r; } };
+  const built = createEnvironment({ scene, sky, renderer, sunDir: new Vector3(), hemi: new HemisphereLight(), sun: new DirectionalLight() });
   assert.equal(minifyGLSL(sky.material.fragmentShader), shader, 'source and minified Three both get the daylight path');
+  for (const [level,cap] of [['med',1.15],['high',1.5],['low',.85]]) {
+    assert.equal(built.setQuality(level),level);
+    assert.equal(built.quality,level);
+    assert.equal(renderer.ratio,cap);
+    assert.equal(renderer.shadowMap.enabled,level!=='low');
+  }
   built.dispose();
 } finally {
   delete SkyProbe.prototype.fromScene;
+  if (win) globalThis.window=win; else delete globalThis.window;
   if (doc) globalThis.document = doc; else delete globalThis.document;
 }
 console.log('[PASS] One probe per wet preset and clear cloud density restored');

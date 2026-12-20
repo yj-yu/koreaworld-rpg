@@ -3,7 +3,7 @@
 import { writeFileSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
-import { portraitParts } from './park-portrait.mjs';
+import { portraitParts, packFigureRow } from './park-portrait.mjs';
 
 const ink=0x20222a,shade=0x293a51,slacks=0x2a3650,crease=0x394965,belt=0x362b2b;
 const white=0xf6f4ef,glove=0xebe8e6,gold=0xe3b145,red=0xc02b36,wand=0xf84926;
@@ -130,12 +130,13 @@ export function bakeSignal(){
   if(pos.length!==3*n || !n || n>65535 || tri.length>65535 || palette.length>64 ||
     !pos.every(v=>Number.isFinite(v)&&Math.abs(v)<3))throw Error('Bad signal figure');
   const out=Buffer.alloc(12+4*palette.length+2*tri.length+n*7);
-  let at=out.write('KPT1');
+  let at=out.write('KPT2');
   for(const k of [n,tri.length,common,palette.length])at=out.writeUInt16LE(k,at);
   for(const c of palette)at=out.writeUInt32LE(c,at);
   for(const id of tri)at=out.writeUInt16LE(id,at);
   for(const v of pos)at=out.writeInt16LE(Math.round(v*1000),at);
   for(let i=0;i<n;i++)at=out.writeUInt8((joints[i]<<6)|palette.indexOf(paint[i]),at);
+  packFigureRow(out,12+palette.length*4,n,tri.length);
   return deflateRawSync(out,{level:9});
 }
 if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){

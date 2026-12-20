@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import * as T from '../src/three-ns.js';
+import { restoreFigure } from '../public/app-ext/north-world.js';
 import { seaWalk, pierRim, pierSpots, shoreDeck } from '../public/app-ext/north-land.js';
 import { angler, fishing } from '../public/app-ext/north-anglers.js';
 import { bakeAnglers } from '../scripts/north/shore-fishing.mjs';
@@ -24,9 +25,11 @@ for(const [x,z,dz] of [[-217,27.6,2],[-157,19,3],[44,-22.1,2],[72,-36,-4]]){
 }
 assert.equal(on(0,50),undefined);
 const raw=readFileSync(new URL('../public/north/shore-fishing.bin',import.meta.url));
-const data=inflateRawSync(raw),bytes=data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);
+const data=inflateRawSync(raw),bytes=restoreFigure(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
+assert.equal(data.toString('ascii',0,4),'KPF2');
+assert.equal(Buffer.from(bytes).toString('ascii',0,4),'KPF1');
 assert.deepEqual(inflateRawSync(bakeAnglers()),data);
-assert(raw.length<42000);
+assert(raw.length<11000);
 assert.throws(()=>angler(T,bytes.slice(0,-1),true),/layout/);
 const saved=globalThis.__game;
 try{

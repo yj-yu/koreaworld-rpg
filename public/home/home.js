@@ -21,7 +21,7 @@ const rnd = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 
 // 집에서 자는 동안 전기차 완속 충전: 아파트, 오피스텔(주차 50면 넘는 공동주택은 충전시설 의무, 환경친화적 자동차법)이고 차를 집 건물 HOME_EV.r m 안에
 //   세워 뒀으면 아침에 100 %. 값은 공공 완속(30 kW 미만) 294.3원/kWh(2026-08 개편)로 둠(단지마다 다른 사업자 값, 추정). 빌라, 주택은 충전기 없다고 봄(단순화)
-export const HOME_EV = { p: 294.3, r: 150, types: /^(apt|studio)/, key: 'seoulworld-rpg.batt.v1' };
+export const HOME_EV = { p: 294.3, r: 150, types: /^(apt|studio)/, key: 'seoulworld-rpg.batt.v1', keyBy: 'seoulworld-rpg.batt-by.v1' };
 export const HOME_EV_MSG = { done: '🔌 자는 동안 주차장 완속 충전기로 {k} kWh를 채웠어요 (kWh당 {p}원, {w}원, 배터리 100 %)', poor: '🔌 지갑이 모자라 밤새 전기차를 충전하지 못했어요', spend: '아파트 완속 충전' };
 /** 밤새 넣을 전기: { need kWh, w 원 } 또는 null. car는 st.car(ev, pos, batt, cap), pl은 placeHome 결과(cx, cz, type) */
 export function homeEvCharge(car, pl) {
@@ -965,7 +965,7 @@ export async function createHome(G) {
     const ok = !q?.addWon || ((q.stats?.().won ?? Infinity) >= o.w && q.addWon(-o.w) !== false);
     setTimeout(() => {
       if (!ok) return G.toast?.(tr(HOME_EV_MSG.poor));
-      st.car.batt = st.car.cap ?? 80; try { localStorage.setItem(HOME_EV.key, st.car.batt.toFixed(2)); } catch {}
+      st.car.batt = st.car.cap ?? 80; try { const K = HOME_EV.keyBy, o = JSON.parse(localStorage.getItem(K) || '{}') || {}; o[st.car.vid || 'suv_ev'] = +st.car.batt.toFixed(2); localStorage.setItem(K, JSON.stringify(o)); } catch {}
       if (q?.addWon) logSpend('🔌', HOME_EV_MSG.spend, o.w);
       G.toast?.(tr(HOME_EV_MSG.done).replace('{k}', o.need.toFixed(1)).replace('{p}', HOME_EV.p.toLocaleString()).replace('{w}', o.w.toLocaleString()));
     }, 2500);

@@ -584,6 +584,9 @@ await ci.run({ kind: 'shop', x: 0, z: 0, d: 1, r: 5, sk: 'photo', name: '명성�
     assert.ok(toasts.at(-1).includes('44.0 kWh') && toasts.at(-1).includes('약 26분') && toasts.at(-1).includes('80 %'), toasts.at(-1));
     ledger.length = 0; ci.update(0.2); ci.use(); await new Promise(r => setTimeout(r, 0));
     assert.ok(toasts.at(-1).includes('이미 80 %'), toasts.at(-1)); assert.deepEqual(ledger, []);
+    // 차가 받는 최대 출력이 낮으면(2인승 택시 50 kW) 100 kW 충전기에서도 그 출력으로: 22 kWh에 약 26분
+    { const c0 = st.car; st.car = { ...c0, cap: 30, batt: 2, maxKW: 50 }; ledger.length = 0; ci.update(0.2); ci.use(); await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+      assert.ok(toasts.at(-1).includes('22.0 kWh') && toasts.at(-1).includes('약 26분') && toasts.at(-1).includes('50 kW'), toasts.at(-1)); st.car = c0; ledger.length = 0; }
     globalThis.__game.fuelStationsOsm.evNear = () => ({ x: 3, z: 0, d: 3, bays: 2 }); st.car.batt = 30; ci.update(0.2); assert.ok(ci.current.label.includes('50 kW'));
     { const { restEv } = await import('../public/interact/city-interact.js'), L = new Map([[1, { ox: 1000, oz: 0, ux: 1, uz: 0, nx: 0, nz: 1, lu0: 0, lu1: 60, nA: 0 }]]);
       const r = restEv(L, 1030, 15); assert.ok(r && r.rest && r.bays === 3 && r.d < 1, JSON.stringify(r)); assert.equal(restEv(L, 1030, 80), null); assert.equal(restEv(undefined, 0, 0), null); const { evNearest } = await import('../public/lib/ev-charge.js'), Gx = { fuelStationsOsm: { evNear: (x, z, r) => r >= 900 ? { x: 1900, z: 0, d: 870, bays: 2 } : null }, scene: { userData: { restLots: L } } };

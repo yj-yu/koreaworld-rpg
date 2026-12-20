@@ -1,6 +1,7 @@
 // 한강 본류 실시간 물결 셰이더 + 서울 한강 교량 27개 실형상 3D (주간 3, 노을/야간 5 Draw Calls)
 // 교량 야간 경관 라인 조명(1 call, 주간 숨김) + 수면 교량 조명 반사 띠,노을 윤슬 강화(셰이더, 0 call)
 // [SENTINEL-10] public/data/han-river.json 지형 접합 프로파일 스윕, [Push8] 27개 교량 고유 공학 구조(주탑,아치,트러스,복층,분수,차선)
+import { FloatType } from 'three';
 import * as THREE from './three-ns.js';
 import { dropCpu } from './zero-hitch.js';
 import { jamsilSide, jamsilEntryDrop, bridgeSurfaceAt, inTurnGap, turnGaps, offsetAt, HAN_BRIDGE_PROFILES, deckYAt, setHanBridgePacked, HAN_RIVER_URL } from './han-geo.js';
@@ -95,15 +96,17 @@ function mkBuf(hasUv, hasN) {
       for (let j = 0; j < 3; j++) out[i][j] = P[j] + R[j] * rw + U[j] * uh;
     }
   };
-  const pr = (P0, P1, w0, h0, col, caps, up, w1 = w0, h1 = h0) => {
+  // First atlas column stays white. Mark cast faces without another material.
+  const pierUV = [0,0,0,0,0,0,0,0];
+  const pr = (P0, P1, w0, h0, col, caps, up, w1 = w0, h1 = h0, pier = false) => {
     const dv = [P1[0] - P0[0], P1[1] - P0[1], P1[2] - P0[2]], L = Math.hypot(...dv);
     if (L < 1e-4) return;
     const T = [dv[0] / L, dv[1] / L, dv[2] / L], R = NV(X(T, up || (Math.abs(T[1]) > 0.96 ? [1, 0, 0] : [0, 1, 0]))), U = X(R, T);
     corners(a, P0, w0, h0, R, U);
     corners(b, P1, w1, h1, R, U);
     const H = [U, R, NG(U), NG(R)];
-    for (let i = 0; i < 4; i++) q(a[i], b[i], b[(i + 1) & 3], a[(i + 1) & 3], col, H[i]);
-    if (caps) { q(a[0], a[1], a[2], a[3], col, NG(T)); q(b[0], b[3], b[2], b[1], col, T); }
+    for (let i = 0; i < 4; i++) q(a[i], b[i], b[(i + 1) & 3], a[(i + 1) & 3], col, H[i], pier ? pierUV : null);
+    if (caps) { q(a[0], a[1], a[2], a[3], col, NG(T)); q(b[0], b[3], b[2], b[1], col, T, pier ? pierUV : null); }
   };
   const packed = (key, stride = 3) => {
     const out = new Float32Array(count * stride);
@@ -140,7 +143,47 @@ export function fountainOn(now, hour, wet) {
   for (const t of [720, 1170, 1200, 1230, 1260, m > 5 && m < 10 ? 1290 : -99]) if (mn >= t && mn < t + 20) return 1;
   return 0;
 }
-export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
+// 289^2 RGBA32F texels, once per context. Keep the procedural path on
+// devices without a renderable float attachment.
+function cacheLattice(renderer, water, fragmentShader) {
+  if (!fragmentShader || !renderer?.extensions.has('EXT_color_buffer_float')) return;
+  const target = new THREE.WebGLRenderTarget(289, 289, {
+    depthBuffer: false, type: FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+  });
+  function bake() {
+    const previous = renderer.getRenderTarget(), gl = renderer.getContext();
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+      vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader, depthTest: false, depthWrite: false, toneMapped: false,
+    }));
+    quad.frustumCulled = false;
+    try {
+      renderer.setRenderTarget(target);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+        delete water.defines.RIVER_LATTICE;
+        water.needsUpdate = true;
+        target.dispose();
+        return;
+      }
+      renderer.render(quad, new THREE.OrthographicCamera());
+      water.uniforms.uLattice = {value:target.texture};
+      water.defines.RIVER_LATTICE = 1;
+      water.needsUpdate = true;
+    } finally {
+      renderer.setRenderTarget(previous);
+      quad.geometry.dispose();
+      quad.material.dispose();
+    }
+  }
+  bake();
+  renderer.domElement.addEventListener('webglcontextrestored', bake);
+  water.addEventListener('dispose', () => {
+    renderer.domElement.removeEventListener('webglcontextrestored', bake);
+    target.dispose();
+  });
+}
+
+export function buildHanRiverSystem(scene, origin, waterY = 3.55, renderer) {
   const group = new THREE.Group(); group.name = 'han-river-system';
   const beams = _hanWater?.beam;
   const brA = [], brB = [], brC = [], isRail = i => (1 << i) & 0x100442;
@@ -176,10 +219,14 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
     rUv.push(-.1,k/2);
   }
   const waterMat = new THREE.ShaderMaterial({
+    // Three refreshes these together with the terrain as altitude and weather change.
+    fog: true,
     uniforms: {
+      fogColor: { value: new THREE.Color() }, fogNear: { value: 0 }, fogFar: { value: 1 },
       uF: { value: new THREE.Vector3(0, 0.85, 0) }, tSeoulNight, uWave: SWAY_U.uWave, // 바람 따라 물결 (tree-wind.js waveK)
       uL: { value: new THREE.Vector3(0.3, 0.7, 0.5).normalize() },
       uC: { value: HAN_PAL }, uRows: { value: _hanWater?.rows },
+      uRiverSky: { value: null }, uRiverLight: { value: new THREE.Vector3() },
       uA: { value: new Float32Array(brA) }, uB: { value: new Float32Array(brB) }, uP: { value: new Float32Array(brC) },
     },
     defines: { NB: litN },
@@ -187,6 +234,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
     fragmentShader: _hanWater?.f ? waveHan(_hanWater.f) : 'void main(){gl_FragColor=vec4(.18,.38,.52,.94);}',
     transparent: true, depthWrite: false,
   });
+  cacheLattice(renderer, waterMat, _hanWater?.lattice);
   const riverMesh = new THREE.Mesh(mkGeo(rPos, rIdx, 0, 0, rUv), waterMat); riverMesh.renderOrder = 1; riverMesh.name = 'han-water'; group.add(riverMesh);
 
   const C = 0x9ea4ac, CD = 0x7c828b, WD = 0x5d646d, W = 0xe0e6ee, ST = 0x52728a, DK = 0x484f58, GD = 0xd9a844;
@@ -208,7 +256,7 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   HAN_BRIDGE_PROFILES.forEach((b, bi) => {
     const rail = isRail(bi), lights = !rail, nx = -b.uz, nz = b.ux, ax = [b.ux, 0, b.uz];
     const pt = (s, l, y) => { l += offsetAt(b.curve,s); return [b.x1 + b.ux * s + nx * l, y, b.z1 + b.uz * s + nz * l]; };
-    const vp = (P, s, l, y0, y1, w0, h0, c, w1 = w0, h1 = h0) => P(pt(s, l, y0), pt(s, l, y1), w0, h0, c, 1, ax, w1, h1);
+    const vp = (P, s, l, y0, y1, w0, h0, c, w1 = w0, h1 = h0) => P(pt(s, l, y0), pt(s, l, y1), w0, h0, c, 1, ax, w1, h1, P === Dp);
     const U = b.decks[0], L = b.decks[1], sm = (U.sa + U.sb) * 0.5, span = Math.max(60, U.sb - U.sa);
     const deckY = U.D, dBot = deckY - U.t, hw = U.w * 0.5, lenU = U.sB - U.sA, cS = bi === 23 ? 0xb0a99d : C;
     const lc = s => brCol(bi, s, lenU).getHex();
@@ -589,6 +637,18 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
   }
 
   const deckMat = new THREE.MeshStandardMaterial({ map: deckTex, vertexColors: true, roughness: 0.94, metalness: 0.02, envMapIntensity: 0.25 }); // 청크 도로 mats.road와 같은 반사(r .94, mt .02, ev .25)
+  if (_hanWater?.concrete) {
+    const concrete = _hanWater.concrete;
+    deckMat.onBeforeCompile = shader => {
+      shader.uniforms.riverLevel = { value: waterY };
+      shader.uniforms.riverClock = waterMat.uniforms.uF;
+      shader.vertexShader = 'varying vec3 vCast;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvCast=uv.x==0. && normal.y>.99 ? vec3(position.xz,2.) : vec3(dot(position.xz,vec2(-normal.z,normal.x)),position.y,float(uv.x==0.));');
+      shader.fragmentShader = concrete[0] + shader.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\n' + concrete[1]);
+    };
+    deckMat.customProgramCacheKey = () => 'cast-concrete';
+  }
   const accentMat = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: new THREE.Color(0xffe4b8), emissiveIntensity: 0, roughness: 0.42, metalness: 0.36 });
   const lightMat = beams ? new THREE.ShaderMaterial({
     uniforms:{uF:waterMat.uniforms.uF}, vertexShader:beams[0], fragmentShader:beams[1],
@@ -619,11 +679,16 @@ export function buildHanRiverSystem(scene, origin, waterY = 3.55) {
       [deckTex, waterMat, deckMat, accentMat, lightMat, fountainMat].forEach(x => x?.dispose());
       scene.remove(group);
     },
-    update(elapsed, sunDir, todId, lowSpec = false) {
+    update(elapsed, sunDir, todId, lowSpec = false, weather, shade = 0) {
       if (disposed) return;
       const t = Number.isFinite(elapsed) ? elapsed : 0;
       const u = waterMat.uniforms, night = todId === 'night', dusk = todId === 'sunset', lv = lowSpec && !beams ? 0 : night ? 1 : dusk ? 0.55 : 0;
-      u.uF.value.set(t, dusk ? 1.85 : night ? 0.6 : 1.05, lv); fountainMat.uniforms.uT.value = t;
+      // The sky probe is replaced on time, weather and quality transitions.
+      const probe = scene.environment, rain = weather?.wet || 0;
+      u.uRiverSky.value = probe?.isPMREMTexture && probe.isCubeTexture ? probe : null;
+      u.uRiverLight.value.set(+!!u.uRiverSky.value, lowSpec ? 0 : rain, Math.max(rain, weather?.snow || 0, weather?.cloudO || 0));
+      u.uF.value.set(t, (dusk ? 1.85 : night ? .6 : 1.05) * (1 - .43 * shade), lv);
+      fountainMat.uniforms.uT.value = t;
       if (lightMesh) { lightMesh.visible = lv > 0; lightMat.color?.setScalar(night ? 1 : 0.72); }
       if (fountainMesh) {
         const G = globalThis.__game, on = fountainOn(Date.now(), G?.hour ?? G?.clockH?.(), /rain|snow/.test(G?.weather?.mode));

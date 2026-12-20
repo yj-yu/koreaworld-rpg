@@ -87,6 +87,27 @@ proxy.visible = true;
 root.children[0].onBeforeRender(renderer, scene, camera);
 assert.equal(root.children[0]._multiDrawCount, 2);
 
+// Both spheres intersect the light frustum. Only one actual static box
+// intersects it. Check both a camera change and a visibility-only change.
+{
+  const page=root.children[0], light=camera.clone();
+  const count=()=>{
+    light.updateMatrixWorld();
+    page.onBeforeShadow(renderer,page,camera,light);
+    return page._multiDrawCount;
+  };
+  final.value.box=[-1,-1,-1,1,1,1];
+  first.box=[-1,3,-1,1,4,1];
+  first.rad=5;
+  assert.equal(count(),1);
+  proxy.visible=false;
+  assert.equal(count(),0);
+  proxy.visible=true;
+  assert.equal(count(),1);
+  light.position.y=2;
+  assert.equal(count(),2);
+}
+
 pool.free(first);
 pool.free(final.value);
 const queued = pool.prepare('wall', material, true, true, pack(3), new Object3D(), false).next().value;

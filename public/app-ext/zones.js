@@ -187,10 +187,18 @@ function makeGatePlateMesh(spec, bgHex = '#14386b') {
   const g = c.getContext('2d');
   g.fillStyle = bgHex; g.fillRect(0, 0, 512, 64);
   g.strokeStyle = 'rgba(255,220,140,.75)'; g.lineWidth = 4; g.strokeRect(4, 4, 504, 56);
-  g.fillStyle = '#fff'; g.font = 'bold 30px Pretendard Variable,"Noto Sans KR",sans-serif';
-  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(spec.plateText, 256, 33.3);
+  g.fillStyle = '#eee8d9'; g.font = 'bold 30px Pretendard Variable,"Noto Sans KR",sans-serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle'; // Keep letter proportions even on short nameplates.
+  const ratio = 8 * spec.plateH / spec.plateW;
+  g.save(); g.translate(256,33.3); g.scale(ratio,1);
+  g.fillText(spec.plateText,0,0,464/ratio); g.restore();
+  for (let row=0; row<64; row++) {
+    g.fillStyle = row%3===0 ? 'rgba(239,225,195,.042)' : 'rgba(8,13,17,.034)';
+    g.fillRect(0,row,512,1);
+  }
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshBasicMaterial({ map: tex });
+  tex.anisotropy = 4;
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: .47, metalness: .28, emissiveMap: tex, emissive: 0x33312e });
   const geo = new THREE.PlaneGeometry(spec.plateW, spec.plateH);
   const f = geo.clone().translate(0, 0, 1.36), bk = geo.clone().rotateY(PI).translate(0, 0, -1.36);
   geo.dispose();

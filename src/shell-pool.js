@@ -131,10 +131,38 @@ export function createShellPool(root, scene, present) {
     upload(r, camera);
     return sb.call(this, r, s, camera, ...a);
   };
+  // Static shells share the snapped light projection. Reuse the plane
+  // tests until that projection moves. Visibility and upload readiness
+  // remain live, and animated casters still render on every shadow pass.
+  const lightMatrix = new THREE.Matrix4(), lightFrustum = new THREE.Frustum();
+  let revision = 0;
+  function casts(r, P) {
+    if (r.revision === revision) return r.inside;
+    r.revision = revision;
+    const b = r.box;
+    if (b) for (const plane of P) {
+      const {x,y,z} = plane.normal;
+      if (x*b[x<0?0:3]+y*b[y<0?1:4]+z*b[z<0?2:5]+plane.constant < -.01) return r.inside = false;
+    }
+    return r.inside = inSphere(P, r.x, r.y, r.z, r.rad);
+  }
   const list = (page, cam, shadow) => {
-    const m = page.m, S = m._multiDrawStarts, C = m._multiDrawCounts, P = planes(cam, I4);
-    let k = 0;
-    for (const r of page.ranges) if (r.ok && (!shadow || r.cast) && r.vis.visible && k < MAXD && inSphere(P, r.x, r.y, r.z, r.rad)) { S[k] = r.is * 4; C[k++] = r.ni; }
+    const m = page.m, S = m._multiDrawStarts, C = m._multiDrawCounts;
+    let k = 0, P;
+    if (shadow) {
+      pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+      if (!revision || !lightMatrix.equals(pm)) {
+        lightFrustum.setFromProjectionMatrix(lightMatrix.copy(pm));
+        revision++;
+      }
+      P = lightFrustum.planes;
+    } else P = planes(cam, I4);
+    for (const r of page.ranges) {
+      if (!r.ok || !r.vis.visible || (shadow && !r.cast)) continue;
+      if (shadow ? !casts(r, P) : !inSphere(P, r.x, r.y, r.z, r.rad)) continue;
+      S[k] = r.is * 4; C[k++] = r.ni;
+      if (k === MAXD) break;
+    }
     // three creates a page's GL buffers on its first draw and upload() waits for them, while no range is ok before its upload:
     // keep one zero-length draw until then, or the empty draw skip (scripts/vite-three-lean.mjs) holds the page back for good.
     if (!k && page.buf.size !== page.n) { S[0] = C[0] = 0; k = 1; }
@@ -188,7 +216,7 @@ export function createShellPool(root, scene, present) {
       page = makePage(pool, v, Math.max(v * 1.6 | 0, ni));
       vs = take(page.vf, nv); is = take(page.xf, ni);
     }
-    const G = page.m.geometry, r = { page, vs, nv, is, ni, cast, vis, x: b[0], y: b[1], z: b[2], rad: b[3] };
+    const G = page.m.geometry, r = { page, vs, nv, is, ni, cast, vis, box: pack.box, x: b[0], y: b[1], z: b[2], rad: b[3] };
     page.ranges.add(r);
     let indices = src, done = false;
     const rebase = !!vs || !(src instanceof Uint32Array);

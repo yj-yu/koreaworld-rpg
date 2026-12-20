@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const map = collect();
+// 22차 비평: 역할 표시('w|', 'f1|')가 붙은 시민 이야기 문장을 정규식으로 잘못 보고 건너뛰어 36문장이 영어 없이 지나갔다. 이제 검사 대상이다
+assert.ok(map.has('혼자 살아요. 편하긴 한데 가끔은 좀 적적해요.') && map.has('{o} 일이 쉽진 않은데 그래도 할 만해.'), 'tagged npc-story lines are collected');
 const ok = await translator();
 const miss = [...map.keys()].filter(s => !ok(s));
 if (miss.length) {
@@ -42,4 +44,6 @@ assert.equal(tr('김민준'), 'Kim Minjun');
 assert.equal(tr('3,000원'), '3,000 won');
 assert.equal(tr('강남구 개포동 6층 아파트'), '6-story apartment, Gangnam-gu Gaepo-dong');
 assert.ok(!/[가-힣]/.test(tr('오늘은 괜찮아. 마음이 가벼워. 너는 오늘 어땠어?')), 'multi-sentence talk is translated sentence by sentence');
+assert.equal(tr('🌅 07:28 명동, 중구'), '🌅 07:28 Myeong-dong, Jung-gu'); // 숫자 단위 '명' 뒤 한글은 낱말 ('peopleDong')
+assert.equal(tr('혼자 살아요. 편하긴 한데 가끔은 좀 적적해요.  보통 아침 9시 반에 시작해서 저녁 6시에 끝나요. 끝나면 진이 좀 빠져요.'), "I live alone. It's comfortable, but it gets a bit lonely sometimes. I usually start at 9:30 and finish at 18:00. I'm a bit drained by the end.");
 console.log(`i18n coverage ok: ${map.size} Korean strings, ${Object.keys(dict).length} dictionary keys`);

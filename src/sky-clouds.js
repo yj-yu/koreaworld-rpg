@@ -113,3 +113,43 @@ export function cloudSky(fragment) {
     .replace(/float\s+inverse\s*=\s*1\.0\s*\/\s*pow\(([^,;]+),\s*1\.5\s*\);/,
       'float d = $1; float inverse = inversesqrt(d) / d;');
 }
+
+// Sample the sky at the sun direction once for the whole scene. This mirrors
+// the daylight branch of CLOUDS, without the high-frequency rim lighting.
+// CPU evaluation avoids a shadow texture, framebuffer readback or extra pass.
+const fract = v => v - Math.floor(v);
+const mix = (a, b, t) => a + (b - a) * t;
+const ease = x => x * x * (3 - 2 * x);
+const smooth = (a, b, x) => ease(Math.min(1, Math.max(0, (x - a) / (b - a))));
+function cloudCell(i, j) {
+  const x = fract(i * .1031), y = fract(j * .11369);
+  const t = x * (y + 32.33) + y * (x + 37.7);
+  return fract(t * (t + 11)) - .5;
+}
+
+export function sunCloud(u) {
+  const dir = u.sunPosition.value, h = dir.y;
+  if (h <= .016 || !u.cloudCoverage?.value) return 0;
+  const time = u.time.value * u.cloudSpeed.value;
+  const scale = 6040 * u.cloudScale.value / ((h + .2) * (1 - .9 * u.cloudElevation.value));
+  let x = dir.x * scale + time * 1000 + 13.43, y = dir.z * scale + time * 1000 + 8.18;
+  let field = 0, weight = 1;
+  for (let i = 0; i < 4; i++) {
+    if (i >= 2) {
+      const cutoff = i === 2 ? .047 : .165;
+      weight *= smooth(cutoff, cutoff * 1.6, h);
+    }
+    const a = Math.floor(x), b = Math.floor(y), t = ease(x - a);
+    const layer = 1.5 * mix(mix(cloudCell(a, b), cloudCell(a + 1, b), t),
+      mix(cloudCell(a, b + 1), cloudCell(a + 1, b + 1), t), ease(y - b));
+    field += layer * weight;
+    weight *= .495;
+    const shift = time * 300 + layer * .32;
+    const next = (.8 * x - .6 * y) * 3.34 + shift;
+    y = (.6 * x + .8 * y) * 3.34 + shift;
+    x = next;
+  }
+  const depth = .45 * field + u.cloudCoverage.value - .445
+    + .175 * (1 - smooth(.04, .32, h)) - .033 * (1 - smooth(.12, .39, h));
+  return smooth(-.083, .074, depth * u.cloudDensity.value * 2.5) * smooth(.016, .108, h);
+}

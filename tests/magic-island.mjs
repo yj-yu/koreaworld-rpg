@@ -55,6 +55,11 @@ for(const node of root.listNodes()) for(const prim of node.getMesh().listPrimiti
   }
 }
 const near=([u,v],y,r)=>verts.some(([x,h,z])=>Math.hypot(x-u,z-v)<r&&Math.abs(h-y)<.015);
+// The west dome sits on the streamed roof. The old skirt crossed two
+// floors of windows below it.
+const dome=source.rides.find(b=>b.osm==='n4681289893').pos;
+assert.ok(near(dome,13.62,9),'missing dome seat');
+assert.ok(!near(dome,7,11),'dome skirt still covers windows');
 for(const [name,h,r] of [['n2676374361',78,.3],['n4681289893',26.4,1],['n11266772128',31.5,2],
   ['n11266772108',17.6,1.2],['n13686835405',11.2,2.2],['n6002107497',26.5,4]]){
   const {pos}=source.rides.find(b=>b.osm===name);

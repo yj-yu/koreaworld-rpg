@@ -51,12 +51,17 @@ with sync_playwright() as p:
           const label = document.getElementById('lmsg');
           new MutationObserver(() => console.log('[boot]', label.textContent)).observe(label, {childList:true, subtree:true});
         })""")
+    hosted = os.environ.get("GITHUB_ACTIONS") == "true"
+    if hosted:
+        url += "?touch=0&lowspec=1"
     pg.goto(url, wait_until="domcontentloaded", timeout=20000)
     try:
         pg.wait_for_function("() => window.__game && document.getElementById('start').style.display === 'block'", timeout=60000)
     except Exception:
         print("Errors during startup:", errors[:10], file=sys.stderr)
         raise
+    if hosted:
+        assert pg.evaluate("() => __game.env.quality === 'low' && !__game.renderer.shadowMap.enabled && !document.body.classList.contains('mb-touch')"), "expected low desktop graphics"
     out["bootMs"] = int((time.time() - t0) * 1000)
     # The rotating story must leave real progress and diagnostics reachable.
     assert pg.evaluate("window.__game.renderer.getContext() instanceof WebGL2RenderingContext"), "missing WebGL2"

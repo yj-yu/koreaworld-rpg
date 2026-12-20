@@ -182,6 +182,10 @@ Red-crowned and white-naped cranes forage in the western and central fields in w
 
 In summer, look among the reeds to the right of the path approaching the western post. A grey heron fishes in the shallows from 05:30 until 19:30 outside storms. Rings spread where its bill touches the surface. Come closer and the bird straightens its neck, then lifts off. Reduced motion keeps the bird and water still. The summer scene loads only near this fictional exhibit.
 
+봄부터 가을까지는 중부 초소의 옛 철문을 바라보고 왼쪽 풀밭을 보자. [고라니](NORTH_PHOTOS.md#dmz)가 풀을 뜯다가 사람이 다가가면 귀를 세운다. 더 다가가면 풀밭을 따라 몇 걸음 옮겨 선다. 게임 시각 오전 5시부터 오후 7시 30분 전까지 폭풍이 없을 때 나타난다. 기기에서 동작 줄이기를 켜면 제자리에 서 있다. 출현 장소와 시각, 동작은 연출이다.
+
+From spring through autumn, face the old gate of the fictional central post and look to the left. A water deer grazes, raises its ears as you approach and steps farther into the grass. This scene appears from 05:00 to just before 19:30 outside storms. The device's reduced motion setting keeps the animal still. Its location, hours and response are illustrative.
+
 동부 초소의 앞 계단에서 왼쪽으로 돌아 바깥 계단을 오르면 전망실이 있다. 긴 나무 의자 사이에서 소나무 숲을 바라보거나, 안쪽 책상에 놓인 관찰 수첩과 보온병을 찾아보자. 계단과 실내는 게임을 위해 창작했다.
 
 Turn left on the first terrace of the eastern post and follow the outside stairs to the viewing room. Look out over the pines from between the wooden benches, or find the notebook and flask on the desk. The stairs and interior were invented for the game.
@@ -229,6 +233,10 @@ In KP the game first loads silhouettes, collision boundaries and walking surface
 근거리 모형의 정점 한 개는 13바이트다. 같은 위치의 바이트끼리 모아 앞 정점과의 차이를 저장한 뒤 압축한다. 모형을 만드는 단계에서 모든 파일을 게임과 같은 함수로 풀어 원본과 대조한다. 지도 색인의 `detailPlanes`는 이 형식을 뜻한다. 예전 색인인 `detail`도 읽을 수 있다.
 
 Each near vertex occupies 13 bytes. The encoder groups bytes by position and stores the difference from the preceding vertex before compression. The build decodes every file with the game function and compares all bytes with the original. The atlas uses `detailPlanes` for this format. The loader also reads older `detail` indexes.
+
+정류소 승객, 만수대분수공원의 일행, 옥류관 앞 교통보안원, 원산 산책로의 낚시꾼은 각 장소에 가까워져야 불러온다. 파일에는 삼각형을 이루는 정점 번호와 각 축의 밀리미터 좌표를 앞 값과의 차이로 저장한다. 게임이 원래 값을 한 번 복원하고 나면 같은 메모리에서 옷 색과 동작을 읽는다. 남한의 인물 파일과 분리돼 있다.
+
+The waiting passengers, wedding party, traffic officer and anglers load only near their respective stops, park, junction and sea walk. Each file stores differences between consecutive vertex indices and millimetre positions along each axis. The game reconstructs them once in the same buffer used for clothing and movement. These files are separate from South Korean character data.
 
 지도는 16km 구역을 묶어 전송한다. 지형 높이 차이는 부호가 다른 작은 값도 가깝게 모아 압축한다. 건물과 도로는 첫 꼭짓점과 다음 점까지의 차이를 저장한다. 사각 건물은 네 번째 모서리가 평행사변형에서 얼마나 벗어나는지도 기록한다. 내려받은 구역 안에서 500m 단위로 필요한 부분의 좌표만 복원한다. 지형 파일의 크기가 10% 넘게 줄지 않으면 기존 형식을 쓴다. 철길은 그대로 둔다.
 

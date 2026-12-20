@@ -101,6 +101,23 @@ export function writeFade(a, attr, k, arch) {
 // instances fetch the extra rows, after the merged-mesh archetype check.
 export function blendPoses(sh, grip) {
   sh.vertexShader = sh.vertexShader
+    // A batch can cover all four reflection views. Reject an entire
+    // out-of-view instance before fetching its pose textures. Use a
+    // generous local sphere for strides, leaning, bags and held objects.
+    .replace(/void\s+main\s*\(\s*\)\s*\{/, `void main(){
+#ifdef USE_INSTANCING
+  if(projectionMatrix[2][3]==-1.){
+    vec4 foot=modelViewMatrix*instanceMatrix[3];
+    vec4 centre=projectionMatrix*foot;
+    vec2 scale=vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+    float radius=4.*max(1.,length(instanceMatrix[1].xyz));
+    if(any(greaterThan(abs(centre.xy),centre.w+(1.1+abs(scale))*radius))){
+      gl_Position=vec4(2.,2.,2.,1.);
+      return;
+    }
+  }
+#endif
+`)
     .replace('attribute vec3 aAnim;', 'attribute vec3 aAnim; attribute vec4 aFade;')
     .replace('objectNormal=normalize(vec3(dot(_r0.xyz', `
 if(aFade.z>0.){

@@ -4,13 +4,16 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import * as T from '../src/three-ns.js';
+import { restoreFigure } from '../public/app-ext/north-world.js';
 import { uniform, signalFigure } from '../public/app-ext/north-signals.js';
 import { bakeSignal } from '../scripts/north/okryu-signal.mjs';
 
 const pack=readFileSync(new URL('../public/north/okryu-signal.bin',import.meta.url));
-const data=inflateRawSync(pack),bytes=data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);
+const data=inflateRawSync(pack),bytes=restoreFigure(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
+assert.equal(data.toString('ascii',0,4),'KPT2');
+assert.equal(Buffer.from(bytes).toString('ascii',0,4),'KPT1');
 assert.deepEqual(inflateRawSync(bakeSignal()),data);
-assert(pack.length<42000);
+assert(pack.length<9500);
 assert.throws(()=>uniform(T,bytes.slice(0,-1)),/header/);
 const actor=uniform(T,bytes),{mesh}=actor,g=mesh.geometry;
 actor.dress(27,1);

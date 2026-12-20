@@ -228,6 +228,13 @@ for (const side of [-1,1]) {
     return terrain.get(k);
   };
   const at = (d,x,z) => d.heights[(x-d.x0)/d.cell+d.n*((z-d.z0)/d.cell)];
+  // The east tip of Bamseom must meet the river without a one-cell cliff.
+  const tip = bank(-4,3);
+  for (const z of [3260,3400]) {
+    for (let x=-3870; x < -3820; x+=10) {
+      assert.ok(Math.abs(at(tip,x,z)-at(tip,x+10,z))<5, 'bank discontinuity '+[x,z]);
+    }
+  }
   let samples=0;
   for (const [x,z] of [[-4370,2780],[-4100,2850],[-4000,3000],[-3770,3000],[-3450,3100],[-3600,3150],[-3800,3600],[-4500,3400]]) {
     const d=bank(Math.floor(x/1000),Math.floor(z/1000));

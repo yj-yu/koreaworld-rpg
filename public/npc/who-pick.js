@@ -79,7 +79,7 @@ export async function mount() {
     const cur = api.bs.u === c.u && !self && !window.__spawnPick, m = cur ? api.bs : null, bi = m ? m.bi ?? 0 : 0;
     const h = m ? m.h : c.bl[bi][0], hh = `${Math.floor(h)}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`, act = J.act[c.acts[bi]];
     return `<button type="button" class="wh-c${cur ? ' on' : ''}" role="option" aria-selected="${cur}" data-u="${c.u}">`
-      + `<span class="a"><i>${c.em || ''}</i><span>${esc(c.nm)}</span></span>`
+      + `<span class="a"><i>${c.em || ''}</i><span data-pn>${esc(c.nm)}</span></span>`
       + `<span class="o"><span>${c.age}세</span>, ${/^무직$|^$/.test(c.occ || '') ? '<span>동네 주민</span>' : `<span translate="no">${esc(T(c.occ))}</span>`}</span>`
       + `<span class="w"><span>${hh}</span> <span>${esc(AK[act === 'lunch_local' && h < 10 ? 'breakfast_local' : act === 'lunch_local' && h >= 16 ? 'dinner_local' : act] || '외출 중')}</span></span>`
       + (c.hard ? `<span class="h">💭 <span>${esc(c.hard)}</span></span>` : `<span class="w" translate="no">${esc(PL(c.gu))}</span>`)

@@ -4,11 +4,34 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { inflateRawSync } from 'node:zlib';
 import * as T from '../src/three-ns.js';
+import { restoreFigure } from '../public/app-ext/north-world.js';
 import { figures, posing, portrait } from '../public/app-ext/north-park.js';
-import { compileParty } from '../scripts/north/park-portrait.mjs';
+import { compileParty, packFigureRow } from '../scripts/north/park-portrait.mjs';
+
+// A tiny record with falling indices and signed coordinate differences
+// larger than 32767 must survive the same in-place unpack as a full group.
+const fixture=Buffer.alloc(8+6*2+3*39);
+fixture.write('KPW1');
+fixture.writeUInt16LE(3,4);
+fixture.writeUInt16LE(2,6);
+const values=[0,1,2,2,1,0, -32000,9,0, 32600,-30000,-9, -32220,30000,127];
+for(let i=0;i<values.length;i++)fixture.writeInt16LE(values[i],8+i*2);
+const packed=Buffer.from(fixture);
+packed.write('KPW2');
+packFigureRow(packed,8,3,6);
+const record=packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.byteLength);
+assert.throws(()=>restoreFigure(record.slice(0,30)),/Incomplete/);
+assert.equal(restoreFigure(record),record);
+assert.deepEqual(Buffer.from(record),fixture);
+assert.equal(restoreFigure(record),record);
+assert.deepEqual(Buffer.from(record),fixture);
 
 const unpack=name=>inflateRawSync(readFileSync(new URL('../public/north/'+name+'.bin',import.meta.url)));
-const data=unpack('park-portrait'),bytes=data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength);
+const file=readFileSync(new URL('../public/north/park-portrait.bin',import.meta.url));
+assert(file.length<50000);
+const data=inflateRawSync(file),bytes=restoreFigure(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
+assert.equal(data.toString('ascii',0,4),'KPW2');
+assert.equal(Buffer.from(bytes).toString('ascii',0,4),'KPW1');
 assert.deepEqual(inflateRawSync(compileParty()),data);
 assert.throws(()=>figures(T,bytes.slice(0,-1)),/Incomplete/);
 const mesh=figures(T,bytes),g=mesh.geometry,points=g.attributes.position;

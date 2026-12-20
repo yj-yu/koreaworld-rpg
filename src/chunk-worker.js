@@ -86,7 +86,7 @@ function geo(d) {
       // Compare squared distances first. One square root per mesh, including
       // dense junctions with many short paint and curb triangles.
       for (k = 0; k < pos.length; k += 3) r = max(r, (pos[k]-cx)**2+(pos[k+1]-cy)**2+(pos[k+2]-cz)**2);
-      return { pos, norm: mk(n), col: mk(c), uv: mk(u), idx: mk(i, Uint32Array), bs: [cx, cy, cz, sqrt(r)], detail: dt && mk(dt) };
+      return { pos, norm: mk(n), col: mk(c), uv: mk(u), idx: mk(i, Uint32Array), bs: [cx, cy, cz, sqrt(r)], box: b, detail: dt && mk(dt) };
     },
   };
 }

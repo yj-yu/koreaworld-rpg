@@ -131,12 +131,19 @@ The preserved Goseong post informed the worn concrete and gate. The 1998 photogr
 | 왜가리의 옆모습, 검은 눈썹깃과 가슴 줄무늬 / Grey heron profile, black crest and breast streaks | [1](https://commons.wikimedia.org/?curid=155288122), [2](https://commons.wikimedia.org/?curid=141431141), [3](https://commons.wikimedia.org/?curid=71587902) |
 | 얕은 물에서의 자세와 돌, 물가의 풀 / Shallows, stones, bank plants and stance | [1](https://commons.wikimedia.org/?curid=155193419), [2](https://commons.wikimedia.org/?curid=42534541), [3](https://commons.wikimedia.org/?curid=108112611) |
 | 왜가리 날개의 회색 덮깃과 검은 깃 끝, 비행 자세 / Grey coverts, dark flight feathers and flight posture | [1](https://commons.wikimedia.org/?curid=51995455), [2](https://commons.wikimedia.org/?curid=51912164), [3](https://commons.wikimedia.org/?curid=73792044) |
+| 민간인통제구역 가장자리의 풀과 어린 고라니 / Grass verge and young water deer in the Civilian Control Zone | [1](https://commons.wikimedia.org/?curid=33681012), [2](https://commons.wikimedia.org/?curid=33681066) |
+| 고라니의 둥근 귀와 연한 턱, 엉덩이와 다리의 비율 / Water deer ears, pale chin, hindquarters and stance | [1](https://commons.wikimedia.org/?curid=27598756), [2](https://commons.wikimedia.org/?curid=54425802), [3](https://commons.wikimedia.org/?curid=126414330), [4](https://commons.wikimedia.org/?curid=126414357) |
+| 고라니의 걸음과 얼굴 / Water deer stride and muzzle | [1](https://commons.wikimedia.org/?curid=130792974), [2](https://commons.wikimedia.org/?curid=71589302) |
 | 산양의 목덜미와 앞다리 무늬, 뿔과 귀 / Coat markings, horns and ears on a long-tailed goral | [1](https://commons.wikimedia.org/?curid=70048693), [2](https://commons.wikimedia.org/?curid=70048692), [3](https://commons.wikimedia.org/?curid=70048694) |
 | 산양의 풀 뜯는 자세 / Lowered neck while browsing | [1](https://commons.wikimedia.org/?curid=1285959) |
 
 왜가리는 부산의 연못과 안산 갈대습지 등 한반도 여러 물가에서 찍은 사진을 참고했다. 이 사진들은 새의 생김새와 자세를 보여 준다. 서부 초소의 작은 물웅덩이와 새의 출현은 게임에서 만든 장면이다.
 
 Photographs taken at ponds and streams, including a pond in Busan and reed wetlands in Ansan, guide the bird's shape and posture. The pool at the fictional western post and the visit of this bird are illustrative. The photographs do not document a sighting there.
+
+[동물다양성정보망](https://animaldiversity.org/accounts/Hydropotes_inermis/)의 몸길이와 털빛, 풀밭과 갈대밭에 관한 설명을 참고했다. 2014년 민간인통제구역 사진에서는 풀과 동물의 크기 차이를 살폈다. 게임 속 암컷 성체는 경기 지역 사진에서 본 실루엣을 바탕으로 만들었다. 가상의 중부 초소에 동물이 나타나는 시각과 자리는 게임에서 정했다.
+
+[Animal Diversity Web](https://animaldiversity.org/accounts/Hydropotes_inermis/) gives a body length of 775 to 1,000 mm and describes the fur and grassland habitat. The 2014 photographs from the Civilian Control Zone show the size of a young deer against the grass. An adult female in Gyeonggi informed the outline of the game animal. Its presence at the fictional central post is illustrative.
 
 [유네스코 강원생태평화 생물권보전지역](https://www.unesco.org/en/mab/gangwon-eco-peace)의 동부 산악 지형 설명을 참고했다. 산양은 [동물다양성정보망](https://animaldiversity.org/accounts/Naemorhedus_caudatus/)이 소개한 어깨높이 55~80cm 범위에서 약 73cm로 그렸다. 국립생태원에서 찍은 사진에서는 뿔의 마디와 목의 흰 털, 발굽 위의 밝은 털을 살폈다. 바위와 산양이 고개를 돌리는 거리는 연출이다.
 

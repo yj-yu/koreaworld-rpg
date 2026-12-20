@@ -7,12 +7,29 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseStreetTrees } from '../src/street-trees.js';
 import { Scene } from 'three';
+import { boulevardGrates } from '../src/props/boulevard-grates.js';
 import { segD } from '../src/props/streetlight-placement.js';
 import { placeSidewalkProps, placeBoulevardTrees, SIDEWALK_LIFT, PANEL_LEN, GRATE_HALF, CANOPY_R } from '../src/props/sidewalk-props-placement.js';
 import { createSidewalkProps } from '../src/props/sidewalk-props.js';
 import { CHUNK_SIZE, TERRAIN_TILE_SIZE, decodeTerrainOverview, decodeTerrainTile } from '../src/chunk-format.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, inHeroLandmarkExclusion } from '../src/districts.js';
 import { pointInPoly } from '../src/streamer.js';
+
+// A sloping pavement should carry a single oriented plate per nearby tree.
+// Exclude road centres, stale heights and trees beyond the detail radius.
+{
+  const root = new Scene();
+  const place = boulevardGrates(root, {kindAt: x=>x===2 ? 1 : 0, sidewalkAt: ()=>-Infinity}, x=>10+x*.1);
+  place([{x:0,z:0,y:10,yaw:Math.PI/2},{x:2,z:0,y:10.2},{x:0,z:2,y:8},{x:0,z:160,y:10}],0,0);
+  const mesh = root.getObjectByName('boulevard-grates');
+  assert.equal(mesh.count,1);
+  const e = mesh.instanceMatrix.array;
+  assert.ok(Math.abs(e[9]-.1)<1e-6 && Math.abs(e[13]+.019-10)<1e-6);
+  place([],0,0);
+  assert.equal(mesh.visible,false);
+  assert.equal(mesh.count,0);
+}
+
 globalThis.postMessage = (...a) => globalThis.self?.postMessage(...a); // [6c7b890f] 워커가 전역 postMessage 직접 호출
 
 // 각 소품의 지면 발자국 샘플(차도 침범 판정용) + 가로수 수관 투영

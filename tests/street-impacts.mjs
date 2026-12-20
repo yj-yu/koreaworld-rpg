@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
+import { packTreeShadows } from '../src/tree-shadows.js';
 import { createRoadImpacts, resistance } from '../public/traffic-ext/road-impacts.js';
 import { drivingBody, touch, strikePerson } from '../public/traffic-ext/street-contact.js';
 import { bikeRiderGeometry } from '../public/traffic-ext/cyclists.js';
@@ -103,8 +104,11 @@ for (const hz of [20,30,60,120]) {
       for (const o of [trunk,crown]) {
         const pose = [...o.treeFalls.values()][0];
         o.count = 2;
-        o.setMatrixAt(0,matrix(22,0,0,h));
-        o.setMatrixAt(1,pose.current);
+        o.setMatrixAt(0,pose.current);
+        o.setMatrixAt(1,matrix(122,0,0,h));
+        // Moving into the second tree's shadow range moves the fallen pair to slot 1.
+        assert.equal(packTreeShadows(o.instanceMatrix.array, 32, 122, 0), 1);
+        assert.equal(o.instanceMatrix.array[12], 122);
         o.instanceMatrix.needsUpdate = true;
       }
       tick();

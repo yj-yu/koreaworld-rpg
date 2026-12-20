@@ -100,6 +100,21 @@ for (let i=-400;i<=400;i++) {
 m[12] = 1650;
 assert.deepEqual(read(),[]);
 const s = JSON.parse(readFileSync('public/data/streamer-shaders.json'));
+// Wet pavement selects the nearest geometric intersection before it
+// decodes any light. A shutter is still opaque if its tone is zero.
+{
+  const wet=Object.fromEntries(s.road).common.split('vec3 wetShop(vec3 ray){')[1];
+  const condition=wet.match(/bool closer=([^;]+);/)[1];
+  const closer=new Function('approach','t','nearest','x','width','y','abs',
+    'return '+condition.replace('a.w','width'));
+  const valid=(t,nearest=46,x=0,y=2,cos=1)=>closer(cos,t,nearest,x,5,y,Math.abs);
+  assert.ok(valid(12) && valid(5,12,4.99,0,.09) && valid(5,12,0,3.9));
+  for(const args of [[0],[46],[12,12],[13,12],[5,12,-5],[5,12,5],
+      [5,12,0,-.01],[5,12,0,3.91],[5,12,0,2,.089]]) assert.ok(!valid(...args));
+  assert.ok(wet.includes('hit=closer?j:hit;'));
+  assert.match(wet,/if\(hit<0\)return vec3\(0\.\);[^}]*uShopEdge\[2\*hit\+1\][^}]*tone==0/);
+  assert.equal(wet.slice(0,wet.indexOf('if(hit<0)')).includes('tone='),false);
+}
 const original = JSON.stringify(s);
 const road = key => s.road.find(v=>v[0]===key);
 // Gwanak-gu, Seoul at 37.480432,126.950172. The front of the open

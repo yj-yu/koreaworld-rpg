@@ -397,6 +397,38 @@ export async function attachNorth(options, host) {
   return kp;
 }
 
+// The figure packs store index steps and millimetre steps on each
+// axis. Restore once, before the renderer makes read-only views. The
+// original version remains valid in a cache and for repeated visits.
+export function restoreFigure(bytes){
+  const d=new DataView(bytes);
+  if(bytes.byteLength<4)throw Error('Missing northern figure data');
+  const id=d.getUint32(0);
+  if((id&255)===49)return bytes;
+  function row(at,n,count){
+    const ends=count+n*3;
+    if(!n||!count||count%3||at+ends*2>bytes.byteLength)throw Error('Incomplete figure row');
+    const a=new Uint16Array(bytes,at,ends);
+    for(let i=1;i<count;i++)a[i]+=a[i-1];
+    for(let i=count+3;i<ends;i++)a[i]+=a[i-3];
+  }
+  const u16=at=>d.getUint16(at,true);
+  if(id===0x4b505332){ // KPS2, five passengers with three poses each
+    let at=4;
+    for(let i=0;i<5;i++){
+      const n=u16(at),count=u16(at+2);
+      row(at+4,n,count);
+      at+=4+count*2+n*31+(n&1);
+    }
+    if(at!==bytes.byteLength)throw Error('Incomplete passenger data');
+  }else if(id===0x4b505732)row(8,u16(4),u16(6)*3); // KPW2, wedding portrait
+  else if(id===0x4b505432)row(12+u16(10)*4,u16(4),u16(6)); // KPT2, signal
+  else if(id===0x4b504632)row(16+u16(12)*4,u16(4),u16(6)); // KPF2, anglers
+  else throw Error('Unknown northern figure layout');
+  d.setUint8(3,49);
+  return bytes;
+}
+
 export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadStops, loadHeritage, land, ...overview }) {
   // These files ship in the site build, including when the older KR chunks have an R2 origin.
   const controller = new AbortController(), { signal } = controller;
@@ -693,7 +725,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
         if(signal.aborted || stopJob!==job)return;
         shelters=module.shelters({T:globalThis.__game.THREE,scene,collider,rows:JSON.parse(td.decode(data)),
           capitalAt,loadWaiting:loadHeritage && (stopSignal=>Promise.all([
-            loadHeritage('north-waiting.js'),file('stop-passengers',stopSignal)
+            loadHeritage('north-waiting.js'),file('stop-passengers',stopSignal).then(restoreFigure)
           ]))});
         shelters.rebuild(lastX,lastZ);
       }).catch(error=>{
@@ -732,7 +764,7 @@ export async function loadNorth({ toXZ, scene, loadScenery, loadTransit, loadSto
       if(pending || sharedFile?.loading || !game?.THREE || d2>95**2 || Date.now()<retryAt)return;
       const job=pending=new AbortController();
       if(sharedFile)sharedFile.loading=job;
-      Promise.all([loadHeritage(moduleName),sharedFile?.bytes??file(fileName,job.signal)])
+      Promise.all([loadHeritage(moduleName),sharedFile?.bytes??file(fileName,job.signal).then(restoreFigure)])
         .then(([module,bytes])=>{
           if(job!==pending || signal.aborted)return;
           actor=module[make]({T:game.THREE,scene,site,collider,bytes,x,z,spot});

@@ -35,6 +35,7 @@ assert.match(fragment, /trSn=uSnow/);
 setWeatherPbr(0.75, 0.4);
 assert.equal(shader.uniforms.uWet.value, 0.75);
 assert.equal(shader.uniforms.uSnow.value, 0.4);
+assert.equal(shader.uniforms.uRain.value, 0, 'residual wetness has no fresh drops');
 setWeatherPbr(-5, 99);
 assert.equal(shader.uniforms.uWet.value, 0);
 assert.equal(shader.uniforms.uSnow.value, 1);
@@ -67,11 +68,13 @@ try {
   assert.equal(weather.wet, 1);
   assert.equal(weather.snow, 0);
   assert.equal(shader.uniforms.uWet.value, 1);
+  assert.equal(shader.uniforms.uRain.value, 1);
   assert.equal(shader.uniforms.uSnow.value, 0);
   assert.equal(roadMat.metalness, 0.02, 'rain must leave asphalt metalness unchanged');
 
   weather.dispose();
   assert.equal(weather.wet, 0);
+  assert.equal(shader.uniforms.uRain.value, 0);
   assert.equal(weather.snow, 0);
   assert.equal(shader.uniforms.uWet.value, 0, 'dispose must restore uWet to 0');
   assert.equal(shader.uniforms.uSnow.value, 0, 'dispose must restore uSnow to 0');

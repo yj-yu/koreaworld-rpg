@@ -146,4 +146,38 @@ cd.tick(0, 0); assert.equal(G.map.dest, other, 'never clears a destination anoth
 assert.equal(createCityDiscovery({ G }).mark, cd.mark);
 cd.tick(busanC.spots[0].x, busanC.spots[0].z); const hv = cd.hint(); assert.ok(!hv || (hv.name.endsWith(' ✨') && hv.d > 0), 'HUD hint'); cd.tick(0, 0); assert.equal(cd.hint(), null, 'no hint outside a city');
 
+// 22차 비평: 검색 순간이동 한 번에 첫 도착 +120 XP. 순간이동으로 내리면 100 m 걷거나 1분 머문 뒤에 받는다
+{
+  const c2 = cd.core.cities.find(c => !cd.core.saved.cities[c.id] && c.regions.length);
+  const now2 = performance.now(), G2 = { st: { tpSearch: now2 - 20, tpFrom: [0, 0, now2] } }, paid2 = [], t2 = [];
+  const cd2 = createCityDiscovery({ toast: m => t2.push(m), toXZ, G: G2, reward: (xp, won) => paid2.push([xp, won]) });
+  const r0 = c2.regions[0], e2 = cd2.tick(r0.x, r0.z);
+  assert.ok(e2.first, 'first arrival by teleport');
+  assert.equal(paid2.length, 0, 'no XP at all on the jump: ' + JSON.stringify(paid2));
+  cd2.tick(r0.x + 30, r0.z); assert.ok(!paid2.some(([xp]) => xp === REWARD.arrive[0]), 'still held after 30 m');
+  cd2.tick(r0.x + 120, r0.z); assert.ok(paid2.some(([xp]) => xp === REWARD.arrive[0]), 'paid after walking 100 m: ' + JSON.stringify(paid2));
+  assert.ok(t2.some(t => t.includes('첫 도착 도장') && t.includes('+' + REWARD.arrive[0] + ' XP')), t2.join(' | '));
+  assert.equal(JSON.parse(globalThis.localStorage.getItem(STORE_KEY + ':held')).length, 0, 'nothing left waiting once paid');
+}
+// 기차 여행도 순간이동이지만 검색이 아니므로 바로 받는다
+{
+  const c3 = cd.core.cities.find(c => !JSON.parse(mem.get(STORE_KEY)).cities[c.id] && c.regions.length);
+  const G3 = { st: { tpSearch: performance.now() - 9e4, tpFrom: [0, 0, performance.now()] } }, paid3 = [];
+  const cd3 = createCityDiscovery({ toast: () => {}, toXZ, G: G3, reward: (xp, won) => paid3.push([xp, won]) });
+  const r3 = c3.regions[0]; assert.ok(cd3.tick(r3.x, r3.z).first);
+  assert.ok(paid3.length && paid3[0][0] >= REWARD.arrive[0], 'train arrival pays at once (with what it found there): ' + JSON.stringify(paid3));
+}
+// 기다리는 동안 게임을 끄면: 다음에 켤 때 받는다 (첫 도착은 다시 얻을 수 없으므로)
+{
+  const c4 = cd.core.cities.find(c => !JSON.parse(mem.get(STORE_KEY)).cities[c.id] && c.regions.length);
+  const now4 = performance.now(), G4 = { st: { tpSearch: now4 - 20, tpFrom: [0, 0, now4] } }, paid4 = [];
+  const cd4 = createCityDiscovery({ toast: () => {}, toXZ, G: G4, reward: (xp, won) => paid4.push([xp, won]) });
+  const r4 = c4.regions[0]; assert.ok(cd4.tick(r4.x, r4.z).first); assert.equal(paid4.length, 0, 'held on the jump');
+  assert.ok(JSON.parse(globalThis.localStorage.getItem(STORE_KEY + ':held')).some(r => r.xp === REWARD.arrive[0] && r.gift === c4.id), 'the wait is saved');
+  const paid5 = [], cd5 = createCityDiscovery({ toast: () => {}, toXZ, G: { st: {} }, reward: (xp, won) => paid5.push([xp, won]) });
+  cd5.tick(r4.x, r4.z); assert.ok(paid5.some(([xp]) => xp === REWARD.arrive[0]), 'paid after a reload: ' + JSON.stringify(paid5));
+  const paid6 = [], cd6 = createCityDiscovery({ toast: () => {}, toXZ, G: { st: {} }, reward: (xp, won) => paid6.push([xp, won]) });
+  cd6.tick(r4.x, r4.z); assert.ok(!paid6.some(([xp]) => xp === REWARD.arrive[0]), 'and only once');
+}
+
 console.log(`[PASS] city discovery: ${CITY_DATA.cities.length} cities, ${spotIds.size} spots, arrive/find/complete/save`);

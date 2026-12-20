@@ -1,11 +1,12 @@
 // 서울 보도 가로등 + 야간 발광, 상세 Near 간선도로 보도 스냅, 추가 Draw Call ≤ 2
 import { stepPlacement } from '../street-props.js';
 import * as THREE from '../three-ns.js';
-import { pointInPoly, treeLamps } from '../streamer.js';
+import { pointInPoly, tracePass, treeLamps } from '../streamer.js';
 import { SEOUL_HERO_LANDMARKS, heroLandmarkExclusion, heroExclusionIndex, TIME_MACHINE_RECONSTRUCTIONS } from '../districts.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createStreetlightPlacementScratch, placeStreetlights, placeStreetlightsSteps } from './streetlight-placement.js';
 import { typeAttribute } from './prop-kit.js';
+import { streetLight } from '../surface-highlights.js';
 import { warmHidden } from '../zero-hitch.js';
 
 export { placeStreetlights };
@@ -51,7 +52,9 @@ function buildPoleGeometry(tee) {
   if (!TM.poleParts) return new THREE.BoxGeometry(1, 1, 1);
   const C = TM.polePal, arm = q => q[5] ? q.map((v, i) => i === 5 || (i === 1 && Mabs(q[1] - 2 * q[5]) < 1e-6) ? v * TEE_ARM : v) : q; // 팔(폭 = 2 × 중심 거리)과 그 끝 부재를 안쪽으로 당긴다
   const src = tee ? [...TM.poleParts.map(arm), ...TM.poleParts.filter(q => q[5]).map(q => arm(q).map((v, i) => i === 5 ? -v : v))] : TM.poleParts;
-  const parts = src.map(([cyl, a, b, c, d, x, y, z, ci]) =>
+  // Estimated shoe, clamp rings, six anchors and service hatch. These
+  // off-axis parts stay on the foot even when the lamp arms are mirrored.
+  const parts = src.concat(TM.poleFoot || []).map(([cyl, a, b, c, d, x, y, z, ci]) =>
     colorPart(cyl ? new THREE.CylinderGeometry(a, b, c, d) : new THREE.BoxGeometry(a, b, c), x, y, z, C[ci]));
   const merged = mergeGeometries(parts, false);
   parts.forEach(g => g.dispose());
@@ -183,7 +186,20 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   const maxCount = 600, geo = buildPoleGeometry(), uGlow = { value: 0 };
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.55 });
   mat.onBeforeCompile = s => {
+    streetLight(s);
     s.uniforms.uGlow = uGlow;
+    // Pavement grime fades up the post. Keep it off the light and arm.
+    s.vertexShader = patchShader(s.vertexShader, [
+      ['common', '#include <common>\nvarying float vPostY;'],
+      ['begin_vertex', '#include <begin_vertex>\nvPostY=position.y;'],
+    ]);
+    s.fragmentShader = patchShader(s.fragmentShader, [
+      ['common', '#include <common>\nvarying float vPostY;'],
+      ['roughnessmap_fragment', `#include <roughnessmap_fragment>
+        float grit=1.-smoothstep(.04,.78,vPostY);
+        diffuseColor.rgb*=1.-grit*vec3(.39,.45,.51);
+        roughnessFactor=mix(roughnessFactor,.84,grit);`],
+    ]);
     s.fragmentShader = patchShader(s.fragmentShader, [['common', '#include <common>\nuniform float uGlow;'], ['emissivemap_fragment', TM.poleEmissive || '#include <emissivemap_fragment>']]);
   };
   const poles = new THREE.InstancedMesh(geo, mat, maxCount);
@@ -198,7 +214,22 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
   // downward light on the ground keeps its own world coordinates.
   // 등마다 바닥 빛 세기를 달리한다(lamp.dim): 평평한 웅덩이라 쓰이지 않는 인스턴스 행렬의 y 축 길이에 세기를 싣는다. 기본 1.
   poolMat.vertexShader = (TM.lampVert || poolMat.vertexShader).replace('void main(){', 'varying float vK;void main(){vK=1.;').replace('p=instanceMatrix*p;', 'p=instanceMatrix*p;vK=length(instanceMatrix[1].xyz);');
-  poolMat.fragmentShader = poolMat.fragmentShader.replace('void main(){', 'varying float vK;void main(){').replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb*=vK;\n#include <tonemapping_fragment>');
+  poolMat.uniforms.uTrace = tracePass;
+  poolMat.fragmentShader = poolMat.fragmentShader.replace('void main(){', 'uniform float uTrace;varying float vK;void main(){')
+    .replace('#include <tonemapping_fragment>', `
+      gl_FragColor.rgb*=vK;
+      if(uTrace>1.5 && vP.x<=2.){
+        // This pool sits above the road and cannot read the opaque surface.
+        // Limit the additive veil and filter its estimated aggregate by footprint.
+        vec2 cell=floor(vW.xz*34.);
+        vec3 hash=fract(cell.xyx*vec3(.1031,.11369,.13787));
+        hash+=dot(hash,hash.yzx+19.19);
+        float fleck=fract((hash.x+hash.y)*hash.z);
+        float nearby=1.-smoothstep(.007,.046,length(fwidth(vW.xz)));
+        float falloff=1./(1.+1.7*dot(vP,vP));
+        gl_FragColor.rgb*=falloff*(.51+nearby*.21*(fleck-.5));
+      }
+      #include <tonemapping_fragment>`);
   const { poolGeo, pools } = makePoolMesh(maxCount, poolMat, 'streetlight-pools', !!TM.lampVert);
   const head = typeAttribute(poolGeo, maxCount);
   pools.frustumCulled = true;
@@ -245,6 +276,10 @@ export function createStreetlights({ scene, manifest, heightAt, coverAt, streame
     let poolCount = 0, poleCount = 0, teeCount = 0;
     const od = poolOverlapDims(lamps.map(p => { const [rx, rz] = poolSize(p.c, p.w), k = p.tee ? p.pool || 1 : 1; return p.tee ? { x: p.x, z: p.z, yaw: p.yaw, rx: rx * k, rz: rz * k } : { x: p.hx, z: p.hz, yaw: p.yaw, rx, rz }; }));
     lamps.forEach((p, li) => {
+      // The placement height has a burial allowance. Seat the flange on
+      // the actual pavement, avoiding decks above a different street.
+      const walk = coll?.sidewalkAt?.(p.x,p.z,2);
+      if (Mabs(walk-p.y)<.6) p.y = walk;
       matrix.makeRotationY(p.yaw).setPosition(p.x, p.y, p.z);
       const tee = p.tee && teeCount < TEE_MAX;
       const pole = tee ? teeMesh() : poles, slot = tee ? teeCount++ : poleCount++;

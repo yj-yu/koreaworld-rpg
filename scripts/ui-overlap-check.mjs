@@ -43,7 +43,10 @@ const languages = verify && !flag('lang') ? ['ko', 'en'] : [arg('lang', 'en')];
 if (languages.some(l => !['ko', 'en'].includes(l))) throw Error('Expected --lang ko|en');
 function gameUrl(touch, lang) {
   const target = new URL(url);
-  if (touch) { target.searchParams.set('touch', '1'); target.searchParams.set('lowspec', '1'); }
+  if (touch || process.env.GITHUB_ACTIONS === 'true') {
+    target.searchParams.set('touch', touch ? '1' : '0');
+    target.searchParams.set('lowspec', '1');
+  }
   if (quality || flag('lang')) target.searchParams.set('lang', lang);
   return target.href;
 }
@@ -417,6 +420,11 @@ const renderer = flag('gpu')
 const browserArgs = [...renderer, '--ignore-gpu-blocklist', '--no-sandbox'];
 
 async function startGame(p, touch) {
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const ok = await p.evaluate(t => __game.env.quality === 'low' && !__game.renderer.shadowMap.enabled &&
+      document.body.classList.contains('mb-touch') === t, !!touch);
+    if (!ok) throw Error('Expected low graphics with the requested input mode');
+  }
   // A DOM click also succeeds below a non-scrollable viewport.
   const start = p.locator('#start');
   await start.waitFor({ state: 'visible' });
@@ -557,7 +565,7 @@ async function walkWithCitizen(p, touch, sample, setTag, selected, res, log = co
       const f = await p.evaluate(() => window.__game.worldFrames);
       await Promise.all([p.waitForTimeout(3000), p.waitForFunction(start =>
         window.__game.worldFrames > start && window.__game.keys.has('KeyW'), f, { polling: 250, timeout: 30000 })]);
-      log('walk frames', f, await p.evaluate(() => window.__game.worldFrames));
+      console.log('[walk] frames', f, await p.evaluate(() => window.__game.worldFrames));
     } finally { await p.keyboard.up('KeyW'); }
     await sample('poss-walk');
     // Exercise both the first-play guide and the wish that follows it.

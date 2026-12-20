@@ -51,7 +51,7 @@ console.log('road-grip OK', rate(1).toFixed(3), rate(.2).toFixed(3));
   { const { speedK, FAST, battUse: bu } = await import('../public/app-ext/fleet.js'); assert.equal(speedK(80 / 3.6), 1); assert.equal(speedK(-10), 1); assert.equal(speedK(undefined), 1);
     assert.ok(Math.abs(speedK(105 / 3.6) - 1.18) < 1e-9); assert.ok(Math.abs(speedK(120 / 3.6) - 1.288) < 1e-9); assert.equal(FAST.v0, 80);
     const r = fuelUse(12000, 25, 'sedan_c', 100 / 3.6) / fuelUse(12000, 25, 'sedan_c', 85 / 3.6); assert.ok(r > 1 / .88 * .97 && r < 1 / .82, '85에서 100 km/h로: 12~18 % 떨어짐 언저리 ' + r);
-    assert.ok(bu(5500, 25, 120 / 3.6) > bu(5500, 25, 60 / 3.6)); assert.match(src, /battUse\(c\.speed \* dt, T, c\.speed\)/); }
+    assert.ok(bu(5500, 25, 120 / 3.6) > bu(5500, 25, 60 / 3.6)); assert.match(src, /battUse\(c\.speed \* dt, T, c\.speed, currentId\)/); }
   // 공회전(교통안전공단: 휘발유 10분 130~170 cc): 10분이면 150 cc, 스쿠터는 연비 비율로 적게
   { const { idleUse, IDLE } = await import('../public/app-ext/fleet.js'); assert.equal(IDLE.Lh, .9); const l10 = idleUse(600, 'sedan_c'); assert.ok(l10 >= .13 && l10 <= .17, String(l10));
     assert.ok(idleUse(600, 'scooter_125') < l10 / 3 && idleUse(600, 'truck_1t') > l10); assert.equal(idleUse(-1, 'sedan_c'), 0);
@@ -60,13 +60,19 @@ console.log('road-grip OK', rate(1).toFixed(3), rate(.2).toFixed(3));
   { const { hotK, FUEL_HOT, battUse: bu } = await import('../public/app-ext/fleet.js'); assert.equal(hotK(25), 1); assert.equal(hotK(NaN), 1); assert.equal(hotK(-5), 1);
     assert.ok(Math.abs(hotK(30) - 1 / .9) < 1e-9 && Math.abs(hotK(40) - 1.25) < 1e-9 && Math.abs(hotK(36, 1) - 1.25) < 1e-9); assert.deepEqual(FUEL_HOT.t, [25, 35]);
     assert.ok(Math.abs(fuelUse(12000, 35) - 1.25) < 1e-9); assert.ok(Math.abs(bu(5500, 35) - 1.25) < 1e-9); }
-  assert.match(src, /Math\.round\(c\.fuel \/ fuelUse\(1000, globalThis\.__game\?\.weather\?\.liveData\?\.tempC, currentId, c\.speed\)\)/); assert.match(src, /Math\.round\(c\.batt \/ battUse\(1000, T, c\.speed\)\)/); assert.ok(FUEL_MSG.low.includes('폰 지도'));
+  assert.match(src, /Math\.round\(c\.fuel \/ fuelUse\(1000, globalThis\.__game\?\.weather\?\.liveData\?\.tempC, currentId, c\.speed\)\)/); assert.match(src, /Math\.round\(c\.batt \/ battUse\(1000, T, c\.speed, currentId\)\)/); assert.ok(FUEL_MSG.low.includes('폰 지도'));
   // 연료통 차마다(추정 제원): 스쿠터 8 L, 1톤 65 L, 모르는 차 50 L; 남은 양도 차마다 따로 저장
   { const { TANK, tankOf, fuelLoadBy, fuelSaveBy, FUEL: F } = await import('../public/app-ext/fleet.js'); assert.equal(tankOf('scooter_125'), 8); assert.equal(tankOf('truck_1t'), 65); assert.equal(tankOf('xx'), 50); assert.ok(Object.values(TANK).every(v => v > 0 && v <= 80));
     const mem = new Map(), L0 = globalThis.localStorage; globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
     assert.equal(fuelLoadBy('truck_1t'), 65); fuelSaveBy('truck_1t', 20); fuelSaveBy('scooter_125', 99); assert.equal(fuelLoadBy('truck_1t'), 20); assert.equal(fuelLoadBy('scooter_125'), 8);
     mem.set(F.key, '12.5'); assert.equal(fuelLoadBy('sedan_c'), 12.5); assert.equal(fuelLoadBy('suv_mid'), 67); globalThis.localStorage = L0;
     assert.match(src, /c\.tank = tankOf\(currentId\); c\.fuel = keep \? min\(c\.tank, c\.fuel\) : fuelLoadBy\(currentId\)/); }
+  // 전기차마다 배터리, 전비(추정): 2인승 택시 30 kWh 7.5 km/kWh, 셔틀 150 kWh, 모르는 차 80 kWh 5.5
+  { const { capOf, kmkOf, battUse: bu, battLoadBy, battSaveBy, BATT: B } = await import('../public/app-ext/fleet.js'); assert.equal(capOf('cab_2s'), 30); assert.equal(capOf('shuttle'), 150); assert.equal(capOf('x'), 80); assert.equal(kmkOf('x'), 5.5);
+    assert.ok(Math.abs(bu(7500, 25, 0, 'cab_2s') - 1) < 1e-9); assert.ok(bu(1000, 25, 0, 'shuttle') > bu(1000, 25, 0, 'suv_ev') * 4);
+    const mem = new Map(), L0 = globalThis.localStorage; globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)) };
+    assert.equal(battLoadBy('cab_2s'), 24); battSaveBy('cab_2s', 50); assert.equal(battLoadBy('cab_2s'), 30); mem.set(B.key, '33'); assert.equal(battLoadBy('suv_ev'), 33); assert.equal(battLoadBy('pickup_ev'), 96); globalThis.localStorage = L0;
+    assert.match(src, /c\.cap = capOf\(currentId\); c\.maxKW = BATT_BY\[currentId\]\?\.\[2\] \?\? 0; c\.batt = keep \? min\(c\.cap, c\.batt\) : battLoadBy\(currentId\)/); }
   assert.equal(fuelUse(40000, 25, 'scooter_125'), 1); assert.equal(fuelUse(12000, 25, 'sedan_c'), 1); assert.ok(NO_FUEL.has('suv_ev') && NO_FUEL.has('ambulance') && !NO_FUEL.has('sedan_c'));
   const specs = JSON.parse(fs.readFileSync('public/data/world-static.json')).fleetSpecs.map(r => r[0]); for (const k of [...NO_FUEL, ...Object.keys(KML)]) assert.ok(specs.includes(k), k);
   assert.match(src, /c\.vid = currentId; const fuelOn = !parked && !c\.raceMode && !c\.raceLock && !NO_FUEL\.has\(currentId\);/);

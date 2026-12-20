@@ -73,7 +73,8 @@ for (const cloud of [0,1]) for (const count of [2,11,24,74]) {
 }
 sun.castShadow = true;
 shade.update(list,player,true,false,0);
-assert.ok(!mesh.visible);
+assert.ok(mesh.visible && mat.opacity < 1);
+assert.equal(geo.drawRange.count,12,'two contacts, no duplicate directional shadow');
 sun.castShadow = false;
 shade.update([],player,false,false,0);
 assert.ok(!mesh.visible);
@@ -83,3 +84,21 @@ shade.dispose();
 assert.equal(freed,3);
 assert.equal(scene.children.length,1);
 console.log('[PASS] Low detail foot contacts: direction, lift, night, weather, visibility, budget and cleanup');
+
+const matrix = new T.Matrix4().makeRotationX(.25).setPosition(1,4,2);
+const car = { parked:true, len:4.8, wid:1.87, slot:0, im:{instanceMatrix:{array:matrix.elements}} };
+const cars = { parked:[car], agents:[] };
+const contacts = footShade(T,scene,true,true);
+const batch = scene.getObjectByName('pedestrian-contact');
+contacts.update([],player,false,false,0,{traffic:cars});
+assert.equal(batch.geometry.drawRange.count,6);
+const pos = batch.geometry.attributes.position;
+assert.ok(pos.getY(0) > pos.getY(2), 'shadow follows the vehicle pitch');
+car.skid = { height:.4 };
+contacts.update([],player,false,false,0,{traffic:cars});
+assert.ok(!batch.visible);
+car.skid = null;
+cars.parked = Array(160).fill(car);
+contacts.update(crowd,player,true,false,0,{traffic:cars});
+assert.equal(batch.geometry.drawRange.count,batch.geometry.index.count);
+contacts.dispose();

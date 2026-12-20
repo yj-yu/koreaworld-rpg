@@ -1,7 +1,7 @@
 """
-scripts/blender/gen_seoul_trees.py, Blender 4.0.2 Headless Seoul Street & Park Tree Generator
+scripts/blender/gen_seoul_trees.py, Blender Headless Seoul Street & Park Tree Generator
 
-Generates 3 authentic, multi-layered natural Korean urban tree species as compact GLB models:
+Generates 3 illustrative, multi-layered natural Korean urban tree species as compact GLB models:
   1. public/models/tree-zelkova.glb (느티나무, broad multi-tier vase-crowned Seoul street/park tree)
   2. public/models/tree-ginkgo.glb  (은행나무, iconic Seoul boulevard pyramidal-tiered golden-olive tree)
   3. public/models/tree-pine.glb    (소나무, Korean red pine with S-curved reddish trunk & layered needle pads)
@@ -66,6 +66,10 @@ def make_pbr_material(name, base_rgba, roughness=0.88, metallic=0.0):
 
 def add_branch_tube(bm, uv_layer, points, radii, sides=7, v_start=0.0, v_scale=4.5, root_flare=False):
     """Build a tapered curved tubular branch with twist-free parallel-transport rings and cylindrical UVs."""
+    # Open flutes meet below the terrain instead of ending in a flat circle.
+    # Stagger the root shoulders so a slope reveals different lengths.
+    if root_flare:
+        sides = 12
     rings = []
     cum_v = v_start
     prev_side_x = None
@@ -97,12 +101,14 @@ def add_branch_tube(bm, uv_layer, points, radii, sides=7, v_start=0.0, v_scale=4
         ring = []
         for s in range(sides):
             ang = 2.0 * math.pi * s / sides
-            r_local = rad
-            if root_flare and p.z < 0.16:
-                # 5-lobe organic root buttress flare tapering cleanly from burial skirt into collar
-                flare_k = max(0.0, 1.0 - (p.z + 0.10) / 0.26)
-                r_local *= 1.0 + 0.25 * flare_k * (0.5 + 0.5 * math.cos(5.0 * ang + 0.35))
+            r_local = rad * (1.0 + .048 * math.sin(3*ang + 11*p.z) + .032 * math.cos(5*ang - 7*p.z))
+            if root_flare:
+                ridge = ((1 + math.cos(5*ang + .41)) * .5) ** 2
+                collar = max(0., 1. - max(p.z, 0.) / .117)
+                r_local *= 1. + collar * collar * (.09 + .93 * ridge)
             offset = (side_x * math.cos(ang) + side_y * math.sin(ang)) * r_local
+            if root_flare and i == 1:
+                offset.z += .006 * math.sin(3*ang + 1.4) - .004
             v = bm.verts.new(p + offset)
             ring.append((v, s / sides, cum_v, p.z))
         rings.append(ring)
@@ -160,6 +166,10 @@ def add_foliage_card(
             lx = su * width * 0.5
             ly = sv * height * 0.5
             lz = dome * width * (1.0 - 0.55 * (su * su) - 0.55 * (sv * sv)) - droop * height * (0.5 * sv * sv)
+            # Each half curls away from a raised midrib. The slope and
+            # twist depend on the branch orientation, not the camera.
+            lz += width * (.082*su*sv*math.sin(yaw*3.+roll) - .079*abs(su) + .036*sv)
+            lx += width * (.04*sv*math.sin(roll + pitch) - .06*su*sv)
             wp = c_vec + (rot_m @ Vector((lx, ly, lz)))
             u = (1.0 - iu * 0.5) if u_flip else (iu * 0.5)
             v = (1.0 - iv * 0.5) if v_flip else (iv * 0.5)
@@ -229,35 +239,26 @@ def add_pine_pad_cluster(bm, uv_layer, center, pad_w, pad_h, rng, extra_tuft=Fal
     """
     c = Vector(center)
     base_yaw = rng.uniform(0.0, 6.28)
-    # 1) Broad domed upper umbrella needle rosette
-    add_foliage_card(
-        bm, uv_layer,
-        (c.x, c.y, c.z + pad_h * 0.24),
-        width=pad_w * 1.12, height=pad_w * 1.02,
-        yaw=base_yaw,
-        pitch=rng.uniform(-0.14, 0.14),
-        roll=rng.uniform(-0.14, 0.14),
-        dome=0.22, droop=0.10,
-        u_flip=(rng.random() < 0.5), v_flip=(rng.random() < 0.5),
-    )
-    # 2) Slightly lower counter-rotated horizontal needle tier
-    add_foliage_card(
-        bm, uv_layer,
-        (c.x + rng.uniform(-0.02, 0.02), c.y + rng.uniform(-0.02, 0.02), c.z - pad_h * 0.08),
-        width=pad_w * 1.06, height=pad_w * 0.98,
-        yaw=base_yaw + 1.05 + rng.uniform(-0.2, 0.2),
-        pitch=rng.uniform(-0.18, 0.18),
-        roll=rng.uniform(-0.18, 0.18),
-        dome=0.16, droop=0.08,
-        u_flip=(rng.random() < 0.5), v_flip=(rng.random() < 0.5),
-    )
+    # Offset two narrow sprays towards opposite sides of the pad.
+    # Broad, level sheets produced a triangular roof when seen from below.
+    for k in (-1, 1):
+        yaw = base_yaw + (0. if k < 0 else 1.05 + rng.uniform(-.2, .2))
+        offset = k * pad_w * .115
+        add_foliage_card(
+            bm, uv_layer,
+            (c.x + offset * math.cos(base_yaw), c.y + offset * math.sin(base_yaw),
+             c.z + pad_h * (.08 + k*.075)),
+            width=pad_w * .87, height=pad_w * .71,
+            yaw=yaw, pitch=k*rng.uniform(.31, .55), roll=rng.uniform(-.26, .26),
+            dome=.082, droop=.046, u_flip=rng.random() < .5, v_flip=rng.random() < .5,
+        )
     # 3 & 4) Two crossed pitched needle-tuft cards so upward eye-level views show feathery pine volume
     for k in range(2):
         ang = base_yaw + k * 1.57 + rng.uniform(-0.28, 0.28)
         add_foliage_card(
             bm, uv_layer,
             (c.x + math.cos(ang) * pad_w * 0.08, c.y + math.sin(ang) * pad_w * 0.08, c.z + pad_h * 0.04),
-            width=pad_w * 0.94, height=pad_h * 1.38,
+            width=pad_w * 1.02, height=pad_h * 1.44,
             yaw=ang,
             pitch=rng.uniform(0.62, 0.96),
             roll=rng.uniform(-0.24, 0.24),
@@ -355,12 +356,43 @@ def apply_root_collar_ao(co, base_rgb):
     """Deepen root-collar contact AO + subtle damp forest soil/moss darkening across z = 0.0..0.14."""
     t = max(0.0, min(1.0, co.z / 0.14))
     sm = t * t * (3.0 - 2.0 * t)
-    collar_ao = 0.34 + 0.66 * sm
+    collar_ao = 0.72 + 0.28 * sm
     lower_ao = 0.86 + 0.14 * max(0.0, min(1.0, (co.z - 0.10) / 0.24))
-    moss_k = (1.0 - sm) * 0.40
+    moss_k = (1.0 - sm) * 0.19
     c = lerp_rgb(base_rgb, (0.16, 0.19, 0.12), moss_k)
     s = collar_ao * lower_ao
     return (c[0] * s, c[1] * s, c[2] * s)
+
+
+def fork(bm, uv, joint, end, side, up):
+    """Continue a scaffold into a lateral limb with a fine return fork."""
+    a, b = Vector(joint), Vector(end)
+    axis = b - a
+    cross = Vector((-axis.y, axis.x, 0.)).normalized() * side
+    base = a.lerp(b, .37)
+    elbow = base + axis * .32 + cross * .56 + Vector((0., 0., up*.28))
+    tip = elbow + axis * .14 + cross * .44 + Vector((0., 0., up*.72))
+    add_branch_tube(bm, uv, [base, elbow, tip], [.0061, .0034, .0012], 3, 1.41)
+    add_branch_tube(bm, uv, [elbow, elbow + axis*.38 - cross*.19], [.003, .0009], 3, 1.93)
+
+
+def finish_tree(trunk, canopy, atlas_half=None):
+    # Bake the previous runtime taper before calculating vertex normals.
+    # All branches, including the fork joints, follow the same deformation.
+    for v in trunk.verts:
+        t = max(0., min(1., (v.co.z - .12) / .43))
+        scale = .5 + .38 * t*t*(3. - 2.*t)
+        # Break up the even spoke pattern while retaining joined rings.
+        scale *= 1. + .09*math.sin(v.co.z*29 + v.co.x*12 + v.co.y*24)*t
+        v.co.x *= scale
+        v.co.y *= scale
+    if atlas_half is not None:
+        # Different UV panels, still one shared instanced broadleaf material.
+        layer = canopy.loops.layers.uv.active
+        for face in canopy.faces:
+            for loop in face.loops:
+                uv = loop[layer].uv
+                uv.x = (atlas_half + .01 + .98 * uv.x) * .5
 
 
 def build_zelkova():
@@ -400,15 +432,16 @@ def build_zelkova():
             (reach * ca, reach * sa, top_z),
         ]
         rads = [0.020, 0.015, 0.010, 0.004]
-        add_branch_tube(bm_t, uv_t, pts, rads, sides=4, v_start=1.8, v_scale=4.0)
-        # Secondary ascending fork reaching into upper mid-crown
-        fang = ang + (0.42 if (idx % 2 == 0) else -0.42)
-        fpts = [
-            mid_pt,
-            (mid_pt[0] + math.cos(fang) * 0.09, mid_pt[1] + math.sin(fang) * 0.09, top_z + 0.08),
-            (mid_pt[0] + math.cos(fang) * 0.15, mid_pt[1] + math.sin(fang) * 0.15, top_z + 0.16),
-        ]
-        add_branch_tube(bm_t, uv_t, fpts, [0.009, 0.006, 0.003], sides=4, v_start=2.8, v_scale=4.0)
+        add_branch_tube(bm_t, uv_t, pts, rads, sides=4, v_start=1.8+.31*idx, v_scale=4.0)
+        fork(bm_t, uv_t, pts[1], pts[2], -.083 if idx % 2 == 0 else .096, .033 + .009*idx)
+        # Follow the second tier of leaf clusters. A straight continuation
+        # past that tier exposes a ring of blunt tips above the leaves.
+        fang = .58 + idx * (2 * math.pi / 5)
+        tip = Vector((.218 * math.cos(fang), .218 * math.sin(fang), .734 + .018 * math.sin(idx*2)))
+        elbow = Vector(mid_pt).lerp(tip, .54)
+        elbow += Vector((-.022 * sa, .022 * ca, -.016))
+        add_branch_tube(bm_t, uv_t, [mid_pt, elbow, tip], [.009, .0049, .0012],
+                        sides=4, v_start=2.8, v_scale=4.0)
 
     # Broad stately multi-tier vase crown: 15 botanical leaf-spray clusters (45 cards) + 3 core cards = 48 cards (384 tris)
     bm_c = bmesh.new()
@@ -468,6 +501,8 @@ def build_zelkova():
                 v.co.z *= scale_z
         crown_center.z *= scale_z
 
+    finish_tree(bm_t, bm_c, 0)
+
     def trunk_col(co, nrm):
         c = apply_root_collar_ao(co, (0.74, 0.69, 0.62))
         crotch_ao = 1.0 - 0.16 * max(0.0, min(1.0, (co.z - 0.34) / 0.26))
@@ -492,7 +527,7 @@ def build_zelkova():
     finalize_mesh_obj("Trunk", bm_t, mat_t, trunk_col)
     finalize_mesh_obj(
         "Canopy", bm_c, mat_c, canopy_col,
-        puff_cfg={"center": crown_center, "local_weight": 0.18, "sky_bias": 0.32, "xy_stretch": 0.90},
+        puff_cfg={"center": crown_center, "local_weight": 0.31, "sky_bias": 0.32, "xy_stretch": 0.90},
     )
 
 
@@ -525,14 +560,16 @@ def build_ginkgo():
         (1.05,  0.51, 0.15, 0.68),
         (4.22,  0.53, 0.14, 0.70),
     ]
-    for ang, z0, reach, z1 in branch_specs:
+    for idx, (ang, z0, reach, z1) in enumerate(branch_specs):
         ca, sa = math.cos(ang), math.sin(ang)
         pts = [
             (0.0, 0.0, z0),
             (reach * 0.48 * ca, reach * 0.48 * sa, z0 + (z1 - z0) * 0.54),
             (reach * ca, reach * sa, z1),
         ]
-        add_branch_tube(bm_t, uv_t, pts, [0.014, 0.009, 0.004], sides=4, v_start=1.6, v_scale=4.0)
+        add_branch_tube(bm_t, uv_t, pts, [0.014, 0.009, 0.004], sides=4, v_start=1.6+.39*idx, v_scale=4.0)
+
+        fork(bm_t, uv_t, pts[1], pts[2], .067 if idx % 2 else -.055, .06)
 
     # Stately slender pyramidal-tiered Seoul boulevard crown: 14 clusters (42 cards) + 2 core cards = 44 cards (352 tris)
     bm_c = bmesh.new()
@@ -598,6 +635,8 @@ def build_ginkgo():
                 v.co.z *= scale_z
         crown_center.z *= scale_z
 
+    finish_tree(bm_t, bm_c, 1)
+
     def trunk_col(co, nrm):
         return apply_root_collar_ao(co, (0.70, 0.67, 0.62))
 
@@ -620,7 +659,7 @@ def build_ginkgo():
     finalize_mesh_obj("Trunk", bm_t, mat_t, trunk_col)
     finalize_mesh_obj(
         "Canopy", bm_c, mat_c, canopy_col,
-        puff_cfg={"center": crown_center, "local_weight": 0.18, "sky_bias": 0.30, "xy_stretch": 1.15},
+        puff_cfg={"center": crown_center, "local_weight": 0.31, "sky_bias": 0.30, "xy_stretch": 1.15},
     )
 
 
@@ -654,7 +693,14 @@ def build_pine():
         ((-0.012,  0.004, 0.81), ( 0.07,  0.10, 0.85), ( 0.14,  0.13, 0.90)),
     ]
     for idx, (p0, p1, p2) in enumerate(limb_specs):
-        add_branch_tube(bm_t, uv_t, [p0, p1, p2], [0.017, 0.011, 0.004], sides=4, v_start=2.0, v_scale=4.0)
+        # Raise the last shoot into the pad rather than ending in a blunt
+        # right angle underneath it. Vary the elbow for the lower whorls.
+        knee = Vector(p1).lerp(Vector(p2), .52)
+        knee.z -= .014 + .004 * (idx % 2)
+        add_branch_tube(bm_t, uv_t, [p0, p1, knee, p2], [.014, .008, .0042, .0015],
+                        sides=4, v_start=2.+.23*idx, v_scale=4.)
+        if idx < 4:
+            fork(bm_t, uv_t, p1, p2, .078 if idx % 2 else -.064, .024)
         if idx < 3:
             # Secondary pine bough shoot nestled naturally inside lower needle clusters
             s_dir = Vector((p2[0] - p1[0], p2[1] - p1[1], 0.0))
@@ -713,10 +759,12 @@ def build_pine():
                 v.co.z *= scale_z
         crown_center.z *= scale_z
 
+    finish_tree(bm_t, bm_c, None)
+
     def trunk_col(co, nrm):
         # Korean Red Pine: moss-grounded root collar -> dark furrowed lower bark -> warm reddish-terracotta upper bark
         red_k = max(0.0, min(1.0, (co.z - 0.16) / 0.44))
-        base = lerp_rgb((0.50, 0.42, 0.36), (0.86, 0.53, 0.34), red_k)
+        base = lerp_rgb((0.54, 0.48, 0.415), (0.756, 0.574, 0.455), red_k)
         return apply_root_collar_ao(co, base)
 
     def canopy_col(co, nrm):
@@ -738,7 +786,7 @@ def build_pine():
     finalize_mesh_obj("Trunk", bm_t, mat_t, trunk_col)
     finalize_mesh_obj(
         "Canopy", bm_c, mat_c, canopy_col,
-        puff_cfg={"center": crown_center, "local_weight": 0.18, "sky_bias": 0.34, "xy_stretch": 0.85},
+        puff_cfg={"center": crown_center, "local_weight": 0.31, "sky_bias": 0.34, "xy_stretch": 0.85},
     )
 
 

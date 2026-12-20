@@ -197,7 +197,9 @@ function activityTray() {
   }
   for (const el of [...D.body.children]) attach(el);
   update();
-  tray.addEventListener('toggle', () => { if (tray.open) D.exitPointerLock?.(); });
+  // 22차 비평: 접힌 목록 안의 놀이 단추 8개가 Tab으로 닿았다(화면 밖). 접힌 동안은 inert, 펼치면 그대로
+  list.inert = true;
+  tray.addEventListener('toggle', () => { list.inert = !tray.open; if (tray.open) D.exitPointerLock?.(); });
   function reveal(card) {
     for (const other of list.children) other.style.order = other === card ? '-1' : '';
     tray.open = true;

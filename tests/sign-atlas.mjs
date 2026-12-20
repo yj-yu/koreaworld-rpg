@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { threeLeanPlugin } from '../scripts/vite-three-lean.mjs';
-import { getSignAtlas, getSignMaterial, disposeSignAtlas, GLYPH_CELL as cell } from '../src/sign-glyphs.js';
+import { ShaderLib } from 'three';
+import { setSignFinish, getSignAtlas, getSignMaterial, disposeSignAtlas, GLYPH_CELL as cell } from '../src/sign-glyphs.js';
 import { bakeGlyphSign, countSignVerts } from '../src/signs.js';
 
 // One strip per batch: every letter cell carries the same centre sample.
@@ -28,7 +29,15 @@ globalThis.OffscreenCanvas = class {
   }
 };
 try {
+  const { lettering } = JSON.parse(readFileSync(new URL('../public/data/streamer-shaders.json', import.meta.url)));
+  setSignFinish(lettering);
   const a = getSignAtlas(), mat = getSignMaterial();
+  const shader = { ...ShaderLib.standard, uniforms: {} };
+  mat.onBeforeCompile(shader);
+  for (const hook of lettering) assert.ok(shader.fragmentShader.includes(hook), 'street finish hook missing');
+  assert.ok(!shader.fragmentShader.includes('#include <color_fragment>'), 'do not tint the painted panel twice');
+  assert.ok(shader.fragmentShader.includes('textureGrad('), 'stable atlas filtering');
+  assert.ok(shader.vertexShader.includes('vSgAt='), 'keep surface wear fixed to the sign');
   const placements = [[[0,0,0,0,0,0,1,0,0,-1], 0, 4, 1, 1, 2, 1, 0, '서울 f']];
   countSignVerts(placements);
   assert.equal(a.count, 1, 'counting geometry must not rasterise a cold district');

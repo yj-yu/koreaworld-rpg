@@ -16,7 +16,36 @@ const tint = `vec3 fgC = fogColor;
   vec3 hue = sun / max(max(sun.r, sun.g), max(sun.b, 1e-4));
   float ray = max(dot(normalize(-vViewPosition), directionalLights[0].direction), 0.);
   float cone = ray * ray * ray;
+  // Cooler daylight in the middle distance, tapering back to the horizon.
+  // Retain the warm solar halo, nearby signs and unlit night scenes.
+  float sky = smoothstep(.18, .9, sun.b) * smoothstep(.56, .84, hue.b);
+  float veil = sky * (1.-cone) * smoothstep(55., 860., vFogDepth) * (1.-fogFactor);
   fgC = mix(fogColor, min(fogColor * (1.1956 + .3904 * hue), vec3(1.)), .7 * cone * cone);
+  fgC *= 1. + veil * vec3(-.22, -.085, .065);
+  #ifndef FOG_EXP2
+  // Integrate a layer whose aerosol density halves per 330 m of elevation.
+  // Blend the forward Mie lobe with a broad, bluer Rayleigh contribution.
+  // The ordinary weather fog remains the far boundary and night fallback.
+  if(vFogDepth>55. && fogFactor<.999 && sun.r>.14){
+    vec3 sight=normalize(-vViewPosition);
+    float rise=(vec4(sight,0.)*viewMatrix).y;
+    float path=min(length(vViewPosition),fogFar);
+    float h=clamp(rise*path/330.,-10.,10.);
+    float density=exp2(-max(cameraPosition.y,0.)/330.);
+    float column=abs(h)<.01 ? 1.-.34657*h : (1.-exp2(-h))/(.693147*h);
+    float optical=clamp(density*column,.035,1.);
+    float mu=dot(sight,directionalLights[0].direction);
+    float den=1.5329-1.46*mu;
+    float mie=.073/(den*sqrt(den));
+    float blue=.72+.28*mu*mu;
+    float lit=smoothstep(.14,1.8,sun.r);
+    float amount=smoothstep(55.,340.,vFogDepth)*(1.-fogFactor)*lit;
+    float tau=(.14*blue+optical*(.38+.35*min(mie,1.)))*path/max(1.,fogFar);
+    float scatter=amount*(1.-exp2(-2.1*tau));
+    vec3 air=mix(fogColor*vec3(.69,.84,1.09),hue,clamp(mie*.61,.0,.86));
+    gl_FragColor.rgb=mix(gl_FragColor.rgb,air,scatter);
+  }
+  #endif
 }
 #endif`;
 
@@ -86,6 +115,24 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
       assert.ok(data.lake[1].includes(mark+'col=mix('), 'review the existing lake depth');
       data.lake[1] = data.lake[1].replace(mark, mark + lakeDepth);
     }
+    // Let groups of floors outlive individual windows. Use local roof
+    // coordinates so the parapet turns with the instanced block.
+    const profile = '/* distant floors */';
+    data.hlod[0]=data.hlod[0].split(profile)[0]+profile+`
+vRoof=vec3(position.xz+.5,position.y);
+`;
+    data.hlod[1]=data.hlod[1].split(profile)[0]+profile+`
+vec2 roofPixel=max(fwidth(vRoof.xy),vec2(.001));
+float levelPixel=max(hFw.y,.001);
+float groupBand=sin(hP.y*1.49)*(.16+.065*sin(hP.x*.88));
+float ledge=1.-smoothstep(.018,.041+levelPixel,abs(fract(hP.y)-.89));
+float storeys=mix(groupBand,-.35*ledge+.064,hA)*(1.-smoothstep(.8,2.6,levelPixel));
+float roofEdge=min(.5-abs(vRoof.x-.5),.5-abs(vRoof.y-.5));
+float parapet=1.-smoothstep(.015,.035+max(roofPixel.x,roofPixel.y),roofEdge);
+float deck=step(.18,vRoof.x)*step(vRoof.x,.55)*step(.33,vRoof.y)*step(vRoof.y,.64);
+float roofDetail=(1.-smoothstep(.09,.28,max(roofPixel.x,roofPixel.y)))*(.18*parapet-.24*deck);
+diffuseColor.rgb*=1.+mix(roofDetail-.13,storeys,hS)*(1.-uNight);
+`;
     data.ui.fogFragment = fogChunk();
     delete data.ui.sunFog;
     writeFileSync(file,JSON.stringify(data));

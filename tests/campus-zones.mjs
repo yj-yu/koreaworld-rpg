@@ -35,7 +35,10 @@ function checkRoute(zone, gate) {
   return clearance;
 }
 
-const canvas = { fillRect() {}, fillText() {}, strokeRect() {}, createLinearGradient: () => ({ addColorStop() {} }) };
+const canvas = {
+  fillRect() {}, fillText() {}, strokeRect() {}, createLinearGradient: () => ({ addColorStop() {} }),
+  save() {}, translate() {}, scale(x, y) { assert.ok(Number.isFinite(x) && x > 0); assert.equal(y, 1); }, restore() {},
+};
 globalThis.document = { createElement: () => ({ getContext: () => canvas }) };
 globalThis.fetch = async file => ({ ok: true, json: () => json(file) });
 let requests = 0, loaded;

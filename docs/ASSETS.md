@@ -71,6 +71,51 @@ Seoul and regional chunks share three linear WebP maps. Finishes and prop locati
 | `street_pbr.webp` | Asphalt normal X | Asphalt normal Y | Asphalt roughness variation |
 | `street_wear.webp` | [Crack repair](https://3d.freegameui.net/decals/asphalt-crack-sealant-patch) | [Worn pavement](https://3d.freegameui.net/decals/asphalt-wear-crack-oil) | [Wall staining](https://3d.freegameui.net/decals/concrete-wall-aged-combo-moss-crack-waterstain-restaurant-overlay-114022) |
 
+### Scanned surfaces / 실사 기반 지면과 외벽
+
+Two generated 2048 px atlases serve terrain, road and wall shaders. Each 1024 px cell has a 32 px wrap border. `scan_tint.webp` stores relative RGB and cavity shading. `scan_relief.webp` stores OpenGL slopes in red and green and relative roughness in blue. These are linear data maps. The placement of materials, leaf cover and weathering is illustrative.
+
+| Source, [Poly Haven CC0](https://polyhaven.com/license) | Contributors | Cell |
+| --- | --- | --- |
+| [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni | Top left |
+| [Forest Leaves 03](https://polyhaven.com/a/forest_leaves_03) | Dimitrios Savva, Rob Tuytel | Top right |
+| [Asphalt 04](https://polyhaven.com/a/asphalt_04) | Sergej Majboroda, Jenelle van Heerden | Bottom left |
+| [Concrete Wall 006](https://polyhaven.com/a/concrete_wall_006) | Charlotte Baglioni, Dario Barresi | Bottom right |
+
+Run `node scripts/textures/build-surface-scans.mjs` to download and verify the twelve 1K source maps and rebuild the pair. The shared sampler is in `scripts/patches/surface-scans.mjs`. Reapply it with `node scripts/patches/vegetation.mjs --write`, `node scripts/patches/wet-pavement.mjs --write` and `node scripts/patches/exterior-finishes.mjs`. Running `node scripts/textures/build-glass-street.mjs` also stores the existing Jongno day and night elevations in the unused red and blue channels of `wall_rough.webp`, retaining green roughness.
+
+네 종류의 재질을 두 장에 묶어 사용합니다. 원본의 색상 편차와 미세한 음영, 표면 기울기와 거칠기를 함께 보존합니다. 낙엽 분포와 재질 배치는 추정한 모습입니다. 반사 프로브가 닿지 않는 곳에서는 종로 건물 자료로 만든 반사 이미지를 사용합니다.
+
+### Measured daylight and local glazing / 도시 환경광과 창문 반사
+
+Desktop High and Ultra load three additional [Poly Haven CC0](https://polyhaven.com/license) maps with the street lighting pass. Run `node scripts/textures/build-city-light.mjs` to verify the source hashes and rebuild them. No external requests are made by the game for these sources.
+
+| Source | Contributors | Use |
+| --- | --- | --- |
+| [Urban Street 02](https://polyhaven.com/a/urban_street_02) | Andreas Mischok | 1024 × 512 radiance panorama |
+| [Red Brick 03](https://polyhaven.com/a/red_brick_03) | Rob Tuytel | Top left |
+| [Granite Tile](https://polyhaven.com/a/granite_tile) | Charlotte Baglioni | Top right |
+| [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall) | Amal Kumar | Bottom left |
+| [Concrete Wall 007](https://polyhaven.com/a/concrete_wall_007) | Charlotte Baglioni, Rico Cilliers, Dario Barresi | Bottom right |
+
+`urban_light.webp` stores logarithmic radiance from a London street. The environment pass decodes it before convolution. Its intensity and tint follow the weather and daytime preset. The skyline stays local. Four street-level cameras update a 1024 × 256 reflection strip for nearby glazing. This provides an estimate for buildings outside the main view. The water surface and vertical directions keep their existing sky lighting.
+
+`cladding_tint.webp` and `cladding_relief.webp` are shared 3072 × 3072 atlases. Each 2K scan occupies a 1440 px tile with a 48 px wrapping guard. The first stores relative diffuse colour and cavity shading. The second stores OpenGL normal slopes and roughness variation. At full resolution the two GPU textures with mipmaps use about 96 MiB combined. Material selection follows the generated building tag and palette. Floors, shop signs, and glazing keep separate masks.
+
+환경광은 런던에서 촬영된 HDRI를 사용합니다. 가까운 일반 건물의 창에는 게임 내 거리의 네 방향을 번갈아 렌더링해 반영합니다. 외벽 재료와 색은 건물 분류와 색상에 따라 추정했습니다. 각 건물의 실측 자료는 아닙니다.
+
+### Cinematic lighting / 시네마틱 조명
+
+Desktop High and Ultra gather indirect light at 50% and 55% of each output dimension. Cinematic with temporal filtering uses 56.25% and rotates the lighting samples between frames. The scene and final image keep the selected output size. The two RGBA16F history buffers use about 32 MiB at 1920 × 1080. Above 4,194,304 pixels or if either buffer is incomplete, the renderer skips temporal filtering and uses a denser single-frame gather. Camera cuts and projection changes discard history. Moving objects rely on depth and colour rejection, so fast motion can still leave trails.
+
+시네마틱에서는 카메라 움직임을 따라 이전 화면의 빛을 누적합니다. 깊이나 색이 크게 달라지면 이전 값을 제외합니다. 물체별 이동 속도는 추적하지 않아 빠른 움직임에 잔상이 남을 수 있습니다. 두 버퍼의 합이 64 MiB를 넘거나 할당에 실패하면 현재 프레임만 사용합니다. 한강의 물살은 일반 교각 배치와 다리의 굴곡을 이용한 근사치이며 복층교와 불규칙한 구간은 제외했습니다.
+
+### Turf and trees / 잔디와 나무
+
+Run `node scripts/textures/build-turf.mjs` to regenerate `public/textures/turf.webp`. This original procedural 512 px tile covers 2 m. Green stores blade brightness and red and blue encode surface slopes. Run `node scripts/patches/vegetation.mjs --write` to apply the terrain and canopy shader changes. Leaf and twig patterns are generated in `folTex` at runtime.
+
+잔디는 직접 생성한 2 m 반복 무늬입니다. 초록 채널에 풀잎의 밝기를, 빨강과 파랑 채널에 표면 기울기를 저장합니다. 나뭇잎과 잔가지는 게임 실행 중 그립니다. 개별 수종과 지면의 모습은 추정 표현입니다.
+
 ### Exterior finishes / 건물 외벽
 
 The four by four linear atlas uses 256 px cells with a four pixel wrap border. Cells 0 to 9 store luminance detail in red and blue and roughness in green. The last six store decal masks. Facade assignments and weathering are illustrative. Rebuild from the original [CC0](https://3d.freegameui.net/license) PNGs with `node scripts/textures/build-exterior-finishes.mjs <directory>`.
@@ -270,6 +315,47 @@ roughness and night light. The reflected windows and lighting are estimates.
 종로의 두 구역에 배치된 건물로 유리 반사 이미지를 만들었습니다.
 주간 밝기, 표면 거칠기, 야간 밝기를 각각 한 채널에 담았고 창 위치와 조명은 추정입니다.
 
+The [Gangnam reflection builder](../scripts/textures/build-gangnam-reflections.mjs) projects
+the local game models and their base colors onto four street elevations in
+`gangnam_frontage.webp`. The station glass uses these for daytime reflections. Setback
+and light levels are estimates. Moving vehicles and pedestrians are omitted.
+
+강남역 주변 게임 모델의 외관을 도로 네 방향에서 투영해 주간 유리 반사에 사용합니다.
+맞은편 건물까지의 거리와 밝기는 추정치입니다. 이동하는 차량과 사람은 반사에 포함하지 않습니다.
+
+The same builder bakes `gangnam_irradiance.webp` over 480 m around the crossing.
+Its RGB channels store estimated diffuse daylight at 2, 15 and 45 m above
+the intersection. The model samples 32 directions and approximates one
+bounce from the projected facades. Run `node scripts/textures/build-gangnam-reflections.mjs`
+to regenerate both maps.
+
+같은 스크립트로 강남역 교차로 주변 480 m 구간의 간접광 지도도 만듭니다.
+교차로 기준 높이 2, 15, 45 m에서 32방향의 하늘 가림과 건물 외벽에서 한 번
+반사되는 빛을 근사한 값입니다.
+
+### Gangnam media poles / 강남대로 미디어폴
+
+Run `node scripts/gwanghwamun/media-poles.mjs` after rebuilding the Gangnam
+street metadata. The 18 existing placements are estimates. The three LED
+faces and lower kiosk follow the [district description](https://www.gangnam.go.kr/board/B_000031/1072536/view.do?mid=ID01_0313)
+and [installation photos](https://www.veaminteractive.com/portfolio-collections/works/202205-g-light).
+The model, artwork and map rendering are original. No photographs or ads are bundled.
+
+강남대로 메타데이터를 다시 만든 뒤 위 스크립트를 실행합니다. 기존 18곳의 추정 위치를 유지했습니다.
+강남구 설명과 제작사 사진을 참고해 세 면의 LED 화면과 하단 키오스크를 만들었습니다.
+치수는 추정이며, 사진과 광고 원본은 포함하지 않습니다. 지도는 게임 도로와 역 좌표로 그립니다.
+
+### Wet pavement / 젖은 노면
+
+The road shader reuses the four Gangnam elevations above, the standard material's sky radiance
+and the nearest displayed shop bays. The film and rain rings are estimates. They do not
+mirror moving objects. Regenerate with `node scripts/patches/wet-pavement.mjs --write`.
+When changing `rain-rings.mjs`, also regenerate the Han River shader below.
+
+강남역 인근 도로는 위의 건물 외관 자료를 공유합니다. 다른 지역에서도 하늘빛과
+가까운 상가의 점등 정보를 반영합니다. 물의 깊이와 파문은 추정치이며 움직이는
+차량이나 보행자는 비치지 않습니다.
+
 ### Restaurant tables / 식당 상차림
 
 `scripts/bake-restaurant-plates.mjs` makes the nine original dishes in
@@ -279,7 +365,13 @@ These are examples for the simulation. Menu items, prices and portions can diffe
 
 식당 상차림 아홉 가지는 게임용으로 직접 만든 예시입니다. 메뉴와 가격, 그릇과 양은 실제 가게와 다를 수 있습니다.
 
-### Reflections on the Han River / 한강의 야경
+### Reflections on the Han River / 한강의 수면
+
+The river reuses the sky probe from the scene. The bank uses a refracted ray into
+procedural sediment. This is a shallow-water approximation without surveyed bed depths.
+
+한강은 장면에 쓰이는 하늘 반사맵을 공유합니다. 물가의 굴절은 수심을 추정하고
+절차적으로 생성한 강바닥 무늬를 비춰 표현합니다.
 
 The [city's bridge photographs](https://english.seoul.go.kr/night-view-hangang-bridge/) and
 [Banpo Park at night](https://images.squarespace-cdn.com/content/v1/53146b23e4b060dc36b6746a/1569076712420-ZWIDHH5SLFT9EN1438D5/seoul-16-banpo-hangang-park.jpg)

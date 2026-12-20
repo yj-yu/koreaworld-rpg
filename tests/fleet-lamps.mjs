@@ -13,7 +13,8 @@ globalThis.document = {
 const { createFleetManager, setFleetSpecs, loadFleetPack } = await import('../src/fleet/index.js');
 setFleetSpecs(JSON.parse(read('data/world-static.json')).fleetSpecs);
 const pack = await loadFleetPack('models/fleet-pack.fmb');
-const { fleetBrake, fleetNight } = await import('../src/fleet/exterior.js');
+const { fleetBrake, fleetNight, setPlateFinish } = await import('../src/fleet/exterior.js');
+setPlateFinish(JSON.parse(read('data/streamer-shaders.json')).plate);
 globalThis.__game = { env: { tod: 'night' } };
 const car = { pos: new T.Vector3(), yaw: 0 };
 const st = { mode: 'drive', pos: new T.Vector3(), car };
@@ -39,13 +40,29 @@ for (const id of Object.keys(pack.models)) {
       assert.ok(trim.has(vertex(i)), 'taxi headlight separated from fascia at ' + vertex(i));
   }
   const sides = new Set();
+  const plates = new Set(), faces = new Set();
+  let placeholders = 0;
   for (let i = 0; i < position.count; i++) {
     const lens = aCoat.getX(i);
+    if (lens === -7) placeholders++;
+    if (lens <= -8) {
+      const z = position.getZ(i);
+      const code = -lens - 8;
+      plates.add(Math.sign(z) + ':' + code % 4);
+      faces.add(code >> 2);
+      assert.equal(code % 2, +(position.getX(i) * z > 0), id + ' plate reading direction');
+      assert.equal((code >> 2) % 2, +['sedan_mid','truck_1t','ambulance'].includes(id), id + ' yellow plate');
+    }
     if (lens < 3) continue;
     const front = lens % 2;
     assert.ok((front ? 1 : -1) * position.getZ(i) > .55 * spec.length / 2, id + ' lamp on wrong end');
     if (position.getX(i)) sides.add(front + ':' + Math.sign(position.getX(i)));
   }
+  const both = ['sedan_c','sedan_l','sedan_mid','suv_c','suv_mid','kcar_box'].includes(id);
+  const frontOnly = ['truck_1t','ambulance'].includes(id);
+  assert.equal(plates.size, both ? 8 : frontOnly ? 4 : 0, id + ' plate corners');
+  assert.equal(faces.size, +(both || frontOnly), id + ' front and rear series');
+  assert.equal(placeholders, both ? 56 : frontOnly ? 168 : 0, id + ' placeholder vertices');
   assert.equal(sides.size, 4, id + ' front and rear LED coverage');
   assert.equal(pool.visible, false, id + ' reset');
   assert.equal(fleetBrake.value, 0);

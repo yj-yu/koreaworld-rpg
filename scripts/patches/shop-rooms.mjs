@@ -2,6 +2,8 @@
 // Use the existing standard material, its vertex colours and one otherwise
 // unused sampler. The signs remain separate from the glass.
 
+import { localReflection } from './street-facades.mjs';
+
 export function applyShopRooms({ shop, ui }) {
   const glsl = text => text.trim().replace(/^ +/gm, '');
   if (!['shop_rough', 'shop_rooms_albedo'].includes(ui.pbr[2])) throw Error('Shop texture slot changed');
@@ -13,6 +15,9 @@ export function applyShopRooms({ shop, ui }) {
   float shStrip(float d,float radius,float aa){
     return (1.-S(max(0.,radius-aa),radius+aa,abs(d)))*min(1.,radius/aa);
   }
+  uniform sampler2D uBlock;
+  uniform float uWet;
+  ${localReflection}
   `);
 
   // Derivatives always run across an entire pixel quad. Bound the mip footprint
@@ -26,7 +31,8 @@ export function applyShopRooms({ shop, ui }) {
   // and continue across adjacent panes in both winding orders.
   shop[1][1] = glsl(`
   vec3 shFc=vec3(.042,.048,.058),shAccC=vec3(.68,.46,.16),shRoom=vec3(0.);
-  float shLip=0.,shRef=0.,shLamp=0.;
+  float shLip=0.,shRef=0.,shLamp=0.,shFilm=0.;
+  vec3 shStreet=vec3(0.);
   float shAcc=0.,shPan=0.,shFrm=0.,shLtP=0.,shLedOn=1.,shSv=.5,shLvN=0.,shOcc=1.,shG=0.,shF=0.,shK=0.,shTemp=.5;
   #ifdef USE_MAP
   {
@@ -112,17 +118,50 @@ export function applyShopRooms({ shop, ui }) {
       #ifdef USE_ROUGHNESSMAP
       if(fade>.001){
         vec2 cell=vec2(mod(id,3.),4.-floor(id/3.));
+        // A recessed, finite shop bay. The nearest side, floor or ceiling
+        // can occlude the atlas on the back wall. Reuse its padded footprint.
+        float depth=0.,side=0.,floorHit=0.,ceiling=0.;
+        vec2 hit=vec2(px,y);
+        float nearShop=uTrace>1.5?1.-S(.036,.115,fwM):0.;
+        if(nearShop>.001){
+          float back=clamp(bayW*.43,1.25,2.48);
+          vec2 size=vec2(bayW,3.08);
+          vec2 travel=mix(size-hit,hit,step(vec2(0.),slope))/max(abs(slope),vec2(.001));
+          depth=max(0.,min(back,min(travel.x,travel.y)));
+          hit-=depth*slope;
+          float wallHit=1.-S(back-.14,back,depth);
+          side=wallHit*(1.-S(-.08,.08,travel.x-travel.y));
+          floorHit=(wallHit-side)*step(0.,slope.y);
+          ceiling=wallHit-side-floorHit;
+        }
         vec2 par=clamp(slope*vec2(.65/bayW,.24),vec2(-.18,-.12),vec2(.18,.12));
         vec2 span=vec2(.751+.116*h1,.848+.056*h5);
         vec2 local=clamp((vec2(x,(su.y-.074)/.636)-.5)*span+.5,0.,1.);
         span*=1.+par*4.*(2.*local-1.);
         local-=par*4.*local*(1.-local);
+        vec2 rear=clamp(hit/vec2(bayW,3.08),vec2(.035),vec2(.965));
+        local=mix(local,rear,nearShop*.84);
+        span=mix(span,vec2(1.,.88),nearShop);
         if(kind==3?left>.5:h5<.5)local.x=1.-local.x;
         vec2 dim=vec2(864.,800.);
         vec2 uv=(cell*vec2(288.,160.)+6.5+local*vec2(275.,147.))/dim;
         vec2 scale=vec2(275.,147./.636)*span/dim;
         vec2 limit=vec2(5.)/dim;
         vec3 sampleCol=textureGrad(roughnessMap,uv,clamp(dU*scale,-limit,limit),clamp(dV*scale,-limit,limit)).rgb;
+        if(nearShop>.001){
+          float wallBase=1.-S(.09,.13,hit.y);
+          vec3 plaster=mix(vec3(.127,.12,.116),vec3(.32,.29,.25),h8);
+          vec2 joint=abs(fract(vec2(hit.x,depth)/.6+.5)-.5)*.6;
+          float grout=(1.-S(.003,.01+fwM,min(joint.x,joint.y)))*min(1.,.012/fwM);
+          vec3 tiles=plaster*(.46-.22*grout+.19*S(0.,1.,depth));
+          float rail=shStrip(depth-.19,.024,fwM);
+          vec3 lining=plaster*(.58+.34*S(.08,2.7,hit.y))*(1.-.71*wallBase-.29*rail);
+          float strip=shStrip(depth-.88,.065,fwM)*S(.18,.34,min(hit.x,bayW-hit.x));
+          vec3 lid=plaster*.69+vec3(1.,.87,.69)*strip*(.19+shOcc);
+          float shade=.66+.34*S(.0,.36,depth);
+          vec3 interior=sampleCol*(1.-side-floorHit-ceiling)+side*lining+tiles*floorHit+lid*ceiling;
+          sampleCol=mix(sampleCol,interior*shade,nearShop);
+        }
         room=mix(room,sampleCol,fade);
       }
       #endif
@@ -145,6 +184,19 @@ export function applyShopRooms({ shop, ui }) {
         (1.-S(.10,.62,abs(ray.y-1.06)))*(.025+.19*seam));
       vec3 reflection=uSkyTint*(skyline*.38+.26*sky+.072*seam)*(1.-.8*uNight);
       vec3 pane=shRoom*mix(.39,.09,uNight)+reflection*(.26+fresnel*.74+.09*door);
+      if(uTrace>1.5&&fwM<.15){
+        float fadeGlass=1.-S(.045,.15,fwM);
+        float sediment=1.-S(.018,.19,y-skirt);
+        float streak=trH(vec2(floor(px*14.),h8))*(1.-S(.015,.057,fwX));
+        shFilm=clamp(.51*sediment+(.2+.46*uWet)*streak*S(1.2,3.,y),0.,1.)*fadeGlass;
+        float grazing=S(.09,.85,face);
+        float outside=(.27+.61*grazing)*(1.-.54*frost-.39*shFilm);
+        vec3 n=normalize(sN0+sR0*((x-.5)*.014));
+        shStreet=streetReflection(uBlock,vec3(0.),vShW,n,fadeGlass)*outside;
+        shRoom*=1.-.48*grazing*fadeGlass;
+        pane*=1.-.32*grazing*fadeGlass;
+        pane+=vec3(.043,.037,.031)*shFilm;
+      }
       pane=mix(pane,vec3(.285,.315,.326),stripe+frost*.58);
       gc=mix(gc,pane,shG);
     }
@@ -167,7 +219,7 @@ export function applyShopRooms({ shop, ui }) {
   }
   #endif
   `);
-  shop[2][1]='float shFR=mix(mix(.49,.43,shFrm),.59,shPan);roughnessFactor=mix(mix(mix(.52,.86,shK),.33,shG),shFR,shF);';
+  shop[2][1]='float shFR=mix(mix(.49,.43,shFrm),.59,shPan);roughnessFactor=mix(mix(mix(.52,.86,shK),.33+.19*shFilm,shG),shFR,shF);';
   shop[3][1]='float shFM=mix(mix(.28,.56,shFrm),.22,shPan);metalnessFactor=mix(mix(mix(.31,.04,shK),.035,shG),shFM,shF);';
 
   shop[5][1]='radiance*=1.-.8*S(.5,1.,uNight)*shG;\nradiance*=1.-.22*shG*(1.-uNight);';
@@ -186,6 +238,7 @@ export function applyShopRooms({ shop, ui }) {
   `);
   shop[6][1] += '\n' + glsl(`
   #ifdef USE_MAP
+  totalEmissiveRadiance+=shG*shStreet;
   totalEmissiveRadiance+=sG*(shLip*sCol+shRef*vec3(.60,.76,1.));
   if(shG*shOcc>.001&&uNight>.24){
     float amt=shG*shOcc*S(.24,.88,uNight);

@@ -19,18 +19,49 @@ export function hourly(n) {
   const k = OCC.find(([re]) => re.test(n.occupation || ''))?.[1] ?? 1;
   return Math.max(MIN_WAGE, Math.round(payOf(n) * 1e4 / MONTH_H * k / 10) * 10);
 }
+// 예전 저장은 시각을 소수 셋째 자리까지 반올림했다. 경계를 가로지를 때만 최대 1.8초의 오차를 허용한다.
+const EDGE = .000500001;
+function periods(iv) {
+  const out = [];
+  for (const [x, y] of iv.slice().sort((a, b) => a[0] - b[0])) {
+    const last = out.at(-1);
+    if (last && x <= last[1]) last[1] = Math.max(last[1], y);
+    else out.push([x, y]);
+  }
+  return out;
+}
 // 일 칸 동안 직장 둘레에 있던 시간 쌓기. 시계가 크게 뛴 것(택시, 지하철로 건너뛴 시간)은 넣지 않는다
 //   13차 비평: 같은 몸으로 같은 근무에 다시 깃들면 같은 시간을 또 받았다. wk.pd(그날 이미 받은 [시작, 끝] 시각들) 안의 시간은 넣지 않고,
 //   새로 넣은 시간은 wk.iv에 [시작, 끝]으로 모아 받을 때 몸의 임금 칸에 적는다
 export function accrue(wk, h, maxH) {
-  if (Number.isFinite(wk.h)) {
-    const dh = (h - wk.h + 24) % 24, a = wk.h, done = (wk.pd || []).reduce((s, [x, y]) => s + y - x, 0);
-    if (dh > 0 && dh <= 2.5 && !(wk.pd || []).some(([x, y]) => a >= x - 1e-6 && a < y)) {
-      const add = Math.max(0, Math.min(dh, maxH - done - wk.hrs));
-      if (add > 0) { wk.hrs += add; const iv = wk.iv ||= [], l = iv.at(-1); if (l && Math.abs(l[1] - a) < 1e-6) l[1] = a + add; else iv.push([a, a + add]); }
-    }
-  }
+  let a = wk.h;
   wk.h = h;
+  if (!Number.isFinite(a)) return wk;
+  const end = h < a ? h + 24 : h;
+  if (!(end > a && end - a <= 2.5)) return wk;
+  const paid = wk.pd || [], iv = wk.iv ||= [];
+  const cap = maxH - paid.reduce((s, [x, y]) => s + (y - x), 0);
+  // 같은 근무 안에서 시계를 돌렸다면 아직 정산하지 않은 시간도 뺀다.
+  const rewind = iv.length && iv.at(-1)[1] > a;
+  const skip = rewind ? periods([...paid, ...iv]) : paid;
+  function credit(to) {
+    const add = Math.min(to - a, cap - wk.hrs);
+    if (!(add > 0)) return;
+    wk.hrs += add;
+    const last = iv.at(-1);
+    if (last && Math.abs(last[1] - a) < 1e-6) last[1] = a + add;
+    else iv.push([a, a + add]);
+  }
+  // 한 번 갱신할 때 이미 지급한 여러 구간을 지나칠 수 있다. 그 사이 빈 구간만 더한다.
+  for (const [x, y] of skip) {
+    if (y <= a) continue;
+    if (x >= end) break;
+    if (x - a > EDGE) credit(x);
+    a = end - y <= EDGE ? end : y;
+    if (a >= end) break;
+  }
+  credit(end);
+  if (rewind) wk.iv = periods(iv);
   return wk;
 }
 export const XP = { work_focus: 10, commute_transit: 15, home_rest: 10, social_chat: 35, cafe_break: 20, lunch_local: 20, breakfast_local: 20, dinner_local: 20, errand_shop: 25 };
@@ -53,10 +84,10 @@ const rdW = ls => { try { return JSON.parse(ls.getItem(WAGE_KEY) || '{}') || {};
 export function noteAdvance(won, ls = globalThis.localStorage, k, iv) {
   if (!(won > 0) || !ls) return;
   const o = rdW(ls); o.adv = (o.adv || 0) + won;
-  if (k != null && iv?.length) { const p = o.paid ||= {}; p[k] = [...(p[k] || []), ...iv.map(([a, b]) => [+a.toFixed(3), +b.toFixed(3)])]; }
+  if (k != null && iv?.length) { const p = o.paid ||= {}; p[k] = periods([...(p[k] || []), ...iv]); }
   try { ls.setItem(WAGE_KEY, JSON.stringify(o)); } catch {}
 }
-export const paidIv = (k, ls = globalThis.localStorage) => (ls && rdW(ls).paid?.[k]) || [];
+export const paidIv = (k, ls = globalThis.localStorage) => periods((ls && rdW(ls).paid?.[k]) || []);
 export function newWageDay(ls = globalThis.localStorage) {
   const o = ls && rdW(ls); if (!o?.paid) return;
   delete o.paid; try { ls.setItem(WAGE_KEY, JSON.stringify(o)); } catch {}

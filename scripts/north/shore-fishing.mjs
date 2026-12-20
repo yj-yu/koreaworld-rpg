@@ -4,7 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import { pathToFileURL } from 'node:url';
-import { portraitParts } from './park-portrait.mjs';
+import { portraitParts, packFigureRow } from './park-portrait.mjs';
 
 const {sin,cos,PI}=Math, sides=[-1,1];
 const cloth=1, shade=2, trim=3, trousers=4, hat=5, pocket=6, fold=7;
@@ -167,13 +167,14 @@ export function bakeAnglers(){
   if(palette.length>64 || tri.length>65535 || n>65535 || n*3!==pos.length ||
     !pos.every(v=>Number.isFinite(v)&&Math.abs(v)<8))throw Error('Invalid pier character');
   const out=Buffer.alloc(16+palette.length*4+2*tri.length+8*n);
-  let at=out.write('KPF1');
+  let at=out.write('KPF2');
   for(const q of [n,tri.length,common,seated,palette.length,0])at=out.writeUInt16LE(q,at);
   for(const c of palette)at=out.writeUInt32LE(c,at);
   for(const i of tri)at=out.writeUInt16LE(i,at);
   for(const v of pos)at=out.writeInt16LE(Math.round(1000*v),at);
   for(const c of colors)at=out.writeUInt8(palette.indexOf(c),at);
   for(const joint of joints)at=out.writeUInt8(joint,at);
+  packFigureRow(out,16+palette.length*4,n,tri.length);
   return deflateRawSync(out,{level:9});
 }
 if(process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url){

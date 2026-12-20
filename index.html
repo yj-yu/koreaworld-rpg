@@ -636,7 +636,7 @@
         <div class="ui-row"><div><b id="pref-7">몰입 모드</b><small class="uc-kb">F4 또는 Esc로 화면 표시 복원</small><small class="uc-tc">화면을 한 번 탭해 표시 복원</small></div><button type="button" class="ui-b" data-a="immerse">화면 숨기기</button></div>
       </section>
       <section><h3>그래픽과 소리</h3>
-        <div class="ui-row"><div><b id="pref-1">그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button><button type="button" data-v="ultra" class="ui-app-only">최고</button></div></div>
+        <div class="ui-row"><div><b id="pref-1">그래픽 화질</b><small>자동은 끊기면 알아서 낮춥니다</small><small id="pref-traffic" hidden></small><small class="ui-kb-only" id="cinema-hint" hidden>반사와 조명이 정교해져 GPU 사용량이 늘어납니다</small></div><div class="ui-seg" data-s="q"><button type="button" data-v="">자동</button><button type="button" data-v="low">낮음</button><button type="button" data-v="med">보통</button><button type="button" data-v="high">높음</button><button type="button" data-v="ultra" class="ui-app-only">최고</button><button type="button" class="ui-kb-only" data-v="cinematic">시네마틱</button></div></div>
         <div class="ui-row" id="ui-sky" hidden>
           <div><b id="pref-2">시간대 고정</b><small>혼자 할 때 하늘과 조명을 고정합니다. 시민의 일과는 계속됩니다.</small></div>
           <div class="ui-seg" role="group" aria-label="시간대 고정">
@@ -789,7 +789,9 @@
       const ctaEl = document.querySelector('.ld-cta'), newBtn = document.getElementById('start-new');
       const esc0 = t => String(t ?? '').replace(/[&<>"]/g, c => '&#' + c.charCodeAt(0) + ';');
       const hm = h => Math.floor(h) + ':' + String(Math.floor((h % 1) * 60)).padStart(2, '0');
-      const stLabel = () => { if (bs?.cont) stBtn.innerHTML = '<span>이어서 살기:</span> <span data-pn>' + esc0(bs.nm) + '</span> (<span data-pl>' + esc0(bs.pl || '') + '</span>, ' + hm(bs.h) + ')'; else stBtn.textContent = '누군가의 하루 살아보기'; ctaEl?.classList.toggle('cont', !!bs?.cont); };
+      // 22차 비평: 영어 화면의 자리는 HUD처럼 작은 단위부터 쉼표로 ('Yeon-dong, Jeju-si'). 한국어는 그대로 '제주시 연동'
+      const plH = pl => { const w = String(pl || '').trim().split(/\s+/).filter(Boolean); return (window.__i18n?.on && w.length > 1 && w.every(x => /(?:시|군|구|읍|면|동|리|가)$/.test(x)) ? w.slice().reverse() : [w.join(' ')]).map(x => '<span data-pl>' + esc0(x) + '</span>').join(', '); };
+      const stLabel = () => { if (bs?.cont) stBtn.innerHTML = '<span>이어서 살기:</span> <span data-pn>' + esc0(bs.nm) + '</span> (' + plH(bs.pl) + ', ' + hm(bs.h) + ')'; else stBtn.textContent = '누군가의 하루 살아보기'; ctaEl?.classList.toggle('cont', !!bs?.cont); };
       if (!navigator.webdriver && qp0.get('spawn') !== 'default' && !qp0.get('lat')) {
         // 풀 받기가 5초를 넘으면(느린 휴대폰 망) 부팅은 서울대입구역으로 먼저 가고, 풀이 늦게 오면 그때 시민을 골라 고르기 칸을 띄운다
         // (main.js가 window.__bootSpawn을 시작 버튼 때 다시 읽고, npc-spawn.js가 그 사람의 역 출구로 옮긴다)

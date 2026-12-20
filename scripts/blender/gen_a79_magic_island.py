@@ -254,7 +254,21 @@ def rides(data, facade, roof, steel, glow, color):
     # The western station shell is already streamed. Add its ribbed dome
     # and four lantern turrets, without inventing a circular coaster track.
     x, z = pos["n4681289893"]
-    facade.frustum(x, 7, z, 9.5, 9.5, 9.6, 0xb6a07b, segs=24)
+    # The streamed 12 m station sits on an average DEM of 13.29 m,
+    # relative to this model's 11.6 m origin. Seat the drum on its roof.
+    # The footprint narrows at the lake. A stepped soffit closes the overhang.
+    seat = 13.62
+    facade.frustum(x, seat, z, 8.6, 10, .48, 0x8b7560, segs=24, cap_top=False)
+    roof.frustum(x, 14.10, z, 10, 10, .23, TRIM, segs=24)
+    facade.frustum(x, 14.33, z, 9.5, 9.5, 2.27, 0xb6a07b, segs=24, cap_top=False)
+    for i in range(24):
+        if i % 6 in (0, 5):
+            continue  # behind the lantern turrets
+        def bay(t, h):
+            a = (i + t) * math.pi / 12
+            return x + 9.49 * math.cos(a), h, z + 9.49 * math.sin(a)
+        facade.quad(bay(.9, 14.6), bay(.1, 14.6), bay(.1, 16.32), bay(.9, 16.32), DAY_WINDOW)
+        steel.beam(bay(.5, 14.6), bay(.5, 16.32), .085, .085, TRIM)
     roof.frustum(x, 16.6, z, 9.8, 9.8, .73, TRIM, segs=24)
     roof.frustum(x, 17.33, z, 9.45, 8, 3.57, 0x778783, segs=24)
     roof.frustum(x, 20.9, z, 8, 4.1, 3.8, 0x8b9f98, segs=24)
@@ -267,7 +281,8 @@ def rides(data, facade, roof, steel, glow, color):
         roof.beam(b, c, .23, .25, 0xc5b389)
         if k%4 == 0:
             px, pz = x+9.3*u,z+9.3*v
-            facade.frustum(px, 7, pz, 2.1, 2.1, 12, TRIM)
+            facade.frustum(px, seat, pz, 1.45, 2.1, .71, 0x99836b)
+            facade.frustum(px, 14.33, pz, 2.1, 2.1, 4.67, TRIM)
             roof.frustum(px, 19, pz, 2.45, .46, 3, 0x617c7d)
 
 

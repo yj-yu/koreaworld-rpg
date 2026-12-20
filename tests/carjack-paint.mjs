@@ -21,6 +21,7 @@ const st = { pos:new THREE.Vector3(), mode:'walk', vy:0, yaw:0, onGround:true, c
   car:{pos:new THREE.Vector3(100,0,100),yaw:0,speed:0} };
 const opts = { scene, st, heightAt:()=>0, coverAt:()=>0, coll:{push:()=>null,roadAt:()=>0} };
 setFleetSpecs(WORLD_STATIC.fleetSpecs);
+(await import('../src/fleet/exterior.js')).setPlateFinish(JSON.parse(read('data/streamer-shaders.json')).plate);
 setTrafficMeta(JSON.parse(read('data/traffic-meta.json')));
 await loadTrafficPack('models/traffic-pack.fmb');
 const busGeo=(await loadGlbGeometries('models/seoul-bus.glb')).bus;
@@ -66,6 +67,7 @@ const color=(m,slot=0)=>{const c=new THREE.Color();m.getColorAt(slot,c);return c
 const sig=m=>m.geometry.attributes.aSig.array[0];
 const model=()=>fleet.root.children.find(o=>o.userData.fleetId===fleet.currentId);
 function verify(ag,m,source=ag.im.rIM,row=ag.slot) {
+  if (ag.kind === 'sedan') assert.ok(source.geometry.attributes.aCoat.array.includes(-7));
   assert.equal(fleet.currentId, ag.kind==='ambulance' ? 'ambulance' : ag.model);
   assert.equal(model().visible,false);
   assert.ok(m.visible && m.count===1 && m.rotation.y===Math.PI);

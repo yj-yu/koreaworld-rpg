@@ -428,8 +428,10 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
 
   // 화면 틀
   const root = $('ph') || mkEl('div', { id: 'ph', inert: true }, D.body);
-  root.innerHTML = '<div class=ph-b><div class=ph-s><div class=ph-st><span></span><span><svg width="18" height="13" viewBox="0 0 18 13" fill="currentColor"><path d="M0 13V9h3v4zm4 0V6h3v7zm4 0V3h3v10zm4 0V0h3v13z"/></svg> 5G <svg width="23" height="12" fill="currentColor"><rect x=".5" y=".5" width="19" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2" y="2" width="15" height="8" rx="2"/><path d="M21 4h2v4h-2z"/></svg></span></div><div class=ph-nt role=status></div><div class=ph-v></div><div class=ph-hb></div></div></div>';
+  root.innerHTML = '<div class=ph-b><div class=ph-s><div class=ph-st><span></span><span><svg width="18" height="13" viewBox="0 0 18 13" fill="currentColor"><path d="M0 13V9h3v4zm4 0V6h3v7zm4 0V3h3v10zm4 0V0h3v13z"/></svg> 5G <svg width="23" height="12" fill="currentColor"><rect x=".5" y=".5" width="19" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2" y="2" width="15" height="8" rx="2"/><path d="M21 4h2v4h-2z"/></svg></span></div><div class=ph-pl aria-live=off></div><div class=ph-nt role=status></div><div class=ph-v></div><div class=ph-hb></div></div></div>';
   const scr = root.querySelector('.ph-s'), view = root.querySelector('.ph-v'), tm = root.querySelector('.ph-st span');
+  // 22차 비평: 폰에서 폰 화면이 장소 카드(#where)를 덮어 지금 자리가 안 보였다. 폰(터치)에서는 상태 표시줄 아래 한 줄로 늘 보인다
+  const plEl = root.querySelector('.ph-pl'), placeLine = () => { if (!plEl) return; const t = (D.getElementById('where')?.textContent || '').replace(/\s+/g, ' ').trim(); if (plEl.textContent !== t) plEl.textContent = t; };
   let open = false, cur = null, acts = [], q = '';
   const A = fn => (acts.push(fn), acts.length - 1);
   const btn = (l, fn, c = '', dis) => `<button class="btn ${c}" data-k=${A(fn)}${dis ? ' disabled' : ''}>${l}</button>`;
@@ -1316,7 +1318,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
   function toggle(on = !open) {
     const id = ++stowId;
     if (on) root.classList.remove('stowing');
-    open = on; root.inert = !open; root.classList.toggle('on', open); D.body.classList.toggle('ui-modal', open);
+    open = on; if (on) placeLine(); root.inert = !open; root.classList.toggle('on', open); D.body.classList.toggle('ui-modal', open);
     if (open) {
       D.exitPointerLock?.(); if (G.interact?.open) G.interact.close(); // 택시, 가게 창이 열린 채 폰이 위에 겹쳐 떠서 창이 둘이 되던 것
       // 통신사 가입 선물은 플레이어(신)에게 한 번만: 표시는 신 저장소(__god.s.gift)에. 몸마다 폰 저장소가 바뀌어 몸을 옮길 때마다 받던 것 (7차 비평)
@@ -1559,7 +1561,7 @@ export async function createPhone({ G, THREE, assetUrl = U, toast, safeTeleport,
     sec();
   }, 100);
   function sec() {
-    tm.textContent = kst();
+    tm.textContent = kst(); if (open) placeLine();
     const clock = open && !cur && view.querySelector('.ph-local strong');
     if (clock) clock.textContent = tm.textContent;
     if (open && (/sub|bus|bike|taxi|food/.test(cur) || ext[cur]?.live)) refresh();

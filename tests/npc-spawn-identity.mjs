@@ -203,8 +203,11 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
     if (ms === 1000) household.resolve(fn);
     return track(fn);
   };
-  const changed = [];
-  globalThis.dispatchEvent = e => { if (e.type === 'koop:body') changed.push(e.detail.id); };
+  const changed = [], possessed = Promise.withResolvers();
+  globalThis.dispatchEvent = e => {
+    if (e.type === 'koop:body') changed.push(e.detail.id);
+    if (e.type === 'koop:act' && e.detail.fx === 'possess') possessed.resolve(e.detail);
+  };
   document.getElementById = id => id === 'start' ? { addEventListener() {} } : null;
   globalThis.localStorage = {
     getItem(k) { return this[k] ?? null; }, setItem(k, v) { this[k] = String(v); }, removeItem(k) { delete this[k]; },
@@ -213,11 +216,13 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
   globalThis.__game = { avatar: { apply: p => applied.push(p) } };
   const { create } = await import('../public/npc/npc-ui.js');
   const S = { open: false };
+  const remembered = { soc: 43, ene: 72, fun: 56, hun: 87, hyg: 65 };
   const ui = create({
     S, KEY: 'test', T: { soc: { tp: [] } }, ui: { ir: [], st: [], lv: {} },
     drawerEl: {}, NID: [], getKey() {}, el: () => ({}), esc: s => s, fmtTpl: s => s,
     toX: x => x, toZ: z => z, onToast: s => warnings.push(s),
-    isKid: n => n.age < 18, effH: () => 12, ldJ: () => null, cls() {},
+    isKid: n => n.age < 18, effH: () => 12, cls() {},
+    ldJ: key => key === 'seoulworld-rpg.needs.v1' ? { [selected.uuid]: { t: Date.now(), n: remembered } } : null,
   });
   const me = { ...selected, profile: { face: 1 } };
   // Cancel while the dynamic body module is loading. No temporary wallet swaps.
@@ -226,7 +231,28 @@ console.log('[PASS] Spawn identity, unavailable plans, handoff, stale and active
   await pending;
   assert.deepEqual(changed, []);
   const body = await import('../public/god/body.js');
-  await ui.liveAs(me, 1);
+  // Body selection must still reach the life module when the optional
+  // psychology data is offline. Wait for the real asynchronous event.
+  const fetchAsset = globalThis.fetch;
+  let unavailable = false;
+  globalThis.fetch = async url => {
+    if (String(url).endsWith('/npc/stories.json')) return { json: async () => data('stories') };
+    if (String(url).endsWith('/npc/psyche.json')) unavailable = true;
+    throw Error('offline');
+  };
+  __game.life = {};
+  try {
+    await ui.liveAs(me, 1);
+    const event = await possessed.promise;
+    assert.ok(unavailable);
+    assert.equal(event.t, '');
+    assert.equal(event.quiet, true);
+    assert.deepEqual(event.need, remembered);
+    assert.notEqual(event.need, remembered, 'life must get a copy of stored needs');
+  } finally {
+    globalThis.fetch = fetchAsset;
+    delete __game.life;
+  }
   assert.equal(body.current(), me.uuid);
   assert.equal(ui.life?.n, me);
   const life = ui.life;

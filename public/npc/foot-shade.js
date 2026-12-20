@@ -1,11 +1,11 @@
-// One batch for the nearby ground contacts when the real shadow map is off.
+// One batch for nearby ground contacts. Only cast a directional shadow without shadow maps.
 // Soft ellipses approximate the footprint and a short cast shadow.
 // Keep them short on hills. A jump softens the contact without lifting it.
 const LIMIT = 24, RANGE = 18, FADE = 13;
 // Forward sole centres (cm) for a 1.70 m citizen. Nine baked walking clips
 // use the same phase. The opposite shoe trails by half a cycle.
 const STEP = [26,28,19,9,-3,-14,-26,-31,-39,-47,-44,-31,-14,4,14,24];
-export function footShade(T, scene, fitted) {
+export function footShade(T, scene, fitted, street = false) {
   const sun = scene.children.find(o => o.isDirectionalLight);
   const size = 32, rgba = new Uint8Array(size * size * 4).fill(255);
   for (let i = 0; i < size * size; i++) {
@@ -15,7 +15,7 @@ export function footShade(T, scene, fitted) {
   const map = new T.DataTexture(rgba,size,size);
   map.magFilter = map.minFilter = T.LinearFilter;
   map.needsUpdate = true;
-  const geo = new T.BufferGeometry(), quads = LIMIT * 2;
+  const geo = new T.BufferGeometry(), quads = LIMIT * 2 + (street ? 64 : 0);
   const xyz = new T.BufferAttribute(new Float32Array(quads*12),3).setUsage(T.DynamicDrawUsage);
   const tint = new T.BufferAttribute(new Uint8Array(quads*16).fill(255),4,true).setUsage(T.DynamicDrawUsage);
   const uv = new Float32Array(quads*8), indices = [];
@@ -103,17 +103,39 @@ export function footShade(T, scene, fitted) {
       ellipse(x+ux*d,y,z+uz*d,.45*r,d+.34*r,strength*alpha);
     }
   }
-  function update(actors, player, showPlayer, night, overcast) {
+  // Reuse the visible vehicle transform, including bank and pitch. Never
+  // project through a bridge or attach an ellipse to an airborne car.
+  function chassis(m,k,wid,len,player) {
+    const x = m[k+12], y = m[k+13], z = m[k+14];
+    const d = (x-player.x)**2 + (z-player.z)**2;
+    if (!(d < 36*36 && Math.abs(y-player.y)<9) || m[k+5] < .85) return;
+    const i = count*4, w = wid*.78, l = len*.75;
+    for (let j=0; j<4; j++) {
+      const a = (j===0 || j===3) ? -w : w, b = j<2 ? -l : l;
+      xyz.setXYZ(i+j,x+a*m[k]+b*m[k+8],y+.032+a*m[k+1]+b*m[k+9],z+a*m[k+2]+b*m[k+10]);
+      tint.array[(i+j)*4+3] = Math.round(174*Math.min(1,(1296-d)/620));
+    }
+    count++;
+  }
+  function vehicles(list,player) {
+    if (!list) return;
+    for (const car of list) {
+      if (count >= quads) break;
+      if (!(car.active || car.parked) || car.skid?.height || car.skid?.tip || !car.im || !(car.wid > 0 && car.len > 0)) continue;
+      chassis(car.im.instanceMatrix.array,car.slot*16,car.wid,car.len,player);
+    }
+  }
+  function update(actors, player, showPlayer, night, overcast, game, crowd) {
     count = 0;
-    if (!sun || sun.castShadow) return hide();
+    if (!sun) return hide();
     const p = sun.position, t = sun.target.position;
     const dx = t.x-p.x, dz = t.z-p.z, len = Math.hypot(dx,dz);
     ux = len ? dx/len : 0; uz = len ? dz/len : 1;
     reach = len ? Math.min(.52,.42*len/Math.max(1,p.y-t.y)) : 0;
-    strength = !night && len && p.y > t.y ? .34 * (1-Math.min(1,overcast)) : 0;
+    strength = !sun.castShadow && !night && len && p.y > t.y ? .34 * (1-Math.min(1,overcast)) : 0;
     // Reserve the soft footprint first, then spend the remaining quads
     // on close shoe contacts and short casts. Never grow the batch.
-    spare = quads - Math.min(LIMIT, actors.length + (showPlayer ? 1 : 0));
+    spare = LIMIT * 2 - Math.min(LIMIT, actors.length + (showPlayer ? 1 : 0));
     let remaining = LIMIT;
     if (showPlayer) { feet(player.x,player.y+.02,player.z,1.7,1); remaining--; }
     for (const a of actors) {
@@ -132,7 +154,27 @@ export function footShade(T, scene, fitted) {
       }
       feet(a.x,y+.02,a.z,a.hM,Math.min(1,(RANGE*RANGE-d)/(RANGE*RANGE-FADE*FADE)) * (1 - Math.min(.8,lift*3)),a,detail);
     }
+    if (street) {
+      // The ambient tier already publishes nearby walkers for avoidance.
+      // Reuse that list and fade with the body, without a second crowd scan.
+      const limit = count+24;
+      if (crowd) for (const a of crowd) {
+        if (count >= limit) break;
+        const d = (a.x-player.x)**2+(a.z-player.z)**2;
+        if (d < RANGE*RANGE) ellipse(a.x,a.y+.02,a.z,.45,.39,
+          .52*a.shade*Math.min(1,d,(RANGE*RANGE-d)/(RANGE*RANGE-FADE*FADE)));
+      }
+      const fleet = game?.fleet, car = game?.st?.car, body = fleet?.root;
+      if (body?.visible && !fleet.isAircraft && car && !car.impactAir && !car.vy && fleet.currentSpec) {
+        body.updateMatrix();
+        chassis(body.matrix.elements,0,fleet.currentSpec.width,fleet.currentSpec.length,player);
+      }
+      vehicles(game?.traffic?.parked,player);
+      vehicles(game?.traffic?.agents,player);
+    }
     if (!count) return hide();
+    // Shadow maps already carry the broad penumbra.
+    mat.opacity = sun.castShadow ? .76 : 1;
     geo.setDrawRange(0,count*6);
     xyz.needsUpdate = tint.needsUpdate = true;
     mesh.visible = true;

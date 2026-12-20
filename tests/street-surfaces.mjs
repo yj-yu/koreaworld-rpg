@@ -27,6 +27,12 @@ assert.match(road.roughnessmap_fragment, /#ifdef USE_ROUGHNESSMAP\s+stPbr=\(texe
 assert.ok(streamer.includes("['worldpos_vertex', SH.misc.gl[5]]"));
 assert.ok(streamer.includes('meta.kr') && !streamer.includes('uStreetCenter'));
 assert.ok(road.color_fragment.includes('seed=mod(floor(cell),1024.)'));
+// Repairs share the existing wear mask. Keep the paint and manhole exclusions
+// and perturb the banked road normal using the same packed material sample.
+assert.match(road.color_fragment, /stRepair=stNear.*\s+stWear=stRepair/);
+assert.ok(road.color_fragment.includes('stRoad*=1.-anyP;') && road.color_fragment.includes('stRoad*=1.-mhM;'));
+assert.match(road.roughnessmap_fragment, /polish=.*rdWt.*stRepair/);
+assert.match(road.normal_fragment_maps, /bump-normal\*dot\(bump,normal\)/);
 assert.ok(sh.terrain[1].includes('vTrL.xz*vec2(.5,-.5)') && sh.terrain[1].includes('uF*(1.-tAs)'));
 assert.ok(sh.wall[1][1].includes('dot(vR01L.xz,stAxis)') && sh.wall[1][1].includes('wD>.5&&wWm<.99&&uExterior>.5'));
 assert.ok(sh.wall[1][1].includes('stBase<3.6') && sh.wall[1][1].includes('mod(floor(q.x),2048.)'));

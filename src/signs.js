@@ -41,7 +41,7 @@ vec3 sgEm=vec3(0.),sgNrmW=vec3(0.);
   vec2 cIdx=floor(vMapUv*uSgGrid),cOrg=cIdx/uSgGrid,cSz=1./uSgGrid;
   vec2 cLoc=(vMapUv-cOrg)*uSgGrid;
   vec2 uvMin=cOrg+cSz*vec2(.011,.042),uvMax=cOrg+cSz*vec2(.989,.958);
-  vec4 meta=texture2D(map,cOrg+cSz*vec2(.004,.016));
+  vec4 meta=textureLod(map,cOrg+cSz*vec2(.004,.016),0.);
   bool isBar=meta.a<.25,isHalo=meta.a>.72;
   bool isSide=cLoc.x<.009||cLoc.x>.991||cLoc.y<.035||cLoc.y>.965;
   float glow=max(emissive.r,max(emissive.g,emissive.b));
@@ -70,12 +70,12 @@ vec3 sgEm=vec3(0.),sgNrmW=vec3(0.);
       float capEdge=smoothstep(thr,thr+.15,s0.a);
       vec3 capCol=isHalo?vec3(.48,.41,.29):vec3(.24,.27,.33);
       vec3 col=mix(capCol,faceRgb,capEdge);
-      float topBev=smoothstep(.65,.2,cLoc.y)*.06;
-      diffuseColor=vec4(col+topBev*(1.-nK),1.);
-      sgRough=isHalo?.28:.18;
+      float topBev=(1.-smoothstep(.2,.65,cLoc.y))*.042;
+      diffuseColor=vec4(col*vec3(.83,.815,.78)+topBev*(1.-nK),1.);
+      sgRough=isHalo?.38:.35;
       sgMetal=isHalo?.60:.08;
       if(glow>.09){
-        float emF=isHalo?.42:(isLtPanel?.14:1.85);
+        float emF=isHalo?.42:(isLtPanel?.12:1.19);
         sgEm=faceRgb*glow*emF*mix(.50,1.,capEdge);
       }
     }else{
@@ -186,7 +186,7 @@ function makeSignMaterial(tex, cols, rows, em = .08, depthUv = [.032, .118]) {
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nif(dot(sgNrmW,sgNrmW)>.1)normal=normalize((viewMatrix*vec4(sgNrmW,0.)).xyz);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance=sgEm;');
   };
-  mat.customProgramCacheKey = () => 'sg3d1';
+  mat.customProgramCacheKey = () => 'sg3d2';
   mat.userData.uSgGrid = uGrid;
   mat.userData.uSgDepth = uDepth;
   return mat;
@@ -843,7 +843,7 @@ export function bakeGlyphSign(B, it, atlas) {
     const fc = sp?.co ? lin(sp.co[k]) : faceC, sc = sp?.co ? lin(sp.co[k], .28) : sideC;
     quad(B, cx, cz, nx, nz, layers[0], qx0, qx1, qy0, qy1, _uv, fc, em);
     quad(B, cx, cz, nx, nz, layers[1], qx0, qx1, qy0, qy1, _uv, sc, 0);
-    quad(B, cx, cz, nx, nz, layers[2], qx0, qx1, qy0, qy1, _uv, sc, 0);
+    quad(B, cx, cz, nx, nz, layers[2], qx0, qx1, qy0 - .009, qy1 - .009, _uv, sc, 0);
   }
 }
 
@@ -982,8 +982,8 @@ export function buildSignChunkMesh(shops, heightAt, em = .08, ctx = null) {
 function makeSignTexture(canvas) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.flipY = tex.generateMipmaps = false;
-  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.flipY = false;
+  tex.anisotropy = 4;
   return tex;
 }
 

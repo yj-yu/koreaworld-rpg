@@ -2116,6 +2116,7 @@ export function createNpcManager(
       const gx = S.x[i], gz = S.z[i]; if (abs(gx - px) > 60 || abs(gz - pz) > 60) continue;
       const g = ambGhP[i] ||= { x: 0, y: 0, z: 0 }; g.x = gx; g.y = S.y[i]; g.z = gz;
       const w = g._walk, mv = S.st[i] === WK || S.st[i] === CR; if (w) { w.intentX = mv ? sin(S.yaw[i]) : 0; w.intentZ = mv ? cos(S.yaw[i]) : 0; }
+      g.shade = S.fade[i];
       ambGh.push(g);
     }
   }
@@ -2497,10 +2498,15 @@ export function createNpcManager(
     const wxm = weather?.mode, icy = !!weather?.icy, snowL = (weather?.snowCover ?? 0) >= 1 /* 3 cm 넘게 쌓인 눈길도 조심조심(추정) */, late = h >= 23 || h < 5, wxS = (isR ? .18 : wxm === 'snow' ? .25 : wxm === 'wind' ? .15 : 0) + (late ? .12 : 0) + coldS, wxW = wxWalk(isR, wxm, icy, snowL), wxV = (wxW === 1 ? tempWalk(weather?.liveData?.tempC) : wxW) * (late ? .94 : 1);
     const acc = a => (a.hl ? NCOL[0] : a.talkT > 0 ? NCOL[1] : a.specT > 0 ? NCOL[2] : at && !a.isCrowd && social.hasTopic(a.npc.uuid, at) ? NCOL[3] : 0);
 
-    for (const a of all) {
+    // Special cases in the frame scheduler should not deoptimize the
+    // per-person loop. Step in order so companions see the same positions
+    // and the closest interaction target still wins ties.
+    for (const a of all) stepActor(a);
+
+    function stepActor(a) {
       a._gy = null;
-      const cr = !!a.isCrowd; if (a.ab) continue;
-      const slot = slots.get(a.arch); if (!slot || slot.n >= MAX_VIS || slot.c.k >= slot.cap) continue;
+      const cr = !!a.isCrowd; if (a.ab) return;
+      const slot = slots.get(a.arch); if (!slot || slot.n >= MAX_VIS || slot.c.k >= slot.cap) return;
       const dp = hy(a.x - px, ((a.y ?? py) - (playerPos.y ?? py)) * 2.2, a.z - pz);
       for (let i = 12; i < 15; i++) if (a[NK[i]] > 0) a[NK[i]] = max(0, a[NK[i]] - dt);
       if (a.chatGap > 0) a.chatGap -= dt;
@@ -2924,57 +2930,14 @@ export function createNpcManager(
       const col = acc(a), k = slot.c.k++; slot.n++;
       if (a.buskLift) gy += a.buskLift;
       a._gy = gy; a._idx = k;
-      // Upright walkers only rotate about Y. Keep the full YXZ transform for a fall.
-      const width = a.hs * (a.wf || 1);
-      if (a.kdT > 0) {
-        o3.position.set(a.x, gy, a.z); o3.rotation.set(a.kdR, a.yaw, 0);
-        o3.scale.set(width, a.hs, width); o3.updateMatrix();
-      } else if (a.tps && !a.sit) { // 한잔한 사람: 발을 축으로 몸이 좌우로 천천히 흔들린다
-        o3.position.set(a.x, gy, a.z); o3.rotation.set(0, a.yaw, .05 * sin(simT * 1.6 + (a.hs0 & 63)), 'YXZ');
-        o3.scale.set(width, a.hs, width); o3.updateMatrix();
-      } else {
-        const c = cos(a.yaw) * width, s = sin(a.yaw) * width;
-        o3.matrix.set(c, 0, s, a.x, 0, a.hs, 0, gy, -s, 0, c, a.z, 0, 0, 0, 1);
-      }
-      slot.m.setMatrixAt(k, o3.matrix);
-      const base = baseColor(a.c);
-      slot.m.setColorAt(k, col ? tmpCol.copy(base).lerp(accCol.setHex(col), nc || hl ? .2 + .07 * sn6 : .16) : base); if (slot.l && a.lk) slot.l.set(a.lk, k * 3);
+      writePose(a, slot, k, gy, col, nc || hl);
       // 고개 돌리기: 걸어서 6.5m 안으로 지나가는 플레이어를 앞쪽에서 1.6초쯤 힐끗 보고 고개를 되돌린다(말 거는 상대면 계속 본다).
       // 사람마다 보는 성향이 다르고(아이는 더 자주), 걷다가 가끔 옆 가게 쪽도 본다
-      let ht = 0; a.chat = 0;
       const greeting = a.stall && a._cid === a.stall && a.nodAt > simT - .82;
       // Meet the visitor's eyes, glance toward the forecourt and look back.
       const point = a.plazaLook && simT - a.plazaLook.at > .75 && simT - a.plazaLook.at < 1.7 && a.plazaLook;
       const partner = tk || arriving || glance || greeting || (onBench && hl) ? playerPos : nc || gr || a.st?.peer || point;
-      if (a.st?.peer && !mv) a.chat = 1;
-      if (partner && (!a.sit || onBench)) {
-        if (onBench) a.chat = 1;
-        const r = atan2(partner.x - a.x, partner.z - a.z) - a.yaw;
-        ht = cl(atan2(sin(r), cos(r)), -1.05, 1.05);
-      } else if (walking && dp < 6.5 && !a.sit) {
-        const r = atan2(px - a.x, pz - a.z) - a.yaw, rr = atan2(sin(r), cos(r));
-        a.gzT = (a.gzT || 0) + dt;
-        const quietNod = a.bondLeave && a.nodAt > simT - .64;
-        if (abs(rr) < 1.9 && (hl || nc || a.gm > simT || quietNod || a.spT > simT - 1.6 || (a.gzT < 1.6 + (a.hs0 & 3) * .3 && ((a.hs0 >>> 5) % 10) < (a.npc && isKid(a.npc) ? 8 : cl(6 + round((a.b5?.[2] || 0) * 1.5), 2, 9))))) ht = cl(rr, -1.05, 1.05);
-      } else if (a.fr > simT - 5 || a.bkT > simT - 2) { const r = atan2(px - a.x, pz - a.z) - a.yaw; ht = cl(atan2(sin(r), cos(r)), -1.05, 1.05);
-      } else {
-        if (dp > 9) a.gzT = 0;
-        // 같이 걷는 일행(동료, 친구, 보호자와 아이): 몇 초마다 서로 쳐다보며 이야기하고 웃는다. 상대도 이쪽을 돌아본다
-        const bud = g || (a._bdT > simT && a._bd), ph = (simT * .22 + (a.hs0 % 13) / 13) % 1;
-        if (bud && hy(bud.x - a.x, 0, bud.z - a.z) < 4 && (g ? ph < .42 : 1)) {
-          const r = atan2(bud.x - a.x, bud.z - a.z) - a.yaw, rr = atan2(sin(r), cos(r));
-          if (abs(rr) < 2) { ht = cl(rr, -1.05, 1.05); a.chat = 1; if (g) { g._bd = a; g._bdT = simT + .25; } }
-        } else if (mv && ((simT * .11 + (a.hs0 % 97) / 97) % 1) < .08) ht = (a.hs0 >>> 2) & 1 ? .65 : -.65;
-      }
-      if (a.gesture === 'phone' || a.wsPh && a.gaitMode > 0) ht = 0;
-      // 건널목에 내려서는 첫 걸음에 왼쪽(가까운 차로의 차가 오는 쪽), 이어 오른쪽을 본다 (walk-style.js crossLook, 몫은 추정)
-      { const lr = simT - (a.lrT ?? -1e9); if (lr < 1.35 && !a.sit) ht = lr < .7 ? .95 : -.85; }
-      // 경적 (추정): 25 m 안에서 차가 빵 울리면 .25~.6초 뒤 그쪽을 1초 남짓 돌아본다. 화면을 보던 사람은 절반만, 앉은 사람은 고개만
-      const hnk = globalThis.__koopHonk, hkA = hnk && (performance.now() - hnk.t) / 1000 - .25 - (a.hs0 % 5) * .08;
-      if (hkA > 0 && hkA < 1.3 && (hnk.x - a.x) ** 2 + (hnk.z - a.z) ** 2 < 625 && !(a.wsPh && a.hs0 & 8)) { const r = atan2(hnk.x - a.x, hnk.z - a.z) - a.yaw; ht = cl(atan2(sin(r), cos(r)), -1.05, 1.05); }
-      a.hdY = (a.hdY || 0) + (ht - (a.hdY || 0)) * min(1, dt * 3.5);
-      if (a.snack) a.hdY = cl(a.hdY,-.25,.25);
-      if (a._av) a.eyeYaw = ht - a.hdY;
+      turnHead(a, partner, onBench, hl || nc, mv, dp, g);
       // 자세 q(aAnim.y 소수부): 게임용 추정. 60세부터 허리가 굽고, 오늘 부정 정서가 긍정보다 크거나 스트레스가 있으면 어깨와 고개가 처지고 걸음이 느려진다.
       // 기분 좋은 젊은 사람은 가슴을 펴고 조금 빨리 걷는다. 마음 모형이 늦게 오면 그때 한 번 다시 계산한다
       if (a.pq == null || (PY && !a.pqP)) {
@@ -3097,6 +3060,58 @@ export function createNpcManager(
         }
       }
     }
+
+    function writePose(a, slot, k, gy, col, highlighted) {
+      // Upright walkers only rotate about Y. Keep the full YXZ transform for a fall.
+      const width = a.hs * (a.wf || 1);
+      if (a.kdT > 0) {
+        o3.position.set(a.x, gy, a.z); o3.rotation.set(a.kdR, a.yaw, 0);
+        o3.scale.set(width, a.hs, width); o3.updateMatrix();
+      } else if (a.tps && !a.sit) { // 한잔한 사람: 발을 축으로 몸이 좌우로 천천히 흔들린다
+        o3.position.set(a.x, gy, a.z); o3.rotation.set(0, a.yaw, .05 * sin(simT * 1.6 + (a.hs0 & 63)), 'YXZ');
+        o3.scale.set(width, a.hs, width); o3.updateMatrix();
+      } else {
+        const c = cos(a.yaw) * width, s = sin(a.yaw) * width;
+        o3.matrix.set(c, 0, s, a.x, 0, a.hs, 0, gy, -s, 0, c, a.z, 0, 0, 0, 1);
+      }
+      slot.m.setMatrixAt(k, o3.matrix);
+      const base = baseColor(a.c);
+      slot.m.setColorAt(k, col ? tmpCol.copy(base).lerp(accCol.setHex(col), highlighted ? .2 + .07 * sn6 : .16) : base); if (slot.l && a.lk) slot.l.set(a.lk, k * 3);
+    }
+
+    function turnHead(a, partner, onBench, highlighted, mv, dp, g) {
+      let ht = 0; a.chat = 0;
+      if (a.st?.peer && !mv) a.chat = 1;
+      if (partner && (!a.sit || onBench)) {
+        if (onBench) a.chat = 1;
+        const r = atan2(partner.x - a.x, partner.z - a.z) - a.yaw;
+        ht = cl(atan2(sin(r), cos(r)), -1.05, 1.05);
+      } else if (walking && dp < 6.5 && !a.sit) {
+        const r = atan2(px - a.x, pz - a.z) - a.yaw, rr = atan2(sin(r), cos(r));
+        a.gzT = (a.gzT || 0) + dt;
+        const quietNod = a.bondLeave && a.nodAt > simT - .64;
+        if (abs(rr) < 1.9 && (highlighted || a.gm > simT || quietNod || a.spT > simT - 1.6 || (a.gzT < 1.6 + (a.hs0 & 3) * .3 && ((a.hs0 >>> 5) % 10) < (a.npc && isKid(a.npc) ? 8 : cl(6 + round((a.b5?.[2] || 0) * 1.5), 2, 9))))) ht = cl(rr, -1.05, 1.05);
+      } else if (a.fr > simT - 5 || a.bkT > simT - 2) { const r = atan2(px - a.x, pz - a.z) - a.yaw; ht = cl(atan2(sin(r), cos(r)), -1.05, 1.05);
+      } else {
+        if (dp > 9) a.gzT = 0;
+        // 같이 걷는 일행(동료, 친구, 보호자와 아이): 몇 초마다 서로 쳐다보며 이야기하고 웃는다. 상대도 이쪽을 돌아본다
+        const bud = g || (a._bdT > simT && a._bd), ph = (simT * .22 + (a.hs0 % 13) / 13) % 1;
+        if (bud && hy(bud.x - a.x, 0, bud.z - a.z) < 4 && (g ? ph < .42 : 1)) {
+          const r = atan2(bud.x - a.x, bud.z - a.z) - a.yaw, rr = atan2(sin(r), cos(r));
+          if (abs(rr) < 2) { ht = cl(rr, -1.05, 1.05); a.chat = 1; if (g) { g._bd = a; g._bdT = simT + .25; } }
+        } else if (mv && ((simT * .11 + (a.hs0 % 97) / 97) % 1) < .08) ht = (a.hs0 >>> 2) & 1 ? .65 : -.65;
+      }
+      if (a.gesture === 'phone' || a.wsPh && a.gaitMode > 0) ht = 0;
+      // 건널목에 내려서는 첫 걸음에 왼쪽(가까운 차로의 차가 오는 쪽), 이어 오른쪽을 본다 (walk-style.js crossLook, 몫은 추정)
+      { const lr = simT - (a.lrT ?? -1e9); if (lr < 1.35 && !a.sit) ht = lr < .7 ? .95 : -.85; }
+      // 경적 (추정): 25 m 안에서 차가 빵 울리면 .25~.6초 뒤 그쪽을 1초 남짓 돌아본다. 화면을 보던 사람은 절반만, 앉은 사람은 고개만
+      const hnk = globalThis.__koopHonk, hkA = hnk && (performance.now() - hnk.t) / 1000 - .25 - (a.hs0 % 5) * .08;
+      if (hkA > 0 && hkA < 1.3 && (hnk.x - a.x) ** 2 + (hnk.z - a.z) ** 2 < 625 && !(a.wsPh && a.hs0 & 8)) { const r = atan2(hnk.x - a.x, hnk.z - a.z) - a.yaw; ht = cl(atan2(sin(r), cos(r)), -1.05, 1.05); }
+      a.hdY = (a.hdY || 0) + (ht - (a.hdY || 0)) * min(1, dt * 3.5);
+      if (a.snack) a.hdY = cl(a.hdY,-.25,.25);
+      if (a._av) a.eyeYaw = ht - a.hdY;
+    }
+
     if ((isR || clearWalk && stroll.pending) && canPass && pl && !ux?.life?.sleeping && bestD < 2.6 && (!isR || bestA.npc?.uuid !== ux?.life?.n.uuid)) {
       const companion = pair.partner(bestA,all,simT);
       const action = pair.step(companion,playerPos,dxP,dzP,simT,dt);
@@ -3158,13 +3173,13 @@ export function createNpcManager(
     // Defer the bubble before recording a greeting as seen on landscape phones.
     if (bubA && D.body.classList.contains?.('mb-land') && D.querySelector('#god-vg, #god-wish:not(.min), #hud.xp')) bubA = null;
     drawNear(dt, all, playerPos, low, bubA);
-    if ((low || env?.quality === 'low') && !flyH) {
-      const feetDown = walking && st?.onGround && !st.bike && !st.inCar && !st.seat && !globalThis.__game?.traffic?.riding;
-      (shade ||= footShade(THREE,scene,fittedWalk)).update(all,playerPos,feetDown,tod === 'night',
-        isR || wxm === 'snow' ? 1 : weather?.cloudO || 0);
-    } else shade?.hide();
     finishDraw(low);
     ambFrame(dt, px, pz, h, wKey, low);
+    if (!flyH) {
+      const feetDown = walking && st?.onGround && !st.bike && !st.inCar && !st.seat && !globalThis.__game?.traffic?.riding;
+      (shade ||= footShade(THREE,scene,fittedWalk,true)).update(all,playerPos,feetDown,tod === 'night',
+        isR || wxm === 'snow' ? 1 : weather?.cloudO || 0,globalThis.__game,ambGh);
+    } else shade?.hide();
 
     if (song) {
       const a = song.actor;
@@ -3441,7 +3456,10 @@ export function createNpcManager(
         const cache = {};
         const half = NA >> 1, parts = [[...Array(half).keys()], [...Array(NA - half).keys()].map(i => i + half)];
         for (let s = 0; s < 16; s++) for (const arches of parts) {
-          await new Promise(r => (globalThis.requestIdleCallback || setTimeout)(r, { timeout: 500 }));
+          await new Promise(resolve => {
+            if (globalThis.requestIdleCallback) globalThis.requestIdleCallback(resolve, { timeout: 500 });
+            else setTimeout(resolve, 0);
+          });
           if (disposed || styleTex !== wt) return;
           bakeArmStyles(f32, ba.texWidth, ids, joints, { out: data, styles: [s], arches, cache });
         }

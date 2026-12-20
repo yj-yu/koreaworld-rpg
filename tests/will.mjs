@@ -24,7 +24,16 @@ async function day(won) {
   }
   return { conv: conv / 200, varied: varied / 200 };
 }
-const poor = await day(40000), rich = await day(400000);
+// Hold daysToPay constant for both wallets, including on payday itself.
+const now = Date.now;
+Date.now = () => Date.UTC(2026, 11, 16, 3); // Wednesday noon in Korea
+let poor, rich;
+try {
+  poor = await day(40000);
+  rich = await day(400000);
+} finally {
+  Date.now = now;
+}
 assert.ok(poor.conv > .7, `thin wallet eats at the convenience store (${poor.conv})`);
 assert.ok(rich.conv < .3, `with money, lunch is at a restaurant (${rich.conv})`);
 assert.ok(rich.varied > .8, `three picks in a row differ (${rich.varied})`);

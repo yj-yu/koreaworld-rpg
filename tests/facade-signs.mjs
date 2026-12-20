@@ -377,7 +377,9 @@ for (const c of builtChunks) {
     assert.equal(sm.geometry.attributes.position.count, 20, `createChannelSign(${style}): expected 20 vertices`);
     assert.equal(sm.geometry.index.count, 30, `createChannelSign(${style}): expected 30 indices`);
     assert.equal(sm.material.emissiveIntensity, 0.42);
-    assert.equal(sm.material.customProgramCacheKey(), 'sg3d1');
+    assert.equal(sm.material.customProgramCacheKey(), 'sg3d2');
+    assert.ok(sm.material.map.generateMipmaps);
+    assert.equal(sm.material.map.flipY, false);
     assert.equal(typeof sm.material.onBeforeCompile, 'function');
     assert.deepEqual([sm.material.userData.uSgGrid.value.x, sm.material.userData.uSgGrid.value.y], [1, 1]);
     // 정면 +Z(+0.16m) 및 후면 매립(-0.02m) + 측면 UV가 셀 메타 코너(su, sv) 안에 있는지 검증

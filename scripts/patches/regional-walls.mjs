@@ -24,9 +24,12 @@ const FN = 'vec3 r12Rg(vec3 c,int sd,float by,out int a){a=0;vec2 p=floor(vR01W.
   + 'if(rb>=.125){if(p.x>1633.&&p.x<2067.&&p.y>2403.&&p.y<2870.&&h<.7&&by>18.+t45Sample(sd,-43,-47)*20.){a=1;'
   + 'return i==0?vec3(.212,.451,.665):i==1?vec3(.275,.651,.468):i==2?vec3(.888,.637,.147):i==3?vec3(.888,.381,.451):i==4?vec3(.871,.366,.111):i==5?vec3(.485,.381,.693):i==6?vec3(.117,.533,.552):vec3(.879,.838,.686);}}'
   + 'else if(rb<-.075&&h<.6){a=4;i=i&3;return i==0?vec3(.4,.133,.076):i==1?vec3(.279,.071,.043):i==2?vec3(.349,.133,.087):vec3(.428,.218,.119);}return c;}';
+// Keep the HD declaration next to the brick function when replaying the patch.
+const hd = 'float hdBrick(vec2 m,vec2 dx,vec2 dy);';
+const brick = (s.includes(hd) ? hd : '') + 'vec3 r02Brk(vec3 c,vec2 m,vec2 dx,vec2 dy){';
 const EDITS = [
   // 공용부: 기존 벽돌 함수 앞에(t45Sample, vR01W 선언 뒤)
-  ['vec3 r02Brk(vec3 c,vec2 m,vec2 dx,vec2 dy){', FN + 'vec3 r02Brk(vec3 c,vec2 m,vec2 dx,vec2 dy){', 'before'],
+  [brick, FN + brick, 'before'],
   // 창 격자 면: 무늬를 고른 직후 바탕색,무늬 교체
   ['rb<.088?1:rb<.125?2:4);', 'rb<.088?1:rb<.125?2:4);if(wOv<.5){int rA;vec3 rC=r12Rg(bC,wCl.x,vR01W.y-vR01D,rA);if(rA>0){bC=rC;wA=rA;}}', 'after'],
   // 창 없는 면: 색 비율만 바꾸고, 칠한 벽은 벽돌 질감 조건(pC 붉은 정도)을 중립 회색으로 피함

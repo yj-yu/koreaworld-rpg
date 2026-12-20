@@ -13,8 +13,10 @@ const toAB = b => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 // 1) Granite Outcrop PBR shader contract in public/data/streamer-shaders.json
 {
   const sh = JSON.parse(fs.readFileSync('public/data/streamer-shaders.json', 'utf8'));
-  assert.ok(Array.isArray(sh.terrain) && sh.terrain.length === 4, 'terrain shader must have 4 sections');
-  const [t0, t1, t2, t3] = sh.terrain;
+  assert.ok(Array.isArray(sh.terrain) && sh.terrain.length === 5, 'four terrain sections plus the screen reflection mask');
+  const [t0, t1, t2, t3, mask] = sh.terrain;
+  assert.match(mask, /if\(uTrace>\.5\)gl_FragColor\.a=1\.-clamp\(\.61\*wM,0\.,\.94\);/, 'water trace mask only when enabled');
+  assert.doesNotMatch(mask, /totalEmissiveRadiance/);
   assert.match(t0, /uniform float uNight,uWet,uSnow;/, 'R15 uniforms preserved');
   assert.match(t1, /gAlt=S\(65\.,118\.,vTrW\.y\)/, 'urban elevation <65m guard present');
   assert.match(t1, /1\.-S\(\.91,\.94,tN\.y\)/, 'flat slope >0.94 guard present');

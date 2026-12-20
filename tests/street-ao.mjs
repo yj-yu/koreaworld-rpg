@@ -1,0 +1,341 @@
+// The contact pass shares the game's renderer, camera and frame counters.
+import '../scripts/patches/screen-light.mjs';
+import './skyline-light.mjs';
+import assert from 'node:assert/strict';
+import * as THREE from '../src/three-ns.js';
+import { createStreetAO } from '../public/app-ext/street-ao.js';
+
+const camera = new THREE.PerspectiveCamera(65, 16 / 9, .3, 24000);
+let bound = null, complete = true, checks = 0;
+const gl = {
+  FRAMEBUFFER_COMPLETE: 1,
+  getInternalformatParameter() { return [4,2]; },
+  checkFramebufferStatus() { checks++; return complete ? 1 : 0; },
+};
+const frames = [];
+const renderer = {
+  domElement: { width: 1201, height: 675 },
+  outputColorSpace: THREE.SRGBColorSpace,
+  info: { autoReset: true },
+  getContext: () => gl,
+  setRenderTarget(t) { bound = t; },
+  getRenderTarget: () => bound,
+  render(mesh) {
+    assert.equal(this.info.autoReset, false);
+    assert.equal(mesh.material.depthWrite, false);
+    frames.push([bound, mesh.material, mesh.geometry]);
+  },
+};
+const effect = createStreetAO(THREE, renderer, camera);
+let draws = 0, target;
+function draw() {
+  draws++;
+  target = bound;
+  assert.ok(target.depthTexture.isDepthTexture);
+  if (target.isXRRenderTarget) assert.equal(target.texture.colorSpace, renderer.outputColorSpace);
+  assert.equal(target.width, renderer.domElement.width);
+}
+assert.equal(effect.render(draw), true);
+assert.equal(draws, 1);
+assert.equal(frames.length, 2);
+const [[half, ao, geometry], [output, resolve]] = frames;
+assert.equal(output, null);
+assert.deepEqual([half.width, half.height], [601, 338]);
+assert.equal(ao.uniforms.sceneDepth.value, target.depthTexture);
+assert.equal(resolve.uniforms.obscurance.value, half.texture);
+assert.equal(resolve.uniforms.image.value, target.texture);
+assert.equal(half.textures.length, 1);
+assert.equal(resolve.uniforms.reflections, undefined);
+// Verify the display-space curve on the no-float path too. Preserve order
+// throughout the toe and shoulder, leaving room above the brightest sky.
+const grade = resolve.fragmentShader;
+assert.ok(grade.includes('gl_FragColor = vec4(printGrade('));
+const curve = grade.slice(grade.indexOf('float mid='), grade.indexOf('float shadow='));
+const value = new Function('y','smoothstep',curve.replaceAll('float ','const ')+'return value;');
+const smooth = (a,b,v) => {
+  const t = Math.max(0,Math.min(1,(v-a)/(b-a)));
+  return t*t*(3-2*t);
+};
+let last = value(0,smooth);
+assert.ok(last >= 0 && last < .03);
+for(let i=1;i<=255;i++){
+  const v = value(i/255,smooth);
+  assert.ok(v > last && v < 1);
+  last = v;
+}
+assert.ok(last > .95);
+// Compare the shader integral to the original trigonometric formula,
+// including grazing angles and both signs of the projected normal.
+const fn = ao.fragmentShader.match(/float arc\(float c,[^{]+{([^}]+)}/)[1];
+const arc = new Function('c','nx','nz', 'const {max,acos,sqrt}=Math;'+fn.replace('float s2','const s2'));
+const clear = new Function('nz','x','side','theta', 'return '+ao.fragmentShader.match(/float clearArc=([^;]+);/)[1]);
+for(const nz of [.0001,.01,.25,.97,1]){
+  for(let nx=-1;nx<=1;nx+=.0625){
+    const theta=Math.acos(-nx/Math.hypot(nx,nz));
+    for(const side of [0,1]){
+      const x=side===0?nx:-nx,base=-x/Math.hypot(x,nz);
+      for(const c of [base,(base+1)/2,1]){
+        const h=Math.acos(c),s=Math.sin(h);
+        const ref=.5*(nz*s*s+x*(h-s*Math.cos(h)));
+        assert.ok(Math.abs(arc(c,x,nz)-ref)<1e-8);
+        if(base===c)assert.ok(Math.abs(clear(nz,x,side,theta)-ref)<1e-8);
+      }
+    }
+  }
+}
+assert.match(ao.fragmentShader, /openArc\+=clearArc/);
+assert.match(ao.fragmentShader, /visibility.*arc\(clamp\(horizon/);
+assert.equal(bound, null);
+assert.equal(renderer.info.autoReset, true);
+camera.near = .1;
+camera.fov = 45;
+camera.updateProjectionMatrix();
+effect.render(draw);
+assert.equal(checks, 2);
+assert.equal(ao.uniforms.clipPlanes.value.x, .1);
+assert.equal(ao.uniforms.projection.value.x, camera.projectionMatrix.elements[0]);
+renderer.domElement.width = 800;
+effect.render(draw);
+assert.equal(half.width, 400);
+assert.throws(() => effect.render(() => { throw Error('scene failed'); }), /scene failed/);
+assert.equal(bound, null);
+assert.equal(renderer.info.autoReset, true);
+
+complete = false;
+renderer.domElement.height++;
+assert.equal(effect.render(draw), false);
+assert.equal(draws, 3);
+assert.equal(bound, null);
+assert.equal(renderer.info.autoReset, true);
+const resources = new Set([target, half, ao, resolve, geometry]);
+for (const obj of resources) obj.addEventListener('dispose', () => resources.delete(obj));
+effect.dispose();
+assert.equal(resources.size, 0);
+console.log('[PASS] Street AO draws once, resolves at full size and releases its targets');
+
+// Floating-point targets keep RGB return, occlusion and reflections in one pass.
+complete = true;
+renderer.extensions = { has: name => name === 'EXT_color_buffer_float' };
+const trace = { value: 0 };
+const lit = createStreetAO(THREE, renderer, camera, trace);
+frames.length = 0;
+assert.equal(lit.render(() => {
+  assert.equal(trace.value, 1);
+  draw();
+}), true);
+assert.equal(trace.value, 0);
+assert.equal(frames.length,2);
+const [[bounceTarget,gather],[,apply]] = frames;
+assert.equal(bounceTarget.texture.type, THREE.HalfFloatType);
+assert.equal(gather.uniforms.image.value,target.texture);
+assert.equal(gather.defines.COLOR_BOUNCE,1);
+assert.equal(apply.defines.COLOR_BOUNCE,1);
+assert.equal(ao.defines.COLOR_BOUNCE,undefined);
+assert.equal(bounceTarget.textures.length, 2);
+assert.equal(apply.uniforms.reflections.value, bounceTarget.textures[1]);
+assert.throws(() => lit.render(() => { throw Error('draw failed'); }), /draw failed/);
+assert.equal(trace.value, 0);
+assert.equal(bound, null);
+assert.equal(renderer.info.autoReset, true);
+// An explicit cinematic switch updates both passes without another
+// world draw. Three glow levels are released on the way back to High.
+frames.length = 0;
+const normalDraws = draws;
+assert.ok(lit.render(draw, true));
+assert.equal(draws, normalDraws + 1);
+assert.equal(frames.length, 7);
+const historyA=frames[5][0], present=frames[6][1];
+assert.equal(frames[6][0],null);
+assert.equal(present.uniforms.source.value,historyA.texture);
+assert.equal(apply.uniforms.historyWeight.value,0);
+assert.equal(apply.defines.TEMPORAL,1);
+assert.equal(present.toneMapped,true);
+assert.equal(target.texture.internalFormat, 'RGBA16F');
+assert.equal(target.texture.type, THREE.HalfFloatType);
+assert.equal(target.isXRRenderTarget, false);
+assert.equal(target.samples,4);
+assert.equal(apply.toneMapped,true);
+assert.equal(gather.defines.SCENE_HDR,1);
+assert.equal(apply.defines.SCENE_HDR,1);
+assert.equal(apply.uniforms.sceneDepth.value,target.depthTexture);
+const [[meterTarget,meter]] = frames;
+assert.equal(meterTarget.width,1);
+assert.equal(meterTarget.texture.format,THREE.RedFormat);
+assert.equal(meter.uniforms.dt.value,0);
+assert.equal(apply.uniforms.adaptation.value,meterTarget.texture);
+assert.notEqual(meter.uniforms.history.value,meterTarget.texture);
+assert.equal(gather.defines.CINEMATIC, 1);
+assert.equal(apply.defines.CINEMATIC, 1);
+assert.deepEqual(gather.uniforms.gatherSize.value.toArray(), [450,381]);
+const glow = frames.slice(1,4).map(([rt]) => rt);
+assert.deepEqual(glow.map(rt=>rt.width), [200,100,50]);
+assert.deepEqual(apply.uniforms.glow.value, glow.map(rt=>rt.texture));
+assert.ok(glow.every(rt=>rt.texture.type===THREE.HalfFloatType));
+const filter = frames[1][1];
+// The quarter-size glow pass must read the active HDR depth buffer,
+// including after a resize. Sky visibility reuses alpha, never an extra pass.
+assert.equal(filter.uniforms.sceneDepth.value,target.depthTexture);
+assert.equal(filter.uniforms.clipPlanes.value,apply.uniforms.clipPlanes.value);
+assert.equal(filter.uniforms.sunScreen.value,apply.uniforms.sunScreen.value);
+assert.match(filter.fragmentShader,/if\(!extract \|\| sunScreen.z<=0\.\)return 0\.;/);
+assert.match(apply.fragmentShader,/aerialLight\(z,nearGlow.a\)/);
+assert.doesNotMatch(apply.fragmentShader,/vUv\+ray\*\(t\*t\)/);
+frames.length=0;
+assert.ok(lit.render(draw,true));
+assert.equal(meter.uniforms.history.value,meterTarget.texture);
+assert.notEqual(frames[0][0],meterTarget);
+assert.equal(apply.uniforms.historyWeight.value,1);
+assert.equal(apply.uniforms.previousFrame.value,historyA.texture);
+assert.notEqual(historyA,frames[5][0]);
+const pending = new Set([historyA,frames[5][0],present,...glow,filter,meter,meterTarget,frames[0][0],target]);
+for (const item of pending) item.addEventListener('dispose',()=>pending.delete(item));
+frames.length = 0;
+assert.ok(lit.render(draw, false));
+assert.equal(frames.length, 2);
+assert.equal(gather.defines.CINEMATIC, undefined);
+assert.equal(apply.uniforms.glow, undefined);
+assert.equal(pending.size, 0);
+assert.ok(target.isXRRenderTarget);
+assert.equal(apply.toneMapped,false);
+assert.equal(apply.uniforms.adaptation,undefined);
+assert.equal(apply.defines.SCENE_HDR,undefined);
+assert.equal(bounceTarget.width, 400);
+lit.dispose();
+console.log('[PASS] Screen reflections share depth and restrict alpha tags to the scene draw');
+
+// Some GPUs expose floating point textures but no multisampled RGBA16F.
+// Others reject only the large scene attachment. Both keep LDR cinematic.
+for (const advertised of [false,true]) {
+  const fallback=createStreetAO(THREE,renderer,camera,trace);
+  gl.getInternalformatParameter=()=>advertised?[4]:[];
+  gl.checkFramebufferStatus=()=>bound.texture.internalFormat==='RGBA16F'?0:1;
+  frames.length=0;
+  const count=draws;
+  assert.ok(fallback.render(()=>{assert.equal(trace.value,1);draw();},true));
+  assert.equal(draws,count+1);
+  assert.equal(frames.length,5);
+  assert.equal(target.texture.internalFormat,'RGBA8');
+  assert.equal(frames.at(-1)[1].defines.SCENE_HDR,undefined);
+  assert.equal(bound,null);
+  fallback.dispose();
+}
+console.log('[PASS] HDR metering history, display fallback and resource disposal');
+
+// The world stays visible during driver linking. Switching away during
+// warm-up must cancel the transition without losing the compiled programs.
+{
+  const lake={uLakeClip:{value:new THREE.Matrix4()},uLakeFrame:{},uLakeValid:{}};
+  const city = { lake,
+    scene:new THREE.Scene(), env:{cutaway:true, quality:'cinematic'},
+    cityLight:{uBlock:{},uBlockMix:{},uCladding:{}}, loadPbr:async()=>null,
+  };
+  let linked=false, compiles=0, polls=0, discovered=0;
+  gl.checkFramebufferStatus=()=>1;
+  gl.getInternalformatParameter=()=>[4,2];
+  renderer.info.programs=[];
+  renderer.extensions.has=()=>true;
+  renderer.compile=(scene,cam)=>{
+    assert.equal(scene,city.scene);
+    assert.equal(cam,camera);
+    assert.equal(bound.width,1);
+    assert.ok(!bound.isXRRenderTarget);
+    compiles++;
+    renderer.info.programs.push({isReady(){polls++;return linked;},getUniforms(){
+      assert.ok(linked);
+      discovered++;
+    }});
+  };
+  const world=createStreetAO(THREE,renderer,camera,trace,city);
+  const frame=(cinematic,expected,valid=0)=>{
+    const before=draws;
+    assert.ok(world.render(()=>{
+      assert.equal(trace.value,expected);
+      if(expected===2){
+        assert.equal(lake.uLakeValid.value,valid);
+        assert.ok(lake.uLakeFrame.value.isTexture);
+        assert.notEqual(lake.uLakeFrame.value,bound.texture);
+      }
+      draw();
+    },cinematic));
+    assert.ok(!lake.uLakeValid.value && !lake.uLakeFrame.value);
+    assert.equal(draws,before+1);
+    assert.equal(trace.value,0);
+    assert.equal(bound,null);
+  };
+  frame(true,1);
+  assert.equal(polls,0);
+  frame(true,1);
+  assert.equal(polls,1);
+  assert.equal(discovered,0);
+  linked=true;
+  city.env.quality='ultra';
+  frame(false,1);
+  const gather=frames.at(-2)[1];
+  assert.equal(gather.uniforms.gatherSize.value.x,Math.ceil(renderer.domElement.width*.55));
+  assert.equal(gather.defines.TEMPORAL,undefined);
+  city.env.quality='high';
+  frame(false,1);
+  assert.equal(gather.uniforms.gatherSize.value.x,400);
+  frame(true,2);
+  assert.equal(gather.defines.TEMPORAL,1);
+  frame(true,2,1);
+  camera.position.z+=100;
+  frame(true,2,0);
+  assert.equal(compiles,1);
+  assert.equal(discovered,1);
+  world.dispose();
+}
+console.log('[PASS] Cinematic shader warm-up keeps drawing and respects mode changes');
+
+// Restore asymmetric projections even after a failed draw. Never use the
+// old image on a camera cut or resize, or if either history buffer fails.
+{
+  const temporal=createStreetAO(THREE,renderer,camera,trace);
+  const fresh=()=>{
+    frames.length=0;
+    assert.ok(temporal.render(()=>{camera.updateMatrixWorld(); draw();},true));
+    assert.equal(frames[1][1].uniforms.sceneDepth.value,target.depthTexture);
+    return frames[5][1];
+  };
+  const projection=camera.projectionMatrix.clone(), inverse=camera.projectionMatrixInverse.clone();
+  assert.throws(()=>temporal.render(()=>{
+    assert.notDeepEqual(camera.projectionMatrix.elements,projection.elements);
+    throw Error('interrupted');
+  },true),/interrupted/);
+  assert.deepEqual(camera.projectionMatrix.elements,projection.elements);
+  assert.deepEqual(camera.projectionMatrixInverse.elements,inverse.elements);
+  assert.equal(fresh().uniforms.historyWeight.value,0);
+  assert.equal(fresh().uniforms.stationary.value,true);
+  camera.position.x+=.08;
+  const uniforms=fresh().uniforms;
+  assert.equal(uniforms.historyWeight.value,1);
+  assert.equal(uniforms.stationary.value,false);
+  const motion=uniforms.clipToPrevious.value.elements;
+  // A rightward move puts the centre ray to the right in the prior view.
+  assert.ok(Math.abs(motion[12]+motion[8]-.08*projection.elements[0]/camera.far)<1e-10);
+  camera.position.x+=80;
+  assert.equal(fresh().uniforms.historyWeight.value,0);
+  assert.equal(fresh().uniforms.historyWeight.value,1);
+  renderer.domElement.width++;
+  assert.equal(fresh().uniforms.historyWeight.value,0);
+  const check=gl.checkFramebufferStatus;
+  gl.checkFramebufferStatus=()=>bound.width===renderer.domElement.width && !bound.depthBuffer ? 0 : 1;
+  renderer.domElement.width++;
+  assert.equal(fresh().defines.TEMPORAL,undefined);
+  assert.equal(frames.length,6);
+  assert.equal(frames.at(-1)[0],null);
+  assert.equal(trace.value,0);
+  gl.checkFramebufferStatus=check;
+  renderer.domElement.width=3840;
+  renderer.domElement.height=2160;
+  assert.equal(fresh().defines.TEMPORAL,1);
+  assert.equal(frames.length,7);
+  assert.equal(target.samples,0);
+  assert.equal(fresh().uniforms.historyWeight.value,1);
+  renderer.domElement.width=4096;
+  assert.equal(fresh().defines.TEMPORAL,undefined);
+  assert.equal(target.samples,4);
+  assert.equal(frames.length,6);
+  temporal.dispose();
+}
+console.log('[PASS] Temporal reprojection, history rejection, draw recovery and memory cap');

@@ -312,8 +312,8 @@ export default function makeRoadArrows(__lib) {
     ctx.globalCompositeOperation = 'destination-out';
     let seed = 1337;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-    for (let i = 0; i < 1400; i++) {
-      ctx.fillStyle = `rgba(0,0,0,${(0.08 + rnd() * 0.22).toFixed(2)})`;
+    for (let i = 0; i < 2600; i++) {
+      ctx.fillStyle = `rgba(0,0,0,${(0.14 + rnd() * 0.40).toFixed(2)})`;
       ctx.fillRect(rnd() * 512, rnd() * 512, 1 + rnd() * 2.5, 1 + rnd() * 2.5);
     }
     ctx.restore();
@@ -347,7 +347,7 @@ export default function makeRoadArrows(__lib) {
     const tex = createArrowAtlasTexture();
     const mat = new THREE.MeshStandardMaterial({
       map: tex,
-      roughness: 0.92,
+      roughness: 0.82,
       metalness: 0.0,
       transparent: true,
       depthWrite: false,
@@ -363,8 +363,20 @@ export default function makeRoadArrows(__lib) {
           '#include <uv_vertex>',
           '#include <uv_vertex>\n#ifdef USE_MAP\nfloat raCol=mod(aCell,4.0);float raRow=floor(aCell*0.25+0.001);vec2 raLoc=clamp(vMapUv,0.015,0.985);vMapUv=vec2((raCol+raLoc.x)*0.25,((2.0-raRow)+raLoc.y)/3.0);\n#endif',
         );
+      s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `
+        #include <map_fragment>
+        // Faded pigment follows the grit. Use the marking's own coordinates
+        // so flecks never swim with the camera or across a world rebase.
+        vec2 q=vMapUv*vec2(6144.,4096.);
+        float nearPaint=1.-smoothstep(.65,2.5,length(fwidth(q)));
+        vec2 cell=floor(q);
+        float speck=fract(52.982*fract(dot(cell,vec2(.06711056,.00583715))));
+        float chips=nearPaint*smoothstep(.77,.99,speck);
+        diffuseColor.rgb*=vec3(.81,.79,.74)*(1.-.43*chips);
+        diffuseColor.a*=.91-.42*chips;
+      `);
     };
-    mat.customProgramCacheKey = () => 'seoul-road-arrows-v1';
+    mat.customProgramCacheKey = () => 'seoul-road-arrows-v2';
 
     const mesh = new THREE.InstancedMesh(geo, mat, MAX_INSTANCES);
     mesh.name = 'seoul-road-arrows';
