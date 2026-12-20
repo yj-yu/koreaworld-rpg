@@ -10,6 +10,7 @@
 // 결과 행 형식은 templates.json sc 행과 같다: [시작시각, 끝시각, 활동, 앵커, 속도, 실내(0/1), 이유]
 // 결정적: 같은 입력이면 같은 결과 (uuid 해시 시드).
 import fs from 'node:fs';
+import { NOJOB } from '../public/lib/kr-occupation.js';
 
 const data = JSON.parse(fs.readFileSync('public/data/npc/seoul-citizens.json', 'utf8'));
 const OUT = 'public/data/npc/routines.json';
@@ -67,14 +68,13 @@ const P = {
   hike: re('등산|북한산|관악산|도봉산|수락산|아차산|인왕산|둘레길|산행'), cafe: re('카페|커피|디저트|베이커리|빵집'),
   walk: re('산책|한강|하천|공원|천변|석촌호수|걷기'), cook: re('요리|시장|장보기|반찬|살림|집밥'), social: re('모임|동창|친구|수다|이웃|노인정|경로당|복지관'),
 };
-const jobless = o => /무직|구직|은퇴|주부/.test(o);
 const shiftJob = o => /음식|서비스|바텐더|경비|청소|운전|판매원|조리|간병|배달/.test(o);
 
 function workHours(n, r) {
   const o = n.occupation || '';
   // 전에는 70세 이상이면 직업이 있어도 일하지 않게 했다 (6명). 그래서 55 ~ 79세 취업 비율이 31%였는데 통계청 경제활동인구조사
   //   고령층 부가조사(2024년 5월)의 55 ~ 79세 고용률은 59.0%다. 직업이 적힌 사람은 나이와 상관없이 일한다.
-  if (jobless(o)) return null;
+  if (NOJOB.test(o)) return null;
   if (/바텐더/.test(o)) return [18, 23.75];
   if (shiftJob(o)) { const s = 9 + Math.floor(r() * 4) * .5; return [s, s + 8.5 + r() * .5]; }
   const s = 8.5 + Math.floor(r() * 3) * .5; return [s, s + 9];

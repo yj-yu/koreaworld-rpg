@@ -3,6 +3,7 @@
 // 가구(family_type), 아는 사람(ties), 오늘 만난 사람(met), 근처 게임 속 소식(__game.news.active), 집 칸의 동네 사정(__game.social.near). 없는 사실은 문장째 빠진다.
 // 정치, 선거, 정책 찬반은 말하지 않고 자기 일상으로 돌린다. 문장 모음은 public/data/npc/stories.json.
 // 메인 번들 밖 모듈이라 JS 예산에 들지 않는다. npc-ui.js가 불러 쓰고, 노드 테스트(tests/npc-story.mjs)도 그대로 쓴다.
+import { HOMEMAKER, RETIRED, SEEKING, STUDENT, UNEMPLOYED } from '../lib/kr-occupation.js';
 const RL = 'wtcrhsn'; // citizen-sim ROLE 순서: 직장인, 학생, 어린이, 은퇴, 가사, 가게, 야간
 const JO = { 이에요: '예요', 이야: '야', 을: '를', 이랑: '랑', 이: '가', 은: '는', 으로: '로' };
 const hs = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; };
@@ -28,7 +29,12 @@ export function create(J, o = {}) {
   function role(n) {
     if (n.sim && n.sim.role != null) return RL[n.sim.role] || 'w';
     const oc = String(n.occupation || ''), a = +n.age || 35;
-    return a < 13 ? 'c' : a < 20 || /학생/.test(oc) ? 't' : /은퇴|무직/.test(oc) || a >= 68 ? 'r' : /주부|가사/.test(oc) ? 'h' : 'x';
+    if (a < 13) return 'c';
+    if (a < 20 || STUDENT.test(oc)) return 't';
+    if (RETIRED.test(oc)) return 'r';
+    if (HOMEMAKER.test(oc)) return 'h';
+    // 직업이나 은퇴를 단정할 수 없으면 공통 이야기만 고른다.
+    return UNEMPLOYED.test(oc) || SEEKING.test(oc) ? 'u' : 'x';
   }
   // 가구 크기와 '누구랑 산다' 말: 시뮬 시민은 'N인 가구', 이름 있는 시민은 '어머니와 동거', '배우자,자녀와 거주' 같은 글
   const fsz = n => { const t = String(n.family_type || ''), m = t.match(/(\d)인/); return /혼자|1인/.test(t) ? 1 : /부부|^배우자와/.test(t) ? 2 : m ? +m[1] : t ? 3 : 1; };
@@ -62,7 +68,7 @@ export function create(J, o = {}) {
       mode: d == null ? null : J.mode[d < 1.2 ? 0 : d < 5 ? 1 : 2],
       hh: hhOf(n, fz), l: an.leisure?.label, hb: o.hobby?.(n),
       fam: tie('fam'), cow: tie('cow'), nb: tie('nb'), sch: tie('sch'), met: met?.[0], mc: met?.[1] > 1 ? met[1] : null,
-      act: meal(c.activity,cur?.[2] === c.activity ? cur[0] : h), wx: c.weather, h,
+      act: meal(c.activity, cur && cur[2] === c.activity ? cur[0] : h), wx: c.weather, h,
       done: doneOf(plan, h, w0, w1), cur, nx: plan.find(r => r[0] > h + .01),
       ev: evNear(n), lab: labOf(n, hm, rl, fz, kid, d),
     };

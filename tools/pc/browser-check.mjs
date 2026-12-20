@@ -22,7 +22,7 @@ function checkProjection(web, pc) {
   assert.equal(Math.round(web.meanWageMonth), Math.round(pc.meanWageMonth));
 }
 
-const files = new Set(['/npc/citizen-sim.js', '/lib/kr-holidays.js', '/lib/sun-times.js', '/lib/shop-hours.js',
+const files = new Set(['/npc/citizen-sim.js', '/lib/kr-holidays.js', '/lib/kr-occupation.js', '/lib/sun-times.js', '/lib/shop-hours.js',
   '/economy/job-rules.js', '/economy/job-shift.js', '/npc/leisure-places.js', '/lib/meal-options.js', '/data/city-interact.json',
   '/journey/skip-core.js', '/journey/save-code.js', '/journey/save-activities.js', '/economy/econ-core.js', '/economy/economy.js', '/data/citizens/capacity.bin',
   '/data/economy/base.json', '/data/economy/national.json', '/data/economy/chunks.bin']);
